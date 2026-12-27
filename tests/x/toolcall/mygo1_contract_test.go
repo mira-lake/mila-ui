@@ -204,7 +204,7 @@ func TestToolCallDynamicThemedAndSymbolicColorImmediateUpdate(t *testing.T) {
 					Name:        prop.Str("ThemedCall"),
 					Summary:     prop.Str("sym.go"),
 					Icon:        icons.Terminal(),
-					IconColor:   s.Palette.Accent,
+					IconColor:   func() s.Color { return s.Palette.Accent },
 					StatusColor: func() s.Color { return s.Palette.Accent },
 					Status:      prop.Str("Approved"),
 				})

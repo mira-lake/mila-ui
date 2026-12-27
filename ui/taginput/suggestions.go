@@ -375,6 +375,7 @@ func wireSuggestionPopup(
 }
 
 func (cb *suggestionBox) mountList(c *ui.Context, keys *ui.Memo[[]string], tokens ui.Reader[*theme.Tokens], editableMemo ui.Reader[bool], chooseRow func(string)) {
+	var selectedRow paintutil.SelectedRow
 	winSize := c.Size()
 	list := ui.List(keys.Get, func(k string) string { return k }, func(key string, r ui.ListRow) {
 		r.Element().Role(ui.RoleNone)
@@ -386,7 +387,7 @@ func (cb *suggestionBox) mountList(c *ui.Context, keys *ui.Memo[[]string], token
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					if selected() {
-						return tok.Recipes.SelectedRow
+						return selectedRow.Style(tok)
 					}
 					return tok.Recipes.TreeRow
 				}),

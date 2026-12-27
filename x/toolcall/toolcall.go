@@ -228,10 +228,8 @@ type Options struct {
 	// StatusIcon optionally overrides the non-successful idle status glyph.
 	StatusIcon func() *ui.SVG
 	// IconColor optionally tints the leading tool icon on resting and running cards.
-	IconColor s.Color
-	// DynamicIconColor overrides IconColor when supplied. A transparent
-	// result uses the same tone and state defaults as a zero IconColor.
-	DynamicIconColor func() s.Color
+	// A nil reader or transparent result falls back to IconTone and state colors.
+	IconColor func() s.Color
 	// StatusColor optionally tints the status text and idle mark when not in warning or failure state.
 	StatusColor func() s.Color
 	// IconTone selects a curated semantic category accent for the leading tool icon.
@@ -243,8 +241,8 @@ type Options struct {
 	// whenever the header renders active running visuals (Busy is true, excluding
 	// RetryField's neutral wait treatment and expanded Group headers whose
 	// visible child rows own running chrome), overriding IconColor. When false
-	// (the default), a non-zero IconColor keeps its category tint while running,
-	// while monochrome icons (zero IconColor) still use the info accent.
+	// (the default), a tinted icon keeps its category tint while running,
+	// while monochrome icons still use the info accent.
 	// Attention and Failed always retain their status tints.
 	BusyIconAccent prop.Bool
 	// Busy indicates that the tool invocation is actively running.

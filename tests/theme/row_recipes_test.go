@@ -17,10 +17,9 @@ func TestRowRecipeStates(t *testing.T) {
 			opts := theme.AppearanceOptions{Mode: mode, HighContrast: hc}
 			tok := theme.ResolveOptions(opts, false)
 			for _, row := range []rowCase{
-				{"tree", tok.Recipes.TreeRow, false, false},
-				{"quiet", tok.Recipes.QuietInteractive, false, false},
-				{"selected", tok.Recipes.SelectedRow, true, false},
-				{"menu", tok.Recipes.MenuItem, false, true},
+				{"tree", tok.Recipes.TreeRow, false},
+				{"quiet", tok.Recipes.QuietInteractive, false},
+				{"menu", tok.Recipes.MenuItem, true},
 			} {
 				t.Run(fmt.Sprintf("%s/contrast=%t/%s", mode, hc, row.name), func(t *testing.T) {
 					checkRowStates(t, opts, tok, row, inkSample)
@@ -31,9 +30,9 @@ func TestRowRecipeStates(t *testing.T) {
 }
 
 type rowCase struct {
-	name           string
-	recipe         s.Attr
-	selected, menu bool
+	name   string
+	recipe s.Attr
+	menu   bool
 }
 
 func checkRowStates(t *testing.T, opts theme.AppearanceOptions, tok *theme.Tokens, row rowCase, inkSample *ui.SVG) {
@@ -54,18 +53,7 @@ func checkRowStates(t *testing.T, opts theme.AppearanceOptions, tok *theme.Token
 		}
 	}
 	rest, hover, pressed := tok.Surface.Canvas, tok.Surface.Hover, tok.Surface.Pressed
-	if row.selected {
-		rest, hover, pressed = tok.Selection.Surface, tok.Selection.SurfaceHover, tok.Selection.SurfacePressed
-	}
 	check("rest", 20, rest)
-	if row.selected {
-		if got := h.Image().RGBAAt(40, 20); got != rgbaOf(tok.Selection.Text) {
-			t.Errorf("selected ink = %v, want %v", got, rgbaOf(tok.Selection.Text))
-		}
-		if opts.HighContrast {
-			check("selected edge", 0, tok.SelectionOutline())
-		}
-	}
 	h.Key(0, ui.KeyTab)
 	if row.menu {
 		rest = hover

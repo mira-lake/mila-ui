@@ -403,13 +403,13 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 	})
 }
 
-func TestToolCallDynamicIconColor(t *testing.T) {
+func TestToolCallLiveIconColor(t *testing.T) {
 	base := s.RGB(80, 90, 100)
 	color := ui.NewSignal(base)
 	h := testkit.New(t, func() {
 		toolcall.ToolCall(nil, toolcall.Options{
 			Name: prop.Str("Read"), Status: prop.Str("Done"), Icon: icons.Layers(),
-			IconColor: base, DynamicIconColor: color.Get,
+			IconColor: color.Get,
 		})
 	}, testkit.WithSize(420, 100), testkit.WithReduceMotion(true))
 	h.Frame()
@@ -418,7 +418,7 @@ func TestToolCallDynamicIconColor(t *testing.T) {
 	color.Set(s.Palette.Accent)
 	h.Frame()
 	if bytes.Equal(before, toolIconRegion(h.Tester, head)) {
-		t.Fatal("live color did not replace the static tint")
+		t.Fatal("live color did not update the tint")
 	}
 	color.Set(base)
 	h.Frame()

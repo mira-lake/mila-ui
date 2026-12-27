@@ -80,11 +80,11 @@ func mountSentTool(
 	}
 
 	heading := toolcall.Options{
-		Name:             o.ToolName,
-		NameWidth:        nameWidth,
-		Summary:          prop.Str(o.Attempt.Title),
-		Icon:             icons.Send(),
-		DynamicIconColor: o.IconColor,
+		Name:      o.ToolName,
+		NameWidth: nameWidth,
+		Summary:   prop.Str(o.Attempt.Title),
+		Icon:      icons.Send(),
+		IconColor: o.IconColor,
 		Status: func() string {
 			return phaseLabel(readObs(), *readLabels())
 		},

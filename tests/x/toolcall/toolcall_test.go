@@ -243,7 +243,8 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 		}
 	}
 	plain := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Succeeded: prop.True})
-	tinted := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: tint, Succeeded: prop.True})
+	readTint := func() s.Color { return tint }
+	tinted := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: readTint, Succeeded: prop.True})
 	if bytes.Equal(plain, tinted) {
 		t.Fatal("resting IconColor did not change rendered icon pixels")
 	}
@@ -251,17 +252,21 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	if !bytes.Equal(render(category), tinted) {
 		t.Fatal("fully saturated icon tone did not paint the category ink")
 	}
+	category.IconColor = func() s.Color { return s.Transparent }
+	if !bytes.Equal(render(category), tinted) {
+		t.Fatal("transparent icon color suppressed category tint")
+	}
 	category.IconTint = theme.TintPercent(0)
-	category.IconColor = tint
+	category.IconColor = readTint
 	if !bytes.Equal(render(category), tinted) {
 		t.Fatal("explicit icon color lost priority over the category tint")
 	}
 	busyPlain := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Busy: prop.True})
-	busyPreserved := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: tint, Busy: prop.True})
+	busyPreserved := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: readTint, Busy: prop.True})
 	if bytes.Equal(busyPlain, busyPreserved) {
 		t.Fatal("running card with IconColor should preserve its category tint by default")
 	}
-	busyAccent := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: tint, Busy: prop.True, BusyIconAccent: prop.True})
+	busyAccent := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: readTint, Busy: prop.True, BusyIconAccent: prop.True})
 	if !bytes.Equal(busyPlain, busyAccent) {
 		t.Fatal("BusyIconAccent should override IconColor with the info running accent")
 	}
@@ -273,7 +278,7 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 		{"failed", toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Failed: prop.True}},
 	} {
 		withTint := tc.o
-		withTint.IconColor = tint
+		withTint.IconColor = readTint
 		if !bytes.Equal(render(tc.o), render(withTint)) {
 			t.Fatalf("%s state should override IconColor", tc.name)
 		}
@@ -289,7 +294,7 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 				Name:           prop.Str("Retry"),
 				Summary:        prop.Str("Attempt 2"),
 				Icon:           icons.RotateCw(),
-				IconColor:      tint,
+				IconColor:      readTint,
 				BusyIconAccent: retryBusyAccent.Get,
 				Busy:           prop.True,
 				RetryField:     prop.True,
@@ -320,7 +325,7 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 						Name:           prop.Str("Tools"),
 						Summary:        prop.Str("1 call"),
 						Icon:           icons.Layers(),
-						IconColor:      color,
+						IconColor:      func() s.Color { return color },
 						Busy:           prop.True,
 						BusyIconAccent: prop.Flag(accent),
 						HideStatusText: prop.True,

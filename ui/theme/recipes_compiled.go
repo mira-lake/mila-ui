@@ -104,7 +104,7 @@ type Recipes struct {
 	// and suppress the hover border while focused. The caller controls whether
 	// to show the invalid border when disabled, independently of error semantics.
 	InputSurface s.Attr
-	// TreeRow styles an unselected tree row. Use SelectedRow when selected.
+	// TreeRow styles an unselected tree row.
 	TreeRow s.Attr
 	// Caption sets Typography.Caption font size with Text.Tertiary ink.
 	Caption s.Attr
@@ -141,12 +141,8 @@ type Recipes struct {
 	// FloatingOpaque is the precompiled opaque floating card/popover bundle
 	// using Surface.OverlayOpaque without backdrop blur.
 	FloatingOpaque s.Attr
-	// QuietInteractive styles an unselected quiet control. Use SelectedRow when selected.
+	// QuietInteractive styles an unselected quiet control.
 	QuietInteractive s.Attr
-	// SelectedRow replaces TreeRow or QuietInteractive when selected. Bind
-	// the base recipe and the element's Checked semantics to the same selection
-	// source. Visible focus adds a border and disabled styling overrides interaction.
-	SelectedRow s.Attr
 }
 
 func recipeStamp(tok *Tokens) uint64 {
@@ -319,10 +315,9 @@ func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 	rest := tok.restingSurface(s.Transparent)
 	quietDisabledState := buildDisabledButtonRecipe(rest, s.Transparent, tok.Disabled.Text)
 	rowStates := s.Of(s.FocusVisible(s.BorderColor(tok.Focus.Ring)), quietDisabledState)
-	quietHoverEdge, quietPressEdge, selectedEdge := s.Transparent, s.Transparent, s.Transparent
+	quietHoverEdge, quietPressEdge := s.Transparent, s.Transparent
 	if tok.HighContrast {
 		quietHoverEdge, quietPressEdge = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
-		selectedEdge = tok.SelectionOutline()
 	}
 	floating := tok.FloatingStyle()
 	popupPanel := floating
@@ -370,8 +365,6 @@ func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 		TreeRow: treeRow,
 		QuietInteractive: buildButtonRecipe(rest, s.Transparent, tok.Text.Primary,
 			tok.Surface.Hover, quietHoverEdge, tok.Surface.Pressed, quietPressEdge, tok.Radius.Control, rowStates),
-		SelectedRow: buildButtonRecipe(tok.Selection.Surface, selectedEdge, tok.Selection.Text,
-			tok.Selection.SurfaceHover, selectedEdge, tok.Selection.SurfacePressed, selectedEdge, tok.Radius.Control, rowStates),
 		Caption:       buildTextRecipe(tok.Typography.Caption, tok.Text.Tertiary),
 		MicroCaption:  buildTextRecipe(tok.Typography.Micro, tok.Text.Tertiary),
 		PrimaryLabel:  buildTextRecipe(tok.Typography.Label, tok.Text.Primary),

@@ -171,6 +171,7 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 	if icon == nil {
 		icon = icons.Brain()
 	}
+	color := o.IconColor
 	tone := o.IconTone
 	if tone == IconNeutral && o.IconColor.A == 0 {
 		tone = IconThink
@@ -299,7 +300,7 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 		HideStatusText: o.HideStatusText,
 		Icon:           icon,
 		IconTone:       tone,
-		IconColor:      o.IconColor,
+		IconColor:      func() s.Color { return color },
 		IconTint:       o.IconTint,
 		NameWidth:      o.NameWidth,
 		Style:          o.Style,

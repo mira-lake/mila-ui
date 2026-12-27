@@ -198,3 +198,35 @@ func BenchmarkResolveSnapshot(b *testing.B) {
 		retainedSnapshot = theme.Resolve(theme.AppearanceDark, false)
 	}
 }
+
+func TestTokensPtrForPreferences(t *testing.T) {
+	for _, native := range []*ui.Theme{nil, theme.Resolve(theme.AppearanceDark, false).Native} {
+		for _, contrast := range []bool{false, true} {
+			for _, opaque := range []bool{false, true} {
+				prefs := ui.Preferences{HighContrast: contrast, ReduceTransparency: opaque}
+				base := theme.TokensPtrForPreferences(native, prefs)
+				prefs.ReduceMotion = true
+				got := theme.TokensPtrForPreferences(native, prefs)
+				if got != base || got.ReduceMotion || got.HighContrast != contrast || got.ReduceTransparency != opaque {
+					t.Errorf("native=%t preferences not reflected: %+v", native != nil, prefs)
+				}
+				if again := theme.TokensPtrForPreferences(native, prefs); again != got {
+					t.Error("snapshot not shared")
+				}
+				if n := testing.AllocsPerRun(100, func() { theme.TokensPtrForPreferences(native, prefs) }); n != 0 {
+					t.Errorf("warm snapshot allocated %g times", n)
+				}
+			}
+		}
+	}
+}
+
+func BenchmarkTokensPtrForPreferences(b *testing.B) {
+	native := theme.Resolve(theme.AppearanceDark, false).Native
+	prefs := ui.Preferences{HighContrast: true, ReduceTransparency: true, ReduceMotion: true}
+	theme.TokensPtrForPreferences(native, prefs)
+	b.ReportAllocs()
+	for b.Loop() {
+		theme.TokensPtrForPreferences(native, prefs)
+	}
+}

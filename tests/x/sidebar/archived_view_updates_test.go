@@ -143,7 +143,7 @@ func TestArchivedBatchSourceBoundary(t *testing.T) {
 						data.track()
 						return entries
 					}, sidebar.ArchivedSessionsOptions{
-						OnRestore: func(ids []string) { restored = append(restored, ids...) },
+						OnRestore: func(ids []string, complete func(error)) { restored = append(restored, ids...); complete(nil) },
 						OnDelete:  func(ids []string) { removed = append(removed, ids...) },
 					}).Disabled(disabled)
 				})
@@ -222,7 +222,7 @@ func TestArchivedPressKeepsOriginalTargets(t *testing.T) {
 					return entries
 				}, sidebar.ArchivedSessionsOptions{
 					RestoreUndo: 150 * time.Millisecond,
-					OnRestoreAsync: func(ids []string, done func(error)) {
+					OnRestore: func(ids []string, done func(error)) {
 						calls = append(calls, ids)
 						done(nil)
 					},

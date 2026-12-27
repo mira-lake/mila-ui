@@ -1263,7 +1263,7 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		h := testkit.New(t, func() {
 			sidebar.ArchivedSessionsView(&st, entries, sidebar.ArchivedSessionsOptions{
 				RestoreUndo: 50 * time.Millisecond,
-				OnRestore:   func([]string) { callbacks++ },
+				OnRestore:   func(_ []string, complete func(error)) { callbacks++; complete(nil) },
 				OnDelete:    func([]string) { callbacks++ },
 				OnClose:     func() { callbacks++ },
 			})

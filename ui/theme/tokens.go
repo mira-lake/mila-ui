@@ -547,8 +547,10 @@ func TokensPtrFor(t *ui.Theme) *Tokens {
 	return &nativeSnapshots.snapshot(&key, nativeTokens).value
 }
 
-// TokensPtrForPreferences returns a shared, read-only native snapshot with
-// HighContrast and ReduceTransparency applied before compiling its recipes.
+// TokensPtrForPreferences returns a shared, read-only native snapshot.
+// Only HighContrast and ReduceTransparency affect the returned tokens.
+// The motion package handles ReduceMotion. The native theme supplies accent
+// and text sizing, and MyGo handles scrollbar, pointer and hover preferences.
 // A nil theme uses the light appearance.
 func TokensPtrForPreferences(t *ui.Theme, prefs ui.Preferences) *Tokens {
 	forceHighContrast, reduceTransparency := prefs.HighContrast, prefs.ReduceTransparency

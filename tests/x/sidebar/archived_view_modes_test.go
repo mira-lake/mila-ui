@@ -101,7 +101,7 @@ func TestArchivedSessionsViewRecycleBinLocaleAndTitle(t *testing.T) {
 	h := testkit.New(t, func() {
 		sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
 			Mode: sidebar.ArchivedSessionsRecycleBin, Title: title.Get,
-			OnRestore: func([]string) { t.Fatal("unexpected restore") },
+			OnRestore: func([]string, func(error)) { t.Fatal("unexpected restore") },
 			OnClose:   func() { closed++ },
 		})
 	}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
