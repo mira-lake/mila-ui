@@ -191,7 +191,11 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 		plotBody(o.Height, o.Loading, o.Error, func() string { return data.Get().status }, func() {
 			var area ui.Element
 			fit := plotAxisFit{ctx: c, tokens: tokens}
-			axes := chart.Axes{Gap: 8, Label: axisLabel(o.Horizontal), Ticks: func(side chart.Side) []chart.Tick {
+			endPadding := plotEndPadding
+			if o.HideValueAxis {
+				endPadding = 4
+			}
+			axes := chart.Axes{Gap: 8, Label: axisLabel(o.Horizontal, &area, endPadding), Ticks: func(side chart.Side) []chart.Tick {
 				d := data.Get()
 				if d.status != "" {
 					return nil
@@ -483,7 +487,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						if selected >= 0 && selected < numPoints {
 							cat := m.bandAt(selected, q)
 							// Without a bar, a filled band can look like an observation.
-							if slices.ContainsFunc(m.byCat[selected], func(b barHitMark) bool { return b.numeric.Hi != b.numeric.Lo }) {
+							if m.byCat[selected] != 0 {
 								p.Fill(uiRect(chartcore.BarHighlightBand(coreRect(r), cat, horizontal)), hoverColor, 6)
 							} else if horizontal {
 								grid.drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, 1-cat.Mid()), 1, 3, 3, t.Chart.Cursor)
@@ -499,9 +503,9 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 				})
 			}).Style(style.Height(o.Height), style.Width(style.Fill), style.MinWidth(0))
 			if o.HideValueAxis {
-				plot.Style(style.Padding(6, 4, 4, 4))
+				plot.Style(style.Padding(6, endPadding, 4, endPadding))
 			} else {
-				plot.Style(style.Padding(8, 14, 6, 4))
+				plot.Style(style.Padding(8, endPadding, 6, 4))
 			}
 			ui.Dynamic(func() {
 				r := reading.Get()
