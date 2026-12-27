@@ -347,11 +347,7 @@ Set `WorkspaceSectionBarOptions.Collapsible` to make the whole header toggle
 `WorkspacePrefs.SectionCollapsed` and fire `OnPrefsChange`. The expanded
 header reveals its chevron on hover. The collapsed header shows the chevron
 and item count. Set `OnManage` and `ManageLabel` for a management action on
-hover. Resting toolbar icons use `Text.Faint`. Set `HideSearchButton: true` to
-omit the inline search toggle when an outer toolbar owns search, and pass
-`OnNewProject`, `OnNewSession`, `OnMarkAllRead`, `OnOpenSettings`, `OnViewReset`,
-`OnClearFilters`, and `OnSearchDismissed` for toolbar, view-menu, filter-banner,
-and inline-search actions (nil callbacks hide or omit their optional entries).
+hover. Resting toolbar icons use `Text.Faint`. Set `HideSearchButton: true` to omit the inline search toggle when an outer toolbar owns search. For optional toolbar and view-menu entries, `OnNewProject`, `OnNewSession`, `OnMarkAllRead`, and `OnOpenSettings` hide or omit their entries when `nil`. By contrast, `OnViewReset`, `OnClearFilters`, and `OnSearchDismissed` are optional post-action notifications invoked after the bar resets view/filters, clears filters, or dismisses inline search via `Escape` (their built-in actions still run when `nil`).
 
 `AttentionCount` and `CollapsedCount` are optional `func() int` getters. A nil
 getter computes the count automatically. A negative return value hides the count.

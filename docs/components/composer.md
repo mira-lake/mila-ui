@@ -460,7 +460,7 @@ backing file or snippet.
 
 Set `Options.Attachments.Enabled = prop.True` (or a reactive `prop.Bool` getter
 on `AttachmentOptions`) to enable
-whole-card file drag-and-drop and text-safe clipboard image/file paste. `AttachmentOptions.OnAttachmentsChange` (`func()`) fires whenever attached files, pasted snippets, or draft attachments change. Files,
+whole-card file drag-and-drop and text-safe clipboard image/file paste. `AttachmentOptions.OnAttachmentsChange` (`func()`) fires on user/editor interactions that change attached files, pasted snippets, or draft attachments; direct host calls such as `State.AddPastedSnippet` and `State.RemovePastedSnippet` only call `Refresh()` without invoking it, so the host must sync externally. Files,
 images, and auto-collapsed long pastes appear in the bottom toolbar. Callers may supply retained `*dropzone.State`
 and `*imageviewer.State` instances for full upload/lifecycle control, or leave
 both `nil` for local drafts. This example retains both. Call `m.Close()`
