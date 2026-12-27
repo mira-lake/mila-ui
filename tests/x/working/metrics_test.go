@@ -844,3 +844,97 @@ func TestRoundMetricsReservesWiderRestingActions(t *testing.T) {
 		t.Fatal("outcome overlaps wider resting actions")
 	}
 }
+
+func TestRoundMetricsActionWidthFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		withButton bool
+	}{
+		{"unregistered", false},
+		{"after-unmount", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			show := ui.NewSignal(tc.withButton)
+			hover := ui.NewSignal(false)
+			rest := ui.NewSignal(float32(28))
+			wide := ui.NewSignal(float32(108))
+			var custom ui.Element
+			tt := newWindow(t, func() {
+				working.RoundMetrics(snapOf(working.MetricsSnapshot{Terminal: true, Outcome: "Completed"}), nil, working.MetricsOptions{
+					Actions: func() {
+						custom = ui.ButtonBase().Label("Custom").OnHover(hover.Set).Style(st.Height(28), st.Width(func() float32 {
+							if hover.Get() {
+								return wide.Get()
+							}
+							return rest.Get()
+						}))
+						ui.Show(show, func() {
+							button.ExpandingIconButton("Fork", icons.GitFork(), button.Style{Size: button.Small})
+						})
+					},
+				})
+			}, 420, 120)
+			outside := ui.Point{X: 400, Y: 100}
+			tt.MoveTo(outside)
+			tt.Advance(theme.DurationNormal)
+			reading := func() ui.Rect { return tt.MustFind("Completed") }
+			base := reading()
+			enter := func() {
+				t.Helper()
+				tt.MoveTo(custom.Bounds().Center())
+				tt.Advance(2 * theme.DurationNormal)
+				if custom.Bounds().W <= rest.Peek() {
+					t.Fatal("custom action did not widen on hover")
+				}
+			}
+			if tc.withButton {
+				// While a reporting button is present, its state takes precedence.
+				enter()
+				if reading().Y != base.Y {
+					t.Fatal("inferred expansion despite registered button")
+				}
+				tt.MoveTo(outside)
+				show.Set(false)
+				tt.Advance(2 * theme.DurationNormal)
+			}
+
+			enter()
+			if got := reading(); got.Y <= base.Y || got.Y < custom.Bounds().Y+custom.Bounds().H {
+				t.Fatalf("wider action %v did not push reading %v below it: %v", custom.Bounds(), base, got)
+			}
+			tt.MoveTo(outside)
+			tt.Advance(2 * theme.DurationNormal)
+			if got := reading(); got != base {
+				t.Fatalf("reading after hover = %v, want %v", got, base)
+			}
+			assertStopped(t, tt)
+
+			// Static growth outside the settle window updates the baseline immediately.
+			rest.Set(32)
+			tt.Advance(2 * theme.DurationNormal)
+			if got := reading(); got.Y != base.Y {
+				t.Fatalf("static width growth pushed the reading: %v", got)
+			}
+
+			// A one-DIP change stays below the push threshold. Keep that
+			// width on exit so the settle timer must adopt the new baseline.
+			wide.Set(33)
+			enter()
+			rest.Set(33)
+			tt.MoveTo(outside)
+			if tt.Timers() == 0 {
+				t.Fatal("missing settle timer after a small width change")
+			}
+			tt.Advance(2 * theme.DurationNormal)
+			assertStopped(t, tt)
+			wide.Set(34)
+			enter()
+			if got := reading(); got.Y != base.Y {
+				t.Fatalf("one-DIP hover used the stale resting width: %v", got)
+			}
+			tt.MoveTo(outside)
+			tt.Advance(2 * theme.DurationNormal)
+			assertStopped(t, tt)
+		})
+	}
+}
