@@ -558,7 +558,7 @@ func TestCardFullBleedRowHoverAndConditionalTooltip(t *testing.T) {
 	tt.MoveTo(ui.Point{X: row.Bounds.X + 40, Y: row.Bounds.Y + row.Bounds.H/2})
 	tt.Advance(time.Second)
 
-	if tt.HasText("ui/diffviewer/viewer.go") {
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, files[0].Path); ok && !tip.Offscreen {
 		t.Fatal("un-truncated non-renamed row unexpectedly popped a path tooltip")
 	}
 
@@ -572,6 +572,26 @@ func TestCardFullBleedRowHoverAndConditionalTooltip(t *testing.T) {
 	}
 	if rightPix.R != want.R || rightPix.G != want.G || rightPix.B != want.B {
 		t.Fatalf("right edge pixel behind trailing actions = (%d,%d,%d), want full-bleed row hover (%d,%d,%d)", rightPix.R, rightPix.G, rightPix.B, want.R, want.G, want.B)
+	}
+	tt.MoveTo(ui.Point{})
+	tt.Advance(time.Second)
+	tt.Resize(220, 260)
+	tt.Frame()
+	tt.Frame()
+	row, ok = tt.AccessByRole(ui.RoleButton, "viewer.go")
+	if !ok {
+		t.Fatal("narrow viewer.go row missing")
+	}
+	tt.MoveTo(ui.Point{X: row.Bounds.X + 40, Y: row.Bounds.Center().Y})
+	tt.Advance(time.Second)
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, files[0].Path); !ok || tip.Offscreen {
+		t.Fatalf("missing full path tooltip for clipped row: %v", tt.Texts())
+	}
+	tt.Resize(620, 260)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok && !tip.Offscreen {
+		t.Fatalf("widened row kept tooltip: %+v", tip)
 	}
 }
 

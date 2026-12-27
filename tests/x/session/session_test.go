@@ -593,13 +593,15 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 					if !ok {
 						t.Fatalf("missing %s badge (%q)", tc.name, tc.label)
 					}
-					px := img.RGBAAt(int(info.Bounds.X)+2, int(info.Bounds.Y)+2)
+					// Sample the flat fill above the label, clear of the rounded border.
+					px := img.RGBAAt(int(info.Bounds.Center().X), int(info.Bounds.Y)+2)
 					bg := s.RGB(px.R, px.G, px.B)
-					if ratio := theme.ContrastRatio(tc.tone.Text, bg); ratio < theme.ContrastNormalText {
+					tone := tok.TintTone(tc.tone, theme.Tint{})
+					if ratio := theme.ContrastRatio(tone.Text, bg); ratio < theme.ContrastNormalText {
 						t.Errorf("%s text contrast on composited surface = %.2f (< %.1f)", tc.name, ratio, theme.ContrastNormalText)
 					}
 					if mode == theme.AppearanceBlack {
-						if ratio := theme.ContrastRatio(tc.tone.Border, tok.Surface.Canvas); ratio < theme.ContrastNonText {
+						if ratio := theme.ContrastRatio(tone.Border, tok.Surface.Canvas); ratio < theme.ContrastNonText {
 							t.Errorf("%s OLED border contrast = %.2f (< %.1f)", tc.name, ratio, theme.ContrastNonText)
 						}
 					}
@@ -613,6 +615,25 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 					t.Fatal("active and family worker badges rendered identically")
 				}
 			})
+		}
+	}
+}
+
+func TestRuntimeTagUsesTintedTextOnTintedSurface(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		opts := theme.AppearanceOptions{Mode: mode}
+		tok := theme.ResolveOptions(opts, false)
+		tone := tok.TintTone(tok.Accent.Teal, theme.Tint{})
+		useReference := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			session.RuntimeTag(constRuntime(session.RuntimeCLI), session.RuntimeOptions{}).
+				Style(s.When(useReference, s.TextColor(tone.Text)))
+		}, testkit.WithAppearanceOptions(opts), testkit.WithSize(100, 32))
+		before := h.Image()
+		useReference.Set(true)
+		h.Frame()
+		if !testkit.ImagesEqual(before, h.Image()) {
+			t.Errorf("%s: runtime tag did not use the text role paired with its tinted surface", mode)
 		}
 	}
 }

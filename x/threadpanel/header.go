@@ -1,8 +1,6 @@
 package threadpanel
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
@@ -75,7 +73,7 @@ func measurePanelHeaderTabsWidth(c *ui.Context, tok *theme.Tokens, tabs []PanelT
 		if tab.Icon != nil && tab.Label == "" {
 			w = btnH
 		} else {
-			textW := float32(math.Ceil(float64(buttonface.MeasureLabelWidth(c, tok, tab.Label, fontSize))))
+			textW := buttonface.MeasureLabelWidth(c, tok, tab.Label, fontSize)
 			w = 2*pad + 2*theme.BorderWidthBase + textW
 			if tab.Icon != nil {
 				w += iconSz + gap

@@ -68,11 +68,12 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 		img := h.Image()
 
 		inset := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: tok.Surface.Inset.A}
-		arcPixel := img.RGBAAt(int(cardBounds.X)+3, int(cardBounds.Y+cardBounds.H)-2)
+		bottom := int(math.Round(float64(cardBounds.Y + cardBounds.H)))
+		arcPixel := img.RGBAAt(int(cardBounds.X)+3, bottom-2)
 		if arcPixel == inset {
 			t.Fatalf("sent card lower-left corner used a non-concentric smaller radius: pixel=%v == solid Surface.Inset", arcPixel)
 		}
-		interior := img.RGBAAt(int(cardBounds.X)+12, int(cardBounds.Y+cardBounds.H)-4)
+		interior := img.RGBAAt(int(cardBounds.X)+12, bottom-4)
 		if interior != inset {
 			t.Fatalf("sent card lower body interior pixel = %v, want Surface.Inset %v", interior, inset)
 		}

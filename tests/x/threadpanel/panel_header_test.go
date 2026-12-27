@@ -74,6 +74,19 @@ func collapseButtonName(locale string) string {
 	return "Collapse tool panel"
 }
 
+func checkTabTooltip(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	tab, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok || tab.Description != "" {
+		t.Fatalf("unexpected tab announcement for %q: %+v", label, tab)
+	}
+	tt.MoveTo(tab.Bounds.Center())
+	tt.Advance(time.Second)
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, label); !ok || tip.Offscreen {
+		t.Fatalf("missing tab tooltip %q", label)
+	}
+}
+
 func TestPanelHeaderFixedSlotGeometryAndStationaryClicks(t *testing.T) {
 	modes := []struct {
 		name string
@@ -129,14 +142,11 @@ func TestPanelHeaderFixedSlotGeometryAndStationaryClicks(t *testing.T) {
 							t.Fatalf("width 280 expected icon-only slots, got widths=%v", base)
 						}
 						for i, r := range base {
-							info, _ := tt.AccessByRole(ui.RoleButton, tabs[i].Label)
 							if allIconOnly {
 								if r.W != button.Compact.Height() {
 									t.Fatalf("width %.0f tab %d expected uniform icon-only width %.0f, got %.1f", w, i, button.Compact.Height(), r.W)
 								}
-								if info.Description != tabs[i].Label {
-									t.Fatalf("narrow icon tab %q missing tooltip/description, got %q", tabs[i].Label, info.Description)
-								}
+								checkTabTooltip(t, tt, tabs[i].Label)
 							} else if r.W <= button.Compact.Height() {
 								t.Fatalf("width %.0f tab %d expected uniform labeled width > %.0f, got %.1f", w, i, button.Compact.Height(), r.W)
 							}
@@ -339,10 +349,7 @@ func TestPanelHeaderCriticalWidthAndZoom(t *testing.T) {
 					if math.Abs(float64(r.W-iconW)) > 0.6 {
 						t.Fatalf("below fitWidth (%.0f, zoom %.2f) tab %q expected icon width %.1f, got %.1f", narrowW, zoom, tabs[i].Label, iconW, r.W)
 					}
-					info, _ := tt.AccessByRole(ui.RoleButton, tabs[i].Label)
-					if info.Description != tabs[i].Label {
-						t.Fatalf("narrow tab %q missing full hover tooltip, got %q", tabs[i].Label, info.Description)
-					}
+					checkTabTooltip(t, tt, tabs[i].Label)
 				}
 
 				// Workbench minimum 280 DIP stays unclipped at every zoom with full keyboard reachability.
@@ -407,10 +414,7 @@ func TestPanelHeaderMixedTextOnlyTabsNarrowNoClip(t *testing.T) {
 		if base[0].W < button.Compact.Height() || base[0].W >= w {
 			t.Fatalf("width %.0f text-only tab unexpected width %.1f", w, base[0].W)
 		}
-		longInfo, _ := tt.AccessByRole(ui.RoleButton, longLabel)
-		if longInfo.Description != longLabel {
-			t.Fatalf("width %.0f text-only tab missing full tooltip: got %q", w, longInfo.Description)
-		}
+		checkTabTooltip(t, tt, longLabel)
 		// Trailing icon tabs stay fixed compact squares and never get clipped out.
 		if base[1].W != button.Compact.Height() || base[2].W != button.Compact.Height() {
 			t.Fatalf("width %.0f icon tabs shifted from compact width %.0f: files=%.1f git=%.1f", w, button.Compact.Height(), base[1].W, base[2].W)

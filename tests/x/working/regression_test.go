@@ -276,9 +276,18 @@ func TestMetricTooltipFallback(t *testing.T) {
 	}, 600, 120)
 	check := func(label, want string) {
 		t.Helper()
-		got := tt.MustAccessByRole(ui.RoleGroup, label).Description
-		if got != want {
-			t.Errorf("tooltip %q, want %q", got, want)
+		node := tt.MustAccessByRole(ui.RoleGroup, label)
+		description := want
+		if label == want {
+			description = ""
+		}
+		if node.Description != description {
+			t.Errorf("description %q, want %q", node.Description, description)
+		}
+		tt.MoveTo(node.Bounds.Center())
+		tt.Advance(time.Second)
+		if tip, ok := tt.AccessByRole(ui.RoleTooltip, want); !ok || tip.Offscreen {
+			t.Errorf("missing metric tooltip %q", want)
 		}
 	}
 	check("Cost ~3 ms", "Cost ~3 ms\nfallback")

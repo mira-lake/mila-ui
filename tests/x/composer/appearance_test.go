@@ -3,6 +3,7 @@ package composer_test
 import (
 	"image"
 	"image/color"
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -518,6 +519,14 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 	}
 }
 
+// Pill borders land on the nearest pixel even when text before the track
+// gives the layout a fractional origin.
+func pillPixelBounds(r ui.Rect) ui.Rect {
+	r.X = float32(math.Round(float64(r.X)))
+	r.Y = float32(math.Round(float64(r.Y)))
+	return r
+}
+
 func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 	newMergedState := func() *composer.State {
 		state := composer.NewState()
@@ -588,8 +597,8 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 				t.Fatal("missing single pill #2")
 			}
 			img := tt.Image()
-			mr := merged.Bounds
-			sr := single.Bounds
+			mr := pillPixelBounds(merged.Bounds)
+			sr := pillPixelBounds(single.Bounds)
 
 			// Merged pill 1-DIP gap channel immediately outside the ENTIRE bottom &
 			// trailing edges (including near the upper-right and lower-left rounded
@@ -658,7 +667,7 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 			t.Fatal("missing RTL merged pill #1")
 		}
 		img := tt.Image()
-		mr := merged.Bounds
+		mr := pillPixelBounds(merged.Bounds)
 		// Entire visual-left (logical trailing) 1-DIP gap including upper-left corner
 		// and bottom 1-DIP gap must remain pure #000000 in RTL.
 		for y := int(mr.Y); y <= int(mr.Y+mr.H); y++ {
@@ -707,7 +716,7 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		if !ok {
 			t.Fatal("missing ghost-rail merged pill #1")
 		}
-		mr := merged.Bounds
+		mr := pillPixelBounds(merged.Bounds)
 		img := tt.Image()
 		if gap := pxColor(img, int(mr.X+mr.W/2), int(mr.Y+mr.H)); gap != black {
 			t.Fatalf("ghost-rail 1-DIP gap channel = %v, want pure black", gap)
@@ -733,7 +742,7 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		if !ok {
 			t.Fatal("missing lifted merged pill #1")
 		}
-		lr := lifted.Bounds
+		lr := pillPixelBounds(lifted.Bounds)
 		dragRight := pxColor(tt.Image(), int(lr.X+lr.W+1), int(lr.Y+lr.H/2))
 		if dragRight != black {
 			t.Fatalf("lifted dragged pill should hide stacked back-card stroke, got right=%v", dragRight)
@@ -777,7 +786,7 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 				t.Fatal("missing single pill #2")
 			}
 			img := tt.Image()
-			mr, sr := merged.Bounds, single.Bounds
+			mr, sr := pillPixelBounds(merged.Bounds), pillPixelBounds(single.Bounds)
 			mergedEdge := pxColor(img, int(mr.X+mr.W/2), int(mr.Y+mr.H+1))
 			singleEdge := pxColor(img, int(sr.X+sr.W/2), int(sr.Y+sr.H+1))
 			if mergedEdge == singleEdge {

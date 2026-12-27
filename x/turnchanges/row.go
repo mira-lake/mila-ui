@@ -26,7 +26,7 @@ func (t *turnCard) measure(text string, size float32, weight s.Weight, features 
 		return 0
 	}
 	l := t.c.ShapeText(text, s.Of(s.Font(t.tokens.Get().Typography.UIFont), s.FontSize(size), s.FontWeight(weight), s.FontFeatures(features)), 0)
-	return float32(math.Ceil(float64(l.Width)))
+	return l.Width
 }
 
 func changeKindBadgeInfo(c *ui.Context, f *FileChange, tok *theme.Tokens, tint theme.Tint) (glyph, tip string, ink s.Color) {
@@ -273,12 +273,17 @@ func (r *turnRow) identity(hot ui.Reader[bool]) {
 			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(ink))
 		})).AccessHidden(true).Hidden(func() bool { return dim.Get().display == "" })
 		nw, dw := name.Size(), dir.Size()
-		r.trigger.Tooltip(func() string {
+		pathTip := func() string {
 			f, m, tip := r.file.Get(), dim.Get(), r.detail.Get()
 			if diffviewercore.ShouldShowRowTooltip(tip, m.dir, m.cut, m.nameW, nw.Get().Width, m.dirW, dw.Get().Width, diffviewercore.FileChangeKind(f.Kind), f.PreviousPath) {
 				return tip
 			}
 			return ""
+		}
+		// A visible native tip can lose its text while the pointer stays still.
+		ui.TooltipBase(r.trigger, pathTip, func(tip ui.Element) {
+			empty := func() bool { return pathTip() == "" }
+			tip.Hidden(empty).IgnoreInput(empty).AccessHidden(empty)
 		})
 	})
 }

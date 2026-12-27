@@ -92,6 +92,7 @@ func microBadgeAttr(tok theme.Tokens, tone theme.Tone) s.Attr {
 	return s.Of(
 		s.Radius(tok.Radius.Control),
 		s.Background(tone.Surface),
+		s.TextColor(tone.Text),
 		s.BorderWidth(theme.BorderWidthBase),
 		s.BorderColor(tone.Border),
 	)
@@ -117,17 +118,8 @@ func RuntimeTag(kind func() RuntimeKind, o RuntimeOptions) ui.Element {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionRuntimeAccessible", map[string]any{"kind": textMemo.Get()})
 	})
 
-	tokensSig := ui.NewSignal[ui.Reader[*theme.Tokens]](theme.TokensOf()).OwnedWrite()
-	el := tag.Tag(textMemo, tag.Options{
-		Size: tag.Micro,
-		Color: func() s.Color {
-			tok := *tokensSig.Get().Get()
-			tone := tok.TintTone(runtimeTone(tok, kind()), readThemeTint(o.Tint))
-			return tone.Mark
-		},
-	})
+	el := tag.Tag(textMemo, tag.Options{Size: tag.Micro})
 	tokens := paintutil.ObserveTheme(el)
-	tokensSig.Set(tokens)
 
 	el.Style(
 		s.Height(18),

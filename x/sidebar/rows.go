@@ -156,11 +156,16 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 			f := readFont()
 			return ui.ShapeText(label, s.Of(s.Font(v.tokens.Get().Typography.UIFont), s.FontSize(f.size), s.FontWeight(s.Weight(f.weight))), 0).Width
 		})
-		row.Tooltip(func() string {
+		titleTip := func() string {
 			if size.Get().Width < shapedWidth.Get() {
 				return item().node().Label
 			}
 			return ""
+		}
+		// A visible native tip can lose its text while the pointer stays still.
+		ui.TooltipBase(row, titleTip, func(tip ui.Element) {
+			empty := func() bool { return titleTip() == "" }
+			tip.Hidden(empty).IgnoreInput(empty).AccessHidden(empty)
 		})
 		v.mountNavigationBadges(item)
 		if v.o.Trailing != nil {

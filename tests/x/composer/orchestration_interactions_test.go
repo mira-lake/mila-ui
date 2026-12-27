@@ -192,22 +192,33 @@ func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 			assertBounds("focus transition")
 			tt.Advance(200 * time.Millisecond)
 			assertBounds("focus")
+			if !tt.HasText("Split") {
+				t.Fatal("keyboard focus did not reveal the merged pill actions")
+			}
+			// Move the preview shadow away from the bottom edge without
+			// moving keyboard focus, then sample the unobscured ring.
+			tt.MoveTo(barrier.Center())
+			tt.Advance(200 * time.Millisecond)
+			assertBounds("focus with neighbor hovered")
+			if !tt.Focused("#1 alpha") {
+				t.Fatal("hover moved keyboard focus")
+			}
 			img := tt.Image()
 			ink := theme.Theme(false).Focus
+			edge := pillPixelBounds(first)
 			for _, pt := range []ui.Point{
-				{X: first.Center().X, Y: first.Y},
-				{X: first.Center().X, Y: first.Y + first.H - 1},
-				{X: first.X, Y: first.Center().Y},
-				{X: first.X + first.W - 1, Y: first.Center().Y},
+				{X: edge.Center().X, Y: edge.Y},
+				{X: edge.Center().X, Y: edge.Y + edge.H - 1},
+				{X: edge.X, Y: edge.Center().Y},
+				{X: edge.X + edge.W - 1, Y: edge.Center().Y},
 			} {
 				pixel := img.RGBAAt(int(pt.X), int(pt.Y))
 				if pixel.R != ink.R || pixel.G != ink.G || pixel.B != ink.B {
 					t.Errorf("missing focus ring at %v: got %v, want %v", pt, pixel, ink)
 				}
 			}
-			if !tt.HasText("Split") {
-				t.Fatal("keyboard focus did not reveal the merged pill actions")
-			}
+			tt.MoveTo(ui.Point{Y: 400})
+			tt.Advance(200 * time.Millisecond)
 
 			// The neighbor's original center must still be its drop target
 			// when the source starts a drag with an open tray.

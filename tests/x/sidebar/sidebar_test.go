@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 	"weak"
 
@@ -608,26 +609,26 @@ func TestSidebarOrdinaryTooltipOnlyForClippedTitle(t *testing.T) {
 		}, sidebar.Options{}).Style(s.Width(180)).Style(s.Height(180))
 	}, testkit.WithoutTheme(), testkit.WithSize(390, 240)).Tester
 	tt.Frame()
-	for _, label := range []string{"Overview", title} {
-		a, ok := tt.AccessByRole(ui.RoleTreeItem, label)
-		if !ok {
-			t.Fatalf("missing tree item %q", label)
+	check := func(label, want string) {
+		t.Helper()
+		row, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+		if !ok || row.Description != "" {
+			t.Fatalf("unexpected tree item announcement for %q: %+v", label, row)
 		}
-		want := ""
-		if label == title {
-			want = title
-		}
-		if a.Description != want {
-			t.Errorf("%q tooltip metadata = %q, want %q", label, a.Description, want)
+		tt.MoveTo(row.Bounds.Center())
+		tt.Advance(time.Second)
+		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+		if shown := ok && !tip.Offscreen; shown != (want != "") || shown && tip.Name != want {
+			t.Errorf("%q tooltip = %q, shown=%v, want %q", label, tip.Name, shown, want)
 		}
 	}
+	check("Overview", "")
+	check(title, title)
 	currentTitle = "Short"
 	data.publish()
 	tt.Frame()
 	tt.Frame()
-	if row, ok := tt.AccessByRole(ui.RoleTreeItem, currentTitle); !ok || row.Description != "" {
-		t.Fatalf("renaming a clipped item retained its tooltip: %+v", row)
-	}
+	check(currentTitle, "")
 }
 
 func TestSidebarHeadingIsNonInteractiveAndSkippedByTree(t *testing.T) {
