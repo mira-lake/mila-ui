@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -444,75 +445,96 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 		if i == 15 {
 			reduced := motion.Reduced()
 			tok := theme.TokensOf()
-			ui.Box().Key("stream-stage").Ref(&d.streamStage).Style(
+			ui.Column().Key("stream-stage").Ref(&d.streamStage).Style(
 				style.Width(style.Fill),
 				style.Height(380),
 				style.Overflow(style.Clip),
 				paintutil.HairlineBorder(tok),
 				paintutil.CardRadius(tok),
 			).Children(func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Selectable().Children(func() {
-					d.List = ui.List(func() []string { return []string{"question", "context", "reply"} }, stringKey, func(id string, row ui.ListRow) {
-						markdownStreamMessage(row).OnScroll(d.cancelStreamResume).Children(func() {
-							local := o
-							local.Height = 0
-							local.HideHeader = true
-							local.CopySource = false
-							switch id {
-							case "question":
-								local.Streaming = nil
-								d.bindReaderState(&d.Messages[0], i, globalStyle, false)
-								uimarkdown.Reader(&d.Messages[0], func() string {
-									q, _ := markdownStreamThreadMessages(c.Locale())
-									return q
-								}, local).Ref(&d.Handles[0])
-							case "context":
-								local.Streaming = nil
-								d.bindReaderState(&d.Messages[1], i, globalStyle, false)
-								uimarkdown.Reader(&d.Messages[1], func() string {
-									_, ctx := markdownStreamThreadMessages(c.Locale())
-									return ctx
-								}, local).Ref(&d.Handles[1])
-							default:
-								d.bindReaderState(&d.Reader, i, globalStyle, false)
-								uimarkdown.Reader(&d.Reader, d.Source, local).Ref(&d.Handles[2])
+				list := ui.List(func() []string { return []string{"question", "context", "reply"} }, stringKey, func(id string, row ui.ListRow) {
+					markdownStreamMessage(row).OnScroll(d.cancelStreamResume).Children(func() {
+						local := o
+						local.Height = 0
+						local.HideHeader = true
+						local.CopySource = false
+						switch id {
+						case "question":
+							local.Streaming = nil
+							d.bindReaderState(&d.Messages[0], i, globalStyle, false)
+							uimarkdown.Reader(&d.Messages[0], func() string {
+								q, _ := markdownStreamThreadMessages(c.Locale())
+								return q
+							}, local).Ref(&d.Handles[0])
+						case "context":
+							local.Streaming = nil
+							d.bindReaderState(&d.Messages[1], i, globalStyle, false)
+							uimarkdown.Reader(&d.Messages[1], func() string {
+								_, ctx := markdownStreamThreadMessages(c.Locale())
+								return ctx
+							}, local).Ref(&d.Handles[1])
+						default:
+							d.bindReaderState(&d.Reader, i, globalStyle, false)
+							uimarkdown.Reader(&d.Reader, d.Source, local).Ref(&d.Handles[2])
+						}
+					})
+				}).FollowEnd().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.MinWidth(0))
+				d.List = list
+				if d.hasNewBelow.Peek() {
+					list.HoldPlace()
+				}
+				list.Selectable().Focusable().Label(func() string { return galleryText(c.Locale(), "catalog_markdown_stream_messages_name") })
+				ui.Effect(func() { list.FocusRingOffset(-tok.Get().Focus.Width) })
+				list.OnKey(func(ev ui.KeyEvent) bool {
+					// Only a pointer selection needs a Tab starting point. Leave
+					// keyboard focus on links and other controls in the reply.
+					if ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 && !list.Focused() {
+						for _, part := range list.SelectedTexts() {
+							if part.Element.Focused() && !part.Element.FocusVisible() {
+								list.Focus(ui.FocusOptions{PreventScroll: true})
+								break
 							}
-						})
-					}).FollowEnd().Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0))
-					ui.Watch(reduced.Get, func(off, _ bool) {
-						if off {
-							d.List.FollowAnimation(ui.Animation{})
-						} else {
-							d.List.FollowAnimation(ui.Smooth)
 						}
-					})
-					mount.ObserveInput(d.List.TrackScroll(d.StreamScroll), func(ev ui.InputEvent) {
-						if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
-							d.resumingFollow = false
-						}
-					})
-					ui.OnCleanup(func() { d.List = nil })
-					readers.WatchAny(func() any {
-						return streamPosition{d.List.AtEnd(), d.StreamScroll.Scrolling(), d.StreamScroll.Y(), d.StreamScroll.MaxY(), len(d.Source.Get())}
-					}, func(next, prev any) {
-						v := next.(streamPosition)
-						if prev == nil && v == (streamPosition{}) {
-							return
-						}
-						d.syncStreamFollow(v.atEnd)
-					})
+					}
+					return false
 				})
-				ui.Show(func() bool { return d.hasNewBelow.Get() && !d.List.AtEnd() }, func() {
-					label := func() string { return i18n.Text("codeBlockLatest", nil) }
-					ui.Row().Key("follow-pill").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(12), style.Justify(style.Center)).PassThrough(true).Children(func() {
-						button.Button(label, button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}, Content: func() {
-							ui.Icon(icons.ArrowDown()).Style(style.Width(13), style.Height(13), paintutil.SecondaryText(theme.TokensOf()), style.NoShrink(true)).AccessHidden(true)
-							ui.Text(label).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), style.SingleLine(true))
-						}}).Style(style.Height(28), style.Gap(6), style.Padding(0, 12), theme.Style(func(t *theme.Tokens) style.Attr {
-							return style.Of(t.FloatingStyle(), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Floating), style.Radius(theme.RadiusPill), style.Hover(style.Background(t.Surface.Hover), style.BorderColor(t.Border.Strong)), style.Pressed(style.Background(t.Surface.Pressed)))
-						})).KeepFocus().OnClick(func() { d.jumpToLatest(reduced.Peek()) })
-					})
+				ui.Watch(reduced.Get, func(off, _ bool) {
+					if off {
+						list.FollowAnimation(ui.Animation{})
+					} else {
+						list.FollowAnimation(ui.Smooth)
+					}
 				})
+				mount.ObserveInput(list.TrackScroll(d.StreamScroll), func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
+						d.interruptStreamResume()
+					}
+				})
+				ui.OnCleanup(func() {
+					if d.List == list {
+						if d.resumingFollow {
+							// A detached list cannot cancel a pending scroll. Restore
+							// its last displayed position on the next mount.
+							scroll := d.StreamScroll
+							scroll.ScrollTo(scroll.X(), scroll.Y())
+							d.resumingFollow, d.resumeTarget = false, 0
+							d.hasNewBelow.Set(len(d.Source.Peek()) > d.seenSourceLen)
+						}
+						d.List = nil
+					}
+				})
+				readers.WatchAny(func() any {
+					// Target also covers the time between a request and its first frame.
+					_, _, pending := d.StreamScroll.Target()
+					return streamPosition{list.AtEnd(), pending, d.StreamScroll.Y(), d.StreamScroll.MaxY(), len(d.Source.Get())}
+				}, func(next, prev any) {
+					v := next.(streamPosition)
+					if prev == nil && v == (streamPosition{}) {
+						return
+					}
+					d.syncStreamFollow(v)
+				})
+				d.streamFooter(reduced)
 			})
 			return
 		}
@@ -613,6 +635,53 @@ func (d *markdownReaderDemo) watchHeading() {
 	})
 }
 
+func (d *markdownReaderDemo) streamStatus() ui.Element {
+	c := ui.Current()
+	return ui.Text(func() string {
+		key := "Waiting"
+		if d.Running.Get() {
+			key = "Receiving"
+		}
+		if d.Done.Get() {
+			key = "BytesDone"
+			if d.Reader.Revealed() {
+				key = "VisibleDone"
+			}
+		}
+		return markdownCopy(c.Locale(), key)
+	}).Style(theme.TextRoleStyle(theme.TextCaption)).Role(ui.RoleStatus)
+}
+
+func (d *markdownReaderDemo) streamFooter(reduced ui.Reader[bool]) {
+	tok := theme.TokensOf()
+	list := d.List
+	divider.Divider(divider.Options{Decorative: true})
+	ui.Row().Style(
+		style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true),
+		theme.Style(func(t *theme.Tokens) style.Attr {
+			caption := t.Typography.Style(theme.TextCaption)
+			line := float32(math.Ceil(float64(caption.Size * caption.LineHeight)))
+			return style.MinHeight(max(theme.ControlHeightLarge, 2*(line+theme.SpaceMicro)))
+		}),
+		style.Padding(theme.SpaceMicro, theme.SpaceTight), style.PaddingStart(theme.SpaceGroup), style.Gap(theme.SpaceInline),
+		paintutil.SurfaceInset(tok),
+	).Children(func() {
+		d.streamStatus().Style(style.Grow(1), style.MinWidth(0), style.MaxLines(2), style.Ellipsis("…"), paintutil.SecondaryText(tok)).TooltipTruncated()
+		latest := button.Button(func() string { return i18n.Text("codeBlockLatest", nil) }, button.Options{
+			Style: button.Style{Variant: button.Neutral, Size: button.Small},
+		}).Key("follow-pill").Style(style.NoShrink(true)).KeepFocus().OnClick(func() {
+			d.jumpToLatest(reduced.Peek())
+		})
+		ui.Watch(func() bool { return d.hasNewBelow.Get() && !list.AtEnd() }, func(show, _ bool) {
+			// Keep keyboard navigation in the conversation when the action disappears.
+			if !show && latest.Focused() {
+				list.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+			latest.Hidden(!show)
+		})
+	})
+}
+
 type streamPosition struct {
 	atEnd, scrolling bool
 	y, max           float32
@@ -626,28 +695,28 @@ func markdownStreamMessage(row ui.ListRow) ui.Element {
 	return ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 16))
 }
 
-func (d *markdownReaderDemo) syncStreamFollow(atEnd bool) {
+func (d *markdownReaderDemo) syncStreamFollow(v streamPosition) {
 	if d.resumingFollow {
 		switch {
-		case atEnd:
-			d.resumingFollow = false
-		case !d.StreamScroll.Scrolling():
-			target := min(d.resumeTarget, d.StreamScroll.MaxY())
-			if d.StreamScroll.MaxY() > 0 && d.StreamScroll.Y() >= target-2 {
+		case v.atEnd || !v.scrolling:
+			target := min(d.resumeTarget, v.max)
+			if v.atEnd || v.max > 0 && v.y >= target-2 {
+				// Hand off to the list as soon as it reaches the end. A
+				// lingering glide must not scroll back to an older offset.
 				d.List.ScrollToEnd()
-				d.seenSourceLen = len(d.Source.Peek())
+				d.seenSourceLen = v.size
 				d.hasNewBelow.Set(false)
 			}
-			d.resumingFollow = false
-		case d.StreamScroll.MaxY() > d.resumeTarget:
-			d.resumeTarget = d.StreamScroll.MaxY()
+			d.resumingFollow, d.resumeTarget = false, 0
+		case v.max > d.resumeTarget:
+			d.resumeTarget = v.max
 			d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
 		}
 	}
-	if atEnd || d.StreamScroll.MaxY() <= 0 {
+	if v.atEnd || v.max <= 0 {
 		d.hasNewBelow.Set(false)
-		d.seenSourceLen = len(d.Source.Peek())
-	} else if !d.resumingFollow && len(d.Source.Peek()) > d.seenSourceLen {
+		d.seenSourceLen = v.size
+	} else if !d.resumingFollow && v.size > d.seenSourceLen {
 		d.hasNewBelow.Set(true)
 	}
 }
@@ -665,12 +734,18 @@ func (d *markdownReaderDemo) jumpToLatest(reduced bool) {
 	d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
 }
 
-func (d *markdownReaderDemo) cancelStreamResume(ev ui.ScrollEvent) bool {
-	if d.resumingFollow && ev.DY < 0 && d.StreamScroll.Y() <= 0 && d.StreamScroll.Scrolling() {
-		// A wheel at the upper limit cannot start a new glide to cancel the old one.
-		d.StreamScroll.ScrollTo(d.StreamScroll.X(), d.StreamScroll.Y())
+func (d *markdownReaderDemo) interruptStreamResume() {
+	if !d.resumingFollow {
+		return
 	}
-	d.resumingFollow = false
+	d.resumingFollow, d.resumeTarget = false, 0
+	// Take over both queued and active motion without moving the text.
+	d.List.ScrollBy(0)
+	d.hasNewBelow.Set(len(d.Source.Peek()) > d.seenSourceLen && !d.List.AtEnd())
+}
+
+func (d *markdownReaderDemo) cancelStreamResume(ui.ScrollEvent) bool {
+	d.interruptStreamResume()
 	return false
 }
 
@@ -831,7 +906,6 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 	var feedback func()
 	if i == 5 || i == 9 || i == 10 || i == 11 || (i >= 12 && i <= 15) || i == 17 {
 		feedback = func() {
-			c := ui.Current()
 			key := "SourceHint"
 			switch i {
 			case 5:
@@ -851,20 +925,8 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 			if i == 5 {
 				ui.Text(d.Feedback).Hidden(textEquals(d.Feedback, "")).Style(theme.TextRoleStyle(theme.TextCaption)).Selectable()
 			}
-			if i >= 12 && i <= 15 {
-				ui.Text(func() string {
-					key := "Waiting"
-					if d.Running.Get() {
-						key = "Receiving"
-					}
-					if d.Done.Get() {
-						key = "BytesDone"
-						if d.Reader.Revealed() {
-							key = "VisibleDone"
-						}
-					}
-					return markdownCopy(c.Locale(), key)
-				}).Style(theme.TextRoleStyle(theme.TextCaption)).Role(ui.RoleStatus)
+			if i >= 12 && i <= 14 {
+				d.streamStatus()
 			}
 		}
 	}
@@ -877,7 +939,12 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 				if !module {
 					available -= 2 * documentExampleInset
 				}
-				ui.Column().Style(style.Width(min(maxLane, max(float32(0), available))), style.MinWidth(0), style.AlignSelf(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+				lane := style.Width(min(maxLane, max(float32(0), available)))
+				if i == 15 {
+					// Keep the same list mounted as the preview lane resizes.
+					lane = style.Of(style.Width(style.Fill), style.MaxWidth(maxLane))
+				}
+				ui.Column().Style(lane, style.MinWidth(0), style.AlignSelf(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
 					if i == 8 && !module {
 						ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(0, 20)).Children(func() {
 							renderMarkdownStyleControls(d)
