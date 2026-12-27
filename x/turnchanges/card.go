@@ -2,7 +2,6 @@ package turnchanges
 
 import (
 	"maps"
-	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -83,6 +82,7 @@ type State struct {
 	// ExpandedFile tracks which individual file previews are open by resolved row key.
 	ExpandedFile map[string]bool
 	revision     *ui.Signal[uint64]
+	proposal     uint64
 }
 
 // FileExpanded reports whether the inline preview for file id is open.
@@ -270,12 +270,6 @@ type totalSummary struct {
 	ok       bool
 }
 
-type fileSnapshot struct {
-	files []FileChange
-	keys  []string
-	index map[string]int
-}
-
 type turnCard struct {
 	tokens                     ui.Reader[*theme.Tokens]
 	dis                        *disabledTracker
@@ -288,9 +282,10 @@ type turnCard struct {
 	countWidth                 *ui.Memo[float32]
 	kindColumn                 *ui.Memo[bool]
 	root, header, body, toggle ui.Element
-	focused                    string
+	focused, pending           string
+	rows                       map[string]ui.Element
 	hostOpen, projected        map[string]bool
-	hostRevision               uint64
+	hostRevision, hostProposal uint64
 	trailing                   int
 	fallback                   func(FileChange)
 }
@@ -319,7 +314,10 @@ func (t *turnCard) disclosures() map[string]bool {
 		return t.projected
 	}
 	t.hostRevision = rev
-	if !maps.Equal(t.hostOpen, current) {
+	// An accepted proposal may match the old host map byte for byte
+	// while addressing a different file after a key collision.
+	if t.hostProposal != t.state.proposal || !maps.Equal(t.hostOpen, current) {
+		t.hostProposal = t.state.proposal
 		t.hostOpen = maps.Clone(current)
 		t.projected = maps.Clone(current)
 	}
@@ -337,6 +335,7 @@ func (t *turnCard) change(edit func(*State)) {
 		// Assigning the accepted proposal back to *state keeps the card's
 		// subscription, while the proposal's disclosure map stays separate.
 		next.revision = st.revision
+		next.proposal = st.proposal + 1
 		t.o.OnStateChange(next)
 		return
 	}
@@ -368,19 +367,10 @@ func mountCard(state *State, files readers.List[FileChange], o Options) ui.Eleme
 		state.revision = ui.NewSignal(uint64(0))
 	}
 	readFiles := files.Getter()
-	var ids diffviewercore.IdentityCache
-	t.snapshot = ui.NewMemoFunc(func() *fileSnapshot {
-		rows := slices.Clone(readFiles())
-		keys := slices.Clone(ids.Sync(len(rows), func(i int) diffviewercore.IdentityInput {
-			f := rows[i]
-			return diffviewercore.IdentityInput{ID: f.ID, Path: f.Path, PreviousPath: f.PreviousPath, Kind: diffviewercore.FileChangeKind(f.Kind)}
-		}, t.disclosures()))
-		index := make(map[string]int, len(keys))
-		for i, key := range keys {
-			index[key] = i
-		}
-		return &fileSnapshot{rows, keys, index}
-	}, func(a, b *fileSnapshot) bool { return slices.Equal(a.files, b.files) })
+	var cache snapshotCache
+	t.snapshot = ui.NewMemo(func() *fileSnapshot {
+		return cache.resolve(readFiles(), t.disclosures())
+	})
 	t.vis = ui.NewMemoFunc(func() *diffviewercore.TurnVisibility {
 		expanded, all := false, false
 		if state != nil {
@@ -539,40 +529,25 @@ func (t *turnCard) mountBody() {
 			all := t.snapshot.Get().keys
 			return all[:min(len(all), t.vis.Get().VisibleCount)]
 		}
-		var widths diffviewercore.CountWidthCache
+		var widths countWidths
 		tok := theme.TokensOf()
 		t.countWidth = ui.NewMemo(func() float32 {
-			var b diffviewercore.CountBounds
 			files := t.snapshot.Get().files
-			for _, f := range files[:min(len(files), t.vis.Get().VisibleCount)] {
-				b.Observe(f.Stats.Added, f.Stats.Deleted, diffviewercore.StatsStatus(f.Stats.Status))
-			}
 			ty := tok.Get().Typography
-			return widths.Resolve(t.fontKey(ty.Caption), b, func(text string) float32 { return t.measure(text, ty.Caption, 400, "tnum") })
+			return widths.resolve(files[:min(len(files), t.vis.Get().VisibleCount)], t.fontKey(ty.Caption), func(text string) float32 { return t.measure(text, ty.Caption, 400, "tnum") })
 		})
 		t.kindColumn = ui.NewMemo(func() bool {
 			files := t.snapshot.Get().files
 			if !t.o.HideKindBadges {
 				for _, f := range files[:min(len(files), t.vis.Get().VisibleCount)] {
-					if f.Kind != FileModified {
+					if diffviewercore.ClassifyChangeKind(diffviewercore.FileChangeKind(f.Kind), f.PreviousPath).Show {
 						return true
 					}
 				}
 			}
 			return false
 		})
-		readers.WatchFunc(keys, func(_, prev []string) {
-			if prev == nil || t.focused == "" || !t.body.FocusWithin() {
-				return
-			}
-			vis := t.vis.Peek()
-			switch diffviewercore.ResolveTurnFocusRecovery(t.snapshot.Peek().keys, vis.VisibleCount, t.focused, vis.Expanded, t.dis.isDisabled(), true, false, vis.HasOverflow, t.state != nil, vis.Disclosable) {
-			case diffviewercore.FocusRecoverHeader:
-				t.header.Focus()
-			case diffviewercore.FocusRecoverToggleMore:
-				t.toggle.Focus()
-			}
-		}, slices.Equal[[]string])
+		t.watchFocus()
 		ui.For(keys, func(key string) string { return key }, func(key string) { t.row(key) })
 		ui.Show(func() bool { return t.vis.Get().HasOverflow || t.o.OnOpenAll != nil }, func() { t.footer() })
 	})
