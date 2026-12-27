@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -362,7 +361,8 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	}
 
 	rtlReader := mount.WatchRTL(c, root)
-	gate := overlay.TrackAvailability(root, nil, nil)
+	inView := root.InView(ui.InViewOptions{})
+	winHidden := c.WindowHidden()
 	reduced := motion.Reduced()
 
 	currentPage, pageCount := ui.NewMemo(readPage), ui.NewMemo(readCount)
@@ -457,12 +457,11 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 
 	firstMotion := true
 	readers.WatchAny(func() any {
-		a := gate.Get()
 		return motionSnap{
 			plan:      *planMemo.Get(),
 			reduced:   reduced.Get(),
-			winHidden: a.Hidden,
-			inView:    a.InView,
+			winHidden: winHidden.Get(),
+			inView:    inView.Get(),
 			disabled:  effDis.Get(),
 		}
 	}, func(raw, _ any) {

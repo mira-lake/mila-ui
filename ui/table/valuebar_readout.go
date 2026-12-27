@@ -252,13 +252,32 @@ func resolveValueBarFont(tok *theme.Tokens) string {
 	return ""
 }
 
-func sampleValueBarMeasureEnv(c *ui.Context, tok *theme.Tokens, locale string, zoom float32) valueBarMeasureEnv {
-	var textGen uint64
-	if c != nil {
-		if sys := c.TextSystem(); sys != nil {
-			textGen = sys.Generation() + sys.FontGeneration()
+func watchValueBarFont(c *ui.Context, content ui.Element, fontGen *ui.Signal[uint64]) {
+	// Font registration changes the text system without notifying bindings.
+	// Observe the whole row even when the bar lane has collapsed.
+	fontPostQueued := false
+	content.Draw(func(*ui.Painter, ui.Rect) {
+		if fontPostQueued || valueBarTextGeneration(c) == fontGen.Peek() {
+			return
 		}
+		fontPostQueued = true
+		c.Post(func() {
+			fontPostQueued = false
+			if content.Valid() {
+				fontGen.Set(valueBarTextGeneration(c))
+			}
+		})
+	})
+}
+
+func valueBarTextGeneration(c *ui.Context) uint64 {
+	if sys := c.TextSystem(); sys != nil {
+		return sys.Generation() + sys.FontGeneration()
 	}
+	return 0
+}
+
+func sampleValueBarMeasureEnv(tok *theme.Tokens, locale string, zoom float32, textGen uint64) valueBarMeasureEnv {
 	var size float32 = 14
 	if tok != nil && tok.Typography.Body > 0 {
 		size = tok.Typography.Body

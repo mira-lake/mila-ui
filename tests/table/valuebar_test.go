@@ -1797,3 +1797,79 @@ func TestValueBarReadoutRefreshesAfterFontRegistration(t *testing.T) {
 		t.Fatal("animated readout retained stale glyphs after font registration")
 	}
 }
+
+func TestSettledValueBarWidthsFollowFontRegistration(t *testing.T) {
+	const family = "ValueBarColumnFont"
+	th := theme.NewAppearance(theme.AppearanceOptions{}).Theme
+	th.Font = family
+	mount := func() *testkit.Harness {
+		h := testkit.New(t, func() {
+			ui.Themed(th).Style(s.Width(360)).Children(func() {
+				cell := func(id, text string) {
+					table.ValueBarCell(1.0, table.ValueBarOptions{
+						Scale: func() float64 { return 1 }, Text: prop.Str(text),
+					}).Label(id)
+				}
+				cell("local", "QuarterlyMetricsOverview")
+				for i, wide := range []string{"QuarterlyMetricsOverview", "QuarterlyMetrics"} {
+					prefix := []string{"first-", "second-"}[i]
+					rows := ui.NewSignalFunc([]string{wide, "1"}, slices.Equal)
+					table.Table(rows, func(r string) string { return r }, []ui.TableColumn{{ID: "metric", Title: "Metric", Width: 340}}, func(r string, _ int) {
+						cell(prefix+r, r)
+					}, table.Options{}).Style(s.Height(140))
+				}
+			})
+		}, testkit.WithSize(380, 360), testkit.WithoutTheme())
+		h.Advance(3 * time.Second)
+		if tableFrameActive(h) {
+			t.Fatal("value bars did not settle before measurement")
+		}
+		return h
+	}
+	// At full scale the bar ends one fixed gap before the readout slot.
+	widths := func(h *testkit.Harness) [3]int {
+		t.Helper()
+		img := h.Image()
+		width := func(id string) int {
+			t.Helper()
+			r := mustAccessBounds(t, h, id)
+			x, y := int(r.X)+10, int(r.Center().Y)
+			fill := img.RGBAAt(x, y)
+			end := int(r.X + r.W)
+			for x < end && img.RGBAAt(x, y) == fill {
+				x++
+			}
+			if x == end {
+				t.Fatalf("missing bar boundary for %q", id)
+			}
+			return end - x
+		}
+		got := [3]int{width("local"), width("first-1"), width("second-1")}
+		if got[1] != width("first-QuarterlyMetricsOverview") || got[2] != width("second-QuarterlyMetrics") || got[1] <= got[2] {
+			t.Fatalf("readout widths not shared independently per table: %v", got)
+		}
+		return got
+	}
+	h := mount()
+	before := widths(h)
+	data, err := os.ReadFile(filepath.Join("..", "..", "internal", "galleryfont", "assets", "geist.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ui.RegisterFont(data, family); err != nil {
+		t.Fatal(err)
+	}
+	h.SetScale(1)
+	h.SettleFrames(2)
+	got := widths(h)
+	if tableFrameActive(h) {
+		t.Errorf("settled value bars after registration: requested=%v animating=%v timers=%d", h.FrameRequested(), h.Animating(), h.Timers())
+	}
+	want := widths(mount())
+	if before == want {
+		t.Skip("registered font matches the fallback metrics")
+	}
+	if got != want {
+		t.Fatalf("readout widths after registration = %v, fresh = %v, before = %v", got, want, before)
+	}
+}
