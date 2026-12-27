@@ -44,7 +44,7 @@ func TestBarChartHorizontalReadoutKeepsFollowingContentStill(t *testing.T) {
 		plot, ok := tt.AccessByRole(ui.RoleGroup, "Usage")
 		mark, found := tt.AccessNamed(id + ", First group: 5")
 		below, _ := tt.Find("Following content")
-		if !ok || !found || state.SelectedID() != id || !strings.Contains(plot.Value, "Total: 15") || !hasReadoutPair(tt, "Total", "15") {
+		if !ok || !found || state.InspectedID() != id || !strings.Contains(plot.Value, "Total: 15") || !hasReadoutPair(tt, "Total", "15") {
 			t.Fatalf("incomplete reading for %q: %q, %v", id, plot.Value, tt.Texts())
 		}
 		if docked && below.Y <= anchor.Y || !docked && below.Y != anchor.Y {
@@ -77,7 +77,7 @@ func TestBarChartHorizontalReadoutKeepsFollowingContentStill(t *testing.T) {
 	}
 	check("Thu", false)
 	tt.Key(0, ui.KeyEscape)
-	if state.SelectedID() != "" || tt.HasText("Total") {
+	if state.InspectedID() != "" || tt.HasText("Total") {
 		t.Fatal("Escape left the readout visible")
 	}
 	state.Inspect("Thu")

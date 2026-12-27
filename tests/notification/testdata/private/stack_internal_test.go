@@ -12,7 +12,7 @@ func TestFirstSeenMapRemainsBoundedUnderStickyToastChurn(t *testing.T) {
 	var ctx *ui.Context
 	tt := ui.NewTesterWith(func() {
 		ctx = ui.Current()
-		Viewport(&state, NotificationViewportOptions{})
+		Viewport(&state, ViewportOptions{})
 	}, 480, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	defer tt.Close()
 
@@ -50,7 +50,7 @@ func TestQuietRemovalPreservesHoldSnapshotForSameIDRemount(t *testing.T) {
 	var ctx *ui.Context
 	tt := ui.NewTesterWith(func() {
 		ctx = ui.Current()
-		Viewport(&state, NotificationViewportOptions{
+		Viewport(&state, ViewportOptions{
 			Stack:     StackExpanded,
 			Placement: TopEnd,
 		})

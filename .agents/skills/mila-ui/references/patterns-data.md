@@ -14,7 +14,7 @@ Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`
 | Reorder tiles | `reorderlist.Grid` (`ReorderableGrid-01`) | Apply `reorderlist.MoveSlice` in `OnReorder` |
 | Expand a row across columns | `table.DetailTable` (`Table-04`) | Keep open keys across sorting and filtering. Use `FitContent` for short tables inside a scrolling page |
 | Virtualized sortable data table & pagination | `table.Table` + `table.ColumnLayout` (`Table-01`..`04`), `table.PageNav` (`Pagination-01`), `table.Pagination` (`Pagination-02`) | Retain the layout and sort signals, page state and source rows |
-| Hierarchical table w/ cascading checks | `treetable.TreeTable` (`TreeTable-01`..`03`) | `NewTreeTableState`; call `State.Close()` on teardown |
+| Hierarchical table w/ cascading checks | `treetable.TreeTable` (`TreeTable-01`..`03`) | `NewState`; call `State.Close()` on teardown |
 | Workspace explorer & file status | `filetree.FileTree` (`FileTree-01`..`10`) | Virtualized; `RetainFileNodes` preserves expansion |
 | Key-value object metadata | `descriptions.Descriptions` + `PathValue` (`Descriptions-01`..`09`) | `Compact`, `Bordered`, `Vertical`, `MinColumnWidth` |
 | Label, primary value, and note | `descriptions.Statistic` (`Statistic-01`) | `Compact`, `ValueEnd`, `InlineLabel`, `Color` |
@@ -62,7 +62,7 @@ table.Table(rows, func(r run) string { return r.ID }, cols, func(r run, col int)
 
 Publish new data through `source.Set`. For column visibility, retain a `table.ColumnLayout` and use its `Project` method with the complete catalog, the current layout and the hidden-ID map. See the [table guide](components/table.md) for projection and custom headers.
 
-For a hierarchy, create `w.treeState` with `treetable.NewTreeTableState(rows)`, check the error, and call `Close()` on disposal. The host provides the cell renderer and child loader.
+For a hierarchy, create `w.treeState` with `treetable.NewState(rows)`, check the error, and call `Close()` on disposal. The host provides the cell renderer and child loader.
 
 ```go
 treetable.TreeTable(w.treeState, cols, w.renderCell, treetable.Options{

@@ -65,7 +65,7 @@ func TestSettingsPanelFallbackRestoreDefaultsAndSectionResets(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.AdoptOptions(app)
 		motion.Adopt(func() motion.Policy { return model.Get().Motion })
-		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 			HidePreview: true,
 			OnThemeChange: func(next theme.AppearanceOptions) {
 				themeCalls++
@@ -178,7 +178,7 @@ func TestSettingsPanelAccessibilityLinkagesAndCustomCatalogs(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.AdoptOptions(app)
 		motion.Adopt(func() motion.Policy { return model.Get().Motion })
-		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 			HidePreview: true,
 			Accents: func() []appearance.AccentChoice {
 				return []appearance.AccentChoice{
@@ -441,7 +441,7 @@ func TestSettingsPanelAdoptTokensOSReduceTransparencyLock(t *testing.T) {
 
 		tt := testkit.New(t, func() {
 			theme.AdoptTokens(fixedTokens)
-			appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+			appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 				HidePreview: true,
 				OnThemeChange: func(next theme.AppearanceOptions) {
 					val.Theme = next
@@ -486,7 +486,7 @@ func TestSettingsPanelAdoptTokensOSReduceTransparencyLock(t *testing.T) {
 
 		tt := testkit.New(t, func() {
 			theme.AdoptTokens(fixedTokens)
-			appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+			appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 				HidePreview: true,
 				OnThemeChange: func(next theme.AppearanceOptions) {
 					val.Theme = next

@@ -653,12 +653,12 @@ func (s *State) renderSyntaxSnippet(id string, snippet func() string) {
 	})
 }
 
-func (s *State) snippetOptions() uimarkdown.MarkdownReaderOptions {
+func (s *State) snippetOptions() uimarkdown.ReaderOptions {
 	st := s.codeStyle
 	if w := s.window; w != nil {
 		st = w.settings.Peek().CodeStyle
 	}
-	return uimarkdown.MarkdownReaderOptions{Style: st, HideHeader: true}
+	return uimarkdown.ReaderOptions{Style: st, HideHeader: true}
 }
 
 func (s *State) documentCode(id, label, snippet string) {

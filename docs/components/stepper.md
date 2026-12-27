@@ -4,7 +4,7 @@
 uses native layout, scrolling and optional buttons, with the shared monochrome task markers
 used by the checklist and AI Todo popup. This is a process stepper; MyGo's numeric `ui.Stepper`
 changes a number and is a different control. Existing `StatusIndicator-01` and
-`TaskChecklist-01` retain their public APIs and original gallery destinations.
+`TaskChecklist-01` retain their original gallery destinations.
 
 The examples use these imports. Initialize the plan in a function that returns
 an error, then keep the same plan for the lifetime of the task group.
@@ -140,7 +140,7 @@ width capped at 240 DIP (contributing 100 DIP to the strip minimum). With `Label
 sequences use native scrolling when the content exceeds the host. Use Shift+wheel
 or horizontal touch input over the strip.
 Vertical detail text wraps to the available width. Keep the plan finite. Use
-`checklist.TaskChecklist` for task, worker and history views.
+`checklist.Checklist` for task, worker and history views.
 
 ## Viewing is separate from completion
 
@@ -169,17 +169,17 @@ are hidden from accessibility.
 checklist's item fields and routes View actions to the original ID:
 
 ```go
-checklist.TaskChecklist(func() []checklist.TaskChecklistItem {
+checklist.Checklist(func() []checklist.Item {
 	steps := plan.StepItems()
-	items := make([]checklist.TaskChecklistItem, len(steps))
+	items := make([]checklist.Item, len(steps))
 	for i, step := range steps {
-		items[i] = checklist.TaskChecklistItem{
+		items[i] = checklist.Item{
 			ID: step.ID, Title: step.Title, Detail: step.Detail,
 			State: step.State, ActionLabel: "View",
 		}
 	}
 	return items
-}, checklist.TaskChecklistOptions{
+}, checklist.Options{
 	Title:       prop.Str("Implementation plan"),
 	ShowSummary: true,
 	OnAction:    inspectOriginalTask,

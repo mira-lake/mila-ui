@@ -15,17 +15,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
-func benchmarkTreeRows(n int) []treetable.TreeTableRow {
-	children := make([]treetable.TreeTableRow, n)
+func benchmarkTreeRows(n int) []treetable.Row {
+	children := make([]treetable.Row, n)
 	for i := range children {
-		children[i] = treetable.TreeTableRow{ID: fmt.Sprintf("row-%04d", i), Label: fmt.Sprintf("Resource %04d", i)}
+		children[i] = treetable.Row{ID: fmt.Sprintf("row-%04d", i), Label: fmt.Sprintf("Resource %04d", i)}
 	}
-	return []treetable.TreeTableRow{{ID: "root", Label: "Resources", Children: children}}
+	return []treetable.Row{{ID: "root", Label: "Resources", Children: children}}
 }
 
 func mountTreeTableBench(b *testing.B, n int, expanded, themed bool, opts treetable.Options) (*treetable.State, *ui.Tester) {
 	b.Helper()
-	st, err := treetable.NewTreeTableState(benchmarkTreeRows(n))
+	st, err := treetable.NewState(benchmarkTreeRows(n))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -150,13 +150,13 @@ func BenchmarkTreeTableWideScroll(b *testing.B) {
 }
 
 func BenchmarkTreeTableSmallReply10000(b *testing.B) {
-	rows := append(benchmarkTreeRows(10000), treetable.TreeTableRow{ID: "branch", HasChildren: true})
-	st, err := treetable.NewTreeTableState(rows)
+	rows := append(benchmarkTreeRows(10000), treetable.Row{ID: "branch", HasChildren: true})
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		b.Fatal(err)
 	}
 	defer st.Close()
-	children := []treetable.TreeTableRow{{ID: "child"}}
+	children := []treetable.Row{{ID: "child"}}
 	b.ReportAllocs()
 	for b.Loop() {
 		req, ok := st.RequestChildren("branch")
@@ -260,7 +260,7 @@ func BenchmarkTreeTableSetChecked(b *testing.B) {
 		{name: "AllToggle", toggle: true},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			st, err := treetable.NewTreeTableState(rows)
+			st, err := treetable.NewState(rows)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -290,7 +290,7 @@ func BenchmarkTreeTableExpandedDisabledBranches(b *testing.B) {
 				child := &rows[0].Children[i]
 				child.Disabled, child.HasChildren = true, true
 			}
-			st, err := treetable.NewTreeTableState(rows)
+			st, err := treetable.NewState(rows)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -312,14 +312,14 @@ func BenchmarkTreeTableExpandedDisabledBranches(b *testing.B) {
 	}
 }
 
-func benchmarkLargeAndSmallBranchRows(bigChildren int) []treetable.TreeTableRow {
-	big := make([]treetable.TreeTableRow, bigChildren)
+func benchmarkLargeAndSmallBranchRows(bigChildren int) []treetable.Row {
+	big := make([]treetable.Row, bigChildren)
 	for i := range big {
 		id := fmt.Sprintf("big-%06d", i)
-		big[i] = treetable.TreeTableRow{ID: id, Label: id}
+		big[i] = treetable.Row{ID: id, Label: id}
 	}
-	return []treetable.TreeTableRow{
-		{ID: "small", Label: "Small", Children: []treetable.TreeTableRow{{ID: "small-0", Label: "Small 0"}}},
+	return []treetable.Row{
+		{ID: "small", Label: "Small", Children: []treetable.Row{{ID: "small-0", Label: "Small 0"}}},
 		{ID: "big", Label: "Big", Children: big},
 	}
 }
@@ -328,7 +328,7 @@ func benchmarkLargeAndSmallBranchRows(bigChildren int) []treetable.TreeTableRow 
 // beside a small or large sibling branch (both expanded and collapsed).
 func BenchmarkTreeTableSmallBranchRefresh(b *testing.B) {
 	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
-	reply := []treetable.TreeTableRow{{ID: "small-0", Label: "Small 0"}}
+	reply := []treetable.Row{{ID: "small-0", Label: "Small 0"}}
 	for _, tc := range []struct {
 		name      string
 		bigN      int
@@ -342,7 +342,7 @@ func BenchmarkTreeTableSmallBranchRefresh(b *testing.B) {
 		{name: "large-100000/big-open-retain", bigN: 100000, bigOpen: true, smallOpen: true, retain: true},
 	} {
 		b.Run(tc.name+"/request", func(b *testing.B) {
-			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(tc.bigN))
+			st, err := treetable.NewState(benchmarkLargeAndSmallBranchRows(tc.bigN))
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -369,7 +369,7 @@ func BenchmarkTreeTableSmallBranchRefresh(b *testing.B) {
 			}
 		})
 		b.Run(tc.name+"/receive", func(b *testing.B) {
-			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(tc.bigN))
+			st, err := treetable.NewState(benchmarkLargeAndSmallBranchRows(tc.bigN))
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -403,7 +403,7 @@ func BenchmarkTreeTableSmallBranchRefresh(b *testing.B) {
 // fixed custom comparator is active.
 func BenchmarkTreeTableSmallBranchRefreshCustomSort(b *testing.B) {
 	columns := []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}
-	reply := []treetable.TreeTableRow{{ID: "small-0", Label: "Small 0"}}
+	reply := []treetable.Row{{ID: "small-0", Label: "Small 0"}}
 	failErr := errors.New("offline")
 	for _, tc := range []struct {
 		name    string
@@ -414,7 +414,7 @@ func BenchmarkTreeTableSmallBranchRefreshCustomSort(b *testing.B) {
 	} {
 		b.Run(tc.name+"/retry-fail", func(b *testing.B) {
 			var compares int64
-			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(100000))
+			st, err := treetable.NewState(benchmarkLargeAndSmallBranchRows(100000))
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -448,7 +448,7 @@ func BenchmarkTreeTableSmallBranchRefreshCustomSort(b *testing.B) {
 		})
 		b.Run(tc.name+"/receive", func(b *testing.B) {
 			var compares int64
-			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(100000))
+			st, err := treetable.NewState(benchmarkLargeAndSmallBranchRows(100000))
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -493,7 +493,7 @@ func BenchmarkTreeTableSmallBranchToggleBesideExpanded(b *testing.B) {
 	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
 	for _, n := range []int{10, 1000, 10000, 100000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(n))
+			st, err := treetable.NewState(benchmarkLargeAndSmallBranchRows(n))
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -522,8 +522,8 @@ func BenchmarkTreeTableParentChildKeyJump(b *testing.B) {
 	const n = 100000
 	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
 	rows := benchmarkTreeRows(n)
-	rows[0].Children[0].Children = []treetable.TreeTableRow{{ID: "head-leaf", Label: "Head leaf"}}
-	rows[0].Children[n-1].Children = []treetable.TreeTableRow{{ID: "tail-leaf", Label: "Tail leaf"}}
+	rows[0].Children[0].Children = []treetable.Row{{ID: "head-leaf", Label: "Head leaf"}}
+	rows[0].Children[n-1].Children = []treetable.Row{{ID: "tail-leaf", Label: "Tail leaf"}}
 	for _, tc := range []struct {
 		name     string
 		branchID string
@@ -534,7 +534,7 @@ func BenchmarkTreeTableParentChildKeyJump(b *testing.B) {
 		{name: "tail", branchID: rows[0].Children[n-1].ID, leafID: "tail-leaf", toEnd: true},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			st, err := treetable.NewTreeTableState(rows)
+			st, err := treetable.NewState(rows)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -576,7 +576,7 @@ func BenchmarkTreeTableSetCheckedScale(b *testing.B) {
 	for _, n := range []int{10, 1000, 10000, 100000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
 			rows := benchmarkTreeRows(n)
-			st, err := treetable.NewTreeTableState(rows)
+			st, err := treetable.NewState(rows)
 			if err != nil {
 				b.Fatal(err)
 			}

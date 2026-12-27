@@ -40,7 +40,7 @@ func cropRectPixels(img *image.RGBA, r ui.Rect) []byte {
 	return out
 }
 
-var appearanceStacks = map[string]notification.NotificationStackMode{
+var appearanceStacks = map[string]notification.StackMode{
 	"expanded":    notification.StackExpanded,
 	"collapsible": notification.StackCollapsible,
 }
@@ -73,7 +73,7 @@ func TestNotificationIgnoresSubtreeAppearanceAndLiveSwitchesWindowTheme(t *testi
 							ui.Box().Style(s.Size(16, 16))
 						})
 					})
-					notification.Viewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.ViewportOptions{
 						Stack: stack,
 					})
 				}, testkit.WithSize(480, 240), testkit.WithoutTheme())
@@ -136,7 +136,7 @@ func TestNotificationOverlayTint(t *testing.T) {
 				h := testkit.New(t, func() {
 					theme.AdoptAppearance(app)
 					ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(120, 160, 200)))
-					notification.Viewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.ViewportOptions{
 						Stack: stack,
 					})
 				}, testkit.WithSize(480, 240), testkit.WithoutTheme())
@@ -178,7 +178,7 @@ func TestNotificationAdoptedAppearance(t *testing.T) {
 				h := testkit.New(t, func() {
 					theme.AdoptAppearance(appSig)
 					ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(120, 160, 200)))
-					notification.Viewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.ViewportOptions{
 						Stack: stack,
 					})
 				}, testkit.WithSize(480, 240), testkit.WithoutTheme())
@@ -258,7 +258,7 @@ func TestNotificationEquivalentThemeKeepsFoldAnimation(t *testing.T) {
 		h := testkit.New(t, func() {
 			theme.AdoptAppearance(appSig)
 			ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(120, 160, 200)))
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+			notification.Viewport(&state, notification.ViewportOptions{
 				Stack: notification.StackCollapsible,
 			})
 		}, testkit.WithSize(480, 240), testkit.WithoutTheme())

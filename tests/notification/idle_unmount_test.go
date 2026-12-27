@@ -18,7 +18,7 @@ func TestNotificationZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Show(mounted, func() {
-					notification.Viewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.ViewportOptions{
 						Placement: notification.TopEnd,
 					}).Key("notification-viewport-idle")
 				})
@@ -70,7 +70,7 @@ func TestNotificationZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Show(mounted, func() {
-					notification.Viewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.ViewportOptions{
 						Placement: notification.TopEnd,
 					}).Key("notification-ticking-unmount")
 				})

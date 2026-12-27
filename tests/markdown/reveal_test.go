@@ -18,7 +18,7 @@ func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
 	streamingSig := ui.NewSignal(false)
 
 	h := testkit.New(t, func() {
-		markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, sourceSig, markdownui.ReaderOptions{
 			Streaming: streamingSig.Get,
 			BodySize:  20,
 		})
@@ -88,7 +88,7 @@ func TestStreamReducedMotionPresentsAvailableTextImmediately(t *testing.T) {
 	var state markdownui.State
 	source := "中文与 English remain immediately readable."
 	h := testkit.New(t, func() {
-		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{Streaming: prop.True})
+		markdownui.Reader(&state, source, markdownui.ReaderOptions{Streaming: prop.True})
 	}, testkit.WithSize(600, 200), testkit.WithReduceMotion(true))
 	h.Frame()
 
@@ -105,7 +105,7 @@ func TestRevealAnchorAndReset(t *testing.T) {
 			src := ui.NewSignal("# Start\n\n" + strings.Repeat("before\n\n", 32))
 			stream := ui.NewSignal(false)
 			h := testkit.New(t, func() {
-				markdownui.Reader(&st, src, markdownui.MarkdownReaderOptions{Height: 160, Streaming: stream.Get})
+				markdownui.Reader(&st, src, markdownui.ReaderOptions{Height: 160, Streaming: stream.Get})
 			}, testkit.WithSize(420, 280))
 			h.SettleFrames(3)
 			stream.Set(true)
@@ -140,7 +140,7 @@ func TestRevealAnchorAndReset(t *testing.T) {
 }
 func TestRefreshNativeBreaksAndWrap(t *testing.T) {
 	var st markdownui.State
-	h := testkit.New(t, func() { markdownui.Reader(&st, "甲\n乙", markdownui.MarkdownReaderOptions{Height: 120}) }, testkit.WithSize(420, 280))
+	h := testkit.New(t, func() { markdownui.Reader(&st, "甲\n乙", markdownui.ReaderOptions{Height: 120}) }, testkit.WithSize(420, 280))
 	h.SettleFrames(2)
 	st.Native.WrapCode = true
 	st.Native.PreserveLineBreaks = true

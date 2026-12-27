@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	nativechart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
@@ -293,7 +292,7 @@ func homeActivity(period *ui.Signal[string], points *ui.Signal[bool], plot, peer
 				Gradient: true,
 				LineChartOptions: chart.LineChartOptions{
 					Height: height, HideLegend: true, ShowPoints: flags&2 != 0,
-					Curve:     nativechart.CurveMonotone,
+					Curve:     chart.CurveMonotone,
 					OnInspect: func(id string) { peer.Inspect(id) },
 				},
 			})

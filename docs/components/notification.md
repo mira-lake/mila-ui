@@ -26,7 +26,7 @@ import (
 ```go
 // In the window root view, after setting the theme:
 var notices notification.State
-notification.Viewport(&notices, notification.NotificationViewportOptions{})
+notification.Viewport(&notices, notification.ViewportOptions{})
 
 ui.Button("Show export result").OnClick(func() {
 	notices.Show(notification.Notice{
@@ -63,17 +63,17 @@ func (m *windowModel) exportReady(win *mygo.Window) {
 }
 
 func (m *windowModel) View() {
-	notification.Viewport(&m.notices, notification.NotificationViewportOptions{})
+	notification.Viewport(&m.notices, notification.ViewportOptions{})
 }
 ```
 
 ## Collapsible stack presentation
 
 To mount a collapsible corner stack, pass `Stack` and `Placement` in
-`notification.NotificationViewportOptions`:
+`notification.ViewportOptions`:
 
 ```go
-notification.Viewport(&notices, notification.NotificationViewportOptions{
+notification.Viewport(&notices, notification.ViewportOptions{
 	Stack:     notification.StackCollapsible,
 	Placement: notification.BottomEnd,
 })
@@ -87,10 +87,10 @@ notification.Viewport(&notices, notification.NotificationViewportOptions{
 - **Corner placement**: `TopEnd` (default) pins the newest card to
   the top trailing corner and fans older cards downward; `BottomEnd`
   pins the newest card to the bottom trailing corner and fans older cards upward.
-- **Host clearance**: `Margin notification.NotificationInsets` adds each positive physical-edge value
+- **Host clearance**: `Margin notification.Insets` adds each positive physical-edge value
   to the default 16 DIP card margin in either mode; zero or negative values add
   nothing. Available scroll width and height shrink by those offsets. For a
-  top toolbar, use `Margin: notification.NotificationInsets{Top: 52}` with `TopEnd`.
+  top toolbar, use `Margin: notification.Insets{Top: 52}` with `TopEnd`.
 - **Hover and keyboard expansion**: Moving the pointer onto the stack or moving
   keyboard focus (`Tab`) into its frontmost card fans all retained notices into
   full readable, operable cards. Inter-card spacing stays inside the shared

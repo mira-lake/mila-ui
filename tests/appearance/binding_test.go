@@ -146,9 +146,9 @@ func TestSourceChangeRetiresReadingEditorAndCustomColor(t *testing.T) {
 	activeID := ui.NewSignal("a")
 	tt := testkit.New(t, func() {
 		ui.For(func() []string { return []string{activeID.Get()} }, func(k string) string { return k }, func(id string) {
-			src, st := a, &stA
+			src, st := a, stA
 			if id == "b" {
-				src, st = b, &stB
+				src, st = b, stB
 			}
 			appearance.SettingsPanel(st, src, appearance.SettingsOptions{
 				OnThemeChange: func(v theme.AppearanceOptions) { acceptTheme(src)(v) },
@@ -257,7 +257,7 @@ func TestAdvancedTypographyResetFollowsHost(t *testing.T) {
 			st.AdvancedTypographyOpen.Set(true)
 			calls := 0
 			tt := testkit.New(t, func() {
-				appearance.SettingsPanel(&st, v, appearance.SettingsOptions{
+				appearance.SettingsPanel(st, v, appearance.SettingsOptions{
 					HidePreview: true,
 					OnThemeChange: func(next theme.AppearanceOptions) {
 						calls++
@@ -302,7 +302,7 @@ func TestAdvancedTypographyResetDuringSourceChange(t *testing.T) {
 	calls := 0
 	tt := testkit.New(t, func() {
 		ui.DynamicOn(owner.Get, func(src *ui.Signal[appearance.SettingsValue]) {
-			appearance.SettingsPanel(&st, src, appearance.SettingsOptions{
+			appearance.SettingsPanel(st, src, appearance.SettingsOptions{
 				HidePreview: true,
 				OnThemeChange: func(next theme.AppearanceOptions) {
 					calls++
@@ -350,7 +350,7 @@ func TestDrawerUsesOnlyHostScroll(t *testing.T) {
 	v := ui.NewSignal(appearance.SettingsValue{})
 	tt := testkit.New(t, func() {
 		surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Preferences"), Width: 660}, func() {
-			appearance.SettingsPanel(&state, v, appearance.SettingsOptions{HideHeader: true, HidePreview: true, OnThemeChange: acceptTheme(v)})
+			appearance.SettingsPanel(state, v, appearance.SettingsOptions{HideHeader: true, HidePreview: true, OnThemeChange: acceptTheme(v)})
 		}, nil, scroll)
 	}, testkit.WithSize(440, 720), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
@@ -378,7 +378,7 @@ func TestDrawerUsesOnlyHostScroll(t *testing.T) {
 
 func TestCatalogAndOwnerChangesRetireOnlyAffectedEdits(t *testing.T) {
 	first, second := appearance.NewSettingsState(), appearance.NewSettingsState()
-	owner := ui.NewSignal(&first)
+	owner := ui.NewSignal(first)
 	red := appearance.AccentChoice{ID: "red", Label: "Brick", Color: s.Hex("#be4949")}
 	choice := ui.NewSignal(red)
 	value := ui.NewSignal(appearance.SettingsValue{})
@@ -415,7 +415,7 @@ func TestCatalogAndOwnerChangesRetireOnlyAffectedEdits(t *testing.T) {
 	clickRole(t, tt, ui.RoleColorWell, "Custom accent color")
 	clickRole(t, tt, ui.RoleTextField, "Color value")
 	tt.Key(ui.Ctrl, ui.KeyA)
-	owner.Set(&second)
+	owner.Set(second)
 	tt.Frame()
 	tt.Type("#334455")
 	if _, open := tt.AccessByRole(ui.RoleTextField, "Color value"); open || calls != 1 || second.CustomAccent.Peek() != first.CustomAccent.Peek() {

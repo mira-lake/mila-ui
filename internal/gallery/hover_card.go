@@ -645,7 +645,7 @@ func (s *State) hoverCardSections(index int) documentDetail {
 				if index == 0 {
 					return d.LastOpened.Get() != ""
 				}
-				return d.Scope.IsOpen()
+				return d.Scope.Open()
 			}
 			message := func() string {
 				locale := c.Locale()

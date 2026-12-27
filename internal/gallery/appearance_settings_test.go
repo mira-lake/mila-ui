@@ -747,10 +747,10 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Settings-03")
 
 	// Render standalone Settings-03 (ModuleStageOnly=false) with unpinned stage and scrolled to Section 2.
-	s.appearanceSettings = appearance.NewSettingsState()
+	s.appearanceSettings = *appearance.NewSettingsState()
 	s.appearanceSettings.PreviewPinned.Set(false)
 	s.appearanceSettings.AdvancedTypographyOpen.Set(true)
-	s.moduleAppearanceSettings = appearance.NewSettingsState()
+	s.moduleAppearanceSettings = *appearance.NewSettingsState()
 	s.moduleAppearanceSettings.PreviewPinned.Set(false)
 	s.moduleAppearanceSettings.AdvancedTypographyOpen.Set(true)
 
@@ -819,7 +819,7 @@ func TestAppearanceSettingsReadingSizeSliderGuardsSameIntegerStep(t *testing.T) 
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Settings-03")
-	s.appearanceSettings = appearance.NewSettingsState()
+	s.appearanceSettings = *appearance.NewSettingsState()
 	s.appearanceSettings.PreviewPinned.Set(false)
 
 	tt := newGalleryTester(t, s.View, 1180, 3200, ui.TesterOptions{
@@ -879,7 +879,7 @@ func TestAppearanceSettingsUIFontGeistPreservesCJKFallback(t *testing.T) {
 	s.ComponentsOnly = true
 	s.ConfigureTypeface(galleryfont.Family)
 	s.RestoreBrowserLocation("#components/Settings-03")
-	s.appearanceSettings = appearance.NewSettingsState()
+	s.appearanceSettings = *appearance.NewSettingsState()
 	s.appearanceSettings.PreviewPinned.Set(false)
 
 	tt := newGalleryTester(t, s.View, 1180, 3200, ui.TesterOptions{

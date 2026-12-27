@@ -16,7 +16,7 @@ Compact trend curve, optional area wash, and micro-bar strip (`chart.Sparkline`)
 
 - Import `github.com/mira-lake/mila-ui/ui/chart`.
 - Primary call & state: `chart.Sparkline(s, o)` (passing `nil` `s` renders in static, non-interactive mode without point scrubbing state) with `*chart.SparklineState`, `chart.SparklineOptions` (dynamic fields use `prop.Text` and getter functions directly: `Label`, `Description`, `Value`, `Change`, `Unit`, `Range`, `Tone`, `Color`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`), `chart.SparklineSnapshot`, and `chart.SparklinePoint`.
-- State methods: `SparklineState.Replace(data)`, `SparklineState.Inspect(id)`, `SparklineState.SelectedID()`.
+- State methods: `SparklineState.Replace(data)`, `SparklineState.Inspect(id)`, `SparklineState.InspectedID()`.
 - Modes & styling: `chart.SparklineLine` (default) / `chart.SparklineBar`; curves `chart.SparklineSmooth`, `chart.SparklineLinear`, `chart.SparklineStep`; tones `chart.SparklineAccent`, `chart.SparklineSuccess`, `chart.SparklineWarning`, `chart.SparklineDanger`, `chart.SparklineNeutral`.
 - Forms: `Sparkline-01..03` (metric card sparkline with area wash and scrubbing, inline static/scrubbable row sparkline, baseline-anchored bar sparkline with signed values).
 
@@ -28,7 +28,7 @@ Compact trend curve, optional area wash, and micro-bar strip (`chart.Sparkline`)
 
 ## Key Contracts & Pitfalls
 
-- Point `ID` strings in `SparklineSnapshot.Points` must be nonempty and unique; `Inf` or magnitudes above `math.MaxFloat64/8` cause `Replace` to fail while preserving prior points and `SelectedID()`.
+- Point `ID` strings in `SparklineSnapshot.Points` must be nonempty and unique; `Inf` or magnitudes above `math.MaxFloat64/8` cause `Replace` to fail while preserving prior points and `InspectedID()`.
 - `math.NaN()` marks a missing observation (breaks line segments and leaves bar slots empty), whereas `0` is a real observation (renders a 1-DIP baseline hairline in `SparklineBar`).
 - `SparklineLine` fits observed `min..max` by default (set `IncludeZero: true` or pass `Range` returning `*chart.LineChartRange` for explicit bounds); `SparklineBar` always includes `0` in its domain.
 - Hovering or keyboard-scrubbing updates the fixed header or inline readout (`OnInspect`) instead of floating over neighboring rows; `Enter`/`Space` or click while inspecting fires `OnActivate(pointID)`.

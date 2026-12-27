@@ -60,7 +60,7 @@ func TestBoundedSettingsPanelDisabledPreviewClickDoesNotLaterStealFocus(t *testi
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8), s.Padding(8)).Children(func() {
 			ui.Button("External")
 			ui.Box().Style(s.Width(s.Fill), s.Height(460)).Disabled(disabled).Children(func() {
-				appearance.SettingsPanel(&st, val, appearance.SettingsOptions{ViewportHeight: 460})
+				appearance.SettingsPanel(st, val, appearance.SettingsOptions{ViewportHeight: 460})
 			})
 		})
 	}, testkit.WithSize(720, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))

@@ -79,9 +79,9 @@ func (st *GroupState) ensureRevSig() *ui.Signal[uint64] {
 	return st.revSig
 }
 
-// IsOpen reports whether the tool group is currently expanded and registers a
+// Open reports whether the tool group is currently expanded and registers a
 // reactive dependency on the first tracked read. Safe on nil or outside a window.
-func (st *GroupState) IsOpen() bool {
+func (st *GroupState) Open() bool {
 	if st == nil {
 		return false
 	}

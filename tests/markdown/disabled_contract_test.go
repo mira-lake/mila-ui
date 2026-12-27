@@ -15,7 +15,7 @@ func TestMarkdownDisabledContract(t *testing.T) {
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
 				st = &markdown.State{}
-				return markdown.Reader(st, "# Title\n\n```go\nwork()\n```\n", markdown.MarkdownReaderOptions{
+				return markdown.Reader(st, "# Title\n\n```go\nwork()\n```\n", markdown.ReaderOptions{
 					Controls:   true,
 					CopySource: true,
 					Find:       true,

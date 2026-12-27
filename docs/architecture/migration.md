@@ -184,7 +184,7 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 | Surface `PanelHeaderOptions` fields `Expand` and `Close` | `surface.PanelHeaderOptions.OnExpand`, `OnClose` |
 | Table `PageOptions` fields `Previous` and `Next` | `table.PageOptions.OnPrevious`, `OnNext` |
 | File tree `Options` fields `Open`, `OpenInTab`, `Activate`, `Action`, `Refresh` | `filetree.Options.OnOpen`, `OnOpenInTab`, `OnActivate`, `OnAction`, `OnRefresh` |
-| Checklist `TaskChecklistOptions.Action` | `checklist.TaskChecklistOptions.OnAction` |
+| Checklist `TaskChecklistOptions.Action` | `checklist.Options.OnAction` |
 | Input `ActionInputOptions.Submit` | `input.ActionInputOptions.OnSubmit` |
 | Menu `ActionItem.Invoke` | `menu.ActionItem.OnInvoke` |
 | Working `MetricsOptions.Settings` | `working.MetricsOptions.OnSettings` |
@@ -386,7 +386,7 @@ gofmt -r 'status.PreferenceField -> settings.PreferenceField' -w view.go
 
 #### `ui/checklist` Todo APIs → `x/todo`
 
-External AI plan controls moved out of `ui/checklist` into `x/todo`, removing package-name stuttering from every moved identifier. General finite checklists (`checklist.TaskChecklist`, `checklist.TaskChecklistItem`, `checklist.TaskChecklistOptions`) stay in `ui/checklist`.
+External AI plan controls moved out of `ui/checklist` into `x/todo`, removing package-name stuttering from every moved identifier. General finite checklists (`checklist.Checklist`, `checklist.Item`, `checklist.Options`) stay in `ui/checklist`.
 
 | Previous symbol in `ui/checklist` | New API in `x/todo` |
 | --- | --- |

@@ -90,12 +90,12 @@ the latest finite sample. An explicit `Value` overrides that reading.
 - Zero (`0`) is a real observation: in `SparklineBar` it renders a 1-DIP
   baseline hairline rather than disappearing like `NaN`.
 - `Inf` and magnitudes above `math.MaxFloat64/8` are rejected; rejected updates
-  preserve the prior points and `SelectedID()`.
+  preserve the prior points and `InspectedID()`.
 - Empty snapshots render an understated neutral baseline without fabricating
   values; a single known observation renders one centered sample dot without a
   synthetic connecting line; constant series center cleanly without division by
   zero; tiny layout boxes degrade safely without out-of-bounds drawing.
-- Accepted updates keep `SelectedID()` on the matching point `ID` when it still
+- Accepted updates keep `InspectedID()` on the matching point `ID` when it still
   exists, or return to the resting summary when removed. Repeating the same
   snapshot preserves animation progress. Rendering and scrubbing leave caller
   slices untouched. The host owns data collection.

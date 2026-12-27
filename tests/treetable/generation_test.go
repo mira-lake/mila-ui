@@ -12,17 +12,17 @@ import (
 )
 
 func TestTreeTableEqualCountNativeDisclosureSwap(t *testing.T) {
-	makeRows := func() []treetable.TreeTableRow {
-		rows := []treetable.TreeTableRow{
-			{ID: "open", Children: []treetable.TreeTableRow{{ID: "old child"}}},
+	makeRows := func() []treetable.Row {
+		rows := []treetable.Row{
+			{ID: "open", Children: []treetable.Row{{ID: "old child"}}},
 			{ID: "middle"},
-			{ID: "closed", Children: []treetable.TreeTableRow{{ID: "new child"}}},
+			{ID: "closed", Children: []treetable.Row{{ID: "new child"}}},
 		}
 		return append(rows, benchmarkTreeRows(20)[0].Children...)
 	}
 
 	t.Run("sequential", func(t *testing.T) {
-		st, err := treetable.NewTreeTableState(makeRows())
+		st, err := treetable.NewState(makeRows())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,7 +63,7 @@ func TestTreeTableEqualCountNativeDisclosureSwap(t *testing.T) {
 	})
 
 	t.Run("same_batch_equal_count_swap", func(t *testing.T) {
-		st, err := treetable.NewTreeTableState(makeRows())
+		st, err := treetable.NewState(makeRows())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,12 +115,12 @@ func TestTreeTableEqualCountNativeDisclosureSwap(t *testing.T) {
 }
 
 func TestTreeTableSteadyOpenSetAddsNoFrameAllocations(t *testing.T) {
-	rows := make([]treetable.TreeTableRow, 20)
+	rows := make([]treetable.Row, 20)
 	for i := range rows {
 		rows[i].ID = fmt.Sprintf("top-%d", i)
 	}
 	rows = append(rows, benchmarkTreeRows(1000)...)
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,8 +138,8 @@ func TestTreeTableSteadyOpenSetAddsNoFrameAllocations(t *testing.T) {
 }
 
 func TestTreeTableSortAndReplyOrdering(t *testing.T) {
-	rows := []treetable.TreeTableRow{{ID: "z", HasChildren: true}, {ID: "a"}}
-	st, err := treetable.NewTreeTableState(rows)
+	rows := []treetable.Row{{ID: "z", HasChildren: true}, {ID: "a"}}
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestTreeTableSortAndReplyOrdering(t *testing.T) {
 		t.Fatal("unloaded branch did not start a request")
 	}
 	h.Frame()
-	rows[0].Children = []treetable.TreeTableRow{{ID: "child"}}
+	rows[0].Children = []treetable.Row{{ID: "child"}}
 	if err := st.ReceiveChildren(req, rows[0].Children, nil); err != nil {
 		t.Fatal(err)
 	}

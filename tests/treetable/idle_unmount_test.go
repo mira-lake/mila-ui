@@ -72,7 +72,7 @@ func TestTreeTableZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 					}, treetable.Options{
 						Label:      prop.Str("Lazy hierarchy"),
 						Selectable: prop.True,
-						OnLoad:     func(treetable.TreeTableRequest) {},
+						OnLoad:     func(treetable.Request) {},
 					}).Style(s.Height(240)).Key("treetable-lazy-active")
 				})
 			})

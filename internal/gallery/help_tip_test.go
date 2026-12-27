@@ -238,12 +238,12 @@ func TestHelpTipSwitchesTriggerWithoutRetainingOverlay(t *testing.T) {
 	}
 	tt.MoveTo(b.Bounds.Center())
 	tt.Advance(time.Second)
-	if !d.HoverScope.IsOpen() {
+	if !d.HoverScope.Open() {
 		t.Fatal("hover mode did not open a preview")
 	}
 	d.Disabled.Set(true)
 	tt.Frame()
-	if d.HoverScope.IsOpen() || tt.Timers() != 0 {
+	if d.HoverScope.Open() || tt.Timers() != 0 {
 		t.Fatal("disabled trigger retained a preview or timer")
 	}
 	tt.MoveTo(ui.Point{X: 1, Y: 1})

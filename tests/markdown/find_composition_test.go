@@ -30,7 +30,7 @@ func TestFindKeysDuringComposition(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Shortcut(0, ui.KeyEscape, func() { escapedToWindow = true })
-				markdown.Reader(&state, sourceSig, markdown.MarkdownReaderOptions{
+				markdown.Reader(&state, sourceSig, markdown.ReaderOptions{
 					Height: 120,
 					Find:   true,
 				})
@@ -93,7 +93,7 @@ func TestFindCloseRetiresPendingNavigation(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Show(mountedSig.Get, func() {
 					ui.Column().Style(s.Width(s.Fill)).Disabled(disabledSig).Children(func() {
-						markdown.Reader(&state, compositionDocument, markdown.MarkdownReaderOptions{
+						markdown.Reader(&state, compositionDocument, markdown.ReaderOptions{
 							Height: 120,
 							Find:   true,
 							Paused: pausedSig.Get,
@@ -156,7 +156,7 @@ func TestFindButtonsAfterComposition(t *testing.T) {
 			sourceSig := ui.NewSignal(compositionDocument)
 
 			h := testkit.New(t, func() {
-				markdown.Reader(&state, sourceSig, markdown.MarkdownReaderOptions{
+				markdown.Reader(&state, sourceSig, markdown.ReaderOptions{
 					Height: 120,
 					Find:   true,
 				})
@@ -202,7 +202,7 @@ func TestFindReplacementDoesNotCommitPreedit(t *testing.T) {
 	source := ui.NewSignal("hit hit")
 	h := testkit.New(t, func() {
 		ui.Watch(state.FindQuery, func(query, _ string) { changes = append(changes, query) })
-		markdown.Reader(&state, source, markdown.MarkdownReaderOptions{Find: true, Height: 160})
+		markdown.Reader(&state, source, markdown.ReaderOptions{Find: true, Height: 160})
 	}, testkit.WithSize(440, 280))
 	h.SetLocale("en")
 	h.Frame()
@@ -242,7 +242,7 @@ func TestFindCompositionRetirement(t *testing.T) {
 			ui.WatchFunc(st.FindQuery, func(string, string) { notifications++ }, nil)
 			ui.Show(mounted.Get, func() {
 				ui.Column().Disabled(disabled).Hidden(hidden).Style(s.Width(s.Fill)).Children(func() {
-					markdown.Reader(&st, source, markdown.MarkdownReaderOptions{Find: true, Height: 120})
+					markdown.Reader(&st, source, markdown.ReaderOptions{Find: true, Height: 120})
 				})
 			})
 		}, testkit.WithSize(440, 280))
@@ -285,7 +285,7 @@ func TestFindReplacementRestoresCurrentSessionInputMethod(t *testing.T) {
 	var state markdown.State
 	source := ui.NewSignal("old")
 	h := testkit.New(t, func() {
-		markdown.Reader(&state, source, markdown.MarkdownReaderOptions{Find: true, Height: 160})
+		markdown.Reader(&state, source, markdown.ReaderOptions{Find: true, Height: 160})
 	}, testkit.WithSize(440, 280))
 	h.SetLocale("en")
 	h.Frame()

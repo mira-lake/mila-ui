@@ -8,7 +8,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -36,7 +35,7 @@ func TestAreaChartOLEDGradientVisibilityWithoutQuadraticFade(t *testing.T) {
 			LineChartOptions: chart.LineChartOptions{
 				Label:  prop.Str("OLED Area"),
 				Height: 240,
-				Curve:  native.CurveMonotone,
+				Curve:  chart.CurveMonotone,
 				Range:  staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
 			},
 			Mode:     chart.AreaOverlay,

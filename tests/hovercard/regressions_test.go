@@ -54,14 +54,14 @@ func TestHoverCardInertAnchorsPreserveParentRowOnClick(t *testing.T) {
 	textRect := h.MustFind("Inert Text Anchor")
 	textPt := ui.Point{X: textRect.X + textRect.W/2, Y: textRect.Y + textRect.H/2}
 	h.MoveTo(textPt)
-	if !scope.IsOpen() || !h.HasText("Text Preview") {
+	if !scope.Open() || !h.HasText("Text Preview") {
 		t.Fatal("hovering inert Text anchor did not open HoverCard")
 	}
 	h.ClickAt(textPt)
 	if textRowClicks != 1 {
 		t.Fatalf("clicking inert Text anchor fired parent row OnClick %d times, want 1", textRowClicks)
 	}
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("clicking inert Text anchor did not dismiss HoverCard")
 	}
 
@@ -69,14 +69,14 @@ func TestHoverCardInertAnchorsPreserveParentRowOnClick(t *testing.T) {
 	boxRect := h.MustFind("Inert Box Anchor")
 	boxPt := ui.Point{X: boxRect.X + boxRect.W/2, Y: boxRect.Y + boxRect.H/2}
 	h.MoveTo(boxPt)
-	if !scope.IsOpen() || !h.HasText("Box Preview") {
+	if !scope.Open() || !h.HasText("Box Preview") {
 		t.Fatal("hovering inert Box anchor did not open HoverCard")
 	}
 	h.ClickAt(boxPt)
 	if boxRowClicks != 1 {
 		t.Fatalf("clicking inert Box anchor fired parent row OnClick %d times, want 1", boxRowClicks)
 	}
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("clicking inert Box anchor did not dismiss HoverCard")
 	}
 }
@@ -135,7 +135,7 @@ func TestHoverCardAnchorKindsPreserveOnHoverInBothOrdersAndTextAncestorDisable(t
 				away := ui.Point{X: 440, Y: 260}
 
 				h.MoveTo(pt)
-				if !scope.IsOpen() || !h.HasText("Kind Preview") {
+				if !scope.Open() || !h.HasText("Kind Preview") {
 					t.Fatalf("%s/%s: hover did not open preview", kind, order)
 				}
 				if !slices.Equal(callerEvents, []bool{true}) {
@@ -144,7 +144,7 @@ func TestHoverCardAnchorKindsPreserveOnHoverInBothOrdersAndTextAncestorDisable(t
 
 				h.MoveTo(away)
 				h.Frame()
-				if scope.IsOpen() {
+				if scope.Open() {
 					t.Fatalf("%s/%s: leaving anchor did not close preview", kind, order)
 				}
 				if !slices.Equal(callerEvents, []bool{true, false}) {
@@ -177,7 +177,7 @@ func TestHoverCardAnchorKindsPreserveOnHoverInBothOrdersAndTextAncestorDisable(t
 		// External Hovered=true opens preview on first confirmed InView.
 		h.Frame()
 		h.Frame()
-		if !scope.IsOpen() || !h.HasText("Text Ext Preview") {
+		if !scope.Open() || !h.HasText("Text Ext Preview") {
 			t.Fatal("text anchor with initial external Hovered=true did not open")
 		}
 
@@ -185,7 +185,7 @@ func TestHoverCardAnchorKindsPreserveOnHoverInBothOrdersAndTextAncestorDisable(t
 		parentDis.Set(true)
 		h.Frame()
 		h.Frame()
-		if scope.IsOpen() || h.HasText("Text Ext Preview") {
+		if scope.Open() || h.HasText("Text Ext Preview") {
 			t.Fatal("disabling ancestor did not close HoverCard on Text anchor with external Hovered=true")
 		}
 
@@ -252,8 +252,8 @@ func TestScopeCloseCancelsOverwrittenPendingDwellTimers(t *testing.T) {
 
 	// Advance well past both dwell deadlines; neither A nor B may open.
 	h.Advance(500 * time.Millisecond)
-	if scope.IsOpen() || len(opened) != 0 || h.HasText("Preview A") || h.HasText("Preview B") {
-		t.Fatalf("overwritten pending dwell opened after Scope.Close: open=%v opened=%v texts=%v", scope.IsOpen(), opened, h.Texts())
+	if scope.Open() || len(opened) != 0 || h.HasText("Preview A") || h.HasText("Preview B") {
+		t.Fatalf("overwritten pending dwell opened after Scope.Close: open=%v opened=%v texts=%v", scope.Open(), opened, h.Texts())
 	}
 }
 
@@ -377,7 +377,7 @@ func TestHoverCardLiveInteractiveToggleRebuildsRoleFocusAndDescribedBy(t *testin
 
 	hovered.Set(true)
 	moveToHoverTrigger(t, h, "Target")
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("setup: HoverCard did not open")
 	}
 	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok {
@@ -407,13 +407,13 @@ func TestHoverCardLiveInteractiveToggleRebuildsRoleFocusAndDescribedBy(t *testin
 	}
 	h.MoveTo(ui.Point{X: 480, Y: 290})
 	h.Advance(hovercard.DefaultCloseDelay + 100*time.Millisecond)
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("interactive panel did not stay open while focused after remount")
 	}
 	h.Key(0, ui.KeyEscape)
 	h.Frame()
-	if scope.IsOpen() || !h.Focused("Target") {
-		t.Fatalf("Escape after remount to Interactive=true failed: open=%v focused=%v", scope.IsOpen(), h.Focused("Target"))
+	if scope.Open() || !h.Focused("Target") {
+		t.Fatalf("Escape after remount to Interactive=true failed: open=%v focused=%v", scope.Open(), h.Focused("Target"))
 	}
 
 	// Reopen with Interactive=true, then remount back to Interactive=false.
@@ -421,7 +421,7 @@ func TestHoverCardLiveInteractiveToggleRebuildsRoleFocusAndDescribedBy(t *testin
 	h.Frame()
 	hovered.Set(true)
 	moveToHoverTrigger(t, h, "Target")
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("setup: failed to reopen with Interactive=true")
 	}
 	interactive.Set(false)
@@ -474,9 +474,9 @@ func TestHoverCardMidAnimationReduceMotionSnapsImmediately(t *testing.T) {
 			}
 			setNoMotion(true)
 			h.Frame()
-			if h.FrameRequested() || !scope.IsOpen() || !h.HasText("Animated Preview") {
+			if h.FrameRequested() || !scope.Open() || !h.HasText("Animated Preview") {
 				t.Fatalf("mid-enter %s did not snap immediately: pending=%v open=%v hasText=%v",
-					source, h.FrameRequested(), scope.IsOpen(), h.HasText("Animated Preview"))
+					source, h.FrameRequested(), scope.Open(), h.HasText("Animated Preview"))
 			}
 
 			// Restore motion so exit animates, then re-trigger mid-exit.
@@ -527,14 +527,14 @@ func TestHoverCardInitialExternalHoveredStartsColdDwellOnFirstInView(t *testing.
 
 	// Should still be waiting during cold-start dwell.
 	h.Advance(80 * time.Millisecond)
-	if scope.IsOpen() || opens != 0 {
-		t.Fatalf("opened before cold-start dwell completed: open=%v opens=%d", scope.IsOpen(), opens)
+	if scope.Open() || opens != 0 {
+		t.Fatalf("opened before cold-start dwell completed: open=%v opens=%d", scope.Open(), opens)
 	}
 
 	// Advancing past cold-start dwell opens preview once without needing a false->true edge.
 	h.Advance(120 * time.Millisecond)
-	if !scope.IsOpen() || opens != 1 || !h.HasText("Initial Hovered Preview") {
+	if !scope.Open() || opens != 1 || !h.HasText("Initial Hovered Preview") {
 		t.Fatalf("initial external Hovered=true did not open after dwell: open=%v opens=%d hasText=%v",
-			scope.IsOpen(), opens, h.HasText("Initial Hovered Preview"))
+			scope.Open(), opens, h.HasText("Initial Hovered Preview"))
 	}
 }

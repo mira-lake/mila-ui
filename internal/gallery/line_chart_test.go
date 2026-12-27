@@ -150,7 +150,7 @@ func TestLineChartSharedReadoutFitsAndKeysWinOverRestingPointer(t *testing.T) {
 			r := plot.Bounds
 			tt.ClickAt(ui.Point{X: r.X + 8, Y: r.Y + r.H*.7})
 			tt.Key(0, ui.KeyEnd)
-			if s.LineCharts.Forms[2].Chart.SelectedID() != "11" {
+			if s.LineCharts.Forms[2].Chart.InspectedID() != "11" {
 				t.Fatal("resting pointer stole keyboard inspection")
 			}
 			plot, _ = tt.AccessByRole(ui.RoleGroup, lineCopy("zh-Hans", "ChartLabel"))
@@ -191,7 +191,6 @@ import (
 	"fmt"
 	"testing"
 	"github.com/egoist/mygo/ui"
-	mygochart "github.com/egoist/mygo/ui/chart"
 )
 func TestCopiedLineChartUsage(t *testing.T) {
 `)
@@ -244,13 +243,13 @@ func TestLineChartScrolledLiveSamplesAndStop(t *testing.T) {
 	}
 	r := plot.Bounds
 	tt.ClickAt(ui.Point{X: r.X + r.W - 1, Y: r.Center().Y})
-	if d.Chart.SelectedID() != "35" {
-		t.Fatalf("last sample hit %q", d.Chart.SelectedID())
+	if d.Chart.InspectedID() != "35" {
+		t.Fatalf("last sample hit %q", d.Chart.InspectedID())
 	}
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyRight)
 	tt.Advance(time.Second)
-	if d.Tick.Peek() != 1 || d.Chart.SelectedID() != "1" || d.Chart.Inspect("0") || !d.Chart.Inspect("36") {
+	if d.Tick.Peek() != 1 || d.Chart.InspectedID() != "1" || d.Chart.Inspect("0") || !d.Chart.Inspect("36") {
 		t.Fatal("sliding window failed to preserve, expire or append samples")
 	}
 	tt.Frame()

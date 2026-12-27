@@ -142,7 +142,7 @@ type Options struct {
 	// Compare sorts siblings within each parent branch.
 	Compare func(column, a, b string) int
 	// OnLoad dispatches child loads for unloaded branches or retry actions.
-	OnLoad func(TreeTableRequest)
+	OnLoad func(Request)
 	// OnSelectionChange runs after checkbox selection changes via user input.
 	OnSelectionChange func()
 	// OnActivate runs when a leaf row is activated via pointer (single-click in

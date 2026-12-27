@@ -412,6 +412,11 @@ func AccentOf(tok *Tokens) AccentTokens {
 // native 20-color theme bridge, and precompiled Recipes for a resolved
 // appearance. Distribute snapshots via Adopt/TokensOf rather than mutating
 // shared instances in place.
+//
+// Read-only methods use value receivers so they can be called directly on
+// results such as TokensFor(t). Pointer receivers are used for recipes that
+// support a nil *Tokens. Value methods require a non-nil receiver when called
+// through a pointer.
 type Tokens struct {
 	// Mode is the resolved appearance polarity (light, dark, or black).
 	Mode AppearanceMode

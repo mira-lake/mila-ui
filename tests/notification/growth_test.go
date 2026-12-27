@@ -20,7 +20,7 @@ func TestCollapsibleStackActionGrowth(t *testing.T) {
 			t.Run(corner.name+"/"+mode, func(t *testing.T) {
 				var state notification.State
 				h := testkit.New(t, func() {
-					notification.Viewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.ViewportOptions{
 						Stack:     notification.StackCollapsible,
 						Placement: corner.placement,
 					})
@@ -110,7 +110,7 @@ func TestCollapsibleStackActionGrowth(t *testing.T) {
 func TestCollapsibleStackFocusDuringGrowth(t *testing.T) {
 	var state notification.State
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{Stack: notification.StackCollapsible})
+		notification.Viewport(&state, notification.ViewportOptions{Stack: notification.StackCollapsible})
 	}, testkit.WithSize(720, 520))
 	h.SetLocale("en")
 	state.Show(notification.Notice{ID: "job", Title: "Indexing", Duration: -1})
@@ -144,7 +144,7 @@ func TestCollapsibleActionLayoutCommit(t *testing.T) {
 			t.Run(corner.name+"/"+mode, func(t *testing.T) {
 				var state notification.State
 				h := testkit.New(t, func() {
-					notification.Viewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.ViewportOptions{
 						Stack: notification.StackCollapsible, Placement: corner.placement,
 					})
 				}, testkit.WithSize(720, 520))
@@ -267,7 +267,7 @@ func TestCollapsibleActionLayoutCommit(t *testing.T) {
 func TestCollapsibleActionTucked(t *testing.T) {
 	var state notification.State
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{Stack: notification.StackCollapsible})
+		notification.Viewport(&state, notification.ViewportOptions{Stack: notification.StackCollapsible})
 	}, testkit.WithSize(720, 520))
 	job := notification.Notice{ID: "job", Title: "Archive", Duration: -1}
 	front := notification.Notice{ID: "front", Title: "Upload", Duration: -1}

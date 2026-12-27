@@ -54,7 +54,7 @@ func TestToolCallQuestionStoryAnswerTargets(t *testing.T) {
 				click("callAskSeriesTeam")
 				click("callAskSend")
 				advanceQuestionStory(t, tt, &d, qStoryInTurnAtMs+500)
-				if !d.verifyGroup.IsOpen() || d.qInTurn.phase != questionPending {
+				if !d.verifyGroup.Open() || d.qInTurn.phase != questionPending {
 					t.Fatal("expected the verification row above the pending question")
 				}
 			}
@@ -86,7 +86,7 @@ func TestToolCallQuestionStoryAnswerTargets(t *testing.T) {
 				t.Fatal(err)
 			}
 			advanceQuestionStory(t, tt, &d, qStorySkipAtMs+500)
-			if !d.verifyGroup.IsOpen() || d.optionalPendingCount() != 2 {
+			if !d.verifyGroup.Open() || d.optionalPendingCount() != 2 {
 				t.Fatal("expected the second question before the automatic fold")
 			}
 			check()
@@ -96,7 +96,7 @@ func TestToolCallQuestionStoryAnswerTargets(t *testing.T) {
 				t.Fatal("a changing question count replaced the focused playback action")
 			}
 			advanceQuestionStory(t, tt, &d, qStoryProse3Ms)
-			if d.verifyGroup.IsOpen() || !d.playing {
+			if d.verifyGroup.Open() || !d.playing {
 				t.Fatal("verification did not auto-fold during playback")
 			}
 			tt.Advance(40 * time.Millisecond)
@@ -274,14 +274,14 @@ func TestToolCallQuestionStoryDisclosureLayout(t *testing.T) {
 			mustClick(t, tt, text("callAskSeriesTeam"))
 			mustClick(t, tt, text("callAskSend"))
 			advanceQuestionStory(t, tt, &d, qStoryInTurnAtMs+500)
-			if !d.verifyGroup.IsOpen() || d.optionalPendingCount() != 1 {
+			if !d.verifyGroup.Open() || d.optionalPendingCount() != 1 {
 				t.Fatal("expected verification above the first optional question")
 			}
 
 			row := tc.row
 			if row >= 0 && row != qStoryVerifyRow {
 				toggle(group(2))
-				if !d.prepGroup.IsOpen() {
+				if !d.prepGroup.Open() {
 					t.Fatal("preparation group did not open")
 				}
 			}
@@ -290,7 +290,7 @@ func TestToolCallQuestionStoryDisclosureLayout(t *testing.T) {
 			if tc.reopen {
 				toggle(head)
 				closedY = write().Y
-				if d.verifyGroup.IsOpen() || closedY >= free.Y {
+				if d.verifyGroup.Open() || closedY >= free.Y {
 					t.Fatal("first manual fold did not close up")
 				}
 				advanceQuestionStory(t, tt, &d, qStorySkipAtMs+500)
@@ -312,14 +312,14 @@ func TestToolCallQuestionStoryDisclosureLayout(t *testing.T) {
 				}
 			}
 			advanceQuestionStory(t, tt, &d, qStorySkipAtMs+500)
-			if !d.verifyGroup.IsOpen() || d.elapsed >= qStoryProse3Ms {
+			if !d.verifyGroup.Open() || d.elapsed >= qStoryProse3Ms {
 				t.Fatal("verification was not open before following prose")
 			}
 			point := write().Center()
 			advanceQuestionStory(t, tt, &d, qStoryQueueAtMs+500)
 			protected := tc.reopen || row == qStoryVerifyRow
-			if d.optionalPendingCount() != 3 || d.verifyGroup.IsOpen() != protected || row >= 0 && !d.rowOpen[row].Peek() {
-				t.Fatalf("wrong disclosures after following prose: verification open=%v, pending=%d", d.verifyGroup.IsOpen(), d.optionalPendingCount())
+			if d.optionalPendingCount() != 3 || d.verifyGroup.Open() != protected || row >= 0 && !d.rowOpen[row].Peek() {
+				t.Fatalf("wrong disclosures after following prose: verification open=%v, pending=%d", d.verifyGroup.Open(), d.optionalPendingCount())
 			}
 			if math.Abs(float64(write().Center().Y-point.Y)) > .5 {
 				t.Fatalf("write-in moved through automatic fold from %v to %v", point, write())
@@ -333,7 +333,7 @@ func TestToolCallQuestionStoryDisclosureLayout(t *testing.T) {
 			switch {
 			case protected:
 				advanceQuestionStory(t, tt, &d, qStoryTurn1EndMs)
-				if d.playing || !d.verifyGroup.IsOpen() {
+				if d.playing || !d.verifyGroup.Open() {
 					t.Fatal("expected protected group at playback end")
 				}
 				toggle(group(1))
@@ -348,7 +348,7 @@ func TestToolCallQuestionStoryDisclosureLayout(t *testing.T) {
 				tt.Frame()
 			}
 			got, target := group(1), write()
-			if d.verifyGroup.IsOpen() || math.Abs(float64(got.Y-head.Y)) > .5 || target.Y >= free.Y {
+			if d.verifyGroup.Open() || math.Abs(float64(got.Y-head.Y)) > .5 || target.Y >= free.Y {
 				t.Errorf("disclosure left room above the answer: header %v -> %v, write-in %v -> %v", head, got, free, target)
 			}
 			if tc.reopen && math.Abs(float64(target.Y-closedY)) > .5 {

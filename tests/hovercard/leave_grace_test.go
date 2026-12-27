@@ -136,7 +136,7 @@ func TestHoverCardScopeSwapResetsPendingDwell(t *testing.T) {
 	hovered.Set(true)
 	h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	h.Advance(84 * time.Millisecond)
-	if scopeA.IsOpen() || events != 0 {
+	if scopeA.Open() || events != 0 {
 		t.Fatal("card opened before cold dwell")
 	}
 
@@ -144,8 +144,8 @@ func TestHoverCardScopeSwapResetsPendingDwell(t *testing.T) {
 	activeScope.Set(&scopeB)
 	h.Frame()
 	h.Advance(70 * time.Millisecond)
-	if scopeA.IsOpen() || scopeB.IsOpen() || events != 0 {
-		t.Fatalf("dwell carried across Scope A -> B swap: openA=%v openB=%v events=%d", scopeA.IsOpen(), scopeB.IsOpen(), events)
+	if scopeA.Open() || scopeB.Open() || events != 0 {
+		t.Fatalf("dwell carried across Scope A -> B swap: openA=%v openB=%v events=%d", scopeA.Open(), scopeB.Open(), events)
 	}
 
 	// Remount with nil mid-dwell: countdown must reset again.
@@ -160,12 +160,12 @@ func TestHoverCardScopeSwapResetsPendingDwell(t *testing.T) {
 	activeScope.Set(&scopeB)
 	h.Frame()
 	h.Advance(70 * time.Millisecond)
-	if scopeB.IsOpen() || events != 0 {
-		t.Fatalf("dwell carried across nil -> Scope B swap: openB=%v events=%d", scopeB.IsOpen(), events)
+	if scopeB.Open() || events != 0 {
+		t.Fatalf("dwell carried across nil -> Scope B swap: openB=%v events=%d", scopeB.Open(), events)
 	}
 	h.Advance(hovercard.DefaultOpenDelay - 70*time.Millisecond + 20*time.Millisecond)
-	if !scopeB.IsOpen() || events != 1 {
-		t.Fatalf("fresh Scope B dwell did not open after full delay: openB=%v events=%d", scopeB.IsOpen(), events)
+	if !scopeB.Open() || events != 1 {
+		t.Fatalf("fresh Scope B dwell did not open after full delay: openB=%v events=%d", scopeB.Open(), events)
 	}
 }
 
@@ -193,15 +193,15 @@ func TestHoverCardSameBuildRouteHideAtDwellDeadlineNeverOpens(t *testing.T) {
 	btn := h.MustAccessByRole(ui.RoleButton, "Route trigger")
 	h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	h.Advance(hovercard.DefaultOpenDelay - 48*time.Millisecond)
-	if scope.IsOpen() || opens != 0 {
+	if scope.Open() || opens != 0 {
 		t.Fatal("opened early before dwell deadline")
 	}
 
 	// Hide route before the 160ms deadline completes.
 	hidden.Set(true)
 	h.Advance(50 * time.Millisecond)
-	if scope.IsOpen() || opens != 0 || h.HasText("Hidden route card") || h.FrameRequested() {
+	if scope.Open() || opens != 0 || h.HasText("Hidden route card") || h.FrameRequested() {
 		t.Fatalf("same-build route hide at deadline leaked open: scopeOpen=%v opens=%d text=%v pending=%v",
-			scope.IsOpen(), opens, h.HasText("Hidden route card"), h.FrameRequested())
+			scope.Open(), opens, h.HasText("Hidden route card"), h.FrameRequested())
 	}
 }

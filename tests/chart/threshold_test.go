@@ -160,8 +160,8 @@ func TestTrendThresholdRemainsReadableDuringLastPointHover(t *testing.T) {
 				tt.MoveTo(ui.Point{X: r.X + r.W*.975, Y: r.Y + r.H*.55})
 				badge, ok := tt.Find(viewport.label + " · 85")
 				panel, open := tt.AccessByRole(ui.RoleScroll, "")
-				if !ok || badge.W <= 0 || badge.H <= 0 || !open || state.SelectedID() != "c" || !hasReadoutPair(tt, "Output", "37") {
-					t.Fatalf("width %d: last point %q, badge %+v, panel %+v", width, state.SelectedID(), badge, panel)
+				if !ok || badge.W <= 0 || badge.H <= 0 || !open || state.InspectedID() != "c" || !hasReadoutPair(tt, "Output", "37") {
+					t.Fatalf("width %d: last point %q, badge %+v, panel %+v", width, state.InspectedID(), badge, panel)
 				}
 				p := panel.Bounds
 				if badge.X < p.X+p.W && p.X < badge.X+badge.W && badge.Y < p.Y+p.H && p.Y < badge.Y+badge.H {

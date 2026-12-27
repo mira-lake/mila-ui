@@ -331,7 +331,8 @@ func (s *State) Pan() (x, y float32) {
 	return s.core.Pan()
 }
 
-// Fit returns the image to the available stage bounds and centers the viewport.
+// Fit returns the image to the available stage bounds and centers the viewport
+// while preserving the current image and request.
 func (s *State) Fit() {
 	if s == nil {
 		return
@@ -340,11 +341,6 @@ func (s *State) Fit() {
 	s.core.Fit()
 	s.bump()
 }
-
-// Reset is an alias for Fit, restoring the fitted stage scale and centered pan
-// while keeping the active opening and image intact. Call Dismiss to close the
-// viewer and release references.
-func (s *State) Reset() { s.Fit() }
 
 // ActualSize sets zoom to 1:1 (one source pixel or SVG unit per DIP) and
 // centers or clamps the viewport on the next layout pass.

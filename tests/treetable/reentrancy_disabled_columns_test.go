@@ -12,16 +12,16 @@ import (
 
 func TestTreeTableReentrantCompareReplaceRowsDoesNotPanicOrPublishStaleOrder(t *testing.T) {
 	t.Run("single replacement during sort", func(t *testing.T) {
-		initial := []treetable.TreeTableRow{
+		initial := []treetable.Row{
 			{ID: "a", Label: "Alpha"},
 			{ID: "b", Label: "Beta"},
 			{ID: "c", Label: "Gamma"},
 		}
-		replacement := []treetable.TreeTableRow{
+		replacement := []treetable.Row{
 			{ID: "y", Label: "Yankee"},
 			{ID: "x", Label: "Xray"},
 		}
-		st, err := treetable.NewTreeTableState(initial)
+		st, err := treetable.NewState(initial)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,7 +72,7 @@ func TestTreeTableReentrantCompareReplaceRowsDoesNotPanicOrPublishStaleOrder(t *
 	})
 
 	t.Run("always mutating comparator terminates cleanly", func(t *testing.T) {
-		st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		st, err := treetable.NewState([]treetable.Row{
 			{ID: "r1", Label: "Row 1"},
 			{ID: "r2", Label: "Row 2"},
 		})
@@ -87,7 +87,7 @@ func TestTreeTableReentrantCompareReplaceRowsDoesNotPanicOrPublishStaleOrder(t *
 			}, treetable.Options{
 				Compare: func(_, _, _ string) int {
 					gen++
-					_ = st.ReplaceRows([]treetable.TreeTableRow{
+					_ = st.ReplaceRows([]treetable.Row{
 						{ID: "g-a", Label: "Latest A"},
 						{ID: "g-b", Label: "Latest B"},
 					})
@@ -110,7 +110,7 @@ func TestTreeTableReentrantCompareReplaceRowsDoesNotPanicOrPublishStaleOrder(t *
 }
 
 func TestTreeTableDisabledRowsBlockExpandLoadAndActivate(t *testing.T) {
-	rows := []treetable.TreeTableRow{
+	rows := []treetable.Row{
 		{ID: "enabled", Label: "Enabled Leaf"},
 		{ID: "disabled-leaf", Label: "Disabled Leaf", Disabled: true},
 		{ID: "disabled-unloaded", Label: "Disabled Unloaded", HasChildren: true, Disabled: true},
@@ -118,10 +118,10 @@ func TestTreeTableDisabledRowsBlockExpandLoadAndActivate(t *testing.T) {
 			ID:       "disabled-loaded",
 			Label:    "Disabled Loaded",
 			Disabled: true,
-			Children: []treetable.TreeTableRow{{ID: "hidden-child", Label: "Hidden Child"}},
+			Children: []treetable.Row{{ID: "hidden-child", Label: "Hidden Child"}},
 		},
 	}
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestTreeTableDisabledRowsBlockExpandLoadAndActivate(t *testing.T) {
 			ui.Text(func() string { return st.Label(id) })
 		}, treetable.Options{
 			OnActivate: func(id string) { activated = append(activated, id) },
-			OnLoad:     func(req treetable.TreeTableRequest) { loads = append(loads, req.ID) },
+			OnLoad:     func(req treetable.Request) { loads = append(loads, req.ID) },
 		}).Style(s.Size(s.Fill, s.Fill))
 	}, testkit.WithSize(500, 360), testkit.WithReduceMotion(true))
 
@@ -242,7 +242,7 @@ func TestTreeTableDisabledRowControlsBlockedAcrossRetainModes(t *testing.T) {
 			name = "retain"
 		}
 		t.Run(name, func(t *testing.T) {
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+			st, err := treetable.NewState([]treetable.Row{
 				{ID: "enabled", Label: "Enabled"},
 				{ID: "disabled", Label: "Disabled", Disabled: true},
 			})

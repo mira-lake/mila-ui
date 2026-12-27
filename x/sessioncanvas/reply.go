@@ -144,7 +144,7 @@ func replyBubble(state *markdown.State, source func() string, o *ReplyOptions, a
 			if state == nil && flow == nil {
 				flow = &markdown.FlowLayout{}
 			}
-			markdown.Reader(state, source, markdown.MarkdownReaderOptions{
+			markdown.Reader(state, source, markdown.ReaderOptions{
 				HideHeader: true, CopyCode: true, Style: o.CodeStyle, Streaming: o.Streaming, Flow: flow,
 				FileLinks: o.FileLinks,
 			})

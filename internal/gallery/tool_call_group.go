@@ -257,12 +257,12 @@ func (d *executionGroupDemo) stage(elapsed time.Duration) executionStage {
 
 func (d *executionGroupDemo) ensureOpenForStyleComparison() {
 	if d.source == "files" {
-		if !ui.Untrack(d.files.group.IsOpen) {
+		if !ui.Untrack(d.files.group.Open) {
 			d.files.group.SetOpen(true)
 		}
 		return
 	}
-	if d.group != nil && !ui.Untrack(d.group.IsOpen) {
+	if d.group != nil && !ui.Untrack(d.group.Open) {
 		d.group.SetOpen(true)
 	}
 }
@@ -379,8 +379,8 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 					width := sessionToolNameWidth(locale)
 					// Defer a folded transcript until it is first opened. Keep its rows
 					// mounted through the closing animation and any later disclosure.
-					mounted := ui.NewSignal(ui.Untrack(state.IsOpen))
-					ui.Watch(state.IsOpen, func(open, _ bool) {
+					mounted := ui.NewSignal(ui.Untrack(state.Open))
+					ui.Watch(state.Open, func(open, _ bool) {
 						if open {
 							mounted.Set(true)
 						}

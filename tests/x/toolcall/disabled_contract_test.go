@@ -86,7 +86,7 @@ func TestToolCallDisabledContracts(t *testing.T) {
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
 				state = toolcall.NewGroupState()
-				ui.Watch(state.IsOpen, func(next, prev bool) {
+				ui.Watch(state.Open, func(next, prev bool) {
 					if next != prev {
 						toggles++
 					}

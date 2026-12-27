@@ -59,7 +59,7 @@ func TestGroupSummaryBoundsAndTooltip(t *testing.T) {
 					}
 				}
 				h.ClickAt(h.MustFind(failure.Peek()).Center())
-				if !state.IsOpen() {
+				if !state.Open() {
 					t.Error("click on count did not open group")
 				}
 			})

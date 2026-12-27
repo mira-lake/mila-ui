@@ -33,7 +33,7 @@ type FileLinks struct {
 	OnOpen func(dest string)
 }
 
-// MarkdownReaderOptions controls presentation, not transport or persistence.
+// ReaderOptions controls presentation, not transport or persistence.
 // Streaming means more source may arrive; State.Revealed never confirms host
 // completion. Paused flushes available text without reveal animation while
 // preserving streaming syntax. Set it while a retained reader is hidden; it
@@ -42,7 +42,7 @@ type FileLinks struct {
 // Disable the reader using native .Disabled(...) on the returned ui.Element,
 // configure reduced motion via ui/motion, and update Style, ColorMode, or
 // FocusRail live through State methods without remounting.
-type MarkdownReaderOptions struct {
+type ReaderOptions struct {
 	// Title sets an optional header title displayed above the document.
 	Title prop.Text
 	// Label sets an accessible name on the native Markdown view.
@@ -102,7 +102,7 @@ type MarkdownReaderOptions struct {
 // Passing a nil state uses an element-local fallback State. Inspect State.View,
 // State.Revealed, State.Scroll, State.Headings, State.FocusRailBlock, and
 // State.FindCount for reactive reader telemetry.
-func Reader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element {
+func Reader[S ui.StringValue](state *State, source S, o ReaderOptions) ui.Element {
 	return mountMarkdownReader(state, readers.StringGetter(source), dynamicSource(source), o)
 }
 
@@ -120,7 +120,7 @@ func dynamicSource(value any) bool {
 	return false
 }
 
-func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool, o MarkdownReaderOptions) ui.Element {
+func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool, o ReaderOptions) ui.Element {
 	c := ui.Current()
 	st := state
 	if st == nil {
@@ -215,7 +215,7 @@ func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool,
 type readerBodyDeps struct {
 	c             *ui.Context
 	st            *State
-	o             MarkdownReaderOptions
+	o             ReaderOptions
 	mountGen      uint64
 	bindKey       func(id uint64, fn func(ui.KeyEvent) bool) func()
 	width         ui.Reader[float32]

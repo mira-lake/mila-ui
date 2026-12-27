@@ -8,7 +8,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	mygochart "github.com/egoist/mygo/ui/chart"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -52,7 +51,7 @@ Render **strong emphasis**, *italic prose*, ` + "`inline.Token`" + `, and <mark>
 			var state markdown.State
 			t.Cleanup(state.Reset)
 			return func() {
-				markdown.Reader(&state, doc, markdown.MarkdownReaderOptions{
+				markdown.Reader(&state, doc, markdown.ReaderOptions{
 					Title:      prop.Str("NOTES.md"),
 					Height:     352,
 					Controls:   true,
@@ -227,7 +226,7 @@ func chartBarLineScene() visualScene {
 							Label:       prop.Str("Throughput"),
 							Unit:        prop.Str("tok/s"),
 							Height:      250,
-							Curve:       mygochart.CurveMonotone,
+							Curve:       chart.CurveMonotone,
 							ShowPoints:  true,
 							FormatValue: formatNum,
 						})

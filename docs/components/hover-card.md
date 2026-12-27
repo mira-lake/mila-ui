@@ -22,7 +22,7 @@ action, such as opening a detail view. Use an explicit popup for forms and menus
 - **Scoped Warm Handoff (`hovercard.Scope`)**
   - Share one zero-initialized `hovercard.Scope` across sibling triggers in a window or section. At most one preview can be open in that scope.
   - Hovering a sibling while a card is open or within `DefaultWarmWindow` (320 ms) of a normal close switches previews without another cold delay. `DefaultWarmDelay` is zero. A negative `WarmWindow` disables this shortcut.
-  - Read `Scope.IsOpen()` or `Scope.ActiveID()` inside a binding to follow changes. `Scope.Dismiss()` closes the preview, cancels pending hover and clears the warm window while keeping the scope reusable.
+  - Read `Scope.Open()` or `Scope.ActiveID()` inside a binding to follow changes. `Scope.Dismiss()` closes the preview, cancels pending hover and clears the warm window while keeping the scope reusable.
 - **Keyboard, Focus & Accessibility**
   - Keyboard navigation that gives the trigger visible focus opens the preview immediately.
   - A read-only panel uses `ui.RoleTooltip` and `KeepFocus()`. The trigger's `DescribedBy` relation exposes the preview copy to assistive technology. Tab advances directly to the next focusable element in the document.

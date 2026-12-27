@@ -177,15 +177,15 @@ func TestBarChartPointerAndKeyboardOwnership(t *testing.T) {
 				x, y := plot.Bounds.X+plot.Bounds.W*.2, plot.Bounds.Y+plot.Bounds.H*.2
 				tt.ClickAt(ui.Point{X: x, Y: y})
 				tt.Key(0, ui.KeyEnd)
-				if state.SelectedID() != "c" {
-					t.Fatal("End did not take ownership", state.SelectedID())
+				if state.InspectedID() != "c" {
+					t.Fatal("End did not take ownership", state.InspectedID())
 				}
 				switch action {
 				case "layout":
 					left, top = 40, 30
 					tt.Frame()
-					if state.SelectedID() != "c" {
-						t.Fatal("stationary pointer stole keyboard selection after layout", state.SelectedID())
+					if state.InspectedID() != "c" {
+						t.Fatal("stationary pointer stole keyboard selection after layout", state.InspectedID())
 					}
 				case "click":
 					activations = nil
@@ -202,8 +202,8 @@ func TestBarChartPointerAndKeyboardOwnership(t *testing.T) {
 				case "escape":
 					tt.Key(0, ui.KeyEscape)
 					tt.Frame()
-					if state.SelectedID() != "" {
-						t.Fatal("stationary pointer undid Escape", state.SelectedID())
+					if state.InspectedID() != "" {
+						t.Fatal("stationary pointer undid Escape", state.InspectedID())
 					}
 				}
 			})
@@ -277,8 +277,8 @@ func TestBarChartInvalidRefreshRetainsObservationsTargetsAndVisibility(t *testin
 				t.Fatal("invalid refresh was accepted")
 			}
 			tt.Frame()
-			if state.SelectedID() != "a" || state.SeriesVisible("hidden") || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "Goal", "12") || tt.HasText("Replacement") {
-				t.Fatal("invalid refresh changed accepted presentation", state.SelectedID(), tt.Texts())
+			if state.InspectedID() != "a" || state.SeriesVisible("hidden") || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "Goal", "12") || tt.HasText("Replacement") {
+				t.Fatal("invalid refresh changed accepted presentation", state.InspectedID(), tt.Texts())
 			}
 		})
 	}
@@ -383,8 +383,8 @@ func TestBarChartInspectCallbackCanRemoveSnapshot(t *testing.T) {
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, ui.KeyHome)
 			tt.Frame()
-			if len(inspected) != 1 || inspected[0] != "a" || state.SelectedID() != "" {
-				t.Fatal("inspection callback retained stale category data or repeated", inspected, state.SelectedID())
+			if len(inspected) != 1 || inspected[0] != "a" || state.InspectedID() != "" {
+				t.Fatal("inspection callback retained stale category data or repeated", inspected, state.InspectedID())
 			}
 		})
 	}
@@ -426,8 +426,8 @@ func TestBarChartOriginalIDsThroughReorderAndRemoval(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
-	if state.SelectedID() != "a" || state.SeriesVisible("hidden") || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "First goal", "12") || len(activated) != 1 || activated[0] != "a" {
-		t.Fatal("reorder changed original associations", state.SelectedID(), activated, tt.Texts())
+	if state.InspectedID() != "a" || state.SeriesVisible("hidden") || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "First goal", "12") || len(activated) != 1 || activated[0] != "a" {
+		t.Fatal("reorder changed original associations", state.InspectedID(), activated, tt.Texts())
 	}
 	data.Categories = data.Categories[:1]
 	for k := range data.Series {
@@ -439,7 +439,7 @@ func TestBarChartOriginalIDsThroughReorderAndRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if state.SelectedID() != "" || state.Inspect("a") || tt.HasText("First goal") {
+	if state.InspectedID() != "" || state.Inspect("a") || tt.HasText("First goal") {
 		t.Fatal("removed category retained inspection or target data", tt.Texts())
 	}
 	data.Series = append(data.Series, chart.BarChartSeries{ID: "hidden", Label: "Hidden", Values: []float64{2}})
@@ -547,16 +547,16 @@ func TestBarChartScaledPlotUsesLocalCategoryAxis(t *testing.T) {
 			}
 			r := plot.Bounds
 			tt.ClickAt(ui.Point{X: r.X + r.W*.28, Y: r.Y + r.H*.28})
-			if state.SelectedID() != "a" || activated != "a" {
-				t.Errorf("first band selected %q and activated %q", state.SelectedID(), activated)
+			if state.InspectedID() != "a" || activated != "a" {
+				t.Errorf("first band selected %q and activated %q", state.InspectedID(), activated)
 			}
 			tt.Key(0, ui.KeyEnd)
 			for _, next := range []float32{.6, .57, .55} {
 				scale = next
 				tt.Frame()
 				tt.Frame()
-				if state.SelectedID() != "c" {
-					t.Fatalf("changing host scale to %g replaced keyboard inspection with %q", scale, state.SelectedID())
+				if state.InspectedID() != "c" {
+					t.Fatalf("changing host scale to %g replaced keyboard inspection with %q", scale, state.InspectedID())
 				}
 			}
 		})
@@ -581,13 +581,13 @@ func TestBarChartHeldPointerYieldsToKeyboard(t *testing.T) {
 	}
 	x, y := plot.Bounds.X+10, plot.Bounds.Y+30
 	tt.Press(ui.Point{X: x, Y: y}, 0)
-	if state.SelectedID() != "a" {
-		t.Fatal("first press did not inspect the first category", state.SelectedID())
+	if state.InspectedID() != "a" {
+		t.Fatal("first press did not inspect the first category", state.InspectedID())
 	}
 	tt.Key(0, ui.KeyEnd)
 	tt.Frame()
-	if state.SelectedID() != "c" {
-		t.Errorf("held press replaced keyboard inspection with %q", state.SelectedID())
+	if state.InspectedID() != "c" {
+		t.Errorf("held press replaced keyboard inspection with %q", state.InspectedID())
 	}
 	tt.Release(ui.Point{X: x, Y: y})
 	if activated != "a" {
@@ -595,8 +595,8 @@ func TestBarChartHeldPointerYieldsToKeyboard(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnd)
 	tt.Press(ui.Point{X: x, Y: y}, 0)
-	if state.SelectedID() != "a" {
-		t.Errorf("fresh press did not retake inspection: %q", state.SelectedID())
+	if state.InspectedID() != "a" {
+		t.Errorf("fresh press did not retake inspection: %q", state.InspectedID())
 	}
 	tt.Release(ui.Point{X: x, Y: y})
 }
@@ -613,12 +613,12 @@ func TestBarChartEscapeYieldsAfterClearingInspection(t *testing.T) {
 	}, 640, 450)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyHome)
-	if state.SelectedID() != "a" {
+	if state.InspectedID() != "a" {
 		t.Fatal("Home did not inspect the first category")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if state.SelectedID() != "" || escapes != 0 {
-		t.Fatalf("Escape failed to clear local inspection: selected %q, host calls %d", state.SelectedID(), escapes)
+	if state.InspectedID() != "" || escapes != 0 {
+		t.Fatalf("Escape failed to clear local inspection: selected %q, host calls %d", state.InspectedID(), escapes)
 	}
 	tt.Key(0, ui.KeyEscape)
 	if escapes != 1 {
@@ -656,7 +656,7 @@ func TestBarChartRebindKeepsIncomingStateUnderSameKey(t *testing.T) {
 		t.Fatal("plot missing")
 	}
 	tt.ClickAt(ui.Point{X: plot.Bounds.X + 10, Y: plot.Bounds.Y + 10})
-	if first.SelectedID() != "a" {
+	if first.InspectedID() != "a" {
 		t.Fatal("first chart did not track the pointer")
 	}
 	top = 70
@@ -664,12 +664,12 @@ func TestBarChartRebindKeepsIncomingStateUnderSameKey(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	mark, ok := tt.AccessNamed("Second, Usage: 5")
-	if second.SelectedID() != "b" || !ok || mark.Bounds.H < 10 || !hasReadoutPair(tt, "New goal", "12") {
-		t.Errorf("same key reused prior inspection or geometry: selected %q, mark %+v, labels %v", second.SelectedID(), mark.Bounds, tt.Texts())
+	if second.InspectedID() != "b" || !ok || mark.Bounds.H < 10 || !hasReadoutPair(tt, "New goal", "12") {
+		t.Errorf("same key reused prior inspection or geometry: selected %q, mark %+v, labels %v", second.InspectedID(), mark.Bounds, tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnd)
-	if first.SelectedID() != "a" || second.SelectedID() != "c" {
-		t.Errorf("retained focus did not control the incoming state only: %q, %q", first.SelectedID(), second.SelectedID())
+	if first.InspectedID() != "a" || second.InspectedID() != "c" {
+		t.Errorf("retained focus did not control the incoming state only: %q, %q", first.InspectedID(), second.InspectedID())
 	}
 }
 
@@ -776,8 +776,8 @@ func TestBarChartReadoutClearsSelectedBand(t *testing.T) {
 				plot, plotOK := tt.AccessByRole(ui.RoleGroup, "Plot")
 				mark, markOK := tt.AccessNamed("Second, Usage: 100")
 				row, rowOK := tt.Find("Usage")
-				if state.SelectedID() != "b" || !plotOK || !markOK || !rowOK || row.W <= 0 {
-					t.Fatalf("missing selected mark or readout: selection=%q, plot=%+v, mark=%+v, row=%+v", state.SelectedID(), plot.Bounds, mark.Bounds, row)
+				if state.InspectedID() != "b" || !plotOK || !markOK || !rowOK || row.W <= 0 {
+					t.Fatalf("missing selected mark or readout: selection=%q, plot=%+v, mark=%+v, row=%+v", state.InspectedID(), plot.Bounds, mark.Bounds, row)
 				}
 				bar := mark.Bounds
 				if row.X < bar.X+bar.W && row.X+row.W > bar.X && row.Y < bar.Y+bar.H && row.Y+row.H > bar.Y {
@@ -964,8 +964,8 @@ func TestBarChartCategoryIndexHitTestAndReadoutCache(t *testing.T) {
 			// Hover first category's High segment (index 0).
 			tt.MoveTo(ui.Point{X: firstHigh.Bounds.X + firstHigh.Bounds.W/2, Y: firstHigh.Bounds.Y + firstHigh.Bounds.H/2})
 			tt.Frame()
-			if state.SelectedID() != "first" {
-				t.Fatalf("hovering first/High selected %q, want first", state.SelectedID())
+			if state.InspectedID() != "first" {
+				t.Fatalf("hovering first/High selected %q, want first", state.InspectedID())
 			}
 			highEmph := rowBg("High")
 			lowNorm := rowBg("Low")
@@ -989,8 +989,8 @@ func TestBarChartCategoryIndexHitTestAndReadoutCache(t *testing.T) {
 			// Moving onto first category's Low segment updates emphasis without reformatting readout rows.
 			tt.MoveTo(ui.Point{X: firstLow.Bounds.X + firstLow.Bounds.W/2, Y: firstLow.Bounds.Y + firstLow.Bounds.H/2})
 			tt.Frame()
-			if state.SelectedID() != "first" {
-				t.Fatalf("hovering first/Low changed category to %q", state.SelectedID())
+			if state.InspectedID() != "first" {
+				t.Fatalf("hovering first/Low changed category to %q", state.InspectedID())
 			}
 			if formatCalls != callsAfterEnter {
 				t.Fatalf("intra-category segment switch reformatted readout %d times, want 0", formatCalls-callsAfterEnter)
@@ -1002,8 +1002,8 @@ func TestBarChartCategoryIndexHitTestAndReadoutCache(t *testing.T) {
 			// Hover second category's High segment (index 1, same label "Shared").
 			tt.MoveTo(ui.Point{X: secondHigh.Bounds.X + secondHigh.Bounds.W/2, Y: secondHigh.Bounds.Y + secondHigh.Bounds.H/2})
 			tt.Frame()
-			if state.SelectedID() != "second" {
-				t.Fatalf("hovering second/High selected %q, want second", state.SelectedID())
+			if state.InspectedID() != "second" {
+				t.Fatalf("hovering second/High selected %q, want second", state.InspectedID())
 			}
 			if !hasReadoutPair(tt, "High", "30 · 30%") || !hasReadoutPair(tt, "Low", "70 · 70%") {
 				t.Fatalf("second category readout wrong: %v", tt.Texts())
@@ -1015,15 +1015,15 @@ func TestBarChartCategoryIndexHitTestAndReadoutCache(t *testing.T) {
 			// Hover second category's Low segment (index 1).
 			tt.MoveTo(ui.Point{X: secondLow.Bounds.X + secondLow.Bounds.W/2, Y: secondLow.Bounds.Y + secondLow.Bounds.H/2})
 			tt.Frame()
-			if state.SelectedID() != "second" || rowBg("Low") != highEmph || rowBg("High") != lowNorm {
-				t.Fatalf("second/Low hover did not emphasize Low row: selected=%q high=%v low=%v", state.SelectedID(), rowBg("High"), rowBg("Low"))
+			if state.InspectedID() != "second" || rowBg("Low") != highEmph || rowBg("High") != lowNorm {
+				t.Fatalf("second/Low hover did not emphasize Low row: selected=%q high=%v low=%v", state.InspectedID(), rowBg("High"), rowBg("Low"))
 			}
 
 			// Moving pointer outside clears hit emphasis cleanly.
 			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
-			if state.SelectedID() != "" {
-				t.Fatalf("leaving plot did not clear selection: %q", state.SelectedID())
+			if state.InspectedID() != "" {
+				t.Fatalf("leaving plot did not clear selection: %q", state.InspectedID())
 			}
 		})
 	}

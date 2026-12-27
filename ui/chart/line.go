@@ -16,6 +16,22 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Curve selects how line and area charts connect adjacent points.
+type Curve = chart.Curve
+
+const (
+	// CurveLinear connects points with straight segments.
+	CurveLinear = chart.CurveLinear
+	// CurveMonotone smooths the line without overshooting adjacent values.
+	CurveMonotone = chart.CurveMonotone
+	// CurveStepAfter holds each value until the next point.
+	CurveStepAfter = chart.CurveStepAfter
+	// CurveStepBefore switches to the next value at the start of the segment.
+	CurveStepBefore = chart.CurveStepBefore
+	// CurveStep switches values at the midpoint of each segment.
+	CurveStep = chart.CurveStep
+)
+
 // LineChartRange is an explicit finite increasing Y domain whose bounds have
 // finite difference and magnitude at most math.MaxFloat64/8.
 type LineChartRange struct {
@@ -60,7 +76,7 @@ type LineChartOptions struct {
 	// Height sets the plot height in DIPs; non-positive values default to 240 DIPs.
 	Height float32
 	// Curve selects the segment interpolation style used between adjacent known points.
-	Curve chart.Curve
+	Curve Curve
 	// ShowPoints renders circular point markers at known observations when true.
 	ShowPoints bool
 	// HideLegend omits the interactive series legend bar when true.

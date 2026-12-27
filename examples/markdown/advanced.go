@@ -90,7 +90,7 @@ func MarkdownReader10(model *SourceModel, originalSource string) {
 		Style: button.Style{Variant: button.Quiet, Size: button.Small},
 	}).KeepFocus().OnClick(func() { model.ShowSource.Set(!model.ShowSource.Peek()) })
 	ui.Column().Key("rendered").Hidden(model.ShowSource).Children(func() {
-		markdown.Reader(&model.Reader, originalSource, markdown.MarkdownReaderOptions{
+		markdown.Reader(&model.Reader, originalSource, markdown.ReaderOptions{
 			Title:      prop.Str("README.md"),
 			Height:     220,
 			BodySize:   16,
@@ -113,7 +113,7 @@ func MarkdownReader11(model *ReaderModel, source string, active bool) {
 	// Without LoadImage, images display their alt text with zero network fetches.
 	// Without Math or Code["mermaid"], formula and diagram sources stay readable.
 	// Add only explicitly host-authorized loaders/renderers on model.Reader.Native.
-	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     0,
 		Controls:   true,
@@ -134,7 +134,7 @@ func MarkdownReader12(model *SectionJumpModel, source string, active bool) {
 	// Retain model.Reader (call Reset on retirement) and model.Section24Requested outside View.
 	// Route "#section-24" clicks on model.Reader.Native.OnLink to set Section24Requested.
 	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+		markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 			Title:         prop.Str("README.md"),
 			Height:        340,
 			Controls:      true,
@@ -175,7 +175,7 @@ func MarkdownReader12(model *SectionJumpModel, source string, active bool) {
 //mila:example MarkdownReader-13
 func MarkdownReader13(model *ReaderModel, source string, active bool) {
 	// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
-	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     340,
 		Find:       true,
@@ -196,7 +196,7 @@ func MarkdownReader13(model *ReaderModel, source string, active bool) {
 func MarkdownReader14(model *FocusRailModel, replySources [2]string, active bool, renderToolSummary func(string)) {
 	// Outside View: retain one FocusRailState per conversation container and one
 	// markdown.State per reply; call Reset() on each when clearing the view.
-	replyOpts := markdown.MarkdownReaderOptions{
+	replyOpts := markdown.ReaderOptions{
 		BodySize:   16,
 		Style:      codeblock.CodeStyleMila,
 		ColorMode:  codeblock.CodeColorAuto,

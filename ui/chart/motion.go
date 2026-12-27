@@ -30,7 +30,7 @@ func (v *changes) bind(owner plotInspection, inspect func(string)) {
 	ui.Watch(v.data.Get, func(_, _ uint64) {
 		if seen != v.removed {
 			seen = v.removed
-			if owner.inspectionID() == "" {
+			if owner.InspectedID() == "" {
 				v.call(inspect, "")
 			}
 		}

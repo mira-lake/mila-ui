@@ -291,7 +291,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 						return readingCfg{bodySize: tokens.Get().Typography.ReadingSize, codeStyle: s.liveSettings().CodeStyle, locale: c.Locale()}
 					}, func(cfg readingCfg) {
 						var md uimarkdown.State
-						uimarkdown.Reader(&md, foundationCopy(cfg.locale, "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySize: cfg.bodySize, Style: cfg.codeStyle, HideHeader: true}).Key("reading")
+						uimarkdown.Reader(&md, foundationCopy(cfg.locale, "ReadingSource"), uimarkdown.ReaderOptions{BodySize: cfg.bodySize, Style: cfg.codeStyle, HideHeader: true}).Key("reading")
 					})
 				})
 			}})

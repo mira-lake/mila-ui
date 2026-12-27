@@ -201,18 +201,13 @@ func TestCheckboxStateColorsUseOpaqueFill(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := ui.NewSignal(ui.CheckMixed)
-			var fill, ink s.Color
 			palette := theme.Resolve(theme.AppearanceLight, false).Native
 			customNative := *palette
 			customNative.Accent = accent
 			h := testkit.New(t, func() {
 				ui.Current().SetTheme(&customNative)
-				fill, ink = checkbox.StateColors(tc.color)
 				checkbox.TriState(state, checkbox.Options{Label: prop.Str("Select all"), Color: func() s.Color { return tc.color }, HideLabel: true})
 			}, testkit.WithSize(100, 100), testkit.WithoutTheme())
-			if fill != tc.fill || ink != tc.markInk {
-				t.Errorf("StateColors = (%v, %v), want (%v, %v)", fill, ink, tc.fill, tc.markInk)
-			}
 			a := checkboxAccess(t, h, "Select all")
 			for _, wantState := range []ui.CheckState{ui.CheckMixed, ui.CheckOn} {
 				if state.Peek() != wantState {
@@ -221,6 +216,11 @@ func TestCheckboxStateColorsUseOpaqueFill(t *testing.T) {
 				pixel := h.Image().RGBAAt(int(a.Bounds.X+9), int(a.Bounds.Y+13))
 				if pixel.R != tc.fill.R || pixel.G != tc.fill.G || pixel.B != tc.fill.B {
 					t.Errorf("state %v mark fill pixel = %v, want %v", state.Peek(), pixel, tc.fill)
+				}
+				// The thin mixed-state stroke can straddle two pixel rows.
+				center := ui.Rect{X: a.Bounds.X + 10, Y: a.Bounds.Y + 11, W: 9, H: 7}
+				if !h.AreaHasColor(center, tc.markInk, 32) {
+					t.Errorf("state %v missing contrasting mark ink %v", state.Peek(), tc.markInk)
 				}
 				checkboxClick(t, h, "Select all")
 				h.Advance(time.Second)

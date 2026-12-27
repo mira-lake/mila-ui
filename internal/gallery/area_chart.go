@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
@@ -88,9 +87,9 @@ func formatAreaValue(v float64) string {
 
 func (d *areaChartDemo) options(index int) uichart.AreaChartOptions {
 	c := ui.Current()
-	o := uichart.AreaChartOptions{LineChartOptions: uichart.LineChartOptions{Label: liveText(areaCopy, "ChartLabel"), Description: liveText(lineCopy, "InspectHelp"), Unit: prop.Str("kToken"), Height: 250, Curve: chart.CurveMonotone, Loading: d.loading, Error: func() string { return d.failure(c.Locale()) }, FormatValue: formatAreaValue}, Gradient: index == 1}
+	o := uichart.AreaChartOptions{LineChartOptions: uichart.LineChartOptions{Label: liveText(areaCopy, "ChartLabel"), Description: liveText(lineCopy, "InspectHelp"), Unit: prop.Str("kToken"), Height: 250, Curve: uichart.CurveMonotone, Loading: d.loading, Error: func() string { return d.failure(c.Locale()) }, FormatValue: formatAreaValue}, Gradient: index == 1}
 	if index == 0 {
-		o.Curve = chart.CurveLinear
+		o.Curve = uichart.CurveLinear
 	}
 	if index == 3 {
 		o.Mode = uichart.AreaStacked
@@ -158,8 +157,10 @@ func (s *State) areaChartSections(index int) documentDetail {
 			DirectStage: true,
 			Preview: d.preview(s, chartPreview{
 				maxWidth: 860,
-				complete: func() bool { return d.Chart.SelectedID() == "" && !(index == 4 && d.Negative.Peek() && !d.Zero.Peek()) },
-				build:    func() { renderAreaChart(index, d, false) },
+				complete: func() bool {
+					return d.Chart.InspectedID() == "" && !(index == 4 && d.Negative.Peek() && !d.Zero.Peek())
+				},
+				build: func() { renderAreaChart(index, d, false) },
 			}),
 			Settings: func() {
 				d.controls(func() {

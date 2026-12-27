@@ -203,7 +203,7 @@ func (u *controls) sampleReading(v ui.Reader[SettingsValue]) {
 	readers.WatchString(codeStyle.Get, func(next, _ string) {
 		mdState.SetStyle(codeblock.CodeStyle(next))
 	})
-	markdown.Reader(&mdState, u.label("appearanceSandboxMarkdown"), markdown.MarkdownReaderOptions{
+	markdown.Reader(&mdState, u.label("appearanceSandboxMarkdown"), markdown.ReaderOptions{
 		Style: codeblock.CodeStyle(codeStyle.Peek()), HideHeader: true,
 	}).Style(s.Width(s.Fill), s.MinWidth(0))
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Padding(6, 10), s.Gap(8), s.Align(s.Center), s.Justify(s.SpaceBetween),

@@ -37,7 +37,7 @@ func TestLineChartSnapshotsAreDetachedAndAtomic(t *testing.T) {
 	s.SetSeriesVisible("s", false)
 	data.Points[1].ID = "mutated"
 	data.Series[0].Values[1] = 999
-	if s.SelectedID() != "b" {
+	if s.InspectedID() != "b" {
 		t.Fatal("snapshot aliases host points")
 	}
 	invalid := []chart.LineChartSnapshot{lineData(), lineData(), lineData(), lineData(), lineData()}
@@ -47,7 +47,7 @@ func TestLineChartSnapshotsAreDetachedAndAtomic(t *testing.T) {
 	invalid[3].Points[0].ID = "b"
 	invalid[4].Points[1].X = math.NaN()
 	for _, bad := range invalid {
-		if s.Replace(bad) == nil || s.SelectedID() != "b" || s.SeriesVisible("s") {
+		if s.Replace(bad) == nil || s.InspectedID() != "b" || s.SeriesVisible("s") {
 			t.Fatal("invalid update changed accepted state")
 		}
 	}
@@ -61,10 +61,10 @@ func TestLineChartSnapshotsAreDetachedAndAtomic(t *testing.T) {
 	next := lineData()
 	next.Points = next.Points[1:]
 	next.Series[0].Values = next.Series[0].Values[1:]
-	if err := s.Replace(next); err != nil || s.SelectedID() != "b" {
+	if err := s.Replace(next); err != nil || s.InspectedID() != "b" {
 		t.Fatal("selection followed index instead of ID", err)
 	}
-	if err := s.Replace(chart.LineChartSnapshot{}); err != nil || s.SelectedID() != "" || s.SeriesVisible("s") {
+	if err := s.Replace(chart.LineChartSnapshot{}); err != nil || s.InspectedID() != "" || s.SeriesVisible("s") {
 		t.Fatal("empty snapshot retained removed state")
 	}
 }
@@ -91,26 +91,26 @@ func TestLineChartNativeInspectionActivationAndVisibility(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyTab) // native chart.Select focus stop
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "a" || !hasReadoutPair(tt, "Output", "0") || len(activated) != 0 {
-		t.Fatal("inspection applied an action or zero disappeared", s.SelectedID(), tt.Texts())
+	if s.InspectedID() != "a" || !hasReadoutPair(tt, "Output", "0") || len(activated) != 0 {
+		t.Fatal("inspection applied an action or zero disappeared", s.InspectedID(), tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnd)
-	if s.SelectedID() != "c" || !tt.HasText("缺测") {
-		t.Fatal("missing sample became zero", s.SelectedID(), tt.Texts())
+	if s.InspectedID() != "c" || !tt.HasText("缺测") {
+		t.Fatal("missing sample became zero", s.InspectedID(), tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
 	if len(activated) != 1 || activated[0] != "c" {
 		t.Fatal("activation lost original point", activated)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if s.SelectedID() != "" || len(inspected) == 0 || inspected[len(inspected)-1] != "" {
+	if s.InspectedID() != "" || len(inspected) == 0 || inspected[len(inspected)-1] != "" {
 		t.Fatal("Escape did not clear inspection", inspected)
 	}
 	disabled.Set(true)
 	tt.Frame()
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyEnter)
-	if s.SelectedID() != "" || len(activated) != 1 {
+	if s.InspectedID() != "" || len(activated) != 1 {
 		t.Fatal("disabled plot accepted input")
 	}
 }
@@ -211,14 +211,14 @@ func TestLineChartRefreshKeepsPlotFocusAndOriginalSelection(t *testing.T) {
 	}, 640, 450)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnd)
-	if s.SelectedID() != "c" {
+	if s.InspectedID() != "c" {
 		t.Fatal("plot did not receive native focus")
 	}
 	loading.Set(true)
 	failure.Set("Refresh failed")
 	tt.Frame()
 	tt.Key(0, ui.KeyLeft)
-	if s.SelectedID() != "b" {
+	if s.InspectedID() != "b" {
 		t.Fatal("status insertion replaced the native plot or lost focus")
 	}
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Refresh trend")

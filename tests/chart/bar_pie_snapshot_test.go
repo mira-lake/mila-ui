@@ -19,7 +19,7 @@ func TestChartInitialEmptySnapshots(t *testing.T) {
 	if err := bar.Replace(chart.BarChartSnapshot{Targets: []chart.BarChartTarget{{CategoryID: "absent"}}}); err == nil {
 		t.Fatal("accepted target without a category")
 	}
-	if err := bar.Replace(chart.BarChartSnapshot{}); err != nil || bar.SelectedID() != "" || bar.Inspect("absent") {
+	if err := bar.Replace(chart.BarChartSnapshot{}); err != nil || bar.InspectedID() != "" || bar.Inspect("absent") {
 		t.Fatal("first empty bar snapshot did not clear inspection", err)
 	}
 	if err := bar.Replace(barData()); err != nil || !bar.Inspect("a") || !bar.SeriesVisible("s") {
@@ -87,7 +87,7 @@ func TestBarChartTargetUpdatesByCategory(t *testing.T) {
 	if err := state.Replace(bad); err == nil {
 		t.Fatal("accepted unchanged target for a removed category")
 	}
-	if state.SelectedID() != "a" {
+	if state.InspectedID() != "a" {
 		t.Fatal("invalid update lost inspection")
 	}
 	check("a", "Threshold: -0", true)
@@ -149,7 +149,7 @@ func TestBarChartSnapshotUpdatesReadingAndColor(t *testing.T) {
 	}
 	data = chart.BarChartSnapshot{}
 	update()
-	if state.SelectedID() != "" || state.SeriesVisible("new") || state.Inspect("a") {
+	if state.InspectedID() != "" || state.SeriesVisible("new") || state.Inspect("a") {
 		t.Fatal("empty snapshot retained previous IDs")
 	}
 }

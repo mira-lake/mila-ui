@@ -49,7 +49,7 @@ func TestSparklineSnapshotUpdatesInspectedReading(t *testing.T) {
 	check("Latest: -0.0")
 	data.Points[0].ID = "b"
 	replace()
-	if state.SelectedID() != "" || !state.Inspect("b") || state.Inspect("a") {
+	if state.InspectedID() != "" || !state.Inspect("b") || state.Inspect("a") {
 		t.Fatal("changed ID did not replace the inspected point")
 	}
 }

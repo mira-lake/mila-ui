@@ -98,13 +98,6 @@ func (p *CompanionPrefs) SetUserOpen(open bool) {
 	(*threadcore.CompanionPrefs)(p).SetUserOpen(open)
 }
 
-// EnsureDefaults reconciles Order and DefaultHidden flags against cards.
-// Subsequent calls preserve user choices while registering any newly added
-// cards.
-func (p *CompanionPrefs) EnsureDefaults(cards []CompanionCard) {
-	p.Normalize(cards)
-}
-
 // Normalize removes duplicate or empty entries from Order, appends any unseen
 // card IDs in declaration order, and applies DefaultHidden for newly discovered
 // cards (those absent from both Order and Hidden) without overwriting explicit

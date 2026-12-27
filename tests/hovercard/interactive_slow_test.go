@@ -51,12 +51,12 @@ func TestSlowInteractiveHoverCardDwellClickWarmHandoffAndEscape(t *testing.T) {
 	// 1. Slow cold dwell (380ms): rapid sweep at 300ms must not open.
 	moveToHoverTrigger(t, h, "row-1")
 	h.Advance(300 * time.Millisecond)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("slow hover card opened before SlowOpenDelay elapsed")
 	}
 	h.Advance(90 * time.Millisecond)
-	if !scope.IsOpen() || scope.ActiveID() != "row-1" {
-		t.Fatalf("slow hover card did not open after SlowOpenDelay: open=%v active=%q", scope.IsOpen(), scope.ActiveID())
+	if !scope.Open() || scope.ActiveID() != "row-1" {
+		t.Fatalf("slow hover card did not open after SlowOpenDelay: open=%v active=%q", scope.Open(), scope.ActiveID())
 	}
 
 	// Interactive card exposes RoleDialog (not RoleTooltip).
@@ -83,13 +83,13 @@ func TestSlowInteractiveHoverCardDwellClickWarmHandoffAndEscape(t *testing.T) {
 	actPt := ui.Point{X: actBounds.X + actBounds.W/2, Y: actBounds.Y + actBounds.H/2}
 	h.MoveTo(actPt)
 	h.Frame()
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("interactive card closed while pointer moved onto its button")
 	}
 	h.ClickAt(actPt)
 	h.Frame()
-	if clicks != 1 || scope.IsOpen() {
-		t.Fatalf("in-card button click failed or failed to close scope: clicks=%d open=%v", clicks, scope.IsOpen())
+	if clicks != 1 || scope.Open() {
+		t.Fatalf("in-card button click failed or failed to close scope: clicks=%d open=%v", clicks, scope.Open())
 	}
 	h.Advance(time.Second)
 	if h.FrameRequested() {
@@ -121,7 +121,7 @@ func TestInteractiveHoverCardKeepsFocusAndRestoresOnEscape(t *testing.T) {
 
 	moveToHoverTrigger(t, h, "Session row")
 	h.Advance(hovercard.SlowOpenDelay + 20*time.Millisecond)
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("interactive hover card failed to open")
 	}
 	// Click inside card button without closing Scope, focusing it, then move pointer away.
@@ -132,7 +132,7 @@ func TestInteractiveHoverCardKeepsFocusAndRestoresOnEscape(t *testing.T) {
 	h.ClickAt(ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2})
 	h.MoveTo(ui.Point{X: 680, Y: 220})
 	h.Advance(hovercard.DefaultCloseDelay + 100*time.Millisecond)
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("interactive hover card dismissed while keyboard focus remained inside panel")
 	}
 
@@ -140,8 +140,8 @@ func TestInteractiveHoverCardKeepsFocusAndRestoresOnEscape(t *testing.T) {
 	h.Key(0, ui.KeyEscape)
 	h.Frame()
 	h.Advance(time.Second)
-	if scope.IsOpen() || h.FrameRequested() {
-		t.Fatalf("Escape did not settle interactive hover card: open=%v pending=%v", scope.IsOpen(), h.FrameRequested())
+	if scope.Open() || h.FrameRequested() {
+		t.Fatalf("Escape did not settle interactive hover card: open=%v pending=%v", scope.Open(), h.FrameRequested())
 	}
 	anchorInfo, ok := h.AccessByRole(ui.RoleButton, "Session row")
 	if !ok || !anchorInfo.Focused {
@@ -153,7 +153,7 @@ func TestInteractiveHoverCardKeepsFocusAndRestoresOnEscape(t *testing.T) {
 	h.Frame()
 	moveToHoverTrigger(t, h, "Session row")
 	h.Advance(hovercard.SlowOpenDelay + 20*time.Millisecond)
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("interactive hover card failed to re-open after Escape")
 	}
 	card := h.MustAccessByRole(ui.RoleDialog, "Session details")
@@ -166,7 +166,7 @@ func TestInteractiveHoverCardKeepsFocusAndRestoresOnEscape(t *testing.T) {
 	h.ClickOutside(bounds)
 	h.Frame()
 	h.Advance(time.Second)
-	if scope.IsOpen() || h.FrameRequested() {
-		t.Fatalf("clicking outside did not dismiss and settle interactive card: open=%v pending=%v", scope.IsOpen(), h.FrameRequested())
+	if scope.Open() || h.FrameRequested() {
+		t.Fatalf("clicking outside did not dismiss and settle interactive card: open=%v pending=%v", scope.Open(), h.FrameRequested())
 	}
 }

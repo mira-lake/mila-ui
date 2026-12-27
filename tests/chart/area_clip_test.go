@@ -15,7 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-func clippedAreaPlot(t *testing.T, values []float64, curve native.Curve, domain chart.LineChartRange) (*image.RGBA, ui.Rect) {
+func clippedAreaPlot(t *testing.T, values []float64, curve chart.Curve, domain chart.LineChartRange) (*image.RGBA, ui.Rect) {
 	t.Helper()
 	opts := chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Curve: curve, Range: staticRange(&domain)}}
 	tt, _, r := rangeArea(t, opts, chart.AreaChartSeries{ID: "red", Color: s.RGB(240, 20, 20), Values: values})
@@ -60,8 +60,8 @@ func TestAreaChartRangeClipConstantFill(t *testing.T) {
 	for _, sign := range []float64{1, -1} {
 		t.Run(fmt.Sprint(sign), func(t *testing.T) {
 			domain := chart.LineChartRange{Min: -1, Max: 1}
-			ordinary, r := clippedAreaPlot(t, []float64{100 * sign, 100 * sign}, native.CurveLinear, domain)
-			extreme, _ := clippedAreaPlot(t, []float64{1e307 * sign, 1e307 * sign}, native.CurveLinear, domain)
+			ordinary, r := clippedAreaPlot(t, []float64{100 * sign, 100 * sign}, chart.CurveLinear, domain)
+			extreme, _ := clippedAreaPlot(t, []float64{1e307 * sign, 1e307 * sign}, chart.CurveLinear, domain)
 			want, got := redAreaPixels(ordinary, r), redAreaPixels(extreme, r)
 			if want < int(r.W*r.H/3) || got != want {
 				t.Fatalf("filled pixels for %g: got %d, ordinary clipped band covers %d", sign*1e307, got, want)
@@ -77,14 +77,14 @@ func TestAreaChartRangeClipCrossing(t *testing.T) {
 	// Both monotone tangents there are zero, giving 3t²-2t³ = 1/4.
 	for _, test := range []struct {
 		name  string
-		curve native.Curve
+		curve chart.Curve
 		cross float64
 	}{
-		{"linear", native.CurveLinear, .25},
-		{"monotone", native.CurveMonotone, .3263518223},
-		{"step-before", native.CurveStepBefore, 0},
-		{"step", native.CurveStep, .5},
-		{"step-after", native.CurveStepAfter, 1},
+		{"linear", chart.CurveLinear, .25},
+		{"monotone", chart.CurveMonotone, .3263518223},
+		{"step-before", chart.CurveStepBefore, 0},
+		{"step", chart.CurveStep, .5},
+		{"step-after", chart.CurveStepAfter, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			const a = 1e306
@@ -118,7 +118,7 @@ func TestAreaChartRangeClipScaleAndCurve(t *testing.T) {
 		{"projection exceeds float64", 1e307, chart.LineChartRange{Min: -math.SmallestNonzeroFloat64, Max: math.SmallestNonzeroFloat64}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			img, r := clippedAreaPlot(t, []float64{-2 * test.height, test.height}, native.CurveLinear, test.domain)
+			img, r := clippedAreaPlot(t, []float64{-2 * test.height, test.height}, chart.CurveLinear, test.domain)
 			// The crossing is two thirds of the way across the plot. At
 			// the midpoint only the negative side should be filled.
 			zero := float32(-test.domain.Min / (test.domain.Max - test.domain.Min))
@@ -135,7 +135,7 @@ func TestAreaChartRangeClipScaleAndCurve(t *testing.T) {
 		})
 	}
 	t.Run("in-range monotone tangent", func(t *testing.T) {
-		img, r := clippedAreaPlot(t, []float64{-1e307, .25, 1.75}, native.CurveMonotone, chart.LineChartRange{Min: -1, Max: 2})
+		img, r := clippedAreaPlot(t, []float64{-1e307, .25, 1.75}, chart.CurveMonotone, chart.LineChartRange{Min: -1, Max: 2})
 		// The off-screen left neighbor sets the tangent at .25. Halfway
 		// along the last interval Steffen's cubic is at 1.28125.
 		x := int(native.X(r, .025+.95*.75))
@@ -191,7 +191,7 @@ func TestAreaChartRangeClipSignedStackAndGap(t *testing.T) {
 			}
 			state.Inspect("1")
 			tt.Frame()
-			if state.SelectedID() != "1" || !hasReadoutPair(tt, "Outer", fmt.Sprint(sign*1e307)) || !hasReadoutPair(tt, "合计", fmt.Sprint(sign*2e307)) {
+			if state.InspectedID() != "1" || !hasReadoutPair(tt, "Outer", fmt.Sprint(sign*1e307)) || !hasReadoutPair(tt, "合计", fmt.Sprint(sign*2e307)) {
 				t.Errorf("original readings missing: %v", tt.Texts())
 			}
 		})
