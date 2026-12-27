@@ -230,6 +230,30 @@ func TestCompletionSessionCache(t *testing.T) {
 	runtime.KeepAlive(f)
 }
 
+func TestClosedComposerReleasesReplacedCatalog(t *testing.T) {
+	for _, source := range []string{"items", "query"} {
+		t.Run(source, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			rows, metadata := staticCatalogWithMetadata()
+			f.items = rows
+			if source == "query" {
+				f.query = func(composer.TriggerKind, string) []composer.CompletionItem { return nil }
+			}
+			openDraftTrigger(t, f, "#")
+			f.state.Close()
+			f.Frame()
+			f.items = sessionRows(1)
+			f.publish()
+			f.Frame()
+			runtime.GC()
+			if metadata.Value() != nil {
+				t.Error("closed composer retained the previous catalog after replacement")
+			}
+			runtime.KeepAlive(f)
+		})
+	}
+}
+
 func TestCompletionSessionHint(t *testing.T) {
 	f := newCompletionInputTest(t)
 	f.items[0].Variants = []string{"a", "b"}

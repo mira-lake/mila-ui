@@ -196,6 +196,10 @@ func (b *composerBinding) peekOptions() resolvedOptions {
 func (b *composerBinding) options(disabled, frame bool) resolvedOptions {
 	o := b.o
 	o.OnEditor = nil
+	if b.state.closed {
+		// Disabled controls can retain the closing frame's options until unmount.
+		o.Completion = CompletionOptions{}
+	}
 	if o.Completion.OnMentionQuery != nil && prop.ReadBool(o.Completion.DisableMentionQuery) {
 		o.Completion.OnMentionQuery = nil
 	}
@@ -401,6 +405,9 @@ func (b *composerBinding) observe() {
 	}, func(f, _ *composerFrame) {
 		if !b.current() {
 			if st.closed && st.changes == changes {
+				if prepared != nil {
+					prepared.Set(nil)
+				}
 				b.frame.Set(f)
 			}
 			return

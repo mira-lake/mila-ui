@@ -366,7 +366,7 @@ func evaluateCompletionMatches(
 		} else {
 			out = make([]completionMatch, 0, len(items))
 		}
-		catFilter := strings.ToLower(strings.TrimSpace(effectiveCategory))
+		catFilter := completionGroupKey(effectiveCategory)
 		variantHint := strings.TrimSpace(trig.VariantHint)
 		hasDirectChildren := false
 		var keys []composercore.ItemKey
@@ -612,10 +612,13 @@ func sortDirectoryKeys(keys []dirSortKey) {
 }
 
 func isFolderMention(kind composercore.TriggerKind, item CompletionItem) bool {
-	return kind == composercore.TriggerMention &&
-		(strings.EqualFold(strings.TrimSpace(item.Category), "folder") || strings.EqualFold(strings.TrimSpace(item.Category), "dir") ||
-			pathcore.HasTrailingSeparator(strings.TrimSpace(item.ShortToken), pathcore.StyleAuto) ||
-			pathcore.HasTrailingSeparator(strings.TrimSpace(item.Label), pathcore.StyleAuto))
+	if kind != composercore.TriggerMention {
+		return false
+	}
+	category := strings.TrimSpace(item.Category)
+	return strings.EqualFold(category, "folder") || strings.EqualFold(category, "dir") ||
+		pathcore.HasTrailingSeparator(strings.TrimSpace(item.ShortToken), pathcore.StyleAuto) ||
+		pathcore.HasTrailingSeparator(strings.TrimSpace(item.Label), pathcore.StyleAuto)
 }
 
 func completionPath(item CompletionItem) string {
