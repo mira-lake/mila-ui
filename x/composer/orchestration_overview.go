@@ -21,7 +21,7 @@ import (
 
 const orchPopoverWidth float32 = 320
 
-func renderOrchMoreButton(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], tok theme.Tokens, open *ui.Signal[bool]) {
+func renderOrchMoreButton(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], tok theme.Tokens, open *ui.Signal[bool], hiddenCount prop.Text) {
 	c := ui.Current()
 	if o.disabled || o.readOnly {
 		state.orch.orchMoreOpen = false
@@ -29,7 +29,7 @@ func renderOrchMoreButton(state *State, o resolvedOptions, tokens ui.Reader[*the
 	}
 
 	tip := composerText("composerOrchMore", nil)
-	btn := button.IconButton(tip, icons.Ellipsis(), button.Style{
+	btn := orchRailAction(tip, hiddenCount, icons.Ellipsis(), button.Style{
 		Size:    button.Compact,
 		Variant: button.Neutral,
 	}).Disabled(o.disabled || o.readOnly).HasPopup(ui.PopupDialog).Expanded(open).KeepFocus()

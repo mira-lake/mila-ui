@@ -589,6 +589,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			return
 		}
 		queueChanges := st.queueChanges
+		summary := newOrchSummaryMetrics(shell, b.gate.Tokens)
 		railMemo := readers.MemoFunc(func() *railSnap {
 			f := view()
 			snap := railSnap{
@@ -610,7 +611,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			if !inside {
 				x = 0
 			}
-			renderOrchestrationRail(st, f.o, b.gate.Tokens, b.gate.Dir, b.gate.RTL, *f.tok, inside, x, r.narrow, b.gate.Reduced, r.paused, r.inFlight)
+			renderOrchestrationRail(st, f.o, summary, b.gate.Tokens, b.gate.Dir, b.gate.RTL, *f.tok, inside, x, r.narrow, b.gate.Reduced, r.paused, r.inFlight)
 		})
 	}
 	mountRail(false)
