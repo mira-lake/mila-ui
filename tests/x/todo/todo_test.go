@@ -624,10 +624,13 @@ func TestPopoverFlipRetainsFocus(t *testing.T) {
 	for i := range items {
 		items[i] = todo.Item{ID: fmt.Sprint(i), Title: fmt.Sprint(i)}
 	}
+	var ctx *ui.Context
+	var outside ui.Element
 	h := testkit.New(t, func() {
+		ctx = ui.Current()
 		ui.Column().Style(s.PaddingTop(300)).Children(func() {
 			todo.Popover(state, items, todo.Options{})
-			ui.Button("Outside")
+			outside = ui.Button("Outside")
 		})
 	}, testkit.WithSize(460, 740), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
@@ -653,5 +656,18 @@ func TestPopoverFlipRetainsFocus(t *testing.T) {
 	h.Frame()
 	if !h.Focused("Outside") {
 		t.Fatal("flip stole external focus")
+	}
+
+	// Resize publishes the new size before draining posts and laying out
+	// the replacement panel. The host can move focus during that gap.
+	h.MustFocus("Close todos")
+	ctx.Post(func() {
+		outside.Focus()
+	})
+	h.Resize(460, 740)
+	h.Frame()
+	h.Frame()
+	if !state.IsOpen() || !h.Focused("Outside") {
+		t.Fatal("flip overrode focus acquired during resize")
 	}
 }

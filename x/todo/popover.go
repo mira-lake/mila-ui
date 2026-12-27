@@ -284,11 +284,21 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 					})
 				},
 			}, func() {
-				closeBtn = body.mount(c)
-				if restoreClose && openSig.Peek() && available() {
-					closeBtn.AutoFocus(ui.FocusOptions{PreventScroll: true})
+				btn := body.mount(c)
+				closeBtn = btn
+				if !restoreClose {
+					return
 				}
 				restoreClose = false
+				// A host focus request during the same resize takes precedence.
+				c.Post(func() {
+					if !btn.Valid() || !openSig.Peek() || !available() {
+						return
+					}
+					if !c.FocusInOverlay() && !c.Root().FocusWithin() {
+						btn.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				})
 			})
 		})
 	})
