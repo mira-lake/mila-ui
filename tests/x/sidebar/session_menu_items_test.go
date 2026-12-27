@@ -312,8 +312,12 @@ func TestSessionCommandsReadSourcesOnlyWhileContextOpen(t *testing.T) {
 			if state.IsOpen() || !state.IsContextOpen() || !h.HasText(queue.Peek()) || !h.HasText("Session title") || h.HasText("Unknown") {
 				t.Fatalf("unexpected command menu without a tone: %v", h.Texts())
 			}
+			before := reads
 			queue.Set("second queue")
 			h.Frame()
+			if got := reads - before; got != 1 {
+				t.Errorf("open menu read the command source %d times on update, want 1", got)
+			}
 			if !h.HasText("second queue") {
 				t.Fatal("open menu did not track the command source")
 			}
@@ -625,4 +629,33 @@ func TestSessionActionMenuArchiveHoldInteractions(t *testing.T) {
 			})
 		}
 	}
+}
+
+func BenchmarkSessionMenuCommandUpdate(b *testing.B) {
+	var state menu.ActionMenuState
+	queue := ui.NewSignal("/queue")
+	reads := 0
+	h := testkit.New(b, func() {
+		sidebar.SessionActionMenu(&state, sidebar.SessionMenuOptions{
+			ObjectID: "s", TriggerLabel: prop.Str("Commands"), CommandMode: true,
+			QueueCommand: func() string {
+				reads++
+				return queue.Get()
+			},
+			OnAction: func(string, sidebar.SessionMenuActionID) {},
+		}, ui.Element{})
+	}, testkit.WithSize(800, 760), testkit.WithReduceMotion(true))
+	h.MustClickAccess("Commands")
+	h.Frame()
+	reads = 0
+	b.ReportAllocs()
+	for b.Loop() {
+		if queue.Peek() == "/queue" {
+			queue.Set("/tasks")
+		} else {
+			queue.Set("/queue")
+		}
+		h.Frame()
+	}
+	b.ReportMetric(float64(reads)/float64(b.N), "reads/op")
 }

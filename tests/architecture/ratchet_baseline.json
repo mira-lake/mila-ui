@@ -100,9 +100,7 @@
       }
     },
     "direct_observe_input": {
-      "packages": {
-        "x/composer": 3
-      }
+      "locked_zero": true
     },
     "disabled_probe_now": {
       "packages": {

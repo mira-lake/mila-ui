@@ -58,7 +58,7 @@ func newActionPopup(session *actionSession, o ActionMenuOptions) *actionPopup {
 	tokens := theme.TokensOf()
 	viewport := c.Size()
 	p.estimate = ui.NewMemo(func() float32 {
-		list := p.session.actions()
+		list := p.session.openActions()
 		sum := summarizeActionList(list)
 		height := menucore.ActionMenuEstimatedHeight(
 			p.title() != "", p.detail() != "",
@@ -93,7 +93,7 @@ func (p *actionPopup) mount(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader
 	root := &actionOpening{popup: p, anchor: anchor, dir: dir, placement: placement, focusFirst: focusFirst}
 	m.Popup(func(panel ui.Element) {
 		panel.FocusRing(false)
-		root.panel(m, panel, p.session.actions, nil, pl.Side)
+		root.panel(m, panel, p.session.openActions, nil, pl.Side)
 	}, pl)
 }
 
