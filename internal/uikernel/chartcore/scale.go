@@ -3,6 +3,7 @@ package chartcore
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -78,23 +79,6 @@ const (
 	AlignEnd
 )
 
-// Segment is a stacked interval from Lo to Hi in data units.
-type Segment struct {
-	Lo, Hi float64
-}
-
-// Stacking selects how multiple series are piled at each observation index.
-type Stacking uint8
-
-const (
-	// StackingStandard piles positive values up from zero and negative values down.
-	StackingStandard Stacking = iota
-	// StackingNormalized piles values as shares of the sum of absolute magnitudes.
-	StackingNormalized
-	// StackingCenter piles values symmetrically around zero.
-	StackingCenter
-)
-
 // Slice is one angular sector of a pie or donut in clockwise radians from twelve o'clock.
 type Slice struct {
 	Start, End, Pad float64
@@ -119,7 +103,7 @@ func (e *ValueExtent) Include(v float64) {
 }
 
 // SameValue compares two float64 samples bit-for-bit so signed zeros and NaN
-// payloads compare identically when preserving snapshot revisions.
+// payloads remain distinct when preserving snapshot revisions.
 func SameValue(a, b float64) bool {
 	return math.Float64bits(a) == math.Float64bits(b)
 }
@@ -191,7 +175,7 @@ func FormatSparklineUnit(val, unit string) string {
 }
 
 // ResizeSlice reuses capacity in s to return a slice of length n, clearing any
-// truncated tail so retained pointers can be collected.
+// truncated tail. Growth beyond capacity discards the previous contents.
 func ResizeSlice[T any](s []T, n int) []T {
 	if n < 0 {
 		n = 0
@@ -352,6 +336,7 @@ func (s Linear) Ticks(count int) []Tick {
 
 // TicksInto appends roughly count round ticks inside the domain into dst[:0].
 func (s Linear) TicksInto(dst []Tick, count int) []Tick {
+	clear(dst)
 	values := linearTickValues(s.Lo, s.Hi, float64(count))
 	if len(values) == 0 {
 		return dst[:0]
@@ -371,7 +356,7 @@ func (s Linear) TicksInto(dst []Tick, count int) []Tick {
 		}
 		// Fall back to general formatting when sub-1e-15 steps or huge magnitudes
 		// would produce excessively long fixed-decimal strings.
-		if decimals > 15 || max(math.Abs(s.Lo), math.Abs(s.Hi)) >= 1e12 {
+		if s.Lo == s.Hi || decimals > 15 || max(math.Abs(s.Lo), math.Abs(s.Hi)) >= 1e12 {
 			format = FormatValue
 		} else {
 			format = func(v float64) string {
@@ -580,6 +565,9 @@ func FinishLinearScale(lo, hi float64, domain Range, hasDomain bool, format func
 		scale = scale.Nice(4)
 	}
 	scale.Format = AxisTickFormatter(scale, format)
+	if scale.Lo == scale.Hi {
+		return scale, scale.Ticks(1)
+	}
 	if scale.Hi-scale.Lo >= MinTickSpan {
 		if ticks := scale.Ticks(4); len(ticks) >= 2 {
 			if scale.Format == nil {
@@ -613,7 +601,7 @@ type Band struct {
 	Align        float32
 }
 
-// NewBand creates a centered categorical band scale with zero padding.
+// NewBand creates a centered categorical band scale with zero padding. Labels are borrowed read-only.
 func NewBand(labels ...string) Band {
 	return Band{Labels: labels, Align: 0.5}
 }
@@ -664,57 +652,6 @@ func (b Band) TicksInto(dst []Tick) []Tick {
 	return dst
 }
 
-// Stack piles series values at each observation index according to how.
-// Missing (NaN) or out-of-range values contribute zero height.
-func Stack(series [][]float64, how Stacking) [][]Segment {
-	n := 0
-	for _, s := range series {
-		n = max(n, len(s))
-	}
-	out := make([][]Segment, len(series))
-	for s := range series {
-		out[s] = make([]Segment, n)
-	}
-	value := func(s, i int) float64 {
-		if i >= len(series[s]) || math.IsNaN(series[s][i]) {
-			return 0
-		}
-		return series[s][i]
-	}
-	for i := range n {
-		up, down, total := 0.0, 0.0, 0.0
-		for s := range series {
-			v := value(s, i)
-			total += math.Abs(v)
-			switch {
-			case how == StackingCenter:
-				out[s][i] = Segment{Lo: up, Hi: up + v}
-				up += v
-			case v < 0:
-				out[s][i] = Segment{Lo: down + v, Hi: down}
-				down += v
-			default:
-				out[s][i] = Segment{Lo: up, Hi: up + v}
-				up += v
-			}
-		}
-		shift, scale := 0.0, 1.0
-		switch how {
-		case StackingCenter:
-			shift = -up / 2
-		case StackingNormalized:
-			if total > 0 {
-				scale = 1 / total
-			}
-		}
-		for s := range series {
-			seg := &out[s][i]
-			seg.Lo, seg.Hi = (seg.Lo+shift)*scale, (seg.Hi+shift)*scale
-		}
-	}
-	return out
-}
-
 // Nearest returns the index in ascending slice xs closest to f, breaking ties
 // toward the lower index. Returns -1 when xs is empty or f is NaN.
 func Nearest(xs []float32, f float32) int {
@@ -722,20 +659,12 @@ func Nearest(xs []float32, f float32) int {
 	if len(xs) == 0 || math.IsNaN(float64(f)) {
 		return -1
 	}
-	lo, hi := 0, len(xs)
-	for lo < hi {
-		m := int(uint(lo+hi) >> 1)
-		if xs[m] < f {
-			lo = m + 1
-		} else {
-			hi = m
+	i, _ := slices.BinarySearch(xs, f)
+	if i > 0 && (i == len(xs) || f-xs[i-1] <= xs[i]-f) {
+		i--
+		if i > 0 && xs[i-1] == xs[i] {
+			i, _ = slices.BinarySearch(xs[:i], xs[i])
 		}
 	}
-	switch {
-	case lo == len(xs):
-		return lo - 1
-	case lo > 0 && f-xs[lo-1] <= xs[lo]-f:
-		return lo - 1
-	}
-	return lo
+	return i
 }

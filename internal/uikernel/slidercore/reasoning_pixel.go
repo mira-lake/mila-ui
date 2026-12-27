@@ -213,7 +213,7 @@ func (f *BasicPixelField) Cells() []BasicPixelCell {
 }
 
 // Reset clears fade, active wave timers, and per-cell lit energy while keeping
-// the allocated cell slice capacity for reuse.
+// the grid, selection, cycle phase and frame clock for reuse.
 func (f *BasicPixelField) Reset() {
 	f.fade = 0
 	f.exitStart = time.Time{}
@@ -252,6 +252,9 @@ func (f *BasicPixelField) Prepare(
 		opts.FallbackCycleLead = defaultBasicPixelCycleLead
 	}
 
+	if atMax && !f.atMax && !f.exitStart.IsZero() {
+		f.advanceExitFade(now, timing)
+	}
 	wasInit, wasMax, wasStill := f.initialized, f.atMax, f.still
 	f.initialized = true
 	f.atMax = atMax
@@ -259,7 +262,9 @@ func (f *BasicPixelField) Prepare(
 	f.rtl = rtl
 
 	if !hasSelection {
-		f.Reset()
+		if wasMax || f.fade > 0 {
+			f.Reset()
+		}
 		f.last = now
 		return
 	}
@@ -277,7 +282,7 @@ func (f *BasicPixelField) Prepare(
 		} else {
 			f.fade = 0
 		}
-		if !wasStill || !atMax {
+		if !wasStill || wasMax != atMax {
 			for i := range f.cells {
 				f.cells[i].Lit = 0
 			}
@@ -547,15 +552,17 @@ func (f *BasicPixelField) animate(now time.Time, trackOffsetY float32, timing Ba
 	if !f.cycleStart.IsZero() && !now.Before(f.cycleStart) {
 		elapsed := now.Sub(f.cycleStart)
 		total := timing.SweepDur + f.cycleRest
-		if total > 0 && elapsed >= total {
-			steps := uint32(elapsed / total)
-			if steps == 0 {
-				steps = 1
+		// Account for each variable rest after missed frames. Bound the
+		// catch-up cost after long suspensions by restarting a fresh sweep.
+		for missed := 0; total > 0 && elapsed >= total; missed++ {
+			f.cycleIndex++
+			elapsed -= total
+			if missed == 63 {
+				elapsed = 0
 			}
-			f.cycleIndex += steps
-			f.cycleStart = now.Add(-(elapsed % total))
+			f.cycleStart = now.Add(-elapsed)
 			f.cycleRest = timing.RestDuration(f.cycleIndex)
-			elapsed = now.Sub(f.cycleStart)
+			total = timing.SweepDur + f.cycleRest
 		}
 		if elapsed >= 0 && elapsed <= timing.SweepDur {
 			t := float32(elapsed) / float32(timing.SweepDur)

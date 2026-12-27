@@ -88,6 +88,21 @@ func (st *GroupState) Includes(id, category string) bool {
 	return st.core.Includes(id, category)
 }
 
+// With a fixed filter Sync can only add exceptions. Compare the same IDs
+// on both sides of Sync so reordering or retiring requests never wakes rows.
+func (st *GroupState) admittedRequests(ids []string) int {
+	if st.core.Filter() == "" {
+		return 0
+	}
+	n := 0
+	for _, id := range ids {
+		if st.core.Includes(id, "") {
+			n++
+		}
+	}
+	return n
+}
+
 func (st *GroupState) copyCoreFilters(filters []GroupFilter) []cardcore.GroupFilter {
 	oldLen := len(st.filterBuf)
 	st.filterBuf = st.filterBuf[:0]
@@ -184,7 +199,6 @@ func mountToolGroupFilters(
 			return nil
 		}
 		_ = state.ensureFilterSig().Get()
-		_ = state.ensureRevSig().Get()
 		coreFilters := state.copyCoreFilters(filters())
 		ordered = cardcore.OrderFilters(ordered, coreFilters, state.core.Filter())
 		items := make([]toolbar.Item, len(ordered))

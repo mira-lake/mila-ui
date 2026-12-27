@@ -38,7 +38,6 @@ type RangeDrag struct {
 	pending     bool
 	overlapGrab bool
 	startValue  float64
-	startFrac   float32
 }
 
 // Reset returns the drag tracker to its idle state.
@@ -59,7 +58,7 @@ func (d *RangeDrag) KeyClaimed() bool {
 	return d.keyClaimed
 }
 
-// MarkKeyClaimed suppresses pointer drag updates until the next pointer press.
+// MarkKeyClaimed tells the caller to skip Update until the next press.
 func (d *RangeDrag) MarkKeyClaimed() {
 	d.keyClaimed = true
 }
@@ -89,19 +88,24 @@ func NormalizeRange(low, high, minVal, maxVal float64) (float64, float64) {
 
 // RangeRawFraction maps a local pointer X coordinate into an unclamped logical
 // track fraction, mirroring for RTL layouts.
-func RangeRawFraction(localX, width, inset float32, rtl bool) float32 {
+func RangeRawFraction(localX, width, inset float32, rtl bool) float64 {
+	x, w := trackPosition(localX, width, inset, rtl)
+	return x / w
+}
+
+func trackPosition(localX, width, inset float32, rtl bool) (float64, float64) {
 	if !IsFinite32(localX) || !IsFinite32(width) || !IsFinite32(inset) {
-		return 0
+		return 0, 1
 	}
-	spanW := max(width-2*inset, 1)
-	f := (localX - inset) / spanW
+	x := float64(localX) - float64(inset)
+	span := float64(width) - 2*float64(inset)
+	if span <= 0 {
+		span = 1
+	}
 	if rtl {
-		f = 1 - f
+		x = span - x
 	}
-	if !IsFinite32(f) {
-		return 0
-	}
-	return f
+	return x, span
 }
 
 // RangeSelectThumb chooses which range endpoint (0 for low, 1 for high) owns a
@@ -184,6 +188,9 @@ func RangeApplyKey(low, high, minVal, maxVal, step float64, knob int, action Key
 		return low, high, false
 	}
 	next, ok := RangeEndpointStep(cur, target, from, until, minVal, maxVal, step)
+	if (target >= cur && next < cur) || (target <= cur && next > cur) {
+		return low, high, false
+	}
 	if knob == 0 {
 		return next, high, ok
 	}
@@ -206,8 +213,7 @@ func (d *RangeDrag) Update(in RangeDragInput) RangeDragResult {
 		hit = -1
 	}
 
-	f := RangeRawFraction(in.LocalX, in.Width, in.Inset, in.RTL)
-	xVal := valueFromFraction(minVal, maxVal, float64(max(0, min(1, f))))
+	xVal := TrackValue(in.LocalX, in.Width, in.Inset, in.RTL, minVal, maxVal)
 
 	if !d.active {
 		d.active = true
@@ -218,15 +224,18 @@ func (d *RangeDrag) Update(in RangeDragInput) RangeDragResult {
 		d.pending = low == high
 		d.overlapGrab = d.pending && hit >= 0
 		d.startValue = low
-		startX := in.LocalX
-		if IsFinite32(in.DragDX) {
-			startX -= in.DragDX
-		}
-		d.startFrac = RangeRawFraction(startX, in.Width, in.Inset, in.RTL)
 	}
 
 	if d.overlapGrab {
-		df := float64(f) - float64(d.startFrac)
+		// Measure displacement in the current coordinate system, even if
+		// direction or track width changed while the thumbs were touching.
+		df := float64(in.DragDX) / (float64(in.Width) - 2*float64(in.Inset))
+		if in.RTL {
+			df = -df
+		}
+		if !IsFinite64(df) {
+			df = 0
+		}
 		span := maxVal - minVal
 		if math.IsInf(span, 0) {
 			xVal = d.startValue + df*(maxVal*0.5-minVal*0.5)*2
@@ -308,10 +317,23 @@ func RangeLowOnTop(activeThumb int, pressed, focused0, hover0 bool) bool {
 	return (activeThumb == 0 && (pressed || focused0)) || hover0
 }
 
-func valueFromFraction(minVal, maxVal, frac float64) float64 {
+// TrackValue maps the pointer to a bounded scale. Multiply before dividing
+// when possible to keep exact stops exact on the way back from pixels.
+func TrackValue(localX, width, inset float32, rtl bool, minVal, maxVal float64) float64 {
+	x, w := trackPosition(localX, width, inset, rtl)
+	if x <= 0 {
+		return minVal
+	}
+	if x >= w {
+		return maxVal
+	}
 	span := maxVal - minVal
+	if scaled := x * span; IsFinite64(scaled) && scaled != 0 {
+		return minVal + scaled/w
+	}
+	frac := x / w
 	if math.IsInf(span, 0) {
-		half := maxVal*0.5 - minVal*0.5
+		half := maxVal*.5 - minVal*.5
 		return minVal + frac*half + frac*half
 	}
 	return minVal + frac*span

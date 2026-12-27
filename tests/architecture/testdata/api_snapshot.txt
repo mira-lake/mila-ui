@@ -10375,6 +10375,7 @@ pkg x/toolcall
     field Icon *ui.SVG
     field StatusIcon func() *ui.SVG
     field IconColor style.Color
+    field DynamicIconColor func() style.Color
     field StatusColor func() style.Color
     field IconTone IconTone
     field IconTint theme.Tint

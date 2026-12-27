@@ -78,28 +78,34 @@ func renderWorkbenchGap(
 	tokens ui.Reader[*theme.Tokens],
 	readGap func() workbenchGapFrame,
 ) {
-	gapMemo := ui.NewMemoFunc(func() *workbenchGapFrame {
-		g := readGap()
-		return &g
-	}, func(a, b *workbenchGapFrame) bool { return *a == *b })
+	var current workbenchGapFrame
+	version := readers.VersionMemo(func() bool {
+		next := readGap()
+		changed := next != current
+		current = next
+		return changed
+	})
 	gap := ui.Box().
 		Key(key).
 		Style(
 			s.Shrink(0),
 			s.Dynamic(func() s.Attr {
-				return s.Width(gapMemo.Get().width)
+				version.Get()
+				return s.Width(current.width)
 			}),
 		).
 		PassThrough(func() bool {
-			return !gapMemo.Get().sliding
+			version.Get()
+			return !current.sliding
 		}).
 		Hidden(func() bool {
-			g := gapMemo.Get()
-			return !(g.all && g.width > 0)
+			version.Get()
+			return !(current.all && current.width > 0)
 		})
 
 	gap.Draw(func(p *ui.Painter, r ui.Rect) {
-		g := gapMemo.Peek()
+		version.Peek()
+		g := current
 		if !g.sliding || !(g.all && g.width > 0) || r.W <= 0 || r.H <= 0 {
 			return
 		}
@@ -120,19 +126,20 @@ func renderWorkbenchGap(
 		tokenStamp  uint64
 	}
 	initDone := false
-	readers.WatchAny(func() any {
-		g := gapMemo.Get()
-		return gapPaintKey{
-			sliding:     g.sliding,
-			opacityBits: math.Float32bits(g.frame.Opacity),
+	var next, prev gapPaintKey
+	readers.Watch(func() bool {
+		version.Get()
+		next = gapPaintKey{
+			sliding:     current.sliding,
+			opacityBits: math.Float32bits(current.frame.Opacity),
 			tokenStamp:  paintutil.TokenStamp(tokens.Get()),
 		}
-	}, func(nextVal, prevVal any) {
-		next, _ := nextVal.(gapPaintKey)
-		prev, _ := prevVal.(gapPaintKey)
+		return next == prev
+	}, func() {
 		if initDone && (next.sliding || prev.sliding) && gap.Valid() {
 			gap.Repaint()
 		}
+		prev = next
 		initDone = true
 	})
 }
@@ -147,10 +154,17 @@ func renderWorkbenchSidePane(
 	if tokens == nil {
 		tokens = theme.TokensOf()
 	}
-	panePlanMemo := ui.NewMemoFunc(func() *splitcore.SidePanePlan {
-		v := readPlan()
-		return &v
-	}, func(a, b *splitcore.SidePanePlan) bool { return *a == *b })
+	var plan splitcore.SidePanePlan
+	version := readers.VersionMemo(func() bool {
+		next := readPlan()
+		changed := next != plan
+		plan = next
+		return changed
+	})
+	currentPlan := func() splitcore.SidePanePlan {
+		version.Get()
+		return plan
+	}
 
 	slot := ui.Box().
 		Key(key).
@@ -158,7 +172,7 @@ func renderWorkbenchSidePane(
 			s.MinWidth(0),
 			s.Overflow(s.Clip),
 			s.Dynamic(func() s.Attr {
-				p := panePlanMemo.Get()
+				p := currentPlan()
 				switch p.Mode {
 				case splitcore.SidePaneSingle:
 					return s.Grow(1)
@@ -170,7 +184,7 @@ func renderWorkbenchSidePane(
 			}),
 		).
 		Hidden(func() bool {
-			return panePlanMemo.Get().Mode == splitcore.SidePaneHidden
+			return currentPlan().Mode == splitcore.SidePaneHidden
 		})
 
 	slot.Children(func() {
@@ -180,7 +194,7 @@ func renderWorkbenchSidePane(
 				s.MinWidth(0),
 				s.MinHeight(0),
 				s.Dynamic(func() s.Attr {
-					p := panePlanMemo.Get()
+					p := currentPlan()
 					if p.Mode == splitcore.SidePaneRevealing {
 						anchor := s.InsetStart(0)
 						if p.AnchorEnd {
@@ -204,7 +218,7 @@ func renderWorkbenchSidePane(
 				Key("content").
 				Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
 				Hidden(func() bool {
-					return panePlanMemo.Get().HideContent
+					return currentPlan().HideContent
 				})
 			if contentFn != nil {
 				content.Children(contentFn)
@@ -224,7 +238,7 @@ func renderWorkbenchSidePane(
 				IgnoreInput(true).
 				AccessHidden(true).
 				Hidden(func() bool {
-					return !panePlanMemo.Get().ShowArmedTint
+					return !currentPlan().ShowArmedTint
 				})
 		})
 	})

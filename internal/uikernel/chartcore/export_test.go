@@ -11,7 +11,8 @@ func ComputeSegmentedCategory(
 	extentPx float32,
 ) SegmentedCategorySpans {
 	var scratch SegmentedScratch
-	return computeSegmentedCategoryWithScratch(&scratch, g, series, isHidden, catIdx, mode, value, extentPx)
+	out := SegmentedCategorySpans{Spans: make([]Span, len(series)), Visible: make([]bool, len(series))}
+	return computeSegmentedCategoryWithScratch(out, &scratch, g, series, isHidden, catIdx, mode, value, extentPx)
 }
 
 // DistributeSegmentedLengths exposes distributeSegmentedLengthsWithScratch to external package tests.
