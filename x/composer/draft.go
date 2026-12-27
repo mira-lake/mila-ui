@@ -82,6 +82,9 @@ func (s *State) ReplaceDraftWithReferences(text string, refs []Reference) {
 
 // replaceDraft starts a new editing session on an owned set of references.
 func (s *State) replaceDraft(text string, refs []composercore.TrackedRef) {
+	s.att.pendingTextAnchors = nil
+	s.att.pendingFileAnchors = nil
+	s.tray.dockScopeOpen = false
 	s.setEditorDraft(text, refs)
 	reconcileAttachmentAnchorsFromRefs(s)
 	s.ed.selectedCommand = nil
@@ -101,7 +104,6 @@ func (s *State) setEditorDraftKnown(text string, refs []composercore.TrackedRef,
 	s.invalidateDisplaySync()
 	s.ed.shortRefSyncNeeded = hasFullTokens
 	s.ed.cachedMetaValid = true
-	s.ed.cachedMetaText = text
 	s.ed.cachedMetaRefLen = len(refs)
 	s.ed.cachedRuneLen = runeLen
 	s.ed.cachedFullTokens = hasFullTokens
@@ -135,6 +137,25 @@ func (s *State) reconcileRefsWithCaret(caretRune int) {
 	}
 }
 
+// A known edit range identifies replaced references even when their text
+// is identical to the inserted text. Validate the remaining token boundaries.
+func (s *State) refsAfterReplacement(next string, start, end int, added []composercore.TrackedRef) []composercore.TrackedRef {
+	refs := shiftRefsForCompletion(s.ed.refs, start, end, len(next)-len(s.Text))
+	if len(refs) == 0 {
+		refs = added
+	} else {
+		refs = append(refs, added...)
+	}
+	return composercore.ValidateRefs(next, refs)
+}
+
+func clampRuneSelection(total, start, end int) (int, int) {
+	if start > end {
+		start, end = end, start
+	}
+	return min(max(0, start), total), min(max(0, end), total)
+}
+
 func runeByteOffset(s string, runeIdx int) int {
 	if runeIdx <= 0 {
 		return 0
@@ -164,14 +185,21 @@ func (s *State) AddDraftAttachment(att QueuedAttachment) QueuedAttachment {
 	if s == nil || s.closed {
 		return QueuedAttachment{}
 	}
-	defer s.Refresh()
-	if att.ID == "" {
+	if att.ID != "" {
+		if i := s.draftCardIndex(att.ID); i >= 0 {
+			return s.att.draftAttachments[i]
+		}
+		s.observeAttachmentID(att.ID)
+	} else {
 		att.ID = s.nextAttachmentID("da-", &s.att.nextDraftAttachSeq)
 	}
 	if att.Kind == "" {
 		att.Kind = "file"
 	}
+	// An explicit ID can be reused even within the same input event.
+	s.tray.draftBox.cardRevision++
 	s.att.draftAttachments = append(s.att.draftAttachments, att)
+	s.Refresh()
 	return att
 }
 
@@ -198,22 +226,15 @@ func (s *State) attachmentIDInUse(id string) bool {
 			return true
 		}
 	}
-	for _, card := range s.att.draftAttachments {
-		if card.ID == id {
-			return true
-		}
+	if s.draftCardIndex(id) >= 0 {
+		return true
 	}
 	for _, paste := range s.att.pastedSnippets {
 		if paste.ID == id {
 			return true
 		}
 	}
-	var found bool
-	s.draftFiles().ForEach(func(file dropzone.ItemSummary) bool {
-		found = file.ID == id
-		return !found
-	})
-	return found
+	return s.draftFiles().HasItem(id)
 }
 
 func (s *State) observeAttachmentID(id string) {
@@ -238,6 +259,14 @@ func (s *State) RemoveDraftAttachment(id string) bool {
 	if s == nil || s.closed || id == "" {
 		return false
 	}
+	if !s.removeDraftAttachment(id) {
+		return false
+	}
+	s.Refresh()
+	return true
+}
+
+func (s *State) removeDraftAttachment(id string) bool {
 	n := 0
 	for _, a := range s.att.draftAttachments {
 		if a.ID != id {
@@ -254,28 +283,37 @@ func (s *State) RemoveDraftAttachment(id string) bool {
 		s.invalidateAttachmentViewer()
 	}
 	delete(s.att.draftExcludedIDs, id)
-	if removed {
-		s.Refresh()
-	}
 	return removed
+}
+
+func (s *State) draftCardIndex(id string) int {
+	if s != nil && id != "" {
+		for i := range s.att.draftAttachments {
+			if s.att.draftAttachments[i].ID == id {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // IsDraftAttachmentIncluded reports whether draft attachment id is currently
 // selected for inclusion in the next submission.
 func (s *State) IsDraftAttachmentIncluded(id string) bool {
-	if s == nil || id == "" {
-		return false
-	}
-	return !s.att.draftExcludedIDs[id]
+	return s.draftCardIndex(id) >= 0 && !s.att.draftExcludedIDs[id]
 }
 
 // ToggleDraftAttachmentIncluded toggles whether draft attachment id is included
 // in the next submission and returns the resulting inclusion state.
 func (s *State) ToggleDraftAttachmentIncluded(id string) bool {
-	if s == nil || s.closed || id == "" {
+	if s.draftCardIndex(id) < 0 || s.closed {
 		return false
 	}
 	defer s.Refresh()
+	return s.toggleDraftCard(id)
+}
+
+func (s *State) toggleDraftCard(id string) bool {
 	if s.att.draftExcludedIDs == nil {
 		s.att.draftExcludedIDs = make(map[string]bool)
 	}
