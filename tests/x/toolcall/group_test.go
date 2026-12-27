@@ -645,6 +645,100 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 	}
 }
 
+func TestFilteredAndUnfilteredGroupHeaderFocusRingMatch(t *testing.T) {
+	appearances := []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	}
+	for _, ap := range appearances {
+		t.Run(fmt.Sprintf("%s/hc=%t", ap.Mode, ap.HighContrast), func(t *testing.T) {
+			mountGroup := func(withFilters bool) (*testkit.Harness, ui.Rect) {
+				group := toolcall.NewGroupState()
+				opts := toolcall.GroupOptions{
+					Header: toolcall.Options{
+						Name:      prop.Str("Process"),
+						Summary:   prop.Str("Three calls"),
+						Status:    prop.Str("Done"),
+						Succeeded: prop.True,
+					},
+					Rows: func() { ui.Button("Child") },
+				}
+				if withFilters {
+					opts.Filters = func() []toolcall.GroupFilter {
+						return []toolcall.GroupFilter{{ID: "read", Label: "Read", Count: 3}}
+					}
+				}
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+						toolcall.Group(group, opts)
+					})
+				}, testkit.WithSize(640, 180), testkit.WithAppearanceOptions(ap), testkit.WithReduceMotion(true))
+				h.Frame()
+				h.Key(0, ui.KeyTab)
+				h.Frame()
+				return h, h.MustAccessByRole(ui.RoleDisclosure, "").Bounds
+			}
+
+			uh, uHdr := mountGroup(false)
+			fh, fHdr := mountGroup(true)
+			if uHdr != fHdr {
+				t.Fatalf("header bounds differ: unfiltered=%v filtered=%v", uHdr, fHdr)
+			}
+
+			tok := fh.Tokens().Peek()
+			ringW := int(max(tok.Focus.Width, 2))
+			wantRing := testkit.ColorFromStyle(tok.Focus.Ring)
+			wantGap := testkit.ColorFromStyle(tok.Surface.Base)
+			if ap.Mode == theme.AppearanceBlack {
+				wantGap = testkit.ColorFromStyle(tok.Surface.Canvas)
+			}
+
+			// Compare top and bottom edge bands (0-2 DIP outer gap + ring stroke) pixel-by-pixel.
+			filterBtn := fh.MustAccessByRole(ui.RoleToggleButton, "Read 3").Bounds
+			sx := int(fHdr.X + fHdr.W/2)
+			if float32(sx) >= filterBtn.X-4 {
+				t.Fatalf("midpoint x=%d overlaps filter button %v", sx, filterBtn)
+			}
+			uImg, fImg := uh.Image(), fh.Image()
+			band := 2 + ringW
+			for dy := range band {
+				topY := int(fHdr.Y) + dy
+				botY := int(fHdr.Y+fHdr.H) - 1 - dy
+				wantPx := wantGap
+				if dy >= 2 {
+					wantPx = wantRing
+				}
+				for _, pt := range []struct {
+					label string
+					y     int
+				}{{"top", topY}, {"bottom", botY}} {
+					uPx := uImg.RGBAAt(sx, pt.y)
+					fPx := fImg.RGBAAt(sx, pt.y)
+					if fPx != uPx {
+						t.Errorf("%s dy=%d pixel mismatch: filtered=%v unfiltered=%v", pt.label, dy, fPx, uPx)
+					}
+					if fPx != wantPx {
+						t.Errorf("%s dy=%d pixel = %v, want %v", pt.label, dy, fPx, wantPx)
+					}
+				}
+			}
+
+			// Verify the ring stroke over the filter button matches Focus.Ring across all appearances.
+			fx := int(filterBtn.X + filterBtn.W/2)
+			for dy := 2; dy < 2+ringW; dy++ {
+				if got := fImg.RGBAAt(fx, int(fHdr.Y)+dy); got != wantRing {
+					t.Errorf("top ring over filter button at x=%d dy=%d = %v, want %v", fx, dy, got, wantRing)
+				}
+				if got := fImg.RGBAAt(fx, int(fHdr.Y+fHdr.H)-1-dy); got != wantRing {
+					t.Errorf("bottom ring over filter button at x=%d dy=%d = %v, want %v", fx, dy, got, wantRing)
+				}
+			}
+		})
+	}
+}
+
 func TestToolGroupUnifiedHeaderWithoutFiltersAndAttentionHierarchy(t *testing.T) {
 	state := toolcall.NewGroupState()
 	following := ui.NewSignal(false)

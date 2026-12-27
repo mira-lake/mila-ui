@@ -18,8 +18,22 @@ const disclosureFocusRingInset float32 = 2
 func (p *toolCallHeaderParams) bindDisclosure(box, head ui.Element, env toolCallActivityEnv) {
 	expanded := p.expanded
 	head.Expanded(expanded.Get)
+	ringTarget := head
 	if p.hasFilters {
 		head.FocusRing(false)
+		ringTarget = box
+	}
+	ui.Effect(func() {
+		tok := env.tokens.Get()
+		if !ringTarget.Valid() {
+			return
+		}
+		el := tok.ConfigureFocusRing(ringTarget, false).FocusRingOffset(-max(tok.Focus.Width, 2) - disclosureFocusRingInset)
+		if p.hasFilters {
+			el.FocusRing(false)
+		}
+	})
+	if p.hasFilters {
 		type focusRingSnap struct {
 			visible  bool
 			disabled bool
@@ -37,29 +51,7 @@ func (p *toolCallHeaderParams) bindDisclosure(box, head ui.Element, env toolCall
 				return
 			}
 			tok := paintutil.PainterTokens(pt.Theme(), env.tokens.Peek())
-			w := tok.Focus.Width
-			if w <= 0 {
-				w = theme.BorderWidthStrong
-			}
-			o := ui.Rect{
-				X: r.X + disclosureFocusRingInset,
-				Y: r.Y + disclosureFocusRingInset,
-				W: r.W - 2*disclosureFocusRingInset,
-				H: r.H - 2*disclosureFocusRingInset,
-			}
-			if o.W <= 0 || o.H <= 0 {
-				return
-			}
-			rad := max(theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)-disclosureFocusRingInset, 0)
-			pt.Border(o, paintutil.PainterColor(pt, tok, tok.Focus.Ring), w, rad)
-		})
-	} else {
-		ui.Effect(func() {
-			tok := env.tokens.Get()
-			if !head.Valid() {
-				return
-			}
-			tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - disclosureFocusRingInset)
+			pt.FocusRing(r, theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase))
 		})
 	}
 	mount.BindGuardedClick(head, func() bool {
@@ -70,6 +62,7 @@ func (p *toolCallHeaderParams) bindDisclosure(box, head ui.Element, env toolCall
 	ui.OnCleanup(func() {
 		box = ui.Element{}
 		head = ui.Element{}
+		ringTarget = ui.Element{}
 	})
 }
 
