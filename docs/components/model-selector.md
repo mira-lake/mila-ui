@@ -9,7 +9,13 @@ such as `narrow.Get`. This affects only the popover trigger.
 Mount `modelpicker.Picker(state, options)` for the popover or
 `modelpicker.Panel(state, options, width)` for an inline panel.
 Both require a non-nil `*modelpicker.State` and panic on a nil
-owner. Call `state.Dismiss()` to close the picker and clear its search
+owner. `Options.Placement` (`surface.Placement`) sets the preferred popover
+placement for `Picker` (zero value defaults to `surface.PlacementAboveEnd`).
+`Options.ShowPermissionInTrigger` shows the active permission badge inside the
+collapsed trigger capsule (when false, only `PermissionToneWarning` or
+`PermissionToneDanger` postures appear in the trigger). `Options.OnSearchInput`
+(`func(*ui.TextInputElement)`) receives the mounted native search field (no-op
+when `nil`). Call `state.Dismiss()` to close the picker and clear its search
 query and highlight while keeping the state reusable. A nonpositive panel width selects the desktop default
 of 564 DIP with providers or 520 DIP without them. The panel stacks its
 columns at narrow widths.

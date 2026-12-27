@@ -45,10 +45,10 @@ Pass the same format to `state.SetAnswer(index, value)` to prefill or replace a 
 ## Exact source and actions
 
 - Supply the original command and its complete working directory. Copy controls preserve the original strings.
-- Keep files in source order. Each record carries raw text and may also carry a verified patch. If the structured data is incomplete, preserve the raw view, explain the problem, and withhold approval.
+- Keep files in source order. Each record carries raw text and may also carry a verified patch. If the structured data is incomplete, preserve the raw view, explain the problem, and withhold approval by setting `Action.Disabled` on consent actions. Set `Options.MissingDetail` (`prop.Bool`) to force the missing-detail warning callout even when partial metadata is present (zero value `nil` shows it only when no payload is present; non-empty `Options.Warning` takes precedence, and the callout itself does not block bound actions).
 - Pass non-secret questions and exact option labels in source order. Only offer a custom answer when the question permits one.
 - Supply only actions the host offers. Each callback must verify request identity, revision and access again. Display decisions and tool execution outcomes independently.
-- Activation requires a direct click or a host-approved modified Enter on a focused button. Keep the key callback unset for click-only operation. Unmodified Enter, Space, Escape, repeated key events and active composition do not grant approval.
+- Activation requires a direct click or a host-approved modified Enter on a focused button via `Options.OnConfirmKey` (`func(ui.KeyEvent) bool`). Keep `OnConfirmKey` unset (`nil`) for click-only operation. Unmodified Enter, Space, Escape, repeated key events and active composition do not grant approval regardless of `OnConfirmKey`.
 
 ## Layout
 

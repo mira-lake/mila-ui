@@ -60,7 +60,7 @@ func primaryText(tok *theme.Tokens) s.Color { return tok.Text.Primary }
 `BlurOutUpStaggered` groups words in spaced scripts and uses grapheme clusters
 for CJK and emoji. `BlurOutUpGrapheme` staggers every non-whitespace grapheme
 cluster. Both modes keep one rich text label and vary span opacity in paint,
-preserving shaping, selection and accessibility. The default delay is 28 ms
+preserving shaping, selection and accessibility. The default delay (`BlurOutUpOptions.Stagger`, `<= 0` uses default) is 28 ms
 per unit, compressed to a total stagger span of at most 240 ms.
 
 `BlurOutUpWhole` moves, fades and blurs one native text label as a unit.

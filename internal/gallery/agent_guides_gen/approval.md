@@ -35,8 +35,8 @@ A desktop review surface for commands, file changes, and non-secret questions. T
 
 ## Key Contracts & Pitfalls
 
-- Supply only offered actions. Use the read-only option for history, and disable acceptance when the scope or details are incomplete.
-- Confirm by click unless the host explicitly provides a modified Enter shortcut. Keep unmodified Enter, Space, and Escape out of consent decisions.
+- Supply only offered actions. Use `ReadOnly` for history, and disable acceptance via `Action.Disabled` when scope or details are incomplete. `Options.MissingDetail` (`prop.Bool`) forces the warning callout even with partial metadata (non-empty `Options.Warning` takes precedence; `nil` warns only with no payload) and does not block bound actions.
+- Confirm by click unless the host supplies `Options.OnConfirmKey` (`func(ui.KeyEvent) bool`) for a modified Enter shortcut. Keep unmodified Enter, Space, Escape, key repeats, and active IME composition out of consent decisions regardless of `OnConfirmKey`.
 - Leave `Options.Summary` unset to show a single file path or the localized file count in the header.
 - Set `File.Navigation` to an `approval.FileNavigation` with `OnOpen` for source and `OnOpenDiff` for the change snapshot. Omit unavailable callbacks. A single named file with default summaries uses the header. Custom summaries and multi-file reviews put the actions beside the selected file’s controls. Navigation remains available in read-only cards and never confirms a decision.
 - Provide the raw source along with any validated patch. Keep command text and paths intact. Allow room for wrapping, file selection, and scrolling.

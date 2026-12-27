@@ -17,7 +17,12 @@ metadata and independent actions underneath. The gallery places it under
   reactive `InlineTagsReader` for UTF-8 byte-offset changes across languages)
   paired with `speechbubble.TranslationToggle` for unified two-state
   translated/original switching alongside `sessioncanvas.TranslationToggle` and
-  `sessioncanvas.Reply`.
+  `sessioncanvas.Reply`. `TranslationToggleOptions.ShowingOriginal` (`prop.Bool`)
+  controls whether the original text is active (the toggle is pressed when
+  `ShowingOriginal` is `false`/nil); `ShowOriginalLabel` and
+  `ShowTranslatedLabel` (`prop.Text`) override the localized button label and
+  tooltip for each state, and `IconOnly` renders a non-expanding compact icon
+  button for tight `SideAction` slots while `OnToggle` handles clicks.
 
 
 ## Placement and appearance

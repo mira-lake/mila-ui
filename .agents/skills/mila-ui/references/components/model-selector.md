@@ -16,7 +16,7 @@ Unified AI model, provider, reasoning effort, execution speed, and permission po
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/x/modelpicker`.
-- Primary calls: `modelpicker.Picker(state, o)`, `modelpicker.Panel(state, o, width)`, `modelpicker.ReasoningLevelRenderer()`, `modelpicker.UltrafastIcon()`, `modelpicker.ProviderFavorites`.
+- Primary calls: `modelpicker.Picker(state, o)`, `modelpicker.Panel(state, o, width)`, `modelpicker.ReasoningLevelRenderer()`, `modelpicker.UltrafastIcon()`, `modelpicker.ProviderFavorites`. `Options.Placement` sets the preferred `Picker` popover placement (default `surface.PlacementAboveEnd`), `Options.ShowPermissionInTrigger` displays non-warning/non-danger permission badges in the collapsed trigger, and `Options.OnSearchInput` receives the mounted `*ui.TextInputElement` search field.
 - `modelpicker.BasicSlider(selected, levels, o)` and `modelpicker.ReasoningSlider(selected, levels, o)` take `selected *ui.Signal[string]` and `ui.ListValue[modelpicker.Level]`. `BasicSliderOptions` and `ReasoningSliderOptions` share `Label prop.Text`, `DefaultID prop.Text` and `OnChange`. The latter adds `Speed func() modelpicker.Speed` (`modelpicker.SpeedStandard`, `modelpicker.SpeedFast`, `modelpicker.SpeedUltrafast`). Both use `modelpicker.BarControlHeight`, `BarTrackHeight`, `BarGap`, `BarLabelHeight` and `BarTotalHeight`. Config uses `modelpicker.Options`, `modelpicker.State`, `modelpicker.Provider`, `modelpicker.Model`, `modelpicker.SpeedMode`, `modelpicker.Permission`, `modelpicker.PermissionTone`, `modelpicker.LevelContext`, `modelpicker.LevelRenderer`.
 - Forms: `ModelSelector-01..ModelSelector-03` (Session Model Selector, Basic Reasoning Bar, Codex Ultra Reasoning Bar).
 

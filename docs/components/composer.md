@@ -190,9 +190,9 @@ preferences on each mount.
   colors the arc green above `WarnAt` (default `DefaultUsageWarnAt`, 25), amber
   at or below `WarnAt`, and red at or below `DangerAt` (default
   `DefaultUsageDangerAt`, 10).
-- **Multi-slot draft box (`DraftBoxOptions`)**: enabled by default with 2 cyclic
+- **Multi-slot draft box (`Options.DraftBox` / `DraftBoxOptions`)**: enabled by default with 2 cyclic
   slots (up to 32). Switching is blocked during active checkout. Slots are switched via `Alt+Up` / `Alt+Down` (customizable through `PrevShortcut`
-  and `NextShortcut`, or disabled by setting `Slots: 1`). Each slot isolates its
+  and `NextShortcut`, or disabled by setting `Slots: 1`). `OnSlotChange` (`func(index int)`) runs after a keyboard slot switch with the newly active zero-based slot index. Each slot isolates its
   own text, structured references, pasted snippets, draft attachments, and
   attachment files; calling `ClearDraft()` on submit clears only the active
   slot. A non-interactive indicator appears in the top-right corner whenever a
@@ -207,7 +207,9 @@ preferences on each mount.
 - **Expand and collapse**: a quiet top-right toggle switches between compact
   auto-grow (`MinLines`..`MaxLines`, default 2..8 lines) and an expanded height
   (`ExpandedHeight` `func() float32`, default 280 DIP) while keeping the editor's text, focus,
-  selection, undo history and attachments. The height transition takes
+  selection, undo history and attachments. Set `Options.CollapseOnSubmit: true`
+  to collapse `State.Expanded` back to compact height on submit (when
+  `DisableExpand` is false) and notify `OnExpandedChange`. The height transition takes
   120 ms and follows the system's reduce-motion preference. In a bounded host,
   pass `MaxHeight` (`func() float32`) for the space available to the whole Composer. The editor
   yields height to the surrounding controls and scrolls internally. Leave
@@ -340,7 +342,10 @@ func (m *Model) View() {
   categories, the popup shows filter tabs and groups the empty All view.
   Set `CompletionCategory.Trigger` to `TriggerMention` to supply custom tabs.
   Dynamic providers can declare tabs this way to keep them visible as results
-  narrow. An empty `Trigger` scopes configured tabs to `#`.
+  narrow. An empty `Trigger` scopes configured tabs to `#`;
+  `CompletionOptions.CategoryPrefixes` replaces the default `#` category
+  prefixes when non-empty, and `CompletionOptions.MaxVisible` caps visible
+  popup rows before scrolling (`<= 0` uses the default 7).
 - **Folder browsing**. Press `Tab` on a folder or click its chevron to expand
   the draft to a path such as `@docs/` and keep the popup open. Press `Enter`
   or click the folder name to commit it as a structured reference with a
@@ -455,7 +460,7 @@ backing file or snippet.
 
 Set `Options.Attachments.Enabled = prop.True` (or a reactive `prop.Bool` getter
 on `AttachmentOptions`) to enable
-whole-card file drag-and-drop and text-safe clipboard image/file paste. Files,
+whole-card file drag-and-drop and text-safe clipboard image/file paste. `AttachmentOptions.OnAttachmentsChange` (`func()`) fires on user/editor interactions that change attached files, pasted snippets, or draft attachments; direct host calls such as `State.AddPastedSnippet` and `State.RemovePastedSnippet` only call `Refresh()` without invoking it, so the host must sync externally. Files,
 images, and auto-collapsed long pastes appear in the bottom toolbar. Callers may supply retained `*dropzone.State`
 and `*imageviewer.State` instances for full upload/lifecycle control, or leave
 both `nil` for local drafts. This example retains both. Call `m.Close()`
@@ -703,4 +708,5 @@ integrated flush inside the top edge of the card (`OrchestrationInsideCardTop`):
   jump directly to the front of the queue (ahead of pending user turns and
   queued barriers, stopping only after a checked-out head or earlier front
   callbacks) and optionally auto-merge adjacent callbacks while leaving user
-  turns unmerged.
+  turns unmerged. Set `OrchestrationOptions.OnReject` (`func(reason string)`)
+  to observe disallowed drop merges (such as `"crosses_barrier"`).
