@@ -72,6 +72,17 @@ func buildCalendarUnits(
 	pick func(time.Time) bool,
 	anchorPointer func(*State),
 ) {
+	// A page round trip must invalidate a held press even when the slot
+	// resolves to its original date again.
+	var pageEpoch uint64
+	readers.WatchInt(func() int {
+		g := calMemo.Get().grid
+		if g == nil || g.dayGrid {
+			return 0
+		}
+		return g.unitGrid.Dates[0].Year()
+	}, func(_, _ int) { pageEpoch++ })
+
 	isQuarter := ui.NewMemo(func() bool {
 		g := calMemo.Get().grid
 		return g != nil && !g.dayGrid && g.unitGrid.Columns == 2
@@ -84,18 +95,22 @@ func buildCalendarUnits(
 				ui.Row().Style(s.Gap(theme.SpaceMicro)).Children(func() {
 					for col := range cols {
 						idx := row*cols + col
+						var year int
+						var yearLabel string
 						unitSnap := readers.MemoFunc(func() calendarUnitSnap {
 							sn := calMemo.Get()
 							g := sn.grid
 							if g == nil || g.dayGrid || idx >= g.unitGrid.Count {
 								return calendarUnitSnap{}
 							}
-							d := g.unitGrid.Dates[idx]
 							label := g.monthNames[idx]
 							if g.mode == Year {
-								label = strconv.Itoa(d.Year())
+								if y := g.unitGrid.Dates[idx].Year(); y != year || yearLabel == "" {
+									year, yearLabel = y, strconv.Itoa(y)
+								}
+								label = yearLabel
 							} else if g.mode == Quarter {
-								label = "Q" + strconv.Itoa(idx+1)
+								label = [...]string{"Q1", "Q2", "Q3", "Q4"}[idx]
 							}
 							return calendarUnitSnap{
 								visible:  true,
@@ -105,11 +120,11 @@ func buildCalendarUnits(
 								disabled: g.disabled || !g.unitGrid.Enabled[idx],
 								readOnly: sn.readOnly && !g.zoom,
 								keyNav:   sn.keyNav,
-								stop:     idx == sn.unitCursor,
+								stop:     idx == sn.unitCursor && g.unitGrid.Enabled[idx],
 							}
 						}, func(a, b calendarUnitSnap) bool { return a == b })
 
-						b := mountCalendarUnitButton(tokens, unitSnap, calMemo, readOnlyProp, readOnlyEpoch, idx, cellW, pick, anchorPointer)
+						b := mountCalendarUnitButton(tokens, unitSnap, calMemo, readOnlyProp, readOnlyEpoch, &pageEpoch, idx, cellW, pick, anchorPointer)
 						unitSlots[idx].Bind(b)
 					}
 				})
@@ -130,6 +145,7 @@ func mountCalendarUnitButton(
 	calMemo ui.Reader[calendarViewSnap],
 	readOnlyProp prop.Bool,
 	readOnlyEpoch func() uint64,
+	pageEpoch *uint64,
 	idx int,
 	cellW float32,
 	pick func(time.Time) bool,
@@ -174,27 +190,27 @@ func mountCalendarUnitButton(
 			s.Shrink(1),
 			s.Height(calendarUnitRowHeight),
 		)
-		if un.disabled {
+		if un.disabled && !un.selected {
 			return base
 		}
 		var face s.Attr
 		if un.selected {
 			bg := tok.Action.Primary
-			var hov, prs s.Attr
+			hover, pressed := bg, bg
 			if !un.readOnly {
 				if !un.keyNav {
-					hov = s.Hover(s.Background(tok.Action.PrimaryHover), s.BorderColor(tok.Action.PrimaryHover))
+					hover = tok.Action.PrimaryHover
 				}
-				prs = s.Pressed(s.Background(tok.Action.PrimaryPressed), s.BorderColor(tok.Action.PrimaryPressed))
+				pressed = tok.Action.PrimaryPressed
 			}
 			face = s.Of(
 				s.Background(bg),
 				s.TextColor(tok.Action.OnPrimary),
 				s.FontWeight(s.Semibold),
-				s.BorderWidth(theme.BorderWidthBase),
 				s.BorderColor(bg),
-				hov,
-				prs,
+				s.Hover(s.Background(hover), s.BorderColor(hover)),
+				s.Pressed(s.Background(pressed), s.BorderColor(pressed)),
+				s.Disabled(s.Background(tok.Selection.Surface), s.BorderColor(tok.Disabled.Border), s.TextColor(tok.Disabled.Text)),
 			)
 		} else {
 			var hov, prs s.Attr
@@ -264,10 +280,12 @@ func mountCalendarUnitButton(
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		sn := calMemo.Peek()
 		g := sn.grid
-		if g == nil || g.state == nil || g.dayGrid || g.disabled || idx >= g.unitGrid.Count || !g.unitGrid.Enabled[idx] {
+		d, ok := g.enabledUnit(idx)
+		if !ok {
 			return func() bool { return false }
 		}
-		dateNum := calendarcore.DateNumber(g.unitGrid.Dates[idx])
+		dateNum := calendarcore.DateNumber(d)
+		page := *pageEpoch
 		mode := g.mode
 		zoom := g.zoom
 		pressedRO := !zoom && (sn.readOnly || readers.PeekBool(readOnlyProp))
@@ -275,10 +293,11 @@ func mountCalendarUnitButton(
 		return func() bool {
 			cur := calMemo.Peek()
 			cg := cur.grid
-			if cg == nil || cg.state != g.state || cg.dayGrid || cg.disabled || idx >= cg.unitGrid.Count || !cg.unitGrid.Enabled[idx] {
+			current, ok := cg.enabledUnit(idx)
+			if !ok || cg.state != g.state || page != *pageEpoch {
 				return false
 			}
-			if cg.mode != mode || cg.zoom != zoom || calendarcore.DateNumber(cg.unitGrid.Dates[idx]) != dateNum {
+			if cg.mode != mode || cg.zoom != zoom || calendarcore.DateNumber(current) != dateNum {
 				return false
 			}
 			if zoom {
@@ -298,10 +317,10 @@ func mountCalendarUnitButton(
 		}
 		sn := calMemo.Peek()
 		g := sn.grid
-		if g == nil || g.state == nil || g.dayGrid || g.disabled || idx >= g.unitGrid.Count || !g.unitGrid.Enabled[idx] {
+		d, ok := g.enabledUnit(idx)
+		if !ok {
 			return
 		}
-		d := g.unitGrid.Dates[idx]
 		if g.zoom {
 			g.state.nav.SelectZoomMonth(idx, d)
 			g.state.bump()
@@ -314,6 +333,14 @@ func mountCalendarUnitButton(
 	return b
 }
 
+func (g *calendarGridSnap) enabledUnit(idx int) (time.Time, bool) {
+	if g == nil || g.state == nil || g.dayGrid || g.disabled || idx < 0 || idx >= g.unitGrid.Count || !g.unitGrid.Enabled[idx] {
+		return time.Time{}, false
+	}
+	return g.unitGrid.Dates[idx], true
+}
+
+// A negative index denotes a header arrow taking focus on an empty unit page.
 func bindCalendarUnitKeys(b ui.Element, calMemo ui.Reader[calendarViewSnap], idx int, anchorPointer func(*State)) {
 	b.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods != 0 {
@@ -321,7 +348,7 @@ func bindCalendarUnitKeys(b ui.Element, calMemo ui.Reader[calendarViewSnap], idx
 		}
 		sn := calMemo.Peek()
 		g := sn.grid
-		if g == nil || g.state == nil || g.disabled {
+		if g == nil || g.state == nil || g.disabled || g.dayGrid {
 			return false
 		}
 		right := 1
@@ -345,6 +372,9 @@ func bindCalendarUnitKeys(b ui.Element, calMemo ui.Reader[calendarViewSnap], idx
 		default:
 			return false
 		}
+		if idx < 0 && (pageDelta == 0 || g.unitGrid.Enabled[sn.unitCursor]) {
+			return false
+		}
 		if stepDelta != 0 {
 			if at, ok := calendarcore.StepUnitCursor(idx, stepDelta, g.unitGrid.Count, &g.unitGrid.Enabled); ok {
 				g.state.nav.FocusUnit(at)
@@ -355,7 +385,9 @@ func bindCalendarUnitKeys(b ui.Element, calMemo ui.Reader[calendarViewSnap], idx
 			}
 			return true
 		}
-		g.state.nav.SelectUnit(idx)
+		if idx >= 0 {
+			g.state.nav.SelectUnit(idx)
+		}
 		if g.state.nav.StepUnitPage(calendarcore.Mode(g.mode), g.cons, pageDelta) {
 			if anchorPointer != nil {
 				anchorPointer(g.state)

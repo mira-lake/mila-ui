@@ -235,13 +235,7 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 		delta = -1
 		labelKey = "Previous"
 	}
-	arrowDis := func() bool {
-		g := gridMemo.Get()
-		if g == nil || g.state == nil || g.disabled {
-			return true
-		}
-		return !calendarcore.CanStepPage(g.navMonth, calendarcore.Mode(g.mode), g.zoom, g.cons, g.months, delta)
-	}
+	arrowDis := func() bool { return !gridMemo.Get().canStepPage(delta) }
 	arrowIcon := func() *ui.SVG {
 		rtl := calMemo.Get().rtl
 		if back != rtl {
@@ -260,12 +254,16 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 			},
 		},
 	).Disabled(arrowDis)
+	arrows := gridMemo.Peek().arrows
+	if back {
+		arrows.previous.Bind(arrowBtn)
+	} else {
+		arrows.next.Bind(arrowBtn)
+	}
+	bindCalendarUnitKeys(arrowBtn, calMemo, -1, nil)
 	mount.BindGuardedClick(arrowBtn, nil, func() {
 		g := gridMemo.Peek()
-		if g == nil || g.state == nil || g.disabled {
-			return
-		}
-		if calendarcore.CanStepPage(g.navMonth, calendarcore.Mode(g.mode), g.zoom, g.cons, g.months, delta) {
+		if g.canStepPage(delta) {
 			g.state.nav.StepPage(calendarcore.Mode(g.mode), g.cons, g.months, delta)
 			g.state.bump()
 		}

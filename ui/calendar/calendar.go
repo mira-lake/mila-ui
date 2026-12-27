@@ -144,7 +144,10 @@ func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Eleme
 	})
 }
 
+type calendarPageArrows struct{ previous, next handlepool.Slot }
+
 type calendarGridSnap struct {
+	arrows            *calendarPageArrows
 	seq               uint64
 	state             *State
 	today             time.Time
@@ -170,6 +173,11 @@ type calendarGridSnap struct {
 	dayLabels         [calendarcore.MaxDaySlots]string
 	selected          [calendarcore.MaxDaySlots]bool
 	isToday           [calendarcore.MaxDaySlots]bool
+}
+
+func (g *calendarGridSnap) canStepPage(delta int) bool {
+	return g != nil && g.state != nil && !g.disabled &&
+		calendarcore.CanStepPage(g.navMonth, calendarcore.Mode(g.mode), g.zoom, g.cons, g.months, delta)
 }
 
 type calendarViewSnap struct {
@@ -413,6 +421,7 @@ func buildCalendarGridMemo(
 		return c.Size().Get().Width >= calendarcore.TwoMonthMinWidth
 	})
 
+	var arrows calendarPageArrows
 	var snapSeq uint64
 	return ui.NewMemoFunc(func() *calendarGridSnap {
 		c := ctx.Value()
@@ -442,6 +451,7 @@ func buildCalendarGridMemo(
 
 		g := &calendarGridSnap{
 			seq:               snapSeq,
+			arrows:            &arrows,
 			state:             state,
 			today:             today,
 			mode:              o.Mode,
@@ -880,8 +890,19 @@ func bindCalendarFocus(
 			idx := g.state.nav.UnitCursor
 			if idx >= 0 && idx < calendarcore.MaxUnitCells && g.state.nav.ConsumeUnitFocus(idx) {
 				opts := ui.FocusOptions{FocusVisible: g.state.nav.KeyNav}
-				if !unitSlots[idx].Focus(opts) {
-					unitSlots[idx].RequestFocus(opts)
+				target := &unitSlots[idx]
+				if !g.unitGrid.Enabled[idx] {
+					switch {
+					case g.canStepPage(-1):
+						target = &g.arrows.previous
+					case g.canStepPage(1):
+						target = &g.arrows.next
+					default:
+						return
+					}
+				}
+				if !target.Focus(opts) {
+					target.RequestFocus(opts)
 				}
 			}
 		}
