@@ -235,7 +235,9 @@ func (p *savePipeline) owns(q *saveSession) bool {
 	return p.queue == q || p.paths[q.key.path] == q
 }
 
-func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveRequest, func(string, error))) {
+// start reports whether the host confirmed the write before returning.
+// An inline confirmation has already reported the latest draft to the host.
+func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveRequest, func(string, error))) (confirmed bool) {
 	p.nextID++
 	id := p.nextID
 	req := SaveRequest{ID: id, Path: q.key.path, Revision: q.base, Content: a.text(q.key.kind)}
@@ -249,7 +251,6 @@ func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveReques
 		if !p.owns(q) || q.flight == nil || q.flight.id != id {
 			return
 		}
-		defer p.releaseDetached()
 		doc, valid := p.source(q.key)
 		if !valid {
 			if p.view {
@@ -259,17 +260,20 @@ func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveReques
 				p.retire(q)
 			}
 			p.updates.Refresh()
+			p.releaseDetached()
 			return
 		}
 		q.observe(doc, false)
+		confirmed = err == nil
 		p.finish(q, revision, err, send)
 	})
+	return confirmed
 }
 
 func (p *savePipeline) finish(q *saveSession, revision string, err error, send func(SaveRequest, func(string, error))) {
 	f := q.flight
 	q.flight = nil
-	current := q.base == f.base
+	current := !q.reload && q.base == f.base
 	ok := err == nil && current
 	if ok {
 		if revision != "" {
@@ -284,9 +288,12 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 		q.remember(revision)
 	}
 	active := p.queue == q
-	var next *saveAttempt
-	var draft func() string
-	if q.hasDocument() && (f.queued || current && err != nil || ok && p.onSaved != nil) {
+	dirty := q.dirty()
+	q.publish(f.latest, p.view && (dirty || q.composing()))
+	// Refresh may consume reload immediately. The old text is no longer
+	// eligible for a follow-up or a draft notification in either case.
+	reload := q.reload
+	if !reload && q.hasDocument() && (f.queued || current && err != nil) {
 		a := readers.UntrackValue(func() saveAttempt { return q.capture() })
 		same := current && a.same(q.key.kind, &f.saveAttempt)
 		if same && err != nil {
@@ -295,41 +302,34 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 				p.cancelAutoSave()
 			}
 		}
-		if !same && f.queued {
-			next = &a
-		}
-		if ok && !same && p.onSaved != nil {
-			draft = a.reader(q.key.kind)
-		}
-	}
-	dirty := q.dirty()
-	q.publish(f.latest, p.view && (dirty || q.composing()))
-	if ok && p.onSaved != nil {
-		if q.reload {
-			draft = nil
-		}
-		// The host can switch tabs or publish a replacement synchronously.
-		id, base := p.nextID, q.base
-		p.onSaved(q.key.path, draft)
-		if !p.owns(q) || p.nextID != id || q.base != base || q.flight != nil {
-			return
-		}
-		active, dirty = p.queue == q, q.dirty()
-	}
-	if !q.reload && !q.paused() {
-		if next != nil && (active || p.canAutoSave != nil && p.canAutoSave()) {
+		if !same && f.queued && !q.paused() && (active || p.canAutoSave != nil && p.canAutoSave()) {
 			if active {
 				p.cancelAutoSave()
 			}
-			p.start(q, *next, send)
-		} else if active && dirty && p.lastAutoSave && !p.activeTarget() {
-			p.target = q.key
+			if p.start(q, a, send) {
+				return
+			}
 		}
 	}
-	if !active && q.flight == nil && (!dirty || q.reload) {
+	if !active && q.flight == nil && (!dirty || reload) {
 		p.retire(q)
+	} else if active && !reload && !q.paused() && q.flight == nil && dirty && p.lastAutoSave && !p.activeTarget() {
+		p.target = q.key
 	}
 	p.updates.Refresh()
+	p.releaseDetached()
+
+	// Notify last. The host can synchronously switch documents or reset.
+	if ok && p.onSaved != nil {
+		var draft func() string
+		if !reload && q.hasDocument() {
+			a := readers.UntrackValue(func() saveAttempt { return q.capture() })
+			if !a.same(q.key.kind, &f.saveAttempt) {
+				draft = a.reader(q.key.kind)
+			}
+		}
+		p.onSaved(q.key.path, draft)
+	}
 }
 
 func (q *saveSession) submitted(e saveEditor) bool {

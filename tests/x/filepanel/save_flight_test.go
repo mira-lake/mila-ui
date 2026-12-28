@@ -274,35 +274,23 @@ func TestOwnedRevisionBound(t *testing.T) {
 }
 
 func TestQueuedSaveResetFromDraftCallback(t *testing.T) {
-	var state filepanel.State
-	var done func(string, error)
-	var reset bool
-	data := ui.NewSignal(&filepanel.Data{Document: &filepanel.Document{Path: "doc.go", Revision: "1"}})
-	tt := panelTester(t, func() {
-		filepanel.Panel(&state, data, filepanel.Options{
-			Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true},
-			OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
-				if done != nil {
-					t.Fatalf("reset released pending write %+v", req)
-				}
-				done = complete
-			},
-			OnDraftChange: func(string, func() string) {
-				if reset {
-					state.Reset()
-				}
-			},
-		})
-	}, 760, 560)
-	tt.Frame()
-	clickEditorBody(t, tt, "doc.go")
-	tt.Type("B")
-	tt.Key(ui.Cmd, ui.KeyS)
-	tt.Type("C")
-	tt.Key(ui.Cmd, ui.KeyS)
-	tt.Frame()
-	reset = true
-	done("2", nil)
+	w := openSession(t, "doc.go", false)
+	w.replace("BC")
+	w.save()
+	w.onDraft = func() {
+		w.onDraft = nil
+		// Reset can retire the explicit follow-up, but the host receives
+		// that request before the notification that triggers Reset.
+		w.expectWrites(t, 2, "2", "BC")
+		w.panel.Reset()
+	}
+	w.replies[0]("2", nil)
+	if w.onDraft != nil {
+		t.Fatal("missing save notification")
+	}
+	w.onDraft = func() { t.Fatal("late receipt reached the reset session") }
+	w.replies[1]("3", nil)
+	w.expectWrites(t, 2, "2", "BC")
 }
 
 func TestQueuedSaveLeavesDuringComposition(t *testing.T) {

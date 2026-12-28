@@ -144,6 +144,17 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	q := p.queue
 	p.cancelAutoSave()
 	p.lastAutoSave = false
+	if q.reload {
+		// A superseded editor must never become a parked draft.
+		s.discardPreedit()
+		if q.flight == nil {
+			p.retire(q)
+		} else {
+			p.queue, q.editor = nil, nil
+			q.flight.queued = false
+		}
+		return
+	}
 	if q.key.kind == KindMarkdown {
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
 		s.discardPreedit()

@@ -317,10 +317,10 @@ func TestRetainedDraftResumesAutoSave(t *testing.T) {
 }
 
 func TestSessionChangeInsideSaveNotification(t *testing.T) {
-	for _, mode := range []string{"return", "leave-manual", "publish"} {
+	for _, mode := range []string{"return", "return-published", "leave-manual", "publish"} {
 		t.Run(mode, func(t *testing.T) {
 			w := openSession(t, "doc.go", false)
-			if mode == "return" {
+			if mode == "return" || mode == "return-published" {
 				w.leaveDocument()
 			} else {
 				w.replace("BC")
@@ -331,10 +331,17 @@ func TestSessionChangeInsideSaveNotification(t *testing.T) {
 				switch mode {
 				case "return":
 					w.data.Set(&filepanel.Data{Document: w.doc.Peek()})
-				case "leave-manual":
-					w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "other.go", Revision: "1"}})
-				case "publish":
-					w.publish("3", "R")
+				case "return-published":
+					w.publish("2", "B")
+				case "leave-manual", "publish":
+					// BC was explicitly queued. It must start on the confirmed
+					// base before the host can switch tabs or publish a change.
+					w.expectWrites(t, 2, "2", "BC")
+					if mode == "leave-manual" {
+						w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "other.go", Revision: "1"}})
+					} else {
+						w.publish("3", "R")
+					}
 				}
 			}
 			w.replies[0]("2", nil)
@@ -342,18 +349,30 @@ func TestSessionChangeInsideSaveNotification(t *testing.T) {
 			if w.onDraft != nil {
 				t.Fatal("save did not notify the host")
 			}
-			w.expectWrites(t, 1, "1", "B")
-			switch mode {
-			case "return":
+			if mode == "return" || mode == "return-published" {
+				// The clean departed session has retired. Reopening derives
+				// the draft from the version actually published by the host.
+				w.expectWrites(t, 1, "1", "B")
+				if w.panelText("doc.go") != w.doc.Peek().Content {
+					t.Fatal("reopened the retired session")
+				}
 				clickEditorBody(t, w.Tester, "doc.go")
 				w.replace("D")
 				w.save()
-				w.expectWrites(t, 2, "2", "D")
-			case "leave-manual":
-				if !w.panel.HasUnsavedChanges("doc.go") {
-					t.Fatal("lost the parked manual draft")
+				w.expectWrites(t, 2, w.doc.Peek().Revision, "D")
+				return
+			}
+			w.expectWrites(t, 2, "2", "BC")
+			if !w.panel.HasUnsavedChanges("doc.go") {
+				t.Fatal("lost the in-flight draft")
+			}
+			if mode == "publish" {
+				// R arrived during the second write and waits for its receipt.
+				if w.panelText("doc.go") != "BC" {
+					t.Fatal("external revision applied before completion")
 				}
-			case "publish":
+				w.replies[1]("4", nil)
+				w.Frame()
 				if w.panelText("doc.go") != "R" {
 					t.Fatal("lost newer external revision")
 				}

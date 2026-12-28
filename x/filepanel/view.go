@@ -437,7 +437,9 @@ func (s *ViewState) discardDocument() {
 	hadMarkdown := s.draft.kind == KindMarkdown
 	s.clearRetainedPositions()
 	s.draft = docSyncKey{}
-	s.save.queue = nil
+	if q := s.save.queue; q != nil {
+		s.save.retire(q)
+	}
 	s.save.releaseDetached()
 	s.documentRoot = ""
 	s.scopeKey = ""
