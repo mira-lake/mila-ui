@@ -331,3 +331,259 @@ func TestHeldTextPanelSaveWhenUnavailable(t *testing.T) {
 		})
 	}
 }
+
+func TestPanelShrinkGraceDoesNotCarryOverToLaterViewportExit(t *testing.T) {
+	t.Run("horizontal move outside window after earlier shrink", func(t *testing.T) {
+		var state floatingpanel.State
+		var anchor, fallback floatingpanel.Anchor
+		moved := ui.NewSignal(false)
+		closes := 0
+		tt := testkit.New(t, func() {
+			fallback.Bind(ui.Button("Outside"))
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+				Title:         prop.Str("Editor"),
+				FallbackFocus: &fallback,
+				OnClose:       func() { closes++ },
+			}, func() { ui.Button("Inside").AutoFocus() }, nil).Key("panel")
+
+			route := ui.Box().
+				Key("route").
+				Style(
+					s.Position(s.Absolute),
+					s.Top(60),
+					s.Width(120),
+					s.Height(50),
+					s.Overflow(s.Clip),
+					s.Dynamic(func() s.Attr {
+						x := float32(40)
+						if moved.Get() {
+							x = 520
+						}
+						return s.Left(x)
+					}),
+				)
+			route.Children(func() {
+				anchor.Bind(ui.Box().Style(s.Position(s.Absolute), s.Top(8), s.Width(90), s.Height(25)))
+			})
+		}, testkit.WithSize(480, 320))
+
+		state.Open(&anchor)
+		tt.Frame()
+		tt.Advance(time.Second)
+		if !state.IsOpen() || !tt.Focused("Inside") {
+			t.Fatal("setup: panel did not open")
+		}
+
+		// Shrink window while anchor stays visible.
+		tt.Resize(440, 320)
+		tt.Frame()
+		tt.Frame()
+		if !state.IsOpen() || closes != 0 {
+			t.Fatalf("visible anchor dismissed on minor shrink: open=%t closes=%d", state.IsOpen(), closes)
+		}
+
+		// Independently move anchor outside the right edge at unchanged size.
+		moved.Set(true)
+		tt.Frame()
+		tt.Frame()
+		if state.IsOpen() || closes != 1 || !tt.Focused("Outside") || tt.HasText("Inside") {
+			t.Fatalf("later move outside window was excused by prior shrink: open=%t closes=%d fallback=%t",
+				state.IsOpen(), closes, tt.Focused("Outside"))
+		}
+		tt.AssertBudget("post-retire steady state", testkit.Budget{
+			Made:     testkit.Zero,
+			Measured: testkit.Zero,
+		}, func() {
+			tt.Advance(time.Second)
+		})
+		if tt.MotionPending() {
+			t.Fatalf("retirement left motion pending: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
+		}
+	})
+
+	t.Run("mixed width growth and height shrink then move past bottom", func(t *testing.T) {
+		var state floatingpanel.State
+		var anchor, fallback floatingpanel.Anchor
+		moved := ui.NewSignal(false)
+		closes := 0
+		tt := testkit.New(t, func() {
+			fallback.Bind(ui.Button("Outside"))
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+				Title:         prop.Str("Editor"),
+				FallbackFocus: &fallback,
+				OnClose:       func() { closes++ },
+			}, func() { ui.Button("Inside").AutoFocus() }, nil)
+
+			ui.Box().Style(
+				s.Position(s.Absolute),
+				s.Left(40),
+				s.Width(120),
+				s.Height(50),
+				s.Dynamic(func() s.Attr {
+					y := float32(60)
+					if moved.Get() {
+						y = 340
+					}
+					return s.Top(y)
+				}),
+			).Children(func() {
+				anchor.Bind(ui.Box().Style(s.Width(90), s.Height(25)))
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+
+		state.Open(&anchor)
+		tt.Frame()
+		tt.Resize(520, 280)
+		tt.Frame()
+		if !state.IsOpen() || closes != 0 {
+			t.Fatalf("visible anchor dismissed on mixed resize: open=%t closes=%d", state.IsOpen(), closes)
+		}
+
+		moved.Set(true)
+		tt.Frame()
+		tt.Frame()
+		if state.IsOpen() || closes != 1 || !tt.Focused("Outside") {
+			t.Fatalf("later move past bottom edge after mixed resize did not close: open=%t closes=%d fallback=%t",
+				state.IsOpen(), closes, tt.Focused("Outside"))
+		}
+	})
+
+	t.Run("reverse scroll past bottom after earlier shrink", func(t *testing.T) {
+		var state floatingpanel.State
+		var anchor, fallback floatingpanel.Anchor
+		scroll := ui.NewScrollState()
+		closes := 0
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill, s.Fill)).Children(func() {
+				fallback.Bind(ui.Button("Outside"))
+				ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).TrackScroll(scroll).Children(func() {
+					ui.Box().Style(s.Height(360), s.Shrink(0))
+					anchor.Bind(ui.Box().Style(s.Width(120), s.Height(40), s.Shrink(0)))
+					ui.Box().Style(s.Height(400), s.Shrink(0))
+				})
+			})
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+				Title:         prop.Str("Editor"),
+				FallbackFocus: &fallback,
+				OnClose:       func() { closes++ },
+			}, func() { ui.Button("Inside").AutoFocus() }, nil)
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+
+		scroll.ScrollTo(0, 320)
+		tt.Frame()
+		state.Open(&anchor)
+		tt.Frame()
+		if !state.IsOpen() || !tt.Focused("Inside") {
+			t.Fatal("setup: panel did not open on scrolled anchor")
+		}
+
+		tt.Resize(480, 300)
+		tt.Frame()
+		tt.Frame()
+		if !state.IsOpen() || closes != 0 {
+			t.Fatalf("visible anchor dismissed on minor vertical shrink: open=%t closes=%d", state.IsOpen(), closes)
+		}
+
+		// Reverse scroll moves anchor completely past the bottom edge.
+		scroll.ScrollTo(0, 0)
+		tt.Frame()
+		tt.Frame()
+		if state.IsOpen() || closes != 1 || !tt.Focused("Outside") {
+			t.Fatalf("reverse scroll past bottom after prior shrink did not close: open=%t closes=%d fallback=%t",
+				state.IsOpen(), closes, tt.Focused("Outside"))
+		}
+	})
+}
+
+func TestPanelInitialOffscreenCheckClosesDuringContinuousShrink(t *testing.T) {
+	t.Run("reuses pending initial check across per-frame shrink", func(t *testing.T) {
+		var state floatingpanel.State
+		var anchor, fallback floatingpanel.Anchor
+		closes := 0
+		tt := testkit.New(t, func() {
+			fallback.Bind(ui.Button("Outside"))
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+				Title:         prop.Str("Editor"),
+				FallbackFocus: &fallback,
+				OnClose:       func() { closes++ },
+			}, func() { ui.Button("Inside").AutoFocus() }, nil)
+
+			anchor.Bind(ui.Box().Style(
+				s.Position(s.Absolute),
+				s.Left(600),
+				s.Top(60),
+				s.Width(90),
+				s.Height(25),
+			))
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+
+		state.Open(&anchor)
+		tt.Frame()
+
+		const maxShrinkFrames = 6
+		closedAt := -1
+		for i := 1; i <= maxShrinkFrames; i++ {
+			tt.Resize(480-float32(i*4), 320)
+			if !state.IsOpen() && closedAt < 0 {
+				closedAt = i
+			}
+		}
+		if closedAt < 0 || closedAt > 3 || state.IsOpen() || closes != 1 || tt.HasText("Inside") {
+			t.Fatalf("initial offscreen anchor check starved under per-frame shrink: closedAt=%d open=%t closes=%d texts=%v",
+				closedAt, state.IsOpen(), closes, tt.Texts())
+		}
+		if tt.MotionPending() {
+			t.Fatalf("closed panel left pending frame/timer: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
+		}
+	})
+
+	t.Run("upgrades pending shrink check when offscreen anchor mounts", func(t *testing.T) {
+		var state floatingpanel.State
+		var anchor, fallback floatingpanel.Anchor
+		mounted := ui.NewSignal(false)
+		closes := 0
+		tt := testkit.New(t, func() {
+			fallback.Bind(ui.Button("Outside"))
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+				Title:         prop.Str("Editor"),
+				FallbackFocus: &fallback,
+				OnClose:       func() { closes++ },
+			}, func() { ui.Button("Inside").AutoFocus() }, nil)
+
+			ui.Show(mounted.Get, func() {
+				anchor.Bind(ui.Box().Style(
+					s.Position(s.Absolute),
+					s.Left(600),
+					s.Top(60),
+					s.Width(90),
+					s.Height(25),
+				))
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+
+		state.Open(&anchor)
+		tt.Frame()
+		if !state.IsOpen() {
+			t.Fatal("setup: unbound panel did not stay open")
+		}
+
+		// Mount the offscreen anchor (posting anchor signal) and immediately shrink
+		// so the shrink check is pending when lifeMemo upgrades it to an initial check.
+		mounted.Set(true)
+		const maxShrinkFrames = 6
+		closedAt := -1
+		for i := 1; i <= maxShrinkFrames; i++ {
+			tt.Resize(480-float32(i*4), 320)
+			if !state.IsOpen() && closedAt < 0 {
+				closedAt = i
+			}
+		}
+		if closedAt < 0 || closedAt > 4 || state.IsOpen() || closes != 1 || tt.HasText("Inside") {
+			t.Fatalf("upgraded initial check did not close within bound: closedAt=%d open=%t closes=%d texts=%v",
+				closedAt, state.IsOpen(), closes, tt.Texts())
+		}
+		if tt.MotionPending() {
+			t.Fatalf("closed panel left pending frame/timer: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
+		}
+	})
+}

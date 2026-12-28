@@ -2,8 +2,10 @@ package floatingpanel_test
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -516,5 +518,237 @@ func TestTriggerPreservesCallerObserveInput(t *testing.T) {
 	tt.Frame()
 	if opens != 1 || !state.IsOpen() {
 		t.Fatalf("fresh click on trigger failed to open panel: opens=%d open=%v", opens, state.IsOpen())
+	}
+}
+
+func TestTextPanelExitAnimationKeepsPreviousDraftAcrossSourceSwitch(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		dismissBefore bool
+	}{
+		{"source switch triggers exit", false},
+		{"dismiss then switch during exit", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state floatingpanel.State
+			srcA := floatingpanel.Source{ID: "a", Revision: 1, Value: "Alpha"}
+			srcB := floatingpanel.Source{ID: "b", Revision: 1, Value: "Beta replacement value"}
+			sourceSig := ui.NewSignal(srcA)
+			closes := 0
+			tt := testkit.New(t, func() {
+				floatingpanel.TextPanel(&state, sourceSig.Get, floatingpanel.TextPanelOptions{
+					PanelOptions: floatingpanel.PanelOptions{
+						Title:   prop.Str("Edit"),
+						OnClose: func() { closes++ },
+					},
+					Label: prop.Str("Name"),
+				})
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(false))
+			tt.SetLocale("en")
+
+			state.OpenDraft(nil, srcA)
+			tt.Frame()
+			tt.Advance(400 * time.Millisecond)
+			tt.Type("Draft A")
+			tt.Frame()
+
+			if tc.dismissBefore {
+				state.Dismiss()
+				tt.Advance(20 * time.Millisecond)
+			}
+
+			beforeMade := tt.Stats().Made
+			sourceSig.Set(srcB)
+			tt.Advance(20 * time.Millisecond)
+			tt.Advance(20 * time.Millisecond)
+			afterMade := tt.Stats().Made
+
+			if afterMade != beforeMade {
+				t.Fatalf("exiting panel remounted editor for new source: Made grew from %d to %d", beforeMade, afterMade)
+			}
+			if state.IsOpen() || closes != 1 || state.Source() != srcB || state.Draft() != srcB.Value {
+				t.Fatalf("host state did not sync cleanly to B: open=%t closes=%d src=%+v draft=%q",
+					state.IsOpen(), closes, state.Source(), state.Draft())
+			}
+
+			// Complete exit and verify reopening initializes cleanly from B.
+			tt.Advance(200 * time.Millisecond)
+			state.Open(nil)
+			tt.Frame()
+			if !state.IsOpen() || state.Draft() != srcB.Value {
+				t.Fatalf("reopened session did not bind B: open=%t draft=%q", state.IsOpen(), state.Draft())
+			}
+		})
+	}
+}
+
+func TestTextPanelRepeatedErrorsReuseSingleAlertWithoutGrowth(t *testing.T) {
+	var state floatingpanel.State
+	src := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Original"}
+	tt := testkit.New(t, func() {
+		floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+			PanelOptions: floatingpanel.PanelOptions{
+				Title: prop.Str("Edit"),
+			},
+			Label:            prop.Str("Name"),
+			ConfirmUnchanged: true,
+			OnConfirm: func(floatingpanel.Change) error {
+				return errors.New("Name is invalid")
+			},
+		})
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.UseScreenReader()
+
+	state.OpenDraft(nil, src)
+	tt.Frame()
+
+	dlgClear := tt.MustAccessByRole(ui.RoleDialog, "Edit")
+	if _, ok := tt.AccessByRole(ui.RoleAlert, "Name is invalid"); ok {
+		t.Fatal("alert should be hidden before any validation error")
+	}
+
+	// First error exposes RoleAlert and associates it with the editor.
+	tt.Key(0, ui.KeyEnter)
+	alert1, ok := tt.AccessByRole(ui.RoleAlert, "Name is invalid")
+	if !ok {
+		t.Fatal("validation alert missing on first error")
+	}
+	ed1 := tt.MustAccessByRole(ui.RoleTextField, "Name")
+	if !ed1.Invalid || len(ed1.ErrorMessage) != 1 || ed1.ErrorMessage[0] != "Name is invalid" {
+		t.Fatalf("editor accessibility on first error: invalid=%t errMsg=%v desc=%q", ed1.Invalid, ed1.ErrorMessage, ed1.Description)
+	}
+	if alerts := tt.Alerts(); !slices.Contains(alerts, "Name is invalid") {
+		t.Fatalf("first error did not emit RoleAlert announcement: %v", alerts)
+	}
+
+	// Clearing via typing hides the alert and restores no-error height.
+	tt.Type("a")
+	if _, ok := tt.AccessByRole(ui.RoleAlert, "Name is invalid"); ok {
+		t.Fatal("alert stayed visible after clearing error")
+	}
+	dlgAfterClear := tt.MustAccessByRole(ui.RoleDialog, "Edit")
+	if math.Abs(float64(dlgAfterClear.Bounds.H-dlgClear.Bounds.H)) > 0.5 {
+		t.Fatalf("hidden alert row took space: clearH=%.1f initialH=%.1f", dlgAfterClear.Bounds.H, dlgClear.Bounds.H)
+	}
+
+	// Repeated error/clear cycles on the same editor create zero new elements
+	// and reuse the same alert node ID.
+	beforeMade := tt.Stats().Made
+	for i := range 50 {
+		tt.Key(0, ui.KeyEnter)
+		alertN, ok := tt.AccessByRole(ui.RoleAlert, "Name is invalid")
+		if !ok || alertN.ID != alert1.ID {
+			t.Fatalf("cycle %d: alert ok=%t id=%d, want id=%d", i, ok, alertN.ID, alert1.ID)
+		}
+		if i == 0 {
+			if alerts := tt.Alerts(); !slices.Contains(alerts, "Name is invalid") {
+				t.Fatalf("second error did not re-announce RoleAlert: %v", alerts)
+			}
+		}
+		edN := tt.MustAccessByRole(ui.RoleTextField, "Name")
+		if !edN.Invalid || len(edN.ErrorMessage) != 1 {
+			t.Fatalf("cycle %d: editor invalid=%t errMsg=%v", i, edN.Invalid, edN.ErrorMessage)
+		}
+		tt.Type("x")
+	}
+	if afterMade := tt.Stats().Made; afterMade != beforeMade {
+		t.Fatalf("repeated validation errors created new elements: Made %d -> %d", beforeMade, afterMade)
+	}
+}
+
+func BenchmarkTextPanelRepeatedValidationErrors(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		prior int
+	}{
+		{"prior_0", 0},
+		{"prior_500", 500},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			var state floatingpanel.State
+			src := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Original"}
+			tt := testkit.New(b, func() {
+				floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+					PanelOptions:     floatingpanel.PanelOptions{Title: prop.Str("Edit")},
+					Label:            prop.Str("Name"),
+					ConfirmUnchanged: true,
+					OnConfirm: func(floatingpanel.Change) error {
+						return errors.New("Name is invalid")
+					},
+				})
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			state.OpenDraft(nil, src)
+			tt.Frame()
+			tt.Type("a")
+			for range tc.prior {
+				tt.Key(0, ui.KeyEnter)
+				tt.Key(0, ui.KeyBackspace)
+				tt.Type("a")
+			}
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				tt.Key(0, ui.KeyEnter)
+				_, _ = tt.AccessByRole(ui.RoleTextField, "Name")
+				tt.Key(0, ui.KeyBackspace)
+				tt.Type("a")
+			}
+		})
+	}
+}
+
+func TestTextPanelWhitespaceOverridesFallBackToReadableNames(t *testing.T) {
+	for _, multiline := range []bool{false, true} {
+		name := "single-line"
+		wantSubmit, wantCancel := "Save", "Cancel"
+		if multiline {
+			name = "multiline"
+			wantSubmit, wantCancel = "Submit", "Back"
+		}
+		t.Run(name, func(t *testing.T) {
+			var state floatingpanel.State
+			src := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Original"}
+			labelSig := ui.NewSignal("")
+			submitSig := ui.NewSignal("")
+			cancelSig := ui.NewSignal("")
+			tt := testkit.New(t, func() {
+				floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+					PanelOptions: floatingpanel.PanelOptions{
+						Title: prop.Str("Rename"),
+					},
+					Label:       labelSig.Get,
+					SubmitLabel: submitSig.Get,
+					CancelLabel: cancelSig.Get,
+					Multiline:   multiline,
+				})
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+
+			state.OpenDraft(nil, src)
+			tt.Frame()
+
+			checkNames := func(phase string) {
+				t.Helper()
+				if _, ok := tt.AccessByRole(ui.RoleTextField, "Rename"); !ok {
+					t.Fatalf("%s: editor lost fallback name Rename", phase)
+				}
+				if _, ok := tt.AccessByRole(ui.RoleButton, wantSubmit); !ok {
+					t.Fatalf("%s: submit button lost localized name %q", phase, wantSubmit)
+				}
+				if _, ok := tt.AccessByRole(ui.RoleButton, wantCancel); !ok {
+					t.Fatalf("%s: cancel button lost localized name %q", phase, wantCancel)
+				}
+			}
+			checkNames("empty")
+
+			labelSig.Set("   ")
+			submitSig.Set("\u3000")
+			cancelSig.Set("\t")
+			tt.Frame()
+			checkNames("whitespace")
+		})
 	}
 }
