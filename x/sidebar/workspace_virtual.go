@@ -131,15 +131,6 @@ func (v *workspaceView) bindModel() {
 		}
 		src := v.source.Peek()
 		o, tree := v.o, src.projects
-		focus := v.focused.Peek()
-		if focus.Valid() && v.tree.Valid() && ui.Untrack(v.tree.FocusWithin) {
-			next, ok := sidebarcore.ResolveFocusKey(tree, false, o.ShowWorktrees, focus, v.lastIndex)
-			if ok && next != focus {
-				v.pendingFocus = next
-				v.pendingFocusVisible = false
-				v.focused.Set(next)
-			}
-		}
 		var reveal sidebarcore.Reveal
 		canSweep := false
 		hadRevealCmd := v.state.revealSeq > v.state.consumedSeq
@@ -148,6 +139,17 @@ func (v *workspaceView) bindModel() {
 			if found, allowed := sidebarcore.RevealTarget(tree, o.ShowWorktrees, v.state.reveal); found {
 				reveal = v.state.reveal
 				canSweep = allowed
+			}
+		}
+		// A reveal can reopen the focused row's ancestors in this update.
+		// Resolve fallback focus against the tree that will be displayed.
+		focus := v.focused.Peek()
+		if focus.Valid() && v.tree.Valid() && ui.Untrack(v.tree.FocusWithin) {
+			next, ok := sidebarcore.ResolveFocusKey(tree, false, o.ShowWorktrees, focus, v.lastIndex)
+			if ok && next != focus {
+				v.pendingFocus = next
+				v.pendingFocusVisible = false
+				v.focused.Set(next)
 			}
 		}
 		plan := sidebarcore.InspectVirtualTree(tree, false, o.ShowWorktrees, workspaceLayoutMetrics, nil, reveal, v.focused.Peek(), sidebarcore.NodeID{})
