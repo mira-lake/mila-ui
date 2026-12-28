@@ -168,12 +168,13 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		if !alive || (!preview.isOpen() && preview.cancel == nil && !selection.keyboard.Peek()) {
 			return false
 		}
+		hasHover := pointer.over.Peek() && pointer.hovered.valid
 		hovered := ""
-		if pointer.over.Peek() && pointer.hovered.valid {
-			hovered = encodePreviewID(pointer.hovered.id)
+		if hasHover {
+			hovered = pointer.hovered.id
 		}
-		st.core.DismissRailPreview(hovered)
-		st.core.SyncHoverPresence(hovered != "")
+		st.core.DismissRailPreview(hovered, hasHover)
+		st.core.SyncHoverPresence(hasHover)
 		selection.keyboard.Set(false)
 		stepPreview()
 		return true
@@ -239,7 +240,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		if !pointer.update(view, key, k, y, move) {
 			return
 		}
-		st.core.NoteHoveredID(encodePreviewID(key.id))
+		st.core.NoteHoveredID(key.id)
 		if !move || previous != key || !preview.isOpen() {
 			stepPreview()
 		}

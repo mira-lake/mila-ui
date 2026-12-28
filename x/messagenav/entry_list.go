@@ -306,8 +306,7 @@ func (r *entrySelection) target(key uint64) bool {
 	if !ok || key != r.key.Peek() {
 		return false
 	}
-	r.core.Cursor = idx
-	r.core.Inspected = rows.item(idx).ID
+	r.core.SetInspected(idx, rows.item(idx).ID)
 	return true
 }
 

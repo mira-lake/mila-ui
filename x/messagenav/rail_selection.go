@@ -90,7 +90,6 @@ func (r *railSelection) chooseCursor() {
 func (r *railSelection) click(list *entryList, id string, stepPreview func()) {
 	live := readers.UntrackValue(r.source.readView)
 	navID, ok := r.core.HandleRailClick(live.catalog(), id, live.excludeReverted)
-	r.core.DismissedHover = encodePreviewID(id)
 	r.keyboard.Set(false)
 	r.focusVer.Set(r.focusVer.Peek() + 1)
 	if ok {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image/color"
 	"math"
 	"runtime"
 	"slices"
@@ -509,28 +510,43 @@ func TestRailPreviewExitFadesSmoothlyWithoutRestyle(t *testing.T) {
 	if !ok {
 		t.Fatal("preview did not open")
 	}
+	// Sample top interior padding of the card so the subtle exit pose shift stays inside.
 	samplePt := func() (int, int) {
-		return int(tip.Bounds.X + tip.Bounds.W - 8), int(tip.Bounds.Y + 6)
+		return int(tip.Bounds.X + tip.Bounds.W/2), int(tip.Bounds.Y + 6)
 	}
 	sx, sy := samplePt()
 	settledImg := h.Image()
 	bgPx := settledImg.RGBAAt(470, 250)
 	settledPx := settledImg.RGBAAt(sx, sy)
-	fullDiff := math.Abs(float64(settledPx.R)-float64(bgPx.R)) +
-		math.Abs(float64(settledPx.G)-float64(bgPx.G)) +
-		math.Abs(float64(settledPx.B)-float64(bgPx.B))
+	pixelDiff := func(px color.RGBA) float64 {
+		return math.Abs(float64(px.R)-float64(bgPx.R)) +
+			math.Abs(float64(px.G)-float64(bgPx.G)) +
+			math.Abs(float64(px.B)-float64(bgPx.B))
+	}
+	fullDiff := pixelDiff(settledPx)
 	if fullDiff < 120 {
 		t.Fatalf("settled preview pixel %v too close to background %v", settledPx, bgPx)
 	}
 
-	// Leave rail and cross the 80ms grace period to enter previewFading (110ms EaseIn).
+	// Leave rail and advance past the 80ms grace period (Advance(68ms) + final 16ms Frame = 84ms)
+	// so previewFading (110ms EaseIn) has just started (~4ms elapsed).
 	h.MoveTo(ui.Point{X: 460, Y: 240})
-	h.Advance(84 * time.Millisecond)
+	h.Advance(68 * time.Millisecond)
 
-	// Measure restyles during the exit frames and painted opacity near 102ms of the 110ms exit.
+	// Measure restyles across 60fps fade frames, sampling mid-fade (~52ms) and near-end (~100ms)
+	// so both an immediate vanish (skipping fade) and a stalled spring are caught.
 	before := h.Stats()
-	for range 12 {
-		h.Advance(8 * time.Millisecond) // 96ms into 110ms fade (total 100ms past 80ms grace)
+	for range 3 {
+		h.Frame() // +48ms -> ~52ms into 110ms EaseIn fade
+	}
+	midPx := h.Image().RGBAAt(sx, sy)
+	midRatio := pixelDiff(midPx) / fullDiff
+	if midRatio <= 0.25 || midRatio >= 0.92 {
+		t.Fatalf("preview mid-fade opacity = %.0f%% (px=%v settled=%v bg=%v), want in (25%%, 92%%)", midRatio*100, midPx, settledPx, bgPx)
+	}
+
+	for range 3 {
+		h.Frame() // +48ms -> ~100ms into 110ms EaseIn fade
 	}
 	after := h.Stats()
 	if restyles := after.Restyled - before.Restyled; restyles > 1 {
@@ -538,18 +554,20 @@ func TestRailPreviewExitFadesSmoothlyWithoutRestyle(t *testing.T) {
 	}
 
 	nearEndPx := h.Image().RGBAAt(sx, sy)
-	nearEndDiff := math.Abs(float64(nearEndPx.R)-float64(bgPx.R)) +
-		math.Abs(float64(nearEndPx.G)-float64(bgPx.G)) +
-		math.Abs(float64(nearEndPx.B)-float64(bgPx.B))
-	ratio := nearEndDiff / fullDiff
-	if ratio > 0.30 {
-		t.Fatalf("preview near end of 110ms fade still %.0f%% opaque (px=%v settled=%v bg=%v)", ratio*100, nearEndPx, settledPx, bgPx)
+	nearEndRatio := pixelDiff(nearEndPx) / fullDiff
+	if nearEndRatio >= midRatio || nearEndRatio > 0.30 {
+		t.Fatalf("preview near end of 110ms fade = %.0f%% (mid=%.0f%% px=%v settled=%v bg=%v), want < mid and <= 30%%", nearEndRatio*100, midRatio*100, nearEndPx, settledPx, bgPx)
 	}
 
-	// Finish fade and confirm clean unmount.
-	h.Advance(40 * time.Millisecond)
+	// Finish fade (+32ms -> ~132ms > 110ms) and confirm clean unmount visually and in accessibility.
+	for range 2 {
+		h.Frame()
+	}
 	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatal("preview tooltip still present after exit completed")
+	}
+	if endRatio := pixelDiff(h.Image().RGBAAt(sx, sy)) / fullDiff; endRatio > 0.02 {
+		t.Fatalf("preview pixels remained visible after exit completed: %.0f%%", endRatio*100)
 	}
 }
 
@@ -921,33 +939,187 @@ func TestDirectoryListUsesScopedThemeFocusRing(t *testing.T) {
 }
 
 func TestRailAsyncAvailableHeightFirstResolveStepsPreview(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		release := make(chan struct{})
-		entries := railTurns(12)
-		var state messagenav.State
-		h := testkit.New(t, func() {
-			avail := ui.NewAsync(nil, func(ctx context.Context, _ struct{}) (float32, error) {
-				select {
-				case <-ctx.Done():
-					return 0, ctx.Err()
-				case <-release:
-					return 48, nil
-				}
-			})
-			messagenav.Rail(&state, entries, messagenav.Options{
-				Height:          160,
-				AvailableHeight: avail.Get,
-			})
-		}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
-		h.Frame()
-		close(release)
-		synctest.Wait()
-		h.Frame()
-		nav := h.MustAccessByRole(ui.RoleNavigation, "")
-		if nav.Bounds.H != 48 {
-			t.Fatalf("rail height after async AvailableHeight resolved = %g, want 48", nav.Bounds.H)
-		}
+	t.Run("resolves-height", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			entries := railTurns(12)
+			var state messagenav.State
+			h := testkit.New(t, func() {
+				avail := ui.NewAsync(nil, func(ctx context.Context, _ struct{}) (float32, error) {
+					select {
+					case <-ctx.Done():
+						return 0, ctx.Err()
+					case <-release:
+						return 48, nil
+					}
+				})
+				messagenav.Rail(&state, entries, messagenav.Options{
+					Height:          160,
+					AvailableHeight: avail.Get,
+				})
+			}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
+			h.Frame()
+			close(release)
+			synctest.Wait()
+			h.Frame()
+			nav := h.MustAccessByRole(ui.RoleNavigation, "")
+			if nav.Bounds.H != 48 {
+				t.Fatalf("rail height after async AvailableHeight resolved = %g, want 48", nav.Bounds.H)
+			}
+		})
 	})
+
+	t.Run("first-resolve-steps-preview", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			entries := []messagenav.Entry{
+				{ID: "t0", Label: "Turn 0", Detail: "First preview body"},
+				{ID: "t1", Label: "Turn 1", Detail: "Second preview body"},
+				{ID: "t2", Label: "Turn 2", Detail: "Third preview body"},
+				{ID: "t3", Label: "Turn 3", Detail: "Fourth preview body"},
+			}
+			var state messagenav.State
+			h := testkit.New(t, func() {
+				avail := ui.NewAsync(nil, func(ctx context.Context, _ struct{}) (float32, error) {
+					select {
+					case <-ctx.Done():
+						return 0, ctx.Err()
+					case <-release:
+						return 48, nil
+					}
+				})
+				// Override outer width/height so root.Size().Height stays constant across
+				// resolution and only the rail environment watcher can step the preview.
+				messagenav.Rail(&state, entries, messagenav.Options{
+					Height:          160,
+					AvailableHeight: avail.Get,
+				}).Style(s.Width(36), s.Height(160))
+			}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			// Focus rail list and inspect a visible row via keyboard while AvailableHeight is pending.
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyDown)
+			h.Frame()
+			if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
+				t.Fatal("preview opened before async AvailableHeight resolved")
+			}
+
+			// Resolve AvailableHeight without any further user input; preview must step open.
+			close(release)
+			synctest.Wait()
+			h.Frame()
+			if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok {
+				t.Fatalf("preview did not open after async AvailableHeight resolved; texts=%v", h.Texts())
+			}
+			if !h.HasText("First preview body") && !h.HasText("Second preview body") {
+				t.Fatalf("unexpected preview content after resolve: texts=%v", h.Texts())
+			}
+		})
+	})
+}
+
+func TestEmptyIDInspectedCursorSurvivesSourceUpdate(t *testing.T) {
+	entries := ui.NewSignalFunc([]messagenav.Entry{
+		{ID: "", Label: "Root"},
+		{ID: "n1", Label: "Next"},
+	}, nil)
+	var state messagenav.State
+	var navigated []string
+	h := testkit.New(t, func() {
+		messagenav.Directory(&state, entries, messagenav.DirectoryOptions{
+			Options: messagenav.Options{
+				Height:   200,
+				ActiveID: prop.Str("n1"),
+				OnNavigate: func(id string) {
+					navigated = append(navigated, id)
+				},
+			},
+		})
+	}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
+
+	// Focus the list (starts on active "n1" with no inspected target yet), hold a
+	// pointer press so watchKeys targets row 0 ("") without immediately invoking
+	// chooseCursor, then cancel the pointer release outside the row.
+	h.Key(0, ui.KeyTab)
+	pt := h.MustFind("Root").Center()
+	h.Press(pt, 0)
+	h.Key(0, ui.KeyUp)
+	h.Release(ui.Point{X: 315, Y: 235})
+	h.Frame()
+
+	// Append a new entry; Inspect must preserve the inspected empty-ID cursor
+	// rather than resetting Cursor back to ActiveID ("n1").
+	entries.Set([]messagenav.Entry{
+		{ID: "", Label: "Root"},
+		{ID: "n1", Label: "Next"},
+		{ID: "n2", Label: "Later"},
+	})
+	h.Frame()
+
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+
+	if len(navigated) != 1 || navigated[0] != "" {
+		t.Fatalf("navigated = %#v, want [\"\"]", navigated)
+	}
+}
+
+func TestRailEmptyIDHoverEscapeAndClick(t *testing.T) {
+	entries := []messagenav.Entry{
+		{ID: "", Label: "Root", Detail: "Root preview detail"},
+		{ID: "n1", Label: "Next", Detail: "Next preview detail"},
+	}
+	var state messagenav.State
+	var navigated []string
+	h := testkit.New(t, func() {
+		messagenav.Rail(&state, entries, messagenav.Options{
+			Height: 160,
+			OnNavigate: func(id string) {
+				navigated = append(navigated, id)
+			},
+		})
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
+
+	rootPt := h.MustFind("Root").Center()
+	nextPt := h.MustFind("Next").Center()
+
+	// Hovering the empty-ID row opens its preview after the dwell delay.
+	h.MoveTo(rootPt)
+	h.Advance(260 * time.Millisecond)
+	if !h.HasText("Root preview detail") {
+		t.Fatalf("expected empty-ID preview detail, texts=%v", h.Texts())
+	}
+
+	// Clicking the empty-ID row navigates and keeps hover preview suppressed
+	// while the pointer stays on the same row.
+	h.ClickAt(rootPt)
+	h.Advance(260 * time.Millisecond)
+	if len(navigated) != 1 || navigated[0] != "" {
+		t.Fatalf("navigated = %#v, want [\"\"]", navigated)
+	}
+	if h.HasText("Root preview detail") {
+		t.Fatalf("empty-ID preview reopened while still hovered after click")
+	}
+
+	// Moving to another row clears dismissal and opens its preview.
+	h.MoveTo(nextPt)
+	h.Advance(260 * time.Millisecond)
+	if !h.HasText("Next preview detail") {
+		t.Fatalf("expected next row preview after moving off dismissed empty ID, texts=%v", h.Texts())
+	}
+
+	// Returning to empty ID reopens preview, and Escape suppresses it while hovered.
+	h.MoveTo(rootPt)
+	h.Advance(260 * time.Millisecond)
+	if !h.HasText("Root preview detail") {
+		t.Fatalf("expected empty-ID preview on re-hover, texts=%v", h.Texts())
+	}
+	h.Key(0, ui.KeyEscape)
+	h.Advance(260 * time.Millisecond)
+	if h.HasText("Root preview detail") {
+		t.Fatalf("Escape did not suppress empty-ID preview while still hovered")
+	}
 }
 
 func BenchmarkRailPreviewExitFrames(b *testing.B) {
