@@ -80,6 +80,7 @@ func (v *viewer) observeHunk(el ui.Element, a *editor.DiffHunkActions) {
 }
 
 func (v *viewer) hunkBar() {
+	dir := mount.WatchDirection(v.c, v.stage)
 	h := &v.hunk
 	h.target = ui.NewSignal[*editor.DiffHunkActions](nil)
 	h.geometry = ui.NewSignalFunc(&diffviewercore.HunkBarGeometry{}, sameHunkBarGeometry)
@@ -165,8 +166,9 @@ func (v *viewer) hunkBar() {
 			idx, inside := -1, false
 			if stats.Count > 0 && !stats.Comparing {
 				idx, inside = d.CurrentHunk()
-				if inside {
-					v.highlight(p, v.codeViewport(r), idx)
+				if inside && v.input.Valid() {
+					r.H = min(r.H, v.input.LayoutBounds().H)
+					v.highlight(p, v.codeViewport(r), idx, dir.Peek() == ui.RightToLeft)
 				}
 			}
 			nav := diffviewercore.ComputeHunkNav(true, stats.Comparing, stats.Count, idx, inside)
@@ -261,13 +263,13 @@ func (v *viewer) defaultHunk(bar ui.Element, a *editor.DiffHunkActions) {
 	})
 }
 
-func (v *viewer) highlight(p *ui.Painter, r ui.Rect, idx int) {
+func (v *viewer) highlight(p *ui.Painter, r ui.Rect, idx int, rtl bool) {
 	d := v.d
 	if idx < 0 || idx >= len(v.stats.Hunks) {
 		return
 	}
 	hk := v.stats.Hunks[idx]
-	rtl := ui.Untrack(func() bool { return v.c.Direction() == ui.RightToLeft })
+
 	tok := theme.TokensPtrFor(p.Theme())
 	paint := func(rect ui.Rect, top, bottom float64) {
 		hl, ok := diffviewercore.ComputeActiveHunkHighlight(top, bottom, d.ScrollY(), toCoreRect(rect), rtl)
