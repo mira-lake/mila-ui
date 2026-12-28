@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -58,12 +57,13 @@ func (t *saveTimer) schedule(c *ui.Context, delay time.Duration, fn func()) {
 // pause/cancel semantics between Panel and View.
 type savePipeline struct {
 	updates      *panelchrome.Updates
-	queue        *saveQueue
+	queue        *saveSession
 	nextID       uint64
-	paths        map[string]*saveQueue
+	paths        map[string]*saveSession
 	view         bool
 	source       func(docSyncKey) (*Document, bool)
-	onSaved      func(string, *saveAttempt)
+	onSaved      func(string, func() string)
+	canAutoSave  func() bool
 	gate         *overlay.AvailabilityGate
 	timer        saveTimer
 	target       docSyncKey
@@ -79,7 +79,7 @@ func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelch
 		if p.gate == gate {
 			p.gate = nil
 			p.releaseDetached()
-			p.onSaved = nil
+			p.onSaved, p.canAutoSave = nil, nil
 		}
 	})
 }
@@ -185,7 +185,13 @@ func syncMarkdownBaseline(md *markdowneditor.State) bool {
 // edit or an active composition. Check before replacing a document from
 // outside Panel, including while the panel is unmounted.
 func (s *State) HasUnsavedChanges(path string) bool {
-	if s == nil || s.lastDocKind == KindAuto || s.lastDocPath != path {
+	if s == nil {
+		return false
+	}
+	if q := s.save.paths[path]; q != nil && (q != s.save.queue || q.buffer != nil) {
+		return q.dirty()
+	}
+	if s.lastDocKind == KindAuto || s.lastDocPath != path {
 		return false
 	}
 	return s.composing() || s.hasCodeSynced && s.codeDirty() ||
@@ -225,30 +231,6 @@ func sourceMarkdown(before editor.Snapshot) string {
 	b.Grow(before.Len())
 	_, _ = before.WriteTo(&b)
 	return b.String()
-}
-
-// A receipt moves the baseline even when the user has undone the submitted
-// edit. Report the latest committed text, excluding provisional input.
-func (s *State) draftAfterSave(saved saveAttempt) func() string {
-	before, marked := s.beforeComposition()
-	if s.hasMDSynced {
-		var text string
-		if marked {
-			text = sourceMarkdown(before)
-		} else {
-			text = s.Markdown.Markdown()
-		}
-		if text != saved.markdown {
-			return func() string { return text }
-		}
-	} else if marked {
-		if !codechrome.SnapshotsEqual(before, saved.code) {
-			return before.String
-		}
-	} else if s.codeDirty() {
-		return s.Code.Buffer.Snapshot().String
-	}
-	return nil
 }
 
 func (s *State) cancelAutoSave() {
@@ -295,6 +277,14 @@ func (s *ViewState) inputPending() bool {
 func (s *ViewState) saveDocument(o *ViewOptions, key docSyncKey) {
 	if (key.kind == KindMarkdown || s.Code.Buffer != nil) && !s.inputPending() && s.ownsDocument(o, key) {
 		s.save.submit(key, o.OnSave)
+	}
+}
+
+func (s *ViewState) waitForDocument() {
+	if s.save.activeTarget() && ui.Untrack(func() bool { return s.HasUnsavedChanges() }) {
+		s.pauseAutoSave()
+	} else {
+		s.cancelAutoSave()
 	}
 }
 

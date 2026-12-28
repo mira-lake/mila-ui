@@ -1,0 +1,167 @@
+package filepanel
+
+import (
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+)
+
+// A path keeps its queue and document until it is both clean and idle.
+// Only the selected path uses the mounted editor. Code keeps its native
+// buffer and undo stack. Markdown restores committed text and its baseline.
+type saveSession struct {
+	saveQueue
+	editor   *saveEditor
+	buffer   *editor.Buffer
+	markdown *markdownDraft
+}
+
+type markdownDraft struct{ text, saved string }
+
+func (q *saveSession) capture() saveAttempt {
+	if q.markdown != nil {
+		return saveAttempt{markdown: q.markdown.text}
+	}
+	if q.buffer != nil {
+		return saveAttempt{source: q.buffer, code: q.buffer.Snapshot()}
+	}
+	return q.editor.capture(q.key.kind)
+}
+
+func (a saveAttempt) reader(kind Kind) func() string {
+	if kind == KindMarkdown {
+		text := a.markdown
+		return func() string { return text }
+	}
+	return a.code.String
+}
+
+func (q *saveSession) dirty() bool {
+	if q.markdown != nil {
+		return q.markdown.text != q.markdown.saved
+	}
+	if q.buffer != nil {
+		return q.buffer.Modified()
+	}
+	if q.editor == nil {
+		return false
+	}
+	return readers.UntrackValue(func() bool {
+		dirty, _ := q.editor.status(q.key.kind)
+		return dirty
+	})
+}
+
+func (q *saveSession) composing() bool {
+	return readers.UntrackValue(func() bool {
+		_, composing := q.editor.status(q.key.kind)
+		return composing
+	})
+}
+
+func (q *saveSession) markSaved(a *saveAttempt) {
+	if q.key.kind != KindMarkdown {
+		a.source.MarkSavedAt(a.code)
+		return
+	}
+	if q.markdown != nil {
+		q.markdown.saved = a.markdown
+		return
+	}
+	md := q.editor.md
+	if !md.Composing() && md.Markdown() == a.markdown {
+		md.MarkSaved()
+		return
+	}
+	if md.Mode() == markdowneditor.ModeSource {
+		if b := md.SourceState().Buffer; b != nil {
+			// After a remount only the submitted text remains.
+			snapshot := a.code
+			if a.source != b {
+				snapshot = editor.NewBuffer(a.markdown).Snapshot()
+			}
+			b.MarkSavedAt(snapshot)
+		}
+	}
+	codechrome.SavedMarkdown(md).Set(a.markdown)
+}
+
+func (p *savePipeline) retire(q *saveSession) {
+	if p.queue == q {
+		p.queue = nil
+		p.cancelAutoSave()
+	}
+	if p.paths[q.key.path] == q {
+		delete(p.paths, q.key.path)
+	}
+	q.flight = nil
+	q.buffer, q.markdown, q.editor = nil, nil, nil
+}
+
+func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
+	q := p.paths[key.path]
+	if q != nil && q.key.kind != key.kind {
+		p.retire(q)
+		q = nil
+	}
+	if q == nil {
+		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}}
+		if !p.view {
+			if p.paths == nil {
+				p.paths = make(map[string]*saveSession)
+			}
+			p.paths[key.path] = q
+		}
+	} else {
+		if q.flight != nil && q.hasDocument() && !q.submittedSession() {
+			q.observe(doc, false)
+		} else {
+			q.key = key
+			if q.external(doc) {
+				q.adopt(doc)
+			}
+			if q.flight != nil {
+				q.flight.latest = nil
+			}
+		}
+	}
+	q.editor = &e
+	p.queue = q
+}
+
+func (q *saveSession) hasDocument() bool {
+	return q.buffer != nil || q.markdown != nil || q.editor.available(q.key.kind)
+}
+
+func (q *saveSession) submittedSession() bool {
+	a := q.capture()
+	return q.flight.same(q.key.kind, &a)
+}
+
+func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
+	p := &s.save
+	q := p.queue
+	p.cancelAutoSave()
+	if q.key.kind == KindMarkdown {
+		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
+		s.discardPreedit()
+		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
+		if f := q.flight; f != nil {
+			f.saveAttempt = saveAttempt{markdown: f.markdown}
+		}
+	} else if s.hasCodeSynced && s.Code.Buffer != nil {
+		s.discardPreedit()
+		q.buffer = s.Code.Buffer
+	}
+	p.queue, q.editor = nil, nil
+	if q.flight != nil {
+		q.flight.queued = flush && q.hasDocument() && !q.submittedSession()
+		return
+	}
+	if !q.dirty() {
+		p.retire(q)
+	} else if flush && !q.failed {
+		p.start(q, q.capture(), send)
+	}
+}

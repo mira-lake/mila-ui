@@ -1,6 +1,7 @@
 package filepanel
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,7 +14,7 @@ func TestPendingSaveComparisonAllocations(t *testing.T) {
 	var s State
 	b := editor.NewBuffer(strings.Repeat("source\n", 8192))
 	s.Code.Buffer = b
-	s.save.queue = &saveQueue{key: docSyncKey{kind: KindCode}, flight: &saveFlight{saveAttempt: saveAttempt{code: b.Snapshot()}}}
+	s.save.queue = &saveSession{saveQueue: saveQueue{key: docSyncKey{kind: KindCode}, flight: &saveFlight{saveAttempt: saveAttempt{code: b.Snapshot()}}}}
 	b.Edit(editor.Edit{Start: 10, End: 11, Text: "X"})
 	b.Edit(editor.Edit{Start: 10, End: 11, Text: "r"})
 	if n := testing.AllocsPerRun(20, func() {
@@ -51,7 +52,8 @@ func TestSavedCompositionComparisonAllocations(t *testing.T) {
 		t.Fatal("expected a marked edit")
 	}
 	if n := testing.AllocsPerRun(20, func() {
-		if s.draftAfterSave(saved) != nil {
+		a := s.saveEditor().capture(KindCode)
+		if !a.same(KindCode, &saved) {
 			t.Fatal("provisional edit became a draft")
 		}
 	}); n != 0 {
@@ -67,5 +69,37 @@ func TestSaveSubmissionAfterReset(t *testing.T) {
 		key := docSyncKey{path: "doc", revision: "1", kind: kind}
 		s.Reset()
 		s.saveDocument(key, func(req SaveRequest, _ func(string, error)) { t.Errorf("retired editor issued %+v", req) })
+	}
+}
+
+func TestRetainedSessionCount(t *testing.T) {
+	ui.TakeTurn(t)
+	var s State
+	data := ui.NewSignal(&Data{Document: &Document{Path: "dirty.go", Revision: "1", Draft: new("draft")}})
+	var done func(string, error)
+	opts := Options{Width: 760, Prefs: &Prefs{TreeClosed: true}, OnSave: func(req SaveRequest, complete func(string, error)) { done = complete }}
+	tt := ui.NewTester(func() { Panel(&s, data, opts) }, 760, 560)
+	defer tt.Close()
+	tt.Frame()
+	selectDoc := func(d *Document) { data.Set(&Data{Document: d}); tt.Frame() }
+	selectDoc(&Document{Path: "writing.go", Revision: "1", Draft: new("in flight")})
+	s.saveDocument(s.codeSyncedKey, opts.OnSave)
+	for i := 0; i < 128; i++ {
+		selectDoc(&Document{Path: strconv.Itoa(i) + ".go", Revision: "1", Content: "clean"})
+		if n := len(s.save.paths); n != 3 {
+			t.Fatalf("after file %d retained %d paths, want active, dirty and in-flight", i, n)
+		}
+	}
+	selectDoc(nil)
+	done("2", nil)
+	if len(s.save.paths) != 1 || s.save.paths["dirty.go"] == nil {
+		t.Fatal("did not release settled sessions")
+	}
+	selectDoc(&Document{Path: "dirty.go", Revision: "1"})
+	s.saveDocument(s.codeSyncedKey, opts.OnSave)
+	done("2", nil)
+	selectDoc(nil)
+	if len(s.save.paths) != 0 {
+		t.Fatal("clean sessions remained after closing all tabs")
 	}
 }

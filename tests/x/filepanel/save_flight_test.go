@@ -317,6 +317,13 @@ func TestQueuedSaveLeavesDuringComposition(t *testing.T) {
 			w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "other.go", Revision: "1"}})
 			w.Frame()
 			w.replies[0]("2", nil)
+			w.expectWrites(t, 1, "1", "B")
+			w.selectDocument(w.doc.Peek())
+			if w.panelText(path) != "BC" || !w.panel.HasUnsavedChanges(path) {
+				t.Fatal("manual save must retain committed text without sending it")
+			}
+			clickEditorBody(t, w.Tester, path)
+			w.save()
 			w.expectWrites(t, 2, "2", "BC")
 		})
 	}

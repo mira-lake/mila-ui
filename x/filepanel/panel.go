@@ -127,14 +127,9 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		}
 		return d.Document, key.matchesDocument(d.Document)
 	})
-	if o.OnDraftChange != nil {
-		state.save.onSaved = func(path string, saved *saveAttempt) {
-			if saved == nil {
-				o.OnDraftChange(path, nil)
-				return
-			}
-			o.OnDraftChange(path, state.draftAfterSave(*saved))
-		}
+	state.save.onSaved = o.OnDraftChange
+	state.save.canAutoSave = func() bool {
+		return prefs.AutoSave && !readers.PeekBool(o.ReadOnly) && !gate.Peek().Hidden
 	}
 	ui.OnCleanup(func() {
 		if state.rootHandle == root {
@@ -732,15 +727,6 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 	if !showCode || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision || state.codeSyncedKey.kind != kind {
 		retireEditor(state.codeHandle)
-	}
-	if doc.ready() && (showCode || kind == KindMarkdown) && q != nil && q.pending != nil {
-		restored := *doc
-		text := q.pending.text(kind)
-		restored.Draft = &text
-		doc = &restored
-		q.pending = nil
-		q.editor.edited = true
-		q.flight.queued = true
 	}
 	syncFilesDocument(state, data.RootPath, doc, kind, showCode)
 	readOnly := readOnlyOpt || (data.Document != nil && data.Document.ReadOnly)

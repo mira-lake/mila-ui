@@ -163,8 +163,9 @@ type Data struct {
 
 // State retains caller-owned interactive state for one mounted Panel.
 // Its zero value is ready to use; keep one instance per mounted panel and
-// window, and call Reset to clear transient overlays, pending timers, and view
-// handles while keeping the state reusable. Do not copy after first use.
+// window. Changing tabs retains dirty or saving documents, including code
+// undo history. Markdown restores text without undo history. Reset clears
+// these sessions, overlays, timers, and view handles. Do not copy after use.
 type State struct {
 	updates        panelchrome.Updates
 	documentRoot   string
@@ -334,10 +335,9 @@ type Options struct {
 	// OnDraftChange reports the draft after each edit and acknowledged save.
 	// Keep the latest reader per path to restore work with Document.Draft.
 	// The reader retains that snapshot even after switching files. A nil
-	// reader means the text matches the saved version. A final successful
-	// write after switching files also sends nil for the original path.
-	// Release the reader on nil or close. Leave OnChange unset to avoid copying the entire code
-	// buffer on each edit.
+	// reader means the committed text matches the saved version, even
+	// after a tab switch. Release the reader on nil or close. Leave
+	// OnChange unset to avoid copying the entire code buffer on each edit.
 	OnDraftChange func(path string, read func() string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
@@ -351,8 +351,9 @@ type Options struct {
 	// usual auto-save delay. Publish snapshots before or after complete.
 	// Recent versions are ignored as echoes. Use fresh identifiers even
 	// for rollbacks. Do not use content hashes.
-	// A pending auto-save follows its path across tab switches. A new
-	// external revision reloads the Panel once the active write completes.
+	// After a tab switch only enabled auto-save can send a follow-up
+	// while the panel is writable and visible. Otherwise the draft stays
+	// in State. An external revision reloads the Panel document.
 	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnReadDir forwards lazy directory expansion requests from the embedded FileTree.
 	OnReadDir func(filetree.FileTreeRead)
@@ -381,14 +382,9 @@ func (s *State) RevealActive(highlight bool) {
 	s.revealActiveFn(highlight)
 }
 
-// retireRoot discards document, tree, overlay, and pending save state when
-// switching workspace roots while keeping live mounted panel handles intact.
-func (s *State) retireRoot() {
-	if s == nil {
-		return
-	}
+func (s *State) discardPreedit() {
 	if s.composing() {
-		s.ime.DiscardComposition(func(buf *editor.Buffer) {
+		s.discardComposition(func(buf *editor.Buffer) {
 			// Keep the source editor's observed version in step with Undo.
 			// A reset must not report the discarded mark as a user edit.
 			if s.hasMDSynced && s.Markdown.SourceState().Buffer == buf &&
@@ -402,6 +398,15 @@ func (s *State) retireRoot() {
 			s.syncMarkdownBaseline()
 		}
 	}
+}
+
+// retireRoot discards document, tree, overlay, and pending save state when
+// switching workspace roots while keeping live mounted panel handles intact.
+func (s *State) retireRoot() {
+	if s == nil {
+		return
+	}
+	s.discardPreedit()
 	s.save.queue, s.save.paths = nil, nil
 	s.save.releaseDetached()
 	s.Tree.CancelReads()
@@ -606,7 +611,13 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 	if kind == KindMarkdown {
 		if !state.hasMDSynced || state.mdSyncedKey != key {
 			state.clearComposition()
-			doc.loadMarkdown(&state.Markdown)
+			if q := state.save.queue; q != nil && q.markdown != nil {
+				draft := q.markdown
+				q.markdown = nil
+				readers.Untrack(func() { state.Markdown.RestoreDraft(draft.saved, draft.text) })
+			} else {
+				doc.loadMarkdown(&state.Markdown)
+			}
 			state.mdSyncedKey = key
 			state.hasMDSynced = true
 			state.mdLoadGen++
@@ -661,7 +672,12 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	if state.hasCodeSynced && state.codeSyncedKey == key && state.Code.Buffer != nil {
 		return
 	}
-	buf := doc.newCodeBuffer()
+	var buf *editor.Buffer
+	if q := state.save.queue; q != nil && q.buffer != nil {
+		buf, q.buffer = q.buffer, nil
+	} else {
+		buf = doc.newCodeBuffer()
+	}
 	state.Code.Buffer = buf
 	state.codeSyncedKey = key
 	state.hasCodeSynced = true

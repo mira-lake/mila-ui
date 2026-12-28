@@ -134,6 +134,9 @@ func TestPanelReturnOrder(t *testing.T) {
 						}
 						w.selectDocument(&filepanel.Document{Path: path, Revision: host.rev, Content: host.text})
 						want := host.text
+						if !done && host.mode == "same" {
+							want = "B"
+						}
 						if edit {
 							clickEditorBody(t, w.Tester, path)
 							want += "X"
@@ -193,7 +196,7 @@ func TestPanelCloseLastTab(t *testing.T) {
 			}
 			w.selectDocument(&filepanel.Document{Path: "doc.go", Revision: "1", Draft: new("B")})
 			w.Advance(time.Second)
-			if mode == "failed-away" {
+			if mode != "confirmed" {
 				w.expectWrites(t, 1, "1", "B")
 				clickEditorBody(t, w.Tester, "doc.go")
 				w.replace("C")

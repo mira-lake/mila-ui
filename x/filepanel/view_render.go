@@ -700,7 +700,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	state.reveal.syncDocument(cmp.Or(o.ScopeKey, rootPath), doc, &state.Markdown)
 	if !ready {
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
-		state.cancelAutoSave()
+		state.waitForDocument()
 		retireEditor(state.codeHandle)
 		state.Markdown.Dismiss()
 		if state.previewKey.active {

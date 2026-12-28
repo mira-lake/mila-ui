@@ -677,7 +677,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	reconcileCurrent := func() {
 		d := panelchrome.PeekPtr(doc)
 		if !d.ready() {
-			state.cancelAutoSave()
+			state.waitForDocument()
 			return
 		}
 		kind := resolveDocumentKind(d)
