@@ -85,24 +85,22 @@ func renderInputDialog(h *binding, onDismiss func()) {
 }
 
 // Track only structural breadcrumb inputs so selection, places, header copy,
-// and toolbar states never remount the breadcrumb bar.
+// loading status, and toolbar states never remount the breadcrumb bar.
 func browserNavigation(h *binding) ui.Reader[*view] {
 	type navigation struct {
 		dir, home string
 		style     pathcore.Style
-		status    pathcore.LoadStatus
 		direction ui.Direction
-		disabled  bool
 	}
 	var last navigation
 	var previous *view
 	return ui.NewMemo(func() *view {
 		v := h.view.Get()
 		next := navigation{
-			dir: v.sess.parts.Dir, home: v.homePath,
-			style: v.sess.style, status: h.state.dir.Status,
-			direction: h.c.Direction(),
-			disabled:  v.disabled,
+			dir:       v.sess.parts.Dir,
+			home:      v.homePath,
+			style:     v.sess.style,
+			direction: h.gate.dir.Get(),
 		}
 		if previous != nil && next == last {
 			return previous
@@ -204,7 +202,13 @@ func renderBrowserTitleRow(h *binding, onDismiss func(), kind listingKind, narro
 			if kind == browserList {
 				ui.Icon(icons.FolderOpen()).Style(
 					s.Size(20),
-					s.TextColor(func() s.Color { return tokens.Get().Accent.Blue.Text }),
+					s.TextColor(func() s.Color {
+						tok := tokens.Get()
+						if h.view.Get().disabled {
+							return tok.Disabled.Icon
+						}
+						return tok.Accent.Blue.Text
+					}),
 					s.Shrink(0),
 				).AccessHidden(true)
 			}
