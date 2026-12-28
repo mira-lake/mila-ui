@@ -54,20 +54,8 @@ func TestTranslationActionTargets(t *testing.T) {
 					if gap < -1 || gap > 1 || toggleBox.W != copyBox.W || toggleBox.Y != copyBox.Y || toggleBox.H != copyBox.H {
 						t.Fatalf("expected matching icons at the trailing edge, got copy %v, translation %v, gap %v", copyBox, toggleBox, gap)
 					}
-					for _, target := range []struct {
-						name string
-						box  ui.Rect
-					}{{copyLabel, copyBox}, {toggle, toggleBox}} {
-						tt.MoveTo(target.box.Center())
-						tt.Advance(time.Second)
-						tip := translationActionBounds(t, tt, ui.RoleTooltip, target.name)
-						if tip.Empty() || tip.Y < target.box.Y+target.box.H {
-							t.Fatalf("%q tip %v should sit below %v", target.name, tip, target.box)
-						}
-					}
 				}
 				point := toggleBox.Center()
-				copyPoint := copyBox.Center()
 				click := func(p ui.Point) {
 					tt.MoveTo(p)
 					tt.Advance(time.Second)
@@ -75,11 +63,24 @@ func TestTranslationActionTargets(t *testing.T) {
 					tt.Advance(time.Second)
 				}
 				for _, orig := range []bool{true, false} {
+					// A visible copy receipt can still occupy space on the second pass.
+					if row == "reply" {
+						label := i18n.TextFor(tc.locale, "translationShowOriginal", nil)
+						if !orig {
+							label = i18n.TextFor(tc.locale, "translationShowTranslated", nil)
+						}
+						box := translationActionBounds(t, tt, ui.RoleToggleButton, label)
+						point = box.Center()
+						if tc.dir == ui.LeftToRight {
+							point.X = box.X + toggleBox.W/2
+						} else {
+							point.X = box.X + box.W - toggleBox.W/2
+						}
+					}
 					click(point)
-					// Text can reflow vertically between versions. Keep the original icon
-					// columns and approach copy from the new position of the toggle.
+					// Text can reflow vertically between versions. Approach the
+					// visible copy icon from the anchored translation icon.
 					point.Y = translationActionBounds(t, tt, ui.RoleButton, copyLabel).Center().Y
-					copyPoint.Y = point.Y
 					tt.MoveTo(point)
 					tt.Advance(time.Second)
 					want := tr("translationDemoUserNative")
@@ -94,6 +95,14 @@ func TestTranslationActionTargets(t *testing.T) {
 						want = tr(key) + "\n\n```go\nbutton.Button(\"" + tr("translationDemoLiteral") + "\", button.Options{\n\tStyle: button.Style{Variant: button.Danger},\n})\n```"
 					}
 					tt.SetClipboard("")
+					copyAt := translationActionBounds(t, tt, ui.RoleButton, copyLabel)
+					copyPoint := copyAt.Center()
+					if row == "user" {
+						copyPoint.X = copyAt.X + copyBox.W/2
+						if tc.dir == ui.LeftToRight {
+							copyPoint.X = copyAt.X + copyAt.W - copyBox.W/2
+						}
+					}
 					click(copyPoint)
 					if got := tt.Clipboard(); got != want {
 						t.Fatalf("copy at %v after toggle at %v: got %q, want %q (user original=%v, reply=%v)", copyPoint, point, got, want, d.userOriginal.Peek(), d.replyView.Peek())
@@ -125,12 +134,19 @@ func TestTranslationReplyNeighbors(t *testing.T) {
 	}
 	tt.MoveTo(copyPoint)
 	tt.Frame()
+	fork = translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionFork")).Center()
+	if fork.X <= toggle.X {
+		t.Fatalf("copy label did not move its neighbor: %v", fork)
+	}
 	tt.MoveTo(fork)
+	tt.Advance(time.Second)
 	tt.ClickAt(fork)
 	if d.forkCount.Peek() != 1 || tt.Clipboard() != "" {
 		t.Fatalf("copy to fork at %v: forks=%d, clipboard=%q", fork, d.forkCount.Peek(), tt.Clipboard())
 	}
+	toggle = translationActionBounds(t, tt, ui.RoleToggleButton, "Show original").Center()
 	tt.MoveTo(toggle)
+	tt.Advance(time.Second)
 	tt.ClickAt(toggle)
 	if d.forkCount.Peek() != 1 || d.replyView.Peek() != sessioncanvas.TranslationViewOriginal {
 		t.Fatalf("fork to toggle at %v: forks=%d, view=%v", toggle, d.forkCount.Peek(), d.replyView.Peek())

@@ -6,9 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -103,77 +100,6 @@ func verbatimTagForLiteral(text, literal, detail string) []speechbubble.InlineTa
 		Kind:   speechbubble.TagVerbatim,
 		Detail: detail,
 	}}
-}
-
-// The final icon grows toward the reading end, away from Copy and Fork.
-// The reply shares its line with readings. Give its actions at most half
-// the line, independent of the active language or translation state.
-func (d *speechBubbleTranslationDemo) replyTranslationToggle(reply ui.Element) {
-	c := ui.Current()
-	tokens := theme.TokensOf()
-	h := button.Small.Height()
-	showingOriginal := func() bool { return d.replyView.Get() == sessioncanvas.TranslationViewOriginal }
-	original := i18n.Live(c, "translationShowOriginal")
-	translated := i18n.Live(c, "translationShowTranslated")
-	label := func() string {
-		if showingOriginal() {
-			return translated()
-		}
-		return original()
-	}
-	// Match the caption limit in button.ExpandingIconButton.
-	const limit = 200
-	width := ui.NewMemo(func() float32 {
-		tok := tokens.Get()
-		size := buttonface.FontSize(tok, buttonface.Style{Size: button.Small})
-		return buttonface.MeasureLabelWidth(c, tok, label(), size)
-	})
-	size := reply.Size()
-	reserve := func() float32 {
-		return max(h, min(h+limit, size.Get().Width/2-2*(h+theme.SpaceHairline)))
-	}
-	slot := ui.Row().Style(style.Width(reserve), style.MinWidth(h), style.MaxWidth(style.Percent(100)))
-	room := slot.Size()
-	slot.Children(func() {
-		fits := ui.NewMemo(func() bool {
-			space := h + paintutil.NativeSpace(tokens.Get(), 3)
-			return width.Get() <= limit && space+width.Get() <= room.Get().Width
-		})
-		// Keep the icon anchored even beyond the window midpoint. In a tight
-		// slot show the full label in a tooltip instead of clipping it.
-		toggle := speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
-			ShowingOriginal:     showingOriginal,
-			ShowOriginalLabel:   original,
-			ShowTranslatedLabel: translated,
-			OnToggle: func() {
-				if d.replyView.Peek() == sessioncanvas.TranslationViewOriginal {
-					d.replyView.Set(sessioncanvas.TranslationViewTranslated)
-				} else {
-					d.replyView.Set(sessioncanvas.TranslationViewOriginal)
-				}
-			},
-		}).Key("translation-reply-toggle").Style(
-			style.InsetStart(0), style.InsetEnd(style.Auto),
-			style.Reverse(false), style.PaddingStart(0), style.GapX(0),
-			style.Overflow(style.ClipX),
-			style.MaxWidth(func() float32 {
-				if fits.Get() {
-					return room.Get().Width
-				}
-				return h
-			}),
-		)
-		// ExpandingIconButton owns its native tooltip, including labels
-		// above its own limit. Only supply the missing compact caption.
-		hover := ui.NewSignal(false).OwnedWrite()
-		toggle.OnHover(hover.Set)
-		overlay.LabelTip{
-			Dynamic: true,
-			Text:    label,
-			Blocked: func() bool { return fits.Get() || width.Get() > limit },
-			Style:   paintutil.LabelTipStyle(tokens),
-		}.Mount(toggle, hover)
-	})
 }
 
 func (d *speechBubbleTranslationDemo) preview(_ float32) {
@@ -274,17 +200,15 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 				d.clickedTagNote.Set(tag.Label + " · " + tag.Detail)
 			},
 			Actions: func() {
-				tip := ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: theme.SpaceInline}
 				button.CopyButton(liveGallery("bubbleCopy"), userText, button.CopyButtonOptions{
-					Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
-				}).TooltipPlacement(tip).Key("translation-user-copy")
+					Style: button.Style{Variant: button.Quiet, Size: button.Small}, ExpandLabel: true,
+				}).Key("translation-user-copy")
 				speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
-					IconOnly:            true,
 					ShowingOriginal:     d.userOriginal.Get,
 					ShowOriginalLabel:   liveGallery("translationDemoViewSentEN"),
 					ShowTranslatedLabel: liveGallery("translationDemoViewUserNative"),
 					OnToggle:            func() { d.userOriginal.Set(!d.userOriginal.Peek()) },
-				}).TooltipPlacement(tip).Key("translation-user-toggle")
+				}).Key("translation-user-toggle")
 			},
 		}).Key("translation-demo-user-bubble")
 
@@ -320,19 +244,31 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 				HideTranslationAction:   true,
 			}).Key("translation-demo-reply")
 
-			look := button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}
+			look := button.Style{Variant: button.Quiet, Size: button.Small}
 			working.RoundMetrics(
 				func() working.MetricsSnapshot { return d.roundSnapshot(c.Locale()) },
 				func() working.MetricsRef { return translationDemoRoundRef },
 				working.MetricsOptions{
+					// Keep the conversation summary stable. The details panel
+					// retains the full snapshot, including speed and cache hit.
+					IDs: []string{working.MetricIDModel, working.MetricIDThinking, working.MetricIDElapsed, working.MetricIDTotal},
 					Actions: func() {
 						button.CopyButton(liveText(roundMetricsCopy, "ActionCopy"), activeReply, button.CopyButtonOptions{
-							Style: look,
+							Style: look, ExpandLabel: true,
 						}).Key("translation-reply-copy")
-						button.IconButton(liveText(roundMetricsCopy, "ActionFork"), icons.GitFork(), look).Key("translation-reply-fork").OnClick(func() {
+						button.ExpandingIconButton(liveText(roundMetricsCopy, "ActionFork"), icons.GitFork(), look).Key("translation-reply-fork").OnClick(func() {
 							d.forkCount.Set(d.forkCount.Peek() + 1)
 						})
-						d.replyTranslationToggle(reply)
+						speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
+							ShowingOriginal: func() bool { return d.replyView.Get() == sessioncanvas.TranslationViewOriginal },
+							OnToggle: func() {
+								if d.replyView.Peek() == sessioncanvas.TranslationViewOriginal {
+									d.replyView.Set(sessioncanvas.TranslationViewTranslated)
+								} else {
+									d.replyView.Set(sessioncanvas.TranslationViewOriginal)
+								}
+							},
+						}).Key("translation-reply-toggle")
 					},
 				},
 			).Key("translation-demo-round-metrics")

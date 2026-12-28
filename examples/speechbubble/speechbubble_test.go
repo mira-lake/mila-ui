@@ -46,9 +46,13 @@ func TestSpeechBubble06CopyAfterTranslation(t *testing.T) {
 	copyAt.Y = center(ui.RoleButton, "Copy").Y
 	tt.MoveTo(ui.Point{X: toggle.X, Y: copyAt.Y})
 	tt.Advance(time.Second)
-	tt.MoveTo(copyAt)
+	next := center(ui.RoleButton, "Copy")
+	if next.X >= copyAt.X || next.Y != copyAt.Y {
+		t.Fatalf("expected copy to yield toward the start: %v -> %v", copyAt, next)
+	}
+	tt.MoveTo(next)
 	tt.Advance(time.Second)
-	tt.ClickAt(copyAt)
+	tt.ClickAt(next)
 	tt.Advance(time.Second)
 	if !sent.Peek() || tt.Clipboard() != "Update the confirmation dialog primary button label to 确认删除 and add regression tests." {
 		t.Fatalf("copy after translation: sent=%v, clipboard=%q", sent.Peek(), tt.Clipboard())

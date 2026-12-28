@@ -66,6 +66,13 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 				IconOnly: true,
 			},
 		})
+	} else if buttonface.CurrentExpansion() != nil {
+		// In a managed action row the caption participates in layout, so
+		// neighboring controls yield space without losing their hit targets.
+		el = button.ExpandingIconButton(label, icons.Languages(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Small,
+		})
 	} else {
 		// Only the resting icon participates in the footer's width budget.
 		slot := ui.Row().Style(s.Size(button.Small.Height()), s.NoShrink(true), s.ZIndex(1))

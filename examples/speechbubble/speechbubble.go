@@ -214,12 +214,10 @@ func SpeechBubble06(showSentEN *ui.Signal[bool]) {
 			}}
 		},
 		Actions: func() {
-			// Keep adjacent targets separate, even when a tooltip or copy receipt is visible.
 			button.CopyButton("Copy", body, button.CopyButtonOptions{
-				Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
+				Style: button.Style{Variant: button.Quiet, Size: button.Small}, ExpandLabel: true,
 			})
 			speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
-				IconOnly:        true,
 				ShowingOriginal: showSentEN.Get,
 				OnToggle:        func() { showSentEN.Set(!showSentEN.Peek()) },
 			})

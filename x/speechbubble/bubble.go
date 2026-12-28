@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -202,7 +203,7 @@ func Bubble(o Options) ui.Element {
 				column.Group()
 				m.bodyWithAction(c)
 			}
-			m.footer()
+			m.footer(root)
 		})
 	})
 	return root
@@ -350,7 +351,8 @@ func (m *message) plain() {
 	})
 }
 
-func (m *message) footer() {
+func (m *message) footer(root ui.Element) {
+	const captionGap = 8
 	meta := ui.NewMemo(func() string {
 		v := prop.ReadText(m.Metadata)
 		if v == "" && m.queued.Get() {
@@ -359,12 +361,27 @@ func (m *message) footer() {
 		return v
 	})
 	render := func() {
-		ui.Row().Style(s.MinWidth(0), s.Wrap(true), s.Justify(m.align), s.Align(s.Center), s.Gap(8), s.GapY(theme.SpaceMicro)).Children(func() {
-			ui.Text(meta.Get).Style(s.MinWidth(0), theme.Style(func(t *theme.Tokens) s.Attr {
+		ui.Row().Style(s.MinWidth(0), s.Wrap(true), s.Justify(m.align), s.Align(s.Center), s.Gap(captionGap), s.GapY(theme.SpaceMicro)).Children(func() {
+			caption := ui.Text(meta.Get).Style(s.MinWidth(0), theme.Style(func(t *theme.Tokens) s.Attr {
 				return s.Of(s.Font(t.Typography.UIFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted))
 			})).Hidden(func() bool { return meta.Get() == "" })
 			if m.Actions != nil {
-				ui.Row().Style(s.Wrap(true), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(m.Actions)
+				over := ui.NewSignal(false).OwnedWrite()
+				actions := ui.Row().Style(s.Wrap(true), s.MinWidth(0), s.Gap(theme.SpaceMicro)).OnHover(over.Set)
+				container, label := root.Size(), caption.Size()
+				room := func() float32 {
+					w := container.Get().Width
+					if m.maxWidth > 0 {
+						w = min(w, m.maxWidth+m.sideSpace())
+					}
+					if meta.Get() != "" {
+						w -= label.Get().Width + captionGap
+					}
+					return w
+				}
+				buttonface.WithExpansionScope(buttonface.ExpansionRow{
+					TowardStart: m.align == s.End, Width: room, Gap: theme.SpaceMicro, Hovered: over.Get,
+				}, func() { actions.Children(m.Actions) })
 			}
 		})
 	}

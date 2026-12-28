@@ -697,7 +697,7 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		}
 	})
 
-	t.Run("translation label expands outside its fixed slot", func(t *testing.T) {
+	t.Run("translation label fits beside displaced readings", func(t *testing.T) {
 		tt := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(false))
 			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
@@ -899,6 +899,14 @@ func TestRoundMetricsActionWidthFallback(t *testing.T) {
 			}
 
 			enter()
+			if got := reading(); got != base {
+				t.Fatalf("reading moved despite spare room: %v -> %v", base, got)
+			}
+			tt.MoveTo(outside)
+			tt.Advance(2 * theme.DurationNormal)
+			// The same custom action now overlaps the resting reading.
+			wide.Set(base.X + theme.SpaceInline)
+			enter()
 			if got := reading(); got.Y <= base.Y || got.Y < custom.Bounds().Y+custom.Bounds().H {
 				t.Fatalf("wider action %v did not push reading %v below it: %v", custom.Bounds(), base, got)
 			}
@@ -936,5 +944,40 @@ func TestRoundMetricsActionWidthFallback(t *testing.T) {
 			tt.Advance(2 * theme.DurationNormal)
 			assertStopped(t, tt)
 		})
+	}
+}
+
+func TestRoundMetricsRefitsWhileActionHasFocus(t *testing.T) {
+	snap := working.MetricsSnapshot{
+		Terminal: true, Outcome: "Completed",
+		Metrics: []working.Metric{
+			{ID: "model", Label: "Model", Value: "Pro", Known: true},
+			{ID: "elapsed", Label: "Elapsed", Value: "8s", Known: true},
+		},
+	}
+	tt := newWindow(t, func() {
+		working.RoundMetrics(snapOf(snap), nil, working.MetricsOptions{Actions: func() {
+			button.ExpandingIconButton("Inspect response", icons.GitFork(), button.Style{Size: button.Small})
+		}})
+	}, 720, 160)
+	tt.SetLocale("en")
+	tt.Frame()
+	rest := tt.MustFind("Completed")
+	if err := tt.Focus("Inspect response"); err != nil {
+		t.Fatal(err)
+	}
+	for _, width := range []float32{720, 330, 720} {
+		tt.Resize(width, 160)
+		tt.Advance(time.Second)
+		action, ok := tt.AccessByRole(ui.RoleButton, "Inspect response")
+		if !ok || !tt.Focused("Inspect response") || action.Bounds.W <= action.Bounds.H {
+			t.Fatalf("width %g lost expanded action: %+v", width, action)
+		}
+		got := tt.MustFind("Completed")
+		if !action.Bounds.Intersect(got).Empty() || (width == 720 && got != rest) ||
+			(width == 330 && got.Y < action.Bounds.Y+action.Bounds.H) {
+			t.Fatalf("width %g: action %v, reading %v, resting %v", width, action.Bounds, got, rest)
+		}
+		assertStopped(t, tt)
 	}
 }
