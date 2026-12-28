@@ -253,9 +253,16 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 		if trackInFrame && dis != nil {
 			switch ev.Kind {
 			case ui.InputPointerDown:
-				framePressGen = dis.beginFramePress()
+				gen := dis.beginFramePress()
+				// Post a generation-guarded release so presses intercepted before
+				// OnPointer (such as a context menu) never pin pressedInFrame.
+				dis.endFramePress(gen)
 			case ui.InputPointerUp:
-				dis.endFramePress(framePressGen)
+				if framePressGen != 0 {
+					gen := framePressGen
+					framePressGen = 0
+					dis.endFramePress(gen)
+				}
 			}
 		}
 		switch ev.Kind {
@@ -273,6 +280,11 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 		}
 	})
 	el.OnPress(func(down bool) {
+		if !down && trackInFrame && dis != nil && framePressGen != 0 {
+			gen := framePressGen
+			framePressGen = 0
+			dis.endFramePress(gen)
+		}
 		if !down && awaitingRelease {
 			pressCanceled = true
 			primaryDown = false
@@ -286,7 +298,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 			pointerActive = true
 			primaryDown = ev.Button == 0
 			pressCanceled = false
-			if trackInFrame && dis != nil && framePressGen == 0 {
+			if trackInFrame && dis != nil && ev.Button == 0 {
 				framePressGen = dis.beginFramePress()
 			}
 		case ui.PointerCancel:
@@ -531,12 +543,16 @@ func newTreeSnapshotMemo(nodes readers.List[TreeSelectNode]) (*ui.Memo[*treeSnap
 
 const minimalFlushLeadingOutset float32 = 6
 
-func minimalVisualRect(r ui.Rect, flushLeading, rtl bool) ui.Rect {
+func minimalVisualRect(r ui.Rect, winW float32, flushLeading, rtl bool) ui.Rect {
 	if !flushLeading {
 		return r
 	}
 	if rtl {
-		r.W += minimalFlushLeadingOutset
+		outset := minimalFlushLeadingOutset
+		if winW > 0 {
+			outset = min(outset, max(0, winW-(r.X+r.W)))
+		}
+		r.W += outset
 		return r
 	}
 	outset := min(minimalFlushLeadingOutset, max(0, r.X))
@@ -552,6 +568,7 @@ func attachMinimalOutline(
 	readFocused func() bool,
 	dis *pickerDisabled,
 	rtl ui.Reader[bool],
+	winSize ui.Reader[ui.Size],
 ) {
 	canvas, ok := paintutil.PassiveCanvas(host, passiveOutlineStyle)
 	if !ok {
@@ -559,7 +576,7 @@ func attachMinimalOutline(
 	}
 	canvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		disNow := p.Disabled() || dis.Peek()
-		inv := ui.Untrack(func() bool { return ro.isInvalid() })
+		inv := ui.Untrack(func() bool { return ro.isInvalid() }) && !disNow
 		foc := ui.Untrack(readFocused) && !disNow
 		if !inv && !foc {
 			return
@@ -571,11 +588,16 @@ func attachMinimalOutline(
 		}
 		edge = paintutil.Color(p.Theme(), edge)
 		w := max(theme.BorderWidthBase, tok.Focus.Width)
-		p.Border(minimalVisualRect(r, ro.flushLeading, rtl.Peek()), edge, w, tok.Radius.Control)
+		winW := float32(0)
+		if winSize != nil {
+			winW = winSize.Peek().Width
+		}
+		p.Border(minimalVisualRect(r, winW, ro.flushLeading, rtl.Peek()), edge, w, tok.Radius.Control)
 	})
 
 	type focusOutlineSnap struct {
 		stamp uint64
+		winW  float32
 		bits  uint8
 	}
 	paintutil.RepaintOn(func() any {
@@ -589,11 +611,17 @@ func attachMinimalOutline(
 		if dis.Get() {
 			bits |= 4
 		}
-		if rtl.Get() {
+		isRTL := rtl.Get()
+		if isRTL {
 			bits |= 8
+		}
+		var winW float32
+		if ro.flushLeading && isRTL && winSize != nil {
+			winW = winSize.Get().Width
 		}
 		return focusOutlineSnap{
 			stamp: paintutil.TokenStamp(tokens.Get()),
+			winW:  winW,
 			bits:  bits,
 		}
 	}, canvas)
@@ -652,7 +680,7 @@ func attachOLEDChipBorder(chip ui.Element, tokens ui.Reader[*theme.Tokens]) {
 		if frame.Width <= 0 {
 			return
 		}
-		p.Border(r, paintutil.Color(p.Theme(), frame.Color), frame.Width, 4)
+		p.Border(r, paintutil.Color(p.Theme(), frame.Color), frame.Width, tok.Radius.Small)
 	})
 	initialized := false
 	readers.WatchUint64(func() uint64 {

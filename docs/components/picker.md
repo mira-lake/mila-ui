@@ -309,8 +309,11 @@ including absent and disabled selections, while folded parent rows display a
 subtle selected-descendant count. The selected region caps at two complete chip
 rows and scrolls independently; a divider separates it from the tree viewport. Tree navigation and scrolling leave the
 selected region in place, within the same bounded popup. Long names truncate with a full-name tooltip; tags never grow the
-field indefinitely. Escape restores trigger focus, Tab leaves without changing
-the set, and outside presses keep their destination focus. Up/Down/Home/End and
+field indefinitely. Escape restores trigger focus, Shift+Tab from the tree
+reaches the selected chips when selections exist (and returns to the trigger
+from the first chip), Tab advances through chips and tree before leaving
+without changing the set, and outside presses keep their destination focus.
+Up/Down/Home/End and
 Left/Right retain native tree navigation without selecting. The pinned SDK
 exposes tree items as semantic leaves: their checked/mixed/disabled state and
 names carry checkbox semantics; marks do not add Tab stops. The existing Web

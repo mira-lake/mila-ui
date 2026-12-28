@@ -1,6 +1,8 @@
 package picker
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
@@ -211,13 +213,20 @@ type resolvedSelectOpts struct {
 	mountChips       func(*ui.Memo[*selectSummary], *ui.Memo[*selectSnapshot], *resolvedSelectOpts, ui.Reader[*theme.Tokens], *popupSearchCtrl)
 }
 
+func finitePositive32(v float32) float32 {
+	if v > 0 && !math.IsInf(float64(v), 0) {
+		return v
+	}
+	return 0
+}
+
 func resolveSelectOpts(o SelectOptions) resolvedSelectOpts {
 	return resolvedSelectOpts{
 		variant:           o.Variant,
 		placement:         o.Placement,
 		flushLeading:      o.FlushLeading,
-		popupWidth:        o.PopupWidth,
-		popupMaxHeight:    o.PopupMaxHeight,
+		popupWidth:        finitePositive32(o.PopupWidth),
+		popupMaxHeight:    finitePositive32(o.PopupMaxHeight),
 		popupSearch:       o.PopupSearch,
 		searchPlaceholder: o.SearchPlaceholder,
 		label:             o.Label,

@@ -64,6 +64,11 @@ func treeCheckStateToUI(state pickercore.CheckState) ui.CheckState {
 	}
 }
 
+type treeMultiTagNav struct {
+	region ui.Element
+	els    map[string]ui.Element
+}
+
 func mountTreeMultiPopupBody(
 	c *ui.Context,
 	selected *ui.Signal[[]string],
@@ -73,6 +78,7 @@ func mountTreeMultiPopupBody(
 	tokens ui.Reader[*theme.Tokens],
 	dis *pickerDisabled,
 	roomMemo *ui.Memo[float32],
+	tagNav *treeMultiTagNav,
 	available func() bool,
 	onRemoved func(byKey bool),
 	treeBody func(setMultiple func([]string), height func() float32),
@@ -121,6 +127,16 @@ func mountTreeMultiPopupBody(
 			s.MinHeight(func() float32 { return budgetMemo.Get().minTagHeight }),
 			s.MaxHeight(func() float32 { return budgetMemo.Get().maxTagHeight }),
 		)
+		if tagNav != nil {
+			tagNav.region = tags
+			tagNav.els = make(map[string]ui.Element)
+			ui.OnCleanup(func() {
+				if tagNav.region == tags {
+					tagNav.region = ui.Element{}
+					tagNav.els = nil
+				}
+			})
+		}
 		setMultiple := func(ids []string) {
 			// Keep the actual wrapped height across local edits. External selection,
 			// source or room changes invalidate the override and measure afresh.
@@ -134,7 +150,7 @@ func mountTreeMultiPopupBody(
 			}
 		}
 		tags.Children(func() {
-			mountTreeMultiTags(c, selected, popupSnapMemo, ro, tokens, dis, setMultiple, available, onRemoved)
+			mountTreeMultiTags(c, selected, popupSnapMemo, ro, tokens, dis, tagNav, setMultiple, available, onRemoved)
 		})
 		divider.Divider(divider.Options{Hairline: true, Decorative: true})
 
@@ -167,6 +183,7 @@ func mountTreeMultiTags(
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
 	dis *pickerDisabled,
+	tagNav *treeMultiTagNav,
 	setMultiple func([]string),
 	available func() bool,
 	onRemoved func(byKey bool),
@@ -208,7 +225,7 @@ func mountTreeMultiTags(
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
 					},
 					OnClose: func() {
-						if available != nil && !available() {
+						if ro.hasStatusPeek() || (available != nil && !available()) {
 							return
 						}
 						if updated, removed := pickercore.RemoveID(selected.Peek(), tagID); removed {
@@ -224,6 +241,14 @@ func mountTreeMultiTags(
 					return dis.Get() || ro.hasStatus()
 				})
 				chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
+				if tagNav != nil && tagNav.els != nil {
+					tagNav.els[tagID] = chip
+					ui.OnCleanup(func() {
+						if tagNav.els != nil && tagNav.els[tagID] == chip {
+							delete(tagNav.els, tagID)
+						}
+					})
+				}
 				styleSelectChip(chip, tokens)
 			})
 		})

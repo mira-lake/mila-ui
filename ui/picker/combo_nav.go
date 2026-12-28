@@ -28,6 +28,7 @@ type comboNav struct {
 	hoveredID    string
 	skipNextMove bool
 	vscroll      *popupScroll
+	cancelScroll func()
 }
 
 func newComboNav(c *ui.Context, writable bool, readSelected func() string) *comboNav {
@@ -42,8 +43,17 @@ func newComboNav(c *ui.Context, writable bool, readSelected func() string) *comb
 	}
 }
 
+func (n *comboNav) stopScroll() {
+	if n.cancelScroll != nil {
+		cancel := n.cancelScroll
+		n.cancelScroll = nil
+		cancel()
+	}
+}
+
 func (n *comboNav) cleanup() {
 	n.alive = false
+	n.stopScroll()
 	n.panel = ui.Element{}
 	n.rowEls = nil
 	n.hoveredID = ""
@@ -61,6 +71,7 @@ func (n *comboNav) composing() bool {
 
 func (n *comboNav) close() bool {
 	wasOpen := n.openSig.Peek()
+	n.stopScroll()
 	n.openSig.Set(false)
 	n.filterActive.Set(false)
 	n.activeID.Set("")
@@ -183,8 +194,11 @@ func (n *comboNav) bindKeys(onEscape func(), onConfirm func(string)) {
 		composing := n.composing()
 		switch k.Key {
 		case ui.KeyDown, ui.KeyUp:
-			if k.Mods != 0 || composing {
+			if k.Mods != 0 {
 				return false
+			}
+			if composing {
+				return true
 			}
 			if k.Key == ui.KeyDown {
 				n.step(1)
@@ -193,8 +207,11 @@ func (n *comboNav) bindKeys(onEscape func(), onConfirm func(string)) {
 			}
 			return true
 		case ui.KeyEscape:
-			if k.Mods != 0 || composing {
+			if k.Mods != 0 {
 				return false
+			}
+			if composing {
+				return true
 			}
 			if n.openSig.Peek() {
 				onEscape()
@@ -327,11 +344,13 @@ func (n *comboNav) requestScroll(id string) {
 	if id == "" {
 		return
 	}
+	n.stopScroll()
 	n.vscroll.request(id)
 	if n.vscroll != nil && n.vscroll.active {
 		return
 	}
-	mount.AfterFirstLayout(func() {
+	n.cancelScroll = mount.AfterFirstLayout(func() {
+		n.cancelScroll = nil
 		if !n.alive || !n.openSig.Peek() || n.activeID.Peek() != id || (n.vscroll != nil && n.vscroll.active) {
 			return
 		}

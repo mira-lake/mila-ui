@@ -284,6 +284,7 @@ func selectCombo(
 							ui.Show(func() bool { return summaryMemo.Get().value.icon != nil }, func() {
 								ui.Icon(func() *ui.SVG { return summaryMemo.Get().value.icon }).
 									Style(s.Size(s.Px(iconSz), s.Px(iconSz)), s.NoShrink(true)).
+									KeepFocus().
 									AccessHidden(true)
 							})
 						}
@@ -312,6 +313,7 @@ func selectCombo(
 									return tok.Text.Primary
 								}),
 							).
+							KeepFocus().
 							AccessHidden(true)
 						if minimal && !multi {
 							summaryText.TooltipTruncated()
@@ -478,7 +480,7 @@ func selectCombo(
 								}
 								return selectRowSupportingInk(tok, tok.Selection.Surface)
 							}),
-						).IgnoreInput(true).AccessHidden(true)
+						).KeepFocus().AccessHidden(true)
 					})
 				}
 
@@ -504,6 +506,20 @@ func selectCombo(
 						if nav.panel.Valid() && ui.Untrack(nav.panel.FocusWithin) {
 							return
 						}
+						if dis.deferBlur(nav.panel, func() {
+							if !nav.alive || !nav.openSig.Peek() {
+								return
+							}
+							if nav.in != nil && nav.in.Valid() && ui.Untrack(nav.in.Element.Focused) {
+								return
+							}
+							if nav.panel.Valid() && ui.Untrack(nav.panel.FocusWithin) {
+								return
+							}
+							closeAndDiscard()
+						}) {
+							return
+						}
 						closeAndDiscard()
 					}
 				})
@@ -511,7 +527,15 @@ func selectCombo(
 				nav.bindKeys(closeAndDiscard, func(id string) { confirmID(id, ui.Element{}) })
 			})
 
-			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, func() {
+			var getClearEl func() ui.Element
+			getClearEl = mountSelectClear(c, ro, writable, dis, tokens, hasSelection, nav.openSig, func() {
+				var wasFocused, focusVis bool
+				if getClearEl != nil {
+					if clr := getClearEl(); clr.Valid() {
+						wasFocused = ui.Untrack(clr.Focused)
+						focusVis = ui.Untrack(clr.FocusVisible)
+					}
+				}
 				if multi {
 					updated, _ := pickercore.ClearIDs(multiple.Peek())
 					multiple.Set(updated)
@@ -520,6 +544,9 @@ func selectCombo(
 				}
 				clearQuery()
 				closeKeepQuery()
+				if wasFocused && nav.in != nil && nav.in.Valid() && !dis.Peek() {
+					nav.in.Element.Focus(ui.FocusOptions{FocusVisible: focusVis})
+				}
 			})
 
 			mountSelectDisclosure(ro, nav.openSig, writable, tokens, dis, func() {
@@ -535,6 +562,12 @@ func selectCombo(
 					nav.in.Focus()
 				}
 			})
+		})
+
+		frame.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerPress && ev.Button == 0 && nav.alive && writable && !dis.Peek() && nav.openSig.Peek() && nav.in != nil && nav.in.Valid() {
+				nav.in.Focus()
+			}
 		})
 
 		frame.OnClick(func() {
@@ -601,6 +634,20 @@ func selectCombo(
 						return
 					}
 					if frame.Valid() && ui.Untrack(frame.FocusWithin) {
+						return
+					}
+					if dis.deferBlur(panel, func() {
+						if !nav.alive || nav.panel != panel || !nav.openSig.Peek() {
+							return
+						}
+						if nav.in != nil && nav.in.Valid() && ui.Untrack(nav.in.Element.Focused) {
+							return
+						}
+						if frame.Valid() && ui.Untrack(frame.FocusWithin) {
+							return
+						}
+						closeAndDiscard()
+					}) {
 						return
 					}
 					closeAndDiscard()

@@ -159,6 +159,7 @@ func selectNative(
 			return readSelected() != ""
 		})
 
+		var getClearEl func() ui.Element
 		frame.Children(func() {
 			trigger = selectValueTrigger(ro, writable, dis, openSig, tokens, hasSelection, func() selectValueLabel {
 				return *valueMemo.Get()
@@ -187,11 +188,21 @@ func selectNative(
 				return false
 			})
 
-			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, func() {
+			getClearEl = mountSelectClear(c, ro, writable, dis, tokens, hasSelection, nil, func() {
+				var wasFocused, focusVis bool
+				if getClearEl != nil {
+					if clr := getClearEl(); clr.Valid() {
+						wasFocused = ui.Untrack(clr.Focused)
+						focusVis = ui.Untrack(clr.FocusVisible)
+					}
+				}
 				if writable {
 					selected.Set("")
 				}
 				closePopup(false)
+				if wasFocused && trigger.Valid() && !dis.Peek() {
+					trigger.Focus(ui.FocusOptions{FocusVisible: focusVis})
+				}
 			})
 
 			mountSelectDisclosure(ro, openSig, writable, tokens, dis, togglePopup)
@@ -311,7 +322,20 @@ func selectNative(
 						return false
 					}
 					if k.Key == ui.KeyTab {
-						closePopup(false)
+						if k.Mods == ui.Shift {
+							closePopup(false)
+							if trigger.Valid() && !dis.Peek() {
+								trigger.Focus(ui.FocusOptions{FocusVisible: true})
+							}
+							return true
+						}
+						if k.Mods == 0 && getClearEl != nil {
+							if clr := getClearEl(); clr.Valid() && !dis.Peek() && !readers.PeekBool(ro.loading) {
+								closePopup(false)
+								clr.Focus(ui.FocusOptions{FocusVisible: true})
+								return true
+							}
+						}
 						return false
 					}
 					if ro.hasStatusPeek() {

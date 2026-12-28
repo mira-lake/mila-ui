@@ -103,15 +103,17 @@ type listViewport interface {
 // the catalog exceeds multiVirtualThreshold, and carries viewport position
 // across eager-to-virtual and status recovery transitions.
 type multiPopupSession struct {
-	virtual     bool
-	everMount   bool
-	handoff     multiScrollHandoff
-	eagerSV     ui.Element
-	eagerScroll *ui.ScrollState
-	eagerQuery  pickercore.Query
-	virtList    listViewport
-	laidSnap    *popupSnapshot
-	laidUnavail int
+	virtual         bool
+	everMount       bool
+	handoff         multiScrollHandoff
+	hasHandoffQuery bool
+	handoffQuery    pickercore.Query
+	eagerSV         ui.Element
+	eagerScroll     *ui.ScrollState
+	eagerQuery      pickercore.Query
+	virtList        listViewport
+	laidSnap        *popupSnapshot
+	laidUnavail     int
 }
 
 func (sess *multiPopupSession) bindEager(sv ui.Element, q pickercore.Query) {
@@ -176,6 +178,7 @@ func multiContentKind(sess *multiPopupSession, status bool, readSnap func() *pop
 
 func captureEager(sess *multiPopupSession, snap *popupSnapshot, activeID string, rowEls map[string]ui.Element) {
 	sess.handoff = multiScrollHandoff{}
+	sess.handoffQuery, sess.hasHandoffQuery = sess.eagerQuery, true
 	if !sess.eagerSV.Valid() || len(rowEls) == 0 {
 		return
 	}
@@ -237,6 +240,9 @@ func captureEager(sess *multiPopupSession, snap *popupSnapshot, activeID string,
 }
 
 func captureVirtual(sess *multiPopupSession, activeID string) {
+	if sess.laidSnap != nil {
+		sess.handoffQuery, sess.hasHandoffQuery = sess.laidSnap.query, true
+	}
 	if sess.virtList == nil || !sess.virtList.Valid() {
 		return
 	}
@@ -303,11 +309,11 @@ type popupListHost struct {
 	onUnavailRemoved func()
 }
 
-func (h *popupListHost) wireOptionRow(item ui.Element, optID string, isSelected func(string) func() bool) {
+func (h *popupListHost) wireOptionRow(item ui.Element, optID string, isSelected func(string) func() bool, highlight *ui.Selector[string]) {
 	readChoice := selectRowChoice(h.snapMemo, optID)
 	readSelected := isSelected(optID)
 	readHighlighted := func() bool {
-		return !readChoice().Disabled && h.activeID.Get() == optID
+		return highlight.Is(optID) && !readChoice().Disabled
 	}
 
 	item.Role(ui.RoleOption).KeepFocus()
@@ -393,12 +399,13 @@ func (h *popupListHost) mountEagerRows() {
 	}
 
 	isSelected := selectionReader(h.single, h.multiple)
+	highlight := ui.NewSelector(h.activeID)
 	build := func(r popupDisplayRow) {
 		if r.heading != "" {
 			mountSelectHeading(r.heading, h.visuals.Reader)
 			return
 		}
-		h.wireOptionRow(ui.Row(), r.id, isSelected)
+		h.wireOptionRow(ui.Row(), r.id, isSelected, highlight)
 	}
 	if h.multiple == nil {
 		mountFlatRows(h.readSnap, h.activeID, build)
@@ -451,6 +458,7 @@ func mountMultiVirtualList(
 	}
 
 	isSelected := selectionReader(h.single, h.multiple)
+	highlight := ui.NewSelector(h.activeID)
 
 	list := ui.List(listKeys, func(k string) string { return k }, func(rowKey string, r ui.ListRow) {
 		rowEl := r.Element()
@@ -476,7 +484,7 @@ func mountMultiVirtualList(
 			return
 		}
 
-		h.wireOptionRow(rowEl, row.id, isSelected)
+		h.wireOptionRow(rowEl, row.id, isSelected, highlight)
 		ui.Effect(func() {
 			ps := h.readSnap()
 			if cur, ok := ps.byKey[rowKey]; ok && cur.optPos > 0 {
@@ -512,6 +520,7 @@ func mountMultiVirtualList(
 		unavail := ui.Untrack(blocks.Get)
 		sess.laidSnap, sess.laidUnavail = snap, unavail
 		sess.handoff = multiScrollHandoff{}
+		sess.hasHandoffQuery = false
 		n := 0
 		if unavail > 0 {
 			keepBuf[n] = 0
@@ -546,10 +555,15 @@ func mountMultiVirtualList(
 	})
 
 	var lastSeq uint64
-	if restoring {
+	curQuery := ui.Untrack(h.readSnap).query
+	sameQuery := !restoring || !sess.hasHandoffQuery || sess.handoffQuery.Equal(curQuery)
+	if restoring && sameQuery {
 		lastSeq = vscroll.req.Peek().seq
 	}
-	if handoff := sess.handoff; handoff.id != "" {
+	if !sameQuery {
+		sess.handoff = multiScrollHandoff{}
+		sess.hasHandoffQuery = false
+	} else if handoff := sess.handoff; handoff.id != "" {
 		snap := ui.Untrack(h.readSnap)
 		if idx, ok := rowAt(snap, handoff.id, ui.Untrack(blocks.Get)); ok {
 			list.ScrollTo(idx, handoff.align)
