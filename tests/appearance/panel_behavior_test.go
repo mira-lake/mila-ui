@@ -622,3 +622,48 @@ func TestModeMiniaturesWithTokensNilNativeDynamicThemedAndOSHighContrast(t *test
 		}
 	})
 }
+
+func TestThemePickerPreviewNilNativeSymbolicAccent(t *testing.T) {
+	for _, switchLater := range []bool{false, true} {
+		name := "initial-symbolic"
+		if switchLater {
+			name = "switch-to-symbolic"
+		}
+		t.Run(name, func(t *testing.T) {
+			cloned := *theme.Resolve(theme.AppearanceLight, false)
+			cloned.Native = nil
+			tokSig := ui.NewSignal(&cloned)
+			initAccent := s.Palette.Accent
+			if switchLater {
+				initAccent = s.Hex("#2563EB")
+			}
+			model := ui.NewSignal(theme.AppearanceOptions{
+				Mode:   theme.AppearanceLight,
+				Accent: initAccent,
+			})
+			var st appearance.ThemePickerState
+
+			tt := testkit.New(t, func() {
+				theme.WithTokens(tokSig, func() {
+					appearance.ThemePicker(&st, model, appearance.ThemePickerOptions{
+						OnChange: model.Set,
+					})
+				})
+			}, testkit.WithSize(760, 720), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			st.PreviewExpanded.Set(true)
+			tt.Frame()
+			if switchLater {
+				next := model.Peek()
+				next.Accent = s.Palette.Accent
+				model.Set(next)
+				tt.Frame()
+			}
+			if !tt.HasText("Scan") {
+				t.Fatalf("expanded preview did not render under WithTokens(Native==nil): %v", tt.Texts())
+			}
+		})
+	}
+}

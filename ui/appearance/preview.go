@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -21,7 +22,19 @@ func (u *controls) workbench(st *ThemePickerState, value ui.Reader[SettingsValue
 	opts := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions {
 		v := value.Get().Theme
 		if v.Accent.Themed() {
-			v.Accent = parent.Get().Native.Resolve(v.Accent)
+			t := parent.Get()
+			var native *ui.Theme
+			if t != nil {
+				native = t.Native
+			}
+			if native == nil {
+				fallback := theme.AppearanceOptions{Mode: v.Mode}
+				if t != nil {
+					fallback.Mode = t.Mode
+				}
+				native = themerecipe.SymbolicSwatch(fallback, t, nil).Native
+			}
+			v.Accent = native.Resolve(v.Accent)
 		}
 		return v
 	})

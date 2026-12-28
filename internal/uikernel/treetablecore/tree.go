@@ -236,6 +236,7 @@ type Tree struct {
 	sorted                 SortOrder
 	revision               uint64
 	orderedRevision        uint64
+	orderEpoch             uint64
 	generation             uint64
 	sequence               uint64
 	orderAllDirty          bool
@@ -343,6 +344,7 @@ func (t *Tree) InvalidateOrder() {
 	if t == nil {
 		return
 	}
+	t.orderEpoch++
 	t.markOrderAllDirty()
 }
 

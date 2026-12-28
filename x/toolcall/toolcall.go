@@ -387,11 +387,11 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 			StrokeElevation:    tok.Traits.StrokeElevation,
 		})
 		return &value
-	}, func(a, b *cardcore.CallFramePlan) bool { return *a == *b })
+	}, func(a, b *cardcore.CallFramePlan) bool { return a == b || a != nil && b != nil && *a == *b })
 
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		fp := framePlanMemo.Get()
+		fp := callFramePlanOf(framePlanMemo)
 		fill := resolveCallSurfaceColor(*tok, fp.Fill)
 		edge := resolveCallBorderColor(*tok, fp.Edge)
 		switch {
@@ -429,7 +429,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 	}))
 
 	showOutlineMemo := ui.NewMemo(func() bool {
-		return framePlanMemo.Get().ShowActivityOutline
+		return callFramePlanOf(framePlanMemo).ShowActivityOutline
 	})
 	mountToolCallActivityOutline(root, showOutlineMemo, false, env)
 
@@ -480,7 +480,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 						return s.Of(s.BorderWidth(0), s.Padding(0), s.Background(s.Transparent), s.Radius(0))
 					}
 					tok := tokens.Get()
-					fp := framePlanMemo.Get()
+					fp := callFramePlanOf(framePlanMemo)
 					divider := resolveCallBorderColor(*tok, fp.Divider)
 					radAttr := s.Radius(0)
 					if !hasActions {
@@ -572,7 +572,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 					tok := tokens.Get()
 					innerR := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
 					if showingDetail.Get() {
-						fp := framePlanMemo.Get()
+						fp := callFramePlanOf(framePlanMemo)
 						divider := resolveCallBorderColor(*tok, fp.Divider)
 						return s.Of(
 							s.Radius(0, 0, innerR, innerR),

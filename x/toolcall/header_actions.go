@@ -86,7 +86,7 @@ func bindToolHeaderHover(
 	}
 	// Filters share the box but do not highlight the disclosure.
 	hovered = ui.NewMemo(func() bool {
-		if !state.Get().Disclose || disabled.Get() {
+		if !headerStateOf(state).Disclose || disabled.Get() {
 			return false
 		}
 		return overHead.Get() || (!hasFilters && overBox.Get())
@@ -161,7 +161,7 @@ func (a *toolHeaderActions) mountSummaryLink(state ui.Reader[*cardcore.HeaderSta
 		if lbl := prop.ReadText(a.summaryLabel); lbl != "" {
 			return lbl
 		}
-		return state.Get().Summary
+		return headerStateOf(state).Summary
 	})
 	btn := ui.ButtonBase().Style(
 		s.MinWidth(0),
@@ -179,7 +179,7 @@ func (a *toolHeaderActions) mountSummaryLink(state ui.Reader[*cardcore.HeaderSta
 		}
 	})
 	btnHovered := a.bindButton(btn, env, nil, func() func() {
-		if !state.Get().InteractiveSummary {
+		if !headerStateOf(state).InteractiveSummary {
 			return nil
 		}
 		return a.openSummary
@@ -254,7 +254,7 @@ func (a *toolHeaderActions) mountTrailing(
 	})
 	actFocused := ui.NewSignal(false).OwnedWrite()
 	actHovered := a.bindButton(act, env, actFocused, func() func() {
-		if !state.Get().HasTrailing {
+		if !headerStateOf(state).HasTrailing {
 			return nil
 		}
 		if action := a.trailing(); action != nil {

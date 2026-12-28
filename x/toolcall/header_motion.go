@@ -81,7 +81,7 @@ func (m *toolHeaderMotion) bindReveal(
 	})
 	var revealState cardcore.TrailingRevealState
 	readers.WatchUint64(func() uint64 {
-		hs := hsMemo.Get()
+		hs := headerStateOf(hsMemo)
 		dis := env.disabled.Get()
 		headFocusVis := head.Valid() && head.FocusVisible()
 		want := hs.HasTrailing && !dis && (rowHovered.Get() || headFocusVis || trailingActive.Get())
@@ -135,7 +135,7 @@ func (m *toolHeaderMotion) bindHandoff(
 	}
 	hasResultMark := st.resultMark != nil
 	readers.WatchAny(func() any {
-		hs := hsMemo.Get()
+		hs := headerStateOf(hsMemo)
 		busy := st.readBusy()
 		return handoffSnap{
 			busy:       busy,
@@ -143,7 +143,7 @@ func (m *toolHeaderMotion) bindHandoff(
 			outcome:    classifyToolCallOutcome(busy, st.readAttention(), st.readSoftAttention(), st.readFailed(), st.readSucceeded(), st.readIcon(), st.readFailure()),
 			hasResult:  hasResultMark,
 			instant:    env.paused(),
-			busyInk:    colorsMemo.Get().busyInk,
+			busyInk:    headerColorsOf(colorsMemo).busyInk,
 			expView:    hs.ExpandedView,
 			expSummary: prop.ReadText(expandedSummary),
 		}
@@ -176,14 +176,14 @@ func (m *toolHeaderMotion) bindText(
 ) {
 	handoff := m.handoff
 	if singleCall {
-		m.summary = motion.NewTextSwap(box, func() string { return hsMemo.Get().Summary }, motion.TextSwapStepOptions{
+		m.summary = motion.NewTextSwap(box, func() string { return headerStateOf(hsMemo).Summary }, motion.TextSwapStepOptions{
 			Color: func() s.Color {
-				if hsMemo.Get().InteractiveSummary {
+				if headerStateOf(hsMemo).InteractiveSummary {
 					return env.tokens.Get().Action.InlineText
 				}
-				return colorsMemo.Get().summaryInk
+				return headerColorsOf(colorsMemo).summaryInk
 			},
-			Visible:  func() bool { return hsMemo.Get().Summary != "" },
+			Visible:  func() bool { return headerStateOf(hsMemo).Summary != "" },
 			Suppress: func() bool { return !handoff.summaryAllowSig.Get() },
 			Cancel:   func() bool { return handoff.summaryCancel.Get() || env.reduced.Get() || env.disabled.Get() },
 		})
@@ -191,8 +191,8 @@ func (m *toolHeaderMotion) bindText(
 	}
 
 	m.status = motion.NewTextSwap(box, displayStatusMemo.Get, motion.TextSwapStepOptions{
-		Color:                func() s.Color { return colorsMemo.Get().tone.Text },
-		Visible:              func() bool { return hsMemo.Get().ShowStatusPill },
+		Color:                func() s.Color { return headerColorsOf(colorsMemo).tone.Text },
+		Visible:              func() bool { return headerStateOf(hsMemo).ShowStatusPill },
 		Suppress:             func() bool { return !handoff.statusAllowSig.Get() },
 		AllowEnterFromHidden: handoff.statusAllowSig.Get,
 		Cancel:               func() bool { return handoff.statusCancel.Get() || env.reduced.Get() || env.disabled.Get() },
@@ -238,7 +238,7 @@ func mountToolHeaderActivity(
 	}
 	if !activityOnParent {
 		expandedOutlineActive := ui.NewMemo(func() bool {
-			hs := hsMemo.Get()
+			hs := headerStateOf(hsMemo)
 			return !prop.ReadBool(o.RecapBeam) && !prop.ReadBool(o.RetryField) && !prop.ReadBool(o.CompactionField) &&
 				hs.VisualBusy && hs.ShowingDetail && !prop.ReadBool(o.ActivityMarkerOnly)
 		})
