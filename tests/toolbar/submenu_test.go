@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -731,27 +733,92 @@ func BenchmarkToolbarFoldedSubmenu(b *testing.B) {
 
 func TestToolbarSubmenuReorderBeforeOpen(t *testing.T) {
 	for _, width := range []float32{420, 36} {
-		t.Run(fmt.Sprint(width), func(t *testing.T) {
-			a, b := ui.NewSignal(false), ui.NewSignal(false)
-			branch := func(label string, sig *ui.Signal[bool]) menu.Entry {
-				return menu.Entry{ID: label, Label: label, Children: []menu.MenuGroup{{ID: "nested", Items: []menu.Entry{{ID: "leaf", Label: label + " option", Checked: sig}}}}}
-			}
-			items := []menu.Entry{branch("First", a), branch("Other", b), {ID: "flag", Label: "Flag", Checked: ui.NewSignal(false)}}
-			groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
-			tt, _, calls := openUpdatingMenu(t, groups, width)
-			if width == 36 {
+		for _, withFlag := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%g/withFlag=%t", width, withFlag), func(t *testing.T) {
+				a, b := ui.NewSignal(false), ui.NewSignal(false)
+				branch := func(label string, sig *ui.Signal[bool]) menu.Entry {
+					return menu.Entry{ID: label, Label: label, Children: []menu.MenuGroup{{ID: "nested", Items: []menu.Entry{{ID: "leaf", Label: label + " option", Checked: sig}}}}}
+				}
+				items := []menu.Entry{branch("First", a), branch("Other", b)}
+				if withFlag {
+					items = append(items, menu.Entry{ID: "flag", Label: "Flag", Checked: ui.NewSignal(false)})
+				}
+				groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+				tt, _, calls := openUpdatingMenu(t, groups, width)
+				if width == 36 {
+					tt.Key(0, ui.KeyRight)
+				}
+				items[0], items[1] = items[1], items[0]
 				tt.Key(0, ui.KeyRight)
-			}
-			items[0], items[1] = items[1], items[0]
-			tt.Key(0, ui.KeyRight)
-			if tt.HasText("Other option") {
-				t.Fatal("wrong branch opened")
-			}
-			mustClick(t, tt, "First option")
-			if !a.Peek() || b.Peek() || len(*calls) != 1 || (*calls)[0] != "leaf" {
-				t.Fatalf("first=%v other=%v actions=%q", a.Peek(), b.Peek(), *calls)
-			}
-		})
+				if tt.HasText("Other option") {
+					t.Fatal("wrong branch opened")
+				}
+				mustClick(t, tt, "First option")
+				if !a.Peek() || b.Peek() || len(*calls) != 1 || (*calls)[0] != "leaf" {
+					t.Fatalf("first=%v other=%v actions=%q", a.Peek(), b.Peek(), *calls)
+				}
+			})
+		}
+	}
+}
+
+func TestToolbarClonedRootSubmenuDoesNotPinReplacedChildTree(t *testing.T) {
+	type heldTreePayload struct {
+		id  int
+		buf [4096]byte
+	}
+	sigB := ui.NewSignal(false)
+	items := []menu.Entry{
+		{ID: "first", Label: "First"},
+		{ID: "other", Label: "Other", Children: []menu.MenuGroup{{ID: "o", Items: []menu.Entry{{ID: "o-leaf", Label: "Other leaf"}}}}},
+		{ID: "empty", Label: "Empty"},
+	}
+	var weakOld, weakEmpty weak.Pointer[heldTreePayload]
+	func() {
+		payload := &heldTreePayload{id: 1}
+		weakOld = weak.Make(payload)
+		empty := &heldTreePayload{id: 2}
+		weakEmpty = weak.Make(empty)
+		items[2].Children = []menu.MenuGroup{{OnAction: func() { _ = empty.id }}}[:0]
+		items[0].Children = []menu.MenuGroup{{
+			ID:          "old-tree",
+			ActionLabel: "Old",
+			OnAction:    func() { _ = payload.id },
+			Items:       []menu.Entry{{ID: "old-leaf", Label: "Old leaf"}},
+		}}
+	}()
+	groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+	tt, _, calls := openUpdatingMenu(t, groups, 420)
+	if !tt.HasText("First") {
+		t.Fatal("root branch submenu did not open")
+	}
+
+	// Replace First.Children in place while the cloned root popup stays open.
+	items[2].Children = nil
+	items[0].Children = []menu.MenuGroup{{
+		ID:    "new-tree",
+		Items: []menu.Entry{{ID: "fresh-leaf", Label: "Fresh leaf", Checked: sigB}},
+	}}
+	for range 8 {
+		runtime.GC()
+		if weakOld.Value() == nil && weakEmpty.Value() == nil {
+			break
+		}
+	}
+	leaked := weakOld.Value() != nil || weakEmpty.Value() != nil
+	runtime.KeepAlive(tt)
+	runtime.KeepAlive(groups)
+	if leaked {
+		t.Fatal("cloned root submenu pinned replaced initial child subtree")
+	}
+
+	tt.Key(0, ui.KeyRight)
+	if tt.HasText("Old leaf") || !tt.HasText("Fresh leaf") {
+		t.Fatalf("expected Fresh leaf after in-place replacement, got texts=%q", tt.Texts())
+	}
+	mustClick(t, tt, "Fresh leaf")
+	if !sigB.Peek() || len(*calls) != 1 || (*calls)[0] != "fresh-leaf" {
+		t.Fatalf("fresh leaf dispatch failed: checked=%v calls=%q", sigB.Peek(), *calls)
 	}
 }
 
@@ -975,5 +1042,29 @@ func TestToolbarSubmenuAddsSearchWhileOpen(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestToolbarSearchMeasuresDescendants(t *testing.T) {
+	width := func(label, prefix string) float32 {
+		results := []menu.MenuGroup{{Items: []menu.Entry{{ID: "result", Label: label, Prefix: prefix}}}}
+		mixed := []menu.MenuGroup{{Items: []menu.Entry{{Label: "Other"}, {Label: "Group", Children: results}}}}
+		find := menu.Entry{Label: "Find", SearchPlaceholder: "Filter", Children: mixed}
+		children := []menu.MenuGroup{{Items: []menu.Entry{find}}}
+		groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: children}}}}
+		tt, _, calls := openUpdatingMenu(t, groups, 420)
+		tt.Key(0, ui.KeyRight)
+		w := mustAccess(t, tt, ui.RoleMenuItem, "Other").Bounds.W
+		tt.Type("Match")
+		mustClick(t, tt, label)
+		if len(*calls) != 1 || (*calls)[0] != "result" {
+			t.Fatalf("search dispatched %q", *calls)
+		}
+		return w
+	}
+	short := width("Match", "")
+	long := width("Match a much longer command with several words", "Commands")
+	if long <= short {
+		t.Fatalf("search width short=%g long=%g", short, long)
 	}
 }

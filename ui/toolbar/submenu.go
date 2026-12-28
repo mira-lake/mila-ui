@@ -92,6 +92,11 @@ func (l *menuGroupLevel) EntryChildren(gi, ei int) toolbarcore.SubmenuLevel {
 	return &menuGroupLevel{groups: ch}
 }
 
+// clonedSubmenuMarker preserves non-empty Children presence on cloned entries
+// whose children load through SubmenuSource. Search panels also measure
+// descendants directly, so their rows need the actual child slices.
+var clonedSubmenuMarker = [1]menu.MenuGroup{{}}
+
 // CloneGroups freezes branch coordinates even if the host reuses its
 // slices. All siblings share one allocation with disjoint capacities.
 func (l *menuGroupLevel) CloneGroups() toolbarcore.SubmenuLevel {
@@ -103,7 +108,8 @@ func (l *menuGroupLevel) CloneGroups() toolbarcore.SubmenuLevel {
 	entries := make([]menu.Entry, total)
 	for i := range groups {
 		n := copy(entries, groups[i].Items)
-		groups[i].Items = entries[:n:n]
+		items := entries[:n:n]
+		groups[i].Items = items
 		entries = entries[n:]
 	}
 	return &menuGroupLevel{groups: groups}
@@ -133,18 +139,72 @@ func (r readOnlyBoolReader) Peek() bool {
 	return r.src.Peek()
 }
 
-type cachedSubmenuLevel struct {
+type unclonedGroupSnap struct {
+	id    string
+	count int
+}
+
+type unclonedEntrySnap struct {
+	id    string
+	label string
+}
+
+// cachedUnclonedLevel caches branch routing for a branch-only level whose
+// projected slice is groups itself (never cloned). Because projected aliases
+// groups, live field edits stay visible; any structural, ID, action, or
+// anonymous-label edit invalidates the entry.
+type cachedUnclonedLevel struct {
 	srcGroups []menu.MenuGroup
-	projected []menu.MenuGroup
+	groups    []unclonedGroupSnap
+	entries   []unclonedEntrySnap
 	source    overlay.SubmenuSource[menu.MenuGroup]
 }
 
-func (c *cachedSubmenuLevel) matchesSlice(groups []menu.MenuGroup) bool {
-	if len(c.srcGroups) != len(groups) {
+func makeCachedUnclonedLevel(groups []menu.MenuGroup, src overlay.SubmenuSource[menu.MenuGroup]) *cachedUnclonedLevel {
+	total := 0
+	for i := range groups {
+		total += len(groups[i].Items)
+	}
+	c := &cachedUnclonedLevel{
+		srcGroups: groups,
+		groups:    make([]unclonedGroupSnap, len(groups)),
+		entries:   make([]unclonedEntrySnap, 0, total),
+		source:    src,
+	}
+	for gi := range groups {
+		g := &groups[gi]
+		c.groups[gi] = unclonedGroupSnap{id: g.ID, count: len(g.Items)}
+		for ei := range g.Items {
+			e := &g.Items[ei]
+			lbl := ""
+			if e.ID == "" {
+				lbl = e.Label
+			}
+			c.entries = append(c.entries, unclonedEntrySnap{id: e.ID, label: lbl})
+		}
+	}
+	return c
+}
+
+func (c *cachedUnclonedLevel) matches(groups []menu.MenuGroup) bool {
+	if len(c.srcGroups) != len(groups) || (len(groups) > 0 && &c.srcGroups[0] != &groups[0]) {
 		return false
 	}
-	if len(groups) > 0 && &c.srcGroups[0] != &groups[0] {
-		return false
+	idx := 0
+	for gi := range groups {
+		g := &groups[gi]
+		snap := c.groups[gi]
+		if g.ID != snap.id || (g.ActionLabel != "" && g.OnAction != nil) || len(g.Items) != snap.count {
+			return false
+		}
+		for ei := range g.Items {
+			e := &g.Items[ei]
+			es := c.entries[idx]
+			idx++
+			if len(e.Children) == 0 || e.ID != es.id || (e.ID == "" && e.Label != es.label) {
+				return false
+			}
+		}
 	}
 	return true
 }
@@ -160,6 +220,7 @@ func buildItemPopup(
 	onAction func(string),
 	tokens ui.Reader[*theme.Tokens],
 	available func() bool,
+	onPanel func(open bool),
 ) {
 	var (
 		proj           toolbarcore.SubmenuActionProjection
@@ -190,27 +251,37 @@ func buildItemPopup(
 
 	hasDispatch := onAction != nil
 	readProjectedGroups := func() []menu.MenuGroup {
-		proj.Reset()
 		item := readItem()
 		rootChildren := item.Children
+		rootLvl := &menuGroupLevel{groups: rootChildren}
 
-		var level func(groups []menu.MenuGroup, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain, ancestorCloned bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup])
-		level = func(groups []menu.MenuGroup, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain, ancestorCloned bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
-			rootLvl := &menuGroupLevel{groups: rootChildren}
+		var level func(groups []menu.MenuGroup, levelID uint64, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain, searchable bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup], bool)
+		level = func(groups []menu.MenuGroup, levelID uint64, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain, searchable bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup], bool) {
 			curLvl := &menuGroupLevel{groups: groups}
 			projectedLvl, branches, levelCloned := toolbarcore.ProjectSubmenuLevel(
-				&proj, rootLvl, curLvl, prefix, ancestorCloned, hasDispatch, available,
+				&proj, levelID, rootLvl, curLvl, prefix, levelID != 0, hasDispatch, available,
 			)
 			projected := projectedLvl.(*menuGroupLevel).groups
-			if branches.Empty() {
-				return projected, nil
+			if levelCloned {
+				for _, g := range projected {
+					for i := range g.Items {
+						e := &g.Items[i]
+						if len(e.Children) == 0 {
+							e.Children = nil
+						} else if !searchable {
+							e.Children = clonedSubmenuMarker[:]
+						}
+					}
+				}
+			}
+			branchCount := branches.Len()
+			if branchCount == 0 {
+				return projected, nil, levelCloned
 			}
 			curAnc := toolbarcore.PushAncestor(ancestors, groupSliceKey(groups))
-			childCloned := ancestorCloned || levelCloned
-			type branchCoord struct{ g, r int }
-			cache := map[branchCoord]*cachedSubmenuLevel{}
+			var unclonedCache []*cachedUnclonedLevel
 			return projected, func(group, row int) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
-				step, ok := branches.Lookup(group, row)
+				step, branchIdx, ok := branches.Lookup(group, row)
 				if !ok {
 					return nil, nil
 				}
@@ -227,24 +298,32 @@ func buildItemPopup(
 				}
 				parent := &groups[gi].Items[ei]
 				childGroups := parent.Children
-				if parent.Disabled || len(childGroups) == 0 || toolbarcore.HasAncestor(curAnc, groupSliceKey(childGroups)) {
+				if parent.Disabled || len(childGroups) == 0 {
 					return nil, nil
 				}
-				coord := branchCoord{g: group, r: row}
-				if hit := cache[coord]; hit != nil && hit.matchesSlice(childGroups) {
-					return hit.projected, hit.source
+				if branchIdx < len(unclonedCache) {
+					if hit := unclonedCache[branchIdx]; hit != nil && hit.matches(childGroups) {
+						return childGroups, hit.source
+					}
 				}
-				pg, cs := level(childGroups, toolbarcore.AppendMenuPath(prefix, step), curAnc, childCloned)
-				cache[coord] = &cachedSubmenuLevel{
-					srcGroups: childGroups,
-					projected: pg,
-					source:    cs,
+				if toolbarcore.HasAncestor(curAnc, groupSliceKey(childGroups)) {
+					return nil, nil
+				}
+				childLevelID := proj.ChildLevel(levelID, step)
+				pg, cs, cloned := level(childGroups, childLevelID, toolbarcore.AppendMenuPath(prefix, step), curAnc, parent.SearchPlaceholder != "")
+				if !cloned && cs != nil {
+					if unclonedCache == nil {
+						unclonedCache = make([]*cachedUnclonedLevel, branchCount)
+					}
+					unclonedCache[branchIdx] = makeCachedUnclonedLevel(childGroups, cs)
+				} else if branchIdx < len(unclonedCache) {
+					unclonedCache[branchIdx] = nil
 				}
 				return pg, cs
-			}
+			}, levelCloned
 		}
 
-		projected, childrenSrc := level(rootChildren, toolbarcore.MenuPath{}, nil, false)
+		projected, childrenSrc, _ := level(rootChildren, 0, toolbarcore.MenuPath{}, nil, false)
 		latestSource = childrenSrc
 		return projected
 	}
@@ -268,17 +347,20 @@ func buildItemPopup(
 					if !available() {
 						return
 					}
-					liveRoot := readers.UntrackValue(readItem).Children
-					liveID, toggle, binding, invoke := toolbarcore.ResolveProjectedAction(&proj, &menuGroupLevel{groups: liveRoot}, dispatchedID, hasDispatch)
-					if toggle {
-						sig := binding.(*ui.Signal[bool])
-						sig.Set(!sig.Peek())
+					liveItem := readers.UntrackValue(readItem)
+					if itemMeta(liveItem).Unavailable() {
+						return
 					}
-					if invoke && onAction != nil {
-						onAction(liveID)
+					liveID, toggle, binding, invoke := toolbarcore.ResolveProjectedAction(&proj, &menuGroupLevel{groups: liveItem.Children}, dispatchedID, hasDispatch)
+					if toggle || invoke {
+						sig, _ := binding.(*ui.Signal[bool])
+						commitItem(liveID, sig, ui.Element{}, nil, onAction)
 					}
 				},
 			}, true, func(panel ui.Element, _ bool) {
+				if onPanel != nil {
+					onPanel(true)
+				}
 				mount.ObserveInput(panel, func(ev ui.InputEvent) {
 					if !alive {
 						return
@@ -303,6 +385,9 @@ func buildItemPopup(
 					}
 				})
 				ui.OnCleanup(func() {
+					if onPanel != nil {
+						onPanel(false)
+					}
 					secondarySteal = false
 					blockAction = false
 				})

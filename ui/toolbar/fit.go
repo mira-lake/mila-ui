@@ -63,6 +63,8 @@ func itemMeta(item Item) toolbarcore.ItemMeta {
 	if item.Badge != nil {
 		meta.BadgeVisible = badge.Visible(*item.Badge)
 		meta.BadgeHasText = badgeHasDisplayText(*item.Badge)
+		meta.BadgeDot = item.Badge.Dot
+		meta.BadgeHasIcon = item.Badge.Icon != nil
 	}
 	return meta
 }

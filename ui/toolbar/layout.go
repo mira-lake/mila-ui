@@ -97,13 +97,12 @@ func (m *toolbarMount) computeLayoutSnapshot() *layoutSnapshot {
 		ControlHeight: sz.Height(),
 		Chrome:        chrome,
 	})
-	partitionToolbar(m.c.Value(), &m.measureTable, tok, &m.core, grps, budgetRes.Budget, budgetRes.MoreW, fs, sz)
-	layout := &m.core.Layout
-	defer m.core.SlotIndex.Reset()
-
 	if budgetRes.Budget <= 0 {
 		return &layoutSnapshot{collapseChrome: true}
 	}
+	partitionToolbar(m.c.Value(), &m.measureTable, tok, &m.core, grps, budgetRes.Budget, budgetRes.MoreW, fs, sz)
+	layout := &m.core.Layout
+	defer m.core.SlotIndex.Reset()
 	kept, folded := 0, 0
 	for gi := range layout.GroupCount() {
 		span := layout.Group(gi)
@@ -200,19 +199,24 @@ func (m *toolbarMount) applyRootStyle() {
 		m.root.Style(staticAttrs...)
 	}
 
+	var collapseChrome *ui.Memo[bool]
+	if chrome {
+		collapseChrome = ui.NewMemo(func() bool {
+			return m.layoutMemo.Get().collapseChrome
+		})
+	}
 	m.root.Style(s.Dynamic(func() s.Attr {
 		tok := m.tokens.Get()
 		fs := m.readFontSize.Get()
 		if !chrome {
 			return s.FontSize(fs)
 		}
-		sn := m.layoutMemo.Get()
 		attrs := []s.Attr{
 			s.FontSize(fs),
 			s.Radius(theme.OuterRadius(tok.Radius.Control, 2)),
 			s.Background(tok.Surface.Base),
 		}
-		if sn.collapseChrome {
+		if collapseChrome.Get() {
 			attrs = append(attrs, s.Padding(0), s.BorderWidth(0), s.BorderColor(tok.Border.Subtle))
 		} else {
 			attrs = append(attrs, s.Padding(3), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Subtle))
