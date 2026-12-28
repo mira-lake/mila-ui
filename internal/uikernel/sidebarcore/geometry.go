@@ -125,11 +125,48 @@ func (m *SlotModel) Span() (minY, maxBottom float32) {
 	if !m.Uniform {
 		return SlotsSpan(m.Slots)
 	}
-	minY = m.BaseY
-	maxBottom = m.BaseY + float32(m.Count-1)*m.Pitch + m.ItemH
+	if len(m.Overrides) == 0 {
+		return m.BaseY, m.BaseY + float32(m.Count-1)*m.Pitch + m.ItemH
+	}
+	hasSpan := false
+	include := func(top, bottom float32) {
+		if !hasSpan {
+			minY, maxBottom = top, bottom
+			hasSpan = true
+			return
+		}
+		minY = min(minY, top)
+		maxBottom = max(maxBottom, bottom)
+	}
+	firstPlain := 0
+	for firstPlain < m.Count {
+		if _, ok := m.findOverride(firstPlain); !ok {
+			break
+		}
+		firstPlain++
+	}
+	if firstPlain < m.Count {
+		y := m.BaseY + float32(firstPlain)*m.Pitch
+		include(y, y+m.ItemH)
+		lastPlain := m.Count - 1
+		for lastPlain > firstPlain {
+			if _, ok := m.findOverride(lastPlain); !ok {
+				break
+			}
+			lastPlain--
+		}
+		if lastPlain > firstPlain {
+			y = m.BaseY + float32(lastPlain)*m.Pitch
+			include(y, y+m.ItemH)
+		}
+	}
 	for _, ov := range m.Overrides {
-		minY = min(minY, ov.Y)
-		maxBottom = max(maxBottom, ov.Y+ov.H)
+		if ov.Index < 0 || ov.Index >= m.Count {
+			continue
+		}
+		if active, ok := m.findOverride(ov.Index); ok {
+			include(active.Y, active.Y+active.H)
+		}
 	}
 	return minY, maxBottom
 }
@@ -749,6 +786,14 @@ func AppendActiveVirtualRanges(
 func PredictScrollNearest(cur, itemTop, itemBottom, viewH, maxScroll float32) float32 {
 	if maxScroll < 0 {
 		maxScroll = 0
+	}
+	if viewH < 0 {
+		viewH = 0
+	}
+	cur = max(float32(0), min(cur, maxScroll))
+	if itemBottom-itemTop > viewH {
+		target := max(itemTop, min(cur, itemBottom-viewH))
+		return max(float32(0), min(target, maxScroll))
 	}
 	if itemTop < cur {
 		return max(float32(0), min(itemTop, maxScroll))

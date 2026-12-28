@@ -699,3 +699,77 @@ func TestBindGuardedClickKeepsNestedInput(t *testing.T) {
 		t.Fatalf("parent=%d child=%d down=%d", parent, child, down)
 	}
 }
+
+func TestGuardChildTargetReleaseKeepsNestedReleaseObserverAndSnapshotsTarget(t *testing.T) {
+	var host, nested, other ui.Element
+	ignore := ui.NewSignal(false)
+	target, parentClicks, childClicks := 0, 0, 0
+	tt := newTester(t, func() {
+		ui.Column().Style(s.Padding(8), s.Gap(8)).Children(func() {
+			other = ui.Button("Other")
+			ui.Box().IgnoreInput(ignore).Children(func() {
+				host = ui.ButtonBase().Style(s.Size(160, 36), s.Align(s.Center), s.Justify(s.End), s.Padding(0, 6))
+				blocked := GuardChildTargetRelease(host, func() func() bool {
+					at := target
+					return func() bool { return at == target }
+				})
+				host.OnClick(func() {
+					if !blocked() {
+						parentClicks++
+					}
+				})
+				host.Children(func() {
+					nested = ui.ButtonBase().Style(s.Size(44, 24))
+					BindRootGuardedClick(nested, nil, func() { childClicks++ })
+				})
+			})
+		})
+	})
+
+	// 1. Nested control using BindRootGuardedClick receives pointer clicks cleanly.
+	tt.ClickAt(nested.Bounds().Center())
+	if childClicks != 1 || parentClicks != 0 {
+		t.Fatalf("nested click: child=%d parent=%d, want 1/0", childClicks, parentClicks)
+	}
+
+	// 2. Host click outside nested control succeeds, and mid-press target change rejects both pointer and Space.
+	hostLeft := ui.Point{X: host.Bounds().X + 16, Y: host.Bounds().Center().Y}
+	tt.ClickAt(hostLeft)
+	if parentClicks != 1 {
+		t.Fatalf("host normal click = %d, want 1", parentClicks)
+	}
+
+	tt.Press(hostLeft, 0)
+	target++
+	tt.Release(hostLeft)
+	if parentClicks != 1 {
+		t.Fatalf("pointer target change fired host click (%d)", parentClicks)
+	}
+
+	host.Focus()
+	tt.KeyPress(0, ui.KeySpace)
+	target++
+	tt.KeyRelease(0, ui.KeySpace)
+	if parentClicks != 1 {
+		t.Fatalf("Space target change fired host click (%d)", parentClicks)
+	}
+
+	// 3. Mid-press focus loss and IgnoreInput(true) reject host activation.
+	host.Focus()
+	tt.Press(hostLeft, 0)
+	other.Focus()
+	tt.Release(hostLeft)
+	if parentClicks != 1 {
+		t.Fatalf("mid-press focus loss fired host click (%d)", parentClicks)
+	}
+
+	tt.Press(hostLeft, 0)
+	ignore.Set(true)
+	ui.Flush()
+	tt.Release(hostLeft)
+	ignore.Set(false)
+	tt.Frame()
+	if parentClicks != 1 {
+		t.Fatalf("mid-press IgnoreInput fired host click (%d)", parentClicks)
+	}
+}

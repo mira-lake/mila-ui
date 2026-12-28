@@ -617,7 +617,8 @@ func CollectVirtualRows(
 		}
 
 		if showWorktrees && proj.WorktreeCount > 0 {
-			showNodeColumn := ProjectHasWorktreeNodes(tree, pi, showWorktrees, hideWorktreeNodes)
+			nodeColumnChecked := false
+			showNodeColumn := false
 			for wi := range proj.WorktreeCount {
 				if rowIdx > maxWanted {
 					break
@@ -635,6 +636,10 @@ func CollectVirtualRows(
 				wy, wb := y, y+metrics.WorktreeHeight
 				y = wb
 				if RowInRanges(rowIdx, ranges) {
+					if !nodeColumnChecked {
+						showNodeColumn = ProjectHasWorktreeNodes(tree, pi, showWorktrees, hideWorktreeNodes)
+						nodeColumnChecked = true
+					}
 					dst = append(dst, VirtualRowRef{
 						Kind:           NodeWorktree,
 						PI:             pi,

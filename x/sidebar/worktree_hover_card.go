@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -66,10 +67,7 @@ const worktreeHoverDefaultWidth float32 = 352
 // Key sibling overlays by row ID before building each card. A nil Scope keeps
 // the card independent of sibling handoff and shared dismissal.
 func WorktreeHoverCard(anchor ui.Element, o WorktreeHoverCardOptions) ui.Reader[ui.Element] {
-	width := o.Width
-	if width <= 0 {
-		width = worktreeHoverDefaultWidth
-	}
+	width := uimath.FinitePositiveOr(o.Width, worktreeHoverDefaultWidth)
 	var tokens ui.Reader[*theme.Tokens]
 	if anchor.Valid() {
 		tokens = paintutil.ObserveTheme(anchor)
@@ -146,8 +144,12 @@ func worktreeHoverCardContent(o WorktreeHoverCardOptions, tokens ui.Reader[*them
 				}
 
 				changeText := changeSummary
-				if changeText == "" && clean {
-					changeText = i18n.Text("worktreeHoverCleanText", nil)
+				if changeText == "" {
+					if clean {
+						changeText = i18n.Text("worktreeHoverCleanText", nil)
+					} else {
+						changeText = i18n.Text("worktreeHoverDirty", nil)
+					}
 				}
 				if changeText != "" {
 					changeIcon := icons.FileDiff()

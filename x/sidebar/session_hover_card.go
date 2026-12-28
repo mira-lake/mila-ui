@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -140,14 +141,8 @@ func resolveSlowWarmDelayFor(nativeDelay, d time.Duration) time.Duration {
 // Key sibling overlays by row ID before building each card. A nil Scope keeps
 // the card independent of sibling handoff and shared dismissal.
 func SessionHoverCard(anchor ui.Element, o SessionHoverCardOptions) ui.Reader[ui.Element] {
-	width := o.Width
-	if width <= 0 {
-		width = sessionHoverDefaultWidth
-	}
-	maxHeight := o.MaxHeight
-	if maxHeight <= 0 {
-		maxHeight = sessionHoverDefaultMaxHeight
-	}
+	width := uimath.FinitePositiveOr(o.Width, sessionHoverDefaultWidth)
+	maxHeight := uimath.FinitePositiveOr(o.MaxHeight, sessionHoverDefaultMaxHeight)
 	interactive := o.OnOpenFamily != nil
 	var label prop.Text
 	if interactive {
@@ -267,7 +262,7 @@ func renderSessionHoverHeader(tok theme.Tokens, o SessionHoverCardOptions, statu
 			if tone == session.Idle && statusOpts.Unread {
 				tone = session.Unread
 			}
-			useLabel := !showMark && statusOpts.Label != ""
+			useLabel := statusOpts.Label != ""
 			if useLabel {
 				summary = statusOpts.Label
 			} else {

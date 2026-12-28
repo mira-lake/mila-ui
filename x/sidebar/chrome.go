@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -41,14 +42,8 @@ type HeaderOptions struct {
 // optional bottom seam border, leading slot, flexible draggable middle spacer,
 // and trailing actions slot.
 func Header(o HeaderOptions) ui.Element {
-	height := o.Height
-	if height <= 0 {
-		height = sidebarChromeDefaultHeight
-	}
-	padX := o.Padding
-	if padX <= 0 {
-		padX = theme.SpaceTight
-	}
+	height := uimath.FinitePositiveOr(o.Height, sidebarChromeDefaultHeight)
+	padX := uimath.FinitePositiveOr(o.Padding, theme.SpaceTight)
 
 	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height), s.NoShrink(true), s.Padding(0, padX), s.Align(s.Center), s.Gap(theme.SpaceMicro))
 	if !o.HideBottomBorder {
@@ -102,14 +97,8 @@ type FooterOptions struct {
 // Footer renders a theme-aware top divider above a fixed-height sidebar footer
 // band aligned horizontally with [NavRail]'s bottom band.
 func Footer(o FooterOptions) ui.Element {
-	height := o.Height
-	if height <= 0 {
-		height = sidebarChromeDefaultHeight
-	}
-	padX := o.Padding
-	if padX <= 0 {
-		padX = theme.SpaceTight
-	}
+	height := uimath.FinitePositiveOr(o.Height, sidebarChromeDefaultHeight)
+	padX := uimath.FinitePositiveOr(o.Padding, theme.SpaceTight)
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true))
 	var tok ui.Reader[*theme.Tokens]

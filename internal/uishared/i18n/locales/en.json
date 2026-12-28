@@ -2806,6 +2806,10 @@
       }
     }
   },
+  "navRailLabel": "Navigation rail",
+  "@navRailLabel": {
+    "description": "Default accessible name for a sidebar navigation rail landmark."
+  },
   "workspaceNavProjects": "Projects",
   "workspaceNavPriority": "Priority",
   "workspaceNavPriorityCount": "Priority · {count}",
