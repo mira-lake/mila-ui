@@ -166,3 +166,55 @@ func TestComposerToolbarExecutionFollowsConfirmedModelOutsideFavorites(t *testin
 		t.Errorf("unexpected settings callbacks: %v", changes)
 	}
 }
+
+func TestComposerToolbarExecutionIncludesKimiK32Flash(t *testing.T) {
+	var d composerExecutionSettings
+	d.reset()
+	if d.Provider != "codex" || d.Model != "gpt-6.2-sol" {
+		t.Fatalf("default selection changed: provider=%q model=%q", d.Provider, d.Model)
+	}
+
+	find := func(locale string) modelpicker.Model {
+		t.Helper()
+		for _, m := range composerToolbarExecutionModels(locale, nil) {
+			if m.ID == kimiK32FlashModelID {
+				return m
+			}
+		}
+		t.Fatalf("missing %q in %s execution models", kimiK32FlashModelID, locale)
+		return modelpicker.Model{}
+	}
+
+	zh := find("zh-Hans")
+	if zh.ProviderID != "kimi31pro" || zh.Label != "月亮牌快模型" || zh.ShortLabel != "月亮牌快模型" || zh.Meta != "K3.2 · 1M" {
+		t.Fatalf("unexpected zh-Hans Kimi K3.2 Flash model: %+v", zh)
+	}
+	en := find("en")
+	if en.ProviderID != "kimi31pro" || en.Label != "Kimi K3.2 Flash" || en.ShortLabel != "Kimi K3.2 Flash" || en.Meta != "1M" {
+		t.Fatalf("unexpected en Kimi K3.2 Flash model: %+v", en)
+	}
+	if zh.Icon == nil || zh.Icon != en.Icon {
+		t.Fatalf("expected shared non-nil Kimi icon")
+	}
+
+	var effortIDs []string
+	for _, lvl := range en.SupportedEfforts {
+		if lvl.Ultra {
+			t.Errorf("Kimi K3.2 Flash effort %q unexpectedly marked Ultra", lvl.ID)
+		}
+		effortIDs = append(effortIDs, lvl.ID)
+	}
+	if !slices.Equal(effortIDs, []string{"low", "high", "max"}) {
+		t.Fatalf("Kimi K3.2 Flash SupportedEfforts = %v, want [low high max]", effortIDs)
+	}
+
+	opts := d.options(func() string { return "zh-Hans" }, nil)
+	opts.OnModelChange(kimiK32FlashModelID)
+	if d.Provider != "kimi31pro" || d.Model != kimiK32FlashModelID || d.Effort != "high" {
+		t.Fatalf("selecting Kimi K3.2 Flash got provider=%q model=%q effort=%q", d.Provider, d.Model, d.Effort)
+	}
+	opts.OnEffortChange("max")
+	if d.Effort != "max" {
+		t.Fatalf("setting Kimi K3.2 Flash effort to max got %q", d.Effort)
+	}
+}

@@ -13,6 +13,8 @@ import (
 	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
+const kimiK32FlashModelID = "kimi-code/k3.2-flash"
+
 type composerExecutionSettings struct {
 	selection, effortChange *ui.Signal[int]
 	Provider                string
@@ -103,11 +105,14 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []model
 
 	models := make([]modelpicker.Model, len(base))
 	copy(models, base)
-	if len(favs) > 0 {
-		for i := range models {
-			if favs[models[i].ID] {
-				models[i].Favorite = true
-			}
+	for i := range models {
+		if models[i].ID == kimiK32FlashModelID {
+			models[i].Label = composerToolbarCopy(locale, "ModelKimiK32FlashLabel")
+			models[i].ShortLabel = composerToolbarCopy(locale, "ModelKimiK32FlashShort")
+			models[i].Meta = composerToolbarCopy(locale, "ModelKimiK32FlashMeta")
+		}
+		if len(favs) > 0 && favs[models[i].ID] {
+			models[i].Favorite = true
 		}
 	}
 
@@ -166,6 +171,11 @@ func buildBaseExecutionModels() []modelpicker.Model {
 		{ID: "low", Label: "low", ShortLabel: "low"},
 		{ID: "high", Label: "high", ShortLabel: "high"},
 		{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
+	}
+	kimiFlashLevels := []modelpicker.Level{
+		{ID: "low", Label: "low", ShortLabel: "low"},
+		{ID: "high", Label: "high", ShortLabel: "high"},
+		{ID: "max", Label: "max", ShortLabel: "max"},
 	}
 	gptSpeeds := gptExecutionSpeedModes()
 
@@ -369,6 +379,11 @@ func buildBaseExecutionModels() []modelpicker.Model {
 			ID: "kimi-code/k3.1-256k", Label: "Kimi K3.1", ShortLabel: "Kimi K3.1",
 			ProviderID: "kimi31pro", Provider: "Kimi 3.1 Pro", Meta: "256k", Icon: brands.Kimi(),
 			SupportedEfforts: kimiLevels, DefaultEffort: "medium", SupportsFast: false,
+		},
+		{
+			ID: kimiK32FlashModelID, Label: "Kimi K3.2 Flash", ShortLabel: "Kimi K3.2 Flash",
+			ProviderID: "kimi31pro", Provider: "Kimi 3.1 Pro", Meta: "1M", Icon: brands.Kimi(),
+			SupportedEfforts: kimiFlashLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 
 		// Qwen Coder
