@@ -1028,6 +1028,90 @@ func TestLayoutRequiresPaintedAnchor(t *testing.T) {
 	}
 }
 
+func TestWatchAnchorLayoutRebindVerifiesDisabledSynchronously(t *testing.T) {
+	ui.TakeTurn(t)
+	source := ui.NewSignal(ui.Element{})
+	toggleDis := ui.NewSignal(false)
+	var enabledEl, disabledEl, transparentDisabledEl, singularEl ui.Element
+	var layout *AnchorLayout
+	var c *ui.Context
+
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		ui.Column().Style(s.Padding(8), s.Gap(4)).Children(func() {
+			enabledEl = ui.Box().Style(s.Size(60, 24)).Disabled(toggleDis)
+			ui.Column().Disabled(true).Children(func() {
+				disabledEl = ui.Box().Style(s.Size(60, 24))
+			})
+			ui.Column().Disabled(true).Style(s.Opacity(0)).Children(func() {
+				transparentDisabledEl = ui.Box().Style(s.Size(60, 24))
+			})
+			ui.Column().Style(s.Skew(45, 45)).Children(func() {
+				singularEl = ui.Box().Style(s.Size(60, 24))
+			})
+		})
+		layout = WatchAnchorLayoutWith(source, nil)
+	}, 200, 180)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+
+	// Rebinding to an already-laid-out disabled anchor must stay unready immediately.
+	source.Set(disabledEl)
+	ui.Flush()
+	if layout.Ready().Peek() || layout.Bounds().Peek() != (ui.Rect{}) {
+		t.Fatalf("disabled anchor published bounds before paint: ready=%v bounds=%v",
+			layout.Ready().Peek(), layout.Bounds().Peek())
+	}
+
+	// Rebinding to an already-laid-out transparent disabled anchor stays unready across frames.
+	source.Set(transparentDisabledEl)
+	ui.Flush()
+	tt.Frame()
+	if layout.Ready().Peek() || layout.Bounds().Peek() != (ui.Rect{}) {
+		t.Fatalf("transparent disabled anchor published bounds: ready=%v bounds=%v",
+			layout.Ready().Peek(), layout.Bounds().Peek())
+	}
+
+	// Rebinding to an already-laid-out enabled anchor verifies synchronously without waiting a paint frame.
+	source.Set(enabledEl)
+	ui.Flush()
+	want := enabledEl.Bounds()
+	if !layout.Ready().Peek() || layout.Bounds().Peek() != want {
+		t.Fatalf("enabled anchor waited for paint before publishing ready: ready=%v bounds=%v want=%v",
+			layout.Ready().Peek(), layout.Bounds().Peek(), want)
+	}
+	// Disabling and re-enabling the rebound anchor updates Ready cleanly.
+	toggleDis.Set(true)
+	tt.Frame()
+	if layout.Ready().Peek() || layout.Bounds().Peek() != (ui.Rect{}) {
+		t.Fatalf("rebound anchor stayed ready after disable: ready=%v bounds=%v",
+			layout.Ready().Peek(), layout.Bounds().Peek())
+	}
+	toggleDis.Set(false)
+	tt.Frame()
+	if !layout.Ready().Peek() || layout.Bounds().Peek() != want {
+		t.Fatalf("rebound anchor did not recover after re-enable: ready=%v bounds=%v",
+			layout.Ready().Peek(), layout.Bounds().Peek())
+	}
+
+	// Under a singular ancestor transform WindowToLocal cannot probe disabled state; fail closed.
+	source.Set(singularEl)
+	ui.Flush()
+	if layout.Ready().Peek() || layout.Bounds().Peek() != (ui.Rect{}) {
+		t.Fatalf("singular-ancestor anchor published bounds without paint verification: ready=%v bounds=%v",
+			layout.Ready().Peek(), layout.Bounds().Peek())
+	}
+
+	// Clearing source releases all probes cleanly.
+	source.Set(ui.Element{})
+	ui.Flush()
+	if layout.Ready().Peek() || probeCountFor(c) != 0 {
+		t.Fatalf("cleared source left ready=%v probes=%d", layout.Ready().Peek(), probeCountFor(c))
+	}
+}
+
 func TestAnchorRemovalRetiresWithoutInput(t *testing.T) {
 	ui.TakeTurn(t)
 	var el ui.Element
