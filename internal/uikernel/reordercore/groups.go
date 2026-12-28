@@ -56,59 +56,85 @@ func matchPrefixed(existing, prefix, id string) string {
 	return prefix + id
 }
 
+func shouldShrinkCap(capacity, needed int) bool {
+	return needed == 0 || (capacity > maxRetainedEntries && capacity > needed*4)
+}
+
 // BuildGroupLayout flattens groups into visible header/item rows and captures
 // the full snapshot (including collapsed groups and hidden item IDs) so mid-drag
 // mutations of hidden groups invalidate active gestures. When dst is non-nil,
 // its Groups, Rows, HeadAt, and FullSnapshot backing slices are reused across
-// frames and any shrunk tail elements are cleared; callers that persist a
-// gesture snapshot must clone FullSnapshot.
+// frames (shrinking oversized capacity once demand drops well below the
+// high-water threshold) and any shrunk tail elements are cleared; callers that
+// persist a gesture snapshot must clone FullSnapshot.
 func BuildGroupLayout(dst *GroupLayout, groups GroupList) *GroupLayout {
 	if dst == nil {
 		dst = &GroupLayout{}
 	}
 	gCount := 0
 	if groups != nil {
-		gCount = groups.GroupCount()
+		gCount = max(0, groups.GroupCount())
 	}
 	capRows := gCount
 	capSnap := gCount
 	for gi := range gCount {
 		gm := groups.GroupMeta(gi)
-		capSnap += gm.ItemCount
+		itemCount := max(0, gm.ItemCount)
+		capSnap += itemCount
 		if !gm.Collapsed {
-			capRows += gm.ItemCount
+			capRows += itemCount
 		}
 	}
 
 	oldGroups := dst.Groups
-	if cap(oldGroups) < gCount {
-		dst.Groups = make([]GroupMeta, gCount)
+	reusedGroups := cap(oldGroups) >= gCount && !shouldShrinkCap(cap(oldGroups), gCount)
+	if !reusedGroups {
+		if gCount == 0 {
+			dst.Groups = nil
+		} else {
+			dst.Groups = make([]GroupMeta, gCount)
+		}
 	} else {
 		dst.Groups = oldGroups[:gCount]
 	}
 
 	oldRows := dst.Rows
-	if cap(oldRows) < capRows {
-		dst.Rows = make([]FlatRow, 0, capRows)
+	reusedRows := cap(oldRows) >= capRows && !shouldShrinkCap(cap(oldRows), capRows)
+	if !reusedRows {
+		if capRows == 0 {
+			dst.Rows = nil
+		} else {
+			dst.Rows = make([]FlatRow, 0, capRows)
+		}
 	} else {
 		dst.Rows = oldRows[:0]
 	}
 
-	if cap(dst.HeadAt) < capRows {
-		dst.HeadAt = make([]int, 0, capRows)
+	if cap(dst.HeadAt) < capRows || shouldShrinkCap(cap(dst.HeadAt), capRows) {
+		if capRows == 0 {
+			dst.HeadAt = nil
+		} else {
+			dst.HeadAt = make([]int, 0, capRows)
+		}
 	} else {
 		dst.HeadAt = dst.HeadAt[:0]
 	}
 
 	oldSnap := dst.FullSnapshot
-	if cap(oldSnap) < capSnap {
-		dst.FullSnapshot = make([]string, 0, capSnap)
+	reusedSnap := cap(oldSnap) >= capSnap && !shouldShrinkCap(cap(oldSnap), capSnap)
+	if !reusedSnap {
+		if capSnap == 0 {
+			dst.FullSnapshot = nil
+		} else {
+			dst.FullSnapshot = make([]string, 0, capSnap)
+		}
 	} else {
 		dst.FullSnapshot = oldSnap[:0]
 	}
 
 	for gi := range gCount {
 		gm := groups.GroupMeta(gi)
+		gm.ItemCount = max(0, gm.ItemCount)
 		dst.Groups[gi] = gm
 
 		snapTag := GroupSnapshotTag(gm.Collapsed)
@@ -149,13 +175,13 @@ func BuildGroupLayout(dst *GroupLayout, groups GroupList) *GroupLayout {
 		}
 	}
 
-	if len(dst.Groups) < len(oldGroups) {
+	if reusedGroups && len(dst.Groups) < len(oldGroups) {
 		clear(oldGroups[len(dst.Groups):])
 	}
-	if len(dst.Rows) < len(oldRows) {
+	if reusedRows && len(dst.Rows) < len(oldRows) {
 		clear(oldRows[len(dst.Rows):])
 	}
-	if len(dst.FullSnapshot) < len(oldSnap) {
+	if reusedSnap && len(dst.FullSnapshot) < len(oldSnap) {
 		clear(oldSnap[len(dst.FullSnapshot):])
 	}
 	dst.TotalVisible = len(dst.Rows) - gCount
@@ -175,21 +201,28 @@ func ValidGroupIDs(groups GroupList, seen map[string]bool) bool {
 		return true
 	}
 	gCount := groups.GroupCount()
+	if gCount < 0 {
+		return false
+	}
 	if seen == nil {
 		count := gCount
 		for gi := range gCount {
-			count = max(count, groups.GroupMeta(gi).ItemCount)
+			n := groups.GroupMeta(gi).ItemCount
+			if n < 0 {
+				return false
+			}
+			count = max(count, n)
 		}
 		seen = make(map[string]bool, count)
 	}
 	defer clear(seen)
 
 	for gi := range gCount {
-		id := groups.GroupMeta(gi).ID
-		if id == "" || seen[id] {
+		gm := groups.GroupMeta(gi)
+		if gm.ItemCount < 0 || gm.ID == "" || seen[gm.ID] {
 			return false
 		}
-		seen[id] = true
+		seen[gm.ID] = true
 	}
 	clear(seen)
 	for gi := range gCount {
@@ -221,8 +254,14 @@ func GroupsMatchSnapshot(groups GroupList, snapshot []string) bool {
 		return len(snapshot) == 0
 	}
 	gCount := groups.GroupCount()
+	if gCount < 0 {
+		return false
+	}
 	for gi := range gCount {
 		gm := groups.GroupMeta(gi)
+		if gm.ItemCount < 0 {
+			return false
+		}
 		end := 1 + gm.ItemCount
 		if end > len(snapshot) {
 			return false
@@ -389,7 +428,7 @@ func GroupIntentLive(l *GroupLayout, live GroupList, from, to int, canMove func(
 	}
 	src := live.GroupMeta(srcIdx)
 	dst := live.GroupMeta(dstIdx)
-	if src.ID != l.Groups[srcIdx].ID || dst.ID != l.Groups[dstIdx].ID || src.Collapsed {
+	if src.ID != l.Groups[srcIdx].ID || dst.ID != l.Groups[dstIdx].ID || src.Collapsed || dst.Collapsed != l.Groups[dstIdx].Collapsed {
 		return GroupMove{}, false
 	}
 	index := from - sourceHead - 1
@@ -489,7 +528,7 @@ func ResolveGroupMove(groups GroupList, m GroupMove, seen map[string]bool) (Grou
 			b = gi
 		}
 	}
-	if a < 0 || b < 0 || m.From < 0 || m.To < 0 {
+	if a < 0 || b < 0 || m.From < 0 || m.To < 0 || (a == b && m.From == m.To) {
 		return GroupMovePlan{}, false
 	}
 	srcMeta := groups.GroupMeta(a)

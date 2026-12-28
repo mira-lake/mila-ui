@@ -133,7 +133,7 @@ func PlanRowPoses(
 	gap = kernelbase.FiniteOrZero32(gap)
 	if activeVisual {
 		visY := d.DragVisualY
-		if p := d.Commit; p != nil {
+		if p := d.previewCommit(n); p != nil {
 			visY = p.VisualY
 		}
 		dragOffsetY := kernelbase.FiniteOrZero32(visY - slots[activeIdx].Y)
@@ -193,7 +193,12 @@ func PlanRowPoses(
 	if d.DropGlowID != "" {
 		if now.Before(d.DropGlowUntil) {
 			dropGlowIdx = ItemIndexByID(items, d.DropGlowID)
-			frame.DropGlowWait = d.DropGlowUntil.Sub(now)
+			if dropGlowIdx >= 0 {
+				frame.DropGlowWait = d.DropGlowUntil.Sub(now)
+			} else {
+				d.DropGlowID = ""
+				d.DropGlowUntil = time.Time{}
+			}
 		} else {
 			d.DropGlowID = ""
 			d.DropGlowUntil = time.Time{}
@@ -251,9 +256,7 @@ func PlanRowPoses(
 				continue
 			}
 			delete(d.Settles, id)
-			if len(d.Settles) == 0 {
-				d.SettleDeclined = false
-			}
+			d.finishEmptySettles()
 			dst[i] = RowPose{
 				Kind:     PoseAnimate,
 				Spring:   spring,
@@ -274,6 +277,7 @@ func PlanRowPoses(
 			DropGlow: dropGlow,
 		}
 	}
+	d.finishEmptySettles()
 	frame.NeedInvalidate = needInvalidate
 	d.SkipNeighborPose = false
 	return frame
