@@ -247,15 +247,29 @@ func TestUsageBuffersShrink(t *testing.T) {
 }
 
 func TestResolveSegmentBoxOverflowAndNonPositiveHeight(t *testing.T) {
-	rail := Rect{X: 0, Y: 0, W: 1e38, H: 8}
-	box, _, vis := ResolveSegmentBox(rail, Rect{X: 0, Y: 0, W: 1e38, H: 8}, 10, 0, 2, 2, false)
-	if vis && (!IsFinite32(box.X) || !IsFinite32(box.Y) || !FinitePositive32(box.W) || !FinitePositive32(box.H)) {
-		t.Fatalf("overflowing ResolveSegmentBox returned non-finite visible box: %+v", box)
+	rail := Rect{X: 0, Y: 0, W: 2e38, H: 8}
+	box, _, vis := ResolveSegmentBox(rail, Rect{X: 0, Y: 0, W: 2e38, H: 8}, 10, 0, 2, 2, false)
+	if !vis || !IsFinite32(box.X) || !IsFinite32(box.Y) || !FinitePositive32(box.W) || !FinitePositive32(box.H) || box.W != 2e38 {
+		t.Fatalf("large representable ResolveSegmentBox = (%+v, vis=%v), want finite visible box with W=2e38", box, vis)
 	}
 	if _, _, vis := ResolveSegmentBox(Rect{X: 0, Y: 0, W: 100, H: 0}, Rect{X: 0, Y: 0, W: 50, H: 0}, 50, 50, 2, 1, false); vis {
 		t.Fatal("zero-height rail should not produce visible segment")
 	}
 	if _, _, vis := ResolveSegmentBox(Rect{X: 0, Y: 0, W: 100, H: -4}, Rect{X: 0, Y: 0, W: 50, H: 8}, 50, 50, 2, 1, false); vis {
 		t.Fatal("negative-height rail should not produce visible segment")
+	}
+}
+
+func TestResolveSegmentBoxAdjacentFloat32BoundaryPreservesNarrowSegment(t *testing.T) {
+	rail := Rect{X: 0, Y: 0, W: 100, H: 8}
+	span1 := Rect{X: 10.2, Y: 0, W: 0.3, H: 8}
+	box1, nextGap, vis1 := ResolveSegmentBox(rail, span1, 0.3, 10, 2, 1, false)
+	if !vis1 || box1 != (Rect{X: 10, Y: 0, W: 1, H: 8}) || !nextGap {
+		t.Fatalf("narrow segment = (%+v, nextGap=%v, vis=%v), want ({10 0 1 8}, true, true)", box1, nextGap, vis1)
+	}
+	span2 := Rect{X: span1.X + span1.W, Y: 0, W: 10, H: 8}
+	box2, nextGap2, vis2 := ResolveSegmentBox(rail, span2, 10, 0, 2, 1, nextGap)
+	if !vis2 || nextGap2 || box2.X != 13 || box2.W != 8 {
+		t.Fatalf("following segment = (%+v, nextGap=%v, vis=%v), want X=13 W=8 nextGap=false vis=true", box2, nextGap2, vis2)
 	}
 }

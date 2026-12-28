@@ -281,8 +281,12 @@ func ResolveSegmentBox(rail, span Rect, amount, rest float64, gapDIP, scale floa
 		gapDIP = 0
 	}
 	s64 := float64(scale)
+	endX := float64(span.X + span.W)
+	if !IsFinite(endX) {
+		endX = float64(span.X) + float64(span.W)
+	}
 	x0 := math.Round(float64(span.X) * s64)
-	x1 := math.Round((float64(span.X) + float64(span.W)) * s64)
+	x1 := math.Round(endX * s64)
 	width := x1 - x0
 	if !IsFinite(width) || width <= 0 {
 		return Rect{}, needsLeadingGap, false
@@ -298,8 +302,12 @@ func ResolveSegmentBox(rail, span Rect, amount, rest float64, gapDIP, scale floa
 		right = gap
 	}
 	nextLeadingGap = FinitePositive(rest) && right == 0
+	endY := float64(rail.Y + rail.H)
+	if !IsFinite(endY) {
+		endY = float64(rail.Y) + float64(rail.H)
+	}
 	y0 := math.Round(float64(rail.Y) * s64)
-	y1 := math.Round((float64(rail.Y) + float64(rail.H)) * s64)
+	y1 := math.Round(endY * s64)
 	box = Rect{
 		X: float32((x0 + left) / s64),
 		Y: float32(y0 / s64),

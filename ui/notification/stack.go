@@ -464,22 +464,42 @@ func (vp *viewportController) isCardMounted(id string) bool {
 	return slices.ContainsFunc(vp.cardsSig.Peek(), func(c mountedCard) bool { return c.id == id })
 }
 
-func (vp *viewportController) announcesInPlace(nativeID string, prev, next Notice) bool {
+func formatNoticeAnnouncement(n Notice) string {
+	switch {
+	case n.Title != "" && n.Description != "":
+		return n.Title + ". " + n.Description
+	case n.Title != "":
+		return n.Title
+	default:
+		return n.Description
+	}
+}
+
+func (vp *viewportController) inPlaceAnnouncement(nativeID string, prev, next Notice) string {
 	if vp == nil || vp.unmounted {
-		return false
+		return formatNoticeAnnouncement(next)
 	}
 	cards := vp.cardsSig.Peek()
 	idx := slices.IndexFunc(cards, func(c mountedCard) bool { return c.id == nativeID })
 	if idx < 0 || !vp.presentedSeq[cards[idx].seq] {
-		return false
+		return formatNoticeAnnouncement(next)
 	}
 	depth := len(cards) - 1 - idx
 	tucked := vp.stack == StackCollapsible && (vp.expanded == nil || !vp.expanded.Peek()) && depth > 0
-	if tucked {
-		// Tucked cards hide inner text via AccessHidden; live regions only observe Title changes.
-		return next.Title != prev.Title || next.Description == prev.Description
+	if !tucked {
+		return ""
 	}
-	return true
+	// Tucked cards hide inner text via AccessHidden; live regions only observe Title changes.
+	if next.Title != prev.Title {
+		if next.Description != "" && next.Description != prev.Description {
+			return next.Description
+		}
+		return ""
+	}
+	if next.Description != "" && next.Description != prev.Description {
+		return formatNoticeAnnouncement(next)
+	}
+	return ""
 }
 
 func (vp *viewportController) enterHover() {
@@ -599,9 +619,8 @@ func (vp *viewportController) releaseLayer(c *ui.Context) {
 	}
 	// A native viewport will use its own copy of each notice.
 	for _, cl := range st.clocks {
-		if cl.nativeDirty {
-			cl.nativeDirty = false
-			c.AddToast(st.nativeToast(cl, *cl.noticeSig.Peek()))
+		if cl.nativeDirty && cl.nativeBind != 0 {
+			st.attachNative(c, cl, *cl.noticeSig.Peek())
 		}
 	}
 }
