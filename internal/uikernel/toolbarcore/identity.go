@@ -633,8 +633,6 @@ func ProjectSubmenuLevel(
 	if lvlState != nil {
 		proj.reconcileLevel(lvlState, gen)
 	}
-	grpTracker.Reset()
-	itemTracker.Reset()
 	return projected, branches, levelNeedsClone
 }
 
@@ -858,37 +856,39 @@ func (p *SubmenuActionProjection) allocKey(id string, action projectedAction) st
 
 //go:noinline
 func (p *SubmenuActionProjection) reconcileLevel(lvl *projectedLevelState, gen uint64) {
-	if len(lvl.slots) == 0 {
+	slots := lvl.slots
+	if len(slots) == 0 {
 		return
 	}
-	kept := lvl.slots[:0]
-	dropped := false
-	for _, slot := range lvl.slots {
-		if slot.gen != gen {
-			dropped = true
-			if slot.key.isChild {
-				p.pruneLevel(slot.childID)
+	write := 0
+	for read := range slots {
+		if slots[read].gen != gen {
+			if slots[read].key.isChild {
+				p.pruneLevel(slots[read].childID)
 			} else {
-				delete(p.bindings, slot.encoded)
+				delete(p.bindings, slots[read].encoded)
 			}
 			continue
 		}
-		kept = append(kept, slot)
+		if write != read {
+			slots[write] = slots[read]
+		}
+		write++
 	}
-	if !dropped {
+	if write == len(slots) {
 		return
 	}
-	clear(lvl.slots[len(kept):])
-	if cap(lvl.slots) > maxRetainedTrackEntries && len(kept) <= maxRetainedTrackEntries {
-		if len(kept) == 0 {
+	clear(slots[write:])
+	if cap(slots) > maxRetainedTrackEntries && write <= maxRetainedTrackEntries {
+		if write == 0 {
 			lvl.slots = nil
 		} else {
-			shrunk := make([]levelSlot, len(kept))
-			copy(shrunk, kept)
+			shrunk := make([]levelSlot, write)
+			copy(shrunk, slots[:write])
 			lvl.slots = shrunk
 		}
 	} else {
-		lvl.slots = kept
+		lvl.slots = slots[:write]
 	}
 	if len(lvl.slots) <= smallTrackLimit {
 		lvl.index = nil
@@ -900,27 +900,11 @@ func (p *SubmenuActionProjection) reconcileLevel(lvl *projectedLevelState, gen u
 	}
 }
 
-//go:noinline
 func (p *SubmenuActionProjection) pruneLevelContents(levelID uint64) {
-	st := p.levelAt(levelID)
-	if st == nil {
-		return
+	if st := p.levelAt(levelID); st != nil && len(st.slots) > 0 {
+		p.reconcileGen++
+		p.reconcileLevel(st, p.reconcileGen)
 	}
-	for _, slot := range st.slots {
-		if slot.key.isChild {
-			p.pruneLevel(slot.childID)
-		} else {
-			delete(p.bindings, slot.encoded)
-		}
-	}
-	clear(st.slots)
-	if cap(st.slots) > maxRetainedTrackEntries {
-		st.slots = nil
-	} else {
-		st.slots = st.slots[:0]
-	}
-	st.index = nil
-	st.indexOversized = false
 }
 
 func (p *SubmenuActionProjection) pruneLevel(levelID uint64) {

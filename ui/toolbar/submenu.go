@@ -92,6 +92,11 @@ func (l *menuGroupLevel) EntryChildren(gi, ei int) toolbarcore.SubmenuLevel {
 	return &menuGroupLevel{groups: ch}
 }
 
+// clonedSubmenuMarker preserves non-empty Children presence on cloned entries
+// whose child levels always route through SubmenuSource, without pinning the
+// initial descendant slice after in-place host replacement.
+var clonedSubmenuMarker = [1]menu.MenuGroup{{}}
+
 // CloneGroups freezes branch coordinates even if the host reuses its
 // slices. All siblings share one allocation with disjoint capacities.
 func (l *menuGroupLevel) CloneGroups() toolbarcore.SubmenuLevel {
@@ -103,7 +108,13 @@ func (l *menuGroupLevel) CloneGroups() toolbarcore.SubmenuLevel {
 	entries := make([]menu.Entry, total)
 	for i := range groups {
 		n := copy(entries, groups[i].Items)
-		groups[i].Items = entries[:n:n]
+		items := entries[:n:n]
+		for j := range items {
+			if len(items[j].Children) > 0 {
+				items[j].Children = clonedSubmenuMarker[:]
+			}
+		}
+		groups[i].Items = items
 		entries = entries[n:]
 	}
 	return &menuGroupLevel{groups: groups}

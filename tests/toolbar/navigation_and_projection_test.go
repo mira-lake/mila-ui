@@ -256,7 +256,11 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 		{"overflow", 36},
 	} {
 		for _, isSwitch := range []bool{false, true} {
-			for _, inputMode := range []string{"pointer", "space", "space-repeat", "space-aba"} {
+			for _, inputMode := range []string{"pointer", "space", "space-repeat", "space-aba", "space-intervening-key", "space-interleaved-click", "space-swap-then-click", "space-surface-blur"} {
+				if (inputMode == "space-interleaved-click" || inputMode == "space-swap-then-click") && placement.width == 36 && !isSwitch {
+					// Non-KeepOpen overflow toggles close More on the pointer click itself.
+					continue
+				}
 				for _, withFrame := range []bool{false, true} {
 					name := fmt.Sprintf("%s/switch=%t/%s/frame=%t", placement.name, isSwitch, inputMode, withFrame)
 					t.Run(name, func(t *testing.T) {
@@ -298,7 +302,8 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 							tt.Key(0, ui.KeyTab)
 						}
 
-						if inputMode == "pointer" {
+						switch inputMode {
+						case "pointer":
 							pt := mustAccess(t, tt, role, "Sync").Bounds.Center()
 							tt.Press(pt, 0)
 							currentSig.Set(sigB)
@@ -306,7 +311,62 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 								tt.Frame()
 							}
 							tt.Release(pt)
-						} else {
+							if sigA.Peek() || sigB.Peek() || len(calls) > 0 {
+								t.Fatalf("replaced binding activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
+							}
+						case "space-interleaved-click":
+							if !tt.Focused("Sync") {
+								t.Fatal("Sync did not hold keyboard focus")
+							}
+							tt.KeyPress(0, ui.KeySpace)
+							mustClick(t, tt, "Sync")
+							if !sigA.Peek() || sigB.Peek() || len(calls) != 2 {
+								t.Fatalf("interleaved pointer click failed: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
+							}
+							calls = nil
+							currentSig.Set(sigB)
+							if withFrame {
+								tt.Frame()
+							}
+							tt.KeyRelease(0, ui.KeySpace)
+							if sigB.Peek() || len(calls) > 0 {
+								t.Fatalf("stale Space release flipped replaced binding after interleaved click: sigB=%v calls=%v", sigB.Peek(), calls)
+							}
+						case "space-swap-then-click":
+							if !tt.Focused("Sync") {
+								t.Fatal("Sync did not hold keyboard focus")
+							}
+							tt.KeyPress(0, ui.KeySpace)
+							currentSig.Set(sigB)
+							if withFrame {
+								tt.Frame()
+							}
+							mustClick(t, tt, "Sync")
+							if sigA.Peek() || !sigB.Peek() || len(calls) != 2 {
+								t.Fatalf("independent pointer click on B failed: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
+							}
+							calls = nil
+							tt.KeyRelease(0, ui.KeySpace)
+							if !sigB.Peek() || len(calls) > 0 {
+								t.Fatalf("stale Space release toggled B a second time: sigB=%v calls=%v", sigB.Peek(), calls)
+							}
+							// Reset sigB to false for the trailing clean-activation check.
+							sigB.Set(false)
+						case "space-surface-blur":
+							if !tt.Focused("Sync") {
+								t.Fatal("Sync did not hold keyboard focus")
+							}
+							tt.KeyPress(0, ui.KeySpace)
+							currentSig.Set(sigB)
+							if withFrame {
+								tt.Frame()
+							}
+							tt.SetFocused(false)
+							tt.SetFocused(true)
+							if sigA.Peek() || sigB.Peek() || len(calls) > 0 {
+								t.Fatalf("blur unexpectedly activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
+							}
+						default:
 							if !tt.Focused("Sync") {
 								t.Fatal("Sync did not hold keyboard focus")
 							}
@@ -324,12 +384,13 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 								if withFrame {
 									tt.Frame()
 								}
+							case "space-intervening-key":
+								tt.Key(ui.Ctrl, ui.KeyK)
 							}
 							tt.KeyRelease(0, ui.KeySpace)
-						}
-
-						if sigA.Peek() || sigB.Peek() || len(calls) > 0 {
-							t.Fatalf("replaced binding activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
+							if sigA.Peek() || sigB.Peek() || len(calls) > 0 {
+								t.Fatalf("replaced binding activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
+							}
 						}
 
 						// A subsequent clean activation must still work on the current binding.
@@ -355,7 +416,7 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 }
 
 func TestToolbarOverflowToggleReplacedOnCloseDoesNotFlipNewBinding(t *testing.T) {
-	for _, inputMode := range []string{"pointer", "space"} {
+	for _, inputMode := range []string{"pointer", "space", "enter", "drag-release"} {
 		for _, swapOnClose := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/swap=%t", inputMode, swapOnClose), func(t *testing.T) {
 				var st toolbar.State
@@ -389,15 +450,34 @@ func TestToolbarOverflowToggleReplacedOnCloseDoesNotFlipNewBinding(t *testing.T)
 				}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
 				tt := h.Tester
 
-				tt.Key(0, ui.KeyTab)
-				tt.Key(0, ui.KeyEnter)
-				if inputMode == "pointer" {
-					mustClick(t, tt, "Sync")
-				} else {
-					tt.Key(0, ui.KeySpace)
+				switch inputMode {
+				case "drag-release":
+					morePt := mustAccess(t, tt, ui.RoleMenuButton, "More").Bounds.Center()
+					tt.Press(morePt, 0)
+					tt.Frame()
+					syncPt := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "Sync").Bounds.Center()
+					tt.MoveTo(syncPt)
+					tt.Release(syncPt)
+				default:
+					tt.Key(0, ui.KeyTab)
+					tt.Key(0, ui.KeyEnter)
+					switch inputMode {
+					case "pointer":
+						mustClick(t, tt, "Sync")
+					case "space":
+						tt.Key(0, ui.KeySpace)
+					case "enter":
+						tt.Key(0, ui.KeyEnter)
+					}
 				}
 
+				if st.IsMoreOpen() {
+					t.Fatalf("More popup stayed open after %s activation", inputMode)
+				}
 				if swapOnClose {
+					if currentSig.Peek() != sigB {
+						t.Fatal("close callback did not replace currentSig with sigB")
+					}
 					if sigA.Peek() || sigB.Peek() || len(calls) != 0 {
 						t.Fatalf("binding swapped during More close activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
 					}

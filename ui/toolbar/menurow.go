@@ -272,13 +272,13 @@ func (m *overflowMenu) row(
 			return
 		}
 		row.OnClick(func() {
-			canceled, hasExpectedTarget, expectedTarget := targets.consume()
+			canceled, expectedTarget := targets.take(readEntry)
 			if suppressRelease.Peek() || canceled || !canChoose() {
 				return
 			}
 			e := readers.UntrackValue(readEntry)
 			if checkable {
-				if hasExpectedTarget && !readers.Same(expectedTarget, e.Checked) {
+				if !readers.Same(expectedTarget, e.Checked) {
 					return
 				}
 			} else if !readers.IsNil(e.Checked) {
@@ -407,7 +407,8 @@ func (m *overflowMenu) bindMenuPress(row ui.Element, readEntry func() Item, isDi
 			m.activePress = nil
 		}
 		pressedChecked = nil
-		targets.clear(true, true)
+		targets.clearSpace()
+		targets.clearPending()
 	})
 	ui.Watch(isDis.Get, func(dis, _ bool) {
 		if dis && m.activePress == pressedSig {
@@ -422,7 +423,7 @@ func (m *overflowMenu) bindMenuPress(row ui.Element, readEntry func() Item, isDi
 	row.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			targets.clear(false, true)
+			targets.clearPending()
 			// A new button can replace capture without a cancellation.
 			if m.activePress != nil {
 				m.activePress.Set(false)
@@ -457,7 +458,7 @@ func (m *overflowMenu) bindMenuPress(row ui.Element, readEntry func() Item, isDi
 			}
 			if ev.Kind == ui.PointerRelease && ev.Button == 0 {
 				if !matched || !same || !canChoose() {
-					targets.clear(false, true)
+					targets.clearPending()
 					suppressRelease.Set(true)
 					if c := m.c.Value(); c != nil {
 						c.Post(func() {
@@ -467,10 +468,10 @@ func (m *overflowMenu) bindMenuPress(row ui.Element, readEntry func() Item, isDi
 						})
 					}
 				} else {
-					targets.arm(m.c.Value(), m.alive, false, pt, false)
+					targets.commit(m.c.Value(), m.alive, false, pt)
 				}
 			} else {
-				targets.clear(false, true)
+				targets.clearPending()
 			}
 		}
 	})

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -757,6 +759,61 @@ func TestToolbarSubmenuReorderBeforeOpen(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestToolbarClonedRootSubmenuDoesNotPinReplacedChildTree(t *testing.T) {
+	type heldTreePayload struct {
+		id  int
+		buf [4096]byte
+	}
+	sigB := ui.NewSignal(false)
+	items := []menu.Entry{
+		{ID: "first", Label: "First"},
+		{ID: "other", Label: "Other", Children: []menu.MenuGroup{{ID: "o", Items: []menu.Entry{{ID: "o-leaf", Label: "Other leaf"}}}}},
+	}
+	var weakOld weak.Pointer[heldTreePayload]
+	func() {
+		payload := &heldTreePayload{id: 1}
+		weakOld = weak.Make(payload)
+		items[0].Children = []menu.MenuGroup{{
+			ID:          "old-tree",
+			ActionLabel: "Old",
+			OnAction:    func() { _ = payload.id },
+			Items:       []menu.Entry{{ID: "old-leaf", Label: "Old leaf"}},
+		}}
+	}()
+	groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+	tt, _, calls := openUpdatingMenu(t, groups, 420)
+	if !tt.HasText("First") {
+		t.Fatal("root branch submenu did not open")
+	}
+
+	// Replace First.Children in place while the cloned root popup stays open.
+	items[0].Children = []menu.MenuGroup{{
+		ID:    "new-tree",
+		Items: []menu.Entry{{ID: "fresh-leaf", Label: "Fresh leaf", Checked: sigB}},
+	}}
+	for range 8 {
+		runtime.GC()
+		if weakOld.Value() == nil {
+			break
+		}
+	}
+	leaked := weakOld.Value() != nil
+	runtime.KeepAlive(tt)
+	runtime.KeepAlive(groups)
+	if leaked {
+		t.Fatal("cloned root submenu pinned replaced initial child subtree")
+	}
+
+	tt.Key(0, ui.KeyRight)
+	if tt.HasText("Old leaf") || !tt.HasText("Fresh leaf") {
+		t.Fatalf("expected Fresh leaf after in-place replacement, got texts=%q", tt.Texts())
+	}
+	mustClick(t, tt, "Fresh leaf")
+	if !sigB.Peek() || len(*calls) != 1 || (*calls)[0] != "fresh-leaf" {
+		t.Fatalf("fresh leaf dispatch failed: checked=%v calls=%q", sigB.Peek(), *calls)
 	}
 }
 

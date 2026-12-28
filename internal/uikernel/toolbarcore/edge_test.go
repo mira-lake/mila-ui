@@ -128,6 +128,7 @@ func TestSubmenuProjectionShrinkClearsTailAndDropsOversizedMaps(t *testing.T) {
 		peak     int
 		wantDrop bool
 	}{
+		{"in-place-8-to-1", 8, false},
 		{"at-limit-256", 256, false},
 		{"over-limit-257", 257, true},
 	} {
@@ -151,19 +152,24 @@ func TestSubmenuProjectionShrinkClearsTailAndDropsOversizedMaps(t *testing.T) {
 
 			// Verify cleared tail slots do not retain removed host IDs in backing array,
 			// small post-shrink levels release their map index, and oversized slices drop cap.
-			if lvl := proj.levelAt(0); lvl != nil {
-				if cap(lvl.slots) > maxRetainedTrackEntries {
-					t.Fatalf("shrunk slot slice retained oversized cap %d", cap(lvl.slots))
-				}
-				if lvl.index != nil {
-					t.Fatal("shrunk small level retained hash index")
-				}
-				if cap(lvl.slots) > len(lvl.slots) {
-					tail := lvl.slots[len(lvl.slots):cap(lvl.slots)]
-					for i, stale := range tail {
-						if stale != (levelSlot{}) {
-							t.Fatalf("shrunk slot slice tail[%d] retained %+v", i, stale)
-						}
+			lvl := proj.levelAt(0)
+			if lvl == nil {
+				t.Fatal("missing projected root level")
+			}
+			if cap(lvl.slots) > maxRetainedTrackEntries {
+				t.Fatalf("shrunk slot slice retained oversized cap %d", cap(lvl.slots))
+			}
+			if lvl.index != nil {
+				t.Fatal("shrunk small level retained hash index")
+			}
+			if tc.peak == 8 && cap(lvl.slots) <= len(lvl.slots) {
+				t.Fatalf("expected retained backing array with tail for peak=%d (len=%d cap=%d)", tc.peak, len(lvl.slots), cap(lvl.slots))
+			}
+			if cap(lvl.slots) > len(lvl.slots) {
+				tail := lvl.slots[len(lvl.slots):cap(lvl.slots)]
+				for i, stale := range tail {
+					if stale != (levelSlot{}) {
+						t.Fatalf("shrunk slot slice tail[%d] retained %+v", i, stale)
 					}
 				}
 			}
@@ -176,18 +182,76 @@ func TestSubmenuProjectionShrinkClearsTailAndDropsOversizedMaps(t *testing.T) {
 	}
 }
 
+func TestSubmenuProjectionPruneLevelAndReuse(t *testing.T) {
+	var proj SubmenuActionProjection
+	flag := new(bool)
+	leaf := []testMenuGroup{{id: "sub", items: []testMenuEntry{{id: "child-leaf", checked: flag}}}}
+	root := []testMenuGroup{{
+		id: "root",
+		items: []testMenuEntry{
+			{id: "leaf", checked: new(bool)},
+			{id: "branch", children: leaf},
+		},
+	}}
+	rootLvl := &testMenuLevel{groups: root}
+	_, branches, _ := ProjectSubmenuLevel(&proj, 0, rootLvl, rootLvl, MenuPath{}, false, true, nil)
+	step, _, ok := branches.Lookup(0, 1)
+	if !ok {
+		t.Fatal("missing branch step")
+	}
+	childID := proj.ChildLevel(0, step)
+	childProj, _, _ := ProjectSubmenuLevel(&proj, childID, rootLvl, &testMenuLevel{groups: leaf}, AppendMenuPath(MenuPath{}, step), true, true, nil)
+	childKey := childProj.EntryID(0, 0)
+	if len(proj.bindings) != 2 {
+		t.Fatalf("len(bindings) = %d, want 2", len(proj.bindings))
+	}
+
+	// Switch root to plain unprojected leaves so root prunes all leaves and nested child levels.
+	plain := []testMenuGroup{{id: "root", items: []testMenuEntry{{id: "plain"}}}}
+	plainLvl := &testMenuLevel{groups: plain}
+	ProjectSubmenuLevel(&proj, 0, plainLvl, plainLvl, MenuPath{}, false, true, nil)
+	if len(proj.bindings) != 0 {
+		t.Fatalf("after full prune len(bindings) = %d, want 0", len(proj.bindings))
+	}
+	if _, tog, _, inv := ResolveProjectedAction(&proj, rootLvl, childKey, true); tog || inv {
+		t.Fatalf("pruned child key %q still resolved", childKey)
+	}
+	if len(proj.freeLevels) == 0 {
+		t.Fatal("pruned child level ID was not returned to freeLevels")
+	}
+
+	// Re-project root with a branch and verify the freed child level ID is cleanly reused.
+	_, branches2, _ := ProjectSubmenuLevel(&proj, 0, rootLvl, rootLvl, MenuPath{}, false, true, nil)
+	step2, _, ok := branches2.Lookup(0, 1)
+	if !ok {
+		t.Fatal("missing branch step on reuse")
+	}
+	reusedID := proj.ChildLevel(0, step2)
+	if reusedID != childID {
+		t.Fatalf("reused child level ID = %d, want %d", reusedID, childID)
+	}
+	childProj2, _, _ := ProjectSubmenuLevel(&proj, reusedID, rootLvl, &testMenuLevel{groups: leaf}, AppendMenuPath(MenuPath{}, step2), true, true, nil)
+	if childProj2.EntryID(0, 0) == childKey {
+		t.Fatalf("reused level repeated retired dispatch key %q", childKey)
+	}
+}
+
 func TestAncestorChainDoesNotPinReplacedDescendants(t *testing.T) {
+	type gcKey struct {
+		id  int
+		buf [4096]byte
+	}
 	// Build a chain past smallTrackLimit, hold a mid-chain prefix, extend deeper,
 	// then drop the deeper chain and verify the descendant key can be collected.
 	var prefix *AncestorChain
-	for range 20 {
-		prefix = PushAncestor(prefix, new(int))
+	for i := range 20 {
+		prefix = PushAncestor(prefix, &gcKey{id: i})
 	}
-	var weakDesc weak.Pointer[int]
+	var weakDesc weak.Pointer[gcKey]
 	func() {
 		deep := prefix
-		for range 44 {
-			k := new(int)
+		for i := range 44 {
+			k := &gcKey{id: 100 + i}
 			weakDesc = weak.Make(k)
 			deep = PushAncestor(deep, k)
 		}
@@ -195,14 +259,15 @@ func TestAncestorChainDoesNotPinReplacedDescendants(t *testing.T) {
 			t.Fatal("deepest ancestor missing")
 		}
 	}()
-	for range 6 {
+	for range 8 {
 		runtime.GC()
 		if weakDesc.Value() == nil {
 			break
 		}
 	}
+	leaked := weakDesc.Value() != nil
 	runtime.KeepAlive(prefix)
-	if weakDesc.Value() != nil {
+	if leaked {
 		t.Fatal("retained prefix AncestorChain still pins replaced descendant key")
 	}
 }
@@ -265,6 +330,23 @@ func BenchmarkSubmenuProjectionReorderDupDAG(b *testing.B) {
 			}
 		}
 	})
+}
+
+func BenchmarkSubmenuProjectionDropFirst(b *testing.B) {
+	const width = 256
+	all := make([]testMenuEntry, width)
+	for i := range width {
+		all[i] = testMenuEntry{id: "cmd-" + strconv.Itoa(i), checked: new(bool)}
+	}
+	fullLvl := &testMenuLevel{groups: []testMenuGroup{{id: "wide", items: all}}}
+	tailLvl := &testMenuLevel{groups: []testMenuGroup{{id: "wide", items: all[1:]}}}
+	var proj SubmenuActionProjection
+	ProjectSubmenuLevel(&proj, 0, fullLvl, fullLvl, MenuPath{}, true, true, nil)
+	b.ReportAllocs()
+	for b.Loop() {
+		ProjectSubmenuLevel(&proj, 0, tailLvl, tailLvl, MenuPath{}, true, true, nil)
+		ProjectSubmenuLevel(&proj, 0, fullLvl, fullLvl, MenuPath{}, true, true, nil)
+	}
 }
 
 func BenchmarkAncestorChainDeep(b *testing.B) {
