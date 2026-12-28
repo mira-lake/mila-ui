@@ -1,8 +1,6 @@
 package actioncluster
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -27,7 +25,7 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 			})
 			scope.OverlayShortcut(0, ui.KeyEscape, func() { ctrl.escape() })
 			scope.Children(func() {
-				shortcutHost := ctrl.mountShortcutHost()
+				shortcutHost := mountShortcutHost(scope)
 				ctrl.mountCloseButton(tr.animating, look, layout)
 				// Transfer focus away from any item that is about to unmount
 				// under viewport overflow before per-item Show branches retire it.
@@ -107,21 +105,19 @@ func mountClusterShadows(open, animating *ui.Signal[bool], look *clusterAppearan
 	})
 }
 
-func (ctrl *clusterControl) mountShortcutHost() ui.Element {
+func mountShortcutHost(scope ui.Element) ui.Element {
 	c := ui.Current()
-	// KeysDown flushes before overlay matching. Hide the shortcut host
-	// then so printable keys reach the focused text client unhandled.
-	textFocused := ui.NewSignal(c.FocusTakesText()).OwnedWrite()
-	readers.WatchFunc(c.KeysDown, func(_, _ []ui.Key) {
-		if ctrl.alive {
-			textFocused.Set(c.FocusTakesText())
-		}
-	}, slices.Equal)
 	return ui.Box().
 		Style(s.Position(s.Absolute), s.Size(0)).
 		PassThrough(true).
 		AccessHidden(true).
-		Hidden(textFocused)
+		Hidden(func() bool {
+			// KeysDown changes before shortcut matching, but not on repeats.
+			// Recheck when a held shortcut moves focus out to an editor.
+			_ = c.KeysDown()
+			_ = scope.FocusWithin()
+			return c.FocusTakesText()
+		})
 }
 
 func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *clusterAppearance, layout *clusterLayout) {

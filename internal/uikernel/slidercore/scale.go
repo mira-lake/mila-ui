@@ -97,7 +97,7 @@ func ValidateScale(minVal, maxVal, step float64) ScaleError {
 
 // ValidateMark reports whether value is finite and lies within [minVal, maxVal].
 func ValidateMark(value, minVal, maxVal float64) bool {
-	return !math.IsNaN(value) && value >= minVal && value <= maxVal
+	return IsFinite64(value) && value >= minVal && value <= maxVal
 }
 
 // Fraction maps v within [minVal, maxVal] to a clamped [0, 1] fraction.
@@ -174,7 +174,7 @@ func TickCount(minVal, maxVal, step float64) int {
 func gridIndex(v, origin, step float64) (float64, bool) {
 	q := (v - origin) / step
 	n := math.Round(q)
-	return n, IsFinite64(q) && (math.Abs(q-n) <= 1e-8 || gridValue(origin, n, step) == v)
+	return n, IsFinite64(q) && (math.Abs(q-n) <= 1e-12 || gridValue(origin, n, step) == v)
 }
 
 // SnapValue clamps v to [minVal, maxVal] and, when step > 0, quantizes it to
@@ -295,7 +295,7 @@ func ComputeMarkPlacement(value, minVal, maxVal float64, labelWidth float32) Mar
 
 // FormatNumber formats a floating-point slider value with minimal decimal digits.
 func FormatNumber(v float64) string {
-	return strconv.FormatFloat(v, 'f', -1, 64)
+	return strconv.FormatFloat(normalizeZero(v), 'f', -1, 64)
 }
 
 // ParseNumber parses a user-entered decimal string against [minVal, maxVal] and

@@ -167,9 +167,15 @@ func (s *ElasticWake) Prepare(
 			continuousDrag: continuousDrag,
 		}
 	} else {
+		// Separate a track press from the following drag, even when both
+		// arrive before paint. Start the sweep at the actual press position.
+		if continuousDrag && !s.pending.continuousDrag {
+			s.pending.fromAt = s.lastAt
+			s.needsSnap = true
+		}
 		s.pending.toAt = at
 		s.pending.now = now
-		s.pending.continuousDrag = s.pending.continuousDrag || continuousDrag
+		s.pending.continuousDrag = continuousDrag
 	}
 	s.lastAt = at
 }

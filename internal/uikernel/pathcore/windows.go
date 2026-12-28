@@ -5,7 +5,7 @@ import (
 	"unicode"
 )
 
-// Only trailing ASCII spaces are ignored in an existing path component.
+// windowsSegment trims only trailing ASCII spaces for Windows path parsing and comparison.
 func windowsSegment(s string) string {
 	return strings.TrimRight(s, " ")
 }
@@ -92,7 +92,7 @@ func canonicalWindowsTail(rest string) bool {
 
 func equalName(a, b string, style Style) bool {
 	if style == StyleWindows {
-		return strings.EqualFold(a, b)
+		return strings.EqualFold(windowsSegment(a), windowsSegment(b))
 	}
 	return a == b
 }

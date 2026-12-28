@@ -21,9 +21,12 @@ func TestMonotoneFold(t *testing.T) {
 	if !clipped.allFinite() || clipped.lines > 64 {
 		t.Errorf("clipped fold produced %d lines", clipped.lines)
 	}
-	_, c := MonotoneControls(xs, []*big.Float{big.NewFloat(0), big.NewFloat(1), big.NewFloat(0)}, 0)
-	if c.Cmp(big.NewFloat(1)) != 0 {
-		t.Errorf("control at fold = %v", c)
+	for _, end := range []float32{.5, .75} {
+		xs[2] = end
+		a, b := MonotoneControls(xs, []*big.Float{big.NewFloat(0), big.NewFloat(1), big.NewFloat(0)}, 0)
+		if a.Cmp(big.NewFloat(.5)) != 0 || b.Cmp(big.NewFloat(1)) != 0 {
+			t.Errorf("fold %v controls = %v, %v", xs, a, b)
+		}
 	}
 }
 
@@ -45,25 +48,63 @@ func TestMonotoneWideSteepNeighbor(t *testing.T) {
 }
 
 func TestSparklineCursorTracksMovingTarget(t *testing.T) {
-	m := NewSparklineMotionState()
-	now := time.Unix(1, 0)
-	m.To = []TrendPaintPoint{{}, {X: 1}}
-	m.SyncCursor(now, time.Second, 0, false)
-	m.Started = now
-	m.From = m.To
-	m.To = []TrendPaintPoint{{Y: 1}, {X: 1, Y: 1}}
-	m.SyncCursor(now, time.Second, 0, false)
-	if _, y := m.CursorPosition(0, .5, EaseOutCubic(m.CursorStarted, now, time.Second)); y != .5 {
-		t.Errorf("same point y=%v", y)
+	const duration = 240 * time.Millisecond
+	for _, elapsed := range []time.Duration{0, duration / 2} {
+		m := NewSparklineMotionState()
+		var s SparklineState
+		painted := time.Unix(1, 0)
+		update := func(v float64, reduced bool) {
+			if _, err := s.Replace([]SparklinePoint{{ID: "a", Value: v}, {ID: "b", Value: v}}, false); err != nil {
+				t.Fatal(err)
+			}
+			xs, y, base, _ := m.Geom.Compute(&s, SparklineLine, false, Range{Max: 100}, true)
+			m.Prepare(painted, duration, &s, xs, y, base, SparklineLine, CurveLinear, reduced)
+		}
+		update(0, true)
+		m.SyncCursor(painted, duration, 0, true)
+		m.MarkPainted(painted)
+		// The host replaces the data after a long idle interval. The first
+		// frame aligns Started with the new window time only at paint.
+		now := painted.Add(time.Second)
+		update(100, false)
+		m.SyncCursor(now, duration, 0, false)
+		if _, y := m.CursorPosition(0, .5, EaseOutCubic(m.CursorStarted, now, duration)); y != .5 {
+			t.Errorf("same point y=%v", y)
+		}
+		if elapsed != 0 {
+			m.Started = now
+			m.MarkPainted(now.Add(elapsed))
+		}
+		m.SyncCursor(now.Add(elapsed+time.Millisecond), duration, 1, false)
+		want := EaseOutCubic(now, now.Add(elapsed), duration)
+		if m.CursorFromY != want {
+			t.Errorf("after %s: glide starts at %g, last painted %g", elapsed, m.CursorFromY, want)
+		}
+		x, y := m.CursorPosition(1, .99, .25)
+		if x != .25 || math.Abs(float64(y-(want+(.99-want)*.25))) > 1e-6 {
+			t.Errorf("during glide got (%g,%g)", x, y)
+		}
+		end, _ := m.CursorPosition(1, 1, .5)
+		if end < x {
+			t.Errorf("cursor jumped back %g -> %g", x, end)
+		}
 	}
-	m.SyncCursor(now.Add(900*time.Millisecond), time.Second, 1, false)
-	x, y := m.CursorPosition(1, .99, .25)
-	if x != .25 || y < .98 || y > 1 {
-		t.Errorf("during glide got (%g,%g)", x, y)
-	}
-	end, _ := m.CursorPosition(1, 1, .5)
-	if end < x {
-		t.Errorf("cursor jumped back %g -> %g", x, end)
+}
+
+func TestSparklineMixedStrokePaths(t *testing.T) {
+	for _, v := range []float64{2, 1e40} {
+		var s SparklineSamples
+		s.Resize(6)
+		for i, y := range []float64{1.001, 1.001, math.NaN(), -v, v, 2} {
+			s.Set(i, ProjectTrendPoint(float32(i)/5, y, nil, NewLinear(0, 1)))
+		}
+		s.UpdateStats()
+		var fill, stroke recordingSink
+		s.BuildPaths(&fill, &stroke, Rect{W: 100, H: 40}, CurveMonotone, 1)
+		if fill.closes != 2 || stroke.moves != 1 || stroke.lines+stroke.cubics < 2 ||
+			!stroke.allFinite() || !fill.allFinite() || stroke.coords[0] < 59 {
+			t.Errorf("value %g: %d fills, stroke %+v", v, fill.closes, stroke)
+		}
 	}
 }
 

@@ -194,7 +194,7 @@ func TestThreadInfoStageCollaboration(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustClick(t, tt, "Unsubscribe: files-and-tabs")
-	if m.Subscriptions["wt-files"] != session.CollabSubscriptionUnwatched || !tt.HasText("Collaboration action: unwatched wt-files") {
+	if m.Subscriptions["wt-files"] != session.CollabSubscriptionUnwatched || !tt.HasExactText("Collaboration action: unwatched files-and-tabs") {
 		t.Fatal("subscription did not reach the host")
 	}
 	mustClick(t, tt, "Reset sample")

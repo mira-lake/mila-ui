@@ -293,7 +293,7 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	tt.Frame()
 
 	// Verify default above-TopTray placement renders rail, WorkingBar, /compact barrier, and merged turn badge.
-	if !tt.HasText("Queue") || !tt.HasText("Working") || !tt.HasText("/compact") || !tt.HasText("+2") {
+	if !tt.HasText("Queue") || !tt.HasText("Working") || !tt.HasText("/compact") || !tt.HasText("2 msg") {
 		t.Fatal("Composer-06 did not render seeded orchestration rail and WorkingBar")
 	}
 	if tt.HasText("WorkingBar settings") {

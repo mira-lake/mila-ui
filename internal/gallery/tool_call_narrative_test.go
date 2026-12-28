@@ -379,6 +379,9 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatalf("playback did not reach the generating recap")
 			}
 			advanceToEnd(t, tt, &story)
+			if tt.HasExactText(text("callStoryRecordedPath")) {
+				t.Fatal("live playback showed preset answers")
+			}
 			recapSummary, recapNext := text("callStoryRecapSummary"), text("callStoryRecapNext")
 			if tt.HasText(text("callRecapGenerating")) || !tt.HasText(recapSummary) || !tt.HasText(recapNext) {
 				t.Fatal("the recorded /recap receipt did not settle")
@@ -473,6 +476,9 @@ func TestToolCallStoryDeniedBranchSkipsDependentRows(t *testing.T) {
 	advanceToEnd(t, tt, &story)
 	if !tt.HasText(text("callStoryDeniedClose")) {
 		t.Fatal("the denial branch lost its closing note")
+	}
+	if !tt.HasExactText(text("callDenied")) {
+		t.Error("folded group must show the denied outcome")
 	}
 	mustClick(t, tt, text("callGroupName")+" "+galleryText("en", "callGroupRequests", map[string]any{"count": 1})+" "+text("callDenied"))
 	m := inventoryMaterials["callHeadPermission"]
@@ -625,6 +631,7 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 		"1m 57s",
 		text("callStoryRecapSummary"),
 		text("callStoryReplayLive"),
+		text("callStoryRecordedPath"),
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("skip to end missing %q", want)
@@ -642,7 +649,7 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 
 	// Replay live restarts from the first turn.
 	mustClick(t, tt, text("callStoryReplayLive"))
-	if story.elapsed != 0 || !story.playing || story.answered {
+	if story.elapsed != 0 || !story.playing || story.answered || tt.HasExactText(text("callStoryRecordedPath")) {
 		t.Fatalf("replay live did not rewind: elapsed=%v playing=%v answered=%v", story.elapsed, story.playing, story.answered)
 	}
 }
@@ -707,7 +714,7 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 				t.Fatalf("%s expected the folded proposal group, ok=%v expanded=%v", tc.name, ok, g1.Expanded)
 			}
 			g8 := text("callGroupName") + " " + galleryText(tc.locale, "callGroupCount", map[string]any{"count": 12}) +
-				" · " + galleryText(tc.locale, "callGroupFailures", map[string]any{"count": 2}) + " " + text("callDone")
+				" · " + galleryText(tc.locale, "callGroupFailures", map[string]any{"count": 2}) + " " + text("callStoryEndedWithFailures")
 			g8Group, ok := tt.AccessByRole(ui.RoleDisclosure, g8)
 			if !ok || g8Group.Expanded {
 				t.Fatalf("%s expected the folded pie group with its failure badge, ok=%v expanded=%v", tc.name, ok, g8Group.Expanded)
@@ -1181,7 +1188,7 @@ func TestToolCallStoryStyleSwitchOpensExampleGroupFromSettledView(t *testing.T) 
 
 			g1Head := text("callGroupName") + " " + galleryText(locale, "callGroupCount", map[string]any{"count": 3}) + " " + text("callDone")
 			g8Head := text("callGroupName") + " " + galleryText(locale, "callGroupCount", map[string]any{"count": 12}) +
-				" · " + galleryText(locale, "callGroupFailures", map[string]any{"count": 2}) + " " + text("callDone")
+				" · " + galleryText(locale, "callGroupFailures", map[string]any{"count": 2}) + " " + text("callStoryEndedWithFailures")
 			if g1, ok := tt.AccessByRole(ui.RoleDisclosure, g1Head); !ok || g1.Expanded {
 				t.Fatalf("expected settled example group %q to start folded: ok=%v expanded=%v", g1Head, ok, g1.Expanded)
 			}

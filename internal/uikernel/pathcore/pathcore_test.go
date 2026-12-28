@@ -75,6 +75,8 @@ func TestWindowsFoldedSuffixUsesTargetBoundaries(t *testing.T) {
 
 func FuzzPathContracts(f *testing.F) {
 	f.Add("   /a/..", "a")
+	f.Add("\u00a0/", "a")
+	f.Add("./\u00a0", "a")
 	f.Add("C:/ dir / child", "child")
 	f.Add("/repo/~/child", "~")
 	f.Add(`.\c:\K\子`, "k")
@@ -578,6 +580,21 @@ func TestFuzzyMatchUnicodeZeroAllocations(t *testing.T) {
 	}); allocs != 0 {
 		t.Fatalf("unicode fuzzy subsequence match allocated %.2f times/op, want 0", allocs)
 	}
+
+	t.Run("unicode_query_ascii_name", func(t *testing.T) {
+		name := strings.Repeat("k", 80)
+		if _, _, ok := fuzzyMatchPreparedInto(name, name, prepareQuery("K"), nil); !ok {
+			t.Fatal("Kelvin sign should match k")
+		}
+		query := prepareQuery("文")
+		if allocs := testing.AllocsPerRun(50, func() {
+			if _, _, ok := fuzzyMatchPreparedInto(name, name, query, nil); ok {
+				t.Fatal("unexpected match")
+			}
+		}); allocs != 0 {
+			t.Fatalf("ASCII miss allocated %.2f times/op", allocs)
+		}
+	})
 
 	// Long ASCII query (>32 bytes) against cached Unicode names must reuse
 	// prepared query runes with zero per-candidate heap allocations.

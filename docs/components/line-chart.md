@@ -81,8 +81,11 @@ series at that point, including missing observations. Narrow panels wrap rows
 and shorten long text with an ellipsis. Tall readings scroll within the plot,
 and its accessible value gives the full reading. `OnInspect` reports a
 changed original point ID (empty clears). `OnActivate` reports a primary click
-or Enter on the inspected point as a separate intent. The host decides whether
-to open details or apply a filter.
+or Enter on the inspected point. Holding Enter activates once. With no point
+under inspection, Enter passes to the host. The host decides whether to open
+details or apply a filter.
+
+The horizontal axis runs left to right in every locale. Readout rows follow the host text direction.
 
 Legend controls are native pressed toggles: hover/focus highlights a series,
 click/Space changes its local visibility. All series may be hidden; axes retain

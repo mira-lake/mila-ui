@@ -1504,6 +1504,53 @@ func TestCalendarUnitGridSyncsFocusOnExternalValueChange(t *testing.T) {
 	}
 }
 
+func TestCalendarDayGridUnmountClearsGhostRangeHoverPreview(t *testing.T) {
+	start := calDay(2026, time.November, 10)
+	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}})
+	var state calendar.State
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(20)).Children(func() {
+			calendar.Calendar(&state, val, calendar.Options{
+				Mode:   calendar.Range,
+				Months: 2,
+				Today:  constTime(start),
+			})
+		})
+	}, testkit.WithSize(800, 480), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Hover November 20 (slot 19) to populate hoverSlotSig.
+	nov20 := tt.MustAccessByRole(ui.RoleButton, "November 20, 2026")
+	tt.MoveTo(nov20.Bounds.Center())
+	tt.Frame()
+
+	// Enter zoom view via keyboard on month heading while keeping pointer over body.
+	if err := tt.Focus("November 2026"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+
+	// Click "Dec" (bottom-right of month grid, inside body) to return to Dec 2026 | Jan 2027.
+	// The pointer now rests on a hidden trailing cell of Dec 2026 (2027-01-01) without leaving body.
+	decBtn := tt.MustAccessByRole(ui.RoleButton, "Dec")
+	tt.ClickAt(decBtn.Bounds.Center())
+	tt.Frame()
+
+	dec10 := tt.MustAccessByRole(ui.RoleButton, "December 10, 2026")
+	afterReturn := captureRectPixels(t, tt, dec10.Bounds)
+
+	// Move pointer completely outside calendar to establish a clean non-hovered baseline.
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	tt.Frame()
+	cleanBaseline := captureRectPixels(t, tt, dec10.Bounds)
+
+	if !bytes.Equal(afterReturn, cleanBaseline) {
+		t.Fatal("stale hoverSlotSig painted a ghost range preview band after returning from month zoom")
+	}
+}
+
 func captureRectPixels(t *testing.T, tt *testkit.Harness, r ui.Rect) []byte {
 	t.Helper()
 	b := image.Rect(int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H))

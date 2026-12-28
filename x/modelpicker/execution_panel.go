@@ -96,9 +96,7 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 			return
 		}
 		state.ActiveProvider = id
-		state.searchOpen = false
-		state.Query = ""
-		state.lastQuery = ""
+		state.clearSearch()
 		eb.fireProvider(id)
 		state.Refresh()
 	}

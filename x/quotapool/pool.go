@@ -150,6 +150,27 @@ func mountIndicator(h *host, pools ui.Reader[Pool], o IndicatorOptions, size flo
 	if interactive {
 		if item != nil {
 			item.bind(face, faceView, pressed)
+			// Once a card opens, its heading identifies the pool. Suppress
+			// name hints across the whole rail, including the closing frame.
+			label := func() string {
+				if item.rail.hasCard.Get() {
+					return ""
+				}
+				if account := pools.Get().Account; account != "" {
+					return name() + " · " + account
+				}
+				return name()
+			}
+			ui.TooltipBase(face, label, func(tip ui.Element) {
+				// The native layer can outlive the rail's memo on unmount.
+				empty := func() bool { return item.rail.cardPresent() }
+				tip.Hidden(empty).IgnoreInput(empty).AccessHidden(empty)
+			})
+			if !item.rail.o.Horizontal {
+				readers.WatchBool(h.rtl.Get, func(rtl, _ bool) {
+					face.TooltipPlacement(edgePlacement(rtl, theme.SpaceControl))
+				})
+			}
 		} else {
 			mount.ObservePress(face, pressed.Set)
 			face.OnPressOutside(func() { pressed.Set(false) })

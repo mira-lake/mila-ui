@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -11,6 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -32,18 +35,70 @@ func orchBarrierLabel(label string) prop.Text {
 }
 
 const (
-	orchRailHeightGhost    float32 = 28
-	orchRailHeightCard     float32 = 38
-	orchRailOutsideGap     float32 = 4
-	orchRailBorder         float32 = 1
-	orchTrackInset         float32 = 4
-	orchTrackGap           float32 = 4
-	orchSeparatorWidth     float32 = 10
-	orchSummaryWidth       float32 = 84
-	orchSummaryWidthNarrow float32 = 62
+	orchRailHeightGhost float32 = 28
+	orchRailHeightCard  float32 = 38
+	orchRailOutsideGap  float32 = 4
+	orchRailBorder      float32 = 1
+	orchTrackInset      float32 = 4
+	orchTrackGap        float32 = 4
+	orchSeparatorWidth  float32 = 10
+	orchSummaryPad      float32 = 2
+	orchSummaryFeatures         = "tnum"
+	orchLabelGap        float32 = 5
+	orchNarrowGap       float32 = 4
+	orchNarrowPad       float32 = 4
+	orchTrayInset       float32 = 12
 
 	orchRemovalDuration = 150 * time.Millisecond
 )
+
+// Keep the samples and the small width cache on the composer mount, above
+// the queue revision that replaces the rail on every batch progress update.
+type orchSummaryMetrics struct {
+	shell   ui.Reader[ui.Size]
+	widths  textmeasure.Table
+	compact ui.Reader[float32]
+}
+
+func newOrchSummaryMetrics(shell ui.Element, tokens ui.Reader[*theme.Tokens]) *orchSummaryMetrics {
+	c := ui.Current()
+	m := &orchSummaryMetrics{shell: shell.Size(), widths: textmeasure.Table{Cap: 8}}
+	m.compact = ui.NewMemo(func() float32 {
+		typ := tokens.Get().Typography
+		messages := i18n.Text("composerOrchSummaryCompact", map[string]any{"turns": 888, "messages": 888})
+		batches := i18n.Text("composerOrchSummaryWithBatchesCompact", map[string]any{"turns": 888, "batches": 888})
+		return max(m.width(c, typ, messages), m.width(c, typ, batches))
+	})
+	return m
+}
+
+// Match tag.Micro's regular label and reserve one DIP for layout rounding.
+func (m *orchSummaryMetrics) width(c *ui.Context, typ theme.TypographyTokens, text string) float32 {
+	w := textmeasure.WidthIn(c, &m.widths, text, typ.UIFont, typ.Micro, style.Regular, orchSummaryFeatures)
+	return float32(math.Ceil(float64(w))) + 2*(orchSummaryPad+theme.BorderWidthBase) + 1
+}
+
+func renderOrchSummaryTag(tok theme.Tokens, paused bool, label, tip func() string, width func() float32) ui.Element {
+	pillBg := tok.Surface.Subtle
+	tagTone := tag.Neutral
+	if paused {
+		pillBg = neutralFace(tok, tok.Surface.Base)
+		tagTone = tag.Warning
+	}
+	tagOpts := tag.Options{
+		Tone:       func() tag.Tone { return tagTone },
+		Size:       tag.Micro,
+		Pill:       true,
+		Borderless: !paused,
+	}
+	pill := tag.Tag(label, tagOpts).Style(style.Width(width), style.Height(18),
+		style.Padding(style.Pad(0, orchSummaryPad, 0, orchSummaryPad).Logical()), style.Justify(style.Center),
+		style.Background(pillBg), style.FontFeatures(orchSummaryFeatures)).Tooltip(tip)
+	if paused {
+		pill.Style(style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Status.Warning.Border))
+	}
+	return pill
+}
 
 var orchRevealAnim = ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut}
 
@@ -163,6 +218,7 @@ type OrchestrationOptions struct {
 func renderOrchestrationRail(
 	state *State,
 	o resolvedOptions,
+	metrics *orchSummaryMetrics,
 	tokens ui.Reader[*theme.Tokens],
 	dir ui.Reader[ui.Direction],
 	rtl ui.Reader[bool],
@@ -192,9 +248,10 @@ func renderOrchestrationRail(
 	showPauseToggle := o.Orchestration.OnPausedChange != nil || paused
 	showEmptyRail := showPauseToggle && (paused || inFlight)
 	d := &state.orch.orchDrag
-	d.changes = ui.NewSignal(0)
-
 	moving := state.orch.orchRemoval.unsettled(len(blocks), reduced || !o.Orchestration.Enabled || o.disabled || d.lifted)
+	// A replacement rail can mount before the previous rail's cleanup.
+	// Its slots and pointer capture always belong to the new controls.
+	*d = orchDragState{changes: ui.NewSignal(0)}
 	var fade *ui.Animated
 	if moving > 0 {
 		anim := ui.Animation{Duration: orchRemovalDuration, Ease: ui.EaseOut}
@@ -244,7 +301,7 @@ func renderOrchestrationRail(
 	}
 
 	var rail ui.Element
-	var trackEl ui.Element
+	var trackEl, scrollView ui.Element
 	pills := make([]ui.Element, len(blocks))
 	more := composerface.PopupFlag(&state.orch.orchMoreOpen)
 	previews := make([]func(*orchPreviewTarget), len(blocks))
@@ -263,6 +320,15 @@ func renderOrchestrationRail(
 			rail.Style(style.Padding(0, 8, 0, 8), style.Radius(tok.Radius.Card))
 		} else {
 			rail.Style(style.Padding(0, 12, 0, 12), style.Margin(0, 0, orchRailOutsideGap, 0), style.Radius(tok.Radius.Card))
+		}
+
+		if narrow {
+			rail.Style(style.Gap(orchNarrowGap))
+			if inCard {
+				rail.Style(style.Padding(4, orchNarrowPad, 5, orchNarrowPad))
+			} else {
+				rail.Style(style.Padding(0, orchNarrowPad))
+			}
 		}
 
 		hot := ui.NewSignal(false).OwnedWrite()
@@ -295,12 +361,6 @@ func renderOrchestrationRail(
 		}
 
 		rail.Children(func() {
-			if showPauseToggle {
-				renderOrchPauseToggle(state, o, tok, paused)
-			}
-
-			// Leading label + calm neutral turns/messages summary pill
-
 			labelInk := tok.Text.Muted
 			if paused {
 				labelInk = tok.Status.Warning.Text
@@ -310,57 +370,87 @@ func renderOrchestrationRail(
 				labelKey = "composerOrchPausedLabel"
 			}
 			labelText := composerText(labelKey, nil)
-			showLabelText := !narrow || len(blocks) == 0 || paused
-			labelPadEnd := float32(6)
-			if narrow {
-				labelPadEnd = 0
-			}
-			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(5), style.Padding(0, labelPadEnd, 0, 0)).Children(func() {
-				if showLabelText {
-					ui.Text(labelText).
-						Style(style.FontSize(tok.Typography.Caption), style.FontWeight(600), style.TextColor(labelInk), style.SingleLine(true), style.NoShrink(true))
+			summaryW := func() float32 {
+				if narrow {
+					return metrics.compact.Get()
 				}
-
-				if len(blocks) > 0 {
-					batches := state.orch.orchestration.BatchCount()
-					summaryKey, tipKey := "composerOrchSummary", "composerOrchSummaryTooltip"
-					args := map[string]any{"turns": state.orch.orchestration.TurnCount()}
-					if batches > 0 && !o.Orchestration.HideBatchCards {
-						summaryKey, tipKey = "composerOrchSummaryWithBatches", "composerOrchSummaryWithBatchesTooltip"
-						args["batches"] = batches
-					} else {
-						args["messages"] = state.orch.orchestration.MessageCount()
+				// Leave room for spaced units and English plurals on regular rails.
+				return max(90, metrics.compact.Get()+14)
+			}
+			// On a narrow rail give the first card and visible actions
+			// priority over the status word, then over the count tag.
+			room := func() float32 {
+				w := metrics.shell.Get().Width - 2*orchRailBorder
+				if !inCard && o.TopTray != nil {
+					w -= 2 * orchTrayInset
+				}
+				if showPauseToggle {
+					w -= button.Compact.Height() + orchNarrowGap
+				}
+				return w - 2*orchNarrowPad - button.Compact.Height() - 3*orchNarrowGap -
+					theme.BorderWidthBase - orchTrackInset - pillW
+			}
+			showSummary := func() bool {
+				return !narrow || room() >= summaryW()
+			}
+			showLabel := func() bool {
+				if !narrow || len(blocks) == 0 {
+					return true
+				}
+				if !paused {
+					return false
+				}
+				typ := tokens.Get().Typography
+				w := textmeasure.WidthIn(c, &metrics.widths, labelText(), typ.UIFont, typ.Caption, style.Semibold, "")
+				return room() >= summaryW()+orchLabelGap+w
+			}
+			var summary, summaryTip, hiddenCount prop.Text
+			if len(blocks) > 0 {
+				batches := state.orch.orchestration.BatchCount()
+				summaryKey, tipKey := "composerOrchSummary", "composerOrchSummaryTooltip"
+				args := map[string]any{"turns": state.orch.orchestration.TurnCount()}
+				if batches > 0 && !o.Orchestration.HideBatchCards {
+					summaryKey, tipKey = "composerOrchSummaryWithBatches", "composerOrchSummaryWithBatchesTooltip"
+					args["batches"] = batches
+				} else {
+					args["messages"] = state.orch.orchestration.MessageCount()
+				}
+				summary = func() string {
+					full := i18n.Text(summaryKey, args)
+					if metrics.width(c, tokens.Get().Typography, full) <= summaryW() {
+						return full
 					}
-					summary := composerText(summaryKey, args)
-					summaryTip := func() string {
-						tip := i18n.Text(tipKey, args)
-						if showLabelText {
-							return tip
+					return i18n.Text(summaryKey+"Compact", args)
+				}
+				summaryTip = func() string {
+					tip := i18n.Text(tipKey, args)
+					if showLabel() {
+						return tip
+					}
+					return labelText() + " · " + tip
+				}
+				if narrow {
+					hiddenCount = func() string {
+						if showSummary() {
+							return ""
 						}
-						return labelText() + " · " + tip
+						return summaryTip()
 					}
-					pillBg := tok.Surface.Subtle
-					tagTone := tag.Neutral
-					if paused {
-						pillBg = neutralFace(tok, tok.Surface.Base)
-						tagTone = tag.Warning
-					}
-					tagOpts := tag.Options{
-						Tone:       func() tag.Tone { return tagTone },
-						Size:       tag.Micro,
-						Pill:       true,
-						Borderless: !paused,
-					}
-					// Count changes must leave the start of the scroll track in place.
-					summaryW := orchSummaryWidth
-					if narrow {
-						summaryW = orchSummaryWidthNarrow
-					}
-					pill := tag.Tag(summary, tagOpts).Style(style.Size(summaryW, 18), style.Padding(0, 5), style.Justify(style.Center),
-						style.Background(pillBg), style.FontFeatures("tnum")).Tooltip(summaryTip)
-					if paused {
-						pill.Style(style.BorderWidth(1), style.BorderColor(tok.Status.Warning.Border))
-					}
+				}
+			}
+			// Pass the count to exactly one action when the inline tag cannot fit.
+			if showPauseToggle {
+				renderOrchPauseToggle(state, o, tok, paused, hiddenCount)
+				hiddenCount = nil
+			}
+			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(orchLabelGap)).Children(func() {
+				if !narrow || paused || len(blocks) == 0 {
+					ui.Text(labelText).Hidden(func() bool { return !showLabel() }).
+						Style(style.FontSize(tok.Typography.Caption), style.FontWeight(style.Semibold), style.TextColor(labelInk), style.SingleLine(true), style.NoShrink(true))
+				}
+				if summary != nil {
+					renderOrchSummaryTag(tok, paused, summary, summaryTip, summaryW).
+						Hidden(func() bool { return !showSummary() })
 				}
 			})
 
@@ -382,7 +472,7 @@ func renderOrchestrationRail(
 			// Horizontally scrollable single-row block track (strictly constant height!)
 			trackH := orchRailHeightGhost
 			var revealPill ui.Element
-			scrollView := ui.ScrollView().
+			scrollView = ui.ScrollView().
 				Key("orch-scroll").
 				Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0),
 					style.Height(trackH)).Scrollbars(false).TrackScroll(state.orch.orchScroll)
@@ -400,7 +490,13 @@ func renderOrchestrationRail(
 				track.Children(func() {
 					for i, blk := range blocks {
 						if i > 0 {
-							ui.Icon(func() *ui.SVG { return forwardChevron(dir.Get()) }).Style(style.Width(orchSeparatorWidth), style.Height(orchSeparatorWidth), style.TextColor(tok.Text.Muted), style.NoShrink(true)).AccessHidden(true)
+							ui.Icon(func() *ui.SVG {
+								d.changes.Get()
+								if d.lifted && d.drop.kind == orchMove && d.drop.slot == i {
+									return nil
+								}
+								return forwardChevron(dir.Get())
+							}).Style(style.Width(orchSeparatorWidth), style.Height(orchSeparatorWidth), style.TextColor(tok.Text.Muted), style.NoShrink(true)).AccessHidden(true)
 						}
 
 						if blk.Kind == composercore.TurnBlockMessage && blk.Source == composercore.TurnSourceUser {
@@ -418,6 +514,7 @@ func renderOrchestrationRail(
 							revealPill = pill
 						}
 					}
+					renderOrchDragOrigin(state, blocks, tokens, rtl.Peek(), trackH)
 					if moving > 0 {
 						// The unused tail slot folds away without reserving scroll space.
 						slotPitch := pillW + orchSeparatorWidth + 2*orchTrackGap
@@ -442,19 +539,19 @@ func renderOrchestrationRail(
 			}
 
 			// Trailing ··· batch range-merge / overview popover button
-			renderOrchMoreButton(state, o, tokens, tok, more)
+			renderOrchMoreButton(state, o, tokens, tok, more, hiddenCount)
 		})
 	}
 
 	if !inCard && o.TopTray != nil {
 		// Match WorkingBar's 12-DIP horizontal inset via outer padding so the 3-layer stack aligns symmetrically.
-		ui.Box().Key("orchestration-rail-inset").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(0, 12, orchRailOutsideGap, 12)).Children(buildRail)
+		ui.Box().Key("orchestration-rail-inset").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(0, orchTrayInset, orchRailOutsideGap, orchTrayInset)).Children(buildRail)
 	} else {
 		buildRail()
 	}
 	state.orch.orchFocusID = ""
 
-	stepOrchDrag(state, o, trackEl, pills, blocks, reducedReader, rtl)
+	stepOrchDrag(state, o, scrollView, trackEl, pills, blocks, reducedReader, rtl)
 	gate := overlay.TrackAvailability(rail, nil, nil)
 	previewHidden := ui.NewMemo(func() bool {
 		a := gate.Get()
@@ -466,6 +563,13 @@ func renderOrchestrationRail(
 		timer.Get()
 		d.changes.Get()
 		more.Get()
+		if d.lifted {
+			state.orch.orchPreview = orchPreviewState{}
+			if !previewHidden.Get() && d.drop.kind != orchOutside {
+				renderOrchDrop(state, scrollView, pills, blocks, *tokens.Get())
+			}
+			return
+		}
 		var target orchPreviewTarget
 		for _, consider := range previews {
 			consider(&target)
@@ -501,17 +605,31 @@ func visibleOrchBlocks(blocks []composercore.TurnBlock, hideBatches bool) []comp
 	return visible
 }
 
-func renderOrchPauseToggle(state *State, o resolvedOptions, tok theme.Tokens, paused bool) {
-	tipKey := "composerOrchPauseToggle"
-	icon := icons.Pause()
-	if paused {
-		tipKey = "composerOrchResumeToggle"
-		icon = icons.Play()
+func orchRailAction(label, hiddenCount prop.Text, icon *ui.SVG, face button.Style) ui.Element {
+	if hiddenCount == nil {
+		return button.IconButton(label, icon, face)
 	}
-	tip := composerText(tipKey, nil)
+	// IconButton binds its tooltip once. Keep the action name stable when
+	// the count moves between the rail and that tooltip.
+	tip := ui.NewMemo(func() string {
+		if count := hiddenCount(); count != "" {
+			return label() + " · " + count
+		}
+		return label()
+	})
+	return button.IconButton(tip.Get, icon, face).Label(label)
+}
+
+func renderOrchPauseToggle(state *State, o resolvedOptions, tok theme.Tokens, paused bool, hiddenCount prop.Text) {
+	icon := icons.Pause()
+	tipKey := "composerOrchPauseToggle"
+	if paused {
+		icon = icons.Play()
+		tipKey = "composerOrchResumeToggle"
+	}
 	disabled := o.disabled || o.readOnly || o.Orchestration.OnPausedChange == nil
 
-	btn := button.IconButton(tip, icon, button.Style{
+	btn := orchRailAction(composerText(tipKey, nil), hiddenCount, icon, button.Style{
 		Size:     button.Compact,
 		Variant:  button.Quiet,
 		Selected: prop.Flag(paused),
@@ -571,12 +689,17 @@ func checkoutCommitReader(shortcut SubmitShortcut, short bool) prop.Text {
 // renderCheckoutBanner renders the ultra-slim in-place checkout banner inside
 // the top of the composer card whenever a queued block is checked out for
 // editing, showing auto-stash status plus shortcut-aware Save and Esc Cancel triggers.
-func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, narrow bool) {
+func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, narrow bool, dir ui.Reader[ui.Direction]) {
 	if !state.HasActiveCheckout() {
 		return
 	}
 	turnPos := state.checkoutTurnPosition()
 	title := composerText("composerOrchEditingBanner", map[string]any{"index": turnPos})
+	checkout := state.orch.orchestration.Checkout
+	merged := len(checkout.Original.Messages) > 1
+	if merged && narrow {
+		title = composerText("composerOrchTurnTitle", map[string]any{"index": turnPos})
+	}
 	stashedHint := composerText("composerOrchStashedHint", nil)
 	cancelFullTip := composerText("composerOrchCancelBtn", nil)
 	cancelText := cancelFullTip
@@ -601,6 +724,9 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 		Borderless: true,
 		Message:    title,
 		Actions: func() {
+			if merged {
+				renderCheckoutNavigation(state, o, tok, actionDisabled || preparing, dir)
+			}
 			if state.HasStashedDraft() && !narrow {
 				tag.Tag(stashedHint, tag.Options{
 					Tone: func() tag.Tone { return tag.Neutral },
@@ -646,7 +772,41 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 		},
 	}).Style(style.Width(style.Fill), style.Height(26), style.Padding(0, 8), style.Radius(tok.Radius.Control), style.Gap(6),
 		style.Background(tok.Selection.Surface), style.BorderWidth(1), style.BorderColor(selectionBorder))
+	if merged {
+		banner.Style(style.Wrap(false))
+	}
 	if narrow && state.HasStashedDraft() {
 		banner.Tooltip(composerDetail(title, stashedHint))
 	}
+}
+
+func renderCheckoutNavigation(state *State, o resolvedOptions, tok theme.Tokens, disabled bool, dir ui.Reader[ui.Direction]) {
+	checkout := state.orch.orchestration.Checkout
+	index, count := checkout.MessageIndex, len(checkout.Original.Messages)
+	position := composerText("composerOrchMessagePosition", map[string]any{"index": index + 1, "count": count})
+	step := func(target int, icon func(ui.Direction) *ui.SVG, key string) {
+		valid := target >= 0 && target < count
+		label := composerText(key, nil)
+		tip := label
+		if valid {
+			if preview := draftFirstLinePreview(checkout.MessagePreview(target)); preview != "" {
+				tip = composerDetail(label, prop.Str(preview))
+			}
+		}
+		btn := button.Button(tip, button.Options{
+			Icon:     func() *ui.SVG { return icon(dir.Get()) },
+			Style:    button.Style{Size: button.Mini, Variant: button.Quiet, IconOnly: true},
+			Progress: true,
+		}).Label(label).Disabled(disabled || !valid).KeepFocus()
+		button.BindClick(btn, func() func() bool { return state.captureCheckout() }, func() {
+			if !disabled && valid && !readers.PeekBool(o.ReadOnly) && state.canInteract != nil && state.canInteract() {
+				state.selectCheckoutMessage(target)
+			}
+		})
+	}
+	ui.Row().Style(style.Align(style.Center), style.NoShrink(true), style.Gap(theme.SpaceMicro)).Children(func() {
+		step(index-1, backwardChevron, "composerOrchPreviousMessage")
+		ui.Text(position).Style(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(tok.Text.Primary), style.SingleLine(true))
+		step(index+1, forwardChevron, "composerOrchNextMessage")
+	})
 }

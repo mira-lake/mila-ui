@@ -340,3 +340,119 @@ func TestSubmenuParentRetainsPathHighlightAcrossModes(t *testing.T) {
 		})
 	}
 }
+
+func TestSubmenuEnterTargetAndFocusReturn(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		width          float32
+		left, navigate bool
+	}{
+		{"right", 1440, false, false},
+		{"flipped", 760, true, false},
+		{"navigation", 760, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var trigger ui.Element
+			var picked string
+			open := ui.NewSignal(false)
+			projects := []menu.MenuGroup{{Items: []menu.Entry{{ID: "one", Label: "One"}, {ID: "two", Label: "Two"}}}}
+			groups := []menu.MenuGroup{{Items: []menu.Entry{
+				{ID: "move", Label: "Move", Children: projects},
+				{ID: "export", Label: "Export"},
+			}}}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					opts := menu.Options{Label: prop.Str("Actions"), Width: 224, OnAction: func(id string) { picked = id }}
+					if tc.navigate {
+						m := ui.MenuBase(open)
+						trigger = m.Trigger.Label("Actions").Style(s.Size(100, 32))
+						menu.BuildPopupNavigation(m, groups, opts, true, func(ui.Element, bool) {})
+					} else {
+						trigger = menu.DropdownMenu(open, groups, opts)
+					}
+				})
+			}, testkit.WithSize(tc.width, 400), testkit.WithReduceMotion(true), testkit.WithMode(theme.AppearanceDark))
+			tt := h.Tester
+			row := func(name string) ui.Rect { return menuAccess(t, tt, ui.RoleMenuItem, name).Bounds }
+			var img *image.RGBA
+			fill := func(r ui.Rect) color.RGBA { return img.RGBAAt(int(r.Center().X), int(r.Center().Y)) }
+			menuClick(t, tt, "Actions")
+			parent := row("Move")
+			img = tt.Image()
+			idle := fill(parent)
+			tt.MoveTo(parent.Center())
+			child := row("One")
+			img = tt.Image()
+			if (child.X < parent.X) != tc.left || !tt.Focused("Move") || fill(parent) == idle || fill(child) != idle {
+				t.Fatalf("hover should leave Enter on Move: parent=%v child=%v focus=%v colors=%v/%v idle=%v", parent, child, tt.Focused("Move"), fill(parent), fill(child), idle)
+			}
+			current := fill(parent)
+			tt.Key(0, ui.KeyEnter)
+			img = tt.Image()
+			if !tt.Focused("One") || fill(child) != current || fill(parent) == current || fill(parent) == idle {
+				t.Errorf("Enter should transfer emphasis to One: parent=%v child=%v current=%v idle=%v", fill(parent), fill(child), current, idle)
+			}
+			// The path mark follows the physical child edge, even if zoom
+			// moves an already open panel to the other side.
+			checkEdge := func(wantLeft, rtl bool) {
+				t.Helper()
+				testkit.Settle(t, h, 12)
+				img = tt.Image()
+				r := row("Move")
+				if (row("One").X < r.X) != wantLeft {
+					t.Errorf("wrong panel placement %v -> %v, want left=%t", r, row("One"), wantLeft)
+				}
+				assertMenuChevron(t, img, r, rtl, wantLeft)
+				ink := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Text.Faint
+				y := int(r.Center().Y)
+				distance := func(x float32) int {
+					strip := image.Rect(int(x), y-1, int(x)+4, y+2)
+					return glyphInkDistance(glyphPixels(img, strip), ink)
+				}
+				left, right := distance(r.X), distance(r.X+r.W-4)
+				if left == right || (left < right) != (row("One").X < r.X) {
+					t.Errorf("wrong path edge for %v -> %v: left distance=%d right distance=%d", r, row("One"), left, right)
+				}
+			}
+			checkEdge(tc.left, false)
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			if !tc.left {
+				tt.SetZoom(2)
+				checkEdge(true, false)
+				tt.SetZoom(1)
+				checkEdge(false, false)
+				tt.SetDirection(ui.RightToLeft)
+				checkEdge(true, true)
+				tt.SetDirection(ui.LeftToRight)
+				checkEdge(false, false)
+			}
+			tt.Key(0, ui.KeyEnd)
+			tt.MoveTo(ui.Point{X: 3, Y: 3})
+			img = tt.Image()
+			if !tt.Focused("Two") || fill(row("Two")) != current || fill(child) != idle {
+				t.Fatal("lost the keyboard target after pointer exit")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if picked != "two" || !trigger.Focused() || !trigger.FocusVisible() {
+				t.Errorf("activation picked=%q focus=%v visible=%v", picked, trigger.Focused(), trigger.FocusVisible())
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Key(0, ui.KeyRight)
+			tt.Key(0, ui.KeyEscape)
+			img = tt.Image()
+			if !tt.Focused("Move") || fill(parent) != current || tt.HasText("One") {
+				t.Fatal("Escape did not restore Move")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if !trigger.FocusVisible() || open.Peek() {
+				t.Fatal("Escape did not visibly return to trigger")
+			}
+			menuClick(t, tt, "Actions")
+			tt.MoveTo(row("Export").Center())
+			tt.Key(0, ui.KeyEscape)
+			if !trigger.FocusVisible() || open.Peek() || picked != "two" {
+				t.Fatal("Escape from pointer focus should visibly return without activation")
+			}
+		})
+	}
+}

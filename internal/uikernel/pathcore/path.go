@@ -92,7 +92,12 @@ func Normalize(raw string, style Style) string {
 	}
 	resolved := ResolveStyle(style, raw)
 	if resolved == StyleWindows {
-		return normalizeWindows(raw)
+		norm := normalizeWindows(raw)
+		// Removing separators or dot segments may leave only whitespace.
+		if strings.TrimSpace(norm) == "" {
+			return ""
+		}
+		return norm
 	}
 	return normalizePOSIX(raw)
 }
@@ -343,7 +348,7 @@ func parentNormalized(norm string, style Style) (string, bool) {
 		return norm, false
 	}
 	idx := strings.LastIndex(norm, Separator(style))
-	if idx < 0 {
+	if idx < 0 || norm[idx+1:] == ".." {
 		return norm, false
 	}
 	if idx == 0 || (style == StyleWindows && idx == 2 && HasWindowsDrive(norm)) {

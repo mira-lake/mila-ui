@@ -309,7 +309,9 @@ func (ctrl *clusterControl) navigate(key ui.Key, fromTrigger bool) bool {
 		if key == ui.KeyLeft || key == ui.KeyUp {
 			delta = -1
 		}
-		if ctrl.st.layout.Kind == clustercore.LayoutLineUp && (key == ui.KeyUp || key == ui.KeyDown) {
+		kind := ctrl.st.layout.Kind
+		if (kind == clustercore.LayoutLineUp && (key == ui.KeyUp || key == ui.KeyDown)) ||
+			(kind == clustercore.LayoutLineLeft && (key == ui.KeyLeft || key == ui.KeyRight)) {
 			delta = -delta
 		}
 		ctrl.focusItemAt(ctrl.stepSelectableIndex(items, current, delta))
@@ -397,6 +399,10 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 	}
 	focusedBefore := ctrl.focusedButton()
 	if !it.KeepOpen {
+		// A shortcut from outside the menu can leave focus on the trigger.
+		if !focusedBefore.Valid() && ui.Untrack(ctrl.anchor.trigger.Focused) {
+			focusedBefore = ctrl.anchor.trigger
+		}
 		ctrl.setHoverOwner(false)
 		ctrl.st.leaveGrace.Reset()
 		ctrl.armHoverSuppress()
@@ -413,7 +419,7 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 	if it.OnAction != nil {
 		it.OnAction()
 	}
-	if ctrl.open.Peek() {
+	if ctrl.open.Peek() || (!it.KeepOpen && focusedBefore.Valid() && !ui.Untrack(focusedBefore.Focused)) {
 		ctrl.st.returnFocus = false
 	} else if it.KeepOpen && ctrl.alive && focusedBefore.Valid() && ui.Untrack(focusedBefore.Focused) {
 		ctrl.setHoverOwner(false)

@@ -26,6 +26,8 @@ type GutterProjectParams struct {
 	Pane              PaneLayout
 	WantOld           bool
 	WantNew           bool
+	Connectors        bool
+	Flagged           func(Side, int) bool
 	HasSelection      bool
 	Selection         LineRange
 }
@@ -80,7 +82,7 @@ func ProjectGutterBands(
 			if top >= visBottom {
 				break
 			}
-			if p.HasSelection && p.Selection.Contains(side, line) {
+			if p.HasSelection && p.Selection.Contains(side, line) || p.Flagged != nil && p.Flagged(side, line) {
 				continue
 			}
 			bottom := top + float64(p.LineHeight)
@@ -130,10 +132,13 @@ func ProjectGutterBands(
 		first := FirstVisibleHunk(hunks, side, visTop, lineTop)
 		for _, h := range hunks[first:] {
 			start, end := h.lines(side)
+			if start < 0 {
+				continue
+			}
 			if lineTop(side, start) >= visBottom {
 				break
 			}
-			if end <= start {
+			if end <= start || p.Connectors && !unified && h.OldEnd > h.OldStart && h.NewEnd > h.NewStart {
 				continue
 			}
 			var stopY float64

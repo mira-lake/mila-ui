@@ -3,7 +3,6 @@ package composercore
 import (
 	"slices"
 	"strings"
-	"unicode/utf8"
 )
 
 // BeginCheckout opens a user message turn for editing in its queue position.
@@ -12,7 +11,7 @@ import (
 // stashed main draft stays with the session across the switch.
 func (q *OrchestrationQueue) BeginCheckout(blockID string, currentDraft DraftSnapshot) (TurnBlock, bool) {
 	idx := q.IndexOf(blockID)
-	if idx < 0 || q.Blocks[idx].Kind != TurnBlockMessage || q.Blocks[idx].Source == TurnSourceAgentCallback {
+	if idx < 0 || q.Blocks[idx].Kind != TurnBlockMessage || q.Blocks[idx].Source == TurnSourceAgentCallback || len(q.Blocks[idx].Messages) == 0 {
 		return TurnBlock{}, false
 	}
 	if q.IsCheckedOut(blockID) {
@@ -22,11 +21,7 @@ func (q *OrchestrationQueue) BeginCheckout(blockID string, currentDraft DraftSna
 	if q.Checkout != nil {
 		stashed = q.Checkout.StashedDraft
 		if previous := q.IndexOf(q.Checkout.BlockID); previous >= 0 {
-			if currentDraft.HasContent() {
-				q.replaceMessages(previous, currentDraft)
-			} else {
-				q.Blocks[previous] = CloneTurnBlock(q.Checkout.Original)
-			}
+			q.saveMessages(previous, currentDraft, false)
 		}
 	} else if currentDraft.HasContent() {
 		draft := currentDraft.Clone()
@@ -40,45 +35,50 @@ func (q *OrchestrationQueue) BeginCheckout(blockID string, currentDraft DraftSna
 	return CloneTurnBlock(q.Checkout.Original), true
 }
 
-// BlockToDraft joins a block's message texts with newlines and combines their
-// attachments and references. Reference offsets are rebased into the joined text.
-func BlockToDraft(b TurnBlock) DraftSnapshot {
-	var draft DraftSnapshot
-	var text strings.Builder
-	runeOffset := 0
-	for i, msg := range b.Messages {
-		if i > 0 {
-			text.WriteByte('\n')
-			runeOffset++
-		}
-		byteOffset := text.Len()
-		refs := CloneTrackedRefs(msg.References)
-		for j := range refs {
-			refs[j].ByteStart += byteOffset
-			refs[j].ByteEnd += byteOffset
-			refs[j].RuneStart += runeOffset
-			refs[j].RuneEnd += runeOffset
-		}
-		draft.References = append(draft.References, refs...)
-		draft.Attachments = append(draft.Attachments, msg.Attachments...)
-		text.WriteString(msg.Text)
-		runeOffset += utf8.RuneCountInString(msg.Text)
+// MessagePreview returns the text or first attachment name of an inactive
+// message, including any changes made before leaving that message.
+func (c *CheckoutSession) MessagePreview(index int) string {
+	if c == nil || index < 0 || index >= len(c.Original.Messages) || index == c.MessageIndex {
+		return ""
 	}
-	draft.Text = text.String()
-	return draft
+	draft, ok := c.drafts[index]
+	if !ok {
+		draft = c.Original.Messages[index].draft()
+	}
+	if strings.TrimSpace(draft.Text) == "" && len(draft.Attachments) > 0 {
+		return draft.Attachments[0].Name
+	}
+	return draft.Text
 }
 
-// CommitCheckout replaces the edited turn with a single message, or removes
-// it if the draft is empty. It ends the checkout and returns any stashed draft.
+// SelectMessage parks the active edit and returns the selected draft. The
+// queued turn remains unchanged until commit or checkout of another turn.
+func (c *CheckoutSession) SelectMessage(index int, current DraftSnapshot) (DraftSnapshot, bool) {
+	if c == nil || index < 0 || index >= len(c.Original.Messages) || index == c.MessageIndex {
+		return DraftSnapshot{}, false
+	}
+	if c.drafts == nil {
+		c.drafts = make(map[int]DraftSnapshot)
+	}
+	c.drafts[c.MessageIndex] = current.Clone()
+	c.MessageIndex = index
+	if draft, ok := c.drafts[index]; ok {
+		delete(c.drafts, index)
+		return draft, true
+	}
+	return c.Original.Messages[index].draft().Clone(), true
+}
+
+// CommitCheckout saves the edited messages, removing each cleared message.
+// An empty turn leaves the queue. Any stashed draft returns to the editor.
 func (q *OrchestrationQueue) CommitCheckout(edited DraftSnapshot) (restoredDraft *DraftSnapshot, ok bool) {
 	if q.Checkout == nil {
 		return nil, false
 	}
 	stashed := q.Checkout.StashedDraft
 	if idx := q.IndexOf(q.Checkout.BlockID); idx >= 0 {
-		if edited.HasContent() {
-			q.replaceMessages(idx, edited)
-		} else {
+		q.saveMessages(idx, edited, true)
+		if len(q.Blocks[idx].Messages) == 0 {
 			q.Blocks = slices.Delete(q.Blocks, idx, idx+1)
 		}
 	}
@@ -86,22 +86,46 @@ func (q *OrchestrationQueue) CommitCheckout(edited DraftSnapshot) (restoredDraft
 	return stashed, true
 }
 
-func (q *OrchestrationQueue) replaceMessages(idx int, draft DraftSnapshot) {
+// dropExcludedAttachments consumes a checkout draft only when editing ends.
+func (d *DraftSnapshot) dropExcludedAttachments() {
+	if len(d.ExcludedAttachmentIDs) == 0 {
+		return
+	}
+	excluded := make(map[string]bool, len(d.ExcludedAttachmentIDs))
+	for _, id := range d.ExcludedAttachmentIDs {
+		excluded[id] = true
+	}
+	kept := d.Attachments[:0]
+	for _, a := range d.Attachments {
+		if !excluded[a.ID] {
+			kept = append(kept, a)
+		}
+	}
+	clear(d.Attachments[len(kept):])
+	d.Attachments = kept
+}
+
+func (q *OrchestrationQueue) saveMessages(idx int, current DraftSnapshot, removeEmpty bool) {
+	c := q.Checkout
 	block := &q.Blocks[idx]
-	var id string
-	if len(block.Messages) > 0 {
-		id = block.Messages[0].ID
+	messages := make([]QueuedMessage, 0, len(block.Messages))
+	for i, original := range block.Messages {
+		edit, visited := c.drafts[i]
+		if i == c.MessageIndex {
+			edit, visited = current.Clone(), true
+		}
+		if visited {
+			edit.dropExcludedAttachments()
+			if edit.HasContent() {
+				original.Text, original.References, original.Attachments = edit.Text, edit.References, edit.Attachments
+			} else if removeEmpty && (len(block.Messages) == 1 || original.draft().HasContent()) {
+				// Visiting an already empty member must not remove it.
+				continue
+			}
+		}
+		messages = append(messages, original)
 	}
-	if id == "" {
-		id = q.nextID("qm-", "")
-	}
-	draft = draft.Clone()
-	block.Messages = []QueuedMessage{{
-		ID:          id,
-		Text:        draft.Text,
-		References:  draft.References,
-		Attachments: draft.Attachments,
-	}}
+	block.Messages = messages
 }
 
 // CancelCheckout restores the original turn at its current queue position,

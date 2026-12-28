@@ -163,12 +163,18 @@ type StatsCache struct {
 	Deleted          int
 }
 
+// Bound retained hunk and gap storage when switching comparisons.
+const maxRetainedHunks = 256
+
 // Reset clears cached statistics and attachment flags when the diff owner or
 // either backing buffer changes.
 func (c *StatsCache) Reset() {
 	c.Cached = false
 	c.Attached = false
 	c.Comparing = false
+	if cap(c.Hunks) > maxRetainedHunks {
+		c.Hunks = nil
+	}
 	c.Hunks = c.Hunks[:0]
 	c.Count, c.Added, c.Deleted = 0, 0, 0
 }

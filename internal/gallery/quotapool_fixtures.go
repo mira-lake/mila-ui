@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -179,6 +180,10 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 		return quotaPoolBrandAccent(id)
 	}
 
+	railReading := func(remaining float64) string {
+		return galleryText(locale, "quotaPoolRailReading", map[string]any{"percent": int(math.Round(remaining))})
+	}
+	ring := quotaPoolCopy(locale, "OuterRing")
 	var out []quotapool.Pool
 	if key.showAGY {
 		agyGroups := []quotapool.Group{
@@ -189,18 +194,23 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 				Windows: []quotapool.Window{
 					{
 						ID: "agy-5h", Label: quotaPoolCopy(locale, "Win5h"),
-						Remaining: key.agyPrimary, Elapsed: &elapsed5h2h54m,
+						Remaining: key.agyPrimary, Detail: railReading(key.agyPrimary), Elapsed: &elapsed5h2h54m,
 						ResetsAt: observed.Add(174 * time.Minute),
 						Color:    tint("agy"),
 					},
 					{
-						ID: "agy-7d", Label: quotaPoolCopy(locale, "Win7d"),
+						ID: "agy-7d", Label: quotaPoolCopy(locale, "Win7d"), Detail: ring,
 						Remaining: 94, Elapsed: &elapsed7d2d,
 						ResetsAt: observed.Add(2 * 24 * time.Hour),
 						Color:    tint("agy"),
 					},
 				},
 			},
+		}
+		const sharedPrimary = 18
+		var sharedReading, sharedRing string
+		if key.splitAGY {
+			sharedReading, sharedRing = railReading(sharedPrimary), ring
 		}
 		agyThirdPartyGroup := quotapool.Group{
 			ID:       "agy-secondary-bucket",
@@ -209,11 +219,11 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 			Windows: []quotapool.Window{
 				{
 					ID: "agy-3p-5h", Label: quotaPoolCopy(locale, "Win5h"),
-					Remaining: 18, Elapsed: &elapsed5h2h54m,
+					Remaining: sharedPrimary, Detail: sharedReading, Elapsed: &elapsed5h2h54m,
 					Color: tint("agy-opus"),
 				},
 				{
-					ID: "agy-3p-7d", Label: quotaPoolCopy(locale, "Win7d"),
+					ID: "agy-3p-7d", Label: quotaPoolCopy(locale, "Win7d"), Detail: sharedRing,
 					Remaining: 60, Elapsed: &elapsed7d4d14h,
 					ResetsAt: observed.Add(110 * time.Hour),
 					Color:    tint("agy-opus"),
@@ -234,7 +244,7 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 			out = append(out, quotapool.Pool{
 				ID: "agy-opus", Label: "Antigravity", Account: "Claude / GPT",
 				Updated: quotaPoolCopy(locale, "Updated1m"), Icon: brands.Gemini(),
-				Badge: "Op", Primary: 18, HasSecondary: true, Secondary: 60,
+				Badge: "Op", Primary: sharedPrimary, HasSecondary: true, Secondary: 60,
 				Color: tint("agy-opus"), SecondaryColor: tint("agy-opus"),
 				Groups: []quotapool.Group{agyThirdPartyGroup},
 			})
@@ -253,12 +263,12 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 					Windows: []quotapool.Window{
 						{
 							ID: "codex-5h", Label: quotaPoolCopy(locale, "Win5h"),
-							Remaining: key.codexPrimary, Elapsed: &elapsed5h48m,
+							Remaining: key.codexPrimary, Detail: railReading(key.codexPrimary), Elapsed: &elapsed5h48m,
 							ResetsAt: observed.Add(48 * time.Minute),
 							Color:    tint("codex"),
 						},
 						{
-							ID: "codex-7d", Label: quotaPoolCopy(locale, "WinWeekly"),
+							ID: "codex-7d", Label: quotaPoolCopy(locale, "WinWeekly"), Detail: ring,
 							Remaining: key.codexSecondary, Elapsed: &elapsed7d5d,
 							ResetsAt: observed.Add(5 * 24 * time.Hour),
 							Color:    tint("codex"),
@@ -270,10 +280,11 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 	}
 
 	if key.showOpenCode {
+		const primary = 86
 		out = append(out, quotapool.Pool{
 			ID: "opencode", Label: "OpenCode", Account: "Go",
 			Updated: quotaPoolCopy(locale, "Updated2m"), Icon: brands.OpenCode(),
-			Primary: 86, HasSecondary: true, Secondary: 54,
+			Primary: primary, HasSecondary: true, Secondary: 54,
 			Color: tint("opencode"), SecondaryColor: tint("opencode"),
 			Groups: []quotapool.Group{
 				{
@@ -281,12 +292,12 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 					Windows: []quotapool.Window{
 						{
 							ID: "oc-5h", Label: quotaPoolCopy(locale, "Win5h"),
-							Remaining: 86, Elapsed: &elapsed5h4h10m,
+							Remaining: primary, Detail: railReading(primary), Elapsed: &elapsed5h4h10m,
 							ResetsAt: observed.Add(250 * time.Minute),
 							Color:    tint("opencode"),
 						},
 						{
-							ID: "oc-7d", Label: quotaPoolCopy(locale, "Win7d"),
+							ID: "oc-7d", Label: quotaPoolCopy(locale, "Win7d"), Detail: ring,
 							Remaining: 54, Elapsed: &elapsed7d6d,
 							ResetsAt: observed.Add(6 * 24 * time.Hour),
 							Color:    tint("opencode"),
@@ -304,10 +315,11 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 	}
 
 	if key.showKimi {
+		const primary = 68
 		out = append(out, quotapool.Pool{
 			ID: "kimi", Label: "Kimi", Account: "Coding",
 			Updated: quotaPoolCopy(locale, "Updated3m"), Icon: brands.Kimi(),
-			Primary: 68, HasSecondary: true, Secondary: 39,
+			Primary: primary, HasSecondary: true, Secondary: 39,
 			Color: tint("kimi"), SecondaryColor: tint("kimi"),
 			Groups: []quotapool.Group{
 				{
@@ -315,12 +327,12 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 					Windows: []quotapool.Window{
 						{
 							ID: "kimi-5h", Label: quotaPoolCopy(locale, "Win5h"),
-							Remaining: 68, Elapsed: &elapsed5h3h20m,
+							Remaining: primary, Detail: railReading(primary), Elapsed: &elapsed5h3h20m,
 							ResetsAt: observed.Add(200 * time.Minute),
 							Color:    tint("kimi"),
 						},
 						{
-							ID: "kimi-month-total", Label: quotaPoolCopy(locale, "WinMonthlyTotal"),
+							ID: "kimi-month-total", Label: quotaPoolCopy(locale, "WinMonthlyTotal"), Detail: ring,
 							Remaining: 39, Elapsed: &elapsed30d7d,
 							ResetsAt: observed.Add(7 * 24 * time.Hour),
 							Color:    tint("kimi"),
@@ -361,10 +373,11 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 	}
 
 	if key.showQwen || key.expandTwelve {
+		const primary = 52
 		out = append(out, quotapool.Pool{
 			ID: "qwen", Label: "Qwen", Account: "Team",
 			Updated: quotaPoolCopy(locale, "Updated5m"), Icon: brands.Qwen(),
-			Primary: 52, HasSecondary: true, Secondary: 80,
+			Primary: primary, HasSecondary: true, Secondary: 80,
 			Color: tint("qwen"), SecondaryColor: tint("qwen"),
 			Groups: []quotapool.Group{
 				{
@@ -372,12 +385,12 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 					Windows: []quotapool.Window{
 						{
 							ID: "qwen-5h", Label: quotaPoolCopy(locale, "Win5h"),
-							Remaining: 52, Elapsed: &elapsed5h2h54m,
+							Remaining: primary, Detail: railReading(primary), Elapsed: &elapsed5h2h54m,
 							ResetsAt: observed.Add(174 * time.Minute),
 							Color:    tint("qwen"),
 						},
 						{
-							ID: "qwen-7d", Label: quotaPoolCopy(locale, "Win7d"),
+							ID: "qwen-7d", Label: quotaPoolCopy(locale, "Win7d"), Detail: ring,
 							Remaining: 80, Elapsed: &elapsed7d2d,
 							ResetsAt: observed.Add(2 * 24 * time.Hour),
 							Color:    tint("qwen"),
@@ -411,14 +424,14 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 			wins := []quotapool.Window{
 				{
 					ID: ex.id + "-5h", Label: quotaPoolCopy(locale, "Win5h"),
-					Remaining: ex.primary, Elapsed: &elapsed5h2h54m,
+					Remaining: ex.primary, Detail: railReading(ex.primary), Elapsed: &elapsed5h2h54m,
 					ResetsAt: observed.Add(174 * time.Minute),
 					Color:    cTint,
 				},
 			}
 			if ex.hasSec {
 				wins = append(wins, quotapool.Window{
-					ID: ex.id + "-7d", Label: quotaPoolCopy(locale, "Win7d"),
+					ID: ex.id + "-7d", Label: quotaPoolCopy(locale, "Win7d"), Detail: ring,
 					Remaining: ex.secondary, Elapsed: &elapsed7d2d,
 					ResetsAt: observed.Add(2 * 24 * time.Hour),
 					Color:    cTint,

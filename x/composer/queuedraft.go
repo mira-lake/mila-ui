@@ -120,6 +120,7 @@ func (s *State) discardAllFileStashes() {
 		return
 	}
 	s.orch.checkoutFileStash.discard()
+	s.orch.checkoutFiles = nil
 	s.orch.detachedVersion = nil
 	s.tray.draftBox.discardStashes()
 }
@@ -198,13 +199,12 @@ func (s *State) restoreStashedFiles(files *dropzone.State, fileStash draftFileSt
 
 func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, draftFileStash, bool) {
 	files, checkout := s.draftFiles(), s.orch.orchestration.Checkout
-	// Removing an anchor can start file preparation or replace the checkout.
+	epoch := s.tray.draftBox.editorEpoch
+	// Removing an anchor can start file preparation or switch the active message.
 	if !s.syncActionDraft(s.Text, files) || files != s.draftFiles() ||
-		files.PendingAsync() || checkout != s.orch.orchestration.Checkout {
+		files.PendingAsync() || checkout != s.orch.orchestration.Checkout || epoch != s.tray.draftBox.editorEpoch {
 		return composercore.DraftSnapshot{}, draftFileStash{}, false
 	}
-	var attachments []QueuedAttachment
-	var excluded []string
 	var fileStash draftFileStash
 	if stash {
 		// Stashing can synchronously change the draft through OnChange.
@@ -213,16 +213,23 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 		if !ok {
 			return composercore.DraftSnapshot{}, draftFileStash{}, false
 		}
-		attachments = slices.Clone(s.att.draftAttachments)
-		fileStash.cardCount = len(attachments)
-		for _, a := range attachments {
-			if s.att.draftExcludedIDs[a.ID] {
-				excluded = append(excluded, a.ID)
-			}
+		fileStash.cardCount = len(s.att.draftAttachments)
+	}
+	// Keep excluded cards editable while paging within a turn. Only the
+	// final save filters them out of the queued message.
+	attachments := slices.Clone(s.att.draftAttachments)
+	var excluded []string
+	for _, a := range attachments {
+		if s.att.draftExcludedIDs[a.ID] {
+			excluded = append(excluded, a.ID)
 		}
-	} else {
-		attachments = s.IncludedDraftAttachments()
-		if files != nil {
+	}
+	if !stash && files != nil {
+		// Reuse immutable payloads while the mounted selection is unchanged.
+		// Loading the editor normalizes metadata and copies in-memory bytes.
+		if len(s.orch.checkoutFiles) > 0 && files == s.orch.checkoutFileStash.files && files.Version() == s.orch.checkoutFileVersion {
+			attachments = append(attachments, s.orch.checkoutFiles...)
+		} else {
 			for _, file := range files.Items() {
 				attachments = append(attachments, queuedFile(file))
 			}
@@ -237,65 +244,42 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 	}, fileStash, true
 }
 
-// Queue messages have separate attachment namespaces. Rename collisions on
-// the checkout copy before joining texts, while each reference still has an owner.
-func checkoutDraft(block composercore.TurnBlock) composercore.DraftSnapshot {
-	// Reserve IDs in later messages before allocating replacements.
-	reserved := make(map[string]bool)
-	for _, msg := range block.Messages {
-		for _, a := range msg.Attachments {
-			reserved[a.ID] = true
-		}
+// Each message owns its attachment IDs. Only unnamed or duplicate cards
+// within this draft need normalization.
+func normalizeCheckoutCards(cards []composercore.QueuedAttachment) []composercore.QueuedAttachment {
+	reserved := make(map[string]bool, len(cards))
+	for _, a := range cards {
+		reserved[a.ID] = true
 	}
 	seq := 0
-	for i := range block.Messages {
-		msg := &block.Messages[i]
-		if len(msg.Attachments) == 0 {
-			continue
-		}
-		ids := make(map[string]string)
-		cards := msg.Attachments[:0]
-		for _, a := range msg.Attachments {
-			if a.ID != "" && ids[a.ID] != "" {
+	out := cards[:0]
+	for _, a := range cards {
+		if a.ID != "" {
+			if !reserved[a.ID] {
 				continue
 			}
-			if a.ID != "" && reserved[a.ID] {
-				reserved[a.ID] = false
-				ids[a.ID] = a.ID
-			} else {
-				var id string
-				for {
-					seq++
-					id = "da-" + strconv.Itoa(seq)
-					if _, exists := reserved[id]; !exists {
-						break
-					}
-				}
-				if a.ID != "" {
-					ids[a.ID] = id
-				}
-				a.ID = id
-				switch item := a.Content.(type) {
-				case *dropzone.Item:
-					file := *item
-					file.ID = id
-					a.Content = &file
-				case PastedSnippet:
-					item.ID = id
-					a.Content = item
+			reserved[a.ID] = false
+		} else {
+			for {
+				seq++
+				a.ID = "da-" + strconv.Itoa(seq)
+				if _, exists := reserved[a.ID]; !exists {
+					break
 				}
 			}
-			cards = append(cards, a)
-		}
-		msg.Attachments = cards
-		for j := range msg.References {
-			ref := &msg.References[j]
-			if id := ids[ref.ID]; ref.Trigger == composercore.TriggerAttachment && id != "" {
-				ref.ID = id
+			switch item := a.Content.(type) {
+			case *dropzone.Item:
+				file := *item
+				file.ID = a.ID
+				a.Content = &file
+			case PastedSnippet:
+				item.ID = a.ID
+				a.Content = item
 			}
 		}
+		out = append(out, a)
 	}
-	return composercore.BlockToDraft(block)
+	return out
 }
 
 // A host can reuse the same container for another selection while detached.
@@ -345,6 +329,7 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 	s.att.pastedSnippets = nil
 	s.att.expandedSnippetID = ""
 	activeFiles := s.draftFiles()
+	s.orch.checkoutFiles = nil
 	var files []dropzone.Item
 	for i, a := range fromCoreAttachments(snap.Attachments) {
 		s.observeAttachmentID(a.ID)
@@ -356,6 +341,9 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 		case *dropzone.Item:
 			if activeFiles != nil {
 				files = append(files, *item)
+				if activeFiles == s.orch.checkoutFileStash.files {
+					s.orch.checkoutFiles = append(s.orch.checkoutFiles, a)
+				}
 			} else {
 				s.att.draftAttachments = append(s.att.draftAttachments, a)
 			}
@@ -380,6 +368,11 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 		s.att.pendingFileAnchors = s.orch.checkoutPendingFile
 		s.orch.checkoutPendingText = nil
 		s.orch.checkoutPendingFile = nil
+	}
+	if len(s.orch.checkoutFiles) > 0 {
+		// Replace publishes once before callbacks, which can replace the
+		// selection again even with the same file IDs.
+		s.orch.checkoutFileVersion = activeFiles.Version() + 1
 	}
 	s.restoreStashedFiles(activeFiles, fileStash, files)
 }

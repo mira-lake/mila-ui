@@ -221,6 +221,7 @@ func buildCollabListLive(
 				emphasizeTitle: isCurrent,
 				now:            d.Now,
 				locale:         f.locale,
+				query:          f.query,
 				cols:           cols,
 			}
 		}
@@ -266,10 +267,12 @@ func buildCollabListLive(
 				section:        collabSecChildSession,
 				ownStatus:      node.OwnStatus,
 				bubbledStatus:  node.BubbledStatus,
+				alerts:         node.Alerts,
 				selected:       isSelected,
 				emphasizeTitle: isSelected,
 				now:            d.Now,
 				locale:         f.locale,
+				query:          f.query,
 				cols:           cols,
 			}
 			shownRows++
@@ -291,10 +294,6 @@ func buildCollabListLive(
 					group.children = make([]collabRowStructKey, 0, len(visibleKids))
 					for _, child := range visibleKids {
 						cm := d.Members[child.Entry.Index]
-						childStatus := child.OwnStatus
-						if child.HiddenDescendants > 0 {
-							childStatus = child.BubbledStatus
-						}
 						childSelected := filtered.CurrentID != "" && cm.ID == filtered.CurrentID
 						ck := makeCollabRowStructKey(child.Entry, cm.ID, collabLeadingNone, o)
 						group.children = append(group.children, ck)
@@ -303,13 +302,15 @@ func buildCollabListLive(
 							member:            cm,
 							section:           collabSecChildLayer3,
 							mixedLayer3:       mixedKids,
-							ownStatus:         childStatus,
-							bubbledStatus:     childStatus,
+							ownStatus:         child.OwnStatus,
+							alerts:            child.Alerts,
+							bubbledStatus:     child.BubbledStatus,
 							hiddenDescendants: child.HiddenDescendants,
 							selected:          childSelected,
 							emphasizeTitle:    childSelected,
 							now:               d.Now,
 							locale:            f.locale,
+							query:             f.query,
 							cols:              cols,
 						}
 					}
@@ -349,6 +350,7 @@ func buildCollabListLive(
 				emphasizeTitle: isSelected,
 				now:            d.Now,
 				locale:         f.locale,
+				query:          f.query,
 				cols:           cols,
 			}
 		}
@@ -378,6 +380,7 @@ func buildCollabListLive(
 				muted:         true,
 				now:           d.Now,
 				locale:        f.locale,
+				query:         f.query,
 				cols:          cols,
 			}
 		}

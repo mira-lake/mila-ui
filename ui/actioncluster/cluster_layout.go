@@ -234,8 +234,14 @@ func (l *clusterLayout) placedIDsPeek() []string {
 func (l *clusterLayout) triggerCircle() s.Attr {
 	return s.Of(
 		s.Position(s.Absolute),
-		s.Left(func() s.Length { return s.Px(l.anchor.readBounds().X) }),
-		s.Top(func() s.Length { return s.Px(l.anchor.readBounds().Y) }),
+		s.Left(func() s.Length {
+			lay := l.snap.Get()
+			return s.Px(float32(lay.anchorCenter.X - lay.trigR))
+		}),
+		s.Top(func() s.Length {
+			lay := l.snap.Get()
+			return s.Px(float32(lay.anchorCenter.Y - lay.trigR))
+		}),
 		s.Size(func() s.Length { return s.Px(l.snap.Get().trigDiam) }),
 		s.Radius(theme.RadiusPill),
 	)
@@ -261,7 +267,7 @@ func (l *clusterLayout) itemCircle(key string) s.Attr {
 	)
 }
 
-func (l *clusterLayout) shortcutBadgeOrigin(key string) ui.Point {
+func (l *clusterLayout) shortcutBadgeOrigin(key string, rtl bool) ui.Point {
 	lay := l.snap.Get()
 	prepared := l.items.Get()
 	idx, ri, ok := prepared.lookup(key)
@@ -276,11 +282,15 @@ func (l *clusterLayout) shortcutBadgeOrigin(key string) ui.Point {
 
 	// Prefer the standard top-right corner when it clears neighboring circles
 	// and stays inside the viewport; otherwise pick the clearest outward corner.
-	// Exclude bottom-right whenever the item paints a status dot there.
+	// Reserve the lower trailing corner for the status dot.
+	statusCorner := 2
+	if rtl {
+		statusCorner = 3
+	}
 	candidates := [4]clustercore.Point{
 		{X: center.X + ox, Y: center.Y - oy}, // top-right (default)
 		{X: center.X - ox, Y: center.Y - oy}, // top-left
-		{X: center.X + ox, Y: center.Y + oy}, // bottom-right (reserved for status dot when set)
+		{X: center.X + ox, Y: center.Y + oy}, // bottom-right
 		{X: center.X - ox, Y: center.Y + oy}, // bottom-left
 	}
 	const safeClearance = 6.0
@@ -307,7 +317,7 @@ func (l *clusterLayout) shortcutBadgeOrigin(key string) ui.Point {
 	if !bestIn || bestGap < safeClearance {
 		bestOutward := math.Hypot(best.X-lay.anchorCenter.X, best.Y-lay.anchorCenter.Y)
 		for ci := 1; ci < len(candidates); ci++ {
-			if hasStatus && ci == 2 {
+			if hasStatus && ci == statusCorner {
 				continue
 			}
 			cand := candidates[ci]
@@ -322,11 +332,11 @@ func (l *clusterLayout) shortcutBadgeOrigin(key string) ui.Point {
 	return ui.Point{X: float32(best.X - badgeR), Y: float32(best.Y - badgeR)}
 }
 
-func (l *clusterLayout) shortcutBadge(key string) s.Attr {
+func (l *clusterLayout) shortcutBadge(key string, look *clusterAppearance) s.Attr {
 	return s.Of(
 		s.Position(s.Absolute),
 		s.Dynamic(func() s.Attr {
-			pos := l.shortcutBadgeOrigin(key)
+			pos := l.shortcutBadgeOrigin(key, look.palette.Get().rtl)
 			return s.Of(s.Left(s.Px(pos.X)), s.Top(s.Px(pos.Y)))
 		}),
 		s.Size(shortcutBadgeDiameter),

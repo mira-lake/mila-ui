@@ -85,16 +85,22 @@ including any lifted outer edges and excluding donut holes and padded gaps.
 A stationary pointer does not override keyboard reading when a loading/error
 message moves the plot.
 
-`OnInspect` reports local reading. Only a sector click or Enter emits
-`OnActivate`, carrying the original item ID. `SelectedID` (`prop.Text`) is a separate,
+`OnInspect` reports local reading. Clicking a sector emits `OnActivate` with
+its original item ID. With the plot focused, Enter activates the visible
+category highlighted in the legend, or the inspected category if there is
+no legend highlight. Holding Enter activates once. With neither target,
+Enter passes to the host.
+
+`SelectedID` (`prop.Text`) is a separate,
 host-owned choice, shown with a sector outline. For a live selection, set
 `SelectedID` to a string signal's `Get` method and update that signal in
 `OnActivate`.
-The donut center and readout strip show the inspected visible category first, then the visible `SelectedID`.
+The donut center and readout strip prioritize the visible legend highlight,
+then the inspected category, then the visible `SelectedID`.
 At rest the center shows the visible total when known, and the strip shows the
 status when present or the total otherwise. The native plot sets its accessible
-`Value` only when enabled and a category is inspected or a valid visible
-`SelectedID` is supplied. When another visible category has an unknown value so shares
+`Value` only when enabled and a category is highlighted, inspected or
+selected by a valid visible `SelectedID`. When another visible category has an unknown value so shares
 are undefined, inspecting or selecting a known category still reports its
 formatted value alongside `—` for the share. The linked example holds
 `SelectedID` and filters its own detail list, toggling the same ID or clearing

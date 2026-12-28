@@ -6,10 +6,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
@@ -95,7 +95,7 @@ func (card *detail) resetClock(groups ui.Reader[*occurrenceTable]) func() resetC
 	return readClock
 }
 
-func (card *detail) resetColumn(win func() Window, clock func() resetClock, muted s.Attr) {
+func (card *detail) resetColumn(window ui.Element, win func() Window, clock func() resetClock, muted s.Attr) {
 	ui.Show(func() bool { return clock().column }, func() {
 		var curAt time.Time
 		var hasAt bool
@@ -113,34 +113,38 @@ func (card *detail) resetColumn(win func() Window, clock func() resetClock, mute
 			return curAt
 		}
 		width := s.Of(s.Width(64), s.NoShrink(true))
-		ui.Show(func() bool { return readAt().IsZero() }, func() {
-			ui.Text("—").Style(width, muted, s.TextAlign(s.End))
-		}, func() {
-			value := ui.NewMemo(func() string {
-				left := readAt().Sub(clock().now)
-				if left <= 0 {
-					return "—"
-				}
-				return timer.FormatCountdown(left, timer.Compact)
-			})
+		ui.DynamicOn(func() bool { return readAt().IsZero() }, func(missing bool) {
+			value := func() string { return "—" }
+			if !missing {
+				value = ui.NewMemo(func() string {
+					left := readAt().Sub(clock().now)
+					if left <= 0 {
+						return "—"
+					}
+					return timer.FormatCountdown(left, timer.Compact)
+				}).Get
+			}
 			label := ui.NewMemo(func() string {
+				if missing {
+					return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolResetMissing", nil)
+				}
 				local := readAt().Local()
 				return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolResetAt", map[string]any{
 					"month": local.Format("1"), "day": local.Format("2"), "time": local.Format("15:04"),
 				})
 			})
-			btn := button.Button(func() string { return value.Get() + " · " + label.Get() }, button.Options{
-				Style:   button.Style{Size: button.Mini, Variant: button.Quiet},
-				Content: func() { ui.Text(value.Get).AccessHidden(true).Style(muted, s.FontFeatures("tnum")) },
+			btn := button.Button(func() string { return value() + " · " + label.Get() }, button.Options{
+				Style:   button.Style{Size: button.Mini, Variant: button.Quiet, NoTabStop: missing},
+				Content: func() { ui.Text(value).AccessHidden(true).Style(muted, s.FontFeatures("tnum")) },
 			}).Key("quotapool-reset").KeepFocus().Style(width, s.Height(20), s.MinHeight(0), s.Padding(0), s.BorderWidth(0), s.Justify(s.End))
-			card.resetHint(btn, label)
+			card.resetHint(window, btn, label, missing)
 		})
 	})
 }
 
-func (card *detail) resetHint(btn ui.Element, label ui.Reader[string]) {
+func (card *detail) resetHint(window, btn ui.Element, label ui.Reader[string], missing bool) {
 	id := btn.ID()
-	gate := overlay.TrackAvailability(btn, nil, nil)
+	inView := btn.InView(ui.InViewOptions{})
 	// A tap ends with a pointer leave. Keep an activated hint until dismissal.
 	activated := false
 	dismiss := func() {
@@ -150,7 +154,7 @@ func (card *detail) resetHint(btn ui.Element, label ui.Reader[string]) {
 		}
 	}
 	show := func() {
-		if card.visible.Peek() && gate.Peek().InView && card.available() {
+		if card.visible.Peek() && inView.Peek() && card.available() {
 			card.resetTip.Set(id)
 		}
 	}
@@ -162,32 +166,35 @@ func (card *detail) resetHint(btn ui.Element, label ui.Reader[string]) {
 			dismiss()
 		}
 	}).OnPressOutside(dismiss)
-	// Tab can focus an offscreen button before the scroll view reveals it.
-	readers.WatchBool(func() bool {
-		return btn.FocusVisible() && gate.Get().InView && card.visible.Get()
-	}, func(focused, _ bool) {
-		if focused {
-			show()
-		} else {
-			dismiss()
-		}
-	})
+	if !missing {
+		// Tab can focus an offscreen button before the scroll view reveals it.
+		readers.WatchBool(func() bool {
+			return btn.FocusVisible() && inView.Get() && card.visible.Get()
+		}, func(focused, _ bool) {
+			if focused {
+				show()
+			} else {
+				dismiss()
+			}
+		})
+	}
 	bindAction(btn, func() cardAction { return card.owner() }, func() bool { return card.available() }, func(bool) {
 		activated = true
 		show()
 	})
 	ui.OnCleanup(dismiss)
-	ui.Show(func() bool { return card.resetTip.Get() == id }, func() {
+	ui.Show(func() bool { return card.resetSelected.Is(id) }, func() {
 		var mode DisplayMode
 		readers.Untrack(func() { mode = card.mode() })
 		readers.WatchBool(func() bool {
-			return !card.visible.Get() || !gate.Get().InView || card.host.disabled.Get() || card.pool.Get().Disabled || mode != card.mode()
+			return !card.visible.Get() || !inView.Get() || card.host.disabled.Get() || card.pool.Get().Disabled || mode != card.mode()
 		}, func(close, _ bool) {
 			if close {
 				dismiss()
 			}
 		})
-		ui.AttachTo(btn, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 6}, func(tip ui.Element) {
+		ui.AttachTo(card.root, edgePlacement(false, theme.SpaceInline), func(tip ui.Element) {
+			card.placeReadingTip(tip, window)
 			tip.Role(ui.RoleTooltip).Label(label.Get).IgnoreInput(true).Style(paintutil.LabelTipStyle(card.host.tokens))
 			tip.OverlayShortcut(0, ui.KeyEscape, dismiss)
 			ui.Text(label.Get)

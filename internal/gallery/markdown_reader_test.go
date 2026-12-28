@@ -636,6 +636,306 @@ func TestMarkdownStreamSelectionFormAnimatesAndRetainsCopy(t *testing.T) {
 	}
 }
 
+func TestMarkdownStreamReadback(t *testing.T) {
+	for _, size := range []struct{ width, base float32 }{{380, 0}, {260, 0}, {260, 16}, {380, 16}} {
+		t.Run(fmt.Sprintf("width%g-font%g", size.width, size.base), func(t *testing.T) {
+			testMarkdownStreamReadback(t, size.width, size.base)
+		})
+	}
+}
+
+func testMarkdownStreamReadback(t *testing.T, width, base float32) {
+	d := newMarkdownReaderDemo(15)
+	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: base}})
+	tt := newGalleryTester(t, func() {
+		if base != 0 {
+			theme.AdoptAppearance(ui.NewSignal(app))
+		}
+		ui.Column().Style(style.Width(width)).Children(func() {
+			button.Button("Before", button.Options{})
+			renderMarkdownReader(15, d, true)
+			button.Button("After", button.Options{})
+		})
+	}, 560, 560)
+	tt.SetLocale("en")
+	tt.Frame()
+	list := d.List.Bounds()
+	stage := d.streamStage.Bounds()
+	checkStatus := func(key string) {
+		t.Helper()
+		status, ok := tt.AccessByRole(ui.RoleStatus, markdownCopy("en", key))
+		if !ok || status.Bounds.Y < list.Y+list.H || status.Bounds.Y+status.Bounds.H > stage.Y+stage.H || status.Bounds.H == 0 {
+			t.Errorf("%s status outside the reserved footer: %+v, list=%v stage=%v", key, status.Bounds, list, stage)
+		}
+		if d.List.Bounds() != list {
+			t.Errorf("reading area changed from %v to %v", list, d.List.Bounds())
+		}
+		if action, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); shown && (status.Bounds.X+status.Bounds.W > action.Bounds.X || action.Bounds.X+action.Bounds.W > stage.X+stage.W) {
+			t.Errorf("crowded footer: status=%v action=%v stage=%v", status.Bounds, action.Bounds, stage)
+		}
+	}
+	checkStatus("Waiting")
+	d.start()
+	tt.Frame()
+	checkStatus("Receiving")
+	for range 5 {
+		tt.Advance(120 * time.Millisecond)
+	}
+	tt.Wheel(list.Center(), 0, -240, false, 0)
+	tt.Advance(200 * time.Millisecond)
+	tt.Advance(200 * time.Millisecond)
+	pill, ok := tt.AccessByRole(ui.RoleButton, "Latest output")
+	if !ok || pill.Bounds.Y < list.Y+list.H || pill.Bounds.Y+pill.Bounds.H > stage.Y+stage.H {
+		t.Errorf("latest output outside the reserved footer: %v, list=%v stage=%v", pill.Bounds, list, stage)
+	}
+	checkStatus("Receiving")
+	for range d.Chunks {
+		if d.Done.Get() {
+			break
+		}
+		tt.Advance(120 * time.Millisecond)
+	}
+	checkStatus("BytesDone")
+	tt.Advance(time.Second)
+	checkStatus("VisibleDone")
+	if err := tt.Focus("Latest output"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	for frame := 0; frame < 100 && !d.List.AtEnd(); frame++ {
+		tt.Frame()
+	}
+	if !d.List.AtEnd() || !d.List.Focused() {
+		t.Errorf("return to latest: end=%v list focused=%v y=%g max=%g resuming=%v", d.List.AtEnd(), d.List.Focused(), d.StreamScroll.Y(), d.StreamScroll.MaxY(), d.resumingFollow)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Error("Tab did not continue after the conversation")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !d.List.Focused() {
+		t.Fatal("Shift+Tab did not return to the conversation")
+	}
+	tt.Key(0, ui.KeyPageUp)
+	tt.Advance(time.Second)
+	if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); shown || d.List.AtEnd() {
+		t.Fatal("reading back without new content should leave the action hidden")
+	}
+	d.Source.Set(d.Source.Get() + "\nNew content.\n")
+	tt.Frame()
+	if err := tt.Focus("Before"); err != nil {
+		t.Fatal(err)
+	}
+	mustClick(t, tt, "Latest output")
+	if !tt.Focused("Before") {
+		t.Error("pointer activation moved unrelated focus")
+	}
+}
+
+func TestMarkdownStreamTabThroughLinks(t *testing.T) {
+	d := newMarkdownReaderDemo(15)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(380)).Children(func() {
+			button.Button("Before", button.Options{})
+			renderMarkdownReader(15, d, true)
+			button.Button("After", button.Options{})
+		})
+	}, 560, 560)
+	tt.SetLocale("en")
+	tt.Frame()
+	d.Source.Set("[Read details](guide) and [More](other).")
+	tt.Advance(time.Second)
+	if err := tt.Focus("Before"); err != nil {
+		t.Fatal(err)
+	}
+	tab := func(mods ui.Modifiers, want string) {
+		t.Helper()
+		tt.Key(mods, ui.KeyTab)
+		if want == "" {
+			if !d.List.Focused() {
+				t.Fatal("expected focus on the conversation")
+			}
+		} else if !tt.Focused(want) {
+			t.Fatalf("expected focus on %q", want)
+		}
+	}
+	tab(0, "")
+	tab(0, "Read details")
+	tab(0, "More")
+	tab(0, "After")
+	tab(ui.Shift, "More")
+	tab(ui.Shift, "Read details")
+	tab(ui.Shift, "")
+	tab(ui.Shift, "Before")
+}
+
+func TestMarkdownStreamResumeDuringInput(t *testing.T) {
+	for _, action := range []string{"append", "press", "press during glide", "page up", "wheel", "remount"} {
+		t.Run(action, func(t *testing.T) {
+			d := newMarkdownReaderDemo(15)
+			show := ui.NewSignal(true)
+			tt := newGalleryTester(t, func() {
+				ui.Show(show.Get, func() { renderMarkdownReader(15, d, true) })
+			}, 540, 460)
+			tt.SetLocale("en")
+			tt.Frame()
+			more := strings.Repeat("Another paragraph.\n\n", 40)
+			d.Source.Set(more)
+			tt.Advance(time.Second)
+			center := d.List.Bounds().Center()
+			tt.Wheel(center, 0, -d.StreamScroll.MaxY(), true, 0)
+			tt.Frame()
+			d.Source.Set(more + "New content below.\n")
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Latest output"); !ok || d.StreamScroll.Y() > 1 {
+				t.Fatal("expected new output while reading from the top")
+			}
+			d.List.Focus()
+			// Interleave input or a new chunk before the next layout.
+			d.jumpToLatest(false)
+			switch action {
+			case "append":
+				d.Source.Set(more + more)
+				tt.Frame()
+				if _, ok := tt.AccessByRole(ui.RoleButton, "Latest output"); ok {
+					t.Error("jump action reappeared while resuming")
+				}
+				for frame := 0; frame < 100 && !d.List.AtEnd(); frame++ {
+					tt.Frame()
+				}
+				if !d.List.AtEnd() {
+					t.Fatalf("missed the new end: %g/%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+				}
+				d.Source.Set(more + more + "And more.\n")
+				tt.Advance(time.Second)
+				if !d.List.AtEnd() {
+					t.Errorf("did not resume following new output: %g/%g, scrolling=%v", d.StreamScroll.Y(), d.StreamScroll.MaxY(), d.StreamScroll.Scrolling())
+				}
+				return
+			case "press", "press during glide":
+				if action == "press during glide" {
+					tt.Advance(50 * time.Millisecond)
+					if d.StreamScroll.Y() <= 1 || d.List.AtEnd() {
+						t.Fatal("expected a glide in progress")
+					}
+				}
+				tt.Press(center, 0)
+				tt.Release(center)
+			case "page up":
+				tt.Key(0, ui.KeyPageUp)
+			case "wheel":
+				tt.Wheel(center, 0, -60, true, 0)
+			case "remount":
+				show.Set(false)
+				tt.Frame()
+				if d.List != nil || d.resumingFollow || d.resumeTarget != 0 {
+					t.Fatal("a pending scroll survived unmount")
+				}
+				show.Set(true)
+				tt.Frame()
+			}
+			y := d.StreamScroll.Y()
+			tt.Advance(time.Second)
+			if d.List.AtEnd() || d.StreamScroll.Y() > y+1 {
+				t.Errorf("interrupted at %g, still went to %g", y, d.StreamScroll.Y())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Latest output"); !ok {
+				t.Fatal("expected to be able to resume after interrupting")
+			}
+		})
+	}
+}
+
+func TestMarkdownStreamSelectionAcrossMessagesDuringReadback(t *testing.T) {
+	d := newMarkdownReaderDemo(15)
+	tt := newGalleryTester(t, func() { renderMarkdownReader(15, d, true) }, 540, 460)
+	tt.SetLocale("en")
+	tt.Frame()
+	d.Source.Set(d.Source.Get() + strings.Repeat("Another paragraph.\n\n", 40))
+	tt.Frame()
+	tt.Advance(time.Second)
+	list := d.List.Bounds()
+	if d.StreamScroll.MaxY() < 2*list.H || !d.List.AtEnd() {
+		t.Fatalf("expected several screens of messages, height=%g maxY=%g", list.H, d.StreamScroll.MaxY())
+	}
+	tt.Wheel(list.Center(), 0, -d.StreamScroll.MaxY(), true, 0)
+	tt.Frame()
+	question, qOK := tt.Find("How do we compose a Workspace?")
+	context, cOK := tt.Find("File tree, editor, and diff are ready.")
+	if !qOK || !cOK {
+		t.Fatalf("missing question or context after scrolling up: %v %v", question, context)
+	}
+	from := ui.Point{X: question.X + 1, Y: question.Center().Y}
+	to := ui.Point{X: context.X + context.W - 1, Y: context.Center().Y}
+	tt.Press(from, 0)
+	tt.MoveTo(to)
+	tt.Release(to)
+	tt.Key(ui.Cmd, ui.KeyC)
+	selected := tt.Clipboard()
+	if !strings.Contains(selected, "How do we compose a Workspace?") || !strings.Contains(selected, "File tree, editor, and diff are ready.") {
+		t.Fatalf("cross-message copy = %q", selected)
+	}
+	tt.Wheel(list.Center(), 0, 60, false, 0)
+	d.Source.Set(d.Source.Get() + "New content below.\n")
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.SetClipboard("")
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got := tt.Clipboard(); got != selected || d.StreamScroll.Y() <= 0 || d.List.AtEnd() {
+		t.Fatalf("selection after scroll and append = %q, want %q at readback position, y=%g", got, selected, d.StreamScroll.Y())
+	}
+	if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); !shown {
+		t.Fatal("missing latest output action during readback")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Latest output") {
+		t.Fatal("Tab from selected text missed the latest output action")
+	}
+	tt.Wheel(list.Center(), 0, d.StreamScroll.MaxY(), true, 0)
+	tt.Frame()
+	if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); shown || !d.List.AtEnd() {
+		t.Fatal("manual return to the end did not clear the action")
+	}
+}
+
+func TestMarkdownStreamCodeLineEndSelection(t *testing.T) {
+	d := newMarkdownReaderDemo(15)
+	tt := newGalleryTester(t, func() { renderMarkdownReader(15, d, true) }, 540, 460)
+	d.start()
+	tt.Frame()
+	for range 5 {
+		tt.Advance(120 * time.Millisecond)
+	}
+	list := d.List.Bounds()
+	tt.Wheel(list.Center(), 0, -list.H, true, 0)
+	for range d.Chunks {
+		tt.Advance(120 * time.Millisecond)
+	}
+	tt.Advance(time.Second)
+	code, ok := tt.AccessNamed("func greet() string {\n\treturn \"hello\"\n}")
+	if !ok {
+		t.Fatal("missing code block")
+	}
+	b := code.UnclippedBounds
+	// Put the first line near the bottom of the reading area and select
+	// the last character from right to left.
+	y := list.Y + list.H - theme.SpaceControl - theme.ControlHeightSmall/2
+	tt.Wheel(list.Center(), 0, b.Y+b.H/6-y, true, 0)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "最新输出"); !ok {
+		t.Fatal("missing latest output action")
+	}
+	from := ui.Point{X: b.X + b.W, Y: y}
+	to := ui.Point{X: from.X - b.W/float32(len("func greet() string {")), Y: y}
+	tt.Press(from, 0)
+	tt.MoveTo(to)
+	tt.Release(to)
+	tt.Advance(time.Second)
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got := tt.Clipboard(); got != "{" || d.List.AtEnd() {
+		t.Fatalf("copied %q at end=%t, want opening brace without jumping", got, d.List.AtEnd())
+	}
+}
+
 func TestMarkdownStreamFollowPillAndCodeBlockScrollbarClearance(t *testing.T) {
 	d := newMarkdownReaderDemo(15)
 
@@ -644,6 +944,7 @@ func TestMarkdownStreamFollowPillAndCodeBlockScrollbarClearance(t *testing.T) {
 
 	}, 420, 460)
 	tt.SetLocale("en")
+	initial := d.List.Bounds()
 	d.start()
 	tt.Frame()
 	// Stream until the conversation overflows the 380-DIP stage viewport.
@@ -667,6 +968,10 @@ func TestMarkdownStreamFollowPillAndCodeBlockScrollbarClearance(t *testing.T) {
 	pill, ok := tt.AccessByRole(ui.RoleButton, "Latest output")
 	if !ok || pill.Bounds.W <= 0 || pill.Bounds.H <= 0 {
 		t.Fatalf("floating follow pill did not appear after new content arrived below: %+v", pill)
+	}
+
+	if d.List.Bounds() != initial {
+		t.Errorf("action changed reading area: %v to %v", initial, d.List.Bounds())
 	}
 
 	// Clicking the pill resumes bottom-follow and hides the pill.
@@ -1057,6 +1362,37 @@ func TestMarkdownStreamActionLabelsDistinguishReplayFromAppend(t *testing.T) {
 	}
 }
 
+func TestMarkdownStreamReadbackResize(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownStream-04")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+	d := s.MarkdownReaders.Forms[15]
+	list := d.List
+	desktop := d.streamStage.Bounds()
+	d.start()
+	for range 6 {
+		tt.Advance(120 * time.Millisecond)
+	}
+	tt.Wheel(list.Bounds().Center(), 0, -list.Bounds().H, true, 0)
+	tt.Advance(4 * time.Second)
+	for _, width := range []float32{492, 1440} {
+		tt.Resize(width, 900)
+		tt.Frame()
+		stage := d.streamStage.Bounds()
+		if stage.X < documentExampleInset || stage.X+stage.W > width-documentExampleInset || stage.H != desktop.H || width == 1440 && stage.W != desktop.W {
+			t.Errorf("window %g, stage %v, desktop %v", width, stage, desktop)
+		}
+		action, ok := tt.AccessByRole(ui.RoleButton, "Latest output")
+		if !ok || action.Bounds.X+action.Bounds.W > stage.X+stage.W || list != d.List || list.AtEnd() {
+			t.Errorf("resize lost readback or its action: %v", action.Bounds)
+		}
+	}
+}
+
 func TestMarkdownStream04DesktopWidthAvoidsOrphanWrapAndStillFollows(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
@@ -1072,6 +1408,15 @@ func TestMarkdownStream04DesktopWidthAvoidsOrphanWrapAndStillFollows(t *testing.
 
 			d := s.MarkdownReaders.Forms[15]
 			stage := d.streamStage.Bounds()
+			statusCount := 0
+			for _, node := range tt.AccessAll() {
+				if node.Role == ui.RoleStatus && node.Name == markdownCopy("en", "Waiting") {
+					statusCount++
+				}
+			}
+			if statusCount != 1 {
+				t.Fatalf("expected one waiting status, got %d", statusCount)
+			}
 			if stage.W < 490 || stage.W > 510 || math.Abs(float64(stage.H-380)) > 1 {
 				t.Fatalf("MarkdownStream-04 desktop stage bounds = %+v, want ~500x380", stage)
 			}
