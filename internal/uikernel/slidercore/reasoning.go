@@ -561,8 +561,8 @@ func (s *ReasoningStream) Stop() {
 func (s *ReasoningStream) Advance(now time.Time, streamSpeed bool, ultrafastBlend float32) {
 	blend := kernelbase.Clamp01(ultrafastBlend)
 	if streamSpeed && s.ticking {
-		if dt := now.Sub(s.lastTick).Seconds(); dt > 0 && dt < 0.25 {
-			s.phase += dt * (1 + 0.85*float64(blend))
+		if dt := now.Sub(s.lastTick).Seconds(); dt > 0 {
+			s.phase += min(dt, 0.25) * (1 + 0.85*float64(blend))
 		}
 	}
 	s.ticking, s.lastTick = streamSpeed, now

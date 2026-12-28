@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
 )
@@ -32,9 +33,8 @@ func singleApplyKey(cur, minVal, maxVal, step float64, action slidercore.KeyActi
 	if !slidercore.IsFinite64(minVal) || !slidercore.IsFinite64(maxVal) || maxVal <= minVal {
 		return cur, false
 	}
-	if math.IsNaN(cur) {
-		cur = minVal
-	}
+	original := cur
+	cur = finiteRangeNow(cur, minVal, maxVal)
 	keyStep, pageStep := slidercore.StepSizes(minVal, maxVal, step)
 	var target float64
 	switch action {
@@ -54,8 +54,8 @@ func singleApplyKey(cur, minVal, maxVal, step float64, action slidercore.KeyActi
 		return cur, false
 	}
 	next := slidercore.SnapValue(target, minVal, maxVal, step)
-	if slidercore.SameFloat(next, cur) {
-		return cur, false
+	if !math.IsNaN(original) && slidercore.SameFloat(next, cur) {
+		return original, false
 	}
 	return next, true
 }
@@ -83,14 +83,6 @@ func hashFloat64(h uint64, v float64) uint64 {
 	return sliderface.HashMix(h, math.Float64bits(v))
 }
 
-func hashColor(h uint64, c s.Color) uint64 {
-	v := uint64(c.R) | uint64(c.G)<<8 | uint64(c.B)<<16 | uint64(c.A)<<24
-	if c.IsSet() {
-		v |= 1 << 32
-	}
-	return sliderface.HashMix(h, v)
-}
-
 // watchTrackAvailability retires a drag when the track disappears or becomes disabled.
 func watchTrackAvailability(el ui.Element, gate *overlay.AvailabilityGate, retire func()) {
 	type trackState struct {
@@ -115,4 +107,32 @@ func watchTrackAvailability(el ui.Element, gate *overlay.AvailabilityGate, retir
 		previous = current
 		initialized = true
 	})
+}
+
+var pressWatchStyle = s.Of(s.Position(s.Absolute), s.Size(0))
+
+// watchOtherPress leaves the control's OnPressOutside slot to the caller.
+// The zero-size leaf sees every press after dispatch, including the one
+// that started our drag. Mark that event in the primary press handler.
+func watchOtherPress(control ui.Element, cancel func()) (markSelfPress func()) {
+	leaf, ok := paintutil.PassiveLeaf(control, pressWatchStyle)
+	if !ok {
+		return func() {}
+	}
+	c := ui.Current()
+	self := false
+	clearSelf := func() { self = false }
+	leaf.OnPressOutside(func() {
+		if self {
+			clearSelf()
+			return
+		}
+		if leaf.Valid() {
+			cancel()
+		}
+	})
+	return func() {
+		self = true
+		c.Post(clearSelf)
+	}
 }
