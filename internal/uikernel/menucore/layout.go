@@ -267,7 +267,9 @@ func controlSubmenuMinWidth(hasSearch bool) float32 {
 // searchable submenu, clamping early once maxWidth is reached and caching
 // category badge measurements across promoted descendant leaves. Active-path
 // slice-view cycle detection allows arbitrary finite acyclic depths and shared
-// DAG subtrees while stopping cleanly on true cycles.
+// DAG subtrees while stopping cleanly on true cycles. rowWidth returns the
+// row including any command gap, plus the prefix column measured separately
+// (zero for rows without a command).
 func ControlSubmenuWidth(
 	groups GroupList,
 	hasSearch bool,
@@ -275,7 +277,7 @@ func ControlSubmenuWidth(
 	maxWidth float32,
 	groupHeaderW func(g GroupList, gi int) float32,
 	entryInfo func(g GroupList, gi, ii int) (label string, hasLeadingSlot bool),
-	rowWidth func(g GroupList, gi, ii int, leading bool) float32,
+	rowWidth func(g GroupList, gi, ii int, leading bool) (body, prefix float32),
 	categoryBadgeW func(category string) float32,
 ) float32 {
 	w := controlSubmenuMinWidth(hasSearch)
@@ -320,22 +322,37 @@ func ControlSubmenuWidth(
 	return scan.width()
 }
 
-type widthScan struct {
-	activeLevels
-	entryInfo      func(GroupList, int, int) (string, bool)
-	rowWidth       func(GroupList, int, int, bool) float32
-	categoryBadgeW func(string) float32
-	categories     map[string]float32
-	leading        bool
-	capW, w, plain float32
+type widthKey struct {
+	level    listKey
+	category string
 }
 
-// A promoted icon can reserve a column even for earlier iconless rows.
-// Track those rows separately so their text only needs measuring once.
+type widthScan struct {
+	activeLevels
+	entryInfo                     func(GroupList, int, int) (string, bool)
+	rowWidth                      func(GroupList, int, int, bool) (float32, float32)
+	categoryBadgeW                func(string) float32
+	categories                    map[string]float32
+	leading                       bool
+	capW, w, plain                float32
+	prefix, command, plainCommand float32
+	measured                      map[widthKey]struct{}
+}
+
+// Promoted rows can widen both columns for earlier rows. Only commands
+// reserve the prefix, while every row must allow for a shared leading icon.
 func (s *widthScan) measure(g GroupList, gi, ii int, leading bool, extra float64) {
-	w := saturateNonNeg32(float64(kernelbase.ClampNonNeg32(s.rowWidth(g, gi, ii, leading))) + extra)
-	if leading {
-		s.leading = true
+	body, prefix := s.rowWidth(g, gi, ii, leading)
+	w := saturateNonNeg32(float64(kernelbase.ClampNonNeg32(body)) + extra)
+	s.leading = s.leading || leading
+	if prefix = kernelbase.ClampNonNeg32(prefix); prefix > 0 {
+		s.prefix = max(s.prefix, prefix)
+		if leading {
+			s.command = max(s.command, w)
+		} else {
+			s.plainCommand = max(s.plainCommand, w)
+		}
+	} else if leading {
 		s.w = max(s.w, w)
 	} else {
 		s.plain = max(s.plain, w)
@@ -343,20 +360,30 @@ func (s *widthScan) measure(g GroupList, gi, ii int, leading bool, extra float64
 }
 
 func (s *widthScan) width() float32 {
-	plain := s.plain
+	var extra float32
 	if s.leading {
-		plain += iconDefaultSize + ItemGap
+		extra = iconDefaultSize + ItemGap
 	}
-	return max(s.w, plain)
+	body := max(s.command, s.plainCommand+extra)
+	return max(s.w, s.plain+extra, saturateNonNeg32(float64(s.prefix)+float64(body)))
 }
 
 func (s *widthScan) capped() bool { return s.capW > 0 && s.width() >= s.capW }
 
 func (s *widthScan) descendants(g GroupList, category string) {
 	key := listKey{g.SliceKey(), g.GroupCount()}
-	if key.count == 0 || s.isActiveKey(key) {
+	if key.count == 0 {
 		return
 	}
+	if s.isActiveKey(key) {
+		s.cycles++
+		return
+	}
+	view := widthKey{key, category}
+	if _, ok := s.measured[view]; ok {
+		return
+	}
+	cycles := s.cycles
 	s.pushActiveKey(key)
 	defer s.popActiveKey(key)
 	var extra float64
@@ -388,6 +415,12 @@ func (s *widthScan) descendants(g GroupList, category string) {
 				return
 			}
 		}
+	}
+	if key.head != nil && cycles == s.cycles {
+		if s.measured == nil {
+			s.measured = make(map[widthKey]struct{})
+		}
+		s.measured[view] = struct{}{}
 	}
 }
 

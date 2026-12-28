@@ -431,12 +431,12 @@ func filterMenuGroups(
 				HasChildren: len(e.Children) > 0,
 			}
 		},
-		func(levelIdx int) any {
+		func(levelIdx int) (any, bool) {
 			gs := levels[levelIdx].groups
 			if len(gs) == 0 {
-				return nil
+				return nil, false
 			}
-			return &gs[0]
+			return &gs[0], levels[levelIdx].source == nil
 		},
 		func(levelIdx, gi, ii int, _ menucore.PathStep) (int, bool) {
 			lv := levels[levelIdx]
@@ -505,13 +505,16 @@ func menuControlSubmenuWidth(c *menuMeasure, tok *theme.Tokens, groups []MenuGro
 			e := &gl.(menuGroupSlice)[gi].Items[ii]
 			return e.Label, menuEntryHasLeadingSlot(*e)
 		},
-		func(gl menucore.GroupList, gi, ii int, leading bool) float32 {
+		func(gl menucore.GroupList, gi, ii int, leading bool) (float32, float32) {
 			e := gl.(menuGroupSlice)[gi].Items[ii]
-			pw := prefixWidth
-			if searchPlaceholder != "" && e.Prefix != "" {
-				pw = max(pw, menuCommandWidth(c, tok, e.Prefix))
+			var pw float32
+			if e.Prefix != "" {
+				pw = prefixWidth
+				if searchPlaceholder != "" {
+					pw = max(pw, menuCommandWidth(c, tok, e.Prefix))
+				}
 			}
-			return menuCommandRowWidth(c, tok, e, pw, leading, trailingMode)
+			return menuCommandRowWidth(c, tok, e, 0, leading, trailingMode), pw
 		},
 		func(category string) float32 {
 			return menuCategoryBadgeWidth(c, tok, category)

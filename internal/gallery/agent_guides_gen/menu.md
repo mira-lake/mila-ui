@@ -26,7 +26,7 @@ Grouped dropdown menus, right-click context menus, object-scoped action menus wi
 
 ## State, Identity & Host Ownership
 
-- Give every `MenuGroup` a unique `ID` among sibling groups and every `Entry` / `ActionItem` a unique, stable `ID`.
+- Give every `MenuGroup` a unique `ID` among sibling groups and every `Entry` / `ActionItem` a unique, stable `ID`. An empty action ID disables its branch. Pending confirmation clears when no reachable confirmable action retains the armed ID.
 - Retain `*ui.Signal[bool]` open signals (`DropdownMenu`, `ContextMenu`), `ui.Reader[bool]` check/radio bindings (`Entry.Checked`, `Entry.Selected`), and one `*menu.ActionMenuState` per object and window (`ActionMenuState.ArmedID()` and `ActionMenuState.DispatchedID()` subscribe reactively and reset per opening). Passing `nil` for `open` or `nil` `st` renders nothing / returns an empty `ui.Element`.
 - No public `Close()` method exists on `ui/menu`. Call `menu.ActionMenuState.Dismiss()` to close both button and context popups and clear confirmation/dispatch guards while keeping the state reusable (also called automatically on unmount, state swap, or `ObjectID` change).
 - Replacing or unmounting `contextTarget` clears `ContextOpen` and cancels pending confirmation without calling `OnDismiss`. Open the new target explicitly. The menu skips items outside `ActionItem.Section` 0 through 3.
@@ -36,13 +36,14 @@ Grouped dropdown menus, right-click context menus, object-scoped action menus wi
 
 - `Entry.Checked` accepts a `ui.Reader[bool]`: a writable `*ui.Signal[bool]` toggles itself before invoking `OnAction(id)` (never toggle it a second time inside `OnAction`, and leaves can omit `OnAction`); a read-only `ui.Reader[bool]` leaves state updates to `OnAction`. Non-default `MenuControl` entries require non-nil `Checked` and keep the menu open automatically so multiple controls can be adjusted in one pass.
 - `Entry.Selected` accepts a read-only `ui.Reader[bool]` to render a radio mark without auto-toggling (`Checked` takes precedence over `Selected`, `Children` takes precedence over selection); `Entry.Children` opens a native submenu without invoking parent `OnAction`.
-- `MenuShortcut` only renders the hint and attaches native accessibility metadata; the host must still register the real `scope.OnShortcut` handler on the owning focus scope element.
-- In `ActionMenu`, setting a positive `ActionItem.HoldDuration` overrides `ConfirmLabel`; short clicks keep the menu open without firing `OnInvoke`, switching openings or `ObjectID` clears armed/dispatched guards, and `ActionMenuOptions.Disabled` closes any open menu while disabling both inline and context triggers (`theme.WithReducedMotion` alongside system reduced motion snaps control motion).
+- `MenuShortcut` only renders the hint and attaches native accessibility metadata; the host must still register the real `scope.OnShortcut` handler on the owning focus scope element. With `Options.Hover`, Page Up and Page Down keep the menu open after pointer exit.
+- For two-step confirmation, Space activates once on release. Enter repeats and pointer multi-clicks cannot confirm. A positive `ActionItem.HoldDuration` overrides `ConfirmLabel`; short clicks keep the menu open without firing `OnInvoke`, switching openings or `ObjectID` clears armed/dispatched guards, and `ActionMenuOptions.Disabled` closes any open menu while disabling both inline and context triggers (`theme.WithReducedMotion` alongside system reduced motion snaps control motion).
 - Setting `Entry.SearchPlaceholder` mounts a sticky live case-insensitive filter input at the top of that submenu (flattening matching nested leaves with parent category badges); outside IME preedit, `Escape` clears a non-empty query before releasing focus to the submenu panel. `MenuGroup.ActionLabel` + `OnAction` places a keep-open trailing header action beside `Label`.
 - `TrailingIconMode` controls decorative trailing source/vendor icons across `Options`, `ActionMenuOptions`, and `ContextMenuOptions`: `TrailingIconWatermark` (default) paints a quiet hairline watermark at rest that brightens on hover/focus, `TrailingIconHoverOnly` reveals only on hover/focus, and `TrailingIconOff` omits them; `ContextMenuOptions.Disabled` suppresses the context menu without disabling left-click or keyboard focus on the target element. `OnDismiss` runs on user dismissal (`Escape`, outside press, or hover leave-grace), not on programmatic `Dismiss()`, `Set(false)`, unavailability retirement, or item activation.
 
 ## Layout & Sizing
 
+- Promoted search results with commands share a prefix column, even when the longest label and prefix appear on separate rows.
 - `Options.Width: 0` auto-sizes simple menus within `120`–`280` DIP (wider when command prefixes, descriptions, or badges require it); `Options.MaxHeight` defaults to `360` DIP and shrinks to available vertical space, while button-opened `ActionMenu` switches to `menu.After` when neither vertical side fits.
 
 ## Related & Next Hop

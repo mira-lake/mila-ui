@@ -213,7 +213,7 @@ func ResolveActionPath(actions ActionList, path ActionPath) (ActionList, int) {
 	}
 	for _, step := range path.Deep {
 		meta := cur.ActionMetaAt(idx)
-		if meta.Disabled || !ValidActionSection(meta.Section) || !meta.HasChildren {
+		if !canEnterAction(meta) {
 			return nil, -1
 		}
 		children := cur.ActionChildrenAt(idx)

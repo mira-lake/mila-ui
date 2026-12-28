@@ -17,9 +17,9 @@ const (
 	KeyLeft
 	// KeyRight is the Right arrow key.
 	KeyRight
-	// KeyHome is the Home key.
+	// KeyHome moves to the first item (Home or Page Up).
 	KeyHome
-	// KeyEnd is the End key.
+	// KeyEnd moves to the last item (End or Page Down).
 	KeyEnd
 	// KeyEnter is the Enter/Return key.
 	KeyEnter
@@ -308,7 +308,7 @@ func (s *ActionState) Activate(id string, path ActionPath, needsConfirm bool) Ac
 }
 
 // ConfirmRepeat suppresses accidental confirmation from OS pointer multi-clicks
-// (Clicks > 1) and keyboard auto-repeat (Enter/Space held down).
+// (Clicks > 1) and keyboard auto-repeat (Enter held down).
 type ConfirmRepeat struct {
 	pointerRepeat bool
 	keyRepeat     bool
@@ -332,11 +332,12 @@ func (r *ConfirmRepeat) OnPointerUp(primaryButton, canceled, armed bool, clicks 
 	}
 }
 
-// OnPanelKeyDown records whether an unmodified Enter or Space press on the
-// highlighted panel was a keyboard auto-repeat.
-func (r *ConfirmRepeat) OnPanelKeyDown(modsZero, isActivateKey, repeat bool) {
-	if modsZero && isActivateKey {
-		r.keyRepeat = repeat
+// OnPanelKeyDown starts a keyboard activation, discarding any pointer release
+// that missed the row. Enter clicks on keydown, Space only once on release.
+func (r *ConfirmRepeat) OnPanelKeyDown(modsZero bool, key NavKey, repeat bool) {
+	if modsZero && (key == KeyEnter || key == KeySpace) {
+		r.pointerRepeat = false
+		r.keyRepeat = key == KeyEnter && repeat
 	}
 }
 
