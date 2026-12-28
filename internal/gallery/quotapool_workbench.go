@@ -132,7 +132,7 @@ func renderQuotaPoolWorkbenchForLocale(d *quotaPoolWorkbenchDemo, width, height 
 
 				ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(80)).Children(func() {
 					ui.DynamicOn(d.railConfig, func(cfg quotaPoolRailConfig) {
-						o := d.options(locale, cfg)
+						o := d.options(cfg)
 						o.Width, o.PoolSize = 52, 36
 						quotapool.Rail(&d.Rail, pools, o)
 					})

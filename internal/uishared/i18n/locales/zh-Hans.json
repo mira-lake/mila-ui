@@ -2085,6 +2085,7 @@
   "quotaPoolRefreshing": "正在刷新…",
   "quotaPoolCycleElapsed": "已过周期 {percent}%",
   "quotaPoolCycleElapsedTip": "已过 {percent}%",
+  "quotaPoolResetMissing": "未提供重置时间",
   "quotaPoolResetAt": "{month} 月 {day} 日 {time} 重置",
   "quotaPoolRemainingTip": "剩余 {value}",
   "quotaPoolUsedTip": "已用 {value}",

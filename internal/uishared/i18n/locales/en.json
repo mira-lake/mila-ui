@@ -1949,6 +1949,7 @@
       }
     }
   },
+  "quotaPoolResetMissing": "Reset time not provided",
   "quotaPoolResetAt": "Resets {month}/{day} at {time}",
   "quotaPoolRemainingTip": "{value} left",
   "@quotaPoolUsedTip": {
