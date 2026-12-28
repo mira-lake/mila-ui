@@ -190,13 +190,10 @@ func TestZeroWidthSelectionEndpointsKeepSourceMarkers(t *testing.T) {
 		label := fmt.Sprintf("Open annotation %d", i+1)
 		markerNode, found := tt.AccessByRole(ui.RoleButton, label)
 		marker := markerNode.Bounds
-		source := "Aβ中D"
-		if note.ID == outer.ID {
-			source = "Start"
-		}
-		p, ok := tt.Find(source)
-		if !found || !ok || !tt.Focused(label) || marker.Y >= p.Y+p.H || p.Y >= marker.Y+marker.H {
-			t.Fatalf("note %d did not focus marker %q beside %q: found=%v ok=%v focused=%v marker=%+v p=%+v", note.ID, label, source, found, ok, tt.Focused(label), marker, p)
+		p, ok := tt.Find("Aβ中D")
+		nextP, nextOK := tt.Find("End")
+		if !found || !ok || !nextOK || !tt.Focused(label) || marker.Y < p.Y || marker.Y+marker.H > nextP.Y {
+			t.Fatalf("note %d did not focus marker %q in body paragraph row: found=%v ok=%v focused=%v marker=%+v body=%+v next=%+v", note.ID, label, found, ok, tt.Focused(label), marker, p, nextP)
 		}
 	}
 }

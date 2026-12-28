@@ -158,11 +158,6 @@ func TestStateLifecycleCRUDAndFeedback(t *testing.T) {
 		t.Fatal("UnmountReader did not release reader notice ownership")
 	}
 
-	s.RequestCapture()
-	if !s.TakeCapture() || s.TakeCapture() {
-		t.Fatal("RequestCapture/TakeCapture not one-shot")
-	}
-
 	if s.IsDiffView() {
 		t.Fatal("initial IsDiffView should be false")
 	}

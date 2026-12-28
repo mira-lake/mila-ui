@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/textarea"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func attachGuardedClick(btn ui.Element, available func() bool, action func()) {
@@ -54,19 +53,12 @@ func attachDraftGuardedClick(btn ui.Element, available func() bool, draftGen fun
 	})
 }
 
-func attachCommentActions(
+func attachCommentKeys(
 	ta *ui.TextAreaElement,
-	hub *overlay.InputHub,
-	confirmBtn ui.Element,
+	preedit *overlay.PreeditTracker,
 	confirm, cancel func(),
 	available func() bool,
-	draftGen func() uint64,
 ) {
-	if ta == nil || !ta.Valid() {
-		return
-	}
-	preedit := overlay.TrackPreedit(ta, hub)
-
 	// Intercept Escape and submit chords directly on the textarea before
 	// textEdit.key and before the engine's focus-clearing Escape fallback.
 	// While an IME composition is active, all Enter and Escape combinations are
@@ -93,6 +85,21 @@ func attachCommentActions(
 		}
 		return false
 	})
+}
+
+func attachCommentActions(
+	ta *ui.TextAreaElement,
+	hub *overlay.InputHub,
+	confirmBtn ui.Element,
+	confirm, cancel func(),
+	available func() bool,
+	draftGen func() uint64,
+) {
+	if ta == nil || !ta.Valid() {
+		return
+	}
+	preedit := overlay.TrackPreedit(ta, hub)
+	attachCommentKeys(ta, preedit, confirm, cancel, available)
 
 	if !confirmBtn.Valid() {
 		return
@@ -103,14 +110,35 @@ func attachCommentActions(
 	}, draftGen, confirm)
 }
 
-func renderSelectionInput(
-	c *ui.Context,
-	st *State,
-	tokens ui.Reader[*theme.Tokens],
-	available func() bool,
-) {
+func syncLocalStringSignal(localSig, sharedSig *ui.Signal[string], apply func(string)) {
+	active := true
+	ui.OnCleanup(func() { active = false })
+	localInit := false
+	ui.Watch(localSig.Get, func(next, _ string) {
+		if !localInit {
+			localInit = true
+			return
+		}
+		if active {
+			apply(next)
+		}
+	})
+	extInit := false
+	ui.Watch(sharedSig.Get, func(next, _ string) {
+		if !extInit {
+			extInit = true
+			return
+		}
+		if active && localSig.Peek() != next {
+			localSig.Set(next)
+		}
+	})
+}
+
+func renderSelectionInput(r *readerMount) {
+	c := r.c
+	st := r.st
 	draftSig := st.draftSignal()
-	draftGenSig := st.draftGenSignal()
 
 	ui.Row().
 		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).
@@ -118,74 +146,63 @@ func renderSelectionInput(
 			ui.Text(i18n.Live(c, "annotationSelection")).Style(
 				s.Grow(1),
 				s.FontWeight(600),
-				paintutil.PrimaryLabel(tokens),
+				paintutil.PrimaryLabel(r.tokens),
 			)
 			ui.Text(i18n.Live(c, "annotationShortcut")).Style(
-				paintutil.MicroCaption(tokens),
+				paintutil.MicroCaption(r.tokens),
 			)
 		})
 
-	hub := overlay.NewInputHub()
-	var ta *ui.TextAreaElement
-	wrap := hub.Wrap(func() {
-		ta = textarea.TextArea(draftSig, textarea.Options{
-			Label:       i18n.Live(c, "annotationComment"),
-			Placeholder: i18n.Live(c, "annotationPlaceholder"),
-			MinLines:    2,
-			MaxLines:    4,
-		})
-		ta.Element.Key("draft")
+	// Remount the native textarea on each replacement selection (while an open
+	// selection remains active) with a fresh backing signal so prior selection
+	// undo history and pending IME composition/height never leak across drafts.
+	var lastOpenGen uint64
+	editorKey := ui.NewMemo(func() uint64 {
+		gen := r.draftGenSig.Get()
+		if st.core.HasOpenSelection() {
+			lastOpenGen = gen
+		}
+		return lastOpenGen
 	})
-	wrap.Style(s.Width(s.Fill), s.MinWidth(0))
 
-	if ta != nil && ta.Valid() {
-		st.editorSlot.Bind(ta.Element)
-		if st.core.ConsumeFocusInput() {
-			ta.AutoFocus()
-			ta.Focus()
-		}
-		// Route direct editor edits through State's unified draft commit path.
-		syncInit := false
-		ui.Watch(draftSig.Get, func(next, _ string) {
-			if !syncInit {
-				syncInit = true
-				return
-			}
-			st.applyDraft(next)
-		})
-		// Re-focus cleanly when a repeated selection replaces an open draft,
-		// clearing any stale IME preedit from the previous empty draft.
-		genInit := false
-		ui.Watch(draftGenSig.Get, func(_, _ uint64) {
-			if !genInit {
-				genInit = true
-				return
-			}
-			if ta.Valid() {
-				if ui.Untrack(ta.Composing) {
-					ta.ReplaceText(0, 0, "")
-				}
-				if st.core.ConsumeFocusInput() {
-					ta.Focus()
-				}
+	avail := func() bool { return r.availableNow() }
+	collect := func() { r.collectDraft() }
+	cancel := func() { r.cancelDraft() }
+
+	var curPreedit *overlay.PreeditTracker
+	mount.KeyedUint64(editorKey.Get, func(_ uint64) {
+		var preedit *overlay.PreeditTracker
+		ui.OnCleanup(func() {
+			if curPreedit == preedit {
+				curPreedit = nil
 			}
 		})
-	}
+		localDraftSig := ui.NewSignal(draftSig.Peek())
+		hub := overlay.NewInputHub()
+		var ta *ui.TextAreaElement
+		wrap := hub.Wrap(func() {
+			ta = textarea.TextArea(localDraftSig, textarea.Options{
+				Label:       i18n.Live(c, "annotationComment"),
+				Placeholder: i18n.Live(c, "annotationPlaceholder"),
+				MinLines:    2,
+				MaxLines:    4,
+			})
+			ta.Element.Key("draft")
+		})
+		wrap.Style(s.Width(s.Fill), s.MinWidth(0))
 
-	collect := func() {
-		if available != nil && !available() {
-			return
+		if ta != nil && ta.Valid() {
+			r.editorSlot.Bind(ta.Element)
+			if st.draftGen != r.blockedFocusGen && (st.focusOwner == 0 || st.focusOwner == r.mountID) && st.core.ConsumeFocusInput() {
+				ta.AutoFocus()
+				ta.Focus()
+			}
+			preedit = overlay.TrackPreedit(ta, hub)
+			curPreedit = preedit
+			attachCommentKeys(ta, preedit, collect, cancel, avail)
+			syncLocalStringSignal(localDraftSig, draftSig, func(next string) { st.applyDraft(next) })
 		}
-		if _, err := st.Collect(); err == nil {
-			st.readerSlot.Focus()
-		}
-	}
-	cancel := func() {
-		if available == nil || available() {
-			st.Cancel()
-			st.readerSlot.Focus()
-		}
-	}
+	})
 
 	draftEmpty := ui.NewMemo(func() bool {
 		return strings.TrimSpace(draftSig.Get()) == ""
@@ -202,7 +219,7 @@ func renderSelectionInput(
 				},
 				Icon: icons.X,
 			}).Key("cancel")
-			attachDraftGuardedClick(cancelBtn, available, currentDraftGen, cancel)
+			attachDraftGuardedClick(cancelBtn, avail, currentDraftGen, cancel)
 
 			addBtn := button.Button(i18n.Live(c, "annotationAdd"), button.Options{
 				Style: button.Style{
@@ -212,6 +229,9 @@ func renderSelectionInput(
 				Icon: icons.Plus,
 			}).Disabled(draftEmpty.Get).Key("collect")
 
-			attachCommentActions(ta, hub, addBtn, collect, cancel, available, currentDraftGen)
+			// A press during composition must not submit the committed text on release.
+			attachDraftGuardedClick(addBtn.KeepFocus(), func() bool {
+				return curPreedit != nil && !curPreedit.Marked() && r.availableNow()
+			}, currentDraftGen, collect)
 		})
 }
