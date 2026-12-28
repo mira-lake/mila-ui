@@ -8,34 +8,32 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart01(code)
 	case code <= "Button-07":
 		return compiledGalleryExamplePart02(code)
-	case code <= "CodeEditor-12":
+	case code <= "ColorPicker-01":
 		return compiledGalleryExamplePart03(code)
-	case code <= "Descriptions-08":
+	case code <= "Descriptions-09":
 		return compiledGalleryExamplePart04(code)
-	case code <= "Divider-01":
+	case code <= "Divider-04":
 		return compiledGalleryExamplePart05(code)
-	case code <= "Filter-01":
+	case code <= "Filter-02":
 		return compiledGalleryExamplePart06(code)
-	case code <= "LineChart-04":
+	case code <= "LineChart-05":
 		return compiledGalleryExamplePart07(code)
-	case code <= "Menu-09":
+	case code <= "Menu-10":
 		return compiledGalleryExamplePart08(code)
-	case code <= "PieChart-03":
+	case code <= "PieChart-04":
 		return compiledGalleryExamplePart09(code)
-	case code <= "ReadingRow-02":
+	case code <= "ReadingRow-05":
 		return compiledGalleryExamplePart10(code)
-	case code <= "Select-13":
+	case code <= "SendButton-01":
 		return compiledGalleryExamplePart11(code)
-	case code <= "Skeleton-07":
+	case code <= "Slider-07":
 		return compiledGalleryExamplePart12(code)
-	case code <= "Table-01":
+	case code <= "Table-02":
 		return compiledGalleryExamplePart13(code)
-	case code <= "TextAnnotation-04":
+	case code <= "TextDiff-06":
 		return compiledGalleryExamplePart14(code)
-	case code <= "Working-06":
-		return compiledGalleryExamplePart15(code)
 	case code <= "WorktreeMenu-01":
-		return compiledGalleryExamplePart16(code)
+		return compiledGalleryExamplePart15(code)
 	}
 	return "", "", false
 }

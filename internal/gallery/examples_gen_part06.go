@@ -4,57 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
-	case "Divider-02":
-		return `divider.Divider(divider.Options{
-	Variant: divider.Double,
-	Align:   divider.Center,
-	Text:    prop.Str("Today"),
-})`, "examples/divider/divider.go", true
-	case "Divider-03":
-		return `divider.Divider(divider.Options{
-	Variant: divider.Filled,
-	Align:   divider.Center,
-	Text:    prop.Str("Today"),
-})`, "examples/divider/divider.go", true
-	case "Divider-04":
-		return `// Keep model.Expanded as a *ui.Signal[bool] for this window.
-divider.Divider(divider.Options{
-	Align: divider.Center,
-	Content: func() {
-		label := func() string {
-			if !model.Expanded.Get() {
-				return "Show earlier activity"
-			}
-			return "Hide earlier activity"
-		}
-		button.Button(label, button.Options{
-			Icon: func() *ui.SVG {
-				if model.Expanded.Get() {
-					return icons.ChevronDown()
-				}
-				return icons.ChevronUp()
-			},
-			Style: button.Style{Size: button.Small, Variant: button.Quiet},
-		}).Expanded(model.Expanded).OnClick(func() {
-			model.Expanded.Set(!model.Expanded.Peek())
-		})
-	},
-})
-ui.Show(model.Expanded, func() {
-	ui.Text("09:18 · Feedback from the previous review collected.")
-})
-
-divider.Divider(divider.Options{
-	Align: divider.Center,
-	Content: func() {
-		tag.Tag("3 unread", tag.Options{
-			Tone: func() tag.Tone { return tag.Brand },
-			Size: tag.Micro,
-			Pill: true,
-			Dot:  true,
-		})
-	},
-})`, "examples/divider/divider.go", true
 	case "Divider-05":
 		return `// Retain model.Expanded as a *ui.Signal[bool] on this window.
 tokens := theme.TokensOf()
@@ -885,6 +834,43 @@ fields := []filter.Field{
 }
 filter.Editor(&model.State, model.Conditions, fields, filter.Options{
 	Stacked:   false,
+	MenuStyle: filter.ClickMenu,
+	OnChange:  model.Conditions.Set,
+})`, "examples/filter/filter.go", true
+	case "Filter-02":
+		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
+// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
+// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
+// }, nil) on the owning model.
+fields := []filter.Field{
+	{
+		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
+	},
+	{
+		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
+		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
+		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
+	},
+	{
+		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
+	},
+	{
+		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
+	},
+	{
+		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
+		Operators: []filter.Operator{{ID: "period", Label: "within"}},
+		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
+	},
+}
+filter.Editor(&model.State, model.Conditions, fields, filter.Options{
+	Stacked:   true,
 	MenuStyle: filter.ClickMenu,
 	OnChange:  model.Conditions.Set,
 })`, "examples/filter/filter.go", true

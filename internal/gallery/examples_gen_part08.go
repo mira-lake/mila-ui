@@ -4,50 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart08(code string) (string, string, bool) {
 	switch code {
-	case "LineChart-05":
-		return `// Initialize outside View; retain model.Chart on the owning window model.
-// Replace accepts detached snapshots; math.NaN() marks a missing observation.
-if !model.Initialized {
-	snapshot := chart.LineChartSnapshot{
-		Points: []chart.LineChartPoint{
-			{ID: "0", Label: "08:00", X: 0},
-			{ID: "1", Label: "09:00", X: 1},
-			{ID: "2", Label: "10:00", X: 2},
-			{ID: "3", Label: "11:00", X: 3},
-			{ID: "4", Label: "12:00", X: 4},
-			{ID: "5", Label: "13:00", X: 5},
-			{ID: "6", Label: "14:00", X: 6},
-			{ID: "7", Label: "15:00", X: 7},
-			{ID: "8", Label: "16:00", X: 8},
-			{ID: "9", Label: "17:00", X: 9},
-			{ID: "10", Label: "18:00", X: 10},
-			{ID: "11", Label: "19:00", X: 11},
-		},
-		Series: []chart.LineChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{42, 46, 51, 61, 64, 52, 47, 44, 38, 34, 36, 41}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
-chart.LineChart(&model.Chart, chart.LineChartOptions{
-	Label:       prop.Str("Generation speed · Sample data"),
-	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-	Unit:        prop.Str("Token/s"),
-	Height:      250,
-	Curve:       mygochart.CurveLinear,
-	ShowPoints:  false,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-	Thresholds: func() []chart.LineChartThreshold {
-		return []chart.LineChartThreshold{{Label: "Target speed", Value: 55}}
-	},
-})`, "examples/chart/line.go", true
 	case "LineChart-06":
 		return `// Initialize outside View; retain model.Chart on the owning window model.
 // Replace accepts detached snapshots; math.NaN() marks a missing observation.
@@ -864,6 +820,54 @@ menu.DropdownMenu(model.Open, groups, menu.Options{
 	Width:           288,
 	MaxHeight:       440,
 	OnAction:        onAction,
+})`, "examples/menu/rich.go", true
+	case "Menu-10":
+		return `// Initialize model.Open with ui.NewSignal(false) and model.AccountID with ui.NewSignal("").
+adaAvatar := badge.AvatarItem{Name: "Ada Morgan", Shape: badge.AvatarCircle, Background: style.Hex("#e9dfd5")}
+samAvatar := badge.AvatarItem{Name: "Sam Rivera", Shape: badge.AvatarCircle, Background: style.Hex("#dfebdc")}
+linAvatar := badge.AvatarItem{Name: "Lin Chen", Shape: badge.AvatarCircle, Background: style.Hex("#e8e0f2")}
+
+selectedAda := ui.NewMemo(func() bool { id := model.AccountID.Get(); return id == "ada" || id == "" })
+selectedSam := ui.NewMemo(func() bool { return model.AccountID.Get() == "sam" })
+selectedLin := ui.NewMemo(func() bool { return model.AccountID.Get() == "lin" })
+identity := ui.NewMemo(func() *menu.MenuIdentity {
+	switch model.AccountID.Get() {
+	case "sam":
+		return &menu.MenuIdentity{Name: "Sam Rivera", Detail: "Personal workspace", Avatar: samAvatar}
+	case "lin":
+		return &menu.MenuIdentity{Name: "Lin Chen", Detail: "Personal workspace", Avatar: linAvatar}
+	default:
+		return &menu.MenuIdentity{Name: "Ada Morgan", Detail: "Personal workspace", Avatar: adaAvatar}
+	}
+})
+groups := []menu.MenuGroup{{
+	ID:    "accounts",
+	Label: "Your accounts",
+	Items: []menu.Entry{
+		{ID: "ada", Label: "Ada Morgan", Description: "ada@example.com", Avatar: &adaAvatar, Selected: selectedAda},
+		{ID: "sam", Label: "Sam Rivera", Description: "sam@example.com", Avatar: &samAvatar, Selected: selectedSam},
+		{ID: "lin", Label: "Lin Chen", Description: "lin@example.com", Avatar: &linAvatar, Selected: selectedLin},
+	},
+}}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:           prop.Str("Switch account"),
+	TriggerIdentity: identity.Get,
+	HeaderIdentity:  identity.Get,
+	Width:           288,
+	MaxHeight:       440,
+	Footer: func() []menu.MenuFooterAction {
+		return []menu.MenuFooterAction{
+			{ID: "add", Label: "Add account", Icon: icons.Plus()},
+			{ID: "manage", Label: "Manage", Icon: icons.Settings()},
+		}
+	},
+	OnAction: func(id string) {
+		switch id {
+		case "ada", "sam", "lin":
+			model.AccountID.Set(id)
+		}
+		onAction(id)
+	},
 })`, "examples/menu/rich.go", true
 	}
 	return "", "", false

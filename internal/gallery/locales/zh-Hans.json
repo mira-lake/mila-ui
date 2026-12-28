@@ -2074,8 +2074,17 @@
   "@loadingSpecAgain": {
     "description": "Loading button gallery completion feedback."
   },
+  "@loadingSpecBusy": {
+    "description": "Loading button gallery state feedback."
+  },
+  "@loadingSpecDisabled": {
+    "description": "Loading button gallery state feedback."
+  },
   "@loadingSpecDone": {
     "description": "Loading button gallery completion feedback."
+  },
+  "@loadingSpecDoneDisabled": {
+    "description": "Loading button gallery state feedback."
   },
   "@mdEditorPopoutReceipt": {
     "placeholders": {
@@ -7981,8 +7990,11 @@
   "listWide": "铺满容器",
   "loadingSpec01": "提交",
   "loadingSpec04": "减少动效",
-  "loadingSpecAgain": "已提交，点击重新体验",
+  "loadingSpecAgain": "已提交，可再次提交",
+  "loadingSpecBusy": "提交中",
+  "loadingSpecDisabled": "提交已禁用",
   "loadingSpecDone": "已提交",
+  "loadingSpecDoneDisabled": "已提交，当前不可用",
   "machineViewDemoBtnCollapseAll": "全部收起",
   "machineViewDemoBtnCollapseHealthy": "仅收起健康机",
   "machineViewDemoBtnEdgeIncident": "触发边缘节点故障",
