@@ -329,27 +329,28 @@ type listController struct {
 	slotsInitialized bool
 
 	// Pointer drag, landing well, and cancelable timers / loops.
-	ptr                 pointerInputState
-	landingWell         reordercore.LandingWell
-	autoScrollCancel    func()
-	dropGlowCancel      func()
-	settleLoop          *ui.FrameLoop
-	pendingSettles      []pendingSettle
-	settleNeedOrdHold   bool
-	settleStarted       bool
-	revealLoop          *ui.FrameLoop
-	pendingRevealRec    *rowRecord
-	pendingRevealScroll *ui.ScrollState
-	pendingRevealSeq    uint64
-	revealWaited        bool
-	focusRetryGen       uint64
-	pendingFocusRec     *rowRecord
-	pendingFocusID      string
-	pendingFocusGen     uint64
-	pendingCommit       *reordercore.MoveCommit
-	pendingCommitIdx    int
-	deliverRetryQueued  bool
-	refreshing          bool
+	ptr                   pointerInputState
+	landingWell           reordercore.LandingWell
+	autoScrollCancel      func()
+	dropGlowCancel        func()
+	settleLoop            *ui.FrameLoop
+	pendingSettles        []pendingSettle
+	settleNeedOrdHold     bool
+	settleStarted         bool
+	revealLoop            *ui.FrameLoop
+	pendingRevealRec      *rowRecord
+	pendingRevealScroll   *ui.ScrollState
+	pendingRevealSeq      uint64
+	revealWaited          bool
+	focusRetryGen         uint64
+	pendingFocusRec       *rowRecord
+	pendingFocusID        string
+	pendingFocusGen       uint64
+	pendingFocusIsRestore bool
+	pendingCommit         *reordercore.MoveCommit
+	pendingCommitIdx      int
+	deliverRetryQueued    bool
+	refreshing            bool
 }
 
 func (ctrl *listController) ctx() *ui.Context {

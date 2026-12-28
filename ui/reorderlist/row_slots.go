@@ -498,7 +498,7 @@ func (ctrl *listController) mountActionsSlot(rec *rowRecord) {
 			// so stale business callbacks cannot fire on subsequent Enter/Space;
 			// move focus off the retiring subtree onto the row's grip first.
 			hadFocus := actRow.Valid() && ui.Untrack(actRow.FocusWithin)
-			if hadFocus && rec.gripEl.Valid() && rec.peek().rowReorderable {
+			if hadFocus && rec.gripEl.Valid() && rec.peek().rowReorderable && ctrl.canRestoreFocus(ctrl.ctx(), rec.gripEl, actRow) {
 				rec.gripEl.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 			actKeySig.Set(next)

@@ -180,6 +180,7 @@ func (ctrl *listController) reconcileAfterDelivery() {
 		ctrl.clearLandingWell()
 		if res.FocusID != "" {
 			st.focus.PendingFocusID = res.FocusID
+			ctrl.pendingFocusIsRestore = true
 			if res.Reveal {
 				st.focus.RevealID = res.FocusID
 			}

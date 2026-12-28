@@ -77,7 +77,6 @@ type gridDragState struct {
 	pressing         bool
 	pressID          string
 	pressEl          ui.Element
-	pressDetached    bool
 	pressFrozen      bool
 	pressFrozenDirty bool
 	pressFrozenItem  GridItem
@@ -375,6 +374,10 @@ func (d *gridDragState) mountOverlay() {
 			if !d.alive || !d.lifted || d.grid == nil || !d.grid.Valid() {
 				return
 			}
+			if !d.pressEl.Valid() {
+				d.cancel(true)
+				return
+			}
 			gridLB := d.grid.Element.LayoutBounds()
 			shown := d.grid.Element.Shown()
 			winSz := d.c.Size().Peek()
@@ -387,18 +390,16 @@ func (d *gridDragState) mountOverlay() {
 			layer.OverlayShortcut(0, ui.KeyEscape, func() {
 				d.cancel(true)
 			})
-			// Keep pointer tracking alive across multi-screen virtualized
-			// scrolls where GridView retires the originating off-screen cell.
+			// Intercept hover/pointer traffic above the grid while lifted.
 			catcher := ui.Box().
 				Style(paintutil.CanvasStyle).
 				AccessHidden(true)
-			catcher.OnHover(func(in bool) {
-				if !in && d.alive && d.lifted && d.pressDetached {
-					d.cancel(true)
-				}
-			})
 			catcher.OnPointerMove(func(x, y float32) {
 				if !d.alive || !d.lifted {
+					return
+				}
+				if !d.pressEl.Valid() {
+					d.cancel(true)
 					return
 				}
 				wx, wy := catcher.LocalToWindow(x, y)
@@ -406,6 +407,10 @@ func (d *gridDragState) mountOverlay() {
 			})
 			mount.ObserveInput(layer, func(ev ui.InputEvent) {
 				if !d.alive || !d.lifted {
+					return
+				}
+				if !d.pressEl.Valid() {
+					d.cancel(true)
 					return
 				}
 				switch ev.Kind {
@@ -461,15 +466,7 @@ func (d *gridDragState) registerCell(item GridItem, el ui.Element) {
 			delete(d.mounted, item.ID)
 		}
 		if d.pressing && d.pressEl == el {
-			if !d.lifted {
-				d.cancel(false)
-			} else {
-				d.pressDetached = true
-				winSz := d.c.Size().Peek()
-				if d.lastWinPt.X < 0 || d.lastWinPt.Y < 0 || d.lastWinPt.X > winSz.Width || d.lastWinPt.Y > winSz.Height {
-					d.cancel(true)
-				}
-			}
+			d.cancel(d.lifted)
 		}
 	})
 
@@ -485,7 +482,7 @@ func (d *gridDragState) registerCell(item GridItem, el ui.Element) {
 
 	if d.lifted {
 		if item.ID == d.pressID {
-			d.floatItemSig.Set(item)
+			d.syncFloatItem(d.readItems(), d.positions())
 		} else {
 			d.syncSingleCellPose(rec, d.positions(), true)
 		}
@@ -536,7 +533,6 @@ func (d *gridDragState) handlePointer(item GridItem, el ui.Element, ev ui.Pointe
 		d.pressing = true
 		d.pressID = item.ID
 		d.pressEl = el
-		d.pressDetached = false
 		d.pressFrozen = true
 		d.pressFrozenItem = item
 		d.pressFrozenDirty = false
@@ -613,7 +609,6 @@ func (d *gridDragState) handlePointer(item GridItem, el ui.Element, ev ui.Pointe
 		d.pressing = false
 		d.pressID = ""
 		d.pressEl = ui.Element{}
-		d.pressDetached = false
 		d.releasePressFreeze()
 
 	case ui.PointerCancel:
@@ -635,7 +630,6 @@ func (d *gridDragState) finishDragRelease() {
 	d.pressing = false
 	d.pressID = ""
 	d.pressEl = ui.Element{}
-	d.pressDetached = false
 	d.releasePressFreeze()
 	if wasLifted {
 		d.suppressClickID = pressID
@@ -680,7 +674,6 @@ func (d *gridDragState) cancel(keepSuppress bool) {
 		d.pressing = false
 		d.pressID = ""
 		d.pressEl = ui.Element{}
-		d.pressDetached = false
 	}
 	d.releasePressFreeze()
 }
@@ -748,6 +741,10 @@ func (d *gridDragState) updateDrag(winPt ui.Point) {
 
 func (d *gridDragState) refreshDragTarget(winPt ui.Point, forRelease bool) bool {
 	d.lastWinPt = winPt
+	if d.pressing && !d.pressEl.Valid() {
+		d.cancel(true)
+		return false
+	}
 	if !d.checkAvailableSync() {
 		d.invalidateCandidate()
 		return false
@@ -869,6 +866,10 @@ func (d *gridDragState) refreshDragTarget(winPt ui.Point, forRelease bool) bool 
 func (d *gridDragState) stepAutoScroll() {
 	if !d.alive || !d.lifted || d.scroll == nil || !d.hasLocalPt {
 		d.stopAutoScroll()
+		return
+	}
+	if !d.pressEl.Valid() {
+		d.cancel(true)
 		return
 	}
 	if !d.checkAvailableSync() {

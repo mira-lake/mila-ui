@@ -83,6 +83,7 @@ func (s *State) FocusHandle(id string) {
 		return
 	}
 	if s.owner != nil {
+		s.owner.pendingFocusIsRestore = false
 		s.owner.invalidatePendingFocusRetry()
 	}
 	s.bump()

@@ -168,14 +168,9 @@ func (ctrl *listController) mountRow(key string) {
 		return
 	}
 	ctrl.mountItemRow(rec)
-	if c := ctrl.ctx(); c != nil && ctrl.curState != nil && initSnap.item.ID != "" &&
+	if ctrl.curState != nil && initSnap.item.ID != "" &&
 		(ctrl.curState.focus.PendingFocusID == initSnap.item.ID || ctrl.curState.focus.RevealID == initSnap.item.ID) {
-		c.Post(func() {
-			if !ctrl.alive {
-				return
-			}
-			ctrl.consumePendingFocusAndReveal()
-		})
+		ctrl.consumePendingFocusAndReveal()
 	}
 }
 

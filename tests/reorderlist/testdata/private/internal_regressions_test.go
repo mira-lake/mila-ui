@@ -246,6 +246,7 @@ func TestGridRefreshDragTargetAbortsAfterOrderChangeCancelsDrag(t *testing.T) {
 	from := ui.Point{X: r5.X + r5.W/2, Y: r5.Y + r5.H/2}
 	drag.pressing = true
 	drag.pressID = "t5"
+	drag.pressEl = cell5.el
 	drag.pressOrderGen = drag.orderGen
 	drag.fromIdx = 5
 	drag.targetIdx = 5
@@ -320,4 +321,96 @@ func BenchmarkListSameSlotPointerStep(b *testing.B) {
 	b.StopTimer()
 	tt.Key(0, ui.KeyEscape)
 	tt.Release(lifted)
+}
+
+func TestPendingFocusRetryRefusesExternalFocusOverlayAndInactiveWindow(t *testing.T) {
+	ui.TakeTurn(t)
+	var state State
+	var otherBtn ui.Element
+	var overlayBtn ui.Element
+	showOverlay := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		theme.WithAppearance(app, func() {
+			ui.Column().Children(func() {
+				otherBtn = ui.Button("ExternalBtn")
+				List(&state, []Item{
+					{ID: "a", Title: "Alpha"},
+					{ID: "b", Title: "Beta"},
+				}, Options{
+					Compact:   true,
+					OnReorder: func(Move) {},
+				})
+				ui.Show(showOverlay, func() {
+					ui.Overlay(func() {
+						overlayBtn = ui.Button("OverlayBtn")
+					})
+				})
+			})
+		})
+	}, 360, 260)
+	defer tt.Close()
+	tt.SetLocale("en")
+	tt.Frame()
+
+	ctrl := state.owner
+	recA := ctrl.rowAt(0)
+	if ctrl == nil || recA == nil || !recA.gripEl.Valid() {
+		t.Fatal("missing controller or Alpha record")
+	}
+	armRetry := func() {
+		ctrl.focusRetryGen++
+		ctrl.pendingFocusRec = recA
+		ctrl.pendingFocusID = "a"
+		ctrl.pendingFocusGen = ctrl.focusRetryGen
+	}
+
+	// 1. Focus held by external widget in main view -> retry must not steal.
+	otherBtn.Focus()
+	tt.Frame()
+	armRetry()
+	ctrl.tryPendingFocusRetry(recA)
+	tt.Frame()
+	if !ui.Untrack(otherBtn.Focused) || ui.Untrack(recA.gripEl.Focused) {
+		t.Fatalf("tryPendingFocusRetry stole focus from external button: other=%v alpha=%v",
+			ui.Untrack(otherBtn.Focused), ui.Untrack(recA.gripEl.Focused))
+	}
+
+	// 2. Focus held inside an overlay -> retry must not steal.
+	showOverlay.Set(true)
+	tt.Frame()
+	overlayBtn.Focus()
+	tt.Frame()
+	armRetry()
+	ctrl.tryPendingFocusRetry(recA)
+	tt.Frame()
+	if !ui.Untrack(overlayBtn.Focused) || ui.Untrack(recA.gripEl.Focused) {
+		t.Fatalf("tryPendingFocusRetry stole focus from overlay button: overlay=%v alpha=%v",
+			ui.Untrack(overlayBtn.Focused), ui.Untrack(recA.gripEl.Focused))
+	}
+	showOverlay.Set(false)
+	tt.Frame()
+
+	// 3. Window inactive -> retry must not restore focus.
+	tt.SetFocused(false)
+	tt.SetWindowActive(false)
+	armRetry()
+	ctrl.tryPendingFocusRetry(recA)
+	tt.Frame()
+	if ui.Untrack(recA.gripEl.Focused) {
+		t.Fatal("tryPendingFocusRetry focused grip while window was inactive")
+	}
+	tt.SetWindowActive(true)
+	tt.SetFocused(true)
+	tt.Frame()
+
+	// 4. Focus dropped (nobody holds focus) while window active -> retry restores focus.
+	ctrl.ctx().Blur()
+	tt.Frame()
+	armRetry()
+	ctrl.tryPendingFocusRetry(recA)
+	tt.Frame()
+	if !ui.Untrack(recA.gripEl.Focused) {
+		t.Fatal("tryPendingFocusRetry failed to restore dropped focus while window was active")
+	}
 }

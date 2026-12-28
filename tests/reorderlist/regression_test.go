@@ -2038,6 +2038,107 @@ func TestPendingFocusRetryDoesNotStealLaterFocus(t *testing.T) {
 			t.Fatalf("enabling Alpha with FocusHandle did not focus Alpha grip")
 		}
 	})
+
+	t.Run("sibling-watcher-external-focus-same-flush", func(t *testing.T) {
+		var state reorderlist.State
+		var otherBtn ui.Element
+		entries := ui.NewSignalFunc([]reorderlist.Item{
+			{ID: "a", Title: "Alpha", Disabled: true},
+			{ID: "b", Title: "Beta"},
+		}, nil)
+		stealFocus := ui.NewSignal(false)
+		tt := testkit.New(t, func() {
+			ui.Column().Children(func() {
+				otherBtn = ui.Button("OtherTarget")
+				ui.Button("EnableAndSteal").OnClick(func() {
+					entries.Set([]reorderlist.Item{
+						{ID: "a", Title: "Alpha", Disabled: false},
+						{ID: "b", Title: "Beta"},
+					})
+					state.FocusHandle("a")
+					stealFocus.Set(true)
+				})
+				reorderlist.List(&state, entries, reorderlist.Options{
+					Compact:   true,
+					OnReorder: func(reorderlist.Move) {},
+				})
+				// Sibling watcher registered after List runs at parent owner depth
+				// (after List's central watch, before row-level grip bindings).
+				ui.Watch(stealFocus.Get, func(on, prev bool) {
+					if on && !prev && otherBtn.Valid() {
+						otherBtn.Focus()
+					}
+				})
+			})
+		}, testkit.WithSize(360, 240))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		state.FocusHandle("b")
+		tt.Frame()
+		gripB, ok := tt.AccessByRole(ui.RoleButton, "Beta, item 2 of 2")
+		if !ok || !gripB.Focused {
+			t.Fatalf("expected Beta grip focused initially: ok=%v focused=%v", ok, gripB.Focused)
+		}
+
+		tt.ClickRect(tt.MustFind("EnableAndSteal"))
+		tt.Frame()
+		tt.Frame()
+
+		otherAcc, ok := tt.AccessByRole(ui.RoleButton, "OtherTarget")
+		if !ok {
+			t.Fatal("missing OtherTarget button")
+		}
+		if !otherAcc.Focused {
+			gripA, _ := tt.AccessByRole(ui.RoleButton, "Alpha, item 1 of 2")
+			t.Fatalf("same-flush focus retry stole focus from sibling watcher OtherTarget: otherFocused=%v alphaFocused=%v",
+				otherAcc.Focused, gripA.Focused)
+		}
+	})
+
+	t.Run("keyboard-move-restore-does-not-steal-external-focus", func(t *testing.T) {
+		var state reorderlist.State
+		var otherBtn ui.Element
+		entries := ui.NewSignalFunc([]reorderlist.Item{
+			{ID: "a", Title: "Alpha"},
+			{ID: "b", Title: "Beta"},
+		}, nil)
+		tt := testkit.New(t, func() {
+			ui.Column().Children(func() {
+				otherBtn = ui.Button("ExternalAfterReorder")
+				reorderlist.List(&state, entries, reorderlist.Options{
+					Compact: true,
+					OnReorder: func(m reorderlist.Move) {
+						entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
+						if otherBtn.Valid() {
+							otherBtn.Focus()
+						}
+					},
+				})
+			})
+		}, testkit.WithSize(360, 240), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		state.FocusHandle("a")
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		tt.Frame()
+
+		if entries.Peek()[0].ID != "b" || entries.Peek()[1].ID != "a" {
+			t.Fatalf("keyboard move not adopted: %+v", entries.Peek())
+		}
+		otherAcc, ok := tt.AccessByRole(ui.RoleButton, "ExternalAfterReorder")
+		if !ok {
+			t.Fatal("missing ExternalAfterReorder button")
+		}
+		if !otherAcc.Focused {
+			gripA, _ := tt.AccessByRole(ui.RoleButton, "Alpha, item 2 of 2")
+			t.Fatalf("post-reorder focus restoration stole focus from external control focused in OnReorder: otherFocused=%v alphaFocused=%v",
+				otherAcc.Focused, gripA.Focused)
+		}
+	})
 }
 
 func TestGroupsAsyncSelectedIDPendingDoesNotCorruptLayout(t *testing.T) {
