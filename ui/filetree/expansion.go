@@ -54,7 +54,13 @@ func (rt *treeRuntime) setDirectoryOpen(s *State, m *fileTreeModel, key string, 
 			stack = stack[:len(stack)-1]
 			cr, ok := m.Rows[cur]
 			cn := m.node(cur)
-			if !ok || cn == nil || !cn.Directory || cr.Children == nil {
+			if !ok || cn == nil || !cn.Directory {
+				continue
+			}
+			if cr.Children == nil {
+				if open && m.compact && m.open.Has(cur) && len(cr.Chain) > 1 {
+					targets = append(targets, cur)
+				}
 				continue
 			}
 			targets = append(targets, cur)
@@ -73,14 +79,59 @@ func (rt *treeRuntime) setDirectoryOpen(s *State, m *fileTreeModel, key string, 
 	if m.query == "" {
 		m.RememberOpen(&m.open)
 		var reads []FileTreeRead
-		for _, k := range targets {
-			if read := rt.applyDirectoryOpen(s, m, k, open); read.Request != 0 {
-				reads = append(reads, read)
+		if open {
+			for _, k := range targets {
+				if read := rt.applyDirectoryOpen(s, m, k, true); read.Request != 0 {
+					reads = append(reads, read)
+				}
+			}
+			if m.compact && !all {
+				reads = rt.applyExpandedCompactDescendants(s, m, key, reads)
+			}
+		} else {
+			for _, k := range targets {
+				rt.applyDirectoryOpen(s, m, k, false)
 			}
 		}
 		rt.dispatchReads(s, m, reads)
 	}
 	s.bumpRev()
+}
+
+// applyExpandedCompactDescendants commits lazy reads for already-open compact
+// terminal descendants revealed beneath root without walking closed or leaf entries.
+func (rt *treeRuntime) applyExpandedCompactDescendants(s *State, m *fileTreeModel, root string, reads []FileTreeRead) []FileTreeRead {
+	row, ok := m.Rows[root]
+	if !ok || !m.open.Has(root) || m.open.Len() <= 1 {
+		return reads
+	}
+	var stack []string
+	for i := len(row.Children) - 1; i >= 0; i-- {
+		child := row.Children[i]
+		if m.open.Has(child) {
+			stack = append(stack, child)
+		}
+	}
+	for len(stack) > 0 {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		cr, ok := m.Rows[cur]
+		if !ok {
+			continue
+		}
+		if len(cr.Chain) > 1 {
+			if read := rt.applyDirectoryOpen(s, m, cur, true); read.Request != 0 {
+				reads = append(reads, read)
+			}
+		}
+		for i := len(cr.Children) - 1; i >= 0; i-- {
+			child := cr.Children[i]
+			if m.open.Has(child) {
+				stack = append(stack, child)
+			}
+		}
+	}
+	return reads
 }
 
 // The first available reader consumes the shared projection's initial opens.

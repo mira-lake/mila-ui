@@ -141,18 +141,3 @@ func (t *Tree) DragItems(rows Outline, indices []int) []string {
 	}
 	return t.TopItems(items)
 }
-
-// FindRow returns the first matching index at or after start, or -1.
-func FindRow(rows Outline, start int, match func(string) bool) int {
-	for i := max(0, start); i < rows.Rows(); i++ {
-		if match(rows.Item(i)) {
-			return i
-		}
-	}
-	return -1
-}
-
-// RowIndex returns the index of an exact visible item, or -1.
-func RowIndex(rows Outline, start int, key string) int {
-	return FindRow(rows, start, func(item string) bool { return item == key })
-}

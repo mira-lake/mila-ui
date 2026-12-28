@@ -55,14 +55,8 @@ func TestDragAndNavigationUseCommittedIndices(t *testing.T) {
 	locked.ReadOnly, link.Linked = true, true
 	tree := indexed(dir("root", branch, dest, locked, link), file("elsewhere"))
 	rows := outline{"docked-editor", "root", "d", "f", "dest"}
-	if got := RowIndex(rows, 1, "docked-editor"); got != -1 {
-		t.Fatalf("docked row selected at %d", got)
-	}
-	if got := RowIndex(rows, 0, "docked-editor"); got != 0 || ItemAt(rows, -1) != "" || ItemAt(rows, 5) != "" {
+	if ItemAt(rows, 0) != "docked-editor" || ItemAt(rows, -1) != "" || ItemAt(rows, 5) != "" {
 		t.Fatal("invalid flat cursor bounds")
-	}
-	if got := FindRow(rows, 1, func(s string) bool { return s == "d" || s == "dest" }); got != 2 {
-		t.Fatalf("first matching index = %d", got)
 	}
 	if got := tree.DragItems(rows, []int{3, 4, 2}); !equalStrings(got, []string{"dest", "d"}) {
 		t.Fatalf("drag items = %v", got)
