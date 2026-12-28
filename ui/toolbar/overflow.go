@@ -190,22 +190,17 @@ func renderMoreTrigger(
 		}
 		tok := tokens.Get()
 		trig.FocusRingColor(tok.Focus.Ring).FocusRingOffset(1).FocusRing(themerecipe.ComposerFocus(tok).NativeRing)
-		_ = readVisualDisabled()
-		_ = trig.FocusVisible()
-		trig.Repaint()
 	})
 	trig.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if p.Disabled() || ui.Untrack(readVisualDisabled) || !trig.Valid() || !ui.Untrack(trig.FocusVisible) {
-			return
-		}
 		tok := tokens.Peek()
 		ring := themerecipe.StrokeFocusRingOverlay(tok, r.X, r.Y, r.W, r.H, tok.Radius.Control)
-		if ring.Width > 0 {
-			if ring.Halo.A > 0 {
-				p.Border(ui.Rect{X: ring.X - 2, Y: ring.Y - 2, W: ring.W + 4, H: ring.H + 4}, ring.Halo, 2, ring.Radius+2)
-			}
-			p.Border(ui.Rect{X: ring.X, Y: ring.Y, W: ring.W, H: ring.H}, ring.Ring, ring.Width, ring.Radius)
+		if ring.Width <= 0 || p.Disabled() || !trig.Valid() || !ui.Untrack(trig.FocusVisible) || ui.Untrack(readVisualDisabled) {
+			return
 		}
+		if ring.Halo.A > 0 {
+			p.Border(ui.Rect{X: ring.X - 2, Y: ring.Y - 2, W: ring.W + 4, H: ring.H + 4}, ring.Halo, 2, ring.Radius+2)
+		}
+		p.Border(ui.Rect{X: ring.X, Y: ring.Y, W: ring.W, H: ring.H}, ring.Ring, ring.Width, ring.Radius)
 	})
 
 	iconSz := opts.Size.IconSize()

@@ -92,26 +92,12 @@ func FlatSelectedRowOverlay(
 	tok *theme.Tokens,
 	native *ui.Theme,
 	selection theme.SelectionTokens,
-	accent, trayBg s.Color,
-	hovered, disabled bool,
+	accent s.Color,
+	flush, inset, hovered, disabled bool,
 ) (edge s.Color, markInset float32) {
 	if tok == nil || !tok.Traits.StrokeElevation {
 		return s.Color{}, 0
 	}
-	fill := selection.Surface
-	if hovered && !disabled {
-		fill = selection.SurfaceHover
-	}
-	rf, rt := fill, trayBg
-	if native != nil {
-		if rf.Themed() {
-			rf = native.Resolve(rf)
-		}
-		if rt.Themed() {
-			rt = native.Resolve(rt)
-		}
-	}
-	bg := theme.Composite(rf, rt)
 	rawEdge := selection.Border
 	if accent.IsSet() {
 		ra := accent
@@ -119,6 +105,37 @@ func FlatSelectedRowOverlay(
 			ra = tok.Native.Resolve(ra)
 		}
 		if ra.SRGB().A != 0 {
+			trayBg := tok.Surface.Canvas
+			if !flush {
+				trayFill := tok.Surface.Subtle
+				if inset {
+					trayFill = tok.Surface.Inset
+				}
+				tf, tc := trayFill, tok.Surface.Canvas
+				if tok.Native != nil {
+					if tf.Themed() {
+						tf = tok.Native.Resolve(tf)
+					}
+					if tc.Themed() {
+						tc = tok.Native.Resolve(tc)
+					}
+				}
+				trayBg = theme.Composite(tf, tc)
+			}
+			fill := selection.Surface
+			if hovered && !disabled {
+				fill = selection.SurfaceHover
+			}
+			rf, rt := fill, trayBg
+			if native != nil {
+				if rf.Themed() {
+					rf = native.Resolve(rf)
+				}
+				if rt.Themed() {
+					rt = native.Resolve(rt)
+				}
+			}
+			bg := theme.Composite(rf, rt)
 			rb, rbg, rm := selection.Border, bg, selection.Mark
 			if tok.Native != nil {
 				if rb.Themed() {

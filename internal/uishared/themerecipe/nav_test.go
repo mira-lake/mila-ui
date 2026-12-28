@@ -55,7 +55,7 @@ func TestNavRecipesNilSafe(t *testing.T) {
 	if got := themerecipe.StrokeControlRadius(nil); got != (s.Attr{}) {
 		t.Fatalf("StrokeControlRadius(nil) = %v", got)
 	}
-	if edge, inset := themerecipe.FlatSelectedRowOverlay(nil, nil, theme.SelectionTokens{}, s.Color{}, s.Color{}, false, false); edge != (s.Color{}) || inset != 0 {
+	if edge, inset := themerecipe.FlatSelectedRowOverlay(nil, nil, theme.SelectionTokens{}, s.Color{}, false, true, false, false); edge != (s.Color{}) || inset != 0 {
 		t.Fatalf("FlatSelectedRowOverlay(nil) = %v, %v", edge, inset)
 	}
 	if got := themerecipe.GripRestingFill(nil, false); got != (s.Color{}) {
@@ -288,15 +288,32 @@ func TestSelectionAndSettingsRecipesEquivalence(t *testing.T) {
 						}
 					}
 
-					// FlatSelectedRowOverlay: custom accent with native override.
+					// FlatSelectedRowOverlay: custom accent with native override across flush, inset, and subtle trays.
 					accent := s.Palette.Accent
-					ovEdge, ovInset := themerecipe.FlatSelectedRowOverlay(&tok, native, tok.Selection, accent, tok.Surface.Canvas, true, false)
-					if !stroke {
-						if ovEdge != (s.Color{}) || ovInset != 0 {
-							t.Fatalf("non-stroke FlatSelectedRowOverlay = %v, %v", ovEdge, ovInset)
+					for _, surf := range []struct {
+						name         string
+						flush, inset bool
+					}{
+						{"flush", true, false},
+						{"inset", false, true},
+						{"subtle", false, false},
+					} {
+						ovEdge, ovInset := themerecipe.FlatSelectedRowOverlay(&tok, native, tok.Selection, accent, surf.flush, surf.inset, true, false)
+						if !stroke {
+							if ovEdge != (s.Color{}) || ovInset != 0 {
+								t.Fatalf("non-stroke FlatSelectedRowOverlay(%s) = %v, %v", surf.name, ovEdge, ovInset)
+							}
+							continue
 						}
-					} else {
-						bg := theme.Composite(paintutil.Color(native, tok.Selection.SurfaceHover), paintutil.Color(native, tok.Surface.Canvas))
+						trayBg := tok.Surface.Canvas
+						if !surf.flush {
+							trayFill := tok.Surface.Subtle
+							if surf.inset {
+								trayFill = tok.Surface.Inset
+							}
+							trayBg = theme.Composite(paintutil.Color(tok.Native, trayFill), paintutil.Color(tok.Native, tok.Surface.Canvas))
+						}
+						bg := theme.Composite(paintutil.Color(native, tok.Selection.SurfaceHover), paintutil.Color(native, trayBg))
 						wantEdge := paintutil.Color(native, paintutil.FitInk(
 							paintutil.Color(tok.Native, tok.Selection.Border),
 							paintutil.Color(tok.Native, bg),
@@ -304,7 +321,7 @@ func TestSelectionAndSettingsRecipesEquivalence(t *testing.T) {
 							paintutil.Color(tok.Native, tok.Selection.Mark),
 						))
 						if ovEdge != wantEdge || ovInset != 2 {
-							t.Fatalf("stroke FlatSelectedRowOverlay = (%v, %v), want (%v, 2)", ovEdge, ovInset, wantEdge)
+							t.Fatalf("stroke FlatSelectedRowOverlay(%s) = (%v, %v), want (%v, 2)", surf.name, ovEdge, ovInset, wantEdge)
 						}
 					}
 
@@ -526,8 +543,11 @@ func TestNavRecipesZeroAllocations(t *testing.T) {
 		{"SelectionMark", func() { _ = themerecipe.SelectionMark(black, true, 3, 5, 3, 1.5) }},
 		{"ConfirmActionStyle/NoOp", func() { _ = themerecipe.ConfirmActionStyle(light, false, false) }},
 		{"StrokeControlRadius/NoOp", func() { _ = themerecipe.StrokeControlRadius(light) }},
-		{"FlatSelectedRowOverlay", func() {
-			_, _ = themerecipe.FlatSelectedRowOverlay(black, black.Native, black.Selection, s.Color{}, black.Surface.Canvas, true, false)
+		{"FlatSelectedRowOverlay/LightInset", func() {
+			_, _ = themerecipe.FlatSelectedRowOverlay(light, light.Native, light.Selection, s.Hex("#B88CFF"), false, true, true, false)
+		}},
+		{"FlatSelectedRowOverlay/BlackInset", func() {
+			_, _ = themerecipe.FlatSelectedRowOverlay(black, black.Native, black.Selection, s.Hex("#B88CFF"), false, true, true, false)
 		}},
 		{"GripRestingFill", func() { _ = themerecipe.GripRestingFill(dark, false) }},
 		{"DisclosureHoverMark", func() { _ = themerecipe.DisclosureHoverMark(black, 0, 0, 120, 32, 6, false, false) }},

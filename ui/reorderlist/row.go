@@ -383,7 +383,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 			if st.selectedRow {
 				selection := reorderSelection(tok, opts.Accent)
 				hovered := !st.visActive && rec.hoveredSig.Peek()
-				ovEdge, markInset := themerecipe.FlatSelectedRowOverlay(tok, p.Theme(), selection, opts.Accent, resolveTrayBg(tok, opts.Surface), hovered, st.disabled)
+				ovEdge, markInset := themerecipe.FlatSelectedRowOverlay(tok, p.Theme(), selection, opts.Accent, opts.Surface == SurfaceFlush, opts.Surface == SurfaceInset, hovered, st.disabled)
 				paintRowOverlay(p, r, tok, ovEdge, tok.Radius.Control, selection.Mark, markInset, rtl)
 			}
 			if st.showTopDivider {
