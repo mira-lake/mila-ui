@@ -1,0 +1,729 @@
+package filetree_test
+
+import (
+	"fmt"
+	"runtime"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestMultiSelectDeleteFreezesItemsAcrossCompactAndSelectionChanges(t *testing.T) {
+	for _, entry := range []string{"toolbar", "row", "embedded"} {
+		for _, mutation := range []string{"compact-remap", "selection-shrink", "member-readonly", "member-removed"} {
+			t.Run(entry+"/"+mutation, func(t *testing.T) {
+				childB := &filetree.FileNode{
+					ID: "b", Name: "b", Path: "/a/b", Directory: true, Loaded: true, Expanded: false,
+				}
+				dirA := &filetree.FileNode{
+					ID: "a", Name: "a", Path: "/a", Directory: true, Loaded: true, Expanded: false,
+					Children: []*filetree.FileNode{childB},
+				}
+				fileC := &filetree.FileNode{ID: "c", Name: "c.go", Path: "/c.go"}
+				fileD := &filetree.FileNode{ID: "d", Name: "d.go", Path: "/d.go"}
+				st := filetree.State{
+					Ref:   fileTestRef(),
+					Nodes: []*filetree.FileNode{dirA, fileC, fileD},
+				}
+				st.SetCompact(false)
+
+				var requests []filetree.FileTreeActionRequest
+				h := testkit.New(t, func() {
+					filetree.FileTree(&st, filetree.Options{
+						Label:      prop.Str("Files"),
+						Height:     240,
+						HideHeader: entry == "embedded",
+						Multiple:   true,
+						OnAction: func(q filetree.FileTreeActionRequest) {
+							requests = append(requests, q)
+						},
+					})
+				}, testkit.WithSize(460, 420), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				h.Frame()
+
+				// Select dir A, then Ctrl+select file C so cursor is C and chosen is [A, C].
+				clickControl(t, h, "a")
+				clickWith(t, h, ui.Ctrl, "c.go")
+				if sel := st.Selection(); len(sel) != 2 || sel[0].ID != "a" || sel[1].ID != "c" {
+					t.Fatalf("unexpected initial selection: %+v", sel)
+				}
+
+				switch entry {
+				case "toolbar":
+					clickControl(t, h, "File actions")
+				case "row":
+					if err := h.RightClick("c.go"); err != nil {
+						t.Fatal(err)
+					}
+				case "embedded":
+					h.Key(ui.Shift, ui.KeyF10)
+				}
+				h.Frame()
+				if !h.HasText("Delete…") {
+					t.Fatal("actions menu did not open")
+				}
+
+				switch mutation {
+				case "compact-remap":
+					st.SetCompact(true)
+				case "selection-shrink":
+					st.SetSelected("d")
+				case "member-readonly":
+					dirA.ReadOnly = true
+					st.Invalidate()
+				case "member-removed":
+					st.Replace([]*filetree.FileNode{fileC, fileD})
+				}
+				h.Frame()
+
+				if mutation == "member-readonly" || mutation == "member-removed" {
+					del, ok := h.AccessByRole(ui.RoleMenuItem, "Delete…")
+					if !ok {
+						t.Fatal("missing Delete menu item")
+					}
+					if !del.Disabled {
+						t.Fatalf("expected Delete to be disabled after %s", mutation)
+					}
+					h.ClickAt(del.Bounds.Center())
+					h.Frame()
+					if len(requests) != 0 {
+						t.Fatalf("revoked multi-delete still fired request: %+v", requests)
+					}
+					return
+				}
+
+				del, ok := h.AccessByRole(ui.RoleMenuItem, "Delete…")
+				if !ok {
+					t.Fatal("missing Delete menu item")
+				}
+				h.ClickAt(del.Bounds.Center())
+				h.Frame()
+				if len(requests) != 1 {
+					t.Fatalf("expected 1 delete request after %s, got %+v", mutation, requests)
+				}
+				q := requests[0]
+				if q.Action != filetree.FileTreeDelete || q.Target.ID != "c" ||
+					len(q.Items) != 2 || q.Items[0].ID != "a" || q.Items[1].ID != "c" {
+					t.Fatalf("multi-delete mutated targets after %s: target=%+v items=%+v", mutation, q.Target, q.Items)
+				}
+			})
+		}
+	}
+}
+
+func TestEmbeddedFallbackMenuValidatesFrozenTargetOnClose(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		action    string
+		mutate    func(st *filetree.State)
+		wantDel   bool
+		wantOpen  bool
+		wantDisab bool
+	}{
+		{
+			name:   "reselect-readonly",
+			action: "Delete…",
+			mutate: func(st *filetree.State) {
+				st.SetSelected("two")
+			},
+			wantDel: true,
+		},
+		{
+			name:   "query-clears-cursor",
+			action: "Delete…",
+			mutate: func(st *filetree.State) {
+				st.SetQuery("nonexistent-pattern")
+			},
+			wantDel: true,
+		},
+		{
+			name:   "reselect-directory-open-in-tab",
+			action: "Open in tab",
+			mutate: func(st *filetree.State) {
+				st.SetSelected("docs")
+			},
+			wantOpen: true,
+		},
+		{
+			name:   "original-target-revoked-readonly",
+			action: "Delete…",
+			mutate: func(st *filetree.State) {
+				st.Nodes[0].Children[0].ReadOnly = true
+				st.Invalidate()
+			},
+			wantDisab: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := outlineTestTree()
+			st.Nodes[0].Children[1].ReadOnly = true // two.go is read-only
+			var requests []filetree.FileTreeActionRequest
+			var opened []filetree.Item
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{
+					Label:       prop.Str("Files"),
+					Height:      240,
+					HideHeader:  true,
+					Multiple:    true,
+					OnAction:    func(q filetree.FileTreeActionRequest) { requests = append(requests, q) },
+					OnOpenInTab: func(item filetree.Item) { opened = append(opened, item) },
+				})
+			}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			clickControl(t, h, "one.go")
+			clickWith(t, h, ui.Ctrl, "one.go")
+			if st.Selected != "one" || len(st.Selection()) != 0 {
+				t.Fatalf("expected unchosen cursor on one: sel=%q chosen=%v", st.Selected, st.Selection())
+			}
+
+			h.Key(ui.Shift, ui.KeyF10)
+			h.Frame()
+			if !h.HasText(tc.action) {
+				t.Fatalf("fallback menu missing %q", tc.action)
+			}
+
+			tc.mutate(&st)
+			h.Frame()
+
+			item, ok := h.AccessByRole(ui.RoleMenuItem, tc.action)
+			if !ok {
+				t.Fatalf("fallback menu lost %q after mutation", tc.action)
+			}
+			if tc.wantDisab {
+				if !item.Disabled {
+					t.Fatalf("expected %q to become disabled", tc.action)
+				}
+				h.ClickAt(item.Bounds.Center())
+				h.Frame()
+				if len(requests) != 0 || len(opened) != 0 {
+					t.Fatalf("disabled item still fired: req=%+v open=%+v", requests, opened)
+				}
+				return
+			}
+			if item.Disabled {
+				t.Fatalf("expected %q to stay enabled for frozen target", tc.action)
+			}
+			h.ClickAt(item.Bounds.Center())
+			h.Frame()
+
+			if tc.wantDel {
+				if len(requests) != 1 || requests[0].Action != filetree.FileTreeDelete || requests[0].Target.ID != "one" {
+					t.Fatalf("expected delete of frozen target one, got %+v", requests)
+				}
+			}
+			if tc.wantOpen {
+				if len(opened) != 1 || opened[0].ID != "one" {
+					t.Fatalf("expected OpenInTab of frozen target one, got %+v", opened)
+				}
+			}
+		})
+	}
+}
+
+func TestLeafRowArrowGutterSelectsRowAndOmitsUnnamedAccessNode(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		name := "ltr"
+		if rtl {
+			name = "rtl"
+		}
+		t.Run(name, func(t *testing.T) {
+			st := outlineTestTree()
+			// one.go is a file leaf; docs is a loaded empty directory leaf.
+			h := testkit.New(t, func() {
+				dir := ui.LeftToRight
+				if rtl {
+					dir = ui.RightToLeft
+				}
+				ui.Column().Direction(dir).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					filetree.FileTree(&st, filetree.Options{
+						Label:      prop.Str("Files"),
+						HideHeader: true,
+						Height:     220,
+					})
+				})
+			}, testkit.WithSize(400, 260), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			for _, target := range []struct {
+				label string
+				id    string
+				depth float32
+			}{
+				{label: "one.go", id: "one", depth: 1},
+				{label: "docs", id: "docs", depth: 0},
+			} {
+				row := h.MustAccessByRole(ui.RoleTreeItem, target.label)
+				indent := 6 + 16*target.depth
+				gutterX := row.Bounds.X + indent + 9
+				if rtl {
+					gutterX = row.Bounds.X + row.Bounds.W - indent - 9
+				}
+				h.ClickAt(ui.Point{X: gutterX, Y: row.Bounds.Center().Y})
+				h.Frame()
+				if st.Selected != target.id {
+					t.Fatalf("clicking leaf arrow gutter on %s did not select row: got %q, want %q", target.label, st.Selected, target.id)
+				}
+
+				for _, n := range h.AccessAll() {
+					if n.ParentID == row.ID && n.Name == "" {
+						t.Fatalf("leaf row %s exposed unnamed child access node: %+v", target.label, n)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestTrailingDoesNotReceiveZeroItemOnRefSwap(t *testing.T) {
+	st := filetree.State{
+		Ref:   filetree.FileRef{Root: "/a"},
+		Nodes: []*filetree.FileNode{{ID: "only-a", Name: "a.go", Path: "/a.go"}},
+	}
+	var seen []filetree.Item
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			HideHeader: true,
+			Height:     180,
+			Trailing: func(item filetree.Item) {
+				seen = append(seen, item)
+				ui.Text(item.ID)
+			},
+		})
+	}, testkit.WithSize(400, 220), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	st.Ref.Root = "/b"
+	st.Replace([]*filetree.FileNode{{ID: "only-b", Name: "b.go", Path: "/b.go"}})
+	h.Frame()
+
+	sawB := false
+	for _, it := range seen {
+		if it == (filetree.Item{}) {
+			t.Fatalf("Trailing received zero Item on Ref swap: seen=%+v", seen)
+		}
+		if it.ID == "only-b" {
+			sawB = true
+		}
+	}
+	if !sawB {
+		t.Fatalf("Trailing never mounted replacement item only-b: seen=%+v", seen)
+	}
+}
+
+func TestFinishedRevealSweepDoesNotReplayOnRemount(t *testing.T) {
+	nodes := make([]*filetree.FileNode, 40)
+	for i := range nodes {
+		name := fmt.Sprintf("doc-%02d.md", i)
+		nodes[i] = &filetree.FileNode{ID: name, Name: name, Path: "/" + name}
+	}
+	st := filetree.State{Ref: fileTestRef(), Nodes: nodes}
+	ver := ui.NewSignal(0)
+	h := testkit.New(t, func() {
+		ui.DynamicOn(ver.Get, func(_ int) {
+			filetree.FileTree(&st, filetree.Options{
+				Label:      prop.Str("Files"),
+				HideHeader: true,
+				Height:     160,
+			})
+		})
+	}, testkit.WithSize(360, 220))
+	h.Frame()
+
+	st.Locate(st.Item(nodes[39]), true)
+	h.Frame()
+	h.Advance(600 * time.Millisecond)
+	h.Frame()
+	if h.Timers() != 0 {
+		t.Fatalf("expected completed reveal sweep to leave 0 timers, got %d", h.Timers())
+	}
+
+	// Scroll back to top so doc-00.md is visible and doc-39.md is offscreen,
+	// and let the scrollbar fade timer settle before remounting.
+	tree := h.MustAccessByRole(ui.RoleTree, "Files")
+	h.Scroll(tree.Bounds.Center(), 0, -2000)
+	h.Advance(time.Second)
+	h.Frame()
+	top := h.MustAccessByRole(ui.RoleTreeItem, "doc-00.md")
+	if top.Offscreen || top.Bounds.Empty() {
+		t.Fatalf("failed to scroll back to top before remount: %+v", top)
+	}
+	if h.Timers() != 0 {
+		t.Fatalf("expected settled scrollbar before remount, got timers=%d", h.Timers())
+	}
+
+	// Remount in place: viewport must stay at top and finished sweep must not replay.
+	ver.Set(1)
+	h.SettleFrames(2)
+
+	topAfter, ok := h.AccessByRole(ui.RoleTreeItem, "doc-00.md")
+	if !ok || topAfter.Offscreen || topAfter.Bounds.Empty() {
+		t.Fatalf("remount jumped away from top viewport after finished sweep: %+v (ok=%t)", topAfter, ok)
+	}
+	if h.Timers() != 0 {
+		t.Fatalf("finished reveal sweep replayed on remount: timers=%d", h.Timers())
+	}
+}
+
+func TestStaleRefMutationRollsBackTreeExpansion(t *testing.T) {
+	st := outlineTestTree()
+	st.Nodes[0].Expanded = false
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			Label:       prop.Str("Files"),
+			HideHeader:  true,
+			Height:      220,
+			FolderClick: filetree.FileTreeFolderClickSelectOnly,
+		})
+	}, testkit.WithSize(400, 260), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	clickControl(t, h, "src")
+	if st.Nodes[0].Expanded {
+		t.Fatal("setup expected collapsed src")
+	}
+
+	// Mutate Ref without calling Replace, then try to expand via keyboard.
+	st.Ref.Root = "/other"
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+
+	if st.Nodes[0].Expanded {
+		t.Fatal("stale Ref allowed keyboard expansion to mutate FileNode.Expanded")
+	}
+	if h.HasText("one.go") {
+		t.Fatal("stale Ref left tree visually expanded without rollback")
+	}
+}
+
+func TestStateEditWhileAlreadyUnavailableDoesNotSurfaceOnReturn(t *testing.T) {
+	for _, mode := range []string{"disabled", "late-disabled", "window", "hidden", "clipped", "initially-hidden"} {
+		for _, action := range []filetree.FileTreeAction{filetree.FileTreeRename, filetree.FileTreeNewFile} {
+			t.Run(mode+"/"+string(action), func(t *testing.T) {
+				st := outlineTestTree()
+				routeMode := mode
+				startHidden := false
+				if mode == "initially-hidden" {
+					routeMode = "hidden"
+					startHidden = true
+				}
+				route := newTreeRoute(routeMode, startHidden)
+				outside := ui.NewSignal("")
+				h := testkit.New(t, func() {
+					route.build(func() {
+						filetree.FileTree(&st, filetree.Options{
+							Height:   220,
+							OnAction: func(filetree.FileTreeActionRequest) {},
+						})
+					})
+					ui.TextInput(outside).Label("Host field")
+				}, testkit.WithSize(500, 420), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				h.Frame()
+
+				clickControl(t, h, "Host field")
+				if !startHidden {
+					route.set(h, true)
+					h.Frame()
+				}
+
+				if !st.Edit(st.Item(st.Nodes[0]), action) {
+					t.Fatal("State.Edit refused target")
+				}
+				h.Frame()
+
+				route.set(h, false)
+				h.SettleFrames(2)
+
+				if h.HasText("Name") {
+					t.Fatalf("draft created while %s appeared upon returning", mode)
+				}
+				if mode != "window" && !h.Focused("Host field") {
+					t.Fatalf("draft created while %s stole focus from Host field", mode)
+				}
+			})
+		}
+	}
+}
+
+func TestFocusedChildButtonsBlockTreeTypeaheadKeys(t *testing.T) {
+	fileA := &filetree.FileNode{ID: "a", Name: "a.go", Path: "/a.go"}
+	fileB := &filetree.FileNode{ID: "b", Name: "b.go", Path: "/b.go"}
+	file1 := &filetree.FileNode{ID: "1", Name: "1.go", Path: "/1.go"}
+	errDir := &filetree.FileNode{ID: "err", Name: "errdir", Path: "/errdir", Directory: true, Loaded: false, Error: "load failed"}
+	st := filetree.State{
+		Ref:      fileTestRef(),
+		Selected: "a",
+		Nodes:    []*filetree.FileNode{fileA, fileB, file1, errDir},
+	}
+	activations := 0
+	note := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			Label:         prop.Str("Files"),
+			HideHeader:    true,
+			Height:        240,
+			TrailingWidth: 110,
+			Read:          func(filetree.FileTreeRead) {},
+			OnActivate:    func(filetree.Item, bool) { activations++ },
+			Trailing: func(item filetree.Item) {
+				switch item.ID {
+				case "a":
+					ui.Button("Action a").OnClick(func() {})
+				case "b":
+					ui.TextInput(note).Label("Note b")
+				}
+			},
+		})
+	}, testkit.WithSize(460, 280), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	for _, btnLabel := range []string{"Action a", "Retry"} {
+		t.Run(btnLabel, func(t *testing.T) {
+			st.SetSelected("a")
+			h.Frame()
+			activations = 0
+			if err := h.Focus(btnLabel); err != nil {
+				t.Fatalf("focus %s: %v", btnLabel, err)
+			}
+			for _, tc := range []struct {
+				mods ui.Modifiers
+				key  ui.Key
+			}{
+				{0, ui.KeyB},
+				{ui.Shift, ui.KeyB},
+				{0, ui.Key1},
+			} {
+				h.Key(tc.mods, tc.key)
+				if st.Selected != "a" || activations != 0 {
+					t.Fatalf("key (%v,%v) on focused %s leaked to tree typeahead: selected=%q act=%d",
+						tc.mods, tc.key, btnLabel, st.Selected, activations)
+				}
+			}
+		})
+	}
+
+	// TextInput inside Trailing must still receive letters and digits normally.
+	st.SetSelected("a")
+	h.Frame()
+	activations = 0
+	clickControl(t, h, "Note b")
+	h.Type("b1")
+	if note.Peek() != "b1" || st.Selected != "a" || activations != 0 {
+		t.Fatalf("Trailing TextInput broken: note=%q selected=%q act=%d", note.Peek(), st.Selected, activations)
+	}
+}
+
+func TestSearchCompositionEscapeDoesNotCancelNameDraft(t *testing.T) {
+	st := outlineTestTree()
+	armCompose := false
+	delivered := false
+	var h *testkit.Harness
+	h = testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			Label:    prop.Str("Files"),
+			Search:   true,
+			Height:   260,
+			OnAction: func(filetree.FileTreeActionRequest) {},
+		})
+		ui.Current().Root().ObserveInput(func(ev ui.InputEvent) {
+			if armCompose && ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
+				armCompose = false
+				delivered = true
+				h.Compose("ni", 2)
+			}
+		})
+	}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	clickControl(t, h, "one.go")
+	h.Key(0, ui.KeyF2)
+	h.Frame()
+	if !h.HasText("Name") {
+		t.Fatal("rename draft did not open")
+	}
+
+	clickControl(t, h, "Search loaded names or paths")
+	if !h.Focused("Search loaded names or paths") {
+		t.Fatal("search input did not take focus")
+	}
+
+	armCompose = true
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	if !delivered {
+		t.Fatal("Escape composition probe did not fire")
+	}
+	if !h.HasText("Name") {
+		t.Fatal("Escape during SearchInput IME composition cancelled active rename draft")
+	}
+
+	// Commit composition, clear search text, then Escape cancels draft as expected.
+	h.Type("a")
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	if h.HasText("Name") {
+		t.Fatal("Escape on non-composing empty SearchInput did not cancel rename draft")
+	}
+}
+
+func TestRevealSweepSuppressedWhileInactiveOffscreenOrCompacted(t *testing.T) {
+	t.Run("window-inactive", func(t *testing.T) {
+		st := outlineTestTree()
+		h := testkit.New(t, func() {
+			filetree.FileTree(&st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 220})
+		}, testkit.WithSize(360, 260))
+		h.Frame()
+
+		h.SetWindowActive(false)
+		h.Frame()
+		st.Locate(st.Item(st.Nodes[0].Children[0]), true)
+		h.Frame()
+		h.SetWindowActive(true)
+		h.Frame()
+		if h.Timers() != 0 {
+			t.Fatalf("Locate while window inactive armed sweep that fired on reactivation: timers=%d", h.Timers())
+		}
+	})
+
+	t.Run("hidden", func(t *testing.T) {
+		st := outlineTestTree()
+		route := newTreeRoute("hidden", false)
+		h := testkit.New(t, func() {
+			route.build(func() {
+				filetree.FileTree(&st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 220})
+			})
+		}, testkit.WithSize(360, 260))
+		h.Frame()
+
+		route.set(h, true)
+		h.Frame()
+		st.Locate(st.Item(st.Nodes[0].Children[0]), true)
+		h.Frame()
+		route.set(h, false)
+		h.Frame()
+		if h.Timers() != 0 {
+			t.Fatalf("Locate while hidden armed sweep that fired on return: timers=%d", h.Timers())
+		}
+	})
+
+	t.Run("compact-merge-clears-sweep", func(t *testing.T) {
+		childB := &filetree.FileNode{ID: "b", Name: "b", Path: "/a/b", Directory: true, Loaded: true, Expanded: false}
+		dirA := &filetree.FileNode{ID: "a", Name: "a", Path: "/a", Directory: true, Loaded: true, Expanded: true, Children: []*filetree.FileNode{childB}}
+		st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dirA}}
+		st.SetCompact(false)
+		h := testkit.New(t, func() {
+			filetree.FileTree(&st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 220})
+		}, testkit.WithSize(360, 260))
+		h.Frame()
+
+		st.Locate(st.Item(dirA), true)
+		h.Frame()
+		if h.Timers() == 0 {
+			t.Fatal("setup expected active reveal sweep timer on dirA")
+		}
+		st.SetCompact(true)
+		h.Frame()
+		if h.Timers() != 0 {
+			t.Fatalf("compacting dirA into a / b did not stop stale reveal sweep timer: timers=%d", h.Timers())
+		}
+		// Un-compacting back to dirA must not replay the stale sweep either.
+		st.SetCompact(false)
+		h.Frame()
+		if h.Timers() != 0 {
+			t.Fatalf("un-compacting after compact merge replayed stale reveal sweep: timers=%d", h.Timers())
+		}
+	})
+}
+
+func TestDisclosureArrowCanceledRecursivePressResetsModifiers(t *testing.T) {
+	leaf := &filetree.FileNode{ID: "leaf", Name: "leaf.go", Path: "/src/sub/leaf.go"}
+	sub := &filetree.FileNode{ID: "sub", Name: "sub", Path: "/src/sub", Directory: true, Loaded: true, Expanded: false, Children: []*filetree.FileNode{leaf}}
+	src := &filetree.FileNode{ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: false, Children: []*filetree.FileNode{sub}}
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{src}}
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 220})
+	}, testkit.WithSize(360, 260), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	allMod := ui.Shift
+	if runtime.GOOS == "darwin" {
+		allMod = ui.Alt
+	}
+	srcRow := h.MustAccessByRole(ui.RoleTreeItem, "src")
+	arrowPt := ui.Point{X: srcRow.Bounds.X + 6 + 9, Y: srcRow.Bounds.Center().Y}
+
+	// Press with recursive modifier, drag off arrow and release (canceled click).
+	h.Press(arrowPt, allMod)
+	h.MoveTo(ui.Point{X: srcRow.Bounds.X + 200, Y: srcRow.Bounds.Y + 120})
+	h.Release(ui.Point{X: srcRow.Bounds.X + 200, Y: srcRow.Bounds.Y + 120})
+	if src.Expanded || sub.Expanded {
+		t.Fatalf("canceled arrow press toggled expansion: src=%t sub=%t", src.Expanded, sub.Expanded)
+	}
+
+	// Subsequent plain arrow click must expand only src, not sub.
+	h.ClickAt(arrowPt)
+	h.Frame()
+	if !src.Expanded || sub.Expanded {
+		t.Fatalf("plain arrow click after canceled recursive press: src=%t sub=%t", src.Expanded, sub.Expanded)
+	}
+}
+
+func TestHeaderIconGapFollowsRTL(t *testing.T) {
+	measure := func(dir ui.Direction) (header ui.Rect, iconRightEdge int, title ui.Rect) {
+		st := outlineTestTree()
+		h := testkit.New(t, func() {
+			ui.Column().Direction(dir).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				filetree.FileTree(&st, filetree.Options{
+					Label:  prop.Str("Files"),
+					Height: 200,
+				})
+			})
+		}, testkit.WithSize(360, 240), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		title = h.MustFind("Files")
+		header = ui.Rect{X: 0, Y: 0, W: 360, H: 36}
+		bg := h.Tokens().Peek().Surface.Canvas
+		// Inspect the 16x16 icon band inside the header on the leading side.
+		band := ui.Rect{X: 1, Y: 6, W: 40, H: 22}
+		if dir == ui.RightToLeft {
+			band = ui.Rect{X: 360 - 41, Y: 6, W: 40, H: 22}
+		}
+		painted, ok := h.PaintedBoundsIn(band, bg, 12)
+		if !ok {
+			t.Fatalf("could not locate painted header folder icon in %v", dir)
+		}
+		return header, painted.Max.X, title
+	}
+
+	_, _, ltrTitle := measure(ui.LeftToRight)
+	_, rtlIconMaxX, rtlTitle := measure(ui.RightToLeft)
+
+	// In LTR: border(1) + pad(8) + icon(16) + marginEnd(5) + gap(2) = 32 DIP from left.
+	// In RTL: the 5 DIP marginEnd must sit between the icon and title (not between
+	// the right padding and the icon), so the icon sits near X = 360 - 1 - 8 = 351
+	// and the gap between title.MaxX and icon's left edge is >= 6 DIP (not 2 DIP).
+	if rtlIconMaxX < 347 {
+		t.Fatalf("RTL header folder icon was pushed inward by physical right margin: iconMaxX=%d (ltrTitle=%+v rtlTitle=%+v)",
+			rtlIconMaxX, ltrTitle, rtlTitle)
+	}
+	// Title right edge in RTL should mirror LTR title left edge within 1 DIP.
+	rtlTitleDistFromRight := 360 - (rtlTitle.X + rtlTitle.W)
+	if diff := rtlTitleDistFromRight - ltrTitle.X; diff < -1.5 || diff > 1.5 {
+		t.Fatalf("RTL title start inset (%v) does not mirror LTR (%v)", rtlTitleDistFromRight, ltrTitle.X)
+	}
+}

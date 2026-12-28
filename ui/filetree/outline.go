@@ -129,6 +129,7 @@ func (rt *treeRuntime) mountTreeElement() {
 
 	// Clear transient press/drag state on press outside or window deactivation.
 	tr.OnPressOutside(func() {
+		rt.multiHeldArmed = false
 		rt.multiHeldKey = ""
 		rt.multiHeldModel = nil
 		rt.rejectNextTreeChange = false
@@ -189,11 +190,11 @@ func (rt *treeRuntime) mountTreeElement() {
 	// keyDown never steals Enter from focused child controls inside Trailing slots.
 	tr.OnKey(func(k ui.KeyEvent) bool {
 		if !rt.alive || !rt.isAvailableNow() {
-			return isFileTreeBlockedChildKey(k)
+			return isFileTreeBlockedChildKey(k, rt.c.FocusTakesText())
 		}
 		st, m := rt.st, rt.boundModel
 		if !rt.canActFor(st, m) {
-			return isFileTreeBlockedChildKey(k)
+			return isFileTreeBlockedChildKey(k, rt.c.FocusTakesText())
 		}
 		if k.Key == ui.KeyEscape && k.Mods == 0 {
 			m.dirPress = nil
@@ -208,7 +209,7 @@ func (rt *treeRuntime) mountTreeElement() {
 			// When a child inside the tree (such as a Trailing button) has focus,
 			// swallow unconsumed tree navigation/command keys so SDK TreeBase's
 			// own keyDown handler never acts on the tree's unrelated cursor.
-			return isFileTreeBlockedChildKey(k)
+			return isFileTreeBlockedChildKey(k, rt.c.FocusTakesText())
 		}
 		if rt.c.FocusTakesText() {
 			return false
@@ -372,8 +373,8 @@ func (rt *treeRuntime) mountEmbeddedActionsMenu(host ui.Element) {
 			return
 		}
 		r := hb
-		if rt.rowVisibleInTree(rt.actionsOpenKey) {
-			r = rt.mountedRows[rt.actionsOpenKey].el.LayoutBounds()
+		if rt.rowVisibleInTree(rt.actionsMenuSnap.key) {
+			r = rt.mountedRows[rt.actionsMenuSnap.key].el.LayoutBounds()
 		}
 		start := r.X - hb.X
 		if rt.rtlReader.Peek() {
@@ -402,18 +403,11 @@ func (rt *treeRuntime) mountEmbeddedActionsMenu(host ui.Element) {
 	parts := anchor.MenuBase(rt.actionsOpenSig)
 	menu.BuildPopup(
 		parts,
-		func() []menu.MenuGroup {
-			return rt.fileMenuGroups(rt.actionsTarget())
-		},
+		func() []menu.MenuGroup { return rt.actionsMenuGroups() },
 		menu.Options{
-			Label: func() string { return rt.text("Actions") },
-			Title: func() string {
-				_ = rt.viewTick.Get()
-				return rt.st.fileName(rt.actionsTarget())
-			},
-			OnAction: func(action string) {
-				rt.applyMenuActionForItem(rt.actionsOpenModel, rt.actionsOpenKey, rt.actionsOpenItem, action)
-			},
+			Label:    func() string { return rt.text("Actions") },
+			Title:    func() string { return rt.actionsMenuTitle() },
+			OnAction: func(action string) { rt.runActionsMenu(action) },
 		},
 		false,
 	)
@@ -825,7 +819,7 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 				rt.pendingScrollKey = chosenKey
 			}
 			for _, v := range m.views {
-				if v != nil && v != rt {
+				if v != nil && v != rt && v.pendingScrollKey == "" {
 					v.pendingScrollKey = chosenKey
 				}
 			}

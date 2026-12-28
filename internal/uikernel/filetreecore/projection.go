@@ -65,20 +65,29 @@ func (t *Tree) Project(rootCount int, rootAt func(int) any, o Options, match fun
 			}
 		}
 	}
+	filtered := match == nil && (o.HideIgnored || o.HideDotFiles)
 	rowHint := len(t.Nodes)
 	if match != nil {
 		rowHint = len(matches)
+	} else if filtered {
+		rowHint = min(len(t.Nodes), max(rootCount, 16))
 	}
 	t.Rows = make(map[string]Row, rowHint)
 	t.Aliases = make(map[string]string, rowHint)
-	chainSlab := make([]string, rowHint)
+	var chainSlab []string
 	chainUsed := 0
+	chainChunk := 32
+	if !filtered && rowHint > 0 {
+		chainSlab = make([]string, rowHint)
+	}
 
 	var project func(any, int, string, int) []string
 	project = func(parentNode any, count int, parent string, depth int) []string {
 		capacity := count
 		if match != nil {
 			capacity = min(capacity, len(matches))
+		} else if filtered {
+			capacity = min(capacity, 64)
 		}
 		out := make([]string, 0, capacity)
 		var sortBuf []sortEntry
@@ -120,13 +129,17 @@ func (t *Tree) Project(rootCount int, rootAt func(int) any, o Options, match fun
 				if t.Nodes[key] == nil {
 					continue
 				}
-				if chainUsed < len(chainSlab) {
-					chainSlab[chainUsed] = key
-					chain = chainSlab[chainUsed : chainUsed+1 : chainUsed+1]
-					chainUsed++
-				} else {
-					chain = []string{key}
+				if chainUsed == len(chainSlab) {
+					n := min(chainChunk, 4096)
+					chainSlab = make([]string, n)
+					chainUsed = 0
+					if chainChunk < 4096 {
+						chainChunk *= 2
+					}
 				}
+				chainSlab[chainUsed] = key
+				chain = chainSlab[chainUsed : chainUsed+1 : chainUsed+1]
+				chainUsed++
 			} else {
 				if t.Nodes[key] == nil || t.Nodes[chain[0]] == nil {
 					continue

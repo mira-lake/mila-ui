@@ -122,3 +122,25 @@ func BenchmarkReindexAndProjectLargeTree(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkProjectHiddenLargeSubtree(b *testing.B) {
+	ignoredKids := make([]*entry, 100000)
+	for i := range ignoredKids {
+		ignoredKids[i] = file("ignored-" + strconv.Itoa(i) + ".tmp")
+	}
+	ignoredRoot := dir("node_modules", ignoredKids...)
+	ignoredRoot.Ignored = true
+	visibleFile := file("main.go")
+	roots := []*entry{ignoredRoot, visibleFile}
+	tr := indexed(roots...)
+	open := choice{}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		tr.Project(len(roots), entryAt(roots), Options{Compact: true, HideIgnored: true}, nil, choice{}, open)
+		if len(tr.Rows) != 1 {
+			b.Fatalf("expected 1 visible row, got %d", len(tr.Rows))
+		}
+	}
+}

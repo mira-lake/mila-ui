@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	inputpkg "github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -77,7 +78,7 @@ func (rt *treeRuntime) mountHeader() {
 	).Children(func() {
 		ui.Icon(icons.FolderTree()).Style(
 			s.Width(16), s.Height(16), s.NoShrink(true),
-			s.Margin(0, 5, 0, 0),
+			s.MarginEnd(5),
 			paintutil.MutedText(rt.tokensReader),
 		).AccessHidden(true)
 
@@ -150,15 +151,10 @@ func (rt *treeRuntime) mountHeader() {
 		ui.Box().Style(s.Width(fileTreeSlot), s.Height(fileTreeSlot), s.NoShrink(true)).Children(func() {
 			menu.DropdownMenu(
 				rt.actionsOpenSig,
-				func() []menu.MenuGroup {
-					return rt.fileMenuGroups(rt.actionsTarget())
-				},
+				func() []menu.MenuGroup { return rt.actionsMenuGroups() },
 				menu.Options{
 					Label: func() string { return rt.text("Actions") },
-					Title: func() string {
-						_ = rt.viewTick.Get()
-						return rt.st.fileName(rt.actionsTarget())
-					},
+					Title: func() string { return rt.actionsMenuTitle() },
 					Trigger: buttonpkg.Options{
 						Style: buttonpkg.Style{
 							Variant:  buttonpkg.Quiet,
@@ -167,11 +163,72 @@ func (rt *treeRuntime) mountHeader() {
 						},
 						Icon: icons.Ellipsis,
 					},
-					OnAction: func(action string) {
-						rt.applyMenuActionForItem(rt.actionsOpenModel, rt.actionsOpenKey, rt.actionsOpenItem, action)
-					},
+					OnAction: func(action string) { rt.runActionsMenu(action) },
 				},
 			).Disabled(func() bool { return rt.offscreenOrHidden() }).Style(s.Width(fileTreeSlot), s.Height(fileTreeSlot))
 		})
 	})
+}
+
+func (rt *treeRuntime) mountSearchBar() {
+	// Keyed by model instance ID so source Ref swaps mount a fresh SearchInput
+	// with an isolated undo stack and zero cross-source writes.
+	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 8), s.NoShrink(true)).
+		Disabled(func() bool { return rt.offscreenOrHidden() }).
+		DimDisabled(false).
+		Children(func() {
+			ui.DynamicOn(rt.modelIDSig.Get, func(modelID uint64) {
+				st := rt.st
+				initQuery := st.Query
+				querySig := ui.NewSignal(initQuery).OwnedWrite()
+
+				var ed *ui.TextInputElement
+				searchOwnerValid := func() bool {
+					return rt.modelIDSig.Peek() == modelID && rt.canActFor(st, rt.boundModel)
+				}
+
+				ed = inputpkg.SearchInput(querySig, inputpkg.SearchOptions{
+					Label:       func() string { return rt.text("Search") },
+					Placeholder: func() string { return rt.text("Search") },
+					OnClear: func() {
+						if !searchOwnerValid() {
+							if ed != nil && ed.Valid() {
+								ed.SetTextSelection(0, 0)
+							}
+							return
+						}
+						if st.Query != "" {
+							st.SetQuery("")
+						}
+					},
+				})
+				ed.Disabled(func() bool { return rt.offscreenOrHidden() })
+				rt.activeSearchInput = ed
+
+				rt.bindTextEdits(ed, querySig, &st.Query, searchOwnerValid, func(q string) { st.SetQuery(q) })
+
+				// Sync external s.Query changes (Reveal, CollapseAll, SetQuery) into querySig.
+				ui.Watch(func() string {
+					_ = rt.viewTick.Get()
+					if rt.modelIDSig.Get() != modelID {
+						return ""
+					}
+					return st.Query
+				}, func(next, _ string) {
+					if !rt.alive || rt.modelIDSig.Peek() != modelID || querySig.Peek() == next {
+						return
+					}
+					querySig.Set(next)
+				})
+
+				ui.OnCleanup(func() {
+					if ed != nil && ed.Valid() {
+						ed.SetTextSelection(0, 0)
+					}
+					if rt.activeSearchInput == ed {
+						rt.activeSearchInput = nil
+					}
+				})
+			})
+		})
 }

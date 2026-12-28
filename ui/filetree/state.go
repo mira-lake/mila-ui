@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
 
@@ -215,16 +216,30 @@ func (m *fileTreeModel) detachView(rt *treeRuntime) {
 	var handoffSweepKey string
 	var handoffSweepSeq uint64
 	if rt.revealSweepKey != "" && rt.revealSweepSeq == m.lastLocateSeq && m.locateHighlight {
-		handoffSweepKey = rt.revealSweepKey
-		handoffSweepSeq = rt.revealSweepSeq
+		active := rt.revealSweepArmed
+		if !active {
+			_, active = rt.revealSweep.ActiveFor(rt.revealSweepKey, rt.c.Now(), paintutil.RevealSweepDuration)
+		}
+		if active {
+			handoffSweepKey = rt.revealSweepKey
+			handoffSweepSeq = rt.revealSweepSeq
+		}
 	}
 	hasViewport := false
 	handoffIdx := -1
 	handoffAlign := s.Start
 	if first, last := rt.visibleFirst, rt.visibleLast; first >= 0 && last > first {
 		hasViewport = true
-		flat := flatRowList(m.flatKeys())
-		if last >= len(flat) || (m.cursor != "" && filetreecore.RowIndex(flat, 0, m.cursor) == last-1) {
+		count := 0
+		cursorAtEnd := false
+		m.Visible(&m.open, func(k string) bool {
+			if count == last-1 && m.cursor != "" && k == m.cursor {
+				cursorAtEnd = true
+			}
+			count++
+			return count <= last
+		})
+		if last >= count || cursorAtEnd {
 			handoffIdx, handoffAlign = last-1, s.End
 		} else {
 			handoffIdx, handoffAlign = first, s.Start

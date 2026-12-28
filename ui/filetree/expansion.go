@@ -74,7 +74,14 @@ func (rt *treeRuntime) setDirectoryOpen(s *State, m *fileTreeModel, key string, 
 		m.RememberOpen(&m.open)
 		var reads []FileTreeRead
 		if open {
-			reads = rt.applyExpandedSubtree(s, m, targets)
+			for _, k := range targets {
+				if read := rt.applyDirectoryOpen(s, m, k, true); read.Request != 0 {
+					reads = append(reads, read)
+				}
+			}
+			if m.compact && !all {
+				reads = rt.applyExpandedCompactDescendants(s, m, key, reads)
+			}
 		} else {
 			for _, k := range targets {
 				rt.applyDirectoryOpen(s, m, k, false)
@@ -85,38 +92,36 @@ func (rt *treeRuntime) setDirectoryOpen(s *State, m *fileTreeModel, key string, 
 	s.bumpRev()
 }
 
-// applyExpandedSubtree commits expansion for roots and any already-open compact
-// terminal descendants revealed underneath them, without touching unrelated branches.
-func (rt *treeRuntime) applyExpandedSubtree(s *State, m *fileTreeModel, roots []string) []FileTreeRead {
-	var reads []FileTreeRead
-	explicit := make(map[string]struct{}, len(roots))
-	for _, k := range roots {
-		explicit[k] = struct{}{}
+// applyExpandedCompactDescendants commits lazy reads for already-open compact
+// terminal descendants revealed beneath root without walking closed or leaf entries.
+func (rt *treeRuntime) applyExpandedCompactDescendants(s *State, m *fileTreeModel, root string, reads []FileTreeRead) []FileTreeRead {
+	row, ok := m.Rows[root]
+	if !ok || !m.open.Has(root) || m.open.Len() <= 1 {
+		return reads
 	}
-	seen := make(map[string]struct{}, len(roots))
-	stack := make([]string, 0, len(roots))
-	for i := len(roots) - 1; i >= 0; i-- {
-		stack = append(stack, roots[i])
+	var stack []string
+	for i := len(row.Children) - 1; i >= 0; i-- {
+		child := row.Children[i]
+		if m.open.Has(child) {
+			stack = append(stack, child)
+		}
 	}
 	for len(stack) > 0 {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if _, dup := seen[cur]; dup {
-			continue
-		}
-		seen[cur] = struct{}{}
-		row, ok := m.Rows[cur]
+		cr, ok := m.Rows[cur]
 		if !ok {
 			continue
 		}
-		if _, isRoot := explicit[cur]; isRoot || (m.open.Has(cur) && len(row.Chain) > 1) {
+		if len(cr.Chain) > 1 {
 			if read := rt.applyDirectoryOpen(s, m, cur, true); read.Request != 0 {
 				reads = append(reads, read)
 			}
 		}
-		if m.open.Has(cur) {
-			for i := len(row.Children) - 1; i >= 0; i-- {
-				stack = append(stack, row.Children[i])
+		for i := len(cr.Children) - 1; i >= 0; i-- {
+			child := cr.Children[i]
+			if m.open.Has(child) {
+				stack = append(stack, child)
 			}
 		}
 	}

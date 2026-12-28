@@ -63,10 +63,17 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 			} else {
 				rowPrimaryPressed = false
 			}
-			if rt.o.Multiple && rt.chosenSet.PeekLen() > 1 && rt.chosenSet.PeekHas(key) && ev.Mods == 0 && ev.Clicks < 2 && rt.canActFor(st, m) {
-				rt.multiHeldKey = key
-				rt.multiHeldModel = m
+			if rt.o.Multiple && rt.chosenSet.PeekLen() > 1 && rt.chosenSet.PeekHas(key) && ev.Mods == 0 && ev.Clicks < 2 {
+				rt.multiHeldArmed = true
+				if rt.canActFor(st, m) {
+					rt.multiHeldKey = key
+					rt.multiHeldModel = m
+				} else {
+					rt.multiHeldKey = ""
+					rt.multiHeldModel = nil
+				}
 			} else {
+				rt.multiHeldArmed = false
 				rt.multiHeldKey = ""
 				rt.multiHeldModel = nil
 			}
@@ -88,6 +95,7 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 		case ui.PointerCancel:
 			rowPrimaryPressed = false
 			m.dirPress = nil
+			rt.multiHeldArmed = false
 			rt.multiHeldKey = ""
 			rt.multiHeldModel = nil
 			rt.rejectNextTreeChange = false
@@ -101,12 +109,15 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 				rt.dragActiveSig.Set(false)
 			}
 		case ui.PointerRelease:
-			heldOK := rt.multiHeldKey == key &&
+			armed := rt.multiHeldArmed
+			heldOK := armed &&
+				rt.multiHeldKey == key &&
 				rt.multiHeldModel == m &&
 				rt.canActFor(st, m)
+			rt.multiHeldArmed = false
 			rt.multiHeldKey = ""
 			rt.multiHeldModel = nil
-			if !heldOK {
+			if armed && !heldOK {
 				// Reject any deferred SDK multi-select release when capture was
 				// stolen by button 1/2, ancestor disabled at 0 frames, or Ref
 				// swapped mid-press.
@@ -178,6 +189,7 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 			} else {
 				arrowPressed = false
 				arrowPressModel = 0
+				arrowPressMods = 0
 				arrowHasRelease = false
 				arrowAllowRel = false
 			}
@@ -189,36 +201,44 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 					rt.boundModel != nil &&
 					rt.boundModel.instanceID == arrowPressModel &&
 					rt.canActFor(rt.st, rt.boundModel)
+				if !arrowAllowRel {
+					arrowPressMods = 0
+				}
 				arrowPressed = false
 				arrowPressModel = 0
 			} else {
 				arrowPressed = false
 				arrowPressModel = 0
+				arrowPressMods = 0
 			}
 		case ui.InputKeyDown:
+			arrowPressMods = 0
 			arrowHasRelease = false
 			arrowAllowRel = false
 		}
 	})
 	arrow.OnClick(func() {
-		if !*rowAlive || !rt.alive || !rt.isAvailableNow() {
-			arrowHasRelease = false
-			arrowAllowRel = false
-			return
-		}
+		mods := ui.Modifiers(0)
 		if arrowHasRelease {
 			ok := arrowAllowRel
+			mods = arrowPressMods
 			arrowHasRelease = false
 			arrowAllowRel = false
+			arrowPressMods = 0
 			if !ok {
 				return
 			}
+		} else {
+			arrowPressMods = 0
+		}
+		if !*rowAlive || !rt.alive || !rt.isAvailableNow() {
+			return
 		}
 		st, m := rt.st, rt.boundModel
 		if !rt.canActFor(st, m) {
 			return
 		}
-		all := arrowPressMods&fileTreeAllMod() != 0 || rt.c.Modifiers()&fileTreeAllMod() != 0
+		all := mods&fileTreeAllMod() != 0 || rt.c.Modifiers()&fileTreeAllMod() != 0
 		rt.setDirectoryOpen(st, m, key, !m.open.Has(key), all)
 	})
 }
@@ -575,7 +595,13 @@ func fileTreeAllMod() ui.Modifiers {
 	return ui.Shift
 }
 
-func isFileTreeBlockedChildKey(k ui.KeyEvent) bool {
+func isFileTreeBlockedChildKey(k ui.KeyEvent, focusTakesText bool) bool {
+	if (k.Key >= ui.KeyA && k.Key <= ui.KeyZ) || (k.Key >= ui.Key0 && k.Key <= ui.Key9) {
+		if k.Key == ui.KeyA && (k.Mods == ui.Cmd || k.Mods == ui.Ctrl) {
+			return true
+		}
+		return !focusTakesText && k.Mods&^ui.Shift == 0
+	}
 	switch k.Key {
 	case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown,
 		ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown,
@@ -583,11 +609,9 @@ func isFileTreeBlockedChildKey(k ui.KeyEvent) bool {
 		ui.KeyContextMenu:
 		return true
 	case ui.KeySpace:
-		return k.Mods == ui.Ctrl
+		return k.Mods == ui.Ctrl || (!focusTakesText && k.Mods == ui.Shift)
 	case ui.KeyF10:
 		return k.Mods == ui.Shift
-	case ui.KeyA:
-		return k.Mods == ui.Cmd || k.Mods == ui.Ctrl
 	default:
 		return false
 	}

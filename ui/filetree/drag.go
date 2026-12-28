@@ -120,11 +120,17 @@ func (rt *treeRuntime) dragPayload(rows []int) any {
 }
 
 func (m *fileTreeModel) clearDrag() {
+	oldDrag := m.drag
 	m.drag = nil
 	for _, view := range m.views {
-		if view != nil {
-			view.clearDropHover()
-			view.dragActiveSig.Set(false)
+		if view == nil {
+			continue
+		}
+		view.dragActiveSig.Set(false)
+		if oldDrag != nil && view.dragOverPayload != nil {
+			if drag, ok := view.dragOverPayload.Internal.(*rowDrag); ok && drag.source == oldDrag {
+				view.clearDropHover()
+			}
 		}
 	}
 }
@@ -241,18 +247,25 @@ func (rt *treeRuntime) scheduleHoverExpand(s *State, m *fileTreeModel, key strin
 		if rt.dragOverKeySig.Peek() != key {
 			return
 		}
-		if row, ok := m.Rows[key]; !ok || row.Children == nil {
-			return
-		}
 		if rt.movableItems(payload, m.keys.item(key)) == nil {
 			rt.dragOverValidSig.Set(false)
+			return
+		}
+		if row, ok := m.Rows[key]; !ok || row.Children == nil {
 			return
 		}
 		if !m.open.Has(key) {
 			m.open.Add(key)
 			if m.query == "" {
 				m.RememberOpen(&m.open)
-				rt.dispatchReads(s, m, rt.applyExpandedSubtree(s, m, []string{key}))
+				var reads []FileTreeRead
+				if read := rt.applyDirectoryOpen(s, m, key, true); read.Request != 0 {
+					reads = append(reads, read)
+				}
+				if m.compact {
+					reads = rt.applyExpandedCompactDescendants(s, m, key, reads)
+				}
+				rt.dispatchReads(s, m, reads)
 			}
 			s.bumpRev()
 		}

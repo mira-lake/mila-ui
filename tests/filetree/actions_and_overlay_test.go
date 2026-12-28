@@ -18,18 +18,20 @@ import (
 
 func TestSharedActionsMenuKeepsFrozenTargetAfterSelectionChange(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		hideHeader bool
-		multiple   bool
-		unchosen   bool
-		openByKey  bool
-		clearQuery bool
+		name           string
+		hideHeader     bool
+		multiple       bool
+		unchosen       bool
+		openByKey      bool
+		clearQuery     bool
+		clearSelection bool
 	}{
 		{name: "embedded-selection-change", hideHeader: true, openByKey: true},
 		{name: "embedded-unchosen-selection-change", hideHeader: true, multiple: true, unchosen: true, openByKey: true},
 		{name: "toolbar-button-selection-change", hideHeader: false, openByKey: false},
 		{name: "toolbar-key-selection-change", hideHeader: false, openByKey: true},
 		{name: "toolbar-query-clears-cursor", hideHeader: false, openByKey: false, clearQuery: true},
+		{name: "toolbar-clear-selection", hideHeader: false, openByKey: false, clearSelection: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := outlineTestTree()
@@ -65,9 +67,12 @@ func TestSharedActionsMenuKeepsFrozenTargetAfterSelectionChange(t *testing.T) {
 				t.Fatal("actions menu did not open")
 			}
 
-			if tc.clearQuery {
+			switch {
+			case tc.clearQuery:
 				st.SetQuery("nonexistent-pattern")
-			} else {
+			case tc.clearSelection:
+				st.SetSelected("")
+			default:
 				st.SetSelected("two")
 			}
 			h.Frame()
@@ -412,7 +417,8 @@ func TestHoverTrailingHiddenWhenOverscanRowScrollsUnderDockedRename(t *testing.T
 	r0 := h.MustAccessByRole(ui.RoleTreeItem, "file-00.go")
 	h.ClickAt(ui.Point{X: r0.Bounds.X + 40, Y: r0.Bounds.Center().Y})
 	h.Frame()
-	if _, ok := h.AccessByRole(ui.RoleButton, "Act f00"); !ok {
+	actOn, ok := h.AccessByRole(ui.RoleButton, "Act f00")
+	if !ok {
 		t.Fatal("expected Act f00 on focused first row before scrolling")
 	}
 
@@ -424,6 +430,8 @@ func TestHoverTrailingHiddenWhenOverscanRowScrollsUnderDockedRename(t *testing.T
 	if actOff, ok := h.AccessByRole(ui.RoleButton, "Act f00"); ok {
 		t.Fatalf("overscan row scrolled behind docked rename kept HoverTrailing exposed at %+v (tree=%+v)", actOff.Bounds, treeBounds)
 	}
+	h.ClickAt(actOn.Bounds.Center())
+	h.Frame()
 	if len(hoverClicks) != 0 {
 		t.Fatalf("unexpected hover clicks: %v", hoverClicks)
 	}
@@ -468,40 +476,82 @@ func TestMultipleDeselectDoesNotActivateFile(t *testing.T) {
 }
 
 func TestDragHoverDoesNotExpandLoadedEmptyDirectory(t *testing.T) {
-	st := outlineTestTree()
-	// docs is Loaded: true with Children == nil (complete empty directory).
-	moves := 0
-	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{
-			Height:   240,
-			OnAction: func(filetree.FileTreeActionRequest) { moves++ },
-		})
-	}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
-	h.Frame()
+	t.Run("static-loaded-empty", func(t *testing.T) {
+		st := outlineTestTree()
+		// docs is Loaded: true with Children == nil (complete empty directory).
+		moves := 0
+		h := testkit.New(t, func() {
+			filetree.FileTree(&st, filetree.Options{
+				Height:   240,
+				OnAction: func(filetree.FileTreeActionRequest) { moves++ },
+			})
+		}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
+		h.Frame()
 
-	to := dragFileOver(h, "docs")
-	h.Advance(700 * time.Millisecond)
-	if st.Nodes[1].Expanded {
-		t.Fatal("hovering over loaded empty directory polluted FileNode.Expanded")
-	}
-	sub := st.Subscription(true, true, false, "")
-	for _, dir := range sub.Directories {
-		if dir == "/docs" {
-			t.Fatalf("loaded empty directory leaked into Subscription.Directories: %v", sub.Directories)
+		to := dragFileOver(h, "docs")
+		h.Advance(700 * time.Millisecond)
+		if st.Nodes[1].Expanded {
+			t.Fatal("hovering over loaded empty directory polluted FileNode.Expanded")
 		}
-	}
-	h.Release(to)
-	if moves != 1 {
-		t.Fatalf("drop onto loaded empty directory emitted %d moves, want 1", moves)
-	}
+		sub := st.Subscription(true, true, false, "")
+		for _, dir := range sub.Directories {
+			if dir == "/docs" {
+				t.Fatalf("loaded empty directory leaked into Subscription.Directories: %v", sub.Directories)
+			}
+		}
+		h.Release(to)
+		if moves != 1 {
+			t.Fatalf("drop onto loaded empty directory emitted %d moves, want 1", moves)
+		}
+	})
+
+	t.Run("becomes-empty-during-can-move", func(t *testing.T) {
+		st := outlineTestTree()
+		st.Nodes[1].Loaded = false
+		moves := 0
+		flipOnNextCheck := false
+		h := testkit.New(t, func() {
+			filetree.FileTree(&st, filetree.Options{
+				Height:   240,
+				OnAction: func(filetree.FileTreeActionRequest) { moves++ },
+				CanMove: func(_ []filetree.Item, target filetree.Item) bool {
+					if flipOnNextCheck && target.ID == "docs" {
+						flipOnNextCheck = false
+						st.Nodes[1].Loaded = true
+						st.Nodes[1].Children = nil
+						st.Invalidate()
+					}
+					return true
+				},
+			})
+		}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		to := dragFileOver(h, "docs")
+		flipOnNextCheck = true
+		h.Advance(700 * time.Millisecond)
+		if st.Nodes[1].Expanded {
+			t.Fatal("hover expiry expanded directory that became loaded-empty inside CanMove")
+		}
+		sub := st.Subscription(true, true, false, "")
+		for _, dir := range sub.Directories {
+			if dir == "/docs" {
+				t.Fatalf("loaded-empty directory leaked into Subscription.Directories: %v", sub.Directories)
+			}
+		}
+		h.Release(to)
+		if moves != 1 {
+			t.Fatalf("drop onto newly loaded-empty directory emitted %d moves, want 1", moves)
+		}
+	})
 }
 
 func TestSharedStateNavigationScrollsAllViews(t *testing.T) {
-	for _, mode := range []string{"reveal", "set-selected", "delayed-auto-reveal", "edit-rename"} {
+	for _, mode := range []string{"reveal", "set-selected", "delayed-auto-reveal", "same-batch-delayed-auto-reveal-and-set-selected", "edit-rename"} {
 		t.Run(mode, func(t *testing.T) {
 			st := sharedOutline()
 			future := &filetree.FileNode{ID: "future", Name: "file-47.txt", Path: "file-47.txt"}
-			if mode == "delayed-auto-reveal" {
+			if mode == "delayed-auto-reveal" || mode == "same-batch-delayed-auto-reveal-and-set-selected" {
 				st.Nodes = st.Nodes[:47]
 			}
 			h := testkit.New(t, func() {
@@ -533,12 +583,26 @@ func TestSharedStateNavigationScrollsAllViews(t *testing.T) {
 				h.Frame()
 				next := append(append([]*filetree.FileNode(nil), st.Nodes...), future)
 				st.Replace(next)
+			case "same-batch-delayed-auto-reveal-and-set-selected":
+				wantName = future.Name
+				st.SetAutoReveal(true)
+				st.SetActive(st.Item(future))
+				h.Frame()
+				next := append(append([]*filetree.FileNode(nil), st.Nodes...), future)
+				runInBatch(func() {
+					st.Replace(next)
+					st.SetSelected("file-00.txt")
+				})
 			case "edit-rename":
 				if !st.Edit(st.Item(st.Nodes[45]), filetree.FileTreeRename) {
 					t.Fatal("Edit returned false")
 				}
 			}
 			h.SettleFrames(3)
+
+			if mode == "same-batch-delayed-auto-reveal-and-set-selected" && st.Selected != "file-00.txt" {
+				t.Fatalf("AutoReveal overwrote SetSelected: got %q, want file-00.txt", st.Selected)
+			}
 
 			var seen [2]bool
 			for _, n := range h.AccessAll() {
@@ -783,6 +847,15 @@ func TestRecheckActiveDragHoverClearsNonDirectoryAndKeepsCrossTreeFeedback(t *te
 		afterRefresh := ftCloneRect(h.Image(), borderSlice)
 		if !bytes.Equal(beforeRefresh, afterRefresh) {
 			t.Fatal("unrelated refresh cleared cross-tree invalid drop ring")
+		}
+
+		// Same-shape snapshot replacement on the destination tree must also keep the red ring.
+		stB.Replace(outlineTestTree().Nodes)
+		h.Frame()
+
+		afterReplace := ftCloneRect(h.Image(), borderSlice)
+		if !bytes.Equal(beforeRefresh, afterReplace) {
+			t.Fatal("same-shape Replace on destination tree cleared cross-tree invalid drop ring")
 		}
 		h.Release(to)
 	})
