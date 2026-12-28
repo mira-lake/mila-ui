@@ -237,6 +237,7 @@ type EntryVisualInput struct {
 	Danger        bool
 	Active        bool
 	IsVisHidden   bool
+	PathSurface   colorcore.RGBA8
 	HasHighlight  bool
 	HighlightBg   colorcore.RGBA8
 	HighlightText colorcore.RGBA8
@@ -338,6 +339,13 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 		iconColor = p.StatusInfoText
 	}
 	setBackground := false
+	// An open ancestor keeps its own ink and any persistent selection.
+	// Its badge cutout must match the same surface that the row paints.
+	if in.PathSurface.A != 0 && !in.Selected && !highlighted && !in.Disabled && !in.Pressed {
+		fill = in.PathSurface
+		cutout = rgbaComposite(fill, p.SurfaceOverlay)
+		setBackground = true
+	}
 	useRawHighlightBg := false
 	useRawHighlightText := false
 	if highlighted && !p.FlatRestingSurface {

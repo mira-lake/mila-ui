@@ -243,7 +243,7 @@ func TestCatalogVisibleLoadingPaintsWithoutRebuildAndStopsOffscreen(t *testing.T
 	tt := newGalleryTester(t, func() { builds++; s.View() }, 800, 420, ui.TesterOptions{Preferences: ui.Preferences{AlwaysShowScrollbars: true}})
 	label := galleryText("zh-Hans", "loadingSpec01")
 	mustClick(t, tt, label)
-	loading, ok := tt.AccessByRole(ui.RoleButton, label)
+	loading, ok := tt.AccessByRole(ui.RoleButton, galleryText("zh-Hans", "loadingSpecBusy"))
 	if !ok || !loading.Busy || loading.Bounds.Y < 0 || loading.Bounds.Y > 420 {
 		t.Fatal("loading preview must actually be active and visible")
 	}
@@ -262,7 +262,7 @@ func TestCatalogVisibleLoadingPaintsWithoutRebuildAndStopsOffscreen(t *testing.T
 	}
 	s.Browser.CatalogScroll.ScrollTo(0, s.Browser.CatalogScroll.MaxY())
 	tt.Frame()
-	if b, found := tt.AccessByRole(ui.RoleButton, label); found && !b.Offscreen && !b.Bounds.Intersect(ui.Rect{W: 800, H: 420}).Empty() {
+	if b, found := tt.AccessByRole(ui.RoleButton, galleryText("zh-Hans", "loadingSpecBusy")); found && !b.Offscreen && !b.Bounds.Intersect(ui.Rect{W: 800, H: 420}).Empty() {
 		t.Fatalf("loading is still visible at %v", b.Bounds)
 	}
 	if tt.Timers() != 0 {

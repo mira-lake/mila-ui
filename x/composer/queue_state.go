@@ -239,8 +239,10 @@ func (s *State) SteerBlock(blockID string) (TurnBlock, bool) {
 // CheckoutBlock withdraws blockID into the main composer editor while pinning
 // its original queue slot. If the editor already holds unsent text, references,
 // or attachments, they are automatically stashed and restored when CommitCheckout
-// or CancelCheckout finishes. Checking out the same ID is a no-op. Switching
-// saves a nonempty edit as one message, or restores the prior block if empty.
+// or CancelCheckout finishes. A merged turn opens on the first message.
+// Text, references and attachments belong to the current message only.
+// Checking out the same ID is a no-op. Switching to another turn saves
+// nonempty edits and retains the originals of any cleared messages.
 // Pending file preparation blocks checkout. Rebind the original file source
 // before switching or ending a checkout.
 func (s *State) CheckoutBlock(blockID string) bool {
@@ -285,18 +287,42 @@ func (s *State) CheckoutBlock(blockID string) bool {
 		s.orch.checkoutPendingText = s.att.pendingTextAnchors
 		s.orch.checkoutPendingFile = s.att.pendingFileAnchors
 	}
-	s.tray.draftBox.editorEpoch++
 	delete(s.orch.orchSelectedIDs, blockID)
-	s.applyDraftSnapshotWithStash(checkoutDraft(block), draftFileStash{})
-	s.ed.pendingFocusEditor = true
+	// A fading preview below a top-aligned rail can cover the new editor.
+	s.orch.orchPreview = orchPreviewState{}
+	msg := block.Messages[0]
+	s.openCheckoutMessage(composercore.DraftSnapshot{
+		Text: msg.Text, References: msg.References, Attachments: msg.Attachments,
+	})
 	s.queueChanged()
 	return true
 }
 
-// CommitCheckout writes the current composer draft back into the checked-out
-// block's exact original queue slot and restores any automatically stashed main
-// draft into the editor. A nonempty edit replaces the block with one message.
-// An empty edit removes it. Pending file preparation blocks commit.
+func (s *State) openCheckoutMessage(draft composercore.DraftSnapshot) {
+	s.tray.draftBox.editorEpoch++
+	draft.Attachments = normalizeCheckoutCards(draft.Attachments)
+	s.applyDraftSnapshotWithStash(draft, draftFileStash{})
+	s.ed.pendingFocusEditor = true
+}
+
+func (s *State) selectCheckoutMessage(index int) {
+	checkout := s.orch.orchestration.Checkout
+	if s.closed || checkout == nil || !s.checkoutFilesAvailable() || s.draftFiles().PendingAsync() {
+		return
+	}
+	current, _, ok := s.captureDraftSnapshot(false)
+	if !ok {
+		return
+	}
+	if draft, ok := checkout.SelectMessage(index, current); ok {
+		s.openCheckoutMessage(draft)
+		s.Refresh()
+	}
+}
+
+// CommitCheckout saves all edits in the checked-out turn and restores the
+// stashed main draft. Clearing a message removes just that message. Clearing
+// the last message removes the turn. Pending file preparation blocks commit.
 func (s *State) CommitCheckout() bool {
 	if s == nil || s.closed || s.orch.orchestration.Checkout == nil || !s.checkoutFilesAvailable() ||
 		(s.draftFiles() != nil && s.draftFiles().PendingAsync()) {

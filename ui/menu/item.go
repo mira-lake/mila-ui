@@ -17,6 +17,7 @@ import (
 type entryRenderSnap struct {
 	entry          Entry
 	submenu        bool
+	subSide        *ui.Signal[ui.Side]
 	leadingSlot    bool
 	prefixWidth    float32
 	searchCategory string
@@ -56,9 +57,27 @@ func menuEntryContent(
 		}
 		return sn.entry.Selected.Get(), sn.entry.Avatar != nil && !sn.submenu
 	}
+	// Action menus retain their open highlight. In a cascading dropdown
+	// hover opens a panel but Enter stays on its trigger until focus moves.
+	side := snap.Peek().subSide
+	opensLeft := func() bool {
+		if side != nil {
+			if actual := side.Get(); actual != 0 {
+				return actual == ui.SideLeft
+			}
+		}
+		return dirReader.Get() == ui.RightToLeft
+	}
+	retainHighlight := subOpen
+	if side != nil {
+		retainHighlight = nil
+	}
 	highlightedReader := ui.NewMemo(func() bool {
-		return !disabledReader.Get() && (item.Focused() || readers.Flag(subOpen))
+		return !disabledReader.Get() && (item.Focused() || readers.Flag(retainHighlight))
 	})
+	onPath := func() bool {
+		return side != nil && subOpen.Get() && !disabledReader.Get() && !highlightedReader.Get() && !readers.Flag(pressed)
+	}
 
 	type entryVisualSnap struct {
 		face          themerecipe.MenuEntryPlan
@@ -71,7 +90,7 @@ func menuEntryContent(
 		sn := snap.Get()
 		dis := sn.disabled
 		sel := !dis && readers.IsNil(sn.entry.Checked) && readers.Flag(sn.entry.Selected)
-		hi := !dis && (item.Focused() || readers.Flag(subOpen))
+		hi := highlightedReader.Get()
 		pr := !dis && readers.Flag(pressed)
 
 		isVisHidden := sn.entry.Control == ControlVisibility && !readers.IsNil(sn.entry.Checked) && !readers.Flag(sn.entry.Checked)
@@ -85,6 +104,9 @@ func menuEntryContent(
 			IsVisHidden: isVisHidden,
 		}
 		var rawHBg, rawHText s.Color
+		if onPath() {
+			visIn.PathSurface = toRGBA8(tok.Surface.Subtle)
+		}
 		if sn.entry.Highlight != nil {
 			visIn.HasHighlight = true
 			rawHBg = resolveColor(tok, sn.entry.Highlight.Background)
@@ -99,7 +121,7 @@ func menuEntryContent(
 		}
 	}, func(a, b *entryVisualSnap) bool { return *a == *b })
 
-	styleMenuItemReactive(item, tokens, disabledReader, pressed, subOpen, selection, func(tok *theme.Tokens) s.Attr {
+	styleMenuItemReactive(item, tokens, disabledReader, pressed, retainHighlight, selection, func(tok *theme.Tokens) s.Attr {
 		vis := visReader.Get()
 		attrs := []s.Attr{
 			s.Gap(menucore.ItemGap),
@@ -155,6 +177,27 @@ func menuEntryContent(
 	item.Children(func() {
 		if beforeChildren != nil {
 			beforeChildren()
+		}
+
+		if side != nil {
+			ui.Show(onPath, func() {
+				ui.Box().PassThrough(true).AccessHidden(true).Style(
+					s.Position(s.Absolute), s.Insets(0), s.BorderWidth(theme.BorderWidthBase),
+					s.BorderColor(func() s.Color { return tokens.Get().Border.Frame }),
+					s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+				)
+				ui.Box().PassThrough(true).AccessHidden(true).Style(
+					s.Position(s.Absolute), s.Width(theme.BorderWidthStrong),
+					s.Top(theme.SpaceInline), s.Bottom(theme.SpaceInline),
+					s.Radius(theme.RadiusPill), s.Background(func() s.Color { return tokens.Get().Text.Faint }),
+					s.Dynamic(func() s.Attr {
+						if opensLeft() != (dirReader.Get() == ui.RightToLeft) {
+							return s.InsetStart(0)
+						}
+						return s.InsetEnd(0)
+					}),
+				)
+			})
 		}
 
 		// Leading slot: either wrapped in badge.Box or rendered directly.
@@ -383,7 +426,7 @@ func menuEntryContent(
 			switch menucore.TrailingPresentation(raw) {
 			case menucore.TrailingSubmenuChevron:
 				chevronMemo := memoIcon(func() *ui.SVG {
-					if dirReader.Get() == ui.RightToLeft {
+					if opensLeft() {
 						return icons.ChevronLeft()
 					}
 					return icons.ChevronRight()

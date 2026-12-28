@@ -4,6 +4,117 @@ package gallery
 
 func compiledGalleryExamplePart10(code string) (string, string, bool) {
 	switch code {
+	case "PieChart-02":
+		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
+if !model.Initialized {
+	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+		{ID: "model-0", Label: "Sol", Value: 42},
+		{ID: "model-1", Label: "Astra", Value: 28},
+		{ID: "model-2", Label: "Terra", Value: 18},
+		{ID: "model-3", Label: "Luna", Value: 12},
+	}}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       true,
+	ShowTotal:   false,
+	CenterLabel: prop.Str("Visible total"),
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/pie.go", true
+	case "PieChart-03":
+		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
+if !model.Initialized {
+	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+		{ID: "model-0", Label: "Sol", Value: 42},
+		{ID: "model-1", Label: "Astra", Value: 28},
+		{ID: "model-2", Label: "Terra", Value: 18},
+		{ID: "model-3", Label: "Luna", Value: 12},
+	}}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       true,
+	ShowTotal:   true,
+	CenterLabel: prop.Str("Visible total"),
+	HideReadout: false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/pie.go", true
+	case "PieChart-04":
+		return `// Retain model.Chart and model.Selected (initialized with ui.NewSignal("")) on the owning window model.
+snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+	{ID: "model-0", Label: "Sol", Value: 42},
+	{ID: "model-1", Label: "Astra", Value: 28},
+	{ID: "model-2", Label: "Terra", Value: 18},
+	{ID: "model-3", Label: "Luna", Value: 12},
+}}
+if !model.Initialized {
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover or use the arrows to inspect without selecting. Click or press Enter to choose a category. Select it again or choose All categories to show everything."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       true,
+	ShowTotal:   true,
+	CenterLabel: prop.Str("Visible total"),
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+	HideReadout: true,
+	SelectedID:  model.Selected.Get,
+	OnActivate: func(id string) {
+		if model.Selected.Peek() == id {
+			model.Selected.Set("")
+		} else {
+			model.Selected.Set(id)
+		}
+	},
+})
+// Match the legend's first-seen order in this initial snapshot.
+for slot, item := range snapshot.Items {
+	ui.Show(func() bool { return model.Selected.Get() == "" || model.Selected.Get() == item.ID }, func() {
+		dotColor := theme.Color(func(tok *theme.Tokens) style.Color {
+			return tok.Chart.Series[slot%len(tok.Chart.Series)]
+		})
+		ui.Row().Key("detail-"+item.ID).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Children(func() {
+			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor), style.Shrink(0)).AccessHidden(true)
+			ui.Show(func() bool { return model.Selected.Get() == item.ID }, func() {
+				ui.Text("Filtered").Role(ui.RoleStatus)
+			})
+			ui.Text(item.Label).Style(style.Grow(1))
+			value := fmt.Sprintf("%.0f kToken", item.Value)
+			if math.IsNaN(item.Value) {
+				value = "—"
+			}
+			ui.Text(value).Style(style.FontFeatures("tnum"))
+		})
+	})
+}`, "examples/chart/pie.go", true
 	case "ProgressRing-01":
 		return `progressring.Ring(5, 3, progressring.Options{
 	InProgress: func() int { return 1 },
@@ -769,113 +880,6 @@ radiocard.RadioCards(model.Selected, options, radiocard.Options{
 		})
 	},
 })`, "examples/radiocards/radiocards.go", true
-	case "RadioCards-06":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{
-		ID:          "compact",
-		Label:       "Local plan",
-		Description: "Work on this device for personal projects.",
-		Meta:        "Free",
-	},
-	{
-		ID:          "balanced",
-		Label:       "Shared plan",
-		Description: "Give your team a shared workspace.",
-		Meta:        "Recommended",
-	},
-	{
-		ID:             "focus",
-		Label:          "Dedicated plan",
-		Description:    "Use dedicated resources with more flexible configuration.",
-		Meta:           "Dedicated resources",
-		DisabledReason: "This plan is currently unavailable in your region. Choose another plan.",
-	},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label: prop.Str("Choose a plan"),
-})`, "examples/radiocards/radiocards.go", true
-	case "ReadingRow-01":
-		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Workspace storage"),
-	ValueText:  prop.Str("62 / 100 GB"),
-	LabelWidth: 140,
-})
-meter.ReadingRow(0, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Archive"),
-	ValueText:  prop.Str("0 / 100 GB"),
-	LabelWidth: 140,
-})
-meter.ReadingRow(112, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Media library"),
-	ValueText:  prop.Str("112 / 100 GB"),
-	LabelWidth: 140,
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-02":
-		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Workspace storage"),
-	ValueText:  prop.Str("62 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-meter.ReadingRow(0, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Archive"),
-	ValueText:  prop.Str("0 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-meter.ReadingRow(112, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Media library"),
-	ValueText:  prop.Str("112 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-03":
-		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Primary"),
-	ValueText:  prop.Str("61%"),
-	ValueLabel: prop.Str("Left"),
-})
-var reference float64 = 30 // Host-supplied reference mark.
-meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Weekly"),
-	ValueText:  prop.Str("4.2%"),
-	ValueLabel: prop.Str("Left"),
-	Detail:     prop.Str("30% of 7d cycle elapsed"),
-	Meta:       prop.Str("4.9d"),
-	Bar: meter.CapacityBarOptions{
-		Reference: func() *float64 { return &reference },
-		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
-	},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-04":
-		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Primary"),
-	ValueText:  prop.Str("61%"),
-	ValueLabel: prop.Str("Left"),
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-var reference float64 = 30 // Host-supplied reference mark.
-meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Weekly"),
-	ValueText:  prop.Str("4.2%"),
-	ValueLabel: prop.Str("Left"),
-	Detail:     prop.Str("30% of 7d cycle elapsed"),
-	Meta:       prop.Str("4.9d"),
-	Bar: meter.CapacityBarOptions{
-		Size:      meter.CapacityBarCompact,
-		Reference: func() *float64 { return &reference },
-		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
-	},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-05":
-		return `elapsed := 40.0
-meter.ReadingRow(65, 100, meter.ReadingRowOptions{
-	Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("35%"),
-	Meta: prop.Str("Resets in 4d"), MetaWidth: 112,
-	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-		Reference: func() *float64 { return &elapsed }, Text: prop.Str("Elapsed 40%")},
-})`, "examples/meter/capacity.go", true
 	}
 	return "", "", false
 }

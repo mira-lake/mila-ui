@@ -136,13 +136,13 @@ func isSubmitKey(k ui.TextKey, shortcut SubmitShortcut) bool {
 }
 
 // submitComposerText reports whether the live native editor needs the resulting draft.
-func (b *composerBinding) submitComposerText(o resolvedOptions, status Status, files *dropzone.State, text string, explicitMode *SendMode) bool {
+func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.State, text string, explicitMode *SendMode, pointer bool) bool {
 	state := b.state
 	if o.disabled || o.readOnly {
 		return false
 	}
 	checkout := state.HasActiveCheckout()
-	if !checkout && (o.submitDisabled || status == StatusSubmitting || o.OnSubmit == nil || composerAttachmentsPreparing(o, files)) {
+	if !checkout && (o.submitDisabled || o.status == StatusSubmitting || o.OnSubmit == nil || composerAttachmentsPreparing(o, files)) {
 		return false
 	}
 	if !state.syncActionDraft(text, files) {
@@ -157,7 +157,7 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, status Status, f
 		}
 		return false
 	}
-	if state.draftEmpty(text, o.hasAttachments, files) && !(o.allowEmptySubmit && status != StatusStreaming) {
+	if state.draftEmpty(text, o.hasAttachments, files) && !(o.allowEmptySubmit && o.status != StatusStreaming) {
 		return false
 	}
 	revision := state.ed.draftRevision
@@ -175,6 +175,11 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, status Status, f
 	sendMode := normalizeSendMode(state.SendMode)
 	if explicitMode != nil {
 		sendMode = normalizeSendMode(*explicitMode)
+	}
+	b.stopGuard.clear()
+	if pointer {
+		b.stopGuard.slot = state.editorSlotKey()
+		b.stopGuard.until = b.ctx.Now().Add(pointerStopWindow)
 	}
 	b.sendRevision.Set(b.sendRevision.Peek() + 1)
 	state.orch.orchUserEnqueue = true

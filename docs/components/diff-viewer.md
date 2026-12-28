@@ -123,7 +123,17 @@ review receipts and never executes Git.
 
 `LineSelection` and `OnLineSelection` report `DiffLineRange`: side plus zero-based
 inclusive Start/End. Hunk ranges are zero-based with exclusive ends. Keep these
-contracts distinct. `OnGutterButton` reports the original line/range by value.
+contracts distinct. Read `SelectedLines()` in `OnLineSelection` to distinguish
+a cleared selection from the first line of the old version.
+
+In the gallery, click the gutter + in split view. In unified view, click a
+single line number and use the comment button beside the file name. The
+native unified hover button targets the new pane, so the example disables
+`OnGutterButton` there via `OnLayoutChange` and checks the selected side and
+line again on activation. An unchanged row uses the side reported by the
+editor. The draft heading shows the version and one-based line number.
+Drafts survive Esc and page changes in this session until dismissed.
+
 Supply `Annotations` with stable keys, side, line and height; `RenderAnnotation`
 composes existing controls. Comment drafts belong to the original document and
 comment ID. Persisting, relocating after source edits, permissions, revisions and

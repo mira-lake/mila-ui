@@ -103,6 +103,7 @@ func (a *autoCtrl) mountDisplay() {
 							ui.Text(o.BadgeLabel).Style(
 								s.FontWeight(500),
 								s.SingleLine(true),
+								s.FixedLineHeight(badgeH-2*theme.BorderWidthBase),
 								s.Font(func() string { return inputframe.ResolveFontFamily(a.tokens.Get(), false) }),
 								s.FontSize(func() float32 {
 									return max(float32(10), inputframe.FieldFontSize(a.tokens.Get(), o.Size)-1.5)

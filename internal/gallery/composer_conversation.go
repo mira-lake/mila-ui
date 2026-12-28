@@ -168,12 +168,10 @@ func (d *composerConversationDemo) queueFeedback(locale string) string {
 	if !d.preferences.QueueEnabled.Get() {
 		return galleryText(locale, "composerConversationQueuedFallback", map[string]any{"count": messages})
 	}
-	counts := map[string]any{
+	return galleryText(locale, "composerConversationQueue", map[string]any{
 		"turns":    state.OrchestrationTurnCount(),
 		"messages": messages,
-	}
-	counts["summary"] = i18n.TextFor(locale, "composerOrchSummary", counts)
-	return galleryText(locale, "composerConversationQueue", counts)
+	})
 }
 
 func (d *composerConversationDemo) setQueueReceipt(action, locale string) {

@@ -77,7 +77,11 @@ also disabled. `Checked` accepts a `ui.Reader[bool]`. A writable
 The callback sees the new value. These leaves also work without a callback.
 With a read-only source, supply `OnAction` and update the underlying state there.
 Set `KeepOpen` to leave the menu open after activation. `Children: []MenuGroup{...}` creates a native submenu; the parent
-opens it and does not invoke an action. The submenu arrow follows direction.
+opens it and does not invoke an action. In a cascading dropdown, the focused row
+shows what Enter will activate. Hover can open a child panel while focus stays on
+the parent. Once focus moves into the child, the parent keeps a quieter outline
+and a mark on the edge facing the child. The open submenu arrow follows the
+panel's actual placement, even when it flips at a window edge.
 
 `menu.Options.Title`, `Detail` and `HeaderIcon` optionally identify the target.
 The ordinary header's 16 DIP icon and 10 DIP gap share the action-row grid.
@@ -88,7 +92,8 @@ otherwise be the only indication of a different capability or source.
 
 Click is the default. Enter, Space, Up and Down open from the focused trigger;
 Up/Down/Home/End and typeahead navigate enabled items. Right/Left enter and leave
-submenus (mirrored for RTL). Enter/Space chooses, Escape closes one level, Tab
+submenus (mirrored for RTL), regardless of which side has more room.
+Enter/Space chooses, Escape closes one level, Tab
 or an outside press dismisses. Final dismissal returns focus to the trigger.
 The returned element is the actual native trigger, valid while mounted. The
 composition keeps the trigger and its hover area at content width inside

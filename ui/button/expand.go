@@ -84,15 +84,40 @@ func mountExpandingButton(
 	hovered := ui.NewSignal(false).OwnedWrite()
 	paintutil.HoverLayer(b, 0, hovered.Set, nil)
 
-	expandedMemo := ui.NewMemo(func() bool {
+	h := style.Size.Height()
+	extraMemo := readers.MemoFunc(func() *expandWidths {
+		tok := tokens.Get()
+		textW := min(readReserveWidth(), 200)
+		extra := textW + paintutil.NativeSpace(tok, 3)
+		return &expandWidths{textW: textW, extra: extra}
+	}, sameExpandWidths)
+
+	scope := buttonface.CurrentExpansion()
+	over, retain := scope.HoldHover(hovered.Get)
+	wanted := ui.NewMemo(func() bool {
 		if readUnavailable() {
 			return false
 		}
 		if forceExpand != nil && forceExpand() {
 			return true
 		}
-		return prop.ReadBool(style.Selected) || hovered.Get() || b.Focused()
+		return prop.ReadBool(style.Selected) || over() || b.Focused()
 	})
+
+	fits := scope.Budget(h, func() float32 { return extraMemo.Get().extra }, wanted.Get)
+	expandedMemo := wanted
+	if scope != nil {
+		expandedMemo = ui.NewMemo(func() bool { return wanted.Get() && fits() })
+	}
+
+	if retain != nil {
+		// A disabled or space-constrained icon has displaced no neighbor.
+		readers.WatchBool(func() bool { return hovered.Get() && expandedMemo.Get() }, func(open, _ bool) {
+			if open {
+				retain()
+			}
+		})
+	}
 
 	// Suppress the duplicate tooltip while the label is visibly expanded; keep
 	// it when collapsed, disabled, or truncated beyond the 200-DIP cap.
@@ -118,7 +143,7 @@ func mountExpandingButton(
 		if expandedMemo.Get() {
 			state |= 1
 		}
-		if reduced.Get() || !gate.Get().CanAnimate() {
+		if !fits() || reduced.Get() || !gate.Get().CanAnimate() {
 			state |= 2
 		}
 		return state
@@ -134,16 +159,11 @@ func mountExpandingButton(
 		}
 	})
 
-	h := style.Size.Height()
-	extraMemo := readers.MemoFunc(func() *expandWidths {
-		tok := tokens.Get()
-		textW := min(readReserveWidth(), 200)
-		extra := textW + paintutil.NativeSpace(tok, 3)
-		return &expandWidths{textW: textW, extra: extra}
-	}, sameExpandWidths)
-
-	// The fixed leading slot keeps the glyph still while the trailing label
-	// grows. Start anchoring preserves this relationship in RTL layouts.
+	// Reverse in logical coordinates so an end-aligned row reveals the label
+	// before the glyph in either writing direction.
+	if scope.TowardStart() {
+		b.Style(s.Reverse(true))
+	}
 	b.Style(s.Dynamic(func() s.Attr {
 		extra := extraMemo.Get().extra
 		return s.Of(
@@ -162,7 +182,7 @@ func mountExpandingButton(
 			s.Justify(s.Center),
 		).AccessHidden(true).Children(icon)
 
-		ui.Row().Style(
+		caption := ui.Row().Style(
 			s.Dynamic(func() s.Attr {
 				extra := extraMemo.Get().extra
 				return s.Width(extra * amount.Get())
@@ -171,8 +191,12 @@ func mountExpandingButton(
 			s.Overflow(s.ClipX),
 			s.Align(s.Center),
 			ui.LiveOpacity(amount),
-		).AccessHidden(true).Children(func() {
-			ui.Text(readShown).Style(
+		).AccessHidden(true)
+		if scope.TowardStart() {
+			caption.Style(s.Justify(s.End))
+		}
+		caption.Children(func() {
+			text := ui.Text(readShown).Style(
 				s.Dynamic(func() s.Attr {
 					return s.Width(extraMemo.Get().textW)
 				}),
@@ -180,6 +204,9 @@ func mountExpandingButton(
 				s.SingleLine(true),
 				s.Ellipsis("…"),
 			)
+			if scope.TowardStart() {
+				text.Style(s.TextAlign(s.End))
+			}
 		})
 	})
 	return tooltipShown

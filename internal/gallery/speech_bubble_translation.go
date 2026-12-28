@@ -200,10 +200,8 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 				d.clickedTagNote.Set(tag.Label + " · " + tag.Detail)
 			},
 			Actions: func() {
-				look := button.Style{Variant: button.Quiet, Size: button.Small}
 				button.CopyButton(liveGallery("bubbleCopy"), userText, button.CopyButtonOptions{
-					Style:       look,
-					ExpandLabel: true,
+					Style: button.Style{Variant: button.Quiet, Size: button.Small}, ExpandLabel: true,
 				}).Key("translation-user-copy")
 				speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
 					ShowingOriginal:     d.userOriginal.Get,
@@ -228,14 +226,15 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 			Detail:            thinkingBody("thinkingDemoReadyOrigBody", "thinkingDemoReadyTransBody"),
 		}).Key("translation-demo-thinking-card")
 
-		// Assistant reply paired with RoundMetrics and hover-expanding turn actions.
+		// Assistant reply paired with RoundMetrics and turn actions.
 		activeReply := func() string {
 			if d.replyView.Get() == sessioncanvas.TranslationViewOriginal {
 				return replyOrig()
 			}
 			return replyTrans()
 		}
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+		reply := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl))
+		reply.Children(func() {
 			sessioncanvas.Reply(nil, replyOrig, sessioncanvas.ReplyOptions{
 				Flow:                    &d.replyFlow,
 				TranslatedSource:        replyTrans,
@@ -250,10 +249,12 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 				func() working.MetricsSnapshot { return d.roundSnapshot(c.Locale()) },
 				func() working.MetricsRef { return translationDemoRoundRef },
 				working.MetricsOptions{
+					// Keep the conversation summary stable. The details panel
+					// retains the full snapshot, including speed and cache hit.
+					IDs: []string{working.MetricIDModel, working.MetricIDThinking, working.MetricIDElapsed, working.MetricIDTotal},
 					Actions: func() {
 						button.CopyButton(liveText(roundMetricsCopy, "ActionCopy"), activeReply, button.CopyButtonOptions{
-							Style:       look,
-							ExpandLabel: true,
+							Style: look, ExpandLabel: true,
 						}).Key("translation-reply-copy")
 						button.ExpandingIconButton(liveText(roundMetricsCopy, "ActionFork"), icons.GitFork(), look).Key("translation-reply-fork").OnClick(func() {
 							d.forkCount.Set(d.forkCount.Peek() + 1)

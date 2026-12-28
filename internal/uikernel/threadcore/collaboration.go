@@ -124,6 +124,39 @@ type CollabStatusSummary struct {
 	QueuePaused bool
 }
 
+// CollabAlertGroup keeps a bounded, comparable snapshot independent of planner
+// scratch. Count includes monitored descendants beyond the displayed names.
+type CollabAlertGroup struct {
+	Count   int
+	Sources [2]CollabKey
+	Titles  [2]string
+}
+
+func (g *CollabAlertGroup) add(e *CollabEntry) {
+	if g.Count < len(g.Sources) {
+		g.Sources[g.Count] = e.Key
+		g.Titles[g.Count] = CollabDisplayTitle(e.Meta.Title, e.Meta.ID)
+	}
+	g.Count++
+}
+
+// CollabAlerts separates the three independent reasons to inspect a branch.
+type CollabAlerts struct {
+	Waiting, Errors, Paused CollabAlertGroup
+}
+
+func (a *CollabAlerts) add(e *CollabEntry) {
+	switch e.Meta.Tone {
+	case SessionToneWaiting:
+		a.Waiting.add(e)
+	case SessionToneError:
+		a.Errors.add(e)
+	}
+	if e.Meta.QueuePaused {
+		a.Paused.add(e)
+	}
+}
+
 // CollabTreeNode represents one Layer-2 or Layer-3 node in the collaboration
 // lineage tree.
 type CollabTreeNode struct {
@@ -133,6 +166,7 @@ type CollabTreeNode struct {
 	HiddenDescendants int
 	OwnStatus         CollabStatusSummary
 	BubbledStatus     CollabStatusSummary
+	Alerts            CollabAlerts
 }
 
 // CollabPlan holds the partitioned, 3-layer-capped lineage plan produced by
