@@ -86,28 +86,47 @@ func FieldString(field *string, changed ...func()) *ui.Signal[string] {
 // BindBool binds a boolean signal to a retained field and syncs external
 // mutations published via Refresh back into the signal.
 func (p *Updates) BindBool(field *bool, changed ...func()) *ui.Signal[bool] {
-	value := FieldBool(field, changed...)
-	if p != nil {
-		readers.WatchUint64(func() uint64 { return p.Changes() }, func(_, _ uint64) {
-			if value.Peek() != *field {
-				value.Set(*field)
-			}
-		})
-	}
-	return value
+	return bindField(p, field, changed)
 }
 
 // BindString binds a string signal to a retained field and syncs external
 // mutations published via Refresh back into the signal.
 func (p *Updates) BindString(field *string, changed ...func()) *ui.Signal[string] {
-	value := FieldString(field, changed...)
-	if p != nil {
-		readers.WatchUint64(func() uint64 { return p.Changes() }, func(_, _ uint64) {
-			if value.Peek() != *field {
-				value.Set(*field)
+	return bindField(p, field, changed)
+}
+
+// Resolve both sides in one watch so queue order cannot overwrite a host
+// edit. A refresh of other fields must still allow the control to commit.
+func bindField[T bool | string](p *Updates, field *T, changed []func()) *ui.Signal[T] {
+	last := *field
+	value := ui.NewSignal(last)
+	var revision, published uint64
+	var next T
+	readers.Watch(func() bool {
+		next = value.Get()
+		if p != nil {
+			revision = p.Changes()
+		}
+		return next == last && revision == published
+	}, func() {
+		refreshed := revision != published
+		published = revision
+		if refreshed && *field != last {
+			last = *field
+			if next != last {
+				value.Set(last)
 			}
-		})
-	}
+			return
+		}
+		last = next
+		if *field == next {
+			return
+		}
+		*field = next
+		for _, notify := range changed {
+			notify()
+		}
+	})
 	return value
 }
 

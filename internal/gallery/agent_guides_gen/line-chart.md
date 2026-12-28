@@ -32,8 +32,8 @@ Interactive trend line visualization with multi-series legends, nearest-X pointe
 - `LineChartSnapshot` requires unique non-empty `ID`s, strictly increasing finite `LineChartPoint.X` values, finite X span, and one `float64` per point per series (`math.NaN()` creates a gap, never zero).
 - Magnitudes above `math.MaxFloat64 / 8` and infinities are rejected by `LineChartState.Replace` to preserve headroom for padded Y domains and round ticks.
 - With `chart.CurveMonotone`, reordered points can cross during a transition. The tangent flattens at a reversal in X.
-- Hiding series via legend toggles preserves the axis Y domain of the full supplied dataset so toggling series never rescales the plot unexpectedly.
-- `LineChartOptions.OnInspect` fires when the inspected point ID changes (empty string clears); `LineChartOptions.OnActivate` fires distinctly on primary click or `Enter` on the inspected point.
+- Hiding series in the legend keeps the full Y domain. The X axis runs left to right in every locale. Readout rows follow the host text direction.
+- `LineChartOptions.OnInspect` reports point changes (empty string clears). A primary click or `Enter` on the inspected point calls `LineChartOptions.OnActivate` once. Without inspection, the host can handle `Enter`.
 - Setting `LineChartOptions.Loading` or `LineChartOptions.Error` keeps existing observations readable; `theme.WithReducedMotion` (alongside system reduced motion) snaps geometry transitions immediately.
 
 ## Related & Next Hop

@@ -81,7 +81,7 @@ func FuzzGutterAndPaneLayout(f *testing.F) {
 	f.Add(float32(1e6), float32(1e6), float32(7.5), float32(99), 0, 5, false, true, true, []byte{0, 0, 0, 5})
 
 	f.Fuzz(func(t *testing.T, totalW, stageH, charW, splitPct float32, oldLines, newLines int, unified, classic, wrap bool, raw []byte) {
-		gw := GutterWidth(charW, oldLines, newLines, false)
+		gw := (GutterMarks{}).Width(charW, 0, oldLines, newLines, false)
 		if math.IsNaN(float64(gw)) || math.IsInf(float64(gw), 0) || gw < 0 {
 			t.Fatalf("invalid GutterWidth: %v", gw)
 		}

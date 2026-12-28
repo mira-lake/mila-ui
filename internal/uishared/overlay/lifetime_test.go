@@ -301,3 +301,71 @@ func TestScopeRegistryPrunesShortLivedKeys(t *testing.T) {
 		t.Fatalf("registry retained %d keys with only one persistent scope", count)
 	}
 }
+
+func TestOwnerTracksRepeatedDirectionChanges(t *testing.T) {
+	ui.TakeTurn(t)
+	var parent, child ui.Element
+	tt := ui.NewTester(func() {
+		parent = ui.Box().Direction(ui.LeftToRight)
+		parent.Children(func() {
+			Owner(nil, func(ui.Element) { child = ui.Box().Style(s.Position(s.Absolute), s.InsetStart(10), s.Size(20)) })
+		})
+	}, 200, 80)
+	defer tt.Close()
+	for _, dir := range []ui.Direction{ui.RightToLeft, ui.LeftToRight, ui.RightToLeft} {
+		parent.Direction(dir)
+		tt.Frame()
+		if x := child.Bounds().X; (x > 100) != (dir == ui.RightToLeft) {
+			t.Fatalf("direction %v: x=%v", dir, x)
+		}
+	}
+}
+
+func BenchmarkOwnerMount(b *testing.B) {
+	ui.TakeTurn(b)
+	show := ui.NewSignal(false)
+	tt := ui.NewTester(func() { ui.Show(show, func() { Owner(nil) }) }, 100, 80)
+	defer tt.Close()
+	for b.Loop() {
+		show.Set(true)
+		ui.Flush()
+		show.Set(false)
+		ui.Flush()
+	}
+}
+
+func TestSubmenuSlotLifetime(t *testing.T) {
+	ui.TakeTurn(t)
+	lead := ui.NewSignal(true)
+	check := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		trigger := ui.Button("menu")
+		ui.Show(lead, func() { SubmenuSourceFor[int](trigger) })
+		slot := SubmenuSourceFor[int](trigger)
+		ui.Show(check, func() {
+			if SubmenuSourceFor[int](trigger) != slot {
+				t.Error("lost slot while second owner was alive")
+			}
+		})
+	}, 180, 80)
+	lead.Set(false)
+	tt.Frame()
+	check.Set(true)
+	tt.Frame()
+	tt.Close()
+}
+
+func TestTemporarySubmenuSlot(t *testing.T) {
+	ui.TakeTurn(t)
+	tt := ui.NewTester(func() {
+		trigger := ui.Button("menu")
+		ui.Current().Post(func() {
+			before := submenuWindowCount()
+			WithSubmenuSource[int](trigger, nil, func() {})
+			if submenuWindowCount() != before {
+				t.Error("temporary submenu slot outlived callback")
+			}
+		})
+	}, 180, 80)
+	defer tt.Close()
+}

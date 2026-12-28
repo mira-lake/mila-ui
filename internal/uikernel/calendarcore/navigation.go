@@ -352,8 +352,44 @@ func MoveDay(origin, target time.Time, mode Mode, val Value, cons Constraints, f
 		}
 		return Civil(resolved), true
 	}
+	var startSerial, maxDelta int64
+	hasRangeUpper := false
+	if mode == ModeRange && HasActiveRangeStart(val, cons) {
+		start := Civil(val.Start)
+		if cons.MaxDays > 0 || cons.DisabledDate != nil {
+			maxSpan := MaxPredicateRangeDays
+			if cons.MaxDays > 0 && (cons.DisabledDate == nil || cons.MaxDays < maxSpan) {
+				maxSpan = cons.MaxDays
+			}
+			startSerial = CivilSerial(start)
+			maxDelta = int64(maxSpan - 1)
+			hasRangeUpper = true
+		}
+	}
+	hasMin := !cons.Min.IsZero()
+	minNum := DateNumber(cons.Min)
+	hasMax := !cons.Max.IsZero()
+	maxNum := DateNumber(cons.Max)
 	loc := d.Location()
 	for range MaxNavSearchDays {
+		if !d.IsZero() {
+			dn := DateNumber(d)
+			if direction < 0 && hasMin && dn < minNum {
+				return time.Time{}, false
+			}
+			if direction > 0 && hasMax && dn > maxNum {
+				return time.Time{}, false
+			}
+		}
+		if hasRangeUpper {
+			ds := CivilSerial(d)
+			if direction > 0 && ds > startSerial && ds-startSerial > maxDelta {
+				return time.Time{}, false
+			}
+			if direction < 0 && ds < startSerial && startSerial-ds > maxDelta {
+				return time.Time{}, false
+			}
+		}
 		if AllowsDay(mode, val, cons, first, d) {
 			return Civil(d), true
 		}

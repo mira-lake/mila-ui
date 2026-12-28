@@ -220,19 +220,33 @@ func ReelBounds(today time.Time, layout ReelLayout, cons Constraints) (minDay, m
 
 // DayAllowed reports whether d lies within [minDay, maxDay] and satisfies cons.
 func DayAllowed(d, minDay, maxDay time.Time, cons Constraints) bool {
+	if d.IsZero() {
+		return false
+	}
 	dn := DateNumber(d)
 	if dn < DateNumber(minDay) || dn > DateNumber(maxDay) {
 		return false
 	}
+	if (!cons.Min.IsZero() && dn < DateNumber(cons.Min)) || (!cons.Max.IsZero() && dn > DateNumber(cons.Max)) {
+		return false
+	}
+	if cons.DisabledDate == nil && dn != 10101 {
+		return true
+	}
 	return cons.Allows(Civil(d))
 }
 
-// ClampMomentToValidDay clamps candidate's civil date into [minDay, maxDay]
+// clampMomentToValidDay clamps candidate's civil date into [minDay, maxDay]
 // and searches outward symmetrically within MaxReelDateSearchDays for the
 // nearest allowed day, preserving candidate's hour, minute, location, and exact
 // fall-back offset when unchanged. Any returned moment with ok=true satisfies
 // DayAllowed under [minDay, maxDay] and cons.
-func ClampMomentToValidDay(candidate, minDay, maxDay time.Time, cons Constraints) (time.Time, bool) {
+func clampMomentToValidDay(candidate, minDay, maxDay time.Time, cons Constraints, step int) (time.Time, bool) {
+	if step > 0 {
+		step = NormalizeMinuteStep(step)
+	} else {
+		step = 1
+	}
 	loc := candidate.Location()
 	hr, mn := candidate.Hour(), candidate.Minute()
 	d := Civil(candidate)
@@ -249,7 +263,7 @@ func ClampMomentToValidDay(candidate, minDay, maxDay time.Time, cons Constraints
 		if SameDate(day, candidate) && day.Location() == loc {
 			return candidate, true
 		}
-		cand, ok := momentOnCivilDay(day, hr, mn, 1, loc)
+		cand, ok := momentOnCivilDay(day, hr, mn, step, loc)
 		if !ok || !DayAllowed(cand, minDay, maxDay, cons) {
 			return time.Time{}, false
 		}
@@ -271,7 +285,7 @@ func ClampMomentToValidDay(candidate, minDay, maxDay time.Time, cons Constraints
 			}
 		}
 	}
-	if cand, ok := momentOnCivilDay(d, hr, mn, 1, loc); ok {
+	if cand, ok := momentOnCivilDay(d, hr, mn, step, loc); ok {
 		return cand, false
 	}
 	return time.Date(d.Year(), d.Month(), d.Day(), hr, mn, 0, 0, loc), false

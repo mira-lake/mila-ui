@@ -90,7 +90,9 @@ moving the plot under it leaves keyboard inspection in place. Escape clears an
 active inspection and is available to the host when there is no selected point.
 When input changes the inspection, `OnInspect` receives the selected ID or
 an empty string if the selection cleared. Click and Enter call `OnActivate`
-with the original point ID. Space leaves the point as a readout.
+with the original point ID. Holding Enter activates once. With no point under
+inspection, Enter passes to the host. Space leaves the point as a readout.
+The horizontal axis runs left to right in every locale. Readout rows follow the host text direction.
 Keyboard focus shows the navigation hint. The shared readout wraps rows on
 narrow plots and scrolls vertically when needed. The plot’s accessible value
 includes the full readings and, in stacked modes, the total.

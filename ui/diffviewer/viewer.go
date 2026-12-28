@@ -72,16 +72,23 @@ type panes struct {
 
 type viewInput struct {
 	panes
-	revision                                                                 uint64
-	editable, wrap, noNumbers, expanded, fit, noBackground, ignoreWhitespace bool
-	sideMinBits                                                              uint32
-	fontFamily                                                               string
-	indicators                                                               editor.DiffIndicators
+	revision                                                       uint64
+	editable, original, connectors                                 bool
+	wrap, noNumbers, expanded, fit, noBackground, ignoreWhitespace bool
+	sideMinBits                                                    uint32
+	fontFamily                                                     string
+	indicators                                                     editor.DiffIndicators
+}
+
+// A writable original changes how the native comparison treats trailing
+// newlines and whether the empty file has a line of its own.
+func (v viewInput) comparesEditable() bool {
+	return v.editable || v.original && v.layout == editor.DiffSplit
 }
 
 type viewConfig struct {
 	viewInput
-	gen, paneGen uint64
+	gen, paneGen, layoutGen uint64
 }
 
 func sameViewConfig(a, b *viewConfig) bool {
@@ -105,7 +112,8 @@ type viewer struct {
 	o              Options
 	preview        *readOnlyPreview
 	root, stage    ui.Element
-	notes          ui.Element
+	notes, input   ui.Element
+	patchLine      *ui.Signal[int]
 	tokens         ui.Reader[*theme.Tokens]
 	dis            *disabledTracker
 	avail          *overlay.AvailabilityGate
@@ -155,6 +163,8 @@ func (v *viewer) snapshot() viewConfig {
 			panes:            panes{d.Old, d.New, layout},
 			revision:         rev,
 			editable:         editable,
+			original:         d.EditableOriginal,
+			connectors:       d.Connectors,
 			wrap:             d.Wrap,
 			noNumbers:        d.NoLineNumbers,
 			expanded:         d.ExpandUnchanged,
@@ -185,6 +195,7 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 	}
 	prev := v.config.Peek()
 	if prev.old != next.old || prev.new != next.new {
+		v.patchLine.Set(0)
 		v.stats.Reset()
 		v.splitWord.Reset()
 		v.scope = diffviewercore.ScopeHintCache{}
@@ -199,7 +210,7 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 			d.SetSelectedLines(editor.DiffLineRange{}, false)
 			d.SetScrollY(0)
 		}
-	} else if prev.old != nil && (prev.ignoreWhitespace != next.ignoreWhitespace || prev.editable != next.editable) {
+	} else if prev.old != nil && (prev.ignoreWhitespace != next.ignoreWhitespace || prev.comparesEditable() != next.comparesEditable()) {
 		v.splitWord.Reset()
 		v.scope.Reset()
 	}
@@ -209,6 +220,10 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 	v.cfgGen++
 	next.gen = v.cfgGen
 	next.paneGen = v.paneGen
+	next.layoutGen = prev.layoutGen
+	if refresh {
+		next.layoutGen = next.gen
+	}
 	v.config.Set(&next)
 	if prev.old != nil && refresh {
 		d.Refresh()
@@ -223,7 +238,7 @@ func (v *viewer) observe() observation {
 	return observation{
 		old: d.Old, new: d.New,
 		oldVersion: d.Old.Version(), newVersion: d.New.Version(),
-		comparing: comparing, editable: cfg.editable,
+		comparing: comparing, editable: cfg.comparesEditable(),
 		empty:            d.Old.Len() == 0 && d.New.Len() == 0 && !comparing,
 		ignoreWhitespace: d.IgnoreWhitespace,
 	}
@@ -261,6 +276,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 		config:    ui.NewSignalFunc(&viewConfig{}, sameViewConfig),
 		changes:   ui.NewSignal(uint64(0)),
 		expansion: ui.NewSignal(uint64(0)),
+		patchLine: ui.NewSignal(0).OwnedWrite(),
 		nav:       ui.NewSignalFunc(&diffviewercore.HunkNav{}, sameHunkNav),
 	}
 	v.root = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
@@ -268,6 +284,8 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 	v.panels.init()
 	v.tokens = paintutil.ObserveTheme(v.root)
 	v.dis = trackDisabled(v.root)
+	indicator, _ := paintutil.PassiveCanvas(v.root, paintutil.WatchDisabledStyle)
+	disabledSize := indicator.Size()
 	v.root.OnKey(func(k ui.KeyEvent) bool {
 		v.checkComposition()
 		if k.Key != ui.KeyEscape || k.Mods != 0 || !v.live() || v.composing || d.DraggingLines() || d.BarOpen() {
@@ -369,20 +387,26 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 							readers.Untrack(func() {
 								input.Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
 									if v.config.Get().fit {
+										if v.observed.Get().empty {
+											return s.MinHeight(v.height())
+										}
 										return s.Attr{}
 									}
 									return s.Of(s.Height(s.Fill), s.MinHeight(0), s.Shrink(1))
 								}))
-								v.bindPanels(input)
+								v.input = input
+								v.bindPanels(input, disabledSize)
 								v.paintGutter(input)
 								if d.Layout == editor.DiffSplit {
-									v.guardGrip(input, &auxiliary)
-									v.fileNotes(input)
+									grip := v.guardGrip(input, &auxiliary)
+									v.fileNotes(input, grip)
 								}
 							})
 						})
 					})
-					ui.Show(func() bool { return v.observed.Get().empty }, func() { v.empty() })
+					ui.Show(func() bool {
+						return v.observed.Get().empty && len(v.panels.line.Get()) == 0 && (len(v.panels.find.Get()) == 0 || v.panels.findInset.Get() > 0)
+					}, func() { v.empty() })
 					v.hunkBar()
 				})
 				v.mountEditAnchor()

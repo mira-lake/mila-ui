@@ -152,3 +152,33 @@ func TestColorPickerSwatchCompetingPressHijackBlockedAndKeyboardWorks(t *testing
 		t.Fatalf("keyboard Enter after competing press did not select blue swatch: got %v", col.Peek())
 	}
 }
+
+func TestColorPickerScrolledSwatchesRemainVisibleDuringExit(t *testing.T) {
+	st := colorpicker.NewState(false, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#2F6BFF"))
+	palette := make([]s.Color, 256)
+	for i := range palette {
+		palette[i] = s.RGB(255, 0, 0)
+	}
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			colorpicker.ColorPicker(st, col, colorpicker.Options{Label: prop.Str("Accent"), Swatches: func() []s.Color { return palette }})
+		})
+	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	// The first visible row is partially clipped at the intermediate offset.
+	for _, dy := range []float32{301, 100000} {
+		st.SetOpen(true)
+		tt.Advance(time.Second)
+		panel := pickerPart(t, tt, ui.RolePopup, "Accent").Bounds
+		tt.Scroll(panel.Center(), 0, dy)
+		tt.Advance(time.Second)
+		st.SetOpen(false)
+		tt.Frame()
+		px := tt.Image().RGBAAt(int(panel.X)+24, int(panel.Y)+8)
+		if int(px.R)-int(px.B) < 100 {
+			t.Errorf("scroll %v: top swatch missing during exit, pixel %v", dy, px)
+		}
+		tt.Advance(time.Second)
+	}
+}

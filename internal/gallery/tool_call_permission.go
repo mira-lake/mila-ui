@@ -49,6 +49,10 @@ func (r *commandApprovalReplay) render(width float32, m inventoryMaterial, origi
 }
 
 func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial, original *sessionRowState, allowReplay bool, prefs *toolCallIconSettings) {
+	r.requestCard(width, m, original, allowReplay, prefs, nil)
+}
+
+func (r *commandApprovalReplay) requestCard(width float32, m inventoryMaterial, original *sessionRowState, allowReplay bool, prefs *toolCallIconSettings, approvedLabel prop.Text) ui.Element {
 	c := ui.Current()
 	row := original
 	status := r.status()
@@ -68,6 +72,10 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 		o := toolcall.Options{
 			NameWidth: width, Name: prop.Str(galleryText(locale, "callHeadPermissionName")), Icon: icons.Shield(), BusyIconAccent: prefs.readBusyAccent,
 			Summary: prop.Str(m.headerSummary(locale)), Status: prop.Str(galleryText(locale, statusKey)), CompactStatus: prop.Str(toolCallCompactStatus(locale, statusKey)),
+		}
+		if approvedLabel != nil && outcome == "approved" {
+			// Keep the scope of a one-time grant even on a compact card.
+			o.Status, o.CompactStatus = approvedLabel, approvedLabel
 		}
 		applyToolCallOutcome(&o, outcome)
 		return o
@@ -108,7 +116,7 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 			})
 		})
 	}
-	prefs.mountToolCall("interaction", open, o)
+	return prefs.mountToolCall("interaction", open, o)
 }
 
 func (r *commandApprovalReplay) renderExecution(width float32, m inventoryMaterial, prefs *toolCallIconSettings) {

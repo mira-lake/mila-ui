@@ -88,6 +88,7 @@ type State struct {
 	core       filtercore.State
 	dismissGen uint64
 	env        *filterEnv
+	open       *ui.Signal[bool]
 }
 
 // Dismiss closes any open filter menu, returns focus to the add trigger when
@@ -104,16 +105,24 @@ func (s *State) Dismiss() {
 }
 
 // Open reports whether the filter menu owned by this State is currently open.
-// When called inside a reactive scope on a mounted State, Open tracks menu
-// open/close transitions reactively.
+// Reactive readers follow transitions across editor mounts.
 func (s *State) Open() bool {
 	if s == nil {
 		return false
 	}
-	if s.env != nil && s.env.openSig != nil {
-		return s.env.openSig.Get()
+	open := s.openSignal().Get()
+	// A handler may read before the menu watcher publishes this batch.
+	if s.env != nil {
+		return s.env.openSig.Peek()
 	}
-	return s.core.Open
+	return open
+}
+
+func (s *State) openSignal() *ui.Signal[bool] {
+	if s.open == nil {
+		s.open = ui.NewSignal(false).OwnedWrite()
+	}
+	return s.open
 }
 
 type fieldCatalog []Field

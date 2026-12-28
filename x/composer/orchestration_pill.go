@@ -2,12 +2,14 @@ package composer
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -62,6 +64,23 @@ func (a orchBlockAccess) canReorder() bool {
 	return !a.checkedOut && !a.silentBatch && !a.callback
 }
 
+// An attachment-only first message still identifies the pending turn.
+func orchPillTitle(block composercore.TurnBlock, limit int) string {
+	if len(block.Messages) > 0 {
+		msg := block.Messages[0]
+		if len(msg.Attachments) > 0 && strings.TrimSpace(msg.Text) == "" {
+			if limit == 0 {
+				limit = 32
+			}
+			if name := firstLinePreview(msg.Attachments[0].Name, limit); name != "" {
+				return name
+			}
+			return i18n.Text("composerDraftAttachmentOnly", map[string]any{"count": len(msg.Attachments)})
+		}
+	}
+	return block.ShortLabel(limit)
+}
+
 func renderOrchBlockPill(
 	state *State,
 	o resolvedOptions,
@@ -91,7 +110,7 @@ func renderOrchBlockPill(
 	activeHint := ui.NewSignal(&orchActionHint{})
 
 	pill := ui.Row().Style(s.Width(pillW), s.Height(orchPillHeight), s.Padding(0, orchPillInset), s.Radius(tok.Radius.Control), s.Align(s.Center), s.NoShrink(true)).Role(ui.RoleGroup)
-	short := blk.ShortLabel(24)
+	short := orchPillTitle(blk, 24)
 	switch {
 	case isBarrier:
 		pill.Label(orchBarrierLabel(blk.Label))
@@ -146,7 +165,7 @@ func renderOrchBlockPill(
 	type pillColors struct{ base, edge, hover, hoverEdge, text s.Color }
 	colors := readers.MemoFunc(func() *pillColors {
 		tok := *tokens.Get()
-		// Restrained neutral foundation palette: prefixes (+2, ⚡ /compact) carry
+		// Restrained neutral foundation palette: prefixes and counts carry
 		// structural meaning without noisy permanent blue/yellow background washes.
 		baseBg, baseBorder, textCol := tok.Surface.Raised, tok.Border.Subtle, tok.Text.Primary
 		if access.checkedOut {
@@ -198,14 +217,10 @@ func renderOrchBlockPill(
 		face := colors.Get()
 		v := hoverT.Get()
 		bg, edge := face.base.Mix(face.hover, v), face.edge.Mix(face.hoverEdge, v)
-		if d.lifted {
-			if d.pressID == blk.ID {
-				edge = tok.Selection.Border
-			} else if d.mergeTarget == blk.ID {
-				bg, edge = tok.Selection.Surface, tok.Selection.Border
-				if !d.mergeAllowed {
-					bg, edge = tok.Status.Danger.Surface, tok.Status.Danger.Border
-				}
+		if d.lifted && d.drop.kind == orchMerge && d.drop.slot == blockIdx {
+			bg, edge = tok.Selection.Surface, tok.Selection.Border
+			if d.drop.reject != "" {
+				bg, edge = tok.Status.Danger.Surface, tok.Status.Danger.Border
 			}
 		}
 		return s.Of(s.Background(tok.RestingSurface(bg)), s.BorderColor(edge))
@@ -222,7 +237,7 @@ func renderOrchBlockPill(
 				stackEdge := tok.Border.Subtle
 				if access.checkedOut {
 					stackEdge = tok.Selection.Border
-				} else if access.callback && d.lifted && d.mergeTarget == blk.ID {
+				} else if access.callback && d.lifted && d.drop.kind == orchMerge && d.drop.slot == blockIdx {
 					stackEdge = tok.Status.Info.Border
 				}
 				paintOrchMergedStack(p, r, tok.Surface.Base, stackEdge, tok.Radius.Control, tok.Traits.StrokeElevation, dir.Peek() == ui.RightToLeft)
@@ -238,15 +253,20 @@ func renderOrchBlockPill(
 		// Only the content glides. The pill and its native action hit targets
 		// take their new slot immediately, including during rapid deletion.
 
-		if settle != nil {
-			content.Style(s.Dynamic(func() s.Attr {
-				dx := 6 * settle.Get()
-				if dir.Get() == ui.RightToLeft {
-					dx = -dx
-				}
-				return s.Of(s.Pose(s.Transform{X: dx}), s.Opacity(1-.55*settle.Get()))
-			}))
-		}
+		content.Style(s.Dynamic(func() s.Attr {
+			d.changes.Get()
+			if d.lifted && d.source == blockIdx {
+				return s.Opacity(0)
+			}
+			if settle == nil {
+				return s.Attr{}
+			}
+			dx := 6 * settle.Get()
+			if dir.Get() == ui.RightToLeft {
+				dx = -dx
+			}
+			return s.Of(s.Pose(s.Transform{X: dx}), s.Opacity(1-.55*settle.Get()))
+		}))
 		if canAct {
 			ui.Show(hovered, func() {
 				ui.OnCleanup(func() { activeHint.Set(&orchActionHint{}) })
@@ -436,7 +456,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 			label := orchLabel(blk.ShortLabel(0), "composerOrchCallbackBadge")
 			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 			if len(blk.Messages) > 1 {
-				tag.Tag(fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
+				tag.Tag(composerText("composerOrchMsgCount", map[string]any{"count": len(blk.Messages)}), tag.Options{
 					Tone:       func() tag.Tone { return tag.Processing },
 					Size:       tag.Micro,
 					Borderless: true,
@@ -457,7 +477,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 				number()
 			}
 
-			label := blk.ShortLabel(0)
+			label := orchPillTitle(blk, 0)
 			if label == "" {
 				label = "…"
 			}
@@ -468,14 +488,11 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 				muted, micro := tok.Text.Muted, tok.Typography.Micro
 				ui.Show(showDetails, func() {
 					if attCount > 0 {
-						ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
-							ui.Icon(icons.Paperclip()).Style(s.Width(10), s.Height(10), s.TextColor(muted)).AccessHidden(true)
-							ui.Textf("%d", attCount).Style(s.FontSize(micro), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(muted), s.SingleLine(true))
-						})
+						renderOrchAttachmentCount(muted, micro, attCount)
 					}
 
 					if messages > 1 {
-						tag.Tag(fmt.Sprintf("+%d", messages), tag.Options{
+						tag.Tag(composerText("composerOrchMsgCount", map[string]any{"count": messages}), tag.Options{
 							Tone:       func() tag.Tone { return tag.Neutral },
 							Size:       tag.Micro,
 							Borderless: true,
@@ -577,4 +594,11 @@ func blockAttachmentCount(blk composercore.TurnBlock) int {
 		n += len(m.Attachments)
 	}
 	return n
+}
+
+func renderOrchAttachmentCount(muted s.Color, micro float32, attCount int) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
+		ui.Icon(icons.Paperclip()).Style(s.Width(10), s.Height(10), s.TextColor(muted)).AccessHidden(true)
+		ui.Textf("%d", attCount).Style(s.FontSize(micro), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(muted), s.SingleLine(true))
+	})
 }

@@ -61,6 +61,7 @@ type collabPlanSnap struct {
 }
 
 type collabFilterSnap struct {
+	query         string
 	base          *collabPlanSnap
 	filtered      threadcore.CollabPlan
 	locale        string
@@ -155,13 +156,14 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 		}
 	})
 
+	normalizedQuery := ui.NewMemo(func() string { return threadcore.NormalizeQuery(query.Get()) })
 	filterSnap := ui.NewMemo(func() *collabFilterSnap {
 		base := planSnap.Get()
-		q := query.Get()
+		q := normalizedQuery.Get()
 		activeFilter := filterSig.Get()
 		locale := i18n.ResolveLocaleIn(c)
 		filtered, searching := state.planner.Filter(base.plan, q)
-		syncCollabSearchDisclosures(c, state, searching, q)
+		syncCollabSearchDisclosures(locale, state, searching, q)
 		mode := 0
 		showCompleted := len(filtered.Completed) > 0 && (activeFilter == CollabFilterAll || searching)
 		switch {
@@ -174,6 +176,7 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 		}
 		return &collabFilterSnap{
 			base:          base,
+			query:         q,
 			filtered:      filtered,
 			locale:        locale,
 			searching:     searching,
@@ -311,12 +314,12 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 	})
 }
 
-func syncCollabSearchDisclosures(c *ui.Context, state *CollaborationState, searching bool, query string) {
+func syncCollabSearchDisclosures(locale string, state *CollaborationState, searching bool, query string) {
 	if !searching {
 		state.clearSearchDisclosures()
 		return
 	}
-	key := threadcore.EncodeCompositeKey(i18n.ResolveLocaleIn(c), threadcore.NormalizeQuery(query))
+	key := threadcore.EncodeCompositeKey(locale, query)
 	if state.filterKey != key {
 		state.filterKey = key
 		state.filterExpanded = make(map[string]*bool)
@@ -529,8 +532,9 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 			for groupIndex, group := range st.childGroups {
 				open := group.open
 				index := rows.reserve(1 + group.slots)
-				expanded := ui.NewSignal(open != nil && *open)
+				var expanded *ui.Signal[bool]
 				if open != nil {
+					expanded = ui.NewSignal(*open)
 					readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
 						if expanded.Peek() != *open {
 							expanded.Set(*open)

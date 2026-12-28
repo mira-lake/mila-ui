@@ -114,7 +114,14 @@ from the trigger's current viewport position. Explicit layouts include
 `LayoutFanUp` / `LayoutFanDown` / `LayoutFanLeft` / `LayoutFanRight`,
 `LayoutCornerTopLeft` / `LayoutCornerTopRight` / `LayoutCornerBottomLeft` /
 `LayoutCornerBottomRight`, and `LayoutLineUp` / `LayoutLineDown` /
-`LayoutLineLeft` / `LayoutLineRight`.
+`LayoutLineLeft` / `LayoutLineRight`. The floating close button stays centered
+on the trigger when a parent scales or translates it.
+
+In a narrow viewport, the cluster can stagger actions along opposite edges
+when a single row or column runs out of room. On long strips, placement
+starts at the edge nearer the trigger and favors the expansion direction
+when the trigger is centered. Only actions that fit clear of
+the trigger and one another are available.
 
 ### Sizes and `Orbit`
 
@@ -133,7 +140,10 @@ without a click-blocking backdrop. Leaving the trigger and item corridor
 starts a short grace period before the cluster calls `open.Set(false)`.
 An explicit click or keyboard toggle clears hover mode. Outside clicks then
 dismiss the cluster. Closing it explicitly suppresses hover reopening until
-the pointer leaves the trigger.
+the pointer leaves the trigger. During expansion a pointer press can activate
+an item only where its visible circle overlaps its final button and its glyph
+has started to appear. A press on empty space stays outside the item even
+if the circle arrives before release.
 
 ### Appearance
 
@@ -147,22 +157,24 @@ ASCII letter or digit after trimming whitespace, folding letters to uppercase
 for both key binding and badge text. Only the first enabled item
 claiming a key receives the binding and badge. Shortcuts are active while
 expanded and yield to text entry. Keyboard navigation skips disabled items.
-When a vertical stack expands upward (`LayoutLineUp`), `Up` and `Down` follow
-visual order (`Up` moves to the item visually above; `Down` moves to the item
-visually below). `Active` highlights toggled items. Assistive technology treats an item with
+In straight lines the arrow keys along the line follow visual order, including
+when the layout flips near a window edge. `Active` highlights toggled items.
+Assistive technology treats an item with
 `KeepOpen` or `Active` as a checkable menu item. Only `Active` sets its checked state.
 `Status` (`StatusSuccess`, `StatusInfo`,
 `StatusWarning`, `StatusDanger`) with optional `Pulse` renders a semantic rim
-indicator. `Danger` applies destructive styling.
+indicator at the lower trailing edge, clear of the shortcut badge. Unknown
+status values draw no indicator and request no pulse frames.
+`Danger` applies destructive styling.
 
 ### Activation order and `KeepOpen`
 
 When an enabled item is activated with
 `KeepOpen: false`, `Cluster` calls `open.Set(false)` first (and queues focus
 return to the trigger), then invokes `Options.OnSelect(item.ID)`, and finally
-invokes `Item.OnAction()`. If a callback synchronously calls `open.Set(true)`,
-the queued focus return is cancelled. Setting `KeepOpen: true` leaves `open`
-unchanged.
+invokes `Item.OnAction()`. If a callback synchronously reopens the cluster or
+moves focus to another control, the cluster cancels the queued focus return.
+Setting `KeepOpen: true` leaves `open` unchanged.
 
 ### Motion and availability
 

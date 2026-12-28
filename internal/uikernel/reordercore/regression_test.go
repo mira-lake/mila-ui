@@ -599,6 +599,121 @@ func TestDirectSourceUnrelatedEventPreservesCanceledPress(t *testing.T) {
 			t.Fatalf("removed item release under !CanReorder did not reset: press=%q canceled=%v", drag.PressID, drag.Canceled)
 		}
 	})
+
+	t.Run("removed-item-unrelated-live-source", func(t *testing.T) {
+		for _, canReorder := range []bool{true, false} {
+			name := "reorderable"
+			if !canReorder {
+				name = "unavailable"
+			}
+			t.Run(name, func(t *testing.T) {
+				idState, drag, step := newDriver()
+				step(true, false, idState.ItemIDs, 0, false, SourceSample{Pressed: true, Dragging: true, DY: 48}, false)
+				if !drag.Dragging() {
+					t.Fatal("drag did not lift")
+				}
+
+				reducedItems := testItems{{ID: "b"}, {ID: "c"}}
+				reducedIDs := []string{"b", "c"}
+				reducedListRect, reducedRowRects := uniformRowRects(len(reducedItems), 40, 6, 8)
+				stepReduced := func(srcIdx int, fromSurface bool, sm SourceSample) DragStepResult {
+					return StepDrag(drag, reducedItems, DragEnv{
+						CanReorder:        canReorder,
+						AllowSurface:      true,
+						DirectSource:      true,
+						SourceIndex:       srcIdx,
+						SourceFromSurface: fromSurface,
+						SourceSample:      sm,
+						TopPad:            6,
+						Gap:               8,
+						ListBounds:        reducedListRect,
+						GestureIDs:        reducedIDs,
+						RowBounds:         func(i int) Rect { return reducedRowRects[i] },
+						PointerY:          func() float32 { return 74 },
+						RootHasPointer:    func() bool { return true },
+					})
+				}
+
+				// Unrelated live row events while active item "a" is absent must cancel, never reset.
+				res := stepReduced(0, false, SourceSample{Ended: true})
+				if drag.PressID != "a" || !drag.Canceled || drag.Lifted || !res.ClearTrackedScroll {
+					t.Fatalf("live unrelated release reset removed press: press=%q canceled=%v lifted=%v res=%+v",
+						drag.PressID, drag.Canceled, drag.Lifted, res)
+				}
+				stepReduced(0, false, SourceSample{})
+				stepReduced(0, true, SourceSample{Ended: true})
+				if drag.PressID != "a" || !drag.Canceled {
+					t.Fatalf("subsequent unrelated live events reset removed press: press=%q canceled=%v", drag.PressID, drag.Canceled)
+				}
+
+				// Restoring "a" while still held must not resurrect the canceled drag.
+				step(true, false, idState.ItemIDs, 0, false, SourceSample{Pressed: true, Dragging: true, DY: 48}, false)
+				if drag.Dragging() || !drag.Canceled || drag.PressID != "a" {
+					t.Fatalf("removed drag resurrected after item returned: dragging=%v canceled=%v press=%q",
+						drag.Dragging(), drag.Canceled, drag.PressID)
+				}
+
+				// Releasing the original source resets cleanly.
+				step(true, false, idState.ItemIDs, 0, false, SourceSample{Ended: true}, false)
+				if drag.PressID != "" || drag.Canceled {
+					t.Fatalf("release did not reset: press=%q canceled=%v", drag.PressID, drag.Canceled)
+				}
+			})
+		}
+	})
+
+	t.Run("removed-item-mismatched-surface", func(t *testing.T) {
+		for _, fromSurface := range []bool{false, true} {
+			for _, canReorder := range []bool{true, false} {
+				name := fmt.Sprintf("surface-%v-canReorder-%v", fromSurface, canReorder)
+				t.Run(name, func(t *testing.T) {
+					idState, drag, step := newDriver()
+					step(true, false, idState.ItemIDs, 0, fromSurface, SourceSample{Pressed: true, Dragging: true, DY: 48}, false)
+					if !drag.Dragging() {
+						t.Fatal("drag did not lift")
+					}
+
+					reducedItems := testItems{{ID: "b"}, {ID: "c"}}
+					reducedIDs := []string{"b", "c"}
+					stepReduced := func(srcFromSurface bool, sm SourceSample) DragStepResult {
+						return StepDrag(drag, reducedItems, DragEnv{
+							CanReorder:        canReorder,
+							AllowSurface:      true,
+							DirectSource:      true,
+							SourceIndex:       -1,
+							SourceFromSurface: srcFromSurface,
+							SourceSample:      sm,
+							GestureIDs:        reducedIDs,
+						})
+					}
+
+					// Opposite surface with SourceIndex=-1 must be treated as unrelated, never resetting.
+					res := stepReduced(!fromSurface, SourceSample{Ended: true})
+					if drag.PressID != "a" || !drag.Canceled || drag.Lifted || !res.ClearTrackedScroll {
+						t.Fatalf("mismatched surface release reset removed press: press=%q canceled=%v lifted=%v res=%+v",
+							drag.PressID, drag.Canceled, drag.Lifted, res)
+					}
+					stepReduced(!fromSurface, SourceSample{})
+					if drag.PressID != "a" || !drag.Canceled {
+						t.Fatalf("mismatched surface empty event reset removed press: press=%q canceled=%v", drag.PressID, drag.Canceled)
+					}
+
+					// Restoring "a" while still held on the originating surface must not resurrect.
+					step(true, false, idState.ItemIDs, 0, fromSurface, SourceSample{Pressed: true, Dragging: true, DY: 48}, false)
+					if drag.Dragging() || !drag.Canceled || drag.PressID != "a" {
+						t.Fatalf("mismatched surface allowed drag resurrection: dragging=%v canceled=%v press=%q",
+							drag.Dragging(), drag.Canceled, drag.PressID)
+					}
+
+					// Matching surface release while absent resets cleanly.
+					stepReduced(fromSurface, SourceSample{Ended: true})
+					if drag.PressID != "" || drag.Canceled {
+						t.Fatalf("matching surface release did not reset: press=%q canceled=%v", drag.PressID, drag.Canceled)
+					}
+				})
+			}
+		}
+	})
 }
 
 func TestStepDragAndPreviewIgnoreDeliveredCommit(t *testing.T) {
@@ -1083,6 +1198,94 @@ func TestReusableContainersShrinkAfterHighWaterSpike(t *testing.T) {
 	if drag.Settles != nil {
 		t.Fatal("oversized Settles map was not released by PruneSettles")
 	}
+
+	// DragState.Slots shrinks to nil after high-water spike (> 256) on all
+	// non-commit pointer release paths while retaining capacity on small lists.
+	makeFlatItems := func(n int) (testItems, []string, Rect, []Rect) {
+		its := make(testItems, n)
+		ids := make([]string, n)
+		for i := range n {
+			id := fmt.Sprintf("row-%d", i)
+			its[i] = ItemMeta{ID: id}
+			ids[i] = id
+		}
+		lr, rrs := uniformRowRects(n, 40, 6, 8)
+		return its, ids, lr, rrs
+	}
+
+	smallItems, smallIDs, smallLR, smallRRs := makeFlatItems(8)
+	var slotDrag DragState
+	smallEnv := func(sm SourceSample) DragEnv {
+		return DragEnv{
+			CanReorder:     true,
+			AllowSurface:   true,
+			DirectSource:   true,
+			SourceIndex:    0,
+			SourceSample:   sm,
+			TopPad:         6,
+			Gap:            8,
+			ListBounds:     smallLR,
+			GestureIDs:     smallIDs,
+			RowBounds:      func(i int) Rect { return smallRRs[i] },
+			PointerY:       func() float32 { return 26 },
+			RootHasPointer: func() bool { return true },
+		}
+	}
+	StepDrag(&slotDrag, smallItems, smallEnv(SourceSample{Pressed: true}))
+	StepDrag(&slotDrag, smallItems, smallEnv(SourceSample{Ended: true}))
+	if len(slotDrag.Slots) != 0 || cap(slotDrag.Slots) < len(smallItems) {
+		t.Fatalf("small DragState.Slots lost reusable capacity: len=%d cap=%d", len(slotDrag.Slots), cap(slotDrag.Slots))
+	}
+
+	largeItems, largeIDs, largeLR, largeRRs := makeFlatItems(512)
+	runLargeNonCommit := func(name string, fromSurface, lift, rootHasPtr bool, allowMove func(from, to int) bool, releaseSample SourceSample, releasePtrY float32) {
+		t.Run("slots-"+name, func(t *testing.T) {
+			var d DragState
+			ptrY := float32(26)
+			envFor := func(sm SourceSample, hasPtr bool) DragEnv {
+				return DragEnv{
+					CanReorder:        true,
+					AllowSurface:      true,
+					DirectSource:      true,
+					SourceIndex:       0,
+					SourceFromSurface: fromSurface,
+					SourceSample:      sm,
+					TopPad:            6,
+					Gap:               8,
+					ListBounds:        largeLR,
+					GestureIDs:        largeIDs,
+					RowBounds:         func(i int) Rect { return largeRRs[i] },
+					PointerY:          func() float32 { return ptrY },
+					RootHasPointer:    func() bool { return hasPtr },
+					AllowMove:         allowMove,
+				}
+			}
+			StepDrag(&d, largeItems, envFor(SourceSample{Pressed: true}, true))
+			if cap(d.Slots) < len(largeItems) {
+				t.Fatalf("press did not grow Slots to high-water mark: cap=%d", cap(d.Slots))
+			}
+			if lift {
+				ptrY = releasePtrY
+				StepDrag(&d, largeItems, envFor(SourceSample{Pressed: true, Dragging: true, DY: releasePtrY - 26}, true))
+				if !d.Dragging() {
+					t.Fatal("drag did not lift")
+				}
+			}
+			ptrY = releasePtrY
+			StepDrag(&d, largeItems, envFor(releaseSample, rootHasPtr))
+			if d.Commit != nil {
+				t.Fatalf("expected non-commit release, got commit=%+v", d.Commit)
+			}
+			if cap(d.Slots) != 0 || len(d.Slots) != 0 {
+				t.Fatalf("oversized DragState.Slots retained after %s: len=%d cap=%d", name, len(d.Slots), cap(d.Slots))
+			}
+		})
+	}
+	runLargeNonCommit("surface-tap", true, false, true, nil, SourceSample{Ended: true, Clicked: true}, 26)
+	runLargeNonCommit("same-slot-drop", false, true, true, nil, SourceSample{Ended: true}, 36)
+	runLargeNonCommit("disallowed-drop", false, true, true, func(int, int) bool { return false }, SourceSample{Ended: true}, 122)
+	runLargeNonCommit("outside-release", false, true, false, nil, SourceSample{Ended: true}, 122)
+	runLargeNonCommit("sys-cancel", false, true, true, nil, SourceSample{SysCanceled: true}, 122)
 }
 
 func BenchmarkContainerHighWaterShrink(b *testing.B) {
@@ -1148,5 +1351,78 @@ func BenchmarkContainerHighWaterShrink(b *testing.B) {
 			}
 		}
 		b.ReportMetric(retainedMap, "retained-map")
+	})
+
+	b.Run("DragSlotsSteadySmall", func(b *testing.B) {
+		items := make(testItems, 8)
+		ids := make([]string, 8)
+		for i := range items {
+			id := fmt.Sprintf("s-%d", i)
+			items[i] = ItemMeta{ID: id}
+			ids[i] = id
+		}
+		lr, rrs := uniformRowRects(len(items), 40, 6, 8)
+		var drag DragState
+		pressEnv := DragEnv{
+			CanReorder:     true,
+			DirectSource:   true,
+			SourceIndex:    0,
+			SourceSample:   SourceSample{Pressed: true},
+			TopPad:         6,
+			Gap:            8,
+			ListBounds:     lr,
+			GestureIDs:     ids,
+			RowBounds:      func(i int) Rect { return rrs[i] },
+			PointerY:       func() float32 { return 26 },
+			RootHasPointer: func() bool { return true },
+		}
+		releaseEnv := pressEnv
+		releaseEnv.SourceSample = SourceSample{Ended: true}
+		StepDrag(&drag, items, pressEnv)
+		StepDrag(&drag, items, releaseEnv)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			StepDrag(&drag, items, pressEnv)
+			StepDrag(&drag, items, releaseEnv)
+		}
+		b.ReportMetric(float64(cap(drag.Slots)), "retained-slot-cap")
+	})
+
+	b.Run("DragSlotsSpikeThenNonCommitRelease", func(b *testing.B) {
+		items := make(testItems, 512)
+		ids := make([]string, 512)
+		for i := range items {
+			id := fmt.Sprintf("id-%d", i)
+			items[i] = ItemMeta{ID: id}
+			ids[i] = id
+		}
+		lr, rrs := uniformRowRects(len(items), 40, 6, 8)
+		var drag DragState
+		pressEnv := DragEnv{
+			CanReorder:     true,
+			DirectSource:   true,
+			SourceIndex:    0,
+			SourceSample:   SourceSample{Pressed: true},
+			TopPad:         6,
+			Gap:            8,
+			ListBounds:     lr,
+			GestureIDs:     ids,
+			RowBounds:      func(i int) Rect { return rrs[i] },
+			PointerY:       func() float32 { return 26 },
+			RootHasPointer: func() bool { return true },
+		}
+		releaseEnv := pressEnv
+		releaseEnv.SourceSample = SourceSample{Ended: true}
+		var retainedBytes int64
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			StepDrag(&drag, items, pressEnv)
+			StepDrag(&drag, items, releaseEnv)
+			retainedBytes = int64(cap(drag.Slots)) * int64(unsafe.Sizeof(RowSlot{}))
+		}
+		b.ReportMetric(float64(retainedBytes), "retained-B")
+		b.ReportMetric(float64(cap(drag.Slots)), "retained-slot-cap")
 	})
 }

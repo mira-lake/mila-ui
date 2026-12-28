@@ -205,10 +205,11 @@ func (r *workspaceRow) paint() {
 		tok := theme.TokensPtrFor(p.Theme())
 		d := r.data.Peek()
 		rtl := v.rtl.Peek()
-		interactive := !p.Disabled() && !d.disabled && !v.drag.moving.Peek()
+		enabled := !p.Disabled() && !d.disabled
+		interactive := enabled && !v.drag.moving.Peek()
 		hovered, pressed := interactive && r.hover.Peek(), interactive && r.press.Peek()
 		fill := navrow.Fill(*tok, d.selected, hovered, pressed)
-		contained := d.contained && !d.disabled && !p.Disabled()
+		contained := d.contained && enabled
 		stroked := tok.Traits.StrokeElevation
 
 		if contained {
@@ -245,6 +246,9 @@ func (r *workspaceRow) paint() {
 			}
 		}
 		p.Fill(b, fill, radius)
+		if enabled && d.selected && r.id.Kind == sidebarcore.NodeSession && !r.lifted.Peek() {
+			paintutil.PaintSelectionMark(p, b, tok, rtl, paintutil.SelectionMark{InsetX: 3, InsetY: 8, Width: 2})
+		}
 		if contained && !stroked {
 			x := b.X
 			if rtl {
