@@ -38,11 +38,11 @@ func (m *markdownText) Get() string {
 }
 
 func (m *markdownText) Set(text string) {
-	if m.Text != text {
-		m.Text = text
-		if m.changed != nil {
-			m.changed.Set(m.changed.Peek() + 1)
-		}
+	m.Text = text
+	// A load can replace a draft without changing its saved text. Paused
+	// status displays follow this signal even when edit metrics are idle.
+	if m.changed != nil {
+		m.changed.Set(m.changed.Peek() + 1)
 	}
 }
 

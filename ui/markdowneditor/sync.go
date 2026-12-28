@@ -99,9 +99,13 @@ func (s *State) ensureSourcePrefs() {
 }
 
 func (s *State) loadSource(raw string) {
+	s.loadSourceWithBaseline(raw, codechrome.SavedMarkdown(s).Text)
+}
+
+func (s *State) loadSourceWithBaseline(raw, saved string) {
 	s.ensureSourcePrefs()
 	buf := editor.NewBuffer(raw)
-	if saved := codechrome.SavedMarkdown(s).Text; saved != raw {
+	if saved != raw {
 		buf.MarkSavedAt(editor.NewBuffer(saved).Snapshot())
 	}
 	buf.SetLanguage(editor.LanguageNamed("markdown"))

@@ -83,15 +83,19 @@ func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func
 			return
 		}
 		p.mdReceipt = seq
-		if p.depth != 0 || q == nil || q.key.kind != KindMarkdown || q.reload || q.flight != nil {
+		if p.depth != 0 || q == nil || q.key.kind != KindMarkdown || q.reload {
+			return
+		}
+		if q.flight != nil {
+			q.flight.pendingConfirmation = true
 			return
 		}
 		p.begin()
 		defer p.end()
-		if !md.Dirty() {
-			p.cancelAutoSave()
-			failed := q.failed
-			q.failed = false
+		committed := q.capture()
+		failed := q.failed
+		dirty := p.applyMarkdownConfirmation(q, committed)
+		if !dirty {
 			if failed || p.view && q.conflicted() && !inputPending() {
 				p.refresh(q)
 			}
@@ -99,16 +103,33 @@ func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func
 			p.target = q.key
 			p.refresh(q)
 		}
-		if !p.view && p.onSaved != nil {
-			// The live source buffer can include uncommitted input.
-			committed := q.capture()
-			var read func() string
-			if committed.markdown != baseline.Text {
-				read = committed.reader(KindMarkdown)
-			}
-			p.notify(q, read)
-		}
 	})
+}
+
+// applyMarkdownConfirmation reports whether the committed text is still dirty.
+// A receipt can outlive the active tab, so use the parked baseline when present.
+func (p *savePipeline) applyMarkdownConfirmation(q *saveSession, committed saveAttempt) bool {
+	var saved string
+	if q.markdown != nil {
+		saved = q.markdown.saved
+	} else {
+		saved = codechrome.SavedMarkdown(q.editor.md).Text
+	}
+	dirty := committed.markdown != saved
+	if !dirty {
+		q.failed = false
+		if p.queue == q {
+			p.cancelAutoSave()
+		}
+	}
+	if !p.view && p.onSaved != nil {
+		var read func() string
+		if dirty {
+			read = committed.reader(KindMarkdown)
+		}
+		p.notify(q, read)
+	}
+	return dirty
 }
 
 func (p *savePipeline) retire(q *saveSession) {

@@ -76,8 +76,9 @@ type saveFlight struct {
 	id   uint64
 	base string
 	saveAttempt
-	latest *Document
-	queued bool
+	latest              *Document
+	queued              bool
+	pendingConfirmation bool
 }
 
 type saveQueue struct {
@@ -306,6 +307,14 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 			q.failed = true
 			if active {
 				p.cancelAutoSave()
+			}
+		}
+		// Success supersedes a peer receipt. On failure, reconcile the
+		// latest committed draft before retrying any queued write.
+		if current && err != nil && f.pendingConfirmation {
+			dirty = p.applyMarkdownConfirmation(q, a)
+			if !dirty {
+				f.queued = false
 			}
 		}
 		if !same && f.queued && !q.paused() && (active || p.canAutoSave != nil && p.canAutoSave()) {

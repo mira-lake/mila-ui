@@ -53,16 +53,17 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.cachedSourceVer = 0
 	s.cachedSourceMD = ""
 
-	codechrome.SavedMarkdown(s).Set(saved)
 	if normalizeMode(s.mode) == ModeSource {
 		s.richLoaded = false
-		s.loadSource(raw)
+		s.loadSourceWithBaseline(raw, saved)
 	} else {
 		s.sourceLoaded = false
 		s.sourceState.Buffer = nil
 		s.loadRichBody(body, raw)
 	}
 	s.countsValid = false
+	// A baseline change can synchronously wake the paused editor's status.
+	codechrome.SavedMarkdown(s).Set(saved)
 	s.publish()
 }
 
@@ -134,6 +135,7 @@ func (s *State) MarkSavedAs(saved string) {
 }
 
 func (s *State) confirmSave(saved string, seq uint64) {
+	generation := s.generation
 	s.confirmedSeq = seq
 	if buf := s.sourceState.Buffer; s.sourceLoaded && buf != nil {
 		if !ui.Untrack(s.sourceState.Composing) && ui.Untrack(func() bool { return s.sourceMarkdown() == saved }) {
@@ -149,7 +151,11 @@ func (s *State) confirmSave(saved string, seq uint64) {
 	baseline := codechrome.SavedMarkdown(s)
 	baseline.Set(saved)
 	s.publish()
-	baseline.Confirm()
+	// A synchronous dirty observer can replace this document or confirm
+	// a newer save before publication returns.
+	if s.generation == generation && s.confirmedSeq == seq {
+		baseline.Confirm()
+	}
 }
 
 // SaveConfirmation captures the current Markdown for an asynchronous save.
