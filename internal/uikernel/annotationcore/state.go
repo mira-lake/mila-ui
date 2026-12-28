@@ -62,7 +62,6 @@ type State struct {
 	locationGen         uint64
 	hasSelection        bool
 	selection           Range
-	capture             bool
 	focusInput          bool
 	readerNoticeVisible bool
 	selected            uint64
@@ -117,7 +116,6 @@ func (s *State) SyncDocument(d *Document) bool {
 // UnmountReader clears reader-owned notice visibility and transient gesture state.
 func (s *State) UnmountReader() {
 	s.readerNoticeVisible = false
-	s.capture = false
 	s.clickPending = false
 	s.clickNotes = nil
 	s.clickReady = nil
@@ -214,18 +212,6 @@ func (s *State) ConsumeFocusInput() bool {
 // ClearFocusInput clears any pending one-shot selection focus request.
 func (s *State) ClearFocusInput() {
 	s.focusInput = false
-}
-
-// RequestCapture arms one selection-capture pass on the next reader build.
-func (s *State) RequestCapture() {
-	s.capture = true
-}
-
-// TakeCapture consumes and returns whether a selection capture was requested.
-func (s *State) TakeCapture() bool {
-	was := s.capture
-	s.capture = false
-	return was
 }
 
 // Add collects a nonblank comment against the bound document in document order

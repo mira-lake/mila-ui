@@ -33,12 +33,14 @@ func TestLocationTokensIdentifyRequests(t *testing.T) {
 	}
 }
 
-func TestReaderCaptureLifetime(t *testing.T) {
+func TestReaderUnmountClearsClickState(t *testing.T) {
 	var s State
-	s.RequestCapture()
+	s.BeginClick(1, 2)
+	s.ArmClick([]uint64{1})
+	s.EndClick(1, 2, false)
 	s.UnmountReader()
-	if s.TakeCapture() {
-		t.Error("capture crossed reader mounts")
+	if len(s.TakeReadyClick()) != 0 {
+		t.Error("ready click crossed reader unmount")
 	}
 }
 

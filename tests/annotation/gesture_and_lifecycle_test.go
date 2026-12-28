@@ -80,22 +80,23 @@ func TestDragSelectionBeyondScopeAndStaleClickIsolation(t *testing.T) {
 		}
 		pIn := ui.Point{X: r1.X + 1, Y: r1.Y + r1.H/2}
 		pOut := ui.Point{X: r1.X - 40, Y: r1.Y + r1.H/2}
-		// Press inside annotated run at offset 0, drag left outside scope (leaving
-		// native selection empty) and release so neither scope nor paragraph sees
-		// InputPointerUp.
-		tt.Press(pIn, 0)
-		tt.MoveTo(pOut)
-		tt.Release(pOut)
-		tt.Frame()
-		locates = 0
-
 		for _, target := range []ui.Point{pIn, {X: r2.X + 1, Y: r2.Y + r2.H/2}} {
+			// Press inside annotated run at offset 0, drag left outside scope (leaving
+			// native selection empty) and release so neither scope nor paragraph sees
+			// InputPointerUp. Re-arm before each target to verify both same-paragraph
+			// and cross-paragraph isolation independently.
+			tt.Press(pIn, 0)
+			tt.MoveTo(pOut)
+			tt.Release(pOut)
+			tt.Frame()
+			locates = 0
+
 			tt.Press(pOut, 0)
 			tt.MoveTo(target)
 			tt.Release(target)
 			tt.Frame()
 			if locates != 0 {
-				t.Fatalf("stale highlight click fired after releasing outside scope: locates=%d", locates)
+				t.Fatalf("stale highlight click fired after releasing outside scope at %+v: locates=%d", target, locates)
 			}
 		}
 	})
@@ -407,7 +408,6 @@ func TestDraftReplacementClearsIMEVisualsHeightAndUndo(t *testing.T) {
 			if !ok || !tt.Focused("Annotation comment") {
 				t.Fatalf("precondition: editor missing or unfocused: ok=%v", ok)
 			}
-			basePix := copyRectPixels(tt.Image(), baseRect)
 
 			tt.Compose("第一行预编辑内容\n第二行预编辑内容\n第三行预编辑内容\n第四行预编辑内容", 20)
 			tt.Frame()
@@ -453,7 +453,6 @@ func TestDraftReplacementClearsIMEVisualsHeightAndUndo(t *testing.T) {
 			if !bytes.Equal(cleanPix, afterPix) {
 				t.Fatalf("%s: stale IME preedit glyphs remained painted after replacing empty draft (base=%+v after=%+v clean=%+v)", name, baseRect, afterRect, cleanRect)
 			}
-			_ = basePix
 		})
 
 		t.Run(name+"/UndoClearedOnReplacement", func(t *testing.T) {
@@ -656,84 +655,91 @@ func TestHighlightClickUnderScaledPoseUsesLayoutWidth(t *testing.T) {
 func TestMultipleReadersSharingStateKeepIndependentSlotsAndNotice(t *testing.T) {
 	v1 := document(t, "v1")
 	v2 := document(t, "v2")
-	var st annotation.State
-	st.Reset(v1)
-	if _, err := st.Add(selected("first", 0, 4), "Shared note"); err != nil {
-		t.Fatal(err)
-	}
-	showB := ui.NewSignal(true)
-	docSig := ui.NewSignal(v2)
-	var readerAEl ui.Element
-
-	tt := testkit.New(t, func() {
-		ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
-			readerAEl = annotation.Reader(&st, docSig.Get, annotation.ReaderOptions{Embedded: true}).Key("reader-a")
-			ui.Show(showB.Get, func() {
-				annotation.Reader(&st, docSig.Get, annotation.ReaderOptions{Embedded: true}).Key("reader-b")
-			})
-			annotation.Review(&st, docSig.Get, annotation.ReviewOptions{}).Key("review")
-		})
-	}, testkit.WithSize(460, 960), testkit.WithReduceMotion(true))
-	tt.SetLocale("en")
-	tt.Frame()
-
 	noticeText := "The document changed. Notes still belong to their original version."
-	countNotices := func() int {
+
+	mountPair := func(t *testing.T, initialDoc *annotation.Document) (*annotation.State, *ui.Signal[bool], *ui.Signal[*annotation.Document], *ui.Element, *testkit.Harness) {
+		t.Helper()
+		var st annotation.State
+		st.Reset(v1)
+		if _, err := st.Add(selected("first", 0, 4), "Shared note"); err != nil {
+			t.Fatal(err)
+		}
+		showB := ui.NewSignal(true)
+		docSig := ui.NewSignal(initialDoc)
+		var readerAEl ui.Element
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
+				readerAEl = annotation.Reader(&st, docSig.Get, annotation.ReaderOptions{Embedded: true}).Key("reader-a")
+				ui.Show(showB.Get, func() {
+					annotation.Reader(&st, docSig.Get, annotation.ReaderOptions{Embedded: true}).Key("reader-b")
+				})
+				annotation.Review(&st, docSig.Get, annotation.ReviewOptions{}).Key("review")
+			})
+		}, testkit.WithSize(460, 960), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		return &st, showB, docSig, &readerAEl, tt
+	}
+
+	t.Run("UnmountSiblingKeepsSingleMergedNotice", func(t *testing.T) {
+		_, showB, _, _, tt := mountPair(t, v2)
+		showB.Set(false)
+		tt.Frame()
 		n := 0
 		for _, txt := range tt.Texts() {
 			if txt == noticeText {
 				n++
 			}
 		}
-		return n
-	}
+		if n != 1 {
+			t.Fatalf("unmounting sibling Reader B caused Review to duplicate notice: got %d", n)
+		}
+	})
 
-	// Unmounting Reader B while Reader A remains visibly showing the conflict
-	// notice must not trigger a duplicate notice in Review.
-	showB.Set(false)
-	tt.Frame()
-	if n := countNotices(); n != 1 {
-		t.Fatalf("unmounting sibling Reader B caused Review to duplicate notice: got %d", n)
-	}
+	t.Run("UnmountSiblingKeepsFocusSlotsAndTab", func(t *testing.T) {
+		st, showB, _, readerAEl, tt := mountPair(t, v1)
+		if err := st.Select(v1, selected("first", 0, 4)); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		showB.Set(false)
+		tt.Frame()
 
-	// Remount Reader B on current doc v1, open selection, then unmount Reader B;
-	// Reader A must keep its own readerSlot/editorSlot for Escape/Tab focus return.
-	docSig.Set(v1)
-	showB.Set(true)
-	tt.Frame()
-	if err := st.Select(v1, selected("first", 0, 4)); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+		if err := tt.Click("Annotation comment"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if st.HasSelection() {
+			t.Fatal("Escape did not cancel selection in remaining Reader A")
+		}
+		if !readerAEl.FocusWithin() {
+			t.Fatal("unmounting sibling Reader B cleared Reader A's focus return slot")
+		}
 
-	showB.Set(false)
-	tt.Frame()
-
-	if err := tt.Click("Annotation comment"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if st.HasSelection() {
-		t.Fatal("Escape did not cancel selection in remaining Reader A")
-	}
-	if !readerAEl.FocusWithin() {
-		t.Fatal("unmounting sibling Reader B cleared Reader A's focus return slot")
-	}
+		// Re-open selection and verify Tab from Reader A enters Reader A's editor.
+		if err := st.Select(v1, selected("first", 0, 4)); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !tt.Focused("Annotation comment") {
+			t.Fatal("remaining Reader A did not focus its draft editor")
+		}
+	})
 }
 
 func TestRevisionDiffUnchangedParagraphUsesScopedUIFont(t *testing.T) {
-	const sample = "iiiiiiiiii iiiiiiiiii iiiiiiiiii iiiiiiiiii"
+	const unchangedSample = "iiiiiiiiii iiiiiiiiii iiiiiiiiii iiiiiiiiii"
 	v1, err := annotation.NewDocument("font-diff", "v1", []annotation.Paragraph{
-		{ID: "same", Spans: []ui.Span{{Text: sample}}},
+		{ID: "same", Spans: []ui.Span{{Text: unchangedSample}}},
 		{ID: "changed", Spans: []ui.Span{{Text: "old text"}}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	v2, err := annotation.NewDocument("font-diff", "v2", []annotation.Paragraph{
-		{ID: "same", Spans: []ui.Span{{Text: sample}}},
-		{ID: "changed", Spans: []ui.Span{{Text: sample}}},
+		{ID: "same", Spans: []ui.Span{{Text: unchangedSample}}},
+		{ID: "changed", Spans: []ui.Span{{Text: "updated changed paragraph content"}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -757,11 +763,10 @@ func TestRevisionDiffUnchangedParagraphUsesScopedUIFont(t *testing.T) {
 	tt.Frame()
 
 	// Normal document view renders `same` using monospace UIFont.
-	docRect, ok := tt.Find(sample)
+	docRect, ok := tt.Find(unchangedSample)
 	if !ok {
 		t.Fatal("normal view paragraph missing")
 	}
-	docPix := copyRectPixels(tt.Image(), docRect)
 
 	if err := tt.Click("Compare changes"); err != nil {
 		t.Fatal(err)
@@ -770,7 +775,7 @@ func TestRevisionDiffUnchangedParagraphUsesScopedUIFont(t *testing.T) {
 
 	// In Compare changes view, the unchanged `same` paragraph must also render
 	// using monospace UIFont (identical glyphs and wrapped height).
-	diffRect, ok := tt.Find(sample)
+	diffRect, ok := tt.Find(unchangedSample)
 	if !ok {
 		t.Fatal("unchanged paragraph missing in Compare changes view")
 	}
@@ -781,14 +786,12 @@ func TestRevisionDiffUnchangedParagraphUsesScopedUIFont(t *testing.T) {
 	// 68-DIP right marker rail difference by comparing the common leading width).
 	common := ui.Rect{X: docRect.X, Y: docRect.Y, W: min(docRect.W, diffRect.W), H: docRect.H}
 	diffCommon := ui.Rect{X: diffRect.X, Y: diffRect.Y, W: min(docRect.W, diffRect.W), H: diffRect.H}
-	_ = docPix
-	if !bytes.Equal(copyRectPixels(tt.Image(), diffCommon), func() []byte {
-		if err := tt.Click("New version"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-		return copyRectPixels(tt.Image(), common)
-	}()) {
+	diffPix := copyRectPixels(tt.Image(), diffCommon)
+	if err := tt.Click("New version"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !bytes.Equal(diffPix, copyRectPixels(tt.Image(), common)) {
 		t.Fatal("unchanged diff paragraph rendered with different font than normal document view")
 	}
 }
@@ -830,6 +833,15 @@ func TestRevisionDiffPausesChunkingWhileHiddenAndResumes(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
+	hasTailInsertion := func() bool {
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleInsertion && strings.Contains(node.Name, "NEWTAILTAG") {
+				return true
+			}
+		}
+		return false
+	}
+
 	if err := tt.Click("Compare changes"); err != nil {
 		t.Fatal(err)
 	}
@@ -837,16 +849,22 @@ func TestRevisionDiffPausesChunkingWhileHiddenAndResumes(t *testing.T) {
 		t.Fatal("precondition: expected pending diff chunks after Frame 1")
 	}
 
-	// Hiding the route must pause chunk scheduling without requesting frames.
+	// Hiding the route must pause chunk scheduling even across multiple driven frames.
 	hideReader.Set(true)
-	tt.Frame()
-	if tt.FrameRequested() {
-		t.Fatal("hidden revision diff kept requesting frames while route was hidden")
+	for range 12 {
+		tt.Frame()
+		if tt.FrameRequested() {
+			t.Fatal("hidden revision diff kept requesting frames while route was hidden")
+		}
 	}
 
-	// Revealing the route must resume chunking to completion cleanly.
+	// Revealing the route must resume from pending (tail not computed while hidden)
+	// and finish cleanly.
 	hideReader.Set(false)
 	tt.Frame()
+	if hasTailInsertion() {
+		t.Fatal("tail paragraph finished computing while route was hidden")
+	}
 	for range 120 {
 		if !tt.FrameRequested() {
 			break
@@ -856,15 +874,385 @@ func TestRevisionDiffPausesChunkingWhileHiddenAndResumes(t *testing.T) {
 	if tt.FrameRequested() {
 		t.Fatal("revealed revision diff did not settle")
 	}
-	foundTail := false
-	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleInsertion && strings.Contains(node.Name, "NEWTAILTAG") {
-			foundTail = true
-			break
+	if !hasTailInsertion() {
+		t.Fatal("revealed revision diff did not finish tail paragraph")
+	}
+}
+
+func TestOutOfScopeDragPreservesExistingDraftOnCancelAndRelease(t *testing.T) {
+	for _, cancel := range []bool{true, false} {
+		mode := "release"
+		if cancel {
+			mode = "cancel"
+		}
+		t.Run(mode, func(t *testing.T) {
+			d, err := annotation.NewDocument("out-of-scope", "v1", []annotation.Paragraph{
+				{ID: "first", Spans: []ui.Span{{Text: "Alpha beta gamma delta epsilon zeta eta theta iota kappa."}}},
+				{ID: "second", Spans: []ui.Span{{Text: "Second paragraph body text."}}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var st annotation.State
+			if err := st.Select(d, selected("second", 0, 6)); err != nil {
+				t.Fatal(err)
+			}
+			st.SetDraft("Keep this draft")
+
+			var hostSawUp, hostSawCanceled bool
+			tt := testkit.New(t, func() {
+				ui.Current().Root().ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputPointerUp {
+						hostSawUp = true
+						hostSawCanceled = ev.Canceled
+					}
+				})
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(60)).Children(func() {
+					annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true}).Key("reader")
+				})
+			}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			r, ok := tt.Find("Alpha beta gamma delta epsilon zeta eta theta iota kappa.")
+			if !ok {
+				t.Fatal("source paragraph missing")
+			}
+			start := ui.Point{X: r.X + 2, Y: r.Y + r.H/2}
+			outside := ui.Point{X: r.X + r.W + 48, Y: r.Y + r.H/2}
+
+			tt.Press(start, 0)
+			tt.MoveTo(outside)
+			hostSawUp, hostSawCanceled = false, false
+			if cancel {
+				tt.CancelPress()
+			} else {
+				tt.Release(outside)
+			}
+			tt.Frame()
+
+			if !hostSawUp || hostSawCanceled != cancel {
+				t.Fatalf("host Root().ObserveInput was clobbered: sawUp=%v sawCanceled=%v wantCanceled=%v", hostSawUp, hostSawCanceled, cancel)
+			}
+			if !st.HasSelection() || st.Draft() != "Keep this draft" {
+				t.Fatalf("%s outside scope overwrote existing draft: hasSel=%v draft=%q", mode, st.HasSelection(), st.Draft())
+			}
+
+			// Native selection remains available for explicit Ctrl+K capture.
+			tt.Key(ui.Ctrl, ui.KeyK)
+			tt.Frame()
+			if !st.HasSelection() || st.Draft() != "" {
+				t.Fatalf("%s: explicit Ctrl+K did not adopt preserved selection: hasSel=%v draft=%q", mode, st.HasSelection(), st.Draft())
+			}
+		})
+	}
+}
+
+func TestCrossReaderDragCapturesOriginWithoutStealingOrLocate(t *testing.T) {
+	d, err := annotation.NewDocument("cross-reader", "v1", []annotation.Paragraph{
+		{ID: "p1", Spans: []ui.Span{{Text: "Alpha first paragraph."}}},
+		{ID: "p2", Spans: []ui.Span{{Text: "Beta second paragraph."}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st annotation.State
+	st.Reset(d)
+	if _, err := st.Add(selected("p2", 0, 11), "Existing note"); err != nil {
+		t.Fatal(err)
+	}
+
+	locates := 0
+	var readerA, readerB ui.Element
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(420), s.Gap(16)).Children(func() {
+			readerA = annotation.Reader(&st, d, annotation.ReaderOptions{
+				Embedded: true,
+				OnLocate: func(annotation.Note) { locates++ },
+			}).Key("reader-a")
+			readerB = annotation.Reader(&st, d, annotation.ReaderOptions{
+				Embedded: true,
+				OnLocate: func(annotation.Note) { locates++ },
+			}).Key("reader-b")
+		})
+	}, testkit.WithSize(460, 720), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	bA := readerA.Bounds()
+	bB := readerB.Bounds()
+	var rectA, rectB ui.Rect
+	for _, n := range tt.AccessAll() {
+		if n.Name == "Alpha first paragraph." && bA.Contains(n.Bounds.Center()) {
+			rectA = n.Bounds
+		}
+		if n.Name == "Beta second paragraph." && bB.Contains(n.Bounds.Center()) {
+			rectB = n.Bounds
 		}
 	}
-	if !foundTail {
-		t.Fatal("revealed revision diff did not finish tail paragraph")
+	if rectA.W == 0 || rectB.W == 0 {
+		t.Fatalf("missing reader paragraphs: rectA=%+v rectB=%+v", rectA, rectB)
+	}
+
+	start := ui.Point{X: rectA.X + 2, Y: rectA.Y + rectA.H/2}
+	end := ui.Point{X: rectB.X + 12, Y: rectB.Y + rectB.H/2}
+	tt.Press(start, 0)
+	tt.MoveTo(end)
+	tt.Release(end)
+	tt.Frame()
+
+	if !st.HasSelection() {
+		t.Fatal("dragging from Reader A onto Reader B lost selection capture")
+	}
+	if locates != 0 {
+		t.Fatalf("cross-reader drag triggered spurious OnLocate: locates=%d", locates)
+	}
+	st.SetDraft("Captured from A")
+	note, err := st.Collect()
+	if err != nil {
+		t.Fatalf("Collect failed: %v", err)
+	}
+	if note.Range.Start.Paragraph != "p1" || !strings.Contains(note.Quote, "Alpha") {
+		t.Fatalf("captured range = %+v quote=%q, want origin paragraph p1", note.Range, note.Quote)
+	}
+}
+
+func TestNilDocumentReaderMountPreservesVisibleConflictNotice(t *testing.T) {
+	v1 := document(t, "v1")
+	v2 := document(t, "v2")
+	var st annotation.State
+	st.Reset(v1)
+	if _, err := st.Add(selected("first", 0, 4), "Old note"); err != nil {
+		t.Fatal(err)
+	}
+	hideA := ui.NewSignal(false)
+	showNilB := ui.NewSignal(false)
+	showReview := ui.NewSignal(false)
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
+			ui.Column().Hidden(hideA).Children(func() {
+				annotation.Reader(&st, v2, annotation.ReaderOptions{}).Key("reader-a")
+			})
+			ui.Show(showNilB.Get, func() {
+				annotation.Reader(&st, (*annotation.Document)(nil), annotation.ReaderOptions{}).Key("reader-b")
+			})
+			ui.Show(showReview.Get, func() {
+				annotation.Review(&st, v2, annotation.ReviewOptions{}).Key("review")
+			})
+		})
+	}, testkit.WithSize(460, 720), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	noticeText := "The document changed. Notes still belong to their original version."
+	countNotices := func() int {
+		n := 0
+		for _, txt := range tt.Texts() {
+			if txt == noticeText {
+				n++
+			}
+		}
+		return n
+	}
+
+	if n := countNotices(); n != 1 {
+		t.Fatalf("precondition: want 1 notice in Reader A, got %d", n)
+	}
+
+	showNilB.Set(true)
+	tt.Frame()
+	showReview.Set(true)
+	tt.Frame()
+	if n := countNotices(); n != 1 {
+		t.Fatalf("mounting nil-document Reader B caused Review to duplicate conflict notice: got %d", n)
+	}
+
+	hideA.Set(true)
+	tt.Frame()
+	if n := countNotices(); n != 1 {
+		t.Fatalf("hiding Reader A did not hand conflict notice to Review: got %d", n)
+	}
+}
+
+func TestMultiReaderSelectionFocusOwnership(t *testing.T) {
+	t.Run("ReadOnlySiblingDoesNotCancelExternalSelectFocus", func(t *testing.T) {
+		d := document(t, "v1")
+		var st annotation.State
+		readOnlyB := ui.NewSignal(true)
+		var readerA, readerB ui.Element
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Gap(16)).Children(func() {
+				readerB = annotation.Reader(&st, d, annotation.ReaderOptions{
+					Embedded: true,
+					ReadOnly: readOnlyB.Get,
+				}).Key("reader-b")
+				readerA = annotation.Reader(&st, d, annotation.ReaderOptions{
+					Embedded: true,
+				}).Key("reader-a")
+			})
+		}, testkit.WithSize(460, 760), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if err := st.Select(d, selected("first", 0, 4)); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+
+		if !readerA.FocusWithin() {
+			t.Fatal("ReadOnly sibling Reader B canceled focus for editable Reader A")
+		}
+
+		// Clearing ReadOnly on B afterwards must not steal focus away from A.
+		readOnlyB.Set(false)
+		tt.Frame()
+		if !readerA.FocusWithin() || readerB.FocusWithin() {
+			t.Fatalf("recovering Reader B stole focus from Reader A: inA=%v inB=%v", readerA.FocusWithin(), readerB.FocusWithin())
+		}
+	})
+
+	t.Run("DragInSecondReaderFocusesInitiatingReader", func(t *testing.T) {
+		d := document(t, "v1")
+		var st annotation.State
+		var readerA, readerB ui.Element
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Gap(16)).Children(func() {
+				readerA = annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true}).Key("reader-a")
+				readerB = annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true}).Key("reader-b")
+			})
+		}, testkit.WithSize(460, 760), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		bB := readerB.Bounds()
+		var rectB ui.Rect
+		for _, n := range tt.AccessAll() {
+			if n.Name == "Same text." && bB.Contains(n.Bounds.Center()) {
+				rectB = n.Bounds
+				break
+			}
+		}
+		if rectB.W == 0 {
+			t.Fatal("missing paragraph in Reader B")
+		}
+		start := ui.Point{X: rectB.X + 2, Y: rectB.Y + rectB.H/2}
+		end := ui.Point{X: rectB.X + rectB.W - 4, Y: rectB.Y + rectB.H/2}
+		tt.Press(start, 0)
+		tt.MoveTo(end)
+		tt.Release(end)
+		tt.Frame()
+
+		if !st.HasSelection() {
+			t.Fatal("drag in Reader B did not open selection")
+		}
+		if !readerB.FocusWithin() || readerA.FocusWithin() {
+			t.Fatalf("drag in Reader B focused wrong reader: inA=%v inB=%v", readerA.FocusWithin(), readerB.FocusWithin())
+		}
+	})
+}
+
+func TestPointerDownBlurMutationBlocksSelectionCapture(t *testing.T) {
+	for _, action := range []string{"reset", "select"} {
+		t.Run(action, func(t *testing.T) {
+			d := document(t, "v1")
+			var st annotation.State
+			st.Reset(d)
+			var mutateOnBlur bool
+
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
+					ui.Button("Outside").Key("outside").OnFocus(func(on bool) {
+						if !on && mutateOnBlur {
+							mutateOnBlur = false
+							if action == "reset" {
+								st.Reset(d)
+							} else {
+								_ = st.Select(d, selected("second", 0, 6))
+							}
+						}
+					})
+					annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true}).Key("reader")
+				})
+			}, testkit.WithSize(460, 560), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			if err := tt.Click("Outside"); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.Focused("Outside") {
+				t.Fatal("precondition: Outside not focused")
+			}
+
+			r, ok := tt.Find("Same text.")
+			if !ok {
+				t.Fatal("missing paragraph")
+			}
+			mutateOnBlur = true
+			start := ui.Point{X: r.X + 2, Y: r.Y + r.H/2}
+			end := ui.Point{X: r.X + 48, Y: r.Y + r.H/2}
+			tt.Press(start, 0)
+			tt.MoveTo(end)
+			tt.Release(end)
+			tt.Frame()
+
+			if action == "reset" {
+				if st.HasSelection() {
+					t.Fatal("drag opened selection despite host OnFocus(false) calling State.Reset on same document")
+				}
+			} else {
+				if !st.HasSelection() {
+					t.Fatal("host OnFocus(false) selection disappeared")
+				}
+				st.SetDraft("Host selection")
+				note, err := st.Collect()
+				if err != nil {
+					t.Fatalf("Collect failed: %v", err)
+				}
+				if note.Range.Start.Paragraph != "second" {
+					t.Fatalf("drag overwrote host OnFocus(false) selection: got range %+v, want second", note.Range)
+				}
+			}
+		})
+	}
+}
+
+func TestMarkerFocusDoesNotTriggerSelectionCapture(t *testing.T) {
+	d := document(t, "v1")
+	var st annotation.State
+	st.Reset(d)
+	if _, err := st.Add(selected("first", 0, 4), "Existing note"); err != nil {
+		t.Fatal(err)
+	}
+	tt := testkit.New(t, func() {
+		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true}).Key("reader")
+	}, testkit.WithSize(460, 480), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Select text via drag, then press Escape so native selection remains while
+	// draft closes, then click the margin marker and verify no draft opens.
+	r, ok := tt.Find("Same text.")
+	if !ok {
+		t.Fatal("missing paragraph")
+	}
+	tt.Press(ui.Point{X: r.X + 2, Y: r.Y + r.H/2}, 0)
+	tt.MoveTo(ui.Point{X: r.X + r.W - 4, Y: r.Y + r.H/2})
+	tt.Release(ui.Point{X: r.X + r.W - 4, Y: r.Y + r.H/2})
+	tt.Frame()
+	if !st.HasSelection() {
+		t.Fatal("precondition: drag did not capture")
+	}
+	st.Cancel()
+	tt.Frame()
+
+	if err := tt.Click("Open annotation 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if st.HasSelection() {
+		t.Fatal("clicking margin marker reopened selection draft")
 	}
 }
 

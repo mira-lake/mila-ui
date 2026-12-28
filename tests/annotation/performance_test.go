@@ -388,6 +388,19 @@ func BenchmarkAnnotationRevisionDiffReviewChurn(b *testing.B) {
 		}
 		tt.Frame()
 	}
+	if tt.FrameRequested() {
+		b.Fatal("revision diff did not settle before benchmark loop")
+	}
+	tailReady := false
+	for _, txt := range tt.Texts() {
+		if strings.Contains(txt, "段落") && strings.Contains(txt, "111") && strings.Contains(txt, "条目") {
+			tailReady = true
+			break
+		}
+	}
+	if !tailReady {
+		b.Fatal("tail revision diff paragraph was not computed before benchmark loop")
+	}
 	idA, idB := n1.ID, n2.ID
 	b.ReportAllocs()
 	b.ResetTimer()

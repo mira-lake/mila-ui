@@ -61,46 +61,36 @@ func Review[D DocumentValue](state *State, current D, o ReviewOptions) ui.Elemen
 func mountReview(state *State, readDoc func() *Document, o ReviewOptions) ui.Element {
 	c := ui.Current()
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
-	tokens := observePreferredTokens(c, root)
-	gate := overlay.TrackAvailability(root, nil, nil)
-	disSentinel := paintutil.DisabledProbe(root)
-	disabledNow := func() bool {
-		return !root.Valid() || paintutil.DisabledNow(root, disSentinel)
+	rv := &reviewMount{
+		c:           c,
+		root:        root,
+		disSentinel: paintutil.DisabledProbe(root),
+		gate:        overlay.TrackAvailability(root, nil, nil),
+		tokens:      observePreferredTokens(c, root),
+		dirReader:   mount.WatchDirection(c, root),
+		st:          state,
+		docMemo:     ui.NewMemo(readDoc),
+		title:       o.Title,
+		busy:        o.Busy,
+		readOnly:    o.ReadOnly,
+		onSubmit:    o.OnSubmit,
+		onLocate:    o.OnLocate,
 	}
 	ui.OnCleanup(func() {
-		disSentinel = ui.Element{}
-		root = ui.Element{}
+		rv.disSentinel = ui.Element{}
+		rv.root = ui.Element{}
 	})
-
-	dirReader := mount.WatchDirection(c, root)
-	docMemo := ui.NewMemo(readDoc)
-
-	root.Children(func() {
-		mountReviewState(reviewStateDeps{
-			c:           c,
-			gate:        gate,
-			tokens:      tokens,
-			dirReader:   dirReader,
-			disabledNow: disabledNow,
-			st:          state,
-			docMemo:     docMemo,
-			title:       o.Title,
-			busy:        o.Busy,
-			readOnly:    o.ReadOnly,
-			onSubmit:    o.OnSubmit,
-			onLocate:    o.OnLocate,
-		})
-	})
-
+	root.Children(func() { rv.mount() })
 	return root
 }
 
-type reviewStateDeps struct {
+type reviewMount struct {
 	c           *ui.Context
+	root        ui.Element
+	disSentinel ui.Element
 	gate        *overlay.AvailabilityGate
 	tokens      ui.Reader[*theme.Tokens]
 	dirReader   ui.Reader[ui.Direction]
-	disabledNow func() bool
 	st          *State
 	docMemo     *ui.Memo[*Document]
 	title       prop.Text
@@ -108,24 +98,38 @@ type reviewStateDeps struct {
 	readOnly    prop.Bool
 	onSubmit    func(Feedback)
 	onLocate    func(Note)
+
+	alive           bool
+	mountID         uint64
+	versionSig      *ui.Signal[uint64]
+	locSeqSig       *ui.Signal[uint64]
+	commentVerSig   *ui.Signal[uint64]
+	messageVerSig   *ui.Signal[uint64]
+	messageSig      *ui.Signal[string]
+	validMemo       *ui.Memo[bool]
+	notReadOnlyMemo *ui.Memo[bool]
 }
 
-func mountReviewState(d reviewStateDeps) {
-	c := d.c
-	st := d.st
-	alive := true
+func (rv *reviewMount) disabledNow() bool {
+	return !rv.root.Valid() || paintutil.DisabledNow(rv.root, rv.disSentinel)
+}
 
-	versionSig := st.versionSignal()
-	locSeqSig := st.locSeqSignal()
-	commentVerSig := st.commentVerSignal()
-	messageVerSig := st.messageVerSignal()
-	messageSig := st.messageSignal()
+func (rv *reviewMount) mount() {
+	c := rv.c
+	st := rv.st
+	rv.alive = true
+
+	rv.versionSig = st.versionSignal()
+	rv.locSeqSig = st.locSeqSignal()
+	rv.commentVerSig = st.commentVerSignal()
+	rv.messageVerSig = st.messageVerSignal()
+	rv.messageSig = st.messageSignal()
 
 	st.reviewMount++
-	mountID := st.reviewMount
+	rv.mountID = st.reviewMount
 	ui.OnCleanup(func() {
-		alive = false
-		st.finishEditingFor(mountID)
+		rv.alive = false
+		st.finishEditingFor(rv.mountID)
 	})
 
 	// Retire active inline editing whenever window hides, route hides/disables,
@@ -137,15 +141,15 @@ func mountReviewState(d reviewStateDeps) {
 		doc      *Document
 	}
 	readers.WatchAny(func() any {
-		a := d.gate.Get()
+		a := rv.gate.Get()
 		return guardSnap{
 			avail:    a.CanAnimate(),
 			hidden:   a.Hidden,
-			readOnly: prop.ReadBool(d.readOnly),
-			doc:      d.docMemo.Get(),
+			readOnly: prop.ReadBool(rv.readOnly),
+			doc:      rv.docMemo.Get(),
 		}
 	}, func(nextRaw, prevRaw any) {
-		if !alive {
+		if !rv.alive {
 			return
 		}
 		next := nextRaw.(guardSnap)
@@ -156,31 +160,31 @@ func mountReviewState(d reviewStateDeps) {
 		}
 		if !initialized {
 			if !next.avail || next.readOnly {
-				st.finishEditingFor(mountID)
+				st.finishEditingFor(rv.mountID)
 			}
 			return
 		}
 		docChanged := prev.doc != next.doc && !prev.doc.same(next.doc)
 		if !next.avail || next.readOnly || docChanged {
-			st.finishEditingFor(mountID)
+			st.finishEditingFor(rv.mountID)
 		}
 	})
 
-	validMemo := ui.NewMemo(func() bool {
-		_ = versionSig.Get()
-		doc := d.docMemo.Get()
+	rv.validMemo = ui.NewMemo(func() bool {
+		_ = rv.versionSig.Get()
+		doc := rv.docMemo.Get()
 		return st.core.SameDocument(doc.coreDoc())
 	})
 	noticeVisSig := st.noticeVisSignal()
 	showNoticeMemo := ui.NewMemo(func() bool {
-		_ = versionSig.Get()
+		_ = rv.versionSig.Get()
 		_ = noticeVisSig.Get()
-		doc := d.docMemo.Get()
+		doc := rv.docMemo.Get()
 		return st.core.ShouldShowReviewNotice(doc.coreDoc())
 	})
 	var cachedNoteIDs *noteIndex
 	noteIDsMemo := ui.NewMemoFunc(func() *noteIndex {
-		_ = versionSig.Get()
+		_ = rv.versionSig.Get()
 		records := st.core.NoteRecords()
 		if cachedNoteIDs.matchesRecords(records) {
 			return cachedNoteIDs
@@ -199,17 +203,17 @@ func mountReviewState(d reviewStateDeps) {
 		return strconv.Itoa(len(noteIDsMemo.Get().keys))
 	}
 	titleText := func() string {
-		if t := prop.ReadText(d.title); t != "" {
+		if t := prop.ReadText(rv.title); t != "" {
 			return t
 		}
 		key := "annotationReview"
-		if !validMemo.Get() && !isEmptyMemo.Get() {
+		if !rv.validMemo.Get() && !isEmptyMemo.Get() {
 			key = "annotationReviewOriginal"
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
 	}
-	notReadOnlyMemo := ui.NewMemo(func() bool {
-		return !prop.ReadBool(d.readOnly)
+	rv.notReadOnlyMemo = ui.NewMemo(func() bool {
+		return !prop.ReadBool(rv.readOnly)
 	})
 
 	// Header row.
@@ -219,16 +223,16 @@ func mountReviewState(d reviewStateDeps) {
 			ui.Icon(icons.MessageSquare()).Style(
 				s.Width(16),
 				s.Height(16),
-				paintutil.MutedText(d.tokens),
+				paintutil.MutedText(rv.tokens),
 			)
 			ui.Text(titleText).Style(
 				s.Grow(1),
 				s.FontWeight(600),
-				s.FontSize(func() float32 { return d.tokens.Get().Typography.Subheading - 1 }),
-				paintutil.PrimaryText(d.tokens),
+				s.FontSize(func() float32 { return rv.tokens.Get().Typography.Subheading - 1 }),
+				paintutil.PrimaryText(rv.tokens),
 			)
 			ui.Text(countText).Style(
-				paintutil.Caption(d.tokens),
+				paintutil.Caption(rv.tokens),
 			)
 		})
 
@@ -242,15 +246,15 @@ func mountReviewState(d reviewStateDeps) {
 		ui.Text(i18n.Live(c, "annotationEmpty")).Style(
 			s.Padding(8, 0),
 			s.LineHeight(1.6),
-			paintutil.LabelSize(d.tokens),
-			paintutil.MutedText(d.tokens),
+			paintutil.LabelSize(rv.tokens),
+			paintutil.MutedText(rv.tokens),
 		)
 	})
 
 	// Keyed note cards keeping native editors alive across reorder and read mode.
 	ui.For(func() []string { return noteIDsMemo.Get().keys }, func(id string) string { return id }, func(key string) {
 		noteID := noteIDsMemo.Peek().ids[key]
-		mountReviewCard(d, mountID, noteID, versionSig, locSeqSig, validMemo, notReadOnlyMemo)
+		rv.mountCard(noteID)
 	})
 
 	// Overall feedback section.
@@ -260,72 +264,60 @@ func mountReviewState(d reviewStateDeps) {
 		Children(func() {
 			ui.Text(i18n.Live(c, "annotationOverall")).Style(
 				s.FontWeight(600),
-				paintutil.PrimaryLabel(d.tokens),
+				paintutil.PrimaryLabel(rv.tokens),
 			)
 			// Remount on State.Reset with a fresh signal so native undo history
 			// and any empty-message IME preedit cannot leak across documents.
 			mount.KeyedUint64(st.resetGenSignal().Get, func(_ uint64) {
-				genAlive := true
-				ui.OnCleanup(func() { genAlive = false })
-				localMsgSig := ui.NewSignal(messageSig.Peek())
+				localMsgSig := ui.NewSignal(rv.messageSig.Peek())
 				overallTA := textarea.TextArea(localMsgSig, textarea.Options{
 					Label:       i18n.Live(c, "annotationOverall"),
 					Placeholder: i18n.Live(c, "annotationOverallPlaceholder"),
-					ReadOnly:    d.readOnly,
+					ReadOnly:    rv.readOnly,
 					MinLines:    2,
 					MaxLines:    5,
 				})
 				overallTA.Element.Key("ann-overall")
-				syncLocalStringSignal(localMsgSig, messageSig, &alive, &genAlive, func(next string) {
-					st.applyMessage(next)
-				})
+				syncLocalStringSignal(localMsgSig, rv.messageSig, func(next string) { st.applyMessage(next) })
 			})
 		})
 
 	// Explicit submission button (hidden when ReadOnly).
 	eligibleMemo := ui.NewMemo(func() bool {
-		_ = versionSig.Get()
-		_ = commentVerSig.Get()
-		_ = messageVerSig.Get()
+		_ = rv.versionSig.Get()
+		_ = rv.commentVerSig.Get()
+		_ = rv.messageVerSig.Get()
 		return st.core.HasSubmittableFeedback(st.message)
 	})
 	submitDisMemo := ui.NewMemo(func() bool {
-		return d.onSubmit == nil || !validMemo.Get() || !eligibleMemo.Get()
+		return rv.onSubmit == nil || !rv.validMemo.Get() || !eligibleMemo.Get()
 	})
-	ui.Show(notReadOnlyMemo, func() {
+	ui.Show(rv.notReadOnlyMemo, func() {
 		submitBtn := button.Button(i18n.Live(c, "annotationSubmit"), button.Options{
 			Style: button.Style{
 				Variant: button.Primary,
 				Size:    button.Small,
-				Busy:    d.busy,
+				Busy:    rv.busy,
 			},
 			Icon: icons.Send,
 		}).Disabled(submitDisMemo.Get).Key("submit").Style(s.AlignSelf(s.End))
 
 		attachGuardedClick(submitBtn, func() bool {
-			return alive && d.gate.Peek().CanAct() && !d.disabledNow() && !peekBool(d.readOnly) && !peekBool(d.busy)
+			return rv.alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly) && !peekBool(rv.busy)
 		}, func() {
-			if d.onSubmit == nil {
+			if rv.onSubmit == nil {
 				return
 			}
-			if feedback, err := st.Feedback(d.docMemo.Peek()); err == nil {
-				d.onSubmit(feedback)
+			if feedback, err := st.Feedback(rv.docMemo.Peek()); err == nil {
+				rv.onSubmit(feedback)
 			}
 		})
 	})
 }
 
-func mountReviewCard(
-	d reviewStateDeps,
-	mountID uint64,
-	noteID uint64,
-	versionSig *ui.Signal[uint64],
-	locSeqSig *ui.Signal[uint64],
-	validMemo *ui.Memo[bool],
-	notReadOnlyMemo *ui.Memo[bool],
-) {
-	c := d.c
-	st := d.st
+func (rv *reviewMount) mountCard(noteID uint64) {
+	c := rv.c
+	st := rv.st
 	alive := true
 	var editorSlot, readingSlot handlepool.Slot
 	ui.OnCleanup(func() {
@@ -341,7 +333,7 @@ func mountReviewCard(
 	commentSig := st.commentSignalFor(noteID, initialComment)
 
 	numMemo := ui.NewMemo(func() int {
-		_ = versionSig.Get()
+		_ = rv.versionSig.Get()
 		return noteOrderNumber(st, noteID)
 	})
 	numText := func() string {
@@ -374,19 +366,19 @@ func mountReviewCard(
 	}
 
 	selectedMemo := ui.NewMemo(func() bool {
-		_ = versionSig.Get()
+		_ = rv.versionSig.Get()
 		return st.core.SelectedID() == noteID
 	})
 	expandedMemo := ui.NewMemo(func() bool {
-		_ = versionSig.Get()
+		_ = rv.versionSig.Get()
 		if rec, _, ok := st.noteLookup(noteID); ok {
 			return rec.Expanded
 		}
 		return false
 	})
 	editingMemo := ui.NewMemo(func() bool {
-		_ = versionSig.Get()
-		return st.isEditingFor(noteID, mountID) && !prop.ReadBool(d.readOnly)
+		_ = rv.versionSig.Get()
+		return st.isEditingFor(noteID, rv.mountID) && !prop.ReadBool(rv.readOnly)
 	})
 	notEditingMemo := ui.NewMemo(func() bool {
 		return !editingMemo.Get()
@@ -411,9 +403,9 @@ func mountReviewCard(
 			s.MinWidth(0),
 			s.Gap(8),
 			s.Dynamic(func() s.Attr {
-				tok := d.tokens.Get()
+				tok := rv.tokens.Get()
 				sel := selectedMemo.Get()
-				rtl := d.dirReader.Get() == ui.RightToLeft
+				rtl := rv.dirReader.Get() == ui.RightToLeft
 				return themerecipe.ReviewCardStyle(tok, sel, rtl)
 			}),
 		)
@@ -439,7 +431,7 @@ func mountReviewCard(
 			}
 			_ = c.Locale()
 			_ = c.Zoom()
-			tok := d.tokens.Get()
+			tok := rv.tokens.Get()
 			fontAttr := s.Of(
 				s.FontSize(tok.Typography.Label),
 				s.FontWeight(400),
@@ -449,10 +441,10 @@ func mountReviewCard(
 				fontAttr = s.Of(s.Font(tok.Typography.UIFont), fontAttr)
 			}
 			avail := rowW
-			if notReadOnlyMemo.Get() {
+			if rv.notReadOnlyMemo.Get() {
 				avail -= theme.ControlHeightSmall + 8
 			}
-			if validMemo.Get() {
+			if rv.validMemo.Get() {
 				avail -= 2 * theme.BorderWidthBase
 			}
 			if num := numText(); num != "" {
@@ -483,16 +475,16 @@ func mountReviewCard(
 							s.LineHeight(1.5),
 							s.Shrink(0),
 							s.FontWeight(400),
-							paintutil.LabelSize(d.tokens),
-							s.TextColor(func() s.Color { return d.tokens.Get().Action.InlineText }),
+							paintutil.LabelSize(rv.tokens),
+							s.TextColor(func() s.Color { return rv.tokens.Get().Action.InlineText }),
 						)
 						ui.Text(quoteDisplayText).Style(
 							s.Grow(1),
 							s.MinWidth(0),
 							s.LineHeight(1.5),
 							s.FontWeight(400),
-							paintutil.LabelSize(d.tokens),
-							paintutil.MutedText(d.tokens),
+							paintutil.LabelSize(rv.tokens),
+							paintutil.MutedText(rv.tokens),
 							s.Dynamic(func() s.Attr {
 								if effectiveExpandedMemo.Get() {
 									return s.MaxLines(0)
@@ -503,7 +495,7 @@ func mountReviewCard(
 					})
 			}
 
-			ui.Show(validMemo, func() {
+			ui.Show(rv.validMemo, func() {
 				quoteBtn := button.Button(sourceLabel, button.Options{
 					Style: button.Style{
 						Size:    button.Small,
@@ -524,23 +516,23 @@ func mountReviewCard(
 						s.Align(s.Start),
 					)
 				attachGuardedClick(quoteBtn, func() bool {
-					return alive && d.gate.Peek().CanAct() && !d.disabledNow() && st.core.SameDocument(d.docMemo.Peek().coreDoc())
+					return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && st.core.SameDocument(rv.docMemo.Peek().coreDoc())
 				}, func() {
 					if _, exists := st.core.NoteByID(noteID); !exists {
 						return
 					}
 					if st.LocateSource(noteID) {
-						if d.onLocate != nil {
+						if rv.onLocate != nil {
 							if live, ok := st.core.NoteByID(noteID); ok {
-								d.onLocate(fromCoreNote(live))
+								rv.onLocate(fromCoreNote(live))
 							}
 						}
 					}
 				})
-				attachLocationReveal(c, st, quoteBtn, noteID, false, locSeqSig, d.gate, d.disabledNow, validMemo)
+				attachLocationReveal(c, st, quoteBtn, noteID, false, rv.locSeqSig, rv.gate, func() bool { return rv.disabledNow() }, rv.validMemo)
 			})
 
-			notValidMemo := ui.NewMemo(func() bool { return !validMemo.Get() })
+			notValidMemo := ui.NewMemo(func() bool { return !rv.validMemo.Get() })
 			ui.Show(notValidMemo, func() {
 				// The historical quote is information, not a disabled action.
 				ui.Column().
@@ -552,7 +544,7 @@ func mountReviewCard(
 						s.Grow(1),
 						s.MinWidth(0),
 						s.Padding(2, 0),
-						paintutil.ControlRadius(d.tokens),
+						paintutil.ControlRadius(rv.tokens),
 					).
 					Children(renderQuoteInner)
 			})
@@ -579,19 +571,19 @@ func mountReviewCard(
 					},
 				}).Key("expand")
 				attachGuardedClick(expandBtn, func() bool {
-					return alive && d.gate.Peek().CanAct() && !d.disabledNow()
+					return alive && rv.gate.Peek().CanAct() && !rv.disabledNow()
 				}, func() {
 					st.toggleExpanded(noteID)
 				})
 			})
 
-			ui.Show(notReadOnlyMemo, func() {
+			ui.Show(rv.notReadOnlyMemo, func() {
 				removeBtn := button.IconButton(i18n.Live(c, "annotationRemove"), icons.X(), button.Style{
 					Size:    button.Small,
 					Variant: button.Quiet,
 				}).Key("remove")
 				attachGuardedClick(removeBtn, func() bool {
-					return alive && d.gate.Peek().CanAct() && !d.disabledNow() && !peekBool(d.readOnly)
+					return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly)
 				}, func() {
 					st.Remove(noteID)
 				})
@@ -605,7 +597,7 @@ func mountReviewCard(
 		editWrap := hub.Wrap(func() {
 			ta = textarea.TextArea(commentSig, textarea.Options{
 				Label:    noteLabel,
-				ReadOnly: d.readOnly,
+				ReadOnly: rv.readOnly,
 				MinLines: 2,
 				MaxLines: 5,
 			})
@@ -639,11 +631,11 @@ func mountReviewCard(
 		}).Key("done").Style(s.AlignSelf(s.End)).Hidden(notEditingMemo.Get)
 
 		editAvailable := func() bool {
-			return alive && d.gate.Peek().CanAct() && !d.disabledNow() && !peekBool(d.readOnly) && st.isEditingFor(noteID, mountID)
+			return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly) && st.isEditingFor(noteID, rv.mountID)
 		}
 		done := func() {
-			if st.isEditingFor(noteID, mountID) {
-				st.finishEditingFor(mountID)
+			if st.isEditingFor(noteID, rv.mountID) {
+				st.finishEditingFor(rv.mountID)
 				ui.Flush()
 				readingSlot.Focus()
 			}
@@ -660,10 +652,10 @@ func mountReviewCard(
 		}
 
 		showReadOnlyText := ui.NewMemo(func() bool {
-			return notEditingMemo.Get() && prop.ReadBool(d.readOnly)
+			return notEditingMemo.Get() && prop.ReadBool(rv.readOnly)
 		})
 		showReadButton := ui.NewMemo(func() bool {
-			return notEditingMemo.Get() && !prop.ReadBool(d.readOnly)
+			return notEditingMemo.Get() && !prop.ReadBool(rv.readOnly)
 		})
 
 		ui.Show(showReadOnlyText, func() {
@@ -671,7 +663,7 @@ func mountReviewCard(
 				Selectable().
 				Style(
 					s.LineHeight(1.5),
-					paintutil.PrimaryBody(d.tokens),
+					paintutil.PrimaryBody(rv.tokens),
 				)
 		})
 
@@ -686,7 +678,7 @@ func mountReviewCard(
 						s.Width(s.Fill),
 						s.LineHeight(1.5),
 						s.FontWeight(400),
-						paintutil.PrimaryBody(d.tokens),
+						paintutil.PrimaryBody(rv.tokens),
 					)
 				},
 			}).
@@ -704,9 +696,9 @@ func mountReviewCard(
 				)
 			readingSlot.Bind(reading)
 			attachGuardedClick(reading, func() bool {
-				return alive && d.gate.Peek().CanAct() && !d.disabledNow() && !peekBool(d.readOnly)
+				return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly)
 			}, func() {
-				if st.beginEditingFor(noteID, mountID) {
+				if st.beginEditingFor(noteID, rv.mountID) {
 					ui.Flush()
 					editorSlot.Focus()
 				}

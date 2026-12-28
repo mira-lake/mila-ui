@@ -68,20 +68,23 @@ func (u *noteUIState) release() {
 // mutations run on the owning UI thread; hidden controls keep this state and
 // the host owns persistence and sending.
 type State struct {
-	draft           string
-	message         string
-	core            annotationcore.State
-	doc             *Document
-	selectedScratch []annotationcore.SelectedSpan
-	noteUI          map[uint64]*noteUIState
-	noteListVer     uint64
-	noteIndexVer    uint64
-	noteIndexReady  bool
-	noteIndex       map[uint64]int
-	activeReaders   int
-	noticeReaders   []uint64
-	clickMount      uint64
-	clickPara       string
+	draft             string
+	message           string
+	core              annotationcore.State
+	doc               *Document
+	selectedScratch   []annotationcore.SelectedSpan
+	noteUI            map[uint64]*noteUIState
+	noteListVer       uint64
+	noteIndexVer      uint64
+	noteIndexReady    bool
+	noteIndex         map[uint64]int
+	activeReaders     int
+	availReaders      int
+	noticeVisCount    int
+	focusOwner        uint64
+	popoverDismissGen uint64
+	clickMount        uint64
+	clickPara         string
 
 	version      uint64
 	draftVer     uint64
@@ -247,52 +250,34 @@ func (s *State) diffViewSignal() *ui.Signal[string] {
 
 func (s *State) noticeVisSignal() *ui.Signal[bool] {
 	if s.noticeVisSig == nil {
-		s.noticeVisSig = ui.NewSignal(len(s.noticeReaders) > 0)
+		s.noticeVisSig = ui.NewSignal(s.noticeVisCount > 0)
 	}
 	return s.noticeVisSig
 }
 
-func (s *State) setReaderNoticeVisible(mountID uint64, vis bool) {
+func (s *State) adjustReaderNoticeVisible(vis bool) {
 	if s == nil {
 		return
 	}
-	idx := -1
-	for i, id := range s.noticeReaders {
-		if id == mountID {
-			idx = i
-			break
-		}
-	}
 	if vis {
-		if idx < 0 {
-			s.noticeReaders = append(s.noticeReaders, mountID)
-		}
-	} else if idx >= 0 {
-		last := len(s.noticeReaders) - 1
-		s.noticeReaders[idx] = s.noticeReaders[last]
-		s.noticeReaders = s.noticeReaders[:last]
+		s.noticeVisCount++
+	} else if s.noticeVisCount > 0 {
+		s.noticeVisCount--
 	}
-	anyVis := len(s.noticeReaders) > 0
+	anyVis := s.noticeVisCount > 0
 	s.core.SetReaderNoticeVisible(anyVis)
 	if s.noticeVisSig != nil && s.noticeVisSig.Peek() != anyVis {
 		s.noticeVisSig.Set(anyVis)
 	}
 }
 
-func (s *State) clearClick() {
-	if s == nil {
+func (s *State) clearClick(mountID uint64) {
+	if s == nil || (mountID != 0 && s.clickMount != mountID) {
 		return
 	}
 	s.clickMount = 0
 	s.clickPara = ""
 	s.core.ClearClick()
-}
-
-func (s *State) clearClickFor(mountID uint64) {
-	if s == nil || s.clickMount != mountID {
-		return
-	}
-	s.clearClick()
 }
 
 func (s *State) beginClick(mountID uint64, paraID string, x, y float32) {
@@ -304,17 +289,20 @@ func (s *State) beginClick(mountID uint64, paraID string, x, y float32) {
 	s.core.BeginClick(x, y)
 }
 
-func (s *State) endClick(mountID uint64, paraID string, x, y float32, canceled bool) {
+func (s *State) endClick(mountID uint64, paraID string, x, y float32, canceled bool) []uint64 {
 	if s == nil {
-		return
+		return nil
 	}
+	var ready []uint64
 	if s.clickMount == mountID && s.clickPara == paraID {
 		s.core.EndClick(x, y, canceled)
+		ready = s.core.TakeReadyClick()
 	} else {
 		s.core.ClearClick()
 	}
 	s.clickMount = 0
 	s.clickPara = ""
+	return ready
 }
 
 func (s *State) setDiffView(mode string) {
@@ -511,6 +499,8 @@ func (s *State) Reset(d *Document) {
 	s.draft = ""
 	s.message = ""
 	s.editingMount = 0
+	s.focusOwner = 0
+	s.popoverDismissGen = 0
 	s.clickMount = 0
 	s.clickPara = ""
 	clear(s.selectedScratch[:cap(s.selectedScratch)])
@@ -558,6 +548,10 @@ func (s *State) Notes() []Note {
 // Select replaces the current selection and draft. It never creates a numbered
 // note or starts a model request. A different document returns ErrDocumentChanged.
 func (s *State) Select(d *Document, r Range) error {
+	return s.selectFrom(0, d, r)
+}
+
+func (s *State) selectFrom(mountID uint64, d *Document, r Range) error {
 	if s == nil {
 		return errors.New("annotation: state is required")
 	}
@@ -567,6 +561,8 @@ func (s *State) Select(d *Document, r Range) error {
 	if s.doc == nil {
 		s.doc = d
 	}
+	s.focusOwner = mountID
+	s.popoverDismissGen = 0
 	s.draft = ""
 	s.draftGen++
 	s.version++
@@ -588,6 +584,8 @@ func (s *State) Cancel() {
 	}
 	wasOpen := s.core.HasOpenSelection()
 	hadDraft := s.draft != ""
+	s.focusOwner = 0
+	s.popoverDismissGen = 0
 	s.draft = ""
 	s.core.Cancel()
 	if wasOpen || hadDraft {
@@ -630,6 +628,8 @@ func (s *State) Collect() (Note, error) {
 		return Note{}, err
 	}
 	s.noteListVer++
+	s.focusOwner = 0
+	s.popoverDismissGen = 0
 	s.draft = ""
 	s.draftGen++
 	s.version++
@@ -759,11 +759,7 @@ func (s *State) finishEditingFor(mountID uint64) {
 }
 
 func (s *State) syncReaderDocument(next *Document) bool {
-	if s == nil {
-		return false
-	}
-	if !next.valid() {
-		s.core.UnmountReader()
+	if s == nil || !next.valid() {
 		return false
 	}
 	prevBound := s.core.HasDocument()
@@ -802,8 +798,7 @@ func (s *State) clearReaderDocument(mountID uint64) {
 	if s == nil {
 		return
 	}
-	s.setReaderNoticeVisible(mountID, false)
-	s.clearClickFor(mountID)
+	s.clearClick(mountID)
 	if s.activeReaders <= 1 {
 		s.core.UnmountReader()
 		s.bumpVersion()
@@ -817,8 +812,7 @@ func (s *State) unmountReader(mountID uint64) {
 	if s.activeReaders > 0 {
 		s.activeReaders--
 	}
-	s.setReaderNoticeVisible(mountID, false)
-	s.clearClickFor(mountID)
+	s.clearClick(mountID)
 	if s.activeReaders == 0 {
 		s.core.UnmountReader()
 		s.bumpVersion()

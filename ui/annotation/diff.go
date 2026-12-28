@@ -315,37 +315,21 @@ func renderRevisionDiff(
 
 	snapshot := ui.NewMemoFunc(func() *revisionRows {
 		_ = versionSig.Get()
-		d := docMemo.Get()
-		if !d.valid() || !st.doc.valid() {
-			rd.clear()
-			return emptyRevisionRows
-		}
-		return rd.ensure(st.doc, d)
+		return rd.ensure(st.doc, docMemo.Get())
 	}, func(a, b *revisionRows) bool { return a == b })
 
-	canAdvance := func() bool {
-		if gate == nil {
-			return true
-		}
-		a := gate.Peek()
+	readers.WatchBool(func() bool {
+		a := gate.Get()
 		return !a.Hidden && (a.InView || a.BeforeLayout)
-	}
-	if gate != nil {
-		readers.WatchBool(func() bool {
-			a := gate.Get()
-			return !a.Hidden && (a.InView || a.BeforeLayout)
-		}, func(vis, prev bool) {
-			if !alive || !vis || prev || !rd.hasPending() {
-				return
-			}
-			if scope.Valid() {
-				scope.Repaint()
-			}
-		})
-	}
+	}, func(vis, prev bool) {
+		if alive && vis && !prev && rd.hasPending() && scope.Valid() {
+			scope.Repaint()
+		}
+	})
 
 	ui.AfterFrame(func() {
-		if !alive || !rd.hasPending() || !canAdvance() {
+		a := gate.Peek()
+		if !alive || !rd.hasPending() || a.Hidden || (!a.InView && !a.BeforeLayout) {
 			return
 		}
 		if rd.justPrepared {
@@ -359,7 +343,7 @@ func renderRevisionDiff(
 		if progressed {
 			progressSig.Set(progressSig.Peek() + 1)
 		}
-		if more && scope.Valid() && canAdvance() {
+		if more && scope.Valid() {
 			scope.Repaint()
 		}
 	})
