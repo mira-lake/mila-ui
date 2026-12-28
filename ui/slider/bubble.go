@@ -55,6 +55,8 @@ type sliderBubbleController struct {
 	c          *ui.Context
 	control    ui.Element
 	bounds     ui.Reader[ui.Rect]
+	trackSize  ui.Reader[ui.Size]
+	windowSize ui.Reader[ui.Size]
 	baseTokens ui.Reader[*theme.Tokens]
 	core       slidercore.BubbleTracker
 
@@ -112,6 +114,8 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, baseTokens ui.
 		c:              c,
 		control:        control,
 		bounds:         overlay.WatchAnchorLayout(control).Bounds(),
+		trackSize:      control.Size(),
+		windowSize:     c.Size(),
 		baseTokens:     baseTokens,
 		openAnim:       ui.NewAnimated(0, bubbleOpenSpring),
 		tiltAnim:       ui.NewAnimated(0, bubbleTiltSpring),
@@ -543,7 +547,7 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 	}
 
 	captionSize := in.tok.Typography.Caption
-	winSz := bc.c.Size().Peek()
+	winSz := bc.windowSize.Peek()
 	textScale := ui.Untrack(func() float32 { return bc.c.Preferences().TextScale })
 	textW := bc.measureWidth(in.tok, label, captionSize, textScale)
 

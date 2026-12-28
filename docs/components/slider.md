@@ -88,6 +88,10 @@ owner changes across mounts. Chain `.Disabled(...)` on the returned element to
 block pointer and key edits and suppress the floating bubble. Locale and appearance changes
 preserve the binding.
 
+You can chain `.OnPressOutside(...)` on `Slider`, `RangeSlider` and
+`ElasticSlider`. A press outside still cancels an active drag when a host
+listener is attached.
+
 ## Ordered range
 
 ```go

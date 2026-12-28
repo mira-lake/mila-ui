@@ -322,12 +322,11 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		el.Repaint()
 	})
 
-	el.OnPressOutside(func() {
+	markSelfPress := watchOtherPress(el, func() {
 		if activeDrag {
 			retireDrag(true)
 		}
 	})
-
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
@@ -340,6 +339,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			if !canAct() {
 				return
 			}
+			markSelfPress()
 			activeDrag = true
 			escapeScopeSig.Set(!c.FocusTakesText())
 			if o.OnCommit != nil {

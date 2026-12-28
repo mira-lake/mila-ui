@@ -3,9 +3,11 @@ package slider
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
 )
@@ -105,4 +107,32 @@ func watchTrackAvailability(el ui.Element, gate *overlay.AvailabilityGate, retir
 		previous = current
 		initialized = true
 	})
+}
+
+var pressWatchStyle = s.Of(s.Position(s.Absolute), s.Size(0))
+
+// watchOtherPress leaves the control's OnPressOutside slot to the caller.
+// The zero-size leaf sees every press after dispatch, including the one
+// that started our drag. Mark that event in the primary press handler.
+func watchOtherPress(control ui.Element, cancel func()) (markSelfPress func()) {
+	leaf, ok := paintutil.PassiveLeaf(control, pressWatchStyle)
+	if !ok {
+		return func() {}
+	}
+	c := ui.Current()
+	self := false
+	clearSelf := func() { self = false }
+	leaf.OnPressOutside(func() {
+		if self {
+			clearSelf()
+			return
+		}
+		if leaf.Valid() {
+			cancel()
+		}
+	})
+	return func() {
+		self = true
+		c.Post(clearSelf)
+	}
 }

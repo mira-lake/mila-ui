@@ -67,6 +67,7 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 		tabIntent         bool
 		pendingBlurCommit bool
 		blurPostGen       uint64
+		imeCancelGen      uint64
 		alive             = true
 		editor            *ui.TextInputElement
 		sliderEl          ui.Element
@@ -298,6 +299,28 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 		})
 	})
 
+	cancelPreedit := func(field *ui.TextInputElement) {
+		imeCancelGen++
+		gen := imeCancelGen
+		current := func() bool { return alive && gen == imeCancelGen && field == editor && field.Valid() }
+		field.InputMethod(false)
+		resume := func() {
+			if current() {
+				field.InputMethod(true)
+			}
+		}
+		// The desktop backend samples input state at frame end.
+		// Register outside the host watch so another value change
+		// cannot dispose the pending restore.
+		c.Post(func() {
+			if !current() {
+				return
+			}
+			field.Repaint()
+			overlay.AfterLayout(c, func() { c.Post(resume) })
+		})
+	}
+
 	// Watch host value changes (nil equality handles same-batch rejection).
 	readers.WatchFunc(valSig.Get, func(val, _ float64) {
 		if !slidercore.SameFloat(val, lastSyncedVal) {
@@ -305,7 +328,7 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 			// Equal text does not wake the native text binding. Drop any
 			// marked text before the next blur can append it to the host value.
 			if editor != nil && editor.Valid() && preedit.Marked() {
-				editor.InputMethod(false).InputMethod(true)
+				cancelPreedit(editor)
 			}
 			replaceDraft(val, false)
 		}

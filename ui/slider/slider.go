@@ -99,10 +99,8 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			control.Repaint()
 		})
 		gate := overlay.TrackAvailability(control, disReader, nil)
-		ctrlSize := control.Size()
 		winActive := c.WindowActive()
 		winHidden := c.WindowHidden()
-		winSize := c.Size()
 		paintutil.RepaintOnWindowState(control)
 
 		hoverAnim := ui.NewAnimated(0, precisionThumbAnim)
@@ -169,12 +167,6 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			control.Repaint()
 		})
 
-		control.OnPressOutside(func() {
-			if activeDrag {
-				retireDrag()
-			}
-		})
-
 		applyPointer := func(ev ui.PointerEvent) {
 			w, inset := control.LayoutBounds().W, curInset()
 			if w <= 2*inset {
@@ -184,6 +176,11 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			lx, _, _ := sliderface.PointerLocal(control, ev)
 			applyUserValue(valueAtTrackX(lx, w, inset, rtlReader.Peek(), minVal, maxVal, o.Step))
 		}
+		markSelfPress := watchOtherPress(control, func() {
+			if activeDrag {
+				retireDrag()
+			}
+		})
 		control.OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
 			case ui.PointerPress:
@@ -196,6 +193,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 				if isDisabled() {
 					return
 				}
+				markSelfPress()
 				activeDrag = true
 				pressedSig.Set(true)
 				applyPointer(ev)
@@ -290,11 +288,11 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			hasFocus := control.Focused() && !dis && wa
 			focusVis := control.FocusVisible() && !dis && wa
 			rtl := rtlReader.Get()
-			sz := ctrlSize.Get()
-			_ = winSize.Get()
 			tokStamp := themeStamp.Get()
 			_ = keyStepRevSig.Get()
 			if bubble != nil {
+				curWidth = bubble.trackSize.Get().Width
+				_ = bubble.windowSize.Get()
 				_ = bubble.keyStepTickSig.Get()
 			}
 
@@ -314,7 +312,6 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			curFocused = hasFocus
 			curFocusVis = focusVis
 			curRTL = rtl
-			curWidth = sz.Width
 
 			h := uint64(14695981039346656037)
 			h = hashFloat64(h, val)

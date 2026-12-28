@@ -65,10 +65,8 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			group.Repaint()
 		})
 		gate := overlay.TrackAvailability(group, disReader, nil)
-		groupSize := group.Size()
 		winActive := c.WindowActive()
 		winHidden := c.WindowHidden()
-		winSize := c.Size()
 		paintutil.RepaintOnWindowState(group)
 
 		var hoverAnim, activeAnim [2]*ui.Animated
@@ -167,6 +165,11 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			}
 		}
 
+		markSelfPress := watchOtherPress(group, func() {
+			if activeDrag {
+				retireDrag()
+			}
+		})
 		handlePointer := func(hit int, ev ui.PointerEvent) {
 			press := ev.Kind == ui.PointerPress
 			release := ev.Kind == ui.PointerRelease
@@ -178,6 +181,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				}
 				drag.Reset()
 				dragHit = hit
+				markSelfPress()
 				activeDrag = true
 			case ui.PointerMove:
 				if ev.Button != 0 {
@@ -235,12 +239,6 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			s.Shrink(1),
 			s.Height(func() float32 { return paintutil.NativeSpace(tokens.Get(), heightFactor) }),
 		)
-
-		group.OnPressOutside(func() {
-			if activeDrag {
-				retireDrag()
-			}
-		})
 
 		group.OnPointer(func(ev ui.PointerEvent) {
 			handlePointer(-1, ev)
@@ -480,11 +478,11 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				knobs[1].FocusVisible() && pfk != 1 && !dis && wa,
 			}
 			rtl := rtlReader.Get()
-			sz := groupSize.Get()
-			_ = winSize.Get()
 			tokStamp := themeStamp.Get()
 			_ = keyStepRevSig.Get()
 			if bubble != nil {
+				curWidth = bubble.trackSize.Get().Width
+				_ = bubble.windowSize.Get()
 				_ = bubble.keyStepTickSig.Get()
 			}
 
@@ -512,7 +510,6 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			curFoc = foc
 			curFocusVis = fvis
 			curRTL = rtl
-			curWidth = sz.Width
 
 			h := uint64(14695981039346656037)
 			h = hashFloat64(h, normLow)

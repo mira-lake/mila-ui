@@ -12,7 +12,7 @@ import (
 )
 
 func TestInputDraftTransitions(t *testing.T) {
-	for _, name := range []string{"focus", "host", "modified tab", "outside press", "preedit", "error reuse"} {
+	for _, name := range []string{"focus", "host", "modified tab", "outside press", "preedit", "preedit repeated write", "error reuse"} {
 		t.Run(name, func(t *testing.T) {
 			v := ui.NewSignal(50.)
 			hidden := ui.NewSignal(false)
@@ -63,16 +63,29 @@ func TestInputDraftTransitions(t *testing.T) {
 				if v.Peek() != 50 {
 					t.Errorf("hide committed %g", v.Peek())
 				}
-			case "preedit":
+			case "preedit", "preedit repeated write":
 				h.Compose("9", 1)
-				v.Set(30)
+				want, text := 30., "30"
+				if name == "preedit repeated write" {
+					v.Set(30)
+					ui.Flush()
+					want, text = 40, "40"
+				}
+				v.Set(want)
 				h.Frame()
+				if active, off := h.TextInputActive(); !active || !off {
+					t.Errorf("missing platform cancellation: active=%t off=%t", active, off)
+				}
+				h.Frame()
+				if active, off := h.TextInputActive(); !active || off {
+					t.Fatalf("input method did not resume: active=%t off=%t", active, off)
+				}
 				if !field().Focused {
 					t.Fatal("host replacement lost focus")
 				}
 				h.MustClick("Next")
 				h.Frame()
-				if v.Peek() != 30 || field().Value != "30" || field().Invalid {
+				if v.Peek() != want || field().Value != text || field().Invalid {
 					t.Errorf("after blur got %g, draft %q", v.Peek(), field().Value)
 				}
 			case "error reuse":
@@ -193,5 +206,85 @@ func BenchmarkHiddenBubbleMount(b *testing.B) {
 			})
 		}, 320, 120)
 		tt.Close()
+	}
+}
+
+func TestDragOutsideListener(t *testing.T) {
+	for _, kind := range []string{"single", "range", "elastic"} {
+		t.Run(kind, func(t *testing.T) {
+			v, hi := ui.NewSignal(20.), ui.NewSignal(90.)
+			var el ui.Element
+			outside, commits, cancels := 0, 0, 0
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					switch kind {
+					case "single":
+						el = slider.Slider(v, 0, 100, slider.Options{})
+					case "range":
+						el = slider.RangeSlider(v, hi, 0, 100, slider.Options{})
+					case "elastic":
+						el = slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{OnCommit: func() { commits++ }, OnCancel: func() { cancels++ }})
+					}
+					el.OnPressOutside(func() { outside++ })
+				})
+			}, testkit.WithSize(320, 160))
+			r := el.LayoutBounds()
+			y := r.Y + r.H/2
+			pressXY(h, 65, y)
+			moveXY(h, 120, y)
+			if v.Peek() <= 20 || outside != 0 || cancels != 0 {
+				t.Fatalf("self press interrupted drag: value=%g outside=%d cancels=%d", v.Peek(), outside, cancels)
+			}
+			blank := ui.Point{X: 120, Y: 140}
+			h.PressButton(blank, 1, 1)
+			frozen := v.Peek()
+			moveXY(h, 220, y)
+			releaseXY(h, 220, y)
+			h.ReleaseButton(blank, 1)
+			if outside != 1 || v.Peek() != frozen || commits != 0 || hi.Peek() != 90 {
+				t.Errorf("outside=%d value=%g (was %g) high=%g commits=%d", outside, v.Peek(), frozen, hi.Peek(), commits)
+			}
+			if kind == "elastic" && (v.Peek() != 20 || cancels != 1) {
+				t.Errorf("rollback value=%g cancels=%d", v.Peek(), cancels)
+			}
+		})
+	}
+}
+
+func TestHiddenBubbleSize(t *testing.T) {
+	var controls [2]ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			opts := slider.Options{HideBubble: true}
+			controls[0] = slider.Slider(nil, 0, 100, opts)
+			controls[1] = slider.RangeSlider(nil, nil, 0, 100, opts)
+		})
+	}, testkit.WithSize(320, 120))
+	h.Resize(400, 120)
+	h.Frame()
+	// A newly requested size reader is zero until the next layout.
+	// An existing bubble subscription would already have measured the track.
+	for i, el := range controls {
+		if el.LayoutBounds().W <= 0 {
+			t.Fatal("track missing from layout")
+		}
+		if got := el.Size().Peek(); got != (ui.Size{}) {
+			t.Errorf("track %d has an unused size subscription: %v", i, got)
+		}
+	}
+}
+
+func BenchmarkHiddenBubbleResize(b *testing.B) {
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			slider.Slider(nil, 0, 100, slider.Options{HideBubble: true})
+			slider.RangeSlider(nil, nil, 0, 100, slider.Options{HideBubble: true})
+		})
+	}, 320, 120)
+	defer tt.Close()
+	width := float32(320)
+	for b.Loop() {
+		width = 720 - width
+		tt.Resize(width, 120)
 	}
 }
