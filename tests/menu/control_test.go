@@ -368,6 +368,15 @@ func TestSubmenuSearchEscapeDuringComposition(t *testing.T) {
 			}
 			checkSearch()
 			tt.Compose("ni", 2)
+			// KeyPress bypasses the Tester's platform composition filter.
+			for _, key := range []ui.Key{ui.KeyDown, ui.KeyUp, ui.KeyTab, ui.KeyPageUp, ui.KeyPageDown} {
+				tt.KeyPress(0, key)
+				tt.KeyRelease(0, key)
+				checkSearch()
+				if _, marked := tt.TextInputState().Client.MarkedRange(); !marked {
+					t.Fatalf("key %v interrupted preedit", key)
+				}
+			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Compose("", 0)
 			checkSearch()
@@ -747,5 +756,257 @@ func TestSubmenuIgnoresLeafControls(t *testing.T) {
 	h.SettleFrames(3)
 	if !bytes.Equal(before, h.Tester.Image().Pix) {
 		t.Fatal("submenu rendered leaf check state")
+	}
+}
+
+func TestSubmenuSearchKeepsTypingFocus(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  ui.Key
+	}{
+		{"letter", ui.KeyA}, {"digit", ui.Key1}, {"page up", ui.KeyPageUp}, {"page down", ui.KeyPageDown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := testkit.New(t, func() {
+				menu.DropdownMenu(ui.NewSignal(false), []menu.MenuGroup{{Items: []menu.Entry{{
+					ID: "fruit", Label: "Fruit", SearchPlaceholder: "Find fruit",
+					Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "apple", Label: "Apple"}, {ID: "one", Label: "1 pear"}}}},
+				}}}}, menu.Options{Label: prop.Str("Options"), OnAction: func(string) {}})
+			}, testkit.WithSize(640, 480))
+			tt := h.Tester
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			tt.Key(0, ui.KeyRight)
+			if !tt.Focused("Find fruit") {
+				t.Fatal("search did not open")
+			}
+			tt.Key(0, tc.key)
+			if !tt.Focused("Find fruit") {
+				t.Fatal("menu stole search focus")
+			}
+			tt.Type("Ap")
+			if !tt.HasText("Apple") || tt.HasText("1 pear") {
+				t.Fatal("search did not filter")
+			}
+			tt.Key(0, ui.KeyDown)
+			if !tt.Focused("Apple") {
+				t.Fatal("Down did not hand off to matching row")
+			}
+			tt.Key(ui.Ctrl, ui.KeyF)
+			if !tt.Focused("Find fruit") {
+				t.Fatal("Ctrl+F did not restore editor focus")
+			}
+			tt.Key(0, ui.KeyTab)
+			if tt.HasText("Apple") || !tt.Focused("Options") {
+				t.Fatal("Tab did not close menu and restore trigger")
+			}
+		})
+	}
+}
+
+func TestSubmenuSearchFieldLifecycle(t *testing.T) {
+	for _, scenario := range []string{"remove", "remove clear", "add and dismiss", "external focus"} {
+		t.Run(scenario, func(t *testing.T) {
+			placeholder := ui.NewSignal("Find fruit")
+			if scenario == "add and dismiss" {
+				placeholder.Set("")
+			}
+			tt := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.TextInput(ui.NewSignal("")).Label("Editor")
+					menu.DropdownMenu(ui.NewSignal(false), func() []menu.MenuGroup {
+						return []menu.MenuGroup{{Items: []menu.Entry{
+							{ID: "fruit", Label: "Fruit", SearchPlaceholder: placeholder.Get(), Children: []menu.MenuGroup{{Items: []menu.Entry{
+								{ID: "apple", Label: "Apple"}, {ID: "pear", Label: "Pear"},
+							}}}},
+							{ID: "other", Label: "Other"},
+						}}}
+					}, menu.Options{Label: prop.Str("Options"), OnAction: func(string) {}})
+				})
+			}, testkit.WithSize(850, 480), testkit.WithReduceMotion(true)).Tester
+			menuClick(t, tt, "Options")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyRight)
+			if scenario == "add and dismiss" {
+				if !tt.Focused("Apple") {
+					t.Fatal("missing initial child focus")
+				}
+				placeholder.Set("Find fruit")
+				tt.Frame()
+				tt.Key(ui.Ctrl, ui.KeyF)
+			}
+			if !tt.Focused("Find fruit") {
+				t.Fatal("missing search focus")
+			}
+			tt.Type("Ap")
+			switch scenario {
+			case "remove clear", "add and dismiss":
+				clear := menuAccess(t, tt, ui.RoleButton, "")
+				if err := tt.Focus(clear.Name); err != nil {
+					t.Fatal(err)
+				}
+				if !tt.Focused(clear.Name) {
+					t.Fatal("clear button did not take focus")
+				}
+			case "external focus":
+				if err := tt.Focus("Editor"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario == "add and dismiss" {
+				// A keyboard-focused clear button shows its own tooltip.
+				if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+					tt.Key(0, ui.KeyEscape)
+				}
+				tt.Key(0, ui.KeyEscape)
+				tt.Frame()
+				if tt.HasText("Apple") || !tt.Focused("Fruit") {
+					t.Fatalf("lost parent focus on dismissal, child visible=%t", tt.HasText("Apple"))
+				}
+				tt.Key(0, ui.KeyEnd)
+				if !tt.Focused("Other") {
+					t.Fatal("parent navigation stopped")
+				}
+				return
+			}
+			placeholder.Set("")
+			tt.Frame()
+			if scenario == "external focus" {
+				if !tt.Focused("Editor") {
+					t.Fatal("field removal stole editor focus")
+				}
+				return
+			}
+			tt.Key(0, ui.KeyEnd)
+			if !tt.Focused("Pear") {
+				t.Fatalf("lost child navigation, parent focused=%t", tt.Focused("Other"))
+			}
+		})
+	}
+}
+
+func TestSubmenuSearchHoverAndNestedKeys(t *testing.T) {
+	for _, entry := range []string{"hover", "nested"} {
+		t.Run(entry, func(t *testing.T) {
+			fruit := menu.Entry{ID: "fruit", Label: "Fruit", SearchPlaceholder: "Find fruit", Children: []menu.MenuGroup{{Items: []menu.Entry{
+				{ID: "apple", Label: "Apple"}, {ID: "one", Label: "1 pear"},
+			}}}}
+			root := fruit
+			if entry == "nested" {
+				root = menu.Entry{ID: "food", Label: "Food", SearchPlaceholder: "Find food", Children: []menu.MenuGroup{{Items: []menu.Entry{fruit}}}}
+			}
+			tt := testkit.New(t, func() {
+				menu.DropdownMenu(ui.NewSignal(false), []menu.MenuGroup{{Items: []menu.Entry{root}}}, menu.Options{
+					Label: prop.Str("Options"), OnAction: func(string) {},
+				})
+			}, testkit.WithSize(1120, 480), testkit.WithReduceMotion(true)).Tester
+			menuClick(t, tt, "Options")
+			if entry == "hover" {
+				tt.MoveTo(menuAccess(t, tt, ui.RoleMenuItem, "Fruit").Bounds.Center())
+				tt.Advance(250 * time.Millisecond)
+			} else {
+				tt.Key(0, ui.KeyHome)
+				tt.Key(0, ui.KeyRight)
+				if !tt.Focused("Find food") {
+					t.Fatal("outer field did not take focus")
+				}
+				tt.Key(0, ui.KeyDown)
+				tt.Key(0, ui.KeyRight)
+			}
+			for _, key := range []ui.Key{ui.KeyA, ui.Key1, ui.KeyPageUp, ui.KeyPageDown} {
+				tt.Key(0, key)
+				if !tt.Focused("Find fruit") {
+					t.Fatalf("lost field focus after %v", key)
+				}
+			}
+			tt.Type("Ap")
+			if !tt.HasText("Apple") || tt.HasText("1 pear") {
+				t.Fatal("inner field did not filter")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if !tt.Focused("Find fruit") || !tt.HasText("1 pear") {
+				t.Fatal("Escape did not clear the inner filter")
+			}
+			tt.Key(0, ui.KeyDown)
+			if !tt.Focused("Apple") {
+				t.Fatal("Down did not enter inner menu")
+			}
+			tt.Key(ui.Ctrl, ui.KeyF)
+			if !tt.Focused("Find fruit") {
+				t.Fatal("shortcut did not return to inner editor")
+			}
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Options") || tt.HasText("Fruit") {
+				t.Fatal("Tab did not close the whole menu")
+			}
+		})
+	}
+}
+
+func TestNestedSearchRestoresFocusWhenAncestorRetires(t *testing.T) {
+	for _, change := range []string{"remove", "clear children", "remove with clear focused", "external focus"} {
+		t.Run(change, func(t *testing.T) {
+			fruit := menu.Entry{ID: "fruit", Label: "Fruit", SearchPlaceholder: "Find fruit", Children: []menu.MenuGroup{{Items: []menu.Entry{
+				{ID: "apple", Label: "Apple"}, {ID: "pear", Label: "Pear"},
+			}}}}
+			changed := ui.NewSignal(false)
+			open := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.TextInput(ui.NewSignal("")).Label("Editor")
+					menu.DropdownMenu(open, func() []menu.MenuGroup {
+						food := menu.Entry{ID: "food", Label: "Food", Children: []menu.MenuGroup{{Items: []menu.Entry{fruit}}}}
+						items := []menu.Entry{food, {ID: "other", Label: "Other"}}
+						if changed.Get() {
+							if change == "clear children" {
+								items[0].Children = nil
+							} else {
+								items = items[1:]
+							}
+						}
+						return []menu.MenuGroup{{ID: "root", Items: items}}
+					}, menu.Options{Label: prop.Str("Options"), OnAction: func(string) {}})
+				})
+			}, testkit.WithSize(1120, 480), testkit.WithReduceMotion(true)).Tester
+			menuClick(t, tt, "Options")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyRight)
+			tt.Key(0, ui.KeyRight)
+			if !tt.Focused("Find fruit") {
+				t.Fatal("inner search did not take focus")
+			}
+			tt.Type("Ap")
+			switch change {
+			case "remove with clear focused":
+				clear := menuAccess(t, tt, ui.RoleButton, "")
+				if err := tt.Focus(clear.Name); err != nil || !tt.Focused(clear.Name) {
+					t.Fatalf("could not focus clear button: %v", err)
+				}
+			case "external focus":
+				if err := tt.Focus("Editor"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			changed.Set(true)
+			tt.Frame()
+			tt.Frame()
+			if !open.Peek() || tt.HasText("Apple") || !tt.HasText("Other") {
+				t.Fatal("expected only the root menu to remain open")
+			}
+			if change == "external focus" {
+				if !tt.Focused("Editor") {
+					t.Fatal("ancestor removal stole editor focus")
+				}
+				return
+			}
+			tt.Key(0, ui.KeyEnd)
+			if !tt.Focused("Other") {
+				t.Error("root menu lost keyboard navigation")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if open.Peek() || !tt.Focused("Options") {
+				t.Error("Escape failed to restore trigger focus")
+			}
+		})
 	}
 }

@@ -24,7 +24,9 @@ func TestSubmenuKeyboardReturn(t *testing.T) {
 		{name: "nested shift tab", key: ui.KeyTab, mods: ui.Shift},
 		{name: "root pointer tab", key: ui.KeyTab, root: true},
 		{name: "search tab", key: ui.KeyTab, search: true},
+		{name: "search shift tab", key: ui.KeyTab, mods: ui.Shift, search: true},
 		{name: "pointer escape", key: ui.KeyEscape},
+		{name: "search clear pointer escape", key: ui.KeyEscape, search: true},
 		{name: "pointer left", key: ui.KeyLeft},
 		{name: "pointer right", key: ui.KeyRight, rtl: true},
 	} {
@@ -63,7 +65,30 @@ func TestSubmenuKeyboardReturn(t *testing.T) {
 				}
 			} else {
 				tt.MoveTo(parent.Center())
-				if !tc.root {
+				if tc.search {
+					if !tt.Focused("Find") {
+						t.Fatal("pointer submenu did not focus search")
+					}
+					tt.Type("I")
+					clear := menuAccess(t, tt, ui.RoleButton, "")
+					if clear.Name == "Actions" {
+						t.Fatal("matched trigger instead of clear button")
+					}
+					field, ok := tt.Find("Find")
+					if !ok {
+						t.Fatal("missing search field")
+					}
+					tt.Drag(clear.Bounds.Center(), ui.Point{X: field.X + 4, Y: field.Center().Y})
+					if !tt.Focused(clear.Name) {
+						t.Fatal("clear button did not keep pointer focus")
+					}
+					if _, ok := tt.AccessByRole(ui.RoleButton, clear.Name); !ok {
+						t.Fatal("drag off cleared search query")
+					}
+					if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+						tt.Key(0, ui.KeyEscape)
+					}
+				} else if !tc.root {
 					tt.MoveTo(menuAccess(t, tt, ui.RoleMenuItem, "Item").Bounds.Center())
 					if !tt.Focused("Item") {
 						t.Fatal("pointer missed child")

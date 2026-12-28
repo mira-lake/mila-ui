@@ -159,3 +159,29 @@ func TestDynamicMenuSearchMiss(t *testing.T) {
 		t.Fatalf("dynamic hit lost: %v", groups)
 	}
 }
+
+func TestSearchReleasesMissesOnReturn(t *testing.T) {
+	var scratch SearchScratch
+	for _, n := range []int{1, maxSearchScratchCap + 1} {
+		items := make([]searchTestEntry, n)
+		for i := range items {
+			items[i] = searchTestEntry{meta: SearchEntryMeta{ID: "branch", HasChildren: true}, children: sharedMenu(0)}
+		}
+		filterSearchTestTree(&scratch, searchTestGroupList{{items: items}}, "absent")
+		if len(scratch.misses) > 0 || n > maxSearchScratchCap && scratch.misses != nil {
+			t.Errorf("retained miss table for %d branches", n)
+		}
+	}
+}
+
+func TestWidthScanOnlyPadsMeasuredCommands(t *testing.T) {
+	scan := widthScan{rowWidth: func(GroupList, int, int, bool) (float32, float32) { return 10, 250 }}
+	scan.measure(nil, 0, 0, true, 0)
+	if got := scan.width(); got != 260 {
+		t.Fatalf("command already included leading slot, got %g", got)
+	}
+	scan.measure(nil, 0, 0, false, 0)
+	if got := scan.width(); got != 260+iconDefaultSize+ItemGap {
+		t.Fatalf("missing slot, got %g", got)
+	}
+}
