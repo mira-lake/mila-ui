@@ -501,9 +501,7 @@ func (st *State) Show(n Notice) string {
 				if st.vp.shrinking != nil {
 					st.vp.shrinking.Set(false)
 				}
-				if say := st.vp.inPlaceAnnouncement(existing.nativeID, prevNotice, n); say != "" {
-					c.Announce(say)
-				}
+				st.vp.announceInPlaceUpdate(c, existing, prevNotice, n)
 			}
 			st.syncUnmountedHiddenWatch(c)
 			st.syncTimers()

@@ -1143,37 +1143,61 @@ func TestViewportStateSwitchReplacingPendingNoticeDoesNotLeakNativeCard(t *testi
 }
 
 func TestNotificationCollapsibleTuckedDualFieldUpdateAnnouncesTitleAndDescription(t *testing.T) {
-	var state notification.State
-	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.ViewportOptions{Stack: notification.StackCollapsible})
-	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
-	h.SetLocale("en")
-	h.UseScreenReader()
-	h.Frame()
-	_ = h.Announcements()
+	setup := func(t *testing.T) (*testkit.Harness, *notification.State) {
+		t.Helper()
+		var state notification.State
+		h := testkit.New(t, func() {
+			notification.Viewport(&state, notification.ViewportOptions{Stack: notification.StackCollapsible})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.UseScreenReader()
+		h.Frame()
+		_ = h.Announcements()
 
-	state.Show(notification.Notice{ID: "job", Title: "Processing", Duration: -1})
-	state.Show(notification.Notice{ID: "other", Title: "Other", Duration: -1})
-	h.Frame()
-	h.Advance(150 * time.Millisecond)
-	_ = h.Announcements()
+		state.Show(notification.Notice{ID: "job", Title: "Processing", Duration: -1})
+		state.Show(notification.Notice{ID: "other", Title: "Other", Duration: -1})
+		h.Frame()
+		h.Advance(150 * time.Millisecond)
+		_ = h.Announcements()
+		return h, &state
+	}
 
-	state.Show(notification.Notice{
-		ID:          "job",
-		Title:       "Failed",
-		Description: "Sign in again to retry",
-		Duration:    -1,
+	assertSingleTitleAndDesc := func(t *testing.T, got []string) {
+		t.Helper()
+		titleHits, descHits := 0, 0
+		for _, msg := range got {
+			titleHits += strings.Count(msg, "Failed")
+			descHits += strings.Count(msg, "Sign in again to retry")
+		}
+		if titleHits != 1 || descHits != 1 {
+			t.Fatalf("announcements = %q (titleHits=%d descHits=%d), want 1 each", got, titleHits, descHits)
+		}
+	}
+
+	t.Run("stays_tucked", func(t *testing.T) {
+		h, state := setup(t)
+		state.Show(notification.Notice{
+			ID:          "job",
+			Title:       "Failed",
+			Description: "Sign in again to retry",
+			Duration:    -1,
+		})
+		h.Frame()
+		h.Advance(150 * time.Millisecond)
+		assertSingleTitleAndDesc(t, h.Announcements())
 	})
-	h.Frame()
-	h.Advance(150 * time.Millisecond)
-	got := h.Announcements()
 
-	titleHits, descHits := 0, 0
-	for _, msg := range got {
-		titleHits += strings.Count(msg, "Failed")
-		descHits += strings.Count(msg, "Sign in again to retry")
-	}
-	if titleHits != 1 || descHits != 1 {
-		t.Fatalf("tucked dual-field update announcements = %q (titleHits=%d descHits=%d), want 1 each", got, titleHits, descHits)
-	}
+	t.Run("revealed_same_frame", func(t *testing.T) {
+		h, state := setup(t)
+		state.Show(notification.Notice{
+			ID:          "job",
+			Title:       "Failed",
+			Description: "Sign in again to retry",
+			Duration:    -1,
+		})
+		state.Dismiss("other")
+		h.Frame()
+		h.Advance(150 * time.Millisecond)
+		assertSingleTitleAndDesc(t, h.Announcements())
+	})
 }

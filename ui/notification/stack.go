@@ -117,6 +117,13 @@ func (card mountedCard) stopHold() {
 	}
 }
 
+type pendingTuckedAnnounce struct {
+	clock     *notificationClock
+	gen       uint64
+	baseTitle string
+	baseDesc  string
+}
+
 type viewportController struct {
 	c                        *ui.Context
 	viewportEl               ui.Element
@@ -137,6 +144,7 @@ type viewportController struct {
 	cardHovered              map[uint64]bool
 	cardHasExit              map[uint64]bool
 	presentedSeq             map[uint64]bool
+	pendingAnnounces         map[uint64]pendingTuckedAnnounce
 	recentHolds              map[string]recentHold
 	holdBatchGen             uint64
 	hoverMaxSpan             float32
@@ -293,6 +301,7 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 		old.stopHold()
 		delete(vp.cardHasExit, old.seq)
 		delete(vp.presentedSeq, old.seq)
+		delete(vp.pendingAnnounces, old.seq)
 		if vp.cardHovered[old.seq] {
 			delete(vp.cardHovered, old.seq)
 			if !vp.gapHovered && len(vp.cardHovered) == 0 {
@@ -341,6 +350,7 @@ func (vp *viewportController) removeCard(seq uint64, quiet bool) {
 	}
 	delete(vp.cardHasExit, seq)
 	delete(vp.presentedSeq, seq)
+	delete(vp.pendingAnnounces, seq)
 	cur := vp.cardsSig.Peek()
 	idx := slices.IndexFunc(cur, func(c mountedCard) bool { return c.seq == seq })
 	if idx < 0 {
@@ -475,31 +485,52 @@ func formatNoticeAnnouncement(n Notice) string {
 	}
 }
 
-func (vp *viewportController) inPlaceAnnouncement(nativeID string, prev, next Notice) string {
-	if vp == nil || vp.unmounted {
-		return formatNoticeAnnouncement(next)
-	}
-	cards := vp.cardsSig.Peek()
-	idx := slices.IndexFunc(cards, func(c mountedCard) bool { return c.id == nativeID })
-	if idx < 0 || !vp.presentedSeq[cards[idx].seq] {
-		return formatNoticeAnnouncement(next)
-	}
-	depth := len(cards) - 1 - idx
-	tucked := vp.stack == StackCollapsible && (vp.expanded == nil || !vp.expanded.Peek()) && depth > 0
-	if !tucked {
-		return ""
-	}
+func tuckedUpdateAnnouncement(prevTitle, prevDesc string, next Notice) string {
 	// Tucked cards hide inner text via AccessHidden; live regions only observe Title changes.
-	if next.Title != prev.Title {
-		if next.Description != "" && next.Description != prev.Description {
+	if next.Title != prevTitle {
+		if next.Description != "" && next.Description != prevDesc {
 			return next.Description
 		}
 		return ""
 	}
-	if next.Description != "" && next.Description != prev.Description {
+	if next.Description != "" && next.Description != prevDesc {
 		return formatNoticeAnnouncement(next)
 	}
 	return ""
+}
+
+func (vp *viewportController) announceInPlaceUpdate(c *ui.Context, clock *notificationClock, prev, next Notice) {
+	if vp == nil || vp.unmounted || clock == nil {
+		if say := formatNoticeAnnouncement(next); say != "" && c != nil {
+			c.Announce(say)
+		}
+		return
+	}
+	cards := vp.cardsSig.Peek()
+	idx := slices.IndexFunc(cards, func(card mountedCard) bool { return card.id == clock.nativeID })
+	if idx < 0 || !vp.presentedSeq[cards[idx].seq] {
+		if say := formatNoticeAnnouncement(next); say != "" && c != nil {
+			c.Announce(say)
+		}
+		return
+	}
+	if vp.stack != StackCollapsible {
+		return
+	}
+	seq := cards[idx].seq
+	if vp.pendingAnnounces == nil {
+		vp.pendingAnnounces = make(map[uint64]pendingTuckedAnnounce, 4)
+	}
+	entry, exists := vp.pendingAnnounces[seq]
+	if !exists || entry.clock != clock {
+		entry = pendingTuckedAnnounce{
+			clock:     clock,
+			baseTitle: prev.Title,
+			baseDesc:  prev.Description,
+		}
+	}
+	entry.gen = clock.gen
+	vp.pendingAnnounces[seq] = entry
 }
 
 func (vp *viewportController) enterHover() {
@@ -607,6 +638,7 @@ func viewportMaxHeight(winH float32, margin Insets) float32 {
 var installing *ui.Context
 
 func (vp *viewportController) releaseLayer(c *ui.Context) {
+	clear(vp.pendingAnnounces)
 	st := vp.state
 	if installing == c {
 		// A same-state remount has already bound its new controller.
@@ -713,6 +745,26 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 				return
 			}
 			cards := vp.cardsSig.Peek()
+			if len(vp.pendingAnnounces) > 0 {
+				tuckedEligible := vp.stack == StackCollapsible && (vp.expanded == nil || !vp.expanded.Peek())
+				for i, card := range cards {
+					p, ok := vp.pendingAnnounces[card.seq]
+					if !ok {
+						continue
+					}
+					delete(vp.pendingAnnounces, card.seq)
+					if !tuckedEligible || len(cards)-1-i == 0 {
+						continue
+					}
+					if p.clock == nil || !p.clock.active || p.clock.gen != p.gen {
+						continue
+					}
+					if say := tuckedUpdateAnnouncement(p.baseTitle, p.baseDesc, clockNoticePeek(p.clock)); say != "" && vp.c != nil {
+						vp.c.Announce(say)
+					}
+				}
+				clear(vp.pendingAnnounces)
+			}
 			if len(cards) > 0 {
 				if vp.presentedSeq == nil {
 					vp.presentedSeq = make(map[uint64]bool, 4)
@@ -907,6 +959,7 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 		clear(vp.cardHovered)
 		clear(vp.cardHasExit)
 		clear(vp.presentedSeq)
+		clear(vp.pendingAnnounces)
 		clear(vp.recentHolds)
 		vp.hoverMaxSpan = 0
 		vp.holdBatchGen++
