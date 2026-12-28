@@ -133,7 +133,8 @@ Dark chapter text uses the shared focus/emphasis ink for readability, while its
 small chapter mark retains the accent. The inline mark indents chapters beneath
 their owning turn. Opt-in reverted sources carry a quiet explicit history label.
 
-An unpinned selection closes the panel and returns focus to the trigger. Pinning
+An unpinned selection closes the panel and returns focus to the trigger unless
+`OnNavigate` or `OnLatest` moves focus elsewhere. Pinning
 keeps it open across navigation and reader interaction. Close or Escape dismisses
 it even when pinned. Outside presses dismiss only unpinned panels and continue to
 the underlying reader. Query text survives closing and pin changes. The original

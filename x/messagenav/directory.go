@@ -50,6 +50,7 @@ type DirectoryOptions struct {
 type dirMountConfig struct {
 	src               entrySource
 	fillHeight        bool
+	preserveMount     bool
 	listRef, clearRef *ui.Element
 	floating          bool
 	extGuard          func() bool
@@ -116,7 +117,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 	if initial != nil && initial.rows != nil {
 		rows.Set(initial.rows)
 	}
-	selection := newEntrySelection(&st.core, rows)
+	selection := newEntrySelection(&st.core, rows, cfg.src.indexed)
 	visibleCount := func() int { return rows.Get().EntryCount() }
 	initMaxRound, initQuery := 0, ""
 	if initial != nil {
@@ -164,7 +165,10 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		if live.index != nil {
 			// Revalidate against the latest query without resampling the
 			// index or resolving entries before the target.
-			return project.Peek().rows, live.excludeReverted
+			if cur := project.Peek(); cur != nil && cur.rows != nil {
+				return cur.rows, live.excludeReverted
+			}
+			return &entrySnapshot{}, live.excludeReverted
 		}
 		return live.catalog(), live.excludeReverted
 	}
@@ -231,7 +235,15 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		})
 	}
 	listWidthSig := ui.NewSignal[float32](0).OwnedWrite()
-	activeSel := ui.NewSelector(ui.NewMemo(func() string { return prop.ReadText(o.ActiveID) }))
+	activeIDSig := mirrorOptionalText(o.ActiveID)
+	pendingIDSig := mirrorOptionalText(o.PendingID)
+	var activeSel, pendingSel *ui.Selector[string]
+	if activeIDSig != nil {
+		activeSel = ui.NewSelector(activeIDSig)
+	}
+	if pendingIDSig != nil {
+		pendingSel = ui.NewSelector(pendingIDSig)
+	}
 	var selectedSel *ui.Selector[uint64]
 
 	root.Children(func() {
@@ -239,7 +251,8 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		// Directory's returned root never clobbers IME composition tracking).
 		if o.Search {
 			hub := overlay.NewInputHub()
-			hub.Wrap(func() {
+			var keys *overlay.PreeditTracker
+			searchWrap := hub.Wrap(func() {
 				editor := input.Input(querySig, input.Options{
 					Label:       i18n.Live(c, "messageNavSearch"),
 					Placeholder: i18n.Live(c, "messageNavPlaceholder"),
@@ -262,7 +275,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 					}
 				})
 
-				keys := overlay.TrackPreedit(editor, hub)
+				keys = overlay.TrackPreedit(editor, hub)
 				editor.OnTextKey(func(k ui.TextKey) bool {
 					return k.Key == ui.KeyEnter && keys.Composing(k)
 				})
@@ -273,9 +286,16 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 					searchEnter()
 				})
 				keys.OnShortcut(editor.Element, 0, ui.KeyDown, searchEnter)
-				keys.OnShortcut(editor.Element, 0, ui.KeyEscape, o.OnDismiss)
+				if o.OnDismiss != nil {
+					keys.OnShortcut(editor.Element, 0, ui.KeyEscape, o.OnDismiss)
+				}
 
 			}).Style(s.Width(s.Fill), s.MinWidth(0))
+			if o.OnDismiss == nil {
+				searchWrap.OnKey(func(k ui.KeyEvent) bool {
+					return k.Mods == 0 && k.Key == ui.KeyEscape && keys != nil && keys.Marked()
+				})
+			}
 		}
 
 		// Summary or count/partial status header.
@@ -365,7 +385,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		list = selection.list(viewport, readLabel, func(e Entry, key uint64) {
 			entryID := e.ID
 			isCurrent := func() bool {
-				return entryID != "" && activeSel.Is(entryID)
+				return activeSel != nil && entryID != "" && activeSel.Is(entryID)
 			}
 			isSelected := func() bool {
 				return selectedSel != nil && selectedSel.Is(key)
@@ -385,8 +405,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 				}).
 				Checked(isSelected).
 				Busy(func() bool {
-					pid := prop.ReadText(o.PendingID)
-					return pid != "" && entryID == pid
+					return pendingSel != nil && entryID != "" && pendingSel.Is(entryID)
 				}).
 				Style(
 					s.Width(s.Fill),
@@ -466,7 +485,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 					}),
 				)
 
-			if o.ActiveID != nil {
+			if activeSel != nil && entryID != "" {
 				ui.Watch(isCurrent, func(cur, _ bool) {
 					if !b.Valid() {
 						return
@@ -476,6 +495,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 					} else {
 						b.Current(ui.CurrentNone)
 					}
+					b.Repaint()
 				})
 			}
 
@@ -522,6 +542,25 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			if alive && w >= 0 && listWidthSig.Peek() != w {
 				listWidthSig.Set(w)
 			}
+		})
+
+		type listFocusRingSnap struct {
+			col     s.Color
+			offBits uint32
+		}
+		readers.WatchAny(func() any {
+			tok := tokens.Get()
+			return listFocusRingSnap{
+				col:     tok.Focus.Ring,
+				offBits: canonicalFloat32Bits(tok.Focus.Offset),
+			}
+		}, func(nextRaw, _ any) {
+			if !alive || list == nil || !list.Valid() {
+				return
+			}
+			next := nextRaw.(listFocusRingSnap)
+			list.FocusRingColor(next.col).FocusRingOffset(tokens.Peek().Focus.Offset)
+			list.Repaint()
 		})
 
 		// Apply top/bottom scroll edge fade mask reactively for numbered source lists.
@@ -583,7 +622,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		readers.WatchAny(func() any {
 			return dirSyncSnap{
 				res:    project.Get(),
-				active: prop.ReadText(o.ActiveID),
+				active: readMirroredText(activeIDSig),
 			}
 		}, func(nextRaw, _ any) {
 			next := nextRaw.(dirSyncSnap)
@@ -621,7 +660,9 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		editorEl = ui.Element{}
 		list = nil
 		rows.Set(&entrySnapshot{})
-		st.core.ResetDirectory()
+		if !cfg.preserveMount {
+			st.core.ResetDirectory()
+		}
 	})
 
 	return root
@@ -654,7 +695,11 @@ func renderFullDirectoryRow(
 ) {
 	isActive := ui.NewMemo(func() bool { return isCurrent() || isSelected() })
 	rowTextWidth := func() float32 {
-		return max(0, readListWidth()-20-2*theme.BorderWidthBase)
+		lw := readListWidth()
+		if lw <= 0 {
+			return -1
+		}
+		return max(float32(1), lw-20-2*theme.BorderWidthBase)
 	}
 	mutedColors := func(tok *theme.Tokens) (s.Color, s.Color) {
 		active := isActive.Get()
@@ -801,14 +846,18 @@ func renderSourceRow(
 	readListWidth func() float32,
 ) {
 	sourceTextWidth := func() float32 {
-		avail := readListWidth() - 19 - 2*theme.BorderWidthBase - readNumWidth() - 8
+		lw := readListWidth()
+		if lw <= 0 {
+			return -1
+		}
+		avail := lw - 19 - 2*theme.BorderWidthBase - readNumWidth() - 8
 		if e.Kind == Chapter {
 			avail -= 5 + 8
 		}
 		if e.Reverted {
 			avail -= readRevertedWidth() + 8
 		}
-		return max(0, avail)
+		return max(float32(1), avail)
 	}
 	sourceWeight := func(cur bool, query string) s.Weight {
 		if e.Reverted {
@@ -870,15 +919,22 @@ func renderSourceRow(
 		}
 
 		isActive := ui.NewMemo(func() bool { return isCurrent() || isSelected() })
+		textQuery := func() string {
+			q := readQuery()
+			if _, numeric := messagenavcore.QueryRound(q); numeric {
+				return ""
+			}
+			return q
+		}
 		highlightSpans(c, scratch, tokens, func() string {
-			return messagenavcore.SourceText(e.Label, e.Detail, readQuery())
-		}, readQuery, spanDisplayConfig{
+			return messagenavcore.SourceText(e.Label, e.Detail, textQuery())
+		}, textQuery, spanDisplayConfig{
 			excerpt:    true,
 			maxLines:   2,
 			lineHeight: 1.46,
 			readAvailW: sourceTextWidth,
 			readFont: func(tok *theme.Tokens) (string, float32, s.Weight) {
-				return tok.Typography.UIFont, tok.Typography.Label, sourceWeight(isCurrent(), readQuery())
+				return tok.Typography.UIFont, tok.Typography.Label, sourceWeight(isCurrent(), textQuery())
 			},
 			readColors: func(tok *theme.Tokens) (s.Color, s.Color) {
 				active := isActive.Get()
@@ -908,7 +964,7 @@ func renderSourceRow(
 				tok := tokens.Get()
 				return s.Of(
 					s.FontSize(tok.Typography.Label),
-					s.FontWeight(sourceWeight(isCurrent(), readQuery())),
+					s.FontWeight(sourceWeight(isCurrent(), textQuery())),
 				)
 			}),
 		)
