@@ -1012,3 +1012,40 @@ func TestSparklineShrinkingReleasesRemovedLabels(t *testing.T) {
 		t.Fatalf("shrunk snapshot retained %d bytes of removed labels", extra)
 	}
 }
+
+func TestSparklineTouchHostTakeover(t *testing.T) {
+	for _, id := range []string{"p0", "p1"} {
+		for _, cancel := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/cancel=%t", id, cancel), func(t *testing.T) {
+				var s chart.SparklineState
+				if err := s.Replace(sparklineSample()); err != nil {
+					t.Fatal(err)
+				}
+				var events []string
+				tt := newReducedPlotTester(t, func() {
+					chart.Sparkline(&s, chart.SparklineOptions{Label: prop.Str("Rate"), OnInspect: func(id string) { events = append(events, id) }})
+				}, 360, 200)
+				plot, ok := tt.AccessByRole(ui.RoleGroup, "Rate")
+				if !ok {
+					t.Fatal("missing plot")
+				}
+				r := plot.Bounds
+				p := ui.Point{X: r.X + 4, Y: r.Y + r.H/2}
+				tt.UsePointer(ui.PointerTouch, 0.5)
+				tt.Press(p, 0)
+				if s.InspectedID() != "p0" || !s.Inspect(id) {
+					t.Fatalf("selection: %q", s.InspectedID())
+				}
+				n := len(events)
+				if cancel {
+					tt.CancelPress()
+				} else {
+					tt.Release(p)
+				}
+				if s.InspectedID() != id || len(events) != n {
+					t.Fatalf("host selected %q, got %q, events %q", id, s.InspectedID(), events)
+				}
+			})
+		}
+	}
+}

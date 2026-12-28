@@ -172,11 +172,14 @@ func MonotoneControls(xs []float32, ys []*big.Float, i int) (*big.Float, *big.Fl
 	dx := float64(xs[i+1] - xs[i])
 	tangent := func(j int) float64 {
 		h := float64(xs[j+1] - xs[j])
-		if h == 0 || dx == 0 || !kernelbase.IsFinite64(h) || !kernelbase.IsFinite64(dx) || delta.Sign() == 0 {
+		if h == 0 || dx == 0 || (h > 0) != (dx > 0) || !kernelbase.IsFinite64(h) || !kernelbase.IsFinite64(dx) || delta.Sign() == 0 {
 			return 0
 		}
 		other := new(big.Float).Sub(safeBigFloat(ys[j+1]), safeBigFloat(ys[j]))
 		ratio, _ := other.Quo(other, delta).Float64()
+		if math.IsInf(ratio, 1) {
+			return 2
+		}
 		if !kernelbase.IsFinite64(ratio) {
 			return 0
 		}
@@ -310,7 +313,7 @@ func monotoneControls64(s clipSeries, i int) (float64, float64) {
 	dx := float64(s.x(i+1) - s.x(i))
 	tangent := func(j int) float64 {
 		h := float64(s.x(j+1) - s.x(j))
-		if h == 0 || dx == 0 || !kernelbase.IsFinite64(h) || !kernelbase.IsFinite64(dx) || delta == 0 {
+		if h == 0 || dx == 0 || (h > 0) != (dx > 0) || !kernelbase.IsFinite64(h) || !kernelbase.IsFinite64(dx) || delta == 0 {
 			return 0
 		}
 		other := s.yRaw(j+1) - s.yRaw(j)
@@ -467,7 +470,9 @@ func (w trendWindow) boundaryRun(s clipSeries, curve Curve, s1, s2 PathSink) {
 func (w trendWindow) cubic64(x0, x1 float32, a, c1, c2, b float64, s1, s2 PathSink, depth int) {
 	outside := max(a, b) <= w.min || min(a, b) >= w.max
 	mid := x0 + (x1-x0)/2
-	if outside || depth >= 32 || !kernelbase.IsFinite64(float64(x0)) || !kernelbase.IsFinite64(float64(x1)) || !kernelbase.IsFinite64(float64(mid)) ||
+	if outside || depth >= 32 || !kernelbase.IsFinite64(a) || !kernelbase.IsFinite64(b) ||
+		!kernelbase.IsFinite64(c1) || !kernelbase.IsFinite64(c2) ||
+		!kernelbase.IsFinite64(float64(x0)) || !kernelbase.IsFinite64(float64(x1)) || !kernelbase.IsFinite64(float64(mid)) ||
 		mid == x0 || mid == x1 || math.Abs(float64(x1-x0)) <= float64(w.tolerance) {
 		emitLinePair(s1, s2, x1, w.y64(b))
 		return
@@ -661,7 +666,7 @@ func definedRuns(n int, ok func(int) bool, fn func(from, to int)) {
 
 func monotoneSlope3(x0, y0, x1, y1, x2, y2 float32) float32 {
 	h0, h1 := x1-x0, x2-x1
-	if h0 == 0 || h1 == 0 {
+	if h0 == 0 || h1 == 0 || (h0 > 0) != (h1 > 0) {
 		return 0
 	}
 	s0, s1 := (y1-y0)/h0, (y2-y1)/h1

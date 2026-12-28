@@ -29,6 +29,7 @@ Interactive time-series and continuous-domain area chart supporting overlaid, st
 ## Key Contracts & Pitfalls
 
 - `AreaChartSnapshot.Points` must have unique non-empty IDs and strictly increasing finite `X` values; `AreaChartSeries` requires unique non-empty IDs and one value per point, using `math.NaN()` for missing observations (never `0`). In stacked modes, `math.NaN()` in any visible series breaks the whole stack at that point.
+- With `chart.AreaNormalized`, zero of either sign has a `0.0%` share when the total is positive. Monotone boundaries use horizontal tangents at X reversals during reordering.
 - Hiding a series via `LineChartState.SetSeriesVisible` removes it from both the stack and the `chart.AreaNormalized` denominator.
 - `LineChartThreshold.Value` always uses Y-axis units—meaning fractions `0..1` when `AreaChartOptions.Mode` is `chart.AreaNormalized`—and is drawn only when finite and within the displayed domain (`AreaNormalized` ignores `Range`).
 - `LineChartOptions.OnActivate` fires only on click or `Enter`, distinct from hover/arrow inspection (`LineChartOptions.OnInspect`).

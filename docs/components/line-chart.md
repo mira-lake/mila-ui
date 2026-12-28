@@ -114,6 +114,10 @@ on the returned `ui.Element` and swap static curve/point settings with `ui.Dynam
   Empty is distinct from a valid all-zero or all-missing observation range.
 - Reduced motion (`theme.WithReducedMotion` or the system preference): snaps immediately.
 
+When point IDs change order, monotone curves use a horizontal tangent
+where the animated path reverses X direction. This keeps the curve visible
+as points cross, including at the edge of an explicit range.
+
 Line and Area share the projection and interpolation of clipped curves.
 See the [shared clipping code](../../ui/chart/trend_clip.go) and
 [public Line rendering tests](../../tests/chart/line_clip_test.go).

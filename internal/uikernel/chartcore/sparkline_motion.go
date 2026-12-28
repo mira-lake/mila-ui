@@ -10,20 +10,26 @@ import (
 
 // SparklineSamples stores reusable normalized coordinate slices and optional wide ordinates.
 type SparklineSamples struct {
-	Xs, Ys, Lows []float32
-	Wide         []*WideOrdinates
-	LastValid    int
-	Isolated     []int
+	Xs, Ys, Lows  []float32
+	Wide          []*WideOrdinates
+	LastValid     int
+	StrokeVisible bool
+	Isolated      []int
 }
 
 // UpdateStats caches the last finite observation index and visible isolated point
 // indices in place without heap allocations when capacity suffices.
 func (s *SparklineSamples) UpdateStats() {
 	s.LastValid = LastFiniteIndex(s.Ys)
+	s.StrokeVisible = false
 	s.Isolated = s.Isolated[:0]
 	n := min(len(s.Xs), len(s.Ys))
 	for i := range n {
 		y := s.Ys[i]
+		if i > 0 && !s.StrokeVisible {
+			prev := s.Ys[i-1]
+			s.StrokeVisible = min(prev, y) <= 1 && max(prev, y) >= 0
+		}
 		if math.IsNaN(float64(y)) || y < 0 || y > 1 {
 			continue
 		}
@@ -210,6 +216,7 @@ type SparklineMotionState struct {
 	Base      float32
 	Started   time.Time
 	PaintedAt time.Time
+	duration  time.Duration
 	Enter     bool
 
 	IDs             []string
@@ -431,6 +438,10 @@ func (m *SparklineMotionState) Prepare(
 		return false
 	}
 	points := s.Points()
+	if kind == SparklineBar {
+		// Keep the baseline and endpoints in the same interpolation range.
+		base = max(-0.25, min(1.25, y.At(0)))
+	}
 	if m.Revision != s.Revision() || m.Kind != kind || m.Curve != curve || m.Lo != y.Lo || m.Hi != y.Hi || m.Base != base {
 		invalidated = true
 		sampleAt := now
@@ -442,55 +453,51 @@ func (m *SparklineMotionState) Prepare(
 		isFirst := m.Revision == 0
 		prevKind := m.Kind
 		prevMode := m.Mode
-		prevBase := base
-		if !isFirst {
-			prevBase = m.FromBase + (m.Base-m.FromBase)*dqPrev
-		}
-
-		var prevCurve Curve
-		if !isFirst && prevKind == SparklineLine {
-			prevCurve = m.snapshotLiveLine(dqPrev)
-		} else {
-			m.MorphPoints(&m.previous, dqPrev)
-		}
-
-		if m.oldMap == nil {
-			m.oldMap = make(map[string]TrendPaintPoint, max(8, len(points)))
-		}
-		var lastFiniteOld TrendPaintPoint
-		hasFiniteOld := false
-		for i, id := range m.IDs {
-			pt := MixTrendPoint(m.From[i], m.To[i], dqPrev)
-			m.oldMap[id] = pt
-			if !math.IsNaN(float64(pt.Y)) {
-				lastFiniteOld = pt
-				hasFiniteOld = true
-			}
-		}
-
 		n := len(xs)
-		samePointMask := !isFirst && prevKind == kind && prevCurve == curve && len(m.IDs) == n && (m.Mode == SparklineMorphPoints || dqPrev >= 1)
-		matched := 0
-		for i, p := range points {
-			prev, ok := m.oldMap[p.ID]
-			if ok {
-				matched++
+		snap := reduced || n == 0
+		prevBase := base
+		var prevCurve Curve
+		var lastFiniteOld TrendPaintPoint
+		hasFiniteOld, samePointMask := false, false
+		matched := false
+		if !snap && len(m.IDs) > 0 {
+			prevBase = m.InterpolateBase(dqPrev)
+			if prevKind == SparklineLine {
+				prevCurve = m.snapshotLiveLine(dqPrev)
+			} else {
+				m.MorphPoints(&m.previous, dqPrev)
 			}
-			if samePointMask {
-				prevNaN := !ok || math.IsNaN(float64(prev.Y))
-				curNaN := math.IsNaN(p.Value)
-				if m.IDs[i] != p.ID || prevNaN != curNaN {
+			if m.oldMap == nil {
+				m.oldMap = make(map[string]TrendPaintPoint, len(m.IDs))
+			}
+			samePointMask = prevKind == kind && prevCurve == curve && len(m.IDs) == n && (prevMode == SparklineMorphPoints || dqPrev >= 1)
+			for i, id := range m.IDs {
+				pt := MixTrendPoint(m.From[i], m.To[i], dqPrev)
+				m.oldMap[id] = pt
+				missing := math.IsNaN(float64(pt.Y))
+				if !missing {
+					lastFiniteOld = pt
+					hasFiniteOld = true
+				}
+				if samePointMask && (points[i].ID != id || missing != math.IsNaN(points[i].Value)) {
 					samePointMask = false
 				}
 			}
+			for _, p := range points {
+				if _, ok := m.oldMap[p.ID]; ok {
+					matched = true
+					break
+				}
+			}
 		}
-
+		unordered := !snap && kind == SparklineBar && !matched && !slices.IsSorted(m.previous.Xs)
 		wasEmpty := len(m.IDs) == 0
 		m.Enter = isFirst || (wasEmpty && n > 0)
 		m.Revision, m.Kind, m.Curve = s.Revision(), kind, curve
 		m.Lo, m.Hi = y.Lo, y.Hi
 		m.FromBase, m.Base = prevBase, base
 		m.Started = now
+		m.duration = duration
 
 		slotStep := float32(0)
 		if n > 1 {
@@ -520,6 +527,9 @@ func (m *SparklineMotionState) Prepare(
 			m.Target.Set(i, target)
 
 			switch {
+			case snap:
+				m.From[i] = target
+				continue
 			case m.Enter:
 				if kind == SparklineBar && !math.IsNaN(p.Value) {
 					m.From[i] = TrendPaintPoint{X: target.X, Y: base, Base: base}
@@ -532,15 +542,15 @@ func (m *SparklineMotionState) Prepare(
 				if prev, ok := m.oldMap[p.ID]; ok && !math.IsNaN(float64(prev.Y)) {
 					m.From[i] = prev
 				} else if kind == SparklineBar {
-					if matched > 0 {
+					if matched {
 						entryX := min(1.06, target.X+slotStep*0.65)
 						m.From[i] = TrendPaintPoint{X: entryX, Y: base, Base: base}
-					} else if idx := Nearest(m.previous.Xs, target.X); idx >= 0 && !math.IsNaN(float64(m.previous.Ys[idx])) {
+					} else if idx := nearestPainted(m.previous.Xs, target.X, unordered); idx >= 0 && !math.IsNaN(float64(m.previous.Ys[idx])) {
 						m.From[i] = TrendPaintPoint{X: target.X, Y: m.previous.Ys[idx], Base: m.previous.Lows[idx]}
 					} else {
 						m.From[i] = TrendPaintPoint{X: target.X, Y: base, Base: base}
 					}
-				} else if matched > 0 && hasFiniteOld {
+				} else if matched && hasFiniteOld {
 					entryX := min(1.06, target.X+slotStep*0.65)
 					m.From[i] = lastFiniteOld
 					m.From[i].X, m.From[i].Base = entryX, prevBase
@@ -556,7 +566,7 @@ func (m *SparklineMotionState) Prepare(
 
 		m.Target.UpdateStats()
 		m.Mode = SparklineMorphPoints
-		if kind == SparklineLine && !m.Enter && n > 0 && prevKind == SparklineLine {
+		if !snap && kind == SparklineLine && !m.Enter && prevKind == SparklineLine {
 			if samePointMask {
 				m.Mode = SparklineMorphPoints
 			} else if len(m.previous.Ys) >= 2 && n >= 2 && m.previous.CanResample() && m.Target.CanResample() {
@@ -577,7 +587,7 @@ func (m *SparklineMotionState) Prepare(
 			sampleNeed = gridNeed
 		}
 		m.trimOversizedBuffers(gridNeed, sampleNeed)
-		if len(m.oldMap) > maxRetainedSparklineGridCap && n <= maxRetainedSparklineGridCap {
+		if snap || len(m.oldMap) > maxRetainedSparklineGridCap && n <= maxRetainedSparklineGridCap {
 			m.oldMap = nil
 		} else {
 			clear(m.oldMap)
@@ -603,16 +613,19 @@ func (m *SparklineMotionState) SyncCursor(now time.Time, cursorDuration time.Dur
 	missing := math.IsNaN(float64(target.Y))
 	ty := max(-0.25, min(1.25, target.Y))
 	if missing {
-		ty = m.Base
+		ty = kernelbase.Clamp01(m.Base)
 	}
 	if m.CursorIndex < 0 || reduced {
 		m.CursorFromX, m.CursorToX = target.X, target.X
 		m.CursorFromY, m.CursorToY = ty, ty
 		m.CursorStarted = time.Time{}
+	} else if m.CursorIndex == selected && m.Mode == SparklineMorphPoints && !m.Started.IsZero() && !m.CursorMissing && !missing {
+		// Data motion already moves this point. Preserve any ongoing glide.
+		m.CursorToX, m.CursorToY = target.X, ty
 	} else if m.CursorIndex != selected || m.CursorToX != target.X || m.CursorToY != ty {
 		cq := EaseOutCubic(m.CursorStarted, now, cursorDuration)
-		curX := m.CursorFromX + (m.CursorToX-m.CursorFromX)*cq
-		curY := m.CursorFromY + (m.CursorToY-m.CursorFromY)*cq
+		dq := EaseOutCubic(m.Started, now, m.duration)
+		curX, curY := m.CursorPosition(m.CursorIndex, dq, cq)
 		if m.CursorMissing || missing {
 			curY = ty
 		}
@@ -627,11 +640,15 @@ func (m *SparklineMotionState) SyncCursor(now time.Time, cursorDuration time.Dur
 // CursorPosition returns the current interpolated cursor coordinates (curX, curY)
 // for selected at data progress dq and cursor progress cq.
 func (m *SparklineMotionState) CursorPosition(selected int, dq, cq float32) (curX, curY float32) {
-	curX = m.CursorFromX + (m.CursorToX-m.CursorFromX)*cq
-	curY = m.CursorFromY + (m.CursorToY-m.CursorFromY)*cq
+	toX, toY := m.CursorToX, m.CursorToY
 	if dq < 1 && m.Mode == SparklineMorphPoints && !m.CursorMissing && selected >= 0 && selected < len(m.To) {
 		pt := MixTrendPoint(m.From[selected], m.To[selected], dq)
-		curX, curY = pt.X, pt.Y
+		if !math.IsNaN(float64(pt.Y)) {
+			toX, toY = pt.X, max(-0.25, min(1.25, pt.Y))
+		}
 	}
-	return curX, curY
+	if cq >= 1 {
+		return toX, toY
+	}
+	return m.CursorFromX + (toX-m.CursorFromX)*cq, m.CursorFromY + (toY-m.CursorFromY)*cq
 }

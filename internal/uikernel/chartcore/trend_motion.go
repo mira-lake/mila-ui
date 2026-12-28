@@ -47,7 +47,14 @@ type TrendMotionSeries struct {
 	PathSettled                 bool
 }
 
+func shrinkTrendBuffer(capacity, n int) bool {
+	return capacity > 1024 && n < capacity/4
+}
+
 func (v *TrendMotionSeries) reset(n int, area bool) {
+	if shrinkTrendBuffer(cap(v.To), n) {
+		*v = TrendMotionSeries{ID: v.ID, Hidden: v.Hidden}
+	}
 	v.From = ResizeSlice(v.From, n)
 	v.To = ResizeSlice(v.To, n)
 	v.Xs = ResizeSlice(v.Xs, n)
@@ -322,6 +329,10 @@ func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, 
 			}
 		}
 	}
+	shrinkPoints := shrinkTrendBuffer(cap(m.ToX), len(xs))
+	if shrinkPoints {
+		m.FromX, m.ToX = nil, nil
+	}
 	m.FromX = ResizeSlice(m.FromX, len(xs))
 	m.ToX = ResizeSlice(m.ToX, len(xs))
 	for i := range xs {
@@ -335,6 +346,10 @@ func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, 
 	}
 	for _, v := range m.Series {
 		m.oldSeries[v.ID] = v
+	}
+	shrinkSeries := shrinkTrendBuffer(cap(m.Series), len(data.Series))
+	if shrinkSeries {
+		m.Series = nil
 	}
 	m.Series = ResizeSlice(m.Series, len(data.Series))
 	for k, series := range data.Series {
@@ -376,11 +391,20 @@ func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, 
 			v.samples = nil
 		}
 	}
-	clear(m.previous)
-	m.previous = m.previous[:0]
-	m.prevX = m.prevX[:0]
-	clear(m.oldSeries)
-	clear(m.pointIndex)
+	if shrinkPoints {
+		m.previous, m.prevX = nil, nil
+		m.pointIndex = make(map[string]int, len(xs))
+	} else {
+		clear(m.previous)
+		m.previous = m.previous[:0]
+		m.prevX = m.prevX[:0]
+		clear(m.pointIndex)
+	}
+	if shrinkSeries {
+		m.oldSeries = make(map[string]*TrendMotionSeries, len(data.Series))
+	} else {
+		clear(m.oldSeries)
+	}
 	for i, point := range data.Points {
 		m.pointIndex[point.ID] = i
 	}

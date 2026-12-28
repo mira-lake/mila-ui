@@ -405,6 +405,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					readoutCache.sync(s.core.TextStructRev())
 					selected := s.core.SelectedIndex()
 					if selected < 0 || d.status != "" {
+						paint.readoutIdx.DiscardStale(&s.core, d.geometry)
 						return nil
 					}
 					areaGeometry := d.geometry
