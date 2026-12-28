@@ -240,6 +240,7 @@ type Options struct {
 type inlineSlotHandle struct {
 	elem    ui.Element
 	openSig *ui.Signal[bool]
+	desired bool
 }
 
 // A trigger survives State.Dismiss. Each popup takes a fresh epoch when it opens.
@@ -296,7 +297,6 @@ type toolbarMount struct {
 	activeInline *ui.Signal[toolbarcore.ItemKey]
 
 	alive          bool
-	syncingPopups  bool
 	hadFocusWithin bool
 	prevMoreOpen   bool
 	prevMoreFocus  bool
@@ -333,10 +333,72 @@ func (m *toolbarMount) blockTrigger(blocked *bool) {
 
 func (m *toolbarMount) closeInlineMenusExcept(keepKey string) {
 	for k, h := range m.inlineHandles {
-		if k != keepKey && h.openSig != nil && h.openSig.Peek() {
-			h.openSig.Set(false)
+		if k != keepKey && h.openSig != nil {
+			h.desired = false
+			if h.openSig.Peek() {
+				h.openSig.Set(false)
+			}
 		}
 	}
+}
+
+func (m *toolbarMount) handleRovingKey(k ui.KeyEvent) bool {
+	if !m.alive || k.Mods != 0 {
+		return false
+	}
+	key := k.Key
+	if key != ui.KeyLeft && key != ui.KeyRight && key != ui.KeyHome && key != ui.KeyEnd {
+		return false
+	}
+	if !m.root.Valid() || !ui.Untrack(m.root.FocusWithin) || m.syncUnavailable() {
+		return false
+	}
+	sn := m.layoutMemo.Peek()
+	var targets []ui.Element
+	at := -1
+	for _, nd := range sn.nodes {
+		if nd.kind != inlineNodeItem || itemMeta(nd.item).Unavailable() {
+			continue
+		}
+		h := m.inlineHandles[nd.key]
+		if h == nil || !h.elem.Valid() {
+			continue
+		}
+		if ui.Untrack(h.elem.Focused) {
+			at = len(targets)
+		}
+		targets = append(targets, h.elem)
+	}
+	if sn.hasMore && m.moreHandle != nil && m.moreHandle.Trigger.Valid() && !m.effDisabled.Peek() {
+		if ui.Untrack(m.moreHandle.Trigger.Focused) {
+			at = len(targets)
+		}
+		targets = append(targets, m.moreHandle.Trigger)
+	}
+	if at < 0 || len(targets) == 0 {
+		return false
+	}
+	if m.dirReader.Peek() == ui.RightToLeft {
+		switch key {
+		case ui.KeyLeft:
+			key = ui.KeyRight
+		case ui.KeyRight:
+			key = ui.KeyLeft
+		}
+	}
+	var to int
+	switch key {
+	case ui.KeyRight:
+		to = (at + 1) % len(targets)
+	case ui.KeyLeft:
+		to = (at - 1 + len(targets)) % len(targets)
+	case ui.KeyHome:
+		to = 0
+	case ui.KeyEnd:
+		to = len(targets) - 1
+	}
+	targets[to].Focus(ui.FocusOptions{FocusVisible: true})
+	return true
 }
 
 func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Options) ui.Element {
@@ -400,14 +462,15 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 	}
 	if state != nil {
 		m.core.CloseGen = state.peekCloseGen()
+		mount.Bind(state, (*State).Dismiss)
 	}
+	root.OnKey(func(k ui.KeyEvent) bool {
+		return m.handleRovingKey(k)
+	})
 
 	ui.OnCleanup(func() {
 		m.alive = false
 		m.c = weak.Pointer[ui.Context]{}
-		if m.state != nil {
-			m.state.Dismiss()
-		}
 		m.root = ui.Element{}
 		m.disProbe = ui.Element{}
 		m.moreHandle = nil
@@ -441,10 +504,8 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 				m.moreGenSig.Set(m.moreGenSig.Peek() + 1)
 			}
 			if m.activeInline.Peek() != (toolbarcore.ItemKey{}) {
-				m.syncingPopups = true
 				m.clearInline()
 				m.closeInlineMenusExcept("")
-				m.syncingPopups = false
 			}
 		})
 	}
@@ -481,7 +542,7 @@ func (m *toolbarMount) bindDismissWatch() {
 	readers.WatchBool(func() bool {
 		return m.moreSig.Get() && (!m.layoutMemo.Get().hasMore || m.effDisabled.Get())
 	}, func(dismiss, _ bool) {
-		if dismiss && m.alive && !m.syncingPopups && (!m.layoutMemo.Peek().hasMore || m.syncUnavailable()) {
+		if dismiss && m.alive && (!m.layoutMemo.Peek().hasMore || m.syncUnavailable()) {
 			m.moreSig.Set(false)
 		}
 	})
@@ -493,13 +554,11 @@ func (m *toolbarMount) bindDismissWatch() {
 		node := m.layoutMemo.Get().nodeByKey[key.ElementKey()]
 		return node == nil || node.inlineKind != toolbarcore.InlineSubmenu || itemMeta(node.item).Unavailable() || m.effDisabled.Get()
 	}, func(dismiss, _ bool) {
-		if !dismiss || !m.alive || m.syncingPopups {
+		if !dismiss || !m.alive {
 			return
 		}
-		m.syncingPopups = true
 		m.clearInline()
 		m.closeInlineMenusExcept("")
-		m.syncingPopups = false
 	})
 }
 

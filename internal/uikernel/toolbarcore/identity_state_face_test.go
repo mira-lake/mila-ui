@@ -178,7 +178,7 @@ func TestBranchStepTableSequentialAndRandomLookup(t *testing.T) {
 	root := []testMenuGroup{{id: "wide", items: items}}
 	rootLvl := &testMenuLevel{groups: root}
 	var proj SubmenuActionProjection
-	_, branches, _ := ProjectSubmenuLevel(&proj, rootLvl, rootLvl, MenuPath{}, false, true, nil)
+	_, branches, _ := ProjectSubmenuLevel(&proj, 0, rootLvl, rootLvl, MenuPath{}, false, true, nil)
 	if branches.Empty() {
 		t.Fatal("expected populated BranchStepTable")
 	}
@@ -291,7 +291,7 @@ func TestSubmenuProjectionSiblingClearingAndGroupHeaderValidation(t *testing.T) 
 	// Fast path with no checkables / NUL IDs / group header actions / unbound leaves: zero clones!
 	fastRoot := []testMenuGroup{{id: "g", items: []testMenuEntry{{id: "a"}, {id: "b"}}}}
 	fastLvl := &testMenuLevel{groups: fastRoot}
-	fastProjLvl, fastBranches, fastCloned := ProjectSubmenuLevel(&proj, fastLvl, fastLvl, MenuPath{}, false, true, available)
+	fastProjLvl, fastBranches, fastCloned := ProjectSubmenuLevel(&proj, 0, fastLvl, fastLvl, MenuPath{}, false, true, available)
 	fastProj := fastProjLvl.(*testMenuLevel).groups
 	if &fastProj[0] != &fastRoot[0] || !fastBranches.Empty() || fastCloned {
 		t.Fatal("fast path unexpectedly cloned unmodified groups")
@@ -301,7 +301,7 @@ func TestSubmenuProjectionSiblingClearingAndGroupHeaderValidation(t *testing.T) 
 	}
 
 	// Projected path with checkables, sibling plain group, group header actions, and nested submenu.
-	level0Lvl, branches0, cloned0 := ProjectSubmenuLevel(&proj, rootLvl, rootLvl, MenuPath{}, false, true, available)
+	level0Lvl, branches0, cloned0 := ProjectSubmenuLevel(&proj, 0, rootLvl, rootLvl, MenuPath{}, false, true, available)
 	level0 := level0Lvl.(*testMenuLevel).groups
 	if branches0.Empty() || !cloned0 {
 		t.Fatalf("expected cloned nested level0")
@@ -349,7 +349,8 @@ func TestSubmenuProjectionSiblingClearingAndGroupHeaderValidation(t *testing.T) 
 		t.Fatal("missing branch step for sub")
 	}
 	childPrefix := AppendMenuPath(MenuPath{}, subStep)
-	level1Lvl, _, _ := ProjectSubmenuLevel(&proj, rootLvl, &testMenuLevel{groups: root[0].items[4].children}, childPrefix, true, true, available)
+	childLevelID := proj.ChildLevel(0, subStep)
+	level1Lvl, _, _ := ProjectSubmenuLevel(&proj, childLevelID, rootLvl, &testMenuLevel{groups: root[0].items[4].children}, childPrefix, true, true, available)
 	level1 := level1Lvl.(*testMenuLevel).groups
 
 	// Nested group header action runs while ancestor is enabled, blocks when ancestor disabled.
@@ -419,17 +420,20 @@ func TestSubmenuProjectionSiblingClearingAndGroupHeaderValidation(t *testing.T) 
 	if lvl, _, _, _ := ResolveMenuPath(nil, childPrefix); lvl != nil {
 		t.Fatal("nil level should return nil")
 	}
-	if gLvl, _, _ := ProjectSubmenuLevel(nil, rootLvl, rootLvl, MenuPath{}, false, true, available); gLvl != rootLvl {
+	if gLvl, _, _ := ProjectSubmenuLevel(nil, 0, rootLvl, rootLvl, MenuPath{}, false, true, available); gLvl != rootLvl {
 		t.Fatal("nil proj should return input groups")
 	}
+	lvl := proj.ensureLevel(0)
 	for i := range 300 {
-		p := MenuPath{root: MenuPathStep{Group: IdentityKey{ID: "g", Occurrence: 1}, Entry: IdentityKey{ID: strconv.Itoa(i), Occurrence: 1}}}
-		proj.encode("c"+strconv.Itoa(i), projectedAction{path: p, binding: &flagA})
-		proj.encode("p"+strconv.Itoa(i), projectedAction{path: p})
+		id := strconv.Itoa(i)
+		p := MenuPath{root: MenuPathStep{Group: IdentityKey{ID: "g", Occurrence: 1}, Entry: IdentityKey{ID: id, Occurrence: 1}}}
+		proj.encodeLeaf(lvl, leafSlotKey{entry: IdentityKey{ID: "c" + id, Occurrence: 1}}, "c"+id, projectedAction{path: p, binding: &flagA}, 1)
+		proj.encodeLeaf(lvl, leafSlotKey{entry: IdentityKey{ID: "p" + id, Occurrence: 1}}, "p"+id, projectedAction{path: p}, 1)
+		proj.ChildLevel(0, MenuPathStep{Group: IdentityKey{ID: "g", Occurrence: 1}, Entry: IdentityKey{ID: id, Occurrence: 1}})
 	}
 	proj.Reset()
-	if proj.bindings != nil || proj.checkOcc != nil || proj.plainOcc != nil {
-		t.Fatal("SubmenuActionProjection.Reset did not drop oversized maps")
+	if proj.bindings != nil || proj.byLeaf != nil || proj.levels != nil || proj.freeLevels != nil {
+		t.Fatal("SubmenuActionProjection.Reset did not drop oversized tables")
 	}
 }
 
@@ -716,7 +720,7 @@ func TestIdentityAndStateHotPathsZeroAllocs(t *testing.T) {
 	plainLvl := &testMenuLevel{groups: plainGroups}
 	var proj SubmenuActionProjection
 	if allocs := testing.AllocsPerRun(200, func() {
-		_, _, _ = ProjectSubmenuLevel(&proj, plainLvl, plainLvl, MenuPath{}, false, true, nil)
+		_, _, _ = ProjectSubmenuLevel(&proj, 0, plainLvl, plainLvl, MenuPath{}, false, true, nil)
 	}); allocs != 0 {
 		t.Fatalf("ProjectSubmenuLevel plain fast-path allocated %.2f allocs/op, want 0", allocs)
 	}

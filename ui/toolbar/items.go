@@ -149,13 +149,41 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 	var (
 		primary, awaitingRelease, pressCanceled, blockClick bool
 		blockGen                                            uint64
+		pressedChecked                                      any
+		hasPressedChecked                                   bool
 	)
+	if toggle {
+		var next, prev any
+		hasPrev := false
+		readers.Watch(func() bool {
+			next = readItem().Checked
+			if !hasPrev {
+				prev = next
+				hasPrev = true
+				return true
+			}
+			return readers.Same(prev, next)
+		}, func() {
+			prev = next
+			if primary || awaitingRelease || hasPressedChecked {
+				pressCanceled = true
+				primary = false
+				awaitingRelease = false
+				hasPressedChecked = false
+				pressed.Set(false)
+			}
+		})
+	}
 	mount.ObserveInput(elem, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
 				pressCanceled = false
 				awaitingRelease = true
+				if toggle {
+					pressedChecked = readers.UntrackValue(readItem).Checked
+					hasPressedChecked = true
+				}
 			}
 		case ui.InputPointerUp:
 			if ev.Button == 0 && !ev.Canceled {
@@ -165,6 +193,16 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 			pressCanceled = false
 			blockClick = false
 			blockGen++
+			if toggle && ev.Key == ui.KeySpace && ev.Mods == 0 && !ev.Repeat {
+				pressedChecked = readers.UntrackValue(readItem).Checked
+				hasPressedChecked = true
+			} else if ev.Key != ui.KeySpace {
+				hasPressedChecked = false
+			}
+		case ui.InputKeyUp:
+			if ev.Key == ui.KeySpace {
+				hasPressedChecked = false
+			}
 		}
 	})
 	mount.ObservePress(elem, func(down bool) {
@@ -172,6 +210,7 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 			pressCanceled = true
 			primary = false
 			awaitingRelease = false
+			hasPressedChecked = false
 			pressed.Set(false)
 		}
 	})
@@ -182,10 +221,17 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 			blockGen++
 			pressCanceled = false
 			primary = ev.Button == 0 && !disabled()
+			if primary && toggle {
+				pressedChecked = readers.UntrackValue(readItem).Checked
+				hasPressedChecked = true
+			} else if ev.Button == 0 {
+				hasPressedChecked = false
+			}
 			pressed.Set(primary)
 		case ui.PointerRelease:
 			if ev.Button == 0 {
-				if !primary || pressCanceled || awaitingRelease || disabled() {
+				bindingChanged := toggle && hasPressedChecked && !readers.Same(pressedChecked, readers.UntrackValue(readItem).Checked)
+				if !primary || pressCanceled || awaitingRelease || disabled() || bindingChanged {
 					blockClick = true
 					blockGen++
 					gen := blockGen
@@ -198,12 +244,14 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 				primary = false
 				pressCanceled = false
 				awaitingRelease = false
+				hasPressedChecked = false
 			}
 			pressed.Set(false)
 		case ui.PointerCancel:
 			primary = false
 			awaitingRelease = false
 			pressCanceled = false
+			hasPressedChecked = false
 			blockClick = false
 			blockGen++
 			pressed.Set(false)
@@ -213,12 +261,19 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 		if blockClick || pressCanceled {
 			blockClick = false
 			pressCanceled = false
+			hasPressedChecked = false
 			return
 		}
 		if disabled() {
+			hasPressedChecked = false
 			return
 		}
 		it := readers.UntrackValue(readItem)
+		if toggle && hasPressedChecked && !readers.Same(pressedChecked, it.Checked) {
+			hasPressedChecked = false
+			return
+		}
+		hasPressedChecked = false
 		if itemMeta(it).Unavailable() || len(it.Children) > 0 {
 			return
 		}

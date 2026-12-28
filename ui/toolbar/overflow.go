@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -15,7 +16,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/badge"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -118,10 +118,15 @@ func renderMoreTrigger(
 	}
 	resolvedIcon := func() *ui.SVG { return moreIcon }
 
-	button.StyleButton(trig, button.Style{
-		Variant:  button.Quiet,
+	buttonface.StyleButton(trig, buttonface.Style{
+		Variant:  buttonface.Quiet,
 		Size:     opts.Size,
 		IconOnly: true,
+	}, buttonface.StyleOpts{
+		ApplySize:     true,
+		TabStop:       prop.True,
+		SkipFocusRing: true,
+		Tokens:        tokens,
 	}).Disabled(readNativeDisabled).Label(resolvedLabel).Tooltip(resolvedLabel).FocusRingOffset(1)
 
 	readMoreBadge := func() *badge.Item {
@@ -131,23 +136,29 @@ func renderMoreTrigger(
 		return opts.MoreBadge()
 	}
 
-	type summaryBadgeSnap struct {
-		bo badge.Item
-		ok bool
-	}
-	summaryMemo := ui.NewMemoFunc(func() *summaryBadgeSnap {
+	var (
+		curSummary   badge.Item
+		curSummaryOK bool
+		hasSummary   bool
+	)
+	summaryVer := readers.VersionMemo(func() bool {
 		bo, ok := summarizeOverflowBadge(readSnap(), opts.OverflowSummary, readMoreBadge(), readVisualDisabled())
-		return &summaryBadgeSnap{bo: bo, ok: ok}
-	}, nil)
+		if hasSummary && ok == curSummaryOK && (!ok || bo == curSummary) {
+			return false
+		}
+		hasSummary = true
+		curSummary, curSummaryOK = bo, ok
+		return true
+	})
 	trig.Description(func() string {
-		sm := summaryMemo.Get()
-		if !sm.ok {
+		_ = summaryVer.Get()
+		if !curSummaryOK {
 			return ""
 		}
-		if readMoreBadge() == nil || sm.bo.Label == "" {
+		if readMoreBadge() == nil || curSummary.Label == "" {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "toolbarMoreAttention", nil)
 		}
-		return i18n.BadgeAccessibleSummaryIn(c, badge.Visible(sm.bo), sm.bo.Label, badge.DisplayText(sm.bo), uint8(sm.bo.Presence), sm.bo.Dot)
+		return i18n.BadgeAccessibleSummaryIn(c, badge.Visible(curSummary), curSummary.Label, badge.DisplayText(curSummary), uint8(curSummary.Presence), curSummary.Dot)
 	})
 
 	cutoutMemo := ui.NewMemo(func() s.Color {
@@ -209,14 +220,14 @@ func renderMoreTrigger(
 	}
 
 	trig.Children(func() {
-		ui.Show(func() bool { return summaryMemo.Get().ok }, func() {
+		ui.Show(func() bool { _ = summaryVer.Get(); return curSummaryOK }, func() {
 			mountToolbarBadgeBox(func() badge.Item {
-				sm := summaryMemo.Get()
-				if !sm.ok {
+				_ = summaryVer.Get()
+				if !curSummaryOK {
 					return badge.Item{Invisible: true}
 				}
 				co := cutoutMemo.Get()
-				return compactBadge(sm.bo, &co)
+				return compactBadge(curSummary, &co)
 			}, readVisualDisabled, renderIcon)
 		}, renderIcon)
 	})
@@ -348,7 +359,7 @@ func buildOverflowPopup(
 			)
 		}))
 
-		mountMenuLevel(func() []string {
+		mountMenuLevel(c, panel, func() []string {
 			var keys []string
 			for _, g := range readSnap().foldedGroups {
 				keys = append(keys, g.key)
