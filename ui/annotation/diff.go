@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
@@ -31,10 +33,18 @@ type diffRow struct {
 	pending    bool
 }
 
+type revisionRows struct {
+	paragraphIndex
+	rows []*diffRow
+}
+
+var emptyRevisionRows = &revisionRows{}
+
 type readerDiffState struct {
 	from, to     *Document
 	gen          uint64
 	rows         []*diffRow
+	snap         *revisionRows
 	scratch      []annotationcore.DiffRow
 	nextRow      int
 	justPrepared bool
@@ -45,6 +55,7 @@ func (rd *readerDiffState) clear() {
 	rd.from = nil
 	rd.to = nil
 	rd.rows = nil
+	rd.snap = nil
 	rd.nextRow = 0
 	rd.justPrepared = false
 	clear(rd.scratch[:cap(rd.scratch)])
@@ -103,13 +114,13 @@ func (rd *readerDiffState) advanceChunk(budget int) (progressed, more bool) {
 	return progressed, more
 }
 
-func (rd *readerDiffState) ensure(old, next *Document) []*diffRow {
+func (rd *readerDiffState) ensure(old, next *Document) *revisionRows {
 	if !old.valid() || !next.valid() {
 		rd.clear()
-		return nil
+		return emptyRevisionRows
 	}
-	if rd.from == old && rd.to == next {
-		return rd.rows
+	if rd.from == old && rd.to == next && rd.snap != nil {
+		return rd.snap
 	}
 	var prevByID map[string]*diffRow
 	if rd.from == old && len(rd.rows) > 0 {
@@ -169,6 +180,10 @@ func (rd *readerDiffState) ensure(old, next *Document) []*diffRow {
 	rd.to = next
 	rd.gen = nextGen
 	rd.rows = rows
+	idx := indexParagraphs(len(rows), "annotation-diff-", func(i int) string {
+		return rows[i].key + "-" + strconv.FormatUint(rows[i].rev, 36)
+	})
+	rd.snap = &revisionRows{paragraphIndex: idx, rows: rows}
 	rd.nextRow = 0
 	rd.justPrepared = false
 
@@ -181,7 +196,7 @@ func (rd *readerDiffState) ensure(old, next *Document) []*diffRow {
 		}
 		rd.justPrepared = true
 	}
-	return rd.rows
+	return rd.snap
 }
 
 func sourceChangedNotice(c *ui.Context) ui.Element {
@@ -226,6 +241,7 @@ func renderRevisionBar(c *ui.Context, st *State) {
 }
 
 func renderDiffParagraphBody(
+	c *ui.Context,
 	row *diffRow,
 	progressSig *ui.Signal[uint64],
 	fontSize, lineHeight float32,
@@ -238,6 +254,12 @@ func renderDiffParagraphBody(
 			Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
+				s.Font(func() string {
+					if font := tokens.Get().Typography.UIFont; font != "" {
+						return font
+					}
+					return c.Theme().Font
+				}),
 				s.FontSize(pSize),
 				s.LineHeight(lineHeight),
 				paintutil.PrimaryText(tokens),
@@ -274,12 +296,14 @@ func renderDiffParagraphBody(
 }
 
 func renderRevisionDiff(
+	c *ui.Context,
 	scope ui.Element,
 	st *State,
 	docMemo *ui.Memo[*Document],
 	versionSig *ui.Signal[uint64],
 	fontSize, lineHeight float32,
 	tokens ui.Reader[*theme.Tokens],
+	gate *overlay.AvailabilityGate,
 ) {
 	alive := true
 	var rd readerDiffState
@@ -289,26 +313,39 @@ func renderRevisionDiff(
 	})
 	progressSig := ui.NewSignal[uint64](0)
 
-	type revisionRows struct {
-		paragraphIndex
-		rows []*diffRow
-	}
 	snapshot := ui.NewMemoFunc(func() *revisionRows {
 		_ = versionSig.Get()
 		d := docMemo.Get()
 		if !d.valid() || !st.doc.valid() {
 			rd.clear()
-			return &revisionRows{}
+			return emptyRevisionRows
 		}
-		rows := rd.ensure(st.doc, d)
-		idx := indexParagraphs(len(rows), "annotation-diff-", func(i int) string {
-			return rows[i].key + "-" + strconv.FormatUint(rows[i].rev, 36)
+		return rd.ensure(st.doc, d)
+	}, func(a, b *revisionRows) bool { return a == b })
+
+	canAdvance := func() bool {
+		if gate == nil {
+			return true
+		}
+		a := gate.Peek()
+		return !a.Hidden && (a.InView || a.BeforeLayout)
+	}
+	if gate != nil {
+		readers.WatchBool(func() bool {
+			a := gate.Get()
+			return !a.Hidden && (a.InView || a.BeforeLayout)
+		}, func(vis, prev bool) {
+			if !alive || !vis || prev || !rd.hasPending() {
+				return
+			}
+			if scope.Valid() {
+				scope.Repaint()
+			}
 		})
-		return &revisionRows{idx, rows}
-	}, nil)
+	}
 
 	ui.AfterFrame(func() {
-		if !alive || !rd.hasPending() {
+		if !alive || !rd.hasPending() || !canAdvance() {
 			return
 		}
 		if rd.justPrepared {
@@ -322,7 +359,7 @@ func renderRevisionDiff(
 		if progressed {
 			progressSig.Set(progressSig.Peek() + 1)
 		}
-		if more && scope.Valid() {
+		if more && scope.Valid() && canAdvance() {
 			scope.Repaint()
 		}
 	})
@@ -334,6 +371,6 @@ func renderRevisionDiff(
 			return
 		}
 		row := snap.rows[i]
-		renderDiffParagraphBody(row, progressSig, fontSize, lineHeight, tokens)
+		renderDiffParagraphBody(c, row, progressSig, fontSize, lineHeight, tokens)
 	})
 }

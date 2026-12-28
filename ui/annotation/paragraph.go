@@ -300,6 +300,7 @@ func buildParaHitCache(c *ui.Context, ps *paraRenderState, width float32) *paraH
 type readerParaDeps struct {
 	c                *ui.Context
 	st               *State
+	mountID          uint64
 	docMemo          *ui.Memo[*Document]
 	currentMemo      *ui.Memo[bool]
 	versionSig       *ui.Signal[uint64]
@@ -309,6 +310,7 @@ type readerParaDeps struct {
 	lineHeight       float32
 	embedded         bool
 	tokens           ui.Reader[*theme.Tokens]
+	tokStampMemo     *ui.Memo[uint64]
 	dirReader        ui.Reader[ui.Direction]
 	gate             *overlay.AvailabilityGate
 	disabledNow      func() bool
@@ -316,6 +318,7 @@ type readerParaDeps struct {
 	onTab            func() bool
 	onPointerUp      func()
 	readerIDs        map[uint64]string
+	markers          *readerMarkers
 	registerAnchor   func(paraIdx int, el ui.Element, inView ui.Reader[bool])
 	unregisterAnchor func(paraIdx int, el ui.Element)
 }
@@ -343,8 +346,8 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		_ = d.versionSig.Get()
 		doc := d.docMemo.Get()
 		cur := d.currentMemo.Get()
-		tok := d.tokens.Get()
-		tokStamp := paintutil.TokenStamp(tok)
+		tokStamp := d.tokStampMemo.Get()
+		tok := d.tokens.Peek()
 		heading := headingMemo.Get()
 		pSize := annotationcore.HeadingFontSize(d.fontSize, heading)
 		font := tok.Typography.UIFont
@@ -482,7 +485,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				if h > 0 {
 					textEl.Role(ui.RoleHeading).Level(h)
 				} else {
-					textEl.Role(ui.RoleNone).Level(0)
+					textEl.Role(ui.RoleText).Level(0)
 				}
 			})
 
@@ -528,7 +531,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				if !ps.current || len(ps.annotated) == 0 || len(ps.spans) == 0 {
 					return nil
 				}
-				w := textEl.Bounds().W
+				w := textEl.LayoutBounds().W
 				if w <= 0 {
 					return nil
 				}
@@ -555,12 +558,12 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				}
 				switch ev.Kind {
 				case ui.InputPointerDown:
-					st.core.BeginClick(ev.X, ev.Y)
+					st.beginClick(d.mountID, paraID, ev.X, ev.Y)
 					if notes := hitNotes(ev.X, ev.Y); len(notes) > 0 {
 						st.core.ArmClick(notes)
 					}
 				case ui.InputPointerUp:
-					st.core.EndClick(ev.X, ev.Y, ev.Canceled)
+					st.endClick(d.mountID, paraID, ev.X, ev.Y, ev.Canceled)
 					if d.onPointerUp != nil {
 						d.onPointerUp()
 					}
@@ -666,7 +669,6 @@ func noteOrderNumber(st *State, noteID uint64) int {
 func mountParagraphMarker(d readerParaDeps, noteID uint64) {
 	c := d.c
 	st := d.st
-	u := st.noteUIFor(noteID)
 
 	numMemo := ui.NewMemo(func() int {
 		_ = d.versionSig.Get()
@@ -714,7 +716,12 @@ func mountParagraphMarker(d readerParaDeps, noteID uint64) {
 			}),
 		)
 
-	u.marker.Bind(marker)
+	if marker.Valid() {
+		d.markers.add(marker)
+		ui.OnCleanup(func() {
+			d.markers.remove(marker)
+		})
+	}
 	attachGuardedClick(marker, func() bool {
 		return d.gate.Peek().CanAct() && !d.disabledNow() && d.currentMemo.Peek()
 	}, func() {

@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
 
@@ -51,7 +50,6 @@ type Feedback struct {
 }
 
 type noteUIState struct {
-	marker     handlepool.Slot
 	commentSig *ui.Signal[string]
 }
 
@@ -59,7 +57,6 @@ func (u *noteUIState) release() {
 	if u == nil {
 		return
 	}
-	u.marker.Release()
 	u.commentSig = nil
 }
 
@@ -81,13 +78,16 @@ type State struct {
 	noteIndexVer    uint64
 	noteIndexReady  bool
 	noteIndex       map[uint64]int
-	readerSlot      handlepool.Slot
-	editorSlot      handlepool.Slot
+	activeReaders   int
+	noticeReaders   []uint64
+	clickMount      uint64
+	clickPara       string
 
 	version      uint64
 	draftVer     uint64
 	messageVer   uint64
 	draftGen     uint64
+	resetGen     uint64
 	locSeq       uint64
 	commentVer   uint64
 	readerMount  uint64
@@ -104,6 +104,7 @@ type State struct {
 	draftSig      *ui.Signal[string]
 	messageSig    *ui.Signal[string]
 	draftGenSig   *ui.Signal[uint64]
+	resetGenSig   *ui.Signal[uint64]
 	locSeqSig     *ui.Signal[uint64]
 	commentVerSig *ui.Signal[uint64]
 	diffViewSig   *ui.Signal[string]
@@ -216,6 +217,13 @@ func (s *State) draftGenSignal() *ui.Signal[uint64] {
 	return s.draftGenSig
 }
 
+func (s *State) resetGenSignal() *ui.Signal[uint64] {
+	if s.resetGenSig == nil {
+		s.resetGenSig = ui.NewSignal(s.resetGen)
+	}
+	return s.resetGenSig
+}
+
 func (s *State) locSeqSignal() *ui.Signal[uint64] {
 	if s.locSeqSig == nil {
 		s.locSeqSig = ui.NewSignal(s.locSeq)
@@ -239,19 +247,74 @@ func (s *State) diffViewSignal() *ui.Signal[string] {
 
 func (s *State) noticeVisSignal() *ui.Signal[bool] {
 	if s.noticeVisSig == nil {
-		s.noticeVisSig = ui.NewSignal(false)
+		s.noticeVisSig = ui.NewSignal(len(s.noticeReaders) > 0)
 	}
 	return s.noticeVisSig
 }
 
-func (s *State) setReaderNoticeVisible(vis bool) {
+func (s *State) setReaderNoticeVisible(mountID uint64, vis bool) {
 	if s == nil {
 		return
 	}
-	s.core.SetReaderNoticeVisible(vis)
-	if s.noticeVisSig != nil && s.noticeVisSig.Peek() != vis {
-		s.noticeVisSig.Set(vis)
+	idx := -1
+	for i, id := range s.noticeReaders {
+		if id == mountID {
+			idx = i
+			break
+		}
 	}
+	if vis {
+		if idx < 0 {
+			s.noticeReaders = append(s.noticeReaders, mountID)
+		}
+	} else if idx >= 0 {
+		last := len(s.noticeReaders) - 1
+		s.noticeReaders[idx] = s.noticeReaders[last]
+		s.noticeReaders = s.noticeReaders[:last]
+	}
+	anyVis := len(s.noticeReaders) > 0
+	s.core.SetReaderNoticeVisible(anyVis)
+	if s.noticeVisSig != nil && s.noticeVisSig.Peek() != anyVis {
+		s.noticeVisSig.Set(anyVis)
+	}
+}
+
+func (s *State) clearClick() {
+	if s == nil {
+		return
+	}
+	s.clickMount = 0
+	s.clickPara = ""
+	s.core.ClearClick()
+}
+
+func (s *State) clearClickFor(mountID uint64) {
+	if s == nil || s.clickMount != mountID {
+		return
+	}
+	s.clearClick()
+}
+
+func (s *State) beginClick(mountID uint64, paraID string, x, y float32) {
+	if s == nil {
+		return
+	}
+	s.clickMount = mountID
+	s.clickPara = paraID
+	s.core.BeginClick(x, y)
+}
+
+func (s *State) endClick(mountID uint64, paraID string, x, y float32, canceled bool) {
+	if s == nil {
+		return
+	}
+	if s.clickMount == mountID && s.clickPara == paraID {
+		s.core.EndClick(x, y, canceled)
+	} else {
+		s.core.ClearClick()
+	}
+	s.clickMount = 0
+	s.clickPara = ""
 }
 
 func (s *State) setDiffView(mode string) {
@@ -448,9 +511,12 @@ func (s *State) Reset(d *Document) {
 	s.draft = ""
 	s.message = ""
 	s.editingMount = 0
+	s.clickMount = 0
+	s.clickPara = ""
 	clear(s.selectedScratch[:cap(s.selectedScratch)])
 	s.selectedScratch = s.selectedScratch[:0]
 	s.core.Reset(d.coreDoc())
+	s.resetGen++
 	s.draftGen++
 	s.version++
 
@@ -459,6 +525,9 @@ func (s *State) Reset(d *Document) {
 	}
 	s.syncEditorDraft("")
 	s.syncEditorMessage("")
+	if s.resetGenSig != nil {
+		s.resetGenSig.Set(s.resetGen)
+	}
 	if s.draftGenSig != nil {
 		s.draftGenSig.Set(s.draftGen)
 	}
@@ -723,11 +792,35 @@ func (s *State) Feedback(current *Document) (Feedback, error) {
 	return fromCoreFeedback(f), nil
 }
 
-func (s *State) unmountReader() {
+func (s *State) mountReader() uint64 {
+	s.readerMount++
+	s.activeReaders++
+	return s.readerMount
+}
+
+func (s *State) clearReaderDocument(mountID uint64) {
 	if s == nil {
 		return
 	}
-	s.setReaderNoticeVisible(false)
-	s.core.UnmountReader()
-	s.bumpVersion()
+	s.setReaderNoticeVisible(mountID, false)
+	s.clearClickFor(mountID)
+	if s.activeReaders <= 1 {
+		s.core.UnmountReader()
+		s.bumpVersion()
+	}
+}
+
+func (s *State) unmountReader(mountID uint64) {
+	if s == nil {
+		return
+	}
+	if s.activeReaders > 0 {
+		s.activeReaders--
+	}
+	s.setReaderNoticeVisible(mountID, false)
+	s.clearClickFor(mountID)
+	if s.activeReaders == 0 {
+		s.core.UnmountReader()
+		s.bumpVersion()
+	}
 }

@@ -262,24 +262,23 @@ func mountReviewState(d reviewStateDeps) {
 				s.FontWeight(600),
 				paintutil.PrimaryLabel(d.tokens),
 			)
-			overallTA := textarea.TextArea(messageSig, textarea.Options{
-				Label:       i18n.Live(c, "annotationOverall"),
-				Placeholder: i18n.Live(c, "annotationOverallPlaceholder"),
-				ReadOnly:    d.readOnly,
-				MinLines:    2,
-				MaxLines:    5,
-			})
-			overallTA.Element.Key("ann-overall")
-			msgInit := false
-			ui.Watch(messageSig.Get, func(next, _ string) {
-				if !msgInit {
-					msgInit = true
-					return
-				}
-				if !alive {
-					return
-				}
-				st.applyMessage(next)
+			// Remount on State.Reset with a fresh signal so native undo history
+			// and any empty-message IME preedit cannot leak across documents.
+			mount.KeyedUint64(st.resetGenSignal().Get, func(_ uint64) {
+				genAlive := true
+				ui.OnCleanup(func() { genAlive = false })
+				localMsgSig := ui.NewSignal(messageSig.Peek())
+				overallTA := textarea.TextArea(localMsgSig, textarea.Options{
+					Label:       i18n.Live(c, "annotationOverall"),
+					Placeholder: i18n.Live(c, "annotationOverallPlaceholder"),
+					ReadOnly:    d.readOnly,
+					MinLines:    2,
+					MaxLines:    5,
+				})
+				overallTA.Element.Key("ann-overall")
+				syncLocalStringSignal(localMsgSig, messageSig, &alive, &genAlive, func(next string) {
+					st.applyMessage(next)
+				})
 			})
 		})
 

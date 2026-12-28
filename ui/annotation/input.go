@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -54,19 +55,12 @@ func attachDraftGuardedClick(btn ui.Element, available func() bool, draftGen fun
 	})
 }
 
-func attachCommentActions(
+func attachCommentKeys(
 	ta *ui.TextAreaElement,
-	hub *overlay.InputHub,
-	confirmBtn ui.Element,
+	preedit *overlay.PreeditTracker,
 	confirm, cancel func(),
 	available func() bool,
-	draftGen func() uint64,
 ) {
-	if ta == nil || !ta.Valid() {
-		return
-	}
-	preedit := overlay.TrackPreedit(ta, hub)
-
 	// Intercept Escape and submit chords directly on the textarea before
 	// textEdit.key and before the engine's focus-clearing Escape fallback.
 	// While an IME composition is active, all Enter and Escape combinations are
@@ -93,6 +87,21 @@ func attachCommentActions(
 		}
 		return false
 	})
+}
+
+func attachCommentActions(
+	ta *ui.TextAreaElement,
+	hub *overlay.InputHub,
+	confirmBtn ui.Element,
+	confirm, cancel func(),
+	available func() bool,
+	draftGen func() uint64,
+) {
+	if ta == nil || !ta.Valid() {
+		return
+	}
+	preedit := overlay.TrackPreedit(ta, hub)
+	attachCommentKeys(ta, preedit, confirm, cancel, available)
 
 	if !confirmBtn.Valid() {
 		return
@@ -103,14 +112,55 @@ func attachCommentActions(
 	}, draftGen, confirm)
 }
 
+func syncLocalStringSignal(localSig, sharedSig *ui.Signal[string], alive, genAlive *bool, apply func(string)) {
+	localInit := false
+	ui.Watch(localSig.Get, func(next, _ string) {
+		if !localInit {
+			localInit = true
+			return
+		}
+		if *alive && *genAlive {
+			apply(next)
+		}
+	})
+	extInit := false
+	ui.Watch(sharedSig.Get, func(next, _ string) {
+		if !extInit {
+			extInit = true
+			return
+		}
+		if *alive && *genAlive && localSig.Peek() != next {
+			localSig.Set(next)
+		}
+	})
+}
+
 func renderSelectionInput(
 	c *ui.Context,
 	st *State,
+	readerSlot, editorSlot *handlepool.Slot,
 	tokens ui.Reader[*theme.Tokens],
 	available func() bool,
 ) {
+	alive := true
+	ui.OnCleanup(func() { alive = false })
 	draftSig := st.draftSignal()
 	draftGenSig := st.draftGenSignal()
+
+	collect := func() {
+		if available != nil && !available() {
+			return
+		}
+		if _, err := st.Collect(); err == nil {
+			readerSlot.Focus()
+		}
+	}
+	cancel := func() {
+		if available == nil || available() {
+			st.Cancel()
+			readerSlot.Focus()
+		}
+	}
 
 	ui.Row().
 		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).
@@ -125,67 +175,53 @@ func renderSelectionInput(
 			)
 		})
 
-	hub := overlay.NewInputHub()
-	var ta *ui.TextAreaElement
-	wrap := hub.Wrap(func() {
-		ta = textarea.TextArea(draftSig, textarea.Options{
-			Label:       i18n.Live(c, "annotationComment"),
-			Placeholder: i18n.Live(c, "annotationPlaceholder"),
-			MinLines:    2,
-			MaxLines:    4,
-		})
-		ta.Element.Key("draft")
+	// Remount the native textarea on each replacement selection (while an open
+	// selection remains active) with a fresh backing signal so prior selection
+	// undo history and pending IME composition/height never leak across drafts.
+	var lastOpenGen uint64
+	editorKey := ui.NewMemo(func() uint64 {
+		gen := draftGenSig.Get()
+		if st.core.HasOpenSelection() {
+			lastOpenGen = gen
+		}
+		return lastOpenGen
 	})
-	wrap.Style(s.Width(s.Fill), s.MinWidth(0))
 
-	if ta != nil && ta.Valid() {
-		st.editorSlot.Bind(ta.Element)
-		if st.core.ConsumeFocusInput() {
-			ta.AutoFocus()
-			ta.Focus()
-		}
-		// Route direct editor edits through State's unified draft commit path.
-		syncInit := false
-		ui.Watch(draftSig.Get, func(next, _ string) {
-			if !syncInit {
-				syncInit = true
-				return
-			}
-			st.applyDraft(next)
+	var preeditMarked func() bool
+	mount.KeyedUint64(editorKey.Get, func(_ uint64) {
+		genAlive := true
+		ui.OnCleanup(func() {
+			genAlive = false
+			preeditMarked = nil
 		})
-		// Re-focus cleanly when a repeated selection replaces an open draft,
-		// clearing any stale IME preedit from the previous empty draft.
-		genInit := false
-		ui.Watch(draftGenSig.Get, func(_, _ uint64) {
-			if !genInit {
-				genInit = true
-				return
-			}
-			if ta.Valid() {
-				if ui.Untrack(ta.Composing) {
-					ta.ReplaceText(0, 0, "")
-				}
-				if st.core.ConsumeFocusInput() {
-					ta.Focus()
-				}
-			}
+		localDraftSig := ui.NewSignal(draftSig.Peek())
+		hub := overlay.NewInputHub()
+		var ta *ui.TextAreaElement
+		wrap := hub.Wrap(func() {
+			ta = textarea.TextArea(localDraftSig, textarea.Options{
+				Label:       i18n.Live(c, "annotationComment"),
+				Placeholder: i18n.Live(c, "annotationPlaceholder"),
+				MinLines:    2,
+				MaxLines:    4,
+			})
+			ta.Element.Key("draft")
 		})
-	}
+		wrap.Style(s.Width(s.Fill), s.MinWidth(0))
 
-	collect := func() {
-		if available != nil && !available() {
-			return
+		if ta != nil && ta.Valid() {
+			editorSlot.Bind(ta.Element)
+			if st.core.ConsumeFocusInput() {
+				ta.AutoFocus()
+				ta.Focus()
+			}
+			preedit := overlay.TrackPreedit(ta, hub)
+			preeditMarked = func() bool { return preedit.Marked() }
+			attachCommentKeys(ta, preedit, collect, cancel, available)
+			syncLocalStringSignal(localDraftSig, draftSig, &alive, &genAlive, func(next string) {
+				st.applyDraft(next)
+			})
 		}
-		if _, err := st.Collect(); err == nil {
-			st.readerSlot.Focus()
-		}
-	}
-	cancel := func() {
-		if available == nil || available() {
-			st.Cancel()
-			st.readerSlot.Focus()
-		}
-	}
+	})
 
 	draftEmpty := ui.NewMemo(func() bool {
 		return strings.TrimSpace(draftSig.Get()) == ""
@@ -212,6 +248,9 @@ func renderSelectionInput(
 				Icon: icons.Plus,
 			}).Disabled(draftEmpty.Get).Key("collect")
 
-			attachCommentActions(ta, hub, addBtn, collect, cancel, available, currentDraftGen)
+			// A press during composition must not submit the committed text on release.
+			attachDraftGuardedClick(addBtn.KeepFocus(), func() bool {
+				return (preeditMarked == nil || !preeditMarked()) && (available == nil || available())
+			}, currentDraftGen, collect)
 		})
 }
