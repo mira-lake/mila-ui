@@ -70,6 +70,13 @@ type railViewport struct {
 	measuredH float32
 }
 
+func (v *railViewport) peekDims() railDimensions {
+	if d := v.dims.Peek(); d != nil {
+		return *d
+	}
+	return railDimensions{}
+}
+
 func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview ui.Reader[bool], dismiss func() bool) ui.Element {
 	c := ui.Current()
 	reduced := motion.Reduced()
@@ -98,8 +105,18 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		Style(
 			s.NoShrink(true),
 			s.Background(s.Transparent),
-			s.Width(func() float32 { return view.dims.Get().width }),
-			s.Height(func() float32 { return view.dims.Get().height }),
+			s.Width(func() float32 {
+				if d := view.dims.Get(); d != nil {
+					return d.width
+				}
+				return 0
+			}),
+			s.Height(func() float32 {
+				if d := view.dims.Get(); d != nil {
+					return d.height
+				}
+				return 0
+			}),
 		)
 	mount.BindLabel(root, o.Label)
 
@@ -115,6 +132,15 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 	suppressed := func() bool { return suppressPreview != nil && suppressPreview.Get() }
 
 	alive := true
+	activeIDSig := mirrorOptionalText(o.ActiveID)
+	pendingIDSig := mirrorOptionalText(o.PendingID)
+	var activeSel, pendingSel *ui.Selector[string]
+	if activeIDSig != nil {
+		activeSel = ui.NewSelector(activeIDSig)
+	}
+	if pendingIDSig != nil {
+		pendingSel = ui.NewSelector(pendingIDSig)
+	}
 	var list *entryList
 	selection := newRailSelection(&st.core, src, view.rows, o.Options)
 	keyboardActive := func() bool {
@@ -153,9 +179,17 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		return true
 	}
 
-	selection.bindSource(o.ActiveID, gate, func(idx int, cmd messagenavcore.ScrollCommand) {
+	selection.bindSource(activeIDSig, gate, func(idx int, cmd messagenavcore.ScrollCommand) {
 		if !alive || list == nil || !list.Valid() {
 			return
+		}
+		curRows := view.rows.Peek()
+		if curRows.EntryCount() == 0 {
+			pointer.clear()
+		} else if pointer.hovered.valid {
+			if hi, _ := curRows.lookup(pointer.hovered.id); hi < 0 {
+				pointer.hovered = entryRowKey{}
+			}
 		}
 		revealEntry(list, idx, cmd)
 		stepPreview()
@@ -171,12 +205,16 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 
 	wave := ui.NewMemoFunc(func() *railWave {
 		vis := visibility.Get()
+		d := railDimensions{}
+		if dim := view.dims.Get(); dim != nil {
+			d = *dim
+		}
 		w := railWave{
 			active:    selection.active.Get(),
 			cursor:    selection.cursor.Get(),
-			activeID:  prop.ReadText(o.ActiveID),
-			pendingID: prop.ReadText(o.PendingID),
-			pitch:     view.dims.Get().pitch,
+			activeID:  readMirroredText(activeIDSig),
+			pendingID: readMirroredText(pendingIDSig),
+			pitch:     d.pitch,
 			keyboard:  keyboardActive(),
 			reduced:   reduced.Get(),
 			paused:    vis.paused,
@@ -213,7 +251,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		list = selection.list(view.scroll, readLabel, func(entry Entry, k uint64) {
 			id := entry.ID
 			key := makeRowKey(id)
-			b := mountRailButton(entry, view, o.ActiveID, o.PendingID).Key(key.String())
+			b := mountRailButton(entry, view, activeSel, pendingSel).Key(key.String())
 
 			pressed := pointer.bindRow(b, key, func(y float32, move bool) {
 				hover(key, k, y, move)
@@ -238,8 +276,13 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 			}
 		})
 		selection.bindFocus(list, tokens)
-		ui.Watch(func() float32 { return view.dims.Get().pitch }, func(pitch, _ float32) {
-			if alive && list.Valid() {
+		ui.Watch(func() float32 {
+			if d := view.dims.Get(); d != nil {
+				return d.pitch
+			}
+			return 0
+		}, func(pitch, _ float32) {
+			if alive && list.Valid() && pitch > 0 {
 				list.RowHeight(pitch)
 			}
 		})
@@ -263,9 +306,9 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		// A shorter rail can clip a previously visible reading tick.
 		// Leave a reader inspecting a different region where they are.
 		if o.AvailableHeight != nil && height > 0 && (prev == 0 || height < prev) {
-			i, pitch := selection.active.Peek(), view.dims.Peek().pitch
+			i, pitch := selection.active.Peek(), view.peekDims().pitch
 			top := float32(i)*pitch - ui.Untrack(view.scroll.Y)
-			if i >= 0 && (prev == 0 || (top >= 0 && top < prev && top+pitch > height)) {
+			if i >= 0 && pitch > 0 && (prev == 0 || (top >= 0 && top < prev && top+pitch > height)) {
 				list.ScrollTo(i, 0)
 			}
 		}
@@ -281,8 +324,11 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		supp    bool
 		scrollY uint32
 	}
-	readers.WatchAny(func() any {
-		d := *view.dims.Get()
+	readRailEnv := func() railEnvSnap {
+		d := railDimensions{}
+		if dim := view.dims.Get(); dim != nil {
+			d = *dim
+		}
 		return railEnvSnap{
 			vis:     visibility.Get(),
 			wBits:   canonicalFloat32Bits(d.width),
@@ -292,21 +338,30 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 			supp:    suppressed(),
 			scrollY: canonicalFloat32Bits(view.scroll.Y()),
 		}
-	}, func(nextRaw, prevRaw any) {
-		if !alive || prevRaw == nil {
+	}
+	prevEnv := readers.UntrackValue(readRailEnv)
+	readers.WatchAny(func() any {
+		return readRailEnv()
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(railEnvSnap)
+		if !alive || next == prevEnv {
 			return
 		}
-		vis := nextRaw.(railEnvSnap).vis
-		if !vis.canHover {
+		prevEnv = next
+		if !next.vis.canHover {
 			pointer.clear()
 		}
-		if vis.paused {
+		if next.vis.paused {
 			selection.keyboard.Set(false)
 		}
 		stepPreview()
 	})
 
-	preview.mount(root, anchor, tokens, rtlReader, o.ActiveID, o.TotalTurns, func() { cancelPreview() })
+	var previewActiveID prop.Text
+	if activeIDSig != nil {
+		previewActiveID = activeIDSig.Get
+	}
+	preview.mount(root, anchor, tokens, rtlReader, previewActiveID, o.TotalTurns, func() { cancelPreview() })
 
 	ui.OnCleanup(func() {
 		alive = false

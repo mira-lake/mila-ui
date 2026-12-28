@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,7 +23,7 @@ type railSelection struct {
 
 func newRailSelection(core *messagenavcore.State, source entrySource, rows *ui.Signal[*entrySnapshot], o Options) *railSelection {
 	return &railSelection{
-		entrySelection: newEntrySelection(core, rows),
+		entrySelection: newEntrySelection(core, rows, source.indexed),
 		source:         source,
 		active:         ui.NewSignal(-1).OwnedWrite(),
 		cursor:         ui.NewSignal(-1).OwnedWrite(),
@@ -42,7 +41,7 @@ func (r *railSelection) fireNavigate(id string) {
 
 // Only source notifications can publish edits. Read the projection and active
 // ID together so a batch that changes both reveals the new position once.
-func (r *railSelection) bindSource(activeID prop.Text, gate *overlay.AvailabilityGate, reveal func(int, messagenavcore.ScrollCommand)) {
+func (r *railSelection) bindSource(activeID *ui.Signal[string], gate *overlay.AvailabilityGate, reveal func(int, messagenavcore.ScrollCommand)) {
 	if !r.source.dynamic && activeID == nil {
 		r.inspect("")
 		return
@@ -59,7 +58,7 @@ func (r *railSelection) bindSource(activeID prop.Text, gate *overlay.Availabilit
 		_ = gate.Get().Hidden
 		return sourceSnap{
 			rows:   projection.Get(),
-			active: prop.ReadText(activeID),
+			active: readMirroredText(activeID),
 		}
 	}, func(nextRaw, _ any) {
 		next := nextRaw.(sourceSnap)

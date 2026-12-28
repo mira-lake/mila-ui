@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type entryList = ui.ListElement[uint64, uint64]
@@ -16,6 +17,26 @@ type entryList = ui.ListElement[uint64, uint64]
 type entrySource struct {
 	readView func() entryView
 	dynamic  bool
+	indexed  bool
+}
+
+func mirrorOptionalText(src prop.Text) *ui.Signal[string] {
+	if src == nil {
+		return nil
+	}
+	memo := ui.NewMemo(src)
+	sig := ui.NewSignal(memo.Peek()).OwnedWrite()
+	readers.WatchString(memo.Get, func(next, _ string) {
+		sig.Set(next)
+	})
+	return sig
+}
+
+func readMirroredText(sig *ui.Signal[string]) string {
+	if sig == nil {
+		return ""
+	}
+	return sig.Get()
 }
 
 func listSource[V ui.ListValue[Entry]](entries V) entrySource {
@@ -137,17 +158,18 @@ type entrySelection struct {
 	core       *messagenavcore.State
 	rows       *ui.Signal[*entrySnapshot]
 	key        *ui.Signal[uint64]
+	indexed    bool
 	lastSynced uint64
 	pressedBy  uint64
 	revision   uint64
 }
 
-func newEntrySelection(core *messagenavcore.State, rows *ui.Signal[*entrySnapshot]) entrySelection {
-	return entrySelection{core: core, rows: rows, key: ui.NewSignal(uint64(0)).OwnedWrite()}
+func newEntrySelection(core *messagenavcore.State, rows *ui.Signal[*entrySnapshot], indexed bool) entrySelection {
+	return entrySelection{core: core, rows: rows, key: ui.NewSignal(uint64(0)).OwnedWrite(), indexed: indexed}
 }
 
 func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row func(Entry, uint64)) *entryList {
-	indexed := r.rows.Peek().index != nil
+	indexed := r.indexed || r.rows.Peek().index != nil
 	list := ui.List[uint64, uint64](func() []uint64 { return r.rows.Get().keys },
 		func(k uint64) uint64 { return k },
 		func(k uint64, item ui.ListRow) {

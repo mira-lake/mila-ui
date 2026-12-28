@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,7 +37,7 @@ func (p *railPointer) update(view *railViewport, key entryRowKey, k uint64, y fl
 		return false
 	}
 	if move || !p.over.Peek() {
-		pitch := view.dims.Peek().pitch
+		pitch := view.peekDims().pitch
 		if !move {
 			y = pitch / 2
 		}
@@ -78,26 +77,30 @@ func (p *railPointer) bindRow(b ui.Element, key entryRowKey, hover func(float32,
 	return pressed
 }
 
-func mountRailButton(entry Entry, view *railViewport, activeID, pendingID prop.Text) ui.Element {
+func mountRailButton(entry Entry, view *railViewport, activeSel, pendingSel *ui.Selector[string]) ui.Element {
 	b := ui.ButtonBase().
 		TabStop(false).
 		KeepFocus().
 		Label(entry.Label).
 		Description(entry.Meta+" · "+entry.Detail).
-		Busy(func() bool {
-			pid := prop.ReadText(pendingID)
-			return pid != "" && entry.ID == pid
-		}).
 		Style(
 			s.Width(s.Fill),
-			s.Height(func() float32 { return view.dims.Get().pitch }),
+			s.Height(func() float32 {
+				if d := view.dims.Get(); d != nil {
+					return d.pitch
+				}
+				return 0
+			}),
 		)
 
-	if activeID != nil {
+	if pendingSel != nil && entry.ID != "" {
+		b.Busy(func() bool {
+			return pendingSel.Is(entry.ID)
+		})
+	}
+	if activeSel != nil && entry.ID != "" {
 		ui.Watch(func() bool {
-			_ = view.rows.Get()
-			aid := activeID()
-			return aid != "" && entry.ID == aid
+			return activeSel.Is(entry.ID)
 		}, func(cur, _ bool) {
 			if !b.Valid() {
 				return
@@ -245,7 +248,10 @@ func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.R
 		base = paintutil.Color(p.Theme(), base)
 		peakInk = paintutil.Color(p.Theme(), peakInk)
 		ink := base.Mix(peakInk, min(1, max(0, mix)))
-		inset := dims.Peek().inset
+		var inset float32
+		if d := dims.Peek(); d != nil {
+			inset = d.inset
+		}
 		rtl := rtlReader.Peek()
 		x, dy, drawW, drawH := messagenavcore.TickDrawRect(r.X, r.Y, r.W, r.H, m.BaseW, w, h, inset, rtl)
 		p.Fill(ui.Rect{X: x, Y: dy, W: drawW, H: drawH}, ink, drawH/2)

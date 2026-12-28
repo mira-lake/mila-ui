@@ -97,24 +97,47 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 						tok.Shadow.Card.Attr(),
 					}
 					if k&reduced == 0 {
+						enterOff := s.X(shift)
+						if k&beside == 0 {
+							enterOff = s.Y(-6)
+						}
 						attrs = append(attrs,
 							ui.Animate(previewGlideTransition),
-							s.Enter(s.Opacity(0), s.X(shift), s.Scale(0.965)),
+							s.Enter(s.Opacity(0), enterOff, s.Scale(0.965)),
 						)
-						if fading() {
-							fade := p.fade.Get()
-							shiftX := float32(-4) * (1 - fade)
-							if k&rtl != 0 {
-								shiftX = -shiftX
-							}
-							attrs = append(attrs,
-								s.Opacity(fade),
-								s.Pose(s.Transform{X: shiftX, Scale: 1 - 0.015*(1-fade)}),
-							)
-						}
 					}
 					return s.Of(attrs...)
 				}))
+				if k&reduced == 0 {
+					tip.Style(
+						ui.LiveOpacity(p.fade),
+						ui.LivePose(func() s.Transform {
+							fade := p.fade.Get()
+							if fade >= 1 {
+								return s.Transform{}
+							}
+							t := 1 - fade
+							pose := s.Transform{Scale: 1 - 0.015*t}
+							switch tip.AttachedPlacement().Side {
+							case ui.SideLeft:
+								pose.X = 4 * t
+							case ui.SideRight:
+								pose.X = -4 * t
+							case ui.SideTop:
+								pose.Y = 4 * t
+							case ui.SideBottom:
+								pose.Y = -4 * t
+							default:
+								shiftX := float32(-4) * t
+								if k&rtl != 0 {
+									shiftX = -shiftX
+								}
+								pose.X = shiftX
+							}
+							return pose
+						}),
+					)
+				}
 
 				p.content(tokens, activeID, totalTurns)
 			})

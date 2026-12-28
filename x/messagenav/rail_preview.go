@@ -31,7 +31,7 @@ func (v *railViewport) target(key entryRowKey) (railPreviewTarget, bool) {
 	if !key.valid {
 		return railPreviewTarget{}, false
 	}
-	d := v.dims.Peek()
+	d := v.peekDims()
 	if d.height <= 0 {
 		return railPreviewTarget{}, false
 	}
@@ -103,6 +103,7 @@ const (
 // One clock and one card per mount. A fading card still paints the last
 // entry but no longer owns Escape or exposes a tooltip to accessibility.
 type railPreview struct {
+	c            *ui.Context
 	phase        *ui.Signal[previewPhase]
 	entry        *ui.Signal[*Entry]
 	anchorTop    *ui.Signal[float32]
@@ -117,6 +118,7 @@ var emptyEntry Entry
 
 func newRailPreview(reduced ui.Reader[bool]) *railPreview {
 	p := &railPreview{
+		c:            ui.Current(),
 		phase:        ui.NewSignal(previewHidden).OwnedWrite(),
 		entry:        ui.NewSignal(&emptyEntry).OwnedWrite(),
 		anchorTop:    ui.NewSignal[float32](0).OwnedWrite(),
@@ -165,13 +167,16 @@ func (p *railPreview) close() {
 	if !p.isOpen() {
 		return
 	}
-	if p.reduced.Peek() {
+	if p.reduced.Peek() || (p.c != nil && p.c.Instant()) {
 		p.hide()
 		return
 	}
 	p.phase.Set(previewFading)
 	p.fade.Jump(1)
 	p.fade.Animate(0, previewExitAnim)
+	if ui.Untrack(p.fade.Settled) && p.fade.Peek() <= 0.01 {
+		p.hide()
+	}
 }
 
 func (p *railPreview) bind(core *messagenavcore.State, view *railViewport, read func() railPreviewRequest) func() {
