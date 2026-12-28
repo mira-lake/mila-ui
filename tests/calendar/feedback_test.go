@@ -45,3 +45,55 @@ func TestDaySelectionFeedback(t *testing.T) {
 		h.AssertCleanUnmount(mounted)
 	}
 }
+
+func TestCalendarCellPulseSkipsCrossMonthFlipAndMultipleDeselect(t *testing.T) {
+	t.Run("multiple-deselect-does-not-pulse", func(t *testing.T) {
+		may15 := time.Date(2026, time.May, 15, 0, 0, 0, 0, time.UTC)
+		value := ui.NewSignalFunc(calendar.CalendarValue{Days: []time.Time{may15}}, nil)
+		var state calendar.State
+		h := testkit.New(t, func() {
+			calendar.Calendar(&state, value, calendar.Options{
+				Mode:  calendar.Multiple,
+				Today: func() time.Time { return may15 },
+			})
+		}, testkit.WithSize(380, 400), testkit.WithReduceMotion(false))
+		h.SetLocale("en")
+		h.SettleFrames(4)
+
+		h.MustClick("May 15, 2026")
+		h.Frame()
+		if len(value.Peek().Days) != 0 {
+			t.Fatalf("expected May 15 deselected, got %v", value.Peek().Days)
+		}
+		if h.Animating() {
+			t.Fatal("deselecting a day in ModeMultiple started a wasted pulse animation")
+		}
+	})
+
+	t.Run("cross-month-flip-does-not-pulse-new-month-slot", func(t *testing.T) {
+		may15 := time.Date(2026, time.May, 15, 0, 0, 0, 0, time.UTC)
+		apr02 := time.Date(2026, time.April, 2, 0, 0, 0, 0, time.UTC)
+		// In May 2026 (Sunday start), slot 4 is outside day April 30, 2026.
+		// After clicking April 30, the grid flips to April 2026 where slot 4 is
+		// already-selected April 2, 2026; slot 4 must not play a pulse on April 2.
+		value := ui.NewSignalFunc(calendar.CalendarValue{Days: []time.Time{apr02}}, nil)
+		var state calendar.State
+		h := testkit.New(t, func() {
+			calendar.Calendar(&state, value, calendar.Options{
+				Mode:  calendar.Multiple,
+				Today: func() time.Time { return may15 },
+			})
+		}, testkit.WithSize(380, 400), testkit.WithReduceMotion(false))
+		h.SetLocale("en")
+		h.SettleFrames(4)
+
+		h.MustClick("April 30, 2026")
+		h.Frame()
+		if !h.HasText("April 2026") {
+			t.Fatalf("expected cross-month click to flip to April 2026, texts=%v", h.Texts())
+		}
+		if h.Animating() {
+			t.Fatal("cross-month click started pulse animation on reused slot holding April 2")
+		}
+	})
+}

@@ -1,6 +1,7 @@
 package calendar_test
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -379,4 +380,269 @@ func TestDateReelSkippedCivilDaySlotBlankInRelativeAndSkippedByKeys(t *testing.T
 			t.Fatalf("KeyUp from 2011-12-31 landed on %v, want 2011-12-29", state.Draft())
 		}
 	})
+}
+
+func TestDateReelPickerInactiveAndPreOpenedKeepValidDraftAndColumns(t *testing.T) {
+	initial := time.Date(2026, time.November, 12, 10, 0, 0, 0, time.UTC)
+
+	t.Run("inactive-keeps-confirm-and-syncs-locale", func(t *testing.T) {
+		val := ui.NewSignal(initial)
+		var field calendar.DateReelFieldState
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(12)).Children(func() {
+				calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
+					DateReelOptions: calendar.DateReelOptions{
+						Label:  prop.Str("Schedule"),
+						Layout: calendar.DateReelCalendar,
+						Clock:  calendar.DateReelClock24,
+						Today:  func() time.Time { return initial },
+					},
+				})
+			})
+		}, testkit.WithSize(640, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		field.SetOpen(true)
+		tt.Frame()
+		confirmOpen := tt.MustAccessByRole(ui.RoleButton, "Confirm")
+		if confirmOpen.Disabled {
+			t.Fatal("Confirm should be enabled when popover opens")
+		}
+
+		tt.SetWindowActive(false)
+		tt.Frame()
+		confirmInactive := tt.MustAccessByRole(ui.RoleButton, "Confirm")
+		if confirmInactive.Disabled {
+			t.Fatal("window inactivation unexpectedly disabled DateReelPicker Confirm button")
+		}
+
+		// Switching locale while inactive reorders MDY -> YMD; columns must re-sync cleanly.
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		yearCol, ok := tt.AccessByRole(ui.RoleStepper, "年份")
+		if !ok {
+			t.Fatalf("missing Chinese Year stepper after locale switch; texts=%v", tt.Texts())
+		}
+		if yearCol.Value != "2026" {
+			t.Fatalf("Year column value after inactive locale switch = %q, want \"2026\"", yearCol.Value)
+		}
+		if !field.Draft().Equal(initial) {
+			t.Fatalf("draft after inactive locale switch = %v, want %v", field.Draft(), initial)
+		}
+	})
+
+	t.Run("pre-opened-before-mount-initializes-draft", func(t *testing.T) {
+		val := ui.NewSignal(initial)
+		var field calendar.DateReelFieldState
+		field.SetOpen(true)
+		var zeroDraftSeen bool
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(12)).Children(func() {
+				calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
+					DateReelOptions: calendar.DateReelOptions{
+						Label:        prop.Str("Schedule"),
+						ConfirmLabel: prop.Str("Confirm"),
+						Layout:       calendar.DateReelCalendar,
+						Clock:        calendar.DateReelClock24,
+						Today:        func() time.Time { return initial },
+					},
+				})
+			})
+			ui.Watch(field.Draft, func(d, _ time.Time) {
+				if field.Open() && d.IsZero() {
+					zeroDraftSeen = true
+				}
+			})
+		}, testkit.WithSize(640, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		// Do not call SetLocale; inspect the very first rendered frame.
+		if zeroDraftSeen {
+			t.Fatal("pre-opened DateReelPicker published a zero draft while open on mount")
+		}
+		if !field.Draft().Equal(initial) {
+			t.Fatalf("pre-opened DateReelPicker draft on first frame = %v, want %v", field.Draft(), initial)
+		}
+		confirm := tt.MustAccessByRole(ui.RoleButton, "Confirm")
+		if confirm.Disabled {
+			t.Fatal("pre-opened DateReelPicker Confirm button was disabled on first frame")
+		}
+	})
+
+	t.Run("open-while-inactive-initializes-draft", func(t *testing.T) {
+		val := ui.NewSignal(initial)
+		var field calendar.DateReelFieldState
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(12)).Children(func() {
+				calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
+					DateReelOptions: calendar.DateReelOptions{
+						Label:  prop.Str("Schedule"),
+						Layout: calendar.DateReelCalendar,
+						Clock:  calendar.DateReelClock24,
+						Today:  func() time.Time { return initial },
+					},
+				})
+			})
+		}, testkit.WithSize(640, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		tt.SetWindowActive(false)
+		tt.Frame()
+		field.SetOpen(true)
+		tt.Frame()
+		if !field.Draft().Equal(initial) {
+			t.Fatalf("DateReelPicker opened while inactive left draft = %v, want %v", field.Draft(), initial)
+		}
+	})
+}
+
+func TestDateReelCommitUnmountInValueWatchHasNoDisposedRead(t *testing.T) {
+	initial := time.Date(2026, time.May, 10, 14, 0, 0, 0, time.UTC)
+
+	for _, viaKey := range []bool{false, true} {
+		name := "inline-click"
+		if viaKey {
+			name = "inline-enter"
+		}
+		t.Run(name, func(t *testing.T) {
+			val := ui.NewSignal(initial)
+			mounted := ui.NewSignal(true)
+			var state calendar.DateReelState
+			confirmed := 0
+
+			tt := testkit.New(t, func() {
+				ui.Watch(val.Get, func(next, prev time.Time) {
+					if !prev.IsZero() && next != prev {
+						mounted.Set(false)
+					}
+				})
+				ui.Show(mounted, func() {
+					calendar.DateReel(&state, val, calendar.DateReelOptions{
+						Label:     prop.Str("Reminder"),
+						Layout:    calendar.DateReelTime,
+						Clock:     calendar.DateReelClock24,
+						Today:     func() time.Time { return initial },
+						OnConfirm: func(time.Time) { confirmed++ },
+					})
+				})
+			}, testkit.WithSize(460, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			if err := tt.Click("Hour"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyDown)
+			tt.Frame()
+			if viaKey {
+				tt.Key(0, ui.KeyEnter)
+			} else if err := tt.Click("Confirm"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+
+			if mounted.Peek() {
+				t.Fatal("expected value Watch to unmount DateReel on Confirm")
+			}
+			if val.Peek().Hour() != 15 || confirmed != 1 {
+				t.Fatalf("commit result = val %v confirmed %d, want 15:00 / 1", val.Peek(), confirmed)
+			}
+			if len(tt.Announcements()) == 0 {
+				t.Fatal("expected Confirm announcement even when Watch unmounts DateReel")
+			}
+			tt.AssertClean()
+		})
+	}
+
+	t.Run("picker-watch-close", func(t *testing.T) {
+		val := ui.NewSignal(initial)
+		var field calendar.DateReelFieldState
+		confirmed := 0
+
+		tt := testkit.New(t, func() {
+			ui.Watch(val.Get, func(next, prev time.Time) {
+				if !prev.IsZero() && next != prev {
+					field.SetOpen(false)
+				}
+			})
+			ui.Column().Style(s.Padding(12)).Children(func() {
+				calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
+					DateReelOptions: calendar.DateReelOptions{
+						Label:     prop.Str("Reminder"),
+						Layout:    calendar.DateReelTime,
+						Clock:     calendar.DateReelClock24,
+						Today:     func() time.Time { return initial },
+						OnConfirm: func(time.Time) { confirmed++ },
+					},
+				})
+			})
+		}, testkit.WithSize(460, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		field.SetOpen(true)
+		tt.Frame()
+		if err := tt.Click("Hour"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		if err := tt.Click("Confirm"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+
+		if field.Open() {
+			t.Fatal("expected DateReelPicker to close after Confirm")
+		}
+		if val.Peek().Hour() != 15 || confirmed != 1 {
+			t.Fatalf("picker commit result = val %v confirmed %d, want 15:00 / 1", val.Peek(), confirmed)
+		}
+		if len(tt.Announcements()) == 0 {
+			t.Fatal("expected Confirm announcement on DateReelPicker commit")
+		}
+		tt.AssertClean()
+	})
+}
+
+func TestDateReelTransparentAccentFallsBackToSelectionTokens(t *testing.T) {
+	initial := time.Date(2026, time.May, 10, 14, 0, 0, 0, time.UTC)
+	presets := []calendar.DateReelPreset{
+		{ID: "now", Label: "Now", Time: initial},
+		{ID: "later", Label: "Later", Time: initial.Add(2 * time.Hour)},
+	}
+
+	renderReel := func(accent func() s.Color) (chipPix, hourPix []byte) {
+		val := ui.NewSignal(initial)
+		var state calendar.DateReelState
+		tt := testkit.New(t, func() {
+			ui.Box().Style(s.Padding(16)).Children(func() {
+				calendar.DateReel(&state, val, calendar.DateReelOptions{
+					Label:   prop.Str("Time"),
+					Layout:  calendar.DateReelTime,
+					Clock:   calendar.DateReelClock24,
+					Today:   func() time.Time { return initial },
+					Presets: func() []calendar.DateReelPreset { return presets },
+					Accent:  accent,
+				})
+			})
+		}, testkit.WithSize(460, 440), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		// Focus Hour with keyboard visibility so the focused lens text uses accent/Selection.Mark.
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		chip := tt.MustAccessByRole(ui.RoleButton, "Now")
+		hour := tt.MustAccessByRole(ui.RoleStepper, "Hour")
+		return captureRectPixels(t, tt, chip.Bounds), captureRectPixels(t, tt, hour.Bounds)
+	}
+
+	refChip, refHour := renderReel(nil)
+	transChip, transHour := renderReel(func() s.Color { return s.Transparent })
+	if !bytes.Equal(refChip, transChip) {
+		t.Fatal("s.Transparent Accent rendered active preset chip differently from unset Accent")
+	}
+	if !bytes.Equal(refHour, transHour) {
+		t.Fatal("s.Transparent Accent rendered focused drum lens text differently from unset Accent")
+	}
 }
