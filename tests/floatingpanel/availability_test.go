@@ -494,3 +494,96 @@ func TestPanelShrinkGraceDoesNotCarryOverToLaterViewportExit(t *testing.T) {
 		}
 	})
 }
+
+func TestPanelInitialOffscreenCheckClosesDuringContinuousShrink(t *testing.T) {
+	t.Run("reuses pending initial check across per-frame shrink", func(t *testing.T) {
+		var state floatingpanel.State
+		var anchor, fallback floatingpanel.Anchor
+		closes := 0
+		tt := testkit.New(t, func() {
+			fallback.Bind(ui.Button("Outside"))
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+				Title:         prop.Str("Editor"),
+				FallbackFocus: &fallback,
+				OnClose:       func() { closes++ },
+			}, func() { ui.Button("Inside").AutoFocus() }, nil)
+
+			anchor.Bind(ui.Box().Style(
+				s.Position(s.Absolute),
+				s.Left(600),
+				s.Top(60),
+				s.Width(90),
+				s.Height(25),
+			))
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+
+		state.Open(&anchor)
+		tt.Frame()
+
+		const maxShrinkFrames = 6
+		closedAt := -1
+		for i := 1; i <= maxShrinkFrames; i++ {
+			tt.Resize(480-float32(i*4), 320)
+			if !state.IsOpen() && closedAt < 0 {
+				closedAt = i
+			}
+		}
+		if closedAt < 0 || closedAt > 3 || state.IsOpen() || closes != 1 || tt.HasText("Inside") {
+			t.Fatalf("initial offscreen anchor check starved under per-frame shrink: closedAt=%d open=%t closes=%d texts=%v",
+				closedAt, state.IsOpen(), closes, tt.Texts())
+		}
+		if tt.MotionPending() {
+			t.Fatalf("closed panel left pending frame/timer: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
+		}
+	})
+
+	t.Run("upgrades pending shrink check when offscreen anchor mounts", func(t *testing.T) {
+		var state floatingpanel.State
+		var anchor, fallback floatingpanel.Anchor
+		mounted := ui.NewSignal(false)
+		closes := 0
+		tt := testkit.New(t, func() {
+			fallback.Bind(ui.Button("Outside"))
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+				Title:         prop.Str("Editor"),
+				FallbackFocus: &fallback,
+				OnClose:       func() { closes++ },
+			}, func() { ui.Button("Inside").AutoFocus() }, nil)
+
+			ui.Show(mounted.Get, func() {
+				anchor.Bind(ui.Box().Style(
+					s.Position(s.Absolute),
+					s.Left(600),
+					s.Top(60),
+					s.Width(90),
+					s.Height(25),
+				))
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+
+		state.Open(&anchor)
+		tt.Frame()
+		if !state.IsOpen() {
+			t.Fatal("setup: unbound panel did not stay open")
+		}
+
+		// Mount the offscreen anchor (posting anchor signal) and immediately shrink
+		// so the shrink check is pending when lifeMemo upgrades it to an initial check.
+		mounted.Set(true)
+		const maxShrinkFrames = 6
+		closedAt := -1
+		for i := 1; i <= maxShrinkFrames; i++ {
+			tt.Resize(480-float32(i*4), 320)
+			if !state.IsOpen() && closedAt < 0 {
+				closedAt = i
+			}
+		}
+		if closedAt < 0 || closedAt > 4 || state.IsOpen() || closes != 1 || tt.HasText("Inside") {
+			t.Fatalf("upgraded initial check did not close within bound: closedAt=%d open=%t closes=%d texts=%v",
+				closedAt, state.IsOpen(), closes, tt.Texts())
+		}
+		if tt.MotionPending() {
+			t.Fatalf("closed panel left pending frame/timer: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
+		}
+	})
+}

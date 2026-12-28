@@ -1,6 +1,7 @@
 package floatingpanel_test
 
 import (
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -626,6 +627,131 @@ func TestTextPanelRestoresEditorFocusAndSelectionAfterWindowHidden(t *testing.T)
 		tt.Key(ui.Ctrl, ui.KeyEnter)
 		if state.IsOpen() || len(changes) != 1 || changes[0].Value != "line1\nlinXe2" {
 			t.Fatalf("multiline confirm after restore: open=%t changes=%+v", state.IsOpen(), changes)
+		}
+	})
+
+	t.Run("preserves pure LTR non-empty selection across window hide and restore", func(t *testing.T) {
+		var state floatingpanel.State
+		src := floatingpanel.Source{ID: "doc", Revision: 1, Value: "abcdef"}
+		tt := testkit.New(t, func() {
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title:           prop.Str("Rename"),
+					ShowCloseButton: true,
+				},
+				Label: prop.Str("Session name"),
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+
+		state.OpenDraft(nil, src)
+		tt.Frame()
+		tt.Key(0, ui.KeyLeft)
+		for range 2 {
+			tt.Key(0, ui.KeyRight)
+		}
+		for range 2 {
+			tt.Key(ui.Shift, ui.KeyRight)
+		}
+
+		tt.SetWindowHidden(true)
+		tt.Frame()
+		tt.SetWindowHidden(false)
+		tt.Frame()
+
+		if !tt.Focused("Session name") {
+			t.Fatal("editor lost focus after window restore")
+		}
+		tt.Type("X")
+		if got := state.Draft(); got != "abXef" {
+			t.Fatalf("pure LTR non-empty selection was not preserved across window restore: draft=%q, want %q", got, "abXef")
+		}
+	})
+
+	for _, multiline := range []bool{false, true} {
+		name := "single-line bidi selection does not expand over unselected runes on restore"
+		if multiline {
+			name = "multiline bidi selection does not expand over unselected runes on restore"
+		}
+		t.Run(name, func(t *testing.T) {
+			var state floatingpanel.State
+			src := floatingpanel.Source{ID: "bidi", Revision: 1, Value: "abc אבג def"}
+			tt := testkit.New(t, func() {
+				floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+					PanelOptions: floatingpanel.PanelOptions{
+						Title:           prop.Str("Edit"),
+						ShowCloseButton: true,
+					},
+					Label:     prop.Str("Draft"),
+					Multiline: multiline,
+				})
+			}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+
+			state.OpenDraft(nil, src)
+			tt.Frame()
+			if multiline {
+				for range 6 {
+					tt.Key(0, ui.KeyLeft)
+				}
+			} else {
+				tt.Key(0, ui.KeyLeft)
+				for range 5 {
+					tt.Key(0, ui.KeyRight)
+				}
+			}
+			for range 3 {
+				tt.Key(ui.Shift, ui.KeyRight)
+			}
+
+			tt.SetWindowHidden(true)
+			tt.Frame()
+			tt.SetWindowHidden(false)
+			tt.Frame()
+
+			if !tt.Focused("Draft") {
+				t.Fatal("editor lost focus after window restore")
+			}
+			tt.Type("X")
+			got := state.Draft()
+			if !strings.Contains(got, "ג") || got != "abc אבג Xdef" {
+				t.Fatalf("bidi restore modified unselected runes: draft=%q, want %q", got, "abc אבג Xdef")
+			}
+		})
+	}
+
+	t.Run("preserves collapsed caret in bidi text across window hide and restore", func(t *testing.T) {
+		var state floatingpanel.State
+		src := floatingpanel.Source{ID: "bidi-caret", Revision: 1, Value: "abc אבג def"}
+		tt := testkit.New(t, func() {
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title:           prop.Str("Edit"),
+					ShowCloseButton: true,
+				},
+				Label: prop.Str("Draft"),
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+
+		state.OpenDraft(nil, src)
+		tt.Frame()
+		tt.Key(0, ui.KeyLeft)
+		for range 5 {
+			tt.Key(0, ui.KeyRight)
+		}
+
+		tt.SetWindowHidden(true)
+		tt.Frame()
+		tt.SetWindowHidden(false)
+		tt.Frame()
+
+		if !tt.Focused("Draft") {
+			t.Fatal("editor lost focus after window restore")
+		}
+		tt.Type("X")
+		if got := state.Draft(); got != "abc אבXג def" {
+			t.Fatalf("collapsed caret in bidi text was not preserved: draft=%q, want %q", got, "abc אבXג def")
 		}
 	})
 }

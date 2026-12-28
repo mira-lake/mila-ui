@@ -561,11 +561,13 @@ func mountPanelState(d panelStateDeps) {
 		}
 	}
 	scheduleAvailCheck := func(gen uint64, enforceInitial bool) {
-		if availCheckSeqSig.Peek() != 0 && availCheckTargetGen == gen {
-			availCheckEnforce = availCheckEnforce || enforceInitial
-		} else {
-			availCheckEnforce = enforceInitial
+		// Reuse a pending mandatory initial check for the same generation so
+		// per-frame shrinks do not keep restarting its post-layout timer;
+		// upgrading a normal shrink check to an initial check still remounts.
+		if availCheckSeqSig.Peek() != 0 && availCheckTargetGen == gen && availCheckEnforce {
+			return
 		}
+		availCheckEnforce = enforceInitial
 		availCheckSeq++
 		availCheckTargetGen = gen
 		availCheckSeqSig.Set(availCheckSeq)
@@ -650,7 +652,7 @@ func mountPanelState(d panelStateDeps) {
 		// Window hidden suspends native presentation while preserving open/draft.
 		if next.hidden {
 			if d.text != nil && presentSig.Peek() {
-				d.text.captureSuspendedFocus(st)
+				d.text.captureSuspendedFocus(st, dirReader.Peek() == ui.RightToLeft)
 			}
 			cancelAvailCheck()
 			stopExitTimer()
@@ -700,6 +702,8 @@ func mountPanelState(d panelStateDeps) {
 			}
 			if !ownerSeenInView || (next.anchor != nil && next.anchorEl.Valid() && !anchorSeenInView) {
 				scheduleAvailCheck(next.gen, true)
+			} else if availCheckEnforce {
+				cancelAvailCheck()
 			}
 			return
 		}

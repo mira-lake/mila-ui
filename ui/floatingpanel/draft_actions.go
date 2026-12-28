@@ -25,7 +25,7 @@ type textPanelHooks struct {
 	resumeEnd   int
 }
 
-func (t *textPanelHooks) captureSuspendedFocus(st *State) {
+func (t *textPanelHooks) captureSuspendedFocus(st *State, rtl bool) {
 	if t == nil {
 		return
 	}
@@ -42,8 +42,13 @@ func (t *textPanelHooks) captureSuspendedFocus(st *State) {
 	t.resumeFocus = true
 	t.resumeGen = t.editorGen
 	t.resumeEpoch = t.editorEpoch
+	t.resumeStart, t.resumeEnd = 0, 0
 	if t.editorSel != nil {
-		t.resumeStart, t.resumeEnd = t.editorSel()
+		start, end := t.editorSel()
+		// TextSelection reports only bounding logical endpoints, so non-empty
+		// selections in right-to-left or bidirectional text collapse to a caret
+		// on restore instead of expanding across unselected characters.
+		t.resumeStart, t.resumeEnd = floatingpanelcore.SanitizeResumedSelection(st.core.Draft, start, end, rtl)
 	}
 }
 

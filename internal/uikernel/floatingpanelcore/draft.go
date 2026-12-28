@@ -1,6 +1,9 @@
 package floatingpanelcore
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 const (
 	defaultMinLines = 3
@@ -191,4 +194,71 @@ func (s *State) FinishConfirm(generation, epoch uint64, err error) bool {
 	s.errorText = ""
 	s.Dismiss()
 	return true
+}
+
+func isRTLOrBidiControl(r rune) bool {
+	if r < 0x0590 {
+		return false
+	}
+	return r <= 0x08FF ||
+		r == 0x200F ||
+		(r >= 0x202A && r <= 0x202E) ||
+		(r >= 0x2066 && r <= 0x2069) ||
+		(r >= 0xFB1D && r <= 0xFDFF) ||
+		(r >= 0xFE70 && r <= 0xFEFE) ||
+		(r >= 0x10800 && r <= 0x10FFF) ||
+		(r >= 0x1E800 && r <= 0x1EFFF)
+}
+
+func isStrongLTR(r rune) bool {
+	if r < 0x80 {
+		return ('A' <= r && r <= 'Z') || ('a' <= r && r <= 'z')
+	}
+	return r == 0x200E || unicode.In(r, unicode.Lu, unicode.Ll, unicode.Lt, unicode.Lo)
+}
+
+func selectionParagraphsMayReorder(text string, lo, hi int, rtl bool) bool {
+	paraStart := 0
+	paraHasRTL := false
+	paraHasLTR := false
+	runeIdx := 0
+	for _, r := range text {
+		if r == '\n' {
+			if runeIdx >= lo && paraStart <= hi && (paraHasRTL || (rtl && runeIdx > paraStart && !paraHasLTR)) {
+				return true
+			}
+			runeIdx++
+			paraStart = runeIdx
+			paraHasRTL = false
+			paraHasLTR = false
+			if paraStart > hi {
+				return false
+			}
+			continue
+		}
+		if isRTLOrBidiControl(r) {
+			paraHasRTL = true
+		} else if rtl && isStrongLTR(r) {
+			paraHasLTR = true
+		}
+		runeIdx++
+	}
+	return runeIdx >= lo && paraStart <= hi && (paraHasRTL || (rtl && runeIdx > paraStart && !paraHasLTR))
+}
+
+// SanitizeResumedSelection validates a saved (start, end) rune selection before
+// reapplying it to a remounted text editor. Because TextSelection reports only
+// bounding logical endpoints, non-empty selections in paragraphs with
+// right-to-left characters or bidirectional controls (or neutral-only
+// paragraphs under a right-to-left base direction) collapse to a single caret
+// rather than expanding across unselected characters.
+func SanitizeResumedSelection(text string, start, end int, rtl bool) (int, int) {
+	if start == end {
+		return start, end
+	}
+	lo, hi := min(start, end), max(start, end)
+	if selectionParagraphsMayReorder(text, lo, hi, rtl) {
+		return hi, hi
+	}
+	return start, end
 }
