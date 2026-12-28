@@ -204,6 +204,14 @@ func (d *pickerDisabled) pressedIn() bool {
 // re-enable resurrection, or same-release outer ObserveInput), and optional
 // frame-press tracking without touching the returned picker root's ObserveInput
 // slot.
+func releaseFramePress(dis *pickerDisabled, gen *uint64) {
+	if *gen != 0 {
+		g := *gen
+		*gen = 0
+		dis.endFramePress(g)
+	}
+}
+
 func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extraAllow func() bool, onClick func()) {
 	if !el.Valid() || onClick == nil {
 		return
@@ -253,16 +261,11 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 		if trackInFrame && dis != nil {
 			switch ev.Kind {
 			case ui.InputPointerDown:
-				gen := dis.beginFramePress()
 				// Post a generation-guarded release so presses intercepted before
 				// OnPointer (such as a context menu) never pin pressedInFrame.
-				dis.endFramePress(gen)
+				dis.endFramePress(dis.beginFramePress())
 			case ui.InputPointerUp:
-				if framePressGen != 0 {
-					gen := framePressGen
-					framePressGen = 0
-					dis.endFramePress(gen)
-				}
+				releaseFramePress(dis, &framePressGen)
 			}
 		}
 		switch ev.Kind {
@@ -280,10 +283,8 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 		}
 	})
 	el.OnPress(func(down bool) {
-		if !down && trackInFrame && dis != nil && framePressGen != 0 {
-			gen := framePressGen
-			framePressGen = 0
-			dis.endFramePress(gen)
+		if !down && trackInFrame && dis != nil {
+			releaseFramePress(dis, &framePressGen)
 		}
 		if !down && awaitingRelease {
 			pressCanceled = true
@@ -312,10 +313,8 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 				dis.cancelFramePress(gen)
 			}
 		case ui.PointerRelease:
-			if trackInFrame && dis != nil && framePressGen != 0 {
-				gen := framePressGen
-				framePressGen = 0
-				dis.endFramePress(gen)
+			if trackInFrame && dis != nil {
+				releaseFramePress(dis, &framePressGen)
 			}
 			if ev.Button != 0 {
 				primaryDown = false
@@ -543,6 +542,19 @@ func newTreeSnapshotMemo(nodes readers.List[TreeSelectNode]) (*ui.Memo[*treeSnap
 
 const minimalFlushLeadingOutset float32 = 6
 
+type minimalRepaintSnap struct {
+	stamp uint64
+	winW  float32
+	bits  uint8
+}
+
+func minimalRTLWinWidth(isRTL bool, winSize ui.Reader[ui.Size]) float32 {
+	if isRTL && winSize != nil {
+		return winSize.Get().Width
+	}
+	return 0
+}
+
 func minimalVisualRect(r ui.Rect, winW float32, flushLeading, rtl bool) ui.Rect {
 	if !flushLeading {
 		return r
@@ -595,11 +607,6 @@ func attachMinimalOutline(
 		p.Border(minimalVisualRect(r, winW, ro.flushLeading, rtl.Peek()), edge, w, tok.Radius.Control)
 	})
 
-	type focusOutlineSnap struct {
-		stamp uint64
-		winW  float32
-		bits  uint8
-	}
 	paintutil.RepaintOn(func() any {
 		var bits uint8
 		if ro.isInvalid() {
@@ -615,13 +622,9 @@ func attachMinimalOutline(
 		if isRTL {
 			bits |= 8
 		}
-		var winW float32
-		if ro.flushLeading && isRTL && winSize != nil {
-			winW = winSize.Get().Width
-		}
-		return focusOutlineSnap{
+		return minimalRepaintSnap{
 			stamp: paintutil.TokenStamp(tokens.Get()),
-			winW:  winW,
+			winW:  minimalRTLWinWidth(ro.flushLeading && isRTL, winSize),
 			bits:  bits,
 		}
 	}, canvas)

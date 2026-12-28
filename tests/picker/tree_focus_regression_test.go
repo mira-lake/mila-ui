@@ -107,6 +107,15 @@ func TestNativeSelectTabFollowsFocusOrder(t *testing.T) {
 					t.Fatalf("%s: forward Tab did not focus %q (A=%t B=%t C=%t Clear=%t Choice=%t)",
 						mode, want, h.Focused("Button A"), h.Focused("Button B"), h.Focused("Button C"), h.Focused("Clear selection"), h.Focused("Choice"))
 				}
+				if clearable {
+					h.Key(0, ui.KeyEnter)
+					h.Frame()
+					if sel.Peek() != "" || !h.Focused("Choice") {
+						t.Fatalf("keyboard Enter on native Clear selection failed to clear and return focus to Choice: sel=%q choiceFocused=%t", sel.Peek(), h.Focused("Choice"))
+					}
+					sel.Set("a")
+					h.Frame()
+				}
 
 				pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
 				h.Frame()
@@ -212,6 +221,108 @@ func TestTreeMultiSelectKeyboardReachesAndRemovesTags(t *testing.T) {
 	if !h.Focused("Clear selection") {
 		t.Fatal("Tab from tree row did not close and focus Clear selection")
 	}
+
+	for _, tc := range []struct {
+		name  string
+		nodes []picker.TreeSelectNode
+	}{
+		{"empty-tree-clearable", nil},
+		{"all-disabled-tree-clearable", []picker.TreeSelectNode{
+			{ID: "locked", Label: "Locked", Selectable: true, Disabled: true},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var st picker.TreeSelectState
+			selIDs := ui.NewSignalFunc([]string{"missing-1", "missing-2"}, slices.Equal)
+			ch := 0
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(280), s.Padding(12), s.Gap(8)).Children(func() {
+					ui.Button("Before")
+					picker.TreeMultiSelect(selIDs, &st, tc.nodes, picker.TreeMultiSelectOptions{
+						TreeSelectOptions: picker.TreeSelectOptions{
+							Label:     prop.Str("Choices"),
+							Clearable: true,
+							OnChange:  func() { ch++ },
+						},
+					})
+					ui.Button("After")
+				})
+			}, testkit.WithSize(360, 420), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			// Tab to trigger and open with Down.
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Choices") {
+				t.Fatal("could not Tab to Choices trigger")
+			}
+			h.Key(0, ui.KeyDown)
+			h.Frame()
+			if trig := h.MustAccessByRole(ui.RolePopUpButton, "Choices"); !trig.Expanded {
+				t.Fatal("TreeMultiSelect did not open")
+			}
+
+			// Tab from trigger must enter the first selected tag rather than closing on Clear selection.
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+			if !h.Focused("Remove missing-1") {
+				t.Fatalf("Tab did not reach Remove missing-1 (Clear=%t Choices=%t After=%t)",
+					h.Focused("Clear selection"), h.Focused("Choices"), h.Focused("After"))
+			}
+
+			// Delete missing-1 via Enter; missing-2 stays selected and focus stays on a valid control.
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if !slices.Equal(selIDs.Peek(), []string{"missing-2"}) || ch != 1 {
+				t.Fatalf("Enter did not remove missing-1 cleanly: ids=%v changes=%d", selIDs.Peek(), ch)
+			}
+			if !h.Focused("Remove missing-2") && !h.Focused("Choices") {
+				t.Fatalf("focus lost after removing tag in tree with no navigable rows (Choices=%t Remove2=%t Clear=%t)",
+					h.Focused("Choices"), h.Focused("Remove missing-2"), h.Focused("Clear selection"))
+			}
+			if h.Focused("Choices") {
+				h.Key(0, ui.KeyTab)
+				h.Frame()
+			}
+			if !h.Focused("Remove missing-2") {
+				t.Fatalf("could not reach remaining tag Remove missing-2 (Choices=%t Clear=%t)",
+					h.Focused("Choices"), h.Focused("Clear selection"))
+			}
+
+			// Forward Tab from the last remaining tag closes popup and focuses Clear selection.
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+			if trig := h.MustAccessByRole(ui.RolePopUpButton, "Choices"); trig.Expanded {
+				t.Fatal("Tab from last tag did not close popup")
+			}
+			if !h.Focused("Clear selection") {
+				t.Fatalf("Tab from last tag did not focus Clear selection (Choices=%t After=%t)",
+					h.Focused("Choices"), h.Focused("After"))
+			}
+
+			// Reopen, enter remaining tag, and verify Escape closes and restores focus to trigger.
+			h.Key(ui.Shift, ui.KeyTab)
+			h.Key(0, ui.KeyDown)
+			h.Frame()
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+			if !h.Focused("Remove missing-2") {
+				t.Fatal("could not re-enter Remove missing-2")
+			}
+			// First Escape dismisses the focused remove button's tooltip if shown;
+			// the next Escape closes the popup and restores trigger focus.
+			h.Key(0, ui.KeyEscape)
+			h.Frame()
+			if trig := h.MustAccessByRole(ui.RolePopUpButton, "Choices"); trig.Expanded {
+				h.Key(0, ui.KeyEscape)
+				h.Frame()
+			}
+			if trig := h.MustAccessByRole(ui.RolePopUpButton, "Choices"); trig.Expanded || !trig.Focused {
+				t.Fatalf("Escape from tag did not close popup and restore trigger focus: %+v", trig)
+			}
+		})
+	}
 }
 
 func TestTreeClosedReleasesPreviousCatalogAndIcons(t *testing.T) {
@@ -252,8 +363,14 @@ func TestTreeClosedReleasesPreviousCatalogAndIcons(t *testing.T) {
 				// Open popup so popupSnapMemo and catalogMemo compute, then close via Escape.
 				pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choices")
 				h.Frame()
+				if trig := h.MustAccessByRole(ui.RolePopUpButton, "Choices"); !trig.Expanded {
+					t.Fatal("TreeSelect did not open before close-and-replace GC check")
+				}
 				h.Key(0, ui.KeyEscape)
 				h.Frame()
+				if trig := h.MustAccessByRole(ui.RolePopUpButton, "Choices"); trig.Expanded {
+					t.Fatal("TreeSelect did not close on Escape before GC check")
+				}
 
 				// Replace source with empty slice while control stays mounted.
 				nodes.Set(nil)
@@ -267,6 +384,9 @@ func TestTreeClosedReleasesPreviousCatalogAndIcons(t *testing.T) {
 					collected = true
 					break
 				}
+			}
+			if _, ok := h.AccessByRole(ui.RolePopUpButton, "Choices"); !ok {
+				t.Fatal("TreeSelect unexpectedly unmounted during GC check")
 			}
 			if !collected {
 				t.Fatalf("closed TreeSelect retained previous tree catalog/icon after source replacement (loading=%t)", loadingDuringOpen)
@@ -473,6 +593,9 @@ func TestTreeExpandCallbackDoesNotOverwriteReplacedTreeFocus(t *testing.T) {
 			h.Frame()
 
 			treeFocused(t, h.Tester, "Leaf B")
+			if b := h.MustAccessByRole(ui.RoleTreeItem, "Leaf B"); !b.Focused || b.Disabled {
+				t.Fatalf("Leaf B not properly focused after tree replacement: %+v", b)
+			}
 			h.Key(0, ui.KeyEnter)
 			h.Frame()
 			if multi {

@@ -213,20 +213,17 @@ type resolvedSelectOpts struct {
 	mountChips       func(*ui.Memo[*selectSummary], *ui.Memo[*selectSnapshot], *resolvedSelectOpts, ui.Reader[*theme.Tokens], *popupSearchCtrl)
 }
 
-func finitePositive32(v float32) float32 {
-	if v > 0 && !math.IsInf(float64(v), 0) {
-		return v
-	}
-	return 0
-}
-
 func resolveSelectOpts(o SelectOptions) resolvedSelectOpts {
+	maxH := o.PopupMaxHeight
+	if !(maxH > 0 && maxH <= math.MaxFloat32) {
+		maxH = 0
+	}
 	return resolvedSelectOpts{
 		variant:           o.Variant,
 		placement:         o.Placement,
 		flushLeading:      o.FlushLeading,
-		popupWidth:        finitePositive32(o.PopupWidth),
-		popupMaxHeight:    finitePositive32(o.PopupMaxHeight),
+		popupWidth:        o.PopupWidth,
+		popupMaxHeight:    maxH,
 		popupSearch:       o.PopupSearch,
 		searchPlaceholder: o.SearchPlaceholder,
 		label:             o.Label,

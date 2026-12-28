@@ -65,8 +65,8 @@ func treeCheckStateToUI(state pickercore.CheckState) ui.CheckState {
 }
 
 type treeMultiTagNav struct {
-	region ui.Element
-	els    map[string]ui.Element
+	region   ui.Element
+	onTabOut func(backward bool) bool
 }
 
 func mountTreeMultiPopupBody(
@@ -129,11 +129,9 @@ func mountTreeMultiPopupBody(
 		)
 		if tagNav != nil {
 			tagNav.region = tags
-			tagNav.els = make(map[string]ui.Element)
 			ui.OnCleanup(func() {
 				if tagNav.region == tags {
 					tagNav.region = ui.Element{}
-					tagNav.els = nil
 				}
 			})
 		}
@@ -225,7 +223,7 @@ func mountTreeMultiTags(
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
 					},
 					OnClose: func() {
-						if ro.hasStatusPeek() || (available != nil && !available()) {
+						if available != nil && !available() {
 							return
 						}
 						if updated, removed := pickercore.RemoveID(selected.Peek(), tagID); removed {
@@ -241,12 +239,22 @@ func mountTreeMultiTags(
 					return dis.Get() || ro.hasStatus()
 				})
 				chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
-				if tagNav != nil && tagNav.els != nil {
-					tagNav.els[tagID] = chip
-					ui.OnCleanup(func() {
-						if tagNav.els != nil && tagNav.els[tagID] == chip {
-							delete(tagNav.els, tagID)
+				if tagNav != nil && tagNav.onTabOut != nil {
+					chip.OnKey(func(k ui.KeyEvent) bool {
+						if k.Key != ui.KeyTab {
+							return false
 						}
+						ids := selected.Peek()
+						if len(ids) == 0 {
+							return false
+						}
+						if k.Mods == ui.Shift && ids[0] == tagID {
+							return tagNav.onTabOut(true)
+						}
+						if k.Mods == 0 && ids[len(ids)-1] == tagID {
+							return tagNav.onTabOut(false)
+						}
+						return false
 					})
 				}
 				styleSelectChip(chip, tokens)

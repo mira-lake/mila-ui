@@ -210,6 +210,108 @@ func TestSelectComboFieldNonInputClicksPreserveOpenQuery(t *testing.T) {
 			t.Fatalf("dragging off leading padding cleared query or closed popup: cb=%+v focused=%t query=%q", cb, h.Focused("Provider"), query.Peek())
 		}
 	})
+
+	t.Run("touch-leading-padding-across-frames", func(t *testing.T) {
+		sel := ui.NewSignal("")
+		query := ui.NewSignal("")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
+				picker.Select(sel, providerChoices(), picker.SelectOptions{
+					Label: prop.Str("Provider"),
+					Query: query,
+				})
+			})
+		}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		pickerClickRole(t, h.Tester, ui.RoleComboBox, "Provider")
+		h.Type("qw")
+		h.Frame()
+		grp := h.MustAccessByRole(ui.RoleGroup, "Provider")
+		padPt := ui.Point{X: grp.Bounds.X + 4, Y: grp.Bounds.Y + grp.Bounds.H/2}
+
+		h.FingerDown(padPt)
+		h.FingerUp(padPt)
+		if cb := h.MustAccessByRole(ui.RoleComboBox, "Provider"); !cb.Expanded || !h.Focused("Provider") || query.Peek() != "qw" {
+			t.Fatalf("touch tap on leading padding cleared query or closed popup: cb=%+v focused=%t query=%q", cb, h.Focused("Provider"), query.Peek())
+		}
+	})
+
+	t.Run("mouse-leading-padding-preserves-ime-composition", func(t *testing.T) {
+		sel := ui.NewSignal("")
+		query := ui.NewSignal("")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
+				picker.Select(sel, providerChoices(), picker.SelectOptions{
+					Label: prop.Str("Provider"),
+					Query: query,
+				})
+			})
+		}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		pickerClickRole(t, h.Tester, ui.RoleComboBox, "Provider")
+		h.Frame()
+		h.Compose("ni", 2)
+		h.Frame()
+		grp := h.MustAccessByRole(ui.RoleGroup, "Provider")
+		padPt := ui.Point{X: grp.Bounds.X + 4, Y: grp.Bounds.Y + grp.Bounds.H/2}
+
+		h.Press(padPt, 0)
+		h.Frame()
+		h.Release(padPt)
+		h.Frame()
+		if query.Peek() != "" {
+			t.Fatalf("pressing leading padding committed IME preedit via blur: query=%q", query.Peek())
+		}
+		// While IME composition is still active, Escape is consumed by the combobox without closing the popup.
+		h.Key(0, ui.KeyEscape)
+		h.Frame()
+		if cb := h.MustAccessByRole(ui.RoleComboBox, "Provider"); !cb.Expanded || !h.Focused("Provider") {
+			t.Fatalf("pressing leading padding ended IME composition or closed popup: cb=%+v focused=%t", cb, h.Focused("Provider"))
+		}
+		h.Type("q")
+		h.Frame()
+		if query.Peek() != "q" {
+			t.Fatalf("IME commit after leading padding click did not update query: got %q", query.Peek())
+		}
+	})
+
+	t.Run("first-primary-press-and-drag-on-unfocused-editor", func(t *testing.T) {
+		sel := ui.NewSignal("")
+		query := ui.NewSignal("hello")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Padding(12), s.Gap(8)).Children(func() {
+				ui.Button("Before")
+				picker.Select(sel, providerChoices(), picker.SelectOptions{
+					Label: prop.Str("Provider"),
+					Query: query,
+				})
+			})
+		}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		h.ClickAt(h.MustAccessByRole(ui.RoleButton, "Before").Bounds.Center())
+		h.Frame()
+		cb := h.MustAccessByRole(ui.RoleComboBox, "Provider")
+		startPt := ui.Point{X: cb.Bounds.X + 2, Y: cb.Bounds.Center().Y}
+		endPt := ui.Point{X: cb.Bounds.X + cb.Bounds.W - 4, Y: cb.Bounds.Center().Y}
+
+		h.Press(startPt, 0)
+		h.MoveTo(endPt)
+		h.Release(endPt)
+		h.Frame()
+		cbAfter := h.MustAccessByRole(ui.RoleComboBox, "Provider")
+		if !h.Focused("Provider") {
+			t.Fatalf("first press-and-drag on unfocused editor did not focus it: %+v", cbAfter)
+		}
+		if cbAfter.SelStart == cbAfter.SelEnd {
+			t.Fatalf("first press-and-drag on unfocused editor did not select text: %+v", cbAfter)
+		}
+	})
 }
 
 func TestPickerRightClickContextMenuDoesNotLeakFramePress(t *testing.T) {
@@ -264,6 +366,9 @@ func TestPickerRightClickContextMenuDoesNotLeakFramePress(t *testing.T) {
 			// Reopen and verify normal outside click still works cleanly.
 			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
 			h.Frame()
+			if reopened := h.MustAccessByRole(ui.RolePopUpButton, "Choice"); !reopened.Expanded {
+				t.Fatal("picker failed to reopen after context menu")
+			}
 			outside := h.MustAccessByRole(ui.RoleButton, "Outside")
 			if list, ok := h.AccessByRole(ui.RoleList, "Choice"); ok && list.Bounds.Contains(outside.Bounds.Center()) {
 				t.Fatalf("test setup error: Outside %v overlapped popup %v", outside.Bounds, list.Bounds)
@@ -308,15 +413,26 @@ func TestPickerRightClickContextMenuDoesNotLeakFramePress(t *testing.T) {
 
 func TestPickerClearButtonUnmountedDuringFlushDoesNotMutateOrNotify(t *testing.T) {
 	for _, kind := range []string{"native", "inline-single", "inline-multi", "popup-search"} {
-		t.Run(kind, func(t *testing.T) {
-			single := ui.NewSignal("a")
-			ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
-			query := ui.NewSignal("")
-			changes := 0
-			h := testkit.New(t, func() {
-				ui.Column().
-					Style(s.Width(320), s.Padding(12)).
-					Children(func() {
+		for _, mode := range []string{"direct-set", "observe-input-up"} {
+			t.Run(kind+"/"+mode, func(t *testing.T) {
+				single := ui.NewSignal("a")
+				ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
+				query := ui.NewSignal("")
+				changes := 0
+				armObserve := false
+				observed := false
+				h := testkit.New(t, func() {
+					col := ui.Column().Style(s.Width(320), s.Padding(12))
+					if mode == "observe-input-up" {
+						col.ObserveInput(func(ev ui.InputEvent) {
+							if armObserve && ev.Kind == ui.InputPointerUp && ev.Button == 0 {
+								observed = true
+								single.Set("")
+								ids.Set(nil)
+							}
+						})
+					}
+					col.Children(func() {
 						o := picker.SelectOptions{
 							Label:     prop.Str("Choice"),
 							Clearable: true,
@@ -337,28 +453,38 @@ func TestPickerClearButtonUnmountedDuringFlushDoesNotMutateOrNotify(t *testing.T
 							picker.Select(single, pickerChoices(), o)
 						}
 					})
-			}, testkit.WithSize(360, 260), testkit.WithReduceMotion(true))
-			h.SetLocale("en")
-			h.Frame()
+				}, testkit.WithSize(360, 260), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				h.Frame()
 
-			clr := h.MustAccessByRole(ui.RoleButton, "Clear selection")
-			p := clr.Bounds.Center()
-			h.Press(p, 0)
-			// Host clears selection before release without running a frame.
-			single.Set("")
-			ids.Set(nil)
-			h.Release(p)
-			h.Frame()
-			if changes != 0 {
-				t.Fatalf("%s: OnChange fired %d times when clear button unmounted before release", kind, changes)
-			}
-		})
+				clr := h.MustAccessByRole(ui.RoleButton, "Clear selection")
+				p := clr.Bounds.Center()
+				h.Press(p, 0)
+				if mode == "direct-set" {
+					// Host clears selection before release without running a frame.
+					single.Set("")
+					ids.Set(nil)
+				} else {
+					armObserve = true
+				}
+				h.Release(p)
+				h.Frame()
+				if mode == "observe-input-up" && !observed {
+					t.Fatalf("%s: outer ObserveInput did not observe InputPointerUp", kind)
+				}
+				if _, ok := h.AccessByRole(ui.RoleButton, "Clear selection"); ok {
+					t.Fatalf("%s/%s: clear button should be unmounted after selection cleared", kind, mode)
+				}
+				if changes != 0 {
+					t.Fatalf("%s/%s: OnChange fired %d times when clear button unmounted before release", kind, mode, changes)
+				}
+			})
+		}
 	}
 
-	t.Run("popup-search-inner-query-clear", func(t *testing.T) {
+	t.Run("popup-search-inner-query-clear/direct-set", func(t *testing.T) {
 		sel := ui.NewSignal("a")
 		query := ui.NewSignal("")
-		loading := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().
 				Style(s.Width(320), s.Padding(12)).
@@ -371,7 +497,6 @@ func TestPickerClearButtonUnmountedDuringFlushDoesNotMutateOrNotify(t *testing.T
 						Label:       prop.Str("Choice"),
 						Query:       query,
 						PopupSearch: true,
-						Loading:     loading.Get,
 					})
 				})
 		}, testkit.WithSize(360, 320), testkit.WithReduceMotion(true))
@@ -379,27 +504,127 @@ func TestPickerClearButtonUnmountedDuringFlushDoesNotMutateOrNotify(t *testing.T
 		h.Frame()
 
 		pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
-		h.Type("a") // Matches Alpha, Beta, Gamma.
-		h.Key(0, ui.KeyDown)
-		h.Key(0, ui.KeyDown) // Highlight Gamma.
+		h.Type("a")
 		h.Frame()
-		if gamma := h.MustAccessByRole(ui.RoleListItem, "Gamma"); !gamma.Focused {
-			t.Fatalf("expected Gamma highlighted before clear press: %+v", gamma)
-		}
 		clr := h.MustAccessByRole(ui.RoleButton, "Clear selection")
 		p := clr.Bounds.Center()
 		h.Press(p, 0)
-		loading.Set(true)
+		// Host clears query before release (unmounting clearBtn), then moves highlight to Beta.
 		query.Set("")
+		h.Key(0, ui.KeyDown)
+		h.Frame()
+		if beta := h.MustAccessByRole(ui.RoleListItem, "Beta"); !beta.Focused {
+			t.Fatalf("expected Beta highlighted before release: %+v", beta)
+		}
 		h.Release(p)
 		h.Frame()
+		if beta := h.MustAccessByRole(ui.RoleListItem, "Beta"); !beta.Focused {
+			t.Fatalf("unmounted inner query clear button overwrote active highlight: beta=%+v", beta)
+		}
+	})
+}
 
-		// Restore query "a" and exit Loading; stale clearBtn must not have run ResetAfterClearQuery.
-		query.Set("a")
-		loading.Set(false)
+func TestPopupSearchOpenDuringStatusQueryEditRecovery(t *testing.T) {
+	choices := []picker.SelectOption{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+	}
+
+	for _, statusKind := range []string{"loading", "error"} {
+		for _, editQuery := range []bool{true, false} {
+			name := fmt.Sprintf("%s/edit=%t", statusKind, editQuery)
+			t.Run(name, func(t *testing.T) {
+				sel := ui.NewSignal("b")
+				query := ui.NewSignal("")
+				loading := ui.NewSignal(statusKind == "loading")
+				errText := ui.NewSignal("")
+				if statusKind == "error" {
+					errText.Set("Offline")
+				}
+				changes := 0
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(320), s.Padding(12)).Children(func() {
+						picker.Select(sel, choices, picker.SelectOptions{
+							Label:       prop.Str("Choice"),
+							Query:       query,
+							PopupSearch: true,
+							Loading:     loading.Get,
+							Error:       errText.Get,
+							OnChange:    func() { changes++ },
+						})
+					})
+				}, testkit.WithSize(360, 320), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				h.Frame()
+
+				pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+				h.Frame()
+				if editQuery {
+					h.Type("a")
+					h.Frame()
+				}
+				loading.Set(false)
+				errText.Set("")
+				h.Frame()
+				h.Frame()
+
+				if editQuery {
+					alpha := h.MustAccessByRole(ui.RoleListItem, "Alpha")
+					if !alpha.Focused {
+						beta := h.MustAccessByRole(ui.RoleListItem, "Beta")
+						t.Fatalf("edited query during %s should highlight first match Alpha, got alpha=%+v beta=%+v", statusKind, alpha, beta)
+					}
+					h.Key(0, ui.KeyEnter)
+					h.Frame()
+					if sel.Peek() != "a" || changes != 1 {
+						t.Fatalf("Enter after %s query edit did not confirm Alpha: sel=%q changes=%d", statusKind, sel.Peek(), changes)
+					}
+				} else {
+					beta := h.MustAccessByRole(ui.RoleListItem, "Beta")
+					if !beta.Focused {
+						alpha := h.MustAccessByRole(ui.RoleListItem, "Alpha")
+						t.Fatalf("unedited %s open should restore selected Beta, got alpha=%+v beta=%+v", statusKind, alpha, beta)
+					}
+				}
+			})
+		}
+	}
+
+	t.Run("async-remote-search-arrival-restores-highlight-and-enter", func(t *testing.T) {
+		sel := ui.NewSignal("")
+		query := ui.NewSignal("")
+		list := ui.NewSignalFunc(choices, nil)
+		changes := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(320), s.Padding(12)).Children(func() {
+				picker.Select(sel, list, picker.SelectOptions{
+					Label:       prop.Str("Choice"),
+					Query:       query,
+					PopupSearch: true,
+					OnChange:    func() { changes++ },
+				})
+			})
+		}, testkit.WithSize(360, 320), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
 		h.Frame()
-		if gamma := h.MustAccessByRole(ui.RoleListItem, "Gamma"); !gamma.Focused {
-			t.Fatalf("unmounted inner query clear button overwrote active highlight: gamma=%+v", gamma)
+
+		pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+		h.Type("gam")
+		h.Frame()
+		// Host asynchronously populates matching choices without changing query.
+		list.Set([]picker.SelectOption{
+			{ID: "g", Label: "Gamma"},
+			{ID: "d", Label: "Delta"},
+		})
+		h.Frame()
+		gamma := h.MustAccessByRole(ui.RoleListItem, "Gamma")
+		if !gamma.Focused {
+			t.Fatalf("async arrival with unchanged query did not highlight Gamma: %+v", gamma)
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if sel.Peek() != "g" || changes != 1 {
+			t.Fatalf("Enter after async arrival did not confirm Gamma: sel=%q changes=%d", sel.Peek(), changes)
 		}
 	})
 }
@@ -582,12 +807,9 @@ func TestMultiSelectVirtualLoadingQueryChangeOverridesStaleHandoff(t *testing.T)
 			h.Scroll(list.Bounds.Center(), 0, 5400)
 			h.Frame()
 			h.Frame()
-			if _, ok := h.AccessByRole(ui.RoleListItem, "Item 000"); ok {
-				// Ensure we scrolled past the top.
-				top := topVisibleOption(t, h)
-				if top.Name == "Item 000" {
-					t.Fatal("virtual list did not scroll away from top")
-				}
+			top := topVisibleOption(t, h)
+			if top.Name < "Item 100" || top.Name > "Item 199" {
+				t.Fatalf("expected virtual list top visible row in Item 100..199 after scroll, got %q", top.Name)
 			}
 
 			// Enter Loading, change query to "Item 1" (matches Item 100..Item 199), then finish Loading.
@@ -603,6 +825,77 @@ func TestMultiSelectVirtualLoadingQueryChangeOverridesStaleHandoff(t *testing.T)
 			firstMatch, ok := h.AccessByRole(ui.RoleListItem, "Item 100")
 			if !ok || firstMatch.Offscreen || !firstMatch.Focused {
 				t.Fatalf("new query's first match Item 100 was overridden by stale handoff: ok=%t info=%+v", ok, firstMatch)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name     string
+		nextText string
+		resetTop bool
+	}{
+		{"case-change", "item", true},
+		{"trailing-space", "Item ", true},
+		{"unchanged", "Item", false},
+	} {
+		t.Run("popup-search-folded/"+tc.name, func(t *testing.T) {
+			choices := make([]picker.SelectOption, 200)
+			for i := range choices {
+				choices[i] = picker.SelectOption{
+					ID:    strconv.Itoa(i),
+					Label: fmt.Sprintf("Item %03d", i),
+				}
+			}
+			ids := ui.NewSignalFunc([]string(nil), slices.Equal)
+			query := ui.NewSignal("Item")
+			loading := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(320), s.Padding(12)).Children(func() {
+					picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
+						SelectOptions: picker.SelectOptions{
+							Label:       prop.Str("Items"),
+							Query:       query,
+							PopupSearch: true,
+							Loading:     loading.Get,
+						},
+					})
+				})
+			}, testkit.WithSize(400, 420), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Items")
+			h.Frame()
+			h.Frame()
+			list := h.MustAccessByRole(ui.RoleList, "Items")
+			h.Scroll(list.Bounds.Center(), 0, 5400)
+			h.Frame()
+			h.Frame()
+			topBefore := topVisibleOption(t, h)
+			if topBefore.Name < "Item 100" || topBefore.Name > "Item 199" {
+				t.Fatalf("expected scrolled top visible row in Item 100..199, got %q", topBefore.Name)
+			}
+
+			loading.Set(true)
+			h.Frame()
+			query.Set(tc.nextText)
+			h.Frame()
+			loading.Set(false)
+			h.Frame()
+			h.Frame()
+			h.Frame()
+
+			firstMatch, ok := h.AccessByRole(ui.RoleListItem, "Item 000")
+			if tc.resetTop {
+				if !ok || firstMatch.Offscreen || !firstMatch.Focused {
+					t.Fatalf("%s: expected Item 000 focused and visible after raw query edit, got ok=%t info=%+v top=%q",
+						tc.name, ok, firstMatch, topVisibleOption(t, h).Name)
+				}
+			} else {
+				topAfter := topVisibleOption(t, h)
+				if topAfter.Name < "Item 100" || topAfter.Name > "Item 199" {
+					t.Fatalf("unchanged query lost scrolled viewport on Loading recovery: before=%q after=%q", topBefore.Name, topAfter.Name)
+				}
 			}
 		})
 	}

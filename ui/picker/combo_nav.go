@@ -43,17 +43,25 @@ func newComboNav(c *ui.Context, writable bool, readSelected func() string) *comb
 	}
 }
 
-func (n *comboNav) stopScroll() {
-	if n.cancelScroll != nil {
-		cancel := n.cancelScroll
-		n.cancelScroll = nil
-		cancel()
+func (n *comboNav) keepOpenOnBlur(frame, panel ui.Element, keepFrame bool) bool {
+	if !n.alive || !n.openSig.Peek() {
+		return true
 	}
+	if panel.Valid() && n.panel != panel {
+		return true
+	}
+	if n.in != nil && n.in.Valid() && ui.Untrack(n.in.Element.Focused) {
+		return true
+	}
+	if keepFrame && frame.Valid() && ui.Untrack(frame.FocusWithin) {
+		return true
+	}
+	return n.panel.Valid() && ui.Untrack(n.panel.FocusWithin)
 }
 
 func (n *comboNav) cleanup() {
 	n.alive = false
-	n.stopScroll()
+	stopCancel(&n.cancelScroll)
 	n.panel = ui.Element{}
 	n.rowEls = nil
 	n.hoveredID = ""
@@ -71,7 +79,7 @@ func (n *comboNav) composing() bool {
 
 func (n *comboNav) close() bool {
 	wasOpen := n.openSig.Peek()
-	n.stopScroll()
+	stopCancel(&n.cancelScroll)
 	n.openSig.Set(false)
 	n.filterActive.Set(false)
 	n.activeID.Set("")
@@ -344,7 +352,7 @@ func (n *comboNav) requestScroll(id string) {
 	if id == "" {
 		return
 	}
-	n.stopScroll()
+	stopCancel(&n.cancelScroll)
 	n.vscroll.request(id)
 	if n.vscroll != nil && n.vscroll.active {
 		return

@@ -188,14 +188,7 @@ func selectNative(
 				return false
 			})
 
-			getClearEl = mountSelectClear(c, ro, writable, dis, tokens, hasSelection, nil, func() {
-				var wasFocused, focusVis bool
-				if getClearEl != nil {
-					if clr := getClearEl(); clr.Valid() {
-						wasFocused = ui.Untrack(clr.Focused)
-						focusVis = ui.Untrack(clr.FocusVisible)
-					}
-				}
+			getClearEl = mountSelectClear(c, ro, writable, dis, tokens, hasSelection, nil, func(wasFocused, focusVis bool) {
 				if writable {
 					selected.Set("")
 				}

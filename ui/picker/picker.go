@@ -113,11 +113,6 @@ func pickerField(
 				}
 				p.Fill(minimalVisualRect(r, winSize.Peek().Width, true, rtl.Peek()), paintutil.Color(p.Theme(), bg), tok.Radius.Control)
 			})
-			type minimalFillSnap struct {
-				stamp uint64
-				winW  float32
-				bits  uint8
-			}
 			paintutil.RepaintOn(func() any {
 				var bits uint8
 				if openReader != nil && openReader.Get() {
@@ -133,13 +128,9 @@ func pickerField(
 				if isRTL {
 					bits |= 8
 				}
-				var winW float32
-				if isRTL {
-					winW = winSize.Get().Width
-				}
-				return minimalFillSnap{
+				return minimalRepaintSnap{
 					stamp: paintutil.TokenStamp(tokens.Get()),
-					winW:  winW,
+					winW:  minimalRTLWinWidth(isRTL, winSize),
 					bits:  bits,
 				}
 			}, frame)
@@ -302,7 +293,7 @@ func mountSelectClear(
 	tokens ui.Reader[*theme.Tokens],
 	hasSelection ui.Reader[bool],
 	hideTabWhileOpen ui.Reader[bool],
-	clearFn func(),
+	clearFn func(focused, focusVisible bool),
 ) func() ui.Element {
 	if !ro.clearable {
 		return nil
@@ -334,7 +325,12 @@ func mountSelectClear(
 				if a := dis.gate.Peek(); a.Hidden || !a.InView {
 					return
 				}
-				clearFn()
+				var focused, focusVis bool
+				if clearEl.Valid() {
+					focused = ui.Untrack(clearEl.Focused)
+					focusVis = ui.Untrack(clearEl.FocusVisible)
+				}
+				clearFn(focused, focusVis)
 				ro.notifyChange()
 			},
 		)
@@ -398,8 +394,8 @@ func selectPopupPaddingFor(variant SelectVariant) float32 {
 
 func selectPopupRoom(h float32, r ui.Rect, variant SelectVariant, maxH float32, placement SelectPlacement) float32 {
 	limit := selectPopupMaxHeight
-	if v := finitePositive32(maxH); v > 0 {
-		limit = v
+	if maxH > 0 {
+		limit = maxH
 	}
 	return pickercore.PopupRoom(h, r.Y, r.W, r.H, selectPopupPaddingFor(variant), selectPopupBorder, selectPopupEdge, selectPopupGap, limit, selectPlacementToCore(placement))
 }

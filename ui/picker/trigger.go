@@ -235,8 +235,6 @@ func mountSelectedChips(summary *ui.Memo[*selectSummary], choices *ui.Memo[*sele
 			bindPickerClick(chip, popup.dis, true, nil, func() {
 				popup.togglePopup()
 			})
-		} else {
-			chip.KeepFocus()
 		}
 		styleSelectChip(chip, tokens)
 	})

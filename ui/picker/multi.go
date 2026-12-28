@@ -196,6 +196,21 @@ func selectCombo(
 
 		nav.watchEnabled()
 
+		frame.KeepFocus()
+		handleBlur := func(panel ui.Element, keepFrame bool) {
+			if nav.keepOpenOnBlur(frame, panel, keepFrame) {
+				return
+			}
+			if dis.deferBlur(nav.panel, func() {
+				if !nav.keepOpenOnBlur(frame, panel, keepFrame) {
+					closeAndDiscard()
+				}
+			}) {
+				return
+			}
+			closeAndDiscard()
+		}
+
 		frame.Children(func() {
 			inlineSearch := ro.query != nil && !removable
 			inlineMultiSearch := multi && inlineSearch
@@ -284,7 +299,6 @@ func selectCombo(
 							ui.Show(func() bool { return summaryMemo.Get().value.icon != nil }, func() {
 								ui.Icon(func() *ui.SVG { return summaryMemo.Get().value.icon }).
 									Style(s.Size(s.Px(iconSz), s.Px(iconSz)), s.NoShrink(true)).
-									KeepFocus().
 									AccessHidden(true)
 							})
 						}
@@ -313,7 +327,6 @@ func selectCombo(
 									return tok.Text.Primary
 								}),
 							).
-							KeepFocus().
 							AccessHidden(true)
 						if minimal && !multi {
 							summaryText.TooltipTruncated()
@@ -333,6 +346,9 @@ func selectCombo(
 				})
 				hub := overlay.NewInputHub()
 				mount.ObserveInput(ownerBox, func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputPointerDown && ev.Button == 0 && nav.alive && writable && !dis.Peek() && in.Valid() && !ui.Untrack(in.Element.Focused) {
+						in.Focus()
+					}
 					hub.Dispatch(ev)
 				})
 				preedit := overlay.TrackPreeditOn(in, hub, nil)
@@ -497,45 +513,15 @@ func selectCombo(
 				})
 
 				in.Element.OnFocus(func(on bool) {
-					if !nav.alive || on {
-						return
-					}
-					if nav.openSig.Peek() {
-						// Keep popup open if focus moved to an element inside the popup
-						// (e.g., an unavailable-selected chip's remove button).
-						if nav.panel.Valid() && ui.Untrack(nav.panel.FocusWithin) {
-							return
-						}
-						if dis.deferBlur(nav.panel, func() {
-							if !nav.alive || !nav.openSig.Peek() {
-								return
-							}
-							if nav.in != nil && nav.in.Valid() && ui.Untrack(nav.in.Element.Focused) {
-								return
-							}
-							if nav.panel.Valid() && ui.Untrack(nav.panel.FocusWithin) {
-								return
-							}
-							closeAndDiscard()
-						}) {
-							return
-						}
-						closeAndDiscard()
+					if nav.alive && !on {
+						handleBlur(nav.panel, false)
 					}
 				})
 
 				nav.bindKeys(closeAndDiscard, func(id string) { confirmID(id, ui.Element{}) })
 			})
 
-			var getClearEl func() ui.Element
-			getClearEl = mountSelectClear(c, ro, writable, dis, tokens, hasSelection, nav.openSig, func() {
-				var wasFocused, focusVis bool
-				if getClearEl != nil {
-					if clr := getClearEl(); clr.Valid() {
-						wasFocused = ui.Untrack(clr.Focused)
-						focusVis = ui.Untrack(clr.FocusVisible)
-					}
-				}
+			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, nav.openSig, func(wasFocused, focusVis bool) {
 				if multi {
 					updated, _ := pickercore.ClearIDs(multiple.Peek())
 					multiple.Set(updated)
@@ -562,12 +548,6 @@ func selectCombo(
 					nav.in.Focus()
 				}
 			})
-		})
-
-		frame.OnPointer(func(ev ui.PointerEvent) {
-			if ev.Kind == ui.PointerPress && ev.Button == 0 && nav.alive && writable && !dis.Peek() && nav.openSig.Peek() && nav.in != nil && nav.in.Valid() {
-				nav.in.Focus()
-			}
 		})
 
 		frame.OnClick(func() {
@@ -627,30 +607,7 @@ func selectCombo(
 				})
 
 				panel.OnFocusLeave(func() {
-					if !nav.alive || !nav.openSig.Peek() {
-						return
-					}
-					if nav.in != nil && nav.in.Valid() && ui.Untrack(nav.in.Element.Focused) {
-						return
-					}
-					if frame.Valid() && ui.Untrack(frame.FocusWithin) {
-						return
-					}
-					if dis.deferBlur(panel, func() {
-						if !nav.alive || nav.panel != panel || !nav.openSig.Peek() {
-							return
-						}
-						if nav.in != nil && nav.in.Valid() && ui.Untrack(nav.in.Element.Focused) {
-							return
-						}
-						if frame.Valid() && ui.Untrack(frame.FocusWithin) {
-							return
-						}
-						closeAndDiscard()
-					}) {
-						return
-					}
-					closeAndDiscard()
+					handleBlur(panel, true)
 				})
 
 				rowHost := popupListHost{

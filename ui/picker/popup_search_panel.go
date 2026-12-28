@@ -15,6 +15,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
+var suppressedPopupSnap = popupSnapshot{suppressed: true}
+
 func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 	c := st.c
 	ui.Show(st.openSig, func() {
@@ -86,6 +88,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				filtered  []int
 				queryText string
 			}
+			var sess multiPopupSession
 			lastShownQuery := ""
 			if st.ro.query != nil {
 				lastShownQuery = st.ro.query.Peek()
@@ -93,11 +96,8 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 			filteredMemo := ui.NewMemo(func() *popupFilteredSnap {
 				if st.ro.hasStatus() {
 					return &popupFilteredSnap{
-						popupSnapshot: &popupSnapshot{
-							suppressed: true,
-							query:      st.ps.queryCache.Compile(lastShownQuery),
-						},
-						queryText: lastShownQuery,
+						popupSnapshot: &suppressedPopupSnap,
+						queryText:     lastShownQuery,
 					}
 				}
 				snap := st.snapMemo.Get()
@@ -123,39 +123,25 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					return
 				}
 				queryChanged := prev == nil || fs.queryText != prev.queryText
+				if prev != nil && prev.suppressed && queryChanged {
+					sess.dropHandoff = true
+				}
 				snap := st.snapMemo.Peek()
 				cat := selectOptionCatalog(snap.list)
-				if st.needsInit {
-					st.needsInit = false
-					singleID := ""
-					if st.single != nil {
-						singleID = st.single.Peek()
-					}
-					st.core.Close()
-					st.core.Open(cat, snap.popupIndices(&st.ps), singleID, fs.queryText)
-					nextID := st.core.ActiveID()
-					if st.activeID.Peek() != nextID {
-						st.activeID.Set(nextID)
-					}
-					if nextID != "" {
-						st.vscroll.request(nextID)
-					}
-					return
-				}
+				prevActive := st.activeID.Peek()
 				st.core.SyncFilter(cat, fs.filtered, fs.queryText)
 				nextID := st.core.ActiveID()
-				if st.activeID.Peek() != nextID {
+				if prevActive != nextID {
 					st.activeID.Set(nextID)
 				}
-				if prev != nil && !queryChanged && nextID != "" {
+				if (queryChanged || (prevActive == "" && nextID != "")) && nextID != "" {
+					st.vscroll.request(nextID)
+				} else if prev != nil && !prev.suppressed && nextID != "" {
 					before, _ := prev.rowIndex(nextID)
 					after, _ := fs.rowIndex(nextID)
 					if row := st.rowEls[nextID]; before != after && row.Valid() && !row.Shown().Empty() {
 						st.vscroll.request(nextID)
 					}
-				}
-				if queryChanged && nextID != "" {
-					st.vscroll.request(nextID)
 				}
 			})
 
@@ -361,7 +347,6 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					},
 				}
 
-				var sess multiPopupSession
 				ui.DynamicOn(func() uint8 {
 					return sess.contentKind(st.ro, readSnap, st.activeID.Peek(), st.rowEls)
 				}, func(kind uint8) {
@@ -393,7 +378,12 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							mountSelectStatus(c, st.ro, st.tokens)
 							return
 						}
-						restoring := sess.everMount
+						drop := sess.dropHandoff
+						sess.dropHandoff = false
+						restoring := sess.everMount && !drop
+						if drop {
+							sess.eagerScroll = nil
+						}
 						sess.bindEager(listBox, filteredMemo.Peek().query)
 						rowHost.mountEagerRows()
 						ui.Effect(func() {

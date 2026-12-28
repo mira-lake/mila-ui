@@ -41,17 +41,9 @@ func mountTreeSelect(
 	var cancelFocusLayout func()
 	var readPopupSnapPeek func() *treePopupSnap
 
-	stopFocusLayout := func() {
-		if cancelFocusLayout != nil {
-			cancel := cancelFocusLayout
-			cancelFocusLayout = nil
-			cancel()
-		}
-	}
-
 	releasePopup := func() {
 		focusGen++
-		stopFocusLayout()
+		stopCancel(&cancelFocusLayout)
 		if alive {
 			scroll.reset()
 			activeIDSig.Set("")
@@ -196,7 +188,7 @@ func mountTreeSelect(
 		// after the focused row has been scrolled away.
 		focusAfterPointerEdit := func(id string) {
 			focusGen++
-			stopFocusLayout()
+			stopCancel(&cancelFocusLayout)
 			if row := rowEls[id]; row.Valid() {
 				keyHighlightSig.Set(false)
 				row.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
@@ -208,7 +200,7 @@ func mountTreeSelect(
 				return
 			}
 			focusGen++
-			stopFocusLayout()
+			stopCancel(&cancelFocusLayout)
 			if multi {
 				keyHighlightSig.Set(focusVisible)
 			}
@@ -433,7 +425,13 @@ func mountTreeSelect(
 			trigger.OnShortcut(0, ui.KeyDown, func() { openPopup(true) })
 			trigger.OnShortcut(0, ui.KeyUp, func() { openPopup(true) })
 
-			getClearEl = mountSelectClear(c, ro, writable, dis, tokens, hasSelection, nil, func() {
+			var hideClearTab ui.Reader[bool]
+			if multi && ro.clearable {
+				hideClearTab = ui.NewMemo(func() bool {
+					return openSig.Get() && !ro.hasStatus()
+				})
+			}
+			getClearEl = mountSelectClear(c, ro, writable, dis, tokens, hasSelection, hideClearTab, func(_, _ bool) {
 				if multi {
 					updated, _ := pickercore.ClearIDs(multiple.Peek())
 					multiple.Set(updated)
@@ -517,21 +515,41 @@ func mountTreeSelect(
 				})
 
 				var tagNav treeMultiTagNav
+				tagNav.onTabOut = func(backward bool) bool {
+					if !alive || !openSig.Peek() {
+						return false
+					}
+					if backward {
+						closePopup(false)
+						if triggerEl.Valid() && !dis.Peek() {
+							triggerEl.Focus(ui.FocusOptions{FocusVisible: true})
+						}
+						return true
+					}
+					sn := popupSnapMemo.Peek()
+					if sn != nil && len(sn.navigable) > 0 {
+						keyHighlightSig.Set(true)
+						return false
+					}
+					if getClearEl != nil {
+						if clr := getClearEl(); clr.Valid() && !dis.Peek() && !readers.PeekBool(ro.loading) {
+							closePopup(false)
+							clr.Focus(ui.FocusOptions{FocusVisible: true})
+							return true
+						}
+					}
+					return false
+				}
 				panel.OnKey(func(k ui.KeyEvent) bool {
 					if !alive || !openSig.Peek() || k.Key != ui.KeyTab {
 						return false
 					}
+					if multi && tagNav.region.Valid() && ui.Untrack(tagNav.region.FocusWithin) {
+						return false
+					}
 					if k.Mods == ui.Shift {
-						if multi && !ro.hasStatusPeek() && !dis.Peek() {
-							if ids := multiple.Peek(); len(ids) > 0 {
-								inTags := tagNav.region.Valid() && ui.Untrack(tagNav.region.FocusWithin)
-								if !inTags {
-									return false
-								}
-								if first := tagNav.els[ids[0]]; !first.Valid() || !ui.Untrack(first.FocusWithin) {
-									return false
-								}
-							}
+						if multi && !ro.hasStatusPeek() && !dis.Peek() && len(multiple.Peek()) > 0 {
+							return false
 						}
 						closePopup(false)
 						if triggerEl.Valid() && !dis.Peek() {
@@ -539,29 +557,11 @@ func mountTreeSelect(
 						}
 						return true
 					}
-					if k.Mods == 0 {
-						if multi && !ro.hasStatusPeek() && tagNav.region.Valid() && ui.Untrack(tagNav.region.FocusWithin) {
-							sn := popupSnapMemo.Peek()
-							hasTreeStops := sn != nil && len(sn.navigable) > 0
-							ids := multiple.Peek()
-							atLastTag := len(ids) == 0
-							if len(ids) > 0 {
-								last := tagNav.els[ids[len(ids)-1]]
-								atLastTag = last.Valid() && ui.Untrack(last.FocusWithin)
-							}
-							if !atLastTag || hasTreeStops {
-								if atLastTag && hasTreeStops {
-									keyHighlightSig.Set(true)
-								}
-								return false
-							}
-						}
-						if getClearEl != nil {
-							if clr := getClearEl(); clr.Valid() && !dis.Peek() && !readers.PeekBool(ro.loading) {
-								closePopup(false)
-								clr.Focus(ui.FocusOptions{FocusVisible: true})
-								return true
-							}
+					if k.Mods == 0 && getClearEl != nil {
+						if clr := getClearEl(); clr.Valid() && !dis.Peek() && !readers.PeekBool(ro.loading) {
+							closePopup(false)
+							clr.Focus(ui.FocusOptions{FocusVisible: true})
+							return true
 						}
 					}
 					return false
@@ -625,6 +625,9 @@ func mountTreeSelect(
 						if wasInit && triggerEl.Valid() && !dis.Peek() {
 							c.Post(func() {
 								if alive && panel.Valid() && openSig.Peek() && !focusInitialized && triggerEl.Valid() && !dis.Peek() {
+									if !ro.hasStatusPeek() && multi && tagNav.region.Valid() && ui.Untrack(tagNav.region.FocusWithin) {
+										return
+									}
 									triggerEl.Focus()
 								}
 							})
@@ -663,7 +666,7 @@ func mountTreeSelect(
 					}
 					focusGen++
 					gen := focusGen
-					stopFocusLayout()
+					stopCancel(&cancelFocusLayout)
 					activeIDSig.Set(target)
 					restoreFocus := func() {
 						if !alive || !panel.Valid() || panelEl != panel || !openSig.Peek() || !focusInitialized || focusGen != gen || activeIDSig.Peek() != target {
@@ -908,9 +911,6 @@ func mountTreeSelect(
 							roomMemo,
 							&tagNav,
 							func() bool {
-								if ro.hasStatusPeek() {
-									return false
-								}
 								if available != nil && !available() {
 									return false
 								}
@@ -918,15 +918,25 @@ func mountTreeSelect(
 									closePopup(false)
 									return false
 								}
-								return true
+								return !ro.hasStatusPeek()
 							},
 							func(byKey bool) {
 								if sn := popupSnapMemo.Peek(); sn != nil {
 									target, _ := sn.resolveFocus(isExpandedPeek, activeIDSig.Peek(), peekFirstSelected())
+									if target != "" {
+										if byKey {
+											focusRow(target, true)
+										} else {
+											focusAfterPointerEdit(target)
+										}
+										return
+									}
+								}
+								if triggerEl.Valid() && !dis.Peek() {
 									if byKey {
-										focusRow(target, true)
+										triggerEl.Focus(ui.FocusOptions{FocusVisible: true})
 									} else {
-										focusAfterPointerEdit(target)
+										triggerEl.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
 									}
 								}
 							},
