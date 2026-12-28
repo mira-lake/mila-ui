@@ -318,11 +318,23 @@ func (r *readerMount) selectedTexts() (parts []ui.SelectedText) {
 	return parts
 }
 
-func (r *readerMount) selectParts(doc *Document, parts []ui.SelectedText) bool {
+func (r *readerMount) clearPending() {
+	r.releasePending = false
+	r.releasePostGen++
+	r.gesture = pointerGesture{}
+	r.captureDoc = nil
+	r.captureLossless = false
+	r.pendingClickNotes = nil
+}
+
+func (r *readerMount) selectParts(doc *Document, parts []ui.SelectedText, lossless bool) bool {
 	if len(parts) == 0 {
 		return false
 	}
 	st := r.st
+	if lossless && (st.core.HasOpenSelection() || st.draft != "") {
+		return false
+	}
 	st.selectedScratch = st.selectedScratch[:0]
 	for _, part := range parts {
 		id, found := r.readerIDs[part.Element.ID()]
@@ -351,7 +363,7 @@ func (r *readerMount) captureSelection() bool {
 	if !doc.valid() {
 		return false
 	}
-	return r.selectParts(doc, r.selectedTexts())
+	return r.selectParts(doc, r.selectedTexts(), false)
 }
 
 func (r *readerMount) processRelease() {
@@ -375,11 +387,10 @@ func (r *readerMount) processRelease() {
 	st := r.st
 	parts := r.selectedTexts()
 	if reqDoc != nil && r.availableNow() && !r.embeddedPress && !r.inCommentInputFocus() &&
+		!ui.Untrack(r.scope.Selecting) &&
 		ui.Untrack(r.scope.FocusWithin) && !ui.Untrack(r.scope.Focused) && !r.markerFocused() &&
-		reqDoc == doc && reqDraftGen == st.draftGen &&
-		(!lossless || (!st.core.HasOpenSelection() && st.draft == "")) &&
-		len(parts) > 0 {
-		r.selectParts(doc, parts)
+		reqDoc == doc && reqDraftGen == st.draftGen && len(parts) > 0 {
+		r.selectParts(doc, parts, lossless)
 		return
 	}
 	if len(clickNotes) > 0 && len(parts) == 0 && !r.embeddedPress && !r.inCommentInputFocus() &&
@@ -458,12 +469,7 @@ func (r *readerMount) cancelDraft() {
 
 func (r *readerMount) cleanup() {
 	r.alive = false
-	r.releasePending = false
-	r.releasePostGen++
-	r.gesture = pointerGesture{}
-	r.captureDoc = nil
-	r.captureLossless = false
-	r.pendingClickNotes = nil
+	r.clearPending()
 	r.scope = ui.Element{}
 	r.embeddedBox = ui.Element{}
 	r.focusedMarker = ui.Element{}
@@ -472,6 +478,9 @@ func (r *readerMount) cleanup() {
 	r.readerSlot.Release()
 	r.editorSlot.Release()
 	r.st.unmountReader(r.mountID)
+	if r.st.activeReaders == 0 && r.blockedFocusGen == r.st.draftGen && r.st.focusOwner == 0 {
+		r.st.core.ClearFocusInput()
+	}
 }
 
 func (r *readerMount) mount() {
@@ -510,10 +519,7 @@ func (r *readerMount) mount() {
 			docInit = true
 			return
 		}
-		r.gesture = pointerGesture{}
-		r.captureDoc = nil
-		r.captureLossless = false
-		r.pendingClickNotes = nil
+		r.clearPending()
 		if !next.valid() {
 			r.setNoticeVis(false)
 			r.setAvail(false)
@@ -563,6 +569,7 @@ func (r *readerMount) mount() {
 	// Track per-reader availability so unavailable siblings never clear focus
 	// for an available reader, while returning later restores the draft without
 	// stealing focus from host controls.
+	availWatchInit := false
 	readers.WatchUint64(func() uint64 {
 		var bit uint64
 		if r.availableMemo.Get() {
@@ -573,16 +580,21 @@ func (r *readerMount) mount() {
 		if !r.alive {
 			return
 		}
+		wasInit := availWatchInit
+		availWatchInit = true
 		avail := v&1 != 0
 		r.setAvail(avail)
 		if avail {
+			if wasInit && r.blockedFocusGen == r.st.draftGen && r.st.focusOwner == 0 && r.st.availReaders == 1 {
+				r.st.core.ClearFocusInput()
+			}
 			return
 		}
-		r.gesture = pointerGesture{}
+		r.clearPending()
 		r.editorSlot.CancelFocus()
 		gen := v >> 1
 		r.blockedFocusGen = gen
-		if r.st.focusOwner == r.mountID {
+		if r.st.focusOwner == r.mountID || (wasInit && r.st.availReaders == 0) {
 			r.st.core.ClearFocusInput()
 			return
 		}
@@ -652,7 +664,7 @@ func (r *readerMount) renderContent() {
 	mount.ObserveInput(scope, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
 			r.embeddedPress = false
-			r.pendingClickNotes = nil
+			r.clearPending()
 			r.st.clearClick(0)
 			if ev.Button == 0 {
 				r.gesture = pointerGesture{
@@ -661,8 +673,6 @@ func (r *readerMount) renderContent() {
 					draftGen:   r.st.draftGen,
 					canCapture: r.availableNow(),
 				}
-			} else {
-				r.gesture = pointerGesture{}
 			}
 			return
 		}

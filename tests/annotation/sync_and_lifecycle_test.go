@@ -405,6 +405,64 @@ func TestUnavailableSelectionDoesNotStealFocusOnRecovery(t *testing.T) {
 			}
 		})
 	}
+
+	for _, variant := range []string{"UnmountBeforePostThenRemount", "RecoverBeforePostThenRemount"} {
+		t.Run(variant, func(t *testing.T) {
+			d := document(t, "v1")
+			var st annotation.State
+			readOnlyA := ui.NewSignal(true)
+			showA := ui.NewSignal(true)
+			showB := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
+					ui.Button("Outside").Key("outside")
+					ui.Show(showA.Get, func() {
+						annotation.Reader(&st, d, annotation.ReaderOptions{
+							Embedded: true,
+							ReadOnly: readOnlyA.Get,
+						}).Key("reader-a")
+					})
+					ui.Show(showB.Get, func() {
+						annotation.Reader(&st, d, annotation.ReaderOptions{
+							Embedded: true,
+						}).Key("reader-b")
+					})
+				})
+			}, testkit.WithSize(460, 560), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			if err := tt.Click("Outside"); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.Focused("Outside") {
+				t.Fatal("precondition: Outside not focused")
+			}
+
+			if err := st.Select(d, selected("first", 0, 4)); err != nil {
+				t.Fatal(err)
+			}
+			ui.Flush()
+
+			if variant == "UnmountBeforePostThenRemount" {
+				showA.Set(false)
+				ui.Flush()
+				tt.Frame()
+			} else {
+				readOnlyA.Set(false)
+				ui.Flush()
+				tt.Frame()
+				showA.Set(false)
+				tt.Frame()
+			}
+
+			showB.Set(true)
+			tt.Frame()
+			tt.Frame()
+
+			if !tt.Focused("Outside") {
+				t.Fatalf("%s: newly mounted editable Reader B stole focus from Outside", variant)
+			}
+		})
+	}
 }
 
 func TestParagraphHitCacheReleasesSupersededDocuments(t *testing.T) {

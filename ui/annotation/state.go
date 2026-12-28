@@ -562,6 +562,9 @@ func (s *State) selectFrom(mountID uint64, d *Document, r Range) error {
 		s.doc = d
 	}
 	s.focusOwner = mountID
+	if mountID == 0 && s.activeReaders > 0 && s.availReaders == 0 {
+		s.core.ClearFocusInput()
+	}
 	s.popoverDismissGen = 0
 	s.draft = ""
 	s.draftGen++

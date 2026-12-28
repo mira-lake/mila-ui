@@ -717,13 +717,30 @@ func TestMultipleReadersSharingStateKeepIndependentSlotsAndNotice(t *testing.T) 
 			t.Fatal("unmounting sibling Reader B cleared Reader A's focus return slot")
 		}
 
-		// Re-open selection and verify Tab from Reader A enters Reader A's editor.
+		// Re-open selection, click paragraph text to collapse native selection
+		// without closing the draft, then press Tab to verify Reader A's editor
+		// receives focus via its preserved editorSlot.
 		if err := st.Select(v1, selected("first", 0, 4)); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
 		if !tt.Focused("Annotation comment") {
 			t.Fatal("remaining Reader A did not focus its draft editor")
+		}
+		if err := tt.Click("Same text."); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !st.HasSelection() {
+			t.Fatal("clicking paragraph text unexpectedly closed selection draft")
+		}
+		if tt.Focused("Annotation comment") {
+			t.Fatal("precondition: editor remained focused after clicking paragraph text")
+		}
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !tt.Focused("Annotation comment") {
+			t.Fatal("Tab from remaining Reader A did not enter its draft editor")
 		}
 	})
 }
@@ -946,6 +963,101 @@ func TestOutOfScopeDragPreservesExistingDraftOnCancelAndRelease(t *testing.T) {
 			}
 		})
 	}
+
+	for _, mode := range []string{"cancel", "release", "mid_drag"} {
+		t.Run("stale_in_scope_post/"+mode, func(t *testing.T) {
+			d, err := annotation.NewDocument("out-of-scope-interleave", "v1", []annotation.Paragraph{
+				{ID: "first", Spans: []ui.Span{{Text: "Alpha beta gamma delta epsilon zeta eta theta iota kappa."}}},
+				{ID: "second", Spans: []ui.Span{{Text: "Second paragraph body text."}}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var st annotation.State
+			if err := st.Select(d, selected("second", 0, 6)); err != nil {
+				t.Fatal(err)
+			}
+			st.SetDraft("Keep this draft")
+
+			var (
+				ctx          *ui.Context
+				injectSecond bool
+				start        ui.Point
+				outside      ui.Point
+				tt           *testkit.Harness
+			)
+			tt = testkit.New(t, func() {
+				ctx = ui.Current()
+				ctx.Root().ObserveInput(func(ev ui.InputEvent) {
+					// Outer Root observer runs before scope's ObserveInput on the
+					// first in-scope release, so this Post executes immediately
+					// before the stale in-scope capture Post in the same batch.
+					if injectSecond && ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled {
+						injectSecond = false
+						ctx.Post(func() {
+							tt.Press(start, 0)
+							tt.MoveTo(outside)
+							switch mode {
+							case "cancel":
+								tt.CancelPress()
+							case "release":
+								tt.Release(outside)
+							}
+						})
+					}
+				})
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(60)).Children(func() {
+					annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true}).Key("reader")
+				})
+			}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			r, ok := tt.Find("Alpha beta gamma delta epsilon zeta eta theta iota kappa.")
+			if !ok {
+				t.Fatal("source paragraph missing")
+			}
+			start = ui.Point{X: r.X + 2, Y: r.Y + r.H/2}
+			outside = ui.Point{X: r.X + r.W + 48, Y: r.Y + r.H/2}
+
+			// First gesture: zero-width in-scope click queues a non-lossless release
+			// Post, preceded in the same batch by a second drag ending outside scope.
+			tt.Press(start, 0)
+			injectSecond = true
+			tt.Release(start)
+			tt.Frame()
+			if mode == "mid_drag" {
+				tt.CancelPress()
+				tt.Frame()
+			}
+
+			if !st.HasSelection() || st.Draft() != "Keep this draft" {
+				t.Fatalf("stale_in_scope_post/%s overwrote existing draft: hasSel=%v draft=%q", mode, st.HasSelection(), st.Draft())
+			}
+			note, err := st.Collect()
+			if err != nil {
+				t.Fatalf("Collect after preserved draft failed: %v", err)
+			}
+			if note.Range != selected("second", 0, 6) {
+				t.Fatalf("stale_in_scope_post/%s replaced original range: got %+v, want second[0:6]", mode, note.Range)
+			}
+
+			// Verify ordinary in-scope drag-selection replacement still works.
+			if err := st.Select(d, selected("second", 0, 6)); err != nil {
+				t.Fatal(err)
+			}
+			st.SetDraft("Replaceable in-scope draft")
+			tt.Frame()
+			inScopeEnd := ui.Point{X: r.X + 90, Y: r.Y + r.H/2}
+			tt.Press(start, 0)
+			tt.MoveTo(inScopeEnd)
+			tt.Release(inScopeEnd)
+			tt.Frame()
+			if !st.HasSelection() || st.Draft() != "" {
+				t.Fatalf("normal in-scope drag did not replace draft: hasSel=%v draft=%q", st.HasSelection(), st.Draft())
+			}
+		})
+	}
 }
 
 func TestCrossReaderDragCapturesOriginWithoutStealingOrLocate(t *testing.T) {
@@ -1100,8 +1212,13 @@ func TestMultiReaderSelectionFocusOwnership(t *testing.T) {
 		}
 		tt.Frame()
 
-		if !readerA.FocusWithin() {
-			t.Fatal("ReadOnly sibling Reader B canceled focus for editable Reader A")
+		if !readerA.FocusWithin() || readerB.FocusWithin() {
+			t.Fatalf("ReadOnly sibling Reader B prevented focus in editable Reader A: inA=%v inB=%v", readerA.FocusWithin(), readerB.FocusWithin())
+		}
+		tt.Type("in-a")
+		tt.Frame()
+		if st.Draft() != "in-a" {
+			t.Fatalf("editable Reader A draft editor did not receive keyboard input: draft=%q", st.Draft())
 		}
 
 		// Clearing ReadOnly on B afterwards must not steal focus away from A.
@@ -1148,6 +1265,11 @@ func TestMultiReaderSelectionFocusOwnership(t *testing.T) {
 		}
 		if !readerB.FocusWithin() || readerA.FocusWithin() {
 			t.Fatalf("drag in Reader B focused wrong reader: inA=%v inB=%v", readerA.FocusWithin(), readerB.FocusWithin())
+		}
+		tt.Type("from-b")
+		tt.Frame()
+		if st.Draft() != "from-b" {
+			t.Fatalf("drag in Reader B did not focus Reader B's draft editor: draft=%q", st.Draft())
 		}
 	})
 }
