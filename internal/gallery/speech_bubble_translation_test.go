@@ -78,15 +78,20 @@ func TestTranslationHoverPushesOnlyRoundReadingsAndRestoresLayout(t *testing.T) 
 			tt.MoveTo(button.Center())
 			tt.Advance(2 * theme.DurationNormal)
 			open, pushed, tall := toggle(), bounds(completed), height()
-			if open.W <= button.W || open.H != button.H {
-				t.Fatalf("expected horizontal expansion from %+v, got %+v", button, open)
-			}
 			if tc.round {
+				if open.W <= button.W || open.H != button.H {
+					t.Fatalf("expected horizontal expansion from %+v, got %+v", button, open)
+				}
 				if pushed.Y <= reading.Y || !open.Intersect(pushed).Empty() || tall <= rest {
 					t.Fatalf("label %v did not push reading %v below it: %v, heights %v -> %v", open, reading, pushed, rest, tall)
 				}
-			} else if tall != rest || pushed != reading {
-				t.Fatal("user translation hover changed the round footer")
+			} else {
+				if open != button {
+					t.Fatalf("user toggle moved or expanded on hover: %v -> %v", button, open)
+				}
+				if tall != rest || pushed != reading {
+					t.Fatal("user translation hover changed the round footer")
+				}
 			}
 			for range 16 {
 				checkNeighbors()

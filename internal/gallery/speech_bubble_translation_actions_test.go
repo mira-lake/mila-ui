@@ -32,8 +32,9 @@ func TestTranslationActionTargets(t *testing.T) {
 	} {
 		for _, row := range []string{"user", "reply"} {
 			t.Run(tc.name+"/"+row, func(t *testing.T) {
+				const width = 760
 				var d speechBubbleTranslationDemo
-				tt := newGalleryTester(t, func() { d.preview(760) }, 760, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduced}})
+				tt := newGalleryTester(t, func() { d.preview(width) }, width, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduced}})
 				tt.SetLocale(tc.locale)
 				tt.SetDirection(tc.dir)
 				tt.Advance(time.Second)
@@ -43,8 +44,30 @@ func TestTranslationActionTargets(t *testing.T) {
 					toggle = i18n.TextFor(tc.locale, "translationShowOriginal", nil)
 					copyLabel = roundMetricsCopy(tc.locale, "ActionCopy")
 				}
-				point := translationActionBounds(t, tt, ui.RoleToggleButton, toggle).Center()
-				copyPoint := translationActionBounds(t, tt, ui.RoleButton, copyLabel).Center()
+				toggleBox := translationActionBounds(t, tt, ui.RoleToggleButton, toggle)
+				copyBox := translationActionBounds(t, tt, ui.RoleButton, copyLabel)
+				if row == "user" {
+					gap := width - (toggleBox.X + toggleBox.W)
+					if tc.dir == ui.RightToLeft {
+						gap = toggleBox.X
+					}
+					if gap < -1 || gap > 1 || toggleBox.W != copyBox.W || toggleBox.Y != copyBox.Y || toggleBox.H != copyBox.H {
+						t.Fatalf("expected matching icons at the trailing edge, got copy %v, translation %v, gap %v", copyBox, toggleBox, gap)
+					}
+					for _, target := range []struct {
+						name string
+						box  ui.Rect
+					}{{copyLabel, copyBox}, {toggle, toggleBox}} {
+						tt.MoveTo(target.box.Center())
+						tt.Advance(time.Second)
+						tip := translationActionBounds(t, tt, ui.RoleTooltip, target.name)
+						if tip.Empty() || tip.Y < target.box.Y+target.box.H {
+							t.Fatalf("%q tip %v should sit below %v", target.name, tip, target.box)
+						}
+					}
+				}
+				point := toggleBox.Center()
+				copyPoint := copyBox.Center()
 				click := func(p ui.Point) {
 					tt.MoveTo(p)
 					tt.Advance(time.Second)
