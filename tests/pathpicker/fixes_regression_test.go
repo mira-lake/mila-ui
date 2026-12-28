@@ -1414,9 +1414,6 @@ func TestBatchedListingChangeWithUnchangedText(t *testing.T) {
 		})
 		tt.Frame()
 
-		if st.SelectedPath() != "/work/delta" && st.SelectedPath() != "/work/gamma" {
-			t.Fatalf("Down stepped in stale listing: SelectedPath=%q", st.SelectedPath())
-		}
 		// Alphabetical sort puts delta before gamma; first Down must land on delta.
 		if st.SelectedPath() != "/work/delta" {
 			t.Fatalf("Down SelectedPath = %q, want /work/delta", st.SelectedPath())
@@ -1455,8 +1452,8 @@ func TestBatchedListingChangeWithUnchangedText(t *testing.T) {
 		})
 		tt.Frame()
 
-		if st.CurrentPath() == "/work/alpha" {
-			t.Fatalf("typed slash drilled into removed directory: CurrentPath=%q loads=%v", st.CurrentPath(), loads)
+		if st.CurrentPath() != "/work/al" {
+			t.Fatalf("typed slash resolved to %q, want literal /work/al (loads=%v)", st.CurrentPath(), loads)
 		}
 		for _, p := range loads {
 			if p == "/work/alpha" {
@@ -1672,6 +1669,110 @@ func TestRowActivationAfterRightClickAndCancel(t *testing.T) {
 		tt.Frame()
 		if st.SelectedPath() != "/work/beta" {
 			t.Fatalf("subsequent click did not select row: %q", st.SelectedPath())
+		}
+	})
+}
+
+func TestCreateResultRefreshReentryPreservesCloseAndSetPath(t *testing.T) {
+	t.Run("close during restarted refresh", func(t *testing.T) {
+		st := loadedWork(t, pathpicker.Entry{Name: "alpha", IsDir: true})
+		var req pathpicker.CreateRequest
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(st, pathpicker.Options{
+				CreatePolicy:      pathpicker.CreateExplicit,
+				OnCreateDirectory: func(r pathpicker.CreateRequest) { req = r },
+			})
+		}, 780, 540)
+
+		if err := tt.Click("New Folder"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Type("docs")
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if req.RequestID == 0 || req.FullPath != "/work/docs" {
+			t.Fatalf("unexpected create request: %+v", req)
+		}
+
+		refreshCalls := 0
+		st.Refresh(func(pathpicker.LoadRequest) {
+			refreshCalls++
+			if refreshCalls == 2 {
+				st.Close()
+			}
+		})
+		if refreshCalls != 1 {
+			t.Fatalf("expected 1 initial refresh call, got %d", refreshCalls)
+		}
+
+		if !st.ApplyCreateResult(pathpicker.CreateResult{
+			RequestID:   req.RequestID,
+			ParentPath:  "/work",
+			CreatedPath: "/work/docs",
+		}) {
+			t.Fatal("create result rejected during retained refresh")
+		}
+		if refreshCalls != 2 {
+			t.Fatalf("expected restarted refresh callback, got %d calls", refreshCalls)
+		}
+		if st.SelectedPath() != st.CurrentPath() {
+			t.Fatalf("closed state retained stale child selection: SelectedPath=%q CurrentPath=%q", st.SelectedPath(), st.CurrentPath())
+		}
+		tt.Frame()
+		if st.SelectedPath() != st.CurrentPath() {
+			t.Fatalf("closed state after frame retained stale child selection: SelectedPath=%q CurrentPath=%q", st.SelectedPath(), st.CurrentPath())
+		}
+	})
+
+	t.Run("set path during restarted refresh", func(t *testing.T) {
+		st := loadedWork(t, pathpicker.Entry{Name: "alpha", IsDir: true})
+		var req pathpicker.CreateRequest
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(st, pathpicker.Options{
+				CreatePolicy:      pathpicker.CreateExplicit,
+				OnCreateDirectory: func(r pathpicker.CreateRequest) { req = r },
+			})
+		}, 780, 540)
+
+		if err := tt.Click("New Folder"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Type("docs")
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if req.RequestID == 0 || req.FullPath != "/work/docs" {
+			t.Fatalf("unexpected create request: %+v", req)
+		}
+
+		refreshCalls := 0
+		st.Refresh(func(pathpicker.LoadRequest) {
+			refreshCalls++
+			if refreshCalls == 2 {
+				st.SetPath("/other")
+			}
+		})
+		if refreshCalls != 1 {
+			t.Fatalf("expected 1 initial refresh call, got %d", refreshCalls)
+		}
+
+		if !st.ApplyCreateResult(pathpicker.CreateResult{
+			RequestID:   req.RequestID,
+			ParentPath:  "/work",
+			CreatedPath: "/work/docs",
+		}) {
+			t.Fatal("create result rejected during retained refresh")
+		}
+		if refreshCalls != 2 {
+			t.Fatalf("expected restarted refresh callback, got %d calls", refreshCalls)
+		}
+		if st.CurrentPath() != "/other" || st.SelectedPath() != "/other" {
+			t.Fatalf("after SetPath reentry: CurrentPath=%q SelectedPath=%q, want both /other", st.CurrentPath(), st.SelectedPath())
+		}
+		tt.Frame()
+		if st.CurrentPath() != "/other" || st.SelectedPath() != "/other" {
+			t.Fatalf("after frame: CurrentPath=%q SelectedPath=%q, want both /other", st.CurrentPath(), st.SelectedPath())
 		}
 	})
 }

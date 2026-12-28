@@ -125,4 +125,57 @@ func TestActivationGuardResetsRefuseAndClicksForAccessPress(t *testing.T) {
 	if clicks, ok := g2.takeClick(); !ok || clicks != 0 {
 		t.Fatalf("AccessPress after unclicked mutated release: clicks=%d ok=%v, want 0, true", clicks, ok)
 	}
+
+	// 7a. Interleaved AccessPress while primary press is held must be rejected without
+	//     consuming the captured validator needed on release.
+	isDir = true
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerPress, Button: 0, Clicks: 1}, false)
+	if _, ok := g2.takeClick(); ok {
+		t.Fatal("interleaved AccessPress during held press unexpectedly succeeded")
+	}
+	isDir = false
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerRelease, Button: 0}, false)
+	if _, ok := g2.takeClick(); ok {
+		t.Fatal("interleaved AccessPress consumed capture validator and let mutated release succeed")
+	}
+	flushPost()
+
+	// 7b. Interleaved AccessPress while held must not discard valid capture or click count
+	//     for a normal same-kind release.
+	isDir = true
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerPress, Button: 0, Clicks: 2}, false)
+	if _, ok := g2.takeClick(); ok {
+		t.Fatal("interleaved AccessPress during held double press unexpectedly succeeded")
+	}
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerRelease, Button: 0}, false)
+	if clicks, ok := g2.takeClick(); !ok || clicks != 2 {
+		t.Fatalf("same-kind release after interleaved AccessPress: clicks=%d ok=%v, want 2, true", clicks, ok)
+	}
+	flushPost()
+
+	// 7c. Interleaved AccessPress followed by PointerCancel still allows subsequent AccessPress.
+	isDir = true
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerPress, Button: 0, Clicks: 1}, false)
+	if _, ok := g2.takeClick(); ok {
+		t.Fatal("interleaved AccessPress during held press unexpectedly succeeded")
+	}
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerCancel}, false)
+	if clicks, ok := g2.takeClick(); !ok || clicks != 0 {
+		t.Fatalf("AccessPress after interleaved click and cancel: clicks=%d ok=%v, want 0, true", clicks, ok)
+	}
+
+	// 7d. Keyboard activation while a physical press is held invalidates the unfinished
+	//     physical press so a later mutated release cannot slip through unchecked.
+	isDir = true
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerPress, Button: 0, Clicks: 1}, false)
+	g2.onKey(h)
+	if clicks, ok := g2.takeClick(); !ok || clicks != 0 {
+		t.Fatalf("keyboard click during held press: clicks=%d ok=%v, want 0, true", clicks, ok)
+	}
+	isDir = false
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerRelease, Button: 0}, false)
+	if _, ok := g2.takeClick(); ok {
+		t.Fatal("leftover physical release succeeded unchecked after keyboard activation")
+	}
+	flushPost()
 }

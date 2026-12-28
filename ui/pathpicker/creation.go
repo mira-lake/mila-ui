@@ -63,8 +63,12 @@ func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.S
 //
 // Responses whose RequestID does not match the active creation token, or whose
 // parent directory no longer matches the active directory, are ignored. On
-// success, the inline draft closes and the new folder becomes immediately
-// visible and highlighted.
+// success, the inline draft closes and the created folder is merged into the
+// loaded directory; when the input was not edited while the request was
+// pending, the new folder becomes immediately visible and highlighted (and any
+// filter query is cleared in standalone browser/dialog mode). When the user
+// edited the input while pending, the current input, filter, and selection are
+// preserved and only the created entry is merged.
 func (s *State) ApplyCreateResult(res CreateResult) bool {
 	if s == nil || s.closed {
 		return false
@@ -151,12 +155,7 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 		}
 		entry.IsDir = true
 
-		if owner != nil && (owner.dir.Status == pathcore.LoadReady || owner.dir.RetainedListing) && pathcore.EqualPath(owner.dir.LoadedDir, outcome.ParentPath, outcome.Style) {
-			owner.mergeCreatedEntry(entry, outcome.Style)
-			owner.changed()
-		}
 		editedWhilePending := wasPending && s.inputText != createInput
-		s.mergeCreatedEntry(entry, outcome.Style)
 		if !editedWhilePending {
 			if entry.Hidden || pathcore.IsHiddenName(entry.Name) {
 				s.createdHiddenPath = entry.Path
@@ -174,6 +173,13 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 				s.lastInputText = next
 				s.setCaretToEnd(next)
 			}
+		}
+		if owner != nil && (owner.dir.Status == pathcore.LoadReady || owner.dir.RetainedListing) && pathcore.EqualPath(owner.dir.LoadedDir, outcome.ParentPath, outcome.Style) {
+			owner.mergeCreatedEntry(entry, outcome.Style)
+			owner.changed()
+		}
+		if !s.closed {
+			s.mergeCreatedEntry(entry, outcome.Style)
 		}
 		return true
 	default:

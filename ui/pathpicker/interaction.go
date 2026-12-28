@@ -432,14 +432,23 @@ func (g *activationGuard) onPointer(h *binding, ev ui.PointerEvent, disabled boo
 	}
 }
 
-func (g *activationGuard) onKey() {
+func (g *activationGuard) onKey(h *binding) {
 	g.resetGen++
+	if g.myPress != 0 {
+		if h.pressOwner == g.myPress {
+			h.endPress()
+		}
+		g.myPress = 0
+	}
 	g.refuse = false
 	g.clicks = 0
 	g.valid = nil
 }
 
 func (g *activationGuard) takeClick() (int, bool) {
+	if g.myPress != 0 {
+		return 0, false
+	}
 	blocked := g.refuse
 	clicks := g.clicks
 	valid := g.valid
@@ -467,6 +476,7 @@ func (h *binding) activation(btn ui.Element, pressed *ui.Signal[bool], rowDisabl
 			h.activePress = nil
 			h.pressOwner = 0
 		}
+		guard.myPress = 0
 	})
 	if rowDisabled != nil {
 		readers.WatchBool(rowDisabled.Get, func(dis, _ bool) {
@@ -478,7 +488,7 @@ func (h *binding) activation(btn ui.Element, pressed *ui.Signal[bool], rowDisabl
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		guard.onPointer(h, ev, rowDisabled != nil && rowDisabled.Peek())
 	})
-	btn.OnKey(func(ui.KeyEvent) bool { guard.onKey(); return false })
+	btn.OnKey(func(ui.KeyEvent) bool { guard.onKey(h); return false })
 	btn.OnClick(func() {
 		clicks, ok := guard.takeClick()
 		if !ok || !visible.Peek() || !h.editable() || (rowDisabled != nil && rowDisabled.Peek()) {
