@@ -108,7 +108,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 		}
 		if sub != nil {
 			placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 4, EdgeMargin: 12}
-			mountSubmenu(sub, panel, disabled, subOpen, placement, func(child ui.Element) {
+			mountSubmenu(sub, func() { restorePanelFocus(c, panel) }, disabled, subOpen, placement, func(child ui.Element, _ func()) {
 				if o.placement != nil && len(prefix) == 0 {
 					o.placement.trackSubmenu(child)
 				}

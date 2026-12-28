@@ -454,7 +454,9 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
   leaking keys to the parent menu. Letters, digits and paging keys keep
   focus in the editor. Changing layout direction preserves the current query.
   Removing the placeholder clears the query. If the field or its clear button
-  had focus, keyboard navigation stays in that submenu.
+  had focus, keyboard navigation stays in that submenu. If a live update
+  removes the branch being searched, navigation resumes in the nearest
+  menu still open unless another control took focus.
   Pressing `Up` or `Down` releases focus from
   the search bar into the submenu list for keyboard navigation, while `Tab`
   dismisses the menu; `/` or `Ctrl+F` (or clicking the input) refocuses the

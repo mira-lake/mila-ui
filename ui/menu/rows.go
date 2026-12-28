@@ -170,31 +170,34 @@ func restorePanelFocus(c *ui.Context, panel ui.Element) {
 	}
 }
 
-func mountSubmenu(sub *ui.MenuParts, parent ui.Element, disabled ui.Reader[bool], open *ui.Signal[bool], placement ui.Placement, build func(ui.Element)) {
+func mountSubmenu(sub *ui.MenuParts, restoreParent func(), disabled ui.Reader[bool], open *ui.Signal[bool], placement ui.Placement, build func(ui.Element, func())) {
+	c := ui.Current()
 	open = open.OwnedWrite()
 	ui.Watch(disabled.Get, func(dis, _ bool) {
 		if dis && open.Peek() {
 			sub.Close()
-			c := ui.Current()
-			c.Post(func() { restorePanelFocus(c, parent) })
+			c.Post(restoreParent)
 		}
 	})
 	sub.Popup(func(panel ui.Element) {
 		panel.FocusRing(false)
 		open.Set(true)
-		c := ui.Current()
+		// A live update can retire several levels together. Try each
+		// opener and its panel until a surviving ancestor takes focus.
+		restore := func() {
+			restorePanelFocus(c, sub.Trigger)
+			restoreParent()
+		}
 		ui.OnCleanup(func() {
 			open.Set(false)
 			if panel.FocusWithin() {
-				c.Post(func() {
-					// A separately attached editor can return focus to a
-					// retiring row after the native menu checked ownership.
-					restorePanelFocus(c, sub.Trigger)
-					restorePanelFocus(c, parent)
-				})
+				c.Post(restore)
 			}
 		})
-		build(panel)
+		build(panel, func() {
+			restorePanelFocus(c, panel)
+			restore()
+		})
 	}, placement)
 }
 

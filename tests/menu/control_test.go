@@ -942,3 +942,71 @@ func TestSubmenuSearchHoverAndNestedKeys(t *testing.T) {
 		})
 	}
 }
+
+func TestNestedSearchRestoresFocusWhenAncestorRetires(t *testing.T) {
+	for _, change := range []string{"remove", "clear children", "remove with clear focused", "external focus"} {
+		t.Run(change, func(t *testing.T) {
+			fruit := menu.Entry{ID: "fruit", Label: "Fruit", SearchPlaceholder: "Find fruit", Children: []menu.MenuGroup{{Items: []menu.Entry{
+				{ID: "apple", Label: "Apple"}, {ID: "pear", Label: "Pear"},
+			}}}}
+			changed := ui.NewSignal(false)
+			open := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.TextInput(ui.NewSignal("")).Label("Editor")
+					menu.DropdownMenu(open, func() []menu.MenuGroup {
+						food := menu.Entry{ID: "food", Label: "Food", Children: []menu.MenuGroup{{Items: []menu.Entry{fruit}}}}
+						items := []menu.Entry{food, {ID: "other", Label: "Other"}}
+						if changed.Get() {
+							if change == "clear children" {
+								items[0].Children = nil
+							} else {
+								items = items[1:]
+							}
+						}
+						return []menu.MenuGroup{{ID: "root", Items: items}}
+					}, menu.Options{Label: prop.Str("Options"), OnAction: func(string) {}})
+				})
+			}, testkit.WithSize(1120, 480), testkit.WithReduceMotion(true)).Tester
+			menuClick(t, tt, "Options")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyRight)
+			tt.Key(0, ui.KeyRight)
+			if !tt.Focused("Find fruit") {
+				t.Fatal("inner search did not take focus")
+			}
+			tt.Type("Ap")
+			switch change {
+			case "remove with clear focused":
+				clear := menuAccess(t, tt, ui.RoleButton, "")
+				if err := tt.Focus(clear.Name); err != nil || !tt.Focused(clear.Name) {
+					t.Fatalf("could not focus clear button: %v", err)
+				}
+			case "external focus":
+				if err := tt.Focus("Editor"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			changed.Set(true)
+			tt.Frame()
+			tt.Frame()
+			if !open.Peek() || tt.HasText("Apple") || !tt.HasText("Other") {
+				t.Fatal("expected only the root menu to remain open")
+			}
+			if change == "external focus" {
+				if !tt.Focused("Editor") {
+					t.Fatal("ancestor removal stole editor focus")
+				}
+				return
+			}
+			tt.Key(0, ui.KeyEnd)
+			if !tt.Focused("Other") {
+				t.Error("root menu lost keyboard navigation")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if open.Peek() || !tt.Focused("Options") {
+				t.Error("Escape failed to restore trigger focus")
+			}
+		})
+	}
+}

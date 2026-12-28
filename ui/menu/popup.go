@@ -516,6 +516,7 @@ func buildPopupInternal(
 			var buildLevel func(
 				parts *ui.MenuParts,
 				levelPanel ui.Element,
+				restoreParent func(),
 				levelTokens ui.Reader[*theme.Tokens],
 				root bool,
 				readSearchPlaceholder func() string,
@@ -526,6 +527,7 @@ func buildPopupInternal(
 			buildLevel = func(
 				parts *ui.MenuParts,
 				levelPanel ui.Element,
+				restoreParent func(),
 				levelTokens ui.Reader[*theme.Tokens],
 				root bool,
 				readSearchPlaceholder func() string,
@@ -678,7 +680,7 @@ func buildPopupInternal(
 							click := func() {}
 							if subParts != nil {
 								placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12}
-								mountSubmenu(subParts, levelPanel, isDisabled, subOpen, placement, func(subPanel ui.Element) {
+								mountSubmenu(subParts, restoreParent, isDisabled, subOpen, placement, func(subPanel ui.Element, restore func()) {
 									subPanel.Direction(dirReader.Peek())
 									readers.WatchInt(func() int { return int(dirReader.Get()) }, func(raw, _ int) {
 										if subPanel.Valid() {
@@ -785,7 +787,7 @@ func buildPopupInternal(
 
 									hover.observePanel(subPanel)
 									buildLevel(
-										subParts, subPanel, subTokens,
+										subParts, subPanel, restore, subTokens,
 										false, subPlaceholderFn, func() float32 { metrics.Get(); return commandPrefix }, nextPrefix,
 									)
 								})
@@ -812,7 +814,10 @@ func buildPopupInternal(
 				})
 			}
 
-			buildLevel(m, panel, panelTokens, true, func() string { return "" }, func() float32 { contentLayoutVer.Get(); return curLayout.prefix }, nil)
+			buildLevel(
+				m, panel, func() { restorePanelFocus(c, panel) }, panelTokens,
+				true, func() string { return "" }, func() float32 { contentLayoutVer.Get(); return curLayout.prefix }, nil,
+			)
 			menuFooter(panelTokens, m, readFooter, o.OnAction, anchorAvail, onAnchorRetired, &press, onItemClose, rootGuard)
 			if nav.navigate != nil {
 				nav.navigate(panel, false)
