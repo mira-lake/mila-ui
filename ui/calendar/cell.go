@@ -477,6 +477,8 @@ func buildCalendarCell(
 				after.dateNum == before.dateNum &&
 				after.role.AccessSelected() {
 				pulse.Play(b)
+			} else if after.dateNum != before.dateNum || pulse.Peek(b) != 0 {
+				pulse.Play(ui.Element{})
 			}
 		})
 	}

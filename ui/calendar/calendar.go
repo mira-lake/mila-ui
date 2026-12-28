@@ -637,6 +637,15 @@ func mountCalendarMonths(
 	})
 
 	pulse := choiceface.NewCellPulse(body)
+	readers.WatchUint64(func() uint64 {
+		g := gridMemo.Get()
+		if g == nil || !g.dayGrid {
+			return 0
+		}
+		return uint64(calendarcore.DateNumber(g.navMonth))
+	}, func(_, _ uint64) {
+		pulse.Play(ui.Element{})
+	})
 	body.Children(func() {
 		ui.Row().BaseStyle(calendarMonthsRowBase).Children(func() {
 			ui.For(monthIndices.Get, func(m int) int { return m }, func(m int) {

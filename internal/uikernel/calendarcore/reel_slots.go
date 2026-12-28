@@ -359,11 +359,15 @@ func (p ReelDomain) StepSlot(draft time.Time, sp ReelColSpec, current, delta int
 	return current, false
 }
 
+func (p ReelDomain) relativeDayDate(idx int) (time.Time, bool) {
+	return civilDateExact(p.MinDay.Year(), p.MinDay.Month(), p.MinDay.Day()+idx, p.MinDay.Location())
+}
+
 // RelativeDaySlot resolves offset slot idx from p.MinDay to its exact local
 // civil day, reporting ok=false when that calendar date is skipped in
 // p.MinDay's location and whether an existing day is dimmed under p.
 func (p ReelDomain) RelativeDaySlot(idx int) (day time.Time, dimmed, ok bool) {
-	d, exists := civilDateExact(p.MinDay.Year(), p.MinDay.Month(), p.MinDay.Day()+idx, p.MinDay.Location())
+	d, exists := p.relativeDayDate(idx)
 	if !exists {
 		return time.Time{}, true, false
 	}

@@ -58,10 +58,15 @@ func (c *ReelColumnState) retarget(want int, sp ReelColSpec, anchor float32) {
 	}
 	// At 2^11 slots, float32 spacing is 2^-12 of a row. That keeps
 	// single-DIP drag increments and subpixel settling representable.
+	// Keep the active drag's origin fixed until ReleaseDrag or AbortDrag
+	// settles the column so DragRaw, Shown, and DragOriginTarget stay in
+	// one coordinate frame.
 	const span = 1 << 11
-	if local := want - c.SlotBase; local > span || local < -span {
-		c.SlotBase = want
-		c.ForceJump = true
+	if !c.Dragging {
+		if local := want - c.SlotBase; local > span || local < -span {
+			c.SlotBase = want
+			c.ForceJump = true
+		}
 	}
 	c.Target = float32(want - c.SlotBase)
 }
@@ -446,6 +451,7 @@ func (s *ReelState) BeginDrag(colIdx int, y float32, p ReelDomain) {
 	}
 	col := &s.Cols[colIdx]
 	col.Dragging = true
+	col.ForceJump = false
 	col.PressY = y
 	col.DragMoved = false
 	col.DragAccum = 0

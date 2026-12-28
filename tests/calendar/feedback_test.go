@@ -1,6 +1,7 @@
 package calendar_test
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -94,6 +95,80 @@ func TestCalendarCellPulseSkipsCrossMonthFlipAndMultipleDeselect(t *testing.T) {
 		}
 		if h.Animating() {
 			t.Fatal("cross-month click started pulse animation on reused slot holding April 2")
+		}
+	})
+}
+
+func TestCalendarRapidClickCrossMonthCancelsPreviousSlotPulse(t *testing.T) {
+	may15 := time.Date(2026, time.May, 15, 0, 0, 0, 0, time.UTC)
+	apr03 := time.Date(2026, time.April, 3, 0, 0, 0, 0, time.UTC)
+
+	t.Run("rapid-click-leading-outside-day", func(t *testing.T) {
+		// English Sunday-start: in May 2026, slot 5 is May 1 and slot 4 is April 30.
+		// After flipping to April 2026, slot 5 holds pre-selected April 3.
+		value := ui.NewSignalFunc(calendar.CalendarValue{Days: []time.Time{apr03}}, nil)
+		var state calendar.State
+		h := testkit.New(t, func() {
+			calendar.Calendar(&state, value, calendar.Options{
+				Mode:  calendar.Multiple,
+				Today: func() time.Time { return may15 },
+			})
+		}, testkit.WithSize(380, 400), testkit.WithReduceMotion(false))
+		h.SetLocale("en")
+		h.SettleFrames(4)
+
+		h.MustClick("May 1, 2026")
+		h.Advance(16 * time.Millisecond)
+		if !h.Animating() {
+			t.Fatal("expected initial click on May 1 to start cell pulse animation")
+		}
+
+		// While May 1's pulse is still active on slot 5, click April 30 to flip to April.
+		h.MustClick("April 30, 2026")
+		h.Advance(16 * time.Millisecond)
+		if !h.HasText("April 2026") {
+			t.Fatalf("expected April 2026 after cross-month click, texts=%v", h.Texts())
+		}
+		apr3 := h.MustAccessByRole(ui.RoleButton, "April 3, 2026")
+		afterFlip := captureRectPixels(t, h, apr3.Bounds)
+		stillAnimating := h.Animating()
+		h.Advance(time.Second)
+		settled := captureRectPixels(t, h, apr3.Bounds)
+		if stillAnimating || !bytes.Equal(afterFlip, settled) {
+			t.Fatalf("April 3 inherited active pulse from May 1 on reused slot 5 (animating=%v)", stillAnimating)
+		}
+	})
+
+	t.Run("previous-month-arrow-cancels-active-pulse", func(t *testing.T) {
+		value := ui.NewSignalFunc(calendar.CalendarValue{Days: []time.Time{apr03}}, nil)
+		var state calendar.State
+		h := testkit.New(t, func() {
+			calendar.Calendar(&state, value, calendar.Options{
+				Mode:  calendar.Multiple,
+				Today: func() time.Time { return may15 },
+			})
+		}, testkit.WithSize(380, 400), testkit.WithReduceMotion(false))
+		h.SetLocale("en")
+		h.SettleFrames(4)
+
+		h.MustClick("May 1, 2026")
+		h.Advance(16 * time.Millisecond)
+		if !h.Animating() {
+			t.Fatal("expected initial click on May 1 to start cell pulse animation")
+		}
+
+		h.MustClick("Previous page")
+		h.Advance(16 * time.Millisecond)
+		if !h.HasText("April 2026") {
+			t.Fatalf("expected April 2026 after clicking Previous month, texts=%v", h.Texts())
+		}
+		apr3 := h.MustAccessByRole(ui.RoleButton, "April 3, 2026")
+		afterFlip := captureRectPixels(t, h, apr3.Bounds)
+		stillAnimating := h.Animating()
+		h.Advance(time.Second)
+		settled := captureRectPixels(t, h, apr3.Bounds)
+		if stillAnimating || !bytes.Equal(afterFlip, settled) {
+			t.Fatalf("April 3 inherited active pulse from May 1 after month arrow navigation (animating=%v)", stillAnimating)
 		}
 	})
 }

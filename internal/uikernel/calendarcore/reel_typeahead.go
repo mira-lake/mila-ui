@@ -93,8 +93,8 @@ func matchNumericTypeahead(sp ReelColSpec, query string, n int, draft time.Time,
 		curIdx := p.IndexFor(draft, ReelColRelativeDay)
 		for dist := 0; dist < min(sp.Count, 40); dist++ {
 			cand := (curIdx + dist) % sp.Count
-			d, dimmed, ok := p.RelativeDaySlot(cand)
-			if ok && !dimmed && d.Day() == n {
+			d, exists := p.relativeDayDate(cand)
+			if exists && d.Day() == n && DayAllowed(d, p.MinDay, p.MaxDay, p.Constraints) {
 				return cand, true
 			}
 		}

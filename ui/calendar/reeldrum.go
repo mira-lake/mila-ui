@@ -372,14 +372,21 @@ func (ctrl *reelCardCtrl) watchDrumRepaint(drum ui.Element, metaMemo ui.Reader[r
 	readers.WatchUint64(func() uint64 {
 		sn := ctrl.snapMemo.Get()
 		m := metaMemo.Get()
+		tok := ctrl.tokens.Get()
 		h := stampInit()
-		h = stampUint64(h, paintutil.TokenStamp(ctrl.tokens.Get()))
+		h = stampUint64(h, paintutil.TokenStamp(tok))
 		if c := ctrl.ctx.Value(); c != nil {
 			h = stampString(h, c.Locale())
 		}
 		if sn != nil {
 			h = stampBool(h, sn.rtl)
-			h = stampUint64(h, uint64(sn.accent.R)|uint64(sn.accent.G)<<8|uint64(sn.accent.B)<<16|uint64(sn.accent.A)<<24)
+			var native *ui.Theme
+			if tok != nil {
+				native = tok.Native
+			}
+			accent, hasAccent := resolveReelAccent(native, sn.accent)
+			h = stampBool(h, hasAccent)
+			h = stampUint64(h, uint64(accent.R)|uint64(accent.G)<<8|uint64(accent.B)<<16|uint64(accent.A)<<24)
 			h = stampUint64(h, uint64(sn.draft.Unix()))
 		}
 		h = stampBool(h, drum.FocusVisible())

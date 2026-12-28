@@ -2,6 +2,7 @@ package calendar_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -496,6 +497,15 @@ func TestDateReelPickerInactiveAndPreOpenedKeepValidDraftAndColumns(t *testing.T
 	})
 }
 
+func hasConfirmAnnouncement(announcements []string, wantLabel, wantTime string) bool {
+	for _, a := range announcements {
+		if strings.Contains(a, wantLabel) && strings.Contains(a, wantTime) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestDateReelCommitUnmountInValueWatchHasNoDisposedRead(t *testing.T) {
 	initial := time.Date(2026, time.May, 10, 14, 0, 0, 0, time.UTC)
 
@@ -509,10 +519,12 @@ func TestDateReelCommitUnmountInValueWatchHasNoDisposedRead(t *testing.T) {
 			mounted := ui.NewSignal(true)
 			var state calendar.DateReelState
 			confirmed := 0
+			watchCalls := 0
 
 			tt := testkit.New(t, func() {
 				ui.Watch(val.Get, func(next, prev time.Time) {
 					if !prev.IsZero() && next != prev {
+						watchCalls++
 						mounted.Set(false)
 					}
 				})
@@ -534,6 +546,8 @@ func TestDateReelCommitUnmountInValueWatchHasNoDisposedRead(t *testing.T) {
 			}
 			tt.Key(0, ui.KeyDown)
 			tt.Frame()
+			// Drain step announcements before Confirm so only commit announcements are inspected.
+			_ = tt.Announcements()
 			if viaKey {
 				tt.Key(0, ui.KeyEnter)
 			} else if err := tt.Click("Confirm"); err != nil {
@@ -541,45 +555,55 @@ func TestDateReelCommitUnmountInValueWatchHasNoDisposedRead(t *testing.T) {
 			}
 			tt.Frame()
 
-			if mounted.Peek() {
-				t.Fatal("expected value Watch to unmount DateReel on Confirm")
+			if watchCalls != 1 || mounted.Peek() {
+				t.Fatalf("expected value Watch to run once and unmount DateReel: watchCalls=%d mounted=%v", watchCalls, mounted.Peek())
 			}
 			if val.Peek().Hour() != 15 || confirmed != 1 {
 				t.Fatalf("commit result = val %v confirmed %d, want 15:00 / 1", val.Peek(), confirmed)
 			}
-			if len(tt.Announcements()) == 0 {
-				t.Fatal("expected Confirm announcement even when Watch unmounts DateReel")
+			got := tt.Announcements()
+			if !hasConfirmAnnouncement(got, "Confirm", "15:00") {
+				t.Fatalf("expected Confirm 15:00 announcement after commit, got %v", got)
 			}
 			tt.AssertClean()
 		})
 	}
 
-	t.Run("picker-watch-close", func(t *testing.T) {
+	t.Run("picker-watch-unmount-and-close-coexist", func(t *testing.T) {
 		val := ui.NewSignal(initial)
+		mounted := ui.NewSignal(true)
 		var field calendar.DateReelFieldState
 		confirmed := 0
+		watchCalls := 0
 
 		tt := testkit.New(t, func() {
 			ui.Watch(val.Get, func(next, prev time.Time) {
 				if !prev.IsZero() && next != prev {
+					watchCalls++
 					field.SetOpen(false)
+					mounted.Set(false)
 				}
 			})
-			ui.Column().Style(s.Padding(12)).Children(func() {
-				calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
-					DateReelOptions: calendar.DateReelOptions{
-						Label:     prop.Str("Reminder"),
-						Layout:    calendar.DateReelTime,
-						Clock:     calendar.DateReelClock24,
-						Today:     func() time.Time { return initial },
-						OnConfirm: func(time.Time) { confirmed++ },
-					},
+			ui.Show(mounted, func() {
+				ui.Column().Style(s.Padding(12)).Children(func() {
+					calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
+						DateReelOptions: calendar.DateReelOptions{
+							Label:     prop.Str("Reminder"),
+							Layout:    calendar.DateReelTime,
+							Clock:     calendar.DateReelClock24,
+							Today:     func() time.Time { return initial },
+							OnConfirm: func(time.Time) { confirmed++ },
+						},
+					})
 				})
 			})
 		}, testkit.WithSize(460, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 
+		if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Reminder"); !ok {
+			t.Fatal("expected DateReelPicker trigger button mounted before Confirm")
+		}
 		field.SetOpen(true)
 		tt.Frame()
 		if err := tt.Click("Hour"); err != nil {
@@ -587,19 +611,25 @@ func TestDateReelCommitUnmountInValueWatchHasNoDisposedRead(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyDown)
 		tt.Frame()
+		_ = tt.Announcements()
 		if err := tt.Click("Confirm"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
 
-		if field.Open() {
-			t.Fatal("expected DateReelPicker to close after Confirm")
+		if watchCalls != 1 || mounted.Peek() || field.Open() {
+			t.Fatalf("expected value Watch to run once and close/unmount picker: watchCalls=%d mounted=%v open=%v",
+				watchCalls, mounted.Peek(), field.Open())
+		}
+		if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Reminder"); ok {
+			t.Fatal("expected DateReelPicker trigger button unmounted after value Watch")
 		}
 		if val.Peek().Hour() != 15 || confirmed != 1 {
 			t.Fatalf("picker commit result = val %v confirmed %d, want 15:00 / 1", val.Peek(), confirmed)
 		}
-		if len(tt.Announcements()) == 0 {
-			t.Fatal("expected Confirm announcement on DateReelPicker commit")
+		got := tt.Announcements()
+		if !hasConfirmAnnouncement(got, "Confirm", "15:00") {
+			t.Fatalf("expected Confirm 15:00 announcement on DateReelPicker commit, got %v", got)
 		}
 		tt.AssertClean()
 	})
@@ -644,5 +674,158 @@ func TestDateReelTransparentAccentFallsBackToSelectionTokens(t *testing.T) {
 	}
 	if !bytes.Equal(refHour, transHour) {
 		t.Fatal("s.Transparent Accent rendered focused drum lens text differently from unset Accent")
+	}
+}
+
+func TestDateReelWideRangeDynamicReclampAcrossOriginKeepsDragPreviewReleaseAndEscape(t *testing.T) {
+	minDay := time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
+	maxDay := minDay.AddDate(0, 0, 5000)
+	day2046 := time.Date(2020, time.January, 1, 12, 0, 0, 0, time.UTC).AddDate(0, 0, 2046)
+	day2048 := day2046.AddDate(0, 0, 2)
+	day2049 := day2046.AddDate(0, 0, 3)
+	day2050 := day2046.AddDate(0, 0, 4)
+
+	sameDay := func(a, b time.Time) bool {
+		return a.Year() == b.Year() && a.Month() == b.Month() && a.Day() == b.Day()
+	}
+
+	for _, reduced := range []bool{true, false} {
+		mode := "motion"
+		if reduced {
+			mode = "reduced"
+		}
+		for _, escape := range []bool{false, true} {
+			action := "release"
+			if escape {
+				action = "escape"
+			}
+			t.Run(mode+"/"+action, func(t *testing.T) {
+				val := ui.NewSignal(day2046)
+				block2048 := ui.NewSignal(false)
+				var state calendar.DateReelState
+
+				tt := testkit.New(t, func() {
+					ui.Box().Style(s.Padding(16)).Children(func() {
+						calendar.DateReel(&state, val, calendar.DateReelOptions{
+							Label:  prop.Str("Schedule"),
+							Layout: calendar.DateReelRelative,
+							Clock:  calendar.DateReelClock24,
+							Today:  func() time.Time { return day2046 },
+							Constraints: func() calendar.DateConstraints {
+								blocked := block2048.Get()
+								return calendar.DateConstraints{
+									Min: minDay,
+									Max: maxDay,
+									DisabledDate: func(d time.Time) bool {
+										return blocked && sameDay(d, day2048)
+									},
+								}
+							},
+						})
+					})
+				}, testkit.WithSize(520, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(reduced))
+				tt.SetLocale("en")
+				tt.Frame()
+
+				day := tt.MustAccessByRole(ui.RoleStepper, "Day")
+				pt := day.Bounds.Center()
+				tt.Press(pt, 0)
+				// Drag up 2 rows (84 DIP) to slot 2048.
+				tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y - 84})
+				tt.Frame()
+				if !sameDay(state.Draft(), day2048) {
+					t.Fatalf("drag preview = %v, want %v", state.Draft(), day2048)
+				}
+
+				// Dynamically block M+2048 while holding pointer; Resolve crosses 2048 -> 2049.
+				block2048.Set(true)
+				tt.Frame()
+				if !sameDay(state.Draft(), day2049) {
+					t.Fatalf("reclamped drag preview = %v, want %v", state.Draft(), day2049)
+				}
+
+				if escape {
+					tt.Key(0, ui.KeyEscape)
+					tt.Frame()
+					if !sameDay(state.Draft(), day2046) {
+						t.Fatalf("Escape rollback = %v, want %v", state.Draft(), day2046)
+					}
+					tt.Release(ui.Point{X: pt.X, Y: pt.Y - 84})
+					tt.Frame()
+					return
+				}
+
+				// Continue dragging +2 rows to M+2050, pause to drop velocity, then release.
+				endPt := ui.Point{X: pt.X, Y: pt.Y - 168}
+				tt.MoveTo(endPt)
+				tt.Frame()
+				if !sameDay(state.Draft(), day2050) {
+					t.Fatalf("continued drag preview = %v, want %v", state.Draft(), day2050)
+				}
+				tt.Advance(250 * time.Millisecond)
+				tt.Release(endPt)
+				tt.Advance(time.Second)
+				if !sameDay(state.Draft(), day2050) {
+					t.Fatalf("released draft = %v, want %v", state.Draft(), day2050)
+				}
+			})
+		}
+	}
+}
+
+func TestDateReelDynamicAccentSwitchToTransparentLightDarkRepaintsFocusedDrum(t *testing.T) {
+	initial := time.Date(2026, time.May, 10, 14, 0, 0, 0, time.UTC)
+
+	// Reference: focused Hour drum with unset Accent in light mode.
+	refVal := ui.NewSignal(initial)
+	var refState calendar.DateReelState
+	refTT := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(16)).Children(func() {
+			calendar.DateReel(&refState, refVal, calendar.DateReelOptions{
+				Label:  prop.Str("Time"),
+				Layout: calendar.DateReelTime,
+				Clock:  calendar.DateReelClock24,
+				Today:  func() time.Time { return initial },
+			})
+		})
+	}, testkit.WithSize(460, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	refTT.SetLocale("en")
+	refTT.Frame()
+	refTT.Key(0, ui.KeyTab)
+	refTT.Frame()
+	refHour := captureRectPixels(t, refTT, refTT.MustAccessByRole(ui.RoleStepper, "Hour").Bounds)
+
+	// Dynamic instance: switch only Accent from opaque black s.RGB(0,0,0) to an
+	// adaptive LightDark color whose raw RGBA is also (0,0,0,255) but resolves
+	// transparent in light mode.
+	accentSig := ui.NewSignal(s.RGB(0, 0, 0))
+	dynVal := ui.NewSignal(initial)
+	var dynState calendar.DateReelState
+	dynTT := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(16)).Children(func() {
+			calendar.DateReel(&dynState, dynVal, calendar.DateReelOptions{
+				Label:  prop.Str("Time"),
+				Layout: calendar.DateReelTime,
+				Clock:  calendar.DateReelClock24,
+				Today:  func() time.Time { return initial },
+				Accent: accentSig.Get,
+			})
+		})
+	}, testkit.WithSize(460, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	dynTT.SetLocale("en")
+	dynTT.Frame()
+	dynTT.Key(0, ui.KeyTab)
+	dynTT.Frame()
+	hourBounds := dynTT.MustAccessByRole(ui.RoleStepper, "Hour").Bounds
+	beforeHour := captureRectPixels(t, dynTT, hourBounds)
+	if bytes.Equal(beforeHour, refHour) {
+		t.Fatal("opaque black Accent should initially differ from default Selection.Mark focus ink")
+	}
+
+	accentSig.Set(s.LightDark(s.Transparent, s.RGB(255, 255, 255)))
+	dynTT.Frame()
+	afterHour := captureRectPixels(t, dynTT, hourBounds)
+	if !bytes.Equal(refHour, afterHour) {
+		t.Fatal("switching Accent from s.RGB(0,0,0) to s.LightDark(s.Transparent, white) did not repaint focused drum to Selection.Mark")
 	}
 }
