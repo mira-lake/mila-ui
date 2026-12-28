@@ -61,6 +61,22 @@ func ComposerFocus(tok *theme.Tokens) FocusPlan {
 	return FocusPlan{NativeRing: !tok.Traits.StrokeElevation}
 }
 
+// RingPlan places a native focus ring.
+type RingPlan struct {
+	NativeRing bool
+	Offset     float32
+}
+
+// FilterFocus insets the native ring inside an inline filter. A perimeter
+// stroke supplies focus instead and keeps the toolbar's outer offset, which
+// still reserves room when focus scrolls the button into view.
+func FilterFocus(tok *theme.Tokens) RingPlan {
+	if tok.Traits.StrokeElevation {
+		return RingPlan{Offset: 1}
+	}
+	return RingPlan{NativeRing: true, Offset: -3}
+}
+
 // NavRest returns the background of an idle, unselected destination.
 func NavRest(tok *theme.Tokens) s.Color {
 	if tok.Traits.FlatRestingSurfaces {

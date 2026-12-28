@@ -68,7 +68,8 @@ func configureFilterFocusRing(tok *theme.Tokens, elem ui.Element) {
 	if !elem.Valid() {
 		return
 	}
-	elem.FocusRingColor(tok.Focus.Ring).FocusRingOffset(-3).FocusRing(themerecipe.ComposerFocus(tok).NativeRing)
+	ring := themerecipe.FilterFocus(tok)
+	elem.FocusRingColor(tok.Focus.Ring).FocusRingOffset(ring.Offset).FocusRing(ring.NativeRing)
 }
 
 func attachFilterPainters(

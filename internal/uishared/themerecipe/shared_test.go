@@ -172,3 +172,22 @@ func TestDiffGutterWashes(t *testing.T) {
 		}
 	}
 }
+
+// A perimeter stroke must keep the toolbar's outer offset so focus scrolling
+// still leaves room for the hand-drawn ring.
+func TestFilterFocusOffset(t *testing.T) {
+	for _, stroke := range []bool{false, true} {
+		tok := *theme.Resolve(theme.AppearanceDark, false)
+		tok.Traits.StrokeElevation = stroke
+		ring := themerecipe.FilterFocus(&tok)
+		if stroke {
+			if ring.NativeRing || ring.Offset != 1 {
+				t.Fatalf("stroke ring = %+v, want hand-drawn ring with outer offset 1", ring)
+			}
+			continue
+		}
+		if !ring.NativeRing || ring.Offset != -3 {
+			t.Fatalf("native ring = %+v, want inset native ring", ring)
+		}
+	}
+}
