@@ -58,6 +58,17 @@ func FormatHunkCounter(displayCurrent, count int) string {
 	return string(b)
 }
 
+// HunkSideBand projects a connector hunk in one pane. An empty range
+// anchors actions at the insertion point on that side.
+func HunkSideBand(side Side, h Hunk, lineTop func(Side, int) float64) (top, bottom float64, ok bool) {
+	start, end := h.lines(side)
+	if lineTop == nil || start < 0 || end < start {
+		return 0, 0, false
+	}
+	top, bottom = lineTop(side, start), lineTop(side, end)
+	return top, bottom, kernelbase.IsFinite64(top) && kernelbase.IsFinite64(bottom) && bottom >= top
+}
+
 // HunkVerticalBand returns the vertical extent of h in content DIPs across
 // split and unified layouts, covering deletions, insertions and modifications.
 func HunkVerticalBand(layout Layout, h Hunk, lineTop func(Side, int) float64) (top, bottom float64, ok bool) {

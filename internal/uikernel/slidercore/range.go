@@ -229,16 +229,19 @@ func (d *RangeDrag) Update(in RangeDragInput) RangeDragResult {
 	if d.overlapGrab {
 		// Measure displacement in the current coordinate system, even if
 		// direction or track width changed while the thumbs were touching.
-		df := float64(in.DragDX) / (float64(in.Width) - 2*float64(in.Inset))
+		pixels := float64(in.Width) - 2*float64(in.Inset)
+		var df float64
+		if pixels > 0 && IsFinite64(pixels) && IsFinite32(in.DragDX) {
+			df = float64(in.DragDX) / pixels
+		}
 		if in.RTL {
 			df = -df
 		}
-		if !IsFinite64(df) {
-			df = 0
-		}
+
 		span := maxVal - minVal
 		if math.IsInf(span, 0) {
-			xVal = d.startValue + df*(maxVal*0.5-minVal*0.5)*2
+			delta := df * (maxVal*0.5 - minVal*0.5)
+			xVal = d.startValue + delta + delta
 		} else {
 			xVal = d.startValue + df*span
 		}

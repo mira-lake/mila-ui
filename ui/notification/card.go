@@ -429,19 +429,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			if clock != nil || parts.Action != "" {
 				b := parts.ActionButton()
 				if clock != nil {
-					var pressed uint64
-					mount.ObserveInput(b, func(ev ui.InputEvent) {
-						keyPress := ev.Kind == ui.InputKeyDown && !ev.Repeat && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter)
-						if ev.Kind == ui.InputPointerDown || keyPress {
-							pressed = clock.gen
-						}
-					})
-					b.OnClick(func() {
-						gen := pressed
-						pressed = 0
-						if vp.unmounted || !clock.active || clock.cardSeq != cardSeq || (gen != 0 && gen != clock.gen) {
-							return
-						}
+					bindManagedNoticeButton(c, vp, b, clock, cardSeq, func() {
 						fn := clockNoticePeek(clock).OnAction
 						parts.Dismiss()
 						if fn != nil {
@@ -494,7 +482,9 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		})
 
 		cb := parts.CloseButton()
-		if clock == nil {
+		if clock != nil {
+			bindManagedNoticeButton(c, vp, cb, clock, cardSeq, parts.Dismiss)
+		} else {
 			cb.OnClick(func() {
 				dismissNative()
 			})
@@ -607,6 +597,93 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	}
 
 	return root
+}
+
+func bindManagedNoticeButton(c *ui.Context, vp *viewportController, btn ui.Element, clock *notificationClock, cardSeq uint64, onActivate func()) {
+	var (
+		pointerGen       uint64
+		pointerSeq       uint64
+		pointerReleasing bool
+		spaceGen         uint64
+		spaceSeq         uint64
+		spaceReleasing   bool
+	)
+	btn.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Button != 0 && ev.Kind != ui.PointerCancel {
+			return
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			pointerGen = clock.gen
+			pointerReleasing = false
+			pointerSeq++
+		case ui.PointerCancel:
+			pointerGen = 0
+			pointerReleasing = false
+			pointerSeq++
+		case ui.PointerRelease:
+			if pointerGen == 0 {
+				return
+			}
+			pointerReleasing = true
+			pointerSeq++
+			seq := pointerSeq
+			c.Post(func() {
+				if pointerSeq == seq {
+					pointerGen = 0
+					pointerReleasing = false
+				}
+			})
+		}
+	})
+	mount.ObserveInput(btn, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputKeyDown:
+			if !ev.Repeat && ev.Key == ui.KeySpace {
+				spaceGen = clock.gen
+				spaceReleasing = false
+				spaceSeq++
+			}
+		case ui.InputKeyUp:
+			if ev.Key == ui.KeySpace && spaceGen != 0 {
+				spaceReleasing = true
+				spaceSeq++
+				seq := spaceSeq
+				c.Post(func() {
+					if spaceSeq == seq {
+						spaceGen = 0
+						spaceReleasing = false
+					}
+				})
+			}
+		}
+	})
+	readers.WatchBool(btn.Focused, func(focused, _ bool) {
+		if !focused {
+			spaceGen = 0
+			spaceReleasing = false
+			spaceSeq++
+		}
+	})
+	btn.OnClick(func() {
+		var gen uint64
+		switch {
+		case spaceReleasing:
+			gen = spaceGen
+			spaceGen = 0
+			spaceReleasing = false
+			spaceSeq++
+		case pointerReleasing:
+			gen = pointerGen
+			pointerGen = 0
+			pointerReleasing = false
+			pointerSeq++
+		}
+		if vp.unmounted || !clock.active || clock.cardSeq != cardSeq || (gen != 0 && gen != clock.gen) {
+			return
+		}
+		onActivate()
+	})
 }
 
 func holdMarginAttr(vp *viewportController, cardSeq uint64, holdSpace *ui.Animated) s.Attr {

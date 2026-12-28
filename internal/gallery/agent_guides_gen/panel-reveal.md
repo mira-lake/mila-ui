@@ -28,6 +28,7 @@ Collapsible edge-panel reveal animation (`motion.PanelReveal`) supporting flex p
 
 ## Key Contracts & Pitfalls
 
+- If `open` reads a pending `ui.Async`, its first resolved value sets the initial panel position without an entrance animation.
 - Initial mounts settle immediately at the requested `open` state (even `open: true`) with `Active: false` and zero entrance animation; passing `body == nil` is safe.
 - Specify `PanelRevealOptions.Size` in DIPs whenever `body` uses `Fill` or must animate smoothly on its first cold open from a closed initial state (`Size <= 0` measures `body`'s intrinsic extent; in push mode, a cold open from closed settles immediately once to harvest the measurement).
 - In `PanelRevealPush` mode, place left/right panels in a horizontal `ui.Row` (`Gap(0)`, `Align(Stretch)`) and top/bottom panels in a vertical `ui.Column` (`Gap(0)`, `Align(Stretch)`).

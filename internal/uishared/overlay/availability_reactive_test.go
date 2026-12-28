@@ -244,3 +244,39 @@ func TestFrameQueueIsolatedAcrossWindows(t *testing.T) {
 		t.Fatal("closing one window detached the other's hook")
 	}
 }
+
+func TestFrameQueueFirstOwnerGoneBeforeRender(t *testing.T) {
+	ui.TakeTurn(t)
+	calls := 0
+	ui.Render(func() {
+		lead := ui.NewSignal(true)
+		ui.Show(lead, func() { AfterLayout(ui.Current(), func() { t.Error("retired callback") }) })
+		AfterLayout(ui.Current(), func() { calls++ })
+		lead.Set(false)
+		ui.Flush()
+	}, 80, 80, 1)
+	if calls != 1 {
+		t.Fatalf("surviving callbacks = %d", calls)
+	}
+}
+
+func TestAfterLayoutNilArguments(t *testing.T) {
+	ui.TakeTurn(t)
+	tt := ui.NewTester(func() { AfterLayout(nil, func() { t.Error("missing context") }); AfterLayout(ui.Current(), nil) }, 80, 80)
+	tt.Close()
+}
+
+func TestFrameQueueSiblingRemoval(t *testing.T) {
+	ui.TakeTurn(t)
+	visible := ui.NewSignal(true)
+	calls := 0
+	tt := ui.NewTester(func() {
+		afterLayout(ui.Current(), false, func() { visible.Set(false); ui.Flush() })
+		ui.Show(visible, func() { afterLayout(ui.Current(), false, func() { t.Error("removed task ran") }) })
+		afterLayout(ui.Current(), false, func() { calls++ })
+	}, 80, 80)
+	defer tt.Close()
+	if calls == 0 {
+		t.Error("lost last task")
+	}
+}

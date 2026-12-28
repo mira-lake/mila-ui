@@ -112,7 +112,11 @@ func attachGuardedBackdropClick(
 }
 
 func (t *textPanelHooks) confirm(st *State, generation, epoch uint64, text func() string) {
-	source := *t.source.Peek()
+	current := t.source.Peek()
+	if current == nil {
+		return
+	}
+	source := *current
 	st.syncSource(source)
 	if !st.core.MatchesSession(generation, epoch) || readers.PeekBool(t.opts.Busy) {
 		return

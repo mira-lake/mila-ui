@@ -2,7 +2,12 @@ package meter_test
 
 import (
 	"math"
+	"runtime"
+	"strings"
 	"testing"
+	"time"
+	"unsafe"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -255,4 +260,35 @@ func TestCompositionTransparentPartUsesPalette(t *testing.T) {
 		b := track.Bounds()
 		testkit.AssertMeterPixel(t, h.Tester, string(mode), "CompositionTrack", int(b.X+b.W*.2), int(b.Y+b.H/2), want)
 	}
+}
+
+func TestCompositionTrackReleasesReplacedLegendText(t *testing.T) {
+	makeInitial := func() ([]meter.CompositionPart, weak.Pointer[byte]) {
+		backing := strings.Repeat("legend-payload-", 4096)
+		slice := backing[:12]
+		return []meter.CompositionPart{
+			{Text: slice, Amount: 50, Color: s.RGB(40, 120, 200)},
+		}, weak.Make(unsafe.StringData(backing))
+	}
+	initParts, weakBacking := makeInitial()
+	partsSig := ui.NewSignalFunc(initParts, nil)
+	initParts = nil
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			meter.CompositionTrack(100.0, partsSig, meter.CompositionOptions{Fallback: prop.Str("Invalid")})
+		})
+	}, testkit.WithSize(340, 80), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+
+	// Replace with geometrically identical part carrying a short independent Text.
+	partsSig.Set([]meter.CompositionPart{
+		{Text: strings.Clone("short"), Amount: 50, Color: s.RGB(40, 120, 200)},
+	})
+	h.Frame()
+
+	testkit.WaitUntil(t, nil, 500*time.Millisecond, func() bool {
+		runtime.GC()
+		return weakBacking.Value() == nil
+	})
 }

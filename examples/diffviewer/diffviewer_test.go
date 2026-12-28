@@ -123,12 +123,48 @@ func TestDiffViewer08Through12Smoke(t *testing.T) {
 		defer tt.Close()
 		tt.SetLocale("en")
 
-		if err := tt.Click("Comment draft"); err != nil {
+		if err := tt.Click("Comment draft · New line 11"); err != nil {
 			t.Fatalf("click Comment draft: %v", err)
 		}
 		tt.Type("Looks good")
 		if got := model.Drafts["1:10"].Peek(); got != "Looks good" {
 			t.Fatalf("draft = %q, want Looks good", got)
+		}
+		if err := tt.Click("Unified view"); err != nil {
+			t.Fatal(err)
+		}
+		row, ok := tt.AccessByRole(ui.RoleDeletion, "\t\tTimeout: 10,")
+		if !ok || model.Comparison.OnGutterButton != nil {
+			t.Fatal("expected a selectable deletion without a new-side gutter action")
+		}
+		point := ui.Point{X: row.Bounds.X - 14, Y: row.Bounds.Center().Y}
+		tt.ClickAt(point)
+		for range 2 {
+			if err := tt.Click("Line numbers"); err != nil {
+				t.Fatal(err)
+			}
+			if _, selected := model.Comparison.SelectedLines(); selected {
+				t.Fatal("a hidden line number retained a comment target")
+			}
+		}
+		tt.ClickAt(point)
+		if err := tt.Click("Comment · Old line 11"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !tt.Focused("Comment draft · Old line 11") {
+			t.Fatal("the old line draft did not take focus")
+		}
+		tt.Type("Why 10?")
+		if len(model.Drafts) != 2 || model.Drafts["0:10"].Peek() != "Why 10?" || model.Drafts["1:10"].Peek() != "Looks good" {
+			t.Fatal("comments on the two sides of line 11 must stay independent")
+		}
+		if err := tt.Click("Unified view"); err != nil {
+			t.Fatal(err)
+		}
+		if model.Comparison.OnGutterButton == nil || !tt.HasExactText("Old line 11 · Local draft") ||
+			!tt.HasExactText("New line 11 · Local draft") {
+			t.Fatal("split view lost its gutter action or side-specific headings")
 		}
 	})
 
@@ -211,6 +247,144 @@ func TestDiffViewer08Through12Smoke(t *testing.T) {
 		tt.SetLocale("en")
 		if _, ok := tt.AccessByRole(ui.RoleTextField, "New text"); !ok {
 			t.Fatal("missing DiffViewer-12 viewer")
+		}
+	})
+}
+
+func TestDiffViewerCommentTargets(t *testing.T) {
+	setup := func(t *testing.T) (*ui.Tester, *diffviewerexamples.AnnotationModel) {
+		ui.TakeTurn(t)
+		model := diffviewerexamples.NewAnnotationModel(oldConfig, newConfig)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		tt := ui.NewTester(func() {
+			theme.AdoptAppearance(app)
+			diffviewerexamples.DiffViewer09(model)
+		}, 960, 640)
+		t.Cleanup(tt.Close)
+		tt.SetLocale("en")
+		return tt, model
+	}
+	click := func(t *testing.T, tt *ui.Tester, label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	selectOld := func(t *testing.T, tt *ui.Tester) {
+		t.Helper()
+		row, ok := tt.AccessByRole(ui.RoleDeletion, "\t\tTimeout: 10,")
+		if !ok || row.Offscreen {
+			t.Fatal("missing deletion")
+		}
+		tt.ClickAt(ui.Point{X: row.Bounds.X - 14, Y: row.Bounds.Center().Y})
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Comment · Old line 11"); !ok {
+			t.Fatal("expected a comment action for the deletion")
+		}
+	}
+	t.Run("hidden gutter", func(t *testing.T) {
+		tt, model := setup(t)
+		click(t, tt, "Line numbers")
+		for range 2 {
+			side, ok := tt.AccessByRole(ui.RoleTextField, "Old text")
+			if !ok {
+				t.Fatal("missing split pane")
+			}
+			tt.MoveTo(ui.Point{X: side.Bounds.X + 8, Y: side.Bounds.Y + float32(model.Comparison.LineTop(editor.DiffOld, 10)) + 8})
+			if _, found := tt.AccessByRole(ui.RoleButton, "Comment · Old line 11"); found || model.Comparison.OnGutterButton != nil {
+				t.Fatal("hidden gutter still offers a comment")
+			}
+			click(t, tt, "Unified view")
+			click(t, tt, "Unified view")
+		}
+		click(t, tt, "Line numbers")
+		row, ok := tt.AccessByRole(ui.RoleDeletion, "\t\tTimeout: 10,")
+		if !ok || row.Offscreen {
+			t.Fatal("missing deletion after restoring line numbers")
+		}
+		tt.MoveTo(ui.Point{X: row.Bounds.X - 14, Y: row.Bounds.Center().Y})
+		click(t, tt, "Comment · Old line 11")
+		if !tt.Focused("Comment draft · Old line 11") {
+			t.Fatal("restoring the line numbers did not restore the gutter button")
+		}
+	})
+	t.Run("line numbers change without pointer or key input", func(t *testing.T) {
+		tt, model := setup(t)
+		v := model.Comparison
+		setHidden := func(hidden bool) {
+			v.NoLineNumbers = hidden
+			model.Revision.Set(model.Revision.Peek() + 1)
+			tt.Frame()
+			tt.Frame()
+		}
+		setHidden(true)
+		if v.OnGutterButton != nil {
+			t.Fatal("hidden line numbers left the gutter action enabled")
+		}
+		setHidden(false)
+		if v.OnGutterButton == nil {
+			t.Fatal("showing numbers did not restore the split gutter")
+		}
+		click(t, tt, "Unified view")
+		selectOld(t, tt)
+		setHidden(true)
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Comment · Old line 11"); ok {
+			t.Fatal("the hidden selection still offers a comment")
+		}
+	})
+	t.Run("scroll away", func(t *testing.T) {
+		tt, model := setup(t)
+		v := model.Comparison
+		v.Old = editor.NewBuffer(oldConfig + strings.Repeat("// another line\n", 100))
+		v.New = editor.NewBuffer(newConfig + strings.Repeat("// another line\n", 100))
+		v.ExpandAll()
+		model.Revision.Set(1)
+		tt.Frame()
+		click(t, tt, "Unified view")
+		selectOld(t, tt)
+		view, ok := tt.AccessByRole(ui.RoleTextField, "New text")
+		if !ok {
+			t.Fatal("missing unified pane")
+		}
+		tt.Scroll(view.Bounds.Center(), 0, 1000)
+		if v.ScrollY() <= v.LineTop(editor.DiffOld, 10) {
+			t.Fatal("the selected line did not scroll out of view")
+		}
+		click(t, tt, "Comment · Old line 11")
+		field, ok := tt.AccessByRole(ui.RoleTextField, "Comment draft · Old line 11")
+		if !ok || field.Offscreen || !field.Focused || model.OpeningDraft != nil {
+			t.Fatalf("new comment at scroll %v not ready for input", v.ScrollY())
+		}
+		tt.Type("Why 10?")
+		if model.Drafts["0:10"].Peek() != "Why 10?" {
+			t.Fatal("input did not reach the requested draft")
+		}
+	})
+	t.Run("old line before a large insertion", func(t *testing.T) {
+		tt, model := setup(t)
+		v := model.Comparison
+		v.New = editor.NewBuffer(strings.Replace(newConfig, "Timeout: 30,", "Timeout: 30,\n"+strings.Repeat("// a new line\n", 40), 1))
+		v.ExpandAll()
+		model.Revision.Set(1)
+		tt.Frame()
+		click(t, tt, "Unified view")
+		selectOld(t, tt)
+		before := v.ScrollY()
+		click(t, tt, "Comment · Old line 11")
+		if !tt.Focused("Comment draft · Old line 11") || v.ScrollY() != before {
+			t.Fatalf("opening a visible draft scrolled into the replacement from %v to %v", before, v.ScrollY())
+		}
+	})
+	t.Run("replacement buffers", func(t *testing.T) {
+		tt, model := setup(t)
+		click(t, tt, "Unified view")
+		selectOld(t, tt)
+		model.Comparison.Old = editor.NewBuffer(oldConfig)
+		model.Comparison.New = editor.NewBuffer(newConfig)
+		model.Revision.Set(1)
+		tt.Frame()
+		if _, found := tt.AccessByRole(ui.RoleButton, "Comment · Old line 11"); found {
+			t.Fatal("the previous document's command is still visible")
 		}
 	})
 }

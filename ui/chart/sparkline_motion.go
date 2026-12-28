@@ -64,3 +64,8 @@ func (m *sparklinePaint) trimPaintBuffers() {
 		m.peakPoints = n
 	}
 }
+
+func (m *sparklinePaint) stopMotion() {
+	m.core.StopMotion()
+	m.trimPaintBuffers()
+}

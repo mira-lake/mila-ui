@@ -1,6 +1,7 @@
 package notification_test
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"testing"
@@ -1296,5 +1297,58 @@ func TestExpandedStackRehoverMidCollapseFreezesPositionAndProtectsHitArea(t *tes
 					r2Before.Y, r3Final.Y, h.Animating(), h.FrameRequested())
 			}
 		})
+	}
+}
+
+func TestExpandedStackHoveredRotationBoundsWhitespace(t *testing.T) {
+	var state notification.State
+	h := testkit.New(t, func() {
+		notification.Viewport(&state, notification.ViewportOptions{
+			Stack:     notification.StackExpanded,
+			Placement: notification.TopEnd,
+		})
+	}, testkit.WithSize(720, 520), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+
+	state.Show(notification.Notice{ID: "a", Title: "Card A", Duration: -1})
+	state.Show(notification.Notice{ID: "b", Title: "Card B", Duration: -1})
+	state.Show(notification.Notice{ID: "c", Title: "Card C", Duration: -1})
+	h.Frame()
+
+	rA := cardBoundsByTitle(t, h, "Card A")
+	rB := cardBoundsByTitle(t, h, "Card B")
+	slotStep := rB.Y - rA.Y
+
+	// Keep pointer continuously hovered over Card A across 12 rounds of middle-card churn.
+	h.MoveTo(rA.Center())
+	h.Frame()
+
+	middleID := "b"
+	tailID := "c"
+	tailTitle := "Card C"
+	for round := range 12 {
+		state.Dismiss(middleID)
+		newID := fmt.Sprintf("rot-%d", round)
+		newTitle := fmt.Sprintf("Card %d", round)
+		state.Show(notification.Notice{ID: newID, Title: newTitle, Duration: -1})
+		h.Frame()
+
+		middleID, tailID, tailTitle = tailID, newID, newTitle
+	}
+
+	rTail, ok := h.AccessByRole(ui.RoleStatus, tailTitle)
+	if !ok || rTail.Offscreen {
+		t.Fatalf("after 12 hovered rotation rounds, tail card %q was pushed offscreen: ok=%v offscreen=%v bounds=%+v",
+			tailTitle, ok, rTail.Offscreen, rTail.Bounds)
+	}
+	rMidTitle := "Card 10"
+	rMid, ok := h.AccessByRole(ui.RoleStatus, rMidTitle)
+	if !ok || rMid.Offscreen {
+		t.Fatalf("after 12 hovered rotation rounds, middle card %q was pushed offscreen: ok=%v offscreen=%v bounds=%+v",
+			rMidTitle, ok, rMid.Offscreen, rMid.Bounds)
+	}
+	gapBelowA := rMid.Bounds.Y - (rA.Y + rA.H)
+	if gapBelowA > slotStep+12+1 {
+		t.Fatalf("hovered rotation accumulated unbounded whitespace below A: gap=%.1f, slotStep=%.1f", gapBelowA, slotStep)
 	}
 }

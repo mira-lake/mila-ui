@@ -835,6 +835,26 @@ func TestPopupFractionalAnchor(t *testing.T) {
 	}
 }
 
+func TestSubmenuPathUsesItsOwnSurface(t *testing.T) {
+	p := sampleHoldPalette(false, false, true)
+	surface := testRGB(70, 90, 110, 140)
+	st := ResolveItemStyle(&p.ItemStylePalette, false, false, false, false)
+	v := ResolveEntryVisuals(&p.EntryVisualPalette, st, EntryVisualInput{
+		PathSurface: surface, Active: true, HasHighlight: true, HighlightBg: rgbaWhite,
+	})
+	if !v.SetBackground || v.Fill != surface || v.Cutout != rgbaComposite(surface, p.SurfaceOverlay) || v.Foreground != p.StatusInfoText {
+		t.Fatalf("path surface, badge cutout or active text lost: %+v", v)
+	}
+	for _, in := range []EntryVisualInput{{Selected: true}, {Highlighted: true}, {Pressed: true}, {Disabled: true}} {
+		st := ResolveItemStyle(&p.ItemStylePalette, in.Selected, in.Highlighted, in.Pressed, in.Disabled)
+		want := ResolveEntryVisuals(&p.EntryVisualPalette, st, in)
+		in.PathSurface = surface
+		if got := ResolveEntryVisuals(&p.EntryVisualPalette, st, in); got != want {
+			t.Errorf("path displaced row state %+v", in)
+		}
+	}
+}
+
 func TestHighlightContrast(t *testing.T) {
 	p := sampleHoldPalette(false, false, true)
 	p.SurfaceOverlay = testRGB(255, 255, 255, 214)

@@ -269,8 +269,9 @@ func (v *documentView) mount(reading st.Attr) {
 	})
 
 	disabled := paintutil.EffectiveDisabled(v.root)
-	v.anchor = v.prose(reading).anchor
-	target := v.anchor
+	prose := v.prose(reading)
+	v.anchor = prose.anchor
+	target := prose.selection
 	if v.Embedded {
 		target = v.scope
 	}
@@ -316,7 +317,7 @@ func (v *documentView) mount(reading st.Attr) {
 		}
 		// A newly selected run acquires geometry at the next layout. A formerly
 		// visible anchor going offscreen can be retired immediately.
-		if v.anchor.Valid() && v.scope.Valid() && v.anchor.LayoutBounds().H > 0 && v.scope.LayoutBounds().H > 0 {
+		if target.Valid() && v.scope.Valid() && target.LayoutBounds().H > 0 && v.scope.LayoutBounds().H > 0 {
 			retireCheck.Stop()
 			v.retire()
 			return

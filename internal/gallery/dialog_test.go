@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"strings"
 	"testing"
 	"time"
 
@@ -226,7 +227,7 @@ func TestDialogSettingsUpdateSourceAndPreview(t *testing.T) {
 	}
 	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
 	panel, _ = tt.AccessByRole(ui.RoleDialog, dialogCopy("zh-Hans", "Heading2"))
-	submit, ok := tt.AccessByRole(ui.RoleButton, dialogCopy("zh-Hans", "Submit"))
+	submit, ok := tt.AccessByRole(ui.RoleButton, dialogCopy("zh-Hans", "Submitting"))
 	if panel.Bounds.W != 640 || !ok || !submit.Busy || !submit.Disabled {
 		t.Fatal("form preview ignored settings")
 	}
@@ -540,7 +541,7 @@ func TestDialog03EmptySubmitCancelReopenKeepsValidation(t *testing.T) {
 			}, 960, 680)
 			tt.SetLocale(lang)
 
-			if _, ok := tt.AccessByRole(ui.RoleStatus, dialogCopy(lang, "Receipt")); ok {
+			if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
 				t.Fatal("Dialog-03 should not mount receipt status node before confirmation")
 			}
 
@@ -561,4 +562,184 @@ func TestDialog03EmptySubmitCancelReopenKeepsValidation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDialog03DraftAndReceipt(t *testing.T) {
+	d := &dialogDemo{}
+	tt := newGalleryTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			renderDialog(2, d, false)
+		})
+	}, 960, 680)
+	tt.SetLocale("zh-Hans")
+	open := dialogCopy("zh-Hans", "Open")
+	cancel := dialogCopy("zh-Hans", "Cancel")
+	before, ok := tt.AccessByRole(ui.RoleButton, open)
+	if !ok {
+		t.Fatal("missing form trigger")
+	}
+	check := func(lang, submitted, draft string) {
+		t.Helper()
+		trigger, ok := tt.AccessByRole(ui.RoleButton, dialogCopy(lang, "Open"))
+		if !ok || trigger.Bounds.Y != before.Bounds.Y {
+			t.Errorf("trigger moved from %v to %v", before.Bounds, trigger.Bounds)
+		}
+		if submitted != "" {
+			want := galleryText(lang, "dialogFormReceipt", map[string]any{"value": submitted})
+			if _, ok := tt.AccessByRole(ui.RoleStatus, want); !ok {
+				t.Errorf("missing receipt %q", want)
+			}
+		} else if d.Confirmed.Peek() {
+			t.Error("dismissal submitted the draft")
+		}
+		hint := dialogCopy(lang, "FormHint")
+		if draft != submitted {
+			hint = galleryText(lang, "dialogFormDraft", map[string]any{"value": draft})
+			if draft == "" {
+				hint = dialogCopy(lang, "FormEmpty")
+			}
+		}
+		if !tt.HasExactText(hint) || d.Value.Peek() != draft {
+			t.Errorf("want hint %q and draft %q, got draft %q", hint, draft, d.Value.Peek())
+		}
+	}
+
+	mustClick(t, tt, open)
+	tt.Type("两人")
+	tt.Key(0, ui.KeyEscape)
+	check("zh-Hans", "", "两人")
+	mustClick(t, tt, open)
+	tt.Key(0, ui.KeyEnter)
+	check("zh-Hans", "两人", "两人")
+	mustClick(t, tt, open)
+	d.Value.Set("三人")
+	tt.Frame()
+	mustClick(t, tt, cancel)
+	check("zh-Hans", "两人", "三人")
+	tt.SetLocale("en")
+	check("en", "两人", "三人")
+	tt.SetLocale("zh-Hans")
+	mustClick(t, tt, open)
+	d.Value.Set("两人")
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	check("zh-Hans", "两人", "两人")
+	mustClick(t, tt, open)
+	d.Value.Set("")
+	tt.Frame()
+	if tt.HasExactText(dialogCopy("zh-Hans", "Required")) {
+		t.Error("successful submission left the next edit in an attempted state")
+	}
+	tt.Key(0, ui.KeyEnter)
+	mustClick(t, tt, cancel)
+	check("zh-Hans", "两人", "")
+	mustClick(t, tt, open)
+	d.Value.Set(" 三人 ")
+	tt.Frame()
+	mustClick(t, tt, dialogCopy("zh-Hans", "Submit"))
+	check("zh-Hans", " 三人 ", " 三人 ")
+}
+
+func TestDialog03ValidationGeometry(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			d := &dialogDemo{}
+			d.init()
+			d.Width.Set("360")
+			tt := newGalleryTester(t, func() { renderDialog(2, d, false) }, 960, 680)
+			tt.SetLocale(lang)
+			tt.SetZoom(1.25)
+			mustClick(t, tt, dialogCopy(lang, "Open"))
+			field := dialogCopy(lang, "Field")
+			submit := dialogCopy(lang, "Submit")
+			before, ok := tt.AccessByRole(ui.RoleTextField, field)
+			action, found := tt.AccessByRole(ui.RoleButton, submit)
+			if !ok || !found || before.Description != dialogCopy(lang, "FieldHelp") {
+				t.Fatal("missing field, help or submit action")
+			}
+			tt.Type("   ")
+			tt.Key(0, ui.KeyEnter)
+			after, ok := tt.AccessByRole(ui.RoleTextField, field)
+			retry, found := tt.AccessByRole(ui.RoleButton, submit)
+			if !ok || !found || !after.Invalid || after.Description != dialogCopy(lang, "Required") {
+				t.Fatalf("blank submission did not replace help with the error: %q", after.Description)
+			}
+			if after.Bounds != before.Bounds || retry.Bounds != action.Bounds {
+				t.Fatalf("validation moved field %v -> %v or action %v -> %v", before.Bounds, after.Bounds, action.Bounds, retry.Bounds)
+			}
+			tt.Type("OK")
+			d.Busy.Set(true)
+			tt.Frame()
+			busy, ok := tt.AccessByRole(ui.RoleButton, dialogCopy(lang, "Submitting"))
+			if !ok || !busy.Busy || !busy.Disabled || busy.Bounds != action.Bounds {
+				t.Fatalf("busy action should stay disabled in place: %v -> %v", action.Bounds, busy.Bounds)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if d.Confirmed.Peek() || !d.Open.Peek() {
+				t.Fatal("busy form submitted")
+			}
+			d.Busy.Set(false)
+			tt.Frame()
+			if !tt.Focused(field) {
+				t.Fatal("leaving busy state did not restore field focus")
+			}
+		})
+	}
+}
+
+func TestDialog03LongReceiptAndCompactPreview(t *testing.T) {
+	var family dialogFamily
+	form, compact := &family.Forms[2], &family.Previews[2]
+	showCompact := ui.NewSignal(false)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(320), style.Height(300), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+			ui.DynamicOn(showCompact.Get, func(small bool) {
+				if small {
+					renderDialog(2, compact, true)
+				} else {
+					renderDialog(2, form, false)
+				}
+			})
+		})
+	}, 960, 680)
+	tt.SetLocale("en")
+	open := dialogCopy("en", "Open")
+	before, ok := tt.AccessByRole(ui.RoleButton, open)
+	if !ok {
+		t.Fatal("missing form trigger")
+	}
+	mustClick(t, tt, open)
+	value := strings.Repeat("例abc", 100)
+	tt.Type(value)
+	tt.Key(0, ui.KeyEnter)
+	mustClick(t, tt, open)
+	tt.Type("!")
+	tt.Key(0, ui.KeyEscape)
+	check := func() {
+		t.Helper()
+		for key, content := range map[string]string{"dialogFormReceipt": value, "dialogFormDraft": value + "!"} {
+			msg, ok := tt.AccessNamed(galleryText("en", key, map[string]any{"value": content}))
+			b := msg.UnclippedBounds
+			if !ok || b.X < 0 || b.X+b.W > 320 || b.H <= 0 || b.H > 30 {
+				t.Errorf("%s missing or out of bounds: %v", key, b)
+			}
+		}
+		trigger, ok := tt.AccessByRole(ui.RoleButton, open)
+		if !ok || trigger.Bounds != before.Bounds {
+			t.Errorf("long values moved trigger from %v to %v", before.Bounds, trigger.Bounds)
+		}
+	}
+	check()
+	showCompact.Set(true)
+	tt.Frame()
+	mustClick(t, tt, open)
+	tt.Type("other")
+	tt.Key(0, ui.KeyEnter)
+	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok || compact.Value.Peek() != "other" {
+		t.Fatal("compact preview shared the form value or displayed a receipt")
+	}
+	showCompact.Set(false)
+	tt.Frame()
+	check()
 }

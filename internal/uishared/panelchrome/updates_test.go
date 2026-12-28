@@ -1,8 +1,11 @@
 package panelchrome_test
 
 import (
+	"bytes"
+	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -130,5 +133,93 @@ func TestPromoteButtonOptionalTooltip(t *testing.T) {
 			}
 			internaltest.AssertClean(t, h)
 		})
+	}
+}
+
+func TestRefreshAndControlEditInOneEvent(t *testing.T) {
+	for _, order := range []string{"control first", "refresh first"} {
+		for _, external := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/host=%t", order, external), func(t *testing.T) {
+				ui.TakeTurn(t)
+				var p panelchrome.Updates
+				field := "initial"
+				var value *ui.Signal[string]
+				var flag bool
+				var selected *ui.Signal[bool]
+				changes := 0
+				tt := ui.NewTester(func() {
+					value = p.BindString(&field, func() { changes++ })
+					selected = p.BindBool(&flag)
+					edit := func() { value.Set("draft"); selected.Set(true) }
+					ui.Button("Update").OnClick(func() {
+						if order == "control first" {
+							edit()
+						}
+						if external {
+							field = "host"
+						}
+						p.Refresh()
+						if order == "refresh first" {
+							edit()
+						}
+					})
+				}, 160, 100)
+				defer tt.Close()
+				if err := tt.Click("Update"); err != nil {
+					t.Fatal(err)
+				}
+				want, n := "draft", 1
+				if external {
+					want, n = "host", 0
+				}
+				if value.Peek() != want || field != want || changes != n {
+					t.Errorf("signal=%q field=%q changes=%d, want %q and %d changes", value.Peek(), field, changes, want, n)
+				}
+				if !selected.Peek() || !flag {
+					t.Error("refresh discarded an unrelated boolean edit")
+				}
+				field = "next"
+				flag = false
+				p.Refresh()
+				tt.Frame()
+				if value.Peek() != "next" || selected.Peek() || changes != n {
+					t.Error("external refresh failed or triggered notification")
+				}
+				internaltest.AssertClean(t, tt)
+			})
+		}
+	}
+}
+
+func TestPromoteSheenUsesLocalDirection(t *testing.T) {
+	ui.TakeTurn(t)
+	var btn ui.Element
+	render := func(window, local ui.Direction, at time.Duration) []byte {
+		tt := ui.NewTesterWith(func() {
+			theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+			scope := ui.Box().Direction(local).Style(s.Size(48), s.Align(s.Center), s.Justify(s.Center))
+			scope.Children(func() {
+				btn = panelchrome.RenderPromoteTabIconButton("promote", func() string { return "Promote" }, nil, true, func() {})
+			})
+		}, 48, 48, ui.TesterOptions{Now: time.Unix(0, int64(at))})
+		defer tt.Close()
+		tt.SetDirection(window)
+		tt.Frame()
+		tt.Frame()
+		if btn.Bounds().W <= 0 {
+			t.Fatal("button not laid out")
+		}
+		internaltest.AssertClean(t, tt)
+		return tt.Image().Pix
+	}
+	for _, at := range []time.Duration{170 * time.Millisecond, 460 * time.Millisecond} {
+		ltr := render(ui.LeftToRight, ui.LeftToRight, at)
+		rtl := render(ui.RightToLeft, ui.RightToLeft, at)
+		if bytes.Equal(ltr, rtl) {
+			t.Fatal("test did not sample the moving highlight")
+		}
+		if !bytes.Equal(ltr, render(ui.RightToLeft, ui.LeftToRight, at)) || !bytes.Equal(rtl, render(ui.LeftToRight, ui.RightToLeft, at)) {
+			t.Errorf("highlight followed window at %v", at)
+		}
 	}
 }

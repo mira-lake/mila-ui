@@ -18,6 +18,8 @@ For native Gallery `-page` indices and entry slugs, see the [floating panel cata
 
 ## Ownership, adoption, and async helpers
 
+If the source getter reads a pending `ui.Async`, `TextPanel` waits for the first source before seeding the draft or accepting confirmation.
+
 Retain one `floatingpanel.State` at a stable address per panel per window. Do not copy the state after first use. Hiding the window pauses presentation and retains its draft. Disabling the host closes the panel. Keep `Panel` or `TextPanel` mounted even when closed so it can finish exit transitions, call `OnClose` and restore focus.
 
 In a multi-field `Panel`, the host validates the draft before calling `State.Dismiss()`. If a field needs correction, keep the panel open, show the message alongside the field and call `Focus()` on its mounted `ui.Element` so the user can type the correction immediately.

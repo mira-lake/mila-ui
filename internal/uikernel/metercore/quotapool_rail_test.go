@@ -263,3 +263,39 @@ func TestSampleArcCapsExcessiveSpan(t *testing.T) {
 		t.Fatalf("SampleArc with 100-turn span returned %d points, want bounded <= 97", len(pts))
 	}
 }
+
+func TestIndicatorZIndexDisabledGate(t *testing.T) {
+	for _, tc := range []struct {
+		name                                     string
+		hovered, focusVisible, pressed, selected bool
+		scale                                    float32
+	}{
+		{"hovered", true, false, false, false, 1.0},
+		{"focusVisible", false, true, false, false, 1.0},
+		{"pressed", false, false, true, false, 1.0},
+		{"selected_scaled", false, false, false, true, 1.15},
+	} {
+		if z := metercore.IndicatorZIndex(tc.hovered, tc.focusVisible, tc.pressed, tc.selected, true, tc.scale); z != 0 {
+			t.Errorf("disabled %s: IndicatorZIndex = %d, want 0", tc.name, z)
+		}
+	}
+}
+
+func TestProjectPoolIndicatorUnknownDashFontSize(t *testing.T) {
+	unk := metercore.ProjectPoolIndicator(metercore.PoolIndicatorInput{
+		PrimaryUnknown: true,
+		Size:           36,
+		CornerBadge:    true,
+	})
+	twoChar := metercore.ProjectPoolIndicator(metercore.PoolIndicatorInput{
+		Primary:     5,
+		Size:        36,
+		CornerBadge: true,
+	})
+	if unk.CenterText != "—" {
+		t.Fatalf("CenterText = %q, want em dash", unk.CenterText)
+	}
+	if unk.CenterFontSize != twoChar.CenterFontSize {
+		t.Fatalf("single-rune unknown CenterFontSize = %v, want %v (same as %q)", unk.CenterFontSize, twoChar.CenterFontSize, twoChar.CenterText)
+	}
+}

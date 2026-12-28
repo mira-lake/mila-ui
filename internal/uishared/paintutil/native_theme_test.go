@@ -2,6 +2,7 @@ package paintutil_test
 
 import (
 	"bytes"
+	"strconv"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -370,5 +371,53 @@ func TestObservedOverrideTracksPreferences(t *testing.T) {
 				t.Errorf("path %d: dark=%v high contrast=%v reduce transparency=%v", i, v.Native.Dark, v.HighContrast, v.ReduceTransparency)
 			}
 		}
+	}
+}
+
+func TestStampMenuHighlights(t *testing.T) {
+	a := ui.LightTheme()
+	a.MenuHighlight = a.Accent
+	a.MenuHighlightText = a.Text
+	before := paintutil.TokenStamp(theme.TokensPtrFor(a))
+	for _, text := range []bool{false, true} {
+		b := *a
+		if text {
+			b.MenuHighlightText = a.Accent
+		} else {
+			b.MenuHighlight = a.Text
+		}
+		if paintutil.TokenStamp(theme.TokensPtrFor(&b)) == before {
+			t.Errorf("menu highlight change ignored (text=%t)", text)
+		}
+	}
+}
+
+func nestedPair(depth int) s.Color {
+	a, b := s.Palette.Accent, s.Palette.Text
+	for range depth {
+		a, b = s.LightDark(a, b), s.LightDark(b, a)
+	}
+	return a
+}
+
+func TestStampStopsAtNativeResolutionLimit(t *testing.T) {
+	tok := theme.TokensFor(ui.LightTheme())
+	tok.Native.ScrollbarStyle.Thumb = nestedPair(12)
+	before := paintutil.TokenStamp(&tok)
+	tok.Native.ScrollbarStyle.Thumb = nestedPair(13)
+	if paintutil.TokenStamp(&tok) != before {
+		t.Error("stamp traversed unreachable color branches")
+	}
+}
+
+func BenchmarkNestedTokenStamp(b *testing.B) {
+	for _, depth := range []int{0, 10, 15, 20} {
+		b.Run(strconv.Itoa(depth), func(b *testing.B) {
+			tok := theme.TokensFor(ui.LightTheme())
+			tok.Native.ScrollbarStyle.Thumb = nestedPair(depth)
+			for b.Loop() {
+				paintutil.TokenStamp(&tok)
+			}
+		})
 	}
 }

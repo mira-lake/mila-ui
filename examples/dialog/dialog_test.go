@@ -61,6 +61,15 @@ func TestDialog03FormValidationAndSubmit(t *testing.T) {
 	}, 960, 640)
 	defer tt.Close()
 	tt.SetLocale("en")
+	triggerBounds := func() ui.Rect {
+		t.Helper()
+		trigger, ok := tt.AccessByRole(ui.RoleButton, "Open dialog")
+		if !ok || trigger.Bounds.W <= 0 || trigger.Bounds.W >= 480 {
+			t.Fatalf("expected a content-sized dialog trigger, got %v", trigger.Bounds)
+		}
+		return trigger.Bounds
+	}
+	initial := triggerBounds()
 
 	if err := tt.Click("Open dialog"); err != nil {
 		t.Fatalf("click Open dialog: %v", err)
@@ -73,6 +82,49 @@ func TestDialog03FormValidationAndSubmit(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if model.Open.Peek() || !model.Confirmed.Peek() || model.Value.Peek() != "Release checklist" {
 		t.Fatalf("Dialog-03 submit state: open=%v confirmed=%v value=%q", model.Open.Peek(), model.Confirmed.Peek(), model.Value.Peek())
+	}
+	if model.Attempted.Peek() || !tt.HasExactText("Last simulated submission: Release checklist") {
+		t.Fatal("a valid submission should replace the error and record the value")
+	}
+	if err := tt.Click("Open dialog"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Revised checklist")
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	if model.Value.Peek() != "Revised checklist" || !tt.HasExactText("Resume draft: Revised checklist") ||
+		!tt.HasExactText("Last simulated submission: Release checklist") {
+		t.Fatal("cancel should preserve the draft and the previous submission separately")
+	}
+	if err := tt.Click("Open dialog"); err != nil {
+		t.Fatal(err)
+	}
+	model.Busy.Set(true)
+	tt.Frame()
+	wait, ok := tt.AccessByRole(ui.RoleButton, "Submitting…")
+	if !ok || !wait.Disabled || !wait.Busy {
+		t.Fatal("expected a disabled submission in progress")
+	}
+	model.Busy.Set(false)
+	tt.Frame()
+	if err := tt.Click("Submit"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasExactText("Last simulated submission: Revised checklist") || tt.HasText("Resume draft") {
+		t.Fatal("resubmission should replace the receipt and clear the draft reminder")
+	}
+	if b := triggerBounds(); b != initial {
+		t.Fatalf("receipt moved trigger from %v to %v", initial, b)
+	}
+	if err := tt.Click("Open dialog"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type(" with detailed notes for every participant and a separate checklist for each release platform and architecture")
+	tt.Key(0, ui.KeyEscape)
+	if b := triggerBounds(); b != initial {
+		t.Fatalf("long draft moved trigger from %v to %v", initial, b)
 	}
 }
 

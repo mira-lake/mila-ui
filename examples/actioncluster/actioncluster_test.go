@@ -2,6 +2,7 @@ package actionclusterexamples_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -30,6 +31,8 @@ func TestActionClusterExamplesSmoke(t *testing.T) {
 		if !model.Open.Peek() {
 			t.Fatal("fan cluster did not open")
 		}
+		// Items accept presses only once revealed; let the fan finish expanding.
+		tt.Advance(time.Second)
 		if err := tt.Click("New file"); err != nil {
 			t.Fatalf("click New file: %v", err)
 		}

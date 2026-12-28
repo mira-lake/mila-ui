@@ -1,7 +1,9 @@
 package metercore
 
 import (
+	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +62,24 @@ func TestQuotaHalfEvenMatchesMeterLabel(t *testing.T) {
 		label := FormatCapacityBarLabel("", ratio, known, "", false)
 		if label != tc.label || p.ValueText != strings.Replace(tc.label, ".0%", "%", 1) {
 			t.Errorf("remaining %g: row %q and meter %q, want %q", tc.remaining, p.ValueText, label, tc.label)
+		}
+	}
+
+	// Verify all 1000 decimal half-tenth values (0.05..99.95) agree across both
+	// DisplayRemaining and DisplayUsed modes.
+	for i := range 1000 {
+		rem, err := strconv.ParseFloat(fmt.Sprintf("%d.%d5", i/10, i%10), 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, mode := range []DisplayMode{DisplayRemaining, DisplayUsed} {
+			p := ProjectWindow(WindowInput{Remaining: rem}, 0, 0, mode)
+			ratio, known := CapacityRatio(p.BarValue, 100, false)
+			label := FormatCapacityBarLabel("", ratio, known, "", false)
+			compact := strings.Replace(label, ".0%", "%", 1)
+			if p.ValueText != compact {
+				t.Fatalf("remaining=%v mode=%v: row %q mismatches meter label %q (barValue=%.17g)", rem, mode, p.ValueText, label, p.BarValue)
+			}
 		}
 	}
 }

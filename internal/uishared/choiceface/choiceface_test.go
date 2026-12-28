@@ -1632,3 +1632,32 @@ func BenchmarkCellPulsePersistentGrid(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestAsyncFaceInk(t *testing.T) {
+	for _, kind := range []string{"checkbox", "switch"} {
+		t.Run(kind, func(t *testing.T) {
+			ui.TakeTurn(t)
+			var src *ui.AsyncSource[s.Color]
+			tt := ui.NewTester(func() {
+				ink, supply := ui.NewAsyncSource[s.Color]()
+				src = supply
+				owner := ui.Box().Style(s.Size(60))
+				owner.Children(func() {
+					if kind == "checkbox" {
+						CheckboxBox(owner, CheckboxBoxOptions{Colors: func(bool) CheckboxColors { return CheckboxColors{UncheckedFill: ink.Get()} }})
+					} else {
+						SwitchTrack(owner, SwitchTrackOptions{Width: 40, Height: 20, ThumbSize: 16, Colors: func(float32, bool) SwitchColors { return SwitchColors{Track: ink.Get()} }})
+					}
+				})
+			}, 80, 80)
+			defer tt.Close()
+			tt.Frame()
+			before := bytes.Clone(tt.Image().Pix)
+			src.Resolve(s.RGB(200, 20, 30))
+			tt.Frame()
+			if bytes.Equal(before, tt.Image().Pix) {
+				t.Fatal("first ink did not repaint")
+			}
+		})
+	}
+}

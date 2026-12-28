@@ -46,6 +46,9 @@ func Civil(d time.Time) time.Time {
 	if d.IsZero() {
 		return time.Time{}
 	}
+	if d.Location() == time.UTC && d.Nanosecond() == 0 && d.Unix()%86400 == 0 {
+		return d.Round(0)
+	}
 	return CivilIn(d, d.Location())
 }
 
@@ -56,29 +59,34 @@ func CivilIn(d time.Time, loc *time.Location) time.Time {
 	return CivilDate(year, month, day, loc)
 }
 
+func sameYMD(t time.Time, year int, month time.Month, day int) bool {
+	y, m, d := t.Date()
+	return y == year && m == month && d == day
+}
+
 // CivilDate constructs the first valid local instant on the given civil date in
 // loc, handling midnight DST jumps and fall-back midnights via ZoneBounds. A
 // nil loc defaults to time.UTC.
 func CivilDate(year int, month time.Month, day int, loc *time.Location) time.Time {
-	if loc == nil {
-		loc = time.UTC
+	if loc == nil || loc == time.UTC {
+		return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 	}
-	target := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	ty, tm, td := time.Date(year, month, day, 12, 0, 0, 0, time.UTC).Date()
 	d := time.Date(year, month, day, 0, 0, 0, 0, loc)
-	if SameDate(d, target) {
-		if start, _ := d.ZoneBounds(); !start.IsZero() && SameDate(start, target) && !start.After(d) {
+	if sameYMD(d, ty, tm, td) {
+		if start, _ := d.ZoneBounds(); !start.IsZero() && sameYMD(start, ty, tm, td) && !start.After(d) {
 			prev := start.Add(-time.Nanosecond)
-			if SameDate(prev, target) {
+			if sameYMD(prev, ty, tm, td) {
 				first := prev.Add(
 					-time.Duration(prev.Hour())*time.Hour -
 						time.Duration(prev.Minute())*time.Minute -
 						time.Duration(prev.Second())*time.Second -
 						time.Duration(prev.Nanosecond()),
 				)
-				if SameDate(first, target) && first.Before(d) {
+				if sameYMD(first, ty, tm, td) && first.Before(d) {
 					return first
 				}
-				if pStart, _ := prev.ZoneBounds(); !pStart.IsZero() && SameDate(pStart, target) && pStart.Before(d) {
+				if pStart, _ := prev.ZoneBounds(); !pStart.IsZero() && sameYMD(pStart, ty, tm, td) && pStart.Before(d) {
 					return pStart
 				}
 			}
@@ -88,23 +96,27 @@ func CivilDate(year int, month time.Month, day int, loc *time.Location) time.Tim
 	// A clock jump at midnight can make time.Date return the previous
 	// evening. The new zone starts at the first valid time of this day.
 	noon := time.Date(year, month, day, 12, 0, 0, 0, loc)
-	if !SameDate(noon, target) {
+	if !sameYMD(noon, ty, tm, td) {
 		return d
 	}
 	start, _ := noon.ZoneBounds()
-	if !start.IsZero() && SameDate(start, target) {
+	if !start.IsZero() && sameYMD(start, ty, tm, td) {
 		return start
 	}
 	return noon
 }
 
 func civilDateExact(year int, month time.Month, day int, loc *time.Location) (time.Time, bool) {
-	if loc == nil {
-		loc = time.UTC
+	if loc == nil || loc == time.UTC {
+		d := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+		if d.IsZero() {
+			return time.Time{}, false
+		}
+		return d, true
 	}
-	target := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	ty, tm, td := time.Date(year, month, day, 12, 0, 0, 0, time.UTC).Date()
 	d := CivilDate(year, month, day, loc)
-	if !SameDate(d, target) {
+	if d.IsZero() || !sameYMD(d, ty, tm, td) {
 		return time.Time{}, false
 	}
 	return d, true
@@ -146,9 +158,34 @@ func MonthStart(d time.Time) time.Time {
 	return CivilDate(d.Year(), d.Month(), 1, d.Location())
 }
 
+func daysInGregorianMonth(year int, month time.Month) int {
+	switch month {
+	case time.April, time.June, time.September, time.November:
+		return 30
+	case time.February:
+		if year%4 == 0 && (year%100 != 0 || year%400 == 0) {
+			return 29
+		}
+		return 28
+	default:
+		return 31
+	}
+}
+
 // DaysInMonth returns the number of calendar days in the given year and month.
 func DaysInMonth(year int, month time.Month) int {
-	return time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	if month < time.January || month > time.December {
+		m0 := int(month) - 1
+		q := m0 / 12
+		r := m0 % 12
+		if r < 0 {
+			r += 12
+			q--
+		}
+		year += q
+		month = time.Month(r + 1)
+	}
+	return daysInGregorianMonth(year, month)
 }
 
 // ShiftMonth shifts d by n calendar months, clamping its day to the target
@@ -245,8 +282,15 @@ func DateUnit(d time.Time, mode Mode, first time.Weekday) DateRange {
 	a, b := Civil(d), Civil(d)
 	switch mode {
 	case ModeWeek:
-		a = AddCivilDays(a, -WeekOffset(a, first))
-		b = AddCivilDays(a, 6)
+		off := WeekOffset(a, first)
+		y, m, day := a.Date()
+		loc := a.Location()
+		if d.IsZero() && off == 0 {
+			a = time.Time{}
+		} else {
+			a, _ = stepExistingCivilDate(y, m, day-off, 1, loc)
+		}
+		b, _ = stepExistingCivilDate(y, m, day+6-off, -1, loc)
 	case ModeMonth:
 		a = MonthStart(a)
 		b = CivilDate(a.Year(), a.Month()+1, 0, a.Location())

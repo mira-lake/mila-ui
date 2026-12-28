@@ -1,6 +1,7 @@
 package paintutil
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -59,5 +60,30 @@ func TestScrollEdgeMaskReusesGradient(t *testing.T) {
 	// Element.Mask copies the layer list and allocates its own state.
 	if allocs > 2 {
 		t.Fatalf("unchanged gradient: %v allocations", allocs)
+	}
+}
+
+func BenchmarkDisabledProbeUnmount(b *testing.B) {
+	for _, n := range []int{100, 1000, 5000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			ui.TakeTurn(b)
+			shown := ui.NewSignal(false)
+			tt := ui.NewTester(func() {
+				ui.Show(shown, func() {
+					for range n {
+						EffectiveDisabled(ui.Box())
+					}
+				})
+			}, 100, 100)
+			defer tt.Close()
+			for b.Loop() {
+				b.StopTimer()
+				shown.Set(true)
+				ui.Flush()
+				b.StartTimer()
+				shown.Set(false)
+				ui.Flush()
+			}
+		})
 	}
 }

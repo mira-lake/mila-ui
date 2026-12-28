@@ -469,3 +469,63 @@ func TestContextScratchDropsOldLabels(t *testing.T) {
 		t.Error("empty snapshot retained labels")
 	}
 }
+
+func TestCompactionDoneGlyphRemainingClockGuards(t *testing.T) {
+	t0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	var cs CompactionStatus
+	cs.Observe(t0, CompactionFact{ID: "op1", Phase: CompactionDone})
+	if rem := cs.DoneGlyphRemaining(t0.Add(-5*time.Minute), 850*time.Millisecond); rem != 0 {
+		t.Fatalf("clock rollback DoneGlyphRemaining = %v, want 0", rem)
+	}
+
+	zeroPhase := CompactionStatus{Phase: CompactionDone}
+	if rem := zeroPhase.DoneGlyphRemaining(time.Time{}, 850*time.Millisecond); rem != 0 {
+		t.Fatalf("zero PhaseAt DoneGlyphRemaining = %v, want 0", rem)
+	}
+}
+
+func TestPlanContextUsageEstimatedExtremeRatioAndQualityDedup(t *testing.T) {
+	snap := ContextSnapshotInput{
+		Used:                 Amount{Known: true, Amount: math.MaxFloat64 / 10},
+		Window:               Amount{Known: true, Amount: 1},
+		CategoriesEstimated:  true,
+		CategoriesComparable: true,
+		Categories: []ContextCategoryInput{
+			{ID: "a", Name: "A", Value: Amount{Known: true, Amount: 0.5, Text: "≈100"}},
+		},
+	}
+	plan := PlanContextUsage(nil, snap, nil, ContextUsageLabels{Used: "Used", Free: "Free", Reserve: "Reserve"})
+	if plan.Notices.Overflow != 0 || plan.Notices.Detail != NoticeContextUnknown {
+		t.Fatalf("extreme estimated ratio notices = %+v, want Overflow=0 Detail=NoticeContextUnknown", plan.Notices)
+	}
+	if len(plan.Items) != 1 || plan.Items[0].AmountLabel != "≈100" {
+		t.Fatalf("estimated category AmountLabel = %+v, want ≈100 without duplicate prefix", plan.Items)
+	}
+}
+
+func TestWindowGridAndRingFiniteDegenerateGuards(t *testing.T) {
+	g := ComputeWindowGridGeometry(Rect{X: 1e38, Y: 0, W: 1e38, H: 100}, 2)
+	if !IsFinite32(g.X) || !IsFinite32(g.Y) || !IsFinite32(g.Side) || !IsFinite32(g.Gap) {
+		t.Fatalf("overflowing ComputeWindowGridGeometry produced non-finite values: %+v", g)
+	}
+	gOverflow := ComputeWindowGridGeometry(Rect{X: 3e38, Y: 0, W: 3e38, H: 100}, 2)
+	if gOverflow != (WindowGridGeometry{}) {
+		t.Fatalf("out-of-range float32 ComputeWindowGridGeometry = %+v, want zero", gOverflow)
+	}
+
+	nanOrigin := WindowGridGeometry{X: float32(math.NaN()), Y: 0, Side: 10, Gap: 2}
+	if idx := nanOrigin.CellAt(5, 5); idx != -1 {
+		t.Fatalf("CellAt with NaN origin = %d, want -1", idx)
+	}
+
+	cx, cy, rad := RingGeometry(Rect{X: 0, Y: 0, W: 24, H: 12})
+	if cx != 12 || cy != 6 || rad != 5 {
+		t.Fatalf("non-square RingGeometry(24x12) = (%v, %v, %v), want (12, 6, 5)", cx, cy, rad)
+	}
+	if _, _, rad := RingGeometry(Rect{X: 0, Y: 0, W: 1, H: 1}); rad != 0 {
+		t.Fatalf("tiny RingGeometry(1x1) radius = %v, want 0", rad)
+	}
+	if cx, cy, rad := RingGeometry(Rect{X: float32(math.NaN()), Y: 0, W: 16, H: 16}); cx != 0 || cy != 0 || rad != 0 {
+		t.Fatalf("NaN RingGeometry = (%v, %v, %v), want (0, 0, 0)", cx, cy, rad)
+	}
+}

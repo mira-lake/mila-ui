@@ -204,8 +204,8 @@ func (ctrl *reelCardCtrl) renderFooter() {
 						Border:         tok.Selection.Border,
 						Text:           tok.Selection.Text,
 					}
-					if cm.accent != (s.Color{}) {
-						tone = tok.ToneFromSeed(paintutil.Color(tok.Native, cm.accent))
+					if accent, ok := resolveReelAccent(tok.Native, cm.accent); ok {
+						tone = tok.ToneFromSeed(accent)
 					}
 					return s.Of(
 						s.Background(tone.Surface),

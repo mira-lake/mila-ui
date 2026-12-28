@@ -1,8 +1,6 @@
 package meter
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
@@ -38,57 +36,74 @@ func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart]](total F,
 	return mountCompositionTrack(total, readers.SplitList[CompositionPart](parts), o.Fallback)
 }
 
+type compositionSegment struct {
+	amount float64
+	color  s.Color
+}
+
+func sameCompositionSegments(cur []compositionSegment, next []CompositionPart) bool {
+	if len(cur) != len(next) {
+		return false
+	}
+	for i := range cur {
+		if cur[i].amount != next[i].Amount || cur[i].color != next[i].Color {
+			return false
+		}
+	}
+	return true
+}
+
+func copyCompositionSegments(dst []compositionSegment, src []CompositionPart) []compositionSegment {
+	if len(src) == 0 {
+		return nil
+	}
+	if cap(dst) < len(src) || cap(dst) > 2*len(src) {
+		dst = make([]compositionSegment, len(src))
+	} else {
+		dst = dst[:len(src)]
+	}
+	for i, part := range src {
+		dst[i] = compositionSegment{amount: part.Amount, color: part.Color}
+	}
+	return dst
+}
+
 func mountCompositionTrack(total any, source readers.List[CompositionPart], fallback prop.Text) ui.Element {
 	readTotal, totalDyn := floatSource(total)
 	readParts, partsDyn, initialParts := readers.InitialSlice(source.Static, source.Live)
 	if !partsDyn && !totalDyn {
 		value := readTotal()
-		if !validComposition(value, initialParts) {
+		segs := copyCompositionSegments(nil, initialParts)
+		if !validComposition(value, segs) {
 			return mount.Text(fallback).Role(ui.RoleStatus)
 		}
-		return compositionTrack(func() (float64, []CompositionPart) { return value, initialParts }, nil)
+		return compositionTrack(func() (float64, []compositionSegment) { return value, segs }, nil)
 	}
 	var value float64
-	var parts []CompositionPart
+	var parts []compositionSegment
 	var valid bool
 	version := readers.VersionMemo(func() bool {
 		next, list := readTotal(), readParts()
-		if value == next && slices.EqualFunc(parts, list, func(a, b CompositionPart) bool { return a.Amount == b.Amount && a.Color == b.Color }) {
+		if value == next && sameCompositionSegments(parts, list) {
 			return false
 		}
-		value, parts = next, list
+		value = next
+		parts = copyCompositionSegments(parts, list)
 		valid = validComposition(value, parts)
 		return true
 	})
 	return ui.Box().Style(s.Width(s.Fill)).Children(func() {
 		ui.Show(func() bool { version.Get(); return valid }, func() {
-			compositionTrack(func() (float64, []CompositionPart) { version.Peek(); return value, parts }, version)
+			compositionTrack(func() (float64, []compositionSegment) { version.Peek(); return value, parts }, version)
 		}, func() { mount.Text(fallback).Role(ui.RoleStatus) })
 	})
 }
 
-// Compensate for repeated additions and allow the final rounding of decimal inputs.
-func validComposition(total float64, parts []CompositionPart) bool {
-	if len(parts) < 2 {
-		return metercore.ValidComposition(total, len(parts), func(i int) float64 { return parts[i].Amount })
-	}
-	if !metercore.FinitePositive(total) {
-		return false
-	}
-	var sum, correction float64
-	for _, part := range parts {
-		if !(part.Amount >= 0 && part.Amount <= total) {
-			return false
-		}
-		y := part.Amount - correction
-		next := sum + y
-		correction = (next - sum) - y
-		sum = next
-	}
-	return sum <= total || sum-total <= total*0x1p-52
+func validComposition(total float64, parts []compositionSegment) bool {
+	return metercore.ValidComposition(total, len(parts), func(i int) float64 { return parts[i].amount })
 }
 
-func compositionTrack(peek func() (float64, []CompositionPart), version *ui.Memo[uint64]) ui.Element {
+func compositionTrack(peek func() (float64, []compositionSegment), version *ui.Memo[uint64]) ui.Element {
 	row := ui.Row().Style(s.Width(s.Fill), s.Height(8), s.Overflow(s.Clip))
 	tokens := paintutil.ObserveTheme(row)
 	row.Style(
@@ -104,18 +119,18 @@ func compositionTrack(peek func() (float64, []CompositionPart), version *ui.Memo
 			right := rtl.Peek()
 			var offset float64
 			for i, part := range parts {
-				if part.Amount <= 0 {
+				if part.amount <= 0 {
 					continue
 				}
 				span := r
 				start := float32(offset)
-				offset += float64(r.W) * (part.Amount / total)
+				offset += float64(r.W) * (part.amount / total)
 				span.W = float32(offset) - start
 				span.X += start
 				if right {
 					span.X = r.X + r.W - float32(offset)
 				}
-				p.Fill(span, metertrack.Ink(p, tok, part.Color, metertrack.UsageColor(tok.Accent, i)), 0)
+				p.Fill(span, metertrack.Ink(p, tok, part.color, metertrack.UsageColor(tok.Accent, i)), 0)
 			}
 		})
 		paintutil.RepaintOn(func() any {

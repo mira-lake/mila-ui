@@ -121,13 +121,14 @@ func Input10(model *FloatModel) {
 //
 //mila:example Input-11
 func Input11(model *Model) {
-	// Initialize model.Value with ui.NewSignal(""); empty string selects automatic mode.
+	// Initialize model.Value with ui.NewSignal("") for automatic mode.
+	const automatic = "sa-amber-tide"
 	numberinput.AutoValue(model.Value, numberinput.AutoValueOptions{
 		Label:      prop.Str("Branch name"),
-		AutoValue:  prop.Str("sa-amber-tide"),
+		AutoValue:  prop.Str(automatic),
 		BadgeLabel: prop.Str("Auto"),
 		SeedText:   prop.Str("sa-"),
-		ResetLabel: prop.Str("Reset to auto branch"),
+		ResetLabel: prop.Str("Reset to " + automatic),
 		Icon:       icons.GitBranchPlus,
 		Monospace:  true,
 	})

@@ -30,6 +30,7 @@ Tactile keycap badges (`Kbd`, `Keys`), platform-aware `Chord` parsing/formatting
 
 ## Key Contracts & Pitfalls
 
+- If `BindingID` or `Scope` reads a pending `ui.Async`, start capture after it resolves so the recording belongs to the resolved binding.
 - Capture arms only on the active trigger, tracks `InputCompose`/`InputText` to exclude composition keystrokes, and uses `ObserveInput`/`OnKey` so bound chords record without firing window commands or closing parent modals.
 - Pressing `Escape`, moving focus via `Tab`/`Shift+Tab`, clicking outside, disabling via `.Disabled(true)`, hiding, or unmounting cancels capture without mutating the bound `*ui.Signal[Chord]`.
 - Non-modifier keys require at least one modifier unless `AllowSingleKey` is true (`F1`–`F12` are always accepted); set `Clearable` for `Backspace`/`Delete` clearing and `HasReset`/`ResetValue` for restore.

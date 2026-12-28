@@ -34,6 +34,11 @@ func Picker(state *State, o Options) ui.Element {
 	return mountExecution(state, o, true, 0)
 }
 
+type triggerModel struct {
+	ID, Label, ShortLabel string
+	Icon                  *ui.SVG
+}
+
 func executionTrigger(eb *execBinding) {
 	c := eb.ctx
 	state := eb.state
@@ -46,22 +51,34 @@ func executionTrigger(eb *execBinding) {
 	hot := ui.NewSignal(false).OwnedWrite()
 	var trigger ui.Element
 	type triggerSelection struct {
-		model      Model
+		model      triggerModel
 		effort     Level
 		speed      SpeedMode
 		permission Permission
 	}
-	selection := readers.MemoFunc(func() *triggerSelection {
+	active := readers.MemoFunc(func() Model {
 		model, _ := findExecutionModel(eb.models.Get(), eb.modelID())
+		return model
+	}, nil)
+	source := readers.Memo(func() string {
+		model := active.Get()
+		models := eb.models.Get()
+		if executionModelView(&model).AmbiguousSource(len(models), modelViewAt(models)) {
+			return executionModelSourceBadge(nil, &model, eb.providers(), true)
+		}
+		return ""
+	})
+	selection := readers.MemoFunc(func() triggerSelection {
+		model := active.Get()
 		effort, _ := findExecutionEffort(model.SupportedEfforts, eb.effort())
 		speed := resolveExecutionSpeed(c, model, eb.speed(), eb.fast(), eb.fastLabel())
 		perm, _ := findExecutionPermission(eb.permissions(), eb.permissionID())
 		// Keep the rendered fields independent of mutable host catalogs.
-		return &triggerSelection{
-			model:  Model{ID: model.ID, Label: model.Label, ShortLabel: model.ShortLabel, Icon: model.Icon},
+		return triggerSelection{
+			model:  triggerModel{ID: model.ID, Label: model.Label, ShortLabel: model.ShortLabel, Icon: model.Icon},
 			effort: effort, speed: speed, permission: perm,
 		}
-	}, nil)
+	}, func(a, b triggerSelection) bool { return a == b })
 	label := func() string {
 		v := selection.Get()
 		activeSpeed := v.speed
@@ -74,7 +91,7 @@ func executionTrigger(eb *execBinding) {
 				speedLabel = executionSpeedLabel(c, activeSpeed.Speed, eb.fastLabel())
 			}
 		}
-		if tip := buildExecutionTooltip(v.model, v.effort, speedLabel, v.permission); tip != "" {
+		if tip := buildExecutionTooltip(v.model, source.Get(), v.effort, speedLabel, v.permission); tip != "" {
 			return tip
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerExecLabel", nil)
@@ -291,14 +308,18 @@ func renderExecutionPopover(trigger ui.Element, eb *execBinding) {
 }
 
 func buildExecutionTooltip(
-	model Model,
+	model triggerModel,
+	source string,
 	effort Level,
 	speedLabel string,
 	perm Permission,
 ) string {
-	parts := make([]string, 0, 4)
+	parts := make([]string, 0, 5)
 	if model.ID != "" {
 		parts = append(parts, model.Label)
+		if source != "" {
+			parts = append(parts, source)
+		}
 	}
 	if effort.ID != "" {
 		lbl := effort.Label

@@ -18,6 +18,11 @@ The gallery exposes three forms sharing the same condition data:
 Wide-toolbar actions stay beside the first chip row as conditions wrap. The
 sidebar keeps its separate action row.
 
+In either layout, clicking a chip summary dismisses the click menu. Hovering
+an enabled row moves the keyboard highlight. Enter and Space confirm the
+highlighted item once per press. A held key cannot both enter a field and
+commit its first value.
+
 The cascade keeps a continuous pointer route into the child menu. Fields remain
 available for switching; hovering never replaces the parent page or applies a
 condition. Clicking a field also opens its child, so hover is not required.
@@ -56,7 +61,9 @@ adapts to its width. `Options.Labels` can override `Add`, `Clear`, `Remove`,
 defaults.
 
 Keep one `State` per mounted instance. Both conditions and fields accept a
-slice, a function or a reactive list source. Here the conditions signal
+slice, a function or a reactive list source, including an initially pending
+`ui.Async` list. Bindings that read `editor.Open()` follow the same state
+across unmounts and remounts. Here the conditions signal
 updates the mounted editor. Call `editor.Dismiss()` (or remount via
 `ui.DynamicOn`) when switching datasets or explicitly resetting filters. Accept `OnChange`
 synchronously into host state. It receives a detached **complete snapshot** once
@@ -76,6 +83,9 @@ first supplied operator. Operator IDs remain opaque to the component.
 Call `editor.Dismiss()` on dataset/project switches or explicit host replacement
 or clear; condition changes dismiss the current menu without emitting.
 Dynamic field/option updates keep caller conditions intact and revalidate them.
+Disabling the active cascading field closes its submenu. A checked option
+requires a single matching condition with the primary operator, one value
+and no free text.
 If a field disappears while its value menu is open, navigation returns to the
 field menu. A removed value is never replaced by the first available choice.
 

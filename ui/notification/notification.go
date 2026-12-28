@@ -7,7 +7,9 @@ import (
 	"time"
 	"weak"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // Tone selects an optional semantic icon. The surface stays neutral.
@@ -74,6 +76,8 @@ type State struct {
 	keyboardFocusedID string
 	focusNext         string
 	focusGen          uint64
+	retiring          bool
+	hiddenWatchStop   weak.Pointer[func()]
 }
 
 const notificationLimit = 3
@@ -84,6 +88,8 @@ type notificationClock struct {
 	id            string
 	nativeID      string
 	gen           uint64
+	bindSeq       uint64
+	nativeBind    uint64
 	timerSeq      uint64
 	cardSeq       uint64
 	barSeq        uint64
@@ -196,6 +202,140 @@ func (st *State) context() *ui.Context {
 	return c
 }
 
+func (st *State) mounted() bool {
+	return st != nil && st.vp != nil && !st.vp.unmounted && st.vp.availability != nil
+}
+
+func (st *State) hasTimedClock() bool {
+	if st == nil {
+		return false
+	}
+	for _, cl := range st.clocks {
+		if cl.active && cl.life > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (st *State) stopUnmountedHiddenWatch() {
+	if st == nil {
+		return
+	}
+	stop := st.hiddenWatchStop.Value()
+	st.hiddenWatchStop = weak.Pointer[func()]{}
+	if stop != nil && *stop != nil {
+		(*stop)()
+	}
+}
+
+func (st *State) watchUnmountedHidden(c *ui.Context) {
+	if st == nil || c == nil || (st.vp != nil && !st.vp.unmounted) || !st.hasTimedClock() {
+		return
+	}
+	if st.hiddenWatchStop.Value() != nil {
+		return
+	}
+	root := c.Root()
+	if !root.Valid() {
+		return
+	}
+	active := ui.NewSignal(true).OwnedWrite()
+	var host ui.Element
+	var stopBox *func()
+	stopFn := func() {
+		if host.Valid() {
+			host.Remove()
+		}
+		host = ui.Element{}
+		active.Set(false)
+	}
+	stopBox = &stopFn
+	root.Children(func() {
+		host = ui.Box().Hidden(true).AccessHidden(true).IgnoreInput(true).Style(s.Position(s.Absolute), s.Size(0, 0))
+		host.Children(func() {
+			ui.Show(active, func() {
+				ready := false
+				readers.WatchBool(c.WindowHidden().Get, func(hidden, _ bool) {
+					// Keep stopBox reachable while this watcher lives on WindowHidden.
+					_ = stopBox
+					if !ready {
+						ready = true
+						return
+					}
+					if !st.mounted() {
+						st.accountUnmounted(c.Now(), hidden)
+					}
+				})
+			})
+		})
+	})
+	st.hiddenWatchStop = weak.Make(stopBox)
+}
+
+func (st *State) syncUnmountedHiddenWatch(c *ui.Context) {
+	if st == nil || (st.vp != nil && !st.vp.unmounted) {
+		return
+	}
+	if st.hasTimedClock() {
+		st.watchUnmountedHidden(c)
+	} else {
+		st.stopUnmountedHiddenWatch()
+	}
+}
+
+func (st *State) attachNative(c *ui.Context, cl *notificationClock, n Notice) {
+	if st == nil || c == nil || cl == nil {
+		return
+	}
+	if cl.nativeID == "" || cl.nativeBind == 0 {
+		cl.nativeID = st.nextNativeToastID()
+		if st.vp != nil {
+			st.vp.forgetSeq(cl.nativeID)
+		}
+	}
+	cl.bindSeq++
+	cl.nativeBind = cl.bindSeq
+	cl.nativeDirty = false
+	cl.nativeID = c.AddToast(st.nativeToast(cl, n, cl.nativeBind))
+}
+
+func (st *State) detachNative(c *ui.Context, cl *notificationClock) {
+	if cl == nil || cl.nativeBind == 0 {
+		return
+	}
+	oldID := cl.nativeID
+	cl.nativeBind = 0
+	cl.nativeDirty = false
+	cl.clearCardHandles()
+	cl.clearBarHandles()
+	if c != nil && oldID != "" {
+		c.CloseToast(oldID)
+	}
+}
+
+func (st *State) flushDeferredNative(c *ui.Context) {
+	if st == nil || c == nil {
+		return
+	}
+	for _, cl := range slices.Clone(st.clocks) {
+		if cl.active && cl.nativeBind == 0 {
+			st.attachNative(c, cl, *cl.noticeSig.Peek())
+		}
+	}
+}
+
+func (st *State) closeClock(c *ui.Context, cl *notificationClock) {
+	if cl == nil || !cl.active {
+		return
+	}
+	if cl.nativeBind == 0 {
+		st.finishCloseClock(cl)
+		return
+	}
+	c.CloseToast(cl.nativeID)
+}
+
 func (st *State) ensurePrefix() {
 	if st.idPrefix == 0 {
 		st.idPrefix = statePrefixSeq.Add(1)
@@ -219,7 +359,7 @@ func (st *State) clockByNativeID(nativeID string) *notificationClock {
 		return nil
 	}
 	for _, cl := range st.clocks {
-		if cl.active && cl.nativeID == nativeID {
+		if cl.active && cl.nativeBind != 0 && cl.nativeID == nativeID {
 			return cl
 		}
 	}
@@ -232,50 +372,51 @@ func (st *State) nextNativeToastID() string {
 	return fmt.Sprintf("\x00mila-notification:%d:%d", st.idPrefix, st.nextNativeID)
 }
 
-func (st *State) makeToastOnClose(clock *notificationClock) func() {
-	return func() {
-		if !clock.active {
-			return
-		}
-		clock.stopTimer()
-		clock.stopBar()
-		focused := st.keyboardFocusedID == clock.id && clock.isFocused()
-		curNotice := *clock.noticeSig.Peek()
-		clock.active = false
-		oldSeq := clock.cardSeq
-		clock.clearCardHandles()
-		clock.clearBarHandles()
-		if i := slices.Index(st.clocks, clock); i >= 0 {
-			st.clocks = slices.Delete(st.clocks, i, i+1)
-			if st.keyboardFocusedID == clock.id {
-				st.keyboardFocusedID = ""
-			}
-			if focused || st.focusNext == clock.id {
-				st.focusNext = ""
-				if len(st.clocks) > 0 {
-					next := st.clocks[min(i, len(st.clocks)-1)]
-					st.focusNext = next.id
-					st.focusGen = next.gen
-				}
-			}
-		}
-		if st.vp != nil {
-			st.vp.forgetSeq(clock.nativeID)
-			if oldSeq != 0 {
-				st.vp.removeCard(oldSeq, clock.evicted)
-			}
-		}
-		if curNotice.OnClose != nil {
-			curNotice.OnClose()
-		}
-		if st.focusNext != "" {
-			st.scheduleFocusNext()
-		}
-		st.syncTimers()
+func (st *State) finishCloseClock(clock *notificationClock) {
+	if !clock.active {
+		return
 	}
+	clock.stopTimer()
+	clock.stopBar()
+	focused := st.keyboardFocusedID == clock.id && clock.isFocused()
+	curNotice := *clock.noticeSig.Peek()
+	clock.active = false
+	oldSeq := clock.cardSeq
+	clock.clearCardHandles()
+	clock.clearBarHandles()
+	if i := slices.Index(st.clocks, clock); i >= 0 {
+		st.clocks = slices.Delete(st.clocks, i, i+1)
+		if st.keyboardFocusedID == clock.id {
+			st.keyboardFocusedID = ""
+		}
+		if focused || st.focusNext == clock.id {
+			st.focusNext = ""
+			if len(st.clocks) > 0 {
+				next := st.clocks[min(i, len(st.clocks)-1)]
+				st.focusNext = next.id
+				st.focusGen = next.gen
+			}
+		}
+	}
+	if st.vp != nil {
+		st.vp.forgetSeq(clock.nativeID)
+		if oldSeq != 0 {
+			st.vp.removeCard(oldSeq, clock.evicted)
+		}
+	}
+	if !st.mounted() && !st.hasTimedClock() {
+		st.stopUnmountedHiddenWatch()
+	}
+	if curNotice.OnClose != nil {
+		curNotice.OnClose()
+	}
+	if st.focusNext != "" {
+		st.scheduleFocusNext()
+	}
+	st.syncTimers()
 }
 
-func (st *State) nativeToast(clock *notificationClock, n Notice) ui.Toast {
+func (st *State) nativeToast(clock *notificationClock, n Notice, bind uint64) ui.Toast {
 	gen := clock.gen
 	return ui.Toast{
 		ID:          clock.nativeID,
@@ -284,13 +425,18 @@ func (st *State) nativeToast(clock *notificationClock, n Notice) ui.Toast {
 		Timeout:     -1,
 		Action:      n.Action,
 		OnAction: func() {
-			if gen == clock.gen {
+			if bind == clock.nativeBind && gen == clock.gen {
 				if fn := clock.noticeSig.Peek().OnAction; fn != nil {
 					fn()
 				}
 			}
 		},
-		OnClose: st.makeToastOnClose(clock),
+		OnClose: func() {
+			if clock.nativeBind != bind {
+				return
+			}
+			st.finishCloseClock(clock)
+		},
 	}
 }
 
@@ -317,6 +463,7 @@ func (st *State) Show(n Notice) string {
 
 	if n.ID != "" {
 		if existing := st.clockByID(n.ID); existing != nil {
+			prevNotice := clockNoticePeek(existing)
 			hadActionFocus := st.keyboardFocusedID == existing.id && existing.isActionFocused()
 			existing.stopTimer()
 			existing.gen++
@@ -325,7 +472,7 @@ func (st *State) Show(n Notice) string {
 			existing.at = now
 			existing.stopBar()
 			existing.nativeDirty = false
-			existing.paused = st.vp == nil && c.WindowHidden().Peek()
+			existing.paused = !st.mounted() && c.WindowHidden().Peek()
 			cp := n
 			existing.noticeSig.Set(&cp)
 			if hadActionFocus && n.Action == "" {
@@ -338,11 +485,15 @@ func (st *State) Show(n Notice) string {
 					st.scheduleFocusNext()
 				}
 			}
-			if st.vp == nil || st.vp.unmounted {
+			if st.retiring {
+				st.detachNative(c, existing)
+			} else if existing.nativeBind == 0 {
+				// Deferred notice stays detached until this state mounts its viewport.
+			} else if !st.mounted() {
 				// Before a custom Viewport binds this State, keep
 				// MyGo's native toast entry synchronized so default cards show
 				// the updated text and invoke the latest action/close callbacks.
-				c.AddToast(st.nativeToast(existing, n))
+				st.attachNative(c, existing, n)
 			} else {
 				// Replacing the native entry remounts its row. Defer that until
 				// handoff so a live action keeps its focus and animation.
@@ -350,12 +501,9 @@ func (st *State) Show(n Notice) string {
 				if st.vp.shrinking != nil {
 					st.vp.shrinking.Set(false)
 				}
-				say := n.Title
-				if n.Description != "" {
-					say += ". " + n.Description
-				}
-				c.Announce(say)
+				st.vp.announceInPlaceUpdate(c, existing, prevNotice, n)
 			}
+			st.syncUnmountedHiddenWatch(c)
 			st.syncTimers()
 			existing.repaintBar()
 			return existing.id
@@ -376,34 +524,33 @@ func (st *State) Show(n Notice) string {
 	cp := n
 	clock := &notificationClock{
 		id:        n.ID,
-		nativeID:  st.nextNativeToastID(),
 		gen:       1,
 		noticeSig: ui.NewSignal(&cp).OwnedWrite(),
 		life:      life,
 		left:      life,
 		at:        now,
 		active:    true,
-		paused:    st.vp == nil && c.WindowHidden().Peek(),
+		paused:    !st.mounted() && c.WindowHidden().Peek(),
 	}
 	st.clocks = append(st.clocks, clock)
-	if st.vp != nil {
-		st.vp.forgetSeq(clock.nativeID)
-	}
 
 	if len(st.clocks) > notificationLimit {
 		// Native insertion may unmount the displaced row synchronously.
 		st.clocks[0].evicted = true
 	}
-	clock.nativeID = c.AddToast(st.nativeToast(clock, n))
+	if !st.retiring {
+		st.attachNative(c, clock, n)
+	}
 
 	if len(st.clocks) > notificationLimit {
 		oldest := st.clocks[0]
 		if oldest.active {
 			oldest.stopTimer()
-			c.CloseToast(oldest.nativeID)
+			st.closeClock(c, oldest)
 		}
 	}
 
+	st.syncUnmountedHiddenWatch(c)
 	st.syncTimers()
 	return clock.id
 }
@@ -418,7 +565,7 @@ func (st *State) Dismiss(id string) {
 		return
 	}
 	clock.stopTimer()
-	st.context().CloseToast(clock.nativeID)
+	st.closeClock(st.context(), clock)
 }
 
 type snapEntry struct {
@@ -436,14 +583,14 @@ func (st *State) DismissAll() {
 	for i, cl := range st.clocks {
 		snap[i] = snapEntry{clock: cl, gen: cl.gen}
 	}
-	closeSnapshot(st.context(), snap)
+	st.closeSnapshot(st.context(), snap)
 }
 
-func closeSnapshot(c *ui.Context, snap []snapEntry) {
+func (st *State) closeSnapshot(c *ui.Context, snap []snapEntry) {
 	for _, entry := range snap {
 		if entry.clock.active && entry.clock.gen == entry.gen {
 			entry.clock.stopTimer()
-			c.CloseToast(entry.clock.nativeID)
+			st.closeClock(c, entry.clock)
 		}
 	}
 }
@@ -483,7 +630,7 @@ func (st *State) applyFocusNext() {
 	if st == nil || st.focusNext == "" {
 		return
 	}
-	if st.vp == nil || st.vp.unmounted {
+	if !st.mounted() {
 		st.focusNext = ""
 		st.keyboardFocusedID = ""
 		if st.vp != nil {
@@ -532,6 +679,7 @@ func (st *State) detachTimers() {
 		return
 	}
 	st.accountUnmounted(c.Now(), c.WindowHidden().Peek())
+	st.syncUnmountedHiddenWatch(c)
 }
 
 // While detached, charge only visible time. Expiry waits for the next mount.
@@ -567,7 +715,7 @@ func (st *State) syncTimers() {
 		return
 	}
 	vp := st.vp
-	if vp == nil || vp.unmounted {
+	if !st.mounted() {
 		// No mounted viewport owns timers right now.
 		for _, cl := range st.clocks {
 			cl.stopTimer()
@@ -576,11 +724,10 @@ func (st *State) syncTimers() {
 	}
 
 	now := c.Now()
-	available := vp.availability.Peek()
-	hidden, active := available.Hidden, !available.Inactive
+	hidden := vp.availability.Peek().Hidden
 	hover := vp.hoveredSig.Peek()
 	vpFocus := vp.hasViewportFocus()
-	focused := active && (vpFocus || st.hasFocus())
+	focused := vpFocus || st.hasFocus()
 	if !focused && st.focusNext == "" {
 		st.keyboardFocusedID = ""
 	}
@@ -627,7 +774,7 @@ func (st *State) syncTimers() {
 				targetClock.cancelTimer = nil
 				targetClock.left = 0
 				targetClock.stopBar()
-				c.CloseToast(targetClock.nativeID)
+				st.closeClock(c, targetClock)
 			})
 		}
 		if wasPaused {
@@ -635,5 +782,5 @@ func (st *State) syncTimers() {
 		}
 	}
 
-	closeSnapshot(c, expired)
+	st.closeSnapshot(c, expired)
 }

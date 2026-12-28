@@ -204,9 +204,7 @@ func watchProgressSurface(
 		}
 		cur := next
 		old := prev
-		first := !watchInit
 		prev = cur
-		watchInit = true
 
 		canAnim := cur.avail.CanAnimate()
 		snap := cur.model.reduced || noSpring || c.Instant() || !canAnim || !cur.model.scrollable || (isScrubbing != nil && isScrubbing())
@@ -214,7 +212,7 @@ func watchProgressSurface(
 		if onAvailability != nil {
 			onAvailability(cur.avail, cur.model.scrollable)
 		}
-		if first {
+		if !watchInit {
 			return
 		}
 
@@ -238,6 +236,7 @@ func watchProgressSurface(
 			surface.Repaint()
 		}
 	})
+	watchInit = true
 }
 
 type barState struct {

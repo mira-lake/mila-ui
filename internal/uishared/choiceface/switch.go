@@ -492,7 +492,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		}
 	})
 
-	paintInit := false
+	mounted := false
 	readers.WatchAny(func() any {
 		var cols SwitchColors
 		if p := colorsMemo.Get(); p != nil {
@@ -517,12 +517,12 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 				Disabled:  snapState.disabled,
 			}
 		}
-		if paintInit {
+		if mounted {
 			trackFace.Repaint()
 			thumbFace.Repaint()
 		}
-		paintInit = true
 	})
+	mounted = true
 
 	return track
 }

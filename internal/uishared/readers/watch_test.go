@@ -2,6 +2,7 @@ package readers
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -260,5 +261,43 @@ func TestWatchFuncComparesOnlyCommittedValues(t *testing.T) {
 	tt.Frame()
 	if attempts != 2 || comparisons != 1 {
 		t.Fatalf("after equal publication: attempts=%d comparisons=%d", attempts, comparisons)
+	}
+}
+
+func TestWatchSeeded(t *testing.T) {
+	for _, async := range []bool{false, true} {
+		for _, first := range []int{7, 8} {
+			t.Run(fmt.Sprintf("async=%t/first=%d", async, first), func(t *testing.T) {
+				ui.TakeTurn(t)
+				var publish func(int)
+				var changes [][2]int
+				tt := ui.NewTester(func() {
+					var read func() int
+					if async {
+						input, source := ui.NewAsyncSource[int]()
+						read, publish = input.Get, source.Resolve
+					} else {
+						input := ui.NewSignal(first)
+						read, publish = input.Get, input.Set
+					}
+					WatchSeeded(7, read, func(next, prev int) { changes = append(changes, [2]int{next, prev}) })
+				}, 80, 80)
+				defer tt.Close()
+				if async && len(changes) != 0 {
+					t.Fatal("pending source applied")
+				}
+				for _, v := range []int{first, first, 9, 7} {
+					publish(v)
+					tt.Frame()
+				}
+				want := [][2]int{{9, first}, {7, 9}}
+				if first != 7 {
+					want = append([][2]int{{first, 7}}, want...)
+				}
+				if !slices.Equal(changes, want) {
+					t.Fatalf("changes %v, want %v", changes, want)
+				}
+			})
+		}
 	}
 }

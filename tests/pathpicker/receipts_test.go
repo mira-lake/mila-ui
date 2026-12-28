@@ -286,6 +286,29 @@ func TestPathInputRoutesBrowseDialogResults(t *testing.T) {
 			if state.ApplyCreateResult(created) {
 				t.Fatal("dialog accepted a duplicate create result")
 			}
+			if tc.hostOnly {
+				created.RequestID = 0
+				if err := tt.Click("New Folder"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Type("reports")
+				before, ok := tt.AccessByRole(ui.RoleListItem, "archive")
+				if !ok || !before.Selected {
+					t.Fatal("new folder lost selection before stale reply")
+				}
+				if state.ApplyCreateResult(created) || state.ApplyCreateResult(pathpicker.CreateResult{ParentPath: dir, ErrorMessage: "late"}) {
+					t.Fatal("unsubmitted draft accepted a stale create reply")
+				}
+				tt.Frame()
+				after, ok := tt.AccessByRole(ui.RoleListItem, "archive")
+				if !ok || !after.Selected || !tt.HasText("Create") || value.Peek() != dir+"/" {
+					t.Fatal("stale reply changed selection, changed the form or dismissed the draft")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if create.FullPath != dir+"/reports" {
+					t.Fatalf("draft changed after stale reply: %+v", create)
+				}
+			}
 		})
 	}
 }

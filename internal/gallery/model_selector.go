@@ -55,6 +55,14 @@ func (d *modelSelectorSessionDemo) seed() {
 	d.LevelSlotKey = ui.NewSignal("default")
 }
 
+func (d *modelSelectorSessionDemo) presetUltra(speed string) {
+	d.Provider = "codex"
+	d.switchModel("gpt-6.2-sol")
+	d.composerModelSettings = composerModelSettings{Effort: "ultra", Speed: speed, Fast: true}
+	d.effortChange.Notify()
+	d.selection.Notify()
+}
+
 func modelSelectorCopy(language, key string) string {
 	return galleryText(language, "modelSelector"+key)
 }
@@ -249,25 +257,13 @@ func (s *State) modelSelectorSessionSections() documentDetail {
 					composerAction(button.Button("Ultra + Ultrafast", button.Options{
 						Style: button.Style{Size: button.Small},
 					}).Key("preset-ultra-ultrafast"), func() {
-						defer d.selection.Notify()
-						defer d.effortChange.Notify()
-						d.Provider = "codex"
-						d.Model = "gpt-6.2-sol"
-						d.Effort = "ultra"
-						d.Speed = "ultrafast"
-						d.Fast = true
+						d.presetUltra("ultrafast")
 					})
 
 					composerAction(button.Button("Ultra + Fast", button.Options{
 						Style: button.Style{Size: button.Small},
 					}).Key("preset-ultra-fast"), func() {
-						defer d.selection.Notify()
-						defer d.effortChange.Notify()
-						d.Provider = "codex"
-						d.Model = "gpt-6.2-sol"
-						d.Effort = "ultra"
-						d.Speed = "fast"
-						d.Fast = true
+						d.presetUltra("fast")
 					})
 
 					composerAction(button.Button("OpenCode (18)", button.Options{

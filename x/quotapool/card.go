@@ -35,9 +35,11 @@ type cardSpec struct {
 }
 
 type detail struct {
+	root                ui.Element
 	accent              refreshColor
 	visible             ui.Reader[bool]
 	resetTip            *ui.Signal[uint64]
+	resetSelected       *ui.Selector[uint64]
 	c                   *ui.Context
 	host                *host
 	pool                ui.Reader[Pool]
@@ -117,6 +119,7 @@ func buildCard(pool ui.Reader[Pool], spec cardSpec) ui.Element {
 	}
 
 	card := &detail{
+		root: root,
 		visible: ui.NewMemo(func() bool {
 			a := gate.Get()
 			return a.InView && !a.Hidden && (spec.item == nil || spec.item.rail.selected.Is(spec.item.id))
@@ -136,6 +139,7 @@ func buildCard(pool ui.Reader[Pool], spec cardSpec) ui.Element {
 		item:                spec.item,
 	}
 
+	card.resetSelected = ui.NewSelector(card.resetTip)
 	card.bindRefreshColor()
 	root.Style(s.MinWidth(0))
 	if spec.widthLive != nil {
@@ -163,7 +167,9 @@ func buildCard(pool ui.Reader[Pool], spec cardSpec) ui.Element {
 			// The rail always supplies a positive viewport bound.
 			mount.KeyedString(func() string { return pool.Get().ID }, func(string) {
 				if spec.maxHeightLive != nil || staticMaxH > 0 {
-					ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Scrollbars(false).Children(func() { card.groups() })
+					// Leave room for the reset button's focus ring inside the clip.
+					ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1),
+						s.Margin(-theme.SpaceMicro), s.Padding(theme.SpaceMicro)).Scrollbars(false).Children(func() { card.groups() })
 				} else {
 					card.groups()
 				}
@@ -366,11 +372,28 @@ func (card *detail) modeButton() {
 // A native tooltip is above the dialog in the Escape stack. Register the
 // same dismissal on its layer without changing the native tooltip layout.
 func (card *detail) tooltip(el ui.Element, label func() string) {
-	ui.TooltipBase(el, label, func(tip ui.Element) {
-		card.resetTip.Set(0)
-		tip.Label(label)
-		if card.item != nil {
-			tip.OverlayShortcut(0, ui.KeyEscape, func() { card.item.escape() })
+	el.OnPointerMove(func(_, _ float32) { card.moveToTip() }).OnFocus(func(focused bool) {
+		if focused {
+			card.resetTip.Set(0)
 		}
 	})
+	ui.TooltipBase(el, label, func(tip ui.Element) { card.prepareTip(tip) })
+}
+
+// A scroll or a focus change can reopen a native tooltip under a stationary
+// pointer. Keep the keyboard hint until the pointer actually moves.
+func (card *detail) moveToTip() {
+	if card.resetTip.Peek() != 0 {
+		card.resetTip.Set(0)
+	}
+}
+
+func (card *detail) prepareTip(tip ui.Element) {
+	hidden := func() bool {
+		return card.resetTip.Get() != 0 || card.item != nil && card.item.rail.state.current().key != card.item.key
+	}
+	tip.Hidden(hidden).IgnoreInput(hidden).AccessHidden(hidden)
+	if card.item != nil {
+		tip.OverlayShortcut(0, ui.KeyEscape, func() { card.item.escape() })
+	}
 }

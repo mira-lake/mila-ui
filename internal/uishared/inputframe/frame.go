@@ -195,7 +195,9 @@ func BindFrame(frame ui.Element, size theme.ControlSize, resolve func() FieldFra
 	read := paintutil.Bind(chrome.Get, canvas)
 	var path ui.Path
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		read().paintWithPath(p, &path, r, frame, canvas)
+		if f := read(); f != nil {
+			f.paintWithPath(p, &path, r, frame, canvas)
+		}
 	})
 }
 

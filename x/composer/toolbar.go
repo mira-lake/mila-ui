@@ -534,12 +534,15 @@ func (st *State) captureCheckout() func() bool {
 
 // A streaming follow-up and an ordinary send can share the same arrow.
 // Holding it must not switch destination or submit a replacement draft.
-func (b *composerBinding) captureSend() func() bool {
+func (b *composerBinding) captureSend(focusEditor func() bool) func() bool {
 	st := b.state
-	if b.editor != nil && b.editor.Composing() {
+	editor := b.editor
+	if editor != nil && editor.Composing() {
 		return readers.False
 	}
+	focused := editor != nil && editor.Focused()
 	mode, plan := st.SendMode, st.PlanMode
+	slot := st.editorSlotKey()
 	hasFiles, enabled := readers.PeekBool(b.o.HasAttachments), readers.PeekBool(b.o.Attachments.Enabled)
 	draft := st.captureDraft(resolveAttachmentFiles(st, b.o.Attachments, enabled))
 	status := readStatus(b.o.Status)
@@ -547,12 +550,27 @@ func (b *composerBinding) captureSend() func() bool {
 	if b.o.CaptureTarget != nil {
 		current = b.o.CaptureTarget()
 	}
-	return func() bool {
-		return st.SendMode == mode &&
-			st.PlanMode == plan && readers.PeekBool(b.o.HasAttachments) == hasFiles &&
+	stillValid := func() bool {
+		if !b.current() || slot != st.editorSlotKey() || b.editor != editor ||
+			editor != nil && (editor.Composing() || focused && !editor.Focused()) {
+			return false
+		}
+		return st.SendMode == mode && st.PlanMode == plan && readers.PeekBool(b.o.HasAttachments) == hasFiles &&
 			readers.PeekBool(b.o.Attachments.Enabled) == enabled &&
 			draft(resolveAttachmentFiles(st, b.o.Attachments, enabled)) &&
 			readStatus(b.o.Status) == status && (current == nil || current())
+	}
+	return func() bool {
+		// Reject stale presses before blurring another field. Its blur
+		// handler can itself change the draft or destination.
+		if !stillValid() {
+			return false
+		}
+		if editor == nil || editor.Focused() || !focusEditor() {
+			return true
+		}
+		editor.Focus()
+		return b.inputEnabled() && editor == b.editor && editor.Focused() && stillValid()
 	}
 }
 
@@ -571,7 +589,7 @@ func (b *composerBinding) sendFace() ui.Reader[*sendFace] {
 		mode := b.state.SendMode
 		out := sendFace{mode: mode, disabled: o.disabled}
 		switch {
-		case o.status == StatusSubmitting:
+		case o.status == StatusSubmitting || f.protectStop:
 			out.status = sendbutton.Submitting
 		case o.status == StatusStreaming && f.empty && !f.preparing:
 			out.status = sendbutton.Streaming
@@ -608,6 +626,7 @@ func (b *composerBinding) queueHint(width *ui.Memo[float32], face ui.Reader[*sen
 
 func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 	c := ui.Current()
+	ui.OnCleanup(func() { b.stopGuard.clear() })
 	reducedMemo := ui.NewMemo(func() bool { return b.frame.Get().reduced })
 	theme.WithReducedMotion(reducedMemo, func() {
 		badge.Box(-1, badge.Options{
@@ -621,23 +640,41 @@ func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 			Decorative: true,
 			Invisible:  func() bool { return !face.Get().queued },
 		}, func() {
+			var pointerRelease bool
+			focusEditor := func() bool { return pointerRelease && face.Peek().status == sendbutton.Idle }
 			btn := sendbutton.Button(sendbutton.Options{
-				CaptureTarget: func() func() bool { return b.captureSend() },
+				CaptureTarget: func() func() bool { return b.captureSend(focusEditor) },
 				SendRevision:  b.sendRevision.Get,
 				Status:        func() sendbutton.Status { return face.Get().status }, Empty: func() bool { return face.Get().empty },
 				Labels: sendbutton.Labels{Send: func() string { return face.Get().sendLabel }},
 				Size:   button.Small, Shape: sendbutton.Round,
 				OnSend: func() {
-					if b.inputEnabled() && readers.UntrackValue(func() Status { return readStatus(b.o.Status) }) == b.frame.Peek().o.status {
-						b.submit(b.state.Text, nil)
+					pointer := pointerRelease
+					pointerRelease = false
+					if !b.inputEnabled() || b.state.HasActiveCheckout() {
+						return
+					}
+					if readers.UntrackValue(func() Status { return readStatus(b.o.Status) }) == b.frame.Peek().o.status {
+						b.submitDraft(b.state.Text, nil, pointer)
 					}
 				},
 				OnStop: func() {
+					pointerRelease = false
 					if b.inputEnabled() && !readers.PeekBool(b.o.StopDisabled) && readers.UntrackValue(func() Status { return readStatus(b.o.Status) }) == StatusStreaming && b.o.OnStop != nil {
 						b.o.OnStop()
 					}
 				},
-			}).Disabled(func() bool { return face.Get().disabled })
+			}).Disabled(func() bool { return face.Get().disabled }).KeepFocus()
+			// Keep the editor's native preedit intact on press. Keyboard
+			// activation follows the button's own Enter and Space handling.
+			mount.ObserveInput(btn, func(ev ui.InputEvent) {
+				pointerRelease = ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled
+				if pointerRelease {
+					// A rejected release runs neither action. An assistive
+					// activation can follow without another input event.
+					c.Post(func() { pointerRelease = false })
+				}
+			})
 			type sendTipSnap struct {
 				tip       string
 				locale    string

@@ -745,7 +745,7 @@ func TestQuotaPoolFooterFollowsGalleryRefresh(t *testing.T) {
 			tt := newGalleryTester(t, func() {
 				watchReadingDeadline(d.Refresh.Until, d.Refresh.finish)
 				render := func(showFooter bool) {
-					o := d.options("en", ui.Untrack(d.railConfig))
+					o := d.options(ui.Untrack(d.railConfig))
 					refresh = func() { o.OnRefresh(reader.Peek()) }
 					if rail {
 						if showFooter {
@@ -1149,4 +1149,96 @@ func quotaPoolRailDataset(locale string, splitAGY, customTint, expandTwelve bool
 		key.showQwen = show["qwen"]
 	}
 	return buildQuotaPoolRailDataset(key, time.Time{})
+}
+
+func TestQuotaPoolRailReadingSources(t *testing.T) {
+	for _, tc := range []struct {
+		locale, primary, split, ring string
+	}{
+		{"en", "Rail · 85% left", "Rail · 18% left", "Outer ring"},
+		{"zh-Hans", "侧栏剩余 85%", "侧栏剩余 18%", "外环"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			var d quotaPoolWorkbenchDemo
+			defer d.Rail.Reset()
+			tt := newGalleryTester(t, func() {
+				renderQuotaPoolWorkbench(&d, 0, 0, false)
+			}, 1100, 850, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			d.Rail.Open("agy")
+			tt.Frame()
+			check := func(note, reading string) {
+				t.Helper()
+				n, ok := tt.Find(note)
+				v, found := tt.Find(reading)
+				if !ok || !found || n.Empty() || !v.Contains(ui.Point{X: v.Center().X, Y: n.Center().Y}) || !tt.HasText(tc.ring) {
+					t.Fatalf("want %q beside %q and a ring label, got %v", note, reading, tt.Texts())
+				}
+			}
+			check(tc.primary, "15%")
+			if tt.HasText(tc.split) || !tt.HasText("82%") {
+				t.Fatal("the shared group must not claim the rail reading")
+			}
+			d.modeKey.Set("remaining")
+			tt.Frame()
+			check(tc.primary, "85%")
+			d.SplitAGYSecondary.Set(true)
+			tt.Frame()
+			d.Rail.Open("agy-opus")
+			tt.Frame()
+			check(tc.split, "18%")
+			if tt.HasText(tc.primary) || !tt.HasText("Claude / GPT") {
+				t.Fatal("split card lost the group identity")
+			}
+			d.AGYPrimary.Set(18)
+			d.SplitAGYSecondary.Set(false)
+			tt.Frame()
+			d.Rail.Open("agy")
+			tt.Frame()
+			n := 0
+			for _, text := range tt.Texts() {
+				if text == tc.split {
+					n++
+				}
+			}
+			if n != 1 {
+				t.Fatalf("two equal readings produced %d primary labels", n)
+			}
+		})
+	}
+}
+
+func TestQuotaPoolRequestTracksOpenPool(t *testing.T) {
+	var d quotaPoolRailDemo
+	defer d.Rail.Reset()
+	tt := newGalleryTester(t, func() { renderQuotaPoolRailDemo(&d, false) }, 980, 650, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	mustClick(t, tt, "Antigravity")
+	request := galleryText("en", "quotaPoolRefreshed", map[string]any{"name": "Antigravity"})
+	if !tt.HasText(request) {
+		t.Fatal("missing current request")
+	}
+	next, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+	if !ok {
+		t.Fatal("missing Codex")
+	}
+	tt.MoveTo(next.Bounds.Center())
+	tt.Frame()
+	if d.Rail.OpenID() != "codex" || d.Refresh.PoolID != "agy" || tt.HasText(request) {
+		t.Errorf("stale request during hover: open=%s request=%s visible=%t", d.Rail.OpenID(), d.Refresh.PoolID, tt.HasText(request))
+	}
+	d.Rail.Open("kimi")
+	tt.Frame()
+	if tt.HasText(request) || d.Refresh.PoolID != "agy" {
+		t.Error("external open inherited or changed the request")
+	}
+	d.Rail.Dismiss()
+	tt.Frame()
+	mustClick(t, tt, "Claude")
+	tt.Advance(quotaPoolRefreshDuration)
+	if tt.HasText(quotaPoolCopy("en", "UpdatedNow")) || !tt.HasText(quotaPoolCopy("en", "UpdatedSync")) || tt.HasText(galleryText("en", "quotaPoolRefreshed", map[string]any{"name": "Claude"})) {
+		t.Fatalf("unavailable pool after refresh: %v", tt.Texts())
+	}
 }

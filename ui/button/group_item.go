@@ -378,6 +378,7 @@ func mountToggleGroupItem(
 		disabled bool
 		groupDis bool
 	}
+	mounted := false
 	readers.WatchAny(func() any {
 		tok := tokens.Get()
 		gDis := groupDis.Get()
@@ -395,10 +396,11 @@ func mountToggleGroupItem(
 	}, func(nextRaw, prevRaw any) {
 		next := nextRaw.(itemWatchState)
 		faceMotion.next = next.tgt
-		prev, hasPrev := prevRaw.(itemWatchState)
-		if !hasPrev {
+		if !mounted {
+			mounted = true
 			return
 		}
+		prev, _ := prevRaw.(itemWatchState)
 		if !next.inView || next.disabled || next.groupDis {
 			faceMotion.needSettle = true
 			faceMotion.moving = false
@@ -412,4 +414,11 @@ func mountToggleGroupItem(
 			ringOverlay.Repaint()
 		}
 	})
+	if !mounted {
+		// While an adjacent item is pending, paint our own selection without a bridge.
+		mounted = true
+		if !buttonface.IsNilBoolReader(initEntry.item.On) {
+			faceMotion.next.on = initEntry.item.On.Peek()
+		}
+	}
 }
