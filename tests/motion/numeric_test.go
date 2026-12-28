@@ -741,3 +741,24 @@ func TestApplyNumericDeferredLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestAsyncNumericText(t *testing.T) {
+	var text *ui.AsyncSource[string]
+	var value *ui.AsyncSource[float64]
+	h := testkit.New(t, func() {
+		label, ts := ui.NewAsyncSource[string]()
+		number, vs := ui.NewAsyncSource[float64]()
+		text, value = ts, vs
+		motion.NumericText(label, number.Get, motion.NumericOptions{})
+	})
+	text.Resolve("42")
+	h.Frame()
+	if h.HasText("42") {
+		t.Fatal("label applied before value was ready")
+	}
+	value.Resolve(42)
+	h.Frame()
+	if h.Animating() || !h.HasText("42") {
+		t.Fatal("first numeric label did not settle immediately")
+	}
+}

@@ -217,7 +217,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	// equality so a same-batch OnChange rejection restoring the previous value
 	// still runs SyncHost and keeps LastBound aligned with the host signal.
 	wasUnavail := a.unavailable.Peek()
-	syncInit := false
+	mounted := false
 	var syncRev uint64
 	var curVal string
 	var curUnavail bool
@@ -230,8 +230,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		if !a.alive {
 			return
 		}
-		if !syncInit {
-			syncInit = true
+		if !mounted {
 			return
 		}
 		if curUnavail != wasUnavail {
@@ -249,6 +248,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 			a.bumpState()
 		}
 	}, nil)
+	mounted = true
 
 	app := inputframe.Appearance(o.Appearance)
 	state := inputframe.FieldState{

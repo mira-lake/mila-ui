@@ -497,22 +497,17 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 	openDur := panelOpenDuration(o.OpenDuration)
 	closeDur := panelCloseDuration(o.CloseDuration)
 
-	hostSuppressedInit := ui.Untrack(func() bool {
-		return reduced.Get() || winHidden.Get() || !winActive.Get()
-	})
-
 	ctrl := &PanelRevealController{
-		c:             c,
-		alive:         true,
-		progress:      ui.NewAnimated(initTarget, ui.Animation{Duration: openDur, Ease: panelRevealEase}),
-		phase:         panelPhase{open: initOpen, active: false, edge: edge},
-		phaseVer:      ui.NewSignal[uint64](0).OwnedWrite(),
-		disableTick:   ui.NewSignal(0).OwnedWrite(),
-		disabledSig:   ui.NewSignal(false).OwnedWrite(),
-		lastOpen:      initOpen,
-		edge:          edge,
-		wasSuppressed: hostSuppressedInit,
-		readOpen:      readOpen,
+		c:           c,
+		alive:       true,
+		progress:    ui.NewAnimated(initTarget, ui.Animation{Duration: openDur, Ease: panelRevealEase}),
+		phase:       panelPhase{open: initOpen, active: false, edge: edge},
+		phaseVer:    ui.NewSignal[uint64](0).OwnedWrite(),
+		disableTick: ui.NewSignal(0).OwnedWrite(),
+		disabledSig: ui.NewSignal(false).OwnedWrite(),
+		lastOpen:    initOpen,
+		edge:        edge,
+		readOpen:    readOpen,
 	}
 
 	ctrl.frame.memo = ui.NewMemoFunc(func() *PanelRevealFrame {
@@ -532,7 +527,7 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 		ctrl.progress.Stop()
 	})
 
-	watchInit := false
+	mounted, watchInit := false, false
 	readers.WatchUint64(func() uint64 {
 		var bits uint64
 		if readOpen() {
@@ -552,10 +547,6 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 		}
 		return (uint64(uint32(ctrl.disableTick.Get())) << 8) | bits
 	}, func(next, _ uint64) {
-		if !watchInit {
-			watchInit = true
-			return
-		}
 		if !ctrl.alive {
 			return
 		}
@@ -570,9 +561,20 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 			target = 1
 		}
 
-		trust := cfg.trustInView == nil || cfg.trustInView()
-		hostSuppressed := red || hid || !winAct || ctrl.hostDisabled
-		suppressed := hostSuppressed || (trust && !iv)
+		// InView is provisional during registration. A suspended first sample
+		// can arrive after layout and must establish the current suppression.
+		trust := mounted && (cfg.trustInView == nil || cfg.trustInView())
+		suppressed := red || hid || !winAct || ctrl.hostDisabled || (trust && !iv)
+		if !watchInit {
+			watchInit = true
+			ctrl.wasSuppressed = suppressed
+			if openNow != ctrl.lastOpen {
+				ctrl.lastOpen = openNow
+				ctrl.progress.Jump(target)
+				ctrl.setPhase(panelPhase{open: openNow, edge: edge})
+			}
+			return
+		}
 
 		openChanged := openNow != ctrl.lastOpen
 		resumedWithChange := ctrl.wasSuppressed && !suppressed && openChanged
@@ -640,6 +642,7 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 			rev:    rev,
 		})
 	})
+	mounted = true
 
 	ui.Watch(ctrl.progress.Settled, func(settled, _ bool) {
 		if !ctrl.alive || !settled || !ctrl.active {

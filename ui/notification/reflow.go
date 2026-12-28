@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"math"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -70,6 +71,37 @@ func (vp *viewportController) cardHeight(card mountedCard) float32 {
 		}
 	}
 	return 0
+}
+
+func (vp *viewportController) stackSpan(cards []mountedCard) float32 {
+	var total float32
+	for i, card := range cards {
+		total += vp.cardHeight(card)
+		if card.holdSpace != nil {
+			total += max(0, card.holdSpace.Peek())
+		}
+		if i > 0 {
+			total += stackGap
+		}
+	}
+	return total
+}
+
+func (vp *viewportController) maxNeighborHold(next []mountedCard, neighborIdx int) float32 {
+	if vp.hoverMaxSpan <= 0 {
+		return math.MaxFloat32
+	}
+	var used float32
+	for i, card := range next {
+		used += vp.cardHeight(card)
+		if i != neighborIdx && card.holdSpace != nil {
+			used += max(0, card.holdSpace.Peek())
+		}
+		if i > 0 {
+			used += stackGap
+		}
+	}
+	return max(0, vp.hoverMaxSpan-used)
 }
 
 // reflowNeighborIndex returns the index in cur (ordered oldest -> newest) of the
@@ -265,7 +297,9 @@ func (vp *viewportController) undoRecentHold(cur []mountedCard, card mountedCard
 
 func (vp *viewportController) clearEmptyViewport(next []mountedCard) {
 	clear(vp.firstSeen)
+	clear(vp.presentedSeq)
 	clear(vp.recentHolds)
+	vp.hoverMaxSpan = 0
 	vp.pendingRemovalHoverFlush = false
 	vp.hoverFlushGen++
 	if vp.shrinking != nil {

@@ -79,6 +79,7 @@ func buildContextRing(
 		canvas = ui.Element{}
 	})
 
+	mounted := false
 	type ringSample struct {
 		ratioBits uint64
 		known     bool
@@ -178,10 +179,11 @@ func buildContextRing(
 		prevRatio, prevKnown, prevComp, prevStamp = next.ratioBits, known, comp, stamp
 		prevInstant, prevReduced = instant, reduced
 
-		if vis := visibility.Peek(); wasInit && canvas.Valid() && vis.InView && !vis.Hidden && (dataChanged || resumed || reducedToggled) {
+		if vis := visibility.Peek(); mounted && canvas.Valid() && vis.InView && !vis.Hidden && (dataChanged || resumed || reducedToggled) {
 			canvas.Repaint()
 		}
 	})
+	mounted = true
 
 	// Repaint canvas purely on animated spring/color progress frames (zero layout).
 	ui.Effect(func() {

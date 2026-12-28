@@ -357,7 +357,7 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 				})
 
 				// Repaint canvas when non-branch presentation inputs change.
-				initEff := false
+				mounted := false
 				ui.Effect(func() {
 					_ = readState()
 					if prop.ReadText(o.Text) == "" {
@@ -374,11 +374,11 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 					if completion != nil {
 						_ = completion.pace.Get()
 					}
-					if initEff && canvas.Valid() {
+					if mounted && canvas.Valid() {
 						canvas.Repaint()
 					}
-					initEff = true
 				})
+				mounted = true
 
 				canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 					st := readers.UntrackValue(readState)

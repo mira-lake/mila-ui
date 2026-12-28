@@ -30,11 +30,18 @@ Each compact pool focuses on at most two dimensions:
    reading preceded by an optional `ValueLabel`. The bar can show an elapsed-time
    tick. Its accessible reading includes the active scale, complement percentage
    and elapsed cycle when available. The hover tooltip also includes the notes.
+   - Identify the rail readings in the host data. For example, use
+     `Group.Title` for the model family and `Window.Detail` for “Rail · 85% left”
+     on its five-hour window and “Outer ring” on its weekly window. The same
+     five-hour row shows 15% in used mode. Only mark another family's row when
+     it supplies its own indicator. The card does not infer the mapping from
+     row order or matching percentages.
    - Set `Window.ResetsAt` to the absolute reset time from the observation.
      While visible, the card updates its shared countdown column at display
      boundaries. Hover, focus or press a time to see the local date and time.
-     Missing or expired readings show a dash. Expired times remain inspectable
-     and leave quota unchanged. If all times are zero the column disappears.
+     A dash indicates a missing or expired reset. Inspect it to see whether the
+     host omitted the time or to read the original timestamp. Expiration leaves
+     quota unchanged. If all times are zero the column disappears.
      Pass the update caption once in `Pool.Updated`.
    - **`DisplayMode`**: defaults to `DisplayUsed` (zero value and any
      unrecognized enum value fall back to `DisplayUsed`: bar length

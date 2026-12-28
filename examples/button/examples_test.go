@@ -190,11 +190,40 @@ func TestAsyncAndConfirmButtonsSmoke(t *testing.T) {
 			})
 		}, 560, 140)
 		defer tt.Close()
-		if err := tt.Click("Submit"); err != nil {
-			t.Fatal(err)
+		// Each activation changes just one button's name, including the icon-only one.
+		var bounds []ui.Rect
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleButton && node.Name == "Submit" {
+				bounds = append(bounds, node.Bounds)
+			}
+		}
+		if len(bounds) != 3 {
+			t.Fatalf("got %d submit buttons, want 3", len(bounds))
+		}
+		check := func(name string, busy bool, count int) {
+			t.Helper()
+			i := 0
+			for _, node := range tt.AccessAll() {
+				if node.Role != ui.RoleButton || node.Name != name {
+					continue
+				}
+				if i >= len(bounds) || node.Bounds != bounds[i] || node.Busy != busy || node.Disabled != busy {
+					t.Fatalf("unexpected %s button at %d: %+v", name, i, node)
+				}
+				i++
+			}
+			if i != count {
+				t.Fatalf("got %d %s buttons, want %d", i, name, count)
+			}
+		}
+		for i, rect := range bounds {
+			tt.ClickAt(rect.Center())
+			tt.Frame()
+			check("Submitting", true, i+1)
 		}
 		tt.Advance(1300 * time.Millisecond)
-		if !model.TextDone.Peek() {
+		check("Submitted", false, 3)
+		if !model.TextDone.Peek() || !model.ReplaceDone.Peek() || !model.IconDone.Peek() {
 			t.Fatal("loading button did not finish")
 		}
 	})

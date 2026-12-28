@@ -126,8 +126,14 @@ func (g *DayGrid) EnsureVisibleCursor(cursor, month time.Time, mode Mode, val Va
 		return cursor, false
 	}
 	end := ShiftMonth(month, months)
+	monthSerial := CivilSerial(month)
+	endSerial := CivilSerial(end)
 	visible := func(d time.Time) bool {
-		return DateNumber(d) >= DateNumber(month) && DateNumber(d) < DateNumber(end)
+		if d.IsZero() {
+			return false
+		}
+		s := CivilSerial(d)
+		return s >= monthSerial && s < endSerial
 	}
 	if visible(cursor) && g.SlotAllowed(cursor, mode, val, cons, first) {
 		return cursor, false
@@ -137,14 +143,21 @@ func (g *DayGrid) EnsureVisibleCursor(cursor, month time.Time, mode Mode, val Va
 		return cursor, false
 	}
 	d := cursor
+	if !visible(d) {
+		d = month
+	}
 	for range span {
-		if !visible(d) {
-			d = month
-		}
 		if g.SlotAllowed(d, mode, val, cons, first) {
 			return Civil(d), true
 		}
-		d = AddCivilDays(d, 1)
+		nextDay, ok := stepExistingCivilDate(d.Year(), d.Month(), d.Day()+1, 1, d.Location())
+		if !ok || CivilSerial(nextDay) <= CivilSerial(d) {
+			break
+		}
+		d = nextDay
+		if !visible(d) {
+			d = month
+		}
 	}
 	return cursor, false
 }

@@ -91,6 +91,7 @@ type ScopeHintCache struct {
 	allGapsCheckedAt uint64
 	allGapsUnexp     bool
 	checkedLineCount int
+	peakHunks        int
 	allGaps          []ScopeGapSpan
 	hints            map[int]ScopeGapHint
 	lineScratch      []string
@@ -116,10 +117,20 @@ func (c *ScopeHintCache) Reset() {
 	c.allGapsCheckedAt = 0
 	c.allGapsUnexp = false
 	c.checkedLineCount = 0
+	c.clearGaps(0)
+	c.lineScratch = nil
+}
+
+// Both maps can have few entries even after reserving space for many
+// gaps. Track the largest reservation until the comparison shrinks.
+func (c *ScopeHintCache) clearGaps(hunks int) {
+	if hunks <= maxRetainedHunks && (c.peakHunks > maxRetainedHunks || cap(c.allGaps) > maxRetainedHunks) {
+		c.allGaps, c.hints, c.matchScratch = nil, nil, nil
+		c.peakHunks = 0
+	}
+	c.peakHunks = max(c.peakHunks, hunks)
 	c.allGaps = c.allGaps[:0]
 	clear(c.hints)
-	clear(c.lineScratch)
-	c.lineScratch = nil
 	clear(c.matchScratch)
 }
 
@@ -146,7 +157,7 @@ func (c *ScopeHintCache) ClearExpanded() {
 // NeedsRebuild reports whether the cached scope hints are stale for the given
 // buffer versions and normalized context-line count.
 func (c *ScopeHintCache) NeedsRebuild(oldVer, newVer uint64, ctx int) bool {
-	return !c.cached || c.oldVer != oldVer || c.newVer != newVer || c.ctx != ctx
+	return !c.cached || c.oldVer != oldVer || c.newVer != newVer || c.ctx != max(ctx, 0)
 }
 
 const maxRetainedScopeLines = 4096
@@ -178,8 +189,7 @@ func (c *ScopeHintCache) RebuildPrefix(
 	c.allGapsCheckedAt = 0
 	c.allGapsUnexp = false
 	c.checkedLineCount = 0
-	c.allGaps = c.allGaps[:0]
-	clear(c.hints)
+	c.clearGaps(len(hunks))
 	if newLineCount <= 0 {
 		c.lineScratch = nil
 		return
@@ -189,8 +199,6 @@ func (c *ScopeHintCache) RebuildPrefix(
 	}
 	if c.matchScratch == nil {
 		c.matchScratch = make(map[int]scopeGapMatch, len(hunks)-1)
-	} else {
-		clear(c.matchScratch)
 	}
 	for i := 1; i < len(hunks); i++ {
 		prev, cur := hunks[i-1], hunks[i]

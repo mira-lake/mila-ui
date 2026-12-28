@@ -4,6 +4,7 @@ import (
 	"math"
 
 	s "github.com/egoist/mygo/style"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 const readingHeadingBaseline float32 = 14
@@ -497,9 +498,9 @@ func compactControl(tok *Tokens, framed, active bool) s.Attr {
 		edge = s.Of(edge, s.Hover(hot), s.Focused(hot), s.Pressed(hot))
 	}
 	focusWidth := tok.Focus.CompactWidth
-	if focusWidth <= 0 {
+	if !uimath.FinitePositive(focusWidth) {
 		focusWidth = BorderWidthBase
-		if tok.Focus.Width > BorderWidthStrong {
+		if tok.Focus.Width > BorderWidthStrong && uimath.FinitePositive(tok.Focus.Width) {
 			focusWidth = tok.Focus.Width
 		}
 	}

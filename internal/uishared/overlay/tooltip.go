@@ -3,6 +3,7 @@ package overlay
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -24,10 +25,9 @@ func (t LabelTip) Mount(anchor ui.Element, hovered ui.Reader[bool]) {
 	open := ui.NewSignal(false).OwnedWrite()
 	dismissed := ui.NewSignal(false).OwnedWrite()
 	dwell := NewHoverDwell()
-	inView := anchor.InView(ui.InViewOptions{})
-	hidden := ui.Current().WindowHidden()
-
-	available := func() bool { return !hidden.Get() && inView.Get() && (t.Blocked == nil || !t.Blocked()) }
+	c := ui.Current()
+	gate := TrackAvailability(anchor, nil, nil)
+	available := func() bool { return gate.Get().CanAct() && (t.Blocked == nil || !t.Blocked()) && t.Text() != "" }
 	showAfterHover := func() {
 		if hovered.Peek() && !dismissed.Peek() && ui.Untrack(available) {
 			open.Set(true)
@@ -67,7 +67,7 @@ func (t LabelTip) Mount(anchor ui.Element, hovered ui.Reader[bool]) {
 			dwell.Reset()
 			open.Set(true)
 		case !open.Peek():
-			dwell.Start(HoverDelay(defaultTooltipDelay, 0), showAfterHover)
+			dwell.StartOn(anchor, HoverDelay(defaultTooltipDelay, 0), showAfterHover)
 		}
 	})
 	dismiss := func() {
@@ -75,12 +75,12 @@ func (t LabelTip) Mount(anchor ui.Element, hovered ui.Reader[bool]) {
 		dismissed.Set(true)
 		open.Set(false)
 	}
-	anchor.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerPress {
+	mount.ObserveInput(anchor, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
 			dismiss()
 		}
 	})
-	anchor.OnKey(func(k ui.KeyEvent) bool {
+	RegisterKey(c, anchor, func(k ui.KeyEvent) bool {
 		if k.Mods != 0 {
 			return false
 		}

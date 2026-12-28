@@ -536,15 +536,20 @@ files := []approval.File{
 }
 answered := func() bool { return decision.Get() != "" }
 approval.Card(state, approval.Options{
-	Name: prop.Str("Files"), Files: files,
-	Note:     prop.Str("Your decision covers both files for this change only. No files are written."),
-	Failed:   func() bool { return decision.Get() == "Declined" },
+	Name: prop.Str("2 files"), Summary: prop.Str("PDF → Markdown"), Files: files,
+	Note:     prop.Str("In Source, you can view or copy the full proposed file. Your decision covers both files. No files are written."),
 	ReadOnly: answered, Attention: prop.Not(answered),
 	Status: func() string {
 		if answered() {
 			return decision.Get()
 		}
 		return "Needs approval"
+	},
+	CompactStatus: func() string {
+		if answered() {
+			return ""
+		}
+		return "Pending"
 	},
 	Actions: []approval.Action{
 		{Key: "decline", Label: "Decline", OnClick: func() { decision.Set("Declined") }},
@@ -568,8 +573,9 @@ files := []approval.File{
 	replaceLine("docs/export.md", "Default format: PDF\n", "Default format: Markdown\n"),
 }
 approval.Card(state, approval.Options{
-	Name: prop.Str("Files"), Files: files, ReadOnly: prop.True,
-	Succeeded: prop.True, Status: prop.Str("Completed"), Note: prop.Str("Both files were updated without requiring approval."),
+	Name: prop.Str("Mock run"), Summary: prop.Str("2 files · Completed"), Files: files,
+	ReadOnly: prop.True, Succeeded: prop.True, Status: prop.Str("Standalone simulation"),
+	Note: prop.Str("This simulation shows a successful run regardless of your approval decision. No files are written."),
 })`, "examples/approval/approval.go", true
 	case "Approval-04":
 		return `// Initialize once per request on the window model before mounting the view.

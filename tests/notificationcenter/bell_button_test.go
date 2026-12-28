@@ -2,6 +2,7 @@ package notificationcenter_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -239,5 +240,80 @@ func TestBellButtonPrimaryAndDangerVariantsPreserveSemanticInkAndBorder(t *testi
 		if !foundDangerInk {
 			t.Fatalf("mode=%v Danger bell icon did not render with DangerText ink (%+v)", mode, tok.Action.DangerText)
 		}
+	}
+}
+
+func TestBellButtonDefaultAccessibilityReportsLiveCount(t *testing.T) {
+	count := ui.NewSignal(0)
+	reads := 0
+	tt := tester(t, func() {
+		ui.Row().Style(st.Padding(16)).Children(func() {
+			notificationcenter.BellButton(func() int {
+				reads++
+				return count.Get()
+			}, notificationcenter.BellButtonOptions{
+				OnClick: func() {},
+			})
+		})
+	}, 240, 120, true)
+	tt.SetLocale("en")
+
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Notifications")
+	if !ok {
+		t.Fatal("missing default BellButton")
+	}
+	if btn.Description != "" {
+		t.Fatalf("zero-count BellButton description = %q, want empty", btn.Description)
+	}
+
+	reads = 0
+	count.Set(3)
+	tt.Frame()
+	tt.Advance(600 * time.Millisecond)
+	btn, ok = tt.AccessByRole(ui.RoleButton, "Notifications")
+	if !ok || !strings.Contains(btn.Description, "3") {
+		t.Fatalf("count=3 BellButton description = %q, want count 3", btn.Description)
+	}
+	if reads > 2 {
+		t.Fatalf("host count reader sampled %d times for a single update, want <= 2", reads)
+	}
+
+	count.Set(4)
+	tt.Frame()
+	tt.Advance(600 * time.Millisecond)
+	btn, ok = tt.AccessByRole(ui.RoleButton, "Notifications")
+	if !ok || !strings.Contains(btn.Description, "4") {
+		t.Fatalf("count=4 BellButton description = %q, want count 4", btn.Description)
+	}
+
+	count.Set(0)
+	tt.Frame()
+	tt.Advance(600 * time.Millisecond)
+	btn, ok = tt.AccessByRole(ui.RoleButton, "Notifications")
+	if !ok || btn.Description != "" {
+		t.Fatalf("count=0 BellButton description = %q, want empty", btn.Description)
+	}
+
+	// Host explicit label/tooltip and Center must not get duplicate default count description.
+	var stCenter notificationcenter.State
+	if err := stCenter.SetItems([]notificationcenter.Item{{ID: "1", Title: "One"}}); err != nil {
+		t.Fatal(err)
+	}
+	tt2 := tester(t, func() {
+		ui.Row().Style(st.Padding(16)).Children(func() {
+			notificationcenter.BellButton(5, notificationcenter.BellButtonOptions{
+				Label: prop.Str("Custom bell"),
+			})
+			notificationcenter.Center(&stCenter, notificationcenter.Options{})
+		})
+	}, 320, 120, true)
+	tt2.SetLocale("en")
+	customBtn, ok := tt2.AccessByRole(ui.RoleButton, "Custom bell")
+	if !ok || customBtn.Description != "" {
+		t.Fatalf("custom-labeled BellButton description = %q, want empty", customBtn.Description)
+	}
+	centerBtn, ok := tt2.AccessByRole(ui.RoleButton, "Notifications, 1 Unread")
+	if !ok || centerBtn.Description != "" {
+		t.Fatalf("Center trigger description = %q, want empty (count already in Name)", centerBtn.Description)
 	}
 }

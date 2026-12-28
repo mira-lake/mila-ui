@@ -1156,3 +1156,146 @@ func TestDateReelDayTypeaheadUsesCurrentMonth(t *testing.T) {
 		t.Fatalf("31 in February selected %v, want fallback to February 1", got)
 	}
 }
+
+func TestDateReelDateColumnTracksDisabledDateAfterAnimationSettles(t *testing.T) {
+	initial := time.Date(2026, time.June, 10, 10, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(initial)
+	block18 := ui.NewSignal(false)
+	var state calendar.DateReelState
+
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, val, calendar.DateReelOptions{
+			Label:  prop.Str("Schedule"),
+			Layout: calendar.DateReelRelative,
+			Clock:  calendar.DateReelClock24,
+			Today:  constTime(initial),
+			Constraints: func() calendar.DateConstraints {
+				return calendar.DateConstraints{
+					DisabledDate: func(d time.Time) bool {
+						if d.Month() == time.June && d.Day() == 18 {
+							return block18.Get()
+						}
+						return false
+					},
+				}
+			},
+		})
+	}, testkit.WithSize(520, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(false))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	calClick(t, tt.Tester, "Day")
+	tt.Key(0, ui.KeyPageDown)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if state.Draft().Day() != 17 {
+		t.Fatalf("draft after PageDown = %v, want June 17", state.Draft())
+	}
+	if tt.Animating() {
+		t.Fatal("expected Day drum animation to settle")
+	}
+
+	dayCol := tt.MustAccessByRole(ui.RoleStepper, "Day")
+	before := captureRectPixels(t, tt, dayCol.Bounds)
+	block18.Set(true)
+	tt.Frame()
+	after := captureRectPixels(t, tt, dayCol.Bounds)
+	if bytes.Equal(before, after) {
+		t.Fatal("Day drum did not repaint visible June 18 slot after animation settled and block18 changed")
+	}
+
+	// Also verify a long drag (>5 rows) followed by release/settle tracks newly visible day signals.
+	t.Run("long-drag-then-settle", func(t *testing.T) {
+		block24 := ui.NewSignal(false)
+		val2 := ui.NewSignal(initial)
+		var state2 calendar.DateReelState
+		tt2 := testkit.New(t, func() {
+			calendar.DateReel(&state2, val2, calendar.DateReelOptions{
+				Label:  prop.Str("Schedule"),
+				Layout: calendar.DateReelRelative,
+				Clock:  calendar.DateReelClock24,
+				Today:  constTime(initial),
+				Constraints: func() calendar.DateConstraints {
+					return calendar.DateConstraints{
+						DisabledDate: func(d time.Time) bool {
+							if d.Month() == time.June && d.Day() == 24 {
+								return block24.Get()
+							}
+							return false
+						},
+					}
+				},
+			})
+		}, testkit.WithSize(520, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(false))
+		tt2.SetLocale("en")
+		tt2.Frame()
+
+		dayCol2 := tt2.MustAccessByRole(ui.RoleStepper, "Day")
+		pt := dayCol2.Bounds.Center()
+		// Drag upward 13 rows to June 23 so June 24 sits at +1 slot, pause, release and settle.
+		tt2.Press(pt, 0)
+		tt2.MoveTo(ui.Point{X: pt.X, Y: pt.Y - 13*42})
+		tt2.Frame()
+		tt2.Advance(200 * time.Millisecond)
+		tt2.Release(ui.Point{X: pt.X, Y: pt.Y - 13*42})
+		tt2.Advance(time.Second)
+		tt2.Frame()
+		if state2.Draft().Day() != 23 {
+			t.Fatalf("draft after long drag = %v, want June 23", state2.Draft())
+		}
+		before2 := captureRectPixels(t, tt2, dayCol2.Bounds)
+		block24.Set(true)
+		tt2.Frame()
+		after2 := captureRectPixels(t, tt2, dayCol2.Bounds)
+		if bytes.Equal(before2, after2) {
+			t.Fatal("Day drum did not repaint visible June 24 slot after long drag settled")
+		}
+	})
+}
+
+func TestDateReelCenterPressAcrossSnapBackSettleStillAnnounces(t *testing.T) {
+	initial := time.Date(2026, time.June, 15, 10, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(initial)
+	var state calendar.DateReelState
+
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, val, calendar.DateReelOptions{
+			Label:  prop.Str("Time"),
+			Layout: calendar.DateReelTime,
+			Clock:  calendar.DateReelClock24,
+			Today:  constTime(initial),
+		})
+	}, testkit.WithSize(460, 540), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(false))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hour := tt.MustAccessByRole(ui.RoleStepper, "Hour")
+	pt := hour.Bounds.Center()
+	calClick(t, tt.Tester, "Hour")
+	beforeAnn := len(tt.Announcements())
+
+	// Drag up ~1.25 rows (52 DIP) so draft becomes 11:00 and release snaps back 0.25 row.
+	tt.Press(pt, 0)
+	tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y - 52})
+	tt.Frame()
+	if state.Draft().Hour() != 11 {
+		t.Fatalf("draft during drag = %v, want 11:00", state.Draft())
+	}
+	tt.Advance(200 * time.Millisecond)
+	tt.Release(ui.Point{X: pt.X, Y: pt.Y - 52})
+	tt.Frame()
+	if !tt.Animating() {
+		t.Fatal("expected snap-back animation after releasing 0.25 row off-center")
+	}
+
+	// Press and hold center across the moment the snap-back settles, then release at center.
+	tt.Press(pt, 0)
+	tt.Advance(time.Second)
+	tt.Frame()
+	tt.Release(pt)
+	tt.Frame()
+
+	if len(tt.Announcements()) <= beforeAnn {
+		t.Fatal("holding center across snap-back settle dropped pending accessibility announcement")
+	}
+}

@@ -21,22 +21,20 @@ func compareGridSlots(a, b gridSlot) int {
 	return cmp.Or(cmp.Compare(a.score, b.score), cmp.Compare(a.pt.Y, b.pt.Y), cmp.Compare(a.pt.X, b.pt.X))
 }
 
-func compareGridReadingOrder(kind Layout, a, b gridSlot) int {
+func compareReadingOrder[T int32 | float64](kind Layout, ax, ay, bx, by T) int {
 	switch kind {
 	case LayoutLineUp, LayoutFanUp:
-		return cmp.Or(cmp.Compare(b.row, a.row), cmp.Compare(a.col, b.col))
-	case LayoutLineDown, LayoutFanDown:
-		return cmp.Or(cmp.Compare(a.row, b.row), cmp.Compare(a.col, b.col))
+		return cmp.Or(cmp.Compare(by, ay), cmp.Compare(ax, bx))
 	case LayoutLineLeft, LayoutFanLeft:
-		return cmp.Or(cmp.Compare(b.col, a.col), cmp.Compare(a.row, b.row))
+		return cmp.Or(cmp.Compare(bx, ax), cmp.Compare(ay, by))
 	case LayoutLineRight, LayoutFanRight:
-		return cmp.Or(cmp.Compare(a.col, b.col), cmp.Compare(a.row, b.row))
+		return cmp.Or(cmp.Compare(ax, bx), cmp.Compare(ay, by))
 	default:
-		return cmp.Or(cmp.Compare(a.row, b.row), cmp.Compare(a.col, b.col))
+		return cmp.Or(cmp.Compare(ay, by), cmp.Compare(ax, bx))
 	}
 }
 
-func siftDownSlots(slots []gridSlot, root, end int, less func(a, b gridSlot) bool) {
+func siftDownSlots[T gridSlot | Point](slots []T, root, end int, less func(a, b T) bool) {
 	for {
 		child := 2*root + 1
 		if child >= end {
@@ -53,7 +51,7 @@ func siftDownSlots(slots []gridSlot, root, end int, less func(a, b gridSlot) boo
 	}
 }
 
-func heapSortSlots(slots []gridSlot, less func(a, b gridSlot) bool) {
+func heapSortSlots[T gridSlot | Point](slots []T, less func(a, b T) bool) {
 	n := len(slots)
 	for i := n/2 - 1; i >= 0; i-- {
 		siftDownSlots(slots, i, n, less)
@@ -205,6 +203,7 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 	// boundaries, and on small grids also try edge-pinned alignments away from
 	// the trigger.
 	totalCells := float64(cols) * float64(rows)
+	smallGrid := totalCells <= 64
 	if len(best) < n && float64(len(best)) < totalCells {
 		distX := gridAxis{origin: loX, step: step}
 		if cols > 1 {
@@ -226,7 +225,7 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 		}
 
 		tryGrid(distX, distY)
-		if len(best) < n && float64(len(best)) < totalCells && totalCells <= 64 {
+		if len(best) < n && float64(len(best)) < totalCells && smallGrid {
 			var xBuf [3]gridAxis
 			var yBuf [3]gridAxis
 			xOpts := appendUniqueAxis(xBuf[:0], distX)
@@ -254,19 +253,20 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 	}
 
 	var staggered []Point
-	if len(best) < n && totalCells <= 64 && (hiX-loX > 1e-6 || hiY-loY > 1e-6) {
+	if len(best) < n && (smallGrid || cols == 1 || rows == 1) && (hiX-loX > 1e-6 || hiY-loY > 1e-6) {
 		itemClear := step * (1 - 1e-9)
 		bestAlt := len(best)
-		if cand := selectStaggeredSafePoints(n, anchor, loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear, cols, rows, prefX, prefY, alignScale); len(cand) > bestAlt &&
-			verifySafePlacement(cand, anchor, loX, hiX, loY, hiY, trigClear, itemClear) {
-			staggered = cand
-			bestAlt = len(cand)
-		}
-		// Bounded search cannot prove physical impossibility; verify with
-		// deterministic monotone strip and staggered sweeps before shrinking Placed.
-		if bestAlt < n {
-			if cand := packMonotoneSafePoints(n, bestAlt, anchor, loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear); len(cand) > bestAlt &&
+		if smallGrid {
+			if cand := selectStaggeredSafePoints(n, anchor, loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear, cols, rows, prefX, prefY, alignScale); len(cand) > bestAlt &&
 				verifySafePlacement(cand, anchor, loX, hiX, loY, hiY, trigClear, itemClear) {
+				staggered = cand
+				bestAlt = len(cand)
+			}
+		}
+		// On long single-row or single-column grids, try only monotone
+		// sweeps. Each start direction visits at most n points.
+		if bestAlt < n {
+			if cand := packMonotoneSafePoints(n, bestAlt, smallGrid, anchor, Point{prefX, prefY}, loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear); len(cand) > bestAlt {
 				staggered = cand
 			}
 		}
@@ -276,13 +276,20 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 	if len(staggered) > 0 {
 		placed = len(staggered)
 		out = append(out, staggered...)
-		orderReflowedPoints(kind, out[:placed])
+		if smallGrid {
+			orderReflowedPoints(kind, out)
+		} else {
+			// Use exact coordinates for a transitive ordering on long strips.
+			heapSortSlots(out, func(a, b Point) bool {
+				return compareReadingOrder(kind, a.X, a.Y, b.X, b.Y) < 0
+			})
+		}
 	} else {
 		placed = len(best)
 		if placed > 0 {
 			if bestX.step > 1+1e-6 && bestY.step > 1+1e-6 {
 				heapSortSlots(best, func(a, b gridSlot) bool {
-					return compareGridReadingOrder(kind, a, b) < 0
+					return compareReadingOrder(kind, a.col, a.row, b.col, b.row) < 0
 				})
 				for _, s := range best {
 					out = append(out, s.pt)
@@ -601,20 +608,12 @@ func selectStaggeredSafePoints(
 
 func verifySafePlacement(pts []Point, anchor Point, loX, hiX, loY, hiY, trigClear, itemClear float64) bool {
 	tol := 1e-6
-	for i, c := range pts {
+	for _, c := range pts {
 		if !isFinite(c.X) || !isFinite(c.Y) || c.X < loX-tol || c.X > hiX+tol || c.Y < loY-tol || c.Y > hiY+tol {
 			return false
 		}
-		if math.Hypot(c.X-anchor.X, c.Y-anchor.Y) < trigClear {
-			return false
-		}
-		for j := i + 1; j < len(pts); j++ {
-			if math.Hypot(c.X-pts[j].X, c.Y-pts[j].Y) < itemClear {
-				return false
-			}
-		}
 	}
-	return true
+	return !centersOverlapAt(anchor, pts, trigClear, itemClear)
 }
 
 // packMonotoneSafePoints runs deterministic monotone strip and staggered-row
@@ -622,7 +621,8 @@ func verifySafePlacement(pts []Point, anchor Point, loX, hiX, loY, hiY, trigClea
 // of n, ensuring search limits are not mistaken for physical impossibility.
 func packMonotoneSafePoints(
 	n, minBeat int,
-	anchor Point,
+	smallGrid bool,
+	anchor, preferred Point,
 	loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear float64,
 ) []Point {
 	var best []Point
@@ -679,7 +679,18 @@ func packMonotoneSafePoints(
 			return Point{X: lv, Y: rails[side]}
 		}
 
-		for _, reverse := range [2]bool{false, true} {
+		// A long strip can fill from either edge before reaching the trigger.
+		// Start at the nearer edge, breaking ties toward the expansion side.
+		fromHigh := false
+		if !smallGrid {
+			direction := preferred.X
+			if vertical {
+				direction = preferred.Y
+			}
+			mid := longLo + longSpan/2
+			fromHigh = anchorLong > mid || (anchorLong == mid && direction > 0)
+		}
+		for _, reverse := range [2]bool{fromHigh, !fromHigh} {
 			for startSide := range numSides {
 				pts = pts[:0]
 				var hasLast [2]bool
@@ -772,7 +783,7 @@ func packMonotoneSafePoints(
 
 	// Hexagonal staggered sweep for tight 2D rectangles where alternating half-
 	// step rows fit more circles than an axis-aligned grid.
-	if hiX-loX >= step-1e-6 && hiY-loY >= step-1e-6 {
+	if smallGrid && hiX-loX >= step-1e-6 && hiY-loY >= step-1e-6 {
 		hexPitch := step * math.Sqrt(3) * 0.5
 		for _, transposed := range [2]bool{false, true} {
 			for _, shiftOdd := range [2]bool{true, false} {

@@ -63,7 +63,8 @@ type SpringTrack struct {
 }
 
 // SetTarget retargets s while preserving instantaneous velocity for smooth
-// mid-flight reversals.
+// mid-flight reversals. Use a short delay in seconds that can be decremented
+// by a frame interval.
 func (s *SpringTrack) SetTarget(target, delay float64, params SpringParams) {
 	if !isFinite(target) {
 		target = 0
@@ -81,7 +82,7 @@ func (s *SpringTrack) SetTarget(target, delay float64, params SpringParams) {
 	s.Target = target
 	s.Params = params
 	s.DelayLeft = delay
-	if delay == 0 && s.atRest() {
+	if delay == 0 && s.atRest(params) {
 		s.Value = target
 		s.Velocity = 0
 		s.Moving = false
@@ -136,7 +137,7 @@ func (s *SpringTrack) Step(dt float64) bool {
 	}
 	s.Value = nextVal
 	s.Velocity = v
-	if s.atRest() {
+	if s.atRest(params) {
 		s.Value = s.Target
 		s.Velocity = 0
 		s.Moving = false
@@ -145,8 +146,7 @@ func (s *SpringTrack) Step(dt float64) bool {
 	return true
 }
 
-func (s *SpringTrack) atRest() bool {
-	params := sanitizeSpringParams(s.Params)
+func (s *SpringTrack) atRest(params SpringParams) bool {
 	return math.Abs(s.Value-s.Target) <= params.Precision &&
 		math.Abs(s.Velocity) <= params.Precision*math.Sqrt(params.Stiffness)
 }

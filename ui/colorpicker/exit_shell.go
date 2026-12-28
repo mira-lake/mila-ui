@@ -124,7 +124,7 @@ func renderExitShell(
 				// closing even 1024 swatches does O(1) allocations and O(visible) paint.
 				if len(snap.swatches) > 0 || snap.canAddSwatch {
 					divider.Divider(divider.Options{Hairline: true, Decorative: true})
-					renderFrozenSwatchesCanvas(snap, tokens, rtl)
+					renderFrozenSwatchesCanvas(panel, snap, tokens, rtl)
 				}
 			})
 		})
@@ -275,7 +275,18 @@ func renderFrozenContrastSection(c *ui.Context, snap exitSnapshot, tokens ui.Rea
 	})
 }
 
-func renderFrozenSwatchesCanvas(snap exitSnapshot, tokens ui.Reader[*theme.Tokens], rtl bool) {
+func frozenSwatchRows(grid, panel ui.Rect, scrollY float32) (int, int) {
+	// Compare layout bounds before the body scrolls. Draw coordinates can
+	// be relative to a paint layer instead of the window.
+	// A row ends one gap before the next row begins.
+	const step = swatchSize + swatchGap
+	top := panel.Y + scrollY - grid.Y
+	first := int(max(0, top+swatchGap) / step)
+	end := int(math.Ceil(float64(min(grid.H, top+panel.H) / step)))
+	return first, max(first, end)
+}
+
+func renderFrozenSwatchesCanvas(panel ui.Element, snap exitSnapshot, tokens ui.Reader[*theme.Tokens], rtl bool) {
 	innerW := max(swatchSize, snap.rect.W-20)
 	step := swatchSize + swatchGap
 	cols := max(1, int((innerW+swatchGap)/step))
@@ -291,23 +302,24 @@ func renderFrozenSwatchesCanvas(snap exitSnapshot, tokens ui.Reader[*theme.Token
 	maxVisH := snap.rect.H + snap.scrollY + step
 	gridH := min(float32(rows)*step-swatchGap, maxVisH)
 
-	ui.Box().Style(
+	canvas := ui.Box().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Height(max(swatchSize, gridH)),
-	).Draw(func(p *ui.Painter, r ui.Rect) {
+	)
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !canvas.Valid() || !panel.Valid() {
+			return
+		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		dark := isDarkCanvas(tok)
 		rad := tok.Radius.Control
 		selRGBA := toCoreRGBAResolved(p.Theme(), snap.col)
 		drawCols := max(1, int((r.W+swatchGap)/step))
-		maxRows := int(math.Ceil(float64((r.H + swatchGap) / step)))
+		first, end := frozenSwatchRows(canvas.LayoutBounds(), panel.LayoutBounds(), snap.scrollY)
 
-		for row := 0; row < maxRows; row++ {
+		for row := first; row < end; row++ {
 			y := r.Y + float32(row)*step
-			if y >= r.Y+r.H {
-				break
-			}
 			for col := 0; col < drawCols; col++ {
 				idx := row*drawCols + col
 				if idx >= itemCount {
@@ -331,14 +343,7 @@ func renderFrozenSwatchesCanvas(snap exitSnapshot, tokens ui.Reader[*theme.Token
 				sw := snap.swatches[idx]
 				paintColorWell(p, tile, rad, sw, dark, tok.Border.Subtle)
 				if toCoreRGBAResolved(p.Theme(), sw) == selRGBA {
-					resolved := paintutil.Color(p.Theme(), sw).SRGB()
-					ring := sampleLightInk
-					if resolved.A > 140 && colorcore.RelativeLuminance(toCoreRGBA(resolved)) > 0.45 {
-						ring = sampleDarkInk
-					}
-					const selectInset float32 = 3
-					inset := ui.Rect{X: tile.X + selectInset, Y: tile.Y + selectInset, W: tile.W - 2*selectInset, H: tile.H - 2*selectInset}
-					p.Border(inset, ring, 1.75, theme.NestedRadius(rad, selectInset))
+					paintSwatchSelection(p, tile, rad, sw)
 				}
 			}
 		}

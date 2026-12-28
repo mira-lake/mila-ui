@@ -6,10 +6,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 type panelRenderers struct {
@@ -115,6 +115,8 @@ func (v *viewer) install() {
 	}
 	v.panels.host = hostRenderers(d)
 	mounted[d] = v
+	hostTheme := d.Theme
+	var installedTheme *editor.Theme
 	hunk := d.RenderHunkActions
 	d.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
 		register(v.panels.find, f)
@@ -133,6 +135,11 @@ func (v *viewer) install() {
 		renderLineBar(v, bar, g)
 	}
 	d.RenderSeparator = func(sep ui.Element, ds *editor.DiffSeparator) {
+		// The native gutter includes original file coordinates. Headers are
+		// virtualized, so keep the largest range seen for these buffers.
+		if ds.Header != "" {
+			v.patchLine.Set(max(v.patchLine.Peek(), diffviewercore.PatchLastLine(ds.Header)))
+		}
 		if ds.Lines > 0 {
 			if v.panels.separators == nil {
 				v.panels.separators = make(map[*editor.DiffSeparator]ui.Element)
@@ -179,6 +186,11 @@ func (v *viewer) install() {
 		d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator = r.find, r.line, r.separator
 		d.RenderAnnotation = r.annotation
 		delete(mounted, d)
+		// Preserve the resolved default for callers that started without a
+		// theme. Restore an explicit host palette only while we own the slot.
+		if hostTheme != nil && d.Theme == installedTheme {
+			d.Theme = hostTheme
+		}
 		if codechrome.SameFunc(d.RenderHunkActions, installedHunk) {
 			d.RenderHunkActions = hunk
 		}
@@ -193,7 +205,7 @@ func (v *viewer) install() {
 			return
 		}
 		v.syncFont(a.font)
-		d.Theme = a.syntax
+		installedTheme, d.Theme = a.syntax, a.syntax
 		if prev != nil {
 			d.Refresh()
 		}
@@ -228,12 +240,15 @@ func (v *viewer) checkComposition() {
 	}
 }
 
-func (v *viewer) bindPanels(input ui.Element) {
+func (v *viewer) bindPanels(input ui.Element, size ui.Reader[ui.Size]) {
 	p := &v.panels
 	input.Style(s.PaddingTop(p.findInset))
 	ui.AfterFrame(func() {
 		if !input.Valid() || mounted[v.d] != v {
 			return
+		}
+		if v.o.ShowScopeContext {
+			v.scope.BeginFrame()
 		}
 		if len(p.separators) != 0 {
 			// Record the translation of the presented layout. A pending
@@ -249,8 +264,7 @@ func (v *viewer) bindPanels(input ui.Element) {
 	})
 	// File notes may keep the stage visible after the input scrolls away.
 	avail := overlay.TrackAvailability(input, v.dis.eff, nil)
-	indicator, _ := paintutil.PassiveCanvas(v.root, paintutil.WatchDisabledStyle)
-	size := indicator.Size()
+
 	var down, space, pending bool
 	ui.Watch(func() bool {
 		a := avail.Get()
@@ -264,7 +278,7 @@ func (v *viewer) bindPanels(input ui.Element) {
 		}
 	})
 	ui.Watch(v.config.Get, func(next, prev *viewConfig) {
-		if prev != nil && prev.old != nil && (down || space || next.editable != prev.editable) {
+		if prev != nil && prev.old != nil && (down || space) {
 			down, space = false, false
 			p.epoch.Set(p.epoch.Peek() + 1)
 		}

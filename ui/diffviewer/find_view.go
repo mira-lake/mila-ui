@@ -132,6 +132,7 @@ func (v *viewer) keepFindLine(strip ui.Element, f *editor.FindBar) {
 	cursor, side := d.Cursor(), d.ActiveSide()
 	var query, status string
 	var start, end float64
+	var inset float32
 	var anchored bool
 	ui.AfterFrame(func() {
 		if !strip.Valid() || v.panels.stripID != strip.ID() || mounted[d] != v {
@@ -143,7 +144,8 @@ func (v *viewer) keepFindLine(strip ui.Element, f *editor.FindBar) {
 			height, query = 0, ""
 			return
 		}
-		previous, y := height, scroll
+		previous, y, prevInset := height, scroll, inset
+		inset = v.panels.findInset.Peek()
 		height, scroll = d.ViewportHeight(), d.ScrollY()
 		// A change of selection in the keyboard side is observable. A
 		// match in its peer need not move that caret at all.
@@ -158,7 +160,7 @@ func (v *viewer) keepFindLine(strip ui.Element, f *editor.FindBar) {
 			anchored = false
 		}
 		cursor, side, query, status = pos, owner, q, s
-		if height >= previous || height <= 0 || scroll != y || q == "" || !v.live() || d.Comparing() {
+		if inset <= prevInset || height >= previous || height <= 0 || scroll != y || q == "" || !v.live() || d.Comparing() {
 			return
 		}
 		n, current := f.Matches()
@@ -171,7 +173,7 @@ func (v *viewer) keepFindLine(strip ui.Element, f *editor.FindBar) {
 		} else {
 			top, bottom = v.visibleFindBand(f, q, n, current, start, end)
 		}
-		if top >= y && bottom <= y+previous && bottom > y+height && bottom-top <= height {
+		if bottom > top && top >= y && bottom <= y+previous && bottom > y+height && bottom-top <= height {
 			d.SetScrollY(bottom - height)
 			scroll = d.ScrollY()
 		}
@@ -273,6 +275,9 @@ func (v *viewer) visibleFindBand(f *editor.FindBar, query string, total, current
 			lo = min(lo, r.top)
 			hi = max(hi, r.bottom)
 		}
+	}
+	if lo >= hi {
+		return 0, 0
 	}
 	return lo, hi
 }

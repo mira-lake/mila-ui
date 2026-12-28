@@ -1344,9 +1344,6 @@
       "messages": {
         "type": "int"
       },
-      "summary": {
-        "type": "String"
-      },
       "turns": {
         "type": "int"
       }
@@ -2074,8 +2071,17 @@
   "@loadingSpecAgain": {
     "description": "Loading button gallery completion feedback."
   },
+  "@loadingSpecBusy": {
+    "description": "Loading button gallery state feedback."
+  },
+  "@loadingSpecDisabled": {
+    "description": "Loading button gallery state feedback."
+  },
   "@loadingSpecDone": {
     "description": "Loading button gallery completion feedback."
+  },
+  "@loadingSpecDoneDisabled": {
+    "description": "Loading button gallery state feedback."
   },
   "@mdEditorPopoutReceipt": {
     "placeholders": {
@@ -2256,6 +2262,14 @@
   },
   "@menuMoreProjects": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "@menuMoveRequest": {
+    "description": "Nested menu request to move the session to a named project.",
+    "placeholders": {
+      "project": {
+        "type": "String"
+      }
+    }
   },
   "@menuMove": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
@@ -2588,6 +2602,13 @@
         "type": "int"
       },
       "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@quotaPoolRailReading": {
+    "placeholders": {
+      "percent": {
         "type": "int"
       }
     }
@@ -2932,6 +2953,14 @@
   },
   "@selectFailure": {
     "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "@selectFailureRetained": {
+    "description": "Number of items still selected when options fail to load.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "@selectLabel": {
     "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
@@ -3907,15 +3936,19 @@
   "areaUsage": "面积预览",
   "areaZero": "全部为零",
   "autoValueInputBadge": "随机",
-  "autoValueInputFeedbackAuto": "将使用 {value}。点击后从 sa- 开始编辑。",
-  "autoValueInputFeedbackCustom": "点击重置按钮，将 {value} 换回自动生成的分支名。",
-  "autoValueInputFeedbackEditing": "下次提交将使用 {value}。",
+  "autoValueInputFeedbackAuto": "自动命名 · 点击后从 sa- 开始编辑",
+  "autoValueInputFeedbackAutoCompact": "自动使用 {value}",
+  "autoValueInputFeedbackAutoLocked": "使用自动分支名",
+  "autoValueInputFeedbackCustom": "手填分支名 · 重置后使用 {value}",
+  "autoValueInputFeedbackCustomLocked": "手填分支名 · 随机候选 {value}",
+  "autoValueInputFeedbackEditing": "正在手填 · 随机候选 {value}",
+  "autoValueInputFeedbackFallback": "留空或只填 sa- 将使用 {value}",
   "autoValueInputFieldLabel": "分支名",
   "autoValueInputName": "自动值点击编辑输入",
   "autoValueInputOptMonospace": "等宽字体",
   "autoValueInputPurpose": "空值静置展示自动生成值与轻量角标，点击原地切换为预填前缀且不选中的原生输入框，未改动失焦自动回退。",
   "autoValueInputReroll": "换一个随机值",
-  "autoValueInputResetLabel": "恢复随机分支名",
+  "autoValueInputResetLabel": "重置为 {value}",
   "autoValueInputUsageTitle": "自动值与点击编辑",
   "backdropDismiss": "退场演示",
   "backdropEdgeFade": "四周渐隐",
@@ -4700,6 +4733,7 @@
   "callStatesSection": "卡尾标记",
   "callStoryAwaitingInput": "等待决定",
   "callStoryDeniedClose": "已拒绝这批命令，预览文件已保留。可稍后再检查请求结果图。",
+  "callStoryEndedWithFailures": "已结束，有失败",
   "callStoryPause": "暂停",
   "callStoryPlanAddLegend": "补齐结果分布图例",
   "callStoryPlanAddReadout": "补齐联合读数展示",
@@ -4727,6 +4761,8 @@
   "callStoryQuestionTopic": "请求结果图表",
   "callStoryRecapNext": "继续验证仅保留单条可见系列时的读数表现。",
   "callStoryRecapSummary": "图表已为可见系列提供共享读数条，键盘导航与当前激活采样点保持同步。",
+  "callStoryRecordedApproval": "演示 · 已允许一次",
+  "callStoryRecordedPath": "演示终态使用预设回答和一次性许可。",
   "callStoryReplay": "重放",
   "callStoryReplayLive": "从头演示",
   "callStoryReset": "重放分支",
@@ -4746,6 +4782,8 @@
   "callStoryUser0": "响应时间序列采样适合用哪种图表展示？",
   "callStoryUser32": "同一个仪表盘能不能顺便按结果分布展示请求占比？",
   "callStoryUser9": "请把中位数和最慢响应时间放到同一张图里对比。",
+  "callStoryVisitApproval": "前往待审批的命令",
+  "callStoryVisitQuestion": "前往待回答的问题",
   "callStoryWebFetch": "读取 {count} 个参考页",
   "callStreamCommand": "Python 实时输出",
   "callStyleCardHint": "设置已完成工具行的边框样式；运行、待确认、失败和展开项始终带框。",
@@ -6062,7 +6100,7 @@
   "composerConversationHistory7Response": "把两个时间和各次尝试的次数记在一起。改默认行为前，按同样的流量再跑一遍。如果延迟分布又变了，也能回头找到这次的对照。",
   "composerConversationHistory8Request": "下一轮我先看哪个数字？",
   "composerConversationHistory8Response": "先看下一轮的 p95。",
-  "composerConversationQueue": "{summary} 表示待发 {turns} 轮（共 {messages} 条消息）。",
+  "composerConversationQueue": "待发 {turns} 轮（共 {messages} 条消息）。",
   "composerConversationQueuedFallback": "对话区有 {count} 条待发消息。",
   "composerConversationResponse": "先比较尖峰前后的重试间隔，确认请求耗时是否主要集中在等待第四次重试。",
   "composerConversationRunNext": "运行下一 Turn",
@@ -6540,6 +6578,10 @@
   "dialogField": "内容",
   "dialogFieldHelp": "关闭对话框后输入内容仍保留。",
   "dialogFooterless": "隐藏底部动作",
+  "dialogFormDraft": "草稿未提交，可继续填写：「{value}」",
+  "dialogFormEmpty": "草稿为空，可继续填写。",
+  "dialogFormHint": "关闭后可继续填写，提交仅作演示。",
+  "dialogFormReceipt": "上次模拟提交：「{value}」",
   "dialogHeading0": "对话框标题",
   "dialogHeading1": "带一点上下文",
   "dialogHeading2": "填写信息",
@@ -6557,23 +6599,28 @@
   "dialogRequired": "请填写内容。",
   "dialogSection": "内容小节",
   "dialogSubmit": "提交",
+  "dialogSubmitting": "提交中…",
   "dialogWidth": "宽度",
-  "diffViewerAnnotationHint": "悬停行号旁的 + 可添加批注。草稿在当前会话内跨 Esc 与切页保留，可点击“撤下草稿”移除批注框。",
+  "diffViewerAnnotationHint": "草稿仅保存在本次会话中，不会发送。按 Esc 或切页后仍可继续编辑，点击“撤下草稿”即可移除。",
   "diffViewerBinary": "此处模拟二进制变更，没有可阅读的文本补丁；切回“局部文本补丁”可查看或复制示例原文。",
   "diffViewerBinaryPatch": "二进制输入（模拟）",
   "diffViewerChar": "字符级",
+  "diffViewerCommentLine": "批注{target}",
   "diffViewerCopyPatch": "复制原补丁",
   "diffViewerDismissDraft": "撤下草稿",
   "diffViewerDraft": "批注草稿",
   "diffViewerHostHint": "悬停在改动处可请求审核。等待期间编辑文本会使这次回复失效。",
+  "diffViewerHoverLine": "悬停行号，点击 + 批注",
   "diffViewerInline": "行内标记",
   "diffViewerInvalid": "此处模拟补丁解析失败（未显示成空 Diff，无单独的损坏补丁可复制）；切回“局部文本补丁”可查看或复制示例原文。",
   "diffViewerInvalidPatch": "损坏输入（模拟）",
   "diffViewerLastChange": "查看最后一处改动",
   "diffViewerLocalActions": "悬停在改动处可查看操作。“采用”将改动写入基线，“还原”用当前基线恢复新版本的对应片段。",
+  "diffViewerNewLine": "新版第 {line} 行",
   "diffViewerNewSide": "新版本",
   "diffViewerNone": "仅行级",
-  "diffViewerNote": "行批注 · 本地草稿",
+  "diffViewerNote": "本地草稿",
+  "diffViewerOldLine": "旧版第 {line} 行",
   "diffViewerOldSide": "旧版本",
   "diffViewerPatchHint": "仅展示传入的补丁片段，复制保留原始补丁文本。",
   "diffViewerPatchInput": "示例输入",
@@ -6581,8 +6628,10 @@
   "diffViewerReview": "请求审核",
   "diffViewerReviewed": "原版本审核已确认（模拟），文本未改动",
   "diffViewerReviewing": "审核中…",
+  "diffViewerSelectLine": "点击单个行号即可批注",
   "diffViewerSelectionHint": "点击行号、Shift 连选或拖动多选，下方显示选中范围。",
   "diffViewerSharedHint": "任一视图编辑均同步更新同一文稿并共享撤销栈。",
+  "diffViewerShowNumbers": "先显示行号再批注",
   "diffViewerStale": "文本已变更，旧审核回执未采用（模拟）",
   "diffViewerTextPatch": "局部文本补丁",
   "diffViewerUsage": "交互与用法",
@@ -7649,6 +7698,10 @@
   "inlineEditPlacementAbove": "向上",
   "inlineEditPlacementAuto": "自动",
   "inlineEditPlacementBelow": "向下",
+  "inlineEditComparing": "原稿与当前正文对比",
+  "inlineEditNoChange": "正文未变",
+  "inlineEditReturn": "返回正文",
+  "inlineEditReviewing": "尚未应用",
   "inlineEditReset": "重置此示例",
   "inlineEditResult": "新的报表功能下周起将逐步向所有团队开放。",
   "inlineEditResultFormal": "谨此通知，全新报表功能将于下周起面向全体团队分阶段上线。",
@@ -7981,8 +8034,11 @@
   "listWide": "铺满容器",
   "loadingSpec01": "提交",
   "loadingSpec04": "减少动效",
-  "loadingSpecAgain": "已提交，点击重新体验",
+  "loadingSpecAgain": "已提交，可再次提交",
+  "loadingSpecBusy": "提交中",
+  "loadingSpecDisabled": "提交已禁用",
   "loadingSpecDone": "已提交",
+  "loadingSpecDoneDisabled": "已提交，当前不可用",
   "machineViewDemoBtnCollapseAll": "全部收起",
   "machineViewDemoBtnCollapseHealthy": "仅收起健康机",
   "machineViewDemoBtnEdgeIncident": "触发边缘节点故障",
@@ -8231,6 +8287,7 @@
   "menuIntent": "已请求：{action}",
   "menuIdleFeedback": "选择任意菜单项查看已请求的动作意图。",
   "menuMoreProjects": "更多项目",
+  "menuMoveRequest": "已请求移到项目“{project}”",
   "menuMove": "移到项目",
   "menuNew": "新建会话",
   "menuPin": "Pin 会话",
@@ -9295,10 +9352,12 @@
   "quotaPoolNavThreads": "会话",
   "quotaPoolPrimaryLevel": "当前可用池",
   "quotaPoolRailDesc": "52 DIP 侧栏额度池配右侧详卡，支持多窗口与 Antigravity 双分组。",
+  "quotaPoolOuterRing": "外环",
   "quotaPoolRailHintClosed": "选择一个额度池查看额度详情。",
   "quotaPoolRailHintOpen": "悬停在另一额度池上即可切换。再次点击当前额度池、按 Esc 或点击卡片外部可收起。",
   "quotaPoolRailHintPreview": "悬停可切换额度池。点击当前额度池可选中，按 Esc 或点击卡片外部可收起。",
   "quotaPoolRailPurpose": "52 DIP 侧栏额度池与锚定多窗口详情弹层。",
+  "quotaPoolRailReading": "侧栏剩余 {percent}%",
   "quotaPoolRailTitle": "侧栏额度池与弹层",
   "quotaPoolRefreshed": "已请求刷新 {name} 额度快照。",
   "quotaPoolScale36Heading": "36 DIP 侧栏真实尺幅",
@@ -9675,7 +9734,8 @@
   "segmentedWeek": "周",
   "selectDisabled": "禁用当前示例",
   "selectFailed": "模拟目录失败",
-  "selectFailure": "选项目录读取失败；当前选择仍保留。",
+  "selectFailure": "选项目录读取失败。",
+  "selectFailureRetained": "选项目录读取失败，已保留 {count} 项选择。",
   "selectLabel": "服务提供方",
   "selectLoading": "模拟读取选项",
   "selectPlaceholder": "请选择服务提供方",
@@ -10621,7 +10681,12 @@
   "threadInfoCollabDoneVetTitle": "单轨静态检查",
   "threadInfoCollabFeedback": "协作动作：%s",
   "threadInfoCollabFeedbackCleared": "已取消等待模拟并展开 files-and-tabs",
-  "threadInfoCollabFeedbackSimulated": "已折叠 files-and-tabs 并触发子节点等待审批（状态已冒泡）",
+  "threadInfoCollabFeedbackOpen": "已打开「%s」",
+  "threadInfoCollabFeedbackSimulated": "已折叠 files-and-tabs，「检索架构约束」正在等待审批",
+  "threadInfoCollabFeedbackStopped": "示例仅停止了「%s」",
+  "threadInfoCollabFeedbackSubscribed": "已订阅「%s」",
+  "threadInfoCollabFeedbackTab": "已在新标签页打开「%s」",
+  "threadInfoCollabFeedbackUnwatched": "已取消订阅「%s」",
   "threadInfoCollabFocusShortTitle": "焦点回归",
   "threadInfoCollabForkChildTitle": "Token 清理子助手",
   "threadInfoCollabForkSummary": "同模型 Fork 且当前未订阅，订阅前不展开下级。",
@@ -11112,20 +11177,24 @@
   "requestReviewDeclined": "已拒绝",
   "requestReviewAllowed": "已允许一次",
   "requestReviewFilesName": "文件变更审批",
-  "requestReviewFilesTitle": "审阅两处变更",
-  "requestReviewFilesPurpose": "逐个对比差异，一次决定是否允许这两个文件的变更。",
+  "requestReviewFilesTitle": "审批两个文件的变更提案",
+  "requestReviewFilesPurpose": "PDF → Markdown。一次决定适用于两个文件。",
   "requestReviewResultName": "文件变更结果",
-  "requestReviewResultTitle": "查看已完成的变更",
-  "requestReviewResultPurpose": "逐个查看无需审批的已完成变更。",
+  "requestReviewResultTitle": "查看独立模拟的执行结果",
+  "requestReviewResultPurpose": "独立模拟两个文件的变更结果。",
   "requestReviewQuestionsName": "待回答问题",
   "requestReviewQuestionsTitle": "选择格式并填写标题",
   "requestReviewQuestionsPurpose": "选择导出格式并填写报告标题，回答仅保留在本地。",
   "requestReviewCommandNote": "本例仅在本地记录决定，不执行命令。",
-  "requestReviewScope": "本次决定仅适用于这两个文件的变更。示例不会写入文件。",
-  "requestReviewFiles": "文件",
+  "requestReviewScope": "在“原文”中可查看或复制当前文件拟修改后的完整内容。一次决定适用于两个文件，示例不会写入文件。",
+  "requestReviewFiles": "{count} 个文件",
+  "requestReviewFilesPending": "待确认",
+  "requestReviewProposal": "PDF → Markdown",
+  "requestReviewResultExample": "独立模拟",
   "requestReviewModify": "修改",
-  "requestReviewCompleted": "已完成",
-  "requestReviewResultNote": "两个文件均已更新，无需审批。",
+  "requestReviewSimulated": "模拟执行",
+  "requestReviewCompleted": "{count} 个文件 · 已完成",
+  "requestReviewResultNote": "本例模拟执行成功的结果，不受审批决定影响，也不会写入文件。",
   "requestReviewQuestions": "问题",
   "requestReviewExport": "导出报告",
   "requestReviewFormat": "用什么格式导出报告？",

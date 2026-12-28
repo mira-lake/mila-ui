@@ -141,3 +141,62 @@ func BenchmarkDynamicConditionUpdateWithLargeFields(b *testing.B) {
 		h.Frame()
 	}
 }
+
+func BenchmarkFilterHot(b *testing.B) {
+	for _, scenario := range []string{"arrow", "forward", "chips"} {
+		b.Run(scenario, func(b *testing.B) {
+			fs := fields()
+			cs := projectConditions()
+			if scenario == "chips" {
+				for i := range 19 {
+					f := fs[0]
+					f.ID = "field" + strconv.Itoa(i)
+					fs = append(fs, f)
+					c := cs[0]
+					c.ID, c.Field = f.ID, f.ID
+					cs = append(cs, c)
+				}
+			} else {
+				fs[0].Options = make([]filter.Option, 20000)
+				for i := range fs[0].Options {
+					id := strconv.Itoa(i)
+					fs[0].Options[i] = filter.Option{ID: id, Label: id}
+				}
+				cs[0].Values = []string{"19999"}
+			}
+			sig := ui.NewSignalFunc(fs, nil)
+			var st filter.State
+			h := testkit.New(b, func() { filter.Editor(&st, cs, sig, filter.Options{OnChange: func([]filter.Condition) {}}) }, testkit.WithSize(1080, 640), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			if scenario != "chips" {
+				add, ok := h.AccessByRole(ui.RoleButton, "Add filter")
+				if !ok {
+					b.Fatal("missing add trigger")
+				}
+				h.ClickAt(add.Bounds.Center())
+				h.Key(0, ui.KeyRight)
+				if !st.Open() {
+					b.Fatal("menu closed")
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := range b.N {
+				switch scenario {
+				case "chips":
+					fs[1].Label = strconv.Itoa(i)
+					sig.Set(fs)
+					h.Frame()
+				case "forward":
+					h.Key(0, ui.KeyRight)
+				default:
+					if i%2 == 0 {
+						h.Key(0, ui.KeyDown)
+					} else {
+						h.Key(0, ui.KeyUp)
+					}
+				}
+			}
+		})
+	}
+}

@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -76,21 +77,23 @@ func (d *navWorkbenchDemo) watchArchives() {
 }
 
 type navWorkbenchPaneOptions struct {
-	openSettings    func()
-	compact         bool
-	fillWidth       bool
-	height          func() float32
-	flexGrow        bool
-	minHeight       float32
-	extraJumpActive func() bool
-	extraPeekActive func() bool
-	bindTreePointer func(ui.Element)
+	openSettings      func()
+	compact           bool
+	revealAfterSearch bool
+	fillWidth         bool
+	height            func() float32
+	flexGrow          bool
+	minHeight         float32
+	extraJumpActive   func() bool
+	extraPeekActive   func() bool
+	bindTreePointer   func(ui.Element)
 }
 
 func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bool) {
 	renderNavWorkbenchPaneWith(d, navWorkbenchPaneOptions{
-		openSettings: openSettings,
-		compact:      compact,
+		openSettings:      openSettings,
+		compact:           compact,
+		revealAfterSearch: !compact,
 	})
 }
 
@@ -98,6 +101,38 @@ func (d *navWorkbenchDemo) ensureInit() {
 	if !d.initialized {
 		d.init("zh-Hans")
 	}
+}
+
+func (d *navWorkbenchDemo) searching() bool {
+	return strings.TrimSpace(d.Filter.SearchQuery) != ""
+}
+
+// Facets and attention mode use temporary disclosure just like search.
+// Reveal once the tree is bound to persistent disclosure again.
+func (d *navWorkbenchDemo) watchSearchChoice() {
+	type filters struct{ searching, temporary bool }
+	ui.Watch(func() filters {
+		d.Filter.Track()
+		return filters{d.searching(), d.Prefs.AttentionOnly || d.Prefs.ActiveFacetCount() != 0}
+	}, func(f, _ filters) {
+		if f.searching {
+			if d.search == nil {
+				d.search = &navWorkbenchSearch{initialID: d.SelectedID}
+			}
+			return
+		}
+		search := d.search
+		if search == nil {
+			return
+		}
+		if search.choiceID != "" && search.choiceID != search.initialID && search.choiceID == d.SelectedID {
+			if f.temporary {
+				return
+			}
+			d.reveal(search.choiceID)
+		}
+		d.search = nil
+	})
 }
 
 func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOptions) {
@@ -126,6 +161,9 @@ func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOption
 		projects, filtering := d.Filter.FilterProjects(d.Projects, d.Prefs)
 		return &filteredTree{projects, filtering && len(projects) == 0}
 	})
+	if opts.revealAfterSearch {
+		d.watchSearchChoice()
+	}
 	index := ui.NewMemo(func() *navObjects {
 		_ = localeMemo.Get()
 		return d.navObjects()
@@ -236,13 +274,12 @@ func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOption
 				Scroll:         d.Scroll,
 				Header:         headerFn,
 				OnSelectWorktree: func(_, wtID string) {
-					d.SelectedID = wtID
+					d.setSelection(wtID)
 					d.Filter.Invalidate()
 					d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(c.Locale(), "EventOpenedWorktree"), wtID))
 				},
 				OnSelectSession: func(_, _, sID string) {
-					d.SelectedID = sID
-					d.markSessionRead(sID)
+					d.openSession(sID)
 					d.Filter.Invalidate()
 					d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(c.Locale(), "EventOpenedSession"), sID))
 				},
@@ -292,7 +329,7 @@ func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOption
 							})
 						}
 						action(openLabel, icons.AppWindow(), func(w *sidebar.WorkspaceWorktree) {
-							d.SelectedID = wid
+							d.setSelection(wid)
 							d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(c.Locale(), "EventOpenedWorktree"), w.Branch))
 							d.Filter.Invalidate()
 						})

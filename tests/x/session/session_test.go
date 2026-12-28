@@ -968,3 +968,39 @@ func BenchmarkRunningBadgeTint(b *testing.B) {
 	}
 	b.ReportMetric(float64(reads)/float64(b.N), "reads/op")
 }
+
+func TestAsyncStatusDot(t *testing.T) {
+	var src *ui.AsyncSource[session.Tone]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[session.Tone]()
+		src = supply
+		session.StatusDot(input.Get, session.StatusOptions{})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	before := bytes.Clone(h.Image().Pix)
+	src.Resolve(session.Error)
+	h.Frame()
+	if bytes.Equal(before, h.Image().Pix) {
+		t.Fatal("first resolved input did not repaint")
+	}
+}
+
+func TestAsyncCountDot(t *testing.T) {
+	var src *ui.AsyncSource[theme.Tint]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[theme.Tint]()
+		src = supply
+		session.RunningBadge(3, session.RunningBadgeOptions{Tint: input.Get})
+	}, testkit.WithSize(100, 50))
+	h.Frame()
+	src.Resolve(theme.TintPercent(30))
+	h.Frame()
+	first := bytes.Clone(h.Image().Pix)
+	src.Resolve(theme.TintPercent(80))
+	h.Frame()
+	src.Resolve(theme.TintPercent(30))
+	h.Frame()
+	if !bytes.Equal(first, h.Image().Pix) {
+		t.Fatal("first badge tint differs")
+	}
+}

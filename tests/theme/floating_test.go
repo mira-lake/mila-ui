@@ -156,3 +156,40 @@ func TestNarrowSelectionMark(t *testing.T) {
 		}
 	}
 }
+
+func TestTransparentMaterialFallback(t *testing.T) {
+	tok := theme.ResolveOptions(theme.AppearanceOptions{PanelMaterial: theme.PanelTranslucent}, false)
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill)).Material(tok.FloatingMaterialFor(s.Hex("#ff0000").Alpha(0)))
+	}, testkit.WithSize(50, 50), testkit.WithPreferences(ui.Preferences{ReduceTransparency: true}))
+	if got := h.Image().RGBAAt(25, 25); got != rgbaOf(tok.Surface.OverlayOpaque) {
+		t.Errorf("unexpected reduced fill %v", got)
+	}
+}
+
+func TestSharpAndCollapsedFocusRing(t *testing.T) {
+	tok := *theme.Resolve(theme.AppearanceLight, false)
+	tok.Focus.Width = 2
+	tok.Focus.Offset = 2
+	tok.Focus.Halo = s.Hex("#ff0000")
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill), s.Background(s.Hex("#ffffff"))).Draw(func(p *ui.Painter, _ ui.Rect) {
+			tok.PaintFocusRing(p, ui.Rect{X: 10, Y: 10, W: 20, H: 20}, 0, false)
+			tok.PaintFocusRing(p, ui.Rect{X: 60, Y: 20}, 0, false)
+			tok.Focus.Offset = -4
+			tok.PaintFocusRing(p, ui.Rect{X: 80, Y: 20, W: 3, H: 3}, 0, false)
+			tok.Focus.Offset = 2
+		})
+	}, testkit.WithSize(100, 50))
+	img := h.Image()
+	if got := img.RGBAAt(4, 4); got != rgbaOf(tok.Focus.Halo) {
+		t.Errorf("sharp halo corner %v", got)
+	}
+	for x := 45; x < 95; x++ {
+		for y := 10; y < 30; y++ {
+			if img.RGBAAt(x, y) != rgbaOf(s.Hex("#ffffff")) {
+				t.Fatalf("collapsed ring at %d,%d", x, y)
+			}
+		}
+	}
+}

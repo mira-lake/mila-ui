@@ -114,7 +114,7 @@ type clusterAppearance struct {
 	labels    func() (string, string)
 }
 
-func newClusterAppearance(c *ui.Context, o Options, tokens ui.Reader[*theme.Tokens]) *clusterAppearance {
+func newClusterAppearance(c *ui.Context, trigger ui.Element, o Options, tokens ui.Reader[*theme.Tokens]) *clusterAppearance {
 	tipTokens := ui.NewSignal(ui.Untrack(tokens.Get)).OwnedWrite()
 	ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
 		tipTokens.Set(next)
@@ -124,6 +124,10 @@ func newClusterAppearance(c *ui.Context, o Options, tokens ui.Reader[*theme.Toke
 		tipTokens: tipTokens,
 		palette: ui.NewMemoFunc(func() *clusterPalette {
 			value := resolvePalette(tokens.Get())
+			// Re-enter the trigger for every memo evaluation. Reading the
+			// window alone misses changes to a local direction override.
+			direction := c.Direction
+			trigger.Children(func() { value.rtl = direction() == ui.RightToLeft })
 			return &value
 		}, func(a, b *clusterPalette) bool { return *a == *b }),
 		size:      o.Size,
@@ -208,7 +212,7 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 			return av.Hidden || av.Disabled
 		})
 		tokens := paintutil.ObserveTheme(trigger)
-		look = newClusterAppearance(c, o, tokens)
+		look = newClusterAppearance(c, trigger, o, tokens)
 
 		trigger.
 			Style(

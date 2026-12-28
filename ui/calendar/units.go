@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -66,6 +65,7 @@ func calendarUnitRepaintStamp(tokStamp uint64, un calendarUnitSnap, foc, vis boo
 
 func buildCalendarUnits(
 	tokens ui.Reader[*theme.Tokens],
+	tokenStamp ui.Reader[uint64],
 	calMemo ui.Reader[calendarViewSnap],
 	unitSlots *[calendarcore.MaxUnitCells]handlepool.Slot,
 	readOnlyProp prop.Bool,
@@ -141,7 +141,7 @@ func buildCalendarUnits(
 							}
 						}, func(a, b calendarUnitSnap) bool { return a == b })
 
-						b := mountCalendarUnitButton(tokens, selectedDisabled, unitSnap, calMemo, readOnlyProp, readOnlyEpoch, &pageEpoch, idx, cellW, pick, anchorPointer)
+						b := mountCalendarUnitButton(tokens, tokenStamp, selectedDisabled, unitSnap, calMemo, readOnlyProp, readOnlyEpoch, &pageEpoch, idx, cellW, pick, anchorPointer)
 						unitSlots[idx].Bind(b)
 					}
 				})
@@ -158,6 +158,7 @@ func buildCalendarUnits(
 
 func mountCalendarUnitButton(
 	tokens ui.Reader[*theme.Tokens],
+	tokenStamp ui.Reader[uint64],
 	selectedDisabled func(*theme.Tokens) s.Attr,
 	unitSnap ui.Reader[calendarUnitSnap],
 	calMemo ui.Reader[calendarViewSnap],
@@ -252,7 +253,7 @@ func mountCalendarUnitButton(
 		if !un.visible || !un.current {
 			return
 		}
-		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		tok := calendarPaintTokens(p, tokens.Peek())
 		var dot s.Color
 		if un.disabled || p.Disabled() {
 			dot = tok.Disabled.Icon
@@ -274,13 +275,13 @@ func mountCalendarUnitButton(
 		if !focused || (!focusVis && !un.keyNav) {
 			return
 		}
-		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		tok := calendarPaintTokens(p, tokens.Peek())
 		paintCalendarFocusRing(p, themerecipe.CalendarFocus(tok), rect, tok.Radius.Control, un.selected)
 	})
 
 	repaintReady := false
 	readers.WatchUint64(func() uint64 {
-		return calendarUnitRepaintStamp(paintutil.TokenStamp(tokens.Get()), unitSnap.Get(), b.Focused(), b.FocusVisible())
+		return calendarUnitRepaintStamp(tokenStamp.Get(), unitSnap.Get(), b.Focused(), b.FocusVisible())
 	}, func(_, _ uint64) {
 		if !b.Valid() {
 			return

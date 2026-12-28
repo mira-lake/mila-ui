@@ -66,3 +66,23 @@ func WatchFunc[T any](read func() T, apply func(T, T), equal func(a, b T) bool) 
 		state.committed = true
 	})
 }
+
+// WatchSeeded watches a comparable value already rendered from seed. It treats
+// seed as the previous value until a different sample is successfully applied,
+// even if read suspends before producing its first value.
+func WatchSeeded[T comparable](seed T, read func() T, apply func(next, previous T)) {
+	previous := seed
+	var next T
+	var equal bool
+	Watch(func() bool {
+		next = read()
+		equal = next == previous
+		return equal
+	}, func() {
+		// MyGo always calls apply on the first successful sample.
+		if !equal {
+			apply(next, previous)
+			previous = next
+		}
+	})
+}

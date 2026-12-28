@@ -31,7 +31,7 @@ type winTable struct {
 	nextSweep  int
 	keyHubs    map[uint64]weak.Pointer[scopeKeyHub]
 	lifecycles map[uint64]*anchorLifecycle
-	submenus   map[submenuSlotKey]any
+	submenus   map[submenuSlotKey]*submenuEntry
 	cleanup    runtime.Cleanup
 }
 
@@ -637,6 +637,8 @@ func (p *anchorProbe) notify(disabled bool) {
 // anchor to observe paint execution and ancestor Disabled state without
 // touching anchor's Draw or DrawOver slots. Returns nil if anchor is invalid or
 // cannot host child nodes (for example a plain Text leaf).
+// A scrolling viewport can clip its own children. Probe a stable wrapper
+// around the viewport when the viewport itself is the intended anchor.
 func ensureAnchorProbe(c *ui.Context, anchor ui.Element) *anchorProbe {
 	if c == nil || !anchor.Valid() {
 		return nil

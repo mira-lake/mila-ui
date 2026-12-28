@@ -803,7 +803,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	}
 
 	prevKey := curKey
-	firstWatch := true
+	mounting := true
 	readers.WatchAny(func() any {
 		val := readVal()
 		scale := readFloat64(o.Scale)
@@ -864,8 +864,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		curWinInst = next.winRed || next.winHidden || !next.winActive || c.Instant()
 		curCellInst = (!curWinInst && next.cellRed) || dis || next.offscreen
 
-		if firstWatch {
-			firstWatch = false
+		if mounting {
 			return
 		}
 
@@ -963,6 +962,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		}
 		repaintVisuals()
 	})
+	mounting = false
 
 	return root
 }

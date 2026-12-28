@@ -535,6 +535,14 @@ func TestCollabCompletedLayer3PromotesActiveLayer4Descendants(t *testing.T) {
 		t.Fatalf("c1.BubbledStatus = %+v, want Waiting + QueuePaused", c1.BubbledStatus)
 	}
 
+	if c1.Alerts.Waiting.Count != 1 || c1.Alerts.Waiting.Titles[0] != "Waiting L5" ||
+		c1.Alerts.Paused != c1.Alerts.Waiting || c1.Alerts.Errors.Count != 1 || c1.Alerts.Errors.Titles[0] != "Error L4" {
+		t.Fatalf("collapsed parent alerts = %+v", c1.Alerts)
+	}
+	if child := c1.Children[0]; child.Alerts.Waiting != c1.Alerts.Waiting || child.Alerts.Paused != c1.Alerts.Paused || child.Alerts.Errors.Count != 0 {
+		t.Fatalf("hidden alerts must exclude the promoted child's own error: %+v", child.Alerts)
+	}
+
 	// Steady-state zero allocations preserved with completed Layer-3 promotion.
 	if allocs := testing.AllocsPerRun(50, func() {
 		_ = planner.Build(len(members), "cur", func(i int) CollabMemberMeta { return members[i] })

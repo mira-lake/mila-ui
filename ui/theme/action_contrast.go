@@ -7,17 +7,29 @@ import (
 )
 
 func (st SurfaceTokens) resting() [6]s.Color {
-	return [6]s.Color{st.Canvas, st.Subtle, st.Base, st.Inset, st.Raised, Composite(st.Overlay, st.Canvas)}
+	faces := [6]s.Color{st.Canvas, st.Subtle, st.Base, st.Inset, st.Raised, st.Overlay}
+	if st.Canvas.A == 255 {
+		for i, face := range faces {
+			if face.A != 255 {
+				faces[i] = Composite(face, st.Canvas)
+			}
+		}
+	}
+	return faces
 }
 
 func (st SurfaceTokens) contrastReference(dark bool) s.Color {
+	// With an unknown canvas underlay, only opaque faces are reliable.
 	ref := st.Canvas
 	for _, bg := range st.resting() {
-		if dark && RelativeLuminance(bg) > RelativeLuminance(ref) || !dark && RelativeLuminance(bg) < RelativeLuminance(ref) {
+		if bg.A != 255 {
+			continue
+		}
+		if ref.A != 255 || dark && RelativeLuminance(bg) > RelativeLuminance(ref) || !dark && RelativeLuminance(bg) < RelativeLuminance(ref) {
 			ref = bg
 		}
 	}
-	return ref
+	return WithAlpha8(ref, 255)
 }
 
 type solidStates designcore.SolidStates[s.Color]
@@ -29,7 +41,7 @@ func nativeSolidStates(t *ui.Theme) solidStates {
 		}
 		return c
 	}
-	return solidStates{opaqueFill(t.Accent), opaqueFill(t.AccentHover), opaqueFill(t.AccentPressed), t.AccentText}
+	return solidStates{WithAlpha8(t.Accent, 255), opaqueFill(t.AccentHover), opaqueFill(t.AccentPressed), t.AccentText}
 }
 
 func (st solidStates) apply(t *ui.Theme) {
@@ -83,12 +95,20 @@ func applyAccent(t *ui.Theme, seed s.Color, surface SurfaceTokens, hc bool) {
 
 func resolveAccentInks(t *ui.Theme, surf SurfaceTokens, action *ActionTokens, selection *SelectionTokens, hc bool) {
 	ref := surf.inkContrastReference(t.Dark)
-	selected := Composite(selection.Surface, surf.Base)
+	base := surf.Base
+	if base.A != 255 {
+		if surf.Canvas.A == 255 {
+			base = Composite(base, surf.Canvas)
+		} else {
+			base = ref
+		}
+	}
+	selected := Composite(selection.Surface, base)
 	inlineFloor := 4.75
 	if hc {
 		inlineFloor = 7
 	}
-	ink := adjustContrast(t.Accent, ref, inlineFloor, t.Dark)
+	ink := adjustContrast(WithAlpha8(t.Accent, 255), ref, inlineFloor, t.Dark)
 	action.InlineText = adjustContrast(ink, selected, inlineFloor, t.Dark)
 	action.InlineHover = action.InlineText.Mix(textInkEndpoint(t.Dark), .20)
 	if ModeOf(t) != AppearanceBlack {

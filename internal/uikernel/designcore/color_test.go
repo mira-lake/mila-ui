@@ -259,3 +259,38 @@ func TestUnreachableNearGrayKeepsBestGray(t *testing.T) {
 		t.Errorf("got %v, want gray 116", got)
 	}
 }
+
+func TestSolidStateOpacity(t *testing.T) {
+	white := gray(255)
+	for _, tc := range []struct {
+		states SolidStates[RGBA]
+		floor  float64
+	}{
+		{SolidStates[RGBA]{}, 3},
+		{SolidStates[RGBA]{RGBA{}, gray(80), gray(110), white}, 0},
+		{SolidStates[RGBA]{gray(60), gray(30).ScaleAlpha(.5), gray(10).ScaleAlpha(.5), white}, 3},
+		{SolidStates[RGBA]{gray(60).ScaleAlpha(.6), gray(30), gray(10), white}, 3},
+	} {
+		got := srgb.FitSolidStates(tc.states, false, white, tc.floor)
+		for _, fill := range []RGBA{got.Fill, got.Hover, got.Pressed} {
+			if fill.A != 255 || ContrastRatio(got.Ink, Composite(fill, white)) < ContrastNormalText || ContrastRatio(fill, white) < tc.floor {
+				t.Errorf("invalid painted fill for %v: %v", tc.states, got)
+				break
+			}
+		}
+		a, b, c := Luminance(got.Fill), Luminance(got.Hover), Luminance(got.Pressed)
+		if !(a < b && b < c || a > b && b > c) {
+			t.Errorf("nonmonotonic ramp %v", got)
+		}
+	}
+}
+
+func TestBorderTranslucentBackdropChannels(t *testing.T) {
+	white, black := gray(255), gray(0)
+	for _, base := range []RGBA{white.ScaleAlpha(.8), white.ScaleAlpha(0)} {
+		edge := srgb.ActionBorder(white, base, black, 3, white)
+		if ContrastRatio(edge, white) < 3 || ContrastRatio(edge, black) < 3 {
+			t.Errorf("border %v missed one backdrop", edge)
+		}
+	}
+}
