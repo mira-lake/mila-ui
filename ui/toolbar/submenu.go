@@ -134,9 +134,13 @@ func (r readOnlyBoolReader) Peek() bool {
 }
 
 type unclonedGroupSnap struct {
-	id        string
-	itemStart int
-	itemCount int
+	id    string
+	count int
+}
+
+type unclonedEntrySnap struct {
+	id    string
+	label string
 }
 
 // cachedUnclonedLevel caches branch routing for a branch-only level whose
@@ -144,11 +148,10 @@ type unclonedGroupSnap struct {
 // groups, live field edits stay visible; any structural, ID, action, or
 // anonymous-label edit invalidates the entry.
 type cachedUnclonedLevel struct {
-	srcGroups   []menu.MenuGroup
-	groups      []unclonedGroupSnap
-	entryIDs    []string
-	entryLabels []string
-	source      overlay.SubmenuSource[menu.MenuGroup]
+	srcGroups []menu.MenuGroup
+	groups    []unclonedGroupSnap
+	entries   []unclonedEntrySnap
+	source    overlay.SubmenuSource[menu.MenuGroup]
 }
 
 func makeCachedUnclonedLevel(groups []menu.MenuGroup, src overlay.SubmenuSource[menu.MenuGroup]) *cachedUnclonedLevel {
@@ -157,27 +160,21 @@ func makeCachedUnclonedLevel(groups []menu.MenuGroup, src overlay.SubmenuSource[
 		total += len(groups[i].Items)
 	}
 	c := &cachedUnclonedLevel{
-		srcGroups:   groups,
-		groups:      make([]unclonedGroupSnap, len(groups)),
-		entryIDs:    make([]string, 0, total),
-		entryLabels: make([]string, 0, total),
-		source:      src,
+		srcGroups: groups,
+		groups:    make([]unclonedGroupSnap, len(groups)),
+		entries:   make([]unclonedEntrySnap, 0, total),
+		source:    src,
 	}
 	for gi := range groups {
 		g := &groups[gi]
-		c.groups[gi] = unclonedGroupSnap{
-			id:        g.ID,
-			itemStart: len(c.entryIDs),
-			itemCount: len(g.Items),
-		}
+		c.groups[gi] = unclonedGroupSnap{id: g.ID, count: len(g.Items)}
 		for ei := range g.Items {
 			e := &g.Items[ei]
-			c.entryIDs = append(c.entryIDs, e.ID)
+			lbl := ""
 			if e.ID == "" {
-				c.entryLabels = append(c.entryLabels, e.Label)
-			} else {
-				c.entryLabels = append(c.entryLabels, "")
+				lbl = e.Label
 			}
+			c.entries = append(c.entries, unclonedEntrySnap{id: e.ID, label: lbl})
 		}
 	}
 	return c
@@ -187,16 +184,18 @@ func (c *cachedUnclonedLevel) matches(groups []menu.MenuGroup) bool {
 	if len(c.srcGroups) != len(groups) || (len(groups) > 0 && &c.srcGroups[0] != &groups[0]) {
 		return false
 	}
+	idx := 0
 	for gi := range groups {
 		g := &groups[gi]
-		snap := &c.groups[gi]
-		if g.ID != snap.id || (g.ActionLabel != "" && g.OnAction != nil) || len(g.Items) != snap.itemCount {
+		snap := c.groups[gi]
+		if g.ID != snap.id || (g.ActionLabel != "" && g.OnAction != nil) || len(g.Items) != snap.count {
 			return false
 		}
 		for ei := range g.Items {
 			e := &g.Items[ei]
-			idx := snap.itemStart + ei
-			if len(e.Children) == 0 || e.ID != c.entryIDs[idx] || (e.ID == "" && e.Label != c.entryLabels[idx]) {
+			es := c.entries[idx]
+			idx++
+			if len(e.Children) == 0 || e.ID != es.id || (e.ID == "" && e.Label != es.label) {
 				return false
 			}
 		}
@@ -257,14 +256,14 @@ func buildItemPopup(
 				&proj, levelID, rootLvl, curLvl, prefix, ancestorCloned, hasDispatch, available,
 			)
 			projected := projectedLvl.(*menuGroupLevel).groups
-			if branches.Empty() {
+			branchCount := branches.Len()
+			if branchCount == 0 {
 				return projected, nil, levelCloned
 			}
 			curAnc := toolbarcore.PushAncestor(ancestors, groupSliceKey(groups))
-			type branchCoord struct{ g, r int }
-			unclonedCache := map[branchCoord]*cachedUnclonedLevel{}
+			var unclonedCache []*cachedUnclonedLevel
 			return projected, func(group, row int) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
-				step, ok := branches.Lookup(group, row)
+				step, branchIdx, ok := branches.Lookup(group, row)
 				if !ok {
 					return nil, nil
 				}
@@ -284,9 +283,10 @@ func buildItemPopup(
 				if parent.Disabled || len(childGroups) == 0 {
 					return nil, nil
 				}
-				coord := branchCoord{g: group, r: row}
-				if hit := unclonedCache[coord]; hit != nil && hit.matches(childGroups) {
-					return childGroups, hit.source
+				if branchIdx < len(unclonedCache) {
+					if hit := unclonedCache[branchIdx]; hit != nil && hit.matches(childGroups) {
+						return childGroups, hit.source
+					}
 				}
 				if toolbarcore.HasAncestor(curAnc, groupSliceKey(childGroups)) {
 					return nil, nil
@@ -294,9 +294,12 @@ func buildItemPopup(
 				childLevelID := proj.ChildLevel(levelID, step)
 				pg, cs, cloned := level(childGroups, childLevelID, toolbarcore.AppendMenuPath(prefix, step), curAnc, true)
 				if !cloned && cs != nil {
-					unclonedCache[coord] = makeCachedUnclonedLevel(childGroups, cs)
-				} else {
-					delete(unclonedCache, coord)
+					if unclonedCache == nil {
+						unclonedCache = make([]*cachedUnclonedLevel, branchCount)
+					}
+					unclonedCache[branchIdx] = makeCachedUnclonedLevel(childGroups, cs)
+				} else if branchIdx < len(unclonedCache) {
+					unclonedCache[branchIdx] = nil
 				}
 				return pg, cs
 			}, levelCloned

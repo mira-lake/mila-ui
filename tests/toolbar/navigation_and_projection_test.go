@@ -256,57 +256,157 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 		{"overflow", 36},
 	} {
 		for _, isSwitch := range []bool{false, true} {
-			for _, withFrame := range []bool{false, true} {
-				name := fmt.Sprintf("%s/switch=%t/frame=%t", placement.name, isSwitch, withFrame)
-				t.Run(name, func(t *testing.T) {
-					sigA := ui.NewSignal(false)
-					sigB := ui.NewSignal(false)
-					currentSig := ui.NewSignal(sigA)
-					var calls []string
+			for _, inputMode := range []string{"pointer", "space", "space-repeat", "space-aba"} {
+				for _, withFrame := range []bool{false, true} {
+					name := fmt.Sprintf("%s/switch=%t/%s/frame=%t", placement.name, isSwitch, inputMode, withFrame)
+					t.Run(name, func(t *testing.T) {
+						sigA := ui.NewSignal(false)
+						sigB := ui.NewSignal(false)
+						currentSig := ui.NewSignal(sigA)
+						var calls []string
 
-					h := testkit.New(t, func() {
-						toolbar.Toolbar(nil, func() []toolbar.Group {
-							return []toolbar.Group{{
-								ID: "g",
-								Items: []toolbar.Item{{
-									ID:        "sync",
-									Label:     "Sync",
-									ShowLabel: true,
-									Checked:   currentSig.Get(),
-									Switch:    isSwitch,
-									OnClick:   func() { calls = append(calls, "click") },
-								}},
-							}}
-						}, toolbar.Options{
-							Width:     placement.width,
-							MoreLabel: prop.Str("More"),
-							OnAction:  func(id string) { calls = append(calls, id) },
-						})
-					}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
-					tt := h.Tester
+						h := testkit.New(t, func() {
+							toolbar.Toolbar(nil, func() []toolbar.Group {
+								return []toolbar.Group{{
+									ID: "g",
+									Items: []toolbar.Item{{
+										ID:        "sync",
+										Label:     "Sync",
+										ShowLabel: true,
+										Checked:   currentSig.Get(),
+										Switch:    isSwitch,
+										OnClick:   func() { calls = append(calls, "click") },
+									}},
+								}}
+							}, toolbar.Options{
+								Width:     placement.width,
+								MoreLabel: prop.Str("More"),
+								OnAction:  func(id string) { calls = append(calls, id) },
+							})
+						}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+						tt := h.Tester
 
-					role := ui.RoleToggleButton
-					if isSwitch {
-						role = ui.RoleSwitch
-					}
-					if placement.width == 36 {
-						mustClick(t, tt, "More")
-						role = ui.RoleMenuItemCheckBox
-					}
+						role := ui.RoleToggleButton
+						if isSwitch {
+							role = ui.RoleSwitch
+						}
+						if placement.width == 36 {
+							tt.Key(0, ui.KeyTab)
+							tt.Key(0, ui.KeyEnter)
+							role = ui.RoleMenuItemCheckBox
+						} else if inputMode != "pointer" {
+							tt.Key(0, ui.KeyTab)
+						}
 
-					pt := mustAccess(t, tt, role, "Sync").Bounds.Center()
-					tt.Press(pt, 0)
-					currentSig.Set(sigB)
-					if withFrame {
-						tt.Frame()
-					}
-					tt.Release(pt)
+						if inputMode == "pointer" {
+							pt := mustAccess(t, tt, role, "Sync").Bounds.Center()
+							tt.Press(pt, 0)
+							currentSig.Set(sigB)
+							if withFrame {
+								tt.Frame()
+							}
+							tt.Release(pt)
+						} else {
+							if !tt.Focused("Sync") {
+								t.Fatal("Sync did not hold keyboard focus")
+							}
+							tt.KeyPress(0, ui.KeySpace)
+							currentSig.Set(sigB)
+							if withFrame {
+								tt.Frame()
+							}
+							switch inputMode {
+							case "space-repeat":
+								tt.KeyRepeat(0, ui.KeySpace)
+							case "space-aba":
+								tt.Frame()
+								currentSig.Set(sigA)
+								if withFrame {
+									tt.Frame()
+								}
+							}
+							tt.KeyRelease(0, ui.KeySpace)
+						}
 
-					if sigA.Peek() || sigB.Peek() || len(calls) > 0 {
-						t.Fatalf("replaced binding activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
-					}
-				})
+						if sigA.Peek() || sigB.Peek() || len(calls) > 0 {
+							t.Fatalf("replaced binding activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
+						}
+
+						// A subsequent clean activation must still work on the current binding.
+						wantSig := currentSig.Peek()
+						if placement.width == 36 {
+							if _, ok := tt.AccessByRole(ui.RoleMenu, "More"); !ok {
+								tt.Key(0, ui.KeyEnter)
+							}
+						}
+						if inputMode == "pointer" {
+							mustClick(t, tt, "Sync")
+						} else {
+							tt.Key(0, ui.KeySpace)
+						}
+						if !wantSig.Peek() || len(calls) != 2 {
+							t.Fatalf("subsequent clean activation failed: checked=%v calls=%v", wantSig.Peek(), calls)
+						}
+					})
+				}
 			}
+		}
+	}
+}
+
+func TestToolbarOverflowToggleReplacedOnCloseDoesNotFlipNewBinding(t *testing.T) {
+	for _, inputMode := range []string{"pointer", "space"} {
+		for _, swapOnClose := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/swap=%t", inputMode, swapOnClose), func(t *testing.T) {
+				var st toolbar.State
+				sigA := ui.NewSignal(false)
+				sigB := ui.NewSignal(false)
+				currentSig := ui.NewSignal(sigA)
+				var calls []string
+
+				h := testkit.New(t, func() {
+					ui.Watch(st.IsMoreOpen, func(open, prev bool) {
+						if prev && !open && swapOnClose {
+							currentSig.Set(sigB)
+						}
+					})
+					toolbar.Toolbar(&st, func() []toolbar.Group {
+						return []toolbar.Group{{
+							ID: "g",
+							Items: []toolbar.Item{{
+								ID:        "sync",
+								Label:     "Sync",
+								ShowLabel: true,
+								Checked:   currentSig.Get(),
+								OnClick:   func() { calls = append(calls, "click") },
+							}},
+						}}
+					}, toolbar.Options{
+						Width:     36,
+						MoreLabel: prop.Str("More"),
+						OnAction:  func(id string) { calls = append(calls, id) },
+					})
+				}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+				tt := h.Tester
+
+				tt.Key(0, ui.KeyTab)
+				tt.Key(0, ui.KeyEnter)
+				if inputMode == "pointer" {
+					mustClick(t, tt, "Sync")
+				} else {
+					tt.Key(0, ui.KeySpace)
+				}
+
+				if swapOnClose {
+					if sigA.Peek() || sigB.Peek() || len(calls) != 0 {
+						t.Fatalf("binding swapped during More close activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
+					}
+				} else {
+					if !sigA.Peek() || sigB.Peek() || !slices.Equal(calls, []string{"click", "sync"}) {
+						t.Fatalf("unchanged toggle failed to dispatch: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
+					}
+				}
+			})
 		}
 	}
 }
@@ -616,8 +716,8 @@ func TestToolbarUnclonedBranchMutationsAndDynamicCycles(t *testing.T) {
 	rootGroups = []menu.MenuGroup{{
 		ID: "root",
 		Items: []menu.Entry{
-			{ID: "mutate", Label: "Mutate", KeepOpen: true},
 			{ID: "cycle", Label: "Introduce cycle", KeepOpen: true},
+			{ID: "mutate", Label: "Mutate", KeepOpen: true},
 			{ID: "outer", Label: "Outer branch", Children: midGroups},
 		},
 	}}
@@ -631,45 +731,82 @@ func TestToolbarUnclonedBranchMutationsAndDynamicCycles(t *testing.T) {
 			OnAction: func(id string) {
 				calls = append(calls, id)
 				switch id {
-				case "mutate":
-					midGroups[0].Items[0].Label = "Renamed branch"
-					midGroups[0].Items = append(midGroups[0].Items, menu.Entry{ID: "new-leaf", Label: "Sibling leaf"})
 				case "cycle":
 					midGroups[0].Items[0].Children = rootGroups
+				case "mutate":
+					midGroups[0].Items[0].Children = leafGroups
+					midGroups[0].Items[0].Label = "Renamed branch"
+					midGroups[0].Items = append(midGroups[0].Items, menu.Entry{ID: "new-leaf", Label: "Sibling leaf"})
 				}
 			},
 		})
 	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
-	// Prime the branch-only midGroups level.
-	mustClick(t, tt, "Tools")
-	tt.Key(0, ui.KeyDown)
+	countByName := func(name string) int {
+		n := 0
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RoleMenuItem && a.Name == name {
+				n++
+			}
+		}
+		return n
+	}
+
+	// 1. Prime the cached uncloned branch-only midGroups level and verify normal descent.
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyRight)
-	mustAccess(t, tt, ui.RoleMenuItem, "Inner branch")
+	if !tt.Focused("Inner branch") {
+		t.Fatal("opening Outer branch did not focus Inner branch")
+	}
+	tt.Key(0, ui.KeyRight)
+	mustAccess(t, tt, ui.RoleMenuItem, "Deep leaf")
+	tt.Key(0, ui.KeyLeft)
 	tt.Key(0, ui.KeyLeft)
 
-	// Mutating midGroups in place (rename + append leaf) must invalidate the uncloned cache.
-	mustClick(t, tt, "Mutate")
+	// 2. Introduce a back-edge directly on the cached uncloned branch-only level.
+	mustClick(t, tt, "Introduce cycle")
 	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Inner branch") {
+		t.Fatal("reopening Outer branch did not focus Inner branch")
+	}
+	tt.Key(0, ui.KeyRight)
+	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Deep leaf"); ok {
+		t.Fatal("stale Deep leaf still opened after replacing Children with back-edge")
+	}
+	if got := countByName("Introduce cycle"); got != 1 {
+		t.Fatalf("cycle back-edge duplicated root entries: Introduce cycle count=%d", got)
+	}
+	if got := countByName("Outer branch"); got != 1 {
+		t.Fatalf("cycle back-edge duplicated root entries: Outer branch count=%d", got)
+	}
+	tt.Key(0, ui.KeyLeft)
+	if !tt.Focused("Inner branch") {
+		t.Fatal("first Left after blocked cycle did not return focus to Inner branch")
+	}
+	tt.Key(0, ui.KeyLeft)
+	if !tt.Focused("Outer branch") {
+		t.Fatal("second Left after blocked cycle did not return focus to Outer branch")
+	}
+
+	// 3. Mutate midGroups in place (rename + append leaf) and verify uncloned cache invalidates.
+	mustClick(t, tt, "Mutate")
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyRight)
 	mustAccess(t, tt, ui.RoleMenuItem, "Renamed branch")
 	mustAccess(t, tt, ui.RoleMenuItem, "Sibling leaf")
-	tt.Key(0, ui.KeyLeft)
-
-	// Introducing a cycle back-edge into an existing branch must be caught without looping.
-	mustClick(t, tt, "Introduce cycle")
-	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyRight)
-	tt.Key(0, ui.KeyRight)
-	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Introduce cycle"); !ok {
-		t.Fatal("root menu unexpectedly dismissed")
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("Tools") {
+		t.Fatal("Escape did not return focus to Tools trigger")
 	}
-	if !slices.Equal(calls, []string{"mutate", "cycle"}) {
-		t.Fatalf("calls = %v, want [mutate cycle]", calls)
+	if !slices.Equal(calls, []string{"cycle", "mutate"}) {
+		t.Fatalf("calls = %v, want [cycle mutate]", calls)
 	}
 }
 
@@ -850,57 +987,72 @@ func BenchmarkToolbarZeroBudgetUpdate(b *testing.B) {
 }
 
 func BenchmarkToolbarDeepSubmenuSearch(b *testing.B) {
-	const depth = 250
-	leaf := []menu.MenuGroup{{
-		ID:    "leaf-g",
-		Items: []menu.Entry{{ID: "leaf", Label: "Target leaf"}},
-	}}
-	cur := leaf
-	for d := depth - 1; d >= 0; d-- {
-		cur = []menu.MenuGroup{{
-			ID: fmt.Sprintf("g-%d", d),
-			Items: []menu.Entry{{
-				ID:       fmt.Sprintf("b-%d", d),
-				Label:    fmt.Sprintf("Branch %d", d),
-				Children: cur,
-			}},
-		}}
-	}
-	rootGroups := []menu.MenuGroup{{
-		ID: "root",
-		Items: []menu.Entry{{
-			ID:                "search-root",
-			Label:             "Deep",
-			SearchPlaceholder: "Filter commands",
-			Children:          cur,
-		}},
-	}}
-
-	h := testkit.New(b, func() {
-		toolbar.Toolbar(nil, []toolbar.Group{{
-			ID:    "g",
-			Items: []toolbar.Item{{ID: "tools", Label: "Tools", ShowLabel: true, Children: rootGroups}},
-		}}, toolbar.Options{Width: 260})
-	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
-	tt := h.Tester
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
-	tt.Key(0, ui.KeyRight)
-	tt.Frame()
-	if !tt.HasText("Branch 0") {
-		b.Fatal("deep searchable submenu did not open")
-	}
-
-	b.ReportAllocs()
-	i := 0
-	for b.Loop() {
-		i++
-		tt.Key(ui.Ctrl, ui.KeyA)
-		if i%2 == 0 {
-			tt.Type("zzz-none-a")
-		} else {
-			tt.Type("zzz-none-b")
+	for _, mixed := range []bool{false, true} {
+		name := "BranchOnly250"
+		if mixed {
+			name = "MixedLeafAndBranch250"
 		}
-		tt.Frame()
+		b.Run(name, func(b *testing.B) {
+			const depth = 250
+			leaf := []menu.MenuGroup{{
+				ID:    "leaf-g",
+				Items: []menu.Entry{{ID: "leaf", Label: "Target leaf"}},
+			}}
+			cur := leaf
+			for d := depth - 1; d >= 0; d-- {
+				entries := []menu.Entry{{
+					ID:       fmt.Sprintf("b-%d", d),
+					Label:    fmt.Sprintf("Branch %d", d),
+					Children: cur,
+				}}
+				if mixed {
+					entries = append(entries, menu.Entry{
+						ID:    fmt.Sprintf("l-%d", d),
+						Label: fmt.Sprintf("Leaf %d", d),
+					})
+				}
+				cur = []menu.MenuGroup{{
+					ID:    fmt.Sprintf("g-%d", d),
+					Items: entries,
+				}}
+			}
+			rootGroups := []menu.MenuGroup{{
+				ID: "root",
+				Items: []menu.Entry{{
+					ID:                "search-root",
+					Label:             "Deep",
+					SearchPlaceholder: "Filter commands",
+					Children:          cur,
+				}},
+			}}
+
+			h := testkit.New(b, func() {
+				toolbar.Toolbar(nil, []toolbar.Group{{
+					ID:    "g",
+					Items: []toolbar.Item{{ID: "tools", Label: "Tools", ShowLabel: true, Children: rootGroups}},
+				}}, toolbar.Options{Width: 260})
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			tt.Key(0, ui.KeyRight)
+			tt.Frame()
+			if !tt.HasText("Branch 0") {
+				b.Fatal("deep searchable submenu did not open")
+			}
+
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				i++
+				tt.Key(ui.Ctrl, ui.KeyA)
+				if i%2 == 0 {
+					tt.Type("zzz-none-a")
+				} else {
+					tt.Type("zzz-none-b")
+				}
+				tt.Frame()
+			}
+		})
 	}
 }

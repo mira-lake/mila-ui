@@ -257,7 +257,8 @@ func (m *overflowMenu) row(
 			}
 			return !ui.Untrack(m.readDisabled) && !itemMeta(readers.UntrackValue(readEntry)).Unavailable()
 		}
-		keyClickCanceled := m.bindMenuPress(row, readEntry, isDis, pressedSig, suppressRelease, canChoose)
+		checkable := kind == toolbarcore.RowCheck
+		targets := m.bindMenuPress(row, readEntry, isDis, pressedSig, suppressRelease, canChoose, kind)
 
 		if subParts != nil {
 			ui.Watch(isDis.Get, func(dis, _ bool) {
@@ -271,10 +272,18 @@ func (m *overflowMenu) row(
 			return
 		}
 		row.OnClick(func() {
-			if suppressRelease.Peek() || keyClickCanceled() || !canChoose() {
+			canceled, hasExpectedTarget, expectedTarget := targets.consume()
+			if suppressRelease.Peek() || canceled || !canChoose() {
 				return
 			}
 			e := readers.UntrackValue(readEntry)
+			if checkable {
+				if hasExpectedTarget && !readers.Same(expectedTarget, e.Checked) {
+					return
+				}
+			} else if !readers.IsNil(e.Checked) {
+				return
+			}
 			toolbarDisabled := ui.Untrack(m.readDisabled)
 			sig, writable := e.Checked.(*ui.Signal[bool])
 			writable = writable && sig != nil
@@ -376,68 +385,44 @@ func renderOverflowLabel(
 	})
 }
 
-func (m *overflowMenu) bindMenuPress(row ui.Element, readEntry func() Item, isDis ui.Reader[bool], pressedSig, suppressRelease *ui.Signal[bool], canChoose func() bool) func() bool {
+func (m *overflowMenu) bindMenuPress(row ui.Element, readEntry func() Item, isDis ui.Reader[bool], pressedSig, suppressRelease *ui.Signal[bool], canChoose func() bool, kind toolbarcore.OverflowRowKind) *targetPressState {
+	checkable := kind == toolbarcore.RowCheck
+	var (
+		pressedID, pressedLabel string
+		pressedChecked          any
+		targets                 *targetPressState
+	)
+	if checkable {
+		targets = &targetPressState{}
+		targets.bindToggle(m.c.Value(), m.alive, row, readEntry, func() {
+			if m.activePress == pressedSig {
+				m.activePress = nil
+				pressedChecked = nil
+				pressedSig.Set(false)
+			}
+		}, true)
+	}
 	ui.OnCleanup(func() {
 		if m.activePress == pressedSig {
 			m.activePress = nil
 		}
-	})
-	var (
-		pressedID, pressedLabel string
-		pressedChecked          any
-		keyChecked              any
-		keyPressed, keyCanceled bool
-	)
-	var nextChecked, prevChecked any
-	hasPrevChecked := false
-	readers.Watch(func() bool {
-		nextChecked = readEntry().Checked
-		if !hasPrevChecked {
-			prevChecked = nextChecked
-			hasPrevChecked = true
-			return true
-		}
-		return readers.Same(prevChecked, nextChecked)
-	}, func() {
-		prevChecked = nextChecked
-		if m.activePress == pressedSig {
-			m.activePress = nil
-			pressedSig.Set(false)
-		}
-		if keyPressed {
-			keyCanceled = true
-		}
-	})
-	mount.ObserveInput(row, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputKeyDown:
-			if ev.Key == ui.KeySpace && ev.Mods == 0 && !ev.Repeat {
-				keyChecked = readers.UntrackValue(readEntry).Checked
-				keyPressed = true
-				keyCanceled = false
-			} else if ev.Key != ui.KeySpace {
-				keyPressed = false
-				keyCanceled = false
-			}
-		case ui.InputKeyUp:
-			if ev.Key == ui.KeySpace {
-				keyPressed = false
-				keyCanceled = false
-			}
-		}
+		pressedChecked = nil
+		targets.clear(true, true)
 	})
 	ui.Watch(isDis.Get, func(dis, _ bool) {
 		if dis && m.activePress == pressedSig {
 			m.activePress = nil
+			pressedChecked = nil
 			pressedSig.Set(false)
 		}
-		if dis && keyPressed {
-			keyCanceled = true
+		if dis {
+			targets.cancelSpace()
 		}
 	})
 	row.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			targets.clear(false, true)
 			// A new button can replace capture without a cancellation.
 			if m.activePress != nil {
 				m.activePress.Set(false)
@@ -445,42 +430,49 @@ func (m *overflowMenu) bindMenuPress(row ui.Element, readEntry func() Item, isDi
 			}
 			if ev.Button == 0 && canChoose() && row.Valid() {
 				entry := readers.UntrackValue(readEntry)
-				pressedID, pressedLabel, pressedChecked = entry.ID, entry.Label, entry.Checked
+				pressedID, pressedLabel = entry.ID, entry.Label
+				if checkable {
+					pressedChecked = entry.Checked
+				}
 				m.activePress = pressedSig
 				pressedSig.Set(true)
 				row.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		case ui.PointerRelease, ui.PointerCancel:
 			matched := m.activePress == pressedSig
+			pt := pressedChecked
+			pressedChecked = nil
 			if matched {
 				m.activePress = nil
 				pressedSig.Set(false)
 			}
 			entry := readers.UntrackValue(readEntry)
-			same := pressedID == entry.ID && (entry.ID != "" || pressedLabel == entry.Label) && readers.Same(pressedChecked, entry.Checked)
-			if ev.Kind == ui.PointerRelease && ev.Button == 0 && (!matched || !same || !canChoose()) {
-				suppressRelease.Set(true)
-				if c := m.c.Value(); c != nil {
-					c.Post(func() {
-						if *m.alive && row.Valid() {
-							suppressRelease.Set(false)
-						}
-					})
+			same := pressedID == entry.ID && (entry.ID != "" || pressedLabel == entry.Label)
+			switch kind {
+			case toolbarcore.RowCheck:
+				same = same && readers.Same(pt, entry.Checked)
+			case toolbarcore.RowSubmenu:
+			default:
+				same = same && readers.IsNil(entry.Checked)
+			}
+			if ev.Kind == ui.PointerRelease && ev.Button == 0 {
+				if !matched || !same || !canChoose() {
+					targets.clear(false, true)
+					suppressRelease.Set(true)
+					if c := m.c.Value(); c != nil {
+						c.Post(func() {
+							if *m.alive && row.Valid() {
+								suppressRelease.Set(false)
+							}
+						})
+					}
+				} else {
+					targets.arm(m.c.Value(), m.alive, false, pt, false)
 				}
+			} else {
+				targets.clear(false, true)
 			}
 		}
 	})
-	return func() bool {
-		if keyCanceled {
-			keyCanceled = false
-			keyPressed = false
-			return true
-		}
-		if keyPressed {
-			blocked := !readers.Same(keyChecked, readers.UntrackValue(readEntry).Checked)
-			keyPressed = false
-			return blocked
-		}
-		return false
-	}
+	return targets
 }

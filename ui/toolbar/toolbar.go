@@ -354,28 +354,38 @@ func (m *toolbarMount) handleRovingKey(k ui.KeyEvent) bool {
 		return false
 	}
 	sn := m.layoutMemo.Peek()
-	var targets []ui.Element
-	at := -1
-	for _, nd := range sn.nodes {
-		if nd.kind != inlineNodeItem || itemMeta(nd.item).Unavailable() {
-			continue
+	var first, last, prev, next ui.Element
+	found := false
+	for i := 0; i <= len(sn.nodes); i++ {
+		var el ui.Element
+		if i < len(sn.nodes) {
+			nd := sn.nodes[i]
+			if nd.kind != inlineNodeItem || itemMeta(nd.item).Unavailable() {
+				continue
+			}
+			h := m.inlineHandles[nd.key]
+			if h == nil || !h.elem.Valid() {
+				continue
+			}
+			el = h.elem
+		} else if sn.hasMore && m.moreHandle != nil && m.moreHandle.Trigger.Valid() && !m.effDisabled.Peek() {
+			el = m.moreHandle.Trigger
+		} else {
+			break
 		}
-		h := m.inlineHandles[nd.key]
-		if h == nil || !h.elem.Valid() {
-			continue
+		if !first.Valid() {
+			first = el
 		}
-		if ui.Untrack(h.elem.Focused) {
-			at = len(targets)
+		if found && !next.Valid() {
+			next = el
 		}
-		targets = append(targets, h.elem)
+		if ui.Untrack(el.Focused) {
+			found = true
+			prev = last
+		}
+		last = el
 	}
-	if sn.hasMore && m.moreHandle != nil && m.moreHandle.Trigger.Valid() && !m.effDisabled.Peek() {
-		if ui.Untrack(m.moreHandle.Trigger.Focused) {
-			at = len(targets)
-		}
-		targets = append(targets, m.moreHandle.Trigger)
-	}
-	if at < 0 || len(targets) == 0 {
+	if !found {
 		return false
 	}
 	if m.dirReader.Peek() == ui.RightToLeft {
@@ -386,18 +396,26 @@ func (m *toolbarMount) handleRovingKey(k ui.KeyEvent) bool {
 			key = ui.KeyLeft
 		}
 	}
-	var to int
+	var target ui.Element
 	switch key {
 	case ui.KeyRight:
-		to = (at + 1) % len(targets)
+		if next.Valid() {
+			target = next
+		} else {
+			target = first
+		}
 	case ui.KeyLeft:
-		to = (at - 1 + len(targets)) % len(targets)
+		if prev.Valid() {
+			target = prev
+		} else {
+			target = last
+		}
 	case ui.KeyHome:
-		to = 0
+		target = first
 	case ui.KeyEnd:
-		to = len(targets) - 1
+		target = last
 	}
-	targets[to].Focus(ui.FocusOptions{FocusVisible: true})
+	target.Focus(ui.FocusOptions{FocusVisible: true})
 	return true
 }
 

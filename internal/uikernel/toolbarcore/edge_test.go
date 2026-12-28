@@ -2,9 +2,11 @@ package toolbarcore
 
 import (
 	"math"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
+	"weak"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 )
@@ -52,7 +54,7 @@ func TestSubmenuProjectionEvictsReplacedBranchBindings(t *testing.T) {
 	}}
 	rootLvl := &testMenuLevel{groups: root}
 	_, branches, _ := ProjectSubmenuLevel(&proj, 0, rootLvl, rootLvl, MenuPath{}, false, true, nil)
-	step, ok := branches.Lookup(0, 0)
+	step, _, ok := branches.Lookup(0, 0)
 	if !ok {
 		t.Fatal("missing branch step")
 	}
@@ -118,6 +120,151 @@ func TestAncestorChainDeepAndForked(t *testing.T) {
 	if HasAncestor(chain, forkKey) {
 		t.Fatal("main chain inherited forked sibling ancestor")
 	}
+}
+
+func TestSubmenuProjectionShrinkClearsTailAndDropsOversizedMaps(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		peak     int
+		wantDrop bool
+	}{
+		{"at-limit-256", 256, false},
+		{"over-limit-257", 257, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var proj SubmenuActionProjection
+			peakItems := make([]testMenuEntry, tc.peak)
+			for i := range tc.peak {
+				peakItems[i] = testMenuEntry{id: "leaf-" + strconv.Itoa(i), checked: new(bool)}
+			}
+			peakRoot := []testMenuGroup{{id: "g", items: peakItems}}
+			peakLvl := &testMenuLevel{groups: peakRoot}
+			ProjectSubmenuLevel(&proj, 0, peakLvl, peakLvl, MenuPath{}, true, true, nil)
+
+			// Shrink to 1 live leaf before Reset.
+			shrunkRoot := []testMenuGroup{{id: "g", items: peakItems[:1]}}
+			shrunkLvl := &testMenuLevel{groups: shrunkRoot}
+			ProjectSubmenuLevel(&proj, 0, shrunkLvl, shrunkLvl, MenuPath{}, true, true, nil)
+			if len(proj.bindings) != 1 {
+				t.Fatalf("after shrink len(bindings) = %d, want 1", len(proj.bindings))
+			}
+
+			// Verify cleared tail slots do not retain removed host IDs in backing array,
+			// small post-shrink levels release their map index, and oversized slices drop cap.
+			if lvl := proj.levelAt(0); lvl != nil {
+				if cap(lvl.slots) > maxRetainedTrackEntries {
+					t.Fatalf("shrunk slot slice retained oversized cap %d", cap(lvl.slots))
+				}
+				if lvl.index != nil {
+					t.Fatal("shrunk small level retained hash index")
+				}
+				if cap(lvl.slots) > len(lvl.slots) {
+					tail := lvl.slots[len(lvl.slots):cap(lvl.slots)]
+					for i, stale := range tail {
+						if stale != (levelSlot{}) {
+							t.Fatalf("shrunk slot slice tail[%d] retained %+v", i, stale)
+						}
+					}
+				}
+			}
+
+			proj.Reset()
+			if (proj.bindings == nil) != tc.wantDrop {
+				t.Fatalf("peak=%d after shrink+Reset: bindings==nil is %v, want %v", tc.peak, proj.bindings == nil, tc.wantDrop)
+			}
+		})
+	}
+}
+
+func TestAncestorChainDoesNotPinReplacedDescendants(t *testing.T) {
+	// Build a chain past smallTrackLimit, hold a mid-chain prefix, extend deeper,
+	// then drop the deeper chain and verify the descendant key can be collected.
+	var prefix *AncestorChain
+	for range 20 {
+		prefix = PushAncestor(prefix, new(int))
+	}
+	var weakDesc weak.Pointer[int]
+	func() {
+		deep := prefix
+		for range 44 {
+			k := new(int)
+			weakDesc = weak.Make(k)
+			deep = PushAncestor(deep, k)
+		}
+		if !HasAncestor(deep, weakDesc.Value()) {
+			t.Fatal("deepest ancestor missing")
+		}
+	}()
+	for range 6 {
+		runtime.GC()
+		if weakDesc.Value() == nil {
+			break
+		}
+	}
+	runtime.KeepAlive(prefix)
+	if weakDesc.Value() != nil {
+		t.Fatal("retained prefix AncestorChain still pins replaced descendant key")
+	}
+}
+
+func BenchmarkSubmenuProjectionWideLevel(b *testing.B) {
+	const width = 256
+	leafChild := []testMenuGroup{{id: "c", items: []testMenuEntry{{id: "l"}}}}
+	items := make([]testMenuEntry, width)
+	for i := range width {
+		if i%2 == 0 {
+			items[i] = testMenuEntry{id: "cmd-" + strconv.Itoa(i), checked: new(bool)}
+		} else {
+			items[i] = testMenuEntry{id: "sub-" + strconv.Itoa(i), children: leafChild}
+		}
+	}
+	root := []testMenuGroup{{id: "wide", items: items}}
+	rootLvl := &testMenuLevel{groups: root}
+	var proj SubmenuActionProjection
+	b.ReportAllocs()
+	for b.Loop() {
+		ProjectSubmenuLevel(&proj, 0, rootLvl, rootLvl, MenuPath{}, false, true, nil)
+	}
+}
+
+func BenchmarkSubmenuProjectionReorderDupDAG(b *testing.B) {
+	b.Run("ReorderDupIDs64", func(b *testing.B) {
+		items := make([]testMenuEntry, 64)
+		for i := range items {
+			items[i] = testMenuEntry{id: "dup-" + strconv.Itoa(i%8), checked: new(bool)}
+		}
+		root := []testMenuGroup{{id: "g", items: items}}
+		rootLvl := &testMenuLevel{groups: root}
+		var proj SubmenuActionProjection
+		b.ReportAllocs()
+		for b.Loop() {
+			items[0], items[len(items)-1] = items[len(items)-1], items[0]
+			ProjectSubmenuLevel(&proj, 0, rootLvl, rootLvl, MenuPath{}, false, true, nil)
+		}
+	})
+	b.Run("SharedDAG64", func(b *testing.B) {
+		sharedLeaf := []testMenuGroup{{id: "shared", items: []testMenuEntry{{id: "leaf", checked: new(bool)}}}}
+		items := make([]testMenuEntry, 64)
+		for i := range items {
+			items[i] = testMenuEntry{id: "br-" + strconv.Itoa(i), children: sharedLeaf}
+		}
+		root := []testMenuGroup{{id: "dag", items: items}}
+		rootLvl := &testMenuLevel{groups: root}
+		var proj SubmenuActionProjection
+		b.ReportAllocs()
+		for b.Loop() {
+			_, branches, _ := ProjectSubmenuLevel(&proj, 0, rootLvl, rootLvl, MenuPath{}, false, true, nil)
+			anc := PushAncestor(nil, testGroupKey(root))
+			for i := range items {
+				step, _, ok := branches.Lookup(0, i)
+				if !ok || HasAncestor(anc, testGroupKey(sharedLeaf)) {
+					b.Fatal("unexpected lookup or cycle failure")
+				}
+				cid := proj.ChildLevel(0, step)
+				ProjectSubmenuLevel(&proj, cid, rootLvl, &testMenuLevel{groups: sharedLeaf}, AppendMenuPath(MenuPath{}, step), true, true, nil)
+			}
+		}
+	})
 }
 
 func BenchmarkAncestorChainDeep(b *testing.B) {
@@ -212,7 +359,7 @@ func TestIconOnlyBadgeClassification(t *testing.T) {
 func TestProjectedActionAfterReset(t *testing.T) {
 	var p SubmenuActionProjection
 	lvl := p.ensureLevel(0)
-	key := p.encodeLeaf(lvl, leafSlotKey{entry: IdentityKey{ID: "run", Occurrence: 1}}, "run", projectedAction{}, 1)
+	key := p.encodeLeaf(lvl, levelSlotKey{entry: IdentityKey{ID: "run", Occurrence: 1}}, "run", projectedAction{}, 1)
 	p.Reset()
 	if _, _, _, invoke := ResolveProjectedAction(&p, nil, key, true); invoke {
 		t.Fatal("retired private key escaped to host")
@@ -279,11 +426,11 @@ func TestToolbarIndexRetention(t *testing.T) {
 		for i := range n {
 			id := strconv.Itoa(i)
 			s.set(id, i+1)
-			p.encodeLeaf(lvl, leafSlotKey{entry: IdentityKey{ID: id, Occurrence: 1}}, id, projectedAction{}, 1)
+			p.encodeLeaf(lvl, levelSlotKey{entry: IdentityKey{ID: id, Occurrence: 1}}, id, projectedAction{}, 1)
 		}
 		s.Reset()
 		p.Reset()
-		if (s.overflow == nil) != (n > 256) || (p.bindings == nil) != (n > 256) || (p.byLeaf == nil) != (n > 256) {
+		if (s.overflow == nil) != (n > 256) || (p.bindings == nil) != (n > 256) || len(p.levels) != 0 {
 			t.Errorf("retention boundary %d", n)
 		}
 	}

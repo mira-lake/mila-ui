@@ -145,34 +145,164 @@ func itemTooltipText(item Item) string {
 	return toolbarcore.TooltipText(item.Tooltip, item.Label, hint, item.Icon != nil && !item.ShowLabel)
 }
 
+type targetPressState struct {
+	spaceActive, spaceCanceled bool
+	spaceTarget                any
+	spaceGen                   uint64
+	hasRelease                 bool
+	releaseTarget              any
+	releaseGen                 uint64
+}
+
+func (s *targetPressState) bindToggle(c *ui.Context, alive *bool, elem ui.Element, readItem func() Item, onSwap func(), installInput bool) {
+	var next, prev any
+	hasPrev := false
+	readers.Watch(func() bool {
+		next = readItem().Checked
+		if !hasPrev {
+			prev = next
+			hasPrev = true
+			return true
+		}
+		return readers.Same(prev, next)
+	}, func() {
+		prev = next
+		onSwap()
+		s.cancelSpace()
+	})
+	elem.OnFocus(func(in bool) {
+		if !in && s.spaceActive {
+			s.clear(true, false)
+		}
+	})
+	if installInput {
+		mount.ObserveInput(elem, func(ev ui.InputEvent) {
+			s.onKey(c, alive, ev, readItem)
+		})
+	}
+}
+
+func (s *targetPressState) onKey(c *ui.Context, alive *bool, ev ui.InputEvent, readItem func() Item) {
+	if s == nil {
+		return
+	}
+	switch ev.Kind {
+	case ui.InputKeyDown:
+		if ev.Key == ui.KeySpace && ev.Mods == 0 {
+			if !ev.Repeat {
+				s.arm(nil, nil, true, readers.UntrackValue(readItem).Checked, false)
+			}
+		} else if !ev.Repeat {
+			s.clear(true, true)
+		}
+	case ui.InputKeyUp:
+		if ev.Key == ui.KeySpace {
+			s.arm(c, alive, true, nil, true)
+		}
+	}
+}
+
+func (s *targetPressState) clear(space, release bool) {
+	if s == nil {
+		return
+	}
+	if space {
+		s.spaceActive, s.spaceCanceled, s.spaceTarget = false, false, nil
+		s.spaceGen++
+	}
+	if release {
+		s.hasRelease, s.releaseTarget = false, nil
+		s.releaseGen++
+	}
+}
+
+func (s *targetPressState) cancelSpace() {
+	if s != nil && s.spaceActive {
+		s.spaceCanceled = true
+		s.spaceTarget = nil
+	}
+}
+
+func (s *targetPressState) arm(c *ui.Context, alive *bool, isSpace bool, target any, deferOnly bool) {
+	if s == nil {
+		return
+	}
+	var gen uint64
+	if isSpace {
+		if !deferOnly {
+			s.clear(false, true)
+			s.spaceActive, s.spaceCanceled, s.spaceTarget = true, false, target
+			s.spaceGen++
+			return
+		}
+		if !s.spaceActive {
+			return
+		}
+		gen = s.spaceGen
+	} else {
+		s.hasRelease, s.releaseTarget = true, target
+		s.releaseGen++
+		gen = s.releaseGen
+	}
+	if c == nil {
+		return
+	}
+	c.Post(func() {
+		if !*alive {
+			return
+		}
+		if isSpace {
+			if s.spaceActive && s.spaceGen == gen {
+				s.clear(true, false)
+			}
+		} else if s.hasRelease && s.releaseGen == gen {
+			s.clear(false, true)
+		}
+	})
+}
+
+func (s *targetPressState) consume() (canceled, hasTarget bool, target any) {
+	if s == nil {
+		return false, false, nil
+	}
+	if s.spaceActive {
+		c, t := s.spaceCanceled, s.spaceTarget
+		s.clear(true, false)
+		return c, !c, t
+	}
+	if s.hasRelease {
+		t := s.releaseTarget
+		s.clear(false, true)
+		return false, true, t
+	}
+	return false, false, nil
+}
+
 func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() Item, onAction func(string), disabled func() bool, pressed *ui.Signal[bool], toggle bool) {
 	var (
 		primary, awaitingRelease, pressCanceled, blockClick bool
 		blockGen                                            uint64
-		pressedChecked                                      any
-		hasPressedChecked                                   bool
+		pointerTarget                                       any
+		hasPointerTarget                                    bool
+		targets                                             *targetPressState
 	)
+	ui.OnCleanup(func() {
+		pointerTarget = nil
+		hasPointerTarget = false
+		targets.clear(true, true)
+	})
 	if toggle {
-		var next, prev any
-		hasPrev := false
-		readers.Watch(func() bool {
-			next = readItem().Checked
-			if !hasPrev {
-				prev = next
-				hasPrev = true
-				return true
-			}
-			return readers.Same(prev, next)
-		}, func() {
-			prev = next
-			if primary || awaitingRelease || hasPressedChecked {
+		targets = &targetPressState{}
+		targets.bindToggle(c, alive, elem, readItem, func() {
+			if primary || awaitingRelease {
 				pressCanceled = true
 				primary = false
 				awaitingRelease = false
-				hasPressedChecked = false
+				pointerTarget = nil
+				hasPointerTarget = false
 				pressed.Set(false)
 			}
-		})
+		}, false)
 	}
 	mount.ObserveInput(elem, func(ev ui.InputEvent) {
 		switch ev.Kind {
@@ -180,9 +310,10 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 			if ev.Button == 0 {
 				pressCanceled = false
 				awaitingRelease = true
+				targets.clear(false, true)
 				if toggle {
-					pressedChecked = readers.UntrackValue(readItem).Checked
-					hasPressedChecked = true
+					pointerTarget = readers.UntrackValue(readItem).Checked
+					hasPointerTarget = true
 				}
 			}
 		case ui.InputPointerUp:
@@ -190,19 +321,14 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 				awaitingRelease = false
 			}
 		case ui.InputKeyDown:
-			pressCanceled = false
-			blockClick = false
-			blockGen++
-			if toggle && ev.Key == ui.KeySpace && ev.Mods == 0 && !ev.Repeat {
-				pressedChecked = readers.UntrackValue(readItem).Checked
-				hasPressedChecked = true
-			} else if ev.Key != ui.KeySpace {
-				hasPressedChecked = false
+			if !ev.Repeat {
+				pressCanceled = false
+				blockClick = false
+				blockGen++
 			}
+			targets.onKey(c, alive, ev, readItem)
 		case ui.InputKeyUp:
-			if ev.Key == ui.KeySpace {
-				hasPressedChecked = false
-			}
+			targets.onKey(c, alive, ev, readItem)
 		}
 	})
 	mount.ObservePress(elem, func(down bool) {
@@ -210,7 +336,8 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 			pressCanceled = true
 			primary = false
 			awaitingRelease = false
-			hasPressedChecked = false
+			pointerTarget = nil
+			hasPointerTarget = false
 			pressed.Set(false)
 		}
 	})
@@ -220,18 +347,25 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 			blockClick = false
 			blockGen++
 			pressCanceled = false
+			targets.clear(false, true)
 			primary = ev.Button == 0 && !disabled()
 			if primary && toggle {
-				pressedChecked = readers.UntrackValue(readItem).Checked
-				hasPressedChecked = true
+				pointerTarget = readers.UntrackValue(readItem).Checked
+				hasPointerTarget = true
 			} else if ev.Button == 0 {
-				hasPressedChecked = false
+				pointerTarget = nil
+				hasPointerTarget = false
 			}
 			pressed.Set(primary)
 		case ui.PointerRelease:
 			if ev.Button == 0 {
-				bindingChanged := toggle && hasPressedChecked && !readers.Same(pressedChecked, readers.UntrackValue(readItem).Checked)
+				pt := pointerTarget
+				hadPT := hasPointerTarget
+				pointerTarget = nil
+				hasPointerTarget = false
+				bindingChanged := toggle && hadPT && !readers.Same(pt, readers.UntrackValue(readItem).Checked)
 				if !primary || pressCanceled || awaitingRelease || disabled() || bindingChanged {
+					targets.clear(false, true)
 					blockClick = true
 					blockGen++
 					gen := blockGen
@@ -240,40 +374,44 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 							blockClick = false
 						}
 					})
+				} else if toggle && hadPT {
+					targets.arm(c, alive, false, pt, false)
 				}
 				primary = false
 				pressCanceled = false
 				awaitingRelease = false
-				hasPressedChecked = false
 			}
 			pressed.Set(false)
 		case ui.PointerCancel:
 			primary = false
 			awaitingRelease = false
 			pressCanceled = false
-			hasPressedChecked = false
+			pointerTarget = nil
+			hasPointerTarget = false
+			targets.clear(false, true)
 			blockClick = false
 			blockGen++
 			pressed.Set(false)
 		}
 	})
 	elem.OnClick(func() {
-		if blockClick || pressCanceled {
+		canceled, hasExpectedTarget, expectedTarget := targets.consume()
+		if blockClick || pressCanceled || canceled {
 			blockClick = false
 			pressCanceled = false
-			hasPressedChecked = false
 			return
 		}
 		if disabled() {
-			hasPressedChecked = false
 			return
 		}
 		it := readers.UntrackValue(readItem)
-		if toggle && hasPressedChecked && !readers.Same(pressedChecked, it.Checked) {
-			hasPressedChecked = false
+		if toggle {
+			if hasExpectedTarget && !readers.Same(expectedTarget, it.Checked) {
+				return
+			}
+		} else if !readers.IsNil(it.Checked) {
 			return
 		}
-		hasPressedChecked = false
 		if itemMeta(it).Unavailable() || len(it.Children) > 0 {
 			return
 		}

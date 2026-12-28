@@ -172,7 +172,11 @@ func (s *SlotIndex) Reset() {
 		clear(s.small[:s.smallLen])
 		s.smallLen = 0
 	}
-	resetIndex(&s.overflow)
+	if len(s.overflow) > maxRetainedTrackEntries {
+		s.overflow = nil
+	} else {
+		clear(s.overflow)
+	}
 }
 
 // MenuPathStep addresses one entry inside one group at a single submenu level
@@ -214,22 +218,18 @@ func AppendMenuPath(parent MenuPath, step MenuPathStep) MenuPath {
 	}
 }
 
-type ancestorIndex struct {
-	seen map[any]int
-	tip  *AncestorChain
-}
-
 // AncestorChain records active original source group slice identities along the
-// current submenu traversal branch. Immutable parent links let DFS unwind
-// restore ancestor state automatically so acyclic shared DAGs preserve all
-// legal entries while true cycle back-edges terminate immediately even when
-// projected slices are cloned.
+// current submenu traversal branch. Immutable parent links and power-of-2
+// ancestor chunks let DFS unwind restore ancestor state automatically with
+// zero descendant pinning so acyclic shared DAGs preserve all legal entries
+// while true cycle back-edges terminate immediately even when projected slices
+// are cloned.
 type AncestorChain struct {
-	head    any
-	prev    *AncestorChain
-	depth   int
-	tailLen int
-	idx     *ancestorIndex
+	head  any
+	prev  *AncestorChain
+	depth int
+	chunk map[any]struct{}
+	base  *AncestorChain
 }
 
 // PushAncestor returns a child AncestorChain recording key, or chain unchanged
@@ -238,30 +238,22 @@ func PushAncestor(chain *AncestorChain, key any) *AncestorChain {
 	if key == nil {
 		return chain
 	}
-	if chain == nil {
-		return &AncestorChain{head: key, depth: 1, tailLen: 1}
+	depth := 1
+	if chain != nil {
+		depth = chain.depth + 1
 	}
-	depth := chain.depth + 1
-	if chain.idx != nil && chain.idx.tip == chain {
-		node := &AncestorChain{head: key, prev: chain, depth: depth, idx: chain.idx}
-		if _, exists := chain.idx.seen[key]; !exists {
-			chain.idx.seen[key] = depth
+	node := &AncestorChain{head: key, prev: chain, depth: depth}
+	if depth&(smallTrackLimit-1) == 0 {
+		span := depth & -depth
+		chunk := make(map[any]struct{}, span)
+		cur := node
+		for range span {
+			chunk[cur.head] = struct{}{}
+			cur = cur.prev
 		}
-		chain.idx.tip = node
-		return node
+		node.chunk = chunk
+		node.base = cur
 	}
-	if chain.tailLen < smallTrackLimit {
-		return &AncestorChain{head: key, prev: chain, depth: depth, tailLen: chain.tailLen + 1}
-	}
-	idx := &ancestorIndex{seen: make(map[any]int, depth)}
-	for cur := chain; cur != nil; cur = cur.prev {
-		idx.seen[cur.head] = cur.depth
-	}
-	node := &AncestorChain{head: key, prev: chain, depth: depth, idx: idx}
-	if _, exists := idx.seen[key]; !exists {
-		idx.seen[key] = depth
-	}
-	idx.tip = node
 	return node
 }
 
@@ -271,14 +263,18 @@ func HasAncestor(chain *AncestorChain, key any) bool {
 	if key == nil {
 		return false
 	}
-	for cur := chain; cur != nil; cur = cur.prev {
-		if cur.idx != nil {
-			d, ok := cur.idx.seen[key]
-			return ok && d <= cur.depth
+	for cur := chain; cur != nil; {
+		if cur.chunk != nil {
+			if _, ok := cur.chunk[key]; ok {
+				return true
+			}
+			cur = cur.base
+			continue
 		}
 		if cur.head == key {
 			return true
 		}
+		cur = cur.prev
 	}
 	return false
 }
@@ -297,23 +293,25 @@ type BranchStepTable struct {
 	cursor  int
 }
 
-// Empty reports whether the level contains no submenu branches.
-func (t *BranchStepTable) Empty() bool {
-	return len(t.entries) == 0
+// Len reports the number of submenu branches recorded at this level.
+func (t *BranchStepTable) Len() int {
+	return len(t.entries)
 }
 
-// Lookup returns the precomputed MenuPathStep for submenu coordinate
-// (groupIdx, rowIdx) in O(1) sequential time or O(log B) random access.
-func (t *BranchStepTable) Lookup(groupIdx, rowIdx int) (MenuPathStep, bool) {
+// Lookup returns the precomputed MenuPathStep and its 0-based branch index for
+// submenu coordinate (groupIdx, rowIdx) in O(1) sequential time or O(log B)
+// random access.
+func (t *BranchStepTable) Lookup(groupIdx, rowIdx int) (MenuPathStep, int, bool) {
 	n := len(t.entries)
 	if n == 0 {
-		return MenuPathStep{}, false
+		return MenuPathStep{}, -1, false
 	}
 	if t.cursor < n {
-		e := t.entries[t.cursor]
+		idx := t.cursor
+		e := t.entries[idx]
 		if e.groupIdx == groupIdx && e.rowIdx == rowIdx {
-			t.cursor++
-			return e.step, true
+			t.cursor = idx + 1
+			return e.step, idx, true
 		}
 	}
 	lo, hi := 0, n
@@ -328,9 +326,9 @@ func (t *BranchStepTable) Lookup(groupIdx, rowIdx int) (MenuPathStep, bool) {
 	}
 	if lo < n && t.entries[lo].groupIdx == groupIdx && t.entries[lo].rowIdx == rowIdx {
 		t.cursor = lo + 1
-		return t.entries[lo].step, true
+		return t.entries[lo].step, lo, true
 	}
-	return MenuPathStep{}, false
+	return MenuPathStep{}, -1, false
 }
 
 // SubmenuLevel bridges one level of caller menu groups and entries to
@@ -544,7 +542,7 @@ func ProjectSubmenuLevel(
 			}
 		}
 	}
-	levelNeedsClone := hasGroupAction || (hasLeaves && (ancestorCloned || hasBranches || leafNeedsProjection))
+	levelNeedsClone := hasGroupAction || (!ancestorCloned && hasBranches) || (hasLeaves && (ancestorCloned || hasBranches || leafNeedsProjection))
 	if !levelNeedsClone && !hasBranches {
 		if len(proj.levels) > 0 {
 			proj.pruneLevelContents(levelID)
@@ -553,61 +551,30 @@ func ProjectSubmenuLevel(
 	}
 
 	var grpTracker, itemTracker OccurrenceTracker
-	defer grpTracker.Reset()
-	defer itemTracker.Reset()
-
-	if !levelNeedsClone {
-		// Branch-only level: populate BranchStepTable without cloning groups.
-		lvlState := proj.levelAt(levelID)
-		var gen uint64
+	var (
+		lvlState *projectedLevelState
+		gen      uint64
+	)
+	if levelNeedsClone {
+		// Cloned level: clone the groups slice once and project all group header
+		// actions and all dispatchable leaves across every sibling group so mutating
+		// or clearing any group's Items or OnAction before dispatch is caught live.
+		projected = groups.CloneGroups()
+		proj.reconcileGen++
+		gen = proj.reconcileGen
+		lvlState = proj.ensureLevel(levelID)
+	} else {
+		projected = groups
+		lvlState = proj.levelAt(levelID)
 		if lvlState != nil {
 			proj.reconcileGen++
 			gen = proj.reconcileGen
 		}
-		for gi := range gCount {
-			gKey := grpTracker.Next(groups.GroupID(gi))
-			itemTracker.Reset()
-			for i := range groups.EntryCount(gi) {
-				eKey := itemTracker.Next(groups.EntryID(gi, i))
-				if !groups.EntryHasChildren(gi, i) {
-					continue
-				}
-				step := MenuPathStep{Group: gKey, Entry: eKey}
-				if eKey.ID == "" {
-					_, label := groups.EntryTarget(gi, i)
-					step.BranchLabel = &label
-				}
-				if lvlState != nil && len(lvlState.children) > 0 {
-					if childID, ok := lvlState.children[toMenuStepKey(step)]; ok {
-						if cst := proj.levelAt(childID); cst != nil {
-							cst.seenGen = gen
-						}
-					}
-				}
-				branches.entries = append(branches.entries, branchStepEntry{
-					groupIdx: gi,
-					rowIdx:   i,
-					step:     step,
-				})
-			}
-		}
-		if lvlState != nil {
-			proj.reconcileLevel(lvlState, gen)
-		}
-		return groups, branches, false
 	}
-
-	// Cloned level: clone the groups slice once and project all group header
-	// actions and all dispatchable leaves across every sibling group so mutating
-	// or clearing any group's Items or OnAction before dispatch is caught live.
-	projected = groups.CloneGroups()
-	proj.reconcileGen++
-	gen := proj.reconcileGen
-	lvlState := proj.ensureLevel(levelID)
 
 	for gi := range gCount {
 		gKey := grpTracker.Next(groups.GroupID(gi))
-		if groups.GroupActionLabel(gi) != "" && groups.GroupOnAction(gi) != nil {
+		if levelNeedsClone && groups.GroupActionLabel(gi) != "" && groups.GroupOnAction(gi) != nil {
 			targetGroup := gKey
 			actionLabel := groups.GroupActionLabel(gi)
 			groupAncestors := prefix
@@ -636,11 +603,9 @@ func ProjectSubmenuLevel(
 					_, label := projected.EntryTarget(gi, i)
 					step.BranchLabel = &label
 				}
-				if len(lvlState.children) > 0 {
-					if childID, ok := lvlState.children[toMenuStepKey(step)]; ok {
-						if cst := proj.levelAt(childID); cst != nil {
-							cst.seenGen = gen
-						}
+				if lvlState != nil && len(lvlState.slots) > 0 {
+					if idx := lvlState.findSlot(childSlotKey(step)); idx >= 0 {
+						lvlState.slots[idx].gen = gen
 					}
 				}
 				branches.entries = append(branches.entries, branchStepEntry{
@@ -650,10 +615,13 @@ func ProjectSubmenuLevel(
 				})
 				continue
 			}
+			if !levelNeedsClone {
+				continue
+			}
 			path := AppendMenuPath(prefix, MenuPathStep{Group: gKey, Entry: eKey})
 			binding, label := groups.EntryTarget(gi, i)
 			action := projectedAction{path: path, binding: binding, label: label}
-			lk := leafSlotKey{levelID: levelID, group: gKey, entry: eKey}
+			lk := levelSlotKey{group: gKey, entry: eKey}
 			projected.SetEntryID(gi, i, proj.encodeLeaf(lvlState, lk, eKey.ID, action, gen))
 			if binding != nil {
 				projected.IsolateChecked(gi, i)
@@ -662,8 +630,12 @@ func ProjectSubmenuLevel(
 			}
 		}
 	}
-	proj.reconcileLevel(lvlState, gen)
-	return projected, branches, true
+	if lvlState != nil {
+		proj.reconcileLevel(lvlState, gen)
+	}
+	grpTracker.Reset()
+	itemTracker.Reset()
+	return projected, branches, levelNeedsClone
 }
 
 // ResolveProjectedAction decodes dispatchedID, re-validates live ancestors and
@@ -701,15 +673,16 @@ type projectedAction struct {
 	label   string
 }
 
-type menuStepKey struct {
+type levelSlotKey struct {
 	group          IdentityKey
 	entry          IdentityKey
+	isChild        bool
 	hasBranchLabel bool
 	branchLabel    string
 }
 
-func toMenuStepKey(step MenuPathStep) menuStepKey {
-	k := menuStepKey{group: step.Group, entry: step.Entry}
+func childSlotKey(step MenuPathStep) levelSlotKey {
+	k := levelSlotKey{group: step.Group, entry: step.Entry, isChild: true}
 	if step.BranchLabel != nil {
 		k.hasBranchLabel = true
 		k.branchLabel = *step.BranchLabel
@@ -717,34 +690,80 @@ func toMenuStepKey(step MenuPathStep) menuStepKey {
 	return k
 }
 
-type leafSlotKey struct {
-	levelID uint64
-	group   IdentityKey
-	entry   IdentityKey
-}
-
-type projectedSlot struct {
+type levelSlot struct {
+	key     levelSlotKey
 	encoded string
-	binding any
-	label   string
+	childID uint64
 	gen     uint64
 }
 
 type projectedLevelState struct {
-	leaves   []leafSlotKey
-	children map[menuStepKey]uint64
-	seenGen  uint64
+	slots          []levelSlot
+	index          map[levelSlotKey]int
+	indexOversized bool
+}
+
+//go:noinline
+func (lvl *projectedLevelState) findSlot(k levelSlotKey) int {
+	if lvl.index != nil {
+		if idx, ok := lvl.index[k]; ok {
+			return idx
+		}
+		return -1
+	}
+	for i := range lvl.slots {
+		if lvl.slots[i].key == k {
+			return i
+		}
+	}
+	return -1
+}
+
+//go:noinline
+func (lvl *projectedLevelState) rebuildIndex() {
+	if lvl.index == nil || (lvl.indexOversized && len(lvl.slots) <= maxRetainedTrackEntries) {
+		capHint := len(lvl.slots)
+		if capHint < smallTrackLimit*2 {
+			capHint = smallTrackLimit * 2
+		}
+		lvl.index = make(map[levelSlotKey]int, capHint)
+		lvl.indexOversized = false
+	} else {
+		clear(lvl.index)
+	}
+	for i := range lvl.slots {
+		lvl.index[lvl.slots[i].key] = i
+	}
+	if len(lvl.index) > maxRetainedTrackEntries {
+		lvl.indexOversized = true
+	}
+}
+
+//go:noinline
+func (lvl *projectedLevelState) appendSlot(slot levelSlot) {
+	idx := len(lvl.slots)
+	lvl.slots = append(lvl.slots, slot)
+	if lvl.index == nil {
+		if len(lvl.slots) > smallTrackLimit {
+			lvl.rebuildIndex()
+		}
+		return
+	}
+	lvl.index[slot.key] = idx
+	if len(lvl.index) > maxRetainedTrackEntries {
+		lvl.indexOversized = true
+	}
 }
 
 // SubmenuActionProjection owns private IDs for one toolbar popup. Projected
 // actions validate the host path and binding before the toolbar writes to it.
 type SubmenuActionProjection struct {
-	bindings     map[string]projectedAction
-	byLeaf       map[leafSlotKey]projectedSlot
-	levels       []*projectedLevelState
-	freeLevels   []uint64
-	nextSeq      uint64
-	reconcileGen uint64
+	bindings          map[string]projectedAction
+	levels            []*projectedLevelState
+	freeLevels        []uint64
+	nextSeq           uint64
+	reconcileGen      uint64
+	bindingsOversized bool
 }
 
 func (p *SubmenuActionProjection) levelAt(levelID uint64) *projectedLevelState {
@@ -754,6 +773,7 @@ func (p *SubmenuActionProjection) levelAt(levelID uint64) *projectedLevelState {
 	return p.levels[levelID]
 }
 
+//go:noinline
 func (p *SubmenuActionProjection) ensureLevel(levelID uint64) *projectedLevelState {
 	idx := int(levelID)
 	if idx >= len(p.levels) {
@@ -768,17 +788,16 @@ func (p *SubmenuActionProjection) ensureLevel(levelID uint64) *projectedLevelSta
 }
 
 // ChildLevel returns the stable level identifier for step under parentID.
+//
+//go:noinline
 func (p *SubmenuActionProjection) ChildLevel(parentID uint64, step MenuPathStep) uint64 {
 	if p == nil {
 		return 0
 	}
 	parent := p.ensureLevel(parentID)
-	if parent.children == nil {
-		parent.children = make(map[menuStepKey]uint64)
-	}
-	sk := toMenuStepKey(step)
-	if id, ok := parent.children[sk]; ok {
-		return id
+	sk := childSlotKey(step)
+	if idx := parent.findSlot(sk); idx >= 0 {
+		return parent.slots[idx].childID
 	}
 	var id uint64
 	if n := len(p.freeLevels); n > 0 {
@@ -789,39 +808,40 @@ func (p *SubmenuActionProjection) ChildLevel(parentID uint64, step MenuPathStep)
 		id = uint64(len(p.levels))
 		p.levels = append(p.levels, &projectedLevelState{})
 	}
-	parent.children[sk] = id
+	parent.appendSlot(levelSlot{key: sk, childID: id})
 	return id
 }
 
-func (p *SubmenuActionProjection) encodeLeaf(lvl *projectedLevelState, lk leafSlotKey, id string, action projectedAction, gen uint64) string {
+//go:noinline
+func (p *SubmenuActionProjection) encodeLeaf(lvl *projectedLevelState, lk levelSlotKey, id string, action projectedAction, gen uint64) string {
 	if p.bindings == nil {
 		p.bindings = make(map[string]projectedAction)
 	}
-	if p.byLeaf == nil {
-		p.byLeaf = make(map[leafSlotKey]projectedSlot)
-	}
-	if prev, ok := p.byLeaf[lk]; ok {
-		if prev.binding == action.binding && prev.label == action.label {
-			prev.gen = gen
-			p.byLeaf[lk] = prev
-			p.bindings[prev.encoded] = action
-			return prev.encoded
+	idx := lvl.findSlot(lk)
+	if idx >= 0 {
+		slot := &lvl.slots[idx]
+		if prevAct, exists := p.bindings[slot.encoded]; exists && prevAct.binding == action.binding && prevAct.label == action.label {
+			slot.gen = gen
+			p.bindings[slot.encoded] = action
+			return slot.encoded
 		}
-		delete(p.bindings, prev.encoded)
-	} else {
-		lvl.leaves = append(lvl.leaves, lk)
+		delete(p.bindings, slot.encoded)
 	}
 	encoded := p.allocKey(id, action)
-	p.byLeaf[lk] = projectedSlot{
-		encoded: encoded,
-		binding: action.binding,
-		label:   action.label,
-		gen:     gen,
+	if idx >= 0 {
+		lvl.slots[idx].encoded = encoded
+		lvl.slots[idx].gen = gen
+	} else {
+		lvl.appendSlot(levelSlot{key: lk, encoded: encoded, gen: gen})
 	}
 	p.bindings[encoded] = action
+	if len(p.bindings) > maxRetainedTrackEntries {
+		p.bindingsOversized = true
+	}
 	return encoded
 }
 
+//go:noinline
 func (p *SubmenuActionProjection) allocKey(id string, action projectedAction) string {
 	prefix := "\x00p"
 	if action.binding != nil {
@@ -836,47 +856,71 @@ func (p *SubmenuActionProjection) allocKey(id string, action projectedAction) st
 	return prefix + strconv.FormatUint(seq, 10) + ":" + id
 }
 
+//go:noinline
 func (p *SubmenuActionProjection) reconcileLevel(lvl *projectedLevelState, gen uint64) {
-	if len(lvl.leaves) > 0 {
-		kept := lvl.leaves[:0]
-		for _, lk := range lvl.leaves {
-			slot, ok := p.byLeaf[lk]
-			if !ok {
-				continue
-			}
-			if slot.gen != gen {
-				delete(p.bindings, slot.encoded)
-				delete(p.byLeaf, lk)
-				continue
-			}
-			kept = append(kept, lk)
-		}
-		lvl.leaves = kept
+	if len(lvl.slots) == 0 {
+		return
 	}
-	for sk, childID := range lvl.children {
-		if cst := p.levelAt(childID); cst == nil || cst.seenGen != gen {
-			p.pruneLevel(childID)
-			delete(lvl.children, sk)
+	kept := lvl.slots[:0]
+	dropped := false
+	for _, slot := range lvl.slots {
+		if slot.gen != gen {
+			dropped = true
+			if slot.key.isChild {
+				p.pruneLevel(slot.childID)
+			} else {
+				delete(p.bindings, slot.encoded)
+			}
+			continue
 		}
+		kept = append(kept, slot)
+	}
+	if !dropped {
+		return
+	}
+	clear(lvl.slots[len(kept):])
+	if cap(lvl.slots) > maxRetainedTrackEntries && len(kept) <= maxRetainedTrackEntries {
+		if len(kept) == 0 {
+			lvl.slots = nil
+		} else {
+			shrunk := make([]levelSlot, len(kept))
+			copy(shrunk, kept)
+			lvl.slots = shrunk
+		}
+	} else {
+		lvl.slots = kept
+	}
+	if len(lvl.slots) <= smallTrackLimit {
+		lvl.index = nil
+		lvl.indexOversized = false
+		return
+	}
+	if lvl.index != nil {
+		lvl.rebuildIndex()
 	}
 }
 
+//go:noinline
 func (p *SubmenuActionProjection) pruneLevelContents(levelID uint64) {
 	st := p.levelAt(levelID)
 	if st == nil {
 		return
 	}
-	for _, lk := range st.leaves {
-		if slot, ok := p.byLeaf[lk]; ok {
+	for _, slot := range st.slots {
+		if slot.key.isChild {
+			p.pruneLevel(slot.childID)
+		} else {
 			delete(p.bindings, slot.encoded)
-			delete(p.byLeaf, lk)
 		}
 	}
-	st.leaves = st.leaves[:0]
-	for sk, childID := range st.children {
-		p.pruneLevel(childID)
-		delete(st.children, sk)
+	clear(st.slots)
+	if cap(st.slots) > maxRetainedTrackEntries {
+		st.slots = nil
+	} else {
+		st.slots = st.slots[:0]
 	}
+	st.index = nil
+	st.indexOversized = false
 }
 
 func (p *SubmenuActionProjection) pruneLevel(levelID uint64) {
@@ -901,16 +945,12 @@ func (p *SubmenuActionProjection) decode(dispatchedID string) (action projectedA
 // Reset clears all projected bindings and level tables so no host strings
 // or paths linger after an inline menu closes, dropping oversized maps.
 func (p *SubmenuActionProjection) Reset() {
-	if len(p.bindings) > maxRetainedTrackEntries {
+	if p.bindingsOversized || len(p.bindings) > maxRetainedTrackEntries {
 		p.bindings = nil
 	} else {
 		clear(p.bindings)
 	}
-	if len(p.byLeaf) > maxRetainedTrackEntries {
-		p.byLeaf = nil
-	} else {
-		clear(p.byLeaf)
-	}
+	p.bindingsOversized = false
 	clear(p.levels)
 	if cap(p.levels) > maxRetainedTrackEntries {
 		p.levels = nil
@@ -921,15 +961,5 @@ func (p *SubmenuActionProjection) Reset() {
 		p.freeLevels = nil
 	} else {
 		p.freeLevels = p.freeLevels[:0]
-	}
-}
-
-// These maps only grow between resets. Drop oversized tables without
-// walking them to clear entries first.
-func resetIndex[T any](table *map[string]T) {
-	if len(*table) > maxRetainedTrackEntries {
-		*table = nil
-	} else {
-		clear(*table)
 	}
 }

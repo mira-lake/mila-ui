@@ -731,27 +731,32 @@ func BenchmarkToolbarFoldedSubmenu(b *testing.B) {
 
 func TestToolbarSubmenuReorderBeforeOpen(t *testing.T) {
 	for _, width := range []float32{420, 36} {
-		t.Run(fmt.Sprint(width), func(t *testing.T) {
-			a, b := ui.NewSignal(false), ui.NewSignal(false)
-			branch := func(label string, sig *ui.Signal[bool]) menu.Entry {
-				return menu.Entry{ID: label, Label: label, Children: []menu.MenuGroup{{ID: "nested", Items: []menu.Entry{{ID: "leaf", Label: label + " option", Checked: sig}}}}}
-			}
-			items := []menu.Entry{branch("First", a), branch("Other", b), {ID: "flag", Label: "Flag", Checked: ui.NewSignal(false)}}
-			groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
-			tt, _, calls := openUpdatingMenu(t, groups, width)
-			if width == 36 {
+		for _, withFlag := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%g/withFlag=%t", width, withFlag), func(t *testing.T) {
+				a, b := ui.NewSignal(false), ui.NewSignal(false)
+				branch := func(label string, sig *ui.Signal[bool]) menu.Entry {
+					return menu.Entry{ID: label, Label: label, Children: []menu.MenuGroup{{ID: "nested", Items: []menu.Entry{{ID: "leaf", Label: label + " option", Checked: sig}}}}}
+				}
+				items := []menu.Entry{branch("First", a), branch("Other", b)}
+				if withFlag {
+					items = append(items, menu.Entry{ID: "flag", Label: "Flag", Checked: ui.NewSignal(false)})
+				}
+				groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+				tt, _, calls := openUpdatingMenu(t, groups, width)
+				if width == 36 {
+					tt.Key(0, ui.KeyRight)
+				}
+				items[0], items[1] = items[1], items[0]
 				tt.Key(0, ui.KeyRight)
-			}
-			items[0], items[1] = items[1], items[0]
-			tt.Key(0, ui.KeyRight)
-			if tt.HasText("Other option") {
-				t.Fatal("wrong branch opened")
-			}
-			mustClick(t, tt, "First option")
-			if !a.Peek() || b.Peek() || len(*calls) != 1 || (*calls)[0] != "leaf" {
-				t.Fatalf("first=%v other=%v actions=%q", a.Peek(), b.Peek(), *calls)
-			}
-		})
+				if tt.HasText("Other option") {
+					t.Fatal("wrong branch opened")
+				}
+				mustClick(t, tt, "First option")
+				if !a.Peek() || b.Peek() || len(*calls) != 1 || (*calls)[0] != "leaf" {
+					t.Fatalf("first=%v other=%v actions=%q", a.Peek(), b.Peek(), *calls)
+				}
+			})
+		}
 	}
 }
 
