@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -160,5 +161,188 @@ func TestRichCompositionReplacingText(t *testing.T) {
 	tt.Frame()
 	if state.Composing() || state.Markdown() != "xc" {
 		t.Fatalf("unexpected replacement result: %q", state.Markdown())
+	}
+}
+
+func TestRichSyncInterruptedByLoad(t *testing.T) {
+	for _, tc := range []struct{ name, want string }{
+		{"source", "XYold"}, {"rich", "updated"}, {"load", "new"}, {"lazy", "new"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMarkdown("old")
+			doc := state.Document()
+			version := doc.Version()
+			state.SetMode(markdowneditor.ModeSource)
+			state.SourceState().Insert("X")
+			testkit.New(t, func() {
+				ui.Watch(doc.Version, func(next, _ uint64) {
+					if next != version+1 {
+						return
+					}
+					switch tc.name {
+					case "source":
+						state.SourceState().Insert("Y")
+					case "rich":
+						doc.SetText(richtext.ParseMarkdown("updated"))
+					default:
+						state.SetMarkdown("new")
+					}
+				})
+			})
+			if tc.name != "lazy" {
+				state.SetMode(markdowneditor.ModeRich)
+			}
+			got := state.Document().Text().PlainText()
+			if got != tc.want || state.Markdown() != tc.want || state.Dirty() != (tc.want != "new") || state.Mode() != markdowneditor.ModeSource {
+				t.Fatalf("mode=%v text=%q markdown=%q dirty=%v", state.Mode(), got, state.Markdown(), state.Dirty())
+			}
+		})
+	}
+}
+
+func TestRichReplacementOnRebuild(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("abc")
+	label := ui.NewSignal("before")
+	var change string
+	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Draft"), Placeholder: label.Get, OnChange: func(s string) { change = s }}, 940, 500)
+	focus(t, tt, "Draft")
+	tt.TextInputState().Client.SetMarkedText(&ui.TextInputRange{End: 2}, "x", ui.TextInputRange{Start: 1, End: 1})
+	tt.Frame()
+	label.Set("after")
+	tt.Frame()
+	tt.Frame()
+	if state.Markdown() != "xc" || change != "xc" || state.Composing() {
+		t.Fatalf("replacement %q change %q", state.Markdown(), change)
+	}
+	state.Undo()
+	if state.Markdown() != "abc" || state.CanUndo() {
+		t.Fatal("replacement did not undo as a single edit")
+	}
+}
+
+func TestRichSameCaretEndsComposition(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("**a**bc")
+	var saved string
+	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Draft"), OnSave: func(s string) { saved = s }}, 940, 500)
+	focus(t, tt, "Draft")
+	doc := state.Document()
+	doc.SetSelection(0, 1)
+	tt.Compose("zh", 2)
+	tt.Frame()
+	if !state.Composing() {
+		t.Fatal("missing composition")
+	}
+	doc.SetSelection(doc.Selection())
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyS)
+	if _, marked := tt.TextInputState().Client.MarkedRange(); marked || state.Composing() || saved != "bc" {
+		t.Errorf("native mark=%v composing=%v saved=%q", marked, state.Composing(), saved)
+	}
+}
+
+func TestRichDiscardReplacement(t *testing.T) {
+	for _, kind := range []string{"cells", "expand", "confirmed"} {
+		t.Run(kind, func(t *testing.T) {
+			var state markdowneditor.State
+			want := "abc"
+			if kind == "cells" {
+				want = "| a | b |\n| --- | --- |\n| c | d |"
+			}
+			state.SetMarkdown(want)
+			ro := ui.NewSignal(false)
+			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Draft"), ReadOnly: ro.Get}, 940, 500)
+			focus(t, tt, "Draft")
+			client := tt.TextInputState().Client
+			caret := ui.TextInputRange{Start: 1, End: 1}
+			switch kind {
+			case "cells":
+				state.Document().SetSelection(0, 3)
+				tt.Compose("x", 1)
+			case "expand":
+				client.SetMarkedText(&ui.TextInputRange{End: 1}, "x", caret)
+				client.SetMarkedText(&ui.TextInputRange{End: 2}, "y", caret)
+			case "confirmed":
+				client.SetMarkedText(nil, "x", caret)
+				client.UnmarkText()
+				if state.Markdown() != "xabc" {
+					t.Fatal("missing commit")
+				}
+				client.SetMarkedText(&ui.TextInputRange{Start: 1, End: 2}, "y", caret)
+				want = "xabc"
+			}
+			tt.Frame()
+			if !state.Composing() {
+				t.Fatal("missing composition")
+			}
+			ro.Set(true)
+			tt.Frame()
+			got := state.Markdown()
+			// If both replacements share a native undo step, the second
+			// deletion may remain, but the first commit must survive.
+			joined := kind == "confirmed" && got == "xbc"
+			if state.Composing() || got != want && !joined {
+				t.Fatalf("got %q composing=%t want %q", got, state.Composing(), want)
+			}
+		})
+	}
+}
+
+func TestSourceCompositionEnd(t *testing.T) {
+	for _, end := range []string{"unmark", "blur", "replace", "readonly", "load"} {
+		t.Run(end, func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMode(markdowneditor.ModeSource)
+			state.SetMarkdown("abc")
+			ro := ui.NewSignal(false)
+			var changes []string
+			tt := testkit.New(t, func() {
+				ui.Button("Outside")
+				markdowneditor.MarkdownEditor(&state, markdowneditor.Options{
+					Label: prop.Str("Draft"), ReadOnly: ro.Get,
+					OnChange: func(s string) {
+						if !state.Composing() {
+							changes = append(changes, s)
+						}
+					},
+				})
+			}, testkit.WithSize(940, 500)).Tester
+			tt.Frame()
+			focus(t, tt, "Draft")
+			tt.Compose("中", 1)
+			tt.Frame()
+			want := "中abc"
+			switch end {
+			case "unmark":
+				tt.TextInputState().Client.UnmarkText()
+			case "blur":
+				tt.TextInputState().Client.UnmarkText()
+				focus(t, tt, "Outside")
+			case "replace":
+				tt.Type("文")
+				want = "文abc"
+			case "readonly":
+				ro.Set(true)
+				want = "abc"
+			case "load":
+				tt.TextInputState().Client.UnmarkText()
+				state.SetMarkdown("new")
+				want = "new"
+			}
+			tt.Frame()
+			tt.Frame()
+			if state.Markdown() != want || state.Composing() {
+				t.Fatalf("text=%q, composing=%t", state.Markdown(), state.Composing())
+			}
+			if end == "readonly" || end == "load" {
+				if len(changes) != 0 || state.Dirty() {
+					t.Errorf("discarded change %q", changes)
+				}
+			} else if len(changes) != 1 || changes[0] != want {
+				t.Errorf("committed changes %q, want %q once", changes, want)
+			}
+		})
 	}
 }

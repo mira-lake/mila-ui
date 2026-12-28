@@ -135,6 +135,7 @@ func (s *ViewState) editorChanged() {
 
 // releaseView cancels work belonging to the old host without saving the draft.
 func (s *ViewState) releaseView() {
+	s.richBefore = nil
 	retireEditor(s.codeHandle)
 	s.Markdown.Dismiss()
 	s.ImageViewer.Dismiss()
@@ -478,7 +479,7 @@ func (s *ViewState) applyEditorPrefs(prefs *Prefs) {
 		return
 	}
 	applyEditorStatePrefs(&s.Code, prefs.Editor)
-	applyEditorStatePrefs(s.Markdown.SourceState(), prefs.Editor)
+	applyMarkdownPrefs(s.Markdown.SourceState(), prefs.Editor)
 	if s.appliedPrefs != prefs.Editor {
 		s.appliedPrefs = prefs.Editor
 		s.prefsRev++
@@ -723,7 +724,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 			return false
 		}
 
-		if !state.save.queue.conflicted() && state.draft.revision == d.Revision && !state.save.activeTarget() && !state.reveal.pending(d) {
+		if !state.save.queue.conflicted() && state.draft.revision == d.Revision && !state.save.activeTarget() && !state.reveal.needsSync(d) {
 			return false
 		}
 		if state.draft.kind == KindMarkdown {
@@ -736,7 +737,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 				if owner.Owner() == state {
 					d := panelchrome.PeekPtr(doc)
 					if state.save.activeTarget() || !state.HasUnsavedChanges() ||
-						state.reveal.pending(d) || d.ready() && state.draft.revision != d.Revision {
+						state.reveal.needsSync(d) || d.ready() && state.draft.revision != d.Revision {
 						state.Refresh()
 					}
 				}

@@ -169,6 +169,7 @@ type Data struct {
 type State struct {
 	updates        panelchrome.Updates
 	documentRoot   string
+	rootGeneration uint64
 	codeHandle     ui.Element
 	focusCode      bool
 	revealActiveFn func(highlight bool)
@@ -225,7 +226,6 @@ type State struct {
 	tabMenuOpen          map[string]*bool
 	pendingPreview       string
 	mdModeSel            string
-	dualModeSel          string
 
 	save             savePipeline
 	outgoingWritable bool
@@ -391,6 +391,7 @@ func (s *State) RevealActive(highlight bool) {
 }
 
 func (s *State) discardPreedit() {
+	s.richBefore = nil
 	if s.composing() {
 		s.discardComposition(func(buf *editor.Buffer) {
 			// Keep the source editor's observed version in step with Undo.
@@ -414,6 +415,7 @@ func (s *State) retireRoot() {
 	if s == nil {
 		return
 	}
+	s.rootGeneration++
 	s.discardPreedit()
 	s.save.clearEffects()
 	for _, q := range s.save.paths {
@@ -443,14 +445,16 @@ func (s *State) retireRoot() {
 	s.optionsMenuOpen = false
 	s.overflowMenuOpen = false
 	s.pathMenuOpen = false
-	clear(s.tabMenuOpen)
+	for _, open := range s.tabMenuOpen {
+		*open = false
+	}
 	s.tabWidthCache.textWidths.Clear()
 	clear(s.syncedTreeVisited)
 	s.cancelAutoSave()
 	s.reveal.clearHighlight()
 }
 
-// Reset dismisses open overlays, cancels pending directory reads and auto-save
+// Reset discards active and parked drafts, cancels directory reads and auto-save
 // timers, resets view handles, and dismisses nested Markdown and ImageViewer
 // overlays while keeping State reusable across remounts. Safe on a nil
 // receiver and idempotent.
@@ -458,6 +462,22 @@ func (s *State) Reset() {
 	if s == nil {
 		return
 	}
+	s.save.begin()
+	defer s.save.end()
+	s.detach()
+	// Keep a confirmed buffer readable to the host until the next sync.
+	if s.save.gate == nil || s.HasUnsavedChanges(s.lastDocPath) {
+		syncFilesDocument(s, "", nil, KindAuto, false)
+	} else {
+		s.hasCodeSynced, s.hasMDSynced = false, false
+		s.codeSyncedKey, s.mdSyncedKey = docSyncKey{}, docSyncKey{}
+	}
+	s.reveal.reset(&s.Markdown)
+	s.PreviewPath = ""
+}
+
+// Ordinary unmount preserves the active editor and reveal identity.
+func (s *State) detach() {
 	s.save.begin()
 	defer s.save.end()
 	s.retireRoot()
@@ -499,7 +519,15 @@ func (s *State) applyEditorPrefs(prefs *Prefs) {
 		return
 	}
 	applyEditorStatePrefs(&s.Code, prefs.Editor)
-	applyEditorStatePrefs(s.Markdown.SourceState(), prefs.Editor)
+	applyMarkdownPrefs(s.Markdown.SourceState(), prefs.Editor)
+}
+
+func applyMarkdownPrefs(ed *editor.State, p EditorPrefs) {
+	wrap, numbers, guides, space, tab := ed.SoftWrap, ed.LineNumbers, ed.NoIndentGuides, ed.Whitespace, ed.TabSize
+	applyEditorStatePrefs(ed, p)
+	if ed.Buffer != nil && (wrap != ed.SoftWrap || numbers != ed.LineNumbers || guides != ed.NoIndentGuides || space != ed.Whitespace || tab != ed.TabSize) {
+		ed.Refresh()
+	}
 }
 
 func applyEditorStatePrefs(ed *editor.State, p EditorPrefs) {
@@ -541,7 +569,7 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 	if state.lastDocPath != p || (ready || doc == nil) && state.lastDocKind != kind {
 		state.reveal.clearHighlight()
 		state.clearComposition()
-		if state.hasMDSynced && kind != KindMarkdown {
+		if (state.hasMDSynced || state.lastDocKind == KindMarkdown) && kind != KindMarkdown {
 			readers.Untrack(func() { state.Markdown.SetMarkdown("") })
 		}
 		state.hasMDSynced = false
@@ -669,7 +697,7 @@ func (doc *Document) loadMarkdown(state *markdowneditor.State) {
 func (doc *Document) newCodeBuffer() *editor.Buffer {
 	buf := editor.NewBuffer(doc.Content)
 	if doc.Draft != nil && *doc.Draft != doc.Content {
-		buf.Set(*doc.Draft)
+		buf.EditWithLineEndings(editor.Edit{End: buf.Len(), Text: *doc.Draft})
 	}
 
 	return buf

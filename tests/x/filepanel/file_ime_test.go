@@ -18,6 +18,7 @@ type fileInputWindow struct {
 	panel          filepanel.State
 	view           filepanel.ViewState
 	source         *editor.State
+	readOnly       *ui.Signal[bool]
 	changes, saves []string
 	requests       []filepanel.SaveRequest
 	complete       []func(string, error)
@@ -25,7 +26,7 @@ type fileInputWindow struct {
 
 func openFileInput(t *testing.T, standalone bool, path, content string, auto bool) *fileInputWindow {
 	t.Helper()
-	w := new(fileInputWindow)
+	w := &fileInputWindow{readOnly: ui.NewSignal(false)}
 	prefs := &filepanel.Prefs{TreeClosed: true, AutoSave: auto}
 	doc := &filepanel.Document{Path: path, Content: content, Revision: "1"}
 	md := &w.panel.Markdown
@@ -59,7 +60,7 @@ func openFileInput(t *testing.T, standalone bool, path, content string, auto boo
 			ui.Button("Outside").Style(s.Height(36), s.NoShrink(true))
 			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 				if standalone {
-					filepanel.View(&w.view, ui.NewSignal(doc), filepanel.ViewOptions{Prefs: prefs, OnChange: edit, OnSave: save})
+					filepanel.View(&w.view, ui.NewSignal(doc), filepanel.ViewOptions{ReadOnly: w.readOnly.Get, Prefs: prefs, OnChange: edit, OnSave: save})
 				} else {
 					filepanel.Panel(&w.panel, ui.NewSignal(&filepanel.Data{Document: doc}), filepanel.Options{Width: 820, Prefs: prefs, OnChange: edit, OnSave: save})
 				}
@@ -567,5 +568,84 @@ func TestFilesPanelKindSwitchDuringIMECompositionKeepsNewEditorAlive(t *testing.
 	tt.Frame()
 	if len(edits) != prevCount {
 		t.Fatalf("unmounted editor still watched buffer: edits=%v", edits)
+	}
+}
+
+func TestReadOnlyDuringComposition(t *testing.T) {
+	for _, mode := range []string{"plain", "rich", "source"} {
+		t.Run(mode, func(t *testing.T) {
+			var state filepanel.ViewState
+			doc := &filepanel.Document{Path: "doc.md", Content: "base"}
+			text, composing := state.Markdown.Markdown, state.Markdown.Composing
+			if mode == "plain" {
+				doc.Path = "doc.txt"
+				text = func() string { return state.Code.Buffer.String() }
+				composing = state.Code.Composing
+			} else if mode == "source" {
+				state.Markdown.SetMode(markdowneditor.ModeSource)
+			}
+			ro := ui.NewSignal(false)
+			var changes []string
+			tt := panelTester(t, func() {
+				filepanel.View(&state, ui.NewSignal(doc), filepanel.ViewOptions{ReadOnly: ro.Get, OnChange: func(_, s string) { changes = append(changes, s) }, OnSave: func(filepanel.SaveRequest, func(string, error)) { t.Error("unexpected save") }})
+			}, 840, 560)
+			tt.Frame()
+			start := func() { clickEditorBody(t, tt, doc.Path); tt.Key(ui.Cmd, ui.KeyHome) }
+			start()
+			tt.Type("x")
+			tt.Frame()
+			tt.Key(ui.Shift, ui.KeyRight)
+			tt.Compose("u", 1)
+			tt.Compose("u41", 3)
+			tt.Frame()
+			if !composing() {
+				t.Fatal("missing composition")
+			}
+			ro.Set(true)
+			tt.Frame()
+			tt.Frame()
+			if composing() || text() != "xbase" || !state.HasUnsavedChanges() || !slices.Equal(changes, []string{"xbase"}) {
+				t.Fatalf("read-only text=%q composing=%v changes=%q", text(), composing(), changes)
+			}
+			ro.Set(false)
+			tt.Frame()
+			start()
+			tt.Type("y")
+			tt.Frame()
+			if text() != "yxbase" || !slices.Equal(changes, []string{"xbase", "yxbase"}) {
+				t.Fatalf("resumed text=%q changes=%q", text(), changes)
+			}
+		})
+	}
+}
+
+func TestReadOnlyAfterComposition(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		for _, end := range []string{"cancel", "commit"} {
+			t.Run(path+"/"+end, func(t *testing.T) {
+				w := openFileInput(t, true, path, "abc", false)
+				w.source.Select(0, 1)
+				w.Compose("u", 1)
+				client := w.TextInputState().Client
+				want := "bc"
+				if end == "cancel" {
+					w.Compose("", 0)
+				} else {
+					client.ReplaceText(nil, "中")
+					want = "中bc"
+				}
+				client.SetMarkedText(nil, "v", ui.TextInputRange{Start: 1, End: 1})
+				if !w.source.Composing() {
+					t.Fatal("missing second mark")
+				}
+				w.readOnly.Set(true)
+				w.Frame()
+				w.Frame()
+				if got := w.source.Buffer.String(); got != want || w.source.Composing() {
+					t.Errorf("got %q composing=%v want %q", got, w.source.Composing(), want)
+				}
+				w.expect(t, []string{want}, nil)
+			})
+		}
 	}
 }

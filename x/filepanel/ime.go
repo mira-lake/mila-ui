@@ -1,13 +1,73 @@
 package filepanel
 
 import (
+	"weak"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 )
 
 type fileEdits struct {
-	ime codechrome.CompositionGuard
+	ime              codechrome.CompositionGuard
+	richBefore       *string
+	confirmed        weak.Pointer[editor.Buffer]
+	confirmedVersion uint64
+}
+
+// Rich preedit is virtual, but its first event can delete a selection.
+// Keep the committed text available to a receipt or a departing tab.
+func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element) {
+	c := ui.Current()
+	mount.ObserveInput(handle, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose && ev.Text == "" {
+			e.richBefore = nil
+			return
+		}
+		if ev.Kind != ui.InputCompose || md.Mode() != markdowneditor.ModeRich || md.Composing() {
+			return
+		}
+		e.richBefore = nil
+		// The observer covers the toolbar as well as the editor. Only
+		// an editable text client with keyboard focus can start a mark.
+		if !c.WindowActive().Peek() || c.WindowHidden().Peek() || !c.FocusTakesText() {
+			return
+		}
+		a, b := md.Document().Selection()
+		if a == b {
+			return
+		}
+		text := md.Markdown()
+		e.richBefore = &text
+		// Capture precedes the editor's decision. Revoke a rejected
+		// snapshot without touching any later composition.
+		c.Post(func() {
+			if e.richBefore == &text && !md.Composing() {
+				e.richBefore = nil
+			}
+		})
+	})
+	readers.WatchBool(func() bool {
+		return md.Mode() == markdowneditor.ModeRich && md.Composing()
+	}, func(active, _ bool) {
+		if !active {
+			e.richBefore = nil
+		}
+	})
+	ui.OnCleanup(func() { e.richBefore = nil })
+}
+
+// Receipts and departures can run before the composition watcher settles.
+func (e *fileEdits) richSelection(md *markdowneditor.State) *string {
+	if e.richBefore != nil && ui.Untrack(func() bool {
+		return md.Mode() == markdowneditor.ModeRich && md.Composing()
+	}) {
+		return e.richBefore
+	}
+	return nil
 }
 
 func (e *fileEdits) composing() bool {
@@ -15,6 +75,7 @@ func (e *fileEdits) composing() bool {
 }
 
 func (e *fileEdits) clearComposition() {
+	e.richBefore = nil
 	e.ime.ClearComposition()
 }
 
@@ -41,10 +102,14 @@ func (e *fileEdits) discardComposition(undo func(*editor.Buffer)) {
 }
 
 func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancelSave func(), finish func(bool)) {
-	e.ime.WatchComposition(st, handle, cancelSave, finish)
+	e.ime.WatchComposition(st, handle, cancelSave, func(edited bool) {
+		e.confirmed, e.confirmedVersion = weak.Make(st.Buffer), st.Buffer.Version()
+		finish(edited)
+	})
 }
 
-func (e *fileEdits) watchCode(st *editor.State, handle ui.Element, cancelSave func(), changed func(*editor.Buffer, bool)) {
+func (e *fileEdits) watchCode(st *editor.State, handle ui.Element, readOnly func() bool, cancelSave func(), changed func(*editor.Buffer, bool)) {
+	e.ime.WatchReadOnly(st, readOnly)
 	e.ime.WatchCode(st, handle, cancelSave, changed)
 }
 
@@ -53,4 +118,14 @@ func retireEditor(el ui.Element) {
 		el.IgnoreInput(true)
 		el.IgnoreInput(false)
 	}
+}
+
+// Both the composition guard and the Markdown source editor report an
+// unchanged final mark. Only the guard compares it with the original text.
+func (e *fileEdits) sourceConfirmed(md *markdowneditor.State) bool {
+	if md.Mode() != markdowneditor.ModeSource {
+		return false
+	}
+	buf := md.SourceState().Buffer
+	return buf != nil && buf == e.confirmed.Value() && buf.Version() == e.confirmedVersion
 }

@@ -143,3 +143,40 @@ func TestDraftReaderQueuedAdoption(t *testing.T) {
 		}
 	})
 }
+
+func TestRichSnapshotLifetime(t *testing.T) {
+	for _, exit := range []string{"cancel", "commit", "reset", "inactive"} {
+		t.Run(exit, func(t *testing.T) {
+			w := draftReaderPanel(t, markdowneditor.ModeRich)
+			w.Compose("x", 1)
+			w.Frame()
+			if w.state.richBefore == nil || *w.state.richBefore != "A" || !w.state.Markdown.Composing() {
+				t.Fatal("missing selection snapshot")
+			}
+			switch exit {
+			case "cancel":
+				w.Compose("", 0)
+			case "commit":
+				w.Type("x")
+			case "reset":
+				w.state.Reset()
+			case "inactive":
+				w.SetWindowActive(false)
+			}
+			if w.state.richBefore != nil {
+				t.Errorf("retained selection snapshot after %s", exit)
+			}
+		})
+	}
+}
+
+func TestRichDepartureRechecksComposition(t *testing.T) {
+	w := draftReaderPanel(t, markdowneditor.ModeRich)
+	w.Type("B")
+	w.Frame()
+	// Simulate a capture before the editor has accepted the composition.
+	w.state.richBefore = new("A")
+	w.away()
+	w.Frame()
+	w.check(t, "draft B")
+}

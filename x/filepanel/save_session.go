@@ -35,7 +35,8 @@ func (a saveAttempt) reader(kind Kind) func() string {
 		text := a.markdown
 		return func() string { return text }
 	}
-	return a.code.String
+	snap := a.code
+	return func() string { return snapshotText(snap) }
 }
 
 func (q *saveSession) dirty() bool {
@@ -148,13 +149,19 @@ func (p *savePipeline) retire(q *saveSession) {
 
 func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 	q := p.paths[key.path]
+	release := false
 	if q != nil && q.key.kind != key.kind {
+		release = q.hostDraft
 		p.retire(q)
 		q = nil
 	}
 	if q == nil {
 		p.discard(key.path, allEffects)
 		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}}
+		if release {
+			q.hostDraft = true
+			p.notify(q, nil)
+		}
 		if !p.view {
 			if p.paths == nil {
 				p.paths = make(map[string]*saveSession)
@@ -204,9 +211,17 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		return
 	}
 	if q.key.kind == KindMarkdown {
+		replaceSelection := s.richSelection(&s.Markdown) != nil
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
 		s.discardPreedit()
 		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
+		if replaceSelection && p.onSaved != nil {
+			if q.dirty() {
+				p.notify(q, a.reader(KindMarkdown))
+			} else if q.hostDraft {
+				p.notify(q, nil)
+			}
+		}
 	} else if s.hasCodeSynced && s.Code.Buffer != nil {
 		s.discardPreedit()
 		q.buffer = s.Code.Buffer

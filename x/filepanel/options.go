@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func (state *State) bindMenuOpen(field *bool, gate *overlay.AvailabilityGate) *ui.Signal[bool] {
@@ -23,6 +24,10 @@ func (state *State) bindMenuOpen(field *bool, gate *overlay.AvailabilityGate) *u
 	return open
 }
 
+func menuFlag(value bool) ui.Reader[bool] {
+	return readers.FlagOf(prop.Flag(value))
+}
+
 func renderFilesOptionsMenu(
 	state *State,
 	prefs *Prefs,
@@ -33,11 +38,41 @@ func renderFilesOptionsMenu(
 	c := ui.Current()
 	openSig := state.bindMenuOpen(&state.optionsMenuOpen, gate)
 
+	// Exclude layout-only changes while keeping menu commands live.
+	type menuState struct {
+		path                          string
+		visible, disabled, empty      bool
+		writable, preview, auto, left bool
+		editor                        EditorPrefs
+	}
+	var model menuState
+	revision := readers.VersionMemo(func() bool {
+		snap := snapReader.Get()
+		var path string
+		if doc := snap.data.Document; doc != nil {
+			path = doc.Path
+		}
+		next := menuState{
+			path:     path,
+			visible:  snap.treeVisible,
+			disabled: snap.treeToggleDisabled(),
+			empty:    len(snap.data.Tree) == 0,
+			writable: !snap.readOnly && o.OnSave != nil,
+			preview:  state.PreviewTab,
+			auto:     prefs.AutoSave,
+			left:     prefs.EffectiveTreePosition() == TreeLeft,
+			editor:   prefs.Editor,
+		}
+		changed := next != model
+		model = next
+		return changed
+	})
 	groups := func() []menu.MenuGroup {
 		_ = c.Locale()
-		snap := snapReader.Get()
+		_ = revision.Get()
+		m := model
 
-		posLeft := prefs.EffectiveTreePosition() == TreeLeft
+		posLeft := m.left
 		posRight := !posLeft
 		posValue := panelchrome.TextIn(c, "threadPanelFilesMenuPosRight", nil)
 		if posLeft {
@@ -46,7 +81,7 @@ func renderFilesOptionsMenu(
 
 		navItems := []menu.Entry{
 			{
-				ID: "go-to-file", Disabled: snap.treeToggleDisabled() && !snap.treeVisible,
+				ID: "go-to-file", Disabled: m.disabled && !m.visible,
 				Label: panelchrome.TextIn(c, "threadPanelFilesMenuGoToFile", nil),
 				Icon:  icons.Search(),
 				Shortcut: &menu.MenuShortcut{
@@ -60,8 +95,8 @@ func renderFilesOptionsMenu(
 				Label:    panelchrome.TextIn(c, "threadPanelFilesMenuShowTree", nil),
 				Icon:     icons.FolderTree(),
 				Control:  menu.ControlSwitch,
-				Checked:  ui.NewSignal(snap.treeVisible),
-				Disabled: snap.treeToggleDisabled(),
+				Checked:  menuFlag(m.visible),
+				Disabled: m.disabled,
 				Shortcut: &menu.MenuShortcut{
 					Hint:      panelchrome.ShortcutHint("⇧⌘Y", "Ctrl+Shift+Y"),
 					Modifiers: ui.Cmd | ui.Shift,
@@ -79,12 +114,12 @@ func renderFilesOptionsMenu(
 							{
 								ID:       "tree-pos-right",
 								Label:    panelchrome.TextIn(c, "threadPanelFilesMenuPosRight", nil),
-								Selected: ui.NewSignal(posRight),
+								Selected: menuFlag(posRight),
 							},
 							{
 								ID:       "tree-pos-left",
 								Label:    panelchrome.TextIn(c, "threadPanelFilesMenuPosLeft", nil),
-								Selected: ui.NewSignal(posLeft),
+								Selected: menuFlag(posLeft),
 							},
 						},
 					},
@@ -94,17 +129,17 @@ func renderFilesOptionsMenu(
 				ID:      "preview-tab",
 				Label:   panelchrome.TextIn(c, "threadPanelFilesMenuPreviewTab", nil),
 				Control: menu.ControlSwitch,
-				Checked: ui.NewSignal(state.PreviewTab),
+				Checked: menuFlag(m.preview),
 			},
 			{
 				ID:       "collapse-all",
 				Label:    panelchrome.TextIn(c, "threadPanelFilesMenuCollapseAll", nil),
 				Icon:     icons.ChevronsDownUp(),
-				Disabled: !snap.treeVisible || len(snap.data.Tree) == 0,
+				Disabled: !m.visible || m.empty,
 			},
 		}
-		if snap.data.Document != nil && snap.data.Document.Path != "" {
-			navItems = append(navItems, panelchrome.CopyPathMenuEntry(c, snap.data.Document.Path, true))
+		if m.path != "" {
+			navItems = append(navItems, panelchrome.CopyPathMenuEntry(c, m.path, true))
 		}
 
 		out := []menu.MenuGroup{
@@ -114,7 +149,7 @@ func renderFilesOptionsMenu(
 				Items: navItems,
 			},
 		}
-		return append(out, buildFilesEditorOptionGroups(c, &prefs.AutoSave, &prefs.Editor, !snap.readOnly && o.OnSave != nil)...)
+		return append(out, buildFilesEditorOptionGroups(c, &m.auto, &m.editor, m.writable)...)
 	}
 
 	optionsLabel := i18n.Live(c, "threadPanelFilesOptions")
@@ -202,7 +237,7 @@ func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *EditorPr
 					ID:      "auto-save",
 					Label:   panelchrome.TextIn(c, "threadPanelFilesMenuAutoSave", nil),
 					Control: menu.ControlSwitch,
-					Checked: ui.NewSignal(*autoSave),
+					Checked: menuFlag(*autoSave),
 				},
 			},
 		})
@@ -215,25 +250,25 @@ func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *EditorPr
 				ID:      "word-wrap",
 				Label:   panelchrome.TextIn(c, "threadPanelFilesMenuWordWrap", nil),
 				Control: menu.ControlSwitch,
-				Checked: ui.NewSignal(prefs.SoftWrap()),
+				Checked: menuFlag(prefs.SoftWrap()),
 			},
 			{
 				ID:      "line-numbers",
 				Label:   panelchrome.TextIn(c, "threadPanelFilesMenuLineNumbers", nil),
 				Control: menu.ControlSwitch,
-				Checked: ui.NewSignal(prefs.LineNumbers()),
+				Checked: menuFlag(prefs.LineNumbers()),
 			},
 			{
 				ID:      "indent-guides",
 				Label:   panelchrome.TextIn(c, "threadPanelFilesMenuIndentGuides", nil),
 				Control: menu.ControlSwitch,
-				Checked: ui.NewSignal(prefs.IndentGuides()),
+				Checked: menuFlag(prefs.IndentGuides()),
 			},
 			{
 				ID:      "show-whitespace",
 				Label:   panelchrome.TextIn(c, "threadPanelFilesMenuShowWhitespace", nil),
 				Control: menu.ControlSwitch,
-				Checked: ui.NewSignal(prefs.ShowWhitespace),
+				Checked: menuFlag(prefs.ShowWhitespace),
 			},
 			{
 				ID:    "tab-size",
@@ -243,10 +278,10 @@ func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *EditorPr
 					{
 						ID: "tab-size-options",
 						Items: []menu.Entry{
-							{ID: "tab-size-0", Label: panelchrome.TextIn(c, "threadPanelFilesMenuTabAuto", nil), Selected: ui.NewSignal(tabAuto)},
-							{ID: "tab-size-2", Label: "2", Selected: ui.NewSignal(tab2)},
-							{ID: "tab-size-4", Label: "4", Selected: ui.NewSignal(tab4)},
-							{ID: "tab-size-8", Label: "8", Selected: ui.NewSignal(tab8)},
+							{ID: "tab-size-0", Label: panelchrome.TextIn(c, "threadPanelFilesMenuTabAuto", nil), Selected: menuFlag(tabAuto)},
+							{ID: "tab-size-2", Label: "2", Selected: menuFlag(tab2)},
+							{ID: "tab-size-4", Label: "4", Selected: menuFlag(tab4)},
+							{ID: "tab-size-8", Label: "8", Selected: menuFlag(tab8)},
 						},
 					},
 				},

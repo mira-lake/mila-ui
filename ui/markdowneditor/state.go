@@ -59,7 +59,9 @@ func (s *State) loadMarkdown(saved, raw string) {
 	} else {
 		s.sourceLoaded = false
 		s.sourceState.Buffer = nil
-		s.loadRichBody(body, raw)
+		if !s.loadRichBody(body, raw) {
+			return
+		}
 	}
 	s.countsValid = false
 	// A baseline change can synchronously wake the paused editor's status.
@@ -215,7 +217,9 @@ func (s *State) SetMode(mode Mode) {
 	} else {
 		s.flushPendingDocInSource()
 		cur := s.sourceMarkdown()
-		s.syncRich(cur)
+		if !s.syncRich(cur) {
+			return
+		}
 		s.sourceSnapshotBuf = s.sourceState.Buffer
 		s.sourceSnapshotRaw = cur
 		s.sourceSnapshotVer = s.sourceState.Buffer.Version()
@@ -456,10 +460,18 @@ func (s *State) Document() *richtext.Document {
 	if s == nil {
 		return nil
 	}
-	if s.observe() == ModeSource {
+	// A load callback can replace the document during parsing. Align
+	// its successor once before handing it to the caller.
+	for range 2 {
+		if s.observe() != ModeSource {
+			break
+		}
 		buf := s.sourceState.Buffer
-		if !s.richLoaded || s.doc == nil || buf != s.syncedSourceBuf || buf.Version() != s.syncedSourceVer {
-			s.syncRich(s.sourceMarkdown())
+		if s.richLoaded && s.doc != nil && buf == s.syncedSourceBuf && buf.Version() == s.syncedSourceVer {
+			break
+		}
+		if s.syncRich(s.sourceMarkdown()) {
+			break
 		}
 	}
 	return s.doc
