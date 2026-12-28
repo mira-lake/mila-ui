@@ -106,14 +106,15 @@ func (l recentEntryList) EntryAt(i int) tabscore.SearchEntryMeta {
 }
 
 type tabSearchHost struct {
-	core         tabscore.SearchState
-	openView     tabItemList
-	recentView   recentEntryList
-	openSig      *ui.Signal[bool]
-	querySig     *ui.Signal[string]
-	recentExpSig *ui.Signal[bool]
-	triggerSig   *ui.Signal[ui.Element]
-	inputEl      *ui.TextInputElement
+	core          tabscore.SearchState
+	openView      tabItemList
+	recentView    recentEntryList
+	openSig       *ui.Signal[bool]
+	querySig      *ui.Signal[string]
+	recentExpSig  *ui.Signal[bool]
+	triggerSig    *ui.Signal[ui.Element]
+	triggerInView ui.Reader[bool]
+	inputEl       *ui.TextInputElement
 }
 
 func newTabSearchHost() tabSearchHost {
@@ -136,9 +137,9 @@ func (h *tabSearchHost) syncCoreOpenQuery() {
 	h.core.Query = h.querySig.Peek()
 }
 
-func (h *tabSearchHost) open(st *tabsState) {
-	if st == nil || !st.alive || st.searchOpts == nil || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() || (st.stripInView != nil && !st.stripInView.Peek()) {
-		return
+func (h *tabSearchHost) open(st *tabsState) bool {
+	if st == nil || !st.alive || st.searchOpts == nil || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() || h.triggerInView == nil || !h.triggerInView.Peek() {
+		return false
 	}
 	h.core.OpenPopover()
 	if h.querySig.Peek() != "" {
@@ -150,6 +151,7 @@ func (h *tabSearchHost) open(st *tabsState) {
 	if h.inputEl != nil && h.inputEl.Valid() {
 		h.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
 	}
+	return true
 }
 
 func (h *tabSearchHost) close(st *tabsState, focusTrigger bool) {
@@ -206,7 +208,7 @@ func (h *tabSearchHost) selectOpen(st *tabsState, id string, focusVisible bool) 
 func (h *tabSearchHost) activateOpen(st *tabsState, id string, focusVisible bool) {
 	st.stripState.MarkRevealForID(id, true)
 	h.close(st, false)
-	st.activateUserSelection(id, true, focusVisible)
+	st.selectTab(id, true, focusVisible, false)
 }
 
 func (h *tabSearchHost) closeOpen(st *tabsState, id string, refocus bool) {
@@ -328,10 +330,12 @@ func renderTabSearchTrigger(st *tabsState) {
 	})
 
 	st.searchTriggerEl = btn
+	st.search.triggerInView = btn.InView(ui.InViewOptions{})
 	st.search.triggerSig.Set(btn)
 	ui.OnCleanup(func() {
 		if st.searchTriggerEl == btn {
 			st.searchTriggerEl = ui.Element{}
+			st.search.triggerInView = nil
 		}
 		if st.search.triggerSig.Peek() == btn {
 			st.search.triggerSig.Set(ui.Element{})
@@ -384,7 +388,7 @@ func mountTabSearchPopover(st *tabsState) {
 			Label:        labelFn,
 			AnchorReader: st.search.triggerSig,
 			Configure: func(panel ui.Element) {
-				panel.Focusable().TabStop(false).FocusRing(false)
+				panel.TabStop(false).FocusRing(false)
 				panel.OnKey(func(k ui.KeyEvent) bool {
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
 						if (preedit != nil && preedit.Marked()) || (st.search.inputEl != nil && st.search.inputEl.Valid() && ui.Untrack(st.search.inputEl.Composing)) {
@@ -442,10 +446,7 @@ func mountTabSearchPopover(st *tabsState) {
 					openByID = make(map[string]int, len(openIdx))
 					for _, idx := range openIdx {
 						it := snap.list[idx]
-						if it.ID == "" {
-							continue
-						}
-						if _, exists := openByID[it.ID]; exists {
+						if it.ID == "" || snap.byID[it.ID] != idx {
 							continue
 						}
 						it.Content = nil

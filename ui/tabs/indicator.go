@@ -39,7 +39,7 @@ func (st *tabsState) markColor(p *ui.Painter, disabled bool) s.Color {
 		return paintutil.Color(p.Theme(), tok.Disabled.Icon)
 	}
 	accent := paintutil.Color(p.Theme(), st.accent)
-	return paintutil.Color(p.Theme(), tabMark(*tok, accent))
+	return paintutil.Color(p.Theme(), tabMarkColor(tok, accent))
 }
 
 // The semibold label can resize the list and shift its left edge in RTL.

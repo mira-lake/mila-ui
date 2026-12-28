@@ -3,6 +3,7 @@ package tabscore
 import (
 	"math"
 	"testing"
+	"unicode"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
@@ -654,6 +655,24 @@ func TestCompressedLabelSkipsInvisiblePrefix(t *testing.T) {
 	} {
 		if got := FirstVisibleRune(input); got != want {
 			t.Errorf("FirstVisibleRune(%q)=%q, want %q", input, got, want)
+		}
+	}
+	// Verify every printable non-mark rune in Unicode Other_Default_Ignorable_Code_Point is skipped.
+	for _, r16 := range unicode.Other_Default_Ignorable_Code_Point.R16 {
+		for r := rune(r16.Lo); r <= rune(r16.Hi); r += rune(r16.Stride) {
+			if got := FirstVisibleRune(string(r) + "Z"); got != "Z" {
+				t.Errorf("FirstVisibleRune(U+%04X + \"Z\")=%q, want \"Z\"", r, got)
+			}
+			if got := FirstVisibleRune(string(r)); got != "•" {
+				t.Errorf("FirstVisibleRune(U+%04X)=%q, want \"•\"", r, got)
+			}
+		}
+	}
+	for _, r32 := range unicode.Other_Default_Ignorable_Code_Point.R32 {
+		for r := rune(r32.Lo); r <= rune(r32.Hi); r += rune(r32.Stride) {
+			if got := FirstVisibleRune(string(r) + "Z"); got != "Z" {
+				t.Errorf("FirstVisibleRune(U+%04X + \"Z\")=%q, want \"Z\"", r, got)
+			}
 		}
 	}
 }

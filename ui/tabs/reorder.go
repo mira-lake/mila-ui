@@ -154,7 +154,7 @@ func (d *tabDragHost) handleCutoff(st *tabsState) {
 	d.snapAllPoses(st)
 }
 
-func (d *tabDragHost) cancelByHostOrBlur(st *tabsState, settle bool) {
+func (d *tabDragHost) cancelDrag(st *tabsState, settle, steal bool) {
 	if st == nil || !st.alive {
 		return
 	}
@@ -162,19 +162,22 @@ func (d *tabDragHost) cancelByHostOrBlur(st *tabsState, settle bool) {
 		d.autoScrollCancel()
 		d.autoScrollCancel = nil
 	}
-	wasLifted := d.core.IsLifted()
 	pressID := d.core.PressID()
 	if pressID == "" {
 		return
 	}
 	reduced := !d.isMotionAllowed(st)
-	if settle && wasLifted {
-		items := st.liveItemsPeek()
-		cur := tabscore.IndexByID(tabItemList(items), pressID)
+	if settle && d.core.IsLifted() {
+		cur := tabscore.IndexByID(tabItemList(st.liveItemsPeek()), pressID)
 		d.core.CancelByEscape(cur, reduced)
 	} else {
 		d.core.CancelPress()
 	}
+	if steal {
+		d.core.ResetActive()
+		d.activeTick = 0
+		d.scheduleClearSuppression(st)
+	}
 	d.setActiveDragID("")
 	d.needsLayout = false
 	d.activeIdx = -1
@@ -186,49 +189,6 @@ func (d *tabDragHost) cancelByHostOrBlur(st *tabsState, settle bool) {
 		st.listEl.Repaint()
 	}
 	st.plucked.markDirty(st)
-}
-
-func (d *tabDragHost) cancelByCaptureSteal(st *tabsState) {
-	if st == nil || !st.alive {
-		return
-	}
-	if d.autoScrollCancel != nil {
-		d.autoScrollCancel()
-		d.autoScrollCancel = nil
-	}
-	pressID := d.core.PressID()
-	if pressID == "" {
-		return
-	}
-	reduced := !d.isMotionAllowed(st)
-	if d.core.IsLifted() {
-		items := st.liveItemsPeek()
-		cur := tabscore.IndexByID(tabItemList(items), pressID)
-		if cur >= 0 {
-			d.core.CancelByEscape(cur, reduced)
-		}
-	}
-	d.core.CancelPress()
-	d.core.ResetActive()
-	d.activeTick = 0
-	d.needsLayout = false
-	d.setActiveDragID("")
-	d.activeIdx = -1
-	d.targetIdx = -1
-	d.activeSlots = nil
-	d.hasLastWin = false
-	d.scheduleClearSuppression(st)
-	d.applyIdleSettle(st, st.peekSnapshot().list, reduced)
-	if st.listEl.Valid() {
-		st.listEl.Repaint()
-	}
-	st.plucked.markDirty(st)
-}
-
-func (d *tabDragHost) clearSuppressionIfIdle() {
-	if !d.core.IsLifted() && d.core.PressID() == "" {
-		_, _ = tabscore.ApplyDragSelectionSuppression(&d.core, nil, 0, 0)
-	}
 }
 
 func (d *tabDragHost) canReorderNow(st *tabsState) bool {
@@ -266,10 +226,7 @@ func (d *tabDragHost) scheduleClearSuppression(st *tabsState) {
 	d.clearSupQueued = true
 	st.c.Post(func() {
 		d.clearSupQueued = false
-		if !st.alive {
-			return
-		}
-		if !d.core.IsLifted() && d.core.PressID() == "" {
+		if st.alive && !d.core.IsLifted() && d.core.PressID() == "" {
 			_, _ = tabscore.ApplyDragSelectionSuppression(&d.core, nil, 0, 0)
 		}
 	})
@@ -306,10 +263,11 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 		}
 		// Cancel any stale drag on a different tab (sibling capture transfer).
 		if prev := d.core.PressID(); prev != "" && prev != id {
-			if prevRow := st.rowByID(prev); prevRow != nil && prevRow.resetPress != nil {
-				prevRow.resetPress()
+			if prevRow := st.rowByID(prev); prevRow != nil {
+				prevRow.pressGen++
+				prevRow.setPressed(st, false, true)
 			}
-			d.cancelByCaptureSteal(st)
+			d.cancelDrag(st, true, true)
 		}
 		if !d.canReorderNow(st) {
 			return
@@ -347,13 +305,13 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 			return
 		}
 		if !d.canReorderNow(st) {
-			d.cancelByHostOrBlur(st, false)
+			d.cancelDrag(st, false, false)
 			return
 		}
 		items := st.liveItemsPeek()
 		cur := tabscore.IndexByID(tabItemList(items), id)
 		if len(items) < 2 || cur < 0 || items[cur].Disabled || !st.listEl.Valid() {
-			d.cancelByHostOrBlur(st, false)
+			d.cancelDrag(st, false, false)
 			return
 		}
 		ptrX, _, ok := st.listEl.WindowToLocal(ev.Window.X, ev.Window.Y)
@@ -503,7 +461,7 @@ func (d *tabDragHost) onEscape(st *tabsState) bool {
 	if !d.core.IsLifted() {
 		return false
 	}
-	d.cancelByHostOrBlur(st, true)
+	d.cancelDrag(st, true, false)
 	return true
 }
 
@@ -519,7 +477,7 @@ func (d *tabDragHost) onItemsChanged(st *tabsState, items []Item) {
 		return
 	}
 	if items[cur].Disabled || len(items) < 2 || st.isDisabledPeek() {
-		d.cancelByHostOrBlur(st, false)
+		d.cancelDrag(st, false, false)
 		return
 	}
 	if !st.listEl.Valid() {
@@ -676,6 +634,7 @@ func (d *tabDragHost) applyIdleSettle(st *tabsState, items []Item, reduced bool)
 			if st.zIndexIDSig != nil && st.zIndexIDSig.Peek() == seededID {
 				st.zIndexIDSig.Set("")
 			}
+			st.plucked.markDirty(st)
 		})
 	} else {
 		if st.zIndexIDSig != nil && st.zIndexIDSig.Peek() != "" {
@@ -730,50 +689,28 @@ func (d *tabDragHost) stepAutoScroll(st *tabsState) {
 			if !st.alive || !d.core.IsLifted() {
 				return
 			}
-			d.refreshHeldDrag(st)
+			d.reprojectHeldDrag(st, true)
 		})
 	}
 }
 
-// Coalesce held-drag reprojection on horizontal scroll changes without stepping edge auto-scroll.
-func (d *tabDragHost) scheduleScrollRefresh(st *tabsState) {
-	if st == nil || !st.alive || !d.core.IsLifted() || d.activeTick == 0 || d.scrollRefreshTick == d.activeTick {
-		return
-	}
-	ticket := d.activeTick
-	d.scrollRefreshTick = ticket
-	st.c.Post(func() {
-		if d.scrollRefreshTick == ticket {
-			d.scrollRefreshTick = 0
-		}
-		if !st.alive || ticket != d.activeTick || !d.core.IsLifted() {
-			return
-		}
-		d.reprojectHeldDrag(st)
-	})
-}
-
-func (d *tabDragHost) reprojectHeldDrag(st *tabsState) bool {
+// Reproject the held pointer after a layout or scroll change.
+func (d *tabDragHost) reprojectHeldDrag(st *tabsState, autoScroll bool) {
 	if !d.core.IsLifted() || !d.hasLastWin || !st.listEl.Valid() || !d.canReorderNow(st) {
-		return false
+		return
 	}
 	items := st.liveItemsPeek()
 	cur := tabscore.IndexByID(tabItemList(items), d.core.PressID())
 	if !tabscore.BeginDragTrack(&d.core, tabItemList(items), cur, toCoreRect(st.listEl.LayoutBounds()), 0, true) || !d.refreshSlots(st, items) {
-		d.cancelByHostOrBlur(st, false)
-		return false
+		d.cancelDrag(st, false, false)
+		return
 	}
 	if x, _, ok := st.listEl.WindowToLocal(d.lastWinX, d.lastWinY); ok {
 		rtl := st.dirReader.Peek() == ui.RightToLeft
 		d.core.UpdatePosition(x, cur, rtl)
 		d.applyActiveDragPoses(st, items, cur, rtl)
 	}
-	return true
-}
-
-// Reproject the held pointer after a layout or scroll change.
-func (d *tabDragHost) refreshHeldDrag(st *tabsState) {
-	if d.reprojectHeldDrag(st) {
+	if autoScroll {
 		d.stepAutoScroll(st)
 	}
 }
@@ -798,7 +735,7 @@ func attachDragWellPaint(st *tabsState, list ui.Element) {
 		}
 		tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
 		accent := paintutil.Color(p.Theme(), st.accent)
-		mark := paintutil.Color(p.Theme(), tabMark(*tok, accent))
+		mark := paintutil.Color(p.Theme(), tabMarkColor(tok, accent))
 		fill := paintutil.Color(p.Theme(), tok.Surface.Inset)
 		rim := paintutil.Color(p.Theme(), tok.Border.Subtle)
 		wellRadius := theme.NestedRadius(tok.Radius.Control, 1)
@@ -809,7 +746,7 @@ func attachDragWellPaint(st *tabsState, list ui.Element) {
 	})
 }
 
-func styleDraggedTabAttr(v Variant, tok theme.Tokens, accent, mark s.Color) s.Attr {
+func styleDraggedTabAttr(v Variant, tok *theme.Tokens, accent, mark s.Color) s.Attr {
 	radius := tok.Radius.Control
 	face, edge := tok.Surface.Raised, selectedTabEdge(tok, accent)
 	switch v {

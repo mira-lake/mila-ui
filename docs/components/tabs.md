@@ -112,7 +112,10 @@ Set `Options.Search` (`*TabSearchOptions`) to mount a leading chevron button tha
 opens an anchored search popover listing open tabs and optional
 `RecentlyClosed` entries (`func() []TabSearchEntry`, each carrying `ID`, `Label`,
 `Subtitle`, and `Icon`) with `OnRestoreClosed(id)`. `EnableShortcut: true` binds
-`Ctrl+Shift+A` / `Cmd+Shift+A` (displayed via optional `ShortcutHint`). Supply
+`Ctrl+Shift+A` / `Cmd+Shift+A` (displayed via optional `ShortcutHint`) while the
+search trigger is visible in view; clicking non-focusable regions inside the
+popover keeps `Escape` clearing a non-empty query first before closing and
+returning focus to the search trigger. Supply
 `Item.Subtitle` for secondary disambiguating metadata (such as owning session
 or file path): it matches case-insensitive search queries and appears in the
 popover row and tab tooltip without affecting horizontal tab strip width.

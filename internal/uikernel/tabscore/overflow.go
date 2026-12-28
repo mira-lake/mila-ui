@@ -61,6 +61,12 @@ func (s *OverflowState) UpdateMeasurements(m OverflowState) (changed, viewportCh
 	return true, viewportChanged
 }
 
+func (s *OverflowState) scrollBaseWidth(o StripOptions, m StripMetrics, hasTrailing bool) float32 {
+	return kernelbase.NonNegFinite32(s.Width) - stripInsetH(o, m) -
+		reserveWithGap(kernelbase.NonNegFinite32(s.LeadingWidth), m.SpaceMicro) -
+		slotReserve(s.TrailingWidth, m.SpaceMicro, hasTrailing)
+}
+
 // NeedsNavigation reports whether a non-deck, scrollable tab strip exceeds its
 // available rail width and still has room for at least one minimum-width tab
 // between backward and forward paging buttons.
@@ -69,11 +75,8 @@ func (s *OverflowState) NeedsNavigation(o StripOptions, m StripMetrics, hasAdd, 
 		return false
 	}
 	m = normalizeMetrics(m)
-	w := kernelbase.NonNegFinite32(s.Width)
 	listW := kernelbase.NonNegFinite32(s.ListWidth)
-	width := w - stripInsetH(o, m) -
-		reserveWithGap(kernelbase.NonNegFinite32(s.LeadingWidth), m.SpaceMicro) -
-		slotReserve(s.TrailingWidth, m.SpaceMicro, hasTrailing)
+	width := s.scrollBaseWidth(o, m, hasTrailing)
 	if hasAdd {
 		width -= addReserve(o.Compact)
 	}
@@ -124,9 +127,7 @@ func (s *OverflowState) CappedScrollMaxTabWidth(o StripOptions, m StripMetrics, 
 	m = normalizeMetrics(m)
 	// Use a stable cap independent of arrow visibility to avoid
 	// fit/overflow oscillation with a few very long labels.
-	limit := s.Width - stripInsetH(o, m) -
-		reserveWithGap(kernelbase.NonNegFinite32(s.LeadingWidth), m.SpaceMicro) -
-		slotReserve(s.TrailingWidth, m.SpaceMicro, hasTrailing)
+	limit := s.scrollBaseWidth(o, m, hasTrailing)
 	if count > 1 {
 		limit -= navReserve(o.Compact, m)
 	}

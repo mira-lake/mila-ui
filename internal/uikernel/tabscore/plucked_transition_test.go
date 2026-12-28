@@ -142,11 +142,15 @@ func TestPluckedDragRecoveryArmsHoverForSubsequentMove(t *testing.T) {
 
 		// Subsequent real pointer movement inside the tab wakes and triggers hover feedback.
 		t1 := t0.Add(20 * time.Millisecond)
-		p.OnPointerMove(40, 18, t1, testPluckedTimings.VelWindow)
-		if !p.OnPointerMove(46, 18, t1.Add(5*time.Millisecond), testPluckedTimings.VelWindow) {
-			// Either the first or second move after armed hover must wake the strip once.
+		woke1 := p.OnPointerMove(40, 18, t1, testPluckedTimings.VelWindow)
+		woke2 := p.OnPointerMove(46, 18, t1.Add(5*time.Millisecond), testPluckedTimings.VelWindow)
+		if !woke1 && !woke2 {
+			t.Fatal("subsequent pointer movement inside tab after drag recovery did not wake armed hover")
 		}
 		fc2 := p.BeginFrame(t1.Add(10*time.Millisecond), 0, false, false, testPluckedTimings)
+		if !fc2.PointerMoved {
+			t.Fatal("expected PointerMoved after waking armed hover")
+		}
 		p.UpdateItem(st, false, true, false, false, false, false, box, box, true, 12, &fc2)
 		if !st.VisibleAt(t1.Add(30*time.Millisecond), false, false) || st.ringStart.IsZero() {
 			t.Fatalf("subsequent move inside tab did not restore hover pluck: ring=%v", st.ringStart)

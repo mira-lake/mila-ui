@@ -358,7 +358,7 @@ func ResolveSearchSubmit(
 		n := items.Len()
 		for i := range n {
 			meta := items.TabAt(i)
-			if !meta.Disabled && meta.ID != "" && s.matchesCompiled(meta.Label, meta.Subtitle) {
+			if !meta.Disabled && meta.ID != "" && s.matchesCompiled(meta.Label, meta.Subtitle) && IndexByID(items, meta.ID) == i {
 				return SearchSubmitOpen, meta.ID
 			}
 		}

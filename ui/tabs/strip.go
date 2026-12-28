@@ -462,7 +462,7 @@ func (st *tabsState) measureStrip(width float32) {
 		}
 		if ticket != 0 && ticket == st.drag.activeTick && st.drag.core.IsLifted() {
 			st.drag.needsLayout = false
-			st.drag.refreshHeldDrag(st)
+			st.drag.reprojectHeldDrag(st, true)
 		}
 		if st.overflowSig.Peek() != st.overflowState {
 			st.overflowSig.Set(st.overflowState)
@@ -500,15 +500,6 @@ func renderTabAddButton(st *tabsState) {
 	}
 
 	if st.variant == Deck {
-		if st.searchOpts == nil {
-			readers.WatchBool(func() bool {
-				return len(st.snapMemo.Get().list) > 0
-			}, func(_, _ bool) {
-				if st.alive && btn.Valid() {
-					btn.Repaint()
-				}
-			})
-		}
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !st.alive {
 				return

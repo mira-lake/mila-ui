@@ -1,8 +1,6 @@
 package tabs
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
@@ -34,7 +32,7 @@ type tabRowRuntime struct {
 	pressed          bool
 	pressCanceled    bool
 	suppressFocusVis bool
-	resetPress       func()
+	pressGen         uint32
 }
 
 func renderTabRow(st *tabsState, key string) {
@@ -100,15 +98,6 @@ func renderTabRow(st *tabsState, key string) {
 				return s.ZIndex(0)
 			}),
 		)
-		if st.variant == Plucked {
-			readers.WatchUint64(func() uint64 {
-				return uint64(math.Float32bits(row.animX.Get()))
-			}, func(_, _ uint64) {
-				if st.alive {
-					st.plucked.markDirty(st)
-				}
-			})
-		}
 	}
 	row.shell = shell
 	shell.OnHover(func(h bool) {
@@ -131,15 +120,12 @@ func renderTabRow(st *tabsState, key string) {
 			wantFocusVis := st.pendingFocusVis
 			st.pendingFocusID = ""
 			st.pendingFocusVis = false
-			if st.alive && !st.isDisabledPeek() && !st.c.WindowHidden().Peek() && st.activeIDPeek() == row.id && row.tab.Valid() {
-				if !wantFocusVis {
-					row.suppressFocusVis = true
-				}
-				row.tab.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: wantFocusVis})
+			if st.alive && !st.isDisabledPeek() && !st.c.WindowHidden().Peek() && st.activeIDPeek() == row.id {
+				st.focusRecoveredTab(row, wantFocusVis)
 			}
 		}
 		ui.OnCleanup(func() {
-			st.markTabBlurred(row.id)
+			st.markTabBlurred(row.id, false)
 			if st.pressedRowID == row.id {
 				st.pressedRowID = ""
 			}
@@ -314,9 +300,9 @@ func (row *tabRowRuntime) bindFocus(st *tabsState, tipMemo *ui.Memo[string]) fun
 			nativeTipOnFocusSig.Set(false)
 			focusTipDismissedSig.Set(false)
 			row.suppressFocusVis = false
-			st.markTabBlurred(row.id)
+			st.markTabBlurred(row.id, !row.disabled.Peek() && st.tabPresentAndEnabled(row.id))
 			if st.drag.core.PressID() == row.id {
-				st.drag.cancelByHostOrBlur(st, true)
+				st.drag.cancelDrag(st, true, false)
 			}
 		}
 		st.plucked.markDirty(st)
@@ -375,13 +361,13 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 				mark = tok.Disabled.Icon
 			}
 
-			var attrs [18]s.Attr
+			var attrs [16]s.Attr
 			n := 0
 			attrs[n] = s.Gap(lay.Gap)
 			n++
 			attrs[n] = s.MaxWidth(lay.MaxWidth)
 			n++
-			attrs[n] = s.FontSize(tabFontSize(*tok, st.compact))
+			attrs[n] = s.FontSize(tabFontSize(tok, st.compact))
 			n++
 			if compress {
 				attrs[n] = s.Width(st.compressMemo.Get().tabW)
@@ -429,7 +415,7 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 				n++
 			}
 			if draggingThis {
-				attrs[n] = styleDraggedTabAttr(st.variant, *tok, accent, mark)
+				attrs[n] = styleDraggedTabAttr(st.variant, tok, accent, mark)
 				n++
 			}
 			return s.Of(attrs[:n]...)
@@ -497,6 +483,9 @@ func (row *tabRowRuntime) setPressed(st *tabsState, down, canceled bool) {
 		row.pressCanceled = false
 		if row.id != "" {
 			st.pressedRowID = row.id
+		}
+		if st.focusedTabID == row.id && row.tab.Valid() {
+			st.focusedTabVis = ui.Untrack(row.tab.FocusVisible) && !row.suppressFocusVis
 		}
 	} else {
 		if canceled {
@@ -695,7 +684,7 @@ func (row *tabRowRuntime) mountClose(st *tabsState) {
 	})
 }
 
-func tabFontSize(tok theme.Tokens, compact bool) float32 {
+func tabFontSize(tok *theme.Tokens, compact bool) float32 {
 	if compact {
 		return tok.Typography.Caption
 	}
@@ -747,7 +736,7 @@ func tabVariantChromeAttr(v Variant, tok *theme.Tokens, accent s.Color, on, hove
 		edge := s.Transparent
 		shadow := s.Shadow(s.BoxShadow{})
 		if on {
-			edge = selectedTabEdge(*tok, accent)
+			edge = selectedTabEdge(tok, accent)
 			shadow = tok.Shadow.Subtle.Attr()
 		} else {
 			edge = themerecipe.DeckTabIdleBorder(tok, disabled, hovered, pressed)
@@ -769,7 +758,7 @@ func tabVariantChromeAttr(v Variant, tok *theme.Tokens, accent s.Color, on, hove
 		if disabled {
 			edge = tok.Disabled.Border
 		} else if on {
-			edge = selectedTabEdge(*tok, accent)
+			edge = selectedTabEdge(tok, accent)
 		}
 		return s.Of(
 			s.Radius(radius, radius, 0, 0),
@@ -786,10 +775,6 @@ func tabVariantChromeAttr(v Variant, tok *theme.Tokens, accent s.Color, on, hove
 	}
 }
 
-func tabMark(tok theme.Tokens, accent s.Color) s.Color {
-	return tabMarkColor(&tok, accent)
-}
-
 func tabMarkColor(tok *theme.Tokens, accent s.Color) s.Color {
 	resolved := paintutil.Color(tok.Native, accent)
 	if resolved.A != 0 {
@@ -798,7 +783,7 @@ func tabMarkColor(tok *theme.Tokens, accent s.Color) s.Color {
 	return tok.Selection.Mark
 }
 
-func selectedTabEdge(tok theme.Tokens, accent s.Color) s.Color {
+func selectedTabEdge(tok *theme.Tokens, accent s.Color) s.Color {
 	resolved := paintutil.Color(tok.Native, accent)
 	if resolved.A != 0 {
 		return tok.ToneFromSeed(resolved).Border

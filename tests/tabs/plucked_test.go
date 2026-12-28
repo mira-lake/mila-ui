@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -983,4 +984,247 @@ func countStringPixelsInBand(img *image.RGBA, xMin, xMax, yMin, yMax, seamY int,
 		}
 	}
 	return count
+}
+
+func TestTabsSearchKeyboardActivatePreservesFocusVisibleAndPlucked(t *testing.T) {
+	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := appearance.Tokens()
+	host := tok.Surface.Canvas
+	hostRGBA := tabPixel(host)
+	seamRGBA := tabPixel(theme.Composite(tok.Border.Subtle, host))
+
+	t.Run("search_enter_plucks_selected_tab_and_delete_preserves_focus_vis", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		items := ui.NewSignalFunc([]tabs.Item{
+			{ID: "a", Label: "Alpha", Closable: true},
+			{ID: "b", Label: "Beta", Closable: true},
+			{ID: "c", Label: "Gamma", Closable: true},
+		}, nil)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16)).Children(func() {
+				tabs.Tabs(selected, items, tabs.Options{
+					Variant: tabs.Plucked,
+					Search:  &tabs.TabSearchOptions{Label: prop.Str("Search tabs"), EnableShortcut: true},
+					OnClose: func(id string) {
+						cur := slices.Clone(items.Peek())
+						cur = slices.DeleteFunc(cur, func(it tabs.Item) bool { return it.ID == id })
+						items.Set(cur)
+					},
+				})
+			})
+		}, testkit.WithSize(560, 320), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
+		// Keep pointer off the tab strip so hover never contaminates string samples.
+		h.MoveTo(pt(2, 2))
+		h.Advance(60 * time.Millisecond)
+		_ = h.Image()
+
+		alphaTab := h.MustAccessByRole(ui.RoleTab, "Alpha")
+		restY := int(alphaTab.Bounds.Y + alphaTab.Bounds.H)
+		axMin, axMax := int(alphaTab.Bounds.X)+10, int(alphaTab.Bounds.X+alphaTab.Bounds.W)-10
+		if n := countNonHostInBand(h.Image(), axMin, axMax, restY+1, restY+6, hostRGBA); n != 0 {
+			t.Fatalf("resting Alpha string unexpectedly deflected below restY (%d px)", n)
+		}
+
+		// Open search via trigger click, park pointer off-strip, and press Enter to re-activate selected Alpha.
+		clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Search tabs"))
+		h.MoveTo(pt(2, 2))
+		h.Frame()
+		h.Key(0, ui.KeyEnter)
+		h.Advance(48 * time.Millisecond)
+		if !h.Focused("Alpha") {
+			t.Fatal("Enter from search did not focus Alpha")
+		}
+		if n := countNonHostInBand(h.Image(), axMin, axMax, restY+1, restY+6, hostRGBA); n == 0 {
+			t.Fatal("Enter from search suppressed Plucked keyboard focus pluck on already-selected Alpha")
+		}
+		h.Advance(1500 * time.Millisecond)
+		if n := countNonHostInBand(h.Image(), axMin, axMax, restY+1, restY+6, hostRGBA); n != 0 || h.MotionPending() {
+			t.Fatalf("Alpha plucked string did not settle back to resting baseline (below=%d pending=%t)", n, h.MotionPending())
+		}
+
+		// Closing keyboard-focused Alpha via Delete must NOT pollute focusedTabVis -> Beta keeps
+		// its Plucked focus underline even when programmatically deselected while still focused.
+		h.Key(0, ui.KeyDelete)
+		h.Advance(1500 * time.Millisecond)
+		if !h.Focused("Beta") || selected.Peek() != "b" {
+			t.Fatalf("Delete did not move focus/selection to Beta: selected=%q focused=%t", selected.Peek(), h.Focused("Beta"))
+		}
+		betaTab := h.MustAccessByRole(ui.RoleTab, "Beta")
+		selected.Set("c")
+		h.Advance(40 * time.Millisecond)
+		if !h.Focused("Beta") {
+			t.Fatal("programmatic selection change should not move focus away from Beta")
+		}
+		bxMin, bxMax := int(betaTab.Bounds.X)+12, int(betaTab.Bounds.X+betaTab.Bounds.W)-12
+		if n := countStringPixelsInBand(h.Image(), bxMin, bxMax, restY-2, restY+2, restY, hostRGBA, seamRGBA); n == 0 {
+			t.Fatal("Delete after search Enter propagated suppressed focusVis to Beta, hiding its Plucked focus underline")
+		}
+	})
+
+	t.Run("tab_plus_enter_on_result_row_keeps_plucked_focus_vis_unlike_pointer_click", func(t *testing.T) {
+		runPath := func(keyboard bool) int {
+			selected := ui.NewSignal("a")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16)).Children(func() {
+					tabs.Tabs(selected, []tabs.Item{
+						{ID: "a", Label: "Alpha"},
+						{ID: "b", Label: "Beta"},
+						{ID: "c", Label: "Gamma"},
+					}, tabs.Options{
+						Variant: tabs.Plucked,
+						Search:  &tabs.TabSearchOptions{Label: prop.Str("Search tabs"), EnableShortcut: true},
+					})
+				})
+			}, testkit.WithSize(560, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.MoveTo(pt(2, 2))
+			h.Frame()
+
+			if keyboard {
+				clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Search tabs"))
+				h.MoveTo(pt(2, 2))
+				h.Frame()
+				for range 8 {
+					h.Key(0, ui.KeyTab)
+					if h.Focused("Beta") {
+						break
+					}
+				}
+				if !h.Focused("Beta") {
+					t.Fatal("could not Tab to Beta option in search popover")
+				}
+				h.Key(0, ui.KeyEnter)
+			} else {
+				clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Search tabs"))
+				h.Frame()
+				dlg := h.MustAccessByRole(ui.RoleDialog, "Search tabs")
+				betaOpt, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Beta")
+				if !ok {
+					t.Fatal("missing Beta search option")
+				}
+				clickAccess(h, betaOpt)
+				h.MoveTo(pt(2, 2))
+			}
+			h.Frame()
+			if selected.Peek() != "b" || !h.Focused("Beta") {
+				t.Fatalf("keyboard=%t: search activation failed: selected=%q focused=%t", keyboard, selected.Peek(), h.Focused("Beta"))
+			}
+			betaTab := h.MustAccessByRole(ui.RoleTab, "Beta")
+			selected.Set("c")
+			h.Frame()
+			if !h.Focused("Beta") {
+				t.Fatalf("keyboard=%t: Beta lost focus on programmatic switch", keyboard)
+			}
+			restY := int(betaTab.Bounds.Y + betaTab.Bounds.H)
+			return countStringPixelsInBand(h.Image(), int(betaTab.Bounds.X)+12, int(betaTab.Bounds.X+betaTab.Bounds.W)-12, restY-2, restY+2, restY, hostRGBA, seamRGBA)
+		}
+
+		if pointerPx := runPath(false); pointerPx != 0 {
+			t.Fatalf("pointer search result click unexpectedly drew Plucked focus underline (%d px)", pointerPx)
+		}
+		if keyPx := runPath(true); keyPx == 0 {
+			t.Fatal("Tab+Enter on search result row did not preserve Plucked focus underline")
+		}
+	})
+}
+
+func TestTabsClickFocusedTabThenPointerCloseDoesNotResurrectFocusRing(t *testing.T) {
+	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := appearance.Tokens()
+	host := tok.Surface.Canvas
+	hostRGBA := tabPixel(host)
+	seamRGBA := tabPixel(theme.Composite(tok.Border.Subtle, host))
+	ringRGBA := tabPixel(tok.Focus.Ring)
+
+	for _, tc := range []struct {
+		name    string
+		variant tabs.Variant
+	}{
+		{"line", tabs.Line},
+		{"plucked", tabs.Plucked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runClose := func(clickBeforePointerClose bool) (ringPx, stringPx int) {
+				selected := ui.NewSignal("a")
+				items := ui.NewSignalFunc([]tabs.Item{
+					{ID: "a", Label: "Alpha", Closable: true},
+					{ID: "b", Label: "Beta", Closable: true},
+					{ID: "c", Label: "Gamma", Closable: true},
+				}, nil)
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16)).Children(func() {
+						tabs.Tabs(selected, items, tabs.Options{
+							Variant: tc.variant,
+							OnClose: func(id string) {
+								cur := slices.Clone(items.Peek())
+								cur = slices.DeleteFunc(cur, func(it tabs.Item) bool { return it.ID == id })
+								items.Set(cur)
+							},
+						})
+					})
+				}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				h.MoveTo(pt(2, 2))
+				h.Frame()
+
+				// Focus Alpha with Tab (FocusVisible=true).
+				h.Key(0, ui.KeyTab)
+				h.Frame()
+				if !h.Focused("Alpha") {
+					t.Fatal("Tab did not focus Alpha")
+				}
+
+				if clickBeforePointerClose {
+					// Mouse-click the already-focused Alpha (clears FocusVisible to false),
+					// then click Alpha's KeepFocus close button.
+					alphaTab := h.MustAccessByRole(ui.RoleTab, "Alpha")
+					h.ClickAt(pt(alphaTab.Bounds.X+16, alphaTab.Bounds.Center().Y))
+					h.Frame()
+					closeBtn := h.MustAccessByRole(ui.RoleButton, "Close Alpha")
+					clickAccess(h, closeBtn)
+					h.MoveTo(pt(2, 2))
+				} else {
+					// Control: pure keyboard Delete keeps FocusVisible=true.
+					h.Key(0, ui.KeyDelete)
+				}
+				h.Frame()
+				if !h.Focused("Beta") || selected.Peek() != "b" {
+					t.Fatalf("close did not recover focus to Beta: selected=%q focused=%t", selected.Peek(), h.Focused("Beta"))
+				}
+
+				betaTab := h.MustAccessByRole(ui.RoleTab, "Beta")
+				img := h.Image()
+				cx := int(betaTab.Bounds.X + betaTab.Bounds.W/2)
+				for py := int(betaTab.Bounds.Y); py < int(betaTab.Bounds.Y)+8; py++ {
+					if img.RGBAAt(cx, py) == ringRGBA {
+						ringPx++
+					}
+				}
+				if tc.variant == tabs.Plucked {
+					selected.Set("c")
+					h.Frame()
+					restY := int(betaTab.Bounds.Y + betaTab.Bounds.H)
+					stringPx = countStringPixelsInBand(h.Image(), int(betaTab.Bounds.X)+12, int(betaTab.Bounds.X+betaTab.Bounds.W)-12, restY-2, restY+2, restY, hostRGBA, seamRGBA)
+				}
+				return ringPx, stringPx
+			}
+
+			keyRing, keyStr := runClose(false)
+			if keyRing == 0 {
+				t.Fatalf("%s: pure keyboard Delete did not paint focus ring on recovered Beta", tc.name)
+			}
+			if tc.variant == tabs.Plucked && keyStr == 0 {
+				t.Fatal("plucked: pure keyboard Delete did not preserve Plucked focus underline on recovered Beta")
+			}
+
+			ptrRing, ptrStr := runClose(true)
+			if ptrRing != 0 {
+				t.Fatalf("%s: clicking focused Alpha then clicking Close resurrected keyboard focus ring on Beta (%d ring px)", tc.name, ptrRing)
+			}
+			if tc.variant == tabs.Plucked && ptrStr != 0 {
+				t.Fatalf("plucked: clicking focused Alpha then clicking Close resurrected Plucked keyboard focus underline on Beta (%d px)", ptrStr)
+			}
+		})
+	}
 }

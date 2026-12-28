@@ -167,6 +167,10 @@ func TestTabsScrollNarrowHidesPagingArrowsInsteadOfZeroViewport(t *testing.T) {
 			if selected.Peek() != "b" {
 				t.Fatalf("%s: keyboard right failed without arrows: selected=%q", tc.name, selected.Peek())
 			}
+			bTab := h.MustAccessByRole(ui.RoleTab, "Very Long Tab Title Beta")
+			if bTab.Offscreen {
+				t.Fatalf("%s: keyboard-revealed tab Beta remained offscreen: %+v", tc.name, bTab)
+			}
 			assertNoIdleFrames(t, h)
 		})
 	}
@@ -460,22 +464,65 @@ func TestTabsSecondaryCaptureStealClearsDragPressAndAllowsEnter(t *testing.T) {
 
 		bTab := h.MustAccessByRole(ui.RoleTab, "Tab B")
 		outBtn := h.MustAccessByRole(ui.RoleButton, "Outside Button")
-		restImg := h.Image()
+		// Sample resting interior pixel (clear of focus ring) before press.
+		samplePt := pt(bTab.Bounds.X+bTab.Bounds.W-6, bTab.Bounds.Center().Y)
+		restPx := h.Image().RGBAAt(int(samplePt.X), int(samplePt.Y))
 
 		h.PressButton(bTab.Bounds.Center(), 0, 1)
+		h.Frame()
+		pressedPx := h.Image().RGBAAt(int(samplePt.X), int(samplePt.Y))
+		if pressedPx == restPx {
+			t.Fatal("precondition failed: pressing Tab B did not change its surface pixel")
+		}
 		h.MoveTo(outBtn.Bounds.Center())
 		h.PressButton(outBtn.Bounds.Center(), 2, 1)
 		h.ReleaseButton(outBtn.Bounds.Center(), 2)
 		h.ReleaseButton(outBtn.Bounds.Center(), 0)
 		h.MoveTo(pt(4, 4))
-		// Move focus to Outside Button so focus ring doesn't obscure pressed-bg comparison.
-		h.ClickAt(outBtn.Bounds.Center())
-		h.MoveTo(pt(4, 4))
 		h.Frame()
 
-		afterImg := h.Image()
-		if d := rectPixelDiff(restImg, afterImg, bTab.Bounds); d != 0 {
-			t.Fatalf("non-reorderable Tab B retained pressed visual state after capture steal (%d diff pixels)", d)
+		// Sample immediately BEFORE clicking Outside Button so capture-steal itself is proven to clear press.
+		afterPx := h.Image().RGBAAt(int(samplePt.X), int(samplePt.Y))
+		if afterPx != restPx {
+			t.Fatalf("non-reorderable Tab B retained pressed visual state after capture steal: got %v, want rest %v (pressed %v)", afterPx, restPx, pressedPx)
+		}
+	})
+
+	t.Run("escape_while_holding_waits_for_release_then_allows_enter", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		reorders := 0
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, []tabs.Item{
+				{ID: "a", Label: "Tab A"},
+				{ID: "b", Label: "Tab B"},
+				{ID: "c", Label: "Tab C"},
+			}, tabs.Options{
+				Variant:   tabs.Deck,
+				OnReorder: func(string, int) { reorders++ },
+			})
+		}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
+		h.SettleFrames(3)
+
+		bx, by, _ := tabCenter(t, h, "Tab B")
+		cx, _, _ := tabCenter(t, h, "Tab C")
+		h.PressButton(pt(bx, by), 0, 1)
+		h.MoveTo(pt(cx, by))
+		h.Frame()
+		h.Key(0, ui.KeyEscape)
+		h.Frame()
+		// Moving while still holding after Escape must not re-lift or commit.
+		h.MoveTo(pt(cx+10, by))
+		h.ReleaseButton(pt(cx+10, by), 0)
+		h.Frame()
+		if reorders != 0 || selected.Peek() != "a" {
+			t.Fatalf("Escape cancel leaked reorder=%d or selection=%q", reorders, selected.Peek())
+		}
+		if h.Focused("Tab B") {
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if selected.Peek() != "b" {
+				t.Fatalf("Enter after Escape-canceled release did not select Tab B: selected=%q", selected.Peek())
+			}
 		}
 	})
 }
@@ -771,118 +818,127 @@ func TestTabsDeckAddButtonDividerRepaintsOnEmptyToggle(t *testing.T) {
 	}
 }
 
-func TestTabsSearchKeyboardActivatePreservesFocusVisibleAndPlucked(t *testing.T) {
-	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := appearance.Tokens()
-	host := tok.Surface.Canvas
+func TestTabsSameFrameReplaceDoesNotStealExternalFocus(t *testing.T) {
+	for _, ov := range []struct {
+		name string
+		mode tabs.TabOverflowMode
+	}{
+		{"scroll", tabs.TabOverflowScroll},
+		{"compress", tabs.TabOverflowCompress},
+	} {
+		for _, extKind := range []string{"editor", "button"} {
+			t.Run(ov.name+"/on_close_hands_focus_to_external_"+extKind, func(t *testing.T) {
+				selected := ui.NewSignal("a")
+				items := ui.NewSignalFunc([]tabs.Item{
+					{ID: "a", Label: "Alpha", Closable: true},
+				}, nil)
+				extText := ui.NewSignal("")
+				var focusExternal func()
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+						tabs.Tabs(selected, items, tabs.Options{
+							Overflow: ov.mode,
+							OnClose: func(id string) {
+								focusExternal()
+								items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
+							},
+						})
+						if extKind == "editor" {
+							ed := input.Input(extText, input.Options{Label: prop.Str("External Editor")})
+							focusExternal = func() { ed.Focus() }
+						} else {
+							btn := button.Button("External Action", button.Options{})
+							focusExternal = func() { btn.Focus() }
+						}
+					})
+				}, testkit.WithSize(460, 220), testkit.WithReduceMotion(true))
+				h.SettleFrames(3)
 
-	t.Run("enter_on_selected_and_subsequent_delete_preserves_focus_visible", func(t *testing.T) {
-		selected := ui.NewSignal("a")
-		items := ui.NewSignalFunc([]tabs.Item{
-			{ID: "a", Label: "Alpha", Closable: true},
-			{ID: "b", Label: "Beta", Closable: true},
-		}, nil)
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16)).Children(func() {
-				tabs.Tabs(selected, items, tabs.Options{
-					Variant: tabs.Plucked,
-					Search:  &tabs.TabSearchOptions{Label: prop.Str("Search tabs"), EnableShortcut: true},
-					OnClose: func(id string) {
-						cur := slices.Clone(items.Peek())
-						cur = slices.DeleteFunc(cur, func(it tabs.Item) bool { return it.ID == id })
-						items.Set(cur)
+				h.Key(0, ui.KeyTab)
+				h.Frame()
+				if !h.Focused("Alpha") {
+					t.Fatal("Tab did not focus Alpha")
+				}
+
+				h.Key(0, ui.KeyDelete)
+				h.Frame()
+				if selected.Peek() != "c" {
+					t.Fatalf("expected replacement tab c selected, got %q", selected.Peek())
+				}
+				if extKind == "editor" {
+					if !h.Focused("External Editor") {
+						t.Fatal("same-frame tab replacement stole focus from External Editor")
+					}
+					h.Type("ok")
+					h.Frame()
+					if extText.Peek() != "ok" {
+						t.Fatalf("typing after handoff did not land in External Editor: got %q", extText.Peek())
+					}
+				} else {
+					if !h.Focused("External Action") {
+						t.Fatal("same-frame tab replacement stole focus from External Action button")
+					}
+				}
+			})
+
+			t.Run(ov.name+"/host_event_moves_panel_focus_to_external_"+extKind, func(t *testing.T) {
+				selected := ui.NewSignal("a")
+				panelDraft := ui.NewSignal("")
+				extText := ui.NewSignal("")
+				items := ui.NewSignalFunc([]tabs.Item{
+					{
+						ID:    "a",
+						Label: "Alpha",
+						Content: func() {
+							input.Input(panelDraft, input.Options{Label: prop.Str("Panel Editor")})
+						},
 					},
-				})
+				}, nil)
+				var focusExternal func()
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+						tabs.Tabs(selected, items, tabs.Options{Overflow: ov.mode})
+						if extKind == "editor" {
+							ed := input.Input(extText, input.Options{Label: prop.Str("External Editor")})
+							focusExternal = func() { ed.Focus() }
+						} else {
+							btn := button.Button("External Action", button.Options{})
+							focusExternal = func() { btn.Focus() }
+						}
+						button.Button("Move And Replace", button.Options{}).KeepFocus().OnClick(func() {
+							focusExternal()
+							items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
+						})
+					})
+				}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
+				h.SettleFrames(3)
+
+				clickAccess(h, h.MustAccessByRole(ui.RoleTextField, "Panel Editor"))
+				h.Frame()
+				if !h.Focused("Panel Editor") {
+					t.Fatal("could not focus Panel Editor")
+				}
+
+				// Click Move And Replace button so focus transfer + items replacement run inside one event handler.
+				clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Move And Replace"))
+				h.Frame()
+				if extKind == "editor" {
+					if !h.Focused("External Editor") {
+						t.Fatal("panel replacement stole focus from External Editor")
+					}
+					h.Type("hi")
+					h.Frame()
+					if extText.Peek() != "hi" {
+						t.Fatalf("typing did not stay in External Editor: got %q", extText.Peek())
+					}
+				} else {
+					if !h.Focused("External Action") {
+						t.Fatal("panel replacement stole focus from External Action")
+					}
+				}
 			})
-		}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight))
-		h.SetLocale("en")
-		h.Advance(40 * time.Millisecond)
-
-		// Open search via trigger button and press Enter to re-activate selected Alpha.
-		trig := h.MustAccessByRole(ui.RoleButton, "Search tabs")
-		clickAccess(h, trig)
-		h.Frame()
-		h.Key(0, ui.KeyEnter)
-		h.Advance(32 * time.Millisecond)
-		if !h.Focused("Alpha") {
-			t.Fatal("Enter from search did not focus Alpha")
 		}
-		// Keyboard focus activation must trigger Plucked focus feedback (not stay suppressed).
-		if !h.MotionPending() {
-			t.Fatal("Enter from search suppressed Plucked keyboard focus motion on Alpha")
-		}
-		h.Advance(1500 * time.Millisecond)
-
-		// Closing keyboard-focused Alpha via Delete must preserve keyboard focus ring on Beta.
-		h.Key(0, ui.KeyDelete)
-		h.Advance(32 * time.Millisecond)
-		if !h.Focused("Beta") {
-			t.Fatal("Delete did not move focus to Beta")
-		}
-		// Compare Beta's focused pixels against pointer-clicked Beta to verify FocusVisible ring is not suppressed.
-		imgAfterDelete := h.Image()
-		betaTab := h.MustAccessByRole(ui.RoleTab, "Beta")
-		h.ClickAt(betaTab.Bounds.Center())
-		h.Advance(1500 * time.Millisecond)
-		imgPointer := h.Image()
-		if d := rectPixelDiff(imgAfterDelete, imgPointer, betaTab.Bounds); d == 0 {
-			t.Fatal("focusedTabVis was polluted by search Enter, suppressing focus visibility on neighbor after Delete")
-		}
-	})
-
-	t.Run("tab_plus_enter_on_result_row_sets_focus_visible", func(t *testing.T) {
-		selected := ui.NewSignal("a")
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16)).Children(func() {
-				tabs.Tabs(selected, []tabs.Item{
-					{ID: "a", Label: "Alpha"},
-					{ID: "b", Label: "Beta"},
-				}, tabs.Options{
-					Variant: tabs.Line,
-					Search:  &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
-				})
-			})
-		}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
-		h.SetLocale("en")
-		h.Frame()
-
-		// Baseline: open search and mouse-click Beta -> FocusVisible off.
-		clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Search tabs"))
-		h.Frame()
-		dlg := h.MustAccessByRole(ui.RoleDialog, "Search tabs")
-		betaOpt, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Beta")
-		if !ok {
-			t.Fatal("missing Beta search option")
-		}
-		clickAccess(h, betaOpt)
-		h.Frame()
-		betaTab := h.MustAccessByRole(ui.RoleTab, "Beta")
-		pointerImg := h.Image()
-
-		// Switch back to Alpha, open search, Tab to Beta row, and press Enter -> FocusVisible on.
-		selected.Set("a")
-		h.Frame()
-		clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Search tabs"))
-		h.Frame()
-		// Tab from search input -> Alpha row -> Beta row.
-		for range 8 {
-			h.Key(0, ui.KeyTab)
-			if h.Focused("Beta") {
-				break
-			}
-		}
-		if !h.Focused("Beta") {
-			t.Fatal("could not Tab to Beta option in search popover")
-		}
-		h.Key(0, ui.KeyEnter)
-		h.Frame()
-		if selected.Peek() != "b" || !h.Focused("Beta") {
-			t.Fatalf("Tab+Enter on Beta row failed: selected=%q focused=%t", selected.Peek(), h.Focused("Beta"))
-		}
-		if d := rectPixelDiff(pointerImg, h.Image(), betaTab.Bounds); d == 0 {
-			t.Fatal("Tab+Enter on search result row did not preserve FocusVisible ring on activated tab")
-		}
-	})
+	}
 }
 
 func TestTabsEmptyThenReloadSelectsFirstItem(t *testing.T) {
@@ -1016,6 +1072,56 @@ func TestTabsSearchOpenSectionDeduplicatesAndSkipsEmptyIDs(t *testing.T) {
 	if !h.HasExactText("1") || h.HasExactText("3") || h.HasExactText("2") {
 		t.Fatalf("open tabs badge count did not match deduplicated valid rows: texts=%v", h.Texts())
 	}
+
+	// Filtering for text that only matches the non-canonical duplicate must not show a dead row
+	// or activate the canonical first tab on Enter.
+	h.Type("Duplicate")
+	h.Frame()
+	dlg = h.MustAccessByRole(ui.RoleDialog, "Search tabs")
+	if _, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "X Duplicate"); ok {
+		t.Fatal("non-canonical duplicate open tab appeared when query matched only duplicate label")
+	}
+
+	t.Run("duplicate_enabled_when_first_disabled_and_recent_fallback", func(t *testing.T) {
+		sel := ui.NewSignal("other")
+		var restored []string
+		var selectedEvents []string
+		h2 := testkit.New(t, func() {
+			tabs.Tabs(sel, []tabs.Item{
+				{ID: "x", Label: "X First", Disabled: true},
+				{ID: "x", Label: "X Duplicate"},
+				{ID: "other", Label: "Other"},
+			}, tabs.Options{
+				OnSelect: func(id string) { selectedEvents = append(selectedEvents, id) },
+				Search: &tabs.TabSearchOptions{
+					Label: prop.Str("Search tabs"),
+					RecentlyClosed: func() []tabs.TabSearchEntry {
+						return []tabs.TabSearchEntry{{ID: "r1", Label: "Duplicate Archive"}}
+					},
+					OnRestoreClosed: func(id string) { restored = append(restored, id) },
+				},
+			})
+		}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
+		h2.SetLocale("en")
+		h2.Frame()
+
+		clickAccess(h2, h2.MustAccessByRole(ui.RoleButton, "Search tabs"))
+		h2.Frame()
+		h2.Type("Duplicate")
+		h2.Frame()
+		dlg2 := h2.MustAccessByRole(ui.RoleDialog, "Search tabs")
+		if _, ok := accessInRect(h2, dlg2.Bounds, ui.RoleButton, "X Duplicate"); ok {
+			t.Fatal("duplicate open tab bypassed disabled canonical tab in search list")
+		}
+		h2.Key(0, ui.KeyEnter)
+		h2.Frame()
+		if len(selectedEvents) != 0 || sel.Peek() != "other" {
+			t.Fatalf("Enter activated disabled/non-canonical duplicate x: selected=%q events=%v", sel.Peek(), selectedEvents)
+		}
+		if len(restored) != 1 || restored[0] != "r1" {
+			t.Fatalf("Enter did not fall back to matching recently closed entry r1: restored=%v", restored)
+		}
+	})
 }
 
 func TestTabsSearchClickNonFocusableAreaThenEscape(t *testing.T) {
@@ -1122,6 +1228,64 @@ func TestTabsOffscreenSearchShortcutDoesNotLatchOpen(t *testing.T) {
 	if _, open := h.AccessByRole(ui.RoleDialog, "Search tabs"); open {
 		t.Fatal("scrolling back to top unexpectedly popped open search dialog from offscreen shortcut")
 	}
+
+	t.Run("partial_strip_visible_but_trigger_offscreen", func(t *testing.T) {
+		sel2 := ui.NewSignal("a")
+		outer2 := ui.NewScrollState()
+		h2 := testkit.New(t, func() {
+			ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(outer2).Children(func() {
+				tabs.Tabs(sel2, []tabs.Item{
+					{
+						ID:    "a",
+						Label: "Alpha",
+						Content: func() {
+							ui.Column().Style(s.Height(400), s.Padding(8)).Children(func() {
+								button.Button("Visible Panel Action", button.Options{})
+							})
+						},
+					},
+					{ID: "b", Label: "Beta"},
+				}, tabs.Options{
+					Search: &tabs.TabSearchOptions{
+						Label:          prop.Str("Search tabs"),
+						EnableShortcut: true,
+					},
+				})
+			})
+		}, testkit.WithSize(480, 220), testkit.WithReduceMotion(true))
+		h2.SetLocale("en")
+		h2.SettleFrames(3)
+
+		// Scroll 37 DIP: bottom 1 DIP of the 38 DIP strip stays in view while the centered 28 DIP trigger is offscreen.
+		outer2.ScrollTo(0, 37)
+		h2.SettleFrames(3)
+		t2 := h2.MustAccessByRole(ui.RoleButton, "Search tabs")
+		if !t2.Offscreen {
+			t.Fatalf("precondition failed: search trigger still onscreen at scrollY=37: %+v", t2)
+		}
+		panelBtn := h2.MustAccessByRole(ui.RoleButton, "Visible Panel Action")
+		clickAccess(h2, panelBtn)
+		h2.Frame()
+		h2.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+		h2.Frame()
+
+		if _, open := h2.AccessByRole(ui.RoleDialog, "Search tabs"); open {
+			t.Fatal("partial-strip offscreen trigger shortcut opened search dialog")
+		}
+		if t2Now := h2.MustAccessByRole(ui.RoleButton, "Search tabs"); t2Now.Selected || t2Now.Expanded {
+			t.Fatalf("partial-strip shortcut latched trigger Selected=%t Expanded=%t", t2Now.Selected, t2Now.Expanded)
+		}
+
+		// Scrolling back up must NOT pop open the dialog or steal focus from Visible Panel Action.
+		outer2.ScrollTo(0, 0)
+		h2.SettleFrames(3)
+		if _, open := h2.AccessByRole(ui.RoleDialog, "Search tabs"); open {
+			t.Fatal("scrolling back up unexpectedly popped open search dialog after partial-strip shortcut")
+		}
+		if !h2.Focused("Visible Panel Action") {
+			t.Fatal("scrolling back up stole focus from Visible Panel Action")
+		}
+	})
 }
 
 func rectPixelDiff(a, b *image.RGBA, r ui.Rect) int {

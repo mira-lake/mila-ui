@@ -381,7 +381,8 @@ func ResolveKeyboardReorder(items TabList, id string, delta int, stripDisabled, 
 // threshold so tabs never render blank.
 func FirstVisibleRune(s string) string {
 	for _, r := range s {
-		if r != ' ' && unicode.IsPrint(r) && !unicode.IsMark(r) && !unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) {
+		if r != ' ' && unicode.IsPrint(r) && !unicode.IsMark(r) &&
+			r != '\u115f' && r != '\u1160' && r != '\u3164' && r != '\uffa0' {
 			return string(r)
 		}
 	}
