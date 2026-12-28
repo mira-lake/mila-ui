@@ -20,7 +20,7 @@ type SessionModel struct {
 
 // ModelSelector01 demonstrates the session model picker with providers, models, efforts, speeds, and permissions.
 //
-//mila:example ModelSelector-01
+//mila:example ModelPicker-01
 func ModelSelector01(
 	model *SessionModel,
 	setProvider, setModel, toggleFav, setEffort, setSpeed, setPerm func(string),
@@ -74,7 +74,7 @@ func ModelSelector01(
 
 // ModelSelector02 demonstrates the generic discrete basic reasoning slider.
 //
-//mila:example ModelSelector-02
+//mila:example ModelPicker-02
 func ModelSelector02(effort *ui.Signal[string], setEffort func(string)) {
 	// Initialize effort with ui.NewSignal("high") on the owning model.
 	levels := []modelpicker.Level{
@@ -92,7 +92,7 @@ func ModelSelector02(effort *ui.Signal[string], setEffort func(string)) {
 
 // ModelSelector03 demonstrates the Codex Ultra reasoning slider with speed tier feedback.
 //
-//mila:example ModelSelector-03
+//mila:example ModelPicker-03
 func ModelSelector03(effort *ui.Signal[string], speed *ui.Signal[modelpicker.Speed], setEffort func(string)) {
 	// Initialize effort with ui.NewSignal("high") and speed with ui.NewSignal(modelpicker.SpeedStandard) on the owning model.
 	levels := []modelpicker.Level{

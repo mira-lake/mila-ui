@@ -36,7 +36,7 @@ type TextMotionModel struct {
 
 // MorphIcon01 demonstrates standalone two-state morphing icons and host button composition.
 //
-//mila:example MorphIcon-01
+//mila:example Icons-01
 func MorphIcon01(open, playing *ui.Signal[bool]) {
 	// open and playing are *ui.Signal[bool] values retained by the host.
 	icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
@@ -102,7 +102,7 @@ func PanelReveal01(model *PanelRevealModel, mainWorkspace, inspectorPanel func()
 
 // ReversibleAction01 demonstrates a reversible archive row that collapses after commit settles.
 //
-//mila:example ReversibleAction-01
+//mila:example UndoButton-03
 func ReversibleAction01(undo *undobutton.State, requestArchive func(uint64)) {
 	// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
 	// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
@@ -181,7 +181,7 @@ func ReversibleAction01(undo *undobutton.State, requestArchive func(uint64)) {
 
 // TextMotion01 demonstrates BlurOutUp, TextShimmer, TextSwap, and NumericText primitives.
 //
-//mila:example TextMotion-01
+//mila:example Motion-01
 func TextMotion01(model *TextMotionModel) {
 	// Pass the replay counter signal getter as the key.
 	motion.BlurOutUp("Calm motion, anchored in clarity", motion.BlurOutUpOptions{

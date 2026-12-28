@@ -18,7 +18,7 @@ Native file drop target, clipboard attachment paste handler, extension/MIME/size
 - Import `github.com/mira-lake/mila-ui/ui/dropzone`.
 - Primary call: `dropzone.View(s, o)` returning `ui.Element`, with `*dropzone.State`, `dropzone.NewState`, `dropzone.NewStateWithItems`, `dropzone.Options` (`Label`, `Description`, `Note`, `DropLabel`, `Accept`, `PickerUnavailableMessage` `prop.Text`; `SingleFile prop.Bool`; `MaxFiles func() int`; `MaxSize func() int64`; `ListPlacement`, `CompactAt`, `Accent`, `OnPickFiles`, `OnUpload`, `OnChange`, `OnRemove`), `dropzone.Rules`, and `dropzone.ListPlacement` (`dropzone.ListBelow`, `dropzone.ListInside`). Disable via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Data, validation & upload types: `dropzone.Item`, `dropzone.ItemSummary`, `dropzone.Candidate`, `dropzone.UploadAttempt`, `dropzone.UploadHandler`, `dropzone.PickerFunc`, `dropzone.PickerRequest`, `dropzone.FilterSpec`, `dropzone.Status`, `dropzone.SourceKind`, `dropzone.FileCategory`, `dropzone.PreparePaths`, `dropzone.PreparePNGBytes`, `dropzone.ParseAccept`, `dropzone.MatchesAccept`, `dropzone.ClassifyFile`, `dropzone.FileIcon`, `dropzone.InferMIMEType`, `dropzone.FormatFileSize`, and selection stash helpers `State.StashSelection`, `State.RestoreSelection`, `State.DiscardSelection`.
-- Forms: `FileDropzone-01..02` (upload file dropzone with progress/retry, folding compact dropzone via `Options.CompactAt`).
+- Forms: `Dropzone-01..02` (upload file dropzone with progress/retry, folding compact dropzone via `Options.CompactAt`).
 
 ## State, Identity & Host Ownership
 

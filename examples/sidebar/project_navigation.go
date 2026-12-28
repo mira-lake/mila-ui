@@ -20,7 +20,7 @@ import (
 )
 
 // ProjectNavModel holds caller-owned tree data, session status observations,
-// context menu states, undo-archive states, and display flags for ProjectNavigation-01.
+// context menu states, undo-archive states, and display flags for Sidebar-10.
 type ProjectNavModel struct {
 	Nodes        []sidebar.SidebarNode
 	Observations map[string]sidebar.SessionStatus
@@ -45,7 +45,7 @@ func (m *ProjectNavModel) Close() {
 // navigation with folded "Show more" projections, unread indicators, undo-to-archive
 // row actions, and per-row context menus.
 //
-//mila:example ProjectNavigation-01
+//mila:example Sidebar-10
 func ProjectNavigation01(
 	model *ProjectNavModel,
 	selectedID *ui.Signal[string],

@@ -271,7 +271,7 @@ func messageNavSections(s *State, variant int) documentDetail {
 			Title:   galleryText(s.locale, fmt.Sprintf("messageNavStageHint%d", variant)),
 			Preview: func(w float32) { d.render(w, variant) },
 		}},
-		Code: compiledExample(fmt.Sprintf("MessageNavigation-%02d", variant+1)),
+		Code: compiledExample(fmt.Sprintf("MessageNav-%02d", variant+1)),
 	}
 }
 

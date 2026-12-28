@@ -22,7 +22,7 @@ import (
 var reducedMotionTesterOptions = ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
 
 func TestGalleryHiddenDetailPlayback(t *testing.T) {
-	for _, detail := range []string{"ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05", "AIInlineEdit-03"} {
+	for _, detail := range []string{"ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05", "InlineEdit-03"} {
 		for _, destination := range []string{"#components?q=unmatched-component", "#components/module/badge"} {
 			t.Run(detail+"/"+destination, func(t *testing.T) {
 				s := New()
@@ -78,7 +78,7 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				storyElapsed := s.toolCall.story.elapsed
 				qStoryElapsed := s.toolCall.questionStory.elapsed
 				var inlineStep int
-				if detail == "AIInlineEdit-03" {
+				if detail == "InlineEdit-03" {
 					d := s.InlineEdits.Forms[2]
 					if d == nil || d.Pending.Peek() == nil {
 						t.Fatal("stream did not start")
@@ -95,7 +95,7 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				if s.toolCall.questionStory.elapsed != qStoryElapsed {
 					t.Error("hidden question narrative advanced")
 				}
-				if detail == "AIInlineEdit-03" {
+				if detail == "InlineEdit-03" {
 					if p := s.InlineEdits.Forms[2].Pending.Peek(); p == nil || p.Step != inlineStep {
 						t.Error("hidden inline reply advanced")
 					}
@@ -621,7 +621,7 @@ func TestGalleryCopiedImageOriginAndCaption(t *testing.T) {
 
 func TestGalleryCopiedStateConditions(t *testing.T) {
 	t.Run("context compaction", func(t *testing.T) {
-		src := compiledExample("Context-03")
+		src := compiledExample("ContextMeter-03")
 		expr := copiedFields(t, src, "contextmeter", "ContextWindowOptions")[0]["CompactDisabled"]
 		if expr == nil {
 			t.Fatal("copied context window is missing its compaction guard")

@@ -34,9 +34,9 @@ func TestWorkingTeachingOrderAndLocators(t *testing.T) {
 			}
 		}
 	}
-	for i, id := range []string{"particle-orb", "particle-ring"} {
-		e, ok := LookupCatalogCode(fmt.Sprintf("ActivityIndicator-%02d", i+1))
-		if !ok || e.ID != id || e.NavigationModule != "活动指示器" {
+	for _, item := range []struct{ code, id string }{{"ParticleOrb-01", "particle-orb"}, {"ParticleRing-01", "particle-ring"}} {
+		e, ok := LookupCatalogCode(item.code)
+		if !ok || e.ID != item.id || e.NavigationModule != "活动指示器" {
 			t.Fatal("independent figure kept the working family")
 		}
 	}
@@ -130,7 +130,7 @@ func TestWorkingOrderedNativeSamples(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			codes := []string{"Working-02", "Working-03", "Working-09", "ActivityIndicator-01"}
+			codes := []string{"Working-02", "Working-03", "Working-09", "ParticleOrb-01"}
 			s.RestoreBrowserLocation("#components/" + codes[0])
 			tt := newGalleryTester(t, s.View, float32(width), 1200)
 			for i, code := range codes {

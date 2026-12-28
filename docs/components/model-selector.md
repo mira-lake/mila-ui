@@ -197,7 +197,7 @@ and a host callback `reportEffort` of type `func(string)`.
 All reasoning bars in `x/modelpicker` (`modelpicker.BasicSlider`, `modelpicker.ReasoningSlider`,
 and any future model-family or custom `modelpicker.Panel` `RenderLevel`) MUST share
 the exact same vertical geometry exported from `x/modelpicker` so switching models
-in `ModelSelector-01` never causes a vertical layout jump:
+in `ModelPicker-01` never causes a vertical layout jump:
 
 - `modelpicker.BarTrackHeight` = **`24 DIP`** (visual bar / track height)
 - `modelpicker.BarControlHeight` = **`36 DIP`** (interactive slider hit box, matching the 36 DIP desktop slider row and giving protruding thumbs/focus rings breathing room)
@@ -218,7 +218,7 @@ track inside a 36 DIP hit target (total height 60 DIP, matching
 `modelpicker.ReasoningSlider`), a flush tonal progress fill, subtle dot stop ticks, and a
 narrow vertical pill handle (4×15 DIP resting, 4×19 DIP while dragging). When
 maxed out at the final stop of a multi-stop scale, a neutral monochrome
-Button-18-style 3×3 pixel field launches an accelerating entry surge and
+PixelButton-01-style 3×3 pixel field launches an accelerating entry surge and
 sustains an accelerating chevron pixel stream toward the handle (with
 phosphorescent trails and subtle pointer wake), fading back to zero idle frames
 below max and freezing to a static snapshot under `ReduceMotion`, `Disabled`,
@@ -245,7 +245,7 @@ modelpicker.BasicSlider(effort, []modelpicker.Level{
 Both reasoning controls write the selected ID to `effort` before calling
 `reportEffort`. The callback can use the supplied ID directly.
 
-`ModelSelector-02` (`model-selector-basic-reasoning`, page 783) in **AI
+`ModelPicker-02` (`model-selector-basic-reasoning`, page 783) in **AI
 Conversation → Model Selector** demonstrates the universal neutral reasoning bar
 across 3-, 4-, 5-long-label, and 7-stop presets, narrow 220 DIP layouts, and
 reduced motion. `modelpicker.Panel` uses `modelpicker.BasicSlider`

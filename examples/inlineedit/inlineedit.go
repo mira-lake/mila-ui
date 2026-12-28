@@ -16,7 +16,7 @@ type Model struct {
 
 // AIInlineEdit01 demonstrates selection-driven floating AI inline editing.
 //
-//mila:example AIInlineEdit-01
+//mila:example InlineEdit-01
 func AIInlineEdit01(model *Model, requestRewrite, cancelRewrite func(inlineedit.Request)) {
 	// Retain model.Edit (inlineedit.State) and model.Document (*ui.Signal[string]) outside View.
 	inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
@@ -35,7 +35,7 @@ func AIInlineEdit01(model *Model, requestRewrite, cancelRewrite func(inlineedit.
 
 // AIInlineEdit02 demonstrates an embedded AI inline edit bar seeded with a selection and instruction.
 //
-//mila:example AIInlineEdit-02
+//mila:example InlineEdit-02
 func AIInlineEdit02(
 	model *Model,
 	selectedRange inlineedit.Selection,
@@ -65,7 +65,7 @@ func AIInlineEdit02(
 
 // AIInlineEdit03 demonstrates an in-flight streaming AI inline edit request.
 //
-//mila:example AIInlineEdit-03
+//mila:example InlineEdit-03
 func AIInlineEdit03(
 	model *Model,
 	selectedRange inlineedit.Selection,
@@ -98,7 +98,7 @@ func AIInlineEdit03(
 
 // AIInlineEdit04 demonstrates reviewing a resolved AI inline edit proposal before accepting.
 //
-//mila:example AIInlineEdit-04
+//mila:example InlineEdit-04
 func AIInlineEdit04(
 	model *Model,
 	selectedRange inlineedit.Selection,
@@ -131,7 +131,7 @@ func AIInlineEdit04(
 
 // AIInlineEdit05 demonstrates failure recovery when a rewrite request fails.
 //
-//mila:example AIInlineEdit-05
+//mila:example InlineEdit-05
 func AIInlineEdit05(
 	model *Model,
 	selectedRange inlineedit.Selection,
@@ -162,7 +162,7 @@ func AIInlineEdit05(
 
 // AIInlineEdit06 demonstrates reviewing a deletion proposal that removes the selected passage.
 //
-//mila:example AIInlineEdit-06
+//mila:example InlineEdit-06
 func AIInlineEdit06(
 	model *Model,
 	selectedRange inlineedit.Selection,

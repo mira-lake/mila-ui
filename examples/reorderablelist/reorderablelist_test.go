@@ -15,7 +15,7 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 
-	t.Run("ReorderableGrid-01", func(t *testing.T) {
+	t.Run("ReorderList-07", func(t *testing.T) {
 		tiles := ui.NewSignalFunc([]reorderlist.GridItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nil)
 		selected := ui.NewSignal("")
 		var opened string
@@ -32,7 +32,7 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 			t.Fatalf("activation %q, order %v", opened, tiles.Peek())
 		}
 	})
-	t.Run("ReorderableList-06", func(t *testing.T) {
+	t.Run("ReorderList-06", func(t *testing.T) {
 		m := &reorderablelistexamples.PriorityModel{Items: ui.NewSignalFunc([]reorderlist.Item{{ID: "one", Title: "First", Detail: "Available"}, {ID: "two", Title: "Second"}}, nil)}
 		tt := ui.NewTester(func() { theme.AdoptAppearance(app); reorderablelistexamples.ReorderableList06(m) }, 540, 340)
 		defer tt.Close()
@@ -41,7 +41,7 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ReorderableList-01", func(t *testing.T) {
+	t.Run("ReorderList-01", func(t *testing.T) {
 		model := &reorderablelistexamples.PriorityModel{
 			Items: ui.NewSignalFunc([]reorderlist.Item{
 				{ID: "model-opus", Title: "Claude Opus 4.6", Detail: "Architecture review", Icon: icons.Sparkles()},
@@ -65,7 +65,7 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ReorderableList-02", func(t *testing.T) {
+	t.Run("ReorderList-02", func(t *testing.T) {
 		enabled := ui.NewSignal(true)
 		model := &reorderablelistexamples.CommandModel{
 			Entries: ui.NewSignalFunc([]reorderablelistexamples.CommandEntry{
@@ -88,7 +88,7 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ReorderableList-03", func(t *testing.T) {
+	t.Run("ReorderList-03", func(t *testing.T) {
 		model := &reorderablelistexamples.PriorityModel{
 			Items: ui.NewSignalFunc([]reorderlist.Item{
 				{ID: "a", Title: "Alpha"},
@@ -107,7 +107,7 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ReorderableList-04", func(t *testing.T) {
+	t.Run("ReorderList-04", func(t *testing.T) {
 		model := &reorderablelistexamples.GroupsModel{
 			Groups: ui.NewSignalFunc([]reorderlist.Group{
 				{ID: "favorites", Title: "Favorites", Items: []reorderlist.Item{{ID: "cmd-a", Title: "Format"}}},
@@ -126,7 +126,7 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ReorderableList-05", func(t *testing.T) {
+	t.Run("ReorderList-05", func(t *testing.T) {
 		model := &reorderablelistexamples.VisibilityModel{
 			Groups: ui.NewSignalFunc([]reorderlist.Group{
 				{ID: "visible", Title: "Visible", Items: []reorderlist.Item{{ID: "m1", Title: "Sol"}}},

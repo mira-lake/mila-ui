@@ -19,7 +19,7 @@ Two-pane resizable split layouts, cross-platform frameless window title bars, an
 - Primary calls: `split.Layout(o, main, side)`, `split.TitleBar(o)` (`split.TitleBarOptions`, `split.ChromeStyle`: `ChromeAuto`/`ChromeWindows`/`ChromeMac`/`ChromeWeb`, `split.ResolveChromeStyle`, `split.ChromeSurface`), and `split.WindowControls(o)` (`split.WindowControlsOptions` for desktop Minimize/Maximize/Restore/Close caption buttons).
 - Config & modes: `split.Options` (`Width`, `SideWidth`, `Reset`, `Mode`, `OnWidthCommit`), `split.SplitMode` (`split.Both`, `split.Main`, `split.Side`).
 - Reactive inputs: `Options.SideWidth` is `*ui.Signal[float32]`, `Options.Mode` accepts a `func() SplitMode`, and `TitleBarOptions` / `WindowControlsOptions` labels, disabled flags, `HideLeading`, and `Maximized` accept `prop.Text` / `prop.Bool` so changes apply in place without remounting panes or chrome; `TitleBarOptions.Center` renders optional centered content inside the draggable bar.
-- Forms: `Resizable-01..06` (left/right `ui.Split`, above/below `ui.SplitVertical`, proportional `ui.SplitPercent`, three horizontal regions, nested horizontal+vertical splits, `split.Layout` close/expand/restore).
+- Forms: `Split-01..06` (left/right `ui.Split`, above/below `ui.SplitVertical`, proportional `ui.SplitPercent`, three horizontal regions, nested horizontal+vertical splits, `split.Layout` close/expand/restore).
 
 ## State, Identity & Host Ownership
 

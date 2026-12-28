@@ -142,7 +142,7 @@ func TestBrowserPaletteUnifiedSearchAliasesLinksScopesAndTabHandoff(t *testing.T
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
-	// 1. Discovery alias query resolves Button-13 via full catalog search.
+	// 1. Discovery alias query resolves Button-10 via full catalog search.
 	tt.Key(ui.Cmd, ui.KeyK)
 	if !s.Browser.Palette.Open.Peek() {
 		t.Fatal("Cmd+K did not open palette from home overview")
@@ -150,18 +150,18 @@ func TestBrowserPaletteUnifiedSearchAliasesLinksScopesAndTabHandoff(t *testing.T
 	tt.Type("划勾")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
-	if s.BrowserLocation() != "#components/Button-13" {
-		t.Fatalf("alias search jumped to %q, want #components/Button-13", s.BrowserLocation())
+	if s.BrowserLocation() != "#components/Button-10" {
+		t.Fatalf("alias search jumped to %q, want #components/Button-10", s.BrowserLocation())
 	}
 
 	// 2. Pasted gallery link opens its exact form directly on Enter.
 	tt.Key(ui.Cmd, ui.KeyK)
-	tt.SetClipboard("https://ui.withmila.dev/#components/Context-02?q=Button-01")
+	tt.SetClipboard("https://ui.withmila.dev/#components/ContextMeter-02?q=Button-01")
 	tt.Key(ui.Ctrl, ui.KeyV)
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
-	if s.BrowserLocation() != "#components/Context-02" {
-		t.Fatalf("pasted link jumped to %q, want #components/Context-02", s.BrowserLocation())
+	if s.BrowserLocation() != "#components/ContextMeter-02" {
+		t.Fatalf("pasted link jumped to %q, want #components/ContextMeter-02", s.BrowserLocation())
 	}
 
 	// 3. Bottom scope pills filter results by partition and quick actions.

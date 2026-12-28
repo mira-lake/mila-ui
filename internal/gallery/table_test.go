@@ -412,7 +412,7 @@ func TestGalleryColumnLayoutSurvivesDetailReturn(t *testing.T) {
 		count                   int
 	}{
 		{"Table-03", tableCopy("en", "ValueBarHours"), tableCopy("en", "ValueBarTokens"), 1},
-		{"SelectionToolbar-01", selectionToolbarCopy("en", "Owner"), selectionToolbarCopy("en", "Status"), 2},
+		{"SelectionBar-01", selectionToolbarCopy("en", "Owner"), selectionToolbarCopy("en", "Status"), 2},
 	} {
 		t.Run(tc.page, func(t *testing.T) {
 			s := New()

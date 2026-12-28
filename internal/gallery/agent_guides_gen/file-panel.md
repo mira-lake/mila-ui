@@ -4,7 +4,7 @@ packages: ["x/filepanel"]
 
 # File Panel (`x/filepanel`)
 
-Experimental workspace file browser, multi-file tab strip, editor, and standalone single-file view (`ThreadInfo-05`).
+Experimental workspace file browser, multi-file tab strip, editor, and standalone single-file view (`FilePanel-01`).
 
 ## Use / Do Not Use
 
@@ -16,7 +16,7 @@ Experimental workspace file browser, multi-file tab strip, editor, and standalon
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/x/filepanel` (experimental `x/*` package, zero `x/*` dependencies).
-- `filepanel.Panel(state, data, o)` (`ThreadInfo-05`): `*ui.Signal[*Data]`, `State` (`PreviewTab`, `PreviewPath`, `RevealActive`, `HasUnsavedChanges`, `State.Reset`, `Refresh`), `Data` (`OpenFiles`, `RootPath`, `Tree`, `Document`), `Options` (`Label` `prop.Text`, `ReadOnly` `prop.Bool`, `Prefs`, `OnPrefsChange`, `OnSelectFile`, `OnCloseFile`, `OnCloseFiles`, `OnCopyPath`, `OnOpenInTab`, `OnChange`, `OnDraftChange`, `OnSave`, `OnReadDir`, `OnRefresh`, `OnTreeAction`).
+- `filepanel.Panel(state, data, o)` (`FilePanel-01`): `*ui.Signal[*Data]`, `State` (`PreviewTab`, `PreviewPath`, `RevealActive`, `HasUnsavedChanges`, `State.Reset`, `Refresh`), `Data` (`OpenFiles`, `RootPath`, `Tree`, `Document`), `Options` (`Label` `prop.Text`, `ReadOnly` `prop.Bool`, `Prefs`, `OnPrefsChange`, `OnSelectFile`, `OnCloseFile`, `OnCloseFiles`, `OnCopyPath`, `OnOpenInTab`, `OnChange`, `OnDraftChange`, `OnSave`, `OnReadDir`, `OnRefresh`, `OnTreeAction`).
 - `filepanel.View(state, doc, o)`: standalone tab viewer taking `*ui.Signal[*Document]`, `ViewState` (`HasUnsavedChanges`, `ViewState.Reset`, `Refresh`), `ViewOptions` (`RootPath`/`MissingPath` `prop.Text`, `ReadOnly` `prop.Bool`, `RetainOnUnmount`, `ScopeKey`, `OriginSource`, `OriginItem` defaulting to `doc.Path`, `Prefs`, `OnPrefsChange`, `OnChange`, `OnSave`, `OnCopyPath`, `RenderHTML`).
 - Shared types & defaults: `Document`, `Location` (1-based `Line`, `Column`, inclusive `EndLine`), `Kind` (`KindAuto`, `KindMarkdown`, `KindCode`, `KindImage`, `KindHTML`, `KindBinary`), `filepanel.ResolveKind`, `filepanel.DefaultSource` (`"filepanel"`), `filepanel.DefaultViewSource` (`"filepanel-view"`), `Prefs` (`TreeClosed`, `TreeWidth`, `TreePosition`, `AutoSave`, `FilterChangedOnly`, `DisablePreview`, `Editor`, `EffectiveTreePosition`, `TreeOpen`, `PreviewMode`, `Clone`), `TreePosition` (`TreeRight`, `TreeLeft`), `EditorPrefs` (`DisableSoftWrap`, `HideLineNumbers`, `HideIndentGuides`, `ShowWhitespace`, `TabSize`, `SoftWrap`, `LineNumbers`, `IndentGuides`, `SetSoftWrap`, `SetLineNumbers`, `SetIndentGuides`).
 

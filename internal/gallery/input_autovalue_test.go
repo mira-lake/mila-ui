@@ -8,21 +8,21 @@ import (
 )
 
 func TestAutoValueInputGalleryFormAndInteraction(t *testing.T) {
-	entry, ok := LookupCatalogCode("Input-11")
-	if !ok || entry.Code != "Input-11" || entry.ID != autoValueInputID || entry.NavigationGroup != "输入与编辑" || entry.NavigationModule != "输入框" || entry.Topic != "input" {
-		t.Fatalf("unexpected Input-11 registration: ok=%v entry=%+v", ok, entry)
+	entry, ok := LookupCatalogCode("NumberInput-02")
+	if !ok || entry.Code != "NumberInput-02" || entry.ID != autoValueInputID || entry.NavigationGroup != "输入与编辑" || entry.NavigationModule != "输入框" || entry.Topic != "input" {
+		t.Fatalf("unexpected NumberInput-02 registration: ok=%v entry=%+v", ok, entry)
 	}
 
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Input-11")
+	s.RestoreBrowserLocation("#components/NumberInput-02")
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	if !tt.HasExactText(autoValueInputCopy("zh-Hans", "FeedbackAuto")) {
 		t.Fatal("a wide field should explain how to start editing on its first frame")
 	}
-	if !tt.HasText("Input-11") || !tt.HasText("sa-amber-tide") || !tt.HasText("随机") {
-		t.Fatalf("missing Input-11 auto-value content; texts=%v", tt.Texts())
+	if !tt.HasText("NumberInput-02") || !tt.HasText("sa-amber-tide") || !tt.HasText("随机") {
+		t.Fatalf("missing NumberInput-02 auto-value content; texts=%v", tt.Texts())
 	}
 
 	mustClick(t, tt, "分支名")
@@ -64,12 +64,12 @@ func TestAutoValueInputGalleryFormAndInteraction(t *testing.T) {
 	if got := d.autoValue(); got != "sa-amber-tide" {
 		t.Fatalf("wrapped autoValue = %q, want sa-amber-tide", got)
 	}
-	want := compiledExample("Input-11")
+	want := compiledExample("NumberInput-02")
 	for _, lang := range []string{"zh-Hans", "en"} {
 		s.locale = lang
 		detail := s.autoValueInputDetail()
 		if detail.BuildCode != nil || detail.resolveCode() != want || !strings.Contains(want, "sa-amber-tide") {
-			t.Fatalf("Input-11 (%s) expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
+			t.Fatalf("NumberInput-02 (%s) expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
 		}
 	}
 }
@@ -78,7 +78,7 @@ func TestAutoValueInputFeedbackFollowsEditingAndLocale(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Input-11")
+	s.RestoreBrowserLocation("#components/NumberInput-02")
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	feedback := func(lang, key, value string) {
@@ -134,7 +134,7 @@ func TestAutoValueInputCustomCandidate(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Input-11")
+	s.RestoreBrowserLocation("#components/NumberInput-02")
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	d := &s.AutoValueInputs.Form
 	mustClick(t, tt, "分支名")
@@ -181,7 +181,7 @@ func TestAutoValueInputCandidateDuringEdit(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Input-11")
+	s.RestoreBrowserLocation("#components/NumberInput-02")
 	tt := newGalleryTester(t, s.View, 400, 1000)
 	d := &s.AutoValueInputs.Form
 	mustClick(t, tt, "分支名")
@@ -235,8 +235,8 @@ func TestAutoValueInputCandidateDuringEdit(t *testing.T) {
 
 func TestInputDetailResizeKeepsNativeDraft(t *testing.T) {
 	for _, tc := range []struct{ code, label, seed string }{
-		{"Input-10", floatInputCopy("en", "BasicLabel"), ""},
-		{"Input-11", autoValueInputCopy("en", "FieldLabel"), "sa-"},
+		{"FloatInput-01", floatInputCopy("en", "BasicLabel"), ""},
+		{"NumberInput-02", autoValueInputCopy("en", "FieldLabel"), "sa-"},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			s := New()
@@ -291,7 +291,7 @@ func TestFloatInputRowFollowsAvailableWidth(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Input-10")
+	s.RestoreBrowserLocation("#components/FloatInput-01")
 	tt := newGalleryTester(t, s.View, 390, 1320)
 	tt.SetLocale("en")
 	peer := floatInputCopy("en", "RowPeerLabel")

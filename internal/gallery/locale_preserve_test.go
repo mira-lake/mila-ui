@@ -361,7 +361,7 @@ func TestProjectNavigationOpenMenuTitleFollowsLocaleSwitch(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+	s.RestoreBrowserLocation("#components/Sidebar-10")
 	tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 

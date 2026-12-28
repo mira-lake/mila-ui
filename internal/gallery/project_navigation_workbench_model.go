@@ -55,7 +55,7 @@ type navWorkbenchDemo struct {
 	WorktreeMeta map[string]*navWorkbenchWorktreeMeta
 	SessionMeta  map[string]*navWorkbenchSessionMeta
 
-	// Orthogonal display and interaction preferences (shared by ProjectNavigation-04 and -05).
+	// Orthogonal display and interaction preferences (shared by WorkspaceTree-01 and -05).
 	Prefs                 sidebar.WorkspacePrefs
 	BadgeTint             *ui.Signal[theme.Tint]
 	BadgeTintEdit         settings.SliderEdit

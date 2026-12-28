@@ -25,12 +25,12 @@ func TestSplitExamplesSmoke(t *testing.T) {
 		labels []string
 		mount  func(*splitexamples.Model)
 	}{
-		{"Resizable-01", []string{"Pane A", "Pane B"}, func(m *splitexamples.Model) { splitexamples.Resizable01(m, a, b) }},
-		{"Resizable-02", []string{"Pane A", "Pane B"}, func(m *splitexamples.Model) { splitexamples.Resizable02(m, a, b) }},
-		{"Resizable-03", []string{"Pane A", "Pane B"}, func(m *splitexamples.Model) { splitexamples.Resizable03(m, a, b) }},
-		{"Resizable-04", []string{"Pane A", "Pane B", "Pane C"}, func(m *splitexamples.Model) { splitexamples.Resizable04(m, a, b, c) }},
-		{"Resizable-05", []string{"Pane A", "Pane B", "Pane C"}, func(m *splitexamples.Model) { splitexamples.Resizable05(m, a, b, c) }},
-		{"Resizable-06", []string{"Pane A", "Pane B"}, func(m *splitexamples.Model) { splitexamples.Resizable06(m, a, b) }},
+		{"Split-01", []string{"Pane A", "Pane B"}, func(m *splitexamples.Model) { splitexamples.Resizable01(m, a, b) }},
+		{"Split-02", []string{"Pane A", "Pane B"}, func(m *splitexamples.Model) { splitexamples.Resizable02(m, a, b) }},
+		{"Split-03", []string{"Pane A", "Pane B"}, func(m *splitexamples.Model) { splitexamples.Resizable03(m, a, b) }},
+		{"Split-04", []string{"Pane A", "Pane B", "Pane C"}, func(m *splitexamples.Model) { splitexamples.Resizable04(m, a, b, c) }},
+		{"Split-05", []string{"Pane A", "Pane B", "Pane C"}, func(m *splitexamples.Model) { splitexamples.Resizable05(m, a, b, c) }},
+		{"Split-06", []string{"Pane A", "Pane B"}, func(m *splitexamples.Model) { splitexamples.Resizable06(m, a, b) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -51,16 +51,16 @@ func TestSplitExamplesSmoke(t *testing.T) {
 					t.Fatalf("%s missing %q", tc.name, label)
 				}
 			}
-			if tc.name == "Resizable-06" {
+			if tc.name == "Split-06" {
 				model.Mode.Set(split.Main)
 				tt.Frame()
 				if tt.HasText("Pane B") {
-					t.Fatal("Resizable-06 Main mode still rendered Pane B")
+					t.Fatal("Split-06 Main mode still rendered Pane B")
 				}
 				model.Mode.Set(split.Both)
 				tt.Frame()
 				if !tt.HasText("Pane B") {
-					t.Fatal("Resizable-06 Both mode did not restore Pane B")
+					t.Fatal("Split-06 Both mode did not restore Pane B")
 				}
 			}
 		})

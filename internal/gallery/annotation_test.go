@@ -125,7 +125,7 @@ func TestAnnotation05OverlapDoesNotSplitWords(t *testing.T) {
 				t.Fatalf("expected 2 overlapping notes, got %d", len(notes))
 			}
 			if notes[1].Quote != tc.wantQuote {
-				t.Fatalf("TextAnnotation-05 second quote = %q, want %q", notes[1].Quote, tc.wantQuote)
+				t.Fatalf("Annotation-05 second quote = %q, want %q", notes[1].Quote, tc.wantQuote)
 			}
 		})
 	}
@@ -148,7 +148,7 @@ func TestAnnotation06VersionSwitchNearDocumentHeading(t *testing.T) {
 			s.Annotations.owner(5, false, false, tc.locale)
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
-			s.RestoreBrowserLocation("#components/TextAnnotation-06")
+			s.RestoreBrowserLocation("#components/Annotation-06")
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale(tc.locale)
 			tt.Frame()
@@ -212,7 +212,7 @@ func TestAnnotationSubmissionHistory(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			d := s.Annotations.owner(2, false, false, tc.locale)
-			s.RestoreBrowserLocation("#components/TextAnnotation-03")
+			s.RestoreBrowserLocation("#components/Annotation-03")
 			tt := newGalleryTester(t, s.View, 1440, 1400)
 			tt.SetLocale(tc.locale)
 
@@ -285,7 +285,7 @@ func TestAnnotation03SubmissionReceiptVisibleNearSubmitOnDesktop(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/TextAnnotation-03")
+			s.RestoreBrowserLocation("#components/Annotation-03")
 			tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
 			tt.SetLocale(tc.locale)
 			tt.Frame()
@@ -329,8 +329,8 @@ func TestAnnotationNon03OmitsReservedSubmissionReceiptSpace(t *testing.T) {
 		return reset.Bounds.Y - (submit.Bounds.Y + submit.Bounds.H)
 	}
 
-	gap03 := measureGap("TextAnnotation-03")
-	for _, code := range []string{"TextAnnotation-01", "TextAnnotation-04"} {
+	gap03 := measureGap("Annotation-03")
+	for _, code := range []string{"Annotation-01", "Annotation-04"} {
 		gapOther := measureGap(code)
 		if gap03-gapOther < 16 {
 			t.Fatalf("%s should not reserve submission-receipt vertical space before submission: gapOther=%.1f gap03=%.1f", code, gapOther, gap03)

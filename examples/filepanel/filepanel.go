@@ -20,7 +20,7 @@ type PanelPrefs struct {
 
 // ThreadInfo05 demonstrates a responsive workspace filepanel.Panel sized to its enclosing slot.
 //
-//mila:example ThreadInfo-05
+//mila:example FilePanel-01
 func ThreadInfo05(
 	state *PanelState,
 	prefs *PanelPrefs,

@@ -31,14 +31,14 @@ func TestProjectNavigationWorkbenchNarrowPreview(t *testing.T) {
 }
 
 func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
-	entry, ok := LookupCatalogCode("ProjectNavigation-04")
+	entry, ok := LookupCatalogCode("WorkspaceTree-01")
 	if !ok || entry.Index != 796 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
-		t.Fatalf("ProjectNavigation-04 not discoverable: ok=%v entry=%+v", ok, entry)
+		t.Fatalf("WorkspaceTree-01 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-01")
 	tt := newGalleryTester(t, s.View, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	// Collapsed fix/scroll-clip worktree exposes its host node and right-anchored running count badge,
@@ -245,7 +245,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	tt.Frame()
 	if s.NavWorkbench.Form.Prefs.ShowWorktrees() || s.NavWorkbench.Module.initialized {
-		t.Fatal("ShowWorktrees switch leaked out of ProjectNavigation-04 detail state")
+		t.Fatal("ShowWorktrees switch leaked out of WorkspaceTree-01 detail state")
 	}
 	if _, ok := tt.Find("Worktree：feat/session-nav"); !ok {
 		t.Fatal("flattened mode missing standalone worktree icon badge")
@@ -253,12 +253,12 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 
 	detail := s.projectNavigationWorkbenchSections()
 	source := detail.resolveCode()
-	if detail.BuildCode != nil || source != compiledExample("ProjectNavigation-04") ||
+	if detail.BuildCode != nil || source != compiledExample("WorkspaceTree-01") ||
 		!strings.Contains(source, "ShowWorktrees:") || !strings.Contains(source, "StatusDotSemantics:") {
 		t.Fatalf("unexpected compiled workbench example (dynamic=%v): %s", detail.BuildCode != nil, source)
 	}
-	if settingsDetail := s.projectNavigationSettingsSections(); settingsDetail.BuildCode != nil || settingsDetail.resolveCode() != compiledExample("ProjectNavigation-05") {
-		t.Fatalf("ProjectNavigation-05 expected static compiled example, dynamic=%v", settingsDetail.BuildCode != nil)
+	if settingsDetail := s.projectNavigationSettingsSections(); settingsDetail.BuildCode != nil || settingsDetail.resolveCode() != compiledExample("WorkspaceTree-02") {
+		t.Fatalf("WorkspaceTree-02 expected static compiled example, dynamic=%v", settingsDetail.BuildCode != nil)
 	}
 }
 
@@ -561,7 +561,7 @@ func TestProjectNavigationWorkbenchCollapsedUnreadFlow(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-01")
 	tt := newGalleryTester(t, s.View, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	d := &s.NavWorkbench.Form
@@ -683,7 +683,7 @@ func TestProjectNavigationWorkbenchSessionArchiveHoldAndTailUndo(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/ProjectNavigation-04")
+			s.RestoreBrowserLocation("#components/WorkspaceTree-01")
 			tt := newGalleryTester(t, s.View, 1280, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(language)
 			tt.Frame()

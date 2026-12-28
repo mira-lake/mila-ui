@@ -742,92 +742,6 @@ taskcard.Card(reading, taskcard.Options{
 		OnIntent: adoptIntent,
 	},
 })`, "examples/taskcard/taskcard.go", true
-	case "TaskChecklist-01":
-		return `// Standard checklist
-checklist.Checklist([]checklist.Item{
-	{
-		ID:          "copy",
-		Title:       "Check labels and icons",
-		Detail:      "Button labels now match their icons.",
-		State:       status.Done,
-		ActionLabel: "View",
-	},
-	{
-		ID:          "layout",
-		Title:       "Check the narrow layout",
-		Detail:      "Check that icons and actions stay aligned when descriptions wrap.",
-		State:       status.Running,
-		ActionLabel: "View",
-	},
-	{
-		ID:          "feedback",
-		Title:       "Check save feedback",
-		Detail:      "The example failed its check. Add the missing error message.",
-		State:       status.Failed,
-		ActionLabel: "View",
-	},
-	{
-		ID:          "spacing",
-		Title:       "Review overall spacing",
-		Detail:      "Waiting for the current layout adjustments.",
-		State:       status.Pending,
-		ActionLabel: "View",
-	},
-}, checklist.Options{
-	Title:       prop.Str("Interface checklist"),
-	Description: prop.Str("Each row separates status, description, and actions."),
-	ShowSummary: true,
-	OnAction:    inspectOriginalTask, // receives the original item ID; does not complete it
-}).Key(taskGroupWindowKey)
-
-// Narrow checklist
-checklist.Checklist([]checklist.Item{
-	{ID: "copy", Title: "Check labels and icons", State: status.Done},
-	{ID: "layout", Title: "Check the alignment when task titles and descriptions wrap in a narrow list", State: status.Running},
-	{ID: "feedback", Title: "Check save feedback", State: status.Failed},
-	{ID: "spacing", Title: "Review overall spacing", State: status.Pending},
-}, checklist.Options{
-	Title:       prop.Str("Current to-dos"),
-	ShowSummary: true,
-}).Key(taskGroupWindowKey + "-narrow")`, "examples/taskchecklist/taskchecklist.go", true
-	case "TaskChecklist-02":
-		return `// Retain model (*PlanModel) with the owning task group or window.
-if !model.Initialized {
-	_ = model.Plan.Replace([]stepper.StepItem{
-		{ID: "review", Title: "Review scope", Detail: "Check task scope and completion criteria.", State: status.Done},
-		{ID: "build", Title: "Build changes", Detail: "Implement the components in this plan.", State: status.Running},
-		{ID: "test", Title: "Verify results", Detail: "Verify interaction and presentation.", State: status.Pending},
-		{ID: "ship", Title: "Deliver for review", Detail: "Present the actual result for review.", State: status.Pending},
-	}, "build")
-	model.Initialized = true
-}
-
-// Bind to subsequent updates of the same plan state.
-items := func() []checklist.Item {
-	steps := model.Plan.StepItems()
-	out := make([]checklist.Item, len(steps))
-	for i, step := range steps {
-		out[i] = checklist.Item{
-			ID:          step.ID,
-			Title:       step.Title,
-			Detail:      step.Detail,
-			State:       step.State,
-			ActionLabel: "View",
-		}
-	}
-	return out
-}
-checklist.Checklist(items, checklist.Options{
-	Title:       prop.Str("Implementation plan"),
-	Description: prop.Str("Live step updates for a task list."),
-	ShowSummary: true,
-	OnAction:    inspectOriginalTask,
-}).Key(taskGroupWindowKey)
-
-// Adopt host results on the owning window's UI thread:
-//   model.Plan.Update("build", status.Running, "The host updated this step.")
-//   model.Plan.SetCurrent("build") // Highlights only; does not complete other items.
-//   _ = model.Plan.Replace(nextSnapshot, nextCurrentID)`, "examples/taskchecklist/taskchecklist.go", true
 	case "TaskMonitor-01":
 		return `// Retain one taskmonitor.State per surface; host owns tasks and callbacks.
 ui.OnCleanup(model.Popover.Dismiss)
@@ -844,52 +758,140 @@ opts := taskmonitor.Options{
 }
 taskmonitor.Popover(&model.Popover, model.Tasks.Get, opts)
 taskmonitor.Panel(&model.Panel, model.Tasks.Get, opts)`, "examples/taskmonitor/taskmonitor.go", true
-	case "TextAnnotation-01":
-		return `// Outside View: build model.Document via annotation.NewDocument and call model.Notes.Reset(doc).
-// Reader and Review may live in different host surfaces.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Release notes"),
+	case "TextArea-01":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+textarea.TextArea(model.Value, textarea.Options{
+	Label:       prop.Str("Body text"),
+	Placeholder: prop.Str("Write release notes…"),
+	MinLines:    4,
+	MaxLines:    4,
+})`, "examples/input/textarea.go", true
+	case "TextArea-02":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+textarea.TextArea(model.Value, textarea.Options{
+	Label:       prop.Str("Body text"),
+	Placeholder: prop.Str("Write release notes…"),
+	MinLines:    3,
+	MaxLines:    8,
+})`, "examples/input/textarea.go", true
+	case "TextDiff-01":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"The new dashboard is ready. We plan to enable it for all workspaces tomorrow.",
+		"The new dashboard is ready. We plan to enable it for a few workspaces next week.",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-02":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"Hello world! cafe\u0301 (NFD: U+0065 U+0301) 👨\u200d👩\u200d👧\u200d👦 🇨🇳 👍🏽",
+		"Hello worlds! café (NFC: U+00E9) 👩\u200d👩\u200d👧\u200d👦 🇬🇧 👍🏻",
+		textdiff.Characters,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-03":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"Release notes\n\nThe new dashboard is ready.\nWe will enable it for all workspaces tomorrow.\n\nPlease contact Support with questions.",
+		"Release notes\n\nThe new dashboard is ready.\nWe will enable it for a few workspaces next week.\n\nPlease contact Support with questions. Thank you!",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-04":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"  First line\r\n\tSecond line  \r\n",
+		" First line\n\tSecond line\n",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-05":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"The same source text.",
+		"The same source text.",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-06":
+		return `// Compare large inputs once outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(original, replacement, textdiff.Words)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
+	textdiff.View(model.Comparison, textdiff.Options{
+		Description: prop.Str("Text comparison"),
+		FontSize:    16,
+		Display:     textdiff.Combined,
 	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback, // Host owns saving and sending; current notes stay intact.
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-02":
-		return `// Outside View: prepare model.Document via annotation.NewDocument and bind model.Notes.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: true,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-03":
-		return `// Outside View: populate notes via user selection or model.Notes.Add(range, comment).
-// Selection and collection do not submit; OnSubmit leaves current notes intact.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-04":
-		return `// Outside View: supply styled ui.Span slices on annotation.Paragraph entries.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Styled document"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
+	if model.Comparison.Coarse() {
+		ui.Text("Showing coarse comparison for large input.").Style(
+			theme.TextRoleStyle(theme.TextCaption),
+			style.TextColor(style.Palette.TextMuted),
+		)
+	}
+})`, "examples/textdiff/textdiff.go", true
 	}
 	return "", "", false
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// FloatModel holds host-owned signals for Input-10 floating label examples.
+// FloatModel holds host-owned signals for FloatInput-01 floating label examples.
 type FloatModel struct {
 	Email      *ui.Signal[string]
 	Alias      *ui.Signal[string]
@@ -30,7 +30,7 @@ type FloatModel struct {
 
 // Input10 demonstrates floating label inputs across notch, inside, icon, password, and validation states.
 //
-//mila:example Input-10
+//mila:example FloatInput-01
 func Input10(model *FloatModel) {
 	// Basic floating label
 	floatinput.Input(model.Email, floatinput.Options{
@@ -119,7 +119,7 @@ func Input10(model *FloatModel) {
 
 // Input11 demonstrates an auto-value input with automatic fallback and manual override seeding.
 //
-//mila:example Input-11
+//mila:example NumberInput-02
 func Input11(model *Model) {
 	// Initialize model.Value with ui.NewSignal("") for automatic mode.
 	const automatic = "sa-amber-tide"

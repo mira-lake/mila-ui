@@ -134,7 +134,7 @@ func TestLocalizedReadingAndSendButtonContent(t *testing.T) {
 		}
 	})
 
-	t.Run("MarkdownReader-01..12_and_MarkdownStream-01..04", func(t *testing.T) {
+	t.Run("MarkdownReader-01..12_and_MarkdownReader-15..18", func(t *testing.T) {
 		cases := []struct {
 			code        string
 			forbiddenZh string
@@ -151,10 +151,10 @@ func TestLocalizedReadingAndSendButtonContent(t *testing.T) {
 			{"MarkdownReader-10", "原始文稿"},
 			{"MarkdownReader-11", "图片与透明回退"},
 			{"MarkdownReader-12", "一份长文档"},
-			{"MarkdownStream-01", "一份正在形成的回复"},
-			{"MarkdownStream-02", "尚未写完"},
-			{"MarkdownStream-03", "先选中这段中文"},
-			{"MarkdownStream-04", "如何把组件拼成一个 Workspace"},
+			{"MarkdownReader-15", "一份正在形成的回复"},
+			{"MarkdownReader-16", "尚未写完"},
+			{"MarkdownReader-17", "先选中这段中文"},
+			{"MarkdownReader-18", "如何把组件拼成一个 Workspace"},
 		}
 		for _, tc := range cases {
 			t.Run(tc.code, func(t *testing.T) {
@@ -233,13 +233,13 @@ func TestCodeAndMarkdownSettingsSelectsHaveVisibleLabels(t *testing.T) {
 			},
 		},
 		{
-			code: "MarkdownStream-01",
+			code: "MarkdownReader-15",
 			labels: func(loc string) []string {
 				return []string{markdownCopy(loc, "Reveal")}
 			},
 		},
 		{
-			code: "MarkdownStream-02",
+			code: "MarkdownReader-16",
 			labels: func(loc string) []string {
 				return []string{markdownCopy(loc, "PartialInput")}
 			},
@@ -320,7 +320,7 @@ func TestQuotaPoolSubmergedTermConsistentInChinese(t *testing.T) {
 }
 
 func TestFeedbackSectionsProvideInitialGuidance(t *testing.T) {
-	for _, code := range []string{"FileTree-04", "FileTree-07", "FileTree-08", "CodeBlock-05", "SessionMenu-01", "Context-01"} {
+	for _, code := range []string{"FileTree-04", "FileTree-07", "FileTree-08", "CodeBlock-05", "ActionMenu-03", "ContextMeter-01"} {
 		t.Run(code, func(t *testing.T) {
 			s := New()
 			defer s.Close()

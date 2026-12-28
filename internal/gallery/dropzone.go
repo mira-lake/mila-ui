@@ -640,7 +640,7 @@ func (s *State) dropzoneSections(index int) documentDetail {
 				})
 			},
 		}},
-		Code: compiledExample(fmt.Sprintf("FileDropzone-%02d", index+1)),
+		Code: compiledExample(fmt.Sprintf("Dropzone-%02d", index+1)),
 	}
 }
 

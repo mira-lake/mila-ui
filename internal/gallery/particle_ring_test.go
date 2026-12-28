@@ -13,7 +13,7 @@ func TestActivityIndicatorStageTitles(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.locale = "en"
-	for _, code := range []string{"ActivityIndicator-01", "ActivityIndicator-02"} {
+	for _, code := range []string{"ParticleOrb-01", "ParticleRing-01"} {
 		entry, _ := LookupCatalogCode(code)
 		if got := entry.sections(s).Stages[0].Title; got != "Activity indicator" {
 			t.Errorf("%s stage title = %q", code, got)
@@ -26,7 +26,7 @@ func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {
 		code, label string
 		index       int
 		drift       bool
-	}{{"ActivityIndicator-02", "Resting", 12, true}, {"Working-10", "Waiting", 11, false}} {
+	}{{"ParticleRing-01", "Resting", 12, true}, {"Working-10", "Waiting", 11, false}} {
 		t.Run(sample.code, func(t *testing.T) {
 			s := New()
 			defer s.Close()

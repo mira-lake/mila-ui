@@ -37,11 +37,11 @@ func renderActionButton(id string, d *buttonExample) {
 }
 
 func (s *State) actionButtonDetail(id string) documentDetail {
-	kind, code := "CopyIcon", "Button-13"
+	kind, code := "CopyIcon", "Button-10"
 	if id == "button-copy-text" {
-		kind, code = "CopyText", "Button-14"
+		kind, code = "CopyText", "Button-11"
 	} else if id == "button-expand" {
-		kind, code = "Expand", "Button-15"
+		kind, code = "Expand", "Button-12"
 	}
 	d := s.buttonExample(id)
 	stage := documentStage{

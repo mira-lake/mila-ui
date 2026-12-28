@@ -194,7 +194,7 @@ func (s *State) slideConfirmDetail() documentDetail {
 				},
 			},
 		},
-		Code: compiledExample("Button-19"),
+		Code: compiledExample("SlideConfirm-01"),
 	}
 }
 

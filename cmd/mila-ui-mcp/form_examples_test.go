@@ -16,20 +16,26 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 		target, code, pkg, includes, excludes string
 	}{
 		{"button-01", "Button-01", "ui/button", "button.Button(", "pixelbutton.Button("},
-		{"Button-18", "Button-18", "ui/pixelbutton", "pixelbutton.Button(", "button.Primary"},
-		{"SettingSwitch-01", "SettingSwitch-01", "ui/settings", "settings.AutoSaveSwitch(", ""},
+		{"PixelButton-01", "PixelButton-01", "ui/pixelbutton", "pixelbutton.Button(", "button.Primary"},
+		{"AutoSaveSwitch-01", "AutoSaveSwitch-01", "ui/settings", "settings.AutoSaveSwitch(", ""},
 		{"NumberInput-01", "NumberInput-01", "ui/numberinput", "numberinput.NumberInput(", ""},
 		{"Drawer-01", "Drawer-01", "ui/surface", "surface.DrawerRight", "surface.DrawerLeft"},
 		{"Drawer-02", "Drawer-02", "ui/surface", "surface.DrawerLeft", "surface.DrawerRight"},
 		{"DateRangePicker-02", "DateRangePicker-02", "ui/calendar", "calendar.DateRangePreset", "calendar.DatePicker("},
-		{"ModelSelector-01", "ModelSelector-01", "x/modelpicker", "modelpicker.Picker(", ""},
-		{"ModelSelector-02", "ModelSelector-02", "x/modelpicker", "modelpicker.BasicSlider(", ""},
+		{"ModelPicker-01", "ModelPicker-01", "x/modelpicker", "modelpicker.Picker(", ""},
+		{"ModelPicker-02", "ModelPicker-02", "x/modelpicker", "modelpicker.BasicSlider(", ""},
 		{"Composer-08", "Composer-08", "x/composer", "composer.Composer(", ""},
 		{"CodeBlock-11", "CodeBlock-11", "ui/codeblock", "[3]codeblock.State", ""},
-		{"ProjectNavigation-01", "ProjectNavigation-01", "x/sidebar", "sidebar.Sidebar(", ""},
+		{"Sidebar-10", "Sidebar-10", "x/sidebar", "sidebar.Sidebar(", ""},
 		{"Sidebar-09", "Sidebar-09", "x/sidebar", "GuideRowHeight: 34", "session.StatusDot"},
-		{"ThreadInfo-03", "ThreadInfo-03", "x/changespanel", "changespanel.Panel(", "threadpanel."},
-		{"ThreadInfo-05", "ThreadInfo-05", "x/filepanel", "filepanel.Panel(", "threadpanel."},
+		{"ChangesPanel-01", "ChangesPanel-01", "x/changespanel", "changespanel.Panel(", "threadpanel."},
+		{"FilePanel-01", "FilePanel-01", "x/filepanel", "filepanel.Panel(", "threadpanel."},
+		{"MarkdownReader-10", "MarkdownReader-10", "ui/markdown", "markdown.Reader(", ""},
+		{"MarkdownReader-12", "MarkdownReader-12", "ui/markdown", "markdown.Reader(", ""},
+		{"Icons-01", "Icons-01", "ui/icons", "icons.Morph(", ""},
+		{"Dropzone-02", "Dropzone-02", "ui/dropzone", "dropzone.View(", ""},
+		{"Annotation-06", "Annotation-06", "ui/annotation", "annotation.Reader(", ""},
+		{"FloatInput-01", "FloatInput-01", "ui/floatinput", "floatinput.Input(", ""},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var got componentExample
@@ -42,7 +48,7 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 			if !strings.Contains(code, tc.includes) || tc.excludes != "" && strings.Contains(code, tc.excludes) {
 				t.Errorf("expected %q and excluded %q in %s", tc.includes, tc.excludes, code)
 			}
-			if tc.code == "ProjectNavigation-01" && (len(code) <= 8000 || !strings.Contains(code, "OnSelect: navigateOriginalDestination")) {
+			if tc.code == "Sidebar-10" && (len(code) <= 8000 || !strings.Contains(code, "OnSelect: navigateOriginalDestination")) {
 				t.Error("long Gallery composition should be returned intact")
 			}
 			if tc.code == "DateRangePicker-02" {
@@ -121,8 +127,8 @@ func TestCustomRenderFormsIndexControlsAndRenderSource(t *testing.T) {
 	}
 	for _, code := range []string{
 		"DesignFoundation-01", "FileTree-01", "Filter-01", "NotificationCenter-01",
-		"Pagination-01", "Settings-01", "Settings-02", "Settings-03",
-		"TableOfContents-01", "ThreadInfo-01", "ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04",
+		"Pagination-01", "Settings-01", "Settings-02", "Appearance-02",
+		"TableOfContents-01", "ThreadPanel-01", "ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04",
 	} {
 		f, ok := byCode[code]
 		if !ok {
@@ -198,7 +204,7 @@ func readTestExampleAsset(source fs.FS) exampleAsset {
 }
 
 func TestFormSourcesSurviveUnavailableAsset(t *testing.T) {
-	f := form{Code: "Button-18", sources: []sourceLocation{{Kind: "registration", Line: 1}}}
+	f := form{Code: "PixelButton-01", sources: []sourceLocation{{Kind: "registration", Line: 1}}}
 	for _, tc := range []struct {
 		status string
 		source fstest.MapFS
@@ -243,7 +249,7 @@ func TestSourceOnlyComponentExamples(t *testing.T) {
 
 	var hits []form
 	readToolResult(t, source, "search_components", `{"query":"thread-info","limit":1}`, &hits)
-	if len(hits) != 1 || hits[0].Package != "x/threadpanel" || hits[0].Code != "ThreadInfo-01" ||
+	if len(hits) != 1 || hits[0].Package != "x/threadpanel" || hits[0].Code != "ThreadPanel-01" ||
 		!slices.Contains(hits[0].Controls, "x/threadpanel.Overview") {
 		t.Fatalf("unexpected threadpanel form: %+v", hits)
 	}

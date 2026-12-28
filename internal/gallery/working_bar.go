@@ -23,9 +23,9 @@ var workingFormCodes = [...]string{
 	6:  "Working-07",
 	7:  "Working-08",
 	9:  "Working-09",
-	10: "ActivityIndicator-01",
+	10: "ParticleOrb-01",
 	11: "Working-10",
-	12: "ActivityIndicator-02",
+	12: "ParticleRing-01",
 }
 var workingMetricIDs = []string{working.MetricIDModel, working.MetricIDThinking, working.MetricIDElapsed, working.MetricIDTotal, working.MetricIDSpeed, working.MetricIDHit, "first", working.MetricIDInput, working.MetricIDRead, working.MetricIDWrite, working.MetricIDOutput, working.MetricIDReasoning}
 var workingMetricGroupKeys = [...]string{

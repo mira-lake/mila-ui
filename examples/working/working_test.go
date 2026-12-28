@@ -110,13 +110,13 @@ func TestWorkingExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ActivityIndicator-01..02", func(t *testing.T) {
+	t.Run("ParticleOrb-01_and_ParticleRing-01", func(t *testing.T) {
 		for _, tc := range []struct {
 			name string
 			view func()
 		}{
-			{"ActivityIndicator-01", workingexamples.ActivityIndicator01},
-			{"ActivityIndicator-02", workingexamples.ActivityIndicator02},
+			{"ParticleOrb-01", workingexamples.ActivityIndicator01},
+			{"ParticleRing-01", workingexamples.ActivityIndicator02},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				tt := ui.NewTester(func() {

@@ -325,7 +325,7 @@ func (s *State) morphIconSections() documentDetail {
 				})
 			},
 		}},
-		Code: compiledExample("MorphIcon-01"),
+		Code: compiledExample("Icons-01"),
 	}
 }
 

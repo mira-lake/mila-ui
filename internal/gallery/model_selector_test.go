@@ -15,7 +15,7 @@ func TestModelSelectorNarrowFirstAction(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/ModelSelector-01")
+			s.RestoreBrowserLocation("#components/ModelPicker-01")
 			tt := newGalleryTester(t, s.View, 390, float32(height))
 			tt.SetLocale(locale)
 			tt.Frame()
@@ -43,15 +43,15 @@ func TestModelSelectorNarrowFirstAction(t *testing.T) {
 }
 
 func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
-	entry, ok := LookupCatalogCode("ModelSelector-01")
+	entry, ok := LookupCatalogCode("ModelPicker-01")
 	if !ok {
-		t.Fatal("ModelSelector-01 not registered")
+		t.Fatal("ModelPicker-01 not registered")
 	}
 	if entry.ID != modelSelectorSessionID || entry.Index != 747 || !entry.LivePreview {
-		t.Fatalf("unexpected ModelSelector-01 identity: %+v", entry)
+		t.Fatalf("unexpected ModelPicker-01 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "模型选择器" {
-		t.Fatalf("unexpected ModelSelector-01 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+		t.Fatalf("unexpected ModelPicker-01 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
 	}
 
 	s := New()
@@ -59,12 +59,12 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	s.ComponentsOnly = true
 	tt := newGalleryTester(t, func() { s.View() }, 1280, 1200)
 	tt.SetLocale("en")
-	s.RestoreBrowserLocation("#components/ModelSelector-01")
+	s.RestoreBrowserLocation("#components/ModelPicker-01")
 	tt.Frame()
 
 	// Select Ultrafast on GPT-6.2 Sol without leaking to Module or Preview owners.
 	if err := tt.Click("Ultrafast"); err != nil {
-		t.Fatalf("select Ultrafast in ModelSelector-01: %v", err)
+		t.Fatalf("select Ultrafast in ModelPicker-01: %v", err)
 	}
 	if s.ModelSelectors.SessionForm.Speed != "ultrafast" || !s.ModelSelectors.SessionForm.Fast {
 		t.Fatalf("expected SessionForm Speed=ultrafast Fast=true, got speed=%q fast=%v", s.ModelSelectors.SessionForm.Speed, s.ModelSelectors.SessionForm.Fast)
@@ -76,7 +76,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	// Hover Gemini Pro (Personal) on the left vertical provider rail and verify its tooltip opens to the right of the rail.
 	gpBtn, ok := tt.AccessByRole(ui.RoleButton, "Gemini Pro (Personal)")
 	if !ok || gpBtn.Offscreen {
-		t.Fatal("missing Gemini Pro (Personal) provider button in ModelSelector-01")
+		t.Fatal("missing Gemini Pro (Personal) provider button in ModelPicker-01")
 	}
 	tt.MoveTo(ui.Point{X: gpBtn.Bounds.X + gpBtn.Bounds.W/2, Y: gpBtn.Bounds.Y + gpBtn.Bounds.H/2})
 	tt.Advance(700 * time.Millisecond)
@@ -98,11 +98,11 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 
 	// Switch to Claude provider -> generic modelpicker.BasicSlider on Claude Opus 5.5 -> auto card on Claude Haiku 5.5.
 	if err := tt.Click("Claude"); err != nil {
-		t.Fatalf("switch provider rail to Claude in ModelSelector-01: %v", err)
+		t.Fatalf("switch provider rail to Claude in ModelPicker-01: %v", err)
 	}
 	tt.Frame()
 	if err := tt.Click("Claude Opus 5.5"); err != nil {
-		t.Fatalf("select Claude Opus 5.5 in ModelSelector-01: %v", err)
+		t.Fatalf("select Claude Opus 5.5 in ModelPicker-01: %v", err)
 	}
 	tt.Frame()
 	claudeSl, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort")
@@ -114,7 +114,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 		t.Fatal("missing Full Access radio under Claude Opus 5.5")
 	}
 	if err := tt.Click("Claude Haiku 5.5"); err != nil {
-		t.Fatalf("select Claude Haiku 5.5 in ModelSelector-01: %v", err)
+		t.Fatalf("select Claude Haiku 5.5 in ModelPicker-01: %v", err)
 	}
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
@@ -126,11 +126,11 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	}
 	// Return to Codex provider and GPT-6.2 Sol and verify exact height/position parity.
 	if err := tt.Click("Codex"); err != nil {
-		t.Fatalf("switch back to Codex in ModelSelector-01: %v", err)
+		t.Fatalf("switch back to Codex in ModelPicker-01: %v", err)
 	}
 	tt.Frame()
 	if err := tt.Click("GPT-6.2 Sol"); err != nil {
-		t.Fatalf("select GPT-6.2 Sol in ModelSelector-01: %v", err)
+		t.Fatalf("select GPT-6.2 Sol in ModelPicker-01: %v", err)
 	}
 	tt.Frame()
 	if got := s.ModelSelectors.SessionForm.Speed; got != "ultrafast" {
@@ -147,13 +147,13 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 
 	// Switch permission, provider, and custom RenderLevel slot.
 	if err := tt.Click("Full Access"); err != nil {
-		t.Fatalf("select Full Access in ModelSelector-01: %v", err)
+		t.Fatalf("select Full Access in ModelPicker-01: %v", err)
 	}
 	if s.ModelSelectors.SessionForm.Permission != "full-access" {
 		t.Fatalf("SessionForm.Permission = %q, want full-access", s.ModelSelectors.SessionForm.Permission)
 	}
 	if err := tt.Click("OpenCode"); err != nil {
-		t.Fatalf("switch provider rail to OpenCode in ModelSelector-01: %v", err)
+		t.Fatalf("switch provider rail to OpenCode in ModelPicker-01: %v", err)
 	}
 	if s.ModelSelectors.SessionForm.Provider != "opencode" {
 		t.Fatalf("SessionForm.Provider = %q, want opencode", s.ModelSelectors.SessionForm.Provider)
@@ -162,7 +162,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	shot(t, tt, "model_selector_01_dark_opencode")
 	// Expand inline search via compact header icon button and filter across all providers.
 	if err := tt.Click("Search models…"); err != nil {
-		t.Fatalf("click compact search icon in ModelSelector-01: %v", err)
+		t.Fatalf("click compact search icon in ModelPicker-01: %v", err)
 	}
 	tt.Type("kimi")
 	tt.Frame()
@@ -170,7 +170,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if err := tt.Click("Custom step blocks"); err != nil {
-		t.Fatalf("switch Level Slot to custom step blocks in ModelSelector-01: %v", err)
+		t.Fatalf("switch Level Slot to custom step blocks in ModelPicker-01: %v", err)
 	}
 	if s.ModelSelectors.SessionForm.LevelSlotKey.Peek() != "custom" {
 		t.Fatalf("SessionForm.LevelSlotKey = %q, want custom", s.ModelSelectors.SessionForm.LevelSlotKey.Peek())
@@ -190,7 +190,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	previewTT.SetLocale("en")
 	previewTT.Frame()
 	if err := previewTT.Click("Fast"); err != nil {
-		t.Fatalf("click Fast in ModelSelector-01 preview: %v", err)
+		t.Fatalf("click Fast in ModelPicker-01 preview: %v", err)
 	}
 	if s.ModelSelectors.SessionPreview.Speed != "fast" {
 		t.Fatalf("SessionPreview.Speed = %q, want fast", s.ModelSelectors.SessionPreview.Speed)
@@ -199,28 +199,28 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 		t.Fatalf("preview click mutated Form owner: got %q, want ultrafast", s.ModelSelectors.SessionForm.Speed)
 	}
 
-	// Capture light-theme ModelSelector-01 detail screenshot when MILA_EVIDENCE is set.
+	// Capture light-theme ModelPicker-01 detail screenshot when MILA_EVIDENCE is set.
 	sLight := New()
 	t.Cleanup(sLight.Close)
 	sLight.ComponentsOnly = true
 	sLight.Dark = false
 	lightTT := newGalleryTester(t, func() { sLight.View() }, 1280, 1080)
 	lightTT.SetLocale("zh-Hans")
-	sLight.RestoreBrowserLocation("#components/ModelSelector-01")
+	sLight.RestoreBrowserLocation("#components/ModelPicker-01")
 	lightTT.Frame()
 	shot(t, lightTT, "model_selector_01_light_zh")
 }
 
 func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
-	entry, ok := LookupCatalogCode("ModelSelector-02")
+	entry, ok := LookupCatalogCode("ModelPicker-02")
 	if !ok {
-		t.Fatal("ModelSelector-02 not registered")
+		t.Fatal("ModelPicker-02 not registered")
 	}
 	if entry.ID != modelSelectorBasicID || entry.Index != 783 || !entry.LivePreview {
-		t.Fatalf("unexpected ModelSelector-02 identity: %+v", entry)
+		t.Fatalf("unexpected ModelPicker-02 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "模型选择器" {
-		t.Fatalf("unexpected ModelSelector-02 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+		t.Fatalf("unexpected ModelPicker-02 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
 	}
 
 	s := New()
@@ -228,12 +228,12 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	s.ComponentsOnly = true
 	tt := newGalleryTester(t, func() { s.View() }, 1280, 1200)
 	tt.SetLocale("en")
-	s.RestoreBrowserLocation("#components/ModelSelector-02")
+	s.RestoreBrowserLocation("#components/ModelPicker-02")
 	tt.Frame()
 
 	// Click "low" stop on the default 4-stop modelpicker.BasicSlider without leaking to Module or Preview owners.
 	if err := tt.Click("Low"); err != nil {
-		t.Fatalf("click Low stop in ModelSelector-02: %v", err)
+		t.Fatalf("click Low stop in ModelPicker-02: %v", err)
 	}
 	if s.ModelSelectors.BasicForm.Effort.Peek() != "low" {
 		t.Fatalf("BasicForm.Effort = %q, want low", s.ModelSelectors.BasicForm.Effort.Peek())
@@ -246,14 +246,14 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 
 	// Switch to Long-label 5 stops preset and Narrow (220 DIP) width.
 	if err := tt.Click("Long-label 5 stops"); err != nil {
-		t.Fatalf("select Long-label 5 stops in ModelSelector-02: %v", err)
+		t.Fatalf("select Long-label 5 stops in ModelPicker-02: %v", err)
 	}
 	tt.Frame()
 	if s.ModelSelectors.BasicForm.PresetKey.Peek() != "long" {
 		t.Fatalf("BasicForm.PresetKey = %q, want long", s.ModelSelectors.BasicForm.PresetKey.Peek())
 	}
 	if err := tt.Click("Narrow (220 DIP)"); err != nil {
-		t.Fatalf("select Narrow (220 DIP) in ModelSelector-02: %v", err)
+		t.Fatalf("select Narrow (220 DIP) in ModelPicker-02: %v", err)
 	}
 	tt.Frame()
 	if s.ModelSelectors.BasicForm.WidthKey.Peek() != "narrow" {
@@ -277,7 +277,7 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	previewTT.SetLocale("en")
 	previewTT.Frame()
 	if err := previewTT.Click("Medium"); err != nil {
-		t.Fatalf("click Medium in ModelSelector-02 preview: %v", err)
+		t.Fatalf("click Medium in ModelPicker-02 preview: %v", err)
 	}
 	if s.ModelSelectors.BasicPreview.Effort.Peek() != "medium" {
 		t.Fatalf("BasicPreview.Effort = %q, want medium", s.ModelSelectors.BasicPreview.Effort.Peek())
@@ -290,27 +290,27 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	sLight.Dark = false
 	lightTT := newGalleryTester(t, func() { sLight.View() }, 1280, 1200)
 	lightTT.SetLocale("zh-Hans")
-	sLight.RestoreBrowserLocation("#components/ModelSelector-02")
+	sLight.RestoreBrowserLocation("#components/ModelPicker-02")
 	lightTT.Frame()
 	if !lightTT.HasText("通用基础思考条") {
-		t.Fatalf("expected ModelSelector-02 zh-Hans workbench to render localized 通用基础思考条 heading")
+		t.Fatalf("expected ModelPicker-02 zh-Hans workbench to render localized 通用基础思考条 heading")
 	}
 	if lightTT.HasText("modelSelectorBasicTitle") {
-		t.Fatalf("ModelSelector-02 leaked raw i18n key modelSelectorBasicTitle")
+		t.Fatalf("ModelPicker-02 leaked raw i18n key modelSelectorBasicTitle")
 	}
 	shot(t, lightTT, "model_selector_02_basic_light_zh")
 }
 
 func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
-	entry, ok := LookupCatalogCode("ModelSelector-03")
+	entry, ok := LookupCatalogCode("ModelPicker-03")
 	if !ok {
-		t.Fatal("ModelSelector-03 not registered")
+		t.Fatal("ModelPicker-03 not registered")
 	}
 	if entry.ID != modelSelectorCodexID || entry.Index != 748 || !entry.LivePreview {
-		t.Fatalf("unexpected ModelSelector-03 identity: %+v", entry)
+		t.Fatalf("unexpected ModelPicker-03 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "模型选择器" {
-		t.Fatalf("unexpected ModelSelector-03 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+		t.Fatalf("unexpected ModelPicker-03 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
 	}
 
 	s := New()
@@ -318,7 +318,7 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	s.ComponentsOnly = true
 	tt := newGalleryTester(t, func() { s.View() }, 1280, 1200)
 	tt.SetLocale("en")
-	s.RestoreBrowserLocation("#components/ModelSelector-03")
+	s.RestoreBrowserLocation("#components/ModelPicker-03")
 	tt.Frame()
 
 	checkPreset := func(want string) {
@@ -332,7 +332,7 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	checkPreset("Ultra · Standard")
 	// Select Ultrafast speed tier and verify stop independence & owner isolation.
 	if err := tt.Click("Ultrafast"); err != nil {
-		t.Fatalf("select Ultrafast in ModelSelector-03: %v", err)
+		t.Fatalf("select Ultrafast in ModelPicker-03: %v", err)
 	}
 	if s.ModelSelectors.CodexForm.Speed.Peek() != "ultrafast" {
 		t.Fatalf("CodexForm.Speed = %q, want ultrafast", s.ModelSelectors.CodexForm.Speed.Peek())
@@ -351,7 +351,7 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 
 	// Click "high" stop label on the Codex Ultra slider.
 	if err := tt.Click("high"); err != nil {
-		t.Fatalf("click high stop in ModelSelector-03: %v", err)
+		t.Fatalf("click high stop in ModelPicker-03: %v", err)
 	}
 	if s.ModelSelectors.CodexForm.Effort.Peek() != "high" {
 		t.Fatalf("CodexForm.Effort = %q, want high", s.ModelSelectors.CodexForm.Effort.Peek())
@@ -362,20 +362,20 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	mustClick(t, tt, "low")
 	checkPreset("")
 
-	// Capture light-theme ModelSelector-03 detail screenshot when MILA_EVIDENCE is set.
+	// Capture light-theme ModelPicker-03 detail screenshot when MILA_EVIDENCE is set.
 	sLight := New()
 	t.Cleanup(sLight.Close)
 	sLight.ComponentsOnly = true
 	sLight.Dark = false
 	lightTT := newGalleryTester(t, func() { sLight.View() }, 1280, 1200)
 	lightTT.SetLocale("zh-Hans")
-	sLight.RestoreBrowserLocation("#components/ModelSelector-03")
+	sLight.RestoreBrowserLocation("#components/ModelPicker-03")
 	lightTT.Frame()
 	if !lightTT.HasText("思考等级") {
-		t.Fatalf("expected ModelSelector-03 zh-Hans workbench to render localized 思考等级 heading")
+		t.Fatalf("expected ModelPicker-03 zh-Hans workbench to render localized 思考等级 heading")
 	}
 	if lightTT.HasText("modelSelectorFieldEffort") {
-		t.Fatalf("ModelSelector-03 leaked raw i18n key modelSelectorFieldEffort")
+		t.Fatalf("ModelPicker-03 leaked raw i18n key modelSelectorFieldEffort")
 	}
 	shot(t, lightTT, "model_selector_03_light_zh")
 
@@ -453,9 +453,9 @@ func TestModelSelectorFormsUseCompiledCanonicalCode(t *testing.T) {
 		code    string
 		section func() documentDetail
 	}{
-		{"ModelSelector-01", s.modelSelectorSessionSections},
-		{"ModelSelector-02", s.modelSelectorBasicSections},
-		{"ModelSelector-03", s.modelSelectorCodexSections},
+		{"ModelPicker-01", s.modelSelectorSessionSections},
+		{"ModelPicker-02", s.modelSelectorBasicSections},
+		{"ModelPicker-03", s.modelSelectorCodexSections},
 	} {
 		want := compiledExample(tc.code)
 		for _, lang := range []string{"zh-Hans", "en"} {
@@ -472,7 +472,7 @@ func TestModelSelectorBasicFeedbackLabelAndToggleStates(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ModelSelector-02")
+	s.RestoreBrowserLocation("#components/ModelPicker-02")
 	tt := newGalleryTester(t, s.View, 1280, 1200, reducedMotionTesterOptions)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -480,7 +480,7 @@ func TestModelSelectorBasicFeedbackLabelAndToggleStates(t *testing.T) {
 	// Feedback should match the human stop label shown in the header badge rather than raw internal IDs.
 	mustClick(t, tt, "Extra High")
 	if !tt.HasText("Current stop: Extra High · 4 stops.") {
-		t.Fatalf("ModelSelector-02 feedback did not use display label Extra High: %v", tt.Texts())
+		t.Fatalf("ModelPicker-02 feedback did not use display label Extra High: %v", tt.Texts())
 	}
 
 	// Demo toggle buttons must expose switch role and checked state when active.

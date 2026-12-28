@@ -124,10 +124,10 @@ func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 		s.locale = prevLocale
 	}
 	s.RadioCards.Forms[6].Disabled.Set(false)
-	s.RestoreBrowserLocation("#components/AppearanceCards-01")
+	s.RestoreBrowserLocation("#components/Appearance-01")
 	tt.Frame()
 	if s.RadioCards.Forms[6].ThemePicker.PreviewExpanded.Peek() || tt.HasText("检索") {
-		t.Fatal("AppearanceCards-01 live preview must start collapsed")
+		t.Fatal("Appearance-01 live preview must start collapsed")
 	}
 	mustClick(t, tt, "月之亮面")
 	if s.Dark || s.RadioCards.Forms[6].Mode != theme.AppearanceLight || s.RadioCards.Modules[6].Mode != theme.AppearanceLight {
@@ -161,7 +161,7 @@ func TestRadioCardsRenderEvidence(t *testing.T) {
 	}
 	for _, width := range []int{390, 1440} {
 		for _, dark := range []bool{false, true} {
-			for _, route := range []string{"RadioCards-04", "RadioCards-05", "RadioCards-06", "AppearanceCards-01"} {
+			for _, route := range []string{"RadioCards-04", "RadioCards-05", "RadioCards-06", "Appearance-01"} {
 				s := New()
 				s.ComponentsOnly = true
 				s.Dark = dark
@@ -219,7 +219,7 @@ func TestCopiedAppearance(t *testing.T) {
 	host := appearanceHost{Appearance: theme.NewAppearance(want), Options: ui.NewSignal(want), reject: true}
 	model := struct{ Picker appearance.ThemePickerState }{}
 	tt := ui.NewTester(func() {
-` + compiledExample("AppearanceCards-01") + `
+` + compiledExample("Appearance-01") + `
 	}, 680, 420)
 	defer tt.Close()
 	tt.SetLocale("en")

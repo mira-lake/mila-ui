@@ -11,7 +11,7 @@ import (
 
 func TestPixelButtonCatalogRegistration(t *testing.T) {
 	entry, ok := LookupCatalogPage(741)
-	if !ok || entry.Code != "Button-18" || entry.NavigationGroup != "操作与导航" || entry.NavigationModule != "按钮" || entry.Topic != "button" {
+	if !ok || entry.Code != "PixelButton-01" || entry.NavigationGroup != "操作与导航" || entry.NavigationModule != "按钮" || entry.Topic != "button" {
 		t.Fatalf("unexpected pixel button registration: %+v found=%v", entry, ok)
 	}
 	if got := browserModuleSlug("操作与导航/按钮"); got != "button" {
@@ -20,8 +20,8 @@ func TestPixelButtonCatalogRegistration(t *testing.T) {
 	s := New()
 	defer s.Close()
 	detail := entry.sections(s)
-	if detail.BuildCode != nil || detail.resolveCode() != compiledExample("Button-18") {
-		t.Fatalf("Button-18 code mismatch (dynamic=%v)", detail.BuildCode != nil)
+	if detail.BuildCode != nil || detail.resolveCode() != compiledExample("PixelButton-01") {
+		t.Fatalf("PixelButton-01 code mismatch (dynamic=%v)", detail.BuildCode != nil)
 	}
 }
 
@@ -105,7 +105,7 @@ func TestPixelButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	const route = "#components/Button-18"
+	const route = "#components/PixelButton-01"
 	s.RestoreBrowserLocation(route)
 	builds := 0
 	var now func() time.Time
@@ -136,7 +136,7 @@ func TestPixelButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 	before := builds
 	assertButtonStageIdle(t, tt, 30*time.Second)
 	if builds != before {
-		t.Fatalf("hidden Button-18 woke the gallery: %d extra builds", builds-before)
+		t.Fatalf("hidden PixelButton-01 woke the gallery: %d extra builds", builds-before)
 	}
 	s.RestoreBrowserLocation(route)
 	tt.Frame()
@@ -164,7 +164,7 @@ func TestPixelButtonGalleryPositionStableAcrossStatesAndWidths(t *testing.T) {
 			s.ComponentsOnly = true
 			s.locale = tc.locale
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
-			s.RestoreBrowserLocation("#components/Button-18")
+			s.RestoreBrowserLocation("#components/PixelButton-01")
 			tt := newGalleryTester(t, s.View, tc.width, 900)
 			tt.SetLocale(tc.locale)
 

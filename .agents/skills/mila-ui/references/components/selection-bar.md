@@ -18,7 +18,7 @@ Contextual bulk-action toolbar (`selectionbar.Bar`) that enters smoothly when ho
 - Import `github.com/mira-lake/mila-ui/ui/selectionbar`.
 - Primary call: `selectionbar.Bar(count, actions, o)` (`count` is `*ui.Signal[int]`, `actions` satisfies `ui.ListValue[selectionbar.Action]`) with `selectionbar.Options` and `selectionbar.Action`.
 - `selectionbar.Options` fields: `Total func() int`, `Noun prop.Text`, `NounPlural prop.Text`, `OnClear func()`, `Floating bool`, and `ReturnFocus *ui.Element`. Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
-- Forms: `SelectionToolbar-01` (embedded and bounded floating contextual bulk-action bar over a selectable table).
+- Forms: `SelectionBar-01` (embedded and bounded floating contextual bulk-action bar over a selectable table).
 
 ## State, Identity & Host Ownership
 

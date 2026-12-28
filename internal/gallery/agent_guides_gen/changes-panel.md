@@ -4,7 +4,7 @@ packages: ["x/changespanel"]
 
 # Changes Panel (`x/changespanel`)
 
-Experimental continuous multi-file diff review panel and standalone single-file diff tab view (`ThreadInfo-03`).
+Experimental continuous multi-file diff review panel and standalone single-file diff tab view (`ChangesPanel-01`).
 
 ## Use / Do Not Use
 
@@ -16,7 +16,7 @@ Experimental continuous multi-file diff review panel and standalone single-file 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/x/changespanel` (experimental `x/*` package, zero `x/*` dependencies).
-- `changespanel.Panel(state, data, o)` (`ThreadInfo-03`): `*ui.Signal[*Data]`, `State` (`IsViewed`, `SetViewed`, `ReviewedCount`, `IsExpanded`, `SetExpanded`, `ExpandAll`, `CollapseAll`, `Refresh`), `Prefs` (`ListMode`, `HideTests`, `DisableNoiseGrouping`, `IgnoreWhitespace`, `WrapLines`, `SplitMode`, `IndexClosed`, `IndexWidth`, `IndexPosition`, `SeparateNoiseFiles`, `EffectiveSplitMode`, `EffectiveIndexPosition`, `Clone`), `IndexPosition` (`IndexRight`, `IndexLeft`), `DiffSplitPreference` (`DiffSplitUnified`, `DiffSplitSideBySide`), `Data` (`RootPath`, `Scope`, `ScopeOptions`, `Files`, `Notes`, `AllowStaging`), `Scope` (`ScopeUncommitted`, `ScopeBranch`, `ScopeTurn`, `ScopeCommit`), `File`, `FileKind` (`FileModified`, `FileAdded`, `FileDeleted`, `FileRenamed`, `FileBinary`), `SelectionRef`, `ReviewNote`, `Options` (`Label` `prop.Text`, `Expanded` `prop.Bool`, `Prefs`, `OnPrefsChange`, `OnToggleExpand`, `OnScopeChange`, `OnSelectFile`, `OnViewedChange`, `OnStageFile`, `OnUnstageFile`, `OnRevertFile`, `OnOpenInWorkspace`, `OnOpenFileInTab`, `OnOpenExternal`, `OnAttachToChat`, `OnAddNote`, `OnSendNoteNow`, `OnDeleteNote`, `OnSendNotes`).
+- `changespanel.Panel(state, data, o)` (`ChangesPanel-01`): `*ui.Signal[*Data]`, `State` (`IsViewed`, `SetViewed`, `ReviewedCount`, `IsExpanded`, `SetExpanded`, `ExpandAll`, `CollapseAll`, `Refresh`), `Prefs` (`ListMode`, `HideTests`, `DisableNoiseGrouping`, `IgnoreWhitespace`, `WrapLines`, `SplitMode`, `IndexClosed`, `IndexWidth`, `IndexPosition`, `SeparateNoiseFiles`, `EffectiveSplitMode`, `EffectiveIndexPosition`, `Clone`), `IndexPosition` (`IndexRight`, `IndexLeft`), `DiffSplitPreference` (`DiffSplitUnified`, `DiffSplitSideBySide`), `Data` (`RootPath`, `Scope`, `ScopeOptions`, `Files`, `Notes`, `AllowStaging`), `Scope` (`ScopeUncommitted`, `ScopeBranch`, `ScopeTurn`, `ScopeCommit`), `File`, `FileKind` (`FileModified`, `FileAdded`, `FileDeleted`, `FileRenamed`, `FileBinary`), `SelectionRef`, `ReviewNote`, `Options` (`Label` `prop.Text`, `Expanded` `prop.Bool`, `Prefs`, `OnPrefsChange`, `OnToggleExpand`, `OnScopeChange`, `OnSelectFile`, `OnViewedChange`, `OnStageFile`, `OnUnstageFile`, `OnRevertFile`, `OnOpenInWorkspace`, `OnOpenFileInTab`, `OnOpenExternal`, `OnAttachToChat`, `OnAddNote`, `OnSendNoteNow`, `OnDeleteNote`, `OnSendNotes`).
 - `changespanel.DiffView(state, file, o)`: standalone diff tab taking `*ui.Signal[*File]`, `DiffViewState` (`Refresh`), `DiffViewOptions` (`ScopeKey`, `MissingPath` `prop.Text`, `SplitThreshold`).
 
 ## State, Identity & Host Ownership

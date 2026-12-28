@@ -39,61 +39,118 @@ func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 			t.Fatalf("%s position=%s, want %s", item.code, sidebarBadge(e), item.badge)
 		}
 		found := browserMatches(item.code, "")
-		if len(found) != 1 || found[0].Code != e.Code || sidebarBadge(found[0]) != item.badge {
+		if len(found) == 0 || found[0].Code != e.Code || sidebarBadge(found[0]) != item.badge {
 			t.Fatalf("filter renumbered %s", item.code)
+		}
+		scoped := browserMatches(item.code, navigationGroup(e))
+		if len(scoped) != 1 || scoped[0].Code != e.Code || sidebarBadge(scoped[0]) != item.badge {
+			t.Fatalf("group filter renumbered %s", item.code)
 		}
 	}
 }
 
 func catalogCodeSequenceProblems(entries []CatalogEntry) []string {
 	var problems []string
-	prefixModules := make(map[string]string)
-	prefixCounts := make(map[string]int)
+	prefixSpelling := make(map[string]string)
+	prefixNumbers := make(map[string][]int)
+	prefixModuleLast := make(map[[2]string]int)
 	for _, entry := range entries {
 		module := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
-		prefix, suffix, _ := strings.Cut(entry.Code, "-")
-		prefix = strings.ToLower(prefix)
-		// Settings-03 keeps its permanent historical catalog code while living in
-		// 外观设置 alongside AppearanceCards-01 (both backed by ui/appearance).
-		allowedSplit := entry.Code == "Settings-03" && module == browserModuleKey("布局、浮层与设置", "外观设置")
-		if !allowedSplit {
-			if owner, ok := prefixModules[prefix]; ok && owner != module {
-				problems = append(problems, fmt.Sprintf("code prefix %q spans modules %q and %q", prefix, owner, module))
-			} else {
-				prefixModules[prefix] = module
-			}
+		prefix, suffix, ok := strings.Cut(entry.Code, "-")
+		if !ok || prefix == "" {
+			problems = append(problems, fmt.Sprintf("%q in %q is missing a family prefix", entry.Code, module))
+			continue
 		}
-		prefixCounts[prefix]++
+		key := strings.ToLower(prefix)
+		if prev, exists := prefixSpelling[key]; exists && prev != prefix {
+			problems = append(problems, fmt.Sprintf("code prefix spelling mismatch: %q vs %q", prev, prefix))
+		} else {
+			prefixSpelling[key] = prefix
+		}
 		number, err := strconv.Atoi(suffix)
-		if want := prefixCounts[prefix]; err != nil || number != want {
-			problems = append(problems, fmt.Sprintf("%s in %q has suffix %q, want %02d in display order", entry.Code, module, suffix, want))
+		if err != nil || number < 1 {
+			problems = append(problems, fmt.Sprintf("%s in %q has invalid numeric suffix %q", entry.Code, module, suffix))
+			continue
+		}
+		prefixNumbers[key] = append(prefixNumbers[key], number)
+		modKey := [2]string{key, module}
+		if last := prefixModuleLast[modKey]; last > 0 && number <= last {
+			problems = append(problems, fmt.Sprintf("%s in %q is out of order after %02d", entry.Code, module, last))
+		}
+		prefixModuleLast[modKey] = number
+	}
+	for key, nums := range prefixNumbers {
+		slices.Sort(nums)
+		for i, n := range nums {
+			if want := i + 1; n != want {
+				problems = append(problems, fmt.Sprintf("code prefix %q has suffix %02d at sorted position %d, want %02d", prefixSpelling[key], n, i+1, want))
+				break
+			}
 		}
 	}
 	return problems
 }
 
-const expectedCatalogForms = 556
+const (
+	expectedCatalogForms    = 556
+	expectedCatalogFamilies = 139
+)
 
 func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 	entries := Catalog()
 	if got := len(entries); got != expectedCatalogForms {
 		t.Fatalf("active forms = %d, want %d", got, expectedCatalogForms)
 	}
+	families := make(map[string]bool)
+	for _, e := range entries {
+		prefix, _, _ := strings.Cut(e.Code, "-")
+		families[prefix] = true
+	}
+	if got := len(families); got != expectedCatalogFamilies {
+		t.Fatalf("active code families = %d, want %d", got, expectedCatalogFamilies)
+	}
 	sortNavigationEntries(entries)
 	for _, problem := range catalogCodeSequenceProblems(entries) {
 		t.Error(problem)
 	}
 
-	t.Run("rejects-other-settings-split", func(t *testing.T) {
-		synthetic := []CatalogEntry{
-			{Code: "Settings-01", NavigationGroup: "布局、浮层与设置", NavigationModule: "基础设置项"},
-			{Code: "Settings-02", NavigationGroup: "布局、浮层与设置", NavigationModule: "基础设置项"},
-			{Code: "Settings-03", NavigationGroup: "布局、浮层与设置", NavigationModule: "外观设置"},
-			{Code: "Settings-04", NavigationGroup: "布局、浮层与设置", NavigationModule: "外观设置"},
-		}
-		problems := catalogCodeSequenceProblems(synthetic)
-		if len(problems) != 1 || !strings.Contains(problems[0], `code prefix "settings" spans modules`) {
-			t.Fatalf("expected hypothetical Settings-04 split to be flagged, got %v", problems)
+	t.Run("rejects-gaps-and-duplicates", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			entries []CatalogEntry
+			want    string
+		}{
+			{
+				name: "gap",
+				entries: []CatalogEntry{
+					{Code: "Button-01", NavigationGroup: "操作与导航", NavigationModule: "按钮"},
+					{Code: "Button-03", NavigationGroup: "操作与导航", NavigationModule: "按钮"},
+				},
+				want: "want 02",
+			},
+			{
+				name: "duplicate",
+				entries: []CatalogEntry{
+					{Code: "Button-01", NavigationGroup: "操作与导航", NavigationModule: "按钮"},
+					{Code: "Button-01", NavigationGroup: "操作与导航", NavigationModule: "按钮"},
+				},
+				want: "out of order",
+			},
+			{
+				name: "out-of-order-in-module",
+				entries: []CatalogEntry{
+					{Code: "Button-02", NavigationGroup: "操作与导航", NavigationModule: "按钮"},
+					{Code: "Button-01", NavigationGroup: "操作与导航", NavigationModule: "按钮"},
+				},
+				want: "out of order",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				problems := catalogCodeSequenceProblems(tc.entries)
+				if len(problems) == 0 || !strings.Contains(strings.Join(problems, "\n"), tc.want) {
+					t.Fatalf("problems = %v, want substring %q", problems, tc.want)
+				}
+			})
 		}
 	})
 }
@@ -180,7 +237,7 @@ func TestCatalogTaxonomyGuardrails(t *testing.T) {
 	for _, e := range aiAliasMatches {
 		aiCodes[e.Code] = true
 	}
-	for _, wantCode := range []string{"Composer-01", "SessionStatus-01", "QuotaPool-01"} {
+	for _, wantCode := range []string{"Composer-01", "Session-01", "QuotaPool-01"} {
 		if !aiCodes[wantCode] {
 			t.Errorf("legacy filter alias AI组件 missed representative form %s", wantCode)
 		}

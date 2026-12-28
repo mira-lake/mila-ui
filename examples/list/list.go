@@ -143,7 +143,7 @@ func List03(model *Model) {
 
 // Timeline01 demonstrates a compact timeline rail with timestamps and per-row pin actions.
 //
-//mila:example Timeline-01
+//mila:example List-04
 func Timeline01(model *Model) {
 	// Retain model.List (list.State) and initialize model.Selected, model.Activated,
 	// model.Pinned, and model.Expanded on the owning model.

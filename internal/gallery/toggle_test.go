@@ -340,7 +340,7 @@ func TestSettingSwitchFirstRowStaysAnchoredAcrossFeedbackStates(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
-			s.RestoreBrowserLocation("#components/SettingSwitch-01")
+			s.RestoreBrowserLocation("#components/AutoSaveSwitch-01")
 			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
 			tt.Frame()
@@ -348,7 +348,7 @@ func TestSettingSwitchFirstRowStaysAnchoredAcrossFeedbackStates(t *testing.T) {
 			label := galleryText(tc.locale, "switchNotifications")
 			initial, ok := tt.AccessByRole(ui.RoleSwitch, label)
 			if !ok {
-				t.Fatalf("%v/%s: missing SettingSwitch-01 switch", tc.mode, tc.locale)
+				t.Fatalf("%v/%s: missing AutoSaveSwitch-01 switch", tc.mode, tc.locale)
 			}
 			assertAnchored := func(phase string, node ui.AccessInfo, want status.SaveState) {
 				t.Helper()
@@ -356,11 +356,11 @@ func TestSettingSwitchFirstRowStaysAnchoredAcrossFeedbackStates(t *testing.T) {
 					t.Fatalf("%s: save state %v, want %v with a visible switch", phase, state, want)
 				}
 				if delta := node.Bounds.Y - initial.Bounds.Y; delta < -0.5 || delta > 0.5 {
-					t.Fatalf("%v/%s SettingSwitch-01 %s shifted Y from %.1f to %.1f (delta %.1f)",
+					t.Fatalf("%v/%s AutoSaveSwitch-01 %s shifted Y from %.1f to %.1f (delta %.1f)",
 						tc.mode, tc.locale, phase, initial.Bounds.Y, node.Bounds.Y, delta)
 				}
 				if delta := node.Bounds.Center().Y - initial.Bounds.Center().Y; delta < -0.5 || delta > 0.5 {
-					t.Fatalf("%v/%s SettingSwitch-01 %s shifted center Y from %.1f to %.1f (delta %.1f)",
+					t.Fatalf("%v/%s AutoSaveSwitch-01 %s shifted center Y from %.1f to %.1f (delta %.1f)",
 						tc.mode, tc.locale, phase, initial.Bounds.Center().Y, node.Bounds.Center().Y, delta)
 				}
 			}
@@ -433,7 +433,7 @@ func TestSettingSwitchFirstRowStaysAnchoredAcrossFeedbackStates(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
-			s.RestoreBrowserLocation("#components/SettingSwitch-03")
+			s.RestoreBrowserLocation("#components/SwitchRow-02")
 			tt := newGalleryTester(t, s.View, tc.width, tc.height, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
 			tt.Frame()
@@ -441,7 +441,7 @@ func TestSettingSwitchFirstRowStaysAnchoredAcrossFeedbackStates(t *testing.T) {
 			label := galleryText(tc.locale, "switchRequired")
 			initial, ok := tt.AccessByRole(ui.RoleSwitch, label)
 			if !ok || !initial.Invalid {
-				t.Fatalf("%v/%s: expected initial invalid SettingSwitch-03: ok=%v node=%+v", tc.mode, tc.locale, ok, initial)
+				t.Fatalf("%v/%s: expected initial invalid SwitchRow-02: ok=%v node=%+v", tc.mode, tc.locale, ok, initial)
 			}
 			errRect, okErr := tt.Find(galleryText(tc.locale, "switchRequiredError"))
 			if !okErr || errRect.Y <= initial.Bounds.Y {
@@ -453,10 +453,10 @@ func TestSettingSwitchFirstRowStaysAnchoredAcrossFeedbackStates(t *testing.T) {
 			tt.ClickAt(clickPt)
 			accepted, ok := tt.AccessByRole(ui.RoleSwitch, label)
 			if !ok || accepted.Invalid || !accepted.Checked {
-				t.Fatalf("%v/%s: expected accepted SettingSwitch-03: ok=%v node=%+v", tc.mode, tc.locale, ok, accepted)
+				t.Fatalf("%v/%s: expected accepted SwitchRow-02: ok=%v node=%+v", tc.mode, tc.locale, ok, accepted)
 			}
 			if delta := accepted.Bounds.Y - initial.Bounds.Y; delta < -0.5 || delta > 0.5 {
-				t.Fatalf("%v/%s: SettingSwitch-03 shifted Y on clearing error from %.1f to %.1f (delta %.1f)",
+				t.Fatalf("%v/%s: SwitchRow-02 shifted Y on clearing error from %.1f to %.1f (delta %.1f)",
 					tc.mode, tc.locale, initial.Bounds.Y, accepted.Bounds.Y, delta)
 			}
 
@@ -466,7 +466,7 @@ func TestSettingSwitchFirstRowStaysAnchoredAcrossFeedbackStates(t *testing.T) {
 				t.Fatalf("%v/%s: second click at same coordinates did not restore error: ok=%v node=%+v", tc.mode, tc.locale, ok, reopened)
 			}
 			if delta := reopened.Bounds.Y - initial.Bounds.Y; delta < -0.5 || delta > 0.5 {
-				t.Fatalf("%v/%s: SettingSwitch-03 shifted Y on restoring error from %.1f to %.1f (delta %.1f)",
+				t.Fatalf("%v/%s: SwitchRow-02 shifted Y on restoring error from %.1f to %.1f (delta %.1f)",
 					tc.mode, tc.locale, initial.Bounds.Y, reopened.Bounds.Y, delta)
 			}
 
@@ -483,7 +483,7 @@ func TestSettingSwitchSimulationTargets(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
-			s.RestoreBrowserLocation("#components/SettingSwitch-01")
+			s.RestoreBrowserLocation("#components/AutoSaveSwitch-01")
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale("en")
 			d := &s.Switches.Forms[7]
@@ -568,7 +568,7 @@ func TestSettingSwitchRetryAfterLocaleChange(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/SettingSwitch-01")
+	s.RestoreBrowserLocation("#components/AutoSaveSwitch-01")
 	tt := newGalleryTester(t, s.View, 1100, 850)
 	tt.SetLocale("en")
 	mustClick(t, tt, galleryText("en", "switchSimulateFailure"))

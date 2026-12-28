@@ -10,17 +10,17 @@ import (
 )
 
 func TestTextMotionGalleryFormAndIsolation(t *testing.T) {
-	e, ok := LookupCatalogCode("TextMotion-01")
+	e, ok := LookupCatalogCode("Motion-01")
 	if !ok || e.Legacy || e.Index != textMotionPage || e.NavigationGroup != "视觉与动效" || e.NavigationModule != "文本动效" ||
 		e.Topic != "text-motion" || e.sections == nil {
-		t.Fatalf("unexpected TextMotion-01 catalog metadata: %+v ok=%v", e, ok)
+		t.Fatalf("unexpected Motion-01 catalog metadata: %+v ok=%v", e, ok)
 	}
 
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.locale = "en"
-	s.RestoreBrowserLocation("#components/TextMotion-01")
+	s.RestoreBrowserLocation("#components/Motion-01")
 	tt := newGalleryTester(t, s.View, 1280, 1600)
 	tt.SetLocale("en")
 
@@ -57,21 +57,21 @@ func TestTextMotionGalleryFormAndIsolation(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	if tt.FrameRequested() || tt.Timers() != 0 {
-		t.Fatal("TextMotion-01 detail kept scheduling frames under Reduce motion")
+		t.Fatal("Motion-01 detail kept scheduling frames under Reduce motion")
 	}
 	mustClick(t, tt, "Replay")
 	mustClick(t, tt, "Next state")
 	mustClick(t, tt, "+10")
 	tt.Frame()
 	if tt.FrameRequested() || tt.Timers() != 0 {
-		t.Fatal("TextMotion-01 scheduled motion frames while Reduce motion was active")
+		t.Fatal("Motion-01 scheduled motion frames while Reduce motion was active")
 	}
 
 	// Verify static compiled source stays invariant across live settings.
 	detail := s.textMotionSections()
 	src := detail.resolveCode()
-	if detail.BuildCode != nil || src != compiledExample("TextMotion-01") {
-		t.Fatalf("TextMotion-01 code mismatch (dynamic=%v)", detail.BuildCode != nil)
+	if detail.BuildCode != nil || src != compiledExample("Motion-01") {
+		t.Fatalf("Motion-01 code mismatch (dynamic=%v)", detail.BuildCode != nil)
 	}
 	for _, want := range []string{"motion.BlurOutUp", "motion.TextShimmer", "motion.TextSwap", "motion.NumericText"} {
 		if !strings.Contains(src, want) {
@@ -94,7 +94,7 @@ func TestTextMotionGalleryNarrowAndBilingual(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.locale = tc.locale
-			s.RestoreBrowserLocation("#components/TextMotion-01")
+			s.RestoreBrowserLocation("#components/Motion-01")
 			tt := newGalleryTester(t, s.View, float32(tc.width), 1600)
 			tt.SetLocale(tc.locale)
 			if !tt.HasText("BlurOutUp") || !tt.HasText("TextShimmer") || !tt.HasText("TextSwap") || !tt.HasText("NumericText") {
@@ -105,7 +105,7 @@ func TestTextMotionGalleryNarrowAndBilingual(t *testing.T) {
 			tt.Frame()
 			tt.Advance(time.Second)
 			if tt.FrameRequested() || tt.Timers() != 0 {
-				t.Fatalf("%s: hidden TextMotion-01 detail kept scheduling frames on overview", tc.name)
+				t.Fatalf("%s: hidden Motion-01 detail kept scheduling frames on overview", tc.name)
 			}
 		})
 	}
@@ -119,7 +119,7 @@ func TestTextMotionSwapCopyAndDistinctElapsed(t *testing.T) {
 			s.ComponentsOnly = true
 			s.locale = locale
 			s.TextMotions.ensure().Forms[0].Reduced.Set(true)
-			s.RestoreBrowserLocation("#components/TextMotion-01")
+			s.RestoreBrowserLocation("#components/Motion-01")
 			tt := newGalleryTester(t, s.View, 1280, 1600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(locale)
 			tt.Frame()
@@ -276,7 +276,7 @@ func TestCopiedNumericMotion(t *testing.T) {
 	}
 	tt := ui.NewTester(func() {
 		ui.Column().Children(func() {
-`+compiledExample("TextMotion-01")+`
+`+compiledExample("Motion-01")+`
 		})
 	}, 760, 400)
 	defer tt.Close()

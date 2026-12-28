@@ -3,6 +3,8 @@ package main
 import (
 	"slices"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/catalogref"
 )
 
 func TestSearchLaterColumns(t *testing.T) {
@@ -94,11 +96,11 @@ func TestSearchCompoundAndCapabilityRanking(t *testing.T) {
 	catalog := sharedCheckoutCatalog(t)
 	for _, tc := range []struct{ query, code string }{
 		{"展开明细", "Table-04"}, {"金额对比", "CapacityBar-03"}, {"时间刻线", "CapacityBar-02"},
-		{"已用和剩余", "ReadingRow-06"}, {"表格排序展开", "Table-04"}, {"复制按钮划勾", "Button-13"},
+		{"已用和剩余", "ReadingRow-06"}, {"表格排序展开", "Table-04"}, {"复制按钮划勾", "Button-10"},
 		{"明细与展开", "Table-04"}, {"表格可展开明细", "Table-04"}, {"剩余和已用", "ReadingRow-06"},
 		{"FitContent", "Table-04"}, {"Compact duration", "Timer-04"}, {"TextIncludesValue", "ReadingRow-06"},
 		{"Comparison ui/meter", "CapacityBar-03"}, {"category inspection", "UsageMeter-01"},
-		{"ContextWindow x/contextmeter", "Context-03"},
+		{"ContextWindow x/contextmeter", "ContextMeter-03"},
 	} {
 		hits := catalog.search(searchArguments{Query: tc.query, Limit: 1})
 		if len(hits) == 0 || hits[0].Code != tc.code {
@@ -167,16 +169,21 @@ func TestSearchWholePhraseOutranksCompound(t *testing.T) {
 }
 
 func TestSearchExampleIdentifiers(t *testing.T) {
-	packages := publicPackages{byPath: map[string]publicPackage{"ui/sample": {doc: "Sample", symbols: map[string]string{"layout": "Layout"}}}}
+	families := catalogref.NewFamilyPackageIndex()
+	families.AddPackage("ui/sample", "sample")
+	packages := publicPackages{
+		byPath:   map[string]publicPackage{"ui/sample": {name: "sample", doc: "Sample", symbols: map[string]string{"layout": "Layout"}}},
+		families: families,
+	}
 	var forms []form
 	for i, code := range []string{`other.TextLayout() // Layout`, `print("Layout")`, `sample.Options{Layout: true}`} {
-		f := form{Code: []string{"Long", "Text", "Exact"}[i], Topic: "sample"}
+		f := form{Code: []string{"Sample-01", "Sample-02", "Sample-03"}[i], Topic: "sample"}
 		f.readUsage(nil, nil, packages, galleryExamples{forms: map[string][]string{f.Code: {code}}})
 		forms = append(forms, f)
 	}
 	c := componentCatalog{modules: []catalogModule{{forms: forms}}, packages: packages}
 	hits := c.search(searchArguments{Query: "layout", Limit: 3})
-	if len(hits) != 3 || hits[0].Code != "Exact" {
+	if len(hits) != 3 || hits[0].Code != "Sample-03" {
 		t.Errorf("wrong symbol ranking: %v", hits)
 	}
 }

@@ -246,7 +246,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 	d.init()
 	var code string
 	if !s.Browser.ModuleStageOnly {
-		code = compiledExample("ProjectNavigation-02")
+		code = compiledExample("Session-03")
 	}
 	return documentDetail{
 		Stages: []documentStage{

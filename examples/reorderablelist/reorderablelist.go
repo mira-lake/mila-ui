@@ -49,7 +49,7 @@ type VisibilityModel struct {
 
 // ReorderableList01 demonstrates a numbered priority reorderable list backed by host-owned items.
 //
-//mila:example ReorderableList-01
+//mila:example ReorderList-01
 func ReorderableList01(model *PriorityModel) {
 	// Retain model.List (reorderlist.State) and initialize model.Items with
 	// ui.NewSignalFunc([]reorderlist.Item{...}, nil) on the owning model.
@@ -63,7 +63,7 @@ func ReorderableList01(model *PriorityModel) {
 
 // ReorderableList02 demonstrates an actionable reorderable list with inline switches, badges, and row removal.
 //
-//mila:example ReorderableList-02
+//mila:example ReorderList-02
 func ReorderableList02(model *CommandModel) {
 	// Retain model.List (reorderlist.State) and model.Entries (*ui.Signal[[]CommandEntry])
 	// on the owning model with stable command IDs.
@@ -111,7 +111,7 @@ func ReorderableList02(model *CommandModel) {
 
 // ReorderableList03 demonstrates a compact single-line reorderable list without ordinal badges.
 //
-//mila:example ReorderableList-03
+//mila:example ReorderList-03
 func ReorderableList03(model *PriorityModel) {
 	// Retain model.List (reorderlist.State) and model.Items (*ui.Signal[[]reorderlist.Item]) on the owning model.
 	reorderlist.List(&model.List, model.Items, reorderlist.Options{
@@ -127,7 +127,7 @@ func ReorderableList03(model *PriorityModel) {
 
 // ReorderableList04 demonstrates collapsible vertical groups with cross-group drag and keyboard moves.
 //
-//mila:example ReorderableList-04
+//mila:example ReorderList-04
 func ReorderableList04(model *GroupsModel) {
 	// Retain model.List (reorderlist.State) and model.Groups (*ui.Signal[[]reorderlist.Group])
 	// on the owning model. Item IDs must be unique across all groups.
@@ -154,7 +154,7 @@ func ReorderableList04(model *GroupsModel) {
 
 // ReorderableList05 demonstrates visible/hidden groups synchronized with per-row visibility switches.
 //
-//mila:example ReorderableList-05
+//mila:example ReorderList-05
 func ReorderableList05(model *VisibilityModel) {
 	// Retain model.List (reorderlist.State), model.Groups (*ui.Signal[[]reorderlist.Group])
 	// with group IDs "visible" and "hidden", model.Visible (map[string]*ui.Signal[bool]),
@@ -216,7 +216,7 @@ func ReorderableList05(model *VisibilityModel) {
 // ReorderableList06 limits dragging to the grip and title. The body and
 // trailing actions remain independent.
 //
-//mila:example ReorderableList-06
+//mila:example ReorderList-06
 func ReorderableList06(model *PriorityModel) {
 	reorderlist.List(&model.List, model.Items, reorderlist.Options{
 		DragHandle: reorderlist.HandleHeader,
@@ -229,7 +229,7 @@ func ReorderableList06(model *PriorityModel) {
 
 // ReorderableGrid01 retains selection while the host changes tile order.
 //
-//mila:example ReorderableGrid-01
+//mila:example ReorderList-07
 func ReorderableGrid01(tiles *ui.Signal[[]reorderlist.GridItem], selected *ui.Signal[string], open func(string)) {
 	reorderlist.Grid(tiles, reorderlist.GridOptions{
 		Label: prop.Str("Balances"), SelectedID: selected, OnActivate: open,

@@ -120,7 +120,7 @@ func (s *State) sessionStatusDetail() documentDetail {
 	d.init()
 	var code string
 	if !s.Browser.ModuleStageOnly {
-		code = compiledExample("SessionStatus-01")
+		code = compiledExample("Session-01")
 	}
 	return documentDetail{
 		Stages: []documentStage{

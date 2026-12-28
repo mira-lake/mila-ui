@@ -14,7 +14,7 @@ func TestTaskChecklistExamplesSmoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 
-	t.Run("TaskChecklist-01", func(t *testing.T) {
+	t.Run("Checklist-01", func(t *testing.T) {
 		inspected := ""
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -34,7 +34,7 @@ func TestTaskChecklistExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("TaskChecklist-02", func(t *testing.T) {
+	t.Run("Checklist-02", func(t *testing.T) {
 		var model taskchecklistexamples.PlanModel
 		inspected := ""
 		tt := ui.NewTester(func() {

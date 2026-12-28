@@ -150,7 +150,7 @@ func (s *State) todoSections() documentDetail {
 			Preview:  d.preview,
 			Settings: d.settings,
 		}},
-		Code: compiledExample("TodoList-01"),
+		Code: compiledExample("Todo-01"),
 	}
 }
 

@@ -4,6 +4,72 @@ package gallery
 
 func compiledGalleryExamplePart07(code string) (string, string, bool) {
 	switch code {
+	case "FileTree-04":
+		return `// Mark unloaded directories with Loaded: false (or Partial: true).
+// Publish host replies via state.Apply(token, nodes, errorText) on Window.Update.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+	Read:        cb.Read, // resolves via state.Apply(token, nodes, errorText)
+}).Key("lazy-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-05":
+		return `// Retain state (*filetree.State); reveal any target path via state.Reveal(item).
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      true,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("searchable-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-06":
+		return `// Populate Status, StatusLabel, StatusTone, ContainsChanges, Ignored, ReadOnly,
+// and LinkTarget on filetree.FileNode entries; toggle visibility via state.SetHideIgnored
+// and state.SetHideDotFiles.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("status-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-07":
+		return `// Handle OnAction on the host and acknowledge completion or rejection via
+// state.ResolveAction(request, errorText).
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    true,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+	OnAction:    cb.OnAction, // resolves via state.ResolveAction(request, errText)
+}).Key("editable-files")`, "examples/filetree/advanced.go", true
 	case "FileTree-08":
 		return `// Outside View: call state.SetCompact(true) so single-child directory chains
 // (such as src/components/tree) render as one compact path row.
@@ -162,6 +228,90 @@ filter.Editor(&model.State, model.Conditions, fields, filter.Options{
 	MenuStyle: filter.CascadingMenu,
 	OnChange:  model.Conditions.Set,
 })`, "examples/filter/filter.go", true
+	case "FloatInput-01":
+		return `// Basic floating label
+floatinput.Input(model.Email, floatinput.Options{
+	Label:       prop.Str("Work email"),
+	Placeholder: prop.Str("name@example.com"),
+	Help:        prop.Str("Used for build receipts and account alerts."),
+})
+
+// Notch alignment and contained style
+// Default floatinput.Notch keeps the 36 DIP height of Input and Button with zero sibling shift.
+ui.Row().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
+	ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+		floatinput.Input(model.Alias, floatinput.Options{
+			Label:       prop.Str("Service alias"),
+			Placeholder: prop.Str("api-gateway"),
+		})
+	})
+	ui.Box().Style(style.Width(132)).Children(func() {
+		input.Input(model.Host, input.Options{
+			Label:       prop.Str("Peer host"),
+			Placeholder: prop.Str("127.0.0.1"),
+		})
+	})
+	button.Button("Toggle value", button.Options{}).OnClick(func() {
+		if model.Alias.Peek() == "" {
+			model.Alias.Set("api-gateway")
+		} else {
+			model.Alias.Set("")
+		}
+	})
+})
+
+// floatinput.Inside keeps the raised label inside a 52 DIP frame with zero vertical overhang.
+floatinput.Input(model.Note, floatinput.Options{
+	Label:       prop.Str("Service name"),
+	Placeholder: prop.Str("mobile-checkout"),
+	Style:       floatinput.Inside,
+})
+
+// Leading icon and preset value
+floatinput.Input(model.Query, floatinput.Options{
+	Label:       prop.Str("Filter workspaces"),
+	Placeholder: prop.Str("Search by repository, branch, or path"),
+	Icon:        icons.Search,
+})
+
+// Mounted with an existing value: label starts elevated immediately.
+floatinput.Input(model.Recipient, floatinput.Options{
+	Label:       prop.Str("Notification recipient"),
+	Placeholder: prop.Str("team@example.com"),
+	Icon:        icons.Mail,
+})
+
+// Password masking
+floatinput.Input(model.Passphrase, floatinput.Options{
+	Label:       prop.Str("Access passphrase"),
+	Placeholder: prop.Str("Enter a local test passphrase"),
+	Help:        prop.Str("Local UI demonstration only; never stored or transmitted."),
+	Icon:        icons.Lock,
+	Password:    true,
+	Reveal:      model.Reveal,
+})
+
+// Error, read-only, disabled, and long-label states
+floatinput.Input(model.Webhook, floatinput.Options{
+	Label: prop.Str("Webhook URL"),
+	Error: prop.Str("Use an HTTPS URL."),
+})
+
+floatinput.Input(model.Region, floatinput.Options{
+	Label:    prop.Str("Runtime region"),
+	Help:     prop.Str("Read-only text remains focusable, selectable, and copyable."),
+	ReadOnly: prop.True,
+})
+
+floatinput.Input(model.Archive, floatinput.Options{
+	Label: prop.Str("Archive identifier"),
+}).Disabled(true)
+
+floatinput.Input(model.Identifier, floatinput.Options{
+	Label:       prop.Str("Organization workspace deployment environment identifier with a deliberately long floating label"),
+	Placeholder: prop.Str("prod-us-west"),
+	Icon:        icons.Globe,
+})`, "examples/input/advanced.go", true
 	case "FloatingPanel-01":
 		return `// Keep model.Source as a *ui.Signal[floatingpanel.Source], advance Revision on edits,
 // and call model.Rename.Dismiss() to close the panel and return focus.
@@ -302,6 +452,31 @@ floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
 		return "options := helptip.Options{\n\tVariant:   helptip.VariantHelp,\n\tPlacement: helptip.PlacementBelowEnd,\n\tKeepFocus: true,\n\tTitle:     prop.Str(\"Navigation & Shortcuts\"),\n\tMarkdown:  prop.Str(\"Filter live or drill straight in. **Left and Right arrows** stay with the text cursor.\"),\n\tSections: []helptip.Section{\n\t\t{\n\t\t\tHeading: \"Navigation\",\n\t\t\tShortcuts: []helptip.ShortcutItem{\n\t\t\t\t{Label: \"Move selection\", Keys: []string{\"↑\", \"↓\"}},\n\t\t\t\t{Label: \"Open folder\", Keys: []string{\"Tab\", \"/\"}},\n\t\t\t\t{Label: \"Go to parent\", Keys: []string{\"⌫\"}},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tHeading: \"Selection & Tips\",\n\t\t\tShortcuts: []helptip.ShortcutItem{\n\t\t\t\t{Label: \"Confirm target\", Keys: []string{\"↵\"}},\n\t\t\t\t{Label: \"Reveal dotfiles\", Note: \"Type leading `.`\"},\n\t\t\t\t{Label: \"Close / Cancel\", Keys: []string{\"Esc\"}},\n\t\t\t},\n\t\t},\n\t},\n}\nhelptip.HelpTip(options)\nhelptip.RenderContent(options)", "examples/helptip/helptip.go", true
 	case "HelpTip-03":
 		return "helptip.HelpTip(helptip.Options{\n\tVariant:  helptip.VariantInfo,\n\tTitle:    prop.Str(\"Directory Sync Status\"),\n\tMarkdown: prop.Str(\"Entries reflect the latest confirmed snapshot from the host.\"),\n\tSections: []helptip.Section{\n\t\t{Heading: \"Status Legend\", Body: renderStatusLegend},\n\t\t{Heading: \"Concurrency Notes\", Markdown: \"- Older `RequestID` replies are discarded automatically\"},\n\t},\n})", "examples/helptip/helptip.go", true
+	case "HoldButton-01":
+		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
+holdbutton.Button(confirmed, "Hold to archive", holdbutton.Options{
+	Style:          button.Style{Variant: button.Neutral},
+	Icon:           icons.Archive,
+	ConfirmedLabel: prop.Str("Archive confirmed"),
+	OnConfirm:      requestArchive, // Send an intent; the host owns the actual result.
+})`, "examples/button/confirm.go", true
+	case "HoldButton-02":
+		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
+holdbutton.Button(confirmed, "Hold to delete", holdbutton.Options{
+	Style:          button.Style{Variant: button.Danger},
+	Icon:           icons.Trash2,
+	ConfirmedLabel: prop.Str("Deletion confirmed"),
+	OnConfirm:      requestDelete, // Send an intent; the host owns the actual result.
+})`, "examples/button/confirm.go", true
+	case "HoldButton-03":
+		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
+holdbutton.Button(confirmed, "Hold to revoke access", holdbutton.Options{
+	Style:          button.Style{Variant: button.Primary},
+	Icon:           icons.ShieldOff,
+	Duration:       1000 * time.Millisecond,
+	ConfirmedLabel: prop.Str("Revocation confirmed"),
+	OnConfirm:      requestRevoke, // Send an intent; the host owns the actual result.
+})`, "examples/button/confirm.go", true
 	case "HoverCard-01":
 		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Dismiss() to close active previews.
 chip := button.Button("internal/http/router.go", button.Options{})
@@ -377,6 +552,30 @@ iconpicker.Picker(model.Icon, &model.Picker, iconpicker.Options{
 	Catalog:   func() *iconpicker.Catalog { return model.Catalog },
 	Clearable: true,
 })`, "examples/iconpicker/iconpicker.go", true
+	case "Icons-01":
+		return `// open and playing are *ui.Signal[bool] values retained by the host.
+icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
+	Size: 24,
+})
+
+// Composed inside a host button that owns focus, actions, and accessible labels.
+button.Button("Toggle playback", button.Options{
+	Style: button.Style{Variant: button.Primary, Size: button.Medium},
+	Content: func() {
+		icons.Morph(icons.MorphPlay, playing, icons.MorphOptions{
+			Size:  theme.IconDefault,
+			Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.OnPrimary }),
+		})
+		ui.Text(func() string {
+			if playing.Get() {
+				return "Stop"
+			}
+			return "Play"
+		}).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500))
+	},
+}).Role(ui.RoleToggleButton).Checked(playing).OnClick(func() {
+	playing.Set(!playing.Peek())
+})`, "examples/motion/motion.go", true
 	case "ImageViewer-01":
 		return `// Retain model.Viewer (imageviewer.State) on the window model and call Dismiss() to close the lightbox.
 item := imageviewer.Item{
@@ -419,6 +618,130 @@ imageviewer.Thumbnail(&model.Viewer, item, imageviewer.ThumbnailOptions{
 imageviewer.Viewer(&model.Viewer, imageviewer.Options{
 	HideCaption: false,
 })`, "examples/imageviewer/imageviewer.go", true
+	case "InlineEdit-01":
+		return `// Retain model.Edit (inlineedit.State) and model.Document (*ui.Signal[string]) outside View.
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  false,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})
+// Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
+// Publish model.Edit.Preview / Resolve / Fail on the original window via Window.Update.`, "examples/inlineedit/inlineedit.go", true
+	case "InlineEdit-02":
+		return `// Retain model.Edit and model.Document outside View; seed once on host setup.
+if !model.Initialized {
+	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
+		model.Edit.SetInstruction(instruction)
+	}
+	model.Initialized = true
+}
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  true,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})
+// Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
+// Publish model.Edit.Preview / Resolve / Fail on the original window via Window.Update.`, "examples/inlineedit/inlineedit.go", true
+	case "InlineEdit-03":
+		return `// Retain model.Edit and model.Document outside View; start the request on host setup.
+if !model.Initialized {
+	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
+		model.Edit.SetInstruction(instruction)
+		if request, err := model.Edit.Begin(); err == nil {
+			requestRewrite(request)
+		}
+	}
+	model.Initialized = true
+}
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  false,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})
+// Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
+// Publish model.Edit.Preview / Resolve / Fail on the original window via Window.Update.`, "examples/inlineedit/inlineedit.go", true
+	case "InlineEdit-04":
+		return `// Retain model.Edit and model.Document outside View; prepare comparison outside View.
+if !model.Initialized {
+	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
+		model.Edit.SetInstruction(instruction)
+		if request, err := model.Edit.Begin(); err == nil {
+			if comparison, err := textdiff.Compare(request.Text, completedText, textdiff.Words); err == nil {
+				_ = model.Edit.Resolve(request, comparison)
+			}
+		}
+	}
+	model.Initialized = true
+}
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  false,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})`, "examples/inlineedit/inlineedit.go", true
+	case "InlineEdit-05":
+		return `// Retain model.Edit and model.Document outside View; publish failure on the original window.
+if !model.Initialized {
+	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
+		model.Edit.SetInstruction(instruction)
+		if request, err := model.Edit.Begin(); err == nil {
+			model.Edit.Fail(request, providerError)
+		}
+	}
+	model.Initialized = true
+}
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  false,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})`, "examples/inlineedit/inlineedit.go", true
+	case "InlineEdit-06":
+		return `// Retain model.Edit and model.Document outside View; resolve with an empty replacement to propose deletion.
+if !model.Initialized {
+	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
+		model.Edit.SetInstruction(instruction)
+		if request, err := model.Edit.Begin(); err == nil {
+			if comparison, err := textdiff.Compare(request.Text, "", textdiff.Words); err == nil {
+				_ = model.Edit.Resolve(request, comparison)
+			}
+		}
+	}
+	model.Initialized = true
+}
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  false,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})`, "examples/inlineedit/inlineedit.go", true
 	case "Input-01":
 		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
 input.Input(model.Value, input.Options{
@@ -548,102 +871,6 @@ input.StyleInput(ui.TextArea(model.Fifth)).
 	Placeholder("Enter multiple lines…").
 	Style(style.Height(100)).
 	Label("Body text")`, "examples/input/input.go", true
-	case "Input-10":
-		return `// Basic floating label
-floatinput.Input(model.Email, floatinput.Options{
-	Label:       prop.Str("Work email"),
-	Placeholder: prop.Str("name@example.com"),
-	Help:        prop.Str("Used for build receipts and account alerts."),
-})
-
-// Notch alignment and contained style
-// Default floatinput.Notch keeps the 36 DIP height of Input and Button with zero sibling shift.
-ui.Row().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
-	ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-		floatinput.Input(model.Alias, floatinput.Options{
-			Label:       prop.Str("Service alias"),
-			Placeholder: prop.Str("api-gateway"),
-		})
-	})
-	ui.Box().Style(style.Width(132)).Children(func() {
-		input.Input(model.Host, input.Options{
-			Label:       prop.Str("Peer host"),
-			Placeholder: prop.Str("127.0.0.1"),
-		})
-	})
-	button.Button("Toggle value", button.Options{}).OnClick(func() {
-		if model.Alias.Peek() == "" {
-			model.Alias.Set("api-gateway")
-		} else {
-			model.Alias.Set("")
-		}
-	})
-})
-
-// floatinput.Inside keeps the raised label inside a 52 DIP frame with zero vertical overhang.
-floatinput.Input(model.Note, floatinput.Options{
-	Label:       prop.Str("Service name"),
-	Placeholder: prop.Str("mobile-checkout"),
-	Style:       floatinput.Inside,
-})
-
-// Leading icon and preset value
-floatinput.Input(model.Query, floatinput.Options{
-	Label:       prop.Str("Filter workspaces"),
-	Placeholder: prop.Str("Search by repository, branch, or path"),
-	Icon:        icons.Search,
-})
-
-// Mounted with an existing value: label starts elevated immediately.
-floatinput.Input(model.Recipient, floatinput.Options{
-	Label:       prop.Str("Notification recipient"),
-	Placeholder: prop.Str("team@example.com"),
-	Icon:        icons.Mail,
-})
-
-// Password masking
-floatinput.Input(model.Passphrase, floatinput.Options{
-	Label:       prop.Str("Access passphrase"),
-	Placeholder: prop.Str("Enter a local test passphrase"),
-	Help:        prop.Str("Local UI demonstration only; never stored or transmitted."),
-	Icon:        icons.Lock,
-	Password:    true,
-	Reveal:      model.Reveal,
-})
-
-// Error, read-only, disabled, and long-label states
-floatinput.Input(model.Webhook, floatinput.Options{
-	Label: prop.Str("Webhook URL"),
-	Error: prop.Str("Use an HTTPS URL."),
-})
-
-floatinput.Input(model.Region, floatinput.Options{
-	Label:    prop.Str("Runtime region"),
-	Help:     prop.Str("Read-only text remains focusable, selectable, and copyable."),
-	ReadOnly: prop.True,
-})
-
-floatinput.Input(model.Archive, floatinput.Options{
-	Label: prop.Str("Archive identifier"),
-}).Disabled(true)
-
-floatinput.Input(model.Identifier, floatinput.Options{
-	Label:       prop.Str("Organization workspace deployment environment identifier with a deliberately long floating label"),
-	Placeholder: prop.Str("prod-us-west"),
-	Icon:        icons.Globe,
-})`, "examples/input/advanced.go", true
-	case "Input-11":
-		return `// Initialize model.Value with ui.NewSignal("") for automatic mode.
-const automatic = "sa-amber-tide"
-numberinput.AutoValue(model.Value, numberinput.AutoValueOptions{
-	Label:      prop.Str("Branch name"),
-	AutoValue:  prop.Str(automatic),
-	BadgeLabel: prop.Str("Auto"),
-	SeedText:   prop.Str("sa-"),
-	ResetLabel: prop.Str("Reset to " + automatic),
-	Icon:       icons.GitBranchPlus,
-	Monospace:  true,
-})`, "examples/input/advanced.go", true
 	case "InputGroup-01":
 		return `// Initialize model.Area and model.Phone on the owning model.
 input.Group(prop.Str("Phone number"), []input.InputSegment{
@@ -665,234 +892,6 @@ input.Group(prop.Str("Phone number"), []input.InputSegment{
 		},
 	},
 })`, "examples/input/groups.go", true
-	case "InputGroup-02":
-		return `// Input with text button
-input.ActionInput(model.TextValue, input.ActionInputOptions{
-	Input: input.Options{
-		Label:       prop.Str("Text to submit"),
-		Placeholder: prop.Str("Enter text"),
-	},
-	Action:  prop.Str("Submit"),
-	Variant: button.Primary,
-	Busy:    model.TextBusy.Get,
-	OnSubmit: func(text string) {
-		model.TextSubmitted.Set(text)
-	},
-})
-ui.Text(model.TextSubmitted).Role(ui.RoleStatus)
-
-// Protocol prefix and search button
-input.ActionInput(model.HostValue, input.ActionInputOptions{
-	Input: input.Options{
-		Label:       prop.Str("Website address (without protocol)"),
-		Placeholder: prop.Str("example.com"),
-		Prefix:      prop.Str("https://"),
-	},
-	Action:   prop.Str("Search"),
-	Variant:  button.Neutral,
-	Icon:     icons.Search,
-	IconOnly: true,
-	Busy:     model.HostBusy.Get,
-	OnSubmit: func(text string) {
-		model.HostSubmitted.Set(text)
-	},
-})
-ui.Text(model.HostSubmitted).Role(ui.RoleStatus)`, "examples/input/groups.go", true
-	case "InputGroup-03":
-		return `// Initialize model.Province with choices[0] and model.Address on the owning model.
-choices := []string{"Zhejiang", "Jiangsu", "Shanghai"}
-input.SelectInput(model.Province, model.Address, input.SelectInputOptions{
-	SelectLabel: prop.Str("Province"),
-	Choices:     func() []string { return choices },
-	Input: input.Options{
-		Label:       prop.Str("Street address"),
-		Placeholder: prop.Str("Enter a street address"),
-	},
-})`, "examples/input/groups.go", true
-	case "InputGroup-04":
-		return `// Icon action with progress
-input.ActionInput(model.IconValue, input.ActionInputOptions{
-	Input: input.Options{
-		Label:       prop.Str("Search terms"),
-		Placeholder: prop.Str("Enter search terms"),
-	},
-	Action:   prop.Str("Search"),
-	Variant:  button.Primary,
-	Icon:     icons.Search,
-	IconOnly: true,
-	Progress: true,
-	Busy:     model.IconBusy.Get,
-	OnSubmit: func(text string) {
-		model.IconSubmitted.Set(text)
-		model.IconBusy.Set(true)
-	},
-})
-ui.Text(model.IconSubmitted).Role(ui.RoleStatus)
-checkbox.Checkbox(model.IconBusy, checkbox.Options{Label: prop.Str("Processing")})
-
-// Text action with progress
-input.ActionInput(model.LabelValue, input.ActionInputOptions{
-	Input: input.Options{
-		Label:       prop.Str("Search terms"),
-		Placeholder: prop.Str("Enter search terms"),
-	},
-	Action:   prop.Str("Search"),
-	Variant:  button.Primary,
-	Progress: true,
-	Busy:     model.LabelBusy.Get,
-	OnSubmit: func(text string) {
-		model.LabelSubmitted.Set(text)
-		model.LabelBusy.Set(true)
-	},
-})
-ui.Text(model.LabelSubmitted).Role(ui.RoleStatus)
-checkbox.Checkbox(model.LabelBusy, checkbox.Options{Label: prop.Str("Processing")})`, "examples/input/groups.go", true
-	case "Keybindings-01":
-		return `// Retain host.Panel (keybindings.State) on the window model and call host.Panel.Reset() to clear transient state.
-// host.Items is a signal. Publish updated items in each host action.
-keybindings.Panel(&host.Panel, func() keybindings.Data {
-	return keybindings.Data{
-		Groups: host.Groups,
-		Scopes: host.Scopes,
-		Items:  host.Items.Get(),
-	}
-}, keybindings.Options{
-	Platform:          shortcut.PlatformAuto,
-	ReplaceOnConflict: true,
-	ScopesOverlap:     host.ScopesOverlap,
-	OnChordChange: func(id string, detail shortcut.ChangeDetail) {
-		host.ApplyChordChange(id, detail)
-	},
-	OnScopeChange: func(id, scope string) {
-		host.ApplyScopeChange(id, scope)
-	},
-	OnAdd: func(req keybindings.AddRequest) error {
-		return host.AddCustomBinding(req)
-	},
-	OnResetAll: host.ResetAll,
-})`, "examples/keybindings/keybindings.go", true
-	case "LineChart-01":
-		return `// Initialize outside View; retain model.Chart on the owning window model.
-// Replace accepts detached snapshots; math.NaN() marks a missing observation.
-if !model.Initialized {
-	snapshot := chart.LineChartSnapshot{
-		Points: []chart.LineChartPoint{
-			{ID: "0", Label: "08:00", X: 0},
-			{ID: "1", Label: "09:00", X: 1},
-			{ID: "2", Label: "10:00", X: 2},
-			{ID: "3", Label: "11:00", X: 3},
-			{ID: "4", Label: "12:00", X: 4},
-			{ID: "5", Label: "13:00", X: 5},
-			{ID: "6", Label: "14:00", X: 6},
-			{ID: "7", Label: "15:00", X: 7},
-			{ID: "8", Label: "16:00", X: 8},
-			{ID: "9", Label: "17:00", X: 9},
-			{ID: "10", Label: "18:00", X: 10},
-			{ID: "11", Label: "19:00", X: 11},
-		},
-		Series: []chart.LineChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.LineChart(&model.Chart, chart.LineChartOptions{
-	Label:       prop.Str("Generation speed · Sample data"),
-	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-	Unit:        prop.Str("Token/s"),
-	Height:      250,
-	Curve:       chart.CurveLinear,
-	ShowPoints:  true,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/chart/line.go", true
-	case "LineChart-02":
-		return `// Initialize outside View; retain model.Chart on the owning window model.
-// Replace accepts detached snapshots; math.NaN() marks a missing observation.
-if !model.Initialized {
-	snapshot := chart.LineChartSnapshot{
-		Points: []chart.LineChartPoint{
-			{ID: "0", Label: "08:00", X: 0},
-			{ID: "1", Label: "09:00", X: 1},
-			{ID: "2", Label: "10:00", X: 2},
-			{ID: "3", Label: "11:00", X: 3},
-			{ID: "4", Label: "12:00", X: 4},
-			{ID: "5", Label: "13:00", X: 5},
-			{ID: "6", Label: "14:00", X: 6},
-			{ID: "7", Label: "15:00", X: 7},
-			{ID: "8", Label: "16:00", X: 8},
-			{ID: "9", Label: "17:00", X: 9},
-			{ID: "10", Label: "18:00", X: 10},
-			{ID: "11", Label: "19:00", X: 11},
-		},
-		Series: []chart.LineChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.LineChart(&model.Chart, chart.LineChartOptions{
-	Label:       prop.Str("Generation speed · Sample data"),
-	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-	Unit:        prop.Str("Token/s"),
-	Height:      250,
-	Curve:       chart.CurveMonotone,
-	ShowPoints:  false,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/chart/line.go", true
-	case "LineChart-03":
-		return `// Initialize outside View; retain model.Chart on the owning window model.
-// Replace accepts detached snapshots; math.NaN() marks a missing observation.
-if !model.Initialized {
-	snapshot := chart.LineChartSnapshot{
-		Points: []chart.LineChartPoint{
-			{ID: "0", Label: "08:00", X: 0},
-			{ID: "1", Label: "09:00", X: 1},
-			{ID: "2", Label: "10:00", X: 2},
-			{ID: "3", Label: "11:00", X: 3},
-			{ID: "4", Label: "12:00", X: 4},
-			{ID: "5", Label: "13:00", X: 5},
-			{ID: "6", Label: "14:00", X: 6},
-			{ID: "7", Label: "15:00", X: 7},
-			{ID: "8", Label: "16:00", X: 8},
-			{ID: "9", Label: "17:00", X: 9},
-			{ID: "10", Label: "18:00", X: 10},
-			{ID: "11", Label: "19:00", X: 11},
-		},
-		Series: []chart.LineChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
-			{ID: "series-1", Label: "Astra", Values: []float64{75.1, 74.3, 66.8, 57.3, 51, 49.7, 51.4, 53.1, 53, 52.4, 54.2, 60.1}},
-			{ID: "series-2", Label: "Terra", Values: []float64{91.9, 85, 72.9, 61.8, 57.3, 60.5, 68.5, 76, 79.7, 79.7, 78.9, 79.5}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.LineChart(&model.Chart, chart.LineChartOptions{
-	Label:       prop.Str("Generation speed · Sample data"),
-	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-	Unit:        prop.Str("Token/s"),
-	Height:      250,
-	Curve:       chart.CurveMonotone,
-	ShowPoints:  false,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/chart/line.go", true
 	}
 	return "", "", false
 }

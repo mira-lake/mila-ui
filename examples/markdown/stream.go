@@ -68,7 +68,7 @@ func (m *ConversationModel) Close() {
 
 // MarkdownStream01 demonstrates word-by-word streaming delivery gated on host completion and visual reveal.
 //
-//mila:example MarkdownStream-01
+//mila:example MarkdownReader-15
 func MarkdownStream01(model *StreamModel, message *StreamMessage, active bool, showDeliveredMetadata func()) {
 	// Outside View: retain model.Reader (call Reset on retirement) and configure
 	// model.Reader.Native.Reveal = &nativemd.Reveal{Unit: nativemd.ByWord, CatchUp: 140*time.Millisecond, Fade: 700*time.Millisecond}.
@@ -90,7 +90,7 @@ func MarkdownStream01(model *StreamModel, message *StreamMessage, active bool, s
 
 // MarkdownStream02 demonstrates rendering an incomplete Markdown prefix until the closing syntax arrives.
 //
-//mila:example MarkdownStream-02
+//mila:example MarkdownReader-16
 func MarkdownStream02(model *StreamModel, message *StreamMessage, active bool, showDeliveredMetadata func()) {
 	// Outside View: retain model.Reader (call model.Reader.Reset() to clear transient mount state, not on hide),
 	// initialize message.Source with the partial prefix (for example
@@ -113,7 +113,7 @@ func MarkdownStream02(model *StreamModel, message *StreamMessage, active bool, s
 
 // MarkdownStream03 demonstrates preserving active text selection while new chunks append.
 //
-//mila:example MarkdownStream-03
+//mila:example MarkdownReader-17
 func MarkdownStream03(model *StreamModel, message *StreamMessage, active bool, showDeliveredMetadata func()) {
 	// Outside View: retain model.Reader through completion (call model.Reader.Reset() when clearing the view,
 	// retirement, not temporary hide) so active text selection stays stable as host chunks append.
@@ -134,7 +134,7 @@ func MarkdownStream03(model *StreamModel, message *StreamMessage, active bool, s
 
 // MarkdownStream04 demonstrates a follow-end streaming conversation list with cross-message selection.
 //
-//mila:example MarkdownStream-04
+//mila:example MarkdownReader-18
 func MarkdownStream04(model *ConversationModel, messages *[3]StreamMessage, active bool) {
 	// Outside View: retain model.Readers[i] with ShareSelection = true per message,
 	// and call Reset() on each reader when clearing the view.

@@ -131,7 +131,7 @@ func RenderWorkspaceSettings(m *WorkspaceSettings) {
 | `Settings-01` | Settings Sections and Rows | Explore `SurfaceGrouped`, `SurfaceFlat`, all four row primitives (`Row`, `StackedRow`, `DisclosureRow`, `Block`), inline `↩` and section `Reset (N)` actions |
 | `Settings-02` | Sticky Settings Preview | Combine `SubNavLayout` (`SubNavAuto`, `SubNavVertical`, `SubNavHorizontal`) with `PinnedStage` (default pinned preview with one-click release into scroll flow) |
 
-See [Appearance](appearance.md) for `Settings-03` (`appearance.SettingsPanel`) and `ToolCall-07` ([Tool Call](tool-call.md)) for a full domain settings
+See [Appearance](appearance.md) for `Appearance-02` (`appearance.SettingsPanel`) and `ToolCall-07` ([Tool Call](tool-call.md)) for a full domain settings
 page built directly on `ui/settings`.
 
 ## Package responsibilities
@@ -238,7 +238,7 @@ page built directly on `ui/settings`.
 
 ## Automatic save and preference receipts
 
-`AutoSaveSwitch` (entry 128, `SettingSwitch-01`) composes `toggle.SwitchRow`
+`AutoSaveSwitch` (entry 128, `AutoSaveSwitch-01`) composes `toggle.SwitchRow`
 with `settings.PreferenceField[bool]` and `status.SaveFeedback`. Initialize a
 field once from the real host snapshot, including its original
 target/window/scope/source, field ID, `Known`, value and stored value. A field

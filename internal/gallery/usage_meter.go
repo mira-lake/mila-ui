@@ -14,7 +14,7 @@ import (
 )
 
 var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim", "capacity-projection", "reading-reset", "reading-stacked", "bar-strip"}
-var usageMeterCodes = [...]string{"UsageMeter-01", "UsageMeter-02", "UsageMeter-03", "UsageMeter-04", "UsageMeter-05", "UsageMeter-06", "Context-02", "CapacityBar-01", "ReadingRow-01", "ReadingRow-03", "CapacityBar-02", "ReadingRow-02", "ReadingRow-04", "CapacityBar-03", "ReadingRow-05", "ReadingRow-06", "BarStrip-01"}
+var usageMeterCodes = [...]string{"UsageMeter-01", "UsageMeter-02", "UsageMeter-03", "UsageMeter-04", "UsageMeter-05", "UsageMeter-06", "ContextMeter-02", "CapacityBar-01", "ReadingRow-01", "ReadingRow-03", "CapacityBar-02", "ReadingRow-02", "ReadingRow-04", "CapacityBar-03", "ReadingRow-05", "ReadingRow-06", "BarStrip-01"}
 var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle", "SlimBar", "SlimRows", "SlimCycle", "Projection", "ResetRow", "Stacked", "BarStrip"}
 
 func usageMeterIndex(id string) int       { return stringIndex(usageMeterIDs, id) }

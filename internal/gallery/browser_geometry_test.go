@@ -183,8 +183,8 @@ func TestCatalogCanonicalNameWrapsWithinCard(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components?q=MarkdownStream-03")
-	e, _ := LookupCatalogCode("MarkdownStream-03")
+	s.RestoreBrowserLocation("#components?q=MarkdownReader-17")
+	e, _ := LookupCatalogCode("MarkdownReader-17")
 	tt := newGalleryTester(t, s.View, 260, 900)
 	for range 3 {
 		tt.Frame()

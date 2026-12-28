@@ -4,6 +4,46 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
+	case "DiffViewer-12":
+		return `// Outside View: retain comparison (*editor.DiffState); scope Style and ColorMode independently
+// of the enclosing window appearance.
+diffviewer.DiffViewer(comparison, diffviewer.Options{
+	Title:     prop.Str("config.go"),
+	OldTitle:  prop.Str("base"),
+	NewTitle:  prop.Str("working"),
+	Controls:  true,
+	CopyNew:   true,
+	Height:    340,
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+})`, "examples/diffviewer/interactive.go", true
+	case "DiffViewer-13":
+		return `// Retain rawPatch separately for exact byte copy. Parse once per host snapshot so
+// original hunk line coordinates are preserved.
+if comparison.Old == nil && comparison.New == nil {
+	patches, err := editor.ParsePatch(rawPatch)
+	if err != nil {
+		showPatchError(err)
+		return
+	}
+	if len(patches) != 1 || patches[0].Binary || len(patches[0].Hunks) == 0 {
+		showNonTextPatchMetadata(patches)
+		return
+	}
+	comparison.SetPatch(patches[0])
+	comparison.Old.SetLanguage(editor.LanguageNamed("go"))
+	comparison.New.SetLanguage(editor.LanguageNamed("go"))
+}
+diffviewer.DiffViewer(comparison, diffviewer.Options{
+	Title:     prop.Str("config.go"),
+	OldTitle:  prop.Str("a/config.go"),
+	NewTitle:  prop.Str("b/config.go"),
+	Controls:  true,
+	CopyNew:   true,
+	Height:    340,
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+})`, "examples/diffviewer/sources.go", true
 	case "DiffViewer-14":
 		return `// Outside View: construct one retained *editor.DiffState per file—empty Old for an added file
 // and empty New for a deleted file.
@@ -331,6 +371,36 @@ surface.Drawer(model.Open, surface.DrawerOptions{
 		model.Open.Set(false)
 	})
 }, model.Scroll)`, "examples/drawer/drawer.go", true
+	case "Dropzone-01":
+		return `// Retain attachments (*dropzone.State) for the draft and call attachments.Close() on teardown.
+// Desktop hosts can use mygo.Dialog.Open inside openSystemFilePicker.
+dropzone.View(attachments, dropzone.Options{
+	MaxFiles:      func() int { return 5 },
+	MaxSize:       func() int64 { return 25 << 20 },
+	SingleFile:    prop.False,
+	ListPlacement: dropzone.ListBelow,
+	OnPickFiles:   openSystemFilePicker,
+	OnUpload:      startUpload,
+	OnRemove:      detachFromDraft,
+})`, "examples/dropzone/dropzone.go", true
+	case "Dropzone-02":
+		return `// Retain noteDraft (*ui.Signal[string]) and attachments (*dropzone.State) on the owning model,
+// and call attachments.Close() on teardown. The note keeps its own text paste while the
+// dropzone accepts files and images when hovered or focused outside text fields.
+input.Input(noteDraft, input.Options{
+	Label:       prop.Str("Release note"),
+	Placeholder: prop.Str("Paste prose here without triggering file attachment..."),
+	Size:        button.Small,
+})
+dropzone.View(attachments, dropzone.Options{
+	Accept:        prop.Str("image/*,.pdf,.md,.txt"),
+	MaxFiles:      func() int { return 4 },
+	MaxSize:       func() int64 { return 5 << 20 },
+	CompactAt:     2,
+	ListPlacement: dropzone.ListInside,
+	OnPickFiles:   openSystemFilePicker,
+	OnUpload:      startUpload,
+})`, "examples/dropzone/dropzone.go", true
 	case "EditableText-01":
 		return `// Retain model.Fields and model.Sources on the owning model with stable object IDs.
 labels := [2]string{"Thread name", "Project name"}
@@ -768,36 +838,29 @@ ui.Column().Key(message.ID).Style(
 		LessLabel:      prop.Str("Show less"),
 	}).Style(style.Width(style.Fill), style.MaxWidth(style.Percent(100)))
 })`, "examples/expandabletext/expandabletext.go", true
-	case "FileDropzone-01":
-		return `// Retain attachments (*dropzone.State) for the draft and call attachments.Close() on teardown.
-// Desktop hosts can use mygo.Dialog.Open inside openSystemFilePicker.
-dropzone.View(attachments, dropzone.Options{
-	MaxFiles:      func() int { return 5 },
-	MaxSize:       func() int64 { return 25 << 20 },
-	SingleFile:    prop.False,
-	ListPlacement: dropzone.ListBelow,
-	OnPickFiles:   openSystemFilePicker,
-	OnUpload:      startUpload,
-	OnRemove:      detachFromDraft,
-})`, "examples/dropzone/dropzone.go", true
-	case "FileDropzone-02":
-		return `// Retain noteDraft (*ui.Signal[string]) and attachments (*dropzone.State) on the owning model,
-// and call attachments.Close() on teardown. The note keeps its own text paste while the
-// dropzone accepts files and images when hovered or focused outside text fields.
-input.Input(noteDraft, input.Options{
-	Label:       prop.Str("Release note"),
-	Placeholder: prop.Str("Paste prose here without triggering file attachment..."),
-	Size:        button.Small,
-})
-dropzone.View(attachments, dropzone.Options{
-	Accept:        prop.Str("image/*,.pdf,.md,.txt"),
-	MaxFiles:      func() int { return 4 },
-	MaxSize:       func() int64 { return 5 << 20 },
-	CompactAt:     2,
-	ListPlacement: dropzone.ListInside,
-	OnPickFiles:   openSystemFilePicker,
-	OnUpload:      startUpload,
-})`, "examples/dropzone/dropzone.go", true
+	case "FilePanel-01":
+		return `// Retain state.Files per panel and call Reset on cleanup.
+ui.OnCleanup(state.Files.Reset)
+slot := ui.Column().Style(style.Size(style.Fill), style.Align(style.Center))
+size := slot.Size()
+slot.Children(func() {
+	width := ui.NewMemo(func() float32 {
+		return min(float32(760), max(float32(380), size.Get().Width-24))
+	})
+	filepanel.Panel(&state.Files, data, filepanel.Options{
+		Prefs:         &prefs.Files,
+		OnPrefsChange: saveFilesPrefs,
+		ReadOnly:      prop.False,
+		OnSelectFile:  selectFile,
+		OnCloseFile:   closeFile,
+		OnCloseFiles:  closeFiles,
+		OnOpenInTab:   openFileInMainTab,
+		OnCopyPath:    showCopiedPath,
+		OnChange:      markDraft,
+		OnSave:        saveFile,
+		OnLink:        openLink,
+	}).Key("thread-files").Style(style.Width(width.Get))
+})`, "examples/filepanel/filepanel.go", true
 	case "FileTree-02":
 		return `// Retain state (*filetree.State) per tree/window with Ref and host Nodes.
 // Configure sort, filters, active file, and refresh flags via state.Set* outside View.
@@ -829,72 +892,6 @@ filetree.FileTree(state, filetree.Options{
 	OnRefresh:   cb.OnRefresh,
 	OnActivate:  cb.OnActivate,
 }).Key("multi-select-files")`, "examples/filetree/filetree.go", true
-	case "FileTree-04":
-		return `// Mark unloaded directories with Loaded: false (or Partial: true).
-// Publish host replies via state.Apply(token, nodes, errorText) on Window.Update.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      false,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-	Read:        cb.Read, // resolves via state.Apply(token, nodes, errorText)
-}).Key("lazy-files")`, "examples/filetree/filetree.go", true
-	case "FileTree-05":
-		return `// Retain state (*filetree.State); reveal any target path via state.Reveal(item).
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      true,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-}).Key("searchable-files")`, "examples/filetree/filetree.go", true
-	case "FileTree-06":
-		return `// Populate Status, StatusLabel, StatusTone, ContainsChanges, Ignored, ReadOnly,
-// and LinkTarget on filetree.FileNode entries; toggle visibility via state.SetHideIgnored
-// and state.SetHideDotFiles.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      false,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-}).Key("status-files")`, "examples/filetree/filetree.go", true
-	case "FileTree-07":
-		return `// Handle OnAction on the host and acknowledge completion or rejection via
-// state.ResolveAction(request, errorText).
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    true,
-	Search:      false,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-	OnAction:    cb.OnAction, // resolves via state.ResolveAction(request, errText)
-}).Key("editable-files")`, "examples/filetree/advanced.go", true
 	}
 	return "", "", false
 }

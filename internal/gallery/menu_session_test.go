@@ -22,7 +22,7 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 						s := New()
 						defer s.Close()
 						s.ComponentsOnly, s.Dark = true, dark
-						s.RestoreBrowserLocation("#components/SessionMenu-01")
+						s.RestoreBrowserLocation("#components/ActionMenu-03")
 						tt := newGalleryTester(t, s.View, float32(width), 900)
 						tt.SetLocale(language)
 						caption, found := tt.Find(menuCopy(language, "TrailingModeLabel"))
@@ -118,8 +118,8 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 						}
 						detail := s.menuSections(8)
 						source := detail.resolveCode()
-						if detail.BuildCode != nil || source != compiledExample("SessionMenu-01") {
-							t.Fatalf("SessionMenu-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+						if detail.BuildCode != nil || source != compiledExample("ActionMenu-03") {
+							t.Fatalf("ActionMenu-03 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 						}
 						if !strings.Contains(source, "HoldDuration: 600 * time.Millisecond") || !strings.Contains(source, `"Hold to archive"`) || !strings.Contains(source, "Icon: icons.Trash2()") || strings.Contains(source, "ConfirmLabel:") {
 							t.Fatal("usage does not match the typed-icon hold interaction")
@@ -145,8 +145,8 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 		checked func(s *State) bool
 	}{
 		{
-			name:    "SessionMenu-01-archive",
-			id:      "SessionMenu-01",
+			name:    "ActionMenu-03-archive",
+			id:      "ActionMenu-03",
 			itemKey: "HoldArchive",
 			danger:  false,
 			open: func(t *testing.T, tt *ui.Tester) {
@@ -161,8 +161,8 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 			},
 		},
 		{
-			name:    "SessionMenu-01-delete",
-			id:      "SessionMenu-01",
+			name:    "ActionMenu-03-delete",
+			id:      "ActionMenu-03",
 			itemKey: "HoldDelete",
 			danger:  true,
 			open: func(t *testing.T, tt *ui.Tester) {
@@ -329,7 +329,7 @@ func TestSessionMenuUsesAvailableHeight(t *testing.T) {
 				s := New()
 				defer s.Close()
 				s.ComponentsOnly = true
-				s.RestoreBrowserLocation("#components/SessionMenu-01")
+				s.RestoreBrowserLocation("#components/ActionMenu-03")
 				tt := newGalleryTester(t, s.View, 1440, float32(height))
 				tt.SetLocale(language)
 				mustClick(t, tt, menuCopy(language, "SessionTrigger"))

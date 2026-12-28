@@ -3,8 +3,8 @@
 `Checklist` is a small task-list composition of the public
 `status.TaskMarker`, shared buttons and native list semantics. It accepts supplied
 items and optional row actions. Find both forms under 内容与集合 → 任务清单 (Content
-& Collections → Task Checklist). `TaskChecklist-01` (`task-checklist`, page 114)
-shows standard and narrow containers. `TaskChecklist-02` (`task-plan-updates`,
+& Collections → Task Checklist). `Checklist-01` (`task-checklist`, page 114)
+shows standard and narrow containers. `Checklist-02` (`task-plan-updates`,
 page 181) shows a live host plan. For external three-state AI plan popovers,
 inline lists, and segmented status rails, see [AI Todo List](todo.md) (`x/todo`).
 
@@ -89,7 +89,7 @@ The Gallery keeps separate state for each checklist. [Public tests](../../tests/
 
 For a connected process representation and optional `stepper.State` snapshot,
 original-ID update and current-step helpers, see [Stepper](stepper.md).
-`TaskChecklist-02` demonstrates projecting those same host facts into this
+`Checklist-02` demonstrates projecting those same host facts into this
 checklist. Keep the plan in host state and initialize it once. Description
 visibility applies to each projection, and an empty replacement remains empty.
 

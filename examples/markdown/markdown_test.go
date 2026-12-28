@@ -150,19 +150,19 @@ func TestMarkdownStreamExamplesSmoke(t *testing.T) {
 		mount   func(*markdownexamples.StreamModel, *markdownexamples.StreamMessage, bool, func())
 	}{
 		{
-			name:    "MarkdownStream-01",
+			name:    "MarkdownReader-15",
 			initial: "## Streaming Reply\n\nFirst chunk.",
 			final:   "## Streaming Reply\n\nFirst chunk. Final chunk delivered.",
 			mount:   markdownexamples.MarkdownStream01,
 		},
 		{
-			name:    "MarkdownStream-02",
+			name:    "MarkdownReader-16",
 			initial: "## In Progress\n\nThis is an **unfinished emphasis",
 			final:   "## In Progress\n\nThis is an **unfinished emphasis** now closed.",
 			mount:   markdownexamples.MarkdownStream02,
 		},
 		{
-			name:    "MarkdownStream-03",
+			name:    "MarkdownReader-17",
 			initial: "Select this opening sentence before appending.\n\n",
 			final:   "Select this opening sentence before appending.\n\nAppended reply line.",
 			mount:   markdownexamples.MarkdownStream03,
@@ -202,7 +202,7 @@ func TestMarkdownStreamExamplesSmoke(t *testing.T) {
 		})
 	}
 
-	t.Run("MarkdownStream-04", func(t *testing.T) {
+	t.Run("MarkdownReader-18", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		model := markdownexamples.NewConversationModel()
@@ -224,13 +224,13 @@ func TestMarkdownStreamExamplesSmoke(t *testing.T) {
 		tt.Frame()
 
 		if !tt.HasText("Question") || !tt.HasText("Reply") {
-			t.Fatalf("MarkdownStream-04 missing message rows; texts=%v", tt.Texts())
+			t.Fatalf("MarkdownReader-18 missing message rows; texts=%v", tt.Texts())
 		}
 		msgs[2].Done.Set(true)
 		tt.Frame()
 		tt.Advance(time.Second)
 		if !tt.HasText("Streaming into the shared list.") {
-			t.Fatalf("MarkdownStream-04 did not finish revealing reply; texts=%v", tt.Texts())
+			t.Fatalf("MarkdownReader-18 did not finish revealing reply; texts=%v", tt.Texts())
 		}
 	})
 }

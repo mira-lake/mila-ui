@@ -180,7 +180,7 @@ and the system motion preference). `ReadOnly` (`prop.Bool`) preserves source
 reading and markers while disabling editing reactively.
 Component labels use application-overridable `mila.annotation*` catalog keys.
 
-`TextAnnotation-01`–`06` show selection, embedded input, collected review, rich
+`Annotation-01`–`06` show selection, embedded input, collected review, rich
 cross-paragraph text, overlap and version replacement. Detail, module and excerpt
 owners are separate; module inputs are embedded. The example submit callback
 only reports collected feedback and preserves it; it sends no model request.

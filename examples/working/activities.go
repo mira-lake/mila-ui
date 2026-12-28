@@ -132,7 +132,7 @@ func Working10() {
 
 // ActivityIndicator01 demonstrates a standalone 144-DIP particle orb with status text.
 //
-//mila:example ActivityIndicator-01
+//mila:example ParticleOrb-01
 func ActivityIndicator01() {
 	tok := theme.TokensOf()
 	ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
@@ -150,7 +150,7 @@ func ActivityIndicator01() {
 
 // ActivityIndicator02 demonstrates a standalone 144-DIP particle ring with status text.
 //
-//mila:example ActivityIndicator-02
+//mila:example ParticleRing-01
 func ActivityIndicator02() {
 	tok := theme.TokensOf()
 	ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {

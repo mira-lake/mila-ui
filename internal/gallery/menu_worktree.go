@@ -307,7 +307,7 @@ func (s *State) worktreeMenuSections() documentDetail {
 				}), style.LineHeight(1.6)).Role(ui.RoleStatus)
 			},
 		}},
-		Code: compiledExample("WorktreeMenu-01"),
+		Code: compiledExample("WorktreeActionMenu-01"),
 	}
 }
 

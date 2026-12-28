@@ -14,7 +14,7 @@ func TestModelSelectorExamplesSmoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 
-	t.Run("ModelSelector-01", func(t *testing.T) {
+	t.Run("ModelPicker-01", func(t *testing.T) {
 		model := &modelselectorexamples.SessionModel{
 			ProviderID:   ui.NewSignal("local"),
 			ModelID:      ui.NewSignal("balanced"),
@@ -55,7 +55,7 @@ func TestModelSelectorExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ModelSelector-02", func(t *testing.T) {
+	t.Run("ModelPicker-02", func(t *testing.T) {
 		effort := ui.NewSignal("high")
 		changed := ""
 		tt := ui.NewTester(func() {
@@ -75,7 +75,7 @@ func TestModelSelectorExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ModelSelector-03", func(t *testing.T) {
+	t.Run("ModelPicker-03", func(t *testing.T) {
 		effort := ui.NewSignal("high")
 		speed := ui.NewSignal(modelpicker.SpeedFast)
 		changed := ""

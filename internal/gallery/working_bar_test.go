@@ -198,7 +198,7 @@ func TestWorkingOrbGalleryNativeEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			codes := []string{"Working-08", "Working-09", "ActivityIndicator-01", "Working-10", "ActivityIndicator-02"}
+			codes := []string{"Working-08", "Working-09", "ParticleOrb-01", "Working-10", "ParticleRing-01"}
 			s.RestoreBrowserLocation("#components/" + codes[0])
 			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			for i, code := range codes {
@@ -262,7 +262,7 @@ func TestWorkingConvergenceNativeEvidence(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.Dark = dark
-			codes := []string{"Working-03", "Working-04", "Working-05", "Working-06", "Working-02", "Working-07", "Working-08", "Working-09", "ActivityIndicator-01", "Working-10", "ActivityIndicator-02"}
+			codes := []string{"Working-03", "Working-04", "Working-05", "Working-06", "Working-02", "Working-07", "Working-08", "Working-09", "ParticleOrb-01", "Working-10", "ParticleRing-01"}
 			s.RestoreBrowserLocation("#components/" + codes[0])
 			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			for i, code := range codes {

@@ -157,12 +157,12 @@ func undoRowFace(tok theme.Tokens) (bg, border style.Color) {
 
 func (s *State) undoButtonDetail(id string) documentDetail {
 	kind := undoButtonKind(id)
-	code := "Button-16"
+	code := "UndoButton-01"
 	switch id {
 	case "button-undo-text":
-		code = "Button-17"
+		code = "UndoButton-02"
 	case "button-undo-row":
-		code = "ReversibleAction-01"
+		code = "UndoButton-03"
 	}
 	d := s.buttonExample(id)
 	return documentDetail{

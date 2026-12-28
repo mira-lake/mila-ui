@@ -17,7 +17,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 		entry, ok := LookupCatalogID(id)
 		code := fmt.Sprintf("Stepper-%02d", index+1)
 		if index == 7 {
-			code = "TaskChecklist-02"
+			code = "Checklist-02"
 		}
 		if !ok || entry.Code != code || entry.Index != 174+index || entry.Legacy {
 			t.Fatal("step registration")

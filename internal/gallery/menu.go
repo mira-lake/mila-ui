@@ -22,7 +22,7 @@ var menuIDs = []string{"menu-basic", "menu-grouped", "menu-hover", "menu-placeme
 
 var menuFormCodes = [15]string{
 	"Menu-01", "Menu-02", "Menu-03", "Menu-04", "Menu-05", "Menu-06", "Menu-07", "Menu-08",
-	"SessionMenu-01", "ContextMenu-01", "ActionMenu-01",
+	"ActionMenu-03", "ContextMenu-01", "ActionMenu-01",
 	"MenuBar-01", "MenuBar-02", "MenuBar-03", "MenuBar-04",
 }
 

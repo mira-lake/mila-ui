@@ -11,7 +11,7 @@ import (
 )
 
 func TestAnnotationExamplesSmoke(t *testing.T) {
-	t.Run("TextAnnotation-01..05", func(t *testing.T) {
+	t.Run("Annotation-01..05", func(t *testing.T) {
 		for _, tc := range []struct {
 			name    string
 			setup   func(*testing.T) *annotationexamples.Model
@@ -19,7 +19,7 @@ func TestAnnotationExamplesSmoke(t *testing.T) {
 			expectN int
 		}{
 			{
-				name: "TextAnnotation-01",
+				name: "Annotation-01",
 				setup: func(t *testing.T) *annotationexamples.Model {
 					m, err := annotationexamples.NewModel()
 					if err != nil {
@@ -30,7 +30,7 @@ func TestAnnotationExamplesSmoke(t *testing.T) {
 				mount: annotationexamples.TextAnnotation01,
 			},
 			{
-				name: "TextAnnotation-02",
+				name: "Annotation-02",
 				setup: func(t *testing.T) *annotationexamples.Model {
 					m, err := annotationexamples.NewModel()
 					if err != nil {
@@ -45,7 +45,7 @@ func TestAnnotationExamplesSmoke(t *testing.T) {
 				mount: annotationexamples.TextAnnotation02,
 			},
 			{
-				name: "TextAnnotation-03",
+				name: "Annotation-03",
 				setup: func(t *testing.T) *annotationexamples.Model {
 					m, err := annotationexamples.NewModel()
 					if err != nil {
@@ -61,7 +61,7 @@ func TestAnnotationExamplesSmoke(t *testing.T) {
 				expectN: 1,
 			},
 			{
-				name: "TextAnnotation-04",
+				name: "Annotation-04",
 				setup: func(t *testing.T) *annotationexamples.Model {
 					m, err := annotationexamples.NewRichModel()
 					if err != nil {
@@ -73,7 +73,7 @@ func TestAnnotationExamplesSmoke(t *testing.T) {
 				expectN: 1,
 			},
 			{
-				name: "TextAnnotation-05",
+				name: "Annotation-05",
 				setup: func(t *testing.T) *annotationexamples.Model {
 					m, err := annotationexamples.NewModel()
 					if err != nil {
@@ -122,7 +122,7 @@ func TestAnnotationExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("TextAnnotation-06", func(t *testing.T) {
+	t.Run("Annotation-06", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		model, err := annotationexamples.NewModel()

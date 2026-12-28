@@ -2243,7 +2243,7 @@
     }
   },
   "@contextPercentIdleFeedback": {
-    "description": "Context-01 initial idle feedback guidance."
+    "description": "ContextMeter-01 initial idle feedback guidance."
   },
   "@fileTreeIdleFeedback": {
     "description": "FileTree initial idle feedback guidance."
@@ -6211,7 +6211,7 @@
   "composerRailItemSideDetail": "可选快捷入口（默认通过 /side 唤醒）",
   "composerRailItemTasksDetail": "TaskMonitor-01 后台进程浮层，与侧栏共享数据",
   "composerRailItemTasksTitle": "后台进程",
-  "composerRailItemTodoDetail": "TodoList-01 进度圆环与浮层",
+  "composerRailItemTodoDetail": "Todo-01 进度圆环与浮层",
   "composerRailItemTodoTitle": "Todo 待办",
   "composerRailLabel": "带顶部工具轨的 AI 输入框",
   "composerRailMetricElapsed": "显示耗时",
@@ -6221,7 +6221,7 @@
   "composerRailModeAuto": "自动",
   "composerRailModeOff": "关闭",
   "composerRailPlaceholder": "输入 /goal <目标> 启动长任务，或输入消息…",
-  "composerRailSeedGoalSummary": "当前阶段：对齐 TodoList-01、Goal 四态浮层与 TaskMonitor-01 触发器高度。",
+  "composerRailSeedGoalSummary": "当前阶段：对齐 Todo-01、Goal 四态浮层与 TaskMonitor-01 触发器高度。",
   "composerRailSeedGoalTitle": "完成输入框顶部工具轨对齐并跑通全量回归",
   "composerRailSeedTask1Summary": "go build ./cmd/gallery · 后台编译中",
   "composerRailSeedTask1Title": "后台编译 · gallery",
@@ -6229,7 +6229,7 @@
   "composerRailSeedTask2Title": "网页预览 · 端口 8080",
   "composerRailSeedTask3Title": "sleep 30 && ./scripts/smoke.sh",
   "composerRailSeedTodo1": "抽取独立 TaskMonitor-01 后台进程组件",
-  "composerRailSeedTodo2": "接入 TodoList-01、Goal 与拖拽开关配置",
+  "composerRailSeedTodo2": "接入 Todo-01、Goal 与拖拽开关配置",
   "composerRailSeedTodo2Active": "正在对齐顶部工具轨与侧栏后台进程面板",
   "composerRailSeedTodo3": "完成窄屏与多主题视觉复核",
   "composerRailSidebarMirrorHeading": "后台进程列表",
@@ -7017,7 +7017,7 @@
   "forAIPathSkillDesc": "三层按需加载：先读选型决策树，再查包索引与模式，最后按需读单个组件 L2 指南。",
   "forAIPathSkillTitle": "Mila UI Skill",
   "forAIPromptBodyNew": "使用 Mila UI 构建这个 MyGo 界面：\n1. 先通过 mila-ui-mcp 的 search_components 或阅读 .agents/skills/mila-ui/SKILL.md 选定公开组件（ui/* 与 x/*）。\n2. 遵守五通道 API 与调用方持有状态；不手搓基础控件或裸样式。\n3. 全部颜色、边框与圆角通过 theme.TokensOf() 语义 Token 消费，确保浅色、深色与纯黑 OLED 一致成立。\n4. 核对涉及状态的 Close() / Dismiss() / Reset() 生命周期与键盘焦点路径。",
-  "forAIPromptBodyReuse": "请按展厅代号（例如 Button-13、Composer-07）复用 Mila UI 组件：\n1. 先调用 get_component_example 和 get_component_api 核对当前仓库的真实 Go 签名与零值 Options。\n2. 再调用 get_component_guide 检查所有权、Close() / Dismiss() / Reset() 清理要求与常见坑点。\n3. 不要根据记忆臆造参数名或未导出的字段。",
+  "forAIPromptBodyReuse": "请按展厅代号（例如 Button-10、Composer-07）复用 Mila UI 组件：\n1. 先调用 get_component_example 和 get_component_api 核对当前仓库的真实 Go 签名与零值 Options。\n2. 再调用 get_component_guide 检查所有权、Close() / Dismiss() / Reset() 清理要求与常见坑点。\n3. 不要根据记忆臆造参数名或未导出的字段。",
   "forAIPromptBodyReview": "请复核这段 Mila UI 界面代码：\n1. 调用 list_theme_tokens 核对是否全部使用语义 Token，排查裸色、裸圆角与按预设特判。\n2. 核对纯黑 OLED 下无灰底填充、边框清晰且焦点环可见。\n3. 核对动效尊重 motion.Reduced()，静止或隐藏时零空闲帧调度。",
   "forAIPromptTabNew": "新建界面",
   "forAIPromptTabReuse": "按代号复用",
@@ -9105,7 +9105,7 @@
   "projectNavSettingsLiveStageNote": "可以直接在预览里搜索会话、打开右键菜单或查看详情。",
   "projectNavSettingsLiveStageTitle": "实时预览",
   "projectNavSettingsName": "导航与列表设置",
-  "projectNavSettingsOpenWorkbench": "前往工作台（ProjectNavigation-04）",
+  "projectNavSettingsOpenWorkbench": "前往工作台（WorkspaceTree-01）",
   "projectNavSettingsReset": "恢复默认",
   "projectNavSettingsResetAll": "全部恢复默认",
   "projectNavSettingsRuntimeAlways": "常亮",
@@ -9246,7 +9246,7 @@
   "projectNavWorkbenchJumpEnabledToggle": "启用会话 1–9 快速跳转",
   "projectNavWorkbenchLabTitle": "动态场景调试（跳转提示 / 单建 / 树+会话 / 批量 / 休眠 / 移除）",
   "projectNavWorkbenchName": "Worktree 与会话导航",
-  "projectNavWorkbenchOpenFullSettings": "打开完整设置总览（ProjectNavigation-05）",
+  "projectNavWorkbenchOpenFullSettings": "打开完整设置总览（WorkspaceTree-02）",
   "projectNavWorkbenchOpenWorktreeAction": "打开 Worktree 现场",
   "projectNavWorkbenchProjNotes": "日常对话（非 Git）",
   "projectNavWorkbenchQuickShowHover": "慢速悬浮卡",

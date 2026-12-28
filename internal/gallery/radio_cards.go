@@ -16,7 +16,7 @@ import (
 )
 
 var radioCardIDs = []string{"radio-cards-basic", "radio-cards-icons", "radio-cards-meta", "radio-cards-list", "radio-cards-preview", "radio-cards-disabled", "appearance-cards"}
-var radioCardCodes = []string{"RadioCards-01", "RadioCards-02", "RadioCards-03", "RadioCards-04", "RadioCards-05", "RadioCards-06", "AppearanceCards-01"}
+var radioCardCodes = []string{"RadioCards-01", "RadioCards-02", "RadioCards-03", "RadioCards-04", "RadioCards-05", "RadioCards-06", "Appearance-01"}
 
 func radioCardIndex(id string) int { return stringIndex(radioCardIDs, id) }
 

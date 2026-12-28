@@ -209,7 +209,7 @@ func (s *State) pixelButtonDetail() documentDetail {
 				Preview: func(_ float32) { renderPixelButtonVariants(d) },
 			},
 		},
-		Code: compiledExample("Button-18"),
+		Code: compiledExample("PixelButton-01"),
 	}
 }
 

@@ -679,7 +679,7 @@ func (s *State) inlineEditSections(i int) documentDetail {
 				button.Button(func() string { return galleryText(c.Locale(), "inlineEditReset") }, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
 			},
 		}},
-		Code: compiledExample(fmt.Sprintf("AIInlineEdit-%02d", i+1)),
+		Code: compiledExample(fmt.Sprintf("InlineEdit-%02d", i+1)),
 	}
 }
 

@@ -4,198 +4,7 @@ package gallery
 
 func compiledGalleryExamplePart15(code string) (string, string, bool) {
 	switch code {
-	case "TextAnnotation-05":
-		return `// Outside View: add overlapping annotation.Range entries with model.Notes.Add.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Overlapping notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-06":
-		return `// Retain model.Current (*ui.Signal[*annotation.Document]) and model.Notes on the window model.
-// Replacing model.Current with a newer revision disables stale feedback submission.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-	button.Button("Load next revision", button.Options{
-		Style: button.Style{Size: button.Small, Variant: button.Neutral},
-	}).OnClick(func() {
-		model.Current.Set(model.NextDocument)
-	})
-	annotation.Reader(&model.Notes, model.Current.Get, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Versioned document"),
-	})
-	annotation.Review(&model.Notes, model.Current.Get, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextArea-01":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-textarea.TextArea(model.Value, textarea.Options{
-	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Write release notes…"),
-	MinLines:    4,
-	MaxLines:    4,
-})`, "examples/input/textarea.go", true
-	case "TextArea-02":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-textarea.TextArea(model.Value, textarea.Options{
-	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Write release notes…"),
-	MinLines:    3,
-	MaxLines:    8,
-})`, "examples/input/textarea.go", true
-	case "TextDiff-01":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"The new dashboard is ready. We plan to enable it for all workspaces tomorrow.",
-		"The new dashboard is ready. We plan to enable it for a few workspaces next week.",
-		textdiff.Words,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-02":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"Hello world! cafe\u0301 (NFD: U+0065 U+0301) 👨\u200d👩\u200d👧\u200d👦 🇨🇳 👍🏽",
-		"Hello worlds! café (NFC: U+00E9) 👩\u200d👩\u200d👧\u200d👦 🇬🇧 👍🏻",
-		textdiff.Characters,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-03":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"Release notes\n\nThe new dashboard is ready.\nWe will enable it for all workspaces tomorrow.\n\nPlease contact Support with questions.",
-		"Release notes\n\nThe new dashboard is ready.\nWe will enable it for a few workspaces next week.\n\nPlease contact Support with questions. Thank you!",
-		textdiff.Words,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-04":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"  First line\r\n\tSecond line  \r\n",
-		" First line\n\tSecond line\n",
-		textdiff.Words,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-05":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"The same source text.",
-		"The same source text.",
-		textdiff.Words,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-06":
-		return `// Compare large inputs once outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(original, replacement, textdiff.Words)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
-	textdiff.View(model.Comparison, textdiff.Options{
-		Description: prop.Str("Text comparison"),
-		FontSize:    16,
-		Display:     textdiff.Combined,
-	})
-	if model.Comparison.Coarse() {
-		ui.Text("Showing coarse comparison for large input.").Style(
-			theme.TextRoleStyle(theme.TextCaption),
-			style.TextColor(style.Palette.TextMuted),
-		)
-	}
-})`, "examples/textdiff/textdiff.go", true
-	case "TextMotion-01":
-		return `// Pass the replay counter signal getter as the key.
-motion.BlurOutUp("Calm motion, anchored in clarity", motion.BlurOutUpOptions{
-	Key:  func() any { return model.ReplayCount.Get() },
-	Mode: motion.BlurOutUpStaggered,
-}).Style(style.FontSize(22), style.FontWeight(600), style.TextColor(style.Palette.Text))
-
-// Busy status shimmer across English and short CJK phrases.
-motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
-	Active:         model.Busy.Get,
-	Period:         motion.ShimmerPeriodDefault,
-	BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
-	HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
-	FontSize:       14,
-	SingleLine:     true,
-}).Role(ui.RoleStatus).Busy(model.Busy)
-
-// Bind model.StatusLabel to the current status signal.
-motion.TextSwap(model.StatusLabel, motion.TextSwapOptions{
-	Direction: motion.TextSwapUp,
-	Color:     func() style.Color { return style.Palette.Text },
-}).Style(style.FontSize(13))
-
-// Use model.Count.Set(next) to roll from the displayed value in either direction.
-motion.NumericText(
-	func() string { return strconv.Itoa(model.Count.Get()) },
-	func() float64 { return float64(model.Count.Get()) },
-	motion.NumericOptions{Tempo: motion.NumericMetric},
-).Style(style.FontSize(24), style.FontWeight(600))`, "examples/motion/motion.go", true
-	case "ThreadInfo-01":
+	case "ThreadPanel-01":
 		return `// Retain state.Overview per panel and publish host snapshots through data.
 threadpanel.Overview(&state.Overview, data, threadpanel.OverviewOptions{
 	FitViewport:     true,
@@ -204,7 +13,7 @@ threadpanel.Overview(&state.Overview, data, threadpanel.OverviewOptions{
 	OnOpenChanges:   openChangesPanel,
 	OnOpenArtifacts: openArtifactsPanel,
 }).Key("thread-overview").Style(style.MaxWidth(420))`, "examples/threadinfo/threadinfo.go", true
-	case "ThreadInfo-02":
+	case "ThreadPanel-02":
 		return `// Retain state.Git per panel and call Reset on cleanup.
 ui.OnCleanup(state.Git.Reset)
 threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
@@ -226,27 +35,7 @@ threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
 	OnOpenCommitFile:        openCommitFile,
 	OnOpenCommitDiff:        openCommitDiff,
 }).Key("thread-git").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
-	case "ThreadInfo-03":
-		return `// Retain state.Changes per panel and publish revision-stamped snapshots through data.
-changespanel.Panel(&state.Changes, data, changespanel.Options{
-	Width:             360,
-	Prefs:             &prefs.Changes,
-	OnPrefsChange:     saveChangesPrefs,
-	OnScopeChange:     setScope,
-	OnSelectFile:      selectFile,
-	OnStageFile:       stageFile,
-	OnUnstageFile:     unstageFile,
-	OnRevertFile:      confirmRevert,
-	OnViewedChange:    markViewed,
-	OnAttachToChat:    attachSelection,
-	OnAddNote:         addNote,
-	OnSendNoteNow:     sendNote,
-	OnDeleteNote:      deleteNote,
-	OnSendNotes:       sendNotesToChat,
-	OnOpenInWorkspace: openFile,
-	OnOpenExternal:    revealFile,
-}).Key("thread-changes").Style(style.Width(360))`, "examples/changespanel/changespanel.go", true
-	case "ThreadInfo-04":
+	case "ThreadPanel-03":
 		return `// Retain state.Artifacts per panel and call Reset on cleanup.
 ui.OnCleanup(state.Artifacts.Reset)
 threadpanel.ArtifactsPanel(&state.Artifacts, data, threadpanel.ArtifactsOptions{
@@ -256,30 +45,7 @@ threadpanel.ArtifactsPanel(&state.Artifacts, data, threadpanel.ArtifactsOptions{
 	OnJumpToTurn:      jumpToTurn,
 	OnSelectVersion:   selectArtifactVersion,
 }).Key("thread-artifacts").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
-	case "ThreadInfo-05":
-		return `// Retain state.Files per panel and call Reset on cleanup.
-ui.OnCleanup(state.Files.Reset)
-slot := ui.Column().Style(style.Size(style.Fill), style.Align(style.Center))
-size := slot.Size()
-slot.Children(func() {
-	width := ui.NewMemo(func() float32 {
-		return min(float32(760), max(float32(380), size.Get().Width-24))
-	})
-	filepanel.Panel(&state.Files, data, filepanel.Options{
-		Prefs:         &prefs.Files,
-		OnPrefsChange: saveFilesPrefs,
-		ReadOnly:      prop.False,
-		OnSelectFile:  selectFile,
-		OnCloseFile:   closeFile,
-		OnCloseFiles:  closeFiles,
-		OnOpenInTab:   openFileInMainTab,
-		OnCopyPath:    showCopiedPath,
-		OnChange:      markDraft,
-		OnSave:        saveFile,
-		OnLink:        openLink,
-	}).Key("thread-files").Style(style.Width(width.Get))
-})`, "examples/filepanel/filepanel.go", true
-	case "ThreadInfo-06":
+	case "ThreadPanel-04":
 		return `// Retain state.Collaboration per panel and call Reset on cleanup.
 ui.OnCleanup(state.Collaboration.Reset)
 threadpanel.CollaborationPanel(&state.Collaboration, data, threadpanel.CollaborationOptions{
@@ -290,57 +56,6 @@ threadpanel.CollaborationPanel(&state.Collaboration, data, threadpanel.Collabora
 	OnToggleSubscription: toggleMemberSubscription,
 	OnStop:               stopSubscribedWorker,
 }).Key("thread-collaboration").Style(style.Width(380))`, "examples/threadinfo/threadinfo.go", true
-	case "Timeline-01":
-		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
-// model.Pinned, and model.Expanded on the owning model.
-items := []list.Item{
-	{ID: "item-0", Title: "Design notes", Context: "docs/design", Time: "3m", Icon: icons.FileText()},
-	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Time: "6m", Icon: icons.Globe()},
-	{ID: "item-2", Title: "Data import", Context: "services/import", Time: "9m", Icon: icons.Database()},
-	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Time: "12m", Icon: icons.GitCompare()},
-}
-for i := range items {
-	id, title := items[i].ID, items[i].Title
-	items[i].Actions = func() {
-		label := func() string {
-			if model.Pinned.Get() == id {
-				return "Unpin item · " + title
-			}
-			return "Pin item · " + title
-		}
-		palette := theme.TokensOf()
-		toggle := func() {
-			if model.Pinned.Peek() == id {
-				model.Pinned.Set("")
-			} else {
-				model.Pinned.Set(id)
-			}
-		}
-		button.IconButton(label, icons.Pin(), button.Style{
-			Variant: button.Quiet,
-			Size:    button.Small,
-		}).Style(style.Dynamic(func() style.Attr {
-			if model.Pinned.Get() == id {
-				return style.TextColor(palette.Get().Brand.Primary)
-			}
-			return style.Of(
-				style.TextColor(palette.Get().Text.Muted.Alpha(0.55)),
-				style.Hover(style.TextColor(style.Palette.Text)),
-				style.FocusVisible(style.TextColor(style.Palette.Text)),
-			)
-		})).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-	}
-}
-list.List(&model.List, items, list.Options{
-	Label:            prop.Str("Compact timeline"),
-	SelectedID:       model.Selected.Get,
-	Timeline:         true,
-	EmptyMessage:     prop.Str("No items yet"),
-	Expanded:         model.Expanded.Get,
-	OnExpandedChange: model.Expanded.Set,
-	OnSelect:         model.Selected.Set,
-	OnActivate:       model.Activated.Set,
-}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
 	case "Timer-01":
 		return `timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
 	Label:   prop.Str("Elapsed time"),
@@ -518,7 +233,7 @@ ui.Watch(func() schedule {
 		}
 	})
 })`, "examples/timer/controls.go", true
-	case "TodoList-01":
+	case "Todo-01":
 		return `// Keep todoPopup (*todo.State) on the window model and call todoPopup.Dismiss() to close the popover.
 todo.Popover(todoPopup, []todo.Item{
 	{ID: "inspect", Title: "Inspect the current interface", ActiveTitle: "Inspecting the current interface", Status: todo.Completed},
@@ -766,6 +481,106 @@ turnchanges.Card(&model.Summary, files, turnchanges.Options{
 	OnOpenFile:    openSourceFile,
 	OnOpenAll:     openAllTurnDiffs,
 })`, "examples/turnchanges/turnchanges.go", true
+	case "UndoButton-01":
+		return `// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
+// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
+undobutton.Button(undo, "Archive", undobutton.Options{
+	Style:        button.Style{Variant: button.Quiet, IconOnly: true},
+	Icon:         icons.Archive,
+	Duration:     2500 * time.Millisecond,
+	UndoLabel:    prop.Str("Undo archive"),
+	BusyLabel:    prop.Str("Archiving"),
+	SuccessLabel: prop.Str("Archived"),
+	FailureLabel: prop.Str("Archive failed, retry"),
+	OnCommit:     requestArchive,
+})`, "examples/button/confirm.go", true
+	case "UndoButton-02":
+		return `// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
+// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
+undobutton.Button(undo, "Archive", undobutton.Options{
+	Style:        button.Style{Variant: button.Neutral},
+	Icon:         icons.Archive,
+	Duration:     2500 * time.Millisecond,
+	UndoLabel:    prop.Str("Undo archive"),
+	BusyLabel:    prop.Str("Archiving"),
+	SuccessLabel: prop.Str("Archived"),
+	FailureLabel: prop.Str("Archive failed, retry"),
+	OnCommit:     requestArchive,
+})`, "examples/button/confirm.go", true
+	case "UndoButton-03":
+		return `// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
+// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
+tokens := theme.TokensOf()
+reduced := motion.Reduced()
+hidden := ui.Current().WindowHidden()
+amount := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond})
+
+row := ui.Row().Style(
+	style.Width(style.Fill),
+	style.MaxWidth(480),
+	style.Align(style.Center),
+	style.Padding(0, 8, 0, 14),
+	style.Gap(12),
+	style.Dynamic(func() style.Attr {
+		tok := tokens.Get()
+		bg, border := tok.Surface.Raised, tok.Border.Subtle
+		switch tok.Mode {
+		case theme.AppearanceDark:
+			bg = tok.Surface.Subtle
+		case theme.AppearanceBlack:
+			bg, border = tok.Surface.Canvas, tok.Border.Base
+		}
+		if tok.HighContrast {
+			border = tok.Border.Base
+		}
+		return style.Of(
+			style.Background(bg),
+			style.BorderWidth(theme.BorderWidthBase),
+			style.BorderColor(border),
+			style.Radius(tok.Radius.Card),
+		)
+	}),
+	style.Dynamic(func() style.Attr {
+		v := amount.Get()
+		if v < 1 {
+			return style.Of(style.Height(44*v), style.Overflow(style.ClipY), style.Opacity(v))
+		}
+		return style.Height(44)
+	}),
+).Hidden(func() bool { return amount.Get() == 0 })
+
+row.Children(func() {
+	ui.Text("Architecture and feature research").Style(
+		style.Grow(1),
+		style.MinWidth(0),
+		style.SingleLine(true),
+		style.Ellipsis("…"),
+	)
+	undobutton.Button(undo, "Archive", undobutton.Options{
+		Style:        button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},
+		Icon:         icons.Archive,
+		Duration:     2500 * time.Millisecond,
+		UndoLabel:    prop.Str("Undo archive"),
+		BusyLabel:    prop.Str("Archiving"),
+		SuccessLabel: prop.Str("Archived"),
+		FailureLabel: prop.Str("Archive failed, retry"),
+		OnCommit:     requestArchive,
+	}).Style(style.AlignSelf(style.Center))
+})
+
+ui.Watch(func() [2]bool {
+	return [2]bool{undo.Settled(), reduced.Get() || hidden.Get()}
+}, func(next, _ [2]bool) {
+	target := float32(1)
+	if next[0] {
+		target = 0
+	}
+	if next[1] {
+		amount.Jump(target)
+	} else {
+		amount.Set(target)
+	}
+})`, "examples/motion/motion.go", true
 	case "UsageMeter-01":
 		return `meter.UsageMeter(12.4, 20, meter.UsageMeterOptions{
 	Label: prop.Str("Workspace storage"),
@@ -887,6 +702,194 @@ if hasObservation {
 		AnimateActivity: true,
 	}
 }, working.BarOptions{Activity: working.ActivityGemini})`, "examples/working/activities.go", true
+	case "Working-07":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityRaster})`, "examples/working/activities.go", true
+	case "Working-08":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		OrbPhase:        working.OrbWorking,
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityOrb})`, "examples/working/activities.go", true
+	case "Working-09":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		OrbPhase:        working.OrbWorking,
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityParticles})`, "examples/working/activities.go", true
+	case "Working-10":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		OrbPhase:        working.OrbWorking,
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityParticleRing})`, "examples/working/activities.go", true
+	case "Working-11":
+		return `// Retain forks (ui.NewSignal(0)) on the owning host model.
+ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
+snapshot := working.MetricsSnapshot{
+	Ref:      ref,
+	Terminal: true,
+	Outcome:  "Completed",
+	Source:   "In-memory demo snapshot",
+	Coverage: "Sample round readings",
+	Observed: "2026-11-12T19:00:00+08:00",
+	Metrics: []working.Metric{
+		{ID: "model", Label: "Model", Value: "Sol", Known: true, Group: "Model settings"},
+		{ID: "thinking", Label: "Reasoning effort", Value: "high", Known: true, Group: "Model settings"},
+		{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Compact: "1m 24s", Known: true, Group: "Readings"},
+		{ID: "total", Label: "Total", Value: "24,800", Compact: "24.8k", Unit: "Token", Known: true, Group: "Readings"},
+		{ID: "speed", Label: "Output speed", Value: "≈ 42", Compact: "≈ 42", Unit: "Token/s", Known: true, Group: "Readings"},
+		{ID: "hit", Label: "Cache hit rate", Value: "85.7", Compact: "85.7", Unit: "%", Known: true, Group: "Quality"},
+		{ID: "first", Label: "Time to first token", Value: "0.8", Compact: "0.8", Unit: "s", Known: true, Group: "Quality"},
+		{ID: "input", Label: "Total input", Value: "22,400", Compact: "22.4k", Unit: "Token", Known: true, Group: "Token breakdown"},
+		{ID: "read", Label: "Cache read", Value: "19,200", Compact: "19.2k", Unit: "Token", Known: true, Group: "Token breakdown"},
+		{ID: "write", Label: "Cache write", Value: "0", Compact: "0", Unit: "Token", Known: true, Group: "Token breakdown"},
+		{ID: "output", Label: "Output", Value: "2,400", Compact: "2.4k", Unit: "Token", Known: true, Group: "Token breakdown"},
+		{ID: "reasoning", Label: "Reasoning", Value: "1,200", Compact: "1.2k", Unit: "Token", Known: true, Group: "Token breakdown"},
+	},
+}
+
+replyText := "This round's changes are complete and verified.\nSplit the read and write paths into independent snapshots with boundary tests. Open the trailing icon to inspect this round's breakdown."
+working.RoundMetrics(
+	func() working.MetricsSnapshot { return snapshot },
+	func() working.MetricsRef { return ref },
+	working.MetricsOptions{
+		Actions: func() {
+			look := button.Style{Size: button.Small, Variant: button.Quiet}
+			button.CopyButton("Copy reply", replyText, button.CopyButtonOptions{Style: look, ExpandLabel: true}).Key("round-copy")
+			button.ExpandingIconButton("Fork from here", icons.GitFork(), look).Key("round-fork").OnClick(func() {
+				forks.Update(func(n int) int { return n + 1 })
+			})
+		},
+	},
+)
+ui.Show(func() bool { return forks.Get() > 0 }, func() {
+	ui.Textf("%s (#%d)", "Forked a new conversation from Round 4", forks).Role(ui.RoleStatus)
+})`, "examples/working/working.go", true
+	case "WorkspaceTree-01":
+		return `model.Prefs.DisableHoverCard = false
+if model.Scroll == nil {
+	model.Scroll = ui.NewScrollState()
+}
+sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
+	model.Filter.Track()
+	return visibleProjects()
+}, sidebar.WorkspaceTreeOptions{
+	Label:               prop.Str("Workspace Navigation"),
+	SelectedID:          func() string { model.Filter.Track(); return model.SelectedID },
+	ShowWorktrees:       true,
+	HideWorktreeGuides:  false,
+	HideWorktreeNodes:   false,
+	RuntimeTagMode:      sidebar.RuntimeTagHover,
+	HideWorkerBadges:    false,
+	BadgeTint:           theme.Tint{},
+	StatusDotSemantics:  session.DotFull,
+	StatusDotSaturation: session.DotStandard,
+	Jump:                sidebar.WorkspaceJumpOptions{Enabled: prop.True},
+	WorktreePeek:        sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.True},
+	AnimateChanges:      true,
+	Scroll:              model.Scroll,
+	Header:              renderSidebarTopBar, // quick search + composable view/filter menu
+	OnSelectSession: func(_, _, id string) {
+		model.SelectedID = id
+		model.Filter.Invalidate()
+	},
+	OnSelectWorktree: func(_, id string) {
+		model.SelectedID = id
+		model.Filter.Invalidate()
+	},
+	OnWorktreeRow: attachWorktreeHoverAndMenu,
+	OnSessionRow:  attachSessionHoverAndMenu,
+}).Style(style.Width(340), style.Height(512))`, "examples/sidebar/project_navigation_workspace.go", true
+	case "WorkspaceTree-02":
+		return `if model.Scroll == nil {
+	model.Scroll = ui.NewScrollState()
+}
+showWorktrees := ui.NewSignal(model.Prefs.ShowWorktrees())
+settings.Page(settings.PageOptions{MaxWidth: 720, Gap: 16}, func() {
+	settings.Section(settings.SectionOptions{
+		Title:       prop.Str("Hierarchy and status dots"),
+		Description: prop.Str("Control worktree grouping and resting dot density."),
+	}, func(s *settings.Scope) {
+		s.Row(settings.RowOptions{
+			Title:       prop.Str("Show Git worktrees"),
+			Description: prop.Str("Group sessions under their checked-out worktree branches."),
+		}, func() {
+			toggle.Switch(showWorktrees, toggle.SwitchOptions{
+				Label: prop.Str("Show Git worktrees"),
+			}).OnChange(func() {
+				model.Prefs.HideWorktrees = !showWorktrees.Peek()
+				model.Filter.Invalidate()
+			})
+		})
+		s.Row(settings.RowOptions{
+			Title:       prop.Str("Status display"),
+			Description: prop.Str("Minimal leaves resting rows blank and keeps unread cues on the left."),
+		}, func() {
+			segmented.Segmented(dotSemantics, []segmented.SegmentOption{
+				{ID: "full", Label: "Full"},
+				{ID: "minimal", Label: "Minimal"},
+			}, segmented.Options{
+				Label: prop.Str("Status display"),
+				Size:  button.Small,
+			})
+		})
+	})
+})
+
+type treePrefs struct {
+	showWorktrees bool
+	semantics     session.DotSemantics
+}
+readPrefs := func() treePrefs {
+	model.Filter.Track()
+	sem := session.DotFull
+	if dotSemantics.Get() == "minimal" {
+		sem = session.DotMinimal
+	}
+	return treePrefs{
+		showWorktrees: model.Prefs.ShowWorktrees(),
+		semantics:     sem,
+	}
+}
+ui.DynamicOn(readPrefs, func(cfg treePrefs) {
+	sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
+		model.Filter.Track()
+		return visibleProjects()
+	}, sidebar.WorkspaceTreeOptions{
+		Label:              prop.Str("Workspace Navigation"),
+		SelectedID:         func() string { model.Filter.Track(); return model.SelectedID },
+		ShowWorktrees:      cfg.showWorktrees,
+		StatusDotSemantics: cfg.semantics,
+		Scroll:             model.Scroll,
+		OnSelectSession: func(_, _, id string) {
+			model.SelectedID = id
+			model.Filter.Invalidate()
+		},
+	}).Style(style.Width(340), style.Height(360))
+})`, "examples/sidebar/project_navigation_workspace.go", true
 	}
 	return "", "", false
 }

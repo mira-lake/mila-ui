@@ -13,7 +13,7 @@ Packages covered include `ui/surface`, `ui/floatingpanel`, `ui/hovercard`, `ui/h
 | `surface.Dialog` | Host `open *ui.Signal[bool]` | Centered modal, close button | Short forms, multi-field tasks (`Dialog-01`..`06`) |
 | `surface.AlertDialog` | Host `open *ui.Signal[bool]` | Centered modal, no backdrop close | Destructive / irreversible confirmation |
 | `surface.Drawer` | Host `open *ui.Signal[bool]` | Window-edge modal (`DrawerLeft`/`DrawerRight`) | Detail inspectors, slide-over sheets (`Drawer-01`..`02`) |
-| `menu.DropdownMenu` / `ContextMenu` / `ActionMenu` | Click / right-click | Native menu navigation | Commands, row actions, hold-to-confirm, view/filter controls (`Menu-01`..`12`, `ActionMenu-01`..`02`) |
+| `menu.DropdownMenu` / `ContextMenu` / `ActionMenu` | Click / right-click | Native menu navigation | Commands, row actions, hold-to-confirm, view/filter controls (`Menu-01`..`12`, `ActionMenu-01`..`03`) |
 
 ## 2. Key Composition Patterns
 

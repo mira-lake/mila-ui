@@ -148,12 +148,12 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 func TestMergedMultiFragmentGoSnippetsParseCleanly(t *testing.T) {
 	mergedCodes := []string{
 		"Button-01", "Button-02", "Button-04", "Button-06", "Button-08",
-		"Button-09", "Button-18", "Button-19", "Checkbox-01", "CodeInput-01",
-		"Input-02", "Input-08", "Input-09", "Input-10", "InputGroup-02",
-		"InputGroup-04", "NumberInput-01", "ProjectNavigation-02",
-		"ProjectNavigation-03", "SelectionToolbar-01", "SendButton-01",
-		"SessionStatus-01", "SessionStatus-02", "StatusIndicator-01",
-		"Switch-04", "TaskChecklist-01",
+		"Button-09", "PixelButton-01", "SlideConfirm-01", "Checkbox-01", "CodeInput-01",
+		"Input-02", "Input-08", "Input-09", "FloatInput-01", "InputGroup-02",
+		"InputGroup-04", "NumberInput-01", "Session-03",
+		"Sidebar-11", "SelectionBar-01", "SendButton-01",
+		"Session-01", "Session-02", "StatusIndicator-01",
+		"Switch-04", "Checklist-01",
 	}
 	s := New()
 	defer s.Close()
@@ -197,9 +197,9 @@ func TestMergedMultiFragmentGoSnippetsParseCleanly(t *testing.T) {
 					t.Errorf("Button-01 missing explicit key %q:\n%s", want, snippet)
 				}
 			}
-		case "SelectionToolbar-01":
+		case "SelectionBar-01":
 			if !strings.Contains(snippet, `.Key("floating-selection-bar")`) {
-				t.Errorf("SelectionToolbar-01 missing distinct floating bar key:\n%s", snippet)
+				t.Errorf("SelectionBar-01 missing distinct floating bar key:\n%s", snippet)
 			}
 		}
 	}
@@ -371,7 +371,7 @@ func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
 		{"Button-01", "undobutton.State.Reset"},
 		{"Composer-01", "State.Close"},
 		{"Badge-01", "badge.Badge"},
-		{"ModelSelector-01", "State.Dismiss"},
+		{"ModelPicker-01", "State.Dismiss"},
 		{"PathPicker-01", "State.Close"},
 		{"ToolCall-01", "GroupState.Dismiss"},
 	} {

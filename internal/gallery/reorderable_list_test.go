@@ -11,19 +11,19 @@ import (
 )
 
 func TestReorderableListRoutesIdentitiesAndIndependentOwners(t *testing.T) {
-	e1, ok1 := LookupCatalogCode("ReorderableList-01")
-	e2, ok2 := LookupCatalogCode("ReorderableList-02")
+	e1, ok1 := LookupCatalogCode("ReorderList-01")
+	e2, ok2 := LookupCatalogCode("ReorderList-02")
 	if !ok1 || e1.ID != "reorderable-list-priority" || e1.Index != 600 || e1.NavigationGroup != "内容与集合" || e1.NavigationModule != "拖拽排序列表" {
-		t.Fatalf("unexpected ReorderableList-01 registration: %+v (ok=%t)", e1, ok1)
+		t.Fatalf("unexpected ReorderList-01 registration: %+v (ok=%t)", e1, ok1)
 	}
 	if !ok2 || e2.ID != "reorderable-list-actions" || e2.Index != 601 || e2.NavigationGroup != "内容与集合" || e2.NavigationModule != "拖拽排序列表" {
-		t.Fatalf("unexpected ReorderableList-02 registration: %+v (ok=%t)", e2, ok2)
+		t.Fatalf("unexpected ReorderList-02 registration: %+v (ok=%t)", e2, ok2)
 	}
 	if e1.NavigationModule == "信息列表" || e2.NavigationModule == "信息列表" {
 		t.Fatal("Reorderable List must be a standalone Level-2 module separate from Information List")
 	}
 
-	for _, route := range []string{"#components/ReorderableList-01", "#components/ReorderableList-02", "#components/module/reorderable-list"} {
+	for _, route := range []string{"#components/ReorderList-01", "#components/ReorderList-02", "#components/module/reorderable-list"} {
 		for _, width := range []int{390, 1280} {
 			s := New()
 			s.ComponentsOnly = true
@@ -72,7 +72,7 @@ func TestReorderableListGalleryGuardTopAndInlineActions(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ReorderableList-01")
+	s.RestoreBrowserLocation("#components/ReorderList-01")
 
 	tt := newGalleryTester(t, s.View, 1280, 1100)
 	tt.SetLocale("en")
@@ -115,8 +115,8 @@ func TestReorderableListGalleryGuardTopAndInlineActions(t *testing.T) {
 		t.Fatalf("expected Reset to restore initial order, got %v", *d0.Order.Peek())
 	}
 
-	// Switch to ReorderableList-02 and verify independent row switch + remove + idle settling.
-	s.RestoreBrowserLocation("#components/ReorderableList-02")
+	// Switch to ReorderList-02 and verify independent row switch + remove + idle settling.
+	s.RestoreBrowserLocation("#components/ReorderList-02")
 	tt.Frame()
 	d1 := &s.ReorderLists.Forms[1]
 	cmd0Title := reorderListCopy("en", "Cmd0Title")
@@ -144,21 +144,21 @@ func TestReorderableListGalleryGuardTopAndInlineActions(t *testing.T) {
 	// Advance past transition springs and verify idle frame quiescence.
 	tt.Advance(900 * time.Millisecond)
 	if tt.FrameRequested() {
-		t.Fatal("ReorderableList-02 continues requesting frames after settling")
+		t.Fatal("ReorderList-02 continues requesting frames after settling")
 	}
 }
 
 func TestVisibilityGroupedReorderSwitchAndKeyboard(t *testing.T) {
-	entry, ok := LookupCatalogCode("ReorderableList-05")
+	entry, ok := LookupCatalogCode("ReorderList-05")
 	if !ok || entry.Index != 608 || entry.ID != "reorderable-list-visibility" ||
 		entry.NavigationModule != "拖拽排序列表" {
-		t.Fatalf("unexpected ReorderableList-05 registration: %+v (ok=%t)", entry, ok)
+		t.Fatalf("unexpected ReorderList-05 registration: %+v (ok=%t)", entry, ok)
 	}
 
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ReorderableList-05")
+	s.RestoreBrowserLocation("#components/ReorderList-05")
 	tt := newGalleryTester(t, s.View, 960, 1100)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -242,7 +242,7 @@ func TestVisibilityGroupedReorderSwitchAndKeyboard(t *testing.T) {
 	}
 	tt.Advance(900 * time.Millisecond)
 	if tt.FrameRequested() {
-		t.Fatal("ReorderableList-05 continues requesting frames after settling")
+		t.Fatal("ReorderList-05 continues requesting frames after settling")
 	}
 }
 
@@ -250,7 +250,7 @@ func TestVisibilityGroupedPointerDropAndSwitchShareMembership(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ReorderableList-05")
+	s.RestoreBrowserLocation("#components/ReorderList-05")
 	tt := newGalleryTester(t, s.View, 960, 1100)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -301,7 +301,7 @@ func TestVisibilityGroupedCatalogRetainsPreviewButCancelsHiddenDrag(t *testing.T
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	const route = "#components?q=ReorderableList-05"
+	const route = "#components?q=ReorderList-05"
 	s.RestoreBrowserLocation(route)
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
@@ -318,7 +318,7 @@ func TestVisibilityGroupedCatalogRetainsPreviewButCancelsHiddenDrag(t *testing.T
 	if !d.State.Dragging() || !s.Browser.InteractedCatalogCards[608] {
 		t.Fatal("catalog preview did not start a retained drag")
 	}
-	s.RestoreBrowserLocation("#components/ReorderableList-05")
+	s.RestoreBrowserLocation("#components/ReorderList-05")
 	tt.Frame()
 	if s.Browser.LastFrameHiddenPreviews == 0 || d.State.Dragging() || d.State.ActiveID() != "" {
 		t.Fatal("the retained catalog preview did not cancel its gesture when hidden")
@@ -336,7 +336,7 @@ func TestVisibilityGroupedSwitchRevealsMovedRowInNarrowViewport(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ReorderableList-05")
+	s.RestoreBrowserLocation("#components/ReorderList-05")
 	tt := newGalleryTester(t, s.View, 390, 1100)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -371,7 +371,7 @@ func TestReorderFocusFirstRevealsGripAfterLocateLast(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ReorderableList-02")
+	s.RestoreBrowserLocation("#components/ReorderList-02")
 	tt := newGalleryTester(t, s.View, 1280, 1100)
 	tt.SetLocale("en")
 	d := &s.ReorderLists.Forms[1]
@@ -406,7 +406,7 @@ func TestReorderFocusFirstRevealsGripAfterLocateLast(t *testing.T) {
 }
 
 func TestCompactGroupedReorderRoutesAndHostAdoption(t *testing.T) {
-	for index, code := range []string{"ReorderableList-03", "ReorderableList-04"} {
+	for index, code := range []string{"ReorderList-03", "ReorderList-04"} {
 		entry, ok := LookupCatalogCode(code)
 		if !ok || entry.Index != 606+index {
 			t.Fatalf("missing stable form %s: %+v", code, entry)
@@ -552,11 +552,11 @@ func TestReorderableListUsesCompiledExamples(t *testing.T) {
 }
 
 func TestReorderableList02LockedCopyAnd05ModeTagProximity(t *testing.T) {
-	t.Run("ReorderableList-02", func(t *testing.T) {
+	t.Run("ReorderList-02", func(t *testing.T) {
 		for _, lang := range []string{"en", "zh-Hans"} {
 			s := New()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/ReorderableList-02")
+			s.RestoreBrowserLocation("#components/ReorderList-02")
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale(lang)
 			tt.Frame()
@@ -569,7 +569,7 @@ func TestReorderableList02LockedCopyAnd05ModeTagProximity(t *testing.T) {
 			swLabel := reorderListCopy(lang, "ToggleAction", map[string]any{"name": reorderListCopy(lang, "Cmd2Title")})
 			sw, okSw := tt.AccessByRole(ui.RoleSwitch, swLabel)
 			if !okTitle || !okDetail || !okBadge || !okSw {
-				t.Fatalf("missing elements in ReorderableList-02 (%s)", lang)
+				t.Fatalf("missing elements in ReorderList-02 (%s)", lang)
 			}
 			// Locked badge should sit on the title line beside the title, well clear of the row switch.
 			titleMidY := titleRect.Y + titleRect.H/2
@@ -623,11 +623,11 @@ func TestReorderableList02LockedCopyAnd05ModeTagProximity(t *testing.T) {
 		}
 	})
 
-	t.Run("ReorderableList-05", func(t *testing.T) {
+	t.Run("ReorderList-05", func(t *testing.T) {
 		for _, lang := range []string{"en", "zh-Hans"} {
 			s := New()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/ReorderableList-05")
+			s.RestoreBrowserLocation("#components/ReorderList-05")
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale(lang)
 			tt.Frame()
@@ -638,7 +638,7 @@ func TestReorderableList02LockedCopyAnd05ModeTagProximity(t *testing.T) {
 			swLabel := reorderListCopy(lang, "VisibilityShowAction", map[string]any{"name": title})
 			sw, okSw := tt.AccessByRole(ui.RoleSwitch, swLabel)
 			if !okTitle || !okMode || !okSw {
-				t.Fatalf("missing elements in ReorderableList-05 (%s)", lang)
+				t.Fatalf("missing elements in ReorderList-05 (%s)", lang)
 			}
 			titleMidY := titleRect.Y + titleRect.H/2
 			modeMidY := modeRect.Y + modeRect.H/2
@@ -665,7 +665,7 @@ func TestReorderableList02LockedCopyAnd05ModeTagProximity(t *testing.T) {
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/ReorderableList-05")
+		s.RestoreBrowserLocation("#components/ReorderList-05")
 		narrow := newGalleryTester(t, s.View, 390, 900)
 		narrow.SetLocale("en")
 		narrow.Frame()
@@ -674,11 +674,11 @@ func TestReorderableList02LockedCopyAnd05ModeTagProximity(t *testing.T) {
 		modeRect, okMode := narrow.Find(reorderListCopy("en", "VisibilityMode"))
 		sw, okSw := narrow.AccessByRole(ui.RoleSwitch, reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": title}))
 		if !okTitle || !okMode || !okSw {
-			t.Fatalf("narrow ReorderableList-05 missing elements: title=%t mode=%t sw=%t", okTitle, okMode, okSw)
+			t.Fatalf("narrow ReorderList-05 missing elements: title=%t mode=%t sw=%t", okTitle, okMode, okSw)
 		}
 		if titleRect.X+titleRect.W > modeRect.X+1 || modeRect.X+modeRect.W > 390 || sw.Bounds.X+sw.Bounds.W > 390 ||
 			!modeRect.Intersect(sw.Bounds).Empty() || !titleRect.Intersect(sw.Bounds).Empty() {
-			t.Errorf("narrow ReorderableList-05 overlap or overflow: title=%+v mode=%+v sw=%+v", titleRect, modeRect, sw.Bounds)
+			t.Errorf("narrow ReorderList-05 overlap or overflow: title=%+v mode=%+v sw=%+v", titleRect, modeRect, sw.Bounds)
 		}
 	})
 }
@@ -687,7 +687,7 @@ func TestReorderableList05GroupHeadersVisibleEveryFrameAndSelectiveModeTag(t *te
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ReorderableList-05")
+	s.RestoreBrowserLocation("#components/ReorderList-05")
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	tt.Frame()

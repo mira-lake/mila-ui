@@ -11,7 +11,7 @@ import (
 )
 
 func TestSessionStatusExamplesSmoke(t *testing.T) {
-	t.Run("SessionStatus-01", func(t *testing.T) {
+	t.Run("Session-01", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		tt := ui.NewTester(func() {
@@ -25,11 +25,11 @@ func TestSessionStatusExamplesSmoke(t *testing.T) {
 		tt.Frame()
 
 		if !tt.HasText("Codex") || !tt.HasText("Queue paused") {
-			t.Fatalf("missing expected SessionStatus-01 texts: %v", tt.Texts())
+			t.Fatalf("missing expected Session-01 texts: %v", tt.Texts())
 		}
 	})
 
-	t.Run("SessionStatus-02", func(t *testing.T) {
+	t.Run("Session-02", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		tt := ui.NewTester(func() {
@@ -44,7 +44,7 @@ func TestSessionStatusExamplesSmoke(t *testing.T) {
 
 		for _, want := range []string{"feat/session-nav", "Agent", "CLI", "Exec", "zsh"} {
 			if !tt.HasText(want) {
-				t.Fatalf("missing expected SessionStatus-02 text %q in %v", want, tt.Texts())
+				t.Fatalf("missing expected Session-02 text %q in %v", want, tt.Texts())
 			}
 		}
 	})

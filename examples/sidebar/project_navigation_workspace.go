@@ -25,7 +25,7 @@ type WorkspaceModel struct {
 
 // ProjectNavigation02 demonstrates column-aligned worktree and session row trailing badges.
 //
-//mila:example ProjectNavigation-02
+//mila:example Session-03
 func ProjectNavigation02() {
 	expanded := false
 	// Worktree row trailing badges (left-to-right: rare shells -> purple workers -> right-anchored running).
@@ -57,7 +57,7 @@ func ProjectNavigation02() {
 // ProjectNavigation03 demonstrates slow hover cards for session and worktree rows
 // coordinated through a shared hovercard.Scope, plus inline card content rendering.
 //
-//mila:example ProjectNavigation-03
+//mila:example Sidebar-11
 func ProjectNavigation03(
 	navScope *hovercard.Scope,
 	sessionTrigger, worktreeTrigger ui.Element,
@@ -103,7 +103,7 @@ func ProjectNavigation03(
 // ProjectNavigation04 demonstrates a full worktree and session navigation tree
 // with top-bar search/filter, spotlight shortcuts, and row-level overlay hooks.
 //
-//mila:example ProjectNavigation-04
+//mila:example WorkspaceTree-01
 func ProjectNavigation04(
 	model *WorkspaceModel,
 	visibleProjects func() []sidebar.WorkspaceProject,
@@ -150,7 +150,7 @@ func ProjectNavigation04(
 // ProjectNavigation05 demonstrates navigation list preference rows synchronized
 // live with a WorkspaceTree preview.
 //
-//mila:example ProjectNavigation-05
+//mila:example WorkspaceTree-02
 func ProjectNavigation05(
 	model *WorkspaceModel,
 	dotSemantics *ui.Signal[string],

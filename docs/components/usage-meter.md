@@ -9,7 +9,7 @@ under `x/*` are experimental, are not covered by the stable `ui/*` v1
 compatibility commitment, and may change as domain patterns evolve.
 
 Discover `UsageMeter-01..06` for basic, segmented, compact, near-limit,
-over-limit and unknown forms, and `Context-02` for the inline context panel.
+over-limit and unknown forms, and `ContextMeter-02` for the inline context panel.
 See `ExpandableCard-08` in [expandable cards](expandable-card.md#summary-strip), which shows
 the same always-visible summary strip and folding details with storage data.
 

@@ -114,15 +114,15 @@ func TestMessageNavDirectoryDirectLocators(t *testing.T) {
 			t.Fatal("withdrawn form remains active")
 		}
 	}
-	for _, locator := range []string{"MessageNavigation-02", "message-chapter-rail", "737"} {
+	for _, locator := range []string{"MessageNav-02", "message-chapter-rail", "737"} {
 		entry, ok := catalogLocator(locator)
-		if !ok || entry.Code != "MessageNavigation-02" {
+		if !ok || entry.Code != "MessageNav-02" {
 			t.Fatalf("directory locator %s resolved to %+v", locator, entry)
 		}
 	}
 	s := New()
 	defer s.Close()
-	for variant, code := range []string{"MessageNavigation-01", "MessageNavigation-02"} {
+	for variant, code := range []string{"MessageNav-01", "MessageNav-02"} {
 		want := compiledExample(code)
 		for _, lang := range []string{"zh-Hans", "en"} {
 			s.locale = lang
@@ -138,7 +138,7 @@ func TestIntegratedNumericLocatorsKeepTheirOwners(t *testing.T) {
 	for page, code := range map[int]string{
 		632: "SpeechBubble-04", 720: "TaskCard-01", 721: "TaskCard-02",
 		722: "Divider-01", 723: "Divider-02", 735: "SendButton-01",
-		736: "MessageNavigation-01", 737: "MessageNavigation-02",
+		736: "MessageNav-01", 737: "MessageNav-02",
 	} {
 		entry, ok := LookupCatalogPage(page)
 		if !ok || entry.Code != code {
@@ -340,11 +340,11 @@ func TestMessageNavStageHintsFollowLocale(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/MessageNavigation-01")
+	s.RestoreBrowserLocation("#components/MessageNav-01")
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	for _, tc := range []struct{ route, hint string }{
-		{"#components/MessageNavigation-01", "messageNavStageHint0"},
-		{"#components/MessageNavigation-02", "messageNavStageHint1"},
+		{"#components/MessageNav-01", "messageNavStageHint0"},
+		{"#components/MessageNav-02", "messageNavStageHint1"},
 	} {
 		s.RestoreBrowserLocation(tc.route)
 		for _, locale := range []string{"en", "zh-Hans"} {

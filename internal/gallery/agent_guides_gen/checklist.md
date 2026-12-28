@@ -18,7 +18,7 @@ Caller-owned finite task checklists (`Checklist`) with status markers, optional 
 - Import `github.com/mira-lake/mila-ui/ui/checklist` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`).
 - Primary call: `checklist.Checklist(items, o)`. The positional `items` argument accepts any `ui.ListValue` (slice, `func() []...`, signal, or memo).
 - Types: `checklist.Options` (`Title`, `Description` as `prop.Text`; static `ShowSummary`, `OnAction`) and `checklist.Item` (`ID`, `Title`, `Detail`, `ActionLabel`, `State`).
-- Forms: `TaskChecklist-01` (status markers and per-row actions).
+- Forms: `Checklist-01` (status markers and per-row actions).
 
 ## State, Identity & Host Ownership
 
@@ -37,5 +37,5 @@ Caller-owned finite task checklists (`Checklist`) with status markers, optional 
 ## Related & Next Hop
 
 - [Todo](todo.md) for external AI plan popovers, inline lists, and status rails (`x/todo`).
-- [Stepper](stepper.md) owns the live task plan in `TaskChecklist-02`.
+- [Stepper](stepper.md) owns the live task plan in `Checklist-02`.
 - Collection and status primitives: [patterns-data.md](../patterns-data.md)

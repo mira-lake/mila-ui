@@ -341,7 +341,7 @@ func (s *State) contextPercentSections() documentDetail {
 				}).Role(ui.RoleStatus).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		Code: compiledExample("Context-01"),
+		Code: compiledExample("ContextMeter-01"),
 	}
 }
 

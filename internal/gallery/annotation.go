@@ -13,7 +13,7 @@ import (
 )
 
 var annotationIDs = []string{"text-annotation-selection", "text-annotation-embedded", "text-annotation-review", "text-annotation-rich", "text-annotation-overlap", "text-annotation-version"}
-var annotationCodes = []string{"TextAnnotation-01", "TextAnnotation-02", "TextAnnotation-03", "TextAnnotation-04", "TextAnnotation-05", "TextAnnotation-06"}
+var annotationCodes = []string{"Annotation-01", "Annotation-02", "Annotation-03", "Annotation-04", "Annotation-05", "Annotation-06"}
 
 func annotationIndex(id string) int { return stringIndex(annotationIDs, id) }
 

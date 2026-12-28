@@ -22,7 +22,7 @@ type ObjectItem struct {
 	ActionLabel string
 }
 
-// WorktreeItem identifies a workspace worktree row for WorktreeMenu-01.
+// WorktreeItem identifies a workspace worktree row for WorktreeActionMenu-01.
 type WorktreeItem struct {
 	ID string
 }
@@ -173,7 +173,7 @@ func ActionMenu02(model *Model, object ObjectItem, row ui.Element, requestRename
 // SessionMenu01 demonstrates a session command menu with sections, shortcuts,
 // trailing source icons, and hold-to-confirm lifecycle actions.
 //
-//mila:example SessionMenu-01
+//mila:example ActionMenu-03
 func SessionMenu01(model *Model, originalObjectID string, requestOriginal func(string, string)) {
 	// Retain model.SessionMenu (menu.ActionMenuState) per original object and window; call Dismiss() to close active popups.
 	actions := []menu.ActionItem{
@@ -237,7 +237,7 @@ func SessionMenu01(model *Model, originalObjectID string, requestOriginal func(s
 
 // WorktreeMenu01 demonstrates a Git worktree action menu bound to a worktree row.
 //
-//mila:example WorktreeMenu-01
+//mila:example WorktreeActionMenu-01
 func WorktreeMenu01(
 	model *Model,
 	wt WorktreeItem,

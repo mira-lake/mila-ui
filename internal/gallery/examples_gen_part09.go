@@ -4,6 +4,259 @@ package gallery
 
 func compiledGalleryExamplePart09(code string) (string, string, bool) {
 	switch code {
+	case "MarkdownReader-17":
+		return `// Outside View: retain model.Reader through completion (call model.Reader.Reset() when clearing the view,
+// retirement, not temporary hide) so active text selection stays stable as host chunks append.
+markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
+	Title:      prop.Str("reply.md"),
+	Height:     300,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  func() bool { return !message.Done.Get() },
+	Paused:     prop.Flag(!active),
+})
+ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
+	case "MarkdownReader-18":
+		return `// Outside View: retain model.Readers[i] with ShareSelection = true per message,
+// and call Reset() on each reader when clearing the view.
+ui.Column().Style(style.Height(380)).Selectable().Children(func() {
+	ids := []string{messages[0].ID, messages[1].ID, messages[2].ID}
+	ui.List(ids, func(id string) string { return id }, func(id string, row ui.ListRow) {
+		tokens := theme.TokensOf()
+		ui.Effect(func() { row.Element().FocusRingOffset(-tokens.Get().Focus.Width) })
+		i := slices.Index(ids, id)
+		m := &messages[i]
+		ui.Column().Style(style.Width(style.Fill), style.Padding(16, 0)).Children(func() {
+			markdown.Reader(&model.Readers[i], m.Source, markdown.ReaderOptions{
+				BodySize:   16,
+				Streaming:  func() bool { return !m.Done.Get() },
+				Paused:     prop.Flag(!active),
+				HideHeader: true,
+			})
+		})
+	}).FollowEnd().FollowAnimation(ui.Smooth).Style(style.Grow(1))
+})
+// Native following pauses while the reader scrolls above the end.`, "examples/markdown/stream.go", true
+	case "Menu-01":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+groups := []menu.MenuGroup{{
+	ID: "actions",
+	Items: []menu.Entry{
+		{ID: "new", Label: "New session", Icon: icons.Plus()},
+		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
+		{ID: "export", Label: "Export session", Icon: icons.Download()},
+		{
+			ID:          "unavailable",
+			Label:       "Unavailable",
+			Icon:        icons.Lock(),
+			Disabled:    true,
+			Description: "Current object lacks permission for this action.",
+		},
+	},
+}}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:    prop.Str("Open menu"),
+	OnAction: onAction,
+})`, "examples/menu/menu.go", true
+	case "Menu-02":
+		return `// Initialize model.Open and model.Checked with ui.NewSignal(false) on the owning model.
+groups := []menu.MenuGroup{
+	{
+		ID:    "edit",
+		Label: "Session actions",
+		Items: []menu.Entry{
+			{ID: "new", Label: "New session", Icon: icons.Plus()},
+			{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
+		},
+	},
+	{
+		ID:    "view",
+		Label: "Display",
+		Items: []menu.Entry{
+			{ID: "timestamps", Label: "Show timestamps", Checked: model.Checked, KeepOpen: true},
+		},
+	},
+	{
+		ID: "lifecycle",
+		Items: []menu.Entry{
+			{ID: "delete", Label: "Delete session", Icon: icons.Trash2(), Danger: true},
+		},
+	},
+}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:    prop.Str("Open menu"),
+	OnAction: onAction,
+})`, "examples/menu/menu.go", true
+	case "Menu-03":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+groups := []menu.MenuGroup{{
+	ID: "actions",
+	Items: []menu.Entry{
+		{ID: "new", Label: "New session", Icon: icons.Plus()},
+		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
+		{ID: "export", Label: "Export session", Icon: icons.Download()},
+		{
+			ID:          "unavailable",
+			Label:       "Unavailable",
+			Icon:        icons.Lock(),
+			Disabled:    true,
+			Description: "Current object lacks permission for this action.",
+		},
+	},
+}}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:    prop.Str("Open menu"),
+	Hover:    true,
+	OnAction: onAction,
+})`, "examples/menu/menu.go", true
+	case "Menu-04":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+groups := []menu.MenuGroup{{
+	ID: "actions",
+	Items: []menu.Entry{
+		{ID: "new", Label: "New session", Icon: icons.Plus()},
+		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
+		{ID: "export", Label: "Export session", Icon: icons.Download()},
+		{
+			ID:          "unavailable",
+			Label:       "Unavailable",
+			Icon:        icons.Lock(),
+			Disabled:    true,
+			Description: "Current object lacks permission for this action.",
+		},
+	},
+}}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:     prop.Str("Open menu"),
+	Placement: menu.BelowStart,
+	OnAction:  onAction,
+})`, "examples/menu/menu.go", true
+	case "Menu-05":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+tok := theme.TokensOf().Get()
+groups := []menu.MenuGroup{
+	{
+		ID: "profile",
+		Items: []menu.Entry{
+			{ID: "details", Label: "Session details", Icon: icons.Info()},
+			{
+				ID:    "settings",
+				Label: "Settings",
+				Icon:  icons.Settings(),
+				Highlight: &menu.MenuHighlight{
+					Background: tok.Brand.Primary.Alpha(0.2),
+					Text:       tok.Text.Primary,
+				},
+			},
+		},
+	},
+	{
+		ID: "lifecycle",
+		Items: []menu.Entry{
+			{ID: "delete", Label: "Delete session", Icon: icons.Trash2(), Danger: true},
+		},
+	},
+}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:    prop.Str("Open menu"),
+	OnAction: onAction,
+})`, "examples/menu/menu.go", true
+	case "Menu-06":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+items := make([]menu.Entry, 24)
+for i := range items {
+	items[i] = menu.Entry{
+		ID:    fmt.Sprintf("candidate-%02d", i+1),
+		Label: fmt.Sprintf("Candidate %d", i+1),
+	}
+}
+groups := []menu.MenuGroup{{ID: "candidates", Items: items}}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:     prop.Str("Open menu"),
+	MaxHeight: 224,
+	OnAction:  onAction,
+})`, "examples/menu/menu.go", true
+	case "Menu-07":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+groups := []menu.MenuGroup{{
+	ID: "actions",
+	Items: []menu.Entry{
+		{
+			ID:           "new",
+			Label:        "New session",
+			Prefix:       "/new",
+			Icon:         icons.Plus(),
+			TrailingIcon: icons.AppWindow(),
+		},
+		{
+			ID:           "rename",
+			Label:        "Rename",
+			Prefix:       "/rename",
+			Icon:         icons.Pencil(),
+			Shortcut:     &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2},
+			TrailingIcon: brands.OpenAI(),
+		},
+		{
+			ID:           "export",
+			Label:        "Export session",
+			Prefix:       "/export",
+			Icon:         icons.Download(),
+			Shortcut:     &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE},
+			TrailingIcon: brands.OpenAI(),
+		},
+	},
+}}
+trigger := menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:    prop.Str("Open menu"),
+	OnAction: onAction,
+})
+trigger.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
+trigger.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menu.go", true
+	case "Menu-08":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+// Under Move to project, onAction receives a destination ID.
+// For example, "archive" requests a move to the project named Archive.
+groups := []menu.MenuGroup{{
+	ID: "actions",
+	Items: []menu.Entry{
+		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
+		{
+			ID:    "move",
+			Label: "Move to project",
+			Icon:  icons.Folder(),
+			Children: []menu.MenuGroup{{
+				ID:    "projects",
+				Label: "Recent projects",
+				Items: []menu.Entry{
+					{ID: "ui", Label: "Mila UI"},
+					{ID: "code", Label: "Editor"},
+					{
+						ID:    "more",
+						Label: "More projects",
+						Icon:  icons.FolderOpen(),
+						Children: []menu.MenuGroup{{
+							ID: "other",
+							Items: []menu.Entry{
+								{ID: "sandbox", Label: "Sandbox"},
+								{ID: "archive", Label: "Archive"},
+							},
+						}},
+					},
+				},
+			}},
+		},
+		{ID: "export", Label: "Export session", Icon: icons.Download()},
+	},
+}}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:    prop.Str("Open menu"),
+	Width:    224,
+	OnAction: onAction,
+})`, "examples/menu/menu.go", true
 	case "Menu-09":
 		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
 identity := &menu.MenuIdentity{
@@ -419,7 +672,7 @@ menubar.MenuBar(model.BarOpen, menus, menubar.Options{
 	Width:    224,
 	OnAction: onAction,
 })`, "examples/menu/menubar.go", true
-	case "MessageNavigation-01":
+	case "MessageNav-01":
 		return `// Retain one messagenav.NavigatorState per conversation/window on the owning model.
 anchors := []messagenav.Entry{
 	{ID: "turn-1", Label: "Review the navigation layout", Detail: "Keep the wave rail synchronized with reading position.", Round: 1, Meta: "Turn 1"},
@@ -437,7 +690,7 @@ messagenav.Navigator(&model.Nav, anchors, messagenav.NavigatorOptions{
 	OnRefresh:  refreshIndex,
 	OnLatest:   returnToLatest,
 })`, "examples/messagenav/messagenav.go", true
-	case "MessageNavigation-02":
+	case "MessageNav-02":
 		return `// Retain one messagenav.NavigatorState per conversation/window on the owning model.
 anchors := []messagenav.Entry{
 	{ID: "turn-1", Label: "Outline the migration plan", Detail: "Start with compiled examples.", Round: 1, Meta: "Turn 1"},
@@ -459,7 +712,7 @@ messagenav.Navigator(&model.Nav, anchors, messagenav.NavigatorOptions{
 })
 // Entry.Round supports exact numeric jumps; chapters retain independent IDs.
 // Entry.Reverted is revealed by the panel's saved-history switch.`, "examples/messagenav/messagenav.go", true
-	case "ModelSelector-01":
+	case "ModelPicker-01":
 		return `// Retain model.ExecState (modelpicker.State) on the host and call model.ExecState.Dismiss() to close the popover.
 levels := []modelpicker.Level{
 	{ID: "low", Label: "low", ShortLabel: "low"},
@@ -505,7 +758,7 @@ modelpicker.Picker(&model.ExecState, modelpicker.Options{
 	PermissionID:       model.PermissionID.Get,
 	OnPermissionChange: setPerm,
 })`, "examples/modelselector/modelselector.go", true
-	case "ModelSelector-02":
+	case "ModelPicker-02":
 		return `// Initialize effort with ui.NewSignal("high") on the owning model.
 levels := []modelpicker.Level{
 	{ID: "low", Label: "Low", ShortLabel: "low"},
@@ -518,7 +771,7 @@ modelpicker.BasicSlider(effort, levels, modelpicker.BasicSliderOptions{
 	Label:    prop.Str("Reasoning effort"),
 	OnChange: setEffort,
 })`, "examples/modelselector/modelselector.go", true
-	case "ModelSelector-03":
+	case "ModelPicker-03":
 		return `// Initialize effort with ui.NewSignal("high") and speed with ui.NewSignal(modelpicker.SpeedStandard) on the owning model.
 levels := []modelpicker.Level{
 	{ID: "low", Label: "low", ShortLabel: "low"},
@@ -534,30 +787,35 @@ modelpicker.ReasoningSlider(effort, levels, modelpicker.ReasoningSliderOptions{
 	Speed:    speed.Get,
 	OnChange: setEffort,
 })`, "examples/modelselector/modelselector.go", true
-	case "MorphIcon-01":
-		return `// open and playing are *ui.Signal[bool] values retained by the host.
-icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
-	Size: 24,
-})
+	case "Motion-01":
+		return `// Pass the replay counter signal getter as the key.
+motion.BlurOutUp("Calm motion, anchored in clarity", motion.BlurOutUpOptions{
+	Key:  func() any { return model.ReplayCount.Get() },
+	Mode: motion.BlurOutUpStaggered,
+}).Style(style.FontSize(22), style.FontWeight(600), style.TextColor(style.Palette.Text))
 
-// Composed inside a host button that owns focus, actions, and accessible labels.
-button.Button("Toggle playback", button.Options{
-	Style: button.Style{Variant: button.Primary, Size: button.Medium},
-	Content: func() {
-		icons.Morph(icons.MorphPlay, playing, icons.MorphOptions{
-			Size:  theme.IconDefault,
-			Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.OnPrimary }),
-		})
-		ui.Text(func() string {
-			if playing.Get() {
-				return "Stop"
-			}
-			return "Play"
-		}).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500))
-	},
-}).Role(ui.RoleToggleButton).Checked(playing).OnClick(func() {
-	playing.Set(!playing.Peek())
-})`, "examples/motion/motion.go", true
+// Busy status shimmer across English and short CJK phrases.
+motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
+	Active:         model.Busy.Get,
+	Period:         motion.ShimmerPeriodDefault,
+	BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
+	HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
+	FontSize:       14,
+	SingleLine:     true,
+}).Role(ui.RoleStatus).Busy(model.Busy)
+
+// Bind model.StatusLabel to the current status signal.
+motion.TextSwap(model.StatusLabel, motion.TextSwapOptions{
+	Direction: motion.TextSwapUp,
+	Color:     func() style.Color { return style.Palette.Text },
+}).Style(style.FontSize(13))
+
+// Use model.Count.Set(next) to roll from the displayed value in either direction.
+motion.NumericText(
+	func() string { return strconv.Itoa(model.Count.Get()) },
+	func() float64 { return float64(model.Count.Get()) },
+	motion.NumericOptions{Tempo: motion.NumericMetric},
+).Style(style.FontSize(24), style.FontWeight(600))`, "examples/motion/motion.go", true
 	case "Notification-01":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
 notification.Viewport(notices, notification.ViewportOptions{})
@@ -636,244 +894,6 @@ button.Button("Show stack", button.Options{}).Key("stack").OnClick(func() {
 })
 // Oldest is dismissed when a fourth arrives. To dismiss this stack:
 button.Button("Dismiss all", button.Options{}).Key("clear").OnClick(notices.DismissAll)`, "examples/notification/notification.go", true
-	case "Notification-06":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.ViewportOptions{})
-
-button.Button("Pause on hover", button.Options{}).Key("pause").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:           "countdown-pause",
-		Title:        "Pause on hover",
-		Description:  "Closes after 8 seconds. Hovering the stack pauses both timer and progress line.",
-		Tone:         notification.Info,
-		Duration:     8 * time.Second,
-		ShowProgress: true,
-	})
-})
-// The second button keeps counting while hovered; keyboard focus pauses either notice.
-button.Button("Continue on hover", button.Options{}).Key("continue").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:             "countdown-continue",
-		Title:          "Continue on hover",
-		Description:    "Closes after 8 seconds. Continues counting on pointer hover; pauses on keyboard focus.",
-		Tone:           notification.Info,
-		Duration:       8 * time.Second,
-		ShowProgress:   true,
-		NoPauseOnHover: true,
-	})
-})`, "examples/notification/notification.go", true
-	case "Notification-07":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.ViewportOptions{
-	Stack:     notification.StackCollapsible,
-	Placement: notification.BottomEnd,
-})
-
-// Add the newest notice last; hover or Tab expands the stack.
-button.Button("Show collapsible stack", button.Options{}).OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:          "member",
-		Title:       "Emma Collins joined Atlas redesign",
-		Description: "They can comment on files and review release handoffs.",
-		Tone:        notification.Info,
-		Duration:    14 * time.Second,
-	})
-	notices.Show(notification.Notice{
-		ID:           "storage",
-		Title:        "Storage is 92% full",
-		Description:  "Workspace uses 9.2 of 10 GB. Exports pause at the limit.",
-		Tone:         notification.Warning,
-		Duration:     14 * time.Second,
-		ShowProgress: true,
-	})
-	notices.Show(notification.Notice{
-		ID:          "billing",
-		Title:       "Payment declined",
-		Description: "Card ending 4242 was declined by the issuer.",
-		Tone:        notification.Error,
-		Duration:    -1,
-		Action:      "Retry",
-		OnAction:    retryCharge,
-	})
-})`, "examples/notification/notification.go", true
-	case "NotificationCenter-01":
-		return `// Retain model.Center and model.Items (ui.NewSignalFunc(initialItems, nil)) on the window model.
-ui.WatchFunc(model.Items.Get, func(next, _ []notificationcenter.Item) {
-	if err := model.Center.SetItems(next); err != nil {
-		// Rejected snapshots keep the last accepted inbox intact; report and return.
-		reportSnapshotError(err)
-		return
-	}
-}, nil)
-notificationcenter.Center(&model.Center, notificationcenter.Options{
-	OnIntent: func(intent notificationcenter.Intent) {
-		// Apply intent.IDs to authoritative data, then adopt the accepted snapshot.
-		applyNotificationIntent(intent)
-	},
-	OnAction: func(id string) { openNotificationObject(id) },
-})`, "examples/notification/center.go", true
-	case "NumberInput-01":
-		return `// Whole-number steps
-numberinput.DecimalInput(model.Quantity, numberinput.DecimalInputOptions{
-	Label: prop.Str("Quantity"), Min: "0", Max: "10", Step: "1",
-})
-
-// Rolling digit stepper
-numberinput.NumberInput(model.Budget, numberinput.NumberOptions{
-	Label:  prop.Str("Monthly budget"),
-	Prefix: prop.Str("$"),
-	Min:    "0.00",
-	Max:    "500.00",
-	Step:   "1.00",
-	Scrub:  true,
-})
-
-// Exact decimal steps
-numberinput.DecimalInput(model.Amount, numberinput.DecimalInputOptions{
-	Label: prop.Str("Exact amount"), Min: "0.00", Max: "100.00", Step: "0.05",
-})`, "examples/input/groups.go", true
-	case "PageTransition-01":
-		return `// Store the current page in model.Page, a *ui.Signal[string].
-pagetransition.Region(model.Page.Get, pagetransition.Options{
-	Effect:    pagetransition.Slide,
-	Direction: func() pagetransition.Direction { return pagetransition.Forward },
-}, func(page string) {
-	switch page {
-	case "conversation":
-		conversationPage()
-	case "changes":
-		changesPage()
-	}
-}).Style(style.Grow(1), style.MinHeight(0))`, "examples/motion/motion.go", true
-	case "Pagination-01":
-		return `// Initialize model.Page with ui.NewSignal(2) on the owning model.
-table.PageNav(model.Page.Get, 6, table.PageNavOptions{
-	OnPageChange: func(next int) {
-		model.Page.Set(next)
-	},
-})`, "examples/pagination/pagination.go", true
-	case "Pagination-02":
-		return `// Initialize model.Page=1, model.Loaded=10, and model.Busy=false on the owning model.
-const pageSize, available = 10, 30
-const appendMode = true
-
-table.Pagination(table.PageOptions{
-	Page:     model.Page.Get,
-	PageSize: func() int { return pageSize },
-	Loaded:   model.Loaded.Get,
-	Total:    func() int { return -1 },
-	HasMore: func() bool {
-		if appendMode {
-			return model.Loaded.Get() < available
-		}
-		return model.Page.Get()*pageSize < available
-	},
-	More: appendMode,
-	Busy: model.Busy.Get,
-	OnPrevious: func() {
-		model.Page.Set(max(1, model.Page.Peek()-1))
-	},
-	OnNext: func() {
-		if appendMode {
-			count := min(available, model.Loaded.Peek()+pageSize)
-			model.Loaded.Set(count)
-			model.Page.Set((count + pageSize - 1) / pageSize)
-		} else {
-			next := model.Page.Peek() + 1
-			model.Page.Set(next)
-			model.Loaded.Set(max(model.Loaded.Peek(), next*pageSize))
-		}
-	},
-})`, "examples/pagination/pagination.go", true
-	case "PanelReveal-01":
-		return `// Store model.Open as a *ui.Signal[bool] to keep the inspector mounted while closed.
-ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Direction(ui.LeftToRight).Children(func() {
-	ui.Box().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
-		mainWorkspace()
-	})
-	motion.PanelReveal(model.Open, motion.PanelRevealOptions{
-		Mode: motion.PanelRevealPush,
-		Edge: motion.PanelEdgeRight,
-		Size: 248,
-	}, func() {
-		inspectorPanel()
-	})
-})`, "examples/motion/motion.go", true
-	case "PathPicker-01":
-		return `// Retain model.Open = ui.NewSignal(false) and model.Picker = pathpicker.NewState("~")
-// on the window model, and call model.Picker.Close() on permanent retirement.
-button.Button("Browse", button.Options{}).OnClick(func() { model.Open.Set(true) })
-pathpicker.PathPickerDialog(model.Open, model.Picker, pathpicker.DialogOptions{
-	Options: pathpicker.Options{
-		Mode:                     pathpicker.ModeDirectory,
-		ShowFilesInDirectoryMode: true,
-		CreatePolicy:             pathpicker.CreateExplicit,
-		IconTint:                 theme.Tint{},
-		ContextSubtitle:          prop.Str("Remote · ~/workspaces"),
-		PathStyle:                pathpicker.PathStylePOSIX,
-		HomePath:                 prop.Str("~"),
-		OnLoadDirectory: func(req pathpicker.LoadRequest) {
-			// Carry req.RequestID into the result even when loading asynchronously.
-			model.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
-				RequestID: req.RequestID,
-				Path:      req.Path,
-				Status:    pathpicker.LoadReady,
-				Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
-			})
-		},
-		OnConfirm: func(ev pathpicker.ConfirmEvent) { model.Chosen = ev.Path },
-	},
-})`, "examples/pathpicker/pathpicker.go", true
-	case "PathPicker-02":
-		return `// Retain model.Dir = ui.NewSignal("~/workspaces/") and model.State = pathpicker.NewState("~")
-// on the window model, and call model.State.Close() on permanent retirement.
-pathpicker.PathInput(model.Dir, model.State, pathpicker.InputOptions{
-	Label:            prop.Str("Workspace directory"),
-	Compact:          false,
-	ReadOnly:         prop.False,
-	HideBrowseButton: false,
-	Options: pathpicker.Options{
-		CreatePolicy: pathpicker.CreateAuto,
-		IconTint:     theme.Tint{},
-		HomePath:     prop.Str("~"),
-		PathStyle:    pathpicker.PathStylePOSIX,
-		OnLoadDirectory: func(req pathpicker.LoadRequest) {
-			model.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
-				RequestID: req.RequestID,
-				Path:      req.Path,
-				Status:    pathpicker.LoadReady,
-				Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
-			})
-		},
-	},
-})`, "examples/pathpicker/pathpicker.go", true
-	case "PieChart-01":
-		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
-if !model.Initialized {
-	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
-		{ID: "model-0", Label: "Sol", Value: 42},
-		{ID: "model-1", Label: "Astra", Value: 28},
-		{ID: "model-2", Label: "Terra", Value: 18},
-		{ID: "model-3", Label: "Luna", Value: 12},
-	}}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.PieChart(&model.Chart, chart.PieChartOptions{
-	Label:       prop.Str("Usage by model · Sample data"),
-	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
-	Unit:        prop.Str("kToken"),
-	Height:      260,
-	Donut:       false,
-	ShowTotal:   false,
-	CenterLabel: prop.Str("Visible total"),
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/chart/pie.go", true
 	}
 	return "", "", false
 }

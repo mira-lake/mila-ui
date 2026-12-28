@@ -25,7 +25,7 @@ type PanelPrefs struct {
 // ThreadInfo01 demonstrates the thread overview panel with viewport-fitted sections
 // and drill-down callbacks.
 //
-//mila:example ThreadInfo-01
+//mila:example ThreadPanel-01
 func ThreadInfo01(
 	state *PanelState,
 	data *ui.Signal[*threadpanel.OverviewData],
@@ -45,7 +45,7 @@ func ThreadInfo01(
 // ThreadInfo02 demonstrates the Git status and commit history panel with commit
 // message validation, partial file picking, and overflow actions.
 //
-//mila:example ThreadInfo-02
+//mila:example ThreadPanel-02
 func ThreadInfo02(
 	state *PanelState,
 	data *ui.Signal[*threadpanel.GitData],
@@ -85,7 +85,7 @@ func ThreadInfo02(
 
 // ThreadInfo04 demonstrates the multi-version deliverables browser panel.
 //
-//mila:example ThreadInfo-04
+//mila:example ThreadPanel-03
 func ThreadInfo04(
 	state *PanelState,
 	data *ui.Signal[*threadpanel.ArtifactsData],
@@ -107,7 +107,7 @@ func ThreadInfo04(
 
 // ThreadInfo06 demonstrates the three-layer session collaboration lineage and subscription panel.
 //
-//mila:example ThreadInfo-06
+//mila:example ThreadPanel-04
 func ThreadInfo06(
 	state *PanelState,
 	prefs *PanelPrefs,

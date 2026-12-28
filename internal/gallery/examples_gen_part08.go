@@ -4,6 +4,234 @@ package gallery
 
 func compiledGalleryExamplePart08(code string) (string, string, bool) {
 	switch code {
+	case "InputGroup-02":
+		return `// Input with text button
+input.ActionInput(model.TextValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Text to submit"),
+		Placeholder: prop.Str("Enter text"),
+	},
+	Action:  prop.Str("Submit"),
+	Variant: button.Primary,
+	Busy:    model.TextBusy.Get,
+	OnSubmit: func(text string) {
+		model.TextSubmitted.Set(text)
+	},
+})
+ui.Text(model.TextSubmitted).Role(ui.RoleStatus)
+
+// Protocol prefix and search button
+input.ActionInput(model.HostValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Website address (without protocol)"),
+		Placeholder: prop.Str("example.com"),
+		Prefix:      prop.Str("https://"),
+	},
+	Action:   prop.Str("Search"),
+	Variant:  button.Neutral,
+	Icon:     icons.Search,
+	IconOnly: true,
+	Busy:     model.HostBusy.Get,
+	OnSubmit: func(text string) {
+		model.HostSubmitted.Set(text)
+	},
+})
+ui.Text(model.HostSubmitted).Role(ui.RoleStatus)`, "examples/input/groups.go", true
+	case "InputGroup-03":
+		return `// Initialize model.Province with choices[0] and model.Address on the owning model.
+choices := []string{"Zhejiang", "Jiangsu", "Shanghai"}
+input.SelectInput(model.Province, model.Address, input.SelectInputOptions{
+	SelectLabel: prop.Str("Province"),
+	Choices:     func() []string { return choices },
+	Input: input.Options{
+		Label:       prop.Str("Street address"),
+		Placeholder: prop.Str("Enter a street address"),
+	},
+})`, "examples/input/groups.go", true
+	case "InputGroup-04":
+		return `// Icon action with progress
+input.ActionInput(model.IconValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Search terms"),
+		Placeholder: prop.Str("Enter search terms"),
+	},
+	Action:   prop.Str("Search"),
+	Variant:  button.Primary,
+	Icon:     icons.Search,
+	IconOnly: true,
+	Progress: true,
+	Busy:     model.IconBusy.Get,
+	OnSubmit: func(text string) {
+		model.IconSubmitted.Set(text)
+		model.IconBusy.Set(true)
+	},
+})
+ui.Text(model.IconSubmitted).Role(ui.RoleStatus)
+checkbox.Checkbox(model.IconBusy, checkbox.Options{Label: prop.Str("Processing")})
+
+// Text action with progress
+input.ActionInput(model.LabelValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Search terms"),
+		Placeholder: prop.Str("Enter search terms"),
+	},
+	Action:   prop.Str("Search"),
+	Variant:  button.Primary,
+	Progress: true,
+	Busy:     model.LabelBusy.Get,
+	OnSubmit: func(text string) {
+		model.LabelSubmitted.Set(text)
+		model.LabelBusy.Set(true)
+	},
+})
+ui.Text(model.LabelSubmitted).Role(ui.RoleStatus)
+checkbox.Checkbox(model.LabelBusy, checkbox.Options{Label: prop.Str("Processing")})`, "examples/input/groups.go", true
+	case "Keybindings-01":
+		return `// Retain host.Panel (keybindings.State) on the window model and call host.Panel.Reset() to clear transient state.
+// host.Items is a signal. Publish updated items in each host action.
+keybindings.Panel(&host.Panel, func() keybindings.Data {
+	return keybindings.Data{
+		Groups: host.Groups,
+		Scopes: host.Scopes,
+		Items:  host.Items.Get(),
+	}
+}, keybindings.Options{
+	Platform:          shortcut.PlatformAuto,
+	ReplaceOnConflict: true,
+	ScopesOverlap:     host.ScopesOverlap,
+	OnChordChange: func(id string, detail shortcut.ChangeDetail) {
+		host.ApplyChordChange(id, detail)
+	},
+	OnScopeChange: func(id, scope string) {
+		host.ApplyScopeChange(id, scope)
+	},
+	OnAdd: func(req keybindings.AddRequest) error {
+		return host.AddCustomBinding(req)
+	},
+	OnResetAll: host.ResetAll,
+})`, "examples/keybindings/keybindings.go", true
+	case "LineChart-01":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       chart.CurveLinear,
+	ShowPoints:  true,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/line.go", true
+	case "LineChart-02":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       chart.CurveMonotone,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/line.go", true
+	case "LineChart-03":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
+			{ID: "series-1", Label: "Astra", Values: []float64{75.1, 74.3, 66.8, 57.3, 51, 49.7, 51.4, 53.1, 53, 52.4, 54.2, 60.1}},
+			{ID: "series-2", Label: "Terra", Values: []float64{91.9, 85, 72.9, 61.8, 57.3, 60.5, 68.5, 76, 79.7, 79.7, 78.9, 79.5}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       chart.CurveMonotone,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/line.go", true
 	case "LineChart-04":
 		return `// Initialize outside View; retain model.Chart on the owning window model.
 // Replace accepts detached snapshots; math.NaN() marks a missing observation.
@@ -282,6 +510,57 @@ list.List(&model.List, items, list.Options{
 	SelectedID:       model.Selected.Get,
 	Bordered:         true,
 	Limit:            func() int { return 5 },
+	EmptyMessage:     prop.Str("No items yet"),
+	Expanded:         model.Expanded.Get,
+	OnExpandedChange: model.Expanded.Set,
+	OnSelect:         model.Selected.Set,
+	OnActivate:       model.Activated.Set,
+}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
+	case "List-04":
+		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
+// model.Pinned, and model.Expanded on the owning model.
+items := []list.Item{
+	{ID: "item-0", Title: "Design notes", Context: "docs/design", Time: "3m", Icon: icons.FileText()},
+	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Time: "6m", Icon: icons.Globe()},
+	{ID: "item-2", Title: "Data import", Context: "services/import", Time: "9m", Icon: icons.Database()},
+	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Time: "12m", Icon: icons.GitCompare()},
+}
+for i := range items {
+	id, title := items[i].ID, items[i].Title
+	items[i].Actions = func() {
+		label := func() string {
+			if model.Pinned.Get() == id {
+				return "Unpin item · " + title
+			}
+			return "Pin item · " + title
+		}
+		palette := theme.TokensOf()
+		toggle := func() {
+			if model.Pinned.Peek() == id {
+				model.Pinned.Set("")
+			} else {
+				model.Pinned.Set(id)
+			}
+		}
+		button.IconButton(label, icons.Pin(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Small,
+		}).Style(style.Dynamic(func() style.Attr {
+			if model.Pinned.Get() == id {
+				return style.TextColor(palette.Get().Brand.Primary)
+			}
+			return style.Of(
+				style.TextColor(palette.Get().Text.Muted.Alpha(0.55)),
+				style.Hover(style.TextColor(style.Palette.Text)),
+				style.FocusVisible(style.TextColor(style.Palette.Text)),
+			)
+		})).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
+	}
+}
+list.List(&model.List, items, list.Options{
+	Label:            prop.Str("Compact timeline"),
+	SelectedID:       model.Selected.Get,
+	Timeline:         true,
 	EmptyMessage:     prop.Str("No items yet"),
 	Expanded:         model.Expanded.Get,
 	OnExpandedChange: model.Expanded.Set,
@@ -573,7 +852,7 @@ markdown.FocusRail(&model.Rail, markdown.FocusRailOptions{
 		})
 	})
 })`, "examples/markdown/advanced.go", true
-	case "MarkdownStream-01":
+	case "MarkdownReader-15":
 		return `// Outside View: retain model.Reader (call Reset on retirement) and configure
 // model.Reader.Native.Reveal = &nativemd.Reveal{Unit: nativemd.ByWord, CatchUp: 140*time.Millisecond, Fade: 700*time.Millisecond}.
 // Append to message.Source on the owning window; message.Done tracks host completion.
@@ -590,7 +869,7 @@ markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
 	Paused:     prop.Flag(!active),
 })
 ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
-	case "MarkdownStream-02":
+	case "MarkdownReader-16":
 		return `// Outside View: retain model.Reader (call model.Reader.Reset() to clear transient mount state, not on hide),
 // initialize message.Source with the partial prefix (for example
 // "## In Progress\n\nThis is an **unfinished emphasis") and update message.Source
@@ -608,259 +887,6 @@ markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
 	Paused:     prop.Flag(!active),
 })
 ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
-	case "MarkdownStream-03":
-		return `// Outside View: retain model.Reader through completion (call model.Reader.Reset() when clearing the view,
-// retirement, not temporary hide) so active text selection stays stable as host chunks append.
-markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
-	Title:      prop.Str("reply.md"),
-	Height:     300,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   false,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  func() bool { return !message.Done.Get() },
-	Paused:     prop.Flag(!active),
-})
-ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
-	case "MarkdownStream-04":
-		return `// Outside View: retain model.Readers[i] with ShareSelection = true per message,
-// and call Reset() on each reader when clearing the view.
-ui.Column().Style(style.Height(380)).Selectable().Children(func() {
-	ids := []string{messages[0].ID, messages[1].ID, messages[2].ID}
-	ui.List(ids, func(id string) string { return id }, func(id string, row ui.ListRow) {
-		tokens := theme.TokensOf()
-		ui.Effect(func() { row.Element().FocusRingOffset(-tokens.Get().Focus.Width) })
-		i := slices.Index(ids, id)
-		m := &messages[i]
-		ui.Column().Style(style.Width(style.Fill), style.Padding(16, 0)).Children(func() {
-			markdown.Reader(&model.Readers[i], m.Source, markdown.ReaderOptions{
-				BodySize:   16,
-				Streaming:  func() bool { return !m.Done.Get() },
-				Paused:     prop.Flag(!active),
-				HideHeader: true,
-			})
-		})
-	}).FollowEnd().FollowAnimation(ui.Smooth).Style(style.Grow(1))
-})
-// Native following pauses while the reader scrolls above the end.`, "examples/markdown/stream.go", true
-	case "Menu-01":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "new", Label: "New session", Icon: icons.Plus()},
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-		{
-			ID:          "unavailable",
-			Label:       "Unavailable",
-			Icon:        icons.Lock(),
-			Disabled:    true,
-			Description: "Current object lacks permission for this action.",
-		},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-02":
-		return `// Initialize model.Open and model.Checked with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{
-	{
-		ID:    "edit",
-		Label: "Session actions",
-		Items: []menu.Entry{
-			{ID: "new", Label: "New session", Icon: icons.Plus()},
-			{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		},
-	},
-	{
-		ID:    "view",
-		Label: "Display",
-		Items: []menu.Entry{
-			{ID: "timestamps", Label: "Show timestamps", Checked: model.Checked, KeepOpen: true},
-		},
-	},
-	{
-		ID: "lifecycle",
-		Items: []menu.Entry{
-			{ID: "delete", Label: "Delete session", Icon: icons.Trash2(), Danger: true},
-		},
-	},
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-03":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "new", Label: "New session", Icon: icons.Plus()},
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-		{
-			ID:          "unavailable",
-			Label:       "Unavailable",
-			Icon:        icons.Lock(),
-			Disabled:    true,
-			Description: "Current object lacks permission for this action.",
-		},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	Hover:    true,
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-04":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "new", Label: "New session", Icon: icons.Plus()},
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-		{
-			ID:          "unavailable",
-			Label:       "Unavailable",
-			Icon:        icons.Lock(),
-			Disabled:    true,
-			Description: "Current object lacks permission for this action.",
-		},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:     prop.Str("Open menu"),
-	Placement: menu.BelowStart,
-	OnAction:  onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-05":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-tok := theme.TokensOf().Get()
-groups := []menu.MenuGroup{
-	{
-		ID: "profile",
-		Items: []menu.Entry{
-			{ID: "details", Label: "Session details", Icon: icons.Info()},
-			{
-				ID:    "settings",
-				Label: "Settings",
-				Icon:  icons.Settings(),
-				Highlight: &menu.MenuHighlight{
-					Background: tok.Brand.Primary.Alpha(0.2),
-					Text:       tok.Text.Primary,
-				},
-			},
-		},
-	},
-	{
-		ID: "lifecycle",
-		Items: []menu.Entry{
-			{ID: "delete", Label: "Delete session", Icon: icons.Trash2(), Danger: true},
-		},
-	},
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-06":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-items := make([]menu.Entry, 24)
-for i := range items {
-	items[i] = menu.Entry{
-		ID:    fmt.Sprintf("candidate-%02d", i+1),
-		Label: fmt.Sprintf("Candidate %d", i+1),
-	}
-}
-groups := []menu.MenuGroup{{ID: "candidates", Items: items}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:     prop.Str("Open menu"),
-	MaxHeight: 224,
-	OnAction:  onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-07":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{
-			ID:           "new",
-			Label:        "New session",
-			Prefix:       "/new",
-			Icon:         icons.Plus(),
-			TrailingIcon: icons.AppWindow(),
-		},
-		{
-			ID:           "rename",
-			Label:        "Rename",
-			Prefix:       "/rename",
-			Icon:         icons.Pencil(),
-			Shortcut:     &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2},
-			TrailingIcon: brands.OpenAI(),
-		},
-		{
-			ID:           "export",
-			Label:        "Export session",
-			Prefix:       "/export",
-			Icon:         icons.Download(),
-			Shortcut:     &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE},
-			TrailingIcon: brands.OpenAI(),
-		},
-	},
-}}
-trigger := menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	OnAction: onAction,
-})
-trigger.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
-trigger.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menu.go", true
-	case "Menu-08":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-// Under Move to project, onAction receives a destination ID.
-// For example, "archive" requests a move to the project named Archive.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{
-			ID:    "move",
-			Label: "Move to project",
-			Icon:  icons.Folder(),
-			Children: []menu.MenuGroup{{
-				ID:    "projects",
-				Label: "Recent projects",
-				Items: []menu.Entry{
-					{ID: "ui", Label: "Mila UI"},
-					{ID: "code", Label: "Editor"},
-					{
-						ID:    "more",
-						Label: "More projects",
-						Icon:  icons.FolderOpen(),
-						Children: []menu.MenuGroup{{
-							ID: "other",
-							Items: []menu.Entry{
-								{ID: "sandbox", Label: "Sandbox"},
-								{ID: "archive", Label: "Archive"},
-							},
-						}},
-					},
-				},
-			}},
-		},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	Width:    224,
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
 	}
 	return "", "", false
 }

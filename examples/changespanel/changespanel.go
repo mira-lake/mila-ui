@@ -21,7 +21,7 @@ type PanelPrefs struct {
 // ThreadInfo03 demonstrates the revision-bound Changes review panel with staging,
 // viewed tracking, and review note workflows.
 //
-//mila:example ThreadInfo-03
+//mila:example ChangesPanel-01
 func ThreadInfo03(
 	state *PanelState,
 	prefs *PanelPrefs,

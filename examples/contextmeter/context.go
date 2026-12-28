@@ -10,12 +10,12 @@ import (
 	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
-// ContextUsageModel holds host-owned disclosure state for Context-02.
+// ContextUsageModel holds host-owned disclosure state for ContextMeter-02.
 type ContextUsageModel struct {
 	Expanded *ui.Signal[bool]
 }
 
-// ContextWindowModel holds host-owned context window state for Context-03.
+// ContextWindowModel holds host-owned context window state for ContextMeter-03.
 type ContextWindowModel struct {
 	Capacity        *contextmeter.ContextCapacityState
 	Unknown         *ui.Signal[bool]
@@ -58,7 +58,7 @@ func NewContextWindowModel(onCompact func()) *ContextWindowModel {
 // Context01 demonstrates the shared context percentage reading, capacity popover,
 // and occupancy color helper.
 //
-//mila:example Context-01
+//mila:example ContextMeter-01
 func Context01(handleRead func(contextmeter.ContextRead), handleCompact func()) {
 	snapshot := contextmeter.ContextSnapshot{
 		Readable:  true,
@@ -98,7 +98,7 @@ func Context01(handleRead func(contextmeter.ContextRead), handleCompact func()) 
 
 // Context02 demonstrates an expandable token context breakdown panel.
 //
-//mila:example Context-02
+//mila:example ContextMeter-02
 func Context02(model *ContextUsageModel) {
 	// Initialize model.Expanded with ui.NewSignal(true) on the owning model.
 	tokens := theme.TokensOf()
@@ -137,7 +137,7 @@ func Context02(model *ContextUsageModel) {
 
 // Context03 demonstrates a context window readout with host-managed compaction.
 //
-//mila:example Context-03
+//mila:example ContextMeter-03
 func Context03(model *ContextWindowModel) {
 	// Retain model.Capacity (*contextmeter.ContextCapacityState) on the original window and call Dismiss() to close the popover.
 	// A snapshot uses one common unit and source; unknown amounts remain unknown.

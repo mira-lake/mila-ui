@@ -4,426 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart12(code string) (string, string, bool) {
 	switch code {
-	case "Select-13":
-		return `// Retain model.Tree (picker.TreeSelectState), expand initial branches with
-// model.Tree.SetExpanded("resources", true) / model.Tree.SetExpanded("design", true),
-// and initialize model.Multiple on the owning model.
-// Cascade returns enabled selectable leaf IDs.
-nodes := []picker.TreeSelectNode{
-	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
-		{ID: "design", Label: "Design", Children: []picker.TreeSelectNode{
-			{ID: "guidelines", Label: "Guidelines for accessible interfaces and shared interaction patterns", Selectable: true},
-			{ID: "research", Label: "Research", Selectable: true},
-		}},
-		{ID: "engineering", Label: "Engineering", Children: []picker.TreeSelectNode{
-			{ID: "platform", Label: "Platform", Selectable: true},
-			{ID: "archive", Label: "Archive (unavailable)", Selectable: true, Disabled: true},
-		}},
-	}},
-	{ID: "shared", Label: "Shared collection", Selectable: true},
-}
-picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelectOptions{
-	TreeSelectOptions: picker.TreeSelectOptions{
-		Label:       prop.Str("Resource"),
-		Placeholder: prop.Str("Choose a resource"),
-		Clearable:   true,
-	},
-	Cascade: true,
-})`, "examples/picker/tree_select.go", true
-	case "SelectionToolbar-01":
-		return `// Initialize model.Total and model.Selection on the owning model.
-selectedCount := ui.NewSignal(ui.Untrack(model.Selection.Len))
-ui.Watch(model.Selection.Len, func(n, _ int) { selectedCount.Set(n) })
-actions := func() []selectionbar.Action {
-	return []selectionbar.Action{
-		{ID: "archive", Label: "Archive", Icon: icons.Archive(), OnClick: archiveSelected},
-		{ID: "review", Label: "Mark reviewed", Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
-		{ID: "delete", Label: "Delete", Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
-	}
-}
-options := selectionbar.Options{
-	Total:       model.Total.Get,
-	Noun:        prop.Str("project"),
-	NounPlural:  prop.Str("projects"),
-	OnClear:     func() { model.Selection.Clear() },
-	ReturnFocus: tableFocus,
-}
-
-// Embedded selection bar: place after the table; takes no space while nothing is selected.
-selectionbar.Bar(selectedCount, actions, options)
-
-// Floating selection bar inside a bounded scrollable container.
-floatingOptions := options
-floatingOptions.Floating = true
-barHeight := ui.NewSignal(float32(0))
-bottomInset := func() float32 {
-	h := barHeight.Get()
-	if model.Selection.Len() > 0 || h > 0 {
-		return 12 + max(h, 40) + 16
-	}
-	return 12
-}
-ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip)).Children(func() {
-	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.PaddingBottom(bottomInset)).Children(renderTable)
-	})
-	ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).
-		Children(func() {
-			size := selectionbar.Bar(selectedCount, actions, floatingOptions).Key("floating-selection-bar").Size()
-			ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
-		})
-})`, "examples/selectiontoolbar/selectiontoolbar.go", true
-	case "SendButton-01":
-		return `// Interactive send and stop button; retain model signals on the owning host.
-theme.WithReducedMotion(model.ReduceMotion, func() {
-	sendbutton.Button(sendbutton.Options{
-		Status: model.Status.Get,
-		Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
-		Size:   button.Medium,
-		Shape:  sendbutton.Round,
-		OnSend: func() {
-			model.Status.Set(sendbutton.Submitting)
-			startRequest() // the host owns the request
-		},
-		OnStop: func() {
-			cancelRequest()
-			model.Status.Set(sendbutton.Idle) // after the real cancellation receipt
-		},
-	}).Key("send-interactive")
-})
-
-// Shape and size options
-sendbutton.Button(sendbutton.Options{
-	Status: func() sendbutton.Status { return sendbutton.Idle },
-	Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
-	Size:   button.Large,     // Small, Medium or Large
-	Shape:  sendbutton.Round, // or sendbutton.Square
-	OnSend: send,
-	OnStop: stop,
-}).Key("send-large-round")`, "examples/sendbutton/sendbutton.go", true
-	case "SessionMenu-01":
-		return `// Retain model.SessionMenu (menu.ActionMenuState) per original object and window; call Dismiss() to close active popups.
-actions := []menu.ActionItem{
-	{ID: "label", Label: "Session marker", Command: "/tag", Section: 0, Icon: icons.Smile(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "label") }},
-	{ID: "pin", Label: "Pin", Command: "/pin", Section: 0, Icon: icons.Pin(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "pin") }},
-	{ID: "rename", Label: "Rename", Command: "/rename", Section: 0, Icon: icons.Pencil(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}, TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "rename") }},
-	{ID: "move", Label: "Move to project", Command: "/move", Section: 0, Icon: icons.Folder(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "move") }},
-	{ID: "cwd", Label: "Change working directory", Command: "/cd", Section: 1, Icon: icons.FolderOpen(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "cwd") }},
-	{ID: "add-dir", Label: "Attach directory", Command: "--add-dir", Section: 1, Icon: icons.Folder(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "add-dir") }},
-	{ID: "fork", Label: "Fork session", Command: "/fork", Section: 1, Icon: icons.GitBranch(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "fork") }},
-	{ID: "config", Label: "Session preferences", Command: "--config", Section: 1, Icon: icons.SlidersHorizontal(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "config") }},
-	{ID: "queue", Label: "Native queue", Command: "/queue", Section: 1, Icon: icons.ListOrdered(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "queue") }},
-	{ID: "export", Label: "Export session", Command: "/export", Section: 1, Icon: icons.Download(), Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}, TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "export") }},
-	{ID: "resume", Label: "Resume session", Command: "/resume", Section: 2, Icon: icons.RotateCcw(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "resume") }},
-	{ID: "quit", Label: "Release runtime resources", Command: "/quit", Section: 2, Icon: icons.Square(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "quit") }},
-	{ID: "archive", Label: "Hold to archive", Command: "/archive", Section: 2, Icon: icons.Archive(), TrailingIcon: brands.OpenAI(), HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { requestOriginal(id, "archive") }},
-	{ID: "delete", Label: "Hold to delete", Command: "/delete", Section: 2, Danger: true, Icon: icons.Trash2(), TrailingIcon: brands.OpenAI(), HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { requestOriginal(id, "delete") }},
-	{ID: "details", Label: "Session details", Command: "/info", Section: 3, Icon: icons.Info(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "details") }},
-}
-row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(48), style.Align(style.Center), style.Gap(theme.SpaceControl))
-row.OnShortcut(0, ui.KeyF2, func() { requestOriginal(originalObjectID, "rename") })
-row.OnShortcut(ui.Alt, ui.KeyE, func() { requestOriginal(originalObjectID, "export") })
-row.Children(func() {
-	ui.Box().Style(
-		style.Size(36),
-		style.NoShrink(true),
-		theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }),
-		style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted.Alpha(0.1) })),
-		style.Align(style.Center),
-		style.Justify(style.Center),
-	).Children(func() {
-		ui.Icon(brands.OpenAI()).Style(
-			style.Size(20),
-			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
-		).AccessHidden(true)
-	})
-	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-		ui.Text("Component and menu layout design").Style(
-			theme.TextRoleStyle(theme.TextBody),
-			style.FontWeight(600),
-			style.SingleLine(true),
-			style.MinWidth(0),
-		)
-		ui.Text("Workspace · mila-ui").Style(
-			theme.TextRoleStyle(theme.TextCaption),
-			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
-			style.SingleLine(true),
-			style.MinWidth(0),
-		)
-	})
-	menu.ActionMenu(&model.SessionMenu, menu.ActionMenuOptions{
-		ObjectID:     prop.Str(originalObjectID),
-		Title:        prop.Str("Component and menu layout design"),
-		Detail:       prop.Str("Workspace · mila-ui"),
-		HeaderIcon:   brands.OpenAI,
-		TriggerLabel: prop.Str("Session actions"),
-		Actions:      func() []menu.ActionItem { return actions },
-	}, ui.Element{})
-})`, "examples/menu/actions.go", true
-	case "SessionStatus-01":
-		return `// Session row status
-session.ProgramTag("Codex", true)
-session.StatusDot(func() session.Tone { return session.Running }, session.StatusOptions{
-	Unread:           prop.True,
-	QueuePaused:      prop.False,
-	ReservePauseSlot: true,
-})
-
-// Supply the observed tone and optional queue pause flag
-session.StatusDot(func() session.Tone { return observedTone }, session.StatusOptions{
-	QueuePaused:      prop.Flag(queuePaused),
-	ReservePauseSlot: true,
-})
-ui.Text(func() string { return session.StatusText(observedTone) })`, "examples/sessionstatus/sessionstatus.go", true
-	case "SessionStatus-02":
-		return `// Combined session row badges
-session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
-session.WorkerBadge(3, session.WorkerBadgeOptions{
-	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
-})
-
-// Runtime kinds
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeCLI }, session.RuntimeOptions{})
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeExec }, session.RuntimeOptions{})
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeShell }, session.RuntimeOptions{
-	Profile: prop.Str("zsh"),
-})
-
-// Worker and worktree badges
-session.WorkerBadge(activeWorkers, session.WorkerBadgeOptions{
-	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
-})
-session.WorkerBadge(familyTotal, session.WorkerBadgeOptions{
-	Tone: func() session.WorkerBadgeTone { return session.WorkerFamily },
-})
-session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})`, "examples/sessionstatus/sessionstatus.go", true
-	case "SettingSwitch-01":
-		return `// Initialize model.Preference (settings.PreferenceField[bool]) with its owner, ID, and known value.
-// Close it on window disposal, and reconcile receipts on the UI thread via model.Preference.Receive(...).
-settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
-	Title:       prop.Str("Enable notifications"),
-	Description: prop.Str("Save changes immediately and wait for confirmation."),
-	Card:        true,
-	OnSave:      savePreference,
-	OnCheck:     checkPreference,
-})`, "examples/toggle/setting_switch.go", true
-	case "SettingSwitch-02":
-		return `// Initialize model.SyncDevices with ui.NewSignal(false) on the owning model.
-toggle.SwitchRow(model.SyncDevices, toggle.SwitchRowOptions{
-	Title:       prop.Str("Share across devices"),
-	Description: prop.Str("Sync this setting across your other devices."),
-	Card:        true,
-})`, "examples/toggle/setting_switch.go", true
-	case "SettingSwitch-03":
-		return `// Initialize model.AcceptedTerms with ui.NewSignal(false) on the owning model.
-validationError := func() string {
-	if model.AcceptedTerms.Get() {
-		return ""
-	}
-	return "Agreement is required. Turn on this switch to continue."
-}
-toggle.SwitchRow(model.AcceptedTerms, toggle.SwitchRowOptions{
-	Title: prop.Str("Accept the terms of use"),
-	Error: validationError,
-})`, "examples/toggle/setting_switch.go", true
-	case "Settings-03":
-		return `// Set up the window once. Retain model.State, model.Value, and model.LiveTheme on the window model.
-c := ui.Current()
-defaults := appearance.SettingsValue{
-	Theme:        theme.AppearanceOptions{Mode: theme.AppearanceDark},
-	Zoom:         1,
-	ReadingWidth: appearance.ReadingWidthRegular,
-}
-edit := func(change func(*appearance.SettingsValue)) {
-	v := model.Value.Peek()
-	change(&v)
-	model.Value.Set(v)
-}
-
-// Live tint stays separate from the saved value while dragging.
-delay := ui.NewMemo(func() time.Duration { return model.Value.Get().TooltipDelay })
-theme.AdoptAppearance(func() *theme.Appearance {
-	app := theme.NewAppearance(model.LiveTheme.Get())
-	app.Theme.TooltipDelay = delay.Get()
-	return app
-})
-motion.Adopt(func() motion.Policy { return model.Value.Get().Motion })
-ui.Watch(func() float32 { return model.Value.Get().Zoom }, func(z, _ float32) { c.SetZoom(z) })
-zoom := func(z float32) { edit(func(v *appearance.SettingsValue) { v.Zoom = z }) }
-ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { zoom(theme.StepZoom(model.Value.Peek().Zoom, 1)) })
-ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { zoom(theme.StepZoom(model.Value.Peek().Zoom, -1)) })
-ui.Shortcut(ui.Cmd, ui.Key0, func() { zoom(1) })
-
-appearance.SettingsPanel(model.State, model.Value, appearance.SettingsOptions{
-	OnThemeChange: func(next theme.AppearanceOptions) {
-		edit(func(v *appearance.SettingsValue) { v.Theme = next })
-		model.LiveTheme.Set(next)
-	},
-	OnTintPreview: func(t theme.Tint) {
-		next := model.Value.Peek().Theme
-		next.Tint = t
-		model.LiveTheme.Set(next)
-	},
-	OnTintCommit: func(t theme.Tint) {
-		edit(func(v *appearance.SettingsValue) { v.Theme.Tint = t })
-		model.LiveTheme.Set(model.Value.Peek().Theme)
-	},
-	OnCodeStyleChange: func(s codeblock.CodeStyle) {
-		edit(func(v *appearance.SettingsValue) { v.CodeStyle = s })
-	},
-	OnZoomChange: zoom,
-	OnReadingWidthChange: func(w appearance.ReadingWidth) {
-		edit(func(v *appearance.SettingsValue) { v.ReadingWidth = w })
-	},
-	OnMotionChange: func(p motion.Policy) {
-		edit(func(v *appearance.SettingsValue) { v.Motion = p })
-	},
-	OnTooltipDelayChange: func(d time.Duration) {
-		edit(func(v *appearance.SettingsValue) { v.TooltipDelay = d })
-	},
-	OnResetAll: func() {
-		model.Value.Set(defaults)
-		model.LiveTheme.Set(defaults.Theme)
-	},
-}).Key("appearance")`, "examples/settings/settings.go", true
-	case "ShellLayout-01":
-		return `// Windows / Linux desktop shell: 34-DIP full-width TitleBar above A1 | A2 | B1 | C1.
-// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-shell.Layout(shell.Options{
-	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
-	NavigationWidth:      model.NavigationWidth,
-	ToolWidth:            model.ToolWidth,
-	DragCollapse:         model.DragCollapse.Get,
-	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
-	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
-	NavigationClosed:     model.NavigationClosed.Get,
-	ToolClosed:           model.ToolClosed.Get,
-	CardsClosed:          model.CardsClosed.Get,
-	Pane:                 model.Pane.Get,
-}, shell.Slots{
-	TitleBar: func() {
-		// Left: sidebar toggle; middle: .DragWindow(); right: split.WindowControls(...)
-		buildWindowsTitleBar()
-	},
-	NavigationRail: buildA1,
-	Navigation:     buildA2,
-	Conversation:   buildB1,
-	Cards:          buildB2,
-	Tool:           buildC1,
-}).Style(style.Grow(1), style.MinHeight(0))
-// Leave ToolSwitch nil on desktop so B1 and C1 own their own aligned 36-DIP header/tab bars.`, "examples/shell/shell.go", true
-	case "ShellLayout-02":
-		return `// macOS desktop shell: 34-DIP full-width TitleBar reserving top-left traffic lights.
-// All vertical seams start beneath TitleBar so X=52 never crosses macOS window controls.
-// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-shell.Layout(shell.Options{
-	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
-	NavigationWidth:      model.NavigationWidth,
-	ToolWidth:            model.ToolWidth,
-	DragCollapse:         model.DragCollapse.Get,
-	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
-	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
-	NavigationClosed:     model.NavigationClosed.Get,
-	ToolClosed:           model.ToolClosed.Get,
-	CardsClosed:          model.CardsClosed.Get,
-	Pane:                 model.Pane.Get,
-}, shell.Slots{
-	TitleBar: func() {
-		// Reserve ui.Current().TitleBar().Get().Left for native traffic lights, then place sidebar toggle + .DragWindow().
-		buildMacTitleBar()
-	},
-	NavigationRail: buildA1,
-	Navigation:     buildA2,
-	Conversation:   buildB1,
-	Cards:          buildB2,
-	Tool:           buildC1,
-}).Style(style.Grow(1), style.MinHeight(0))
-// Omit right-side Windows caption buttons on macOS.`, "examples/shell/shell.go", true
-	case "ShellLayout-03":
-		return `// Web shell: leave TitleBar nil so the browser owns the outer frame and A1 | A2 | B1 | C1 start at Top=0.
-// Place the sidebar toggle inside A1; B1 and C1 own their own aligned 36-DIP header/tab bars.
-// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-shell.Layout(shell.Options{
-	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
-	NavigationWidth:      model.NavigationWidth,
-	ToolWidth:            model.ToolWidth,
-	DragCollapse:         model.DragCollapse.Get,
-	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
-	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
-	NavigationClosed:     model.NavigationClosed.Get,
-	ToolClosed:           model.ToolClosed.Get,
-	CardsClosed:          model.CardsClosed.Get,
-	Pane:                 model.Pane.Get,
-}, shell.Slots{
-	NavigationRail: buildA1WithSidebarToggle,
-	Navigation:     buildA2,
-	Conversation:   buildB1,
-	Cards:          buildB2,
-	Tool:           buildC1,
-}).Style(style.Grow(1), style.MinHeight(0))`, "examples/shell/shell.go", true
-	case "ShortcutKeys-01":
-		return `chord := shortcut.NewChord(shortcut.PrimaryModifier(shortcut.PlatformAuto)|ui.Shift, ui.KeyF)
-ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-	shortcut.Kbd("Esc", shortcut.KbdOptions{
-		Size:  shortcut.CapMedium,
-		Muted: prop.False,
-	}).Label("Escape")
-	shortcut.Keys(chord, shortcut.KeysOptions{
-		Platform:    shortcut.PlatformAuto,
-		Size:        shortcut.CapMedium,
-		LivePressed: true,
-		Muted:       prop.False,
-	})
-})`, "examples/shortcut/shortcut.go", true
-	case "ShortcutRecorder-01":
-		return `// Retain model.Chord (ui.NewSignal(shortcut.MustParseChord("Ctrl+K"))) and model.RecorderState
-// on the owning model, and call model.RecorderState.Reset() to detach active capture.
-shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
-	BindingID:      prop.Str("command.palette"),
-	Label:          prop.Str("Command Palette: Toggle"),
-	Platform:       shortcut.PlatformAuto,
-	Clearable:      true,
-	HasReset:       prop.True,
-	ResetValue:     func() shortcut.Chord { return shortcut.NewChord(ui.Cmd, ui.KeyK) },
-	AllowSingleKey: false,
-	OnChange:       host.ApplyShortcutChange,
-})`, "examples/shortcut/shortcut.go", true
-	case "ShortcutRecorder-02":
-		return `// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
-// Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
-// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
-// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
-// row.Chord and the shared binding index are signals.
-bindingIndex := host.BindingIndex()
-for i := range rows {
-	row := &rows[i]
-	state := host.RecorderState(row.ID)
-	opts := shortcut.RecorderOptions{
-		BindingID:          prop.Str(row.ID),
-		Scope:              prop.Str(row.Scope),
-		Label:              prop.Str(row.Title),
-		Platform:           shortcut.PlatformAuto,
-		Compact:            true,
-		AutoHideActions:    true,
-		HideConflictBanner: true,
-		Clearable:          true,
-		HasReset:           prop.True,
-		ResetValue:         func() shortcut.Chord { return row.Default },
-		BindingIndex:       bindingIndex.Get,
-		OnChange:           host.ResolveScopedChange,
-	}
-	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
-			ui.Text(row.Title)
-			shortcut.Recorder(row.Chord, state, opts)
-		})
-		ui.Show(state.HasConflict, func() {
-			shortcut.ConflictBanner(row.Chord, state, opts)
-		})
-	})
-}`, "examples/shortcut/shortcut.go", true
 	case "ShortcutRecorder-03":
 		return `// Fit against the parent content width. Allow long chords to move to a second line.
 // Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
@@ -819,6 +399,416 @@ sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
 	},
 	OnSelect: navigateOriginalDestination,
 }).Style(style.Width(340), style.MaxWidth(style.Percent(100)), style.Height(280))`, "examples/sidebar/sidebar_connected.go", true
+	case "Sidebar-10":
+		return `// Retain model (and selectedID) with this original window; initialize model.Nodes
+// once so Expanded values persist when the pane reopens. Call model.Close() when
+// permanently retiring the owning window, not on temporary hide.
+if model.Nodes == nil {
+	model.Nodes = []sidebar.SidebarNode{
+		{ID: "project-studio", Label: "studio-app", Expanded: true, Children: []sidebar.SidebarNode{
+			{ID: "conversation-spacing", Label: "Sidebar spacing and hierarchy", Icon: brands.Must("openai")},
+			{ID: "conversation-review", Label: "Review component interactions", Icon: brands.Must("gemini")},
+			{ID: "conversation-notes", Label: "Design notes and decisions", Icon: brands.Must("claude")},
+			{ID: "conversation-tests", Label: "Review long conversation titles, narrow sidebar truncation, and archive action alignment", Icon: brands.Must("openai")},
+			{ID: "conversation-release", Label: "Release planning and acceptance", Icon: brands.Must("gemini")},
+			{ID: "conversation-docs", Label: "Organize component documentation", Icon: brands.Must("claude")},
+			{ID: "conversation-performance", Label: "Scrolling and performance review", Icon: brands.Must("openai")},
+		}},
+		{ID: "project-docs", Label: "docs-site", Children: []sidebar.SidebarNode{
+			{ID: "conversation-guide", Label: "Usage guide", Icon: brands.Must("openai")},
+		}},
+	}
+	model.Observations = map[string]sidebar.SessionStatus{
+		"conversation-spacing":     {Tone: session.Running, Unread: true},
+		"conversation-review":      {Tone: session.Waiting, Unread: false},
+		"conversation-notes":       {Tone: session.Idle, Unread: true},
+		"conversation-guide":       {Tone: session.Offline, Unread: false},
+		"conversation-tests":       {Tone: session.Idle, Unread: false},
+		"conversation-release":     {Tone: session.Idle, Unread: false},
+		"conversation-docs":        {Tone: session.Waiting, Unread: true},
+		"conversation-performance": {Tone: session.Running, Unread: false},
+	}
+	model.RowMenus = map[string]*menu.ActionMenuState{}
+	model.Archives = map[string]*undobutton.State{}
+	model.Archived = map[string]bool{}
+	model.ShowAll = map[string]bool{}
+	model.Labels = map[string]string{
+		"conversation-docs":        "Organize component documentation",
+		"conversation-guide":       "Usage guide",
+		"conversation-notes":       "Design notes and decisions",
+		"conversation-performance": "Scrolling and performance review",
+		"conversation-release":     "Release planning and acceptance",
+		"conversation-review":      "Review component interactions",
+		"conversation-spacing":     "Sidebar spacing and hierarchy",
+		"conversation-tests":       "Review long conversation titles, narrow sidebar truncation, and archive action alignment",
+		"project-docs":             "docs-site",
+		"project-studio":           "studio-app",
+	}
+}
+
+// Signal direct edits to the model, including external read receipts.
+changed := ui.NewSignal(false).OwnedWrite()
+// Requests belong to this model, even while individual rows are folded.
+// Each ID belongs to its project and original list. Deleting a sibling
+// shifts rows within one backing array. Replacing the list changes that array.
+type sessionSource struct {
+	project *sidebar.SidebarNode
+	rows    *sidebar.SidebarNode
+}
+sourceFor := func(id string) sessionSource {
+	for i := range model.Nodes {
+		p := &model.Nodes[i]
+		if slices.ContainsFunc(p.Children, func(n sidebar.SidebarNode) bool { return n.ID == id }) {
+			return sessionSource{p, &p.Children[0]}
+		}
+	}
+	return sessionSource{}
+}
+pending := make(map[string]uint64)
+ui.OnCleanup(func() { clear(pending) })
+// Deliver the receipt on the UI thread. Only the latest request may apply.
+submitArchive := func(id string, ticket uint64, state *undobutton.State) {
+	source := sourceFor(id)
+	if source.project == nil {
+		state.Reset()
+		return
+	}
+	pending[id] = ticket
+	requestArchive(id, ticket, func(err error) {
+		if pending[id] != ticket {
+			return
+		}
+		delete(pending, id)
+		if sourceFor(id) != source {
+			return
+		}
+		// The button can have detached since the request was sent.
+		if model.Archives[id] == state {
+			state.Complete(ticket, err)
+		}
+		if err != nil {
+			return
+		}
+		model.Archived[id] = true
+		if selectedID.Peek() == id {
+			selectedID.Set("")
+			requestHome()
+		}
+		changed.Notify()
+	})
+}
+scroll := ui.NewScrollState()
+c := ui.Current()
+tokens := theme.TokensOf()
+type projection struct {
+	nodes  []sidebar.SidebarNode
+	badges map[string]badge.Item
+}
+window := ui.NewMemo(func() *projection {
+	changed.Get()
+	tok := tokens.Get()
+	for i := range model.Nodes {
+		project := &model.Nodes[i]
+		project.Children = slices.DeleteFunc(project.Children, func(n sidebar.SidebarNode) bool {
+			if !model.Archived[n.ID] {
+				return false
+			}
+			state := model.Archives[n.ID]
+			return state.Phase() != undobutton.Succeeded || state.Settled()
+		})
+		for j := range project.Children {
+			n := &project.Children[j]
+			n.IconColor = style.Transparent
+			observation := model.Observations[n.ID]
+			if session.HasUnread(observation.Tone, observation.Unread) {
+				n.IconColor = session.UnreadColor(tok)
+			}
+		}
+	}
+	// Project disclosure stays with the original model; the visible list is a projection.
+	displayNodes := slices.Clone(model.Nodes)
+	moreBadges := make(map[string]badge.Item)
+	for i := range displayNodes {
+		project := &displayNodes[i]
+		projectID := project.ID
+		if project.Open == nil {
+			project.Open = &model.Nodes[i].Expanded
+		}
+		project.Icon = icons.Folder()
+		if *project.Open {
+			project.Icon = icons.FolderOpen()
+		}
+		children := project.Children
+		all := model.ShowAll[projectID]
+		count := len(children)
+		if !all && count > 5 {
+			count = 5
+		}
+		project.Children = slices.Clone(children[:count])
+		if len(children) <= 5 {
+			continue
+		}
+		label, icon := "Show less", icons.ChevronUp()
+		if !all {
+			activeID := selectedID.Get()
+			for _, n := range children[5:] {
+				if n.ID == activeID {
+					project.Children[4] = n
+					break
+				}
+			}
+			label, icon = "Show more · "+strconv.Itoa(len(children)-5), icons.ChevronDown()
+		}
+		unread := 0
+		if !all {
+			for _, n := range children {
+				if slices.ContainsFunc(project.Children, func(shown sidebar.SidebarNode) bool { return shown.ID == n.ID }) {
+					continue
+				}
+				observation := model.Observations[n.ID]
+				if session.HasUnread(observation.Tone, observation.Unread) {
+					unread++
+				}
+			}
+		}
+		more := sidebar.SidebarNode{
+			ID:    "project-more:" + projectID,
+			Label: label,
+			Icon:  icon,
+			OnActivate: func() {
+				model.ShowAll[projectID] = !model.ShowAll[projectID]
+				changed.Notify()
+			},
+		}
+		moreBadges[more.ID] = badge.Item{Label: label}
+		if unread > 0 {
+			moreBadges[more.ID] = badge.Item{
+				Size:  badge.Small,
+				Count: unread,
+				Color: session.UnreadColor(tok),
+				Label: label + " · Hidden unread conversations · " + strconv.Itoa(unread),
+			}
+		}
+		project.Children = append(project.Children, more)
+	}
+	return &projection{displayNodes, moreBadges}
+})
+
+disabled := false
+options := sidebar.Options{
+	Label:            prop.Str("Project & Session Navigation"),
+	SelectedID:       selectedID.Get,
+	TreeGuides:       true,
+	AnimateChanges:   true,
+	NeutralSelection: true,
+	HideDisclosure:   true,
+	ContentPadding:   [4]float32{18, 16, 18, 16},
+	GuideRowHeight:   34,
+	GuideGroupGap:    6,
+	Scroll:           scroll,
+
+	OnSelect: navigateOriginalDestination,
+	OnToggle: func(string, bool) { changed.Notify() },
+}
+slot := style.Of(
+	style.Width(28),
+	style.Height(28),
+	style.NoShrink(true),
+	style.Justify(style.Center),
+	style.Align(style.Center),
+)
+onPrimaryClick := func(el ui.Element, fn func()) {
+	var pressed, reject bool
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			pressed = ev.Button == 0
+			reject = false
+		case ui.PointerRelease:
+			if ev.Button == 0 {
+				if !pressed {
+					reject = true
+					c.Post(func() { reject = false })
+				}
+				pressed = false
+			}
+		case ui.PointerCancel:
+			pressed, reject = false, false
+		}
+	}).OnKey(func(ui.KeyEvent) bool {
+		reject = false
+		return false
+	}).OnClick(func() {
+		if reject {
+			reject = false
+			return
+		}
+		fn()
+	})
+}
+buildTrailing := func(id string, row ui.Element) {
+	if strings.HasPrefix(id, "project-more:") {
+		label := func() string { return window.Get().badges[id].Label }
+		row.Style(style.Margin(4, 0, 6, 0)).Label(label).Tooltip(label)
+		ui.Box().Style(slot).Children(func() {
+			ui.Show(func() bool { return window.Get().badges[id].Count > 0 }, func() {
+				badge.Count(func() int { return window.Get().badges[id].Count }, badge.Options{
+					Size:       badge.Small,
+					Color:      func() style.Color { return window.Get().badges[id].Color },
+					Decorative: true,
+				}).Disabled(disabled)
+			})
+		})
+		return
+	}
+	label := model.Labels[id]
+	archived := func() bool { changed.Get(); return model.Archived[id] }
+	conversation := !slices.ContainsFunc(model.Nodes, func(n sidebar.SidebarNode) bool { return n.ID == id })
+	primary := "New conversation"
+	observation := func() sidebar.SessionStatus { changed.Get(); return model.Observations[id] }
+	if conversation {
+		primary = "Archive"
+		// Reopening the current destination still requests a read receipt.
+		onPrimaryClick(row, func() {
+			if disabled || archived() {
+				return
+			}
+			if selectedID.Peek() != id {
+				options.OnSelect(id)
+			}
+			confirmOriginalRead(id)
+			changed.Notify()
+		})
+		rowLabel := ui.NewSignal("").OwnedWrite()
+		ui.Watch(func() string {
+			o := observation()
+			name := label + " · " + session.StatusText(o.Tone)
+			if session.HasUnread(o.Tone, o.Unread) {
+				name += " · Unread replies"
+			}
+			return name
+		}, func(next, _ string) {
+			rowLabel.Set(next)
+		})
+		row.Group().Label(rowLabel.Get).IgnoreInput(archived).AccessDisabled(archived)
+	}
+	tail := ui.Box().Style(slot)
+	tail.Children(func() {
+		if !conversation {
+			action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label)
+			onPrimaryClick(action, func() {
+				if !disabled {
+					requestOriginalObject(id, "new")
+				}
+			})
+			return
+		}
+		if model.Archives[id] == nil {
+			model.Archives[id] = new(undobutton.State)
+		}
+		state := model.Archives[id]
+		// A retained row can receive another object with the same ID.
+		ui.Watch(func() sessionSource {
+			if state.Phase() == undobutton.Idle {
+				return sessionSource{}
+			}
+			changed.Get()
+			return sourceFor(id)
+		}, func(next, prev sessionSource) {
+			if prev.project != nil && next.project != nil && prev != next {
+				state.Reset()
+			}
+		})
+		hover := ui.NewSignal(false)
+		tail.OnHover(hover.Set)
+		active := func() bool { return state.Phase() != undobutton.Idle || hover.Get() }
+		var action ui.Element
+		ui.Show(func() bool { return observation().Tone != session.Offline }, func() {
+			session.StatusDot(
+				func() session.Tone { return observation().Tone },
+				session.StatusOptions{
+					Unread: func() bool { return observation().Unread },
+				},
+			).IgnoreInput(true).Style(style.Opacity(func() float32 {
+				if active() || row.FocusVisible() || action.Valid() && action.Focused() {
+					return 0
+				}
+				return 1
+			}), style.GroupHover(style.Opacity(0)))
+		})
+		archive := undobutton.Button(state, primary+" · "+label, undobutton.Options{
+			Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+			Icon:         icons.Archive,
+			UndoLabel:    prop.Str("Undo archive · " + label),
+			SuccessLabel: prop.Str("Archived · " + label),
+			OnCommit:     func(ticket uint64) { submitArchive(id, ticket, state) },
+		})
+		action = sidebar.StyleRowAction(row, archive, active).Style(style.Position(style.Absolute), style.Insets(0))
+	})
+	if model.RowMenus[id] == nil {
+		model.RowMenus[id] = menu.NewActionMenuState()
+	}
+	actions := []menu.ActionItem{{
+		ID:       "rename",
+		Label:    "Rename",
+		Icon:     icons.Pencil(),
+		OnInvoke: func(original string) { requestOriginalObject(original, "rename") },
+	}}
+	if !conversation {
+		actions = append(actions, menu.ActionItem{
+			ID:       "new",
+			Label:    primary,
+			Icon:     icons.MessageSquarePlus(),
+			OnInvoke: func(original string) { requestOriginalObject(original, "new") },
+		})
+	}
+	menu.ActionMenu(model.RowMenus[id], menu.ActionMenuOptions{
+		ObjectID:     prop.Str(id),
+		Title:        prop.Str(label),
+		ContextOnly:  true,
+		TriggerLabel: prop.Str("Object actions · " + label),
+		Disabled:     func() bool { return disabled || archived() },
+		Actions:      func() []menu.ActionItem { return actions },
+	}, row)
+}
+
+options.Trailing = buildTrailing
+sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, options).
+	Disabled(disabled).Style(style.Width(340), style.MaxWidth(style.Percent(100)), style.Height(360))`, "examples/sidebar/project_navigation.go", true
+	case "Sidebar-11":
+		return `// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
+ui.OnCleanup(navScope.Dismiss)
+sessionCardOpts := sidebar.SessionHoverCardOptions{
+	ID:              "session-routing",
+	Scope:           navScope,
+	OpenDelay:       hovercard.SlowOpenDelay,
+	WarmDelay:       hovercard.SlowWarmDelay,
+	SuppressPreview: prop.False,
+	Title:           prop.Str(title),
+	Runtime:         func() session.RuntimeKind { return session.RuntimeAgent },
+	Status: func() sidebar.SessionStatus {
+		return sidebar.SessionStatus{Tone: session.Running, QueuePaused: true}
+	},
+	Fields:        func() []sidebar.SessionHoverField { return orderedFields([]string{"node", "worktree", "git", "queue"}) },
+	ActiveWorkers: func() int { return 3 },
+	FamilyWorkers: func() int { return 12 },
+	OnOpenFamily:  openFamilyPanel,
+}
+worktreeCardOpts := sidebar.WorktreeHoverCardOptions{
+	ID:              "wt-session-nav",
+	Scope:           navScope,
+	OpenDelay:       hovercard.SlowOpenDelay,
+	WarmDelay:       hovercard.SlowWarmDelay,
+	SuppressPreview: prop.False,
+	Branch:          prop.Str("feat/session-nav"),
+	ActiveShells:    func() []string { return []string{"zsh"} },
+}
+sidebar.SessionHoverCard(sessionTrigger, sessionCardOpts)
+sidebar.WorktreeHoverCard(worktreeTrigger, worktreeCardOpts)
+
+// Inline card content rendering
+sidebar.SessionHoverCardContent(sessionCardOpts)
+sidebar.WorktreeHoverCardContent(worktreeCardOpts)`, "examples/sidebar/project_navigation_workspace.go", true
 	case "Skeleton-01":
 		return `look := skeleton.Style{Animation: skeleton.Pulse}
 skeleton.Group("Loading content", func() {
@@ -877,6 +867,24 @@ skeleton.Group("Loading content", func() {
 		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
 		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(60)))
 		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 3})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-06":
+		return `look := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
+		for row := range 4 {
+			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(40), style.Align(style.Center), style.Gap(20)).Children(func() {
+				for col, weight := range []float32{3, 2, 1} {
+					ui.Column().Key(col).Style(style.Width(0), style.Grow(weight), style.MinWidth(0)).Children(func() {
+						skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(80 - float32((row+col)%3)*12)))
+					})
+				}
+			})
+			if row == 0 {
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.5)))
+			}
+		}
 	})
 })`, "examples/skeleton/skeleton.go", true
 	}

@@ -11,7 +11,7 @@ import (
 )
 
 func TestFileDropzoneExamplesSmoke(t *testing.T) {
-	t.Run("FileDropzone-01", func(t *testing.T) {
+	t.Run("Dropzone-01", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		attachments := dropzone.NewState()
@@ -53,7 +53,7 @@ func TestFileDropzoneExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("FileDropzone-02", func(t *testing.T) {
+	t.Run("Dropzone-02", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		attachments := dropzone.NewState()

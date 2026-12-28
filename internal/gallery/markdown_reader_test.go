@@ -42,7 +42,7 @@ func TestMarkdownReaderGalleryForms(t *testing.T) {
 	for i, id := range markdownReaderIDs {
 		code := fmt.Sprintf("MarkdownReader-%02d", i+1)
 		if i >= 12 && i <= 15 {
-			code = fmt.Sprintf("MarkdownStream-%02d", i-11)
+			code = fmt.Sprintf("MarkdownReader-%02d", i+3)
 		}
 		if i == 16 {
 			code = "MarkdownReader-13"
@@ -224,7 +224,7 @@ func TestMarkdownStreamStartsFromItsCatalogPage(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/Markdown" + fmt.Sprintf("Stream-%02d", i-11))
+			s.RestoreBrowserLocation(fmt.Sprintf("#components/MarkdownReader-%02d", i+3))
 			tt := newGalleryTester(t, s.View, 1440, 1050)
 			d := s.MarkdownReaders.Forms[i]
 			if d == nil || s.Page != markdownReaderPage(i) {
@@ -249,7 +249,7 @@ func TestMarkdownStreamCompletesIncompleteSyntaxOnDetailPage(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/MarkdownStream-02")
+	s.RestoreBrowserLocation("#components/MarkdownReader-16")
 	tt := newGalleryTester(t, s.View, 1440, 1050)
 	d := s.MarkdownReaders.Forms[13]
 	if d == nil || s.Page != markdownReaderPage(13) {
@@ -1328,9 +1328,9 @@ func TestMarkdownStreamActionLabelsDistinguishReplayFromAppend(t *testing.T) {
 		wantAction func(string) string
 		keepsIntro bool
 	}{
-		{"MarkdownStream-01", 12, func(loc string) string { return galleryText(loc, "markdownReplayFromStart") }, false},
-		{"MarkdownStream-03", 14, func(loc string) string { return markdownCopy(loc, "Start") }, true},
-		{"MarkdownStream-04", 15, func(loc string) string { return galleryText(loc, "markdownReplayFromStart") }, false},
+		{"MarkdownReader-15", 12, func(loc string) string { return galleryText(loc, "markdownReplayFromStart") }, false},
+		{"MarkdownReader-17", 14, func(loc string) string { return markdownCopy(loc, "Start") }, true},
+		{"MarkdownReader-18", 15, func(loc string) string { return galleryText(loc, "markdownReplayFromStart") }, false},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			s := New()
@@ -1366,7 +1366,7 @@ func TestMarkdownStreamReadbackResize(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/MarkdownStream-04")
+	s.RestoreBrowserLocation("#components/MarkdownReader-18")
 	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1400,7 +1400,7 @@ func TestMarkdownStream04DesktopWidthAvoidsOrphanWrapAndStillFollows(t *testing.
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-			s.RestoreBrowserLocation("#components/MarkdownStream-04")
+			s.RestoreBrowserLocation("#components/MarkdownReader-18")
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale("en")
 			tt.Frame()
@@ -1418,15 +1418,15 @@ func TestMarkdownStream04DesktopWidthAvoidsOrphanWrapAndStillFollows(t *testing.
 				t.Fatalf("expected one waiting status, got %d", statusCount)
 			}
 			if stage.W < 490 || stage.W > 510 || math.Abs(float64(stage.H-380)) > 1 {
-				t.Fatalf("MarkdownStream-04 desktop stage bounds = %+v, want ~500x380", stage)
+				t.Fatalf("MarkdownReader-18 desktop stage bounds = %+v, want ~500x380", stage)
 			}
 			intro, ok := tt.Find("Arrived content is readable and copyable right away.")
 			if !ok {
-				t.Fatal("MarkdownStream-04 initial reply prose missing")
+				t.Fatal("MarkdownReader-18 initial reply prose missing")
 			}
 			readingSize := theme.TokensFor(nil).Typography.ReadingSize
 			if intro.H > readingSize*2.1 {
-				t.Fatalf("MarkdownStream-04 initial prose wrapped onto multiple lines at widened lane: bounds=%+v readingSize=%g", intro, readingSize)
+				t.Fatalf("MarkdownReader-18 initial prose wrapped onto multiple lines at widened lane: bounds=%+v readingSize=%g", intro, readingSize)
 			}
 
 			mustClick(t, tt, galleryText("en", "markdownReplayFromStart"))
@@ -1436,12 +1436,12 @@ func TestMarkdownStream04DesktopWidthAvoidsOrphanWrapAndStillFollows(t *testing.
 			}
 			tt.Advance(time.Second)
 			if !d.Done.Get() || d.StreamScroll.MaxY() <= 0 || !d.List.AtEnd() {
-				t.Fatalf("widened MarkdownStream-04 did not overflow and auto-follow: done=%t maxY=%g atEnd=%t", d.Done.Get(), d.StreamScroll.MaxY(), d.List.AtEnd())
+				t.Fatalf("widened MarkdownReader-18 did not overflow and auto-follow: done=%t maxY=%g atEnd=%t", d.Done.Get(), d.StreamScroll.MaxY(), d.List.AtEnd())
 			}
 			listBounds, replyBounds := d.List.Bounds(), d.Handles[2].Bounds()
 			clearance := (listBounds.X + listBounds.W) - (replyBounds.X + replyBounds.W)
 			if clearance < 13.5 {
-				t.Fatalf("widened MarkdownStream-04 lost scrollbar clearance: list=%+v reply=%+v clearance=%g", listBounds, replyBounds, clearance)
+				t.Fatalf("widened MarkdownReader-18 lost scrollbar clearance: list=%+v reply=%+v clearance=%g", listBounds, replyBounds, clearance)
 			}
 		})
 	}
@@ -1451,7 +1451,7 @@ func TestMarkdownStream03CompletionCueJumpAndManualScrollBack(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/MarkdownStream-03")
+	s.RestoreBrowserLocation("#components/MarkdownReader-17")
 	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1460,7 +1460,7 @@ func TestMarkdownStream03CompletionCueJumpAndManualScrollBack(t *testing.T) {
 	// Select part of the opening sentence before starting the append.
 	intro, ok := tt.Find(strings.TrimSpace(d.StreamBase))
 	if !ok {
-		t.Fatal("MarkdownStream-03 initial text missing")
+		t.Fatal("MarkdownReader-17 initial text missing")
 	}
 	tt.Press(ui.Point{X: intro.X + 2, Y: intro.Y + 10}, 0)
 	tt.MoveTo(ui.Point{X: intro.X + 90, Y: intro.Y + 10})
@@ -1468,7 +1468,7 @@ func TestMarkdownStream03CompletionCueJumpAndManualScrollBack(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyC)
 	selected := tt.Clipboard()
 	if selected == "" {
-		t.Fatal("failed to select initial text in MarkdownStream-03")
+		t.Fatal("failed to select initial text in MarkdownReader-17")
 	}
 
 	mustClick(t, tt, markdownStreamActionLabel("en", 14))
@@ -1492,7 +1492,7 @@ func TestMarkdownStream03CompletionCueJumpAndManualScrollBack(t *testing.T) {
 	jumpLabel := galleryText("en", "markdownStreamCompleteJump")
 	pill, ok := tt.AccessByRole(ui.RoleButton, jumpLabel)
 	if !ok || pill.Offscreen || pill.Bounds.Y+pill.Bounds.H > 900 {
-		t.Fatalf("MarkdownStream-03 missing visible in-viewport completion pill %q: ok=%v node=%+v", jumpLabel, ok, pill)
+		t.Fatalf("MarkdownReader-17 missing visible in-viewport completion pill %q: ok=%v node=%+v", jumpLabel, ok, pill)
 	}
 
 	// Clicking the pill jumps smoothly to the end so the final line becomes visible.

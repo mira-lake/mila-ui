@@ -4,253 +4,7 @@ package gallery
 
 func compiledGalleryExamplePart11(code string) (string, string, bool) {
 	switch code {
-	case "RadioCards-06":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{
-		ID:          "compact",
-		Label:       "Local plan",
-		Description: "Work on this device for personal projects.",
-		Meta:        "Free",
-	},
-	{
-		ID:          "balanced",
-		Label:       "Shared plan",
-		Description: "Give your team a shared workspace.",
-		Meta:        "Recommended",
-	},
-	{
-		ID:             "focus",
-		Label:          "Dedicated plan",
-		Description:    "Use dedicated resources with more flexible configuration.",
-		Meta:           "Dedicated resources",
-		DisabledReason: "This plan is currently unavailable in your region. Choose another plan.",
-	},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label: prop.Str("Choose a plan"),
-})`, "examples/radiocards/radiocards.go", true
-	case "ReadingRow-01":
-		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Workspace storage"),
-	ValueText:  prop.Str("62 / 100 GB"),
-	LabelWidth: 140,
-})
-meter.ReadingRow(0, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Archive"),
-	ValueText:  prop.Str("0 / 100 GB"),
-	LabelWidth: 140,
-})
-meter.ReadingRow(112, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Media library"),
-	ValueText:  prop.Str("112 / 100 GB"),
-	LabelWidth: 140,
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-02":
-		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Workspace storage"),
-	ValueText:  prop.Str("62 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-meter.ReadingRow(0, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Archive"),
-	ValueText:  prop.Str("0 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-meter.ReadingRow(112, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Media library"),
-	ValueText:  prop.Str("112 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-03":
-		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Primary"),
-	ValueText:  prop.Str("61%"),
-	ValueLabel: prop.Str("Left"),
-})
-var reference float64 = 30 // Host-supplied reference mark.
-meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Weekly"),
-	ValueText:  prop.Str("4.2%"),
-	ValueLabel: prop.Str("Left"),
-	Detail:     prop.Str("30% of 7d cycle elapsed"),
-	Meta:       prop.Str("4.9d"),
-	Bar: meter.CapacityBarOptions{
-		Reference: func() *float64 { return &reference },
-		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
-	},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-04":
-		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Primary"),
-	ValueText:  prop.Str("61%"),
-	ValueLabel: prop.Str("Left"),
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-var reference float64 = 30 // Host-supplied reference mark.
-meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Weekly"),
-	ValueText:  prop.Str("4.2%"),
-	ValueLabel: prop.Str("Left"),
-	Detail:     prop.Str("30% of 7d cycle elapsed"),
-	Meta:       prop.Str("4.9d"),
-	Bar: meter.CapacityBarOptions{
-		Size:      meter.CapacityBarCompact,
-		Reference: func() *float64 { return &reference },
-		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
-	},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-05":
-		return `elapsed := 40.0
-meter.ReadingRow(65, 100, meter.ReadingRowOptions{
-	Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("35%"),
-	Meta: prop.Str("Resets in 4d"), MetaWidth: 112,
-	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-		Reference: func() *float64 { return &elapsed }, Text: prop.Str("Elapsed 40%")},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-06":
-		return `tokens := theme.TokensOf()
-ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
-	meter.CapacityLegend(meter.CapacityLegendOptions{
-		Fill:  prop.Str("Used"),
-		Color: func() style.Color { return tokens.Get().Text.Secondary },
-	})
-	meter.CapacityLegend(meter.CapacityLegendOptions{
-		Fill:      prop.Str("Near limit (≤10% left)"),
-		Reference: prop.Str("Elapsed"),
-		Color:     func() style.Color { return tokens.Get().Status.Warning.Mark },
-	})
-})
-primary, weekly := 60.0, 43.0
-meter.ReadingRow(54, 100, meter.ReadingRowOptions{
-	Stacked: true, Label: prop.Str("Primary"),
-	ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"),
-	Meta: prop.Str("2h 15m"), MetaWidth: 76,
-	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-		Color:     func() style.Color { return tokens.Get().Text.Secondary },
-		Reference: func() *float64 { return &primary }, TextIncludesValue: true, Text: prop.Str("54% used, 60% elapsed")},
-})
-meter.ReadingRow(93, 100, meter.ReadingRowOptions{
-	Stacked: true, Label: prop.Str("Weekly"),
-	ValueLabel: prop.Str("Left"), ValueText: prop.Str("7%"),
-	ValueColor: func() style.Color { return tokens.Get().Status.Warning.Text },
-	Meta:       prop.Str("4d 6h"), MetaWidth: 76,
-	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-		Color:     func() style.Color { return tokens.Get().Status.Warning.Mark },
-		Reference: func() *float64 { return &weekly }, TextIncludesValue: true, Text: prop.Str("93% used, 43% elapsed")},
-})`, "examples/meter/capacity.go", true
-	case "Recorder-01":
-		return `// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
-// Capture callbacks update those signals; finishCapture may enter recorder.Processing.
-recorder.Recorder(recorder.Options{
-	Phase:      model.Phase.Get,
-	Elapsed:    model.Elapsed.Get,
-	Samples:    model.Samples.Get,
-	Appearance: recorder.Outline,
-	OnStart:    startCapture,
-	OnConfirm:  finishCapture,
-	OnCancel:   cancelCapture,
-})`, "examples/recorder/recorder.go", true
-	case "Recorder-02":
-		return `// Keep utility controls and Send outside the recording area's bounds.
-toolbar := ui.Row().Style(
-	style.Width(style.Fill), style.MinWidth(0), style.Height(48),
-	style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12),
-	style.Background(style.Palette.Surface),
-)
-toolbarSize := toolbar.Size()
-toolbar.Children(func() {
-	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
-		button.IconButton("Add tool (example)", icons.Plus(), button.Style{
-			Variant: button.Quiet,
-		}).Style(style.Size(32), style.Radius(16))
-		ui.Show(func() bool { return toolbarSize.Get().Width >= 400 }, func() {
-			button.Button("Model ▾", button.Options{Style: button.Style{Variant: button.Quiet}})
-		})
-	})
-	area := ui.Row().Style(
-		style.Grow(1), style.MinWidth(120), style.Height(40),
-		style.Justify(style.End), style.Align(style.Center),
-	)
-	areaSize := area.Size()
-	area.Children(func() {
-		// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
-		recorder.Recorder(recorder.Options{
-			Phase:       model.Phase.Get,
-			Elapsed:     model.Elapsed.Get,
-			Samples:     model.Samples.Get,
-			Expansion:   recorder.SlideAuto,
-			SlideBounds: func() ui.Rect { areaSize.Get(); return area.Bounds() },
-			Appearance:  recorder.Outline,
-			OnStart:     startCapture,
-			OnConfirm:   finishCapture,
-			OnCancel:    cancelCapture,
-		})
-	})
-	button.IconButton("Send button (example)", icons.ArrowUp(), button.Style{
-		Variant: button.Neutral,
-	}).Style(style.Size(40))
-})`, "examples/recorder/recorder.go", true
-	case "Recorder-03":
-		return `// Keep model.Phase and model.Elapsed in the host model per object/window.
-// InPlace keeps a fixed square slot beside Send.
-ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-	recorder.Recorder(recorder.Options{
-		Expansion:  recorder.InPlace,
-		Size:       recorder.SizeSmall,
-		Appearance: recorder.Quiet,
-		Phase:      model.Phase.Get,
-		Elapsed:    model.Elapsed.Get,
-		OnStart:    startCapture,
-		OnConfirm:  finishCapture,
-		OnCancel:   cancelCapture,
-	})
-	sendbutton.Button(sendbutton.Options{
-		Status: func() sendbutton.Status { return sendbutton.Idle },
-		Size:   button.Small,
-		Shape:  sendbutton.Round,
-		OnSend: sendMessage,
-	})
-})`, "examples/recorder/recorder.go", true
-	case "RelativeTime-01":
-		return `// Keep the original event timestamp and update now (*ui.Signal[time.Time]) only while visible.
-timer.RelativeTime(
-	func() time.Time { return event },
-	now.Get,
-	timer.RelativeTimeOptions{},
-)`, "examples/readouts/readouts.go", true
-	case "RelativeTime-02":
-		return `// Keep the original boundary event and update now (*ui.Signal[time.Time]) only while visible.
-ui.Row().Style(style.Gap(theme.SpaceControl)).Children(func() {
-	for _, delta := range []time.Duration{time.Second, 0, -time.Second} {
-		timer.RelativeTime(
-			func() time.Time { return event.Add(delta) },
-			now.Get,
-			timer.RelativeTimeOptions{},
-		).Key(delta)
-	}
-})`, "examples/readouts/readouts.go", true
-	case "ReorderableGrid-01":
-		return `reorderlist.Grid(tiles, reorderlist.GridOptions{
-	Label: prop.Str("Balances"), SelectedID: selected, OnActivate: open,
-	MinWidth: 164, Height: 72,
-	OnReorder: func(m reorderlist.Move) {
-		tiles.Set(reorderlist.MoveSlice(tiles.Peek(), m.From, m.To))
-	},
-}).Style(style.Width(style.Fill), style.Height(228))`, "examples/reorderablelist/reorderablelist.go", true
-	case "ReorderableList-01":
-		return `// Retain model.List (reorderlist.State) and initialize model.Items with
-// ui.NewSignalFunc([]reorderlist.Item{...}, nil) on the owning model.
-reorderlist.List(&model.List, model.Items, reorderlist.Options{
-	Label: prop.Str("Model routing priority"),
-	OnReorder: func(mv reorderlist.Move) {
-		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), mv.From, mv.To))
-	},
-}).Style(style.MaxWidth(560))`, "examples/reorderablelist/reorderablelist.go", true
-	case "ReorderableList-02":
+	case "ReorderList-02":
 		return `// Retain model.List (reorderlist.State) and model.Entries (*ui.Signal[[]CommandEntry])
 // on the owning model with stable command IDs.
 items := func() []reorderlist.Item {
@@ -293,7 +47,7 @@ reorderlist.List(&model.List, items, reorderlist.Options{
 		model.Entries.Set(reorderlist.MoveSlice(model.Entries.Peek(), mv.From, mv.To))
 	},
 }).Style(style.MaxWidth(600))`, "examples/reorderablelist/reorderablelist.go", true
-	case "ReorderableList-03":
+	case "ReorderList-03":
 		return `// Retain model.List (reorderlist.State) and model.Items (*ui.Signal[[]reorderlist.Item]) on the owning model.
 reorderlist.List(&model.List, model.Items, reorderlist.Options{
 	Label:       prop.Str("Compact command order"),
@@ -304,7 +58,7 @@ reorderlist.List(&model.List, model.Items, reorderlist.Options{
 		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), mv.From, mv.To))
 	},
 }).Style(style.MaxWidth(440))`, "examples/reorderablelist/reorderablelist.go", true
-	case "ReorderableList-04":
+	case "ReorderList-04":
 		return `// Retain model.List (reorderlist.State) and model.Groups (*ui.Signal[[]reorderlist.Group])
 // on the owning model. Item IDs must be unique across all groups.
 reorderlist.Groups(&model.List, model.Groups, reorderlist.GroupOptions{
@@ -326,7 +80,7 @@ reorderlist.Groups(&model.List, model.Groups, reorderlist.GroupOptions{
 		model.Groups.Set(reorderlist.ApplyGroupMove(model.Groups.Peek(), mv))
 	},
 }).Style(style.MaxWidth(440))`, "examples/reorderablelist/reorderablelist.go", true
-	case "ReorderableList-05":
+	case "ReorderList-05":
 		return `// Retain model.List (reorderlist.State), model.Groups (*ui.Signal[[]reorderlist.Group])
 // with group IDs "visible" and "hidden", model.Visible (map[string]*ui.Signal[bool]),
 // and model.FastMode (map[string]bool) for models that support Fast mode.
@@ -382,7 +136,7 @@ reorderlist.Groups(&model.List, groups, reorderlist.GroupOptions{
 		syncVisible()
 	},
 }).Style(style.MaxWidth(600))`, "examples/reorderablelist/reorderablelist.go", true
-	case "ReorderableList-06":
+	case "ReorderList-06":
 		return `reorderlist.List(&model.List, model.Items, reorderlist.Options{
 	DragHandle: reorderlist.HandleHeader,
 	Label:      prop.Str("Service order"),
@@ -390,108 +144,14 @@ reorderlist.Groups(&model.List, groups, reorderlist.GroupOptions{
 		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), m.From, m.To))
 	},
 })`, "examples/reorderablelist/reorderablelist.go", true
-	case "Resizable-01":
-		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
-ui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
-	case "Resizable-02":
-		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
-ui.SplitVertical(model.FirstHeight, paneA, paneB).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
-	case "Resizable-03":
-		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
-// Initialize FirstPercent to 40 (0–100).
-ui.SplitPercent(model.FirstPercent, paneA, paneB).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
-	case "Resizable-04":
-		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
-ui.Split(model.FirstWidth, paneA, func() {
-	ui.Split(model.SecondWidth, paneB, paneC).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
-}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
-	case "Resizable-05":
-		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
-ui.Split(model.FirstWidth, paneA, func() {
-	ui.SplitVertical(model.FirstHeight, paneB, paneC).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
-}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
-	case "Resizable-06":
-		return `// Keep SideWidth (ui.NewSignal(float32(180))) and Mode (ui.NewSignal(split.Both)) on the window model.
-// Leave Width zero to fill the parent container.
-split.Layout(split.Options{
-	SideWidth: model.SideWidth,
-	Reset:     180,
-	Mode:      model.Mode.Get,
-}, paneA, paneB).Style(style.Height(style.Fill))`, "examples/split/split.go", true
-	case "ReversibleAction-01":
-		return `// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
-// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
-tokens := theme.TokensOf()
-reduced := motion.Reduced()
-hidden := ui.Current().WindowHidden()
-amount := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond})
-
-row := ui.Row().Style(
-	style.Width(style.Fill),
-	style.MaxWidth(480),
-	style.Align(style.Center),
-	style.Padding(0, 8, 0, 14),
-	style.Gap(12),
-	style.Dynamic(func() style.Attr {
-		tok := tokens.Get()
-		bg, border := tok.Surface.Raised, tok.Border.Subtle
-		switch tok.Mode {
-		case theme.AppearanceDark:
-			bg = tok.Surface.Subtle
-		case theme.AppearanceBlack:
-			bg, border = tok.Surface.Canvas, tok.Border.Base
-		}
-		if tok.HighContrast {
-			border = tok.Border.Base
-		}
-		return style.Of(
-			style.Background(bg),
-			style.BorderWidth(theme.BorderWidthBase),
-			style.BorderColor(border),
-			style.Radius(tok.Radius.Card),
-		)
-	}),
-	style.Dynamic(func() style.Attr {
-		v := amount.Get()
-		if v < 1 {
-			return style.Of(style.Height(44*v), style.Overflow(style.ClipY), style.Opacity(v))
-		}
-		return style.Height(44)
-	}),
-).Hidden(func() bool { return amount.Get() == 0 })
-
-row.Children(func() {
-	ui.Text("Architecture and feature research").Style(
-		style.Grow(1),
-		style.MinWidth(0),
-		style.SingleLine(true),
-		style.Ellipsis("…"),
-	)
-	undobutton.Button(undo, "Archive", undobutton.Options{
-		Style:        button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},
-		Icon:         icons.Archive,
-		Duration:     2500 * time.Millisecond,
-		UndoLabel:    prop.Str("Undo archive"),
-		BusyLabel:    prop.Str("Archiving"),
-		SuccessLabel: prop.Str("Archived"),
-		FailureLabel: prop.Str("Archive failed, retry"),
-		OnCommit:     requestArchive,
-	}).Style(style.AlignSelf(style.Center))
-})
-
-ui.Watch(func() [2]bool {
-	return [2]bool{undo.Settled(), reduced.Get() || hidden.Get()}
-}, func(next, _ [2]bool) {
-	target := float32(1)
-	if next[0] {
-		target = 0
-	}
-	if next[1] {
-		amount.Jump(target)
-	} else {
-		amount.Set(target)
-	}
-})`, "examples/motion/motion.go", true
+	case "ReorderList-07":
+		return `reorderlist.Grid(tiles, reorderlist.GridOptions{
+	Label: prop.Str("Balances"), SelectedID: selected, OnActivate: open,
+	MinWidth: 164, Height: 72,
+	OnReorder: func(m reorderlist.Move) {
+		tiles.Set(reorderlist.MoveSlice(tiles.Peek(), m.From, m.To))
+	},
+}).Style(style.Width(style.Fill), style.Height(228))`, "examples/reorderablelist/reorderablelist.go", true
 	case "ScrollProgress-01":
 		return `// Initialize model.Scroll with ui.NewScrollState() on the owning model.
 reduced := motion.Reduced()
@@ -891,6 +551,304 @@ picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelec
 	},
 	Cascade: false,
 })`, "examples/picker/tree_select.go", true
+	case "Select-13":
+		return `// Retain model.Tree (picker.TreeSelectState), expand initial branches with
+// model.Tree.SetExpanded("resources", true) / model.Tree.SetExpanded("design", true),
+// and initialize model.Multiple on the owning model.
+// Cascade returns enabled selectable leaf IDs.
+nodes := []picker.TreeSelectNode{
+	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
+		{ID: "design", Label: "Design", Children: []picker.TreeSelectNode{
+			{ID: "guidelines", Label: "Guidelines for accessible interfaces and shared interaction patterns", Selectable: true},
+			{ID: "research", Label: "Research", Selectable: true},
+		}},
+		{ID: "engineering", Label: "Engineering", Children: []picker.TreeSelectNode{
+			{ID: "platform", Label: "Platform", Selectable: true},
+			{ID: "archive", Label: "Archive (unavailable)", Selectable: true, Disabled: true},
+		}},
+	}},
+	{ID: "shared", Label: "Shared collection", Selectable: true},
+}
+picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelectOptions{
+	TreeSelectOptions: picker.TreeSelectOptions{
+		Label:       prop.Str("Resource"),
+		Placeholder: prop.Str("Choose a resource"),
+		Clearable:   true,
+	},
+	Cascade: true,
+})`, "examples/picker/tree_select.go", true
+	case "SelectionBar-01":
+		return `// Initialize model.Total and model.Selection on the owning model.
+selectedCount := ui.NewSignal(ui.Untrack(model.Selection.Len))
+ui.Watch(model.Selection.Len, func(n, _ int) { selectedCount.Set(n) })
+actions := func() []selectionbar.Action {
+	return []selectionbar.Action{
+		{ID: "archive", Label: "Archive", Icon: icons.Archive(), OnClick: archiveSelected},
+		{ID: "review", Label: "Mark reviewed", Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
+		{ID: "delete", Label: "Delete", Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
+	}
+}
+options := selectionbar.Options{
+	Total:       model.Total.Get,
+	Noun:        prop.Str("project"),
+	NounPlural:  prop.Str("projects"),
+	OnClear:     func() { model.Selection.Clear() },
+	ReturnFocus: tableFocus,
+}
+
+// Embedded selection bar: place after the table; takes no space while nothing is selected.
+selectionbar.Bar(selectedCount, actions, options)
+
+// Floating selection bar inside a bounded scrollable container.
+floatingOptions := options
+floatingOptions.Floating = true
+barHeight := ui.NewSignal(float32(0))
+bottomInset := func() float32 {
+	h := barHeight.Get()
+	if model.Selection.Len() > 0 || h > 0 {
+		return 12 + max(h, 40) + 16
+	}
+	return 12
+}
+ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip)).Children(func() {
+	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.PaddingBottom(bottomInset)).Children(renderTable)
+	})
+	ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).
+		Children(func() {
+			size := selectionbar.Bar(selectedCount, actions, floatingOptions).Key("floating-selection-bar").Size()
+			ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
+		})
+})`, "examples/selectiontoolbar/selectiontoolbar.go", true
+	case "SendButton-01":
+		return `// Interactive send and stop button; retain model signals on the owning host.
+theme.WithReducedMotion(model.ReduceMotion, func() {
+	sendbutton.Button(sendbutton.Options{
+		Status: model.Status.Get,
+		Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
+		Size:   button.Medium,
+		Shape:  sendbutton.Round,
+		OnSend: func() {
+			model.Status.Set(sendbutton.Submitting)
+			startRequest() // the host owns the request
+		},
+		OnStop: func() {
+			cancelRequest()
+			model.Status.Set(sendbutton.Idle) // after the real cancellation receipt
+		},
+	}).Key("send-interactive")
+})
+
+// Shape and size options
+sendbutton.Button(sendbutton.Options{
+	Status: func() sendbutton.Status { return sendbutton.Idle },
+	Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
+	Size:   button.Large,     // Small, Medium or Large
+	Shape:  sendbutton.Round, // or sendbutton.Square
+	OnSend: send,
+	OnStop: stop,
+}).Key("send-large-round")`, "examples/sendbutton/sendbutton.go", true
+	case "Session-01":
+		return `// Session row status
+session.ProgramTag("Codex", true)
+session.StatusDot(func() session.Tone { return session.Running }, session.StatusOptions{
+	Unread:           prop.True,
+	QueuePaused:      prop.False,
+	ReservePauseSlot: true,
+})
+
+// Supply the observed tone and optional queue pause flag
+session.StatusDot(func() session.Tone { return observedTone }, session.StatusOptions{
+	QueuePaused:      prop.Flag(queuePaused),
+	ReservePauseSlot: true,
+})
+ui.Text(func() string { return session.StatusText(observedTone) })`, "examples/sessionstatus/sessionstatus.go", true
+	case "Session-02":
+		return `// Combined session row badges
+session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
+session.WorkerBadge(3, session.WorkerBadgeOptions{
+	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
+})
+
+// Runtime kinds
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeCLI }, session.RuntimeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeExec }, session.RuntimeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeShell }, session.RuntimeOptions{
+	Profile: prop.Str("zsh"),
+})
+
+// Worker and worktree badges
+session.WorkerBadge(activeWorkers, session.WorkerBadgeOptions{
+	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
+})
+session.WorkerBadge(familyTotal, session.WorkerBadgeOptions{
+	Tone: func() session.WorkerBadgeTone { return session.WorkerFamily },
+})
+session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})`, "examples/sessionstatus/sessionstatus.go", true
+	case "Session-03":
+		return `expanded := false
+// Worktree row trailing badges (left-to-right: rare shells -> purple workers -> right-anchored running).
+session.ShellBadge(1, session.ShellBadgeOptions{Max: 9})
+if !expanded {
+	session.WorkerBadge(3, session.WorkerBadgeOptions{
+		Max:  9,
+		Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
+	})
+	session.RunningBadge(1, session.RunningBadgeOptions{Max: 9})
+}
+// Session row trailing badges align column-for-column (runtime -> purple workers -> 28 DIP status slot).
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
+session.WorkerBadge(3, session.WorkerBadgeOptions{
+	Max:  9,
+	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
+})
+session.StatusDot(func() session.Tone { return session.Running }, session.StatusOptions{
+	Unread:           prop.True,
+	QueuePaused:      prop.True,
+	ReservePauseSlot: true,
+})
+
+// Column alignment across worktree and session rows:
+// Collapsed worktree: [>_ 1] [• 3] [● 1]
+// Session row:        [Agent] [• 3] || ●`, "examples/sidebar/project_navigation_workspace.go", true
+	case "ShellLayout-01":
+		return `// Windows / Linux desktop shell: 34-DIP full-width TitleBar above A1 | A2 | B1 | C1.
+// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
+shell.Layout(shell.Options{
+	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
+	NavigationWidth:      model.NavigationWidth,
+	ToolWidth:            model.ToolWidth,
+	DragCollapse:         model.DragCollapse.Get,
+	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
+	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
+	NavigationClosed:     model.NavigationClosed.Get,
+	ToolClosed:           model.ToolClosed.Get,
+	CardsClosed:          model.CardsClosed.Get,
+	Pane:                 model.Pane.Get,
+}, shell.Slots{
+	TitleBar: func() {
+		// Left: sidebar toggle; middle: .DragWindow(); right: split.WindowControls(...)
+		buildWindowsTitleBar()
+	},
+	NavigationRail: buildA1,
+	Navigation:     buildA2,
+	Conversation:   buildB1,
+	Cards:          buildB2,
+	Tool:           buildC1,
+}).Style(style.Grow(1), style.MinHeight(0))
+// Leave ToolSwitch nil on desktop so B1 and C1 own their own aligned 36-DIP header/tab bars.`, "examples/shell/shell.go", true
+	case "ShellLayout-02":
+		return `// macOS desktop shell: 34-DIP full-width TitleBar reserving top-left traffic lights.
+// All vertical seams start beneath TitleBar so X=52 never crosses macOS window controls.
+// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
+shell.Layout(shell.Options{
+	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
+	NavigationWidth:      model.NavigationWidth,
+	ToolWidth:            model.ToolWidth,
+	DragCollapse:         model.DragCollapse.Get,
+	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
+	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
+	NavigationClosed:     model.NavigationClosed.Get,
+	ToolClosed:           model.ToolClosed.Get,
+	CardsClosed:          model.CardsClosed.Get,
+	Pane:                 model.Pane.Get,
+}, shell.Slots{
+	TitleBar: func() {
+		// Reserve ui.Current().TitleBar().Get().Left for native traffic lights, then place sidebar toggle + .DragWindow().
+		buildMacTitleBar()
+	},
+	NavigationRail: buildA1,
+	Navigation:     buildA2,
+	Conversation:   buildB1,
+	Cards:          buildB2,
+	Tool:           buildC1,
+}).Style(style.Grow(1), style.MinHeight(0))
+// Omit right-side Windows caption buttons on macOS.`, "examples/shell/shell.go", true
+	case "ShellLayout-03":
+		return `// Web shell: leave TitleBar nil so the browser owns the outer frame and A1 | A2 | B1 | C1 start at Top=0.
+// Place the sidebar toggle inside A1; B1 and C1 own their own aligned 36-DIP header/tab bars.
+// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
+shell.Layout(shell.Options{
+	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
+	NavigationWidth:      model.NavigationWidth,
+	ToolWidth:            model.ToolWidth,
+	DragCollapse:         model.DragCollapse.Get,
+	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
+	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
+	NavigationClosed:     model.NavigationClosed.Get,
+	ToolClosed:           model.ToolClosed.Get,
+	CardsClosed:          model.CardsClosed.Get,
+	Pane:                 model.Pane.Get,
+}, shell.Slots{
+	NavigationRail: buildA1WithSidebarToggle,
+	Navigation:     buildA2,
+	Conversation:   buildB1,
+	Cards:          buildB2,
+	Tool:           buildC1,
+}).Style(style.Grow(1), style.MinHeight(0))`, "examples/shell/shell.go", true
+	case "ShortcutKeys-01":
+		return `chord := shortcut.NewChord(shortcut.PrimaryModifier(shortcut.PlatformAuto)|ui.Shift, ui.KeyF)
+ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+	shortcut.Kbd("Esc", shortcut.KbdOptions{
+		Size:  shortcut.CapMedium,
+		Muted: prop.False,
+	}).Label("Escape")
+	shortcut.Keys(chord, shortcut.KeysOptions{
+		Platform:    shortcut.PlatformAuto,
+		Size:        shortcut.CapMedium,
+		LivePressed: true,
+		Muted:       prop.False,
+	})
+})`, "examples/shortcut/shortcut.go", true
+	case "ShortcutRecorder-01":
+		return `// Retain model.Chord (ui.NewSignal(shortcut.MustParseChord("Ctrl+K"))) and model.RecorderState
+// on the owning model, and call model.RecorderState.Reset() to detach active capture.
+shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
+	BindingID:      prop.Str("command.palette"),
+	Label:          prop.Str("Command Palette: Toggle"),
+	Platform:       shortcut.PlatformAuto,
+	Clearable:      true,
+	HasReset:       prop.True,
+	ResetValue:     func() shortcut.Chord { return shortcut.NewChord(ui.Cmd, ui.KeyK) },
+	AllowSingleKey: false,
+	OnChange:       host.ApplyShortcutChange,
+})`, "examples/shortcut/shortcut.go", true
+	case "ShortcutRecorder-02":
+		return `// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
+// Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
+// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
+// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
+// row.Chord and the shared binding index are signals.
+bindingIndex := host.BindingIndex()
+for i := range rows {
+	row := &rows[i]
+	state := host.RecorderState(row.ID)
+	opts := shortcut.RecorderOptions{
+		BindingID:          prop.Str(row.ID),
+		Scope:              prop.Str(row.Scope),
+		Label:              prop.Str(row.Title),
+		Platform:           shortcut.PlatformAuto,
+		Compact:            true,
+		AutoHideActions:    true,
+		HideConflictBanner: true,
+		Clearable:          true,
+		HasReset:           prop.True,
+		ResetValue:         func() shortcut.Chord { return row.Default },
+		BindingIndex:       bindingIndex.Get,
+		OnChange:           host.ResolveScopedChange,
+	}
+	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
+			ui.Text(row.Title)
+			shortcut.Recorder(row.Chord, state, opts)
+		})
+		ui.Show(state.HasConflict, func() {
+			shortcut.ConflictBanner(row.Chord, state, opts)
+		})
+	})
+}`, "examples/shortcut/shortcut.go", true
 	}
 	return "", "", false
 }

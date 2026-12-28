@@ -5,7 +5,7 @@ package) is the shared, unboxed percentage reading used by the basic
 context panel, the advanced context window and the existing capacity-ring
 entry. Packages under `x/*` are experimental, are not covered by the stable
 `ui/*` v1 compatibility commitment, and may change as domain patterns evolve.
-Find its interactive reference at **AI Ops & Setup → Context → Context-01** (`#components/Context-01`). Find design standards in the separate Design Foundations module.
+Find its interactive reference at **AI Ops & Setup → Context → ContextMeter-01** (`#components/ContextMeter-01`). Find design standards in the separate Design Foundations module.
 
 Example imports for this page:
 
@@ -90,7 +90,7 @@ from authoritative snapshot updates and business execution.
 
 ## Capacity entry and detail track
 
-`Context-01` also contains `ContextCapacity`, the quiet ring/readout trigger
+`ContextMeter-01` also contains `ContextCapacity`, the quiet ring/readout trigger
 that opens the anchored capacity summary. Keep one `ContextCapacityState` on the
 original host object, even while hidden. Initialize it with
 `contextmeter.NewContextCapacityState(initial)` before mounting
@@ -107,7 +107,7 @@ open popover and retain the detail-expanded preference for the next opening.
 
 `ContextCapacity` accepts `ContextCapacityOptions` to configure `Read`,
 `OnCompact` (unified `pixelbutton.Button` quick-compact CTA aligned with
-`Context-03` that closes the popover on click), `CompactDisabled` (`prop.Bool`),
+`ContextMeter-03` that closes the popover on click), `CompactDisabled` (`prop.Bool`),
 `ReserveLabel` (`prop.Text`, naming the optional hatched `ContextSnapshot.Buffer`
 reserve segment right-aligned on complete budgets and listed in the expanded
 budget table), `Compact` (a 28-DIP ring-only icon trigger for dense toolbars),
@@ -131,7 +131,7 @@ The anchored popover uses a calm two-stage disclosure layout at a steady width:
   band, a compacting or over-window badge when applicable, and right-aligned
   `Used / Window` totals. Hovering a track segment shows its caption inline
   between the percentage and totals without moving the popover or its controls.
-  The segmented track matches `Context-03` and pulses exact
+  The segmented track matches `ContextMeter-03` and pulses exact
   `Compaction.Targets` prefixes while running. The 28-DIP footer strip has compact
   tooltip icon buttons on the left (**Details** toggle and, when `Read != nil`
   and `snapshot.Readable`, a direct one-click **View full context** action)

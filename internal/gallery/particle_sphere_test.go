@@ -64,7 +64,7 @@ func TestParticleSphereCallersKeepContinuousLightAndQuietState(t *testing.T) {
 			if d.Tick != 0 || !reflect.DeepEqual(snapshot, d.fixture) {
 				t.Fatal("decorative sphere advanced host observations")
 			}
-			d.setMode(2) // Waiting in Working-09; Resting in ActivityIndicator-01.
+			d.setMode(2) // Waiting in Working-09; Resting in ParticleOrb-01.
 			tt.Frame()
 			tt.Advance(350 * time.Millisecond)
 			before = append(before[:0], tt.Image().Pix...)
@@ -99,7 +99,7 @@ func TestParticleSphereRoutesSettleAndResumeAfterQuietObservations(t *testing.T)
 		quiet []string
 	}{
 		{"Working-09", 9, []string{"Waiting", "Completed", "Stopped"}},
-		{"ActivityIndicator-01", 10, []string{"Resting"}},
+		{"ParticleOrb-01", 10, []string{"Resting"}},
 	} {
 		t.Run(route.code, func(t *testing.T) {
 			s := New()

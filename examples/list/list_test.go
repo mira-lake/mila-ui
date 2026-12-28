@@ -77,7 +77,7 @@ func TestListAndTimelineExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("Timeline-01", func(t *testing.T) {
+	t.Run("List-04", func(t *testing.T) {
 		model := newListModel()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)

@@ -4,6 +4,67 @@ package gallery
 
 func compiledGalleryExamplePart03(code string) (string, string, bool) {
 	switch code {
+	case "Button-06":
+		return `// Text menu button
+{
+	parts := button.MenuButton(model.ActionsOpen, "Actions", button.Options{})
+	parts.Popup(func(panel ui.Element) {
+		menu.StyleMenuPanel(panel)
+		for _, action := range []struct {
+			label string
+			run   func()
+		}{
+			{"Copy link", copyLink},
+			{"Rename", rename},
+			{"Archive", archive},
+		} {
+			menu.StyleMenuItem(parts.Item()).Label(action.label).
+				Children(func() { ui.Text(action.label) }).OnClick(action.run)
+		}
+	})
+}
+
+// Icon-only menu button
+{
+	parts := button.MenuButton(model.MoreOpen, "More actions", button.Options{
+		Icon:  icons.Ellipsis,
+		Style: button.Style{IconOnly: true},
+	})
+	parts.Popup(func(panel ui.Element) {
+		menu.StyleMenuPanel(panel)
+		for _, action := range []struct {
+			label string
+			run   func()
+		}{
+			{"Copy link", copyLink},
+			{"Rename", rename},
+			{"Archive", archive},
+		} {
+			menu.StyleMenuItem(parts.Item()).Label(action.label).
+				Children(func() { ui.Text(action.label) }).OnClick(action.run)
+		}
+	})
+}`, "examples/button/menus.go", true
+	case "Button-07":
+		return `// Initialize exportOpen with ui.NewSignal(false) on the owning model.
+action, parts := button.SplitButton(exportOpen, "Export", button.SplitOptions{
+	Button:    button.Options{Icon: icons.Download},
+	MenuLabel: prop.Str("More export options"),
+})
+action.OnClick(exportDefault)
+parts.Popup(func(panel ui.Element) {
+	menu.StyleMenuPanel(panel)
+	for _, item := range []struct {
+		label string
+		run   func()
+	}{
+		{"Export Markdown", exportMarkdown},
+		{"Export JSON", exportJSON},
+	} {
+		menu.StyleMenuItem(parts.Item()).Label(item.label).
+			Children(func() { ui.Text(item.label) }).OnClick(item.run)
+	}
+}, ui.Placement{Side: ui.SideBottom, Align: style.End})`, "examples/button/menus.go", true
 	case "Button-08":
 		return `c := ui.Current()
 tokens := theme.TokensOf()
@@ -102,39 +163,14 @@ button.ToggleButton(expanded, "Details", button.Options{
 	IconAngle: chevronAngle,
 })`, "examples/button/standard.go", true
 	case "Button-10":
-		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
-holdbutton.Button(confirmed, "Hold to archive", holdbutton.Options{
-	Style:          button.Style{Variant: button.Neutral},
-	Icon:           icons.Archive,
-	ConfirmedLabel: prop.Str("Archive confirmed"),
-	OnConfirm:      requestArchive, // Send an intent; the host owns the actual result.
-})`, "examples/button/confirm.go", true
-	case "Button-11":
-		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
-holdbutton.Button(confirmed, "Hold to delete", holdbutton.Options{
-	Style:          button.Style{Variant: button.Danger},
-	Icon:           icons.Trash2,
-	ConfirmedLabel: prop.Str("Deletion confirmed"),
-	OnConfirm:      requestDelete, // Send an intent; the host owns the actual result.
-})`, "examples/button/confirm.go", true
-	case "Button-12":
-		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
-holdbutton.Button(confirmed, "Hold to revoke access", holdbutton.Options{
-	Style:          button.Style{Variant: button.Primary},
-	Icon:           icons.ShieldOff,
-	Duration:       1000 * time.Millisecond,
-	ConfirmedLabel: prop.Str("Revocation confirmed"),
-	OnConfirm:      requestRevoke, // Send an intent; the host owns the actual result.
-})`, "examples/button/confirm.go", true
-	case "Button-13":
 		return `button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
 	Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},
 })`, "examples/button/confirm.go", true
-	case "Button-14":
+	case "Button-11":
 		return `button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
 	Style: button.Style{Size: button.Small, Variant: button.Quiet},
 })`, "examples/button/confirm.go", true
-	case "Button-15":
+	case "Button-12":
 		return `button.ActionGroup().Style(style.Gap(6)).Children(func() {
 	button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
 		Style:       button.Style{Size: button.Small, Variant: button.Quiet},
@@ -144,88 +180,6 @@ holdbutton.Button(confirmed, "Hold to revoke access", holdbutton.Options{
 		Size:    button.Small,
 		Variant: button.Quiet,
 	}).OnClick(branchFromOriginalReply)
-})`, "examples/button/confirm.go", true
-	case "Button-16":
-		return `// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
-// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
-undobutton.Button(undo, "Archive", undobutton.Options{
-	Style:        button.Style{Variant: button.Quiet, IconOnly: true},
-	Icon:         icons.Archive,
-	Duration:     2500 * time.Millisecond,
-	UndoLabel:    prop.Str("Undo archive"),
-	BusyLabel:    prop.Str("Archiving"),
-	SuccessLabel: prop.Str("Archived"),
-	FailureLabel: prop.Str("Archive failed, retry"),
-	OnCommit:     requestArchive,
-})`, "examples/button/confirm.go", true
-	case "Button-17":
-		return `// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
-// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
-undobutton.Button(undo, "Archive", undobutton.Options{
-	Style:        button.Style{Variant: button.Neutral},
-	Icon:         icons.Archive,
-	Duration:     2500 * time.Millisecond,
-	UndoLabel:    prop.Str("Undo archive"),
-	BusyLabel:    prop.Str("Archiving"),
-	SuccessLabel: prop.Str("Archived"),
-	FailureLabel: prop.Str("Archive failed, retry"),
-	OnCommit:     requestArchive,
-})`, "examples/button/confirm.go", true
-	case "Button-18":
-		return `// Primary pixel field action; the host owns the job and its result.
-pixelbutton.Button(func() string {
-	if model.Done.Get() {
-		return "Summary ready"
-	}
-	return "Generate summary"
-}, pixelbutton.Options{
-	Icon: func() *ui.SVG {
-		if model.Done.Get() {
-			return icons.Check()
-		}
-		return icons.Sparkles()
-	},
-	Style: button.Style{
-		Size: button.Small,
-		Busy: model.Running.Get,
-	},
-}).Disabled(model.Unavailable.Get).Style(style.MinWidth(156)).OnClick(start)
-
-// Motion and size variants
-pixelbutton.Button("Run thread", pixelbutton.Options{
-	Motion: pixelbutton.Thread, // Diamond or Stars
-	Icon:   icons.Sparkles,
-	Style:  button.Style{Size: button.Large}, // Small, Medium, or Large
-}).OnClick(start)`, "examples/button/async.go", true
-	case "Button-19":
-		return `// Destructive slide confirmation; keep model.Confirmed with the original object and reset on failure/retry.
-slideconfirm.Confirm(model.Confirmed, "Slide to delete worktree", slideconfirm.Options{
-	Variant:        slideconfirm.Danger,
-	Size:           theme.ControlMedium,
-	ArmedLabel:     prop.Str("Release to delete"),
-	ConfirmedLabel: prop.Str("Deletion confirmed"),
-	BusyLabel:      prop.Str("Removing worktree…"),
-	Busy:           model.Running.Get,     // host-owned in-flight job
-	OnConfirm:      requestDeleteWorktree, // runs once on threshold release
-})
-
-// Primary and neutral variants
-slideconfirm.Confirm(model.Deployed, "Slide to deploy v2.4 to production", slideconfirm.Options{
-	Variant:        slideconfirm.Primary,
-	Icon:           icons.Rocket,
-	ArmedIcon:      icons.Zap,
-	ArmedLabel:     prop.Str("Release to start deployment"),
-	ConfirmedLabel: prop.Str("Deployment confirmed"),
-	OnConfirm:      triggerDeploy,
-})
-
-slideconfirm.Confirm(model.Sealed, "Slide to seal audit snapshot", slideconfirm.Options{
-	Variant:        slideconfirm.Neutral,
-	Icon:           icons.Lock,
-	ArmedIcon:      icons.LockOpen,
-	ArmedLabel:     prop.Str("Release to seal snapshot"),
-	ConfirmedLabel: prop.Str("Snapshot sealed"),
-	OnConfirm:      sealSnapshot,
 })`, "examples/button/confirm.go", true
 	case "Calendar-01":
 		return `// Initialize model.Value with ui.NewSignalFunc(calendar.CalendarValue{}, nil)
@@ -292,6 +246,26 @@ meter.CapacityBar(54, 100, meter.CapacityBarOptions{
 	Text:       prop.Str("54 GB used, 82 GB projected"),
 	Projection: func() *float64 { return &projected },
 })`, "examples/meter/capacity.go", true
+	case "ChangesPanel-01":
+		return `// Retain state.Changes per panel and publish revision-stamped snapshots through data.
+changespanel.Panel(&state.Changes, data, changespanel.Options{
+	Width:             360,
+	Prefs:             &prefs.Changes,
+	OnPrefsChange:     saveChangesPrefs,
+	OnScopeChange:     setScope,
+	OnSelectFile:      selectFile,
+	OnStageFile:       stageFile,
+	OnUnstageFile:     unstageFile,
+	OnRevertFile:      confirmRevert,
+	OnViewedChange:    markViewed,
+	OnAttachToChat:    attachSelection,
+	OnAddNote:         addNote,
+	OnSendNoteNow:     sendNote,
+	OnDeleteNote:      deleteNote,
+	OnSendNotes:       sendNotesToChat,
+	OnOpenInWorkspace: openFile,
+	OnOpenExternal:    revealFile,
+}).Key("thread-changes").Style(style.Width(360))`, "examples/changespanel/changespanel.go", true
 	case "Checkbox-01":
 		return `// Initialize model.ShowLineNumbers, model.LockedOn (true), and model.LockedOff (false)
 // with ui.NewSignal on the owning model.
@@ -468,6 +442,92 @@ checkbox.Group([]checkbox.Item{
 }, checkbox.CheckboxGroupOptions{
 	Label: prop.Str("Select all editable notification preferences"),
 })`, "examples/checkbox/checkbox.go", true
+	case "Checklist-01":
+		return `// Standard checklist
+checklist.Checklist([]checklist.Item{
+	{
+		ID:          "copy",
+		Title:       "Check labels and icons",
+		Detail:      "Button labels now match their icons.",
+		State:       status.Done,
+		ActionLabel: "View",
+	},
+	{
+		ID:          "layout",
+		Title:       "Check the narrow layout",
+		Detail:      "Check that icons and actions stay aligned when descriptions wrap.",
+		State:       status.Running,
+		ActionLabel: "View",
+	},
+	{
+		ID:          "feedback",
+		Title:       "Check save feedback",
+		Detail:      "The example failed its check. Add the missing error message.",
+		State:       status.Failed,
+		ActionLabel: "View",
+	},
+	{
+		ID:          "spacing",
+		Title:       "Review overall spacing",
+		Detail:      "Waiting for the current layout adjustments.",
+		State:       status.Pending,
+		ActionLabel: "View",
+	},
+}, checklist.Options{
+	Title:       prop.Str("Interface checklist"),
+	Description: prop.Str("Each row separates status, description, and actions."),
+	ShowSummary: true,
+	OnAction:    inspectOriginalTask, // receives the original item ID; does not complete it
+}).Key(taskGroupWindowKey)
+
+// Narrow checklist
+checklist.Checklist([]checklist.Item{
+	{ID: "copy", Title: "Check labels and icons", State: status.Done},
+	{ID: "layout", Title: "Check the alignment when task titles and descriptions wrap in a narrow list", State: status.Running},
+	{ID: "feedback", Title: "Check save feedback", State: status.Failed},
+	{ID: "spacing", Title: "Review overall spacing", State: status.Pending},
+}, checklist.Options{
+	Title:       prop.Str("Current to-dos"),
+	ShowSummary: true,
+}).Key(taskGroupWindowKey + "-narrow")`, "examples/taskchecklist/taskchecklist.go", true
+	case "Checklist-02":
+		return `// Retain model (*PlanModel) with the owning task group or window.
+if !model.Initialized {
+	_ = model.Plan.Replace([]stepper.StepItem{
+		{ID: "review", Title: "Review scope", Detail: "Check task scope and completion criteria.", State: status.Done},
+		{ID: "build", Title: "Build changes", Detail: "Implement the components in this plan.", State: status.Running},
+		{ID: "test", Title: "Verify results", Detail: "Verify interaction and presentation.", State: status.Pending},
+		{ID: "ship", Title: "Deliver for review", Detail: "Present the actual result for review.", State: status.Pending},
+	}, "build")
+	model.Initialized = true
+}
+
+// Bind to subsequent updates of the same plan state.
+items := func() []checklist.Item {
+	steps := model.Plan.StepItems()
+	out := make([]checklist.Item, len(steps))
+	for i, step := range steps {
+		out[i] = checklist.Item{
+			ID:          step.ID,
+			Title:       step.Title,
+			Detail:      step.Detail,
+			State:       step.State,
+			ActionLabel: "View",
+		}
+	}
+	return out
+}
+checklist.Checklist(items, checklist.Options{
+	Title:       prop.Str("Implementation plan"),
+	Description: prop.Str("Live step updates for a task list."),
+	ShowSummary: true,
+	OnAction:    inspectOriginalTask,
+}).Key(taskGroupWindowKey)
+
+// Adopt host results on the owning window's UI thread:
+//   model.Plan.Update("build", status.Running, "The host updated this step.")
+//   model.Plan.SetCurrent("build") // Highlights only; does not complete other items.
+//   _ = model.Plan.Replace(nextSnapshot, nextCurrentID)`, "examples/taskchecklist/taskchecklist.go", true
 	case "CodeBlock-01":
 		return `// Retain state (*codeblock.State) per original code object and window.
 codeblock.CodeBlock(state, source, codeblock.Options{
@@ -821,35 +881,6 @@ ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Childr
 		view.Refresh()
 	})
 })`, "examples/codeeditor/workflows.go", true
-	case "CodeInput-01":
-		return `// Retain digitCode and upperCode via codeinput.NewState(6) on the owning model.
-// Six-digit verification code
-codeinput.Input(digitCode, codeinput.Options{
-	Label: prop.Str("Numeric verification code"),
-}).Key("verification-code-digits")
-// digitCode.Complete() checks slots; digitCode.Value() reads current text.
-// Completion does not perform verification or submit automatically.
-
-// Uppercase letters and numbers
-codeinput.Input(upperCode, codeinput.Options{
-	Label:     prop.Str("Alphanumeric verification code"),
-	Uppercase: true,
-}).Key("verification-code-uppercase")
-// upperCode.Complete() checks slots; upperCode.Value() reads current text.
-// Completion does not perform verification or submit automatically.`, "examples/input/groups.go", true
-	case "ColorPicker-01":
-		return `// Initialize model.Accent with ui.NewSignal(style.Hex("#2563eb")) and
-// model.Swatches with ui.NewSignalFunc([]style.Color{}, nil) on the owning model;
-// call model.Picker.Dismiss() to close the picker popover.
-colorpicker.ColorPicker(&model.Picker, model.Accent, colorpicker.Options{
-	Label:            prop.Str("Accent"),
-	Background:       func() style.Color { return style.Hex("#ffffff") },
-	ShowContrast:     true,
-	Swatches:         model.Swatches.Get,
-	MaxSwatches:      7,
-	OnChange:         applyAccent,
-	OnSwatchesChange: model.Swatches.Set,
-})`, "examples/colorpicker/colorpicker.go", true
 	}
 	return "", "", false
 }

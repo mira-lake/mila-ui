@@ -279,7 +279,7 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 	d.init()
 	var code string
 	if !s.Browser.ModuleStageOnly {
-		code = compiledExample("ProjectNavigation-03")
+		code = compiledExample("Sidebar-11")
 	}
 	return documentDetail{
 		Stages: []documentStage{

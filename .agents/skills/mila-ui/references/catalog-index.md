@@ -133,8 +133,8 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Design Foundations | `DesignFoundation-01..DesignFoundation-04` | `foundation` | [design-foundation](components/design-foundation.md) | `internal/gallery/design_foundation.go`, `internal/gallery/design_foundation_system.go` |
 | Page Transition | `PageTransition-01` | `page-transition` | [page-transition](components/page-transition.md) | `internal/gallery/page_transition.go` |
 | Panel Reveal | `PanelReveal-01` | `panel-reveal` | [panel-reveal](components/panel-reveal.md) | `internal/gallery/panel_reveal.go` |
-| Text Motion | `TextMotion-01` | `text-motion` | [text-motion](components/text-motion.md) | `internal/gallery/text_motion.go` |
-| Morphing Icons | `MorphIcon-01` | `morph-icon` | [icons](components/icons.md) | `internal/gallery/morph_icon.go` |
+| Text Motion | `Motion-01` | `text-motion` | [text-motion](components/text-motion.md) | `internal/gallery/text_motion.go` |
+| Morphing Icons | `Icons-01` | `morph-icon` | [icons](components/icons.md) | `internal/gallery/morph_icon.go` |
 | Compare Viewports | `Compare-01..Compare-03` | `compare` | [compare](components/compare.md) | `internal/gallery/compare.go` |
 | Interactive Backdrop | `Backdrop-01` | `backdrop` | [backdrop](components/backdrop.md) | `internal/gallery/backdrop.go` |
 
@@ -142,10 +142,10 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 
 | Module | Catalog codes | Topics | Guide | Gallery source |
 | --- | --- | --- | --- | --- |
-| Button | `Button-01..Button-19` | `button` | [button](components/button.md) | `internal/gallery/button_actions.go`, `internal/gallery/button_family.go`, `internal/gallery/button_pixel.go`, `internal/gallery/button_slide.go`, `internal/gallery/button_undo.go` |
+| Button | `Button-01..Button-09`, `HoldButton-01..HoldButton-03`, `Button-10..Button-12`, `UndoButton-01..UndoButton-02`, `PixelButton-01`, `SlideConfirm-01` | `button` | [button](components/button.md) | `internal/gallery/button_actions.go`, `internal/gallery/button_family.go`, `internal/gallery/button_pixel.go`, `internal/gallery/button_slide.go`, `internal/gallery/button_undo.go` |
 | Link | `Link-01..Link-03` | `link` | [link](components/link.md) | `internal/gallery/link.go` |
 | Action Cluster | `ActionCluster-01..ActionCluster-03` | `action-cluster` | [action-cluster](components/action-cluster.md) | `internal/gallery/action_cluster.go` |
-| Reversible Actions | `ReversibleAction-01` | `button` | [button](components/button.md) | `internal/gallery/button_undo.go` |
+| Reversible Actions | `UndoButton-03` | `button` | [button](components/button.md) | `internal/gallery/button_undo.go` |
 | Menu | `Menu-01..Menu-12`, `ContextMenu-01`, `ActionMenu-01..ActionMenu-02` | `menu` | [menu](components/menu.md) | `internal/gallery/menu.go`, `internal/gallery/menu_control.go`, `internal/gallery/menu_descriptive.go`, `internal/gallery/menu_hold.go`, `internal/gallery/menu_identity.go` |
 | Menu Bar | `MenuBar-01..MenuBar-04` | `menubar` | [menubar](components/menubar.md) | `internal/gallery/menu.go` |
 | Toolbar | `Toolbar-01..Toolbar-04` | `toolbar` | [toolbar](components/toolbar.md) | `internal/gallery/toolbar.go` |
@@ -161,7 +161,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 
 | Module | Catalog codes | Topics | Guide | Gallery source |
 | --- | --- | --- | --- | --- |
-| Input | `Input-01..Input-11` | `input` | [input](components/input.md) | `internal/gallery/input_autovalue.go`, `internal/gallery/input_family.go`, `internal/gallery/input_float.go` |
+| Input | `Input-01..Input-09`, `FloatInput-01`, `NumberInput-02` | `input` | [input](components/input.md) | `internal/gallery/input_autovalue.go`, `internal/gallery/input_family.go`, `internal/gallery/input_float.go` |
 | Input | `TagInput-01..TagInput-02` | `tag-input` | [tag-input](components/tag-input.md) | `internal/gallery/taginput.go` |
 | Input | `EditableText-01..EditableText-02` | `editable-text` | [editable-text](components/editable-text.md) | `internal/gallery/editable_text.go` |
 | Input | `EnvEditor-01` | `env-editor` | [env-editor](components/env-editor.md) | `internal/gallery/env_editor.go` |
@@ -171,7 +171,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Number Input | `NumberInput-01` | `input` | [input](components/input.md) | `internal/gallery/input_family.go` |
 | Shortcuts | `ShortcutKeys-01`, `ShortcutRecorder-01..ShortcutRecorder-03` | `shortcut-recorder` | [shortcut](components/shortcut.md) | `internal/gallery/shortcut.go` |
 | Recorder | `Recorder-01..Recorder-03` | `recorder` | [recorder](components/recorder.md) | `internal/gallery/recorder.go` |
-| File Dropzone | `FileDropzone-01..FileDropzone-02` | `file-dropzone` | [dropzone](components/dropzone.md) | `internal/gallery/dropzone.go` |
+| File Dropzone | `Dropzone-01..Dropzone-02` | `file-dropzone` | [dropzone](components/dropzone.md) | `internal/gallery/dropzone.go` |
 
 ### Selection & Date
 
@@ -198,13 +198,13 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | --- | --- | --- | --- | --- |
 | Table | `Table-01..Table-04` | `table` | [table](components/table.md) | `internal/gallery/table.go`, `internal/gallery/table_columns.go`, `internal/gallery/table_details.go`, `internal/gallery/table_value_bars.go` |
 | Table | `TreeTable-01..TreeTable-03` | `tree-table` | [tree-table](components/tree-table.md) | `internal/gallery/tree_table.go` |
-| Lists & Timelines | `List-01..List-03`, `Timeline-01` | `list` | [list](components/list.md) | `internal/gallery/information_list.go` |
-| Reorderable List | `ReorderableList-01..ReorderableList-06`, `ReorderableGrid-01` | `reorderable-list` | [reorder-list](components/reorder-list.md) | `internal/gallery/reorder_cards.go`, `internal/gallery/reorderable_list.go` |
-| Task Checklist | `TaskChecklist-01` | `task-checklist` | [checklist](components/checklist.md) | `internal/gallery/task_checklist.go` |
-| Task Checklist | `TaskChecklist-02` | `stepper` | [stepper](components/stepper.md) | `internal/gallery/stepper.go` |
+| Lists & Timelines | `List-01..List-04` | `list` | [list](components/list.md) | `internal/gallery/information_list.go` |
+| Reorderable List | `ReorderList-01..ReorderList-07` | `reorderable-list` | [reorder-list](components/reorder-list.md) | `internal/gallery/reorder_cards.go`, `internal/gallery/reorderable_list.go` |
+| Task Checklist | `Checklist-01` | `task-checklist` | [checklist](components/checklist.md) | `internal/gallery/task_checklist.go` |
+| Task Checklist | `Checklist-02` | `stepper` | [stepper](components/stepper.md) | `internal/gallery/stepper.go` |
 | Descriptions | `Descriptions-01..Descriptions-09`, `Statistic-01` | `descriptions` | [descriptions](components/descriptions.md) | `internal/gallery/compact_descriptions.go`, `internal/gallery/descriptions.go`, `internal/gallery/metadata.go` |
 | Condition Filter | `Filter-01..Filter-03` | `filter` | [filter](components/filter.md) | `internal/gallery/filter.go` |
-| Selection Toolbar | `SelectionToolbar-01` | `selection-toolbar` | [selection-bar](components/selection-bar.md) | `internal/gallery/selection_toolbar.go` |
+| Selection Toolbar | `SelectionBar-01` | `selection-toolbar` | [selection-bar](components/selection-bar.md) | `internal/gallery/selection_toolbar.go` |
 | Tag | `Tag-01..Tag-07` | `tag` | [tag](components/tag.md) | `internal/gallery/tag.go` |
 | Badge | `Badge-01..Badge-06` | `badge` | [badge](components/badge.md) | `internal/gallery/badge.go` |
 | Divider | `Divider-01..Divider-06` | `divider` | [divider](components/divider.md) | `internal/gallery/divider.go` |
@@ -223,7 +223,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Progress Ring | `ProgressRing-01` | `progress-ring` | [progress-ring](components/progress-ring.md) | `internal/gallery/progressring.go` |
 | Scroll Progress | `ScrollProgress-01` | `scroll-progress` | [scroll-progress](components/scroll-progress.md) | `internal/gallery/scroll_progress.go` |
 | Skeleton | `Skeleton-01..Skeleton-08` | `skeleton` | [skeleton](components/skeleton.md) | `internal/gallery/skeleton.go` |
-| Activity Indicator | `ActivityIndicator-01..ActivityIndicator-02` | `particle-orb`, `particle-ring` | [working](components/working.md) | `internal/gallery/working_bar.go` |
+| Activity Indicator | `ParticleOrb-01`, `ParticleRing-01` | `particle-orb`, `particle-ring` | [working](components/working.md) | `internal/gallery/working_bar.go` |
 | Status Bar | `StatusBar-01` | `status-bar` | [status-bar](components/status-bar.md) | `internal/gallery/status_bar.go` |
 | Usage Meter | `UsageMeter-01..UsageMeter-06`, `CapacityBar-01..CapacityBar-03`, `ReadingRow-01..ReadingRow-06`, `BarStrip-01` | `usage-meter` | [usage-meter](components/usage-meter.md) | `internal/gallery/reading_comparison.go`, `internal/gallery/usage_meter.go` |
 | Timer | `Timer-01..Timer-07` | `timer` | [timer](components/timer.md) | `internal/gallery/timer.go` |
@@ -239,11 +239,11 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Hover Card | `HoverCard-01..HoverCard-03` | `hover-card` | [hover-card](components/hover-card.md) | `internal/gallery/hover_card.go` |
 | Help Tip | `HelpTip-01..HelpTip-03` | `help-tip` | [helptip](components/helptip.md) | `internal/gallery/help_tip.go` |
 | Collapsible Panels | `ExpandableCard-01..ExpandableCard-08` | `expandable-card` | [expandable-card](components/expandable-card.md) | `internal/gallery/expandable_card.go` |
-| Resizable Panels | `Resizable-01..Resizable-06` | `split` | [split](components/split.md) | `internal/gallery/split_layout.go` |
+| Resizable Panels | `Split-01..Split-06` | `split` | [split](components/split.md) | `internal/gallery/split_layout.go` |
 | Workbench Layout | `ShellLayout-01..ShellLayout-03` | `shell-layout` | [shell](components/shell.md) | `internal/gallery/shell_layout.go` |
 | Settings Primitives | `Settings-01..Settings-02` | `settings` | [settings](components/settings.md) | `internal/gallery/settings_primitives.go` |
-| Appearance Settings | `AppearanceCards-01`, `Settings-03` | `appearance` | [appearance](components/appearance.md) | `internal/gallery/appearance_settings.go`, `internal/gallery/radio_cards.go` |
-| Setting Switch | `SettingSwitch-01..SettingSwitch-03` | `toggle` | [toggle](components/toggle.md) | `internal/gallery/toggle.go` |
+| Appearance Settings | `Appearance-01..Appearance-02` | `appearance` | [appearance](components/appearance.md) | `internal/gallery/appearance_settings.go`, `internal/gallery/radio_cards.go` |
+| Setting Switch | `AutoSaveSwitch-01`, `SwitchRow-01..SwitchRow-02` | `toggle` | [toggle](components/toggle.md) | `internal/gallery/toggle.go` |
 | Keyboard Shortcut Settings | `Keybindings-01` | `keybindings-settings` | [keybindings-settings](components/keybindings-settings.md) | `internal/gallery/keybindings.go` |
 
 ### Data Visualization
@@ -272,7 +272,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Code Editor | `CodeEditor-01..CodeEditor-13` | `code-editor` | [code-editor](components/code-editor.md) | `internal/gallery/code_editor.go` |
 | Diff Viewer | `DiffViewer-01..DiffViewer-16` | `diff-viewer` | [diff-viewer](components/diff-viewer.md) | `internal/gallery/diff_viewer.go` |
 | Text Diff | `TextDiff-01..TextDiff-06` | `text-diff` | [text-diff](components/text-diff.md) | `internal/gallery/textdiff.go` |
-| Text Annotation | `TextAnnotation-01..TextAnnotation-06` | `text-annotation` | [annotation](components/annotation.md) | `internal/gallery/annotation.go` |
+| Text Annotation | `Annotation-01..Annotation-06` | `text-annotation` | [annotation](components/annotation.md) | `internal/gallery/annotation.go` |
 | Change Statistics | `DiffStats-01..DiffStats-03` | `diff-statistics` | [diff-stats](components/diff-stats.md) | `internal/gallery/inline_readouts.go` |
 
 ### AI Conversation
@@ -281,14 +281,14 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | --- | --- | --- | --- | --- |
 | AI Composer | `Composer-01..Composer-09` | `composer` | [composer](components/composer.md) | `internal/gallery/composer.go`, `internal/gallery/composer_attachments.go`, `internal/gallery/composer_completion.go`, `internal/gallery/composer_conversation.go`, `internal/gallery/composer_orchestration.go`, `internal/gallery/composer_settings.go`, `internal/gallery/composer_toolbar.go`, `internal/gallery/composer_utility_rail.go`, `internal/gallery/composer_verbatim.go` |
 | Send Button | `SendButton-01` | `send-button` | [send-button](components/send-button.md) | `internal/gallery/send_button.go` |
-| Model Selector | `ModelSelector-01..ModelSelector-03` | `model-selector` | [model-selector](components/model-selector.md) | `internal/gallery/model_selector.go` |
+| Model Selector | `ModelPicker-01..ModelPicker-03` | `model-selector` | [model-selector](components/model-selector.md) | `internal/gallery/model_selector.go` |
 | Speech Bubbles | `SpeechBubble-01..SpeechBubble-06` | `speech-bubble` | [speech-bubble](components/speech-bubble.md) | `internal/gallery/message_images.go`, `internal/gallery/speech_bubble.go`, `internal/gallery/speech_bubble_inline_tags.go`, `internal/gallery/speech_bubble_translation.go` |
-| Streaming Replies | `MarkdownStream-01..MarkdownStream-04` | `markdown-reader` | [markdown](components/markdown.md) | `internal/gallery/markdown_reader.go` |
-| Turns & Chapters | `MessageNavigation-01..MessageNavigation-02` | `message-navigation` | [message-nav](components/message-nav.md) | `internal/gallery/messagenav.go` |
-| AI Inline Edit | `AIInlineEdit-01..AIInlineEdit-06` | `inline-edit` | [inline-edit](components/inline-edit.md) | `internal/gallery/inlineedit.go` |
+| Streaming Replies | `MarkdownReader-15..MarkdownReader-18` | `markdown-reader` | [markdown](components/markdown.md) | `internal/gallery/markdown_reader.go` |
+| Turns & Chapters | `MessageNav-01..MessageNav-02` | `message-navigation` | [message-nav](components/message-nav.md) | `internal/gallery/messagenav.go` |
+| AI Inline Edit | `InlineEdit-01..InlineEdit-06` | `inline-edit` | [inline-edit](components/inline-edit.md) | `internal/gallery/inlineedit.go` |
 | Tool Calls | `ToolCall-01..ToolCall-08` | `tool-call` | [tool-call](components/tool-call.md) | `internal/gallery/tool_call.go`, `internal/gallery/tool_call_effects.go`, `internal/gallery/tool_call_group.go`, `internal/gallery/tool_call_narrative.go`, `internal/gallery/tool_call_question_story.go`, `internal/gallery/tool_call_settings.go`, `internal/gallery/tool_call_states.go`, `internal/gallery/tool_call_thinking.go` |
 | Tool Calls | `Approval-01..Approval-04` | `request-review` | [approval](components/approval.md) | `internal/gallery/approval.go` |
-| AI Todo List | `TodoList-01` | `todo` | [todo](components/todo.md) | `internal/gallery/todo.go` |
+| AI Todo List | `Todo-01` | `todo` | [todo](components/todo.md) | `internal/gallery/todo.go` |
 | Working State | `Working-01..Working-11` | `working-bar`, `working-state` | [working](components/working.md) | `internal/gallery/working_bar.go`, `internal/gallery/working_round_metrics.go`, `internal/gallery/working_state.go` |
 | Turn Changes | `TurnChanges-01` | `turn-changes` | [turn-changes](components/turn-changes.md) | `internal/gallery/turn_changes.go` |
 
@@ -296,12 +296,12 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 
 | Module | Catalog codes | Topics | Guide | Gallery source |
 | --- | --- | --- | --- | --- |
-| Projects & Sessions | `ProjectNavigation-01..ProjectNavigation-05` | `project-navigation`, `project-navigation-hover-cards`, `project-navigation-row-elements`, `project-navigation-settings`, `project-navigation-workbench` | [project-navigation](components/project-navigation.md) | `internal/gallery/project_navigation_hover.go`, `internal/gallery/project_navigation_rows.go`, `internal/gallery/project_navigation_settings.go`, `internal/gallery/project_navigation_workbench.go`, `internal/gallery/sidebar.go` |
-| Session Status | `SessionStatus-01..SessionStatus-02` | `session-runtime-badges`, `session-status` | [session-status](components/session-status.md) | `internal/gallery/session_runtime_badges.go`, `internal/gallery/session_status.go` |
-| Session Action Menu | `SessionMenu-01`, `WorktreeMenu-01` | `menu` | [menu](components/menu.md) | `internal/gallery/menu.go`, `internal/gallery/menu_worktree.go` |
-| Session Panels | `ThreadInfo-01..ThreadInfo-02`, `ThreadInfo-04`, `ThreadInfo-06` | `thread-info` | [thread-info](components/thread-info.md) | `internal/gallery/threadinfo.go`, `internal/gallery/threadinfo_collaboration.go`, `internal/gallery/threadinfo_panels.go` |
-| Session Panels | `ThreadInfo-03` | `changes-panel` | [changes-panel](components/changes-panel.md) | `internal/gallery/threadinfo_panels.go` |
-| Session Panels | `ThreadInfo-05` | `file-panel` | [file-panel](components/file-panel.md) | `internal/gallery/threadinfo_files.go` |
+| Projects & Sessions | `Sidebar-10`, `Session-03`, `Sidebar-11`, `WorkspaceTree-01..WorkspaceTree-02` | `project-navigation`, `project-navigation-hover-cards`, `project-navigation-row-elements`, `project-navigation-settings`, `project-navigation-workbench` | [project-navigation](components/project-navigation.md) | `internal/gallery/project_navigation_hover.go`, `internal/gallery/project_navigation_rows.go`, `internal/gallery/project_navigation_settings.go`, `internal/gallery/project_navigation_workbench.go`, `internal/gallery/sidebar.go` |
+| Session Status | `Session-01..Session-02` | `session-runtime-badges`, `session-status` | [session-status](components/session-status.md) | `internal/gallery/session_runtime_badges.go`, `internal/gallery/session_status.go` |
+| Session Action Menu | `ActionMenu-03`, `WorktreeActionMenu-01` | `menu` | [menu](components/menu.md) | `internal/gallery/menu.go`, `internal/gallery/menu_worktree.go` |
+| Session Panels | `ThreadPanel-01..ThreadPanel-04` | `thread-info` | [thread-info](components/thread-info.md) | `internal/gallery/threadinfo.go`, `internal/gallery/threadinfo_collaboration.go`, `internal/gallery/threadinfo_panels.go` |
+| Session Panels | `ChangesPanel-01` | `changes-panel` | [changes-panel](components/changes-panel.md) | `internal/gallery/threadinfo_panels.go` |
+| Session Panels | `FilePanel-01` | `file-panel` | [file-panel](components/file-panel.md) | `internal/gallery/threadinfo_files.go` |
 | Task Cards | `TaskCard-01..TaskCard-02` | `task-card` | [task-card](components/task-card.md) | `internal/gallery/taskcard.go` |
 | Background processes | `TaskMonitor-01` | `task-monitor` | [task-monitor](components/task-monitor.md) | `internal/gallery/taskmonitor.go` |
 
@@ -309,6 +309,6 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 
 | Module | Catalog codes | Topics | Guide | Gallery source |
 | --- | --- | --- | --- | --- |
-| Context | `Context-01..Context-03` | `context-percent`, `context-window`, `usage-meter` | [context-meter](components/context-meter.md) | `internal/gallery/context_percent.go`, `internal/gallery/context_window.go`, `internal/gallery/usage_meter.go` |
+| Context | `ContextMeter-01..ContextMeter-03` | `context-percent`, `context-window`, `usage-meter` | [context-meter](components/context-meter.md) | `internal/gallery/context_percent.go`, `internal/gallery/context_window.go`, `internal/gallery/usage_meter.go` |
 | Quota Pools | `QuotaPool-01..QuotaPool-04` | `quota-pool` | [quota-pool](components/quota-pool.md) | `internal/gallery/quotapool.go` |
 | Machine View | `MachineView-01` | `machine-view` | [machine-view](components/machine-view.md) | `internal/gallery/machine_view.go` |

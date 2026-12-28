@@ -16,9 +16,6 @@ import (
 func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
 	for index, id := range listIDs {
 		code := fmt.Sprintf("List-%02d", index+1)
-		if index == 3 {
-			code = "Timeline-01"
-		}
 		e, ok := LookupCatalogCode(code)
 		if !ok || e.ID != id || e.Index != 500+index {
 			t.Fatalf("registration: %+v", e)
@@ -116,7 +113,7 @@ func TestInformationListActionKeysOnRoutes(t *testing.T) {
 	for _, form := range []struct {
 		index int
 		code  string
-	}{{1, "List-02"}, {3, "Timeline-01"}} {
+	}{{1, "List-02"}, {3, "List-04"}} {
 		t.Run(form.code, func(t *testing.T) {
 			s := New()
 			defer s.Close()

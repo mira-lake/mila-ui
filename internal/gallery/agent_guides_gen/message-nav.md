@@ -19,7 +19,7 @@ Compact wave-tick conversation turn and chapter rail with an anchored, searchabl
 - Primary calls: `messagenav.Navigator(s, entries, navOpts)`, `messagenav.Rail(s, entries, opts)`, `messagenav.Directory(s, entries, dirOpts)` (generic over a `ui.ListValue` of `messagenav.Entry`: `[]Entry`, `func() []Entry`, `*ui.Signal[[]Entry]`, `*ui.Memo[[]Entry]`, or `*ui.Async[[]Entry]`).
 - `messagenav.IndexedNavigator(s, read, navOpts)` takes a reactive `func(messagenav.IndexQuery) messagenav.EntryIndex`. Supply all eligible keys for an empty query. Honor `IncludeReverted` and exact positive `Round`. For lowercase trimmed `Text`, use `messagenav.IndexQuery.Matches` for label, detail and metadata or search extra fields such as attachment names. Publish results only for the current query.
 - Types: `messagenav.NavigatorState` (`Open()`, `SetOpen(open)`, `OpenSignal()`), `messagenav.NavigatorPrefs`, `messagenav.State` (`Query()`, `SetQuery(q)`, `QuerySignal()`), `messagenav.NavigatorOptions`, `messagenav.DirectoryOptions`, `messagenav.Options`, `messagenav.Entry`, `messagenav.Kind` (`messagenav.Turn`, `messagenav.Chapter`).
-- Forms: `MessageNavigation-01..MessageNavigation-02` (Wave Message Rail; Message and Chapter Rail with anchored searchable directory).
+- Forms: `MessageNav-01..MessageNav-02` (Wave Message Rail; Message and Chapter Rail with anchored searchable directory).
 
 ## State, Identity & Host Ownership
 

@@ -16,7 +16,7 @@ type Model struct {
 
 // MessageNavigation01 demonstrates a wave turn rail with exact turn jumping and directory refresh/latest actions.
 //
-//mila:example MessageNavigation-01
+//mila:example MessageNav-01
 func MessageNavigation01(model *Model, locateOriginalAnchor func(string), refreshIndex, returnToLatest func()) {
 	// Retain one messagenav.NavigatorState per conversation/window on the owning model.
 	anchors := []messagenav.Entry{
@@ -39,7 +39,7 @@ func MessageNavigation01(model *Model, locateOriginalAnchor func(string), refres
 
 // MessageNavigation02 demonstrates a turn-and-chapter rail with independent chapter IDs and reverted history entries.
 //
-//mila:example MessageNavigation-02
+//mila:example MessageNav-02
 func MessageNavigation02(model *Model, locateOriginalAnchor func(string), refreshIndex, returnToLatest func()) {
 	// Retain one messagenav.NavigatorState per conversation/window on the owning model.
 	anchors := []messagenav.Entry{

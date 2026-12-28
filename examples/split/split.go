@@ -31,7 +31,7 @@ func NewModel() *Model {
 
 // Resizable01 demonstrates a horizontal two-pane split with double-click reset.
 //
-//mila:example Resizable-01
+//mila:example Split-01
 func Resizable01(model *Model, paneA, paneB func()) {
 	// Keep each dimension as a *ui.Signal[float32] on the window model.
 	ui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -39,7 +39,7 @@ func Resizable01(model *Model, paneA, paneB func()) {
 
 // Resizable02 demonstrates a vertical two-pane split with double-click reset.
 //
-//mila:example Resizable-02
+//mila:example Split-02
 func Resizable02(model *Model, paneA, paneB func()) {
 	// Keep each dimension as a *ui.Signal[float32] on the window model.
 	ui.SplitVertical(model.FirstHeight, paneA, paneB).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -47,7 +47,7 @@ func Resizable02(model *Model, paneA, paneB func()) {
 
 // Resizable03 demonstrates a proportional percentage-based horizontal split.
 //
-//mila:example Resizable-03
+//mila:example Split-03
 func Resizable03(model *Model, paneA, paneB func()) {
 	// Keep each dimension as a *ui.Signal[float32] on the window model.
 	// Initialize FirstPercent to 40 (0–100).
@@ -56,7 +56,7 @@ func Resizable03(model *Model, paneA, paneB func()) {
 
 // Resizable04 demonstrates a three-column split layout with minimum pane constraints.
 //
-//mila:example Resizable-04
+//mila:example Split-04
 func Resizable04(model *Model, paneA, paneB, paneC func()) {
 	// Keep each dimension as a *ui.Signal[float32] on the window model.
 	ui.Split(model.FirstWidth, paneA, func() {
@@ -66,7 +66,7 @@ func Resizable04(model *Model, paneA, paneB, paneC func()) {
 
 // Resizable05 demonstrates a horizontal split paired with a nested vertical split.
 //
-//mila:example Resizable-05
+//mila:example Split-05
 func Resizable05(model *Model, paneA, paneB, paneC func()) {
 	// Keep each dimension as a *ui.Signal[float32] on the window model.
 	ui.Split(model.FirstWidth, paneA, func() {
@@ -76,7 +76,7 @@ func Resizable05(model *Model, paneA, paneB, paneC func()) {
 
 // Resizable06 demonstrates split.Layout with host-controlled visibility modes and width restoration.
 //
-//mila:example Resizable-06
+//mila:example Split-06
 func Resizable06(model *Model, paneA, paneB func()) {
 	// Keep SideWidth (ui.NewSignal(float32(180))) and Mode (ui.NewSignal(split.Both)) on the window model.
 	// Leave Width zero to fill the parent container.

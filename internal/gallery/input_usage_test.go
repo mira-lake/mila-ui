@@ -266,7 +266,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
             model.Observations[id] = observation
         }
 		tt := ui.NewTester(func() {
-` + compiledExample("ProjectNavigation-01") + `
+` + compiledExample("Sidebar-10") + `
 		}, 390, 720)
 		defer tt.Close()
         if err := tt.Click("Show more · 2"); err != nil { t.Fatal(err) }

@@ -112,14 +112,14 @@ func TestSelectionToolbarDeletionAndReset(t *testing.T) {
 func TestSelectionToolbarUsesCompiledExample(t *testing.T) {
 	s := New()
 	defer s.Close()
-	want := compiledExample("SelectionToolbar-01")
+	want := compiledExample("SelectionBar-01")
 	for _, wantSub := range []string{
 		"Disabled: allReviewed()",
 		"style.Bottom(12), style.Align(style.Center)",
 		`.Key("floating-selection-bar")`,
 	} {
 		if !strings.Contains(want, wantSub) {
-			t.Fatalf("compiled SelectionToolbar-01 missing %q:\n%s", wantSub, want)
+			t.Fatalf("compiled SelectionBar-01 missing %q:\n%s", wantSub, want)
 		}
 	}
 	for _, lang := range []string{"zh-Hans", "en"} {
@@ -127,7 +127,7 @@ func TestSelectionToolbarUsesCompiledExample(t *testing.T) {
 		s.SelectionToolbars.demo(0, false, false).Reduced.Set(true)
 		detail := s.selectionToolbarDetail()
 		if detail.BuildCode != nil || detail.resolveCode() != want {
-			t.Fatalf("SelectionToolbar-01 (%s): expected static compiled example", lang)
+			t.Fatalf("SelectionBar-01 (%s): expected static compiled example", lang)
 		}
 	}
 }

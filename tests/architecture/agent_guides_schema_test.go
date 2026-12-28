@@ -741,7 +741,7 @@ Session model and reasoning selector.
 
 - Import ` + "`github.com/mira-lake/mila-ui/x/modelpicker`" + `.
 - Call ` + "`modelpicker.Picker(state, o)`" + `.
-- Forms: ` + "`ModelSelector-01..03`" + `.
+- Forms: ` + "`ModelPicker-01..03`" + `.
 
 ## State, Identity & Host Ownership
 
@@ -772,14 +772,14 @@ Session model and reasoning selector.
 			name:      "model-selector with wrong package rejected",
 			slug:      "model-selector",
 			content:   modelSelectorWrongPackage,
-			forms:     []string{"ModelSelector-01", "ModelSelector-02", "ModelSelector-03"},
+			forms:     []string{"ModelPicker-01", "ModelPicker-02", "ModelPicker-03"},
 			wantError: "do not match canonical packages [x/modelpicker]",
 		},
 		{
 			name:      "bare Close() does not satisfy State.Close",
 			slug:      "dropzone",
-			content:   strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(validHelpTip, "ui/helptip", "ui/dropzone"), "`helptip.HelpTip`", "`dropzone.View`"), "HelpTip-01..03", "FileDropzone-01..02") + "\n- Call `Close()` on retire.\n",
-			forms:     []string{"FileDropzone-01", "FileDropzone-02"},
+			content:   strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(validHelpTip, "ui/helptip", "ui/dropzone"), "`helptip.HelpTip`", "`dropzone.View`"), "HelpTip-01..03", "Dropzone-01..02") + "\n- Call `Close()` on retire.\n",
+			forms:     []string{"Dropzone-01", "Dropzone-02"},
 			wantError: "must explicitly document State.Close",
 		},
 		{

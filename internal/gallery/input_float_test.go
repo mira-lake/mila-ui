@@ -14,7 +14,7 @@ import (
 
 func TestFloatInputCatalogRegistrationAndBilingualDetail(t *testing.T) {
 	entry, ok := LookupCatalogPage(floatInputPage)
-	if !ok || entry.Code != "Input-10" || entry.ID != floatInputID || entry.NavigationGroup != "输入与编辑" || entry.NavigationModule != "输入框" || entry.Topic != "input" {
+	if !ok || entry.Code != "FloatInput-01" || entry.ID != floatInputID || entry.NavigationGroup != "输入与编辑" || entry.NavigationModule != "输入框" || entry.Topic != "input" {
 		t.Fatalf("unexpected float input registration: %+v ok=%v", entry, ok)
 	}
 	if got := catalogText("en", entry, "purpose"); got != floatInputCopy("en", "Purpose") {
@@ -25,9 +25,9 @@ func TestFloatInputCatalogRegistrationAndBilingualDetail(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.Dark = dark
-			s.RestoreBrowserLocation("#components/Input-10")
+			s.RestoreBrowserLocation("#components/FloatInput-01")
 			tt := newGalleryTester(t, s.View, float32(width), 844)
-			if !tt.HasText("Input-10") || !tt.HasText(floatInputCopy("zh-Hans", "BasicLabel")) {
+			if !tt.HasText("FloatInput-01") || !tt.HasText(floatInputCopy("zh-Hans", "BasicLabel")) {
 				t.Fatalf("missing zh-Hans copy at width=%d dark=%v", width, dark)
 			}
 			tt.SetLocale("en")
@@ -43,7 +43,7 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Input-10")
+	s.RestoreBrowserLocation("#components/FloatInput-01")
 	builds := 0
 	tt := newGalleryTester(t, func() {
 		builds++
@@ -78,28 +78,28 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	after := tt.Stats()
 	if builds != before || after.Frames != stats.Frames || after.Made != stats.Made || after.Bindings != stats.Bindings || tt.Timers() != 0 || tt.Animating() || tt.FrameRequested() {
-		t.Fatalf("hidden Input-10: builds=%d frames=%d made=%d bindings=%d timers=%d animating=%v pending=%v",
+		t.Fatalf("hidden FloatInput-01: builds=%d frames=%d made=%d bindings=%d timers=%d animating=%v pending=%v",
 			builds-before, after.Frames-stats.Frames, after.Made-stats.Made, after.Bindings-stats.Bindings, tt.Timers(), tt.Animating(), tt.FrameRequested())
 	}
 
-	// Verify Input-10 uses the static compiled canonical snippet across locales and parses cleanly.
-	want := compiledExample("Input-10")
+	// Verify FloatInput-01 uses the static compiled canonical snippet across locales and parses cleanly.
+	want := compiledExample("FloatInput-01")
 	for _, lang := range []string{"zh-Hans", "en"} {
 		s.locale = lang
 		detail := s.floatInputDetail()
 		if detail.BuildCode != nil || detail.resolveCode() != want {
-			t.Fatalf("Input-10 (%s) expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
+			t.Fatalf("FloatInput-01 (%s) expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
 		}
 	}
 	if !strings.Contains(want, ".OnClick(func()") {
-		t.Fatalf("Input-10 snippet missing toggle OnClick handler:\n%s", want)
+		t.Fatalf("FloatInput-01 snippet missing toggle OnClick handler:\n%s", want)
 	}
 	if !strings.Contains(want, `Label:       prop.Str("`+floatInputCopy("en", "InsideNoteLabel")+`")`) ||
 		strings.Contains(want, floatInputCopy("en", "InsideNoteHelp")) || !strings.Contains(want, "Style:       floatinput.Inside") {
-		t.Fatalf("Input-10 snippet does not match the inside label example:\n%s", want)
+		t.Fatalf("FloatInput-01 snippet does not match the inside label example:\n%s", want)
 	}
 	if _, err := parser.ParseFile(token.NewFileSet(), "float.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
-		t.Fatalf("Input-10 snippet failed to parse: %v\n%s", err, want)
+		t.Fatalf("FloatInput-01 snippet failed to parse: %v\n%s", err, want)
 	}
 }
 
@@ -108,7 +108,7 @@ func TestFloatInputFeedbackColorInOLEDAppearance(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.selectAppearance(theme.AppearanceBlack)
-	s.RestoreBrowserLocation("#components/Input-10")
+	s.RestoreBrowserLocation("#components/FloatInput-01")
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	tt.Frame()

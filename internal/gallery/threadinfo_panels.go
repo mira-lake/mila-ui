@@ -856,7 +856,7 @@ func (m *threadInfoGitModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code:   compiledExample("ThreadInfo-02"),
+		Code:   compiledExample("ThreadPanel-02"),
 	}
 }
 
@@ -883,7 +883,7 @@ func (m *threadInfoChangesModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code:   compiledExample("ThreadInfo-03"),
+		Code:   compiledExample("ChangesPanel-01"),
 	}
 }
 
@@ -907,6 +907,6 @@ func (m *threadInfoArtifactsModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code:   compiledExample("ThreadInfo-04"),
+		Code:   compiledExample("ThreadPanel-03"),
 	}
 }

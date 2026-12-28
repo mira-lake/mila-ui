@@ -4,6 +4,52 @@ package gallery
 
 func compiledGalleryExamplePart05(code string) (string, string, bool) {
 	switch code {
+	case "Descriptions-09":
+		return `// Initialize model.Selected with ui.NewSignal("stable") on the owning model.
+path := "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
+choices := []picker.SelectOption{
+	{ID: "stable", Label: "Stable release", Group: "Published"},
+	{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices", Group: "Drafts", Description: "A fictional option demonstrating long labels and grouping"},
+	{ID: "archived", Label: "Archived edition (unavailable)", Group: "Drafts", Disabled: true},
+}
+ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0)).Children(func() {
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "object", Label: prop.Str("Object"), Icon: icons.Box, SingleLine: true, Content: func() {
+			link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
+		}},
+		{ID: "availability", Label: prop.Str("Availability"), Icon: icons.Shield, SingleLine: true, Content: func() {
+			ui.Row().Children(func() {
+				tag.Tag("Available", tag.Options{Tone: func() tag.Tone { return tag.Success }}).Role(ui.RoleStatus).Label("Available")
+			})
+		}},
+		{ID: "path", Label: prop.Str("Path"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+				descriptions.PathValue(path, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
+				button.CopyButton("Copy full path", path, button.CopyButtonOptions{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				}).Style(
+					style.Width(24), style.Height(24), style.NoShrink(true),
+					style.TextColor(style.Palette.TextMuted),
+					style.Hover(style.TextColor(style.Palette.Text)),
+					style.Focused(style.TextColor(style.Palette.Text)),
+				)
+			})
+		}},
+		{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
+			picker.Select(model.Selected, choices, picker.SelectOptions{
+				Label:        prop.Str("Channel"),
+				Variant:      picker.SelectMinimal,
+				FlushLeading: true,
+				OnChange:     onChannelChange,
+			})
+		}},
+		{ID: "notes", Label: prop.Str("Notes"), Icon: icons.FileText, Value: prop.Str("Seasonal notes and reference material.")},
+	}, descriptions.Options{
+		Label:      prop.Str("Collection details"),
+		Compact:    true,
+		LabelWidth: 108,
+	})
+})`, "examples/descriptions/descriptions.go", true
 	case "DesignFoundation-01#colors":
 		return `for _, color := range []func(*theme.Tokens) style.Color{
 	func(p *theme.Tokens) style.Color { return p.Brand.Primary },
@@ -846,46 +892,6 @@ ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
 		ColorMode: codeblock.CodeColorAuto,
 	}).Key("editor")
 })`, "examples/diffviewer/interactive.go", true
-	case "DiffViewer-12":
-		return `// Outside View: retain comparison (*editor.DiffState); scope Style and ColorMode independently
-// of the enclosing window appearance.
-diffviewer.DiffViewer(comparison, diffviewer.Options{
-	Title:     prop.Str("config.go"),
-	OldTitle:  prop.Str("base"),
-	NewTitle:  prop.Str("working"),
-	Controls:  true,
-	CopyNew:   true,
-	Height:    340,
-	Style:     codeblock.CodeStyleMila,
-	ColorMode: codeblock.CodeColorAuto,
-})`, "examples/diffviewer/interactive.go", true
-	case "DiffViewer-13":
-		return `// Retain rawPatch separately for exact byte copy. Parse once per host snapshot so
-// original hunk line coordinates are preserved.
-if comparison.Old == nil && comparison.New == nil {
-	patches, err := editor.ParsePatch(rawPatch)
-	if err != nil {
-		showPatchError(err)
-		return
-	}
-	if len(patches) != 1 || patches[0].Binary || len(patches[0].Hunks) == 0 {
-		showNonTextPatchMetadata(patches)
-		return
-	}
-	comparison.SetPatch(patches[0])
-	comparison.Old.SetLanguage(editor.LanguageNamed("go"))
-	comparison.New.SetLanguage(editor.LanguageNamed("go"))
-}
-diffviewer.DiffViewer(comparison, diffviewer.Options{
-	Title:     prop.Str("config.go"),
-	OldTitle:  prop.Str("a/config.go"),
-	NewTitle:  prop.Str("b/config.go"),
-	Controls:  true,
-	CopyNew:   true,
-	Height:    340,
-	Style:     codeblock.CodeStyleMila,
-	ColorMode: codeblock.CodeColorAuto,
-})`, "examples/diffviewer/sources.go", true
 	}
 	return "", "", false
 }

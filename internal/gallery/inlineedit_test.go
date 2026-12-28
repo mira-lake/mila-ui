@@ -82,7 +82,7 @@ func TestInlineEditUsageMatchesPresentationAndReview(t *testing.T) {
 	s := New()
 	defer s.Close()
 	for i := range inlineEditIDs {
-		codeID := fmt.Sprintf("AIInlineEdit-%02d", i+1)
+		codeID := fmt.Sprintf("InlineEdit-%02d", i+1)
 		want := compiledExample(codeID)
 		detail := s.inlineEditSections(i)
 		example := s.InlineEdits.Forms[i]
@@ -117,10 +117,10 @@ func TestInlineEditUsageMatchesPresentationAndReview(t *testing.T) {
 	if d.Edit.Phase() != inlineedit.Failed {
 		t.Fatal("editor did not transition to Failed")
 	}
-	if got, want := s.inlineEditSections(3).resolveCode(), compiledExample("AIInlineEdit-04"); got != want {
+	if got, want := s.inlineEditSections(3).resolveCode(), compiledExample("InlineEdit-04"); got != want {
 		t.Fatal("compiled source drifted during live editor state transitions")
 	}
-	if n := testing.AllocsPerRun(100, func() { _ = compiledExample("AIInlineEdit-04") }); n != 0 {
+	if n := testing.AllocsPerRun(100, func() { _ = compiledExample("InlineEdit-04") }); n != 0 {
 		t.Fatalf("compiled example lookup allocated %g times", n)
 	}
 }
@@ -131,9 +131,9 @@ func TestInlineEditUsageDoesNotReparseForTyping(t *testing.T) {
 	d := s.InlineEdits.owner(1, false, false, "en")
 	d.prepare(d.Language)
 	source := s.inlineEditSections(1).resolveCode()
-	want := compiledExample("AIInlineEdit-02")
+	want := compiledExample("InlineEdit-02")
 	if source != want {
-		t.Fatalf("AIInlineEdit-02 code drifted from compiled example")
+		t.Fatalf("InlineEdit-02 code drifted from compiled example")
 	}
 	for _, instruction := range []string{"Make this concise", "Make this concise.", "中文要求"} {
 		d.Edit.SetInstruction(instruction)
@@ -144,7 +144,7 @@ func TestInlineEditUsageDoesNotReparseForTyping(t *testing.T) {
 	}
 	if n := testing.AllocsPerRun(100, func() {
 		d.Edit.SetInstruction("Another current instruction")
-		_ = compiledExample("AIInlineEdit-02")
+		_ = compiledExample("InlineEdit-02")
 	}); n != 0 {
 		t.Fatalf("instruction edits allocated %g times for usage source", n)
 	}
@@ -187,7 +187,7 @@ func BenchmarkInlineEditUsageWhileTyping(b *testing.B) {
 	i := 0
 	for b.Loop() {
 		d.Edit.SetInstruction(instructions[i%len(instructions)])
-		_ = compiledExample("AIInlineEdit-02")
+		_ = compiledExample("InlineEdit-02")
 		i++
 	}
 }
@@ -201,7 +201,7 @@ func TestInlineEditDetailStreamKeepsUsageAndAdoptionInSync(t *testing.T) {
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	d := s.InlineEdits.Forms[2]
 	usage := s.inlineEditSections(2)
-	want := compiledExample("AIInlineEdit-03")
+	want := compiledExample("InlineEdit-03")
 	if d == nil || d.Edit.Phase() != inlineedit.Generating || usage.BuildCode != nil || usage.resolveCode() != want || !strings.Contains(want, "requestRewrite(request)") {
 		t.Fatal("stream detail did not mount its live form and static compiled usage")
 	}
@@ -536,41 +536,41 @@ func TestInlineEditFailureAndDeletionInitialStateAndReentry(t *testing.T) {
 			}
 
 			d5 := s.InlineEdits.Forms[4]
-			assertPage("AIInlineEdit-05", 4, d5)
+			assertPage("InlineEdit-05", 4, d5)
 			if d5.Edit.Phase() != inlineedit.Failed || !tt.HasText(galleryText("en", "inlineEditDemoError")) {
-				t.Fatalf("AIInlineEdit-05 direct entry phase = %v, want Failed with alert", d5.Edit.Phase())
+				t.Fatalf("InlineEdit-05 direct entry phase = %v, want Failed with alert", d5.Edit.Phase())
 			}
 
 			// Clicking Next performs a pointer press outside the floating bar
 			// (dismissing form 05 to Idle per product contract) while navigating to 06.
 			clickSibling("siblingNext")
 			d6 := s.InlineEdits.Forms[5]
-			assertPage("AIInlineEdit-06", 5, d6)
+			assertPage("InlineEdit-06", 5, d6)
 			if d6.Edit.Phase() != inlineedit.Review || d6.Edit.Proposal() == nil || d6.Edit.Proposal().Replacement() != "" {
-				t.Fatalf("AIInlineEdit-06 first entry phase=%v proposal=%v, want deletion Review", d6.Edit.Phase(), d6.Edit.Proposal())
+				t.Fatalf("InlineEdit-06 first entry phase=%v proposal=%v, want deletion Review", d6.Edit.Phase(), d6.Edit.Proposal())
 			}
 			if d5.Edit.Phase() != inlineedit.Idle {
-				t.Fatalf("departed AIInlineEdit-05 phase = %v, want Idle after outside click", d5.Edit.Phase())
+				t.Fatalf("departed InlineEdit-05 phase = %v, want Idle after outside click", d5.Edit.Phase())
 			}
 
-			// Clicking Previous returns to untouched AIInlineEdit-05 and restores Failed.
+			// Clicking Previous returns to untouched InlineEdit-05 and restores Failed.
 			clickSibling("siblingPrev")
-			assertPage("AIInlineEdit-05", 4, d5)
+			assertPage("InlineEdit-05", 4, d5)
 			if d5.Edit.Phase() != inlineedit.Failed || !tt.HasText(galleryText("en", "inlineEditDemoError")) {
-				t.Fatalf("AIInlineEdit-05 revisit phase = %v, want restored Failed state", d5.Edit.Phase())
+				t.Fatalf("InlineEdit-05 revisit phase = %v, want restored Failed state", d5.Edit.Phase())
 			}
 
-			// Clicking Next returns to untouched AIInlineEdit-06 and restores Deletion Review.
+			// Clicking Next returns to untouched InlineEdit-06 and restores Deletion Review.
 			clickSibling("siblingNext")
-			assertPage("AIInlineEdit-06", 5, d6)
+			assertPage("InlineEdit-06", 5, d6)
 			if d6.Edit.Phase() != inlineedit.Review || d6.Edit.Proposal() == nil || d6.Edit.Proposal().Replacement() != "" {
-				t.Fatalf("AIInlineEdit-06 revisit phase=%v proposal=%v, want restored deletion Review", d6.Edit.Phase(), d6.Edit.Proposal())
+				t.Fatalf("InlineEdit-06 revisit phase=%v proposal=%v, want restored deletion Review", d6.Edit.Phase(), d6.Edit.Proposal())
 			}
 
 			// Programmatic appearance switch preserves the active phase without remounting.
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.switchTarget}))
 			tt.Frame()
-			assertPage("AIInlineEdit-06", 5, d6)
+			assertPage("InlineEdit-06", 5, d6)
 			if d6.Edit.Phase() != inlineedit.Review {
 				t.Fatalf("programmatic theme switch altered phase to %v, want Review", d6.Edit.Phase())
 			}
@@ -584,7 +584,7 @@ func TestInlineEditFailureAndDeletionInitialStateAndReentry(t *testing.T) {
 				t.Fatalf("missing toolbar theme button %q", galleryText("en", m.switchKey))
 			}
 			tt.ClickAt(themeBtn.Bounds.Center())
-			assertPage("AIInlineEdit-06", 5, d6)
+			assertPage("InlineEdit-06", 5, d6)
 			if got := s.currentAppearanceOptions().Mode; got != m.switchTarget {
 				t.Fatalf("toolbar theme mode = %v, want %v", got, m.switchTarget)
 			}
@@ -604,14 +604,14 @@ func TestInlineEditFailureAndDeletionInitialStateAndReentry(t *testing.T) {
 				t.Fatalf("accepting deletion failed: phase=%v", d6.Edit.Phase())
 			}
 			clickSibling("siblingPrev")
-			assertPage("AIInlineEdit-05", 4, d5)
+			assertPage("InlineEdit-05", 4, d5)
 			if d5.Edit.Phase() != inlineedit.Failed || !tt.HasText(galleryText("en", "inlineEditDemoError")) {
 				t.Fatalf("navigating from edited 06 to 05 did not mount Failed 05: phase=%v", d5.Edit.Phase())
 			}
 			clickSibling("siblingNext")
-			assertPage("AIInlineEdit-06", 5, d6)
+			assertPage("InlineEdit-06", 5, d6)
 			if d6.Text.Get() != edited || d6.Edit.Phase() != inlineedit.Idle {
-				t.Fatalf("revisiting edited AIInlineEdit-06 clobbered user edit: phase=%v", d6.Edit.Phase())
+				t.Fatalf("revisiting edited InlineEdit-06 clobbered user edit: phase=%v", d6.Edit.Phase())
 			}
 			mustClick(t, tt, galleryText("en", "inlineEditReset"))
 			if d6.Text.Get() != d6.Original.Get() || d6.Edit.Phase() != inlineedit.Review || d6.Edit.Proposal() == nil || d6.Edit.Proposal().Replacement() != "" {
@@ -683,7 +683,7 @@ func TestInlineEdit01InstructionsAndAboveFoldReceipt(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/AIInlineEdit-01")
+	s.RestoreBrowserLocation("#components/InlineEdit-01")
 	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -708,7 +708,7 @@ func TestInlineEdit01InstructionsAndAboveFoldReceipt(t *testing.T) {
 	tt.Frame()
 	receipt, ok := tt.AccessByRole(ui.RoleStatus, galleryText("en", "inlineEditAccepted"))
 	if !ok || receipt.Offscreen || receipt.Bounds.Y+receipt.Bounds.H > 900 {
-		t.Fatalf("AIInlineEdit-01 accept receipt not visible above the fold at 1440x900: ok=%v node=%+v", ok, receipt)
+		t.Fatalf("InlineEdit-01 accept receipt not visible above the fold at 1440x900: ok=%v node=%+v", ok, receipt)
 	}
 }
 
@@ -718,7 +718,7 @@ func TestInlineEdit06WholeParagraphDeletionLeavesNoLeadingBlankLine(t *testing.T
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/AIInlineEdit-06")
+			s.RestoreBrowserLocation("#components/InlineEdit-06")
 			tt := newGalleryTester(t, s.View, 1280, 900, reducedMotionTesterOptions)
 			tt.SetLocale(lang)
 			tt.Frame()
@@ -739,7 +739,7 @@ func TestInlineEdit06WholeParagraphDeletionLeavesNoLeadingBlankLine(t *testing.T
 			tt.Frame()
 			got := d.Text.Get()
 			if got != wantAfterSeeded {
-				t.Fatalf("%s AIInlineEdit-06 deleting pre-seeded opening paragraph:\n got: %q\nwant: %q", lang, got, wantAfterSeeded)
+				t.Fatalf("%s InlineEdit-06 deleting pre-seeded opening paragraph:\n got: %q\nwant: %q", lang, got, wantAfterSeeded)
 			}
 			// Control invariant: a manual selection excluding trailing newlines must still preserve those newlines.
 			d.reset()

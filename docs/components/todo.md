@@ -1,6 +1,6 @@
 # External AI Todo list (`x/todo`)
 
-`TodoList-01` lives under **AI Chat & Execution → AI Todo List**. `todo.Popover`
+`Todo-01` lives under **AI Chat & Execution → AI Todo List**. `todo.Popover`
 returns a compact Todo icon/count button. Place this in the host's tool region;
 its native floating panel opens outside the message stream. It prefers
 the space below the trigger when there is room and flips above near the

@@ -14,7 +14,7 @@ func TestMessageNavExamplesSmoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 
-	t.Run("MessageNavigation-01", func(t *testing.T) {
+	t.Run("MessageNav-01", func(t *testing.T) {
 		model := &messagenavexamples.Model{
 			ReadingAnchor: ui.NewSignal("turn-1"),
 			Prefs:         ui.NewSignal(messagenav.NavigatorPrefs{}),
@@ -54,7 +54,7 @@ func TestMessageNavExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("MessageNavigation-02", func(t *testing.T) {
+	t.Run("MessageNav-02", func(t *testing.T) {
 		model := &messagenavexamples.Model{
 			ReadingAnchor: ui.NewSignal("turn-1"),
 			Prefs:         ui.NewSignal(messagenav.NavigatorPrefs{}),

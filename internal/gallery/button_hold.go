@@ -105,6 +105,6 @@ func (s *State) holdButtonDetail(id string) documentDetail {
 				}).Role(ui.RoleStatus).Style(buttonBodySize(), buttonSecondaryInk(), style.LineHeight(1.6))
 			},
 		}},
-		Code: compiledExample(fmt.Sprintf("Button-%d", 10+index)),
+		Code: compiledExample(fmt.Sprintf("HoldButton-%02d", index+1)),
 	}
 }

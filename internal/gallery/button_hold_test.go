@@ -47,7 +47,7 @@ func TestHoldButtonGalleryFormsAndHostReset(t *testing.T) {
 					if buttonExampleState(&s.ButtonFamily.Previews, id).Confirmed.Peek() {
 						t.Fatal("document state leaked into card")
 					}
-					want := compiledExample(fmt.Sprintf("Button-%d", 10+i))
+					want := compiledExample(fmt.Sprintf("HoldButton-%02d", i+1))
 					for _, longer := range []bool{false, true} {
 						d.HoldLong.Set(longer)
 						d.Disabled.Set(true)
@@ -106,7 +106,7 @@ func TestHoldButtonDurationShowsHintBelowAction(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.locale = locale
-			s.RestoreBrowserLocation("#components/Button-12")
+			s.RestoreBrowserLocation("#components/HoldButton-03")
 			tt := newGalleryTester(t, s.View, 1280, 900)
 			tt.SetLocale(locale)
 

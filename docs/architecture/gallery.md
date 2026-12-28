@@ -12,17 +12,17 @@ Launching `cmd/gallery` opens the **catalog overview** (`Mode = "catalog"`), org
    - **AI 工作台 / AI Workbench**: `AI 对话与执行` / AI Conversation, `AI 协同与编排` / AI Agents & Sessions, `AI 观测与装配` / AI Ops & Setup.
    Clicking a group row opens its catalog directory and toggles the list of modules. Its trailing chevron toggles the same list in place.
 2. **Level 2 · Component Module** (for example `按钮` / Button, `选择器` / Select, `迷你趋势图` / Sparkline): Clicking the module row opens the all-variants module page (`#components/module/<slug>`); clicking its trailing chevron folds or unfolds its forms in place.
-3. **Level 3 · Discoverable Form** (for example `Button-01` .. `Button-19`, `CodeInput-01`, `NumberInput-01`): Opens the dedicated component detail page with live interactive preview, state controls, and a contextual table of contents. The footer includes a collapsible component guide (**Agent 阅读 / Agent Guide**). When the page provides a code example, the **Go** row has expand and copy controls. On pages without an example, the row shows only a source-file link.
+3. **Level 3 · Discoverable Form** (for example `Button-01` .. `Button-12`, `CodeInput-01`, `NumberInput-01`): Opens the dedicated component detail page with live interactive preview, state controls, and a contextual table of contents. The footer includes a collapsible component guide (**Agent 阅读 / Agent Guide**). When the page provides a code example, the **Go** row has expand and copy controls. On pages without an example, the row shows only a source-file link.
 
 ## Domain and product placement
 
 Modules are grouped by primary object and user intent without catch-all buckets:
 
-- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01..03` (module slug `workbench-layout`, entry slugs `shell-layout`, `shell-layout-mac`, `shell-layout-web`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and settings modules (`Settings-01..02`, `AppearanceCards-01` + `Settings-03` under `appearance-settings`, `SettingSwitch-01..03`, `Keybindings-01`).
-- **AI Conversation** (`AI 对话与执行`) keeps the single-session interaction suite together (`Composer`, `SendButton`, `ModelSelector`, `SpeechBubble`, `MarkdownStream`, `MessageNavigation`, `AIInlineEdit`, `ToolCall`, `Approval`, `TodoList`, `Working`, `TurnChanges`). The **Tool Calls** (`工具调用`) module lists `ToolCall-01..08` followed by `Approval-01..04`.
-- **AI Agents & Sessions** (`AI 协同与编排`) unifies multi-session and collaboration controls (`ProjectNavigation`, `SessionStatus`, `SessionMenu-01`/`WorktreeMenu-01`, `ThreadInfo-01..06`, `TaskCard`, `TaskMonitor`).
-- **AI Ops & Setup** (`AI 观测与装配`) gathers context windows, quota pools, and machine views (`Context`, `QuotaPool`, `MachineView`).
-- **Actions & Navigation** (`操作与导航`) holds buttons, menus, navigation rails, command palette, search results, and `ReversibleAction-01`.
+- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01..03` (module slug `workbench-layout`, entry slugs `shell-layout`, `shell-layout-mac`, `shell-layout-web`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and settings modules (`Settings-01..02`, `Appearance-01..02` under `appearance-settings`, `AutoSaveSwitch-01` and `SwitchRow-01..02` under `setting-switch`, `Keybindings-01`).
+- **AI Conversation** (`AI 对话与执行`) keeps the single-session interaction suite together (`Composer`, `SendButton`, `ModelPicker`, `SpeechBubble`, `MarkdownReader`, `MessageNav`, `InlineEdit`, `ToolCall`, `Approval`, `Todo`, `Working`, `TurnChanges`). The **Tool Calls** (`工具调用`) module lists `ToolCall-01..08` followed by `Approval-01..04`.
+- **AI Agents & Sessions** (`AI 协同与编排`) unifies multi-session and collaboration controls (`Sidebar-10..11`/`Session-03`/`WorkspaceTree-01..02`, `Session-01..02`, `ActionMenu-03`/`WorktreeActionMenu-01`, `ThreadPanel-01..04`/`ChangesPanel-01`/`FilePanel-01`, `TaskCard`, `TaskMonitor`).
+- **AI Ops & Setup** (`AI 观测与装配`) gathers context windows, quota pools, and machine views (`ContextMeter`, `QuotaPool`, `MachineView`).
+- **Actions & Navigation** (`操作与导航`) holds buttons, menus, navigation rails, command palette, search results, and `UndoButton-03`.
 
 The complete sequence is in [Catalog order](catalog-order.md).
 
@@ -124,7 +124,7 @@ toolbar. Search remains in the existing shell.
 
 ## Search relevance
 
-Pasted form codes such as `'Context-02'` are recognized with common paired
+Pasted form codes such as `'ContextMeter-02'` are recognized with common paired
 quotes, backticks, and punctuation. Complete registered codes in prose are
 promoted in first-occurrence order, with duplicates removed. A copied Gallery
 form link can use a fragment, a root-relative address, or an HTTP(S) address,

@@ -11,7 +11,7 @@ import (
 // SessionStatus01 demonstrates a session program tag paired with session status dots
 // and localized status text.
 //
-//mila:example SessionStatus-01
+//mila:example Session-01
 func SessionStatus01(observedTone session.Tone, queuePaused bool) {
 	// Session row status
 	session.ProgramTag("Codex", true)
@@ -32,7 +32,7 @@ func SessionStatus01(observedTone session.Tone, queuePaused bool) {
 // SessionStatus02 demonstrates worktree badges, runtime tags across execution kinds,
 // and active/family worker count badges.
 //
-//mila:example SessionStatus-02
+//mila:example Session-02
 func SessionStatus02(activeWorkers, familyTotal int) {
 	// Combined session row badges
 	session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})

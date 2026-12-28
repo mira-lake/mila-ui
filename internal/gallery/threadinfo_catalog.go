@@ -50,7 +50,7 @@ func (d *threadInfoModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code:   compiledExample("ThreadInfo-01"),
+		Code:   compiledExample("ThreadPanel-01"),
 	}
 }
 

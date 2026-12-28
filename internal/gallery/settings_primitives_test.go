@@ -19,7 +19,7 @@ func TestSettingsPrimitivesCatalogEntries(t *testing.T) {
 	}{
 		{"Settings-01", "settings-sections", 761, "基础设置项"},
 		{"Settings-02", "settings-subnav", 762, "基础设置项"},
-		{"Settings-03", "settings-appearance", 819, "外观设置"},
+		{"Appearance-02", "settings-appearance", 819, "外观设置"},
 	}
 	for _, w := range want {
 		e, ok := LookupCatalogCode(w.code)

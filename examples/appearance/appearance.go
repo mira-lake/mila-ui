@@ -20,7 +20,7 @@ type Model struct {
 
 // AppearanceCards01 demonstrates the three-tier theme picker bound to window appearance options.
 //
-//mila:example AppearanceCards-01
+//mila:example Appearance-01
 func AppearanceCards01(model *Model, host *Host) {
 	// Keep model.Picker (appearance.ThemePickerState) on the window model.
 	// host.Options is a *ui.Signal[theme.AppearanceOptions] updated on adoption.

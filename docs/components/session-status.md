@@ -3,8 +3,8 @@
 `github.com/mira-lake/mila-ui/x/session` provides session status indicators,
 runtime-kind tags, and navigation micro-badges. Packages under `x/*` are
 experimental, are not covered by the stable `ui/*` v1 compatibility commitment,
-and may change as domain patterns evolve. Find **AI Agents & Sessions → Session Status → SessionStatus-01** for the nine
-session marks and separate queue pause indicator, and **SessionStatus-02**
+and may change as domain patterns evolve. Find **AI Agents & Sessions → Session Status → Session-01** for the nine
+session marks and separate queue pause indicator, and **Session-02**
 for compact runtime-kind tags and navigation micro-badges. Application
 observations remain host-owned.
 
@@ -97,7 +97,7 @@ movement. Motion never advances execution or confirms an outcome.
 
 ## Runtime kinds and navigation badges
 
-Find **AI Agents & Sessions → Session Status → SessionStatus-02** for compact 18-DIP
+Find **AI Agents & Sessions → Session Status → Session-02** for compact 18-DIP
 navigation badges that pair with `session.StatusDot` and `session.ProgramTag`:
 
 ```go

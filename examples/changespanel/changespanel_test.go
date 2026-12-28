@@ -11,7 +11,7 @@ import (
 )
 
 func TestChangesPanelExamplesSmoke(t *testing.T) {
-	t.Run("ThreadInfo-03", func(t *testing.T) {
+	t.Run("ChangesPanel-01", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var state changespanelexamples.PanelState

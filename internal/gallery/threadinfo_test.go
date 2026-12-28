@@ -225,11 +225,11 @@ func TestThreadInfoGalleryOwnersAndRoute(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	entry, ok := LookupCatalogCode("ThreadInfo-01")
+	entry, ok := LookupCatalogCode("ThreadPanel-01")
 	if !ok || catalogText("en", entry, "purpose") != threadInfoText("en", "Purpose") {
 		t.Fatal("Thread Info catalog purpose did not localize")
 	}
-	s.RestoreBrowserLocation("#components/ThreadInfo-01")
+	s.RestoreBrowserLocation("#components/ThreadPanel-01")
 	tt := newGalleryTester(t, s.View, 1440, 1100)
 	if s.Page != threadInfoPage {
 		t.Fatal("composition route not registered")
@@ -500,11 +500,11 @@ func TestThreadInfoSiblingPanelsRoutesAndPreviews(t *testing.T) {
 		page     int
 		wantText string
 	}{
-		{"ThreadInfo-02", threadInfoGitPage, "feature/review-markers"},
-		{"ThreadInfo-03", threadInfoChangesPage, "view.go"},
-		{"ThreadInfo-04", threadInfoArtifactsPage, "Review specification"},
-		{"ThreadInfo-05", threadInfoFilesPage, "README.md"},
-		{"ThreadInfo-06", threadInfoCollaborationPage, "files-and-tabs"},
+		{"ThreadPanel-02", threadInfoGitPage, "feature/review-markers"},
+		{"ChangesPanel-01", threadInfoChangesPage, "view.go"},
+		{"ThreadPanel-03", threadInfoArtifactsPage, "Review specification"},
+		{"FilePanel-01", threadInfoFilesPage, "README.md"},
+		{"ThreadPanel-04", threadInfoCollaborationPage, "files-and-tabs"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.code, func(t *testing.T) {
@@ -534,12 +534,12 @@ func TestThreadInfoSingleStagePagesCompactHeaderAndNarrowWidth(t *testing.T) {
 		wantWidth     float32
 		wantMinHeight float32
 	}{
-		{"ThreadInfo-01", threadInfoPage, "Title", func(string) string { return "atlas-workspace" }, 420, 950},
-		{"ThreadInfo-02", threadInfoGitPage, "GitTitle", func(string) string { return "feature/review-markers" }, 360, 610},
-		{"ThreadInfo-03", threadInfoChangesPage, "ChangesTitle", func(string) string { return "view.go" }, 360, 610},
-		{"ThreadInfo-04", threadInfoArtifactsPage, "ArtifactsTitle", func(loc string) string { return threadInfoText(loc, "ArtifactSpecification") }, 360, 610},
-		{"ThreadInfo-05", threadInfoFilesPage, "FilesTitle", func(string) string { return "README.md" }, 760, 570},
-		{"ThreadInfo-06", threadInfoCollaborationPage, "CollabTitle", func(string) string { return "files-and-tabs" }, 380, 570},
+		{"ThreadPanel-01", threadInfoPage, "Title", func(string) string { return "atlas-workspace" }, 420, 950},
+		{"ThreadPanel-02", threadInfoGitPage, "GitTitle", func(string) string { return "feature/review-markers" }, 360, 610},
+		{"ChangesPanel-01", threadInfoChangesPage, "ChangesTitle", func(string) string { return "view.go" }, 360, 610},
+		{"ThreadPanel-03", threadInfoArtifactsPage, "ArtifactsTitle", func(loc string) string { return threadInfoText(loc, "ArtifactSpecification") }, 360, 610},
+		{"FilePanel-01", threadInfoFilesPage, "FilesTitle", func(string) string { return "README.md" }, 760, 570},
+		{"ThreadPanel-04", threadInfoCollaborationPage, "CollabTitle", func(string) string { return "files-and-tabs" }, 380, 570},
 	}
 	for _, tc := range cases {
 		for _, locale := range []string{"en", "zh-Hans"} {

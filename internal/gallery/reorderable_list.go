@@ -19,12 +19,12 @@ import (
 var reorderListPages = []int{600, 601, 606, 607, 608, 832, 833}
 
 var reorderListCodes = []string{
-	"ReorderableList-01",
-	"ReorderableList-02",
-	"ReorderableList-03",
-	"ReorderableList-04",
-	"ReorderableList-05",
-	"ReorderableGrid-01", "ReorderableList-06",
+	"ReorderList-01",
+	"ReorderList-02",
+	"ReorderList-03",
+	"ReorderList-04",
+	"ReorderList-05",
+	"ReorderList-07", "ReorderList-06",
 }
 
 var reorderListIDs = []string{

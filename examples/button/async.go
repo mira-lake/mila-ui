@@ -114,7 +114,7 @@ func Button08(model *LoadingModel) {
 
 // Button18 demonstrates a pixel-field action button alongside motion and size variants.
 //
-//mila:example Button-18
+//mila:example PixelButton-01
 func Button18(model *PixelModel, start func()) {
 	// Primary pixel field action; the host owns the job and its result.
 	pixelbutton.Button(func() string {

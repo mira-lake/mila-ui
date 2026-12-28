@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/catalogref"
 )
 
 type publicPackage struct {
@@ -19,8 +21,9 @@ type publicPackage struct {
 }
 
 type publicPackages struct {
-	byPath map[string]publicPackage
-	byName map[string]string // Default qualifiers in contextual Gallery fragments.
+	byPath   map[string]publicPackage
+	byName   map[string]string // Default qualifiers in contextual Gallery fragments.
+	families *catalogref.FamilyPackageIndex
 }
 
 func (packages publicPackages) exists(pkg string) bool {
@@ -28,30 +31,17 @@ func (packages publicPackages) exists(pkg string) bool {
 	return ok
 }
 
-func (packages publicPackages) matchStem(stem string, used map[string]bool) string {
-	var candidates []string
-	for _, root := range publicPackageRoots {
-		pkg := root + "/" + stem
-		if packages.byPath[pkg].doc != "" {
-			candidates = append(candidates, pkg)
-		}
-	}
-	if len(candidates) <= 1 {
-		if len(candidates) == 1 {
-			return candidates[0]
-		}
-		return ""
-	}
-	for _, pkg := range candidates {
-		if used[pkg] {
-			return pkg
-		}
-	}
-	return candidates[0]
+func (packages publicPackages) familyPackage(family string) string {
+	pkg, _ := packages.families.Resolve(family)
+	return pkg
 }
 
 func indexPublicPackages(sources []goPackageFiles) (publicPackages, error) {
-	packages := publicPackages{map[string]publicPackage{}, map[string]string{}}
+	packages := publicPackages{
+		byPath:   map[string]publicPackage{},
+		byName:   map[string]string{},
+		families: catalogref.NewFamilyPackageIndex(),
+	}
 	for _, pkg := range sources {
 		file := pkg.dir + "/doc.go"
 		fset, files, err := pkg.parse(parser.ParseComments | parser.SkipObjectResolution)
@@ -74,7 +64,7 @@ func indexPublicPackages(sources []goPackageFiles) (publicPackages, error) {
 			for _, decl := range parsed.Decls {
 				info.indexSymbols(decl)
 				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.IsExported() {
-					info.functions[fn.Name.Name] = info.functions[fn.Name.Name] || rendersControl(fn, imports)
+					info.functions[fn.Name.Name] = info.functions[fn.Name.Name] || catalogref.RendersControl(fn, imports)
 				}
 			}
 		}
@@ -82,6 +72,12 @@ func indexPublicPackages(sources []goPackageFiles) (publicPackages, error) {
 			return publicPackages{}, fmt.Errorf("%s has no package synopsis", file)
 		}
 		packages.byPath[pkg.dir] = info
+		packages.families.AddPackage(pkg.dir, info.name)
+		for fnName, isRender := range info.functions {
+			if isRender {
+				packages.families.AddControl(pkg.dir, info.name, fnName)
+			}
+		}
 	}
 	return packages, nil
 }
@@ -109,19 +105,8 @@ type controlCall struct {
 	render    bool
 }
 
-func genericBase(expr ast.Expr) ast.Expr {
-	switch x := ast.Unparen(expr).(type) {
-	case *ast.IndexExpr:
-		return ast.Unparen(x.X)
-	case *ast.IndexListExpr:
-		return ast.Unparen(x.X)
-	default:
-		return x
-	}
-}
-
 func (packages publicPackages) publicCall(call *ast.CallExpr, imports map[string]string, fragment bool) (controlCall, bool) {
-	sel, ok := genericBase(call.Fun).(*ast.SelectorExpr)
+	sel, ok := catalogref.GenericBase(call.Fun).(*ast.SelectorExpr)
 	if !ok {
 		return controlCall{}, false
 	}
@@ -269,9 +254,7 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 	if len(f.examples) == 0 || len(calls) == 0 && f.assetStatus == "unreadable" {
 		calls = g.renderCalls(row, packages)
 	}
-	named, rendered, controls := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	family, _, _ := strings.Cut(f.Code, "-")
-	stem := strings.ReplaceAll(f.Topic, "-", "")
+	rendered, controls := map[string]bool{}, map[string]bool{}
 	usedPackages := map[string]bool{}
 	for _, call := range calls {
 		usedPackages[call.pkg] = true
@@ -280,26 +263,19 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 		}
 		controls[call.pkg+"."+call.name] = true
 		rendered[call.pkg] = true
-		if strings.EqualFold(call.name, family) || strings.EqualFold(call.name, stem) {
-			named[call.pkg] = true
-		}
 	}
 	f.Controls = sortedKeys(controls)
 	f.usedPackages = sortedKeys(usedPackages)
 	slices.Sort(roots)
 	roots = slices.Compact(roots)
-	stemPkg := packages.matchStem(stem, usedPackages)
+	family, _, _ := strings.Cut(f.Code, "-")
 	switch {
-	case stemPkg != "" && (rendered[stemPkg] || len(rendered) == 0):
-		f.Package = stemPkg
-	case len(named) == 1:
-		f.Package = sortedKeys(named)[0]
+	case packages.familyPackage(family) != "":
+		f.Package = packages.familyPackage(family)
 	case len(roots) == 1:
 		f.Package = roots[0]
 	case len(f.examples) > 0 && len(rendered) == 1:
 		f.Package = sortedKeys(rendered)[0]
-	case stemPkg != "":
-		f.Package = stemPkg
 	}
 	f.DocPath = f.SourcePath
 	if f.Package != "" {

@@ -40,16 +40,16 @@ func writePortableTestPNG(t *testing.T, dir, name string) string {
 }
 
 func TestDropzoneRoutesAndIndependentGalleryOwners(t *testing.T) {
-	e1, ok1 := LookupCatalogCode("FileDropzone-01")
-	e2, ok2 := LookupCatalogCode("FileDropzone-02")
+	e1, ok1 := LookupCatalogCode("Dropzone-01")
+	e2, ok2 := LookupCatalogCode("Dropzone-02")
 	if !ok1 || e1.ID != "file-dropzone-upload" || e1.Index != 454 || e1.NavigationModule != "文件拖放区" {
-		t.Fatalf("unexpected FileDropzone-01 registration: %+v (ok=%t)", e1, ok1)
+		t.Fatalf("unexpected Dropzone-01 registration: %+v (ok=%t)", e1, ok1)
 	}
 	if !ok2 || e2.ID != "file-dropzone-folding" || e2.Index != 455 || e2.NavigationModule != "文件拖放区" {
-		t.Fatalf("unexpected FileDropzone-02 registration: %+v (ok=%t)", e2, ok2)
+		t.Fatalf("unexpected Dropzone-02 registration: %+v (ok=%t)", e2, ok2)
 	}
 
-	for _, route := range []string{"#components/FileDropzone-01", "#components/module/file-dropzone"} {
+	for _, route := range []string{"#components/Dropzone-01", "#components/module/file-dropzone"} {
 		for _, width := range []int{390, 1280} {
 			s := New()
 			s.ComponentsOnly = true
@@ -97,7 +97,7 @@ func TestDropzoneSimulatedUploadRetryReplaceClearAndPicker(t *testing.T) {
 		deliver(HostFileSelection{Paths: []string{pickedPNG}})
 	})
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/FileDropzone-01")
+	s.RestoreBrowserLocation("#components/Dropzone-01")
 
 	tt := newGalleryTester(t, s.View, 1180, 1320)
 	tt.SetLocale("en")
@@ -106,7 +106,7 @@ func TestDropzoneSimulatedUploadRetryReplaceClearAndPicker(t *testing.T) {
 
 	d := s.Dropzones.Forms[0]
 	if d == nil || d.State == nil || d.State.Len() != 3 {
-		t.Fatalf("expected 3 seeded items in FileDropzone-01, got %v", d)
+		t.Fatalf("expected 3 seeded items in Dropzone-01, got %v", d)
 	}
 	// Seeded in default zh-Hans then switched to en -> failed item error must translate to English without wiping items.
 	if gotErr := d.State.Items()[2].Error; gotErr != "Connection lost" {
@@ -170,7 +170,7 @@ func TestDropzoneSimulatedUploadRetryReplaceClearAndPicker(t *testing.T) {
 		t.Fatalf("Replace with starter kit did not overwrite selection cleanly: %+v", d.State.Items())
 	}
 	if mediaFramePending(tt) {
-		t.Fatal("FileDropzone-01 continued requesting animation frames while idle")
+		t.Fatal("Dropzone-01 continued requesting animation frames while idle")
 	}
 }
 
@@ -266,7 +266,7 @@ func TestDropzoneFoldingAndCompanionInputPasteIsolation(t *testing.T) {
 					}
 					shot(t, tt, prefix+"-folded")
 					if mediaFramePending(tt) {
-						t.Fatal("FileDropzone-02 left pending frames after upload and fold settled")
+						t.Fatal("Dropzone-02 left pending frames after upload and fold settled")
 					}
 				})
 			}
@@ -280,7 +280,7 @@ func TestDropzoneFoldingSampleActionsStayWithPrompt(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/FileDropzone-02")
+			s.RestoreBrowserLocation("#components/Dropzone-02")
 			tt := newGalleryTester(t, s.View, 1440, 780)
 			tt.SetLocale(locale)
 			tt.Frame()
@@ -316,7 +316,7 @@ func TestDropzonePickerDropsSupersededResults(t *testing.T) {
 			s.ConfigureHost(func(fn func()) { published = fn })
 			s.ConfigureFilePicker(func(_ dropzone.PickerRequest, fn func(HostFileSelection)) { deliver = fn })
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/FileDropzone-01")
+			s.RestoreBrowserLocation("#components/Dropzone-01")
 			tt := newGalleryTester(t, s.View, 1180, 1320)
 			tt.SetLocale("en")
 			openPicker := func() {
@@ -339,7 +339,7 @@ func TestDropzonePickerDropsSupersededResults(t *testing.T) {
 			if action == "history" {
 				s.RestoreBrowserLocation("#components?q=FileDropzone")
 				tt.Frame()
-				s.RestoreBrowserLocation("#components/FileDropzone-01")
+				s.RestoreBrowserLocation("#components/Dropzone-01")
 				tt.Frame()
 			} else {
 				mustClick(t, tt, action)
@@ -450,7 +450,7 @@ func TestDropzoneMountedPickerAndUploadLifetime(t *testing.T) {
 	}
 	sCheck := New()
 	defer sCheck.Close()
-	for i, code := range []string{"FileDropzone-01", "FileDropzone-02"} {
+	for i, code := range []string{"Dropzone-01", "Dropzone-02"} {
 		if detail := sCheck.dropzoneSections(i); detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
 			t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
 		}

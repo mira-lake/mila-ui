@@ -27,7 +27,7 @@ import (
 )
 
 var markdownReaderIDs = []string{"markdown-reader-basic", "markdown-reader-inline", "markdown-reader-lists", "markdown-reader-quotes", "markdown-reader-tables", "markdown-reader-links", "markdown-reader-code", "markdown-reader-wrap", "markdown-reader-themes", "markdown-reader-source", "markdown-reader-fallbacks", "markdown-reader-document", "markdown-stream-reply", "markdown-stream-incomplete", "markdown-stream-selection", "markdown-stream-messages", "markdown-reader-find", "markdown-focus-rail"}
-var markdownReaderCodes = []string{"MarkdownReader-01", "MarkdownReader-02", "MarkdownReader-03", "MarkdownReader-04", "MarkdownReader-05", "MarkdownReader-06", "MarkdownReader-07", "MarkdownReader-08", "MarkdownReader-09", "MarkdownReader-10", "MarkdownReader-11", "MarkdownReader-12", "MarkdownStream-01", "MarkdownStream-02", "MarkdownStream-03", "MarkdownStream-04", "MarkdownReader-13", "MarkdownReader-14"}
+var markdownReaderCodes = []string{"MarkdownReader-01", "MarkdownReader-02", "MarkdownReader-03", "MarkdownReader-04", "MarkdownReader-05", "MarkdownReader-06", "MarkdownReader-07", "MarkdownReader-08", "MarkdownReader-09", "MarkdownReader-10", "MarkdownReader-11", "MarkdownReader-12", "MarkdownReader-15", "MarkdownReader-16", "MarkdownReader-17", "MarkdownReader-18", "MarkdownReader-13", "MarkdownReader-14"}
 
 func markdownReaderIndex(id string) int { return stringIndex(markdownReaderIDs, id) }
 

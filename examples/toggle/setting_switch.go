@@ -8,7 +8,7 @@ import (
 
 // SettingSwitch01 demonstrates an autosaving preference switch bound to a PreferenceField.
 //
-//mila:example SettingSwitch-01
+//mila:example AutoSaveSwitch-01
 func SettingSwitch01(model *Model, savePreference func(settings.PreferenceChange), checkPreference func(settings.PreferenceRequest)) {
 	// Initialize model.Preference (settings.PreferenceField[bool]) with its owner, ID, and known value.
 	// Close it on window disposal, and reconcile receipts on the UI thread via model.Preference.Receive(...).
@@ -23,7 +23,7 @@ func SettingSwitch01(model *Model, savePreference func(settings.PreferenceChange
 
 // SettingSwitch02 demonstrates a card-styled setting switch row.
 //
-//mila:example SettingSwitch-02
+//mila:example SwitchRow-01
 func SettingSwitch02(model *Model) {
 	// Initialize model.SyncDevices with ui.NewSignal(false) on the owning model.
 	toggle.SwitchRow(model.SyncDevices, toggle.SwitchRowOptions{
@@ -35,7 +35,7 @@ func SettingSwitch02(model *Model) {
 
 // SettingSwitch03 demonstrates a setting switch row with reactive validation error copy.
 //
-//mila:example SettingSwitch-03
+//mila:example SwitchRow-02
 func SettingSwitch03(model *Model) {
 	// Initialize model.AcceptedTerms with ui.NewSignal(false) on the owning model.
 	validationError := func() string {

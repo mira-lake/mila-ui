@@ -33,25 +33,25 @@ func morphStates(d *morphIconDemo) (result [morphIconCount]bool) {
 }
 
 func TestMorphIconGalleryFormAndIsolation(t *testing.T) {
-	e, ok := LookupCatalogCode("MorphIcon-01")
+	e, ok := LookupCatalogCode("Icons-01")
 	if !ok || e.Legacy || e.Index != morphIconPage || e.ID != morphIconID ||
 		e.EnglishName != "Morphing Icons" || e.NavigationGroup != "视觉与动效" ||
 		e.NavigationModule != "双态变形图标" || e.Topic != "morph-icon" || e.sections == nil {
-		t.Fatalf("unexpected MorphIcon-01 catalog metadata: %+v ok=%v", e, ok)
+		t.Fatalf("unexpected Icons-01 catalog metadata: %+v ok=%v", e, ok)
 	}
 
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.locale = "en"
-	s.RestoreBrowserLocation("#components/MorphIcon-01")
+	s.RestoreBrowserLocation("#components/Icons-01")
 	tt := newGalleryTester(t, s.View, 1280, 1400)
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
 
-	// Once initial gallery layout settles, MorphIcon-01 schedules zero idle frames at rest.
+	// Once initial gallery layout settles, Icons-01 schedules zero idle frames at rest.
 	if tt.FrameRequested() || tt.Timers() != 0 {
-		t.Fatal("MorphIcon-01 scheduled idle frames at rest")
+		t.Fatal("Icons-01 scheduled idle frames at rest")
 	}
 
 	// Clicking Toggle all flips all detail tiles, isolates preview state, and visibly animates pixels.
@@ -71,7 +71,7 @@ func TestMorphIconGalleryFormAndIsolation(t *testing.T) {
 	tt.Advance(150 * time.Millisecond)
 	frameAtMid := append([]byte(nil), tt.Image().Pix...)
 	if bytes.Equal(frameAtStart, frameAtMid) {
-		t.Fatal("MorphIcon-01 did not visibly morph between 0ms and 150ms")
+		t.Fatal("Icons-01 did not visibly morph between 0ms and 150ms")
 	}
 
 	// Reverse mid-flight and settle cleanly to 0 idle frames (waiting past button spring too).
@@ -84,7 +84,7 @@ func TestMorphIconGalleryFormAndIsolation(t *testing.T) {
 	}
 	tt.Advance(600 * time.Millisecond)
 	if tt.FrameRequested() || tt.Timers() != 0 {
-		t.Fatal("MorphIcon-01 kept scheduling frames after settling")
+		t.Fatal("Icons-01 kept scheduling frames after settling")
 	}
 
 	// Clicking an individual tile toggles only that icon across the entire array.
@@ -95,7 +95,7 @@ func TestMorphIconGalleryFormAndIsolation(t *testing.T) {
 	}
 	tt.Advance(600 * time.Millisecond)
 	if tt.FrameRequested() || tt.Timers() != 0 {
-		t.Fatal("MorphIcon-01 kept scheduling frames after individual tile settled")
+		t.Fatal("Icons-01 kept scheduling frames after individual tile settled")
 	}
 
 	// Enable Reduce motion: subsequent toggles settle immediately with zero frames
@@ -106,21 +106,21 @@ func TestMorphIconGalleryFormAndIsolation(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	if tt.FrameRequested() || tt.Timers() != 0 {
-		t.Fatal("MorphIcon-01 kept scheduling frames after enabling Reduce motion")
+		t.Fatal("Icons-01 kept scheduling frames after enabling Reduce motion")
 	}
 	mustClick(t, tt, "Toggle all")
 	tt.Frame()
 	if tt.FrameRequested() || tt.Timers() != 0 {
-		t.Fatal("MorphIcon-01 scheduled animation frames while Reduce motion was active")
+		t.Fatal("Icons-01 scheduled animation frames while Reduce motion was active")
 	}
 
 	detail := s.morphIconSections()
 	if detail.BuildCode != nil {
-		t.Fatal("MorphIcon-01 should use static compiled example Code instead of BuildCode")
+		t.Fatal("Icons-01 should use static compiled example Code instead of BuildCode")
 	}
 	src := detail.resolveCode()
-	if src != compiledExample("MorphIcon-01") {
-		t.Fatalf("MorphIcon-01 code mismatch:\ngot:\n%s\nwant:\n%s", src, compiledExample("MorphIcon-01"))
+	if src != compiledExample("Icons-01") {
+		t.Fatalf("Icons-01 code mismatch:\ngot:\n%s\nwant:\n%s", src, compiledExample("Icons-01"))
 	}
 	for _, want := range []string{"icons.Morph", "icons.MorphMenu", "icons.MorphPlay", "button.Button"} {
 		if !strings.Contains(src, want) {
@@ -157,7 +157,7 @@ func TestMorphIconGalleryNarrowBilingualAndImmediateHiddenStop(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.locale = tc.locale
-			s.RestoreBrowserLocation("#components/MorphIcon-01")
+			s.RestoreBrowserLocation("#components/Icons-01")
 			tt := newGalleryTester(t, s.View, float32(tc.width), 1400)
 			tt.SetLocale(tc.locale)
 			tt.Advance(time.Second)
@@ -191,7 +191,7 @@ func TestMorphIconGalleryNarrowBilingualAndImmediateHiddenStop(t *testing.T) {
 				tt.Frame()
 			}
 			if tt.FrameRequested() || tt.Timers() != 0 {
-				t.Fatalf("%s: hidden MorphIcon-01 detail kept scheduling frames after leaving", tc.name)
+				t.Fatalf("%s: hidden Icons-01 detail kept scheduling frames after leaving", tc.name)
 			}
 		})
 	}
@@ -200,9 +200,9 @@ func TestMorphIconGalleryNarrowBilingualAndImmediateHiddenStop(t *testing.T) {
 func TestMorphIconUsageSourceReducedToggleAndCache(t *testing.T) {
 	s := New()
 	defer s.Close()
-	want := compiledExample("MorphIcon-01")
+	want := compiledExample("Icons-01")
 	if strings.Contains(want, "reduceMotion") {
-		t.Fatalf("MorphIcon-01 snippet still references undefined reduceMotion identifier:\n%s", want)
+		t.Fatalf("Icons-01 snippet still references undefined reduceMotion identifier:\n%s", want)
 	}
 	d := &s.MorphIcons.ensure().Forms[0]
 	for _, lang := range []string{"zh-Hans", "en"} {
@@ -212,7 +212,7 @@ func TestMorphIconUsageSourceReducedToggleAndCache(t *testing.T) {
 			d.Size.Set("20")
 			detail := s.morphIconSections()
 			if detail.BuildCode != nil || detail.resolveCode() != want {
-				t.Fatalf("MorphIcon-01 snippet drifted (lang=%s reduced=%t dynamic=%v)", lang, reduced, detail.BuildCode != nil)
+				t.Fatalf("Icons-01 snippet drifted (lang=%s reduced=%t dynamic=%v)", lang, reduced, detail.BuildCode != nil)
 			}
 		}
 	}
@@ -228,7 +228,7 @@ import (
 func TestCopiedMorphIconUsage(t *testing.T) {
 	open, playing := ui.NewSignal(false), ui.NewSignal(false)
 	tt := ui.NewTester(func() {
-` + compiledExample("MorphIcon-01") + `
+` + compiledExample("Icons-01") + `
 	}, 400, 200)
 	defer tt.Close()
 	tt.Frame()
@@ -269,7 +269,7 @@ func TestMorphIconGridFollowsPreviewWidth(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/MorphIcon-01")
+	s.RestoreBrowserLocation("#components/Icons-01")
 	tt := newGalleryTester(t, s.View, 1440, 1100)
 	tt.SetLocale("en")
 	for _, w := range []float32{1440, 480, 1440} {

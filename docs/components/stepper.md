@@ -4,7 +4,7 @@
 uses native layout, scrolling and optional buttons, with the shared monochrome task markers
 used by the checklist and AI Todo popup. This is a process stepper; MyGo's numeric `ui.Stepper`
 changes a number and is a different control. Existing `StatusIndicator-01` and
-`TaskChecklist-01` retain their original gallery destinations.
+`Checklist-01` retain their original gallery destinations.
 
 The examples use these imports. Initialize the plan in a function that returns
 an error, then keep the same plan for the lifetime of the task group.
@@ -165,7 +165,7 @@ are hidden from accessibility.
 
 ## Reuse the original task checklist
 
-`TaskChecklist-02` converts the same caller-owned state into the existing public
+`Checklist-02` converts the same caller-owned state into the existing public
 checklist's item fields and routes View actions to the original ID:
 
 ```go
@@ -205,7 +205,7 @@ checking their original scope and actual outcome.
 | Stepper-05 | Failure and recovery | stepper-error | 178 |
 | Stepper-06 | Selectable viewing | stepper-selectable | 179 |
 | Stepper-07 | Dots and text states | stepper-dots | 180 |
-| TaskChecklist-02 | Live Task Plan | task-plan-updates | 181 |
+| Checklist-02 | Live Task Plan | task-plan-updates | 181 |
 
 New examples have Chinese/English copy, configuration-matched current source
 caches and independent form/card owners. Locale changes relabel sample copy

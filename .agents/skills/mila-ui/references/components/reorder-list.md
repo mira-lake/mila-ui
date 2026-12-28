@@ -19,10 +19,10 @@ Interactive drag-and-drop and keyboard-reorderable list (`List`) and finite grou
 - Primary calls: `reorderlist.List(&state, items, o)` and `reorderlist.Groups(&state, groups, groupOpts)` (accepting slices, `func() []...`, `*ui.Signal`, `*ui.Memo`, or `*ui.Async`).
 - Helpers & state: `reorderlist.MoveSlice`, `reorderlist.ApplyGroupMove`, `reorderlist.MoveToGroup`, `reorderlist.State` (`State.Dragging`, `State.ActiveID`, `State.TargetIndex`, `State.TargetDisallowed`, `State.Cancel`, `State.FocusHandle`, `State.Reveal`).
 - Types & enums: `reorderlist.Item`, `reorderlist.Group`, `reorderlist.Move`, `reorderlist.GroupMove`, `reorderlist.Options` (dynamic fields use `prop.Text`: `Label`, `EmptyMessage`, `SelectedID`, plus `Accent` and `HideNumbers`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`), `reorderlist.GroupOptions`, `reorderlist.Surface` (`reorderlist.SurfaceCards`, `SurfaceInset`, `SurfaceFlush`), `reorderlist.DragHandle` (`reorderlist.HandleGripOnly`, `HandleRow`, `HandleHeader`).
-- Forms: `ReorderableList-01..ReorderableList-05` (priority stack with validation spring-back, scroll-bounded list with auto-scroll and switches, compact 40 DIP single-line rows, grouped commands, visibility transfer groups).
+- Forms: `ReorderList-01..ReorderList-05` (priority stack with validation spring-back, scroll-bounded list with auto-scroll and switches, compact 40 DIP single-line rows, grouped commands, visibility transfer groups).
 
-- `ReorderableList-06` uses `reorderlist.HandleHeader` to drag from the title or `Options.Header` slot while the body stays independent.
-- `ReorderableGrid-01` uses `reorderlist.Grid(items, o)` with `reorderlist.GridItem` and `reorderlist.GridOptions`. Bound the viewport height. Keep `Content` presentational. Click, Space, or Enter activates, Alt+arrow moves one slot. Apply final indices with `reorderlist.MoveSlice`.
+- `ReorderList-06` uses `reorderlist.HandleHeader` to drag from the title or `Options.Header` slot while the body stays independent.
+- `ReorderList-07` uses `reorderlist.Grid(items, o)` with `reorderlist.GridItem` and `reorderlist.GridOptions`. Bound the viewport height. Keep `Content` presentational. Click, Space, or Enter activates, Alt+arrow moves one slot. Apply final indices with `reorderlist.MoveSlice`.
 
 ## State, Identity & Host Ownership
 

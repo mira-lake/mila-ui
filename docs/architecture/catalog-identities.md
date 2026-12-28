@@ -2,7 +2,13 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 556 active component forms use named families.
+## Naming rules
+
+All 556 active component forms use code-derived `<Name>-<NN>` identifiers across 139 families. When adding a new form or component:
+
+- Derive `<Name>` from the Go source: the public package name, an exported control name in that package, or the package name concatenated with an exported control name (`DesignFoundation` is the sole non-package exception).
+- Assign each `<Name>` to exactly one public package (`ui/*` or `x/*`), even when forms from the same package appear in multiple Gallery modules.
+- Number each family consecutively with two-digit suffixes starting from `01` (`01`, `02`, ...) with no gaps or duplicates.
 
 ## Current identity index
 
@@ -38,7 +44,7 @@ All 556 active component forms use named families.
 | `TextArea-01` | Fixed Text Area | `textarea-fixed` | 111 | [Usage](../components/textarea.md) |
 | `TextArea-02` | Growing Text Area | `textarea-auto` | 112 | [Usage](../components/textarea.md) |
 | `StatusIndicator-01` | Task Status Indicator | `status-indicator` | 113 | [Usage](../components/status-indicator.md) |
-| `TaskChecklist-01` | Task Checklist | `task-checklist` | 114 | [Usage](../components/task-checklist.md) |
+| `Checklist-01` | Task Checklist | `task-checklist` | 114 | [Usage](../components/task-checklist.md) |
 | `Checkbox-01` | Basic Checkbox | `checkbox` | 115 | [Usage](../components/checkbox.md) |
 | `Checkbox-02` | Descriptive Checkbox | `checkbox-description` | 116 | [Usage](../components/checkbox.md) |
 | `Checkbox-03` | Colored Checkbox | `checkbox-color` | 117 | [Usage](../components/checkbox.md) |
@@ -52,9 +58,9 @@ All 556 active component forms use named families.
 | `Switch-05` | Text Switch | `switch-text` | 125 | [Usage](../components/toggle.md) |
 | `Switch-06` | Text and Icon Switch | `switch-text-icon` | 126 | [Usage](../components/toggle.md) |
 | `Switch-07` | Descriptive Switch | `switch-description` | 127 | [Usage](../components/toggle.md) |
-| `SettingSwitch-01` | Autosave Switch | `switch-autosave` | 128 | [Usage](../components/toggle.md) |
-| `SettingSwitch-02` | Card Switch | `switch-card` | 129 | [Usage](../components/toggle.md) |
-| `SettingSwitch-03` | Error Switch | `switch-error` | 130 | [Usage](../components/toggle.md) |
+| `AutoSaveSwitch-01` | Autosave Switch | `switch-autosave` | 128 | [Usage](../components/toggle.md) |
+| `SwitchRow-01` | Card Switch | `switch-card` | 129 | [Usage](../components/toggle.md) |
+| `SwitchRow-02` | Error Switch | `switch-error` | 130 | [Usage](../components/toggle.md) |
 | `Select-01` | Basic Select | `select` | 131 | [Usage](../components/picker.md) |
 | `Select-02` | Searchable Select | `select-search` | 132 | [Usage](../components/picker.md) |
 | `Select-03` | Multiple Select | `select-multiple` | 133 | [Usage](../components/picker.md) |
@@ -77,8 +83,8 @@ All 556 active component forms use named families.
 | `Menu-06` | Scrollable Menu | `menu-scroll` | 150 | [Usage](../components/menu.md) |
 | `Menu-07` | Menu Decorations | `menu-decoration` | 151 | [Usage](../components/menu.md) |
 | `Menu-08` | Nested Menu | `menu-submenu` | 152 | [Usage](../components/menu.md) |
-| `SessionMenu-01` | Session Action Menu | `menu-session` | 153 | [Usage](../components/menu.md) |
-| `WorktreeMenu-01` | Worktree Menu | `menu-worktree` | 797 | [Usage](../components/project-navigation.md#worktree-and-git-action-menu) |
+| `ActionMenu-03` | Session Action Menu | `menu-session` | 153 | [Usage](../components/menu.md) |
+| `WorktreeActionMenu-01` | Worktree Menu | `menu-worktree` | 797 | [Usage](../components/project-navigation.md#worktree-and-git-action-menu) |
 | `ContextMenu-01` | Context Menu | `menu-context` | 154 | [Usage](../components/menu.md) |
 | `ActionMenu-01` | Row Action Menu | `menu-session-context` | 155 | [Usage](../components/menu.md) |
 | `MenuBar-01` | Basic Menu Bar | `menubar-basic` | 156 | [Usage](../components/menubar.md) |
@@ -102,7 +108,7 @@ All 556 active component forms use named families.
 | `Stepper-05` | Error Stepper | `stepper-error` | 178 | [Usage](../components/stepper.md) |
 | `Stepper-06` | Selectable Stepper | `stepper-selectable` | 179 | [Usage](../components/stepper.md) |
 | `Stepper-07` | Dot Stepper | `stepper-dots` | 180 | [Usage](../components/stepper.md) |
-| `TaskChecklist-02` | Live Task Plan | `task-plan-updates` | 181 | [Usage](../components/stepper.md) |
+| `Checklist-02` | Live Task Plan | `task-plan-updates` | 181 | [Usage](../components/stepper.md) |
 | `Sidebar-03` | Nested Tree Sidebar | `navigation-nested` | 182 | [Usage](../components/sidebar.md) |
 | `Sidebar-04` | Accordion Sidebar | `navigation-accordion` | 183 | [Usage](../components/sidebar.md) |
 | `Sidebar-05` | Decorated Sidebar | `navigation-decorated` | 184 | [Usage](../components/sidebar.md) |
@@ -119,9 +125,9 @@ All 556 active component forms use named families.
 | `Badge-04` | Colored Badge | `badge-color` | 196 | [Usage](../components/badge.md) |
 | `Badge-05` | Presence Badge | `badge-presence` | 197 | [Usage](../components/badge.md) |
 | `Badge-06` | Menu and Sidebar Badges | `badge-navigation` | 198 | [Usage](../components/badge.md) |
-| `Button-10` | Hold to Archive Button | `button-hold-archive` | 199 | [Usage](../components/button.md) |
-| `Button-11` | Hold to Delete Button | `button-hold-delete` | 200 | [Usage](../components/button.md) |
-| `Button-12` | Custom Hold Duration Button | `button-hold-duration` | 201 | [Usage](../components/button.md) |
+| `HoldButton-01` | Hold to Archive Button | `button-hold-archive` | 199 | [Usage](../components/button.md) |
+| `HoldButton-02` | Hold to Delete Button | `button-hold-delete` | 200 | [Usage](../components/button.md) |
+| `HoldButton-03` | Custom Hold Duration Button | `button-hold-duration` | 201 | [Usage](../components/button.md) |
 | `ActionMenu-02` | Hold-to-Confirm Action Menu | `menu-session-hold` | 202 | [Usage](../components/menu.md) |
 | `Notification-01` | Basic Notification | `notification-basic` | 203 | [Usage](../components/notification.md) |
 | `Notification-02` | Status Notification | `notification-status` | 204 | [Usage](../components/notification.md) |
@@ -143,36 +149,36 @@ All 556 active component forms use named families.
 | `Working-07` | Mila Five-Line Mark | `working-raster` | 221 | [Usage](../components/working-bar.md) |
 | `Working-08` | Fluid Orb | `working-orb` | 222 | [Usage](../components/working-bar.md) |
 | `Working-09` | Particle Orb | `working-particles` | 224 | [Usage](../components/working-bar.md) |
-| `ActivityIndicator-01` | Standalone Particle Orb | `particle-orb` | 225 | [Usage](../components/particle-orb.md) |
+| `ParticleOrb-01` | Standalone Particle Orb | `particle-orb` | 225 | [Usage](../components/particle-orb.md) |
 | `Working-10` | Particle Ring | `working-particle-ring` | 226 | [Usage](../components/working-bar.md) |
 | `Working-11` | Round Metrics Footer | `working-round-metrics` | 802 | [Usage](../components/working-bar.md) |
-| `ActivityIndicator-02` | Standalone Particle Ring | `particle-ring` | 227 | [Usage](../components/particle-ring.md) |
-| `Context-03` | Advanced Context Window | `context-window-compaction` | 229 | [Usage](../components/context-window.md) |
-| `Context-01` | Context Percent | `context-percent-standard` | 230 | [Usage](../components/context-percent.md) |
+| `ParticleRing-01` | Standalone Particle Ring | `particle-ring` | 227 | [Usage](../components/particle-ring.md) |
+| `ContextMeter-03` | Advanced Context Window | `context-window-compaction` | 229 | [Usage](../components/context-window.md) |
+| `ContextMeter-01` | Context Percent | `context-percent-standard` | 230 | [Usage](../components/context-percent.md) |
 | `RadioCards-01` | Basic Radio Cards | `radio-cards-basic` | 231 | [Usage](../components/radio-cards.md) |
 | `RadioCards-02` | Icon Radio Cards | `radio-cards-icons` | 232 | [Usage](../components/radio-cards.md) |
 | `RadioCards-03` | Metadata Radio Cards | `radio-cards-meta` | 233 | [Usage](../components/radio-cards.md) |
 | `RadioCards-04` | List Radio Cards | `radio-cards-list` | 234 | [Usage](../components/radio-cards.md) |
 | `RadioCards-05` | Preview Radio Cards | `radio-cards-preview` | 235 | [Usage](../components/radio-cards.md) |
 | `RadioCards-06` | Unavailable Radio Cards | `radio-cards-disabled` | 236 | [Usage](../components/radio-cards.md) |
-| `AppearanceCards-01` | Appearance Cards | `appearance-cards` | 237 | [Usage](../components/appearance.md) |
+| `Appearance-01` | Appearance Cards | `appearance-cards` | 237 | [Usage](../components/appearance.md) |
 | `UsageMeter-01` | Basic Usage Meter | `usage-basic` | 238 | [Usage](../components/usage-meter.md) |
 | `UsageMeter-02` | Segmented Usage Meter | `usage-segmented` | 239 | [Usage](../components/usage-meter.md) |
 | `UsageMeter-03` | Compact Usage Meter | `usage-compact` | 240 | [Usage](../components/usage-meter.md) |
 | `UsageMeter-04` | Near-Limit Usage Meter | `usage-near-limit` | 241 | [Usage](../components/usage-meter.md) |
 | `UsageMeter-05` | Over-Limit Usage Meter | `usage-over-limit` | 242 | [Usage](../components/usage-meter.md) |
 | `UsageMeter-06` | Unknown Usage Meter | `usage-unknown` | 243 | [Usage](../components/usage-meter.md) |
-| `Context-02` | Context Usage Breakdown | `context-usage` | 244 | [Usage](../components/usage-meter.md) |
+| `ContextMeter-02` | Context Usage Breakdown | `context-usage` | 244 | [Usage](../components/usage-meter.md) |
 | `ExpandableCard-01` | Compact Information Card | `expandable-card-compact` | 245 | [Usage](../components/expandable-card.md) |
 | `ExpandableCard-02` | Descriptive Information Card | `expandable-card-description` | 246 | [Usage](../components/expandable-card.md) |
 | `ExpandableCard-03` | Updating Summary Card | `expandable-card-updates` | 247 | [Usage](../components/expandable-card.md) |
 | `ExpandableCard-04` | Independent Card Actions | `expandable-card-actions` | 248 | [Usage](../components/expandable-card.md) |
 | `ExpandableCard-05` | Morphing Information Card | `expandable-card-morph` | 249 | [Usage](../components/expandable-card.md) |
 | `Working-01` | Working State Definitions | `working-state-definitions` | 250 | [Usage](../components/working-state.md) |
-| `SessionStatus-01` | Session Status | `session-status-standard` | 251 | [Usage](../components/session-status.md) |
-| `Button-13` | Icon Copy Button | `button-copy-icon` | 252 | [Usage](../components/button.md) |
-| `Button-14` | Copy Button with Text | `button-copy-text` | 253 | [Usage](../components/button.md) |
-| `Button-15` | Expanding Icon Button | `button-expand` | 254 | [Usage](../components/button.md) |
+| `Session-01` | Session Status | `session-status-standard` | 251 | [Usage](../components/session-status.md) |
+| `Button-10` | Icon Copy Button | `button-copy-icon` | 252 | [Usage](../components/button.md) |
+| `Button-11` | Copy Button with Text | `button-copy-text` | 253 | [Usage](../components/button.md) |
+| `Button-12` | Expanding Icon Button | `button-expand` | 254 | [Usage](../components/button.md) |
 | `Slider-07` | Elastic Segmented Slider | `slider-elastic` | 255 | [Usage](../components/slider.md) |
 | `Slider-08` | Slim Elastic Segmented Slider | `slider-elastic-slim` | 256 | [Usage](../components/slider.md) |
 | `Segmented-01` | Text Segmented | `segmented-basic` | 257 | [Usage](../components/segmented.md) |
@@ -182,12 +188,12 @@ All 556 active component forms use named families.
 | `Segmented-05` | Segmented Sizes | `segmented-sizes` | 261 | [Usage](../components/segmented.md) |
 | `Segmented-06` | Round Segmented | `segmented-round` | 262 | [Usage](../components/segmented.md) |
 | `Segmented-07` | Vertical Segmented | `segmented-vertical` | 263 | [Usage](../components/segmented.md) |
-| `Resizable-01` | Horizontal Split | `resizable-horizontal` | 264 | [Usage](../components/split.md) |
-| `Resizable-02` | Vertical Split | `resizable-vertical` | 265 | [Usage](../components/split.md) |
-| `Resizable-03` | Proportional Split | `resizable-percent` | 266 | [Usage](../components/split.md) |
-| `Resizable-04` | Three Pane Split | `resizable-three` | 267 | [Usage](../components/split.md) |
-| `Resizable-05` | Nested Split | `resizable-nested` | 268 | [Usage](../components/split.md) |
-| `Resizable-06` | Retained Collapsible Split | `resizable-restore` | 269 | [Usage](../components/split.md) |
+| `Split-01` | Horizontal Split | `resizable-horizontal` | 264 | [Usage](../components/split.md) |
+| `Split-02` | Vertical Split | `resizable-vertical` | 265 | [Usage](../components/split.md) |
+| `Split-03` | Proportional Split | `resizable-percent` | 266 | [Usage](../components/split.md) |
+| `Split-04` | Three Pane Split | `resizable-three` | 267 | [Usage](../components/split.md) |
+| `Split-05` | Nested Split | `resizable-nested` | 268 | [Usage](../components/split.md) |
+| `Split-06` | Retained Collapsible Split | `resizable-restore` | 269 | [Usage](../components/split.md) |
 | `ShellLayout-01` | Windows Shell Layout | `shell-layout` | 270 | [Usage](../components/shell-layout.md) |
 | `Calendar-01` | Single Day Calendar | `calendar-single` | 271 | [Usage](../components/calendar.md) |
 | `Calendar-02` | Multiple Dates Calendar | `calendar-multiple` | 272 | [Usage](../components/calendar.md) |
@@ -286,10 +292,10 @@ All 556 active component forms use named families.
 | `MarkdownReader-10` | Markdown Preview and Source | `markdown-reader-source` | 365 | [Usage](../components/markdown-reader.md) |
 | `MarkdownReader-11` | Markdown Media and Fallbacks | `markdown-reader-fallbacks` | 366 | [Usage](../components/markdown-reader.md) |
 | `MarkdownReader-12` | Long Markdown Document | `markdown-reader-document` | 367 | [Usage](../components/markdown-reader.md) |
-| `MarkdownStream-01` | Streaming Markdown Reply | `markdown-stream-reply` | 368 | [Usage](../components/markdown-reader.md) |
-| `MarkdownStream-02` | Incomplete Markdown Syntax | `markdown-stream-incomplete` | 369 | [Usage](../components/markdown-reader.md) |
-| `MarkdownStream-03` | Selection During Markdown Stream | `markdown-stream-selection` | 370 | [Usage](../components/markdown-reader.md) |
-| `MarkdownStream-04` | Markdown Messages and Following | `markdown-stream-messages` | 371 | [Usage](../components/markdown-reader.md) |
+| `MarkdownReader-15` | Streaming Markdown Reply | `markdown-stream-reply` | 368 | [Usage](../components/markdown-reader.md) |
+| `MarkdownReader-16` | Incomplete Markdown Syntax | `markdown-stream-incomplete` | 369 | [Usage](../components/markdown-reader.md) |
+| `MarkdownReader-17` | Selection During Markdown Stream | `markdown-stream-selection` | 370 | [Usage](../components/markdown-reader.md) |
+| `MarkdownReader-18` | Markdown Messages and Following | `markdown-stream-messages` | 371 | [Usage](../components/markdown-reader.md) |
 | `Gauge-01` | Full Ring Gauge | `gauge-basic` | 372 | [Usage](../components/gauge.md) |
 | `Gauge-02` | Threshold Gauge | `gauge-threshold` | 373 | [Usage](../components/gauge.md) |
 | `Gauge-03` | Custom Range Gauge | `gauge-range` | 374 | [Usage](../components/gauge.md) |
@@ -327,9 +333,9 @@ All 556 active component forms use named families.
 | `Skeleton-06` | Table Skeleton | `skeleton-table` | 407 | [Usage](../components/skeleton.md) |
 | `Skeleton-07` | Article Skeleton | `skeleton-article` | 408 | [Usage](../components/skeleton.md) |
 | `Skeleton-08` | Skeleton Content Replacement | `skeleton-replacement` | 409 | [Usage](../components/skeleton.md) |
-| `Button-16` | Undo Icon Button | `button-undo-icon` | 410 | [Usage](../components/button.md) |
-| `Button-17` | Undo Button with Text | `button-undo-text` | 411 | [Usage](../components/button.md) |
-| `ReversibleAction-01` | Undo Archive Row | `button-undo-row` | 412 | [Usage](../components/button.md) |
+| `UndoButton-01` | Undo Icon Button | `button-undo-icon` | 410 | [Usage](../components/button.md) |
+| `UndoButton-02` | Undo Button with Text | `button-undo-text` | 411 | [Usage](../components/button.md) |
+| `UndoButton-03` | Undo Archive Row | `button-undo-row` | 412 | [Usage](../components/button.md) |
 | `Spoiler-01` | Grain Spoiler Text | `spoiler-grain` | 413 | [Usage](../components/spoiler.md) |
 | `Spoiler-02` | Frosted Blur Spoiler Text | `spoiler-veil` | 414 | [Usage](../components/spoiler.md) |
 | `Dialog-01` | Basic Dialog | `dialog-basic` | 415 | [Usage](../components/dialog.md) |
@@ -340,37 +346,37 @@ All 556 active component forms use named families.
 | `Dialog-06` | Nested Dialog | `dialog-nested` | 420 | [Usage](../components/dialog.md) |
 | `Sidebar-07` | Connected Sidebar | `sidebar-collapsible` | 421 | [Usage](../components/sidebar.md) |
 | `Sidebar-08` | Arrowless Connected Sidebar | `sidebar-arrowless` | 422 | [Usage](../components/sidebar.md) |
-| `ProjectNavigation-01` | Project & Session Navigation | `project-session-navigation` | 423 | [Usage](../components/project-navigation.md) |
+| `Sidebar-10` | Project & Session Navigation | `project-session-navigation` | 423 | [Usage](../components/project-navigation.md) |
 | `Select-11` | Tree Select | `select-tree` | 424 | [Usage](../components/picker.md) |
 | `Select-12` | Tree Multiple Select | `select-tree-multiple` | 425 | [Usage](../components/picker.md) |
 | `Select-13` | Cascade Tree Select | `select-tree-cascade` | 426 | [Usage](../components/picker.md) |
 | `Sidebar-09` | Connected Icon Sidebar | `sidebar-icon-tree` | 429 | [Usage](../components/sidebar.md) |
-| `TextAnnotation-01` | Selection Text Annotation | `text-annotation-selection` | 430 | [Usage](../components/text-annotation.md) |
-| `TextAnnotation-02` | Embedded Text Annotation | `text-annotation-embedded` | 431 | [Usage](../components/text-annotation.md) |
-| `TextAnnotation-03` | Collected Text Annotations | `text-annotation-review` | 432 | [Usage](../components/text-annotation.md) |
-| `TextAnnotation-04` | Rich Text Annotations | `text-annotation-rich` | 433 | [Usage](../components/text-annotation.md) |
-| `TextAnnotation-05` | Overlapping Text Annotations | `text-annotation-overlap` | 434 | [Usage](../components/text-annotation.md) |
-| `TextAnnotation-06` | Version-Bound Text Annotations | `text-annotation-version` | 435 | [Usage](../components/text-annotation.md) |
+| `Annotation-01` | Selection Text Annotation | `text-annotation-selection` | 430 | [Usage](../components/text-annotation.md) |
+| `Annotation-02` | Embedded Text Annotation | `text-annotation-embedded` | 431 | [Usage](../components/text-annotation.md) |
+| `Annotation-03` | Collected Text Annotations | `text-annotation-review` | 432 | [Usage](../components/text-annotation.md) |
+| `Annotation-04` | Rich Text Annotations | `text-annotation-rich` | 433 | [Usage](../components/text-annotation.md) |
+| `Annotation-05` | Overlapping Text Annotations | `text-annotation-overlap` | 434 | [Usage](../components/text-annotation.md) |
+| `Annotation-06` | Version-Bound Text Annotations | `text-annotation-version` | 435 | [Usage](../components/text-annotation.md) |
 | `TextDiff-01` | Word Text Diff | `text-diff-words` | 436 | [Usage](../components/text-diff.md) |
 | `TextDiff-02` | Grapheme Text Diff | `text-diff-characters` | 437 | [Usage](../components/text-diff.md) |
 | `TextDiff-03` | Paragraph Text Diff | `text-diff-paragraphs` | 438 | [Usage](../components/text-diff.md) |
 | `TextDiff-04` | Whitespace Text Diff | `text-diff-whitespace` | 439 | [Usage](../components/text-diff.md) |
 | `TextDiff-05` | Equal and Empty Text | `text-diff-empty` | 440 | [Usage](../components/text-diff.md) |
 | `TextDiff-06` | Bounded Large Text Diff | `text-diff-large` | 441 | [Usage](../components/text-diff.md) |
-| `AIInlineEdit-01` | Selection AI Inline Edit | `inline-edit-selection` | 442 | [Usage](../components/inline-edit.md) |
-| `AIInlineEdit-02` | Embedded AI Inline Edit | `inline-edit-embedded` | 443 | [Usage](../components/inline-edit.md) |
-| `AIInlineEdit-03` | Streaming AI Inline Edit | `inline-edit-stream` | 444 | [Usage](../components/inline-edit.md) |
-| `AIInlineEdit-04` | Review AI Inline Edit | `inline-edit-review` | 445 | [Usage](../components/inline-edit.md) |
-| `AIInlineEdit-05` | Inline Edit Recovery | `inline-edit-error` | 446 | [Usage](../components/inline-edit.md) |
-| `AIInlineEdit-06` | AI Inline Edit Deletion | `inline-edit-deletion` | 447 | [Usage](../components/inline-edit.md) |
+| `InlineEdit-01` | Selection AI Inline Edit | `inline-edit-selection` | 442 | [Usage](../components/inline-edit.md) |
+| `InlineEdit-02` | Embedded AI Inline Edit | `inline-edit-embedded` | 443 | [Usage](../components/inline-edit.md) |
+| `InlineEdit-03` | Streaming AI Inline Edit | `inline-edit-stream` | 444 | [Usage](../components/inline-edit.md) |
+| `InlineEdit-04` | Review AI Inline Edit | `inline-edit-review` | 445 | [Usage](../components/inline-edit.md) |
+| `InlineEdit-05` | Inline Edit Recovery | `inline-edit-error` | 446 | [Usage](../components/inline-edit.md) |
+| `InlineEdit-06` | AI Inline Edit Deletion | `inline-edit-deletion` | 447 | [Usage](../components/inline-edit.md) |
 | `Recorder-01` | Expanding Voice Recorder | `recorder-expanding` | 448 | [Usage](../components/recorder.md) |
 | `Recorder-02` | Sliding Voice Recorder | `recorder-sliding` | 449 | [Usage](../components/recorder.md) |
 | `CommandPalette-01` | Command Palette | `command-palette` | 450 | [Usage](../components/command-palette.md) |
 | `SearchResults-01` | Search Results | `search-results` | 451 | [Usage](../components/search-results.md) |
 | `Tabs-03` | Draggable Tabs | `tabs-draggable` | 452 | [Usage](../components/tabs.md) |
 | `ColorPicker-01` | Color Picker | `color-picker` | 453 | [Usage](../components/color-picker.md) |
-| `FileDropzone-01` | Upload File Dropzone | `file-dropzone-upload` | 454 | [Usage](../components/file-dropzone.md) |
-| `FileDropzone-02` | Collapsing File Dropzone | `file-dropzone-folding` | 455 | [Usage](../components/file-dropzone.md) |
+| `Dropzone-01` | Upload File Dropzone | `file-dropzone-upload` | 454 | [Usage](../components/file-dropzone.md) |
+| `Dropzone-02` | Collapsing File Dropzone | `file-dropzone-folding` | 455 | [Usage](../components/file-dropzone.md) |
 | `DateReel-01` | Schedule Date Reel | `date-reel-schedule` | 456 | [Usage](../components/date-reel.md) |
 | `DateReel-02` | Calendar Date-Time Reel | `date-reel-calendar` | 457 | [Usage](../components/date-reel.md) |
 | `DateReel-03` | Date-Time Wheel Picker | `date-reel-picker` | 458 | [Usage](../components/date-reel.md) |
@@ -386,7 +392,7 @@ All 556 active component forms use named families.
 | `List-01` | Compact Information List | `information-list` | 500 | [Usage](../components/list.md) |
 | `List-02` | Information List Actions | `information-list-actions` | 501 | [Usage](../components/list.md) |
 | `List-03` | Expandable Information List | `information-list-window` | 502 | [Usage](../components/list.md) |
-| `Timeline-01` | Compact Timeline | `information-timeline` | 503 | [Usage](../components/list.md) |
+| `List-04` | Compact Timeline | `information-timeline` | 503 | [Usage](../components/list.md) |
 | `ExpandableCard-06` | Flat Information Section | `expandable-card-flat` | 520 | [Usage](../components/expandable-card.md) |
 | `ExpandableCard-07` | Stacked Information Sections | `expandable-card-flat-stack` | 521 | [Usage](../components/expandable-card.md) |
 | `Descriptions-08` | Compact Icon Descriptions | `descriptions-icons` | 540 | [Usage](../components/descriptions.md) |
@@ -399,21 +405,21 @@ All 556 active component forms use named families.
 | `DiffStats-03` | Compact Change Statistics | `inline-stats-compact` | 562 | [Usage](../components/diff-statistics.md) |
 | `RelativeTime-01` | Relative Event Time | `inline-relative-time` | 563 | [Usage](../components/relative-time.md) |
 | `RelativeTime-02` | Relative Time Boundaries | `inline-relative-boundaries` | 564 | [Usage](../components/relative-time.md) |
-| `ThreadInfo-01` | Thread Info | `thread-info` | 580 | [Usage](../components/thread-info.md) |
+| `ThreadPanel-01` | Thread Info | `thread-info` | 580 | [Usage](../components/thread-info.md) |
 | `Sparkline-01` | Metric Sparkline | `sparkline-metric` | 581 | [Usage](../components/sparkline.md) |
 | `Sparkline-02` | Inline Row Sparkline | `sparkline-inline` | 582 | [Usage](../components/sparkline.md) |
 | `Sparkline-03` | Bar Sparkline | `sparkline-bar` | 583 | [Usage](../components/sparkline.md) |
 | `EditableText-01` | Editable Names | `editable-text-name` | 590 | [Usage](../components/editable-text.md) |
 | `EditableText-02` | Editable Description | `editable-text-description` | 591 | [Usage](../components/editable-text.md) |
-| `ReorderableList-01` | Priority Reorderable List | `reorderable-list-priority` | 600 | [Usage](../components/reorderable-list.md) |
-| `ReorderableList-02` | Actionable Reorderable List | `reorderable-list-actions` | 601 | [Usage](../components/reorderable-list.md) |
+| `ReorderList-01` | Priority Reorderable List | `reorderable-list-priority` | 600 | [Usage](../components/reorderable-list.md) |
+| `ReorderList-02` | Actionable Reorderable List | `reorderable-list-actions` | 601 | [Usage](../components/reorderable-list.md) |
 | `ShortcutKeys-01` | Shortcut Keycaps | `shortcut-keys` | 602 | [Usage](../components/shortcut-recorder.md) |
 | `ShortcutRecorder-01` | Shortcut Recorder | `shortcut-recorder` | 603 | [Usage](../components/shortcut-recorder.md) |
 | `ShortcutRecorder-02` | Scoped Shortcut Rows | `shortcut-recorder-conflict` | 604 | [Usage](../components/shortcut-recorder.md) |
 | `Keybindings-01` | Keybindings Settings | `keybindings-settings` | 605 | [Usage](../components/keybindings-settings.md) |
-| `ReorderableList-03` | Compact Reorderable List | `reorderable-list-compact` | 606 | [Usage](../components/reorderable-list.md) |
-| `ReorderableList-04` | Grouped Reorderable List | `reorderable-list-groups` | 607 | [Usage](../components/reorderable-list.md) |
-| `ReorderableList-05` | Visibility Groups | `reorderable-list-visibility` | 608 | [Usage](../components/reorderable-list.md) |
+| `ReorderList-03` | Compact Reorderable List | `reorderable-list-compact` | 606 | [Usage](../components/reorderable-list.md) |
+| `ReorderList-04` | Grouped Reorderable List | `reorderable-list-groups` | 607 | [Usage](../components/reorderable-list.md) |
+| `ReorderList-05` | Visibility Groups | `reorderable-list-visibility` | 608 | [Usage](../components/reorderable-list.md) |
 | `Filter-01` | Condition Filter | `condition-filter` | 610 | [Usage](../components/filter.md) |
 | `Filter-02` | Sidebar Condition Filter | `condition-filter-sidebar` | 611 | [Usage](../components/filter.md) |
 | `Filter-03` | Cascading Condition Filter | `condition-filter-cascading` | 612 | [Usage](../components/filter.md) |
@@ -442,7 +448,7 @@ All 556 active component forms use named families.
 | `CheckboxCards-01` | Icon Checkbox Cards | `checkbox-cards-icons` | 704 | [Usage](../components/checkbox-cards.md) |
 | `CheckboxCards-02` | Metadata Checkbox Cards | `checkbox-cards-meta` | 705 | [Usage](../components/checkbox-cards.md) |
 | `CheckboxCards-03` | List Checkbox Cards | `checkbox-cards-list` | 706 | [Usage](../components/checkbox-cards.md) |
-| `SelectionToolbar-01` | Selection Toolbar | `selection-toolbar` | 707 | [Usage](../components/selection-toolbar.md) |
+| `SelectionBar-01` | Selection Toolbar | `selection-toolbar` | 707 | [Usage](../components/selection-toolbar.md) |
 | `NotificationCenter-01` | Notification Center | `notification-center` | 708 | [Usage](../components/notification-center.md) |
 | `ImageViewer-01` | Standard Image Zoom | `image-viewer-standard` | 709 | [Usage](../components/image-viewer.md) |
 | `ImageViewer-02` | Image Pan Bounds | `image-viewer-bounds` | 710 | [Usage](../components/image-viewer.md) |
@@ -454,25 +460,25 @@ All 556 active component forms use named families.
 | `Divider-04` | Divider with Controls | `divider-content` | 725 | [Usage](../components/divider.md) |
 | `Divider-05` | Event Divider | `divider-notice` | 726 | [Usage](../components/divider.md) |
 | `Divider-06` | Inset Action Divider | `divider-inset-action` | 727 | [Usage](../components/divider.md) |
-| `TodoList-01` | AI Checklist Popover | `ai-todo-popover` | 730 | [Usage](../components/todo.md) |
+| `Todo-01` | AI Checklist Popover | `ai-todo-popover` | 730 | [Usage](../components/todo.md) |
 | `Spinner-01` | Arc Glow Spinner | `spinner-arc` | 731 | [Usage](../components/spinner.md) |
 | `Menu-11` | Descriptive Action Menu | `menu-descriptive` | 732 | [Usage](../components/menu.md) |
 | `Menu-09` | Workspace Identity Menu | `menu-team` | 733 | [Usage](../components/menu.md) |
 | `Menu-10` | Account Switcher Menu | `menu-account` | 734 | [Usage](../components/menu.md) |
 | `SendButton-01` | Send and Stop Button | `send-button-standard` | 735 | [Usage](../components/send-button.md) |
-| `MessageNavigation-01` | Wave Message Rail | `message-turn-rail` | 736 | [Usage](../components/message-navigation.md) |
-| `MessageNavigation-02` | Message and Chapter Rail | `message-chapter-rail` | 737 | [Usage](../components/message-navigation.md) |
+| `MessageNav-01` | Wave Message Rail | `message-turn-rail` | 736 | [Usage](../components/message-navigation.md) |
+| `MessageNav-02` | Message and Chapter Rail | `message-chapter-rail` | 737 | [Usage](../components/message-navigation.md) |
 | `ProgressRing-01` | Segmented Progress Ring | `progress-ring` | 738 | [Usage](../components/progress-ring.md) |
 | `PageTransition-01` | Page Transition | `page-transition` | 739 | [Usage](../components/page-transition.md) |
 | `ExpandableCard-08` | Summary Strip Card | `expandable-card-summary-strip` | 740 | [Usage](../components/expandable-card.md) |
-| `Button-18` | Pixel Field Button | `button-pixel` | 741 | [Usage](../components/button.md) |
+| `PixelButton-01` | Pixel Field Button | `button-pixel` | 741 | [Usage](../components/button.md) |
 | `EnvEditor-01` | Environment Editor | `env-editor` | 742 | [Usage](../components/env-editor.md) |
 | `Composer-01` | Composer Shell | `composer-shell` | 743 | [Usage](../components/composer.md) |
 | `Composer-02` | Completion and Mentions | `composer-completion` | 744 | [Usage](../components/composer.md) |
 | `Composer-03` | Attachments and Pasted Cards | `composer-attachments` | 745 | [Usage](../components/composer.md) |
 | `Composer-04` | Toolbar & Model Selector | `composer-toolbar` | 746 | [Usage](../components/composer.md) |
-| `ModelSelector-01` | Session Model Selector | `model-selector-session` | 747 | [Usage](../components/model-selector.md) |
-| `ModelSelector-03` | Codex Ultra Reasoning Bar | `model-selector-codex-ultra` | 748 | [Usage](../components/model-selector.md) |
+| `ModelPicker-01` | Session Model Selector | `model-selector-session` | 747 | [Usage](../components/model-selector.md) |
+| `ModelPicker-03` | Codex Ultra Reasoning Bar | `model-selector-codex-ultra` | 748 | [Usage](../components/model-selector.md) |
 | `Composer-08` | AI Composer Settings | `composer-settings` | 749 | [Usage](../components/composer.md) |
 | `ToolCall-02` | Tool Card Overview | `tool-call` | 750 | [Usage](../components/tool-call.md) |
 | `ToolCall-01` | Tool Card States | `tool-call-states` | 751 | [Usage](../components/tool-call.md) |
@@ -504,25 +510,25 @@ All 556 active component forms use named families.
 | `QuotaPool-03` | Quota Pool Rail & Popover | `quota-pool-rail` | 780 | [Usage](../components/quota-pool.md) |
 | `QuotaPool-04` | Workbench Quota Settings | `quota-pool-workbench` | 781 | [Usage](../components/quota-pool.md) |
 | `Recorder-03` | In-Place Voice Recorder | `recorder-inplace` | 782 | [Usage](../components/recorder.md) |
-| `ModelSelector-02` | Basic Reasoning Bar | `model-selector-basic-reasoning` | 783 | [Usage](../components/model-selector.md) |
+| `ModelPicker-02` | Basic Reasoning Bar | `model-selector-basic-reasoning` | 783 | [Usage](../components/model-selector.md) |
 | `Table-03` | Value Bar Ranking Table | `table-value-bars` | 784 | [Usage](../components/table.md#value-bar-ranking) |
-| `TextMotion-01` | Text Motion | `text-motion` | 785 | [Usage](../components/text-motion.md) |
+| `Motion-01` | Text Motion | `text-motion` | 785 | [Usage](../components/text-motion.md) |
 | `PathPicker-01` | Path Browser and Dialog | `path-picker-dialog` | 786 | [Usage](../components/path-picker.md) |
 | `PathPicker-02` | Inline Path Input | `path-picker-input` | 787 | [Usage](../components/path-picker.md) |
 | `HelpTip-01` | Markdown Help Bubble | `help-tip-basic` | 788 | [Usage](../components/help-tip.md) |
 | `HelpTip-02` | Grouped Shortcut Bubble | `help-tip-shortcuts` | 789 | [Usage](../components/help-tip.md) |
 | `HelpTip-03` | Custom Legend Bubble | `help-tip-sections` | 790 | [Usage](../components/help-tip.md) |
 | `Tag-07` | Animated Transfer Tags | `tag-animated` | 791 | [Usage](../components/tag.md#dual-zone-animated-transfer-tags) |
-| `Button-19` | Slide to Confirm Button | `button-slide-confirm` | 792 | [Usage](../components/button.md#slide-to-confirm) |
-| `SessionStatus-02` | Session Runtime and Badges | `session-runtime-badges` | 793 | [Usage](../components/session-status.md#runtime-kinds-and-navigation-badges) |
-| `ProjectNavigation-02` | Navigation Row Elements | `project-navigation-row-elements` | 794 | [Usage](../components/project-navigation.md#navigation-row-elements) |
-| `ProjectNavigation-03` | Navigation Hover Cards | `project-navigation-hover-cards` | 795 | [Usage](../components/project-navigation.md#session-and-worktree-hover-cards) |
-| `ProjectNavigation-04` | Worktree & Session Tree | `project-navigation-workbench` | 796 | [Usage](../components/project-navigation.md#worktree-and-session-tree) |
-| `ProjectNavigation-05` | Navigation & List Settings | `project-navigation-settings` | 798 | [Usage](../components/project-navigation.md#navigation-and-list-settings) |
+| `SlideConfirm-01` | Slide to Confirm Button | `button-slide-confirm` | 792 | [Usage](../components/button.md#slide-to-confirm) |
+| `Session-02` | Session Runtime and Badges | `session-runtime-badges` | 793 | [Usage](../components/session-status.md#runtime-kinds-and-navigation-badges) |
+| `Session-03` | Navigation Row Elements | `project-navigation-row-elements` | 794 | [Usage](../components/project-navigation.md#navigation-row-elements) |
+| `Sidebar-11` | Navigation Hover Cards | `project-navigation-hover-cards` | 795 | [Usage](../components/project-navigation.md#session-and-worktree-hover-cards) |
+| `WorkspaceTree-01` | Worktree & Session Tree | `project-navigation-workbench` | 796 | [Usage](../components/project-navigation.md#worktree-and-session-tree) |
+| `WorkspaceTree-02` | Navigation & List Settings | `project-navigation-settings` | 798 | [Usage](../components/project-navigation.md#navigation-and-list-settings) |
 | `Menu-12` | View & Filter Menu | `menu-control` | 799 | [Usage](../components/menu.md#view-and-filter-control-menu) |
 | `ScrollProgress-01` | Scroll Progress | `scroll-progress` | 803 | [Usage](../components/scroll-progress.md) |
-| `Input-10` | Floating Label Input | `input-float` | 804 | [Usage](../components/input.md#floating-label-input) |
-| `MorphIcon-01` | Morphing Icons | `morph-icon` | 805 | [Usage](../components/morph-icon.md) |
+| `FloatInput-01` | Floating Label Input | `input-float` | 804 | [Usage](../components/input.md#floating-label-input) |
+| `Icons-01` | Morphing Icons | `morph-icon` | 805 | [Usage](../components/morph-icon.md) |
 | `StatusBar-01` | Service Status Bar | `status-bar` | 806 | [Usage](../components/status-bar.md) |
 | `MachineView-01` | Machine Status View | `machine-view` | 807 | [Usage](../components/machine-view.md) |
 | `Compare-01` | Comparison Slider | `compare-slider` | 808 | [Usage](../components/compare.md) |
@@ -536,21 +542,21 @@ All 556 active component forms use named families.
 | `BarChart-09` | Horizontal Segmented Bar Chart | `bar-segmented-horizontal` | 816 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
 | `Tabs-04` | Plucked Underline Tabs | `tabs-plucked` | 817 | [Usage](../components/tabs.md) |
 | `TurnChanges-01` | File Change Summary | `turn-changes-card` | 818 | [Usage](../components/turn-changes.md) |
-| `Settings-03` | Appearance & Display Settings | `settings-appearance` | 819 | [Usage](../components/appearance.md) |
+| `Appearance-02` | Appearance & Display Settings | `settings-appearance` | 819 | [Usage](../components/appearance.md) |
 | `ShellLayout-02` | Mac Shell Layout | `shell-layout-mac` | 820 | [Usage](../components/shell-layout.md) |
 | `ShellLayout-03` | Web Shell Layout | `shell-layout-web` | 821 | [Usage](../components/shell-layout.md) |
 | `Backdrop-01` | Hexagon Backdrop | `hexagon-backdrop` | 822 | [Usage](../components/backdrop.md) |
-| `ThreadInfo-02` | Git Panel | `thread-info-git` | 823 | [Usage](../components/thread-info.md) |
-| `ThreadInfo-03` | Changes Panel | `thread-info-changes` | 824 | [Usage](../components/changes-panel.md) |
-| `ThreadInfo-04` | Artifacts Panel | `thread-info-artifacts` | 825 | [Usage](../components/thread-info.md) |
+| `ThreadPanel-02` | Git Panel | `thread-info-git` | 823 | [Usage](../components/thread-info.md) |
+| `ChangesPanel-01` | Changes Panel | `thread-info-changes` | 824 | [Usage](../components/changes-panel.md) |
+| `ThreadPanel-03` | Artifacts Panel | `thread-info-artifacts` | 825 | [Usage](../components/thread-info.md) |
 | `MarkdownEditor-01` | Rich Markdown Editor | `markdown-editor-rich` | 826 | [Usage](../components/markdown-editor.md) |
 | `MarkdownEditor-02` | Frameless Embedded Editor | `markdown-editor-frameless` | 827 | [Usage](../components/markdown-editor.md) |
-| `ThreadInfo-05` | Files Panel | `thread-info-files` | 828 | [Usage](../components/file-panel.md) |
-| `ThreadInfo-06` | Collaboration Panel | `thread-info-collaboration` | 829 | [Usage](../components/thread-info.md) |
+| `FilePanel-01` | Files Panel | `thread-info-files` | 828 | [Usage](../components/file-panel.md) |
+| `ThreadPanel-04` | Collaboration Panel | `thread-info-collaboration` | 829 | [Usage](../components/thread-info.md) |
 | `Segmented-08` | Integrated Menu Segmented | `segmented-menu` | 830 | [Usage](../components/segmented.md) |
-| `Input-11` | Auto Value Input | `input-autovalue` | 831 | [Usage](../components/input.md) |
-| `ReorderableGrid-01` | Reorderable Grid | `reorderable-grid` | 832 | [Usage](../components/reorderable-list.md) |
-| `ReorderableList-06` | Header Drag List | `reorderable-list-header` | 833 | [Usage](../components/reorderable-list.md) |
+| `NumberInput-02` | Auto Value Input | `input-autovalue` | 831 | [Usage](../components/input.md) |
+| `ReorderList-07` | Reorderable Grid | `reorderable-grid` | 832 | [Usage](../components/reorderable-list.md) |
+| `ReorderList-06` | Header Drag List | `reorderable-list-header` | 833 | [Usage](../components/reorderable-list.md) |
 | `Table-04` | Inline Row Details | `table-details` | 834 | [Usage](../components/table.md) |
 | `CapacityBar-03` | Actual and Projected Values | `capacity-projection` | 835 | [Usage](../components/usage-meter.md) |
 | `ReadingRow-05` | Reading with Reset Time | `reading-reset` | 836 | [Usage](../components/usage-meter.md) |

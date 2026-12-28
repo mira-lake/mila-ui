@@ -43,7 +43,7 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 			effort: func(s *State) string { return s.Composers.ConversationForm.toolbar.Effort },
 		},
 		{
-			name: "ModelSelector-01-Codex", code: "ModelSelector-01", height: 1200,
+			name: "ModelPicker-01-Codex", code: "ModelPicker-01", height: 1200,
 			label: "Reasoning effort", inset: 16, wantMax: 5,
 			dragStops: []struct {
 				idx  float64
@@ -52,7 +52,7 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 			effort: func(s *State) string { return s.ModelSelectors.SessionForm.Effort },
 		},
 		{
-			name: "ModelSelector-01-Basic", code: "ModelSelector-01", height: 1200,
+			name: "ModelPicker-01-Basic", code: "ModelPicker-01", height: 1200,
 			switchProvider: "Claude", switchModel: "Claude Opus 5.5",
 			label: "Reasoning effort", inset: 10, wantMax: 5,
 			dragStops: []struct {
@@ -62,7 +62,7 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 			effort: func(s *State) string { return s.ModelSelectors.SessionForm.Effort },
 		},
 		{
-			name: "ModelSelector-02", code: "ModelSelector-02", height: 1200,
+			name: "ModelPicker-02", code: "ModelPicker-02", height: 1200,
 			label: "Basic Reasoning Bar", inset: 10, wantMax: 3,
 			dragStops: []struct {
 				idx  float64
@@ -71,7 +71,7 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 			effort: func(s *State) string { return s.ModelSelectors.BasicForm.Effort.Peek() },
 		},
 		{
-			name: "ModelSelector-03", code: "ModelSelector-03", height: 1200,
+			name: "ModelPicker-03", code: "ModelPicker-03", height: 1200,
 			label: "Codex Ultra Reasoning Bar", inset: 16, wantMax: 5,
 			dragStops: []struct {
 				idx  float64

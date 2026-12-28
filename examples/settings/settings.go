@@ -34,7 +34,7 @@ func NewModel() *Model {
 
 // Settings03 demonstrates the full appearance settings panel wired to window theme, zoom, motion, and tint preview.
 //
-//mila:example Settings-03
+//mila:example Appearance-02
 func Settings03(model *Model) {
 	// Set up the window once. Retain model.State, model.Value, and model.LiveTheme on the window model.
 	c := ui.Current()

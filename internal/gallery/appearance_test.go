@@ -123,11 +123,11 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 					t.Fatal("Tab did not leave the appearance group")
 				}
 
-				entry, _ := LookupCatalogCode("AppearanceCards-01")
+				entry, _ := LookupCatalogCode("Appearance-01")
 				s.browserNavigate(entry.Index, "~")
 				tt.Frame()
 				assertMode(2)
-				// Tab to the selected Pure Black OLED mode card inside AppearanceCards-01.
+				// Tab to the selected Pure Black OLED mode card inside Appearance-01.
 				oledCardLabel := "纯黑 OLED"
 				if locale == "en" {
 					oledCardLabel = "Pure Black OLED"
@@ -379,7 +379,7 @@ func TestAppearanceSettingsSingleNotificationOnTooltipDelayAndReset(t *testing.T
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Settings-03")
+	s.RestoreBrowserLocation("#components/Appearance-02")
 	tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 

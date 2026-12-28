@@ -17,12 +17,12 @@ import (
 
 | Locator | Layout | Native owner |
 | --- | --- | --- |
-| Resizable-01 | Left/right | ui.Split |
-| Resizable-02 | Above/below | ui.SplitVertical |
-| Resizable-03 | Proportional | ui.SplitPercent |
-| Resizable-04 | Three horizontal regions | Two nested ui.Split controls |
-| Resizable-05 | Horizontal with vertical inner regions | ui.Split + ui.SplitVertical |
-| Resizable-06 | Close, expand and restore | split.Layout, retained panes |
+| Split-01 | Left/right | ui.Split |
+| Split-02 | Above/below | ui.SplitVertical |
+| Split-03 | Proportional | ui.SplitPercent |
+| Split-04 | Three horizontal regions | Two nested ui.Split controls |
+| Split-05 | Horizontal with vertical inner regions | ui.Split + ui.SplitVertical |
+| Split-06 | Close, expand and restore | split.Layout, retained panes |
 
 ```go
 // Choose one split for a bounded region.

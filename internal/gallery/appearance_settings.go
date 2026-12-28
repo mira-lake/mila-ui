@@ -131,7 +131,7 @@ func appearanceSettingsCatalogEntry() CatalogEntry {
 					Title:   galleryText(s.locale, "appearancePageTitle"),
 					Preview: s.renderAppearanceSettingsPage,
 				}},
-				Code: compiledExample("Settings-03"),
+				Code: compiledExample("Appearance-02"),
 			}
 		},
 		customRender: func(s *State, size demoSize) {

@@ -22,7 +22,7 @@ func TestAIInlineEditExamplesSmoke(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	sel := firstLineSelection()
 
-	t.Run("AIInlineEdit-01", func(t *testing.T) {
+	t.Run("InlineEdit-01", func(t *testing.T) {
 		model := &inlineeditexamples.Model{Document: ui.NewSignal(sampleDocument)}
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -41,7 +41,7 @@ func TestAIInlineEditExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("AIInlineEdit-02", func(t *testing.T) {
+	t.Run("InlineEdit-02", func(t *testing.T) {
 		model := &inlineeditexamples.Model{Document: ui.NewSignal(sampleDocument)}
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -57,7 +57,7 @@ func TestAIInlineEditExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("AIInlineEdit-03", func(t *testing.T) {
+	t.Run("InlineEdit-03", func(t *testing.T) {
 		model := &inlineeditexamples.Model{Document: ui.NewSignal(sampleDocument)}
 		requests, cancels := 0, 0
 		tt := ui.NewTester(func() {
@@ -84,7 +84,7 @@ func TestAIInlineEditExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("AIInlineEdit-04", func(t *testing.T) {
+	t.Run("InlineEdit-04", func(t *testing.T) {
 		model := &inlineeditexamples.Model{Document: ui.NewSignal(sampleDocument)}
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -110,7 +110,7 @@ func TestAIInlineEditExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("AIInlineEdit-05", func(t *testing.T) {
+	t.Run("InlineEdit-05", func(t *testing.T) {
 		model := &inlineeditexamples.Model{Document: ui.NewSignal(sampleDocument)}
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -129,7 +129,7 @@ func TestAIInlineEditExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("AIInlineEdit-06", func(t *testing.T) {
+	t.Run("InlineEdit-06", func(t *testing.T) {
 		model := &inlineeditexamples.Model{Document: ui.NewSignal(sampleDocument)}
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)

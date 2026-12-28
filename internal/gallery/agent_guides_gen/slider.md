@@ -36,6 +36,6 @@ Horizontal precision sliders (`Slider`, `RangeSlider`, `Input`) and segmented el
 
 ## Related & Next Hop
 
-- See [model-selector.md](model-selector.md) for `modelpicker.BasicSlider` in `ModelSelector-02`.
+- See [model-selector.md](model-selector.md) for `modelpicker.BasicSlider` in `ModelPicker-02`.
 
 - Forms and numeric validation patterns: [patterns-forms.md](../patterns-forms.md)

@@ -186,7 +186,7 @@ func TestDocumentLinkOpensFormSourceAtPreviewRevision(t *testing.T) {
 		{"second-version", "Menu-02", "examples/menu/menu.go", "zh-Hans"},
 		{"second-version", "Composer-01", "examples/composer/composer.go", "en"},
 		{"second-version", "Composer-02", "examples/composer/composer.go", "zh-Hans"},
-		{"", "ThreadInfo-01", "examples/threadinfo/threadinfo.go", "en"},
+		{"", "ThreadPanel-01", "examples/threadinfo/threadinfo.go", "en"},
 		{"", "ToolCall-01", "internal/gallery/tool_call_states.go", "en"},
 		{"", "Button-01", "examples/button/button.go", "zh-Hans"},
 	} {

@@ -12,7 +12,7 @@ import (
 )
 
 func TestFilePanelExamplesSmoke(t *testing.T) {
-	t.Run("ThreadInfo-05", func(t *testing.T) {
+	t.Run("FilePanel-01", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var state filepanelexamples.PanelState

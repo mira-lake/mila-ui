@@ -11,7 +11,7 @@ import (
 
 // FileDropzone01 demonstrates a multi-file upload dropzone with list placement below the target.
 //
-//mila:example FileDropzone-01
+//mila:example Dropzone-01
 func FileDropzone01(
 	attachments *dropzone.State,
 	openSystemFilePicker dropzone.PickerFunc,
@@ -33,7 +33,7 @@ func FileDropzone01(
 
 // FileDropzone02 demonstrates a folding inside-list dropzone paired with a companion text input.
 //
-//mila:example FileDropzone-02
+//mila:example Dropzone-02
 func FileDropzone02(
 	attachments *dropzone.State,
 	noteDraft *ui.Signal[string],

@@ -82,7 +82,7 @@ func TestActionButtonDirectoryAndDocumentAreIndependent(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	entry, _ := LookupCatalogCode("Button-15")
+	entry, _ := LookupCatalogCode("Button-12")
 	preview := ui.NewSignal(false)
 	tt := newGalleryTester(t, func() {
 		ui.Show(preview, func() {
@@ -155,7 +155,7 @@ func TestCopyIconButtonTooltipClearsSampleText(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly, s.Dark = true, dark
-			s.RestoreBrowserLocation("#components/Button-13")
+			s.RestoreBrowserLocation("#components/Button-10")
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale("en")
 			sampleText := galleryText("en", "actionSample")

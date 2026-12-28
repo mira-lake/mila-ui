@@ -3,10 +3,10 @@
 For a row of application command groups, use [MenuBar](menubar.md), which
 shares these same menu entries and popup appearance.
 
-The product-specific session command menu `SessionMenu-01` lives under
+The product-specific session command menu `ActionMenu-03` lives under
 **AI Agents & Sessions → Session Action Menu**. Reusable row actions (`ActionMenu-01`) and
 hold-to-confirm actions (`ActionMenu-02`) live under **Actions & Navigation → Menu**;
-`ProjectNavigation-01` lives separately under **AI Agents & Sessions → Projects & Sessions**.
+`Sidebar-10` lives separately under **AI Agents & Sessions → Projects & Sessions**.
 
 Use `DropdownMenu` for finite grouped actions, and `ActionMenu` when an action
 belongs to an original row/object and may need a second explicit confirmation.
@@ -195,7 +195,7 @@ and cancel-confirmation share the same row implementation as `DropdownMenu`.
 Original-ID dispatch, two explicit activations, cancellation and duplicate
 suppression keep their existing contracts in [sessions](session-status.md).
 
-`SessionMenu-01` shows the original session title and quieter program/project
+`ActionMenu-03` shows the original session title and quieter program/project
 metadata beside its trigger and in the popup header. Its grouped local
 capabilities retain command prefixes, program marks and faint shortcuts, while
 typed leading SVGs share pointer/keyboard feedback. Archive (`/archive`,

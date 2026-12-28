@@ -16,14 +16,14 @@ import (
 )
 
 func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
-	entry, ok := LookupCatalogCode("ProjectNavigation-02")
+	entry, ok := LookupCatalogCode("Session-03")
 	if !ok || entry.Index != 794 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
-		t.Fatalf("ProjectNavigation-02 not discoverable: ok=%v entry=%+v", ok, entry)
+		t.Fatalf("Session-03 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-02")
+	s.RestoreBrowserLocation("#components/Session-03")
 	tt := newGalleryTester(t, s.View, 1280, 1200)
 
 	// Collapsed by default: trailing order is left-to-right [active shells] -> [purple workers] -> [blue running].
@@ -55,7 +55,7 @@ func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	tt.Frame()
 	if !s.NavRows.Form.Expanded.Peek() || s.NavRows.Module.initialized {
-		t.Fatal("expand toggle leaked out of ProjectNavigation-02 form state")
+		t.Fatal("expand toggle leaked out of Session-03 form state")
 	}
 	expandedShellInfo, okES := tt.AccessByRole(ui.RoleGroup, "1 个活跃终端")
 	if !okES {
@@ -78,15 +78,15 @@ func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 	if d := shellRight - agentRight; d < -1 || d > 1 {
 		t.Fatalf("Shell badge and Agent tag trailing edges misaligned: shellRight=%.1f agentRight=%.1f", shellRight, agentRight)
 	}
-	if detail := s.projectNavigationRowsDetail(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("ProjectNavigation-02") {
-		t.Fatalf("ProjectNavigation-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	if detail := s.projectNavigationRowsDetail(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Session-03") {
+		t.Fatalf("Session-03 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 }
 
 func TestProjectNavigationRowElementsCompiledExampleStatic(t *testing.T) {
 	s := New()
 	defer s.Close()
-	want := compiledExample("ProjectNavigation-02")
+	want := compiledExample("Session-03")
 	s.NavRows.Form.init()
 	s.NavRows.Form.Expanded.Set(true)
 	s.NavRows.Form.QueuePaused.Set(false)
@@ -94,7 +94,7 @@ func TestProjectNavigationRowElementsCompiledExampleStatic(t *testing.T) {
 		s.locale = locale
 		detail := s.projectNavigationRowsDetail()
 		if detail.BuildCode != nil || detail.resolveCode() != want {
-			t.Fatalf("ProjectNavigation-02 (%s) expected static compiled example, dynamic=%v", locale, detail.BuildCode != nil)
+			t.Fatalf("Session-03 (%s) expected static compiled example, dynamic=%v", locale, detail.BuildCode != nil)
 		}
 	}
 }
@@ -174,14 +174,14 @@ func TestProjectNavigationRowElementsCollapsedUnreadCue(t *testing.T) {
 }
 
 func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
-	entry, ok := LookupCatalogCode("ProjectNavigation-03")
+	entry, ok := LookupCatalogCode("Sidebar-11")
 	if !ok || entry.Index != 795 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
-		t.Fatalf("ProjectNavigation-03 not discoverable: ok=%v entry=%+v", ok, entry)
+		t.Fatalf("Sidebar-11 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-03")
+	s.RestoreBrowserLocation("#components/Sidebar-11")
 	tt := newGalleryTester(t, s.View, 1280, 1200)
 
 	// Hover clean Session trigger for 380ms slow dwell -> opens interactive SessionHoverCard.
@@ -237,7 +237,7 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 
 	// Warm-handoff segmented control displays a visible row label alongside sibling settings rows.
 	if !tt.HasText(navHoverCopy("zh-Hans", "WarmLabel")) {
-		t.Fatal("ProjectNavigation-03 missing visible WarmLabel for warm-handoff segmented control")
+		t.Fatal("Sidebar-11 missing visible WarmLabel for warm-handoff segmented control")
 	}
 
 	// Toggle master switch off suppresses hover without affecting Module state.
@@ -248,12 +248,12 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	tt.Frame()
 	if s.SessionHoverCards.Form.Enabled.Peek() || s.SessionHoverCards.Module.initialized {
-		t.Fatal("slow hover switch leaked out of ProjectNavigation-03 detail state")
+		t.Fatal("slow hover switch leaked out of Sidebar-11 detail state")
 	}
 
 	detail := s.projectNavigationHoverDetail()
 	source := detail.resolveCode()
-	if detail.BuildCode != nil || source != compiledExample("ProjectNavigation-03") ||
+	if detail.BuildCode != nil || source != compiledExample("Sidebar-11") ||
 		!strings.Contains(source, "hovercard.SlowOpenDelay") ||
 		!strings.Contains(source, `orderedFields([]string{"node", "worktree", "git", "queue"})`) {
 		t.Fatalf("unexpected compiled hover example (dynamic=%v): %s", detail.BuildCode != nil, source)
@@ -279,7 +279,7 @@ func TestProjectNavigationHoverCardsLayoutsAndEvidence(t *testing.T) {
 		{"black", theme.AppearanceBlack},
 	}
 	for _, appearance := range modes {
-		for _, route := range []string{"ProjectNavigation-02", "ProjectNavigation-03"} {
+		for _, route := range []string{"Session-03", "Sidebar-11"} {
 			s := New()
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: appearance.mode}))
@@ -287,7 +287,7 @@ func TestProjectNavigationHoverCardsLayoutsAndEvidence(t *testing.T) {
 			tt := newGalleryTester(t, s.View, 1280, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Advance(time.Second)
 
-			if route == "ProjectNavigation-03" {
+			if route == "Sidebar-11" {
 				sessTrigger, ok := tt.AccessByRole(ui.RoleButton, navHoverCopy("zh-Hans", "TriggerSession"))
 				if !ok {
 					t.Fatalf("%s: missing Session trigger button", appearance.name)
@@ -318,7 +318,7 @@ func TestProjectNavigationHoverCardsLayoutsAndEvidence(t *testing.T) {
 				if err != nil || closeErr != nil {
 					t.Fatalf("capture %s failed: %v %v", name, err, closeErr)
 				}
-				if route == "ProjectNavigation-02" {
+				if route == "Session-03" {
 					sw, ok := tt.AccessByRole(ui.RoleSwitch, navRowsCopy("zh-Hans", "ExpandedToggle"))
 					if !ok {
 						t.Fatalf("%s: missing ExpandedToggle switch", appearance.name)

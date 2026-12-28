@@ -4,9 +4,9 @@ Packages covered include `ui/button` ([button](components/button.md)), `ui/input
 
 ## 1. Choosing Input & Choice Controls
 
-- **Buttons (`ui/button`, `ui/holdbutton`, `ui/slideconfirm`, `ui/undobutton`, `ui/pixelbutton`)**: `button.Button` (`Variant`: `Neutral`, `Primary`, `Quiet`, `Danger`; `Size`: `Mini`, `Compact`, `Small`, `Medium`, `Large`), `IconButton`, `ToggleButton`, `ModeButton`, `MenuButton`, `SplitButton`, `LoadingButton`, `CopyButton`, `holdbutton.Button` (`ui/holdbutton`, 600 ms deliberate press), `slideconfirm.Confirm` (`ui/slideconfirm`, `Button-19`, horizontal slide-to-confirm), `undobutton.Button` (`ui/undobutton`, reversible wait window), and `pixelbutton.Button` (`ui/pixelbutton`). For chat submit/stop triggers, use experimental `sendbutton.Button` (`x/sendbutton`, `SendButton-01`).
+- **Buttons (`ui/button`, `ui/holdbutton`, `ui/slideconfirm`, `ui/undobutton`, `ui/pixelbutton`)**: `button.Button` (`Variant`: `Neutral`, `Primary`, `Quiet`, `Danger`; `Size`: `Mini`, `Compact`, `Small`, `Medium`, `Large`), `IconButton`, `ToggleButton`, `ModeButton`, `MenuButton`, `SplitButton`, `LoadingButton`, `CopyButton`, `holdbutton.Button` (`ui/holdbutton`, 600 ms deliberate press), `slideconfirm.Confirm` (`ui/slideconfirm`, `SlideConfirm-01`, horizontal slide-to-confirm), `undobutton.Button` (`ui/undobutton`, reversible wait window), and `pixelbutton.Button` (`ui/pixelbutton`). For chat submit/stop triggers, use experimental `sendbutton.Button` (`x/sendbutton`, `SendButton-01`).
 - **Text & structured fields**:
-  - `input.Input` / `floatinput.Input` (`floatinput.Notch` default 36 DIP, `floatinput.Inside` 52 DIP) / `numberinput.AutoValue` / `input.PasswordInput` / `input.ActionInput` / `numberinput.DecimalInput` / `numberinput.NumberInput` / `codeinput.Input` / `input.Group` (`Input-01`..`11`, `CodeInput-01`, `NumberInput-01`).
+  - `input.Input` / `floatinput.Input` (`floatinput.Notch` default 36 DIP, `floatinput.Inside` 52 DIP) / `numberinput.AutoValue` / `input.PasswordInput` / `input.ActionInput` / `numberinput.DecimalInput` / `numberinput.NumberInput` / `codeinput.Input` / `input.Group` (`Input-01`..`09`, `FloatInput-01`, `CodeInput-01`, `NumberInput-01`..`02`).
   - `textarea.TextArea` for multi-line plain prose (`TextArea-01`..`02`); Enter inserts newlines.
   - `editabletext.Text` (`EditableText-01`..`02`) for click/F2 in-place rename bound to host `Source{ID, Revision, Value}`.
   - `taginput.Input` (`TagInput-01`..`02`) for free tags (`Suggestions: nil`) or completion-backed tags (`Suggestions != nil`).
@@ -19,11 +19,11 @@ Packages covered include `ui/button` ([button](components/button.md)), `ui/input
   - Binary switches & checks: `checkbox.Checkbox`, `checkbox.Group`, `toggle.Switch`, `toggle.SwitchRow`, `settings.AutoSaveSwitch` (bound to `*settings.PreferenceField[bool]`; close on disposal).
 - **Specialized pickers & settings**:
   - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`) (`Slider-01`..`08`).
-  - For reasoning levels use `modelpicker.BasicSlider` and `modelpicker.ReasoningSlider` from `x/modelpicker` (`ModelSelector-02` and `ModelSelector-03`).
+  - For reasoning levels use `modelpicker.BasicSlider` and `modelpicker.ReasoningSlider` from `x/modelpicker` (`ModelPicker-02` and `ModelPicker-03`).
   - `calendar.Calendar`, `DatePicker`, `DateRangePicker` (civil dates) vs `DateReel` / `DateReelPicker` (local date-time drums).
   - `colorpicker.ColorPicker` (WCAG contrast readout + swatches), `iconpicker.Picker`, `dropzone.View`, `shortcut.Recorder` + `shortcut.IndexBindings` / `BindingIndex` / `ConflictBanner` (call `RecorderState.Reset()` to detach active capture), `filter.Editor`.
   - `settings.Page`, `PageHeader`, `Section`, `Row`, `StackedRow`, `TintRow`, `DisclosureRow`, `SubNavLayout`, `PinnedStage` (`Settings-01`, `Settings-02`).
-  - `appearance.ThemePicker` and `appearance.SettingsPanel` (`AppearanceCards-01`, `Settings-03`) for caller-owned theme mode, preset, accent, tint, zoom, reading width, typography, and motion preferences.
+  - `appearance.ThemePicker` and `appearance.SettingsPanel` (`Appearance-01`, `Appearance-02`) for caller-owned theme mode, preset, accent, tint, zoom, reading width, typography, and motion preferences.
 
 Dropzone’s `OnChange` receives `[]dropzone.ItemSummary` metadata. Fetch cloned
 bytes for one item with `state.ItemData(id)`, or use `state.Items()` for full

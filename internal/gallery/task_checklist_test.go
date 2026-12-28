@@ -59,12 +59,12 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 				t.Fatal("settings reset state, used visual order, or leaked into the narrow example")
 			}
 			detail := s.taskChecklistDetail()
-			want := compiledExample("TaskChecklist-01")
+			want := compiledExample("Checklist-01")
 			if detail.BuildCode != nil || detail.resolveCode() != want {
-				t.Fatal("TaskChecklist-01 expected static compiled example")
+				t.Fatal("Checklist-01 expected static compiled example")
 			}
 			if !strings.Contains(want, `ID:          "layout"`) || !strings.Contains(want, "OnAction:    inspectOriginalTask") {
-				t.Fatal("compiled TaskChecklist-01 example missing expected layout/action fields")
+				t.Fatal("compiled Checklist-01 example missing expected layout/action fields")
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "checklist.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
 				t.Fatal(err)
@@ -152,17 +152,17 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/TaskChecklist-01")
+	s.RestoreBrowserLocation("#components/Checklist-01")
 	tt := newGalleryTester(t, s.View, 1440, 844)
 	clickChecklistSetting(t, tt, s, "反转顺序：标准任务清单")
-	clickChecklistSetting(t, tt, s, "复制：TaskChecklist-01 · Go")
+	clickChecklistSetting(t, tt, s, "复制：Checklist-01 · Go")
 	standard := tt.Clipboard()
-	if standard != compiledExample("TaskChecklist-01") {
-		t.Fatal("copy did not return compiled TaskChecklist-01 example")
+	if standard != compiledExample("Checklist-01") {
+		t.Fatal("copy did not return compiled Checklist-01 example")
 	}
 	tt.SetClipboard("")
 
-	s.RestoreBrowserLocation("#components/TaskChecklist-02")
+	s.RestoreBrowserLocation("#components/Checklist-02")
 	tt.Frame()
 	tt.SetLocale("en")
 	clickChecklistSetting(t, tt, s, "Show descriptions")
@@ -177,10 +177,10 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 	if d.InspectedID.Peek() != items[0].ID {
 		t.Fatal("actual live checklist inspected a different row")
 	}
-	clickChecklistSetting(t, tt, s, "Copy: TaskChecklist-02 · Go")
+	clickChecklistSetting(t, tt, s, "Copy: Checklist-02 · Go")
 	live := tt.Clipboard()
-	if live != compiledExample("TaskChecklist-02") {
-		t.Fatal("copy did not return compiled TaskChecklist-02 example")
+	if live != compiledExample("Checklist-02") {
+		t.Fatal("copy did not return compiled Checklist-02 example")
 	}
 }
 
@@ -206,8 +206,8 @@ func TestChecklistSettingsSurvivePresentationSwitch(t *testing.T) {
 	if !tt.HasText(feedback) {
 		t.Fatal("original task feedback missing")
 	}
-	if standard.BuildCode != nil || standard.resolveCode() != compiledExample("TaskChecklist-01") {
-		t.Fatal("TaskChecklist-01 should expose static compiled example")
+	if standard.BuildCode != nil || standard.resolveCode() != compiledExample("Checklist-01") {
+		t.Fatal("Checklist-01 should expose static compiled example")
 	}
 	mustClick(t, tt, "反转顺序：标准任务清单")
 	if !family.Standard.Reversed.Peek() {

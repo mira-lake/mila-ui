@@ -49,11 +49,11 @@ func TestThreadInfoStageOverviewRequests(t *testing.T) {
 	var m threadInfoModel
 	detail := m.detail("en")
 	tt, source := threadInfoStageTester(t, detail)
-	if detail.BuildCode != nil || source() != compiledExample("ThreadInfo-01") {
-		t.Fatalf("ThreadInfo-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	if detail.BuildCode != nil || source() != compiledExample("ThreadPanel-01") {
+		t.Fatalf("ThreadPanel-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	mustClick(t, tt, "Narrow panel")
-	if !m.Narrow.Peek() || source() != compiledExample("ThreadInfo-01") {
+	if !m.Narrow.Peek() || source() != compiledExample("ThreadPanel-01") {
 		t.Fatal("narrow setting did not update model or drifted static example")
 	}
 	mustClick(t, tt, "Show related sections")
@@ -72,7 +72,7 @@ func TestThreadInfoStageGitActions(t *testing.T) {
 	detail := m.detail("en")
 	tt, source := threadInfoStageTester(t, detail)
 	before := source()
-	if detail.BuildCode != nil || before != compiledExample("ThreadInfo-02") ||
+	if detail.BuildCode != nil || before != compiledExample("ThreadPanel-02") ||
 		!strings.Contains(before, "ValidateCommitMessage:") || !strings.Contains(before, threadInfoText("en", "GitDisabledHint")) {
 		t.Fatal("commit validation missing from compiled example")
 	}
@@ -156,11 +156,11 @@ func TestThreadInfoStageArtifactRevision(t *testing.T) {
 	var m threadInfoArtifactsModel
 	detail := m.detail("en")
 	tt, source := threadInfoStageTester(t, detail)
-	if detail.BuildCode != nil || source() != compiledExample("ThreadInfo-04") {
-		t.Fatalf("ThreadInfo-04 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	if detail.BuildCode != nil || source() != compiledExample("ThreadPanel-03") {
+		t.Fatalf("ThreadPanel-03 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	mustClick(t, tt, "Wide split layout")
-	if !m.Wide.Peek() || !tt.HasText("Review Markers v2") || source() != compiledExample("ThreadInfo-04") {
+	if !m.Wide.Peek() || !tt.HasText("Review Markers v2") || source() != compiledExample("ThreadPanel-03") {
 		t.Fatalf("missing wide detail: %v", tt.Texts())
 	}
 	mustClick(t, tt, "Version")
@@ -179,8 +179,8 @@ func TestThreadInfoStageCollaboration(t *testing.T) {
 	detail := m.detail("en")
 	tt, source := threadInfoStageTester(t, detail)
 	before := source()
-	if detail.BuildCode != nil || before != compiledExample("ThreadInfo-06") {
-		t.Fatalf("ThreadInfo-06 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	if detail.BuildCode != nil || before != compiledExample("ThreadPanel-04") {
+		t.Fatalf("ThreadPanel-04 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	mustClick(t, tt, "Simulate collapsed waiting approval")
 	if source() != before || *m.State.Expanded["wt-files"] || !tt.HasText("Clear waiting simulation") || !tt.HasText(fmt.Sprintf(threadInfoText("en", "CollabFeedback"), threadInfoText("en", "CollabFeedbackSimulated"))) {
@@ -1005,7 +1005,7 @@ func TestThreadInfoStageFilesUnsavedBatchCloseAndUnmount(t *testing.T) {
 		s := New()
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/ThreadInfo-05")
+		s.RestoreBrowserLocation("#components/FilePanel-01")
 		tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{ReduceMotion: true})
 		tt.SetLocale("en")
 		tt.Frame()
@@ -1030,7 +1030,7 @@ func TestThreadInfoStageFilesUnsavedBatchCloseAndUnmount(t *testing.T) {
 		}
 		// Returning to detail page preserves its draft without reviving the retired dialog,
 		// and State.Reset() does not corrupt open files or trigger a prompt.
-		s.RestoreBrowserLocation("#components/ThreadInfo-05")
+		s.RestoreBrowserLocation("#components/FilePanel-01")
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); ok {
 			t.Fatal("retired AlertDialog revived on return to detail page")
@@ -1597,8 +1597,8 @@ func TestThreadInfoStageChangesScopeIsolation(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, path); !ok || !tt.HasText("Review notes (1)") || len(commit.notes) != 1 || commit.notes[0].Body != "commit" {
 		t.Fatal("discard crossed the comparison boundary")
 	}
-	if source() != compiledExample("ThreadInfo-03") {
-		t.Fatal("ThreadInfo-03 static example drifted across scope switches")
+	if source() != compiledExample("ChangesPanel-01") {
+		t.Fatal("ChangesPanel-01 static example drifted across scope switches")
 	}
 }
 
@@ -1636,11 +1636,11 @@ func TestThreadInfoStageResponsiveExamples(t *testing.T) {
 		detail documentDetail
 		want   string
 	}{
-		{"ThreadInfo-02", git.detail("en"), "style.Width(360)"},
-		{"ThreadInfo-03", changes.detail("en"), "style.Width(360)"},
-		{"ThreadInfo-04", artifacts.detail("en"), "style.Width(360)"},
-		{"ThreadInfo-05", files.detail("en"), "style.Width(width.Get)"},
-		{"ThreadInfo-06", collaboration.detail("en"), "style.Width(380)"},
+		{"ThreadPanel-02", git.detail("en"), "style.Width(360)"},
+		{"ChangesPanel-01", changes.detail("en"), "style.Width(360)"},
+		{"ThreadPanel-03", artifacts.detail("en"), "style.Width(360)"},
+		{"FilePanel-01", files.detail("en"), "style.Width(width.Get)"},
+		{"ThreadPanel-04", collaboration.detail("en"), "style.Width(380)"},
 	} {
 		stage := tc.detail.Stages[0]
 		t.Run(stage.ID, func(t *testing.T) {
@@ -1671,14 +1671,14 @@ func TestThreadInfoStageChangesWrapAndReviewedLabel(t *testing.T) {
 	tt, source := threadInfoStageTester(t, m.detail("en"))
 	before := source()
 	if !tt.HasExactText("Reviewed 0/6") || tt.HasExactText("0/6") {
-		t.Fatalf("ThreadInfo-03 narrow stage missing full reviewed label or fell back to short form: %v", tt.Texts())
+		t.Fatalf("ChangesPanel-01 narrow stage missing full reviewed label or fell back to short form: %v", tt.Texts())
 	}
 	revEn, ok := tt.AccessNamed("Reviewed 0/6")
 	if !ok || revEn.Bounds.W < 45 {
-		t.Fatalf("ThreadInfo-03 full reviewed counter bounds too narrow or missing: ok=%v bounds=%+v", ok, revEn.Bounds)
+		t.Fatalf("ChangesPanel-01 full reviewed counter bounds too narrow or missing: ok=%v bounds=%+v", ok, revEn.Bounds)
 	}
 	if m.Prefs.WrapLines {
-		t.Fatal("ThreadInfo-03 must not force WrapLines=true by default")
+		t.Fatal("ChangesPanel-01 must not force WrapLines=true by default")
 	}
 	worktree := m.changes[changespanel.ScopeUncommitted]
 	mustClick(t, tt, worktree.files[0].Path)
@@ -1690,7 +1690,7 @@ func TestThreadInfoStageChangesWrapAndReviewedLabel(t *testing.T) {
 				return a.Bounds
 			}
 		}
-		t.Fatalf("missing diff line %q in ThreadInfo-03; texts=%v", needle, tt.Texts())
+		t.Fatalf("missing diff line %q in ChangesPanel-01; texts=%v", needle, tt.Texts())
 		return ui.Rect{}
 	}
 	scopeHeader := func() ui.Rect {
@@ -1713,11 +1713,11 @@ func TestThreadInfoStageChangesWrapAndReviewedLabel(t *testing.T) {
 	trailing := findLine("store.SetRevision(path, rev)")
 	afterNext := scopeHeader()
 	if wrapped.H <= unwrapped.H || afterNext.Y <= beforeNext.Y {
-		t.Fatalf("ThreadInfo-03 long deleted line or FitContent container did not expand: line before=%+v after=%+v nextY before=%.1f after=%.1f",
+		t.Fatalf("ChangesPanel-01 long deleted line or FitContent container did not expand: line before=%+v after=%+v nextY before=%.1f after=%.1f",
 			unwrapped, wrapped, beforeNext.Y, afterNext.Y)
 	}
 	if trailing.Y+trailing.H > afterNext.Y+0.5 {
-		t.Fatalf("ThreadInfo-03 trailing line clipped after wrap: trailing=%+v next=%+v", trailing, afterNext)
+		t.Fatalf("ChangesPanel-01 trailing line clipped after wrap: trailing=%+v next=%+v", trailing, afterNext)
 	}
 	// Collapse and reopen while wrapped keeps trailing line visible and leaves zero idle timers.
 	mustClick(t, tt, worktree.files[0].Path)
@@ -1728,7 +1728,7 @@ func TestThreadInfoStageChangesWrapAndReviewedLabel(t *testing.T) {
 	reopenTrail := findLine("store.SetRevision(path, rev)")
 	reopenNext := scopeHeader()
 	if reopenTrail.Y+reopenTrail.H > reopenNext.Y+0.5 || tt.Timers() != 0 {
-		t.Fatalf("ThreadInfo-03 reopened wrapped diff clipped or spun timers: trail=%+v next=%+v timers=%d", reopenTrail, reopenNext, tt.Timers())
+		t.Fatalf("ChangesPanel-01 reopened wrapped diff clipped or spun timers: trail=%+v next=%+v timers=%d", reopenTrail, reopenNext, tt.Timers())
 	}
 
 	// Wide mode keeps user's WrapLines selection and full localized label in zh-Hans too.
@@ -1764,7 +1764,7 @@ func TestThreadInfoStageFilesRelativePathAndActions(t *testing.T) {
 
 	// Wide 760 shows clean relative path and keeps docked tree open.
 	if got := row2Path(); got != deepRel || m.Prefs.TreeClosed {
-		t.Fatalf("wide ThreadInfo-05 Row 2 path = %q (want %q), closed=%v", got, deepRel, m.Prefs.TreeClosed)
+		t.Fatalf("wide FilePanel-01 Row 2 path = %q (want %q), closed=%v", got, deepRel, m.Prefs.TreeClosed)
 	}
 
 	// Narrow 380 compacts Row 2 path with ellipsis while preserving path_formatter.go.
@@ -1772,7 +1772,7 @@ func TestThreadInfoStageFilesRelativePathAndActions(t *testing.T) {
 	tt.Frame()
 	narrowShown := row2Path()
 	if !strings.Contains(narrowShown, "…") || len(narrowShown) >= len(deepRel) || !strings.HasSuffix(narrowShown, "path_formatter.go") || strings.Contains(narrowShown, "/workspace/atlas") {
-		t.Fatalf("narrow ThreadInfo-05 Row 2 path = %q, want compacted relative path preserving path_formatter.go", narrowShown)
+		t.Fatalf("narrow FilePanel-01 Row 2 path = %q, want compacted relative path preserving path_formatter.go", narrowShown)
 	}
 	mustClick(t, tt, deepFull)
 	if tt.Clipboard() != deepFull || m.Feedback.Peek() != "copy "+deepFull {

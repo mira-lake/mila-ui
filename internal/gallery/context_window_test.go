@@ -17,15 +17,15 @@ import (
 
 func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	entry := catalogEntry(229)
-	if entry.ID != contextWindowID || entry.Code != "Context-03" || entry.sections == nil || entry.Legacy {
+	if entry.ID != contextWindowID || entry.Code != "ContextMeter-03" || entry.sections == nil || entry.Legacy {
 		t.Fatalf("bad registration: %+v", entry)
 	}
 	for _, form := range []struct {
 		code     string
 		locators []string
 	}{
-		{entry.Code, []string{"Context-03", "context-window-compaction", "229"}},
-		{"Context-01", []string{"Context-01", contextPercentID, "230"}},
+		{entry.Code, []string{"ContextMeter-03", "context-window-compaction", "229"}},
+		{"ContextMeter-01", []string{"ContextMeter-01", contextPercentID, "230"}},
 	} {
 		for _, locator := range form.locators {
 			resolved, ok := catalogLocator(locator)
@@ -53,10 +53,10 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Context-03")
+	s.RestoreBrowserLocation("#components/ContextMeter-03")
 	tt := newGalleryTester(t, s.View, 1280, 1400)
 	d := &s.ContextWindows.Form
-	wantCode := compiledExample("Context-03")
+	wantCode := compiledExample("ContextMeter-03")
 	if !strings.Contains(wantCode, "contextmeter.ContextWindow") || !strings.Contains(wantCode, `ModelIcon: brands.OpenAI(), Reasoning: "xhigh"`) || !strings.Contains(wantCode, "OnCompact: model.RequestCompact") {
 		t.Fatal("missing public usage, model identity or compaction callback")
 	}
@@ -64,7 +64,7 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 		s.locale = locale
 		detail := s.contextWindowSections()
 		if detail.BuildCode != nil || detail.resolveCode() != wantCode {
-			t.Fatalf("Context-03 expected static compiled example in %s: dynamic=%v", locale, detail.BuildCode != nil)
+			t.Fatalf("ContextMeter-03 expected static compiled example in %s: dynamic=%v", locale, detail.BuildCode != nil)
 		}
 	}
 	s.locale = "zh-Hans"
@@ -113,7 +113,7 @@ func TestContextWindowGalleryResetClearsReceipt(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Context-03")
+	s.RestoreBrowserLocation("#components/ContextMeter-03")
 	tt := newGalleryTester(t, s.View, 1280, 1400)
 
 	mustClick(t, tt, "压缩上下文")
@@ -134,7 +134,7 @@ func TestContextWindowGalleryStopsAtRetainedMessages(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Context-03")
+	s.RestoreBrowserLocation("#components/ContextMeter-03")
 	d := &s.ContextWindows.Form
 	// Start with the last token of the fixture's older prefix.
 	d.init()
@@ -216,7 +216,7 @@ func TestContextWindowNativeLayoutsAndEvidence(t *testing.T) {
 	}
 }
 func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
-	for _, route := range []string{"Context-03", "module/context"} {
+	for _, route := range []string{"ContextMeter-03", "module/context"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + route)
@@ -230,7 +230,7 @@ func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
 		}
 		contextWindowEvidence(t, tt, "gallery-"+strings.ReplaceAll(route, "/", "-"))
 		d := &s.ContextWindows.Form
-		if route == "Context-03" {
+		if route == "ContextMeter-03" {
 			mustClick(t, tt, "压缩上下文")
 			if d.Compaction.Peek().Phase != contextmeter.ContextCompactionRunning {
 				t.Fatal("leaving route did not have an active request")
@@ -244,11 +244,11 @@ func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
 		if builds != before || galleryPending(tt) {
 			t.Fatalf("hidden %s kept rebuilding", route)
 		}
-		if route == "Context-03" {
+		if route == "ContextMeter-03" {
 			if d.Completed.Peek() || (s.ContextWindows.Preview.Compaction != nil && s.ContextWindows.Preview.Compaction.Peek().Phase != contextmeter.ContextCompactionIdle) {
 				t.Fatal("a departed form's request executed in another route or preview")
 			}
-			s.RestoreBrowserLocation("#components/Context-03")
+			s.RestoreBrowserLocation("#components/ContextMeter-03")
 			tt.Frame()
 			tt.Advance(time.Second)
 			if !d.Completed.Peek() || !tt.HasText("122.0k") {

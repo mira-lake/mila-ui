@@ -10,7 +10,7 @@ the live visual state directory `Working-01`. The lifecycle example
 examples (`Working-03`–`Working-10`) show the sheen dot, moon phases,
 starburst, color dots, five-line mark, fluid orb, particle orb and particle
 ring. The round-ending metrics footer is `Working-11`.
-The standalone `ActivityIndicator-01` sphere and `ActivityIndicator-02` ring
+The standalone `ParticleOrb-01` sphere and `ParticleRing-01` ring
 live under **Feedback & Status → Activity Indicator**.
 
 Example imports for this page:
@@ -133,9 +133,9 @@ Set a truthful status label separately.
 
 `Working-09` uses `ActivityParticles`: 48 native points in a 28×28 slot. The
 sphere stays round. Silent (`OrbResting`) holds its pose; Working accelerates
-and breathes as a whole between gray and the theme accent. `ActivityIndicator-01` shows
+and breathes as a whole between gray and the theme accent. `ParticleOrb-01` shows
 the same design at 144 DIP through [ParticleOrb](particle-orb.md).
-`Working-10` / `ActivityIndicator-02` retain the [independent circular ring](particle-ring.md).
+`Working-10` / `ParticleRing-01` retain the [independent circular ring](particle-ring.md).
 All working-bar presentations share the same active/quiet face and status-text motion.
 The dot and fluid orb remain available.
 

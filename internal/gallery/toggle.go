@@ -20,7 +20,7 @@ import (
 )
 
 var switchIDs = []string{"switch", "switch-color", "switch-icon", "switch-icon-state", "switch-text", "switch-text-icon", "switch-description", "switch-autosave", "switch-card", "switch-error"}
-var switchCodes = []string{"Switch-01", "Switch-02", "Switch-03", "Switch-04", "Switch-05", "Switch-06", "Switch-07", "SettingSwitch-01", "SettingSwitch-02", "SettingSwitch-03"}
+var switchCodes = []string{"Switch-01", "Switch-02", "Switch-03", "Switch-04", "Switch-05", "Switch-06", "Switch-07", "AutoSaveSwitch-01", "SwitchRow-01", "SwitchRow-02"}
 
 func switchIndex(id string) int { return stringIndex(switchIDs, id) }
 

@@ -24,7 +24,7 @@ type SlideModel struct {
 
 // Button10 demonstrates a neutral hold-to-archive button.
 //
-//mila:example Button-10
+//mila:example HoldButton-01
 func Button10(confirmed *ui.Signal[bool], requestArchive func()) {
 	// Keep confirmed with the original object and window; reset it after an undo or failure.
 	holdbutton.Button(confirmed, "Hold to archive", holdbutton.Options{
@@ -37,7 +37,7 @@ func Button10(confirmed *ui.Signal[bool], requestArchive func()) {
 
 // Button11 demonstrates a destructive hold-to-delete button.
 //
-//mila:example Button-11
+//mila:example HoldButton-02
 func Button11(confirmed *ui.Signal[bool], requestDelete func()) {
 	// Keep confirmed with the original object and window; reset it after an undo or failure.
 	holdbutton.Button(confirmed, "Hold to delete", holdbutton.Options{
@@ -50,7 +50,7 @@ func Button11(confirmed *ui.Signal[bool], requestDelete func()) {
 
 // Button12 demonstrates a hold button with a custom confirmation duration.
 //
-//mila:example Button-12
+//mila:example HoldButton-03
 func Button12(confirmed *ui.Signal[bool], requestRevoke func()) {
 	// Keep confirmed with the original object and window; reset it after an undo or failure.
 	holdbutton.Button(confirmed, "Hold to revoke access", holdbutton.Options{
@@ -64,7 +64,7 @@ func Button12(confirmed *ui.Signal[bool], requestRevoke func()) {
 
 // Button13 demonstrates a compact icon-only copy button.
 //
-//mila:example Button-13
+//mila:example Button-10
 func Button13() {
 	button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
 		Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},
@@ -73,7 +73,7 @@ func Button13() {
 
 // Button14 demonstrates a labeled copy button.
 //
-//mila:example Button-14
+//mila:example Button-11
 func Button14() {
 	button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
 		Style: button.Style{Size: button.Small, Variant: button.Quiet},
@@ -82,7 +82,7 @@ func Button14() {
 
 // Button15 demonstrates an expanding copy button paired with an expanding icon action.
 //
-//mila:example Button-15
+//mila:example Button-12
 func Button15(branchFromOriginalReply func()) {
 	button.ActionGroup().Style(style.Gap(6)).Children(func() {
 		button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
@@ -98,7 +98,7 @@ func Button15(branchFromOriginalReply func()) {
 
 // Button16 demonstrates an icon-only reversible undo button.
 //
-//mila:example Button-16
+//mila:example UndoButton-01
 func Button16(undo *undobutton.State, requestArchive func(uint64)) {
 	// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
 	// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
@@ -116,7 +116,7 @@ func Button16(undo *undobutton.State, requestArchive func(uint64)) {
 
 // Button17 demonstrates a labeled reversible undo button.
 //
-//mila:example Button-17
+//mila:example UndoButton-02
 func Button17(undo *undobutton.State, requestArchive func(uint64)) {
 	// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
 	// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
@@ -134,7 +134,7 @@ func Button17(undo *undobutton.State, requestArchive func(uint64)) {
 
 // Button19 demonstrates destructive, primary, and neutral slide-to-confirm controls.
 //
-//mila:example Button-19
+//mila:example SlideConfirm-01
 func Button19(model *SlideModel, requestDeleteWorktree, triggerDeploy, sealSnapshot func()) {
 	// Destructive slide confirmation; keep model.Confirmed with the original object and reset on failure/retry.
 	slideconfirm.Confirm(model.Confirmed, "Slide to delete worktree", slideconfirm.Options{

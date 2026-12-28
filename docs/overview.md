@@ -15,13 +15,13 @@ Structural counts (packages, Gallery forms, examples, visual baselines, architec
 | Public `ui/*` packages | `91` | Stable controls, theme tokens, motion, and embedded icons under [`ui/`](../ui) |
 | Experimental `x/*` packages | `24` | Experimental domain widgets and workbench shells under [`x/`](../x) |
 | Gallery forms & modules | `556` forms / `119` modules | `12` functional groups across `3` partitions in [`internal/gallery/catalog_organization.go`](../internal/gallery/catalog_organization.go) |
-| Example packages | `108` (`2` standalone apps) | Compilable component examples and runnable apps under [`examples/`](../examples) |
+| Example packages | `109` (`3` standalone apps) | Compilable component examples and runnable apps under [`examples/`](../examples) |
 | Production Go code (library) | `~430k` lines | Hand-authored non-test `.go` under `ui/`, `x/`, `internal/uikernel/`, and `internal/uishared/` (snapshot `2026-12-28`, commit `4be5084`) |
 | Production Go code (repository) | `~550k` lines | Hand-authored non-test `.go` across the repository, excluding `// Code generated` files and `testdata/` (snapshot `2026-12-28`, commit `4be5084`) |
 | Test Go code | `~810k` lines | All `*_test.go` files across `ui/`, `x/`, `internal/`, `cmd/`, `examples/`, and `tests/` (including `tests/**/testdata/private`; snapshot `2026-12-28`, commit `4be5084`) |
 | Go test functions | `~13k` | Top-level `Test*` functions across all `*_test.go` files under `ui/`, `x/`, `internal/`, `cmd/`, `examples/`, and `tests/` (including `tests/**/testdata/private`; snapshot `2026-12-28`, commit `4be5084`) |
 | Visual regression baselines | `60` PNGs (`20` scenes) | Golden captures across Light, Dark, and OLED Black appearances in [`tests/visual/testdata`](../tests/visual/testdata) |
-| Architecture gates | `194` tests (`53` suites) | Package DAG, API, theme, lifetime, and ratchet contracts in [`tests/architecture`](../tests/architecture) (excluding `*_fixtures_test.go`) |
+| Architecture gates | `195` tests (`53` suites) | Package DAG, API, theme, lifetime, and ratchet contracts in [`tests/architecture`](../tests/architecture) (excluding `*_fixtures_test.go`) |
 | Supported platforms | Linux, macOS, Windows, WebAssembly | Native desktop (`CGO_ENABLED=0`) and browser (`GOOS=js GOARCH=wasm`) |
 | Go toolchain minimum | `1.27.3` | Declared in [`go.mod`](../go.mod) |
 | Pinned MyGo SDK | `v1.0.0-beta.17` | Direct requirement in [`go.mod`](../go.mod) (beta SDK) |

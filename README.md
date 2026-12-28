@@ -175,7 +175,7 @@ with your checkout's absolute path.
 - `search_components` finds Gallery forms by code, copied form link, name, group, or package. It can also find registered codes in pasted text.
 - `get_component_guide` reads the matching English Skill guide by form code, guide slug, or package.
 - `get_component_api` reads exported Go declarations and their documentation.
-- `get_component_example` takes a Gallery code such as `Button-18` and returns
+- `get_component_example` takes a Gallery code such as `PixelButton-01` and returns
   that form's default Go usage, Gallery route, and source locations. Package and
   topic names also locate relevant checkout examples.
 - `list_theme_tokens` returns semantic tokens, appearances, and syntax styles.

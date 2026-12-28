@@ -45,7 +45,7 @@ func TestCompactReorderKeyboardAnnouncements(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/ReorderableList-03")
+			s.RestoreBrowserLocation("#components/ReorderList-03")
 			tt := newGalleryTester(t, s.View, 1440, 1150)
 			tt.SetLocale(locale)
 			tt.UseScreenReader()
@@ -66,7 +66,7 @@ func TestCompactReorderKeyboardAnnouncements(t *testing.T) {
 				requireNameTooltip(t, tt, compactReorderControl(t, tt, ui.RoleText, want))
 			}
 
-			s.RestoreBrowserLocation("#components/ReorderableList-04")
+			s.RestoreBrowserLocation("#components/ReorderList-04")
 			tt.Frame()
 			grouped := &s.ReorderLists.Forms[3]
 			decline := reorderListCopy(locale, "DeclineMoves")
@@ -106,7 +106,7 @@ func TestCompactReorderSurfaceKeepsSettingsTargets(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/ReorderableList-03")
+			s.RestoreBrowserLocation("#components/ReorderList-03")
 			tt := newGalleryTester(t, s.View, tc.width, 900)
 			tt.SetLocale(tc.locale)
 			d := &s.ReorderLists.Forms[2]
@@ -150,7 +150,7 @@ func TestCompactReorderRowReceipts(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ReorderableList-03")
+	s.RestoreBrowserLocation("#components/ReorderList-03")
 	tt := newGalleryTester(t, s.View, 1280, 1000)
 	tt.SetLocale("en")
 	d := &s.ReorderLists.Forms[2]
@@ -239,7 +239,7 @@ func TestCompactReorderGroupDropFeedback(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ReorderableList-04")
+	s.RestoreBrowserLocation("#components/ReorderList-04")
 	tt := newGalleryTester(t, s.View, 1440, 1150)
 	tt.SetLocale("en")
 	tt.UseScreenReader()

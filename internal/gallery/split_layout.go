@@ -320,7 +320,7 @@ func (s *State) resizableSections(index int) documentDetail {
 				})
 			},
 		}},
-		Code: compiledExample(fmt.Sprintf("Resizable-%02d", index+1)),
+		Code: compiledExample(fmt.Sprintf("Split-%02d", index+1)),
 	}
 }
 

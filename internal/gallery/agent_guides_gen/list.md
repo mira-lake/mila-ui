@@ -18,7 +18,7 @@ Compact selectable information list and timeline rail built on native `ui.List` 
 - Import `github.com/mira-lake/mila-ui/ui/list`.
 - Primary calls: `list.List(&state, items, o)` (accepting `[]list.Item`, `func() []list.Item`, `*ui.Signal[[]list.Item]`, `*ui.Memo[[]list.Item]`, or `*ui.Async[[]list.Item]`) and `list.Row(item, rowOpts)` with `list.State`, `list.Item`, `list.Options` (dynamic fields use `prop.Text`, `prop.Bool`, and getter functions directly: `Label`, `SelectedID`, `EmptyMessage`, `Limit`, `Expanded`, `MoreLabel`, `LessLabel`; disable via `.Disabled(...)` on the returned `ui.Element`), and `list.RowOptions`.
 - State helpers: `State.Focus()` and `State.Reveal(id)`.
-- Forms: `List-01..List-03`, `Timeline-01` (compact rows, reserved trailing/action slots with hover reveal, finite expansion window, timeline markers and trimmed rails).
+- Forms: `List-01..List-04` (compact rows, reserved trailing/action slots with hover reveal, finite expansion window, timeline markers and trimmed rails).
 
 ## State, Identity & Host Ownership
 

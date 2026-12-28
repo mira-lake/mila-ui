@@ -74,7 +74,7 @@ interior. Selection moves the neutral perimeter and fills the radio dot. The Web
 The six `RadioCards-01` through `RadioCards-06` forms live under **Selection & Date
 → Radio Cards**. `Options.Compact` switches to tighter 8-DIP spacing,
 `10×12` card padding, single-line caption titles, and a centered 14-DIP radio
-indicator. For Light/Dark/Black theme mode and preset selection (`AppearanceCards-01`),
+indicator. For Light/Dark/Black theme mode and preset selection (`Appearance-01`),
 use `appearance.ThemePicker` in the [Appearance](appearance.md) (`ui/appearance`)
 package. Each form has an independently interactive preview and matching usage;
 module pages remain pure style showcases.

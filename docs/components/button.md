@@ -81,7 +81,7 @@ and the Go returned by **Copy code**. The card shows Copy and Refresh. The
 detail shows all five actions and copies the current disabled and reduced-motion
 settings. Supply the five callbacks in your application. Use
 [`CopyButton`](#copy-actions-and-expanding-labels) for the clipboard receipt
-shown in `Button-13`.
+shown in `Button-10`.
 
 Omit icons for text-only actions. `Icon` is leading and `EndIcon` trailing in the
 native layout direction. Both are decorative; the button owns the meaningful
@@ -294,7 +294,7 @@ not animate. While a pass, ripple or pointer response is alive the field paints
 at a target rate capped at 24 frames per second. Once a busy field has faded back to rest, it
 schedules one repaint for the next pass and asks for no frames meanwhile, so a
 minutes-long action does not paint between passes. Idle or offscreen buttons
-request no frames. Set `pixelbutton.Options.Motion` to `pixelbutton.Thread`, `pixelbutton.Diamond` or `pixelbutton.Stars` for a horizontal filament, a grid-aligned diamond or a sparse local constellation on entry and activation. The zero value (`pixelbutton.Ripple`) keeps the circular ripple. All four share the same busy fold and reduced-motion behavior. Set `SummaryGlyph: true` for a summarization action: three short lines gather in the leading icon slot while the pixel fronts repeatedly converge across the face with a brief pause between passes. Supply an idle icon to retain that slot across phases. The Button-18 gallery shows an 8-second and a 30-second
+request no frames. Set `pixelbutton.Options.Motion` to `pixelbutton.Thread`, `pixelbutton.Diamond` or `pixelbutton.Stars` for a horizontal filament, a grid-aligned diamond or a sparse local constellation on entry and activation. The zero value (`pixelbutton.Ripple`) keeps the circular ripple. All four share the same busy fold and reduced-motion behavior. Set `SummaryGlyph: true` for a summarization action: three short lines gather in the leading icon slot while the pixel fronts repeatedly converge across the face with a brief pause between passes. Supply an idle icon to retain that slot across phases. The PixelButton-01 gallery shows an 8-second and a 30-second
 host run.
 
 Lit cells use the foreground ink on dark, primary and danger faces. A light
@@ -447,7 +447,7 @@ auto-resetting. Call `confirmed.Set(false)` to rearm after failure, undo, or
 completion. Both instance and system `ReduceMotion` suppress the springs,
 handle nudges and orbital rotation while keeping full dragging
 and keyboard confirmation active. In RTL layouts, the handle, rail direction,
-and arrow keys mirror automatically. The gallery exposes `Button-19`
+and arrow keys mirror automatically. The gallery exposes `SlideConfirm-01`
 (`button-slide-confirm`).
 
 ## Copy actions and expanding labels
@@ -512,8 +512,8 @@ on the first press without a separate reveal step. Each adjacent action remains
 its own Tab stop; the row is not a roving toolbar. Native metadata does not
 establish Web screen-reader support in the pinned SDK.
 
-The gallery exposes `Button-13` (icon copy), `Button-14` (text copy), and
-`Button-15` (expanding copy plus an independent branch intent). The branch action
+The gallery exposes `Button-10` (icon copy), `Button-11` (text copy), and
+`Button-12` (expanding copy plus an independent branch intent). The branch action
 is demonstrative; it does not create a session. These examples use the adopted
 28-DIP Small face and 14-DIP icons. All public forms also accept the existing
 36/44-DIP size options, shared face, press and focus treatment.
@@ -526,8 +526,8 @@ the window expires and `OnCommit` fires. The control uses native `ButtonBase`,
 the shared button face and the native painter. It needs no separate
 notification, meter or scheduling service.
 
-`Button-16` is the square icon form; `Button-17` adds visible text with the largest
-phase label reserved; `ReversibleAction-01` composes the same button into an archive row.
+`UndoButton-01` is the square icon form; `UndoButton-02` adds visible text with the largest
+phase label reserved; `UndoButton-03` composes the same button into an archive row.
 Default size is 36 DIP, with the existing 28/44 DIP options. Waiting changes the
 icon to `Undo2`, actual success to `Check`, and failure to `TriangleAlert`, without
 moving the glyph slot. The full face fills from bottom to top with a smooth feathered
@@ -658,8 +658,8 @@ shape/size options, accessibility contract and reduced-motion behavior. The
 catalogue form is `SendButton-01` under **AI Conversation → Send Button**.
 
 See [Timed undo and reservoir fill](#timed-undo-and-reservoir-fill)
-(`ReversibleAction-01`) for a reversible archive row alongside `Button-16` and
-`Button-17`. The gallery also includes Toggle Button (`Button-04`) and Split
+(`UndoButton-03`) for a reversible archive row alongside `UndoButton-01` and
+`UndoButton-02`. The gallery also includes Toggle Button (`Button-04`) and Split
 Button (`Button-07`).
 
 [Implementation](../../ui/button)

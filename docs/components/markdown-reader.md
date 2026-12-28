@@ -208,7 +208,7 @@ The existing `FormatJSON` contract remains separate.
 
 `MarkdownReader-01`–`14` cover typography, inline text, lists/tasks, quotes/alerts,
 tables, links/anchors, code, wrapping, palettes/density, source mode, fallbacks,
-long-document navigation, document find, and the reading focus margin rail. `MarkdownStream-01`–`04` cover finite simulated append,
+long-document navigation, document find, and the reading focus margin rail. `MarkdownReader-15`–`18` cover finite simulated append,
 incomplete syntax, selection during append and message selection/following.
 Each animated detail form owns its timer only while its catalog page is
 active, and starting it again resets the finite source before the next append.

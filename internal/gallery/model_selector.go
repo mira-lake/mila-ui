@@ -282,7 +282,7 @@ func (s *State) modelSelectorSessionSections() documentDetail {
 					Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		Code: compiledExample("ModelSelector-01"),
+		Code: compiledExample("ModelPicker-01"),
 	}
 }
 

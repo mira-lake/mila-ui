@@ -134,7 +134,7 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 				t.Cleanup(s.Close)
 				s.ComponentsOnly = true
 				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}))
-				s.RestoreBrowserLocation("#components/ReversibleAction-01")
+				s.RestoreBrowserLocation("#components/UndoButton-03")
 				tt := newGalleryTester(t, s.View, 1280, 844)
 				tt.SetLocale("zh-Hans")
 				tok := s.Appearance.Tokens()
@@ -296,7 +296,7 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 						}
 					}
 					if borderHits < 4 {
-						t.Fatalf("OLED success border missing on ReversibleAction-01: hits=%d want >= 4", borderHits)
+						t.Fatalf("OLED success border missing on UndoButton-03: hits=%d want >= 4", borderHits)
 					}
 					if interiorColor != tok.Status.Success.SurfaceHover {
 						t.Fatalf("OLED success interior = %v, want Status.Success.SurfaceHover %v", interiorColor, tok.Status.Success.SurfaceHover)
@@ -329,9 +329,9 @@ func TestUndoButtonUsageTracksConfiguration(t *testing.T) {
 	for _, tc := range []struct {
 		id, code string
 	}{
-		{"button-undo-icon", "Button-16"},
-		{"button-undo-text", "Button-17"},
-		{"button-undo-row", "ReversibleAction-01"},
+		{"button-undo-icon", "UndoButton-01"},
+		{"button-undo-text", "UndoButton-02"},
+		{"button-undo-row", "UndoButton-03"},
 	} {
 		want := compiledExample(tc.code)
 		if _, err := parser.ParseFile(token.NewFileSet(), "undo.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
@@ -406,7 +406,7 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 				s := New()
 				t.Cleanup(s.Close)
 				s.ComponentsOnly = true
-				const route = "#components/Button-16"
+				const route = "#components/UndoButton-01"
 				s.RestoreBrowserLocation(route)
 				builds := 0
 				tt := newGalleryTester(t, func() {
@@ -593,22 +593,22 @@ func TestUndoButtonStageRowCollapsesAndReopens(t *testing.T) {
 
 func TestUndoButtonItemRowAndResetDistinction(t *testing.T) {
 	for _, locale := range []string{"en", "zh-Hans"} {
-		t.Run("Button-16/"+locale, func(t *testing.T) {
+		t.Run("UndoButton-01/"+locale, func(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.locale = locale
-			s.RestoreBrowserLocation("#components/Button-16")
+			s.RestoreBrowserLocation("#components/UndoButton-01")
 			tt := newGalleryTester(t, s.View, 1280, 900)
 			tt.SetLocale(locale)
 
 			sample, ok := tt.AccessNamed(galleryText(locale, "undoSample"))
 			if !ok {
-				t.Fatal("missing sample item row in Button-16")
+				t.Fatal("missing sample item row in UndoButton-01")
 			}
 			btn, ok := tt.AccessByRole(ui.RoleButton, galleryText(locale, "undoArchive"))
 			if !ok || btn.Bounds.W != 36 || btn.Bounds.H != 36 {
-				t.Fatalf("Button-16 archive action = (%v, %+v), want 36x36", ok, btn)
+				t.Fatalf("UndoButton-01 archive action = (%v, %+v), want 36x36", ok, btn)
 			}
 			if btn.Bounds.X <= sample.Bounds.X {
 				t.Fatalf("archive icon should sit at row end: sample=%+v btn=%+v", sample.Bounds, btn.Bounds)
@@ -619,12 +619,12 @@ func TestUndoButtonItemRowAndResetDistinction(t *testing.T) {
 			}
 		})
 
-		t.Run("ReversibleAction-01/"+locale, func(t *testing.T) {
+		t.Run("UndoButton-03/"+locale, func(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.locale = locale
-			s.RestoreBrowserLocation("#components/ReversibleAction-01")
+			s.RestoreBrowserLocation("#components/UndoButton-03")
 			tt := newGalleryTester(t, s.View, 1280, 900)
 			tt.SetLocale(locale)
 

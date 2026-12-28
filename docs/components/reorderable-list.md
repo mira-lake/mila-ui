@@ -11,13 +11,13 @@ seven concrete forms cover distinct product responsibilities:
 
 | Form | Code | Purpose |
 | --- | --- | --- |
-| Priority stack | `ReorderableList-01` | Spacious priority cards with leading 6-dot grip handles, optional icon chips, selectable title/detail copy, rolling two-digit ordinals (`01`..`05`), and host-policy validation (immediate adoption vs. declined spring-back) |
-| Bounded actionable list | `ReorderableList-02` | Scroll-bounded sequence (`MaxHeight`) with trailing shortcut tags, independent row controls (`toggle.Switch`, remove button), locked/disabled entries (`Item.Disabled`), and bounded edge auto-scroll during grip drag |
-| Compact single line | `ReorderableList-03` | 40-DIP single-line rows, 32-DIP grips, elided selectable names and independent switches |
-| Grouped commands | `ReorderableList-04` | Vertical groups with counts, empty receiving groups, membership and order committed together |
-| Visibility groups | `ReorderableList-05` | Two host-owned sections with an independent switch per row; switching appends the row to the other section, and dragging across a boundary performs the same membership transfer |
-| Header drag | `ReorderableList-06` | Start a drag on a title while switches and readings remain independent |
-| Grid | `ReorderableGrid-01` | Drag across rows of equal-sized tiles or move one slot with Alt and an arrow key |
+| Priority stack | `ReorderList-01` | Spacious priority cards with leading 6-dot grip handles, optional icon chips, selectable title/detail copy, rolling two-digit ordinals (`01`..`05`), and host-policy validation (immediate adoption vs. declined spring-back) |
+| Bounded actionable list | `ReorderList-02` | Scroll-bounded sequence (`MaxHeight`) with trailing shortcut tags, independent row controls (`toggle.Switch`, remove button), locked/disabled entries (`Item.Disabled`), and bounded edge auto-scroll during grip drag |
+| Compact single line | `ReorderList-03` | 40-DIP single-line rows, 32-DIP grips, elided selectable names and independent switches |
+| Grouped commands | `ReorderList-04` | Vertical groups with counts, empty receiving groups, membership and order committed together |
+| Visibility groups | `ReorderList-05` | Two host-owned sections with an independent switch per row; switching appends the row to the other section, and dragging across a boundary performs the same membership transfer |
+| Header drag | `ReorderList-06` | Start a drag on a title while switches and readings remain independent |
+| Grid | `ReorderList-07` | Drag across rows of equal-sized tiles or move one slot with Alt and an arrow key |
 
 Use `reorderlist.HandleHeader` for cards. The drag area shows the title by default.
 Supply `Options.Header` to customize that area and keep actions in the body or the
@@ -205,7 +205,7 @@ omits the trailing two-digit 1-based ordinal readout.
 - **Pre-drop policy validation (`Options.CanMove`, `GroupOptions.CanMove`)**:
   - When `CanMove` returns `false` for a candidate slot, pointer drags block landing (`State.TargetDisallowed() == true`, `CursorNotAllowed`, restrained forbidden header tint) and never commit on release; keyboard `Up`/`Down`/`Home`/`End` automatically skip disallowed slots to land on the next legal destination.
 - **Host-driven reorder FLIP motion**:
-  - When the host permutes the same stable `Item.ID` set programmatically while idle (for example, toggling a visibility switch in `ReorderableList-05` or clicking Reverse), rows glide smoothly to their new slots via native `ui.LivePose` (snapping cleanly under `theme.WithReducedMotion` or system reduced motion).
+  - When the host permutes the same stable `Item.ID` set programmatically while idle (for example, toggling a visibility switch in `ReorderList-05` or clicking Reverse), rows glide smoothly to their new slots via native `ui.LivePose` (snapping cleanly under `theme.WithReducedMotion` or system reduced motion).
 
 ## Bounded viewports, edge auto-scroll, and scale boundary
 
@@ -296,7 +296,7 @@ drag loop. This is a finite sequence, not a virtualized board or tree editor.
 
 ## Visibility groups
 
-`ReorderableList-05` composes `reorderlist.Groups` with switches. One group
+`ReorderList-05` composes `reorderlist.Groups` with switches. One group
 holds the models shown in a picker, and the other holds hidden models. Each row renders a host-owned `toggle.Switch` in
 `Actions`. Treat group membership as authoritative and mirror it into the
 switch value after every switch or drag transfer; apply one `ApplyGroupMove`

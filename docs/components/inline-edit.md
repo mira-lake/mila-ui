@@ -166,7 +166,7 @@ position transition. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`,
 or the system preference) removes these transitions and uses a static generating
 mark instead of a spinner.
 
-`AIInlineEdit-01`–`06` demonstrate selection, embedded controls, partial responses,
+`InlineEdit-01`–`06` demonstrate selection, embedded controls, partial responses,
 completed review, error recovery and deletion under **AI Conversation → AI Inline Edit**.
 Catalog cards show labelled read-only excerpts; detail/module pages expose the
 actual controls. Modules place multiple instances in embedded mode; detail pages

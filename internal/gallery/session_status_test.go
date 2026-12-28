@@ -16,14 +16,14 @@ import (
 )
 
 func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
-	entry, ok := LookupCatalogCode("SessionStatus-01")
+	entry, ok := LookupCatalogCode("Session-01")
 	if !ok || entry.Index != 251 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话状态" || len(sessionStatusTones) != 9 {
 		t.Fatal("the session status standard is not discoverable")
 	}
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/SessionStatus-01")
+	s.RestoreBrowserLocation("#components/Session-01")
 	tt := newGalleryTester(t, s.View, 1280, 1100)
 	mustClick(t, tt, sessionStatusCopy("zh-Hans", "Unread"))
 	if s.SessionStatuses.Form.Unread.Peek() || s.SessionStatuses.Module.initialized {
@@ -44,8 +44,8 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("the reduced-motion standard kept requesting frames")
 	}
-	if detail := s.sessionStatusDetail(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("SessionStatus-01") {
-		t.Fatalf("SessionStatus-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	if detail := s.sessionStatusDetail(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Session-01") {
+		t.Fatalf("Session-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	s.RestoreBrowserLocation("#components/module/session-status")
 	tt.Frame()
@@ -54,7 +54,7 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components")
 	tt.Frame()
-	s.RestoreBrowserLocation("#components/SessionStatus-01")
+	s.RestoreBrowserLocation("#components/Session-01")
 	tt.Frame()
 	if s.SessionStatuses.Form.Tone.Peek() != string(session.Waiting) || !s.SessionStatuses.Form.QueuePaused.Peek() || !s.SessionStatuses.Form.Reduced.Peek() || s.SessionStatuses.Form.Unread.Peek() {
 		t.Fatal("navigation lost the detail's original settings")
@@ -79,33 +79,33 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("the hidden state standard kept its breathing animation alive")
 	}
-	s.RestoreBrowserLocation("#components/SessionStatus-01")
+	s.RestoreBrowserLocation("#components/Session-01")
 	tt.Frame()
 	assertRunning()
 }
 
 func TestSessionRuntimeBadgesRegistrationAndOwnership(t *testing.T) {
-	entry, ok := LookupCatalogCode("SessionStatus-02")
+	entry, ok := LookupCatalogCode("Session-02")
 	if !ok || entry.Index != 793 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话状态" {
-		t.Fatalf("SessionStatus-02 is not discoverable: ok=%v entry=%+v", ok, entry)
+		t.Fatalf("Session-02 is not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/SessionStatus-02")
+	s.RestoreBrowserLocation("#components/Session-02")
 	tt := newGalleryTester(t, s.View, 1280, 1100)
 	if !tt.HasText("Agent") || !tt.HasText("CLI") || !tt.HasText("Exec") || !tt.HasText("zsh") || !tt.HasText("pwsh") {
-		t.Fatal("SessionStatus-02 is missing universal English runtime tags")
+		t.Fatal("Session-02 is missing universal English runtime tags")
 	}
 	for _, key := range []string{"KindLabel", "WorkerToneLabel", "WorkerCountLabel"} {
 		label := sessionRuntimeCopy("zh-Hans", key)
 		if !tt.HasText(label) {
-			t.Fatalf("SessionStatus-02 missing visible dropdown label %q", label)
+			t.Fatalf("Session-02 missing visible dropdown label %q", label)
 		}
 	}
 	mustClick(t, tt, sessionRuntimeCopy("zh-Hans", "WorktreeToggle"))
 	if s.SessionRuntimeBadges.Form.Worktree.Peek() || s.SessionRuntimeBadges.Module.initialized {
-		t.Fatal("worktree toggle leaked out of SessionStatus-02 form state")
+		t.Fatal("worktree toggle leaked out of Session-02 form state")
 	}
 	kindTrigger, ok := tt.AccessByRole(ui.RolePopUpButton, sessionRuntimeCopy("zh-Hans", "KindLabel"))
 	if !ok {
@@ -120,20 +120,20 @@ func TestSessionRuntimeBadgesRegistrationAndOwnership(t *testing.T) {
 		t.Fatalf("runtime selector = %q, want shell", s.SessionRuntimeBadges.Form.Kind.Peek())
 	}
 	if !tt.HasText(sessionRuntimeCopy("zh-Hans", "ProfileLabel")) {
-		t.Fatal("SessionStatus-02 missing visible shell profile dropdown label after selecting Shell")
+		t.Fatal("Session-02 missing visible shell profile dropdown label after selecting Shell")
 	}
 	tt.SetLocale("en")
 	tt.Frame()
 	for _, key := range []string{"KindLabel", "ProfileLabel", "WorkerToneLabel", "WorkerCountLabel"} {
 		label := sessionRuntimeCopy("en", key)
 		if !tt.HasText(label) {
-			t.Fatalf("SessionStatus-02 missing visible English dropdown label %q", label)
+			t.Fatalf("Session-02 missing visible English dropdown label %q", label)
 		}
 	}
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	if detail := s.sessionRuntimeBadgesDetail(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("SessionStatus-02") {
-		t.Fatalf("SessionStatus-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	if detail := s.sessionRuntimeBadgesDetail(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Session-02") {
+		t.Fatalf("Session-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	s.RestoreBrowserLocation("#components/module/session-status")
 	tt.Frame()
@@ -153,7 +153,7 @@ func TestSessionStatusStandardLayouts(t *testing.T) {
 	}
 	for _, appearance := range modes {
 		for _, width := range []int{390, 1280} {
-			for _, route := range []string{"SessionStatus-01", "SessionStatus-02", "module/session-status"} {
+			for _, route := range []string{"Session-01", "Session-02", "module/session-status"} {
 				s := New()
 				s.ComponentsOnly = true
 				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: appearance.mode}))
@@ -161,7 +161,7 @@ func TestSessionStatusStandardLayouts(t *testing.T) {
 				tt := newGalleryTester(t, s.View, float32(width), 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.Advance(time.Second)
 				wantText := sessionStatusCopy("zh-Hans", "Sample")
-				if route == "SessionStatus-02" {
+				if route == "Session-02" {
 					wantText = sessionRuntimeCopy("zh-Hans", "Sample")
 				}
 				if !tt.HasText(wantText) {
@@ -180,10 +180,10 @@ func TestSessionStatusStandardLayouts(t *testing.T) {
 					if err != nil || closeErr != nil {
 						t.Fatalf("capture failed: %v %v", err, closeErr)
 					}
-					if route == "SessionStatus-01" && width == 1280 {
+					if route == "Session-01" && width == 1280 {
 						s.SessionStatuses.Form.QueuePaused.Set(true)
 						tall.Frame()
-						pName := fmt.Sprintf("status-%d-%s-SessionStatus-01-paused.png", width, appearance.name)
+						pName := fmt.Sprintf("status-%d-%s-Session-01-paused.png", width, appearance.name)
 						pf, err := os.Create(filepath.Join(dir, pName))
 						if err != nil {
 							t.Fatal(err)
@@ -237,7 +237,7 @@ func TestSessionStatusCompactRowAndMonochromeLegend(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/SessionStatus-01")
+			s.RestoreBrowserLocation("#components/Session-01")
 			tt := newGalleryTester(t, s.View, 1280, 1600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(locale)
 			tt.Frame()

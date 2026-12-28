@@ -90,7 +90,7 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 	d.init()
 	var code string
 	if !s.Browser.ModuleStageOnly {
-		code = compiledExample("SessionStatus-02")
+		code = compiledExample("Session-02")
 	}
 	return documentDetail{
 		Stages: []documentStage{

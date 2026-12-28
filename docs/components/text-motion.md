@@ -35,7 +35,7 @@ import (
 
 | Code | Form | Typical use |
 | --- | --- | --- |
-| `TextMotion-01` | Text Motion | Compare `BlurOutUp`, `TextShimmer`, `TextSwap`, and `NumericText` across Light, Dark, and OLED Black |
+| `Motion-01` | Text Motion | Compare `BlurOutUp`, `TextShimmer`, `TextSwap`, and `NumericText` across Light, Dark, and OLED Black |
 
 ## BlurOutUp
 

@@ -14,7 +14,7 @@ import (
 )
 
 var listIDs = []string{"information-list", "information-list-actions", "information-list-window", "information-timeline"}
-var listCodes = []string{"List-01", "List-02", "List-03", "Timeline-01"}
+var listCodes = []string{"List-01", "List-02", "List-03", "List-04"}
 
 var listContexts = [...]string{"docs/design", "guides/i18n", "services/import", "reviews/layout", "assets/export", "tests/layout", "assets/icons", "releases/notes"}
 

@@ -71,7 +71,7 @@ func NewRichModel() (*Model, error) {
 
 // TextAnnotation01 demonstrates floating selection annotation paired with a review panel.
 //
-//mila:example TextAnnotation-01
+//mila:example Annotation-01
 func TextAnnotation01(model *Model, submitFeedback func(annotation.Feedback)) {
 	// Outside View: build model.Document via annotation.NewDocument and call model.Notes.Reset(doc).
 	// Reader and Review may live in different host surfaces.
@@ -88,7 +88,7 @@ func TextAnnotation01(model *Model, submitFeedback func(annotation.Feedback)) {
 
 // TextAnnotation02 demonstrates embedded inline selection editing inside a constrained host card.
 //
-//mila:example TextAnnotation-02
+//mila:example Annotation-02
 func TextAnnotation02(model *Model, submitFeedback func(annotation.Feedback)) {
 	// Outside View: prepare model.Document via annotation.NewDocument and bind model.Notes.
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
@@ -104,7 +104,7 @@ func TextAnnotation02(model *Model, submitFeedback func(annotation.Feedback)) {
 
 // TextAnnotation03 demonstrates reviewing collected notes and submitting structured feedback.
 //
-//mila:example TextAnnotation-03
+//mila:example Annotation-03
 func TextAnnotation03(model *Model, submitFeedback func(annotation.Feedback)) {
 	// Outside View: populate notes via user selection or model.Notes.Add(range, comment).
 	// Selection and collection do not submit; OnSubmit leaves current notes intact.
@@ -121,7 +121,7 @@ func TextAnnotation03(model *Model, submitFeedback func(annotation.Feedback)) {
 
 // TextAnnotation04 demonstrates annotating rich styled paragraphs spanning multiple blocks.
 //
-//mila:example TextAnnotation-04
+//mila:example Annotation-04
 func TextAnnotation04(model *Model, submitFeedback func(annotation.Feedback)) {
 	// Outside View: supply styled ui.Span slices on annotation.Paragraph entries.
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
@@ -137,7 +137,7 @@ func TextAnnotation04(model *Model, submitFeedback func(annotation.Feedback)) {
 
 // TextAnnotation05 demonstrates overlapping annotation ranges within the same paragraph.
 //
-//mila:example TextAnnotation-05
+//mila:example Annotation-05
 func TextAnnotation05(model *Model, submitFeedback func(annotation.Feedback)) {
 	// Outside View: add overlapping annotation.Range entries with model.Notes.Add.
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
@@ -153,7 +153,7 @@ func TextAnnotation05(model *Model, submitFeedback func(annotation.Feedback)) {
 
 // TextAnnotation06 demonstrates document revision guarding when the underlying text changes.
 //
-//mila:example TextAnnotation-06
+//mila:example Annotation-06
 func TextAnnotation06(model *Model, submitFeedback func(annotation.Feedback)) {
 	// Retain model.Current (*ui.Signal[*annotation.Document]) and model.Notes on the window model.
 	// Replacing model.Current with a newer revision disables stale feedback submission.

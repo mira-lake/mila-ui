@@ -4,6 +4,282 @@ package gallery
 
 func compiledGalleryExamplePart10(code string) (string, string, bool) {
 	switch code {
+	case "Notification-06":
+		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
+notification.Viewport(notices, notification.ViewportOptions{})
+
+button.Button("Pause on hover", button.Options{}).Key("pause").OnClick(func() {
+	notices.Show(notification.Notice{
+		ID:           "countdown-pause",
+		Title:        "Pause on hover",
+		Description:  "Closes after 8 seconds. Hovering the stack pauses both timer and progress line.",
+		Tone:         notification.Info,
+		Duration:     8 * time.Second,
+		ShowProgress: true,
+	})
+})
+// The second button keeps counting while hovered; keyboard focus pauses either notice.
+button.Button("Continue on hover", button.Options{}).Key("continue").OnClick(func() {
+	notices.Show(notification.Notice{
+		ID:             "countdown-continue",
+		Title:          "Continue on hover",
+		Description:    "Closes after 8 seconds. Continues counting on pointer hover; pauses on keyboard focus.",
+		Tone:           notification.Info,
+		Duration:       8 * time.Second,
+		ShowProgress:   true,
+		NoPauseOnHover: true,
+	})
+})`, "examples/notification/notification.go", true
+	case "Notification-07":
+		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
+notification.Viewport(notices, notification.ViewportOptions{
+	Stack:     notification.StackCollapsible,
+	Placement: notification.BottomEnd,
+})
+
+// Add the newest notice last; hover or Tab expands the stack.
+button.Button("Show collapsible stack", button.Options{}).OnClick(func() {
+	notices.Show(notification.Notice{
+		ID:          "member",
+		Title:       "Emma Collins joined Atlas redesign",
+		Description: "They can comment on files and review release handoffs.",
+		Tone:        notification.Info,
+		Duration:    14 * time.Second,
+	})
+	notices.Show(notification.Notice{
+		ID:           "storage",
+		Title:        "Storage is 92% full",
+		Description:  "Workspace uses 9.2 of 10 GB. Exports pause at the limit.",
+		Tone:         notification.Warning,
+		Duration:     14 * time.Second,
+		ShowProgress: true,
+	})
+	notices.Show(notification.Notice{
+		ID:          "billing",
+		Title:       "Payment declined",
+		Description: "Card ending 4242 was declined by the issuer.",
+		Tone:        notification.Error,
+		Duration:    -1,
+		Action:      "Retry",
+		OnAction:    retryCharge,
+	})
+})`, "examples/notification/notification.go", true
+	case "NotificationCenter-01":
+		return `// Retain model.Center and model.Items (ui.NewSignalFunc(initialItems, nil)) on the window model.
+ui.WatchFunc(model.Items.Get, func(next, _ []notificationcenter.Item) {
+	if err := model.Center.SetItems(next); err != nil {
+		// Rejected snapshots keep the last accepted inbox intact; report and return.
+		reportSnapshotError(err)
+		return
+	}
+}, nil)
+notificationcenter.Center(&model.Center, notificationcenter.Options{
+	OnIntent: func(intent notificationcenter.Intent) {
+		// Apply intent.IDs to authoritative data, then adopt the accepted snapshot.
+		applyNotificationIntent(intent)
+	},
+	OnAction: func(id string) { openNotificationObject(id) },
+})`, "examples/notification/center.go", true
+	case "NumberInput-01":
+		return `// Whole-number steps
+numberinput.DecimalInput(model.Quantity, numberinput.DecimalInputOptions{
+	Label: prop.Str("Quantity"), Min: "0", Max: "10", Step: "1",
+})
+
+// Rolling digit stepper
+numberinput.NumberInput(model.Budget, numberinput.NumberOptions{
+	Label:  prop.Str("Monthly budget"),
+	Prefix: prop.Str("$"),
+	Min:    "0.00",
+	Max:    "500.00",
+	Step:   "1.00",
+	Scrub:  true,
+})
+
+// Exact decimal steps
+numberinput.DecimalInput(model.Amount, numberinput.DecimalInputOptions{
+	Label: prop.Str("Exact amount"), Min: "0.00", Max: "100.00", Step: "0.05",
+})`, "examples/input/groups.go", true
+	case "NumberInput-02":
+		return `// Initialize model.Value with ui.NewSignal("") for automatic mode.
+const automatic = "sa-amber-tide"
+numberinput.AutoValue(model.Value, numberinput.AutoValueOptions{
+	Label:      prop.Str("Branch name"),
+	AutoValue:  prop.Str(automatic),
+	BadgeLabel: prop.Str("Auto"),
+	SeedText:   prop.Str("sa-"),
+	ResetLabel: prop.Str("Reset to " + automatic),
+	Icon:       icons.GitBranchPlus,
+	Monospace:  true,
+})`, "examples/input/advanced.go", true
+	case "PageTransition-01":
+		return `// Store the current page in model.Page, a *ui.Signal[string].
+pagetransition.Region(model.Page.Get, pagetransition.Options{
+	Effect:    pagetransition.Slide,
+	Direction: func() pagetransition.Direction { return pagetransition.Forward },
+}, func(page string) {
+	switch page {
+	case "conversation":
+		conversationPage()
+	case "changes":
+		changesPage()
+	}
+}).Style(style.Grow(1), style.MinHeight(0))`, "examples/motion/motion.go", true
+	case "Pagination-01":
+		return `// Initialize model.Page with ui.NewSignal(2) on the owning model.
+table.PageNav(model.Page.Get, 6, table.PageNavOptions{
+	OnPageChange: func(next int) {
+		model.Page.Set(next)
+	},
+})`, "examples/pagination/pagination.go", true
+	case "Pagination-02":
+		return `// Initialize model.Page=1, model.Loaded=10, and model.Busy=false on the owning model.
+const pageSize, available = 10, 30
+const appendMode = true
+
+table.Pagination(table.PageOptions{
+	Page:     model.Page.Get,
+	PageSize: func() int { return pageSize },
+	Loaded:   model.Loaded.Get,
+	Total:    func() int { return -1 },
+	HasMore: func() bool {
+		if appendMode {
+			return model.Loaded.Get() < available
+		}
+		return model.Page.Get()*pageSize < available
+	},
+	More: appendMode,
+	Busy: model.Busy.Get,
+	OnPrevious: func() {
+		model.Page.Set(max(1, model.Page.Peek()-1))
+	},
+	OnNext: func() {
+		if appendMode {
+			count := min(available, model.Loaded.Peek()+pageSize)
+			model.Loaded.Set(count)
+			model.Page.Set((count + pageSize - 1) / pageSize)
+		} else {
+			next := model.Page.Peek() + 1
+			model.Page.Set(next)
+			model.Loaded.Set(max(model.Loaded.Peek(), next*pageSize))
+		}
+	},
+})`, "examples/pagination/pagination.go", true
+	case "PanelReveal-01":
+		return `// Store model.Open as a *ui.Signal[bool] to keep the inspector mounted while closed.
+ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Direction(ui.LeftToRight).Children(func() {
+	ui.Box().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+		mainWorkspace()
+	})
+	motion.PanelReveal(model.Open, motion.PanelRevealOptions{
+		Mode: motion.PanelRevealPush,
+		Edge: motion.PanelEdgeRight,
+		Size: 248,
+	}, func() {
+		inspectorPanel()
+	})
+})`, "examples/motion/motion.go", true
+	case "ParticleOrb-01":
+		return `tok := theme.TokensOf()
+ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
+	working.ParticleOrb(true, working.ParticleOrbOptions{
+		Size:  144,
+		Phase: func() working.WorkingOrbPhase { return working.OrbWorking },
+	})
+	ui.Text("Working").Style(
+		style.FontSize(func() float32 { return tok.Get().Typography.Body }),
+		style.FontWeight(500),
+		style.TextColor(func() style.Color { return tok.Get().Text.Secondary }),
+	).Role(ui.RoleStatus)
+})`, "examples/working/activities.go", true
+	case "ParticleRing-01":
+		return `tok := theme.TokensOf()
+ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
+	working.ParticleRing(true, working.ParticleRingOptions{
+		Size:  144,
+		Phase: func() working.WorkingOrbPhase { return working.OrbWorking },
+	})
+	ui.Text("Working").Style(
+		style.FontSize(func() float32 { return tok.Get().Typography.Body }),
+		style.FontWeight(500),
+		style.TextColor(func() style.Color { return tok.Get().Text.Secondary }),
+	).Role(ui.RoleStatus)
+})`, "examples/working/activities.go", true
+	case "PathPicker-01":
+		return `// Retain model.Open = ui.NewSignal(false) and model.Picker = pathpicker.NewState("~")
+// on the window model, and call model.Picker.Close() on permanent retirement.
+button.Button("Browse", button.Options{}).OnClick(func() { model.Open.Set(true) })
+pathpicker.PathPickerDialog(model.Open, model.Picker, pathpicker.DialogOptions{
+	Options: pathpicker.Options{
+		Mode:                     pathpicker.ModeDirectory,
+		ShowFilesInDirectoryMode: true,
+		CreatePolicy:             pathpicker.CreateExplicit,
+		IconTint:                 theme.Tint{},
+		ContextSubtitle:          prop.Str("Remote · ~/workspaces"),
+		PathStyle:                pathpicker.PathStylePOSIX,
+		HomePath:                 prop.Str("~"),
+		OnLoadDirectory: func(req pathpicker.LoadRequest) {
+			// Carry req.RequestID into the result even when loading asynchronously.
+			model.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				RequestID: req.RequestID,
+				Path:      req.Path,
+				Status:    pathpicker.LoadReady,
+				Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
+			})
+		},
+		OnConfirm: func(ev pathpicker.ConfirmEvent) { model.Chosen = ev.Path },
+	},
+})`, "examples/pathpicker/pathpicker.go", true
+	case "PathPicker-02":
+		return `// Retain model.Dir = ui.NewSignal("~/workspaces/") and model.State = pathpicker.NewState("~")
+// on the window model, and call model.State.Close() on permanent retirement.
+pathpicker.PathInput(model.Dir, model.State, pathpicker.InputOptions{
+	Label:            prop.Str("Workspace directory"),
+	Compact:          false,
+	ReadOnly:         prop.False,
+	HideBrowseButton: false,
+	Options: pathpicker.Options{
+		CreatePolicy: pathpicker.CreateAuto,
+		IconTint:     theme.Tint{},
+		HomePath:     prop.Str("~"),
+		PathStyle:    pathpicker.PathStylePOSIX,
+		OnLoadDirectory: func(req pathpicker.LoadRequest) {
+			model.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				RequestID: req.RequestID,
+				Path:      req.Path,
+				Status:    pathpicker.LoadReady,
+				Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
+			})
+		},
+	},
+})`, "examples/pathpicker/pathpicker.go", true
+	case "PieChart-01":
+		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
+if !model.Initialized {
+	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+		{ID: "model-0", Label: "Sol", Value: 42},
+		{ID: "model-1", Label: "Astra", Value: 28},
+		{ID: "model-2", Label: "Terra", Value: 18},
+		{ID: "model-3", Label: "Luna", Value: 12},
+	}}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       false,
+	ShowTotal:   false,
+	CenterLabel: prop.Str("Visible total"),
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/pie.go", true
 	case "PieChart-02":
 		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
 if !model.Initialized {
@@ -115,550 +391,38 @@ for slot, item := range snapshot.Items {
 		})
 	})
 }`, "examples/chart/pie.go", true
+	case "PixelButton-01":
+		return `// Primary pixel field action; the host owns the job and its result.
+pixelbutton.Button(func() string {
+	if model.Done.Get() {
+		return "Summary ready"
+	}
+	return "Generate summary"
+}, pixelbutton.Options{
+	Icon: func() *ui.SVG {
+		if model.Done.Get() {
+			return icons.Check()
+		}
+		return icons.Sparkles()
+	},
+	Style: button.Style{
+		Size: button.Small,
+		Busy: model.Running.Get,
+	},
+}).Disabled(model.Unavailable.Get).Style(style.MinWidth(156)).OnClick(start)
+
+// Motion and size variants
+pixelbutton.Button("Run thread", pixelbutton.Options{
+	Motion: pixelbutton.Thread, // Diamond or Stars
+	Icon:   icons.Sparkles,
+	Style:  button.Style{Size: button.Large}, // Small, Medium, or Large
+}).OnClick(start)`, "examples/button/async.go", true
 	case "ProgressRing-01":
 		return `progressring.Ring(5, 3, progressring.Options{
 	InProgress: func() int { return 1 },
 	Size:       progressring.Large,
 	Center:     prop.Str("3"),
 })`, "examples/progressring/progressring.go", true
-	case "ProjectNavigation-01":
-		return `// Retain model (and selectedID) with this original window; initialize model.Nodes
-// once so Expanded values persist when the pane reopens. Call model.Close() when
-// permanently retiring the owning window, not on temporary hide.
-if model.Nodes == nil {
-	model.Nodes = []sidebar.SidebarNode{
-		{ID: "project-studio", Label: "studio-app", Expanded: true, Children: []sidebar.SidebarNode{
-			{ID: "conversation-spacing", Label: "Sidebar spacing and hierarchy", Icon: brands.Must("openai")},
-			{ID: "conversation-review", Label: "Review component interactions", Icon: brands.Must("gemini")},
-			{ID: "conversation-notes", Label: "Design notes and decisions", Icon: brands.Must("claude")},
-			{ID: "conversation-tests", Label: "Review long conversation titles, narrow sidebar truncation, and archive action alignment", Icon: brands.Must("openai")},
-			{ID: "conversation-release", Label: "Release planning and acceptance", Icon: brands.Must("gemini")},
-			{ID: "conversation-docs", Label: "Organize component documentation", Icon: brands.Must("claude")},
-			{ID: "conversation-performance", Label: "Scrolling and performance review", Icon: brands.Must("openai")},
-		}},
-		{ID: "project-docs", Label: "docs-site", Children: []sidebar.SidebarNode{
-			{ID: "conversation-guide", Label: "Usage guide", Icon: brands.Must("openai")},
-		}},
-	}
-	model.Observations = map[string]sidebar.SessionStatus{
-		"conversation-spacing":     {Tone: session.Running, Unread: true},
-		"conversation-review":      {Tone: session.Waiting, Unread: false},
-		"conversation-notes":       {Tone: session.Idle, Unread: true},
-		"conversation-guide":       {Tone: session.Offline, Unread: false},
-		"conversation-tests":       {Tone: session.Idle, Unread: false},
-		"conversation-release":     {Tone: session.Idle, Unread: false},
-		"conversation-docs":        {Tone: session.Waiting, Unread: true},
-		"conversation-performance": {Tone: session.Running, Unread: false},
-	}
-	model.RowMenus = map[string]*menu.ActionMenuState{}
-	model.Archives = map[string]*undobutton.State{}
-	model.Archived = map[string]bool{}
-	model.ShowAll = map[string]bool{}
-	model.Labels = map[string]string{
-		"conversation-docs":        "Organize component documentation",
-		"conversation-guide":       "Usage guide",
-		"conversation-notes":       "Design notes and decisions",
-		"conversation-performance": "Scrolling and performance review",
-		"conversation-release":     "Release planning and acceptance",
-		"conversation-review":      "Review component interactions",
-		"conversation-spacing":     "Sidebar spacing and hierarchy",
-		"conversation-tests":       "Review long conversation titles, narrow sidebar truncation, and archive action alignment",
-		"project-docs":             "docs-site",
-		"project-studio":           "studio-app",
-	}
-}
-
-// Signal direct edits to the model, including external read receipts.
-changed := ui.NewSignal(false).OwnedWrite()
-// Requests belong to this model, even while individual rows are folded.
-// Each ID belongs to its project and original list. Deleting a sibling
-// shifts rows within one backing array. Replacing the list changes that array.
-type sessionSource struct {
-	project *sidebar.SidebarNode
-	rows    *sidebar.SidebarNode
-}
-sourceFor := func(id string) sessionSource {
-	for i := range model.Nodes {
-		p := &model.Nodes[i]
-		if slices.ContainsFunc(p.Children, func(n sidebar.SidebarNode) bool { return n.ID == id }) {
-			return sessionSource{p, &p.Children[0]}
-		}
-	}
-	return sessionSource{}
-}
-pending := make(map[string]uint64)
-ui.OnCleanup(func() { clear(pending) })
-// Deliver the receipt on the UI thread. Only the latest request may apply.
-submitArchive := func(id string, ticket uint64, state *undobutton.State) {
-	source := sourceFor(id)
-	if source.project == nil {
-		state.Reset()
-		return
-	}
-	pending[id] = ticket
-	requestArchive(id, ticket, func(err error) {
-		if pending[id] != ticket {
-			return
-		}
-		delete(pending, id)
-		if sourceFor(id) != source {
-			return
-		}
-		// The button can have detached since the request was sent.
-		if model.Archives[id] == state {
-			state.Complete(ticket, err)
-		}
-		if err != nil {
-			return
-		}
-		model.Archived[id] = true
-		if selectedID.Peek() == id {
-			selectedID.Set("")
-			requestHome()
-		}
-		changed.Notify()
-	})
-}
-scroll := ui.NewScrollState()
-c := ui.Current()
-tokens := theme.TokensOf()
-type projection struct {
-	nodes  []sidebar.SidebarNode
-	badges map[string]badge.Item
-}
-window := ui.NewMemo(func() *projection {
-	changed.Get()
-	tok := tokens.Get()
-	for i := range model.Nodes {
-		project := &model.Nodes[i]
-		project.Children = slices.DeleteFunc(project.Children, func(n sidebar.SidebarNode) bool {
-			if !model.Archived[n.ID] {
-				return false
-			}
-			state := model.Archives[n.ID]
-			return state.Phase() != undobutton.Succeeded || state.Settled()
-		})
-		for j := range project.Children {
-			n := &project.Children[j]
-			n.IconColor = style.Transparent
-			observation := model.Observations[n.ID]
-			if session.HasUnread(observation.Tone, observation.Unread) {
-				n.IconColor = session.UnreadColor(tok)
-			}
-		}
-	}
-	// Project disclosure stays with the original model; the visible list is a projection.
-	displayNodes := slices.Clone(model.Nodes)
-	moreBadges := make(map[string]badge.Item)
-	for i := range displayNodes {
-		project := &displayNodes[i]
-		projectID := project.ID
-		if project.Open == nil {
-			project.Open = &model.Nodes[i].Expanded
-		}
-		project.Icon = icons.Folder()
-		if *project.Open {
-			project.Icon = icons.FolderOpen()
-		}
-		children := project.Children
-		all := model.ShowAll[projectID]
-		count := len(children)
-		if !all && count > 5 {
-			count = 5
-		}
-		project.Children = slices.Clone(children[:count])
-		if len(children) <= 5 {
-			continue
-		}
-		label, icon := "Show less", icons.ChevronUp()
-		if !all {
-			activeID := selectedID.Get()
-			for _, n := range children[5:] {
-				if n.ID == activeID {
-					project.Children[4] = n
-					break
-				}
-			}
-			label, icon = "Show more · "+strconv.Itoa(len(children)-5), icons.ChevronDown()
-		}
-		unread := 0
-		if !all {
-			for _, n := range children {
-				if slices.ContainsFunc(project.Children, func(shown sidebar.SidebarNode) bool { return shown.ID == n.ID }) {
-					continue
-				}
-				observation := model.Observations[n.ID]
-				if session.HasUnread(observation.Tone, observation.Unread) {
-					unread++
-				}
-			}
-		}
-		more := sidebar.SidebarNode{
-			ID:    "project-more:" + projectID,
-			Label: label,
-			Icon:  icon,
-			OnActivate: func() {
-				model.ShowAll[projectID] = !model.ShowAll[projectID]
-				changed.Notify()
-			},
-		}
-		moreBadges[more.ID] = badge.Item{Label: label}
-		if unread > 0 {
-			moreBadges[more.ID] = badge.Item{
-				Size:  badge.Small,
-				Count: unread,
-				Color: session.UnreadColor(tok),
-				Label: label + " · Hidden unread conversations · " + strconv.Itoa(unread),
-			}
-		}
-		project.Children = append(project.Children, more)
-	}
-	return &projection{displayNodes, moreBadges}
-})
-
-disabled := false
-options := sidebar.Options{
-	Label:            prop.Str("Project & Session Navigation"),
-	SelectedID:       selectedID.Get,
-	TreeGuides:       true,
-	AnimateChanges:   true,
-	NeutralSelection: true,
-	HideDisclosure:   true,
-	ContentPadding:   [4]float32{18, 16, 18, 16},
-	GuideRowHeight:   34,
-	GuideGroupGap:    6,
-	Scroll:           scroll,
-
-	OnSelect: navigateOriginalDestination,
-	OnToggle: func(string, bool) { changed.Notify() },
-}
-slot := style.Of(
-	style.Width(28),
-	style.Height(28),
-	style.NoShrink(true),
-	style.Justify(style.Center),
-	style.Align(style.Center),
-)
-onPrimaryClick := func(el ui.Element, fn func()) {
-	var pressed, reject bool
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pressed = ev.Button == 0
-			reject = false
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				if !pressed {
-					reject = true
-					c.Post(func() { reject = false })
-				}
-				pressed = false
-			}
-		case ui.PointerCancel:
-			pressed, reject = false, false
-		}
-	}).OnKey(func(ui.KeyEvent) bool {
-		reject = false
-		return false
-	}).OnClick(func() {
-		if reject {
-			reject = false
-			return
-		}
-		fn()
-	})
-}
-buildTrailing := func(id string, row ui.Element) {
-	if strings.HasPrefix(id, "project-more:") {
-		label := func() string { return window.Get().badges[id].Label }
-		row.Style(style.Margin(4, 0, 6, 0)).Label(label).Tooltip(label)
-		ui.Box().Style(slot).Children(func() {
-			ui.Show(func() bool { return window.Get().badges[id].Count > 0 }, func() {
-				badge.Count(func() int { return window.Get().badges[id].Count }, badge.Options{
-					Size:       badge.Small,
-					Color:      func() style.Color { return window.Get().badges[id].Color },
-					Decorative: true,
-				}).Disabled(disabled)
-			})
-		})
-		return
-	}
-	label := model.Labels[id]
-	archived := func() bool { changed.Get(); return model.Archived[id] }
-	conversation := !slices.ContainsFunc(model.Nodes, func(n sidebar.SidebarNode) bool { return n.ID == id })
-	primary := "New conversation"
-	observation := func() sidebar.SessionStatus { changed.Get(); return model.Observations[id] }
-	if conversation {
-		primary = "Archive"
-		// Reopening the current destination still requests a read receipt.
-		onPrimaryClick(row, func() {
-			if disabled || archived() {
-				return
-			}
-			if selectedID.Peek() != id {
-				options.OnSelect(id)
-			}
-			confirmOriginalRead(id)
-			changed.Notify()
-		})
-		rowLabel := ui.NewSignal("").OwnedWrite()
-		ui.Watch(func() string {
-			o := observation()
-			name := label + " · " + session.StatusText(o.Tone)
-			if session.HasUnread(o.Tone, o.Unread) {
-				name += " · Unread replies"
-			}
-			return name
-		}, func(next, _ string) {
-			rowLabel.Set(next)
-		})
-		row.Group().Label(rowLabel.Get).IgnoreInput(archived).AccessDisabled(archived)
-	}
-	tail := ui.Box().Style(slot)
-	tail.Children(func() {
-		if !conversation {
-			action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label)
-			onPrimaryClick(action, func() {
-				if !disabled {
-					requestOriginalObject(id, "new")
-				}
-			})
-			return
-		}
-		if model.Archives[id] == nil {
-			model.Archives[id] = new(undobutton.State)
-		}
-		state := model.Archives[id]
-		// A retained row can receive another object with the same ID.
-		ui.Watch(func() sessionSource {
-			if state.Phase() == undobutton.Idle {
-				return sessionSource{}
-			}
-			changed.Get()
-			return sourceFor(id)
-		}, func(next, prev sessionSource) {
-			if prev.project != nil && next.project != nil && prev != next {
-				state.Reset()
-			}
-		})
-		hover := ui.NewSignal(false)
-		tail.OnHover(hover.Set)
-		active := func() bool { return state.Phase() != undobutton.Idle || hover.Get() }
-		var action ui.Element
-		ui.Show(func() bool { return observation().Tone != session.Offline }, func() {
-			session.StatusDot(
-				func() session.Tone { return observation().Tone },
-				session.StatusOptions{
-					Unread: func() bool { return observation().Unread },
-				},
-			).IgnoreInput(true).Style(style.Opacity(func() float32 {
-				if active() || row.FocusVisible() || action.Valid() && action.Focused() {
-					return 0
-				}
-				return 1
-			}), style.GroupHover(style.Opacity(0)))
-		})
-		archive := undobutton.Button(state, primary+" · "+label, undobutton.Options{
-			Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-			Icon:         icons.Archive,
-			UndoLabel:    prop.Str("Undo archive · " + label),
-			SuccessLabel: prop.Str("Archived · " + label),
-			OnCommit:     func(ticket uint64) { submitArchive(id, ticket, state) },
-		})
-		action = sidebar.StyleRowAction(row, archive, active).Style(style.Position(style.Absolute), style.Insets(0))
-	})
-	if model.RowMenus[id] == nil {
-		model.RowMenus[id] = menu.NewActionMenuState()
-	}
-	actions := []menu.ActionItem{{
-		ID:       "rename",
-		Label:    "Rename",
-		Icon:     icons.Pencil(),
-		OnInvoke: func(original string) { requestOriginalObject(original, "rename") },
-	}}
-	if !conversation {
-		actions = append(actions, menu.ActionItem{
-			ID:       "new",
-			Label:    primary,
-			Icon:     icons.MessageSquarePlus(),
-			OnInvoke: func(original string) { requestOriginalObject(original, "new") },
-		})
-	}
-	menu.ActionMenu(model.RowMenus[id], menu.ActionMenuOptions{
-		ObjectID:     prop.Str(id),
-		Title:        prop.Str(label),
-		ContextOnly:  true,
-		TriggerLabel: prop.Str("Object actions · " + label),
-		Disabled:     func() bool { return disabled || archived() },
-		Actions:      func() []menu.ActionItem { return actions },
-	}, row)
-}
-
-options.Trailing = buildTrailing
-sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, options).
-	Disabled(disabled).Style(style.Width(340), style.MaxWidth(style.Percent(100)), style.Height(360))`, "examples/sidebar/project_navigation.go", true
-	case "ProjectNavigation-02":
-		return `expanded := false
-// Worktree row trailing badges (left-to-right: rare shells -> purple workers -> right-anchored running).
-session.ShellBadge(1, session.ShellBadgeOptions{Max: 9})
-if !expanded {
-	session.WorkerBadge(3, session.WorkerBadgeOptions{
-		Max:  9,
-		Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
-	})
-	session.RunningBadge(1, session.RunningBadgeOptions{Max: 9})
-}
-// Session row trailing badges align column-for-column (runtime -> purple workers -> 28 DIP status slot).
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
-session.WorkerBadge(3, session.WorkerBadgeOptions{
-	Max:  9,
-	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
-})
-session.StatusDot(func() session.Tone { return session.Running }, session.StatusOptions{
-	Unread:           prop.True,
-	QueuePaused:      prop.True,
-	ReservePauseSlot: true,
-})
-
-// Column alignment across worktree and session rows:
-// Collapsed worktree: [>_ 1] [• 3] [● 1]
-// Session row:        [Agent] [• 3] || ●`, "examples/sidebar/project_navigation_workspace.go", true
-	case "ProjectNavigation-03":
-		return `// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
-ui.OnCleanup(navScope.Dismiss)
-sessionCardOpts := sidebar.SessionHoverCardOptions{
-	ID:              "session-routing",
-	Scope:           navScope,
-	OpenDelay:       hovercard.SlowOpenDelay,
-	WarmDelay:       hovercard.SlowWarmDelay,
-	SuppressPreview: prop.False,
-	Title:           prop.Str(title),
-	Runtime:         func() session.RuntimeKind { return session.RuntimeAgent },
-	Status: func() sidebar.SessionStatus {
-		return sidebar.SessionStatus{Tone: session.Running, QueuePaused: true}
-	},
-	Fields:        func() []sidebar.SessionHoverField { return orderedFields([]string{"node", "worktree", "git", "queue"}) },
-	ActiveWorkers: func() int { return 3 },
-	FamilyWorkers: func() int { return 12 },
-	OnOpenFamily:  openFamilyPanel,
-}
-worktreeCardOpts := sidebar.WorktreeHoverCardOptions{
-	ID:              "wt-session-nav",
-	Scope:           navScope,
-	OpenDelay:       hovercard.SlowOpenDelay,
-	WarmDelay:       hovercard.SlowWarmDelay,
-	SuppressPreview: prop.False,
-	Branch:          prop.Str("feat/session-nav"),
-	ActiveShells:    func() []string { return []string{"zsh"} },
-}
-sidebar.SessionHoverCard(sessionTrigger, sessionCardOpts)
-sidebar.WorktreeHoverCard(worktreeTrigger, worktreeCardOpts)
-
-// Inline card content rendering
-sidebar.SessionHoverCardContent(sessionCardOpts)
-sidebar.WorktreeHoverCardContent(worktreeCardOpts)`, "examples/sidebar/project_navigation_workspace.go", true
-	case "ProjectNavigation-04":
-		return `model.Prefs.DisableHoverCard = false
-if model.Scroll == nil {
-	model.Scroll = ui.NewScrollState()
-}
-sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
-	model.Filter.Track()
-	return visibleProjects()
-}, sidebar.WorkspaceTreeOptions{
-	Label:               prop.Str("Workspace Navigation"),
-	SelectedID:          func() string { model.Filter.Track(); return model.SelectedID },
-	ShowWorktrees:       true,
-	HideWorktreeGuides:  false,
-	HideWorktreeNodes:   false,
-	RuntimeTagMode:      sidebar.RuntimeTagHover,
-	HideWorkerBadges:    false,
-	BadgeTint:           theme.Tint{},
-	StatusDotSemantics:  session.DotFull,
-	StatusDotSaturation: session.DotStandard,
-	Jump:                sidebar.WorkspaceJumpOptions{Enabled: prop.True},
-	WorktreePeek:        sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.True},
-	AnimateChanges:      true,
-	Scroll:              model.Scroll,
-	Header:              renderSidebarTopBar, // quick search + composable view/filter menu
-	OnSelectSession: func(_, _, id string) {
-		model.SelectedID = id
-		model.Filter.Invalidate()
-	},
-	OnSelectWorktree: func(_, id string) {
-		model.SelectedID = id
-		model.Filter.Invalidate()
-	},
-	OnWorktreeRow: attachWorktreeHoverAndMenu,
-	OnSessionRow:  attachSessionHoverAndMenu,
-}).Style(style.Width(340), style.Height(512))`, "examples/sidebar/project_navigation_workspace.go", true
-	case "ProjectNavigation-05":
-		return `if model.Scroll == nil {
-	model.Scroll = ui.NewScrollState()
-}
-showWorktrees := ui.NewSignal(model.Prefs.ShowWorktrees())
-settings.Page(settings.PageOptions{MaxWidth: 720, Gap: 16}, func() {
-	settings.Section(settings.SectionOptions{
-		Title:       prop.Str("Hierarchy and status dots"),
-		Description: prop.Str("Control worktree grouping and resting dot density."),
-	}, func(s *settings.Scope) {
-		s.Row(settings.RowOptions{
-			Title:       prop.Str("Show Git worktrees"),
-			Description: prop.Str("Group sessions under their checked-out worktree branches."),
-		}, func() {
-			toggle.Switch(showWorktrees, toggle.SwitchOptions{
-				Label: prop.Str("Show Git worktrees"),
-			}).OnChange(func() {
-				model.Prefs.HideWorktrees = !showWorktrees.Peek()
-				model.Filter.Invalidate()
-			})
-		})
-		s.Row(settings.RowOptions{
-			Title:       prop.Str("Status display"),
-			Description: prop.Str("Minimal leaves resting rows blank and keeps unread cues on the left."),
-		}, func() {
-			segmented.Segmented(dotSemantics, []segmented.SegmentOption{
-				{ID: "full", Label: "Full"},
-				{ID: "minimal", Label: "Minimal"},
-			}, segmented.Options{
-				Label: prop.Str("Status display"),
-				Size:  button.Small,
-			})
-		})
-	})
-})
-
-type treePrefs struct {
-	showWorktrees bool
-	semantics     session.DotSemantics
-}
-readPrefs := func() treePrefs {
-	model.Filter.Track()
-	sem := session.DotFull
-	if dotSemantics.Get() == "minimal" {
-		sem = session.DotMinimal
-	}
-	return treePrefs{
-		showWorktrees: model.Prefs.ShowWorktrees(),
-		semantics:     sem,
-	}
-}
-ui.DynamicOn(readPrefs, func(cfg treePrefs) {
-	sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
-		model.Filter.Track()
-		return visibleProjects()
-	}, sidebar.WorkspaceTreeOptions{
-		Label:              prop.Str("Workspace Navigation"),
-		SelectedID:         func() string { model.Filter.Track(); return model.SelectedID },
-		ShowWorktrees:      cfg.showWorktrees,
-		StatusDotSemantics: cfg.semantics,
-		Scroll:             model.Scroll,
-		OnSelectSession: func(_, _, id string) {
-			model.SelectedID = id
-			model.Filter.Invalidate()
-		},
-	}).Style(style.Width(340), style.Height(360))
-})`, "examples/sidebar/project_navigation_workspace.go", true
 	case "QuotaPool-01":
 		return `quotapool.Indicator(func() quotapool.Pool {
 	return quotapool.Pool{
@@ -880,6 +644,244 @@ radiocard.RadioCards(model.Selected, options, radiocard.Options{
 		})
 	},
 })`, "examples/radiocards/radiocards.go", true
+	case "RadioCards-06":
+		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
+options := []radiocard.Option{
+	{
+		ID:          "compact",
+		Label:       "Local plan",
+		Description: "Work on this device for personal projects.",
+		Meta:        "Free",
+	},
+	{
+		ID:          "balanced",
+		Label:       "Shared plan",
+		Description: "Give your team a shared workspace.",
+		Meta:        "Recommended",
+	},
+	{
+		ID:             "focus",
+		Label:          "Dedicated plan",
+		Description:    "Use dedicated resources with more flexible configuration.",
+		Meta:           "Dedicated resources",
+		DisabledReason: "This plan is currently unavailable in your region. Choose another plan.",
+	},
+}
+radiocard.RadioCards(model.Selected, options, radiocard.Options{
+	Label: prop.Str("Choose a plan"),
+})`, "examples/radiocards/radiocards.go", true
+	case "ReadingRow-01":
+		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Workspace storage"),
+	ValueText:  prop.Str("62 / 100 GB"),
+	LabelWidth: 140,
+})
+meter.ReadingRow(0, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Archive"),
+	ValueText:  prop.Str("0 / 100 GB"),
+	LabelWidth: 140,
+})
+meter.ReadingRow(112, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Media library"),
+	ValueText:  prop.Str("112 / 100 GB"),
+	LabelWidth: 140,
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-02":
+		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Workspace storage"),
+	ValueText:  prop.Str("62 / 100 GB"),
+	LabelWidth: 118,
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})
+meter.ReadingRow(0, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Archive"),
+	ValueText:  prop.Str("0 / 100 GB"),
+	LabelWidth: 118,
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})
+meter.ReadingRow(112, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Media library"),
+	ValueText:  prop.Str("112 / 100 GB"),
+	LabelWidth: 118,
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-03":
+		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Primary"),
+	ValueText:  prop.Str("61%"),
+	ValueLabel: prop.Str("Left"),
+})
+var reference float64 = 30 // Host-supplied reference mark.
+meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Weekly"),
+	ValueText:  prop.Str("4.2%"),
+	ValueLabel: prop.Str("Left"),
+	Detail:     prop.Str("30% of 7d cycle elapsed"),
+	Meta:       prop.Str("4.9d"),
+	Bar: meter.CapacityBarOptions{
+		Reference: func() *float64 { return &reference },
+		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
+	},
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-04":
+		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Primary"),
+	ValueText:  prop.Str("61%"),
+	ValueLabel: prop.Str("Left"),
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})
+var reference float64 = 30 // Host-supplied reference mark.
+meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Weekly"),
+	ValueText:  prop.Str("4.2%"),
+	ValueLabel: prop.Str("Left"),
+	Detail:     prop.Str("30% of 7d cycle elapsed"),
+	Meta:       prop.Str("4.9d"),
+	Bar: meter.CapacityBarOptions{
+		Size:      meter.CapacityBarCompact,
+		Reference: func() *float64 { return &reference },
+		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
+	},
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-05":
+		return `elapsed := 40.0
+meter.ReadingRow(65, 100, meter.ReadingRowOptions{
+	Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("35%"),
+	Meta: prop.Str("Resets in 4d"), MetaWidth: 112,
+	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+		Reference: func() *float64 { return &elapsed }, Text: prop.Str("Elapsed 40%")},
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-06":
+		return `tokens := theme.TokensOf()
+ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+	meter.CapacityLegend(meter.CapacityLegendOptions{
+		Fill:  prop.Str("Used"),
+		Color: func() style.Color { return tokens.Get().Text.Secondary },
+	})
+	meter.CapacityLegend(meter.CapacityLegendOptions{
+		Fill:      prop.Str("Near limit (≤10% left)"),
+		Reference: prop.Str("Elapsed"),
+		Color:     func() style.Color { return tokens.Get().Status.Warning.Mark },
+	})
+})
+primary, weekly := 60.0, 43.0
+meter.ReadingRow(54, 100, meter.ReadingRowOptions{
+	Stacked: true, Label: prop.Str("Primary"),
+	ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"),
+	Meta: prop.Str("2h 15m"), MetaWidth: 76,
+	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+		Color:     func() style.Color { return tokens.Get().Text.Secondary },
+		Reference: func() *float64 { return &primary }, TextIncludesValue: true, Text: prop.Str("54% used, 60% elapsed")},
+})
+meter.ReadingRow(93, 100, meter.ReadingRowOptions{
+	Stacked: true, Label: prop.Str("Weekly"),
+	ValueLabel: prop.Str("Left"), ValueText: prop.Str("7%"),
+	ValueColor: func() style.Color { return tokens.Get().Status.Warning.Text },
+	Meta:       prop.Str("4d 6h"), MetaWidth: 76,
+	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+		Color:     func() style.Color { return tokens.Get().Status.Warning.Mark },
+		Reference: func() *float64 { return &weekly }, TextIncludesValue: true, Text: prop.Str("93% used, 43% elapsed")},
+})`, "examples/meter/capacity.go", true
+	case "Recorder-01":
+		return `// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
+// Capture callbacks update those signals; finishCapture may enter recorder.Processing.
+recorder.Recorder(recorder.Options{
+	Phase:      model.Phase.Get,
+	Elapsed:    model.Elapsed.Get,
+	Samples:    model.Samples.Get,
+	Appearance: recorder.Outline,
+	OnStart:    startCapture,
+	OnConfirm:  finishCapture,
+	OnCancel:   cancelCapture,
+})`, "examples/recorder/recorder.go", true
+	case "Recorder-02":
+		return `// Keep utility controls and Send outside the recording area's bounds.
+toolbar := ui.Row().Style(
+	style.Width(style.Fill), style.MinWidth(0), style.Height(48),
+	style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12),
+	style.Background(style.Palette.Surface),
+)
+toolbarSize := toolbar.Size()
+toolbar.Children(func() {
+	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
+		button.IconButton("Add tool (example)", icons.Plus(), button.Style{
+			Variant: button.Quiet,
+		}).Style(style.Size(32), style.Radius(16))
+		ui.Show(func() bool { return toolbarSize.Get().Width >= 400 }, func() {
+			button.Button("Model ▾", button.Options{Style: button.Style{Variant: button.Quiet}})
+		})
+	})
+	area := ui.Row().Style(
+		style.Grow(1), style.MinWidth(120), style.Height(40),
+		style.Justify(style.End), style.Align(style.Center),
+	)
+	areaSize := area.Size()
+	area.Children(func() {
+		// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
+		recorder.Recorder(recorder.Options{
+			Phase:       model.Phase.Get,
+			Elapsed:     model.Elapsed.Get,
+			Samples:     model.Samples.Get,
+			Expansion:   recorder.SlideAuto,
+			SlideBounds: func() ui.Rect { areaSize.Get(); return area.Bounds() },
+			Appearance:  recorder.Outline,
+			OnStart:     startCapture,
+			OnConfirm:   finishCapture,
+			OnCancel:    cancelCapture,
+		})
+	})
+	button.IconButton("Send button (example)", icons.ArrowUp(), button.Style{
+		Variant: button.Neutral,
+	}).Style(style.Size(40))
+})`, "examples/recorder/recorder.go", true
+	case "Recorder-03":
+		return `// Keep model.Phase and model.Elapsed in the host model per object/window.
+// InPlace keeps a fixed square slot beside Send.
+ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+	recorder.Recorder(recorder.Options{
+		Expansion:  recorder.InPlace,
+		Size:       recorder.SizeSmall,
+		Appearance: recorder.Quiet,
+		Phase:      model.Phase.Get,
+		Elapsed:    model.Elapsed.Get,
+		OnStart:    startCapture,
+		OnConfirm:  finishCapture,
+		OnCancel:   cancelCapture,
+	})
+	sendbutton.Button(sendbutton.Options{
+		Status: func() sendbutton.Status { return sendbutton.Idle },
+		Size:   button.Small,
+		Shape:  sendbutton.Round,
+		OnSend: sendMessage,
+	})
+})`, "examples/recorder/recorder.go", true
+	case "RelativeTime-01":
+		return `// Keep the original event timestamp and update now (*ui.Signal[time.Time]) only while visible.
+timer.RelativeTime(
+	func() time.Time { return event },
+	now.Get,
+	timer.RelativeTimeOptions{},
+)`, "examples/readouts/readouts.go", true
+	case "RelativeTime-02":
+		return `// Keep the original boundary event and update now (*ui.Signal[time.Time]) only while visible.
+ui.Row().Style(style.Gap(theme.SpaceControl)).Children(func() {
+	for _, delta := range []time.Duration{time.Second, 0, -time.Second} {
+		timer.RelativeTime(
+			func() time.Time { return event.Add(delta) },
+			now.Get,
+			timer.RelativeTimeOptions{},
+		).Key(delta)
+	}
+})`, "examples/readouts/readouts.go", true
+	case "ReorderList-01":
+		return `// Retain model.List (reorderlist.State) and initialize model.Items with
+// ui.NewSignalFunc([]reorderlist.Item{...}, nil) on the owning model.
+reorderlist.List(&model.List, model.Items, reorderlist.Options{
+	Label: prop.Str("Model routing priority"),
+	OnReorder: func(mv reorderlist.Move) {
+		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), mv.From, mv.To))
+	},
+}).Style(style.MaxWidth(560))`, "examples/reorderablelist/reorderablelist.go", true
 	}
 	return "", "", false
 }

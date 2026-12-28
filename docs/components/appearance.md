@@ -6,8 +6,8 @@ controls demonstrated under **Layout, Overlays & Settings → Appearance Setting
 
 | Code | Form | Typical use |
 | --- | --- | --- |
-| `AppearanceCards-01` | Appearance Cards | Three-tier `ThemePicker` with live mode miniature cards, dynamic compact preset swatch cards (or single OLED notice), and a collapsed-by-default live workbench preview |
-| `Settings-03` | Appearance & Display Settings | Complete three-section `SettingsPanel` covering theme/color/shape, zoom/reading width/typography, and motion/hover rhythm with a default-collapsed pinnable live preview |
+| `Appearance-01` | Appearance Cards | Three-tier `ThemePicker` with live mode miniature cards, dynamic compact preset swatch cards (or single OLED notice), and a collapsed-by-default live workbench preview |
+| `Appearance-02` | Appearance & Display Settings | Complete three-section `SettingsPanel` covering theme/color/shape, zoom/reading width/typography, and motion/hover rhythm with a default-collapsed pinnable live preview |
 
 ## Capabilities
 

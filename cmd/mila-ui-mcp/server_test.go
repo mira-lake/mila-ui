@@ -222,17 +222,17 @@ func TestSearchComponents(t *testing.T) {
 		{"文字按钮", "操作与导航", "Button-01", "ui/button", "button", "button"},
 		{"Toolbar & Model Selector", "AI Conversation", "Composer-04", "x/composer", "composer", "composer"},
 		{"Calendar-01", "Selection & Date", "Calendar-01", "ui/calendar", "calendar", "calendar"},
-		{"ProjectNavigation-01", "", "ProjectNavigation-01", "x/sidebar", "project-navigation", "project-navigation"},
+		{"Sidebar-10", "", "Sidebar-10", "x/sidebar", "project-navigation", "project-navigation"},
 		{"#components/sidebar-icon-tree", "", "Sidebar-09", "x/sidebar", "sidebar", "sidebar"},
 		{"Connected Icon Sidebar", "Actions & Navigation", "Sidebar-09", "x/sidebar", "sidebar", "sidebar"},
 		{"图标树线侧栏", "操作与导航", "Sidebar-09", "x/sidebar", "sidebar", "sidebar"},
-		{"selectable rich paragraphs", "", "TextAnnotation-04", "ui/annotation", "text-annotation", "annotation"},
+		{"selectable rich paragraphs", "", "Annotation-04", "ui/annotation", "text-annotation", "annotation"},
 		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap", "heatmap"},
-		{"thread-info", "", "ThreadInfo-01", "x/threadpanel", "thread-info", "thread-info"},
-		{"Inspect thread context", "", "ThreadInfo-01", "x/threadpanel", "thread-info", "thread-info"},
-		{"ThreadInfo-03", "", "ThreadInfo-03", "x/changespanel", "changes-panel", "changes-panel"},
-		{"ModelSelector-01", "", "ModelSelector-01", "x/modelpicker", "model-selector", "model-selector"},
-		{"ThreadInfo-05", "", "ThreadInfo-05", "x/filepanel", "file-panel", "file-panel"},
+		{"thread-info", "", "ThreadPanel-01", "x/threadpanel", "thread-info", "thread-info"},
+		{"Inspect thread context", "", "ThreadPanel-01", "x/threadpanel", "thread-info", "thread-info"},
+		{"ChangesPanel-01", "", "ChangesPanel-01", "x/changespanel", "changes-panel", "changes-panel"},
+		{"ModelPicker-01", "", "ModelPicker-01", "x/modelpicker", "model-selector", "model-selector"},
+		{"FilePanel-01", "", "FilePanel-01", "x/filepanel", "file-panel", "file-panel"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			hits := catalog.search(searchArguments{Query: tc.query, Group: tc.group, Limit: 1})
@@ -272,19 +272,19 @@ func TestSearchComponentsCopiedReferences(t *testing.T) {
 		limit        int
 		codes        []string
 	}{
-		{"\x60context-02\x60", "", 5, []string{"Context-02"}},
-		{"Compare Context-02 and Button-01, Context-02.", "", 5, []string{"Context-02", "Button-01"}},
-		{"看Context-02、Button-01", "操作与导航", 5, []string{"Button-01"}},
-		{"See Context-02 and Button-01", "", 1, []string{"Context-02"}},
-		{"[Context](https://gallery.example.test/?font=system#components/Context-02?q=Button-01)", "", 5, []string{"Context-02"}},
+		{"\x60contextmeter-02\x60", "", 5, []string{"ContextMeter-02"}},
+		{"Compare ContextMeter-02 and Button-01, ContextMeter-02.", "", 5, []string{"ContextMeter-02", "Button-01"}},
+		{"看ContextMeter-02、Button-01", "操作与导航", 5, []string{"Button-01"}},
+		{"See ContextMeter-02 and Button-01", "", 1, []string{"ContextMeter-02"}},
+		{"[Context](https://gallery.example.test/?font=system#components/ContextMeter-02?q=Button-01)", "", 5, []string{"ContextMeter-02"}},
 		{"https://commit.preview.example.test/#components/button", "", 5, []string{"Button-01"}},
-		{"#components/86?next=Context-02", "", 5, []string{"Button-01"}},
-		{"https://example.test/topics/Context-02?q=Button-01", "", 5, nil},
-		{"http://gallery.example.test:8000/#components/Context-02", "", 5, []string{"Context-02"}},
-		{"https://example.test/style/gallery/#components/Context-02", "", 5, []string{"Context-02"}},
-		{"https://example.test/#notes/Context-02", "", 5, nil},
-		{"#components?search=Context-02", "", 5, nil},
-		{"Context-020", "", 5, nil},
+		{"#components/86?next=ContextMeter-02", "", 5, []string{"Button-01"}},
+		{"https://example.test/topics/ContextMeter-02?q=Button-01", "", 5, nil},
+		{"http://gallery.example.test:8000/#components/ContextMeter-02", "", 5, []string{"ContextMeter-02"}},
+		{"https://example.test/style/gallery/#components/ContextMeter-02", "", 5, []string{"ContextMeter-02"}},
+		{"https://example.test/#notes/ContextMeter-02", "", 5, nil},
+		{"#components?search=ContextMeter-02", "", 5, nil},
+		{"ContextMeter-020", "", 5, nil},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			var hits []form
@@ -303,12 +303,12 @@ func TestSearchComponentsCopiedReferences(t *testing.T) {
 func TestSearchComponentDiscoveryAliases(t *testing.T) {
 	source := checkout(t)
 	for _, tc := range []struct{ query, group, first string }{
-		{"拖拽网格", "", "ReorderableGrid-01"},
-		{"卡片排序", "", "ReorderableGrid-01"},
-		{"拖动标题", "", "ReorderableList-06"},
+		{"拖拽网格", "", "ReorderList-07"},
+		{"卡片排序", "", "ReorderList-07"},
+		{"拖动标题", "", "ReorderList-06"},
 		{"行内明细", "", "Table-04"},
 		{"预估条", "", "CapacityBar-03"},
-		{"header drag", "", "ReorderableList-06"},
+		{"header drag", "", "ReorderList-06"},
 		{"行内展开", "", "Table-04"},
 		{"数值条", "", "Table-03"},
 		{"时间进度", "", "CapacityBar-02"},

@@ -194,7 +194,7 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 	}
 	detail := documentDetail{Stages: stages}
 	if !module {
-		detail.Code = compiledExample("TaskChecklist-01")
+		detail.Code = compiledExample("Checklist-01")
 	}
 	return detail
 }

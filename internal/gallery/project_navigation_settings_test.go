@@ -14,7 +14,7 @@ func TestProjectNavigationAllProjectsHidden(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-01")
 	tt := newGalleryTester(t, s.View, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := &s.NavWorkbench.Form
 	for _, p := range d.Projects {
@@ -42,7 +42,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-01")
 	var post func(func())
 	tt := newGalleryTester(t, func() { post = ui.Current().Post; s.View() }, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
@@ -314,14 +314,14 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 }
 
 func TestProjectNavigationSettingsOverviewRegistrationAndResets(t *testing.T) {
-	entry, ok := LookupCatalogCode("ProjectNavigation-05")
+	entry, ok := LookupCatalogCode("WorkspaceTree-02")
 	if !ok || entry.Index != 798 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
-		t.Fatalf("ProjectNavigation-05 not discoverable: ok=%v entry=%+v", ok, entry)
+		t.Fatalf("WorkspaceTree-02 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-02")
 	var post func(func())
 	tt := newGalleryTester(t, func() { post = ui.Current().Post; s.View() }, 1280, 2200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
@@ -331,14 +331,14 @@ func TestProjectNavigationSettingsOverviewRegistrationAndResets(t *testing.T) {
 	} {
 		title := navSettingsCopy("zh-Hans", key)
 		if !tt.HasText(title) {
-			t.Fatalf("ProjectNavigation-05 missing section %q", title)
+			t.Fatalf("WorkspaceTree-02 missing section %q", title)
 		}
 	}
 	if !s.NavSettings.Form.isPrefsDefault() {
-		t.Fatal("ProjectNavigation-05 did not start at clean defaults")
+		t.Fatal("WorkspaceTree-02 did not start at clean defaults")
 	}
 
-	// Mutating independent semantic dot settings updates modified counts without touching ProjectNavigation-04 or Module.
+	// Mutating independent semantic dot settings updates modified counts without touching WorkspaceTree-01 or Module.
 	post(func() {
 		s.NavSettings.Form.DotSemantics.Set("minimal")
 		s.NavSettings.Form.DotSaturation.Set("soft")
@@ -348,18 +348,18 @@ func TestProjectNavigationSettingsOverviewRegistrationAndResets(t *testing.T) {
 		t.Fatalf("dotsModifiedCount = %d, want 2", s.NavSettings.Form.dotsModifiedCount())
 	}
 	if s.NavWorkbench.Form.initialized || s.NavSettings.Module.initialized {
-		t.Fatal("ProjectNavigation-05 edits leaked into ProjectNavigation-04 or module state")
+		t.Fatal("WorkspaceTree-02 edits leaked into WorkspaceTree-01 or module state")
 	}
 
 	// Reset all button restores every section back to defaults.
 	resetBtn, ok := tt.AccessByRole(ui.RoleButton, navSettingsCopy("zh-Hans", "ResetAll"))
 	if !ok {
-		t.Fatal("missing Reset all button on ProjectNavigation-05")
+		t.Fatal("missing Reset all button on WorkspaceTree-02")
 	}
 	tt.ClickAt(ui.Point{X: resetBtn.Bounds.X + resetBtn.Bounds.W/2, Y: resetBtn.Bounds.Y + resetBtn.Bounds.H/2})
 	tt.Frame()
 	if !s.NavSettings.Form.isPrefsDefault() {
-		t.Fatal("Reset all did not restore ProjectNavigation-05 preferences to defaults")
+		t.Fatal("Reset all did not restore WorkspaceTree-02 preferences to defaults")
 	}
 }
 
@@ -368,7 +368,7 @@ func TestProjectNavigationSettingsHeaderActionsFitAtZoom(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-02")
 	tt := newGalleryTester(t, s.View, width, 1340, ui.TesterOptions{ReduceMotion: true})
 	tt.SetZoom(1.5)
 	for _, locale := range []string{"en", "zh-Hans"} {
@@ -389,7 +389,7 @@ func TestProjectNavigationSettingsWideSplitScrollKeepsPreviewVisible(t *testing.
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-02")
 	tt := newGalleryTester(t, s.View, 1240, 925, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := &s.NavSettings.Form
 
@@ -434,7 +434,7 @@ func TestProjectNavigationSettingsHoverAndKeyboardFocusLinkage(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-02")
 	var post func(func())
 	tt := newGalleryTester(t, func() { post = ui.Current().Post; s.View() }, 1240, 925, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := &s.NavSettings.Form
@@ -604,7 +604,7 @@ func TestProjectNavigationSettingsShortWindow(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-02")
 	tt := newGalleryTester(t, s.View, 1240, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := &s.NavSettings.Form
 	for _, locale := range []string{"zh-Hans", "en"} {
@@ -632,7 +632,7 @@ func TestProjectNavigationSettingsDisabledSimulation(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-02")
 	tt := newGalleryTester(t, s.View, 1240, 925, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := &s.NavSettings.Form
 	d.SettingsUI.settingsScroll.ScrollTo(0, d.SettingsUI.settingsScroll.MaxY())
@@ -664,7 +664,7 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-02")
 	var post func(func())
 	tt := newGalleryTester(t, func() { post = ui.Current().Post; s.View() }, 1240, 925, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := &s.NavSettings.Form
@@ -761,9 +761,9 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 		t.Fatalf("configured Ctrl+Alt+1 did not jump to first session: selected=%q", d.SelectedID)
 	}
 
-	// ProjectNavigation-05 edits must NOT leak into ProjectNavigation-04.
+	// WorkspaceTree-02 edits must NOT leak into WorkspaceTree-01.
 	if s.NavWorkbench.Form.initialized {
-		t.Fatal("ProjectNavigation-05 modifier changes initialized ProjectNavigation-04")
+		t.Fatal("WorkspaceTree-02 modifier changes initialized WorkspaceTree-01")
 	}
 
 	// Reset All restores Alt / Alt+Shift across buttons and descriptions.
@@ -783,11 +783,11 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 		t.Fatalf("ResetAll left stale modifiers: jump=%q peek=%q", d.JumpModifier.Peek(), d.WorktreePeekModifier.Peek())
 	}
 
-	// Navigate to ProjectNavigation-04 and confirm shared spotlightButtons react independently.
-	post(func() { s.RestoreBrowserLocation("#components/ProjectNavigation-04") })
+	// Navigate to WorkspaceTree-01 and confirm shared spotlightButtons react independently.
+	post(func() { s.RestoreBrowserLocation("#components/WorkspaceTree-01") })
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟跳转（Alt）"); !ok {
-		t.Fatal("ProjectNavigation-04 missing default Alt jump button")
+		t.Fatal("WorkspaceTree-01 missing default Alt jump button")
 	}
 	post(func() {
 		s.NavWorkbench.Form.JumpModifier.Set("ctrl")
@@ -795,16 +795,16 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 	})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟跳转（Ctrl）"); !ok {
-		t.Fatal("ProjectNavigation-04 jump button did not update for Ctrl")
+		t.Fatal("WorkspaceTree-01 jump button did not update for Ctrl")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟汇总（Ctrl+Shift）"); !ok {
-		t.Fatal("ProjectNavigation-04 peek button did not update for Ctrl+Shift")
+		t.Fatal("WorkspaceTree-01 peek button did not update for Ctrl+Shift")
 	}
 	if !tt.HasText("按住 Ctrl 或 Ctrl+Shift") {
-		t.Fatal("ProjectNavigation-04 hint did not reflect updated modifiers")
+		t.Fatal("WorkspaceTree-01 hint did not reflect updated modifiers")
 	}
 	if s.NavSettings.Form.JumpModifier.Peek() != "alt" || s.NavSettings.Form.WorktreePeekModifier.Peek() != "alt-shift" {
-		t.Fatal("ProjectNavigation-04 modifier changes leaked into ProjectNavigation-05")
+		t.Fatal("WorkspaceTree-01 modifier changes leaked into WorkspaceTree-02")
 	}
 }
 
@@ -812,7 +812,7 @@ func TestProjectNavigationSettingsNarrowPinnedAndResizeDegradation(t *testing.T)
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-02")
 	tt := newGalleryTester(t, s.View, 720, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := &s.NavSettings.Form
 
@@ -894,7 +894,7 @@ func TestProjectNavigationSettingsThemesReducedMotionAndNoLeaks(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	s.RestoreBrowserLocation("#components/WorkspaceTree-02")
 	var post func(func())
 	tt := newGalleryTester(t, func() { post = ui.Current().Post; s.View() }, 1240, 925, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := &s.NavSettings.Form
@@ -912,7 +912,7 @@ func TestProjectNavigationSettingsThemesReducedMotionAndNoLeaks(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 	if !tt.HasText(navSettingsCopy("en", "SecSpotlightTitle")) || !strings.Contains(d.summaryLine("en"), "Worktree") {
-		t.Fatal("English locale did not render ProjectNavigation-05 cleanly")
+		t.Fatal("English locale did not render WorkspaceTree-02 cleanly")
 	}
 
 	// Engage transient hover then navigate away to verify cleanup leaves zero timers or idle frames.
@@ -927,13 +927,13 @@ func TestProjectNavigationSettingsThemesReducedMotionAndNoLeaks(t *testing.T) {
 	if !d.extraJumpPreviewActive() || d.SettingsUI.hoveredTopic.Peek() != navTopicJumpEnabled {
 		t.Fatal("expected active hover before leaving the page")
 	}
-	post(func() { s.RestoreBrowserLocation("#components/ProjectNavigation-01") })
+	post(func() { s.RestoreBrowserLocation("#components/Sidebar-10") })
 	tt.Frame()
 	tt.Advance(time.Second)
 	if d.HoverScope.Open() || d.SettingsUI.hoveredTopic.Peek() != navTopicOverview || d.SettingsUI.focusedTopic.Peek() != navTopicOverview {
-		t.Fatal("navigating away from ProjectNavigation-05 leaked hover or focus state")
+		t.Fatal("navigating away from WorkspaceTree-02 leaked hover or focus state")
 	}
 	if tt.Timers() != 0 || tt.FrameRequested() {
-		t.Fatalf("unmounted ProjectNavigation-05 left timers (%d) or requested idle frames (%v)", tt.Timers(), tt.FrameRequested())
+		t.Fatalf("unmounted WorkspaceTree-02 left timers (%d) or requested idle frames (%v)", tt.Timers(), tt.FrameRequested())
 	}
 }

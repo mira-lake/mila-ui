@@ -9,7 +9,7 @@ not own object facts, execution, persistence, loading or time formatting.
 | Compact rows | `List-01` | Names with optional leading icons and subdued context |
 | Independent actions | `List-02` | Reserved trailing content and action slots |
 | Finite window | `List-03` | Caller-chosen limit, expansion and explicit location |
-| Timeline | `Timeline-01` | The same rows with markers and trimmed rails |
+| Timeline | `List-04` | The same rows with markers and trimmed rails |
 
 ## Retained state and controlled selection
 

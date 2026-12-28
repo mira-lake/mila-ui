@@ -290,7 +290,7 @@ func (s *State) contextWindowSections() documentDetail {
 				ui.Text(liveText(windowCopy, "Simulation")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		Code: compiledExample("Context-03"),
+		Code: compiledExample("ContextMeter-03"),
 	}
 }
 func contextWindowCatalogEntry() CatalogEntry {

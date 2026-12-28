@@ -21,7 +21,7 @@ Experimental navigation for projects, Git worktrees and sessions.
 - `sidebar.SessionHoverCard`/`WorktreeHoverCard` (`Program`, `ProgramIcon`, `StatusSummary`, `WorktreeBranch`, `Workers`, `ActiveWorkers`, `FamilyWorkers`, `SyncSummary`, `ChangeSummary`, `Clean`, `SessionCount`, `RunningCount`, `ActiveShells`, `SuppressPreview`, `OnOpenFamily`, `OpenFamilyLabel`) and `SessionActionMenu`/`WorktreeActionMenu` (`WorktreeMenuOptions`: `BaseBranch`, `Ahead`, `Behind`, `DirtyFiles`, `UnmergedCommits`, `RunningSessions`, `HasRemote`, `HasUpstream`, `PullRequestLabel`, `ExtraActions`; `SessionMenuOptions`: `AllowedActions`, `ExtraActions`) attach to rows. Interactive overlays need `Interactive: true` and matching `Scope`.
 - `sidebar.ArchivedSessionsView(state, entries, o)` defaults to archived sessions (`RestoreUndo`/`DeleteHold` `<= 0` use defaults); `ArchivedSessionsRecycleBin` shows bin contents. Only `ArchivedSessionsMoveToRecycleBin` makes `OnDelete` reversible (omit `OnDelete` to hide removal).
 - Set `sidebar.SessionMenuOptions.CommandMode` for four command groups with `HeaderIcon`, `QueueCommand`, F2/Alt+E bindings, and `OnAction` routing by object ID.
-- Forms: `ProjectNavigation-01..05` (navigation, row elements, hover cards, workbench, settings).
+- Forms: `Sidebar-10`, `Session-03`, `Sidebar-11`, `WorkspaceTree-01..02` (navigation, row elements, hover cards, workbench, settings).
 
 ## State, Identity & Host Ownership
 
@@ -44,4 +44,4 @@ Experimental navigation for projects, Git worktrees and sessions.
 ## Related & Next Hop
 
 - [Session status](session-status.md) covers badges and `session.DotMinimal` for `WorkspaceTreeOptions.StatusDotSemantics`.
-- See [menu.md](menu.md) for `SessionMenu-01` and `WorktreeMenu-01`, and [overlay patterns](../patterns-overlays.md) for hover scopes.
+- See [menu.md](menu.md) for `ActionMenu-03` and `WorktreeActionMenu-01`, and [overlay patterns](../patterns-overlays.md) for hover scopes.

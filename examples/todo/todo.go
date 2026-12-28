@@ -8,7 +8,7 @@ import (
 
 // TodoList01 demonstrates an AI todo popover bound to host-owned plan state.
 //
-//mila:example TodoList-01
+//mila:example Todo-01
 func TodoList01(todoPopup *todo.State) {
 	// Keep todoPopup (*todo.State) on the window model and call todoPopup.Dismiss() to close the popover.
 	todo.Popover(todoPopup, []todo.Item{

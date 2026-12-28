@@ -340,7 +340,7 @@ func (s *State) floatInputDetail() documentDetail {
 				},
 			},
 		},
-		Code: compiledExample("Input-10"),
+		Code: compiledExample("FloatInput-01"),
 	}
 }
 

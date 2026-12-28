@@ -4,130 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart01(code string) (string, string, bool) {
 	switch code {
-	case "AIInlineEdit-01":
-		return `// Retain model.Edit (inlineedit.State) and model.Document (*ui.Signal[string]) outside View.
-inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
-	Embedded:  false,
-	OnRequest: requestRewrite, // Host schedules the model or stream.
-	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
-	OnAccept: func(change inlineedit.Change) {
-		if model.Document.Peek() == change.Before {
-			model.Document.Set(change.After)
-		}
-	},
-})
-// Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
-// Publish model.Edit.Preview / Resolve / Fail on the original window via Window.Update.`, "examples/inlineedit/inlineedit.go", true
-	case "AIInlineEdit-02":
-		return `// Retain model.Edit and model.Document outside View; seed once on host setup.
-if !model.Initialized {
-	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
-		model.Edit.SetInstruction(instruction)
-	}
-	model.Initialized = true
-}
-inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
-	Embedded:  true,
-	OnRequest: requestRewrite, // Host schedules the model or stream.
-	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
-	OnAccept: func(change inlineedit.Change) {
-		if model.Document.Peek() == change.Before {
-			model.Document.Set(change.After)
-		}
-	},
-})
-// Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
-// Publish model.Edit.Preview / Resolve / Fail on the original window via Window.Update.`, "examples/inlineedit/inlineedit.go", true
-	case "AIInlineEdit-03":
-		return `// Retain model.Edit and model.Document outside View; start the request on host setup.
-if !model.Initialized {
-	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
-		model.Edit.SetInstruction(instruction)
-		if request, err := model.Edit.Begin(); err == nil {
-			requestRewrite(request)
-		}
-	}
-	model.Initialized = true
-}
-inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
-	Embedded:  false,
-	OnRequest: requestRewrite, // Host schedules the model or stream.
-	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
-	OnAccept: func(change inlineedit.Change) {
-		if model.Document.Peek() == change.Before {
-			model.Document.Set(change.After)
-		}
-	},
-})
-// Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
-// Publish model.Edit.Preview / Resolve / Fail on the original window via Window.Update.`, "examples/inlineedit/inlineedit.go", true
-	case "AIInlineEdit-04":
-		return `// Retain model.Edit and model.Document outside View; prepare comparison outside View.
-if !model.Initialized {
-	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
-		model.Edit.SetInstruction(instruction)
-		if request, err := model.Edit.Begin(); err == nil {
-			if comparison, err := textdiff.Compare(request.Text, completedText, textdiff.Words); err == nil {
-				_ = model.Edit.Resolve(request, comparison)
-			}
-		}
-	}
-	model.Initialized = true
-}
-inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
-	Embedded:  false,
-	OnRequest: requestRewrite, // Host schedules the model or stream.
-	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
-	OnAccept: func(change inlineedit.Change) {
-		if model.Document.Peek() == change.Before {
-			model.Document.Set(change.After)
-		}
-	},
-})`, "examples/inlineedit/inlineedit.go", true
-	case "AIInlineEdit-05":
-		return `// Retain model.Edit and model.Document outside View; publish failure on the original window.
-if !model.Initialized {
-	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
-		model.Edit.SetInstruction(instruction)
-		if request, err := model.Edit.Begin(); err == nil {
-			model.Edit.Fail(request, providerError)
-		}
-	}
-	model.Initialized = true
-}
-inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
-	Embedded:  false,
-	OnRequest: requestRewrite, // Host schedules the model or stream.
-	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
-	OnAccept: func(change inlineedit.Change) {
-		if model.Document.Peek() == change.Before {
-			model.Document.Set(change.After)
-		}
-	},
-})`, "examples/inlineedit/inlineedit.go", true
-	case "AIInlineEdit-06":
-		return `// Retain model.Edit and model.Document outside View; resolve with an empty replacement to propose deletion.
-if !model.Initialized {
-	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
-		model.Edit.SetInstruction(instruction)
-		if request, err := model.Edit.Begin(); err == nil {
-			if comparison, err := textdiff.Compare(request.Text, "", textdiff.Words); err == nil {
-				_ = model.Edit.Resolve(request, comparison)
-			}
-		}
-	}
-	model.Initialized = true
-}
-inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
-	Embedded:  false,
-	OnRequest: requestRewrite, // Host schedules the model or stream.
-	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
-	OnAccept: func(change inlineedit.Change) {
-		if model.Document.Peek() == change.Before {
-			model.Document.Set(change.After)
-		}
-	},
-})`, "examples/inlineedit/inlineedit.go", true
 	case "ActionCluster-01":
 		return `// Floating circular trigger expanding with liquid metaball adhesion.
 actioncluster.Cluster(model.Open, []actioncluster.Item{
@@ -279,6 +155,65 @@ menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{
 		}
 	},
 }, row)`, "examples/menu/actions.go", true
+	case "ActionMenu-03":
+		return `// Retain model.SessionMenu (menu.ActionMenuState) per original object and window; call Dismiss() to close active popups.
+actions := []menu.ActionItem{
+	{ID: "label", Label: "Session marker", Command: "/tag", Section: 0, Icon: icons.Smile(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "label") }},
+	{ID: "pin", Label: "Pin", Command: "/pin", Section: 0, Icon: icons.Pin(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "pin") }},
+	{ID: "rename", Label: "Rename", Command: "/rename", Section: 0, Icon: icons.Pencil(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}, TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "rename") }},
+	{ID: "move", Label: "Move to project", Command: "/move", Section: 0, Icon: icons.Folder(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "move") }},
+	{ID: "cwd", Label: "Change working directory", Command: "/cd", Section: 1, Icon: icons.FolderOpen(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "cwd") }},
+	{ID: "add-dir", Label: "Attach directory", Command: "--add-dir", Section: 1, Icon: icons.Folder(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "add-dir") }},
+	{ID: "fork", Label: "Fork session", Command: "/fork", Section: 1, Icon: icons.GitBranch(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "fork") }},
+	{ID: "config", Label: "Session preferences", Command: "--config", Section: 1, Icon: icons.SlidersHorizontal(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "config") }},
+	{ID: "queue", Label: "Native queue", Command: "/queue", Section: 1, Icon: icons.ListOrdered(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "queue") }},
+	{ID: "export", Label: "Export session", Command: "/export", Section: 1, Icon: icons.Download(), Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}, TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "export") }},
+	{ID: "resume", Label: "Resume session", Command: "/resume", Section: 2, Icon: icons.RotateCcw(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "resume") }},
+	{ID: "quit", Label: "Release runtime resources", Command: "/quit", Section: 2, Icon: icons.Square(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "quit") }},
+	{ID: "archive", Label: "Hold to archive", Command: "/archive", Section: 2, Icon: icons.Archive(), TrailingIcon: brands.OpenAI(), HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { requestOriginal(id, "archive") }},
+	{ID: "delete", Label: "Hold to delete", Command: "/delete", Section: 2, Danger: true, Icon: icons.Trash2(), TrailingIcon: brands.OpenAI(), HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { requestOriginal(id, "delete") }},
+	{ID: "details", Label: "Session details", Command: "/info", Section: 3, Icon: icons.Info(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "details") }},
+}
+row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(48), style.Align(style.Center), style.Gap(theme.SpaceControl))
+row.OnShortcut(0, ui.KeyF2, func() { requestOriginal(originalObjectID, "rename") })
+row.OnShortcut(ui.Alt, ui.KeyE, func() { requestOriginal(originalObjectID, "export") })
+row.Children(func() {
+	ui.Box().Style(
+		style.Size(36),
+		style.NoShrink(true),
+		theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }),
+		style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted.Alpha(0.1) })),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+	).Children(func() {
+		ui.Icon(brands.OpenAI()).Style(
+			style.Size(20),
+			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
+		).AccessHidden(true)
+	})
+	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+		ui.Text("Component and menu layout design").Style(
+			theme.TextRoleStyle(theme.TextBody),
+			style.FontWeight(600),
+			style.SingleLine(true),
+			style.MinWidth(0),
+		)
+		ui.Text("Workspace · mila-ui").Style(
+			theme.TextRoleStyle(theme.TextCaption),
+			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
+			style.SingleLine(true),
+			style.MinWidth(0),
+		)
+	})
+	menu.ActionMenu(&model.SessionMenu, menu.ActionMenuOptions{
+		ObjectID:     prop.Str(originalObjectID),
+		Title:        prop.Str("Component and menu layout design"),
+		Detail:       prop.Str("Workspace · mila-ui"),
+		HeaderIcon:   brands.OpenAI,
+		TriggerLabel: prop.Str("Session actions"),
+		Actions:      func() []menu.ActionItem { return actions },
+	}, ui.Element{})
+})`, "examples/menu/actions.go", true
 	case "ActivityHeatmap-01":
 		return `// Retain model.Chart on the window model and adopt host data outside rendering.
 if !model.Initialized {
@@ -386,32 +321,6 @@ heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	Error:       prop.Str(""),
 	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })`, "examples/heatmap/heatmap.go", true
-	case "ActivityIndicator-01":
-		return `tok := theme.TokensOf()
-ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
-	working.ParticleOrb(true, working.ParticleOrbOptions{
-		Size:  144,
-		Phase: func() working.WorkingOrbPhase { return working.OrbWorking },
-	})
-	ui.Text("Working").Style(
-		style.FontSize(func() float32 { return tok.Get().Typography.Body }),
-		style.FontWeight(500),
-		style.TextColor(func() style.Color { return tok.Get().Text.Secondary }),
-	).Role(ui.RoleStatus)
-})`, "examples/working/activities.go", true
-	case "ActivityIndicator-02":
-		return `tok := theme.TokensOf()
-ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
-	working.ParticleRing(true, working.ParticleRingOptions{
-		Size:  144,
-		Phase: func() working.WorkingOrbPhase { return working.OrbWorking },
-	})
-	ui.Text("Working").Style(
-		style.FontSize(func() float32 { return tok.Get().Typography.Body }),
-		style.FontWeight(500),
-		style.TextColor(func() style.Color { return tok.Get().Text.Secondary }),
-	).Role(ui.RoleStatus)
-})`, "examples/working/activities.go", true
 	case "ActivityTerrain-01":
 		return `// Retain model.Chart and model.Unit (initialized with ui.NewSignal("Sessions")) on the window model.
 // Adopt host snapshots outside rendering; omitted coordinates remain unknown, while explicit zero means no activity.
@@ -484,7 +393,81 @@ terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
 	Error:       prop.Str(""),
 	OnSelect:    func(hour terrain.TerrainHour) { openHour(hour.ID) },
 }).Label("Weekly activity terrain")`, "examples/terrain/terrain.go", true
-	case "AppearanceCards-01":
+	case "Annotation-01":
+		return `// Outside View: build model.Document via annotation.NewDocument and call model.Notes.Reset(doc).
+// Reader and Review may live in different host surfaces.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
+	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Release notes"),
+	})
+	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
+		OnSubmit: submitFeedback, // Host owns saving and sending; current notes stay intact.
+	})
+})`, "examples/annotation/annotation.go", true
+	case "Annotation-02":
+		return `// Outside View: prepare model.Document via annotation.NewDocument and bind model.Notes.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
+	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
+		Embedded: true,
+		Label:    prop.Str("Release notes"),
+	})
+	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "Annotation-03":
+		return `// Outside View: populate notes via user selection or model.Notes.Add(range, comment).
+// Selection and collection do not submit; OnSubmit leaves current notes intact.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
+	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Release notes"),
+	})
+	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "Annotation-04":
+		return `// Outside View: supply styled ui.Span slices on annotation.Paragraph entries.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
+	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Styled document"),
+	})
+	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "Annotation-05":
+		return `// Outside View: add overlapping annotation.Range entries with model.Notes.Add.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
+	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Overlapping notes"),
+	})
+	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "Annotation-06":
+		return `// Retain model.Current (*ui.Signal[*annotation.Document]) and model.Notes on the window model.
+// Replacing model.Current with a newer revision disables stale feedback submission.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+	button.Button("Load next revision", button.Options{
+		Style: button.Style{Size: button.Small, Variant: button.Neutral},
+	}).OnClick(func() {
+		model.Current.Set(model.NextDocument)
+	})
+	annotation.Reader(&model.Notes, model.Current.Get, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Versioned document"),
+	})
+	annotation.Review(&model.Notes, model.Current.Get, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "Appearance-01":
 		return `// Keep model.Picker (appearance.ThemePickerState) on the window model.
 // host.Options is a *ui.Signal[theme.AppearanceOptions] updated on adoption.
 appearance.ThemePicker(&model.Picker, host.Options, appearance.ThemePickerOptions{
@@ -493,6 +476,66 @@ appearance.ThemePicker(&model.Picker, host.Options, appearance.ThemePickerOption
 		// Dispatch persistence separately if required by the host.
 	},
 })`, "examples/appearance/appearance.go", true
+	case "Appearance-02":
+		return `// Set up the window once. Retain model.State, model.Value, and model.LiveTheme on the window model.
+c := ui.Current()
+defaults := appearance.SettingsValue{
+	Theme:        theme.AppearanceOptions{Mode: theme.AppearanceDark},
+	Zoom:         1,
+	ReadingWidth: appearance.ReadingWidthRegular,
+}
+edit := func(change func(*appearance.SettingsValue)) {
+	v := model.Value.Peek()
+	change(&v)
+	model.Value.Set(v)
+}
+
+// Live tint stays separate from the saved value while dragging.
+delay := ui.NewMemo(func() time.Duration { return model.Value.Get().TooltipDelay })
+theme.AdoptAppearance(func() *theme.Appearance {
+	app := theme.NewAppearance(model.LiveTheme.Get())
+	app.Theme.TooltipDelay = delay.Get()
+	return app
+})
+motion.Adopt(func() motion.Policy { return model.Value.Get().Motion })
+ui.Watch(func() float32 { return model.Value.Get().Zoom }, func(z, _ float32) { c.SetZoom(z) })
+zoom := func(z float32) { edit(func(v *appearance.SettingsValue) { v.Zoom = z }) }
+ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { zoom(theme.StepZoom(model.Value.Peek().Zoom, 1)) })
+ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { zoom(theme.StepZoom(model.Value.Peek().Zoom, -1)) })
+ui.Shortcut(ui.Cmd, ui.Key0, func() { zoom(1) })
+
+appearance.SettingsPanel(model.State, model.Value, appearance.SettingsOptions{
+	OnThemeChange: func(next theme.AppearanceOptions) {
+		edit(func(v *appearance.SettingsValue) { v.Theme = next })
+		model.LiveTheme.Set(next)
+	},
+	OnTintPreview: func(t theme.Tint) {
+		next := model.Value.Peek().Theme
+		next.Tint = t
+		model.LiveTheme.Set(next)
+	},
+	OnTintCommit: func(t theme.Tint) {
+		edit(func(v *appearance.SettingsValue) { v.Theme.Tint = t })
+		model.LiveTheme.Set(model.Value.Peek().Theme)
+	},
+	OnCodeStyleChange: func(s codeblock.CodeStyle) {
+		edit(func(v *appearance.SettingsValue) { v.CodeStyle = s })
+	},
+	OnZoomChange: zoom,
+	OnReadingWidthChange: func(w appearance.ReadingWidth) {
+		edit(func(v *appearance.SettingsValue) { v.ReadingWidth = w })
+	},
+	OnMotionChange: func(p motion.Policy) {
+		edit(func(v *appearance.SettingsValue) { v.Motion = p })
+	},
+	OnTooltipDelayChange: func(d time.Duration) {
+		edit(func(v *appearance.SettingsValue) { v.TooltipDelay = d })
+	},
+	OnResetAll: func() {
+		model.Value.Set(defaults)
+		model.LiveTheme.Set(defaults.Theme)
+	},
+}).Key("appearance")`, "examples/settings/settings.go", true
 	case "Approval-01":
 		return `// Initialize once per request on the window model before mounting the view.
 // state := &approval.State{}
@@ -814,86 +857,6 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 	Mode:     chart.AreaStacked,
 	Gradient: false,
 })`, "examples/chart/area.go", true
-	case "AreaChart-05":
-		return `// Retain one chart.AreaChartState per chart on the owning window model.
-// Adopt host snapshots outside View on the UI thread.
-if !model.Initialized {
-	snapshot := chart.AreaChartSnapshot{
-		Points: []chart.AreaChartPoint{
-			{ID: "0", Label: "11/01", X: 0},
-			{ID: "1", Label: "11/02", X: 1},
-			{ID: "2", Label: "11/03", X: 2},
-			{ID: "3", Label: "11/04", X: 3},
-			{ID: "4", Label: "11/05", X: 4},
-			{ID: "5", Label: "11/06", X: 5},
-			{ID: "6", Label: "11/07", X: 6},
-			{ID: "7", Label: "11/08", X: 7},
-			{ID: "8", Label: "11/09", X: 8},
-			{ID: "9", Label: "11/10", X: 9},
-			{ID: "10", Label: "11/11", X: 10},
-			{ID: "11", Label: "11/12", X: 11},
-		},
-		Series: []chart.AreaChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{32, 37.8, 42.1, 44, 42.9, 39.2, 33.7, 27.8, 22.9, 20.3, 20.5, 23.5}},
-			{ID: "series-1", Label: "Astra", Values: []float64{47.6, 50.6, 50.7, 47.9, 43, 37.1, 31.7, 28, 27, 29, 33.4, 39.2}},
-			{ID: "series-2", Label: "Terra", Values: []float64{58, 56.4, 52.2, 46.5, 40.7, 36.2, 34.1, 34.9, 38.4, 43.8, 49.7, 54.7}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.AreaChart(&model.Chart, chart.AreaChartOptions{
-	LineChartOptions: chart.LineChartOptions{
-		Label:       prop.Str("Daily usage · Sample data"),
-		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-		Unit:        prop.Str("kToken"),
-		Height:      250,
-		Curve:       chart.CurveMonotone,
-		ShowPoints:  false,
-		Loading:     prop.False,
-		Error:       prop.Str(""),
-		FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) },
-	},
-	Mode:     chart.AreaNormalized,
-	Gradient: false,
-})`, "examples/chart/area.go", true
-	case "Backdrop-01":
-		return `// Call model.Dismissed.Set(true) when content takes over and false to restore.
-backdrop.Hexagon(backdrop.HexagonOptions{
-	CellSize:  72,
-	CellGap:   3,
-	Dismissed: model.Dismissed.Get,
-}, func() {
-	welcomeContent()
-}).Style(style.Grow(1), style.MinHeight(0))`, "examples/backdrop/backdrop.go", true
-	case "Badge-01":
-		return `// Initialize state.Unread with ui.NewSignal(12) on the owning model.
-badge.Box(state.Unread.Get, badge.Options{
-	Max:  99,
-	Tone: func() badge.Tone { return badge.Brand },
-	Size: badge.Medium,
-}, func() {
-	ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))
-})
-badge.Text("NEW", badge.Options{
-	Tone: func() badge.Tone { return badge.Accent },
-})`, "examples/badge/badge.go", true
-	case "Badge-02":
-		return `// Initialize state.HasUnread with ui.NewSignal(true) on the owning model.
-badge.Box(0, badge.Options{
-	Dot:       true,
-	Invisible: func() bool { return !state.HasUnread.Get() },
-	Tone:      func() badge.Tone { return badge.Danger },
-	Size:      badge.Medium,
-}, func() {
-	ui.Icon(icons.Bell()).Style(style.Width(20), style.Height(20))
-})
-badge.StatusBadge("Regional Gateway", badge.Options{
-	Presence: func() badge.BadgePresence { return badge.PresenceOnline },
-})`, "examples/badge/badge.go", true
 	}
 	return "", "", false
 }

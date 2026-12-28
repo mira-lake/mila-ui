@@ -16,7 +16,7 @@ type PlanModel struct {
 
 // TaskChecklist01 demonstrates standard and narrow task checklists with summary counters and item actions.
 //
-//mila:example TaskChecklist-01
+//mila:example Checklist-01
 func TaskChecklist01(taskGroupWindowKey string, inspectOriginalTask func(string)) {
 	// Standard checklist
 	checklist.Checklist([]checklist.Item{
@@ -69,7 +69,7 @@ func TaskChecklist01(taskGroupWindowKey string, inspectOriginalTask func(string)
 
 // TaskChecklist02 demonstrates projecting live stepper.State updates into a task checklist.
 //
-//mila:example TaskChecklist-02
+//mila:example Checklist-02
 func TaskChecklist02(model *PlanModel, taskGroupWindowKey string, inspectOriginalTask func(string)) {
 	// Retain model (*PlanModel) with the owning task group or window.
 	if !model.Initialized {

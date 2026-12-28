@@ -373,7 +373,7 @@ func TestBrowserModuleLazyTOCJumpsAndViewAllClearsQuery(t *testing.T) {
 	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 
-	for _, code := range []string{"Button-18", "Button-19", "Button-15"} {
+	for _, code := range []string{"PixelButton-01", "SlideConfirm-01", "Button-12"} {
 		entry, ok := LookupCatalogCode(code)
 		if !ok {
 			t.Fatalf("missing %s", code)
@@ -503,7 +503,7 @@ func TestModuleMeasurementsFollowLanguageAndTypography(t *testing.T) {
 		if !first.mounted || first.height == estimate {
 			t.Fatalf("expected measured first section, height=%v estimate=%v", first.height, estimate)
 		}
-		jump("Button-15")
+		jump("Button-12")
 		if first.mounted {
 			t.Fatal("first section is still mounted after jump")
 		}
@@ -512,7 +512,7 @@ func TestModuleMeasurementsFollowLanguageAndTypography(t *testing.T) {
 		if first.height != estimate {
 			t.Errorf("offscreen section retained old measurement %v, want estimate %v", first.height, estimate)
 		}
-		jump("Button-12")
+		jump("HoldButton-03")
 	}
 	check(func() { tt.SetLocale("en") })
 	check(func() {

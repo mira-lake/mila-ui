@@ -4,24 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart13(code string) (string, string, bool) {
 	switch code {
-	case "Skeleton-06":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
-		for row := range 4 {
-			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(40), style.Align(style.Center), style.Gap(20)).Children(func() {
-				for col, weight := range []float32{3, 2, 1} {
-					ui.Column().Key(col).Style(style.Width(0), style.Grow(weight), style.MinWidth(0)).Children(func() {
-						skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(80 - float32((row+col)%3)*12)))
-					})
-				}
-			})
-			if row == 0 {
-				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.5)))
-			}
-		}
-	})
-})`, "examples/skeleton/skeleton.go", true
 	case "Skeleton-07":
 		return `look := skeleton.Style{Animation: skeleton.Pulse}
 skeleton.Group("Loading content", func() {
@@ -64,6 +46,36 @@ ui.Show(model.Loaded, func() {
 		})
 	})
 })`, "examples/skeleton/skeleton.go", true
+	case "SlideConfirm-01":
+		return `// Destructive slide confirmation; keep model.Confirmed with the original object and reset on failure/retry.
+slideconfirm.Confirm(model.Confirmed, "Slide to delete worktree", slideconfirm.Options{
+	Variant:        slideconfirm.Danger,
+	Size:           theme.ControlMedium,
+	ArmedLabel:     prop.Str("Release to delete"),
+	ConfirmedLabel: prop.Str("Deletion confirmed"),
+	BusyLabel:      prop.Str("Removing worktree…"),
+	Busy:           model.Running.Get,     // host-owned in-flight job
+	OnConfirm:      requestDeleteWorktree, // runs once on threshold release
+})
+
+// Primary and neutral variants
+slideconfirm.Confirm(model.Deployed, "Slide to deploy v2.4 to production", slideconfirm.Options{
+	Variant:        slideconfirm.Primary,
+	Icon:           icons.Rocket,
+	ArmedIcon:      icons.Zap,
+	ArmedLabel:     prop.Str("Release to start deployment"),
+	ConfirmedLabel: prop.Str("Deployment confirmed"),
+	OnConfirm:      triggerDeploy,
+})
+
+slideconfirm.Confirm(model.Sealed, "Slide to seal audit snapshot", slideconfirm.Options{
+	Variant:        slideconfirm.Neutral,
+	Icon:           icons.Lock,
+	ArmedIcon:      icons.LockOpen,
+	ArmedLabel:     prop.Str("Release to seal snapshot"),
+	ConfirmedLabel: prop.Str("Snapshot sealed"),
+	OnConfirm:      sealSnapshot,
+})`, "examples/button/confirm.go", true
 	case "Slider-01":
 		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
 slider.Slider(model.Value, 0, 100, slider.Options{
@@ -396,6 +408,34 @@ speechbubble.Bubble(speechbubble.Options{
 	Size:  spinner.Small,
 	Color: func() style.Color { return style.Palette.Text },
 })`, "examples/spinner/spinner.go", true
+	case "Split-01":
+		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
+ui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	case "Split-02":
+		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
+ui.SplitVertical(model.FirstHeight, paneA, paneB).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	case "Split-03":
+		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
+// Initialize FirstPercent to 40 (0–100).
+ui.SplitPercent(model.FirstPercent, paneA, paneB).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	case "Split-04":
+		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
+ui.Split(model.FirstWidth, paneA, func() {
+	ui.Split(model.SecondWidth, paneB, paneC).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	case "Split-05":
+		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
+ui.Split(model.FirstWidth, paneA, func() {
+	ui.SplitVertical(model.FirstHeight, paneB, paneC).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
+}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	case "Split-06":
+		return `// Keep SideWidth (ui.NewSignal(float32(180))) and Mode (ui.NewSignal(split.Both)) on the window model.
+// Leave Width zero to fill the parent container.
+split.Layout(split.Options{
+	SideWidth: model.SideWidth,
+	Reset:     180,
+	Mode:      model.Mode.Get,
+}, paneA, paneB).Style(style.Height(style.Fill))`, "examples/split/split.go", true
 	case "Spoiler-01":
 		return `// Retain model.Value (spoiler.State) per record and window.
 spoiler.Text(&model.Value, "The unopened letter was written by her future self.", spoiler.Options{
@@ -708,6 +748,25 @@ toggle.SwitchRow(model.Notifications, toggle.SwitchRowOptions{
 	Title:       prop.Str("Enable notifications"),
 	Description: prop.Str("Show notifications when tasks finish or need your attention. You can turn them off at any time."),
 })`, "examples/toggle/switch.go", true
+	case "SwitchRow-01":
+		return `// Initialize model.SyncDevices with ui.NewSignal(false) on the owning model.
+toggle.SwitchRow(model.SyncDevices, toggle.SwitchRowOptions{
+	Title:       prop.Str("Share across devices"),
+	Description: prop.Str("Sync this setting across your other devices."),
+	Card:        true,
+})`, "examples/toggle/setting_switch.go", true
+	case "SwitchRow-02":
+		return `// Initialize model.AcceptedTerms with ui.NewSignal(false) on the owning model.
+validationError := func() string {
+	if model.AcceptedTerms.Get() {
+		return ""
+	}
+	return "Agreement is required. Turn on this switch to continue."
+}
+toggle.SwitchRow(model.AcceptedTerms, toggle.SwitchRowOptions{
+	Title: prop.Str("Accept the terms of use"),
+	Error: validationError,
+})`, "examples/toggle/setting_switch.go", true
 	case "Table-01":
 		return `// Retain model.Selected, model.Sort, and model.Layout on the owning model.
 // To restore the supplied row order, call model.Sort.Set(ui.SortOrder{}).

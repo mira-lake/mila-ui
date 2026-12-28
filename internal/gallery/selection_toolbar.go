@@ -488,7 +488,7 @@ func (s *State) selectionToolbarDetail() documentDetail {
 	}
 	var code string
 	if !module {
-		code = compiledExample("SelectionToolbar-01")
+		code = compiledExample("SelectionBar-01")
 	}
 	return documentDetail{
 		Stages: []documentStage{

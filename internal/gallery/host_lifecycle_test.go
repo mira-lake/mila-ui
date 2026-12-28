@@ -331,7 +331,7 @@ func TestExpiredPickerSelectionsReleaseThumbnails(t *testing.T) {
 			opens++
 		})
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/FileDropzone-01")
+		s.RestoreBrowserLocation("#components/Dropzone-01")
 		tt := newGalleryTester(t, s.View, 1180, 1320, ui.TesterOptions{ReduceMotion: true})
 		tt.SetLocale("en")
 		tt.Frame()
@@ -455,7 +455,7 @@ func TestExpiredPickerSelectionsReleaseThumbnails(t *testing.T) {
 			deliver = fn
 		})
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/FileDropzone-01")
+		s.RestoreBrowserLocation("#components/Dropzone-01")
 		tt := newGalleryTester(t, s.View, 1180, 1320, ui.TesterOptions{ReduceMotion: true})
 		tt.SetLocale("en")
 		tt.Frame()
@@ -558,7 +558,7 @@ func TestPartialAddCandidatesReleasesOnlyRejectedThumbnails(t *testing.T) {
 		if deliver == nil {
 			t.Fatal("dropzone picker did not open")
 		}
-		// FileDropzone-02 accepts image/*,.pdf,.md,.txt and rejects .bin.
+		// Dropzone-02 accepts image/*,.pdf,.md,.txt and rejects .bin.
 		deliver(HostFileSelection{Candidates: []dropzone.Candidate{
 			{Name: "kept.png", MIMEType: "image/png", Thumbnail: accepted},
 			{Name: "kept-shared.png", MIMEType: "image/png", Thumbnail: shared},

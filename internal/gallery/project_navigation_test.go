@@ -40,7 +40,7 @@ func TestProjectNavigationMatchesModelSelectorProviderIcons(t *testing.T) {
 			}
 		}
 	}
-	code := compiledExample("ProjectNavigation-01")
+	code := compiledExample("Sidebar-10")
 	if strings.Contains(code, `brands.Must("codex")`) || !strings.Contains(code, `brands.Must("openai")`) {
 		t.Fatal("copied usage does not use the OpenAI glyph for Codex")
 	}
@@ -213,9 +213,9 @@ func TestProjectNavigationFixturesFollowGalleryRoutes(t *testing.T) {
 		{"#components/Button-01", [3]int{}},
 		{"#components/Sidebar-01", [3]int{}},
 		{"#components/Sidebar-08", [3]int{}},
-		{"#components/ProjectNavigation-01", [3]int{8, 0, 0}},
+		{"#components/Sidebar-10", [3]int{8, 0, 0}},
 		{"#components/module/projects-sessions", [3]int{0, 8, 0}},
-		{"#components?q=ProjectNavigation-01", [3]int{0, 0, 8}},
+		{"#components?q=Sidebar-10", [3]int{0, 0, 8}},
 	} {
 		t.Run(tc.route, func(t *testing.T) {
 			s := New()
@@ -254,7 +254,7 @@ func TestProjectNavigationPresentationsRetainSeparateOwners(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+	s.RestoreBrowserLocation("#components/Sidebar-10")
 	tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, projectNavigationText("en", "conversation-review"))
@@ -263,10 +263,10 @@ func TestProjectNavigationPresentationsRetainSeparateOwners(t *testing.T) {
 	tt.Frame()
 	mustClick(t, tt, projectNavigationText("en", "conversation-notes"))
 
-	s.RestoreBrowserLocation("#components?q=ProjectNavigation-01")
+	s.RestoreBrowserLocation("#components?q=Sidebar-10")
 	tt.Frame()
 	mustClick(t, tt, "studio-app")
-	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+	s.RestoreBrowserLocation("#components/Sidebar-10")
 	tt.Frame()
 	detail, module, preview := s.projectNavigation.detail, s.projectNavigation.module, s.projectNavigation.preview
 	if detail.Selected != "conversation-review" || module.Selected != "conversation-notes" || preview.Selected != "conversation-spacing" {
@@ -294,7 +294,7 @@ func TestProjectNavigationReuseLinkOpensIconTreeSidebar(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			const origin = "#components/ProjectNavigation-01?q=ProjectNavigation-01"
+			const origin = "#components/Sidebar-10?q=Sidebar-10"
 			s.RestoreBrowserLocation(origin)
 			tt := newGalleryTester(t, s.View, float32(tc.width), 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
@@ -395,7 +395,7 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+			s.RestoreBrowserLocation("#components/Sidebar-10")
 			tt := newGalleryTester(t, s.View, float32(width), 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			d := s.projectNavigation.detail
 			if !tt.HasText("studio-app") || !tt.HasText("侧栏留白与层级") {
@@ -480,7 +480,7 @@ func TestProjectNavigationStatusPaintsWithoutRebuildAndStopsHidden(t *testing.T)
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+	s.RestoreBrowserLocation("#components/Sidebar-10")
 	builds := 0
 	tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 900)
 	tt.Advance(time.Second)
@@ -503,7 +503,7 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+	s.RestoreBrowserLocation("#components/Sidebar-10")
 	tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := s.projectNavigation.detail
 	initialCount := len(d.Nodes[0].Children)
@@ -610,7 +610,7 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly, s.Dark = true, dark
-			s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+			s.RestoreBrowserLocation("#components/Sidebar-10")
 			tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			d := s.projectNavigation.detail
 			title := "侧栏留白与层级"
@@ -700,7 +700,7 @@ func TestProjectNavigationRowElementsSettingsMatchPreviewOrder(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/ProjectNavigation-02")
+			s.RestoreBrowserLocation("#components/Session-03")
 			tt := newGalleryTester(t, s.View, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(locale)
 			tt.Frame()

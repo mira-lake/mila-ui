@@ -19,7 +19,7 @@ Version-bound rich-paragraph reading and annotation collection paired with an ed
 - Primary calls: `annotation.Reader(state, doc, o)` (`func Reader[D DocumentValue](state *State, doc D, o ReaderOptions) ui.Element`) and `annotation.Review(state, current, o)` (`func Review[D DocumentValue](state *State, current D, o ReviewOptions) ui.Element`), where `annotation.DocumentValue` accepts `*annotation.Document` or `func() *annotation.Document` (such as a signal or memo getter). Passing a `nil` `*State` returns an empty `ui.Element`.
 - Options channels: `ReaderOptions` exposes reactive `Label` (`prop.Text`), `ReadOnly` (`prop.Bool`), mount-time static `FontSize`, `LineHeight`, `Embedded`, and callback `OnLocate`; `ReviewOptions` exposes reactive `Title` (`prop.Text`), `Busy` (`prop.Bool`), `ReadOnly` (`prop.Bool`), and callbacks `OnSubmit`, `OnLocate`. `prop.Text` accepts `prop.Str` or `func() string`; `prop.Bool` accepts `prop.True`, `prop.False`, `prop.Flag`, or `func() bool`.
 - Document and state APIs: `annotation.NewDocument`, `annotation.Document`, `annotation.Paragraph`, `annotation.Position`, `annotation.Range`, `annotation.Note`, `annotation.Feedback`, `annotation.State`, and `annotation.ErrDocumentChanged`.
-- Forms: `TextAnnotation-01..06` (selection annotation, embedded draft input, collected notes review, rich styled spans, overlapping ranges, version-bound revision guard).
+- Forms: `Annotation-01..06` (selection annotation, embedded draft input, collected notes review, rich styled spans, overlapping ranges, version-bound revision guard).
 
 ## State, Identity & Host Ownership
 

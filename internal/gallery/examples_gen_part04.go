@@ -4,6 +4,35 @@ package gallery
 
 func compiledGalleryExamplePart04(code string) (string, string, bool) {
 	switch code {
+	case "CodeInput-01":
+		return `// Retain digitCode and upperCode via codeinput.NewState(6) on the owning model.
+// Six-digit verification code
+codeinput.Input(digitCode, codeinput.Options{
+	Label: prop.Str("Numeric verification code"),
+}).Key("verification-code-digits")
+// digitCode.Complete() checks slots; digitCode.Value() reads current text.
+// Completion does not perform verification or submit automatically.
+
+// Uppercase letters and numbers
+codeinput.Input(upperCode, codeinput.Options{
+	Label:     prop.Str("Alphanumeric verification code"),
+	Uppercase: true,
+}).Key("verification-code-uppercase")
+// upperCode.Complete() checks slots; upperCode.Value() reads current text.
+// Completion does not perform verification or submit automatically.`, "examples/input/groups.go", true
+	case "ColorPicker-01":
+		return `// Initialize model.Accent with ui.NewSignal(style.Hex("#2563eb")) and
+// model.Swatches with ui.NewSignalFunc([]style.Color{}, nil) on the owning model;
+// call model.Picker.Dismiss() to close the picker popover.
+colorpicker.ColorPicker(&model.Picker, model.Accent, colorpicker.Options{
+	Label:            prop.Str("Accent"),
+	Background:       func() style.Color { return style.Hex("#ffffff") },
+	ShowContrast:     true,
+	Swatches:         model.Swatches.Get,
+	MaxSwatches:      7,
+	OnChange:         applyAccent,
+	OnSwatchesChange: model.Swatches.Set,
+})`, "examples/colorpicker/colorpicker.go", true
 	case "CommandPalette-01":
 		return `// Retain model.Palette (commandpalette.State) and model.Receipt (*ui.Signal[string]) on the owning host.
 items := []commandpalette.Item{
@@ -366,102 +395,6 @@ composer.Composer(state, composer.Options{
 		sendMessage(plain, spans)
 	},
 }).Key("verbatim-composer")`, "examples/composer/advanced.go", true
-	case "Context-01":
-		return `snapshot := contextmeter.ContextSnapshot{
-	Readable:  true,
-	Used:      contextmeter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
-	Window:    contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-	Remaining: contextmeter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
-	Buffer:    &contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
-}
-snapshot.CategoriesComparable = true
-snapshot.Categories = []contextmeter.ContextCategory{
-	{ID: "system", Name: "System prompt", Value: contextmeter.ContextAmount{Known: true, Amount: 18760, Text: "18.8k"}, Readable: true},
-	{ID: "files", Name: "Referenced files", Value: contextmeter.ContextAmount{Known: true, Amount: 29480, Text: "29.5k"}, Readable: true},
-	{ID: "tools", Name: "Tool outputs", Value: contextmeter.ContextAmount{Known: true, Amount: 18760, Text: "18.8k"}, Readable: true},
-	{ID: "summary", Name: "History summary", Value: contextmeter.ContextAmount{Known: true, Amount: 0, Text: "0"}, Readable: false},
-	{ID: "history", Name: "Conversation history", Value: contextmeter.ContextAmount{Known: true, Amount: 67000, Text: "67k"}, Readable: true},
-}
-
-// Retain capacity on the original host object, outside View.
-// Publish compaction phase updates on snapshot.Compaction via capacity.Update.
-capacity := contextmeter.NewContextCapacityState(snapshot)
-
-// In View, use the shared reading and ContextWindow-aligned capacity popover.
-ui.OnCleanup(capacity.Dismiss)
-contextmeter.ContextPercent(capacity.Snapshot)
-contextmeter.ContextCapacity(capacity, contextmeter.ContextCapacityOptions{
-	ReserveLabel:    prop.Str("Reserved space"),
-	CompactDisabled: func() bool { return !capacity.Snapshot().Used.Known },
-	Read:            handleRead,
-	OnCompact:       handleCompact,
-})
-
-// The same occupancy tone can be used by other native indicators.
-tokens := theme.TokensOf()
-tone := ui.NewMemo(func() style.Color { return contextmeter.ContextPercentColor(tokens.Get(), capacity.Snapshot()) })
-_ = tone`, "examples/contextmeter/context.go", true
-	case "Context-02":
-		return `// Initialize model.Expanded with ui.NewSignal(true) on the owning model.
-tokens := theme.TokensOf()
-buffer := contextmeter.ContextAmount{Known: true, Amount: 28000, Text: "28.0k"}
-snapshot := func() contextmeter.ContextSnapshot {
-	tok := tokens.Get()
-	return contextmeter.ContextSnapshot{
-		Ref: contextmeter.ContextRef{
-			Program:  "editor",
-			Session:  "workspace",
-			Snapshot: "context-breakdown-1",
-			Request:  "context-breakdown-1",
-		},
-		Scope:                "Editor",
-		Basis:                "Captured request",
-		At:                   "2025-01-01 09:00 UTC",
-		SourceLabel:          "Request trace",
-		Used:                 contextmeter.ContextAmount{Known: true, Amount: 320000, Text: "320.0k"},
-		Window:               contextmeter.ContextAmount{Known: true, Amount: 500000, Text: "500.0k"},
-		Remaining:            contextmeter.ContextAmount{Known: true, Amount: 152000, Text: "152.0k"},
-		Buffer:               &buffer,
-		CategoriesComparable: true,
-		Categories: []contextmeter.ContextCategory{
-			{ID: "tools", Name: "Tool definitions", Color: meter.UsageColor(tok, 0), Value: contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16.0k"}},
-			{ID: "instructions", Name: "Base instructions", Color: meter.UsageColor(tok, 1), Value: contextmeter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
-			{ID: "messages", Name: "Messages and tool results", Color: meter.UsageColor(tok, 2), Value: contextmeter.ContextAmount{Known: true, Amount: 276000, Text: "276.0k"}},
-			{ID: "skills", Name: "Loaded skills", Color: meter.UsageColor(tok, 3), Value: contextmeter.ContextAmount{Known: true, Amount: 10000, Text: "10.0k"}},
-			{ID: "files", Name: "Memory and instruction files", Color: meter.UsageColor(tok, 4), Value: contextmeter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
-			{ID: "environment", Name: "Environment", Color: meter.UsageColor(tok, 5), Value: contextmeter.ContextAmount{Known: true, Amount: 1200, Text: "1.2k"}},
-			{ID: "other", Name: "Other content", Color: meter.UsageColor(tok, 6), Value: contextmeter.ContextAmount{Known: true, Amount: 800, Text: "800"}},
-		},
-	}
-}
-contextmeter.ContextUsage(snapshot, model.Expanded)`, "examples/contextmeter/context.go", true
-	case "Context-03":
-		return `// Retain model.Capacity (*contextmeter.ContextCapacityState) on the original window and call Dismiss() to close the popover.
-// A snapshot uses one common unit and source; unknown amounts remain unknown.
-// Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on
-// contextmeter.ContextSnapshot and publish updates via model.Capacity.Update.
-// snapshot := contextmeter.ContextSnapshot{
-//     Model: "GPT-6.1", ModelIcon: brands.OpenAI(), Reasoning: "xhigh",
-//     Threshold: 0.8, Buffer: &model.Reserve,
-//     Used: model.Used, Window: model.Window, Remaining: model.Remaining,
-//     CategoriesComparable: true, Categories: model.Categories,
-// }
-// model.Capacity = contextmeter.NewContextCapacityState(snapshot)
-contextmeter.ContextWindow(model.Capacity, contextmeter.ContextWindowOptions{
-	ReserveLabel: prop.Str("Reserved space"),
-	CompactDisabled: func() bool {
-		return model.Unknown.Get() || model.Mismatch.Get() || model.NoOlderMessages.Get()
-	},
-	OnCompact: model.RequestCompact,
-})
-
-// RequestCompact emits host work and publishes a new request ID + Running on snapshot.Compaction.
-// Targets identify the older prefix: {CategoryID: "messages", Amount: 215000}.
-// Match the result to that original request before updating the model.
-// On success: replace Snapshot with Done + explicit Released via model.Capacity.Update.
-// Example receipt: 196400 released; SummaryCategoryID: "summary".
-// On failure/cancel: publish that phase without shrinking Snapshot.
-// No timer in this component changes an operation into success.`, "examples/contextmeter/context.go", true
 	case "ContextMenu-01":
 		return `// Initialize model.Open and model.Checked with ui.NewSignal(false).
 // The target is focusable for the context-menu key and Shift+F10.
@@ -500,6 +433,102 @@ menu.ContextMenu(target, model.Open, groups, menu.ContextMenuOptions{
 	Label:    prop.Str("Region actions"),
 	OnAction: onAction,
 })`, "examples/menu/actions.go", true
+	case "ContextMeter-01":
+		return `snapshot := contextmeter.ContextSnapshot{
+	Readable:  true,
+	Used:      contextmeter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
+	Window:    contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+	Remaining: contextmeter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
+	Buffer:    &contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
+}
+snapshot.CategoriesComparable = true
+snapshot.Categories = []contextmeter.ContextCategory{
+	{ID: "system", Name: "System prompt", Value: contextmeter.ContextAmount{Known: true, Amount: 18760, Text: "18.8k"}, Readable: true},
+	{ID: "files", Name: "Referenced files", Value: contextmeter.ContextAmount{Known: true, Amount: 29480, Text: "29.5k"}, Readable: true},
+	{ID: "tools", Name: "Tool outputs", Value: contextmeter.ContextAmount{Known: true, Amount: 18760, Text: "18.8k"}, Readable: true},
+	{ID: "summary", Name: "History summary", Value: contextmeter.ContextAmount{Known: true, Amount: 0, Text: "0"}, Readable: false},
+	{ID: "history", Name: "Conversation history", Value: contextmeter.ContextAmount{Known: true, Amount: 67000, Text: "67k"}, Readable: true},
+}
+
+// Retain capacity on the original host object, outside View.
+// Publish compaction phase updates on snapshot.Compaction via capacity.Update.
+capacity := contextmeter.NewContextCapacityState(snapshot)
+
+// In View, use the shared reading and ContextWindow-aligned capacity popover.
+ui.OnCleanup(capacity.Dismiss)
+contextmeter.ContextPercent(capacity.Snapshot)
+contextmeter.ContextCapacity(capacity, contextmeter.ContextCapacityOptions{
+	ReserveLabel:    prop.Str("Reserved space"),
+	CompactDisabled: func() bool { return !capacity.Snapshot().Used.Known },
+	Read:            handleRead,
+	OnCompact:       handleCompact,
+})
+
+// The same occupancy tone can be used by other native indicators.
+tokens := theme.TokensOf()
+tone := ui.NewMemo(func() style.Color { return contextmeter.ContextPercentColor(tokens.Get(), capacity.Snapshot()) })
+_ = tone`, "examples/contextmeter/context.go", true
+	case "ContextMeter-02":
+		return `// Initialize model.Expanded with ui.NewSignal(true) on the owning model.
+tokens := theme.TokensOf()
+buffer := contextmeter.ContextAmount{Known: true, Amount: 28000, Text: "28.0k"}
+snapshot := func() contextmeter.ContextSnapshot {
+	tok := tokens.Get()
+	return contextmeter.ContextSnapshot{
+		Ref: contextmeter.ContextRef{
+			Program:  "editor",
+			Session:  "workspace",
+			Snapshot: "context-breakdown-1",
+			Request:  "context-breakdown-1",
+		},
+		Scope:                "Editor",
+		Basis:                "Captured request",
+		At:                   "2025-01-01 09:00 UTC",
+		SourceLabel:          "Request trace",
+		Used:                 contextmeter.ContextAmount{Known: true, Amount: 320000, Text: "320.0k"},
+		Window:               contextmeter.ContextAmount{Known: true, Amount: 500000, Text: "500.0k"},
+		Remaining:            contextmeter.ContextAmount{Known: true, Amount: 152000, Text: "152.0k"},
+		Buffer:               &buffer,
+		CategoriesComparable: true,
+		Categories: []contextmeter.ContextCategory{
+			{ID: "tools", Name: "Tool definitions", Color: meter.UsageColor(tok, 0), Value: contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16.0k"}},
+			{ID: "instructions", Name: "Base instructions", Color: meter.UsageColor(tok, 1), Value: contextmeter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
+			{ID: "messages", Name: "Messages and tool results", Color: meter.UsageColor(tok, 2), Value: contextmeter.ContextAmount{Known: true, Amount: 276000, Text: "276.0k"}},
+			{ID: "skills", Name: "Loaded skills", Color: meter.UsageColor(tok, 3), Value: contextmeter.ContextAmount{Known: true, Amount: 10000, Text: "10.0k"}},
+			{ID: "files", Name: "Memory and instruction files", Color: meter.UsageColor(tok, 4), Value: contextmeter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
+			{ID: "environment", Name: "Environment", Color: meter.UsageColor(tok, 5), Value: contextmeter.ContextAmount{Known: true, Amount: 1200, Text: "1.2k"}},
+			{ID: "other", Name: "Other content", Color: meter.UsageColor(tok, 6), Value: contextmeter.ContextAmount{Known: true, Amount: 800, Text: "800"}},
+		},
+	}
+}
+contextmeter.ContextUsage(snapshot, model.Expanded)`, "examples/contextmeter/context.go", true
+	case "ContextMeter-03":
+		return `// Retain model.Capacity (*contextmeter.ContextCapacityState) on the original window and call Dismiss() to close the popover.
+// A snapshot uses one common unit and source; unknown amounts remain unknown.
+// Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on
+// contextmeter.ContextSnapshot and publish updates via model.Capacity.Update.
+// snapshot := contextmeter.ContextSnapshot{
+//     Model: "GPT-6.1", ModelIcon: brands.OpenAI(), Reasoning: "xhigh",
+//     Threshold: 0.8, Buffer: &model.Reserve,
+//     Used: model.Used, Window: model.Window, Remaining: model.Remaining,
+//     CategoriesComparable: true, Categories: model.Categories,
+// }
+// model.Capacity = contextmeter.NewContextCapacityState(snapshot)
+contextmeter.ContextWindow(model.Capacity, contextmeter.ContextWindowOptions{
+	ReserveLabel: prop.Str("Reserved space"),
+	CompactDisabled: func() bool {
+		return model.Unknown.Get() || model.Mismatch.Get() || model.NoOlderMessages.Get()
+	},
+	OnCompact: model.RequestCompact,
+})
+
+// RequestCompact emits host work and publishes a new request ID + Running on snapshot.Compaction.
+// Targets identify the older prefix: {CategoryID: "messages", Amount: 215000}.
+// Match the result to that original request before updating the model.
+// On success: replace Snapshot with Done + explicit Released via model.Capacity.Update.
+// Example receipt: 196400 released; SummaryCategoryID: "summary".
+// On failure/cancel: publish that phase without shrinking Snapshot.
+// No timer in this component changes an operation into success.`, "examples/contextmeter/context.go", true
 	case "DatePicker-01":
 		return `// Initialize model.Day with ui.NewSignal(time.Time{}) (zero means empty)
 // and model.Today in the intended location on the owning model.
@@ -841,52 +870,6 @@ calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOption
 		{ID: "edition", Label: prop.Str("Edition"), Icon: icons.Tag, Value: prop.Str("2026.11"), SingleLine: true},
 		{ID: "path", Label: prop.Str("Path"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
 			descriptions.PathValue("/collections/northstar/research/field-notes/seasonal-observations/reference-index.md", descriptions.PathValueOptions{Compact: true})
-		}},
-		{ID: "notes", Label: prop.Str("Notes"), Icon: icons.FileText, Value: prop.Str("Seasonal notes and reference material.")},
-	}, descriptions.Options{
-		Label:      prop.Str("Collection details"),
-		Compact:    true,
-		LabelWidth: 108,
-	})
-})`, "examples/descriptions/descriptions.go", true
-	case "Descriptions-09":
-		return `// Initialize model.Selected with ui.NewSignal("stable") on the owning model.
-path := "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
-choices := []picker.SelectOption{
-	{ID: "stable", Label: "Stable release", Group: "Published"},
-	{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices", Group: "Drafts", Description: "A fictional option demonstrating long labels and grouping"},
-	{ID: "archived", Label: "Archived edition (unavailable)", Group: "Drafts", Disabled: true},
-}
-ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0)).Children(func() {
-	descriptions.Descriptions([]descriptions.DescriptionItem{
-		{ID: "object", Label: prop.Str("Object"), Icon: icons.Box, SingleLine: true, Content: func() {
-			link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
-		}},
-		{ID: "availability", Label: prop.Str("Availability"), Icon: icons.Shield, SingleLine: true, Content: func() {
-			ui.Row().Children(func() {
-				tag.Tag("Available", tag.Options{Tone: func() tag.Tone { return tag.Success }}).Role(ui.RoleStatus).Label("Available")
-			})
-		}},
-		{ID: "path", Label: prop.Str("Path"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-				descriptions.PathValue(path, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
-				button.CopyButton("Copy full path", path, button.CopyButtonOptions{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-				}).Style(
-					style.Width(24), style.Height(24), style.NoShrink(true),
-					style.TextColor(style.Palette.TextMuted),
-					style.Hover(style.TextColor(style.Palette.Text)),
-					style.Focused(style.TextColor(style.Palette.Text)),
-				)
-			})
-		}},
-		{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
-			picker.Select(model.Selected, choices, picker.SelectOptions{
-				Label:        prop.Str("Channel"),
-				Variant:      picker.SelectMinimal,
-				FlushLeading: true,
-				OnChange:     onChannelChange,
-			})
 		}},
 		{ID: "notes", Label: prop.Str("Notes"), Icon: icons.FileText, Value: prop.Str("Seasonal notes and reference material.")},
 	}, descriptions.Options{

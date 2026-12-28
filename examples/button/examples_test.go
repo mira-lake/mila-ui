@@ -228,15 +228,15 @@ func TestAsyncAndConfirmButtonsSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("Button-10..12", func(t *testing.T) {
+	t.Run("HoldButton-01..03", func(t *testing.T) {
 		for _, tc := range []struct {
 			name  string
 			label string
 			view  func(*ui.Signal[bool], func())
 		}{
-			{"Button-10", "Hold to archive", buttonexamples.Button10},
-			{"Button-11", "Hold to delete", buttonexamples.Button11},
-			{"Button-12", "Hold to revoke access", buttonexamples.Button12},
+			{"HoldButton-01", "Hold to archive", buttonexamples.Button10},
+			{"HoldButton-02", "Hold to delete", buttonexamples.Button11},
+			{"HoldButton-03", "Hold to revoke access", buttonexamples.Button12},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				confirmed := ui.NewSignal(false)
@@ -263,7 +263,7 @@ func TestAsyncAndConfirmButtonsSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("Button-13..15", func(t *testing.T) {
+	t.Run("Button-10..12", func(t *testing.T) {
 		branched := 0
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -282,7 +282,7 @@ func TestAsyncAndConfirmButtonsSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("Button-16..17", func(t *testing.T) {
+	t.Run("UndoButton-01..02", func(t *testing.T) {
 		var u16, u17 undobutton.State
 		defer u16.Reset()
 		defer u17.Reset()
@@ -302,7 +302,7 @@ func TestAsyncAndConfirmButtonsSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("Button-18", func(t *testing.T) {
+	t.Run("PixelButton-01", func(t *testing.T) {
 		model := &buttonexamples.PixelModel{
 			Done:        ui.NewSignal(false),
 			Running:     ui.NewSignal(false),
@@ -324,7 +324,7 @@ func TestAsyncAndConfirmButtonsSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("Button-19", func(t *testing.T) {
+	t.Run("SlideConfirm-01", func(t *testing.T) {
 		model := &buttonexamples.SlideModel{
 			Confirmed: ui.NewSignal(false),
 			Running:   ui.NewSignal(false),

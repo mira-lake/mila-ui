@@ -55,7 +55,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	if mode, ok := tt.AccessByRole(ui.RoleCheckBox, higher); !ok || !mode.Checked || !tt.HasText("82.0%") {
 		t.Fatalf("higher usage not reflected in control and meter: %+v", mode)
 	}
-	s.RestoreBrowserLocation("#components/Context-02")
+	s.RestoreBrowserLocation("#components/ContextMeter-02")
 	tt.Frame()
 	if !tt.HasText("64.0%") {
 		t.Fatal("missing context summary")
@@ -71,7 +71,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/ExpandableCard-08")
 	tt.Frame()
-	s.RestoreBrowserLocation("#components/Context-02")
+	s.RestoreBrowserLocation("#components/ContextMeter-02")
 	tt.Frame()
 	if s.UsageMeters.Forms[6].Expanded.Peek() || !tt.HasText("320.0k / 500.0k") {
 		t.Fatal("returning to context reset its local disclosure or lost the larger reading")
@@ -108,7 +108,7 @@ func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			origin := "#components/Context-02?group=" + url.QueryEscape("AI 观测与装配") + "&q=Context-02"
+			origin := "#components/ContextMeter-02?group=" + url.QueryEscape("AI 观测与装配") + "&q=ContextMeter-02"
 			s.RestoreBrowserLocation(origin)
 			tt := newGalleryTester(t, s.View, float32(tc.width), 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
@@ -165,13 +165,13 @@ func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
 
 func TestBrowserReferenceKeepsMatchingFiltersAndRecordsThePlatformOrigin(t *testing.T) {
 	for _, tc := range []struct{ query, destination string }{
-		{"Context-02", "#components/ExpandableCard-08"},
+		{"ContextMeter-02", "#components/ExpandableCard-08"},
 		{"ExpandableCard-08", "#components/ExpandableCard-08?q=ExpandableCard-08"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
-			origin := "#components/Context-02?q=" + tc.query
+			origin := "#components/ContextMeter-02?q=" + tc.query
 			s.RestoreBrowserLocation(origin)
 			type movement struct {
 				fragment string
@@ -324,7 +324,7 @@ func TestUsageMeterGalleryLayoutsAndEvidence(t *testing.T) {
 }
 
 func TestUsageMeterIdleAndHidden(t *testing.T) {
-	for _, route := range []string{"UsageMeter-02", "UsageMeter-05", "Context-02", "module/usage-meter"} {
+	for _, route := range []string{"UsageMeter-02", "UsageMeter-05", "ContextMeter-02", "module/usage-meter"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + route)
@@ -353,13 +353,13 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Context-02")
+	s.RestoreBrowserLocation("#components/ContextMeter-02")
 	tt := newGalleryTester(t, s.View, 1280, 1100)
 	d := &s.UsageMeters.Forms[6]
 	detail := s.usageMeterDetail(6)
-	wantCode := compiledExample("Context-02")
+	wantCode := compiledExample("ContextMeter-02")
 	if detail.BuildCode != nil || detail.resolveCode() != wantCode {
-		t.Fatalf("Context-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+		t.Fatalf("ContextMeter-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	if !strings.Contains(wantCode, "contextmeter.ContextUsage(") || !strings.Contains(wantCode, "Remaining:") || !strings.Contains(wantCode, "SourceLabel:") || !strings.Contains(wantCode, "&buffer") || strings.Contains(wantCode, "CategoriesEstimated") || strings.Contains(wantCode, `Quality: "≈"`) || strings.Contains(wantCode, "Files:") {
 		t.Fatalf("panel snippet omitted provenance/buffer or retained estimate metadata:\n%s", wantCode)
@@ -375,7 +375,7 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 		t.Fatal("unknown setting fabricated a known total")
 	}
 	if got := s.usageMeterDetail(6).resolveCode(); got != wantCode {
-		t.Fatal("Context-02 compiled snippet drifted across settings")
+		t.Fatal("ContextMeter-02 compiled snippet drifted across settings")
 	}
 	contextPanelEvidence(t, tt, "context-unknown")
 }
@@ -626,7 +626,7 @@ func TestContextUsageSnapshotSwitchKeepsProvenanceAndControlsStationary(t *testi
 			s.ComponentsOnly = true
 			s.locale = tc.locale
 			s.ConfigureTypeface(galleryfont.Family)
-			s.RestoreBrowserLocation("#components/Context-02")
+			s.RestoreBrowserLocation("#components/ContextMeter-02")
 			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: true})
 			tt.SetLocale(tc.locale)
 			tt.Frame()

@@ -17,7 +17,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// ModelSelector-02: 通用基础思考条 (Basic Reasoning Bar)
+// ModelPicker-02: 通用基础思考条 (Basic Reasoning Bar)
 // ---------------------------------------------------------------------------
 
 type basicReasoningBarDemo struct {
@@ -385,12 +385,12 @@ func (s *State) modelSelectorBasicSections() documentDetail {
 
 	return documentDetail{
 		Stages: stages,
-		Code:   compiledExample("ModelSelector-02"),
+		Code:   compiledExample("ModelPicker-02"),
 	}
 }
 
 // ---------------------------------------------------------------------------
-// ModelSelector-03: Codex Ultra 思考条 (Codex Ultra Reasoning Bar)
+// ModelPicker-03: Codex Ultra 思考条 (Codex Ultra Reasoning Bar)
 // ---------------------------------------------------------------------------
 
 type codexUltraBarDemo struct {
@@ -815,6 +815,6 @@ func (s *State) modelSelectorCodexSections() documentDetail {
 
 	return documentDetail{
 		Stages: stages,
-		Code:   compiledExample("ModelSelector-03"),
+		Code:   compiledExample("ModelPicker-03"),
 	}
 }

@@ -17,7 +17,7 @@ type Model struct {
 
 // SelectionToolbar01 demonstrates embedded and floating selection bars driven by host-owned selection state.
 //
-//mila:example SelectionToolbar-01
+//mila:example SelectionBar-01
 func SelectionToolbar01(
 	model *Model,
 	tableFocus *ui.Element,

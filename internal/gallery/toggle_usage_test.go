@@ -17,7 +17,7 @@ func TestCopiedSwitchValidation(t *testing.T) {
 	model := struct { AcceptedTerms *ui.Signal[bool] }{}
 	INITIAL
 	tt := ui.NewTester(func() {
-		` + compiledExample("SettingSwitch-03") + `
+		` + compiledExample("SwitchRow-02") + `
 	}, 400, 200)
 	defer tt.Close()
 	for i := 0; i < 3; i++ {

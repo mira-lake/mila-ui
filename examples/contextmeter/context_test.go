@@ -14,7 +14,7 @@ import (
 func TestContextExamplesSmoke(t *testing.T) {
 	ui.TakeTurn(t)
 
-	t.Run("Context-01", func(t *testing.T) {
+	t.Run("ContextMeter-01", func(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		reads, compacts := 0, 0
 		tt := ui.NewTester(func() {
@@ -49,7 +49,7 @@ func TestContextExamplesSmoke(t *testing.T) {
 		_ = reads
 	})
 
-	t.Run("Context-02", func(t *testing.T) {
+	t.Run("ContextMeter-02", func(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		model := &contextmeterexamples.ContextUsageModel{Expanded: ui.NewSignal(true)}
 		tt := ui.NewTester(func() {
@@ -67,7 +67,7 @@ func TestContextExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("Context-03", func(t *testing.T) {
+	t.Run("ContextMeter-03", func(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		compacts := 0
 		model := contextmeterexamples.NewContextWindowModel(func() { compacts++ })

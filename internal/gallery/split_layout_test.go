@@ -18,7 +18,7 @@ func TestResizableNativeInteraction(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			route := fmt.Sprintf("#components/Resizable-%02d", index+1)
+			route := fmt.Sprintf("#components/Split-%02d", index+1)
 			s.RestoreBrowserLocation(route)
 			tt := newGalleryTester(t, s.View, 1440, 1000)
 			if got := s.BrowserLocation(); got != route {
@@ -86,7 +86,7 @@ func TestResizablePreviewFollowsContainer(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation(fmt.Sprintf("#components/Resizable-%02d", index+1))
+			s.RestoreBrowserLocation(fmt.Sprintf("#components/Split-%02d", index+1))
 			tt := newGalleryTester(t, s.View, 390, 1000)
 			dividerOffset := func() float32 {
 				t.Helper()
@@ -125,7 +125,7 @@ func TestResizableThreePaneDragLimit(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Resizable-04")
+	s.RestoreBrowserLocation("#components/Split-04")
 	minimum := make(map[string]float32)
 	tt := newGalleryTester(t, func() {
 		s.View()
@@ -166,7 +166,7 @@ func TestResizableGalleryReopenDuringDrag(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Resizable-06")
+	s.RestoreBrowserLocation("#components/Split-06")
 	builds := 0
 	tt := newGalleryTester(t, func() {
 		builds++
@@ -296,7 +296,7 @@ func TestLayoutGalleryRoutes(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	tt := newGalleryTester(t, s.View, 1440, 900)
-	for _, code := range []string{"Resizable-01", "Resizable-02", "Resizable-03", "Resizable-04", "Resizable-05", "Resizable-06", "shell-layout"} {
+	for _, code := range []string{"Split-01", "Split-02", "Split-03", "Split-04", "Split-05", "Split-06", "shell-layout"} {
 		s.RestoreBrowserLocation("#components/" + code)
 		tt.Frame()
 		if e := catalogEntry(s.Page); e.Legacy || e.sections == nil {
@@ -309,7 +309,7 @@ func TestResizableUsageTracksPresentation(t *testing.T) {
 	s := New()
 	defer s.Close()
 	for i := range resizableIDs {
-		codeID := fmt.Sprintf("Resizable-%02d", i+1)
+		codeID := fmt.Sprintf("Split-%02d", i+1)
 		want := compiledExample(codeID)
 		d := &s.Layouts.ensure().Splits[i]
 		for _, mode := range []string{"both", "only-a", "only-b"} {
@@ -378,7 +378,7 @@ func TestResizableReadoutsTrackLiveGeometry(t *testing.T) {
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/Resizable-01")
+		s.RestoreBrowserLocation("#components/Split-01")
 		tt := newGalleryTester(t, s.View, 1440, 1000)
 
 		aNode, okA := tt.AccessByRole(ui.RoleText, "A")
@@ -423,7 +423,7 @@ func TestResizableReadoutsTrackLiveGeometry(t *testing.T) {
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/Resizable-03")
+		s.RestoreBrowserLocation("#components/Split-03")
 		tt := newGalleryTester(t, s.View, 1440, 1000)
 
 		for _, tc := range []struct {
@@ -509,7 +509,7 @@ func TestResizableRestoreShowsDistinctContentAndWrapping(t *testing.T) {
 			s.ComponentsOnly = true
 			s.locale = tc.locale
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
-			s.RestoreBrowserLocation("#components/Resizable-06")
+			s.RestoreBrowserLocation("#components/Split-06")
 			tt := newGalleryTester(t, s.View, 1440, 1000)
 			tt.SetLocale(tc.locale)
 			tt.Frame()
@@ -583,7 +583,7 @@ func TestResizable01KeyboardFocusRingSymmetricAcrossBothPanes(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, ReduceMotion: true}))
-	s.RestoreBrowserLocation("#components/Resizable-01")
+	s.RestoreBrowserLocation("#components/Split-01")
 	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -596,7 +596,7 @@ func TestResizable01KeyboardFocusRingSymmetricAcrossBothPanes(t *testing.T) {
 	}
 	div, ok := tt.AccessByRole(ui.RoleSplitter, "")
 	if !ok || !div.Focused {
-		t.Fatalf("could not focus Resizable-01 splitter via Tab: %+v", div)
+		t.Fatalf("could not focus Split-01 splitter via Tab: %+v", div)
 	}
 
 	img := tt.Image()
@@ -613,7 +613,7 @@ func TestResizable01KeyboardFocusRingSymmetricAcrossBothPanes(t *testing.T) {
 	leftOK := hasBlue(int(div.Bounds.X)-5, int(div.Bounds.X)-1)
 	rightOK := hasBlue(int(div.Bounds.X+div.Bounds.W)+1, int(div.Bounds.X+div.Bounds.W)+5)
 	if !leftOK || !rightOK {
-		t.Fatalf("Resizable-01 keyboard focus ring clipped on one side at y=%d (divider=%+v): left=%t right=%t",
+		t.Fatalf("Split-01 keyboard focus ring clipped on one side at y=%d (divider=%+v): left=%t right=%t",
 			midY, div.Bounds, leftOK, rightOK)
 	}
 }

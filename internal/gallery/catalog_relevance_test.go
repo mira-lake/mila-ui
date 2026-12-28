@@ -27,7 +27,7 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 		if q == "撤销" {
 			want = "操作与导航"
 		}
-		if q == "撤销" && browserMatches(q, "")[0].Code != "Button-16" {
+		if q == "撤销" && browserMatches(q, "")[0].Code != "UndoButton-01" {
 			t.Fatal("purpose-only hold duration still precedes undo title")
 		}
 		if groups[0] != want {
@@ -58,12 +58,12 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 
 func TestCatalogDiscoveryAliases(t *testing.T) {
 	for _, tc := range []struct{ query, group, first string }{
-		{"拖拽网格", "", "ReorderableGrid-01"},
-		{"卡片排序", "", "ReorderableGrid-01"},
-		{"拖动标题", "", "ReorderableList-06"},
+		{"拖拽网格", "", "ReorderList-07"},
+		{"卡片排序", "", "ReorderList-07"},
+		{"拖动标题", "", "ReorderList-06"},
 		{"行内明细", "", "Table-04"},
 		{"预估条", "", "CapacityBar-03"},
-		{"标题拖拽", "", "ReorderableList-06"},
+		{"标题拖拽", "", "ReorderList-06"},
 		{"行内展开", "", "Table-04"},
 		{"数值条", "", "Table-03"},
 		{"时间进度", "", "CapacityBar-02"},
@@ -237,7 +237,7 @@ func TestRankedCatalogActualProjection(t *testing.T) {
 }
 
 func TestMinimalDetailOmitsRemovedRelatedControls(t *testing.T) {
-	for _, pair := range [][2]string{{"Button-16", "ReversibleAction-01"}, {"Toolbar-01", "SelectionToolbar-01"}, {"StatusIndicator-01", "SessionStatus-01"}, {"Working-02", "StatusIndicator-01"}} {
+	for _, pair := range [][2]string{{"UndoButton-01", "UndoButton-03"}, {"Toolbar-01", "SelectionBar-01"}, {"StatusIndicator-01", "Session-01"}, {"Working-02", "StatusIndicator-01"}} {
 		t.Run(pair[0], func(t *testing.T) {
 			s := New()
 			defer s.Close()
@@ -258,7 +258,7 @@ func TestMinimalDetailOmitsRemovedRelatedControls(t *testing.T) {
 func TestCatalogCompoundDiscovery(t *testing.T) {
 	for _, tc := range []struct{ query, code string }{
 		{"展开明细", "Table-04"}, {"金额对比", "CapacityBar-03"}, {"时间刻线", "CapacityBar-02"},
-		{"已用和剩余", "ReadingRow-06"}, {"表格排序展开", "Table-04"}, {"复制按钮划勾", "Button-13"},
+		{"已用和剩余", "ReadingRow-06"}, {"表格排序展开", "Table-04"}, {"复制按钮划勾", "Button-10"},
 		{"明细与展开", "Table-04"}, {"表格可展开明细", "Table-04"}, {"剩余和已用", "ReadingRow-06"},
 		{"Compact duration", "Timer-04"},
 	} {

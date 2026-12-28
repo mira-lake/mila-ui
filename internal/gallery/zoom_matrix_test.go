@@ -31,7 +31,7 @@ func TestGalleryTopBarZoomMatrixNoOverflow(t *testing.T) {
 				s := New()
 				t.Cleanup(s.Close)
 				s.ComponentsOnly = true
-				s.RestoreBrowserLocation("#components/Settings-03")
+				s.RestoreBrowserLocation("#components/Appearance-02")
 				s.setZoom(z)
 
 				var observedZoom float32
@@ -130,7 +130,7 @@ func TestGalleryNarrow320TopBarWithActiveZoomBadge(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/Settings-03")
+			s.RestoreBrowserLocation("#components/Appearance-02")
 			s.setZoom(tc.zoom)
 
 			tt := newGalleryTester(t, s.View, float32(tc.w), float32(tc.h), ui.TesterOptions{
@@ -378,7 +378,7 @@ func TestExtremeTripleComboZoomRadiusReadingSizeOLEDHighContrast(t *testing.T) {
 		code string
 		want string
 	}{
-		{"Settings-03", "Appearance & Display"},
+		{"Appearance-02", "Appearance & Display"},
 		{"Markdown-01", "Markdown"},
 		{"SpeechBubble-01", ""},
 		{"ToolCall-01", ""},

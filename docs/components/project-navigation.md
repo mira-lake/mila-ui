@@ -1,6 +1,6 @@
 # Project and session navigation
 
-`ProjectNavigation-01` (`project-session-navigation`, `-page 423`) lives under
+`Sidebar-10` (`project-session-navigation`, `-page 423`) lives under
 **AI Agents & Sessions → Projects & Sessions**. It composes `Sidebar` (`github.com/mira-lake/mila-ui/x/sidebar`), `session.StatusDot` (`github.com/mira-lake/mila-ui/x/session`), `RowAction`, `undobutton.Button` and
 `menu.ActionMenu`. Packages under `x/*` are experimental, are not covered by the
 stable `ui/*` v1 compatibility commitment, and may change as domain patterns
@@ -216,7 +216,7 @@ The composition keeps scroll and selection state with the host. Offscreen rows c
 
 ## Navigation row elements
 
-`ProjectNavigation-02` (`project-navigation-row-elements`, `-page 794`)
+`Session-03` (`project-navigation-row-elements`, `-page 794`)
 isolates the trailing badge rules for worktree container rows and persistent
 session rows before combining them with hover cards:
 
@@ -235,7 +235,7 @@ session rows before combining them with hover cards:
 
 ## Session and worktree hover cards
 
-`ProjectNavigation-03` (`project-navigation-hover-cards`, `-page 795`) showcases
+`Sidebar-11` (`project-navigation-hover-cards`, `-page 795`) showcases
 `sidebar.SessionHoverCard` and `sidebar.WorktreeHoverCard` on clean minimal
 triggers, composing `hovercard.HoverCard` with the shared
 `hovercard.SlowOpenDelay` (`380ms`) cold dwell and `hovercard.SlowWarmDelay`
@@ -369,7 +369,7 @@ to read live action state and keep the status slot clear while the action is
 busy. Flattened Git sessions retain their owning worktree pointer and ID.
 Direct project sessions receive nil and the empty worktree ID.
 
-`ProjectNavigation-04` (`project-navigation-workbench`, `-page 796`) composes
+`WorkspaceTree-01` (`project-navigation-workbench`, `-page 796`) composes
 `sidebar.WorkspaceTree` to demonstrate the full project, worktree, and
 persistent session hierarchy with live dynamic creation and removal motion:
 
@@ -485,13 +485,13 @@ persistent session hierarchy with live dynamic creation and removal motion:
   slice before applying `toIndex` so the drop lands at the dragged slot and
   untouched sibling groups keep their displayed order.
 - **Assembled sidebar chrome, composable view/filter menu, hover cards, and context menus**:
-  `ProjectNavigation-04` wires a compact 4-icon top bar (inline quick search,
+  `WorkspaceTree-01` wires a compact 4-icon top bar (inline quick search,
   a right-opening `menu.DropdownMenu` view and filter control menu combining
   exclusive sort cascades, searchable 3-level `menu.ControlCheckbox`
   filters, dynamic project and display-property `menu.ControlVisibility`
   eye toggles, `menu.ControlSwitch` toggles, keep-open group header
   `Reset`/`Show all` actions, and one-shot actions including a link to
-  `ProjectNavigation-05`, plus new project/session buttons and a slim
+  `WorkspaceTree-02`, plus new project/session buttons and a slim
   active-filter summary strip that occupies zero height when inactive), 380ms
   slow `SessionHoverCard` / `WorktreeHoverCard` overlays, and right-click
   `WorktreeActionMenu` + `menu.ActionMenu` context menus. Filtering preserves
@@ -503,13 +503,13 @@ persistent session hierarchy with live dynamic creation and removal motion:
 
 ## Navigation and list settings
 
-`ProjectNavigation-05` (`project-navigation-settings`, `-page 798`) pairs five
+`WorkspaceTree-02` (`project-navigation-settings`, `-page 798`) pairs five
 groups of `ui/settings` controls with a live `sidebar.WorkspaceTree`. At a
 content width of 840 DIP or more, the settings scroll beside the preview.
 Narrow layouts use `settings.PinnedStage` and let users switch between the
 tree and details. Hovering, tabbing to a control or editing a value updates
 the preview. Moving into the tree returns control to the list. The example
-keeps its settings and selection separate from `ProjectNavigation-04`.
+keeps its settings and selection separate from `WorkspaceTree-01`.
 
 - **Hierarchy and sorting** cover `ShowWorktrees`, `HideWorktreeGuides`,
   `HideWorktreeNodes` and session order (`recent`, `name`, `status`).
@@ -540,12 +540,12 @@ capabilities, pass reactive getters in `WorktreeMenuOptions` (`BaseBranch`, `Ahe
 `state.Dismiss()` to close a menu and clear pending
 confirmations.
 
-`WorktreeMenu-01` (`menu-worktree`, `-page 797`) showcases
+`WorktreeActionMenu-01` (`menu-worktree`, `-page 797`) showcases
 `sidebar.WorktreeActionMenu`, building on `menu.ActionMenu` with the same
 header identity bar, aligned monospace command column, inline disabled reasons,
 chained `.Disabled(...)` trigger/context-menu guard (shared with
 `sidebar.SessionActionMenu`), and `600ms` continuous hold-to-confirm danger fill
-as `SessionMenu-01`. The trailing icon distinguishes Git commands from host
+as `ActionMenu-03`. The trailing icon distinguishes Git commands from host
 actions. A submenu keeps its disclosure arrow.
 
 `sidebar.WorktreeMenuHeaderDetail` summarizes the primary checkout, comparison

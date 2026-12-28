@@ -19,7 +19,7 @@ Embedded Lucide 1.66.0 SVG glyphs, file-type and folder icons, animated semantic
 - Static lookup: `icons.ByName`, `icons.Must`, `icons.NameOf`, `icons.Names`; brand lookup `brands.ByName`, `brands.Must`, `brands.NameOf`, `brands.Names` (16 monochrome marks: `Claude`, `Codex`, `CommandCode`, `DeepSeek`, `Devin`, `Gemini`, `Kimi`, `Kiro`, `MiniMax`, `OpenAI`, `OpenCode`, `Qwen`, `StepFun`, `TencentCloud`, `Volcengine`, `Zhipu`).
 - Morphing & animated APIs: `icons.Morph(variant, active, o)` (`variant` is `icons.MorphVariant`; `active` accepts `ui.BoolValue`) with `icons.MorphOptions` (`Size`, `StrokeWidth`, `Color func() style.Color`, `CheckColor func() style.Color`, `Duration`), `icons.MorphVariants`, `icons.MorphVariantByName`, `icons.PaintMorph`, `icons.AnimatedByName`, `icons.AnimatedFor`, `icons.AnimatedNames`. Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - File-type icons: `icons.DrawFileType(name, size, tint)` (`name` accepts `ui.StringValue`), `icons.DrawFolder(open, size, tint)` (`open` accepts `ui.BoolValue`), `icons.NewFileTypePalette`, `icons.FileTypePalette`.
-- Forms: `MorphIcon-01` (interactive 8-variant morphing icon matrix, mid-flight reversal, sizing, reduced motion, and button composition).
+- Forms: `Icons-01` (interactive 8-variant morphing icon matrix, mid-flight reversal, sizing, reduced motion, and button composition).
 
 ## State, Identity & Host Ownership
 

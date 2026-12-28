@@ -13,7 +13,7 @@ import (
 
 func TestSlideConfirmCatalogRegistrationAndBilingualDetail(t *testing.T) {
 	entry, ok := LookupCatalogPage(slideConfirmPage)
-	if !ok || entry.Code != "Button-19" || entry.ID != slideConfirmID || entry.NavigationGroup != "操作与导航" || entry.NavigationModule != "按钮" || entry.Topic != "button" {
+	if !ok || entry.Code != "SlideConfirm-01" || entry.ID != slideConfirmID || entry.NavigationGroup != "操作与导航" || entry.NavigationModule != "按钮" || entry.Topic != "button" {
 		t.Fatalf("unexpected slide confirm registration: %+v ok=%v", entry, ok)
 	}
 	for _, width := range []int{390, 1440} {
@@ -21,9 +21,9 @@ func TestSlideConfirmCatalogRegistrationAndBilingualDetail(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.Dark = dark
-			s.RestoreBrowserLocation("#components/Button-19")
+			s.RestoreBrowserLocation("#components/SlideConfirm-01")
 			tt := newGalleryTester(t, s.View, float32(width), 844)
-			if !tt.HasText("Button-19") || !tt.HasText(slideConfirmCopy("zh-Hans", "DangerLabel")) {
+			if !tt.HasText("SlideConfirm-01") || !tt.HasText(slideConfirmCopy("zh-Hans", "DangerLabel")) {
 				t.Fatalf("missing zh-Hans copy at width=%d dark=%v", width, dark)
 			}
 			tt.SetLocale("en")
@@ -39,7 +39,7 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Button-19")
+	s.RestoreBrowserLocation("#components/SlideConfirm-01")
 	builds := 0
 	tt := newGalleryTester(t, func() {
 		builds++
@@ -70,10 +70,10 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 	before := builds
 	assertButtonStageIdle(t, tt, 2*time.Second)
 	if builds != before {
-		t.Fatalf("hidden Button-19 rebuilt %d times (pending=%v)", builds-before, tt.FrameRequested())
+		t.Fatalf("hidden SlideConfirm-01 rebuilt %d times (pending=%v)", builds-before, tt.FrameRequested())
 	}
 
-	s.RestoreBrowserLocation("#components/Button-19")
+	s.RestoreBrowserLocation("#components/SlideConfirm-01")
 	tt.Frame()
 	if d.busy() || !d.Confirmed.Peek() {
 		t.Fatalf("returning did not reconcile elapsed host Busy deadline: busy=%v confirmed=%v", d.busy(), d.Confirmed.Peek())
@@ -104,8 +104,8 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 	d.Large.Set(true)
 	detail := s.slideConfirmDetail()
 	src := detail.resolveCode()
-	if detail.BuildCode != nil || src != compiledExample("Button-19") {
-		t.Fatalf("Button-19 code mismatch (dynamic=%v)", detail.BuildCode != nil)
+	if detail.BuildCode != nil || src != compiledExample("SlideConfirm-01") {
+		t.Fatalf("SlideConfirm-01 code mismatch (dynamic=%v)", detail.BuildCode != nil)
 	}
 	if _, err := parser.ParseFile(token.NewFileSet(), "slide.go", "package example\nfunc view() {\n"+src+"\n}", 0); err != nil {
 		t.Fatalf("compiled source failed to parse: %v\n%s", err, src)
@@ -232,7 +232,7 @@ func TestSlideConfirmPrimaryDestinationFitsWithoutEllipsis(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.locale = locale
-			s.RestoreBrowserLocation("#components/Button-19")
+			s.RestoreBrowserLocation("#components/SlideConfirm-01")
 			var shapedW float32
 			tt := newGalleryTester(t, func() {
 				c := ui.Current()

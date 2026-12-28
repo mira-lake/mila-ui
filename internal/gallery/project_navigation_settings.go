@@ -708,7 +708,7 @@ func (s *State) projectNavigationSettingsSections() documentDetail {
 	}
 	d.init(s.locale)
 
-	openWB := func() { s.openNavCatalogCode("ProjectNavigation-04") }
+	openWB := func() { s.openNavCatalogCode("WorkspaceTree-01") }
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:            "overview",
@@ -719,7 +719,7 @@ func (s *State) projectNavigationSettingsSections() documentDetail {
 				renderNavSettingsOverviewAt(d, openWB, false, width)
 			},
 		}},
-		Code: compiledExample("ProjectNavigation-05"),
+		Code: compiledExample("WorkspaceTree-02"),
 	}
 }
 

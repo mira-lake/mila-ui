@@ -146,12 +146,12 @@ func TestThreadInfoSessionNavigationSeparatesFocusDisclosureAndActivation(t *tes
 }
 
 func TestThreadInfo01And06ActiveCollaboratorElapsedTicks(t *testing.T) {
-	t.Run("ThreadInfo-01", func(t *testing.T) {
+	t.Run("ThreadPanel-01", func(t *testing.T) {
 		d := threadInfoModel{}
 		tt := threadInfoTester(t, &d, 420, true, "zh-Hans")
 		for _, want := range []string{"1m 12s", "54s", "38s"} {
 			if !tt.HasText(want) {
-				t.Fatalf("ThreadInfo-01 missing initial elapsed %q: texts=%v", want, tt.Texts())
+				t.Fatalf("ThreadPanel-01 missing initial elapsed %q: texts=%v", want, tt.Texts())
 			}
 		}
 
@@ -159,7 +159,7 @@ func TestThreadInfo01And06ActiveCollaboratorElapsedTicks(t *testing.T) {
 		tt.Frame()
 		for _, want := range []string{"1m 15s", "57s", "41s"} {
 			if !tt.HasText(want) {
-				t.Fatalf("ThreadInfo-01 active elapsed did not advance to %q after 3s: texts=%v", want, tt.Texts())
+				t.Fatalf("ThreadPanel-01 active elapsed did not advance to %q after 3s: texts=%v", want, tt.Texts())
 			}
 		}
 
@@ -169,16 +169,16 @@ func TestThreadInfo01And06ActiveCollaboratorElapsedTicks(t *testing.T) {
 		tt.Advance(3 * time.Second)
 		tt.Frame()
 		if tt.Timers() != 0 || !tt.HasText("1m 15s") {
-			t.Fatalf("inactive ThreadInfo-01 kept ticking: timers=%d texts=%v", tt.Timers(), tt.Texts())
+			t.Fatalf("inactive ThreadPanel-01 kept ticking: timers=%d texts=%v", tt.Timers(), tt.Texts())
 		}
 		tt.SetWindowActive(true)
 		tt.Frame()
 		if !tt.HasText("1m 15s") {
-			t.Fatalf("reactivating ThreadInfo-01 caught up hidden seconds: texts=%v", tt.Texts())
+			t.Fatalf("reactivating ThreadPanel-01 caught up hidden seconds: texts=%v", tt.Texts())
 		}
 	})
 
-	t.Run("ThreadInfo-06", func(t *testing.T) {
+	t.Run("ThreadPanel-04", func(t *testing.T) {
 		var m threadInfoCollaborationModel
 		t.Cleanup(m.close)
 		tt := newGalleryTester(t, func() {
@@ -188,12 +188,12 @@ func TestThreadInfo01And06ActiveCollaboratorElapsedTicks(t *testing.T) {
 		tt.Frame()
 
 		if !tt.HasText("38s") {
-			t.Fatalf("ThreadInfo-06 missing initial sub-focus elapsed 38s: texts=%v", tt.Texts())
+			t.Fatalf("ThreadPanel-04 missing initial sub-focus elapsed 38s: texts=%v", tt.Texts())
 		}
 		tt.Advance(3100 * time.Millisecond)
 		tt.Frame()
 		if !tt.HasText("41s") {
-			t.Fatalf("ThreadInfo-06 active elapsed did not advance to 41s after 3s: texts=%v", tt.Texts())
+			t.Fatalf("ThreadPanel-04 active elapsed did not advance to 41s after 3s: texts=%v", tt.Texts())
 		}
 
 		tt.SetWindowHidden(true)
@@ -201,7 +201,7 @@ func TestThreadInfo01And06ActiveCollaboratorElapsedTicks(t *testing.T) {
 		tt.Advance(3 * time.Second)
 		tt.Frame()
 		if tt.Timers() != 0 || !tt.HasText("41s") {
-			t.Fatalf("hidden ThreadInfo-06 kept ticking: timers=%d texts=%v", tt.Timers(), tt.Texts())
+			t.Fatalf("hidden ThreadPanel-04 kept ticking: timers=%d texts=%v", tt.Timers(), tt.Texts())
 		}
 	})
 }

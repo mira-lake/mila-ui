@@ -480,7 +480,7 @@ func (s *State) textMotionSections() documentDetail {
 				})
 			},
 		}},
-		Code: compiledExample("TextMotion-01"),
+		Code: compiledExample("Motion-01"),
 	}
 }
 

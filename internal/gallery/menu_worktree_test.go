@@ -9,14 +9,14 @@ import (
 )
 
 func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
-	entry, ok := LookupCatalogCode("WorktreeMenu-01")
+	entry, ok := LookupCatalogCode("WorktreeActionMenu-01")
 	if !ok || entry.Index != 797 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话动作菜单" {
-		t.Fatalf("WorktreeMenu-01 not discoverable: ok=%v entry=%+v", ok, entry)
+		t.Fatalf("WorktreeActionMenu-01 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/WorktreeMenu-01")
+	s.RestoreBrowserLocation("#components/WorktreeActionMenu-01")
 	tt := newGalleryTester(t, s.View, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	// 1. Default clean preset opens menu via real trigger click with aligned git commands and enabled 600ms hold remove.
@@ -114,8 +114,8 @@ func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
 	// 5. Static compiled source stays allocation-free and matches canonical example.
 	detail := s.worktreeMenuSections()
 	src := detail.resolveCode()
-	if detail.BuildCode != nil || src != compiledExample("WorktreeMenu-01") || !strings.Contains(src, "sidebar.WorktreeActionMenu") {
-		t.Fatalf("WorktreeMenu-01 expected static compiled example, dynamic=%v: %s", detail.BuildCode != nil, src)
+	if detail.BuildCode != nil || src != compiledExample("WorktreeActionMenu-01") || !strings.Contains(src, "sidebar.WorktreeActionMenu") {
+		t.Fatalf("WorktreeActionMenu-01 expected static compiled example, dynamic=%v: %s", detail.BuildCode != nil, src)
 	}
 	if allocs := testing.AllocsPerRun(20, func() { _ = detail.resolveCode() }); allocs != 0 {
 		t.Fatalf("steady worktree menu source allocated %.1f times", allocs)
@@ -154,7 +154,7 @@ func TestCopiedWorktreeMenuTargets(t *testing.T) {
 				worktreeRow := ui.Row().Style(style.Width(style.Fill), style.Height(48)).Role(ui.RoleListItem).Label(wt.ID)
 				worktreeRow.Children(func() {
 					ui.Text(wt.ID).Style(style.Grow(1))
-` + compiledExample("WorktreeMenu-01") + `
+` + compiledExample("WorktreeActionMenu-01") + `
 				})
 			}
 		})

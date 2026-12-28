@@ -51,7 +51,7 @@ func TestGalleryDefersDemoFamilies(t *testing.T) {
 		s.RestoreBrowserLocation("#components/" + code)
 		tt.Frame()
 	}
-	visit("AppearanceCards-01")
+	visit("Appearance-01")
 	if s.RadioCards.Forms[6].Mode != theme.AppearanceLight || s.RadioCards.Modules[6].Mode != theme.AppearanceLight {
 		t.Fatal("appearance cards missed the mode selected before first visit")
 	}

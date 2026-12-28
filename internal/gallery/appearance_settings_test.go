@@ -40,7 +40,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.Browser.ModuleStageOnly = true
-	s.RestoreBrowserLocation("#components/Settings-03")
+	s.RestoreBrowserLocation("#components/Appearance-02")
 
 	var observedZoom float32
 	tt := newGalleryTester(t, func() {
@@ -54,17 +54,17 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 
 	// Default header summary, disabled Restore defaults, and collapsed disclosures.
 	if !tt.HasText("Appearance & Display") || !tt.HasText("Moon dark · Warm Charcoal · Compact · 100% · Regular · Auto FPS") {
-		t.Fatalf("missing initial Settings-03 header summary: %v", tt.Texts())
+		t.Fatalf("missing initial Appearance-02 header summary: %v", tt.Texts())
 	}
 	restoreBtn, ok := tt.AccessByRole(ui.RoleButton, "Restore defaults")
 	if !ok || !restoreBtn.Disabled {
 		t.Fatalf("Restore defaults should start disabled: ok=%v node=%+v", ok, restoreBtn)
 	}
 	if tt.HasText("High contrast interface") || tt.HasText("Interface base font size") || tt.HasText("Background auto-throttle") {
-		t.Fatal("all three Settings-03 disclosure rows must start collapsed")
+		t.Fatal("all three Appearance-02 disclosure rows must start collapsed")
 	}
 	if s.moduleAppearanceSettings.PreviewExpanded.Peek() || tt.HasText("Scan") {
-		t.Fatal("Settings-03 live preview must start collapsed")
+		t.Fatal("Appearance-02 live preview must start collapsed")
 	}
 
 	// --- Section 1: Theme, Color & Shape ---
@@ -381,7 +381,7 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
 		s.Browser.ModuleStageOnly = true
-		s.RestoreBrowserLocation("#components/Settings-03")
+		s.RestoreBrowserLocation("#components/Appearance-02")
 		tt := newGalleryTester(t, s.View, 1100, 1800, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true, ReduceTransparency: true},
 		})
@@ -396,7 +396,7 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		}
 	})
 
-	// 2. Top-bar Appearance & Display button opens a full-height right-side Drawer hosting SettingsPanel (single scroll, live theme mutation, Escape & scrim close), while Settings-03 stays in the catalog with its PinnedStage.
+	// 2. Top-bar Appearance & Display button opens a full-height right-side Drawer hosting SettingsPanel (single scroll, live theme mutation, Escape & scrim close), while Appearance-02 stays in the catalog with its PinnedStage.
 	t.Run("top-bar-appearance-drawer-and-settings03-stage", func(t *testing.T) {
 		s := New()
 		t.Cleanup(s.Close)
@@ -495,17 +495,17 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 			t.Fatal("clicking subtle scrim did not close Appearance Drawer")
 		}
 
-		// Settings-03 remains directly accessible in the component catalog with PinnedStage Show/Hide.
-		s.RestoreBrowserLocation("#components/Settings-03")
+		// Appearance-02 remains directly accessible in the component catalog with PinnedStage Show/Hide.
+		s.RestoreBrowserLocation("#components/Appearance-02")
 		tt.Frame()
-		if got := catalogEntry(s.Page).Code; got != "Settings-03" {
-			t.Fatalf("Settings-03 route navigated to %q, want Settings-03", got)
+		if got := catalogEntry(s.Page).Code; got != "Appearance-02" {
+			t.Fatalf("Appearance-02 route navigated to %q, want Appearance-02", got)
 		}
 		if !s.appearanceSettings.PreviewPinned.Peek() {
-			t.Fatal("Settings-03 PinnedStage should start pinned")
+			t.Fatal("Appearance-02 PinnedStage should start pinned")
 		}
 		if s.appearanceSettings.PreviewExpanded.Peek() || tt.HasText("Scan") {
-			t.Fatal("Settings-03 live preview should start collapsed")
+			t.Fatal("Appearance-02 live preview should start collapsed")
 		}
 		// Show expands live workbench preview in unbounded page flow (no nested inner pin/scroll); Hide collapses it back.
 		clickNodeCenter(t, tt, ui.RoleButton, "Show")
@@ -513,7 +513,7 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 			t.Fatal("Show button did not expand live workbench preview")
 		}
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
-			t.Fatal("Settings-03 gallery document page must not lock an inner PinnedStage viewport")
+			t.Fatal("Appearance-02 gallery document page must not lock an inner PinnedStage viewport")
 		}
 		clickNodeCenter(t, tt, ui.RoleButton, "Hide")
 		if s.appearanceSettings.PreviewExpanded.Peek() || tt.HasText("Scan") {
@@ -528,7 +528,7 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.Browser.ModuleStageOnly = true
-			s.RestoreBrowserLocation("#components/Settings-03")
+			s.RestoreBrowserLocation("#components/Appearance-02")
 			tt := newGalleryTester(t, s.View, 390, 2600, ui.TesterOptions{
 				Preferences: ui.Preferences{ReduceMotion: true},
 			})
@@ -633,7 +633,7 @@ func TestConversationFlushReadingWidthRegularWideFull(t *testing.T) {
 }
 
 func TestAppearanceSettings03GlobalCodeStyleAppliesOutsideSandbox(t *testing.T) {
-	// Auto-styled CodeBlock-01 follows s.codeStyle outside Settings-03.
+	// Auto-styled CodeBlock-01 follows s.codeStyle outside Appearance-02.
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
@@ -661,7 +661,7 @@ func TestAppearanceSettings03GlobalCodeStyleAppliesOutsideSandbox(t *testing.T) 
 	assertStyle(0, codeblock.CodeStyleDracula)
 	draculaPixels := append([]byte(nil), tt.Image().Pix...)
 	if bytes.Equal(autoPixels, draculaPixels) {
-		t.Fatal("changing global s.codeStyle did not update auto-styled CodeBlock-01 outside Settings-03")
+		t.Fatal("changing global s.codeStyle did not update auto-styled CodeBlock-01 outside Appearance-02")
 	}
 
 	// Open the explicit example with the override active. Compare the two
@@ -687,30 +687,30 @@ func TestReadingWidthCrossRouteSync(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.Browser.ModuleStageOnly = true
-	s.RestoreBrowserLocation("#components/Settings-03")
+	s.RestoreBrowserLocation("#components/Appearance-02")
 	tt := newGalleryTester(t, s.View, 1280, 2600, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 	tt.SetLocale("en")
 	tt.Frame()
 
-	// 1. Change reading width in Settings-03 -> syncs standalone & module Composer-07.
+	// 1. Change reading width in Appearance-02 -> syncs standalone & module Composer-07.
 	clickNodeCenter(t, tt, ui.RoleRadio, "Wide (960)")
 	if s.effectiveReadingWidth() != "wide" ||
 		s.Composers.ConversationForm.stageWidthKey != "expanded" ||
 		s.Composers.ConversationModule.stageWidthKey != "expanded" {
-		t.Fatalf("Settings-03 Wide did not sync all conversation views: rw=%q form=%q mod=%q",
+		t.Fatalf("Appearance-02 Wide did not sync all conversation views: rw=%q form=%q mod=%q",
 			s.readingWidth, s.Composers.ConversationForm.stageWidthKey, s.Composers.ConversationModule.stageWidthKey)
 	}
 
-	// 2. Switch to standalone Composer-07 and select Full -> syncs Settings-03 & module view.
+	// 2. Switch to standalone Composer-07 and select Full -> syncs Appearance-02 & module view.
 	s.Browser.ModuleStageOnly = false
 	s.RestoreBrowserLocation("#components/Composer-07")
 	tt.Frame()
 	clickOriginalSize(t, tt, "Original-size preview")
 	tt.Frame()
 	if expRadio, ok := tt.AccessByRole(ui.RoleRadio, "Expanded"); !ok || !expRadio.Checked {
-		t.Fatalf("standalone Composer-07 did not reflect Wide from Settings-03: ok=%v node=%+v", ok, expRadio)
+		t.Fatalf("standalone Composer-07 did not reflect Wide from Appearance-02: ok=%v node=%+v", ok, expRadio)
 	}
 	clickOriginalSize(t, tt, "Full")
 	tt.Frame()
@@ -719,13 +719,13 @@ func TestReadingWidthCrossRouteSync(t *testing.T) {
 			s.readingWidth, s.Composers.ConversationModule.stageWidthKey)
 	}
 
-	// 3. Return to Settings-03 -> Full is selected; open module Composer-07 and switch to Regular -> syncs back.
+	// 3. Return to Appearance-02 -> Full is selected; open module Composer-07 and switch to Regular -> syncs back.
 	s.Browser.OriginalSizeOpen = false
 	s.Browser.ModuleStageOnly = true
-	s.RestoreBrowserLocation("#components/Settings-03")
+	s.RestoreBrowserLocation("#components/Appearance-02")
 	tt.Frame()
 	if fullRadio, ok := tt.AccessByRole(ui.RoleRadio, "Full"); !ok || !fullRadio.Checked {
-		t.Fatalf("Settings-03 did not reflect Full set from Composer-07: ok=%v node=%+v", ok, fullRadio)
+		t.Fatalf("Appearance-02 did not reflect Full set from Composer-07: ok=%v node=%+v", ok, fullRadio)
 	}
 
 	// Render module conversation view directly and click Regular.
@@ -744,9 +744,9 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Settings-03")
+	s.RestoreBrowserLocation("#components/Appearance-02")
 
-	// Render standalone Settings-03 (ModuleStageOnly=false) with unpinned stage and scrolled to Section 2.
+	// Render standalone Appearance-02 (ModuleStageOnly=false) with unpinned stage and scrolled to Section 2.
 	s.appearanceSettings = *appearance.NewSettingsState()
 	s.appearanceSettings.PreviewPinned.Set(false)
 	s.appearanceSettings.AdvancedTypographyOpen.Set(true)
@@ -804,7 +804,7 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 	}
 
 	// 3. Return to standalone route: must reflect Serif instead of stale Custom.
-	s.RestoreBrowserLocation("#components/Settings-03")
+	s.RestoreBrowserLocation("#components/Appearance-02")
 	tt.Frame()
 	if _, stale := tt.AccessByRole(ui.RoleTextField, "Custom font stack"); stale {
 		t.Fatal("standalone route kept stale Custom reading font input after module route switched to Serif")
@@ -818,7 +818,7 @@ func TestAppearanceSettingsReadingSizeSliderGuardsSameIntegerStep(t *testing.T) 
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Settings-03")
+	s.RestoreBrowserLocation("#components/Appearance-02")
 	s.appearanceSettings = *appearance.NewSettingsState()
 	s.appearanceSettings.PreviewPinned.Set(false)
 
@@ -878,7 +878,7 @@ func TestAppearanceSettingsUIFontGeistPreservesCJKFallback(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.ConfigureTypeface(galleryfont.Family)
-	s.RestoreBrowserLocation("#components/Settings-03")
+	s.RestoreBrowserLocation("#components/Appearance-02")
 	s.appearanceSettings = *appearance.NewSettingsState()
 	s.appearanceSettings.PreviewPinned.Set(false)
 
@@ -970,13 +970,13 @@ func TestAppearanceDrawerRetainsScrollAfterWorkbench(t *testing.T) {
 func TestAppearanceSettings03UsesCompiledCanonicalExample(t *testing.T) {
 	s := New()
 	defer s.Close()
-	entry, ok := LookupCatalogCode("Settings-03")
+	entry, ok := LookupCatalogCode("Appearance-02")
 	if !ok {
-		t.Fatal("missing Settings-03 catalog entry")
+		t.Fatal("missing Appearance-02 catalog entry")
 	}
 	detail := entry.sections(s)
-	if detail.BuildCode != nil || detail.resolveCode() != compiledExample("Settings-03") {
-		t.Fatalf("Settings-03 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	if detail.BuildCode != nil || detail.resolveCode() != compiledExample("Appearance-02") {
+		t.Fatalf("Appearance-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 }
 

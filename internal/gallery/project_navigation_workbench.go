@@ -490,7 +490,7 @@ func (s *State) projectNavigationWorkbenchSections() documentDetail {
 	}
 	locale := s.locale
 	d.init(locale)
-	openFullSettings := func() { s.openNavCatalogCode("ProjectNavigation-05") }
+	openFullSettings := func() { s.openNavCatalogCode("WorkspaceTree-02") }
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
@@ -513,7 +513,7 @@ func (s *State) projectNavigationWorkbenchSections() documentDetail {
 			},
 			Feedback: func() { navEventFeedback(d.LastEvent) },
 		}},
-		Code: compiledExample("ProjectNavigation-04"),
+		Code: compiledExample("WorkspaceTree-01"),
 	}
 }
 

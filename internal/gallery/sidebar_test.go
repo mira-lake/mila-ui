@@ -78,7 +78,7 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 		code := fmt.Sprintf("Sidebar-%02d", index+1)
 		wantModule, wantGroup := "侧边栏", "操作与导航"
 		if index == projectNavigationFormIndex {
-			code, wantModule, wantGroup = "ProjectNavigation-01", "项目与会话导航", "AI 协同与编排"
+			code, wantModule, wantGroup = "Sidebar-10", "项目与会话导航", "AI 协同与编排"
 		}
 		if !ok || entry.Index != sidebarFormIndices[index] || entry.Code != code || entry.Legacy || entry.NavigationModule != wantModule || entry.NavigationGroup != wantGroup {
 			t.Fatalf("identity %s: %+v", id, entry)
@@ -227,7 +227,7 @@ func TestSidebarCompiledExamplesStaticAndSyntax(t *testing.T) {
 	for index := range sidebarFormIDs {
 		wantCodeName := fmt.Sprintf("Sidebar-%02d", index+1)
 		if index == projectNavigationFormIndex {
-			wantCodeName = "ProjectNavigation-01"
+			wantCodeName = "Sidebar-10"
 		}
 		want := compiledExample(wantCodeName)
 		for _, language := range []string{"zh-Hans", "en"} {
@@ -273,14 +273,14 @@ func TestSidebarCompiledExamplesStaticAndSyntax(t *testing.T) {
 				}
 			}
 			if index == projectNavigationFormIndex && !strings.Contains(code, "OnSelect: navigateOriginalDestination,") {
-				t.Fatal("ProjectNavigation-01 missing exact OnSelect: navigateOriginalDestination,")
+				t.Fatal("Sidebar-10 missing exact OnSelect: navigateOriginalDestination,")
 			}
 		}
 	}
 }
 
 func TestSidebarUnifiedEvidence(t *testing.T) {
-	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "Sidebar-07", "Sidebar-08", "Sidebar-09", "ProjectNavigation-01"} {
+	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "Sidebar-07", "Sidebar-08", "Sidebar-09", "Sidebar-10"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + code)
@@ -319,7 +319,7 @@ func TestSidebarCatalogRetiresSessionForms(t *testing.T) {
 	}
 	for page, code := range map[int]string{
 		392: "SpeechBubble-01", 393: "SpeechBubble-02", 394: "SpeechBubble-03",
-		395: "Timer-01", 421: "Sidebar-07", 422: "Sidebar-08", 423: "ProjectNavigation-01",
+		395: "Timer-01", 421: "Sidebar-07", 422: "Sidebar-08", 423: "Sidebar-10",
 	} {
 		entry, ok := LookupCatalogPage(page)
 		if !ok || entry.Code != code {

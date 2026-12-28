@@ -567,7 +567,7 @@ func (m *threadInfoCollaborationModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code:   compiledExample("ThreadInfo-06"),
+		Code:   compiledExample("ThreadPanel-04"),
 	}
 }
 

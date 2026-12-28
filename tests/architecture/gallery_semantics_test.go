@@ -1,6 +1,7 @@
 package architecture_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/constant"
@@ -8,11 +9,16 @@ import (
 	"go/token"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/catalogref"
+	"github.com/mira-lake/mila-ui/internal/gallery"
 )
 
 func retiredCatalogGroup(text string) string {
@@ -85,7 +91,7 @@ func supportedCatalogGroups(files map[string]productionFile) (map[string]bool, e
 var catalogQuery = regexp.MustCompile(`#components(?:/[^?#[:space:]()]*)?\?([^#[:space:]()]*)`)
 
 const historicalReferenceFile = "internal/gallery/catalog_reference_test.go"
-const historicalReference = "[Button-01](https://commit.preview.example.test/#components/Context-02?group=AI+Components)"
+const historicalReference = "[Button-01](https://commit.preview.example.test/#components/ContextMeter-02?group=AI+Components)"
 
 func invalidCatalogRoute(path, literal string, groups map[string]bool) bool {
 	if path == historicalReferenceFile && literal == historicalReference {
@@ -165,7 +171,7 @@ func TestCatalogReferenceFixtures(t *testing.T) {
 		{"", "#components/module/button?group=" + url.QueryEscape("内容与集合"), false},
 		{historicalReferenceFile, historicalReference, false},
 		{"internal/gallery/new_test.go", historicalReference, true},
-		{historicalReferenceFile, "#components/Context-02?group=AI+Components", true},
+		{historicalReferenceFile, "#components/ContextMeter-02?group=AI+Components", true},
 	} {
 		if got := invalidCatalogRoute(tc.path, tc.route, groups); got != tc.invalid {
 			t.Errorf("%s %q: invalid=%t, want %t", tc.path, tc.route, got, tc.invalid)
@@ -250,4 +256,281 @@ func TestSectionStateFixtures(t *testing.T) {
 			t.Fatal(guard)
 		}
 	}
+}
+
+var catalogFormCodePattern = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9]*)-([0-9]+)$`)
+
+type publicControlCatalog struct {
+	families *catalogref.FamilyPackageIndex
+	byName   map[string]string
+	controls map[string]map[string]bool
+}
+
+func loadPublicControlCatalog(t *testing.T) *publicControlCatalog {
+	t.Helper()
+	cat := &publicControlCatalog{
+		families: catalogref.NewFamilyPackageIndex(),
+		byName:   make(map[string]string),
+		controls: make(map[string]map[string]bool),
+	}
+	pkgNames := make(map[string]string)
+	for relPath, f := range productionFiles(t) {
+		pkgDir := path.Dir(relPath)
+		if !isPublicRelPath(pkgDir) || f.file == nil {
+			continue
+		}
+		pkgName := f.file.Name.Name
+		if prev, seen := pkgNames[pkgDir]; !seen {
+			pkgNames[pkgDir] = pkgName
+			cat.families.AddPackage(pkgDir, pkgName)
+			if _, exists := cat.byName[pkgName]; exists {
+				cat.byName[pkgName] = ""
+			} else {
+				cat.byName[pkgName] = pkgDir
+			}
+		} else if prev != "" {
+			pkgName = prev
+		}
+		imports := f.importNames()
+		for _, decl := range f.file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || !catalogref.RendersControl(fn, imports) {
+				continue
+			}
+			cat.families.AddControl(pkgDir, pkgName, fn.Name.Name)
+			if cat.controls[pkgDir] == nil {
+				cat.controls[pkgDir] = make(map[string]bool)
+			}
+			cat.controls[pkgDir][fn.Name.Name] = true
+		}
+	}
+	return cat
+}
+
+func (cat *publicControlCatalog) snippetPackages(snippets []string) (used, rendered []string) {
+	usedSet, renderedSet := map[string]bool{}, map[string]bool{}
+	for _, code := range snippets {
+		parse := func(src string) (*ast.File, error) {
+			return parser.ParseFile(token.NewFileSet(), "", src, 0)
+		}
+		file, err := parse(code)
+		fragment := err != nil
+		if fragment {
+			file, err = parse("package example\nfunc view() {\n" + code + "\n}")
+			if err != nil {
+				file, err = parse("package example\n" + code)
+			}
+		}
+		if err != nil {
+			continue
+		}
+		imports := make(map[string]string, len(file.Imports))
+		for name, full := range fileImports(file) {
+			imports[name] = full
+		}
+		resolvePkg := func(ident *ast.Ident) string {
+			if ident == nil || ident.Obj != nil {
+				return ""
+			}
+			if full, imported := imports[ident.Name]; imported {
+				if pkg, local := strings.CutPrefix(full, modulePath+"/"); local && isPublicRelPath(pkg) {
+					return pkg
+				}
+				return ""
+			}
+			if fragment {
+				return cat.byName[ident.Name]
+			}
+			return ""
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SelectorExpr:
+				if id, ok := x.X.(*ast.Ident); ok {
+					if pkg := resolvePkg(id); pkg != "" {
+						usedSet[pkg] = true
+					}
+				}
+			case *ast.CallExpr:
+				if sel, ok := catalogref.GenericBase(x.Fun).(*ast.SelectorExpr); ok {
+					if id, ok := sel.X.(*ast.Ident); ok {
+						if pkg := resolvePkg(id); pkg != "" && cat.controls[pkg][sel.Sel.Name] {
+							renderedSet[pkg] = true
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	for pkg := range usedSet {
+		used = append(used, pkg)
+	}
+	for pkg := range renderedSet {
+		rendered = append(rendered, pkg)
+	}
+	slices.Sort(used)
+	slices.Sort(rendered)
+	return used, rendered
+}
+
+type catalogFormClaim struct {
+	Code         string
+	Guide        string
+	SnippetPkgs  []string
+	RenderedPkgs []string
+}
+
+func catalogCodeNameProblems(claims []catalogFormClaim, cat *publicControlCatalog) []string {
+	var problems []string
+	spelling := make(map[string]string)
+	nums := make(map[string][]int)
+	familyOwner := make(map[string]string)
+
+	for _, claim := range claims {
+		m := catalogFormCodePattern.FindStringSubmatch(claim.Code)
+		if m == nil {
+			problems = append(problems, fmt.Sprintf("invalid catalog code format %q", claim.Code))
+			continue
+		}
+		family, suffix := m[1], m[2]
+		n, err := strconv.Atoi(suffix)
+		if err != nil || n < 1 || suffix != fmt.Sprintf("%02d", n) {
+			problems = append(problems, fmt.Sprintf("invalid two-digit suffix in %q", claim.Code))
+			continue
+		}
+		key := strings.ToLower(family)
+		if prev, ok := spelling[key]; ok && prev != family {
+			problems = append(problems, fmt.Sprintf("inconsistent catalog code casing %q vs %q", prev, family))
+		} else {
+			spelling[key] = family
+		}
+		nums[key] = append(nums[key], n)
+
+		if family == "DesignFoundation" {
+			continue
+		}
+		pkg, cands := cat.families.Resolve(family)
+		if pkg == "" {
+			if len(cands) > 1 {
+				problems = append(problems, fmt.Sprintf("catalog code family %q is ambiguous across packages %v", family, cands))
+			} else {
+				problems = append(problems, fmt.Sprintf("catalog code family %q does not match any public package or exported control", family))
+			}
+			continue
+		}
+		if prev, ok := familyOwner[key]; ok && prev != pkg {
+			problems = append(problems, fmt.Sprintf("catalog code family %q maps to multiple packages %q and %q", family, prev, pkg))
+		} else {
+			familyOwner[key] = pkg
+		}
+
+		guidePkgs := catalogref.CanonicalPackagesFor(claim.Guide)
+		if len(claim.SnippetPkgs) > 0 {
+			if !slices.Contains(claim.SnippetPkgs, pkg) {
+				problems = append(problems, fmt.Sprintf("%s belongs to %s, but its example uses %v", claim.Code, pkg, claim.SnippetPkgs))
+				continue
+			}
+			guideRendered := slices.ContainsFunc(claim.RenderedPkgs, func(p string) bool {
+				return slices.Contains(guidePkgs, p)
+			})
+			if guideRendered && !slices.Contains(guidePkgs, pkg) {
+				problems = append(problems, fmt.Sprintf("%s belongs to %s, which conflicts with guide %q packages %v", claim.Code, pkg, claim.Guide, guidePkgs))
+			}
+		} else if len(guidePkgs) > 0 && !slices.Contains(guidePkgs, pkg) {
+			problems = append(problems, fmt.Sprintf("%s belongs to %s, which is not in guide %q packages %v", claim.Code, pkg, claim.Guide, guidePkgs))
+		}
+	}
+
+	for key, seq := range nums {
+		slices.Sort(seq)
+		for i, n := range seq {
+			if want := i + 1; n != want {
+				problems = append(problems, fmt.Sprintf("catalog code family %q has non-consecutive suffix %02d, want %02d", spelling[key], n, want))
+				break
+			}
+		}
+	}
+	return problems
+}
+
+func TestCatalogFormCodesMatchPublicCodeNames(t *testing.T) {
+	cat := loadPublicControlCatalog(t)
+	rawExamples, err := os.ReadFile(filepath.Join(repoRoot(t), "cmd", "mila-ui-mcp", "gallery-examples.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var examples map[string][]string
+	if err := json.Unmarshal(rawExamples, &examples); err != nil {
+		t.Fatal(err)
+	}
+
+	entries := gallery.Catalog()
+	claims := make([]catalogFormClaim, 0, len(entries))
+	for _, entry := range entries {
+		used, rendered := cat.snippetPackages(examples[entry.Code])
+		claims = append(claims, catalogFormClaim{
+			Code:         entry.Code,
+			Guide:        entry.Guide,
+			SnippetPkgs:  used,
+			RenderedPkgs: rendered,
+		})
+	}
+	for _, problem := range catalogCodeNameProblems(claims, cat) {
+		t.Error(problem)
+	}
+
+	t.Run("fixtures", func(t *testing.T) {
+		valid := []catalogFormClaim{
+			{Code: "DesignFoundation-01", Guide: "design-foundation"},
+			{Code: "Button-01", Guide: "button", SnippetPkgs: []string{"ui/button"}, RenderedPkgs: []string{"ui/button"}},
+			{Code: "Button-02", Guide: "button", SnippetPkgs: []string{"ui/button"}, RenderedPkgs: []string{"ui/button"}},
+			{Code: "HoldButton-01", Guide: "button", SnippetPkgs: []string{"ui/holdbutton"}, RenderedPkgs: []string{"ui/holdbutton"}},
+			{Code: "WorktreeActionMenu-01", Guide: "menu", SnippetPkgs: []string{"x/sidebar"}, RenderedPkgs: []string{"x/sidebar"}},
+		}
+		if problems := catalogCodeNameProblems(valid, cat); len(problems) != 0 {
+			t.Fatalf("unexpected fixture problems: %v", problems)
+		}
+		for _, tc := range []struct {
+			name   string
+			claims []catalogFormClaim
+			want   string
+		}{
+			{"unknown-family", []catalogFormClaim{{Code: "InventedWidget-01", Guide: "button"}}, "does not match any public package or exported control"},
+			{"option-type", []catalogFormClaim{{Code: "Options-01", Guide: "button", SnippetPkgs: []string{"ui/button"}}}, "does not match any public package or exported control"},
+			{"constructor-state", []catalogFormClaim{{Code: "NewState-01", Guide: "button", SnippetPkgs: []string{"ui/button"}}}, "does not match any public package or exported control"},
+			{"constructor-controller", []catalogFormClaim{{Code: "NewPanelReveal-01", Guide: "panel-reveal", SnippetPkgs: []string{"ui/motion"}}}, "does not match any public package or exported control"},
+			{"style-helper", []catalogFormClaim{{Code: "StyleButton-01", Guide: "button", SnippetPkgs: []string{"ui/button"}}}, "does not match any public package or exported control"},
+			{"ambiguous-bare-control", []catalogFormClaim{{Code: "Panel-01", Guide: "changes-panel", SnippetPkgs: []string{"x/changespanel"}}}, "ambiguous across packages"},
+			{"three-digit-suffix", []catalogFormClaim{{Code: "Button-001", Guide: "button", SnippetPkgs: []string{"ui/button"}}}, "invalid two-digit suffix"},
+			{"one-digit-suffix", []catalogFormClaim{{Code: "Button-1", Guide: "button", SnippetPkgs: []string{"ui/button"}}}, "invalid two-digit suffix"},
+			{"non-consecutive", []catalogFormClaim{
+				{Code: "Button-01", Guide: "button", SnippetPkgs: []string{"ui/button"}},
+				{Code: "Button-03", Guide: "button", SnippetPkgs: []string{"ui/button"}},
+			}, "want 02"},
+			{"duplicate", []catalogFormClaim{
+				{Code: "Button-01", Guide: "button", SnippetPkgs: []string{"ui/button"}},
+				{Code: "Button-01", Guide: "button", SnippetPkgs: []string{"ui/button"}},
+			}, "want 02"},
+			{"foreign-control-in-button", []catalogFormClaim{
+				{Code: "Button-01", Guide: "button", SnippetPkgs: []string{"ui/button"}, RenderedPkgs: []string{"ui/button"}},
+				{Code: "Button-02", Guide: "button", SnippetPkgs: []string{"ui/holdbutton"}, RenderedPkgs: []string{"ui/holdbutton"}},
+			}, "belongs to ui/button, but its example uses [ui/holdbutton]"},
+			{"foreign-guide-with-helper-button", []catalogFormClaim{
+				{Code: "Button-01", Guide: "button", SnippetPkgs: []string{"ui/button"}, RenderedPkgs: []string{"ui/button"}},
+				{Code: "Button-02", Guide: "slider", SnippetPkgs: []string{"ui/button", "ui/slider"}, RenderedPkgs: []string{"ui/button", "ui/slider"}},
+			}, "conflicts with guide \"slider\""},
+			{"foreign-guide-without-snippet", []catalogFormClaim{
+				{Code: "Button-01", Guide: "button"},
+				{Code: "Button-02", Guide: "slider"},
+			}, "not in guide \"slider\""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				problems := catalogCodeNameProblems(tc.claims, cat)
+				if len(problems) == 0 || !strings.Contains(strings.Join(problems, "\n"), tc.want) {
+					t.Fatalf("problems = %v, want substring %q", problems, tc.want)
+				}
+			})
+		}
+	})
 }

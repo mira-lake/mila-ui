@@ -244,7 +244,7 @@ func (s *State) autoValueInputDetail() documentDetail {
 				},
 			},
 		},
-		Code: compiledExample("Input-11"),
+		Code: compiledExample("NumberInput-02"),
 	}
 }
 

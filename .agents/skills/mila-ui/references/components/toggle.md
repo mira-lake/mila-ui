@@ -18,7 +18,7 @@ Immediate-effect boolean switches (`toggle.Switch`) and labeled setting rows (`t
 - Import `github.com/mira-lake/mila-ui/ui/toggle` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
 - Primary calls: `toggle.Switch(on, o) ui.Element` (`*ui.Signal[bool]`, `toggle.SwitchOptions`) and `toggle.SwitchRow(on, o) ui.Element` (`*ui.Signal[bool]`, `toggle.SwitchRowOptions`).
 - Options channels: text fields (`Label`, `OnText`, `OffText`, `Title`, `Description`, `Error`) are `prop.Text` (`prop.Str` or `func() string`), `Invalid`, `Busy`, `Locked`, and `Warning` are `prop.Bool` (`prop.True`/`prop.Flag` or `func() bool`), dynamic colors/icons (`OnColor`, `OffColor`, `OnIcon`, `OffIcon`, `Icon`) are closure getters (`func() s.Color` / `func() *ui.SVG`), and `TrackIcon`/`Card` are mount-time static options (wrap in `ui.DynamicOn` to switch dynamically).
-- Forms: `Switch-01..07` (basic switch, custom `OnColor`/`OffColor`, fixed and changing thumb icons, track text and `TrackIcon`, accessible `SwitchOptions` labels, `Busy` and `Disabled` states) and `SettingSwitch-01..03` (autosave row via `settings.AutoSaveSwitch`, card row, and validation error row).
+- Forms: `Switch-01..07` (basic switch, custom `OnColor`/`OffColor`, fixed and changing thumb icons, track text and `TrackIcon`, accessible `SwitchOptions` labels, `Busy` and `Disabled` states), `AutoSaveSwitch-01` (autosave row via `settings.AutoSaveSwitch`), and `SwitchRow-01..02` (card row and validation error row).
 
 ## State, Identity & Host Ownership
 

@@ -18,7 +18,7 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+	s.RestoreBrowserLocation("#components/Sidebar-10")
 	tt := newGalleryTester(t, s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := s.projectNavigation.detail
 	exact := func(label string) bool { _, ok := tt.Find(label); return ok }
@@ -112,7 +112,7 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 				s := New()
 				t.Cleanup(s.Close)
 				s.ComponentsOnly, s.Dark = true, dark
-				s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+				s.RestoreBrowserLocation("#components/Sidebar-10")
 				d := projectNavigationExample(&s.projectNavigation.detail)
 				// Freeze the status painter while testing the finite list transitions.
 				for id, o := range d.Observations {
@@ -223,7 +223,7 @@ func TestProjectNavigationScrollClipsInsidePane(t *testing.T) {
 	tt.Frame()
 	shot(t, tt, "pn01-scroll-28")
 	if d.scroll.Y() <= 0 {
-		t.Fatalf("ProjectNavigation-01 did not scroll: scrollY=%g", d.scroll.Y())
+		t.Fatalf("Sidebar-10 did not scroll: scrollY=%g", d.scroll.Y())
 	}
 	tt.Scroll(ui.Point{X: 180, Y: 200}, 0, 120)
 	tt.Frame()
@@ -317,7 +317,7 @@ func TestProjectNavigationSuccessiveArchivesKeepOwnReceipts(t *testing.T) {
 }
 
 func TestProjectNavigationExampleGroupSpacing(t *testing.T) {
-	source := compiledExample("ProjectNavigation-01")
+	source := compiledExample("Sidebar-10")
 	if strings.Count(source, "GuideGroupGap:") != 1 || !strings.Contains(source, "6,") || strings.Contains(source, "style.Margin(6, 0, 0, 0)") {
 		t.Fatal("compiled project list lost the tree group gap")
 	}
@@ -517,7 +517,7 @@ func TestCopiedProjectActions(t *testing.T) {
 				receipts = append(receipts, complete)
 			}
 			tt := ui.NewTesterWith(func() {
-` + compiledExample("ProjectNavigation-01") + `
+` + compiledExample("Sidebar-10") + `
 				edited = changed.Notify
 			}, 390, 720, ui.TesterOptions{ReduceMotion: true})
 			defer check(t, tt)
@@ -675,7 +675,7 @@ func TestCopiedProjectActions(t *testing.T) {
 			sidebar.SessionHoverCard(r, sidebar.SessionHoverCardOptions{ID:s.ID, Title:prop.Str(s.Title)})
 		}
 		tt := ui.NewTesterWith(func() {
-` + compiledExample("ProjectNavigation-04") + `
+` + compiledExample("WorkspaceTree-01") + `
 		}, 820, 620, ui.TesterOptions{ReduceMotion:true})
 		defer check(t, tt)
 		selected := func(id, name string) {

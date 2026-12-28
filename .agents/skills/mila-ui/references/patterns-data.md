@@ -9,9 +9,9 @@ Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`
 | Status label, icon and ink | `status.State` | Use `Text()`, `Glyph()` and `Color()` for the same state. |
 | Discrete service status history & legend | `statusbar.Bar` / `Legend` (`StatusBar-01`) | Share `*statusbar.Inspection` for bidirectional legend spotlighting; stable `Segment.ID` enables in-place color updates |
 | Collapsible multi-machine service status overview | `machineview.View` (`MachineView-01`) | Retain `machineview.State`; collapsed rows synthesize worst-case rollups across aligned service intervals |
-| Compact rows, actions, timeline | `list.List` (`List-01`..`03`, `Timeline-01`) | Finite `Limit` window; host owns `SelectedID` & expansion |
-| Drag/keyboard-reordered priority list | `reorderlist.List` / `Groups` (`ReorderableList-01`..`06`) | Grip, row or `HandleHeader` |
-| Reorder tiles | `reorderlist.Grid` (`ReorderableGrid-01`) | Apply `reorderlist.MoveSlice` in `OnReorder` |
+| Compact rows, actions, timeline | `list.List` (`List-01`..`04`) | Finite `Limit` window; host owns `SelectedID` & expansion |
+| Drag/keyboard-reordered priority list | `reorderlist.List` / `Groups` (`ReorderList-01`–`06`) | Grip, row or `HandleHeader` |
+| Reorder tiles | `reorderlist.Grid` (`ReorderList-07`) | Apply `reorderlist.MoveSlice` in `OnReorder` |
 | Expand a row across columns | `table.DetailTable` (`Table-04`) | Keep open keys across sorting and filtering. Use `FitContent` for short tables inside a scrolling page |
 | Virtualized sortable data table & pagination | `table.Table` + `table.ColumnLayout` (`Table-01`..`04`), `table.PageNav` (`Pagination-01`), `table.Pagination` (`Pagination-02`) | Retain the layout and sort signals, page state and source rows |
 | Hierarchical table w/ cascading checks | `treetable.TreeTable` (`TreeTable-01`..`03`) | `NewState`; call `State.Close()` on teardown |

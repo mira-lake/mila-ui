@@ -56,9 +56,9 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | Async directory or file path selection | `pathpicker.Browser` / `PathPickerDialog` / `PathInput` | Handle `OnLoadDirectory` and echo `RequestID` to `ApplyDirectoryResult`. Stale replies are discarded. Call `State.Close()` on retirement |
 | 2–5 exclusive visible modes | `segmented.Segmented` | Generic `T ~string`; preserves unknown IDs |
 | Multi-select compact bordered strip | `button.ToggleGroup` | Writable `*ui.Signal[bool]` per item, one Tab stop |
-| Two-state geometric morphing icon | `icons.Morph` (`MorphIcon-01`) | Decorative `active` bool; host owns button & label |
+| Two-state geometric morphing icon | `icons.Morph` (`Icons-01`) | Decorative `active` bool; host owns button & label |
 | Rich single / multi choice cards | `radiocard.RadioCards` / `checkboxcard.CheckboxCards` | Preserve disabled/unknown host selections |
-| Theme mode/preset picker or full appearance settings | `appearance.ThemePicker` / `SettingsPanel` (`AppearanceCards-01`, `Settings-03`) | Pass `theme.AppearanceOptions` by value; default-collapsed preview |
+| Theme mode/preset picker or full appearance settings | `appearance.ThemePicker` / `SettingsPanel` (`Appearance-01`, `Appearance-02`) | Pass `theme.AppearanceOptions` by value; default-collapsed preview |
 
 ### Lists, Trees & Tables ([patterns-data.md](references/patterns-data.md))
 
@@ -99,7 +99,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | Multi-provider quota rail & detail card | `quotapool.Rail` / `Indicator` (`x/quotapool`) | Retain `RailState`; call `RailState.Dismiss()` or `RailState.Reset()` |
 | Discrete service uptime history bar & legend | `statusbar.Bar` / `Legend` (`ui/statusbar`, `StatusBar-01`) | Share `*statusbar.Inspection` for bidirectional legend spotlighting; stable segment `ID` enables in-place color updates |
 | Collapsible multi-machine service status overview | `machineview.View` (`x/machineview`, `MachineView-01`) | Retain `machineview.State`; collapsed rows synthesize worst-case rollup bars with affected-service tooltips |
-| Workspace & session inspector panels, diff/file editors, and session canvases | `threadpanel.Overview` / `GitPanel` / `ArtifactsPanel` / `CollaborationPanel` (`x/threadpanel`), `filepanel.Panel` / `View` (`x/filepanel`), `changespanel.Panel` / `DiffView` (`x/changespanel`), `sessioncanvas.Canvas` / `ListCanvas` / `LaunchCanvas` / `CompanionPane` (`x/sessioncanvas`) (`ThreadInfo-01..06`) | Host owns per-panel `*State`; call `Reset()` to clear transient mount state (`filepanel.State`, `filepanel.ViewState`, `threadpanel.GitState`, `threadpanel.ArtifactsState`, `threadpanel.ArtifactViewState`, `threadpanel.CollaborationState`, `sessioncanvas.LaunchState`) and `DismissTransient()` on `sessioncanvas.State`, `CompanionState`, `CachePolicyState` |
+| Workspace & session inspector panels, diff/file editors, and session canvases | `threadpanel.Overview` / `GitPanel` / `ArtifactsPanel` / `CollaborationPanel` (`x/threadpanel`), `filepanel.Panel` / `View` (`x/filepanel`), `changespanel.Panel` / `DiffView` (`x/changespanel`), `sessioncanvas.Canvas` / `ListCanvas` / `LaunchCanvas` / `CompanionPane` (`x/sessioncanvas`) (`ThreadPanel-01..04`, `ChangesPanel-01`, `FilePanel-01`) | Host owns per-panel `*State`; call `Reset()` to clear transient mount state (`filepanel.State`, `filepanel.ViewState`, `threadpanel.GitState`, `threadpanel.ArtifactsState`, `threadpanel.ArtifactViewState`, `threadpanel.CollaborationState`, `sessioncanvas.LaunchState`) and `DismissTransient()` on `sessioncanvas.State`, `CompanionState`, `CachePolicyState` |
 
 ## 3. State, identity and appearance
 
@@ -136,7 +136,7 @@ This Skill is organized in three progressive tiers so you only load what the tas
 > **Live MCP Lookup (`cmd/mila-ui-mcp`)**: From a matching Mila UI checkout, run `go run ./cmd/mila-ui-mcp` (configured as the `mila-ui-mcp` MCP server) as a live equivalent to these files:
 
 - `search_components`: Find Gallery forms by name, package, topic, guide slug, or copied Gallery link.
-- `get_component_guide`: Read the full English component guide(s) directly from `references/components/<slug>.md` by form code (`Button-19`), stable form ID (`button-hold-archive`), guide slug (`button`), or public package (`ui/button`, `ui/surface`).
+- `get_component_guide`: Read the full English component guide(s) directly from `references/components/<slug>.md` by form code (`SlideConfirm-01`), stable form ID (`button-hold-archive`), guide slug (`button`), or public package (`ui/button`, `ui/surface`).
 - `get_component_api`: Read live package GoDoc, exported declarations, methods, and constants directly from `ui/*` and `x/*`.
 - `get_component_example`: Read Gallery routes, copyable Go snippets, source locations, and discovery `guide_paths` for a form code, topic, or public package (compositions may have empty `package` and `examples`; inspect `controls` and query each package with `get_component_api` / `get_component_guide`).
 - `list_theme_tokens`: Read semantic token contracts, appearance options, and built-in syntax styles.

@@ -41,7 +41,7 @@ func TestCatalogMCPInputs(t *testing.T) {
 		if err := json.Unmarshal(data, &messages); err != nil {
 			t.Fatal(err)
 		}
-		for code, key := range map[string]string{"TurnChanges-01": "turnChangesPurpose", "Input-10": "floatInputPurpose"} {
+		for code, key := range map[string]string{"TurnChanges-01": "turnChangesPurpose", "FloatInput-01": "floatInputPurpose"} {
 			entry, ok := LookupCatalogCode(code)
 			if !ok || entry.PurposeKey != key {
 				t.Errorf("%s purpose key = %q, want %q", code, entry.PurposeKey, key)

@@ -37,7 +37,7 @@ func sampleWorkspaceProjects() []sidebar.WorkspaceProject {
 }
 
 func TestProjectNavigationExamplesSmoke(t *testing.T) {
-	t.Run("ProjectNavigation-01", func(t *testing.T) {
+	t.Run("Sidebar-10", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var model sidebarexamples.ProjectNavModel
@@ -134,7 +134,7 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ProjectNavigation-02", func(t *testing.T) {
+	t.Run("Session-03", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		tt := ui.NewTester(func() {
@@ -148,11 +148,11 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 		tt.Frame()
 
 		if !tt.HasText("Agent") {
-			t.Fatalf("missing runtime tag in ProjectNavigation-02: %v", tt.Texts())
+			t.Fatalf("missing runtime tag in Session-03: %v", tt.Texts())
 		}
 	})
 
-	t.Run("ProjectNavigation-03", func(t *testing.T) {
+	t.Run("Sidebar-11", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var scope hovercard.Scope
@@ -183,7 +183,7 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ProjectNavigation-04", func(t *testing.T) {
+	t.Run("WorkspaceTree-01", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		model := &sidebarexamples.WorkspaceModel{SelectedID: "sess-1"}
@@ -208,7 +208,7 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ProjectNavigation-05", func(t *testing.T) {
+	t.Run("WorkspaceTree-02", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		model := &sidebarexamples.WorkspaceModel{SelectedID: "sess-1"}

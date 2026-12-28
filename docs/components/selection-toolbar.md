@@ -8,7 +8,7 @@ action result means.
 
 | Entry | Form | Contract |
 | --- | --- | --- |
-| `SelectionToolbar-01` | Embedded and bounded floating | Count, bulk actions and clear over the host's selectable table |
+| `SelectionBar-01` | Embedded and bounded floating | Count, bulk actions and clear over the host's selectable table |
 
 Example imports for this page:
 

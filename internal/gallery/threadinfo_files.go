@@ -729,7 +729,7 @@ func (m *threadInfoFilesModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code:   compiledExample("ThreadInfo-05"),
+		Code:   compiledExample("FilePanel-01"),
 	}
 }
 

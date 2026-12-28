@@ -23,24 +23,24 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		{"HelpTip-01", "helptip", []string{"ui/helptip"}, []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
 		{"helptip", "helptip", []string{"ui/helptip"}, []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
 		{"ui/helptip", "helptip", []string{"ui/helptip"}, []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
-		{"Button-19", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
-		{"button-hold-archive", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
+		{"SlideConfirm-01", "button", buttonPkgs, []string{"Button-01", "SlideConfirm-01", "UndoButton-03"}, buttonHeading},
+		{"button-hold-archive", "button", buttonPkgs, []string{"Button-01", "SlideConfirm-01", "UndoButton-03"}, buttonHeading},
 		// A combined guide must be indexed under secondary packages too.
-		{"ui/holdbutton", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
-		{"pixelbutton", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
-		{"button", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
+		{"ui/holdbutton", "button", buttonPkgs, []string{"Button-01", "SlideConfirm-01", "UndoButton-03"}, buttonHeading},
+		{"pixelbutton", "button", buttonPkgs, []string{"Button-01", "SlideConfirm-01", "UndoButton-03"}, buttonHeading},
+		{"button", "button", buttonPkgs, []string{"Button-01", "SlideConfirm-01", "UndoButton-03"}, buttonHeading},
 		{"Composer-07", "composer", []string{"x/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`x/composer`)"},
 		{"composer", "composer", []string{"x/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`x/composer`)"},
 		{"Keybindings-01", "keybindings-settings", []string{"ui/keybindings"}, []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
 		{"ui/keybindings", "keybindings-settings", []string{"ui/keybindings"}, []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
-		{"ThreadInfo-03", "changes-panel", []string{"x/changespanel"}, []string{"ThreadInfo-03"}, "# Changes Panel (`x/changespanel`)"},
-		{"x/changespanel", "changes-panel", []string{"x/changespanel"}, []string{"ThreadInfo-03"}, "# Changes Panel (`x/changespanel`)"},
-		{"ThreadInfo-05", "file-panel", []string{"x/filepanel"}, []string{"ThreadInfo-05"}, "# File Panel (`x/filepanel`)"},
-		{"x/filepanel", "file-panel", []string{"x/filepanel"}, []string{"ThreadInfo-05"}, "# File Panel (`x/filepanel`)"},
+		{"ChangesPanel-01", "changes-panel", []string{"x/changespanel"}, []string{"ChangesPanel-01"}, "# Changes Panel (`x/changespanel`)"},
+		{"x/changespanel", "changes-panel", []string{"x/changespanel"}, []string{"ChangesPanel-01"}, "# Changes Panel (`x/changespanel`)"},
+		{"FilePanel-01", "file-panel", []string{"x/filepanel"}, []string{"FilePanel-01"}, "# File Panel (`x/filepanel`)"},
+		{"x/filepanel", "file-panel", []string{"x/filepanel"}, []string{"FilePanel-01"}, "# File Panel (`x/filepanel`)"},
 		{"x/goal", "goal", []string{"x/goal"}, nil, "# Goal (`x/goal`)"},
-		{"ModelSelector-01", "model-selector", []string{"x/modelpicker"}, []string{"ModelSelector-01", "ModelSelector-02", "ModelSelector-03"}, "# Model Selector (`x/modelpicker`)"},
+		{"ModelPicker-01", "model-selector", []string{"x/modelpicker"}, []string{"ModelPicker-01", "ModelPicker-02", "ModelPicker-03"}, "# Model Selector (`x/modelpicker`)"},
 		{"x/sessioncanvas", "session-canvas", []string{"x/sessioncanvas"}, nil, "# Session Canvas (`x/sessioncanvas`)"},
-		{"ThreadInfo-01", "thread-info", []string{"x/threadpanel"}, []string{"ThreadInfo-01", "ThreadInfo-02", "ThreadInfo-04", "ThreadInfo-06"}, "# Session Panels (`x/threadpanel`)"},
+		{"ThreadPanel-01", "thread-info", []string{"x/threadpanel"}, []string{"ThreadPanel-01", "ThreadPanel-02", "ThreadPanel-03", "ThreadPanel-04"}, "# Session Panels (`x/threadpanel`)"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var got componentGuideResult
@@ -138,7 +138,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 		ID: "dialog-confirm", Index: 1, sourceFile: "catalog.go"},
 	{Code: "Drawer-01", EnglishName: "Drawer", Name: "Drawer", Topic: "drawer", Guide: "drawer",
 		ID: "drawer-right", Index: 2, sourceFile: "catalog.go"},
-	{Code: "ModelSelector-01", EnglishName: "Model Selector", Name: "Model Selector", Topic: "model-selector", Guide: "model-selector",
+	{Code: "ModelPicker-01", EnglishName: "Model Selector", Name: "Model Selector", Topic: "model-selector", Guide: "model-selector",
 		ID: "model-selector-panel", Index: 3, sourceFile: "catalog.go"},
 	{Code: "Unauthored-01", EnglishName: "Unauthored", Name: "Unauthored", Topic: "unauthored", Guide: "unauthored",
 		ID: "unauthored-form", Index: 4, sourceFile: "catalog.go"},
@@ -147,12 +147,12 @@ var browserGroups = []string{"Controls"}
 var navigationEnglishNames = map[string]string{"Controls": "Controls"}
 var catalogModules = []catalogModule{
 	{"Controls", "Overlays", "overlays", strings.Fields("Dialog-01 Drawer-01")},
-	{"Controls", "Workbench", "workbench", strings.Fields("ModelSelector-01 Unauthored-01")},
+	{"Controls", "Workbench", "workbench", strings.Fields("ModelPicker-01 Unauthored-01")},
 }
 `)},
 		"internal/gallery/locales/zh-Hans.json": {Data: []byte(`{}`)},
 		"internal/gallery/locales/en.json":      {Data: []byte(`{}`)},
-		galleryExamplesPath:                     {Data: []byte(`{"Dialog-01":["surface.Dialog()"],"Drawer-01":["surface.Drawer()"],"ModelSelector-01":[],"Unauthored-01":[]}`)},
+		galleryExamplesPath:                     {Data: []byte(`{"Dialog-01":["surface.Dialog()"],"Drawer-01":["surface.Drawer()"],"ModelPicker-01":[],"Unauthored-01":[]}`)},
 		componentGuidesDir + "/surface.md": {Data: []byte(
 			"---\npackages: [\"ui/surface\"]\n---\n\n# Surface (`ui/surface`)\n\nShared popovers and surface primitives.\n",
 		)},
@@ -225,11 +225,11 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	}
 
 	// Model selection resolves by slug, form code, form ID, and package.
-	for _, target := range []string{"model-selector", "ModelSelector-01", "model-selector-panel", "x/modelpicker", "modelpicker"} {
+	for _, target := range []string{"model-selector", "ModelPicker-01", "model-selector-panel", "x/modelpicker", "modelpicker"} {
 		got := decodeGuide(target)
 		if len(got.Guides) != 1 || got.Guides[0].Slug != "model-selector" ||
 			!slices.Equal(got.Guides[0].Packages, []string{"x/modelpicker"}) ||
-			!slices.Equal(got.Guides[0].Forms, []string{"ModelSelector-01"}) {
+			!slices.Equal(got.Guides[0].Forms, []string{"ModelPicker-01"}) {
 			t.Errorf("target %q -> %+v", target, got)
 		}
 	}

@@ -105,7 +105,7 @@ func TestModelSelectorSearchAndPresetsKeepModelSettings(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ModelSelector-01")
+	s.RestoreBrowserLocation("#components/ModelPicker-01")
 	tt := newGalleryTester(t, s.View, 1440, 1200)
 	tt.SetLocale("en")
 	tt.Frame()

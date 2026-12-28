@@ -74,7 +74,7 @@ func (t *ToolbarState) View() {
 
 | Code | Form | Typical use |
 | --- | --- | --- |
-| `MorphIcon-01` | Morphing Icons | Interactive 8-variant matrix, rapid mid-flight reversal, size scaling, reduced motion, and host button composition |
+| `Icons-01` | Morphing Icons | Interactive 8-variant matrix, rapid mid-flight reversal, size scaling, reduced motion, and host button composition |
 
 ## State, motion, and dormancy contract
 

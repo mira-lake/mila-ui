@@ -16,7 +16,7 @@ func TestExplicitGalleryPurposesAreSearchable(t *testing.T) {
 		queries   []string
 	}{
 		{"TurnChanges-01", "turnChangesPurpose", []string{"caller-ordered", "原位展开精简 Diff"}},
-		{"Input-10", "floatInputPurpose", []string{"top-border notch", "顶边真缺口"}},
+		{"FloatInput-01", "floatInputPurpose", []string{"top-border notch", "顶边真缺口"}},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			got := catalog.byCode[strings.ToLower(tc.code)]

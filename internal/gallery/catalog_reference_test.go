@@ -12,32 +12,32 @@ func TestCatalogSearchCopiedReferences(t *testing.T) {
 		query, group string
 		codes        []string
 	}{
-		{"'Context-02'", "", []string{"Context-02"}},
-		{"「context-02」。", "", []string{"Context-02"}},
-		{"（Context-02），", "", []string{"Context-02"}},
-		{"说明Context-02的入口", "", []string{"Context-02"}},
-		{"See“Context-02”here", "", []string{"Context-02"}},
-		{"Refs: Context-02, `Button-01` and Context-02.", "", []string{"Context-02", "Button-01"}},
-		{"Refs: Context-02, Button-01", "操作与导航", []string{"Button-01"}},
-		{"https://ui.withmila.dev/?font=system#components/Context-02?q=Button-01", "", []string{"Context-02"}},
-		{"[Button-01](https://commit.preview.example.test/#components/Context-02?group=AI+Components)", "", []string{"Context-02"}},
-		{"#components/86?x=Context-02", "", []string{"Button-01"}},
-		{"#components/button?x=Context-02", "", []string{"Button-01"}},
-		{"http://127.0.0.1:8000/#components/Context-02", "", []string{"Context-02"}},
-		{"https://example.test/style/gallery/#components/Context-02", "", []string{"Context-02"}},
-		{"Context-020", "", nil},
-		{"See preContext-02 and Context-02_suffix.", "", nil},
-		{"See docs/Context-02.md and q=Context-02.", "", nil},
-		{`See https://example.test/?q="Context-02" and continue.`, "", nil},
-		{"See https://example.test/?q=「Context-02」 and continue.", "", nil},
-		{"See [the form](https://example.test/gallery/#components/Context-02)、Button-01", "", []string{"Context-02", "Button-01"}},
-		{"See https://example.test/?q=Context-02 and https://example.test/#notes/Context-02.", "", nil},
-		{"[Context-02](https://example.test/refs)", "", nil},
-		{"https://example.test/style/gallery/Context-02#notes", "", nil},
-		{"https://example.test/style/gallery/#components/Context-020", "", nil},
-		{"#components?q=Context-02", "", nil},
-		{"#components/module/Context-02", "", nil},
-		{"#components/Context-02/extra", "", nil},
+		{"'ContextMeter-02'", "", []string{"ContextMeter-02"}},
+		{"「contextmeter-02」。", "", []string{"ContextMeter-02"}},
+		{"（ContextMeter-02），", "", []string{"ContextMeter-02"}},
+		{"说明ContextMeter-02的入口", "", []string{"ContextMeter-02"}},
+		{"See“ContextMeter-02”here", "", []string{"ContextMeter-02"}},
+		{"Refs: ContextMeter-02, `Button-01` and ContextMeter-02.", "", []string{"ContextMeter-02", "Button-01"}},
+		{"Refs: ContextMeter-02, Button-01", "操作与导航", []string{"Button-01"}},
+		{"https://ui.withmila.dev/?font=system#components/ContextMeter-02?q=Button-01", "", []string{"ContextMeter-02"}},
+		{"[Button-01](https://commit.preview.example.test/#components/ContextMeter-02?group=AI+Components)", "", []string{"ContextMeter-02"}},
+		{"#components/86?x=ContextMeter-02", "", []string{"Button-01"}},
+		{"#components/button?x=ContextMeter-02", "", []string{"Button-01"}},
+		{"http://127.0.0.1:8000/#components/ContextMeter-02", "", []string{"ContextMeter-02"}},
+		{"https://example.test/style/gallery/#components/ContextMeter-02", "", []string{"ContextMeter-02"}},
+		{"ContextMeter-020", "", nil},
+		{"See preContextMeter-02 and ContextMeter-02_suffix.", "", nil},
+		{"See docs/ContextMeter-02.md and q=ContextMeter-02.", "", nil},
+		{`See https://example.test/?q="ContextMeter-02" and continue.`, "", nil},
+		{"See https://example.test/?q=「ContextMeter-02」 and continue.", "", nil},
+		{"See [the form](https://example.test/gallery/#components/ContextMeter-02)、Button-01", "", []string{"ContextMeter-02", "Button-01"}},
+		{"See https://example.test/?q=ContextMeter-02 and https://example.test/#notes/ContextMeter-02.", "", nil},
+		{"[ContextMeter-02](https://example.test/refs)", "", nil},
+		{"https://example.test/style/gallery/ContextMeter-02#notes", "", nil},
+		{"https://example.test/style/gallery/#components/ContextMeter-020", "", nil},
+		{"#components?q=ContextMeter-02", "", nil},
+		{"#components/module/ContextMeter-02", "", nil},
+		{"#components/ContextMeter-02/extra", "", nil},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			matches := SearchCatalog(tc.query, tc.group)
@@ -58,11 +58,11 @@ func TestCatalogClipboardReferencesUseRealSearchField(t *testing.T) {
 		width               int
 		direct              bool
 	}{
-		{"wrapped", "zh-Hans", "「`Context-02`」", 390, true},
-		{"link", "en", "[Open the context panel](https://ui.withmila.dev/#components/Context-02?q=Button-01)", 1440, true},
-		{"link with context", "en", "See https://example.test/gallery/#components/Context-02?mode=light for comparison", 1440, false},
-		{"prose", "zh-Hans", "看一下 Context-02 的复用入口", 390, false},
-		{"two codes", "en", "Compare Context-02 and Button-01", 1440, false},
+		{"wrapped", "zh-Hans", "「`ContextMeter-02`」", 390, true},
+		{"link", "en", "[Open the context panel](https://ui.withmila.dev/#components/ContextMeter-02?q=Button-01)", 1440, true},
+		{"link with context", "en", "See https://example.test/gallery/#components/ContextMeter-02?mode=light for comparison", 1440, false},
+		{"prose", "zh-Hans", "看一下 ContextMeter-02 的复用入口", 390, false},
+		{"two codes", "en", "Compare ContextMeter-02 and Button-01", 1440, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New()
@@ -80,7 +80,7 @@ func TestCatalogClipboardReferencesUseRealSearchField(t *testing.T) {
 			if s.Query != tc.query || s.Mode != "catalog" {
 				t.Fatalf("pasting edited the query or navigated: %q, %q", s.Query, s.Mode)
 			}
-			entry, _ := LookupCatalogCode("Context-02")
+			entry, _ := LookupCatalogCode("ContextMeter-02")
 			label := sidebarName(tc.locale, entry)
 			result, visible := tt.AccessByRole(ui.RoleTreeItem, label)
 			if !visible || result.Offscreen || result.Bounds.H <= 0 {
@@ -114,16 +114,16 @@ func TestCatalogReferenceClipboardReplacementAndComposition(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	mustClick(t, tt, galleryText("zh-Hans", "shellSearchLabel"))
 	tt.Type("看")
-	tt.Compose("Context-02", 10)
+	tt.Compose("ContextMeter-02", 10)
 	if s.Query != "看" || s.Mode != "catalog" {
 		t.Fatalf("preedit changed the committed search: %q, %q", s.Query, s.Mode)
 	}
-	tt.Type("Context-02")
-	const original = "看Context-02"
+	tt.Type("ContextMeter-02")
+	const original = "看ContextMeter-02"
 	if s.Query != original {
 		t.Fatalf("composed search = %q, want %q", s.Query, original)
 	}
-	if matches := browserMatches(s.Query, ""); len(matches) != 1 || matches[0].Code != "Context-02" {
+	if matches := browserMatches(s.Query, ""); len(matches) != 1 || matches[0].Code != "ContextMeter-02" {
 		t.Fatal("committed input method text did not show its full code")
 	}
 

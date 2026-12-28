@@ -15,7 +15,7 @@ import (
 func TestThreadInfoExamplesSmoke(t *testing.T) {
 	now := time.Date(2026, time.September, 10, 14, 30, 0, 0, time.UTC)
 
-	t.Run("ThreadInfo-01", func(t *testing.T) {
+	t.Run("ThreadPanel-01", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var state threadinfoexamples.PanelState
@@ -42,7 +42,7 @@ func TestThreadInfoExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ThreadInfo-02", func(t *testing.T) {
+	t.Run("ThreadPanel-02", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var state threadinfoexamples.PanelState
@@ -79,7 +79,7 @@ func TestThreadInfoExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ThreadInfo-04", func(t *testing.T) {
+	t.Run("ThreadPanel-03", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var state threadinfoexamples.PanelState
@@ -117,7 +117,7 @@ func TestThreadInfoExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ThreadInfo-06", func(t *testing.T) {
+	t.Run("ThreadPanel-04", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var state threadinfoexamples.PanelState

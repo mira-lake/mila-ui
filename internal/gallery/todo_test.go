@@ -11,14 +11,14 @@ import (
 )
 
 func TestAITodoGalleryExternalPopupAndMatchingUsage(t *testing.T) {
-	entry, ok := LookupCatalogCode("TodoList-01")
+	entry, ok := LookupCatalogCode("Todo-01")
 	if !ok || entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "AI 任务清单" || entry.ID != "ai-todo-popover" {
 		t.Fatal("AI Todo is not independently discoverable")
 	}
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/TodoList-01")
+	s.RestoreBrowserLocation("#components/Todo-01")
 	tt := newGalleryTester(t, s.View, 1200, 900)
 	if _, found := tt.AccessByRole(ui.RoleListItem, "正在调整布局与间距，进行中"); found {
 		t.Fatal("Todo list appeared inline before opening its trigger")
@@ -35,7 +35,7 @@ func TestAITodoGalleryExternalPopupAndMatchingUsage(t *testing.T) {
 	if _, found := tt.AccessByRole(ui.RolePopup, "全部完成"); !found {
 		t.Fatal("host update did not reach the mounted popup")
 	}
-	want := compiledExample("TodoList-01")
+	want := compiledExample("Todo-01")
 	for _, language := range []string{"zh-Hans", "en"} {
 		s.locale = language
 		for _, loading := range []bool{false, true} {
@@ -44,7 +44,7 @@ func TestAITodoGalleryExternalPopupAndMatchingUsage(t *testing.T) {
 			detail := s.todoSections()
 			code := detail.resolveCode()
 			if detail.BuildCode != nil || code != want {
-				t.Fatalf("TodoList-01 (%s): expected static compiled example, dynamic=%v", language, detail.BuildCode != nil)
+				t.Fatalf("Todo-01 (%s): expected static compiled example, dynamic=%v", language, detail.BuildCode != nil)
 			}
 			if !strings.Contains(code, "todo.Popover") || !strings.Contains(code, "todo.Completed") {
 				t.Fatal("compiled usage snippet missing todo.Popover API")
@@ -59,7 +59,7 @@ func TestAITodoGalleryExternalPopupAndMatchingUsage(t *testing.T) {
 func TestAITodoDirectoryPreviewUsesIndependentPublicControl(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
-	entry, _ := LookupCatalogCode("TodoList-01")
+	entry, _ := LookupCatalogCode("Todo-01")
 	tt := newGalleryTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill)).Children(func() { s.browserPreview(entry) })
 	}, 500, 600)
@@ -77,10 +77,10 @@ func TestAITodoModuleAndDetailKeepIndependentOwners(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/TodoList-01")
+	s.RestoreBrowserLocation("#components/Todo-01")
 	tt := newGalleryTester(t, s.View, 1200, 900)
 	tt.SetLocale("en")
-	entry, _ := LookupCatalogCode("TodoList-01")
+	entry, _ := LookupCatalogCode("Todo-01")
 	module := browserModuleSlug(browserModuleKey(entry.NavigationGroup, entry.NavigationModule))
 	s.RestoreBrowserLocation("#components/module/" + module)
 	tt.Frame()
@@ -93,7 +93,7 @@ func TestAITodoModuleAndDetailKeepIndependentOwners(t *testing.T) {
 	if !tt.HasText("4 / 5") || s.AITodo.done.Peek() != 1 {
 		t.Fatal("module updates leaked into the detail fixture")
 	}
-	s.RestoreBrowserLocation("#components/TodoList-01")
+	s.RestoreBrowserLocation("#components/Todo-01")
 	tt.Frame()
 	mustClick(t, tt, "Todos")
 	if !s.AITodo.popup.IsOpen() || !tt.HasText("1 / 5") {
@@ -139,7 +139,7 @@ func TestTodoLongListCompletesEveryStepAndCopiesState(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/TodoList-01")
+	s.RestoreBrowserLocation("#components/Todo-01")
 	tt := newGalleryTester(t, s.View, 1440, 1000)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Long list")
@@ -166,8 +166,8 @@ func TestTodoLongListCompletesEveryStepAndCopiesState(t *testing.T) {
 	if !tt.HasText("23 / 23") || s.AITodo.done.Peek() != 23 {
 		t.Fatal("the completed plan advanced beyond the last item")
 	}
-	mustClick(t, tt, "Copy: TodoList-01 · Go")
-	if got, want := tt.Clipboard(), compiledExample("TodoList-01"); got != want {
+	mustClick(t, tt, "Copy: Todo-01 · Go")
+	if got, want := tt.Clipboard(), compiledExample("Todo-01"); got != want {
 		t.Fatalf("copied snippet drifted from compiled canonical example:\ngot:\n%s\nwant:\n%s", got, want)
 	}
 	mustClick(t, tt, "All done")

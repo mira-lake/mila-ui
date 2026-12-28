@@ -149,7 +149,7 @@ func TestMessageRailCardSelectionFollowsLocale(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components?q=MessageNavigation-02")
+	s.RestoreBrowserLocation("#components?q=MessageNav-02")
 	tt := newGalleryTester(t, s.View, 1280, 880, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 
@@ -167,7 +167,7 @@ func TestMessageRailCardSelectionFollowsLocale(t *testing.T) {
 		t.Fatal("selected chapter did not update to the current language")
 	}
 
-	s.RestoreBrowserLocation("#components?q=MessageNavigation-01")
+	s.RestoreBrowserLocation("#components?q=MessageNav-01")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, localized); ok {
 		t.Fatal("turn-only rail includes a chapter")
@@ -179,7 +179,7 @@ func TestMessageRailCardSelectionFollowsLocale(t *testing.T) {
 		t.Fatalf("directory turn selection = %q", s.cardExamples.turn)
 	}
 
-	s.RestoreBrowserLocation("#components?q=MessageNavigation-02")
+	s.RestoreBrowserLocation("#components?q=MessageNav-02")
 	tt.Frame()
 	if !tt.HasText(localized) {
 		t.Fatal("returning to the chapter card lost its selection")
@@ -377,7 +377,7 @@ func TestSingleItemFamiliesMergedWithoutViewAllOne(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/TextMotion-01")
+	s.RestoreBrowserLocation("#components/Motion-01")
 	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()

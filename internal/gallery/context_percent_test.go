@@ -12,14 +12,14 @@ import (
 )
 
 func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
-	entry, ok := LookupCatalogCode("Context-01")
+	entry, ok := LookupCatalogCode("ContextMeter-01")
 	if !ok || entry.Index != 230 || entry.Legacy || navigationGroup(entry) != "AI 观测与装配" || entry.NavigationModule != "上下文" {
 		t.Fatal("shared reading standard was not discoverable")
 	}
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Context-01")
+	s.RestoreBrowserLocation("#components/ContextMeter-01")
 	tt := newGalleryTester(t, s.View, 1280, 1200)
 	if !tt.HasExactText(percentCopy("zh-Hans", "ReadoutLabel")) || !tt.HasExactText(percentCopy("zh-Hans", "EntryLabel")) {
 		t.Fatal("reading and breakdown must be identified")
@@ -36,9 +36,9 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	if !tt.HasText("82.0%") || s.ContextPercents.Form.Used.Peek() != 82 || (s.ContextPercents.Preview.Used != nil && s.ContextPercents.Preview.Used.Peek() == 82) {
 		t.Fatal("state did not update locally or crossed into the directory preview")
 	}
-	wantCode := compiledExample("Context-01")
+	wantCode := compiledExample("ContextMeter-01")
 	if detail := s.contextPercentSections(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
-		t.Fatalf("Context-01 expected static compiled example: dynamic=%v", detail.BuildCode != nil)
+		t.Fatalf("ContextMeter-01 expected static compiled example: dynamic=%v", detail.BuildCode != nil)
 	}
 	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 5 || !strings.Contains(wantCode, "snapshot.Categories") || !strings.Contains(wantCode, `Text: "134k"`) {
 		t.Fatal("default category composition did not populate popup snapshot and public usage")
@@ -110,7 +110,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 		t.Fatal("overflow was clipped")
 	}
 	if detail := s.contextPercentSections(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
-		t.Fatalf("Context-01 compiled snippet drifted after live updates:\n%s", detail.resolveCode())
+		t.Fatalf("ContextMeter-01 compiled snippet drifted after live updates:\n%s", detail.resolveCode())
 	}
 	mustClick(t, tt, percentCopy("zh-Hans", "Unknown"))
 	if !tt.HasText("—") || s.ContextPercents.Form.capacity.Snapshot().Used.Known {
@@ -118,7 +118,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	}
 	s.locale = "en"
 	if got := s.contextPercentSections().resolveCode(); got != wantCode {
-		t.Fatalf("Context-01 snippet changed under English locale")
+		t.Fatalf("ContextMeter-01 snippet changed under English locale")
 	}
 	s.locale = "zh-Hans"
 	s.RestoreBrowserLocation("#components/module/context")
@@ -128,7 +128,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components")
 	tt.Frame()
-	s.RestoreBrowserLocation("#components/Context-01")
+	s.RestoreBrowserLocation("#components/ContextMeter-01")
 	tt.Frame()
 	if !s.ContextPercents.Form.Unknown.Peek() || !tt.HasText("—") {
 		t.Fatal("navigation discarded the original detail state")
@@ -146,7 +146,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 }
 
 func TestContextPercentCopiedReadingTracksCapacity(t *testing.T) {
-	setup, view, ok := strings.Cut(compiledExample("Context-01"), "// In View,")
+	setup, view, ok := strings.Cut(compiledExample("ContextMeter-01"), "// In View,")
 	if !ok {
 		t.Fatal("copyable reading has no view")
 	}
@@ -206,7 +206,7 @@ func TestCopiedContextPercent(t *testing.T) {
 func TestVisualStandardsNativeLayouts(t *testing.T) {
 	for _, width := range []int{390, 1280} {
 		for _, dark := range []bool{false, true} {
-			for _, route := range []string{"#components/Context-01", "#components/module/context", "#components/module/design-foundations", "#components/DesignFoundation-01"} {
+			for _, route := range []string{"#components/ContextMeter-01", "#components/module/context", "#components/module/design-foundations", "#components/DesignFoundation-01"} {
 				s := New()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation(route)
