@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -109,11 +110,7 @@ func ChromeSurface(tok *theme.Tokens) s.Color {
 			tok = theme.TokensPtrFor(nil)
 		}
 	}
-	fill := tok.Surface.Subtle
-	if tok.Mode == theme.AppearanceDark {
-		fill = tok.Surface.Inset
-	}
-	return tok.RestingSurface(fill)
+	return themerecipe.ChromeSurface(tok)
 }
 
 func effectiveTitleBarBackground(bg s.Color, tok *theme.Tokens) s.Color {

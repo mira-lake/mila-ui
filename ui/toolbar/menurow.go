@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -108,17 +109,31 @@ func (m *overflowMenu) row(
 			}
 		})
 
-		type overflowFaceSnap struct {
-			res       toolbarcore.OverflowFaceResult
-			bg        s.Color
-			fg        s.Color
-			secondary s.Color
-			mark      s.Color
-		}
-		faceMemo := ui.NewMemoFunc(func() *overflowFaceSnap {
+		var (
+			curTok       *theme.Tokens
+			curIn        toolbarcore.OverflowFaceInput
+			curStyle     s.Attr
+			curSecondary s.Color
+			curMark      s.Color
+			curCutout    s.Color
+			hasPlan      bool
+		)
+		faceVer := readers.VersionMemo(func() bool {
 			tok := panelTokens.Get()
 			e := readEntry()
-			snapshot := toolbarcore.ResolveOverflowFace(toolbarcore.OverflowFacePalette{
+			in := toolbarcore.OverflowFaceInput{
+				Danger:      e.Danger || e.Variant == VariantDanger,
+				IsSwitch:    itemMeta(e).IsSwitch(),
+				Disabled:    isDis.Get(),
+				Highlighted: row.Focused(),
+				Pressed:     pressedSig.Get(),
+			}
+			if hasPlan && tok == curTok && in == curIn {
+				return false
+			}
+			hasPlan = true
+			curTok, curIn = tok, in
+			curStyle, curSecondary, curMark, curCutout = themerecipe.ToolbarOverflowRow(tok, toolbarcore.OverflowFacePalette{
 				TextPrimary:    toRGBA8(tok, tok.Text.Primary),
 				TextMuted:      toRGBA8(tok, tok.Text.Muted),
 				SurfaceOverlay: toRGBA8(tok, tok.FloatingFillFor(tok.Surface.Overlay)),
@@ -133,62 +148,23 @@ func (m *overflowMenu) row(
 				SelectionMark:  toRGBA8(tok, tok.Selection.Mark),
 				DisabledText:   toRGBA8(tok, tok.Disabled.Text),
 				DisabledIcon:   toRGBA8(tok, tok.Disabled.Icon),
-			}, toolbarcore.OverflowFaceInput{
-				Danger:             e.Danger || e.Variant == VariantDanger,
-				IsSwitch:           itemMeta(e).IsSwitch(),
-				Disabled:           isDis.Get(),
-				Highlighted:        row.Focused(),
-				Pressed:            pressedSig.Get(),
-				FlatResting:        tok.Traits.FlatRestingSurfaces,
-				ContrastNormalText: theme.ContrastNormalText,
-			})
-			out := overflowFaceSnap{
-				res:       snapshot,
-				bg:        fromRGBA8(snapshot.Background),
-				fg:        fromRGBA8(snapshot.Foreground),
-				secondary: fromRGBA8(snapshot.Secondary),
-				mark:      fromRGBA8(snapshot.Mark),
-			}
-			return &out
-		}, nil)
+			}, in)
+			return true
+		})
 
 		row.Style(
 			s.Gap(theme.SpaceInline),
 			s.MinHeight(34),
 			s.Align(s.Center),
 			s.Dynamic(func() s.Attr {
-				snap := faceMemo.Get()
-				fg := snap.fg
-				attrs := []s.Attr{s.TextColor(fg)}
-				ov := []s.Attr{s.TextColor(fg)}
-				if snap.res.ApplyBackground {
-					bg := snap.bg
-					attrs = append(attrs, s.Background(bg))
-					ov = append(ov, s.Background(bg))
-				}
-				ovAttr := s.Of(ov...)
-				attrs = append(attrs, s.Hover(ovAttr), s.Pressed(ovAttr), s.Disabled(ovAttr))
-				// A second button can take capture without clearing the
-				// original row's native pressed state.
-				if !pressedSig.Get() && !snap.res.ApplyBackground {
-					tok := panelTokens.Get()
-					hi := row.Focused() && !isDis.Get()
-					rest := s.Background(tok.InteractiveSurface(false, hi, false))
-					if tok.Traits.StrokeElevation {
-						rest = s.Shadow(s.BoxShadow{})
-						if hi {
-							rest = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Strong)
-						}
-					}
-					attrs = append(attrs, s.Pressed(rest))
-				}
-				return s.Of(attrs...)
+				_ = faceVer.Get()
+				return curStyle
 			}),
 		)
 
-		var secondaryMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { return faceMemo.Get().secondary })
-		var markMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { return faceMemo.Get().mark })
-		var cutoutMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { return fromRGBA8(faceMemo.Get().res.Cutout) })
+		var secondaryMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { _ = faceVer.Get(); return curSecondary })
+		var markMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { _ = faceVer.Get(); return curMark })
+		var cutoutMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { _ = faceVer.Get(); return curCutout })
 
 		hasFilterVal := ui.NewMemo(func() bool { return readEntry().filterValue() != "" })
 

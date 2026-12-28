@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -78,10 +79,7 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 			fv := grip.FocusVisible()
 			kbFocus := st.rowReorderable && (fv || (focused && st.keyboardFocusActive))
 
-			gripFill, gripInk := s.Transparent, tok.Text.Secondary
-			if tok.Mode != theme.AppearanceLight && !flatSurface {
-				gripFill = tok.Surface.Inset
-			}
+			gripFill, gripInk := themerecipe.GripRestingFill(tok, flatSurface), tok.Text.Secondary
 			var cursor s.CursorShape
 			hasCursor := false
 			if st.isLifted || st.isPressed {

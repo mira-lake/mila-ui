@@ -4,11 +4,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
-	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -379,16 +379,16 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 				n++
 			}
 
-			attrs[n] = tabSurfaceAttr(st.variant, *tok, accent, on, hov, prs, dis)
+			attrs[n] = tabSurfaceAttr(st.variant, tok, accent, on, hov, prs, dis)
 			n++
-			attrs[n] = tabVariantChromeAttr(st.variant, *tok, accent, on, hov, prs, dis)
+			attrs[n] = tabVariantChromeAttr(st.variant, tok, accent, on, hov, prs, dis)
 			n++
 			if !dis {
 				// Native :disabled cascade ensures ancestor Disabled renders
 				// muted visuals on the same frame without posting a second frame.
 				attrs[n] = s.Disabled(s.Of(
-					tabSurfaceAttr(st.variant, *tok, accent, on, false, false, true),
-					tabVariantChromeAttr(st.variant, *tok, accent, on, false, false, true),
+					tabSurfaceAttr(st.variant, tok, accent, on, false, false, true),
+					tabVariantChromeAttr(st.variant, tok, accent, on, false, false, true),
 					s.Cursor(s.CursorDefault),
 				))
 				n++
@@ -659,7 +659,7 @@ func tabFontSize(tok theme.Tokens, compact bool) float32 {
 	return tok.Typography.Body
 }
 
-func tabSurfaceAttr(v Variant, tok theme.Tokens, accent s.Color, on, hovered, pressed, disabled bool) s.Attr {
+func tabSurfaceAttr(v Variant, tok *theme.Tokens, accent s.Color, on, hovered, pressed, disabled bool) s.Attr {
 	var bg s.Color
 	var ink s.Color
 	weight := s.Medium
@@ -689,30 +689,7 @@ func tabSurfaceAttr(v Variant, tok theme.Tokens, accent s.Color, on, hovered, pr
 			ink = accent
 		}
 		weight = s.Semibold
-		flat := tok.Traits.FlatRestingSurfaces
-		switch {
-		case v == Plucked || textOnly:
-			bg = s.Transparent
-		case v == Line && flat:
-			switch {
-			case pressed:
-				bg = tok.Surface.Pressed
-			case hovered:
-				bg = tok.Surface.Hover
-			default:
-				bg = s.Transparent
-			}
-		case pressed:
-			bg = tok.Selection.SurfacePressed
-		case hovered:
-			bg = tok.Selection.SurfaceHover
-		case flat:
-			bg = tok.Selection.Surface
-		case v != Line:
-			bg = tok.Surface.Raised
-		default:
-			bg = s.Transparent
-		}
+		bg = themerecipe.SelectedTabBackground(tok, v == Line, v == Plucked, textOnly, hovered, pressed)
 	}
 	if disabled {
 		ink = tok.Disabled.Text
@@ -720,22 +697,17 @@ func tabSurfaceAttr(v Variant, tok theme.Tokens, accent s.Color, on, hovered, pr
 	return s.Of(s.Background(bg), s.TextColor(ink), s.FontWeight(weight))
 }
 
-func tabVariantChromeAttr(v Variant, tok theme.Tokens, accent s.Color, on, hovered, pressed, disabled bool) s.Attr {
+func tabVariantChromeAttr(v Variant, tok *theme.Tokens, accent s.Color, on, hovered, pressed, disabled bool) s.Attr {
 	radius := tok.Radius.Control
 	switch v {
 	case Deck:
 		edge := s.Transparent
 		shadow := s.Shadow(s.BoxShadow{})
-		switch {
-		case on:
-			edge = selectedTabEdge(tok, accent)
+		if on {
+			edge = selectedTabEdge(*tok, accent)
 			shadow = tok.Shadow.Subtle.Attr()
-		case tok.Traits.StrokeElevation && (hovered || pressed):
-			edge = buttonface.ResolveActionFace(&tok, buttonface.Quiet, false, false, disabled, hovered, pressed).Border
-		case pressed:
-			edge = tok.Action.GhostBorderPressed
-		case hovered && tok.Selection.Outline.A != 0:
-			edge = tok.Action.GhostBorderHover
+		} else {
+			edge = themerecipe.DeckTabIdleBorder(tok, disabled, hovered, pressed)
 		}
 		return s.Of(
 			s.Radius(radius),
@@ -754,7 +726,7 @@ func tabVariantChromeAttr(v Variant, tok theme.Tokens, accent s.Color, on, hover
 		if disabled {
 			edge = tok.Disabled.Border
 		} else if on {
-			edge = selectedTabEdge(tok, accent)
+			edge = selectedTabEdge(*tok, accent)
 		}
 		return s.Of(
 			s.Radius(radius, radius, 0, 0),

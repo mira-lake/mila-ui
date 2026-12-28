@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -154,12 +155,7 @@ func Center(state *State, o Options) ui.Element {
 		surface.StylePopover(panel).Style(s.Padding(0), s.Gap(0), s.Overflow(s.Clip),
 			s.Width(func() float32 { return min(428, max(0, c.Size().Get().Width-24)) }),
 			s.MaxHeight(func() float32 { return min(596, max(0, c.Size().Get().Height-24)) }),
-			theme.Style(func(t *theme.Tokens) s.Attr {
-				if !t.Traits.StrokeElevation && t.HighContrast {
-					return s.BorderColor(t.Border.Strong)
-				}
-				return s.Attr{}
-			})).Label(func() string { return words.Get().title })
+			theme.Style(themerecipe.FloatingPanelBorderOverride)).Label(func() string { return words.Get().title })
 		mount.ObserveInput(panel, func(ui.InputEvent) { live() })
 		if o.Configure != nil {
 			o.Configure(panel)

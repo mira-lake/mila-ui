@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -628,34 +629,7 @@ func holdMarginAttr(vp *viewportController, cardSeq uint64, holdSpace *ui.Animat
 }
 
 func notificationSurfaceStyle(tok *theme.Tokens, face cardFace) s.Attr {
-	if tok.Traits.StrokeElevation {
-		if face.tucked {
-			return tok.OLEDFrameStyle(tok.Radius.Panel, theme.OLEDFrameRest)
-		}
-		return tok.FloatingStyle()
-	}
-	surface, border := tok.Surface.Overlay, tok.Border.Floating
-	if face.tucked {
-		surface, border = tok.Surface.Base, tok.Border.Subtle
-		if face.depth > 1 {
-			surface, border = tok.Surface.Inset, tok.Border.Hairline
-		}
-		surface = theme.WithAlpha8(surface, tok.Surface.Overlay.A)
-	}
-	if tok.HighContrast {
-		border = tok.Border.Strong
-	}
-	shadowAttr := tok.FloatingElevationStyle()
-	if face.tucked {
-		shadowAttr = tok.Shadow.Card.Attr()
-	}
-	return s.Of(
-		s.Background(surface),
-		s.BorderWidth(theme.BorderWidthBase),
-		s.BorderColor(border),
-		s.Radius(tok.Radius.Panel),
-		shadowAttr,
-	)
+	return themerecipe.StackPanelSurface(tok, face.tucked, face.depth)
 }
 
 func notificationSurfaceMaterial(tok *theme.Tokens, face cardFace) ui.Material {
