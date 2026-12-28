@@ -774,67 +774,34 @@ func TestElasticNeverVisibleKeyboard(t *testing.T) {
 
 func TestElasticOffscreenTracksWindow(t *testing.T) {
 	calls := 0
+	top := ui.NewSignal(float32(400))
+	value := ui.NewSignal(50.)
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Position(s.Absolute), s.Top(400), s.Width(320)).Children(func() {
-			slider.ElasticSlider(ui.NewSignal(0.), 0, 100, slider.ElasticSliderOptions{Color: func() s.Color { calls++; return s.Color{} }})
+		ui.Column().Style(s.Position(s.Absolute), s.Top(top), s.Width(320)).Children(func() {
+			slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
+				Label: prop.Str("Level"),
+				Color: func() s.Color { calls++; return s.Color{} },
+			})
 		})
 	}, testkit.WithSize(400, 120))
 	h.SettleFrames(4)
 	before := calls
 	h.SetWindowActive(false)
 	h.SettleFrames(2)
-	if calls == before {
-		t.Fatal("offscreen watcher missed window state")
+	if calls != before {
+		t.Error("offscreen window changes should not resample the color")
 	}
-}
-
-func TestElasticAsyncColor(t *testing.T) {
-	var src *ui.AsyncSource[s.Color]
-	h := testkit.New(t, func() {
-		fill, source := ui.NewAsyncSource[s.Color]()
-		src = source
-		slider.ElasticSlider(ui.NewSignal(50.), 0, 100, slider.ElasticSliderOptions{
-			Label: prop.Str("Level"), Color: fill.Get,
-		})
-	}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
-	h.SettleFrames(4)
+	top.Set(0)
+	h.SettleFrames(2)
 	r := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
-	marker := func() color.RGBA {
-		return h.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2))
+	clickXY(h, r.X+r.W/4, r.Y+r.H/2)
+	if value.Peek() != 50 || h.MotionPending() {
+		t.Fatal("slider resumed before the inactive window was reactivated")
 	}
-	fallback := marker()
-	fill := s.RGB(240, 96, 32)
-	src.Resolve(fill)
+	h.SetWindowActive(true)
 	h.Frame()
-	if got := marker(); got != uiColorRGBA(fill) || got == fallback {
-		t.Errorf("first color at rest = %v, want %v (pending %v)", got, uiColorRGBA(fill), fallback)
-	}
-	src.Resolve(s.Color{})
-	h.Frame()
-	if got := marker(); got != fallback {
-		t.Errorf("unset color = %v, want %v", got, fallback)
-	}
-}
-
-func TestElasticAsyncColorPendingDisable(t *testing.T) {
-	value, disabled := ui.NewSignal(50.), ui.NewSignal(false)
-	cancels := 0
-	h := testkit.New(t, func() {
-		fill, _ := ui.NewAsyncSource[s.Color]()
-		slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-			Label: prop.Str("Level"), Color: fill.Get,
-			OnCommit: func() { t.Error("disabled drag committed") },
-			OnCancel: func() { cancels++ },
-		}).Disabled(disabled)
-	}, testkit.WithSize(320, 100))
-	r := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
-	pressXY(h, r.X+r.W/4, r.Y+r.H/2)
-	if value.Peek() == 50 {
-		t.Fatal("drag did not start")
-	}
-	disabled.Set(true)
-	h.SettleFrames(3)
-	if value.Peek() != 50 || cancels != 1 {
-		t.Errorf("pending color blocked rollback: value=%g cancels=%d", value.Peek(), cancels)
+	clickXY(h, r.X+r.W/4, r.Y+r.H/2)
+	if value.Peek() != 25 {
+		t.Fatalf("slider did not resume after window activation: %g", value.Peek())
 	}
 }

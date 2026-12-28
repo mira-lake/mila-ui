@@ -78,13 +78,6 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	metrics := slidercore.ElasticPresetMetrics(o.Slim)
 	accStep := accessStepFor(lo, hi, o.Step)
 
-	readColor := func() s.Color {
-		if o.Color == nil {
-			return s.Color{}
-		}
-		return o.Color()
-	}
-
 	escapeScopeSig := ui.NewSignal(false).OwnedWrite()
 	var retireDrag func(abortCommit bool)
 	var activeDrag bool
@@ -470,9 +463,32 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		el.Repaint()
 	}, nil)
 
-	// Watch interruptions, reduced motion, window activity, color, and theme changes.
+	// A pending color must not suspend drag cancellation or motion updates.
+	// Draw the last successful sample, initially the theme fallback.
+	var fill s.Color
+	if o.Color != nil {
+		var next s.Color
+		mounting := true
+		readers.Watch(func() bool {
+			_ = tokens.Get() // Also track the theme for constant getters.
+			next = o.Color()
+			return next == fill
+		}, func() {
+			if next == fill {
+				return
+			}
+			fill = next
+			if !mounting {
+				if a := gate.Peek(); a.InView && !a.Hidden {
+					el.Repaint()
+				}
+			}
+		})
+		mounting = false
+	}
+
+	// Watch interruptions, reduced motion, window activity, and theme changes.
 	type appearance struct {
-		color                                                s.Color
 		stamp                                                uint64
 		disabled, hidden, active, reduced, rtl, focusVisible bool
 	}
@@ -481,14 +497,12 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		inView, beforeLayout bool
 	}
 	var cur, prev environment
-	// The initial paint covers only a synchronous sample. A pending Color
-	// getter can defer the first successful sample until after that paint.
-	mounting := true
+	initialized := false
 	readers.Watch(func() bool {
 		a := gate.Get()
 		cur = environment{
 			appearance: appearance{
-				color: readColor(), stamp: paintutil.TokenStamp(tokens.Get()),
+				stamp:    paintutil.TokenStamp(tokens.Get()),
 				disabled: a.Disabled, hidden: a.Hidden, active: !a.Inactive,
 				reduced: reduced.Get(), rtl: rtlReader.Get(), focusVisible: el.FocusVisible(),
 			},
@@ -496,8 +510,9 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		}
 		return cur == prev
 	}, func() {
+		first := !initialized
 		onlyInitialInView := prev.beforeLayout && cur.inView && cur.appearance == prev.appearance && !activeDrag && !hoveredSig.Peek()
-		prev = cur
+		prev, initialized = cur, true
 		// Losing active appearance alone preserves the unfinished preview.
 		cut := cur.disabled || cur.hidden || (!cur.inView && !cur.beforeLayout)
 		if cut && activeDrag {
@@ -508,11 +523,10 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			pacer.Cancel()
 			prepareWake(false, false)
 		}
-		if !mounting && !onlyInitialInView {
+		if !first && !onlyInitialInView {
 			syncAnims()
 		}
 	})
-	mounting = false
 
 	ui.OnCleanup(func() {
 		if activeDrag || commitState.sig != nil {
@@ -529,7 +543,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		}
 		drawDis := p.Disabled()
 		tok := paintutil.PaintTokens(baseTokens.Peek(), p.Theme())
-		pal := themerecipe.ElasticSliderPalette(tok, p.Theme(), readers.UntrackValue(readColor), drawDis)
+		pal := themerecipe.ElasticSliderPalette(tok, p.Theme(), fill, drawDis)
 		focus := tok.Focus
 		focus.Ring = paintutil.Color(p.Theme(), focus.Ring)
 		focus.Halo = paintutil.Color(p.Theme(), focus.Halo)

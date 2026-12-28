@@ -209,8 +209,6 @@ modified/reset state until release.
 
 `Color` defaults to the theme foreground. Use `s.Palette.Accent` from
 `s "github.com/egoist/mygo/style"` for ticks that follow the theme accent.
-If the getter reads a pending `ui.Async`, the ticks and marker repaint when
-the first color arrives, even while the slider is idle.
 Adjacent grid ticks preserve uniform stroke width and dissolve
 symmetrically inside the marker's clearance zone; hover waves fade in place
 when the pointer leaves, narrow widths reduce drawn tick density automatically
