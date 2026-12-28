@@ -4,67 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
-	case "DiffViewer-13":
-		return `// Retain rawPatch separately for exact byte copy. Parse once per host snapshot so
-// original hunk line coordinates are preserved.
-if comparison.Old == nil && comparison.New == nil {
-	patches, err := editor.ParsePatch(rawPatch)
-	if err != nil {
-		showPatchError(err)
-		return
-	}
-	if len(patches) != 1 || patches[0].Binary || len(patches[0].Hunks) == 0 {
-		showNonTextPatchMetadata(patches)
-		return
-	}
-	comparison.SetPatch(patches[0])
-	comparison.Old.SetLanguage(editor.LanguageNamed("go"))
-	comparison.New.SetLanguage(editor.LanguageNamed("go"))
-}
-diffviewer.DiffViewer(comparison, diffviewer.Options{
-	Title:     prop.Str("config.go"),
-	OldTitle:  prop.Str("a/config.go"),
-	NewTitle:  prop.Str("b/config.go"),
-	Controls:  true,
-	CopyNew:   true,
-	Height:    340,
-	Style:     codeblock.CodeStyleMila,
-	ColorMode: codeblock.CodeColorAuto,
-})`, "examples/diffviewer/sources.go", true
-	case "DiffViewer-14":
-		return `// Outside View: construct one retained *editor.DiffState per file—empty Old for an added file
-// and empty New for a deleted file.
-ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
-	diffviewer.DiffViewer(added, diffviewer.Options{
-		Title:    prop.Str("added.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("added")
-	diffviewer.DiffViewer(deleted, diffviewer.Options{
-		Title:    prop.Str("deleted.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("deleted")
-})`, "examples/diffviewer/sources.go", true
-	case "DiffViewer-15":
-		return `// Outside View: equal nonempty text remains readable; two empty buffers report an honest
-// no-difference state. Keep binary or unavailable inputs as a separate host state.
-ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
-	diffviewer.DiffViewer(unchanged, diffviewer.Options{
-		Title:    prop.Str("unchanged.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("unchanged")
-	diffviewer.DiffViewer(empty, diffviewer.Options{
-		Title:    prop.Str("empty.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("empty")
-})`, "examples/diffviewer/sources.go", true
 	case "DiffViewer-16":
 		return `// Outside View: construct the 10,000-line fixture once, not during rendering.
 // Native scrolling virtualizes the visible rows, not the diff computation.
@@ -888,6 +827,71 @@ filetree.FileTree(state, filetree.Options{
 	OnRefresh:   cb.OnRefresh,
 	OnActivate:  cb.OnActivate,
 }).Key("searchable-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-06":
+		return `// Populate Status, StatusLabel, StatusTone, ContainsChanges, Ignored, ReadOnly,
+// and LinkTarget on filetree.FileNode entries; toggle visibility via state.SetHideIgnored
+// and state.SetHideDotFiles.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("status-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-07":
+		return `// Handle OnAction on the host and acknowledge completion or rejection via
+// state.ResolveAction(request, errorText).
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    true,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+	OnAction:    cb.OnAction, // resolves via state.ResolveAction(request, errText)
+}).Key("editable-files")`, "examples/filetree/advanced.go", true
+	case "FileTree-08":
+		return `// Outside View: call state.SetCompact(true) so single-child directory chains
+// (such as src/components/tree) render as one compact path row.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("compact-folders")`, "examples/filetree/advanced.go", true
+	case "FileTree-09":
+		return `// FileTree virtualizes large slices on state.Nodes so only visible rows mount.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      true,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("large-files")`, "examples/filetree/advanced.go", true
 	}
 	return "", "", false
 }

@@ -4,83 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart11(code string) (string, string, bool) {
 	switch code {
-	case "RadioCards-05":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{
-		ID:          "compact",
-		Label:       "Compact",
-		Description: "Fit more information into the same space for quick scanning.",
-	},
-	{
-		ID:          "balanced",
-		Label:       "Balanced",
-		Description: "Keep the sidebar visible with comfortable reading space.",
-	},
-	{
-		ID:          "focus",
-		Label:       "Focus",
-		Description: "Hide secondary areas to give the main text more room.",
-	},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label: prop.Str("Choose a plan"),
-	Preview: func(id string) {
-		// Noninteractive host content; keep actions outside each radio card.
-		tokens := theme.TokensOf()
-		rows := 3
-		if id == "compact" {
-			rows = 5
-		} else if id == "focus" {
-			rows = 2
-		}
-		ui.Row().Style(
-			style.Width(style.Fill),
-			style.Height(88),
-			style.Radius(func() float32 { return tokens.Get().Radius.Small }),
-			style.Overflow(style.Clip),
-			style.BorderWidth(1),
-			style.BorderColor(func() style.Color { return tokens.Get().Border.Subtle }),
-			style.Background(func() style.Color { return tokens.Get().Surface.Canvas }),
-		).Children(func() {
-			if id != "focus" {
-				ui.Box().Style(
-					style.Width(style.Percent(24)),
-					style.Height(style.Percent(100)),
-					style.Dynamic(func() style.Attr {
-						tok := tokens.Get()
-						divider := tok.Border.Hairline
-						if tok.Surface.Base == tok.Surface.Canvas {
-							divider = tok.Border.Subtle
-						}
-						return style.Of(
-							style.Background(tok.Surface.Base),
-							style.BorderWidth(0, 1, 0, 0),
-							style.BorderColor(divider),
-						)
-					}),
-				)
-			}
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(10), style.Gap(6)).Children(func() {
-				for i := range rows {
-					header := i == 0
-					ui.Box().Style(
-						style.Width(style.Fill),
-						style.Height(8),
-						style.Radius(func() float32 { return min(tokens.Get().Radius.Small, float32(2)) }),
-						style.Background(func() style.Color {
-							tok := tokens.Get()
-							if header {
-								return tok.Action.Primary
-							}
-							return tok.Border.Base
-						}),
-					)
-				}
-			})
-		})
-	},
-})`, "examples/radiocards/radiocards.go", true
 	case "RadioCards-06":
 		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
 options := []radiocard.Option{
@@ -873,6 +796,101 @@ picker.MultiSelect(model.Multiple, choices, picker.MultiSelectOptions{
 		Query:       model.Query,
 	},
 })`, "examples/picker/select.go", true
+	case "Select-09":
+		return `// Initialize model.Selected with ui.NewSignal("stable") on the owning model.
+choices := []picker.SelectOption{
+	{ID: "stable", Label: "Stable release", Group: "Published"},
+	{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices", Group: "Drafts", Description: "A fictional option demonstrating long labels and grouping"},
+	{ID: "archived", Label: "Archived edition (unavailable)", Group: "Drafts", Disabled: true},
+}
+ui.Column().Style(style.Width(style.Fill), style.MaxWidth(220), style.MinWidth(0)).Children(func() {
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
+			picker.Select(model.Selected, choices, picker.SelectOptions{
+				Label:        prop.Str("Channel"),
+				Variant:      picker.SelectMinimal,
+				FlushLeading: true,
+				Clearable:    true,
+				OnChange:     onChannelChange,
+			})
+		}},
+	}, descriptions.Options{
+		Label:      prop.Str("Collection details"),
+		Compact:    true,
+		LabelWidth: 108,
+	})
+})`, "examples/picker/select.go", true
+	case "Select-10":
+		return `// Initialize model.Selected ("stable") and model.Query ("") on the owning model.
+choices := []picker.SelectOption{
+	{ID: "stable", Label: "Stable release", Group: "Published"},
+	{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices", Group: "Drafts", Description: "A fictional option demonstrating long labels and grouping"},
+	{ID: "archived", Label: "Archived edition (unavailable)", Group: "Drafts", Disabled: true},
+}
+ui.Column().Style(style.Width(style.Fill), style.MaxWidth(220), style.MinWidth(0)).Children(func() {
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
+			picker.Select(model.Selected, choices, picker.SelectOptions{
+				Label:        prop.Str("Channel"),
+				Variant:      picker.SelectMinimal,
+				FlushLeading: true,
+				Clearable:    true,
+				Query:        model.Query,
+				OnChange:     onChannelChange,
+			})
+		}},
+	}, descriptions.Options{
+		Label:      prop.Str("Collection details"),
+		Compact:    true,
+		LabelWidth: 108,
+	})
+})`, "examples/picker/select.go", true
+	case "Select-11":
+		return `// Retain model.Tree (picker.TreeSelectState) and initialize model.Selected ("") on the owning model.
+nodes := []picker.TreeSelectNode{
+	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
+		{ID: "design", Label: "Design", Children: []picker.TreeSelectNode{
+			{ID: "guidelines", Label: "Guidelines for accessible interfaces and shared interaction patterns", Selectable: true},
+			{ID: "research", Label: "Research", Selectable: true},
+		}},
+		{ID: "engineering", Label: "Engineering", Children: []picker.TreeSelectNode{
+			{ID: "platform", Label: "Platform", Selectable: true},
+			{ID: "archive", Label: "Archive (unavailable)", Selectable: true, Disabled: true},
+		}},
+	}},
+	{ID: "shared", Label: "Shared collection", Selectable: true},
+}
+// Category labels disclose; only selectable nodes confirm.
+picker.TreeSelect(model.Selected, &model.Tree, nodes, picker.TreeSelectOptions{
+	Label:       prop.Str("Resource"),
+	Placeholder: prop.Str("Choose a resource"),
+	Clearable:   true,
+})`, "examples/picker/tree_select.go", true
+	case "Select-12":
+		return `// Retain model.Tree (picker.TreeSelectState), expand initial branches with
+// model.Tree.SetExpanded("resources", true) / model.Tree.SetExpanded("design", true),
+// and initialize model.Multiple on the owning model.
+nodes := []picker.TreeSelectNode{
+	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
+		{ID: "design", Label: "Design", Children: []picker.TreeSelectNode{
+			{ID: "guidelines", Label: "Guidelines for accessible interfaces and shared interaction patterns", Selectable: true},
+			{ID: "research", Label: "Research", Selectable: true},
+		}},
+		{ID: "engineering", Label: "Engineering", Children: []picker.TreeSelectNode{
+			{ID: "platform", Label: "Platform", Selectable: true},
+			{ID: "archive", Label: "Archive (unavailable)", Selectable: true, Disabled: true},
+		}},
+	}},
+	{ID: "shared", Label: "Shared collection", Selectable: true},
+}
+picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelectOptions{
+	TreeSelectOptions: picker.TreeSelectOptions{
+		Label:       prop.Str("Resource"),
+		Placeholder: prop.Str("Choose a resource"),
+		Clearable:   true,
+	},
+	Cascade: false,
+})`, "examples/picker/tree_select.go", true
 	}
 	return "", "", false
 }

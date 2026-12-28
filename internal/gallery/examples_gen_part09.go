@@ -4,45 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart09(code string) (string, string, bool) {
 	switch code {
-	case "Menu-08":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{
-			ID:    "move",
-			Label: "Move to project",
-			Icon:  icons.Folder(),
-			Children: []menu.MenuGroup{{
-				ID:    "projects",
-				Label: "Recent projects",
-				Items: []menu.Entry{
-					{ID: "ui", Label: "Mila UI"},
-					{ID: "code", Label: "Editor"},
-					{
-						ID:    "more",
-						Label: "More projects",
-						Icon:  icons.FolderOpen(),
-						Children: []menu.MenuGroup{{
-							ID: "other",
-							Items: []menu.Entry{
-								{ID: "sandbox", Label: "Sandbox"},
-								{ID: "archive", Label: "Archive"},
-							},
-						}},
-					},
-				},
-			}},
-		},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	Width:    224,
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
 	case "Menu-09":
 		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
 identity := &menu.MenuIdentity{
@@ -886,6 +847,33 @@ pathpicker.PathInput(model.Dir, model.State, pathpicker.InputOptions{
 		},
 	},
 })`, "examples/pathpicker/pathpicker.go", true
+	case "PieChart-01":
+		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
+if !model.Initialized {
+	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+		{ID: "model-0", Label: "Sol", Value: 42},
+		{ID: "model-1", Label: "Astra", Value: 28},
+		{ID: "model-2", Label: "Terra", Value: 18},
+		{ID: "model-3", Label: "Luna", Value: 12},
+	}}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       false,
+	ShowTotal:   false,
+	CenterLabel: prop.Str("Visible total"),
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/pie.go", true
 	}
 	return "", "", false
 }
