@@ -755,7 +755,7 @@ func TestGridElementDirectionOverrideAlignsOverlayCard(t *testing.T) {
 }
 
 func TestGridDetachedTileRebuildOutsideReleaseAndNextClickDoesNotCommit(t *testing.T) {
-	runCancelCase := func(t *testing.T, mode string) {
+	runCancelCase := func(t *testing.T, mode string, checkBeforeClick bool) {
 		items := ui.NewSignalFunc([]reorderlist.GridItem{
 			{ID: "a", Label: "Alpha", Detail: "v1"},
 			{ID: "b", Label: "Beta"},
@@ -801,6 +801,25 @@ func TestGridDetachedTileRebuildOutsideReleaseAndNextClickDoesNotCommit(t *testi
 		}
 		h.Frame()
 
+		// Live updated Detail must render on Alpha once the drag ends, before any click.
+		if !h.HasText("v2") {
+			t.Fatalf("mode %s did not refresh updated Detail v2 on grid after drag ended", mode)
+		}
+
+		if checkBeforeClick {
+			// Verify before any subsequent click that no floating overlay pixels
+			// remain to be cleared by Escape.
+			beforeEsc := h.SnapshotRGBA()
+			h.Key(0, ui.KeyEscape)
+			h.Frame()
+			afterEsc := h.SnapshotRGBA()
+			checkRect := ui.Rect{X: 0, Y: 0, W: 500, H: 220}
+			if diff := testkit.DiffPixels(testkit.CropRGBA(beforeEsc, checkRect), testkit.CropRGBA(afterEsc, checkRect)); diff != 0 {
+				t.Fatalf("mode %s left floating overlay pixels before first click (diff=%d)", mode, diff)
+			}
+			return
+		}
+
 		// Click Gamma directly with NO intervening Escape: the overlay must already
 		// be gone so the very first click activates Gamma without committing.
 		h.ClickRect(slotC)
@@ -811,26 +830,12 @@ func TestGridDetachedTileRebuildOutsideReleaseAndNextClickDoesNotCommit(t *testi
 		if len(opens) != 1 || opens[0] != "c" {
 			t.Fatalf("first click on Gamma did not activate without Escape after %s: opens=%v", mode, opens)
 		}
-
-		// Live updated Detail must render on Alpha once the drag ends.
-		if !h.HasText("v2") {
-			t.Fatalf("mode %s did not refresh updated Detail v2 on grid after drag ended", mode)
-		}
-
-		// Confirm no lingering overlay pixels change on an extra Escape.
-		afterClick := h.SnapshotRGBA()
-		h.Key(0, ui.KeyEscape)
-		h.Frame()
-		afterEsc := h.SnapshotRGBA()
-		cardArea := ui.Rect{X: slotA.X, Y: slotA.Y, W: slotA.W + 40, H: slotA.H}
-		if diff := testkit.DiffPixels(testkit.CropRGBA(afterClick, cardArea), testkit.CropRGBA(afterEsc, cardArea)); diff != 0 {
-			t.Fatalf("mode %s left floating overlay pixels after release/cancel (diff=%d)", mode, diff)
-		}
 	}
 
-	t.Run("outside-move-then-release", func(t *testing.T) { runCancelCase(t, "outside-move-then-release") })
-	t.Run("direct-outside-release", func(t *testing.T) { runCancelCase(t, "direct-outside-release") })
-	t.Run("pointer-cancel", func(t *testing.T) { runCancelCase(t, "pointer-cancel") })
+	for _, mode := range []string{"outside-move-then-release", "direct-outside-release", "pointer-cancel"} {
+		t.Run(mode, func(t *testing.T) { runCancelCase(t, mode, false) })
+		t.Run("overlay-gone-before-click/"+mode, func(t *testing.T) { runCancelCase(t, mode, true) })
+	}
 
 	t.Run("same-order-detail-update-still-commits-in-window-drop", func(t *testing.T) {
 		items := ui.NewSignalFunc([]reorderlist.GridItem{
@@ -1055,7 +1060,7 @@ func TestGridMidDragDirectionFlipWhileStationaryReprojectsAndMatchesDrop(t *test
 }
 
 func TestGridColumnResizeRetiresOffscreenSourceCancelsOverlayWithoutResidual(t *testing.T) {
-	runCase := func(t *testing.T, finishMode string) {
+	runCase := func(t *testing.T, finishMode string, checkPixelsBeforeClick bool) {
 		initial := make([]reorderlist.GridItem, 120)
 		for i := range initial {
 			initial[i] = reorderlist.GridItem{
@@ -1070,6 +1075,7 @@ func TestGridColumnResizeRetiresOffscreenSourceCancelsOverlayWithoutResidual(t *
 		var moves []reorderlist.Move
 		var opens []string
 		var tile91CellEl ui.Element
+		var floatCardEl ui.Element
 		var lifting bool
 
 		h := testkit.New(t, func() {
@@ -1079,8 +1085,12 @@ func TestGridColumnResizeRetiresOffscreenSourceCancelsOverlayWithoutResidual(t *
 					Height:   64,
 					Content: func(it reorderlist.GridItem) {
 						row := ui.Row().Style(s.Size(s.Fill), s.Align(s.Center), s.Padding(4))
-						if it.ID == "tile-091" && !lifting {
-							tile91CellEl = row
+						if it.ID == "tile-091" {
+							if !lifting {
+								tile91CellEl = row
+							} else {
+								floatCardEl = row
+							}
 						}
 						row.Children(func() {
 							ui.Text(it.Label)
@@ -1114,12 +1124,18 @@ func TestGridColumnResizeRetiresOffscreenSourceCancelsOverlayWithoutResidual(t *
 		h.Press(from, 0)
 		h.MoveTo(midPt)
 		h.Frame()
+		if !floatCardEl.Valid() {
+			t.Fatal("floating overlay card content element did not mount while lifted")
+		}
 
 		// Update Tile 091 detail while lifted to also ensure press freeze releases cleanly on retire.
 		next := slices.Clone(items.Peek())
 		next[91].Detail = "v2"
 		items.Set(next)
 		h.Frame()
+		if !floatCardEl.Valid() {
+			t.Fatal("floating overlay card content element was not valid after detail update")
+		}
 
 		// Scroll back to top while holding pointer stationary at midPt.
 		// SDK retains the pressed row while column count is unchanged.
@@ -1153,10 +1169,25 @@ func TestGridColumnResizeRetiresOffscreenSourceCancelsOverlayWithoutResidual(t *
 			t.Fatalf("unknown finishMode %q", finishMode)
 		}
 
-		// Without sending Escape, verify the floating overlay is already gone (pixels match
-		// post-Escape state) and the very first click on Tile 000 activates immediately.
+		// Before any click or Escape, the floating overlay card must already be unmounted.
+		if floatCardEl.Valid() {
+			t.Fatalf("floating overlay card remained mounted before first click in %s", finishMode)
+		}
+
+		if checkPixelsBeforeClick {
+			beforeEsc := h.SnapshotRGBA()
+			h.Key(0, ui.KeyEscape)
+			h.Frame()
+			afterEsc := h.SnapshotRGBA()
+			checkRect := ui.Rect{X: 0, Y: 0, W: 540, H: 280}
+			if diff := testkit.DiffPixels(testkit.CropRGBA(beforeEsc, checkRect), testkit.CropRGBA(afterEsc, checkRect)); diff != 0 {
+				t.Fatalf("lingering overlay pixels changed on Escape before first click in %s (diff=%d)", finishMode, diff)
+			}
+			return
+		}
+
+		// Without sending Escape, verify the very first click on Tile 000 activates immediately.
 		tile0 := h.MustAccessByRole(ui.RoleListItem, "Tile 000").Bounds
-		beforeClick := h.SnapshotRGBA()
 		h.ClickRect(tile0)
 		h.Frame()
 		if len(moves) != 0 {
@@ -1166,21 +1197,21 @@ func TestGridColumnResizeRetiresOffscreenSourceCancelsOverlayWithoutResidual(t *
 			t.Fatalf("first click on Tile 000 was blocked by stale overlay in %s: opens=%v", finishMode, opens)
 		}
 
-		// Also verify no overlay card pixels remain at midPt when compared to an extra Escape.
-		afterClick := h.SnapshotRGBA()
-		h.Key(0, ui.KeyEscape)
+		// Scroll back to Tile 091 (row 30 in 3-column layout) to verify press freeze released
+		// and the updated Detail "v2" is rendered.
+		lifting = false
+		scroll.ScrollTo(0, 30*70)
 		h.Frame()
-		afterEsc := h.SnapshotRGBA()
-		_ = beforeClick
-		checkRect := ui.Rect{X: 0, Y: 0, W: 540, H: 280}
-		if diff := testkit.DiffPixels(testkit.CropRGBA(afterClick, checkRect), testkit.CropRGBA(afterEsc, checkRect)); diff != 0 {
-			t.Fatalf("lingering overlay pixels changed on Escape in %s (diff=%d)", finishMode, diff)
+		h.Frame()
+		if !h.HasText("v2") {
+			t.Fatalf("Tile 091 did not show unfrozen Detail v2 after source retirement in %s", finishMode)
 		}
 	}
 
-	t.Run("retire-then-direct-outside-release", func(t *testing.T) { runCase(t, "direct-outside-release") })
-	t.Run("retire-then-pointer-cancel", func(t *testing.T) { runCase(t, "pointer-cancel") })
-	t.Run("retire-alone-unmounts-overlay", func(t *testing.T) { runCase(t, "no-pointer-event") })
+	t.Run("retire-then-direct-outside-release", func(t *testing.T) { runCase(t, "direct-outside-release", false) })
+	t.Run("retire-then-pointer-cancel", func(t *testing.T) { runCase(t, "pointer-cancel", false) })
+	t.Run("retire-alone-unmounts-overlay", func(t *testing.T) { runCase(t, "no-pointer-event", false) })
+	t.Run("retire-alone-overlay-pixels-gone-before-click", func(t *testing.T) { runCase(t, "no-pointer-event", true) })
 }
 
 func TestGridResizeWhileLiftedReprojectsPreview(t *testing.T) {

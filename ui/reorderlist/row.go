@@ -151,9 +151,6 @@ func (ctrl *listController) mountRow(key string) {
 		if ctrl.rows[key] == rec {
 			delete(ctrl.rows, key)
 		}
-		if ctrl.pendingFocusRec == rec {
-			ctrl.clearPendingFocusRetry()
-		}
 		if ctrl.ptr.active && ctrl.ptr.sourceEl != (ui.Element{}) &&
 			(ctrl.ptr.sourceEl == rec.gripEl || ctrl.ptr.sourceEl == rec.surfaceEl) {
 			ctrl.abortDetachedPointerGesture()

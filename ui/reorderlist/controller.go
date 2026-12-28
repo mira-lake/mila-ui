@@ -27,7 +27,7 @@ func (ctrl *listController) hookStateCancel(st *State) {
 		st.drag.DropGlowID = ""
 		ctrl.stopSettleLoop()
 		ctrl.stopRevealLoop()
-		ctrl.invalidatePendingFocusRetry()
+		ctrl.clearPendingFocusRestore()
 		if ctrl.ptr.active {
 			ctrl.ptr.canceled = true
 		}
@@ -228,7 +228,7 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 		st.drag.DropGlowID = ""
 		ctrl.stopSettleLoop()
 		ctrl.stopRevealLoop()
-		ctrl.invalidatePendingFocusRetry()
+		ctrl.clearPendingFocusRestore()
 		if ctrl.curDisabled || ctrl.curReduced {
 			st.drag.ClearSettles()
 			ctrl.clearDragVisualAndPoses(true)
@@ -266,7 +266,7 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 		ctrl.stopDropGlowTimer()
 		ctrl.stopSettleLoop()
 		ctrl.stopRevealLoop()
-		ctrl.invalidatePendingFocusRetry()
+		ctrl.clearPendingFocusRestore()
 		ctrl.rowKeys = nil
 		ctrl.rowKeysValid = false
 		if ctrl.isEmptySig.Peek() != true {
@@ -648,32 +648,13 @@ func (ctrl *listController) canRestoreFocus(c *ui.Context, target, retiringSourc
 	return !focusHeldAnywhere(c)
 }
 
-func (ctrl *listController) clearPendingFocusRetry() {
-	ctrl.pendingFocusRec = nil
-	ctrl.pendingFocusID = ""
-	ctrl.pendingFocusGen = 0
-}
-
-func (ctrl *listController) invalidatePendingFocusRetry() {
-	ctrl.focusRetryGen++
-	ctrl.pendingFocusIsRestore = false
-	ctrl.clearPendingFocusRetry()
-}
-
-func (ctrl *listController) tryPendingFocusRetry(rec *rowRecord) {
-	if !ctrl.alive || rec == nil || ctrl.pendingFocusRec != rec {
-		return
+func (ctrl *listController) clearPendingFocusRestore() {
+	if ctrl.pendingFocusIsRestore {
+		if ctrl.curState != nil {
+			ctrl.curState.focus.PendingFocusID = ""
+		}
+		ctrl.pendingFocusIsRestore = false
 	}
-	gen := ctrl.pendingFocusGen
-	id := ctrl.pendingFocusID
-	ctrl.clearPendingFocusRetry()
-	if gen != ctrl.focusRetryGen || !rec.gripEl.Valid() || !rec.peek().rowReorderable || rec.peek().item.ID != id {
-		return
-	}
-	if !ctrl.canRestoreFocus(ctrl.ctx(), rec.gripEl, ui.Element{}) {
-		return
-	}
-	rec.gripEl.Focus(ui.FocusOptions{PreventScroll: true})
 }
 
 func (ctrl *listController) consumePendingFocusAndReveal() {
@@ -689,24 +670,18 @@ func (ctrl *listController) consumePendingFocusAndReveal() {
 			movableAt := func(i int) bool { return ctrl.snap.config.movableAt(i) }
 			if focusID, ok := reordercore.ConsumePendingFocus(&st.focus, itemSlice(ctrl.snap.items), ctrl.canReorder, movableAt); ok {
 				isRestore := ctrl.pendingFocusIsRestore
-				ctrl.invalidatePendingFocusRetry()
+				ctrl.pendingFocusIsRestore = false
 				if !isRestore || ctrl.canRestoreFocus(c, rec.gripEl, ui.Element{}) {
-					gen := ctrl.focusRetryGen
 					justFocusedID = focusID
 					if rec.peek().rowReorderable && !rec.gripEnabledApplied {
 						// Synchronously apply the grip's new enabled state before
 						// focusing so explicit FocusHandle calls complete within
-						// this pass without a deferred cross-watcher retry.
+						// this pass.
 						rec.gripEl.Disabled(false)
 						rec.gripEl.TabStop(true)
 						rec.gripEnabledApplied = true
 					}
 					rec.gripEl.Focus(ui.FocusOptions{PreventScroll: true})
-					if !ui.Untrack(rec.gripEl.Focused) && !rec.gripEnabledApplied && rec.peek().rowReorderable {
-						ctrl.pendingFocusRec = rec
-						ctrl.pendingFocusID = focusID
-						ctrl.pendingFocusGen = gen
-					}
 				}
 			}
 		}

@@ -64,9 +64,6 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 			return
 		}
 		grip.TabStop(ok)
-		if ok {
-			ctrl.tryPendingFocusRetry(rec)
-		}
 	})
 
 	paintutil.BindFocusRing(grip, tokens, nil)
