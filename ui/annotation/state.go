@@ -572,6 +572,9 @@ func (s *State) selectFrom(mountID uint64, d *Document, r Range) error {
 	if s.versionSig != nil {
 		s.versionSig.Set(s.version)
 	}
+	if mountID == 0 && s.readers != nil && !s.hasEligibleFocusReader() {
+		s.core.ClearFocusInput()
+	}
 	return nil
 }
 

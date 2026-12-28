@@ -89,8 +89,8 @@ func TestResolveSelectionContinuity(t *testing.T) {
 	if trimmed != wantTrimmed {
 		t.Fatalf("ResolveSelection did not trim zero-width endpoints: got %+v, want %+v", trimmed, wantTrimmed)
 	}
-	if _, ok := d.ResolveSelection([]SelectedSpan{a, c}); ok {
-		t.Error("accepted all-zero-width selection")
+	if _, ok := d.ResolveSelection([]SelectedSpan{a, {ParagraphID: "b", Found: true, Text: "b", Start: 0, End: 0}}); ok {
+		t.Error("accepted adjacent all-zero-width selection")
 	}
 	if _, ok := d.ResolveSelection([]SelectedSpan{{ParagraphID: "a", Found: true, Text: "字符", Start: 1, End: 1}}); ok {
 		t.Error("accepted single zero-width span")

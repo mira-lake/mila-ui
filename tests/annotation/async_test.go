@@ -261,6 +261,119 @@ func TestAsyncReaderFloatingPopoverPreopenOnReadOnlyResolve(t *testing.T) {
 	})
 }
 
+func TestAsyncReaderPendingReadOnlyExternalSelectDoesNotStealFocusOnResolve(t *testing.T) {
+	doc, err := annotation.NewDocument("async-ro-focus-doc", "v1", []annotation.Paragraph{
+		{ID: "p1", Spans: []ui.Span{{Text: "Mounted reader with pending ReadOnly must not steal host focus."}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rng1 := annotation.Range{
+		Start: annotation.Position{Paragraph: "p1", Offset: 0},
+		End:   annotation.Position{Paragraph: "p1", Offset: 7},
+	}
+	rng2 := annotation.Range{
+		Start: annotation.Position{Paragraph: "p1", Offset: 8},
+		End:   annotation.Position{Paragraph: "p1", Offset: 14},
+	}
+
+	for _, embedded := range []bool{true, false} {
+		mode := "floating"
+		if embedded {
+			mode = "embedded"
+		}
+		t.Run("pending_readonly_"+mode, func(t *testing.T) {
+			var st annotation.State
+			var roSrc *ui.AsyncSource[bool]
+
+			tt := testkit.New(t, func() {
+				roAsync, src := ui.NewAsyncSource[bool]()
+				roSrc = src
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+					ui.Button("Outside").Key("outside")
+					annotation.Reader(&st, doc, annotation.ReaderOptions{
+						Embedded: embedded,
+						ReadOnly: roAsync.Get,
+					})
+				})
+			}, testkit.WithSize(720, 460), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			if err := tt.Click("Outside"); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.Focused("Outside") {
+				t.Fatal("precondition: Outside not focused")
+			}
+
+			// External Select while ReadOnly is still pending must not queue a
+			// deferred focus steal when ReadOnly later resolves editable.
+			if err := st.Select(doc, rng1); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+
+			roSrc.Resolve(false)
+			tt.Frame()
+
+			if _, ok := tt.AccessByRole(ui.RoleTextField, "Annotation comment"); !ok {
+				t.Fatalf("%s: draft editor missing after ReadOnly resolved false", mode)
+			}
+			if !tt.Focused("Outside") {
+				t.Fatalf("%s: resolving pending ReadOnly stole focus from Outside", mode)
+			}
+
+			// A fresh Select after recovery must focus the editor and accept input.
+			if err := st.Select(doc, rng2); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !tt.Focused("Annotation comment") {
+				t.Fatalf("%s: Select after recovery did not focus draft editor", mode)
+			}
+			tt.Type("typed-after-ready")
+			tt.Frame()
+			if st.Draft() != "typed-after-ready" {
+				t.Fatalf("%s: draft after typing = %q, want %q", mode, st.Draft(), "typed-after-ready")
+			}
+		})
+	}
+
+	t.Run("same_event_select_before_sync_readonly_clear", func(t *testing.T) {
+		var st annotation.State
+		readOnly := ui.NewSignal(true)
+
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+				ui.Button("Outside").Key("outside")
+				ui.Button("Select then clear").Key("trigger").OnClick(func() {
+					_ = st.Select(doc, rng1)
+					readOnly.Set(false)
+				})
+				annotation.Reader(&st, doc, annotation.ReaderOptions{
+					Embedded: true,
+					ReadOnly: readOnly.Get,
+				})
+			})
+		}, testkit.WithSize(720, 460), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if err := tt.Click("Select then clear"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleTextField, "Annotation comment"); !ok {
+			t.Fatal("draft editor missing after Select followed by ReadOnly clear")
+		}
+		if tt.Focused("Annotation comment") {
+			t.Fatal("Select while ReadOnly was still true stole focus once ReadOnly cleared in the same event")
+		}
+	})
+}
+
 func TestAsyncParagraphDraftAnchorUnderPendingTheme(t *testing.T) {
 	// Long paragraph wrapped across multiple lines with the draft on the final word
 	// so an un-relayed-out (0,0,1,1) anchor differs visibly from the real draft rect.
