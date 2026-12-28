@@ -12,9 +12,10 @@ import (
 // buffer and undo stack. Markdown restores committed text and its baseline.
 type saveSession struct {
 	saveQueue
-	editor   *saveEditor
-	buffer   *editor.Buffer
-	markdown *markdownDraft
+	editor    *saveEditor
+	buffer    *editor.Buffer
+	markdown  *markdownDraft
+	hostDraft bool // The last reader delivered to the host was non-nil.
 }
 
 type markdownDraft struct{ text, saved string }
@@ -69,22 +70,67 @@ func (q *saveSession) markSaved(a *saveAttempt) {
 		q.markdown.saved = a.markdown
 		return
 	}
-	md := q.editor.md
-	if !md.Composing() && md.Markdown() == a.markdown {
-		md.MarkSaved()
-		return
-	}
-	if md.Mode() == markdowneditor.ModeSource {
-		if b := md.SourceState().Buffer; b != nil {
-			// After a remount only the submitted text remains.
-			snapshot := a.code
-			if a.source != b {
-				snapshot = editor.NewBuffer(a.markdown).Snapshot()
+	q.editor.md.MarkSavedAs(a.markdown)
+}
+
+// watchMarkdown reconciles host confirmations without treating them as edits.
+// finish already handles the panel's own writes, even if the watcher runs
+// after the surrounding UI event batch.
+func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func() bool) {
+	baseline := codechrome.SavedMarkdown(md)
+	readers.WatchUint64(baseline.Confirmations().Get, func(seq, _ uint64) {
+		q := p.queue
+		if seq == p.mdReceipt {
+			return
+		}
+		p.mdReceipt = seq
+		if p.depth != 0 || q == nil || q.key.kind != KindMarkdown || q.reload {
+			return
+		}
+		if q.flight != nil {
+			q.flight.pendingConfirmation = true
+			return
+		}
+		p.begin()
+		defer p.end()
+		committed := q.capture()
+		failed := q.failed
+		dirty := p.applyMarkdownConfirmation(q, committed)
+		if !dirty {
+			if failed || p.view && q.conflicted() && !inputPending() {
+				p.refresh(q)
 			}
-			b.MarkSavedAt(snapshot)
+		} else if !q.paused() && p.lastAutoSave && !p.activeTarget() {
+			p.target = q.key
+			p.refresh(q)
+		}
+	})
+}
+
+// applyMarkdownConfirmation reports whether the committed text is still dirty.
+// A receipt can outlive the active tab, so use the parked baseline when present.
+func (p *savePipeline) applyMarkdownConfirmation(q *saveSession, committed saveAttempt) bool {
+	var saved string
+	if q.markdown != nil {
+		saved = q.markdown.saved
+	} else {
+		saved = codechrome.SavedMarkdown(q.editor.md).Text
+	}
+	dirty := committed.markdown != saved
+	if !dirty {
+		q.failed = false
+		if p.queue == q {
+			p.cancelAutoSave()
 		}
 	}
-	codechrome.SavedMarkdown(md).Set(a.markdown)
+	if !p.view && p.onSaved != nil {
+		var read func() string
+		if dirty {
+			read = committed.reader(KindMarkdown)
+		}
+		p.notify(q, read)
+	}
+	return dirty
 }
 
 func (p *savePipeline) retire(q *saveSession) {
@@ -96,6 +142,7 @@ func (p *savePipeline) retire(q *saveSession) {
 		delete(p.paths, q.key.path)
 	}
 	q.flight = nil
+	q.hostDraft = false
 	q.buffer, q.markdown, q.editor = nil, nil, nil
 }
 
@@ -160,9 +207,6 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
 		s.discardPreedit()
 		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
-		if f := q.flight; f != nil {
-			f.saveAttempt = saveAttempt{markdown: f.markdown}
-		}
 	} else if s.hasCodeSynced && s.Code.Buffer != nil {
 		s.discardPreedit()
 		q.buffer = s.Code.Buffer

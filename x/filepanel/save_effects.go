@@ -141,6 +141,11 @@ func (p *savePipeline) run(e saveEffect) {
 		p.dispatch(q, f, e.send)
 	case reportDraft:
 		if p.onSaved != nil && (!q.reload || e.read == nil) {
+			if q.reload {
+				// observe may have queued the same release while checking this one.
+				p.discard(q.key.path, reportDraft)
+			}
+			q.hostDraft = e.read != nil
 			p.onSaved(q.key.path, e.read)
 		}
 	case reportChange:

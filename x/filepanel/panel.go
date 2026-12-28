@@ -127,6 +127,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		}
 		return d.Document, key.matchesDocument(d.Document)
 	})
+	state.save.watchMarkdown(&state.Markdown, func() bool { return state.inputPending() })
 	state.save.onSaved = o.OnDraftChange
 	state.save.canAutoSave = func() bool {
 		return prefs.AutoSave && !readers.PeekBool(o.ReadOnly) && !gate.Peek().Hidden
@@ -760,7 +761,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		} else if state.save.activeTarget() && state.save.target.path == data.Document.Path {
 			if !dirtyNow {
 				state.cancelAutoSave()
-			} else if state.save.due.IsZero() {
+			} else if state.save.due.IsZero() && !state.inputPending() {
 				state.scheduleAutoSaveIn(c, prefs.AutoSave, data.Document.Path, kind, dirtyNow, readOnly)
 			} else if !state.inputPending() && !c.Now().Before(state.save.due) {
 				state.flushAutoSave(o.OnSave)

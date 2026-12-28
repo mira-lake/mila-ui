@@ -186,6 +186,9 @@ type State struct {
 	// PreviewTab is turned off.
 	PreviewPath string
 	// Markdown retains the embedded MarkdownEditor state for KindMarkdown documents.
+	// After a peer persists the active document, call Markdown.MarkSavedAs
+	// on the UI thread. The host maps revisions. Never use the active
+	// editor to confirm a parked path.
 	Markdown markdowneditor.State
 	// Code retains the embedded native editor state for KindCode and source views.
 	Code editor.State

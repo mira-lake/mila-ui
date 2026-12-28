@@ -46,6 +46,7 @@ type savePipeline struct {
 	updates      *panelchrome.Updates
 	queue        *saveSession
 	nextID       uint64
+	mdReceipt    uint64
 	paths        map[string]*saveSession
 	view         bool
 	source       func(docSyncKey) (*Document, bool)
