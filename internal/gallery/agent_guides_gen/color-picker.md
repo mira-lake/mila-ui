@@ -28,6 +28,7 @@ Anchored 44-DIP color well trigger expanding into an 8-bit sRGB spectrum, channe
 
 ## Key Contracts & Pitfalls
 
+- Animated dismissal keeps the palette scroll position and paints only visible swatch rows.
 - A `nil` `state` uses local fallback state for the mounted picker, whereas a `nil` `color` signal disables the trigger; swap `*colorpicker.State` or color signal owners cleanly via `ui.DynamicOn` so previous drafts and active input capture discard cleanly.
 - `colorpicker.Contrast` returns `colorpicker.ContrastUnknown` with zero ratio whenever the background is missing or translucent (`A < 255`) so non-opaque backdrops never fabricate WCAG grades.
 - `State.SetDraft` edits the text draft without mutating the bound signal. To commit from the host, call `color.Set(value)` (which updates the field without firing `OnChange`). Use `State.ResetDraft(value)` to restore canonical text when the signal already holds that 8-bit sRGB color.

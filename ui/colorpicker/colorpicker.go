@@ -254,7 +254,6 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		disProbe:     disProbe,
 		tokens:       tokens,
 		dirReader:    dirReader,
-		effDisabled:  effDisabled,
 		readReadOnly: readReadOnly,
 		readSwatches: readSwatches,
 		reduced:      reduced,
