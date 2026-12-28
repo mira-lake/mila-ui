@@ -372,17 +372,17 @@ func (card *detail) modeButton() {
 // A native tooltip is above the dialog in the Escape stack. Register the
 // same dismissal on its layer without changing the native tooltip layout.
 func (card *detail) tooltip(el ui.Element, label func() string) {
-	el.OnPointerMove(card.moveToTip).OnFocus(func(focused bool) {
+	el.OnPointerMove(func(_, _ float32) { card.moveToTip() }).OnFocus(func(focused bool) {
 		if focused {
 			card.resetTip.Set(0)
 		}
 	})
-	ui.TooltipBase(el, label, card.prepareTip)
+	ui.TooltipBase(el, label, func(tip ui.Element) { card.prepareTip(tip) })
 }
 
 // A scroll or a focus change can reopen a native tooltip under a stationary
 // pointer. Keep the keyboard hint until the pointer actually moves.
-func (card *detail) moveToTip(_, _ float32) {
+func (card *detail) moveToTip() {
 	if card.resetTip.Peek() != 0 {
 		card.resetTip.Set(0)
 	}

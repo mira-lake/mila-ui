@@ -46,6 +46,7 @@ func (links *storyDecisions) renderJump() bool {
 
 	// The waiting branch owns this one-shot layout callback. Leaving the
 	// gate, replaying or switching pages cancels it before it can take focus.
+	cardLabel := liveGallery(label)
 	requested := links.jumping
 	ui.OnCleanup(func() { requested.Set(false) })
 	ui.Show(requested, func() {
@@ -54,7 +55,7 @@ func (links *storyDecisions) renderJump() bool {
 			if !open.Peek() || !card.Valid() || (group != nil && !ui.Untrack(group.IsOpen)) {
 				return
 			}
-			card.TabStop(false).Label(galleryText(ui.Current().Locale(), label)).Focus(ui.FocusOptions{PreventScroll: true})
+			card.TabStop(false).Label(cardLabel()).Focus(ui.FocusOptions{PreventScroll: true})
 			card.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Center})
 		})
 	})

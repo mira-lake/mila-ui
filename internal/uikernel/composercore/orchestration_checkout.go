@@ -95,7 +95,14 @@ func (d *DraftSnapshot) dropExcludedAttachments() {
 	for _, id := range d.ExcludedAttachmentIDs {
 		excluded[id] = true
 	}
-	d.Attachments = slices.DeleteFunc(d.Attachments, func(a QueuedAttachment) bool { return excluded[a.ID] })
+	kept := d.Attachments[:0]
+	for _, a := range d.Attachments {
+		if !excluded[a.ID] {
+			kept = append(kept, a)
+		}
+	}
+	clear(d.Attachments[len(kept):])
+	d.Attachments = kept
 }
 
 func (q *OrchestrationQueue) saveMessages(idx int, current DraftSnapshot, removeEmpty bool) {

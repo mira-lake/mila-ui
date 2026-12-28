@@ -95,7 +95,7 @@ func mountRail(state *RailState, pools readers.List[Pool], o RailOptions) ui.Ele
 			a := h.gate.Get()
 			return sel.resetAt != 0 && sel.resetAt != mountedAt || h.reduced.Get() || a.Inactive || a.Hidden || a.Disabled
 		})
-		r.hasCard = ui.NewMemo(r.cardPresent)
+		r.hasCard = ui.NewMemo(func() bool { return r.cardPresent() })
 		r.selected = ui.NewSelector(ui.NewMemo(func() string { return railRowKey(st.current().key).String() }))
 		body.OnHover(r.overRail.Set)
 		mount.ObserveInput(body, func(ev ui.InputEvent) { r.observePress(ev) })

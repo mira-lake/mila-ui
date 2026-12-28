@@ -514,7 +514,7 @@ func renderOrchestrationRail(
 							revealPill = pill
 						}
 					}
-					renderOrchDragOrigin(state, blocks, tok, trackH)
+					renderOrchDragOrigin(state, blocks, tokens, rtl.Peek(), trackH)
 					if moving > 0 {
 						// The unused tail slot folds away without reserving scroll space.
 						slotPitch := pillW + orchSeparatorWidth + 2*orchTrackGap
@@ -798,7 +798,7 @@ func renderCheckoutNavigation(state *State, o resolvedOptions, tok theme.Tokens,
 			Style:    button.Style{Size: button.Mini, Variant: button.Quiet, IconOnly: true},
 			Progress: true,
 		}).Label(label).Disabled(disabled || !valid).KeepFocus()
-		button.BindClick(btn, state.captureCheckout, func() {
+		button.BindClick(btn, func() func() bool { return state.captureCheckout() }, func() {
 			if !disabled && valid && !readers.PeekBool(o.ReadOnly) && state.canInteract != nil && state.canInteract() {
 				state.selectCheckoutMessage(target)
 			}

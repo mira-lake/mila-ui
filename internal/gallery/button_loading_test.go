@@ -369,7 +369,11 @@ func TestLoadingButtonKeyboardContinuation(t *testing.T) {
 			case "back":
 				tt.Key(ui.Shift, ui.KeyTab)
 			case "outside":
-				tt.ClickAt(ui.Point{X: 460, Y: 300})
+				end, ok := tt.AccessNamed("End")
+				if !ok || end.Bounds.Empty() {
+					t.Fatal("missing outside target")
+				}
+				tt.ClickAt(end.Bounds.Center())
 			case "disable":
 				d.Disabled.Set(true)
 				tt.Frame()

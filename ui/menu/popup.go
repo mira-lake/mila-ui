@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -15,53 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-// Only mounted child panels observe placement. The native popup can flip
-// independently of text direction, including after a resize.
-func trackSubmenuSide(item, panel ui.Element, side *ui.Signal[ui.Side]) {
-	ui.AfterFrame(func() {
-		parent, child := item.Bounds(), panel.Bounds()
-		if parent.W <= 0 || child.W <= 0 {
-			return
-		}
-		// Equal centers leave the reading direction in charge.
-		var next ui.Side
-		if dx := child.Center().X - parent.Center().X; dx < 0 {
-			next = ui.SideLeft
-		} else if dx > 0 {
-			next = ui.SideRight
-		}
-		side.Set(next)
-	})
-	ui.OnCleanup(func() { side.Set(0) })
-}
-
-// A single-level dismissal returns to its opener. Tab and activation
-// close the whole chain. Let native handlers decide whether and where
-// focus moves before restoring keyboard visibility.
-func showMenuReturnFocus(c *ui.Context, panel, opener, trigger ui.Element) {
-	mount.ObserveInput(panel, func(ev ui.InputEvent) {
-		if ev.Mods&^ui.Shift != 0 {
-			return
-		}
-		// Space activates on release, which can be many frames later.
-		var target ui.Element
-		switch {
-		case ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace,
-			ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyTab || ev.Key == ui.KeyEnter):
-			target = trigger
-		case ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyEscape || ev.Key == ui.KeyLeft || ev.Key == ui.KeyRight):
-			target = opener
-		default:
-			return
-		}
-		c.Post(func() {
-			if !panel.Valid() && target.Valid() && target.Focused() && !target.FocusVisible() {
-				target.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
-			}
-		})
-	})
-}
 
 type popupLevelEnv struct {
 	rootReadGroups  func() []MenuGroup
@@ -705,9 +657,9 @@ func buildPopupInternal(
 							menuEntryContent(c, item, renderSnap, levelTokens, dirReader, pressedSig, subOpen, reduced, nil)
 							if subParts != nil || !root && sl.kind == menucore.KindAction {
 								item.FocusRing(true)
-								readers.WatchSnapshot(func() theme.FocusTokens { return levelTokens.Get().Focus }, func(focus, _ theme.FocusTokens) {
+								readers.WatchFunc(func() theme.FocusTokens { return levelTokens.Get().Focus }, func(focus, _ theme.FocusTokens) {
 									item.FocusRingColor(focus.Ring).FocusRingOffset(-max(focus.Width, theme.BorderWidthStrong))
-								})
+								}, func(a, b theme.FocusTokens) bool { return a == b })
 							}
 
 							click := func() {}

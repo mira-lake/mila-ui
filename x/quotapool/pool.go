@@ -163,7 +163,7 @@ func mountIndicator(h *host, pools ui.Reader[Pool], o IndicatorOptions, size flo
 			}
 			ui.TooltipBase(face, label, func(tip ui.Element) {
 				// The native layer can outlive the rail's memo on unmount.
-				empty := item.rail.cardPresent
+				empty := func() bool { return item.rail.cardPresent() }
 				tip.Hidden(empty).IgnoreInput(empty).AccessHidden(empty)
 			})
 			if !item.rail.o.Horizontal {

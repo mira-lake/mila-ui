@@ -12,12 +12,18 @@ import (
 
 // Leave the original content in its slot. Only the empty shell travels
 // under the pointer, so neighboring labels never overlap during a drag.
-func renderOrchDragOrigin(state *State, blocks []composercore.TurnBlock, tok theme.Tokens, height float32) {
+func renderOrchDragOrigin(state *State, blocks []composercore.TurnBlock, tokens ui.Reader[*theme.Tokens], rtl bool, height float32) {
 	d := &state.orch.orchDrag
 	ui.Show(func() bool { d.changes.Get(); return d.lifted }, func() {
 		i := d.source
 		slot, block := d.slots[i], blocks[i]
-		ui.Row().Style(s.Position(s.Absolute), s.Left(slot.x), s.Top((height-orchPillHeight)/2),
+		tok := *tokens.Peek()
+		// Slots are measured from the physical left edge of the track.
+		edge := s.InsetStart(slot.x)
+		if rtl {
+			edge = s.InsetEnd(slot.x)
+		}
+		ui.Row().Style(s.Position(s.Absolute), edge, s.Top((height-orchPillHeight)/2),
 			s.Width(slot.w), s.Height(orchPillHeight), s.Padding(0, orchPillInset), s.Align(s.Center),
 			s.Radius(tok.Radius.Control), s.BorderWidth(orchPillBorder), s.BorderColor(tok.Border.Subtle),
 			s.Background(tok.RestingSurface(tok.Surface.Raised)), s.Opacity(.48)).IgnoreInput(true).AccessHidden(true).Children(func() {
@@ -135,7 +141,7 @@ func renderOrchDropRow(tok theme.Tokens, key string, line orchDropLine) {
 	ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Overflow(s.Clip)).Children(func() {
 		ui.Text(line.text).Style(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		if n := line.attachments; n > 0 {
-			renderOrchAttachmentCount(tok, n)
+			renderOrchAttachmentCount(tok.Text.Muted, tok.Typography.Micro, n)
 		}
 		if n := line.messages; n > 1 {
 			renderOrchDropCount(tok, n)

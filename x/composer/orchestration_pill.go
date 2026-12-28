@@ -485,9 +485,10 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 
 			attCount, messages := blockAttachmentCount(blk), len(blk.Messages)
 			if attCount > 0 || messages > 1 {
+				muted, micro := tok.Text.Muted, tok.Typography.Micro
 				ui.Show(showDetails, func() {
 					if attCount > 0 {
-						renderOrchAttachmentCount(tok, attCount)
+						renderOrchAttachmentCount(muted, micro, attCount)
 					}
 
 					if messages > 1 {
@@ -595,8 +596,7 @@ func blockAttachmentCount(blk composercore.TurnBlock) int {
 	return n
 }
 
-func renderOrchAttachmentCount(tok theme.Tokens, attCount int) {
-	muted, micro := tok.Text.Muted, tok.Typography.Micro
+func renderOrchAttachmentCount(muted s.Color, micro float32, attCount int) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
 		ui.Icon(icons.Paperclip()).Style(s.Width(10), s.Height(10), s.TextColor(muted)).AccessHidden(true)
 		ui.Textf("%d", attCount).Style(s.FontSize(micro), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(muted), s.SingleLine(true))

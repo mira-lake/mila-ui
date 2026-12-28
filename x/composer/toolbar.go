@@ -626,7 +626,7 @@ func (b *composerBinding) queueHint(width *ui.Memo[float32], face ui.Reader[*sen
 
 func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 	c := ui.Current()
-	ui.OnCleanup(b.stopGuard.clear)
+	ui.OnCleanup(func() { b.stopGuard.clear() })
 	reducedMemo := ui.NewMemo(func() bool { return b.frame.Get().reduced })
 	theme.WithReducedMotion(reducedMemo, func() {
 		badge.Box(-1, badge.Options{
@@ -667,7 +667,7 @@ func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 			}).Disabled(func() bool { return face.Get().disabled }).KeepFocus()
 			// Keep the editor's native preedit intact on press. Keyboard
 			// activation follows the button's own Enter and Space handling.
-			btn.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(btn, func(ev ui.InputEvent) {
 				pointerRelease = ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled
 				if pointerRelease {
 					// A rejected release runs neither action. An assistive

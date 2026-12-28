@@ -68,7 +68,7 @@ func executionTrigger(eb *execBinding) {
 		}
 		return ""
 	})
-	selection := readers.Memo(func() triggerSelection {
+	selection := readers.MemoFunc(func() triggerSelection {
 		model := active.Get()
 		effort, _ := findExecutionEffort(model.SupportedEfforts, eb.effort())
 		speed := resolveExecutionSpeed(c, model, eb.speed(), eb.fast(), eb.fastLabel())
@@ -78,7 +78,7 @@ func executionTrigger(eb *execBinding) {
 			model:  triggerModel{ID: model.ID, Label: model.Label, ShortLabel: model.ShortLabel, Icon: model.Icon},
 			effort: effort, speed: speed, permission: perm,
 		}
-	})
+	}, func(a, b triggerSelection) bool { return a == b })
 	label := func() string {
 		v := selection.Get()
 		activeSpeed := v.speed

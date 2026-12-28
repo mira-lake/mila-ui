@@ -61,7 +61,7 @@ func TestReadProposalInContext(t *testing.T) {
 				}
 				return
 			}
-			h.ClickAt(ui.Point{X: 600, Y: 480})
+			h.ClickOutside(h.MustAccessByRole(ui.RoleButton, "Show edits").Bounds)
 			h.Frame()
 			if s.Phase() != inlineedit.Idle || s.Proposal() != nil || len(accepted) != 0 || !h.HasText(doc) {
 				t.Fatal("outside click did not discard the revision")

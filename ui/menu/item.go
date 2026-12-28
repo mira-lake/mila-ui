@@ -218,12 +218,12 @@ func menuEntryContent(
 				ui.Box().PassThrough(true).AccessHidden(true).Style(
 					s.Position(s.Absolute), s.Width(theme.BorderWidthStrong),
 					s.Top(theme.SpaceInline), s.Bottom(theme.SpaceInline),
-					s.Radius(theme.BorderWidthStrong), s.Background(func() s.Color { return tokens.Get().Text.Faint }),
+					s.Radius(theme.RadiusPill), s.Background(func() s.Color { return tokens.Get().Text.Faint }),
 					s.Dynamic(func() s.Attr {
-						if opensLeft() {
-							return s.Left(0)
+						if opensLeft() != (dirReader.Get() == ui.RightToLeft) {
+							return s.InsetStart(0)
 						}
-						return s.Right(0)
+						return s.InsetEnd(0)
 					}),
 				)
 			})

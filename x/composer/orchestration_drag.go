@@ -153,7 +153,7 @@ func stepOrchDrag(state *State, o resolvedOptions, viewport, track ui.Element, p
 	})
 	ui.Effect(func() { changes.Get(); track.Repaint() })
 	track.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if !d.lifted {
+		if !d.lifted || !viewport.Valid() || !track.Valid() {
 			return
 		}
 		tok := composerTokens(p)

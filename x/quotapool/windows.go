@@ -327,7 +327,7 @@ func (card *detail) window(key string, resets func() resetClock, thresholds func
 				}
 				return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolCycleElapsedTip", map[string]any{"percent": data.Get().proj.ElapsedRounded})
 			}
-			track.OnPointerMove(card.moveToTip).TooltipPlacement(edgePlacement(false, theme.SpaceInline))
+			track.OnPointerMove(func(_, _ float32) { card.moveToTip() }).TooltipPlacement(edgePlacement(false, theme.SpaceInline))
 			ui.TooltipBase(track, hint, func(tip ui.Element) {
 				card.prepareTip(tip)
 				card.placeReadingTip(tip, window)

@@ -26,14 +26,16 @@ func TestResetColumnUpdatesMonotonicToWallClock(t *testing.T) {
 		c := ui.Current()
 		root := ui.Box()
 		card := &detail{
+			root:     root,
 			visible:  ui.NewSignal(true),
 			resetTip: ui.NewSignal[uint64](0),
 			c:        c,
 			host:     observeHost(root),
 			pool:     source(nil),
 		}
+		card.resetSelected = ui.NewSelector(card.resetTip)
 		root.Children(func() {
-			card.resetColumn(winSig.Get, clock, s.Attr{})
+			card.resetColumn(root, winSig.Get, clock, s.Attr{})
 		})
 	}, 200, 60)
 	t.Cleanup(tt.Close)

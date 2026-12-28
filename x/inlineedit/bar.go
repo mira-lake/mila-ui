@@ -397,7 +397,7 @@ func (a *controls) review(unchanged bool) {
 		if a.OnAccept == nil {
 			accept.Disabled(true)
 		}
-		a.click(accept, a.adopt)
+		a.click(accept, func() { a.adopt() })
 		if a.OnAccept != nil && (!unchanged || a.OnRequest == nil) {
 			a.focus(accept)
 		}
