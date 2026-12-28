@@ -978,7 +978,12 @@ func TestRailAsyncAvailableHeightFirstResolveStepsPreview(t *testing.T) {
 				{ID: "t2", Label: "Turn 2", Detail: "Third preview body"},
 				{ID: "t3", Label: "Turn 3", Detail: "Fourth preview body"},
 			}
+			details := make(map[string]string, len(entries))
+			for _, e := range entries {
+				details[e.ID] = e.Detail
+			}
 			var state messagenav.State
+			var navigated []string
 			h := testkit.New(t, func() {
 				avail := ui.NewAsync(nil, func(ctx context.Context, _ struct{}) (float32, error) {
 					select {
@@ -993,6 +998,9 @@ func TestRailAsyncAvailableHeightFirstResolveStepsPreview(t *testing.T) {
 				messagenav.Rail(&state, entries, messagenav.Options{
 					Height:          160,
 					AvailableHeight: avail.Get,
+					OnNavigate: func(id string) {
+						navigated = append(navigated, id)
+					},
 				}).Style(s.Width(36), s.Height(160))
 			}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 			h.Frame()
@@ -1001,6 +1009,14 @@ func TestRailAsyncAvailableHeightFirstResolveStepsPreview(t *testing.T) {
 			h.Key(0, ui.KeyTab)
 			h.Key(0, ui.KeyDown)
 			h.Frame()
+			if len(navigated) == 0 {
+				t.Fatal("keyboard inspection did not select an entry before async AvailableHeight resolved")
+			}
+			selectedID := navigated[len(navigated)-1]
+			wantDetail, ok := details[selectedID]
+			if !ok {
+				t.Fatalf("unexpected selected entry ID %q before resolve", selectedID)
+			}
 			if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
 				t.Fatal("preview opened before async AvailableHeight resolved")
 			}
@@ -1012,8 +1028,8 @@ func TestRailAsyncAvailableHeightFirstResolveStepsPreview(t *testing.T) {
 			if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok {
 				t.Fatalf("preview did not open after async AvailableHeight resolved; texts=%v", h.Texts())
 			}
-			if !h.HasText("First preview body") && !h.HasText("Second preview body") {
-				t.Fatalf("unexpected preview content after resolve: texts=%v", h.Texts())
+			if !h.HasText(wantDetail) {
+				t.Fatalf("preview content after resolve did not match selected entry %q (want %q): texts=%v", selectedID, wantDetail, h.Texts())
 			}
 		})
 	})
