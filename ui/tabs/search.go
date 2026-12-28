@@ -106,14 +106,16 @@ func (l recentEntryList) EntryAt(i int) tabscore.SearchEntryMeta {
 }
 
 type tabSearchHost struct {
-	core         tabscore.SearchState
-	openView     tabItemList
-	recentView   recentEntryList
-	openSig      *ui.Signal[bool]
-	querySig     *ui.Signal[string]
-	recentExpSig *ui.Signal[bool]
-	triggerSig   *ui.Signal[ui.Element]
-	inputEl      *ui.TextInputElement
+	core          tabscore.SearchState
+	openView      tabItemList
+	recentView    recentEntryList
+	openSig       *ui.Signal[bool]
+	querySig      *ui.Signal[string]
+	recentExpSig  *ui.Signal[bool]
+	triggerSig    *ui.Signal[ui.Element]
+	triggerInView ui.Reader[bool]
+	closeRowEl    ui.Element
+	inputEl       *ui.TextInputElement
 }
 
 func newTabSearchHost() tabSearchHost {
@@ -128,6 +130,7 @@ func newTabSearchHost() tabSearchHost {
 
 func (h *tabSearchHost) dispose() {
 	h.core.Reset()
+	h.closeRowEl = ui.Element{}
 	h.inputEl = nil
 }
 
@@ -136,11 +139,12 @@ func (h *tabSearchHost) syncCoreOpenQuery() {
 	h.core.Query = h.querySig.Peek()
 }
 
-func (h *tabSearchHost) open(st *tabsState) {
-	if st == nil || !st.alive || st.searchOpts == nil || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() {
-		return
+func (h *tabSearchHost) open(st *tabsState) bool {
+	if st == nil || !st.alive || st.searchOpts == nil || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() || h.triggerInView == nil || !h.triggerInView.Peek() {
+		return false
 	}
 	h.core.OpenPopover()
+	h.closeRowEl = ui.Element{}
 	if h.querySig.Peek() != "" {
 		h.querySig.Set("")
 	}
@@ -150,6 +154,7 @@ func (h *tabSearchHost) open(st *tabsState) {
 	if h.inputEl != nil && h.inputEl.Valid() {
 		h.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
 	}
+	return true
 }
 
 func (h *tabSearchHost) close(st *tabsState, focusTrigger bool) {
@@ -160,6 +165,7 @@ func (h *tabSearchHost) close(st *tabsState, focusTrigger bool) {
 	if h.openSig.Peek() {
 		h.openSig.Set(false)
 	}
+	h.closeRowEl = ui.Element{}
 	h.inputEl = nil
 	if focusTrigger && st != nil && st.alive && !st.isDisabledPeek() && !st.c.WindowHidden().Peek() {
 		if trig := h.triggerSig.Peek(); trig.Valid() {
@@ -184,6 +190,7 @@ func (h *tabSearchHost) reset() {
 	if h.openSig.Peek() {
 		h.openSig.Set(false)
 	}
+	h.closeRowEl = ui.Element{}
 	h.inputEl = nil
 }
 
@@ -205,12 +212,11 @@ func (h *tabSearchHost) selectOpen(st *tabsState, id string, focusVisible bool) 
 
 func (h *tabSearchHost) activateOpen(st *tabsState, id string, focusVisible bool) {
 	st.stripState.MarkRevealForID(id, true)
-	h.core.RecordFocusSelected(id)
 	h.close(st, false)
-	st.activateUserSelection(id, true, focusVisible)
+	st.selectTab(id, true, focusVisible, false)
 }
 
-func (h *tabSearchHost) closeOpen(st *tabsState, id string, refocus bool) {
+func (h *tabSearchHost) closeOpen(st *tabsState, id string, refocus bool, originRow ui.Element) {
 	if st == nil || !st.alive {
 		return
 	}
@@ -224,6 +230,11 @@ func (h *tabSearchHost) closeOpen(st *tabsState, id string, refocus bool) {
 		return
 	}
 	h.core.RecordCloseAttempt(id, refocus)
+	if refocus {
+		h.closeRowEl = originRow
+	} else {
+		h.closeRowEl = ui.Element{}
+	}
 	st.onClose(id)
 	ui.Flush()
 	h.reconcileCloseFocus(st)
@@ -235,7 +246,10 @@ func (h *tabSearchHost) reconcileCloseFocus(st *tabsState) {
 	}
 	items := st.liveItemsPeek()
 	if tabscore.ReconcileSearchCloseFocus(&h.core, tabItemList(items)) {
-		if h.inputEl != nil && h.inputEl.Valid() {
+		originRow := h.closeRowEl
+		h.closeRowEl = ui.Element{}
+		origin := originRow.Valid() && ui.Untrack(originRow.FocusWithin)
+		if h.inputEl != nil && h.inputEl.Valid() && st.canRecoverFocus(origin) {
 			h.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	}
@@ -304,7 +318,7 @@ func renderTabSearchTrigger(st *tabsState) {
 			IconOnly: true,
 			Selected: st.search.openSig.Get,
 		},
-	}).HasPopup(ui.PopupDialog).Expanded(st.search.openSig)
+	}).HasPopup(ui.PopupDialog)
 
 	if st.compact {
 		btn.Style(s.NoShrink(true), s.Margin(0))
@@ -329,10 +343,12 @@ func renderTabSearchTrigger(st *tabsState) {
 	})
 
 	st.searchTriggerEl = btn
+	st.search.triggerInView = btn.InView(ui.InViewOptions{})
 	st.search.triggerSig.Set(btn)
 	ui.OnCleanup(func() {
 		if st.searchTriggerEl == btn {
 			st.searchTriggerEl = ui.Element{}
+			st.search.triggerInView = nil
 		}
 		if st.search.triggerSig.Peek() == btn {
 			st.search.triggerSig.Set(ui.Element{})
@@ -370,6 +386,8 @@ func mountTabSearchPopover(st *tabsState) {
 		return resolveSearchPlaceholder(st.c, st.searchOpts)
 	}
 
+	var preedit *overlay.PreeditTracker
+
 	paintutil.InertOwner().Disabled(func() bool {
 		return st.isDisabled() || st.c.WindowHidden().Get()
 	}).Children(func() {
@@ -382,6 +400,36 @@ func mountTabSearchPopover(st *tabsState) {
 			Role:         ui.RoleDialog,
 			Label:        labelFn,
 			AnchorReader: st.search.triggerSig,
+			Configure: func(panel ui.Element) {
+				panel.TabStop(false).FocusRing(false)
+				panel.OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEscape && k.Mods == 0 {
+						if (preedit != nil && preedit.Marked()) || (st.search.inputEl != nil && st.search.inputEl.Valid() && ui.Untrack(st.search.inputEl.Composing)) {
+							return true
+						}
+						st.search.syncCoreOpenQuery()
+						if st.search.core.HandleEscape() {
+							st.search.querySig.Set("")
+							if st.search.inputEl != nil && st.search.inputEl.Valid() {
+								st.search.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
+							}
+							return true
+						}
+						st.search.close(st, true)
+						return true
+					}
+					if k.Key == ui.KeyA && (k.Mods == ui.Ctrl|ui.Shift || k.Mods == ui.Super|ui.Shift) {
+						if st.c.FocusTakesText() {
+							return false
+						}
+						if st.searchOpts != nil && st.searchOpts.EnableShortcut {
+							st.search.close(st, true)
+							return true
+						}
+					}
+					return false
+				})
+			},
 			OnDismiss: func() {
 				// Outside click / window dismiss closes the popover and clears
 				// transient search state without stealing focus from an outside target.
@@ -398,21 +446,27 @@ func mountTabSearchPopover(st *tabsState) {
 				st.search.core.Query = q
 				st.search.openView = snap.list
 				st.search.recentView = recent
-				openIdx, openHasIcon := tabscore.FilterOpenTabs(&st.search.core, &st.search.openView)
+				openIdx, _ := tabscore.FilterOpenTabs(&st.search.core, &st.search.openView)
 				recentIdx, recentHasIcon := tabscore.FilterRecentEntries(&st.search.core, &st.search.recentView)
 
 				var (
-					openRows []Item
-					openByID map[string]int
+					openRows    []Item
+					openByID    map[string]int
+					openHasIcon bool
 				)
 				if len(openIdx) > 0 {
-					openRows = make([]Item, len(openIdx))
+					openRows = make([]Item, 0, len(openIdx))
 					openByID = make(map[string]int, len(openIdx))
-					for i, idx := range openIdx {
-						openRows[i] = snap.list[idx]
-						openRows[i].Content = nil
-						if _, exists := openByID[openRows[i].ID]; !exists {
-							openByID[openRows[i].ID] = i
+					for _, idx := range openIdx {
+						it := snap.list[idx]
+						if it.ID == "" || snap.byID[it.ID] != idx {
+							continue
+						}
+						it.Content = nil
+						openByID[it.ID] = len(openRows)
+						openRows = append(openRows, it)
+						if it.Icon != nil {
+							openHasIcon = true
 						}
 					}
 				}
@@ -458,36 +512,7 @@ func mountTabSearchPopover(st *tabsState) {
 				})
 			}
 
-			var preedit *overlay.PreeditTracker
-
 			body := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight))
-			body.OnKey(func(k ui.KeyEvent) bool {
-				if k.Key == ui.KeyEscape && k.Mods == 0 {
-					if (preedit != nil && preedit.Marked()) || (st.search.inputEl != nil && st.search.inputEl.Valid() && ui.Untrack(st.search.inputEl.Composing)) {
-						return true
-					}
-					st.search.syncCoreOpenQuery()
-					if st.search.core.HandleEscape() {
-						st.search.querySig.Set("")
-						if st.search.inputEl != nil && st.search.inputEl.Valid() {
-							st.search.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
-						}
-						return true
-					}
-					st.search.close(st, true)
-					return true
-				}
-				if k.Key == ui.KeyA && (k.Mods == ui.Ctrl|ui.Shift || k.Mods == ui.Super|ui.Shift) {
-					if st.c.FocusTakesText() {
-						return false
-					}
-					if st.searchOpts != nil && st.searchOpts.EnableShortcut {
-						st.search.close(st, true)
-						return true
-					}
-				}
-				return false
-			})
 
 			body.Children(func() {
 				// Header row: search input + optional shortcut hint badge.
@@ -506,6 +531,7 @@ func mountTabSearchPopover(st *tabsState) {
 							ui.OnCleanup(func() {
 								if st.search.inputEl == ed {
 									st.search.inputEl = nil
+									preedit = nil
 								}
 							})
 							preedit = overlay.TrackPreedit(ed, hub)
@@ -753,6 +779,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 		if st.alive {
 			if _, present := st.peekSnapshot().byID[id]; present {
 				st.search.core.RecordCloseAttempt("", false)
+				st.search.closeRowEl = ui.Element{}
 			}
 		}
 	})
@@ -831,7 +858,8 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 		})
 
 		st.bindButtonClick(rowBtn, func() bool { return isDisMemo.Peek() }, func() {
-			st.search.selectOpen(st, id, false)
+			focusVis := rowBtn.Valid() && ui.Untrack(rowBtn.FocusVisible)
+			st.search.selectOpen(st, id, focusVis)
 		})
 
 		ui.Show(func() bool {
@@ -847,7 +875,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 			st.bindButtonClick(closeBtn, func() bool { return isDisMemo.Peek() }, func() {
 				refocus := (closeBtn.Valid() && ui.Untrack(closeBtn.Focused)) ||
 					(rowBtn.Valid() && ui.Untrack(rowBtn.Focused))
-				st.search.closeOpen(st, id, refocus)
+				st.search.closeOpen(st, id, refocus, row)
 			})
 		})
 	})

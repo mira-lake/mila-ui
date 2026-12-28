@@ -71,7 +71,7 @@ func FuzzOverflowAndCompression(f *testing.F) {
 			}
 		}
 
-		capW := ov.CappedScrollMaxTabWidth(o, defaultTestMetrics, count, hasAdd)
+		capW := ov.CappedScrollMaxTabWidth(o, defaultTestMetrics, count, hasAdd, hasTrail)
 		if !kernelbase.IsFinite32(capW) {
 			t.Fatalf("non-finite CappedScrollMaxTabWidth: %v", capW)
 		}
@@ -106,7 +106,7 @@ func FuzzOverflowAndCompression(f *testing.F) {
 		if !kernelbase.IsFinite32(sy) || !kernelbase.IsFinite32(sh) || sh < 0 {
 			t.Fatalf("invalid OverflowSeamGeometry: y=%v h=%v", sy, sh)
 		}
-		_ = ov.NeedsNavigation(o, defaultTestMetrics, hasAdd)
+		_ = ov.NeedsNavigation(o, defaultTestMetrics, hasAdd, hasTrail)
 		_, _ = DeckOverflowRadii(maxTabW, compact, hasLead, hasAdd, hasTrail, rtl)
 	})
 }

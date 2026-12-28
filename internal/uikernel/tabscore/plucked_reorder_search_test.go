@@ -591,10 +591,6 @@ func TestSearchUnicodeMatchingLiveValidationAndBoundedScratch(t *testing.T) {
 	if !ReconcileSearchCloseFocus(&s, items) {
 		t.Fatal("expected refocus input when closed tab disappeared")
 	}
-	s.RecordFocusSelected("b")
-	if got := s.TakeFocusSelectedID(); got != "b" || s.TakeFocusSelectedID() != "" {
-		t.Fatalf("TakeFocusSelectedID = %q", got)
-	}
 	s.Query = "stale"
 	s.ClosePopover()
 	if s.Open || s.Query != "" {
@@ -931,8 +927,6 @@ func TestReorderAndSearchEdgeCases(t *testing.T) {
 	nilS.ConsumeJustOpened()
 	nilS.ToggleRecentExpanded()
 	nilS.RecordCloseAttempt("a", true)
-	nilS.RecordFocusSelected("a")
-	_ = nilS.TakeFocusSelectedID()
 	nilS.PrepareRecentKeys(10)
 	nilS.FinishRecentKeys()
 	if ReconcileSearchCloseFocus(nilS, items) {
