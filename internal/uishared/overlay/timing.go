@@ -577,10 +577,15 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 	}
 	hostProbe := ensureAnchorProbe(c, host)
 	hostPaintDis := watchDisabled(hostProbe)
-	// A concealed slot skips paint. Observe its disabled state through
-	// layout and also check it synchronously when hover or focus changes.
+	// A concealed slot skips paint. Subscribe to layout size changes so
+	// standalone disable toggles wake this gate, while reading the live
+	// synchronous state so a previous frame's stale width never lags behind
+	// an immediate re-enable.
 	actionState, disabledNow := mount.ObserveHostDisabled(actions)
-	actionsDisabled := func() bool { return actionState.Get() || disabledNow() }
+	actionsDisabled := func() bool {
+		_ = actionState.Get()
+		return disabledNow()
+	}
 
 	var hoveredReader ui.Reader[bool]
 	if !readers.IsNil(opts.HoveredReader) {

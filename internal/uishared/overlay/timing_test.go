@@ -1,6 +1,7 @@
 package overlay
 
 import (
+	"bytes"
 	"runtime"
 	"testing"
 	"time"
@@ -1103,6 +1104,137 @@ func TestConcealedDisabledActions(t *testing.T) {
 	if !visible.Peek() {
 		t.Error("enabled slot remained concealed")
 	}
+}
+
+func TestActionRevealReenableSnapsInOneFrameUnderReduceMotion(t *testing.T) {
+	cases := []struct {
+		name         string
+		useReader    bool
+		ignoreHidden bool
+	}{
+		{name: "with_disabled_reader_ignore_hidden", useReader: true, ignoreHidden: true},
+		{name: "with_disabled_reader_shield", useReader: true, ignoreHidden: false},
+		{name: "hover_enter_same_turn", useReader: false, ignoreHidden: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ui.TakeTurn(t)
+			hover := ui.NewSignal(false)
+			disabled := ui.NewSignal(true)
+			var visible ui.Reader[bool]
+			tt := ui.NewTester(func() {
+				host := ui.Row().Style(s.Size(180, 40), s.Align(s.Center))
+				host.Children(func() {
+					actions := ui.Row().Style(s.NoShrink(true)).Disabled(disabled)
+					actions.Children(func() {
+						ui.Button("Copy").Style(s.Size(44, 24))
+					})
+					opts := ActionRevealOptions{
+						HoveredReader:         hover,
+						IgnoreInputWhenHidden: tc.ignoreHidden,
+						ReduceMotion:          true,
+					}
+					if tc.useReader {
+						opts.DisabledReader = disabled
+					}
+					visible = ApplyActionReveal(host, actions, opts)
+				})
+			}, 220, 80)
+			t.Cleanup(func() {
+				internaltest.AssertClean(t, tt)
+				tt.Close()
+			})
+
+			actionPixels := func() []byte {
+				t.Helper()
+				action, ok := tt.AccessByRole(ui.RoleButton, "Copy")
+				if !ok {
+					t.Fatal("missing Copy action")
+				}
+				b := action.Bounds
+				img := tt.Image()
+				var pix []byte
+				for y := int(b.Y); y < int(b.Y+b.H); y++ {
+					pix = append(pix, img.Pix[img.PixOffset(int(b.X), y):img.PixOffset(int(b.X+b.W), y)]...)
+				}
+				return pix
+			}
+
+			restPix := actionPixels()
+			if tc.useReader {
+				hover.Set(true)
+				tt.Frame()
+				if visible.Peek() || !bytes.Equal(restPix, actionPixels()) || tt.FrameRequested() || tt.Animating() {
+					t.Fatalf("disabled slot revealed on hover: visible=%v pending=%v animating=%v",
+						visible.Peek(), tt.FrameRequested(), tt.Animating())
+				}
+			}
+
+			disabled.Set(false)
+			if !tc.useReader {
+				hover.Set(true)
+			}
+			if !visible.Peek() {
+				t.Fatal("re-enabled slot stayed concealed before frame")
+			}
+			tt.Frame()
+
+			frame1Pix := actionPixels()
+			samePixels := bytes.Equal(restPix, frame1Pix)
+			if !visible.Peek() || samePixels || tt.FrameRequested() || tt.Animating() {
+				t.Fatalf("re-enabled slot did not settle in one frame: visible=%v samePixels=%v pending=%v animating=%v",
+					visible.Peek(), samePixels, tt.FrameRequested(), tt.Animating())
+			}
+			tt.Frame()
+			if !bytes.Equal(frame1Pix, actionPixels()) || tt.FrameRequested() || tt.Animating() {
+				t.Fatalf("second frame changed settled pixels: pending=%v animating=%v",
+					tt.FrameRequested(), tt.Animating())
+			}
+
+			if tc.useReader {
+				disabled.Set(true)
+				tt.Frame()
+				if visible.Peek() || !bytes.Equal(restPix, actionPixels()) || tt.FrameRequested() || tt.Animating() {
+					t.Fatalf("re-disabled slot did not snap concealed in one frame: visible=%v pending=%v animating=%v",
+						visible.Peek(), tt.FrameRequested(), tt.Animating())
+				}
+			}
+		})
+	}
+
+	t.Run("singular_ancestor_fallback", func(t *testing.T) {
+		ui.TakeTurn(t)
+		hover := ui.NewSignal(true)
+		disabled := ui.NewSignal(true)
+		var visible ui.Reader[bool]
+		tt := ui.NewTester(func() {
+			ui.Box().Style(s.Size(180, 40), s.Skew(45, 45)).Children(func() {
+				host := ui.Row().Style(s.Size(180, 40))
+				host.Children(func() {
+					actions := ui.Box().Style(s.Size(80, 40)).Disabled(disabled)
+					visible = ApplyActionReveal(host, actions, ActionRevealOptions{
+						HoveredReader: hover,
+						ReduceMotion:  true,
+					})
+				})
+			})
+		}, 220, 80)
+		t.Cleanup(func() {
+			internaltest.AssertClean(t, tt)
+			tt.Close()
+		})
+
+		tt.Frame()
+		if visible.Peek() {
+			t.Fatal("disabled slot revealed under singular ancestor")
+		}
+		disabled.Set(false)
+		tt.Frame()
+		tt.Frame()
+		if !visible.Peek() {
+			t.Fatal("enabled slot stayed concealed under singular ancestor")
+		}
+	})
 }
 
 func TestTipAllowsTouchScrollOnMenuTrigger(t *testing.T) {
