@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -451,7 +452,7 @@ func resolveEffectiveSyntax(st *State, app *resolvedBlockAppearance, language st
 			// Keep diff @@ hunk headers in calm cool metadata ink so red stays
 			// reserved for deleted lines and failure semantics.
 			if isWideColor(hunkInk) || isWideColor(cloned.ActiveLine) || isWideColor(cloned.Background) || isWideColor(cloned.Text) {
-				cloned.Tokens[editor.TokenKeyword].Color = codeReadable(hunkInk, theme.Composite(cloned.ActiveLine, cloned.Background), cloned.Text)
+				cloned.Tokens[editor.TokenKeyword].Color = themerecipe.CodeReadableInk(hunkInk, theme.Composite(cloned.ActiveLine, cloned.Background), cloned.Text)
 			} else {
 				cloned.Tokens[editor.TokenKeyword].Color = fromCoreRGBA(codeblockcore.DeriveDiffHunkInk(
 					toCoreRGBA(hunkInk), toCoreRGBA(cloned.ActiveLine), toCoreRGBA(cloned.Background), toCoreRGBA(cloned.Text),

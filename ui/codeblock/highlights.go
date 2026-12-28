@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -154,6 +155,51 @@ type highlightApplyResult struct {
 	pulseStrength float32
 }
 
+func (st *State) applyStaticGutterMarks(spansChanged bool, mark s.Color) {
+	wasMarks := len(st.view.GutterMarks) > 0
+	if !spansChanged && st.highlightColor == mark && wasMarks {
+		return
+	}
+	st.highlightColor = mark
+	st.view.LineBackgrounds = st.view.LineBackgrounds[:0]
+	st.view.GutterMarks = st.view.GutterMarks[:0]
+	for _, sp := range st.staticSpans {
+		for line := sp[0]; line <= sp[1]; line++ {
+			st.view.GutterMarks = append(st.view.GutterMarks, editor.GutterMark{Line: line, Color: mark})
+		}
+	}
+	st.staticBgCount = 0
+	st.highlightStaticRev++
+}
+
+func (st *State) applyStaticLineWash(spansChanged bool, wash s.Color, contrastSyntax *editor.Theme) {
+	if len(st.staticSpans) > 0 {
+		if isWideColor(wash) || isWideColor(contrastSyntax.Background) {
+			if st.highlightNativeWash != wash {
+				st.highlightNativeWash = wash
+				st.highlightNativeBackdrop = paintedCodeWashNative(contrastSyntax, wash, contrastSyntax.Background)
+			}
+			wash = st.highlightNativeBackdrop
+		} else {
+			wash = fromCoreRGBA(st.highlightCache.ResolveStaticWash(toCoreRGBA(wash)))
+		}
+	}
+	wasMarks := len(st.view.GutterMarks) > 0
+	if !spansChanged && st.highlightColor == wash && !wasMarks {
+		return
+	}
+	st.highlightColor = wash
+	st.view.LineBackgrounds = st.view.LineBackgrounds[:0]
+	if wasMarks {
+		st.view.GutterMarks = st.view.GutterMarks[:0]
+	}
+	for _, sp := range st.staticSpans {
+		st.view.LineBackgrounds = append(st.view.LineBackgrounds, editor.LineBackground{First: sp[0], Last: sp[1], Color: wash})
+	}
+	st.staticBgCount = len(st.view.LineBackgrounds)
+	st.highlightStaticRev++
+}
+
 func applyCodeHighlights(
 	now time.Time,
 	st *State,
@@ -182,14 +228,7 @@ func applyCodeHighlights(
 		st.highlightSpansValid = true
 	}
 
-	shade := tok.Accent.Blue.SurfacePressed
-	markLines := codeblockcore.UseGutterMarks(len(st.staticSpans) > 0, hasCustomTheme, codeblockcore.Style(style), codeblockcore.ColorMode(colorMode), tok.Traits.FlatRestingSurfaces)
-	if tok.Traits.FlatRestingSurfaces {
-		shade = tok.Selection.TextSurface
-		if markLines {
-			shade = tok.Focus.Ring
-		}
-	}
+	plan := themerecipe.CodeHighlight(&tok, len(st.staticSpans) > 0, hasCustomTheme, codeblockcore.Style(style), codeblockcore.ColorMode(colorMode))
 
 	step := codeblockcore.PulseStep{Line: -1}
 	if st.pulse.Active() {
@@ -213,33 +252,24 @@ func applyCodeHighlights(
 			st.highlightCache.SyncPalette(&coreSyntax)
 		}
 	}
-	if !markLines && len(st.staticSpans) > 0 {
-		if isWideColor(shade) || isWideColor(contrastSyntax.Background) {
-			if st.highlightNativeWash != shade {
-				st.highlightNativeWash = shade
-				st.highlightNativeBackdrop = paintedCodeWashNative(contrastSyntax, shade, contrastSyntax.Background)
-			}
-			shade = st.highlightNativeBackdrop
-		} else {
-			shade = fromCoreRGBA(st.highlightCache.ResolveStaticWash(toCoreRGBA(shade)))
-		}
-	}
 
-	pulseBase := tok.Accent.Blue.Mark
-	pulseWash := tok.Accent.Blue.SurfacePressed
-	switch {
-	case tok.Mode == theme.AppearanceLight:
-		pulseWash = tok.Selection.SurfacePressed
-	case tok.Traits.FlatRestingSurfaces:
-		pulseBase, pulseWash = tok.Focus.Ring, tok.Selection.TextSurface
+	prevStaticRev := st.highlightStaticRev
+	if plan.DrawGutterMarks {
+		st.applyStaticGutterMarks(spansChanged, plan.GutterMark)
+	} else {
+		st.applyStaticLineWash(spansChanged, plan.LineWash, contrastSyntax)
 	}
+	staticChanged := st.highlightStaticRev != prevStaticRev
+
+	pulseBase := plan.PulseBase
+	pulseWash := plan.PulseWash
 	var pulseColor s.Color
 	pulseLine := -1
 	if pulseStrength > 0 && step.Line >= 0 && step.Line < st.lines {
 		pulseLine = step.Line
 		base := contrastSyntax.Background
-		if !markLines && shade.A != 0 && codeblockcore.SpanListContains(st.staticSpans, pulseLine) {
-			base = shade
+		if st.staticBgCount > 0 && st.highlightColor.A != 0 && codeblockcore.SpanListContains(st.staticSpans, pulseLine) {
+			base = st.highlightColor
 		}
 		if isWideColor(pulseBase) || isWideColor(base) {
 			wash := theme.WithAlpha8(pulseBase, pulseWash.A)
@@ -255,28 +285,6 @@ func applyCodeHighlights(
 		} else {
 			pulseColor = fromCoreRGBA(st.highlightCache.ResolvePulseColor(toCoreRGBA(pulseBase), pulseWash.A, toCoreRGBA(base), pulseStrength))
 		}
-	}
-
-	staticChanged := spansChanged || st.highlightColor != shade || st.highlightMarks != markLines
-	if staticChanged {
-		st.highlightColor = shade
-		st.view.LineBackgrounds = st.view.LineBackgrounds[:0]
-		if markLines || st.highlightMarks {
-			st.view.GutterMarks = st.view.GutterMarks[:0]
-		}
-		st.highlightMarks = markLines
-		if markLines {
-			for _, sp := range st.staticSpans {
-				for line := sp[0]; line <= sp[1]; line++ {
-					st.view.GutterMarks = append(st.view.GutterMarks, editor.GutterMark{Line: line, Color: shade})
-				}
-			}
-		} else {
-			for _, sp := range st.staticSpans {
-				st.view.LineBackgrounds = append(st.view.LineBackgrounds, editor.LineBackground{First: sp[0], Last: sp[1], Color: shade})
-			}
-		}
-		st.staticBgCount = len(st.view.LineBackgrounds)
 	}
 
 	pulseChanged := staticChanged || st.highlightPulseLine != pulseLine || st.highlightPulseColor != pulseColor

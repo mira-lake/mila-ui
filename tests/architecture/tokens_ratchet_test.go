@@ -46,10 +46,7 @@ type tokenDebt struct {
 // (got < limit or removed package) fail TestSemanticTokenRatchet so paid-down
 // debt can never be silently re-spent.
 // Narrow, verified static-opacity budgets that cannot be replaced by semantic tokens.
-var legacyTokenDebt = map[string]tokenDebt{
-	"codeblock":  {staticAlpha: 2}, // syntax_resolve.go: standalone IDE syntax-palette selection and scrollbar alpha constants
-	"diffviewer": {staticAlpha: 1}, // gutter.go: translucent DrawOver intraline word overlay on OLED where tone.SurfacePressed is opaque
-}
+var legacyTokenDebt = map[string]tokenDebt{}
 
 // exemptPaletteDataFiles lists the narrow file-scoped data exemptions outside
 // ui/theme and ui/icons/brands, keyed by slash-separated path relative to ui/.

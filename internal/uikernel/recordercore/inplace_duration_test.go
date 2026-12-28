@@ -143,19 +143,19 @@ func TestInPlacePulseTransitionEqualizerAndMicRect(t *testing.T) {
 	bounds := Rect{X: 10, Y: 10, W: 36, H: 36}
 
 	// Degenerate / nonfinite bounds hide pulse ring.
-	if pf := SampleInPlacePulse(Rect{X: float32(math.NaN()), W: 36, H: 36}, t0, t0, 1500*time.Millisecond, InPlaceSignal{}, false, false); pf.Visible {
+	if pf := SampleInPlacePulse(Rect{X: float32(math.NaN()), W: 36, H: 36}, t0, t0, 1500*time.Millisecond, InPlaceSignal{}, false, 0.04, 0.22); pf.Visible {
 		t.Fatalf("NaN pulse visible: %+v", pf)
 	}
-	if pf := SampleInPlacePulse(Rect{W: 2, H: 2}, t0, t0, 1500*time.Millisecond, InPlaceSignal{}, false, false); pf.Visible {
+	if pf := SampleInPlacePulse(Rect{W: 2, H: 2}, t0, t0, 1500*time.Millisecond, InPlaceSignal{}, false, 0.04, 0.22); pf.Visible {
 		t.Fatalf("2x2 pulse visible: %+v", pf)
 	}
 
-	// Animated vs paused vs strokeElevation + supplied energy.
-	pf := SampleInPlacePulse(bounds, t0.Add(750*time.Millisecond), t0, 1500*time.Millisecond, InPlaceSignal{Energy: 1, Supplied: true}, false, true)
+	// Animated vs paused vs elevated alpha envelope + supplied energy.
+	pf := SampleInPlacePulse(bounds, t0.Add(750*time.Millisecond), t0, 1500*time.Millisecond, InPlaceSignal{Energy: 1, Supplied: true}, false, 0.08, 0.32)
 	if !pf.Visible || !pf.NeedsFrame || math.Abs(float64(pf.Alpha-0.32)) > 1e-4 {
-		t.Fatalf("peak pulse with strokeElevation = %+v, want alpha ~0.32", pf)
+		t.Fatalf("peak pulse with elevated envelope = %+v, want alpha ~0.32", pf)
 	}
-	pfPaused := SampleInPlacePulse(bounds, t0.Add(750*time.Millisecond), t0, 1500*time.Millisecond, InPlaceSignal{}, true, false)
+	pfPaused := SampleInPlacePulse(bounds, t0.Add(750*time.Millisecond), t0, 1500*time.Millisecond, InPlaceSignal{}, true, 0.04, 0.22)
 	if !pfPaused.Visible || pfPaused.NeedsFrame || math.Abs(float64(pfPaused.Alpha-0.13)) > 1e-4 {
 		t.Fatalf("paused pulse = %+v, want alpha ~0.13, NeedsFrame=false", pfPaused)
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -203,7 +204,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 				} else {
 					start.clear()
 				}
-				gridColor, canvasColor, selectionColor := t.Chart.Grid, t.Surface.Canvas, t.Text.Primary
+				gridColor, selectionColor := t.Chart.Grid, t.Text.Primary
 				layout = s.layoutRevision()
 				paths := animation.sectorPaths(q, r, innerRatio)
 				if curHasStatus {
@@ -215,13 +216,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 					color := paintutil.Color(p.Theme(), seriesColorAt(&s.core.Legend, s.itemColors, t, g.Indices[i]))
 					isActive := highlight != "" && highlight == g.IDs[i]
 					isSelected := selected == g.IDs[i]
-					if highlight != "" && !isActive {
-						if isSelected {
-							color = color.Mix(canvasColor, .15)
-						} else {
-							color = color.Mix(canvasColor, .52)
-						}
-					}
+					color = themerecipe.ChartPieSectorFill(t, color, highlight != "" && !isActive, isSelected)
 					if animation.core.Enter && q < 1 {
 						color = color.Alpha(float32(.5 + .5*q))
 					}

@@ -578,3 +578,49 @@ func TestCodeBlockTrailingNewlineHidesPhantomNumberWhenHighlightedPulsedOrMarked
 		}
 	})
 }
+
+func TestBlackCodeBlockZeroFocusRingStillUsesGutterMarks(t *testing.T) {
+	custom := *theme.Resolve(theme.AppearanceBlack, false)
+	nativeCopy := *custom.Native
+	nativeCopy.Focus = s.Color{}
+	custom.Native = &nativeCopy
+	custom.Focus.Ring = s.Color{}
+	tokSig := ui.NewSignal(&custom)
+
+	var st codeblock.State
+	st.SetHighlights([]codeblock.CodeLineRange{{First: 1, Last: 2}})
+	const source = "line one\nline two\nline three\n"
+	tt := testkit.New(t, func() {
+		theme.WithTokens(tokSig, func() {
+			codeblock.CodeBlock(&st, source, codeblock.Options{
+				HideHeader: true,
+				Height:     120,
+			})
+		})
+	}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceBlack))
+
+	e := st.Editor()
+	if len(e.LineBackgrounds) != 0 || len(e.GutterMarks) != 2 {
+		t.Fatalf("zero Focus.Ring on flat resting surface switched away from gutter marks: row fills=%v marks=%v", e.LineBackgrounds, e.GutterMarks)
+	}
+	for i, mark := range e.GutterMarks {
+		if mark.Line != i || mark.Color != (s.Color{}) {
+			t.Errorf("mark %d = %+v, want line %d zero color", i, mark, i)
+		}
+	}
+
+	// Switching to a light token set must clear the zero-color gutter marks
+	// and restore full-line washes.
+	tokSig.Set(theme.Resolve(theme.AppearanceLight, false))
+	tt.Frame()
+	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 1 {
+		t.Fatalf("after switching to light: row fills=%v marks=%v", e.LineBackgrounds, e.GutterMarks)
+	}
+
+	// Switching back must re-enter gutter-mark mode even with zero Focus.Ring.
+	tokSig.Set(&custom)
+	tt.Frame()
+	if len(e.LineBackgrounds) != 0 || len(e.GutterMarks) != 2 {
+		t.Fatalf("after switching back to zero Focus.Ring: row fills=%v marks=%v", e.LineBackgrounds, e.GutterMarks)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -431,9 +432,8 @@ func mountCapacityBar(
 						return
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					col := metertrack.Ink(p, tok, peekInk(), tok.Accent.Blue.Mark)
 					rad := metercore.TrackRadius(r.H, tok.Radius.Control)
-					p.Fill(r, col.Mix(tok.Text.Primary, .12), rad)
+					p.Fill(r, themerecipe.CapacityGlossFill(tok, p.Theme(), peekInk()), rad)
 				})
 			})
 

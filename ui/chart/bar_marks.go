@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -376,19 +377,16 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 			}
 		}
 		color := t.Chart.Grid
+		dimSeries := false
 		if !v.zero {
 			ser := seriesList[v.series]
 			color = m.seriesInk[v.series]
 			if hasNegColor && ser.Values[v.index] < 0 {
 				color = negInk
 			}
-			if highlight != "" && highlight != ser.ID {
-				color = color.Mix(t.Surface.Canvas, .78)
-			}
+			dimSeries = highlight != "" && highlight != ser.ID
 		}
-		if selected >= 0 && selected != v.index {
-			color = color.Mix(t.Surface.Canvas, .24)
-		}
+		color = themerecipe.ChartBarFill(t, color, dimSeries, selected >= 0 && selected != v.index)
 		if v.zero {
 			p.Fill(box, color, theme.RadiusPill)
 			continue

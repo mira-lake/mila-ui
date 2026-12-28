@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -478,15 +479,7 @@ func mountReaderState(d readerStateDeps) {
 				s.MinWidth(0),
 				s.Gap(14),
 				theme.Style(func(tok *theme.Tokens) s.Attr {
-					if !tok.Traits.StrokeElevation {
-						return s.Attr{}
-					}
-					return s.Of(
-						s.Padding(14),
-						s.Radius(tok.Radius.Card),
-						s.BorderWidth(theme.BorderWidthBase),
-						s.BorderColor(tok.Border.Hairline),
-					)
+					return themerecipe.ReaderScopeFrame(tok)
 				}),
 			)
 		if d.label != nil {

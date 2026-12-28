@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -30,12 +31,10 @@ const (
 const defaultMaxSegments = 8
 
 const (
-	segmentDuration    = theme.DurationNormal
-	arcDuration        = 200 * time.Millisecond
-	breathPeriod       = 1500 * time.Millisecond
-	activeLevel        = .42
-	customActivePeak   = .76
-	customActiveTrough = .52
+	segmentDuration = theme.DurationNormal
+	arcDuration     = 200 * time.Millisecond
+	breathPeriod    = 1500 * time.Millisecond
+	activeLevel     = .42
 )
 
 var centerAnimation = ui.Animation{Duration: arcDuration}
@@ -685,16 +684,8 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 
 		// Reserve the strongest shade for completed steps. The current step
 		// pulses between the two intermediate shades above the track.
-		track, complete, active, activeDim := tok.Progress.Track, tok.Progress.Active, tok.Progress.ActiveDim, tok.Progress.Complete
-		customColor := v.st.color
-		if customColor.IsSet() && nt != nil {
-			customColor = nt.Resolve(customColor)
-		}
-		if customColor.A != 0 {
-			complete = customColor
-			active = track.Mix(complete, customActivePeak)
-			activeDim = track.Mix(complete, customActiveTrough)
-		}
+		ringColors := themerecipe.ProgressRingColors(tok, nt, v.st.color)
+		track, complete, active, activeDim := ringColors.Track, ringColors.Complete, ringColors.Active, ringColors.ActiveDim
 
 		activeVisible := true
 		if v.st.gap == 0 && v.st.total > 1 {

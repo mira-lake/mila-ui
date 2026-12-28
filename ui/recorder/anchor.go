@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -333,15 +334,12 @@ func recorderAnchor(d anchorDeps) ui.Element {
 }
 
 func recorderAnchorColors(tok *theme.Tokens, native *ui.Theme, activation float32, hovered, pressed bool) (face, edge s.Color) {
-	inverse := paintutil.Color(native, tok.Surface.Inverse)
-	onInverse := paintutil.Color(native, tok.Text.OnInverse)
+	inverse := themerecipe.InverseActionSurface(tok, native, hovered, pressed)
 	switch {
 	case pressed:
 		face = paintutil.Color(native, tok.Action.GhostPressed)
-		inverse = inverse.Mix(onInverse, .18)
 	case hovered:
 		face = paintutil.Color(native, tok.Action.GhostHover)
-		inverse = inverse.Mix(onInverse, .08)
 	}
 	if face.A == 0 {
 		face = paintutil.TransparentOf(inverse)
