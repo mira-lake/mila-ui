@@ -24,6 +24,31 @@ func (rt *treeRuntime) mountOutlineHost() {
 		rt.scrollTick.Set(rt.scrollTick.Peek() + 1)
 		return false
 	})
+	// Observe pointer gestures on the private outlineHost (leaving the returned
+	// root element's ObserveInput slot free for callers) before mounting rows so
+	// pointerDownSeq and secondary-button steal state update ahead of row/arrow
+	// observers.
+	mount.ObserveInput(host, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			rt.pointerDownSeq++
+			rt.lastDownButton = ev.Button
+			if ev.Button == 0 {
+				rt.stolenArrowUp = false
+			}
+		case ui.InputPointerUp:
+			if ev.Button == 0 && (ev.Canceled || rt.lastDownButton != 0) {
+				rt.stolenArrowUp = true
+				rt.stolenArrowGen++
+				gen := rt.stolenArrowGen
+				rt.c.Post(func() {
+					if rt.stolenArrowGen == gen {
+						rt.stolenArrowUp = false
+					}
+				})
+			}
+		}
+	})
 	rt.outlineHost = host
 
 	host.Children(func() {

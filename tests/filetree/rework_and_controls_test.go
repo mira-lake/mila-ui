@@ -1243,6 +1243,56 @@ func TestAsyncReadOnlyAndExternalDragFirstResolve(t *testing.T) {
 			t.Fatalf("external drag after AllowExternalDrag async resolve(true) emitted %d drops, want 1", target.drops)
 		}
 	})
+
+	t.Run("readonly-signal-updates-editor-while-allow-external-drag-pending", func(t *testing.T) {
+		st := outlineTestTree()
+		if !st.Edit(st.Item(st.Nodes[0]), filetree.FileTreeRename) {
+			t.Fatal("expected pre-mount Edit to prepare draft")
+		}
+		readOnly := ui.NewSignal(false)
+		var extSrc *ui.AsyncSource[bool]
+		actions := 0
+		h := testkit.New(t, func() {
+			ext, src := ui.NewAsyncSource[bool]()
+			extSrc = src
+			filetree.FileTree(&st, filetree.Options{
+				Label:             prop.Str("Files"),
+				Height:            240,
+				ReadOnly:          readOnly.Get,
+				AllowExternalDrag: ext.Get,
+				OnAction:          func(filetree.FileTreeActionRequest) { actions++ },
+			})
+		}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		if !h.HasText("Name") {
+			t.Fatal("expected Name editor before ReadOnly turns true")
+		}
+
+		// Flip ReadOnly to true while AllowExternalDrag is still pending.
+		readOnly.Set(true)
+		h.SettleFrames(2)
+
+		if h.HasText("Name") {
+			t.Fatal("pending AllowExternalDrag blocked ReadOnly=true from discarding active draft")
+		}
+		newFileBtn, ok := h.AccessByRole(ui.RoleButton, "New file")
+		if !ok || !newFileBtn.Disabled {
+			t.Fatalf("expected New file button disabled while AllowExternalDrag pending: ok=%t disabled=%t", ok, newFileBtn.Disabled)
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if actions != 0 {
+			t.Fatalf("expected 0 OnAction calls after ReadOnly=true, got %d", actions)
+		}
+
+		extSrc.Resolve(true)
+		h.SettleFrames(2)
+		if h.HasText("Name") || actions != 0 {
+			t.Fatalf("unexpected draft or action after AllowExternalDrag resolved: hasName=%t actions=%d", h.HasText("Name"), actions)
+		}
+	})
 }
 
 func TestHeaderIconGapFollowsRTL(t *testing.T) {

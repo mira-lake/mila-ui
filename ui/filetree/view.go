@@ -427,27 +427,6 @@ func FileTree(st *State, o Options) ui.Element {
 	}
 	root.Style(rootAttrs...)
 
-	mount.ObserveInput(root, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			rt.pointerDownSeq++
-			rt.lastDownButton = ev.Button
-			if ev.Button == 0 {
-				rt.stolenArrowUp = false
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 && (ev.Canceled || rt.lastDownButton != 0) {
-				rt.stolenArrowUp = true
-				rt.stolenArrowGen++
-				gen := rt.stolenArrowGen
-				rt.c.Post(func() {
-					if rt.stolenArrowGen == gen {
-						rt.stolenArrowUp = false
-					}
-				})
-			}
-		}
-	})
 	root.OnPressInside(func() { rt.cancelIssuedDrag() }).
 		OnPressOutside(func() { rt.cancelIssuedDrag() })
 
@@ -797,16 +776,39 @@ func FileTree(st *State, o Options) ui.Element {
 		st.bumpRev()
 	}, nil)
 
-	// Seed against the initial mount snapshot so a pending async ReadOnly or
-	// AllowExternalDrag getter still runs applySync on its first real value
-	// (or any State change queued while pending) without duplicating sync mounts.
+	// Isolate async-capable option getters into independent watchers writing
+	// local signals so a pending AllowExternalDrag or ReadOnly reader never
+	// stalls updates from the other getter or State mutations, while seeding
+	// against the initial mount snapshot avoids duplicating sync mounts.
+	readOnlySig := ui.NewSignal(initReadOnly).OwnedWrite()
+	if o.ReadOnly != nil {
+		readers.WatchBool(func() bool {
+			_ = rt.modelIDSig.Get()
+			return o.ReadOnly()
+		}, func(cur, _ bool) {
+			if rt.alive {
+				readOnlySig.Set(cur)
+			}
+		})
+	}
+	allowExtSig := ui.NewSignal(initAllowExt).OwnedWrite()
+	if o.AllowExternalDrag != nil {
+		readers.WatchBool(func() bool {
+			_ = rt.modelIDSig.Get()
+			return o.AllowExternalDrag()
+		}, func(cur, _ bool) {
+			if rt.alive {
+				allowExtSig.Set(cur)
+			}
+		})
+	}
 	prevSync := packTreeSync(st.ensureRev().Peek(), initReadOnly, initAllowExt, initReduced, initWinHidden, initEffDisabled)
 	var nextSync uint64
 	readers.Watch(func() bool {
 		nextSync = packTreeSync(
 			st.ensureRev().Get(),
-			prop.ReadBool(o.ReadOnly),
-			prop.ReadBool(o.AllowExternalDrag),
+			readOnlySig.Get(),
+			allowExtSig.Get(),
 			rt.reduced.Get(),
 			rt.winHidden.Get(),
 			rt.effDisabled.Get(),
