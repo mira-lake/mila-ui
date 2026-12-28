@@ -5,6 +5,7 @@ import argparse
 from collections import defaultdict
 import glob
 import hashlib
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -335,6 +336,41 @@ def collect_manifest_owned_assets(root, rel_paths):
     return owned
 
 
+_MD_FENCE_RE = re.compile(
+    r"^[ ]{0,3}(?:(`{3,})[^`\n]*\n.*?(?:^[ ]{0,3}\1`*[ \t]*$|\Z)"
+    r"|(~{3,})[^\n]*\n.*?(?:^[ ]{0,3}\2~*[ \t]*$|\Z))",
+    re.M | re.S,
+)
+_MD_INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)*?\1", re.S)
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+_MD_INLINE_LINK_RE = re.compile(r"!?\[[^\[\]\n]*\]\(([^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?\)")
+
+
+class _ImageTagParser(HTMLParser):
+    CDATA_CONTENT_ELEMENTS = ()
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.sources = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() not in ("img", "source"):
+            return
+        for name, value in attrs:
+            if not value:
+                continue
+            key = name.lower()
+            if key == "src":
+                self.sources.add(value.strip())
+            elif key == "srcset":
+                for part in value.split(","):
+                    token = part.strip().split()[0] if part.strip() else ""
+                    if token:
+                        self.sources.add(token)
+
+    handle_startendtag = handle_starttag
+
+
 def collect_readme_referenced_assets(root, rel_paths):
     """Collect .github/assets/ files explicitly referenced by README.md."""
     owned = set()
@@ -344,13 +380,14 @@ def collect_readme_referenced_assets(root, rel_paths):
         text = (root / "README.md").read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return owned
-    candidates = set()
-    for match in re.finditer(r'(?:src|srcset)=["\']([^"\']+)["\']', text):
-        for part in match.group(1).split(","):
-            token = part.strip().split()[0] if part.strip() else ""
-            if token:
-                candidates.add(token)
-    for match in re.finditer(r'\]\(([^)\s]+)', text):
+    cleaned = _MD_FENCE_RE.sub("", text)
+    cleaned = _MD_INLINE_CODE_RE.sub("", cleaned)
+    cleaned = _HTML_COMMENT_RE.sub("", cleaned)
+    parser = _ImageTagParser()
+    parser.feed(cleaned)
+    parser.close()
+    candidates = set(parser.sources)
+    for match in _MD_INLINE_LINK_RE.finditer(cleaned):
         candidates.add(match.group(1))
     root_resolved = root.resolve()
     for raw in candidates:

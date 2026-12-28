@@ -155,6 +155,72 @@ class CheckHygieneTest(unittest.TestCase):
                 ("orphaned_large_asset", "assets/unused.png"),
             ])
 
+    def test_readme_asset_allowlist_ignores_comments_code_and_plain_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            big = b"\x05" * (70 * 1024)
+            self.write_files(root, {
+                "README.md": (
+                    '<!-- <img src=".github/assets/in-comment-img.webp"> -->\n'
+                    '<!-- <source srcset=".github/assets/in-comment-source.webp"> -->\n'
+                    "<!-- ![Comment](.github/assets/in-comment-md.webp) -->\n"
+                    "```html\n"
+                    '<img src=".github/assets/in-fenced-bt.webp">\n'
+                    "```\n"
+                    "~~~markdown\n"
+                    "![Fenced](.github/assets/in-fenced-tilde.webp)\n"
+                    "~~~\n"
+                    'Inline `<img src=".github/assets/in-inline-1.webp">` and '
+                    '``<source srcset=".github/assets/in-inline-2.webp">`` and '
+                    "`![Inline](.github/assets/in-inline-md.webp)`.\n\n"
+                    'Plain text: <div src=".github/assets/in-div.webp"></div> '
+                    'src=".github/assets/bare-src.webp" '
+                    "](.github/assets/malformed-md.webp)\n\n"
+                    "<picture>\n"
+                    '  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.webp">\n'
+                    '  <source media="(prefers-color-scheme: light)" srcset=".github/assets/banner-light.webp">\n'
+                    '  <img alt="Mila UI" src=".github/assets/banner-light.webp">\n'
+                    "</picture>\n"
+                    '<img srcset=".github/assets/retina-1x.webp 1x, .github/assets/retina-2x.webp 2x">\n'
+                    '![Inline MD](.github/assets/md-inline.webp "title")\n'
+                    "[Link MD](.github/assets/md-link.webp)\n"
+                ),
+                # Must be flagged as orphaned:
+                ".github/assets/in-comment-img.webp": big,
+                ".github/assets/in-comment-source.webp": big,
+                ".github/assets/in-comment-md.webp": big,
+                ".github/assets/in-fenced-bt.webp": big,
+                ".github/assets/in-fenced-tilde.webp": big,
+                ".github/assets/in-inline-1.webp": big,
+                ".github/assets/in-inline-2.webp": big,
+                ".github/assets/in-inline-md.webp": big,
+                ".github/assets/in-div.webp": big,
+                ".github/assets/bare-src.webp": big,
+                ".github/assets/malformed-md.webp": big,
+                # Must be allowlisted:
+                ".github/assets/banner-dark.webp": big,
+                ".github/assets/banner-light.webp": big,
+                ".github/assets/retina-1x.webp": big,
+                ".github/assets/retina-2x.webp": big,
+                ".github/assets/md-inline.webp": big,
+                ".github/assets/md-link.webp": big,
+            })
+            report = hygiene.scan_repository(root)
+            orphans = [f["path"] for f in report["findings"] if f["rule"] == "orphaned_large_asset"]
+            self.assertEqual(orphans, sorted([
+                ".github/assets/bare-src.webp",
+                ".github/assets/in-comment-img.webp",
+                ".github/assets/in-comment-md.webp",
+                ".github/assets/in-comment-source.webp",
+                ".github/assets/in-div.webp",
+                ".github/assets/in-fenced-bt.webp",
+                ".github/assets/in-fenced-tilde.webp",
+                ".github/assets/in-inline-1.webp",
+                ".github/assets/in-inline-2.webp",
+                ".github/assets/in-inline-md.webp",
+                ".github/assets/malformed-md.webp",
+            ]))
+
     def test_detects_tracking_leaks_and_forbidden_build_tags(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -291,6 +291,96 @@ class GenerateOverviewTest(unittest.TestCase):
             (root / "ui/button/untracked.bin").write_bytes(incompressible * 2)
             self.assertEqual(overview.measure_module_zip_bytes(root), tracked_zip)
 
+    def test_module_zip_nested_boundaries_tracked_symlinks_and_case_folding(self):
+        incompressible = random.Random(7).randbytes(64 * 1024)
+        for use_git in (True, False):
+            with self.subTest(use_git=use_git), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                _write(root / "go.mod", "module example.test/root\n\ngo 1.27.3\n")
+                _write(root / "root.go", "package root\n")
+                (root / "docs/payload.bin").parent.mkdir(parents=True, exist_ok=True)
+                (root / "docs/payload.bin").write_bytes(incompressible)
+
+                # Case-folded nested Go.Mod must establish a nested module boundary.
+                _write(root / "sub_case/Go.Mod", "module example.test/subcase\n\ngo 1.27.3\n")
+                (root / "sub_case/payload.bin").write_bytes(incompressible)
+
+                # Symlink named go.mod pointing to a regular file must NOT establish a module boundary.
+                (root / "symmod/payload.bin").parent.mkdir(parents=True, exist_ok=True)
+                (root / "symmod/payload.bin").write_bytes(incompressible)
+                (root / "symmod/go.mod").symlink_to("../go.mod")
+
+                if use_git:
+                    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+                    subprocess.run(
+                        [
+                            "git",
+                            "-C",
+                            str(root),
+                            "add",
+                            "go.mod",
+                            "root.go",
+                            "docs/payload.bin",
+                            "sub_case/Go.Mod",
+                            "sub_case/payload.bin",
+                            "symmod/payload.bin",
+                            "symmod/go.mod",
+                        ],
+                        check=True,
+                    )
+
+                base_zip = overview.measure_module_zip_bytes(root)
+
+                # Modifying a file inside the case-folded nested module must not change root zip size.
+                (root / "sub_case/payload.bin").write_bytes(incompressible * 2)
+                self.assertEqual(overview.measure_module_zip_bytes(root), base_zip)
+
+                # Modifying a file next to a go.mod symlink must increase root zip size.
+                (root / "symmod/payload.bin").write_bytes(incompressible * 2)
+                after_sym_grow = overview.measure_module_zip_bytes(root)
+                self.assertGreater(after_sym_grow, base_zip + 32 * 1024)
+
+                if use_git:
+                    # An untracked go.mod or untracked go.mod symlink in docs/ must not exclude docs/payload.bin.
+                    _write(root / "docs/go.mod", "module example.test/untracked\n\ngo 1.27.3\n")
+                    self.assertEqual(overview.measure_module_zip_bytes(root), after_sym_grow)
+                    (root / "docs/go.mod").unlink()
+                    (root / "docs/go.mod").symlink_to("../go.mod")
+                    self.assertEqual(overview.measure_module_zip_bytes(root), after_sym_grow)
+
+    def test_module_zip_vendor_rules_match_go_x_mod_zip(self):
+        incompressible = random.Random(13).randbytes(64 * 1024)
+        for use_git in (True, False):
+            with self.subTest(use_git=use_git), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                _write(root / "go.mod", "module example.test/root\n\ngo 1.27.3\n")
+                _write(root / "vendor/README.md", "vendor notes\n")
+                _write(root / "vendor/modules.txt", "# modules\n")
+                _write(root / "vendor/dep/a.go", "package dep\n")
+                _write(root / "pkg/vendor/README.md", "nested vendor notes\n")
+                _write(root / "pkg/vendor/modules.txt", "# nested modules\n")
+                _write(root / "pkg/vendor/dep/a.go", "package dep\n")
+
+                if use_git:
+                    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+                    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+
+                base_zip = overview.measure_module_zip_bytes(root)
+
+                # Excluded: vendor/dep/*, pkg/vendor/dep/*, and root vendor/modules.txt.
+                (root / "vendor/dep/a.go").write_bytes(incompressible)
+                (root / "pkg/vendor/dep/a.go").write_bytes(incompressible)
+                (root / "vendor/modules.txt").write_bytes(incompressible)
+                self.assertEqual(overview.measure_module_zip_bytes(root), base_zip)
+
+                # Retained: vendor/README.md, pkg/vendor/README.md, pkg/vendor/modules.txt.
+                prev = base_zip
+                for kept in ("vendor/README.md", "pkg/vendor/README.md", "pkg/vendor/modules.txt"):
+                    (root / kept).write_bytes(incompressible)
+                    cur = overview.measure_module_zip_bytes(root)
+                    self.assertGreater(cur, prev + 32 * 1024, f"{kept} should be included in module zip")
+                    prev = cur
+
     def test_cross_module_discovery_packages_loc_and_gallery_parsing(self):
         for split in (False, True):
             with self.subTest(split_submodules=split), tempfile.TemporaryDirectory() as tmp:
@@ -595,6 +685,10 @@ class GenerateOverviewTest(unittest.TestCase):
                 self.assertIn(f"`{dir_name}/`", test_cnt_line)
             self.assertIn("`tests/**/testdata/private`", test_loc_line)
             self.assertIn("`tests/**/testdata/private`", test_cnt_line)
+            zip_line = next(ln for ln in rendered.splitlines() if ln.startswith("- **Module download archive"))
+            self.assertNotIn("top-level `vendor/`", zip_line)
+            self.assertIn("vendored packages", zip_line)
+            self.assertIn("`vendor/modules.txt`", zip_line)
 
     def test_readme_marker_errors(self):
         for bad in (

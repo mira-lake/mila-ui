@@ -18,8 +18,10 @@ from decimal import Decimal, ROUND_HALF_UP
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import posixpath
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -84,6 +86,7 @@ REPRESENTATIVE_BENCHMARKS = (
 
 CODE_ROOT_DIRS = ("ui", "x", "internal", "cmd", "examples", "tests")
 _SKIP_WALK_DIRS = frozenset({".git", "vendor", "node_modules"})
+_VCS_DIRS = frozenset({".bzr", ".git", ".hg", ".svn"})
 _GENERATED_HEADER_RE = re.compile(r"^// Code generated .* DO NOT EDIT\.$", re.M)
 _TEST_FUNC_RE = re.compile(r"^func Test\w+\(", re.M)
 _BENCH_FUNC_RE = re.compile(r"^func (Benchmark\w+)\(", re.M)
@@ -199,21 +202,52 @@ def _parse_root_module_path(root: Path) -> str:
     return match.group(1).strip('"')
 
 
-def _discover_nested_module_dirs(root: Path) -> set[Path]:
-    """Find every directory below root containing a nested go.mod (Go module boundary)."""
-    root_resolved = Path(root).resolve()
-    nested: set[Path] = set()
-    for current, dirs, files in os.walk(root_resolved):
-        dirs[:] = sorted(d for d in dirs if d != ".git")
-        cur_path = Path(current)
-        if cur_path != root_resolved and "go.mod" in files:
-            nested.add(cur_path)
-            dirs[:] = []
+def _is_regular_file(path: Path) -> bool:
+    """Return True if path exists as a regular file without following symlinks."""
+    try:
+        return stat.S_ISREG(path.lstat().st_mode)
+    except OSError:
+        return False
+
+
+def _discover_nested_module_dirs(regular_rel_paths: list[str]) -> set[str]:
+    """Find directories below root that contain a regular go.mod file (case-folded)."""
+    nested: set[str] = set()
+    for rel in regular_rel_paths:
+        dir_rel, base = posixpath.split(rel)
+        if dir_rel and base.casefold() == "go.mod":
+            nested.add(dir_rel)
     return nested
 
 
+def _in_nested_module(rel: str, nested_dirs: set[str]) -> bool:
+    """Return True if rel lies inside any nested module directory."""
+    cur = rel
+    while True:
+        parent, _ = posixpath.split(cur)
+        if not parent:
+            return False
+        if parent in nested_dirs:
+            return True
+        cur = parent
+
+
+def _is_vendored_package(rel: str) -> bool:
+    """Match Go x/mod/zip.isVendoredPackage for a repo-relative POSIX path."""
+    if rel == "vendor/modules.txt":
+        return True
+    if rel.startswith("vendor/"):
+        idx = len("vendor/")
+    else:
+        pos = rel.find("/vendor/")
+        if pos < 0:
+            return False
+        idx = pos + len("/vendor/")
+    return "/" in rel[idx:]
+
+
 def _list_tracked_repo_files(root: Path, *, runner=subprocess.run) -> list[str]:
-    """List Git-tracked repo-relative POSIX paths (or all regular files if no .git exists)."""
+    """List Git-tracked repo-relative POSIX paths (or all walked files if no .git exists)."""
     root_resolved = Path(root).resolve()
     if (root_resolved / ".git").exists():
         proc = runner(
@@ -225,7 +259,7 @@ def _list_tracked_repo_files(root: Path, *, runner=subprocess.run) -> list[str]:
         return sorted(p for p in raw.split("\x00") if p)
     files: list[str] = []
     for current, dirs, names in os.walk(root_resolved):
-        dirs[:] = sorted(d for d in dirs if d != ".git")
+        dirs[:] = sorted(d for d in dirs if d not in _VCS_DIRS)
         for name in sorted(names):
             full = Path(current) / name
             files.append(full.relative_to(root_resolved).as_posix())
@@ -233,25 +267,33 @@ def _list_tracked_repo_files(root: Path, *, runner=subprocess.run) -> list[str]:
 
 
 def measure_module_zip_bytes(root: Path, *, runner=subprocess.run) -> int:
-    """Measure the root Go module .zip size using tracked files and go.mod boundaries."""
+    """Measure the root Go module .zip size using tracked regular files and go.mod boundaries."""
     root_resolved = Path(root).resolve()
     module_path = _parse_root_module_path(root_resolved)
-    nested_dirs = _discover_nested_module_dirs(root_resolved)
     tracked = _list_tracked_repo_files(root_resolved, runner=runner)
+
+    regular_files: list[tuple[str, Path]] = []
+    for rel in tracked:
+        parts = PurePosixPath(rel).parts
+        if not parts or any(part in _VCS_DIRS for part in parts):
+            continue
+        full = root_resolved / rel
+        if not _is_regular_file(full):
+            continue
+        regular_files.append((rel, full))
+
+    nested_dirs = _discover_nested_module_dirs([rel for rel, _ in regular_files])
 
     prefix = f"{module_path}@v0.0.0/"
     buf = io.BytesIO()
     included = 0
     with zipfile.ZipFile(buf, "w") as zf:
-        for rel in tracked:
-            parts = Path(rel).parts
-            if not parts or parts[0] == ".git" or parts[0] == "vendor" or rel == ".hg_archival.txt":
+        for rel, full in regular_files:
+            if _is_vendored_package(rel):
                 continue
-            full = root_resolved / rel
-            if full.is_symlink() or not full.is_file():
+            if _in_nested_module(rel, nested_dirs):
                 continue
-            resolved = full.resolve()
-            if any(resolved == nm or resolved.is_relative_to(nm) for nm in nested_dirs):
+            if rel == ".hg_archival.txt":
                 continue
             info = zipfile.ZipInfo(prefix + rel, date_time=(1980, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
@@ -992,7 +1034,7 @@ def render_overview_doc(structural: StructuralMetrics, snapshot: SnapshotMetrics
         "| --- | --- | ---: | ---: | ---: | ---: |",
         *tier_rows,
         "",
-        f"- **Module download archive (`.zip`)**: `{snapshot.module_zip_size}` — root module archive measured from tracked regular files using deflate level 6 under the Go module zip prefix (`<module>@v0.0.0/`), excluding nested `go.mod` submodule directories, symbolic links, and top-level `vendor/` (reported to two significant figures in binary units). Refreshed atomically with code and binary metrics via `python3 scripts/generate-overview.py --refresh-metrics`.",
+        f"- **Module download archive (`.zip`)**: `{snapshot.module_zip_size}` — root module archive measured from tracked regular files using deflate level 6 under the Go module zip prefix (`<module>@v0.0.0/`), excluding nested `go.mod` submodule directories, symbolic links, vendored packages, and root `vendor/modules.txt` (reported to two significant figures in binary units). Refreshed atomically with code and binary metrics via `python3 scripts/generate-overview.py --refresh-metrics`.",
         "",
         "### Reproducing size measurements",
         "",

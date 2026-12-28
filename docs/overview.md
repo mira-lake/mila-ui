@@ -40,7 +40,7 @@ Both columns below use identical compilation flags (`-trimpath`, `-tags=mygo_noi
 | Workbench app (`probe_workspace`) | Rich workbench: code editor, diff viewer, file tree, Markdown reader, command palette, settings, split layout, tree table, `x/composer`, `x/sidebar` ([source](../scripts/testdata/sizeprobe/probe_workspace/main.go)) | `9.16 MiB` | `+3.62 MiB` | `23.48 MiB` | `+9.15 MiB` |
 | Component Gallery (`cmd/gallery`, demo only) | All 556 forms, embedded guides, bundled demo examples and fonts — **demo only, not representative of consumer app size** ([source](../cmd/gallery)) | `23.64 MiB` | `+14.48 MiB` | `80.59 MiB` | `+57.11 MiB` |
 
-- **Module download archive (`.zip`)**: `~8.3 MiB` — root module archive measured from tracked regular files using deflate level 6 under the Go module zip prefix (`<module>@v0.0.0/`), excluding nested `go.mod` submodule directories, symbolic links, and top-level `vendor/` (reported to two significant figures in binary units). Refreshed atomically with code and binary metrics via `python3 scripts/generate-overview.py --refresh-metrics`.
+- **Module download archive (`.zip`)**: `~8.3 MiB` — root module archive measured from tracked regular files using deflate level 6 under the Go module zip prefix (`<module>@v0.0.0/`), excluding nested `go.mod` submodule directories, symbolic links, vendored packages, and root `vendor/modules.txt` (reported to two significant figures in binary units). Refreshed atomically with code and binary metrics via `python3 scripts/generate-overview.py --refresh-metrics`.
 
 ### Reproducing size measurements
 
