@@ -1,6 +1,7 @@
 package notificationcenter
 
 import (
+	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -31,6 +32,24 @@ func readIcon(read bool) *ui.SVG {
 		return icons.Mail()
 	}
 	return icons.Check()
+}
+
+func rowDescription(unread string, it *Item) string {
+	var parts [3]string
+	n := 0
+	if !it.Read && unread != "" {
+		parts[n] = unread
+		n++
+	}
+	if it.Preview != "" {
+		parts[n] = it.Preview
+		n++
+	}
+	if it.Time != "" {
+		parts[n] = it.Time
+		n++
+	}
+	return strings.Join(parts[:n], " · ")
 }
 
 type rowView struct {
@@ -87,10 +106,12 @@ func (v *inbox) renderRow(r *rowState, enter bool) {
 			b := button.StyleFace(ui.ButtonBase(), button.Style{Variant: button.Quiet}).
 				Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(38), s.Padding(0), s.Gap(12), s.Align(s.Center), s.Background(s.Transparent), s.BorderWidth(0)).
 				Label(title).Description(func() string {
-				if item().Read {
-					return ""
+				it := item()
+				unread := ""
+				if !it.Read {
+					unread = v.labels.Get().unread
 				}
-				return v.labels.Get().unread
+				return rowDescription(unread, it)
 			}).Expanded(r.expanded)
 			row.disclosure = b
 			bindActivate(b, nil, available, func() {

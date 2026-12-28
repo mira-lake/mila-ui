@@ -252,3 +252,62 @@ func TestFilterMovesKeyboardBoundary(t *testing.T) {
 		t.Fatal("filter did not reset scroll")
 	}
 }
+
+func TestRowAccessibilityIncludesPreviewAndTime(t *testing.T) {
+	items := []notificationcenter.Item{
+		{ID: "a", Title: "构建完成", Preview: "项目甲", Time: "09:00"},
+		{ID: "b", Title: "构建完成", Preview: "项目乙", Time: "10:00"},
+	}
+	s := notificationcenter.NewState()
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	s.SetOpen(true)
+	tt := tester(t, func() {
+		notificationcenter.Center(s, notificationcenter.Options{
+			OnIntent: func(notificationcenter.Intent) {},
+		})
+	}, 640, 720, true)
+	tt.Advance(time.Second)
+
+	collectButtons := func() []ui.AccessInfo {
+		var out []ui.AccessInfo
+		for _, n := range tt.AccessAll() {
+			if n.Role == ui.RoleButton && n.Name == "构建完成" {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+
+	rows := collectButtons()
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 disclosure buttons named 构建完成, got %d", len(rows))
+	}
+	if !strings.Contains(rows[0].Description, "未读") || !strings.Contains(rows[0].Description, "项目甲") || !strings.Contains(rows[0].Description, "09:00") {
+		t.Fatalf("row 0 description missing unread/preview/time: %q", rows[0].Description)
+	}
+	if !strings.Contains(rows[1].Description, "未读") || !strings.Contains(rows[1].Description, "项目乙") || !strings.Contains(rows[1].Description, "10:00") {
+		t.Fatalf("row 1 description missing unread/preview/time: %q", rows[1].Description)
+	}
+	if rows[0].Description == rows[1].Description {
+		t.Fatalf("same-title rows have identical accessible descriptions: %q", rows[0].Description)
+	}
+
+	// Same-ID update refreshing preview, time, and read status updates Description reactively.
+	items[0].Preview = "项目甲已发布"
+	items[0].Time = "09:30"
+	items[0].Read = true
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	rows = collectButtons()
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 disclosure buttons after update, got %d", len(rows))
+	}
+	if strings.Contains(rows[0].Description, "未读") || !strings.Contains(rows[0].Description, "项目甲已发布") || !strings.Contains(rows[0].Description, "09:30") {
+		t.Fatalf("updated read row 0 description = %q, want preview+time without unread", rows[0].Description)
+	}
+}
