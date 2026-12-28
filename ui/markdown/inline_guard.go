@@ -2,210 +2,128 @@ package markdown
 
 import (
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
-// maxInlineNestingDepth bounds concurrent active inline emphasis and bracket
-// openers passed to the native Markdown parser so pathological deeply nested
-// input cannot overflow the recursive inline parser or span renderer stack.
-// Normal Markdown up to this nesting depth is passed through verbatim.
-const (
-	maxInlineNestingDepth = 64
-	maxGuardBackticks     = 1000
-)
+// maxInlineDelimiters caps nestable inline delimiters (*, _, ~, and ![)
+// per inline block and gates progressive streaming reveal on the full
+// document. The native parser's inline tree passes and span builder
+// recurse by nesting depth, which is bounded by this count (including
+// streaming completion, which appends matching closers for unmatched
+// openers). Under js/wasm with selective no-inline compilation, worst-case
+// nested inputs pass at 40960 delimiters and fault at 44000, while native
+// amd64 passes 65536; 32768 leaves comfortable stack headroom on Wasm
+// without affecting ordinary documents.
+const maxInlineDelimiters = 32 * 1024
 
-type guardOpener struct {
-	ch   byte
-	n    int
-	orig int
+// inlineDelimiterCount counts nestable inline delimiters directly,
+// including characters inside code spans, so the common path stays
+// allocation-free and avoids replicating inline parsing rules.
+func inlineDelimiterCount(s string) int {
+	return strings.Count(s, "*") + strings.Count(s, "_") + strings.Count(s, "~") + strings.Count(s, "![")
 }
 
-// Parse block boundaries only. The native inline pass recursively visits
-// nested children, so limit openers before asking for any inline trees.
+// guardDepth leaves documents within maxInlineDelimiters untouched.
+// Above that total, it publishes the current update at once as finished
+// text (so streaming reveal and incomplete-line holding cannot turn
+// non-paragraph blocks or short table rows into unbounded paragraphs)
+// and escapes any paragraph, heading, or table cell exceeding the
+// ceiling into verbatim plain text.
 func (st *State) guardDepth(source string) string {
-	if len(source) <= maxInlineNestingDepth || strings.Count(source, "[")+strings.Count(source, "*")+strings.Count(source, "_")+strings.Count(source, "~") <= maxInlineNestingDepth {
+	if inlineDelimiterCount(source) <= maxInlineDelimiters {
 		return source
 	}
+	st.revealWhole = true
 	doc := st.parsePrefix(&st.beforeBreaks, source)
 	var out strings.Builder
-	var copied int
-	var stack []guardOpener
-	var backticks [maxGuardBackticks + 1]int
-	escapeAt := func(pos int) {
-		if copied == 0 && out.Len() == 0 {
-			out.Grow(len(source) + 64)
-		}
-		out.WriteString(source[copied:pos])
-		out.WriteByte('\\')
-		out.WriteByte(source[pos])
-		copied = pos + 1
-	}
-
-	for idx := 1; idx < doc.Len(); idx++ {
-		b := doc.Block(idx)
-		if b.Kind != parser.Paragraph && b.Kind != parser.TableCell && b.Kind != parser.Heading {
+	pos := 0
+	for i := 1; i < doc.Len(); i++ {
+		b := doc.Block(i)
+		if b.Kind != parser.Paragraph && b.Kind != parser.Heading && b.Kind != parser.TableCell {
 			continue
 		}
-		scanFrom, contentEnd := b.Start, b.End
-		stack = stack[:0]
-		depth := 0
-		var atoms inlineAtoms
-		scannedBackticks := false
-		for i := scanFrom; i < contentEnd; {
-			c := source[i]
-			switch c {
-			case '\\', '$':
-				if n := atoms.math(source[i:contentEnd], doc.Extensions()); n > 0 {
-					i += n
-				} else if c == '\\' && i+1 < contentEnd {
-					i += 2
-				} else {
-					i++
+		if b.Start < pos || b.Start >= b.End || b.End > len(source) {
+			continue
+		}
+		if inlineDelimiterCount(source[b.Start:b.End]) <= maxInlineDelimiters {
+			continue
+		}
+		lines := doc.LineCount(i)
+		if lines == 0 {
+			continue
+		}
+		if out.Len() == 0 {
+			out.Grow(len(source) + (b.End-b.Start)/4)
+		}
+		for k := range lines {
+			line, start := doc.Line(i, k)
+			end := start + len(line)
+			if end > b.End || source[start:end] != line {
+				// A partially consumed tab prepends spaces; end at the raw source line end.
+				end = start
+				for end < b.End && source[end] != '\n' && source[end] != '\r' {
+					end++
 				}
-			case '`':
-				runStart := i
-				for i < contentEnd && source[i] == '`' {
-					i++
-				}
-				runLen := i - runStart
-				if closePos := findLineBackticks(source, i, contentEnd, runLen, &backticks, &scannedBackticks); closePos > 0 {
-					i = closePos
-				}
-			case '<':
-				i += max(1, atoms.angle(source[i:contentEnd]))
-			case '[':
-				if depth >= maxInlineNestingDepth {
-					escapeAt(i)
-				} else {
-					stack = append(stack, guardOpener{ch: '[', n: 1, orig: 1})
-					depth++
-				}
-				i++
-			case ']':
-				for j := len(stack) - 1; j >= 0; j-- {
-					if stack[j].ch == '[' {
-						// A literal closing bracket does not finish any emphasis
-						// inside it. Only the inline parser can resolve references.
-						stack = append(stack[:j], stack[j+1:]...)
-						depth--
-						break
-					}
-				}
-				i++
-			case '*', '_', '~':
-				runStart := i
-				for i < contentEnd && source[i] == c {
-					i++
-				}
-				runLen := i - runStart
-				if c == '~' && runLen > 2 {
-					continue
-				}
-				prev, next := ' ', ' '
-				if runStart > scanFrom {
-					prev, _ = utf8.DecodeLastRuneInString(source[scanFrom:runStart])
-				}
-				if i < contentEnd {
-					next, _ = utf8.DecodeRuneInString(source[i:contentEnd])
-				}
-				ps, ns := unicode.IsSpace(prev), unicode.IsSpace(next)
-				pp, np := unicode.IsPunct(prev) || unicode.IsSymbol(prev), unicode.IsPunct(next) || unicode.IsSymbol(next)
-				canOpen, canClose := !ns && (!np || ps || pp), !ps && (!pp || ns || np)
-				if c == '_' {
-					canOpen, canClose = canOpen && (!canClose || pp), canClose && (!canOpen || np)
-				} else if (c == '*' || runLen > 1) && (isCJKNoSpaceRune(prev) || isCJKNoSpaceRune(next)) {
-					canOpen, canClose = !ns, !ps
-				}
-				if !canOpen && !canClose {
-					continue
-				}
-				rem := runLen
-				if canClose {
-					for rem > 0 && len(stack) > 0 {
-						matchedIdx := -1
-						for j := len(stack) - 1; j >= 0; j-- {
-							if stack[j].ch == '[' {
-								break
-							}
-							if stack[j].ch == c && (!canOpen || stack[j].orig == runLen) {
-								matchedIdx = j
-								break
-							}
-						}
-						if matchedIdx < 0 {
-							break
-						}
-						for k := matchedIdx + 1; k < len(stack); k++ {
-							depth -= (stack[k].n + 1) / 2
-						}
-						stack = stack[:matchedIdx+1]
-						use := 1
-						if stack[matchedIdx].n >= 2 && rem >= 2 {
-							use = 2
-						}
-						stack[matchedIdx].n -= use
-						depth -= (stack[matchedIdx].n+use+1)/2 - (stack[matchedIdx].n+1)/2
-						rem -= use
-						if stack[matchedIdx].n <= 0 {
-							stack = stack[:matchedIdx]
-						}
-					}
-				}
-				if rem > 0 && canOpen {
-					keep := min(rem, max(0, 2*(maxInlineNestingDepth-depth)))
-					if keep > 0 {
-						stack = append(stack, guardOpener{ch: c, n: keep, orig: runLen})
-						depth += (keep + 1) / 2
-					}
-					for pos := i - (rem - keep); pos < i; pos++ {
-						escapeAt(pos)
-					}
-				}
-			default:
-				i++
 			}
+			if start < pos || end <= start {
+				continue
+			}
+			out.WriteString(source[pos:start])
+			writeLiteralInline(&out, source[start:end])
+			pos = end
 		}
 	}
-	if copied == 0 && out.Len() == 0 {
+	if out.Len() == 0 {
 		return source
 	}
-	out.WriteString(source[copied:])
+	out.WriteString(source[pos:])
 	return out.String()
 }
 
-func findLineBackticks(source string, from, end, runLen int, backticks *[maxGuardBackticks + 1]int, scanned *bool) int {
-	if runLen > maxGuardBackticks {
-		return 0
+// writeLiteralInline escapes every character that triggers inline syntax
+// so an over-ceiling block renders verbatim. Opening brackets, backticks,
+// at-signs, and hash signs use named HTML entities rather than numeric
+// references or backslash escapes: \[ opens display math when ExtMath is
+// enabled, a trailing \` is stripped by streaming tail trimming, and raw
+// @ or # bytes still trigger post-pass email, mention, and reference
+// scanning after escapes are decoded. Hyphens following GH (any case)
+// are backslash-escaped to suppress GH-issue reference scanning. Because
+// backticks, angle brackets, dollar signs, and backslashes are all
+// neutralized, the parser always decodes those entities back to the
+// original characters.
+func writeLiteralInline(out *strings.Builder, s string) {
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '[':
+			out.WriteString(s[start:i])
+			out.WriteString("&lbrack;")
+			start = i + 1
+		case '`':
+			out.WriteString(s[start:i])
+			out.WriteString("&grave;")
+			start = i + 1
+		case '@':
+			out.WriteString(s[start:i])
+			out.WriteString("&commat;")
+			start = i + 1
+		case '#':
+			out.WriteString(s[start:i])
+			out.WriteString("&num;")
+			start = i + 1
+		case '-':
+			if i >= 2 && s[i-2]|0x20 == 'g' && s[i-1]|0x20 == 'h' {
+				out.WriteString(s[start:i])
+				out.WriteString(`\-`)
+				start = i + 1
+			}
+		case '\\', '*', '_', '~', '!', '<', '&', '$', ':', '.', '|':
+			out.WriteString(s[start:i])
+			out.WriteByte('\\')
+			out.WriteByte(s[i])
+			start = i + 1
+		}
 	}
-	if *scanned && backticks[runLen] < from {
-		return 0
-	}
-	for j := from; j < end; {
-		rel := strings.IndexByte(source[j:end], '`')
-		if rel < 0 {
-			break
-		}
-		j += rel
-		k := j
-		for k < end && source[k] == '`' {
-			k++
-		}
-		m := k - j
-		if m <= maxGuardBackticks && !*scanned {
-			backticks[m] = j
-		}
-		if m == runLen {
-			return k
-		}
-		j = k
-	}
-	*scanned = true
-	return 0
+	out.WriteString(s[start:])
 }
-
-func asciiDigit(c byte) bool   { return c >= '0' && c <= '9' }
-func asciiLetter(c byte) bool  { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
-func isASCIIAlnum(c byte) bool { return asciiLetter(c) || asciiDigit(c) }

@@ -17,11 +17,15 @@ type byteSpan struct {
 // not turn source-wrapped CJK lines into unwanted ASCII spaces. Original source
 // bytes remain untouched for CopySource; code blocks, code spans, hard breaks,
 // and block boundaries are never modified.
-func (st *State) collapseCJKSoftBreaks(source string) string {
+func (st *State) collapseCJKSoftBreaks(source string, cacheRaw bool) string {
 	if !strings.ContainsAny(source, "\n\r") || !containsCJKBreakRune(source) {
 		return source
 	}
-	doc := st.parsePrefix(&st.beforeBreaks, source)
+	slot := &st.beforeBreaks
+	if !cacheRaw {
+		slot = &st.parsed
+	}
+	doc := st.parsePrefix(slot, source)
 	var cuts []byteSpan
 	for i := range doc.Len() {
 		if doc.Block(i).Kind != parser.Paragraph {

@@ -35,6 +35,10 @@ open a safe URL. A recognized file link calls `FileLinks.OnOpen` and skips
 both the host handler and default navigation. A fixed document can pass a plain
 string and leave streaming off.
 
+An asynchronous source can be a `*ui.Async[string]` or a getter that reads it.
+The first document to arrive updates heading tracking and table layout and
+clears copy feedback for the previous source.
+
 The returned element is the reader frame. `reader.View()` tracks the mounted
 native Markdown view and returns nil when unmounted. Use `reader.Revealed()`
 inside a binding to follow reveal progress. Keep one zero-value `markdown.State`
@@ -113,8 +117,20 @@ toolbar or viewport.
 
 ## Source, rendered copy and hiding
 
-The reader limits nested inline delimiters to 64 active levels for display
-and joins some CJK soft breaks. `CopySource` copies the exact supplied
+To prevent stack overflow on pathological nesting, the reader applies a
+linear ceiling of 32,768 nestable inline delimiters (`*`, `_`, `~`, and `![`,
+including characters inside inline code spans). When the full document is
+within that ceiling, source goes straight to the native parser unchanged and
+streaming updates keep progressive word-by-word reveal. When the full document
+exceeds 32,768 delimiters, that update appears at once so intermediate
+streaming prefixes cannot turn incomplete non-paragraph blocks or table
+headers into unchecked paragraphs, and any paragraph, heading, or table cell
+above 32,768 delimiters renders verbatim as plain text while neighboring
+blocks stay formatted. Switching back to a document within the ceiling
+immediately restores progressive reveal. Code fences and ordinary text length
+do not trigger verbatim fallback on their own.
+
+The reader joins some CJK soft breaks. `CopySource` copies the exact supplied
 string, including CRLF, tabs and trailing spaces. The source button
 shows success only after a clipboard receipt. A refused write shows “Copy failed”
 and can be retried immediately. Feedback lasts two seconds for the current
@@ -141,9 +157,9 @@ the stream animation. The host retains the source and scroll position.
 The reader groups long, mixed documents at top-level block boundaries.
 It builds nearby sections and keeps the ends available for selection.
 Dragging a selection across sections keeps the selected range mounted.
-Select All can build the whole document. To copy all the Markdown
-directly, clear the selection and use Copy as Markdown. A single large
-table, list or code fence stays together.
+Opening the text context menu or invoking Select All can mount every section.
+To copy all the Markdown directly, clear the selection and use Copy as Markdown.
+A single large table, list or code fence stays together.
 
 Documents with link definitions, footnotes or links to headings keep a
 single view. If an append introduces a document-wide reference during
@@ -247,7 +263,8 @@ of committed layout and updates when measurements change. The snapshot can be
 empty after a source change. A host block renderer that handles a heading or
 replaces its container omits that heading from the outline. The remaining
 headings keep revision and source-offset identities. Parser extensions
-determine their labels.
+determine their labels. Labels omit inline formatting tags and use the displayed
+number for a resolved footnote.
 
 `reader.ScrollToHeading(id, offset)` requires a bounded viewport and a current
 heading ID. The offset is measured in DIPs below the viewport top. Negative
@@ -257,7 +274,10 @@ offsets clamp to zero.
 
 Enable `ReaderOptions.Find` on a complete document. `FindAvailable()`
 returns true. Streaming, paused, hidden or disabled readers do not enable find.
-Keep the reader mounted when updating the same document's source.
+Keep the reader mounted when updating the same document's source. A disabled
+reader retains its find button. Streaming and pause changes leave custom
+header actions mounted. If find closes automatically while another control
+has focus, that control keeps focus.
 
 `Controls` enables the header’s code-wrap toggle. `Find` independently enables search on supported documents. `HideHeader` hides both header buttons while the scoped find shortcut remains available.
 
@@ -265,7 +285,7 @@ The header button or scoped Ctrl/Cmd+F opens a compact query bar and focuses it.
 Literal, case-sensitive, non-overlapping matches include headings, prose,
 lists, table cells, link labels and code. Inline emphasis and link boundaries
 do not break a visible word. Search skips Markdown delimiters, link destinations,
-HTML comments and blocks handled by `Native.Block`. It includes inline image
+HTML comments, invisible inline anchors and blocks handled by `Native.Block`. It includes inline image
 descriptions and the text of HTML and math fallback blocks. Matches stay
 within one block or table cell.
 
@@ -273,12 +293,9 @@ The status is `current/total`, with `0/0` for an empty query or no results.
 Enter and Shift+Enter move forward and backward, as do the arrow buttons.
 Navigation wraps at either end. During IME composition, the search field
 ignores these key combinations and Escape. A single result stays selected.
-Matches use blue and
-brand dual-hue backgrounds across light, dark and pure black: non-current hits
-use `tok.Accent.Blue.Surface` in light/dark (`tok.Accent.Blue.SurfacePressed` in
-pure black), while the current hit uses `tok.Accent.Brand.Border` in light/dark
-(blended 45% toward `tok.Accent.Brand.SurfacePressed` in pure black to preserve
-AA text contrast). With a positive `Height` and a mounted viewport, the reader
+The current match uses the brand highlight. Other matches use blue.
+Code and table matches use outlines when an opaque fill would cover the text.
+With a positive `Height` and a mounted viewport, the reader
 scrolls to a new match. A repeated jump to the same match can leave manual
 scrolling intact. At zero height the reader leaves parent scrolling to the host.
 Resizing or changing font size updates the highlight geometry. Escape or close
@@ -288,7 +305,12 @@ Original native selection, copy, links and heading anchors remain available.
 
 Use `SetFindOpen` and `SetFindQuery` to control search. Bind to `FindCurrent()`
 and `FindCount()` for the result position and count. Search covers the full
-document.
+document. In a bounded reader, a new match takes precedence over a pending
+heading jump. The reader reveals the match after layout, including matches
+in horizontally scrolled code. Search follows the unwrapped lines of a
+display math block. If a formula or table extends beyond the viewport,
+its highlight can shift after you scroll that block horizontally.
+
 `MarkdownReader-13` shows a long guide with seven occurrences of “压缩”, including
 formatted text, a link, a table and code. Its style, color mode and body-size
 controls operate on the same retained reader.

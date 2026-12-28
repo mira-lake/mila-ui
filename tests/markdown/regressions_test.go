@@ -40,13 +40,13 @@ func countDiffPixels(a, b *image.RGBA, r ui.Rect) int {
 }
 
 func TestMarkdownDeepInlineNestingStaticStreamingHeadingAndFind(t *testing.T) {
-	deepHeading := "# " + strings.Repeat("*", 500) + "DeepHeading" + strings.Repeat("*", 500)
-	deepPara := strings.Repeat("*", 1200) + "DeepStarTarget" + strings.Repeat("*", 1200)
-	deepBrackets := strings.Repeat("[", 800) + "DeepBracketTarget" + strings.Repeat("](https://example.com)", 800)
-	fullDoc := deepHeading + "\n\nNormal paragraph.\n\n" + deepPara + "\n\n" + deepBrackets + "\n"
+	deepHeading := "# " + strings.Repeat("*", 16500) + "DeepHeading" + strings.Repeat("*", 16500)
+	deepPara := strings.Repeat("*", 16500) + "DeepStarTarget" + strings.Repeat("*", 16500)
+	deepImages := strings.Repeat("![", 33000) + "DeepImageTarget" + strings.Repeat("](https://example.com)", 33000)
+	fullDoc := deepHeading + "\n\nNormal paragraph.\n\n" + deepPara + "\n\n" + deepImages + "\n"
 
 	var st markdownui.State
-	srcSig := ui.NewSignal(deepHeading + "\n\n" + strings.Repeat("*", 600) + "StreamPart")
+	srcSig := ui.NewSignal(deepHeading + "\n\n" + strings.Repeat("*", 33000) + "StreamPart")
 	streamingSig := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
@@ -61,7 +61,7 @@ func TestMarkdownDeepInlineNestingStaticStreamingHeadingAndFind(t *testing.T) {
 	h.SetLocale("en")
 	h.Frame()
 
-	// Streaming update with deep nesting completes cleanly.
+	// Streaming update with over-ceiling nesting completes cleanly.
 	srcSig.Set(fullDoc)
 	streamingSig.Set(false)
 	h.Frame()
@@ -72,9 +72,9 @@ func TestMarkdownDeepInlineNestingStaticStreamingHeadingAndFind(t *testing.T) {
 		t.Fatalf("expected deep heading outline entry, got %+v", heads)
 	}
 
-	// Find must locate visible text inside normal prose, deep emphasis, and deep brackets.
+	// Find must locate visible text inside normal prose and over-ceiling blocks.
 	st.SetFindOpen(true)
-	for _, q := range []string{"Normal paragraph", "DeepStarTarget", "DeepBracketTarget"} {
+	for _, q := range []string{"Normal paragraph", "DeepStarTarget", "DeepImageTarget"} {
 		st.SetFindQuery(q)
 		h.Frame()
 		if ui.Untrack(st.FindCount) != 1 {

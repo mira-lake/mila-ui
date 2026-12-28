@@ -1,146 +1,18 @@
 package markdown
 
-import (
-	"strings"
+import "strings"
 
-	"github.com/egoist/mygo/ui/markdown/parser"
-)
+func asciiLetter(c byte) bool  { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+func isASCIIAlnum(c byte) bool { return asciiLetter(c) || c >= '0' && c <= '9' }
 
-// Remember unsuccessful searches within a block so repeated incomplete
-// delimiters do not rescan the rest of the paragraph.
-type inlineAtoms struct {
-	noParen, noBracket, noDouble, noDollar bool
-	noComment, noCDATA, noPI, noDecl       bool
+type tagAttrs struct {
+	alt, id, name                string
+	href, hasAlt, hasID, hasName bool
 }
 
-func atomEnd(s string, start int, end string, missing *bool) int {
-	if *missing {
-		return 0
-	}
-	k := strings.Index(s[start:], end)
-	if k < 0 {
-		*missing = true
-		return 0
-	}
-	return start + k + len(end)
-}
-
-func (a *inlineAtoms) math(s string, ext parser.Extensions) int {
-	if ext&parser.ExtMath == 0 || len(s) < 3 {
-		return 0
-	}
-	switch s[:2] {
-	case `\(`:
-		if n := atomEnd(s, 2, `\)`, &a.noParen); n > 4 {
-			return n
-		}
-	case `\[`:
-		if n := atomEnd(s, 2, `\]`, &a.noBracket); n > 4 {
-			return n
-		}
-	case "$$":
-		if n := atomEnd(s, 2, "$$", &a.noDouble); n > 4 && strings.Trim(s[2:n-2], " \t\r\n") != "" {
-			return n
-		}
-	default:
-		if s[0] != '$' || ext&parser.ExtDollarMath == 0 || a.noDollar || strings.IndexByte(" \t\r\n", s[1]) >= 0 {
-			return 0
-		}
-		for i := 1; i < len(s); i++ {
-			switch s[i] {
-			case '\\':
-				i++
-			case '$':
-				if strings.IndexByte(" \t\r\n", s[i-1]) < 0 && (i+1 == len(s) || !asciiDigit(s[i+1])) {
-					return i + 1
-				}
-				if asciiDigit(s[1]) {
-					return 0
-				}
-			}
-		}
-		a.noDollar = true
-	}
-	return 0
-}
-
-func (a *inlineAtoms) angle(s string) int {
-	if len(s) < 2 {
-		return 0
-	}
-	switch s[1] {
-	case '?':
-		return atomEnd(s, 2, "?>", &a.noPI)
-	case '!':
-		switch {
-		case strings.HasPrefix(s, "<!-->"):
-			return 5
-		case strings.HasPrefix(s, "<!--->"):
-			return 6
-		case strings.HasPrefix(s, "<!--"):
-			return atomEnd(s, 4, "-->", &a.noComment)
-		case strings.HasPrefix(s, "<![CDATA["):
-			return atomEnd(s, 9, "]]>", &a.noCDATA)
-		case len(s) > 2 && asciiLetter(s[2]):
-			return atomEnd(s, 3, ">", &a.noDecl)
-		}
-		return 0
-	}
-	if n := angleLink(s[1:]); n > 0 {
-		return n + 1
-	}
-	n, _ := inlineTag(s)
-	return n
-}
-
-// angleLink receives the text following '<', including the closing '>'.
-func angleLink(s string) int {
-	i := 0
-	for i < len(s) && (isASCIIAlnum(s[i]) || strings.IndexByte(".!#$%&'*+/=?^_`{|}~-", s[i]) >= 0) {
-		i++
-	}
-	if i == 0 || i == len(s) {
-		return 0
-	}
-	switch s[i] {
-	case ':':
-		if i < 2 || i > 32 || !asciiLetter(s[0]) {
-			return 0
-		}
-		for j := 1; j < i; j++ {
-			if !isASCIIAlnum(s[j]) && strings.IndexByte("+.-", s[j]) < 0 {
-				return 0
-			}
-		}
-		for i++; i < len(s) && s[i] > ' ' && s[i] != '<'; i++ {
-			if s[i] == '>' {
-				return i + 1
-			}
-		}
-	case '@':
-		for i < len(s) {
-			i++
-			start := i
-			for i < len(s) && (isASCIIAlnum(s[i]) || s[i] == '-') {
-				i++
-			}
-			if i == len(s) || i == start || i-start > 63 || s[start] == '-' || s[i-1] == '-' {
-				return 0
-			}
-			if s[i] == '>' {
-				return i + 1
-			}
-			if s[i] != '.' {
-				break
-			}
-		}
-	}
-	return 0
-}
-
-// inlineTag recognizes a complete opening or closing tag and returns its
-// byte length and first alt value. Quoted attributes can contain '>'.
-func inlineTag(s string) (int, string) {
+// inlineTag recognizes a complete tag and optionally collects the first
+// value for each attribute used when projecting the visible text.
+func inlineTag(s string, attrs *tagAttrs) int {
 	const ws = " \t\r\n"
 	i := 1
 	closing := strings.HasPrefix(s, "</")
@@ -148,14 +20,12 @@ func inlineTag(s string) (int, string) {
 		i++
 	}
 	if i >= len(s) || !asciiLetter(s[i]) {
-		return 0, ""
+		return 0
 	}
 	for i < len(s) && (isASCIIAlnum(s[i]) || s[i] == '-') {
 		i++
 	}
 	rest := s[i:]
-	var alt string
-	found := false
 	for len(rest) > 0 {
 		before := len(rest)
 		rest = strings.TrimLeft(rest, ws)
@@ -163,10 +33,10 @@ func inlineTag(s string) (int, string) {
 			break
 		}
 		if rest[0] == '>' {
-			return len(s) - len(rest) + 1, alt
+			return len(s) - len(rest) + 1
 		}
 		if !closing && strings.HasPrefix(rest, "/>") {
-			return len(s) - len(rest) + 2, alt
+			return len(s) - len(rest) + 2
 		}
 		// A name must be separated from the tag or prior value by space.
 		if closing || len(rest) == before {
@@ -179,8 +49,23 @@ func inlineTag(s string) (int, string) {
 		for end < len(rest) && (isASCIIAlnum(rest[end]) || strings.IndexByte("_.:-", rest[end]) >= 0) {
 			end++
 		}
-		take := !found && strings.EqualFold(rest[:end], "alt")
-		found = found || take
+		var attr *string
+		if attrs != nil {
+			name := rest[:end]
+			switch {
+			case strings.EqualFold(name, "href"):
+				attrs.href = true
+			case !attrs.hasAlt && strings.EqualFold(name, "alt"):
+				attr = &attrs.alt
+				attrs.hasAlt = true
+			case !attrs.hasID && strings.EqualFold(name, "id"):
+				attr = &attrs.id
+				attrs.hasID = true
+			case !attrs.hasName && strings.EqualFold(name, "name"):
+				attr = &attrs.name
+				attrs.hasName = true
+			}
+		}
 		tail := rest[end:]
 		valueStart, assigned := strings.CutPrefix(strings.TrimLeft(tail, ws), "=")
 		if !assigned {
@@ -201,9 +86,9 @@ func inlineTag(s string) (int, string) {
 			}
 			value, rest = rest[:end], rest[end:]
 		}
-		if take {
-			alt = value
+		if attr != nil {
+			*attr = value
 		}
 	}
-	return 0, ""
+	return 0
 }

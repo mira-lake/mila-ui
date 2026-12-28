@@ -72,16 +72,15 @@ func TestGuardInlineDepthBoundsAndFastPath(t *testing.T) {
 		source string
 		needle string
 	}{
-		{"deep-stars", strings.Repeat("*", 4000) + "needle" + strings.Repeat("*", 4000), "needle"},
-		{"deep-underscores", strings.Repeat("_", 3000) + "needle" + strings.Repeat("_", 3000), "needle"},
-		{"deep-spaced-stars", strings.Repeat("*a ", 2000) + "needle" + strings.Repeat(" a*", 2000), "needle"},
-		{"deep-rule-of-three", strings.Repeat("a*b**", 1500) + "needle" + strings.Repeat("***a", 1500), "needle"},
-		{"deep-brackets", strings.Repeat("[", 3000) + "needle" + strings.Repeat("](https://example.com)", 3000), "needle"},
-		{"deep-images", strings.Repeat("![", 2000) + "needle" + strings.Repeat("](https://example.com/a.png)", 2000), "needle"},
-		{"deep-heading", "# " + strings.Repeat("*", 2000) + "needle" + strings.Repeat("*", 2000), "needle"},
-		{"deep-list-continuation", "- item\n\n    " + strings.Repeat("*", 2000) + "needle" + strings.Repeat("*", 2000), "needle"},
-		{"deep-after-indented-backticks", "    ```\n\n" + strings.Repeat("*", 2000) + "needle" + strings.Repeat("*", 2000), "needle"},
-		{"deep-after-quoted-fence", "> ```go\n> " + strings.Repeat("*", 500) + "\n\n" + strings.Repeat("*", 2000) + "needle" + strings.Repeat("*", 2000), "needle"},
+		{"deep-stars", strings.Repeat("*", maxInlineDelimiters+100) + "needle" + strings.Repeat("*", 100), "needle"},
+		{"deep-underscores", strings.Repeat("_", maxInlineDelimiters+100) + "needle" + strings.Repeat("_", 100), "needle"},
+		{"deep-spaced-stars", strings.Repeat("*a ", maxInlineDelimiters+10) + "needle" + strings.Repeat(" a*", 10), "needle"},
+		{"deep-tildes", "a " + strings.Repeat("~a ", maxInlineDelimiters+10) + "needle" + strings.Repeat(" a~", 10), "needle"},
+		{"deep-images", strings.Repeat("![", maxInlineDelimiters+10) + "needle" + strings.Repeat("](https://example.com/a.png)", 10), "needle"},
+		{"deep-heading", "# " + strings.Repeat("*", maxInlineDelimiters+100) + "needle" + strings.Repeat("*", 100), "needle"},
+		{"deep-list-continuation", "- item\n\n    " + strings.Repeat("*", maxInlineDelimiters+100) + "needle" + strings.Repeat("*", 100), "needle"},
+		{"deep-after-indented-backticks", "    ```\n\n" + strings.Repeat("*", maxInlineDelimiters+100) + "needle" + strings.Repeat("*", 100), "needle"},
+		{"deep-after-quoted-fence", "> ```go\n> " + strings.Repeat("*", 500) + "\n\n" + strings.Repeat("*", maxInlineDelimiters+100) + "needle" + strings.Repeat("*", 100), "needle"},
 	}
 	for _, tc := range deepCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -94,8 +93,8 @@ func TestGuardInlineDepthBoundsAndFastPath(t *testing.T) {
 					continue
 				}
 				inlines := doc.Inlines(i)
-				if d := maxInlineDepth(inlines); d > maxInlineNestingDepth {
-					t.Fatalf("%s: parsed inline depth %d exceeded limit %d", tc.name, d, maxInlineNestingDepth)
+				if d := maxInlineDepth(inlines); d != 0 {
+					t.Fatalf("%s: expected flat verbatim text, got inline depth %d", tc.name, d)
 				}
 				if strings.Contains(parser.PlainText(inlines), tc.needle) {
 					foundNeedle = true
@@ -748,18 +747,6 @@ func TestDisplaySyntaxAndParserOptions(t *testing.T) {
 		t.Error("lost native settings")
 	}
 }
-func TestGuardInlineBoundaries(t *testing.T) {
-	for _, s := range []string{"see `array\n" + strings.Repeat("[", 68) + "` here", strings.Repeat("**a ", 35) + "x" + strings.Repeat(" a**", 35)} {
-		if guardInlineDepth(s) != s {
-			t.Errorf("modified %q", s[:10])
-		}
-	}
-	for _, s := range []string{strings.Repeat("(*a ", 75) + "x" + strings.Repeat(" a*)", 75), strings.Repeat("![<!-- ] -->", 80) + "core" + strings.Repeat("](x)", 80)} {
-		if d := maxInlineDepth(parser.Parse(guardInlineDepth(s)).Inlines(1)); d > 64 {
-			t.Errorf("depth %d", d)
-		}
-	}
-}
 func TestReaderDimensionBounds(t *testing.T) {
 	th := finiteMarkdownTheme(nativemd.Theme{LineHeight: -1, BlockSpacing: -2, InlineCodeMargin: -1})
 	if th.LineHeight < 0 || th.BlockSpacing < 0 || th.InlineCodeMargin != -1 {
@@ -876,56 +863,7 @@ func guardInlineDepth(source string) string {
 	return st.guardDepth(source)
 }
 
-func TestGuardLiteralBracketsKeepEmphasis(t *testing.T) {
-	for _, batch := range []string{
-		"[ " + strings.Repeat("*a ", 64) + "] ",
-		"[ " + strings.Repeat("*a ", 32) + "[] ] ",
-		strings.Repeat("*a ", 64) + "[] ",
-	} {
-		src := strings.Repeat(batch, 5) + "middle " + strings.Repeat(" a*", 320)
-		in := parser.Parse(guardInlineDepth(src)).Inlines(1)
-		if depth := maxInlineDepth(in); depth > maxInlineNestingDepth || depth < 32 {
-			t.Errorf("batch %q: depth %d", batch, depth)
-		}
-	}
-}
-
-func TestGuardPreservesInlineAtoms(t *testing.T) {
-	many := strings.Repeat("[", 80)
-	for _, atom := range []string{
-		`<span title="` + many + `">x</span>`,
-		`<span hidden data-x='a>b` + many + `'>x</span>`,
-		`<https://example.org/` + many + `>`,
-		`<` + strings.Repeat("*a", 85) + `@example.org>`,
-		`<?x ` + many + `?>`,
-		`<![CDATA[` + many + `]]>`,
-		`\(` + many + `\)`,
-		`\[` + many + `\]`,
-		"$$" + many + "$$",
-		"$x" + many + "$",
-	} {
-		var st State
-		st.Native.Extensions = parser.Default | parser.ExtDollarMath
-		src := "before " + atom + " after"
-		if got := st.guardDepth(src); got != src {
-			t.Errorf("changed inline atom %q to %q", atom, got)
-		}
-	}
-	open := strings.Repeat("*a ", 80) + "middle" + strings.Repeat(" a*", 80)
-	for _, src := range []string{
-		"before <span " + open + ">",
-		"before <span title=\"" + open,
-		`before <span:title="` + open + `">`,
-		"before $$" + open,
-		"before $" + open + "$",
-	} {
-		if depth := maxInlineDepth(parser.Parse(guardInlineDepth(src)).Inlines(1)); depth > maxInlineNestingDepth {
-			t.Errorf("missed emphasis in %q: depth %d", src, depth)
-		}
-	}
-}
-
 func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, headingLevel int) (string, []ui.Span, uint64) {
 	notes, _ := computeFootnoteNumbers(d)
-	return extractInlineVisibleWithNotes(d, blockIdx, th, headingLevel, notes, false)
+	return inlineContent(d, blockIdx, th, headingLevel, notes, false, true)
 }

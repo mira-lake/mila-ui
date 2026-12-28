@@ -99,7 +99,7 @@ func TestStreamReducedMotionPresentsAvailableTextImmediately(t *testing.T) {
 }
 
 func TestRevealAnchorAndReset(t *testing.T) {
-	for _, action := range []string{"reset", "finish", "continue", "cancel"} {
+	for _, action := range []string{"reset", "finish", "continue", "cancel", "reduce"} {
 		t.Run(action, func(t *testing.T) {
 			var st markdownui.State
 			src := ui.NewSignal("# Start\n\n" + strings.Repeat("before\n\n", 32))
@@ -123,7 +123,9 @@ func TestRevealAnchorAndReset(t *testing.T) {
 				}
 				return
 			}
-			if action != "continue" {
+			if action == "reduce" {
+				h.SetReduceMotion(true)
+			} else if action != "continue" {
 				stream.Set(false)
 			}
 			if action == "cancel" {

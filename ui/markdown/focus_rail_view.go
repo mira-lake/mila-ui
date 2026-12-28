@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // FocusRailState retains scroll state, committed block geometry, enabled state,
@@ -138,7 +139,10 @@ type FocusRailScope struct {
 	onChange func()
 	nextOrd  int
 	liveKeys map[string]struct{}
+	suffixes map[string]railSuffixes
 }
+
+type railSuffixes struct{ next, count int }
 
 func (sc *FocusRailScope) allocateTrackKey(key any) (string, func()) {
 	base := focusRailBaseKey(key)
@@ -149,15 +153,37 @@ func (sc *FocusRailScope) allocateTrackKey(key any) (string, func()) {
 		sc.liveKeys = make(map[string]struct{})
 	}
 	elemKey := base
-	for suffix := 1; ; suffix++ {
-		if _, exists := sc.liveKeys[elemKey]; !exists {
-			break
+	suffix := 0
+	if _, used := sc.liveKeys[base]; used {
+		if sc.suffixes == nil {
+			sc.suffixes = make(map[string]railSuffixes)
 		}
-		elemKey = base + "#" + strconv.Itoa(suffix)
+		group := sc.suffixes[base]
+		for suffix = max(1, group.next); ; suffix++ {
+			elemKey = base + "#" + strconv.Itoa(suffix)
+			if _, exists := sc.liveKeys[elemKey]; !exists {
+				break
+			}
+		}
+		group.next = suffix + 1
+		group.count++
+		sc.suffixes[base] = group
 	}
 	sc.liveKeys[elemKey] = struct{}{}
 	return elemKey, func() {
 		delete(sc.liveKeys, elemKey)
+		// The unsuffixed key can leave and return while its siblings live.
+		if suffix == 0 {
+			return
+		}
+		group := sc.suffixes[base]
+		group.count--
+		if group.count == 0 {
+			delete(sc.suffixes, base)
+		} else {
+			group.next = min(group.next, suffix)
+			sc.suffixes[base] = group
+		}
 	}
 }
 
@@ -355,25 +381,7 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(buildBody)
 		}
 
-		overlayEl := ui.Box().
-			Style(paintutil.CanvasStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true)
-		st.rail.overlayEl = overlayEl
-		overlayEl.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !alive || !st.rail.tracking || !st.rail.hasActive || !st.rail.initialized {
-				return
-			}
-			tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
-			col := tok.Text.Primary
-			if p.Disabled() {
-				col = tok.Disabled.Icon
-			}
-			rtl := dirReader.Peek() == ui.RightToLeft
-			sy, _, _ := normalizeRailScroll(scroll, viewportEl, height)
-			paintFocusRail(p, r, rtl, sy, float32(st.rail.animTop), float32(st.rail.animBottom), col)
-		})
+		st.rail.mountOverlay(&alive, scroll, &viewportEl, height, dirReader, winActive, tokens.Peek)
 	})
 
 	type railWatchSnap struct {
@@ -430,4 +438,23 @@ func normFloat32(v float32) float32 {
 		return 0
 	}
 	return v
+}
+
+func (f *focusRailState) mountOverlay(alive *bool, scroll *ui.ScrollState, viewport *ui.Element, height float32,
+	dirReader ui.Reader[ui.Direction], winActive ui.Reader[bool], tokens func() *theme.Tokens) {
+	overlayEl := readerCanvas()
+	f.overlayEl = overlayEl
+	overlayEl.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !*alive || !f.tracking || !f.hasActive || !f.initialized {
+			return
+		}
+		tok := paintutil.WindowTokens(p, tokens(), winActive.Peek())
+		col := tok.Text.Primary
+		if p.Disabled() {
+			col = tok.Disabled.Icon
+		}
+		rtl := dirReader.Peek() == ui.RightToLeft
+		sy, _, _ := normalizeRailScroll(scroll, *viewport, height)
+		paintFocusRail(p, r, rtl, sy, float32(f.animTop), float32(f.animBottom), col)
+	})
 }

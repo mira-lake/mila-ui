@@ -93,11 +93,13 @@ type ReaderOptions struct {
 
 // Reader composes the native MyGo Markdown view and its code Body,
 // keeping selection continuous across prose, lists, tables, and code. Source is
-// never formatted or rewritten; display parsing bounds concurrent inline
-// delimiter nesting at 64 levels to prevent recursive parser stack exhaustion
-// while retaining verbatim source for CopySource. Host callbacks remain on
-// state.Native; this component owns state.Native.Theme and installs a fence
-// face only when state.Native.CodeBlock is nil.
+// preserved verbatim for CopySource. Documents with at most 32768 nestable
+// inline delimiters (*, _, ~, and ![, including inside inline code spans) pass
+// straight to the native parser with progressive streaming reveal intact; above
+// that total, updates appear at once and any paragraph, heading, or table cell
+// exceeding 32768 delimiters renders verbatim as plain text. Host callbacks
+// remain on state.Native; this component owns state.Native.Theme and installs a
+// fence face only when state.Native.CodeBlock is nil.
 //
 // Passing a nil state uses an element-local fallback State. Inspect State.View,
 // State.Revealed, State.Scroll, State.Headings, State.FocusRailBlock, and

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -33,11 +34,12 @@ func formatJSONWithLimit(source string, maxOutputBytes int) (string, error) {
 	if maxOutputBytes <= 0 {
 		return source, errFormatJSONOutputLimit
 	}
-	if _, ok := projectedJSONIndentSize(source, maxOutputBytes); !ok {
+	text := strings.TrimLeft(source, " \t\n\r")
+	if _, ok := projectedJSONIndentSize(text, maxOutputBytes); !ok {
 		return source, errFormatJSONOutputLimit
 	}
 	var b bytes.Buffer
-	if err := json.Indent(&b, []byte(source), "", "  "); err != nil {
+	if err := json.Indent(&b, []byte(text), "", "  "); err != nil {
 		return source, err
 	}
 	if b.Len() > maxOutputBytes {
@@ -51,6 +53,7 @@ func formatJSONWithLimit(source string, maxOutputBytes int) (string, error) {
 // projected length exceeds limit.
 func projectedJSONIndentSize(source string, limit int) (int, bool) {
 	projected := 0
+	trailing := 0
 	depth := 0
 	inString := false
 	escaped := false
@@ -75,8 +78,10 @@ func projectedJSONIndentSize(source string, limit int) (int, bool) {
 			continue
 		}
 		if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
+			trailing++
 			continue
 		}
+		trailing = 0
 		if openEmpty && c != '}' && c != ']' {
 			projected += 1 + 2*depth
 			openEmpty = false
@@ -112,7 +117,9 @@ func projectedJSONIndentSize(source string, limit int) (int, bool) {
 			return projected, false
 		}
 	}
-	return projected, true
+	// json.Indent retains whitespace following the last value.
+	projected += trailing
+	return projected, projected <= limit
 }
 
 // ReadingMarkdown returns native Markdown options with Mila typography and no

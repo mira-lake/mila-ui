@@ -10,11 +10,11 @@ import (
 type inlineHTMLState struct{ open map[string]int }
 
 func imageAlt(tag string) string {
-	_, alt := inlineTag(tag)
-	if alt == "" {
+	var attrs tagAttrs
+	if inlineTag(tag, &attrs) == 0 || attrs.alt == "" {
 		return "image"
 	}
-	return html.UnescapeString(alt)
+	return html.UnescapeString(attrs.alt)
 }
 
 func (h *inlineHTMLState) apply(raw string) string {
@@ -32,6 +32,18 @@ func (h *inlineHTMLState) apply(raw string) string {
 			return "[" + imageAlt(raw) + "]"
 		}
 	case "picture", "source", "u", "ins", "mark":
+	case "a":
+		if closing {
+			if h.open[t] == 0 {
+				return raw
+			}
+		} else {
+			var attrs tagAttrs
+			if inlineTag(raw, &attrs) == 0 || attrs.href || strings.TrimSpace(html.UnescapeString(attrs.id)) == "" && strings.TrimSpace(html.UnescapeString(attrs.name)) == "" {
+				return raw
+			}
+		}
+		fallthrough
 	case "b", "strong", "i", "em", "s", "del", "strike", "code", "kbd", "samp", "sub", "sup", "small":
 		if closing {
 			if h.open[t] > 1 {

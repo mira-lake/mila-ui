@@ -86,6 +86,7 @@ type State struct {
 	preserveBreaks       bool
 	displaySource        string
 	displayCached        bool
+	revealWhole          bool
 
 	streamingActive bool
 	anchorRev       uint64
@@ -112,10 +113,13 @@ func (st *State) renderSource(source string) string {
 		st.parsed, st.beforeBreaks = nil, nil
 	}
 	st.rawSource = source
+	st.revealWhole = false
 	guarded := st.guardDepth(source)
 	st.displaySource = guarded
 	if !st.preserveBreaks {
-		st.displaySource = st.collapseCJKSoftBreaks(guarded)
+		if joined := st.collapseCJKSoftBreaks(guarded, guarded == source); joined != guarded {
+			st.displaySource = joined
+		}
 	}
 	st.displayCached = true
 	return st.displaySource
@@ -557,6 +561,7 @@ func (st *State) FindCurrent() int {
 
 // FindColors returns the resolved background fills used to highlight
 // non-current and current find matches in the reader's active appearance.
+// Over text already painted, opaque fills are replaced by outlines.
 func (st *State) FindColors() (matchColor, currentColor s.Color) {
 	if st == nil {
 		return s.Color{}, s.Color{}
@@ -615,6 +620,7 @@ func (st *State) retire() {
 	st.rawSource = ""
 	st.displaySource = ""
 	st.displayCached = false
+	st.revealWhole = false
 	st.streamingActive = false
 	st.clearPendingAnchor()
 	st.local = theme.Appearance{}

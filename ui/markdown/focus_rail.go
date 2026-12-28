@@ -3,6 +3,7 @@ package markdown
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"sort"
 	"strconv"
 	"time"
@@ -43,10 +44,20 @@ func focusRailBaseKey(key any) string {
 	case uint32:
 		return "md-fr-u32-" + strconv.FormatUint(uint64(k), 16)
 	default:
-		// Format Go type and Go-syntax representation so distinct structs,
-		// pointers, slices, maps, and custom types stay distinguishable
-		// without panicking on uncomparable values.
-		return keyutil.SafeKey("md-fr-v-", fmt.Sprintf("%T:%#v", key, key))
+		// Maps and slices can refer to themselves through interfaces.
+		// Use identity for references and avoid recursively formatting
+		// containers. The scope disambiguates repeated encodings.
+		v := reflect.ValueOf(key)
+		format := "%T:%#v"
+		switch v.Kind() {
+		case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan, reflect.UnsafePointer:
+			format = "%T:%p"
+		case reflect.Array, reflect.Struct:
+			if v.Type().Size() > 256 || !v.Comparable() {
+				return keyutil.HashKey("md-fr-v-", fmt.Sprintf("%T", key))
+			}
+		}
+		return keyutil.HashKey("md-fr-v-", fmt.Sprintf(format, key, key))
 	}
 }
 
