@@ -16,31 +16,6 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
-func TestGuardDelimiterConsumption(t *testing.T) {
-	for _, src := range []string{
-		strings.Repeat("[ [x](y) ](*a) ", 80) + "mid" + strings.Repeat(" z*", 80),
-		strings.Repeat("*a [x](b*\r\n) ", 80) + "mid" + strings.Repeat(" z*", 80),
-		strings.Repeat("*a [x](b*\r) ", 80) + "mid" + strings.Repeat(" z*", 80),
-		"a**b c* d* " + strings.Repeat("*a ", 64) + "mid" + strings.Repeat(" z*", 64) + " z**",
-		strings.Repeat("a**b c* d* ", 80) + "mid" + strings.Repeat(" z**", 80),
-		strings.Repeat(`\![ [x](y) ](*a) `, 80) + "mid" + strings.Repeat(" z*", 80),
-		strings.Repeat("*a [x](b*) ", 80) + "mid" + strings.Repeat(" z*", 80),
-		strings.Repeat("*a [x](b \"c*\") ", 80) + "mid" + strings.Repeat(" z*", 80),
-		"한" + strings.Repeat("*", 130) + ".x" + strings.Repeat("*", 130),
-		strings.Repeat("*", 128) + strings.Repeat("x* ", 128),
-		strings.Repeat("*a ", 80) + "[x](invalid " + strings.Repeat(" z*", 80),
-	} {
-		if d := maxInlineDepth(parser.Parse(guardInlineDepth(src)).Inlines(1)); d > 64 {
-			t.Errorf("%.18q depth %d", src, d)
-		}
-	}
-	for _, src := range []string{strings.Repeat("*", 128) + "x" + strings.Repeat("*", 128), strings.Repeat("[x](b*) ", 100), strings.Repeat("![ [x](y) ](*a) ", 80)} {
-		if guardInlineDepth(src) != src {
-			t.Error("modified shallow input")
-		}
-	}
-}
-
 func TestRailRecursiveKey(t *testing.T) {
 	if os.Getenv("RAIL_TEST_CHILD") == "" {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestRailRecursiveKey$")

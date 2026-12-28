@@ -120,11 +120,17 @@ func (f *flowWindow) Place(w, h float32) {
 		vis.Y = f.targetY
 	}
 	// Measuring the menu's offscreen sections can move the viewport.
-	// Keep the selection targets when our own Reveal takes effect.
-	if shown.H <= 0 || shown.Y != f.shownY && math.Abs(float64(shown.Y-max(0, f.targetY))) > 1 {
+	// Keep the selection targets when our own Reveal or bottom clamp
+	// takes effect; a sharp shrink can leave Shown empty until the
+	// enclosing scroll view clamps on the same layout pass.
+	wantY := min(max(0, f.targetY), max(0, h-shown.H))
+	clampingShrink := f.menuPending && shown.H <= 0 && h > 0 && f.targetY >= h
+	if !clampingShrink && (shown.H <= 0 || shown.Y != f.shownY && math.Abs(float64(shown.Y-wantY)) > 1) {
 		f.menuPending = false
 	}
-	f.shownY = shown.Y
+	if !clampingShrink {
+		f.shownY = shown.Y
+	}
 	if vis.H > 0 && vis.Y != f.targetY {
 		f.up = vis.Y < f.targetY
 	}
@@ -257,7 +263,9 @@ func (f *flowWindow) Place(w, h float32) {
 		f.el.Reveal(shown)
 		vis.Y += adjust
 	}
-	f.targetY = vis.Y
+	if !clampingShrink {
+		f.targetY = vis.Y
+	}
 }
 
 func (f *flowWindow) mountAll() {

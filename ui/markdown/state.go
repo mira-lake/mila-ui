@@ -117,8 +117,8 @@ func (st *State) renderSource(source string) string {
 	guarded := st.guardDepth(source)
 	st.displaySource = guarded
 	if !st.preserveBreaks {
-		if joined := st.collapseCJKSoftBreaks(guarded); joined != guarded {
-			st.displaySource = st.guardDepth(joined)
+		if joined := st.collapseCJKSoftBreaks(guarded, guarded == source); joined != guarded {
+			st.displaySource = joined
 		}
 	}
 	st.displayCached = true

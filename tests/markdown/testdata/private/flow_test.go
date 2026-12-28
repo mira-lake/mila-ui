@@ -7,6 +7,8 @@ import (
 	"testing"
 	"unsafe"
 
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
@@ -144,5 +146,72 @@ func TestFlowWindowSetActiveTakesSliceAndReusesKeys(t *testing.T) {
 	})
 	if allocs > 2 {
 		t.Fatalf("sliding 20-section window allocated %.1f times per update, want <= 2", allocs)
+	}
+}
+
+func TestFlowMenuPendingSurvivesBottomClamp(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		newHeight float32
+		minDelta  float32
+	}{
+		{"partial-shrink", 288, 50},
+		{"sharp-shrink", 20, 1000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sections := make([]flowSection, 40)
+			for i := range sections {
+				sections[i] = flowSection{text: fmt.Sprintf("Section %d", i), sealed: true}
+			}
+			heights := make([]float32, len(sections))
+			heights[0], heights[1] = 300, 300
+			sizes := &flowSizes{heights: heights, estimate: 300, edge: -1}
+			f := &flowWindow{
+				sections: sections,
+				sizes:    sizes,
+				mounted:  make(map[int]*nativemd.ViewElement),
+			}
+			f.setActive([]int{0, 1, len(sections) - 1})
+			scroll := ui.NewScrollState()
+			tt := ui.NewTester(func() {
+				ui.ScrollView().TrackScroll(scroll).Style(s.Width(400), s.Height(200)).Children(func() {
+					f.el = ui.Column().Style(s.Width(s.Fill)).Placer(f)
+				})
+			}, 400, 200)
+			defer tt.Close()
+			tt.Frame()
+
+			// Scroll close to the estimated bottom while still inside reading range.
+			scroll.ScrollTo(0, scroll.MaxY()-50)
+			tt.Frame()
+			beforeY := scroll.Y()
+			if beforeY <= 5000 {
+				t.Fatalf("expected deep estimated scroll position, got y=%g", beforeY)
+			}
+
+			// Open the context menu and shrink unmeasured sections so the
+			// outer scroll view clamps Shown().Y to the new bottom (h - shown.H).
+			f.menuPending = true
+			for i := 2; i < len(heights); i++ {
+				heights[i] = tc.newHeight
+			}
+			f.prefix = f.prefix[:0]
+			f.el.Relayout()
+			tt.Frame()
+			tt.Frame()
+			if scroll.Y() >= beforeY-tc.minDelta {
+				t.Fatalf("expected bottom clamp to pull scroll up: before=%g after=%g", beforeY, scroll.Y())
+			}
+			if !f.menuPending {
+				t.Fatal("bottom clamp cleared menuPending before Select All")
+			}
+
+			// An explicit manual scroll away from the clamped bottom must clear menuPending.
+			scroll.ScrollTo(0, 100)
+			tt.Frame()
+			if f.menuPending {
+				t.Fatal("manual scroll did not clear menuPending")
+			}
+		})
 	}
 }

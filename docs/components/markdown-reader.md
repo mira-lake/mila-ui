@@ -117,14 +117,18 @@ toolbar or viewport.
 
 ## Source, rendered copy and hiding
 
-The reader limits rendered inline nesting to 64 levels, including links,
-images and mixed emphasis. It checks both completed and streaming content
-before display. Dense blocks can appear in one update so intermediate
-prefixes cannot introduce unchecked nesting. The native parser's preliminary
-pass has a separate finite delimiter budget and can visit more than 64
-levels. If a single block exceeds that budget, the reader can display its
-inline markers literally. Fenced code and ordinary text length do not count
-against the budget.
+To prevent stack overflow on pathological nesting, the reader applies a
+linear ceiling of 32,768 nestable inline delimiters (`*`, `_`, `~`, and `![`,
+including characters inside inline code spans). When the full document is
+within that ceiling, source goes straight to the native parser unchanged and
+streaming updates keep progressive word-by-word reveal. When the full document
+exceeds 32,768 delimiters, that update appears at once so intermediate
+streaming prefixes cannot turn incomplete non-paragraph blocks or table
+headers into unchecked paragraphs, and any paragraph, heading, or table cell
+above 32,768 delimiters renders verbatim as plain text while neighboring
+blocks stay formatted. Switching back to a document within the ceiling
+immediately restores progressive reveal. Code fences and ordinary text length
+do not trigger verbatim fallback on their own.
 
 The reader joins some CJK soft breaks. `CopySource` copies the exact supplied
 string, including CRLF, tabs and trailing spaces. The source button
