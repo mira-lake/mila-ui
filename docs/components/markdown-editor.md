@@ -49,6 +49,14 @@ snapshot, so later edits stay dirty. The editor ignores duplicate confirmations,
 receipts for a replaced document and receipts older than a confirmed save.
 The host controls the order of writes to storage.
 
+When another editor saves this document, call `model.Editor.MarkSavedAs(saved)`
+on the UI thread with the exact persisted Markdown, even if this editor never
+held it. Both `Dirty()` and the source buffer’s `Modified()` compare against
+that text across mode changes. The call preserves text, undo and redo history,
+selection, focus and composition. It invalidates earlier confirmations without
+writing to storage or firing `OnChange`. Order receipts and resolve revision
+conflicts in the host.
+
 Bind `Label`, `Placeholder`, `ReadOnly`, and `AutoSave` to reactive readers,
 update syntax styling through `State.SetCodeStyle` / `State.SetColorMode`, and
 wrap structural layout or chrome switches (such as `HideToolbar` or `Frameless`)

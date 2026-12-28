@@ -33,7 +33,14 @@ func newDraftWindow(t *testing.T, standalone, auto bool, path string) *saveWindo
 	return openDraftWindow(t, standalone, auto, path, "")
 }
 func openDraftWindow(t *testing.T, standalone, auto bool, path, initial string) *saveWindow {
-	w := &saveWindow{root: ui.NewSignal("first"), visible: ui.NewSignal(true), doc: ui.NewSignal(&filepanel.Document{Path: path, Revision: "1", Content: initial})}
+	t.Helper()
+	return openFileWindow(t, standalone, auto, &filepanel.Document{Path: path, Revision: "1", Content: initial})
+}
+
+func openFileWindow(t *testing.T, standalone, auto bool, doc *filepanel.Document) *saveWindow {
+	t.Helper()
+	path := doc.Path
+	w := &saveWindow{root: ui.NewSignal("first"), visible: ui.NewSignal(true), doc: ui.NewSignal(doc)}
 	if path == "doc.md" {
 		w.view.Markdown.SetMode(markdowneditor.ModeSource)
 		w.panel.Markdown.SetMode(markdowneditor.ModeSource)
@@ -58,7 +65,7 @@ func openDraftWindow(t *testing.T, standalone, auto bool, path, initial string) 
 	w.SetLocale("en")
 	w.Frame()
 	clickEditorBody(t, w.Tester, path)
-	if initial == "" {
+	if doc.Content == "" && doc.Draft == nil {
 		w.Type("B")
 		w.Frame()
 	}

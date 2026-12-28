@@ -46,26 +46,16 @@ type saveEditor struct {
 // A queued write can become due while the input method is presenting
 // provisional text. Only persist the committed snapshot in that case.
 func (e saveEditor) capture(kind Kind) saveAttempt {
-	code, md := e.code, e.md
 	if before, marked := e.edits.beforeComposition(); marked {
-		a := saveAttempt{code: before, source: code.Buffer}
 		if kind == KindMarkdown {
-			a.source = md.SourceState().Buffer
-			a.markdown = sourceMarkdown(before)
+			return saveAttempt{markdown: sourceMarkdown(before)}
 		}
-		return a
+		return saveAttempt{code: before, source: e.code.Buffer}
 	}
-	if kind != KindMarkdown {
-		return saveAttempt{source: code.Buffer, code: code.Buffer.Snapshot()}
+	if kind == KindMarkdown {
+		return saveAttempt{markdown: e.md.Markdown()}
 	}
-	a := saveAttempt{markdown: md.Markdown()}
-	if md.Mode() == markdowneditor.ModeSource {
-		a.source = md.SourceState().Buffer
-		if a.source != nil {
-			a.code = a.source.Snapshot()
-		}
-	}
-	return a
+	return saveAttempt{source: e.code.Buffer, code: e.code.Buffer.Snapshot()}
 }
 
 func (a *saveAttempt) same(kind Kind, b *saveAttempt) bool {
@@ -159,6 +149,10 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 	key := docSyncKey{path: doc.Path, revision: doc.Revision, kind: resolveDocumentKind(doc)}
 	q := p.queue
 	if q == nil || q.key.path != key.path || q.key.kind != key.kind {
+		if key.kind == KindMarkdown {
+			// An earlier confirmation in this batch belongs to the outgoing file.
+			p.mdReceipt = codechrome.SavedMarkdown(e.md).Confirmations().Peek()
+		}
 		p.attach(doc, key, e)
 		p.queue.reload = false
 		return
@@ -295,6 +289,9 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 		q.remember(q.base)
 		q.conflict = nil
 		readers.Untrack(func() { q.markSaved(&f.saveAttempt) })
+		if q.key.kind == KindMarkdown && p.queue == q {
+			p.mdReceipt = codechrome.SavedMarkdown(q.editor.md).Confirmations().Peek()
+		}
 	} else if err == nil && revision != "" {
 		q.remember(revision)
 	}

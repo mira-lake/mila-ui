@@ -40,6 +40,9 @@ type ViewState struct {
 	appliedPrefs EditorPrefs
 	codeHandle   ui.Element
 	// Markdown retains the rich/source Markdown editor state.
+	// After a peer persists the active document, call Markdown.MarkSavedAs
+	// on the UI thread. The host maps revisions. Never use the active
+	// editor to confirm a parked path.
 	Markdown markdowneditor.State
 	// Code retains the code editor buffer and cursor state.
 	Code editor.State
@@ -710,6 +713,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		d := panelchrome.PeekPtr(doc)
 		return d, state.scopeKey == scope && state.documentRoot == readers.PeekText(rootPath) && (d == nil || key.matchesDocument(d))
 	})
+	state.save.watchMarkdown(&state.Markdown, func() bool { return state.inputPending() })
 	// Observe a mark while a revision or save is waiting. The input method
 	// can clear its mark just before delivering committed text in the same
 	// event. Let the editor finish that edit before retrying the revision.

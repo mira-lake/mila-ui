@@ -53,6 +53,7 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.cachedSourceVer = 0
 	s.cachedSourceMD = ""
 
+	codechrome.SavedMarkdown(s).Set(saved)
 	if normalizeMode(s.mode) == ModeSource {
 		s.richLoaded = false
 		s.loadSource(raw)
@@ -62,7 +63,6 @@ func (s *State) loadMarkdown(saved, raw string) {
 		s.loadRichBody(body, raw)
 	}
 	s.countsValid = false
-	codechrome.SavedMarkdown(s).Text = saved
 	s.publish()
 }
 
@@ -100,33 +100,56 @@ func (s *State) richComposition() *ui.Signal[bool] {
 }
 
 // Dirty reports whether the current Markdown differs from the baseline loaded
-// by SetMarkdown or RestoreDraft, or confirmed by MarkSaved or SaveConfirmation.
+// by SetMarkdown or RestoreDraft, or confirmed by MarkSaved, MarkSavedAs
+// or SaveConfirmation.
 func (s *State) Dirty() bool {
-	return s != nil && s.Markdown() != codechrome.SavedMarkdown(s).Get()
+	// Markdown already tracks the revision published by every load and save.
+	return s != nil && s.Markdown() != codechrome.SavedMarkdown(s).Text
 }
 
 // MarkSaved records the current document state as clean without rewriting
 // unedited snapshots or clearing undo history.
 func (s *State) MarkSaved() {
+	if s != nil {
+		s.MarkSavedAs(s.Markdown())
+	}
+}
+
+// MarkSavedAs records saved as the clean Markdown baseline for the current
+// document, even if this editor never held that text. It preserves the text,
+// undo and redo history, selection, focus and any active input method
+// composition, and invalidates earlier SaveConfirmation callbacks. Dirty and
+// the source buffer's Modified then compare against saved, including after
+// mode switches. It neither writes to storage nor calls OnChange.
+//
+// Call it on the UI thread after confirming that saved was persisted for this
+// document. The caller orders confirmations and handles revision conflicts.
+// For a save started by this editor, prefer SaveConfirmation.
+func (s *State) MarkSavedAs(saved string) {
 	if s == nil {
 		return
 	}
 	s.saveSeq++
-	s.confirmedSeq = s.saveSeq
-	saved := s.Markdown()
-	s.markCurrentSaved()
-	codechrome.SavedMarkdown(s).Text = saved
-	s.publish()
+	s.confirmSave(saved, s.saveSeq)
 }
 
-func (s *State) markCurrentSaved() {
-	if normalizeMode(s.mode) == ModeSource {
-		if buf := s.sourceState.Buffer; s.sourceLoaded && buf != nil {
+func (s *State) confirmSave(saved string, seq uint64) {
+	s.confirmedSeq = seq
+	if buf := s.sourceState.Buffer; s.sourceLoaded && buf != nil {
+		if !ui.Untrack(s.sourceState.Composing) && ui.Untrack(func() bool { return s.sourceMarkdown() == saved }) {
 			buf.MarkSaved()
+		} else {
+			buf.MarkSavedAt(editor.NewBuffer(saved).Snapshot())
 		}
-	} else if s.richLoaded {
+	}
+	if normalizeMode(s.mode) == ModeRich && s.richLoaded &&
+		(s.richMarked == nil || !s.richMarked.Peek()) && ui.Untrack(func() bool { return s.exportRichMarkdown() == saved }) {
 		s.doc.BreakUndoCoalescing()
 	}
+	baseline := codechrome.SavedMarkdown(s)
+	baseline.Set(saved)
+	s.publish()
+	baseline.Confirm()
 }
 
 // SaveConfirmation captures the current Markdown for an asynchronous save.
@@ -147,12 +170,7 @@ func (s *State) SaveConfirmation() func() {
 		if state == nil || generation != state.generation || seq <= state.confirmedSeq {
 			return
 		}
-		state.confirmedSeq = seq
-		if state.Markdown() == snapshot {
-			state.markCurrentSaved()
-		}
-		codechrome.SavedMarkdown(state).Text = snapshot
-		state.publish()
+		state.confirmSave(snapshot, seq)
 	}
 }
 

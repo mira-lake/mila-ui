@@ -69,22 +69,46 @@ func (q *saveSession) markSaved(a *saveAttempt) {
 		q.markdown.saved = a.markdown
 		return
 	}
-	md := q.editor.md
-	if !md.Composing() && md.Markdown() == a.markdown {
-		md.MarkSaved()
-		return
-	}
-	if md.Mode() == markdowneditor.ModeSource {
-		if b := md.SourceState().Buffer; b != nil {
-			// After a remount only the submitted text remains.
-			snapshot := a.code
-			if a.source != b {
-				snapshot = editor.NewBuffer(a.markdown).Snapshot()
-			}
-			b.MarkSavedAt(snapshot)
+	q.editor.md.MarkSavedAs(a.markdown)
+}
+
+// watchMarkdown reconciles host confirmations without treating them as edits.
+// finish already handles the panel's own writes, even if the watcher runs
+// after the surrounding UI event batch.
+func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func() bool) {
+	baseline := codechrome.SavedMarkdown(md)
+	readers.WatchUint64(baseline.Confirmations().Get, func(seq, _ uint64) {
+		q := p.queue
+		if seq == p.mdReceipt {
+			return
 		}
-	}
-	codechrome.SavedMarkdown(md).Set(a.markdown)
+		p.mdReceipt = seq
+		if p.depth != 0 || q == nil || q.key.kind != KindMarkdown || q.reload || q.flight != nil {
+			return
+		}
+		p.begin()
+		defer p.end()
+		if !md.Dirty() {
+			p.cancelAutoSave()
+			failed := q.failed
+			q.failed = false
+			if failed || p.view && q.conflicted() && !inputPending() {
+				p.refresh(q)
+			}
+		} else if !q.paused() && p.lastAutoSave && !p.activeTarget() {
+			p.target = q.key
+			p.refresh(q)
+		}
+		if !p.view && p.onSaved != nil {
+			// The live source buffer can include uncommitted input.
+			committed := q.capture()
+			var read func() string
+			if committed.markdown != baseline.Text {
+				read = committed.reader(KindMarkdown)
+			}
+			p.notify(q, read)
+		}
+	})
 }
 
 func (p *savePipeline) retire(q *saveSession) {
@@ -160,9 +184,6 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
 		s.discardPreedit()
 		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
-		if f := q.flight; f != nil {
-			f.saveAttempt = saveAttempt{markdown: f.markdown}
-		}
 	} else if s.hasCodeSynced && s.Code.Buffer != nil {
 		s.discardPreedit()
 		q.buffer = s.Code.Buffer

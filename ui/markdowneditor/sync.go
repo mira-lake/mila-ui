@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 )
 
 func (s *State) revisionSignal() *ui.Signal[uint64] {
@@ -100,6 +101,9 @@ func (s *State) ensureSourcePrefs() {
 func (s *State) loadSource(raw string) {
 	s.ensureSourcePrefs()
 	buf := editor.NewBuffer(raw)
+	if saved := codechrome.SavedMarkdown(s).Text; saved != raw {
+		buf.MarkSavedAt(editor.NewBuffer(saved).Snapshot())
+	}
 	buf.SetLanguage(editor.LanguageNamed("markdown"))
 	s.sourceState.Buffer = buf
 	s.sourceSnapshotBuf = buf
