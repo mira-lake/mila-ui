@@ -143,7 +143,8 @@ affecting the default forms above:
   missing `NaN` or all-hidden stacks). Both vertical and horizontal
   (`Horizontal: true`) orientations use the same domain-clipped layout.
   A narrow `Range` preserves the visible length of small stacked contributions
-  even when their cumulative endpoints round to the same value.
+  even when their cumulative endpoints round to the same value. A block
+  spanning both limits fills the displayed range even for very large values.
 - `HideLabel` omits the visible title and unit header while preserving `Label`
   and `Unit` for assistive readings; `HideValueAxis` omits numeric value ticks,
   gridlines and baseline rules while retaining category labels (using tight

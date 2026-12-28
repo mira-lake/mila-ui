@@ -111,7 +111,9 @@ the returned `ui.Element` and control reduced motion via `theme.WithReducedMotio
 - An explicit range requires ascending endpoints, a finite span and endpoint
   magnitudes at most `math.MaxFloat64 / 8`. An invalid range clears inspection
   and renders an error. With an explicit range, strokes and fills stop at
-  the plot edges. A line entirely above or below the range is hidden.
+  the plot edges. Each continuous line between gaps is tested separately.
+  A stroke entirely above or below the range is hidden, even if the fill
+  extends into view.
 - `SparklineBar` always includes `0` in its automatic domain so column lengths
   remain proportional to zero, splitting upward and downward from the zero line
   when negative values are present.
@@ -154,8 +156,9 @@ aligned without horizontal jitter during scrubbing.
 
 The plot animates at paint time. Initial reveal (left-to-right curve draw or
 baseline bar rise) and data transitions take 240 ms. The cursor glides over
-120 ms toward the moving sample during a data transition. A lone sample
-fades when it becomes missing or reappears. The tabular
+120 ms from its last painted position toward the moving sample. A lone
+sample fades uniformly when it becomes missing or reappears, including
+during inspection. The tabular
 readout uses the 320 ms `motion.NumericMetric` spring. Rapid mid-flight
 `Replace` calls continue from the currently painted geometry.
 Both `theme.WithReducedMotion` and system reduced-motion preferences

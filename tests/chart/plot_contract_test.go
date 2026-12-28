@@ -264,3 +264,44 @@ func BenchmarkPlotResize(b *testing.B) {
 		})
 	}
 }
+
+func TestPieEnterOnHighlightedLegend(t *testing.T) {
+	var s chart.PieChartState
+	if err := s.Replace(pieData()); err != nil {
+		t.Fatal(err)
+	}
+	outer := 0
+	var hits []string
+	tt := newReducedPlotTester(t, func() {
+		ui.Column().OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEnter {
+				outer++
+				return true
+			}
+			return false
+		}).Children(func() {
+			chart.PieChart(&s, chart.PieChartOptions{Label: prop.Str("Composition"), Donut: true, SelectedID: prop.Str("a"), OnActivate: func(id string) { hits = append(hits, id) }})
+		})
+	}, 520, 480)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
+	legend, found := tt.AccessByRole(ui.RoleToggleButton, "Beta")
+	if !ok || !found {
+		t.Fatal("missing plot or legend")
+	}
+	// Click the donut hole to focus the plot without inspecting a sector.
+	tt.ClickAt(ui.Point{X: plot.Bounds.X + plot.Bounds.W/2, Y: plot.Bounds.Y + plot.Bounds.H/2})
+	tt.Key(0, ui.KeyEnter)
+	if outer != 1 || len(hits) != 0 {
+		t.Fatalf("host selection consumed Enter, outer=%d hits=%v", outer, hits)
+	}
+	tt.MoveTo(ui.Point{X: legend.Bounds.X + legend.Bounds.W/2, Y: legend.Bounds.Y + legend.Bounds.H/2})
+	tt.Frame()
+	plot, _ = tt.AccessByRole(ui.RoleGroup, "Composition")
+	if !plot.Focused || s.InspectedID() != "" || !hasReadoutPair(tt, "Beta", "30") {
+		t.Fatalf("expected highlighted legend alone: %+v, inspected %q, text %v", plot, s.InspectedID(), tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if outer != 1 || len(hits) != 1 || hits[0] != "b" {
+		t.Errorf("legend Enter outer=%d hits=%v", outer, hits)
+	}
+}

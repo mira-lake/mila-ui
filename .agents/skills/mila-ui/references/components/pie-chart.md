@@ -33,7 +33,7 @@ Interactive pie and donut proportion visualization with clockwise category slice
 - Toggling legend items hides or shows slices locally (`SetItemVisible`) without altering the host's data snapshot; `PieChartOptions.HideReadout` and `PieChartOptions.HideLegend` suppress auxiliary readouts when compact.
 - `PieChartOptions.Loading` and `PieChartOptions.Error` report host status while keeping previously accepted slices readable.
 - `theme.WithReducedMotion` (alongside system reduced motion) snaps slice and selection transitions immediately.
-- Pressing `Enter` activates the inspected sector once. Without inspection, the host can handle `Enter`.
+- With plot focus, `Enter` activates the legend-highlighted category first, otherwise the inspected category, once per keypress. With neither target, the host can handle `Enter` even when `SelectedID` is set.
 
 ## Related & Next Hop
 

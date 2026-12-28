@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -19,7 +20,7 @@ func TestPlotReleaseSources(t *testing.T) {
 	if !r.enabled {
 		t.Error("accessibility press rejected without raw events")
 	}
-	r.observe(ui.InputEvent{Kind: ui.InputPointerDown})
+	r.pressed = true
 	r.press()
 	if r.enabled {
 		t.Error("physical release without enabled observation accepted")
@@ -28,7 +29,7 @@ func TestPlotReleaseSources(t *testing.T) {
 	if r.enabled {
 		t.Error("accepted canceled release")
 	}
-	r.observe(ui.InputEvent{Kind: ui.InputPointerDown})
+	r.pressed = true
 	r.press()
 	r.observe(ui.InputEvent{Kind: ui.InputPointerUp})
 	if !r.enabled {
@@ -39,16 +40,21 @@ func TestPlotReleaseSources(t *testing.T) {
 func TestPlotDisplayFrameWake(t *testing.T) {
 	ui.TakeTurn(t)
 	wakes := 0
+	var wakeAt time.Time
 	var guard *plotMotion
 	tt := ui.NewTester(func() {
 		area := ui.Box().Style(style.Size(100))
-		guard = bindPlotMotion(area, ui.NewSignal(false), ui.NewSignal(false), func() {})
-		guard.pace = ui.NewSignal(motion.FramePace{})
-		guard.onWake = func() { wakes++ }
+		guard = bindTrendMotion(area, ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(motion.FramePace{}), func() {})
+		guard.onWake = func() { wakes++; wakeAt = guard.ctx.Now() }
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			if wakes == 0 {
 				guard.next(p)
 				guard.next(p)
+			} else if !wakeAt.IsZero() {
+				if !wakeAt.Equal(p.Now()) {
+					t.Errorf("woke %s before paint", p.Now().Sub(wakeAt))
+				}
+				wakeAt = time.Time{}
 			}
 		})
 	}, 100, 100)
@@ -118,5 +124,93 @@ func BenchmarkTrendPaintTones(b *testing.B) {
 	stamp := paintutil.TokenStamp(tok)
 	for b.Loop() {
 		m.resolveColors(nil, tok, s, stamp)
+	}
+}
+
+func TestPlotReleaseAfterChildPress(t *testing.T) {
+	ui.TakeTurn(t)
+	var r plotRelease
+	var childPress, plotPress bool
+	tt := ui.NewTester(func() {
+		area := ui.Box().Style(style.Size(100))
+		r.bind(area)
+		area.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerPress {
+				r.press()
+				plotPress = true
+			}
+		})
+		area.Children(func() {
+			ui.Box().Style(style.Size(50)).OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress {
+					childPress = true
+				}
+			})
+		})
+	}, 200, 200)
+	defer tt.Close()
+	tt.Frame()
+	tt.Press(ui.Point{X: 25, Y: 25}, 0)
+	tt.Release(ui.Point{X: 150, Y: 150})
+	if !childPress || plotPress {
+		t.Fatalf("child=%t plot=%t", childPress, plotPress)
+	}
+	// A subsequent accessibility press has no raw input events.
+	r.press()
+	if !r.enabled {
+		t.Error("child press poisoned the next accessibility action")
+	}
+	tt.Press(ui.Point{X: 75, Y: 75}, 0)
+	if !plotPress || r.enabled {
+		t.Error("physical press bypassed release observation")
+	}
+	tt.Release(ui.Point{X: 75, Y: 75})
+	if !r.enabled {
+		t.Error("valid release was dropped")
+	}
+}
+
+func TestTrendDisplayFrameReadout(t *testing.T) {
+	ui.TakeTurn(t)
+	var s LineChartState
+	data := LineChartSnapshot{
+		Points: []LineChartPoint{{ID: "a"}, {ID: "b", X: 1}, {ID: "c", X: 10}},
+		Series: []LineChartSeries{{ID: "series", Label: "Metric", Values: []float64{50, 50, 50}}},
+	}
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	s.Inspect("b")
+	tt := ui.NewTester(func() {
+		trendChart(&s, LineChartOptions{
+			Label: prop.Str("Motion"), HideLegend: true,
+			Range: func() *LineChartRange { return &LineChartRange{Max: 100} },
+		}, nil, ui.NewSignal(motion.FramePace{}))
+	}, 800, 340)
+	defer tt.Close()
+	tt.Advance(time.Second)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Motion")
+	if !ok {
+		t.Fatal("missing plot")
+	}
+	before, _ := s.core.XPositions()
+	from := before[1]
+	data.Points[1].X = 9
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	start := tt.Now()
+	tt.Frame()
+	box, found := tt.AccessByRole(ui.RoleScroll, "")
+	progress := chartcore.EaseOutCubic(start, tt.Now(), lineMotionDuration)
+	xs, _ := s.core.XPositions()
+	x := plot.Bounds.X + plot.Bounds.W*(from+(xs[1]-from)*progress)
+	if !found || box.Bounds.X <= x && x <= box.Bounds.X+box.Bounds.W {
+		t.Errorf("readout %v overlaps moving marker x=%g at q=%g", box.Bounds, x, progress)
+	}
+	tt.Advance(time.Second)
+	if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
+		t.Error("settled readout kept scheduling frames")
 	}
 }

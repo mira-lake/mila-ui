@@ -97,12 +97,12 @@ func LineChart(s *LineChartState, o LineChartOptions) ui.Element {
 	if s == nil {
 		panic("chart: LineChart requires a non-nil *LineChartState")
 	}
-	return trendChart(s, o, nil)
+	return trendChart(s, o, nil, plotPace())
 }
 
 const trendReadoutInset = 4
 
-func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions) ui.Element {
+func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions, pace ui.Reader[motion.FramePace]) ui.Element {
 	c := ui.Current()
 	s.core.EnsureReady()
 	s.updates.bind(s, o.OnInspect)
@@ -227,7 +227,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 					return paint.core.Progress(now, lineMotionDuration)
 				}
-				guard = bindPlotMotion(area, effDisabled, reduced, func() {
+				guard = bindTrendMotion(area, effDisabled, reduced, pace, func() {
 					paint.core.StopMotion()
 					start.clear()
 					if animatingReadout {

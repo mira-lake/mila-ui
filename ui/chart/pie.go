@@ -52,7 +52,8 @@ type PieChartOptions struct {
 	// inspected category is removed or hidden.
 	// Direct Inspect calls do not emit callbacks.
 	OnInspect func(categoryID string)
-	// OnActivate is invoked on primary click or Enter for the inspected category.
+	// OnActivate reports sector clicks. Enter activates the highlighted
+	// legend item or, if none is highlighted, the inspected category.
 	OnActivate func(categoryID string)
 }
 
@@ -160,6 +161,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 			var layout uint64
 			var ptr chartcore.PlotPointer
 			in := plotInput{owner: s, paintedLayout: &layout, pointer: &ptr, updates: &s.updates, disabled: effDisabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading,
+				legendHighlight: legend,
 				navigation: func(k ui.Key) chartcore.KeyAction {
 					switch k {
 					case ui.KeyDown:

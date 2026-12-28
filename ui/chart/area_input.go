@@ -32,6 +32,7 @@ type plotInput struct {
 	disabled          ui.Reader[bool]
 	inspect, activate func(string)
 	reading           func() string
+	legendHighlight   func() string
 	navigation        func(ui.Key) chartcore.KeyAction
 	spark             bool
 	step              func(plotEvent) (string, bool)
@@ -47,26 +48,29 @@ func horizontalKeys(k ui.Key) chartcore.KeyAction {
 	return chartcore.KeyNone
 }
 
-// Physical presses require an enabled raw release. MyGo checks accessibility
-// presses itself and delivers both pointer callbacks without raw events.
-type plotRelease struct{ observedDown, enabled bool }
+// OnPress tracks only presses accepted by this plot. Raw downs can be
+// intercepted by a child or popup. MyGo checks accessibility actions itself
+// and sends both pointer callbacks without changing the pressed state.
+type plotRelease struct{ pressed, enabled bool }
+
+func (r *plotRelease) bind(area ui.Element) {
+	mount.ObservePress(area, func(down bool) { r.pressed = down })
+	mount.ObserveInput(area, func(ev ui.InputEvent) { r.observe(ev) })
+}
 
 func (r *plotRelease) observe(ev ui.InputEvent) {
-	if ev.Button != 0 {
-		return
-	}
-	switch ev.Kind {
-	case ui.InputPointerDown:
-		r.observedDown = true
-	case ui.InputPointerUp:
-		r.observedDown = false
+	if ev.Button == 0 && ev.Kind == ui.InputPointerUp {
 		r.enabled = !ev.Canceled
 	}
 }
 
 func (r *plotRelease) press() {
-	r.enabled = !r.observedDown
-	r.observedDown = false
+	r.enabled = !r.pressed
+	r.pressed = false
+}
+
+func (in plotInput) hasEnterTarget() bool {
+	return in.owner.InspectedID() != "" || in.legendHighlight != nil && ui.Untrack(in.legendHighlight) != ""
 }
 
 func (in plotInput) bind(area ui.Element) {
@@ -89,7 +93,7 @@ func (in plotInput) bind(area ui.Element) {
 		pending     string
 		revision    uint64
 	)
-	mount.ObserveInput(area, func(ev ui.InputEvent) { releaseGate.observe(ev) })
+	releaseGate.bind(area)
 	ui.OnCleanup(func() {
 		area = ui.Element{}
 	})
@@ -229,12 +233,12 @@ func (in plotInput) bind(area ui.Element) {
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
+			releaseGate.press()
 			if !available() {
 				return
 			}
 			held = true
 			pending = ""
-			releaseGate.press()
 		case ui.PointerMove:
 			if !held {
 				return
@@ -267,7 +271,7 @@ func (in plotInput) bind(area ui.Element) {
 			if key.Key == ui.KeySpace && !in.spark {
 				return true
 			}
-			if in.activate == nil || key.Key == ui.KeyEnter && !held && in.owner.InspectedID() == "" {
+			if in.activate == nil || key.Key == ui.KeyEnter && !held && !in.hasEnterTarget() {
 				return false
 			}
 			if key.Repeat {
