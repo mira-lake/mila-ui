@@ -158,3 +158,47 @@ func TestWindowsCreationSpelling(t *testing.T) {
 		}
 	}
 }
+
+func TestPOSIXBackslashLeaf(t *testing.T) {
+	const name = "a\\b"
+	path := Join("/work", name, StylePOSIX)
+	parts := SplitInput(path, "", StylePOSIX)
+	if path != "/work/"+name || Normalize(path, StylePOSIX) != path || parts.Query != name {
+		t.Fatalf("backslash lost in path %q or split %+v", path, parts)
+	}
+	if got := ValidateEntryName(name, nil, StylePOSIX); got != NameOK {
+		t.Errorf("POSIX validation = %v, want NameOK", got)
+	}
+	if got := ValidateEntryName(name, nil, StyleWindows); got != NameInvalidChars {
+		t.Errorf("Windows validation = %v, want NameInvalidChars", got)
+	}
+	if got := ResolveTarget(TargetInput{Parts: parts, Style: StylePOSIX, Status: LoadReady, CreatePolicy: CreateAuto}); !got.WillCreate || got.Path != path {
+		t.Errorf("auto creation = %+v", got)
+	}
+}
+
+func TestWindowsSiblingTrailingSpaces(t *testing.T) {
+	names := []string{" log", "log\u00a0", "LOG  "}
+	var c FilterCache
+	c.SetEntries(len(names), StyleWindows, func(i int) EntryDescriptor { return EntryDescriptor{Name: names[i]} })
+	if got := ValidateEntryName("log", names[:2], StyleWindows); got != NameOK {
+		t.Errorf("leading or non-ASCII space collapsed: %v", got)
+	}
+	if got := ValidateEntryName("log", names, StyleWindows); got != NameDuplicate {
+		t.Errorf("Windows duplicate = %v, want NameDuplicate", got)
+	}
+	for _, q := range []string{"log", "Log "} {
+		if got := c.FindSiblingIndex(q, StyleWindows); got != 2 {
+			t.Errorf("sibling %q = %d, want 2", q, got)
+		}
+	}
+	if got := c.FindSiblingIndex("LOG", StylePOSIX); got != -1 {
+		t.Errorf("POSIX sibling = %d, want -1", got)
+	}
+	var tracker CreateTracker
+	tracker.BeginRequest(1, "C:/base", "log", "", StyleWindows)
+	reply := tracker.ApplyResult(CreateResultInput{RequestID: 1, CreatedPath: "C:/base/log", EntryName: names[2]}, nil, "C:/base", StyleWindows)
+	if reply.Kind != CreateCompleted {
+		t.Errorf("creation reply = %+v", reply)
+	}
+}

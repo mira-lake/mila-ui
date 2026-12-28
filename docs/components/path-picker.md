@@ -210,6 +210,10 @@ func (m *FormModel) View() {
      older load requests for it.
   3. `CreateAuto`: exposes inline creation and also switches the primary confirm button to "Create & Select" when a nonexistent directory path is entered, delivering `ConfirmEvent{WillCreate: true}` to `OnConfirm`.
 - **Cross-platform paths**: `PathStyleAuto` detects POSIX (`/` and `~/`) and Windows (`C:\`, `D:\`, `\\server\share`) paths automatically; callers may force `PathStylePOSIX` or `PathStyleWindows`.
+  POSIX folder names can contain a literal backslash. Windows treats both
+  slash forms as separators. Windows sibling lookup, duplicate checks and
+  creation replies ignore case and trailing ASCII spaces in existing names.
+  A trailing ASCII space is still invalid in a proposed Windows folder name.
 
 ## Keyboard and pointer contract
 

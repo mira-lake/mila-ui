@@ -64,12 +64,12 @@ func validateSegment(name string, resolved Style) NameProblem {
 		return NameDotSegment
 	}
 	for _, r := range name {
-		if r == 0 || r < 0x20 || r == '/' || r == '\\' {
+		if r < 0x20 || r == '/' {
 			return NameInvalidChars
 		}
 		if resolved == StyleWindows {
 			switch r {
-			case '<', '>', ':', '"', '|', '?', '*':
+			case '\\', '<', '>', ':', '"', '|', '?', '*':
 				return NameInvalidChars
 			}
 		}
