@@ -54,7 +54,13 @@ func (rt *treeRuntime) setDirectoryOpen(s *State, m *fileTreeModel, key string, 
 			stack = stack[:len(stack)-1]
 			cr, ok := m.Rows[cur]
 			cn := m.node(cur)
-			if !ok || cn == nil || !cn.Directory || cr.Children == nil {
+			if !ok || cn == nil || !cn.Directory {
+				continue
+			}
+			if cr.Children == nil {
+				if open && m.compact && m.open.Has(cur) && len(cr.Chain) > 1 {
+					targets = append(targets, cur)
+				}
 				continue
 			}
 			targets = append(targets, cur)

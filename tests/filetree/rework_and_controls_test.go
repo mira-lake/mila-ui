@@ -681,6 +681,295 @@ func TestDisclosureArrowCanceledRecursivePressResetsModifiers(t *testing.T) {
 	}
 }
 
+func TestDisclosureArrowModifiersAndCrossGestureRelease(t *testing.T) {
+	allMod := ui.Shift
+	if runtime.GOOS == "darwin" {
+		allMod = ui.Alt
+	}
+
+	t.Run("release-modifier-before-mouseup-still-recurses", func(t *testing.T) {
+		leaf := &filetree.FileNode{ID: "leaf", Name: "leaf.go", Path: "/src/sub/leaf.go"}
+		sub := &filetree.FileNode{ID: "sub", Name: "sub", Path: "/src/sub", Directory: true, Loaded: true, Expanded: false, Children: []*filetree.FileNode{leaf}}
+		src := &filetree.FileNode{ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: false, Children: []*filetree.FileNode{sub}}
+		st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{src}}
+		h := testkit.New(t, func() {
+			filetree.FileTree(&st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 220})
+		}, testkit.WithSize(360, 260), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		srcRow := h.MustAccessByRole(ui.RoleTreeItem, "src")
+		arrowPt := ui.Point{X: srcRow.Bounds.X + 6 + 9, Y: srcRow.Bounds.Center().Y}
+
+		h.HoldModifiers(allMod)
+		h.PressButton(arrowPt, 0, 1)
+		h.HoldModifiers(0)
+		h.ReleaseButton(arrowPt, 0)
+		h.Frame()
+		if !src.Expanded || !sub.Expanded {
+			t.Fatalf("releasing modifier before mouseup lost recursive expand: src=%t sub=%t", src.Expanded, sub.Expanded)
+		}
+	})
+
+	t.Run("cross-gesture-release-over-arrow", func(t *testing.T) {
+		leaf := &filetree.FileNode{ID: "leaf", Name: "leaf.go", Path: "/src/sub/leaf.go"}
+		sub := &filetree.FileNode{ID: "sub", Name: "sub", Path: "/src/sub", Directory: true, Loaded: true, Expanded: false, Children: []*filetree.FileNode{leaf}}
+		src := &filetree.FileNode{ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: false, Children: []*filetree.FileNode{sub}}
+		other := &filetree.FileNode{ID: "other", Name: "other.go", Path: "/other.go"}
+		st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{src, other}}
+		h := testkit.New(t, func() {
+			filetree.FileTree(&st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 220})
+		}, testkit.WithSize(360, 260), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		srcRow := h.MustAccessByRole(ui.RoleTreeItem, "src")
+		otherRow := h.MustAccessByRole(ui.RoleTreeItem, "other.go")
+		arrowPt := ui.Point{X: srcRow.Bounds.X + 6 + 9, Y: srcRow.Bounds.Center().Y}
+		otherPt := ui.Point{X: otherRow.Bounds.X + 44, Y: otherRow.Bounds.Center().Y}
+
+		// Gesture 1: modifier press on arrow, drag off and release on other row.
+		h.Press(arrowPt, allMod)
+		h.MoveTo(otherPt)
+		h.Release(otherPt)
+		// Gesture 2: plain press on other row, drag onto arrow and release on arrow.
+		h.Press(otherPt, 0)
+		h.MoveTo(arrowPt)
+		h.Release(arrowPt)
+		if src.Expanded || sub.Expanded {
+			t.Fatalf("cross-gesture release expanded directory: src=%t sub=%t", src.Expanded, sub.Expanded)
+		}
+
+		// Plain arrow click afterwards still expands only src.
+		h.ClickAt(arrowPt)
+		h.Frame()
+		if !src.Expanded || sub.Expanded {
+			t.Fatalf("plain arrow click after cross-gesture release: src=%t sub=%t", src.Expanded, sub.Expanded)
+		}
+	})
+}
+
+func TestMenuCreateActionsFreezeTargetDirectory(t *testing.T) {
+	for _, entry := range []string{"toolbar", "row", "embedded", "embedded-fallback"} {
+		for _, tc := range []struct {
+			name      string
+			menuLabel string
+			action    filetree.FileTreeAction
+		}{
+			{name: "new-file", menuLabel: "New file", action: filetree.FileTreeNewFile},
+			{name: "new-folder", menuLabel: "New folder", action: filetree.FileTreeNewDirectory},
+		} {
+			for _, mutation := range []string{"parent-id-replaced", "dir-becomes-file", "cursor-changed", "parent-readonly"} {
+				t.Run(entry+"/"+tc.name+"/"+mutation, func(t *testing.T) {
+					fileF := &filetree.FileNode{ID: "f", Name: "f.go", Path: "/work/f.go"}
+					dirA := &filetree.FileNode{
+						ID: "dir-a", Name: "work", Path: "/work", Directory: true, Loaded: true, Expanded: true,
+						Children: []*filetree.FileNode{fileF},
+					}
+					emptyDir := &filetree.FileNode{
+						ID: "empty-dir", Name: "empty", Path: "/root/empty", Directory: true, Loaded: true, Expanded: false,
+					}
+					fileG := &filetree.FileNode{ID: "g", Name: "g.go", Path: "/other/g.go"}
+					dirB := &filetree.FileNode{
+						ID: "dir-b", Name: "other", Path: "/other", Directory: true, Loaded: true, Expanded: true,
+						Children: []*filetree.FileNode{fileG},
+					}
+					root := &filetree.FileNode{
+						ID: "root", Name: "root", Path: "/root", Directory: true, Loaded: true, Expanded: true,
+						Children: []*filetree.FileNode{dirA, emptyDir, dirB},
+					}
+					st := filetree.State{
+						Ref:   fileTestRef(),
+						Nodes: []*filetree.FileNode{root},
+					}
+
+					var requests []filetree.FileTreeActionRequest
+					h := testkit.New(t, func() {
+						filetree.FileTree(&st, filetree.Options{
+							Label:       prop.Str("Files"),
+							Height:      260,
+							HideHeader:  entry == "embedded" || entry == "embedded-fallback",
+							Multiple:    entry == "embedded-fallback",
+							FolderClick: filetree.FileTreeFolderClickSelectOnly,
+							OnAction: func(q filetree.FileTreeActionRequest) {
+								requests = append(requests, q)
+							},
+						})
+					}, testkit.WithSize(460, 420), testkit.WithReduceMotion(true))
+					h.SetLocale("en")
+					h.Frame()
+
+					openTargetLabel := "f.go"
+					if mutation == "dir-becomes-file" {
+						openTargetLabel = "empty"
+					}
+					clickControl(t, h, openTargetLabel)
+					if entry == "embedded-fallback" {
+						clickWith(t, h, ui.Ctrl, openTargetLabel)
+					}
+
+					switch entry {
+					case "toolbar":
+						clickControl(t, h, "File actions")
+					case "row":
+						if err := h.RightClick(openTargetLabel); err != nil {
+							t.Fatal(err)
+						}
+					case "embedded", "embedded-fallback":
+						h.Key(ui.Shift, ui.KeyF10)
+					}
+					h.Frame()
+					if !h.HasText(tc.menuLabel) {
+						t.Fatalf("menu missing %q", tc.menuLabel)
+					}
+
+					switch mutation {
+					case "parent-id-replaced":
+						// Keep F's Ref, ID, and Path identical, but replace parent dir ID dir-a -> dir-a-v2.
+						newF := &filetree.FileNode{ID: "f", Name: "f.go", Path: "/work/f.go"}
+						newParent := &filetree.FileNode{
+							ID: "dir-a-v2", Name: "work", Path: "/work", Directory: true, Loaded: true, Expanded: true,
+							Children: []*filetree.FileNode{newF},
+						}
+						newRoot := &filetree.FileNode{
+							ID: "root", Name: "root", Path: "/root", Directory: true, Loaded: true, Expanded: true,
+							Children: []*filetree.FileNode{newParent, emptyDir, dirB},
+						}
+						st.Replace([]*filetree.FileNode{newRoot})
+					case "dir-becomes-file":
+						// Loaded empty dir turns into a file in place without changing HasChildren;
+						// create target must not jump to root.
+						emptyDir.Directory = false
+						st.Invalidate()
+					case "cursor-changed":
+						st.SetSelected("g")
+					case "parent-readonly":
+						dirA.ReadOnly = true
+						st.Invalidate()
+					}
+					h.Frame()
+
+					item, ok := h.AccessByRole(ui.RoleMenuItem, tc.menuLabel)
+					if !ok {
+						t.Fatalf("menu lost %q after %s", tc.menuLabel, mutation)
+					}
+
+					if mutation != "cursor-changed" {
+						if !item.Disabled {
+							t.Fatalf("expected %q to be disabled after %s", tc.menuLabel, mutation)
+						}
+						h.ClickAt(item.Bounds.Center())
+						h.Frame()
+						if h.HasText("Name") || len(requests) != 0 {
+							t.Fatalf("%s opened editor or fired request after %s: hasName=%t req=%+v",
+								tc.menuLabel, mutation, h.HasText("Name"), requests)
+						}
+						return
+					}
+
+					if item.Disabled {
+						t.Fatalf("expected %q to stay enabled after cursor change", tc.menuLabel)
+					}
+					h.ClickAt(item.Bounds.Center())
+					h.Frame()
+					if !h.Focused("Name") {
+						t.Fatalf("%s did not focus Name editor", tc.menuLabel)
+					}
+					h.Type("created.go")
+					h.Key(0, ui.KeyEnter)
+					h.Frame()
+					if len(requests) != 1 || requests[0].Action != tc.action || requests[0].Target.ID != "dir-a" {
+						t.Fatalf("create action targeted wrong directory after cursor change: %+v", requests)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestRecursiveExpandSyncsOpenCompactChainWithoutProjectedChildren(t *testing.T) {
+	allMod := ui.Shift
+	if runtime.GOOS == "darwin" {
+		allMod = ui.Alt
+	}
+
+	run := func(t *testing.T, recursive bool) (bExpanded bool, emptyExpanded bool, closedChainExpanded bool, subDirs []string, sawHidden bool) {
+		t.Helper()
+		hidden := &filetree.FileNode{ID: "hid", Name: "hidden.tmp", Path: "/root/a/b/hidden.tmp", Ignored: true}
+		dirB := &filetree.FileNode{
+			ID: "b", Name: "b", Path: "/root/a/b", Directory: true, Loaded: true, Expanded: false,
+			Children: []*filetree.FileNode{hidden},
+		}
+		dirA := &filetree.FileNode{
+			ID: "a", Name: "a", Path: "/root/a", Directory: true, Loaded: true, Expanded: true,
+			Children: []*filetree.FileNode{dirB},
+		}
+		closedHidden := &filetree.FileNode{ID: "chid", Name: "c_hidden.tmp", Path: "/root/c/d/c_hidden.tmp", Ignored: true}
+		dirD := &filetree.FileNode{
+			ID: "d", Name: "d", Path: "/root/c/d", Directory: true, Loaded: true, Expanded: false,
+			Children: []*filetree.FileNode{closedHidden},
+		}
+		dirC := &filetree.FileNode{
+			ID: "c", Name: "c", Path: "/root/c", Directory: true, Loaded: true, Expanded: false,
+			Children: []*filetree.FileNode{dirD},
+		}
+		emptyDir := &filetree.FileNode{
+			ID: "empty", Name: "empty", Path: "/root/empty", Directory: true, Loaded: true, Expanded: false,
+		}
+		keep := &filetree.FileNode{ID: "keep", Name: "keep.go", Path: "/root/keep.go"}
+		root := &filetree.FileNode{
+			ID: "root", Name: "root", Path: "/root", Directory: true, Loaded: true, Expanded: false,
+			Children: []*filetree.FileNode{keep, dirA, dirC, emptyDir},
+		}
+		st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{root}}
+		st.SetCompact(true)
+		st.SetHideIgnored(true)
+
+		h := testkit.New(t, func() {
+			filetree.FileTree(&st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 260})
+		}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		rootRow := h.MustAccessByRole(ui.RoleTreeItem, "root")
+		arrowPt := ui.Point{X: rootRow.Bounds.X + 6 + 9, Y: rootRow.Bounds.Center().Y}
+		if recursive {
+			h.Press(arrowPt, allMod)
+			h.Release(arrowPt)
+		} else {
+			h.ClickAt(arrowPt)
+		}
+		h.Frame()
+
+		bExpanded = dirB.Expanded
+		emptyExpanded = emptyDir.Expanded
+		closedChainExpanded = dirC.Expanded || dirD.Expanded
+		subDirs = st.Subscription(true, true, false, "").Directories
+
+		st.SetCompact(false)
+		st.SetHideIgnored(false)
+		h.Frame()
+		sawHidden = h.HasText("hidden.tmp")
+		return
+	}
+
+	plainB, plainEmpty, plainClosed, plainSub, plainHidden := run(t, false)
+	recB, recEmpty, recClosed, recSub, recHidden := run(t, true)
+
+	if !plainB || !recB {
+		t.Fatalf("expected open compact terminal B to sync Expanded=true: plain=%t recursive=%t", plainB, recB)
+	}
+	if plainEmpty || recEmpty {
+		t.Fatalf("empty directory must remain collapsed: plain=%t recursive=%t", plainEmpty, recEmpty)
+	}
+	if plainClosed || recClosed {
+		t.Fatalf("closed compact chain without projected children must remain collapsed: plain=%t recursive=%t", plainClosed, recClosed)
+	}
+	if fmt.Sprint(plainSub) != fmt.Sprint(recSub) {
+		t.Fatalf("Subscription.Directories diverged between plain (%v) and recursive (%v)", plainSub, recSub)
+	}
+	if !plainHidden || !recHidden {
+		t.Fatalf("unhiding ignored files after uncompacting diverged: plain=%t recursive=%t", plainHidden, recHidden)
+	}
+}
+
 func TestHeaderIconGapFollowsRTL(t *testing.T) {
 	measure := func(dir ui.Direction) (header ui.Rect, iconRightEdge int, title ui.Rect) {
 		st := outlineTestTree()

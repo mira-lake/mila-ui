@@ -633,7 +633,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 				return rowMenuSnap
 			}
 			if m := rt.boundModel; m != nil {
-				return m.liveMenuSnapshot(key)
+				return m.captureMenuSnapshot(key)
 			}
 			return menuOpenSnapshot{}
 		}

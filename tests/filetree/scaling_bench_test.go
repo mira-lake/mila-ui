@@ -37,7 +37,13 @@ func BenchmarkExpandLargeDirectory(b *testing.B) {
 			b.ResetTimer()
 			for b.Loop() {
 				tt.ClickAt(arrowPt) // expand
+				if !root.Expanded {
+					b.Fatal("expected root to expand")
+				}
 				tt.ClickAt(arrowPt) // collapse
+				if root.Expanded {
+					b.Fatal("expected root to collapse")
+				}
 			}
 		})
 	}

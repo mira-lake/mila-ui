@@ -164,16 +164,23 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 	var (
 		arrowPressed    bool
 		arrowPressModel uint64
-		arrowPressMods  ui.Modifiers
+		arrowRelGen     uint64
 		arrowHasRelease bool
 		arrowAllowRel   bool
 	)
-	// Guard arrow disclosure before openSet is written: require this arrow's own
-	// primary press receipt, verify live model, and check synchronous zero-frame
-	// availability (DisabledNow / clipped / hidden) before mutating expansion.
-	mount.ObserveInput(arrow, func(ev ui.InputEvent) {
+	// Guard arrow disclosure before openSet is written: bind to the arrow's own
+	// captured pointer gesture so releases from other elements never stitch with
+	// an earlier press or leave stale receipts, and verify live model and
+	// zero-frame availability (DisabledNow / clipped / hidden) before mutating.
+	arrow.OnPointer(func(ev ui.PointerEvent) {
+		if !*rowAlive || !rt.alive {
+			return
+		}
 		switch ev.Kind {
-		case ui.InputPointerDown:
+		case ui.PointerPress:
+			arrowRelGen++
+			arrowHasRelease = false
+			arrowAllowRel = false
 			if ev.Button == 0 {
 				*innerDownSeq = rt.pointerDownSeq
 				if m := rt.boundModel; m != nil {
@@ -182,54 +189,51 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 				arrowPressed = rt.canActFor(rt.st, rt.boundModel)
 				if arrowPressed {
 					arrowPressModel = rt.boundModel.instanceID
+				} else {
+					arrowPressModel = 0
 				}
-				arrowPressMods = ev.Mods
-				arrowHasRelease = false
-				arrowAllowRel = false
 			} else {
 				arrowPressed = false
 				arrowPressModel = 0
-				arrowPressMods = 0
-				arrowHasRelease = false
-				arrowAllowRel = false
 			}
-		case ui.InputPointerUp:
+		case ui.PointerCancel:
+			arrowPressed = false
+			arrowPressModel = 0
+			arrowRelGen++
+			arrowHasRelease = false
+			arrowAllowRel = false
+		case ui.PointerRelease:
 			if ev.Button == 0 {
 				arrowHasRelease = true
 				arrowAllowRel = arrowPressed &&
-					!ev.Canceled &&
 					rt.boundModel != nil &&
 					rt.boundModel.instanceID == arrowPressModel &&
 					rt.canActFor(rt.st, rt.boundModel)
-				if !arrowAllowRel {
-					arrowPressMods = 0
-				}
 				arrowPressed = false
 				arrowPressModel = 0
+				arrowRelGen++
+				gen := arrowRelGen
+				rt.c.Post(func() {
+					if arrowRelGen == gen {
+						arrowHasRelease = false
+						arrowAllowRel = false
+					}
+				})
 			} else {
 				arrowPressed = false
 				arrowPressModel = 0
-				arrowPressMods = 0
 			}
-		case ui.InputKeyDown:
-			arrowPressMods = 0
-			arrowHasRelease = false
-			arrowAllowRel = false
 		}
 	})
 	arrow.OnClick(func() {
-		mods := ui.Modifiers(0)
 		if arrowHasRelease {
 			ok := arrowAllowRel
-			mods = arrowPressMods
+			arrowRelGen++
 			arrowHasRelease = false
 			arrowAllowRel = false
-			arrowPressMods = 0
 			if !ok {
 				return
 			}
-		} else {
-			arrowPressMods = 0
 		}
 		if !*rowAlive || !rt.alive || !rt.isAvailableNow() {
 			return
@@ -238,7 +242,7 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 		if !rt.canActFor(st, m) {
 			return
 		}
-		all := mods&fileTreeAllMod() != 0 || rt.c.Modifiers()&fileTreeAllMod() != 0
+		all := rt.c.Modifiers()&fileTreeAllMod() != 0
 		rt.setDirectoryOpen(st, m, key, !m.open.Has(key), all)
 	})
 }

@@ -19,35 +19,56 @@ const (
 	fileTreeCopyNameID  = "copy-file-name"
 )
 
-// menuOpenSnapshot freezes the target identity and top-level batch delete list
-// captured when a file menu opens so mid-menu selection or compaction changes
-// never swap the command target or delete set.
+// menuOpenSnapshot freezes the target identity, create directory, and top-level
+// batch delete list captured when a file menu opens so mid-menu selection,
+// hierarchy, or compaction changes never swap the command target or delete set.
 type menuOpenSnapshot struct {
-	open        bool
-	modelID     uint64
-	key         string
-	item        Item
-	deleteItems []Item
+	open         bool
+	modelID      uint64
+	key          string
+	item         Item
+	createTarget Item
+	deleteItems  []Item
 }
 
 func (m *fileTreeModel) captureMenuSnapshot(key string) menuOpenSnapshot {
 	if m == nil {
 		return menuOpenSnapshot{}
 	}
+	var createTarget Item
+	if dirKey := m.Directory(key); dirKey != "" && m.node(dirKey) != nil {
+		createTarget = m.keys.item(dirKey)
+	}
 	return menuOpenSnapshot{
-		open:        true,
-		modelID:     m.instanceID,
-		key:         key,
-		item:        m.keys.item(key),
-		deleteItems: m.deleteTargets(key),
+		open:         true,
+		modelID:      m.instanceID,
+		key:          key,
+		item:         m.keys.item(key),
+		createTarget: createTarget,
+		deleteItems:  m.deleteTargets(key),
 	}
 }
 
-func (m *fileTreeModel) liveMenuSnapshot(key string) menuOpenSnapshot {
-	if m == nil {
-		return menuOpenSnapshot{}
+func (m *fileTreeModel) resolveCreateTarget(snap menuOpenSnapshot) (Item, bool) {
+	if m == nil || !snap.open || m.instanceID != snap.modelID || snap.createTarget == (Item{}) {
+		return Item{}, false
 	}
-	return m.captureMenuSnapshot(key)
+	if m.nodeForItem(snap.item) == nil {
+		return Item{}, false
+	}
+	key, ok := m.keys.lookup(snap.item)
+	if !ok {
+		return Item{}, false
+	}
+	dirKey := m.Directory(key)
+	if dirKey == "" || m.keys.item(dirKey) != snap.createTarget {
+		return Item{}, false
+	}
+	parent := m.nodeForItem(snap.createTarget)
+	if parent == nil || !parent.Directory || parent.ReadOnly {
+		return Item{}, false
+	}
+	return snap.createTarget, true
 }
 
 func (rt *treeRuntime) actionsMenuSnapshot() menuOpenSnapshot {
@@ -58,7 +79,7 @@ func (rt *treeRuntime) actionsMenuSnapshot() menuOpenSnapshot {
 		return rt.actionsMenuSnap
 	}
 	if m := rt.boundModel; m != nil {
-		return m.liveMenuSnapshot(m.current())
+		return m.captureMenuSnapshot(m.current())
 	}
 	return menuOpenSnapshot{}
 }
@@ -98,15 +119,12 @@ func (rt *treeRuntime) fileMenuGroupsFor(snap menuOpenSnapshot) []menu.MenuGroup
 		return nil
 	}
 	var n *FileNode
-	var parent *FileNode
 	if snap.open && m.instanceID == snap.modelID {
 		n = m.nodeForItem(snap.item)
-		if key, ok := m.keys.lookup(snap.item); ok {
-			parent = m.node(m.Directory(key))
-		}
 	}
 	writable := n != nil && !n.ReadOnly && !readOnly && rt.o.OnAction != nil && m.pending == nil
-	create := parent != nil && !parent.ReadOnly && !readOnly && rt.o.OnAction != nil && m.pending == nil
+	_, createOK := m.resolveCreateTarget(snap)
+	create := createOK && !readOnly && rt.o.OnAction != nil && m.pending == nil
 	canDelete := writable && m.canDeleteItems(snap.deleteItems)
 	deleteCount := ""
 	if canDelete && len(snap.deleteItems) > 1 {
@@ -156,10 +174,6 @@ func (rt *treeRuntime) applyMenuActionForSnapshot(snap menuOpenSnapshot, action 
 	if n == nil {
 		return
 	}
-	key, ok := m.keys.lookup(snap.item)
-	if !ok {
-		return
-	}
 	item := snap.item
 	rootPath := readers.PeekText(rt.o.RootPath)
 	switch action {
@@ -184,11 +198,13 @@ func (rt *treeRuntime) applyMenuActionForSnapshot(snap menuOpenSnapshot, action 
 		return
 	}
 	if FileTreeAction(action) != FileTreeDelete {
-		targetKey := key
 		if FileTreeAction(action) == FileTreeNewFile || FileTreeAction(action) == FileTreeNewDirectory {
-			targetKey = m.Directory(key)
+			if createTarget, ok := m.resolveCreateTarget(snap); ok {
+				s.Edit(createTarget, FileTreeAction(action))
+			}
+			return
 		}
-		s.Edit(m.keys.item(targetKey), FileTreeAction(action))
+		s.Edit(item, FileTreeAction(action))
 		return
 	}
 	if !m.canDeleteItems(snap.deleteItems) {
