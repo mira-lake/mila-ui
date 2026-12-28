@@ -198,7 +198,6 @@ func MoveActivePage(rows []Row, active *int, direction, pageSize int) {
 // disabled rows without wrapping.
 func (s *State) HandleMenuPageNav(rows []Row, direction, pageSize int) NavOutcome {
 	active := s.ActiveIndexPtr()
-	ReconcileActive(rows, active)
 	MoveActivePage(rows, active, direction, pageSize)
 	return NavContinue
 }
@@ -207,9 +206,8 @@ func (s *State) HandleMenuPageNav(rows []Row, direction, pageSize int) NavOutcom
 // rows, preserving out-of-range arrow seeding after rows shrink.
 func (s *State) HandleMenuNav(rows []Row, action NavAction) NavOutcome {
 	active := s.ActiveIndexPtr()
-	// Defer reconciliation on Up/Down when the cursor fell past the end of a
-	// shrunken row list so Down seeds at the first enabled row and Up at the last.
-	if (action != NavDown && action != NavUp) || (*active >= 0 && *active < len(rows)) {
+	// Arrows seed from the previous position even if it became disabled.
+	if action != NavDown && action != NavUp {
 		ReconcileActive(rows, active)
 	}
 	switch action {

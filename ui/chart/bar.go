@@ -155,7 +155,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 	reduced := motion.Reduced()
 	data := ui.NewMemo(func() *barModel { return state.model(o) })
 
-	return chartRoot(func(effDisabled ui.Reader[bool]) {
+	return chartRoot(func(root ui.Element, effDisabled ui.Reader[bool]) {
 		title, unit := o.Label, o.Unit
 		if o.HideLabel {
 			title, unit = nil, nil
@@ -237,6 +237,8 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 			help := func() string { return i18n.TextFor(c.Locale(), helpKey, nil) }
 
 			var reading *ui.Memo[*barReading]
+			// Plot coordinates are physical. Only the readout content follows the host.
+			dir := mount.WatchDirection(c, root)
 			plot := chart.Plot(axes, func(el ui.Element) {
 				area = el.Role(ui.RoleGroup)
 				mount.BindLabel(area, o.Label)
@@ -441,7 +443,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						box.Style(style.Dynamic(func() style.Attr { return slot.geomSig.Get().placement() }))
 					})
 				})
-				reading = state.bindBarReadout(area, model, data, hitSeries, o, format)
+				reading = state.bindBarReadout(area, dir, model, data, hitSeries, o, format)
 				var positions barPositions
 				state.bindBarInput(area, effDisabled, o, &positions, &ptrPos, pointerOwned, recomputeHit, func() string {
 					if r := reading.Get(); r != nil {
@@ -501,7 +503,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						}
 					})
 				})
-			}).Style(style.Height(o.Height), style.Width(style.Fill), style.MinWidth(0))
+			}).Direction(ui.LeftToRight).Style(style.Height(o.Height), style.Width(style.Fill), style.MinWidth(0))
 			if o.HideValueAxis {
 				plot.Style(style.Padding(6, endPadding, 4, endPadding))
 			} else {

@@ -175,9 +175,15 @@ func PickerPopoverMetrics(layout ReelLayout, vw, vh float32, anchor Rect) (panel
 	}
 	panelW = max(260, min(targetW, vw-24))
 	edge = min(float32(12), max(0, min(vw, vh)/4))
-	room = max(anchor.Y, vh-anchor.Y-anchor.H) - 24
-	if !kernelbase.IsFinite32(room) || room < 180 {
-		room = max(160, vh-24)
+	maxRoom := max(float32(160), vh-2*edge)
+	if !kernelbase.IsFiniteRect(anchor) {
+		room = maxRoom
+	} else {
+		room = max(anchor.Y, vh-anchor.Y-anchor.H) - 24
+		if !kernelbase.IsFinite32(room) || room < 180 {
+			room = max(160, vh-24)
+		}
+		room = min(room, maxRoom)
 	}
 	return panelW, edge, room
 }

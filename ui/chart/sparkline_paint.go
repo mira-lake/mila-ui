@@ -35,6 +35,9 @@ func (m *sparklinePaint) draw(p *ui.Painter, guard *plotMotion, r ui.Rect, o Spa
 	if reduced {
 		dq, cq = 1, 1
 	}
+	if dq >= 1 && !m.pathValid {
+		m.trimPaintBuffers()
+	}
 	p.Clip(r, 0, func() {
 		if o.Kind == SparklineBar {
 			m.movingBars = dq < 1 && !m.core.Enter
@@ -74,32 +77,16 @@ type sparklineLayer struct {
 }
 
 func sparklineSamplePaths(s chartcore.SparklineSamples, path, areaBuf *ui.Path, plot ui.Rect, curve chartcore.Curve, area bool, scale float32) (*ui.Path, [2]float32) {
-	cr := coreRect(plot)
 	path.Reset()
-	if s.NeedsClip(plot.H, scale) {
-		if area {
-			if areaBuf == nil {
-				areaBuf = &ui.Path{}
-			} else {
-				areaBuf.Reset()
-			}
-			top, bottom := chartcore.ClipAreaPaths(uiPathSink{areaBuf}, uiPathSink{path}, cr, s.Xs, s.Ys, s.Lows, s.Wide, curve, scale)
-			return areaBuf, [2]float32{top, bottom}
-		}
-		chartcore.ClipLinePath(uiPathSink{path}, cr, s.Xs, s.Ys, s.Wide, curve, scale)
-		return nil, [2]float32{0, 1}
-	}
+	var fill chartcore.PathSink
 	if area {
-		if areaBuf == nil {
-			areaBuf = &ui.Path{}
-		} else {
-			areaBuf.Reset()
-		}
-		chartcore.BuildAreaAndLinePaths(uiPathSink{areaBuf}, uiPathSink{path}, cr, s.Xs, s.Lows, s.Ys, curve)
-		return areaBuf, [2]float32{0, 1}
+		areaBuf.Reset()
+		fill = uiPathSink{areaBuf}
+	} else {
+		areaBuf = nil
 	}
-	chartcore.BuildLinePath(uiPathSink{path}, cr, s.Xs, s.Ys, curve)
-	return nil, [2]float32{0, 1}
+	top, bottom := s.BuildPaths(fill, uiPathSink{path}, coreRect(plot), curve, scale)
+	return areaBuf, [2]float32{top, bottom}
 }
 
 func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, curve chartcore.Curve, color, lineWash style.Color, selected int, hasDiverging bool, dq, cq float32, colors sparklinePaintColors) {
@@ -139,7 +126,9 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		var gradient [2]float32
 		if len(samples.Xs) >= 2 {
 			ap, gradient = sparklineSamplePaths(*samples, pathBuf, areaBuf, plot, c, o.Area, p.Scale())
-			lp = pathBuf
+			if samples.StrokeVisible {
+				lp = pathBuf
+			}
 		}
 		layersBuf[layerCount] = sparklineLayer{
 			xs:        samples.Xs,
@@ -164,7 +153,10 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 					m.cachedArea, m.gradient = sparklineSamplePaths(m.core.Target, &m.path, &m.areaPath, plot, curve, o.Area, p.Scale())
 					m.pathKey, m.pathValid = key, true
 				}
-				lp, ap = &m.path, m.cachedArea
+				if m.core.Target.StrokeVisible {
+					lp = &m.path
+				}
+				ap = m.cachedArea
 			}
 			layersBuf[0] = sparklineLayer{
 				xs:        m.core.Target.Xs,
@@ -195,6 +187,12 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		}
 	}
 
+	drawMissingCursor := func() {
+		curX, _ := m.core.CursorPosition(selected, 1, cq)
+		cx := chart.X(plot, curX)
+		p.Line(cx, r.Y, cx, r.Y+r.H, 1, colors.cursor)
+		drawHollowDot(p, cx, chart.Y(plot, curBase), min(7.5, r.H*0.36), colors.axis, colors.canvas)
+	}
 	layers := layersBuf[:layerCount]
 	if len(layers) == 0 {
 		// All observations are missing; show dashed baseline and optional missing cursor.
@@ -204,11 +202,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		}
 		sparklineDashedLine(p, r.X, r.X+r.W, y, colors.grid)
 		if selected >= 0 && selected < len(m.core.To) {
-			curX, _ := m.core.CursorPosition(selected, 1, cq)
-			cx := chart.X(plot, curX)
-			cy := chart.Y(plot, curBase)
-			p.Line(cx, r.Y, cx, r.Y+r.H, 1, colors.cursor)
-			drawHollowDot(p, cx, cy, min(7.5, r.H*0.36), colors.axis, colors.canvas)
+			drawMissingCursor()
 		}
 		return
 	}
@@ -233,15 +227,22 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 				drawRestingDot(p, sx, sy, dot, color.Alpha(a), colors.canvas)
 				continue
 			}
-			if l.areaPath != nil {
-				p.FillPathGradient(l.areaPath, ui.LinearGradient{
-					Angle: 180,
-					From:  lineWash.Alpha(a * (1 - l.gradient[0])),
-					To:    lineWash.Alpha(a * (1 - l.gradient[1])),
-				})
+			paintPaths := func() {
+				if l.areaPath != nil {
+					p.FillPathGradient(l.areaPath, ui.LinearGradient{
+						Angle: 180,
+						From:  lineWash.Alpha(a * (1 - l.gradient[0])),
+						To:    lineWash.Alpha(a * (1 - l.gradient[1])),
+					})
+				}
+				if l.linePath != nil {
+					p.StrokePath(l.linePath, strokeW, color.Alpha(a))
+				}
 			}
-			if l.linePath != nil {
-				p.StrokePath(l.linePath, strokeW, color.Alpha(a))
+			if m.core.Geom.HasRange {
+				p.Clip(ui.Rect{X: r.X, Y: plot.Y, W: r.W, H: plot.H}, 0, paintPaths)
+			} else {
+				paintPaths()
 			}
 			for _, i := range l.isolated {
 				d := min(float32(4.4), r.H*0.3)
@@ -253,7 +254,13 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 
 	renderBody := func() {
 		if len(m.core.To) == 1 && len(layers) == 1 && len(layers[0].xs) == 1 {
-			// Settled single-sample series renders one honest centered mark, never a fake line.
+			if selected == 0 && m.core.CursorMissing {
+				// Fade the whole outgoing point before drawing the missing marker.
+				paintLayers(1)
+				drawMissingCursor()
+				return
+			}
+			alpha := layers[0].alpha
 			if layers[0].ys[0] < 0 || layers[0].ys[0] > 1 {
 				return
 			}
@@ -261,9 +268,9 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			dot := min(float32(5.6), min(r.W, r.H)*0.42)
 			if selected == 0 {
 				p.Line(sx, r.Y, sx, r.Y+r.H, 1, colors.cursor)
-				drawActiveDot(p, sx, sy, min(8.0, dot+2.2), color, lineWash, colors.canvas)
+				drawActiveDot(p, sx, sy, min(8.0, dot+2.2), color.Alpha(alpha), lineWash.Alpha(alpha), colors.canvas)
 			} else {
-				drawRestingDot(p, sx, sy, dot, color, colors.canvas)
+				drawRestingDot(p, sx, sy, dot, color.Alpha(alpha), colors.canvas)
 			}
 			return
 		}

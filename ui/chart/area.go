@@ -63,7 +63,7 @@ func AreaChart(s *AreaChartState, o AreaChartOptions) ui.Element {
 	if s == nil {
 		panic("chart: AreaChart requires a non-nil *AreaChartState")
 	}
-	return trendChart(s, o.LineChartOptions, &o)
+	return trendChart(s, o.LineChartOptions, &o, plotPace())
 }
 
 // AreaGeometry is a detached snapshot of computed series bounds for inspection

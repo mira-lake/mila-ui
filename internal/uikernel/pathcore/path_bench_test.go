@@ -63,3 +63,17 @@ func BenchmarkWindowsUnicodePath(b *testing.B) {
 		Normalize(path, StyleWindows)
 	}
 }
+
+func BenchmarkUnicodeQueryASCIIListing(b *testing.B) {
+	entry := EntryDescriptor{Name: strings.Repeat("a", 80)}
+	read := func(int) EntryDescriptor { return entry }
+	var cache FilterCache
+	cache.SetEntries(10000, StylePOSIX, read)
+	queries := [2]string{"文", "档"}
+	i := 0
+	b.ReportAllocs()
+	for b.Loop() {
+		cache.Filter("/work", FilterOptions{Query: queries[i], FileMode: true}, StylePOSIX, 0, nil, read)
+		i ^= 1
+	}
+}

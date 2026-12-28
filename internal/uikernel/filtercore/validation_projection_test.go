@@ -461,3 +461,16 @@ func FieldMetaWithOpsAndOpts(i int, opts []Option) testField {
 		Options:   opts,
 	}
 }
+
+func TestValueSelectionRequiresSingleCompatibleCondition(t *testing.T) {
+	fc := testFieldCatalog{{ID: "f", Kind: KindChoice, Operators: []Operator{{ID: "eq"}, {ID: "neq"}}, Options: []Option{{ID: "a"}}}}
+	good := Condition{Field: "f", Operator: "eq", Values: []string{"a"}}
+	other, mixed := good, good
+	other.Operator = "neq"
+	mixed.Text = "x"
+	for name, cc := range map[string]*testCondCatalog{"other": conds(other), "duplicate": conds(good, good), "mixed": conds(mixed), "valid": conds(good)} {
+		if got := ProjectValueRows(&fc, 0, cc, true, nil)[0].Selected; got != (name == "valid") {
+			t.Errorf("%s selection = %v", name, got)
+		}
+	}
+}

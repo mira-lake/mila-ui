@@ -90,7 +90,9 @@ moving the plot under it leaves keyboard inspection in place. Escape clears an
 active inspection and is available to the host when there is no selected point.
 When input changes the inspection, `OnInspect` receives the selected ID or
 an empty string if the selection cleared. Click and Enter call `OnActivate`
-with the original point ID. Space leaves the point as a readout.
+with the original point ID. Holding Enter activates once. With no point under
+inspection, Enter passes to the host. Space leaves the point as a readout.
+The horizontal axis runs left to right in every locale. Readout rows follow the host text direction.
 Keyboard focus shows the navigation hint. The shared readout wraps rows on
 narrow plots and scrolls vertically when needed. The plot’s accessible value
 includes the full readings and, in stacked modes, the total.
@@ -102,6 +104,7 @@ includes the full readings and, in stacked modes, the total.
   and shares are unknown, even if some individual values are known.
 - Hiding that missing component removes it from the visible composition; known
   remaining components may then form a complete stack.
+- When the normalized total is positive, both signs of zero read as a `0.0%` share.
 - A complete all-zero column totals zero. Its shares are undefined and read `—`.
 - With every series hidden, the total reads as missing.
 - Normalized mode requires nonnegative visible values. At each complete point,
@@ -125,7 +128,8 @@ thirds of the way between the points, even with a window of −1 to 1. Steps
 keep their chosen jump positions. Monotone curves keep the tangents set by
 neighboring observations, including those outside the window. Inspection and
 `Geometry(mode)` still report the original values and stack boundaries.
-Line and Area use the same curve intersections. Area closes the band along
+Line and Area use the same curve intersections. During reordering, monotone
+curves flatten the tangent at any reversal in X. Area closes the band along
 its lower boundary and keeps the visible part of the original gradient.
 See the [shared clipping code](../../ui/chart/trend_clip.go),
 [Area fill code](../../ui/chart/area_clip.go) and

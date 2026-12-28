@@ -138,7 +138,7 @@ func (t *DirectoryTracker) ApplyResult(res DirectoryResultInput, currentDir stri
 	}
 	style := ResolveStyle(currentStyle, res.Path, currentDir)
 	normPath := Normalize(res.Path, style)
-	if res.RequestID != 0 && normPath == "" {
+	if res.RequestID != 0 && res.Path == "" {
 		normPath = t.RequestedDir
 	}
 	if normPath == "" || (t.RequestedDir != "" && !EqualPath(normPath, t.RequestedDir, style)) {

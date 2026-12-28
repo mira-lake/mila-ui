@@ -93,8 +93,8 @@ func matchNumericTypeahead(sp ReelColSpec, query string, n int, draft time.Time,
 		curIdx := p.IndexFor(draft, ReelColRelativeDay)
 		for dist := 0; dist < min(sp.Count, 40); dist++ {
 			cand := (curIdx + dist) % sp.Count
-			d := AddCivilDays(p.MinDay, cand)
-			if d.Day() == n && DayAllowed(d, p.MinDay, p.MaxDay, p.Constraints) {
+			d, exists := p.relativeDayDate(cand)
+			if exists && d.Day() == n && DayAllowed(d, p.MinDay, p.MaxDay, p.Constraints) {
 				return cand, true
 			}
 		}
@@ -175,7 +175,10 @@ func matchTextTypeahead(sp ReelColSpec, query string, draft time.Time, p ReelDom
 	case ReelColRelativeDay:
 		if labels.RelativeDayWord != nil {
 			for _, off := range []int{0, 1, -1} {
-				d := AddCivilDays(p.Today, off)
+				d, ok := civilDateExact(p.Today.Year(), p.Today.Month(), p.Today.Day()+off, p.Today.Location())
+				if !ok {
+					continue
+				}
 				idx := DateDays(p.MinDay, d) - 1
 				if idx >= 0 && idx < sp.Count && DayAllowed(d, p.MinDay, p.MaxDay, p.Constraints) {
 					word := labels.RelativeDayWord(d, p.Today)
@@ -192,8 +195,8 @@ func matchTextTypeahead(sp ReelColSpec, query string, draft time.Time, p ReelDom
 				if cand >= sp.Count {
 					break
 				}
-				d := AddCivilDays(p.MinDay, cand)
-				if !DayAllowed(d, p.MinDay, p.MaxDay, p.Constraints) {
+				d, dimmed, ok := p.RelativeDaySlot(cand)
+				if !ok || dimmed {
 					continue
 				}
 				if matches(labels.RelativeDayFormat(d)) {

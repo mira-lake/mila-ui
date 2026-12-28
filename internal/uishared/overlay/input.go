@@ -102,14 +102,19 @@ func ApplySearchRowFocus(row ui.Element, radius float32) ui.Element {
 			IgnoreInput(true).
 			AccessHidden(true).
 			DimDisabled(false)
-		cue.DrawOver(func(p *ui.Painter, _ ui.Rect) {
-			if !focused || !row.Valid() {
+		cue.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if !focused || !row.Valid() || !cue.Valid() {
 				return
 			}
 			box := row.LayoutBounds()
 			if box.W <= 0 || box.H <= 0 {
 				return
 			}
+			// DrawOver may run in an offscreen group. Preserve the row's
+			// border offset relative to the cue in that painter's space.
+			origin := cue.LayoutBounds()
+			box.X += r.X - origin.X
+			box.Y += r.Y - origin.Y
 			tok := tokReader.Peek()
 			if pt := p.Theme(); pt != nil && !nativeThemeMatchesTokens(pt, tok) {
 				paintNativeThemeFocusRing(p, box, pt, tok, radius)
@@ -293,6 +298,12 @@ func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, state *edi
 			previous := p.marked
 			switch ev.Kind {
 			case ui.InputCompose:
+				// Native editors can reject the event. Their Composing
+				// signal publishes accepted changes after capture.
+				if cr != nil {
+					after(ev, previous, ev.Text != "")
+					return
+				}
 				p.setMarked(ev.Text != "")
 			case ui.InputText:
 				p.setMarked(false)
@@ -312,7 +323,8 @@ func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, state *edi
 	// textEdit.key skips OnTextKey when composing != "" and falls through to
 	// editKey, which would otherwise invoke OnSubmit on Enter.
 	registerScopeKey(c, el, func(k ui.KeyEvent) bool {
-		if !p.alive || k.Key != ui.KeyEnter || (k.Mods != 0 && k.Mods != ui.Cmd) {
+		mods := k.Mods &^ ui.Shift
+		if !p.alive || k.Key != ui.KeyEnter || (mods != 0 && mods != ui.Cmd) {
 			return false
 		}
 		return p.isMarkedNow()
@@ -332,13 +344,10 @@ func (p *PreeditTracker) isMarkedNow() bool {
 	if p == nil || !p.alive || !p.fieldEl.Valid() {
 		return false
 	}
-	if p.marked {
-		return true
-	}
 	if p.composer != nil {
 		return ui.Untrack(func() bool { return p.composer.Composing() })
 	}
-	return false
+	return p.marked
 }
 
 // Composing reports the mark at this key in the field's OnTextKey callback.

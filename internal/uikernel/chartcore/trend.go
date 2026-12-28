@@ -542,6 +542,9 @@ func (s *TrendState) HasCachedGeometry() bool {
 func StackFraction(part, total float64) float64 {
 	// A reciprocal can overflow for subnormal totals. Dividing directly
 	// also keeps large observations bounded before scaling to a percentage.
+	if part == 0 && total > 0 {
+		return 0
+	}
 	return part / total
 }
 
@@ -835,12 +838,19 @@ func LayoutThresholds(
 	if n == 0 || len(tops) < n || len(widths) < n || len(heights) < n {
 		return 0, false
 	}
-	ready := true
+	if !kernelbase.PosFinite32(plotW) || !kernelbase.PosFinite32(plotH) {
+		clear(tops[:n])
+		return 0, true
+	}
 	var next, widest float32
 	for i := range n {
 		h := heights[i]
-		ready = ready && h > 0
-		tops[i] = max(next, (1-scale.At(values[i]))*plotH-h)
+		y := scale.At(values[i])
+		if !kernelbase.PosFinite32(h) || !kernelbase.PosFinite32(widths[i]) || !kernelbase.IsFinite64(float64(y)) {
+			clear(tops[:n])
+			return 0, true
+		}
+		tops[i] = max(next, (1-y)*plotH-h)
 		next = tops[i] + h + gap
 		widest = max(widest, widths[i])
 	}
@@ -850,7 +860,7 @@ func LayoutThresholds(
 		bottom = tops[i] - gap
 	}
 	strip = widest + 2*inset
-	below = !ready || tops[0] < 0 || plotW-strip < readoutMinW+2*readoutInset
+	below = !(tops[0] >= 0 && plotW-strip >= readoutMinW+2*readoutInset)
 	if below {
 		strip = 0
 	}

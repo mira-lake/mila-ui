@@ -102,7 +102,8 @@ composition with its parent row/layout. `Trigger` accepts the existing public
 `button.Options`.
 
 `Hover: true` adds 160 ms pointer entry and 150 ms leave grace. Moving into the
-menu or any submenu retains it. A menu key takes over from hover auto-close;
+menu or any submenu retains it. Navigation and typeahead, including Page Up
+and Page Down, take over from hover auto-close.
 Escape, click dismissal and disabled changes do not immediately reopen it under
 a stationary pointer. Devices reporting no hover retain click/keyboard operation.
 Scheduling uses bounded native frames, without a goroutine or persistent timer.
@@ -265,6 +266,10 @@ dispatch state. `ActionMenuOptions.Disabled` closes any open panel and disables
 both the inline trigger and row context opening, while
 `theme.WithReducedMotion` snaps trigger and hold-to-confirm motion
 alongside system reduced motion. The read-only `ArmedID()` and `DispatchedID()` report the action awaiting confirmation or guarded against repeat dispatch for this opening. Each returns an empty string when inactive. A new opening requires fresh confirmation.
+If a live update leaves no reachable confirmable action with the armed ID,
+the menu clears confirmation. An empty action ID disables its entire branch.
+A held Space activates once on release. Repeated Enter events and pointer
+multi-clicks cannot provide a second confirmation.
 
 Routes `menu-context` (154) and `menu-session-context` (155) separately show a
 focusable area and two session rows. The latter retains a separate current row,
@@ -455,6 +460,7 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
   leaves inside nested branches are flattened and promoted into the current
   panel with a neutral trailing category badge naming their parent branch (also
   appended to the item's accessible description, preserving any ancestor
-  disabled state).
+  disabled state). Promoted command rows share the widest prefix column,
+  even when another row has the longest label.
 
 [Implementation](../../ui/menu)

@@ -340,6 +340,10 @@ func centersOverlap(anchor Point, r0 float64, centers []Point, r1, gap float64) 
 	minTrigDist := r0 + r1 + gap
 	itemThresh := minItemDist * (1 - 1e-9)
 	trigThresh := minTrigDist * (1 - 1e-9)
+	return centersOverlapAt(anchor, centers, trigThresh, itemThresh)
+}
+
+func centersOverlapAt(anchor Point, centers []Point, trigThresh, itemThresh float64) bool {
 	for i, c := range centers {
 		if math.Hypot(c.X-anchor.X, c.Y-anchor.Y) < trigThresh {
 			return true

@@ -190,7 +190,7 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 		})
 		item.OnKey(func(k ui.KeyEvent) bool {
 			if !disabled.Peek() {
-				repeat.OnPanelKeyDown(k.Mods == 0, k.Key == ui.KeyEnter || k.Key == ui.KeySpace, k.Repeat)
+				repeat.OnPanelKeyDown(k.Mods == 0, toCoreNavKey(k.Key), k.Repeat)
 			}
 			return false
 		})

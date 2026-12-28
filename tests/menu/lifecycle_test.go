@@ -42,31 +42,41 @@ func TestDropdownMenuRecoversFocusAfterSubmenuDisabled(t *testing.T) {
 	}
 }
 
-func TestHoverMenuTypeaheadRetainsKeyboardSession(t *testing.T) {
-	open := ui.NewSignal(false)
-	selected := ""
-	h := testkit.New(t, func() {
-		menu.DropdownMenu(open, []menu.MenuGroup{{ID: "general", Items: []menu.Entry{
-			{ID: "new", Label: "New"},
-			{ID: "export", Label: "Export"},
-		}}}, menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(id string) { selected = id }})
-	}, testkit.WithSize(500, 320))
-	tt := h.Tester
-	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
-	tt.MoveTo(ui.Point{X: trigger.X + trigger.W/2, Y: trigger.Y + trigger.H/2})
-	tt.Advance(161 * time.Millisecond)
-	if !open.Peek() {
-		t.Fatal("hover did not open the menu")
-	}
-	tt.Key(0, ui.KeyE)
-	tt.MoveTo(ui.Point{X: 490, Y: 310})
-	tt.Advance(300 * time.Millisecond)
-	if !open.Peek() {
-		t.Fatal("pointer leave dismissed an active keyboard typeahead session")
-	}
-	tt.Key(0, ui.KeyEnter)
-	if selected != "export" || open.Peek() {
-		t.Fatalf("typeahead selection failed: open=%t action=%q", open.Peek(), selected)
+func TestHoverMenuRetainsKeyboardSession(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  ui.Key
+		want string
+	}{
+		{"typeahead", ui.KeyE, "export"}, {"page down", ui.KeyPageDown, "export"}, {"page up", ui.KeyPageUp, "new"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			selected := ""
+			h := testkit.New(t, func() {
+				menu.DropdownMenu(open, []menu.MenuGroup{{ID: "general", Items: []menu.Entry{
+					{ID: "new", Label: "New"},
+					{ID: "export", Label: "Export"},
+				}}}, menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(id string) { selected = id }})
+			}, testkit.WithSize(500, 320))
+			tt := h.Tester
+			trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
+			tt.MoveTo(ui.Point{X: trigger.X + trigger.W/2, Y: trigger.Y + trigger.H/2})
+			tt.Advance(161 * time.Millisecond)
+			if !open.Peek() {
+				t.Fatal("hover did not open the menu")
+			}
+			tt.Key(0, tc.key)
+			tt.MoveTo(ui.Point{X: 490, Y: 310})
+			tt.Advance(300 * time.Millisecond)
+			if !open.Peek() {
+				t.Fatal("pointer leave dismissed an active keyboard session")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if selected != tc.want || open.Peek() {
+				t.Fatalf("keyboard selection failed: open=%t action=%q", open.Peek(), selected)
+			}
+		})
 	}
 }
 

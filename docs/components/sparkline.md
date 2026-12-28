@@ -110,7 +110,10 @@ the returned `ui.Element` and control reduced motion via `theme.WithReducedMotio
   and readouts report the original samples.
 - An explicit range requires ascending endpoints, a finite span and endpoint
   magnitudes at most `math.MaxFloat64 / 8`. An invalid range clears inspection
-  and renders an error.
+  and renders an error. With an explicit range, strokes and fills stop at
+  the plot edges. Each continuous line between gaps is tested separately.
+  A stroke entirely above or below the range is hidden, even if the fill
+  extends into view.
 - `SparklineBar` always includes `0` in its automatic domain so column lengths
   remain proportional to zero, splitting upward and downward from the zero line
   when negative values are present.
@@ -125,19 +128,22 @@ When `Static` is `false` (default) and the sparkline element is enabled:
   sample and `Change`) as soon as the pointer leaves.
 - **Touch drag** scrubs across sample slots while pressed and returns to the
   resting reading on release or gesture cancellation, without capturing vertical
-  table wheel scrolling.
+  table wheel scrolling. If the host takes over with `Inspect` during a press,
+  releasing or canceling without further movement preserves that selection.
 - **Keyboard** (`Tab` focus on the plot): `Left`/`Down` and `Right`/`Up` step by
   one sample slot, `PageDown`/`PageUp` jump by roughly one-sixth of the window
   (`max(1, (n+5)/6)`), `Home`/`End` jump to the first or last sample slot, and
   `Escape` or focus loss clears inspection back to the resting reading.
 - **Mode transitions**: disabling the plot via `.Disabled(...)` or mounting it
   with `Static: true` clears active inspection and reports `""` through
-  `OnInspect`. To change `Static` at runtime, use `ui.DynamicOn` around the
+  `OnInspect`. A newer host `Inspect` takes precedence over pending static
+  cleanup, including when it selects the same ID. To change `Static` at runtime, use `ui.DynamicOn` around the
   sparkline and keep its state outside that subtree.
 - **Intent separation**: `OnInspect(pointID)` reports changes to the inspected
   point (`""` when cleared). Clicking a point or pressing `Enter`/`Space` while
   inspecting invokes `OnActivate(pointID)` separately so hosts decide whether to
-  drill down or filter.
+  drill down or filter. Holding an activation key fires once. With no point
+  under inspection, `Enter` passes to the host.
 
 Set `Static: true` when embedding many sparklines inside dense rows where no
 per-row scrubbing is needed: the plot skips focus registration (`Tab` stops = 0)
@@ -150,7 +156,9 @@ aligned without horizontal jitter during scrubbing.
 
 The plot animates at paint time. Initial reveal (left-to-right curve draw or
 baseline bar rise) and data transitions take 240 ms. The cursor glides over
-120 ms and the tabular
+120 ms from its last painted position toward the moving sample. A lone
+sample fades uniformly when it becomes missing or reappears, including
+during inspection. The tabular
 readout uses the 320 ms `motion.NumericMetric` spring. Rapid mid-flight
 `Replace` calls continue from the currently painted geometry.
 Both `theme.WithReducedMotion` and system reduced-motion preferences

@@ -86,6 +86,7 @@ func main() {
   swatches sends a detached `[]s.Color` slice to `OnSwatchesChange`. Publish
   that slice to accept the edit. The add tile respects `MaxSwatches`, which
   defaults to 7 for nonpositive values.
+- During animated dismissal, the palette keeps its scroll position and paints only visible swatch rows.
 - Drag a swatch horizontally or press `Alt+Left` / `Alt+Right` to move it.
   Press `Delete` / `Backspace` to remove it. The context menu also offers
   **Move earlier**, **Move later** and **Remove swatch**.

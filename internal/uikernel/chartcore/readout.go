@@ -283,6 +283,13 @@ type TrendReadoutIndex struct {
 	visibleVals [][]float64
 }
 
+// DiscardStale releases an idle index after its projection has been replaced.
+func (idx *TrendReadoutIndex) DiscardStale(s *TrendState, g *AreaGeometry) {
+	if idx.valid && (idx.key.revision != s.GeometryRev() || idx.key.visibility != s.Visibility() || idx.key.geometry != g) {
+		*idx = TrendReadoutIndex{}
+	}
+}
+
 // Place caches curve occupancy for (owner, s, g, xs, y, plotW, plotH) and
 // returns the optimal floating readout rectangle for selected. When customAnchors
 // is non-nil (for example during an active transition), those Y anchors are used
@@ -373,7 +380,7 @@ func (idx *TrendReadoutIndex) rebuild(key trendReadoutCacheKey, s *TrendState, g
 	visibleSeries := s.VisibleCount()
 	nPts := len(xs)
 	total := visibleSeries * nPts
-	if cap(idx.gapXs) > 1024 && nPts < cap(idx.gapXs)/4 {
+	if cap(idx.gapXs) > 1024 && total < cap(idx.gapXs)/4 {
 		idx.gapXs = nil
 	}
 

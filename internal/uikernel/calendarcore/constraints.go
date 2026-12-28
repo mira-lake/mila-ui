@@ -84,6 +84,9 @@ func AllowsDay(mode Mode, val Value, cons Constraints, first time.Weekday, day t
 
 // ChosenDate reports whether d is selected by v in mode.
 func ChosenDate(v Value, d time.Time, mode Mode) bool {
+	if d.IsZero() {
+		return false
+	}
 	if mode == ModeMultiple {
 		for _, x := range v.Days {
 			if SameDate(x, d) {
@@ -95,8 +98,7 @@ func ChosenDate(v Value, d time.Time, mode Mode) bool {
 	return SameDate(v.Start, d) || SameDate(v.End, d)
 }
 
-// NextValue computes the candidate selection after activating civil day d in mode.
-func NextValue(v Value, d time.Time, mode Mode, first time.Weekday) Value {
+func nextValue(v Value, d time.Time, mode Mode, first time.Weekday) Value {
 	d = Civil(d)
 	switch mode {
 	case ModeMultiple:
@@ -182,17 +184,19 @@ func NextValue(v Value, d time.Time, mode Mode, first time.Weekday) Value {
 // TryPick validates picking d under mode and constraints, returning the next
 // value and true when the pick is permitted.
 func TryPick(v Value, d time.Time, mode Mode, cons Constraints, first time.Weekday) (Value, bool) {
+	d = Civil(d)
 	if mode == ModeRange && !v.Start.IsZero() && v.End.IsZero() && !cons.Allows(Civil(v.Start)) {
-		d = Civil(d)
 		if !cons.Allows(d) {
 			return Value{}, false
 		}
 		return Value{DateRange: DateRange{Start: d}}, true
 	}
-	next := NextValue(v, d, mode, first)
-	valid := cons.Allows(d)
+	next := nextValue(v, d, mode, first)
+	var valid bool
 	if mode != ModeMultiple && !next.End.IsZero() {
 		valid = cons.AllowsRange(next.DateRange)
+	} else {
+		valid = cons.Allows(d)
 	}
 	if !valid {
 		return Value{}, false

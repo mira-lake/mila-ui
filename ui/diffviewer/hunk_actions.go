@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -51,7 +52,18 @@ func (v *viewer) sampleBar(blocked bool) barSample {
 	if a != nil {
 		hk = toCoreHunk(a.Hunk)
 	}
-	b.top, b.bottom, b.valid = diffviewercore.HunkVerticalBand(toCoreLayout(d.Layout), hk, stateLineTop(d))
+	if d.Connectors && d.Layout == editor.DiffSplit {
+		// A trailing deletion points below the last displayed row, even
+		// when a final newline leaves a hidden row there. Anchor only the
+		// actions to the previous row, keeping the new-side outline empty.
+		if hk.NewStart == hk.NewEnd && hk.NewStart > 0 &&
+			d.LineTop(editor.DiffNew, hk.NewStart) >= d.LineTop(editor.DiffNew, d.New.LineCount()) {
+			hk.NewStart--
+		}
+		b.top, b.bottom, b.valid = diffviewercore.HunkSideBand(diffviewercore.SideNew, hk, stateLineTop(d))
+	} else {
+		b.top, b.bottom, b.valid = diffviewercore.HunkVerticalBand(toCoreLayout(d.Layout), hk, stateLineTop(d))
+	}
 	return b
 }
 
@@ -68,6 +80,7 @@ func (v *viewer) observeHunk(el ui.Element, a *editor.DiffHunkActions) {
 }
 
 func (v *viewer) hunkBar() {
+	dir := mount.WatchDirection(v.c, v.stage)
 	h := &v.hunk
 	h.target = ui.NewSignal[*editor.DiffHunkActions](nil)
 	h.geometry = ui.NewSignalFunc(&diffviewercore.HunkBarGeometry{}, sameHunkBarGeometry)
@@ -153,8 +166,9 @@ func (v *viewer) hunkBar() {
 			idx, inside := -1, false
 			if stats.Count > 0 && !stats.Comparing {
 				idx, inside = d.CurrentHunk()
-				if inside {
-					v.highlight(p, v.codeViewport(r), idx)
+				if inside && v.input.Valid() {
+					r.H = min(r.H, v.input.LayoutBounds().H)
+					v.highlight(p, v.codeViewport(r), idx, dir.Peek() == ui.RightToLeft)
 				}
 			}
 			nav := diffviewercore.ComputeHunkNav(true, stats.Comparing, stats.Count, idx, inside)
@@ -249,26 +263,45 @@ func (v *viewer) defaultHunk(bar ui.Element, a *editor.DiffHunkActions) {
 	})
 }
 
-func (v *viewer) highlight(p *ui.Painter, r ui.Rect, idx int) {
+func (v *viewer) highlight(p *ui.Painter, r ui.Rect, idx int, rtl bool) {
 	d := v.d
 	if idx < 0 || idx >= len(v.stats.Hunks) {
 		return
 	}
-	top, bottom, ok := diffviewercore.HunkVerticalBand(toCoreLayout(d.Layout), v.stats.Hunks[idx], stateLineTop(d))
-	if !ok {
-		return
-	}
-	rtl := ui.Untrack(func() bool { return v.c.Direction() == ui.RightToLeft })
-	hl, ok := diffviewercore.ComputeActiveHunkHighlight(top, bottom, d.ScrollY(), toCoreRect(r), rtl)
-	if !ok {
-		return
-	}
+	hk := v.stats.Hunks[idx]
+
 	tok := theme.TokensPtrFor(p.Theme())
-	if hl.ShowTopEdge {
-		p.Fill(ui.Rect{X: r.X, Y: hl.TopEdgeY, W: r.W, H: 1}, tok.Selection.Border, 0)
+	paint := func(rect ui.Rect, top, bottom float64) {
+		hl, ok := diffviewercore.ComputeActiveHunkHighlight(top, bottom, d.ScrollY(), toCoreRect(rect), rtl)
+		if !ok {
+			return
+		}
+		if hl.ShowTopEdge {
+			p.Fill(ui.Rect{X: rect.X, Y: hl.TopEdgeY, W: rect.W, H: 1}, tok.Selection.Border, 0)
+		}
+		if hl.ShowBottomEdge {
+			p.Fill(ui.Rect{X: rect.X, Y: hl.BottomEdgeY, W: rect.W, H: 1}, tok.Selection.Border, 0)
+		}
+		p.Fill(fromCoreRect(hl.Rail), tok.Selection.Mark, 0)
 	}
-	if hl.ShowBottomEdge {
-		p.Fill(ui.Rect{X: r.X, Y: hl.BottomEdgeY, W: r.W, H: 1}, tok.Selection.Border, 0)
+	lineTop := stateLineTop(d)
+	if d.Connectors && d.Layout == editor.DiffSplit {
+		char := codechrome.MeasureCharWidth(p, codechrome.EditorFont(d.Font))
+		panes := v.splitPanes(r.W, char, d.SplitPercent, p.Theme().ScrollbarStyle.TrackWidth)
+		for _, side := range [...]diffviewercore.Side{diffviewercore.SideOld, diffviewercore.SideNew} {
+			pane := r
+			pane.W = panes.OldW
+			if side == diffviewercore.SideNew {
+				pane.X += panes.NewX
+				pane.W = panes.NewW
+			}
+			if top, bottom, ok := diffviewercore.HunkSideBand(side, hk, lineTop); ok && bottom > top {
+				paint(pane, top, bottom)
+			}
+		}
+		return
 	}
-	p.Fill(fromCoreRect(hl.Rail), tok.Selection.Mark, 0)
+	if top, bottom, ok := diffviewercore.HunkVerticalBand(toCoreLayout(d.Layout), hk, lineTop); ok {
+		paint(r, top, bottom)
+	}
 }

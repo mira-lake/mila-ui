@@ -121,6 +121,16 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 		anchor := add
 		if narrow {
 			anchor = env.root
+			// AttachTo treats the whole anchor as inside, but only Add toggles the menu.
+			mount.ObserveInput(anchor, func(ev ui.InputEvent) {
+				if ev.Kind != ui.InputPointerDown || !env.openSig.Peek() {
+					return
+				}
+				r := anchor.Bounds()
+				if !add.Bounds().Contains(ui.Point{X: r.X + ev.X, Y: r.Y + ev.Y}) {
+					env.closeMenu(false, false)
+				}
+			})
 		}
 		place := ui.Placement{
 			Side:       ui.SideBottom,
@@ -262,7 +272,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 									}
 									return icons.ChevronLeft()
 								}).Style(
-									s.Size(s.Px(13), s.Px(13)),
+									s.Size(s.Px(13), s.Px(13)), s.NoShrink(true),
 									paintutil.MutedText(env.tokens),
 								).AccessHidden(true)
 								ui.Show(func() bool {
@@ -273,7 +283,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 										f, _ := readStageField()
 										return f.Icon
 									}).Style(
-										s.Size(s.Px(13), s.Px(13)),
+										s.Size(s.Px(13), s.Px(13)), s.NoShrink(true),
 										paintutil.MutedText(env.tokens),
 									).AccessHidden(true)
 								})
@@ -281,6 +291,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 									f, _ := readStageField()
 									return f.Label
 								}).Style(
+									s.MinWidth(0), s.Shrink(1), s.SingleLine(true),
 									s.FontWeight(s.Medium),
 									paintutil.LabelSize(env.tokens),
 								)
@@ -310,7 +321,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				computeRowsFrom := func(fields []Field, conds []Condition) ([]filtercore.Row, *clickSnapshot) {
 					fc := fieldCatalog(fields)
 					cc := conditionCatalog(conds)
-					loc := env.locale()
+					loc := readers.UntrackValue(func() string { return env.locale() })
 					unavailableText := localizedIssue(loc, filtercore.IssueUnavailableValue)
 					var scratch filtercore.Scratch
 					var rows []filtercore.Row
@@ -325,11 +336,11 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					} else {
 						activeFieldIdx = filtercore.FindFieldIndex(&fc, stageField)
 						if activeFieldIdx >= 0 {
-							hintInfo := filtercore.ComputeFieldHint(&fc, activeFieldIdx, &cc, unavailableText, &scratch)
-							srcParentDis = hintInfo.Disabled || env.isDisabledNow() || !env.canChange()
+							coreCond, count, editable := filtercore.ValueContext(&fc, activeFieldIdx, &cc)
+							srcParentDis = !editable || env.isDisabledNow() || !env.canChange()
 							rows = filtercore.ProjectValueRows(&fc, activeFieldIdx, &cc, srcParentDis, &scratch)
 							srcOpts = slices.Clone(fields[activeFieldIdx].Options)
-							if coreCond, count := filtercore.FieldCondition(&cc, stageField); count > 0 {
+							if count > 0 {
 								srcCond = Condition{
 									ID:       coreCond.ID,
 									Field:    coreCond.Field,
@@ -369,8 +380,9 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					return rows, items
 				}
 
+				var fieldScratch filtercore.Scratch
 				// stageMatchesLive verifies whether the current stage's projected rows
-				// still match live caller slices without cloning or scanning unrelated fields.
+				// still match live caller slices without rebuilding list items or cloning options.
 				stageMatchesLive := func(rows []filtercore.Row, snap *clickSnapshot, liveFields []Field, liveConds []Condition) bool {
 					if stageField != "" {
 						fi := snap.fieldIndex
@@ -387,13 +399,10 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						}
 						fc := fieldCatalog(liveFields)
 						cc := conditionCatalog(liveConds)
-						loc := env.locale()
-						hintInfo := filtercore.ComputeFieldHint(&fc, fi, &cc, localizedIssue(loc, filtercore.IssueUnavailableValue), nil)
-						parentDisabled := hintInfo.Disabled || env.isDisabledNow() || !env.canChange()
-						if parentDisabled != snap.sourceParentDisabled {
+						coreCond, count, editable := filtercore.ValueContext(&fc, fi, &cc)
+						if (!editable || env.isDisabledNow() || !env.canChange()) != snap.sourceParentDisabled {
 							return false
 						}
-						coreCond, count := filtercore.FieldCondition(&cc, stageField)
 						var curCond Condition
 						if count > 0 {
 							curCond = Condition{
@@ -409,25 +418,17 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					if len(liveFields) != len(rows) || !conditionsEqual(liveConds, env.condsSnap) {
 						return false
 					}
-					for i := range liveFields {
-						lf := &liveFields[i]
-						r := rows[i]
-						if r.ID != lf.ID || r.Label != lf.Label {
+					fc := fieldCatalog(liveFields)
+					cc := conditionCatalog(liveConds)
+					unavailable := localizedIssue(readers.UntrackValue(func() string { return env.locale() }), filtercore.IssueUnavailableValue)
+					liveRows := filtercore.ProjectFieldRows(&fc, &cc, env.isDisabledNow(), unavailable, &fieldScratch)
+					if !slices.Equal(rows, liveRows) {
+						return false
+					}
+					for i, f := range liveFields {
+						if snap.byID[snap.ids[i]].icon != f.Icon {
 							return false
 						}
-						if i < len(env.fieldsSnap) {
-							sf := &env.fieldsSnap[i]
-							if lf.ID == sf.ID && lf.Kind == sf.Kind && lf.DefaultOperator == sf.DefaultOperator &&
-								lf.Icon == sf.Icon && slices.Equal(lf.Operators, sf.Operators) {
-								if r.Hint == "" {
-									continue
-								}
-								if slices.Equal(lf.Options, sf.Options) {
-									continue
-								}
-							}
-						}
-						return false
 					}
 					return true
 				}
@@ -447,6 +448,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					activeKey = clickRowKeyFor(initRows[*activePtr].ID)
 				}
 				activeKeySig := ui.NewSignal(activeKey).OwnedWrite()
+				activeKeys := ui.NewSelector(activeKeySig)
 
 				// Track active row by identity across reorders/refreshes.
 				lastActiveKey := activeKey
@@ -541,7 +543,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							role = ui.RoleMenuItemRadio
 						}
 						isHighlighted := func() bool {
-							return !it.data.Disabled && activeKeySig.Get() == rowKey
+							return !it.data.Disabled && activeKeys.Is(rowKey)
 						}
 						rowEl := ui.ButtonBase().
 							Role(role).
@@ -578,8 +580,9 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						}
 
 						rowBlocked := mount.GuardTargetRelease(rowEl, func() func() bool { return env.captureConditions() })
-						rowEl.OnPointer(func(ev ui.PointerEvent) {
-							if ev.Kind == ui.PointerMove && !it.data.Disabled && env.s.core.TrackPointer(ev.Window.X, ev.Window.Y, true) {
+						rowEl.OnPointerMove(func(x, y float32) {
+							b := rowEl.Bounds()
+							if !it.data.Disabled && env.s.core.TrackPointer(b.X+x, b.Y+y, true) {
 								if idx := filtercore.IndexByEnabledID(rowsSnap, rowID); idx >= 0 && *activePtr != idx {
 									syncActive(idx, false)
 								}
@@ -715,10 +718,14 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						return false
 					}
 					if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
-						if len(rowsSnap) == 0 {
+						if ev.Repeat || lastActiveKey == "" {
 							return true
 						}
-						chooseIndex(*activePtr)
+						target := lastActiveKey
+						refreshLiveIfStale()
+						if i := *activePtr; i >= 0 && i < len(rowsSnap) && itemsSig.Peek().ids[i] == target {
+							chooseIndex(i)
+						}
 						return true
 					}
 					if ev.Key == ui.KeyTab && (ev.Mods == 0 || ev.Mods == ui.Shift) {
@@ -768,6 +775,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						return false
 					}
 					refreshLiveIfStale()
+					previousStage := env.s.core.Stage
 					res := env.s.core.HandleMenuNav(rowsSnap, action)
 					switch res {
 					case filtercore.NavChooseField:
@@ -777,7 +785,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						// Back from values to fields or dismiss.
 						if !env.s.core.Open {
 							env.dismissToAdd()
-						} else {
+						} else if env.s.core.Stage != previousStage {
 							env.bumpMenu()
 						}
 						return true

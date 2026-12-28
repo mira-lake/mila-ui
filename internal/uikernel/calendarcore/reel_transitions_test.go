@@ -80,7 +80,7 @@ func TestReelZoneTransitions(t *testing.T) {
 		if !SameDate(start, s.Draft) || s.Draft.Hour() != 23 {
 			t.Errorf("backward hour = %v", s.Draft)
 		}
-		if got, _ := p.CandidateForSlot(start, cols[0], 0); !SameDate(got, start) {
+		if got, _, _ := p.candidateForSlot(start, cols[0], 0); !SameDate(got, start) {
 			t.Errorf("midnight slot = %v", got)
 		}
 	})
@@ -293,5 +293,267 @@ func TestReelSlowDragAcrossWideBounds(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestReelReducedMotionDynamicConstraintPreservesActiveDragAndRollback(t *testing.T) {
+	now := time.Date(2026, time.May, 10, 12, 0, 0, 0, time.UTC)
+	dom1 := NewReelDomain(now, reelRelative, Constraints{}, true, false, 5)
+	cols, n := dom1.Columns()
+	var st ReelState
+	st.Update(now, now, dom1, false, false, true, nil)
+
+	st.BeginDrag(0, 100, dom1)
+	slot, apply := st.Cols[0].UpdateDrag(-84, 42)
+	if !apply {
+		t.Fatal("UpdateDrag(-84, 42) did not enter drag")
+	}
+	st.PreviewSlot(0, cols[:n], slot, dom1, nil)
+	if DateNumber(st.Draft) != 20260512 {
+		t.Fatalf("preview draft = %v, want 2026-05-12", st.Draft)
+	}
+
+	// Dynamic DisabledDate blocks 2026-05-12 mid-drag under reduced motion.
+	dom2 := NewReelDomain(now, reelRelative, Constraints{
+		DisabledDate: func(d time.Time) bool { return d.Day() == 12 },
+	}, true, false, 5)
+	st.Update(now, now, dom2, false, false, true, nil)
+
+	if !st.Cols[0].Dragging || !st.Cols[0].DragMoved {
+		t.Fatalf("dynamic constraint reclamp killed active drag: Dragging=%v DragMoved=%v", st.Cols[0].Dragging, st.Cols[0].DragMoved)
+	}
+	if DateNumber(st.Draft) != 20260513 {
+		t.Fatalf("reclamped draft = %v, want 2026-05-13", st.Draft)
+	}
+
+	// Dragging further must still advance preview.
+	slot2, apply2 := st.Cols[0].UpdateDrag(-84, 42)
+	if !apply2 {
+		t.Fatal("continued UpdateDrag failed")
+	}
+	st.PreviewSlot(0, cols[:n], slot2, dom2, nil)
+	if DateNumber(st.Draft) != 20260514 {
+		t.Fatalf("continued drag draft = %v, want 2026-05-14", st.Draft)
+	}
+
+	// Cancelling the drag must roll back to the pre-drag origin 2026-05-10.
+	if !st.AbortDrag(dom2) || DateNumber(st.Draft) != 20260510 {
+		t.Fatalf("AbortDrag after dynamic constraint = %v, want 2026-05-10", st.Draft)
+	}
+}
+
+func TestReelDragAcrossMissingHourAndSkippedDayKeepsLastValidDraft(t *testing.T) {
+	t.Run("dst-missing-hour", func(t *testing.T) {
+		ny := reelZone(t, "America/New_York")
+		start := time.Date(2026, time.March, 8, 10, 30, 0, 0, ny)
+		p := NewReelDomain(start, ReelTime, Constraints{}, true, false, 5)
+		cols, n := p.Columns()
+		var st ReelState
+		st.Update(start, start, p, false, false, false, nil)
+
+		st.BeginDrag(0, 0, p)
+		st.Cols[0].DragMoved = true
+		st.PreviewSlot(0, cols[:n], 3, p, nil)
+		if st.Draft.Hour() != 3 || st.Draft.Minute() != 30 {
+			t.Fatalf("preview at 03:30 = %v", st.Draft)
+		}
+
+		// Preview onto missing 02:30 must retain 03:30 instead of jumping back to 10:30.
+		st.PreviewSlot(0, cols[:n], 2, p, nil)
+		if st.Draft.Hour() != 3 || st.Draft.Minute() != 30 {
+			t.Fatalf("preview onto missing 02:30 jumped to %v, want 03:30", st.Draft)
+		}
+
+		// Releasing on missing 02:30 must snap to 03:30 (target 3), not 10:30 (target 10).
+		st.ReleaseDrag(0, cols[:n], 2, p)
+		if st.Draft.Hour() != 3 || st.Cols[0].Target != 3 {
+			t.Fatalf("release on missing 02:30 = draft %v target %g, want 03:30 / 3", st.Draft, st.Cols[0].Target)
+		}
+
+		// Dragging back onto the valid origin slot must still restore the origin draft.
+		st.BeginDrag(0, 0, p)
+		st.Cols[0].DragMoved = true
+		st.PreviewSlot(0, cols[:n], 5, p, nil)
+		st.PreviewSlot(0, cols[:n], 3, p, nil)
+		if st.Draft.Hour() != 3 {
+			t.Fatalf("returning to valid origin hour = %v, want 03:30", st.Draft)
+		}
+	})
+
+	t.Run("skipped-civil-day", func(t *testing.T) {
+		apia := reelZone(t, "Pacific/Apia")
+		start := time.Date(2011, time.December, 15, 12, 0, 0, 0, apia)
+		for _, tc := range []struct {
+			name   string
+			layout ReelLayout
+			colIdx int
+		}{
+			{"relative", reelRelative, 0},
+			{"calendar", ReelCalendar, 1},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				p := NewReelDomain(start, tc.layout, Constraints{}, true, false, 5)
+				cols, n := p.Columns()
+				var st ReelState
+				st.Update(start, start, p, false, false, false, nil)
+
+				dec29 := time.Date(2011, time.December, 29, 12, 0, 0, 0, apia)
+				slot29 := p.IndexFor(dec29, cols[tc.colIdx].Kind)
+				slot30 := slot29 + 1
+
+				st.BeginDrag(tc.colIdx, 0, p)
+				st.Cols[tc.colIdx].DragMoved = true
+				st.PreviewSlot(tc.colIdx, cols[:n], slot29, p, nil)
+				if DateNumber(st.Draft) != 20111229 {
+					t.Fatalf("preview Dec 29 = %v", st.Draft)
+				}
+				st.PreviewSlot(tc.colIdx, cols[:n], slot30, p, nil)
+				if DateNumber(st.Draft) != 20111229 {
+					t.Fatalf("preview skipped Dec 30 jumped to %v, want 2011-12-29", st.Draft)
+				}
+				st.ReleaseDrag(tc.colIdx, cols[:n], slot30, p)
+				if DateNumber(st.Draft) != 20111229 {
+					t.Fatalf("release on skipped Dec 30 jumped to %v, want 2011-12-29", st.Draft)
+				}
+			})
+		}
+	})
+}
+
+func TestReelStepAndCalendarDayEntryAcrossSkippedCivilDay(t *testing.T) {
+	apia := reelZone(t, "Pacific/Apia")
+	dec29 := time.Date(2011, time.December, 29, 12, 0, 0, 0, apia)
+	dec31 := time.Date(2011, time.December, 31, 12, 0, 0, 0, apia)
+
+	for _, tc := range []struct {
+		name   string
+		layout ReelLayout
+		colIdx int
+	}{
+		{"calendar", ReelCalendar, 1},
+		{"relative", reelRelative, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewReelDomain(dec29, tc.layout, Constraints{}, true, false, 5)
+			cols, n := p.Columns()
+			var st ReelState
+			st.Update(dec29, dec29, p, false, false, false, nil)
+
+			st.StepColumn(tc.colIdx, cols[:n], 1, p)
+			if DateNumber(st.Draft) != 20111231 {
+				t.Fatalf("StepColumn(+1) from Dec 29 = %v, want 2011-12-31", st.Draft)
+			}
+			st.StepColumn(tc.colIdx, cols[:n], -1, p)
+			if DateNumber(st.Draft) != 20111229 {
+				t.Fatalf("StepColumn(-1) from Dec 31 = %v, want 2011-12-29", st.Draft)
+			}
+			_ = dec31
+		})
+	}
+
+	calDom := NewReelDomain(dec29, ReelCalendar, Constraints{}, true, false, 5)
+	if text, dimmed := calDom.CalendarDayEntry(dec29, 29); text != "30" || !dimmed {
+		t.Fatalf("CalendarDayEntry(Dec 29 Apia, idx=29) = (%q, %v), want (\"30\", true)", text, dimmed)
+	}
+	relDom := NewReelDomain(dec29, reelRelative, Constraints{
+		Min: CivilDate(2011, time.December, 28, apia),
+		Max: CivilDate(2012, time.January, 2, apia),
+	}, true, false, 5)
+	if day, dimmed, ok := relDom.RelativeDaySlot(2); ok || !dimmed || !day.IsZero() {
+		t.Fatalf("RelativeDaySlot(Dec 30 Apia) = (%v, dimmed=%v, ok=%v), want (zero, true, false)", day, dimmed, ok)
+	}
+	if day, dimmed, ok := relDom.RelativeDaySlot(3); !ok || dimmed || DateNumber(day) != 20111231 {
+		t.Fatalf("RelativeDaySlot(Dec 31 Apia) = (%v, dimmed=%v, ok=%v), want (2011-12-31, false, true)", day, dimmed, ok)
+	}
+}
+
+func TestReelResolvePreservesMinuteStepAcrossFractionalDSTSpringForward(t *testing.T) {
+	t.Run("chatham-step-30", func(t *testing.T) {
+		chatham := reelZone(t, "Pacific/Chatham")
+		val := time.Date(2026, time.September, 26, 3, 0, 0, 0, chatham)
+		cons := Constraints{Min: time.Date(2026, time.September, 27, 0, 0, 0, 0, chatham)}
+		dom := NewReelDomain(val, ReelCalendar, cons, true, false, 30)
+		var st ReelState
+		st.Update(val, val, dom, false, false, true, nil)
+		if DateNumber(st.Draft) != 20260927 || st.Draft.Hour() != 4 || st.Draft.Minute() != 0 {
+			t.Fatalf("Chatham clamped draft = %v, want 2026-09-27 04:00 +1345", st.Draft)
+		}
+	})
+
+	t.Run("lord-howe-step-20", func(t *testing.T) {
+		lordHowe := reelZone(t, "Australia/Lord_Howe")
+		val := time.Date(2026, time.October, 3, 2, 20, 0, 0, lordHowe)
+		cons := Constraints{Min: time.Date(2026, time.October, 4, 0, 0, 0, 0, lordHowe)}
+		dom := NewReelDomain(val, ReelCalendar, cons, true, false, 20)
+		var st ReelState
+		st.Update(val, val, dom, false, false, true, nil)
+		if DateNumber(st.Draft) != 20261004 || st.Draft.Hour() != 2 || st.Draft.Minute() != 40 {
+			t.Fatalf("Lord Howe clamped draft = %v, want 2026-10-04 02:40 +1100", st.Draft)
+		}
+	})
+}
+
+func TestReelResetRespectsReducedMotionFlag(t *testing.T) {
+	now := time.Date(2026, time.May, 10, 14, 0, 0, 0, time.UTC)
+	dom := NewReelDomain(now, ReelTime, Constraints{}, true, false, 5)
+	cols, n := dom.Columns()
+	var st ReelState
+	st.Update(now, now, dom, false, false, false, nil)
+	for i := range n {
+		st.Cols[i].ForceJump = false
+	}
+	st.StepColumn(0, cols[:n], 2, dom)
+	if st.Draft.Hour() != 16 {
+		t.Fatalf("stepped draft = %v, want 16:00", st.Draft)
+	}
+
+	st.Reset(now, now, dom, false)
+	if st.Draft.Hour() != 14 {
+		t.Fatalf("Reset draft = %v, want 14:00", st.Draft)
+	}
+	if st.Cols[0].ForceJump {
+		t.Fatal("Reset(reduced=false) set ForceJump=true, suppressing spring animation")
+	}
+
+	st.StepColumn(0, cols[:n], 2, dom)
+	st.Reset(now, now, dom, true)
+	if !st.Cols[0].ForceJump || st.Cols[0].Shown != st.Cols[0].Target {
+		t.Fatalf("Reset(reduced=true) did not snap column: ForceJump=%v Shown=%g Target=%g",
+			st.Cols[0].ForceJump, st.Cols[0].Shown, st.Cols[0].Target)
+	}
+}
+
+func TestMatchTypeaheadRelativeDaySkipsMissingCivilDay(t *testing.T) {
+	apia := reelZone(t, "Pacific/Apia")
+	minDay := CivilDate(2011, time.December, 1, apia)
+	maxDay := CivilDate(2012, time.January, 31, apia)
+	dec29 := time.Date(2011, time.December, 29, 12, 0, 0, 0, apia)
+	dom := NewReelDomain(dec29, reelRelative, Constraints{Min: minDay, Max: maxDay}, true, false, 5)
+	cols, _ := dom.Columns()
+
+	labels := ReelTypeaheadLabels{
+		RelativeDayWord: func(day, today time.Time) string {
+			if SameDate(day, today) {
+				return "Today"
+			}
+			if DateDays(today, day)-1 == 1 {
+				return "Tomorrow"
+			}
+			return ""
+		},
+		RelativeDayFormat: func(day time.Time) string {
+			return day.Format("Mon, Jan 2")
+		},
+	}
+
+	// From Thursday 2011-12-29, typing "thu" must skip missing slot 29 (2011-12-30)
+	// and land on slot 35 (Thursday 2012-01-05).
+	idx, ok := MatchTypeahead(cols[0], "thu", dec29, dom, labels)
+	if !ok {
+		t.Fatal("MatchTypeahead(\"thu\") failed to match next Thursday")
+	}
+	got, exists := civilDateExact(dom.MinDay.Year(), dom.MinDay.Month(), dom.MinDay.Day()+idx, apia)
+	if !exists || DateNumber(got) != 20120105 {
+		t.Fatalf("MatchTypeahead(\"thu\") = slot %d (%v, exists=%v), want slot for 2012-01-05", idx, got, exists)
 	}
 }

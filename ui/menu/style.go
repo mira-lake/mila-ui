@@ -65,9 +65,9 @@ func toCoreNavKey(k ui.Key) menucore.NavKey {
 		return menucore.KeyLeft
 	case ui.KeyRight:
 		return menucore.KeyRight
-	case ui.KeyHome:
+	case ui.KeyHome, ui.KeyPageUp:
 		return menucore.KeyHome
-	case ui.KeyEnd:
+	case ui.KeyEnd, ui.KeyPageDown:
 		return menucore.KeyEnd
 	case ui.KeyEnter:
 		return menucore.KeyEnter

@@ -30,8 +30,9 @@ Compact trend curve, optional area wash, and micro-bar strip (`chart.Sparkline`)
 
 - Point `ID` strings in `SparklineSnapshot.Points` must be nonempty and unique; `Inf` or magnitudes above `math.MaxFloat64/8` cause `Replace` to fail while preserving prior points and `InspectedID()`.
 - `math.NaN()` marks a missing observation (breaks line segments and leaves bar slots empty), whereas `0` is a real observation (renders a 1-DIP baseline hairline in `SparklineBar`).
-- `SparklineLine` fits observed `min..max` by default (set `IncludeZero: true` or pass `Range` returning `*chart.LineChartRange` for explicit bounds); `SparklineBar` always includes `0` in its domain.
-- Hovering or keyboard-scrubbing updates the fixed header or inline readout (`OnInspect`) instead of floating over neighboring rows; `Enter`/`Space` or click while inspecting fires `OnActivate(pointID)`.
+- `SparklineLine` fits observed `min..max` by default (set `IncludeZero: true` or pass `Range` returning `*chart.LineChartRange` for explicit bounds); `SparklineBar` includes `0` in its automatic domain. Explicit ranges clip lines and fills at the plot edges and hide each out-of-range stroke between gaps.
+- Hover and arrow keys update the fixed header or inline readout (`OnInspect`). A click or `Enter`/`Space` while inspecting fires `OnActivate(pointID)` once per press. Without inspection, the host can handle `Enter`.
+- A successful host `SparklineState.Inspect` supersedes pending static cleanup and survives touch release or cancellation until another scrub. During updates the cursor glides from its last painted position. Lone observations fade uniformly across missing values even during inspection.
 - Set `ReadoutWidth` when stacking `Inline: true` sparklines with varying units so right-aligned tabular figures stay aligned without jitter.
 
 ## Related & Next Hop

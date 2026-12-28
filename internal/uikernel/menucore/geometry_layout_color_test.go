@@ -394,7 +394,7 @@ func TestLayoutTrailingAndAccessibleSummary(t *testing.T) {
 	gHeader := func(gl GroupList, gi int) float32 { return gl.(wGroupList)[gi].hw }
 	gZeroHeader := func(GroupList, int) float32 { return 0 }
 	eInfo := func(gl GroupList, gi, ii int) (string, bool) { return gl.(wGroupList)[gi].items[ii].label, false }
-	rWidth := func(gl GroupList, gi, ii int, _ bool) float32 { return gl.(wGroupList)[gi].items[ii].w }
+	rWidth := func(gl GroupList, gi, ii int, _ bool) (float32, float32) { return gl.(wGroupList)[gi].items[ii].w, 0 }
 
 	gotW := ControlSubmenuWidth(
 		wGroups, true, false, 400, gHeader, eInfo, rWidth,
@@ -809,12 +809,12 @@ func TestSearchPanelWidth(t *testing.T) {
 		label := g.EntryID(i, j)
 		return label, label == "icon"
 	}
-	width := func(g GroupList, i, j int, leading bool) float32 {
+	width := func(g GroupList, i, j int, leading bool) (float32, float32) {
 		w := g.(wGroupList)[i].items[j].w
 		if leading {
 			w += iconDefaultSize + ItemGap
 		}
-		return w
+		return w, 0
 	}
 	root := wGroupList{{items: []wTestEntry{{children: tree[1:]}}}}
 	for _, groups := range []wGroupList{root, tree[:1]} {

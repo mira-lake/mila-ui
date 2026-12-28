@@ -73,7 +73,7 @@ func BeginKeyboardMove(
 		return false
 	}
 	n := items.Len()
-	if keyFrom < 0 || keyFrom >= n {
+	if keyFrom < 0 || keyFrom >= n || items.ItemMeta(keyFrom).Disabled {
 		return false
 	}
 	to := ResolveKeyboardTarget(keyFrom, n, dir, allowMove)
@@ -164,6 +164,11 @@ func ReconcileCommit(
 
 	// PhaseDelivered: reconcile host adoption vs host decline.
 	d.Commit = nil
+	d.ClearSettles()
+	if reduced {
+		d.DropGlowID = ""
+		d.DropGlowUntil = time.Time{}
+	}
 	if identity != nil {
 		identity.ClearIdleGeometry()
 	}
@@ -188,7 +193,6 @@ func ReconcileCommit(
 	if movedTo == p.Move.From {
 		res.Outcome = ReconcileDeclined
 		if !p.Keyboard && !reduced && len(p.Slots) == items.Len() {
-			clear(d.Settles)
 			d.SettleDeclined = true
 			if offset := p.VisualY - p.Slots[movedTo].Y; kernelbase.IsFinite32(offset) && kernelbase.Abs32(offset) > .5 {
 				d.SetSettle(id, SettlePose{Residual: offset, Primary: true, Declined: true})
@@ -198,8 +202,6 @@ func ReconcileCommit(
 	}
 
 	res.Outcome = ReconcileAccepted
-	clear(d.Settles)
-	d.SettleDeclined = false
 	if !reduced {
 		d.DropGlowID = id
 		d.DropGlowUntil = now.Add(dropGlowHold)
@@ -225,7 +227,9 @@ func (d *DragState) TryDeliverCommit(
 		return false
 	}
 	if !available || !valid || (canMove != nil && !canMove(p.Move)) {
-		d.Commit = nil
+		if d.Commit == p {
+			d.Commit = nil
+		}
 		return true
 	}
 	// Host policy in canMove may have called Cancel().

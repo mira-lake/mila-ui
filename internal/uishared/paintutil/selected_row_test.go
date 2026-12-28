@@ -73,3 +73,37 @@ func BenchmarkSelectedRow(b *testing.B) {
 		_ = selectedRow.Style(tok)
 	}
 }
+
+func TestSelectedRowCopiedTokens(t *testing.T) {
+	var row SelectedRow
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	before := row.Style(tok)
+	focused := *tok
+	focused.Focus.Ring = s.Transparent
+	after := row.Style(&focused)
+	if before == after {
+		t.Error("stale focus ring")
+	}
+	disabled := focused
+	disabled.Disabled.Text = s.Transparent
+	if row.Style(&disabled) == after {
+		t.Error("stale disabled ink")
+	}
+}
+
+func TestTransparentSelectionMark(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(40), s.Background(tok.Surface.Canvas)).Draw(func(p *ui.Painter, r ui.Rect) {
+			PaintSelectionMark(p, r, tok, false, SelectionMark{})
+			PaintSelectionMark(p, r, tok, true, SelectionMark{Color: s.Transparent})
+		})
+	}, 60, 60)
+	defer tt.Close()
+	img := tt.Image()
+	bg := img.RGBAAt(20, 20)
+	if img.RGBAAt(1, 20) == bg || img.RGBAAt(38, 20) != bg {
+		t.Error("default and transparent marks must differ")
+	}
+}
