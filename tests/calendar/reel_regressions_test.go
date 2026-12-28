@@ -829,3 +829,76 @@ func TestDateReelDynamicAccentSwitchToTransparentLightDarkRepaintsFocusedDrum(t 
 		t.Fatal("switching Accent from s.RGB(0,0,0) to s.LightDark(s.Transparent, white) did not repaint focused drum to Selection.Mark")
 	}
 }
+
+func TestDateReelNativeSubtreeDynamicSymbolicAccentRepaintsFocusedDrum(t *testing.T) {
+	initial := time.Date(2026, time.May, 10, 14, 0, 0, 0, time.UTC)
+
+	native := *ui.LightTheme()
+	native.Border = s.RGB(0, 65, 0)
+	native.Text = s.RGB(0, 65, 0)
+	native.BorderStrong = s.Color{}
+
+	tok := theme.TokensPtrFor(&native)
+	tokSeed := tok.Native.Resolve(s.Palette.BorderStrong)
+	nativeSeed := native.Resolve(s.Palette.BorderStrong)
+	if tok.ToneFromSeed(tokSeed).Text == tok.ToneFromSeed(nativeSeed).Text {
+		t.Fatalf("expected distinct focus ink for tok.Native seed (%v) vs native seed (%v)", tokSeed, nativeSeed)
+	}
+
+	// Reference: mounted directly with symbolic s.Palette.BorderStrong under native ui.Themed subtree.
+	refVal := ui.NewSignal(initial)
+	var refState calendar.DateReelState
+	refTT := testkit.New(t, func() {
+		ui.Themed(&native).Children(func() {
+			ui.Box().Style(s.Padding(16)).Children(func() {
+				calendar.DateReel(&refState, refVal, calendar.DateReelOptions{
+					Label:  prop.Str("Time"),
+					Layout: calendar.DateReelTime,
+					Clock:  calendar.DateReelClock24,
+					Today:  func() time.Time { return initial },
+					Accent: func() s.Color { return s.Palette.BorderStrong },
+				})
+			})
+		})
+	}, testkit.WithSize(460, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithHighContrast(false), testkit.WithReduceMotion(true))
+	refTT.SetLocale("en")
+	refTT.Frame()
+	refTT.Key(0, ui.KeyTab)
+	refTT.Frame()
+	refHour := captureRectPixels(t, refTT, refTT.MustAccessByRole(ui.RoleStepper, "Hour").Bounds)
+
+	// Dynamic instance: starts with concrete tok.Native.Resolve(s.Palette.BorderStrong),
+	// then switches only Accent to symbolic s.Palette.BorderStrong.
+	accentSig := ui.NewSignal(tokSeed)
+	dynVal := ui.NewSignal(initial)
+	var dynState calendar.DateReelState
+	dynTT := testkit.New(t, func() {
+		ui.Themed(&native).Children(func() {
+			ui.Box().Style(s.Padding(16)).Children(func() {
+				calendar.DateReel(&dynState, dynVal, calendar.DateReelOptions{
+					Label:  prop.Str("Time"),
+					Layout: calendar.DateReelTime,
+					Clock:  calendar.DateReelClock24,
+					Today:  func() time.Time { return initial },
+					Accent: accentSig.Get,
+				})
+			})
+		})
+	}, testkit.WithSize(460, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithHighContrast(false), testkit.WithReduceMotion(true))
+	dynTT.SetLocale("en")
+	dynTT.Frame()
+	dynTT.Key(0, ui.KeyTab)
+	dynTT.Frame()
+	hourBounds := dynTT.MustAccessByRole(ui.RoleStepper, "Hour").Bounds
+	beforeHour := captureRectPixels(t, dynTT, hourBounds)
+	if bytes.Equal(beforeHour, refHour) {
+		t.Fatal("initial concrete tok.Native BorderStrong Accent should differ from native subtree symbolic BorderStrong")
+	}
+
+	accentSig.Set(s.Palette.BorderStrong)
+	dynTT.Frame()
+	afterHour := captureRectPixels(t, dynTT, hourBounds)
+	if !bytes.Equal(refHour, afterHour) {
+		t.Fatal("switching Accent from concrete tok.Native BorderStrong to symbolic s.Palette.BorderStrong in native ui.Themed subtree did not repaint focused drum")
+	}
+}

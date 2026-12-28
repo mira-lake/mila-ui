@@ -369,24 +369,22 @@ func (ctrl *reelCardCtrl) watchDrumRepaint(drum ui.Element, metaMemo ui.Reader[r
 	})
 
 	staticReady := false
-	readers.WatchUint64(func() uint64 {
+	var prevStatic, nextStatic struct {
+		stamp  uint64
+		accent s.Color
+	}
+	readers.Watch(func() bool {
 		sn := ctrl.snapMemo.Get()
 		m := metaMemo.Get()
-		tok := ctrl.tokens.Get()
 		h := stampInit()
-		h = stampUint64(h, paintutil.TokenStamp(tok))
+		h = stampUint64(h, paintutil.TokenStamp(ctrl.tokens.Get()))
 		if c := ctrl.ctx.Value(); c != nil {
 			h = stampString(h, c.Locale())
 		}
+		var accent s.Color
 		if sn != nil {
 			h = stampBool(h, sn.rtl)
-			var native *ui.Theme
-			if tok != nil {
-				native = tok.Native
-			}
-			accent, hasAccent := resolveReelAccent(native, sn.accent)
-			h = stampBool(h, hasAccent)
-			h = stampUint64(h, uint64(accent.R)|uint64(accent.G)<<8|uint64(accent.B)<<16|uint64(accent.A)<<24)
+			accent = sn.accent
 			h = stampUint64(h, uint64(sn.draft.Unix()))
 		}
 		h = stampBool(h, drum.FocusVisible())
@@ -399,8 +397,11 @@ func (ctrl *reelCardCtrl) watchDrumRepaint(drum ui.Element, metaMemo ui.Reader[r
 		h = stampUint64(h, uint64(canonicalFloat32Bits(m.width)))
 		h = stampUint64(h, uint64(canonicalFloat32Bits(m.height)))
 		h = stampUint64(h, uint64(canonicalFloat32Bits(m.radius)))
-		return h
-	}, func(_, _ uint64) {
+		nextStatic.stamp = h
+		nextStatic.accent = accent
+		return staticReady && nextStatic == prevStatic
+	}, func() {
+		prevStatic = nextStatic
 		if !staticReady {
 			staticReady = true
 			return
