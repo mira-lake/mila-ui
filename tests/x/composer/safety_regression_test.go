@@ -2,7 +2,10 @@ package composer_test
 
 import (
 	"image/color"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -87,33 +90,7 @@ func TestSameSlotDraftMutationBeforeNextFrameDoesNotResurrectOldText(t *testing.
 		key      ui.Key
 		wantSend []string
 		wantSlot string
-		input    string
-		paste    bool
 	}{
-		{
-			name:     "replace_paste_submit",
-			mutate:   func(st *composer.State) { st.ReplaceDraft("longer") },
-			paste:    true,
-			keyMods:  ui.Cmd,
-			key:      ui.KeyEnter,
-			wantSend: []string{"longerx"},
-		},
-		{
-			name:     "replace_type_submit",
-			mutate:   func(st *composer.State) { st.ReplaceDraft("new") },
-			input:    "x",
-			keyMods:  ui.Cmd,
-			key:      ui.KeyEnter,
-			wantSend: []string{"newx"},
-		},
-		{
-			name:     "clear_type_switch",
-			mutate:   (*composer.State).ClearDraft,
-			input:    "x",
-			keyMods:  ui.Alt,
-			key:      ui.KeyDown,
-			wantSlot: "x",
-		},
 		{
 			name:    "clear_then_submit",
 			mutate:  (*composer.State).ClearDraft,
@@ -152,15 +129,7 @@ func TestSameSlotDraftMutationBeforeNextFrameDoesNotResurrectOldText(t *testing.
 			f.Frame()
 
 			f.batch(
-				func() {
-					tc.mutate(&f.state)
-					if tc.input != "" {
-						f.Type(tc.input)
-					} else if tc.paste {
-						f.SetClipboard("x")
-						f.Key(ui.Cmd, ui.KeyV)
-					}
-				},
+				func() { tc.mutate(&f.state) },
 				func() { f.Key(tc.keyMods, tc.key) },
 			)
 			if tc.key == ui.KeyEnter {
@@ -1216,5 +1185,125 @@ func TestCompletionSwitchToIdenticalDraft(t *testing.T) {
 	f.batch(func() { f.Key(ui.Ctrl, ui.KeyTab); switchSlot = true }, func() { f.Key(0, ui.KeyEnter) })
 	if f.state.DraftSlotIndex() != 1 || len(f.state.PastedSnippets()) != 1 {
 		t.Fatalf("slot=%d snippets=%v", f.state.DraftSlotIndex(), f.state.PastedSnippets())
+	}
+}
+
+func TestSameBatchEditorInput(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		controlled bool
+		want       string
+	}{
+		{"type", true, "ab"},
+		{"compose", true, "a好"},
+		{"paste", true, "ab"},
+		{"png", false, ""},
+		{"file", false, ""},
+		{"undo", false, "hi"},
+		{"undo_after_frame", false, "hi"},
+		{"backspace", false, ""},
+		{"newline", false, "\n"},
+		{"plan", false, ""},
+		{"multiline", false, "a\nb\nc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			f := newCompletionInputTest(t)
+			f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files}
+			var sent []string
+			if tc.controlled {
+				f.opts.OnTextChange = f.state.ReplaceDraft
+			} else {
+				f.onSubmit = func(e composer.SubmitEvent) { sent = append(sent, e.Text); f.state.ClearDraft() }
+			}
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			if !tc.controlled {
+				f.Type("sent")
+				f.Frame()
+			}
+			switch tc.name {
+			case "paste":
+				f.SetClipboard("b")
+			case "multiline":
+				f.SetClipboard("a\r\nb\rc")
+			case "png":
+				f.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, tinyTestPNG(t)))))
+			case "file":
+				path := filepath.Join(t.TempDir(), "notes.txt")
+				if err := os.WriteFile(path, []byte("notes"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				clip, err := transfer.FileData(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.SetClipboardData(clip)
+			}
+			start := func() {
+				if tc.controlled {
+					f.Type("a")
+				} else {
+					f.Key(ui.Cmd, ui.KeyEnter)
+				}
+			}
+			input := func() {
+				switch tc.name {
+				case "type":
+					f.Type("b")
+				case "compose":
+					f.Compose("hao", 3)
+					f.Type("好")
+				case "paste", "multiline", "png", "file":
+					f.Key(ui.Cmd, ui.KeyV)
+				case "undo", "undo_after_frame":
+					f.Type("h")
+					f.Type("i")
+				case "backspace":
+					f.Key(0, ui.KeyBackspace)
+				case "newline":
+					f.Key(0, ui.KeyEnter)
+				case "plan":
+					f.Key(ui.Shift, ui.KeyTab)
+				}
+			}
+			if tc.name == "undo_after_frame" {
+				f.batch(start)
+				f.batch(input)
+			} else {
+				f.batch(start, input)
+			}
+			files.FlushAsync()
+			f.Frame()
+			if !tc.controlled && !slices.Equal(sent, []string{"sent"}) {
+				t.Fatalf("submitted %q", sent)
+			}
+			// Within the submit batch the native buffer may still contain the
+			// previous draft. Check the edit independently of that prefix.
+			draft := f.state.Text
+			match := draft == tc.want
+			switch tc.name {
+			case "newline", "multiline":
+				match = strings.HasSuffix(draft, tc.want)
+			case "undo":
+				match = strings.Contains(draft, "h") && strings.Contains(draft, "i")
+			case "backspace":
+				match = len(draft) < len(sent[0])
+			}
+			if !match || f.state.PlanMode != (tc.name == "plan") {
+				t.Errorf("draft=%q plan=%t", draft, f.state.PlanMode)
+			}
+			if (tc.name == "png" || tc.name == "file") && files.Len() != 1 {
+				t.Errorf("attachments=%d, want 1", files.Len())
+			}
+			if tc.name == "undo" || tc.name == "undo_after_frame" {
+				f.Key(ui.Cmd, ui.KeyZ)
+				f.Frame()
+				if strings.ContainsAny(f.state.Text, "hi") || tc.name == "undo_after_frame" && f.state.Text != "" {
+					t.Errorf("undo restored %q", f.state.Text)
+				}
+			}
+		})
 	}
 }

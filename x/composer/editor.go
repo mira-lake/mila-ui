@@ -73,6 +73,19 @@ func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.Tr
 	s.ed.refArchive = append(s.ed.refArchive, entry)
 }
 
+// Keep reference history aligned with native redo when an edit replaces the buffer.
+func (s *State) clearRedoRefArchive() {
+	archive := s.ed.refArchive
+	kept := archive[:0]
+	for _, entry := range archive {
+		if !entry.redo {
+			kept = append(kept, entry)
+		}
+	}
+	clear(archive[len(kept):])
+	s.ed.refArchive = kept
+}
+
 func (s *State) archivedAttachmentAnchorRestorable(ref composercore.TrackedRef) bool {
 	if _, ok := s.att.attachmentAnchors[ref.ID]; ok {
 		return true
@@ -224,15 +237,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	beforeRefs := state.ed.refs
 	prevDisplay := state.ed.pillProj.Display
 	if !before.history {
-		archive := state.ed.refArchive
-		kept := archive[:0]
-		for _, entry := range archive {
-			if !entry.redo {
-				kept = append(kept, entry)
-			}
-		}
-		clear(archive[len(kept):])
-		state.ed.refArchive = kept
+		state.clearRedoRefArchive()
 	}
 	if before.history && state.restoreArchivedDisplaySnapshot(rawDisplay, before.redo) {
 		if len(beforeRefs) > 0 && (prevText != state.Text || prevDisplay != rawDisplay) {
@@ -379,6 +384,9 @@ func commitCanonicalKeyText(k ui.TextKey, state *State, o resolvedOptions) {
 		return
 	}
 	syncDisplayProjection(state, o)
+	if state.ed.editorText != k.Text() {
+		state.clearRedoRefArchive()
+	}
 	state.ed.keyTextPending = true
 	k.SetText(state.ed.editorText)
 }
@@ -439,9 +447,11 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 		end, _ := editor.TextSelection()
 		editor.ReplaceText(end, end, "")
 	}
+	if b.nativeText != state.ed.editorText {
+		state.clearRedoRefArchive()
+	}
 	b.nativeText = state.ed.editorText
 	b.display.Set(b.nativeText)
-	b.publishedDraftRev = state.ed.draftRevision
 	if state.ed.pendingFocusEditor {
 		state.ed.pendingFocusEditor = false
 		if !o.disabled {
@@ -529,7 +539,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	b.editor = editor
 	b.display = display
 	b.nativeText = display.Peek()
-	b.publishedDraftRev = state.ed.draftRevision
 	applyLines := func(minL, maxL int) {
 		if editor.Valid() && b.editor == editor {
 			editor.Lines(minL, maxL)
@@ -566,10 +575,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	}))
 	lines := editor.TrackLines()
 	editor.TextRanges(func() []ui.TextRange { return state.cachedHighlightRanges(view().palette) })
-	published := func() bool {
-		return slot == state.editorSlotKey() && b.publishedDraftRev == state.ed.draftRevision && state.Text == state.ed.lastText
-	}
-	live := func() bool { return editor.Valid() && b.enabled() && published() }
+	live := func() bool { return editor.Valid() && b.enabled() && slot == state.editorSlotKey() }
 	ui.OnCleanup(func() {
 		editor.OnTextKey(nil)
 		if b.editor == editor {
@@ -582,34 +588,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			b.syncSelection = nil
 		}
 	})
-	pasteFiles := func(o resolvedOptions, start, end int) bool {
-		if !o.attEnabled || o.disabled || o.readOnly {
-			return false
-		}
-		files := resolveAttachmentFiles(state, o.Attachments, o.attEnabled)
-		return b.pasteAttachments(svc, files, start, end)
-	}
-	// A same-slot replacement has a canonical selection but no published
-	// native buffer yet. Apply only the incoming text at that selection.
-	insertPending := func(text string, paste bool) {
-		if !b.enabled() || slot != state.editorSlotKey() || !state.ed.hasPendingSel || state.Text != state.ed.lastText {
-			return
-		}
-		o := b.peekOptions()
-		lo, hi := state.TextSelection()
-		if o.readOnly || o.disabled || text == "" {
-			return
-		}
-		if paste && handleEditorPaste(text, state, o, lo, hi, pasteFiles) {
-			return
-		}
-		state.invalidateDisplaySync()
-		state.ed.editorText = state.Text[:runeByteOffset(state.Text, lo)] + text + state.Text[runeByteOffset(state.Text, hi):]
-		caret := lo + utf8.RuneCountInString(text)
-		state.setPendingCaret(caret)
-		syncCanonicalEdit(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o, editorSelection{start: lo, end: hi, known: true}, caret, caret)
-		state.Refresh()
-	}
 	// MyGo runs OnChange synchronously after moving the caret. Capture the
 	// selection first so a replacement cannot look like a shorter insertion.
 	var before editorSelection
@@ -624,10 +602,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		before = editorSelection{}
 		switch ev.Kind {
 		case ui.InputText:
-			if !published() {
-				insertPending(ev.Text, false)
-				return
-			}
 			before.start, before.end = editor.TextSelection()
 			before.known = true
 			pending = folderEdit{}
@@ -706,6 +680,13 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 		state.Refresh()
 	})
+	pasteFiles := func(o resolvedOptions, start, end int) bool {
+		if !o.attEnabled || o.disabled || o.readOnly {
+			return false
+		}
+		files := resolveAttachmentFiles(state, o.Attachments, o.attEnabled)
+		return b.pasteAttachments(svc, files, start, end)
+	}
 	submitText := func(text string, mode *SendMode) bool { return b.submit(text, mode) }
 	editor.OnTextKey(func(k ui.TextKey) bool {
 		if !b.enabled() {
@@ -714,7 +695,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if source.Preedit().Composing(k) || editor.Composing() {
 			return k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift)
 		}
-		if (k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !state.ed.interceptAction && published() && !readers.PeekBool(b.o.ReadOnly) && liveCanonicalKeyText(k, state) == state.Text {
+		if (k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !state.ed.interceptAction && slot == state.editorSlotKey() && !readers.PeekBool(b.o.ReadOnly) && liveCanonicalKeyText(k, state) == state.Text {
 			if session := b.frame.Peek().session; session.caretAtTrigger(state) && session.moveRow(k, state) {
 				return true
 			}
@@ -736,10 +717,8 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			}
 		}
 		now := svc.Now()
-		if !published() {
-			if isPasteKey(k) {
-				return false
-			}
+		if slot != state.editorSlotKey() {
+			commitCanonicalKeyText(k, state, o)
 			if !handleSubmitKey(k, state, o, submitText) {
 				handleDraftBoxKey(k, now, state, o)
 			}
@@ -782,10 +761,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		return handled
 	})
 	editor.OnPaste(func(text string) bool {
-		if !published() {
-			insertPending(text, true)
-			return true
-		}
 		if !live() {
 			return true
 		}

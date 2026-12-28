@@ -157,22 +157,21 @@ type composerFrame struct {
 }
 
 type composerBinding struct {
-	ctx               *ui.Context
-	state             *State
-	gate              *composerface.HostGate
-	narrow            *ui.Memo[bool]
-	current           func() bool
-	o                 Options
-	frame             *ui.Signal[*composerFrame]
-	editor            *ui.TextAreaElement
-	display           *ui.Signal[string]
-	nativeText        string
-	publishedDraftRev uint64
-	syncSelection     func()
-	hovered           *ui.Signal[bool]
-	sendRevision      *ui.Signal[uint64]
-	stopGuard         pointerStopGuard
-	holdAnchors       bool
+	ctx           *ui.Context
+	state         *State
+	gate          *composerface.HostGate
+	narrow        *ui.Memo[bool]
+	current       func() bool
+	o             Options
+	frame         *ui.Signal[*composerFrame]
+	editor        *ui.TextAreaElement
+	display       *ui.Signal[string]
+	nativeText    string
+	syncSelection func()
+	hovered       *ui.Signal[bool]
+	sendRevision  *ui.Signal[uint64]
+	stopGuard     pointerStopGuard
+	holdAnchors   bool
 }
 
 func (b *composerBinding) liveLineBounds() (int, int) {
