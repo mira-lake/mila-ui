@@ -419,6 +419,9 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 			ctrl.clearLandingWell()
 			ctrl.launchSettleAnimations()
 		} else {
+			if res.VisualActive {
+				ctrl.stopSettleLoop()
+			}
 			ctrl.applyRowPoses(res.VisualActive, res.ActiveIdx, res.TargetIdx, res.ActiveSlots, gap)
 		}
 	} else {

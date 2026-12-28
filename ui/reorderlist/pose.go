@@ -193,7 +193,7 @@ func (ctrl *listController) launchSettleAnimationsDeferred(deferJump bool) {
 		}
 	}
 	if len(st.drag.Settles) == 0 {
-		st.drag.SettleDeclined = false
+		st.drag.ClearSettles()
 	}
 
 	if len(pending) == 0 && !needOrdHold {

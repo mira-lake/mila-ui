@@ -133,16 +133,22 @@ func ItemIndexByID(items ItemList, id string) int {
 // precomputed eligibility slice, and optional canStart policy predicate.
 // eligible is never mutated unless it aliases dst at index 0 for in-place
 // filtering (shifted overlap is unsupported). When both eligible and canStart
-// are nil, it returns nil and true so callers skip per-row lookups.
+// are nil, it returns nil and reports whether at least one item is enabled so
+// callers skip per-row slice allocations.
 func PrepareMovable(dst []bool, items ItemList, eligible []bool, canStart func(int) bool) (movable []bool, anyMovable bool) {
-	if eligible == nil && canStart == nil {
-		return nil, true
-	}
 	if items == nil {
 		return nil, false
 	}
 	n := items.Len()
 	if n == 0 {
+		return nil, false
+	}
+	if eligible == nil && canStart == nil {
+		for i := range n {
+			if !items.ItemMeta(i).Disabled {
+				return nil, true
+			}
+		}
 		return nil, false
 	}
 	if cap(dst) < n {

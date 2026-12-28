@@ -1495,3 +1495,161 @@ func TestAutoScrollStopsWhenMaxYZeroUnderClippedAncestor(t *testing.T) {
 		}
 	})
 }
+
+func TestKeyboardMoveSettleInterruptedByDragCancelDoesNotReplaySibling(t *testing.T) {
+	var state reorderlist.State
+	entries := ui.NewSignalFunc([]reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+		{ID: "c", Title: "Gamma"},
+	}, nil)
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, entries, reorderlist.Options{
+			Compact: true,
+			OnReorder: func(m reorderlist.Move) {
+				entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
+			},
+		})
+	}, testkit.WithSize(360, 260))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	beforeA, ok := tt.Find("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha")
+	}
+	beforeB, ok := tt.Find("Beta")
+	if !ok {
+		t.Fatal("missing Beta")
+	}
+
+	// Move 1: keyboard move Alpha 0 -> 1 so Beta settles 1 -> 0 with FromOrd hold.
+	state.FocusHandle("a")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if entries.Peek()[0].ID != "b" || entries.Peek()[1].ID != "a" {
+		t.Fatalf("move 1 not adopted: %+v", entries.Peek())
+	}
+
+	// Before move 1's settle loop finishes, press Alpha's grip and lift past threshold.
+	gxA, gyA, _ := gripCenter(t, tt, "Alpha", 2, 3)
+	tt.Press(ui.Point{X: gxA, Y: gyA}, 0)
+	tt.MoveTo(ui.Point{X: gxA, Y: gyA + 28})
+	if !state.Dragging() {
+		t.Fatal("Alpha drag did not lift")
+	}
+	// Let Beta finish settling into its new top slot while Alpha stays lifted.
+	tt.Advance(400 * time.Millisecond)
+	duringDragB, ok := tt.Find("Beta")
+	if !ok {
+		t.Fatal("missing Beta during drag")
+	}
+	if duringDragB.Y > beforeA.Y+2 {
+		t.Fatalf("Beta did not reach top slot during drag: beforeA=%.1f duringDragB=%.1f", beforeA.Y, duringDragB.Y)
+	}
+
+	// Cancel Alpha's drag with Escape: Beta must remain resting at the top slot
+	// without teleporting back down to beforeB.Y to replay move 1's FLIP animation.
+	tt.Key(0, ui.KeyEscape)
+	tt.Release(ui.Point{X: gxA, Y: gyA + 28})
+	afterB, ok := tt.Find("Beta")
+	if !ok {
+		t.Fatal("missing Beta after cancel")
+	}
+	if afterB.Y > beforeA.Y+2 {
+		t.Fatalf("Beta replayed stale move-1 FLIP residual after Alpha drag cancel: beforeA=%.1f beforeB=%.1f afterB=%.1f",
+			beforeA.Y, beforeB.Y, afterB.Y)
+	}
+}
+
+func TestDeclinedKeyboardMoveDoesNotReplayPreviousSettle(t *testing.T) {
+	var state reorderlist.State
+	entries := ui.NewSignalFunc([]reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+		{ID: "c", Title: "Gamma"},
+	}, nil)
+	adopt := true
+	moves := 0
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, entries, reorderlist.Options{
+			Compact: true,
+			OnReorder: func(m reorderlist.Move) {
+				moves++
+				if adopt {
+					entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
+				}
+			},
+		})
+	}, testkit.WithSize(360, 260))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	beforeA, ok := tt.Find("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha")
+	}
+	beforeB, ok := tt.Find("Beta")
+	if !ok {
+		t.Fatal("missing Beta")
+	}
+
+	// Move 1: adopted (Alpha 0 -> 1, Beta 1 -> 0).
+	state.FocusHandle("a")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	if moves != 1 || entries.Peek()[1].ID != "a" {
+		t.Fatalf("move 1 failed: moves=%d entries=%+v", moves, entries.Peek())
+	}
+
+	// Move 2: declined immediately while move 1's FromOrd settle entries are still pending.
+	adopt = false
+	tt.Key(0, ui.KeyDown)
+	if moves != 2 {
+		t.Fatalf("move 2 not delivered: moves=%d", moves)
+	}
+
+	// Declining move 2 must clear move 1's FromOrd hold rather than replaying
+	// move 1's FLIP jump and holding Beta at stale ordinal "02" / Alpha at "01".
+	afterMove2A, ok := tt.Find("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha after declined move 2")
+	}
+	afterMove2B, ok := tt.Find("Beta")
+	if !ok {
+		t.Fatal("missing Beta after declined move 2")
+	}
+	ord01, ok := tt.AccessNamed("01")
+	if !ok {
+		t.Fatal("missing ordinal 01 after declined move 2")
+	}
+	ord02, ok := tt.AccessNamed("02")
+	if !ok {
+		t.Fatal("missing ordinal 02 after declined move 2")
+	}
+	abs32 := func(v float32) float32 {
+		if v < 0 {
+			return -v
+		}
+		return v
+	}
+	if abs32(ord01.Bounds.Y-afterMove2B.Y) > 12 || abs32(ord02.Bounds.Y-afterMove2A.Y) > 12 {
+		t.Fatalf("declined keyboard move held stale move-1 ordinals: alphaY=%.1f betaY=%.1f ord01Y=%.1f ord02Y=%.1f",
+			afterMove2A.Y, afterMove2B.Y, ord01.Bounds.Y, ord02.Bounds.Y)
+	}
+	// Advance 48ms: rows must continue gliding past the midpoint rather than restarting
+	// a delayed replay from beforeA / beforeB, and settle cleanly afterward.
+	tt.Advance(48 * time.Millisecond)
+	midA, _ := tt.Find("Alpha")
+	midB, _ := tt.Find("Beta")
+	midPoint := (beforeA.Y + beforeB.Y) / 2
+	if midB.Y >= midPoint || midA.Y <= midPoint {
+		t.Fatalf("declined keyboard move restarted move-1 FLIP settle: before=(A:%.1f B:%.1f) mid48ms=(A:%.1f B:%.1f)",
+			beforeA.Y, beforeB.Y, midA.Y, midB.Y)
+	}
+	tt.Advance(500 * time.Millisecond)
+	if tt.FrameRequested() || tt.Animating() {
+		t.Fatal("list did not settle idle after declined keyboard move")
+	}
+}

@@ -90,7 +90,7 @@ func StepAutoScroll(lastTick *time.Time, in AutoScrollInput, cfg AutoScrollConfi
 	if maxScroll <= 0 && lb.H > vp.H {
 		maxScroll = lb.H - vp.H
 	}
-	if vp.H <= 0 || maxScroll <= 0 || !kernelbase.IsFinite32(maxScroll) {
+	if vp.W <= 0 || vp.H <= 0 || maxScroll <= 0 || !kernelbase.IsFinite32(maxScroll) {
 		return reset()
 	}
 
@@ -221,6 +221,12 @@ func CaptureRowSlots(
 	canPreserve := preserveExisting && len(dst) == count
 	if !kernelbase.IsFiniteRect(listBounds) || listBounds.W <= 0 {
 		if canPreserve {
+			for i := range count {
+				if dst[i].ID != itemID(i) || !kernelbase.PosFinite32(dst[i].H) {
+					clear(dst)
+					return dst[:0]
+				}
+			}
 			return dst
 		}
 		clear(dst)
