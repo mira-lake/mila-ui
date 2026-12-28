@@ -373,22 +373,45 @@ surface.Dialog(model.Open, surface.DialogOptions{
 	}).OnClick(model.Submit)
 }, model.Scroll)`, "examples/dialog/dialog.go", true
 	case "Dialog-03":
-		return `// Keep one Model per window so draft text and validation state survive closing and reopening.
+		return `// Keep the receipt outside the dialog body so it survives dismissal.
+submitted := ui.NewSignal("")
 submit := func() {
 	if !model.Open.Peek() || model.Busy.Peek() {
 		return
 	}
-	model.Attempted.Set(true)
-	if strings.TrimSpace(model.Value.Peek()) == "" {
+	value := model.Value.Peek()
+	if strings.TrimSpace(value) == "" {
+		model.Attempted.Set(true)
 		return
 	}
+	// In an application, update the receipt when the host confirms success.
+	submitted.Set(value)
+	model.Attempted.Set(false)
 	model.Confirmed.Set(true)
 	model.Open.Set(false)
 }
-ui.Row().Children(func() {
-	button.Button("Open dialog", button.Options{}).OnClick(func() {
-		model.Open.Set(true)
+ui.Column().Style(style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
+	ui.Text(func() string {
+		draft := model.Value.Get()
+		if draft == submitted.Get() {
+			return "Close and reopen to keep editing."
+		}
+		if strings.TrimSpace(draft) == "" {
+			return "Draft is empty."
+		}
+		return "Resume draft: " + draft
+	}).Style(style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
+	ui.Row().Children(func() {
+		button.Button("Open dialog", button.Options{}).OnClick(func() {
+			model.Open.Set(true)
+		})
 	})
+	ui.Text(func() string {
+		if submitted.Get() == "" {
+			return "No submissions yet."
+		}
+		return "Last simulated submission: " + submitted.Get()
+	}).Role(ui.RoleStatus).Style(style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
 })
 surface.Dialog(model.Open, surface.DialogOptions{
 	Title:       prop.Str("Enter information"),
@@ -402,8 +425,13 @@ surface.Dialog(model.Open, surface.DialogOptions{
 		return ""
 	}
 	input.SettingRow(input.FieldOptions{
-		Label:   prop.Str("Content"),
-		Help:    prop.Str("Input stays preserved after closing."),
+		Label: prop.Str("Content"),
+		Help: func() string {
+			if errorText() != "" {
+				return ""
+			}
+			return "Closing keeps your draft."
+		},
 		Error:   errorText,
 		Stacked: true,
 	}, func() ui.Element {
@@ -417,9 +445,14 @@ surface.Dialog(model.Open, surface.DialogOptions{
 	button.Button("Cancel", button.Options{
 		Style: button.Style{Variant: button.Quiet},
 	}).OnClick(func() { model.Open.Set(false) })
-	button.LoadingButton("Submit", button.Options{
+	button.LoadingButton(func() string {
+		if model.Busy.Get() {
+			return "Submitting…"
+		}
+		return "Submit"
+	}, button.Options{
 		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
-	}).OnClick(submit)
+	}).Style(style.MinWidth(120)).OnClick(submit)
 }, model.Scroll)`, "examples/dialog/dialog.go", true
 	case "Dialog-04":
 		return `// Retain model.Scroll (*ui.ScrollState) on the owning model.
@@ -833,63 +866,6 @@ ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
 		CopyNew:  true,
 	}).Key("empty")
 })`, "examples/diffviewer/sources.go", true
-	case "DiffViewer-16":
-		return `// Outside View: construct the 10,000-line fixture once, not during rendering.
-// Native scrolling virtualizes the visible rows, not the diff computation.
-ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
-	diffviewer.DiffViewer(comparison, diffviewer.Options{
-		Title:     prop.Str("config.go"),
-		OldTitle:  prop.Str("base"),
-		NewTitle:  prop.Str("working"),
-		Controls:  true,
-		CopyNew:   true,
-		Height:    340,
-		Style:     codeblock.CodeStyleMila,
-		ColorMode: codeblock.CodeColorAuto,
-	})
-	// The buffers request a redraw on completion. If layout consumed the
-	// result without notifying bindings, publish it after that frame.
-	ui.Watch(comparison.Comparing, func(pending, _ bool) {
-		if pending {
-			ui.AfterFrame(func() {
-				if !comparison.Comparing() {
-					comparison.Refresh()
-				}
-			})
-		}
-	})
-	jump := button.Button("Jump to last hunk", button.Options{}).Disabled(func() bool {
-		if comparison.Comparing() {
-			return true
-		}
-		added, deleted := comparison.Stats()
-		return added == 0 && deleted == 0
-	})
-	button.BindClick(jump, func() func() bool {
-		if comparison.Comparing() {
-			return prop.False
-		}
-		old, next := comparison.Old, comparison.New
-		oldVersion, newVersion := old.Version(), next.Version()
-		return func() bool {
-			return old == comparison.Old && next == comparison.New &&
-				old.Version() == oldVersion && next.Version() == newVersion
-		}
-	}, func() {
-		if comparison.Comparing() {
-			return
-		}
-		if n := len(comparison.Hunks()); n > 0 {
-			comparison.GoToHunk(n - 1)
-		}
-	})
-})`, "examples/diffviewer/sources.go", true
-	case "Divider-01":
-		return `divider.Divider(divider.Options{
-	Variant: divider.Single,
-	Align:   divider.Center,
-	Text:    prop.Str("Today"),
-})`, "examples/divider/divider.go", true
 	}
 	return "", "", false
 }

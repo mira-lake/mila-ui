@@ -12,21 +12,21 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart03(code)
 	case code <= "Descriptions-08":
 		return compiledGalleryExamplePart04(code)
-	case code <= "Divider-01":
+	case code <= "DiffViewer-15":
 		return compiledGalleryExamplePart05(code)
-	case code <= "Filter-01":
+	case code <= "FileTree-09":
 		return compiledGalleryExamplePart06(code)
-	case code <= "LineChart-04":
+	case code <= "LineChart-03":
 		return compiledGalleryExamplePart07(code)
-	case code <= "Menu-09":
+	case code <= "Menu-08":
 		return compiledGalleryExamplePart08(code)
-	case code <= "PieChart-03":
+	case code <= "PieChart-01":
 		return compiledGalleryExamplePart09(code)
-	case code <= "ReadingRow-02":
+	case code <= "RadioCards-05":
 		return compiledGalleryExamplePart10(code)
-	case code <= "Select-13":
+	case code <= "Select-12":
 		return compiledGalleryExamplePart11(code)
-	case code <= "Skeleton-07":
+	case code <= "Skeleton-05":
 		return compiledGalleryExamplePart12(code)
 	case code <= "Table-01":
 		return compiledGalleryExamplePart13(code)

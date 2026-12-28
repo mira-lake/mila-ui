@@ -4,6 +4,61 @@ package gallery
 
 func compiledGalleryExamplePart10(code string) (string, string, bool) {
 	switch code {
+	case "PieChart-02":
+		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
+if !model.Initialized {
+	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+		{ID: "model-0", Label: "Sol", Value: 42},
+		{ID: "model-1", Label: "Astra", Value: 28},
+		{ID: "model-2", Label: "Terra", Value: 18},
+		{ID: "model-3", Label: "Luna", Value: 12},
+	}}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       true,
+	ShowTotal:   false,
+	CenterLabel: prop.Str("Visible total"),
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/pie.go", true
+	case "PieChart-03":
+		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
+if !model.Initialized {
+	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+		{ID: "model-0", Label: "Sol", Value: 42},
+		{ID: "model-1", Label: "Astra", Value: 28},
+		{ID: "model-2", Label: "Terra", Value: 18},
+		{ID: "model-3", Label: "Luna", Value: 12},
+	}}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       true,
+	ShowTotal:   true,
+	CenterLabel: prop.Str("Visible total"),
+	HideReadout: false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/pie.go", true
 	case "PieChart-04":
 		return `// Retain model.Chart and model.Selected (initialized with ui.NewSignal("")) on the owning window model.
 snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
@@ -825,67 +880,6 @@ radiocard.RadioCards(model.Selected, options, radiocard.Options{
 		})
 	},
 })`, "examples/radiocards/radiocards.go", true
-	case "RadioCards-06":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{
-		ID:          "compact",
-		Label:       "Local plan",
-		Description: "Work on this device for personal projects.",
-		Meta:        "Free",
-	},
-	{
-		ID:          "balanced",
-		Label:       "Shared plan",
-		Description: "Give your team a shared workspace.",
-		Meta:        "Recommended",
-	},
-	{
-		ID:             "focus",
-		Label:          "Dedicated plan",
-		Description:    "Use dedicated resources with more flexible configuration.",
-		Meta:           "Dedicated resources",
-		DisabledReason: "This plan is currently unavailable in your region. Choose another plan.",
-	},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label: prop.Str("Choose a plan"),
-})`, "examples/radiocards/radiocards.go", true
-	case "ReadingRow-01":
-		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Workspace storage"),
-	ValueText:  prop.Str("62 / 100 GB"),
-	LabelWidth: 140,
-})
-meter.ReadingRow(0, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Archive"),
-	ValueText:  prop.Str("0 / 100 GB"),
-	LabelWidth: 140,
-})
-meter.ReadingRow(112, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Media library"),
-	ValueText:  prop.Str("112 / 100 GB"),
-	LabelWidth: 140,
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-02":
-		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Workspace storage"),
-	ValueText:  prop.Str("62 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-meter.ReadingRow(0, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Archive"),
-	ValueText:  prop.Str("0 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-meter.ReadingRow(112, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Media library"),
-	ValueText:  prop.Str("112 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})`, "examples/meter/capacity.go", true
 	}
 	return "", "", false
 }

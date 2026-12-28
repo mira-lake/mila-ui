@@ -4,6 +4,47 @@ package gallery
 
 func compiledGalleryExamplePart08(code string) (string, string, bool) {
 	switch code {
+	case "LineChart-04":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{24, 24, 36, 36, 36, 48, 48, 42, 42, 60, 60, 60}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       mygochart.CurveStepAfter,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/line.go", true
 	case "LineChart-05":
 		return `// Initialize outside View; retain model.Chart on the owning window model.
 // Replace accepts detached snapshots; math.NaN() marks a missing observation.
@@ -821,50 +862,6 @@ menu.DropdownMenu(model.Open, groups, menu.Options{
 	Width:    224,
 	OnAction: onAction,
 })`, "examples/menu/menu.go", true
-	case "Menu-09":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-identity := &menu.MenuIdentity{
-	Name:   "Studio team",
-	Detail: "studio@example.com",
-	Avatar: badge.AvatarItem{
-		Monogram:   "S",
-		Shape:      badge.AvatarTile,
-		Background: style.Hex("#dce7f5"),
-		Foreground: style.Hex("#315a88"),
-	},
-}
-groups := []menu.MenuGroup{
-	{
-		ID: "workspace",
-		Items: []menu.Entry{
-			{ID: "overview", Label: "Workspace overview", Icon: icons.LayoutDashboard()},
-			{ID: "projects", Label: "Projects", Icon: icons.Folder()},
-			{
-				ID:    "messages",
-				Label: "Messages",
-				Icon:  icons.MessageSquare(),
-				Badge: &badge.Item{Count: 12, Tone: badge.Neutral},
-			},
-			{ID: "members", Label: "Members", Icon: icons.Users()},
-		},
-	},
-	{
-		ID:    "settings",
-		Label: "Workspace",
-		Items: []menu.Entry{
-			{ID: "settings", Label: "Team settings", Icon: icons.Settings()},
-			{ID: "billing", Label: "Plan & billing", Description: "Pro plan · 8 members", Icon: icons.CreditCard()},
-		},
-	},
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:           prop.Str("Workspace menu"),
-	TriggerIdentity: func() *menu.MenuIdentity { return identity },
-	HeaderIdentity:  func() *menu.MenuIdentity { return identity },
-	Width:           288,
-	MaxHeight:       440,
-	OnAction:        onAction,
-})`, "examples/menu/rich.go", true
 	}
 	return "", "", false
 }

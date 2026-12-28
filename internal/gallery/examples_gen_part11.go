@@ -4,6 +4,67 @@ package gallery
 
 func compiledGalleryExamplePart11(code string) (string, string, bool) {
 	switch code {
+	case "RadioCards-06":
+		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
+options := []radiocard.Option{
+	{
+		ID:          "compact",
+		Label:       "Local plan",
+		Description: "Work on this device for personal projects.",
+		Meta:        "Free",
+	},
+	{
+		ID:          "balanced",
+		Label:       "Shared plan",
+		Description: "Give your team a shared workspace.",
+		Meta:        "Recommended",
+	},
+	{
+		ID:             "focus",
+		Label:          "Dedicated plan",
+		Description:    "Use dedicated resources with more flexible configuration.",
+		Meta:           "Dedicated resources",
+		DisabledReason: "This plan is currently unavailable in your region. Choose another plan.",
+	},
+}
+radiocard.RadioCards(model.Selected, options, radiocard.Options{
+	Label: prop.Str("Choose a plan"),
+})`, "examples/radiocards/radiocards.go", true
+	case "ReadingRow-01":
+		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Workspace storage"),
+	ValueText:  prop.Str("62 / 100 GB"),
+	LabelWidth: 140,
+})
+meter.ReadingRow(0, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Archive"),
+	ValueText:  prop.Str("0 / 100 GB"),
+	LabelWidth: 140,
+})
+meter.ReadingRow(112, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Media library"),
+	ValueText:  prop.Str("112 / 100 GB"),
+	LabelWidth: 140,
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-02":
+		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Workspace storage"),
+	ValueText:  prop.Str("62 / 100 GB"),
+	LabelWidth: 118,
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})
+meter.ReadingRow(0, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Archive"),
+	ValueText:  prop.Str("0 / 100 GB"),
+	LabelWidth: 118,
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})
+meter.ReadingRow(112, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Media library"),
+	ValueText:  prop.Str("112 / 100 GB"),
+	LabelWidth: 118,
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})`, "examples/meter/capacity.go", true
 	case "ReadingRow-03":
 		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
 	Label:      prop.Str("Primary"),
@@ -829,32 +890,6 @@ picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelec
 		Clearable:   true,
 	},
 	Cascade: false,
-})`, "examples/picker/tree_select.go", true
-	case "Select-13":
-		return `// Retain model.Tree (picker.TreeSelectState), expand initial branches with
-// model.Tree.SetExpanded("resources", true) / model.Tree.SetExpanded("design", true),
-// and initialize model.Multiple on the owning model.
-// Cascade returns enabled selectable leaf IDs.
-nodes := []picker.TreeSelectNode{
-	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
-		{ID: "design", Label: "Design", Children: []picker.TreeSelectNode{
-			{ID: "guidelines", Label: "Guidelines for accessible interfaces and shared interaction patterns", Selectable: true},
-			{ID: "research", Label: "Research", Selectable: true},
-		}},
-		{ID: "engineering", Label: "Engineering", Children: []picker.TreeSelectNode{
-			{ID: "platform", Label: "Platform", Selectable: true},
-			{ID: "archive", Label: "Archive (unavailable)", Selectable: true, Disabled: true},
-		}},
-	}},
-	{ID: "shared", Label: "Shared collection", Selectable: true},
-}
-picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelectOptions{
-	TreeSelectOptions: picker.TreeSelectOptions{
-		Label:       prop.Str("Resource"),
-		Placeholder: prop.Str("Choose a resource"),
-		Clearable:   true,
-	},
-	Cascade: true,
 })`, "examples/picker/tree_select.go", true
 	}
 	return "", "", false

@@ -4,6 +4,32 @@ package gallery
 
 func compiledGalleryExamplePart12(code string) (string, string, bool) {
 	switch code {
+	case "Select-13":
+		return `// Retain model.Tree (picker.TreeSelectState), expand initial branches with
+// model.Tree.SetExpanded("resources", true) / model.Tree.SetExpanded("design", true),
+// and initialize model.Multiple on the owning model.
+// Cascade returns enabled selectable leaf IDs.
+nodes := []picker.TreeSelectNode{
+	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
+		{ID: "design", Label: "Design", Children: []picker.TreeSelectNode{
+			{ID: "guidelines", Label: "Guidelines for accessible interfaces and shared interaction patterns", Selectable: true},
+			{ID: "research", Label: "Research", Selectable: true},
+		}},
+		{ID: "engineering", Label: "Engineering", Children: []picker.TreeSelectNode{
+			{ID: "platform", Label: "Platform", Selectable: true},
+			{ID: "archive", Label: "Archive (unavailable)", Selectable: true, Disabled: true},
+		}},
+	}},
+	{ID: "shared", Label: "Shared collection", Selectable: true},
+}
+picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelectOptions{
+	TreeSelectOptions: picker.TreeSelectOptions{
+		Label:       prop.Str("Resource"),
+		Placeholder: prop.Str("Choose a resource"),
+		Clearable:   true,
+	},
+	Cascade: true,
+})`, "examples/picker/tree_select.go", true
 	case "SelectionToolbar-01":
 		return `// Initialize model.Total and model.Selection on the owning model.
 selectedCount := ui.NewSignal(ui.Untrack(model.Selection.Len))
@@ -851,34 +877,6 @@ skeleton.Group("Loading content", func() {
 		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
 		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(60)))
 		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 3})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-06":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
-		for row := range 4 {
-			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(40), style.Align(style.Center), style.Gap(20)).Children(func() {
-				for col, weight := range []float32{3, 2, 1} {
-					ui.Column().Key(col).Style(style.Width(0), style.Grow(weight), style.MinWidth(0)).Children(func() {
-						skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(80 - float32((row+col)%3)*12)))
-					})
-				}
-			})
-			if row == 0 {
-				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.5)))
-			}
-		}
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-07":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 26, Radius: 4}).Style(style.Width(style.Percent(72)))
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 10, Radius: 4}).Style(style.Width(style.Percent(28)))
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 5})
 	})
 })`, "examples/skeleton/skeleton.go", true
 	}

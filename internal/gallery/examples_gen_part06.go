@@ -4,6 +4,63 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
+	case "DiffViewer-16":
+		return `// Outside View: construct the 10,000-line fixture once, not during rendering.
+// Native scrolling virtualizes the visible rows, not the diff computation.
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
+	diffviewer.DiffViewer(comparison, diffviewer.Options{
+		Title:     prop.Str("config.go"),
+		OldTitle:  prop.Str("base"),
+		NewTitle:  prop.Str("working"),
+		Controls:  true,
+		CopyNew:   true,
+		Height:    340,
+		Style:     codeblock.CodeStyleMila,
+		ColorMode: codeblock.CodeColorAuto,
+	})
+	// The buffers request a redraw on completion. If layout consumed the
+	// result without notifying bindings, publish it after that frame.
+	ui.Watch(comparison.Comparing, func(pending, _ bool) {
+		if pending {
+			ui.AfterFrame(func() {
+				if !comparison.Comparing() {
+					comparison.Refresh()
+				}
+			})
+		}
+	})
+	jump := button.Button("Jump to last hunk", button.Options{}).Disabled(func() bool {
+		if comparison.Comparing() {
+			return true
+		}
+		added, deleted := comparison.Stats()
+		return added == 0 && deleted == 0
+	})
+	button.BindClick(jump, func() func() bool {
+		if comparison.Comparing() {
+			return prop.False
+		}
+		old, next := comparison.Old, comparison.New
+		oldVersion, newVersion := old.Version(), next.Version()
+		return func() bool {
+			return old == comparison.Old && next == comparison.New &&
+				old.Version() == oldVersion && next.Version() == newVersion
+		}
+	}, func() {
+		if comparison.Comparing() {
+			return
+		}
+		if n := len(comparison.Hunks()); n > 0 {
+			comparison.GoToHunk(n - 1)
+		}
+	})
+})`, "examples/diffviewer/sources.go", true
+	case "Divider-01":
+		return `divider.Divider(divider.Options{
+	Variant: divider.Single,
+	Align:   divider.Center,
+	Text:    prop.Str("Today"),
+})`, "examples/divider/divider.go", true
 	case "Divider-02":
 		return `divider.Divider(divider.Options{
 	Variant: divider.Double,
@@ -835,59 +892,6 @@ filetree.FileTree(state, filetree.Options{
 	OnRefresh:   cb.OnRefresh,
 	OnActivate:  cb.OnActivate,
 }).Key("large-files")`, "examples/filetree/advanced.go", true
-	case "FileTree-10":
-		return `// Outside View: call state.SetSort(filetree.FileTreeSortName) and retain state per window.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      416,
-	Multiple:    true,
-	Search:      true,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-	OnAction:    cb.OnAction,
-}).Key("workspace-explorer")`, "examples/filetree/advanced.go", true
-	case "Filter-01":
-		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
-// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
-// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
-// }, nil) on the owning model.
-fields := []filter.Field{
-	{
-		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
-	},
-	{
-		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
-		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
-		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
-	},
-	{
-		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
-	},
-	{
-		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
-	},
-	{
-		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
-		Operators: []filter.Operator{{ID: "period", Label: "within"}},
-		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
-	},
-}
-filter.Editor(&model.State, model.Conditions, fields, filter.Options{
-	Stacked:   false,
-	MenuStyle: filter.ClickMenu,
-	OnChange:  model.Conditions.Set,
-})`, "examples/filter/filter.go", true
 	}
 	return "", "", false
 }
