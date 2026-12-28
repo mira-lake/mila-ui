@@ -28,7 +28,9 @@ type FilterSpec struct {
 	MIMETypes []string
 }
 
-// FormatFileSize formats a byte count into a human-readable B, KB, or MB string.
+// FormatFileSize formats a byte count as B, KB, or MB.
+// Negative values clamp to "0 B". Values below 10 MB include one decimal place
+// when non-zero; values at or above 10 MB round to whole megabytes.
 func FormatFileSize(bytes int64) string {
 	return dropzonecore.FormatFileSize(bytes)
 }

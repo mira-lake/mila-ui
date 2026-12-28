@@ -303,32 +303,42 @@ func ValidBitmapDimensions(w, h int) bool {
 	return int64(w)*int64(h) <= MaxThumbnailPixels
 }
 
-// FormatFileSize formats a byte count into a human-readable B, KB, or MB string.
+// FormatFileSize formats a byte count as B, KB, or MB.
+// Negative values clamp to "0 B". Values below 10 MB include one decimal place
+// when non-zero; values at or above 10 MB round to whole megabytes.
 func FormatFileSize(bytes int64) string {
-	const kib, mib = 1 << 10, 1 << 20
-	var buf [32]byte
-	out := buf[:0]
-	switch {
-	case bytes < kib:
-		out = strconv.AppendInt(out, max(bytes, 0), 10)
-		out = append(out, " B"...)
-	case bytes < mib:
-		out = strconv.AppendInt(out, (bytes+kib/2)/kib, 10)
-		out = append(out, " KB"...)
-	case bytes < 10*mib:
-		tenths := (bytes*10 + mib/2) / mib
-		out = strconv.AppendInt(out, tenths/10, 10)
-		if fraction := tenths % 10; fraction != 0 {
-			out = append(out, '.', byte('0'+fraction))
-		}
-		out = append(out, " MB"...)
-	default:
-		// Round the remainder so even the largest int64 file size stays exact.
-		whole, remainder := bytes/mib, bytes%mib
-		out = strconv.AppendInt(out, whole+(remainder+mib/2)/mib, 10)
-		out = append(out, " MB"...)
+	const (
+		bytesPerKB = 1024
+		bytesPerMB = 1024 * 1024
+		wholeMBMin = 10 * bytesPerMB
+	)
+	if bytes <= 0 {
+		return "0 B"
 	}
-	return string(out)
+	if bytes < bytesPerKB {
+		return strconv.FormatInt(bytes, 10) + " B"
+	}
+	if bytes < bytesPerMB {
+		return strconv.FormatInt(roundHalfUpDiv(bytes, bytesPerKB), 10) + " KB"
+	}
+	if bytes < wholeMBMin {
+		tenths := roundHalfUpDiv(bytes*10, bytesPerMB)
+		whole, frac := tenths/10, tenths%10
+		if frac == 0 {
+			return strconv.FormatInt(whole, 10) + " MB"
+		}
+		return strconv.FormatInt(whole, 10) + "." + strconv.FormatInt(frac, 10) + " MB"
+	}
+	return strconv.FormatInt(roundHalfUpDiv(bytes, bytesPerMB), 10) + " MB"
+}
+
+// roundHalfUpDiv returns n/unit rounded half-up for non-negative n and even unit.
+func roundHalfUpDiv(n, unit int64) int64 {
+	q, r := n/unit, n%unit
+	if r >= unit/2 {
+		q++
+	}
+	return q
 }
 
 // Normalize the media type without changing case-sensitive parameter values.
