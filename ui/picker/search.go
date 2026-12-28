@@ -355,7 +355,18 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 
 						ui.DynamicOn(func() bool { return readReason() != "" }, func(blocked bool) {
 							if blocked {
-								ui.Column().Style(s.Padding(8, 12), s.Gap(theme.SpaceMicro)).Children(func() {
+								item := ui.Column().
+									Role(ui.RoleOption).
+									Disabled(true).
+									DimDisabled(false).
+									KeepFocus().
+									Label(func() string { return readOpt().Label }).
+									Description(func() string {
+										return pickercore.FormatDescription(readOptDetail(), readReason())
+									}).
+									Style(s.Padding(8, 12), s.Gap(theme.SpaceMicro))
+								bindOptionPosition(item, optID, filteredMemo.Get)
+								item.Children(func() {
 									transparentFill := func(*theme.Tokens) s.Color { return s.Transparent }
 									mountMatchText(
 										tokens,
@@ -367,7 +378,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 										readers.True,
 										true,
 										0,
-									)
+									).AccessHidden(true)
 									hasDetail := ui.NewMemo(func() bool { return readOptDetail() != "" })
 									ui.Show(hasDetail, func() {
 										mountMatchText(
@@ -380,9 +391,9 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 											readers.True,
 											true,
 											0,
-										)
+										).AccessHidden(true)
 									})
-									ui.Text(readReason).Style(paintutil.MutedCaption(tokens))
+									ui.Text(readReason).Style(paintutil.MutedCaption(tokens)).AccessHidden(true)
 								})
 								return
 							}

@@ -28,6 +28,7 @@ type comboNav struct {
 	hoveredID    string
 	skipNextMove bool
 	vscroll      *popupScroll
+	cancelScroll func()
 }
 
 func newComboNav(c *ui.Context, writable bool, readSelected func() string) *comboNav {
@@ -42,8 +43,25 @@ func newComboNav(c *ui.Context, writable bool, readSelected func() string) *comb
 	}
 }
 
+func (n *comboNav) keepOpenOnBlur(frame, panel ui.Element, keepFrame bool) bool {
+	if !n.alive || !n.openSig.Peek() {
+		return true
+	}
+	if panel.Valid() && n.panel != panel {
+		return true
+	}
+	if n.in != nil && n.in.Valid() && ui.Untrack(n.in.Element.Focused) {
+		return true
+	}
+	if keepFrame && frame.Valid() && ui.Untrack(frame.FocusWithin) {
+		return true
+	}
+	return n.panel.Valid() && ui.Untrack(n.panel.FocusWithin)
+}
+
 func (n *comboNav) cleanup() {
 	n.alive = false
+	stopCancel(&n.cancelScroll)
 	n.panel = ui.Element{}
 	n.rowEls = nil
 	n.hoveredID = ""
@@ -61,6 +79,7 @@ func (n *comboNav) composing() bool {
 
 func (n *comboNav) close() bool {
 	wasOpen := n.openSig.Peek()
+	stopCancel(&n.cancelScroll)
 	n.openSig.Set(false)
 	n.filterActive.Set(false)
 	n.activeID.Set("")
@@ -183,8 +202,11 @@ func (n *comboNav) bindKeys(onEscape func(), onConfirm func(string)) {
 		composing := n.composing()
 		switch k.Key {
 		case ui.KeyDown, ui.KeyUp:
-			if k.Mods != 0 || composing {
+			if k.Mods != 0 {
 				return false
+			}
+			if composing {
+				return true
 			}
 			if k.Key == ui.KeyDown {
 				n.step(1)
@@ -193,8 +215,11 @@ func (n *comboNav) bindKeys(onEscape func(), onConfirm func(string)) {
 			}
 			return true
 		case ui.KeyEscape:
-			if k.Mods != 0 || composing {
+			if k.Mods != 0 {
 				return false
+			}
+			if composing {
+				return true
 			}
 			if n.openSig.Peek() {
 				onEscape()
@@ -327,11 +352,13 @@ func (n *comboNav) requestScroll(id string) {
 	if id == "" {
 		return
 	}
+	stopCancel(&n.cancelScroll)
 	n.vscroll.request(id)
 	if n.vscroll != nil && n.vscroll.active {
 		return
 	}
-	mount.AfterFirstLayout(func() {
+	n.cancelScroll = mount.AfterFirstLayout(func() {
+		n.cancelScroll = nil
 		if !n.alive || !n.openSig.Peek() || n.activeID.Peek() != id || (n.vscroll != nil && n.vscroll.active) {
 			return
 		}

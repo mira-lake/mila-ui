@@ -51,8 +51,10 @@ type popupScrollReq struct {
 }
 
 type multiScrollHandoff struct {
-	id    string
-	align s.Alignment
+	id       string
+	align    s.Alignment
+	query    pickercore.Query
+	hasQuery bool
 }
 
 // popupScroll holds keyboard and filter scroll requests in the shared popup.
@@ -105,6 +107,7 @@ type listViewport interface {
 type multiPopupSession struct {
 	virtual     bool
 	everMount   bool
+	dropHandoff bool
 	handoff     multiScrollHandoff
 	eagerSV     ui.Element
 	eagerScroll *ui.ScrollState
@@ -175,7 +178,10 @@ func multiContentKind(sess *multiPopupSession, status bool, readSnap func() *pop
 }
 
 func captureEager(sess *multiPopupSession, snap *popupSnapshot, activeID string, rowEls map[string]ui.Element) {
-	sess.handoff = multiScrollHandoff{}
+	if sess.dropHandoff {
+		return
+	}
+	sess.handoff = multiScrollHandoff{query: sess.eagerQuery, hasQuery: true}
 	if !sess.eagerSV.Valid() || len(rowEls) == 0 {
 		return
 	}
@@ -206,7 +212,7 @@ func captureEager(sess *multiPopupSession, snap *popupSnapshot, activeID string,
 				case b.Y+b.H >= svBox.Y+svBox.H-b.H:
 					align = s.End
 				}
-				sess.handoff = multiScrollHandoff{id: activeID, align: align}
+				sess.handoff.id, sess.handoff.align = activeID, align
 				return
 			}
 		}
@@ -232,11 +238,12 @@ func captureEager(sess *multiPopupSession, snap *popupSnapshot, activeID string,
 		bestID = fallbackID
 	}
 	if bestID != "" {
-		sess.handoff = multiScrollHandoff{id: bestID, align: s.Start}
+		sess.handoff.id, sess.handoff.align = bestID, s.Start
 	}
 }
 
 func captureVirtual(sess *multiPopupSession, activeID string) {
+	sess.dropHandoff = false
 	if sess.virtList == nil || !sess.virtList.Valid() {
 		return
 	}
@@ -246,6 +253,9 @@ func captureVirtual(sess *multiPopupSession, activeID string) {
 	}
 	sess.handoff = multiScrollHandoff{}
 	snap := sess.laidSnap
+	if snap != nil {
+		sess.handoff.query, sess.handoff.hasQuery = snap.query, true
+	}
 	if first <= 0 || snap == nil || len(snap.keys) == 0 {
 		return
 	}
@@ -261,7 +271,7 @@ func captureVirtual(sess *multiPopupSession, activeID string) {
 				case row >= last-1:
 					align = s.End
 				}
-				sess.handoff = multiScrollHandoff{id: activeID, align: align}
+				sess.handoff.id, sess.handoff.align = activeID, align
 				return
 			}
 		}
@@ -270,7 +280,7 @@ func captureVirtual(sess *multiPopupSession, activeID string) {
 	end := min(last-unavailOff, len(snap.keys))
 	for i := start; i < end; i++ {
 		if row, ok := snap.byKey[snap.keys[i]]; ok && row.id != "" {
-			sess.handoff = multiScrollHandoff{id: row.id, align: s.Start}
+			sess.handoff.id, sess.handoff.align = row.id, s.Start
 			return
 		}
 	}
@@ -303,11 +313,11 @@ type popupListHost struct {
 	onUnavailRemoved func()
 }
 
-func (h *popupListHost) wireOptionRow(item ui.Element, optID string, isSelected func(string) func() bool) {
+func (h *popupListHost) wireOptionRow(item ui.Element, optID string, isSelected func(string) func() bool, highlight *ui.Selector[string]) {
 	readChoice := selectRowChoice(h.snapMemo, optID)
 	readSelected := isSelected(optID)
 	readHighlighted := func() bool {
-		return !readChoice().Disabled && h.activeID.Get() == optID
+		return highlight.Is(optID) && !readChoice().Disabled
 	}
 
 	item.Role(ui.RoleOption).KeepFocus()
@@ -393,12 +403,13 @@ func (h *popupListHost) mountEagerRows() {
 	}
 
 	isSelected := selectionReader(h.single, h.multiple)
+	highlight := ui.NewSelector(h.activeID)
 	build := func(r popupDisplayRow) {
 		if r.heading != "" {
 			mountSelectHeading(r.heading, h.visuals.Reader)
 			return
 		}
-		h.wireOptionRow(ui.Row(), r.id, isSelected)
+		h.wireOptionRow(ui.Row(), r.id, isSelected, highlight)
 	}
 	if h.multiple == nil {
 		mountFlatRows(h.readSnap, h.activeID, build)
@@ -451,6 +462,7 @@ func mountMultiVirtualList(
 	}
 
 	isSelected := selectionReader(h.single, h.multiple)
+	highlight := ui.NewSelector(h.activeID)
 
 	list := ui.List(listKeys, func(k string) string { return k }, func(rowKey string, r ui.ListRow) {
 		rowEl := r.Element()
@@ -476,7 +488,7 @@ func mountMultiVirtualList(
 			return
 		}
 
-		h.wireOptionRow(rowEl, row.id, isSelected)
+		h.wireOptionRow(rowEl, row.id, isSelected, highlight)
 		ui.Effect(func() {
 			ps := h.readSnap()
 			if cur, ok := ps.byKey[rowKey]; ok && cur.optPos > 0 {
@@ -546,10 +558,16 @@ func mountMultiVirtualList(
 	})
 
 	var lastSeq uint64
-	if restoring {
+	drop := sess.dropHandoff
+	sess.dropHandoff = false
+	curQuery := ui.Untrack(h.readSnap).query
+	sameQuery := !restoring || (!drop && (!sess.handoff.hasQuery || sess.handoff.query.Equal(curQuery)))
+	if restoring && sameQuery {
 		lastSeq = vscroll.req.Peek().seq
 	}
-	if handoff := sess.handoff; handoff.id != "" {
+	if !sameQuery {
+		sess.handoff = multiScrollHandoff{}
+	} else if handoff := sess.handoff; handoff.id != "" {
 		snap := ui.Untrack(h.readSnap)
 		if idx, ok := rowAt(snap, handoff.id, ui.Untrack(blocks.Get)); ok {
 			list.ScrollTo(idx, handoff.align)

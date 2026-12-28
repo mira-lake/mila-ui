@@ -120,16 +120,27 @@ func mountFlatRows(read func() *popupSnapshot, active *ui.Signal[string], build 
 	})
 }
 
-// Readers see only mounted options, so report positions in the logical list.
-func bindOptionPosition(item ui.Element, id string, read func() *popupSnapshot) {
-	if len(ui.Untrack(read).keys) <= multiVirtualThreshold {
-		return
+func stopCancel(fn *func()) {
+	if *fn != nil {
+		cancel := *fn
+		*fn = nil
+		cancel()
 	}
+}
+
+// Readers see only mounted options (and ScrollView wrappers sit between
+// RoleListBox panels and option rows), so report logical option positions.
+func bindOptionPosition(item ui.Element, id string, read func() *popupSnapshot) {
 	key := pickerSafeKey("o:", id)
+	var last uint64
 	ui.Effect(func() {
 		snap := read()
-		if row, ok := snap.byKey[key]; ok {
-			item.PositionInSet(row.optPos, snap.optionCount)
+		if row, ok := snap.byKey[key]; ok && row.optPos > 0 {
+			packed := uint64(uint32(row.optPos))<<32 | uint64(uint32(snap.optionCount))
+			if packed != last && item.Valid() {
+				last = packed
+				item.PositionInSet(row.optPos, snap.optionCount)
+			}
 		}
 	})
 }
