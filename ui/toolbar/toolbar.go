@@ -421,6 +421,9 @@ func (m *toolbarMount) handleRovingKey(k ui.KeyEvent) bool {
 
 func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Options) ui.Element {
 	c := ui.Current()
+	// Start tracking held keys before the first event so a redirected Enter
+	// onto a newly mounted leaf item cannot be mistaken for assistive activation.
+	ui.Untrack(c.KeysDown)
 	if dynamic {
 		readGroups = readers.MemoFunc(readGroups, nil).Get
 	}

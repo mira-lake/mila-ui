@@ -256,9 +256,12 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 		{"overflow", 36},
 	} {
 		for _, isSwitch := range []bool{false, true} {
-			for _, inputMode := range []string{"pointer", "space", "space-repeat", "space-aba", "space-intervening-key", "space-interleaved-click", "space-swap-then-click", "space-surface-blur"} {
+			for _, inputMode := range []string{"pointer", "space", "space-repeat", "space-aba", "space-intervening-key", "space-interleaved-click", "space-swap-then-click", "space-surface-blur", "space-surface-blur-enter", "space-surface-blur-pointer", "space-unpaired-drag-release"} {
 				if (inputMode == "space-interleaved-click" || inputMode == "space-swap-then-click") && placement.width == 36 && !isSwitch {
 					// Non-KeepOpen overflow toggles close More on the pointer click itself.
+					continue
+				}
+				if inputMode == "space-unpaired-drag-release" && placement.width != 36 {
 					continue
 				}
 				for _, withFrame := range []bool{false, true} {
@@ -295,13 +298,16 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 							role = ui.RoleSwitch
 						}
 						if placement.width == 36 {
-							tt.Key(0, ui.KeyTab)
-							tt.Key(0, ui.KeyEnter)
 							role = ui.RoleMenuItemCheckBox
+							if inputMode != "space-unpaired-drag-release" {
+								tt.Key(0, ui.KeyTab)
+								tt.Key(0, ui.KeyEnter)
+							}
 						} else if inputMode != "pointer" {
 							tt.Key(0, ui.KeyTab)
 						}
 
+						var dragReleasePt ui.Point
 						switch inputMode {
 						case "pointer":
 							pt := mustAccess(t, tt, role, "Sync").Bounds.Center()
@@ -352,7 +358,7 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 							}
 							// Reset sigB to false for the trailing clean-activation check.
 							sigB.Set(false)
-						case "space-surface-blur":
+						case "space-surface-blur", "space-surface-blur-enter", "space-surface-blur-pointer":
 							if !tt.Focused("Sync") {
 								t.Fatal("Sync did not hold keyboard focus")
 							}
@@ -363,9 +369,28 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 							}
 							tt.SetFocused(false)
 							tt.SetFocused(true)
+							if !tt.Focused("Sync") {
+								t.Fatal("Sync lost keyboard focus after surface focus returned")
+							}
 							tt.KeyRelease(0, ui.KeySpace)
 							if sigA.Peek() || sigB.Peek() || len(calls) > 0 {
 								t.Fatalf("blur unexpectedly activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
+							}
+						case "space-unpaired-drag-release":
+							morePt := mustAccess(t, tt, ui.RoleMenuButton, "More").Bounds.Center()
+							tt.Press(morePt, 0)
+							dragReleasePt = mustAccess(t, tt, role, "Sync").Bounds.Center()
+							tt.MoveTo(dragReleasePt)
+							if !tt.Focused("Sync") {
+								t.Fatal("Sync did not take focus during menu drag")
+							}
+							currentSig.Set(sigB)
+							if withFrame {
+								tt.Frame()
+							}
+							tt.KeyRelease(0, ui.KeySpace)
+							if sigA.Peek() || sigB.Peek() || len(calls) > 0 {
+								t.Fatalf("unpaired Space release activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
 							}
 						default:
 							if !tt.Focused("Sync") {
@@ -401,9 +426,14 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 								tt.Key(0, ui.KeyEnter)
 							}
 						}
-						if inputMode == "pointer" {
+						switch inputMode {
+						case "pointer", "space-surface-blur-pointer":
 							mustClick(t, tt, "Sync")
-						} else {
+						case "space-surface-blur-enter":
+							tt.Key(0, ui.KeyEnter)
+						case "space-unpaired-drag-release":
+							tt.Release(dragReleasePt)
+						default:
 							tt.Key(0, ui.KeySpace)
 						}
 						if !wantSig.Peek() || len(calls) != 2 {
@@ -1197,10 +1227,16 @@ func TestToolbarPointerFocusChangeCancelsPress(t *testing.T) {
 
 func TestToolbarKeyFocusChangeCancelsActivation(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		key  ui.Key
-		late bool
-	}{{"space", ui.KeySpace, false}, {"enter", ui.KeyEnter, false}, {"enter-bubble", ui.KeyEnter, true}} {
+		name        string
+		key         ui.Key
+		late        bool
+		submenuOnly bool
+	}{
+		{"space", ui.KeySpace, false, false},
+		{"enter", ui.KeyEnter, false, false},
+		{"enter-bubble", ui.KeyEnter, true, false},
+		{"submenu-only-enter", ui.KeyEnter, false, true},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			key := tc.key
 			busy := ui.NewSignal(false)
@@ -1225,6 +1261,20 @@ func TestToolbarKeyFocusChangeCancelsActivation(t *testing.T) {
 					return false
 				}).Children(func() {
 					toolbar.Toolbar(nil, func() []toolbar.Group {
+						if tc.submenuOnly {
+							items := []toolbar.Item{{
+								ID:    "first",
+								Label: "First",
+								Busy:  busy.Get(),
+								Children: []menu.MenuGroup{{
+									Items: []menu.Entry{{ID: "sub", Label: "Sub"}},
+								}},
+							}}
+							if busy.Get() {
+								items = append(items, toolbar.Item{ID: "next", Label: "Next", Checked: current.Get()})
+							}
+							return []toolbar.Group{{Items: items}}
+						}
 						return []toolbar.Group{{Items: []toolbar.Item{
 							{ID: "first", Label: "First", Busy: busy.Get()},
 							{ID: "next", Label: "Next", Checked: current.Get()},

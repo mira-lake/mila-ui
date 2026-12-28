@@ -96,6 +96,7 @@ func (s *activation) key(c *ui.Context, ev ui.InputEvent, snapshot func() itemTa
 func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onAction func(string), available func() bool, pressed *ui.Signal[bool], toggle bool, row *rowPress) {
 	var state activation
 	var captured, awaitingRelease bool
+	leaf := row == nil || !row.branch
 	snapshot := func() itemTarget { return targetOf(readers.UntrackValue(readItem)) }
 	stopPointer := func() {
 		state.pointer = itemTarget{}
@@ -123,9 +124,6 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 			return sig
 		}, cancel)
 	}
-	// Start tracking before the first event. A parent OnKey can redirect
-	// Enter even after the original element has handled its capture.
-	ui.Untrack(c.KeysDown)
 	elem.OnFocus(func(in bool) {
 		if !in {
 			cancel()
@@ -144,7 +142,9 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 				awaitingRelease = false
 			}
 		case ui.InputKeyDown, ui.InputKeyUp:
-			state.key(c, ev, snapshot)
+			if leaf {
+				state.key(c, ev, snapshot)
+			}
 		}
 	})
 	if row != nil {
@@ -198,13 +198,15 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 						})
 					}
 				}
-				state.prepare(c, state.pointer)
+				if leaf {
+					state.prepare(c, state.pointer)
+				}
 			}
 			captured, awaitingRelease = false, false
 			stopPointer()
 		}
 	})
-	if row != nil && row.branch {
+	if !leaf {
 		return
 	}
 	elem.OnClick(func() {
