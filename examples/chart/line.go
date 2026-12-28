@@ -3,7 +3,6 @@ package chartexamples
 import (
 	"fmt"
 
-	mygochart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -46,13 +45,12 @@ func LineChart01(model *LineModel) {
 	}
 
 	// View
-	// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 	chart.LineChart(&model.Chart, chart.LineChartOptions{
 		Label:       prop.Str("Generation speed · Sample data"),
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("Token/s"),
 		Height:      250,
-		Curve:       mygochart.CurveLinear,
+		Curve:       chart.CurveLinear,
 		ShowPoints:  true,
 		Loading:     prop.False,
 		Error:       prop.Str(""),
@@ -92,13 +90,12 @@ func LineChart02(model *LineModel) {
 	}
 
 	// View
-	// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 	chart.LineChart(&model.Chart, chart.LineChartOptions{
 		Label:       prop.Str("Generation speed · Sample data"),
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("Token/s"),
 		Height:      250,
-		Curve:       mygochart.CurveMonotone,
+		Curve:       chart.CurveMonotone,
 		ShowPoints:  false,
 		Loading:     prop.False,
 		Error:       prop.Str(""),
@@ -140,13 +137,12 @@ func LineChart03(model *LineModel) {
 	}
 
 	// View
-	// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 	chart.LineChart(&model.Chart, chart.LineChartOptions{
 		Label:       prop.Str("Generation speed · Sample data"),
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("Token/s"),
 		Height:      250,
-		Curve:       mygochart.CurveMonotone,
+		Curve:       chart.CurveMonotone,
 		ShowPoints:  false,
 		Loading:     prop.False,
 		Error:       prop.Str(""),
@@ -186,13 +182,12 @@ func LineChart04(model *LineModel) {
 	}
 
 	// View
-	// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 	chart.LineChart(&model.Chart, chart.LineChartOptions{
 		Label:       prop.Str("Generation speed · Sample data"),
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("Token/s"),
 		Height:      250,
-		Curve:       mygochart.CurveStepAfter,
+		Curve:       chart.CurveStepAfter,
 		ShowPoints:  false,
 		Loading:     prop.False,
 		Error:       prop.Str(""),
@@ -232,13 +227,12 @@ func LineChart05(model *LineModel) {
 	}
 
 	// View
-	// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 	chart.LineChart(&model.Chart, chart.LineChartOptions{
 		Label:       prop.Str("Generation speed · Sample data"),
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("Token/s"),
 		Height:      250,
-		Curve:       mygochart.CurveLinear,
+		Curve:       chart.CurveLinear,
 		ShowPoints:  false,
 		Loading:     prop.False,
 		Error:       prop.Str(""),
@@ -309,13 +303,12 @@ func LineChart06(model *LineModel) {
 	}
 
 	// View
-	// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 	chart.LineChart(&model.Chart, chart.LineChartOptions{
 		Label:       prop.Str("Generation speed · Sample data"),
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("Token/s"),
 		Height:      250,
-		Curve:       mygochart.CurveMonotone,
+		Curve:       chart.CurveMonotone,
 		ShowPoints:  false,
 		Loading:     prop.False,
 		Error:       prop.Str(""),

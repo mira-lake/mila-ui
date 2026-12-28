@@ -755,3 +755,41 @@ func TestIconAngleHiddenAndInvalid(t *testing.T) {
 	}
 	internaltest.AssertClean(t, tt)
 }
+
+func TestExpansionScopeTracksEachMount(t *testing.T) {
+	first, second := ui.NewSignal(true), ui.NewSignal(true)
+	show := ui.NewSignal(true)
+	var outer, inner *ExpansionScope
+	tt := ui.NewTester(func() {
+		outer = WithExpansionScope(func() {
+			inner = WithExpansionScope(func() {
+				RegisterExpansion(first.Get)
+			})
+			ui.Show(show, func() {
+				RegisterExpansion(first.Get)
+				RegisterExpansion(second.Get)
+			})
+		})
+	}, 240, 120)
+	defer tt.Close()
+	check := func(scope *ExpansionScope, mounted, active bool) {
+		t.Helper()
+		tt.Frame()
+		if m, a := scope.State(); m != mounted || a != active {
+			t.Fatalf("mounted=%v active=%v, want %v and %v", m, a, mounted, active)
+		}
+	}
+	check(outer, true, true)
+	first.Set(false)
+	check(inner, true, false)
+	check(outer, true, true)
+	second.Set(false)
+	check(outer, true, false)
+	second.Set(true)
+	check(outer, true, true)
+	show.Set(false)
+	check(outer, false, false)
+	show.Set(true)
+	check(outer, false, false)
+	internaltest.AssertClean(t, tt)
+}

@@ -44,7 +44,7 @@ func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
 			if i == 2 && !strings.Contains(source, "Duration:    -1") {
 				t.Fatal("persistent demo differs from code")
 			}
-			if i == 6 && (!strings.Contains(source, "notification.Viewport(notices, notification.NotificationViewportOptions{") || !strings.Contains(source, "notification.StackCollapsible")) {
+			if i == 6 && (!strings.Contains(source, "notification.Viewport(notices, notification.ViewportOptions{") || !strings.Contains(source, "notification.StackCollapsible")) {
 				t.Fatal("collapsible stack usage omits notification.Viewport options or notification.StackCollapsible")
 			}
 			s.locale = "en"
@@ -395,7 +395,7 @@ func TestNotificationViewportFollowsLivePlacement(t *testing.T) {
 			return noticeGeometry{options.Stack, options.Placement, options.Margin}
 		})
 		ui.DynamicOn(geometry.Get, func(g noticeGeometry) {
-			notification.Viewport(&f.Stack, notification.NotificationViewportOptions{
+			notification.Viewport(&f.Stack, notification.ViewportOptions{
 				Stack:     g.stack,
 				Placement: g.placement,
 				Margin:    g.margin,

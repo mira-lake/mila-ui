@@ -54,8 +54,8 @@ func TestDisabledBarExposesProgrammaticInspection(t *testing.T) {
 	}
 	tt.Frame()
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Values")
-	if !ok || !strings.Contains(plot.Value, "Goal: 12") || s.SelectedID() != "a" {
-		t.Fatalf("disabled plot lost its inspection: selection=%q, value=%q", s.SelectedID(), plot.Value)
+	if !ok || !strings.Contains(plot.Value, "Goal: 12") || s.InspectedID() != "a" {
+		t.Fatalf("disabled plot lost its inspection: selection=%q, value=%q", s.InspectedID(), plot.Value)
 	}
 }
 
@@ -233,7 +233,7 @@ func TestAreaChartConstrainedReadoutAndFocus(t *testing.T) {
 		t.Fatalf("click through readout activated %q", activated)
 	}
 	tt.Key(0, ui.KeyEnd)
-	if s.SelectedID() != "b" {
+	if s.InspectedID() != "b" {
 		t.Fatal("constrained readout took plot focus")
 	}
 }
@@ -258,8 +258,8 @@ func TestLineChartPointerReadsThroughFloatingPanel(t *testing.T) {
 	r := plot.Bounds
 	tt.MoveTo(ui.Point{X: r.X + 2, Y: r.Y + r.H/2})
 	v, ok := tt.Find("Output")
-	if !ok || s.SelectedID() != "a" {
-		t.Fatal("first point did not open its readout", v, s.SelectedID())
+	if !ok || s.InspectedID() != "a" {
+		t.Fatal("first point did not open its readout", v, s.InspectedID())
 	}
 	// This point sits over the first readout, across the midpoint to b.
 	x, y := r.X+r.W*.35, v.Y+v.H/2
@@ -268,8 +268,8 @@ func TestLineChartPointerReadsThroughFloatingPanel(t *testing.T) {
 		t.Fatalf("pointer x %g must cross the readout row from %+v to %+v", x, v, value)
 	}
 	tt.MoveTo(ui.Point{X: x, Y: y})
-	if s.SelectedID() != "b" {
-		t.Fatalf("moving through the readout at (%g,%g) kept %q", x, y, s.SelectedID())
+	if s.InspectedID() != "b" {
+		t.Fatalf("moving through the readout at (%g,%g) kept %q", x, y, s.InspectedID())
 	}
 	v, _ = tt.Find("Output")
 	value, ok = tt.Find("42")
@@ -282,12 +282,12 @@ func TestLineChartPointerReadsThroughFloatingPanel(t *testing.T) {
 		t.Fatalf("click over the readout activated %q", activated)
 	}
 	tt.MoveTo(ui.Point{X: r.X + r.W - 2, Y: y})
-	if s.SelectedID() != "c" {
-		t.Fatalf("leaving the readout selected %q", s.SelectedID())
+	if s.InspectedID() != "c" {
+		t.Fatalf("leaving the readout selected %q", s.InspectedID())
 	}
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "a" {
-		t.Fatalf("resting pointer retook keyboard inspection: %q", s.SelectedID())
+	if s.InspectedID() != "a" {
+		t.Fatalf("resting pointer retook keyboard inspection: %q", s.InspectedID())
 	}
 }
 

@@ -122,7 +122,7 @@ func TestSparklineScaledPointerUsesPlotLocalCoordinates(t *testing.T) {
 	}
 	r := plot.Bounds
 	tt.MoveTo(ui.Point{X: r.X + r.W*.36, Y: r.Y + r.H/2})
-	if got := state.SelectedID(); got != "p1" {
+	if got := state.InspectedID(); got != "p1" {
 		t.Fatalf("scaled plot inspected %q, want p1", got)
 	}
 }
@@ -183,7 +183,7 @@ func TestChartsWindowHideClearsPointerInspection(t *testing.T) {
 					chart.Sparkline(&spark, chart.SparklineOptions{Label: prop.Str("Plot"), OnActivate: activate})
 				}
 			}, 460, 380)
-			selected := map[string]func() string{"line": trend.SelectedID, "area": trend.SelectedID, "bar": bar.SelectedID, "pie": pie.InspectedID, "sparkline": spark.SelectedID}[kind]
+			selected := map[string]func() string{"line": trend.InspectedID, "area": trend.InspectedID, "bar": bar.InspectedID, "pie": pie.InspectedID, "sparkline": spark.InspectedID}[kind]
 			p, ok := tt.AccessByRole(ui.RoleGroup, "Plot")
 			if !ok {
 				t.Fatal("plot missing")
@@ -243,7 +243,7 @@ func TestLineChartRetiringPlotClearsOnlyPointerInspection(t *testing.T) {
 		}
 		r := plot.Bounds
 		tt.MoveTo(ui.Point{X: r.X + r.W*.3, Y: r.Y + r.H*.5})
-		if previous.SelectedID() == "" {
+		if previous.InspectedID() == "" {
 			t.Fatal("pointer did not inspect the previous chart")
 		}
 		if rebind {
@@ -253,10 +253,10 @@ func TestLineChartRetiringPlotClearsOnlyPointerInspection(t *testing.T) {
 		}
 		tt.Frame()
 		tt.Frame()
-		if id := previous.SelectedID(); id != "" {
+		if id := previous.InspectedID(); id != "" {
 			t.Errorf("retired plot retained inspection %q (rebind = %v)", id, rebind)
 		}
-		if id := next.SelectedID(); id != "c" {
+		if id := next.InspectedID(); id != "c" {
 			t.Errorf("retirement changed another model's inspection to %q (rebind = %v)", id, rebind)
 		}
 	}

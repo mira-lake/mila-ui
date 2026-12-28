@@ -45,7 +45,7 @@ type stepperDemo struct {
 	language                   string
 	detailKeys                 map[string]string
 	checklistKey               stepChecklistKey
-	checklist                  []checklist.TaskChecklistItem
+	checklist                  []checklist.Item
 }
 
 func (d *stepperDemo) bumpRev() {
@@ -264,19 +264,19 @@ func stepperOptions(index int, d *stepperDemo) stepper.Options {
 	return o
 }
 
-func (d *stepperDemo) checklistItems() []checklist.TaskChecklistItem {
+func (d *stepperDemo) checklistItems() []checklist.Item {
 	key := stepChecklistKey{d.language, d.currentRev(), d.Details.Get()}
 	if d.checklist != nil && d.checklistKey == key {
 		return d.checklist
 	}
-	d.checklist = make([]checklist.TaskChecklistItem, len(d.items))
+	d.checklist = make([]checklist.Item, len(d.items))
 	d.checklistKey = key
 	for i, item := range d.items {
 		detail := item.Detail
 		if !key.details {
 			detail = ""
 		}
-		d.checklist[i] = checklist.TaskChecklistItem{ID: item.ID, Title: item.Title, Detail: detail, State: item.State, ActionLabel: stepCopy(d.language, "Inspect")}
+		d.checklist[i] = checklist.Item{ID: item.ID, Title: item.Title, Detail: detail, State: item.State, ActionLabel: stepCopy(d.language, "Inspect")}
 	}
 	return d.checklist
 }
@@ -285,7 +285,7 @@ func renderStepper(index int, d *stepperDemo) {
 	ui.Watch(ui.Current().Locale, func(locale, _ string) { d.localize(locale) })
 	galleryWithReduced(d.Reduced, func() {
 		if index == 7 {
-			checklist.TaskChecklist(d.checklistItems, checklist.TaskChecklistOptions{
+			checklist.Checklist(d.checklistItems, checklist.Options{
 				Title: browserLabel("stepTodoTitle"), Description: browserLabel("stepTodoDescription"),
 				ShowSummary: true, OnAction: d.InspectedID.Set,
 			}).Disabled(d.Disabled)

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/chart"
 	chartui "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -27,7 +26,7 @@ func TestAreaChartNativeSharesAndLegend(t *testing.T) {
 		tt.Key(0, ui.KeyTab)
 	}
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "day" || !hasReadoutPair(tt, "A", "10 · 25.0%") || !hasReadoutPair(tt, "B", "30 · 75.0%") || !hasReadoutPair(tt, "合计", "40") {
+	if s.InspectedID() != "day" || !hasReadoutPair(tt, "A", "10 · 25.0%") || !hasReadoutPair(tt, "B", "30 · 75.0%") || !hasReadoutPair(tt, "合计", "40") {
 		t.Fatal("raw values and shares disagree", tt.Texts())
 	}
 	tt.Key(0, ui.KeyRight)
@@ -83,7 +82,7 @@ func TestAreaChartMotionSettlesAndPreservesActivation(t *testing.T) {
 	tt := newPlotTester(t, func() {
 		builds++
 		theme.WithReducedMotion(reduced, func() {
-			chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Curve: chart.CurveMonotone, OnActivate: func(id string) { activated = id }}, Gradient: true})
+			chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Curve: chartui.CurveMonotone, OnActivate: func(id string) { activated = id }}, Gradient: true})
 		})
 	}, 640, 450)
 	tt.Advance(time.Second)
@@ -336,7 +335,7 @@ func BenchmarkAreaChart36(b *testing.B) {
 		b.Fatal(err)
 	}
 	tt := newReducedPlotTester(b, func() {
-		chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Curve: chart.CurveMonotone}, Mode: chartui.AreaStacked})
+		chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Curve: chartui.CurveMonotone}, Mode: chartui.AreaStacked})
 	}, 800, 400)
 	b.ReportAllocs()
 	b.ResetTimer()

@@ -556,7 +556,7 @@ func (state *BarChartState) bindBarInput(area ui.Element, disabled ui.Reader[boo
 		return chartcore.KeyNone
 	}, step: func(e plotEvent) (string, bool) {
 		if e.enter {
-			return state.SelectedID(), false
+			return state.InspectedID(), false
 		}
 		s := &state.core.Trend
 		centers := state.core.Categories.Centers

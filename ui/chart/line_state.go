@@ -106,14 +106,14 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 	for i, p := range data.Points {
 		points[i] = chartcore.TrendPoint{ID: p.ID, Label: p.Label, X: p.X}
 	}
-	before := s.inspectionID()
+	before := s.InspectedID()
 	changed, err := s.core.Replace(chartcore.TrendSnapshot{Points: points, Series: trendSeries(data.Series)}, true)
 	if err != nil {
 		return err
 	}
 	if changed {
 		s.seriesColors = cloneSeriesColors(data.Series)
-		s.updates.replaced(before, s.inspectionID())
+		s.updates.replaced(before, s.InspectedID())
 		notify(s.updates.data)
 	}
 	return nil
@@ -123,20 +123,20 @@ func (s *LineChartState) lineColor(t *theme.Tokens, seriesIdx int) style.Color {
 	return seriesColorAt(&s.core, s.seriesColors, t, seriesIdx)
 }
 
-// SelectedID returns the original ID of the point under inspection, or an
+// InspectedID returns the original ID of the point under inspection, or an
 // empty string if no point is under inspection.
-func (s *LineChartState) SelectedID() string {
+func (s *LineChartState) InspectedID() string {
 	return s.core.SelectedID()
 }
 
 // Inspect selects an original point for reading. An empty ID clears inspection.
 func (s *LineChartState) Inspect(id string) bool {
-	before := s.inspectionID()
+	before := s.InspectedID()
 	ok := s.core.Inspect(id)
 	if ok {
 		s.updates.host++
 	}
-	if before != s.inspectionID() {
+	if before != s.InspectedID() {
 		notify(s.updates.cursor)
 	}
 	return ok

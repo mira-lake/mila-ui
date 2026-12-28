@@ -16,9 +16,9 @@ Window-level transient toast notification stack built on native `ToastViewportBa
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/notification`.
-- Viewport call: `notification.Viewport(&state, opts)` (pass zero `notification.NotificationViewportOptions{}` for default expanded top-end placement).
+- Viewport call: `notification.Viewport(&state, opts)` (pass zero `notification.ViewportOptions{}` for default expanded top-end placement).
 - Imperative API: `State.Show(n notification.Notice) string`, `State.Dismiss(id string)`, `State.DismissAll()`.
-- Types & enums: `notification.State`, `notification.Notice`, `notification.NotificationViewportOptions` (`Stack`, `Placement`, `Margin`), `notification.NotificationInsets`, `notification.Tone` (`notification.Plain`, `notification.Info`, `notification.Success`, `notification.Warning`, `notification.Error`), `notification.NotificationStackMode` (`notification.StackExpanded`, `notification.StackCollapsible`), `notification.Placement` (`notification.TopEnd`, `notification.BottomEnd`). Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
+- Types & enums: `notification.State`, `notification.Notice`, `notification.ViewportOptions` (`Stack`, `Placement`, `Margin`), `notification.Insets`, `notification.Tone` (`notification.Plain`, `notification.Info`, `notification.Success`, `notification.Warning`, `notification.Error`), `notification.StackMode` (`notification.StackExpanded`, `notification.StackCollapsible`), `notification.Placement` (`notification.TopEnd`, `notification.BottomEnd`). Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `Notification-01..Notification-07` (basic toast, tones, follow-up action, same-ID replacement, expanded stack eviction and clear-all, countdown progress with hover pause policy, collapsible corner stack).
 
 ## State, Identity & Host Ownership
@@ -33,7 +33,7 @@ Window-level transient toast notification stack built on native `ToastViewportBa
 - `Notice.Duration == 0` defaults to 4.5s (or 8s when `Notice.Action` is non-empty); negative durations remain open until dismissed.
 - Reusing a non-empty `Notice.ID` replaces the existing notice in place and restarts its countdown without firing `Notice.OnClose`.
 - Hovering pauses countdowns unless `Notice.NoPauseOnHover` is set; keyboard focus inside the stack and hidden windows always pause expiry.
-- `Notice.ShowProgress` visualizes remaining display time only, never task progress; use `NotificationViewportOptions.Margin` (`notification.NotificationInsets`) to clear fixed top/bottom toolbars, and `theme.WithReducedMotion` or `motion.Adopt` to snap stack/toast transitions alongside system reduced motion.
+- `Notice.ShowProgress` visualizes remaining display time only, never task progress; use `ViewportOptions.Margin` (`notification.Insets`) to clear fixed top/bottom toolbars, and `theme.WithReducedMotion` or `motion.Adopt` to snap stack/toast transitions alongside system reduced motion.
 
 ## Related & Next Hop
 

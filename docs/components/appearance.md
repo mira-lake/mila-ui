@@ -17,6 +17,8 @@ controls demonstrated under **Layout, Overlays & Settings → Appearance Setting
    and `Pure Black OLED`. Each 92-DIP window miniature uses cached tokens
    for its mode, preset, `Accent`, `Radius` and `HighContrast`. Light and dark
    cards show the active preset name. The OLED subtitle is `True black`.
+   Symbolic accents follow the outer painter's current palette while the
+   preview keeps its own effective high-contrast setting.
 2. **Preset cards** show paired color orbs and contrast bars in four equal-width
    cards (`radiocard.RadioCards` with `Compact: true`). Light offers `Warm Stone`,
    `Paper Slate`, `Mist Slate` and `Paper Ink`. Dark offers `Warm Charcoal`,
@@ -61,7 +63,7 @@ editing. The host owns the window theme, zoom, motion policy and persistence.
 
 Keep one `ThemePickerState` or `SettingsState` per control and window. A nil
 state gives the control local state for its mounted lifetime. Neither state
-requires `Close`. `NewSettingsState()` initializes the disclosure and pin
+requires `Close`. `NewSettingsState()` returns a `*SettingsState` and initializes the disclosure and pin
 signals so you can call `state.PreviewPinned.Set(false)` before mounting.
 Call `state.ResetDrafts()` on external reset. The panel already does this
 before calling `OnResetAll`. Resetting drafts preserves disclosure and
@@ -157,7 +159,7 @@ func view() {
 
 	canvas := theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Canvas })
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Background(canvas)).Children(func() {
-		appearance.SettingsPanel(&state, value, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, value, appearance.SettingsOptions{
 			FillHeight: true,
 			OnThemeChange: func(opts theme.AppearanceOptions) {
 				update(func(v *appearance.SettingsValue) { v.Theme = opts })

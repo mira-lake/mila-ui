@@ -25,7 +25,7 @@ Experimental navigation for projects, Git worktrees and sessions.
 
 ## State, Identity & Host Ownership
 
-- Use unique project/session IDs; scope reused worktree IDs with `SelectedProjectID` and `WorkspaceState.RevealInProject(projectID, id)`. Remount via `ui.DynamicOn` when switching workspaces or `ShowWorktrees`/`HideWorkerBadges`/`RuntimeTagMode`.
+- Keep project IDs unique and selectable IDs distinct within the raw `SelectedID` scope (optionally narrowed by `SelectedProjectID`). Remount via `ui.DynamicOn` when switching workspaces or `ShowWorktrees`/`HideWorkerBadges`/`RuntimeTagMode`.
 - Pass a reactive `projects` getter/signal to `WorkspaceTree`, call `WorkspaceFilterState.Track()` before `FilterProjects`, and call `Invalidate()` after direct `WorkspaceFilterState` or `ArchivedSessionsState` edits.
 - Row/tail callbacks (`OnProjectRow`, `OnWorktreeRow`, `OnSessionRow`, `OnProjectTail`, `OnWorktreeTail`, `OnSessionTail`) mount once; bind overlays to `row ui.Element` with reactive getters by ID.
 - Share one `*hovercard.Scope` per tree (`Dismiss()` closes previews). Keep `sidebar.ArchivedSessionsState` per source or call `DismissTransient()` before switching; retire with `ArchivedSessionsState.Close()`.
@@ -36,7 +36,7 @@ Experimental navigation for projects, Git worktrees and sessions.
 
 - Folded worktrees show `session.ShellBadge`, `session.WorkerBadge`, `session.RunningBadge` in order; expanding moves worker/running counts to sessions. Unread replies mark the nearest visible row with `session.UnreadInk` (preserved across folding, scrolling, and keyboard hints).
 - `WorkspaceTreeOptions.ShowWorktrees: false` flattens Git projects to `Project -> Session` with `session.WorktreeBadge`; `HideWorktreeNodes: true` hides `WorkspaceWorktree.Node`.
-- `WorkspaceTree` virtualizes `> 48` visible rows (disabling `AnimateChanges`). `WorkspaceState.Reveal(id)` expands and scrolls once; `RevealHighlight` runs a 520 ms sweep.
+- `WorkspaceTree` virtualizes `> 48` visible rows (disabling `AnimateChanges`). `WorkspaceState.Reveal(sidebar.WorkspaceTarget{SessionID: id})` expands only ancestors and scrolls once. The deepest nonempty field (`ProjectID`, `WorktreeID`, `SessionID`) chooses the row. Supply parents to narrow lookup. Hidden worktrees can scope sessions. Empty, missing or ambiguous targets cancel the sweep without scrolling. `RevealHighlight` runs a 520 ms sweep.
 - 3-level drag-to-reorder (`OnReorderProject`/`OnReorderWorktree`/`OnReorderSession`) re-validates order; when `WorkspacePrefs.SwitchToManualSort()` enters `WorkspaceSortManual`, persist displayed sibling session order before applying `toIndex`.
 - `Jump` defaults to `Alt` (hold ~200 ms, press 1–9); `WorktreePeek` defaults to `Alt+Shift`.
 - Action menus enforce a `600ms` hold (`DefaultWorktreeRemoveHoldDuration`, `DefaultSessionDeleteHoldDuration`; `HoldDuration` overrides delete only). Disable via `.Disabled(...)`; configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.

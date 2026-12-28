@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -138,7 +139,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		tok := rt.tokens()
 		_ = rt.viewTick.Get()
 		if rowSelected() {
-			return fileTreeSelectionFill(tok, rt.winActive.Get())
+			return themerecipe.TreeSelectionFill(tok, rt.winActive.Get())
 		}
 		if rt.allowHoverTrailingFor(key) && rt.hoverOverlayHoverSig.Get() == key {
 			return tok.Surface.Hover

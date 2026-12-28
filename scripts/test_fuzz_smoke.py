@@ -84,7 +84,8 @@ class FuzzSmokeValidationTest(unittest.TestCase):
                 fuzz_smoke.parse_build_procs_cap({"MILA_BUILD_PROCS": bad})
 
     def test_normalize_packages_merges_dedups_and_defaults(self):
-        self.assertEqual(fuzz_smoke.normalize_packages(None, None), ["./..."])
+        self.assertEqual(fuzz_smoke.normalize_packages(None, None),
+                         ['./...', './cmd/gallery/...', './internal/gallery/...', './internal/galleryfont/...', './tests/...'])
         self.assertEqual(
             fuzz_smoke.normalize_packages(["./a, ./b", "./c"], ["./b", "./d"]),
             ["./a", "./b", "./c", "./d"],

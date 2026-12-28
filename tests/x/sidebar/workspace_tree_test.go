@@ -290,7 +290,7 @@ func TestWorkspaceTreeDynamicCreateBatchRemoveAndAppearances(t *testing.T) {
 		},
 	})
 	data.publish()
-	ws.Reveal("s-atomic")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "s-atomic"})
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	if !tt.HasText("feat/atomic") || !tt.HasText("Atomic session") {

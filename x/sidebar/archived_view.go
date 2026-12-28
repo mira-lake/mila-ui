@@ -200,14 +200,14 @@ func archivedEntriesEqual(a, b []ArchivedSession) bool {
 	return true
 }
 
-func archivedTreeTableRows(nodes []sidebarcore.ArchivedTreeNode) []treetable.TreeTableRow {
-	rows := make([]treetable.TreeTableRow, len(nodes))
+func archivedTreeTableRows(nodes []sidebarcore.ArchivedTreeNode) []treetable.Row {
+	rows := make([]treetable.Row, len(nodes))
 	for i, n := range nodes {
-		var children []treetable.TreeTableRow
+		var children []treetable.Row
 		if n.Children != nil {
 			children = archivedTreeTableRows(n.Children)
 		}
-		rows[i] = treetable.TreeTableRow{
+		rows[i] = treetable.Row{
 			ID:       n.ID,
 			Label:    n.Label,
 			Children: children,
@@ -279,7 +279,7 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) bool {
 	treeRows := archivedTreeTableRows(proj.Nodes)
 
 	if s.tree == nil {
-		st, err := treetable.NewTreeTableState(treeRows)
+		st, err := treetable.NewState(treeRows)
 		if err != nil {
 			return false
 		}

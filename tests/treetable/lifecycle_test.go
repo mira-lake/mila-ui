@@ -22,7 +22,7 @@ import (
 func TestTreeTableMountedSnapshotReleasesRowIDs(t *testing.T) {
 	for _, update := range []string{"replace", "reply", "small branch reply"} {
 		t.Run(update, func(t *testing.T) {
-			children := make([]treetable.TreeTableRow, 64)
+			children := make([]treetable.Row, 64)
 			oldIDs := make([]weak.Pointer[byte], len(children))
 			for i := range children {
 				name := fmt.Sprintf("row-%02d", i)
@@ -30,11 +30,11 @@ func TestTreeTableMountedSnapshotReleasesRowIDs(t *testing.T) {
 				children[i].ID = data[:len(name)]
 				oldIDs[i] = weak.Make(unsafe.StringData(data))
 			}
-			roots := []treetable.TreeTableRow{{ID: "root", Children: children}}
+			roots := []treetable.Row{{ID: "root", Children: children}}
 			if update == "small branch reply" {
-				roots = append(roots, treetable.TreeTableRow{ID: "sibling", Disabled: true, Children: benchmarkTreeRows(128)[0].Children})
+				roots = append(roots, treetable.Row{ID: "sibling", Disabled: true, Children: benchmarkTreeRows(128)[0].Children})
 			}
-			st, err := treetable.NewTreeTableState(roots)
+			st, err := treetable.NewState(roots)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -48,9 +48,9 @@ func TestTreeTableMountedSnapshotReleasesRowIDs(t *testing.T) {
 			if !h.HasText("row-00") || h.HasText("row-63") {
 				t.Fatal("expected only the first rows in the viewport")
 			}
-			next := []treetable.TreeTableRow{{ID: "row-00"}, {ID: "new"}}
+			next := []treetable.Row{{ID: "row-00"}, {ID: "new"}}
 			if update == "replace" {
-				err = st.ReplaceRows([]treetable.TreeTableRow{{ID: "root", Children: next}})
+				err = st.ReplaceRows([]treetable.Row{{ID: "root", Children: next}})
 			} else {
 				req, ok := st.RequestChildren("root")
 				if !ok {
@@ -77,21 +77,21 @@ func TestTreeTableMountedSnapshotReleasesRowIDs(t *testing.T) {
 }
 
 func TestTreeTableChildRepliesReleaseOversizedIndex(t *testing.T) {
-	roots := make([]treetable.TreeTableRow, 8)
+	roots := make([]treetable.Row, 8)
 	for i := range roots {
 		id := fmt.Sprintf("branch-%d", i)
 		roots[i].ID = id
 		for j := range 16 {
-			roots[i].Children = append(roots[i].Children, treetable.TreeTableRow{ID: fmt.Sprintf("%s-%d", id, j)})
+			roots[i].Children = append(roots[i].Children, treetable.Row{ID: fmt.Sprintf("%s-%d", id, j)})
 		}
 	}
-	st, err := treetable.NewTreeTableState(roots)
+	st, err := treetable.NewState(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
 	index := reflect.ValueOf(st).Elem().FieldByName("tree").FieldByName("nodes")
 	initial := index.Pointer()
-	refresh := func(id string, children []treetable.TreeTableRow) {
+	refresh := func(id string, children []treetable.Row) {
 		t.Helper()
 		req, ok := st.RequestChildren(id)
 		if !ok {
@@ -120,7 +120,7 @@ func TestTreeTableChildRepliesReleaseOversizedIndex(t *testing.T) {
 
 func TestTreeTableSnapshotKeepsScrolledCursorAndChecks(t *testing.T) {
 	rows := benchmarkTreeRows(200)[0].Children
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,11 +207,11 @@ func TestTreeTableInputAcrossSnapshotBeforeRedraw(t *testing.T) {
 func TestTreeTableDisabledDisclosureDuringSnapshot(t *testing.T) {
 	for _, update := range []string{"replace", "reply"} {
 		t.Run(update, func(t *testing.T) {
-			rows := []treetable.TreeTableRow{
-				{ID: "locked", Label: "Locked branch", Disabled: true, Children: []treetable.TreeTableRow{{ID: "child", Label: "Visible child"}}},
+			rows := []treetable.Row{
+				{ID: "locked", Label: "Locked branch", Disabled: true, Children: []treetable.Row{{ID: "child", Label: "Visible child"}}},
 				{ID: "other", HasChildren: true},
 			}
-			st, err := treetable.NewTreeTableState(rows)
+			st, err := treetable.NewState(rows)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -247,8 +247,8 @@ func TestTreeTableDisabledDisclosureDuringSnapshot(t *testing.T) {
 }
 
 func TestDisabledExpansionFollowsHostUpdates(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-		{ID: "locked", Disabled: true, Children: []treetable.TreeTableRow{{ID: "child"}}},
+	st, err := treetable.NewState([]treetable.Row{
+		{ID: "locked", Disabled: true, Children: []treetable.Row{{ID: "child"}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -293,7 +293,7 @@ func TestDisabledTreeKeepsOpenBranchDuringRelease(t *testing.T) {
 }
 
 func TestEmptyReplyRetiresDisabledDisclosure(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{{ID: "branch", Disabled: true, HasChildren: true}})
+	st, err := treetable.NewState([]treetable.Row{{ID: "branch", Disabled: true, HasChildren: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +346,7 @@ func TestTreeTableTerminalSnapshotClearsDisclosure(t *testing.T) {
 			st.SetExpanded("legacy", true)
 			if update == "replace" {
 				rows := sampleTreeRows()
-				rows[1].Children = []treetable.TreeTableRow{}
+				rows[1].Children = []treetable.Row{}
 				if err := st.ReplaceRows(rows); err != nil {
 					t.Fatal(err)
 				}
@@ -386,7 +386,7 @@ func TestTreeTableResolvedNoticeReturnsCurrentToBranch(t *testing.T) {
 	if got := st.CurrentID(); got != "" {
 		t.Fatalf("Down did not reach the load notice: %q", got)
 	}
-	if err := st.ReceiveChildren(request, []treetable.TreeTableRow{{ID: "child", Label: "Child"}}, nil); err != nil {
+	if err := st.ReceiveChildren(request, []treetable.Row{{ID: "child", Label: "Child"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.Frame()
@@ -439,13 +439,13 @@ func TestTreeTableRetryRequiresLoadHandler(t *testing.T) {
 	}
 	st.SetExpanded("legacy", true)
 	hasLoader := ui.NewSignal(false)
-	var got treetable.TreeTableRequest
+	var got treetable.Request
 	var tableEl ui.Element
 	h := testkit.New(t, func() {
 		ui.DynamicOn(hasLoader.Get, func(on bool) {
-			var onLoad func(treetable.TreeTableRequest)
+			var onLoad func(treetable.Request)
 			if on {
-				onLoad = func(r treetable.TreeTableRequest) { got = r }
+				onLoad = func(r treetable.Request) { got = r }
 			}
 			tableEl = treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
 				OnLoad: onLoad,
@@ -472,12 +472,12 @@ func TestTreeTableResolvedNoticeSurvivesSameFrameReorder(t *testing.T) {
 	}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, "Legacy")
 	h.Key(0, ui.KeyDown)
-	rows := append([]treetable.TreeTableRow{{ID: "new", Label: "New"}}, sampleTreeRows()...)
-	rows[2].Children = []treetable.TreeTableRow{}
+	rows := append([]treetable.Row{{ID: "new", Label: "New"}}, sampleTreeRows()...)
+	rows[2].Children = []treetable.Row{}
 	if err := st.ReplaceRows(rows); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ReceiveChildren(req, nil, nil); !errors.Is(err, treetable.ErrTreeTableStaleRequest) {
+	if err := st.ReceiveChildren(req, nil, nil); !errors.Is(err, treetable.ErrStaleRequest) {
 		t.Fatalf("replacement accepted the old notice request: %v", err)
 	}
 	h.Frame()
@@ -504,11 +504,11 @@ func TestTreeTableFocusedLoadButtonsAcceptEnter(t *testing.T) {
 				}
 			}
 			st.SetExpanded("legacy", true)
-			var loads []treetable.TreeTableRequest
+			var loads []treetable.Request
 			var tableEl ui.Element
 			h := testkit.New(t, func() {
 				tableEl = treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
-					OnLoad: func(req treetable.TreeTableRequest) { loads = append(loads, req) },
+					OnLoad: func(req treetable.Request) { loads = append(loads, req) },
 				}).Style(s.Size(s.Fill, s.Fill))
 			}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
 			h.Key(0, ui.KeyTab)
@@ -573,9 +573,9 @@ func TestTreeTableHiddenCursorReconciledAfterSnapshot(t *testing.T) {
 			mode = "retain"
 		}
 		t.Run(mode+"/move_under_collapsed_replace", func(t *testing.T) {
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-				{ID: "a", Label: "Branch A", Children: []treetable.TreeTableRow{{ID: "x", Label: "Target X"}}},
-				{ID: "b", Label: "Branch B", Children: []treetable.TreeTableRow{{ID: "b1", Label: "B1"}}},
+			st, err := treetable.NewState([]treetable.Row{
+				{ID: "a", Label: "Branch A", Children: []treetable.Row{{ID: "x", Label: "Target X"}}},
+				{ID: "b", Label: "Branch B", Children: []treetable.Row{{ID: "b1", Label: "B1"}}},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -599,9 +599,9 @@ func TestTreeTableHiddenCursorReconciledAfterSnapshot(t *testing.T) {
 			}
 
 			// Move X under collapsed Branch B.
-			if err := st.ReplaceRows([]treetable.TreeTableRow{
+			if err := st.ReplaceRows([]treetable.Row{
 				{ID: "a", Label: "Branch A"},
-				{ID: "b", Label: "Branch B", Children: []treetable.TreeTableRow{{ID: "b1", Label: "B1"}, {ID: "x", Label: "Target X"}}},
+				{ID: "b", Label: "Branch B", Children: []treetable.Row{{ID: "b1", Label: "B1"}, {ID: "x", Label: "Target X"}}},
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -628,7 +628,7 @@ func TestTreeTableHiddenCursorReconciledAfterSnapshot(t *testing.T) {
 				t.Fatalf("after collapsing b, CurrentID = %q, want b", st.CurrentID())
 			}
 			// Delete and rename ID clear cursor cleanly.
-			if err := st.ReplaceRows([]treetable.TreeTableRow{{ID: "b-renamed", Label: "Branch B"}}); err != nil {
+			if err := st.ReplaceRows([]treetable.Row{{ID: "b-renamed", Label: "Branch B"}}); err != nil {
 				t.Fatal(err)
 			}
 			h.Frame()
@@ -643,13 +643,13 @@ func TestTreeTableHiddenCursorReconciledAfterSnapshot(t *testing.T) {
 		})
 
 		t.Run(mode+"/move_under_collapsed_receive_children", func(t *testing.T) {
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+			st, err := treetable.NewState([]treetable.Row{
 				{
 					ID:    "root",
 					Label: "Root",
-					Children: []treetable.TreeTableRow{
-						{ID: "open-sub", Label: "Open Sub", Children: []treetable.TreeTableRow{{ID: "x", Label: "Target X"}}},
-						{ID: "closed-sub", Label: "Closed Sub", Children: []treetable.TreeTableRow{{ID: "c1", Label: "C1"}}},
+					Children: []treetable.Row{
+						{ID: "open-sub", Label: "Open Sub", Children: []treetable.Row{{ID: "x", Label: "Target X"}}},
+						{ID: "closed-sub", Label: "Closed Sub", Children: []treetable.Row{{ID: "c1", Label: "C1"}}},
 					},
 				},
 			})
@@ -678,9 +678,9 @@ func TestTreeTableHiddenCursorReconciledAfterSnapshot(t *testing.T) {
 			if !ok {
 				t.Fatal("RequestChildren(root) failed")
 			}
-			if err := st.ReceiveChildren(req, []treetable.TreeTableRow{
+			if err := st.ReceiveChildren(req, []treetable.Row{
 				{ID: "open-sub", Label: "Open Sub"},
-				{ID: "closed-sub", Label: "Closed Sub", Children: []treetable.TreeTableRow{{ID: "c1", Label: "C1"}, {ID: "x", Label: "Target X"}}},
+				{ID: "closed-sub", Label: "Closed Sub", Children: []treetable.Row{{ID: "c1", Label: "C1"}, {ID: "x", Label: "Target X"}}},
 			}, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -695,9 +695,9 @@ func TestTreeTableHiddenCursorReconciledAfterSnapshot(t *testing.T) {
 		})
 
 		t.Run(mode+"/notice_moved_under_collapsed", func(t *testing.T) {
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+			st, err := treetable.NewState([]treetable.Row{
 				{ID: "lazy", Label: "Lazy", HasChildren: true},
-				{ID: "box", Label: "Box", Children: []treetable.TreeTableRow{{ID: "b1", Label: "B1"}}},
+				{ID: "box", Label: "Box", Children: []treetable.Row{{ID: "b1", Label: "B1"}}},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -710,7 +710,7 @@ func TestTreeTableHiddenCursorReconciledAfterSnapshot(t *testing.T) {
 				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
 					RetainCells: retain,
 					ExpandMode:  treetable.ExpandOnChevronOrDoubleClick,
-					OnLoad:      func(req treetable.TreeTableRequest) { loads = append(loads, req.ID) },
+					OnLoad:      func(req treetable.Request) { loads = append(loads, req.ID) },
 				}).Style(s.Size(s.Fill, s.Fill))
 			}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 
@@ -721,8 +721,8 @@ func TestTreeTableHiddenCursorReconciledAfterSnapshot(t *testing.T) {
 			}
 
 			// Move lazy (still expanded in open set, still unloaded) under collapsed box.
-			if err := st.ReplaceRows([]treetable.TreeTableRow{
-				{ID: "box", Label: "Box", Children: []treetable.TreeTableRow{{ID: "lazy", Label: "Lazy", HasChildren: true}}},
+			if err := st.ReplaceRows([]treetable.Row{
+				{ID: "box", Label: "Box", Children: []treetable.Row{{ID: "lazy", Label: "Lazy", HasChildren: true}}},
 			}); err != nil {
 				t.Fatal(err)
 			}

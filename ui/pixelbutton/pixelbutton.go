@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -435,10 +436,7 @@ func pixelFieldInk(tok *theme.Tokens, style buttonface.Style) (base, lit s.Color
 	case buttonface.Danger:
 		return tok.Action.DangerText, tok.Action.DangerText
 	default:
-		if tok.Mode != theme.AppearanceLight {
-			return tok.Text.Primary, tok.Text.Primary
-		}
-		return tok.Text.Primary, tok.Action.InlineText
+		return themerecipe.NeutralAccentPair(tok)
 	}
 }
 

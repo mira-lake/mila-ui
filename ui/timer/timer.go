@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -217,12 +218,8 @@ func Timer(duration func() time.Duration, o Options) ui.Element {
 		tok := tokens.Get()
 		height, _, _ := metrics(o.Size, tok.Typography)
 		tone := statusTone(tok, readStatus())
-		bg, border := tone.Surface, tone.Border
+		bg, border := themerecipe.ActivePillColors(tok, tone)
 		outline := tok.Border.Base
-		if tok.Traits.FlatRestingSurfaces {
-			bg = tok.Surface.ActivePill
-			border = tok.Border.Frame
-		}
 
 		base := s.Of(
 			s.Direction(s.Horizontal),

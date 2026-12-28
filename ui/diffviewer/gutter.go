@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -186,8 +187,8 @@ func (local *viewer) paintGutter(input ui.Element) {
 		if !needGutter && !needEmptyOldFiller && !needClassicSplitWords {
 			return
 		}
-		wordDelTint := diffWordOverlayTone(tok.Status.Danger, tok)
-		wordAddTint := diffWordOverlayTone(tok.Status.Success, tok)
+		wordDelTint := themerecipe.DiffWordOverlay(tok, tok.Status.Danger)
+		wordAddTint := themerecipe.DiffWordOverlay(tok, tok.Status.Success)
 		font := codechrome.EditorFont(s.Font)
 		fontStyle := codechrome.EditorFontAttr(font)
 		hunks := local.stats.Hunks
@@ -392,11 +393,4 @@ func bufferLangTabSize(buf *editor.Buffer) int {
 		}
 	}
 	return 0
-}
-
-func diffWordOverlayTone(tone theme.Tone, tok *theme.Tokens) st.Color {
-	if tok.Traits.FlatRestingSurfaces {
-		return theme.WithAlpha8(tone.Mark, 64)
-	}
-	return tone.SurfacePressed
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -385,7 +386,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			}
 			drawDis := p.Disabled()
 			tok := paintutil.PaintTokens(baseTokens.Peek(), p.Theme())
-			pal := resolvePrecisionPalette(tok, p.Theme(), drawDis)
+			pal := themerecipe.PrecisionTrack(tok, p.Theme(), drawDis)
 			val := valSig.Peek()
 			rtl := rtlReader.Peek()
 			inset := paintutil.NativeSpace(tok, 2.5)
@@ -401,7 +402,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			thumbX := slidercore.ThumbCenterX(r.X, r.W, inset, visFrac)
 			fillStart := slidercore.PrecisionFillStart(r.X, r.W, inset, rtl)
 			paintPrecisionTrack(p, r, inset, cy, pal, ticks, fillStart, thumbX)
-			paintPrecisionThumb(p, thumbX, cy, drawHover, drawActive, drawFocused, pal)
+			paintPrecisionThumb(p, tok, thumbX, cy, drawHover, drawActive, drawFocused, pal)
 		})
 
 		return control, tokens, disReader

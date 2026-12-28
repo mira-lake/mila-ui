@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,13 +22,7 @@ func CapacityTrack(height float32, tokens ui.Reader[*theme.Tokens], fill func() 
 }
 
 func EmptyColor(tok theme.Tokens, subtle bool) s.Color {
-	if tok.Traits.FlatRestingSurfaces {
-		return tok.Surface.Well
-	}
-	if subtle {
-		return tok.Border.Subtle
-	}
-	return tok.Border.Base
+	return themerecipe.EmptyTrack(&tok, subtle)
 }
 
 func CapacityReference(p *ui.Painter, rail ui.Rect, share float64, markHeight float32, background, ink s.Color) {

@@ -275,7 +275,9 @@ See [Status Indicator](status-indicator.md), [Activity Indicator](particle-orb.m
 
 ## Round metrics footer (`RoundMetrics`)
 
-`RoundMetrics` (`Working-11`) renders a fixed 36-DIP single-line footer with a 1-DIP hairline top border after a terminal round (`Snapshot.Terminal && Slot == Snapshot.Ref`). Change `ActionsKey` to mount a different set of leading controls. Leading `Actions` float cleanly over the left edge so hover-expanding buttons (`button.ExpandingIconButton`) never shift trailing readings, and a 24×24 icon button opens the details popover.
+`RoundMetrics` (`Working-11`) renders a 36-DIP footer at rest after a terminal round (`Snapshot.Terminal && Slot == Snapshot.Ref`). A 1-DIP hairline separates it from the round. The details button stays in place while a leading action pushes readings onto a second line.
+
+Build expanding controls synchronously in `MetricsOptions.Actions`. The footer tracks `button.ExpandingIconButton`, `button.CopyButton` with `ExpandLabel`, and `speechbubble.TranslationToggle` through the last closing animation, including copy feedback. Controls mounted later by a conditional branch miss registration. Only rows with no registered controls infer expansion from width changes on hover or focus, so a delayed control in a fixed-width slot can overlap readings.
 
 Each `Metric` supports optional `Tone` (`MetricToneDefault`, `MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`) and `AlertNote`:
 

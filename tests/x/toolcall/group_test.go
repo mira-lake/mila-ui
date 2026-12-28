@@ -1032,13 +1032,13 @@ func TestGroupHonorsOpenBeforeMount(t *testing.T) {
 			})
 		}, testkit.WithSize(480, 180), testkit.WithReduceMotion(true))
 		h.Frame()
-		if state.IsOpen() != open || h.MustAccessByRole(ui.RoleDisclosure, "").Expanded != open || h.HasText("Child row") != open {
-			t.Errorf("SetOpen(%t) lost on mount: open=%t, texts=%v", open, state.IsOpen(), h.Texts())
+		if state.Open() != open || h.MustAccessByRole(ui.RoleDisclosure, "").Expanded != open || h.HasText("Child row") != open {
+			t.Errorf("SetOpen(%t) lost on mount: open=%t, texts=%v", open, state.Open(), h.Texts())
 		}
 		if !open {
 			request.Set("later")
 			h.Frame()
-			if !state.IsOpen() {
+			if !state.Open() {
 				t.Fatal("new request should reopen the group")
 			}
 		}
@@ -1110,7 +1110,7 @@ func BenchmarkGroupFailureDisclosure(b *testing.B) {
 	h.Advance(time.Second)
 	b.ReportAllocs()
 	for b.Loop() {
-		state.SetOpen(!state.IsOpen())
+		state.SetOpen(!state.Open())
 		for range 24 {
 			h.Frame()
 		}

@@ -42,9 +42,9 @@ func TestTreeTableChangedChecksReuseSelectionStorage(t *testing.T) {
 }
 
 func TestTreeTableMixedSubtreeUpdatesKnownAndUnknownChildren(t *testing.T) {
-	s, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-		{ID: "group", Children: []treetable.TreeTableRow{
-			{ID: "empty", HasChildren: true, Children: []treetable.TreeTableRow{}},
+	s, err := treetable.NewState([]treetable.Row{
+		{ID: "group", Children: []treetable.Row{
+			{ID: "empty", HasChildren: true, Children: []treetable.Row{}},
 			{ID: "pending", HasChildren: true},
 		}},
 		{ID: "other"},
@@ -116,27 +116,27 @@ func TestTreeTableSelectedIDsAcrossChildReplies(t *testing.T) {
 	if !ok {
 		t.Fatal("could not load the checked branch")
 	}
-	if err := s.ReplaceRows([]treetable.TreeTableRow{{ID: "prod"}, {ID: "prod"}}); err == nil {
+	if err := s.ReplaceRows([]treetable.Row{{ID: "prod"}, {ID: "prod"}}); err == nil {
 		t.Fatal("accepted duplicate row IDs")
 	}
-	if err := s.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "new"}, {ID: "platform"}}, nil); err == nil {
+	if err := s.ReceiveChildren(req, []treetable.Row{{ID: "new"}, {ID: "platform"}}, nil); err == nil {
 		t.Fatal("accepted a child ID used by another branch")
 	}
-	if s.Label("new") != "" || s.LoadState("legacy") != treetable.TreeTableLoadFailed || s.AllCheckState() != ui.CheckOn {
+	if s.Label("new") != "" || s.LoadState("legacy") != treetable.LoadFailed || s.AllCheckState() != ui.CheckOn {
 		t.Fatal("rejected child snapshot changed the hierarchy or selection")
 	}
 	retry, ok := s.RequestChildren("legacy")
 	if !ok {
 		t.Fatal("could not retry the checked branch")
 	}
-	rows := []treetable.TreeTableRow{{ID: "last"}, {ID: "unknown-b", HasChildren: true}, {ID: "first"}, {ID: "unknown-a", HasChildren: true}}
-	if err := s.ReceiveChildren(req, rows, nil); !errors.Is(err, treetable.ErrTreeTableStaleRequest) {
+	rows := []treetable.Row{{ID: "last"}, {ID: "unknown-b", HasChildren: true}, {ID: "first"}, {ID: "unknown-a", HasChildren: true}}
+	if err := s.ReceiveChildren(req, rows, nil); !errors.Is(err, treetable.ErrStaleRequest) {
 		t.Errorf("superseded child reply returned %v", err)
 	}
 	if err := s.ReceiveChildren(retry, rows, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReceiveChildren(retry, nil, nil); !errors.Is(err, treetable.ErrTreeTableStaleRequest) {
+	if err := s.ReceiveChildren(retry, nil, nil); !errors.Is(err, treetable.ErrStaleRequest) {
 		t.Errorf("duplicate child reply returned %v", err)
 	}
 	wantLeaves, wantPending := []string{"prod", "stage", "last", "first"}, []string{"unknown-b", "unknown-a"}

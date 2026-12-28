@@ -23,7 +23,7 @@ func TestMarkdownReaderUsesSemanticReadingSurfaces(t *testing.T) {
 			tok := app.Tokens()
 			var state markdownui.State
 			h := testkit.New(t, func() {
-				markdownui.Reader(&state, "Inline `value`.\n\n~~~go\nvalue := 42\n~~~\n", markdownui.MarkdownReaderOptions{})
+				markdownui.Reader(&state, "Inline `value`.\n\n~~~go\nvalue := 42\n~~~\n", markdownui.ReaderOptions{})
 			}, testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: true}), testkit.WithHighContrast(true), testkit.WithSize(400, 180))
 			h.Frame()
 
@@ -40,7 +40,7 @@ func TestMarkdownGoIdentifierUsesEditorTextInk(t *testing.T) {
 	var st markdownui.State
 	t.Cleanup(st.Reset)
 	h := testkit.New(t, func() {
-		markdownui.Reader(&st, "```go\n"+name+"\n```", markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&st, "```go\n"+name+"\n```", markdownui.ReaderOptions{
 			HideHeader: true, CopyCode: true, Height: 180,
 		})
 	}, testkit.WithSize(420, 220), testkit.WithMode(theme.AppearanceDark))
@@ -69,7 +69,7 @@ func TestMarkdownReaderSourceAndNativeCopy(t *testing.T) {
 	source := "# 标题\r\n\r\n**结论。**后文  \r\n\r\n- 甲\r\n- 乙\r\n\r\n```go\r\n\tvalue := 42\r\n```\r\n"
 	var state markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{CopySource: true, CopyCode: true})
+		markdownui.Reader(&state, source, markdownui.ReaderOptions{CopySource: true, CopyCode: true})
 	}, testkit.WithSize(620, 600))
 	h.SetLocale("zh-Hans")
 	h.Frame()
@@ -101,7 +101,7 @@ func TestMarkdownReaderAppendThemeAndStreamCompletion(t *testing.T) {
 	state.Native.Reveal = &nativemd.Reveal{Unit: nativemd.AtOnce, Fade: -1}
 
 	h := testkit.New(t, func() {
-		markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, sourceSig, markdownui.ReaderOptions{
 			Streaming: streamingSig.Get,
 		})
 	}, testkit.WithSize(620, 460))
@@ -155,7 +155,7 @@ func TestMarkdownReaderPacingPauseAndHiddenSettling(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Hidden(hiddenSig).Children(func() {
-			markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, sourceSig, markdownui.ReaderOptions{
 				Streaming: func() bool { return !doneSig.Get() },
 				Paused:    hiddenSig.Get,
 			})
@@ -205,7 +205,7 @@ func TestMarkdownReaderCallbacksAnchorsAndUnknownCode(t *testing.T) {
 	source := "[Host link](https://example.test/original)\n\n```unknown-language\nplain content\n```\n\n" +
 		strings.Repeat("Paragraph.\n\n", 30) + "## Target heading\n\nAt the target.\n"
 	h := testkit.New(t, func() {
-		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{Height: 220})
+		markdownui.Reader(&state, source, markdownui.ReaderOptions{Height: 220})
 	}, testkit.WithSize(620, 300))
 	h.Frame()
 
@@ -239,7 +239,7 @@ func TestMarkdownFileLinkReadingColors(t *testing.T) {
 			t.Cleanup(state.Reset)
 			const path = "src/main.go:42"
 			h := testkit.New(t, func() {
-				markdownui.Reader(&state, "Introduction\n\n[Implementation](src/main.go:42)\n\n`src/main.go:42`", markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&state, "Introduction\n\n[Implementation](src/main.go:42)\n\n`src/main.go:42`", markdownui.ReaderOptions{
 					HideHeader: true, ColorMode: tc.mode, Theme: tc.custom,
 					FileLinks: &markdownui.FileLinks{
 						CodeTarget: func(code string) string { return code },
@@ -293,7 +293,7 @@ func TestMarkdownFileLinksPreserveNativeHandlers(t *testing.T) {
 		OnOpen: func(dest string) { actions = append(actions, "open "+dest) },
 	}
 	h := testkit.New(t, func() {
-		markdownui.Reader(&state, "`symbol`\n\n`file.go`\n\n[notes](#heading)", markdownui.MarkdownReaderOptions{FileLinks: links})
+		markdownui.Reader(&state, "`symbol`\n\n`file.go`\n\n[notes](#heading)", markdownui.ReaderOptions{FileLinks: links})
 	}, testkit.WithSize(480, 280))
 	h.Frame()
 	for _, label := range []string{"symbol", "file.go", "notes"} {
@@ -324,7 +324,7 @@ func TestMarkdownReaderFenceCopyWaitsForClose(t *testing.T) {
 	streamingSig := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
-		markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, sourceSig, markdownui.ReaderOptions{
 			CopyCode:  true,
 			Streaming: streamingSig.Get,
 		})
@@ -351,7 +351,7 @@ func BenchmarkMarkdownReaderCached(b *testing.B) {
 			var state markdownui.State
 			source := strings.Repeat("## Heading\n\nA paragraph with **strong text**, 中文🙂 and `code`.\n\n", n)
 			h := testkit.New(b, func() {
-				markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{Height: 280})
+				markdownui.Reader(&state, source, markdownui.ReaderOptions{Height: 280})
 			}, testkit.WithSize(620, 420))
 			h.Frame()
 			b.ReportAllocs()
@@ -370,7 +370,7 @@ func TestMarkdownReaderNormalizesInvalidMeasurementsBeforeCaching(t *testing.T) 
 		custom.Headings[0].Size = invalid
 		source := "# Heading\n\nBody text.\n\n~~~text\ncode block\n~~~"
 		h := testkit.New(t, func() {
-			markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, source, markdownui.ReaderOptions{
 				Height:   invalid,
 				BodySize: invalid,
 				Theme:    &custom,
@@ -395,7 +395,7 @@ func TestMarkdownFenceRadiusDefaultsAcrossAppearances(t *testing.T) {
 			customSig := ui.NewSignal[*nativemd.Theme](nil)
 			h := testkit.New(t, func() {
 				ui.DynamicOn(customSig.Get, func(custom *nativemd.Theme) {
-					markdownui.Reader(&state, "~~~text\ncode block\n~~~", markdownui.MarkdownReaderOptions{
+					markdownui.Reader(&state, "~~~text\ncode block\n~~~", markdownui.ReaderOptions{
 						Theme: custom,
 					})
 				})
@@ -420,14 +420,14 @@ func TestMarkdownFenceRadiusDefaultsAcrossAppearances(t *testing.T) {
 }
 
 func TestMarkdownReaderFirstOverrideMountOptions(t *testing.T) {
-	base := markdownui.MarkdownReaderOptions{
+	base := markdownui.ReaderOptions{
 		Height:    200,
 		FocusRail: true,
 		Style:     codeblock.CodeStyleCatppuccin,
 		ColorMode: codeblock.CodeColorDark,
 	}
 	type runs struct{ rail, style, mode int }
-	mount := func(t *testing.T, opts markdownui.MarkdownReaderOptions) (*markdownui.State, *testkit.Harness, *runs) {
+	mount := func(t *testing.T, opts markdownui.ReaderOptions) (*markdownui.State, *testkit.Harness, *runs) {
 		t.Helper()
 		var state markdownui.State
 		var count runs
@@ -498,8 +498,8 @@ func TestMarkdownReaderFirstOverrideMountOptions(t *testing.T) {
 	})
 
 	t.Run("RegularChangesNotifyOnce", func(t *testing.T) {
-		state, h, count := mount(t, markdownui.MarkdownReaderOptions{Height: 200})
-		for i, opts := range []markdownui.MarkdownReaderOptions{base, {}} {
+		state, h, count := mount(t, markdownui.ReaderOptions{Height: 200})
+		for i, opts := range []markdownui.ReaderOptions{base, {}} {
 			set := func() {
 				state.SetFocusRail(opts.FocusRail)
 				state.SetStyle(opts.Style)
@@ -532,7 +532,7 @@ func TestMarkdownLinkDefaultNavigation(t *testing.T) {
 				}
 				return consume
 			}
-			opts := markdownui.MarkdownReaderOptions{Height: 200}
+			opts := markdownui.ReaderOptions{Height: 200}
 			if files {
 				opts.FileLinks = &markdownui.FileLinks{
 					FileLabel: func(string) string { return "" },

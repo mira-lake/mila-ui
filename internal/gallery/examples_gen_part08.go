@@ -4,49 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart08(code string) (string, string, bool) {
 	switch code {
-	case "LineChart-03":
-		return `// Initialize outside View; retain model.Chart on the owning window model.
-// Replace accepts detached snapshots; math.NaN() marks a missing observation.
-if !model.Initialized {
-	snapshot := chart.LineChartSnapshot{
-		Points: []chart.LineChartPoint{
-			{ID: "0", Label: "08:00", X: 0},
-			{ID: "1", Label: "09:00", X: 1},
-			{ID: "2", Label: "10:00", X: 2},
-			{ID: "3", Label: "11:00", X: 3},
-			{ID: "4", Label: "12:00", X: 4},
-			{ID: "5", Label: "13:00", X: 5},
-			{ID: "6", Label: "14:00", X: 6},
-			{ID: "7", Label: "15:00", X: 7},
-			{ID: "8", Label: "16:00", X: 8},
-			{ID: "9", Label: "17:00", X: 9},
-			{ID: "10", Label: "18:00", X: 10},
-			{ID: "11", Label: "19:00", X: 11},
-		},
-		Series: []chart.LineChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
-			{ID: "series-1", Label: "Astra", Values: []float64{75.1, 74.3, 66.8, 57.3, 51, 49.7, 51.4, 53.1, 53, 52.4, 54.2, 60.1}},
-			{ID: "series-2", Label: "Terra", Values: []float64{91.9, 85, 72.9, 61.8, 57.3, 60.5, 68.5, 76, 79.7, 79.7, 78.9, 79.5}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
-chart.LineChart(&model.Chart, chart.LineChartOptions{
-	Label:       prop.Str("Generation speed · Sample data"),
-	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-	Unit:        prop.Str("Token/s"),
-	Height:      250,
-	Curve:       mygochart.CurveMonotone,
-	ShowPoints:  false,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/chart/line.go", true
 	case "LineChart-04":
 		return `// Initialize outside View; retain model.Chart on the owning window model.
 // Replace accepts detached snapshots; math.NaN() marks a missing observation.
@@ -76,13 +33,12 @@ if !model.Initialized {
 }
 
 // View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 chart.LineChart(&model.Chart, chart.LineChartOptions{
 	Label:       prop.Str("Generation speed · Sample data"),
 	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 	Unit:        prop.Str("Token/s"),
 	Height:      250,
-	Curve:       mygochart.CurveStepAfter,
+	Curve:       chart.CurveStepAfter,
 	ShowPoints:  false,
 	Loading:     prop.False,
 	Error:       prop.Str(""),
@@ -117,13 +73,12 @@ if !model.Initialized {
 }
 
 // View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 chart.LineChart(&model.Chart, chart.LineChartOptions{
 	Label:       prop.Str("Generation speed · Sample data"),
 	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 	Unit:        prop.Str("Token/s"),
 	Height:      250,
-	Curve:       mygochart.CurveLinear,
+	Curve:       chart.CurveLinear,
 	ShowPoints:  false,
 	Loading:     prop.False,
 	Error:       prop.Str(""),
@@ -189,13 +144,12 @@ if !model.Initialized {
 }
 
 // View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 chart.LineChart(&model.Chart, chart.LineChartOptions{
 	Label:       prop.Str("Generation speed · Sample data"),
 	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 	Unit:        prop.Str("Token/s"),
 	Height:      250,
-	Curve:       mygochart.CurveMonotone,
+	Curve:       chart.CurveMonotone,
 	ShowPoints:  false,
 	Loading:     prop.False,
 	Error:       prop.Str(""),
@@ -371,7 +325,7 @@ markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 	case "MarkdownReader-01":
 		return `// Outside View: retain one markdown.State per document/window, set host callbacks
 // on model.Reader.Native.OnLink (nil LoadImage performs no fetch), and call Reset() when clearing the view.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
 	Controls:   true,
@@ -385,7 +339,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-02":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
 	Controls:   true,
@@ -399,7 +353,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-03":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
 	Controls:   true,
@@ -413,7 +367,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-04":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
 	Controls:   true,
@@ -427,7 +381,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-05":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
 	Controls:   true,
@@ -442,7 +396,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	case "MarkdownReader-06":
 		return `// Outside View: retain model.Reader, route "#..." destinations to model.Reader.ScrollToAnchor,
 // delegate external links to the host, and call Reset() when clearing the view.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     340,
 	Controls:   true,
@@ -456,7 +410,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-07":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     340,
 	Controls:   true,
@@ -471,7 +425,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	case "MarkdownReader-08":
 		return `// Outside View: retain model.Reader (markdown.State) and call model.Reader.Reset() when
 // permanent retirement (not temporary hide); toggle wrapping via model.Reader.SetWrapCode.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
 	Controls:   true,
@@ -486,7 +440,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	case "MarkdownReader-09":
 		return `// Outside View: retain model.Reader and call model.Reader.Reset() when clearing the view
 // (not temporary hide); live style/mode updates apply via SetStyle / SetColorMode.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     340,
 	Controls:   true,
@@ -511,7 +465,7 @@ button.Button(label, button.Options{
 	Style: button.Style{Variant: button.Quiet, Size: button.Small},
 }).KeepFocus().OnClick(func() { model.ShowSource.Set(!model.ShowSource.Peek()) })
 ui.Column().Key("rendered").Hidden(model.ShowSource).Children(func() {
-	markdown.Reader(&model.Reader, originalSource, markdown.MarkdownReaderOptions{
+	markdown.Reader(&model.Reader, originalSource, markdown.ReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     220,
 		BodySize:   16,
@@ -529,7 +483,7 @@ ui.Column().Key("source").Hidden(func() bool { return !model.ShowSource.Get() })
 // Without LoadImage, images display their alt text with zero network fetches.
 // Without Math or Code["mermaid"], formula and diagram sources stay readable.
 // Add only explicitly host-authorized loaders/renderers on model.Reader.Native.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
 	Controls:   true,
@@ -545,7 +499,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		return `// Retain model.Reader (call Reset on retirement) and model.Section24Requested outside View.
 // Route "#section-24" clicks on model.Reader.Native.OnLink to set Section24Requested.
 ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 		Title:         prop.Str("README.md"),
 		Height:        340,
 		Controls:      true,
@@ -581,7 +535,7 @@ ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Childre
 })`, "examples/markdown/advanced.go", true
 	case "MarkdownReader-13":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     340,
 	Find:       true,
@@ -597,7 +551,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	case "MarkdownReader-14":
 		return `// Outside View: retain one FocusRailState per conversation container and one
 // markdown.State per reply; call Reset() on each when clearing the view.
-replyOpts := markdown.MarkdownReaderOptions{
+replyOpts := markdown.ReaderOptions{
 	BodySize:   16,
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
@@ -623,7 +577,7 @@ markdown.FocusRail(&model.Rail, markdown.FocusRailOptions{
 		return `// Outside View: retain model.Reader (call Reset on retirement) and configure
 // model.Reader.Native.Reveal = &nativemd.Reveal{Unit: nativemd.ByWord, CatchUp: 140*time.Millisecond, Fade: 700*time.Millisecond}.
 // Append to message.Source on the owning window; message.Done tracks host completion.
-markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
 	Title:      prop.Str("reply.md"),
 	Height:     300,
 	Controls:   true,
@@ -641,7 +595,7 @@ ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, sh
 // initialize message.Source with the partial prefix (for example
 // "## In Progress\n\nThis is an **unfinished emphasis") and update message.Source
 // together with message.Done.Set(true) once the complete response arrives.
-markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
 	Title:      prop.Str("reply.md"),
 	Height:     200,
 	Controls:   true,
@@ -657,7 +611,7 @@ ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, sh
 	case "MarkdownStream-03":
 		return `// Outside View: retain model.Reader through completion (call model.Reader.Reset() when clearing the view,
 // retirement, not temporary hide) so active text selection stays stable as host chunks append.
-markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
+markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
 	Title:      prop.Str("reply.md"),
 	Height:     300,
 	Controls:   true,
@@ -681,7 +635,7 @@ ui.Column().Style(style.Height(380)).Selectable().Children(func() {
 		i := slices.Index(ids, id)
 		m := &messages[i]
 		ui.Column().Style(style.Width(style.Fill), style.Padding(16, 0)).Children(func() {
-			markdown.Reader(&model.Readers[i], m.Source, markdown.MarkdownReaderOptions{
+			markdown.Reader(&model.Readers[i], m.Source, markdown.ReaderOptions{
 				BodySize:   16,
 				Streaming:  func() bool { return !m.Done.Get() },
 				Paused:     prop.Flag(!active),
@@ -866,6 +820,47 @@ trigger := menu.DropdownMenu(model.Open, groups, menu.Options{
 })
 trigger.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
 trigger.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menu.go", true
+	case "Menu-08":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+// Under Move to project, onAction receives a destination ID.
+// For example, "archive" requests a move to the project named Archive.
+groups := []menu.MenuGroup{{
+	ID: "actions",
+	Items: []menu.Entry{
+		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
+		{
+			ID:    "move",
+			Label: "Move to project",
+			Icon:  icons.Folder(),
+			Children: []menu.MenuGroup{{
+				ID:    "projects",
+				Label: "Recent projects",
+				Items: []menu.Entry{
+					{ID: "ui", Label: "Mila UI"},
+					{ID: "code", Label: "Editor"},
+					{
+						ID:    "more",
+						Label: "More projects",
+						Icon:  icons.FolderOpen(),
+						Children: []menu.MenuGroup{{
+							ID: "other",
+							Items: []menu.Entry{
+								{ID: "sandbox", Label: "Sandbox"},
+								{ID: "archive", Label: "Archive"},
+							},
+						}},
+					},
+				},
+			}},
+		},
+		{ID: "export", Label: "Export session", Icon: icons.Download()},
+	},
+}}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:    prop.Str("Open menu"),
+	Width:    224,
+	OnAction: onAction,
+})`, "examples/menu/menu.go", true
 	}
 	return "", "", false
 }

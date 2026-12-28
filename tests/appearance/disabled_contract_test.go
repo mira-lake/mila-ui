@@ -58,7 +58,7 @@ func TestDisabledContracts(t *testing.T) {
 		fires := 0
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
-				return appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
+				return appearance.SettingsPanel(st, model, appearance.SettingsOptions{
 					HidePreview: true,
 					OnResetAll: func() {
 						fires++
@@ -92,7 +92,7 @@ func TestDisabledContracts(t *testing.T) {
 		fires := 0
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
-				return appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
+				return appearance.SettingsPanel(st, model, appearance.SettingsOptions{
 					HideHeader:  true,
 					HidePreview: true,
 					OnThemeChange: func(next theme.AppearanceOptions) {
@@ -141,7 +141,7 @@ func TestMotionOSNoticeIgnoresScopedReduceMotion(t *testing.T) {
 	tt := testkit.New(t, func() {
 		motion.Adopt(func() motion.Policy { return model.Get().Motion })
 		theme.WithReducedMotion(localReduced, func() {
-			appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
+			appearance.SettingsPanel(st, model, appearance.SettingsOptions{
 				HidePreview: true,
 				OnMotionChange: func(p motion.Policy) {
 					val.Motion = p

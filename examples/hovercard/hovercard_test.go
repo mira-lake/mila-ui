@@ -34,8 +34,8 @@ func TestHoverCardExamplesSmoke(t *testing.T) {
 		}
 		tt.MoveTo(chip.Bounds.Center())
 		tt.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
-		if !scope.IsOpen() || scope.ActiveID() != "ref-file" {
-			t.Fatalf("HoverCard-01 did not open: open=%v active=%q", scope.IsOpen(), scope.ActiveID())
+		if !scope.Open() || scope.ActiveID() != "ref-file" {
+			t.Fatalf("HoverCard-01 did not open: open=%v active=%q", scope.Open(), scope.ActiveID())
 		}
 		tt.ClickAt(chip.Bounds.Center())
 		if opened != "internal/http/router.go" {

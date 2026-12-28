@@ -1,7 +1,6 @@
 package reorderlist
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -78,9 +77,8 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 	if st == nil || p == nil || st.drag.Commit != p || p.Phase == reordercore.PhaseDelivered {
 		return
 	}
-	// Flush any pending reactive mutations (items, groups, disabled, hidden,
-	// CanMove policy state) before validating availability and snapshot.
-	ui.Flush()
+	// Delivery runs inside the commit watch, where ui.Flush has no effect.
+	// Host writes made here settle with the surrounding reactive batch.
 	ctrl.refreshSnapshot()
 	if !ctrl.alive || st.drag.Commit != p {
 		return
@@ -123,9 +121,6 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 		ctrl.notifyDragState()
 		return
 	}
-	// Flush host state changes written inside OnReorder / OnMove so ReconcileCommit
-	// immediately observes adoption vs host decline on the launch frame.
-	ui.Flush()
 	ctrl.refreshSnapshot()
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -967,12 +968,8 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 }
 
 func valueBarColors(tok theme.Tokens, tone ValueBarTone) s.Color {
-	flat := tok.Traits.FlatRestingSurfaces
 	if tone == ValueBarNeutral {
-		if flat {
-			return tok.Status.Neutral.SurfaceHover
-		}
-		return tok.Surface.Hover
+		return themerecipe.TableValueBarFill(&tok, true, theme.Tone{})
 	}
 
 	var t theme.Tone
@@ -991,8 +988,5 @@ func valueBarColors(tok theme.Tokens, tone ValueBarTone) s.Color {
 		t = tok.ToneFromSeed(tok.Action.Primary)
 	}
 
-	if flat {
-		return t.SurfacePressed
-	}
-	return t.SurfaceHover
+	return themerecipe.TableValueBarFill(&tok, false, t)
 }

@@ -21,7 +21,7 @@ func TestPNGIntegrityWithoutPreview(t *testing.T) {
 	defer st.Close()
 	calls := 0
 	st.Configure(dropzone.Rules{OnUpload: func(dropzone.Item, dropzone.UploadAttempt) func() { calls++; return nil }})
-	st.EnqueuePNGBytes(nil, "", bad)
+	st.EnqueuePNGBytes(nil, "", bad, dropzone.BatchOptions{})
 	st.FlushAsync()
 	if calls != 0 || st.Len() != 0 || st.Error() == "" {
 		t.Fatalf("corrupt image reached selection: uploads=%d rows=%d", calls, st.Len())
@@ -122,7 +122,7 @@ func TestLiveErrorTranslation(t *testing.T) {
 	st.Clear()
 	rules.Locale = "en"
 	st.Configure(rules)
-	st.EnqueuePaths(nil, []string{t.TempDir() + "/missing.pdf"})
+	st.EnqueuePaths(nil, []string{t.TempDir() + "/missing.pdf"}, dropzone.BatchOptions{})
 	rules.Locale = "zh-Hans"
 	st.Configure(rules)
 	st.FlushAsync()

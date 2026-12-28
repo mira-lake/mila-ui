@@ -9,12 +9,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestTranslationHoverPreservesLayout(t *testing.T) {
+func TestTranslationHoverPushesOnlyRoundReadingsAndRestoresLayout(t *testing.T) {
 	var d speechBubbleTranslationDemo
 	var row ui.Element
 	tt := newGalleryTester(t, func() {
 		row = ui.Column().Children(func() { d.preview(760) })
-	}, 760, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 760, 960)
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
 	bounds := func(name string) ui.Rect {
@@ -25,19 +25,30 @@ func TestTranslationHoverPreservesLayout(t *testing.T) {
 		}
 		return n.Bounds
 	}
+	neighbors := []string{
+		galleryText("en", "translationDemoUserNative"),
+		galleryText("en", "translationDemoUserMetaNative"),
+		galleryText("en", "bubbleCopy"),
+		roundMetricsCopy("en", "ActionCopy"),
+		roundMetricsCopy("en", "ActionFork"),
+	}
+	completed := workCopy("en", "Completed")
 	for _, tc := range []struct {
-		action    string
-		neighbors []string
+		action         string
+		round, reduced bool
 	}{
-		{galleryText("en", "translationDemoViewSentEN"), []string{galleryText("en", "translationDemoUserNative"), galleryText("en", "translationDemoUserMetaNative"), galleryText("en", "bubbleCopy")}},
-		{"Show original", []string{roundMetricsCopy("en", "ActionCopy"), roundMetricsCopy("en", "ActionFork"), workCopy("en", "Completed")}},
+		{galleryText("en", "translationDemoViewSentEN"), false, false},
+		{"Show original", true, false},
+		{galleryText("en", "translationDemoViewSentEN"), false, true},
+		{"Show original", true, true},
 	} {
-		t.Run(tc.action, func(t *testing.T) {
-			before := make(map[string]ui.Rect)
-			for _, name := range tc.neighbors {
-				before[name] = bounds(name)
-			}
-			height := row.Bounds().H
+		name := tc.action
+		if tc.reduced {
+			name += "/reduced"
+		}
+		t.Run(name, func(t *testing.T) {
+			tt.SetPreferences(ui.Preferences{ReduceMotion: tc.reduced})
+			tt.Frame()
 			toggle := func() ui.Rect {
 				b, ok := tt.AccessByRole(ui.RoleToggleButton, tc.action)
 				if !ok {
@@ -45,22 +56,55 @@ func TestTranslationHoverPreservesLayout(t *testing.T) {
 				}
 				return b.Bounds
 			}
-			button := toggle()
+			before := make(map[string]ui.Rect)
+			for _, name := range neighbors {
+				before[name] = bounds(name)
+			}
+			checkNeighbors := func() {
+				t.Helper()
+				for name, want := range before {
+					if got := bounds(name); got != want {
+						t.Fatalf("%q moved from %+v to %+v", name, want, got)
+					}
+				}
+			}
+			// The round footer is the last child. Its top stays anchored
+			// to the copy button while the bottom follows the preview.
+			height := func() float32 {
+				r := row.Bounds()
+				return r.Y + r.H - bounds(roundMetricsCopy("en", "ActionCopy")).Y
+			}
+			button, reading, rest := toggle(), bounds(completed), height()
 			tt.MoveTo(button.Center())
-			tt.Advance(time.Second)
-			if got := toggle(); got.W <= button.W || got.H != button.H {
-				t.Errorf("expected horizontal expansion from %+v, got %+v", button, got)
+			tt.Advance(2 * theme.DurationNormal)
+			open, pushed, tall := toggle(), bounds(completed), height()
+			if open.W <= button.W || open.H != button.H {
+				t.Fatalf("expected horizontal expansion from %+v, got %+v", button, open)
 			}
-			if got := row.Bounds().H; got != height {
-				t.Errorf("height changed from %v to %v", height, got)
+			if tc.round {
+				if pushed.Y <= reading.Y || !open.Intersect(pushed).Empty() || tall <= rest {
+					t.Fatalf("label %v did not push reading %v below it: %v, heights %v -> %v", open, reading, pushed, rest, tall)
+				}
+			} else if tall != rest || pushed != reading {
+				t.Fatal("user translation hover changed the round footer")
 			}
-			for name, want := range before {
-				if got := bounds(name); got != want {
-					t.Errorf("%q moved from %+v to %+v", name, want, got)
+			for range 16 {
+				checkNeighbors()
+				tt.Frame()
+				if toggle() != open || bounds(completed) != pushed || height() != tall {
+					t.Fatal("layout shifted under a stationary pointer")
 				}
 			}
 			tt.MoveTo(ui.Point{X: 1, Y: 1})
-			tt.Advance(time.Second)
+			// The label closes before the readings slide back up.
+			tt.Advance(2 * theme.DurationNormal)
+			for frame := 1; frame <= 2; frame++ {
+				tt.Frame()
+				checkNeighbors()
+				if toggle() != button || bounds(completed) != reading || height() != rest {
+					t.Fatalf("layout not restored on frame %d: toggle=%v reading=%v height=%v", frame, toggle(), bounds(completed), height())
+				}
+			}
 		})
 	}
 }

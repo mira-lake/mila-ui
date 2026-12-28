@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -265,9 +266,9 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			}
 			return summary()
 		}
-		if o.Static && s.SelectedID() != "" {
+		if o.Static && s.InspectedID() != "" {
 			c.Post(func() {
-				if area.Valid() && s.SelectedID() != "" {
+				if area.Valid() && s.InspectedID() != "" {
 					s.Inspect("")
 					if o.OnInspect != nil {
 						o.OnInspect("")
@@ -312,15 +313,11 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			if o.Kind != SparklineBar {
 				lineWash = chartDataTone(t, primaryColor).SurfacePressed
 			}
-			hoverBg := t.Surface.Hover
-			if t.Traits.FlatRestingSurfaces {
-				hoverBg = t.Selection.Surface
-			}
 			colors := sparklinePaintColors{
 				grid: t.Chart.Grid, baseline: t.Chart.Baseline,
 				cursor: t.Chart.Cursor, axis: t.Chart.Axis,
-				canvas: t.Surface.Canvas, hover: hoverBg,
-				black: t.Traits.FlatRestingSurfaces,
+				canvas: t.Surface.Canvas, hover: themerecipe.ChartEmphasisSurface(t),
+				tok: t,
 			}
 
 			active := guard.active(p, r)

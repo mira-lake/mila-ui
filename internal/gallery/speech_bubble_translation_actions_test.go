@@ -237,13 +237,37 @@ func TestTranslationReplyLocaleDuringFocus(t *testing.T) {
 	if !tt.Focused("Show original") {
 		t.Fatal("lost focus on locale change")
 	}
+	checkTranslationReadingsAfterBlur(t, tt)
+}
+
+func TestTranslationReplyResizeDuringFocus(t *testing.T) {
+	var d speechBubbleTranslationDemo
+	tt := newGalleryTester(t, func() { d.preview(760) }, 320, 1500)
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	if err := tt.Focus("Show original"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	tt.Resize(760, 1500)
+	tt.Advance(time.Second)
+	if !tt.Focused("Show original") {
+		t.Fatal("lost translation focus on resize")
+	}
+	// The wider action slot stays wide after the label collapses.
+	checkTranslationReadingsAfterBlur(t, tt)
+}
+
+func checkTranslationReadingsAfterBlur(t *testing.T, tt *ui.Tester) {
+	t.Helper()
 	if err := tt.Focus(galleryText("en", "bubbleCopy")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
 	copyAt := translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionCopy"))
-	n, ok := tt.AccessNamed(workCopy("en", "Completed"))
-	if !ok || n.Bounds.Y >= copyAt.Y+copyAt.H {
-		t.Fatalf("readings stayed below actions after blur: %v, %v", n.Bounds, copyAt)
+	result, ok := tt.AccessNamed(workCopy("en", "Completed"))
+	y := result.Bounds.Center().Y
+	if !ok || result.Offscreen || result.Bounds.Empty() || y < copyAt.Y || y >= copyAt.Y+copyAt.H {
+		t.Fatalf("readings did not return to the action row: %v, %v", result.Bounds, copyAt)
 	}
 }

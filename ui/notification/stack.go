@@ -15,12 +15,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// NotificationStackMode selects how active notices arrange inside the viewport.
-type NotificationStackMode uint8
+// StackMode selects how active notices arrange inside the viewport.
+type StackMode uint8
 
 const (
 	// StackExpanded renders active notices in an always-open column.
-	StackExpanded NotificationStackMode = iota
+	StackExpanded StackMode = iota
 	// StackCollapsible tucks older notices behind the newest card and
 	// expands the stack on pointer hover or keyboard focus.
 	StackCollapsible
@@ -36,8 +36,8 @@ const (
 	BottomEnd
 )
 
-// NotificationInsets describes physical-edge offsets in DIP.
-type NotificationInsets struct {
+// Insets describes physical-edge offsets in DIP.
+type Insets struct {
 	// Top adds positive offset in DIP from the top window edge.
 	Top float32
 	// Right adds positive offset in DIP from the right window edge.
@@ -48,17 +48,17 @@ type NotificationInsets struct {
 	Left float32
 }
 
-// NotificationViewportOptions configures the window's single toast viewport.
+// ViewportOptions configures the window's single toast viewport.
 // The zero value renders an expanded column at the top trailing corner.
-type NotificationViewportOptions struct {
+type ViewportOptions struct {
 	// Stack selects expanded column or collapsible tucked-card stacking; zero defaults to StackExpanded.
-	Stack NotificationStackMode
+	Stack StackMode
 	// Placement selects which trailing window corner anchors the toast stack; zero defaults to TopEnd.
 	Placement Placement
 
 	// Margin adds positive physical-edge offsets to the default 16 DIP card margin.
 	// Zero and negative values add no offset; available width and height shrink accordingly.
-	Margin NotificationInsets
+	Margin Insets
 }
 
 const (
@@ -82,8 +82,8 @@ func notificationMargin(v float32) float32 {
 	return 0
 }
 
-func sanitizeInsets(in NotificationInsets) NotificationInsets {
-	return NotificationInsets{
+func sanitizeInsets(in Insets) Insets {
+	return Insets{
 		Top:    notificationMargin(in.Top),
 		Right:  notificationMargin(in.Right),
 		Bottom: notificationMargin(in.Bottom),
@@ -144,9 +144,9 @@ type viewportController struct {
 	keyboardClosing          bool
 	keyCloseGen              uint64
 
-	stack     NotificationStackMode
+	stack     StackMode
 	placement Placement
-	margin    NotificationInsets
+	margin    Insets
 }
 
 func (vp *viewportController) forgetSeq(id string) {
@@ -542,11 +542,11 @@ func (vp *viewportController) bumpFocusPending() {
 	}
 }
 
-func viewportWidth(winW float32, margin NotificationInsets) float32 {
+func viewportWidth(winW float32, margin Insets) float32 {
 	return min(384+2*scrollShadowPadding, max(0, winW-2*viewportOuterGutter-margin.Left-margin.Right))
 }
 
-func viewportMaxHeight(winH float32, margin NotificationInsets) float32 {
+func viewportMaxHeight(winH float32, margin Insets) float32 {
 	return max(0, winH-2*viewportOuterGutter-margin.Top-margin.Bottom)
 }
 
@@ -581,7 +581,7 @@ func (vp *viewportController) releaseLayer(c *ui.Context) {
 // toasts without host-managed timers or focus tracking.
 // Reusing a native toast ID in the same frame or while all three slots
 // stay occupied may preserve the previous toast's stack position.
-func Viewport(st *State, o NotificationViewportOptions) ui.Element {
+func Viewport(st *State, o ViewportOptions) ui.Element {
 	c := ui.Current()
 	// The native toast layer has its own owner. Keep its bindings on the
 	// last values published by this scope when the host unmounts.

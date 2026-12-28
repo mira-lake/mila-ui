@@ -529,7 +529,7 @@ class LocalPreviewTest(unittest.TestCase):
             if args[:2] == ['git', 'status']:
                 return ''
             self.assertEqual(cwd, publisher.ROOT)
-            self.assertEqual(env['GOWORK'], 'off')
+            self.assertEqual(env['GOWORK'], str(publisher.ROOT.resolve()/'go.work'))
             self.assertEqual(args, ['go', 'env', 'GOROOT'])
             for name in ('GOOS', 'GOARCH', 'CGO_ENABLED', 'PATH'):
                 self.assertEqual(env[name], wasm_env[name])
@@ -537,7 +537,7 @@ class LocalPreviewTest(unittest.TestCase):
 
         def build(args, *, cwd, env, check):
             self.assertEqual(cwd, publisher.ROOT)
-            self.assertEqual(env['GOWORK'], 'off')
+            self.assertEqual(env['GOWORK'], str(publisher.ROOT.resolve()/'go.work'))
             self.assertTrue(check)
             if '-o' in args:
                 self.assertNotIn('main.previewVersion', ' '.join(args))
@@ -573,7 +573,7 @@ class LocalPreviewTest(unittest.TestCase):
                 run.assert_called_once()
                 self.assertEqual(run.call_args.args[0], ['python3', str(root/'scripts/check-sdk.py')])
                 self.assertEqual(run.call_args.kwargs['cwd'], root)
-                self.assertEqual(run.call_args.kwargs['env']['GOWORK'], 'off')
+                self.assertEqual(run.call_args.kwargs['env']['GOWORK'], str(root.resolve()/'go.work'))
                 self.assertTrue(run.call_args.kwargs['check'])
                 upload.assert_not_called()
                 self.assertFalse((root/'records').exists())

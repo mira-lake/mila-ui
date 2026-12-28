@@ -111,6 +111,7 @@ func mountExpandingButton(
 		initAmount = 1
 	}
 	amount := ui.NewAnimated(initAmount, ui.Animation{Duration: theme.DurationNormal})
+	buttonface.RegisterExpansion(func() bool { return expandedMemo.Get() || amount.Get() > 0 })
 
 	readers.WatchInt(func() int {
 		state := 0

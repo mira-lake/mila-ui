@@ -324,7 +324,7 @@ func (d *navWorkbenchDemo) openSession(id string) {
 func (d *navWorkbenchDemo) reveal(id string) {
 	d.RevealID = id
 	d.RevealSeq++
-	d.Workspace.Reveal(id)
+	d.Workspace.Reveal(sidebar.WorkspaceTarget{SessionID: id})
 }
 
 func (d *navWorkbenchDemo) createProject(locale string) {

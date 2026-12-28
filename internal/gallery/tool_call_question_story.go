@@ -702,14 +702,14 @@ func renderQuestionStoryLead(d *toolCallQuestionStoryDemo, pos *storyClock, cont
 	var folding bool
 	ui.Watch(func() layout {
 		p := pos.Get()
-		now := layout{verifyOpen: d.verifyGroup.IsOpen()}
+		now := layout{verifyOpen: d.verifyGroup.Open()}
 		if p.elapsed < qStoryProse3Ms {
 			return now
 		}
 		now.following = true
 		now.pending = p.transport.pending > 0
 		now.width = size.Get().Width
-		now.prepOpen = d.prepGroup.IsOpen()
+		now.prepOpen = d.prepGroup.Open()
 		now.answerOpen = d.qBlocking.open.Get()
 		for i := range now.prepRows {
 			if row := d.rowOpen[i]; row != nil {

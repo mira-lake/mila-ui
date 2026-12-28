@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -51,19 +52,7 @@ func styleActiveTool(b ui.Element, active func() bool, dyn, init bool, alpha flo
 		if !active() {
 			return s.Attr{}
 		}
-		tok := baseTokens.Get()
-		if tok.Traits.StrokeElevation {
-			return s.Of(
-				s.Background(s.Palette.Background),
-				s.BorderWidth(theme.BorderWidthBase),
-				s.BorderColor(s.Palette.Focus),
-				s.TextColor(s.Palette.Focus),
-			)
-		}
-		return s.Of(
-			s.Background(s.Palette.Accent.Alpha(alpha)),
-			s.TextColor(s.Palette.Accent),
-		)
+		return themerecipe.ActiveTool(baseTokens.Get(), alpha)
 	}))
 	return b
 }

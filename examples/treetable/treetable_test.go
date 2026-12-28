@@ -51,17 +51,17 @@ func TestTreeTableExamplesSmoke(t *testing.T) {
 
 	makeModel := func(lazy bool) *treetable.State {
 		t.Helper()
-		rows := []treetable.TreeTableRow{
-			{ID: "platform", Label: "Platform", Children: []treetable.TreeTableRow{
-				{ID: "api", Label: "API gateway", Children: []treetable.TreeTableRow{
+		rows := []treetable.Row{
+			{ID: "platform", Label: "Platform", Children: []treetable.Row{
+				{ID: "api", Label: "API gateway", Children: []treetable.Row{
 					{ID: "prod", Label: "api-prod"},
 				}},
 			}},
 			{ID: "legacy", Label: "Legacy services", HasChildren: lazy},
 		}
-		m, err := treetable.NewTreeTableState(rows)
+		m, err := treetable.NewState(rows)
 		if err != nil {
-			t.Fatalf("NewTreeTableState: %v", err)
+			t.Fatalf("NewState: %v", err)
 		}
 		m.SetExpanded("platform", true)
 		m.SetExpanded("api", true)
@@ -103,11 +103,11 @@ func TestTreeTableExamplesSmoke(t *testing.T) {
 	t.Run("TreeTable-03", func(t *testing.T) {
 		model := makeModel(true)
 		defer model.Close()
-		var requested treetable.TreeTableRequest
+		var requested treetable.Request
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
-				treetableexamples.TreeTable03(model, renderCell, compare, func(req treetable.TreeTableRequest) {
+				treetableexamples.TreeTable03(model, renderCell, compare, func(req treetable.Request) {
 					requested = req
 				})
 			})
@@ -118,7 +118,7 @@ func TestTreeTableExamplesSmoke(t *testing.T) {
 			t.Fatal("RequestChildren failed")
 		}
 		_ = requested
-		if err := model.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "legacy-api", Label: "Legacy API"}}, nil); err != nil {
+		if err := model.ReceiveChildren(req, []treetable.Row{{ID: "legacy-api", Label: "Legacy API"}}, nil); err != nil {
 			t.Fatalf("ReceiveChildren: %v", err)
 		}
 	})

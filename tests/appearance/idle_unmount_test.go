@@ -22,7 +22,7 @@ func TestAppearanceZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Show(mounted, func() {
-					appearance.SettingsPanel(&st, val, appearance.SettingsOptions{
+					appearance.SettingsPanel(st, val, appearance.SettingsOptions{
 						ViewportHeight: 680,
 						AvailableWidth: 820,
 					}).Key("appearance-settings-idle")

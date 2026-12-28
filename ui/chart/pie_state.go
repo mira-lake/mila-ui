@@ -81,7 +81,7 @@ func (s *PieChartState) Replace(data PieChartSnapshot) error {
 		}
 		items[i] = chartcore.PieItem{ID: item.ID, Label: item.Label, Value: item.Value}
 	}
-	before := s.inspectionID()
+	before := s.InspectedID()
 	changed, err := s.core.Replace(items, true)
 	if err != nil {
 		return err
@@ -95,7 +95,7 @@ func (s *PieChartState) Replace(data PieChartSnapshot) error {
 			colors[i] = item.Color
 		}
 		s.itemColors = colors
-		s.updates.replaced(before, s.inspectionID())
+		s.updates.replaced(before, s.InspectedID())
 		notify(s.updates.data)
 	}
 	return nil
@@ -109,12 +109,12 @@ func (s *PieChartState) InspectedID() string { return s.core.InspectedID() }
 // Inspect reads a visible category without selecting a host filter.
 // An empty ID clears reading. Zero and unknown values remain readable.
 func (s *PieChartState) Inspect(id string) bool {
-	before := s.inspectionID()
+	before := s.InspectedID()
 	ok := s.core.Inspect(id)
 	if ok {
 		s.updates.host++
 	}
-	if before != s.inspectionID() {
+	if before != s.InspectedID() {
 		notify(s.updates.cursor)
 	}
 	return ok

@@ -14,7 +14,7 @@ import (
 //mila:example Notification-01
 func Notification01(notices *notification.State) {
 	// Retain notices (*notification.State) per window and mount Viewport once in the root.
-	notification.Viewport(notices, notification.NotificationViewportOptions{})
+	notification.Viewport(notices, notification.ViewportOptions{})
 
 	button.Button("Show notification", button.Options{}).OnClick(func() {
 		notices.Show(notification.Notice{
@@ -30,7 +30,7 @@ func Notification01(notices *notification.State) {
 //mila:example Notification-02
 func Notification02(notices *notification.State) {
 	// Retain notices (*notification.State) per window and mount Viewport once in the root.
-	notification.Viewport(notices, notification.NotificationViewportOptions{})
+	notification.Viewport(notices, notification.ViewportOptions{})
 
 	button.Button("Show success", button.Options{}).OnClick(func() {
 		notices.Show(notification.Notice{
@@ -47,7 +47,7 @@ func Notification02(notices *notification.State) {
 //mila:example Notification-03
 func Notification03(notices *notification.State, openExportedFile func()) {
 	// Retain notices (*notification.State) per window and mount Viewport once in the root.
-	notification.Viewport(notices, notification.NotificationViewportOptions{})
+	notification.Viewport(notices, notification.ViewportOptions{})
 
 	button.Button("Show action notice", button.Options{}).OnClick(func() {
 		notices.Show(notification.Notice{
@@ -67,7 +67,7 @@ func Notification03(notices *notification.State, openExportedFile func()) {
 //mila:example Notification-04
 func Notification04(notices *notification.State) {
 	// Retain notices (*notification.State) per window and mount Viewport once in the root.
-	notification.Viewport(notices, notification.NotificationViewportOptions{})
+	notification.Viewport(notices, notification.ViewportOptions{})
 
 	button.Button("Start export", button.Options{}).Key("start").OnClick(func() {
 		notices.Show(notification.Notice{
@@ -95,7 +95,7 @@ func Notification04(notices *notification.State) {
 //mila:example Notification-05
 func Notification05(notices *notification.State) {
 	// Retain notices (*notification.State) per window and mount Viewport once in the root.
-	notification.Viewport(notices, notification.NotificationViewportOptions{})
+	notification.Viewport(notices, notification.ViewportOptions{})
 
 	button.Button("Show stack", button.Options{}).Key("stack").OnClick(func() {
 		for i := 1; i <= 4; i++ {
@@ -117,7 +117,7 @@ func Notification05(notices *notification.State) {
 //mila:example Notification-06
 func Notification06(notices *notification.State) {
 	// Retain notices (*notification.State) per window and mount Viewport once in the root.
-	notification.Viewport(notices, notification.NotificationViewportOptions{})
+	notification.Viewport(notices, notification.ViewportOptions{})
 
 	button.Button("Pause on hover", button.Options{}).Key("pause").OnClick(func() {
 		notices.Show(notification.Notice{
@@ -148,7 +148,7 @@ func Notification06(notices *notification.State) {
 //mila:example Notification-07
 func Notification07(notices *notification.State, retryCharge func()) {
 	// Retain notices (*notification.State) per window and mount Viewport once in the root.
-	notification.Viewport(notices, notification.NotificationViewportOptions{
+	notification.Viewport(notices, notification.ViewportOptions{
 		Stack:     notification.StackCollapsible,
 		Placement: notification.BottomEnd,
 	})

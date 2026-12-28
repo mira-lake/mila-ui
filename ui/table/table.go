@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -251,11 +252,7 @@ func (p *tablePresentation) cellSurface(id string, selected func() bool) {
 		func() bool { return p.tint(id) },
 		selected,
 		func() s.Color {
-			tok := p.tokens.Get()
-			if tok.Traits.FlatRestingSurfaces {
-				return s.Transparent
-			}
-			return tok.Surface.Base
+			return themerecipe.TableRowBaseSurface(p.tokens.Get())
 		},
 	)
 }

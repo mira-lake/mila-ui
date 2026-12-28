@@ -129,7 +129,7 @@ func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pend
 			case "pending":
 				// The group keeps folded rows mounted. The private draft belongs
 				// only to the visible request, even when the row stays open.
-				visible := func() bool { return r.open.Get() && (group == nil || group.IsOpen()) }
+				visible := func() bool { return r.open.Get() && (group == nil || group.Open()) }
 				ui.Show(visible, func() {
 					r.editor(func(result *inventorySignature) {
 						if !ui.Untrack(visible) || r.phase != "pending" {

@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -414,32 +415,7 @@ func mountReviewCard(
 				tok := d.tokens.Get()
 				sel := selectedMemo.Get()
 				rtl := d.dirReader.Get() == ui.RightToLeft
-				bg := s.Transparent
-				borderColor := tok.Border.Base
-				bw := s.BorderWidth(1)
-				pad := s.Padding(12)
-				if sel {
-					bg = tok.Selection.Surface
-					borderColor = tok.Selection.Border
-					if tok.Traits.StrokeElevation {
-						borderColor = tok.Focus.Ring
-						// Compensate the +2 DIP leading accent stroke so text stays aligned.
-						if rtl {
-							bw = s.BorderWidth(1, 3, 1, 1)
-							pad = s.Padding(12, 10, 12, 12)
-						} else {
-							bw = s.BorderWidth(1, 1, 1, 3)
-							pad = s.Padding(12, 12, 12, 10)
-						}
-					}
-				}
-				return s.Of(
-					pad,
-					s.Radius(tok.Radius.Card),
-					bw,
-					s.BorderColor(borderColor),
-					s.Background(bg),
-				)
+				return themerecipe.ReviewCardStyle(tok, sel, rtl)
 			}),
 		)
 

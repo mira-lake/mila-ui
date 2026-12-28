@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -131,11 +132,7 @@ func animatedMarkColors(tok *theme.Tokens, colors tagFaceColors, selected, disab
 	case hovered:
 		bg = colors.pressBg
 	default:
-		backdrop := colors.bg
-		if backdrop.A == 0 {
-			backdrop = tok.RestingSurface(tok.Surface.Inset)
-		}
-		fg = colors.fg.Mix(backdrop, .24)
+		fg = themerecipe.AnimatedPillSelectedMarkInk(tok, colors.fg, colors.bg)
 	}
 	return bg, fg
 }

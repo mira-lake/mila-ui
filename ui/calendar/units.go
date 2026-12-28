@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -274,7 +275,7 @@ func mountCalendarUnitButton(
 			return
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		paintCalendarFocusRing(p, resolveCalendarFocusRingStyle(tok), rect, tok.Radius.Control, un.selected)
+		paintCalendarFocusRing(p, themerecipe.CalendarFocus(tok), rect, tok.Radius.Control, un.selected)
 	})
 
 	repaintReady := false

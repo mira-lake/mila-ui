@@ -930,7 +930,7 @@ func TestProjectNavigationSettingsThemesReducedMotionAndNoLeaks(t *testing.T) {
 	post(func() { s.RestoreBrowserLocation("#components/ProjectNavigation-01") })
 	tt.Frame()
 	tt.Advance(time.Second)
-	if d.HoverScope.IsOpen() || d.SettingsUI.hoveredTopic.Peek() != navTopicOverview || d.SettingsUI.focusedTopic.Peek() != navTopicOverview {
+	if d.HoverScope.Open() || d.SettingsUI.hoveredTopic.Peek() != navTopicOverview || d.SettingsUI.focusedTopic.Peek() != navTopicOverview {
 		t.Fatal("navigating away from ProjectNavigation-05 leaked hover or focus state")
 	}
 	if tt.Timers() != 0 || tt.FrameRequested() {

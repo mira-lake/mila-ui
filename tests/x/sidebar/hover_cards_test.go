@@ -219,8 +219,8 @@ func TestSessionHoverCardScrollToCollaboration(t *testing.T) {
 	}
 	tt.ClickAt(action.Bounds.Center())
 	tt.Frame()
-	if clicks != 1 || scope.IsOpen() {
-		t.Fatalf("scrolled action: clicks=%d open=%v", clicks, scope.IsOpen())
+	if clicks != 1 || scope.Open() {
+		t.Fatalf("scrolled action: clicks=%d open=%v", clicks, scope.Open())
 	}
 }
 
@@ -292,7 +292,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	}
 	tt.MoveTo(ui.Point{X: wtBounds.X + wtBounds.W/2, Y: wtBounds.Y + wtBounds.H/2})
 	tt.Advance(300 * time.Millisecond)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("worktree hover card opened before 380ms slow dwell")
 	}
 	tt.Advance(100 * time.Millisecond)
@@ -343,8 +343,8 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	}
 	tt.ClickAt(ui.Point{X: openBtn.X + openBtn.W/2, Y: openBtn.Y + openBtn.H/2})
 	tt.Frame()
-	if familyClicks != 1 || scope.IsOpen() {
-		t.Fatalf("family action click=%d open=%v, want 1 and closed", familyClicks, scope.IsOpen())
+	if familyClicks != 1 || scope.Open() {
+		t.Fatalf("family action click=%d open=%v, want 1 and closed", familyClicks, scope.Open())
 	}
 
 	// 4. Disabled switch blocks opening with zero pending frames.
@@ -352,7 +352,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: sessBounds.X + sessBounds.W/2, Y: sessBounds.Y + sessBounds.H/2})
 	tt.Advance(time.Second)
-	if scope.IsOpen() || tt.FrameRequested() {
+	if scope.Open() || tt.FrameRequested() {
 		t.Fatal("disabled hover card opened or scheduled frames")
 	}
 
@@ -516,7 +516,7 @@ func TestSidebarHoverCardsTooltipDelayScalingAndFloor(t *testing.T) {
 			tt.MoveTo(ui.Point{X: wtBounds.X + wtBounds.W/2, Y: wtBounds.Y + wtBounds.H/2})
 			if tc.openBefore > 0 {
 				tt.Advance(tc.openBefore)
-				if scope.IsOpen() {
+				if scope.Open() {
 					t.Fatalf("worktree card opened early at %v", tc.openBefore)
 				}
 			}

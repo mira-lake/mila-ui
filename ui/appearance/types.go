@@ -138,10 +138,10 @@ type SettingsState struct {
 }
 
 // NewSettingsState initializes the panel with the preview collapsed and pinned.
-func NewSettingsState() SettingsState {
+func NewSettingsState() *SettingsState {
 	var st SettingsState
 	st.init()
-	return st
+	return &st
 }
 
 func (st *SettingsState) init() {

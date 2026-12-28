@@ -67,13 +67,13 @@ func TestWorkspaceGestureUpdates(t *testing.T) {
 				tt.Key(0, ui.KeySpace)
 			case "pending":
 				tt.Release(point)
-				f.state.Reveal("s-a1")
+				f.state.Reveal(sidebar.WorkspaceTarget{SessionID: "s-a1"})
 			case "expand":
-				f.state.Reveal("s-a1")
+				f.state.Reveal(sidebar.WorkspaceTarget{SessionID: "s-a1"})
 			case "missing":
-				f.state.Reveal("missing")
+				f.state.Reveal(sidebar.WorkspaceTarget{SessionID: "missing"})
 			case "unchanged":
-				f.state.Reveal("s-n1")
+				f.state.Reveal(sidebar.WorkspaceTarget{SessionID: "s-n1"})
 			case "refresh":
 				f.projects[2].Label = "Updated"
 				f.data.publish()
@@ -236,7 +236,7 @@ func TestWorkspaceSweepUpdates(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := workspaceFixture{projects: makeScaleWorkspace(4)}
 			tt := f.mount(t, sidebar.WorkspaceTreeOptions{RevealHighlight: prop.True})
-			f.state.Reveal("s1")
+			f.state.Reveal(sidebar.WorkspaceTarget{SessionID: "s1"})
 			tt.Frame()
 			tt.Advance(50 * time.Millisecond)
 			if !tt.FrameRequested() {

@@ -41,7 +41,7 @@ func TestMarkdownFenceUsesNativeCopyLabels(t *testing.T) {
 			var state markdown.State
 			h := testkit.New(t, func() {
 				ui.Button("Keep focus")
-				markdown.Reader(&state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
+				markdown.Reader(&state, "```go\nrun()\n```\n", markdown.ReaderOptions{CopyCode: true})
 			}, testkit.WithSize(540, 320))
 			h.SetLocale(tc.locale)
 			h.Frame()
@@ -64,7 +64,7 @@ func TestMarkdownFenceUsesNativeCopyLabels(t *testing.T) {
 func TestMarkdownFenceKeyboardCopy(t *testing.T) {
 	var state markdown.State
 	h := testkit.New(t, func() {
-		markdown.Reader(&state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
+		markdown.Reader(&state, "```go\nrun()\n```\n", markdown.ReaderOptions{CopyCode: true})
 	}, testkit.WithSize(540, 320))
 	h.SetLocale("en")
 	h.Frame()
@@ -88,7 +88,7 @@ func TestMarkdownFenceAccessibleLabelFollowsLocale(t *testing.T) {
 	var state markdown.State
 	const source = "```go\nrun()\n```\n\n```\nplain\n```\n"
 	h := testkit.New(t, func() {
-		markdown.Reader(&state, source, markdown.MarkdownReaderOptions{})
+		markdown.Reader(&state, source, markdown.ReaderOptions{})
 	}, testkit.WithSize(540, 320))
 	for _, tc := range []struct{ locale, tagged, untagged string }{
 		{"zh-Hans", "代码，go", "代码"},
@@ -113,7 +113,7 @@ func TestReaderFenceCopyReceiptAcrossStreamAndRemount(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.DynamicOn(copyCodeSig.Get, func(copyCode bool) {
-			markdown.Reader(&state, sourceSig, markdown.MarkdownReaderOptions{
+			markdown.Reader(&state, sourceSig, markdown.ReaderOptions{
 				CopyCode:  copyCode,
 				Streaming: streamingSig.Get,
 			})
@@ -177,7 +177,7 @@ func TestFenceFeedbackDocumentLifetime(t *testing.T) {
 	for _, next := range []string{"# B\n\n~~~go\nrun()\n~~~\n", "# A\n\n~~~go\nrun()\n"} {
 		var st markdown.State
 		src := ui.NewSignal("# A\n\n~~~go\nrun()\n~~~\n")
-		h := testkit.New(t, func() { markdown.Reader(&st, src, markdown.MarkdownReaderOptions{CopyCode: true}) }, testkit.WithSize(500, 300))
+		h := testkit.New(t, func() { markdown.Reader(&st, src, markdown.ReaderOptions{CopyCode: true}) }, testkit.WithSize(500, 300))
 		h.SetLocale("en")
 		h.SettleFrames(2)
 		h.MustClick("Copy code")

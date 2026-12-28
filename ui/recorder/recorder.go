@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -656,10 +657,8 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 				fill := paintutil.Color(tok.Native, tok.Surface.Base)
 				edge := paintutil.Color(tok.Native, tok.Border.Subtle)
 				if o.Appearance == Soft {
-					fill, edge = paintutil.Color(tok.Native, tok.Surface.Subtle), s.Transparent
-					if tok.Traits.StrokeElevation {
-						edge = paintutil.Color(tok.Native, tok.Border.Subtle)
-					}
+					fill = paintutil.Color(tok.Native, tok.Surface.Subtle)
+					edge = paintutil.Color(tok.Native, themerecipe.RecorderSoftEdge(tok, false, false, false))
 				}
 				fill = fill.Mix(paintutil.Color(tok.Native, tok.Surface.Raised), amt)
 				if o.Appearance == Quiet {

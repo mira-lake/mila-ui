@@ -38,7 +38,7 @@ func BenchmarkFindClosed(b *testing.B) {
 				if mode == "retained" {
 					st = &State{}
 				}
-				tt := ui.NewTester(func() { Reader(st, src, MarkdownReaderOptions{Find: true, Height: 200}) }, 400, 350)
+				tt := ui.NewTester(func() { Reader(st, src, ReaderOptions{Find: true, Height: 200}) }, 400, 350)
 				tt.Frame()
 				tt.Frame()
 				tt.Close()

@@ -34,7 +34,7 @@ func (s *State) AddPNGBytes(name string, pngData []byte) (Item, bool) {
 		s.setBuiltinError("dropzoneInvalidClipboardImage", nil)
 		return Item{}, false
 	}
-	cand, ok, invalid := preparePNGBytes(name, bytes.Clone(pngData), s.effectiveLocale(), s.rules, nil)
+	cand, ok, invalid := preparePNGBytes(name, bytes.Clone(pngData), s.effectiveLocale(), s.rules, nil, nil)
 	if !ok {
 		if invalid {
 			s.setBuiltinError("dropzoneInvalidClipboardImage", nil)
@@ -58,7 +58,7 @@ func (s *State) AddCandidates(incoming []Candidate) []Item {
 	}
 	offered := make(map[*ui.Bitmap]*candidatePreparation)
 	batch := s.stageCandidates(incoming, offered)
-	added := s.commitCandidates(batch, offered)
+	added, _ := s.commitCandidates(batch, offered)
 	if len(added) == 0 {
 		return nil
 	}
@@ -159,7 +159,7 @@ func (s *State) stageCandidates(incoming []Candidate, offered map[*ui.Bitmap]*ca
 
 // Queued batches own their data and previews. Only public candidates
 // need staging to isolate caller edits and track replaced thumbnails.
-func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]*candidatePreparation) []dropzonecore.Entry {
+func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]*candidatePreparation) ([]dropzonecore.Entry, uint64) {
 	single := s.rules.SingleFile
 	upload := s.rules.OnUpload
 	admitter := s.batchAdmitter()
@@ -244,7 +244,7 @@ func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]
 		}
 	}
 	if s.core.Closed() {
-		return nil
+		return nil, s.core.Epoch()
 	}
 
 	switch {
@@ -265,7 +265,7 @@ func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]
 	}
 
 	if len(added) == 0 {
-		return nil
+		return nil, s.core.Epoch()
 	}
 
 	if single && offered != nil {
@@ -308,5 +308,5 @@ func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]
 			s.beginUpload(epoch, it.ID, upload, false)
 		}
 	}
-	return added
+	return added, epoch
 }

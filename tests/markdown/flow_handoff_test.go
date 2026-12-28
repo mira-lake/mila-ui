@@ -20,7 +20,7 @@ func TestReaderFlowSelectionAcrossReferences(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := ui.NewSignal(flowSample(60))
-			tt, _ := flowReader(t, src, markdown.MarkdownReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}, Streaming: func() bool { return true }})
+			tt, _ := flowReader(t, src, markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}, Streaming: func() bool { return true }})
 			heading, ok := tt.Find("Section 001")
 			if !ok || tt.HasText("Section 030") {
 				t.Fatal("expected a windowed document")
@@ -91,7 +91,7 @@ func TestReaderFlowReadingPositionDuringAppend(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			src := ui.NewSignal(tc.prefix + handoffSample(tc.count))
 			live := ui.NewSignal(false)
-			tt, scroll := flowReader(t, src, markdown.MarkdownReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}, Streaming: live.Get})
+			tt, scroll := flowReader(t, src, markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}, Streaming: live.Get})
 			tt.SetReduceMotion(false)
 			scroll.ScrollTo(0, scroll.MaxY()*tc.at)
 			for range 4 {

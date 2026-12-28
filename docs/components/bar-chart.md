@@ -56,7 +56,7 @@ IDs and invalid target values keep all previous observations and targets.
 
 Each target belongs to an original category ID, independently of display rank.
 Omit unknown targets. Reordering preserves the selected category and visibility
-by original ID; removed IDs release their retained data. `Inspect`, `SelectedID`,
+by original ID; removed IDs release their retained data. `Inspect`, `InspectedID`,
 `SetSeriesVisible` and `SeriesVisible` express only local presentation.
 
 ## Modes and reading

@@ -332,7 +332,7 @@ func renderMessageImagesWithStyle(d *messageImagesDemo, staticStyle codeblock.Co
 				})
 			}
 			ui.DynamicOn(func() float32 { return tok.Get().Typography.Body }, func(bodySize float32) {
-				markdown.Reader(&d.ReplyReader, body, markdown.MarkdownReaderOptions{
+				markdown.Reader(&d.ReplyReader, body, markdown.ReaderOptions{
 					HideHeader: true, BodySize: bodySize, Style: initialStyle,
 				})
 			})

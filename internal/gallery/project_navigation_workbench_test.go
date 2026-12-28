@@ -332,7 +332,7 @@ func TestProjectNavigationWorkbenchKeepsDeadlinesAndReleasesOverlays(t *testing.
 		t.Fatalf("dwell changed after update: before=%v after=%v", hoverDue, remaining)
 	}
 	tt.Advance(remaining - projectTestFrame - time.Millisecond)
-	if d.HoverScope.IsOpen() {
+	if d.HoverScope.Open() {
 		t.Fatal("session card opened before the dwell deadline")
 	}
 	tt.Advance(time.Millisecond)
@@ -341,7 +341,7 @@ func TestProjectNavigationWorkbenchKeepsDeadlinesAndReleasesOverlays(t *testing.
 	}
 	post(func() { d.Filter.SearchQuery = "滚动裁剪"; d.Filter.Invalidate() })
 	tt.Frame()
-	if d.HoverScope.IsOpen() {
+	if d.HoverScope.Open() {
 		t.Fatal("filtered session retained its overlay")
 	}
 	post(d.Filter.ClearSearch)
@@ -369,13 +369,13 @@ func TestProjectNavigationWorkbenchKeepsDeadlinesAndReleasesOverlays(t *testing.
 	}
 	move("SessRouting")
 	tt.Advance(400 * time.Millisecond)
-	if !d.HoverScope.IsOpen() {
+	if !d.HoverScope.Open() {
 		t.Fatal("hover card did not reopen")
 	}
 	post(func() { shown.Set(false) })
 	tt.Frame()
 	tt.Advance(time.Second)
-	if d.HoverScope.IsOpen() || tt.Timers() != 0 || tt.FrameRequested() {
+	if d.HoverScope.Open() || tt.Timers() != 0 || tt.FrameRequested() {
 		t.Fatalf("hidden tree kept overlay or timer: %d", tt.Timers())
 	}
 	post(func() { shown.Set(true) })

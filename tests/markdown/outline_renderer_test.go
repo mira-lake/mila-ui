@@ -32,7 +32,7 @@ func TestOutlineFollowsHostRenderer(t *testing.T) {
 					}
 				}
 			})
-			markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, source, markdownui.ReaderOptions{
 				Height:        220,
 				TrackHeadings: true,
 			}).Key("reader")
@@ -99,7 +99,7 @@ func TestOutlineSettlesAfterZoomAndRemount(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Show(mountedSig.Get, func() {
 			ui.Column().Key("document").Hidden(hiddenSig).Children(func() {
-				markdownui.Reader(&state, "# First\n\nReading text.\n\n## Second", markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&state, "# First\n\nReading text.\n\n## Second", markdownui.ReaderOptions{
 					Height:        180,
 					TrackHeadings: true,
 					Paused:        hiddenSig.Get,
@@ -139,7 +139,7 @@ func TestOutlineSettlesAfterZoomAndRemount(t *testing.T) {
 func TestOutlineLabelsFollowParserExtensions(t *testing.T) {
 	var state markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.Reader(&state, "# ~~Draft~~", markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, "# ~~Draft~~", markdownui.ReaderOptions{
 			Height:        180,
 			TrackHeadings: true,
 		})
@@ -175,7 +175,7 @@ func TestOutlineSourceReplacementStopsOldGlide(t *testing.T) {
 					t.Fatal("could not start heading glide")
 				}
 			})
-			markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, sourceSig, markdownui.ReaderOptions{
 				Height:        180,
 				TrackHeadings: true,
 			}).Key("reader")
@@ -218,7 +218,7 @@ func TestOutlineRejectsNaNOffset(t *testing.T) {
 					t.Error("NaN offset accepted")
 				}
 			})
-			markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, source, markdownui.ReaderOptions{
 				Height:        180,
 				TrackHeadings: true,
 			}).Key("reader")
@@ -237,7 +237,7 @@ func TestOutlineTrackingOffRejectsPreviousHeadings(t *testing.T) {
 	trackingSig := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.DynamicOn(trackingSig.Get, func(track bool) {
-			markdownui.Reader(&state, "# First\n\n## Second\n", markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, "# First\n\n## Second\n", markdownui.ReaderOptions{
 				Height:        180,
 				TrackHeadings: track,
 			})
@@ -280,7 +280,7 @@ func TestMarkdownDeactivateCancelsHeadingGlideAndFind(t *testing.T) {
 					})
 					ui.Show(mountedSig.Get, func() {
 						ui.Column().Key("route").Hidden(hiddenSig).Children(func() {
-							markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
+							markdownui.Reader(&state, source, markdownui.ReaderOptions{
 								Find:          true,
 								Height:        180,
 								TrackHeadings: true,
@@ -355,7 +355,7 @@ func TestOutlineOmitsReplacedHeadingAndStopsItsGlide(t *testing.T) {
 					t.Fatal("could not start heading glide")
 				}
 			})
-			markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, source, markdownui.ReaderOptions{
 				Height:        180,
 				TrackHeadings: true,
 			}).Key("reader")
@@ -389,7 +389,7 @@ func TestOutlineNestedDuplicates(t *testing.T) {
 		return b.Kind == parser.Heading && b.Start == strings.Index(source, "# Hidden")
 	}
 	h := testkit.New(t, func() {
-		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{Height: 100, TrackHeadings: true})
+		markdownui.Reader(&state, source, markdownui.ReaderOptions{Height: 100, TrackHeadings: true})
 	}, testkit.WithSize(440, 260), testkit.WithReduceMotion(true))
 	h.SettleFrames(3)
 	heads := ui.Untrack(state.Headings)
@@ -430,7 +430,7 @@ func TestOutlineJumpWithBalancedReflow(t *testing.T) {
 		return true
 	}
 	h := testkit.New(t, func() {
-		markdownui.Reader(&st, "# Start\n\nfirst\n\n# Goal\n\nlast", markdownui.MarkdownReaderOptions{Height: 180, TrackHeadings: true})
+		markdownui.Reader(&st, "# Start\n\nfirst\n\n# Goal\n\nlast", markdownui.ReaderOptions{Height: 180, TrackHeadings: true})
 	}, testkit.WithSize(400, 300))
 	h.SettleFrames(3)
 	dest := st.Headings()[1]
@@ -452,7 +452,7 @@ func TestOutlineHostJumpWhileDisabledOrPaused(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			var st markdownui.State
 			h := testkit.New(t, func() {
-				markdownui.Reader(&st, source, markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&st, source, markdownui.ReaderOptions{
 					Height:        180,
 					TrackHeadings: true,
 					Paused:        func() bool { return mode == "paused" },

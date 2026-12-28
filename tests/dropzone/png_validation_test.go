@@ -63,7 +63,7 @@ func TestLargePNGWithoutPreview(t *testing.T) {
 	if it, ok := st.AddPNGBytes("", data); !ok || it.Thumbnail != nil || !bytes.Equal(it.Data, data) {
 		t.Error("lost immediate image")
 	}
-	if !st.EnqueuePNGBytes(nil, "", data) || !st.FlushAsync() || st.Len() != 2 || st.OwnedThumbnailCount() != 0 {
+	if !st.EnqueuePNGBytes(nil, "", data, dropzone.BatchOptions{}) || !st.FlushAsync() || st.Len() != 2 || st.OwnedThumbnailCount() != 0 {
 		t.Error("lost queued image")
 	}
 }
@@ -99,7 +99,7 @@ func TestPNGWithoutPreviewAvoidsPixelAllocation(t *testing.T) {
 		st.Configure(rules)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		if !st.EnqueuePNGBytes(nil, "", data) || !st.FlushAsync() {
+		if !st.EnqueuePNGBytes(nil, "", data, dropzone.BatchOptions{}) || !st.FlushAsync() {
 			t.Fatal("queue failed")
 		}
 		runtime.ReadMemStats(&after)

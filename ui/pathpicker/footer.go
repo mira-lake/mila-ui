@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -149,13 +150,7 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 					confirmBtn := button.Button(confirmLabel, confirm).Disabled(ctaDisabled).Style(
 						s.Padding(0, 12),
 						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							disabled := ctaDisabled.Get()
-							flat := tok.Traits.FlatRestingSurfaces
-							if !willCreate && !flat {
-								return s.Of()
-							}
-							return confirmCTAStyle(*tok, willCreate, disabled, flat)
+							return themerecipe.ConfirmActionStyle(tokens.Get(), willCreate, ctaDisabled.Get())
 						}),
 					)
 					h.click(confirmBtn, func() {
@@ -231,46 +226,6 @@ func renderFooterReadout(c *ui.Context, tokens ui.Reader[*theme.Tokens], rv foot
 		}),
 		s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"),
 	)
-}
-
-func confirmCTAStyle(tok theme.Tokens, willCreate, disabled, flat bool) s.Attr {
-	restFill, restInk, restEdge := confirmCTAFace(tok, willCreate, disabled, flat, false, false)
-	hoverFill, hoverInk, hoverEdge := confirmCTAFace(tok, willCreate, disabled, flat, true, false)
-	pressFill, pressInk, pressEdge := confirmCTAFace(tok, willCreate, disabled, flat, true, true)
-	return s.Of(
-		s.Background(restFill), s.TextColor(restInk), s.BorderColor(restEdge),
-		s.Hover(s.Background(hoverFill), s.TextColor(hoverInk), s.BorderColor(hoverEdge)),
-		s.Pressed(s.Background(pressFill), s.TextColor(pressInk), s.BorderColor(pressEdge)),
-	)
-}
-
-func confirmCTAFace(tok theme.Tokens, willCreate, disabled, flat, hovered, pressed bool) (fill, ink, edge s.Color) {
-	if disabled {
-		return tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Border
-	}
-	fill, ink, edge = tok.Action.Primary, tok.Action.OnPrimary, tok.Selection.Border
-	hover, press := tok.Action.PrimaryHover, tok.Action.PrimaryPressed
-	if willCreate {
-		info := tok.Status.Info
-		fill, ink, edge = info.Fill, info.OnFill, info.Border
-		hover, press = info.FillHover, info.FillPressed
-	}
-	if flat {
-		outEdge := edge
-		if pressed {
-			outEdge = tok.Text.Primary
-		} else if hovered {
-			outEdge = tok.Border.Strong
-		}
-		return tok.Surface.Canvas, tok.Text.Primary, outEdge
-	}
-	switch {
-	case pressed:
-		fill = press
-	case hovered:
-		fill = hover
-	}
-	return fill, ink, fill
 }
 
 func resolveConfirmButtonLabel(c *ui.Context, confirmLabel string, target resolvedTarget) string {

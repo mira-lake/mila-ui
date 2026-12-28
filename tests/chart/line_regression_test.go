@@ -9,7 +9,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -32,7 +31,7 @@ func TestLineChartSameKeyFollowsBoundState(t *testing.T) {
 	owner := ui.NewSignal(bound)
 	reduced := ui.NewSignal(true)
 	options := chart.LineChartOptions{
-		Label: prop.Str("Trend"), HideLegend: true, Curve: native.CurveMonotone,
+		Label: prop.Str("Trend"), HideLegend: true, Curve: chart.CurveMonotone,
 		Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
 	}
 	view := func() {
@@ -47,7 +46,7 @@ func TestLineChartSameKeyFollowsBoundState(t *testing.T) {
 	tt.Frame()
 	freshView := func() { chart.LineChart(bound, options) }
 	fresh := newReducedPlotTester(t, freshView, 640, 450)
-	if bound.SelectedID() != "" || !bound.SeriesVisible("s") || !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
+	if bound.InspectedID() != "" || !bound.SeriesVisible("s") || !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 		t.Fatal("settled plot kept the previous state's geometry or presentation")
 	}
 
@@ -98,17 +97,17 @@ func TestLineChartScaledPointerAndKeyboardOwnership(t *testing.T) {
 	r := plot.Bounds
 	x, y := r.X+.12*r.W, r.Y+.65*r.H
 	tt.ClickAt(ui.Point{X: x, Y: y})
-	if s.SelectedID() != "a" || !reflect.DeepEqual(activated, []string{"a"}) {
-		t.Fatalf("scaled pointer chose %q and activated %v", s.SelectedID(), activated)
+	if s.InspectedID() != "a" || !reflect.DeepEqual(activated, []string{"a"}) {
+		t.Fatalf("scaled pointer chose %q and activated %v", s.InspectedID(), activated)
 	}
 	tt.MoveTo(ui.Point{X: r.X + .22*r.W, Y: y})
-	if s.SelectedID() != "b" {
-		t.Fatalf("irregular X spacing selected %q, want b", s.SelectedID())
+	if s.InspectedID() != "b" {
+		t.Fatalf("irregular X spacing selected %q, want b", s.InspectedID())
 	}
 	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Key(0, ui.KeyEnd)
 	tt.Frame()
-	if s.SelectedID() != "c" {
+	if s.InspectedID() != "c" {
 		t.Fatal("held pointer retook keyboard inspection")
 	}
 	tt.Release(ui.Point{X: x, Y: y})
@@ -117,14 +116,14 @@ func TestLineChartScaledPointerAndKeyboardOwnership(t *testing.T) {
 		t.Fatalf("Space activated the plot: %v", activated)
 	}
 	tt.ClickAt(ui.Point{X: x, Y: y})
-	if s.SelectedID() != "a" || activated[len(activated)-1] != "a" {
-		t.Fatalf("fresh press did not retake inspection: %q, %v", s.SelectedID(), activated)
+	if s.InspectedID() != "a" || activated[len(activated)-1] != "a" {
+		t.Fatalf("fresh press did not retake inspection: %q, %v", s.InspectedID(), activated)
 	}
 	tt.Key(0, ui.KeyEnd)
 	wide.Set(true)
 	tt.Frame()
 	tt.Frame()
-	if s.SelectedID() != "c" {
+	if s.InspectedID() != "c" {
 		t.Fatal("layout movement retook keyboard inspection")
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -132,8 +131,8 @@ func TestLineChartScaledPointerAndKeyboardOwnership(t *testing.T) {
 		t.Fatal("Enter did not activate the inspected point", activated)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if s.SelectedID() != "" || escapes != 0 {
-		t.Fatalf("first Escape did not clear locally: %q, host calls %d", s.SelectedID(), escapes)
+	if s.InspectedID() != "" || escapes != 0 {
+		t.Fatalf("first Escape did not clear locally: %q, host calls %d", s.InspectedID(), escapes)
 	}
 	tt.Key(0, ui.KeyEscape)
 	if escapes != 1 {
@@ -205,7 +204,7 @@ func TestLineChartUnpaintedDataSettles(t *testing.T) {
 			tt := newPlotTester(t, func() {
 				chart.LineChart(&s, chart.LineChartOptions{HideLegend: true})
 			}, 640, 450)
-			if pending(tt) || s.SelectedID() != "b" {
+			if pending(tt) || s.InspectedID() != "b" {
 				t.Fatal("unpainted observations requested a motion frame or lost inspection")
 			}
 			known := lineData()

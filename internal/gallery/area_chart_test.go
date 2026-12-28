@@ -45,7 +45,7 @@ func TestAreaChartGalleryFormsAndLayouts(t *testing.T) {
 					r := plot.Bounds
 					tt.ClickAt(ui.Point{X: r.X + 8, Y: r.Y + r.H*.6})
 					tt.Key(0, ui.KeyEnd)
-					if s.AreaCharts.Forms[i].Chart.SelectedID() != "11" {
+					if s.AreaCharts.Forms[i].Chart.InspectedID() != "11" {
 						t.Fatal("resting pointer stole keyboard selection")
 					}
 					texts := tt.Texts()
@@ -118,7 +118,6 @@ import (
 	"math"
 	"testing"
 	"github.com/egoist/mygo/ui"
-	mygochart "github.com/egoist/mygo/ui/chart"
 )
 func TestCopiedAreaChartUsage(t *testing.T) {
 `)

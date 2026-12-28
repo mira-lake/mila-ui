@@ -340,7 +340,10 @@ type MetricsOptions struct {
 	// Nil uses snapshot order in Bar and structured sections in
 	// RoundMetrics. An empty slice keeps only the heading and available metadata.
 	DetailIDs []string
-	// Actions builds optional host controls inside RoundMetrics.
+	// Actions builds optional host controls inside RoundMetrics. Mount expanding
+	// buttons synchronously here to track their labels through collapse. Buttons
+	// mounted later (for example by a deferred ui.Show) cannot register. The
+	// row infers expansion from width only when no registered buttons remain.
 	Actions func()
 	// OnSettings runs when the user activates the Details settings action.
 	OnSettings func(MetricsRef, string)

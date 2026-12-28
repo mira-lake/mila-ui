@@ -504,7 +504,6 @@ func (ctrl *listController) stepAutoScroll(scroll *ui.ScrollState) {
 			if !ctrl.alive || !ctrl.ptr.active || ctrl.ptr.canceled {
 				return
 			}
-			ui.Flush()
 			if !ctrl.checkAvailableBase() || !ctrl.winActive.Peek() || !st.drag.Dragging() || ctrl.activeScrollTarget() != scroll {
 				ctrl.stopAutoScroll()
 				return

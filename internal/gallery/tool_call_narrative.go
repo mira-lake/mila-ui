@@ -345,7 +345,7 @@ func (d *toolCallStoryDemo) ensureOpenGroupForStyleComparison(script *narrativeS
 			continue
 		}
 		st := d.group(node.group.id)
-		if ui.Untrack(st.IsOpen) {
+		if ui.Untrack(st.Open) {
 			return
 		}
 		if first == nil {

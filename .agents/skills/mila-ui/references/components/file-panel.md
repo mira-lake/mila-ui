@@ -10,7 +10,7 @@ Experimental workspace file browser, multi-file tab strip, editor, and standalon
 
 - Browse workspace files, edit Markdown/code/SVG/HTML documents, preview images, or mount a promoted single-file tab.
 - Use `ui/filetree` for a standalone tree without tabs or viewer, or `ui/codeeditor` / `ui/markdowneditor` when the host builds its own chrome.
-- Hosts own filesystem I/O, snapshots, drafts across tabs, and persistence.
+- Hosts own filesystem I/O, snapshots, persistent drafts, and persistence.
 - Never retain `*ui.Context` or `ui.Element` in callbacks or share state across windows.
 
 ## Entry Points & Forms
@@ -31,7 +31,9 @@ Experimental workspace file browser, multi-file tab strip, editor, and standalon
 ## Key Contracts & Pitfalls
 
 - `Panel` and `View` load `Document.Draft` once per `(Path, Revision)`; keep saved `Content`/`Revision` and set `HasSource` for empty HTML/SVG. Give `Document.Reveal` a fresh `*filepanel.Location` per jump and keep it on refresh.
-- Retain the latest `Options.OnDraftChange` reader per path (release on nil/close; omit `OnChange` to avoid per-keystroke full-buffer copies).
+- Both editors use `OnSave(req filepanel.SaveRequest, complete func(revision string, err error))`. Writes serialize per document within one `State` or `ViewState` instance. Coordinate other instances and direct writes in the host. Check the draft base `req.Revision` against storage before writing `req.Content` to `req.Path`. Call complete once on the UI thread with the new revision (required if changed) and nil, or a non-nil error. Failure pauses the failed draft. A different queued draft follows immediately on the unchanged base unless an external revision intervenes. Other edits follow normal auto-save timing. After a peer saves the active Markdown document, call `state.Markdown.MarkSavedAs(saved)` on the UI thread. The host maps revisions. Never use the active editor to confirm a parked path.
+- Publish snapshots before or after completion, preferably in order. The editor defers the latest publication during a write and ignores recent versions as echoes. Give every storage change, including rollback, a fresh `Revision`. Do not use content hashes. External revisions reload `Panel` and clean views. A dirty `View` retains its base and pauses auto-save until an explicit save succeeds or undo restores clean text. An empty success revision during conflict adopts the host version.
+- Retain the latest `Options.OnDraftChange` reader per path. Release on nil or close. Pending notifications can merge per path. Nil means saved or replaced by an external revision. Across switches `Panel` retains dirty or saving files with code undo history or Markdown text only. Only visible, writable auto-save sends follow-ups after leaving. To discard one draft, reopen saved text with a fresh `Revision` and nil `Draft`.
 - `Panel` splits side-by-side at `>= 520` DIP (swapping to an inline tree below `520` DIP while preserving `Prefs.TreeClosed`), shortens Row 2 paths from leading directories while keeping full-path copy/tooltip payloads, binds `Cmd/Ctrl+P/W`, `Shift+Y`, `Alt+C`, `Shift+Alt+C`, flushes `Prefs.AutoSave` on switch, and syncs `Prefs.Editor` across `State.Code` and `State.Markdown` source mode.
 - `ViewOptions.RetainOnUnmount` preserves drafts, undo, cursor, selection, and scroll across tab unmounts (`Reveal` wins). Keep `ViewOptions.ScopeKey` stable across workspace directory moves.
 

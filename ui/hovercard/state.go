@@ -77,9 +77,9 @@ func (s *Scope) publish() {
 	}
 }
 
-// IsOpen reports whether any HoverCard in s is currently open. Reading it
+// Open reports whether any HoverCard in s is currently open. Reading it
 // inside a reactive binding or memo subscribes to open/close transitions.
-func (s *Scope) IsOpen() bool {
+func (s *Scope) Open() bool {
 	if s == nil {
 		return false
 	}

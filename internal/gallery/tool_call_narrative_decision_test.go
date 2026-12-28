@@ -140,7 +140,7 @@ func TestToolCallStoryVisitDecision(t *testing.T) {
 				group.SetOpen(false)
 				tt.Frame()
 				settle()
-				if scroll.Y() != 0 || group.IsOpen() {
+				if scroll.Y() != 0 || group.Open() {
 					t.Fatal("a cancelled jump reopened or scrolled the group")
 				}
 			}

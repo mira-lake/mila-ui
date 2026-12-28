@@ -76,22 +76,24 @@ func TestWorkspaceTreeScopedRevealAcrossProjects(t *testing.T) {
 		}
 	}
 	check("one", false)
-	ws.RevealInProject("last", "main")
+	ws.Reveal(sidebar.WorkspaceTarget{ProjectID: "last", WorktreeID: "main"})
 	check("two", true)
-	ws.RevealInProject("missing", "main")
+	ws.Reveal(sidebar.WorkspaceTarget{ProjectID: "missing", WorktreeID: "main"})
+	check("two", true)
+	ws.Reveal(sidebar.WorkspaceTarget{WorktreeID: "main"})
 	check("two", true)
 	current.Set("first")
-	ws.Reveal("main")
+	ws.Reveal(sidebar.WorkspaceTarget{ProjectID: "first", WorktreeID: "main"})
 	check("one", true)
 }
 
 func TestWorkspaceTreeRevealSweepExpandsPaintsAndSettles(t *testing.T) {
 	projects := []sidebar.WorkspaceProject{{
-		ID: "p1", Label: "alpha", Expanded: false,
+		ID: "same", Label: "alpha", Expanded: false,
 		Worktrees: []sidebar.WorkspaceWorktree{{
-			ID: "wt1", Branch: "main", Primary: true, Expanded: false,
+			ID: "same", Branch: "main", Primary: true, Expanded: false,
 			Sessions: []sidebar.WorkspaceSession{
-				{ID: "s1", Title: "Target session", Status: sidebar.SessionStatus{Tone: session.Idle}},
+				{ID: "same", Title: "Target session", Status: sidebar.SessionStatus{Tone: session.Idle}},
 				{ID: "s2", Title: "Sibling session", Status: sidebar.SessionStatus{Tone: session.Idle}},
 			},
 		}},
@@ -120,8 +122,26 @@ func TestWorkspaceTreeRevealSweepExpandsPaintsAndSettles(t *testing.T) {
 		t.Fatal("collapsed project should hide Target session initially")
 	}
 
-	// Trigger reveal on collapsed session inside collapsed project + worktree.
-	ws.Reveal("s1")
+	// All three kinds share the ID. A project reveal keeps it collapsed.
+	ws.Reveal(sidebar.WorkspaceTarget{ProjectID: "same"})
+	tt.Frame()
+	project, ok := tt.AccessByRole(ui.RoleTreeItem, "alpha")
+	if !ok || projects[0].Expanded {
+		t.Fatal("project reveal must leave its own disclosure unchanged")
+	}
+	projectBase := cloneRectPixels(tt.Image(), project.Bounds)
+	tt.Advance(260 * time.Millisecond)
+	if maxChannelDiff(projectBase, cloneRectPixels(tt.Image(), project.Bounds)) < 8 {
+		t.Fatal("missing highlight on collapsed project")
+	}
+	ws.Reveal(sidebar.WorkspaceTarget{})
+	tt.Frame()
+	if tt.FrameRequested() || maxChannelDiff(projectBase, cloneRectPixels(tt.Image(), project.Bounds)) != 0 {
+		t.Fatal("empty reveal did not clear project highlight")
+	}
+
+	// Reveal the session through both collapsed ancestors.
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "same"})
 	tt.Frame()
 	if !projects[0].Expanded || !projects[0].Worktrees[0].Expanded {
 		t.Fatalf("collapsed ancestors did not open: proj=%t wt=%t", projects[0].Expanded, projects[0].Worktrees[0].Expanded)
@@ -134,12 +154,16 @@ func TestWorkspaceTreeRevealSweepExpandsPaintsAndSettles(t *testing.T) {
 		t.Fatal("expected pending animation frame right after arming reveal sweep")
 	}
 	baseline := cloneRectPixels(tt.Image(), row.Bounds)
+	projectBase = cloneRectPixels(tt.Image(), project.Bounds)
 
 	// Advance to midpoint (~260ms): pure paint-only frames with visible tint wash.
 	buildsBefore := builds
 	tt.Advance(260 * time.Millisecond)
 	if builds != buildsBefore {
 		t.Fatalf("reveal sweep triggered %d view rebuilds during paint-only advance, want 0", builds-buildsBefore)
+	}
+	if maxChannelDiff(projectBase, cloneRectPixels(tt.Image(), project.Bounds)) != 0 {
+		t.Fatal("session highlight leaked to project with the same ID")
 	}
 	mid := cloneRectPixels(tt.Image(), row.Bounds)
 	if diff := maxChannelDiff(baseline, mid); diff < 8 {
@@ -163,7 +187,7 @@ func TestWorkspaceTreeRevealSweepExpandsPaintsAndSettles(t *testing.T) {
 	projects[0].Expanded = false
 	data.publish()
 	tt.Frame()
-	ws.Reveal("wt1")
+	ws.Reveal(sidebar.WorkspaceTarget{WorktreeID: "same"})
 	tt.Frame()
 	if !projects[0].Expanded {
 		t.Fatal("revealing worktree did not expand collapsed project")
@@ -211,7 +235,7 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 	tt.Frame()
 
 	// RevealHighlight: false expands without sweeping or scheduling frames.
-	ws.Reveal("s1")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "s1"})
 	tt.Frame()
 	if !projects[0].Expanded {
 		t.Fatal("RevealHighlight: false should still expand collapsed ancestor")
@@ -231,7 +255,7 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 	projects[0].Expanded = false
 	data.publish()
 	tt.Frame()
-	ws.Reveal("missing-id")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "missing-id"})
 	tt.Frame()
 	if projects[0].Expanded {
 		t.Fatal("missing Reveal target unexpectedly expanded collapsed project")
@@ -242,7 +266,7 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 
 	// ReduceMotion suppresses reveal sweep completely.
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	ws.Reveal("s1")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "s1"})
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("ReduceMotion: true scheduled reveal sweep frames")
@@ -251,7 +275,7 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 	tt.Frame()
 
 	// Flipping RevealHighlight to false mid-sweep cancels immediately.
-	ws.Reveal("s1")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "s1"})
 	tt.Frame()
 	if !tt.FrameRequested() {
 		t.Fatal("expected pending frame for active sweep")
@@ -267,16 +291,16 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 	revealHighlight = true
 	data.publish()
 	tt.Frame()
-	ws.Reveal("s1")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "s1"})
 	tt.Frame()
-	ws.Reveal("missing-id")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "missing-id"})
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("missing Reveal mid-sweep left pending frame")
 	}
 
 	// Allow the inherited disabled paint probe to publish once.
-	ws.Reveal("s1")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "s1"})
 	tt.Frame()
 	lateDisabled = true
 	data.publish()
@@ -290,7 +314,7 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 	tt.Advance(600 * time.Millisecond)
 
 	// Window hidden / inactive stops scheduling frames.
-	ws.Reveal("s1")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "s1"})
 	tt.Frame()
 	tt.SetWindowActive(false)
 	tt.Frame()
@@ -356,7 +380,7 @@ func TestWorkspaceTreeVirtualRevealSweepExpandsScrollsAndSettles(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	ws.Reveal("sess-deep")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "sess-deep"})
 	tt.Frame()
 	if !projects[1].Expanded || !projects[1].Worktrees[0].Expanded {
 		t.Fatalf("virtual reveal did not expand collapsed ancestors: proj=%t wt=%t", projects[1].Expanded, projects[1].Worktrees[0].Expanded)

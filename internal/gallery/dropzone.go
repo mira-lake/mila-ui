@@ -459,10 +459,13 @@ func (d *dropzoneDemo) picker(pick HostFilePicker, publish func(func(), func()))
 					receipt(added)
 				}
 				if len(selection.Paths) > 0 {
-					state.EnqueuePickedPaths(c, selection.Paths, done, valid, func(n int) {
-						if n > 0 {
-							receipt(added + n)
-						}
+					state.EnqueuePaths(c, selection.Paths, dropzone.BatchOptions{
+						Done: done, Valid: valid,
+						OnApplied: func(rows []dropzone.ItemSummary) {
+							if len(rows) > 0 {
+								receipt(added + len(rows))
+							}
+						},
 					})
 				}
 			}, discard)

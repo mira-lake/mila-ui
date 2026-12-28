@@ -61,30 +61,19 @@ var unavailableRowBase = s.Of(
 )
 
 // The public custom-color contract uses absolute light and dark ink endpoints.
-func opaqueCheckColors(color s.Color) (s.Color, s.Color) {
+func stateColors(color s.Color) (s.Color, s.Color) {
 	color = theme.WithAlpha8(color, 255)
 	return color, theme.ContrastPole(color)
 }
 
-// StateColors returns an opaque checked fill and the higher-contrast black or
-// white foreground for the current theme scope. A fully transparent color
-// selects the theme accent.
-func StateColors(color s.Color) (s.Color, s.Color) {
-	return StateColorsFor(theme.TokensOf().Peek(), color)
-}
-
-// StateColorsFor returns an opaque checked fill and the higher-contrast black
-// or white foreground for tok. A fully transparent color selects tok's primary
-// accent.
-func StateColorsFor(tok *theme.Tokens, color s.Color) (s.Color, s.Color) {
-	if tok == nil {
-		tok = theme.TokensOf().Peek()
+func stateColorsFor(tok *theme.Tokens, color s.Color) (s.Color, s.Color) {
+	if custom := paintutil.TokenColor(tok, color); custom.A != 0 {
+		return stateColors(custom)
 	}
-	color = paintutil.TokenColor(tok, color)
-	if color.A == 0 {
-		color = tok.Action.Primary
+	if fill := tok.Selection.ControlFill; fill.A != 255 {
+		return stateColors(fill)
 	}
-	return opaqueCheckColors(color)
+	return tok.Selection.ControlFill, tok.Selection.ControlInk
 }
 
 // Checkbox edits the caller's signal using native checkbox input and semantics.
@@ -483,14 +472,7 @@ func mountCheckboxSquare(
 		Colors: func(dis bool) choiceface.CheckboxColors {
 			tok := tokens.Get()
 			inv := prop.ReadBool(o.Invalid)
-			customCol := paintutil.TokenColor(tok, readColorProp(o.Color))
-
-			checkedFill, markInk := tok.Selection.ControlFill, tok.Selection.ControlInk
-			if customCol.A != 0 {
-				checkedFill, markInk = opaqueCheckColors(customCol)
-			} else if checkedFill.A != 255 {
-				checkedFill, markInk = opaqueCheckColors(checkedFill)
-			}
+			checkedFill, markInk := stateColorsFor(tok, readColorProp(o.Color))
 
 			uncheckedFill, uncheckedBorder, hoverBorder := tok.Surface.Inset, tok.Border.Control, tok.Border.Strong
 			checkedBorder := s.Transparent

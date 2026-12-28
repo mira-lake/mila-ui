@@ -131,15 +131,13 @@ func (v *workspaceView) bindModel() {
 		}
 		src := v.source.Peek()
 		o, tree := v.o, src.projects
-		var reveal sidebarcore.Reveal
+		var reveal sidebarcore.NodeID
 		canSweep := false
 		hadRevealCmd := v.state.revealSeq > v.state.consumedSeq
 		if hadRevealCmd {
 			v.state.consumedSeq = v.state.revealSeq
-			if found, allowed := sidebarcore.RevealTarget(tree, o.ShowWorktrees, v.state.reveal); found {
-				reveal = v.state.reveal
-				canSweep = allowed
-			}
+			target := v.state.reveal
+			reveal, canSweep = sidebarcore.RevealTarget(tree, o.ShowWorktrees, target.ProjectID, target.WorktreeID, target.SessionID)
 		}
 		// A reveal can reopen the focused row's ancestors in this update.
 		// Resolve fallback focus against the tree that will be displayed.
@@ -182,13 +180,10 @@ func (v *workspaceView) bindModel() {
 			v.stopSweep()
 		}
 		if canSweep && plan.RevealFound && highlight && !v.reduced.Peek() && !v.disabledSync() && !a.Hidden && !a.Inactive && !a.Disabled {
-			refs := sidebarcore.CollectVirtualRows(nil, tree, false, o.ShowWorktrees, o.HideWorktreeNodes, o.HideWorktreeGuides, workspaceLayoutMetrics, &plan, []sidebarcore.RowRange{{Start: plan.RevealRowIdx, End: plan.RevealRowIdx + 1}})
-			if len(refs) > 0 {
-				v.sweepID = workspaceID(tree, refs[0])
-				v.sweep.Trigger(v.sweepID.ItemID, c.Now())
-				v.sweepStart = true
-				v.sweepLoop.Start()
-			}
+			v.sweepID = reveal
+			v.sweep.Trigger(reveal.ItemID, c.Now())
+			v.sweepStart = true
+			v.sweepLoop.Start()
 		}
 		v.checkDrag()
 	})

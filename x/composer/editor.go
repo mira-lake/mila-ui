@@ -624,13 +624,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			return false
 		}
 		files := resolveAttachmentFiles(state, o.Attachments, o.attEnabled)
-		if files == nil || !files.HasClipboardAttachment(svc, false) || !files.PasteClipboard(svc, false) {
-			return false
-		}
-		if o.attInlineAnchors {
-			queuePendingFileAnchor(state, start, end)
-		}
-		return true
+		return b.pasteAttachments(svc, files, start, end)
 	}
 	submitText := func(text string, mode *SendMode) bool { return b.submit(text, mode) }
 	editor.OnTextKey(func(k ui.TextKey) bool {

@@ -138,7 +138,7 @@ func TestQueueCheckoutPreparationDuringSync(t *testing.T) {
 				Files: files,
 				Dropzone: dropzone.Options{OnChange: func(items []dropzone.ItemSummary) {
 					if len(items) == 0 && !started {
-						started = files.EnqueuePNGBytes(nil, "new.png", png)
+						started = files.EnqueuePNGBytes(nil, "new.png", png, dropzone.BatchOptions{})
 					}
 				}},
 			}})

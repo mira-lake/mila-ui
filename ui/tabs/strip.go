@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -131,11 +132,7 @@ func (st *tabsState) stripStaticAttr() s.Attr {
 			base,
 			s.Height(36),
 			s.BorderColor(func() s.Color {
-				tok := st.tokens.Get()
-				if tok.Mode == theme.AppearanceLight {
-					return tok.Border.Subtle
-				}
-				return tok.Border.Hairline
+				return themerecipe.SeamInk(st.tokens.Get())
 			}),
 			s.BorderWidth(0, 0, 1, 0),
 			bg,
@@ -392,7 +389,7 @@ func (st *tabsState) drawStrip(p *ui.Painter, r ui.Rect) {
 		rowH := tabscore.RowHeight(st.stripOpts)
 		if r.W > 0 && r.H > rowH {
 			tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
-			seamCol := paintutil.Color(p.Theme(), pluckedSeamColor(st.compact, *tok))
+			seamCol := paintutil.Color(p.Theme(), pluckedSeamColor(st.compact, tok))
 			p.Fill(ui.Rect{X: r.X, Y: r.Y + rowH, W: r.W, H: theme.BorderWidthBase}, seamCol, 0)
 		}
 	}

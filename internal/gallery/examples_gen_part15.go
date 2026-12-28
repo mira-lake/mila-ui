@@ -4,106 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart15(code string) (string, string, bool) {
 	switch code {
-	case "TaskChecklist-02":
-		return `// Retain model (*PlanModel) with the owning task group or window.
-if !model.Initialized {
-	_ = model.Plan.Replace([]stepper.StepItem{
-		{ID: "review", Title: "Review scope", Detail: "Check task scope and completion criteria.", State: status.Done},
-		{ID: "build", Title: "Build changes", Detail: "Implement the components in this plan.", State: status.Running},
-		{ID: "test", Title: "Verify results", Detail: "Verify interaction and presentation.", State: status.Pending},
-		{ID: "ship", Title: "Deliver for review", Detail: "Present the actual result for review.", State: status.Pending},
-	}, "build")
-	model.Initialized = true
-}
-
-// Bind to subsequent updates of the same plan state.
-items := func() []checklist.TaskChecklistItem {
-	steps := model.Plan.StepItems()
-	out := make([]checklist.TaskChecklistItem, len(steps))
-	for i, step := range steps {
-		out[i] = checklist.TaskChecklistItem{
-			ID:          step.ID,
-			Title:       step.Title,
-			Detail:      step.Detail,
-			State:       step.State,
-			ActionLabel: "View",
-		}
-	}
-	return out
-}
-checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
-	Title:       prop.Str("Implementation plan"),
-	Description: prop.Str("Live step updates for a task list."),
-	ShowSummary: true,
-	OnAction:    inspectOriginalTask,
-}).Key(taskGroupWindowKey)
-
-// Adopt host results on the owning window's UI thread:
-//   model.Plan.Update("build", status.Running, "The host updated this step.")
-//   model.Plan.SetCurrent("build") // Highlights only; does not complete other items.
-//   _ = model.Plan.Replace(nextSnapshot, nextCurrentID)`, "examples/taskchecklist/taskchecklist.go", true
-	case "TaskMonitor-01":
-		return `// Retain one taskmonitor.State per surface; host owns tasks and callbacks.
-ui.OnCleanup(model.Popover.Dismiss)
-ui.OnCleanup(model.Panel.Dismiss)
-opts := taskmonitor.Options{
-	ProcessMode:     true, // Omit or set false for generic background jobs.
-	HideWhenEmpty:   false,
-	Flat:            false,
-	OnOpen:          openLog,
-	OnStop:          stopJob,
-	OnDismiss:       dismissJob,
-	OnClearFinished: clearFinished,
-	OnExpandAll:     focusSidebar,
-}
-taskmonitor.Popover(&model.Popover, model.Tasks.Get, opts)
-taskmonitor.Panel(&model.Panel, model.Tasks.Get, opts)`, "examples/taskmonitor/taskmonitor.go", true
-	case "TextAnnotation-01":
-		return `// Outside View: build model.Document via annotation.NewDocument and call model.Notes.Reset(doc).
-// Reader and Review may live in different host surfaces.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback, // Host owns saving and sending; current notes stay intact.
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-02":
-		return `// Outside View: prepare model.Document via annotation.NewDocument and bind model.Notes.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: true,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-03":
-		return `// Outside View: populate notes via user selection or model.Notes.Add(range, comment).
-// Selection and collection do not submit; OnSubmit leaves current notes intact.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-04":
-		return `// Outside View: supply styled ui.Span slices on annotation.Paragraph entries.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Styled document"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
 	case "TextAnnotation-05":
 		return `// Outside View: add overlapping annotation.Range entries with model.Notes.Add.
 ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
@@ -779,7 +679,7 @@ toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
 	OnAction: host.Dispatch,
 })`, "examples/toolbar/toolbar.go", true
 	case "TreeTable-01":
-		return `// Initialize model once per owning window with treetable.NewTreeTableState(rows),
+		return `// Initialize model once per owning window with treetable.NewState(rows),
 // expand initial branches via model.SetExpanded("platform", true), and call
 // model.Close() on permanent disposal.
 columns := []ui.TableColumn{
@@ -795,7 +695,7 @@ treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
 // When data used by Compare changes, call model.ReplaceRows(currentKnownHierarchy).
 // Restore supplied sibling order with model.SetSort(ui.SortOrder{}).`, "examples/treetable/treetable.go", true
 	case "TreeTable-02":
-		return `// Initialize model once per owning window with treetable.NewTreeTableState(rows),
+		return `// Initialize model once per owning window with treetable.NewState(rows),
 // expand initial branches via model.SetExpanded("platform", true), and call
 // model.Close() on permanent disposal.
 columns := []ui.TableColumn{
@@ -811,7 +711,7 @@ treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
 }).Style(style.Height(480))
 // Use model.CheckedLeafIDs() for exact leaf totals; restore order via model.SetSort(ui.SortOrder{}).`, "examples/treetable/treetable.go", true
 	case "TreeTable-03":
-		return `// Initialize model once per owning window with treetable.NewTreeTableState(rows),
+		return `// Initialize model once per owning window with treetable.NewState(rows),
 // mark unloaded branches with HasChildren: true, and call model.Close() on permanent disposal.
 columns := []ui.TableColumn{
 	{ID: "name", Title: "Name", MinWidth: 300, Sortable: true},
@@ -883,6 +783,110 @@ turnchanges.Card(&model.Summary, files, turnchanges.Options{
 		}
 	},
 })`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-03":
+		return `meter.UsageMeter(12.4, 20, meter.UsageMeterOptions{
+	Label:   prop.Str("Workspace storage"),
+	Unit:    prop.Str("GB"),
+	Compact: true,
+	Segments: func() []meter.UsageSegment {
+		return []meter.UsageSegment{
+			{ID: "docs", Label: "Documents", Value: 4.2},
+			{ID: "photos", Label: "Images and media", Value: 6.1},
+			{ID: "backup", Label: "Backups", Value: 2.1},
+		}
+	},
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-04":
+		return `meter.UsageMeter(18.6, 20, meter.UsageMeterOptions{
+	Label: prop.Str("Workspace storage"),
+	Unit:  prop.Str("GB"),
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-05":
+		return `meter.UsageMeter(12.4, 10, meter.UsageMeterOptions{
+	Label: prop.Str("Workspace storage"),
+	Unit:  prop.Str("GB"),
+	Segments: func() []meter.UsageSegment {
+		return []meter.UsageSegment{
+			{ID: "docs", Label: "Documents", Value: 4.2},
+			{ID: "photos", Label: "Images and media", Value: 6.1},
+			{ID: "backup", Label: "Backups", Value: 2.1},
+		}
+	},
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-06":
+		return `meter.UsageMeter(0, 20, meter.UsageMeterOptions{
+	Label:   prop.Str("Workspace storage"),
+	Unit:    prop.Str("GB"),
+	Unknown: prop.True,
+})`, "examples/meter/usage_meter.go", true
+	case "Working-01":
+		return `// WorkingBar derives the face, ink and cadence from the observed execution.
+// Initialize observedExecution with ui.NewSignal(working.ExecutionWorking) on the owning model.
+working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Execution:       observedExecution.Get(),
+		AnimateActivity: true,
+	}
+}, working.BarOptions{})`, "examples/working/working.go", true
+	case "Working-02":
+		return `// The host mounts the bar after the first observed round and publishes later
+// observations with snapshot.Set on the UI thread while preserving ref.
+if hasObservation {
+	working.Bar(func() working.BarData {
+		return working.BarData{
+			Snapshot:        snapshot.Get(),
+			Slot:            ref,
+			Visible:         true,
+			Status:          "Working",
+			Execution:       working.ExecutionWorking,
+			Disconnected:    false,
+			AnimateActivity: true,
+		}
+	}, working.BarOptions{
+		Activity: working.ActivityCodex,
+	})
+}`, "examples/working/working.go", true
+	case "Working-03":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityCodex})`, "examples/working/activities.go", true
+	case "Working-04":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityKimi})`, "examples/working/activities.go", true
+	case "Working-05":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityClaude})`, "examples/working/activities.go", true
+	case "Working-06":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityGemini})`, "examples/working/activities.go", true
 	}
 	return "", "", false
 }

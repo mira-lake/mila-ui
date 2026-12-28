@@ -60,21 +60,21 @@ func (s *SparklineState) Replace(data SparklineSnapshot) error {
 		sameIDs = sameIDs && old[i].ID == p.ID
 		pts[i] = chartcore.SparklinePoint{ID: p.ID, Label: p.Label, Value: p.Value}
 	}
-	before := s.inspectionID()
+	before := s.InspectedID()
 	changed, err := s.core.Replace(pts, true)
 	if changed {
 		if !sameIDs {
 			s.layout++
 		}
-		s.updates.replaced(before, s.inspectionID())
+		s.updates.replaced(before, s.InspectedID())
 		notify(s.updates.data)
 	}
 	return err
 }
 
-// SelectedID returns the original ID of the currently inspected sample, or an
+// InspectedID returns the original ID of the currently inspected sample, or an
 // empty string when the sparkline rests on its current summary reading.
-func (s *SparklineState) SelectedID() string {
+func (s *SparklineState) InspectedID() string {
 	if s == nil {
 		return ""
 	}
@@ -87,12 +87,12 @@ func (s *SparklineState) Inspect(id string) bool {
 	if s == nil {
 		return false
 	}
-	before := s.inspectionID()
+	before := s.InspectedID()
 	ok := s.core.Inspect(id)
 	if ok {
 		s.updates.host++
 	}
-	if before != s.inspectionID() {
+	if before != s.InspectedID() {
 		notify(s.updates.cursor)
 	}
 	return ok

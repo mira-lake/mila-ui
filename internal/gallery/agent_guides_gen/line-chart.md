@@ -15,7 +15,7 @@ Interactive trend line visualization with multi-series legends, nearest-X pointe
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/chart` (and `github.com/egoist/mygo/ui/chart` for curve enum values passed to `LineChartOptions.Curve`).
+- Import `github.com/mira-lake/mila-ui/ui/chart`. Set `LineChartOptions.Curve` with `chart.CurveLinear`, `chart.CurveMonotone`, `chart.CurveStepBefore`, `chart.CurveStepAfter`, or `chart.CurveStep`.
 - Primary call: `chart.LineChart(&state, o)` (`nil` `*LineChartState` panics) with `chart.LineChartState` and `chart.LineChartOptions` (dynamic fields use `prop.Text`, `prop.Bool`, and getter functions directly: `Label`, `Description`, `Unit`, `Error`, `Loading`, `Range`, `Thresholds`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`).
 - Data & config types: `chart.LineChartSnapshot`, `chart.LineChartPoint`, `chart.LineChartSeries`, `chart.LineChartRange`, `chart.LineChartThreshold`.
 - Forms: `LineChart-01..LineChart-06` (straight, monotone smooth, multi-series, step-after, threshold reference rule, live sliding observation window).
@@ -25,7 +25,7 @@ Interactive trend line visualization with multi-series legends, nearest-X pointe
 - Retain one `chart.LineChartState` per chart and window (zero value is usable; use `ui.DynamicOn` if swapping chart states).
 - No public `Close()` method exists on `chart.LineChartState` (nor elsewhere in `ui/chart`); unmount cleanup is automatic, while the host owns and cancels any background sampling goroutines.
 - Update snapshots on the UI thread via `LineChartState.Replace(snapshot)` (inside `Window.Update` for async streams). Invalid snapshots return an error and retain prior data, inspection, and series visibility.
-- Inspection (`LineChartState.Inspect`, `LineChartState.SelectedID`) and legend visibility (`LineChartState.SetSeriesVisible`, `LineChartState.SeriesVisible`) track stable point and series `ID`s without mutating host data.
+- Inspection (`LineChartState.Inspect`, `LineChartState.InspectedID`) and legend visibility (`LineChartState.SetSeriesVisible`, `LineChartState.SeriesVisible`) track stable point and series `ID`s without mutating host data.
 
 ## Key Contracts & Pitfalls
 

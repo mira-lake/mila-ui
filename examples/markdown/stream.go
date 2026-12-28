@@ -73,7 +73,7 @@ func MarkdownStream01(model *StreamModel, message *StreamMessage, active bool, s
 	// Outside View: retain model.Reader (call Reset on retirement) and configure
 	// model.Reader.Native.Reveal = &nativemd.Reveal{Unit: nativemd.ByWord, CatchUp: 140*time.Millisecond, Fade: 700*time.Millisecond}.
 	// Append to message.Source on the owning window; message.Done tracks host completion.
-	markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
+	markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
 		Title:      prop.Str("reply.md"),
 		Height:     300,
 		Controls:   true,
@@ -96,7 +96,7 @@ func MarkdownStream02(model *StreamModel, message *StreamMessage, active bool, s
 	// initialize message.Source with the partial prefix (for example
 	// "## In Progress\n\nThis is an **unfinished emphasis") and update message.Source
 	// together with message.Done.Set(true) once the complete response arrives.
-	markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
+	markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
 		Title:      prop.Str("reply.md"),
 		Height:     200,
 		Controls:   true,
@@ -117,7 +117,7 @@ func MarkdownStream02(model *StreamModel, message *StreamMessage, active bool, s
 func MarkdownStream03(model *StreamModel, message *StreamMessage, active bool, showDeliveredMetadata func()) {
 	// Outside View: retain model.Reader through completion (call model.Reader.Reset() when clearing the view,
 	// retirement, not temporary hide) so active text selection stays stable as host chunks append.
-	markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
+	markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
 		Title:      prop.Str("reply.md"),
 		Height:     300,
 		Controls:   true,
@@ -146,7 +146,7 @@ func MarkdownStream04(model *ConversationModel, messages *[3]StreamMessage, acti
 			i := slices.Index(ids, id)
 			m := &messages[i]
 			ui.Column().Style(style.Width(style.Fill), style.Padding(16, 0)).Children(func() {
-				markdown.Reader(&model.Readers[i], m.Source, markdown.MarkdownReaderOptions{
+				markdown.Reader(&model.Readers[i], m.Source, markdown.ReaderOptions{
 					BodySize:   16,
 					Streaming:  func() bool { return !m.Done.Get() },
 					Paused:     prop.Flag(!active),

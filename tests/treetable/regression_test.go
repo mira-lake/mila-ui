@@ -13,11 +13,11 @@ import (
 )
 
 func TestTreeTableRTLOuterStripRespectsLeadingEdgeAndColumnControls(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+	st, err := treetable.NewState([]treetable.Row{
 		{
 			ID:       "branch",
 			Label:    "Branch",
-			Children: []treetable.TreeTableRow{{ID: "child", Label: "Child"}},
+			Children: []treetable.Row{{ID: "child", Label: "Child"}},
 		},
 		{ID: "leaf", Label: "Leaf"},
 	})
@@ -66,7 +66,7 @@ func TestTreeTableRTLOuterStripRespectsLeadingEdgeAndColumnControls(t *testing.T
 }
 
 func TestTreeTableCheckboxPreservesPressVisualFeedback(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+	st, err := treetable.NewState([]treetable.Row{
 		{ID: "item", Label: "Item"},
 	})
 	if err != nil {
@@ -108,11 +108,11 @@ func TestTreeTableFrozenActionColumnReorderAndScrollDoesNotActivateRow(t *testin
 		{name: "rtl", dir: ui.RightToLeft},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+			st, err := treetable.NewState([]treetable.Row{
 				{
 					ID:       "branch",
 					Label:    "Branch",
-					Children: []treetable.TreeTableRow{{ID: "child", Label: "Child"}},
+					Children: []treetable.Row{{ID: "child", Label: "Child"}},
 				},
 				{ID: "leaf", Label: "Leaf"},
 			})
@@ -253,7 +253,7 @@ func TestTreeTableFrozenActionColumnReorderAndScrollDoesNotActivateRow(t *testin
 }
 
 func TestTreeTableOverflowKeepsHorizontalScrollbarVisible(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+	st, err := treetable.NewState([]treetable.Row{
 		{ID: "root", Label: "Platform"},
 	})
 	if err != nil {

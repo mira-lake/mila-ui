@@ -553,7 +553,11 @@ func (m *Model) Close() {
   while dropped or pasted attachments are still preparing in the background.
 - **Text-safe clipboard paste**: `Ctrl+V` / `Cmd+V` attaches clipboard file
   lists and pure image screenshots while deferring mixed image+text copies and
-  ordinary plain-text copies to native editor paste. Raw in-memory attachment
+  ordinary plain-text copies to native editor paste. Reading a nonempty file
+  list or PNG consumes the paste even if the queue refuses it. Each drop or
+  paste with `InlineAnchors` tracks its own selection. Only rows added by that
+  batch receive anchors, so unrelated host additions leave the draft intact.
+  Raw in-memory attachment
   bytes are readable inside `OnSubmit` via `ev.AttachmentData(att.ID)` in both
   the default mode (`Files: nil`) and with caller-owned `dropzone.State`.
   Slot switches and queue checkouts stash file selections in the active

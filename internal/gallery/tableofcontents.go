@@ -90,7 +90,7 @@ func contentsViewWithDemo(width float32, staticStyle codeblock.CodeStyle, liveSt
 					}
 					return contentsArticleFor(c.Locale())
 				}
-				reader = markdown.Reader(&d.reader, source, markdown.MarkdownReaderOptions{Height: readerHeight, BodySize: 16, Style: initialStyle, HideHeader: true, CopyCode: true, TrackHeadings: true})
+				reader = markdown.Reader(&d.reader, source, markdown.ReaderOptions{Height: readerHeight, BodySize: 16, Style: initialStyle, HideHeader: true, CopyCode: true, TrackHeadings: true})
 			}
 			if compact {
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxHeight(180), style.Margin(0, 0, 20, 0)).Children(func() { d.navigation(146, readerHeight, &reader, page) })

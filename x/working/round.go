@@ -1,12 +1,12 @@
 package working
 
 import (
-	"math"
 	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -180,8 +180,8 @@ const (
 	roundReadingPush float32 = 31
 )
 
-// Track the actions' real-time width and keep readings pushed onto a second
-// line while any action remains widened past its resting width.
+// Measure the live width for fitting readings. Infer expansion from width
+// only when no mounted action can report its state.
 func roundActions(actions func(), expanded *ui.Signal[bool]) *ui.Signal[float32] {
 	if actions == nil {
 		return nil
@@ -199,21 +199,34 @@ func roundActions(actions func(), expanded *ui.Signal[bool]) *ui.Signal[float32]
 	ui.OnCleanup(stopSettle)
 	ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Height(roundBaseHeight-1), s.InsetStart(0), s.InsetEnd(compactDetailButtonSize+theme.SpaceInline), s.Overflow(s.ClipX), s.ZIndex(2), s.Align(s.Center)).Children(func() {
 		over := ui.NewSignal(false).OwnedWrite()
-		row := ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceHairline)).OnHover(over.Set).Children(actions)
+		row := ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceHairline)).OnHover(over.Set)
+		scope := buttonface.WithExpansionScope(func() { row.Children(actions) })
 		size := row.Size()
 		var settle time.Time
-		readers.WatchUint64(func() uint64 {
-			bits := uint64(math.Float32bits(size.Get().Width)) << 1
-			if over.Get() || row.FocusWithin() {
-				bits |= 1
-			}
-			return bits
-		}, func(nowBits, prevBits uint64) {
-			nowInteracting := nowBits&1 != 0
-			prevInteracting := prevBits&1 != 0
-			w := math.Float32frombits(uint32(nowBits >> 1))
+		var now, last struct {
+			width                           float32
+			interacting, registered, active bool
+		}
+		readers.Watch(func() bool {
+			now.width = size.Get().Width
+			now.interacting = over.Get() || row.FocusWithin()
+			now.registered, now.active = scope.State()
+			return now == last
+		}, func() {
+			prev := last
+			last = now
+			w := now.width
 			live.Set(w)
-			if prevInteracting && !nowInteracting {
+			if now.registered || prev.registered {
+				stopSettle()
+				settle = time.Time{}
+				if !now.active && !now.interacting {
+					rest = w
+				}
+				expanded.Set(now.active)
+				return
+			}
+			if prev.interacting && !now.interacting {
 				settle = c.Now().Add(theme.DurationNormal)
 			}
 			switch {
@@ -221,7 +234,7 @@ func roundActions(actions func(), expanded *ui.Signal[bool]) *ui.Signal[float32]
 				stopSettle()
 				settle = time.Time{}
 				rest = w
-			case nowInteracting:
+			case now.interacting:
 				stopSettle()
 				settle = time.Time{}
 			case expanded.Peek():
@@ -247,7 +260,7 @@ func roundActions(actions func(), expanded *ui.Signal[bool]) *ui.Signal[float32]
 // RoundMetrics renders only a caller-confirmed ending in the matching original
 // slot. Readings stay on one line at rest, with flagged readings prioritized
 // when space is limited, and push onto a second line without overlap while an
-// expanding leading action is hovered or focused. An observation for another
+// expanding leading action shows its label. An observation for another
 // round dismisses open details. Nil snapshot or slot functions default to
 // their zero values.
 func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o MetricsOptions) ui.Element {

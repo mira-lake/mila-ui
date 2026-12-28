@@ -61,6 +61,38 @@ func (tok Tokens) ValueScale() ValueScaleSpec {
 	}
 }
 
+// FilledSurface returns the idle face of a filled input. Flat surfaces
+// use Hover directly. A nil receiver returns the unset color.
+func (tok *Tokens) FilledSurface() s.Color {
+	switch {
+	case tok == nil:
+		return s.Color{}
+	case tok.Traits.FlatRestingSurfaces:
+		return tok.Surface.Hover
+	case tok.Mode == AppearanceDark:
+		return tok.Surface.Raised.Mix(tok.Text.Primary, .045)
+	default:
+		return tok.Surface.Base.Mix(tok.Text.Primary, .06)
+	}
+}
+
+// HighlightOutline returns the ring ink and whether to stroke a highlighted
+// choice. Draw only when draw is true, even for transparent or symbolic ink.
+// A nil receiver returns the unset color and false.
+func (tok *Tokens) HighlightOutline() (ink s.Color, draw bool) {
+	if tok == nil {
+		return s.Color{}, false
+	}
+	return tok.Focus.Ring, tok.Traits.StrongBorders
+}
+
+// DisabledValueColor represents a disabled data value only. Pass the
+// resolved scale base and the value color after selection and filtering.
+// This is not a general-purpose color mixing operation.
+func DisabledValueColor(base, value s.Color) s.Color {
+	return base.Mix(value, .4)
+}
+
 // RestingSurface returns the resting face for a container or idle row.
 // Flat surfaces use Canvas even when the supplied fill is transparent.
 func (tok Tokens) RestingSurface(fill s.Color) s.Color {

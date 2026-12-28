@@ -189,7 +189,7 @@ func TestMergedCheckoutFilePreparation(t *testing.T) {
 	click(t, tt, "Next message")
 	prev := tt.MustAccessByRole(ui.RoleButton, "Previous message").Bounds.Center()
 	tt.Press(prev, 0)
-	if !files.EnqueuePNGBytes(nil, "new.png", makeTestPNG(t, 64, 64, color.RGBA{A: 255})) {
+	if !files.EnqueuePNGBytes(nil, "new.png", makeTestPNG(t, 64, 64, color.RGBA{A: 255}), dropzone.BatchOptions{}) {
 		t.Fatal("cannot start file preparation")
 	}
 	if !files.PendingAsync() || st.CommitCheckout() || st.CheckoutBlock(extra.ID) {

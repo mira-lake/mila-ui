@@ -125,7 +125,7 @@ pkg ui/appearance
   func DefaultAccents() []AccentChoice
   func LayoutModifiedCount(v SettingsValue) int
   func MotionModifiedCount(v SettingsValue) int
-  func NewSettingsState() SettingsState
+  func NewSettingsState() *SettingsState
   func PresetDescription(info theme.PresetInfo) string
   func PresetLabel(info theme.PresetInfo) string
   func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o SettingsOptions) ui.Element
@@ -544,6 +544,11 @@ pkg ui/chart
   const BarGrouped BarChartMode = 0
   const BarNormalized BarChartMode = 2
   const BarStacked BarChartMode = 1
+  const CurveLinear ui/chart.Curve = 0
+  const CurveMonotone ui/chart.Curve = 1
+  const CurveStep ui/chart.Curve = 4
+  const CurveStepAfter ui/chart.Curve = 2
+  const CurveStepBefore ui/chart.Curve = 3
   const SparklineAccent SparklineTone = 0
   const SparklineBar SparklineKind = 1
   const SparklineDanger SparklineTone = 3
@@ -608,8 +613,8 @@ pkg ui/chart
     field Targets []BarChartTarget
   type BarChartState struct
     method (*BarChartState) Inspect(id string) bool
+    method (*BarChartState) InspectedID() string
     method (*BarChartState) Replace(data BarChartSnapshot) error
-    method (*BarChartState) SelectedID() string
     method (*BarChartState) SeriesColor(tok *theme.Tokens, id string) style.Color
     method (*BarChartState) SeriesVisible(id string) bool
     method (*BarChartState) SetSeriesVisible(id string, visible bool) bool
@@ -617,6 +622,7 @@ pkg ui/chart
     field CategoryID string
     field Label string
     field Value float64
+  type Curve = ui/chart.Curve
   type LineChartOptions struct
     field Label prop.Text
     field Description prop.Text
@@ -626,7 +632,7 @@ pkg ui/chart
     field Range func() *LineChartRange
     field Thresholds func() []LineChartThreshold
     field Height float32
-    field Curve ui/chart.Curve
+    field Curve Curve
     field ShowPoints bool
     field HideLegend bool
     field FormatValue func(float64) string
@@ -651,8 +657,8 @@ pkg ui/chart
     method (*LineChartState) Geometry(mode AreaChartMode) *AreaGeometry
     method (*LineChartState) HasCachedGeometry() bool
     method (*LineChartState) Inspect(id string) bool
+    method (*LineChartState) InspectedID() string
     method (*LineChartState) Replace(data LineChartSnapshot) error
-    method (*LineChartState) SelectedID() string
     method (*LineChartState) SeriesVisible(id string) bool
     method (*LineChartState) SetSeriesVisible(id string, visible bool) bool
   type LineChartThreshold struct
@@ -721,16 +727,14 @@ pkg ui/chart
     field Points []SparklinePoint
   type SparklineState struct
     method (*SparklineState) Inspect(id string) bool
+    method (*SparklineState) InspectedID() string
     method (*SparklineState) Replace(data SparklineSnapshot) error
-    method (*SparklineState) SelectedID() string
   type SparklineTone uint8
 
 pkg ui/checkbox
   func Checkbox(checked *ui.Signal[bool], o Options) ui.Element
   func Group[V ui.ListValue[Item]](items V, o CheckboxGroupOptions) ui.Element
   func IconCheckbox(checked *ui.Signal[bool], o IconCheckboxOptions) ui.Element
-  func StateColors(color style.Color) (style.Color, style.Color)
-  func StateColorsFor(tok *theme.Tokens, color style.Color) (style.Color, style.Color)
   func TriState(state *ui.Signal[ui.CheckState], o Options) ui.Element
   type CheckboxGroupOptions struct
     field Inline bool
@@ -778,14 +782,14 @@ pkg ui/checkboxcard
     field OnChange func(id string, checked bool)
 
 pkg ui/checklist
-  func TaskChecklist[V ui.ListValue[TaskChecklistItem]](items V, o TaskChecklistOptions) ui.Element
-  type TaskChecklistItem struct
+  func Checklist[V ui.ListValue[Item]](items V, o Options) ui.Element
+  type Item struct
     field ID string
     field Title string
     field Detail string
     field ActionLabel string
     field State status.State
-  type TaskChecklistOptions struct
+  type Options struct
     field Title prop.Text
     field Description prop.Text
     field ShowSummary bool
@@ -1202,6 +1206,9 @@ pkg ui/dropzone
   const CategoryVideo FileCategory = 2
   const ListBelow ListPlacement = 0
   const ListInside ListPlacement = 1
+  const PasteAdmitted PasteOutcome = 1
+  const PasteNone PasteOutcome = 0
+  const PasteRejected PasteOutcome = 2
   const SourceClipboardImage SourceKind = 2
   const SourceInitial SourceKind = 0
   const SourceMemory SourceKind = 3
@@ -1221,6 +1228,10 @@ pkg ui/dropzone
   func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, bool)
   func PreparePaths(paths []string, locale string) []Candidate
   func View(s *State, o Options) ui.Element
+  type BatchOptions struct
+    field Done <-chan struct{}
+    field Valid func() bool
+    field OnApplied func(added []ItemSummary)
   type Candidate struct
     field Name string
     field Size int64
@@ -1279,6 +1290,7 @@ pkg ui/dropzone
     field OnUpload UploadHandler
     field OnChange func([]ItemSummary)
     field OnRemove func(Item)
+  type PasteOutcome uint8
   type PickerFunc func(req PickerRequest)
   type PickerRequest struct
     field Title string
@@ -1307,9 +1319,8 @@ pkg ui/dropzone
     method (*State) Configure(rules Rules)
     method (*State) DiscardSelection(id uint64)
     method (*State) DrainAsync() bool
-    method (*State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte) bool
-    method (*State) EnqueuePaths(c *ui.Context, paths []string) bool
-    method (*State) EnqueuePickedPaths(c *ui.Context, paths []string, done <-chan struct{}, valid func() bool, applied func(int)) bool
+    method (*State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte, o BatchOptions) bool
+    method (*State) EnqueuePaths(c *ui.Context, paths []string, o BatchOptions) bool
     method (*State) Epoch() uint64
     method (*State) Error() string
     method (*State) ErrorSeq() uint64
@@ -1321,7 +1332,7 @@ pkg ui/dropzone
     method (*State) Items() []Item
     method (*State) Len() int
     method (*State) OwnedThumbnailCount() int
-    method (*State) PasteClipboard(c *ui.Context, allowWithText bool) bool
+    method (*State) PasteClipboard(c *ui.Context, allowWithText bool, o BatchOptions) PasteOutcome
     method (*State) PendingAsync() bool
     method (*State) Remove(id string) bool
     method (*State) Replace(items []Item)
@@ -1864,7 +1875,7 @@ pkg ui/hovercard
   type Scope struct
     method (*Scope) ActiveID() string
     method (*Scope) Dismiss()
-    method (*Scope) IsOpen() bool
+    method (*Scope) Open() bool
   type SummaryOptions struct
     field Icon *ui.SVG
     field IconColor style.Color
@@ -4311,7 +4322,6 @@ pkg ui/imageviewer
     method (*State) Open(item Item) Request
     method (*State) Pan() (x float32, y float32)
     method (*State) Request() Request
-    method (*State) Reset()
     method (*State) ZoomIn()
     method (*State) ZoomOut()
   type ThumbnailOptions struct
@@ -4565,7 +4575,7 @@ pkg ui/markdown
   func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *FocusRailScope)) ui.Element
   func FormatJSON(source string) (string, error)
   func RawBlock[S ui.StringValue](source S, scroll *ui.ScrollState, height float32) ui.Element
-  func Reader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element
+  func Reader[S ui.StringValue](state *State, source S, o ReaderOptions) ui.Element
   func ReadingMarkdown() ui/markdown.Options
   type FileLinks struct
     field FileLabel func(dest string) string
@@ -4592,7 +4602,7 @@ pkg ui/markdown
     field Label string
     field Level int
     field Position float32
-  type MarkdownReaderOptions struct
+  type ReaderOptions struct
     field Title prop.Text
     field Label prop.Text
     field Height float32
@@ -4693,6 +4703,7 @@ pkg ui/markdowneditor
     method (*State) Frontmatter() string
     method (*State) Info() RoundTripInfo
     method (*State) MarkSaved()
+    method (*State) MarkSavedAs(saved string)
     method (*State) Markdown() string
     method (*State) Mode() Mode
     method (*State) Redo()
@@ -5003,7 +5014,6 @@ pkg ui/motion
   func PolicyOf() ui.Reader[Policy]
   func PoseTransition(anim ui.Animation) *ui.Transition
   func Reduced() ui.Reader[bool]
-  func RenderTextSwap(ctrl *TextSwapController, o TextSwapOptions) ui.Element
   func RequestFrame(p *ui.Painter, pace FramePace)
   func RetargetOrigin(requested time.Time, now time.Time) time.Time
   func RowMoveAnimation() ui.Animation
@@ -5123,12 +5133,17 @@ pkg ui/notification
   const Error Tone = 4
   const Info Tone = 1
   const Plain Tone = 0
-  const StackCollapsible NotificationStackMode = 1
-  const StackExpanded NotificationStackMode = 0
+  const StackCollapsible StackMode = 1
+  const StackExpanded StackMode = 0
   const Success Tone = 2
   const TopEnd Placement = 0
   const Warning Tone = 3
-  func Viewport(st *State, o NotificationViewportOptions) ui.Element
+  func Viewport(st *State, o ViewportOptions) ui.Element
+  type Insets struct
+    field Top float32
+    field Right float32
+    field Bottom float32
+    field Left float32
   type Notice struct
     field ID string
     field Title string
@@ -5140,22 +5155,17 @@ pkg ui/notification
     field Action string
     field OnAction func()
     field OnClose func()
-  type NotificationInsets struct
-    field Top float32
-    field Right float32
-    field Bottom float32
-    field Left float32
-  type NotificationStackMode uint8
-  type NotificationViewportOptions struct
-    field Stack NotificationStackMode
-    field Placement Placement
-    field Margin NotificationInsets
   type Placement uint8
+  type StackMode uint8
   type State struct
     method (*State) Dismiss(id string)
     method (*State) DismissAll()
     method (*State) Show(n Notice) string
   type Tone uint8
+  type ViewportOptions struct
+    field Stack StackMode
+    field Placement Placement
+    field Margin Insets
 
 pkg ui/notificationcenter
   const Danger Tone = 3
@@ -6938,6 +6948,7 @@ pkg ui/theme
   func DefaultAccent(mode AppearanceMode, preset PresetID, highContrast bool) style.Color
   func DiffOf(tok *Tokens) DiffTokens
   func DiffTokensFor(backdrop style.Color, mode AppearanceMode, ed *ui/editor.Theme) DiffTokens
+  func DisabledValueColor(base style.Color, value style.Color) style.Color
   func FormatHex(color style.Color) string
   func HasScope() bool
   func InsideStrokeStyle(width float32, color style.Color) style.Attr
@@ -7302,6 +7313,9 @@ pkg ui/theme
     field Recipes Recipes
     method (*Tokens) CompactControlStyle(framed bool, active bool) style.Attr
     method (*Tokens) DialogStyle() style.Attr
+    method (*Tokens) FilledSurface() style.Color
+    method (*Tokens) FrameStyle(radius float32, hovered bool, focused bool) style.Attr
+    method (*Tokens) HighlightOutline() (ink style.Color, draw bool)
     method (*Tokens) InlineWash(tone Tone) style.Color
     method (Tokens) AccentSeed() style.Color
     method (Tokens) BackdropPalette() BackdropPalette
@@ -7520,14 +7534,14 @@ pkg ui/toolbar
 pkg ui/treetable
   const ExpandOnChevronOrDoubleClick RowExpandMode = 1
   const ExpandOnRowClick RowExpandMode = 0
-  const TreeTableLoadFailed TreeTableLoadState = 3
-  const TreeTableLoading TreeTableLoadState = 2
-  const TreeTableReady TreeTableLoadState = 0
-  const TreeTableUnloaded TreeTableLoadState = 1
-  var ErrTreeTableClosed error
-  var ErrTreeTableStaleRequest error
+  const LoadFailed LoadState = 3
+  const LoadLoading LoadState = 2
+  const LoadReady LoadState = 0
+  const LoadUnloaded LoadState = 1
+  var ErrClosed error
+  var ErrStaleRequest error
   func CollectionView[V ui.ListValue[ui.TableColumn]](st *State, columns V, cell func(id string, col int), o CollectionOptions) ui.Element
-  func NewTreeTableState(rows []TreeTableRow) (*State, error)
+  func NewState(rows []Row) (*State, error)
   func TreeTable[V ui.ListValue[ui.TableColumn]](st *State, columns V, cell func(id string, col int), o Options) ui.Element
   type CollectionOptions struct
     field Title prop.Text
@@ -7555,6 +7569,7 @@ pkg ui/treetable
     field EmptyDetail prop.Text
     field EmptyActionLabel prop.Text
     field OnEmptyAction func()
+  type LoadState uint8
   type Options struct
     field Label prop.Text
     field EmptyMessage prop.Text
@@ -7565,9 +7580,18 @@ pkg ui/treetable
     field RetainCells bool
     field Layout *ui.Signal[ui.TableLayout]
     field Compare func(column string, a string, b string) int
-    field OnLoad func(TreeTableRequest)
+    field OnLoad func(Request)
     field OnSelectionChange func()
     field OnActivate func(id string)
+  type Request struct
+    field ID string
+    field Token uint64
+  type Row struct
+    field ID string
+    field Label string
+    field Children []Row
+    field HasChildren bool
+    field Disabled bool
   type RowExpandMode uint8
   type State struct
     method (*State) AllCheckState() ui.CheckState
@@ -7586,12 +7610,12 @@ pkg ui/treetable
     method (*State) Layout() ui.TableLayout
     method (*State) LayoutSignal() *ui.Signal[ui.TableLayout]
     method (*State) LoadError(id string) string
-    method (*State) LoadState(id string) TreeTableLoadState
+    method (*State) LoadState(id string) LoadState
     method (*State) PendingBranchCount() int
     method (*State) PendingBranchIDs() []string
-    method (*State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadErr error) error
-    method (*State) ReplaceRows(rows []TreeTableRow) error
-    method (*State) RequestChildren(id string) (TreeTableRequest, bool)
+    method (*State) ReceiveChildren(req Request, rows []Row, loadErr error) error
+    method (*State) ReplaceRows(rows []Row) error
+    method (*State) RequestChildren(id string) (Request, bool)
     method (*State) SetAllChecked(on bool)
     method (*State) SetChecked(id string, on bool)
     method (*State) SetExpanded(id string, open bool)
@@ -7599,16 +7623,6 @@ pkg ui/treetable
     method (*State) SetSort(order ui.SortOrder)
     method (*State) Sort() ui.SortOrder
     method (*State) SortSignal() *ui.Signal[ui.SortOrder]
-  type TreeTableLoadState uint8
-  type TreeTableRequest struct
-    field ID string
-    field Token uint64
-  type TreeTableRow struct
-    field ID string
-    field Label string
-    field Children []TreeTableRow
-    field HasChildren bool
-    field Disabled bool
 
 pkg ui/undobutton
   const Committing Phase = 2
@@ -8370,7 +8384,7 @@ pkg x/filepanel
     field OnChange func(path string, content string)
     field OnDraftChange func(path string, read func() string)
     field OnLink func(target string)
-    field OnSave func(path string, content string)
+    field OnSave func(req SaveRequest, complete func(revision string, err error))
     field OnReadDir func(filetree.FileTreeRead)
     field OnRefresh func(filetree.FileRef)
     field OnTreeAction func(filetree.FileTreeActionRequest)
@@ -8386,6 +8400,11 @@ pkg x/filepanel
     method (Prefs) EffectiveTreePosition() TreePosition
     method (Prefs) PreviewMode() bool
     method (Prefs) TreeOpen() bool
+  type SaveRequest struct
+    field ID uint64
+    field Path string
+    field Revision string
+    field Content string
   type State struct
     field Tree filetree.State
     field SelectedPath string
@@ -8414,7 +8433,7 @@ pkg x/filepanel
     field ColorMode codeblock.CodeColorMode
     field OnChange func(path string, content string)
     field OnLink func(target string)
-    field OnSave func(path string, content string)
+    field OnSave func(req SaveRequest, complete func(revision string, err error))
     field OnCopyPath func(value string)
     field RenderHTML func(doc Document)
   type ViewState struct
@@ -9114,7 +9133,6 @@ pkg x/sessioncanvas
     field Hidden map[string]bool
     method (*CompanionPrefs) AnyVisible(cards []CompanionCard) bool
     method (*CompanionPrefs) Clone() CompanionPrefs
-    method (*CompanionPrefs) EnsureDefaults(cards []CompanionCard)
     method (*CompanionPrefs) IsUserOpen() bool
     method (*CompanionPrefs) IsVisible(id string) bool
     method (*CompanionPrefs) Normalize(cards []CompanionCard)
@@ -9666,8 +9684,11 @@ pkg x/sidebar
     field Disabled bool
     field Exiting bool
   type WorkspaceState struct
-    method (*WorkspaceState) Reveal(id string)
-    method (*WorkspaceState) RevealInProject(projectID string, id string)
+    method (*WorkspaceState) Reveal(target WorkspaceTarget)
+  type WorkspaceTarget struct
+    field ProjectID string
+    field WorktreeID string
+    field SessionID string
   type WorkspaceTreeOptions struct
     field Label prop.Text
     field SelectedID prop.Text
@@ -10354,7 +10375,7 @@ pkg x/toolcall
     method (*GroupState) Dismiss()
     method (*GroupState) Filter() string
     method (*GroupState) Includes(id string, category string) bool
-    method (*GroupState) IsOpen() bool
+    method (*GroupState) Open() bool
     method (*GroupState) SetOpen(open bool)
   type GroupStyle uint8
   type IconTone uint8

@@ -174,7 +174,7 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 						}, func(branch int) {
 							switch branch {
 							case 1:
-								markdown.Reader(&state.Markdown, readRevContent, markdown.MarkdownReaderOptions{
+								markdown.Reader(&state.Markdown, readRevContent, markdown.ReaderOptions{
 									Label:      readTitle,
 									HideHeader: true,
 									CopyCode:   true,

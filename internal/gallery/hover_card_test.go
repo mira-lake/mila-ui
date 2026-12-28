@@ -74,7 +74,7 @@ func TestHoverCardGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 				cx, cy := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
 				tt.MoveTo(ui.Point{X: cx, Y: cy})
 				tt.Advance(hovercard.DefaultOpenDelay + 15*time.Millisecond)
-				if !s.HoverCards.Forms[0].Scope.IsOpen() {
+				if !s.HoverCards.Forms[0].Scope.Open() {
 					t.Fatalf("locale=%s inline hover card did not open", locale)
 				}
 				tt.ClickAt(ui.Point{X: cx, Y: cy})
@@ -178,7 +178,7 @@ func TestHoverCardBrowserDetailRemountAndIdle(t *testing.T) {
 	assertIdle()
 	s.RestoreBrowserLocation("#components")
 	tt.Frame()
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("hidden placement detail retained an open hover card")
 	}
 	assertIdle()
@@ -304,7 +304,7 @@ func TestHoverCardHandoffRowLayoutStableAcrossStates(t *testing.T) {
 					// Leave list and close preview back to idle.
 					tt.MoveTo(ui.Point{X: 8, Y: 8})
 					tt.Advance(hovercard.DefaultCloseDelay + 250*time.Millisecond)
-					if scope.IsOpen() {
+					if scope.Open() {
 						t.Fatalf("preview remained open after leaving list: active=%q", scope.ActiveID())
 					}
 					assertStable(t, "closed-idle", base, capture(t, tt, locale, labels))
@@ -335,11 +335,11 @@ func TestHoverCardInvalidatesPendingAndActiveTrigger(t *testing.T) {
 	}
 	d.Disabled.Set(true)
 	tt.Frame()
-	if tt.Timers() != 0 || d.Scope.IsOpen() {
+	if tt.Timers() != 0 || d.Scope.Open() {
 		t.Fatal("disabled preview kept its pending hover")
 	}
 	tt.Advance(hovercard.DefaultOpenDelay + time.Second)
-	if d.Scope.IsOpen() {
+	if d.Scope.Open() {
 		t.Fatal("a stale hover opened the preview")
 	}
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
@@ -347,12 +347,12 @@ func TestHoverCardInvalidatesPendingAndActiveTrigger(t *testing.T) {
 	tt.Frame()
 	hover()
 	tt.Advance(hovercard.DefaultOpenDelay + time.Second)
-	if !d.Scope.IsOpen() {
+	if !d.Scope.Open() {
 		t.Fatal("re-enabled trigger did not open")
 	}
 	visible.Set(false)
 	tt.Frame()
-	if d.Scope.IsOpen() || tt.Timers() != 0 {
+	if d.Scope.Open() || tt.Timers() != 0 {
 		t.Fatal("unmounted preview retained an active scope or timer")
 	}
 }
@@ -395,7 +395,7 @@ func TestHoverCardPlacementTracksAnchorAcrossResize(t *testing.T) {
 		t.Fatal("placement kept the pre-resize anchor")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if d.Scope.IsOpen() || !tt.Focused(label) {
+	if d.Scope.Open() || !tt.Focused(label) {
 		t.Fatal("Escape should close the preview without moving trigger focus")
 	}
 	// Crossing the breakpoint changes the rail layout. Open again from the
@@ -407,7 +407,7 @@ func TestHoverCardPlacementTracksAnchorAcrossResize(t *testing.T) {
 		t.Fatal("narrow placement reused the old anchor")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if d.Scope.IsOpen() || !tt.Focused(label) {
+	if d.Scope.Open() || !tt.Focused(label) {
 		t.Fatal("Escape should close the preview without moving trigger focus")
 	}
 }

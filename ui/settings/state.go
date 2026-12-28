@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -148,41 +149,5 @@ func settingsText(cWeak weak.Pointer[ui.Context], key string) prop.Text {
 }
 
 func resetActionStyle(tok *theme.Tokens, active, section bool) s.Attr {
-	bg, edge, ink := tok.Status.Info.Surface, s.Transparent, tok.Status.Info.Text
-	var hover, pressed s.Attr
-	switch {
-	case tok.Traits.StrokeElevation:
-		bg, ink = s.Transparent, tok.Text.Tertiary
-		if section {
-			ink = tok.Text.Secondary
-		} else if active {
-			edge, ink = tok.Border.Subtle, tok.Action.OnGhost
-		}
-		hover = s.Hover(s.BorderColor(tok.Action.GhostBorderHover), s.TextColor(tok.Action.OnGhost))
-		pressed = s.Pressed(s.BorderColor(tok.Action.GhostBorderPressed), s.TextColor(tok.Action.OnGhost))
-	case section:
-		hover = s.Hover(s.Background(tok.Selection.SurfaceHover), s.BorderColor(tok.Selection.Border), s.TextColor(tok.Selection.Text))
-		pressed = s.Pressed(s.Background(tok.Selection.SurfacePressed), s.BorderColor(tok.Selection.Border), s.TextColor(tok.Selection.Text))
-	default:
-		if active {
-			bg, ink = tok.Selection.Surface, tok.Selection.Text
-		}
-		hover = s.Hover(s.Background(tok.Selection.SurfaceHover), s.TextColor(tok.Selection.Text))
-		pressed = s.Pressed(s.Background(tok.Selection.SurfacePressed), s.TextColor(tok.Selection.Text))
-	}
-	return s.Of(
-		s.Radius(tok.Radius.Control),
-		s.Cursor(s.CursorPointer),
-		s.Background(bg),
-		s.BorderColor(edge),
-		s.TextColor(ink),
-		hover,
-		pressed,
-		s.Disabled(
-			s.Background(s.Transparent),
-			s.BorderColor(s.Transparent),
-			s.TextColor(tok.Disabled.Text),
-			s.Cursor(s.CursorDefault),
-		),
-	)
+	return themerecipe.ResetActionAttr(tok, active, section)
 }

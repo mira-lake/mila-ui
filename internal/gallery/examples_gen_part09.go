@@ -4,47 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart09(code string) (string, string, bool) {
 	switch code {
-	case "Menu-08":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-// Under Move to project, onAction receives a destination ID.
-// For example, "archive" requests a move to the project named Archive.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{
-			ID:    "move",
-			Label: "Move to project",
-			Icon:  icons.Folder(),
-			Children: []menu.MenuGroup{{
-				ID:    "projects",
-				Label: "Recent projects",
-				Items: []menu.Entry{
-					{ID: "ui", Label: "Mila UI"},
-					{ID: "code", Label: "Editor"},
-					{
-						ID:    "more",
-						Label: "More projects",
-						Icon:  icons.FolderOpen(),
-						Children: []menu.MenuGroup{{
-							ID: "other",
-							Items: []menu.Entry{
-								{ID: "sandbox", Label: "Sandbox"},
-								{ID: "archive", Label: "Archive"},
-							},
-						}},
-					},
-				},
-			}},
-		},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	Width:    224,
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
 	case "Menu-09":
 		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
 identity := &menu.MenuIdentity{
@@ -601,7 +560,7 @@ button.Button("Toggle playback", button.Options{
 })`, "examples/motion/motion.go", true
 	case "Notification-01":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Show notification", button.Options{}).OnClick(func() {
 	notices.Show(notification.Notice{
@@ -612,7 +571,7 @@ button.Button("Show notification", button.Options{}).OnClick(func() {
 })`, "examples/notification/notification.go", true
 	case "Notification-02":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Show success", button.Options{}).OnClick(func() {
 	notices.Show(notification.Notice{
@@ -624,7 +583,7 @@ button.Button("Show success", button.Options{}).OnClick(func() {
 })`, "examples/notification/notification.go", true
 	case "Notification-03":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Show action notice", button.Options{}).OnClick(func() {
 	notices.Show(notification.Notice{
@@ -639,7 +598,7 @@ button.Button("Show action notice", button.Options{}).OnClick(func() {
 })`, "examples/notification/notification.go", true
 	case "Notification-04":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Start export", button.Options{}).Key("start").OnClick(func() {
 	notices.Show(notification.Notice{
@@ -662,7 +621,7 @@ button.Button("Mark ready", button.Options{}).Key("finish").OnClick(func() {
 })`, "examples/notification/notification.go", true
 	case "Notification-05":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Show stack", button.Options{}).Key("stack").OnClick(func() {
 	for i := 1; i <= 4; i++ {
@@ -679,7 +638,7 @@ button.Button("Show stack", button.Options{}).Key("stack").OnClick(func() {
 button.Button("Dismiss all", button.Options{}).Key("clear").OnClick(notices.DismissAll)`, "examples/notification/notification.go", true
 	case "Notification-06":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Pause on hover", button.Options{}).Key("pause").OnClick(func() {
 	notices.Show(notification.Notice{
@@ -705,7 +664,7 @@ button.Button("Continue on hover", button.Options{}).Key("continue").OnClick(fun
 })`, "examples/notification/notification.go", true
 	case "Notification-07":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{
+notification.Viewport(notices, notification.ViewportOptions{
 	Stack:     notification.StackCollapsible,
 	Placement: notification.BottomEnd,
 })
@@ -888,6 +847,33 @@ pathpicker.PathInput(model.Dir, model.State, pathpicker.InputOptions{
 		},
 	},
 })`, "examples/pathpicker/pathpicker.go", true
+	case "PieChart-01":
+		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
+if !model.Initialized {
+	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+		{ID: "model-0", Label: "Sol", Value: 42},
+		{ID: "model-1", Label: "Astra", Value: 28},
+		{ID: "model-2", Label: "Terra", Value: 18},
+		{ID: "model-3", Label: "Luna", Value: 12},
+	}}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       false,
+	ShowTotal:   false,
+	CenterLabel: prop.Str("Visible total"),
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/pie.go", true
 	}
 	return "", "", false
 }

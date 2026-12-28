@@ -52,7 +52,7 @@ func (links *storyDecisions) renderJump() bool {
 	ui.Show(requested, func() {
 		mount.AfterFirstLayout(func() {
 			requested.Set(false)
-			if !open.Peek() || !card.Valid() || (group != nil && !ui.Untrack(group.IsOpen)) {
+			if !open.Peek() || !card.Valid() || (group != nil && !ui.Untrack(group.Open)) {
 				return
 			}
 			card.TabStop(false).Label(cardLabel()).Focus(ui.FocusOptions{PreventScroll: true})
