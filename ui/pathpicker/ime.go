@@ -84,12 +84,17 @@ func (h *binding) mountEditor(auto bool) {
 	}
 	ui.Watch(h.view.Get, func(*view, *view) { h.state.applyPendingSelection(ed) })
 	h.keys(ed, func(k ui.TextKey) bool {
-		v := h.view.Peek()
-		if h.state.inputText != v.sess.buildText || k.Text() != v.sess.buildText {
-			v = h.syncView()
-			if !h.editable() || !ed.Valid() {
-				return !readers.PeekBool(h.opts.ReadOnly)
-			}
+		if k.Mods != 0 {
+			return false
+		}
+		switch k.Key {
+		case ui.KeyEscape, ui.KeyUp, ui.KeyDown, ui.KeyTab, ui.KeyBackspace:
+		default:
+			return false
+		}
+		v := h.syncView()
+		if !h.editable() || !ed.Valid() {
+			return !readers.PeekBool(h.opts.ReadOnly)
 		}
 		a, b := ed.TextSelection()
 		handled := v.sess.handleTextKey(h, k, a, b, inline)

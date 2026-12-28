@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -117,57 +118,20 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 		} else {
 			// A completion commits on the first valid release, regardless of
 			// the native press count, provided the pressed entry kept its path and kind.
-			var (
-				pressedItem  bool
-				pressedPath  string
-				pressedIsDir bool
-				releaseGen   uint64
-				rowAlive     = true
-			)
-			ui.OnCleanup(func() { rowAlive = false })
-			mainBtn.OnPointer(func(ev ui.PointerEvent) {
-				switch ev.Kind {
-				case ui.PointerPress:
-					releaseGen++
-					if ev.Button == 0 && !rowDisabled.Peek() {
-						if it, ok := peekItem(); ok && it.Selectable {
-							pressedItem = true
-							pressedPath = it.Entry.Path
-							pressedIsDir = it.Entry.IsDir
-							return
-						}
-					}
-					pressedItem = false
-				case ui.PointerCancel:
-					releaseGen++
-					pressedItem = false
-				case ui.PointerRelease:
-					releaseGen++
-					gen := releaseGen
-					h.c.Post(func() {
-						if rowAlive && releaseGen == gen {
-							pressedItem = false
-						}
-					})
+			h.activation(mainBtn, pressed, rowDisabled, func() func() bool {
+				it, ok := peekItem()
+				if !ok || !it.Selectable {
+					return readers.False
 				}
-			})
-			mainBtn.OnKey(func(ui.KeyEvent) bool {
-				releaseGen++
-				pressedItem = false
-				return false
-			})
-			h.activation(mainBtn, pressed, rowDisabled, func(int) {
-				hadPress := pressedItem
-				wantPath, wantDir := pressedPath, pressedIsDir
-				pressedItem = false
-				item, ok := peekItem()
-				if !ok || !item.Selectable || (act.available != nil && !act.available()) {
-					return
+				wantPath, wantDir := it.Entry.Path, it.Entry.IsDir
+				return func() bool {
+					cur, ok := peekItem()
+					return ok && cur.Selectable && cur.Entry.Path == wantPath && cur.Entry.IsDir == wantDir
 				}
-				if hadPress && (item.Entry.Path != wantPath || item.Entry.IsDir != wantDir) {
-					return
+			}, func(int) {
+				if item, ok := peekItem(); ok && item.Selectable && (act.available == nil || act.available()) {
+					act.onSelect(item, rowKey)
 				}
-				act.onSelect(item, rowKey)
 			})
 		}
 

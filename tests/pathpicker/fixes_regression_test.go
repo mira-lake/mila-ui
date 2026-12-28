@@ -1170,3 +1170,508 @@ func TestDrillButtonsHaveDistinctAccessibleNames(t *testing.T) {
 		})
 	}
 }
+
+func TestRelativeRootPathInputRemountAndRollback(t *testing.T) {
+	t.Run("remount preserves host relative base", func(t *testing.T) {
+		st := pathpicker.NewState("/work")
+		defer st.Close()
+		var loads []string
+		load := func(req pathpicker.LoadRequest) {
+			loads = append(loads, req.Path)
+			if req.Path == "/work/sub" {
+				st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: req.RequestID,
+					Path:      "/work/sub",
+					Status:    pathpicker.LoadReady,
+					Entries:   []pathpicker.Entry{{Name: "leaf", IsDir: true}},
+				})
+				return
+			}
+			st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				RequestID: req.RequestID,
+				Path:      req.Path,
+				Status:    pathpicker.LoadNotFound,
+			})
+		}
+		show := ui.NewSignal(true)
+		value := ui.NewSignal("sub/")
+		tt := newEnTester(t, func() {
+			ui.Show(show, func() {
+				pathpicker.PathInput(value, st, pathpicker.InputOptions{
+					Options: pathpicker.Options{OnLoadDirectory: load},
+				})
+			})
+		}, 820, 600)
+
+		if st.CurrentPath() != "/work/sub" {
+			t.Fatalf("initial CurrentPath = %q, want /work/sub", st.CurrentPath())
+		}
+
+		show.Set(false)
+		tt.Frame()
+		show.Set(true)
+		tt.Frame()
+		tt.Frame()
+
+		if st.CurrentPath() != "/work/sub" {
+			t.Fatalf("after remount CurrentPath = %q, want /work/sub (loads=%v)", st.CurrentPath(), loads)
+		}
+		if len(loads) != 1 || loads[0] != "/work/sub" {
+			t.Fatalf("unexpected loads after same-value remount: %v", loads)
+		}
+		focusOmnibar(t, tt)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleListItem, "leaf"); !ok {
+			t.Fatalf("lost /work/sub snapshot after same-value remount: texts=%v", tt.Texts())
+		}
+	})
+
+	t.Run("remount after tab drill preserves dot relative base", func(t *testing.T) {
+		st := pathpicker.NewState("work")
+		defer st.Close()
+		var loads []string
+		load := func(req pathpicker.LoadRequest) {
+			loads = append(loads, req.Path)
+			switch req.Path {
+			case "work":
+				st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: req.RequestID,
+					Path:      "work",
+					Status:    pathpicker.LoadReady,
+					Entries:   []pathpicker.Entry{{Name: "sub", IsDir: true}},
+				})
+			case "work/sub":
+				st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: req.RequestID,
+					Path:      "work/sub",
+					Status:    pathpicker.LoadReady,
+					Entries:   []pathpicker.Entry{{Name: "leaf", IsDir: true}},
+				})
+			default:
+				st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: req.RequestID,
+					Path:      req.Path,
+					Status:    pathpicker.LoadNotFound,
+				})
+			}
+		}
+		show := ui.NewSignal(true)
+		value := ui.NewSignal("su")
+		tt := newEnTester(t, func() {
+			ui.Show(show, func() {
+				pathpicker.PathInput(value, st, pathpicker.InputOptions{
+					Options: pathpicker.Options{OnLoadDirectory: load},
+				})
+			})
+		}, 820, 600)
+
+		focusOmnibar(t, tt)
+		tt.Frame()
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if value.Peek() != "work/sub/" || st.CurrentPath() != "work/sub" {
+			t.Fatalf("after Tab: value=%q current=%q", value.Peek(), st.CurrentPath())
+		}
+
+		show.Set(false)
+		tt.Frame()
+		show.Set(true)
+		tt.Frame()
+		tt.Frame()
+
+		if st.CurrentPath() != "work/sub" {
+			t.Fatalf("after remount CurrentPath = %q, want work/sub (loads=%v)", st.CurrentPath(), loads)
+		}
+		for _, p := range loads {
+			if strings.Contains(p, "work/sub/work") {
+				t.Fatalf("doubled relative load %q in %v", p, loads)
+			}
+		}
+	})
+
+	t.Run("sync disable rollback preserves relative base", func(t *testing.T) {
+		st := pathpicker.NewState("/work")
+		defer st.Close()
+		var root ui.Element
+		var loads []string
+		load := func(req pathpicker.LoadRequest) {
+			loads = append(loads, req.Path)
+			switch req.Path {
+			case "/work/sub":
+				st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: req.RequestID,
+					Path:      "/work/sub",
+					Status:    pathpicker.LoadReady,
+					Entries:   []pathpicker.Entry{{Name: "alpha", IsDir: true}},
+				})
+			case "/work/sub/alpha":
+				root.Disabled(true)
+				st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: req.RequestID,
+					Path:      "/work/sub/alpha",
+					Status:    pathpicker.LoadNotFound,
+				})
+			default:
+				st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: req.RequestID,
+					Path:      req.Path,
+					Status:    pathpicker.LoadNotFound,
+				})
+			}
+		}
+		value := ui.NewSignal("sub/a")
+		tt := newEnTester(t, func() {
+			root = pathpicker.PathInput(value, st, pathpicker.InputOptions{
+				Options: pathpicker.Options{OnLoadDirectory: load},
+			})
+		}, 820, 600)
+
+		if st.CurrentPath() != "/work/sub" {
+			t.Fatalf("initial CurrentPath = %q, want /work/sub", st.CurrentPath())
+		}
+		focusOmnibar(t, tt)
+		tt.Frame()
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Frame()
+
+		if st.CurrentPath() != "/work/sub" || value.Peek() != "sub/a" {
+			t.Fatalf("after rollback: current=%q value=%q loads=%v", st.CurrentPath(), value.Peek(), loads)
+		}
+		root.Disabled(false)
+		tt.Frame()
+		tt.Frame()
+		if st.CurrentPath() != "/work/sub" {
+			t.Fatalf("after re-enable: current=%q loads=%v", st.CurrentPath(), loads)
+		}
+		for _, p := range loads {
+			if strings.Contains(p, "/work/sub/sub") {
+				t.Fatalf("doubled relative load %q after rollback in %v", p, loads)
+			}
+		}
+	})
+}
+
+func TestBatchedListingChangeWithUnchangedText(t *testing.T) {
+	t.Run("tab does not drill removed directory", func(t *testing.T) {
+		st := loadedWork(t, pathpicker.Entry{Name: "alpha", IsDir: true})
+		var ctx *ui.Context
+		var loads []string
+		tt := newEnTester(t, func() {
+			ctx = ui.Current()
+			pathpicker.Browser(st, pathpicker.Options{
+				OnLoadDirectory: func(req pathpicker.LoadRequest) {
+					loads = append(loads, req.Path)
+				},
+			})
+		}, 780, 540)
+
+		focusOmnibar(t, tt)
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		if st.SelectedPath() != "/work/alpha" {
+			t.Fatalf("initial SelectedPath = %q, want /work/alpha", st.SelectedPath())
+		}
+
+		loads = nil
+		ctx.Post(func() {
+			st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				Path:    "/work",
+				Status:  pathpicker.LoadReady,
+				Entries: []pathpicker.Entry{{Name: "beta", IsDir: true}},
+			})
+			tt.Key(0, ui.KeyTab)
+		})
+		tt.Frame()
+
+		if st.CurrentPath() != "/work" {
+			t.Fatalf("Tab drilled into removed directory: CurrentPath=%q loads=%v", st.CurrentPath(), loads)
+		}
+		if len(loads) != 0 {
+			t.Fatalf("unexpected load requests for removed directory: %v", loads)
+		}
+	})
+
+	t.Run("down steps inside replaced listing", func(t *testing.T) {
+		st := loadedWork(t, pathpicker.Entry{Name: "alpha", IsDir: true})
+		var ctx *ui.Context
+		tt := newEnTester(t, func() {
+			ctx = ui.Current()
+			pathpicker.Browser(st, pathpicker.Options{})
+		}, 780, 540)
+
+		focusOmnibar(t, tt)
+		ctx.Post(func() {
+			st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				Path:   "/work",
+				Status: pathpicker.LoadReady,
+				Entries: []pathpicker.Entry{
+					{Name: "gamma", IsDir: true},
+					{Name: "delta", IsDir: true},
+				},
+			})
+			tt.Key(0, ui.KeyDown)
+		})
+		tt.Frame()
+
+		if st.SelectedPath() != "/work/delta" && st.SelectedPath() != "/work/gamma" {
+			t.Fatalf("Down stepped in stale listing: SelectedPath=%q", st.SelectedPath())
+		}
+		// Alphabetical sort puts delta before gamma; first Down must land on delta.
+		if st.SelectedPath() != "/work/delta" {
+			t.Fatalf("Down SelectedPath = %q, want /work/delta", st.SelectedPath())
+		}
+	})
+
+	t.Run("slash does not drill removed directory", func(t *testing.T) {
+		st := loadedWork(t, pathpicker.Entry{Name: "alpha", IsDir: true})
+		var ctx *ui.Context
+		var loads []string
+		tt := newEnTester(t, func() {
+			ctx = ui.Current()
+			pathpicker.Browser(st, pathpicker.Options{
+				OnLoadDirectory: func(req pathpicker.LoadRequest) {
+					loads = append(loads, req.Path)
+				},
+			})
+		}, 780, 540)
+
+		focusOmnibar(t, tt)
+		tt.Key(0, ui.KeyEnd)
+		tt.Type("al")
+		tt.Frame()
+		if st.SelectedPath() != "/work/alpha" {
+			t.Fatalf("initial SelectedPath = %q, want /work/alpha", st.SelectedPath())
+		}
+
+		loads = nil
+		ctx.Post(func() {
+			st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				Path:    "/work",
+				Status:  pathpicker.LoadReady,
+				Entries: []pathpicker.Entry{{Name: "beta", IsDir: true}},
+			})
+			tt.Type("/")
+		})
+		tt.Frame()
+
+		if st.CurrentPath() == "/work/alpha" {
+			t.Fatalf("typed slash drilled into removed directory: CurrentPath=%q loads=%v", st.CurrentPath(), loads)
+		}
+		for _, p := range loads {
+			if p == "/work/alpha" {
+				t.Fatalf("unexpected load request for removed /work/alpha: %v", loads)
+			}
+		}
+	})
+}
+
+func TestPreloadedSameDirectoryLoadingToReadyUpdatesParentAndDialog(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		initialStatus pathpicker.LoadStatus
+		confirmSub    bool
+	}{
+		{"loading_then_cancel", pathpicker.LoadLoading, false},
+		{"loading_then_confirm", pathpicker.LoadLoading, true},
+		{"notfound_then_cancel", pathpicker.LoadNotFound, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := pathpicker.NewState("/work")
+			defer st.Close()
+			if !st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				Path:   "/work",
+				Status: tc.initialStatus,
+			}) {
+				t.Fatal("initial preloaded status rejected")
+			}
+			value := ui.NewSignal("/work/")
+			tt := newEnTester(t, func() {
+				pathpicker.PathInput(value, st, pathpicker.InputOptions{
+					Options: pathpicker.Options{
+						Mode:         pathpicker.ModeDirectory,
+						ConfirmLabel: prop.Str("Choose"),
+					},
+				})
+			}, 820, 620)
+
+			st.OpenDialog()
+			tt.Frame()
+
+			if !st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				Path:    "/work",
+				Status:  pathpicker.LoadReady,
+				Entries: []pathpicker.Entry{{Name: "sub", IsDir: true}},
+			}) {
+				t.Fatal("same-directory LoadReady rejected")
+			}
+			tt.Frame()
+
+			if tc.confirmSub {
+				p := centerOf(t, tt, ui.RoleListItem, "sub")
+				browserPress(tt, p, 1)
+				if err := tt.Click("Choose"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := tt.Click("Cancel"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tt.Frame()
+			tt.Frame()
+
+			if tc.confirmSub {
+				if value.Peek() != "/work/sub" {
+					t.Fatalf("value = %q, want /work/sub", value.Peek())
+				}
+				focusOmnibar(t, tt)
+				tt.Key(0, ui.KeyDown)
+			} else {
+				focusOmnibar(t, tt)
+			}
+			tt.Frame()
+
+			if ed, ok := tt.AccessByRole(ui.RoleComboBox, ""); !ok || ed.Invalid {
+				t.Fatalf("parent combobox remained invalid after same-directory Ready: %+v", ed)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleListItem, "sub"); !ok {
+				t.Fatalf("parent PathInput did not receive same-directory Ready snapshot: texts=%v", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestDelayedChildCreateReplyPreservesNewOmnibarQuery(t *testing.T) {
+	for _, surface := range []string{"browser", "attached_dialog"} {
+		t.Run(surface, func(t *testing.T) {
+			st := loadedWork(t,
+				pathpicker.Entry{Name: "alpha", IsDir: true},
+				pathpicker.Entry{Name: "beta", IsDir: true},
+			)
+			var req pathpicker.CreateRequest
+			var confirms []pathpicker.ConfirmEvent
+			value := ui.NewSignal("/work/")
+			tt := newEnTester(t, func() {
+				opts := pathpicker.Options{
+					CreatePolicy:      pathpicker.CreateExplicit,
+					OnCreateDirectory: func(r pathpicker.CreateRequest) { req = r },
+					OnConfirm:         func(ev pathpicker.ConfirmEvent) { confirms = append(confirms, ev) },
+				}
+				if surface == "browser" {
+					pathpicker.Browser(st, opts)
+					return
+				}
+				pathpicker.PathInput(value, st, pathpicker.InputOptions{Options: opts})
+			}, 820, 620)
+
+			if surface == "attached_dialog" {
+				st.OpenDialog()
+				tt.Frame()
+			}
+			if err := tt.Click("New Folder"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Type("docs")
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if req.RequestID == 0 || req.FullPath != "/work/docs" {
+				t.Fatalf("unexpected create request: %+v", req)
+			}
+
+			// While creation is pending, user focuses omnibar and filters for another sibling.
+			focusOmnibar(t, tt)
+			tt.Key(0, ui.KeyEnd)
+			tt.Type("beta")
+			tt.Frame()
+
+			if !st.ApplyCreateResult(pathpicker.CreateResult{
+				RequestID:   req.RequestID,
+				ParentPath:  "/work",
+				CreatedPath: "/work/docs",
+			}) {
+				t.Fatal("delayed child create result rejected")
+			}
+			tt.Frame()
+
+			ed, ok := tt.AccessByRole(ui.RoleComboBox, "")
+			if !ok || ed.Value != "/work/beta" {
+				t.Fatalf("delayed child create overwrote omnibar query: editor=%q, want /work/beta", ed.Value)
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if len(confirms) != 1 || confirms[0].Path != "/work/beta" {
+				t.Fatalf("Enter confirmed %+v, want /work/beta", confirms)
+			}
+		})
+	}
+}
+
+func TestRowActivationAfterRightClickAndCancel(t *testing.T) {
+	t.Run("completion row activates after right click and canceled press", func(t *testing.T) {
+		st := loadedWork(t, pathpicker.Entry{Name: "alpha", IsDir: true})
+		value := ui.NewSignal("/work/")
+		var confirmed []pathpicker.ConfirmEvent
+		tt := newEnTester(t, func() {
+			pathpicker.PathInput(value, st, pathpicker.InputOptions{
+				Options: pathpicker.Options{
+					OnConfirm: func(ev pathpicker.ConfirmEvent) { confirmed = append(confirmed, ev) },
+				},
+			})
+		}, 820, 600)
+
+		focusOmnibar(t, tt)
+		tt.Frame()
+		p := centerOf(t, tt, ui.RoleListItem, "alpha")
+
+		tt.RightClickAt(p)
+		tt.Frame()
+		if len(confirmed) != 0 || value.Peek() != "/work/" {
+			t.Fatalf("right click activated completion: confirms=%v value=%q", confirmed, value.Peek())
+		}
+
+		tt.PressButton(p, 0, 1)
+		tt.CancelPress()
+		tt.Frame()
+		if len(confirmed) != 0 || value.Peek() != "/work/" {
+			t.Fatalf("canceled press activated completion: confirms=%v value=%q", confirmed, value.Peek())
+		}
+
+		tt.ClickAt(p)
+		tt.Frame()
+		if len(confirmed) != 1 || confirmed[0].Path != "/work/alpha" || value.Peek() != "/work/alpha" {
+			t.Fatalf("subsequent click failed after right click and cancel: confirms=%v value=%q", confirmed, value.Peek())
+		}
+	})
+
+	t.Run("browser row activates after right click and canceled press", func(t *testing.T) {
+		st := loadedWork(t,
+			pathpicker.Entry{Name: "alpha", IsDir: true},
+			pathpicker.Entry{Name: "beta", IsDir: true},
+		)
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(st, pathpicker.Options{})
+		}, 780, 540)
+
+		p := centerOf(t, tt, ui.RoleListItem, "beta")
+		tt.RightClickAt(p)
+		tt.Frame()
+		if st.SelectedPath() == "/work/beta" {
+			t.Fatalf("right click selected row: %q", st.SelectedPath())
+		}
+
+		tt.PressButton(p, 0, 1)
+		tt.CancelPress()
+		tt.Frame()
+		if st.SelectedPath() == "/work/beta" {
+			t.Fatalf("canceled press selected row: %q", st.SelectedPath())
+		}
+
+		tt.ClickAt(p)
+		tt.Frame()
+		if st.SelectedPath() != "/work/beta" {
+			t.Fatalf("subsequent click did not select row: %q", st.SelectedPath())
+		}
+	})
+}

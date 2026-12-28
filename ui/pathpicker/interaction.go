@@ -133,6 +133,9 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 	generation := state.generation
 	state.mounted = true
 	if value != nil {
+		if !state.inlineMode || !state.hasSyncedValue || value.Peek() != state.externalValue {
+			state.relativeBaseDir = ""
+		}
 		state.hasSyncedValue = false
 	}
 	reduced := ui.NewMemo(motion.Reduced().Get)
@@ -367,12 +370,15 @@ type activationGuard struct {
 	myPress  uint64
 	pressed  *ui.Signal[bool]
 	post     func(func())
+	capture  func() func() bool
+	valid    func() bool
 }
 
 func (g *activationGuard) onPointer(h *binding, ev ui.PointerEvent, disabled bool) {
 	switch ev.Kind {
 	case ui.PointerPress:
 		g.resetGen++
+		g.valid = nil
 		h.endPress()
 		if ev.Button == 0 && h.editable() && !disabled {
 			h.pressSeq++
@@ -381,6 +387,9 @@ func (g *activationGuard) onPointer(h *binding, ev ui.PointerEvent, disabled boo
 			h.activePress = g.pressed
 			if g.pressed != nil {
 				g.pressed.Set(true)
+			}
+			if g.capture != nil {
+				g.valid = g.capture()
 			}
 		} else {
 			g.myPress = 0
@@ -393,6 +402,7 @@ func (g *activationGuard) onPointer(h *binding, ev ui.PointerEvent, disabled boo
 		h.endPress()
 		g.refuse = false
 		g.clicks = 0
+		g.valid = nil
 	case ui.PointerRelease:
 		refuse := g.myPress == 0 || h.pressOwner != g.myPress || ev.Button != 0
 		idleNonPrimary := ev.Button != 0 && g.myPress == 0
@@ -402,15 +412,20 @@ func (g *activationGuard) onPointer(h *binding, ev ui.PointerEvent, disabled boo
 		if idleNonPrimary {
 			g.refuse = false
 			g.clicks = 0
+			g.valid = nil
 			return
 		}
 		g.refuse = refuse
+		if refuse {
+			g.valid = nil
+		}
 		gen := g.resetGen
 		if g.post != nil {
 			g.post(func() {
 				if g.alive && g.resetGen == gen {
 					g.refuse = false
 					g.clicks = 0
+					g.valid = nil
 				}
 			})
 		}
@@ -421,25 +436,33 @@ func (g *activationGuard) onKey() {
 	g.resetGen++
 	g.refuse = false
 	g.clicks = 0
+	g.valid = nil
 }
 
 func (g *activationGuard) takeClick() (int, bool) {
 	blocked := g.refuse
 	clicks := g.clicks
+	valid := g.valid
 	g.refuse = false
 	g.clicks = 0
-	return clicks, !blocked
+	g.valid = nil
+	if blocked || (valid != nil && !valid()) {
+		return clicks, false
+	}
+	return clicks, true
 }
 
-func (h *binding) activation(btn ui.Element, pressed *ui.Signal[bool], rowDisabled ui.Reader[bool], run func(int)) {
+func (h *binding) activation(btn ui.Element, pressed *ui.Signal[bool], rowDisabled ui.Reader[bool], capture func() func() bool, run func(int)) {
 	visible := btn.InView(ui.InViewOptions{})
 	guard := activationGuard{
 		alive:   true,
 		pressed: pressed,
 		post:    h.c.Post,
+		capture: capture,
 	}
 	ui.OnCleanup(func() {
 		guard.alive = false
+		guard.valid = nil
 		if guard.myPress != 0 && h.pressOwner == guard.myPress {
 			h.activePress = nil
 			h.pressOwner = 0

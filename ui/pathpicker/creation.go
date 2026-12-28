@@ -155,23 +155,26 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 			owner.mergeCreatedEntry(entry, outcome.Style)
 			owner.changed()
 		}
-		if entry.Hidden || pathcore.IsHiddenName(entry.Name) {
-			s.createdHiddenPath = entry.Path
-		}
-		s.activeRowPath = entry.Path
-		s.activeRowKey = ""
-		s.activeListing = nil
-		s.activeRowManual = true
-		s.scrollToActive = true
-		// Clear any filter query that pointed at the newly created directory name.
-		if !s.inlineMode && s.currentDir != "" {
-			next := pathcore.WithTrailingSep(s.currentDir, outcome.Style)
-			s.relativeBaseDir = relativeBaseFor(next, outcome.Style)
-			s.inputText = next
-			s.lastInputText = next
-			s.setCaretToEnd(next)
-		}
+		editedWhilePending := wasPending && s.inputText != createInput
 		s.mergeCreatedEntry(entry, outcome.Style)
+		if !editedWhilePending {
+			if entry.Hidden || pathcore.IsHiddenName(entry.Name) {
+				s.createdHiddenPath = entry.Path
+			}
+			s.activeRowPath = entry.Path
+			s.activeRowKey = ""
+			s.activeListing = nil
+			s.activeRowManual = true
+			s.scrollToActive = true
+			// Clear any filter query that pointed at the newly created directory name.
+			if !s.inlineMode && s.currentDir != "" {
+				next := pathcore.WithTrailingSep(s.currentDir, outcome.Style)
+				s.relativeBaseDir = relativeBaseFor(next, outcome.Style)
+				s.inputText = next
+				s.lastInputText = next
+				s.setCaretToEnd(next)
+			}
+		}
 		return true
 	default:
 		return true

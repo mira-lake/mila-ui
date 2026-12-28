@@ -43,7 +43,7 @@ func (sess *pickerSession) resolveEditorEdit(ed *ui.TextInputElement, h *binding
 		return
 	}
 	start, end := ed.TextSelection()
-	if allowDrill && state.canActivate() && start == end &&
+	if allowDrill && state.canActivate() && sess.listing == state.listing && start == end &&
 		end == utf8.RuneCountInString(state.inputText) &&
 		(sess.parts.Query != "" || state.activeRowManual) {
 		if _, ok := pathcore.DetectInsertedDrillChar(sess.buildText, state.inputText, len(state.inputText), sess.style, true); ok {

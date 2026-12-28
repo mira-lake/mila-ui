@@ -118,6 +118,18 @@ func TestThemeAndDirectionSwitchDoNotRebroadcastView(t *testing.T) {
 	if viewUpdates != 0 {
 		t.Fatalf("theme and direction changes triggered %d redundant view broadcasts", viewUpdates)
 	}
+
+	// Verify reduced motion toggles still propagate reactively through h.reduced without broadcasting h.view.
+	tt.SetReduceMotion(true)
+	tt.Frame()
+	if !h.reduced.Peek() {
+		t.Fatal("h.reduced did not reflect ReduceMotion=true")
+	}
+	tt.SetReduceMotion(false)
+	tt.Frame()
+	if h.reduced.Peek() || viewUpdates != 0 {
+		t.Fatalf("unexpected state after ReduceMotion toggle: reduced=%v viewUpdates=%d", h.reduced.Peek(), viewUpdates)
+	}
 }
 
 func BenchmarkThemeSwitch(b *testing.B) {

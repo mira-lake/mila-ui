@@ -77,4 +77,52 @@ func TestActivationGuardResetsRefuseAndClicksForAccessPress(t *testing.T) {
 	if clicks, ok := g.takeClick(); !ok || clicks != 0 {
 		t.Fatalf("AccessPress after rejected release: clicks=%d ok=%v, want 0, true", clicks, ok)
 	}
+
+	// 6. Optional capture validates entry kind on release with a single posted cleanup,
+	//    and clears cleanly on cancel, unclicked release, or key activation.
+	isDir := true
+	posts := 0
+	g2 := activationGuard{
+		alive:   true,
+		pressed: pressed,
+		post: func(fn func()) {
+			posts++
+			queued = append(queued, fn)
+		},
+		capture: func() func() bool {
+			want := isDir
+			return func() bool { return isDir == want }
+		},
+	}
+
+	// Same kind (e.g. metadata-only update): release click succeeds.
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerPress, Button: 0, Clicks: 1}, false)
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerRelease, Button: 0}, false)
+	if posts != 1 {
+		t.Fatalf("expected single post per primary release, got %d", posts)
+	}
+	if clicks, ok := g2.takeClick(); !ok || clicks != 1 {
+		t.Fatalf("unchanged kind release: clicks=%d ok=%v, want 1, true", clicks, ok)
+	}
+	flushPost()
+
+	// Directory mutated to file while held: release click rejected.
+	isDir = true
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerPress, Button: 0, Clicks: 1}, false)
+	isDir = false
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerRelease, Button: 0}, false)
+	if _, ok := g2.takeClick(); ok {
+		t.Fatal("capture failed to reject kind change during press")
+	}
+	flushPost()
+
+	// Unclicked release outside button clears captured validator so AccessPress still activates.
+	isDir = true
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerPress, Button: 0, Clicks: 1}, false)
+	isDir = false
+	g2.onPointer(h, ui.PointerEvent{Kind: ui.PointerRelease, Button: 0}, false)
+	flushPost()
+	if clicks, ok := g2.takeClick(); !ok || clicks != 0 {
+		t.Fatalf("AccessPress after unclicked mutated release: clicks=%d ok=%v, want 0, true", clicks, ok)
+	}
 }

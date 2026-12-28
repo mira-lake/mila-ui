@@ -93,24 +93,55 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 	}
 	// Route replies belonging to PathInput's attached modal dialog draft.
 	if s.dialogDraft != nil && s.dialogOpen {
-		if res.RequestID != 0 && res.RequestID == s.dialogDraft.dir.ActiveLoadReq {
-			return s.dialogDraft.ApplyDirectoryResult(res)
+		d := s.dialogDraft
+		if res.RequestID != 0 && res.RequestID == d.dir.ActiveLoadReq {
+			ok, _, _, _ := d.applyLocalDirectoryResult(res, false, pathcore.StyleAuto, nil, pathcore.EntryIndex{})
+			return ok
 		}
 		if res.RequestID == 0 {
-			target := s.dialogDraft.dir.RequestedDir
-			if target == "" {
-				target = s.dialogDraft.currentDir
+			dTarget := d.dir.RequestedDir
+			if dTarget == "" {
+				dTarget = d.currentDir
 			}
-			if target != "" {
-				dStyle := pathcore.ResolveStyle(s.dialogDraft.style, res.Path, s.dialogDraft.currentDir)
+			if dTarget != "" {
+				dStyle := pathcore.ResolveStyle(d.style, res.Path, d.currentDir)
 				dNorm := pathcore.Normalize(res.Path, dStyle)
-				if dNorm != "" && pathcore.EqualPath(dNorm, target, dStyle) {
-					return s.dialogDraft.ApplyDirectoryResult(res)
+				if dNorm != "" && pathcore.EqualPath(dNorm, dTarget, dStyle) {
+					// Capture in-flight request ownership before applying to draft so
+					// preloaded same-directory updates can safely synchronize both surfaces
+					// without overriding an active request on either side.
+					noInFlight := d.dir.ActiveLoadReq == 0 && s.dir.ActiveLoadReq == 0
+					ok, style, entries, idx := d.applyLocalDirectoryResult(res, false, pathcore.StyleAuto, nil, pathcore.EntryIndex{})
+					if ok && noInFlight {
+						pTarget := s.dir.RequestedDir
+						if pTarget == "" {
+							pTarget = s.currentDir
+						}
+						if pTarget != "" {
+							pStyle := pathcore.ResolveStyle(s.style, res.Path, s.currentDir)
+							pNorm := pathcore.Normalize(res.Path, pStyle)
+							if pNorm != "" && pathcore.EqualPath(pNorm, pTarget, pStyle) {
+								s.applyLocalDirectoryResult(res, d.dir.Status == pathcore.LoadReady, style, entries, idx)
+							}
+						}
+					}
+					return ok
 				}
 			}
 		}
 	}
 
+	ok, _, _, _ := s.applyLocalDirectoryResult(res, false, pathcore.StyleAuto, nil, pathcore.EntryIndex{})
+	return ok
+}
+
+func (s *State) applyLocalDirectoryResult(
+	res DirectoryResult,
+	preReady bool,
+	preStyle pathcore.Style,
+	preEntries []Entry,
+	preIndex pathcore.EntryIndex,
+) (bool, pathcore.Style, []Entry, pathcore.EntryIndex) {
 	outcome := s.dir.ApplyResult(pathcore.DirectoryResultInput{
 		RequestID:    res.RequestID,
 		Path:         res.Path,
@@ -118,14 +149,14 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 		ErrorMessage: res.ErrorMessage,
 	}, s.currentDir, s.style)
 	if !outcome.Accepted {
-		return false
+		return false, pathcore.StyleAuto, nil, pathcore.EntryIndex{}
 	}
 	defer s.changed()
 	if s.dir.ActiveLoadReq == 0 {
 		s.stopRead()
 	}
 	if outcome.KeepRetained {
-		return true
+		return true, outcome.Style, nil, pathcore.EntryIndex{}
 	}
 	s.refreshLoader = nil
 
@@ -139,21 +170,25 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 	s.style = outcome.Style
 
 	if outcome.Status == pathcore.LoadReady {
-		var normalized []Entry
-		if len(res.Entries) > 0 {
-			normalized = make([]Entry, len(res.Entries))
-			for i, e := range res.Entries {
-				e.Path = pathcore.NormalizeEntryPath(outcome.NormPath, e.Name, e.Path, outcome.Style)
-				normalized[i] = e
+		if preReady && preStyle == outcome.Style {
+			s.useEntries(preEntries, preIndex)
+		} else {
+			var normalized []Entry
+			if len(res.Entries) > 0 {
+				normalized = make([]Entry, len(res.Entries))
+				for i, e := range res.Entries {
+					e.Path = pathcore.NormalizeEntryPath(outcome.NormPath, e.Name, e.Path, outcome.Style)
+					normalized[i] = e
+				}
 			}
+			s.setEntries(normalized, outcome.Style)
 		}
-		s.setEntries(normalized, outcome.Style)
-	} else {
-		s.setEntries(nil, outcome.Style)
-		s.activeRowPath = ""
-		s.activeRowKey = ""
-		s.activeListing = nil
-		s.activeRowManual = false
+		return true, outcome.Style, s.entries, s.cache.Index()
 	}
-	return true
+	s.setEntries(nil, outcome.Style)
+	s.activeRowPath = ""
+	s.activeRowKey = ""
+	s.activeListing = nil
+	s.activeRowManual = false
+	return true, outcome.Style, nil, pathcore.EntryIndex{}
 }

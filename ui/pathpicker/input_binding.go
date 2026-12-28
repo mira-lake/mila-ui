@@ -15,9 +15,6 @@ func (s *State) readInput(value string) {
 	if s.hasSyncedValue && value == s.externalValue {
 		return
 	}
-	if !s.hasSyncedValue {
-		s.relativeBaseDir = ""
-	}
 	s.resetSelection()
 	s.hasSyncedValue = true
 	s.externalValue = value
