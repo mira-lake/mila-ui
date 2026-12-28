@@ -18,7 +18,6 @@ import (
 type actionPopup struct {
 	measure                             menuMeasure
 	session                             *actionSession
-	estimate                            ui.Reader[float32]
 	label                               prop.Text
 	title, detail, cancelLabel, outcome func() string
 	headerIcon                          func() *ui.SVG
@@ -55,9 +54,14 @@ func newActionPopup(session *actionSession, o ActionMenuOptions) *actionPopup {
 		trailing:  o.TrailingIconMode,
 		reduced:   motion.Reduced(),
 	}
-	tokens := theme.TokensOf()
-	viewport := c.Size()
-	p.estimate = ui.NewMemo(func() float32 {
+	return p
+}
+
+// Measure wrapping against the live theme of the invoking anchor. Button
+// and context target can belong to different themed subtrees.
+func (p *actionPopup) estimate(tokens ui.Reader[*theme.Tokens]) ui.Reader[float32] {
+	viewport := ui.Current().Size()
+	return ui.NewMemo(func() float32 {
 		list := p.session.openActions()
 		sum := summarizeActionList(list)
 		height := menucore.ActionMenuEstimatedHeight(
@@ -70,11 +74,10 @@ func newActionPopup(session *actionSession, o ActionMenuOptions) *actionPopup {
 		}
 		return height + p.reasonWrapHeight(tokens.Get(), viewport.Get().Width, list, sum)
 	})
-	return p
 }
 
-func (p *actionPopup) mountContext(m *ui.MenuParts, anchorTarget ui.Element, anchor *actionAnchor, dir ui.Reader[ui.Direction], focusFirst bool) {
-	watchActionPlacement(anchorTarget, ui.Current().Size(), dir, p.maxHeight, p.estimate, func(pl ui.Placement, placement *actionPlacement) {
+func (p *actionPopup) mountContext(m *ui.MenuParts, anchorTarget ui.Element, anchor *actionAnchor, dir ui.Reader[ui.Direction], tokens ui.Reader[*theme.Tokens], focusFirst bool) {
+	watchActionPlacement(anchorTarget, ui.Current().Size(), dir, p.maxHeight, p.estimate(tokens), func(pl ui.Placement, placement *actionPlacement) {
 		pl.Offset = 0
 		p.mount(m, anchor, dir, pl, placement, focusFirst)
 	})
@@ -226,7 +229,7 @@ func (o *actionOpening) footer(m *ui.MenuParts, guard *kbRevealGuard, tokens ui.
 		return p.session.st.ArmedID() != ""
 	}, func() {
 		item := m.Item().KeepOpen()
-		guard.watchItem(item)
+		guard.watchItem(item, nil)
 		if o.placement != nil {
 			o.placement.track(item, rowSlot{action: true, section: -1})
 		}

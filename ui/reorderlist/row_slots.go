@@ -56,11 +56,14 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 		DimDisabled(false)
 
 	rec.gripEl = grip
+	rec.gripEnabledApplied = rec.peek().rowReorderable
 	grip.OnHover(func(in bool) { gripHover.Set(in) })
 	readers.WatchBool(func() bool { return rec.get().rowReorderable }, func(ok, _ bool) {
-		if grip.Valid() {
-			grip.TabStop(ok)
+		rec.gripEnabledApplied = ok
+		if !grip.Valid() {
+			return
 		}
+		grip.TabStop(ok)
 	})
 
 	paintutil.BindFocusRing(grip, tokens, nil)
@@ -171,6 +174,7 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 					ctrl.curState.focus.KeyboardFocusID = ""
 				}
 				if p := ctrl.curState.drag.Commit; p != nil && p.Phase != reordercore.PhaseDelivered && p.Move.ID == id {
+					ctrl.clearPendingDelivery()
 					ctrl.curState.drag.Commit = nil
 					ctrl.clearDragVisualAndPoses(false)
 					ctrl.curState.bump()
@@ -491,7 +495,7 @@ func (ctrl *listController) mountActionsSlot(rec *rowRecord) {
 			// so stale business callbacks cannot fire on subsequent Enter/Space;
 			// move focus off the retiring subtree onto the row's grip first.
 			hadFocus := actRow.Valid() && ui.Untrack(actRow.FocusWithin)
-			if hadFocus && rec.gripEl.Valid() && rec.peek().rowReorderable {
+			if hadFocus && rec.gripEl.Valid() && rec.peek().rowReorderable && ctrl.canRestoreFocus(ctrl.ctx(), rec.gripEl, actRow) {
 				rec.gripEl.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 			actKeySig.Set(next)

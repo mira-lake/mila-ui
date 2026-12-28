@@ -219,9 +219,10 @@ func Sidebar[V ui.ListValue[SidebarNode]](state *State, nodes V, o Options) ui.E
 
 type navItem struct {
 	siblings                                            []SidebarNode
-	index, depth, parent, pos                           int
+	index, depth, parent, pos, posInSet, setSize        int
 	indent, top, bottom                                 float32
 	leafIcon, disabled, selected, active, open, section bool
+	divider                                             bool
 	guide                                               int
 }
 
@@ -246,6 +247,7 @@ func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navPr
 		}
 		leafIcon := visible && !o.TreeGuides && sidebarHasLeafIcon(nodes)
 		afterHeading, found := false, false
+		var sibIDs []string
 		for i := range nodes {
 			n := &nodes[i]
 			if seen[n.ID] {
@@ -262,7 +264,7 @@ func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navPr
 				indent:   indent,
 				leafIcon: leafIcon,
 				disabled: disabled || n.Disabled,
-				selected: n.ID == selectedID && n.isDestination(),
+				selected: selectedID != "" && n.ID == selectedID && n.isDestination(),
 				open:     branch && (n.Fixed || *sidebarNodeOpen(n)),
 				section:  branch && n.Section && depth == 0,
 				guide:    -1,
@@ -271,11 +273,16 @@ func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navPr
 			pos := len(p.ids)
 			if visible {
 				p.ids = append(p.ids, n.ID)
+				if !n.Heading {
+					sibIDs = append(sibIDs, n.ID)
+					item.posInSet = len(sibIDs)
+				}
 				switch {
 				case n.Heading:
 					item.top = 4
 					if above {
 						item.top = 12
+						item.divider = true
 					}
 					item.bottom = 2
 				case depth == 0 && above && o.TreeGuides:
@@ -344,6 +351,14 @@ func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navPr
 				}
 			}
 		}
+		if visible && len(sibIDs) > 0 {
+			setSize := len(sibIDs)
+			for _, sid := range sibIDs {
+				it := p.items[sid]
+				it.setSize = setSize
+				p.items[sid] = it
+			}
+		}
 		return found
 	}
 	walk(nodes, 0, -1, 0, false, true, -1)
@@ -383,7 +398,7 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 	changed := ui.NewSignal[uint64](0).OwnedWrite()
 	tokens := paintutil.ObserveTheme(root)
 	rtl := mount.WatchRTL(ui.Current(), root)
-	disReader, disSync := observeHostDisabled(root)
+	disReader, disSync := mount.ObserveHostDisabled(root)
 	v := &navView{
 		state:        state,
 		o:            o,
@@ -410,13 +425,11 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 		scroll = ui.NewScrollState()
 	}
 	padAttr := s.Dynamic(func() s.Attr {
-		pad := o.ContentPadding
-		if pad == ([4]float32{}) {
-			pad = [4]float32{theme.SpaceControl, theme.SpaceControl, theme.SpaceControl, theme.SpaceControl}
-			if o.TreeGuides {
-				pad = [4]float32{20, 16, 20, 16}
-			}
+		fallback := [4]float32{theme.SpaceControl, theme.SpaceControl, theme.SpaceControl, theme.SpaceControl}
+		if o.TreeGuides {
+			fallback = [4]float32{20, 16, 20, 16}
 		}
+		pad := finitePadding(o.ContentPadding, fallback)
 		if o.TreeGuides {
 			lead := 3
 			if v.rtl.Get() {
@@ -576,7 +589,11 @@ func (v *navView) bindActivation(row ui.Element, id string, disclosure bool) {
 		previous = current
 		generation++
 	})
-	blocked := mount.GuardTargetRelease(row, func() func() bool {
+	guardFn := mount.GuardChildTargetRelease
+	if disclosure {
+		guardFn = mount.GuardTargetRelease
+	}
+	blocked := guardFn(row, func() func() bool {
 		pressed, start := read(v.model.Peek()), generation
 		return func() bool {
 			return pressed.action != navNone && generation == start && read(v.model.Peek()) == pressed

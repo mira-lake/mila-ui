@@ -120,21 +120,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 		OnAction:         o.OnAction,
 	}
 
-	ui.Show(func() bool {
-		return state.alive && target.Valid() && target.FocusWithin() && !unavailMemo.Get()
-	}, func() {
-		openByKey := func() {
-			if !anchorAvail() {
-				return
-			}
-			if !popupOpen.Peek() {
-				byKey.Set(true)
-				popupOpen.Set(true)
-			}
-		}
-		catcher.OverlayShortcut(0, ui.KeyContextMenu, openByKey)
-		catcher.OverlayShortcut(ui.Shift, ui.KeyF10, openByKey)
-	})
+	bindContextKeys(target, anchorAvail, popupOpen, byKey)
 
 	ui.Show(popupOpen, func() {
 		// Dispose the old layer and return its focus before the new layer
@@ -158,6 +144,22 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 	})
 
 	state.watch(unavailMemo, byKey, anchorAvail, o.OnDismiss)
+}
+
+// Route context keys along the focus chain so the nearest enabled
+// binding wins, independent of mounting order. Native context menus
+// still receive unclaimed keys after bubbling.
+func bindContextKeys(target ui.Element, available func() bool, open, byKey *ui.Signal[bool]) {
+	overlay.RegisterKey(ui.Current(), target, func(k ui.KeyEvent) bool {
+		if !(k.Key == ui.KeyContextMenu && k.Mods == 0 || k.Key == ui.KeyF10 && k.Mods == ui.Shift) || !available() {
+			return false
+		}
+		if !open.Peek() {
+			byKey.Set(true)
+			open.Set(true)
+		}
+		return true
+	})
 }
 
 // The pointer catcher is a child of the host, so key events on the host

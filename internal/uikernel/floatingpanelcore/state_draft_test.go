@@ -418,3 +418,199 @@ func TestConfirmErrorChangesSession(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveTextSpecIgnoresWhitespaceOnlyOverrides(t *testing.T) {
+	for _, multiline := range []bool{false, true} {
+		wantSubmitKey := "floatingPanelSave"
+		wantCancelKey := "floatingPanelCancel"
+		if multiline {
+			wantSubmitKey = "floatingPanelSubmit"
+			wantCancelKey = "floatingPanelBack"
+		}
+		spec := ResolveTextSpec(TextSpecInput{
+			Title:       "Rename",
+			Label:       "   ",
+			SubmitLabel: "\u3000",
+			CancelLabel: "\t\n ",
+			Multiline:   multiline,
+		})
+		if spec.Label != "Rename" || spec.SubmitLabel != "" || spec.SubmitLocaleKey != wantSubmitKey ||
+			spec.CancelLabel != "" || spec.CancelLocaleKey != wantCancelKey {
+			t.Fatalf("multiline=%t: whitespace overrides leaked into spec: %+v", multiline, spec)
+		}
+
+		kept := ResolveTextSpec(TextSpecInput{
+			Title:       "Rename",
+			Label:       "  Field name  ",
+			SubmitLabel: "  Save now  ",
+			CancelLabel: "  Keep old  ",
+			Multiline:   multiline,
+		})
+		if kept.Label != "  Field name  " || kept.SubmitLabel != "  Save now  " || kept.SubmitLocaleKey != "" ||
+			kept.CancelLabel != "  Keep old  " || kept.CancelLocaleKey != "" {
+			t.Fatalf("multiline=%t: non-blank overrides altered: %+v", multiline, kept)
+		}
+	}
+}
+
+func TestBeginOpenClearsPriorSessionDraftAndError(t *testing.T) {
+	var s State
+	s.OpenDraft(Source{ID: "a", Revision: 1, Value: "Alpha"})
+	s.SetDraft("Unsaved A")
+	s.SetError("Invalid A")
+	s.Dismiss()
+	if s.Draft != "Unsaved A" {
+		t.Fatalf("Dismiss altered draft: %q", s.Draft)
+	}
+
+	s.BeginOpen()
+	if s.ActiveSource() != (Source{}) || s.Draft != "" || s.Error() != "" || s.DraftToken().Valid() {
+		t.Fatalf("BeginOpen leaked prior session state: src=%+v draft=%q err=%q tok=%+v",
+			s.ActiveSource(), s.Draft, s.Error(), s.DraftToken())
+	}
+
+	// Preset draft after BeginOpen still survives initial SyncSource.
+	s.SetDraft("Preset B")
+	srcB := Source{ID: "b", Revision: 1, Value: "Beta"}
+	s.SyncSource(srcB)
+	if s.Draft != "Preset B" || s.Error() != "" || s.ActiveSource() != srcB {
+		t.Fatalf("preset after BeginOpen failed: draft=%q err=%q src=%+v", s.Draft, s.Error(), s.ActiveSource())
+	}
+}
+
+func TestSanitizeResumedSelection(t *testing.T) {
+	cases := []struct {
+		name             string
+		text             string
+		start, end       int
+		rtl              bool
+		wantStart, wantE int
+	}{
+		{
+			name:      "pure LTR selection preserved",
+			text:      "abcdef",
+			start:     2,
+			end:       4,
+			wantStart: 2,
+			wantE:     4,
+		},
+		{
+			name:      "pure LTR full selection preserved",
+			text:      "Hello 世界",
+			start:     0,
+			end:       8,
+			wantStart: 0,
+			wantE:     8,
+		},
+		{
+			name:      "collapsed caret in bidi text preserved",
+			text:      "abc אבג def",
+			start:     6,
+			end:       6,
+			wantStart: 6,
+			wantE:     6,
+		},
+		{
+			name:      "mixed Hebrew selection collapses to caret",
+			text:      "abc אבג def",
+			start:     4,
+			end:       8,
+			wantStart: 8,
+			wantE:     8,
+		},
+		{
+			name:      "bounding full range with trailing RTL collapses",
+			text:      "a אבג",
+			start:     0,
+			end:       5,
+			wantStart: 5,
+			wantE:     5,
+		},
+		{
+			name:      "Arabic script collapses",
+			text:      "hello مرحبا",
+			start:     2,
+			end:       9,
+			wantStart: 9,
+			wantE:     9,
+		},
+		{
+			name:      "explicit bidi override collapses",
+			text:      "hello \u202Eworld",
+			start:     3,
+			end:       10,
+			wantStart: 10,
+			wantE:     10,
+		},
+		{
+			name:      "multiline pure LTR paragraph preserved when another paragraph has RTL",
+			text:      "hello world\nabc אבג def",
+			start:     6,
+			end:       11,
+			wantStart: 6,
+			wantE:     11,
+		},
+		{
+			name:      "multiline selection entering RTL paragraph collapses",
+			text:      "hello world\nabc אבג def",
+			start:     6,
+			end:       12,
+			wantStart: 12,
+			wantE:     12,
+		},
+		{
+			name:      "multiline selection inside RTL paragraph collapses",
+			text:      "hello world\nabc אבג def",
+			start:     16,
+			end:       20,
+			wantStart: 20,
+			wantE:     20,
+		},
+		{
+			name:      "neutral-only text in LTR direction preserved",
+			text:      "123 456",
+			start:     1,
+			end:       5,
+			rtl:       false,
+			wantStart: 1,
+			wantE:     5,
+		},
+		{
+			name:      "neutral-only text in RTL direction collapses",
+			text:      "123 456",
+			start:     1,
+			end:       5,
+			rtl:       true,
+			wantStart: 5,
+			wantE:     5,
+		},
+		{
+			name:      "strong LTR text in RTL direction preserved",
+			text:      "hello 123",
+			start:     0,
+			end:       5,
+			rtl:       true,
+			wantStart: 0,
+			wantE:     5,
+		},
+		{
+			name:      "strong LTR line with trailing newline in RTL direction preserved",
+			text:      "hello\n",
+			start:     0,
+			end:       6,
+			rtl:       true,
+			wantStart: 0,
+			wantE:     6,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotStart, gotEnd := SanitizeResumedSelection(tc.text, tc.start, tc.end, tc.rtl)
+			if gotStart != tc.wantStart || gotEnd != tc.wantE {
+				t.Fatalf("SanitizeResumedSelection(%q, %d, %d, %t) = (%d, %d), want (%d, %d)",
+					tc.text, tc.start, tc.end, tc.rtl, gotStart, gotEnd, tc.wantStart, tc.wantE)
+			}
+		})
+	}
+}

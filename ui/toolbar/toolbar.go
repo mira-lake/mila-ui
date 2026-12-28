@@ -240,6 +240,7 @@ type Options struct {
 type inlineSlotHandle struct {
 	elem    ui.Element
 	openSig *ui.Signal[bool]
+	desired bool
 }
 
 // A trigger survives State.Dismiss. Each popup takes a fresh epoch when it opens.
@@ -296,7 +297,6 @@ type toolbarMount struct {
 	activeInline *ui.Signal[toolbarcore.ItemKey]
 
 	alive          bool
-	syncingPopups  bool
 	hadFocusWithin bool
 	prevMoreOpen   bool
 	prevMoreFocus  bool
@@ -333,14 +333,97 @@ func (m *toolbarMount) blockTrigger(blocked *bool) {
 
 func (m *toolbarMount) closeInlineMenusExcept(keepKey string) {
 	for k, h := range m.inlineHandles {
-		if k != keepKey && h.openSig != nil && h.openSig.Peek() {
-			h.openSig.Set(false)
+		if k != keepKey && h.openSig != nil {
+			h.desired = false
+			if h.openSig.Peek() {
+				h.openSig.Set(false)
+			}
 		}
 	}
 }
 
+func (m *toolbarMount) handleRovingKey(k ui.KeyEvent) bool {
+	if !m.alive || k.Mods != 0 {
+		return false
+	}
+	key := k.Key
+	if key != ui.KeyLeft && key != ui.KeyRight && key != ui.KeyHome && key != ui.KeyEnd {
+		return false
+	}
+	if !m.root.Valid() || !ui.Untrack(m.root.FocusWithin) || m.syncUnavailable() {
+		return false
+	}
+	sn := m.layoutMemo.Peek()
+	var first, last, prev, next ui.Element
+	found := false
+	for i := 0; i <= len(sn.nodes); i++ {
+		var el ui.Element
+		if i < len(sn.nodes) {
+			nd := sn.nodes[i]
+			if nd.kind != inlineNodeItem || itemMeta(nd.item).Unavailable() {
+				continue
+			}
+			h := m.inlineHandles[nd.key]
+			if h == nil || !h.elem.Valid() {
+				continue
+			}
+			el = h.elem
+		} else if sn.hasMore && m.moreHandle != nil && m.moreHandle.Trigger.Valid() && !m.effDisabled.Peek() {
+			el = m.moreHandle.Trigger
+		} else {
+			break
+		}
+		if !first.Valid() {
+			first = el
+		}
+		if found && !next.Valid() {
+			next = el
+		}
+		if ui.Untrack(el.Focused) {
+			found = true
+			prev = last
+		}
+		last = el
+	}
+	if !found {
+		return false
+	}
+	if m.dirReader.Peek() == ui.RightToLeft {
+		switch key {
+		case ui.KeyLeft:
+			key = ui.KeyRight
+		case ui.KeyRight:
+			key = ui.KeyLeft
+		}
+	}
+	var target ui.Element
+	switch key {
+	case ui.KeyRight:
+		if next.Valid() {
+			target = next
+		} else {
+			target = first
+		}
+	case ui.KeyLeft:
+		if prev.Valid() {
+			target = prev
+		} else {
+			target = last
+		}
+	case ui.KeyHome:
+		target = first
+	case ui.KeyEnd:
+		target = last
+	}
+	target.Focus(ui.FocusOptions{FocusVisible: true})
+	return true
+}
+
 func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Options) ui.Element {
 	c := ui.Current()
+	// Start tracking held keys before the first event so a redirected Enter
+	// onto a newly mounted leaf item cannot be mistaken for assistive activation.
+	ui.Untrack(c.KeysDown)
 	if dynamic {
 		readGroups = readers.MemoFunc(readGroups, nil).Get
 	}
@@ -400,14 +483,15 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 	}
 	if state != nil {
 		m.core.CloseGen = state.peekCloseGen()
+		mount.Bind(state, (*State).Dismiss)
 	}
+	root.OnKey(func(k ui.KeyEvent) bool {
+		return m.handleRovingKey(k)
+	})
 
 	ui.OnCleanup(func() {
 		m.alive = false
 		m.c = weak.Pointer[ui.Context]{}
-		if m.state != nil {
-			m.state.Dismiss()
-		}
 		m.root = ui.Element{}
 		m.disProbe = ui.Element{}
 		m.moreHandle = nil
@@ -441,10 +525,8 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 				m.moreGenSig.Set(m.moreGenSig.Peek() + 1)
 			}
 			if m.activeInline.Peek() != (toolbarcore.ItemKey{}) {
-				m.syncingPopups = true
 				m.clearInline()
 				m.closeInlineMenusExcept("")
-				m.syncingPopups = false
 			}
 		})
 	}
@@ -481,7 +563,7 @@ func (m *toolbarMount) bindDismissWatch() {
 	readers.WatchBool(func() bool {
 		return m.moreSig.Get() && (!m.layoutMemo.Get().hasMore || m.effDisabled.Get())
 	}, func(dismiss, _ bool) {
-		if dismiss && m.alive && !m.syncingPopups && (!m.layoutMemo.Peek().hasMore || m.syncUnavailable()) {
+		if dismiss && m.alive && (!m.layoutMemo.Peek().hasMore || m.syncUnavailable()) {
 			m.moreSig.Set(false)
 		}
 	})
@@ -493,13 +575,11 @@ func (m *toolbarMount) bindDismissWatch() {
 		node := m.layoutMemo.Get().nodeByKey[key.ElementKey()]
 		return node == nil || node.inlineKind != toolbarcore.InlineSubmenu || itemMeta(node.item).Unavailable() || m.effDisabled.Get()
 	}, func(dismiss, _ bool) {
-		if !dismiss || !m.alive || m.syncingPopups {
+		if !dismiss || !m.alive {
 			return
 		}
-		m.syncingPopups = true
 		m.clearInline()
 		m.closeInlineMenusExcept("")
-		m.syncingPopups = false
 	})
 }
 

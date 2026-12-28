@@ -12,6 +12,61 @@ type textPanelHooks struct {
 	source        *ui.Memo[*Source]
 	opts          TextPanelOptions
 	activePreedit *overlay.PreeditTracker
+
+	editorEl    ui.Element
+	editorGen   uint64
+	editorEpoch uint64
+	editorSel   func() (int, int)
+
+	resumeFocus bool
+	resumeGen   uint64
+	resumeEpoch uint64
+	resumeStart int
+	resumeEnd   int
+}
+
+func (t *textPanelHooks) captureSuspendedFocus(st *State, rtl bool) {
+	if t == nil {
+		return
+	}
+	if !t.editorEl.Valid() {
+		if t.resumeFocus && !st.core.MatchesSession(t.resumeGen, t.resumeEpoch) {
+			t.resumeFocus = false
+		}
+		return
+	}
+	if !st.core.MatchesSession(t.editorGen, t.editorEpoch) || !ui.Untrack(t.editorEl.Focused) {
+		t.resumeFocus = false
+		return
+	}
+	t.resumeFocus = true
+	t.resumeGen = t.editorGen
+	t.resumeEpoch = t.editorEpoch
+	t.resumeStart, t.resumeEnd = 0, 0
+	if t.editorSel != nil {
+		start, end := t.editorSel()
+		// TextSelection reports only bounding logical endpoints, so non-empty
+		// selections in right-to-left or bidirectional text collapse to a caret
+		// on restore instead of expanding across unselected characters.
+		t.resumeStart, t.resumeEnd = floatingpanelcore.SanitizeResumedSelection(st.core.Draft, start, end, rtl)
+	}
+}
+
+func (t *textPanelHooks) consumeSuspendedFocus(gen, epoch uint64) (start, end int, ok bool) {
+	if t == nil || !t.resumeFocus {
+		return 0, 0, false
+	}
+	t.resumeFocus = false
+	if t.resumeGen != gen || t.resumeEpoch != epoch {
+		return 0, 0, false
+	}
+	return t.resumeStart, t.resumeEnd, true
+}
+
+func (t *textPanelHooks) clearSuspendedFocus() {
+	if t != nil {
+		t.resumeFocus = false
+	}
 }
 
 // attachGuardedClick protects a floating-panel leaf button against sibling
@@ -112,7 +167,11 @@ func attachGuardedBackdropClick(
 }
 
 func (t *textPanelHooks) confirm(st *State, generation, epoch uint64, text func() string) {
-	source := *t.source.Peek()
+	current := t.source.Peek()
+	if current == nil {
+		return
+	}
+	source := *current
 	st.syncSource(source)
 	if !st.core.MatchesSession(generation, epoch) || readers.PeekBool(t.opts.Busy) {
 		return

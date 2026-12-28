@@ -98,8 +98,9 @@ type State struct {
 	preview    *textdiff.Comparison
 	problem    string
 
-	conflict bool
-	focusBar bool
+	readRevision bool
+	conflict     bool
+	focusBar     bool
 }
 
 func (s *State) revision() *ui.Signal[uint64] {
@@ -287,6 +288,7 @@ func (s *State) Resolve(r Request, comparison *textdiff.Comparison) error {
 		return err
 	}
 	s.proposal, s.preview, s.pending, s.phase = comparison, nil, Request{}, Review
+	s.readRevision = false
 	s.cancelJob = nil
 	s.focusBar = s.focusBar || s.view != nil && s.view.panel.Valid() && ui.Untrack(s.view.panel.FocusWithin)
 	s.notify()
@@ -338,6 +340,7 @@ func (s *State) clear() (Request, bool) {
 	s.phase, s.selection, s.pending = Idle, Selection{}, Request{}
 	s.cancelJob = nil
 	s.proposal, s.preview = nil, nil
+	s.readRevision = false
 	s.conflict, s.focusBar = false, false
 	return r, pending
 }

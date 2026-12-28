@@ -353,3 +353,42 @@ func TestCompactChainTriggersLazyReadOnTerminal(t *testing.T) {
 		t.Fatal("second ApplyOpen on already-expanded terminal directory must not retrigger read")
 	}
 }
+
+func TestCompactCollapsedHeadWithExpandedTerminalTriggersLazyRead(t *testing.T) {
+	leaf := dir("leaf")
+	leaf.Incomplete = true
+	leaf.open = true
+	root := dir("root", leaf)
+	root.open = false
+	roots := []*entry{root}
+
+	tree := indexed(roots...)
+	chosen, open := choice{}, choice{}
+	tree.Project(len(roots), entryAt(roots), Options{Compact: true}, nil, chosen, open)
+
+	if open.Has("leaf") {
+		t.Fatalf("expected compacted row with collapsed head to start collapsed, open=%v", open)
+	}
+	if !tree.ApplyOpen("leaf", true) {
+		t.Fatal("expected ApplyOpen on collapsed-head compact chain with expanded terminal to trigger lazy read")
+	}
+	if !root.open || !leaf.open {
+		t.Fatalf("expected entire compact chain to be expanded: root=%v leaf=%v", root.open, leaf.open)
+	}
+	if tree.ApplyOpen("leaf", true) {
+		t.Fatal("subsequent ApplyOpen when both head and terminal are expanded must not retrigger read")
+	}
+}
+
+func TestCollapseAllClearsRemovedCursor(t *testing.T) {
+	root := dir("root", file("a"))
+	root.open = true
+	tree := indexed(root)
+
+	if got := tree.CollapseAll("deleted-key"); got != "" {
+		t.Fatalf("CollapseAll(deleted-key) = %q, want empty", got)
+	}
+	if root.open {
+		t.Fatal("CollapseAll with deleted cursor did not collapse indexed directories")
+	}
+}

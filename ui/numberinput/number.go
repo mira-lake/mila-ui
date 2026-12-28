@@ -437,7 +437,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 		// Watch host value and availability together. Use nil equality so a
 		// same-batch rejection restoring the previous value still runs RefreshHost.
 		wasUnavailable := edDisabled.Peek() || readOnlyMemo.Peek() || winHidden.Peek()
-		syncInit := false
+		mounted := false
 		var curVal string
 		var curDis, curRO, curHid, curIV bool
 		var watchTick uint64
@@ -456,8 +456,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 			if curIV {
 				everInView = true
 			}
-			if !syncInit {
-				syncInit = true
+			if !mounted {
 				return
 			}
 			unavailable := curDis || curRO || curHid || (everInView && !curIV)
@@ -486,6 +485,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 				focusDisplay()
 			}
 		}, nil)
+		mounted = true
 
 		ui.Show(func() bool { return faultMsgMemo.Get() != "" }, func() {
 			t := ui.Text(faultMsgMemo).Style(

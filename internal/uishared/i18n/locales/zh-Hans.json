@@ -196,6 +196,14 @@
   "@selectClear": {
     "description": "Finite select field, availability or explicit selection action; never creates values from search text."
   },
+  "@selectClearCount": {
+    "description": "Clear all selected items, including those outside the search results.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@selectEmpty": {
     "description": "Finite select field, availability or explicit selection action; never creates values from search text."
   },
@@ -812,9 +820,11 @@
   "inlineEditHint": "选中正文，用 AI 修改这一段",
   "inlineEditInstruction": "改写要求",
   "inlineEditPlaceholder": "想怎样修改这段文字？",
+  "inlineEditReadRevision": "预览改写",
   "inlineEditRetry": "再试一次",
   "inlineEditShorter": "精简",
   "inlineEditShorterPrompt": "精简这段文字，保留原意。",
+  "inlineEditShowChanges": "查看差异",
   "inlineEditStop": "停止",
   "inlineEditSubmit": "开始改写",
   "inlineEditUnchanged": "这次结果与原文一致",
@@ -967,6 +977,7 @@
   "saveUnknown": "结果未知 · 请核对后再操作",
   "saveUnsaved": "有未保存修改",
   "selectClear": "清空选择",
+  "selectClearCount": "清空已选的 {count} 项",
   "selectEmpty": "没有匹配项",
   "selectLoading": "正在读取选项…",
   "selectOpen": "展开或收起选项",
@@ -1722,8 +1733,19 @@
   "composerExecSpeedUltrafast": "Ultrafast",
   "composerExecUltrafastOnHint": "Ultrafast 极速档已开启 · 极速输出，保持当前思考深度",
   "composerOrchLabel": "编排",
-  "composerOrchSummary": "{turns}t · {messages}m",
+  "composerOrchSummary": "{turns} 次 · {messages} 条",
   "@composerOrchSummary": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryCompact": "{turns}次·{messages}条",
+  "@composerOrchSummaryCompact": {
     "placeholders": {
       "turns": {
         "type": "int"
@@ -1740,7 +1762,7 @@
   "composerOrchCancelCheckout": "取消修改并归位",
   "composerOrchSplit": "拆分已合并的 Turn",
   "composerOrchRemove": "删除方块",
-  "composerOrchTurnTitle": "Turn #{index}",
+  "composerOrchTurnTitle": "待发第 {index} 项",
   "@composerOrchTurnTitle": {
     "placeholders": {
       "index": {
@@ -1748,6 +1770,15 @@
       }
     }
   },
+  "composerOrchDropSeparate": "分开发送",
+  "composerOrchDropMerge": "合并到同一 Turn",
+  "composerOrchDropMove": "调整顺序",
+  "composerOrchDropStay": "位置不变",
+  "composerOrchDropRejected": "这两项无法合并",
+  "composerOrchDropBarrier": "不能跨越闸门合并",
+  "composerOrchDropFirst": "先",
+  "composerOrchDropThen": "后",
+  "composerOrchDropHidden": "已隐藏的工作批次",
   "composerOrchSingleBadge": "独立待发",
   "composerOrchMergedBadge": "同一 Turn 合并 · {count} 条",
   "@composerOrchMergedBadge": {
@@ -1776,10 +1807,23 @@
       }
     }
   },
-  "composerOrchEditingBanner": "正在修改 Turn #{index}",
+  "composerOrchEditingBanner": "正在修改待发第 {index} 项",
   "@composerOrchEditingBanner": {
     "placeholders": {
       "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchPreviousMessage": "上一条消息",
+  "composerOrchNextMessage": "下一条消息",
+  "composerOrchMessagePosition": "第 {index}/{count} 条",
+  "@composerOrchMessagePosition": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
         "type": "int"
       }
     }
@@ -2041,6 +2085,7 @@
   "quotaPoolRefreshing": "正在刷新…",
   "quotaPoolCycleElapsed": "已过周期 {percent}%",
   "quotaPoolCycleElapsedTip": "已过 {percent}%",
+  "quotaPoolResetMissing": "未提供重置时间",
   "quotaPoolResetAt": "{month} 月 {day} 日 {time} 重置",
   "quotaPoolRemainingTip": "剩余 {value}",
   "quotaPoolUsedTip": "已用 {value}",
@@ -2157,8 +2202,19 @@
       }
     }
   },
-  "composerOrchSummaryWithBatches": "{turns}t · {batches}b",
+  "composerOrchSummaryWithBatches": "{turns} 次 · {batches} 批",
   "@composerOrchSummaryWithBatches": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "batches": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryWithBatchesCompact": "{turns}次·{batches}批",
+  "@composerOrchSummaryWithBatchesCompact": {
     "placeholders": {
       "turns": {
         "type": "int"
@@ -2878,6 +2934,10 @@
         "type": "String"
       }
     }
+  },
+  "navRailLabel": "导航栏",
+  "@navRailLabel": {
+    "description": "Default accessible name for a sidebar navigation rail landmark."
   },
   "workspaceNavProjects": "项目",
   "workspaceNavPriority": "待关注",

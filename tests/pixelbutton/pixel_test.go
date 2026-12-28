@@ -364,3 +364,29 @@ func TestPixelFieldsRestAtZeroWidth(t *testing.T) {
 		t.Fatal("restored pixel fields did not animate")
 	}
 }
+
+func TestAsyncSummaryField(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			var src *ui.AsyncSource[bool]
+			h := testkit.New(t, func() {
+				input, supply := ui.NewAsyncSource[bool]()
+				src = supply
+				pixelbutton.SummaryField(ui.Box().Style(s.Width(140), s.Height(32)), input)
+			}, testkit.WithSize(180, 60), testkit.WithReduceMotion(reduced))
+			h.Frame()
+			idle := bytes.Clone(h.Image().Pix)
+			painted := h.Stats().Painted
+			src.Resolve(true)
+			h.Frame()
+			h.Advance(150 * time.Millisecond)
+			if reduced {
+				if h.Stats().Painted == painted || h.MotionPending() || !bytes.Equal(idle, h.Image().Pix) {
+					t.Fatal("reduced field should repaint its still texture without scheduling motion")
+				}
+			} else if bytes.Equal(idle, h.Image().Pix) {
+				t.Fatal("standalone field did not paint running state")
+			}
+		})
+	}
+}

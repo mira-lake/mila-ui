@@ -325,13 +325,13 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		}, func() {
 			pState = next
 			if !pReady {
-				pReady = true
 				return
 			}
 			if chrome.Valid() {
 				chrome.Repaint()
 			}
 		})
+		pReady = true
 
 		chrome.Draw(func(painter *ui.Painter, r ui.Rect) {
 			if !pState.sel || o.Timeline || o.Flush || r.W <= 0 || r.H <= 0 {
@@ -444,13 +444,14 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 				}, func() {
 					tlState = next
 					if !tlReady {
-						tlReady = true
 						return
 					}
 					if box.Valid() {
 						box.Repaint()
 					}
 				})
+				tlReady = true
+
 				box.Draw(func(painter *ui.Painter, r ui.Rect) {
 					if r.W <= 0 || r.H <= 0 {
 						return

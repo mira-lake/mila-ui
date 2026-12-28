@@ -63,10 +63,17 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 			} else {
 				rowPrimaryPressed = false
 			}
-			if rt.o.Multiple && rt.chosenSet.PeekLen() > 1 && rt.chosenSet.PeekHas(key) && ev.Mods == 0 && ev.Clicks < 2 && rt.canActFor(st, m) {
-				rt.multiHeldKey = key
-				rt.multiHeldModel = m
+			if rt.o.Multiple && rt.chosenSet.PeekLen() > 1 && rt.chosenSet.PeekHas(key) && ev.Mods == 0 && ev.Clicks < 2 {
+				rt.multiHeldArmed = true
+				if rt.canActFor(st, m) {
+					rt.multiHeldKey = key
+					rt.multiHeldModel = m
+				} else {
+					rt.multiHeldKey = ""
+					rt.multiHeldModel = nil
+				}
 			} else {
+				rt.multiHeldArmed = false
 				rt.multiHeldKey = ""
 				rt.multiHeldModel = nil
 			}
@@ -88,21 +95,29 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 		case ui.PointerCancel:
 			rowPrimaryPressed = false
 			m.dirPress = nil
+			rt.multiHeldArmed = false
 			rt.multiHeldKey = ""
 			rt.multiHeldModel = nil
 			rt.rejectNextTreeChange = false
 			if m.drag != nil && m.drag.rt == rt {
 				m.drag.pressed = false
-				m.drag.active = false
+				if !m.drag.issued {
+					m.drag.active = false
+					rt.dragActiveSig.Set(false)
+				}
+			} else {
+				rt.dragActiveSig.Set(false)
 			}
-			rt.dragActiveSig.Set(false)
 		case ui.PointerRelease:
-			heldOK := rt.multiHeldKey == key &&
+			armed := rt.multiHeldArmed
+			heldOK := armed &&
+				rt.multiHeldKey == key &&
 				rt.multiHeldModel == m &&
 				rt.canActFor(st, m)
+			rt.multiHeldArmed = false
 			rt.multiHeldKey = ""
 			rt.multiHeldModel = nil
-			if !heldOK {
+			if armed && !heldOK {
 				// Reject any deferred SDK multi-select release when capture was
 				// stolen by button 1/2, ancestor disabled at 0 frames, or Ref
 				// swapped mid-press.
@@ -149,72 +164,108 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 	var (
 		arrowPressed    bool
 		arrowPressModel uint64
-		arrowPressMods  ui.Modifiers
+		arrowDownSeq    uint64
+		arrowRelGen     uint64
 		arrowHasRelease bool
 		arrowAllowRel   bool
 	)
-	// Guard arrow disclosure before openSet is written: require this arrow's own
-	// primary press receipt, verify live model, and check synchronous zero-frame
-	// availability (DisabledNow / clipped / hidden) before mutating expansion.
+	// Guard arrow disclosure without OnPointer so touch pans starting on the
+	// narrow disclosure button still scroll along both axes and cancel taps
+	// past scroll slop. Track only down events on the arrow (never up) so
+	// releases from other elements never stitch with an earlier press, and
+	// bind release receipts to the arrow's own OnPress state edge.
 	mount.ObserveInput(arrow, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				*innerDownSeq = rt.pointerDownSeq
-				if m := rt.boundModel; m != nil {
-					m.dirPress = nil
-				}
-				arrowPressed = rt.canActFor(rt.st, rt.boundModel)
-				if arrowPressed {
-					arrowPressModel = rt.boundModel.instanceID
-				}
-				arrowPressMods = ev.Mods
-				arrowHasRelease = false
-				arrowAllowRel = false
-			} else {
-				arrowPressed = false
-				arrowPressModel = 0
-				arrowHasRelease = false
-				arrowAllowRel = false
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 {
-				arrowHasRelease = true
-				arrowAllowRel = arrowPressed &&
-					!ev.Canceled &&
+		if !*rowAlive || !rt.alive || ev.Kind != ui.InputPointerDown {
+			return
+		}
+		arrowRelGen++
+		arrowHasRelease = false
+		arrowAllowRel = false
+		if ev.Button != 0 {
+			arrowDownSeq = 0
+			arrowPressed = false
+			arrowPressModel = 0
+			return
+		}
+		*innerDownSeq = rt.pointerDownSeq
+		if m := rt.boundModel; m != nil {
+			m.dirPress = nil
+		}
+		arrowDownSeq = rt.pointerDownSeq
+		arrowPressed = rt.canActFor(rt.st, rt.boundModel)
+		if arrowPressed {
+			arrowPressModel = rt.boundModel.instanceID
+		} else {
+			arrowPressModel = 0
+		}
+	})
+	arrow.OnPress(func(down bool) {
+		if !*rowAlive || !rt.alive {
+			return
+		}
+		if down {
+			arrowRelGen++
+			arrowHasRelease = false
+			arrowAllowRel = false
+			if arrowDownSeq != 0 && arrowDownSeq == rt.pointerDownSeq {
+				arrowPressed = arrowPressed &&
 					rt.boundModel != nil &&
 					rt.boundModel.instanceID == arrowPressModel &&
 					rt.canActFor(rt.st, rt.boundModel)
-				arrowPressed = false
-				arrowPressModel = 0
+				return
+			}
+			*innerDownSeq = rt.pointerDownSeq
+			if m := rt.boundModel; m != nil {
+				m.dirPress = nil
+			}
+			rt.lastDownButton = 0
+			rt.stolenArrowUp = false
+			arrowPressed = rt.canActFor(rt.st, rt.boundModel)
+			if arrowPressed {
+				arrowPressModel = rt.boundModel.instanceID
 			} else {
-				arrowPressed = false
 				arrowPressModel = 0
 			}
-		case ui.InputKeyDown:
-			arrowHasRelease = false
-			arrowAllowRel = false
+			return
 		}
+		arrowHasRelease = true
+		arrowAllowRel = arrowPressed &&
+			rt.boundModel != nil &&
+			rt.boundModel.instanceID == arrowPressModel &&
+			rt.canActFor(rt.st, rt.boundModel)
+		arrowDownSeq = 0
+		arrowPressed = false
+		arrowPressModel = 0
+		arrowRelGen++
+		gen := arrowRelGen
+		rt.c.Post(func() {
+			if arrowRelGen == gen {
+				arrowHasRelease = false
+				arrowAllowRel = false
+			}
+		})
 	})
 	arrow.OnClick(func() {
-		if !*rowAlive || !rt.alive || !rt.isAvailableNow() {
-			arrowHasRelease = false
-			arrowAllowRel = false
+		if rt.stolenArrowUp {
 			return
 		}
 		if arrowHasRelease {
 			ok := arrowAllowRel
+			arrowRelGen++
 			arrowHasRelease = false
 			arrowAllowRel = false
 			if !ok {
 				return
 			}
 		}
+		if !*rowAlive || !rt.alive || !rt.isAvailableNow() {
+			return
+		}
 		st, m := rt.st, rt.boundModel
 		if !rt.canActFor(st, m) {
 			return
 		}
-		all := arrowPressMods&fileTreeAllMod() != 0 || rt.c.Modifiers()&fileTreeAllMod() != 0
+		all := rt.c.Modifiers()&fileTreeAllMod() != 0
 		rt.setDirectoryOpen(st, m, key, !m.open.Has(key), all)
 	})
 }
@@ -571,7 +622,13 @@ func fileTreeAllMod() ui.Modifiers {
 	return ui.Shift
 }
 
-func isFileTreeBlockedChildKey(k ui.KeyEvent) bool {
+func isFileTreeBlockedChildKey(k ui.KeyEvent, focusTakesText bool) bool {
+	if (k.Key >= ui.KeyA && k.Key <= ui.KeyZ) || (k.Key >= ui.Key0 && k.Key <= ui.Key9) {
+		if k.Key == ui.KeyA && (k.Mods == ui.Cmd || k.Mods == ui.Ctrl) {
+			return true
+		}
+		return !focusTakesText && k.Mods&^ui.Shift == 0
+	}
 	switch k.Key {
 	case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown,
 		ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown,
@@ -579,11 +636,9 @@ func isFileTreeBlockedChildKey(k ui.KeyEvent) bool {
 		ui.KeyContextMenu:
 		return true
 	case ui.KeySpace:
-		return k.Mods == ui.Ctrl
+		return k.Mods == ui.Ctrl || (!focusTakesText && k.Mods == ui.Shift)
 	case ui.KeyF10:
 		return k.Mods == ui.Shift
-	case ui.KeyA:
-		return k.Mods == ui.Cmd || k.Mods == ui.Ctrl
 	default:
 		return false
 	}

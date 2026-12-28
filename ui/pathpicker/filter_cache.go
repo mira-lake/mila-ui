@@ -28,6 +28,8 @@ func describeEntry(e Entry) pathcore.EntryDescriptor {
 func (s *State) setEntries(entries []Entry, style pathcore.Style) {
 	s.entries = entries
 	s.listing = nil
+	s.activeListing = nil
+	s.activeRowKey = ""
 	s.rankedVer = 0
 	s.cache.SetEntries(len(entries), style, func(i int) pathcore.EntryDescriptor {
 		return describeEntry(entries[i])
@@ -37,6 +39,8 @@ func (s *State) setEntries(entries []Entry, style pathcore.Style) {
 func (s *State) useEntries(entries []Entry, idx pathcore.EntryIndex) {
 	s.entries = entries
 	s.listing = nil
+	s.activeListing = nil
+	s.activeRowKey = ""
 	s.rankedVer = 0
 	s.cache.UseIndex(idx)
 }
@@ -142,6 +146,25 @@ func (s *State) findCachedItemByPath(l *listing, target string, style pathcore.S
 	}
 	for i := range items {
 		if pathcore.EqualPath(l.itemAt(i).Entry.Path, target, style) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *State) findSelectableItemByPath(l *listing, target string, style pathcore.Style) int {
+	idx := s.findCachedItemByPath(l, target, style)
+	if idx < 0 {
+		return -1
+	}
+	if l.items[idx].Selectable {
+		return idx
+	}
+	if len(l.extra) == 0 {
+		return -1
+	}
+	for i := idx + 1; i < len(l.items); i++ {
+		if l.items[i].Selectable && pathcore.EqualPath(l.itemAt(i).Entry.Path, target, style) {
 			return i
 		}
 	}

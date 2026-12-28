@@ -253,6 +253,7 @@ func mountContextWindowGrid(
 	fp := mount.NewFramePacer(c, canvas)
 
 	// Cancel animation timer immediately on stop conditions and repaint on visual changes.
+	mounted := false
 	type gridWatchSnap struct {
 		metRev     uint64
 		actKey     activeItemKey
@@ -305,10 +306,11 @@ func mountContextWindowGrid(
 		prevSnap = next
 		prevStill = still
 		watchGridInit = true
-		if vis := gridGate.Peek(); wasInit && canvas.Valid() && vis.InView && !vis.Hidden && (visualChanged || resumed || reducedToggled) {
+		if vis := gridGate.Peek(); mounted && canvas.Valid() && vis.InView && !vis.Hidden && (visualChanged || resumed || reducedToggled) {
 			canvas.Repaint()
 		}
 	})
+	mounted = true
 
 	ui.Effect(func() {
 		_ = tr.progressAnim.Get()
@@ -349,6 +351,11 @@ func mountContextWindowGrid(
 		threshold := snap.Threshold
 		affected := affectedMemo.Peek()
 		act := activeKeyMemo.Peek()
+		if act == nil || affected == nil {
+			// A pending reserve label suspends the initial grid plan.
+			fp.Cancel()
+			return
+		}
 		curP := tr.progressAnim.Peek()
 		still := gridStillMemo.Peek() || p.Disabled() || avail.Unavailable() || p.ReduceMotion() || !paintutil.PaintActive(c, r, visible)
 

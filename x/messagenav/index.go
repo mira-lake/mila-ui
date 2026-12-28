@@ -60,7 +60,7 @@ func IndexedNavigator(s *NavigatorState, read func(IndexQuery) EntryIndex, o Nav
 	}
 	return mountNavigator(s, func(includeReverted bool) *entryProjection {
 		return indexedProjection(read, includeReverted)
-	}, o)
+	}, true, o)
 }
 
 func indexedProjection(read func(IndexQuery) EntryIndex, includeReverted bool) *entryProjection {

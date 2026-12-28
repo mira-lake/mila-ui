@@ -86,17 +86,14 @@ func ArchivedRecordEqual(a, b ArchivedRecord) bool {
 	return a == b
 }
 
-// ArchivedMatchesQuery reports whether rec matches lowerQuery (assumed trimmed
-// and lowercased via NormalizeQuery) across Title, ProjectLabel, Worktree, or
-// Node with zero allocations for ASCII inputs.
-func ArchivedMatchesQuery(rec ArchivedRecord, lowerQuery string) bool {
-	if lowerQuery == "" {
+func archivedMatchesQuery(rec ArchivedRecord, compiledQuery kernelbase.LowerQuery) bool {
+	if compiledQuery.Empty() {
 		return true
 	}
-	return kernelbase.ContainsLower(rec.Title, lowerQuery) ||
-		kernelbase.ContainsLower(rec.ProjectLabel, lowerQuery) ||
-		kernelbase.ContainsLower(rec.Worktree, lowerQuery) ||
-		kernelbase.ContainsLower(rec.Node, lowerQuery)
+	return compiledQuery.Match(rec.Title) ||
+		compiledQuery.Match(rec.ProjectLabel) ||
+		compiledQuery.Match(rec.Worktree) ||
+		compiledQuery.Match(rec.Node)
 }
 
 // BuildArchivedProjection deduplicates archived records (keeping the first
@@ -139,6 +136,10 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 	projByKey := make(map[groupKey]*projGroup)
 	matchedCount := 0
 	liveIndices := make(map[string]int, count)
+	var compiledQuery kernelbase.LowerQuery
+	if q != "" {
+		compiledQuery = kernelbase.CompileLowerQuery(q)
+	}
 
 	for i := range count {
 		e := recordAt(i)
@@ -149,7 +150,7 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 			continue
 		}
 		liveIndices[e.ID] = i
-		if !ArchivedMatchesQuery(e, q) {
+		if !archivedMatchesQuery(e, compiledQuery) {
 			continue
 		}
 		matchedCount++

@@ -1,20 +1,25 @@
 package filetreecore
 
 import (
-	"sort"
+	"slices"
 	"strings"
 )
 
 // Row describes a projected directory chain or file. Children is nil for a
 // leaf, and non-nil for a branch, including a directory awaiting its contents.
 type Row struct {
-	Parent    string
-	Depth     int
-	Chain     []string
-	Label     string
-	Children  []string
-	sortName  string
-	directory bool
+	Parent   string
+	Depth    int
+	Chain    []string
+	Label    string
+	Children []string
+}
+
+var emptyChildren = make([]string, 0)
+
+type sortEntry struct {
+	key, name string
+	dir       bool
 }
 
 // Options controls which rows are included and their order among siblings.
@@ -36,7 +41,6 @@ func (n Node) compactChild(childCount int) bool {
 // the projection without changing expansion in the source tree.
 func (t *Tree) Project(rootCount int, rootAt func(int) any, o Options, match func(string) bool, chosen, open Set) {
 	t.options = o
-	t.Rows, t.Aliases = make(map[string]Row), make(map[string]string)
 	var matches map[any]bool
 	if match != nil {
 		matches = make(map[any]bool)
@@ -61,46 +65,94 @@ func (t *Tree) Project(rootCount int, rootAt func(int) any, o Options, match fun
 			}
 		}
 	}
-	var project func(int, func(int) any, string, int) []string
-	project = func(count int, at func(int) any, parent string, depth int) []string {
+	filtered := match == nil && (o.HideIgnored || o.HideDotFiles)
+	rowHint := len(t.Nodes)
+	if match != nil {
+		rowHint = len(matches)
+	} else if filtered {
+		rowHint = min(len(t.Nodes), max(rootCount, 16))
+	}
+	t.Rows = make(map[string]Row, rowHint)
+	t.Aliases = make(map[string]string, rowHint)
+	var chainSlab []string
+	chainUsed := 0
+	chainChunk := 32
+	if !filtered && rowHint > 0 {
+		chainSlab = make([]string, rowHint)
+	}
+
+	var project func(any, int, string, int) []string
+	project = func(parentNode any, count int, parent string, depth int) []string {
 		capacity := count
 		if match != nil {
 			capacity = min(capacity, len(matches))
+		} else if filtered {
+			capacity = min(capacity, 64)
 		}
 		out := make([]string, 0, capacity)
+		var sortBuf []sortEntry
+		if o.SortByName && capacity > 1 {
+			sortBuf = make([]sortEntry, 0, capacity)
+		}
 		for idx := range count {
-			first := at(idx)
+			var first any
+			if parentNode == nil {
+				first = rootAt(idx)
+			} else {
+				first = t.source.ChildAt(parentNode, idx)
+			}
 			info := t.source.Describe(first)
 			if o.excluded(info.Name, info.Ignored) || (match != nil && !matches[first]) {
 				continue
 			}
 			cur := first
 			key := t.source.Key(first)
-			chain, names := []string{key}, []string{info.Name}
+			label := info.Name
+			var chain []string
+			var labelBuf strings.Builder
 			for o.Compact && match == nil && info.compactChild(t.source.ChildCount(cur)) {
 				child := t.source.ChildAt(cur, 0)
 				next := t.source.Describe(child)
 				if !next.Directory || o.excluded(next.Name, next.Ignored) {
 					break
 				}
+				if chain == nil {
+					chain = []string{key}
+					labelBuf.WriteString(label)
+				}
 				cur, key, info = child, t.source.Key(child), next
-				chain, names = append(chain, key), append(names, info.Name)
+				chain = append(chain, key)
+				labelBuf.WriteString(" / ")
+				labelBuf.WriteString(info.Name)
 			}
-			if t.Nodes[key] == nil || t.Nodes[chain[0]] == nil {
-				continue
+			if chain == nil {
+				if t.Nodes[key] == nil {
+					continue
+				}
+				if chainUsed == len(chainSlab) {
+					n := min(chainChunk, 4096)
+					chainSlab = make([]string, n)
+					chainUsed = 0
+					if chainChunk < 4096 {
+						chainChunk *= 2
+					}
+				}
+				chainSlab[chainUsed] = key
+				chain = chainSlab[chainUsed : chainUsed+1 : chainUsed+1]
+				chainUsed++
+			} else {
+				if t.Nodes[key] == nil || t.Nodes[chain[0]] == nil {
+					continue
+				}
+				label = labelBuf.String()
 			}
-			row := Row{Parent: parent, Depth: depth, Chain: chain, Label: strings.Join(names, " / ")}
-			if o.SortByName {
-				row.sortName = t.positions[chain[0]].sortName
-				row.directory = t.source.Describe(t.Nodes[key]).Directory
-			}
+			row := Row{Parent: parent, Depth: depth, Chain: chain, Label: label}
 			if info.Directory {
 				childCount := t.source.ChildCount(cur)
 				if childCount > 0 {
-					nodeCur := cur
-					row.Children = project(childCount, func(ci int) any { return t.source.ChildAt(nodeCur, ci) }, key, depth+1)
-				} else {
-					row.Children = make([]string, 0)
+					row.Children = project(cur, childCount, key, depth+1)
+				} else if info.Incomplete || info.Loading || info.Failed {
+					row.Children = emptyChildren
 				}
 				if len(row.Children) == 0 && !info.Incomplete && !info.Loading && !info.Failed {
 					row.Children = nil
@@ -111,22 +163,34 @@ func (t *Tree) Project(rootCount int, rootAt func(int) any, o Options, match fun
 				t.Aliases[member] = key
 			}
 			out = append(out, key)
+			if sortBuf != nil {
+				sortBuf = append(sortBuf, sortEntry{
+					key:  key,
+					name: t.positions[chain[0]].sortName,
+					dir:  info.Directory,
+				})
+			}
 		}
-		if o.SortByName {
-			sort.SliceStable(out, func(i, j int) bool {
-				left, right := t.Rows[out[i]], t.Rows[out[j]]
-				if left.directory != right.directory {
-					return left.directory
+		if len(sortBuf) > 1 {
+			slices.SortStableFunc(sortBuf, func(left, right sortEntry) int {
+				if left.dir != right.dir {
+					if left.dir {
+						return -1
+					}
+					return 1
 				}
-				return NaturalCompare(left.sortName, right.sortName) < 0
+				return NaturalCompare(left.name, right.name)
 			})
+			for i, entry := range sortBuf {
+				out[i] = entry.key
+			}
 		}
 		return out
 	}
 	if rootCount > 0 && rootAt != nil {
-		t.Roots = project(rootCount, rootAt, "", 0)
+		t.Roots = project(nil, rootCount, "", 0)
 	} else {
-		t.Roots = make([]string, 0)
+		t.Roots = emptyChildren
 	}
 	if chosen != nil && chosen.Len() > 0 {
 		var remapped [][2]string

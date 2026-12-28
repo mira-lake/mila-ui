@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -11,6 +12,10 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
+type collaborationReceipt struct {
+	key, id string
+}
+
 type threadInfoCollaborationModel struct {
 	State           threadpanel.CollaborationState
 	Prefs           threadpanel.CollaborationPrefs
@@ -19,7 +24,8 @@ type threadInfoCollaborationModel struct {
 	Stopped         map[string]time.Time
 	elapsed         time.Duration
 	Subscriptions   map[string]session.CollabSubscription
-	Feedback        *ui.Signal[string]
+	Feedback        *ui.Signal[collaborationReceipt]
+	snapshot        *ui.Signal[*threadpanel.CollaborationData]
 	changed         *ui.Signal[bool]
 	rev             *ui.Signal[uint64]
 	Now             time.Time
@@ -40,7 +46,8 @@ func (m *threadInfoCollaborationModel) init() {
 	m.inited = true
 	m.Now = threadInfoSampleNow()
 	m.Wide = ui.NewSignal(false)
-	m.Feedback = ui.NewSignal("")
+	m.Feedback = ui.NewSignal(collaborationReceipt{})
+	m.snapshot = ui.NewSignal[*threadpanel.CollaborationData](nil)
 	m.SimulateWaiting = ui.NewSignal(false)
 	m.changed = ui.NewSignal(false)
 	m.rev = ui.NewSignal(uint64(0))
@@ -55,7 +62,7 @@ func (m *threadInfoCollaborationModel) reset() {
 	m.SimulateWaiting.Set(false)
 	m.Prefs = threadpanel.CollaborationPrefs{}
 	m.setFilesOpen(true)
-	m.Feedback.Set("")
+	m.Feedback.Set(collaborationReceipt{})
 	m.changed.Set(false)
 	if m.rev != nil {
 		m.rev.Set(m.rev.Peek() + 1)
@@ -84,9 +91,9 @@ func (m *threadInfoCollaborationModel) toggleSimulateWaiting() {
 		delete(m.Stopped, "wt-files")
 		delete(m.Stopped, "sub-arch")
 		delete(m.Subscriptions, "wt-files")
-		m.Feedback.Set("CollabFeedbackSimulated")
+		m.Feedback.Set(collaborationReceipt{key: "CollabFeedbackSimulated"})
 	} else {
-		m.Feedback.Set("CollabFeedbackCleared")
+		m.Feedback.Set(collaborationReceipt{key: "CollabFeedbackCleared"})
 	}
 	m.changed.Set(len(m.Stopped) > 0 || len(m.Subscriptions) > 0)
 	m.SimulateWaiting.Set(waiting)
@@ -468,6 +475,7 @@ func renderThreadInfoCollaborationPanel(m *threadInfoCollaborationModel, availab
 			return collabKey{locale(), m.SimulateWaiting.Get(), m.rev.Get()}
 		}, func(k, _ collabKey) {
 			next := new(m.data(k.locale))
+			m.snapshot.Set(next)
 			if dataSig == nil {
 				dataSig = ui.NewSignal(next)
 			} else {
@@ -477,15 +485,15 @@ func renderThreadInfoCollaborationPanel(m *threadInfoCollaborationModel, availab
 		panel := threadpanel.CollaborationPanel(&m.State, dataSig, threadpanel.CollaborationOptions{
 			Prefs:         &m.Prefs,
 			OnPrefsChange: func(next threadpanel.CollaborationPrefs) { m.Prefs = next },
-			OnOpen:        func(id string) { m.Feedback.Set("open " + id) },
-			OnOpenInTab:   func(id string) { m.Feedback.Set("open in tab " + id) },
+			OnOpen:        func(id string) { m.Feedback.Set(collaborationReceipt{key: "CollabFeedbackOpen", id: id}) },
+			OnOpenInTab:   func(id string) { m.Feedback.Set(collaborationReceipt{key: "CollabFeedbackTab", id: id}) },
 			OnToggleSubscription: func(id string, subscribed bool) {
 				if subscribed {
 					m.Subscriptions[id] = session.CollabSubscriptionSubscribed
-					m.Feedback.Set("subscribed " + id)
+					m.Feedback.Set(collaborationReceipt{key: "CollabFeedbackSubscribed", id: id})
 				} else {
 					m.Subscriptions[id] = session.CollabSubscriptionUnwatched
-					m.Feedback.Set("unwatched " + id)
+					m.Feedback.Set(collaborationReceipt{key: "CollabFeedbackUnwatched", id: id})
 				}
 				m.changed.Set(true)
 				m.rev.Set(m.rev.Peek() + 1)
@@ -493,7 +501,7 @@ func renderThreadInfoCollaborationPanel(m *threadInfoCollaborationModel, availab
 			},
 			OnStop: func(id string) {
 				m.Stopped[id] = m.Now.Add(m.elapsed)
-				m.Feedback.Set("stopped " + id)
+				m.Feedback.Set(collaborationReceipt{key: "CollabFeedbackStopped", id: id})
 				m.changed.Set(true)
 				m.rev.Set(m.rev.Peek() + 1)
 				m.State.Refresh()
@@ -538,11 +546,23 @@ func (m *threadInfoCollaborationModel) detail(locale string) documentDetail {
 			})
 		},
 		Feedback: threadInfoFeedback("CollabFeedback", func() string {
-			text := m.Feedback.Get()
-			if text == "CollabFeedbackSimulated" || text == "CollabFeedbackCleared" {
-				return threadInfoText(ui.Current().Locale(), text)
+			receipt := m.Feedback.Get()
+			if receipt.key == "" {
+				return ""
 			}
-			return text
+			locale := ui.Current().Locale()
+			label := threadInfoText(locale, receipt.key)
+			if receipt.id == "" {
+				return label
+			}
+			if snapshot := m.snapshot.Get(); snapshot != nil {
+				for _, member := range snapshot.Members {
+					if member.ID == receipt.id {
+						return fmt.Sprintf(label, member.Title)
+					}
+				}
+			}
+			return ""
 		}),
 	}
 	return documentDetail{

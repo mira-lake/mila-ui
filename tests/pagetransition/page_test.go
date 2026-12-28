@@ -567,3 +567,18 @@ func TestRegionKeepsComparableKeyIdentity(t *testing.T) {
 		t.Fatalf("mounted keys = %#v, want %#v", mounted, want)
 	}
 }
+
+func TestAsyncRegion(t *testing.T) {
+	var src *ui.AsyncSource[string]
+	h := testkit.New(t, func() {
+		page, supply := ui.NewAsyncSource[string]()
+		src = supply
+		pagetransition.Region(page.Get, pagetransition.Options{}, func(key string) { ui.Text(key) })
+	})
+	src.Resolve("Details")
+	h.Frame()
+	h.SettleMotion(time.Second)
+	if !h.HasText("Details") {
+		t.Fatal("first page did not mount")
+	}
+}

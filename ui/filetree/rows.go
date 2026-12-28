@@ -82,7 +82,15 @@ func (rt *treeRuntime) rowLabelFor(key string) string {
 func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	rowEl := r.Element()
 	rowEl.OnDragging(func(active bool) {
-		if active || !rt.alive || rt.boundModel == nil {
+		if !rt.alive {
+			return
+		}
+		if active {
+			rt.dragActiveSig.Set(true)
+			return
+		}
+		rt.dragActiveSig.Set(false)
+		if rt.boundModel == nil {
 			return
 		}
 		drag := rt.boundModel.drag
@@ -97,6 +105,8 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		})
 	})
 	rowMenuOpen := ui.NewSignal(false).OwnedWrite()
+	var rowMenuSnap menuOpenSnapshot
+	var rowMenuGen uint64
 	mounted := &mountedRow{el: rowEl, row: r, menu: rowMenuOpen}
 	rt.mountedRows[key] = mounted
 
@@ -113,6 +123,8 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	}
 	ui.OnCleanup(func() {
 		rowAlive = false
+		rowMenuGen++
+		rowMenuSnap = menuOpenSnapshot{}
 		stopSweepTimer()
 		if rt.mountedRows[key] == mounted {
 			delete(rt.mountedRows, key)
@@ -128,8 +140,6 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			rt.clearDropHover()
 		}
 	})
-
-	rowEl.Label(func() string { return rt.rowLabelFor(key) })
 
 	rowSelected := func() bool {
 		return r.Selected()
@@ -207,7 +217,6 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	// transitions leave zero timers.
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	rowInView := rowEl.InView(ui.InViewOptions{})
-	paintutil.RepaintOnWindowState(rowEl)
 
 	seenRowInView := false
 	sweepPainted := false
@@ -295,6 +304,8 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 						})
 					}
 				}
+			} else {
+				rt.clearRevealSweep()
 			}
 		}
 		if !sweepContinued {
@@ -329,14 +340,18 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		}
 	})
 
-	// Wake row repaint when visual ring, guides, theme, focus, or sweep state changes.
+	// Wake row repaint when visual ring, guides, theme, focus, window, or sweep state changes.
 	type rowPaintSnap struct {
 		tick     uint64
 		sweep    uint64
 		tokStamp uint64
 		flags    uint16
 	}
-	paintutil.RepaintOn(func() any {
+	var (
+		prevPaintSnap  rowPaintSnap
+		paintSnapReady bool
+	)
+	readers.Watch(func() bool {
 		var flags uint16
 		if rowSelected() {
 			flags |= 1 << 0
@@ -350,28 +365,44 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		if rt.winActive.Get() {
 			flags |= 1 << 3
 		}
-		if rowMenuOpen.Get() {
+		if rt.winHidden.Get() {
 			flags |= 1 << 4
 		}
-		if rt.dragOverKeySig.Get() == key {
+		if rowMenuOpen.Get() {
 			flags |= 1 << 5
 		}
-		if rt.dragOverValidSig.Get() {
+		if rt.dragOverKeySig.Get() == key {
 			flags |= 1 << 6
+			if rt.dragOverValidSig.Get() {
+				flags |= 1 << 7
+			}
 		}
 		if rt.rtlReader.Get() {
-			flags |= 1 << 7
-		}
-		if rt.reduced.Get() {
 			flags |= 1 << 8
 		}
-		return rowPaintSnap{
+		if rt.reduced.Get() {
+			flags |= 1 << 9
+		}
+		next := rowPaintSnap{
 			tick:     rt.viewTick.Get(),
 			sweep:    rt.sweepTick.Get(),
 			tokStamp: paintutil.TokenStamp(rt.tokens()),
 			flags:    flags,
 		}
-	}, rowEl)
+		if paintSnapReady && next == prevPaintSnap {
+			return true
+		}
+		prevPaintSnap = next
+		return false
+	}, func() {
+		if !paintSnapReady {
+			paintSnapReady = true
+			return
+		}
+		if rowEl.Valid() {
+			rowEl.Repaint()
+		}
+	})
 
 	var innerDownSeq uint64
 	rt.bindRowPointer(rowEl, key, &rowAlive, &innerDownSeq)
@@ -394,9 +425,10 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		s.Align(s.Center),
 		s.Justify(s.Center),
 	)
-	rt.bindDisclosureArrow(arrow, key, &rowAlive, &innerDownSeq)
-	// TreeBase remounts the row when HasChildren changes.
+	// TreeBase remounts the row when HasChildren changes; only bind disclosure
+	// interaction on branch rows so leaf gutters pass clicks through to the row.
 	if r.HasChildren() {
+		rt.bindDisclosureArrow(arrow, key, &rowAlive, &innerDownSeq)
 		arrow.Children(func() { rt.mountDisclosure(r) })
 	}
 
@@ -543,7 +575,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			trailingW := positiveSize(rt.o.TrailingWidth, 76)
 			mount.KeyedUint64(rt.modelIDSig.Get, func(_ uint64) {
 				m := rt.boundModel
-				if m == nil {
+				if m == nil || m.node(key) == nil {
 					return
 				}
 				item := m.keys.item(key)
@@ -563,7 +595,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 				trailing.OnKey(func(k ui.KeyEvent) bool {
 					// Swallow tree navigation/command keys not consumed by the focused
 					// trailing child control so they never bubble into ui.TreeBase.
-					return isFileTreeBlockedChildKey(k)
+					return isFileTreeBlockedChildKey(k, rt.c.FocusTakesText())
 				}).Children(func() {
 					readers.Untrack(func() {
 						rt.o.Trailing(item)
@@ -573,24 +605,45 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		}
 
 		// Per-row native context menu bound strictly to rowMain (excluding Trailing).
-		var rowMenuOpenModel uint64
-		var rowMenuOpenItem Item
-		ui.Watch(rowMenuOpen.Get, func(open, _ bool) {
-			if open && rt.alive && rt.boundModel != nil {
-				rowMenuOpenModel = rt.boundModel.instanceID
-				rowMenuOpenItem = rt.boundModel.keys.item(key)
+		ui.Watch(rowMenuOpen.Get, func(open, prev bool) {
+			if !rowAlive || !rt.alive {
+				return
+			}
+			if open {
+				if m := rt.boundModel; m != nil {
+					rowMenuGen++
+					rowMenuSnap = m.captureMenuSnapshot(key)
+				} else {
+					rowMenuGen++
+					rowMenuSnap = menuOpenSnapshot{}
+				}
+			} else if prev {
+				gen := rowMenuGen
+				rt.c.Post(func() {
+					if rowMenuGen == gen && !rowMenuOpen.Peek() {
+						rowMenuSnap = menuOpenSnapshot{}
+					}
+				})
 			}
 		})
+		rowSnapshot := func() menuOpenSnapshot {
+			_ = rowMenuOpen.Get()
+			_ = rt.viewTick.Get()
+			if rowMenuSnap.open {
+				return rowMenuSnap
+			}
+			if m := rt.boundModel; m != nil {
+				return m.captureMenuSnapshot(key)
+			}
+			return menuOpenSnapshot{}
+		}
 		menu.ContextMenu(
 			rowMain,
 			rowMenuOpen,
-			func() []menu.MenuGroup { return rt.fileMenuGroups(key) },
+			func() []menu.MenuGroup { return rt.fileMenuGroupsFor(rowSnapshot()) },
 			menu.ContextMenuOptions{
 				Label: func() string { return rt.text("Actions") },
-				Title: func() string {
-					_ = rt.viewTick.Get()
-					return rt.st.fileName(key)
-				},
+				Title: func() string { return rt.menuTitleFor(rowSnapshot()) },
 				Disabled: func() bool {
 					_ = rt.viewTick.Get()
 					if rt.visualDisabled() {
@@ -600,7 +653,11 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 					return m == nil || m.node(key) == nil
 				},
 				OnAction: func(action string) {
-					rt.applyMenuActionForItem(rowMenuOpenModel, key, rowMenuOpenItem, action)
+					snap := rowMenuSnap
+					if !rowMenuOpen.Peek() {
+						rowMenuSnap = menuOpenSnapshot{}
+					}
+					rt.applyMenuActionForSnapshot(snap, action)
 				},
 			},
 		)

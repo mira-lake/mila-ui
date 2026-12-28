@@ -139,10 +139,7 @@ func mountWorkspaceSectionBar(state *WorkspaceFilterState, readProjects func() [
 			o.OnPrefsChange(prefs.Clone())
 		}
 	}
-	pad := o.Padding
-	if pad == ([4]float32{}) {
-		pad = [4]float32{theme.SpaceTight, theme.SpaceTight, theme.SpaceTight, theme.SpaceTight}
-	}
+	pad := finitePadding(o.Padding, [4]float32{theme.SpaceTight, theme.SpaceTight, theme.SpaceTight, theme.SpaceTight})
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Padding(pad[0], pad[1], pad[2], pad[3]))
 	tok := paintutil.ObserveTheme(root)
 	rtl := mount.WatchRTL(ui.Current(), root)

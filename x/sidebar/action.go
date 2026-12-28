@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -45,10 +46,7 @@ func ActionRow[L ui.StringValue](label L, icon *ui.SVG, o ActionRowOptions) ui.E
 }
 
 func mountActionRow(label func() string, icon *ui.SVG, o ActionRowOptions) ui.Element {
-	height := o.Height
-	if height <= 0 {
-		height = actionRowDefaultHeight
-	}
+	height := uimath.FinitePositiveOr(o.Height, actionRowDefaultHeight)
 	var countText *ui.Memo[string]
 	if o.Trailing == nil && o.Count != nil {
 		countText = ui.NewMemo(func() string {
@@ -64,9 +62,13 @@ func mountActionRow(label func() string, icon *ui.SVG, o ActionRowOptions) ui.El
 
 	var content ui.Element
 	renderContent := func() {
-		content = ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
+		content = ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight))
+		if o.Trailing != nil {
+			content.HitTest(paintutil.NoHit)
+		}
+		content.Children(func() {
 			if icon != nil {
-				ui.Icon(icon).Style(
+				ic := ui.Icon(icon).Style(
 					s.Width(theme.IconSmall),
 					s.Height(theme.IconSmall),
 					s.NoShrink(true),
@@ -79,8 +81,11 @@ func mountActionRow(label func() string, icon *ui.SVG, o ActionRowOptions) ui.El
 						return s.Of(s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Icon)))
 					}),
 				).AccessHidden(true)
+				if o.Trailing != nil {
+					ic.IgnoreInput(true)
+				}
 			}
-			ui.Text(label).Style(
+			lbl := ui.Text(label).Style(
 				s.Grow(1),
 				s.MinWidth(0),
 				s.FontWeight(500),
@@ -95,6 +100,9 @@ func mountActionRow(label func() string, icon *ui.SVG, o ActionRowOptions) ui.El
 				s.SingleLine(true),
 				s.Ellipsis("…"),
 			).AccessHidden(true)
+			if o.Trailing != nil {
+				lbl.IgnoreInput(true)
+			}
 			if o.Trailing != nil {
 				o.Trailing()
 			} else if countText != nil {
@@ -117,16 +125,28 @@ func mountActionRow(label func() string, icon *ui.SVG, o ActionRowOptions) ui.El
 		})
 	}
 
-	row := button.Button(label, button.Options{
-		Style:   button.Style{Variant: button.Quiet},
-		Content: renderContent,
-	}).Style(s.BorderWidth(0), s.FontWeight(s.Regular))
+	var row ui.Element
+	if o.Trailing != nil {
+		row = button.Button(label, button.Options{
+			Style:   button.Style{Variant: button.Quiet},
+			Content: func() {},
+		}).Style(s.BorderWidth(0), s.FontWeight(s.Regular))
+		if o.OnClick != nil {
+			mount.BindGuardedClick(row, nil, o.OnClick)
+		}
+		row.Children(renderContent)
+	} else {
+		row = button.Button(label, button.Options{
+			Style:   button.Style{Variant: button.Quiet},
+			Content: renderContent,
+		}).Style(s.BorderWidth(0), s.FontWeight(s.Regular))
+	}
 
 	if countText != nil {
 		row.Value(countText.Get)
 	}
 	if o.Selected != nil {
-		rowDis, _ := observeHostDisabled(row)
+		rowDis, _ := mount.ObserveHostDisabled(row)
 		navrow.StyleIndented(row, 0, func() bool { return prop.ReadBool(o.Selected) && !rowDis.Get() })
 	} else {
 		navrow.StyleIndented(row, 0, false)
@@ -153,7 +173,7 @@ func mountActionRow(label func() string, icon *ui.SVG, o ActionRowOptions) ui.El
 			return s.Disabled(s.Background(navrow.Fill(*t, false, false, false)))
 		}),
 	)
-	if o.OnClick != nil {
+	if o.Trailing == nil && o.OnClick != nil {
 		mount.BindRootGuardedClick(row, nil, o.OnClick)
 	}
 	return row

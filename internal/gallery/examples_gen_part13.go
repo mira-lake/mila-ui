@@ -4,6 +4,118 @@ package gallery
 
 func compiledGalleryExamplePart13(code string) (string, string, bool) {
 	switch code {
+	case "Skeleton-06":
+		return `look := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
+		for row := range 4 {
+			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(40), style.Align(style.Center), style.Gap(20)).Children(func() {
+				for col, weight := range []float32{3, 2, 1} {
+					ui.Column().Key(col).Style(style.Width(0), style.Grow(weight), style.MinWidth(0)).Children(func() {
+						skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(80 - float32((row+col)%3)*12)))
+					})
+				}
+			})
+			if row == 0 {
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.5)))
+			}
+		}
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-07":
+		return `look := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 26, Radius: 4}).Style(style.Width(style.Percent(72)))
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 10, Radius: 4}).Style(style.Width(style.Percent(28)))
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
+		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 5})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-08":
+		return `// Initialize model.Loaded with ui.NewSignal(false) on the owning model.
+look := skeleton.Style{Animation: skeleton.Pulse}
+ui.Show(model.Loaded, func() {
+	ui.Row().Style(style.Width(style.Fill), style.Height(84), style.Align(style.Center), style.Gap(12)).Children(func() {
+		ui.Box().Style(
+			style.Width(40),
+			style.Height(40),
+			style.NoShrink(true),
+			style.Radius(20),
+			style.Background(style.Palette.SurfaceHover),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+		).Children(func() {
+			ui.Text("Q").Style(style.FontWeight(600))
+		})
+		ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(6)).Children(func() {
+			ui.Text("Quarterly report").Style(style.FontSize(16), style.FontWeight(600))
+			ui.Text("The data is ready to read.").Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
+		})
+	})
+}, func() {
+	skeleton.Group("Loading content", func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(84), style.Align(style.Center), style.Gap(12)).Children(func() {
+			skeleton.Circle(40, look)
+			ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
+				skeleton.Block(skeleton.BlockOptions{Style: look, Height: 16, Radius: 4}).Style(style.Width(style.Percent(44)))
+				skeleton.Block(skeleton.BlockOptions{Style: look, Height: 14, Radius: 4}).Style(style.Width(style.Percent(82)))
+			})
+		})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Slider-01":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.Slider(model.Value, 0, 100, slider.Options{
+	Label: prop.Str("Volume"),
+})`, "examples/slider/slider.go", true
+	case "Slider-02":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.Slider(model.Value, 0, 100, slider.Options{
+	Label:        prop.Str("Volume"),
+	FormatBubble: func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
+	StartIcon:    icons.Volume1(),
+	EndIcon:      icons.Volume2(),
+})`, "examples/slider/slider.go", true
+	case "Slider-03":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.Slider(model.Value, 0, 100, slider.Options{
+	Label: prop.Str("Volume"),
+	Step:  10,
+})`, "examples/slider/slider.go", true
+	case "Slider-04":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.Slider(model.Value, 0, 100, slider.Options{
+	Label: prop.Str("Volume"),
+	Step:  10,
+	Marks: []slider.SliderMark{
+		{Value: 0, Label: "0"},
+		{Value: 50, Label: "50"},
+		{Value: 100, Label: "100"},
+	},
+})`, "examples/slider/slider.go", true
+	case "Slider-05":
+		return `// Initialize model.Low and model.High with ui.NewSignal(20.0) and ui.NewSignal(80.0).
+slider.RangeSlider(model.Low, model.High, 0, 100, slider.Options{
+	Label: prop.Str("Usage range"),
+	Step:  5,
+})`, "examples/slider/slider.go", true
+	case "Slider-06":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.Input(model.Value, 0, 100, slider.SliderInputOptions{
+	Options: slider.Options{
+		Label:     prop.Str("Volume"),
+		Step:      1,
+		StartIcon: icons.Volume1(),
+		EndIcon:   icons.Volume2(),
+	},
+	InputLabel: prop.Str("Volume value"),
+})`, "examples/slider/slider.go", true
+	case "Slider-07":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.ElasticSlider(model.Value, 0, 100, slider.ElasticSliderOptions{
+	Label: prop.Str("Volume"),
+})`, "examples/slider/slider.go", true
 	case "Slider-08":
 		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
 slider.ElasticSlider(model.Value, 0, 100, slider.ElasticSliderOptions{
@@ -270,10 +382,8 @@ speechbubble.Bubble(speechbubble.Options{
 		}}
 	},
 	Actions: func() {
-		look := button.Style{Variant: button.Quiet, Size: button.Small}
 		button.CopyButton("Copy", body, button.CopyButtonOptions{
-			Style:       look,
-			ExpandLabel: true,
+			Style: button.Style{Variant: button.Quiet, Size: button.Small}, ExpandLabel: true,
 		})
 		speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
 			ShowingOriginal: showSentEN.Get,
@@ -675,163 +785,6 @@ table.Table(items.Get, func(row Project) string { return row.ID }, columns, func
 	Label:           prop.Str("Project health"),
 	SubtleSelection: prop.True,
 }).RowLabel(func(row Project) string { return row.Name }).SelectMany(model.Selected).KeepOffset(true).Style(style.Height(336))`, "examples/table/table.go", true
-	case "Table-02":
-		return `// Retain model.Selected, model.Sort, model.Layout, model.Hidden, model.ColumnsOpen,
-// and model.ColumnLayout on the owning model.
-items := ui.NewMemoFunc(func() []Project {
-	order := model.Sort.Get()
-	rows := slices.Clone(sourceRows)
-	if order.Column != "" {
-		slices.SortStableFunc(rows, func(a, b Project) int {
-			return compareProjects(a, b, order)
-		})
-	}
-	return rows
-}, nil)
-columns := [...]ui.TableColumn{
-	{ID: "selection", Width: 48, Fixed: true},
-	{ID: "name", Title: "Project", MinWidth: 168, Sortable: true},
-	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
-	{ID: "status", Title: "Status", Width: 96},
-	{ID: "due", Title: "Due", Width: 88, Sortable: true},
-	{ID: "score", Title: "Score", Width: 76, Align: style.End, Sortable: true},
-}
-catalog := columns[:]
-build := func(visible []ui.TableColumn) {
-	headerCell := func(_ ui.Element, col int) {
-		if visible[col].ID != "selection" {
-			return
-		}
-		all := ui.NewMemo(func() ui.CheckState {
-			rows := items.Get()
-			checked := 0
-			for _, row := range rows {
-				if model.Selected.Has(row.ID) {
-					checked++
-				}
-			}
-			if checked == 0 {
-				return ui.CheckOff
-			}
-			if checked == len(rows) {
-				return ui.CheckOn
-			}
-			return ui.CheckMixed
-		})
-		allState := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
-		ui.Watch(all.Get, func(v, _ ui.CheckState) { allState.Set(v) })
-		checkbox.TriState(allState, checkbox.Options{
-			Label:     prop.Str("Select all projects"),
-			HideLabel: true,
-		}).Disabled(func() bool { return len(items.Get()) == 0 }).Style(style.Height(28)).OnClick(func() {
-			on := all.Peek() != ui.CheckOn
-			for _, row := range items.Peek() {
-				model.Selected.Set(row.ID, on)
-			}
-		})
-	}
-	table.Table(items.Get, func(row Project) string { return row.ID }, visible, func(row Project, col int) {
-		if visible[col].ID == "selection" {
-			checked := ui.NewMemo(func() ui.CheckState {
-				if model.Selected.Has(row.ID) {
-					return ui.CheckOn
-				}
-				return ui.CheckOff
-			})
-			rowState := ui.NewSignal(ui.Untrack(checked.Get)).OwnedWrite()
-			ui.Watch(checked.Get, func(v, _ ui.CheckState) { rowState.Set(v) })
-			checkbox.TriState(rowState, checkbox.Options{
-				Label:     prop.Str("Select " + row.Name),
-				HideLabel: true,
-			}).OnClick(func() { model.Selected.Toggle(row.ID) })
-			return
-		}
-		renderProjectCellByID(row, visible[col].ID)
-	}, table.Options{
-		HeaderCell:      headerCell,
-		Sort:            model.Sort,
-		Layout:          model.Layout,
-		Label:           prop.Str("Project health"),
-		SubtleSelection: prop.True,
-	}).RowLabel(func(row Project) string { return row.Name }).SelectMany(model.Selected).KeepOffset(true).Style(style.Height(336))
-}
-
-checked := make(map[string]*ui.Signal[bool], len(catalog))
-menuItems := make([]menu.Entry, 0, len(catalog))
-for _, col := range catalog {
-	id := col.ID
-	on := ui.NewSignal(!model.Hidden.PeekHas(id))
-	ui.Watch(func() bool { return model.Hidden.Has(id) }, func(hide, _ bool) { on.Set(!hide) })
-	checked[id] = on
-	required := id == "selection" || id == "name"
-	label, description := col.Title, ""
-	if id == "selection" {
-		label = "Row selection"
-	}
-	if required {
-		description = "Required, always visible"
-	}
-	menuItems = append(menuItems, menu.Entry{
-		ID: id, Label: label, Description: description,
-		Checked: on, Disabled: required, KeepOpen: true,
-	})
-}
-menu.DropdownMenu(model.ColumnsOpen, []menu.MenuGroup{
-	{ID: "fields", Items: menuItems},
-	{ID: "defaults", Items: []menu.Entry{{
-		ID: "restore-default-columns", Label: "Restore default visible columns", KeepOpen: true,
-	}}},
-}, menu.Options{
-	Label:     prop.Str("Columns"),
-	Placement: menu.BelowEnd,
-	Trigger:   button.Options{Style: button.Style{Size: button.Small}},
-	OnAction: func(id string) {
-		if id == "restore-default-columns" {
-			model.Hidden.Clear()
-		} else if id != "selection" && id != "name" {
-			model.Hidden.Set(id, !checked[id].Peek())
-		}
-	},
-})
-ui.Show(func() bool { return model.Sort.Get().Column != "" }, func() {
-	ui.Text(func() string {
-		order := model.Sort.Get()
-		label := order.Column
-		for _, col := range catalog {
-			if col.ID == order.Column {
-				label = col.Title
-			}
-		}
-		direction := "Ascending"
-		if order.Descending {
-			direction = "Descending"
-		}
-		if model.Hidden.Has(order.Column) {
-			label += " (hidden)"
-		}
-		return "Sorted by " + label + " · " + direction
-	}).Role(ui.RoleStatus)
-})
-ui.WatchFunc(model.Layout.Get, func(next, _ ui.TableLayout) {
-	model.ColumnLayout.Project(&next, catalog, nil)
-	model.Layout.Set(next)
-}, ui.TableLayout.Equal)
-ui.DynamicOn(func() [len(columns)]bool {
-	var mask [len(columns)]bool
-	for i, col := range catalog {
-		mask[i] = model.Hidden.Has(col.ID)
-	}
-	return mask
-}, func(mask [len(columns)]bool) {
-	omit := map[string]bool{}
-	for i, hide := range mask {
-		if hide {
-			omit[catalog[i].ID] = true
-		}
-	}
-	current := model.Layout.Peek()
-	build(model.ColumnLayout.Project(&current, catalog, omit))
-})`, "examples/table/table.go", true
 	}
 	return "", "", false
 }

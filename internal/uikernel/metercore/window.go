@@ -190,26 +190,31 @@ func ComputeWindowGridGeometry(r Rect, scale float32) WindowGridGeometry {
 	if !FinitePositive32(scale) {
 		scale = 1
 	}
-	left := float32(math.Ceil(float64(r.X * scale)))
-	top := float32(math.Ceil(float64(r.Y * scale)))
-	width := float32(math.Floor(float64((r.X+r.W)*scale))) - left
-	height := float32(math.Floor(float64((r.Y+r.H)*scale))) - top
-	gap := max(float32(1), float32(math.Round(float64(WindowGap*scale))))
-	side := float32(math.Floor(float64(min(
+	s64 := float64(scale)
+	left := math.Ceil(float64(r.X) * s64)
+	top := math.Ceil(float64(r.Y) * s64)
+	width := math.Floor((float64(r.X)+float64(r.W))*s64) - left
+	height := math.Floor((float64(r.Y)+float64(r.H))*s64) - top
+	gap := max(1.0, math.Round(float64(WindowGap)*s64))
+	side := math.Floor(min(
 		(width-(WindowColumns-1)*gap)/WindowColumns,
 		(height-(WindowRows-1)*gap)/WindowRows,
-	))))
-	if side < 1 {
+	))
+	if !IsFinite(side) || side < 1 {
 		return WindowGridGeometry{}
 	}
-	left += float32(math.Floor(float64((width - WindowColumns*side - (WindowColumns-1)*gap) / 2)))
-	top += float32(math.Floor(float64((height - WindowRows*side - (WindowRows-1)*gap) / 2)))
-	return WindowGridGeometry{
-		X:    left / scale,
-		Y:    top / scale,
-		Side: side / scale,
-		Gap:  gap / scale,
+	left += math.Floor((width - WindowColumns*side - (WindowColumns-1)*gap) / 2)
+	top += math.Floor((height - WindowRows*side - (WindowRows-1)*gap) / 2)
+	out := WindowGridGeometry{
+		X:    float32(left / s64),
+		Y:    float32(top / s64),
+		Side: float32(side / s64),
+		Gap:  float32(gap / s64),
 	}
+	if !IsFinite32(out.X) || !IsFinite32(out.Y) || !FinitePositive32(out.Side) || !FinitePositive32(out.Gap) {
+		return WindowGridGeometry{}
+	}
+	return out
 }
 
 // CellRect returns the display-independent bounds of cell index in [0, WindowCells).
@@ -229,15 +234,15 @@ func (g WindowGridGeometry) CellRect(index int) Rect {
 // CellAt maps a point in the grid's coordinate space to the nearest cell index,
 // assigning inter-cell gaps to the nearest cell, or returns -1 outside the grid.
 func (g WindowGridGeometry) CellAt(x, y float32) int {
-	if !IsFinite32(x) || !IsFinite32(y) || !FinitePositive32(g.Side) || !IsFinite32(g.Gap) || g.Gap < 0 {
+	if !IsFinite32(x) || !IsFinite32(y) || !IsFinite32(g.X) || !IsFinite32(g.Y) || !FinitePositive32(g.Side) || !IsFinite32(g.Gap) || g.Gap < 0 {
 		return -1
 	}
 	step := g.Side + g.Gap
-	if step <= 0 {
+	if !FinitePositive32(step) {
 		return -1
 	}
 	dx, dy := x-g.X, y-g.Y
-	if dx < 0 || dy < 0 || dx >= WindowColumns*step-g.Gap || dy >= WindowRows*step-g.Gap {
+	if !IsFinite32(dx) || !IsFinite32(dy) || dx < 0 || dy < 0 || dx >= WindowColumns*step-g.Gap || dy >= WindowRows*step-g.Gap {
 		return -1
 	}
 	col := int((dx + g.Gap/2) / step)
@@ -391,7 +396,20 @@ func (s *RingState) Step(now time.Time, ratio float64, known, compacting, reduce
 
 // RingGeometry returns the center coordinates and stroke radius for a ContextRing in r.
 func RingGeometry(r Rect) (cx, cy, radius float32) {
-	return r.X + r.W/2, r.Y + r.H/2, (r.W - 2) / 2
+	if !IsFinite32(r.X) || !IsFinite32(r.Y) || !IsFinite32(r.W) || !IsFinite32(r.H) {
+		return 0, 0, 0
+	}
+	cx = float32(float64(r.X) + float64(r.W)/2)
+	cy = float32(float64(r.Y) + float64(r.H)/2)
+	if !IsFinite32(cx) || !IsFinite32(cy) {
+		return 0, 0, 0
+	}
+	side := min(r.W, r.H)
+	radius = max(float32(0), (side-2)/2)
+	if !IsFinite32(radius) {
+		return 0, 0, 0
+	}
+	return cx, cy, radius
 }
 
 // RingCompactionAngles computes the pulse intensity [0, 1] and sweep head angle

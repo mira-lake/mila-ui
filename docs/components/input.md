@@ -334,11 +334,16 @@ signals ends the previous interaction cleanly.
 
 ## Auto-value click-to-edit (`numberinput.AutoValue`)
 
-`numberinput.AutoValue` binds a `*ui.Signal[string]` where `""` renders the
-automatic display (`AutoValueOptions.AutoValue` and optional `BadgeLabel`) and
-clicking or pressing Enter/Space switches in-place to a focused editor seeded
-with `SeedText`. Set `AutoValueOptions.Monospace: true` to render both the
-display and editor in the theme's monospace font (zero uses the body font).
+`numberinput.AutoValue` displays `AutoValueOptions.AutoValue` and an optional
+`BadgeLabel` when the bound string is empty. Any nonempty value is a custom
+name, even if it matches the current automatic name. Use the same source for
+`AutoValue` and `ResetLabel` to show what resetting the field will restore.
+
+Click or press Enter or Space to edit the custom name or start from `SeedText`
+in automatic mode. A blank or seed-only draft restores automatic mode.
+Escape cancels the edit and returns focus to the field unless the host moves
+focus elsewhere. Press Enter to edit again. Set `AutoValueOptions.Monospace`
+to use the theme's monospace font for both the display and the editor.
 
 ## Presentation and scope
 

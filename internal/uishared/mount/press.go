@@ -62,7 +62,7 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 			g.pointer.canceled = ev.Canceled
 		}
 	}
-	if mode == childClick {
+	if mode == childClick || mode == childFocusClick {
 		// Leave the native observer slot free. Keep the leaf in normal
 		// stacking order so controls mounted on top still receive capture.
 		leaf, _ = observeReleaseLeaf(c, btn, func(host ui.Element) (ui.Element, bool) {
@@ -126,7 +126,7 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 			if !g.pointer.started {
 				g.pointer = begin()
 			}
-			g.pointer.focused = mode == focusClick && ui.Untrack(btn.Focused)
+			g.pointer.focused = (mode == focusClick || mode == childFocusClick) && ui.Untrack(btn.Focused)
 			g.pointer.active = g.pointer.active && enabled()
 		case ui.PointerCancel:
 			g.deferred = nil
@@ -148,7 +148,7 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 			// A sibling can own both observations while native capture still
 			// belongs to the button. Hit slop can also extend beyond the leaf.
 			expected := inBox && p.observed
-			if mode != childClick && leaf.Valid() {
+			if mode != childClick && mode != childFocusClick && leaf.Valid() {
 				lr := leaf.LayoutBounds()
 				x, y := r.X+ev.X, r.Y+ev.Y
 				expected = (p.observed || mode == rootClick) && x >= lr.X && y >= lr.Y && x < lr.X+lr.W && y < lr.Y+lr.H

@@ -71,6 +71,10 @@ disabled or absent from the catalog receive removable chips inside the popup
 independently of active search filtering. Empty search text is not a new option
 and Backspace does not implicitly remove a selection.
 
+For searchable multi-selects, hovering over or tabbing to the trigger’s clear
+button shows how many items it will clear. The count includes all selected
+IDs, even those outside the search results or missing from the catalog.
+
 Arrow keys navigate enabled candidates, Enter confirms and Escape dismisses.
 Native clear/remove/disclosure buttons also support keyboard activation. Disabled
 options remain readable and skip confirmation; disabling the field prevents
@@ -309,8 +313,11 @@ including absent and disabled selections, while folded parent rows display a
 subtle selected-descendant count. The selected region caps at two complete chip
 rows and scrolls independently; a divider separates it from the tree viewport. Tree navigation and scrolling leave the
 selected region in place, within the same bounded popup. Long names truncate with a full-name tooltip; tags never grow the
-field indefinitely. Escape restores trigger focus, Tab leaves without changing
-the set, and outside presses keep their destination focus. Up/Down/Home/End and
+field indefinitely. Escape restores trigger focus, Shift+Tab from the tree
+reaches the selected chips when selections exist (and returns to the trigger
+from the first chip), Tab advances through chips and tree before leaving
+without changing the set, and outside presses keep their destination focus.
+Up/Down/Home/End and
 Left/Right retain native tree navigation without selecting. The pinned SDK
 exposes tree items as semantic leaves: their checked/mixed/disabled state and
 names carry checkbox semantics; marks do not add Tab stops. The existing Web

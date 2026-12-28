@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func largeVirtualTree(sessionsPerWT int) testTree {
@@ -559,8 +561,9 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 		_, _ = ResolveFocusKey(tree, false, true, SessionNodeID("p1", "w1", true, "a-010"), 12)
 		_, _ = RevealTarget(tree, true, "", "", "a-010")
 	})
-	checkZero("ArchivedMatchesQuery+CompareArchivedRows", func() {
-		_ = ArchivedMatchesQuery(archRecs[0], "alpha")
+	alphaQuery := kernelbase.CompileLowerQuery("alpha")
+	checkZero("archivedMatchesQuery+CompareArchivedRows", func() {
+		_ = archivedMatchesQuery(archRecs[0], alphaQuery)
 		_ = CompareArchivedRows(archProj.Rows, "archivedAt", "sess:s1", "sess:s2")
 	})
 	checkZero("FormatWorktreeLabel plain", func() {

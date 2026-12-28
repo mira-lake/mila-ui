@@ -255,3 +255,104 @@ func TestTreePopupRoomSanitizesNonFiniteAndClampsToViewport(t *testing.T) {
 		t.Fatalf("TreePopupRoom(anchorY=900) = %v, exceeds viewport budget 374", got)
 	}
 }
+
+func TestPopupSearchAsyncArrivalRestoresHighlightWithoutQueryChange(t *testing.T) {
+	opts := OptionSlice{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+	}
+
+	t.Run("open-empty-then-choices-arrive", func(t *testing.T) {
+		var st PopupSearchState
+		st.Open(nil, nil, "", "")
+		if st.ActiveID() != "" {
+			t.Fatalf("expected empty activeID on empty open, got %q", st.ActiveID())
+		}
+		if pos := st.SyncFilter(opts, []int{0, 1}, ""); pos != 0 || st.ActiveID() != "a" {
+			t.Fatalf("SyncFilter after async arrival = (%d, %q), want (0, %q)", pos, st.ActiveID(), "a")
+		}
+	})
+
+	t.Run("open-empty-preserves-initial-selected-preference", func(t *testing.T) {
+		var st PopupSearchState
+		st.Open(nil, nil, "b", "")
+		if pos := st.SyncFilter(opts, []int{0, 1}, ""); pos != 1 || st.ActiveID() != "b" {
+			t.Fatalf("SyncFilter after async arrival with selectedID=b = (%d, %q), want (1, %q)", pos, st.ActiveID(), "b")
+		}
+	})
+
+	t.Run("remote-search-no-match-then-matching-choices-arrive", func(t *testing.T) {
+		var st PopupSearchState
+		st.Open(opts, []int{0, 1}, "", "")
+		if pos := st.SyncFilter(opts, nil, "gam"); pos != -1 || st.ActiveID() != "" {
+			t.Fatalf("unmatched search = (%d, %q), want (-1, \"\")", pos, st.ActiveID())
+		}
+		remote := OptionSlice{{ID: "g", Label: "Gamma"}}
+		if pos := st.SyncFilter(remote, []int{0}, "gam"); pos != 0 || st.ActiveID() != "g" {
+			t.Fatalf("SyncFilter after remote search arrival = (%d, %q), want (0, %q)", pos, st.ActiveID(), "g")
+		}
+	})
+
+	t.Run("disabled-active-option-still-clears-without-jumping", func(t *testing.T) {
+		live := OptionSlice{
+			{ID: "a", Label: "Alpha"},
+			{ID: "b", Label: "Beta"},
+		}
+		var st PopupSearchState
+		st.Open(live, []int{0, 1}, "b", "")
+		if st.ActiveID() != "b" {
+			t.Fatalf("initial active = %q, want b", st.ActiveID())
+		}
+		live[1].Disabled = true
+		if pos := st.SyncFilter(live, []int{0, 1}, ""); pos != -1 || st.ActiveID() != "" {
+			t.Fatalf("disabling active item jumped unexpectedly: (%d, %q)", pos, st.ActiveID())
+		}
+		if pos := st.SyncFilter(live, []int{0, 1}, ""); pos != -1 || st.ActiveID() != "" {
+			t.Fatalf("subsequent sync jumped after active disabled: (%d, %q)", pos, st.ActiveID())
+		}
+	})
+}
+
+func TestPopupSearchStepAndNavigateHighlightDisabledBounds(t *testing.T) {
+	allDis := OptionSlice{
+		{ID: "d0", Label: "D0", Disabled: true},
+		{ID: "d1", Label: "D1", Disabled: true},
+	}
+	indices := []int{0, 1}
+
+	var st PopupSearchState
+	st.Open(allDis, indices, "", "")
+	if pos := st.Step(allDis, indices, 0, NavNext, 1); pos != -1 || st.ActiveID() != "" {
+		t.Fatalf("Step on disabled hlIdx polluted state: pos=%d activeID=%q", pos, st.ActiveID())
+	}
+
+	for _, action := range []NavAction{NavNext, NavPrev, NavFirst, NavLast, NavPageDown, NavPageUp} {
+		if got := NavigateHighlight(allDis, indices, -2, action, 1); got != -1 {
+			t.Fatalf("NavigateHighlight(from=-2, %v) on all-disabled = %d, want -1", action, got)
+		}
+	}
+
+	// Verify NavPageDown/NavPageUp do not rescan a disabled page twice.
+	pageOpts := OptionSlice{
+		{ID: "0"},
+		{ID: "1", Disabled: true},
+		{ID: "2", Disabled: true},
+		{ID: "3", Disabled: true},
+		{ID: "4"},
+	}
+	pageIdx := []int{0, 1, 2, 3, 4}
+	c := &countedOptions{OptionSlice: pageOpts}
+	if got := NavigateHighlight(c, pageIdx, 0, NavPageDown, 3); got != 4 {
+		t.Fatalf("NavPageDown past disabled page = %d, want 4", got)
+	}
+	if c.reads > 4 {
+		t.Fatalf("NavPageDown rescanned disabled page: %d reads, want <= 4", c.reads)
+	}
+	c.reads = 0
+	if got := NavigateHighlight(c, pageIdx, 4, NavPageUp, 3); got != 0 {
+		t.Fatalf("NavPageUp past disabled page = %d, want 0", got)
+	}
+	if c.reads > 4 {
+		t.Fatalf("NavPageUp rescanned disabled page: %d reads, want <= 4", c.reads)
+	}
+}

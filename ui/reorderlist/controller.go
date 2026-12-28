@@ -27,6 +27,7 @@ func (ctrl *listController) hookStateCancel(st *State) {
 		st.drag.DropGlowID = ""
 		ctrl.stopSettleLoop()
 		ctrl.stopRevealLoop()
+		ctrl.clearPendingFocusRestore()
 		if ctrl.ptr.active {
 			ctrl.ptr.canceled = true
 		}
@@ -137,6 +138,7 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 	}
 	inView := rawInView || ctrl.inViewOverride
 	winHidden := ctrl.winHidden.Peek()
+	prevReduced := ctrl.curReduced
 	ctrl.curDisabled = isHostDisabledSync(ctrl.rootEl, ctrl.disProbe, ctrl.effDis)
 	ctrl.available = !ctrl.curDisabled && !winHidden && (!ctrl.seenInView || inView)
 	ctrl.curReduced = ctrl.baseReduced.Peek() || !ctrl.available
@@ -226,6 +228,7 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 		st.drag.DropGlowID = ""
 		ctrl.stopSettleLoop()
 		ctrl.stopRevealLoop()
+		ctrl.clearPendingFocusRestore()
 		if ctrl.curDisabled || ctrl.curReduced {
 			st.drag.ClearSettles()
 			ctrl.clearDragVisualAndPoses(true)
@@ -243,6 +246,9 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 		st.drag.ClearSettles()
 		st.drag.DropGlowID = ""
 		ctrl.snapAllPosesToZero()
+	} else if !prevReduced && ctrl.curReduced && st.drag.Dragging() && len(st.drag.Slots) == len(snap.items) {
+		_, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.opts.Surface))
+		ctrl.applyRowPoses(true, st.drag.FromIndex, st.drag.ToIndex, st.drag.Slots, gap)
 	}
 
 	// Empty state resets drag, focus, reveal, and idle geometry.
@@ -260,6 +266,7 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 		ctrl.stopDropGlowTimer()
 		ctrl.stopSettleLoop()
 		ctrl.stopRevealLoop()
+		ctrl.clearPendingFocusRestore()
 		ctrl.rowKeys = nil
 		ctrl.rowKeysValid = false
 		if ctrl.isEmptySig.Peek() != true {
@@ -511,6 +518,45 @@ func (ctrl *listController) buildAndPushRowStates() {
 	ctrl.syncEscapeActive()
 }
 
+type dragVisualSnap struct {
+	pressID         string
+	lifted          bool
+	canceled        bool
+	fromIdx         int
+	toIdx           int
+	disallowed      bool
+	disallowedSlot  int
+	commit          *reordercore.MoveCommit
+	commitPhase     reordercore.MovePhase
+	settleCount     int
+	dropGlowID      string
+	keyboardFocusID string
+}
+
+func (ctrl *listController) dragVisualSnap(st *State) dragVisualSnap {
+	if st == nil {
+		return dragVisualSnap{}
+	}
+	var commitPhase reordercore.MovePhase
+	if st.drag.Commit != nil {
+		commitPhase = st.drag.Commit.Phase
+	}
+	return dragVisualSnap{
+		pressID:         st.drag.PressID,
+		lifted:          st.drag.Lifted,
+		canceled:        st.drag.Canceled,
+		fromIdx:         st.drag.FromIndex,
+		toIdx:           st.drag.ToIndex,
+		disallowed:      st.drag.DisallowedTarget,
+		disallowedSlot:  st.drag.DisallowedSlot,
+		commit:          st.drag.Commit,
+		commitPhase:     commitPhase,
+		settleCount:     len(st.drag.Settles),
+		dropGlowID:      st.drag.DropGlowID,
+		keyboardFocusID: st.focus.KeyboardFocusID,
+	}
+}
+
 func (ctrl *listController) syncVisualState() {
 	if !ctrl.alive {
 		return
@@ -579,6 +625,38 @@ func (ctrl *listController) recordIdleIfReady() {
 	})
 }
 
+func focusHeldAnywhere(c *ui.Context) bool {
+	if c == nil {
+		return true
+	}
+	return ui.Untrack(c.FocusInOverlay) || ui.Untrack(c.Root().FocusWithin)
+}
+
+func (ctrl *listController) canRestoreFocus(c *ui.Context, target, retiringSource ui.Element) bool {
+	if !ctrl.alive || c == nil || !ctrl.winActive.Peek() {
+		return false
+	}
+	if !ctrl.checkAvailableSync() || !ctrl.canReorder {
+		return false
+	}
+	if target.Valid() && ui.Untrack(target.Focused) {
+		return true
+	}
+	if retiringSource.Valid() && ui.Untrack(retiringSource.FocusWithin) {
+		return true
+	}
+	return !focusHeldAnywhere(c)
+}
+
+func (ctrl *listController) clearPendingFocusRestore() {
+	if ctrl.pendingFocusIsRestore {
+		if ctrl.curState != nil {
+			ctrl.curState.focus.PendingFocusID = ""
+		}
+		ctrl.pendingFocusIsRestore = false
+	}
+}
+
 func (ctrl *listController) consumePendingFocusAndReveal() {
 	c := ctrl.ctx()
 	st := ctrl.curState
@@ -591,19 +669,19 @@ func (ctrl *listController) consumePendingFocusAndReveal() {
 		if rec := ctrl.rowAt(idx); rec != nil && rec.gripEl.Valid() {
 			movableAt := func(i int) bool { return ctrl.snap.config.movableAt(i) }
 			if focusID, ok := reordercore.ConsumePendingFocus(&st.focus, itemSlice(ctrl.snap.items), ctrl.canReorder, movableAt); ok {
-				justFocusedID = focusID
-				rec.gripEl.Focus(ui.FocusOptions{PreventScroll: true})
-				// If the grip was just enabled or freshly mounted, retry once on
-				// the post-flush pass if focus didn't land immediately.
-				if !ui.Untrack(rec.gripEl.Focused) {
-					c.Post(func() {
-						if !ctrl.alive {
-							return
-						}
-						if rec.gripEl.Valid() {
-							rec.gripEl.Focus(ui.FocusOptions{PreventScroll: true})
-						}
-					})
+				isRestore := ctrl.pendingFocusIsRestore
+				ctrl.pendingFocusIsRestore = false
+				if !isRestore || ctrl.canRestoreFocus(c, rec.gripEl, ui.Element{}) {
+					justFocusedID = focusID
+					if rec.peek().rowReorderable && !rec.gripEnabledApplied {
+						// Synchronously apply the grip's new enabled state before
+						// focusing so explicit FocusHandle calls complete within
+						// this pass.
+						rec.gripEl.Disabled(false)
+						rec.gripEl.TabStop(true)
+						rec.gripEnabledApplied = true
+					}
+					rec.gripEl.Focus(ui.FocusOptions{PreventScroll: true})
 				}
 			}
 		}
@@ -644,13 +722,26 @@ func (ctrl *listController) consumePendingFocusAndReveal() {
 	}
 }
 
+func (ctrl *listController) hasPendingSettle(rec *rowRecord) bool {
+	if rec == nil {
+		return false
+	}
+	for _, ps := range ctrl.pendingSettles {
+		if ps.rec == rec && (ps.hasResidual && ps.residual != 0 || (rec.poseY != nil && (rec.poseY.Peek() != 0 || !ui.Untrack(rec.poseY.Settled)))) {
+			return true
+		}
+	}
+	return false
+}
+
 func (ctrl *listController) revealRow(rec *rowRecord, scrollTarget *ui.ScrollState, seq uint64) {
 	if rec == nil || !rec.rowEl.Valid() || scrollTarget == nil {
 		return
 	}
 	ctrl.stopRevealLoop()
-	hasPose := rec.poseY != nil && (rec.poseY.Peek() != 0 || !ui.Untrack(rec.poseY.Settled))
-	if !hasPose || !ctrl.scrollEl.Valid() {
+	hasPose := rec.poseY != nil && (rec.poseY.Peek() != 0 || !ui.Untrack(rec.poseY.Settled) || ctrl.hasPendingSettle(rec))
+	canComputeView := ctrl.scrollEl.Valid() || ctrl.listEl.Valid()
+	if !hasPose || !canComputeView {
 		options := ui.ScrollIntoViewOptions{}
 		if !ctrl.curReduced && ctrl.canAnimateNow() {
 			options.Animation = &settleSpring
@@ -658,9 +749,9 @@ func (ctrl *listController) revealRow(rec *rowRecord, scrollTarget *ui.ScrollSta
 		rec.rowEl.ScrollIntoView(options)
 		return
 	}
-	// When a row has an active FLIP pose, ScrollIntoView inspects posed
-	// shownBox rather than destination layout bounds. Wait one layout pass so
-	// rec.rowEl.LayoutBounds() reflects the settled destination slot, then
+	// When a row has an active or deferred FLIP pose, ScrollIntoView inspects
+	// posed shownBox rather than destination layout bounds. Wait one layout pass
+	// so rec.rowEl.LayoutBounds() reflects the settled destination slot, then
 	// scroll the container directly to reveal that destination slot.
 	ctrl.pendingRevealRec = rec
 	ctrl.pendingRevealScroll = scrollTarget
@@ -676,7 +767,7 @@ func (ctrl *listController) stepRevealLoop(_ ui.Frame) bool {
 	rec := ctrl.pendingRevealRec
 	scrollTarget := ctrl.pendingRevealScroll
 	if !ctrl.alive || st == nil || ctrl.pendingRevealSeq != st.revealSeq ||
-		rec == nil || scrollTarget == nil || !rec.rowEl.Valid() || !ctrl.scrollEl.Valid() {
+		rec == nil || scrollTarget == nil || !rec.rowEl.Valid() || (!ctrl.scrollEl.Valid() && !ctrl.listEl.Valid()) {
 		ctrl.clearRevealPending()
 		return false
 	}
@@ -686,7 +777,29 @@ func (ctrl *listController) stepRevealLoop(_ ui.Frame) bool {
 	}
 	ctrl.clearRevealPending()
 	rowRect := rec.rowEl.LayoutBounds()
-	viewRect := ctrl.scrollEl.LayoutBounds()
+	var viewRect ui.Rect
+	if ctrl.scrollEl.Valid() {
+		viewRect = ctrl.scrollEl.LayoutBounds()
+	} else {
+		listLB := ctrl.listEl.LayoutBounds()
+		if shown := ctrl.listEl.Shown(); shown.W > 0 && shown.H > 0 {
+			viewRect = ui.Rect{
+				X: listLB.X + shown.X,
+				Y: listLB.Y + shown.Y,
+				W: shown.W,
+				H: shown.H,
+			}
+		} else {
+			sy := ui.Untrack(scrollTarget.Y)
+			maxY := ui.Untrack(scrollTarget.MaxY)
+			winSz := ctrl.winSize.Peek()
+			vpH := listLB.H - maxY
+			if vpH <= 0 || vpH > winSz.Height {
+				vpH = max(float32(0), min(winSz.Height, listLB.H))
+			}
+			viewRect = ui.Rect{X: listLB.X, Y: listLB.Y + sy, W: listLB.W, H: vpH}
+		}
+	}
 	if rowRect.H <= 0 || viewRect.H <= 0 {
 		return false
 	}

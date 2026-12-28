@@ -167,15 +167,16 @@ type WorkerBadgeOptions struct {
 
 func renderCountDot(tokens ui.Reader[*theme.Tokens], readColor func() s.Color) {
 	dot := ui.Box().Style(s.Size(6, 6), s.NoShrink(true)).AccessHidden(true)
-	initEff := false
+	mounted := false
 	ui.Effect(func() {
 		_ = tokens.Get()
 		_ = readColor()
-		if initEff && dot.Valid() {
+		if mounted && dot.Valid() {
 			dot.Repaint()
 		}
-		initEff = true
 	})
+	mounted = true
+
 	dot.Draw(func(p *ui.Painter, r ui.Rect) {
 		col := paintutil.Color(p.Theme(), readers.UntrackValue(readColor))
 		box := ui.Rect{X: r.X + (r.W-5)/2, Y: r.Y + (r.H-5)/2, W: 5, H: 5}

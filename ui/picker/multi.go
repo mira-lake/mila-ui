@@ -27,6 +27,9 @@ func MultiSelect[V ui.ListValue[SelectOption]](selected *ui.Signal[[]string], ch
 func mountMultiSelect(selected *ui.Signal[[]string], choices readers.List[SelectOption], o MultiSelectOptions) ui.Element {
 	ro := resolveSelectOpts(o.SelectOptions)
 	if selected != nil {
+		if ro.query != nil && (ro.clearable || !ro.popupSearch && !o.Removable) {
+			ro.selectedCount = ui.NewMemo(func() int { return len(selected.Get()) })
+		}
 		ro.virtualList = &multiListHooks
 		ro.mountUnavailable = mountUnavailableChips
 	}
@@ -196,20 +199,29 @@ func selectCombo(
 
 		nav.watchEnabled()
 
+		frame.KeepFocus()
+		handleBlur := func(panel ui.Element, keepFrame bool) {
+			if nav.keepOpenOnBlur(frame, panel, keepFrame) {
+				return
+			}
+			if dis.deferBlur(nav.panel, func() {
+				if !nav.keepOpenOnBlur(frame, panel, keepFrame) {
+					closeAndDiscard()
+				}
+			}) {
+				return
+			}
+			closeAndDiscard()
+		}
+
 		frame.Children(func() {
 			inlineSearch := ro.query != nil && !removable
 			inlineMultiSearch := multi && inlineSearch
 			openSearch := ui.NewMemo(func() bool {
 				return inlineSearch && (nav.openSig.Get() || composingSig.Get())
 			})
-			var selectedCountMemo *ui.Memo[int]
-			if inlineMultiSearch {
-				selectedCountMemo = ui.NewMemo(func() int {
-					return len(multiple.Get())
-				})
-			}
 			showOpenCount := ui.NewMemo(func() bool {
-				return inlineMultiSearch && openSearch.Get() && selectedCountMemo.Get() > 0
+				return inlineMultiSearch && openSearch.Get() && ro.selectedCount.Get() > 0
 			})
 			compactEditorMemo := ui.NewMemo(func() bool {
 				if !minimal || !hasSelection.Get() || readQueryText() != "" || openSearch.Get() {
@@ -319,18 +331,40 @@ func selectCombo(
 					})
 				}
 
+				pendingMiddlePaste := false
 				ownerBox, in := input.QueryEditor(ro.query, input.QueryOptions{
 					OnEdit: func(_ string) {
-						if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
+						pasteFocus := pendingMiddlePaste
+						pendingMiddlePaste = false
+						if !nav.alive || !writable || dis.Peek() || dis.syncNow() || nav.in == nil || !nav.in.Valid() {
 							return
 						}
-						if nav.in != nil && nav.in.Valid() && ui.Untrack(nav.in.Element.Focused) {
+						if pasteFocus && !ui.Untrack(nav.in.Element.Focused) {
+							nav.in.Focus(ui.FocusOptions{NoRing: true})
+						}
+						if ui.Untrack(nav.in.Element.Focused) {
 							nav.open(true, 1)
 						}
 					},
 				})
 				hub := overlay.NewInputHub()
 				mount.ObserveInput(ownerBox, func(ev ui.InputEvent) {
+					switch ev.Kind {
+					case ui.InputPointerDown:
+						pendingMiddlePaste = false
+						if nav.alive && writable && !dis.Peek() && in.Valid() && !ui.Untrack(in.Element.Focused) {
+							if ev.Button == 0 {
+								in.Focus(ui.FocusOptions{NoRing: true})
+							} else if ev.Button == 2 && ro.query != nil {
+								pendingMiddlePaste = true
+								c.Post(func() { pendingMiddlePaste = false })
+							}
+						}
+					case ui.InputPointerUp:
+						if ev.Button == 2 {
+							pendingMiddlePaste = false
+						}
+					}
 					hub.Dispatch(ev)
 				})
 				preedit := overlay.TrackPreeditOn(in, hub, nil)
@@ -455,7 +489,7 @@ func selectCombo(
 				if inlineMultiSearch {
 					ui.Show(showOpenCount, func() {
 						ui.Text(func() string {
-							count := selectedCountMemo.Get()
+							count := ro.selectedCount.Get()
 							if count <= 0 {
 								return ""
 							}
@@ -478,7 +512,7 @@ func selectCombo(
 								}
 								return selectRowSupportingInk(tok, tok.Selection.Surface)
 							}),
-						).IgnoreInput(true).AccessHidden(true)
+						).KeepFocus().AccessHidden(true)
 					})
 				}
 
@@ -495,23 +529,15 @@ func selectCombo(
 				})
 
 				in.Element.OnFocus(func(on bool) {
-					if !nav.alive || on {
-						return
-					}
-					if nav.openSig.Peek() {
-						// Keep popup open if focus moved to an element inside the popup
-						// (e.g., an unavailable-selected chip's remove button).
-						if nav.panel.Valid() && ui.Untrack(nav.panel.FocusWithin) {
-							return
-						}
-						closeAndDiscard()
+					if nav.alive && !on {
+						handleBlur(nav.panel, false)
 					}
 				})
 
 				nav.bindKeys(closeAndDiscard, func(id string) { confirmID(id, ui.Element{}) })
 			})
 
-			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, func() {
+			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, nav.openSig, func(wasFocused, focusVis bool) {
 				if multi {
 					updated, _ := pickercore.ClearIDs(multiple.Peek())
 					multiple.Set(updated)
@@ -520,6 +546,9 @@ func selectCombo(
 				}
 				clearQuery()
 				closeKeepQuery()
+				if wasFocused && nav.in != nil && nav.in.Valid() && !dis.Peek() {
+					nav.in.Element.Focus(ui.FocusOptions{FocusVisible: focusVis})
+				}
 			})
 
 			mountSelectDisclosure(ro, nav.openSig, writable, tokens, dis, func() {
@@ -594,16 +623,7 @@ func selectCombo(
 				})
 
 				panel.OnFocusLeave(func() {
-					if !nav.alive || !nav.openSig.Peek() {
-						return
-					}
-					if nav.in != nil && nav.in.Valid() && ui.Untrack(nav.in.Element.Focused) {
-						return
-					}
-					if frame.Valid() && ui.Untrack(frame.FocusWithin) {
-						return
-					}
-					closeAndDiscard()
+					handleBlur(panel, true)
 				})
 
 				rowHost := popupListHost{

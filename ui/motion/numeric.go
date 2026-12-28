@@ -274,7 +274,6 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 		).PassThrough(true).IgnoreInput(true).Unselectable().AccessHidden(true)
 	})
 
-	initialized := false
 	lastText := initText
 	lastVal := initVal
 	valid := initFinite
@@ -327,12 +326,17 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 			fin:        fin,
 			suppressed: instantAnim || reduced.Get() || winHidden.Get() || !winActive.Get() || !inView.Get(),
 		}
-	}, func(nextRaw, _ any) {
-		if !initialized {
-			initialized = true
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(numericWatchSnap)
+		if prevRaw == nil {
+			// The first readable pair establishes the baseline without rolling.
+			lastVal, valid = math.Float64frombits(next.valBits), next.fin
+			if lastText != next.text {
+				lastText = next.text
+				settleImmediate(lastText)
+			}
 			return
 		}
-		next := nextRaw.(numericWatchSnap)
 		fin := next.fin
 		suppressed := next.suppressed || isDisabledNow()
 		curText := next.text

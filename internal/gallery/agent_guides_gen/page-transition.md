@@ -27,6 +27,7 @@ Bounded, clipped container that animates host-driven page swaps using fade, dire
 
 ## Key Contracts & Pitfalls
 
+- A page getter backed by `ui.Async` can initially return the zero key. `Region` switches to the first resolved key when it differs.
 - `pagetransition.Slide` overlaps entering and leaving pages at full opacity (`240 ms` enter / `160 ms` exit), so every page body under `Slide` must paint its own opaque background to avoid see-through text.
 - `pagetransition.Fade` (`160 ms` enter / `90 ms` exit) and `pagetransition.Rise` (`180 ms` enter / `90 ms` exit) finish exiting the old page before mounting the new page; leaving pages stop accepting input immediately, and `Region` does not move keyboard focus itself—call `.Focus()` on a mounted `ui.Element` once the new page mounts or keep focus on external navigation.
 - Give `pagetransition.Region` a bounded parent (`Region` applies `Grow(1)`, `MinWidth(0)`, `MinHeight(0)`, and `Overflow(Clip)`); place scrolling and page chrome inside `body`.

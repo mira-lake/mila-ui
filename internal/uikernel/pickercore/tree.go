@@ -401,35 +401,36 @@ func (idx *TreeIndex) ResolveFocus(expanded func(id string) bool, active, select
 	if idx == nil || len(idx.Nodes) == 0 {
 		return "", false
 	}
-	first, chosen := "", ""
-	collapsedID := ""
-	collapsedEnd := -1
-
-	for i := range idx.Nodes {
-		if i >= collapsedEnd {
-			collapsedID = ""
+	activeIdx, hasActive := -1, false
+	if active != "" {
+		if i, ok := idx.ByID[active]; ok && !idx.Nodes[i].Blocked {
+			activeIdx, hasActive = i, true
 		}
+	}
+	first, chosen := "", ""
+	for i := 0; i < len(idx.Nodes); {
 		n := &idx.Nodes[i]
-		ancestor := collapsedID
-		isVisible := ancestor == "" && !n.Blocked
-		if isVisible {
+		if !n.Blocked {
 			if first == "" {
 				first = n.ID
 			}
 			if n.ID == selected {
 				chosen = n.ID
 			}
-		}
-		if n.ID == active && !n.Blocked {
-			if ancestor != "" {
-				return ancestor, false
+			if i == activeIdx {
+				return n.ID, true
 			}
-			return n.ID, true
 		}
-		if collapsedID == "" && n.HasChildren && (expanded == nil || !expanded(n.ID)) {
-			collapsedID = n.ID
-			collapsedEnd = n.SubtreeEnd
+		if n.HasChildren && (expanded == nil || !expanded(n.ID)) {
+			if !n.Blocked && hasActive && activeIdx > i && activeIdx < n.SubtreeEnd {
+				return n.ID, false
+			}
+			if n.SubtreeEnd > i {
+				i = n.SubtreeEnd
+				continue
+			}
 		}
+		i++
 	}
 	if chosen != "" {
 		return chosen, false
@@ -572,6 +573,9 @@ func TreeSummaryLabel(firstLabel string, totalSelected int) (accessibleLabel, ov
 		return firstLabel, ""
 	}
 	badge := "+" + strconv.Itoa(totalSelected-1)
+	if firstLabel == "" {
+		return badge, badge
+	}
 	return firstLabel + " " + badge, badge
 }
 

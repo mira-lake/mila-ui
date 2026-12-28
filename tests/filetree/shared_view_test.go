@@ -173,6 +173,7 @@ func TestFileTreeSiblingReplacementOrder(t *testing.T) {
 
 func TestFileTreeSiblingRetainsDragHover(t *testing.T) {
 	st := outlineTestTree()
+	st.Nodes[1].Loaded = false
 	second := ui.NewSignal(true)
 	tree := func() {
 		filetree.FileTree(&st, filetree.Options{Height: 240, OnAction: func(filetree.FileTreeActionRequest) {}})

@@ -85,44 +85,52 @@ func New(src Source) Tree {
 // new cursor key or "" if the cursor disappeared.
 func (t *Tree) Reindex(rootCount int, rootAt func(int) any, visit func(any), chosen Set, cursor string) string {
 	oldUnique := t.unique
-	t.Nodes, t.positions, t.unique = make(map[string]any), make(map[string]position), make(map[string]string)
+	hint := max(rootCount, len(t.Nodes))
+	t.Nodes = make(map[string]any, hint)
+	t.positions = make(map[string]position, hint)
+	t.unique = make(map[string]string, hint)
 	clear(t.order)
-	t.order = t.order[:0]
-	var walk func(int, func(int) any, int)
-	walk = func(count int, at func(int) any, parent int) {
-		for idx := range count {
-			n := at(idx)
-			if n == nil {
-				panic("filetreecore: contains a nil node")
-			}
-			if visit != nil {
-				visit(n)
-			}
-			key := t.source.Key(n)
-			if key == "" {
-				panic("filetreecore: needs a stable nonempty node ID")
-			}
-			if _, exists := t.Nodes[key]; exists {
-				panic("filetreecore: contains a duplicate source, ID and path")
-			}
-			info := t.source.Describe(n)
-			i := len(t.order)
-			t.Nodes[key] = n
-			t.positions[key] = position{index: i, parent: parent, sortName: strings.ToLower(info.Name)}
-			stable := t.source.StableKey(key)
-			if _, exists := t.unique[stable]; exists {
-				t.unique[stable] = ""
-			} else {
-				t.unique[stable] = key
-			}
-			t.order = append(t.order, key)
-			if childCount := t.source.ChildCount(n); childCount > 0 {
-				walk(childCount, func(ci int) any { return t.source.ChildAt(n, ci) }, i)
+	if cap(t.order) < hint {
+		t.order = make([]string, 0, hint)
+	} else {
+		t.order = t.order[:0]
+	}
+	var walkNode func(any, int)
+	walkNode = func(n any, parent int) {
+		if n == nil {
+			panic("filetreecore: contains a nil node")
+		}
+		if visit != nil {
+			visit(n)
+		}
+		key := t.source.Key(n)
+		if key == "" {
+			panic("filetreecore: needs a stable nonempty node ID")
+		}
+		if _, exists := t.Nodes[key]; exists {
+			panic("filetreecore: contains a duplicate source, ID and path")
+		}
+		info := t.source.Describe(n)
+		i := len(t.order)
+		t.Nodes[key] = n
+		t.positions[key] = position{index: i, parent: parent, sortName: strings.ToLower(info.Name)}
+		stable := t.source.StableKey(key)
+		if _, exists := t.unique[stable]; exists {
+			t.unique[stable] = ""
+		} else {
+			t.unique[stable] = key
+		}
+		t.order = append(t.order, key)
+		if childCount := t.source.ChildCount(n); childCount > 0 {
+			for ci := range childCount {
+				walkNode(t.source.ChildAt(n, ci), i)
 			}
 		}
 	}
 	if rootCount > 0 && rootAt != nil {
-		walk(rootCount, rootAt, -1)
+		for idx := range rootCount {
+			walkNode(rootAt(idx), -1)
+		}
 	}
 	follow := func(key string) string {
 		if t.Nodes[key] != nil {

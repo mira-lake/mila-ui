@@ -75,6 +75,9 @@ func renderInlineCreateRow(h *binding) {
 			ed.AutoFocus()
 			h.keys(ed, func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape && k.Mods == 0 {
+					if state.helpOpen {
+						return false
+					}
 					cancel()
 					return true
 				}

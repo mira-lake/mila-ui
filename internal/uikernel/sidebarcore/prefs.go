@@ -266,14 +266,12 @@ func (p Prefs) HasAnyHiddenProject() bool {
 }
 
 // IsPureAttentionFilter reports whether AttentionOnly is the sole active
-// narrowing condition (no search query, facet narrowing, hide toggles, or
-// hidden projects).
+// narrowing condition (no search query, active view filters, or hidden
+// projects).
 func (p Prefs) IsPureAttentionFilter(searchQuery string, hasHiddenProject bool) bool {
 	return p.AttentionOnly &&
 		strings.TrimSpace(searchQuery) == "" &&
-		p.ActiveFacetCount() == 0 &&
-		!p.HideHibernated &&
-		!p.HideEmptyWorktrees &&
+		p.ActiveViewFilterCount() == 0 &&
 		!hasHiddenProject
 }
 

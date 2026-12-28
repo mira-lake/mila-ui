@@ -16,7 +16,7 @@ import (
 type prosePassage struct {
 	before, selected, after string
 	cmp                     *textdiff.Comparison
-	dim                     bool
+	dim, reading            bool
 }
 
 type rangeCache struct {
@@ -29,6 +29,8 @@ type rangeCache struct {
 	rtl        bool
 	w          float32
 	startX     float32
+	startY     float32
+	caretH     float32
 	hasStartX  bool
 	hasMarkers bool
 	draws      []diffspans.MarkerDraw
@@ -40,6 +42,7 @@ type rangeLayout struct {
 	c                  *ui.Context
 	v                  *documentView
 	layer, run, anchor ui.Element
+	selection          ui.Element
 	markers            []ui.Element
 	part               *ui.Memo[*prosePassage]
 	diff               *ui.Memo[*inlineDiff]
@@ -63,7 +66,7 @@ func (p *rangeLayout) syncCache(w float32) {
 	if d != nil {
 		rtl = d.rtl
 	}
-	needAnchor := !p.v.Embedded && a != nil && a.selected != ""
+	needAnchor := !p.v.Embedded && a != nil && (a.selected != "" || a.reading)
 	needMarkers := d != nil && len(d.markers) > 0
 	if !needAnchor && !needMarkers {
 		p.cache = rangeCache{}
@@ -94,7 +97,7 @@ func (p *rangeLayout) syncCache(w float32) {
 	}
 	lay := textmeasure.ShapeRichText(p.c, spans, base, max(w, 0.01), rtl)
 	if needAnchor && lay != nil && len(lay.Lines) > 0 {
-		next.startX, _, _ = lay.Caret(utf8.RuneCountInString(a.before))
+		next.startX, next.startY, next.caretH = lay.Caret(utf8.RuneCountInString(a.before))
 		next.hasStartX = true
 	}
 	if needMarkers {
@@ -118,20 +121,32 @@ func (p *rangeLayout) Place(w, h float32) {
 	}
 	x, y := r.X-b.X, r.Y-b.Y
 	anchorW, anchorH := max(1, r.W), max(1, r.H)
-	if r.H <= 0 {
+	if p.cache.hasStartX && (p.cache.part.selected == "" || r.H > 0) {
+		// The one-DIP caret ends at the start of the selection in RTL.
+		caret := p.cache.startX
+		if p.cache.rtl {
+			caret--
+		}
+		caret = max(0, min(caret, w-1))
+		switch {
+		case p.cache.part.selected == "":
+			x, y = caret, p.cache.startY
+			anchorW, anchorH = 1, max(1, p.cache.caretH)
+		case p.cache.rtl:
+			x = min(x, caret)
+			anchorW = caret + 1 - x
+		default:
+			anchorW = max(1, x+r.W-caret)
+			x = caret
+		}
+	} else if r.H <= 0 {
 		x, y = 0, 0
 		anchorW, anchorH = max(1, w), max(1, h)
-	} else if p.cache.hasStartX {
-		if p.cache.rtl {
-			clamped := max(float32(1), min(p.cache.startX, w))
-			anchorX := min(x, clamped-1)
-			x = anchorX
-			anchorW = max(float32(1), clamped-anchorX)
-		} else {
-			clamped := max(float32(0), min(p.cache.startX, max(float32(0), w-1)))
-			anchorW = max(float32(1), (x+r.W)-clamped)
-			x = clamped
-		}
+	}
+	if p.selection.Valid() {
+		// Visibility and cancellation still follow only the selected run.
+		p.selection.Place(x, y, anchorW, anchorH)
+		anchorH += p.followingHeight(y, anchorH, h)
 	}
 	p.anchor.Place(x, y, anchorW, anchorH)
 	if p.cache.hasMarkers {
@@ -147,6 +162,23 @@ func (p *rangeLayout) Place(w, h float32) {
 			}
 		}
 	}
+}
+
+// Reserve the next few lines only when the bar still fits on one side.
+func (p *rangeLayout) followingHeight(y, height, bodyHeight float32) float32 {
+	extra := min(bodyHeight-y-height, 5*p.cache.fontSize*p.cache.lineHeight)
+	if extra <= 0 {
+		return 0
+	}
+	// Shown schedules placement again as the passage scrolls.
+	shown := p.layer.Shown()
+	extra = min(extra, max(0, shown.Y+shown.H-y-height))
+	top := p.layer.Bounds().Y + y
+	if top >= promptRoom {
+		return extra
+	}
+	below := p.c.Size().Peek().Height - top - height
+	return min(extra, max(0, below-promptRoom))
 }
 
 type inlineDiff struct {
@@ -167,6 +199,7 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 		p.layer = ui.Element{}
 		p.run = ui.Element{}
 		p.anchor = ui.Element{}
+		p.selection = ui.Element{}
 	})
 	v.scope = ui.Column().Style(full).Selectable()
 	v.scope.Children(func() {
@@ -176,11 +209,17 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 				return &prosePassage{before: v.text()}
 			}
 			a := prosePassage{before: s.before, selected: s.selected, after: s.after}
-			if s.phase != Prompt && s.proposal != nil {
-				a.dim = s.phase == Generating
-				if s.proposal.Original() != s.proposal.Replacement() {
-					a.cmp = s.proposal
-				}
+			if s.phase == Prompt || s.proposal == nil {
+				return &a
+			}
+			a.dim = s.phase == Generating
+			// A deletion has no text to read while a retry is pending.
+			// Keep the previous deletion visible until Stop restores its view.
+			if s.readRevision && (!a.dim || s.proposal.Replacement() != "") {
+				a.reading = true
+				a.selected = s.proposal.Replacement()
+			} else if s.proposal.Original() != s.proposal.Replacement() {
+				a.cmp = s.proposal
 			}
 			return &a
 		}, func(a, b *prosePassage) bool { return *a == *b })
@@ -224,6 +263,9 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 		p.layer = ui.Box().Style(st.Position(st.Absolute), st.Insets(0)).PassThrough(true).Placer(p)
 		p.layer.Children(func() {
 			p.anchor = ui.Box().AccessHidden(true).PassThrough(true)
+			if !v.Embedded {
+				p.selection = ui.Box().AccessHidden(true).PassThrough(true)
+			}
 			ui.DynamicOn(func() *textdiff.Comparison { return part.Get().cmp }, func(cmp *textdiff.Comparison) {
 				p.markers = nil
 				if cmp == nil {
@@ -239,7 +281,9 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 		ui.Effect(func() {
 			tokens.Get()
 			p.diff.Get()
-			part.Get()
+			if a := part.Get(); !v.Embedded && (a.selected != "" || a.reading) {
+				c.Size().Get()
+			}
 			if p.layer.Valid() {
 				p.layer.Relayout()
 			}

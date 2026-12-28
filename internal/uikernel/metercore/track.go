@@ -271,7 +271,7 @@ func ProjectTrackLayout(dst []TrackSegmentLayout, items []TrackItem, denominator
 // box, whether the following neighbor must supply a leading gutter, and whether
 // the box has positive width.
 func ResolveSegmentBox(rail, span Rect, amount, rest float64, gapDIP, scale float32, needsLeadingGap bool) (box Rect, nextLeadingGap bool, visible bool) {
-	if !FinitePositive(amount) || !FinitePositive32(span.W) || !IsFinite32(span.X) || !IsFinite32(rail.Y) || !IsFinite32(rail.H) {
+	if !FinitePositive(amount) || !FinitePositive32(span.W) || !IsFinite32(span.X) || !IsFinite32(rail.Y) || !FinitePositive32(rail.H) {
 		return Rect{}, needsLeadingGap, false
 	}
 	if !FinitePositive32(scale) {
@@ -280,14 +280,19 @@ func ResolveSegmentBox(rail, span Rect, amount, rest float64, gapDIP, scale floa
 	if !IsFinite32(gapDIP) || gapDIP < 0 {
 		gapDIP = 0
 	}
-	x0 := float32(math.Round(float64(span.X * scale)))
-	x1 := float32(math.Round(float64((span.X + span.W) * scale)))
+	s64 := float64(scale)
+	endX := float64(span.X + span.W)
+	if !IsFinite(endX) {
+		endX = float64(span.X) + float64(span.W)
+	}
+	x0 := math.Round(float64(span.X) * s64)
+	x1 := math.Round(endX * s64)
 	width := x1 - x0
-	if width <= 0 {
+	if !IsFinite(width) || width <= 0 {
 		return Rect{}, needsLeadingGap, false
 	}
-	gap := max(float32(1), float32(math.Round(float64(gapDIP*scale))))
-	var left, right float32
+	gap := max(1.0, math.Round(float64(gapDIP)*s64))
+	var left, right float64
 	// A narrow span keeps its visible pixel. Its following neighbor supplies
 	// the gutter instead of erasing it and widening the hole.
 	if needsLeadingGap && width > gap {
@@ -297,15 +302,22 @@ func ResolveSegmentBox(rail, span Rect, amount, rest float64, gapDIP, scale floa
 		right = gap
 	}
 	nextLeadingGap = FinitePositive(rest) && right == 0
-	y0 := float32(math.Round(float64(rail.Y * scale)))
-	y1 := float32(math.Round(float64((rail.Y + rail.H) * scale)))
-	box = Rect{
-		X: (x0 + left) / scale,
-		Y: y0 / scale,
-		W: (width - left - right) / scale,
-		H: (y1 - y0) / scale,
+	endY := float64(rail.Y + rail.H)
+	if !IsFinite(endY) {
+		endY = float64(rail.Y) + float64(rail.H)
 	}
-	return box, nextLeadingGap, box.W > 0
+	y0 := math.Round(float64(rail.Y) * s64)
+	y1 := math.Round(endY * s64)
+	box = Rect{
+		X: float32((x0 + left) / s64),
+		Y: float32(y0 / s64),
+		W: float32((width - left - right) / s64),
+		H: float32((y1 - y0) / s64),
+	}
+	if !IsFinite32(box.X) || !IsFinite32(box.Y) || !FinitePositive32(box.W) || !FinitePositive32(box.H) {
+		return Rect{}, needsLeadingGap, false
+	}
+	return box, nextLeadingGap, true
 }
 
 // UsageSegmentInput is the UI-independent input for one UsageMeter segment.

@@ -2,6 +2,8 @@ package overlay
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -307,14 +309,37 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 	c := ui.Current()
 	var b struct {
 		anchorBinding
+		disProbe                     ui.Element
 		next                         ui.Element
 		blocked, permitted, disposed bool
 	}
-	ui.OnCleanup(func() { b.disposed = true; b.clear() })
+	clearDisProbe := func() {
+		if b.disProbe.Valid() {
+			b.disProbe.Remove()
+		}
+		b.disProbe = ui.Element{}
+	}
+	ui.OnCleanup(func() {
+		b.disposed = true
+		clearDisProbe()
+		b.clear()
+	})
+
+	verifiedEnabled := func() bool {
+		if b.probe == nil {
+			return true
+		}
+		if b.disProbe.Valid() {
+			if _, _, ok := b.el.WindowToLocal(0, 0); ok {
+				return !mount.DisabledSync(b.el, b.disProbe)
+			}
+		}
+		return b.probe.painted && !b.probe.disabled
+	}
 
 	publish := func() {
 		var box ui.Rect
-		if b.permitted && b.el.Valid() && (b.probe == nil || b.probe.painted && !b.probe.disabled) {
+		if b.permitted && b.el.Valid() && verifiedEnabled() {
 			r := b.el.LayoutBounds()
 			if r.W > 0 && r.H > 0 {
 				if bounds := b.el.Bounds(); bounds.W > 0 && bounds.H > 0 {
@@ -344,7 +369,17 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 			return
 		}
 		if b.el != b.next {
+			clearDisProbe()
 			b.bind(c, b.next, nil)
+			// An already-laid-out anchor bound to a fresh paint probe has not
+			// painted that probe yet. Mount a zero-size disabled sentinel so
+			// enabled anchors publish Ready immediately while disabled or
+			// singular-transform anchors still fail closed.
+			if b.probe != nil && !b.probe.painted {
+				if r := b.el.LayoutBounds(); r.W > 0 && r.H > 0 {
+					b.disProbe = paintutil.DisabledProbe(b.el)
+				}
+			}
 		}
 		b.permitted = !b.blocked && (b.probe != nil || !readers.IsNil(disabled))
 		publish()

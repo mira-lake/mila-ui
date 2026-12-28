@@ -3,6 +3,7 @@ package floatingpanelcore
 import (
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -237,6 +238,8 @@ func FuzzSessionSourceTokenAndFocusMachine(f *testing.F) {
 			case 0: // BeginOpen
 				recordStaleToken()
 				st.BeginOpen()
+				mDraft = ""
+				mError = ""
 				mAnchorLost = false
 				mOpen = true
 				mReturnFocus = false
@@ -563,7 +566,7 @@ func FuzzTextSpecAndChromeNormalization(f *testing.F) {
 			Multiline: multiline, MinLines: minL, MaxLines: maxL,
 		})
 		wantLabel := label
-		if wantLabel == "" {
+		if strings.TrimSpace(wantLabel) == "" {
 			wantLabel = title
 		}
 		if spec.Label != wantLabel {
@@ -580,11 +583,19 @@ func FuzzTextSpecAndChromeNormalization(f *testing.F) {
 		if spec.MinLines != wantMin || spec.MaxLines != wantMax {
 			t.Fatalf("line bounds = (%d, %d), want (%d, %d)", spec.MinLines, spec.MaxLines, wantMin, wantMax)
 		}
-		if (submitLbl == "") != (spec.SubmitLocaleKey != "") {
-			t.Fatalf("SubmitLocaleKey mismatch: submit=%q key=%q", submitLbl, spec.SubmitLocaleKey)
+		wantSubmit := submitLbl
+		if strings.TrimSpace(wantSubmit) == "" {
+			wantSubmit = ""
 		}
-		if (cancelLbl == "") != (spec.CancelLocaleKey != "") {
-			t.Fatalf("CancelLocaleKey mismatch: cancel=%q key=%q", cancelLbl, spec.CancelLocaleKey)
+		wantCancel := cancelLbl
+		if strings.TrimSpace(wantCancel) == "" {
+			wantCancel = ""
+		}
+		if spec.SubmitLabel != wantSubmit || (wantSubmit == "") != (spec.SubmitLocaleKey != "") {
+			t.Fatalf("Submit mismatch: in=%q got=(%q, %q)", submitLbl, spec.SubmitLabel, spec.SubmitLocaleKey)
+		}
+		if spec.CancelLabel != wantCancel || (wantCancel == "") != (spec.CancelLocaleKey != "") {
+			t.Fatalf("Cancel mismatch: in=%q got=(%q, %q)", cancelLbl, spec.CancelLabel, spec.CancelLocaleKey)
 		}
 
 		chrome := ResolveChromeLayout(ChromeInput{

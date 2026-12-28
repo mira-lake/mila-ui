@@ -5,39 +5,42 @@ package gallery
 func compiledGalleryExamplePart03(code string) (string, string, bool) {
 	switch code {
 	case "Button-08":
-		return `// Text
-{
-	// Keep each deadline in a host signal initialized with ui.NewSignal(time.Time{}).
-	c := ui.Current()
-	due, done := model.TextDue, model.TextDone
-	const label, completed = "Submit", "Submitted"
-	options := button.Options{
-		Style: button.Style{
-			Variant: button.Primary,
-			Busy:    func() bool { return !due.Get().IsZero() && !done.Get() },
-		},
-		EndIcon: func() *ui.SVG {
-			if done.Get() {
-				return icons.Check()
-			}
-			return nil
-		},
-	}
+		return `c := ui.Current()
+tokens := theme.TokensOf()
+const submit, waiting, completed = "Submit", "Submitting", "Submitted"
+
+// Each button has its own deadline and completion flag.
+render := func(due *ui.Signal[time.Time], done *ui.Signal[bool], options button.Options) {
+	busy := func() bool { return !due.Get().IsZero() && !done.Get() }
+	options.Style.Variant = button.Primary
+	options.Style.Busy = busy
 	b := button.LoadingButton(func() string {
 		if done.Get() {
 			return completed
 		}
-		return label
+		if busy() {
+			return waiting
+		}
+		return submit
 	}, options).Style(style.AlignSelf(style.Center))
-	b.Style(style.Dynamic(func() style.Attr {
-		t := c.Theme()
-		w := c.ShapeText(completed, style.Of(style.Font(t.Font), style.FontSize(t.FontSize), style.FontWeight(style.Medium)), 0).Width
-		return style.MinWidth(w + options.Style.Size.IconSize() + theme.SpaceInline + 2*t.Space(3) + 2)
-	}))
+	if !options.Style.IconOnly {
+		// Reserve room for the longest label and the check mark.
+		b.Style(style.Dynamic(func() style.Attr {
+			t := c.Theme()
+			font := style.Of(style.Font(t.Font), style.FontSize(tokens.Get().Typography.Body), style.FontWeight(style.Medium), style.SingleLine(true))
+			width := func(text string) float32 { return c.ShapeText(text, font, 0).Width }
+			slot := options.Style.Size.IconSize() + t.Space(1.5)
+			base := max(width(submit), width(waiting))
+			if options.Icon != nil {
+				base += slot
+			}
+			return style.MinWidth(max(base, width(completed)+slot) + 2*(t.Space(3)+theme.BorderWidthBase))
+		}))
+	}
 	// The example simulates a 1.2 s job. In production use the actual result.
 	b.OnClick(func() {
-		done.Set(false)
 		due.Set(c.Now().Add(1200 * time.Millisecond))
+		done.Set(false)
 	})
 	visible, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
 	ui.Watch(func() time.Time {
@@ -62,115 +65,24 @@ func compiledGalleryExamplePart03(code string) (string, string, bool) {
 	})
 }
 
-// Leading icon
-{
-	// Keep each deadline in a host signal initialized with ui.NewSignal(time.Time{}).
-	c := ui.Current()
-	due, done := model.ReplaceDue, model.ReplaceDone
-	const label, completed = "Submit", "Submitted"
-	options := button.Options{
-		Style: button.Style{
-			Variant: button.Primary,
-			Busy:    func() bool { return !due.Get().IsZero() && !done.Get() },
-		},
-		Icon: func() *ui.SVG {
-			if done.Get() {
-				return icons.Check()
-			}
-			return icons.Download()
-		},
-	}
-	b := button.LoadingButton(func() string {
+glyph := func(done *ui.Signal[bool], idle *ui.SVG) func() *ui.SVG {
+	return func() *ui.SVG {
 		if done.Get() {
-			return completed
+			return icons.Check()
 		}
-		return label
-	}, options).Style(style.AlignSelf(style.Center))
-	b.Style(style.Dynamic(func() style.Attr {
-		t := c.Theme()
-		w := c.ShapeText(completed, style.Of(style.Font(t.Font), style.FontSize(t.FontSize), style.FontWeight(style.Medium)), 0).Width
-		return style.MinWidth(w + options.Style.Size.IconSize() + theme.SpaceInline + 2*t.Space(3) + 2)
-	}))
-	// The example simulates a 1.2 s job. In production use the actual result.
-	b.OnClick(func() {
-		done.Set(false)
-		due.Set(c.Now().Add(1200 * time.Millisecond))
-	})
-	visible, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
-	ui.Watch(func() time.Time {
-		if hidden.Get() || !visible.Get() {
-			return time.Time{}
-		}
-		return due.Get()
-	}, func(at, _ time.Time) {
-		if at.IsZero() {
-			return
-		}
-		remaining := at.Sub(c.Now())
-		if remaining <= 0 {
-			done.Set(true)
-			return
-		}
-		ui.OnCleanup(c.After(remaining, func() {
-			if due.Peek() == at && visible.Peek() && !hidden.Peek() {
-				done.Set(true)
-			}
-		}))
-	})
+		return idle
+	}
 }
-
-// Icon only
-{
-	// Keep each deadline in a host signal initialized with ui.NewSignal(time.Time{}).
-	c := ui.Current()
-	due, done := model.IconDue, model.IconDone
-	const label, completed = "Submit", "Submitted"
-	options := button.Options{
-		Style: button.Style{
-			Variant:  button.Primary,
-			IconOnly: true,
-			Busy:     func() bool { return !due.Get().IsZero() && !done.Get() },
-		},
-		Icon: func() *ui.SVG {
-			if done.Get() {
-				return icons.Check()
-			}
-			return icons.RefreshCw()
-		},
-	}
-	b := button.LoadingButton(func() string {
-		if done.Get() {
-			return completed
-		}
-		return label
-	}, options).Style(style.AlignSelf(style.Center))
-	// The example simulates a 1.2 s job. In production use the actual result.
-	b.OnClick(func() {
-		done.Set(false)
-		due.Set(c.Now().Add(1200 * time.Millisecond))
-	})
-	visible, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
-	ui.Watch(func() time.Time {
-		if hidden.Get() || !visible.Get() {
-			return time.Time{}
-		}
-		return due.Get()
-	}, func(at, _ time.Time) {
-		if at.IsZero() {
-			return
-		}
-		remaining := at.Sub(c.Now())
-		if remaining <= 0 {
-			done.Set(true)
-			return
-		}
-		ui.OnCleanup(c.After(remaining, func() {
-			if due.Peek() == at && visible.Peek() && !hidden.Peek() {
-				done.Set(true)
-			}
-		}))
-	})
-}`, "examples/button/async.go", true
+render(model.TextDue, model.TextDone, button.Options{
+	EndIcon: glyph(model.TextDone, nil),
+})
+render(model.ReplaceDue, model.ReplaceDone, button.Options{
+	Icon: glyph(model.ReplaceDone, icons.Download()),
+})
+render(model.IconDue, model.IconDone, button.Options{
+	Style: button.Style{IconOnly: true},
+	Icon:  glyph(model.IconDone, icons.RefreshCw()),
+})`, "examples/button/async.go", true
 	case "Button-09":
 		return `// Spin on click; initialize angle with ui.NewSignal(float32(0)) on the owning model.
 button.Button("Rotate icon", button.Options{
@@ -893,6 +805,51 @@ codeeditor.CodeEditor(&doc.Editor, codeeditor.Options{
 })
 // Confirmation requires a new authoritative version; newer typing and undo remain.
 // Unknown results keep PendingSave for explicit host reconciliation.`, "examples/codeeditor/workflows.go", true
+	case "CodeEditor-13":
+		return `// Outside View: construct the large buffer once on the owning model with LanguageNamed("typescript").
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
+	codeeditor.CodeEditor(view, codeeditor.Options{
+		Title:     prop.Str("report.tsx"),
+		Style:     codeblock.CodeStyleMila,
+		ColorMode: codeblock.CodeColorAuto,
+		Controls:  true,
+		Copy:      true,
+		Height:    320,
+	})
+	button.Button("Jump to line 10,000", button.Options{}).OnClick(func() {
+		view.GoTo(editor.Pos{Line: 9999})
+		view.Refresh()
+	})
+})`, "examples/codeeditor/workflows.go", true
+	case "CodeInput-01":
+		return `// Retain digitCode and upperCode via codeinput.NewState(6) on the owning model.
+// Six-digit verification code
+codeinput.Input(digitCode, codeinput.Options{
+	Label: prop.Str("Numeric verification code"),
+}).Key("verification-code-digits")
+// digitCode.Complete() checks slots; digitCode.Value() reads current text.
+// Completion does not perform verification or submit automatically.
+
+// Uppercase letters and numbers
+codeinput.Input(upperCode, codeinput.Options{
+	Label:     prop.Str("Alphanumeric verification code"),
+	Uppercase: true,
+}).Key("verification-code-uppercase")
+// upperCode.Complete() checks slots; upperCode.Value() reads current text.
+// Completion does not perform verification or submit automatically.`, "examples/input/groups.go", true
+	case "ColorPicker-01":
+		return `// Initialize model.Accent with ui.NewSignal(style.Hex("#2563eb")) and
+// model.Swatches with ui.NewSignalFunc([]style.Color{}, nil) on the owning model;
+// call model.Picker.Dismiss() to close the picker popover.
+colorpicker.ColorPicker(&model.Picker, model.Accent, colorpicker.Options{
+	Label:            prop.Str("Accent"),
+	Background:       func() style.Color { return style.Hex("#ffffff") },
+	ShowContrast:     true,
+	Swatches:         model.Swatches.Get,
+	MaxSwatches:      7,
+	OnChange:         applyAccent,
+	OnSwatchesChange: model.Swatches.Set,
+})`, "examples/colorpicker/colorpicker.go", true
 	}
 	return "", "", false
 }

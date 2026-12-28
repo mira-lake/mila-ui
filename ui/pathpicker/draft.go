@@ -59,8 +59,6 @@ func (s *State) ensureDialogDraft(parts pathcore.InputParts, style pathcore.Styl
 		d.style = style
 		d.showHidden = s.showHidden
 
-		d.relativeBaseDir = ""
-
 		startDir := parts.Dir
 		if startDir == "" {
 			startDir = s.currentDir
@@ -71,9 +69,12 @@ func (s *State) ensureDialogDraft(parts pathcore.InputParts, style pathcore.Styl
 		}
 
 		d.currentDir = startDir
+		d.relativeBaseDir = relativeBaseFor(draftInput, style)
 		d.inputText = draftInput
 		d.lastInputText = draftInput
 		d.activeRowPath = ""
+		d.activeRowKey = ""
+		d.activeListing = nil
 		d.activeRowManual = false
 
 		// Reuse ready directory snapshot immediately when it matches the dialog's

@@ -12,6 +12,17 @@ func (v *view) pathMissing() bool {
 	return v.sess.buildText != "" && v.sess.target.NotFound
 }
 
+func (v *view) willCreate() bool {
+	return v.sess.buildText != "" && v.sess.target.WillCreate
+}
+
+func relativeBaseFor(path string, style pathcore.Style) string {
+	if strings.TrimSpace(path) != "" && !pathcore.IsAbsolute(path, style) {
+		return "."
+	}
+	return ""
+}
+
 type resolvedTarget = pathcore.ResolvedTarget
 
 var emptyListing = listing{firstSelectable: -1}
@@ -32,7 +43,7 @@ func (sess *pickerSession) resolveEditorEdit(ed *ui.TextInputElement, h *binding
 		return
 	}
 	start, end := ed.TextSelection()
-	if allowDrill && state.canActivate() && start == end &&
+	if allowDrill && state.canActivate() && sess.listing == state.listing && start == end &&
 		end == utf8.RuneCountInString(state.inputText) &&
 		(sess.parts.Query != "" || state.activeRowManual) {
 		if _, ok := pathcore.DetectInsertedDrillChar(sess.buildText, state.inputText, len(state.inputText), sess.style, true); ok {
@@ -108,8 +119,10 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 		rows, hiddenCount = state.filterEntries(parts.Query, o, favs, style)
 		if state.pendingReturnPath != "" && pathcore.EqualPath(state.pendingReturnDir, parts.Dir, style) {
 			if parts.Query == "" {
-				if idx := state.findCachedItemByPath(rows, state.pendingReturnPath, style); idx >= 0 && rows.items[idx].Selectable {
+				if idx := state.findSelectableItemByPath(rows, state.pendingReturnPath, style); idx >= 0 {
 					state.activeRowPath = rows.itemAt(idx).Entry.Path
+					state.activeRowKey = rows.rowKeys[idx]
+					state.activeListing = rows
 					state.activeRowManual = true
 					state.scrollToActive = true
 				}
@@ -124,22 +137,37 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 	//    so Tab drills into it and Enter confirms it immediately.
 	// 3. Clearing a filter keeps its visual highlight for keyboard
 	//    continuation, but only a manual choice can override the directory.
+	resolveActive := func() int {
+		if state.activeRowKey != "" && rows == state.activeListing {
+			if _, idx, ok := rows.itemByKey(state.activeRowKey); ok && rows.items[idx].Selectable {
+				return idx
+			}
+		}
+		return state.findSelectableItemByPath(rows, state.activeRowPath, style)
+	}
 	activeIdx := -1
 	if state.dir.Status == pathcore.LoadLoading && state.dir.RetainedListing && state.activeRowManual {
 		// Revalidate the previous selection when the refreshed listing is ready.
-	} else if idx := state.findCachedItemByPath(rows, state.activeRowPath, style); (state.activeRowManual || parts.Query == "") && idx >= 0 && rows.items[idx].Selectable {
+	} else if idx := resolveActive(); (state.activeRowManual || parts.Query == "") && idx >= 0 {
 		activeIdx = idx
+		state.activeRowPath = rows.itemAt(idx).Entry.Path
+		state.activeRowKey = rows.rowKeys[idx]
+		state.activeListing = rows
 	} else {
 		state.activeRowPath = ""
+		state.activeRowKey = ""
+		state.activeListing = nil
 		state.activeRowManual = false
 		if parts.Query != "" {
-			first := state.findCachedItemByPath(rows, parts.FullTarget, style)
-			if first < 0 || !rows.items[first].Selectable {
+			first := state.findSelectableItemByPath(rows, parts.FullTarget, style)
+			if first < 0 {
 				first = rows.firstSelectable
 			}
 			if first >= 0 {
 				activeIdx = first
 				state.activeRowPath = rows.itemAt(first).Entry.Path
+				state.activeRowKey = rows.rowKeys[first]
+				state.activeListing = rows
 			}
 		}
 	}
@@ -203,8 +231,8 @@ func confirmItem(h *binding, style pathcore.Style, targetPath string, isDir bool
 		return
 	}
 	state := h.state
-	state.relativeBaseDir = ""
 	if isInlineInput {
+		state.relativeBaseDir = relativeBaseFor(norm, style)
 		state.inputText = norm
 		state.lastInputText = norm
 		state.popupOpen = false
@@ -212,6 +240,7 @@ func confirmItem(h *binding, style pathcore.Style, targetPath string, isDir bool
 		state.dismissedText = norm
 	} else if state.currentDir != "" {
 		next := pathcore.WithTrailingSep(state.currentDir, style)
+		state.relativeBaseDir = relativeBaseFor(next, style)
 		state.inputText = next
 		state.lastInputText = next
 		state.setCaretToEnd(next)

@@ -329,23 +329,24 @@ type listController struct {
 	slotsInitialized bool
 
 	// Pointer drag, landing well, and cancelable timers / loops.
-	ptr                 pointerInputState
-	landingWell         reordercore.LandingWell
-	autoScrollCancel    func()
-	dropGlowCancel      func()
-	settleLoop          *ui.FrameLoop
-	pendingSettles      []pendingSettle
-	settleNeedOrdHold   bool
-	settleStarted       bool
-	revealLoop          *ui.FrameLoop
-	pendingRevealRec    *rowRecord
-	pendingRevealScroll *ui.ScrollState
-	pendingRevealSeq    uint64
-	revealWaited        bool
-	pendingCommit       *reordercore.MoveCommit
-	pendingCommitIdx    int
-	deliverRetryQueued  bool
-	refreshing          bool
+	ptr                   pointerInputState
+	landingWell           reordercore.LandingWell
+	autoScrollCancel      func()
+	dropGlowCancel        func()
+	settleLoop            *ui.FrameLoop
+	pendingSettles        []pendingSettle
+	settleNeedOrdHold     bool
+	settleStarted         bool
+	revealLoop            *ui.FrameLoop
+	pendingRevealRec      *rowRecord
+	pendingRevealScroll   *ui.ScrollState
+	pendingRevealSeq      uint64
+	revealWaited          bool
+	pendingFocusIsRestore bool
+	pendingCommit         *reordercore.MoveCommit
+	pendingCommitIdx      int
+	deliverRetryQueued    bool
+	refreshing            bool
 }
 
 func (ctrl *listController) ctx() *ui.Context {
@@ -584,7 +585,8 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		// Watch Escape keydown before shortcut dispatch while a pointer drag is
 		// active: if a text editor now holds focus, cancel the drag and drop the
 		// window Escape shortcut BEFORE shortcut resolution so the editor/host
-		// receives Escape untouched.
+		// receives Escape untouched. Also monitor post-frame layout shifts so
+		// container translations or row height changes reproject the active drag.
 		ui.Show(ctrl.dragWatchActiveSig, func() {
 			readers.WatchBool(func() bool {
 				return c.KeyDown(ui.KeyEscape)
@@ -593,6 +595,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 					ctrl.cancelPointerGesture(false)
 				}
 			})
+			ui.AfterFrame(func() { ctrl.checkActiveDragGeometry() })
 		})
 
 		// Active-drag Escape shortcut: mounted ONLY while a pointer gesture is
@@ -750,8 +753,6 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 	)
 	readers.WatchUint64(func() uint64 {
 		_ = st.rev.Get()
-		pendingSnap = ctrl.buildSource(st)
-		hasPending = true
 		_ = prop.ReadText(o.SelectedID)
 		_ = baseReduced.Get()
 		_ = ctrl.effDis.Get()
@@ -760,6 +761,8 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		_ = ctrl.winHidden.Get()
 		_ = ctrl.winActive.Get()
 		_ = ctrl.winSize.Get()
+		pendingSnap = ctrl.buildSource(st)
+		hasPending = true
 		syncGen++
 		return syncGen
 	}, func(_, _ uint64) {

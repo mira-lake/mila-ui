@@ -16,7 +16,7 @@ Controlled flat AND facet-filter toolbar (`Editor`) with finite-choice add/repla
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/filter` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` overrides in `filter.Labels`).
-- Primary calls: `filter.Editor(st, conditions, fields, o)` (`func Editor[C ui.ListValue[Condition], F ui.ListValue[Field]](st *State, conditions C, fields F, o Options) ui.Element`) and `filter.Validate(fields, conditions)`. `conditions` and `fields` accept slices, getter functions, signals, or memos (`ui.ListValue`); `Options.Stacked` and `Options.MenuStyle` are mount-time static options (wrap in `ui.DynamicOn` to switch dynamically), while each `filter.Labels` field is a `prop.Text` (`prop.Str` or `func() string`).
+- Primary calls: `filter.Editor(st, conditions, fields, o)` (`func Editor[C ui.ListValue[Condition], F ui.ListValue[Field]](st *State, conditions C, fields F, o Options) ui.Element`) and `filter.Validate(fields, conditions)`. `conditions` and `fields` accept slices, getter functions, signals, memos, or asynchronous lists (`ui.ListValue`); `Options.Stacked` and `Options.MenuStyle` are mount-time static options (wrap in `ui.DynamicOn` to switch dynamically), while each `filter.Labels` field is a `prop.Text` (`prop.Str` or `func() string`).
 - Configuration & predicate types: `filter.State` (`Dismiss()`, `Open()`), `filter.Options`, `filter.Condition`, `filter.Field`, `filter.Option`, `filter.Operator`, `filter.Labels`, `filter.Problem`, `filter.Kind` (`filter.Text`, `filter.Choice`, `filter.Multiple`, `filter.Date`), and `filter.MenuStyle` (`filter.ClickMenu`, `filter.CascadingMenu`).
 - Forms: `Filter-01..03` (condition filter toolbar, stacked sidebar condition filter, cascading condition filter).
 
@@ -29,7 +29,8 @@ Controlled flat AND facet-filter toolbar (`Editor`) with finite-choice add/repla
 ## Key Contracts & Pitfalls
 
 - `Options.OnChange` must be adopted synchronously into `conditions` by the host; opening, menu navigation, dismissal (`Escape` / outside click), and external updates never emit `OnChange`.
-- Call `State.Dismiss()` whenever switching datasets or explicitly resetting `conditions` (even to equal values); external value changes also dismiss any open menu, and `State.Open()` reports whether a menu is currently open.
+- Call `State.Dismiss()` whenever switching datasets or explicitly resetting `conditions` (even to equal values); external value changes also dismiss any open menu, and reactive reads of `State.Open()` follow the retained state across remounts.
+- Hover moves the click menu highlight. Enter and Space confirm once per press. Disabling an active cascading field closes its submenu. Only a single matching primary-operator condition with one value and no text checks a choice.
 - `filter.Editor` lets users add/replace `filter.Choice` facets using each field's `DefaultOperator` (or first operator); legacy `filter.Text`, `filter.Date`, and `filter.Multiple` conditions stay visible and removable without conversion.
 - Invalid conditions retain their host data and display an attention indicator; their chip tooltip and remove-button accessible description combine the `Labels.Invalid` prefix (defaulting to the localized needs-attention text) with the localized validation issue and raw diagnostic summary.
 - `filter.CascadingMenu` automatically falls back to `filter.ClickMenu` in windows narrower than 800 DIP, `Options.Stacked` forces the compact stacked layout, chain native `.Disabled(...)` on the returned `ui.Element` to disable the toolbar, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.

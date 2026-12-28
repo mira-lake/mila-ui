@@ -228,6 +228,7 @@ func resolvePluckedColors(t *ui.Theme, accent s.Color, tok *theme.Tokens, mark s
 type pluckedDrawSpec struct {
 	el        ui.Element
 	st        *tabscore.PluckedString
+	offsetX   float32
 	on        bool
 	closable  bool
 	strokeCol s.Color
@@ -243,6 +244,10 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		return ui.Element{}
 	}
 	paintutil.RepaintOnWindowState(canvas)
+	var animTimer *paintutil.RepaintTimer
+	if st.onReorder != nil {
+		animTimer = paintutil.NewRepaintTimer(canvas)
+	}
 
 	canvas.Draw(func(painter *ui.Painter, listRect ui.Rect) {
 		p := &st.plucked
@@ -270,7 +275,7 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		rtl := st.dirReader.Peek() == ui.RightToLeft
 		selIdx := st.selectedIndexPeek()
 		tok := paintutil.PaintTokens(st.tokens.Peek(), painter.Theme())
-		mark := tabMark(*tok, paintutil.Color(painter.Theme(), st.accent))
+		mark := tabMarkColor(tok, paintutil.Color(painter.Theme(), st.accent))
 		colors := resolvePluckedColors(painter.Theme(), st.accent, tok, mark)
 
 		if st.c.WindowHidden().Peek() {
@@ -303,9 +308,14 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 				on := selIdx >= 0 && selIdx == i
 				stStr := p.core.SnapItemDisabled(item.ID, on, hovered)
 				if on && row != nil && row.tab.Valid() {
+					var offX float32
+					if row.animX != nil {
+						offX = row.animX.Peek()
+					}
 					specs = append(specs, pluckedDrawSpec{
 						el:        row.tab,
 						st:        stStr,
+						offsetX:   offX,
 						on:        true,
 						closable:  item.Closable,
 						strokeCol: colors.disabledSelected,
@@ -349,6 +359,7 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		var stripBox tabscore.Rect
 		stripMeasured := false
 		anyArmed := false
+		animMoving := false
 		for i, item := range items {
 			row := st.rowByID(item.ID)
 			if row == nil || !row.tab.Valid() {
@@ -400,9 +411,17 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 			} else if stStr.WasPressed() {
 				strokeCol = colors.pressedStroke
 			}
+			var offX float32
+			if row.animX != nil {
+				offX = row.animX.Peek()
+				if offX != row.animX.Target() || row.animX.Velocity() != 0 {
+					animMoving = true
+				}
+			}
 			specs = append(specs, pluckedDrawSpec{
 				el:        row.tab,
 				st:        stStr,
+				offsetX:   offX,
 				on:        on,
 				closable:  item.Closable,
 				strokeCol: strokeCol,
@@ -411,10 +430,15 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		}
 		p.core.EndFrame(len(items), anyArmed, p.stripHovered)
 
-		needFrame := p.paintSpecs(st, painter, listRect, lb, vis, specs, swingRoom, rtl, reduced, inView)
-		if needFrame && !reduced && inView && st.c.WindowActive().Peek() && !st.c.WindowHidden().Peek() {
+		stringNeedFrame := p.paintSpecs(st, painter, listRect, lb, vis, specs, swingRoom, rtl, reduced, inView)
+		canStep := !reduced && inView && st.c.WindowActive().Peek() && !st.c.WindowHidden().Peek()
+		switch {
+		case animMoving && canStep && animTimer != nil:
+			p.cancelStep()
+			animTimer.Request(painter, 0)
+		case stringNeedFrame && canStep:
 			p.scheduleStep(st, now, st.pace.Peek(), painter.Accelerated())
-		} else {
+		default:
 			p.cancelStep()
 		}
 	})
@@ -444,7 +468,7 @@ func (p *tabsPluckedHost) paintSpecs(
 			continue
 		}
 		r := ui.Rect{
-			X: listRect.X + (tb.X - lb.X),
+			X: listRect.X + (tb.X - lb.X) + sp.offsetX,
 			Y: listRect.Y + (tb.Y - lb.Y),
 			W: tb.W,
 			H: tb.H,

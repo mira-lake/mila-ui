@@ -567,40 +567,53 @@ func TestFileTreeToolbarAndEditorButtonsRejectCaptureSteal(t *testing.T) {
 }
 
 func TestFileTreeArrowAndMultiSelectCaptureStealAndZeroFrameDisable(t *testing.T) {
-	// Part A: Two directory arrows — capture steal (button 1 & 2) + zero-frame disable & re-enable.
-	for _, stealBtn := range []int{1, 2} {
-		t.Run(fmt.Sprintf("arrow-steal/btn=%d", stealBtn), func(t *testing.T) {
-			src := &filetree.FileNode{
-				ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: false,
-				Children: []*filetree.FileNode{{ID: "one", Name: "one.go", Path: "/src/one.go"}},
+	// Part A: Two directory arrows — capture steal (button 1 & 2, with and without host ObserveInput) + zero-frame disable & re-enable.
+	for _, hostObserve := range []bool{false, true} {
+		for _, stealBtn := range []int{1, 2} {
+			name := fmt.Sprintf("arrow-steal/btn=%d", stealBtn)
+			if hostObserve {
+				name = fmt.Sprintf("arrow-steal-host-observe/btn=%d", stealBtn)
 			}
-			docs := &filetree.FileNode{
-				ID: "docs", Name: "docs", Path: "/docs", Directory: true, Loaded: true, Expanded: false,
-				Children: []*filetree.FileNode{{ID: "guide", Name: "guide.md", Path: "/docs/guide.md"}},
-			}
-			st := filetree.State{Nodes: []*filetree.FileNode{src, docs}}
-			h := testkit.New(t, func() {
-				filetree.FileTree(&st, filetree.Options{HideHeader: true, FolderClick: filetree.FileTreeFolderClickSelectOnly})
-			}, testkit.WithSize(420, 260))
+			t.Run(name, func(t *testing.T) {
+				src := &filetree.FileNode{
+					ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: false,
+					Children: []*filetree.FileNode{{ID: "one", Name: "one.go", Path: "/src/one.go"}},
+				}
+				docs := &filetree.FileNode{
+					ID: "docs", Name: "docs", Path: "/docs", Directory: true, Loaded: true, Expanded: false,
+					Children: []*filetree.FileNode{{ID: "guide", Name: "guide.md", Path: "/docs/guide.md"}},
+				}
+				st := filetree.State{Nodes: []*filetree.FileNode{src, docs}}
+				hostEvents := 0
+				h := testkit.New(t, func() {
+					el := filetree.FileTree(&st, filetree.Options{HideHeader: true, FolderClick: filetree.FileTreeFolderClickSelectOnly})
+					if hostObserve {
+						el.ObserveInput(func(ui.InputEvent) { hostEvents++ })
+					}
+				}, testkit.WithSize(420, 260))
 
-			rSrc, ok1 := h.AccessByRole(ui.RoleTreeItem, "src")
-			rDocs, ok2 := h.AccessByRole(ui.RoleTreeItem, "docs")
-			if !ok1 || !ok2 {
-				t.Fatal("missing directory items")
-			}
-			// Arrow sits at indent(6) + half of fileTreeArrow(18) = X + 15.
-			pA := ui.Point{X: rSrc.Bounds.X + 15, Y: rSrc.Bounds.Y + rSrc.Bounds.H/2}
-			pB := ui.Point{X: rDocs.Bounds.X + 15, Y: rDocs.Bounds.Y + rDocs.Bounds.H/2}
+				rSrc, ok1 := h.AccessByRole(ui.RoleTreeItem, "src")
+				rDocs, ok2 := h.AccessByRole(ui.RoleTreeItem, "docs")
+				if !ok1 || !ok2 {
+					t.Fatal("missing directory items")
+				}
+				// Arrow sits at indent(6) + half of fileTreeArrow(18) = X + 15.
+				pA := ui.Point{X: rSrc.Bounds.X + 15, Y: rSrc.Bounds.Y + rSrc.Bounds.H/2}
+				pB := ui.Point{X: rDocs.Bounds.X + 15, Y: rDocs.Bounds.Y + rDocs.Bounds.H/2}
 
-			h.PressButton(pA, 0, 1)
-			h.PressButton(pB, stealBtn, 1)
-			h.ReleaseButton(pB, 0)
-			h.ReleaseButton(pB, stealBtn)
+				h.PressButton(pA, 0, 1)
+				h.PressButton(pB, stealBtn, 1)
+				h.ReleaseButton(pB, 0)
+				h.ReleaseButton(pB, stealBtn)
 
-			if src.Expanded || docs.Expanded || h.HasText("one.go") || h.HasText("guide.md") {
-				t.Fatalf("arrow capture steal (btn=%d) expanded folder: src=%t docs=%t", stealBtn, src.Expanded, docs.Expanded)
-			}
-		})
+				if hostObserve && hostEvents == 0 {
+					t.Fatal("host ObserveInput on returned FileTree element received no events")
+				}
+				if src.Expanded || docs.Expanded || h.HasText("one.go") || h.HasText("guide.md") {
+					t.Fatalf("arrow capture steal (btn=%d hostObserve=%t) expanded folder: src=%t docs=%t", stealBtn, hostObserve, src.Expanded, docs.Expanded)
+				}
+			})
+		}
 	}
 
 	t.Run("arrow-zero-frame-disable", func(t *testing.T) {

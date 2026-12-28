@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -19,26 +20,18 @@ func bumpRev(sig *ui.Signal[uint64]) {
 	}
 }
 
-func observeHostDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
-	probe, ok := paintutil.PassiveLeaf(root, paintutil.WatchDisabledStyle)
-	if !ok {
-		return readers.FlagOf(prop.False), func() bool { return !root.Valid() }
+func finitePadding(pad, fallback [4]float32) [4]float32 {
+	if pad == ([4]float32{}) {
+		return fallback
 	}
-	sz := probe.Size()
-	reactive := ui.NewMemo(func() bool {
-		return sz.Get().Width > 0
-	})
-	syncCheck := func() bool {
-		if !root.Valid() || !probe.Valid() {
-			return true
+	for i := range pad {
+		if !uimath.IsFinite(pad[i]) {
+			pad[i] = fallback[i]
+		} else if pad[i] < 0 {
+			pad[i] = 0
 		}
-		return paintutil.DisabledNow(root, probe)
 	}
-	ui.OnCleanup(func() {
-		root = ui.Element{}
-		probe = ui.Element{}
-	})
-	return reactive, syncCheck
+	return pad
 }
 
 func mountTreePane(root ui.Element, scroll *ui.ScrollState, header, footer func(), padding s.Attr, body func(scroller ui.Element)) ui.Element {
@@ -78,23 +71,15 @@ func mountActionMenuHost(state *menu.ActionMenuState, opts menu.ActionMenuOption
 	}
 	if contextOnly {
 		host := paintutil.InertOwner()
-		probe, _ := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
-		disSize := probe.Size()
+		disRead, disSync := mount.ObserveHostDisabled(host)
 		opts.Disabled = func() bool {
-			if disSize.Get().Width > 0 {
-				return true
-			}
-			if !host.Valid() || !probe.Valid() {
-				return true
-			}
-			return paintutil.DisabledNow(host, probe)
+			return disRead.Get() || disSync()
 		}
 		host.Children(func() {
 			menu.ActionMenu(state, opts, contextTarget)
 		})
 		ui.OnCleanup(func() {
 			host = ui.Element{}
-			probe = ui.Element{}
 		})
 		return host
 	}

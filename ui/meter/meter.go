@@ -127,11 +127,24 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 		}
 		return true
 	})
+	type usageSynthLabels struct {
+		used string
+		free string
+	}
+	synthLabels := ui.NewMemo(func() usageSynthLabels {
+		loc := i18n.ResolveLocaleIn(c)
+		return usageSynthLabels{
+			used: i18n.TextFor(loc, "usageUsed", nil),
+			free: i18n.TextFor(loc, "usageFree", nil),
+		}
+	})
 	var colors []s.Color
 	planMemo := readers.MemoFunc(func() *metercore.UsageMeterPlan {
 		segmentVersion.Get()
-		// Thresholds and localized labels do not affect geometry.
-		plan := metercore.PlanUsageMeter(nil, seen, readUsed(), readLimit(), 0, prop.ReadBool(o.Unknown), inputs, "", "")
+		labels := synthLabels.Get()
+		// Thresholds do not affect geometry; synthetic labels flow straight into
+		// PlanUsageMeter so callers share one read-only Items slice.
+		plan := metercore.PlanUsageMeter(nil, seen, readUsed(), readLimit(), 0, prop.ReadBool(o.Unknown), inputs, labels.used, labels.free)
 		if o.Compact {
 			// With no legend, a zero-width segment has no inspection target.
 			visible := plan.Items[:0]
@@ -151,7 +164,8 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 		}
 		return &plan
 	}, nil)
-	activeIdxMemo := ic.Follow(&alive, func() []metercore.TrackItem { return planMemo.Get().Items }, avail.Disabled)
+	readItems := func() []metercore.TrackItem { return planMemo.Get().Items }
+	activeIdxMemo := ic.Follow(&alive, readItems, avail.Disabled)
 	severity := ui.NewMemo(func() int {
 		return int(metercore.ClassifyUsage(readUsed(), readLimit(), readFloatOrZero(o.WarnAt), prop.ReadBool(o.Unknown)).Severity)
 	})
@@ -176,29 +190,13 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 		}
 		return tok.Text.Tertiary
 	}
-	var items []metercore.TrackItem
-	itemVersion := readers.VersionMemo(func() bool {
-		list := slices.Clone(planMemo.Get().Items)
-		loc := i18n.ResolveLocaleIn(c)
-		for i, it := range list {
-			switch it.Key.Kind {
-			case metercore.ItemUsed:
-				list[i].Label = i18n.TextFor(loc, "usageUsed", nil)
-			case metercore.ItemFree:
-				list[i].Label = i18n.TextFor(loc, "usageFree", nil)
-			}
-		}
-		items = list
-		return true
-	})
-	readItems := func() []metercore.TrackItem { itemVersion.Get(); return items }
 	trackDataMemo := readers.MemoFunc(func() *metertrack.Data {
 		plan := planMemo.Get()
 		if !plan.Classification.Valid {
 			return &metertrack.Data{}
 		}
 		return &metertrack.Data{
-			Items:       readItems(),
+			Items:       plan.Items,
 			Colors:      colors,
 			Denominator: plan.Denominator,
 			Used:        readUsed(),

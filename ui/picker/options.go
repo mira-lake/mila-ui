@@ -1,6 +1,8 @@
 package picker
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
@@ -204,6 +206,10 @@ type resolvedSelectOpts struct {
 	reduced           ui.Reader[bool]
 	onChange          func()
 
+	// Searchable MultiSelect shares the unfiltered count between the inline
+	// editor and the trigger's clear button.
+	selectedCount *ui.Memo[int]
+
 	// Supplied only by MultiSelect. Direct calls from the shared popup code
 	// would link the virtual list and chips into single-select applications.
 	virtualList      *virtualListHooks
@@ -212,12 +218,16 @@ type resolvedSelectOpts struct {
 }
 
 func resolveSelectOpts(o SelectOptions) resolvedSelectOpts {
+	maxH := o.PopupMaxHeight
+	if !(maxH > 0 && maxH <= math.MaxFloat32) {
+		maxH = 0
+	}
 	return resolvedSelectOpts{
 		variant:           o.Variant,
 		placement:         o.Placement,
 		flushLeading:      o.FlushLeading,
 		popupWidth:        o.PopupWidth,
-		popupMaxHeight:    o.PopupMaxHeight,
+		popupMaxHeight:    maxH,
 		popupSearch:       o.PopupSearch,
 		searchPlaceholder: o.SearchPlaceholder,
 		label:             o.Label,

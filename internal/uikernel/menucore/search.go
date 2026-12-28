@@ -77,6 +77,15 @@ type activeLevels struct {
 	cycles int
 }
 
+// Miss keys point into the host tree and belong only to one traversal.
+func (s *SearchScratch) clearMisses() {
+	if len(s.misses) > maxSearchScratchCap {
+		s.misses = nil
+	} else {
+		clear(s.misses)
+	}
+}
+
 // Reset clears all backing storage across full slice capacities so host
 // labels, IDs, and node pointers can be garbage-collected immediately, and
 // drops backing buffers whose capacity grew past maxSearchScratchCap.
@@ -122,11 +131,6 @@ func (s *SearchScratch) Reset() {
 	}
 	s.activePeak = 0
 	s.cycles = 0
-	if len(s.misses) > maxSearchScratchCap {
-		s.misses = nil
-	} else {
-		clear(s.misses)
-	}
 	for i := range s.groupTrackers {
 		s.groupTrackers[i].Reset()
 	}
@@ -277,6 +281,7 @@ func FilterGroups(
 	if len(q) > 256 || !kernelbase.IsASCII(q) {
 		search.compiled = kernelbase.CompileLowerQuery(q)
 	}
+	defer scratch.clearMisses()
 	search.collect(0, rootGroups, "", false, 0, 0)
 	// Resolve Deep slice views after scratch.deepSteps has finished growing so
 	// recursive appends cannot invalidate earlier slice headers.

@@ -33,11 +33,10 @@ type TranslationToggleOptions struct {
 
 // TranslationToggle renders a compact quiet control that switches a message
 // bubble or reply between translated and original views using the shared
-// languages glyph. By default it uses an expanding icon button that rests as a
-// compact icon and reveals its action label smoothly on hover or keyboard
-// focus without resizing the action row. Place it inside
-// Options.Actions or a turn action bar so user bubbles and assistant replies
-// follow the same interaction pattern.
+// languages glyph. In Bubble and RoundMetrics action slots, the label opens
+// inward on hover or keyboard focus and moves neighboring actions when space
+// permits. Standalone toggles overlay their label without changing layout.
+// IconOnly keeps the compact icon and shows the label in a tooltip.
 func TranslationToggle(o TranslationToggleOptions) ui.Element {
 	c := ui.Current()
 	locale := func() string { return i18n.ResolveLocaleIn(c) }
@@ -65,6 +64,13 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 				Size:     button.Compact,
 				IconOnly: true,
 			},
+		})
+	} else if buttonface.CurrentExpansion() != nil {
+		// In a managed action row the caption participates in layout, so
+		// neighboring controls yield space without losing their hit targets.
+		el = button.ExpandingIconButton(label, icons.Languages(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Small,
 		})
 	} else {
 		// Only the resting icon participates in the footer's width budget.

@@ -58,6 +58,14 @@ available in the replacement slot, including at the scrolled end of the queue.
 The preview follows the pointer while keyboard focus stays on its control.
 Reduced motion applies the layout at once.
 
+Numbers on pending cards mark positions in the queue. The message count on
+a merged card includes every message in that turn. Drag a card to an edge
+to move it separately at the insertion line. Drop it on the center of another
+card to append its messages to that turn. The preview shows the destination
+first and the dragged messages second, even when dragging toward a later
+position. Moving across a compaction barrier is allowed, but merging across
+one is blocked. Release outside the queue or press Escape to cancel.
+
 ## Complete conversation example
 
 The [composer architecture](../architecture/composer-design.md#composition) maps the editor, actions, completion and queued drafts to their owners.
@@ -73,9 +81,19 @@ Keep disk paths accessible for the lifetime of the queue. A file
 preview bitmap belongs to the active editor and is rebuilt when a turn is
 checked out.
 
-Checkout exchanges the active draft with the selected pending turn. Saving or
-canceling restores the original draft, including its files, collapsed text and
-lightweight attachment inclusion choices. A checked-out head pauses dispatch.
+`State.CheckoutBlock` opens the first message of the selected turn. In a
+merged turn, use the banner arrows to edit each message separately. The
+editor exposes only the current message's text, references, files and pasted
+snippets. Moving between messages keeps edits local until Save. Esc discards
+all edits to this turn. Saving a cleared message removes it from the turn.
+Switching to a different turn saves nonempty edits and keeps the original
+of each cleared message.
+
+`State.NextDispatchableBlock` and `State.PopNextBlock` return a merged turn
+with its messages in order. `State.SplitBlock` makes each saved message a
+separate turn. A checked-out head pauses dispatch. Saving or canceling
+restores the original draft, including its files, collapsed text and
+lightweight attachment inclusion choices.
 If the host hides the queue during checkout, the editor retains its Save and
 Cancel actions. Both return to the stashed draft before ordinary submission
 resumes. The host controls when to call `PopNextBlock` and owns session status,
@@ -240,6 +258,14 @@ has changed. Always check the destination again in the host callback.
   The default is off.
 - **`StatusSubmitting`**. The primary button shows progress and ignores
   activation. Submit shortcuts stay inactive until the host changes status.
+
+Clicking Send or Queue calls `OnSubmit` immediately and leaves the editor
+ready for the next message unless the host moves focus. If that click would
+expose Stop in the same spot, the button shows progress for the remainder
+of a 300 ms window from dispatch. A press begun during progress cannot stop
+the run. Typing a new draft restores the send action as soon as the host
+allows it. The host still owns `Status`. Keyboard submissions and explicit
+Escape actions keep their usual behavior.
 
 Switching `State.SendMode` from the upward-opening delivery menu updates the
 selected mode and calls `OnSendModeChange` without submitting the draft. By

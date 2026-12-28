@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"strings"
 	"sync"
 
 	s "github.com/egoist/mygo/style"
@@ -204,6 +205,14 @@ var fontStacks struct {
 
 func normalizedTypography(o TypographyOptions) TypographyOptions {
 	o = o.normalizedSizes()
+	o.UIFont = strings.TrimSpace(o.UIFont)
+	o.ReadingFont = strings.TrimSpace(o.ReadingFont)
+	if o.MonoFont != "" {
+		o.MonoFont = strings.TrimSpace(o.MonoFont)
+		if o.MonoFont == "" {
+			o.MonoFont = DefaultMonoFont
+		}
+	}
 	if o.UIFont == "" && o.MonoFont == "" && o.ReadingFont == "" {
 		return o
 	}

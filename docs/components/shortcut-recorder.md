@@ -4,6 +4,8 @@
 
 ## Usage
 
+If `BindingID` or `Scope` reads a pending `ui.Async`, start capture after it resolves so the recording belongs to the resolved binding.
+
 Retain the committed chord in a `*ui.Signal[shortcut.Chord]`. Give each mounted
 recorder its own `RecorderState` or pass nil for state local to that mount.
 Never copy an active state or share it across controls or windows. The recorder

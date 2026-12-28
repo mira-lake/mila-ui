@@ -1873,3 +1873,25 @@ func TestSettledValueBarWidthsFollowFontRegistration(t *testing.T) {
 		t.Fatalf("readout widths after registration = %v, fresh = %v, before = %v", got, want, before)
 	}
 }
+
+func TestAsyncValueBarCell(t *testing.T) {
+	var src *ui.AsyncSource[float64]
+	h := testkit.New(t, func() {
+		value, supply := ui.NewAsyncSource[float64]()
+		src = supply
+		table.ValueBarCell(value, table.ValueBarOptions{Scale: func() float64 { return 100 }, Text: prop.Str("value")})
+	}, testkit.WithSize(260, 48), testkit.WithReduceMotion(true))
+	h.Frame()
+	src.Resolve(75)
+	h.Frame()
+	h.Frame()
+	first := slices.Clone(h.Image().Pix)
+	src.Resolve(0)
+	h.Frame()
+	src.Resolve(75)
+	h.Frame()
+	h.Frame()
+	if !slices.Equal(first, h.Image().Pix) {
+		t.Fatal("first value differs from subsequent value")
+	}
+}

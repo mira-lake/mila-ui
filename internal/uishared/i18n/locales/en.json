@@ -102,6 +102,14 @@
   "@selectClear": {
     "description": "Finite select field, availability or explicit selection action; never creates values from search text."
   },
+  "@selectClearCount": {
+    "description": "Clear all selected items, including those outside the search results.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@selectEmpty": {
     "description": "Finite select field, availability or explicit selection action; never creates values from search text."
   },
@@ -654,9 +662,11 @@
   "inlineEditHint": "Select text to edit it with AI",
   "inlineEditInstruction": "Rewrite instruction",
   "inlineEditPlaceholder": "How should this text change?",
+  "inlineEditReadRevision": "Read revision",
   "inlineEditRetry": "Try again",
   "inlineEditShorter": "Make shorter",
   "inlineEditShorterPrompt": "Make this text shorter while preserving its meaning.",
+  "inlineEditShowChanges": "Show edits",
   "inlineEditStop": "Stop",
   "inlineEditSubmit": "Rewrite",
   "inlineEditUnchanged": "The result matches the original",
@@ -796,6 +806,7 @@
   "saveUnknown": "Result unknown · reconcile before continuing",
   "saveUnsaved": "Unsaved changes",
   "selectClear": "Clear selection",
+  "selectClearCount": "{count, plural, one {Clear # selected item} other {Clear all # selected items}}",
   "selectEmpty": "No matching options",
   "selectLoading": "Loading options…",
   "selectOpen": "Toggle options",
@@ -1539,8 +1550,19 @@
   "composerExecSpeedUltrafast": "Ultrafast",
   "composerExecUltrafastOnHint": "Ultrafast active · maximum token speed, keeps current reasoning effort",
   "composerOrchLabel": "Queue",
-  "composerOrchSummary": "{turns}t · {messages}m",
+  "composerOrchSummary": "{turns, plural, one {# turn} other {# turns}} · {messages, plural, one {# msg} other {# msgs}}",
   "@composerOrchSummary": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryCompact": "{turns}T·{messages, plural, one {# msg} other {# msgs}}",
+  "@composerOrchSummaryCompact": {
     "placeholders": {
       "turns": {
         "type": "int"
@@ -1557,7 +1579,7 @@
   "composerOrchCancelCheckout": "Cancel edit and restore",
   "composerOrchSplit": "Split merged turn",
   "composerOrchRemove": "Remove block",
-  "composerOrchTurnTitle": "Turn #{index}",
+  "composerOrchTurnTitle": "Queued #{index}",
   "@composerOrchTurnTitle": {
     "placeholders": {
       "index": {
@@ -1565,6 +1587,15 @@
       }
     }
   },
+  "composerOrchDropSeparate": "Send separately",
+  "composerOrchDropMerge": "Merge into one turn",
+  "composerOrchDropMove": "Move in queue",
+  "composerOrchDropStay": "Keep position",
+  "composerOrchDropRejected": "Cannot merge these items",
+  "composerOrchDropBarrier": "Cannot merge across a barrier",
+  "composerOrchDropFirst": "First",
+  "composerOrchDropThen": "Then",
+  "composerOrchDropHidden": "Hidden batch",
   "composerOrchSingleBadge": "Queued",
   "composerOrchMergedBadge": "Merged · {count}",
   "@composerOrchMergedBadge": {
@@ -1593,10 +1624,23 @@
       }
     }
   },
-  "composerOrchEditingBanner": "Editing turn #{index}",
+  "composerOrchEditingBanner": "Editing queue item #{index}",
   "@composerOrchEditingBanner": {
     "placeholders": {
       "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchPreviousMessage": "Previous message",
+  "composerOrchNextMessage": "Next message",
+  "composerOrchMessagePosition": "Message {index}/{count}",
+  "@composerOrchMessagePosition": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
         "type": "int"
       }
     }
@@ -1905,6 +1949,7 @@
       }
     }
   },
+  "quotaPoolResetMissing": "Reset time not provided",
   "quotaPoolResetAt": "Resets {month}/{day} at {time}",
   "quotaPoolRemainingTip": "{value} left",
   "@quotaPoolUsedTip": {
@@ -2028,8 +2073,19 @@
       }
     }
   },
-  "composerOrchSummaryWithBatches": "{turns}t · {batches}b",
+  "composerOrchSummaryWithBatches": "{turns, plural, one {# turn} other {# turns}} · {batches, plural, one {# batch} other {# batches}}",
   "@composerOrchSummaryWithBatches": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "batches": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryWithBatchesCompact": "{turns}T·{batches}B",
+  "@composerOrchSummaryWithBatchesCompact": {
     "placeholders": {
       "turns": {
         "type": "int"
@@ -2749,6 +2805,10 @@
         "type": "String"
       }
     }
+  },
+  "navRailLabel": "Navigation rail",
+  "@navRailLabel": {
+    "description": "Default accessible name for a sidebar navigation rail landmark."
   },
   "workspaceNavProjects": "Projects",
   "workspaceNavPriority": "Priority",

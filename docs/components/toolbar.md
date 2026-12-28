@@ -111,7 +111,9 @@ func (h *Host) View() {
   Set `Checked` to a writable `*ui.Signal[bool]` for a toggle. Add `Switch: true`
   for an immediate switch. A read-only `ui.Reader[bool]` shows a disabled control
   that tracks its value. A click, Enter or Space updates a writable signal once
-  and calls `OnClick` and `Options.OnAction` once each when supplied. Commands
+  and calls `OnClick` and `Options.OnAction` once each when supplied. If the
+  item loses focus or its `Checked` binding changes during a press, release
+  the pointer or key and press again to activate the new target. Commands
   in an open `More` menu follow `Item.ID` across list, locale and badge changes.
 - **Pinned commands** stay inline while unpinned items fold into `More`. If the
   pinned items and `More` still need more width, trailing pinned items fold too.
