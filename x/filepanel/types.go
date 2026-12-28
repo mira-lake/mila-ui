@@ -260,6 +260,10 @@ func (s *State) Refresh() {
 	if s == nil {
 		return
 	}
+	if s.save.depth > 0 {
+		s.save.refresh(s.save.queue)
+		return
+	}
 	s.updates.Refresh()
 }
 
@@ -332,12 +336,13 @@ type Options struct {
 	OnOpenInTab func(path string)
 	// OnChange reports user edits to Markdown or Code documents with the current text.
 	OnChange func(path, content string)
-	// OnDraftChange reports the draft after each edit and acknowledged save.
+	// OnDraftChange reports the latest draft after edits and successful saves.
+	// Panel serializes save and draft callbacks. Pending notifications for
+	// one path may coalesce. Reset and root changes cancel old notifications.
 	// Keep the latest reader per path to restore work with Document.Draft.
-	// The reader retains that snapshot even after switching files. A nil
-	// reader means the committed text matches the saved version, even
-	// after a tab switch. Release the reader on nil or close. Leave
-	// OnChange unset to avoid copying the entire code buffer on each edit.
+	// A nil reader releases the draft when committed text matches storage
+	// or an external revision replaces it. Release the reader on nil or close.
+	// Leave OnChange unset to avoid copying the entire code buffer on each edit.
 	OnDraftChange func(path string, read func() string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
@@ -407,6 +412,7 @@ func (s *State) retireRoot() {
 		return
 	}
 	s.discardPreedit()
+	s.save.clearEffects()
 	for _, q := range s.save.paths {
 		s.save.retire(q)
 	}
@@ -449,6 +455,8 @@ func (s *State) Reset() {
 	if s == nil {
 		return
 	}
+	s.save.begin()
+	defer s.save.end()
 	s.retireRoot()
 	s.rootHandle = ui.Element{}
 	s.viewerHandle = ui.Element{}

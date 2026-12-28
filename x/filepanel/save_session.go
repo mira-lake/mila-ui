@@ -106,6 +106,7 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 		q = nil
 	}
 	if q == nil {
+		p.discard(key.path, allEffects)
 		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}}
 		if !p.view {
 			if p.paths == nil {
@@ -115,12 +116,10 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 		}
 	} else {
 		if q.flight != nil && q.hasDocument() && !q.submittedSession() {
-			q.observe(doc, false)
+			p.observe(q, doc, false)
 		} else {
 			q.key = key
-			if q.external(doc) {
-				q.adopt(doc)
-			}
+			p.publish(q, doc, false)
 			if q.flight != nil {
 				q.flight.latest = nil
 			}
@@ -141,6 +140,8 @@ func (q *saveSession) submittedSession() bool {
 
 func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	p := &s.save
+	p.begin()
+	defer p.end()
 	q := p.queue
 	p.cancelAutoSave()
 	p.lastAutoSave = false

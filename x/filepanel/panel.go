@@ -679,6 +679,8 @@ func renderFilesHeaderDivider(key string) {
 }
 
 func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Options, readOnlyOpt, hidden bool) {
+	state.save.begin()
+	defer state.save.end()
 	// A relative path and revision only identify a document within its root.
 	if (len(state.save.paths) != 0 || state.lastDocKind != KindAuto || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath {
 		state.retireRoot()

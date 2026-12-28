@@ -457,6 +457,8 @@ func renderFilesMarkdownRow2Actions(
 	canRedo := func() bool { return !readOnly && toolsReader.Get().redo }
 
 	notifyMDChange := func() {
+		state.save.begin()
+		defer state.save.end()
 		if state.composing() {
 			return
 		}
@@ -469,7 +471,7 @@ func renderFilesMarkdownRow2Actions(
 			state.scheduleAutoSave(prefs.AutoSave, docPath, KindMarkdown, dirty, readOnly)
 		}
 		if o.OnChange != nil || o.OnDraftChange != nil {
-			o.reportEdit(docPath, dirty, state.Markdown.Markdown(), nil)
+			o.reportEdit(&state.save, docPath, dirty, state.Markdown.Markdown(), nil)
 		}
 	}
 

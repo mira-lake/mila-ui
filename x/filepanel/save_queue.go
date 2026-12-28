@@ -125,7 +125,7 @@ func (q *saveSession) adopt(doc *Document) {
 	q.reload, q.failed = true, false
 }
 
-func (q *saveSession) publish(doc *Document, keepDirty bool) {
+func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 	if !q.external(doc) {
 		return
 	}
@@ -133,10 +133,14 @@ func (q *saveSession) publish(doc *Document, keepDirty bool) {
 		q.conflict = doc
 		return
 	}
+	p.discard(q.key.path, reportChange)
+	if p.onSaved != nil && q.dirty() {
+		p.notify(q, nil)
+	}
 	q.adopt(doc)
 }
 
-func (q *saveSession) observe(doc *Document, keepDirty bool) {
+func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) {
 	if !doc.ready() || q.key.revision == doc.Revision {
 		return
 	}
@@ -145,7 +149,7 @@ func (q *saveSession) observe(doc *Document, keepDirty bool) {
 		q.flight.latest = doc
 		return
 	}
-	q.publish(doc, keepDirty)
+	p.publish(q, doc, keepDirty)
 }
 
 func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, e saveEditor) {
@@ -159,7 +163,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		p.queue.reload = false
 		return
 	}
-	q.observe(doc, dirty)
+	p.observe(q, doc, dirty)
 	if q.flight == nil && q.conflict != nil && !dirty {
 		// Undo resolved a conflict. Even a previously seen revision can
 		// now be the document the host wants to display.
@@ -191,7 +195,7 @@ func (p *savePipeline) retireViewSave() {
 		dirty, composing := q.editor.status(q.key.kind)
 		return dirty || composing
 	})
-	q.publish(f.latest, dirty)
+	p.publish(q, f.latest, dirty)
 	if dirty && !q.paused() && p.lastAutoSave {
 		p.target = q.key
 	}
@@ -201,7 +205,7 @@ func (p *savePipeline) edited() {
 	if q := p.queue; q != nil {
 		if q.failed {
 			q.failed = false
-			p.updates.Refresh()
+			p.refresh(q)
 		}
 	}
 }
@@ -218,8 +222,10 @@ func (e *saveEditor) available(kind Kind) bool {
 }
 
 func (p *savePipeline) submit(key docSyncKey, send func(SaveRequest, func(string, error))) {
+	p.begin()
+	defer p.end()
 	q := p.queue
-	if q == nil || key.path == "" || key.kind == KindAuto || key.path != q.key.path || key.kind != q.key.kind || !q.editor.available(key.kind) {
+	if q == nil || q.reload || key.path == "" || key.kind == KindAuto || key.path != q.key.path || key.kind != q.key.kind || !q.editor.available(key.kind) {
 		return
 	}
 	p.cancelAutoSave()
@@ -235,39 +241,44 @@ func (p *savePipeline) owns(q *saveSession) bool {
 	return p.queue == q || p.paths[q.key.path] == q
 }
 
-// start reports whether the host confirmed the write before returning.
-// An inline confirmation has already reported the latest draft to the host.
-func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveRequest, func(string, error))) (confirmed bool) {
+func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveRequest, func(string, error))) {
 	p.nextID++
-	id := p.nextID
-	req := SaveRequest{ID: id, Path: q.key.path, Revision: q.base, Content: a.text(q.key.kind)}
-	q.flight = &saveFlight{id: id, base: q.base, saveAttempt: a}
+	q.flight = &saveFlight{id: p.nextID, base: q.base, saveAttempt: a}
 	q.remember(q.base)
 	if q.failed {
 		q.failed = false
-		p.updates.Refresh()
+		p.refresh(q)
 	}
+	p.effects = append(p.effects, saveEffect{kind: sendWrite, session: q, id: p.nextID, send: send})
+}
+
+func (p *savePipeline) invalidate(q *saveSession) {
+	if p.view {
+		p.retireViewSave()
+		q.failed = !q.conflicted()
+	} else {
+		p.retire(q)
+	}
+	p.refresh(nil)
+}
+
+func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveRequest, func(string, error))) {
+	id := f.id
+	req := SaveRequest{ID: id, Path: q.key.path, Revision: f.base, Content: f.text(q.key.kind)}
 	send(req, func(revision string, err error) {
 		if !p.owns(q) || q.flight == nil || q.flight.id != id {
 			return
 		}
+		p.begin()
+		defer p.end()
 		doc, valid := p.source(q.key)
 		if !valid {
-			if p.view {
-				p.retireViewSave()
-				q.failed = !q.conflicted()
-			} else {
-				p.retire(q)
-			}
-			p.updates.Refresh()
-			p.releaseDetached()
+			p.invalidate(q)
 			return
 		}
-		q.observe(doc, false)
-		confirmed = err == nil
+		p.observe(q, doc, false)
 		p.finish(q, revision, err, send)
 	})
-	return confirmed
 }
 
 func (p *savePipeline) finish(q *saveSession, revision string, err error, send func(SaveRequest, func(string, error))) {
@@ -289,11 +300,9 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 	}
 	active := p.queue == q
 	dirty := q.dirty()
-	q.publish(f.latest, p.view && (dirty || q.composing()))
-	// Refresh may consume reload immediately. The old text is no longer
-	// eligible for a follow-up or a draft notification in either case.
-	reload := q.reload
-	if !reload && q.hasDocument() && (f.queued || current && err != nil) {
+	p.publish(q, f.latest, p.view && (dirty || q.composing()))
+	var draft func() string
+	if !q.reload && q.hasDocument() && (f.queued || current && err != nil || ok && p.onSaved != nil) {
 		a := readers.UntrackValue(func() saveAttempt { return q.capture() })
 		same := current && a.same(q.key.kind, &f.saveAttempt)
 		if same && err != nil {
@@ -306,29 +315,20 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 			if active {
 				p.cancelAutoSave()
 			}
-			if p.start(q, a, send) {
-				return
-			}
+			p.start(q, a, send)
+		}
+		if ok && !same && p.onSaved != nil {
+			draft = a.reader(q.key.kind)
 		}
 	}
-	if !active && q.flight == nil && (!dirty || reload) {
+	if !active && q.flight == nil && (!dirty || q.reload) {
 		p.retire(q)
-	} else if active && !reload && !q.paused() && q.flight == nil && dirty && p.lastAutoSave && !p.activeTarget() {
+	} else if active && !q.reload && !q.paused() && q.flight == nil && dirty && p.lastAutoSave && !p.activeTarget() {
 		p.target = q.key
 	}
-	p.updates.Refresh()
-	p.releaseDetached()
-
-	// Notify last. The host can synchronously switch documents or reset.
-	if ok && p.onSaved != nil {
-		var draft func() string
-		if !reload && q.hasDocument() {
-			a := readers.UntrackValue(func() saveAttempt { return q.capture() })
-			if !a.same(q.key.kind, &f.saveAttempt) {
-				draft = a.reader(q.key.kind)
-			}
-		}
-		p.onSaved(q.key.path, draft)
+	p.refresh(q)
+	if ok {
+		p.notify(q, draft)
 	}
 }
 

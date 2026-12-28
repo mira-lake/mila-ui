@@ -56,6 +56,9 @@ func (t *saveTimer) schedule(c *ui.Context, delay time.Duration, fn func()) {
 // savePipeline shares debounced auto-save deadline tracking, scheduling, and
 // pause/cancel semantics between Panel and View.
 type savePipeline struct {
+	effects      []saveEffect
+	depth        int
+	draining     bool
 	updates      *panelchrome.Updates
 	queue        *saveSession
 	nextID       uint64
@@ -104,7 +107,11 @@ func (p *savePipeline) activeTarget() bool {
 
 func (p *savePipeline) arm(c *ui.Context) {
 	p.due = c.Now().Add(filesAutoSaveDelay)
-	p.timer.schedule(c, filesAutoSaveDelay, func() { p.updates.Refresh() })
+	p.timer.schedule(c, filesAutoSaveDelay, func() {
+		p.begin()
+		p.refresh(p.queue)
+		p.end()
+	})
 }
 
 // pauseAutoSave cancels the active timer while retaining target so resuming
@@ -191,8 +198,13 @@ func (s *State) HasUnsavedChanges(path string) bool {
 	if s == nil {
 		return false
 	}
-	if q := s.save.paths[path]; q != nil && (q != s.save.queue || q.buffer != nil) {
-		return q.dirty()
+	if q := s.save.paths[path]; q != nil {
+		if q.reload {
+			return false
+		}
+		if q != s.save.queue || q.buffer != nil {
+			return q.dirty()
+		}
 	}
 	if s.lastDocKind == KindAuto || s.lastDocPath != path {
 		return false

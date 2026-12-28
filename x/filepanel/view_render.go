@@ -70,6 +70,8 @@ func renderFileViewMarkdown(
 	fullH := observeFileViewHeight(state, root, false)
 	root.Children(func() {
 		changed := func(md string, edited bool) {
+			state.save.begin()
+			defer state.save.end()
 			state.reveal.syncHighlightBuffer()
 			key := currentKey()
 			if ui.Untrack(readRO) || state.composing() || !state.ownsDocument(&o, key) {
@@ -86,7 +88,7 @@ func renderFileViewMarkdown(
 				state.updateAutoSave(key, dirty, edited)
 			}
 			if edited && o.OnChange != nil {
-				o.OnChange(docPath, md)
+				state.save.change(state.save.queue, o.OnChange, md)
 			}
 		}
 		handle := markdowneditor.MarkdownEditor(&state.Markdown, markdowneditor.Options{
@@ -603,6 +605,8 @@ func renderFileViewCodeEditor(
 		}
 		state.pauseAutoSave()
 	}, func(buf *editor.Buffer, edited bool) {
+		state.save.begin()
+		defer state.save.end()
 		state.preComposeCode = retainedCodePosition{}
 		state.reveal.syncHighlightBuffer()
 		key := currentKey()
@@ -617,7 +621,7 @@ func renderFileViewCodeEditor(
 				state.Refresh()
 			}
 			if edited && o.OnChange != nil {
-				o.OnChange(docPath, buf.String())
+				state.save.change(state.save.queue, o.OnChange, buf.String())
 			}
 		}
 		if state.reveal.pending(panelchrome.PeekPtr(docSig)) {
@@ -674,6 +678,8 @@ func attachFileViewPathContextMenu(target ui.Element, state *ViewState, rootPath
 }
 
 func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
+	state.save.begin()
+	defer state.save.end()
 	ready := doc.ready()
 	kind := resolveDocumentKind(doc)
 	rootPath := readers.PeekText(o.RootPath)
@@ -683,6 +689,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		doc != nil && state.draft.path != doc.Path || ready && state.draft.kind != kind) {
 		state.Reset()
 	} else if rootChanged || scopeChanged {
+		state.save.clearEffects()
 		state.save.retireViewSave()
 		if state.save.queue.paused() {
 			state.editorChanged()

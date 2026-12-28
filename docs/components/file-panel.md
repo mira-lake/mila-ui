@@ -27,7 +27,7 @@ Publish snapshots before or after completion, preferably in order. Returning or 
 
 An external revision reloads `Panel` or a clean `View`. A dirty `View` keeps the local draft and its base, suspends automatic writes and waits for an explicit save. Reject the request if the base conflicts with storage and the user has not resolved the conflict. A successful explicit save resolves it. If that success reports an unchanged version, the editor adopts the recorded host version. Undoing all local changes during a conflict loads the current host document. A temporary missing document or a root move under the same stable scope preserves the draft base and conflict.
 
-For multiple open files, keep the latest `Options.OnDraftChange` reader by path. Use it to populate `Document.Draft` on reopen. Release it on nil or close. Each edit and each successful save reports the current draft for that path. Even after switching files, the reader is nil only if the committed text matches the saved version. If a save completes after the user undoes that edit, the earlier text becomes a draft again. Save acknowledgments never trigger `OnChange`. Leave `OnChange` unset to avoid copying the whole code buffer on each keystroke.
+For multiple open files, keep the latest `Options.OnDraftChange` reader by path. Use it to populate `Document.Draft` on reopen. Release it on nil or close. Panel delivers save and draft callbacks in order, even when the host calls `complete` synchronously. Pending draft notifications for one path can merge into the latest one. Reset and root changes cancel old notifications. A nil reader means the committed text matches the saved version or an external revision replaced the draft. If a save completes after the user undoes that edit, the earlier text becomes a draft again. Save acknowledgments never trigger `OnChange`. Leave `OnChange` unset to avoid copying the whole code buffer on each keystroke.
 
 Before replacing a file, check `State.HasUnsavedChanges(path)` in the file panel and `ViewState.HasUnsavedChanges()` in each tab for that file. Both include edits and active input method composition. A tab binding follows its source editor even when the tab opens in preview. With `RetainOnUnmount`, the tab keeps its unsaved edits while hidden. Keep drafts in the host to restore them after a reset.
 
@@ -49,7 +49,7 @@ For live data, pass a caller-owned `*ui.Signal[*Data]` or `*ui.Signal[*Document]
 
 ## Implementation
 
-- Public package: [x/filepanel](../../x/filepanel/doc.go) (`doc.go`, `types.go`, `prefs.go`, `panel.go`, `tabs.go`, `toolbar.go`, `tree.go`, `viewer.go`, `options.go`, `view.go`, `view_render.go`, `save.go`, `save_queue.go`, `save_session.go`, `ime.go`, `location.go`)
+- Public package: [x/filepanel](../../x/filepanel/doc.go) (`doc.go`, `types.go`, `prefs.go`, `panel.go`, `tabs.go`, `toolbar.go`, `tree.go`, `viewer.go`, `options.go`, `view.go`, `view_render.go`, `save.go`, `save_queue.go`, `save_session.go`, `save_effects.go`, `ime.go`, `location.go`)
 - Black-box tests: [tests/x/filepanel](../../tests/x/filepanel/files_test.go)
 - Gallery example: [internal/gallery/threadinfo_files.go](../../internal/gallery/threadinfo_files.go)
 - Standalone examples: [examples/filepanel](../../examples/filepanel/filepanel.go)

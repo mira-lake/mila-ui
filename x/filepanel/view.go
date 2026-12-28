@@ -72,6 +72,10 @@ func (s *ViewState) Refresh() {
 	if s == nil {
 		return
 	}
+	if s.save.depth > 0 {
+		s.save.refresh(s.save.queue)
+		return
+	}
 	s.updates.Refresh()
 }
 
@@ -437,6 +441,7 @@ func (s *ViewState) discardDocument() {
 	hadMarkdown := s.draft.kind == KindMarkdown
 	s.clearRetainedPositions()
 	s.draft = docSyncKey{}
+	s.save.clearEffects()
 	if q := s.save.queue; q != nil {
 		s.save.retire(q)
 	}
@@ -457,6 +462,8 @@ func (s *ViewState) discardDocument() {
 // receiver and idempotent.
 func (s *ViewState) Reset() {
 	if s != nil {
+		s.save.begin()
+		defer s.save.end()
 		s.releaseView()
 		s.reveal.reset(&s.Markdown)
 		s.discardDocument()
