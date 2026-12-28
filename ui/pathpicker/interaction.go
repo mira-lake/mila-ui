@@ -2,6 +2,7 @@ package pathpicker
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -22,6 +23,13 @@ type binding struct {
 	onConfirm           func(ConfirmEvent)
 	gate                *gate
 	reduced             ui.Reader[bool]
+	homePath            ui.Reader[string]
+	shortcuts           ui.Reader[[]Place]
+	favorites           ui.Reader[[]Place]
+	recent              ui.Reader[[]Place]
+	style               ui.Reader[pathcore.Style]
+	navDisabled         ui.Reader[bool]
+	activePlaceDir      ui.Reader[placeDirKey]
 	view                *ui.Signal[*view]
 	text                *ui.Signal[string]
 	help, popup, browse *ui.Signal[bool]
@@ -38,6 +46,7 @@ type gate struct {
 	c              *ui.Context
 	host           ui.Element
 	tokens         ui.Reader[*theme.Tokens]
+	dir            ui.Reader[ui.Direction]
 	effDis         ui.Reader[bool]
 	disProbe       ui.Element
 	layoutDisabled ui.Reader[ui.Size]
@@ -53,6 +62,7 @@ func mountGate(host ui.Element) *gate {
 		c:              c,
 		host:           host,
 		tokens:         paintutil.ObserveTheme(host),
+		dir:            mount.WatchDirection(c, host),
 		effDis:         paintutil.EffectiveDisabled(host),
 		disProbe:       disProbe,
 		layoutDisabled: disProbe.Size(),
@@ -111,7 +121,6 @@ type view struct {
 	readOnly        bool
 	invalid         bool
 	disabled        bool
-	reduced         bool
 	sess            pickerSession
 }
 
@@ -126,7 +135,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 	if value != nil {
 		state.hasSyncedValue = false
 	}
-	reduced := motion.Reduced()
+	reduced := ui.NewMemo(motion.Reduced().Get)
 	h := &binding{
 		c:         c,
 		state:     state,
@@ -168,12 +177,14 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 	places := func(read func() []Place) ui.Reader[[]Place] {
 		return readers.MemoFunc(func() []Place { return readPlaces(read) }, nil)
 	}
+	homePath := ui.NewMemo(func() string { return prop.ReadText(o.HomePath) })
 	shortcuts, favorites, recent := places(o.Shortcuts), places(o.Favorites), places(o.Recent)
+	h.homePath = homePath
+	h.shortcuts = shortcuts
+	h.favorites = favorites
+	h.recent = recent
 	readers.WatchFunc(func() *view {
 		state.version().Get()
-		c.Direction()
-
-		_ = g.tokens.Get()
 		unavailable := g.unavailable()
 		if value != nil {
 			value.Get()
@@ -183,7 +194,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 			contextSubtitle: prop.ReadText(o.ContextSubtitle),
 			placeholder:     prop.ReadText(o.Placeholder),
 			confirmLabel:    prop.ReadText(o.ConfirmLabel),
-			homePath:        prop.ReadText(o.HomePath),
+			homePath:        homePath.Get(),
 			shortcuts:       shortcuts.Get(),
 			favorites:       favorites.Get(),
 			recent:          recent.Get(),
@@ -191,10 +202,14 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 			readOnly:        prop.ReadBool(o.ReadOnly),
 			invalid:         prop.ReadBool(o.Invalid),
 			disabled:        unavailable || state.closed,
-			reduced:         reduced.Get(),
 		}
 	}, func(v, prev *view) {
 		if !h.alive || state.generation != generation || (h.guard != nil && !h.guard()) {
+			if prev == nil {
+				v.disabled = true
+				v.sess = pickerSession{activeIdx: -1, listing: &emptyListing}
+				h.view.Set(v)
+			}
 			return
 		}
 		if state.closed {
@@ -252,6 +267,15 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 			h.browseGen.Set(0)
 		}
 	}, nil)
+	h.style = ui.NewMemo(func() pathcore.Style { return h.view.Get().sess.style })
+	h.navDisabled = ui.NewMemo(func() bool { return h.view.Get().disabled || !state.canActivate() })
+	h.activePlaceDir = ui.NewMemo(func() placeDirKey {
+		v := h.view.Get()
+		if v.sess.parts.Query != "" {
+			return placeDirKey{style: v.sess.style}
+		}
+		return placeDirKey{dir: v.sess.parts.Dir, style: v.sess.style}
+	})
 	return h
 }
 
@@ -295,7 +319,7 @@ func (h *binding) confirm(ev ConfirmEvent) {
 	h.state.resetSelection()
 	h.state.inputText = ev.Path
 	h.state.lastInputText = ev.Path
-	h.state.relativeBaseDir = ""
+	h.state.relativeBaseDir = relativeBaseFor(ev.Path, h.state.style)
 	h.state.publishInput(h.value, h.opts.OnChange)
 	ui.Flush()
 	// OnChange may normalize the same signal. The event still describes
@@ -335,50 +359,106 @@ func (h *binding) endPress() {
 	h.pressOwner = 0
 }
 
+type activationGuard struct {
+	alive    bool
+	refuse   bool
+	clicks   int
+	resetGen uint64
+	myPress  uint64
+	pressed  *ui.Signal[bool]
+	post     func(func())
+}
+
+func (g *activationGuard) onPointer(h *binding, ev ui.PointerEvent, disabled bool) {
+	switch ev.Kind {
+	case ui.PointerPress:
+		g.resetGen++
+		h.endPress()
+		if ev.Button == 0 && h.editable() && !disabled {
+			h.pressSeq++
+			g.myPress = h.pressSeq
+			h.pressOwner = g.myPress
+			h.activePress = g.pressed
+			if g.pressed != nil {
+				g.pressed.Set(true)
+			}
+		} else {
+			g.myPress = 0
+		}
+		g.clicks = ev.Clicks
+		g.refuse = true
+	case ui.PointerCancel:
+		g.resetGen++
+		g.myPress = 0
+		h.endPress()
+		g.refuse = false
+		g.clicks = 0
+	case ui.PointerRelease:
+		refuse := g.myPress == 0 || h.pressOwner != g.myPress || ev.Button != 0
+		idleNonPrimary := ev.Button != 0 && g.myPress == 0
+		g.myPress = 0
+		h.endPress()
+		g.resetGen++
+		if idleNonPrimary {
+			g.refuse = false
+			g.clicks = 0
+			return
+		}
+		g.refuse = refuse
+		gen := g.resetGen
+		if g.post != nil {
+			g.post(func() {
+				if g.alive && g.resetGen == gen {
+					g.refuse = false
+					g.clicks = 0
+				}
+			})
+		}
+	}
+}
+
+func (g *activationGuard) onKey() {
+	g.resetGen++
+	g.refuse = false
+	g.clicks = 0
+}
+
+func (g *activationGuard) takeClick() (int, bool) {
+	blocked := g.refuse
+	clicks := g.clicks
+	g.refuse = false
+	g.clicks = 0
+	return clicks, !blocked
+}
+
 func (h *binding) activation(btn ui.Element, pressed *ui.Signal[bool], rowDisabled ui.Reader[bool], run func(int)) {
 	visible := btn.InView(ui.InViewOptions{})
-	var myPress uint64
+	guard := activationGuard{
+		alive:   true,
+		pressed: pressed,
+		post:    h.c.Post,
+	}
 	ui.OnCleanup(func() {
-		if myPress != 0 && h.pressOwner == myPress {
+		guard.alive = false
+		if guard.myPress != 0 && h.pressOwner == guard.myPress {
 			h.activePress = nil
 			h.pressOwner = 0
 		}
 	})
 	if rowDisabled != nil {
 		readers.WatchBool(rowDisabled.Get, func(dis, _ bool) {
-			if dis && myPress != 0 && h.pressOwner == myPress {
+			if dis && guard.myPress != 0 && h.pressOwner == guard.myPress {
 				h.endPress()
 			}
 		})
 	}
-	var refuse bool
-	var clicks int
 	btn.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			h.endPress()
-			if ev.Button == 0 && h.editable() && (rowDisabled == nil || !rowDisabled.Peek()) {
-				h.pressSeq++
-				myPress = h.pressSeq
-				h.pressOwner = myPress
-				h.activePress = pressed
-				if pressed != nil {
-					pressed.Set(true)
-				}
-			} else {
-				myPress = 0
-			}
-			clicks = ev.Clicks
-			refuse = true
-		case ui.PointerCancel, ui.PointerRelease:
-			refuse = ev.Kind == ui.PointerCancel || myPress == 0 || h.pressOwner != myPress || ev.Button != 0
-			myPress = 0
-			h.endPress()
-		}
+		guard.onPointer(h, ev, rowDisabled != nil && rowDisabled.Peek())
 	})
-	btn.OnKey(func(ui.KeyEvent) bool { refuse = false; clicks = 0; return false })
+	btn.OnKey(func(ui.KeyEvent) bool { guard.onKey(); return false })
 	btn.OnClick(func() {
-		if refuse || !visible.Peek() || !h.editable() || (rowDisabled != nil && rowDisabled.Peek()) {
+		clicks, ok := guard.takeClick()
+		if !ok || !visible.Peek() || !h.editable() || (rowDisabled != nil && rowDisabled.Peek()) {
 			return
 		}
 		run(clicks)

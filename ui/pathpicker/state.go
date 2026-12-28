@@ -41,6 +41,8 @@ type State struct {
 	rankedVer     uint64
 
 	activeRowPath     string
+	activeRowKey      string
+	activeListing     *listing
 	activeRowManual   bool
 	pendingReturnPath string
 	pendingReturnDir  string
@@ -50,6 +52,7 @@ type State struct {
 	// Inline new-folder draft state.
 	createGen         uint64
 	createdHiddenPath string
+	createInputText   string
 	create            pathcore.CreateTracker
 	createProblem     pathcore.NameProblem
 
@@ -115,6 +118,7 @@ func (s *State) retire() {
 		s.invalidateLoad()
 		if s.dir.Status == pathcore.LoadLoading {
 			s.dir.Reset()
+			s.setEntries(nil, s.style)
 		}
 	}
 	s.refreshLoader = nil
@@ -144,6 +148,9 @@ func (s *State) Close() {
 	s.popupDismissed = false
 	s.dismissedText = ""
 	s.relativeBaseDir = ""
+	s.activeRowPath, s.activeRowKey = "", ""
+	s.activeListing = nil
+	s.createInputText = ""
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.dir.Reset()
 	s.initialPath = ""
@@ -313,6 +320,9 @@ func (s *State) navigateTo(norm string, style pathcore.Style, load func(LoadRequ
 		next := pathcore.WithTrailingSep(norm, style)
 		s.inputText = next
 		s.lastInputText = next
+		if !programmatic {
+			s.relativeBaseDir = relativeBaseFor(next, style)
+		}
 		s.setCaretToEnd(next)
 	}
 	needHidden := s.showHidden

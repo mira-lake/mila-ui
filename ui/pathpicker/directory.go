@@ -96,11 +96,17 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 		if res.RequestID != 0 && res.RequestID == s.dialogDraft.dir.ActiveLoadReq {
 			return s.dialogDraft.ApplyDirectoryResult(res)
 		}
-		if res.RequestID == 0 && s.dialogDraft.dir.RequestedDir != "" {
-			dStyle := pathcore.ResolveStyle(s.dialogDraft.style, res.Path, s.dialogDraft.currentDir)
-			dNorm := pathcore.Normalize(res.Path, dStyle)
-			if dNorm != "" && pathcore.EqualPath(dNorm, s.dialogDraft.dir.RequestedDir, dStyle) {
-				return s.dialogDraft.ApplyDirectoryResult(res)
+		if res.RequestID == 0 {
+			target := s.dialogDraft.dir.RequestedDir
+			if target == "" {
+				target = s.dialogDraft.currentDir
+			}
+			if target != "" {
+				dStyle := pathcore.ResolveStyle(s.dialogDraft.style, res.Path, s.dialogDraft.currentDir)
+				dNorm := pathcore.Normalize(res.Path, dStyle)
+				if dNorm != "" && pathcore.EqualPath(dNorm, target, dStyle) {
+					return s.dialogDraft.ApplyDirectoryResult(res)
+				}
 			}
 		}
 	}
@@ -145,6 +151,8 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 	} else {
 		s.setEntries(nil, outcome.Style)
 		s.activeRowPath = ""
+		s.activeRowKey = ""
+		s.activeListing = nil
 		s.activeRowManual = false
 	}
 	return true

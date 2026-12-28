@@ -10,7 +10,7 @@ import (
 
 // A system click count describes presses. Require the first click to have
 // actually selected this mounted row, and consume the pair only on release.
-func bindBrowserRow(h *binding, btn ui.Element, pressed *ui.Signal[bool], peekItem func() (rankedItem, bool), act rowActions, rowDisabled ui.Reader[bool]) {
+func bindBrowserRow(h *binding, rowKey string, btn ui.Element, pressed *ui.Signal[bool], peekItem func() (rankedItem, bool), act rowActions, rowDisabled ui.Reader[bool]) {
 	var selected, pair, wasDir bool
 	var selectedPath string
 	readers.WatchBool(rowDisabled.Get, func(dis, _ bool) {
@@ -52,7 +52,7 @@ func bindBrowserRow(h *binding, btn ui.Element, pressed *ui.Signal[bool], peekIt
 		case !twice:
 			selected = clicks == 1
 			selectedPath, wasDir = item.Entry.Path, item.Entry.IsDir
-			act.onSelect(item)
+			act.onSelect(item, rowKey)
 		case item.Entry.IsDir:
 			act.onDrill(item)
 		default:
@@ -74,9 +74,15 @@ func renderBrowserActions(h *binding, curItem func() rankedItem, peekItem func()
 		hide := func() bool { return !fav.Get() && !active.Get() && !hover.Get() }
 		star.Style(s.When(hide, s.Opacity(0))).IgnoreInput(hide).AccessHidden(hide)
 	}
-	label := i18n.Live(c, "pathPickerOpenFolder")
+	tip := i18n.Live(c, "pathPickerOpenFolder")
+	label := func() string {
+		if name := curItem().Entry.Name; name != "" {
+			return tip() + " " + name
+		}
+		return tip()
+	}
 	drill := button.Button(label, button.Options{
-		Icon:  func() *ui.SVG { return forwardChevron(c.Direction()) },
+		Icon:  func() *ui.SVG { return forwardChevron(h.gate.dir.Get()) },
 		Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, NoTabStop: true},
 	}).Style(s.Dynamic(func() s.Attr {
 		if active.Get() {
@@ -84,7 +90,7 @@ func renderBrowserActions(h *binding, curItem func() rankedItem, peekItem func()
 			return s.Of(s.Background(tok.Accent.Blue.Surface), s.TextColor(tok.Accent.Blue.Text))
 		}
 		return s.Attr{}
-	})).KeepFocus()
+	})).Tooltip(tip).KeepFocus()
 	h.click(drill, func() {
 		if act.available != nil && !act.available() {
 			return
