@@ -16,7 +16,7 @@ Horizontal precision sliders (`Slider`, `RangeSlider`, `Input`) and segmented el
 
 - Import `github.com/mira-lake/mila-ui/ui/slider`.
 - Numeric sliders: `slider.Slider(value, minVal, maxVal, o)`, `slider.RangeSlider(low, high, minVal, maxVal, o)`, `slider.Input(value, minVal, maxVal, o)`, `slider.ElasticSlider(value, lo, hi, o)` (each returning `ui.Element`) with `slider.Options`, `slider.SliderMark`, `slider.SliderInputOptions`, and `slider.ElasticSliderOptions`.
-- Reactive properties & modifiers: `Options.Label`, `SliderInputOptions.InputLabel`, `ElasticSliderOptions.Label` accept `prop.Text`; `ElasticSliderOptions.Color` (`func() style.Color`) accepts a reactive getter. Disable controls via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
+- Reactive properties & modifiers: `Options.Label`, `SliderInputOptions.InputLabel`, `ElasticSliderOptions.Label` accept `prop.Text`; `ElasticSliderOptions.Color` (`func() style.Color`) accepts a reactive getter. The first color from a pending `ui.Async` repaints the idle slider. Disable controls via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `Slider-01..08` (continuous precision slider, endpoint icons, stepped track, labeled `Marks`, `RangeSlider`, `Input`, standard `ElasticSlider`, `Slim` elastic slider).
 
 ## State, Identity & Host Ownership

@@ -481,7 +481,9 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		inView, beforeLayout bool
 	}
 	var cur, prev environment
-	initialized := false
+	// The initial paint covers only a synchronous sample. A pending Color
+	// getter can defer the first successful sample until after that paint.
+	mounting := true
 	readers.Watch(func() bool {
 		a := gate.Get()
 		cur = environment{
@@ -492,11 +494,10 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			},
 			inView: a.InView, beforeLayout: a.BeforeLayout,
 		}
-		return initialized && cur == prev
+		return cur == prev
 	}, func() {
-		first := !initialized
 		onlyInitialInView := prev.beforeLayout && cur.inView && cur.appearance == prev.appearance && !activeDrag && !hoveredSig.Peek()
-		prev, initialized = cur, true
+		prev = cur
 		// Losing active appearance alone preserves the unfinished preview.
 		cut := cur.disabled || cur.hidden || (!cur.inView && !cur.beforeLayout)
 		if cut && activeDrag {
@@ -507,10 +508,11 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			pacer.Cancel()
 			prepareWake(false, false)
 		}
-		if !first && !onlyInitialInView {
+		if !mounting && !onlyInitialInView {
 			syncAnims()
 		}
 	})
+	mounting = false
 
 	ui.OnCleanup(func() {
 		if activeDrag || commitState.sig != nil {

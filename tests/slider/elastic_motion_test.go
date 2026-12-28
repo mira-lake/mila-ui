@@ -787,3 +787,54 @@ func TestElasticOffscreenTracksWindow(t *testing.T) {
 		t.Fatal("offscreen watcher missed window state")
 	}
 }
+
+func TestElasticAsyncColor(t *testing.T) {
+	var src *ui.AsyncSource[s.Color]
+	h := testkit.New(t, func() {
+		fill, source := ui.NewAsyncSource[s.Color]()
+		src = source
+		slider.ElasticSlider(ui.NewSignal(50.), 0, 100, slider.ElasticSliderOptions{
+			Label: prop.Str("Level"), Color: fill.Get,
+		})
+	}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
+	h.SettleFrames(4)
+	r := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
+	marker := func() color.RGBA {
+		return h.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2))
+	}
+	fallback := marker()
+	fill := s.RGB(240, 96, 32)
+	src.Resolve(fill)
+	h.Frame()
+	if got := marker(); got != uiColorRGBA(fill) || got == fallback {
+		t.Errorf("first color at rest = %v, want %v (pending %v)", got, uiColorRGBA(fill), fallback)
+	}
+	src.Resolve(s.Color{})
+	h.Frame()
+	if got := marker(); got != fallback {
+		t.Errorf("unset color = %v, want %v", got, fallback)
+	}
+}
+
+func TestElasticAsyncColorPendingDisable(t *testing.T) {
+	value, disabled := ui.NewSignal(50.), ui.NewSignal(false)
+	cancels := 0
+	h := testkit.New(t, func() {
+		fill, _ := ui.NewAsyncSource[s.Color]()
+		slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
+			Label: prop.Str("Level"), Color: fill.Get,
+			OnCommit: func() { t.Error("disabled drag committed") },
+			OnCancel: func() { cancels++ },
+		}).Disabled(disabled)
+	}, testkit.WithSize(320, 100))
+	r := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
+	pressXY(h, r.X+r.W/4, r.Y+r.H/2)
+	if value.Peek() == 50 {
+		t.Fatal("drag did not start")
+	}
+	disabled.Set(true)
+	h.SettleFrames(3)
+	if value.Peek() != 50 || cancels != 1 {
+		t.Errorf("pending color blocked rollback: value=%g cancels=%d", value.Peek(), cancels)
+	}
+}
