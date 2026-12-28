@@ -537,6 +537,7 @@ func mountEditor(
 	})
 
 	var staleTap bool
+	var tapGeneration uint64
 	// Keep filtercore.State.Open synchronized when native MenuBase opens/closes openSig.
 	ui.Watch(env.openSig.Get, func(open, prev bool) {
 		if !env.alive {
@@ -544,6 +545,7 @@ func mountEditor(
 		}
 		// Native cascading menus can open independently of the click handler.
 		if open && !prev && (staleTap || !env.gate.Peek().CanAct()) {
+			staleTap = false
 			env.openSig.Set(false)
 			return
 		}
@@ -756,12 +758,28 @@ func mountEditor(
 					mount.ObserveInput(add, func(ev ui.InputEvent) {
 						switch ev.Kind {
 						case ui.InputPointerDown:
-							tap = env.captureSource()
-						case ui.InputPointerUp:
-							if ev.Pointer == ui.PointerTouch && !ev.Canceled && !env.sourceMatches(tap) {
-								staleTap = true
-								c.Post(func() { staleTap = false })
+							staleTap = false
+							tap = sourceStamp{}
+							if ev.Pointer == ui.PointerTouch {
+								tap = env.captureSource()
 							}
+						case ui.InputPointerUp:
+							press := tap
+							tap = sourceStamp{}
+							if press.st == nil || ev.Pointer != ui.PointerTouch || ev.Canceled || env.sourceMatches(press) {
+								return
+							}
+							staleTap = true
+							tapGeneration++
+							gen := tapGeneration
+							// A swipe may end without a native open to consume the guard.
+							c.Post(func() {
+								if tapGeneration == gen {
+									staleTap = false
+								}
+							})
+						case ui.InputKeyDown:
+							staleTap = false
 						}
 					})
 					overlay.WatchAnchorWith(add, overlay.WatchAnchorOptions{
@@ -876,6 +894,8 @@ func mountEditor(
 		env.openSig.Set(false)
 		env.rootSentinel = ui.Element{}
 		env.clickPanel = ui.Element{}
+		env.cascadePanel = ui.Element{}
+		env.cascadeChild = ui.Element{}
 		env.clearBtn = ui.Element{}
 		env.condsSnap = nil
 		env.fieldsSnap = nil

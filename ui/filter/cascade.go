@@ -48,12 +48,19 @@ type cascadeOptRow struct {
 	valid bool
 }
 
+type cascadeValueSource struct {
+	fieldLabel     string
+	parentDisabled bool
+	hasSelection   bool
+	selectedID     string
+}
+
 type cascadeSubSnap struct {
-	fieldLabel string
-	ids        []string
-	coreRows   []filtercore.Row
-	rows       []cascadeOptRow
-	byID       map[string]cascadeOptRow
+	source   cascadeValueSource
+	options  []Option
+	ids      []string
+	coreRows []filtercore.Row
+	byID     map[string]cascadeOptRow
 }
 
 // mountCascadingPopup delegates hover, pointer ownership, menu dismissal, and
@@ -397,47 +404,31 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							fi := filtercore.FindFieldIndex(&fc, fieldID)
 							var snap *cascadeSubSnap
 							if fi < 0 {
-								snap = &cascadeSubSnap{fieldLabel: fieldID}
+								snap = &cascadeSubSnap{}
 							} else {
 								f := &env.fieldsSnap[fi]
-								_, _, editable := filtercore.ValueContext(&fc, fi, &cc)
-								parentDis := dis || !editable || !env.canChange()
-								projected := filtercore.ProjectValueRows(&fc, fi, &cc, parentDis, &subScratch)
-								itemFor := func(r filtercore.Row) cascadeOptRow {
-									var icon *ui.SVG
-									if r.SourceIndex >= 0 && r.SourceIndex < len(f.Options) {
-										icon = f.Options[r.SourceIndex].Icon
-									}
-									return cascadeOptRow{
-										row:   r,
-										icon:  icon,
-										valid: true,
-									}
+								current, count, editable := filtercore.ValueContext(&fc, fi, &cc)
+								source := cascadeValueSource{fieldLabel: f.Label, parentDisabled: dis || !editable || !env.canChange()}
+								if editable && count == 1 && current.Text == "" && len(current.Values) == 1 {
+									source.hasSelection, source.selectedID = true, current.Values[0]
 								}
-								if subSnap != nil && subSnap.fieldLabel == f.Label && len(subSnap.rows) == len(projected) {
-									same := true
-									for i, r := range projected {
-										if itemFor(r) != subSnap.rows[i] {
-											same = false
-											break
-										}
-									}
-									if same {
-										return false
-									}
+								// Options belong to the editor's detached field snapshot.
+								// Compare before projecting large lists and release the old slice.
+								if subSnap != nil && subSnap.source == source && slices.Equal(subSnap.options, f.Options) {
+									subSnap.options = f.Options
+									return false
 								}
+								projected := filtercore.ProjectValueRows(&fc, fi, &cc, source.parentDisabled, &subScratch)
 								snap = &cascadeSubSnap{
-									fieldLabel: f.Label,
-									ids:        make([]string, len(projected)),
-									coreRows:   make([]filtercore.Row, len(projected)),
-									rows:       make([]cascadeOptRow, len(projected)),
-									byID:       make(map[string]cascadeOptRow, len(projected)),
+									source:   source,
+									options:  f.Options,
+									ids:      make([]string, len(projected)),
+									coreRows: slices.Clone(projected),
+									byID:     make(map[string]cascadeOptRow, len(projected)),
 								}
 								for i, r := range projected {
-									item := itemFor(r)
+									item := cascadeOptRow{row: r, icon: f.Options[r.SourceIndex].Icon, valid: true}
 									snap.ids[i] = r.ID
-									snap.coreRows[i] = r
-									snap.rows[i] = item
 									snap.byID[r.ID] = item
 								}
 							}
@@ -650,8 +641,10 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							}
 							subAlive = false
 							subScratch = filtercore.Scratch{}
-							if activeSub == sub {
+							if env.cascadeChild == child {
 								env.cascadeChild = ui.Element{}
+							}
+							if activeSub == sub {
 								activeSub = nil
 							}
 						})
@@ -676,7 +669,10 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					restoreField = focusedBranchID
 					m.Trigger.Focus()
 				}
-				env.cascadePanel = ui.Element{}
+				if env.cascadePanel == panel {
+					env.cascadePanel = ui.Element{}
+					env.cascadeChild = ui.Element{}
+				}
 				panelAlive = false
 				parentScratch = filtercore.Scratch{}
 				activeSub = nil
