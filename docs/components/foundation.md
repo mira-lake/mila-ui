@@ -27,6 +27,13 @@ theme.Adopt(mode)
 ui.Text("Workspace").Style(theme.TextRoleStyle(theme.TextHeading))
 ```
 
+Capture `root := theme.TokensOf()` after adopting the window theme. Inside
+a preview, `theme.WithTokens(root, build)` restores the window palette and
+follows semantic changes such as reduced motion. A reader that delegates
+back to this root during adoption leaves the current binding in place.
+An equal native theme copy retains the adopted semantic values until
+the owner unmounts, then readers follow the host copy.
+
 Use the current `*theme.Tokens` for stateful paint roles. `FilledSurface()` supplies
 the idle filled-input face. `HighlightOutline()` returns an ink and a drawing
 decision. Test the decision separately from the ink's alpha, then resolve the
@@ -71,6 +78,14 @@ preference or system-following behavior.
 The theme maps to native MyGo roles: warm background/surface and their hover and
 pressed values; subtle borders; primary text and metadata; blue interaction,
 selection and keyboard focus; danger/success/warning. The resolved tokens expose brand, text, inset surface and destructive action colors.
+
+For custom native themes, supply an opaque canvas beneath translucent
+surfaces so the theme can measure their painted contrast. Primary action
+fills and inline links use an opaque accent hue. Pair `IconWellStyle`
+with `IconWellText` for initials or `IconWellGlyph` for icons, using the
+same seed on resting and floating surfaces. With reduced transparency,
+a fully transparent floating tint falls back to the opaque overlay.
+`PaintFocusRing` keeps square corners sharp and skips empty rectangles.
 
 Capacity rails share `theme.CapacityTrackHeight` (16 DIPs),
 `CapacityTrackCompactHeight` (6 DIPs) and `CapacityTrackRadius` (4 DIPs).

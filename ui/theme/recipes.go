@@ -4,11 +4,12 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 type floatingBlurMaterial struct {
-	radius float32
-	tint   s.Color
+	radius         float32
+	tint, fallback s.Color
 }
 
 // ValueScaleSpec describes the appearance-driven parameters for mapping
@@ -154,7 +155,14 @@ func (tok Tokens) CheckFill() (fill, ink s.Color) {
 // ReduceTransparency.
 func (m floatingBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	if p.Preferences().ReduceTransparency {
-		p.FillRadii(box, radii, WithAlpha8(m.tint, 255))
+		fill := m.tint
+		if fill.A == 0 {
+			fill = m.fallback
+		}
+		if fill.A == 0 {
+			fill = p.Theme().Background
+		}
+		p.FillRadii(box, radii, WithAlpha8(fill, 255))
 		return
 	}
 	glass.Blur{Radius: m.radius}.PaintMaterial(p, box, radii)
@@ -287,7 +295,14 @@ func (tok Tokens) FloatingMaterialFor(bg s.Color) ui.Material {
 	if tok.opaqueFloating() || bg.A >= 255 {
 		return nil
 	}
-	return floatingBlurMaterial{radius: 12, tint: bg}
+	m := floatingBlurMaterial{radius: 12, tint: bg}
+	if bg.A == 0 {
+		m.fallback = tok.Surface.OverlayOpaque
+		if m.fallback.A == 0 {
+			m.fallback = tok.Surface.Overlay
+		}
+	}
+	return m
 }
 
 // FloatingFillFor returns the effective floating background color for bg under
@@ -333,7 +348,7 @@ func (tok Tokens) FloatingElevationStyle() s.Attr {
 	}
 }
 
-func (tok *Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef s.Color) {
+func (tok *Tokens) iconWellSurface(tint s.Color) (bg, border, opaque s.Color) {
 	if tint.A == 0 {
 		tint = tok.Text.Secondary
 	}
@@ -341,7 +356,6 @@ func (tok *Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef
 	black := rgb000000
 	switch {
 	case tok.appearanceTraits().FlatRestingSurfaces:
-		overlayRef = black
 		fillMix, edgeMix := float32(.16), float32(.34)
 		if tok.HighContrast {
 			fillMix, edgeMix = .12, .55
@@ -349,7 +363,6 @@ func (tok *Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef
 		bg = black.Mix(opaque, fillMix)
 		border = black.Mix(opaque, edgeMix)
 	case tok.Mode == AppearanceDark:
-		overlayRef = tok.Surface.overlayInkBackdrop(true)
 		fillAlpha, edgeAlpha := float32(.16), float32(.22)
 		if tok.HighContrast {
 			fillAlpha, edgeAlpha = .12, .48
@@ -357,7 +370,6 @@ func (tok *Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef
 		bg = opaque.Alpha(fillAlpha)
 		border = opaque.Alpha(edgeAlpha)
 	default:
-		overlayRef = tok.Surface.overlayInkBackdrop(false)
 		fillAlpha, edgeAlpha := float32(.10), float32(.14)
 		if tok.HighContrast {
 			fillAlpha, edgeAlpha = .08, .38
@@ -365,7 +377,7 @@ func (tok *Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef
 		bg = opaque.Alpha(fillAlpha)
 		border = opaque.Alpha(edgeAlpha)
 	}
-	return bg, border, opaque, overlayRef
+	return bg, border, opaque
 }
 
 // IconWellStyle returns a style.Attr for a soft tinted icon plinth for a
@@ -373,7 +385,7 @@ func (tok *Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef
 // and plinth resolve from the same opaque hue and preserve WCAG icon contrast
 // (>= 3:1 normal, >= 4.5:1 HighContrast) across Light, Dark, and OLED Pure Black.
 func (tok Tokens) IconWellStyle(tint s.Color) s.Attr {
-	bg, border, _, _ := tok.iconWellSurface(tint)
+	bg, border, _ := tok.iconWellSurface(tint)
 	return s.Of(
 		s.Background(bg),
 		s.BorderWidth(BorderWidthBase),
@@ -399,8 +411,13 @@ func (tok Tokens) IconWellText(tint s.Color) s.Color {
 }
 
 func (tok *Tokens) iconWellInk(tint s.Color, target float64) s.Color {
-	bg, _, opaque, overlayRef := tok.iconWellSurface(tint)
-	return adjustContrast(opaque, Composite(bg, overlayRef), target, tok.Mode != AppearanceLight)
+	bg, _, opaque := tok.iconWellSurface(tint)
+	if bg.A == 255 {
+		return adjustContrast(opaque, bg, target, true)
+	}
+	lightInk := tok.Mode == AppearanceDark
+	ref := tok.Surface.inkContrastReference(lightInk)
+	return adjustContrast(opaque, Composite(bg, ref), target, lightInk)
 }
 
 // ToneSurfaceStyle returns a resting semantic surface style with the current
@@ -516,6 +533,9 @@ func (tok *Tokens) paintedFocusColors(invalid bool) (ring, halo s.Color) {
 }
 
 func paintFocusRing(p *ui.Painter, r ui.Rect, radius, width, offset float32, ring, halo s.Color) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
 	if width <= 0 {
 		width = BorderWidthStrong
 	}
@@ -526,7 +546,13 @@ func paintFocusRing(p *ui.Painter, r ui.Rect, radius, width, offset float32, rin
 		W: r.W + 2*expand,
 		H: r.H + 2*expand,
 	}
-	ringRadius := max(0, radius+expand)
+	if outer.W <= 0 || outer.H <= 0 {
+		return
+	}
+	var ringRadius float32
+	if radius > 0 {
+		ringRadius = max(0, radius+expand)
+	}
 	if halo.A > 0 {
 		const haloWidth = float32(2)
 		haloRect := ui.Rect{
@@ -535,7 +561,7 @@ func paintFocusRing(p *ui.Painter, r ui.Rect, radius, width, offset float32, rin
 			W: outer.W + 2*haloWidth,
 			H: outer.H + 2*haloWidth,
 		}
-		p.Border(haloRect, halo, haloWidth, ringRadius+haloWidth)
+		p.Border(haloRect, halo, haloWidth, OuterRadius(ringRadius, haloWidth))
 	}
 	p.Border(outer, ring, width, ringRadius)
 }
@@ -602,9 +628,9 @@ func (tok Tokens) DisabledStyle() s.Attr {
 
 // InsideStrokeStyle returns an inset box-shadow attribute drawing a stroke
 // strictly inside an element's border box without altering layout geometry.
-// Non-positive widths or zero-alpha colors return an empty attribute.
+// Non-positive or non-finite widths and zero-alpha colors return an empty attribute.
 func InsideStrokeStyle(width float32, color s.Color) s.Attr {
-	if width <= 0 || color.A == 0 {
+	if !uimath.FinitePositive(width) || color.A == 0 {
 		return s.Attr{}
 	}
 	return s.Shadow(s.BoxShadow{Spread: width, Color: color, Inset: true})

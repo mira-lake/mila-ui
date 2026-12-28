@@ -31,8 +31,11 @@ Semantic token system, light/dark/OLED-black appearance modes, built-in palette 
 
 ## Key Contracts & Pitfalls
 
+- Capture the adopted window reader with `theme.TokensOf()` and pass it to `theme.WithTokens` to restore the live window theme inside a preview. Avoid adopting a reader that delegates back to the same window.
+- Give translucent custom surfaces an opaque canvas. Action fills and inline links use an opaque accent hue. Pair `Tokens.IconWellStyle` with `Tokens.IconWellText` or `Tokens.IconWellGlyph` using the same seed. `Tokens.PaintFocusRing` preserves square corners and skips empty rectangles.
+
 - Zero `theme.Tint` inherits the appearance's default concentration (`theme.DefaultTintPercent`, 40%); pass `theme.TintPercent(0)` or `theme.TintAmount(0)` for explicit neutral monochrome, and use `Tokens.TintTone` / `Tokens.TintColor` so OLED resting surfaces remain `#000000`.
-- Pair `Tokens.FloatingStyle()` with `Element.MaterialFunc` returning `Tokens.FloatingMaterial()` (or `FloatingMaterialFor` + `FloatingFillFor` for custom fills): it returns a blur `ui.Material` for translucent Light/Dark surfaces and `nil` for solid panels, OLED Pure Black, or `ReduceTransparency`.
+- Pair `Tokens.FloatingStyle()` with `Element.MaterialFunc` returning `Tokens.FloatingMaterial()` (or `FloatingMaterialFor` + `FloatingFillFor` for custom fills): it returns a blur `ui.Material` for translucent Light/Dark surfaces and `nil` for solid panels, OLED Pure Black, or `ReduceTransparency`. A transparent tint falls back to the opaque overlay when transparency is reduced.
 - `AppearanceOptions.HighContrast: true` (or live system `HighContrast` preference across `Adopt`, `AdoptOptions`, `AdoptAppearance`, `WithOptions`, and `WithAppearance`) boosts text/border contrast and widens `FocusTokens.Width` to 3 DIP (`FocusTokens.CompactWidth` to 3 DIP); `AppearanceOptions.HighContrastDiff: true` raises diff color contrast, `TypographyOptions` configures `UIFont`/`MonoFont`/`ReadingFont`/`BaseSize`/`ReadingSize`, and `Tokens.Disabled` roles replace opacity `Alpha` for disabled controls.
 - Compute concentric inner/outer corners with `theme.NestedRadius(outer, inset)` or `theme.OuterRadius(inner, inset)` so nested cards and pills stay visually aligned across `RadiusCompact`, `RadiusSharp`, and `RadiusSoft`.
 

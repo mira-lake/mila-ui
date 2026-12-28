@@ -47,6 +47,9 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	if customSurface {
 		border.Control = adjustContrast(border.Control, ref, controlBoundaryFloor(highContrast), t.Dark)
 		border.Strong = adjustContrast(border.Strong, ref, controlBoundaryFloor(highContrast), t.Dark)
+		if traits.StrongBorders {
+			border.Base = adjustContrast(border.Base, ref, ContrastNonText, t.Dark)
+		}
 		if highContrast {
 			border.Floating = border.Control
 			if mode == AppearanceBlack {
@@ -103,7 +106,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		resolveAccentInks(t, surface, &action, &selection, highContrast)
 	}
 	diff := diffTokensFor(surface.Canvas, surface.Base, mode, ed)
-	if !customSurface && (ed.background.A == 0 || ed.background == surface.Canvas) {
+	if (!customSurface || surface.Overlay.A < 255) && (ed.background.A == 0 || ed.background == surface.Canvas) {
 		diff.AddedText = adjustContrast(diff.AddedText, Composite(diff.AddedSurface, ref), ContrastNormalText, t.Dark)
 		diff.DeletedText = adjustContrast(diff.DeletedText, Composite(diff.DeletedSurface, ref), ContrastNormalText, t.Dark)
 		diff.ModifiedText = adjustContrast(diff.ModifiedText, Composite(diff.ModifiedSurface, ref), ContrastNormalText, t.Dark)
@@ -146,10 +149,15 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	hotMuted, selectedMuted := tokens.adjustNeutralText(customSurface)
 	if customSurface {
 		tokens.Focus.InvalidRing = adjustContrast(tokens.Focus.InvalidRing, ref, ContrastNonText, t.Dark)
+		if traits.FocusHalo {
+			tokens.Focus.InvalidHalo = tokens.Focus.InvalidRing.Alpha(.22)
+		}
 	}
 	if customSurface || surface.Overlay.A < 255 {
 		var face [1]designcore.Backdrop
 		bases := appendTextBackdrops(face[:0], ref, ref)
+		tokens.Chart.Cursor = nativeFitter.FitInk(tokens.Chart.Cursor, bases, t.Dark, ContrastNonText)
+		tokens.Brand.Primary = nativeFitter.FitInk(tokens.Brand.Primary, bases, t.Dark, ContrastNonText)
 		tokens.Selection.Track = nativeFitter.FitInk(tokens.Selection.Track, bases, t.Dark, ContrastNonText)
 		for i := range tokens.Chart.Series {
 			ink := &tokens.Chart.Series[i]
