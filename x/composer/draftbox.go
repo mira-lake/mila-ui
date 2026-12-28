@@ -403,7 +403,19 @@ func (s *State) ClearAllDraftSlots() {
 	}
 	defer s.Refresh()
 	s.invalidateAttachmentViewer()
-	s.discardAllFileStashes()
+	checkoutStash := s.orch.checkoutFileStash
+	if s.HasActiveCheckout() {
+		// Preserve file-source ownership for the still-active checkout while
+		// discarding any stashed main draft selection below.
+		s.orch.checkoutFileStash = draftFileStash{files: checkoutStash.files}
+	} else {
+		s.orch.checkoutFileStash = draftFileStash{}
+		s.orch.detachedVersion = nil
+	}
+	s.orch.checkoutFiles = nil
+	slots := s.tray.draftBox.slots
+	s.tray.draftBox.slots = nil
+
 	if s.orch.orchestration.Checkout != nil {
 		s.orch.orchestration.Checkout.StashedDraft = nil
 	}
@@ -419,6 +431,12 @@ func (s *State) ClearAllDraftSlots() {
 		editorEpoch: s.tray.draftBox.editorEpoch + 1,
 	}
 	s.clearAttachmentsNoRefresh(files)
+
+	checkoutStash.discard()
+	for i := range slots {
+		slots[i].fileStash.discard()
+		slots[i] = draftSlotRecord{}
+	}
 }
 
 func (s *State) syncDraftBox(opts DraftBoxOptions) {
@@ -458,11 +476,12 @@ func (d *draftBoxState) clearPreviewImmediate() {
 }
 
 func (d *draftBoxState) discardStashes() {
-	for i := range d.slots {
-		d.slots[i].fileStash.discard()
-		d.slots[i] = draftSlotRecord{}
-	}
+	slots := d.slots
 	d.slots = nil
+	for i := range slots {
+		slots[i].fileStash.discard()
+		slots[i] = draftSlotRecord{}
+	}
 }
 
 func (s *State) clearDraftPreviewImmediate() {

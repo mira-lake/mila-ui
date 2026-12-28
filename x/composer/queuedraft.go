@@ -102,10 +102,11 @@ func (st *draftFileStash) discard() {
 	if st == nil {
 		return
 	}
-	if st.files != nil {
-		st.files.DiscardSelection(st.stashID)
-	}
+	files, id := st.files, st.stashID
 	*st = draftFileStash{}
+	if files != nil && id != 0 {
+		files.DiscardSelection(id)
+	}
 }
 
 func (st draftFileStash) count() int {
@@ -125,6 +126,35 @@ func (s *State) discardAllFileStashes() {
 	s.tray.draftBox.discardStashes()
 }
 
+func (s *State) hasFileStashFor(files *dropzone.State) bool {
+	if s == nil || files == nil {
+		return false
+	}
+	if s.orch.checkoutFileStash.files == files && (s.orch.checkoutFileStash.stashID != 0 || s.HasActiveCheckout()) {
+		return true
+	}
+	for i := range s.tray.draftBox.slots {
+		if st := s.tray.draftBox.slots[i].fileStash; st.files == files && st.stashID != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *State) ownsDisabledFiles(files, prevActive *dropzone.State, wasDetached bool) bool {
+	if s == nil || files == nil {
+		return false
+	}
+	if s.hasFileStashFor(files) {
+		return true
+	}
+	previouslyOwned := prevActive == files || s.orch.mountedFiles == files || wasDetached
+	return previouslyOwned &&
+		s.tray.draftBox.fileSource.Value() == files &&
+		s.tray.draftBox.fileEpoch == files.Epoch() &&
+		(files.Len() > 0 || files.PendingAsync())
+}
+
 func (s *State) draftFiles() *dropzone.State {
 	if s.orch.activeFiles != nil {
 		return s.orch.activeFiles
@@ -132,7 +162,13 @@ func (s *State) draftFiles() *dropzone.State {
 	if s.orch.mountedFiles != nil {
 		return s.orch.mountedFiles
 	}
-	return s.att.internalFiles
+	if f := s.att.internalFiles; f != nil {
+		if s.mountedOptions == nil || s.hasFileStashFor(f) ||
+			(s.mountedOptions.Attachments.Files == nil && (f.Len() > 0 || f.PendingAsync())) {
+			return f
+		}
+	}
+	return nil
 }
 
 func (s *State) abortStashedSelection(
@@ -313,7 +349,8 @@ func (b *composerBinding) trackCheckoutSource() {
 
 func (s *State) checkoutFilesAvailable() bool {
 	owner := s.orch.checkoutFileStash.files
-	return s.orch.detachedVersion == nil && (owner == nil || owner == s.draftFiles())
+	live := s.draftFiles()
+	return s.orch.detachedVersion == nil && (owner == live || (owner == nil && live == s.att.internalFiles))
 }
 
 func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fileStash draftFileStash) {

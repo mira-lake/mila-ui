@@ -89,17 +89,31 @@ func TestRepeatedSlotSwitchInOneBatch(t *testing.T) {
 	}
 }
 
-func insertFileAndPaste(t *testing.T, f *completionInputTest) *dropzone.State {
+func mountAttachmentFiles(t *testing.T, f *completionInputTest) *dropzone.State {
 	t.Helper()
 	files := dropzone.NewState()
 	t.Cleanup(files.Close)
-	files.Replace([]dropzone.Item{{ID: "file", Name: "notes.txt", Data: []byte("file contents")}})
 	f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files, InlineAnchors: prop.True}
+	f.remount()
+	return files
+}
+
+func populateFileAndPaste(t *testing.T, f *completionInputTest, files *dropzone.State) {
+	t.Helper()
+	files.Replace([]dropzone.Item{{ID: "file", Name: "notes.txt", Data: []byte("file contents")}})
 	sn := f.state.AddPastedSnippet("paste contents")
 	if !f.state.InsertAttachmentAnchor("file", "file", "notes.txt", "[File]", "File", -1, -1) ||
 		!f.state.InsertAttachmentAnchor(sn.ID, "paste", "notes", "[Paste]", "Paste", -1, -1) {
 		t.Fatal("could not insert both anchors")
 	}
+}
+
+func insertFileAndPaste(t *testing.T, f *completionInputTest) *dropzone.State {
+	t.Helper()
+	files := dropzone.NewState()
+	t.Cleanup(files.Close)
+	f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files, InlineAnchors: prop.True}
+	populateFileAndPaste(t, f, files)
 	return files
 }
 
@@ -108,15 +122,19 @@ func TestActionSnapshotsPruneDroppedAnchors(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			f := newCompletionInputTest(t)
 			s := &f.state
+			var files *dropzone.State
 			var block composer.TurnBlock
 			if action == "checkout" {
+				files = mountAttachmentFiles(t, f)
 				s.ReplaceDraft("stashed draft")
 				block = s.EnqueueBlock("queued", nil, nil)
 				if !s.CheckoutBlock(block.ID) {
 					t.Fatal("checkout failed")
 				}
+				populateFileAndPaste(t, f, files)
+			} else {
+				files = insertFileAndPaste(t, f)
 			}
-			files := insertFileAndPaste(t, f)
 			var sent []composer.SubmitEvent
 			f.opts.OnSubmit = func(ev composer.SubmitEvent) {
 				sent = append(sent, ev)
@@ -178,6 +196,7 @@ func TestPruneObserverTakesOverDraftAction(t *testing.T) {
 			original := s.EnqueueBlock("original", nil, nil)
 			other := s.EnqueueBlock("incoming", nil, nil)
 			if action == "checkout" {
+				f.remount()
 				// Keep both old anchors and their backing on the active checkout.
 				if !s.CheckoutBlock(original.ID) {
 					t.Fatal("checkout failed")
@@ -236,10 +255,16 @@ func TestDirectEditBeforeDraftSnapshot(t *testing.T) {
 			f := newCompletionInputTest(t)
 			s := &f.state
 			block := s.EnqueueBlock("queued", nil, nil)
-			if action == "commit checkout" && !s.CheckoutBlock(block.ID) {
-				t.Fatal("checkout failed")
+			var files *dropzone.State
+			if action == "commit checkout" {
+				files = mountAttachmentFiles(t, f)
+				if !s.CheckoutBlock(block.ID) {
+					t.Fatal("checkout failed")
+				}
+				populateFileAndPaste(t, f, files)
+			} else {
+				files = insertFileAndPaste(t, f)
 			}
-			files := insertFileAndPaste(t, f)
 			f.remount()
 			s.Text = "replacement"
 			switch action {

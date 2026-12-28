@@ -23,6 +23,19 @@ func runesEqual(a, b []rune) bool {
 // and stripping only synthetic padding runes aligned to p.isPad (including when
 // a multi-event batch edits both ends of the draft around surviving pills).
 func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart, newDisplaySelEnd int) (string, int, int) {
+	return p.decodeDisplayEdit(newDisplay, false, -1, -1, newDisplaySelStart, newDisplaySelEnd)
+}
+
+// DecodeDisplayEditWithSelection translates a single replacement over display
+// rune range [beforeStart, beforeEnd) when the unchanged flanks match p.Display,
+// preserving original pad flags on both flanks and decoding only the inserted
+// middle. When the display does not match that single replacement, it falls
+// back to DecodeDisplayEdit.
+func (p PillProjection) DecodeDisplayEditWithSelection(newDisplay string, beforeStart, beforeEnd, newDisplaySelStart, newDisplaySelEnd int) (string, int, int) {
+	return p.decodeDisplayEdit(newDisplay, true, beforeStart, beforeEnd, newDisplaySelStart, newDisplaySelEnd)
+}
+
+func (p PillProjection) decodeDisplayEdit(newDisplay string, hasBefore bool, beforeStart, beforeEnd, newDisplaySelStart, newDisplaySelEnd int) (string, int, int) {
 	if newDisplay == p.Display {
 		cStart, cEnd := newDisplaySelStart, newDisplaySelEnd
 		if p.HasPads {
@@ -48,6 +61,16 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 	oldRunes := []rune(p.Display)
 	newRunes := []rune(newDisplay)
 	nOld, nNew := len(oldRunes), len(newRunes)
+
+	if p.HasPads && hasBefore && beforeStart >= 0 && beforeEnd >= 0 {
+		lo, hi := min(beforeStart, beforeEnd), max(beforeStart, beforeEnd)
+		suffixLen := nOld - hi
+		if hi <= nOld && nNew >= lo+suffixLen &&
+			runesEqual(oldRunes[:lo], newRunes[:lo]) &&
+			runesEqual(oldRunes[hi:], newRunes[nNew-suffixLen:]) {
+			return p.compactDecodedEdit(newDisplay, newRunes, nOld, lo, nNew-suffixLen, nil, newDisplaySelStart, newDisplaySelEnd)
+		}
+	}
 
 	maxPrefix := 0
 	for maxPrefix < nOld && maxPrefix < nNew && oldRunes[maxPrefix] == newRunes[maxPrefix] {
@@ -77,8 +100,10 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 		for start > 0 && p.isPad[start-1] {
 			start--
 		}
-		for end < nOld && p.isPad[end] {
-			end++
+		if !(p.pillEndsAt(end) && newDisplaySelStart == newDisplaySelEnd && newDisplaySelEnd == nNew-maxSuffix) {
+			for end < nOld && p.isPad[end] {
+				end++
+			}
 		}
 		if end > start && nNew-(nOld-end)-start <= maxDecodeEditDPCells/(end-start) {
 			maxPrefix, maxSuffix = start, nOld-end
@@ -94,6 +119,17 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 		midPadMask = p.alignMiddlePads(oldRunes, newRunes, prefixEnd, oldSuffixStart, newMidEnd)
 	}
 
+	return p.compactDecodedEdit(newDisplay, newRunes, nOld, prefixEnd, newMidEnd, midPadMask, newDisplaySelStart, newDisplaySelEnd)
+}
+
+func (p PillProjection) compactDecodedEdit(
+	newDisplay string,
+	newRunes []rune,
+	nOld, prefixEnd, newMidEnd int,
+	midPadMask []bool,
+	newDisplaySelStart, newDisplaySelEnd int,
+) (string, int, int) {
+	nNew := len(newRunes)
 	// Compact the edited runes in place. The unchanged flanks still use
 	// their original pad flags, with the suffix shifted by the edit.
 	out := newRunes[:0]
@@ -139,6 +175,18 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 		return newDisplay, cStart, cEnd
 	}
 	return string(out), cStart, cEnd
+}
+
+func (p PillProjection) pillEndsAt(end int) bool {
+	if end <= 0 || !p.isPad[end-1] {
+		return false
+	}
+	for _, sp := range p.Spans {
+		if sp.Padded && sp.PillDisplayRuneEnd == end {
+			return true
+		}
+	}
+	return false
 }
 
 // wholePillRange identifies replacements bounded by full wrappers. The matching outer

@@ -184,18 +184,28 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	if o.readOnly || o.disabled {
 		state.att.dragActive, state.att.fileRefDragActive = false, false
 	}
+	prevActive := state.orch.activeFiles
 	if state.orch.activeFiles != files {
 		state.releaseFileSource()
 		state.orch.activeFiles = files
 	}
-	state.orch.mountedFiles = o.Attachments.Files
+	if files != nil {
+		state.orch.mountedFiles = o.Attachments.Files
+	} else if state.ownsDisabledFiles(o.Attachments.Files, prevActive, state.tray.draftBox.detachedFiles) {
+		state.orch.mountedFiles = o.Attachments.Files
+		state.tray.draftBox.detachedFiles = false
+	} else {
+		state.orch.mountedFiles = nil
+	}
 	if files == nil {
 		state.invalidateAttachmentViewer()
 		state.att.dragActive = false
 		state.ed.pendingFocusID = ""
 		return
 	}
+	prevText := state.Text
 	state.bindFileSelection(files)
+	prunedBeforeDrain := state.Text != prevText
 	state.att.onAttachmentsChange = o.Attachments.OnAttachmentsChange
 	state.att.detachedRules = f.rules
 	dz := o.Attachments.Dropzone
@@ -224,13 +234,26 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		}
 	}
 	files.Configure(rules)
+	if prunedBeforeDrain && b.current() && !state.closed {
+		notifyTextChange(prevText, state, o.OnTextChange)
+	}
+	if !b.current() || state.closed || state.orch.activeFiles != files {
+		return
+	}
 	delivered := files.DrainAsync()
 
 	if b.current() && state.orch.activeFiles == files {
 		if delivered {
 			// A single-file delivery can advance the epoch during this refresh.
 			// Retire the old selection before recording the new file IDs.
+			prevAfterDrain := state.Text
 			state.bindFileSelection(files)
+			if b.current() && !state.closed {
+				notifyTextChange(prevAfterDrain, state, o.OnTextChange)
+			}
+			if !b.current() || state.closed || state.orch.activeFiles != files {
+				return
+			}
 		}
 		if annSeq := files.AnnounceSeq(); annSeq > state.att.seenDropAnnounceSeq {
 			state.att.seenDropAnnounceSeq = annSeq
@@ -588,7 +611,7 @@ func (b *composerBinding) pasteAttachments(c *ui.Context, files *dropzone.State,
 	return files.PasteClipboard(c, false, b.attachmentBatch(files, start, end)) != dropzone.PasteNone
 }
 
-func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
+func handleDrops(card ui.Element, b *composerBinding, over *ui.Signal[bool]) {
 	c := ui.Current()
 	canEdit := func() bool { return b.enabled() && !readers.PeekBool(b.o.ReadOnly) }
 	card.OnFileDragOver(func(over bool) {
@@ -612,17 +635,69 @@ func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 		files.EnqueuePaths(c, paths, b.attachmentBatch(files, start, end))
 	})
 
-	ui.Shortcut(ui.Cmd, ui.KeyV, func() {
+	pasteHeld := ui.NewSignal(false).OwnedWrite()
+	pasteAtSelection := func() bool {
 		st := b.state
-		if !canEdit() || c.FocusTakesText() || (!over() && !card.FocusWithin()) || c.ShortcutRepeated() {
-			return
+		if !canEdit() || c.FocusTakesText() {
+			return false
 		}
 		o := b.o
 		files := resolveAttachmentFiles(st, o.Attachments, readers.PeekBool(o.Attachments.Enabled))
 		start, end := st.TextSelection()
 		if b.pasteAttachments(c, files, start, end) {
 			st.Refresh()
+			return true
 		}
+		return false
+	}
+	card.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Mods == ui.Cmd && ev.Key == ui.KeyV {
+			if !ev.Repeat {
+				pasteHeld.Set(pasteAtSelection())
+			}
+			return pasteHeld.Peek()
+		}
+		return false
+	})
+	armed := ui.NewSignal(false).OwnedWrite()
+	ui.Show(func() bool {
+		f := b.frame.Get()
+		return armed.Get() || pasteHeld.Get() || card.FocusWithin() ||
+			(over.Get() && f != nil && f.o.attEnabled && !f.o.disabled && !f.o.readOnly)
+	}, func() {
+		type pasteChord struct{ held, command bool }
+		var next, prev pasteChord
+		readers.Watch(func() bool {
+			held := c.KeyDown(ui.KeyV)
+			next = pasteChord{held, held && c.Modifiers() == ui.Cmd}
+			return next == prev
+		}, func() {
+			prev = next
+			if !next.held {
+				armed.Set(false)
+				pasteHeld.Set(false)
+				return
+			}
+			if !next.command || armed.Peek() || pasteHeld.Peek() {
+				return
+			}
+			if !over.Peek() || ui.Untrack(card.FocusWithin) || !canEdit() || c.FocusTakesText() {
+				return
+			}
+			o := b.o
+			if !readers.PeekBool(o.Attachments.Enabled) {
+				return
+			}
+			files := resolveAttachmentFiles(b.state, o.Attachments, true)
+			armed.Set(files != nil && files.HasClipboardAttachment(c, false))
+		})
+	})
+	ui.Show(armed, func() {
+		ui.Shortcut(ui.Cmd, ui.KeyV, func() {
+			if !c.ShortcutRepeated() {
+				pasteAtSelection()
+			}
+		})
 	})
 	handleTreeDrop(card, b, canEdit)
 }

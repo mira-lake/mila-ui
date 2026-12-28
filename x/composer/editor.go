@@ -215,19 +215,45 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	rawDisplay := state.ed.editorText
 	state.ed.lastEditorText = rawDisplay
 	prevText := state.Text
+	beforeRefs := state.ed.refs
+	prevDisplay := state.ed.pillProj.Display
 	if before.history && state.restoreArchivedDisplaySnapshot(rawDisplay) {
+		if len(beforeRefs) > 0 && (prevText != state.Text || prevDisplay != rawDisplay) {
+			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs)
+		}
+		if dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs); len(dropped) > 0 {
+			revision, text, changes := state.ed.draftRevision, state.Text, state.changes
+			if !removeBackingAttachmentsForDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, dropped) {
+				if state.closed || changes != state.changes {
+					return
+				}
+				state.ed.interceptAction = true
+				state.ed.keyTextPending = true
+				state.invalidateDisplaySync()
+				if revision == state.ed.draftRevision && text == state.Text && o.OnTextChange != nil && state.Text != prevText {
+					o.OnTextChange(state.Text)
+				}
+				return
+			}
+		}
 		shrinkShortRefsIfNeeded(state, o.Options, state.ed.lastSelStart, state.ed.lastSelEnd)
 		if o.OnTextChange != nil && state.Text != prevText {
 			o.OnTextChange(state.Text)
 		}
 		return
 	}
-	decoded, caretStart, _ := state.ed.pillProj.DecodeDisplayEdit(rawDisplay, start, end)
+	var decoded string
+	var caretStart int
+	if before.known {
+		decoded, caretStart, _ = state.ed.pillProj.DecodeDisplayEditWithSelection(rawDisplay, before.start, before.end, start, end)
+	} else {
+		decoded, caretStart, _ = state.ed.pillProj.DecodeDisplayEdit(rawDisplay, start, end)
+	}
 	state.Text = decoded
 	autoPaired := false
 	// A selection covering only synthetic padding also replaces text, even
 	// though its endpoints map to the same canonical position.
-	if o.verbatimWrap && before.start == before.end {
+	if o.verbatimWrap && !before.history && before.start == before.end {
 		at := -1
 		if before.known {
 			at = state.ed.pillProj.DisplayToCanon(before.start)
@@ -317,7 +343,7 @@ func (s *State) cachedHighlightRanges(palette composerPalette) []ui.TextRange {
 }
 
 func liveCanonicalKeyText(k ui.TextKey, state *State) string {
-	if state != nil && state.ed.keyTextPending {
+	if state != nil && (state.ed.keyTextPending || state.Text != state.ed.lastText) {
 		return state.Text
 	}
 	raw := k.Text()
@@ -398,6 +424,7 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	}
 	b.nativeText = state.ed.editorText
 	b.display.Set(b.nativeText)
+	b.publishedDraftRev = state.ed.draftRevision
 	if state.ed.pendingFocusEditor {
 		state.ed.pendingFocusEditor = false
 		if !o.disabled {
@@ -485,6 +512,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	b.editor = editor
 	b.display = display
 	b.nativeText = display.Peek()
+	b.publishedDraftRev = state.ed.draftRevision
 	applyLines := func(minL, maxL int) {
 		if editor.Valid() && b.editor == editor {
 			editor.Lines(minL, maxL)
@@ -539,6 +567,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	var before editorSelection
 	var pending folderEdit
 	var repeated bool
+	var suppressPillHover func()
 	hub := overlay.NewInputHub()
 	mount.ObserveInput(wrap, func(ev ui.InputEvent) { hub.Dispatch(ev) })
 	// Native commands cancel our preedit even when compose and command
@@ -563,7 +592,11 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		case ui.InputKeyDown:
 			before.history = ev.Key == ui.KeyZ && ev.Mods&^ui.Shift == ui.Cmd || ev.Key == ui.KeyY && ev.Mods == ui.Ctrl
 			repeated = ev.Repeat
-			state.ed.inlinePills.suppressHover()
+			if suppressPillHover != nil {
+				suppressPillHover()
+			} else {
+				state.ed.inlinePills.suppressHover()
+			}
 		case ui.InputPointerUp:
 			state.Refresh()
 		}
@@ -634,8 +667,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if source.Preedit().Composing(k) || editor.Composing() {
 			return k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift)
 		}
-		if (k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !state.ed.interceptAction && slot == state.editorSlotKey() && !readers.PeekBool(b.o.ReadOnly) && liveCanonicalKeyText(k, state) == state.Text && b.frame.Peek().session.moveRow(k, state) {
-			return true
+		if (k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !state.ed.interceptAction && slot == state.editorSlotKey() && state.ed.draftRevision == b.publishedDraftRev && !readers.PeekBool(b.o.ReadOnly) && liveCanonicalKeyText(k, state) == state.Text {
+			if session := b.frame.Peek().session; session.caretAtTrigger(state) && session.moveRow(k, state) {
+				return true
+			}
 		}
 		defer state.Refresh()
 		o := b.peekOptions()
@@ -654,7 +689,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			}
 		}
 		now := svc.Now()
-		if slot != state.editorSlotKey() {
+		if slot != state.editorSlotKey() || state.ed.draftRevision != b.publishedDraftRev {
 			commitCanonicalKeyText(k, state, o)
 			if !handleSubmitKey(k, state, o, submitText) {
 				handleDraftBoxKey(k, now, state, o)
@@ -685,10 +720,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if handleAtomicRefDeleteKey(k, state, files, o, start, end) {
 			return true
 		}
-		if handleAtomicVerbatimDeleteKey(k, state, o, start, end) {
+		if handleAtomicVerbatimDeleteKey(k, state, files, o, start, end) {
 			return true
 		}
-		if handleSyntheticOuterPadDeleteKey(k, state, o, lo, hi, start, end) {
+		if handleSyntheticOuterPadDeleteKey(k, state, files, o, lo, hi, start, end) {
 			return true
 		}
 		return handleTextKey(k, repeated, now, state, o, files, start, end, submitText)
@@ -774,7 +809,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		})
 	})
 
-	b.pills(wrap, editor, lines)
+	suppressPillHover = b.pills(wrap, editor, lines)
 	if fn := b.o.OnEditor; fn != nil {
 		fn(editor)
 	}

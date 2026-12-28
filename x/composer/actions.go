@@ -75,9 +75,9 @@ func hasPinnedPlanAction(state *State, actions []ToolbarAction) bool {
 	return false
 }
 
-func actionIsActive(state *State, a ToolbarAction) bool {
+func actionIsActive(state *State, o resolvedOptions, a ToolbarAction) bool {
 	if a.IsPlanMode {
-		return state != nil && state.PlanMode
+		return !o.DisablePlanMode && state != nil && state.PlanMode
 	}
 	return a.Toggle && a.Active
 }
@@ -90,6 +90,9 @@ func invokeToolbarAction(state *State, o resolvedOptions, a ToolbarAction) {
 		return
 	}
 	if a.IsPlanMode {
+		if o.DisablePlanMode {
+			return
+		}
 		state.PlanMode = !state.PlanMode
 		if o.OnPlanModeChange != nil {
 			o.OnPlanModeChange(state.PlanMode)
@@ -207,11 +210,15 @@ func hoverPrimaryTextStyle(tok *theme.Tokens) s.Attr {
 func smallRadiusStyle(tok *theme.Tokens) s.Attr { return s.Radius(tok.Radius.Small) }
 
 func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinnable bool, tokens ui.Reader[*theme.Tokens], available func() bool, open *ui.Signal[bool], key string) {
-	rowDisabled := o.disabled || o.readOnly || a.Disabled
+	rowDisabled := o.disabled || o.readOnly || a.Disabled || (a.IsPlanMode && o.DisablePlanMode)
 	active := func() bool { return a.Toggle && a.Active }
 	if a.IsPlanMode {
-		plan := ui.NewMemo(func() bool { state.changes.Get(); return state.PlanMode })
-		active = plan.Get
+		if o.DisablePlanMode {
+			active = readers.False
+		} else {
+			plan := ui.NewMemo(func() bool { state.changes.Get(); return state.PlanMode })
+			active = plan.Get
+		}
 	}
 	pinned := func() bool { state.changes.Get(); return state.IsActionPinned(a.ID) }
 
@@ -433,8 +440,8 @@ func renderPinnedActions(state *State, o resolvedOptions, actions []ToolbarActio
 }
 
 func renderPinnedActionButton(state *State, o resolvedOptions, a ToolbarAction, tok theme.Tokens, palette composerPalette, narrow bool) {
-	disabled := o.disabled || o.readOnly || a.Disabled
-	active := actionIsActive(state, a)
+	disabled := o.disabled || o.readOnly || a.Disabled || (a.IsPlanMode && o.DisablePlanMode)
+	active := actionIsActive(state, o, a)
 
 	short := a.ShortLabel
 	if short == "" {

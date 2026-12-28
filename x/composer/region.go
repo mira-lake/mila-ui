@@ -140,7 +140,7 @@ func (b *composerBinding) expandButton() {
 		Icon:     icon,
 		Style:    button.Style{Variant: button.Quiet, Size: button.Mini, IconOnly: true},
 		Progress: true,
-	})
+	}).Disabled(func() bool { return view().o.disabled })
 	btn.Style(s.Position(s.Absolute), s.Top(0), s.InsetEnd(0), s.ZIndex(2), s.Width(composerExpandBadgeSize), s.Height(composerExpandBadgeSize), s.Dynamic(func() s.Attr {
 		f := view()
 		face := func(h, p, k bool) s.Attr {
