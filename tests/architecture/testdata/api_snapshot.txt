@@ -4703,6 +4703,7 @@ pkg ui/markdowneditor
     method (*State) Frontmatter() string
     method (*State) Info() RoundTripInfo
     method (*State) MarkSaved()
+    method (*State) MarkSavedAs(saved string)
     method (*State) Markdown() string
     method (*State) Mode() Mode
     method (*State) Redo()
