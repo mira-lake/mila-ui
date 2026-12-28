@@ -67,6 +67,23 @@ func TestBasicInputAndTextAreaSmoke(t *testing.T) {
 	}
 }
 
+func TestInput11ResetTarget(t *testing.T) {
+	ui.TakeTurn(t)
+	model := newModel()
+	model.Value.Set("sa-custom")
+	tt := ui.NewTester(func() {
+		inputexamples.Input11(model)
+	}, 420, 160)
+	defer tt.Close()
+	tt.SetLocale("en")
+	if err := tt.Click("Reset to sa-amber-tide"); err != nil {
+		t.Fatal(err)
+	}
+	if model.Value.Peek() != "" || !tt.HasExactText("sa-amber-tide") {
+		t.Fatal("reset did not restore the advertised automatic name")
+	}
+}
+
 func TestInput08PasswordToggleSmoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})

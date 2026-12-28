@@ -76,6 +76,33 @@ func (d *autoValueInputDemo) autoValue() string {
 	return "sa-" + autoValueDemoSuffixes[idx]
 }
 
+func (d *autoValueInputDemo) resetLabel(locale string) string {
+	return autoValueInputCopy(locale, "ResetLabel", map[string]any{"value": d.autoValue()})
+}
+
+func (d *autoValueInputDemo) feedback(locale string, editing, narrow bool) string {
+	// AutoValue binds an empty string for both blank and seed-only drafts.
+	// A typed name can match the candidate and still be a custom value.
+	auto := d.Value.Get() == ""
+	locked := d.ReadOnly.Get() || d.Disabled.Get()
+	key := "FeedbackCustom"
+	switch {
+	case auto && !editing && narrow:
+		key = "FeedbackAutoCompact"
+	case auto && locked:
+		return autoValueInputCopy(locale, "FeedbackAutoLocked")
+	case locked:
+		key = "FeedbackCustomLocked"
+	case editing && auto:
+		key = "FeedbackFallback"
+	case editing:
+		key = "FeedbackEditing"
+	case auto:
+		return autoValueInputCopy(locale, "FeedbackAuto")
+	}
+	return autoValueInputCopy(locale, key, map[string]any{"value": d.autoValue()})
+}
+
 func (d *autoValueInputDemo) resolvedAppearance() input.Appearance {
 	switch d.Appearance.Get() {
 	case "filled":
@@ -96,6 +123,7 @@ func renderAutoValueInputPreview(d *autoValueInputDemo) {
 			AutoValue:  d.autoValue,
 			BadgeLabel: func() string { return autoValueInputCopy(c.Locale(), "Badge") },
 			SeedText:   prop.Str("sa-"),
+			ResetLabel: func() string { return d.resetLabel(c.Locale()) },
 			Icon:       icons.GitBranchPlus,
 			Monospace:  true,
 		})
@@ -139,7 +167,7 @@ func (s *State) autoValueInputDetail() documentDetail {
 											AutoValue:  d.autoValue,
 											BadgeLabel: func() string { return autoValueInputCopy(c.Locale(), "Badge") },
 											SeedText:   prop.Str("sa-"),
-											ResetLabel: func() string { return autoValueInputCopy(c.Locale(), "ResetLabel") },
+											ResetLabel: func() string { return d.resetLabel(c.Locale()) },
 											Icon:       icons.GitBranchPlus,
 											Appearance: cfg.appearance,
 											Monospace:  cfg.monospace,
@@ -175,18 +203,15 @@ func (s *State) autoValueInputDetail() documentDetail {
 							traversal.Get()
 							return field.FocusWithin() && c.FocusTakesText()
 						})
+						size := field.Size()
+						// Show the full name below the field when the icon and badge
+						// crowd it. A zero width means the field has yet to be laid out.
+						narrow := ui.NewMemo(func() bool {
+							w := size.Get().Width
+							return w > 0 && w < 220
+						})
 						ui.Text(func() string {
-							value := d.Value.Get()
-							if editing.Get() {
-								if value == "" {
-									value = d.autoValue()
-								}
-								return autoValueInputCopy(c.Locale(), "FeedbackEditing", map[string]any{"value": value})
-							}
-							if value != "" {
-								return autoValueInputCopy(c.Locale(), "FeedbackCustom", map[string]any{"value": value})
-							}
-							return autoValueInputCopy(c.Locale(), "FeedbackAuto", map[string]any{"value": d.autoValue()})
+							return d.feedback(c.Locale(), editing.Get(), narrow.Get())
 						}).Style(theme.TextRoleStyle(theme.TextCaption), paintutil.MutedText(tok))
 					})
 				},
