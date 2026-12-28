@@ -178,6 +178,17 @@ func (st *tabsState) scheduleSelectionNormalize() {
 	})
 }
 
+func (st *tabsState) handleBodyFocusLeave() {
+	if !st.alive || (st.bodyEl.Valid() && ui.Untrack(st.bodyEl.FocusWithin)) {
+		return
+	}
+	if ui.Untrack(st.c.Root().FocusWithin) || st.c.FocusInOverlay() {
+		st.pendingFocusID = ""
+		st.pendingFocusVis = false
+		st.stripState.CloseFocusID = ""
+	}
+}
+
 func (st *tabsState) markTabBlurred(id string, voluntary bool) {
 	if st.focusedTabID == id {
 		if !voluntary {

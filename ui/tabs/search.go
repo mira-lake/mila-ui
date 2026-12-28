@@ -114,7 +114,7 @@ type tabSearchHost struct {
 	recentExpSig  *ui.Signal[bool]
 	triggerSig    *ui.Signal[ui.Element]
 	triggerInView ui.Reader[bool]
-	panelEl       ui.Element
+	closeRowEl    ui.Element
 	inputEl       *ui.TextInputElement
 }
 
@@ -130,7 +130,7 @@ func newTabSearchHost() tabSearchHost {
 
 func (h *tabSearchHost) dispose() {
 	h.core.Reset()
-	h.panelEl = ui.Element{}
+	h.closeRowEl = ui.Element{}
 	h.inputEl = nil
 }
 
@@ -144,6 +144,7 @@ func (h *tabSearchHost) open(st *tabsState) bool {
 		return false
 	}
 	h.core.OpenPopover()
+	h.closeRowEl = ui.Element{}
 	if h.querySig.Peek() != "" {
 		h.querySig.Set("")
 	}
@@ -164,7 +165,7 @@ func (h *tabSearchHost) close(st *tabsState, focusTrigger bool) {
 	if h.openSig.Peek() {
 		h.openSig.Set(false)
 	}
-	h.panelEl = ui.Element{}
+	h.closeRowEl = ui.Element{}
 	h.inputEl = nil
 	if focusTrigger && st != nil && st.alive && !st.isDisabledPeek() && !st.c.WindowHidden().Peek() {
 		if trig := h.triggerSig.Peek(); trig.Valid() {
@@ -189,7 +190,7 @@ func (h *tabSearchHost) reset() {
 	if h.openSig.Peek() {
 		h.openSig.Set(false)
 	}
-	h.panelEl = ui.Element{}
+	h.closeRowEl = ui.Element{}
 	h.inputEl = nil
 }
 
@@ -215,7 +216,7 @@ func (h *tabSearchHost) activateOpen(st *tabsState, id string, focusVisible bool
 	st.selectTab(id, true, focusVisible, false)
 }
 
-func (h *tabSearchHost) closeOpen(st *tabsState, id string, refocus bool) {
+func (h *tabSearchHost) closeOpen(st *tabsState, id string, refocus bool, originRow ui.Element) {
 	if st == nil || !st.alive {
 		return
 	}
@@ -229,6 +230,11 @@ func (h *tabSearchHost) closeOpen(st *tabsState, id string, refocus bool) {
 		return
 	}
 	h.core.RecordCloseAttempt(id, refocus)
+	if refocus {
+		h.closeRowEl = originRow
+	} else {
+		h.closeRowEl = ui.Element{}
+	}
 	st.onClose(id)
 	ui.Flush()
 	h.reconcileCloseFocus(st)
@@ -240,7 +246,9 @@ func (h *tabSearchHost) reconcileCloseFocus(st *tabsState) {
 	}
 	items := st.liveItemsPeek()
 	if tabscore.ReconcileSearchCloseFocus(&h.core, tabItemList(items)) {
-		origin := h.panelEl.Valid() && ui.Untrack(h.panelEl.FocusWithin)
+		originRow := h.closeRowEl
+		h.closeRowEl = ui.Element{}
+		origin := originRow.Valid() && ui.Untrack(originRow.FocusWithin)
 		if h.inputEl != nil && h.inputEl.Valid() && st.canRecoverFocus(origin) {
 			h.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
 		}
@@ -393,7 +401,6 @@ func mountTabSearchPopover(st *tabsState) {
 			Label:        labelFn,
 			AnchorReader: st.search.triggerSig,
 			Configure: func(panel ui.Element) {
-				st.search.panelEl = panel
 				panel.TabStop(false).FocusRing(false)
 				panel.OnKey(func(k ui.KeyEvent) bool {
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
@@ -772,6 +779,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 		if st.alive {
 			if _, present := st.peekSnapshot().byID[id]; present {
 				st.search.core.RecordCloseAttempt("", false)
+				st.search.closeRowEl = ui.Element{}
 			}
 		}
 	})
@@ -867,7 +875,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 			st.bindButtonClick(closeBtn, func() bool { return isDisMemo.Peek() }, func() {
 				refocus := (closeBtn.Valid() && ui.Untrack(closeBtn.Focused)) ||
 					(rowBtn.Valid() && ui.Untrack(rowBtn.Focused))
-				st.search.closeOpen(st, id, refocus)
+				st.search.closeOpen(st, id, refocus, row)
 			})
 		})
 	})

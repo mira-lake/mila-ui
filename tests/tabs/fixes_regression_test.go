@@ -1141,12 +1141,14 @@ func TestTabsSameFrameReplaceDoesNotStealExternalFocus(t *testing.T) {
 			{ID: "b", Label: "Beta", Closable: true},
 		}, nil)
 		extClicks := 0
+		var closeCalls []string
 		var focusExternal func()
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 				tabs.Tabs(selected, items, tabs.Options{
 					Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
 					OnClose: func(id string) {
+						closeCalls = append(closeCalls, id)
 						items.Set([]tabs.Item{{ID: "b", Label: "Beta", Closable: true}})
 						focusExternal()
 					},
@@ -1161,20 +1163,23 @@ func TestTabsSameFrameReplaceDoesNotStealExternalFocus(t *testing.T) {
 		clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Search tabs"))
 		h.Frame()
 		dlg := h.MustAccessByRole(ui.RoleDialog, "Search tabs")
-		// Tab to Alpha row inside search popover, then click its Close button.
-		for range 6 {
+		focusedClose := false
+		for range 12 {
 			h.Key(0, ui.KeyTab)
-			if h.Focused("Alpha") {
+			if btn, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Alpha"); ok && btn.Focused {
+				focusedClose = true
 				break
 			}
 		}
-		closeAlpha, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Alpha")
-		if !ok {
-			t.Fatal("missing Close Alpha button inside search popover")
+		if !focusedClose {
+			t.Fatal("failed to focus Close Alpha button inside search popover")
 		}
-		clickAccess(h, closeAlpha)
+		h.Key(0, ui.KeyEnter)
 		h.Frame()
 
+		if !slices.Equal(closeCalls, []string{"a"}) {
+			t.Fatalf("expected Close Alpha to request closing a, got %v", closeCalls)
+		}
 		if !h.Focused("External Action") {
 			t.Fatal("search close focus recovery stole focus from External Action button")
 		}
@@ -1182,6 +1187,66 @@ func TestTabsSameFrameReplaceDoesNotStealExternalFocus(t *testing.T) {
 		h.Frame()
 		if extClicks != 1 {
 			t.Fatalf("External Action did not receive Enter after search close handoff: clicks=%d", extClicks)
+		}
+	})
+
+	t.Run("search_popover_close_hands_focus_to_other_result_does_not_steal", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		items := ui.NewSignalFunc([]tabs.Item{
+			{ID: "a", Label: "Alpha", Closable: true},
+			{ID: "b", Label: "Beta", Closable: true},
+		}, nil)
+		var closeCalls []string
+		var h *testkit.Harness
+		h = testkit.New(t, func() {
+			tabs.Tabs(selected, items, tabs.Options{
+				// Narrow scroll cap hides strip close buttons so search result close
+				// button names uniquely target the popover buttons.
+				MaxTabWidth: 44,
+				Search:      &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
+				OnClose: func(id string) {
+					closeCalls = append(closeCalls, id)
+					if id == "a" {
+						items.Set([]tabs.Item{{ID: "b", Label: "Beta", Closable: true}})
+						if err := h.Focus("Close Beta"); err != nil {
+							t.Errorf("focus Close Beta failed: %v", err)
+						}
+					}
+				},
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.SettleFrames(3)
+
+		clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Search tabs"))
+		h.Frame()
+		dlg := h.MustAccessByRole(ui.RoleDialog, "Search tabs")
+		focusedClose := false
+		for range 12 {
+			h.Key(0, ui.KeyTab)
+			if btn, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Alpha"); ok && btn.Focused {
+				focusedClose = true
+				break
+			}
+		}
+		if !focusedClose {
+			t.Fatal("failed to focus Close Alpha button inside search popover")
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+
+		if !slices.Equal(closeCalls, []string{"a"}) {
+			t.Fatalf("expected Close Alpha to request closing a, got %v", closeCalls)
+		}
+		closeBeta, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Beta")
+		if !ok || !closeBeta.Focused {
+			t.Fatalf("search close focus recovery stole focus from surviving result Close Beta: found=%t focused=%t inputFocused=%t",
+				ok, closeBeta.Focused, h.MustAccessByRole(ui.RoleTextField, "Search tabs").Focused)
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if !slices.Equal(closeCalls, []string{"a", "b"}) {
+			t.Fatalf("Close Beta did not remain interactive after reverse-order handoff: closeCalls=%v", closeCalls)
 		}
 	})
 }
@@ -1240,10 +1305,13 @@ func TestTabsWindowBlurAndInactiveFocusRecovery(t *testing.T) {
 				items := ui.NewSignalFunc([]tabs.Item{
 					{ID: "a", Label: "Alpha", Closable: true},
 				}, nil)
+				var closeCalls []string
 				h := testkit.New(t, func() {
 					tabs.Tabs(selected, items, tabs.Options{
 						Overflow: tabs.TabOverflowScroll,
-						OnClose:  func(string) {}, // Defer actual removal until after window refocus.
+						OnClose: func(id string) {
+							closeCalls = append(closeCalls, id)
+						}, // Defer actual removal until after window refocus.
 					})
 				}, testkit.WithSize(460, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 				h.SettleFrames(3)
@@ -1256,6 +1324,9 @@ func TestTabsWindowBlurAndInactiveFocusRecovery(t *testing.T) {
 				if pendingClose {
 					h.Key(0, ui.KeyDelete)
 					h.Frame()
+					if !slices.Equal(closeCalls, []string{"a"}) {
+						t.Fatalf("expected Delete to request closing Alpha, got %v", closeCalls)
+					}
 				}
 
 				// Dispatch real SurfaceBlur then SurfaceFocus; Alpha remains focused afterward.

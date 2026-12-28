@@ -300,16 +300,7 @@ func (st *tabsState) mount() ui.Element {
 	})
 
 	st.bodyEl = body
-	body.OnFocusLeave(func() {
-		if !st.alive || (st.bodyEl.Valid() && ui.Untrack(st.bodyEl.FocusWithin)) {
-			return
-		}
-		if ui.Untrack(st.c.Root().FocusWithin) || st.c.FocusInOverlay() {
-			st.pendingFocusID = ""
-			st.pendingFocusVis = false
-			st.stripState.CloseFocusID = ""
-		}
-	})
+	body.OnFocusLeave(func() { st.handleBodyFocusLeave() })
 
 	st.bindStripMemos()
 
