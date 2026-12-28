@@ -257,7 +257,11 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 
 		watchTrackAvailability(control, gate, retireDrag)
 
-		bubble := newSliderBubbleController(c, control, baseTokens)
+		themeStamp := ui.NewMemo(func() uint64 { return paintutil.TokenStamp(tokens.Get()) })
+		var bubble *sliderBubbleController
+		if !o.HideBubble {
+			bubble = newSliderBubbleController(c, control, baseTokens)
+		}
 
 		// Watch thumb animation targets and floating bubble state.
 		var (
@@ -288,12 +292,14 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			rtl := rtlReader.Get()
 			sz := ctrlSize.Get()
 			_ = winSize.Get()
-			tokStamp := paintutil.TokenStamp(tokens.Get())
+			tokStamp := themeStamp.Get()
 			_ = keyStepRevSig.Get()
-			_ = bubble.keyStepTickSig.Get()
+			if bubble != nil {
+				_ = bubble.keyStepTickSig.Get()
+			}
 
 			var label string
-			if !dis && iv && !wh && wa {
+			if bubble != nil && !dis && iv && !wh && wa {
 				label = bubble.readLabel(o, val, minVal, maxVal, pressed || focusVis, hasFocus, pendingKeyStep)
 			}
 
@@ -320,33 +326,35 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			ksAt := keyStepAt
 			pendingKeyStep = false
 
-			tok := tokens.Peek()
-			inset := paintutil.NativeSpace(tok, 2.5)
-			visFrac := slidercore.VisualFraction(curVal, minVal, maxVal, curRTL)
-			localX := slidercore.ThumbCenterX(0, curWidth, inset, visFrac)
+			still := curReduced || curDis || !curVis || !curWinAct
+			if bubble != nil {
+				tok := tokens.Peek()
+				inset := paintutil.NativeSpace(tok, 2.5)
+				visFrac := slidercore.VisualFraction(curVal, minVal, maxVal, curRTL)
+				localX := slidercore.ThumbCenterX(0, curWidth, inset, visFrac)
 
-			bf := bubble.update(bubbleUpdateInput{
-				now:          c.Now(),
-				hideBubble:   o.HideBubble,
-				reduced:      curReduced,
-				disabled:     curDis,
-				visible:      curVis,
-				windowActive: curWinAct,
-				pressed:      curPressed,
-				focusVisible: curFocusVis,
-				hasFocus:     curFocused,
-				keyStepFired: ksFired,
-				keyStepAt:    ksAt,
-				value:        curVal,
-				minVal:       minVal,
-				maxVal:       maxVal,
-				step:         o.Step,
-				thumbIdx:     0,
-				localX:       localX,
-				cy:           inset,
-				label:        curLabel,
-				tok:          tok,
-			})
+				bubble.update(bubbleUpdateInput{
+					now:          c.Now(),
+					reduced:      curReduced,
+					disabled:     curDis,
+					visible:      curVis,
+					windowActive: curWinAct,
+					pressed:      curPressed,
+					focusVisible: curFocusVis,
+					hasFocus:     curFocused,
+					keyStepFired: ksFired,
+					keyStepAt:    ksAt,
+					value:        curVal,
+					minVal:       minVal,
+					maxVal:       maxVal,
+					step:         o.Step,
+					thumbIdx:     0,
+					localX:       localX,
+					cy:           inset,
+					label:        curLabel,
+					tok:          tok,
+				})
+			}
 
 			hoverTarget := float32(0)
 			if curHovered || curPressed {
@@ -356,13 +364,9 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			if curPressed || curFocusVis {
 				activeTarget = 1
 			}
-			if bf.Still {
-				if hoverAnim.Peek() != hoverTarget || !ui.Untrack(hoverAnim.Settled) {
-					hoverAnim.Jump(hoverTarget)
-				}
-				if activeAnim.Peek() != activeTarget || !ui.Untrack(activeAnim.Settled) {
-					activeAnim.Jump(activeTarget)
-				}
+			if still {
+				paintutil.Snap(hoverAnim, hoverTarget)
+				paintutil.Snap(activeAnim, activeTarget)
 			} else {
 				if hoverAnim.Target() != hoverTarget {
 					hoverAnim.Animate(hoverTarget, precisionThumbAnim)

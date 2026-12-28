@@ -25,7 +25,6 @@ const (
 	BubbleMaxTiltDeg  float64 = 14
 	BubbleVelDeadzone float64 = 55
 	BubbleVelScale    float64 = 520
-	BubbleVelSnapEps  float64 = 5
 	BubbleVelHoldSec  float64 = 0.028
 	BubbleVelDecaySec float64 = 0.055
 	BubbleVelEMAConst float64 = 0.028
@@ -291,7 +290,7 @@ func (b *BubbleTracker) SampleTiltTarget(now time.Time, dragging, still bool, th
 			if dtFrame > 0 {
 				b.velX *= math.Exp(-dtFrame / BubbleVelDecaySec)
 			}
-			if !IsFinite64(b.velX) || math.Abs(b.velX) < BubbleVelSnapEps {
+			if !IsFinite64(b.velX) || math.Abs(b.velX) <= BubbleVelDeadzone {
 				b.velX = 0
 			} else {
 				schedule = BubbleScheduleFrame
@@ -303,8 +302,8 @@ func (b *BubbleTracker) SampleTiltTarget(now time.Time, dragging, still bool, th
 	b.lastFrameTime = now
 
 	absV := math.Abs(b.velX)
+	// Keep sub-threshold samples so steady motion can accumulate across frames.
 	if absV <= BubbleVelDeadzone {
-		b.velX = 0
 		return 0, BubbleScheduleNone
 	}
 	mag := BubbleMaxTiltDeg * math.Tanh((absV-BubbleVelDeadzone)/BubbleVelScale)
@@ -481,7 +480,8 @@ func FormatBubbleValue(v, minVal, maxVal, step float64, custom func(float64) str
 		res      float64
 		useSci   bool
 	)
-	if IsFinite64(step) && step > 0 {
+	stepped := IsFinite64(step) && step > 0
+	if stepped {
 		res = step
 		decimals = max(FloatDecimals(step), FloatDecimals(minVal))
 		if decimals > 6 || (math.Abs(v) >= 1e9 && step >= 1e6) || math.Abs(v) >= 1e12 {
@@ -512,10 +512,10 @@ func FormatBubbleValue(v, minVal, maxVal, step float64, custom func(float64) str
 	}
 
 	if useSci {
-		return formatBubbleScientific(v, res, step > 0)
+		return formatBubbleScientific(v, res, stepped)
 	}
-	if v != 0 && decimals > 0 && math.Abs(v) < math.Pow10(-decimals-1) && step > 0 {
-		return formatBubbleScientific(v, res, step > 0)
+	if v != 0 && decimals > 0 && math.Abs(v) < math.Pow10(-decimals-1) && stepped {
+		return formatBubbleScientific(v, res, stepped)
 	}
 	out := strconv.FormatFloat(v, 'f', decimals, 64)
 	if strings.HasPrefix(out, "-") && isFormattedZero(out[1:]) {

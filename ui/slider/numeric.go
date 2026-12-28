@@ -24,7 +24,7 @@ type SliderInputOptions struct {
 	Options
 	// InputLabel supplies the accessible name for the paired numeric text input.
 	InputLabel prop.Text
-	// InputWidth sets the numeric editor width in DIPs; non-positive values default to 80.
+	// InputWidth sets the numeric editor width in DIPs; non-positive or non-finite values default to 80.
 	InputWidth float32
 }
 
@@ -42,11 +42,11 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 	}
 	initVal := valSig.Peek()
 	inputWidth := o.InputWidth
-	if inputWidth <= 0 {
+	if !slidercore.IsFinite32(inputWidth) || inputWidth <= 0 {
 		inputWidth = 80
 	}
 
-	root := ui.Column().Style(
+	root := ui.Column().DimDisabled(false).Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Gap(theme.SpaceInline),
@@ -64,11 +64,10 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 		dirty             bool
 		wasFocused        bool
 		sliderIntent      bool
-		userBlurIntent    bool
+		tabIntent         bool
 		pendingBlurCommit bool
 		blurPostGen       uint64
 		alive             = true
-		replacingText     bool
 		editor            *ui.TextInputElement
 		sliderEl          ui.Element
 		preedit           *overlay.PreeditTracker
@@ -84,7 +83,8 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 	gate := overlay.TrackAvailability(root, disReader, nil)
 	windowReady := func() bool { a := gate.Peek(); return !a.Inactive && !a.Hidden }
 
-	if blurLeaf, ok := paintutil.PassiveLeaf(root, paintutil.ProbeStyle); ok {
+	blurLeaf, ok := paintutil.PassiveLeaf(root, paintutil.ProbeStyle)
+	if ok {
 		blurLeaf.Draw(func(p *ui.Painter, _ ui.Rect) {
 			if !pendingBlurCommit {
 				return
@@ -111,7 +111,6 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 		lastSyncedVal = v
 		dirty = false
 		badSig.Set(false)
-		replacingText = true
 		if resetIME {
 			nextSig := ui.NewSignal(formatted).OwnedWrite()
 			draftSig = nextSig
@@ -119,7 +118,6 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 		} else {
 			draftSig.Set(formatted)
 		}
-		replacingText = false
 	}
 
 	commit = func() {
@@ -142,12 +140,27 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 	}
 
 	root.Children(func() {
-		ui.Row().Style(
+		row := ui.Row().Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
 			s.Align(s.Start),
 			s.Gap(theme.SpaceControl),
-		).Children(func() {
+		)
+		errEl := ui.Text(func() string {
+			key := "sliderNumberInvalid"
+			if o.Step > 0 {
+				key = "sliderNumberStepInvalid"
+			}
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), key, map[string]any{
+				"min":  slidercore.FormatNumber(minVal),
+				"max":  slidercore.FormatNumber(maxVal),
+				"step": slidercore.FormatNumber(o.Step),
+			})
+		}).Style(
+			s.LineHeight(1.5),
+			paintutil.DangerCaption(tokens),
+		).Hidden(func() bool { return !badSig.Get() })
+		row.Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				sliderEl = Slider(valSig, minVal, maxVal, o.Options)
 				// Observe slider press/key intent in capture phase BEFORE focus
@@ -179,8 +192,10 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 			)
 			mount.ObserveInput(inputBox, func(ev ui.InputEvent) {
 				hub.Dispatch(ev)
-				if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyTab {
-					userBlurIntent = true
+				if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
+					tabIntent = true
+					// A shortcut can consume Tab without moving focus.
+					c.Post(func() { tabIntent = false })
 				}
 			})
 			inputBox.Children(func() {
@@ -190,10 +205,8 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 						Label:   o.InputLabel,
 						Invalid: badSig.Get,
 					})
+					editor.Element.ErrorMessage(errEl)
 					draftChanged := func() {
-						if replacingText {
-							return
-						}
 						if sliderIntent {
 							// Blur-driven preedit flush after a slider press must
 							// not resurrect the discarded composition.
@@ -204,18 +217,6 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 						dirty = true
 						badSig.Set(false)
 					}
-					// Watch the bound draft signal directly in addition to OnChange
-					// so Undo/Redo text restorations also mark the draft dirty.
-					draftWatchInit := false
-					ui.Watch(func() string {
-						return sig.Get()
-					}, func(_, _ string) {
-						if !draftWatchInit {
-							draftWatchInit = true
-							return
-						}
-						draftChanged()
-					})
 					editor.OnPressOutside(func() {
 						if pendingBlurCommit {
 							pendingBlurCommit = false
@@ -223,10 +224,6 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 							if !sliderIntent && !isDisabled() && windowReady() && editor.LayoutBounds().W > 0 {
 								commit()
 							}
-							return
-						}
-						if wasFocused {
-							userBlurIntent = true
 						}
 					})
 					editorGate := overlay.TrackAvailability(editor.Element, disReader, nil)
@@ -238,6 +235,8 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 							blurPostGen++
 						}
 					})
+					// Native edits, including undo and redo, fire OnChange.
+					// Host replacements and formatting only write the signal.
 					editor.OnChange(draftChanged)
 					editor.OnSubmit(func() {
 						if preedit != nil && preedit.Marked() {
@@ -258,63 +257,44 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 					editor.OnFocus(func(in bool) {
 						if in {
 							sliderIntent = false
-							userBlurIntent = false
+							tabIntent = false
 							pendingBlurCommit = false
 							blurPostGen++
 							wasFocused = true
 							return
 						}
-						prevFocused := wasFocused
-						wasFocused = false
-						fromUser := userBlurIntent
-						userBlurIntent = false
 						if sliderIntent {
 							sliderIntent = false
 							pendingBlurCommit = false
 							blurPostGen++
 							replaceDraft(valSig.Peek(), false)
+						}
+					})
+					// On a window blur MyGo notifies leave while the editor
+					// still owns focus. A real transfer notifies it afterwards.
+					editor.OnFocusLeave(func() {
+						if !wasFocused || ui.Untrack(editor.Focused) {
 							return
 						}
-						// Window blur or hidden window never commits a pending edit.
-						if !prevFocused || !windowReady() {
-							pendingBlurCommit = false
-							blurPostGen++
+						wasFocused = false
+						fromTab := tabIntent
+						tabIntent = false
+						if !windowReady() || isDisabled() || !dirty {
 							return
 						}
-						// Pointer clicks outside and Tab key navigation commit
-						// synchronously; non-input blurs (ancestor disable, hide, or
-						// programmatic Focus) wait for OnPressOutside or the next
-						// paint sample to confirm the editor remained enabled and visible.
-						if fromUser {
-							if !isDisabled() && editor.LayoutBounds().W > 0 {
+						// Pointer transfers finish in OnPressOutside. For other
+						// transfers, verify visibility and enabled state at paint.
+						if fromTab {
+							if editor.LayoutBounds().W > 0 {
 								commit()
 							}
-						} else if dirty && !isDisabled() {
+						} else {
 							pendingBlurCommit = true
+							blurLeaf.Repaint()
 						}
 					})
 				})
 			})
-		})
-
-		ui.Show(badSig, func() {
-			errEl := ui.Text(func() string {
-				key := "sliderNumberInvalid"
-				if o.Step > 0 {
-					key = "sliderNumberStepInvalid"
-				}
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), key, map[string]any{
-					"min":  slidercore.FormatNumber(minVal),
-					"max":  slidercore.FormatNumber(maxVal),
-					"step": slidercore.FormatNumber(o.Step),
-				})
-			}).Style(
-				s.LineHeight(1.5),
-				paintutil.DangerCaption(tokens),
-			)
-			if editor != nil && editor.Valid() {
-				editor.Element.ErrorMessage(errEl)
-			}
 		})
 	})
 
@@ -322,6 +302,11 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 	readers.WatchFunc(valSig.Get, func(val, _ float64) {
 		if !slidercore.SameFloat(val, lastSyncedVal) {
 			sliderIntent = false
+			// Equal text does not wake the native text binding. Drop any
+			// marked text before the next blur can append it to the host value.
+			if editor != nil && editor.Valid() && preedit.Marked() {
+				editor.InputMethod(false).InputMethod(true)
+			}
 			replaceDraft(val, false)
 		}
 	}, nil)

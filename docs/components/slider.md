@@ -123,8 +123,8 @@ slider.Input(volume, 0, 100, slider.SliderInputOptions{
 ```
 
 The composition pairs the slider with a native text editor, 80 DIP wide by
-default (override with `SliderInputOptions.InputWidth`; non-positive values
-default to `80`). Give the editor its own accessible name (`InputLabel`). Typing edits a
+default. Set `SliderInputOptions.InputWidth` to a finite positive width to
+override it. Give the editor its own accessible name (`InputLabel`). Typing edits a
 local draft. Enter or moving focus away from the editor applies and formats
 a finite, in-range draft. With Step, the value must also land on a stop.
 Empty, incomplete, out-of-range, off-step or nonfinite drafts remain editable
@@ -133,7 +133,9 @@ again clears the error until the next validation.
 
 Slider pointer and value keys apply immediately, replacing the draft and its
 error even when the slider stays at the same value. A new external value
-also replaces the draft. Appearance changes and temporary
+also replaces the draft and cancels marked IME text, even if the formatted
+value matches the draft. Programmatic focus changes validate the draft once
+the editor is confirmed visible and enabled. Appearance changes and temporary
 loss of window focus preserve the draft. Hiding or disabling a retained
 editor preserves the draft and native undo history without committing it.
 

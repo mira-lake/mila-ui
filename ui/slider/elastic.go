@@ -166,15 +166,9 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		if still {
 			rawPull = 0
 			pacer.Cancel()
-			if bloomAnim.Peek() != 0 || !ui.Untrack(bloomAnim.Settled) {
-				bloomAnim.Jump(0)
-			}
-			if holdAnim.Peek() != 0 || !ui.Untrack(holdAnim.Settled) {
-				holdAnim.Jump(0)
-			}
-			if pullAnim.Peek() != 0 || !ui.Untrack(pullAnim.Settled) {
-				pullAnim.Jump(0)
-			}
+			paintutil.Snap(bloomAnim, 0)
+			paintutil.Snap(holdAnim, 0)
+			paintutil.Snap(pullAnim, 0)
 			lastPointer = curAt()
 			if a := gate.Peek(); !a.Hidden && a.InView {
 				el.Repaint()
@@ -477,62 +471,45 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	}, nil)
 
 	// Watch interruptions, reduced motion, window activity, color, and theme changes.
-	var (
-		envInit       bool
-		prevBefore    bool
-		before        bool
-		prevOtherHash uint64
-		cut           bool
-		curInView     bool
-		curWinActive  bool
-		curReduced    bool
-		curOtherHash  uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type appearance struct {
+		color                                                s.Color
+		stamp                                                uint64
+		disabled, hidden, active, reduced, rtl, focusVisible bool
+	}
+	type environment struct {
+		appearance
+		inView, beforeLayout bool
+	}
+	var cur, prev environment
+	initialized := false
+	readers.Watch(func() bool {
 		a := gate.Get()
-		dis, iv, wh, wa := a.Disabled, a.InView, a.Hidden, !a.Inactive
-		red := reduced.Get()
-		rtl := rtlReader.Get()
-		col := readColor()
-		fvis := el.FocusVisible()
-		tokStamp := paintutil.TokenStamp(tokens.Get())
-
-		other := uint64(14695981039346656037)
-		other = sliderface.HashMix(other, sliderface.HashBoolBits(dis, wh, wa, red, rtl, fvis))
-		other = hashColor(other, col)
-		other = sliderface.HashMix(other, tokStamp)
-
+		cur = environment{
+			appearance: appearance{
+				color: readColor(), stamp: paintutil.TokenStamp(tokens.Get()),
+				disabled: a.Disabled, hidden: a.Hidden, active: !a.Inactive,
+				reduced: reduced.Get(), rtl: rtlReader.Get(), focusVisible: el.FocusVisible(),
+			},
+			inView: a.InView, beforeLayout: a.BeforeLayout,
+		}
+		return initialized && cur == prev
+	}, func() {
+		first := !initialized
+		onlyInitialInView := prev.beforeLayout && cur.inView && cur.appearance == prev.appearance && !activeDrag && !hoveredSig.Peek()
+		prev, initialized = cur, true
 		// Losing active appearance alone preserves the unfinished preview.
-		cut = dis || wh || (!iv && !a.BeforeLayout)
-		before = a.BeforeLayout
-		curInView = iv
-		curWinActive = wa
-		curReduced = red
-		curOtherHash = other
-
-		return sliderface.HashMix(other, sliderface.HashBoolBits(iv, cut, before))
-	}, func(_, _ uint64) {
-		firstInView := envInit && prevBefore && curInView
+		cut := cur.disabled || cur.hidden || (!cur.inView && !cur.beforeLayout)
 		if cut && activeDrag {
-			envInit = true
-			prevBefore = before
-			prevOtherHash = curOtherHash
 			retireDrag(true)
 			return
 		}
-		if cut || curReduced || !curWinActive {
+		if cut || cur.reduced || !cur.active {
 			pacer.Cancel()
 			prepareWake(false, false)
 		}
-		onlyInitialInView := firstInView && curOtherHash == prevOtherHash && !activeDrag && !hoveredSig.Peek()
-		wasInit := envInit
-		envInit = true
-		prevBefore = before
-		prevOtherHash = curOtherHash
-		if !wasInit || onlyInitialInView {
-			return
+		if !first && !onlyInitialInView {
+			syncAnims()
 		}
-		syncAnims()
 	})
 
 	ui.OnCleanup(func() {

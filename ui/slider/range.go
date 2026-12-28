@@ -263,10 +263,6 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			rail.Children(func() {
 				for k := range 2 {
 					idx := k
-					sig := lowSig
-					if idx == 1 {
-						sig = highSig
-					}
 					knob := ui.Box().
 						Focusable().
 						Role(ui.RoleSlider).
@@ -290,7 +286,12 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 						s.Width(knobSpan),
 						s.Height(knobSpan),
 						s.InsetStart(func() s.Length {
-							frac := slidercore.Fraction(sig.Get(), minVal, maxVal)
+							lo, hi := slidercore.NormalizeRange(lowSig.Get(), highSig.Get(), minVal, maxVal)
+							value := lo
+							if idx == 1 {
+								value = hi
+							}
+							frac := slidercore.Fraction(value, minVal, maxVal)
 							return s.Percent(frac * 100)
 						}),
 					)
@@ -428,7 +429,11 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 
 		watchTrackAvailability(group, gate, retireDrag)
 
-		bubble := newSliderBubbleController(c, group, baseTokens)
+		themeStamp := ui.NewMemo(func() uint64 { return paintutil.TokenStamp(tokens.Get()) })
+		var bubble *sliderBubbleController
+		if !o.HideBubble {
+			bubble = newSliderBubbleController(c, group, baseTokens)
+		}
 
 		// Watch thumb animations and single active endpoint floating bubble.
 		var (
@@ -448,6 +453,12 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			curWidth    float32
 			visualInit  bool
 		)
+		lastThumb := func() int {
+			if bubble != nil {
+				return bubble.core.LastThumbIdx()
+			}
+			return curActive
+		}
 		readers.WatchFunc(func() uint64 {
 			lowVal, highVal := lowSig.Get(), highSig.Get()
 			a := gate.Get()
@@ -471,18 +482,20 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			rtl := rtlReader.Get()
 			sz := groupSize.Get()
 			_ = winSize.Get()
-			tokStamp := paintutil.TokenStamp(tokens.Get())
+			tokStamp := themeStamp.Get()
 			_ = keyStepRevSig.Get()
-			_ = bubble.keyStepTickSig.Get()
+			if bubble != nil {
+				_ = bubble.keyStepTickSig.Get()
+			}
 
-			activeThumb := slidercore.RangeActiveThumb(bubble.core.LastThumbIdx(), pressed, dk, foc[0], foc[1])
+			activeThumb := slidercore.RangeActiveThumb(lastThumb(), pressed, dk, foc[0], foc[1])
 			normLow, normHigh := slidercore.NormalizeRange(lowVal, highVal, minVal, maxVal)
 			activeVal := normLow
 			if activeThumb == 1 {
 				activeVal = normHigh
 			}
 			var label string
-			if !dis && iv && !wh && wa {
+			if bubble != nil && !dis && iv && !wh && wa {
 				label = bubble.readLabel(o, activeVal, minVal, maxVal, pressed || fvis[0] || fvis[1], foc[0] || foc[1], pendingKeyStep)
 			}
 
@@ -513,40 +526,42 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			ksAt := keyStepAt
 			pendingKeyStep = false
 
-			tok := tokens.Peek()
-			inset := paintutil.NativeSpace(tok, 2.5)
-			activeVal := curLow
-			if curActive == 1 {
-				activeVal = curHigh
+			still := curReduced || curDis || !curVis || !curWinAct
+			if bubble != nil {
+				tok := tokens.Peek()
+				inset := paintutil.NativeSpace(tok, 2.5)
+				activeVal := curLow
+				if curActive == 1 {
+					activeVal = curHigh
+				}
+				visFrac := slidercore.VisualFraction(activeVal, minVal, maxVal, curRTL)
+				localX := slidercore.ThumbCenterX(0, curWidth, inset, visFrac)
+
+				anyFocusVis := curFocusVis[0] || curFocusVis[1]
+				anyFocus := curFoc[0] || curFoc[1]
+
+				bubble.update(bubbleUpdateInput{
+					now:          c.Now(),
+					reduced:      curReduced,
+					disabled:     curDis,
+					visible:      curVis,
+					windowActive: curWinAct,
+					pressed:      curPressed,
+					focusVisible: anyFocusVis,
+					hasFocus:     anyFocus,
+					keyStepFired: ksFired,
+					keyStepAt:    ksAt,
+					value:        activeVal,
+					minVal:       minVal,
+					maxVal:       maxVal,
+					step:         o.Step,
+					thumbIdx:     curActive,
+					localX:       localX,
+					cy:           inset,
+					label:        curLabel,
+					tok:          tok,
+				})
 			}
-			visFrac := slidercore.VisualFraction(activeVal, minVal, maxVal, curRTL)
-			localX := slidercore.ThumbCenterX(0, curWidth, inset, visFrac)
-
-			anyFocusVis := curFocusVis[0] || curFocusVis[1]
-			anyFocus := curFoc[0] || curFoc[1]
-
-			bf := bubble.update(bubbleUpdateInput{
-				now:          c.Now(),
-				hideBubble:   o.HideBubble,
-				reduced:      curReduced,
-				disabled:     curDis,
-				visible:      curVis,
-				windowActive: curWinAct,
-				pressed:      curPressed,
-				focusVisible: anyFocusVis,
-				hasFocus:     anyFocus,
-				keyStepFired: ksFired,
-				keyStepAt:    ksAt,
-				value:        activeVal,
-				minVal:       minVal,
-				maxVal:       maxVal,
-				step:         o.Step,
-				thumbIdx:     curActive,
-				localX:       localX,
-				cy:           inset,
-				label:        curLabel,
-				tok:          tok,
-			})
 
 			for k := range 2 {
 				kPressed := curPressed && curActive == k
@@ -558,13 +573,9 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				if kPressed || curFocusVis[k] {
 					activeTarget = 1
 				}
-				if bf.Still {
-					if hoverAnim[k].Peek() != hoverTarget || !ui.Untrack(hoverAnim[k].Settled) {
-						hoverAnim[k].Jump(hoverTarget)
-					}
-					if activeAnim[k].Peek() != activeTarget || !ui.Untrack(activeAnim[k].Settled) {
-						activeAnim[k].Jump(activeTarget)
-					}
+				if still {
+					paintutil.Snap(hoverAnim[k], hoverTarget)
+					paintutil.Snap(activeAnim[k], activeTarget)
 				} else {
 					if hoverAnim[k].Target() != hoverTarget {
 						hoverAnim[k].Animate(hoverTarget, precisionThumbAnim)
@@ -613,7 +624,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			}
 			pressed := pressedSig.Peek() && !drawDis && wa
 			dk := dragKnobSig.Peek()
-			activeThumb := slidercore.RangeActiveThumb(bubble.core.LastThumbIdx(), pressed, dk, foc[0], foc[1])
+			activeThumb := slidercore.RangeActiveThumb(lastThumb(), pressed, dk, foc[0], foc[1])
 			lowOnTop := slidercore.RangeLowOnTop(activeThumb, pressed, foc[0], hoveredSig[0].Peek() && !drawDis && wa)
 
 			drawThumb := func(k int, cx float32) {
@@ -666,6 +677,15 @@ func markRangePointerRemount(c *ui.Context, low, high *ui.Signal[float64]) {
 	}
 	key := makeRangePointerRemountKey(c, low, high)
 	rangePointerRemountMu.Lock()
+	// A closed window no longer drains Post. Bound stale weak keys
+	// without adding a timer to every window.
+	if len(rangePointerRemountCtx) >= 32 {
+		for k := range rangePointerRemountCtx {
+			if k.ctx.Value() == nil {
+				delete(rangePointerRemountCtx, k)
+			}
+		}
+	}
 	rangePointerGeneration++
 	gen := rangePointerGeneration
 	rangePointerRemountCtx[key] = gen

@@ -28,8 +28,8 @@ Horizontal precision sliders (`Slider`, `RangeSlider`, `Input`) and segmented el
 ## Key Contracts & Pitfalls
 
 - `min` and `max` must be finite and strictly ascending (`min < max`), and `Step` must be finite, nonnegative, and divide `max - min` into equal intervals; invalid scale parameters panic explicitly.
-- Always provide an accessible `Options.Label` (`prop.Text`); for `slider.Input`, also supply a distinct `SliderInputOptions.InputLabel` for the 80-DIP numeric text box.
-- In `slider.Input`, typing edits a local draft without changing `value` until `Enter` or blur validates a finite in-range/on-step float; pointer/key slider changes or external `value` changes overwrite the draft.
+- Always provide an accessible `Options.Label` (`prop.Text`); for `slider.Input`, also supply a distinct `SliderInputOptions.InputLabel` for the numeric text box. Only a finite positive `InputWidth` overrides its 80-DIP default.
+- In `slider.Input`, typing edits a local draft without changing `value` until `Enter` or blur validates a finite in-range/on-step float; pointer/key slider changes or external `value` changes overwrite the draft and discard marked IME text. Programmatic blur validates a visible, enabled editor. Hiding or disabling it preserves the draft.
 - `slider.ElasticSlider` stretches visually up to 12 DIP past endpoints; reserve horizontal margin for stretch and focus rings, and note that `OnCommit` discards unfinished drags if canceled, disabled, hidden, rebound, or unmounted (invoking optional `OnCancel` when the preview changed from drag start).
 - On `slider.RangeSlider`, thumbs cannot cross and only the active thumb shows the floating value bubble.
 
