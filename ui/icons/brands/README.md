@@ -4,7 +4,7 @@ Embedded monochrome SVG marks for AI models and providers derived from
 [`@lobehub/icons-static-svg` 1.107.0](https://github.com/lobehub/lobe-icons)
 (`Claude`, `Codex`, `CommandCode`, `DeepSeek`, `Devin`, `Gemini`, `Kimi`, `Kiro`,
 `MiniMax`, `OpenAI`, `OpenCode`, `Qwen`, `StepFun`, `TencentCloud`, `Volcengine`,
-`Zhipu`).
+`Zhipu`). The `Qwen` mark comes from 1.94.0.
 
 ## License and trademark notice
 

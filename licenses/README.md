@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | [Geist v1.9.2](https://github.com/vercel/geist-font/releases/tag/v1.9.2) and [Noto Sans SC](https://github.com/google/fonts/tree/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc) | The Gallery distributes native TTFs and web WOFF2s. The [font manifest](../internal/galleryfont/manifest.json) identifies the files and checksums. | SIL OFL 1.1 for [Geist](interface-fonts/geist-OFL.txt) and [Noto](interface-fonts/noto-OFL.txt), with [versions and formats](interface-fonts/README.md) |
 | Lucide 1.66.0 | The [embedded interface SVGs](../ui/icons/svg), [picker metadata](../ui/iconpicker/catalog.json), and pre-expanded bell Bezier path in [notificationcenter/bell.go](../ui/notificationcenter/bell.go) use Lucide glyphs, names and categories. | [ISC and applicable Feather MIT notices](../ui/icons/LICENSE), [metadata notice](../ui/iconpicker/LICENSE) |
-| LobeHub Icons 1.107.0 | The [brand icon package](../ui/icons/brands/brands.go) embeds the [SVGs](../ui/icons/brands/svg) that identify model and provider names. The Qwen mark comes from 1.94.0. | [MIT and trademark notice](../ui/icons/brands/LICENSE) |
+| LobeHub Icons 1.107.0 | The [brand icon package](../ui/icons/brands/brands.go) embeds the [SVGs](../ui/icons/brands/svg) that identify model and provider names. The Qwen mark comes from 1.94.0. | [MIT](../ui/icons/brands/LICENSE), [trademark notice](../ui/icons/brands/README.md) |
 
 ## Interface colors
 
