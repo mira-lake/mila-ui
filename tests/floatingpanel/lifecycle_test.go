@@ -101,9 +101,14 @@ func TestFreshOpenDraftWaitsForCurrentSource(t *testing.T) {
 			source := floatingpanel.Source{ID: "next", Revision: 1, Value: "Host value"}
 			if previouslyBound {
 				state.OpenDraft(nil, floatingpanel.Source{ID: "previous", Revision: 1, Value: "Previous value"})
+				state.SetDraft("Previous unsaved")
+				state.SetError("Previous error")
 				state.Dismiss()
 			}
 			state.Open(nil)
+			if state.Source() != (floatingpanel.Source{}) || state.Draft() != "" || state.Error() != "" {
+				t.Errorf("fresh Open leaked prior session state: source=%+v draft=%q err=%q", state.Source(), state.Draft(), state.Error())
+			}
 			if token := state.DraftToken(); token.Valid() {
 				t.Error("Open exposed a token for a source that has not been bound to this session")
 			}
@@ -434,4 +439,193 @@ func TestDroppingPanelBindingRetiresOpenSessionOnce(t *testing.T) {
 	if editor.IsOpen() || closes != 1 || tt.Focused("Inside") {
 		t.Fatalf("retired session open=%v closes=%d", editor.IsOpen(), closes)
 	}
+}
+
+func TestTextPanelRestoresEditorFocusAndSelectionAfterWindowHidden(t *testing.T) {
+	t.Run("single-line confirms on Enter with close button shown", func(t *testing.T) {
+		var state floatingpanel.State
+		src := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Original"}
+		var changes []floatingpanel.Change
+		closes := 0
+		tt := testkit.New(t, func() {
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title:           prop.Str("Rename"),
+					ShowCloseButton: true,
+					OnClose:         func() { closes++ },
+				},
+				Label: prop.Str("Session name"),
+				OnConfirm: func(ch floatingpanel.Change) error {
+					changes = append(changes, ch)
+					return nil
+				},
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+
+		state.OpenDraft(nil, src)
+		tt.Frame()
+		if !tt.Focused("Session name") {
+			t.Fatal("editor did not receive initial focus")
+		}
+		tt.Type("Edited title")
+
+		tt.SetWindowHidden(true)
+		tt.Frame()
+		tt.SetWindowHidden(false)
+		tt.Frame()
+
+		if !state.IsOpen() || state.Draft() != "Edited title" || !tt.Focused("Session name") {
+			t.Fatalf("after window restore: open=%t draft=%q focused=%t", state.IsOpen(), state.Draft(), tt.Focused("Session name"))
+		}
+		tt.Key(0, ui.KeyEnter)
+		if state.IsOpen() || closes != 1 || len(changes) != 1 || changes[0].Value != "Edited title" {
+			t.Fatalf("Enter after restore: open=%t closes=%d changes=%+v", state.IsOpen(), closes, changes)
+		}
+	})
+
+	t.Run("preserves caret position across window hide and restore", func(t *testing.T) {
+		var state floatingpanel.State
+		src := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Original"}
+		tt := testkit.New(t, func() {
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title:           prop.Str("Rename"),
+					ShowCloseButton: true,
+				},
+				Label: prop.Str("Session name"),
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+
+		state.OpenDraft(nil, src)
+		tt.Frame()
+		tt.Type("abcdef")
+		tt.Key(0, ui.KeyLeft)
+		tt.Key(0, ui.KeyLeft)
+
+		tt.SetWindowHidden(true)
+		tt.Frame()
+		tt.SetWindowHidden(false)
+		tt.Frame()
+
+		if !tt.Focused("Session name") {
+			t.Fatal("editor lost focus after window restore")
+		}
+		tt.Type("XY")
+		if state.Draft() != "abcdXYef" {
+			t.Fatalf("caret position was not preserved across window restore: draft=%q, want %q", state.Draft(), "abcdXYef")
+		}
+	})
+
+	t.Run("does not steal focus from auxiliary button focused before hide", func(t *testing.T) {
+		var state floatingpanel.State
+		src := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Original"}
+		tt := testkit.New(t, func() {
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title:           prop.Str("Rename"),
+					ShowCloseButton: true,
+				},
+				Label: prop.Str("Session name"),
+				Actions: func() {
+					ui.Button("Helper")
+				},
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+
+		state.OpenDraft(nil, src)
+		tt.Frame()
+		tt.MustFocus("Helper")
+		tt.Frame()
+		if tt.Focused("Session name") {
+			t.Fatal("setup: focus should have moved to Helper")
+		}
+
+		tt.SetWindowHidden(true)
+		tt.Frame()
+		tt.SetWindowHidden(false)
+		tt.Frame()
+
+		if tt.Focused("Session name") {
+			t.Fatal("editor stole focus after window restore when auxiliary button was focused")
+		}
+	})
+
+	t.Run("explicit SelectDraft while hidden takes precedence over saved caret", func(t *testing.T) {
+		var state floatingpanel.State
+		src := floatingpanel.Source{ID: "note", Revision: 1, Value: "Hello"}
+		tt := testkit.New(t, func() {
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title:           prop.Str("Note"),
+					ShowCloseButton: true,
+				},
+				Label:     prop.Str("Body"),
+				Multiline: true,
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+
+		state.OpenDraft(nil, src)
+		tt.Frame()
+		tt.Type(" world")
+
+		tt.SetWindowHidden(true)
+		tt.Frame()
+		state.SelectDraft()
+		tt.SetWindowHidden(false)
+		tt.Frame()
+
+		if !tt.Focused("Body") {
+			t.Fatal("editor did not receive focus after SelectDraft while hidden")
+		}
+		tt.Type("Replaced")
+		if state.Draft() != "Replaced" {
+			t.Fatalf("explicit SelectDraft while hidden did not override saved caret: draft=%q, want %q", state.Draft(), "Replaced")
+		}
+	})
+
+	t.Run("multiline preserves caret and confirms on Ctrl+Enter", func(t *testing.T) {
+		var state floatingpanel.State
+		src := floatingpanel.Source{ID: "note", Revision: 1, Value: "line1"}
+		var changes []floatingpanel.Change
+		tt := testkit.New(t, func() {
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title:           prop.Str("Note"),
+					ShowCloseButton: true,
+				},
+				Label:     prop.Str("Body"),
+				Multiline: true,
+				OnConfirm: func(ch floatingpanel.Change) error {
+					changes = append(changes, ch)
+					return nil
+				},
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+
+		state.OpenDraft(nil, src)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Type("line2")
+		tt.Key(0, ui.KeyLeft)
+		tt.Key(0, ui.KeyLeft)
+
+		tt.SetWindowHidden(true)
+		tt.Frame()
+		tt.SetWindowHidden(false)
+		tt.Frame()
+
+		if !tt.Focused("Body") {
+			t.Fatal("multiline editor lost focus after window restore")
+		}
+		tt.Type("X")
+		tt.Key(ui.Ctrl, ui.KeyEnter)
+		if state.IsOpen() || len(changes) != 1 || changes[0].Value != "line1\nlinXe2" {
+			t.Fatalf("multiline confirm after restore: open=%t changes=%+v", state.IsOpen(), changes)
+		}
+	})
 }

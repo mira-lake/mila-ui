@@ -418,3 +418,62 @@ func TestConfirmErrorChangesSession(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveTextSpecIgnoresWhitespaceOnlyOverrides(t *testing.T) {
+	for _, multiline := range []bool{false, true} {
+		wantSubmitKey := "floatingPanelSave"
+		wantCancelKey := "floatingPanelCancel"
+		if multiline {
+			wantSubmitKey = "floatingPanelSubmit"
+			wantCancelKey = "floatingPanelBack"
+		}
+		spec := ResolveTextSpec(TextSpecInput{
+			Title:       "Rename",
+			Label:       "   ",
+			SubmitLabel: "\u3000",
+			CancelLabel: "\t\n ",
+			Multiline:   multiline,
+		})
+		if spec.Label != "Rename" || spec.SubmitLabel != "" || spec.SubmitLocaleKey != wantSubmitKey ||
+			spec.CancelLabel != "" || spec.CancelLocaleKey != wantCancelKey {
+			t.Fatalf("multiline=%t: whitespace overrides leaked into spec: %+v", multiline, spec)
+		}
+
+		kept := ResolveTextSpec(TextSpecInput{
+			Title:       "Rename",
+			Label:       "  Field name  ",
+			SubmitLabel: "  Save now  ",
+			CancelLabel: "  Keep old  ",
+			Multiline:   multiline,
+		})
+		if kept.Label != "  Field name  " || kept.SubmitLabel != "  Save now  " || kept.SubmitLocaleKey != "" ||
+			kept.CancelLabel != "  Keep old  " || kept.CancelLocaleKey != "" {
+			t.Fatalf("multiline=%t: non-blank overrides altered: %+v", multiline, kept)
+		}
+	}
+}
+
+func TestBeginOpenClearsPriorSessionDraftAndError(t *testing.T) {
+	var s State
+	s.OpenDraft(Source{ID: "a", Revision: 1, Value: "Alpha"})
+	s.SetDraft("Unsaved A")
+	s.SetError("Invalid A")
+	s.Dismiss()
+	if s.Draft != "Unsaved A" {
+		t.Fatalf("Dismiss altered draft: %q", s.Draft)
+	}
+
+	s.BeginOpen()
+	if s.ActiveSource() != (Source{}) || s.Draft != "" || s.Error() != "" || s.DraftToken().Valid() {
+		t.Fatalf("BeginOpen leaked prior session state: src=%+v draft=%q err=%q tok=%+v",
+			s.ActiveSource(), s.Draft, s.Error(), s.DraftToken())
+	}
+
+	// Preset draft after BeginOpen still survives initial SyncSource.
+	s.SetDraft("Preset B")
+	srcB := Source{ID: "b", Revision: 1, Value: "Beta"}
+	s.SyncSource(srcB)
+	if s.Draft != "Preset B" || s.Error() != "" || s.ActiveSource() != srcB {
+		t.Fatalf("preset after BeginOpen failed: draft=%q err=%q src=%+v", s.Draft, s.Error(), s.ActiveSource())
+	}
+}

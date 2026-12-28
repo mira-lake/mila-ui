@@ -30,8 +30,9 @@ Anchored position-aware modal panels (`Panel`, `TextPanel`, and `Trigger`) for q
 
 - Each `*floatingpanel.Anchor` tracks one mounted element. Let `Trigger` bind `State.Anchor()` for a single trigger, pass a separate `TriggerOptions.Anchor` for each additional trigger, or call `Anchor.Bind(el)` inside a custom element's branch.
 - In `TextPanel`, returning an error from `OnConfirm` keeps the panel open with `ui.RoleAlert` and refocuses the input without firing `PanelOptions.OnClose`; returning `nil` closes and fires `OnClose` once.
-- Synchronous `TextPanelOptions.Actions` helpers use `State.ReplaceDraft`, whereas async helpers (such as AI title generation) must capture `State.DraftToken` before starting work and apply via `State.ReplaceDraftForToken` on the UI thread.
-- Single-line `TextPanel` selects all text on open and confirms on `Enter`; multiline places the caret at the end and confirms on `Ctrl/Cmd+Enter`, guarding active IME composition on `Escape` and submit.
+- Synchronous `TextPanelOptions.Actions` helpers render in the scrolling body below the editor and use `State.ReplaceDraft`, whereas async helpers (such as AI title generation) must capture `State.DraftToken` before starting work and apply via `State.ReplaceDraftForToken` on the UI thread.
+- `TextPanelOptions.Label` sets the accessible input name (whitespace-only falls back to `Title`), whitespace-only `SubmitLabel`/`CancelLabel` fall back to localized defaults, and `BusyText` renders a body status row while the submit button keeps its label.
+- Single-line `TextPanel` selects all text on open and confirms on `Enter`; multiline places the caret at the end and confirms on `Ctrl/Cmd+Enter`, guarding active IME composition on `Escape` and submit. Hiding and restoring the window preserves editor focus and text selection for the same active session.
 
 ## Related & Next Hop
 

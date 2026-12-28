@@ -1,5 +1,7 @@
 package floatingpanelcore
 
+import "strings"
+
 const (
 	defaultMinLines = 3
 	defaultMaxLines = 6
@@ -29,23 +31,32 @@ type TextSpec struct {
 	MaxLines        int
 }
 
+func blankToEmpty(v string) string {
+	if strings.TrimSpace(v) == "" {
+		return ""
+	}
+	return v
+}
+
 // ResolveTextSpec normalizes text panel label fallbacks, default button
 // localization keys, and multiline min/max line bounds.
 func ResolveTextSpec(in TextSpecInput) TextSpec {
-	label := in.Label
+	label := blankToEmpty(in.Label)
 	if label == "" {
 		label = in.Title
 	}
+	submitLabel := blankToEmpty(in.SubmitLabel)
 	submitKey := ""
-	if in.SubmitLabel == "" {
+	if submitLabel == "" {
 		if in.Multiline {
 			submitKey = "floatingPanelSubmit"
 		} else {
 			submitKey = "floatingPanelSave"
 		}
 	}
+	cancelLabel := blankToEmpty(in.CancelLabel)
 	cancelKey := ""
-	if in.CancelLabel == "" {
+	if cancelLabel == "" {
 		if in.Multiline {
 			cancelKey = "floatingPanelBack"
 		} else {
@@ -62,9 +73,9 @@ func ResolveTextSpec(in TextSpecInput) TextSpec {
 	}
 	return TextSpec{
 		Label:           label,
-		SubmitLabel:     in.SubmitLabel,
+		SubmitLabel:     submitLabel,
 		SubmitLocaleKey: submitKey,
-		CancelLabel:     in.CancelLabel,
+		CancelLabel:     cancelLabel,
 		CancelLocaleKey: cancelKey,
 		MinLines:        minLines,
 		MaxLines:        maxLines,
