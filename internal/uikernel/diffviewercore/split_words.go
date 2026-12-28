@@ -410,18 +410,24 @@ func ProjectSplitWordHighlights(
 			continue
 		}
 		first := FirstVisibleHunk(hunks, side, visTop, lineTop)
-		for _, h := range hunks[first:] {
+		for i, h := range hunks[first:] {
 			if h.OldStart < 0 || h.NewStart < 0 {
 				continue
 			}
-			start, _ := h.lines(side)
+			start, end := h.lines(side)
 			if lineTop(side, start) >= visBottom {
 				break
 			}
 			if h.OldEnd <= h.OldStart || h.NewEnd <= h.NewStart {
 				continue
 			}
-			pairs := min(h.OldEnd-h.OldStart, h.NewEnd-h.NewStart)
+			oldN, newN := h.OldEnd-h.OldStart, h.NewEnd-h.NewStart
+			// Only the predecessor retained by FirstVisibleHunk can be
+			// above the viewport. Equal lengths need no alignment reads.
+			if i == 0 && oldN != newN && lineTop(side, end-1)+float64(p.LineHeight) <= visTop {
+				continue
+			}
+			pairs := min(oldN, newN)
 			base := cache.pairBase(h, lineText)
 			start = base.OldLine
 			if side == SideNew {

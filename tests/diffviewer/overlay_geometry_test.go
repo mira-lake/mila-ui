@@ -69,3 +69,111 @@ func TestClassicWordOverlayAlignment(t *testing.T) {
 		})
 	}
 }
+
+func TestConnectorActionsAtTrailingDeletion(t *testing.T) {
+	// Editable comparisons ignore line endings. Read-only comparisons
+	// hide the empty row after a final newline.
+	for _, tc := range []struct {
+		name, ending string
+		editable     bool
+	}{
+		{"editable without final newline", "", true},
+		{"read-only with final newline", "\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			common := strings.Repeat("same\n", 12) + "last"
+			d := editor.DiffState{
+				Old:      editor.NewBuffer(common + "\nremoved" + tc.ending),
+				Editable: tc.editable,
+				New:      editor.NewBuffer("added\nextra\n" + common + tc.ending),
+				Layout:   editor.DiffSplit, Connectors: true, ExpandUnchanged: true, HunkActions: true,
+			}
+			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 200, Controls: true, HideStatus: true}) }, 760, 300)
+			tt.SetLocale("en")
+			tt.Frame()
+			if hs := d.Hunks(); len(hs) != 2 || hs[1] != (editor.DiffHunk{OldStart: 13, OldEnd: 14, NewStart: 15, NewEnd: 15}) {
+				t.Fatalf("unexpected deletion: %+v", hs)
+			}
+			d.SetScrollY(d.LineTop(editor.DiffNew, d.New.LineCount()))
+			tt.Frame()
+			left, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
+			right, _ := tt.AccessByRole(ui.RoleTextField, "New text")
+			y := func(side editor.DiffSide, line int) float32 {
+				return left.Bounds.Y + float32(d.LineTop(side, line)-d.ScrollY())
+			}
+			tt.MoveTo(ui.Point{X: left.Bounds.X + 90, Y: y(editor.DiffOld, 13) + 5})
+			tt.Frame()
+			tt.Frame()
+			want := y(editor.DiffNew, 14)
+			for _, label := range []string{"Revert", "Keep"} {
+				bar, ok := tt.AccessByRole(ui.RoleButton, label)
+				if !ok || bar.Bounds.Y != want || bar.Bounds.Y+bar.Bounds.H > right.Bounds.Y+right.Bounds.H {
+					t.Errorf("%s at %+v, want last new row at %v in %+v", label, bar.Bounds, want, right.Bounds)
+				}
+			}
+		})
+	}
+}
+
+func TestConnectorActiveOutlines(t *testing.T) {
+	d := editor.DiffState{
+		Old:    editor.NewBuffer("start\na\nb\nbefore\nc\nd\nremoved\nend"),
+		New:    editor.NewBuffer("start\ninsert\nextra\na\nb\nafter\nc\nd\nend"),
+		Layout: editor.DiffSplit, Connectors: true, ExpandUnchanged: true,
+	}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 260}) }, 760, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+	left, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
+	right, _ := tt.AccessByRole(ui.RoleTextField, "New text")
+	firstY := int(left.Bounds.Y) + int(d.LineTop(editor.DiffOld, 1))
+	lastY := int(left.Bounds.Y + left.Bounds.H)
+	hs := d.Hunks()
+	if len(hs) != 3 {
+		t.Fatalf("hunks: %+v", hs)
+	}
+	for i, h := range hs {
+		side := "New text"
+		if h.NewStart == h.NewEnd {
+			side = "Old text"
+		}
+		focusNativeCode(t, tt, side)
+		tt.Frame()
+		before := tt.Image()
+		d.GoToHunk(i)
+		tt.Frame()
+		if idx, inside := d.CurrentHunk(); !inside || idx != i {
+			t.Fatalf("active hunk=(%d,%t), want %d", idx, inside, i)
+		}
+		after := tt.Image()
+		// Probe the far end of each row, away from the text and caret.
+		// Only the changed rows should acquire horizontal edges.
+		for _, p := range []struct {
+			side       editor.DiffSide
+			bounds     ui.Rect
+			start, end int
+		}{
+			{editor.DiffOld, left.Bounds, h.OldStart, h.OldEnd},
+			{editor.DiffNew, right.Bounds, h.NewStart, h.NewEnd},
+		} {
+			x := int(p.bounds.X+p.bounds.W) - 40
+			top := int(p.bounds.Y) + int(d.LineTop(p.side, p.start))
+			bottom := int(p.bounds.Y) + int(d.LineTop(p.side, p.end))
+			for y := firstY; y < lastY; y++ {
+				changed := before.RGBAAt(x, y) != after.RGBAAt(x, y)
+				want := bottom > top && (y == top || y == bottom-1)
+				if changed != want {
+					t.Errorf("hunk %d side %v at y=%d: changed=%t, band=[%d,%d)", i, p.side, y, changed, top, bottom)
+					break
+				}
+			}
+		}
+		bridgeX := int(left.Bounds.X+left.Bounds.W) + 10
+		for y := firstY; y < lastY; y++ {
+			if before.RGBAAt(bridgeX, y) != after.RGBAAt(bridgeX, y) {
+				t.Errorf("hunk %d painted bridge at y=%d", i, y)
+				break
+			}
+		}
+	}
+}

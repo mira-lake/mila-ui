@@ -145,3 +145,48 @@ func TestPairAlignmentBudgetAndInvalidation(t *testing.T) {
 		t.Fatal(base)
 	}
 }
+
+func projectAfterAsymmetricHunk(cache *SplitWordCache, dst []SplitWordHighlight, version uint64) (int, []SplitWordHighlight) {
+	p := SplitWordProjectParams{
+		WantOld: true, WantNew: true, Pane: PaneLayout{OldW: 300, NewX: 301, NewW: 300},
+		LineHeight: 20, LocalBottom: 80, ScrollY: 5060 * 20,
+		CacheKey: SplitWordCacheKey{Inline: InlineWord, NewVer: version},
+	}
+	reads := 0
+	read := func(side Side, line int) string {
+		if line < 5000 {
+			reads++
+		}
+		if side == SideOld {
+			return "return before"
+		}
+		return "return after"
+	}
+	out := ProjectSplitWordHighlights(dst, cache, p, []Hunk{{0, 60, 0, 120}, {5000, 5001, 5060, 5061}}, func(side Side, line int) float64 {
+		if side == SideOld && line >= 60 {
+			line += 60
+		}
+		return float64(line * 20)
+	}, read, testShape, false)
+	return reads, out
+}
+
+func TestSkipOffscreenAsymmetricPredecessor(t *testing.T) {
+	var cache SplitWordCache
+	for ver := uint64(1); ver <= 2; ver++ {
+		reads, out := projectAfterAsymmetricHunk(&cache, nil, ver)
+		if reads != 0 || len(out) != 2 {
+			t.Errorf("version %d read %d offscreen lines, highlights=%v", ver, reads, out)
+		}
+	}
+}
+
+func BenchmarkSkipOffscreenAsymmetricPredecessor(b *testing.B) {
+	var cache SplitWordCache
+	var dst []SplitWordHighlight
+	var version uint64
+	for b.Loop() {
+		version++
+		_, dst = projectAfterAsymmetricHunk(&cache, dst, version)
+	}
+}

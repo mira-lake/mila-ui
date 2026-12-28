@@ -53,6 +53,13 @@ func (v *viewer) sampleBar(blocked bool) barSample {
 		hk = toCoreHunk(a.Hunk)
 	}
 	if d.Connectors && d.Layout == editor.DiffSplit {
+		// A trailing deletion points below the last displayed row, even
+		// when a final newline leaves a hidden row there. Anchor only the
+		// actions to the previous row, keeping the new-side outline empty.
+		if hk.NewStart == hk.NewEnd && hk.NewStart > 0 &&
+			d.LineTop(editor.DiffNew, hk.NewStart) >= d.LineTop(editor.DiffNew, d.New.LineCount()) {
+			hk.NewStart--
+		}
 		b.top, b.bottom, b.valid = diffviewercore.HunkSideBand(diffviewercore.SideNew, hk, stateLineTop(d))
 	} else {
 		b.top, b.bottom, b.valid = diffviewercore.HunkVerticalBand(toCoreLayout(d.Layout), hk, stateLineTop(d))
