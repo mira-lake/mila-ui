@@ -94,7 +94,7 @@ type RailRefresh struct {
 	WaitingForLayout bool // Defers one timer turn without a layout completion signal.
 }
 
-// RailSelection owns the pure-Go open, pin, hover-suppression, focus-restore,
+// RailSelection owns the pure-Go open, pin, hover-suppression,
 // and deferred-refresh state machine for a quota pool rail. The caller owns the
 // public openID and pinned fields as the single source of truth.
 type RailSelection struct {
@@ -104,14 +104,12 @@ type RailSelection struct {
 	HoverCandidate RailSource
 	PendingRefresh RailRefresh
 	SuppressHover  RailSource
-	RestoreFocus   RailSource
 }
 
-// Close resets open selection, transient hover state, suppression, and focus restoration.
+// Close resets open selection, transient hover state, and hover suppression.
 func (s *RailSelection) Close(openID *string, pinned *bool) {
 	s.Dismiss(openID, pinned)
 	s.SuppressHover = RailSource{}
-	s.RestoreFocus = RailSource{}
 }
 
 // Open schedules opening and pinning the pool addressed by id on the next frame.

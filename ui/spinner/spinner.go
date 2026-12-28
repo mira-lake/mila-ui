@@ -152,7 +152,7 @@ func Spinner(o Options) ui.Element {
 	})
 
 	var curColor s.Color
-	initialized := false
+	mounted := false
 	ui.Effect(func() {
 		_ = tokens.Get()
 		_ = c.Theme()
@@ -163,11 +163,11 @@ func Spinner(o Options) ui.Element {
 		} else {
 			curColor = s.Color{}
 		}
-		if initialized && canvas.Valid() {
+		if mounted && canvas.Valid() {
 			canvas.Repaint()
 		}
-		initialized = true
 	})
+	mounted = true
 
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 		disabled := p.Disabled()

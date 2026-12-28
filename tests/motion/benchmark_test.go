@@ -196,3 +196,32 @@ func BenchmarkMotionFrame(b *testing.B) {
 		b.ReportMetric(float64(tt.Stats().Bindings-before.Bindings)/float64(b.N), "bindings/op")
 	})
 }
+
+func BenchmarkAsyncBlurSuppressed(b *testing.B) {
+	var src *ui.AsyncSource[string]
+	generation := ui.NewSignal(0)
+	tt := ui.NewTester(func() {
+		ui.DynamicOn(generation.Get, func(_ int) {
+			input, supply := ui.NewAsyncSource[string]()
+			src = supply
+			motion.BlurOutUp(input, motion.BlurOutUpOptions{RevealOnMount: true})
+		})
+	}, 180, 60)
+	defer tt.Close()
+	b.ReportAllocs()
+	var bindings int
+	for b.Loop() {
+		b.StopTimer()
+		tt.SetReduceMotion(false)
+		generation.Set(generation.Peek() + 1)
+		tt.Frame()
+		tt.SetReduceMotion(true)
+		tt.Frame()
+		before := tt.Stats().Bindings
+		b.StartTimer()
+		src.Resolve("Ready")
+		tt.Frame()
+		bindings += tt.Stats().Bindings - before
+	}
+	b.ReportMetric(float64(bindings)/float64(b.N), "bindings/op")
+}

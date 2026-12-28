@@ -164,7 +164,11 @@ func CapacityRatio(value, capacity float64, unknown bool) (float64, bool) {
 	if unknown || !UsageValid(value, capacity) {
 		return 0, false
 	}
-	return value / capacity, true
+	ratio := value / capacity
+	if ratio == 0 {
+		ratio = 0
+	}
+	return ratio, true
 }
 
 // ReferenceRatio validates an optional reference value against capacity and
@@ -173,7 +177,11 @@ func ReferenceRatio(ref *float64, capacity float64) (float64, bool) {
 	if ref == nil || !IsFinite(*ref) || !IsFinite(capacity) || capacity <= 0 || *ref < 0 || *ref > capacity {
 		return 0, false
 	}
-	return *ref / capacity, true
+	ratio := *ref / capacity
+	if ratio == 0 {
+		ratio = 0
+	}
+	return ratio, true
 }
 
 // ThresholdValid reports whether v is a finite fraction in (0, 1].
@@ -217,6 +225,9 @@ func ClassifyUsage(used, limit, warnAt float64, unknown bool) UsageClassificatio
 		return UsageClassification{Severity: UsageUnknown}
 	}
 	ratio := used / limit
+	if ratio == 0 {
+		ratio = 0
+	}
 	normWarn := NormalizeWarnAt(warnAt)
 	out := UsageClassification{
 		Valid:     true,
@@ -302,6 +313,9 @@ func FormatUsageNumber(value float64) string {
 	if !IsFinite(value) {
 		return "—"
 	}
+	if value == 0 {
+		value = 0
+	}
 	if value >= 1000 {
 		var buf [32]byte
 		b := strconv.AppendFloat(buf[:0], value/1000, 'f', 1, 64)
@@ -327,15 +341,19 @@ func FormatContextUsageAmount(v Amount) string {
 	}
 	value := v.Text
 	if value == "" {
-		if v.Amount >= 1000 {
+		amt := v.Amount
+		if amt == 0 {
+			amt = 0
+		}
+		if amt >= 1000 {
 			var buf [32]byte
-			b := strconv.AppendFloat(buf[:0], v.Amount/1000, 'f', 1, 64)
+			b := strconv.AppendFloat(buf[:0], amt/1000, 'f', 1, 64)
 			value = string(append(b, 'k'))
 		} else {
-			value = strconv.FormatFloat(v.Amount, 'f', 0, 64)
+			value = strconv.FormatFloat(amt, 'f', 0, 64)
 		}
 	}
-	if v.Quality != "" {
+	if v.Quality != "" && !strings.Contains(value, v.Quality) {
 		value = v.Quality + " " + value
 	}
 	return value
@@ -350,7 +368,11 @@ func FormatContextCapacityAmount(v Amount) string {
 	if v.Text != "" {
 		return v.Text
 	}
-	return strconv.FormatFloat(v.Amount, 'g', -1, 64)
+	amt := v.Amount
+	if amt == 0 {
+		amt = 0
+	}
+	return strconv.FormatFloat(amt, 'g', -1, 64)
 }
 
 // FormatContextPercent formats v's share of window as a percentage string,
@@ -360,6 +382,9 @@ func FormatContextPercent(v, window Amount) string {
 		return "—"
 	}
 	p := v.Amount / window.Amount * 100
+	if p == 0 {
+		p = 0
+	}
 	if v.Amount > 0 && p < 0.05 {
 		return "<0.1%"
 	}
@@ -378,8 +403,12 @@ func FormatOccupancyPercent(ratio float64, known bool, hostPercent, unknownFallb
 	if hostPercent != "" {
 		return hostPercent
 	}
+	p := ratio * 100
+	if p == 0 {
+		p = 0
+	}
 	var buf [24]byte
-	b := strconv.AppendFloat(buf[:0], ratio*100, 'f', 1, 64)
+	b := strconv.AppendFloat(buf[:0], p, 'f', 1, 64)
 	return string(append(b, '%'))
 }
 
@@ -389,7 +418,11 @@ func FormatThresholdPercent(threshold float64) string {
 	if !IsFinite(threshold) {
 		return "0"
 	}
-	return strings.TrimSuffix(strconv.FormatFloat(threshold*100, 'f', 1, 64), ".0")
+	p := threshold * 100
+	if p == 0 {
+		p = 0
+	}
+	return strings.TrimSuffix(strconv.FormatFloat(p, 'f', 1, 64), ".0")
 }
 
 // FormatWindowPercent rounds a clamped [0, 100] quota percentage to the
@@ -470,6 +503,9 @@ func ComparisonLabel(label, text string, value float64, known bool) string {
 	if text == "" {
 		text = "—"
 		if known {
+			if value == 0 {
+				value = 0
+			}
 			text = strconv.FormatFloat(value, 'f', -1, 64)
 		}
 	}

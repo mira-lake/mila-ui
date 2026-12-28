@@ -511,3 +511,45 @@ func TestAutoValueEscapeRespectsHostFocus(t *testing.T) {
 		t.Fatal("Escape stole focus from the host")
 	}
 }
+
+func TestAsyncReadOnlyHostChange(t *testing.T) {
+	for _, kind := range []string{"number", "auto"} {
+		t.Run(kind, func(t *testing.T) {
+			var src *ui.AsyncSource[bool]
+			value := ui.NewSignal("13")
+			h := testkit.New(t, func() {
+				ro, supply := ui.NewAsyncSource[bool]()
+				src = supply
+				if kind == "number" {
+					numberinput.NumberInput(value, numberinput.NumberOptions{ReadOnly: ro.Get})
+				} else {
+					numberinput.AutoValue(value, numberinput.AutoValueOptions{Label: prop.Str("Custom"), ReadOnly: ro.Get})
+				}
+			})
+			value.Set("75")
+			h.Frame()
+			src.Resolve(false)
+			h.Frame()
+			if !h.HasText("75") {
+				t.Fatal("pending host change was lost")
+			}
+			if kind == "auto" {
+				if err := h.Click("Custom"); err != nil {
+					t.Fatal(err)
+				}
+				h.Frame()
+				if !h.Focused("Custom") || h.MustAccessByRole(ui.RoleTextField, "Custom").Value != "75" {
+					t.Fatal("first edit did not adopt the pending host value")
+				}
+				h.Type("6")
+				if value.Peek() != "756" {
+					t.Fatalf("first edit wrote %q", value.Peek())
+				}
+				h.Key(0, ui.KeyEscape)
+				if value.Peek() != "75" {
+					t.Fatalf("escape returned to %q", value.Peek())
+				}
+			}
+		})
+	}
+}

@@ -117,6 +117,13 @@ func (card mountedCard) stopHold() {
 	}
 }
 
+type pendingTuckedAnnounce struct {
+	clock     *notificationClock
+	gen       uint64
+	baseTitle string
+	baseDesc  string
+}
+
 type viewportController struct {
 	c                        *ui.Context
 	viewportEl               ui.Element
@@ -136,8 +143,11 @@ type viewportController struct {
 	firstSeen                map[string]uint64
 	cardHovered              map[uint64]bool
 	cardHasExit              map[uint64]bool
+	presentedSeq             map[uint64]bool
+	pendingAnnounces         map[uint64]pendingTuckedAnnounce
 	recentHolds              map[string]recentHold
 	holdBatchGen             uint64
+	hoverMaxSpan             float32
 	gapHovered               bool
 	hoverFlushGen            uint64
 	pendingRemovalHoverFlush bool
@@ -290,6 +300,8 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 		old.stopAction()
 		old.stopHold()
 		delete(vp.cardHasExit, old.seq)
+		delete(vp.presentedSeq, old.seq)
+		delete(vp.pendingAnnounces, old.seq)
 		if vp.cardHovered[old.seq] {
 			delete(vp.cardHovered, old.seq)
 			if !vp.gapHovered && len(vp.cardHovered) == 0 {
@@ -337,6 +349,8 @@ func (vp *viewportController) removeCard(seq uint64, quiet bool) {
 		delete(vp.cardHovered, seq)
 	}
 	delete(vp.cardHasExit, seq)
+	delete(vp.presentedSeq, seq)
+	delete(vp.pendingAnnounces, seq)
 	cur := vp.cardsSig.Peek()
 	idx := slices.IndexFunc(cur, func(c mountedCard) bool { return c.seq == seq })
 	if idx < 0 {
@@ -380,6 +394,9 @@ func (vp *viewportController) removeCard(seq uint64, quiet bool) {
 			delta += removedHeight + stackGap
 		}
 		if delta > 0 {
+			if deferReflow && vp.hoverMaxSpan <= 0 {
+				vp.hoverMaxSpan = vp.stackSpan(cur)
+			}
 			if neighborIdx, ok := vp.reflowNeighborIndex(idx, len(cur)); ok {
 				if neighborIdx > idx {
 					neighborIdx--
@@ -387,11 +404,15 @@ func (vp *viewportController) removeCard(seq uint64, quiet bool) {
 				neighbor := next[neighborIdx]
 				if neighbor.holdSpace != nil {
 					prevSliding := neighbor.sliding.Peek()
-					total := max(0, neighbor.holdSpace.Peek()) + delta
+					prevHold := max(0, neighbor.holdSpace.Peek())
+					total := prevHold + delta
 					if deferReflow {
+						if limit := vp.maxNeighborHold(next, neighborIdx); total > limit {
+							total = limit
+						}
 						paintutil.Snap(neighbor.holdSpace, total)
 						neighbor.sliding.Set(false)
-						absorbed = true
+						absorbed = total > 0
 					} else if !vp.reduced.Peek() && !vp.availability.Peek().Hidden {
 						paintutil.Snap(neighbor.holdSpace, total)
 						neighbor.sliding.Set(true)
@@ -404,11 +425,11 @@ func (vp *viewportController) removeCard(seq uint64, quiet bool) {
 					if absorbed {
 						vp.recordRecentHold(removed.id, recentHold{
 							neighborSeq: neighbor.seq,
-							addedDelta:  delta,
+							addedDelta:  max(0, total-prevHold),
 							prevSliding: prevSliding,
 							removedHold: removedHold,
 							wasHovered:  wasHovered,
-							hadNeighbor: true,
+							hadNeighbor: total > prevHold,
 						})
 					}
 				}
@@ -451,6 +472,65 @@ func (vp *viewportController) isCardMounted(id string) bool {
 		return false
 	}
 	return slices.ContainsFunc(vp.cardsSig.Peek(), func(c mountedCard) bool { return c.id == id })
+}
+
+func formatNoticeAnnouncement(n Notice) string {
+	switch {
+	case n.Title != "" && n.Description != "":
+		return n.Title + ". " + n.Description
+	case n.Title != "":
+		return n.Title
+	default:
+		return n.Description
+	}
+}
+
+func tuckedUpdateAnnouncement(prevTitle, prevDesc string, next Notice) string {
+	// Tucked cards hide inner text via AccessHidden; live regions only observe Title changes.
+	if next.Title != prevTitle {
+		if next.Description != "" && next.Description != prevDesc {
+			return next.Description
+		}
+		return ""
+	}
+	if next.Description != "" && next.Description != prevDesc {
+		return formatNoticeAnnouncement(next)
+	}
+	return ""
+}
+
+func (vp *viewportController) announceInPlaceUpdate(c *ui.Context, clock *notificationClock, prev, next Notice) {
+	if vp == nil || vp.unmounted || clock == nil {
+		if say := formatNoticeAnnouncement(next); say != "" && c != nil {
+			c.Announce(say)
+		}
+		return
+	}
+	cards := vp.cardsSig.Peek()
+	idx := slices.IndexFunc(cards, func(card mountedCard) bool { return card.id == clock.nativeID })
+	if idx < 0 || !vp.presentedSeq[cards[idx].seq] {
+		if say := formatNoticeAnnouncement(next); say != "" && c != nil {
+			c.Announce(say)
+		}
+		return
+	}
+	if vp.stack != StackCollapsible {
+		return
+	}
+	seq := cards[idx].seq
+	if vp.pendingAnnounces == nil {
+		vp.pendingAnnounces = make(map[uint64]pendingTuckedAnnounce, 4)
+	}
+	entry, exists := vp.pendingAnnounces[seq]
+	if !exists || entry.clock != clock {
+		entry = pendingTuckedAnnounce{
+			clock:     clock,
+			baseTitle: prev.Title,
+			baseDesc:  prev.Description,
+		}
+	}
+	entry.gen = clock.gen
+	vp.pendingAnnounces[seq] = entry
 }
 
 func (vp *viewportController) enterHover() {
@@ -522,6 +602,7 @@ func (vp *viewportController) scheduleHoverFlush() {
 		if vp.hoveredSig.Peek() {
 			vp.hoveredSig.Set(false)
 		}
+		vp.hoverMaxSpan = 0
 		vp.collapseHeldSpaces(vp.cardsSig.Peek())
 		if vp.state != nil {
 			vp.state.syncTimers()
@@ -557,19 +638,21 @@ func viewportMaxHeight(winH float32, margin Insets) float32 {
 var installing *ui.Context
 
 func (vp *viewportController) releaseLayer(c *ui.Context) {
+	clear(vp.pendingAnnounces)
 	st := vp.state
 	if installing == c {
 		// A same-state remount has already bound its new controller.
 		if st.vp == nil || st.vp == vp {
+			st.retiring = true
+			defer func() { st.retiring = false }()
 			st.DismissAll()
 		}
 		return
 	}
 	// A native viewport will use its own copy of each notice.
 	for _, cl := range st.clocks {
-		if cl.nativeDirty {
-			cl.nativeDirty = false
-			c.AddToast(st.nativeToast(cl, *cl.noticeSig.Peek()))
+		if cl.nativeDirty && cl.nativeBind != 0 {
+			st.attachNative(c, cl, *cl.noticeSig.Peek())
 		}
 	}
 }
@@ -622,12 +705,8 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 		vp.viewportEl = v
 		vp.availability = overlay.TrackAvailability(v, nil, nil)
 		if st != nil {
+			st.stopUnmountedHiddenWatch()
 			ui.OnCleanup(func() { vp.releaseLayer(c) })
-			readers.WatchBool(func() bool { return vp.availability.Get().Hidden }, func(hidden, _ bool) {
-				if vp.unmounted && st.vp == nil {
-					st.accountUnmounted(c.Now(), hidden)
-				}
-			})
 		}
 
 		vp.compact = ui.NewMemo(func() bool {
@@ -665,9 +744,38 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 			if vp.unmounted {
 				return
 			}
+			cards := vp.cardsSig.Peek()
+			if len(vp.pendingAnnounces) > 0 {
+				tuckedEligible := vp.stack == StackCollapsible && (vp.expanded == nil || !vp.expanded.Peek())
+				for i, card := range cards {
+					p, ok := vp.pendingAnnounces[card.seq]
+					if !ok {
+						continue
+					}
+					delete(vp.pendingAnnounces, card.seq)
+					if !tuckedEligible || len(cards)-1-i == 0 {
+						continue
+					}
+					if p.clock == nil || !p.clock.active || p.clock.gen != p.gen {
+						continue
+					}
+					if say := tuckedUpdateAnnouncement(p.baseTitle, p.baseDesc, clockNoticePeek(p.clock)); say != "" && vp.c != nil {
+						vp.c.Announce(say)
+					}
+				}
+				clear(vp.pendingAnnounces)
+			}
+			if len(cards) > 0 {
+				if vp.presentedSeq == nil {
+					vp.presentedSeq = make(map[uint64]bool, 4)
+				}
+				for _, card := range cards {
+					vp.presentedSeq[card.seq] = true
+				}
+			}
 			// With fewer than three rows no native toast can be waiting offscreen.
 			// Forget closed IDs only once replacements in this batch have mounted.
-			if cards := vp.cardsSig.Peek(); len(cards) < notificationLimit && len(vp.firstSeen) > len(cards) {
+			if len(cards) < notificationLimit && len(vp.firstSeen) > len(cards) {
 				for id := range vp.firstSeen {
 					if !vp.isCardMounted(id) {
 						vp.forgetSeq(id)
@@ -806,23 +914,21 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 	})
 
 	if st != nil {
-		// Reconcile any elapsed time from a previous unmount once mounted.
+		// Flush deferred notices and reconcile elapsed unmount time outside
+		// the viewport's owned reactive scope.
 		c.Post(func() {
 			if !vp.unmounted && vp.state == st {
+				st.flushDeferredNative(c)
 				st.syncTimers()
 			}
 		})
 	}
 
-	// Keep managed countdown timers synced with focus, cards, and window state.
+	// Keep managed countdown timers synced with focus, cards, and window hidden state.
 	readers.WatchUint64(func() uint64 {
 		var bits uint64
-		available := vp.availability.Get()
-		if available.Hidden {
+		if vp.availability.Get().Hidden {
 			bits |= 1 << 0
-		}
-		if !available.Inactive {
-			bits |= 1 << 1
 		}
 		if viewportEl.Valid() && viewportEl.FocusWithin() {
 			bits |= 1 << 2
@@ -852,7 +958,10 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 		vp.keyboardClosing = false
 		clear(vp.cardHovered)
 		clear(vp.cardHasExit)
+		clear(vp.presentedSeq)
+		clear(vp.pendingAnnounces)
 		clear(vp.recentHolds)
+		vp.hoverMaxSpan = 0
 		vp.holdBatchGen++
 		vp.hoveredSig.Set(false)
 		if vp.state != nil && vp.state.vp == vp {

@@ -12,7 +12,10 @@ func (tok Tokens) ToneFromSeed(seed s.Color) Tone {
 	mode := tok.Mode.normalized()
 	ref := tok.Surface.inkContrastReference(mode != AppearanceLight)
 	tone := toneFromSeed(seed, mode, tok.HighContrast, ref)
-	if floor := tok.floatingTextFloor(); floor > ContrastNormalText {
+	floor := tok.floatingTextFloor()
+	// A bright wash on a custom dark surface may leave even white below AA.
+	if mode == AppearanceDark && (floor > ContrastNormalText ||
+		ContrastRatio(rgbFFFFFF, ref) >= floor && ContrastRatio(rgbFFFFFF, Composite(tone.SurfacePressed, ref)) < floor) {
 		opacity := designcore.WashOpacity(channels(tone.SurfacePressed), channels(ref), channels(rgbFFFFFF), floor)
 		tone.Surface = tone.Surface.Alpha(opacity)
 		tone.SurfaceHover = tone.SurfaceHover.Alpha(opacity)
@@ -168,7 +171,12 @@ func diffTokensFor(backdrop, base s.Color, mode AppearanceMode, ed diffPalette) 
 		}
 		var faces [2]designcore.Backdrop
 		backgrounds := appendTextBackdrops(faces[:0], base, editorFace, baseFace)
-		return fitTextInk(fitTextInk(c, backgrounds, lightInk), backgrounds[:1], lightInk)
+		if shared := fitTextInk(c, backgrounds, lightInk); meetsTextContrast(shared, backgrounds) {
+			return shared
+		}
+		// Keep the semantic hue when no common ink exists. The best
+		// compromise gray may be the same for every diff marker.
+		return fitTextInk(c, backgrounds[:1], lightInk)
 	}
 	return DiffTokens{
 		AddedText:       ensure(added, addSurf),

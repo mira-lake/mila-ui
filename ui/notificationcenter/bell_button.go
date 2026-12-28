@@ -105,6 +105,12 @@ func renderBellTrigger(readCount func() int, o BellButtonOptions, open *ui.Signa
 	c := ui.Current()
 	t := theme.TokensOf()
 	m := bellMetricsFor(o.Size)
+	count := ui.NewMemo(func() int {
+		if readCount == nil {
+			return 0
+		}
+		return max(0, readCount())
+	})
 	label := func() string {
 		if v := prop.ReadText(o.Label); v != "" {
 			return v
@@ -123,6 +129,18 @@ func renderBellTrigger(readCount func() int, o BellButtonOptions, open *ui.Signa
 		}
 		return label()
 	}).Style(s.Size(m.triggerSize), s.NoShrink(true), paintutil.ControlRadius(t))
+	if open == nil {
+		anchor.Description(func() string {
+			if prop.ReadText(o.Label) != "" || prop.ReadText(o.Tooltip) != "" {
+				return ""
+			}
+			n := count.Get()
+			if n <= 0 {
+				return ""
+			}
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationCenterSummary", map[string]any{"count": n})
+		})
+	}
 	if o.Variant == button.Neutral {
 		anchor.Style(s.Dynamic(func() s.Attr {
 			tok := t.Get()
@@ -148,7 +166,7 @@ func renderBellTrigger(readCount func() int, o BellButtonOptions, open *ui.Signa
 	inView := anchor.InView(ui.InViewOptions{})
 	anchor.Children(func() {
 		icon = ui.Box().Style(s.Size(m.iconSize), s.NoShrink(true)).AccessHidden(true)
-		renderMotion(icon, m, readCount, o.Variant, t, active, reduce, inView, unavailable, open != nil)
+		renderMotion(icon, m, count.Get, o.Variant, t, active, reduce, inView, unavailable, open != nil)
 	})
 	cancel := bindActivate(anchor, nil, func() bool { return !unavailable() && inView.Peek() }, func() {
 		if o.OnClick != nil {

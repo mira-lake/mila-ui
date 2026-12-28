@@ -372,6 +372,7 @@ func Mount(
 					})
 				}
 
+				mounted := false
 				type cellWatchSnap struct {
 					index        int
 					key          metercore.ItemKey
@@ -452,10 +453,11 @@ func Mount(
 					reducedToggled := wasInit && decAct && prefVis && red != prevSnap.reduced && !avail.DisabledNow()
 					prevSnap = next
 					cellWatchInit = true
-					if wasInit && cell.Valid() && rootInView.Peek() && !c.WindowHidden().Peek() && (visualChanged || resumed || reducedToggled) {
+					if mounted && cell.Valid() && rootInView.Peek() && !c.WindowHidden().Peek() && (visualChanged || resumed || reducedToggled) {
 						cell.Repaint()
 					}
 				})
+				mounted = true
 
 				drawSegment := func(p *ui.Painter, r ui.Rect) {
 					proj := projMemo.Peek()
