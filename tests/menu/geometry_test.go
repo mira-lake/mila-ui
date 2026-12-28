@@ -384,3 +384,26 @@ func TestActionMenuScopedReasonPlacement(t *testing.T) {
 	}
 	checkActionPlacement(t, tt, ui.SideRight)
 }
+
+func TestMenuFirstFrameAfterClosedDirectionChange(t *testing.T) {
+	for _, placement := range []menu.Placement{menu.Before, menu.After} {
+		open := ui.NewSignal(false)
+		tt := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+				menu.DropdownMenu(open, menuChoices(), menu.Options{
+					Label: prop.Str("Options"), Width: 220, Placement: placement, OnAction: func(string) {},
+				})
+			})
+		}, testkit.WithSize(1200, 480), testkit.WithReduceMotion(true)).Tester
+		tt.SetDirection(ui.RightToLeft)
+		open.Set(true)
+		tt.Frame()
+		anchor := menuAccess(t, tt, ui.RoleMenuButton, "Options").Bounds
+		first := menuAccess(t, tt, ui.RoleMenu, "Options").Bounds
+		tt.Frame()
+		next := menuAccess(t, tt, ui.RoleMenu, "Options").Bounds
+		if math.Abs(float64(first.X-next.X)) > 1 || placement == menu.After && first.X+first.W > anchor.X || placement == menu.Before && first.X < anchor.X+anchor.W {
+			t.Errorf("placement %v, anchor %v, first %v, next %v", placement, anchor, first, next)
+		}
+	}
+}

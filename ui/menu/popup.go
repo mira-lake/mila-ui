@@ -465,7 +465,17 @@ func buildPopupInternal(
 						wEst = defMinW
 					}
 					side := toUIPlacement(pl, dirReader.Get() == ui.RightToLeft, offset, menuEdgeMargin).Side
-					dx = overlay.SideClampShift(sz.Width, menuEdgeMargin, offset, wEst, m.Trigger.Bounds(), side)
+					anchor := m.Trigger.Bounds()
+					dx = overlay.SideClampShift(sz.Width, menuEdgeMargin, offset, wEst, anchor, place.Side)
+					// When both sides fit, native placement honors the side
+					// registered at mount even if direction changed while closed.
+					left, right := anchor.X-offset-wEst, anchor.X+anchor.W+offset
+					if side != place.Side && left >= menuEdgeMargin && right+wEst <= sz.Width-menuEdgeMargin {
+						dx = right - left
+						if side == ui.SideLeft {
+							dx = -dx
+						}
+					}
 				}
 				if dx != 0 {
 					attrs = append(attrs, s.X(dx))

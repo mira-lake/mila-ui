@@ -265,10 +265,10 @@ func renderSubmenuSearchBar(
 	var hadFocus bool
 	ui.OnCleanup(func() {
 		alive = false
-		// Show detaches the input before cleanup. Restore focus only
-		// if the search field owned it and no other control took it.
-		if hadFocus {
-			restorePanelFocus(c, panel)
+		// The attached layer returns focus to its original opener, which
+		// may be in the parent menu. Keep navigation in this submenu.
+		if hadFocus && panel.Valid() {
+			panel.Focus()
 		}
 	})
 
@@ -293,6 +293,10 @@ func renderSubmenuSearchBar(
 		height := buttonpkg.Small.Height()
 		slot := ui.Box().Style(s.Width(s.Fill), s.Height(height)).AccessHidden(true)
 		ui.AttachTo(slot, ui.Placement{MatchWidth: true, Offset: -height}, func(field ui.Element) {
+			ui.OnCleanup(func() {
+				// Sample before the layer retires, including the clear button.
+				hadFocus = field.Valid() && ui.Untrack(field.FocusWithin)
+			})
 			hover.observePanel(field)
 			hub.Wrap(func() {
 				in := input.SearchInput(querySig, input.SearchOptions{
@@ -376,19 +380,9 @@ func renderSubmenuSearchBar(
 				otherTakesText.Set(v)
 			}
 		}
-		readers.WatchInt(func() int {
-			bits := 0
-			if panel.FocusWithin() {
-				bits |= 1
-			}
-			if searchIn.Focused() {
-				bits |= 2
-			}
-			return bits
-		}, func(bits, _ int) {
-			hadFocus = bits&2 != 0
-			syncTakesText()
-		})
+		readers.WatchBool(func() bool {
+			return panel.FocusWithin() && !searchIn.Focused()
+		}, func(_, _ bool) { syncTakesText() })
 		mount.ObserveInput(panel, func(ev ui.InputEvent) {
 			if !alive {
 				return

@@ -113,7 +113,7 @@ func styleIdentityTrigger(
 	readIdentity func() MenuIdentity,
 	label prop.Text,
 	face button.Style,
-	open, disabled ui.Reader[bool],
+	open, unavailable, disabled ui.Reader[bool],
 ) {
 	buttonface.StyleButton(trigger, buttonface.Style{
 		Variant: buttonface.Neutral, Size: face.Size, Pill: face.Pill, Selected: face.Selected, Busy: face.Busy, NoTabStop: face.NoTabStop,
@@ -140,20 +140,22 @@ func styleIdentityTrigger(
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			attrs := []s.Attr{s.Radius(tok.Radius.Panel)}
-			if readers.Flag(open) && !readers.Flag(disabled) {
+			if readers.Flag(open) && !readers.Flag(unavailable) {
 				attrs = append(attrs, s.Background(tok.Surface.Hover))
 			}
 			return s.Of(attrs...)
 		}),
 	)
 	trigger.Children(func() {
-		menuIdentityContent(tokens, readIdentity, 32, disabled, func() s.Color {
+		menuIdentityContent(tokens, readIdentity, 32, unavailable, func() s.Color {
 			tok := tokens.Get()
-			dis := readers.Flag(disabled)
-			if readers.Flag(open) && !dis && !hovered.Get() && !pressed.Get() {
+			// Busy suppresses interaction but keeps the resting button face.
+			active := !readers.Flag(unavailable)
+			over, down := active && hovered.Get(), active && pressed.Get()
+			if active && readers.Flag(open) && !over && !down {
 				return tok.Surface.Hover
 			}
-			return buttonface.ResolveActionFace(tok, buttonface.Neutral, false, prop.ReadBool(face.Selected), dis, hovered.Get(), pressed.Get()).Background
+			return buttonface.ResolveActionFace(tok, buttonface.Neutral, false, prop.ReadBool(face.Selected), readers.Flag(disabled), over, down).Background
 		})
 		ui.Icon(icons.ChevronsUpDown()).Style(
 			s.Width(14),

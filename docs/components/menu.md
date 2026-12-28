@@ -106,7 +106,7 @@ Scheduling uses bounded native frames, without a goroutine or persistent timer.
 alongside the system reduced-motion preference.
 
 `Placement` supports `BelowStart`, `BelowEnd`, `AboveStart`,
-`AboveEnd`, `After` and `Before`. Start/End follow layout direction.
+`AboveEnd`, `After` and `Before`. Start/End follow layout direction. Side menus use the current direction when reopened.
 Native attachment flips at window edges and follows the trigger as the
 window resizes. A panel can overlap its trigger when neither side has
 enough room. Menus with submenus use at most half the window width (minus margins) per level, except that default
@@ -453,6 +453,8 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
   auto-focuses when the submenu opens so typing filters immediately without
   leaking keys to the parent menu. Letters, digits and paging keys keep
   focus in the editor. Changing layout direction preserves the current query.
+  Removing the placeholder clears the query. If the field or its clear button
+  had focus, keyboard navigation stays in that submenu.
   Pressing `Up` or `Down` releases focus from
   the search bar into the submenu list for keyboard navigation, while `Tab`
   dismisses the menu; `/` or `Ctrl+F` (or clicking the input) refocuses the

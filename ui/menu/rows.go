@@ -187,9 +187,10 @@ func mountSubmenu(sub *ui.MenuParts, parent ui.Element, disabled ui.Reader[bool]
 			open.Set(false)
 			if panel.FocusWithin() {
 				c.Post(func() {
-					if !sub.Trigger.Valid() {
-						restorePanelFocus(c, parent)
-					}
+					// A separately attached editor can return focus to a
+					// retiring row after the native menu checked ownership.
+					restorePanelFocus(c, sub.Trigger)
+					restorePanelFocus(c, parent)
 				})
 			}
 		})

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -60,5 +61,35 @@ func TestMenuIdentityDetailAndCutout(t *testing.T) {
 	tt.Frame()
 	if bytes.Equal(pixels, tt.Image().Pix) {
 		t.Error("avatar ignored explicit cutout")
+	}
+}
+
+func TestMenuBusyIdentityCutout(t *testing.T) {
+	for _, selected := range []bool{false, true} {
+		cutout := ui.NewSignal(s.Color{})
+		host := theme.Theme(false)
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(host)
+			menu.DropdownMenu(ui.NewSignal(false), menuChoices(), menu.Options{
+				Label:   prop.Str("Account"),
+				Trigger: button.Options{Style: button.Style{Busy: prop.True, Selected: func() bool { return selected }}},
+				TriggerIdentity: func() *menu.MenuIdentity {
+					return &menu.MenuIdentity{Name: "Team", Avatar: badge.AvatarItem{Presence: badge.PresenceOnline, CutoutColor: cutout.Get()}}
+				},
+			})
+		}, testkit.WithoutTheme(), testkit.WithReduceMotion(true)).Tester
+		tt.MoveTo(menuAccess(t, tt, ui.RoleMenuButton, "Account").Bounds.Center())
+		tt.Frame()
+		pixels := bytes.Clone(tt.Image().Pix)
+		tok := theme.TokensFor(host)
+		expected := tok.Action.Secondary
+		if selected {
+			expected = tok.Selection.Surface
+		}
+		cutout.Set(expected)
+		tt.Frame()
+		if !bytes.Equal(pixels, tt.Image().Pix) {
+			t.Errorf("busy identity ring differs from resting face, selected=%t", selected)
+		}
 	}
 }
