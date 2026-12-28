@@ -4,6 +4,19 @@ package gallery
 
 func compiledGalleryExamplePart02(code string) (string, string, bool) {
 	switch code {
+	case "Badge-02":
+		return `// Initialize state.HasUnread with ui.NewSignal(true) on the owning model.
+badge.Box(0, badge.Options{
+	Dot:       true,
+	Invisible: func() bool { return !state.HasUnread.Get() },
+	Tone:      func() badge.Tone { return badge.Danger },
+	Size:      badge.Medium,
+}, func() {
+	ui.Icon(icons.Bell()).Style(style.Width(20), style.Height(20))
+})
+badge.StatusBadge("Regional Gateway", badge.Options{
+	Presence: func() badge.BadgePresence { return badge.PresenceOnline },
+})`, "examples/badge/badge.go", true
 	case "Badge-03":
 		return `// Initialize state.Count, state.ShowUnread, and state.ShowZero on the owning model.
 badge.Box(state.Count.Get, badge.Options{

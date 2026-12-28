@@ -61,15 +61,20 @@ func Approval02(state *approval.State, decision *ui.Signal[string]) {
 	}
 	answered := func() bool { return decision.Get() != "" }
 	approval.Card(state, approval.Options{
-		Name: prop.Str("Files"), Files: files,
-		Note:     prop.Str("Your decision covers both files for this change only. No files are written."),
-		Failed:   func() bool { return decision.Get() == "Declined" },
+		Name: prop.Str("2 files"), Summary: prop.Str("PDF → Markdown"), Files: files,
+		Note:     prop.Str("In Source, you can view or copy the full proposed file. Your decision covers both files. No files are written."),
 		ReadOnly: answered, Attention: prop.Not(answered),
 		Status: func() string {
 			if answered() {
 				return decision.Get()
 			}
 			return "Needs approval"
+		},
+		CompactStatus: func() string {
+			if answered() {
+				return ""
+			}
+			return "Pending"
 		},
 		Actions: []approval.Action{
 			{Key: "decline", Label: "Decline", OnClick: func() { decision.Set("Declined") }},
@@ -81,7 +86,7 @@ func Approval02(state *approval.State, decision *ui.Signal[string]) {
 	})
 }
 
-// Approval03 displays completed changes that needed no approval.
+// Approval03 shows the result of a separate simulated run.
 //
 //mila:example Approval-03
 func Approval03(state *approval.State) {
@@ -98,8 +103,9 @@ func Approval03(state *approval.State) {
 		replaceLine("docs/export.md", "Default format: PDF\n", "Default format: Markdown\n"),
 	}
 	approval.Card(state, approval.Options{
-		Name: prop.Str("Files"), Files: files, ReadOnly: prop.True,
-		Succeeded: prop.True, Status: prop.Str("Completed"), Note: prop.Str("Both files were updated without requiring approval."),
+		Name: prop.Str("Mock run"), Summary: prop.Str("2 files · Completed"), Files: files,
+		ReadOnly: prop.True, Succeeded: prop.True, Status: prop.Str("Standalone simulation"),
+		Note: prop.Str("This simulation shows a successful run regardless of your approval decision. No files are written."),
 	})
 }
 
