@@ -432,6 +432,8 @@ func TestDividerAccessibleRange(t *testing.T) {
 	d.Release(d.point(220))
 	d.Key(0, ui.KeyRight)
 	check(120, 360, 230)
+	d.Key(0, ui.KeyEnd)
+	check(120, 360, 360)
 	d.low.Set(130)
 	d.high.Set(210)
 	d.Frame()
@@ -461,5 +463,23 @@ func BenchmarkDividerPreview(b *testing.B) {
 	for b.Loop() {
 		width.Set(401 - width.Peek())
 		ui.Flush()
+	}
+}
+
+func TestDividerRejectsNonFinitePointer(t *testing.T) {
+	for name, end := range map[string]ui.Point{
+		"nan":       {X: float32(math.NaN()), Y: 150},
+		"infinite":  {X: float32(math.Inf(1)), Y: 150},
+		"invalid y": {X: 250, Y: float32(math.Inf(-1))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDivider(t, true)
+			d.Press(d.point(200), 0)
+			d.MoveTo(d.point(220))
+			d.Release(end)
+			if d.width.Peek() != 200 || len(d.commits) != 0 || d.collapses != 0 {
+				t.Fatalf("width=%v commits=%v collapses=%d", d.width.Peek(), d.commits, d.collapses)
+			}
+		})
 	}
 }

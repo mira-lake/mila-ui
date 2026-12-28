@@ -88,12 +88,12 @@ func (d seamDrag) matches(sp Spec) bool {
 // The rail moves with the preview. Map both points through the same current
 // transform so moving the rail does not feed back into the drag distance.
 func (d seamDrag) delta(rail ui.Element, at ui.Point) (float32, bool) {
-	x0, _, ok := rail.WindowToLocal(d.start.X, d.start.Y)
+	origin, ok := paintutil.PointerLocal(rail, ui.PointerEvent{Window: d.start})
 	if !ok {
 		return 0, false
 	}
-	x, _, ok := rail.WindowToLocal(at.X, at.Y)
-	return x - x0, ok
+	current, ok := paintutil.PointerLocal(rail, ui.PointerEvent{Window: at})
+	return current.X - origin.X, ok
 }
 
 func sanitizePositive(v float32) float32 {
