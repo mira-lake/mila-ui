@@ -14,6 +14,7 @@ type SparklineSamples struct {
 	Wide          []*WideOrdinates
 	LastValid     int
 	StrokeVisible bool
+	filterStroke  bool
 	Isolated      []int
 }
 
@@ -22,21 +23,27 @@ type SparklineSamples struct {
 func (s *SparklineSamples) UpdateStats() {
 	s.LastValid = LastFiniteIndex(s.Ys)
 	s.StrokeVisible = false
+	var missing, outside bool
 	s.Isolated = s.Isolated[:0]
 	n := min(len(s.Xs), len(s.Ys))
 	for i := range n {
 		y := s.Ys[i]
 		if i > 0 && !s.StrokeVisible {
-			prev := s.Ys[i-1]
-			s.StrokeVisible = min(prev, y) <= 1 && max(prev, y) >= 0
+			s.StrokeVisible = strokeIntersectsPlot(s.Ys[i-1], y)
 		}
-		if math.IsNaN(float64(y)) || y < 0 || y > 1 {
+		if math.IsNaN(float64(y)) {
+			missing = true
+			continue
+		}
+		if y < 0 || y > 1 {
+			outside = true
 			continue
 		}
 		if (i == 0 || math.IsNaN(float64(s.Ys[i-1]))) && (i == n-1 || math.IsNaN(float64(s.Ys[i+1]))) {
 			s.Isolated = append(s.Isolated, i)
 		}
 	}
+	s.filterStroke = missing && outside && s.StrokeVisible
 }
 
 // Resize grows or shrinks sample buffers in place without allocating when capacity suffices.
@@ -420,6 +427,15 @@ func (m *SparklineMotionState) sampleGrid(src *SparklineSamples, curve Curve, ys
 	}
 }
 
+// A retarget can precede the first paint that aligns Started with the
+// current frame. Both data and cursor glides start at the last drawn pose.
+func (m *SparklineMotionState) paintedProgress(now time.Time) float32 {
+	if !m.PaintedAt.IsZero() && !m.Started.IsZero() && !m.PaintedAt.Before(m.Started) && m.PaintedAt.Before(now) {
+		now = m.PaintedAt
+	}
+	return EaseOutCubic(m.Started, now, m.duration)
+}
+
 // Prepare retargets sparkline transition endpoints and chooses between point morph,
 // dense grid resampling, or crossfade when snapshot, kind, curve, or domain changes.
 // Returns true when any cached settled path should be invalidated.
@@ -444,11 +460,7 @@ func (m *SparklineMotionState) Prepare(
 	}
 	if m.Revision != s.Revision() || m.Kind != kind || m.Curve != curve || m.Lo != y.Lo || m.Hi != y.Hi || m.Base != base {
 		invalidated = true
-		sampleAt := now
-		if !m.PaintedAt.IsZero() && !m.Started.IsZero() && !m.PaintedAt.Before(m.Started) && m.PaintedAt.Before(now) {
-			sampleAt = m.PaintedAt
-		}
-		dqPrev := EaseOutCubic(m.Started, sampleAt, duration)
+		dqPrev := m.paintedProgress(now)
 
 		isFirst := m.Revision == 0
 		prevKind := m.Kind
@@ -624,7 +636,7 @@ func (m *SparklineMotionState) SyncCursor(now time.Time, cursorDuration time.Dur
 		m.CursorToX, m.CursorToY = target.X, ty
 	} else if m.CursorIndex != selected || m.CursorToX != target.X || m.CursorToY != ty {
 		cq := EaseOutCubic(m.CursorStarted, now, cursorDuration)
-		dq := EaseOutCubic(m.Started, now, m.duration)
+		dq := m.paintedProgress(now)
 		curX, curY := m.CursorPosition(m.CursorIndex, dq, cq)
 		if m.CursorMissing || missing {
 			curY = ty

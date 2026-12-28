@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -96,12 +97,12 @@ func LineChart(s *LineChartState, o LineChartOptions) ui.Element {
 	if s == nil {
 		panic("chart: LineChart requires a non-nil *LineChartState")
 	}
-	return trendChart(s, o, nil)
+	return trendChart(s, o, nil, plotPace())
 }
 
 const trendReadoutInset = 4
 
-func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions) ui.Element {
+func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions, pace ui.Reader[motion.FramePace]) ui.Element {
 	c := ui.Current()
 	s.core.EnsureReady()
 	s.updates.bind(s, o.OnInspect)
@@ -116,7 +117,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 	reduced := motion.Reduced()
 	tokens := theme.TokensOf()
 
-	return chartRoot(func(effDisabled ui.Reader[bool]) {
+	return chartRoot(func(root ui.Element, effDisabled ui.Reader[bool]) {
 		highlight := (header{
 			state:    &s.core,
 			updates:  &s.updates,
@@ -201,6 +202,8 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				_, ticks, _, _ := fit.fitTrendX(s, s.core.LabelsRev(), s.core.XGeomRev(), s.core.Points(), xs, regular, w)
 				return ticks
 			}}
+			// Plot coordinates are physical. Only the readout content follows the host.
+			dir := mount.WatchDirection(c, root)
 			chart.Plot(axes, func(el ui.Element) {
 				area = el.Role(ui.RoleGroup)
 				mount.BindLabel(area, o.Label)
@@ -224,7 +227,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 					return paint.core.Progress(now, lineMotionDuration)
 				}
-				guard = bindPlotMotion(area, effDisabled, reduced, func() {
+				guard = bindTrendMotion(area, effDisabled, reduced, pace, func() {
 					paint.core.StopMotion()
 					start.clear()
 					if animatingReadout {
@@ -232,7 +235,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						readoutTick.Set(readoutTick.Peek() + 1)
 					}
 				})
-				guard.onWake = func() {
+				advanceReadout := func() {
 					sel := s.core.SelectedIndex()
 					if sel >= 0 && paint.core.AnimatesSelected(sel) {
 						q := effectiveProgress(c.Now())
@@ -258,13 +261,16 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					return chartcore.FormatLineReading(&s.core, i, format, unit, loc.Missing)
 				}
 				trendInput(area, s, o, effDisabled, &paint, reading)
-				ui.Effect(func() {
+				// A batched resize or theme change can request placement before
+				// the repaint effect runs. Sample motion from the same snapshot.
+				prepared := ui.NewMemo(func() *model {
 					d := data.Get()
 					if d.status != "" {
-						return
+						return d
 					}
 					if guard.paused {
-						guard.settle()
+						paint.core.StopMotion()
+						start.clear()
 					}
 					xs, _ := s.core.XPositions()
 					changed := paint.prepare(start.sample(c.Now()), s, xs, d.y, guard.still() || !d.marks, d.geometry)
@@ -272,7 +278,15 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					for k, v := range s.core.Series() {
 						paint.core.Series[k].Hidden = s.core.SeriesHidden(v.ID)
 					}
-					if !d.marks {
+					return d
+				})
+				ui.Effect(func() {
+					d := prepared.Get()
+					if d.status != "" {
+						return
+					}
+					if guard.paused || !d.marks {
+						guard.paused = false
 						guard.clear()
 					}
 					if sel := s.core.SelectedIndex(); sel >= 0 && paint.core.AnimatesSelected(sel) {
@@ -313,7 +327,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						labels, strip, below := scratch.layoutMeasured(m.items, d.y, area.Size().Get())
 						return &badges{labels, strip, below}
 					}, func(a, b *badges) bool {
-						return a.below && b.below && &a.labels[0] == &b.labels[0]
+						return a.below == b.below && a.strip == b.strip && slices.Equal(a.labels, b.labels)
 					})
 					ui.Dynamic(func() {
 						a := placement.Get()
@@ -326,12 +340,14 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						area.Repaint()
 					})
 				}
+				toneStamp := ui.NewMemo(func() uint64 { return paintutil.TokenStamp(tokens.Get()) })
 				area.Draw(func(p *ui.Painter, r ui.Rect) {
 					d := data.Peek()
 					if d.status != "" || !paintutil.VisibleOverlap(uiRect(chartcore.LineMarkerBounds(coreRect(r))), p.Visible()) {
 						return
 					}
-					t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+					base := tokens.Peek()
+					t := paintutil.PainterTokens(p.Theme(), base)
 					selected := s.core.SelectedIndex()
 					highlighted := ui.Untrack(highlight)
 					q := float32(1)
@@ -342,13 +358,15 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						paint.core.StopMotion()
 						start.clear()
 					}
-					for k := range paint.visuals {
-						vis := &paint.visuals[k]
-						vis.color = paintutil.Color(p.Theme(), s.lineColor(t, k))
-						if areaOptions != nil || selected >= 0 {
-							vis.tone = chartDataTone(t, vis.color)
+					var stamp uint64
+					if areaOptions != nil || selected >= 0 {
+						if t == base {
+							stamp = toneStamp.Peek()
+						} else {
+							stamp = paintutil.TokenStamp(t)
 						}
 					}
+					paint.resolveColors(p.Theme(), t, s, stamp)
 					y := d.y
 					drawZero := y.Lo <= 0 && y.Hi >= 0
 					var zeroAt float32
@@ -378,6 +396,10 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					paint.layout = s.layoutRevision()
 					paint.drawMarkers(p, q, r, o, highlighted, selected, t)
 					if q < 1 {
+						guard.onWake = nil
+						if animatingReadout {
+							guard.onWake = advanceReadout
+						}
 						guard.next(p)
 					} else if animatingReadout {
 						animatingReadout = false
@@ -420,7 +442,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						return lineReadoutBox{}
 					}
 					readoutTick.Get()
-					d := data.Get()
+					d := prepared.Get()
 					t := tokens.Get()
 					size := area.Size().Get()
 					plotBounds := ui.Rect{W: size.Width, H: size.Height}
@@ -479,6 +501,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 								)
 							}),
 						)
+						mount.MirrorDirection(panel, dir)
 						panel.Children(func() {
 							ui.Dynamic(func() {
 								rm := readoutModel.Get()
@@ -490,7 +513,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						})
 					})
 				})
-			}).Style(style.Height(height), style.Width(style.Fill), style.MinWidth(0), style.Padding(8, plotEndPadding, 6, 4))
+			}).Direction(ui.LeftToRight).Style(style.Height(height), style.Width(style.Fill), style.MinWidth(0), style.Padding(8, plotEndPadding, 6, 4))
 			if placement != nil {
 				ui.Dynamic(func() {
 					a := placement.Get()

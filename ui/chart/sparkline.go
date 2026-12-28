@@ -175,7 +175,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			return effDisabled.Get() || o.Static || inactive.Get()
 		})
 		guard := bindPlotMotion(area, effDisabled, reduced, func() {
-			paint.core.StopMotion()
+			paint.stopMotion()
 			start.clear()
 		})
 		var (

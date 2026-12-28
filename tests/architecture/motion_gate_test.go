@@ -154,6 +154,7 @@ var motionOwners = map[string]int{
 	"ui/markdowneditor/overlays.go (*view).overlays OnFrame":                       1,
 
 	// Pre-layout updates while disabled-state probes, scroll or motion run.
+	"ui/chart/motion.go bindTrendMotion OnFrame":                          1,
 	"ui/codeblock/codeblock.go mountBlockBody OnFrame":                    1,
 	"x/composer/orchestration.go renderOrchestrationRail OnFrame":         1,
 	"ui/markdown/focus_rail.go (*focusRailState).bindLoop OnFrame":        1,
@@ -171,6 +172,7 @@ var motionOwners = map[string]int{
 
 	// A restart has its own caller and must retain a matching Stop.
 	"internal/uishared/overlay/watch.go WatchAnchorWith FrameLoop.Start":                      1,
+	"ui/chart/motion.go (*plotMotion).next FrameLoop.Start":                                   1,
 	"ui/codeblock/codeblock.go mountBlockBody FrameLoop.Start":                                1,
 	"ui/dropzone/interaction.go (*dropzoneView).queuePendingFeedback FrameLoop.Start":         1,
 	"x/inlineedit/view.go (*documentView).mount FrameLoop.Start":                              1,

@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -94,7 +95,7 @@ type barReadoutBase struct {
 	panel chartReadout
 }
 
-func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barMarks], data *ui.Memo[*barModel], hitSeries *ui.Signal[string], o BarChartOptions, format func(float64) string) *ui.Memo[*barReading] {
+func (state *BarChartState) bindBarReadout(area ui.Element, dir ui.Reader[ui.Direction], model *ui.Memo[*barMarks], data *ui.Memo[*barModel], hitSeries *ui.Signal[string], o BarChartOptions, format func(float64) string) *ui.Memo[*barReading] {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	var cache chartcore.BarReadoutOrderCache
@@ -168,9 +169,13 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 				return &barReading{panel: panel, at: grid}
 			}
 		}
+		var winW float32
+		if plot == (chartcore.Rect{}) {
+			winW = c.Size().Get().Width
+		}
 		at := chartcore.PlaceBarFloatingReadout(
 			plot,
-			c.Size().Get().Width,
+			winW,
 			band,
 			o.Horizontal,
 			panel.preferredWidth,
@@ -193,7 +198,9 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 		}
 		a := r.at
 		chart.Anchor(a.X, a.Y, uiAlign(a.HAlign), uiAlign(a.VAlign), func() {
-			r.panel.renderLayout(ui.Column().Style(style.Width(a.Width)), a.TwoColumns)
+			panel := ui.Column().Style(style.Width(a.Width))
+			mount.MirrorDirection(panel, dir)
+			r.panel.renderLayout(panel, a.TwoColumns)
 		}).IgnoreInput(true).Style(style.ZIndex(10))
 	})
 	return reading

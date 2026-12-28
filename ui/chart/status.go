@@ -10,11 +10,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func chartRoot(build func(disabled ui.Reader[bool])) ui.Element {
+func chartRoot(build func(root ui.Element, disabled ui.Reader[bool])) ui.Element {
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10))
 	disabled := paintutil.EffectiveDisabled(root)
 	root.Children(func() {
-		build(disabled)
+		build(root, disabled)
 	})
 	return root
 }

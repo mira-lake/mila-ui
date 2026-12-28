@@ -210,7 +210,15 @@ func computeSegmentedCategoryWithScratch(
 			if (upper.sum-domLo)+upper.residual <= 0 || (lower.sum-domHi)+lower.residual >= 0 {
 				continue
 			}
-			visLo, visHi = project(lower), project(upper)
+			// Clip in the compensated domain. Converting an unbounded
+			// fraction to float32 first can overflow even for valid data.
+			if left < 0 {
+				visLo = project(lower)
+			}
+			visHi = 1
+			if right < 0 {
+				visHi = project(upper)
+			}
 			if left > 0 || right > 0 {
 				weight = min(weight, (upper.sum-domLo)+upper.residual, (domHi-lower.sum)-lower.residual, domHi-domLo)
 			}
