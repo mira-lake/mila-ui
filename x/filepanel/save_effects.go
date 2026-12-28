@@ -1,7 +1,5 @@
 package filepanel
 
-import "slices"
-
 // The host may switch files, reset the panel, or complete another write
 // synchronously. State changes take effect immediately. Only the outermost
 // transition calls the host, in order, including work appended by callbacks.
@@ -39,6 +37,18 @@ func (p *savePipeline) clearEffects() {
 	p.effects = p.effects[:0]
 }
 
+// Keep the slice growth path in one place across all event producers.
+//
+//go:noinline
+func (p *savePipeline) enqueue(e saveEffect) {
+	old := p.effects
+	p.effects = append(old, e)
+	if len(old) == cap(old) {
+		// A drain may still reuse the original backing array.
+		clear(old)
+	}
+}
+
 func (p *savePipeline) drain() {
 	p.draining = true
 	defer func() {
@@ -46,9 +56,16 @@ func (p *savePipeline) drain() {
 		p.clearEffects()
 		p.releaseDetached()
 	}()
+	// Expose only the unprocessed tail to reentrant callbacks. Reuse the
+	// original storage when the last item is popped.
+	storage := p.effects[:0]
 	for len(p.effects) != 0 {
 		e := p.effects[0]
-		p.effects = slices.Delete(p.effects, 0, 1)
+		p.effects[0] = saveEffect{}
+		p.effects = p.effects[1:]
+		if len(p.effects) == 0 {
+			p.effects = storage
+		}
 		p.run(e)
 	}
 }
@@ -56,12 +73,19 @@ func (p *savePipeline) drain() {
 // Rebuilding a path starts a new reader lifetime. Within one lifetime
 // a newer draft or an external replacement can supersede one kind of notice.
 func (p *savePipeline) discard(path string, kind saveEffectKind) {
-	for i := len(p.effects) - 1; i >= 0; i-- {
+	n := 0
+	for i := range p.effects {
 		e := &p.effects[i]
 		if (kind == allEffects || kind == e.kind) && e.session != nil && e.session.key.path == path {
-			p.effects = slices.Delete(p.effects, i, i+1)
+			continue
 		}
+		if i != n {
+			p.effects[n] = *e
+		}
+		n++
 	}
+	clear(p.effects[n:])
+	p.effects = p.effects[:n]
 }
 
 func (p *savePipeline) run(e saveEffect) {
@@ -71,7 +95,8 @@ func (p *savePipeline) run(e saveEffect) {
 		p.updates.Refresh()
 		return
 	}
-	if !p.owns(q) {
+	owned := p.owns(q)
+	if !owned {
 		// A clean departed document still owes the host a reader release.
 		if e.kind != refreshPanel && (e.kind != reportDraft || e.read != nil) {
 			return
@@ -90,6 +115,11 @@ func (p *savePipeline) run(e saveEffect) {
 			}
 			return
 		}
+	}
+	// A host update inside a batch is already readable, even though the
+	// panel has not reconciled it yet. View keeps its own conflict policy.
+	if (e.kind == reportDraft || e.kind == reportChange) && !p.view && owned && q.flight == nil {
+		p.observe(q, doc, false)
 	}
 	switch e.kind {
 	case refreshPanel:
@@ -125,7 +155,7 @@ func (p *savePipeline) refresh(q *saveSession) {
 	if q != nil && q.flight != nil {
 		e.id = q.flight.id
 	}
-	p.effects = append(p.effects, e)
+	p.enqueue(e)
 }
 
 func (p *savePipeline) notify(q *saveSession, read func() string) {
@@ -133,11 +163,11 @@ func (p *savePipeline) notify(q *saveSession, read func() string) {
 		return
 	}
 	p.discard(q.key.path, reportDraft)
-	p.effects = append(p.effects, saveEffect{kind: reportDraft, session: q, read: read})
+	p.enqueue(saveEffect{kind: reportDraft, session: q, read: read})
 }
 
 func (p *savePipeline) change(q *saveSession, fn func(string, string), text string) {
 	if q != nil {
-		p.effects = append(p.effects, saveEffect{kind: reportChange, session: q, change: fn, text: text})
+		p.enqueue(saveEffect{kind: reportChange, session: q, change: fn, text: text})
 	}
 }

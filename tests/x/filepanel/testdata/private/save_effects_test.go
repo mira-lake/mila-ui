@@ -2,42 +2,49 @@ package filepanel
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 )
 
 type effectPanel struct {
 	*ui.Tester
-	state           State
-	ctx             *ui.Context
-	data            *ui.Signal[*Data]
-	opts            Options
-	events          []string
-	replies         []func(string, error)
-	onSend, onDraft func()
-	inHost, nested  bool
+	state                     State
+	ctx                       *ui.Context
+	data                      *ui.Signal[*Data]
+	opts                      Options
+	events                    []string
+	replies                   []func(string, error)
+	onSend, onDraft, onChange func()
+	inHost, nested            bool
 }
 
 func openEffectPanel(t *testing.T, auto bool) *effectPanel {
 	t.Helper()
+	return newEffectPanel(t, auto, false)
+}
+
+func newEffectHost(t *testing.T, path string, auto, changes bool) *effectPanel {
+	t.Helper()
 	ui.TakeTurn(t)
-	w := &effectPanel{data: ui.NewSignal(&Data{Document: &Document{Path: "doc.go", Revision: "1", Content: "A"}})}
+	w := &effectPanel{data: ui.NewSignal(&Data{Document: &Document{Path: path, Revision: "1", Content: "A"}})}
 	w.opts = Options{
 		Width: 760, Prefs: &Prefs{TreeClosed: true, AutoSave: auto},
 		OnSave: func(req SaveRequest, done func(string, error)) {
-			if req.Path != "doc.go" || req.ID != uint64(len(w.replies)+1) {
+			if req.Path != path || req.ID != uint64(len(w.replies)+1) {
 				t.Fatalf("unexpected save %+v", req)
 			}
 			w.replies = append(w.replies, done)
 			w.events = append(w.events, "save "+req.Content+"@"+req.Revision)
 			w.host(&w.onSend)
 		},
-		OnDraftChange: func(path string, read func() string) {
-			if path != "doc.go" {
-				t.Fatalf("unexpected draft %q", path)
+		OnDraftChange: func(got string, read func() string) {
+			if got != path {
+				t.Fatalf("unexpected draft %q", got)
 			}
 			text := "nil"
 			if read != nil {
@@ -47,6 +54,21 @@ func openEffectPanel(t *testing.T, auto bool) *effectPanel {
 			w.host(&w.onDraft)
 		},
 	}
+	if changes {
+		w.opts.OnChange = func(got, text string) {
+			if got != path {
+				t.Fatalf("unexpected change %q", got)
+			}
+			w.events = append(w.events, "change "+text)
+			w.host(&w.onChange)
+		}
+	}
+	return w
+}
+
+func newEffectPanel(t *testing.T, auto, changes bool) *effectPanel {
+	t.Helper()
+	w := newEffectHost(t, "doc.go", auto, changes)
 	w.Tester = ui.NewTester(func() { w.ctx = ui.Current(); Panel(&w.state, w.data, w.opts) }, 760, 560)
 	t.Cleanup(w.Close)
 	w.Frame()
@@ -54,7 +76,11 @@ func openEffectPanel(t *testing.T, auto bool) *effectPanel {
 	w.Key(ui.Cmd, ui.KeyA)
 	w.Type("B")
 	w.save()
-	w.check(t, "draft B", "save B@1")
+	if changes {
+		w.check(t, "draft B", "change B", "save B@1")
+	} else {
+		w.check(t, "draft B", "save B@1")
+	}
 	return w
 }
 
@@ -211,12 +237,19 @@ func TestReloadNotificationInsideBatch(t *testing.T) {
 }
 
 func TestHostReentersSavePipeline(t *testing.T) {
+	for _, driver := range []string{"direct", "posted"} {
+		t.Run(driver, func(t *testing.T) { testHostReentry(t, driver == "posted") })
+	}
+}
+
+func testHostReentry(t *testing.T, posted bool) {
 	for _, callback := range []string{"save", "draft"} {
 		for _, action := range []string{"reset", "root", "leave", "return", "resubmit", "version", "unchanged", "failure"} {
 			t.Run(callback+"/"+action, func(t *testing.T) {
 				w := openEffectPanel(t, false)
 				w.Type("C")
 				w.save()
+				original := w.state.save.queue
 				reenter := func() {
 					switch action {
 					case "reset":
@@ -243,7 +276,13 @@ func TestHostReentersSavePipeline(t *testing.T) {
 				} else {
 					w.onDraft = reenter
 				}
-				w.replies[0]("2", nil)
+				complete := func() { w.replies[0]("2", nil) }
+				if posted {
+					w.ctx.Post(complete)
+					w.Frame()
+				} else {
+					complete()
+				}
 				if w.onSend != nil || w.onDraft != nil {
 					t.Fatal("host callback missing")
 				}
@@ -261,7 +300,16 @@ func TestHostReentersSavePipeline(t *testing.T) {
 				q := w.state.save.paths["doc.go"]
 				switch action {
 				case "reset":
-					if q != nil || w.state.save.activeTarget() {
+					if w.state.save.activeTarget() || original.flight != nil {
+						t.Fatal("reset kept a pending write")
+					}
+					if posted && callback == "draft" {
+						// The earlier refresh runs at batch end. Reset leaves the mounted
+						// editor reusable, but its old save session must stay retired.
+						if q == nil || q == original || q.base != "1" || q.flight != nil || w.state.Code.Buffer.String() != "BC" || !w.state.HasUnsavedChanges("doc.go") {
+							t.Fatal("batch refresh reused stale save state")
+						}
+					} else if q != nil {
 						t.Fatal("reset revived a session")
 					}
 				case "root":
@@ -338,20 +386,169 @@ func TestRebuiltPathRejectsRetiredNotification(t *testing.T) {
 }
 
 func TestDraftReplacementCancelsStaleTextChange(t *testing.T) {
-	w := openEffectPanel(t, false)
+	w := newEffectPanel(t, false, true)
 	w.replies[0]("2", nil)
-	w.Type("C")
 	w.onDraft = func() { w.reopen("3", "R") }
-	w.opts.OnChange = func(_, text string) { w.events = append(w.events, "change "+text) }
-	// Deliver an edit outside a batch so the host can adopt its replacement
-	// immediately between the draft and text callbacks.
-	p := &w.state.save
-	p.begin()
-	w.opts.reportEdit(p, "doc.go", true, "", w.state.Code.Buffer)
-	p.end()
+	w.Type("C")
 	w.Frame()
-	w.check(t, "draft B", "save B@1", "draft nil", "draft BC", "draft BC", "draft nil")
-	if w.state.Code.Buffer.String() != "R" || w.state.HasUnsavedChanges("doc.go") {
-		t.Fatal("replacement left a stale draft")
+	w.check(t, "draft B", "change B", "save B@1", "draft nil", "draft BC", "draft nil")
+	w.checkReplacement(t, "3", "R")
+}
+
+func (w *effectPanel) checkReplacement(t *testing.T, revision, text string) {
+	t.Helper()
+	q := w.state.save.queue
+	if q == nil || q.base != revision || q.flight != nil || q.reload || w.state.Code.Buffer.String() != text || w.state.HasUnsavedChanges("doc.go") {
+		t.Fatal("replacement left a stale draft or save")
+	}
+}
+
+func TestPostedSaveConflictDiscardsQueuedDraft(t *testing.T) {
+	w := openEffectPanel(t, false)
+	w.Type("C")
+	w.save()
+	w.onSend = func() {
+		w.replies[1]("", errors.New("revision conflict"))
+		w.reopen("3", "R")
+	}
+	w.ctx.Post(func() { w.replies[0]("2", nil) })
+	w.Frame()
+	w.check(t, "draft B", "save B@1", "draft BC", "save BC@2", "draft nil")
+	w.checkReplacement(t, "3", "R")
+}
+
+func TestConsecutiveReplacementsReleaseDraftOnce(t *testing.T) {
+	w := openEffectPanel(t, false)
+	w.Type("C")
+	w.reopen("3", "R")
+	w.onDraft = func() { w.reopen("4", "S") }
+	w.ctx.Post(func() { w.replies[0]("2", nil) })
+	w.Frame()
+	w.check(t, "draft B", "save B@1", "draft BC", "draft nil")
+	w.checkReplacement(t, "4", "S")
+}
+
+func TestEditorCallbackQueuesFollowup(t *testing.T) {
+	for _, editor := range []string{"view-code", "view-markdown", "panel-markdown"} {
+		for _, driver := range []string{"direct", "posted"} {
+			for _, result := range []string{"version", "unchanged", "failure"} {
+				t.Run(editor+"/"+driver+"/"+result, func(t *testing.T) {
+					testEditorFollowup(t, editor, driver, result)
+				})
+			}
+		}
+	}
+}
+
+func testEditorFollowup(t *testing.T, editor, driver, result string) {
+	path := "doc.md"
+	if editor == "view-code" {
+		path = "doc.go"
+	}
+	panel := editor == "panel-markdown"
+	w := newEffectHost(t, path, false, true)
+	var view ViewState
+	if path == "doc.md" {
+		view.Markdown.SetMode(markdowneditor.ModeSource)
+		w.state.Markdown.SetMode(markdowneditor.ModeSource)
+	}
+	doc := ui.NewSignal(w.data.Peek().Document)
+	opts := ViewOptions{Prefs: w.opts.Prefs, OnChange: w.opts.OnChange, OnSave: w.opts.OnSave}
+	w.Tester = ui.NewTester(func() {
+		w.ctx = ui.Current()
+		if panel {
+			Panel(&w.state, w.data, w.opts)
+		} else {
+			View(&view, doc, opts)
+		}
+	}, 760, 560)
+	t.Cleanup(w.Close)
+	w.Frame()
+	field, ok := w.AccessByRole(ui.RoleTextField, path)
+	if !ok {
+		t.Fatal("missing editor")
+	}
+	w.ClickAt(field.Bounds.Center())
+	w.Key(ui.Cmd, ui.KeyA)
+	w.Type("B")
+	w.Key(ui.Cmd, ui.KeyS)
+	w.Frame()
+	w.onChange = func() {
+		if panel {
+			w.state.saveDocument(w.state.mdSyncedKey, w.opts.OnSave)
+		} else {
+			view.saveDocument(&opts, view.draft)
+		}
+	}
+	w.Type("C")
+	w.Frame()
+	want := []string{"change B", "save B@1", "change BC"}
+	if panel {
+		want = []string{"draft B", "change B", "save B@1", "draft BC", "change BC"}
+	}
+	w.check(t, want...)
+	base := "2"
+	w.onSend = func() {
+		switch result {
+		case "version":
+			base = "3"
+			w.replies[1]("3", nil)
+		case "unchanged":
+			w.replies[1]("", nil)
+		case "failure":
+			w.replies[1]("", context.Canceled)
+		}
+	}
+	complete := func() { w.replies[0]("2", nil) }
+	if driver == "posted" {
+		w.ctx.Post(complete)
+	} else {
+		complete()
+	}
+	w.Frame()
+	want = append(want, "save BC@2")
+	if panel {
+		if result == "failure" {
+			want = append(want, "draft BC")
+		} else {
+			want = append(want, "draft nil")
+		}
+	}
+	w.check(t, want...)
+	q, dirty := view.save.queue, view.HasUnsavedChanges()
+	if panel {
+		q, dirty = w.state.save.queue, w.state.HasUnsavedChanges(path)
+	}
+	if q == nil || q.flight != nil || q.base != base || dirty != (result == "failure") {
+		t.Fatal("unexpected final save state")
+	}
+
+	snapshot := q.capture()
+	if text := snapshot.text(q.key.kind); text != "BC" {
+		t.Fatalf("final draft %q", text)
+	}
+}
+
+func TestSaveEffectsReleaseReallocatedTail(t *testing.T) {
+	q := &saveSession{saveQueue: saveQueue{key: docSyncKey{path: "doc.go"}}}
+	p := &savePipeline{queue: q, effects: make([]saveEffect, 0, 2)}
+	var got []string
+	log := func(_ string, text string) { got = append(got, text) }
+	p.begin()
+	p.change(q, func(path, text string) {
+		log(path, text)
+		// Grow while an action from the original backing array is pending.
+		p.change(q, log, "third")
+		p.change(q, log, "fourth")
+	}, "first")
+	p.change(q, log, "second")
+	p.end()
+	if !slices.Equal(got, []string{"first", "second", "third", "fourth"}) {
+		t.Fatalf("callbacks %q", got)
+	}
+	for _, e := range p.effects[:cap(p.effects)] {
+		if e.session != nil || e.change != nil || e.text != "" {
+			t.Fatal("drained queue retained a callback")
+		}
 	}
 }

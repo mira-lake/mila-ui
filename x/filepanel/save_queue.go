@@ -134,7 +134,7 @@ func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 		return
 	}
 	p.discard(q.key.path, reportChange)
-	if p.onSaved != nil && q.dirty() {
+	if p.onSaved != nil && !q.reload && q.dirty() {
 		p.notify(q, nil)
 	}
 	q.adopt(doc)
@@ -249,7 +249,7 @@ func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveReques
 		q.failed = false
 		p.refresh(q)
 	}
-	p.effects = append(p.effects, saveEffect{kind: sendWrite, session: q, id: p.nextID, send: send})
+	p.enqueue(saveEffect{kind: sendWrite, session: q, id: p.nextID, send: send})
 }
 
 func (p *savePipeline) invalidate(q *saveSession) {

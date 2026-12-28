@@ -37,22 +37,6 @@ func (t *saveTimer) invalidate() {
 	t.stop()
 }
 
-func (t *saveTimer) schedule(c *ui.Context, delay time.Duration, fn func()) {
-	if t == nil || c == nil || fn == nil {
-		return
-	}
-	t.stop()
-	t.gen++
-	gen := t.gen
-	t.cancel = c.After(delay, func() {
-		if t.gen != gen {
-			return
-		}
-		t.cancel = nil
-		fn()
-	})
-}
-
 // savePipeline shares debounced auto-save deadline tracking, scheduling, and
 // pause/cancel semantics between Panel and View.
 type savePipeline struct {
@@ -107,7 +91,18 @@ func (p *savePipeline) activeTarget() bool {
 
 func (p *savePipeline) arm(c *ui.Context) {
 	p.due = c.Now().Add(filesAutoSaveDelay)
-	p.timer.schedule(c, filesAutoSaveDelay, func() {
+	p.timer.schedule(c, p)
+}
+
+func (t *saveTimer) schedule(c *ui.Context, p *savePipeline) {
+	t.stop()
+	t.gen++
+	gen := t.gen
+	t.cancel = c.After(filesAutoSaveDelay, func() {
+		if t.gen != gen {
+			return
+		}
+		t.cancel = nil
 		p.begin()
 		p.refresh(p.queue)
 		p.end()
