@@ -174,13 +174,21 @@ func bindReelDrumTypeahead(
 				},
 			}
 			draft := sn.state.core.Draft
-			if spec.Kind == calendarcore.ReelColRelativeDay {
+			preserveOrigin := spec.Kind == calendarcore.ReelColRelativeDay ||
+				spec.Kind == calendarcore.ReelColMonth ||
+				spec.Kind == calendarcore.ReelColYear
+			if preserveOrigin {
 				draft = col.TypeaheadDraft(draft)
 			}
 			if matched, ok := calendarcore.MatchTypeahead(spec, string(col.TypeBuf), draft, sn.domain, labels); ok {
 				col.Shown = motion.anim.Peek()
 				anchor := sn.state.core.InputAnchor(idx, sn.domain, spec)
-				sn.state.core.ApplySlot(idx, sn.specs, calendarcore.NearestReelSlot(anchor, matched, spec), true, sn.domain)
+				slot := calendarcore.NearestReelSlot(anchor, matched, spec)
+				if spec.Kind == calendarcore.ReelColMonth || spec.Kind == calendarcore.ReelColYear {
+					sn.state.core.ApplySlotFrom(idx, sn.specs, slot, draft, sn.domain)
+				} else {
+					sn.state.core.ApplySlot(idx, sn.specs, slot, true, sn.domain)
+				}
 				sn.state.bump()
 			}
 		}
@@ -345,6 +353,9 @@ func bindReelDrumPointer(
 					tapOutOfRange = true
 				}
 			}
+			if !col.DragMoved {
+				col.SyncDragBase(motion.anim.Peek())
+			}
 			dy := tracker.push(c.Now(), ly)
 			prevDraft := sn.state.core.Draft
 			if rawSlot, apply := col.UpdateDrag(dy, sn.rowH); apply {
@@ -379,7 +390,16 @@ func bindReelDrumPointer(
 					if slot, tapOK := calendarcore.TapReelSlot(motion.anim.Peek(), sn.radius, sn.rowH, ly-sn.stageH/2, spec); tapOK {
 						sn.state.core.ApplySlot(idx, sn.specs, slot, true, sn.domain)
 						sn.state.bump()
+						return
 					}
+				}
+				if motion.settledSig.Peek() {
+					if canon, snapped := calendarcore.CanonicalCyclicTarget(motion.anim.Peek(), col.Target, spec.Count, spec.Cyclic, true); snapped {
+						col.Target = canon
+						col.Shown = canon
+						motion.jumpAtRest(canon)
+					}
+					ctrl.tryAnnounce()
 				}
 				return
 			}
