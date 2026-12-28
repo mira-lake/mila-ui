@@ -3,9 +3,12 @@ package theme_test
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -107,5 +110,55 @@ func TestScrollbarSnapshotInputs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func fontVariants() []theme.AppearanceOptions {
+	options := make([]theme.AppearanceOptions, 17)
+	for i := range options {
+		options[i].Typography.UIFont = "Inter" + strings.Repeat(" ", i)
+	}
+	return options
+}
+
+func TestFontWhitespaceSnapshotHit(t *testing.T) {
+	options := fontVariants()
+	first := theme.ResolveOptions(options[0], false)
+	if n := testing.AllocsPerRun(50, func() {
+		for _, o := range options {
+			if theme.ResolveOptions(o, false) != first {
+				t.Fatal("equivalent fonts missed snapshot")
+			}
+		}
+	}); n != 0 {
+		t.Errorf("allocated %.0f times per round", n)
+	}
+}
+
+func BenchmarkFontWhitespace(b *testing.B) {
+	options := fontVariants()
+	b.ReportAllocs()
+	for b.Loop() {
+		for _, o := range options {
+			theme.ResolveOptions(o, false)
+		}
+	}
+}
+
+func TestInvalidStrokeWidth(t *testing.T) {
+	for _, width := range []float32{float32(math.NaN()), float32(math.Inf(1))} {
+		if theme.InsideStrokeStyle(width, s.Hex("#ffffff")) != (s.Attr{}) {
+			t.Errorf("accepted width %v", width)
+		}
+		tok := *theme.Resolve(theme.AppearanceBlack, false)
+		tok.Focus.CompactWidth, tok.Focus.Width = width, width
+		h := testkit.New(t, func() {
+			ui.ButtonBase().Label("Compact").FocusRing(false).Style(s.Size(80, 24), tok.CompactControlStyle(false, false))
+		}, testkit.WithSize(80, 24), testkit.WithMode(theme.AppearanceBlack))
+		h.Key(0, ui.KeyTab)
+		h.Frame()
+		if !h.Focused("Compact") || h.Image().RGBAAt(40, 0) != rgbaOf(tok.Focus.Ring) || h.Image().RGBAAt(40, 1) == rgbaOf(tok.Focus.Ring) {
+			t.Errorf("invalid compact width %v did not fall back to one pixel", width)
+		}
 	}
 }
