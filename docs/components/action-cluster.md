@@ -116,6 +116,10 @@ from the trigger's current viewport position. Explicit layouts include
 `LayoutCornerBottomRight`, and `LayoutLineUp` / `LayoutLineDown` /
 `LayoutLineLeft` / `LayoutLineRight`.
 
+In a narrow viewport, the cluster can stagger actions along opposite edges
+when a single row or column runs out of room. Only actions that fit clear of
+the trigger and one another are available.
+
 ### Sizes and `Orbit`
 
 `SizeSmall`, `SizeMedium` (default), and `SizeLarge`

@@ -1306,6 +1306,8 @@ func TestResolveLayoutNarrowStripAlternatesOppositeEdges(t *testing.T) {
 		{"vertical-center-6", LayoutLineDown, Point{X: 52, Y: 135}, 104, 270, 6, 6},
 		{"vertical-long-15", LayoutLineDown, Point{X: 52, Y: 32}, 104, 600, 15, 15},
 		{"horizontal-long-15", LayoutLineRight, Point{X: 32, Y: 52}, 600, 104, 15, 15},
+		{"vertical-long-200", LayoutLineDown, Point{X: 46.5, Y: 100}, 113, 10000, 200, 200},
+		{"horizontal-long-200", LayoutLineRight, Point{X: 100, Y: 46.5}, 10000, 113, 200, 200},
 	}
 
 	for _, tc := range cases {
