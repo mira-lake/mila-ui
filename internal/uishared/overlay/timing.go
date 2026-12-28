@@ -582,8 +582,10 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 	// synchronous state so a previous frame's stale width never lags behind
 	// an immediate re-enable.
 	actionState, disabledNow := mount.ObserveHostDisabled(actions)
+	recheckRev := ui.NewSignal[uint64](0)
 	actionsDisabled := func() bool {
 		_ = actionState.Get()
+		_ = recheckRev.Get()
 		return disabledNow()
 	}
 
@@ -676,6 +678,19 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 			paintutil.Snap(opacityAnim, target)
 			return
 		}
+		if nextVisible && actionState.Peek() {
+			// When reveal succeeds while the previous frame's disabled width is
+			// still cached, re-disabling before the next layout keeps width 1
+			// and will not fire actionState. Recheck before layout and once
+			// after layout so the slot never stays stuck revealed.
+			recheck := func() {
+				if alive && visible.Peek() && disabledNow() {
+					recheckRev.Set(recheckRev.Peek() + 1)
+				}
+			}
+			c.Post(recheck)
+			AfterLayout(c, recheck)
+		}
 		if shieldHidden != nil {
 			if nextVisible {
 				// Defer dropping the pointer shield until the next event turn
@@ -683,7 +698,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 				// action before it has revealed, while hover-then-click works
 				// normally once the host is hovered.
 				c.Post(func() {
-					if alive && visible.Peek() {
+					if alive && !disabledNow() && visible.Peek() {
 						shieldHidden.Set(true)
 					}
 				})

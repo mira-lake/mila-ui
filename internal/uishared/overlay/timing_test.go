@@ -1237,6 +1237,91 @@ func TestActionRevealReenableSnapsInOneFrameUnderReduceMotion(t *testing.T) {
 	})
 }
 
+func TestActionRevealRoundTripDisableBeforeFrameConceals(t *testing.T) {
+	cases := []struct {
+		name         string
+		reduceMotion bool
+		viaTimer     bool
+	}{
+		{name: "same_gap_reduce_motion", reduceMotion: true},
+		{name: "same_gap_animated", reduceMotion: false},
+		{name: "timer_before_layout", reduceMotion: true, viaTimer: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ui.TakeTurn(t)
+			hover := ui.NewSignal(false)
+			disabled := ui.NewSignal(true)
+			var visible ui.Reader[bool]
+			var c *ui.Context
+			tt := ui.NewTester(func() {
+				c = ui.Current()
+				host := ui.Row().Style(s.Size(180, 40), s.Align(s.Center))
+				host.Children(func() {
+					actions := ui.Row().Style(s.NoShrink(true)).Disabled(disabled)
+					actions.Children(func() {
+						ui.Button("Copy").Style(s.Size(44, 24))
+					})
+					visible = ApplyActionReveal(host, actions, ActionRevealOptions{
+						HoveredReader: hover,
+						ReduceMotion:  tc.reduceMotion,
+					})
+				})
+			}, 220, 80)
+			t.Cleanup(func() {
+				internaltest.AssertClean(t, tt)
+				tt.Close()
+			})
+
+			actionPixels := func() []byte {
+				t.Helper()
+				action, ok := tt.AccessByRole(ui.RoleButton, "Copy")
+				if !ok {
+					t.Fatal("missing Copy action")
+				}
+				b := action.Bounds
+				img := tt.Image()
+				var pix []byte
+				for y := int(b.Y); y < int(b.Y+b.H); y++ {
+					pix = append(pix, img.Pix[img.PixOffset(int(b.X), y):img.PixOffset(int(b.X+b.W), y)]...)
+				}
+				return pix
+			}
+
+			restPix := actionPixels()
+
+			// Enable and hover before the next frame, then disable again before layout runs.
+			disabled.Set(false)
+			ui.Flush()
+			hover.Set(true)
+			ui.Flush()
+			if !visible.Peek() {
+				t.Fatal("synchronously re-enabled slot did not become visible before frame")
+			}
+			if tc.viaTimer {
+				c.After(time.Millisecond, func() { disabled.Set(true) })
+			} else {
+				disabled.Set(true)
+				ui.Flush()
+			}
+
+			tt.Frame()
+			if !tc.viaTimer {
+				if visible.Peek() || !bytes.Equal(restPix, actionPixels()) || tt.FrameRequested() || tt.Animating() {
+					t.Fatalf("same-gap round-trip flashed on first frame: visible=%v samePixels=%v pending=%v animating=%v",
+						visible.Peek(), bytes.Equal(restPix, actionPixels()), tt.FrameRequested(), tt.Animating())
+				}
+			}
+			tt.Frame()
+
+			if visible.Peek() || !bytes.Equal(restPix, actionPixels()) || tt.FrameRequested() || tt.Animating() {
+				t.Fatalf("round-trip disabled slot stayed revealed: visible=%v samePixels=%v pending=%v animating=%v",
+					visible.Peek(), bytes.Equal(restPix, actionPixels()), tt.FrameRequested(), tt.Animating())
+			}
+		})
+	}
+}
+
 func TestTipAllowsTouchScrollOnMenuTrigger(t *testing.T) {
 	ui.TakeTurn(t)
 	var trigger ui.Element
