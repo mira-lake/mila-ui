@@ -141,7 +141,7 @@ func SpeechBubble04(message *AttachmentMessageModel, body string) {
 	ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0),
 		style.MaxWidth(640), style.AlignSelf(style.Start), style.Gap(8)).Children(func() {
 		reply := "**Adjust the reading width and attachment spacing separately.**\n\nKeep the text comfortable to read, then check the image proportions, specification and trace in order."
-		markdown.Reader(&message.ReplyReader, reply, markdown.MarkdownReaderOptions{
+		markdown.Reader(&message.ReplyReader, reply, markdown.ReaderOptions{
 			HideHeader: true,
 			BodySize:   14,
 		})

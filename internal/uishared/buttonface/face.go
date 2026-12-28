@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -353,10 +354,7 @@ func ResolveActionFace(tok *theme.Tokens, variant Variant, iconOnly, selected, u
 	case Quiet:
 		bg, ink, edge = s.Transparent, a.OnGhost, s.Transparent
 		hover, press = a.GhostHover, a.GhostPressed
-		hoverEdge, pressEdge = s.Transparent, s.Transparent
-		if tok.HighContrast {
-			hoverEdge, pressEdge = a.GhostBorderHover, a.GhostBorderPressed
-		}
+		hoverEdge, pressEdge = themerecipe.QuietActionEdges(tok)
 	case Danger:
 		bg, ink, edge = a.DangerSurface, a.DangerText, a.DangerBorder
 		hover, press = a.DangerSurfaceHover, a.DangerSurfacePressed
@@ -366,10 +364,7 @@ func ResolveActionFace(tok *theme.Tokens, variant Variant, iconOnly, selected, u
 	if selectedFace {
 		bg, ink = tok.Selection.Surface, tok.Selection.Text
 		hover, press = tok.Selection.SurfaceHover, tok.Selection.SurfacePressed
-		edge = s.Transparent
-		if tok.HighContrast {
-			edge = tok.Selection.Outline
-		}
+		edge = themerecipe.SelectedActionEdge(tok)
 		if variant == Neutral {
 			edge = tok.Selection.Border
 		}

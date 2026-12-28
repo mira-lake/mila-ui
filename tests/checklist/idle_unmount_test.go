@@ -13,7 +13,7 @@ import (
 
 func TestChecklistZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
-	tasks := ui.NewSignalFunc([]checklist.TaskChecklistItem{
+	tasks := ui.NewSignalFunc([]checklist.Item{
 		{ID: "t1", Title: "Prepare build", State: status.Done},
 		{ID: "t2", Title: "Verify artifacts", Detail: "Check hashes", ActionLabel: "Inspect", State: status.Pending},
 	}, nil)
@@ -23,7 +23,7 @@ func TestChecklistZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420), s.Padding(16), s.Gap(12)).Children(func() {
 			ui.Show(mounted, func() {
-				checklist.TaskChecklist(tasks, checklist.TaskChecklistOptions{
+				checklist.Checklist(tasks, checklist.Options{
 					Title:       prop.Str("Release checklist"),
 					ShowSummary: true,
 					OnAction:    func(string) { actionHits++ },
@@ -38,7 +38,7 @@ func TestChecklistZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 
 	// Trigger item action, update state, settle, and re-verify zero idle repaints.
 	h.MustClick("Inspect")
-	tasks.Set([]checklist.TaskChecklistItem{
+	tasks.Set([]checklist.Item{
 		{ID: "t1", Title: "Prepare build", State: status.Done},
 		{ID: "t2", Title: "Verify artifacts", Detail: "Check hashes", ActionLabel: "Inspect", State: status.Done},
 	})
@@ -54,14 +54,14 @@ func TestChecklistZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 
 func TestChecklistInProgressCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
-	tasks := ui.NewSignalFunc([]checklist.TaskChecklistItem{
+	tasks := ui.NewSignalFunc([]checklist.Item{
 		{ID: "t1", Title: "Running step", State: status.Running},
 	}, nil)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360), s.Padding(16), s.Gap(12)).Children(func() {
 			ui.Show(mounted, func() {
-				checklist.TaskChecklist(tasks, checklist.TaskChecklistOptions{
+				checklist.Checklist(tasks, checklist.Options{
 					Title: prop.Str("Active tasks"),
 				}).Key("active-checklist")
 			})

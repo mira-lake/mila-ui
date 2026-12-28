@@ -104,7 +104,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	}
 	hoverTT.MoveTo(hoverChip.Bounds.Center())
 	hoverTT.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
-	if !s.HoverCards.Forms[0].Scope.IsOpen() {
+	if !s.HoverCards.Forms[0].Scope.Open() {
 		t.Fatal("expected HoverCards.Forms[0].Scope to be open before Close")
 	}
 
@@ -124,7 +124,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	}
 	helpTT.MoveTo(helpBtn.Bounds.Center())
 	helpTT.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
-	if !s.HelpTips.BasicForm.HoverScope.IsOpen() {
+	if !s.HelpTips.BasicForm.HoverScope.Open() {
 		t.Fatal("expected HelpTips.BasicForm.HoverScope to be open before Close")
 	}
 
@@ -142,7 +142,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	}
 	sessionTT.MoveTo(sessRow.Bounds.Center())
 	sessionTT.Advance(hovercard.SlowOpenDelay + 30*time.Millisecond)
-	if !s.SessionHoverCards.Form.Scope.IsOpen() {
+	if !s.SessionHoverCards.Form.Scope.Open() {
 		t.Fatal("expected SessionHoverCards.Form.Scope to be open before Close")
 	}
 
@@ -178,7 +178,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 		s.FloatingPanels.Previews[2].FormState.IsOpen() {
 		t.Fatal("Close did not close FloatingPanels states")
 	}
-	if s.HoverCards.Forms[0].Scope.IsOpen() || s.HelpTips.BasicForm.HoverScope.IsOpen() || s.SessionHoverCards.Form.Scope.IsOpen() {
+	if s.HoverCards.Forms[0].Scope.Open() || s.HelpTips.BasicForm.HoverScope.Open() || s.SessionHoverCards.Form.Scope.Open() {
 		t.Fatal("Close did not close open hover scopes")
 	}
 }

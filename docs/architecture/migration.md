@@ -28,6 +28,7 @@ Pass that signal to `toggle.Switch` and read its value in dependent bindings.
 
 | Previous API | Current usage |
 | --- | --- |
+| `filepanel.Options.OnSave` and `filepanel.ViewOptions.OnSave` taking two strings | Accept `req filepanel.SaveRequest` and `complete func(revision string, err error)`. Write `req.Content` to `req.Path` against `req.Revision`. Each state sends one write at a time per document. Call complete once on the UI thread with the new revision (required if changed) or a non-nil error. Publish snapshots before or after completion. |
 | `notification.State.Close(c, id)` | Call `Dismiss(id)` for one notice or `DismissAll()` for the active stack. |
 | `Presentation(c, state)` in `ui/status` | Read the localized label with `state.Text()`, the icon with `state.Glyph()`, and its color with `state.Color(tok)`. |
 | Dropzone `OnChange` receiving full items | Accept `[]dropzone.ItemSummary` and fetch bytes on demand with `state.ItemData(id)`. |
@@ -184,7 +185,7 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 | Surface `PanelHeaderOptions` fields `Expand` and `Close` | `surface.PanelHeaderOptions.OnExpand`, `OnClose` |
 | Table `PageOptions` fields `Previous` and `Next` | `table.PageOptions.OnPrevious`, `OnNext` |
 | File tree `Options` fields `Open`, `OpenInTab`, `Activate`, `Action`, `Refresh` | `filetree.Options.OnOpen`, `OnOpenInTab`, `OnActivate`, `OnAction`, `OnRefresh` |
-| Checklist `TaskChecklistOptions.Action` | `checklist.TaskChecklistOptions.OnAction` |
+| Checklist `TaskChecklistOptions.Action` | `checklist.Options.OnAction` |
 | Input `ActionInputOptions.Submit` | `input.ActionInputOptions.OnSubmit` |
 | Menu `ActionItem.Invoke` | `menu.ActionItem.OnInvoke` |
 | Working `MetricsOptions.Settings` | `working.MetricsOptions.OnSettings` |
@@ -386,7 +387,7 @@ gofmt -r 'status.PreferenceField -> settings.PreferenceField' -w view.go
 
 #### `ui/checklist` Todo APIs → `x/todo`
 
-External AI plan controls moved out of `ui/checklist` into `x/todo`, removing package-name stuttering from every moved identifier. General finite checklists (`checklist.TaskChecklist`, `checklist.TaskChecklistItem`, `checklist.TaskChecklistOptions`) stay in `ui/checklist`.
+External AI plan controls moved out of `ui/checklist` into `x/todo`, removing package-name stuttering from every moved identifier. General finite checklists (`checklist.Checklist`, `checklist.Item`, `checklist.Options`) stay in `ui/checklist`.
 
 | Previous symbol in `ui/checklist` | New API in `x/todo` |
 | --- | --- |

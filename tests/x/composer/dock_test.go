@@ -165,7 +165,7 @@ func TestCollapsedDockCountsBackingOnceAndScopeCountsIncludedCards(t *testing.T)
 		if err := os.WriteFile(path, []byte("mila-comp-prep-payload"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if !files.EnqueuePaths(svc, []string{path}) {
+		if !files.EnqueuePaths(svc, []string{path}, dropzone.BatchOptions{}) {
 			t.Fatal("could not queue image")
 		}
 		<-probe.started

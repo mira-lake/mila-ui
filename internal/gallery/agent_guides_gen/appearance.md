@@ -22,9 +22,10 @@ Choose a theme with `appearance.ThemePicker` or edit all display preferences wit
 
 ## State, Identity & Host Ownership
 
+- Symbolic accents in a preview follow the outer painter's palette. The candidate scope supplies effective contrast.
 - Retain one `ThemePickerState` or `SettingsState` per control and window; nil state uses mount-local storage, nil `ui.Reader` disables edits, neither requires `Close()`.
 - Wrap `ThemePicker` or `SettingsPanel` in `ui.DynamicOn` keyed by profile/state identity when switching profiles or structural options (`HidePreview`, `HideHeader`, `FillHeight`, `ViewportHeight`); changing owners discards old drafts.
-- Use `appearance.NewSettingsState()` when setting `PreviewPinned` before mounting; zero-initialized `SettingsState` initializes signals lazily on mount (`PreviewPinned` true, `PreviewExpanded` false). Use `SettingsState.PreviewExpanded` (not `SettingsState.Theme.PreviewExpanded`) to control the `SettingsPanel` live preview stage.
+- Use the `*appearance.SettingsState` returned by `appearance.NewSettingsState()` when setting `PreviewPinned` before mounting; zero-initialized `SettingsState` initializes signals lazily on mount (`PreviewPinned` true, `PreviewExpanded` false). Use `SettingsState.PreviewExpanded` (not `SettingsState.Theme.PreviewExpanded`) to control the `SettingsPanel` live preview stage.
 - Call `SettingsState.ResetDrafts()` after external reset actions to clear slider-drag and custom reading font drafts while preserving disclosure and scroll state (`SettingsPanel` calls this automatically before `OnResetAll`).
 - Hosts own window theme, zoom (`ui.Watch` + `ui.Current().SetZoom`), motion (`motion.Adopt`), `Theme.TooltipDelay`, and persistence via `theme.AdoptAppearance`/`theme.AdoptOptions`, publishing edits from `OnChange`/`OnThemeChange`, `OnTintPreview`, `OnTintCommit`, `OnCodeStyleChange`, `OnZoomChange`, `OnReadingWidthChange`, `OnMotionChange`, `OnTooltipDelayChange`, and `OnResetAll`. Normalize non-positive or non-finite `Zoom` (default `1.0`, clamped to `[0.25, 5.0]`) and non-positive `TooltipDelay` (default `600 ms`) before forwarding them to MyGo, because MyGo applies negative tooltip delays immediately and clamps `+Inf` zoom to `500%`.
 

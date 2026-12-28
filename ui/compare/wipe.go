@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -206,7 +207,7 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 					return
 				}
 				tok := paintutil.PaintTokens(tokReader.Peek(), p.Theme())
-				pal := resolveComparePalette(tok, false)
+				pal := themerecipe.CompareDivider(tok, false)
 				paintWipeSweepLine(p, r, shown, rtl.Peek(), pal)
 			})
 	})

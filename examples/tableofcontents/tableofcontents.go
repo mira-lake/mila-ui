@@ -29,7 +29,7 @@ func TableOfContents01(model *Model, source string) {
 	// on the window model, and call Reset() on both when clearing the view.
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(24)).Children(func() {
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-			markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+			markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 				Height:        460,
 				TrackHeadings: true,
 			})

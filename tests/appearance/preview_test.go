@@ -238,7 +238,7 @@ func TestPanelGuardedActionsAndKeyboardPreview(t *testing.T) {
 	calls := 0
 	tt := testkit.New(t, func() {
 		ui.Column().Disabled(ancestor).Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
-			appearance.SettingsPanel(&st, v, appearance.SettingsOptions{
+			appearance.SettingsPanel(st, v, appearance.SettingsOptions{
 				ViewportHeight: 750,
 				OnThemeChange:  func(theme.AppearanceOptions) { calls++ },
 				OnResetAll:     func() { calls++ },

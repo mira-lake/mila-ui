@@ -479,12 +479,12 @@ func TestSparklineTouchReentrantReplacement(t *testing.T) {
 		t.Fatal("missing plot")
 	}
 	tester.Press(area.Bounds.Center(), 0)
-	if state.SelectedID() == "" {
+	if state.InspectedID() == "" {
 		t.Fatal("press never inspected a sample")
 	}
 	tester.Release(area.Bounds.Center())
 	tester.Frame()
-	if calls != 0 || state.SelectedID() != "" || state.Inspect("p2") {
+	if calls != 0 || state.InspectedID() != "" || state.Inspect("p2") {
 		t.Fatal("release activated an obsolete sample after replacement")
 	}
 }

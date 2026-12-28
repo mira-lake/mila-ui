@@ -88,11 +88,11 @@ func (f *notificationFamily) show(n notification.Notice) {
 	f.active.Add(id)
 }
 
-func (f *notificationFamily) viewportOptions(toolbarHeight, width, height float32) notification.NotificationViewportOptions {
+func (f *notificationFamily) viewportOptions(toolbarHeight, width, height float32) notification.ViewportOptions {
 	f.init()
 	collapsible, topEnd := f.Collapsible.Get(), f.TopEnd.Get()
-	options := notification.NotificationViewportOptions{
-		Margin: notification.NotificationInsets{Top: toolbarHeight},
+	options := notification.ViewportOptions{
+		Margin: notification.Insets{Top: toolbarHeight},
 	}
 	if collapsible {
 		options.Stack = notification.StackCollapsible

@@ -4,12 +4,11 @@
 the native trend chart. The gallery shows basic, gradient, overlay, stacked
 and normalized charts with synthetic daily usage.
 
-Import the SDK chart package as `mygochart` for its curve constants.
+Use `chart.CurveMonotone` to smooth the area boundary.
 
 ```go
 import (
 	"github.com/egoist/mygo/ui"
-	mygochart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -45,7 +44,7 @@ ui.DynamicOn(mode.Get, func(m chart.AreaChartMode) {
 	chart.AreaChart(&state, chart.AreaChartOptions{
 		LineChartOptions: chart.LineChartOptions{
 			Label: prop.Str("Daily usage"), Unit: prop.Str("kToken"), Height: 250,
-			Curve: mygochart.CurveMonotone,
+			Curve: chart.CurveMonotone,
 		},
 		Mode: m,
 	})

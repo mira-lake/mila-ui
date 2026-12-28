@@ -9,7 +9,7 @@ Experimental external AI plan popovers (`Popover`), inline plan lists (`List`), 
 ## Use / Do Not Use
 
 - Use `todo.Popover`, `todo.List`, and `todo.Rail` to display an external agent or host plan without mutating plan state inside the widget.
-- Use `ui/checklist` ([checklist.md](checklist.md)) for general finite task checklists with per-row action buttons (`TaskChecklist`).
+- Use `ui/checklist` ([checklist.md](checklist.md)) for general finite task checklists with per-row action buttons (`Checklist`).
 - Do not use `x/todo` for interactive multi-select forms or background process monitoring; use [checkbox.md](checkbox.md) or [task-monitor.md](task-monitor.md).
 
 ## Entry Points & Forms

@@ -18,7 +18,7 @@ import (
 ```go
 var reader markdown.State
 reader.Native.OnLink = openOriginalDocumentLink
-markdown.Reader(&reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&reader, source, markdown.ReaderOptions{
 	Title: prop.Str("README.md"), Height: 340, Controls: true, CopySource: true,
 	Style: codeblock.CodeStyleMila, ColorMode: codeblock.CodeColorAuto,
 	Streaming: func() bool { return !done.Get() },
@@ -82,7 +82,7 @@ toolbar is secondary to the document, with 16 DIP separation before its body.
 [DiffViewer](diff-viewer.md). It styles fences, while prose retains its reading
 palette. `ColorMode` scopes light/dark to this reader. `Theme` optionally supplies
 an immutable native theme snapshot; its zero fields use native defaults. Unless
-the supplied `Theme.TableMaxColumn` (`MarkdownReaderOptions.Theme`) is positive,
+the supplied `Theme.TableMaxColumn` (`ReaderOptions.Theme`) is positive,
 `Reader` automatically tightens `TableMaxColumn` to fit the available
 reading width (after subtracting active `FocusRail` and scrollbar gutters), which
 reduces overflow where the columns fit at the readable minimum (7 em).
@@ -132,7 +132,7 @@ source mode, so the label describes the available transition.
 ## Long replies in a scrolling transcript
 
 For a headerless, inline reader, keep a zero-value `markdown.FlowLayout`
-with each message and pass it through `MarkdownReaderOptions.Flow`. Use
+with each message and pass it through `ReaderOptions.Flow`. Use
 a nil reader state, `HideHeader: true` and zero `Height`. The layout keeps
 section heights when the row leaves the viewport. When a live reply
 returns, existing text appears immediately and the next updates resume
@@ -206,7 +206,7 @@ endings; original snippet export remains the exact supplied string.
 
 ## Reading focus margin rail
 
-Set `MarkdownReaderOptions.FocusRail` to draw a quiet vertical indicator in the
+Set `ReaderOptions.FocusRail` to draw a quiet vertical indicator in the
 leading margin that tracks the active top-level reading block as the viewport
 scrolls. Its zero value is false, keeping existing layout, margins and block
 hooks unchanged.
@@ -228,7 +228,7 @@ content coordinates without retaining any `Element` or `Context`. Switching
 source resets previous block geometry cleanly. `MarkdownReader-14` defaults to
 conversation mode using the standalone `FocusRail` spanning multiple replies
 alongside untracked tool rows and user messages, and includes a mode switcher for
-single-document `MarkdownReaderOptions.FocusRail` across mixed headings,
+single-document `ReaderOptions.FocusRail` across mixed headings,
 paragraphs, lists, quotes, tables and code fences. For standalone `FocusRail`,
 retain one `FocusRailState` for the shared viewport, enable the rail, call
 `FocusRailScope.Track` in vertical flow order with a stable sibling key for each
@@ -255,7 +255,7 @@ offsets clamp to zero.
 
 ## Find in document
 
-Enable `MarkdownReaderOptions.Find` on a complete document. `FindAvailable()`
+Enable `ReaderOptions.Find` on a complete document. `FindAvailable()`
 returns true. Streaming, paused, hidden or disabled readers do not enable find.
 Keep the reader mounted when updating the same document's source.
 

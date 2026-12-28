@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -43,7 +44,6 @@ type FieldFrame struct {
 	FocusWithin bool
 	Disabled    bool
 	Invalid     bool
-	FilledQuiet bool
 	Radius      float32
 	Grouped     bool
 	Left        bool
@@ -84,13 +84,9 @@ func (state FieldState) Frame(frame ui.Element, notched bool, custom s.Color) Fi
 	case Underlined:
 		// Only the bottom rule is painted.
 	case Filled:
-		f.Background = filledInputSurface(tok)
+		f.Background = tok.FilledSurface()
 		if !custom.IsSet() && !f.Invalid && !readOnly && !disabled {
-			if f.FocusWithin || tok.HighContrast {
-				f.Edge = tok.Border.Strong
-			} else {
-				f.Edge, f.FilledQuiet = s.Transparent, true
-			}
+			f.Edge = themerecipe.FilledEdge(tok, f.FocusWithin)
 		}
 	default:
 		if !notched {
@@ -396,17 +392,6 @@ func (f FieldFrame) PaintNotched(
 	}
 	if f.Appearance == Underlined {
 		paintUnderlinedFocusBar(p, r, tok, f.Invalid)
-	}
-}
-
-func filledInputSurface(tok *theme.Tokens) s.Color {
-	switch {
-	case tok.Traits.FlatRestingSurfaces:
-		return tok.Surface.Hover
-	case tok.Mode == theme.AppearanceDark:
-		return tok.Surface.Raised.Mix(tok.Text.Primary, .045)
-	default:
-		return tok.Surface.Base.Mix(tok.Text.Primary, .06)
 	}
 }
 

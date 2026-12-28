@@ -8,11 +8,13 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type sparklinePaintColors struct {
 	grid, baseline, cursor, axis, canvas, hover style.Color
-	black                                       bool
+	tok                                         *theme.Tokens
 }
 
 func (m *sparklinePaint) draw(p *ui.Painter, guard *plotMotion, r ui.Rect, o SparklineOptions, curve chartcore.Curve, primary, negColor, lineWash style.Color, selected int, hasDiverging bool, reduced bool, colors sparklinePaintColors) {
@@ -333,18 +335,12 @@ func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	if layout.HasHighlight {
 		p.Fill(uiRect(layout.HighlightRect), colors.hover, 2.5)
 	}
-	dim := float32(.58)
-	if colors.black {
-		dim = .35
-	}
 	for _, mark := range layout.Marks {
 		barColor := primary
 		if mark.Negative && negColor != (style.Color{}) {
 			barColor = negColor
 		}
-		if mark.Dimmed {
-			barColor = barColor.Mix(colors.canvas, dim)
-		}
+		barColor = themerecipe.ChartSparklineBarFill(colors.tok, barColor, mark.Dimmed)
 		p.Fill(uiRect(mark.Rect), barColor, mark.Radius)
 	}
 }

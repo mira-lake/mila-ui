@@ -57,7 +57,7 @@ func TestSettingsPanelTintExternalThemeReplacementAbortsDrag(t *testing.T) {
 
 			tt := testkit.New(t, func() {
 				theme.AdoptOptions(app)
-				appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+				appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 					HidePreview: true,
 					OnTintPreview: func(ti theme.Tint) {
 						if watching {
@@ -127,7 +127,7 @@ func TestThemeSectionResetPreservesReduceMotion(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		theme.AdoptOptions(app)
-		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 			HidePreview: true,
 			OnThemeChange: func(next theme.AppearanceOptions) {
 				val.Theme = next
@@ -172,7 +172,7 @@ func TestReadingSizeSliderEditsWithNaNAndInvalidReadingSize(t *testing.T) {
 			calls := 0
 
 			tt := testkit.New(t, func() {
-				appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+				appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 					HidePreview: true,
 					OnThemeChange: func(next theme.AppearanceOptions) {
 						calls++
@@ -220,7 +220,7 @@ func TestTintResetDraftsAndRejectedCommitRestoreHostPreview(t *testing.T) {
 		model := ui.NewSignal(val)
 
 		tt := testkit.New(t, func() {
-			appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+			appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 				HidePreview: true,
 				OnTintPreview: func(ti theme.Tint) {
 					previews++
@@ -271,7 +271,7 @@ func TestTintResetDraftsAndRejectedCommitRestoreHostPreview(t *testing.T) {
 		model := ui.NewSignal(val)
 
 		tt := testkit.New(t, func() {
-			appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+			appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 				HidePreview: true,
 				OnTintPreview: func(ti theme.Tint) {
 					liveTint = ti
@@ -315,7 +315,7 @@ func TestLayoutSectionResetPreservesOtherSectionDrafts(t *testing.T) {
 	model := ui.NewSignal(val)
 
 	tt := testkit.New(t, func() {
-		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 			HidePreview:   true,
 			OnThemeChange: acceptTheme(model),
 		})
@@ -346,7 +346,7 @@ func TestCustomFontCatalogSystemDefaultOrderAndUnmatchedStack(t *testing.T) {
 	}
 
 	tt := testkit.New(t, func() {
-		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 			HidePreview:   true,
 			UIFonts:       func() []appearance.FontChoice { return catalog },
 			MonoFonts:     func() []appearance.FontChoice { return catalog },
@@ -397,7 +397,7 @@ func TestReadingFontCustomStackStartingWithGeorgia(t *testing.T) {
 	model := ui.NewSignal(val)
 
 	tt := testkit.New(t, func() {
-		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 			HidePreview:   true,
 			OnThemeChange: acceptTheme(model),
 		})
@@ -443,7 +443,7 @@ func TestMotionFPSAndTooltipDelayConsistency(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Effect(func() { summary = appearance.ContextSummary(model.Get()) })
-		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 			OnMotionChange: func(p motion.Policy) {
 				cur := model.Peek()
 				cur.Motion = p
@@ -513,7 +513,7 @@ func TestTransparentAndTranslucentAccentChoicesNormalized(t *testing.T) {
 	model := ui.NewSignal(val)
 
 	tt := testkit.New(t, func() {
-		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 			HidePreview: true,
 			Accents: func() []appearance.AccentChoice {
 				return []appearance.AccentChoice{
@@ -554,7 +554,7 @@ func TestBoundedShortViewportExpandCollapseKeepsToggleFocus(t *testing.T) {
 		val := ui.NewSignal(appearance.SettingsValue{Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark}})
 
 		tt := testkit.New(t, func() {
-			appearance.SettingsPanel(&st, val, appearance.SettingsOptions{ViewportHeight: 360})
+			appearance.SettingsPanel(st, val, appearance.SettingsOptions{ViewportHeight: 360})
 		}, testkit.WithSize(870, 560), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
@@ -586,7 +586,7 @@ func TestBoundedShortViewportExpandCollapseKeepsToggleFocus(t *testing.T) {
 
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				appearance.SettingsPanel(&st, val, appearance.SettingsOptions{FillHeight: true})
+				appearance.SettingsPanel(st, val, appearance.SettingsOptions{FillHeight: true})
 			})
 		}, testkit.WithSize(860, 480), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
@@ -609,7 +609,7 @@ func TestBoundedLongDescriptionKeepsStageReachable(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8)).Children(func() {
-			appearance.SettingsPanel(&st, val, appearance.SettingsOptions{
+			appearance.SettingsPanel(st, val, appearance.SettingsOptions{
 				FillHeight:  true,
 				Description: desc.Get,
 			})
@@ -651,7 +651,7 @@ func TestBaseSizeExtremeAndFractionalConsistency(t *testing.T) {
 		}
 		model := ui.NewSignal(val)
 		tt := testkit.New(t, func() {
-			appearance.SettingsPanel(&st, model, appearance.SettingsOptions{HidePreview: true})
+			appearance.SettingsPanel(st, model, appearance.SettingsOptions{HidePreview: true})
 		}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
@@ -679,7 +679,7 @@ func TestBaseSizeExtremeAndFractionalConsistency(t *testing.T) {
 		}
 		model := ui.NewSignal(val)
 		tt := testkit.New(t, func() {
-			appearance.SettingsPanel(&st, model, appearance.SettingsOptions{HidePreview: true})
+			appearance.SettingsPanel(st, model, appearance.SettingsOptions{HidePreview: true})
 		}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
@@ -705,7 +705,7 @@ func TestZoomExtremeAndCustomConsistency(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Effect(func() { summary = appearance.ContextSummary(model.Get()) })
-		appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(st, model, appearance.SettingsOptions{
 			HidePreview: true,
 			OnZoomChange: func(z float32) {
 				picked = z
@@ -751,7 +751,7 @@ func TestUnknownAndLiteralMoonPresetConsistency(t *testing.T) {
 
 			tt := testkit.New(t, func() {
 				ui.Effect(func() { summary = appearance.ContextSummary(model.Get()) })
-				appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
+				appearance.SettingsPanel(st, model, appearance.SettingsOptions{
 					HidePreview:   true,
 					OnThemeChange: acceptTheme(model),
 				})
@@ -785,7 +785,7 @@ func TestTintArrowKeyCommitAvoidsSliderRemount(t *testing.T) {
 	model := ui.NewSignal(val)
 
 	tt := testkit.New(t, func() {
-		appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(st, model, appearance.SettingsOptions{
 			HidePreview: true,
 			OnTintCommit: func(ti theme.Tint) {
 				cur := model.Peek()
@@ -898,7 +898,7 @@ func TestUnknownNonEmptyCodeStyleResolvesToMilaAndAllowsReset(t *testing.T) {
 	resetCalls := 0
 
 	tt := testkit.New(t, func() {
-		appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(st, model, appearance.SettingsOptions{
 			HidePreview: true,
 			OnCodeStyleChange: func(cs codeblock.CodeStyle) {
 				resetCalls++
@@ -936,7 +936,7 @@ func TestTintDragBackToOriginDoesNotLeakPreviewOnIdleResetDrafts(t *testing.T) {
 	previews, commits := 0, 0
 
 	tt := testkit.New(t, func() {
-		appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(st, model, appearance.SettingsOptions{
 			HidePreview: true,
 			OnTintPreview: func(ti theme.Tint) {
 				preview = ti
@@ -987,7 +987,7 @@ func TestBoundedPreviewExpandsWithSameBatchTintUpdate(t *testing.T) {
 				v.Theme.Tint = theme.TintPercent(80)
 				model.Set(v)
 			})
-			appearance.SettingsPanel(&st, model, appearance.SettingsOptions{ViewportHeight: 760})
+			appearance.SettingsPanel(st, model, appearance.SettingsOptions{ViewportHeight: 760})
 		})
 	}, testkit.WithSize(900, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")

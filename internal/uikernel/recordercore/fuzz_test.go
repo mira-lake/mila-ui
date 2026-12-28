@@ -201,14 +201,14 @@ func FuzzInPlaceEqualizerAndPulse(f *testing.F) {
 		bounds := Rect{X: bx, Y: by, W: bw, H: bh}
 
 		// Check pulse ring oracle.
-		pf := SampleInPlacePulse(bounds, now, t0, period, sig, paused, strokeElev)
+		minA, maxA := float32(0.04), float32(0.22)
+		if strokeElev {
+			minA, maxA = 0.08, 0.32
+		}
+		pf := SampleInPlacePulse(bounds, now, t0, period, sig, paused, minA, maxA)
 		if pf.Visible {
 			if !kernelbase.IsFiniteRect(pf.Ring) || pf.Ring.W <= 0 || pf.Ring.H <= 0 {
 				t.Fatalf("invalid visible pulse ring: %+v", pf)
-			}
-			minA, maxA := float32(0.04), float32(0.22)
-			if strokeElev {
-				minA, maxA = 0.08, 0.32
 			}
 			if !kernelbase.IsFinite32(pf.Alpha) || pf.Alpha < minA-1e-5 || pf.Alpha > maxA+1e-5 {
 				t.Fatalf("pulse alpha %v outside [%v, %v]", pf.Alpha, minA, maxA)

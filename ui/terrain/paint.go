@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/terrainnative"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -204,15 +205,10 @@ func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainSta
 			}
 			fill = style.scale.Shade(fill, face.Shade)
 			selected := hour.ID != "" && s.Selected == hour.ID
-			if face.Cell/24 == activeDay || face.Cell%24 == activeHour {
-				// Hue distinguishes interaction from the neutral value scale.
-				fill = fill.Mix(style.mark, .28)
-			}
-			if selected {
-				fill = fill.Mix(style.mark, .25)
-			}
+			// Hue distinguishes interaction from the neutral value scale.
+			fill = themerecipe.TerrainFacetEmphasis(fill, style.mark, face.Cell/24 == activeDay || face.Cell%24 == activeHour, selected)
 			if unavailable {
-				fill = base.Mix(fill, .4)
+				fill = theme.DisabledValueColor(base, fill)
 			}
 			if p.Accelerated() {
 				p.Transform(scene.planes[faceIndex], func() {

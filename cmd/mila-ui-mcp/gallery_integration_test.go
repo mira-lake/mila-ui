@@ -2,12 +2,10 @@ package main
 
 import (
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/gallery"
-	"github.com/mira-lake/mila-ui/internal/gallery/locales"
 )
 
 func TestExplicitGalleryPurposesAreSearchable(t *testing.T) {
@@ -21,13 +19,17 @@ func TestExplicitGalleryPurposesAreSearchable(t *testing.T) {
 		{"Input-10", "floatInputPurpose", []string{"top-border notch", "顶边真缺口"}},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
-			entry, ok := gallery.LookupCatalogCode(tc.code)
-			if !ok || entry.PurposeKey != tc.key {
-				t.Fatalf("Gallery purpose key = %q, want %q", entry.PurposeKey, tc.key)
-			}
 			got := catalog.byCode[strings.ToLower(tc.code)]
 			for locale, purpose := range map[string]string{"en": got.purpose, "zh-Hans": got.purposeLocal} {
-				if want := locales.Catalog.Format(locale, entry.PurposeKey, nil); purpose != want {
+				data, err := fs.ReadFile(source, "internal/gallery/locales/"+locale+".json")
+				if err != nil {
+					t.Fatal(err)
+				}
+				messages, err := decodeMessages(data, locale)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := messages[tc.key]; want == "" || purpose != want {
 					t.Errorf("%s purpose = %q, want %q", locale, purpose, want)
 				}
 			}
@@ -44,13 +46,32 @@ func TestExplicitGalleryPurposesAreSearchable(t *testing.T) {
 
 func TestGalleryRoutes(t *testing.T) {
 	c := sharedCheckoutCatalog(t)
-	for _, f := range c.byCode {
-		entry, ok := gallery.LookupCatalogCode(f.Code)
-		if !ok || f.id != entry.ID || !f.hasPage || f.page != entry.Index {
-			t.Errorf("%s: got %q/%d (page present %t), want %q/%d", f.Code, f.id, f.page, f.hasPage, entry.ID, entry.Index)
+	examples := readTestExampleAsset(checkout(t)).decode()
+	if examples.status != "" {
+		t.Fatalf("%s: %s", galleryExamplesPath, examples.status)
+	}
+	if len(c.byCode) != len(examples.forms) {
+		t.Errorf("indexed %d codes, want %d", len(c.byCode), len(examples.forms))
+	}
+	// The compiled Gallery checks the same identity table in its own module.
+	data, err := fs.ReadFile(checkout(t), "docs/architecture/catalog-identities.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	identities := string(data)
+	for code := range examples.forms {
+		f, ok := c.byCode[strings.ToLower(code)]
+		if !ok || f.Code != code {
+			t.Errorf("MCP lookup for %q returned %q (found %t)", code, f.Code, ok)
 			continue
 		}
-		for _, route := range []string{entry.ID, fmt.Sprint(entry.Index)} {
+		_, rest, found := strings.Cut(identities, "| `"+f.Code+"` | ")
+		row, _, _ := strings.Cut(rest, "\n")
+		if !found || !f.hasPage || !strings.Contains(row, fmt.Sprintf("| `%s` | %d |", f.id, f.page)) {
+			t.Errorf("%s: ID %q and page %d (present %t) do not match the identity table", f.Code, f.id, f.page, f.hasPage)
+			continue
+		}
+		for _, route := range []string{f.id, fmt.Sprint(f.page)} {
 			hits := catalogReferences(*c, "#components/"+route)
 			if len(hits) != 1 || hits[0].Code != f.Code {
 				t.Errorf("%s: cannot resolve %q", f.Code, route)

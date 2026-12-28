@@ -1,77 +1,24 @@
 package compare
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type comparePalette struct {
-	lineCore   s.Color
-	lineCase   s.Color
-	handleFill s.Color
-	handleEdge s.Color
-	handleInk  s.Color
-	peekFill   s.Color
-	peekEdge   s.Color
-	peekMark   s.Color
-	focus      theme.FocusTokens
-}
-
-func resolveComparePalette(tok *theme.Tokens, disabled bool) comparePalette {
-	if disabled {
-		return comparePalette{
-			lineCore:   tok.Disabled.Border,
-			lineCase:   tok.Disabled.Surface,
-			handleFill: tok.Disabled.Surface,
-			handleEdge: tok.Disabled.Border,
-			handleInk:  tok.Disabled.Icon,
-			peekFill:   tok.Disabled.Surface,
-			peekEdge:   tok.Disabled.Border,
-			peekMark:   tok.Disabled.Icon,
-			focus:      tok.Focus,
-		}
-	}
-
-	lineCore := tok.Text.Primary
-	lineCase := tok.Surface.OverlayOpaque
-	handleEdge := tok.Border.Floating
-	if tok.Mode == theme.AppearanceDark {
-		lineCase = tok.Surface.Scrim
-	} else if tok.Traits.FlatRestingSurfaces {
-		lineCase = tok.Surface.Canvas
-	}
-	if tok.Traits.StrongBorders {
-		handleEdge = tok.Border.Strong
-	}
-
-	return comparePalette{
-		lineCore:   lineCore,
-		lineCase:   lineCase,
-		handleFill: tok.Surface.Overlay,
-		handleEdge: handleEdge,
-		handleInk:  tok.Text.Primary,
-		peekFill:   tok.Surface.Overlay,
-		peekEdge:   handleEdge,
-		peekMark:   tok.Text.Secondary,
-		focus:      tok.Focus,
-	}
-}
-
 type dividerPaintParams struct {
-	shown        float32
-	railHidden   bool
-	handleOnly   bool
-	radius       float32
-	rtl          bool
-	edge         comparecore.EdgeBehavior
-	hoverLevel   float32
-	pressLevel   float32
-	focused      bool
-	highContrast bool
-	chevronPath  *ui.Path
+	shown       float32
+	railHidden  bool
+	handleOnly  bool
+	radius      float32
+	rtl         bool
+	edge        comparecore.EdgeBehavior
+	hoverLevel  float32
+	pressLevel  float32
+	focused     bool
+	chevronPath *ui.Path
 }
 
 func fromUIRect(r ui.Rect) comparecore.Rect {
@@ -82,29 +29,30 @@ func toUIRect(r comparecore.Rect) ui.Rect {
 	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }
 
-func paintCompareDivider(p *ui.Painter, r ui.Rect, pal comparePalette, params dividerPaintParams) {
-	focusWidth := pal.focus.Width
+func paintCompareDivider(p *ui.Painter, r ui.Rect, pal themerecipe.CompareDividerPlan, params dividerPaintParams) {
+	focusWidth := pal.Focus.Width
 	if focusWidth <= 0 {
 		focusWidth = theme.BorderWidthStrong
 	}
 	layout := comparecore.ComputeDividerLayout(comparecore.DividerLayoutInput{
-		Bounds:       fromUIRect(r),
-		Shown:        params.shown,
-		HandleOnly:   params.handleOnly,
-		RailHidden:   params.railHidden,
-		Radius:       params.radius,
-		RTL:          params.rtl,
-		Edge:         params.edge,
-		Hover:        params.hoverLevel,
-		Press:        params.pressLevel,
-		Focused:      params.focused,
-		HighContrast: params.highContrast,
+		Bounds:     fromUIRect(r),
+		Shown:      params.shown,
+		HandleOnly: params.handleOnly,
+		RailHidden: params.railHidden,
+		Radius:     params.radius,
+		RTL:        params.rtl,
+		Edge:       params.edge,
+		Hover:      params.hoverLevel,
+		Press:      params.pressLevel,
+		Focused:    params.focused,
+		// Focus.Halo is already cleared by CompareDivider when the theme omits a halo.
+		HighContrast: pal.Focus.Halo.A > 0,
 		FocusWidth:   focusWidth,
-		FocusOffset:  pal.focus.Offset,
-		FocusHasHalo: pal.focus.Halo.A > 0,
+		FocusOffset:  pal.Focus.Offset,
+		FocusHasHalo: pal.Focus.Halo.A > 0,
 	})
 	if layout.FrameFocus.Visible {
-		paintFocusRing(p, layout.FrameFocus, pal.focus)
+		paintFocusRing(p, layout.FrameFocus, pal.Focus)
 	}
 	if layout.Line.Visible {
 		paintDividerLine(p, layout.Line, pal)
@@ -117,20 +65,20 @@ func paintCompareDivider(p *ui.Painter, r ui.Rect, pal comparePalette, params di
 	}
 }
 
-func paintDividerLine(p *ui.Painter, line comparecore.DividerLineLayout, pal comparePalette) {
+func paintDividerLine(p *ui.Painter, line comparecore.DividerLineLayout, pal themerecipe.CompareDividerPlan) {
 	t := p.Theme()
-	lineCase := paintutil.Color(t, pal.lineCase)
-	lineCore := paintutil.Color(t, pal.lineCore)
+	lineCase := paintutil.Color(t, pal.LineCase)
+	lineCore := paintutil.Color(t, pal.LineCore)
 	p.Fill(toUIRect(line.CaseRect), lineCase.Alpha(line.Alpha), 0)
 	p.Fill(toUIRect(line.CoreRect), lineCore.Alpha(line.Alpha), 0)
 }
 
-func paintCenterHandle(p *ui.Painter, h comparecore.CenterHandleLayout, pal comparePalette, chevronPath *ui.Path) {
+func paintCenterHandle(p *ui.Painter, h comparecore.CenterHandleLayout, pal themerecipe.CompareDividerPlan, chevronPath *ui.Path) {
 	t := p.Theme()
-	lineCase := paintutil.Color(t, pal.lineCase)
-	handleFill := paintutil.Color(t, pal.handleFill)
-	handleEdge := paintutil.Color(t, pal.handleEdge)
-	handleInk := paintutil.Color(t, pal.handleInk)
+	lineCase := paintutil.Color(t, pal.LineCase)
+	handleFill := paintutil.Color(t, pal.HandleFill)
+	handleEdge := paintutil.Color(t, pal.HandleEdge)
+	handleInk := paintutil.Color(t, pal.HandleInk)
 
 	p.Fill(toUIRect(h.Collar), lineCase.Alpha(h.Alpha), h.CollarRadius)
 
@@ -154,17 +102,17 @@ func paintCenterHandle(p *ui.Painter, h comparecore.CenterHandleLayout, pal comp
 	p.StrokePath(chevronPath, h.ChevronStroke, handleInk.Alpha(h.Alpha))
 
 	if h.Focus.Visible {
-		paintFocusRing(p, h.Focus, pal.focus)
+		paintFocusRing(p, h.Focus, pal.Focus)
 	}
 }
 
-func paintEdgePeekTab(p *ui.Painter, tab comparecore.EdgePeekLayout, pal comparePalette) {
+func paintEdgePeekTab(p *ui.Painter, tab comparecore.EdgePeekLayout, pal themerecipe.CompareDividerPlan) {
 	t := p.Theme()
-	lineCase := paintutil.Color(t, pal.lineCase)
-	peekFill := paintutil.Color(t, pal.peekFill)
-	peekEdge := paintutil.Color(t, pal.peekEdge)
-	peekMark := paintutil.Color(t, pal.peekMark)
-	handleInk := paintutil.Color(t, pal.handleInk)
+	lineCase := paintutil.Color(t, pal.LineCase)
+	peekFill := paintutil.Color(t, pal.PeekFill)
+	peekEdge := paintutil.Color(t, pal.PeekEdge)
+	peekMark := paintutil.Color(t, pal.PeekMark)
+	handleInk := paintutil.Color(t, pal.HandleInk)
 
 	p.Fill(toUIRect(tab.Collar), lineCase.Alpha(tab.Alpha), tab.CollarRadius)
 
@@ -178,7 +126,7 @@ func paintEdgePeekTab(p *ui.Painter, tab comparecore.EdgePeekLayout, pal compare
 	p.Fill(toUIRect(tab.Bar), peekMark.Alpha(tab.Alpha), tab.BarRadius)
 
 	if tab.Focus.Visible {
-		paintFocusRing(p, tab.Focus, pal.focus)
+		paintFocusRing(p, tab.Focus, pal.Focus)
 	}
 }
 
@@ -196,7 +144,7 @@ func paintFocusRing(p *ui.Painter, ring comparecore.FocusRingLayout, focus theme
 	p.Border(toUIRect(ring.Ring), ringColor, ring.RingWidth, ring.RingRadius)
 }
 
-func paintWipeSweepLine(p *ui.Painter, r ui.Rect, shown float32, rtl bool, pal comparePalette) {
+func paintWipeSweepLine(p *ui.Painter, r ui.Rect, shown float32, rtl bool, pal themerecipe.CompareDividerPlan) {
 	line := comparecore.ComputeWipeSweepLine(fromUIRect(r), shown, rtl)
 	if !line.Visible {
 		return

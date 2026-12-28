@@ -18,10 +18,6 @@ func (e *fileEdits) clearComposition() {
 	e.ime.ClearComposition()
 }
 
-func (e *fileEdits) syncCodeBuffer(buf *editor.Buffer) {
-	e.ime.SyncBuffer(buf)
-}
-
 func (e *fileEdits) resetCodeBuffer(buf *editor.Buffer) {
 	e.ime.Reset(buf)
 }

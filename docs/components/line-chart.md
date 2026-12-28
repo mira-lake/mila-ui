@@ -5,14 +5,12 @@ The six discoverable forms are `LineChart-01..06`: straight, smooth,
 multi-series, step-after, threshold and live observations. They share one
 component. The live example uses synthetic data, with a 36-point window.
 
-Example imports for this page (`mygochart` is the native SDK package, `chart` is
-this library):
+Import the chart and property packages alongside `fmt`.
 
 ```go
 import (
 	"fmt"
 
-	mygochart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -41,14 +39,13 @@ if err != nil {
 view := func() {
 	chart.LineChart(&state, chart.LineChartOptions{
 		Label: prop.Str("Generation speed"), Unit: prop.Str("Token/s"), Height: 250,
-		Curve:       mygochart.CurveMonotone,
+		Curve:       chart.CurveMonotone,
 		FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
 	})
 }
 ```
 
-`fmt` formats host units above. `mygochart` is the native SDK package; `chart`
-in these snippets is `github.com/mira-lake/mila-ui/ui/chart`.
+`fmt` formats host units above.
 
 ## Data and ownership
 

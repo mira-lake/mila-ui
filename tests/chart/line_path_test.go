@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,7 +28,7 @@ func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
 	if err := s.Replace(d); err != nil {
 		t.Fatal(err)
 	}
-	o := chart.LineChartOptions{HideLegend: true, Curve: native.CurveMonotone}
+	o := chart.LineChartOptions{HideLegend: true, Curve: chart.CurveMonotone}
 	reduced := ui.NewSignal(true)
 	config := ui.NewSignal(0)
 	tt := newPlotTester(t, func() {
@@ -48,14 +47,14 @@ func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
 			t.Fatal(err)
 		}
 		reference.SetSeriesVisible("s", s.SeriesVisible("s"))
-		reference.Inspect(s.SelectedID())
+		reference.Inspect(s.InspectedID())
 		fresh := newReducedPlotTester(t, func() { chart.LineChart(&reference, o) }, 640, 400)
 		if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 			t.Fatal("retained path differs from fresh plot")
 		}
 	}
 	check()
-	o.Curve = native.CurveStepAfter
+	o.Curve = chart.CurveStepAfter
 	config.Set(config.Peek() + 1)
 	check()
 	o.Height = 160
@@ -117,7 +116,7 @@ func BenchmarkLineChartSettledMonotone(b *testing.B) {
 				b.Fatal(err)
 			}
 			tt := newReducedPlotTester(b, func() {
-				chart.LineChart(&s, chart.LineChartOptions{HideLegend: true, Curve: native.CurveMonotone})
+				chart.LineChart(&s, chart.LineChartOptions{HideLegend: true, Curve: chart.CurveMonotone})
 			}, 800, 400)
 			tt.Frame()
 			_ = tt.Image()
@@ -132,7 +131,7 @@ func BenchmarkLineChartSettledMonotone(b *testing.B) {
 }
 
 func TestLineChartSettledCurveAllocationBudget(t *testing.T) {
-	allocs := func(curve native.Curve) float64 {
+	allocs := func(curve chart.Curve) float64 {
 		var s chart.LineChartState
 		if err := s.Replace(linePathData(1024)); err != nil {
 			t.Fatal(err)
@@ -142,7 +141,7 @@ func TestLineChartSettledCurveAllocationBudget(t *testing.T) {
 		}, 800, 400)
 		return testing.AllocsPerRun(20, func() { tt.Frame(); _ = tt.Image() })
 	}
-	linear, smooth := allocs(native.CurveLinear), allocs(native.CurveMonotone)
+	linear, smooth := allocs(chart.CurveLinear), allocs(chart.CurveMonotone)
 	// Smooth geometry needs temporary native interpolation buffers only when
 	// it changes. Settled repaints should cost no more than a straight line.
 	if smooth > linear+1 {
@@ -153,11 +152,11 @@ func TestLineChartSettledCurveAllocationBudget(t *testing.T) {
 func BenchmarkAreaChartAnimatingCurves(b *testing.B) {
 	for _, tc := range []struct {
 		name  string
-		curve native.Curve
+		curve chart.Curve
 	}{
-		{"Linear", native.CurveLinear},
-		{"Monotone", native.CurveMonotone},
-		{"Step", native.CurveStep},
+		{"Linear", chart.CurveLinear},
+		{"Monotone", chart.CurveMonotone},
+		{"Step", chart.CurveStep},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			data := areaPathData(4096)

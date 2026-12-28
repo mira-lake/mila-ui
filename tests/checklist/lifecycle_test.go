@@ -15,7 +15,7 @@ import (
 )
 
 func TestTaskChecklistReplacementRefreshesActionsWithoutReplacingFocus(t *testing.T) {
-	items := []checklist.TaskChecklistItem{
+	items := []checklist.Item{
 		{ID: "first", Title: "First", Detail: "Earlier detail", ActionLabel: "View"},
 		{ID: "second", Title: "Second", ActionLabel: "View"},
 	}
@@ -26,11 +26,11 @@ func TestTaskChecklistReplacementRefreshesActionsWithoutReplacingFocus(t *testin
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			checklist.TaskChecklist(func() []checklist.TaskChecklistItem { rev.Get(); return items }, checklist.TaskChecklistOptions{
+			checklist.Checklist(func() []checklist.Item { rev.Get(); return items }, checklist.Options{
 				OnAction: func(id string) {
 					calls = append(calls, phase+":"+id)
 					if phase == "replace" {
-						items = []checklist.TaskChecklistItem{{ID: "next", Title: "Next task"}}
+						items = []checklist.Item{{ID: "next", Title: "Next task"}}
 						bump()
 					}
 				},
@@ -43,7 +43,7 @@ func TestTaskChecklistReplacementRefreshesActionsWithoutReplacingFocus(t *testin
 	if err := h.Click("View: First"); err != nil {
 		t.Fatal(err)
 	}
-	items = []checklist.TaskChecklistItem{
+	items = []checklist.Item{
 		{ID: "second", Title: "Second", Detail: "New detail", ActionLabel: "View"},
 		{ID: "first", Title: "Updated first", ActionLabel: "Inspect"},
 	}
@@ -97,9 +97,9 @@ func TestTaskChecklistInheritsDisabledActions(t *testing.T) {
 				ui.Column().Style(s.Width(300)).Children(func() {
 					ui.Button("Before")
 					ui.Column().Disabled(func() bool { return disabled.Get() && !onChecklist }).Children(func() {
-						checklist.TaskChecklist(
-							[]checklist.TaskChecklistItem{{ID: "task", Title: "Task", ActionLabel: "View"}},
-							checklist.TaskChecklistOptions{
+						checklist.Checklist(
+							[]checklist.Item{{ID: "task", Title: "Task", ActionLabel: "View"}},
+							checklist.Options{
 								OnAction: func(string) { calls++ },
 							},
 						).Disabled(func() bool { return disabled.Get() && onChecklist })
@@ -145,9 +145,9 @@ func TestTaskChecklistGroupsAndWindowsKeepOriginalOwners(t *testing.T) {
 			ui.Column().Style(s.Width(300)).Children(func() {
 				for _, group := range []string{"left", "right"} {
 					g := group
-					checklist.TaskChecklist(
-						[]checklist.TaskChecklistItem{{ID: "same-task", Title: g, ActionLabel: "View"}},
-						checklist.TaskChecklistOptions{
+					checklist.Checklist(
+						[]checklist.Item{{ID: "same-task", Title: g, ActionLabel: "View"}},
+						checklist.Options{
 							Title:    prop.Str(g),
 							OnAction: func(id string) { calls = append(calls, window+"/"+g+"/"+id) },
 						},
@@ -185,11 +185,11 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 		ui.Column().Style(s.Width(300)).Hidden(hidden).Children(func() {
 			ui.Show(mounted, func() {
 				theme.WithReducedMotion(reduced, func() {
-					checklist.TaskChecklist(
-						func() []checklist.TaskChecklistItem {
-							return []checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: state.Get()}}
+					checklist.Checklist(
+						func() []checklist.Item {
+							return []checklist.Item{{ID: "task", Title: "Task", State: state.Get()}}
 						},
-						checklist.TaskChecklistOptions{
+						checklist.Options{
 							ShowSummary: true,
 							OnAction:    func(string) { calls++ },
 						},
@@ -277,7 +277,7 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 }
 
 func TestTaskChecklistSummaryCountsOnlySuppliedExplicitDone(t *testing.T) {
-	items := ui.NewSignalFunc([]checklist.TaskChecklistItem{
+	items := ui.NewSignalFunc([]checklist.Item{
 		{ID: "done", Title: "Done", State: status.Done},
 		{ID: "pending", Title: "Pending", State: status.Pending},
 		{ID: "running", Title: "Running", State: status.Running},
@@ -289,7 +289,7 @@ func TestTaskChecklistSummaryCountsOnlySuppliedExplicitDone(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
 			ui.DynamicOn(show.Get, func(withSummary bool) {
-				checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
+				checklist.Checklist(items, checklist.Options{
 					ShowSummary: withSummary,
 				})
 			})
@@ -320,7 +320,7 @@ func TestTaskChecklistSummaryCountsOnlySuppliedExplicitDone(t *testing.T) {
 func TestTaskChecklistPressAcrossHostUpdates(t *testing.T) {
 	for _, update := range []string{"reordered", "replaced", "action-removed", "action-restored", "group-disabled"} {
 		t.Run(update, func(t *testing.T) {
-			items := []checklist.TaskChecklistItem{
+			items := []checklist.Item{
 				{ID: "first", Title: "First", ActionLabel: "View"},
 				{ID: "second", Title: "Second", ActionLabel: "View"},
 			}
@@ -331,7 +331,7 @@ func TestTaskChecklistPressAcrossHostUpdates(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(360)).Children(func() {
-					checklist.TaskChecklist(func() []checklist.TaskChecklistItem { rev.Get(); return items }, checklist.TaskChecklistOptions{
+					checklist.Checklist(func() []checklist.Item { rev.Get(); return items }, checklist.Options{
 						OnAction: func(id string) { calls = append(calls, "current:"+id) },
 					}).Disabled(disabled)
 					ui.Button("After")
@@ -343,7 +343,7 @@ func TestTaskChecklistPressAcrossHostUpdates(t *testing.T) {
 			h.Press(pt, 0)
 			switch update {
 			case "reordered":
-				items = []checklist.TaskChecklistItem{items[1], items[0]}
+				items = []checklist.Item{items[1], items[0]}
 			case "replaced":
 				items[0].ID = "replacement"
 			case "action-removed", "action-restored":

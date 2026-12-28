@@ -27,6 +27,19 @@ theme.Adopt(mode)
 ui.Text("Workspace").Style(theme.TextRoleStyle(theme.TextHeading))
 ```
 
+Use the current `*theme.Tokens` for stateful paint roles. `FilledSurface()` supplies
+the idle filled-input face. `HighlightOutline()` returns an ink and a drawing
+decision. Test the decision separately from the ink's alpha, then resolve the
+ink against the painter's theme. For a disabled chart or grid value, apply
+`theme.DisabledValueColor(base, value)` to the resolved scale base and the
+value after filtering and selection.
+
+`FrameStyle(radius, hovered, focused)` uses the card face and shadow with a
+1-DIP border. Focus wins over hover. For a permanently black frame, call it
+on `theme.Resolve(theme.AppearanceBlack, highContrast)`. For a forced
+high-contrast separator or quiet edge, use `Border.Base` directly. Otherwise
+use `Border.Separator` or `Border.Quiet` from the resolved tokens.
+
 `AppearanceBlack` targets OLED displays and uses opaque `#000000` for the
 window and neutral unselected resting surfaces—ordinary controls, cards, inset
 editors and floating panels—never layered dark-gray elevation fills. Interactive
@@ -154,7 +167,7 @@ narrow surfaces. Short title copy should remain meaningful when it wraps.
 
 The reading specimen uses the same public `markdown.Reader` as the Markdown
 gallery, with a reading surface up to 760 DIP wide and 20 DIP inner padding.
-Pass `markdown.MarkdownReaderOptions{}` with a zero `BodySize` so the reader
+Pass `markdown.ReaderOptions{}` with a zero `BodySize` so the reader
 follows `tok.Typography.ReadingSize` from the active theme scope automatically,
 or set an explicit `BodySize` in DIPs to override it. The specimen includes a heading, paragraphs, a list and inline code. Markdown heading and block
 spacing ratios follow its body size: at body 14, H1–H6 are 28/22/18/16/14/14; at

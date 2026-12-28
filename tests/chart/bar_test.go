@@ -34,12 +34,12 @@ func TestBarChartDetachedAtomicSnapshotsAndRankIdentity(t *testing.T) {
 	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Usage plot")})
 	}, 640, 450)
-	if s.SelectedID() != "a" || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "Goal", "12") {
+	if s.InspectedID() != "a" || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "Goal", "12") {
 		t.Fatal("snapshot aliases host data", tt.Texts())
 	}
 	bad := barData()
 	bad.Targets = append(bad.Targets, chart.BarChartTarget{CategoryID: "absent", Value: 20})
-	if s.Replace(bad) == nil || s.SelectedID() != "a" {
+	if s.Replace(bad) == nil || s.InspectedID() != "a" {
 		t.Fatal("bad target partly adopted")
 	}
 	bad = barData()
@@ -50,7 +50,7 @@ func TestBarChartDetachedAtomicSnapshotsAndRankIdentity(t *testing.T) {
 	data = barData()
 	data.Categories[0], data.Categories[2] = data.Categories[2], data.Categories[0]
 	data.Series[0].Values[0], data.Series[0].Values[2] = data.Series[0].Values[2], data.Series[0].Values[0]
-	if err := s.Replace(data); err != nil || s.SelectedID() != "a" {
+	if err := s.Replace(data); err != nil || s.InspectedID() != "a" {
 		t.Fatal("rank replaced original category", err)
 	}
 	tt.Frame()
@@ -77,28 +77,28 @@ func TestBarChartNativeHorizontalKeysAndStatusFocus(t *testing.T) {
 	r := plot.Bounds
 	tt.ClickAt(ui.Point{X: r.X + r.W*.6, Y: r.Y + 8})
 	tt.Key(0, ui.KeyEnd)
-	if s.SelectedID() != "c" || !hasReadoutPair(tt, "Usage", "缺测") {
-		t.Fatal("End did not read missing last category", s.SelectedID(), tt.Texts())
+	if s.InspectedID() != "c" || !hasReadoutPair(tt, "Usage", "缺测") {
+		t.Fatal("End did not read missing last category", s.InspectedID(), tt.Texts())
 	}
 	loading.Set(true)
 	failure.Set("Refresh failed")
 	tt.Frame()
 	tt.Key(0, ui.KeyUp)
-	if s.SelectedID() != "b" || !hasReadoutPair(tt, "Usage", "0") {
-		t.Fatal("refresh lost focus or resting pointer stole keyboard selection", s.SelectedID(), tt.Texts())
+	if s.InspectedID() != "b" || !hasReadoutPair(tt, "Usage", "0") {
+		t.Fatal("refresh lost focus or resting pointer stole keyboard selection", s.InspectedID(), tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
 	if activated != "b" {
 		t.Fatal("activation used rank instead of original ID", activated)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if s.SelectedID() != "" {
+	if s.InspectedID() != "" {
 		t.Fatal("Escape did not clear")
 	}
 	disabled.Set(true)
 	tt.Frame()
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "" {
+	if s.InspectedID() != "" {
 		t.Fatal("disabled chart accepted input")
 	}
 }

@@ -268,7 +268,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		inputframe.BindFrame(a.frame, o.Size, func() inputframe.FieldFrame {
 			f := state.Frame(a.frame, false, s.Color{})
 			f.Radius = inputframe.EffectiveControlRadius(f.Tokens, o.Size, f.Appearance, false)
-			if f.Appearance != inputframe.Borderless && !f.Invalid && !f.FocusWithin && !f.FilledQuiet &&
+			if f.Appearance != inputframe.Borderless && !f.Invalid && !f.FocusWithin && f.Appearance != inputframe.Filled &&
 				!a.unavailable.Get() && !a.showEditor.Get() && a.hovered.Get() {
 				f.Edge = f.Tokens.Border.Strong
 			}

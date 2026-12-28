@@ -129,7 +129,7 @@ func InspectVirtualTree(
 	treeDisabled, showWorktrees bool,
 	metrics LayoutMetrics,
 	openGroups map[NodeID]bool,
-	reveal Reveal,
+	reveal NodeID,
 	wantFocusKey, wantDragID NodeID,
 ) VirtualPlan {
 	var plan VirtualPlan
@@ -166,7 +166,8 @@ func InspectVirtualTree(
 		rowIdx += n
 
 		needJump := !parentDisabled && plan.JumpCount < len(plan.JumpLocs)
-		needReveal := reveal.inProject(projID) && !plan.RevealFound
+		needReveal := reveal.Kind == NodeSession && !plan.RevealFound &&
+			reveal.ProjectID == projID && reveal.HasWorktree == hasWorktree && reveal.WorktreeID == wtID
 		needFocus := wantFocusKey.Kind == NodeSession && !plan.FocusFound &&
 			wantFocusKey.ProjectID == projID && wantFocusKey.HasWorktree == hasWorktree && wantFocusKey.WorktreeID == wtID
 		needDrag := wantDragID.Kind == NodeSession && !plan.DragFound &&
@@ -176,7 +177,7 @@ func InspectVirtualTree(
 			if needReveal || needDrag {
 				for si := range n {
 					s := tree.SessionMeta(pi, wi, si)
-					if needReveal && !s.Exiting && s.ID == reveal.ID {
+					if needReveal && !s.Exiting && s.ID == reveal.ItemID {
 						plan.RevealFound = true
 						plan.RevealRowIdx = runStart + si
 						plan.RevealY = firstY + float32(si)*pitch
@@ -219,7 +220,7 @@ func InspectVirtualTree(
 					needFocus = false
 				}
 			}
-			if needReveal && !s.Exiting && s.ID == reveal.ID {
+			if needReveal && !s.Exiting && s.ID == reveal.ItemID {
 				plan.RevealFound = true
 				plan.RevealRowIdx = runStart + si
 				plan.RevealY = firstY + float32(si)*pitch
@@ -247,6 +248,12 @@ func InspectVirtualTree(
 			projTop = metrics.ProjectTopGap
 		}
 		py, pb, pIdx := stepSingle(projTop, metrics.ProjectHeight)
+		if reveal == pNodeID {
+			plan.RevealFound = true
+			plan.RevealRowIdx = pIdx
+			plan.RevealY = py
+			plan.RevealBottom = pb
+		}
 		if !projDisabled {
 			plan.addNavigable(pIdx, rowIdx)
 			if wantFocusKey.Valid() && !plan.FocusFound && wantFocusKey == pNodeID {
@@ -291,7 +298,7 @@ func InspectVirtualTree(
 					plan.DragFound = true
 					plan.DragRowIdx = wIdx
 				}
-				if reveal.inProject(proj.ID) && !plan.RevealFound && wt.ID == reveal.ID {
+				if reveal == wNodeID {
 					plan.RevealFound = true
 					plan.RevealRowIdx = wIdx
 					plan.RevealY = wy
@@ -507,7 +514,7 @@ func CollectVirtualRows(
 	}
 
 	if plan == nil {
-		snapshot := InspectVirtualTree(tree, treeDisabled, showWorktrees, metrics, nil, Reveal{}, NodeID{}, NodeID{})
+		snapshot := InspectVirtualTree(tree, treeDisabled, showWorktrees, metrics, nil, NodeID{}, NodeID{}, NodeID{})
 		snapshot.JumpCount = 0
 		plan = &snapshot
 	}

@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
@@ -97,14 +96,14 @@ func (k lineDemoKey) snapshot() uichart.LineChartSnapshot {
 	return lineFixture(k.Index, k.Tick, k.Update, k.Missing, k.Language)
 }
 
-func lineCurve(index int) chart.Curve {
+func lineCurve(index int) uichart.Curve {
 	if index == 1 || index == 2 || index == 5 {
-		return chart.CurveMonotone
+		return uichart.CurveMonotone
 	}
 	if index == 3 {
-		return chart.CurveStepAfter
+		return uichart.CurveStepAfter
 	}
-	return chart.CurveLinear
+	return uichart.CurveLinear
 }
 func (d *lineChartDemo) options(index int, readLocale func() string) uichart.LineChartOptions {
 	text := func(key string) prop.Text { return func() string { return lineCopy(readLocale(), key) } }
@@ -185,7 +184,7 @@ func (s *State) lineChartSections(index int) documentDetail {
 			DirectStage: true,
 			Preview: d.preview(s, chartPreview{
 				maxWidth: 860,
-				complete: func() bool { return d.Chart.SelectedID() == "" },
+				complete: func() bool { return d.Chart.InspectedID() == "" },
 				build:    func() { renderLineChart(index, d, false) },
 			}),
 			Settings: func() {

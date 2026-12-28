@@ -49,10 +49,10 @@ func TestHeadlessSyncEnqueueAndSequences(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	if !st.EnqueuePaths(ctx, []string{codePath}) {
+	if !st.EnqueuePaths(ctx, []string{codePath}, dropzone.BatchOptions{}) {
 		t.Fatal("EnqueuePaths rejected valid local file")
 	}
-	if !st.EnqueuePNGBytes(ctx, "capture.png", shotPNG) {
+	if !st.EnqueuePNGBytes(ctx, "capture.png", shotPNG, dropzone.BatchOptions{}) {
 		t.Fatal("EnqueuePNGBytes rejected valid PNG bytes")
 	}
 	// Let background workers post drain onto the UI thread and wake the window.
@@ -116,7 +116,7 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 		// Simulate a headless composer that checks clipboard attachments before text paste.
 		ui.Shortcut(ui.Cmd, ui.KeyV, func() {
 			if !ctx.ShortcutRepeated() && st.HasClipboardAttachment(ctx, !ctx.FocusTakesText()) {
-				st.PasteClipboard(ctx, !ctx.FocusTakesText())
+				st.PasteClipboard(ctx, !ctx.FocusTakesText(), dropzone.BatchOptions{})
 			}
 		})
 		ui.TextInput(draft).Label("Prompt input").Style(s.Width(s.Fill))
@@ -129,13 +129,13 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Plain text only: HasClipboardAttachment and PasteClipboard return false; TextInput receives text.
+	// 1. Plain text only: attachment probes leave the text untouched; TextInput receives text.
 	tt.SetClipboard("plain prompt text")
 	if st.HasClipboardAttachment(ctx, false) || st.HasClipboardAttachment(ctx, true) {
 		t.Fatal("plain text clipboard must not report an attachment")
 	}
-	if st.PasteClipboard(ctx, false) {
-		t.Fatal("PasteClipboard must return false for plain text only")
+	if st.PasteClipboard(ctx, false, dropzone.BatchOptions{}) != dropzone.PasteNone {
+		t.Fatal("PasteClipboard must return PasteNone for plain text only")
 	}
 	tt.Key(ui.Cmd, ui.KeyV)
 	if draft.Peek() != "plain prompt text" || st.Len() != 0 {
@@ -154,14 +154,14 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 	if !st.HasClipboardAttachment(ctx, true) {
 		t.Fatal("PNG+Text clipboard with allowWithText=true must detect PNG attachment")
 	}
-	if st.PasteClipboard(ctx, false) {
+	if st.PasteClipboard(ctx, false, dropzone.BatchOptions{}) != dropzone.PasteNone {
 		t.Fatal("PasteClipboard(allowWithText=false) must not consume PNG+Text clipboard")
 	}
 	tt.Key(ui.Cmd, ui.KeyV)
 	if draft.Peek() != "plain prompt text + rich" || st.Len() != 0 {
 		t.Fatalf("PNG+Text paste should have gone to TextInput: draft=%q items=%d", draft.Peek(), st.Len())
 	}
-	if !st.PasteClipboard(ctx, true) {
+	if st.PasteClipboard(ctx, true, dropzone.BatchOptions{}) != dropzone.PasteAdmitted {
 		t.Fatal("PasteClipboard(allowWithText=true) should enqueue PNG from mixed clipboard")
 	}
 	st.FlushAsync()
@@ -175,7 +175,7 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 	if !st.HasClipboardAttachment(ctx, false) {
 		t.Fatal("PNG-only clipboard must report attachment even when allowWithText=false")
 	}
-	if !st.PasteClipboard(ctx, false) {
+	if st.PasteClipboard(ctx, false, dropzone.BatchOptions{}) != dropzone.PasteAdmitted {
 		t.Fatal("PasteClipboard(allowWithText=false) must enqueue PNG-only clipboard")
 	}
 	st.FlushAsync()
@@ -196,7 +196,7 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 	if !st.HasClipboardAttachment(ctx, false) {
 		t.Fatal("URIList+Text clipboard must report file attachment even when allowWithText=false")
 	}
-	if !st.PasteClipboard(ctx, false) {
+	if st.PasteClipboard(ctx, false, dropzone.BatchOptions{}) != dropzone.PasteAdmitted {
 		t.Fatal("PasteClipboard(allowWithText=false) must enqueue URIList clipboard")
 	}
 	st.FlushAsync()
@@ -357,7 +357,7 @@ func TestFolderOnlyDropSurfacesLocalizedRefusal(t *testing.T) {
 	headless := dropzone.NewState()
 	headless.Configure(dropzone.Rules{Locale: "en"})
 	headlessSeq := headless.ErrorSeq()
-	if !headless.EnqueuePaths(nil, []string{subDirA}) {
+	if !headless.EnqueuePaths(nil, []string{subDirA}, dropzone.BatchOptions{}) {
 		t.Fatal("headless EnqueuePaths rejected directory path")
 	}
 	if !headless.FlushAsync() {
@@ -520,7 +520,7 @@ func TestCorruptClipboardPNGRefusedWithNotice(t *testing.T) {
 	for _, payload := range [][]byte{garbagePNG, truncatedPNG} {
 		seqBefore := st.ErrorSeq()
 		tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, payload))))
-		if !st.PasteClipboard(ctx, false) {
+		if st.PasteClipboard(ctx, false, dropzone.BatchOptions{}) != dropzone.PasteAdmitted {
 			t.Fatal("PasteClipboard did not consume PNG-only clipboard")
 		}
 		if !st.FlushAsync() {
@@ -538,7 +538,7 @@ func TestCorruptClipboardPNGRefusedWithNotice(t *testing.T) {
 		transfer.Bytes(transfer.Text, []byte("fallback text")),
 		transfer.Bytes(transfer.PNG, garbagePNG),
 	)))
-	if st.HasClipboardAttachment(ctx, false) || st.PasteClipboard(ctx, false) {
+	if st.HasClipboardAttachment(ctx, false) || st.PasteClipboard(ctx, false, dropzone.BatchOptions{}) != dropzone.PasteNone {
 		t.Fatal("mixed corrupt PNG+Text with allowWithText=false must yield to text paste")
 	}
 	tt.Key(ui.Cmd, ui.KeyV)
@@ -549,7 +549,7 @@ func TestCorruptClipboardPNGRefusedWithNotice(t *testing.T) {
 
 	// Valid oversized PNG (dimensions above thumbnail decode cap) still attaches without a thumbnail.
 	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, oversizedValidPNG))))
-	if !st.PasteClipboard(ctx, false) {
+	if st.PasteClipboard(ctx, false, dropzone.BatchOptions{}) != dropzone.PasteAdmitted {
 		t.Fatal("PasteClipboard did not consume oversized valid PNG")
 	}
 	st.FlushAsync()

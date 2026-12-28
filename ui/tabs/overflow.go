@@ -111,7 +111,7 @@ func attachTabOverflowPaint(st *tabsState, viewport ui.Element) {
 		if !showLeft && !showRight {
 			return
 		}
-		seam := paintutil.Color(p.Theme(), pluckedOverflowSeamColor(st.variant, st.compact, *tok))
+		seam := paintutil.Color(p.Theme(), pluckedOverflowSeamColor(st.variant, st.compact, tok))
 		if showLeft {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: 1, H: h}, seam, 0)
 		}
@@ -121,7 +121,7 @@ func attachTabOverflowPaint(st *tabsState, viewport ui.Element) {
 	})
 }
 
-func pluckedOverflowSeamColor(v Variant, compact bool, tok theme.Tokens) s.Color {
+func pluckedOverflowSeamColor(v Variant, compact bool, tok *theme.Tokens) s.Color {
 	if v == Plucked {
 		return pluckedSeamColor(compact, tok)
 	}

@@ -10,7 +10,7 @@
 //
 // # Inspection State Queries
 //
-// [LineChartState.SelectedID], [BarChartState.SelectedID], and [SparklineState.SelectedID]
-// return the original ID currently under inspection. [PieChartState.InspectedID] uses a
-// distinct name because [PieChartOptions.SelectedID] represents independent host selection.
+// [LineChartState.InspectedID], [BarChartState.InspectedID], [SparklineState.InspectedID],
+// and [PieChartState.InspectedID] return the original ID under inspection.
+// [PieChartOptions.SelectedID] represents independent host selection.
 package chart

@@ -24,7 +24,7 @@ func flowSample(count int) string {
 	return b.String()
 }
 
-func flowReader(t *testing.T, src *ui.Signal[string], o markdown.MarkdownReaderOptions) (*ui.Tester, *ui.ScrollState) {
+func flowReader(t *testing.T, src *ui.Signal[string], o markdown.ReaderOptions) (*ui.Tester, *ui.ScrollState) {
 	t.Helper()
 	scroll := ui.NewScrollState()
 	h := testkit.New(t, func() {
@@ -44,7 +44,7 @@ func followingFlowReader(t *testing.T, src *ui.Signal[string]) (*ui.Tester, *ui.
 	scroll := ui.NewScrollState()
 	h := testkit.New(t, func() {
 		ui.ScrollView().FollowEnd().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
-			markdown.Reader(nil, src, markdown.MarkdownReaderOptions{
+			markdown.Reader(nil, src, markdown.ReaderOptions{
 				HideHeader: true, Flow: &markdown.FlowLayout{}, Streaming: func() bool { return true },
 			})
 		})
@@ -118,7 +118,7 @@ func TestReaderFlowReadingInsideGrowingTail(t *testing.T) {
 
 func TestReaderFlowCopy(t *testing.T) {
 	src := ui.NewSignal(flowSample(96))
-	tt, scroll := flowReader(t, src, markdown.MarkdownReaderOptions{HideHeader: true, CopyCode: true, Flow: &markdown.FlowLayout{}})
+	tt, scroll := flowReader(t, src, markdown.ReaderOptions{HideHeader: true, CopyCode: true, Flow: &markdown.FlowLayout{}})
 	if tt.HasText("Section 048") || !tt.HasText("Section 001") {
 		t.Fatal("expected the beginning and a windowed middle")
 	}
@@ -175,7 +175,7 @@ func TestReaderFlowCopy(t *testing.T) {
 
 func TestReaderFlowDragAcrossSections(t *testing.T) {
 	src := ui.NewSignal(flowSample(96))
-	tt, scroll := flowReader(t, src, markdown.MarkdownReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
+	tt, scroll := flowReader(t, src, markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
 	next, ok := tt.Find("Section 004")
 	if !ok {
 		t.Fatal("missing next section")
@@ -211,7 +211,7 @@ func TestReaderFlowDragAcrossSections(t *testing.T) {
 
 func TestReaderFlowReplacesDocument(t *testing.T) {
 	src := ui.NewSignal(flowSample(60))
-	tt, scroll := flowReader(t, src, markdown.MarkdownReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
+	tt, scroll := flowReader(t, src, markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
 	full := src.Peek()
 	for _, content := range []string{"short **message**", full + "[jump](#section-001)", full + "[^note]\n\n[^note]: note text", full + "[key]: /sample\n\n[link][key]"} {
 		src.Set(content)
@@ -249,7 +249,7 @@ func TestReaderFlowRetainedState(t *testing.T) {
 	var state markdown.State
 	defer state.Reset()
 	h := testkit.New(t, func() {
-		markdown.Reader(&state, flowSample(48), markdown.MarkdownReaderOptions{
+		markdown.Reader(&state, flowSample(48), markdown.ReaderOptions{
 			HideHeader: true, Find: true, TrackHeadings: true, Flow: &markdown.FlowLayout{},
 		})
 	}, testkit.WithSize(740, 620), testkit.WithReduceMotion(true))
@@ -267,7 +267,7 @@ func TestReaderFlowRetainedState(t *testing.T) {
 func TestReaderFlowSelectionDuringAppend(t *testing.T) {
 	full := flowSample(96)
 	src := ui.NewSignal(flowSample(6))
-	tt, _ := flowReader(t, src, markdown.MarkdownReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}, Streaming: func() bool { return true }})
+	tt, _ := flowReader(t, src, markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}, Streaming: func() bool { return true }})
 	b, ok := tt.Find("Section 001")
 	if !ok {
 		t.Fatal("missing first section")
@@ -297,7 +297,7 @@ func TestReaderFlowStopsReveal(t *testing.T) {
 			live, paused := ui.NewSignal(false), ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					markdown.Reader(nil, src, markdown.MarkdownReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}, Streaming: live.Get, Paused: paused.Get})
+					markdown.Reader(nil, src, markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}, Streaming: live.Get, Paused: paused.Get})
 				})
 			}, testkit.WithSize(740, 620))
 			h.Frame()

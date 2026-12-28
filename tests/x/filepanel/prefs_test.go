@@ -102,7 +102,7 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 	opts := filepanel.Options{
 		Prefs:         &prefs,
 		OnPrefsChange: func(next filepanel.Prefs) { events = append(events, next) },
-		OnSave:        func(string, string) {},
+		OnSave:        func(req filepanel.SaveRequest, complete func(string, error)) {},
 	}
 	tt := newFilesTester(t, state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
 
@@ -244,7 +244,7 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 		filepanel.View(&fvState, ui.NewSignal(fvDoc), filepanel.ViewOptions{
 			Prefs:         &prefs,
 			OnPrefsChange: func(next filepanel.Prefs) { fvEvents = append(fvEvents, next) },
-			OnSave:        func(string, string) {},
+			OnSave:        func(req filepanel.SaveRequest, complete func(string, error)) {},
 		}).Key("fv-shared")
 	}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	fvTT.SetLocale("en")

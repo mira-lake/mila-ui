@@ -184,35 +184,7 @@ func TokenStamp(tok *theme.Tokens) uint64 {
 		h = stampMix(h, 0)
 	}
 	h = stampMix(h, uint64(tok.PanelMaterial)+16)
-	var flags uint64
-	if tok.HighContrast {
-		flags |= 1 << 0
-	}
-	if tok.ReduceTransparency {
-		flags |= 1 << 1
-	}
-	if tok.ReduceMotion {
-		flags |= 1 << 2
-	}
-	if tok.Traits.FlatRestingSurfaces {
-		flags |= 1 << 3
-	}
-	if tok.Traits.StrongBorders {
-		flags |= 1 << 4
-	}
-	if tok.Traits.StrokeElevation {
-		flags |= 1 << 5
-	}
-	if tok.Traits.OpaqueFloating {
-		flags |= 1 << 6
-	}
-	if tok.Traits.SuppressShadows {
-		flags |= 1 << 7
-	}
-	if tok.Traits.FocusHalo {
-		flags |= 1 << 8
-	}
-	h = stampMix(h, flags)
+	h = stampAppearance(h, tok)
 	h = stampMix(h, uint64(tok.Radius.Style))
 	h = stampString(h, tok.Typography.UIFont)
 	h = stampString(h, tok.Typography.MonoFont)
@@ -295,4 +267,36 @@ func TokenStamp(tok *theme.Tokens) uint64 {
 		h = stampString(h, n.Font)
 	}
 	return h | 1
+}
+
+func stampAppearance(h uint64, tok *theme.Tokens) uint64 {
+	var flags uint64
+	if tok.HighContrast {
+		flags |= 1 << 0
+	}
+	if tok.ReduceTransparency {
+		flags |= 1 << 1
+	}
+	if tok.ReduceMotion {
+		flags |= 1 << 2
+	}
+	if tok.Traits.FlatRestingSurfaces {
+		flags |= 1 << 3
+	}
+	if tok.Traits.StrongBorders {
+		flags |= 1 << 4
+	}
+	if tok.Traits.StrokeElevation {
+		flags |= 1 << 5
+	}
+	if tok.Traits.OpaqueFloating {
+		flags |= 1 << 6
+	}
+	if tok.Traits.SuppressShadows {
+		flags |= 1 << 7
+	}
+	if tok.Traits.FocusHalo {
+		flags |= 1 << 8
+	}
+	return stampMix(h, flags)
 }

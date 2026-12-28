@@ -153,7 +153,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		(*treetable.State)(nil).Close()
 		(*treetable.State)(nil).Close()
 
-		s, err := treetable.NewTreeTableState([]treetable.TreeTableRow{{ID: "r1", Label: "Row 1"}})
+		s, err := treetable.NewState([]treetable.Row{{ID: "r1", Label: "Row 1"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +161,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 			t.Fatal("setup expected selectable row before Close")
 		}
 		s.Close()
-		if s.HasSelectableRows() || !errors.Is(s.ReplaceRows(nil), treetable.ErrTreeTableClosed) {
+		if s.HasSelectableRows() || !errors.Is(s.ReplaceRows(nil), treetable.ErrClosed) {
 			t.Fatal("first Close did not permanently close treetable.State")
 		}
 		s.Close()
@@ -210,12 +210,12 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		s := toolcall.NewGroupState()
 		s.SetOpen(true)
 		s.Dismiss()
-		if !s.IsOpen() || s.Filter() != "" {
-			t.Fatalf("first Dismiss altered preserved disclosure/filter state: open=%v filter=%q", s.IsOpen(), s.Filter())
+		if !s.Open() || s.Filter() != "" {
+			t.Fatalf("first Dismiss altered preserved disclosure/filter state: open=%v filter=%q", s.Open(), s.Filter())
 		}
 		s.Dismiss()
-		if !s.IsOpen() || s.Filter() != "" {
-			t.Fatalf("second Dismiss altered state: open=%v filter=%q", s.IsOpen(), s.Filter())
+		if !s.Open() || s.Filter() != "" {
+			t.Fatalf("second Dismiss altered state: open=%v filter=%q", s.Open(), s.Filter())
 		}
 	})
 
@@ -313,12 +313,12 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 
 		var s hovercard.Scope
 		s.Dismiss()
-		if s.IsOpen() || s.ActiveID() != "" {
-			t.Fatalf("first Dismiss left active hovercard: open=%v active=%q", s.IsOpen(), s.ActiveID())
+		if s.Open() || s.ActiveID() != "" {
+			t.Fatalf("first Dismiss left active hovercard: open=%v active=%q", s.Open(), s.ActiveID())
 		}
 		s.Dismiss()
-		if s.IsOpen() || s.ActiveID() != "" {
-			t.Fatalf("second Dismiss changed state: open=%v active=%q", s.IsOpen(), s.ActiveID())
+		if s.Open() || s.ActiveID() != "" {
+			t.Fatalf("second Dismiss changed state: open=%v active=%q", s.Open(), s.ActiveID())
 		}
 	})
 
@@ -943,66 +943,64 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	// --- Viewport command Reset() aliases (not disposal or dismissal) ---
-
-	run("imageviewer.State.Reset", func(t *testing.T) {
-		(*imageviewer.State)(nil).Reset()
-		(*imageviewer.State)(nil).Reset()
-
-		// Reset is an alias for Fit that refreshes the viewport; on a closed
-		// State it leaves the viewer closed and its Request untouched.
-		var closed imageviewer.State
-		closed.Reset()
-		closed.Reset()
-		if closed.IsOpen() || closed.Request() != (imageviewer.Request{}) {
-			t.Fatalf("Reset on closed State mutated viewer: open=%v req=%+v", closed.IsOpen(), closed.Request())
-		}
-
-		var s imageviewer.State
-		bmp := ui.NewBitmap(image.NewNRGBA(image.Rect(0, 0, 800, 600)))
-		openReq := s.Open(imageviewer.Item{
-			Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "img-reset"},
-			Image:  bmp,
-			Title:  "Viewport Reset",
-		})
-		h := testkit.New(t, func() {
-			imageviewer.Viewer(&s, imageviewer.Options{})
-		}, testkit.WithSize(480, 320))
-		h.Frame()
-
-		if !s.IsOpen() || !s.IsFitted() {
-			t.Fatalf("setup expected open fitted viewer: open=%v fitted=%v", s.IsOpen(), s.IsFitted())
-		}
-		fitScale := s.EffectiveScale()
-		s.ZoomIn()
-		h.Frame()
-		if s.IsFitted() || s.EffectiveScale() <= fitScale {
-			t.Fatalf("ZoomIn setup did not leave fitted viewport: fitted=%v scale=%v (fit=%v)",
-				s.IsFitted(), s.EffectiveScale(), fitScale)
-		}
-
-		// First Reset restores fitted stage scale and centered pan while
-		// keeping the viewer open and preserving the active opening Request.
-		s.Reset()
-		h.Frame()
-		px, py := s.Pan()
-		if !s.IsOpen() || s.Request() != openReq || !s.IsFitted() || px != 0 || py != 0 || s.EffectiveScale() != fitScale {
-			t.Fatalf("first Reset did not restore fitted viewport: open=%v req=%+v (want %+v) fitted=%v pan=(%v,%v) scale=%v (want %v)",
-				s.IsOpen(), s.Request(), openReq, s.IsFitted(), px, py, s.EffectiveScale(), fitScale)
-		}
-
-		// Repeated Reset refreshes the viewport without dismissing or altering
-		// the open Request or fitted geometry.
-		s.Reset()
-		h.Frame()
-		px, py = s.Pan()
-		if !s.IsOpen() || s.Request() != openReq || !s.IsFitted() || px != 0 || py != 0 || s.EffectiveScale() != fitScale {
-			t.Fatalf("second Reset altered open viewport state: open=%v req=%+v (want %+v) fitted=%v pan=(%v,%v) scale=%v (want %v)",
-				s.IsOpen(), s.Request(), openReq, s.IsFitted(), px, py, s.EffectiveScale(), fitScale)
-		}
-	})
-
 	assertLifecycleCoverage(t, publicZeroArgLifecycleMethods(loadPublicUITypeIndex(t)), seen)
+}
+
+func TestImageViewerFitIsIdempotent(t *testing.T) {
+	(*imageviewer.State)(nil).Fit()
+	(*imageviewer.State)(nil).Fit()
+
+	// Fit refreshes the viewport. On a closed
+	// State it leaves the viewer closed and its Request untouched.
+	var closed imageviewer.State
+	closed.Fit()
+	closed.Fit()
+	if closed.IsOpen() || closed.Request() != (imageviewer.Request{}) {
+		t.Fatalf("Fit on closed State mutated viewer: open=%v req=%+v", closed.IsOpen(), closed.Request())
+	}
+
+	var s imageviewer.State
+	bmp := ui.NewBitmap(image.NewNRGBA(image.Rect(0, 0, 800, 600)))
+	openReq := s.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "img-fit"},
+		Image:  bmp,
+		Title:  "Viewport Fit",
+	})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&s, imageviewer.Options{})
+	}, testkit.WithSize(480, 320))
+	h.Frame()
+
+	if !s.IsOpen() || !s.IsFitted() {
+		t.Fatalf("setup expected open fitted viewer: open=%v fitted=%v", s.IsOpen(), s.IsFitted())
+	}
+	fitScale := s.EffectiveScale()
+	s.ZoomIn()
+	h.Frame()
+	if s.IsFitted() || s.EffectiveScale() <= fitScale {
+		t.Fatalf("ZoomIn setup did not leave fitted viewport: fitted=%v scale=%v (fit=%v)",
+			s.IsFitted(), s.EffectiveScale(), fitScale)
+	}
+
+	// First Fit restores fitted stage scale and centered pan while
+	// keeping the viewer open and preserving the active opening Request.
+	s.Fit()
+	h.Frame()
+	px, py := s.Pan()
+	if !s.IsOpen() || s.Request() != openReq || !s.IsFitted() || px != 0 || py != 0 || s.EffectiveScale() != fitScale {
+		t.Fatalf("first Fit did not restore fitted viewport: open=%v req=%+v (want %+v) fitted=%v pan=(%v,%v) scale=%v (want %v)",
+			s.IsOpen(), s.Request(), openReq, s.IsFitted(), px, py, s.EffectiveScale(), fitScale)
+	}
+
+	// Repeated Fit refreshes the viewport without dismissing or altering
+	// the open Request or fitted geometry.
+	s.Fit()
+	h.Frame()
+	px, py = s.Pan()
+	if !s.IsOpen() || s.Request() != openReq || !s.IsFitted() || px != 0 || py != 0 || s.EffectiveScale() != fitScale {
+		t.Fatalf("second Fit altered open viewport state: open=%v req=%+v (want %+v) fitted=%v pan=(%v,%v) scale=%v (want %v)",
+			s.IsOpen(), s.Request(), openReq, s.IsFitted(), px, py, s.EffectiveScale(), fitScale)
+	}
 }
 
 func TestPermanentCloseRejectsReuse(t *testing.T) {
@@ -1074,7 +1072,7 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		}
 		s.Replace([]dropzone.Item{{ID: "i2", Name: "b.txt", Size: 2}})
 		s.SetError("late error")
-		if s.EnqueuePaths(nil, []string{"/a.txt"}) {
+		if s.EnqueuePaths(nil, []string{"/a.txt"}, dropzone.BatchOptions{}) {
 			t.Fatal("closed dropzone.State accepted EnqueuePaths")
 		}
 		if id := s.StashSelection(); id != 0 {
@@ -1164,7 +1162,7 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 	})
 
 	run("treetable.State", func(t *testing.T) {
-		s, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		s, err := treetable.NewState([]treetable.Row{
 			{ID: "p1", Label: "Parent", HasChildren: true},
 		})
 		if err != nil {
@@ -1182,13 +1180,13 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		s.Close()
 		s.Close()
 
-		if !errors.Is(s.ReplaceRows(nil), treetable.ErrTreeTableClosed) {
+		if !errors.Is(s.ReplaceRows(nil), treetable.ErrClosed) {
 			t.Fatal("closed treetable.State accepted ReplaceRows")
 		}
 		if _, ok := s.RequestChildren("p1"); ok {
 			t.Fatal("closed treetable.State accepted RequestChildren")
 		}
-		if !errors.Is(s.ReceiveChildren(pending, nil, nil), treetable.ErrTreeTableStaleRequest) {
+		if !errors.Is(s.ReceiveChildren(pending, nil, nil), treetable.ErrStaleRequest) {
 			t.Fatal("closed treetable.State accepted ReceiveChildren")
 		}
 		s.SetSort(ui.SortOrder{Column: "name", Descending: true})

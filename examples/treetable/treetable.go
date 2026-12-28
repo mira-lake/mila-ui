@@ -16,7 +16,7 @@ func TreeTable01(
 	renderResourceCell func(id string, col int),
 	compareResourceValues func(column, leftID, rightID string) int,
 ) {
-	// Initialize model once per owning window with treetable.NewTreeTableState(rows),
+	// Initialize model once per owning window with treetable.NewState(rows),
 	// expand initial branches via model.SetExpanded("platform", true), and call
 	// model.Close() on permanent disposal.
 	columns := []ui.TableColumn{
@@ -41,7 +41,7 @@ func TreeTable02(
 	renderResourceCell func(id string, col int),
 	compareResourceValues func(column, leftID, rightID string) int,
 ) {
-	// Initialize model once per owning window with treetable.NewTreeTableState(rows),
+	// Initialize model once per owning window with treetable.NewState(rows),
 	// expand initial branches via model.SetExpanded("platform", true), and call
 	// model.Close() on permanent disposal.
 	columns := []ui.TableColumn{
@@ -65,9 +65,9 @@ func TreeTable03(
 	model *treetable.State,
 	renderResourceCell func(id string, col int),
 	compareResourceValues func(column, leftID, rightID string) int,
-	loadChildren func(treetable.TreeTableRequest),
+	loadChildren func(treetable.Request),
 ) {
-	// Initialize model once per owning window with treetable.NewTreeTableState(rows),
+	// Initialize model once per owning window with treetable.NewState(rows),
 	// mark unloaded branches with HasChildren: true, and call model.Close() on permanent disposal.
 	columns := []ui.TableColumn{
 		{ID: "name", Title: "Name", MinWidth: 300, Sortable: true},

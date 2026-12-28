@@ -11,7 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/markdown"
 )
 
-func mountReaderPages(t *testing.T, state *markdown.State, sources []*ui.Signal[string], options []markdown.MarkdownReaderOptions, extra ...testkit.Option) (*testkit.Harness, *ui.Signal[int]) {
+func mountReaderPages(t *testing.T, state *markdown.State, sources []*ui.Signal[string], options []markdown.ReaderOptions, extra ...testkit.Option) (*testkit.Harness, *ui.Signal[int]) {
 	t.Helper()
 	page := ui.NewSignal(0)
 	exit := &ui.Transition{Animation: ui.Animation{Duration: 250 * time.Millisecond}, Opacity: true}
@@ -39,8 +39,8 @@ func TestReaderReturnsDuringExit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var state markdown.State
 			src := []*ui.Signal[string]{ui.NewSignal("# First\n\nhit one"), ui.NewSignal("# Second\n\nhit two")}
-			opts := markdown.MarkdownReaderOptions{Find: true, TrackHeadings: true, FocusRail: true, Height: 180}
-			h, page := mountReaderPages(t, &state, src, []markdown.MarkdownReaderOptions{opts, opts})
+			opts := markdown.ReaderOptions{Find: true, TrackHeadings: true, FocusRail: true, Height: 180}
+			h, page := mountReaderPages(t, &state, src, []markdown.ReaderOptions{opts, opts})
 			h.MustClick("Find in document")
 			h.Type("hit")
 			first := state.View()
@@ -95,10 +95,10 @@ func TestReaderHandoffDropsOldMarkers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var state markdown.State
 			sources := []*ui.Signal[string]{ui.NewSignal("# Old\n\n" + strings.Repeat("old data ", 150)), ui.NewSignal(tc.source)}
-			opts := markdown.MarkdownReaderOptions{TrackHeadings: true, FocusRail: true, Height: 180}
+			opts := markdown.ReaderOptions{TrackHeadings: true, FocusRail: true, Height: 180}
 			next := opts
 			next.TrackHeadings = tc.track
-			h, page := mountReaderPages(t, &state, sources, []markdown.MarkdownReaderOptions{opts, next})
+			h, page := mountReaderPages(t, &state, sources, []markdown.ReaderOptions{opts, next})
 			old := state.Headings()
 			if len(old) != 1 || old[0].Label != "Old" {
 				t.Fatalf("initial headings: %+v", old)
@@ -127,8 +127,8 @@ func TestReaderHandoffDropsOldMarkers(t *testing.T) {
 func TestReaderReturnHonorsExplicitClose(t *testing.T) {
 	var state markdown.State
 	src := []*ui.Signal[string]{ui.NewSignal("hit"), ui.NewSignal("other hit")}
-	opts := markdown.MarkdownReaderOptions{Find: true, Height: 180}
-	h, page := mountReaderPages(t, &state, src, []markdown.MarkdownReaderOptions{opts, opts})
+	opts := markdown.ReaderOptions{Find: true, Height: 180}
+	h, page := mountReaderPages(t, &state, src, []markdown.ReaderOptions{opts, opts})
 	h.MustClick("Find in document")
 	h.Type("hit")
 	page.Set(1)
@@ -154,11 +154,11 @@ func TestReaderHandoffIgnoresPendingFindRefresh(t *testing.T) {
 	check := func(pending bool) int {
 		var state markdown.State
 		reads := 0
-		opts := markdown.MarkdownReaderOptions{Find: true, Height: 180}
+		opts := markdown.ReaderOptions{Find: true, Height: 180}
 		next := opts
 		next.Paused = func() bool { reads++; return false }
 		src := []*ui.Signal[string]{ui.NewSignal("hit one"), ui.NewSignal("")}
-		h, page := mountReaderPages(t, &state, src, []markdown.MarkdownReaderOptions{opts, next})
+		h, page := mountReaderPages(t, &state, src, []markdown.ReaderOptions{opts, next})
 		h.MustClick("Find in document")
 		h.Type("hit")
 		if pending {
@@ -185,8 +185,8 @@ func TestReaderHandoffReleasesHeadingNavigation(t *testing.T) {
 		var state markdown.State
 		body := strings.Repeat("Paragraph.\n\n", 40)
 		src := []*ui.Signal[string]{ui.NewSignal("# First\n\n" + body + "## Last\n\n" + body), ui.NewSignal("# Second\n\n" + body)}
-		opts := markdown.MarkdownReaderOptions{TrackHeadings: true, Height: 180}
-		h, page := mountReaderPages(t, &state, src, []markdown.MarkdownReaderOptions{opts, opts}, testkit.WithReduceMotion(settled))
+		opts := markdown.ReaderOptions{TrackHeadings: true, Height: 180}
+		h, page := mountReaderPages(t, &state, src, []markdown.ReaderOptions{opts, opts}, testkit.WithReduceMotion(settled))
 		heads := state.Headings()
 		if len(heads) != 2 || !state.ScrollToHeading(heads[1].ID, 0) {
 			t.Fatal("could not start heading jump")
@@ -216,7 +216,7 @@ func TestReaderResetThenUnmountAndRemount(t *testing.T) {
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
 		ui.Show(mounted.Get, func() {
-			markdown.Reader(&state, src, markdown.MarkdownReaderOptions{
+			markdown.Reader(&state, src, markdown.ReaderOptions{
 				Height:        220,
 				CopySource:    true,
 				CopyCode:      true,

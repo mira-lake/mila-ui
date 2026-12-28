@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -100,8 +101,7 @@ func applyNamedSyntaxFace(face *ui.Theme, style CodeStyle, dark bool) bool {
 	face.AccentText = fromCoreRGBA(coreFace.AccentText)
 	face.InactiveAccent = fromCoreRGBA(coreFace.InactiveAccent)
 	face.Focus = fromCoreRGBA(coreFace.Focus)
-	face.Selection = theme.WithAlpha8(face.Accent, codeblockcore.SelectionAlpha)
-	face.Scrollbar = theme.WithAlpha8(face.Text, codeblockcore.ScrollbarAlpha)
+	face.Selection, face.Scrollbar = themerecipe.CodeSyntaxChromeAlpha(face.Accent, face.Text)
 	face.Inverse, face.InverseText = s.Color{}, s.Color{}
 	return true
 }
@@ -121,10 +121,10 @@ func applyCodeChromeInk(face *ui.Theme) {
 	}
 	// Pressed surfaces are closest to the foreground luminance in each preset.
 	background := face.SurfacePressed
-	face.Text = codeReadable(face.Text, background, theme.ContrastPole(background))
-	face.TextMuted = codeReadable(face.TextMuted, background, face.Text)
-	face.Accent = codeReadable(face.Accent, background, face.Text)
-	face.AccentHover, face.AccentPressed = face.Accent.Mix(face.Text, .1), face.Accent.Mix(face.Text, .2)
+	face.Text = themerecipe.CodeReadableInk(face.Text, background, theme.ContrastPole(background))
+	face.TextMuted = themerecipe.CodeReadableInk(face.TextMuted, background, face.Text)
+	face.Accent = themerecipe.CodeReadableInk(face.Accent, background, face.Text)
+	face.AccentHover, face.AccentPressed = themerecipe.CodeChromeAccentStates(face.Accent, face.Text)
 	face.AccentText = theme.ContrastPole(face.Accent)
 	face.InactiveAccent = face.Accent
 }
@@ -144,10 +144,10 @@ func applyHighContrastFace(face *ui.Theme) {
 		return
 	}
 	background := face.SurfacePressed
-	face.Danger = codeReadable(face.Danger, background, face.Text)
-	face.Warning = codeReadable(face.Warning, background, face.Text)
-	face.Success = codeReadable(face.Success, background, face.Text)
-	face.Focus = codeReadable(face.Focus, background, face.Text)
+	face.Danger = themerecipe.CodeReadableInk(face.Danger, background, face.Text)
+	face.Warning = themerecipe.CodeReadableInk(face.Warning, background, face.Text)
+	face.Success = themerecipe.CodeReadableInk(face.Success, background, face.Text)
+	face.Focus = themerecipe.CodeReadableInk(face.Focus, background, face.Text)
 	if theme.ContrastRatio(face.Border, background) < theme.ContrastNonText {
 		face.Border = face.TextMuted
 	}
@@ -226,7 +226,7 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 		return fitCodeInkDual(ink, code.Background, activeBg, syntaxContrast, face.Text)
 	}
 	code.Cursor = paintutil.FitInk(code.Cursor, activeBg, theme.ContrastNormalText, face.Text)
-	code.LineNumber = fit(codeReadable(face.TextMuted, code.Background, face.Text))
+	code.LineNumber = fit(themerecipe.CodeReadableInk(face.TextMuted, code.Background, face.Text))
 	code.Text = fit(code.Text)
 	for kind, token := range code.Tokens {
 		if token.Color.A != 0 {
@@ -355,17 +355,4 @@ func fitCodeInkDual(preferred, bg1, bg2 s.Color, minContrast float64, fallback s
 		}
 	}
 	return best
-}
-
-func codeReadable(c, background, ink s.Color) s.Color {
-	for range 25 {
-		if theme.ContrastRatio(c, background) >= theme.ContrastNormalText {
-			return c
-		}
-		c = c.Mix(ink, .08)
-	}
-	if theme.ContrastRatio(ink, background) >= theme.ContrastNormalText {
-		return ink
-	}
-	return theme.ContrastPole(background)
 }

@@ -20,7 +20,7 @@ func TestCollapsibleActionUnmount(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Show(mounted, func() {
 					theme.WithReducedMotion(local, func() {
-						notification.Viewport(&state, notification.NotificationViewportOptions{Stack: notification.StackCollapsible})
+						notification.Viewport(&state, notification.ViewportOptions{Stack: notification.StackCollapsible})
 					})
 				})
 			}, testkit.WithReduceMotion(false))
@@ -98,7 +98,7 @@ func TestCollapsibleActionExit(t *testing.T) {
 		var frames [][]byte
 		var state notification.State
 		h := testkit.New(t, func() {
-			notification.Viewport(&state, notification.NotificationViewportOptions{Stack: notification.StackCollapsible})
+			notification.Viewport(&state, notification.ViewportOptions{Stack: notification.StackCollapsible})
 		}, testkit.WithSize(500, 280))
 		actions, closes := 0, 0
 		job := notification.Notice{ID: "job", Title: "Archive", Action: "Inspect", Duration: -1, OnAction: func() { actions++ }, OnClose: func() { closes++ }}
@@ -151,7 +151,7 @@ func TestCollapsibleActionScopedMotion(t *testing.T) {
 			local := ui.NewSignal(mode == "initial")
 			h := testkit.New(t, func() {
 				theme.WithReducedMotion(local, func() {
-					notification.Viewport(&state, notification.NotificationViewportOptions{Stack: notification.StackCollapsible, Placement: notification.BottomEnd})
+					notification.Viewport(&state, notification.ViewportOptions{Stack: notification.StackCollapsible, Placement: notification.BottomEnd})
 				})
 			}, testkit.WithSize(520, 340), testkit.WithReduceMotion(false))
 			job := notification.Notice{ID: "job", Title: "Archive", Duration: -1}

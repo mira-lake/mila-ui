@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -137,10 +138,7 @@ func badgeTone(tok *theme.Tokens, accent s.Color, v indicatorVisual) theme.Tone 
 		return tok.Accent.Brand
 	case Accent:
 		accent = paintutil.TokenColor(tok, accent)
-		if accent.A != 0 && (tok.Mode == theme.AppearanceLight || accent != theme.DefaultAccent(tok.Mode, tok.Preset, tok.HighContrast)) {
-			return tok.ToneFromSeed(accent)
-		}
-		return tok.Status.Info
+		return themerecipe.BadgeAccent(tok, accent)
 	case Success:
 		return tok.Status.Success
 	case Warning:

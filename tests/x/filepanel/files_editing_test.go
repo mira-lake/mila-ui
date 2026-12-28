@@ -130,7 +130,7 @@ func TestFilesPanelTopBarOpenInTabCompactSaveAndNarrowNoClip(t *testing.T) {
 	opts := filepanel.Options{
 		Width:       760,
 		OnOpenInTab: func(p string) { opened = append(opened, p) },
-		OnSave:      func(string, string) {},
+		OnSave:      func(req filepanel.SaveRequest, complete func(string, error)) {},
 	}
 	tt := newFilesTester(t, state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
 
@@ -204,7 +204,7 @@ func TestFilesPanelTopBarOpenInTabCompactSaveAndNarrowNoClip(t *testing.T) {
 	mdData := filepanel.Data{Tree: sampleFilesTree(), Document: mdDoc}
 	mdState := &filepanel.State{}
 	defer mdState.Reset()
-	mdOpts := filepanel.Options{Width: 340, OnOpenInTab: func(string) {}, OnSave: func(string, string) {}}
+	mdOpts := filepanel.Options{Width: 340, OnOpenInTab: func(string) {}, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {}}
 	mdTT := newFilesTester(t, mdState, &mdData, &mdOpts, theme.AppearanceLight, 340, 520, "zh-Hans")
 	mdOpen, ok := mdTT.AccessByRole(ui.RoleButton, "标签页打开")
 	if !ok || mdOpen.Bounds.W > 30 {
@@ -394,7 +394,7 @@ func TestFilesPanelFullHeightSplitResizeAndPosition(t *testing.T) {
 		Prefs:       prefs,
 		Width:       760,
 		OnOpenInTab: func(string) {},
-		OnSave:      func(string, string) {},
+		OnSave:      func(req filepanel.SaveRequest, complete func(string, error)) {},
 	}
 	tt := newFilesTester(t, state, &data, &opts, theme.AppearanceDark, 760, 520, "en")
 
@@ -507,7 +507,7 @@ func TestFilesPanelOptionsMenuCodeUndoRedoAndSearchShortcut(t *testing.T) {
 	opts := filepanel.Options{
 		Prefs:  prefs,
 		Width:  760,
-		OnSave: func(string, string) {},
+		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {},
 	}
 	tt := newFilesTester(t, state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
 
@@ -629,8 +629,10 @@ func TestFilesPanelDebouncedAutoSaveFlushAndCancel(t *testing.T) {
 	opts := filepanel.Options{
 		Prefs: prefs,
 		Width: 760,
-		OnSave: func(p, content string) {
+		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+			p, content := req.Path, req.Content
 			saves = append(saves, saveEvent{p, content})
+			complete("", nil)
 		},
 	}
 	tt := newFilesTester(t, state, &data, &opts, theme.AppearanceDark, 760, 520, "en")
@@ -646,7 +648,6 @@ func TestFilesPanelDebouncedAutoSaveFlushAndCancel(t *testing.T) {
 	if len(saves) != 1 || saves[0].path != "src/a.go" || !strings.Contains(saves[0].content, "// v1") {
 		t.Fatalf("unexpected debounced auto-save events: %+v", saves)
 	}
-	state.Code.Buffer.MarkSaved()
 	tt.Frame()
 
 	// Edit a.go again and switch to b.go before debounce deadline -> flushes a.go first.

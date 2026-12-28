@@ -77,7 +77,7 @@ func TestHoverCardReactiveHandoffsSettle(t *testing.T) {
 
 	h.MoveTo(ui.Point{X: 620, Y: 300})
 	h.Advance(time.Second)
-	if scope.IsOpen() || first.Peek() != (ui.Element{}) || second.Peek() != (ui.Element{}) || h.Animating() || h.FrameRequested() || h.Timers() != idleTimers || builds != cleanups {
+	if scope.Open() || first.Peek() != (ui.Element{}) || second.Peek() != (ui.Element{}) || h.Animating() || h.FrameRequested() || h.Timers() != idleTimers || builds != cleanups {
 		t.Fatalf("unsettled previews: active=%q builds=%d cleanups=%d timers=%d", scope.ActiveID(), builds, cleanups, h.Timers())
 	}
 }

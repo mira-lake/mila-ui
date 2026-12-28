@@ -73,10 +73,12 @@ def validate_goflags(env):
             )
 
 
-def wasm_build_env(base_env=None, *, go_binary=None):
+def wasm_build_env(base_env=None, *, go_binary=None, cwd=None):
     """Construct the clean js/wasm build environment."""
     env = dict(os.environ if base_env is None else base_env)
     env.update(GOOS="js", GOARCH="wasm", CGO_ENABLED="0", GOWORK="off")
+    if cwd is not None and (Path(cwd) / "go.work").is_file():
+        env["GOWORK"] = str(Path(cwd).resolve() / "go.work")
     if go_binary:
         env["PATH"] = str(Path(go_binary).parent) + os.pathsep + env.get("PATH", "")
     return env
@@ -201,7 +203,7 @@ def build_wasm(
 ):
     """Compile a Go js/wasm binary with shared flags and verify module paths."""
     output_path = Path(output)
-    build_env = wasm_build_env(env)
+    build_env = wasm_build_env(env, cwd=cwd if mod_mode != "mod" else None)
     validate_goflags(build_env)
     args = wasm_build_args(
         target,
@@ -221,7 +223,7 @@ def build_wasm(
 
 def test_wasm(target, *, cwd=ROOT, env=None, runner=subprocess.run):
     """Run js/wasm Go tests under Node reusing canonical build flags and env."""
-    test_env = wasm_build_env(env)
+    test_env = wasm_build_env(env, cwd=cwd)
     test_env["GOMAXPROCS"] = "1"
     validate_goflags(test_env)
     goroot = runner(

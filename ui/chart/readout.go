@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -32,11 +33,7 @@ func renderReadoutRow(row chartcore.ReadoutRowMetrics, color style.Color, t *the
 		container.Style(style.Padding(st.EmphPadY, st.EmphPadX), style.Radius(t.Radius.Small))
 	}
 	if row.Emphasized {
-		bg := t.Surface.Hover
-		if t.Traits.FlatRestingSurfaces {
-			bg = t.Selection.Surface
-		}
-		container.Style(style.Background(bg))
+		container.Style(style.Background(themerecipe.ChartEmphasisSurface(t)))
 	}
 	container.Children(func() {
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.Gap(st.RowGap), style.Align(style.Center)).Children(func() {

@@ -715,13 +715,12 @@ if !model.Initialized {
 }
 
 // View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 chart.LineChart(&model.Chart, chart.LineChartOptions{
 	Label:       prop.Str("Generation speed · Sample data"),
 	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 	Unit:        prop.Str("Token/s"),
 	Height:      250,
-	Curve:       mygochart.CurveLinear,
+	Curve:       chart.CurveLinear,
 	ShowPoints:  true,
 	Loading:     prop.False,
 	Error:       prop.Str(""),
@@ -756,13 +755,12 @@ if !model.Initialized {
 }
 
 // View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 chart.LineChart(&model.Chart, chart.LineChartOptions{
 	Label:       prop.Str("Generation speed · Sample data"),
 	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 	Unit:        prop.Str("Token/s"),
 	Height:      250,
-	Curve:       mygochart.CurveMonotone,
+	Curve:       chart.CurveMonotone,
 	ShowPoints:  false,
 	Loading:     prop.False,
 	Error:       prop.Str(""),
@@ -799,13 +797,12 @@ if !model.Initialized {
 }
 
 // View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 chart.LineChart(&model.Chart, chart.LineChartOptions{
 	Label:       prop.Str("Generation speed · Sample data"),
 	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 	Unit:        prop.Str("Token/s"),
 	Height:      250,
-	Curve:       mygochart.CurveMonotone,
+	Curve:       chart.CurveMonotone,
 	ShowPoints:  false,
 	Loading:     prop.False,
 	Error:       prop.Str(""),
@@ -840,17 +837,59 @@ if !model.Initialized {
 }
 
 // View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
 chart.LineChart(&model.Chart, chart.LineChartOptions{
 	Label:       prop.Str("Generation speed · Sample data"),
 	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 	Unit:        prop.Str("Token/s"),
 	Height:      250,
-	Curve:       mygochart.CurveStepAfter,
+	Curve:       chart.CurveStepAfter,
 	ShowPoints:  false,
 	Loading:     prop.False,
 	Error:       prop.Str(""),
 	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/line.go", true
+	case "LineChart-05":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{42, 46, 51, 61, 64, 52, 47, 44, 38, 34, 36, 41}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       chart.CurveLinear,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+	Thresholds: func() []chart.LineChartThreshold {
+		return []chart.LineChartThreshold{{Label: "Target speed", Value: 55}}
+	},
 })`, "examples/chart/line.go", true
 	}
 	return "", "", false

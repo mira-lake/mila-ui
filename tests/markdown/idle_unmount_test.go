@@ -27,7 +27,7 @@ func TestMarkdownReaderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 			ui.Show(mounted, func() {
-				markdownui.Reader(&st, source, markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&st, source, markdownui.ReaderOptions{
 					Title:         prop.Str("RELEASE.md"),
 					Height:        360,
 					Controls:      true,

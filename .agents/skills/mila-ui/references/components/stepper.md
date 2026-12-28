@@ -9,7 +9,7 @@ Process and task-plan stepper (`stepper.Stepper`) displaying a finite sequence o
 ## Use / Do Not Use
 
 - Use `stepper.Stepper` for multi-step workflows, onboarding, or live task plans where each step carries a discrete `status.State` (`status.Pending`, `status.Running`, `status.Done`, `status.Failed`, `status.Unknown`).
-- Use `checklist.TaskChecklist` (as shown in `TaskChecklist-02` via `ui/checklist`) when you want a vertical task list with struck-through completed titles and per-row trailing action buttons.
+- Use `checklist.Checklist` (as shown in `TaskChecklist-02` via `ui/checklist`) when you want a vertical task list with struck-through completed titles and per-row trailing action buttons.
 - Do not confuse `stepper.Stepper` with MyGo's numeric `ui.Stepper`, which increments/decrements numbers.
 - Do not expect `stepper.Stepper` to execute steps, advance `Options.Current`, or auto-mark prior steps as done; all step states are explicit host facts.
 
@@ -20,7 +20,7 @@ Process and task-plan stepper (`stepper.Stepper`) displaying a finite sequence o
 - State helper methods: `State.StepItems()`, `State.Current()`, `State.Replace(items, currentID)`, `State.Update(id, state, detail)`, `State.SetCurrent(id)`.
 - Options channels: `Options.Label` and `Options.Current` are `prop.Text` (`prop.Str` or `func() string` getter, such as `State.Current`); `Style`, `Vertical`, `LabelsBelow`, and `OnSelect` are mount-time static options (wrap in `ui.DynamicOn` to switch layout or style dynamically).
 - Marker styles (`stepper.Style`): `stepper.Numbers` (default), `stepper.Icons`, `stepper.Dots`; layout flags `Options.Vertical` and `Options.LabelsBelow`.
-- Forms: `Stepper-01..07` (horizontal numbers, icons and connectors, `LabelsBelow`, `Vertical` details, failure state, selectable viewing with `OnSelect`, `Dots` with text states) and `TaskChecklist-02` (Live Task Plan projecting `stepper.State` into `checklist.TaskChecklist`).
+- Forms: `Stepper-01..07` (horizontal numbers, icons and connectors, `LabelsBelow`, `Vertical` details, failure state, selectable viewing with `OnSelect`, `Dots` with text states) and `TaskChecklist-02` (Live Task Plan projecting `stepper.State` into `checklist.Checklist`).
 
 ## State, Identity & Host Ownership
 

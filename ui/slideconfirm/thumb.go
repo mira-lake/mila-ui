@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -71,21 +72,12 @@ func (ctrl *slideController) drawThumb(p *ui.Painter, r ui.Rect) {
 }
 
 func (f slideFace) gripColors() (top, bottom, ink s.Color) {
+	plan := themerecipe.SlideConfirmGrip(f.tok, f.Tone, f.disabled, f.position, f.heat)
 	if f.disabled {
-		return f.Fill, f.Fill, f.Mark
+		return plan.Top, plan.Bottom, plan.OffInk
 	}
-	// Invert the grip against the fill as it starts moving. Fit the glyph
-	// against the intermediate face as well as the two endpoints.
-	lift := min(1, f.position*6)
-	top = f.FillHover.Mix(f.OnFill, .14+.09*f.heat).Mix(f.OnFill, lift)
-	bottom = f.FillPressed.Mix(f.OnFill, lift*.87)
-	floor := theme.ContrastNonText
-	if f.tok.HighContrast {
-		floor = theme.ContrastNormalText
-		top = f.Fill.Mix(f.OnFill, lift)
-	}
-	ink = paintutil.FitAnimatedInk(bottom, f.OnFill.Mix(f.Fill, .12), f.FillPressed, floor)
-	return top, bottom, ink
+	ink = paintutil.FitAnimatedInk(plan.Bottom, plan.OffInk, f.FillPressed, plan.ContrastFloor)
+	return plan.Top, plan.Bottom, ink
 }
 
 func (ctrl *slideController) icon() *ui.SVG {

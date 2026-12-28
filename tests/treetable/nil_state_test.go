@@ -21,7 +21,7 @@ func TestTreeTableNilStateSafeNoOp(t *testing.T) {
 	st.SetChecked("a", true)
 	st.SetAllChecked(true)
 	if st.IsExpanded("a") || st.Label("a") != "" || st.HasChildren("a") ||
-		st.LoadState("a") != treetable.TreeTableReady || st.LoadError("a") != "" ||
+		st.LoadState("a") != treetable.LoadReady || st.LoadError("a") != "" ||
 		st.CurrentID() != "" || st.Sort() != (ui.SortOrder{}) || st.SortSignal() != nil || st.LayoutSignal() != nil {
 		t.Fatal("nil tree queries should return zero values")
 	}
@@ -30,11 +30,11 @@ func TestTreeTableNilStateSafeNoOp(t *testing.T) {
 	if _, ok := st.RequestChildren("a"); ok {
 		t.Fatal("nil RequestChildren should return false")
 	}
-	if err := st.ReplaceRows(nil); err != treetable.ErrTreeTableClosed {
-		t.Fatalf("nil ReplaceRows = %v, want ErrTreeTableClosed", err)
+	if err := st.ReplaceRows(nil); err != treetable.ErrClosed {
+		t.Fatalf("nil ReplaceRows = %v, want ErrClosed", err)
 	}
-	if err := st.ReceiveChildren(treetable.TreeTableRequest{}, nil, nil); err != treetable.ErrTreeTableStaleRequest {
-		t.Fatalf("nil ReceiveChildren = %v, want ErrTreeTableStaleRequest", err)
+	if err := st.ReceiveChildren(treetable.Request{}, nil, nil); err != treetable.ErrStaleRequest {
+		t.Fatalf("nil ReceiveChildren = %v, want ErrStaleRequest", err)
 	}
 	st.SetExpanded("a", true)
 	st.ExpandLoaded()

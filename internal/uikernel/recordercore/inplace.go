@@ -199,9 +199,9 @@ type InPlacePulseFrame struct {
 }
 
 // SampleInPlacePulse evaluates the inner breathing ring geometry and opacity
-// at time now. Nonfinite bounds, degenerate rings, or nonpositive periods are
-// handled without NaN or infinite loops.
-func SampleInPlacePulse(bounds Rect, now, started time.Time, period time.Duration, signal InPlaceSignal, animPaused, strokeElevation bool) InPlacePulseFrame {
+// within [minAlpha, maxAlpha] at time now. Nonfinite bounds, degenerate rings,
+// or nonpositive periods are handled without NaN or infinite loops.
+func SampleInPlacePulse(bounds Rect, now, started time.Time, period time.Duration, signal InPlaceSignal, animPaused bool, minAlpha, maxAlpha float32) InPlacePulseFrame {
 	if !kernelbase.IsFiniteRect(bounds) {
 		return InPlacePulseFrame{}
 	}
@@ -226,13 +226,9 @@ func SampleInPlacePulse(bounds Rect, now, started time.Time, period time.Duratio
 		energy := kernelbase.Clamp01(signal.Energy)
 		pulse = kernelbase.Clamp01(0.55*pulse + 0.45*energy)
 	}
-	minA, maxA := float32(0.04), float32(0.22)
-	if strokeElevation {
-		minA, maxA = 0.08, 0.32
-	}
 	return InPlacePulseFrame{
 		Ring:       ring,
-		Alpha:      minA + (maxA-minA)*pulse,
+		Alpha:      minAlpha + (maxAlpha-minAlpha)*pulse,
 		Visible:    true,
 		NeedsFrame: needsFrame,
 	}

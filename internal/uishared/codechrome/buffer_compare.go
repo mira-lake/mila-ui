@@ -41,15 +41,18 @@ func SnapshotTextEquals(snap editor.Snapshot, want string) bool {
 // the original bytes under a new version and different chunk boundaries.
 func (m *editorComposition) edited() bool {
 	current := m.buffer.Snapshot()
-	if current.Version() == m.before.Version() {
+	return current.Version() != m.before.Version() && !SnapshotsEqual(current, m.before)
+}
+
+// SnapshotsEqual compares normalized LF text across different chunk boundaries
+// without joining either snapshot into a string.
+func SnapshotsEqual(current, before editor.Snapshot) bool {
+	if current.Len() != before.Len() {
 		return false
-	}
-	if current.Len() != m.before.Len() {
-		return true
 	}
 	offset := 0
 	current.Chunks(0, current.Len(), func(chunk string) bool {
-		m.before.Chunks(offset, offset+len(chunk), func(part string) bool {
+		before.Chunks(offset, offset+len(chunk), func(part string) bool {
 			if !strings.HasPrefix(chunk, part) {
 				return false
 			}
@@ -59,5 +62,5 @@ func (m *editorComposition) edited() bool {
 		})
 		return len(chunk) == 0
 	})
-	return offset != current.Len()
+	return offset == current.Len()
 }

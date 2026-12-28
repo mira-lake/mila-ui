@@ -21,7 +21,7 @@ func TestReaderFlowFitsTablesAfterPaneResize(t *testing.T) {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.ScrollView().Style(s.Width(width), s.Height(s.Fill)).Children(func() {
 				ui.Show(visible, func() {
-					markdown.Reader(nil, src, markdown.MarkdownReaderOptions{
+					markdown.Reader(nil, src, markdown.ReaderOptions{
 						HideHeader: true, Flow: &layout, BodySize: 16,
 					})
 				})

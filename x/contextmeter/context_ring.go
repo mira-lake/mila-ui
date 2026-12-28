@@ -211,7 +211,7 @@ func buildContextRing(
 		// appearance, while the ring itself dims underneath.
 		sweepColor := paintutil.PainterColor(p, tok, tok.Accent.Blue.Text)
 		displayRatio := ratioAnim.Peek()
-		still := avail.Instant.Peek() || p.Disabled() || avail.DisabledNow() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible())
+		still := avail.Instant.Peek() || p.Disabled() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible())
 
 		const k float32 = .55228475
 		x, y, rad := metercore.RingGeometry(metertrack.ToCoreRect(r))

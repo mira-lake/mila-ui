@@ -19,7 +19,7 @@ type PlanModel struct {
 //mila:example TaskChecklist-01
 func TaskChecklist01(taskGroupWindowKey string, inspectOriginalTask func(string)) {
 	// Standard checklist
-	checklist.TaskChecklist([]checklist.TaskChecklistItem{
+	checklist.Checklist([]checklist.Item{
 		{
 			ID:          "copy",
 			Title:       "Check labels and icons",
@@ -48,7 +48,7 @@ func TaskChecklist01(taskGroupWindowKey string, inspectOriginalTask func(string)
 			State:       status.Pending,
 			ActionLabel: "View",
 		},
-	}, checklist.TaskChecklistOptions{
+	}, checklist.Options{
 		Title:       prop.Str("Interface checklist"),
 		Description: prop.Str("Each row separates status, description, and actions."),
 		ShowSummary: true,
@@ -56,12 +56,12 @@ func TaskChecklist01(taskGroupWindowKey string, inspectOriginalTask func(string)
 	}).Key(taskGroupWindowKey)
 
 	// Narrow checklist
-	checklist.TaskChecklist([]checklist.TaskChecklistItem{
+	checklist.Checklist([]checklist.Item{
 		{ID: "copy", Title: "Check labels and icons", State: status.Done},
 		{ID: "layout", Title: "Check the alignment when task titles and descriptions wrap in a narrow list", State: status.Running},
 		{ID: "feedback", Title: "Check save feedback", State: status.Failed},
 		{ID: "spacing", Title: "Review overall spacing", State: status.Pending},
-	}, checklist.TaskChecklistOptions{
+	}, checklist.Options{
 		Title:       prop.Str("Current to-dos"),
 		ShowSummary: true,
 	}).Key(taskGroupWindowKey + "-narrow")
@@ -83,11 +83,11 @@ func TaskChecklist02(model *PlanModel, taskGroupWindowKey string, inspectOrigina
 	}
 
 	// Bind to subsequent updates of the same plan state.
-	items := func() []checklist.TaskChecklistItem {
+	items := func() []checklist.Item {
 		steps := model.Plan.StepItems()
-		out := make([]checklist.TaskChecklistItem, len(steps))
+		out := make([]checklist.Item, len(steps))
 		for i, step := range steps {
-			out[i] = checklist.TaskChecklistItem{
+			out[i] = checklist.Item{
 				ID:          step.ID,
 				Title:       step.Title,
 				Detail:      step.Detail,
@@ -97,7 +97,7 @@ func TaskChecklist02(model *PlanModel, taskGroupWindowKey string, inspectOrigina
 		}
 		return out
 	}
-	checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
+	checklist.Checklist(items, checklist.Options{
 		Title:       prop.Str("Implementation plan"),
 		Description: prop.Str("Live step updates for a task list."),
 		ShowSummary: true,

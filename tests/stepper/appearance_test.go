@@ -90,7 +90,7 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 							s.Position(s.Absolute), s.Left(300), s.Top(func() float32 { return refY.Get()[i] }))
 					}
 					stepper.Stepper([]stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.Options{Style: stepper.Icons})
-					checklist.TaskChecklist([]checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: phase.state}}, checklist.TaskChecklistOptions{Title: prop.Str("Checklist")})
+					checklist.Checklist([]checklist.Item{{ID: "task", Title: "Task", State: phase.state}}, checklist.Options{Title: prop.Str("Checklist")})
 					todo.List([]todo.Item{{ID: "task", Title: "Todo", Status: phase.todo}}, todo.Options{})
 				})
 			}, testkit.WithSize(320, 400), testkit.WithMode(mode))

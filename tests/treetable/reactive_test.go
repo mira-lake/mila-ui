@@ -125,11 +125,11 @@ func TestTreeTableReduceMotionAndZeroIdleFrames(t *testing.T) {
 }
 
 func TestTreeTableDynamicStateSwapViaDynamicOn(t *testing.T) {
-	stA, err := treetable.NewTreeTableState([]treetable.TreeTableRow{{ID: "a", Label: "Alpha"}})
+	stA, err := treetable.NewState([]treetable.Row{{ID: "a", Label: "Alpha"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	stB, err := treetable.NewTreeTableState([]treetable.TreeTableRow{{ID: "b", Label: "Bravo"}})
+	stB, err := treetable.NewState([]treetable.Row{{ID: "b", Label: "Bravo"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestTreeTableDynamicStateSwapViaDynamicOn(t *testing.T) {
 
 func TestTreeTableSecondaryButtonHijackBlocksCheckboxAndRetry(t *testing.T) {
 	t.Run("checkbox", func(t *testing.T) {
-		st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		st, err := treetable.NewState([]treetable.Row{
 			{ID: "a", Label: "Alpha"},
 			{ID: "b", Label: "Bravo"},
 		})
@@ -196,11 +196,11 @@ func TestTreeTableSecondaryButtonHijackBlocksCheckboxAndRetry(t *testing.T) {
 	t.Run("retry_button", func(t *testing.T) {
 		st := treeState(t)
 		loads := 0
-		var lastReq treetable.TreeTableRequest
+		var lastReq treetable.Request
 		h := testkit.New(t, func() {
 			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
 				Label: prop.Str("Tree"),
-				OnLoad: func(req treetable.TreeTableRequest) {
+				OnLoad: func(req treetable.Request) {
 					loads++
 					lastReq = req
 				},
@@ -306,8 +306,8 @@ func TestTreeTableAndCollectionDisabledContract(t *testing.T) {
 
 func TestTreeTableCompareReentrancyFlushesIndependentSubscribers(t *testing.T) {
 	t.Run("replace_rows_inside_compare", func(t *testing.T) {
-		st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-			{ID: "a", Label: "Alpha", Children: []treetable.TreeTableRow{{ID: "a1", Label: "A1"}}},
+		st, err := treetable.NewState([]treetable.Row{
+			{ID: "a", Label: "Alpha", Children: []treetable.Row{{ID: "a1", Label: "A1"}}},
 			{ID: "b", Label: "Bravo"},
 		})
 		if err != nil {
@@ -330,7 +330,7 @@ func TestTreeTableCompareReentrancyFlushesIndependentSubscribers(t *testing.T) {
 						compareCalls++
 						if !mutated {
 							mutated = true
-							_ = st.ReplaceRows([]treetable.TreeTableRow{
+							_ = st.ReplaceRows([]treetable.Row{
 								{ID: "b", Label: "Bravo"},
 								{ID: "c", Label: "Charlie"},
 							})
@@ -357,7 +357,7 @@ func TestTreeTableCompareReentrancyFlushesIndependentSubscribers(t *testing.T) {
 	})
 
 	t.Run("close_inside_compare", func(t *testing.T) {
-		st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		st, err := treetable.NewState([]treetable.Row{
 			{ID: "z", Label: "Zulu"},
 			{ID: "a", Label: "Alpha"},
 		})
@@ -403,11 +403,11 @@ func TestTreeTableCompareReentrancyFlushesIndependentSubscribers(t *testing.T) {
 func TestTreeTableAccessHierarchyAndDisclosureLoad(t *testing.T) {
 	st := treeState(t)
 	loads := 0
-	var gotReq treetable.TreeTableRequest
+	var gotReq treetable.Request
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
 			Label: prop.Str("Services"),
-			OnLoad: func(r treetable.TreeTableRequest) {
+			OnLoad: func(r treetable.Request) {
 				loads++
 				gotReq = r
 			},
@@ -499,7 +499,7 @@ func mustRowAccessPlace(t *testing.T, h *testkit.Harness, rowLabel string, wantL
 
 func TestTreeTableAccessWideBranchHeadTail(t *testing.T) {
 	const n = 200
-	st, err := treetable.NewTreeTableState(benchmarkTreeRows(n))
+	st, err := treetable.NewState(benchmarkTreeRows(n))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -520,15 +520,15 @@ func TestTreeTableAccessWideBranchHeadTail(t *testing.T) {
 func TestTreeTableExpandOnRowClickCoversIndentPaddingAndWhitespace(t *testing.T) {
 	makeNested := func(t *testing.T) *treetable.State {
 		t.Helper()
-		st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		st, err := treetable.NewState([]treetable.Row{
 			{
 				ID:    "root",
 				Label: "Root",
-				Children: []treetable.TreeTableRow{
+				Children: []treetable.Row{
 					{
 						ID:    "nested",
 						Label: "Nested",
-						Children: []treetable.TreeTableRow{
+						Children: []treetable.Row{
 							{ID: "leaf", Label: "Leaf"},
 						},
 					},
@@ -656,7 +656,7 @@ func TestTreeTableQueryMethodsSubscribeReactively(t *testing.T) {
 	if !h.HasText(`label="" branch=false state=0 err=""`) {
 		t.Fatalf("initial empty query binding wrong: %v", h.Texts())
 	}
-	if err := st.ReplaceRows([]treetable.TreeTableRow{{ID: "b", Label: "Branch B", HasChildren: true}}); err != nil {
+	if err := st.ReplaceRows([]treetable.Row{{ID: "b", Label: "Branch B", HasChildren: true}}); err != nil {
 		t.Fatal(err)
 	}
 	h.Frame()
@@ -686,7 +686,7 @@ func TestTreeTableQueryMethodsSubscribeReactively(t *testing.T) {
 	if !h.HasText(`label="Branch B" branch=true state=2 err=""`) {
 		t.Fatalf("after retry RequestChildren query binding stale: %v", h.Texts())
 	}
-	if err := st.ReceiveChildren(req2, []treetable.TreeTableRow{{ID: "c", Label: "Child"}}, nil); err != nil {
+	if err := st.ReceiveChildren(req2, []treetable.Row{{ID: "c", Label: "Child"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.Frame()
@@ -700,8 +700,8 @@ func TestTreeTableChevronStopsWhenDisabledOrOutOfView(t *testing.T) {
 		t.Run(cause, func(t *testing.T) {
 			// Single-branch tree isolates chevron rotation from lower-row slide
 			// animations so we observe chevron frames directly on Frame 1.
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-				{ID: "branch", Label: "Branch", Children: []treetable.TreeTableRow{
+			st, err := treetable.NewState([]treetable.Row{
+				{ID: "branch", Label: "Branch", Children: []treetable.Row{
 					{ID: "child", Label: "Child"},
 				}},
 			})

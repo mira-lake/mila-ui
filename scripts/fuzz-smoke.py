@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD_JOB = ROOT / "scripts" / "build_job.py"
 
 DEFAULT_FUZZTIME = "2s"
-DEFAULT_PACKAGES = ("./...",)
+DEFAULT_PACKAGES = ("./...", "./cmd/gallery/...", "./internal/gallery/...", "./internal/galleryfont/...", "./tests/...")
 MAX_INT64 = (1 << 63) - 1
 
 # Go time.ParseDuration unit multipliers in nanoseconds.
@@ -447,7 +447,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--packages",
         action="append",
         default=None,
-        help="Go package pattern(s) to scan (repeatable or comma-separated; defaults to ./...).",
+        help="Go package pattern(s) to scan (repeatable or comma-separated; defaults to all workspace modules).",
     )
     parser.add_argument(
         "--dry-run",

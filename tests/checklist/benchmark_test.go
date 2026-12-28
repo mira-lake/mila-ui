@@ -17,16 +17,16 @@ func BenchmarkTaskChecklistFrame(b *testing.B) {
 	for _, count := range []int{4, 32} {
 		for _, actions := range []bool{false, true} {
 			b.Run(fmt.Sprintf("items=%d/details-actions=%t", count, actions), func(b *testing.B) {
-				items := make([]checklist.TaskChecklistItem, count)
+				items := make([]checklist.Item, count)
 				for i := range items {
-					items[i] = checklist.TaskChecklistItem{ID: fmt.Sprint(i), Title: "Review task", State: status.Pending}
+					items[i] = checklist.Item{ID: fmt.Sprint(i), Title: "Review task", State: status.Pending}
 					if actions {
 						items[i].Detail, items[i].ActionLabel = "Check the supplied task facts.", "View"
 					}
 				}
 				h := testkit.New(b, func() {
 					ui.Column().Style(s.Width(640)).Children(func() {
-						checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
+						checklist.Checklist(items, checklist.Options{
 							ShowSummary: true,
 							OnAction:    func(string) {},
 						})

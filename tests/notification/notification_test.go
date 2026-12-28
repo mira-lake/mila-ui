@@ -43,7 +43,7 @@ func TestNotificationCountdownHoverFocusAndIdle(t *testing.T) {
 						})
 					})
 				})
-				notification.Viewport(&state, notification.NotificationViewportOptions{})
+				notification.Viewport(&state, notification.ViewportOptions{})
 			}, testkit.WithSize(640, 400))
 
 			if err := h.Click("Show"); err != nil {
@@ -98,7 +98,7 @@ func TestNotificationPauseOnWindowHidden(t *testing.T) {
 	var state notification.State
 	closed := 0
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 	state.Show(notification.Notice{
 		Title:        "Hidden pause",
@@ -152,7 +152,7 @@ func TestNotificationKeyboardActionAndEscape(t *testing.T) {
 					})
 				})
 			})
-			notification.Viewport(&state, notification.NotificationViewportOptions{})
+			notification.Viewport(&state, notification.ViewportOptions{})
 		}, testkit.WithSize(640, 400))
 
 		if err := h.Click("Show"); err != nil {
@@ -182,7 +182,7 @@ func TestNotificationUpdateCapacityAndPersistent(t *testing.T) {
 	closes := 0
 	sequence := 0
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 400))
 
 	for i := 0; i < 4; i++ {
@@ -224,7 +224,7 @@ func TestNotificationNarrowThemesAndRendering(t *testing.T) {
 		for _, width := range []float32{320, 1280} {
 			var state notification.State
 			h := testkit.New(t, func() {
-				notification.Viewport(&state, notification.NotificationViewportOptions{})
+				notification.Viewport(&state, notification.ViewportOptions{})
 			}, testkit.WithSize(width, 500), testkit.WithMode(mode))
 			state.Show(notification.Notice{
 				Title:        "导出已完成",
@@ -279,7 +279,7 @@ func TestNotificationSemanticColors(t *testing.T) {
 				h := testkit.New(t, func() {
 					theme.AdoptAppearance(app)
 					ui.Box().Style(s.Size(s.Fill), s.Background(backdrop))
-					notification.Viewport(&state, notification.NotificationViewportOptions{})
+					notification.Viewport(&state, notification.ViewportOptions{})
 				}, testkit.WithSize(600, 400), testkit.WithoutTheme(), testkit.WithPreferences(ui.Preferences{
 					ReduceMotion:       true,
 					ReduceTransparency: reduceTransparency,
@@ -361,7 +361,7 @@ func TestNotificationDescriptionUsesSpaceBelowClose(t *testing.T) {
 					Action:      "View details",
 				})
 			})
-			notification.Viewport(&state, notification.NotificationViewportOptions{})
+			notification.Viewport(&state, notification.ViewportOptions{})
 		}, testkit.WithSize(640, 400), testkit.WithMode(theme.AppearanceDark))
 		h.SetLocale("en")
 		h.SetDirection(direction)
@@ -405,7 +405,7 @@ func TestNotificationCompactCardRetainsTextAndControls(t *testing.T) {
 		var state notification.State
 		actions, closes := 0, 0
 		h := testkit.New(t, func() {
-			notification.Viewport(&state, notification.NotificationViewportOptions{})
+			notification.Viewport(&state, notification.ViewportOptions{})
 		}, testkit.WithSize(132, 360), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.SetDirection(direction)
@@ -438,7 +438,7 @@ func TestNotificationCompactCardRetainsTextAndControls(t *testing.T) {
 func TestNotificationIndependentHoverPoliciesAndReset(t *testing.T) {
 	var state notification.State
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 400))
 	state.Show(notification.Notice{ID: "paused", Title: "Paused", Duration: time.Second, ShowProgress: true})
 	state.Show(notification.Notice{ID: "running", Title: "Running", Duration: time.Second, ShowProgress: true, NoPauseOnHover: true})
@@ -467,7 +467,7 @@ func TestNotificationIndependentHoverPoliciesAndReset(t *testing.T) {
 func TestNotificationCloseCallbackReplacementSurvivesOldExpiry(t *testing.T) {
 	var state notification.State
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 400))
 	state.Show(notification.Notice{
 		ID:       "first",
@@ -492,7 +492,7 @@ func TestNotificationClosePreservesNativeToastFocus(t *testing.T) {
 	var ctx *ui.Context
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 400))
 	state.Show(notification.Notice{ID: "first", Title: "First", Action: "First action", Duration: -1})
 	state.Show(notification.Notice{ID: "second", Title: "Second", Action: "Second action", Duration: -1})
@@ -518,7 +518,7 @@ func TestNotificationHiddenHandoffDoesNotPauseCountdown(t *testing.T) {
 	closed := 0
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
-		notification.Viewport(&state, notification.NotificationViewportOptions{
+		notification.Viewport(&state, notification.ViewportOptions{
 			Stack: notification.StackCollapsible,
 		})
 	}, testkit.WithSize(640, 400))
@@ -558,7 +558,7 @@ func TestNotificationSameIDRemovedActionHandsOffToClose(t *testing.T) {
 	var state notification.State
 	closed := 0
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{
+		notification.Viewport(&state, notification.ViewportOptions{
 			Stack: notification.StackCollapsible,
 		})
 	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
@@ -608,7 +608,7 @@ func TestNotificationSameIDToneChangeKeepsActionFocus(t *testing.T) {
 		})
 	}
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 400))
 	showTone(notification.Plain)
 	h.Frame()
@@ -639,7 +639,7 @@ func TestDismissPreservesUnknownIDsAndReentrantNotices(t *testing.T) {
 	var state notification.State
 	var firstClosed, secondClosed, newClosed int
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 400))
 
 	state.Show(notification.Notice{
@@ -692,7 +692,7 @@ func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 			var closed int
 			h := testkit.New(t, func() {
 				motion.Adopt(motion.Policy{MaxFPS: fps})
-				notification.Viewport(&state, notification.NotificationViewportOptions{})
+				notification.Viewport(&state, notification.ViewportOptions{})
 			}, testkit.WithSize(400, 250))
 			state.Show(notification.Notice{
 				Title:          "Count",
@@ -734,7 +734,7 @@ func TestSameIDCountdownTracksDurationChanges(t *testing.T) {
 			var state notification.State
 			closed := 0
 			h := testkit.New(t, func() {
-				notification.Viewport(&state, notification.NotificationViewportOptions{Stack: stack})
+				notification.Viewport(&state, notification.ViewportOptions{Stack: stack})
 			}, testkit.WithSize(640, 440))
 			show := func(duration time.Duration) {
 				state.Show(notification.Notice{

@@ -15,7 +15,7 @@ import (
 )
 
 func TestTaskChecklistKeepsOriginalActionsAndExplicitCounts(t *testing.T) {
-	items := []checklist.TaskChecklistItem{
+	items := []checklist.Item{
 		{ID: "first", Title: "First", State: statusui.Done, ActionLabel: "View"},
 		{ID: "second", Title: "Second", Detail: "Original detail", State: statusui.Running, ActionLabel: "View"},
 		{ID: "unknown", Title: "Unknown", State: 255},
@@ -26,7 +26,7 @@ func TestTaskChecklistKeepsOriginalActionsAndExplicitCounts(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			checklist.TaskChecklist(func() []checklist.TaskChecklistItem { rev.Get(); return items }, checklist.TaskChecklistOptions{
+			checklist.Checklist(func() []checklist.Item { rev.Get(); return items }, checklist.Options{
 				Title:       prop.Str("Review"),
 				ShowSummary: true,
 				OnAction:    func(id string) { opened = append(opened, id) },
@@ -72,9 +72,9 @@ func TestTaskChecklistLongTextAndActionsFitTheirContainer(t *testing.T) {
 			title := strings.Repeat("任务标题需要自然换行", 6)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(width)).Children(func() {
-					checklist.TaskChecklist(
-						[]checklist.TaskChecklistItem{{ID: "long", Title: title, Detail: strings.Repeat("说明跟随任务正文换行。", 4), ActionLabel: "查看", State: statusui.Failed}},
-						checklist.TaskChecklistOptions{
+					checklist.Checklist(
+						[]checklist.Item{{ID: "long", Title: title, Detail: strings.Repeat("说明跟随任务正文换行。", 4), ActionLabel: "查看", State: statusui.Failed}},
+						checklist.Options{
 							Title:       prop.Str("窄容器内的任务清单"),
 							Description: prop.Str("说明不会覆盖任务或操作。"),
 							ShowSummary: true,
@@ -97,12 +97,12 @@ func TestTaskChecklistLongTextAndActionsFitTheirContainer(t *testing.T) {
 }
 
 func TestTaskChecklistMissingCapabilityAndEmptyData(t *testing.T) {
-	items := ui.NewSignalFunc([]checklist.TaskChecklistItem{
+	items := ui.NewSignalFunc([]checklist.Item{
 		{ID: "first", Title: "First", ActionLabel: "View", State: statusui.Pending},
 	}, nil)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
-			checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
+			checklist.Checklist(items, checklist.Options{
 				ShowSummary: true,
 			})
 			ui.Button("After")
@@ -125,7 +125,7 @@ func TestTaskChecklistMissingCapabilityAndEmptyData(t *testing.T) {
 }
 
 func TestChecklistKeysSeparateEmptyDuplicateAndEmbeddedNUL(t *testing.T) {
-	items := ui.NewSignalFunc([]checklist.TaskChecklistItem{
+	items := ui.NewSignalFunc([]checklist.Item{
 		{ID: "x", Title: "First X", State: statusui.Pending, ActionLabel: "Run"},
 		{ID: "x", Title: "Second X", State: statusui.Done, ActionLabel: "Run"},
 		{ID: "x\x001", Title: "Literal NUL", State: statusui.Failed, ActionLabel: "Run"},
@@ -135,7 +135,7 @@ func TestChecklistKeysSeparateEmptyDuplicateAndEmbeddedNUL(t *testing.T) {
 	var calls []string
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
+			checklist.Checklist(items, checklist.Options{
 				ShowSummary: true,
 				OnAction:    func(id string) { calls = append(calls, id) },
 			})
@@ -172,24 +172,24 @@ func TestChecklistKeysSeparateEmptyDuplicateAndEmbeddedNUL(t *testing.T) {
 
 func TestChecklistDisabledContract(t *testing.T) {
 	t.Run("TaskChecklist", func(t *testing.T) {
-		items := ui.NewSignalFunc([]checklist.TaskChecklistItem{
+		items := ui.NewSignalFunc([]checklist.Item{
 			{ID: "a", Title: "Alpha", Detail: "Initial", ActionLabel: "Open", State: statusui.Pending},
 		}, nil)
 		fires := 0
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
-				return checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
+				return checklist.Checklist(items, checklist.Options{
 					Title:       prop.Str("Steps"),
 					ShowSummary: true,
 					OnAction:    func(string) { fires++ },
 				})
 			},
 			ChurnInternal: func(h *testkit.Harness) {
-				items.Set([]checklist.TaskChecklistItem{
+				items.Set([]checklist.Item{
 					{ID: "a", Title: "Alpha", Detail: "Updated", ActionLabel: "Open", State: statusui.Done},
 				})
 				h.Frame()
-				items.Set([]checklist.TaskChecklistItem{
+				items.Set([]checklist.Item{
 					{ID: "a", Title: "Alpha", Detail: "Initial", ActionLabel: "Open", State: statusui.Pending},
 				})
 			},

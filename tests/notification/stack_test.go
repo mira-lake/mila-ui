@@ -26,7 +26,7 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 			var state notification.State
 			closes := 0
 			h := testkit.New(t, func() {
-				notification.Viewport(&state, notification.NotificationViewportOptions{
+				notification.Viewport(&state, notification.ViewportOptions{
 					Stack:     notification.StackCollapsible,
 					Placement: placement,
 				})
@@ -139,7 +139,7 @@ func TestExpandedStackLastCardExitsAndReopens(t *testing.T) {
 	var state notification.State
 	closes := 0
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceDark))
 
 	px, py := 600, 42
@@ -200,7 +200,7 @@ func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 				})
 			})
 		})
-		notification.Viewport(&state, notification.NotificationViewportOptions{
+		notification.Viewport(&state, notification.ViewportOptions{
 			Stack:     notification.StackCollapsible,
 			Placement: notification.BottomEnd,
 		})
@@ -250,7 +250,7 @@ func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
 	var state notification.State
 	closes := 0
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{
+		notification.Viewport(&state, notification.ViewportOptions{
 			Stack:     notification.StackCollapsible,
 			Placement: notification.TopEnd,
 		})
@@ -323,7 +323,7 @@ func TestCollapsibleStackSmallViewportAndNativeToastCoexistence(t *testing.T) {
 	var ctx *ui.Context
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
-		notification.Viewport(&state, notification.NotificationViewportOptions{
+		notification.Viewport(&state, notification.ViewportOptions{
 			Stack:     notification.StackCollapsible,
 			Placement: notification.TopEnd,
 		})
@@ -351,16 +351,16 @@ func TestCollapsibleStackSmallViewportAndNativeToastCoexistence(t *testing.T) {
 }
 
 func TestViewportMarginOffsetsAndFits(t *testing.T) {
-	for _, mode := range []notification.NotificationStackMode{
+	for _, mode := range []notification.StackMode{
 		notification.StackExpanded,
 		notification.StackCollapsible,
 	} {
 		var state notification.State
-		marginSig := ui.NewSignal(notification.NotificationInsets{})
+		marginSig := ui.NewSignal(notification.Insets{})
 		var viewport ui.Element
 		h := testkit.New(t, func() {
-			ui.DynamicOn(marginSig.Get, func(m notification.NotificationInsets) {
-				viewport = notification.Viewport(&state, notification.NotificationViewportOptions{
+			ui.DynamicOn(marginSig.Get, func(m notification.Insets) {
+				viewport = notification.Viewport(&state, notification.ViewportOptions{
 					Stack:  mode,
 					Margin: m,
 				})
@@ -373,7 +373,7 @@ func TestViewportMarginOffsetsAndFits(t *testing.T) {
 		}
 		h.Advance(600 * time.Millisecond)
 		before, _ := h.Find("Review")
-		marginSig.Set(notification.NotificationInsets{Top: 52, Right: 20, Bottom: 10, Left: 8})
+		marginSig.Set(notification.Insets{Top: 52, Right: 20, Bottom: 10, Left: 8})
 		h.Frame()
 		h.Advance(600 * time.Millisecond)
 		after, ok := h.Find("Review")
@@ -389,7 +389,7 @@ func TestCollapsibleStackRemountAndIdle(t *testing.T) {
 	closes := 0
 	h := testkit.New(t, func() {
 		ui.Show(mounted, func() {
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+			notification.Viewport(&state, notification.ViewportOptions{
 				Stack: notification.StackCollapsible,
 			})
 		})
@@ -444,7 +444,7 @@ func TestCollapsibleStackRemountDoesNotRestoreDismissedFocus(t *testing.T) {
 		ui.Button("Mount").OnClick(func() { mounted.Set(true) })
 		ui.Shortcut(0, ui.KeyF8, func() { state.Dismiss("newer") })
 		ui.Show(mounted, func() {
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+			notification.Viewport(&state, notification.ViewportOptions{
 				Stack: notification.StackCollapsible,
 			})
 		})
@@ -485,8 +485,8 @@ func BenchmarkNotificationStackAfterChurn(b *testing.B) {
 			var state notification.State
 			modeSig := ui.NewSignal(notification.StackExpanded)
 			tt := ui.NewTesterWith(func() {
-				ui.DynamicOn(modeSig.Get, func(mode notification.NotificationStackMode) {
-					notification.Viewport(&state, notification.NotificationViewportOptions{
+				ui.DynamicOn(modeSig.Get, func(mode notification.StackMode) {
+					notification.Viewport(&state, notification.ViewportOptions{
 						Stack: mode,
 					})
 				})
@@ -509,7 +509,7 @@ func BenchmarkNotificationStackAfterChurn(b *testing.B) {
 }
 
 func TestViewportStateReplacementRetiresOldCountdown(t *testing.T) {
-	for _, mode := range []notification.NotificationStackMode{
+	for _, mode := range []notification.StackMode{
 		notification.StackExpanded,
 		notification.StackCollapsible,
 	} {
@@ -526,7 +526,7 @@ func TestViewportStateReplacementRetiresOldCountdown(t *testing.T) {
 				})
 			})
 			ui.DynamicOn(stateSig.Get, func(st *notification.State) {
-				notification.Viewport(st, notification.NotificationViewportOptions{
+				notification.Viewport(st, notification.ViewportOptions{
 					Stack: mode,
 				})
 			})
@@ -561,10 +561,10 @@ func TestViewportStateReplacementRetiresOldCountdown(t *testing.T) {
 
 func TestNotificationNonFiniteMarginsUseDefault(t *testing.T) {
 	var state notification.State
-	marginSig := ui.NewSignal(notification.NotificationInsets{})
+	marginSig := ui.NewSignal(notification.Insets{})
 	h := testkit.New(t, func() {
-		ui.DynamicOn(marginSig.Get, func(m notification.NotificationInsets) {
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+		ui.DynamicOn(marginSig.Get, func(m notification.Insets) {
+			notification.Viewport(&state, notification.ViewportOptions{
 				Margin: m,
 			})
 		})
@@ -578,7 +578,7 @@ func TestNotificationNonFiniteMarginsUseDefault(t *testing.T) {
 	}
 	for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
 		f := float32(v)
-		marginSig.Set(notification.NotificationInsets{Top: f, Right: f, Bottom: f, Left: f})
+		marginSig.Set(notification.Insets{Top: f, Right: f, Bottom: f, Left: f})
 		h.Frame()
 		got, ok := h.Find("Notice")
 		if !ok || got != want {
@@ -592,8 +592,8 @@ func TestCountdownDoesNotRepaintOutsideScrollClip(t *testing.T) {
 	bottomSig := ui.NewSignal(float32(0))
 	h := testkit.New(t, func() {
 		ui.DynamicOn(bottomSig.Get, func(bottom float32) {
-			notification.Viewport(&state, notification.NotificationViewportOptions{
-				Margin: notification.NotificationInsets{Bottom: bottom},
+			notification.Viewport(&state, notification.ViewportOptions{
+				Margin: notification.Insets{Bottom: bottom},
 			})
 		})
 	}, testkit.WithSize(640, 400))
@@ -643,7 +643,7 @@ func TestNotificationViewportToggleReduceMotionMidRunAndButtons(t *testing.T) {
 		motion.Adopt(func() motion.Policy {
 			return motion.Policy{ReduceMotion: reduceMotion.Get()}
 		})
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 400))
 	h.SetLocale("en")
 	state.Show(notification.Notice{
@@ -678,7 +678,7 @@ func TestNotificationViewportToggleReduceMotionMidRunAndButtons(t *testing.T) {
 	h.Press(ui.Point{X: actBtn.Bounds.X + actBtn.Bounds.W/2, Y: actBtn.Bounds.Y + actBtn.Bounds.H/2}, 0)
 	h.Frame()
 	if h.FrameRequested() || h.Animating() {
-		t.Fatal("toast Action button press animated despite NotificationViewportOptions.ReduceMotion=true")
+		t.Fatal("toast Action button press animated despite ViewportOptions.ReduceMotion=true")
 	}
 	// Release outside the Action button so the toast remains open for the Close check.
 	h.Release(ui.Point{X: 4, Y: 4})
@@ -692,7 +692,7 @@ func TestNotificationViewportToggleReduceMotionMidRunAndButtons(t *testing.T) {
 	h.Press(ui.Point{X: closeBtn.Bounds.X + closeBtn.Bounds.W/2, Y: closeBtn.Bounds.Y + closeBtn.Bounds.H/2}, 0)
 	h.Frame()
 	if h.FrameRequested() || h.Animating() {
-		t.Fatal("toast Close button press animated despite NotificationViewportOptions.ReduceMotion=true")
+		t.Fatal("toast Close button press animated despite ViewportOptions.ReduceMotion=true")
 	}
 	h.Release(ui.Point{X: closeBtn.Bounds.X + closeBtn.Bounds.W/2, Y: closeBtn.Bounds.Y + closeBtn.Bounds.H/2})
 	h.Frame()
@@ -708,10 +708,10 @@ func TestNotificationStaticOptionsZeroStaticEffects(t *testing.T) {
 	var state notification.State
 	h := testkit.New(t, func() {
 		theme.WithReducedMotion(ui.NewSignal(true), func() {
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+			notification.Viewport(&state, notification.ViewportOptions{
 				Stack:     notification.StackCollapsible,
 				Placement: notification.BottomEnd,
-				Margin:    notification.NotificationInsets{Top: 4},
+				Margin:    notification.Insets{Top: 4},
 			})
 		})
 	}, testkit.WithSize(400, 300))
@@ -736,7 +736,7 @@ func TestCollapsibleStackTuckedCardsStayWithinFrontBoundsAndKeepRetryStable(t *t
 			var state notification.State
 			const winW, winH = 720, 520
 			h := testkit.New(t, func() {
-				notification.Viewport(&state, notification.NotificationViewportOptions{
+				notification.Viewport(&state, notification.ViewportOptions{
 					Stack:     notification.StackCollapsible,
 					Placement: placement,
 				})
@@ -801,7 +801,7 @@ func TestCollapsibleStackTuckedCardsStayWithinFrontBoundsAndKeepRetryStable(t *t
 func TestExpandedStackDismissMiddleDoesNotClipReflowCard(t *testing.T) {
 	var state notification.State
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceDark))
 
 	state.Show(notification.Notice{ID: "n1", Title: "Notes exported", Description: "workspace-notes.pdf", Tone: notification.Info, Duration: -1})

@@ -45,8 +45,8 @@ func TestHoverCardZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	h.MoveTo(testkit.AccessCenter(info))
 	h.Advance(hovercard.DefaultOpenDelay + 40*time.Millisecond)
 	testkit.Settle(t, h, 120)
-	if !scope.IsOpen() || !h.HasText("internal/app/service.go") {
-		t.Fatalf("HoverCard did not open: open=%t texts=%v", scope.IsOpen(), h.Texts())
+	if !scope.Open() || !h.HasText("internal/app/service.go") {
+		t.Fatalf("HoverCard did not open: open=%t texts=%v", scope.Open(), h.Texts())
 	}
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 

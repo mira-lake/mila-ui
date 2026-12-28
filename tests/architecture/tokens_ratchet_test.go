@@ -46,10 +46,7 @@ type tokenDebt struct {
 // (got < limit or removed package) fail TestSemanticTokenRatchet so paid-down
 // debt can never be silently re-spent.
 // Narrow, verified static-opacity budgets that cannot be replaced by semantic tokens.
-var legacyTokenDebt = map[string]tokenDebt{
-	"codeblock":  {staticAlpha: 2}, // syntax_resolve.go: standalone IDE syntax-palette selection and scrollbar alpha constants
-	"diffviewer": {staticAlpha: 1}, // gutter.go: translucent DrawOver intraline word overlay on OLED where tone.SurfacePressed is opaque
-}
+var legacyTokenDebt = map[string]tokenDebt{}
 
 // exemptPaletteDataFiles lists the narrow file-scoped data exemptions outside
 // ui/theme and ui/icons/brands, keyed by slash-separated path relative to ui/.
@@ -389,12 +386,28 @@ func isExemptPaletteDataFile(relPkg, filename string) bool {
 }
 
 func sharedTokenProblems(files map[string]productionFile, allowed map[string]tokenDebt) []string {
+	return sharedTokenProblemsWith(files, allowed, recipeReads)
+}
+
+func sharedTokenProblemsWith(files map[string]productionFile, allowed map[string]tokenDebt, recipes []readKey) []string {
 	actual := map[string]tokenDebt{}
+	reg := readRegistry{recipe: readCounts(recipes)}
 	for filename, f := range files {
 		if !strings.HasPrefix(filename, "internal/uishared/") {
 			continue
 		}
-		count := tokenCounter(f)
+		var approvedAlpha map[ast.Node]bool
+		if path.Dir(filename) == recipePackage && f.info != nil {
+			for _, r := range scanStaticColorMixes(f, nil, filename) {
+				if r.key.kind == "WithAlpha8(static)" && reg.consume(f, r) {
+					if approvedAlpha == nil {
+						approvedAlpha = map[ast.Node]bool{}
+					}
+					approvedAlpha[r.node] = true
+				}
+			}
+		}
+		count := tokenCounterWith(f, approvedAlpha)
 		declarationNodes(f.file, func(name string, decl ast.Decl) {
 			key := filename + " " + name
 			sum := actual[key]
@@ -405,6 +418,97 @@ func sharedTokenProblems(files map[string]productionFile, allowed map[string]tok
 		})
 	}
 	return symbolDifferences(actual, allowed)
+}
+
+func TestRecipeStaticAlphaPermissions(t *testing.T) {
+	const file = recipePackage + "/alpha.go"
+	const src = `import (
+	s "github.com/egoist/mygo/style"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+func Overlay(tok *theme.Tokens) s.Color {
+	return theme.WithAlpha8(tok.Focus.Ring, 64)
+}`
+	f := appearanceFixture(t, src)
+	hits := scanStaticColorMixes(f, nil, file)
+	if len(hits) != 1 || hits[0].key.kind != "WithAlpha8(static)" {
+		t.Fatalf("unexpected static mix hits: %v", hits)
+	}
+	key := hits[0].key
+
+	// Registered WithAlpha8 inside themerecipe is permitted.
+	if problems := sharedTokenProblemsWith(map[string]productionFile{file: f}, nil, []readKey{key}); len(problems) != 0 {
+		t.Errorf("registered recipe WithAlpha8 rejected: %v", problems)
+	}
+
+	// Unregistered WithAlpha8 inside themerecipe is rejected.
+	if problems := sharedTokenProblemsWith(map[string]productionFile{file: f}, nil, nil); len(problems) == 0 {
+		t.Error("unregistered recipe WithAlpha8 was accepted")
+	}
+
+	// Changed constant or duplicate call cannot reuse a single registered key.
+	changed := appearanceFixture(t, strings.Replace(src, "64", "65", 1))
+	if problems := sharedTokenProblemsWith(map[string]productionFile{file: changed}, nil, []readKey{key}); len(problems) == 0 {
+		t.Error("modified recipe WithAlpha8 constant was accepted")
+	}
+	dupSrc := `import (
+	s "github.com/egoist/mygo/style"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+func Overlay(tok *theme.Tokens) (s.Color, s.Color) {
+	return theme.WithAlpha8(tok.Focus.Ring, 64), theme.WithAlpha8(tok.Focus.Ring, 64)
+}`
+	dupF := appearanceFixture(t, dupSrc)
+	dupHits := scanStaticColorMixes(dupF, nil, file)
+	if len(dupHits) != 2 {
+		t.Fatalf("unexpected duplicate hits: %v", dupHits)
+	}
+	if problems := sharedTokenProblemsWith(map[string]productionFile{file: dupF}, nil, []readKey{dupHits[0].key}); len(problems) == 0 {
+		t.Error("duplicate recipe WithAlpha8 reused one permission")
+	}
+
+	// Untyped/inactive recipe file and non-recipe shared packages are never exempted.
+	untyped := newProductionFile(f.file, nil)
+	if problems := sharedTokenProblemsWith(map[string]productionFile{file: untyped}, nil, []readKey{key}); len(problems) == 0 {
+		t.Error("untyped recipe file WithAlpha8 was accepted")
+	}
+	otherFile := "internal/uishared/other/alpha.go"
+	otherHits := scanStaticColorMixes(f, nil, otherFile)
+	if len(otherHits) != 1 {
+		t.Fatalf("unexpected non-recipe hits: %v", otherHits)
+	}
+	if problems := sharedTokenProblemsWith(map[string]productionFile{otherFile: f}, nil, []readKey{otherHits[0].key}); len(problems) == 0 {
+		t.Error("non-recipe shared package WithAlpha8 was accepted")
+	}
+
+	// Any color literal inside themerecipe remains strictly forbidden even when
+	// WithAlpha8 is registered in the same function or wraps the literal.
+	for _, tc := range []struct {
+		name, body string
+	}{
+		{"rgb", `return theme.WithAlpha8(tok.Focus.Ring, 64), s.RGB(1, 2, 3)`},
+		{"hex", `return theme.WithAlpha8(tok.Focus.Ring, 64), s.Hex("#112233")`},
+		{"rgba", `return theme.WithAlpha8(tok.Focus.Ring, 64), s.RGBA(1, 2, 3, .5)`},
+		{"p3", `return theme.WithAlpha8(tok.Focus.Ring, 64), s.P3(1, 0, 0)`},
+		{"struct", `return theme.WithAlpha8(tok.Focus.Ring, 64), s.Color{R: 1, G: 2, B: 3, A: 255}`},
+		{"wrapped", `return theme.WithAlpha8(s.RGB(1, 2, 3), 64), tok.Text.Primary`},
+	} {
+		litSrc := `import (
+	s "github.com/egoist/mygo/style"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+func Overlay(tok *theme.Tokens) (s.Color, s.Color) {
+	` + tc.body + `
+}`
+		litF := appearanceFixture(t, litSrc)
+		litHits := scanStaticColorMixes(litF, nil, file)
+		if len(litHits) != 1 {
+			t.Fatalf("unexpected literal fixture hits for %s: %v", tc.name, litHits)
+		}
+		if problems := sharedTokenProblemsWith(map[string]productionFile{file: litF}, nil, []readKey{litHits[0].key}); len(problems) == 0 {
+			t.Errorf("recipe color literal %s was accepted", tc.name)
+		}
+	}
 }
 
 // propagateAppearanceAliases follows references in either declaration order,
@@ -472,6 +576,10 @@ func colorOperand(f productionFile, e ast.Expr) bool {
 
 // tokenCounter resolves file-wide bindings once, including assignments outside the declaration being counted.
 func tokenCounter(f productionFile) func(ast.Node) tokenDebt {
+	return tokenCounterWith(f, nil)
+}
+
+func tokenCounterWith(f productionFile, approvedAlpha map[ast.Node]bool) func(ast.Node) tokenDebt {
 	byteVars := collectConstOnlyVars(f, alphaByteConstant, false)
 	constVars := collectConstOnlyVars(f, func(v constant.Value) bool { return v != nil }, true)
 	byteRefs := alphaByteReferences(f)
@@ -510,6 +618,9 @@ func tokenCounter(f productionFile) func(ast.Node) tokenDebt {
 					total.colorLit++
 				}
 			case *ast.CallExpr:
+				if approvedAlpha[node] {
+					continue
+				}
 				if withStaticAlphaByte(f, node, byteRefs, byteVars) {
 					total.staticAlpha++
 				} else if (len(node.Args) == 1 || len(node.Args) == 2) && opacity(node.Fun) &&

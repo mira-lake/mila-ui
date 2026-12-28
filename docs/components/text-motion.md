@@ -141,7 +141,7 @@ func renderOwnerScopedSwap(label *ui.Signal[string], show, suppress *ui.Signal[b
 	ctrl.WatchDisabled(owner)
 	owner.Children(func() {
 		ui.Show(show, func() {
-			motion.RenderTextSwap(ctrl, motion.TextSwapOptions{}).Style(s.FontSize(13), s.FontWeight(s.Medium))
+			ctrl.Render(motion.TextSwapOptions{}).Style(s.FontSize(13), s.FontWeight(s.Medium))
 		})
 	})
 }

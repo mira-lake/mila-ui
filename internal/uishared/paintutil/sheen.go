@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,12 +24,7 @@ const (
 // IconSheenColors resolves resting and specular highlight stroke inks for
 // PaintIconSheen from tok without capturing theme.Tokens inside Draw callbacks.
 func IconSheenColors(tok theme.Tokens) (baseInk, highlightInk s.Color) {
-	switch tok.Mode {
-	case theme.AppearanceLight:
-		return tok.Text.Secondary, tok.Surface.Raised
-	default:
-		return tok.Text.Muted, tok.Text.Primary
-	}
+	return themerecipe.IconSheen(&tok)
 }
 
 // PaintIconSheen paints an SVG icon whose strokes periodically catch a narrow

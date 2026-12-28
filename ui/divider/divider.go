@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -83,16 +84,6 @@ func normalizeAlign(a Alignment) Alignment {
 	return a
 }
 
-func dividerEdgeColor(t *theme.Tokens, hairline bool) s.Color {
-	if t.HighContrast {
-		return t.Border.Base
-	}
-	if hairline {
-		return t.Border.Hairline
-	}
-	return t.Border.Subtle
-}
-
 func dividerRowAttr(variant Variant, t *theme.Tokens, hairline, populated bool) s.Attr {
 	var size s.Attr
 	var pad, radius, vertical, horizontal float32
@@ -110,14 +101,13 @@ func dividerRowAttr(variant Variant, t *theme.Tokens, hairline, populated bool) 
 		size = s.Height(height)
 	}
 
-	edge := dividerEdgeColor(t, hairline)
+	edge := themerecipe.DividerEdge(t, hairline)
 	bg, border := s.Transparent, s.Transparent
 	switch variant {
 	case Filled:
 		bg, radius = t.Surface.Base, t.Radius.Small
-		if t.Traits.StrokeElevation {
-			vertical, horizontal, border = theme.BorderWidthBase, theme.BorderWidthBase, edge
-		}
+		frame := themerecipe.DividerFrame(t, edge)
+		vertical, horizontal, border = frame.Width, frame.Width, frame.Color
 	case Double:
 		vertical, border = theme.BorderWidthBase, edge
 	default:
@@ -152,7 +142,7 @@ func Divider(o Options) ui.Element {
 		rule := ui.Box()
 		tokens := paintutil.ObserveTheme(rule)
 		edgeColor := func() s.Color {
-			return dividerEdgeColor(tokens.Get(), o.Hairline)
+			return themerecipe.DividerEdge(tokens.Get(), o.Hairline)
 		}
 		rule.Style(
 			s.Width(theme.BorderWidthBase),
@@ -179,7 +169,7 @@ func Divider(o Options) ui.Element {
 	row := ui.Row()
 	tokens := paintutil.ObserveTheme(row)
 	edgeColor := func() s.Color {
-		return dividerEdgeColor(tokens.Get(), o.Hairline)
+		return themerecipe.DividerEdge(tokens.Get(), o.Hairline)
 	}
 
 	if dynamicTextOnly && hasFixedLength {

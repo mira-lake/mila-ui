@@ -89,16 +89,6 @@ func fileTreeMatchStyle(tok *theme.Tokens, selected bool, fill, baseColor s.Colo
 	return searchmatch.HighlightDefault, matchBg, matchColor
 }
 
-func fileTreeSelectionFill(tok *theme.Tokens, active bool) s.Color {
-	if active {
-		return tok.Selection.Surface.Over(tok.Surface.Canvas)
-	}
-	if tok.Traits.FlatRestingSurfaces {
-		return tok.Recipes.SelectableRow(true, false, false, false, false).Fill
-	}
-	return tok.Surface.Hover
-}
-
 func fileTreeRevealPeakAlpha(_ *theme.Tokens) float32 {
 	return 0.18
 }

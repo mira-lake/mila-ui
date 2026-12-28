@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -167,29 +168,16 @@ func HelpTip(o Options) ui.Element {
 			btn.Expanded(false)
 		}
 
-		// The pill uses the native ring. The compact square relies on
-		// the row's focus border so its selection fills remain visible.
-		triggerShape := func(tok *theme.Tokens) (radius float32, nativeRing bool) {
-			if tok.Traits.StrokeElevation {
-				return tok.Radius.Small, false
-			}
-			return theme.RadiusPill, true
-		}
 		readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
-			_, nativeRing := triggerShape(tok)
-			btn.FocusRing(nativeRing)
+			btn.FocusRing(themerecipe.HintTrigger(tok).NativeRing)
 		})
 		var selectedRow paintutil.SelectedRow
 		btn.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			active := popOpen != nil && popOpen.Get()
 
-			btnRadius, _ := triggerShape(tok)
-
-			restInk := tok.Text.Muted
-			if tok.Traits.FlatRestingSurfaces {
-				restInk = tok.Text.Secondary
-			}
+			trigger := themerecipe.HintTrigger(tok)
+			restInk := trigger.Ink
 			hoverInk := tok.Text.Primary
 			recipe := tok.Recipes.QuietInteractive
 			if active {
@@ -202,7 +190,7 @@ func HelpTip(o Options) ui.Element {
 				s.Width(triggerSize),
 				s.Height(triggerSize),
 				s.Padding(0),
-				s.Radius(btnRadius),
+				s.Radius(trigger.Radius),
 				s.Cursor(s.CursorPointer),
 				s.TextColor(restInk),
 				s.Hover(s.TextColor(hoverInk)),

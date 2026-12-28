@@ -22,7 +22,7 @@ import (
 
 Create one `treetable.State` per original window/instance. Rows describe stable
 IDs, accessible labels and hierarchy; the host owns cell data and operations.
-IDs must be nonempty and unique across the whole tree. `NewTreeTableState` and
+IDs must be nonempty and unique across the whole tree. `NewState` and
 `ReplaceRows` validate and copy metadata atomically. Invalid input preserves the
 previous tree. `Children != nil` is a complete known child list (an empty list
 is a terminal row). `HasChildren` with nil `Children` means unknown children.
@@ -32,8 +32,8 @@ the records keyed by ID, the cell renderer, the comparison function and the
 load handler. Return `nil` after mounting the table on success.
 
 ```go
-model, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-	{ID: "platform", Label: "Platform", Children: []treetable.TreeTableRow{
+model, err := treetable.NewState([]treetable.Row{
+	{ID: "platform", Label: "Platform", Children: []treetable.Row{
 		{ID: "api", Label: "API gateway"},
 	}},
 	{ID: "legacy", Label: "Legacy services", HasChildren: true},
@@ -108,7 +108,7 @@ its monetary total is local resource-fixture data, not a billing receipt.
 
 ## Requests and replies
 
-`OnLoad` receives a `TreeTableRequest` from an actual input action. The library
+`OnLoad` receives a `Request` from an actual input action. The library
 never starts host I/O from rendering. The host runs its operation outside the UI
 thread and publishes on the original `Window.Update`:
 
@@ -123,11 +123,11 @@ if err := model.ReceiveChildren(request, childRows, loadError); err != nil {
 One branch has at most one in-flight request. `RequestChildren` can explicitly
 refresh a loaded branch; old rows remain visible while loading or after a
 failure. A retry gets a new token. Late, duplicate, source-replaced and
-post-`Close` replies return `ErrTreeTableStaleRequest`. Invalid child snapshots
+post-`Close` replies return `ErrStaleRequest`. Invalid child snapshots
 fail visibly and preserve the previous data. `ReplaceRows` is an authoritative
 full known snapshot. `Close()` permanently disables interaction and rejects new
 child requests. After closing,
-`ReplaceRows` returns `ErrTreeTableClosed`, while the last rows and checks remain
+`ReplaceRows` returns `ErrClosed`, while the last rows and checks remain
 readable. Use a new `State` to mount an interactive tree again. The host is
 responsible for cancelling its jobs and updating state on the original window
 thread.

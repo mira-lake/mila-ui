@@ -18,8 +18,8 @@ func TestTreeTableRetainedAction(t *testing.T) {
 	const delay = 300 * time.Millisecond
 	for _, change := range []string{"unrelated", "target", "source", "disabled", "row disabled", "removed", "unmounted"} {
 		t.Run(change, func(t *testing.T) {
-			group := treetable.TreeTableRow{ID: "group", Children: []treetable.TreeTableRow{{ID: "child"}}}
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{group})
+			group := treetable.Row{ID: "group", Children: []treetable.Row{{ID: "child"}}}
+			st, err := treetable.NewState([]treetable.Row{group})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -63,7 +63,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 				t.Fatal("restore did not enter the undo window")
 			}
 
-			rows := []treetable.TreeTableRow{{ID: "other", HasChildren: true}, group}
+			rows := []treetable.Row{{ID: "other", HasChildren: true}, group}
 			switch change {
 			case "unrelated":
 				if err := st.ReplaceRows(rows); err != nil {
@@ -74,7 +74,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 				if !ok {
 					t.Fatal("could not load the other branch")
 				}
-				if err := st.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "new"}}, nil); err != nil {
+				if err := st.ReceiveChildren(req, []treetable.Row{{ID: "new"}}, nil); err != nil {
 					t.Fatal(err)
 				}
 				h.Frame()
@@ -98,7 +98,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "source":
-				next, err := treetable.NewTreeTableState(rows)
+				next, err := treetable.NewState(rows)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -137,8 +137,8 @@ func TestTreeTableRetainedAction(t *testing.T) {
 }
 
 func TestTreeTableDefaultSnapshotRefreshesExternalCells(t *testing.T) {
-	rows := []treetable.TreeTableRow{{ID: "group", Children: []treetable.TreeTableRow{{ID: "child"}}}}
-	st, err := treetable.NewTreeTableState(rows)
+	rows := []treetable.Row{{ID: "group", Children: []treetable.Row{{ID: "child"}}}}
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,9 +174,9 @@ func TestTreeTableDefaultSnapshotRefreshesExternalCells(t *testing.T) {
 }
 
 func TestTreeTableRetainedHierarchy(t *testing.T) {
-	row := treetable.TreeTableRow{ID: "branch", Label: "Original"}
-	parent := treetable.TreeTableRow{ID: "parent", Children: []treetable.TreeTableRow{{ID: "other"}}}
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{row, parent})
+	row := treetable.Row{ID: "branch", Label: "Original"}
+	parent := treetable.Row{ID: "parent", Children: []treetable.Row{{ID: "other"}}}
+	st, err := treetable.NewState([]treetable.Row{row, parent})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,9 +191,9 @@ func TestTreeTableRetainedHierarchy(t *testing.T) {
 	clickTreeRow(t, h.Tester, "Original")
 	start := h.MustAccessByRole(ui.RoleText, "Original").Bounds
 	row.Label = "Renamed"
-	row.Children = []treetable.TreeTableRow{{ID: "leaf"}}
+	row.Children = []treetable.Row{{ID: "leaf"}}
 	parent.Children = append(parent.Children, row)
-	replace := func(rows ...treetable.TreeTableRow) {
+	replace := func(rows ...treetable.Row) {
 		t.Helper()
 		if err := st.ReplaceRows(rows); err != nil {
 			t.Fatal(err)
@@ -257,10 +257,10 @@ func TestTreeTableRetainedHierarchy(t *testing.T) {
 		t.Fatal("terminal row retained branch metadata")
 	}
 	// Same-batch delete+readd before Frame preserves disclosure place; pending snapshot stays readable after Close.
-	other := treetable.TreeTableRow{ID: "other"}
-	row.Children = []treetable.TreeTableRow{{ID: "leaf"}}
+	other := treetable.Row{ID: "other"}
+	row.Children = []treetable.Row{{ID: "leaf"}}
 	replace(row, other)
-	if err := st.ReplaceRows([]treetable.TreeTableRow{other}); err != nil {
+	if err := st.ReplaceRows([]treetable.Row{other}); err != nil {
 		t.Fatal(err)
 	}
 	row.Disabled = true
@@ -268,7 +268,7 @@ func TestTreeTableRetainedHierarchy(t *testing.T) {
 	if disc := h.MustAccessByRole(ui.RoleDisclosure, "Expand Renamed"); !disc.Disabled || disc.PosInSet != 1 || disc.SetSize != 2 {
 		t.Fatalf("same-batch remove+readd disclosure: %+v", disc)
 	}
-	if err := st.ReplaceRows([]treetable.TreeTableRow{{ID: "only", Label: "Only"}}); err != nil {
+	if err := st.ReplaceRows([]treetable.Row{{ID: "only", Label: "Only"}}); err != nil {
 		t.Fatal(err)
 	}
 	st.Close()
@@ -278,7 +278,7 @@ func TestTreeTableRetainedHierarchy(t *testing.T) {
 
 func TestTreeTableRetainedVirtualWindow(t *testing.T) {
 	rows := benchmarkTreeRows(10000)[0].Children
-	st, err := treetable.NewTreeTableState(rows[:100])
+	st, err := treetable.NewState(rows[:100])
 	if err != nil {
 		t.Fatal(err)
 	}

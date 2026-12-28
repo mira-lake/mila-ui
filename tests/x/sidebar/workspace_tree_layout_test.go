@@ -854,7 +854,7 @@ func TestWorkspaceTreeViewportWindowingLargeList(t *testing.T) {
 		}
 	}
 	wantLabel145 := "Session 145 · Running"
-	ws.Reveal("sess-145")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "sess-145"})
 	tt.Frame()
 	assertRowInViewport(t, tt, wantLabel145, "external-scroll reveal request frame")
 	tt.Frame()
@@ -884,7 +884,7 @@ func TestWorkspaceTreeViewportWindowingLargeList(t *testing.T) {
 	for _, viewH := range []float32{320, 1500} {
 		t.Run(fmt.Sprintf("internal-scroll-h%.0f", viewH), func(t *testing.T) {
 			var ws2 sidebar.WorkspaceState
-			ws2.Reveal("sess-150")
+			ws2.Reveal(sidebar.WorkspaceTarget{SessionID: "sess-150"})
 			tt2 := testkit.New(t, func() {
 				sidebar.WorkspaceTree(&ws2, projects, sidebar.WorkspaceTreeOptions{
 					Label:         prop.Str("LargeWorkspace"),

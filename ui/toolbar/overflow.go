@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -172,45 +173,34 @@ func renderMoreTrigger(
 		dis := readVisualDisabled()
 		open := moreOpenSig.Get()
 		hov := hoveredSig.Get()
-		attrs := []s.Attr{
+		return s.Of(
 			s.Width(w),
 			s.Height(opts.Size.Height()),
 			s.MinWidth(0),
 			s.NoShrink(true),
 			s.Padding(0),
 			s.Gap(0),
-		}
-		if tok.Traits.StrokeElevation {
-			attrs = append(attrs, blackToolbarActionAttr(tok, open, hov, false, dis))
-			return s.Of(attrs...)
-		}
-		if !dis && open {
-			ov := s.Background(tok.Surface.Pressed)
-			attrs = append(attrs, ov, s.Hover(ov), s.Pressed(ov))
-		}
-		return s.Of(attrs...)
+			themerecipe.ToolbarOverflowTriggerAttr(tok, open, hov, false, dis),
+		)
 	}))
 
-	var paintFocus bool
 	ui.Effect(func() {
 		if !trig.Valid() {
 			return
 		}
 		tok := tokens.Get()
-		if tok.Traits.StrokeElevation {
-			trig.FocusRing(false)
-			paintFocus = !readVisualDisabled() && trig.FocusVisible()
-			trig.Repaint()
-		} else {
-			paintFocus = false
-			tok.ConfigureFocusRing(trig, false).FocusRingOffset(1)
-		}
+		trig.FocusRingColor(tok.Focus.Ring).FocusRingOffset(1).FocusRing(themerecipe.ComposerFocus(tok).NativeRing)
 	})
 	trig.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if paintFocus && !p.Disabled() {
-			tok := tokens.Peek()
-			tok.PaintFocusRing(p, r, tok.Radius.Control, false)
+		tok := tokens.Peek()
+		ring := themerecipe.StrokeFocusRingOverlay(tok, r.X, r.Y, r.W, r.H, tok.Radius.Control)
+		if ring.Width <= 0 || p.Disabled() || !trig.Valid() || !ui.Untrack(trig.FocusVisible) || ui.Untrack(readVisualDisabled) {
+			return
 		}
+		if ring.Halo.A > 0 {
+			p.Border(ui.Rect{X: ring.X - 2, Y: ring.Y - 2, W: ring.W + 4, H: ring.H + 4}, ring.Halo, 2, ring.Radius+2)
+		}
+		p.Border(ui.Rect{X: ring.X, Y: ring.Y, W: ring.W, H: ring.H}, ring.Ring, ring.Width, ring.Radius)
 	})
 
 	iconSz := opts.Size.IconSize()

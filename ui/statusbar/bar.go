@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -727,9 +728,12 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 
 				dimBackdrop := tok.Surface.Subtle
 				dimMix := float32(.68)
-				disabledAnchor := paintutil.Color(p.Theme(), tok.Disabled.Text)
 				canvasBackdrop := paintutil.Color(p.Theme(), tok.Surface.Canvas)
 				baseBackdrop := paintutil.Color(p.Theme(), tok.Surface.Base)
+				var disabledAnchor s.Color
+				if dis {
+					disabledAnchor = paintutil.Color(p.Theme(), tok.Disabled.Text)
+				}
 				activeOutline := tok.Text.Primary
 				highContrast := tok.Selection.Outline.A != 0
 				curActiveIdx := activeIdxSig.Peek()
@@ -743,7 +747,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 					col := colors.colorAt(i, colorProg)
 					if dis {
 						baseCol := paintutil.Color(p.Theme(), col)
-						muted := baseCol.Mix(disabledAnchor, .48)
+						muted := themerecipe.StatusSegmentDisabledMix(baseCol, disabledAnchor)
 						muted = paintutil.FitInk(muted, canvasBackdrop, theme.ContrastNonText, baseCol)
 						col = paintutil.FitInk(muted, baseBackdrop, theme.ContrastNonText, baseCol)
 					} else if activeFilterID != "" && filterAmt > 0 && i < len(prep.statuses) && prep.statuses[i] != activeFilterID {

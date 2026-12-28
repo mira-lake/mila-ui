@@ -74,8 +74,8 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 					tt.Advance(400 * time.Millisecond)
 					d := &s.BarCharts.Forms[index]
 					id := fixture.Categories[selected].ID
-					if d.Chart.SelectedID() != id {
-						t.Fatalf("form %d keyboard selection=%q, want %q", index+1, d.Chart.SelectedID(), id)
+					if d.Chart.InspectedID() != id {
+						t.Fatalf("form %d keyboard selection=%q, want %q", index+1, d.Chart.InspectedID(), id)
 					}
 					if index == 2 || index == 3 {
 						for _, series := range fixture.Series {
@@ -93,7 +93,7 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 					d.Reversed.Set(true)
 					tt.Frame()
 					tt.Advance(400 * time.Millisecond)
-					if d.Chart.SelectedID() != id {
+					if d.Chart.InspectedID() != id {
 						t.Fatal("reordering changed original selection")
 					}
 				}

@@ -11,7 +11,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	nativechart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -205,18 +204,18 @@ func TestAreaChartHeldPointerDoesNotRetakeInspection(t *testing.T) {
 	}
 	x, y := plot.Bounds.X+10, plot.Bounds.Y+plot.Bounds.H/2
 	tt.Press(ui.Point{X: x, Y: y}, 0)
-	if s.SelectedID() != "p" {
+	if s.InspectedID() != "p" {
 		t.Fatal("press did not inspect the first point")
 	}
 	tt.Key(0, ui.KeyEnd)
 	tt.Frame()
-	if s.SelectedID() != "q" {
-		t.Fatalf("held pointer retook keyboard inspection: %q", s.SelectedID())
+	if s.InspectedID() != "q" {
+		t.Fatalf("held pointer retook keyboard inspection: %q", s.InspectedID())
 	}
 	tt.Release(ui.Point{X: x, Y: y})
 	tt.Press(ui.Point{X: x, Y: y}, 0)
-	if s.SelectedID() != "p" {
-		t.Fatalf("fresh press did not retake inspection: %q", s.SelectedID())
+	if s.InspectedID() != "p" {
+		t.Fatalf("fresh press did not retake inspection: %q", s.InspectedID())
 	}
 	tt.Release(ui.Point{X: x, Y: y})
 }
@@ -241,8 +240,8 @@ func TestAreaChartScaledPlotInspectsLocalX(t *testing.T) {
 	}
 	r := plot.Bounds
 	tt.ClickAt(ui.Point{X: r.X + r.W*.35, Y: r.Y + r.H*.5})
-	if s.SelectedID() != "p" || activated != "p" {
-		t.Fatalf("press in the left half selected %q and activated %q", s.SelectedID(), activated)
+	if s.InspectedID() != "p" || activated != "p" {
+		t.Fatalf("press in the left half selected %q and activated %q", s.InspectedID(), activated)
 	}
 }
 
@@ -310,12 +309,12 @@ func TestAreaChartEscapeYieldsAfterClearingInspection(t *testing.T) {
 	}, 640, 450)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "p" {
+	if s.InspectedID() != "p" {
 		t.Fatal("keyboard did not inspect the first point")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if s.SelectedID() != "" || escapes != 0 {
-		t.Fatalf("Escape failed to clear inspection locally: selected %q, host calls %d", s.SelectedID(), escapes)
+	if s.InspectedID() != "" || escapes != 0 {
+		t.Fatalf("Escape failed to clear inspection locally: selected %q, host calls %d", s.InspectedID(), escapes)
 	}
 	tt.Key(0, ui.KeyEscape)
 	if escapes != 1 {
@@ -351,11 +350,11 @@ func TestAreaChartLayoutMovementKeepsKeyboardInspection(t *testing.T) {
 	loading.Set(true)
 	tt.Frame()
 	tt.Frame() // native pointer coordinates now use the committed moved plot
-	if s.SelectedID() != "q" {
-		t.Fatalf("layout motion stole keyboard inspection: %q", s.SelectedID())
+	if s.InspectedID() != "q" {
+		t.Fatalf("layout motion stole keyboard inspection: %q", s.InspectedID())
 	}
 	tt.Key(0, ui.KeyLeft)
-	if s.SelectedID() != "p" {
+	if s.InspectedID() != "p" {
 		t.Fatal("status insertion lost native focus")
 	}
 }
@@ -378,7 +377,7 @@ func TestAreaChartSnapshotRefreshAndCacheOwnership(t *testing.T) {
 	bad[2].Series[1].Values = nil
 	bad[3].Series[1].Values[0] = math.Inf(1)
 	for _, snapshot := range bad {
-		if s.Replace(snapshot) == nil || s.SelectedID() != "q" || s.SeriesVisible("a") || !s.HasCachedGeometry() ||
+		if s.Replace(snapshot) == nil || s.InspectedID() != "q" || s.SeriesVisible("a") || !s.HasCachedGeometry() ||
 			!reflect.DeepEqual(s.Geometry(chart.AreaStacked), before) {
 			t.Fatal("rejected refresh changed accepted observations/presentation/cache")
 		}
@@ -406,13 +405,13 @@ func TestAreaChartSnapshotRefreshAndCacheOwnership(t *testing.T) {
 	if err := s.Replace(next); err != nil {
 		t.Fatal(err)
 	}
-	if s.HasCachedGeometry() || s.SelectedID() != "q" || s.SeriesVisible("a") || !s.SeriesVisible("b") {
+	if s.HasCachedGeometry() || s.InspectedID() != "q" || s.SeriesVisible("a") || !s.SeriesVisible("b") {
 		t.Fatal("accepted reorder retained old geometry or lost original IDs")
 	}
 	if g := s.Geometry(chart.AreaNormalized); g.High[0][0] != 1 || g.Total[0] != 3 {
 		t.Fatal("mode/revision/visibility cache stale", g)
 	}
-	if err := s.Replace(chart.AreaChartSnapshot{}); err != nil || s.HasCachedGeometry() || s.SelectedID() != "" || s.SeriesVisible("a") {
+	if err := s.Replace(chart.AreaChartSnapshot{}); err != nil || s.HasCachedGeometry() || s.InspectedID() != "" || s.SeriesVisible("a") {
 		t.Fatal("removed identities/derived data retained", err)
 	}
 	// A callback may remove the entire snapshot after the native build.
@@ -435,7 +434,7 @@ func TestAreaChartSnapshotRefreshAndCacheOwnership(t *testing.T) {
 	callback.Key(0, ui.KeyHome)
 	callback.Frame()
 	_ = callback.Image()
-	if s.SelectedID() != "" {
+	if s.InspectedID() != "" {
 		t.Fatal("reentrant host replacement not adopted")
 	}
 }
@@ -454,7 +453,7 @@ func TestAreaChartInterruptedMotionAndHiddenSettling(t *testing.T) {
 		theme.WithReducedMotion(reduced, func() {
 			ui.DynamicOn(change.Get, func(bool) {
 				chart.AreaChart(&s, chart.AreaChartOptions{
-					LineChartOptions: chart.LineChartOptions{Curve: nativechart.CurveMonotone},
+					LineChartOptions: chart.LineChartOptions{Curve: chart.CurveMonotone},
 					Mode:             mode, Gradient: gradient,
 				})
 			})
@@ -484,7 +483,7 @@ func TestAreaChartInterruptedMotionAndHiddenSettling(t *testing.T) {
 	settled := tt.Image()
 	control := newReducedPlotTester(t, func() {
 		chart.AreaChart(&s, chart.AreaChartOptions{
-			LineChartOptions: chart.LineChartOptions{Curve: nativechart.CurveMonotone},
+			LineChartOptions: chart.LineChartOptions{Curve: chart.CurveMonotone},
 			Mode:             mode, Gradient: gradient,
 		})
 	}, 640, 450)
@@ -559,7 +558,7 @@ func TestAreaChartDisabledAndCurrentActivation(t *testing.T) {
 		t.Fatalf("disabled plot lost its selected reading: %+v", plot)
 	}
 	tt.ClickAt(ui.Point{X: plot.Bounds.X + 8, Y: plot.Bounds.Y + 20})
-	if called != -1 || !s.SeriesVisible("a") || s.SelectedID() != "q" {
+	if called != -1 || !s.SeriesVisible("a") || s.InspectedID() != "q" {
 		t.Fatal("disabled chart accepted plot/legend input")
 	}
 	disabled.Set(false)
@@ -572,7 +571,7 @@ func TestAreaChartDisabledAndCurrentActivation(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	_ = tt.Image()
-	if called != 1 || s.SelectedID() != "" {
+	if called != 1 || s.InspectedID() != "" {
 		t.Fatal("activation retained obsolete callback or could not remove data", called)
 	}
 }
@@ -591,7 +590,7 @@ func BenchmarkAreaChartCaptured(b *testing.B) {
 	}
 	tt := newReducedPlotTester(b, func() {
 		chart.AreaChart(&s, chart.AreaChartOptions{
-			LineChartOptions: chart.LineChartOptions{HideLegend: true, Curve: nativechart.CurveMonotone},
+			LineChartOptions: chart.LineChartOptions{HideLegend: true, Curve: chart.CurveMonotone},
 			Mode:             chart.AreaStacked,
 		})
 	}, 800, 400)

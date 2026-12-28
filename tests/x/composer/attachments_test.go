@@ -141,7 +141,7 @@ func TestAttachmentChipsNonEmptySubmitAndRemove(t *testing.T) {
 
 	// Enqueue PNG bytes + add code file candidate.
 	pngBytes := makeTestPNG(t, 64, 48, color.RGBA{R: 56, G: 132, B: 228, A: 255})
-	if !f.files.EnqueuePNGBytes(f.svc, "diagram.png", pngBytes) {
+	if !f.files.EnqueuePNGBytes(f.svc, "diagram.png", pngBytes, dropzone.BatchOptions{}) {
 		t.Fatal("EnqueuePNGBytes returned false")
 	}
 	f.files.FlushAsync()
@@ -653,7 +653,7 @@ func TestPendingPreparationGatesSubmitUntilReady(t *testing.T) {
 	tt.Frame()
 
 	pngBytes := makeTestPNG(t, 64, 64, color.RGBA{R: 120, G: 180, B: 90, A: 255})
-	if !f.files.EnqueuePNGBytes(f.svc, "chart.png", pngBytes) {
+	if !f.files.EnqueuePNGBytes(f.svc, "chart.png", pngBytes, dropzone.BatchOptions{}) {
 		t.Fatal("EnqueuePNGBytes returned false")
 	}
 	if !f.files.PendingAsync() {

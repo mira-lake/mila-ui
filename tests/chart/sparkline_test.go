@@ -33,17 +33,17 @@ func TestSparklineSnapshotsAreDetachedAndAtomic(t *testing.T) {
 	if err := s.Replace(src); err != nil {
 		t.Fatal(err)
 	}
-	if !s.Inspect("p2") || s.SelectedID() != "p2" {
+	if !s.Inspect("p2") || s.InspectedID() != "p2" {
 		t.Fatal("Inspect failed to select original sample")
 	}
-	if s.Inspect("nonexistent") || s.SelectedID() != "p2" {
+	if s.Inspect("nonexistent") || s.InspectedID() != "p2" {
 		t.Fatal("unknown Inspect clobbered existing selection")
 	}
 
 	// Mutate caller slice in place; retained state must stay isolated.
 	src.Points[2].ID = "corrupted"
 	src.Points[3].Value = 9999
-	if s.SelectedID() != "p2" {
+	if s.InspectedID() != "p2" {
 		t.Fatal("SparklineState aliased caller slice")
 	}
 
@@ -55,7 +55,7 @@ func TestSparklineSnapshotsAreDetachedAndAtomic(t *testing.T) {
 		{Points: []chart.SparklinePoint{{ID: "huge", Value: math.MaxFloat64 / 2}}},
 	}
 	for i, bad := range invalid {
-		if err := s.Replace(bad); err == nil || s.SelectedID() != "p2" {
+		if err := s.Replace(bad); err == nil || s.InspectedID() != "p2" {
 			t.Fatalf("invalid snapshot %d was accepted or altered state", i)
 		}
 	}
@@ -81,11 +81,11 @@ func TestSparklineSnapshotsAreDetachedAndAtomic(t *testing.T) {
 			{ID: "p4", Label: "10:20", Value: 61},
 		},
 	}
-	if err := s.Replace(slid); err != nil || s.SelectedID() != "p2" {
-		t.Fatalf("sliding update lost selection by ID: err=%v selected=%q", err, s.SelectedID())
+	if err := s.Replace(slid); err != nil || s.InspectedID() != "p2" {
+		t.Fatalf("sliding update lost selection by ID: err=%v selected=%q", err, s.InspectedID())
 	}
 
-	if err := s.Replace(chart.SparklineSnapshot{}); err != nil || s.SelectedID() != "" {
+	if err := s.Replace(chart.SparklineSnapshot{}); err != nil || s.InspectedID() != "" {
 		t.Fatal("empty snapshot did not clear state")
 	}
 	emptyTT := newReducedPlotTester(t, func() {
@@ -228,72 +228,72 @@ func TestSparklinePointerTouchKeyboardBlurAndActivation(t *testing.T) {
 
 	// Hover near left edge -> inspects p0 (true zero, never missing) synchronously.
 	tt.MoveTo(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
-	if s.SelectedID() != "p0" || !tt.HasText("0 tok/s") || !tt.HasText("10:00") || len(activated) != 0 {
-		t.Fatalf("hover p0 failed: id=%q texts=%v", s.SelectedID(), tt.Texts())
+	if s.InspectedID() != "p0" || !tt.HasText("0 tok/s") || !tt.HasText("10:00") || len(activated) != 0 {
+		t.Fatalf("hover p0 failed: id=%q texts=%v", s.InspectedID(), tt.Texts())
 	}
 
 	// Hover second slot -> inspects p1 (missing NaN, never zero).
 	tt.MoveTo(ui.Point{X: r.X + r.W*0.36, Y: r.Y + r.H/2})
-	if s.SelectedID() != "p1" || (!tt.HasText("缺测") && !tt.HasText("Missing")) || !tt.HasText("10:05") {
-		t.Fatalf("hover missing sample p1 failed: id=%q texts=%v", s.SelectedID(), tt.Texts())
+	if s.InspectedID() != "p1" || (!tt.HasText("缺测") && !tt.HasText("Missing")) || !tt.HasText("10:05") {
+		t.Fatalf("hover missing sample p1 failed: id=%q texts=%v", s.InspectedID(), tt.Texts())
 	}
 
 	// Mouse leave returns to current value and clears inspection.
 	tt.MoveTo(ui.Point{X: 4, Y: 4})
-	if s.SelectedID() != "" || !tt.HasText("54 tok/s") || !tt.HasText("+12%") {
-		t.Fatalf("mouse leave did not restore resting headline: id=%q texts=%v", s.SelectedID(), tt.Texts())
+	if s.InspectedID() != "" || !tt.HasText("54 tok/s") || !tt.HasText("+12%") {
+		t.Fatalf("mouse leave did not restore resting headline: id=%q texts=%v", s.InspectedID(), tt.Texts())
 	}
 
 	// Keyboard focus, navigation, activation, Escape, and blur.
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyLeft)
-	if s.SelectedID() != "p3" {
-		t.Fatalf("Left from rest expected latest p3, got %q", s.SelectedID())
+	if s.InspectedID() != "p3" {
+		t.Fatalf("Left from rest expected latest p3, got %q", s.InspectedID())
 	}
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "p0" {
-		t.Fatalf("Home expected p0, got %q", s.SelectedID())
+	if s.InspectedID() != "p0" {
+		t.Fatalf("Home expected p0, got %q", s.InspectedID())
 	}
 	tt.Key(0, ui.KeyRight)
 	tt.Key(0, ui.KeyRight)
-	if s.SelectedID() != "p2" || !tt.HasText("36 tok/s") {
-		t.Fatalf("Right navigation expected p2, got %q (%v)", s.SelectedID(), tt.Texts())
+	if s.InspectedID() != "p2" || !tt.HasText("36 tok/s") {
+		t.Fatalf("Right navigation expected p2, got %q (%v)", s.InspectedID(), tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
 	if len(activated) != 1 || activated[0] != "p2" {
 		t.Fatalf("Enter activation mismatch: %v", activated)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if s.SelectedID() != "" || !tt.HasText("54 tok/s") {
-		t.Fatalf("Escape did not clear inspection: %q", s.SelectedID())
+	if s.InspectedID() != "" || !tt.HasText("54 tok/s") {
+		t.Fatalf("Escape did not clear inspection: %q", s.InspectedID())
 	}
 
 	// Blur (Tab to next control) clears keyboard inspection back to current value.
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "p0" {
+	if s.InspectedID() != "p0" {
 		t.Fatal("Home before blur failed")
 	}
 	tt.Key(0, ui.KeyTab)
-	if s.SelectedID() != "" || !tt.HasText("54 tok/s") {
-		t.Fatalf("blur did not restore resting headline: id=%q texts=%v", s.SelectedID(), tt.Texts())
+	if s.InspectedID() != "" || !tt.HasText("54 tok/s") {
+		t.Fatalf("blur did not restore resting headline: id=%q texts=%v", s.InspectedID(), tt.Texts())
 	}
 
 	// Touch press/drag scrubs; CancelPress (scroll takeover) clears without activating.
 	tt.UsePointer(ui.PointerTouch, 0.5)
 	tt.Press(ui.Point{X: r.X + r.W*0.68, Y: r.Y + r.H/2}, 0)
-	if s.SelectedID() != "p2" {
-		t.Fatalf("touch press expected p2, got %q", s.SelectedID())
+	if s.InspectedID() != "p2" {
+		t.Fatalf("touch press expected p2, got %q", s.InspectedID())
 	}
 	tt.CancelPress()
-	if s.SelectedID() != "" || len(activated) != 1 {
-		t.Fatalf("touch CancelPress did not clear cleanly: id=%q activated=%v", s.SelectedID(), activated)
+	if s.InspectedID() != "" || len(activated) != 1 {
+		t.Fatalf("touch CancelPress did not clear cleanly: id=%q activated=%v", s.InspectedID(), activated)
 	}
 
 	// Clean touch tap fires OnActivate and returns readout to resting current value.
 	tt.Press(ui.Point{X: r.X + r.W*0.95, Y: r.Y + r.H/2}, 0)
 	tt.Release(ui.Point{X: r.X + r.W*0.95, Y: r.Y + r.H/2})
-	if s.SelectedID() != "" || len(activated) != 2 || activated[1] != "p3" {
-		t.Fatalf("touch tap activation mismatch: selected=%q activated=%v", s.SelectedID(), activated)
+	if s.InspectedID() != "" || len(activated) != 2 || activated[1] != "p3" {
+		t.Fatalf("touch tap activation mismatch: selected=%q activated=%v", s.InspectedID(), activated)
 	}
 	if len(inspected) == 0 {
 		t.Fatal("OnInspect was never invoked")
@@ -329,8 +329,8 @@ func TestSparklineVerticalScrollAndDenseStaticTableCost(t *testing.T) {
 	pureStaticTester.MoveTo(ui.Point{X: 60, Y: 56})
 	pureStaticTester.MoveTo(ui.Point{X: 90, Y: 92})
 	for i := range 12 {
-		if states[i].SelectedID() != "" {
-			t.Fatalf("Static sparkline %d accepted hover inspection: %q", i, states[i].SelectedID())
+		if states[i].InspectedID() != "" {
+			t.Fatalf("Static sparkline %d accepted hover inspection: %q", i, states[i].InspectedID())
 		}
 	}
 	if pending(pureStaticTester) {
@@ -560,8 +560,8 @@ func TestSparklineBareSiblingIdentityAndNilStateIsolation(t *testing.T) {
 
 	// Hovering the first interactive bare block must not select the second state.
 	tt.MoveTo(ui.Point{X: 20, Y: 74})
-	if states[0].SelectedID() == "" || states[1].SelectedID() != "" {
-		t.Fatalf("bare sibling sparklines shared state: s0=%q s1=%q", states[0].SelectedID(), states[1].SelectedID())
+	if states[0].InspectedID() == "" || states[1].InspectedID() != "" {
+		t.Fatalf("bare sibling sparklines shared state: s0=%q s1=%q", states[0].InspectedID(), states[1].InspectedID())
 	}
 }
 
@@ -594,16 +594,16 @@ func TestSparklineModeSwitchClearsInspectionAndMatchesAccessibility(t *testing.T
 
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "a" || !tt.HasText("old") {
-		t.Fatalf("expected historical point a inspected: id=%q texts=%v", s.SelectedID(), tt.Texts())
+	if s.InspectedID() != "a" || !tt.HasText("old") {
+		t.Fatalf("expected historical point a inspected: id=%q texts=%v", s.InspectedID(), tt.Texts())
 	}
 
 	// Switching to Static clears active inspection and aligns visual text with RoleImage summary.
 	staticMode.Set(true)
 	tt.Frame()
 	imgNode, ok := tt.AccessByRole(ui.RoleImage, "metric: 20")
-	if !ok || s.SelectedID() != "" || tt.HasText("old") || !tt.HasText("20") {
-		t.Fatalf("Static switch left stale inspection: ok=%t name=%q selected=%q texts=%v", ok, imgNode.Name, s.SelectedID(), tt.Texts())
+	if !ok || s.InspectedID() != "" || tt.HasText("old") || !tt.HasText("20") {
+		t.Fatalf("Static switch left stale inspection: ok=%t name=%q selected=%q texts=%v", ok, imgNode.Name, s.InspectedID(), tt.Texts())
 	}
 	if len(events) == 0 || events[len(events)-1] != "" {
 		t.Fatalf("Static switch did not report cleared inspection via OnInspect: %v", events)
@@ -614,15 +614,15 @@ func TestSparklineModeSwitchClearsInspectionAndMatchesAccessibility(t *testing.T
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "a" {
-		t.Fatalf("failed to re-inspect after leaving Static: %q", s.SelectedID())
+	if s.InspectedID() != "a" {
+		t.Fatalf("failed to re-inspect after leaving Static: %q", s.InspectedID())
 	}
 
 	disabledMode.Set(true)
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleImage, "metric: 20"); !ok || s.SelectedID() != "" || tt.HasText("old") {
-		t.Fatalf("Disabled switch left stale inspection: selected=%q texts=%v", s.SelectedID(), tt.Texts())
+	if _, ok := tt.AccessByRole(ui.RoleImage, "metric: 20"); !ok || s.InspectedID() != "" || tt.HasText("old") {
+		t.Fatalf("Disabled switch left stale inspection: selected=%q texts=%v", s.InspectedID(), tt.Texts())
 	}
 	if events[len(events)-1] != "" {
 		t.Fatalf("Disabled switch did not report cleared inspection: %v", events)

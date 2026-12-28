@@ -74,7 +74,7 @@ func (s *State) noticeViewport() {
 		return noticeGeometry{o.Stack, o.Placement, o.Margin}
 	}, func(v any) {
 		g := v.(noticeGeometry)
-		viewport := notification.Viewport(&s.NoticeFamily.Stack, notification.NotificationViewportOptions{
+		viewport := notification.Viewport(&s.NoticeFamily.Stack, notification.ViewportOptions{
 			Stack:     g.stack,
 			Placement: g.placement,
 			Margin:    g.margin,
@@ -86,9 +86,9 @@ func (s *State) noticeViewport() {
 }
 
 type noticeGeometry struct {
-	stack     notification.NotificationStackMode
+	stack     notification.StackMode
 	placement notification.Placement
-	margin    notification.NotificationInsets
+	margin    notification.Insets
 }
 
 func (s *State) standalone() {

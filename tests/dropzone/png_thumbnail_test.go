@@ -73,7 +73,7 @@ func addMemoryPNG(t *testing.T, s *dropzone.State, source string, original, repl
 			t.Fatal("PNG selection failed")
 		}
 	case "queued":
-		if !s.EnqueuePNGBytes(nil, "image.png", input) {
+		if !s.EnqueuePNGBytes(nil, "image.png", input, dropzone.BatchOptions{}) {
 			t.Fatal("PNG preparation was not admitted")
 		}
 		copy(input, replacement)

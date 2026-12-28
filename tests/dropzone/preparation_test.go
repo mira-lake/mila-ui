@@ -376,19 +376,19 @@ func TestPickedPathsBudgetBeforeDecode(t *testing.T) {
 		t.Fatal("failed to seed existing preview")
 	}
 	var counts []int
-	applied := func(n int) { counts = append(counts, n) }
-	if !s.EnqueuePickedPaths(nil, []string{first, second, second, extra}, nil, nil, applied) || !s.FlushAsync() {
+	applied := func(rows []dropzone.ItemSummary) { counts = append(counts, len(rows)) }
+	if !s.EnqueuePaths(nil, []string{first, second, second, extra}, dropzone.BatchOptions{OnApplied: applied}) || !s.FlushAsync() {
 		t.Fatal("failed to deliver a partially accepted batch")
 	}
 	if !slices.Equal(counts, []int{1}) || s.Len() != 2 || s.Items()[1].Path != second || s.Error() == "" || s.OwnedThumbnailCount() != 2 || p.decoded.Load() != 2 {
 		t.Fatalf("one free slot: counts %v items %v error %q decodes %d", counts, s.Summaries(), s.Error(), p.decoded.Load())
 	}
-	if !s.EnqueuePickedPaths(nil, []string{extra}, nil, nil, applied) || !s.FlushAsync() || !slices.Equal(counts, []int{1, 0}) || p.decoded.Load() != 2 || s.Error() == "" {
+	if !s.EnqueuePaths(nil, []string{extra}, dropzone.BatchOptions{OnApplied: applied}) || !s.FlushAsync() || !slices.Equal(counts, []int{1, 0}) || p.decoded.Load() != 2 || s.Error() == "" {
 		t.Fatalf("full selection: counts %v error %q decodes %d", counts, s.Error(), p.decoded.Load())
 	}
 	s.Clear()
 	p.size = 4096
-	if !s.EnqueuePickedPaths(nil, []string{second}, nil, nil, applied) || !s.FlushAsync() || !slices.Equal(counts, []int{1, 0, 1}) || p.decoded.Load() != 2 || s.Len() != 1 || s.OwnedThumbnailCount() != 0 {
+	if !s.EnqueuePaths(nil, []string{second}, dropzone.BatchOptions{OnApplied: applied}) || !s.FlushAsync() || !slices.Equal(counts, []int{1, 0, 1}) || p.decoded.Load() != 2 || s.Len() != 1 || s.OwnedThumbnailCount() != 0 {
 		t.Fatal("byte budget must omit a costly preview without losing its row")
 	}
 }
@@ -403,13 +403,13 @@ func TestPickedPathsCancelIsLocalToRequest(t *testing.T) {
 	b := writeTempFile(t, dir, "second.png", []byte("mila-dz-test"))
 	c := writeTempFile(t, dir, "other.txt", []byte("other"))
 	done := make(chan struct{})
-	unexpected := func(int) { t.Error("obsolete picker delivered") }
-	if !s.EnqueuePickedPaths(nil, []string{a, b}, done, nil, unexpected) {
+	unexpected := func([]dropzone.ItemSummary) { t.Error("obsolete picker delivered") }
+	if !s.EnqueuePaths(nil, []string{a, b}, dropzone.BatchOptions{Done: done, OnApplied: unexpected}) {
 		t.Fatal("picker refused")
 	}
 	waitForDecoders(t, p, 1)
 	received := 0
-	if !s.EnqueuePickedPaths(nil, []string{c}, nil, nil, func(n int) { received += n }) {
+	if !s.EnqueuePaths(nil, []string{c}, dropzone.BatchOptions{OnApplied: func(rows []dropzone.ItemSummary) { received += len(rows) }}) {
 		t.Fatal("second picker refused")
 	}
 	close(done)
@@ -418,7 +418,7 @@ func TestPickedPathsCancelIsLocalToRequest(t *testing.T) {
 	if p.calls.Load() != 1 || p.decoded.Load() != 0 || s.PendingAsync() || s.Len() != 1 || s.Items()[0].Path != c || received != 1 || s.Error() != "" || s.OwnedThumbnailCount() != 0 {
 		t.Fatalf("cancellation affected queue: %v calls=%d decodes=%d received=%d", s.Summaries(), p.calls.Load(), p.decoded.Load(), received)
 	}
-	if s.EnqueuePickedPaths(nil, []string{a}, done, nil, unexpected) || s.PendingAsync() {
+	if s.EnqueuePaths(nil, []string{a}, dropzone.BatchOptions{Done: done, OnApplied: unexpected}) || s.PendingAsync() {
 		t.Fatal("admitted a canceled request")
 	}
 }
@@ -432,12 +432,12 @@ func TestPickedPathsRevalidateBeforeDelivery(t *testing.T) {
 	active := false
 	current := func() bool { return active }
 	count := -1
-	applied := func(n int) { count = n }
-	if s.EnqueuePickedPaths(nil, []string{path}, nil, current, applied) || s.PendingAsync() {
+	applied := func(rows []dropzone.ItemSummary) { count = len(rows) }
+	if s.EnqueuePaths(nil, []string{path}, dropzone.BatchOptions{Valid: current, OnApplied: applied}) || s.PendingAsync() {
 		t.Fatal("admitted an invalid request")
 	}
 	active = true
-	if !s.EnqueuePickedPaths(nil, []string{path}, nil, current, applied) {
+	if !s.EnqueuePaths(nil, []string{path}, dropzone.BatchOptions{Valid: current, OnApplied: applied}) {
 		t.Fatal("picker refused")
 	}
 	active = false
@@ -445,11 +445,120 @@ func TestPickedPathsRevalidateBeforeDelivery(t *testing.T) {
 		t.Fatal("stale picker delivered its prepared image")
 	}
 	active = true
-	if !s.EnqueuePickedPaths(nil, []string{path}, nil, current, applied) {
+	if !s.EnqueuePaths(nil, []string{path}, dropzone.BatchOptions{Valid: current, OnApplied: applied}) {
 		t.Fatal("retry refused")
 	}
 	s.Configure(dropzone.Rules{Accept: ".pdf"})
 	if !s.FlushAsync() || count != 0 || s.Len() != 0 || s.OwnedThumbnailCount() != 0 || s.Error() == "" {
 		t.Fatal("delivery bypassed current file filter")
+	}
+}
+
+func TestPasteAdmissionAndReceipts(t *testing.T) {
+	st := dropzone.NewState()
+	defer st.Close()
+	var ctx *ui.Context
+	tt := testkit.New(t, func() { ctx = ui.Current() })
+	tt.Frame()
+	valid := false
+	reads := 0
+	var receipts [][]dropzone.ItemSummary
+	o := dropzone.BatchOptions{
+		Valid:     func() bool { return valid },
+		OnApplied: func(rows []dropzone.ItemSummary) { receipts = append(receipts, rows) },
+	}
+	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+		reads++
+		valid = false
+		return []byte("broken"), nil
+	}))))
+	if got := st.PasteClipboard(ctx, false, o); got != dropzone.PasteNone || reads != 0 {
+		t.Fatalf("invalid before read: outcome=%v reads=%d", got, reads)
+	}
+	valid = true
+	if got := st.PasteClipboard(ctx, false, o); got != dropzone.PasteRejected || reads != 1 || st.PendingAsync() {
+		t.Fatalf("invalid after read: outcome=%v reads=%d", got, reads)
+	}
+	valid = true
+	tt.SetClipboardData(transfer.New(transfer.NewItem(
+		transfer.Bytes(transfer.URIList, []byte(strings.Repeat("file:///a.txt\r\n", 129))),
+		transfer.Bytes(transfer.Text, []byte("fallback")),
+		transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+			t.Error("fell back to PNG after a nonempty file list")
+			return nil, nil
+		}),
+	)))
+	if got := st.PasteClipboard(ctx, true, o); got != dropzone.PasteRejected || st.Error() == "" || st.PendingAsync() || len(receipts) != 0 {
+		t.Fatalf("oversized list: outcome=%v error=%q receipts=%v", got, st.Error(), receipts)
+	}
+
+	st.Configure(dropzone.Rules{Accept: ".txt", MaxSize: 1})
+	dir := t.TempDir()
+	a := writeTempFile(t, dir, "a.txt", []byte("oversized"))
+	b := writeTempFile(t, dir, "b.bin", []byte("b"))
+	for _, paths := range [][]string{{b}, {a, b}} {
+		data, err := transfer.FileData(paths...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tt.SetClipboardData(data)
+		if st.PasteClipboard(ctx, false, o) != dropzone.PasteAdmitted {
+			t.Fatal("paths not queued")
+		}
+	}
+	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, []byte("broken")))))
+	if st.PasteClipboard(ctx, false, o) != dropzone.PasteAdmitted || !st.FlushAsync() {
+		t.Fatal("invalid PNG should be refused at delivery")
+	}
+	if len(receipts) != 3 || len(receipts[0]) != 0 || len(receipts[1]) != 1 || len(receipts[2]) != 0 ||
+		receipts[1][0].Path != a || receipts[1][0].Status != dropzone.StatusFailed || st.Error() == "" {
+		t.Fatalf("unexpected delivery order or rows: %v error=%q", receipts, st.Error())
+	}
+	receipts[1][0].Name = "changed"
+	if st.Summaries()[0].Name != "a.txt" {
+		t.Fatal("receipt aliases the selection")
+	}
+}
+
+func TestPNGReceiptDuringReentrantChange(t *testing.T) {
+	png := encodeSamplePNG(t, 12, 12, previewColor)
+	for _, action := range []string{"keep", "remove", "replace", "clear", "close", "cancel"} {
+		t.Run(action, func(t *testing.T) {
+			st := dropzone.NewState()
+			defer st.Close()
+			done := make(chan struct{})
+			st.Configure(dropzone.Rules{SingleFile: true, OnChange: func(rows []dropzone.ItemSummary) {
+				st.Configure(dropzone.Rules{})
+				switch action {
+				case "remove":
+					st.Remove(rows[0].ID)
+				case "replace":
+					st.Replace([]dropzone.Item{{ID: rows[0].ID, Name: "new.txt"}})
+				case "clear":
+					st.Clear()
+				case "close":
+					st.Close()
+				case "cancel":
+					close(done)
+				}
+			}})
+			calls := 0
+			o := dropzone.BatchOptions{Done: done, OnApplied: func(rows []dropzone.ItemSummary) {
+				calls++
+				if len(rows) != 1 || !rows[0].HasData || rows[0].Name != "shot.png" || (rows[0].Thumbnail != nil) != (action == "keep") {
+					t.Errorf("unexpected receipt: %v", rows)
+				}
+			}}
+			if !st.EnqueuePNGBytes(nil, "shot.png", png, o) || !st.FlushAsync() {
+				t.Fatal("PNG delivery failed")
+			}
+			want := 0
+			if action == "keep" || action == "remove" {
+				want = 1
+			}
+			if calls != want {
+				t.Fatalf("callbacks=%d want %d", calls, want)
+			}
+		})
 	}
 }

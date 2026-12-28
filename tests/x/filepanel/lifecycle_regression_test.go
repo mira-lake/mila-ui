@@ -247,7 +247,10 @@ func TestFileViewExplicitSaveClearsDirtyAndRefreshKeepsFocus(t *testing.T) {
 	})
 	tt := panelTester(t, func() {
 		filepanel.View(&state, docSig, filepanel.ViewOptions{
-			OnSave: func(path, content string) {
+			OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+				path, content := req.Path, req.Content
+				defer complete("", nil)
+
 				// Host intentionally does not echo a new snapshot immediately.
 				saves = append(saves, path+":"+content)
 			},

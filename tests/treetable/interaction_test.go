@@ -15,24 +15,24 @@ import (
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
-func deepChainRows(depth int) []treetable.TreeTableRow {
-	leaf := treetable.TreeTableRow{
+func deepChainRows(depth int) []treetable.Row {
+	leaf := treetable.Row{
 		ID:    fmt.Sprintf("n-%02d", depth),
 		Label: fmt.Sprintf("Node %02d", depth),
 	}
 	cur := leaf
 	for d := depth - 1; d >= 0; d-- {
-		cur = treetable.TreeTableRow{
+		cur = treetable.Row{
 			ID:       fmt.Sprintf("n-%02d", d),
 			Label:    fmt.Sprintf("Node %02d", d),
-			Children: []treetable.TreeTableRow{cur},
+			Children: []treetable.Row{cur},
 		}
 	}
-	return []treetable.TreeTableRow{cur}
+	return []treetable.Row{cur}
 }
 
 func TestTreeTableDeepIndentPreservesDisclosureAndCheckbox(t *testing.T) {
-	st, err := treetable.NewTreeTableState(deepChainRows(12))
+	st, err := treetable.NewState(deepChainRows(12))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,16 +132,16 @@ func TestTreeTableDisabledExpandedBranchLeftNavigatesToParent(t *testing.T) {
 		{name: "rtl", dir: ui.RightToLeft, collapseKey: ui.KeyRight},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+			st, err := treetable.NewState([]treetable.Row{
 				{
 					ID:    "parent",
 					Label: "Parent",
-					Children: []treetable.TreeTableRow{
+					Children: []treetable.Row{
 						{
 							ID:       "locked",
 							Label:    "Locked Branch",
 							Disabled: true,
-							Children: []treetable.TreeTableRow{{ID: "leaf", Label: "Leaf"}},
+							Children: []treetable.Row{{ID: "leaf", Label: "Leaf"}},
 						},
 					},
 				},
@@ -186,11 +186,11 @@ func TestTreeTableDefaultRowClickCoversPaddingAndTrailingSpace(t *testing.T) {
 		{name: "rtl", dir: ui.RightToLeft},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+			st, err := treetable.NewState([]treetable.Row{
 				{
 					ID:       "branch",
 					Label:    "Branch",
-					Children: []treetable.TreeTableRow{{ID: "child", Label: "Child"}},
+					Children: []treetable.Row{{ID: "child", Label: "Child"}},
 				},
 			})
 			if err != nil {
@@ -275,8 +275,8 @@ func TestTreeTableDefaultRowClickCoversPaddingAndTrailingSpace(t *testing.T) {
 	}
 
 	t.Run("chevron_or_double_click_trailing_only_selects", func(t *testing.T) {
-		st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-			{ID: "branch", Label: "Branch", Children: []treetable.TreeTableRow{{ID: "child", Label: "Child"}}},
+		st, err := treetable.NewState([]treetable.Row{
+			{ID: "branch", Label: "Branch", Children: []treetable.Row{{ID: "child", Label: "Child"}}},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -306,11 +306,11 @@ func TestTreeTableDefaultRowClickCoversPaddingAndTrailingSpace(t *testing.T) {
 }
 
 func TestTreeTableRefreshUpdatesSiblingPositionWithoutRetainCells(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+	st, err := treetable.NewState([]treetable.Row{
 		{
 			ID:    "parent",
 			Label: "Parent",
-			Children: []treetable.TreeTableRow{
+			Children: []treetable.Row{
 				{ID: "c1", Label: "Child 1"},
 				{ID: "c2", Label: "Child 2"},
 			},
@@ -343,7 +343,7 @@ func TestTreeTableRefreshUpdatesSiblingPositionWithoutRetainCells(t *testing.T) 
 	mustRowAccessPlace(t, h, "Child 2", 2, 2, 3)
 	mustRowAccessPlace(t, h, "Parent · Loading children…", 2, 3, 3)
 
-	if err := st.ReceiveChildren(req, []treetable.TreeTableRow{
+	if err := st.ReceiveChildren(req, []treetable.Row{
 		{ID: "c1", Label: "Child 1"},
 		{ID: "c2", Label: "Child 2"},
 	}, nil); err != nil {
@@ -355,7 +355,7 @@ func TestTreeTableRefreshUpdatesSiblingPositionWithoutRetainCells(t *testing.T) 
 }
 
 func TestTreeTableRemountAppliesUpdatedCompare(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+	st, err := treetable.NewState([]treetable.Row{
 		{ID: "a", Label: "Alpha"},
 		{ID: "z", Label: "Zulu"},
 	})
@@ -411,8 +411,8 @@ func TestTreeTableDoubleClickSequenceAcrossExpandModes(t *testing.T) {
 		{name: "chevron_or_double_click", mode: treetable.ExpandOnChevronOrDoubleClick, wantSingleBranch: false, wantSingleLeafCall: 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-				{ID: "branch", Label: "Branch", Children: []treetable.TreeTableRow{{ID: "c1", Label: "C1"}}},
+			st, err := treetable.NewState([]treetable.Row{
+				{ID: "branch", Label: "Branch", Children: []treetable.Row{{ID: "c1", Label: "C1"}}},
 				{ID: "leaf", Label: "Leaf"},
 			})
 			if err != nil {
@@ -497,7 +497,7 @@ func TestTreeTableDoubleClickSequenceAcrossExpandModes(t *testing.T) {
 func TestTreeTableCheckedUnloadedBranchResolutionPaths(t *testing.T) {
 	for _, path := range []string{"receive_children", "replace_rows"} {
 		t.Run(path, func(t *testing.T) {
-			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+			st, err := treetable.NewState([]treetable.Row{
 				{ID: "group", Label: "Group", HasChildren: true},
 				{ID: "untouched", Label: "Untouched"},
 			})
@@ -507,9 +507,9 @@ func TestTreeTableCheckedUnloadedBranchResolutionPaths(t *testing.T) {
 			defer st.Close()
 			st.SetChecked("group", true)
 
-			incoming := []treetable.TreeTableRow{
+			incoming := []treetable.Row{
 				{ID: "x", Label: "X"},
-				{ID: "sub", Label: "Sub", Children: []treetable.TreeTableRow{
+				{ID: "sub", Label: "Sub", Children: []treetable.Row{
 					{ID: "deep", Label: "Deep"},
 					{ID: "pending-sub", Label: "PendingSub", HasChildren: true},
 				}},
@@ -524,7 +524,7 @@ func TestTreeTableCheckedUnloadedBranchResolutionPaths(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				if err := st.ReplaceRows([]treetable.TreeTableRow{
+				if err := st.ReplaceRows([]treetable.Row{
 					{ID: "group", Label: "Group", Children: incoming},
 					{ID: "untouched", Label: "Untouched"},
 				}); err != nil {
@@ -550,7 +550,7 @@ func TestTreeTableCheckedUnloadedBranchResolutionPaths(t *testing.T) {
 	}
 
 	t.Run("replace_rows_preserves_existing_unchecked_row_moved_under_checked_branch", func(t *testing.T) {
-		st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		st, err := treetable.NewState([]treetable.Row{
 			{ID: "group", Label: "Group", HasChildren: true},
 			{ID: "moved", Label: "Moved"},
 		})
@@ -559,8 +559,8 @@ func TestTreeTableCheckedUnloadedBranchResolutionPaths(t *testing.T) {
 		}
 		defer st.Close()
 		st.SetChecked("group", true)
-		if err := st.ReplaceRows([]treetable.TreeTableRow{
-			{ID: "group", Label: "Group", Children: []treetable.TreeTableRow{
+		if err := st.ReplaceRows([]treetable.Row{
+			{ID: "group", Label: "Group", Children: []treetable.Row{
 				{ID: "new-child", Label: "New"},
 				{ID: "moved", Label: "Moved"},
 			}},
@@ -586,7 +586,7 @@ func TestTreeTableNarrowingWideColumnClampsPreviouslyUnclampedRows(t *testing.T)
 			name = "retain"
 		}
 		t.Run(name, func(t *testing.T) {
-			st, err := treetable.NewTreeTableState(deepChainRows(8))
+			st, err := treetable.NewState(deepChainRows(8))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -631,7 +631,7 @@ func TestTreeTableNarrowingWideColumnClampsPreviouslyUnclampedRows(t *testing.T)
 }
 
 func TestTreeTableMixedToggleAndSubtreeMigrationDoesNotPanic(t *testing.T) {
-	rows := []treetable.TreeTableRow{
+	rows := []treetable.Row{
 		{ID: "r1", Label: "R1"},
 		{ID: "r2", Label: "R2"},
 		{ID: "r3", Label: "R3"},
@@ -640,19 +640,19 @@ func TestTreeTableMixedToggleAndSubtreeMigrationDoesNotPanic(t *testing.T) {
 		{ID: "r6", Label: "R6"},
 		{
 			ID: "P", Label: "Parent",
-			Children: []treetable.TreeTableRow{
-				{ID: "Y", Label: "Branch Y", Children: []treetable.TreeTableRow{
+			Children: []treetable.Row{
+				{ID: "Y", Label: "Branch Y", Children: []treetable.Row{
 					{ID: "a", Label: "A"},
 					{ID: "b", Label: "B"},
 					{ID: "c", Label: "C"},
 				}},
-				{ID: "X", Label: "Branch X", Children: []treetable.TreeTableRow{
+				{ID: "X", Label: "Branch X", Children: []treetable.Row{
 					{ID: "u", Label: "U"},
 				}},
 			},
 		},
 	}
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -681,10 +681,10 @@ func TestTreeTableMixedToggleAndSubtreeMigrationDoesNotPanic(t *testing.T) {
 
 	st.SetExpanded("X", true)
 	st.SetExpanded("Y", false)
-	if err := st.ReceiveChildren(req, []treetable.TreeTableRow{
+	if err := st.ReceiveChildren(req, []treetable.Row{
 		{ID: "Z", Label: "Branch Z"},
-		{ID: "X", Label: "Branch X", Children: []treetable.TreeTableRow{
-			{ID: "Y", Label: "Branch Y", Children: []treetable.TreeTableRow{
+		{ID: "X", Label: "Branch X", Children: []treetable.Row{
+			{ID: "Y", Label: "Branch Y", Children: []treetable.Row{
 				{ID: "a", Label: "A"},
 				{ID: "b", Label: "B"},
 				{ID: "c", Label: "C"},
@@ -708,7 +708,7 @@ func TestTreeTableMixedToggleAndSubtreeMigrationDoesNotPanic(t *testing.T) {
 }
 
 func TestTreeTableReentrantCompareSameIDDisableBlocksOldButton(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+	st, err := treetable.NewState([]treetable.Row{
 		{ID: "a", Label: "Alpha"},
 		{ID: "b", Label: "Beta"},
 	})
@@ -739,7 +739,7 @@ func TestTreeTableReentrantCompareSameIDDisableBlocksOldButton(t *testing.T) {
 				if !replaced {
 					replaced = true
 					labels["a"] = "Alpha Locked"
-					_ = st.ReplaceRows([]treetable.TreeTableRow{
+					_ = st.ReplaceRows([]treetable.Row{
 						{ID: "a", Label: "Alpha Locked", Disabled: true},
 						{ID: "b", Label: "Beta"},
 					})
@@ -768,7 +768,7 @@ func TestTreeTableReentrantCompareSameIDDisableBlocksOldButton(t *testing.T) {
 }
 
 func TestTreeTableSnapshotAndIndentVersionPrefixesNeverCollide(t *testing.T) {
-	buildRows := func(disableRoot bool, leafLabel string) []treetable.TreeTableRow {
+	buildRows := func(disableRoot bool, leafLabel string) []treetable.Row {
 		rows := deepChainRows(8)
 		rows[0].Disabled = disableRoot
 		cur := &rows[0]
@@ -779,14 +779,14 @@ func TestTreeTableSnapshotAndIndentVersionPrefixesNeverCollide(t *testing.T) {
 		return rows
 	}
 
-	st, err := treetable.NewTreeTableState(buildRows(false, "Leaf v0"))
+	st, err := treetable.NewState(buildRows(false, "Leaf v0"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(st.Close)
 	st.ExpandLoaded()
 
-	// NewTreeTableState already runs snapshot 1, so 647 more replacements bring
+	// NewState already runs snapshot 1, so 647 more replacements bring
 	// snapshotSeq to 648 ("i0" in base 36); the next snapshot is 649 ("i1"),
 	// which would collide with an unseparated "vi" + "1" indent stamp.
 	for range 647 {
@@ -861,7 +861,7 @@ func TestTreeTableReceiveChildrenResortsParentBranchUnderCustomCompare(t *testin
 		}
 	}
 
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+	st, err := treetable.NewState([]treetable.Row{
 		{ID: "alpha", Label: "Alpha", HasChildren: true},
 		{ID: "beta", Label: "Beta", HasChildren: true},
 	})
@@ -900,7 +900,7 @@ func TestTreeTableReceiveChildrenResortsParentBranchUnderCustomCompare(t *testin
 	}
 
 	// LoadState-dependent comparator also re-sorts on failed child reply.
-	stFail, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+	stFail, err := treetable.NewState([]treetable.Row{
 		{ID: "alpha", Label: "Alpha", HasChildren: true},
 		{ID: "beta", Label: "Beta", HasChildren: true},
 	})
@@ -913,8 +913,8 @@ func TestTreeTableReceiveChildrenResortsParentBranchUnderCustomCompare(t *testin
 		treetable.TreeTable(stFail, []ui.TableColumn{{ID: "status", Title: "Status", Sortable: true}}, nil, treetable.Options{
 			Label: prop.Str("LoadStatusSort"),
 			Compare: func(_, a, b string) int {
-				af := stFail.LoadState(a) == treetable.TreeTableLoadFailed
-				bf := stFail.LoadState(b) == treetable.TreeTableLoadFailed
+				af := stFail.LoadState(a) == treetable.LoadFailed
+				bf := stFail.LoadState(b) == treetable.LoadFailed
 				if af != bf {
 					if af {
 						return 1
@@ -942,7 +942,7 @@ func TestTreeTableReceiveChildrenResortsParentBranchUnderCustomCompare(t *testin
 }
 
 func TestTreeTableRetainCellsIndentClampDoesNotRemountBusinessCell(t *testing.T) {
-	st, err := treetable.NewTreeTableState(deepChainRows(8))
+	st, err := treetable.NewState(deepChainRows(8))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -994,7 +994,7 @@ func TestTreeTableRetainCellsIndentClampDoesNotRemountBusinessCell(t *testing.T)
 }
 
 func TestTreeTableRemountNarrowingWideColumnClampsDeepCheckbox(t *testing.T) {
-	st, err := treetable.NewTreeTableState(deepChainRows(8))
+	st, err := treetable.NewState(deepChainRows(8))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1057,9 +1057,9 @@ func TestTreeTableRemountNarrowingWideColumnClampsDeepCheckbox(t *testing.T) {
 }
 
 func TestTreeTableCustomSortRequestDoesNotRebuildUnrelatedCells(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-		{ID: "alpha", Label: "Alpha", Children: []treetable.TreeTableRow{{ID: "a1", Label: "A1"}}},
-		{ID: "beta", Label: "Beta", Children: []treetable.TreeTableRow{{ID: "b1", Label: "B1"}}},
+	st, err := treetable.NewState([]treetable.Row{
+		{ID: "alpha", Label: "Alpha", Children: []treetable.Row{{ID: "a1", Label: "A1"}}},
+		{ID: "beta", Label: "Beta", Children: []treetable.Row{{ID: "b1", Label: "B1"}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1088,9 +1088,9 @@ func TestTreeTableCustomSortRequestDoesNotRebuildUnrelatedCells(t *testing.T) {
 
 	// Stamp mounted rows with a snapshot prefix first so dropping prefixes would
 	// visibly remount beta/b1.
-	if err := st.ReplaceRows([]treetable.TreeTableRow{
-		{ID: "alpha", Label: "Alpha", Children: []treetable.TreeTableRow{{ID: "a1", Label: "A1"}}},
-		{ID: "beta", Label: "Beta", Children: []treetable.TreeTableRow{{ID: "b1", Label: "B1"}}},
+	if err := st.ReplaceRows([]treetable.Row{
+		{ID: "alpha", Label: "Alpha", Children: []treetable.Row{{ID: "a1", Label: "A1"}}},
+		{ID: "beta", Label: "Beta", Children: []treetable.Row{{ID: "b1", Label: "B1"}}},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1122,16 +1122,16 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 	// Fixed anchor branch keeps total node count high enough that ReceiveChildren
 	// on small branches exercises the incremental update path rather than always
 	// crossing the >50% full-rebuild threshold.
-	makeAnchor := func() treetable.TreeTableRow {
-		kids := make([]treetable.TreeTableRow, 12)
+	makeAnchor := func() treetable.Row {
+		kids := make([]treetable.Row, 12)
 		for i := range kids {
 			id := fmt.Sprintf("z-%02d", i)
-			kids[i] = treetable.TreeTableRow{ID: id, Label: "Anchor-" + id}
+			kids[i] = treetable.Row{ID: id, Label: "Anchor-" + id}
 		}
-		return treetable.TreeTableRow{ID: "z-anchor", Label: "Anchor", Children: kids}
+		return treetable.Row{ID: "z-anchor", Label: "Anchor", Children: kids}
 	}
 
-	buildRows := func(ids []string, withAnchor bool) []treetable.TreeTableRow {
+	buildRows := func(ids []string, withAnchor bool) []treetable.Row {
 		perm := append([]string(nil), ids...)
 		rng.Shuffle(len(perm), func(i, j int) { perm[i], perm[j] = perm[j], perm[i] })
 		n := 2 + rng.IntN(max(1, len(perm)-1))
@@ -1139,13 +1139,13 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 			n = len(perm)
 		}
 		rem := perm[:n]
-		var makeLevel func(depth int) []treetable.TreeTableRow
-		makeLevel = func(depth int) []treetable.TreeTableRow {
-			var out []treetable.TreeTableRow
+		var makeLevel func(depth int) []treetable.Row
+		makeLevel = func(depth int) []treetable.Row {
+			var out []treetable.Row
 			for len(rem) > 0 {
 				id := rem[0]
 				rem = rem[1:]
-				r := treetable.TreeTableRow{
+				r := treetable.Row{
 					ID:       id,
 					Label:    "Row-" + id,
 					Disabled: rng.IntN(7) == 0,
@@ -1173,7 +1173,7 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 	}
 
 	curRows := buildRows(idPool, true)
-	st, err := treetable.NewTreeTableState(curRows)
+	st, err := treetable.NewState(curRows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1186,7 +1186,7 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 			triggerReentrant = false
 			reentrantHits++
 			// Same-ID ReplaceRows inside Compare flipping Disabled on first root.
-			cp := append([]treetable.TreeTableRow(nil), curRows...)
+			cp := append([]treetable.Row(nil), curRows...)
 			cp[0].Disabled = !cp[0].Disabled
 			if err := st.ReplaceRows(cp); err == nil {
 				curRows = cp
@@ -1219,8 +1219,8 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 	h.SetLocale("en")
 	h.Frame()
 
-	var mutableIDs func([]treetable.TreeTableRow, *[]string)
-	mutableIDs = func(rows []treetable.TreeTableRow, dst *[]string) {
+	var mutableIDs func([]treetable.Row, *[]string)
+	mutableIDs = func(rows []treetable.Row, dst *[]string) {
 		for _, r := range rows {
 			if strings.HasPrefix(r.ID, "z-") {
 				continue
@@ -1230,8 +1230,8 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 		}
 	}
 
-	var findSubtree func([]treetable.TreeTableRow, string) ([]treetable.TreeTableRow, bool)
-	findSubtree = func(rows []treetable.TreeTableRow, target string) ([]treetable.TreeTableRow, bool) {
+	var findSubtree func([]treetable.Row, string) ([]treetable.Row, bool)
+	findSubtree = func(rows []treetable.Row, target string) ([]treetable.Row, bool) {
 		for _, r := range rows {
 			if r.ID == target {
 				return r.Children, true
@@ -1243,9 +1243,9 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 		return nil, false
 	}
 
-	var replaceSubtree func([]treetable.TreeTableRow, string, []treetable.TreeTableRow) []treetable.TreeTableRow
-	replaceSubtree = func(rows []treetable.TreeTableRow, target string, kids []treetable.TreeTableRow) []treetable.TreeTableRow {
-		out := make([]treetable.TreeTableRow, len(rows))
+	var replaceSubtree func([]treetable.Row, string, []treetable.Row) []treetable.Row
+	replaceSubtree = func(rows []treetable.Row, target string, kids []treetable.Row) []treetable.Row {
+		out := make([]treetable.Row, len(rows))
 		for i, r := range rows {
 			if r.ID == target {
 				r.Children = kids
@@ -1265,12 +1265,12 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 	}
 	// Build exact expected rendered rows (including load notices) by walking
 	// curRows independently from scratch.
-	expectedRows := func(rows []treetable.TreeTableRow, sortOrder ui.SortOrder) ([]expectedRow, int) {
-		var sortCopy func([]treetable.TreeTableRow) []treetable.TreeTableRow
-		sortCopy = func(in []treetable.TreeTableRow) []treetable.TreeTableRow {
-			cp := append([]treetable.TreeTableRow(nil), in...)
+	expectedRows := func(rows []treetable.Row, sortOrder ui.SortOrder) ([]expectedRow, int) {
+		var sortCopy func([]treetable.Row) []treetable.Row
+		sortCopy = func(in []treetable.Row) []treetable.Row {
+			cp := append([]treetable.Row(nil), in...)
 			if sortOrder.Column != "" && len(cp) > 1 {
-				slices.SortStableFunc(cp, func(a, b treetable.TreeTableRow) int {
+				slices.SortStableFunc(cp, func(a, b treetable.Row) int {
 					n := branchFirst(sortOrder.Column, a.ID, b.ID)
 					if sortOrder.Descending {
 						return -n
@@ -1282,20 +1282,20 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 		}
 		var out []expectedRow
 		noticeCount := 0
-		var walk func([]treetable.TreeTableRow)
-		walk = func(list []treetable.TreeTableRow) {
+		var walk func([]treetable.Row)
+		walk = func(list []treetable.Row) {
 			for _, r := range sortCopy(list) {
 				out = append(out, expectedRow{name: r.Label})
 				if st.IsExpanded(r.ID) {
 					walk(r.Children)
 					switch st.LoadState(r.ID) {
-					case treetable.TreeTableLoading:
+					case treetable.LoadLoading:
 						out = append(out, expectedRow{noticePrefix: r.Label + " · ", noticeText: "Loading children…"})
 						noticeCount++
-					case treetable.TreeTableLoadFailed:
+					case treetable.LoadFailed:
 						out = append(out, expectedRow{noticePrefix: r.Label + " · ", noticeText: st.LoadError(r.ID)})
 						noticeCount++
-					case treetable.TreeTableUnloaded:
+					case treetable.LoadUnloaded:
 						out = append(out, expectedRow{noticePrefix: r.Label + " · ", noticeText: "Load children"})
 						noticeCount++
 					}
@@ -1306,7 +1306,7 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 		return out, noticeCount
 	}
 
-	var inFlight []treetable.TreeTableRequest
+	var inFlight []treetable.Request
 	netErr := errors.New("transient")
 	var (
 		receiveOKHits   int
@@ -1346,7 +1346,7 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 				free = append(free, id)
 			}
 		}
-		var nextKids []treetable.TreeTableRow
+		var nextKids []treetable.Row
 		if len(free) > 0 && rng.IntN(4) != 0 {
 			nextKids = buildRows(free, false)
 		}
@@ -1404,7 +1404,7 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 		case 4, 5: // RequestChildren on an eligible non-loading branch
 			var branchIDs []string
 			for _, id := range ids {
-				if st.HasChildren(id) && st.LoadState(id) != treetable.TreeTableLoading {
+				if st.HasChildren(id) && st.LoadState(id) != treetable.LoadLoading {
 					branchIDs = append(branchIDs, id)
 				}
 			}
@@ -1421,7 +1421,7 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 			if len(inFlight) == 0 {
 				var branchIDs []string
 				for _, id := range ids {
-					if st.HasChildren(id) && st.LoadState(id) != treetable.TreeTableLoading {
+					if st.HasChildren(id) && st.LoadState(id) != treetable.LoadLoading {
 						branchIDs = append(branchIDs, id)
 					}
 				}

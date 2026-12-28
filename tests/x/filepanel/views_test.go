@@ -29,7 +29,10 @@ func TestStandaloneFileViews(t *testing.T) {
 			filepanel.View(&st, docSig, filepanel.ViewOptions{
 				RootPath:    prop.Str("/repo"),
 				MissingPath: prop.Str("docs/guide.md"),
-				OnSave: func(path, body string) {
+				OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					path, body := req.Path, req.Content
+					defer complete("", nil)
+
 					saveCalls++
 					savedPath = path
 					savedBody = body
@@ -91,8 +94,11 @@ func TestStandaloneFileViews(t *testing.T) {
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 			filepanel.View(&st, docSig, filepanel.ViewOptions{
-				Prefs:  &prefs,
-				OnSave: func(_, _ string) { saveCalls++ },
+				Prefs: &prefs,
+				OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					saveCalls++
+					complete("", nil)
+				},
 			}).Key("fv-stale")
 		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
@@ -147,7 +153,10 @@ func TestStandaloneFileViews(t *testing.T) {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 			filepanel.View(&st, ui.NewSignal(doc), filepanel.ViewOptions{
 				OnChange: func(_, _ string) { changeCalls++ },
-				OnSave: func(_, body string) {
+				OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					body := req.Content
+					defer complete("", nil)
+
 					saveCalls++
 					savedBody = body
 				},
@@ -224,8 +233,11 @@ func TestStandaloneFileViews(t *testing.T) {
 				tt := panelTester(t, func() {
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 					filepanel.View(&st, ui.NewSignal(tc.doc), filepanel.ViewOptions{
-						Prefs:  &prefs,
-						OnSave: func(_, _ string) { saveCalls++ },
+						Prefs: &prefs,
+						OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+							saveCalls++
+							complete("", nil)
+						},
 					}).Key("fv-guard")
 				}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.SetLocale("en")
@@ -301,7 +313,10 @@ func TestStandaloneFileViews(t *testing.T) {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 			filepanel.View(&st, ui.NewSignal(doc), filepanel.ViewOptions{
 				Prefs: &prefs,
-				OnSave: func(path, body string) {
+				OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					path, body := req.Path, req.Content
+					defer complete("", nil)
+
 					saveCalls++
 					savedPath = path
 					savedBody = body

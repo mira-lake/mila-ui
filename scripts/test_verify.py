@@ -189,6 +189,8 @@ esac
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             script, commands = self._stage_official_toolchain(root)
+            workspace = root.resolve()/'go.work'
+            workspace.write_text('go 1.27.3\nuse .\n')
             trace, shared, steps = root/'trace', root/'shared', root/'steps'
             # Node may share a directory with bash and the other core utilities.
             for name in ('bash', 'dirname', 'mktemp', 'rm', 'find'):
@@ -219,27 +221,31 @@ esac
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     step_lines = steps.read_text().splitlines()
-                    self.assertEqual(len(step_lines), 5 if with_node else 4, step_lines)
-                    vet, mygo, native, wasm = step_lines[:4]
-                    self.assertRegex(vet, r'^native vet -overlay=.*/tests\.json \./\.\.\.$')
-                    overlay = vet.removeprefix('native vet ').removesuffix(' ./...')
-                    self.assertEqual(mygo, 'native tool mygo vet .')
+                    modules = ['.', './cmd/gallery', './internal/gallery', './internal/galleryfont', './tests']
+                    self.assertEqual(len(step_lines), len(modules) + 3 + int(with_node), step_lines)
+                    vet, *mygo, native, wasm = step_lines[:-1] if with_node else step_lines
+                    patterns = ''.join(f' {module}/...' for module in modules)
+                    self.assertTrue(vet.endswith(patterns), vet)
+                    overlay = vet.removeprefix('native vet ').removesuffix(patterns)
+                    self.assertRegex(overlay, r'^-overlay=.*/tests\.json$')
+                    self.assertEqual(mygo, [f'native tool mygo vet {module}' for module in modules])
                     self.assertRegex(native, r'^native build -o .*/gallery \./cmd/gallery$')
                     check_dir = Path(native.split(' -o ', 1)[1].split(' ', 1)[0]).parent
                     self.assertEqual(shared.read_text().splitlines(), [
                         '-m', 'scripts/check-locales.py', 'scripts/check-hygiene.py --strict', 'gofmt', 'scripts/check-sdk.py',
                         'scripts/generate-agent-guides.py --check', 'scripts/generate-skill-index.py --check',
+                        'scripts/generate-overview.py --check',
                         'scripts/generate-gallery-examples.py --check', 'scripts/check-doc-examples.py official',
                         'scripts/size_gate.py --profile probe',
                         f'scripts/size_gate.py --profile gallery --check-wasm {check_dir}/gallery.wasm',
                     ])
                     canonical_build = wasm_build.wasm_build_args('./cmd/gallery', check_dir/'gallery.wasm')
                     expected_wasm = ''.join(f'<{a}>' for a in canonical_build[1:])
-                    self.assertEqual(wasm, f'wasm-build|GOOS=js|GOARCH=wasm|CGO=0|GOWORK=off|{expected_wasm}')
+                    self.assertEqual(wasm, f'wasm-build|GOOS=js|GOARCH=wasm|CGO=0|GOWORK={workspace}|{expected_wasm}')
                     if with_node:
                         canonical_test = ['test', *canonical_build[2:-3], '-count=1', '-exec=/toolchain/lib/wasm/go_js_wasm_exec', './cmd/gallery']
                         expected_node = ''.join(f'<{a}>' for a in canonical_test)
-                        self.assertEqual(step_lines[4], f'wasm-test|GOOS=js|GOARCH=wasm|CGO=0|GOWORK=off|GOMAXPROCS=1|{expected_node}')
+                        self.assertEqual(step_lines[-1], f'wasm-test|GOOS=js|GOARCH=wasm|CGO=0|GOWORK={workspace}|GOMAXPROCS=1|{expected_node}')
                     options = '<-timeout=20m>' + ('<-coverpkg=./ui/...>' if coverage == '1' else '')
                     fresh = '<test><-count=1>' + options
                     cached = fresh if ci or '1' in (disable, coverage) else '<test>' + options
@@ -732,6 +738,7 @@ fi
         (local/'build_job.py').write_text(
             "import json, os, sys\nfrom pathlib import Path\n"
             "Path(os.environ['TRACE']).write_text(json.dumps(sys.argv[1:]))\n")
+        (r.primary/'go.work').write_text('go 1.27.3\nuse .\n')
         for args, command in (([], ['go', 'build', './cmd/gallery', './examples/...']),
                               (['quick', './tests/button'], ['go', 'test', '-count=1', './tests/button']),
                               (['quick', './tests/x/session'], ['go', 'test', '-count=1', './tests/x/session']),
@@ -753,7 +760,10 @@ fi
             checked = subprocess.run([str(local/'check.sh'), *args], cwd=r.primary, env=self.env,
                                      capture_output=True, text=True)
             self.assertEqual(checked.returncode, 0, checked.stderr)
-            self.assertEqual(json.loads(self.trace.read_text()), ['--', *command])
+            self.assertEqual(json.loads(self.trace.read_text()), [
+                '--', 'bash', '-ec', 'GOWORK=off go build ./...\nGOWORK=off go vet ./...\nexec "$@"',
+                'quick', *command,
+            ])
         self.assertFalse((r.primary/'.git/mila-checks').exists())
 
     def test_quick_disallows_shards_with_selection_or_custom_execution(self):
@@ -834,7 +844,7 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
         for path in ('ui/button/button.go', 'ui/markdown/cjk_breaks.go', 'x/session/doc.go',
                      'internal/uikernel/workingcore/core.go',
                      'internal/gallery/slider_range_test.go', 'cmd/gallery/main.go', 'examples/button/button.go',
-                     'go.mod', 'go.sum'):
+                     'go.mod', 'go.sum', 'go.work', 'go.work.sum', 'tests/go.mod', 'tests/go.sum'):
             self.assertEqual(verify.classify_fast_scope([path]), (True, False))
         self.assertEqual(verify.classify_fast_scope(['scripts/verify.py']), (False, True))
         for path in ('scripts/generate-gallery-examples.py', 'scripts/check.sh', 'scripts/shard_test_exec.py'):
@@ -1002,7 +1012,7 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
                 cmd.write_text("""#!/bin/sh
 case "$1" in
     -m) echo scripts >> "$TRACE" ;;
-    scripts/generate-gallery-examples.py|scripts/wasm_build.py|scripts/size_gate.py) echo "$*" >> "$TRACE" ;;
+    scripts/generate-overview.py|scripts/generate-gallery-examples.py|scripts/wasm_build.py|scripts/size_gate.py) echo "$*" >> "$TRACE" ;;
     list) printf '%s\\n' example.org/ui/internal/gallery example.org/ui/tests/architecture example.org/ui/tests/markdown example.org/ui/tests/visual example.org/ui/tests/button ;;
     test)
         printf 'skip_skill=%s:' "${MILA_SKIP_SKILL_INDEX_CHECK:-0}" >> "$TRACE"
@@ -1027,6 +1037,7 @@ esac
             output = Path(lines[-1].split('<')[3].rstrip('>'))
             self.assertEqual(output.name, 'gallery')
             self.assertEqual(lines, [
+                'scripts/generate-overview.py --check',
                 'scripts/size_gate.py --profile probe',
                 'skip_skill=1:<test><-count=1><-timeout=20m><example.org/ui/tests/architecture>',
                 f'skip_skill=0:<test><-overlay={output.parent}/tests.json><-timeout=20m><example.org/ui/tests/markdown><example.org/ui/tests/button>',
@@ -1037,6 +1048,7 @@ esac
             res_gal = subprocess.run(['bash', str(scripts/'check.sh'), 'fast'], env=env_with_gallery, capture_output=True, text=True)
             self.assertEqual(res_gal.returncode, 0, res_gal.stdout + res_gal.stderr)
             gal_lines = trace.read_text().splitlines()
+            self.assertIn('scripts/generate-overview.py --check', gal_lines)
             self.assertIn('scripts/generate-gallery-examples.py --check', gal_lines)
             self.assertIn('skip_skill=0:<test><-timeout=20m><-run><^TestCatalog><./internal/gallery>', gal_lines)
             self.assertNotIn('tests/visual', '\n'.join(gal_lines))

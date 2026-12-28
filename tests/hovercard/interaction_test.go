@@ -57,7 +57,7 @@ func TestPendingHoverRestartsAfterUnavailable(t *testing.T) {
 			}
 			h.Frame()
 			h.Advance(time.Second)
-			if scope.IsOpen() || h.FrameRequested() {
+			if scope.Open() || h.FrameRequested() {
 				t.Fatal("unavailable trigger left an open preview or scheduled frames")
 			}
 
@@ -68,11 +68,11 @@ func TestPendingHoverRestartsAfterUnavailable(t *testing.T) {
 			h.MoveTo(ui.Point{X: 420, Y: 240})
 			moveToHoverTrigger(t, h, "reference")
 			h.Advance(hovercard.DefaultOpenDelay - 40*time.Millisecond)
-			if scope.IsOpen() {
+			if scope.Open() {
 				t.Fatal("restored trigger reused hover time from before it was unavailable")
 			}
 			h.Advance(50 * time.Millisecond)
-			if !scope.IsOpen() {
+			if !scope.Open() {
 				t.Fatal("restored trigger did not open after a fresh hover delay")
 			}
 		})
@@ -163,12 +163,12 @@ func TestIndependentScopesCanReusePreviewID(t *testing.T) {
 	h.Key(0, ui.KeyTab)
 	moveToHoverTrigger(t, h, "second")
 	h.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
-	if !scopes[0].IsOpen() || !scopes[1].IsOpen() ||
+	if !scopes[0].Open() || !scopes[1].Open() ||
 		!h.HasText("first preview") || !h.HasText("second preview") {
 		t.Fatal("independent scopes did not render both previews with the same public ID")
 	}
 	h.Key(0, ui.KeyEscape)
-	if !scopes[0].IsOpen() || scopes[1].IsOpen() ||
+	if !scopes[0].Open() || scopes[1].Open() ||
 		!h.HasText("first preview") || h.HasText("second preview") {
 		t.Fatal("Escape did not dismiss only the top preview")
 	}
@@ -192,15 +192,15 @@ func TestClippedKeyboardTriggerDoesNotReopen(t *testing.T) {
 		})
 	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("setup: keyboard focus did not open preview")
 	}
 	scroll.ScrollTo(0, 200)
 	for range 5 {
 		h.Frame()
 	}
-	if scope.IsOpen() || !slices.Equal(events, []bool{true, false}) {
-		t.Fatalf("clipped trigger retained or reopened its preview: open=%v events=%v", scope.IsOpen(), events)
+	if scope.Open() || !slices.Equal(events, []bool{true, false}) {
+		t.Fatalf("clipped trigger retained or reopened its preview: open=%v events=%v", scope.Open(), events)
 	}
 }
 
@@ -226,8 +226,8 @@ func TestOpenCallbackCanUnmountTrigger(t *testing.T) {
 	}, testkit.WithSize(440, 260), testkit.WithReduceMotion(true))
 	moveToHoverTrigger(t, h, "reference")
 	h.Advance(time.Second)
-	if scope.IsOpen() || !h.HasText("Closed reference") || !slices.Equal(events, []bool{true, false}) {
-		t.Fatalf("callback unmount left stale view: open=%v events=%v texts=%v", scope.IsOpen(), events, h.Texts())
+	if scope.Open() || !h.HasText("Closed reference") || !slices.Equal(events, []bool{true, false}) {
+		t.Fatalf("callback unmount left stale view: open=%v events=%v texts=%v", scope.Open(), events, h.Texts())
 	}
 }
 
@@ -269,7 +269,7 @@ func TestAnimatedPreviewReleasesHiddenAndUnmountedOwners(t *testing.T) {
 				mounted.Set(false)
 			}
 			h.Frame()
-			if scope.IsOpen() || h.HasText("Active: ref") {
+			if scope.Open() || h.HasText("Active: ref") {
 				t.Fatal("host still shows the released preview as active")
 			}
 			if mode == "animated trigger exit" {
@@ -308,12 +308,12 @@ func TestPointerCanReadChildPreviewOutsideParent(t *testing.T) {
 	}
 	h.MoveTo(ui.Point{X: child.Bounds.X + child.Bounds.W/2, Y: child.Bounds.Y + child.Bounds.H/2})
 	h.Advance(time.Second)
-	if !outer.IsOpen() || !inner.IsOpen() || !h.HasText("UTF-8") {
+	if !outer.Open() || !inner.Open() || !h.HasText("UTF-8") {
 		t.Fatal("entering the child preview closed its parent")
 	}
 	h.MoveTo(ui.Point{X: 690, Y: 450})
 	h.Advance(time.Second)
-	if outer.IsOpen() || inner.IsOpen() || h.FrameRequested() {
+	if outer.Open() || inner.Open() || h.FrameRequested() {
 		t.Fatal("leaving both previews did not settle")
 	}
 }
@@ -356,7 +356,7 @@ func TestScopeCloseCancelsPendingHoverUntilPointerLeaves(t *testing.T) {
 			scope.Dismiss()
 			h.Frame()
 			h.Advance(time.Second)
-			if scope.IsOpen() || len(events) != 0 || h.FrameRequested() {
+			if scope.Open() || len(events) != 0 || h.FrameRequested() {
 				t.Fatalf("cancelled pending intent reopened the scope: active=%q events=%v", scope.ActiveID(), events)
 			}
 			h.MoveTo(ui.Point{X: 460, Y: 280})
@@ -401,18 +401,18 @@ func testWindowHideClearsScopeWarmth(t *testing.T, unmount bool) {
 		mountFirst.Set(false)
 	} else {
 		h.MoveTo(ui.Point{X: 460, Y: 280})
-		if scope.IsOpen() {
+		if scope.Open() {
 			t.Fatal("setup: leaving the preview should close it")
 		}
 	}
 	h.SetWindowHidden(true)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("hiding the window did not release the preview")
 	}
 	h.SetWindowHidden(false)
 	moveToHoverTrigger(t, h, "Second")
 	h.Advance(hovercard.DefaultWarmDelay + 5*time.Millisecond)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatalf("hidden window retained a previous interaction's warm delay: %q", scope.ActiveID())
 	}
 	h.Advance(hovercard.DefaultOpenDelay)
@@ -455,7 +455,7 @@ func TestHoverCardReturnsZeroOnEscape(t *testing.T) {
 		t.Fatal("expected valid panel while open")
 	}
 	h.Key(0, ui.KeyEscape)
-	if scope.IsOpen() || panel.Peek().Valid() {
+	if scope.Open() || panel.Peek().Valid() {
 		t.Fatal("HoverCard returned a valid panel after Escape dismissed it")
 	}
 }
@@ -472,13 +472,13 @@ func TestDisabledTriggerClosesPreviewImmediately(t *testing.T) {
 		}, func() { ui.Text("Preview") })
 	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	moveToHoverTrigger(t, h, "Reference")
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("setup: pointer did not open preview")
 	}
 	disabled.Set(true)
 	h.Frame()
 	h.Frame()
-	if scope.IsOpen() || h.HasText("Preview") || !slices.Equal(events, []bool{true, false}) {
+	if scope.Open() || h.HasText("Preview") || !slices.Equal(events, []bool{true, false}) {
 		t.Fatalf("disabled trigger kept preview open: active=%q events=%v", scope.ActiveID(), events)
 	}
 }
@@ -496,14 +496,14 @@ func TestOutsideKeepFocusClickDismissesKeyboardPreview(t *testing.T) {
 		})
 	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
-	if !scope.IsOpen() || !h.Focused("Reference") {
+	if !scope.Open() || !h.Focused("Reference") {
 		t.Fatal("setup: keyboard focus did not open the preview")
 	}
 	h.MustClick("Auxiliary")
 	h.Advance(time.Second)
-	if scope.IsOpen() || h.HasText("Preview") || !h.Focused("Reference") || !slices.Equal(events, []bool{true, false}) {
+	if scope.Open() || h.HasText("Preview") || !h.Focused("Reference") || !slices.Equal(events, []bool{true, false}) {
 		t.Fatalf("outside KeepFocus click did not dismiss keyboard preview: open=%v focused=%v events=%v",
-			scope.IsOpen(), h.Focused("Reference"), events)
+			scope.Open(), h.Focused("Reference"), events)
 	}
 }
 
@@ -528,8 +528,8 @@ func TestScopeCloseInsideOnOpenChange(t *testing.T) {
 	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	h.Advance(time.Second)
-	if contentBuilds != 0 || scope.IsOpen() || !slices.Equal(events, []bool{true, false}) {
-		t.Fatalf("preview was built after its open callback closed the scope: builds=%d open=%v events=%v", contentBuilds, scope.IsOpen(), events)
+	if contentBuilds != 0 || scope.Open() || !slices.Equal(events, []bool{true, false}) {
+		t.Fatalf("preview was built after its open callback closed the scope: builds=%d open=%v events=%v", contentBuilds, scope.Open(), events)
 	}
 }
 
@@ -555,8 +555,8 @@ func TestUnmountReleasesScopeAndDoesNotLeaveWarmOrPending(t *testing.T) {
 	}
 	mounted.Set(false)
 	h.Frame()
-	if scope.IsOpen() || scope.ActiveID() != "" {
-		t.Fatalf("unmounting idle open preview left Scope active: open=%v id=%q", scope.IsOpen(), scope.ActiveID())
+	if scope.Open() || scope.ActiveID() != "" {
+		t.Fatalf("unmounting idle open preview left Scope active: open=%v id=%q", scope.Open(), scope.ActiveID())
 	}
 	if h.HasText("First preview") {
 		t.Fatal("unmounting idle open preview left text mounted")

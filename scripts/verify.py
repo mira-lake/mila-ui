@@ -18,6 +18,10 @@ GALLERY_RELEVANT_PREFIXES = ('ui/', 'x/', 'internal/', 'cmd/', 'examples/')
 GALLERY_RELEVANT_FILES = frozenset({
     'go.mod',
     'go.sum',
+    'go.work',
+    'go.work.sum',
+    'tests/go.mod',
+    'tests/go.sum',
     'scripts/generate-gallery-examples.py',
     'scripts/check.sh',
     'scripts/shard_test_exec.py',
@@ -91,6 +95,11 @@ def quick(args):
             and not any(arg.lstrip('-').partition('=')[0] == 'overlay' for arg in args)):
         command = [sys.executable, 'scripts/private_tests.py', '-count=1', *args]
     env = dict(build_env(), CGO_ENABLED='0')
+    if (root/'go.work').is_file():
+        # Check the library in isolation before running checkout-only packages.
+        env['GOWORK'] = str(root/'go.work')
+        command = ['bash', '-ec', 'GOWORK=off go build ./...\nGOWORK=off go vet ./...\nexec "$@"',
+                   'quick', *command]
     if 'MILA_BUILD_ROOT' not in env:
         # The per-worktree Git directory survives branch switches and linked worktree moves.
         git_dir = Path(git('rev-parse', '--absolute-git-dir', cwd=root)).resolve()

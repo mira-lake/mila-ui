@@ -16,6 +16,22 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Curve selects how line and area charts connect adjacent points.
+type Curve = chart.Curve
+
+const (
+	// CurveLinear connects points with straight segments.
+	CurveLinear = chart.CurveLinear
+	// CurveMonotone smooths the line without overshooting adjacent values.
+	CurveMonotone = chart.CurveMonotone
+	// CurveStepAfter holds each value until the next point.
+	CurveStepAfter = chart.CurveStepAfter
+	// CurveStepBefore switches to the next value at the start of the segment.
+	CurveStepBefore = chart.CurveStepBefore
+	// CurveStep switches values at the midpoint of each segment.
+	CurveStep = chart.CurveStep
+)
+
 // LineChartRange is an explicit finite increasing Y domain whose bounds have
 // finite difference and magnitude at most math.MaxFloat64/8.
 type LineChartRange struct {
@@ -60,7 +76,7 @@ type LineChartOptions struct {
 	// Height sets the plot height in DIPs; non-positive values default to 240 DIPs.
 	Height float32
 	// Curve selects the segment interpolation style used between adjacent known points.
-	Curve chart.Curve
+	Curve Curve
 	// ShowPoints renders circular point markers at known observations when true.
 	ShowPoints bool
 	// HideLegend omits the interactive series legend bar when true.
@@ -357,10 +373,10 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						for _, b := range thresholds {
 							paint.grid.drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, y.At(b.value)), 1.25, 5, 4, paintutil.Color(p.Theme(), b.rule))
 						}
-						paint.draw(p, q, r, o, areaOptions, highlighted, selected, t.Chart.Cursor, t.Surface.Canvas, t.Chart.Baseline, t.Traits.FlatRestingSurfaces, drawZero, zeroAt, avoid)
+						paint.draw(p, q, r, o, areaOptions, highlighted, selected, t, drawZero, zeroAt, avoid)
 					})
 					paint.layout = s.layoutRevision()
-					paint.drawMarkers(p, q, r, o, highlighted, selected, t.Surface.Canvas, t.Traits.FlatRestingSurfaces)
+					paint.drawMarkers(p, q, r, o, highlighted, selected, t)
 					if q < 1 {
 						guard.next(p)
 					} else if animatingReadout {

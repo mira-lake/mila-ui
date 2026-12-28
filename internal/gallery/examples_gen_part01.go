@@ -609,8 +609,7 @@ ui.Show(submitted.Get, func() {
 	})
 })`, "examples/approval/approval.go", true
 	case "AreaChart-01":
-		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
-// Retain one chart.AreaChartState per chart on the owning window model.
+		return `// Retain one chart.AreaChartState per chart on the owning window model.
 // Adopt host snapshots outside View on the UI thread.
 if !model.Initialized {
 	snapshot := chart.AreaChartSnapshot{
@@ -644,7 +643,7 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("kToken"),
 		Height:      250,
-		Curve:       mygochart.CurveLinear,
+		Curve:       chart.CurveLinear,
 		ShowPoints:  false,
 		Loading:     prop.False,
 		Error:       prop.Str(""),
@@ -659,8 +658,7 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 	Gradient: false,
 })`, "examples/chart/area.go", true
 	case "AreaChart-02":
-		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
-// Retain one chart.AreaChartState per chart on the owning window model.
+		return `// Retain one chart.AreaChartState per chart on the owning window model.
 // Adopt host snapshots outside View on the UI thread.
 if !model.Initialized {
 	snapshot := chart.AreaChartSnapshot{
@@ -694,7 +692,7 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("kToken"),
 		Height:      250,
-		Curve:       mygochart.CurveMonotone,
+		Curve:       chart.CurveMonotone,
 		ShowPoints:  false,
 		Loading:     prop.False,
 		Error:       prop.Str(""),
@@ -709,8 +707,7 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 	Gradient: true,
 })`, "examples/chart/area.go", true
 	case "AreaChart-03":
-		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
-// Retain one chart.AreaChartState per chart on the owning window model.
+		return `// Retain one chart.AreaChartState per chart on the owning window model.
 // Adopt host snapshots outside View on the UI thread.
 if !model.Initialized {
 	snapshot := chart.AreaChartSnapshot{
@@ -746,7 +743,7 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("kToken"),
 		Height:      250,
-		Curve:       mygochart.CurveMonotone,
+		Curve:       chart.CurveMonotone,
 		ShowPoints:  false,
 		Loading:     prop.False,
 		Error:       prop.Str(""),
@@ -761,8 +758,7 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 	Gradient: false,
 })`, "examples/chart/area.go", true
 	case "AreaChart-04":
-		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
-// Retain one chart.AreaChartState per chart on the owning window model.
+		return `// Retain one chart.AreaChartState per chart on the owning window model.
 // Adopt host snapshots outside View on the UI thread.
 if !model.Initialized {
 	snapshot := chart.AreaChartSnapshot{
@@ -798,7 +794,7 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("kToken"),
 		Height:      250,
-		Curve:       mygochart.CurveMonotone,
+		Curve:       chart.CurveMonotone,
 		ShowPoints:  false,
 		Loading:     prop.False,
 		Error:       prop.Str(""),
@@ -813,8 +809,7 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 	Gradient: false,
 })`, "examples/chart/area.go", true
 	case "AreaChart-05":
-		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
-// Retain one chart.AreaChartState per chart on the owning window model.
+		return `// Retain one chart.AreaChartState per chart on the owning window model.
 // Adopt host snapshots outside View on the UI thread.
 if !model.Initialized {
 	snapshot := chart.AreaChartSnapshot{
@@ -850,7 +845,7 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 		Unit:        prop.Str("kToken"),
 		Height:      250,
-		Curve:       mygochart.CurveMonotone,
+		Curve:       chart.CurveMonotone,
 		ShowPoints:  false,
 		Loading:     prop.False,
 		Error:       prop.Str(""),

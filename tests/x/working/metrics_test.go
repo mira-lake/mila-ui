@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -696,7 +697,32 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		}
 	})
 
+	t.Run("translation label expands outside its fixed slot", func(t *testing.T) {
+		tt := newWindow(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
+				Actions: func() {
+					speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
+						ShowOriginalLabel: func() string { return "Read original" },
+					})
+				},
+			})
+		}, 340, 160)
+		tt.Frame()
+		toggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Read original")
+		if !ok {
+			t.Fatal("missing translation toggle")
+		}
+		tt.MoveTo(toggle.Bounds.Center())
+		tt.Advance(500 * time.Millisecond)
+		hit, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+		if !ok || hit.Bounds.Y < toggle.Bounds.Y+toggle.Bounds.H {
+			t.Fatalf("translation label did not push readings down: toggle=%v reading=%v", toggle.Bounds, hit.Bounds)
+		}
+	})
+
 	t.Run("CopyButton receipt stays pushed after pointer exit", func(t *testing.T) {
+		extra := ui.NewSignal(false)
 		tt := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(false))
 			ui.Column().Style(st.Size(st.Fill)).Children(func() {
@@ -710,6 +736,7 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 								ExpandLabel:      true,
 							})
 							button.ExpandingIconButton("Fork", icons.GitFork(), style)
+							ui.Show(extra.Get, func() { button.IconButton("More", icons.Copy(), style) })
 						})
 					},
 				})
@@ -752,7 +779,9 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 			t.Fatalf("readings rose back onto widened CopyButton receipt: copy=%v hit=%v (rest=%v)", copyNow.Bounds, hitDuringReceipt.Bounds, hitRest.Bounds)
 		}
 
-		// After receipt expires and collapses, readings return to resting line.
+		// A new static action changes the resting width during the receipt.
+		extra.Set(true)
+		tt.Frame()
 		tt.Advance(2500 * time.Millisecond)
 		tt.Frame()
 		hitAfter, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
@@ -813,5 +842,99 @@ func TestRoundMetricsReservesWiderRestingActions(t *testing.T) {
 	}
 	if tt.HasText("Completed") {
 		t.Fatal("outcome overlaps wider resting actions")
+	}
+}
+
+func TestRoundMetricsActionWidthFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		withButton bool
+	}{
+		{"unregistered", false},
+		{"after-unmount", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			show := ui.NewSignal(tc.withButton)
+			hover := ui.NewSignal(false)
+			rest := ui.NewSignal(float32(28))
+			wide := ui.NewSignal(float32(108))
+			var custom ui.Element
+			tt := newWindow(t, func() {
+				working.RoundMetrics(snapOf(working.MetricsSnapshot{Terminal: true, Outcome: "Completed"}), nil, working.MetricsOptions{
+					Actions: func() {
+						custom = ui.ButtonBase().Label("Custom").OnHover(hover.Set).Style(st.Height(28), st.Width(func() float32 {
+							if hover.Get() {
+								return wide.Get()
+							}
+							return rest.Get()
+						}))
+						ui.Show(show, func() {
+							button.ExpandingIconButton("Fork", icons.GitFork(), button.Style{Size: button.Small})
+						})
+					},
+				})
+			}, 420, 120)
+			outside := ui.Point{X: 400, Y: 100}
+			tt.MoveTo(outside)
+			tt.Advance(theme.DurationNormal)
+			reading := func() ui.Rect { return tt.MustFind("Completed") }
+			base := reading()
+			enter := func() {
+				t.Helper()
+				tt.MoveTo(custom.Bounds().Center())
+				tt.Advance(2 * theme.DurationNormal)
+				if custom.Bounds().W <= rest.Peek() {
+					t.Fatal("custom action did not widen on hover")
+				}
+			}
+			if tc.withButton {
+				// While a reporting button is present, its state takes precedence.
+				enter()
+				if reading().Y != base.Y {
+					t.Fatal("inferred expansion despite registered button")
+				}
+				tt.MoveTo(outside)
+				show.Set(false)
+				tt.Advance(2 * theme.DurationNormal)
+			}
+
+			enter()
+			if got := reading(); got.Y <= base.Y || got.Y < custom.Bounds().Y+custom.Bounds().H {
+				t.Fatalf("wider action %v did not push reading %v below it: %v", custom.Bounds(), base, got)
+			}
+			tt.MoveTo(outside)
+			tt.Advance(2 * theme.DurationNormal)
+			if got := reading(); got != base {
+				t.Fatalf("reading after hover = %v, want %v", got, base)
+			}
+			assertStopped(t, tt)
+
+			// Static growth outside the settle window updates the baseline immediately.
+			rest.Set(32)
+			tt.Advance(2 * theme.DurationNormal)
+			if got := reading(); got.Y != base.Y {
+				t.Fatalf("static width growth pushed the reading: %v", got)
+			}
+
+			// A one-DIP change stays below the push threshold. Keep that
+			// width on exit so the settle timer must adopt the new baseline.
+			wide.Set(33)
+			enter()
+			rest.Set(33)
+			tt.MoveTo(outside)
+			if tt.Timers() == 0 {
+				t.Fatal("missing settle timer after a small width change")
+			}
+			tt.Advance(2 * theme.DurationNormal)
+			assertStopped(t, tt)
+			wide.Set(34)
+			enter()
+			if got := reading(); got.Y != base.Y {
+				t.Fatalf("one-DIP hover used the stale resting width: %v", got)
+			}
+			tt.MoveTo(outside)
+			tt.Advance(2 * theme.DurationNormal)
+			assertStopped(t, tt)
+		})
 	}
 }

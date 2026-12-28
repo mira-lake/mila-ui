@@ -8,7 +8,7 @@ Hybrid Markdown editor with MyGo `github.com/egoist/mygo/ui/richtext` and `ui/co
 
 ## Use / Do Not Use
 
-- Use `markdowneditor.MarkdownEditor` for interactive Markdown authoring that switches cleanly between formatted rich text (`markdowneditor.ModeRich`) and raw syntax-highlighted source (`markdowneditor.ModeSource`).
+- Use `markdowneditor.MarkdownEditor` to switch between rich text and syntax-highlighted Markdown source.
 - Use `markdown.Reader` ([markdown.md](markdown.md)) for read-only formatted documents or streaming assistant replies.
 - Use `codeeditor.CodeEditor` ([code-editor.md](code-editor.md)) directly for source-only code files, multi-cursor editing, folding, or find/replace workflows.
 - Use `textarea.TextArea` ([textarea.md](textarea.md)) for short plain-text fields without formatting chrome.
@@ -18,7 +18,7 @@ Hybrid Markdown editor with MyGo `github.com/egoist/mygo/ui/richtext` and `ui/co
 - Import `github.com/mira-lake/mila-ui/ui/markdowneditor` and `github.com/mira-lake/mila-ui/ui/prop`.
 - Primary call: `markdowneditor.MarkdownEditor(state, o)` returning the outer `ui.Element`, with `*markdowneditor.State` and `markdowneditor.Options` (`Label`/`Placeholder` `prop.Text`; `ReadOnly`/`AutoSave` `prop.Bool`; static `Height`/`MaxWidth`/`BodySize`/`Frameless`/`HideToolbar`/`FormattingDefaultOpen`/`HideStatus`/`CodeStyle`/`ColorMode`/`CompactModeToggle`/`HideSaveWhenClean`; `Leading`/`LeadingActions`/`Actions`/`TrailingActions` slots; `OnChange`/`OnSave`/`OnLink`/`OnModeChange`). Panics when `state` is nil. Use native `Element.Disabled`, `Element.Style` (reactive height), and `theme.WithReducedMotion` / `motion.Adopt`.
 - Modes & metadata: `markdowneditor.Mode` (`markdowneditor.ModeRich`, `markdowneditor.ModeSource`), `markdowneditor.RoundTripInfo` (`RoundTripInfo.HasLossyBlocks`).
-- State methods: `State.SetMarkdown`, `State.RestoreDraft`, `State.Markdown`, `State.Dirty`, `State.Composing`, `State.MarkSaved`, `State.SaveConfirmation`, `State.Mode`, `State.SetMode`, `State.CodeStyle`, `State.SetCodeStyle`, `State.ColorMode`, `State.SetColorMode`, `State.FormattingOpen`, `State.SetFormattingOpen`, `State.CanUndo`, `State.CanRedo`, `State.Undo`, `State.Redo`, `State.Info`, `State.WordCount`, `State.CharCount`, `State.Document`, `State.SourceState`, `State.Frontmatter`, `State.Dismiss`.
+- State methods: `State.SetMarkdown`, `State.RestoreDraft`, `State.Markdown`, `State.Dirty`, `State.Composing`, `State.MarkSaved`, `State.MarkSavedAs`, `State.SaveConfirmation`, `State.Mode`, `State.SetMode`, `State.CodeStyle`, `State.SetCodeStyle`, `State.ColorMode`, `State.SetColorMode`, `State.FormattingOpen`, `State.SetFormattingOpen`, `State.CanUndo`, `State.CanRedo`, `State.Undo`, `State.Redo`, `State.Info`, `State.WordCount`, `State.CharCount`, `State.Document`, `State.SourceState`, `State.Frontmatter`, `State.Dismiss`.
 - Forms: `MarkdownEditor-01` (framed rich/source editor with 36-DIP header, sample switcher, read-only/hide-toolbar toggles, save receipt), `MarkdownEditor-02` (frameless surface with host action slots).
 
 ## State, Identity & Host Ownership
@@ -28,11 +28,12 @@ Hybrid Markdown editor with MyGo `github.com/egoist/mygo/ui/richtext` and `ui/co
 - Load content with `State.SetMarkdown(raw)` outside rendering (replaces the document and releases focus) or `State.RestoreDraft(saved, draft)` for unsaved baselines. Zero-value `State` starts empty in `ModeRich`.
 - Check `State.Composing()` before replacing the document. Rich text can show an active input method composition while `State.Dirty()` is false.
 - Hosts handle links via `Options.OnLink` and own persistence. `Options.OnChange` can include preedit text or omit a replaced selection. Skip persistence during `State.Composing()`. Rich reconfiguration can commit preedit. Unmount discards it without a final change.
-- Save and Cmd+S/Ctrl+S require a writable, dirty document and ignore requests during composition. On synchronous success call `State.MarkSaved()`. For async writes capture `confirm := state.SaveConfirmation()` in `Options.OnSave` and call `confirm()` on the UI thread on success. Later edits stay dirty. Duplicate, superseded and previous-document receipts are ignored.
+- Save and Cmd+S/Ctrl+S require writable, dirty text outside composition. Call `State.MarkSaved()` on synchronous success. For async saves capture `confirm := state.SaveConfirmation()` in `Options.OnSave`, then call `confirm()` on success on the UI thread. Later edits stay dirty. Duplicate and stale receipts are ignored.
+- For a peer save, call `State.MarkSavedAs(saved)` on the UI thread with the persisted Markdown. It supersedes prior receipts without disturbing edits, history, focus or composition. The host orders receipts and resolves conflicts.
 
 ## Key Contracts & Pitfalls
 
-- **Byte-exact until edited**: Before edits (and after undoing back to baseline), `State.Markdown` returns original bytes verbatim without rewriting tables, YAML frontmatter, or code fences. Untouched mode switches never rewrite or discard rich undo history.
+- **Byte-exact until edited**: Before edits and after undo to the loaded text, `State.Markdown` returns original bytes verbatim without rewriting tables, YAML frontmatter, or code fences. Untouched mode switches never rewrite or discard rich undo history.
 - **Header `{}` YAML HoverCard & fences**: Leading YAML frontmatter (`State.Frontmatter`) renders a compact `{}` button in the 36-DIP header with a read-only `hovercard.HoverCard` preview (`KeepFocus`); clicking switches to `ModeSource`. Fence info strings bind to paragraph IDs across edits.
 - Below 420 DIPs Format and the mode switch use icons. `Options.CompactModeToggle` forces the icon switch. `Options.Leading` adds file identity. `Options.AutoSave` replaces manual Save with a status indicator.
 - `Options.HideToolbar` hides the header. `State.SetFormattingOpen(true)` still opens the floating rich toolbar. Escape collapses it when no popover is open.

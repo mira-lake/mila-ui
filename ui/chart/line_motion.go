@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -42,16 +43,18 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 	return changed
 }
 
-func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, cursorColor, canvasColor, baselineColor style.Color, black bool, drawZero bool, zeroAt float32, crosshairThresholds []trendThreshold) {
+func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, t *theme.Tokens, drawZero bool, zeroAt float32, crosshairThresholds []trendThreshold) {
 	m.painted = m.core.ToX
 	m.unordered = q < 1 && !m.core.Enter
 	curve := coreCurve(o.Curve)
 	cr := coreRect(r)
 	paint := func() {
+		visibleSeries := 0
 		for k, v := range m.core.Series {
 			if v.Hidden {
 				continue
 			}
+			visibleSeries++
 			vis := &m.visuals[k]
 			if v.PathSettled && v.PathRect == cr && v.PathCurve == curve && v.PathScale == p.Scale() {
 				continue
@@ -95,78 +98,34 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 		// Fill all layers first, so overlapping areas never recolor another
 		// series' boundary or selected marker.
 		if area != nil {
-			oledOverlay := black && area.Mode == AreaOverlay
-			visibleSeries := 0
-			if oledOverlay {
-				for _, v := range m.core.Series {
-					if !v.Hidden {
-						visibleSeries++
-					}
-				}
-			}
+			overlay := area.Mode == AreaOverlay
 			for k, v := range m.core.Series {
 				if v.Hidden {
 					continue
 				}
 				vis := &m.visuals[k]
 				dimmed := highlight != "" && highlight != v.ID
-				if oledOverlay {
-					from := vis.tone.Border.Mix(vis.tone.SurfacePressed, .35)
-					if area.Gradient {
-						from = vis.tone.Border
-					}
-					if visibleSeries > 1 {
-						from = vis.tone.SurfacePressed.Mix(vis.tone.Border, .25)
-					}
-					if dimmed {
-						from = vis.tone.Surface
-					}
-					to := style.Transparent
-					if v.GradientTop != 0 || v.GradientBottom != 1 {
-						from, to = from.MixOklab(to, v.GradientTop), from.MixOklab(to, v.GradientBottom)
-					}
+				plan := themerecipe.ChartAreaFill(t, vis.tone, overlay, area.Gradient, visibleSeries > 1, dimmed, v.GradientTop, v.GradientBottom)
+				if plan.DrawGradient {
 					p.FillPathGradient(vis.fill, ui.LinearGradient{
 						Angle: 180,
-						From:  from,
-						To:    to,
+						From:  plan.From,
+						To:    plan.To,
 					})
-				} else if area.Gradient {
-					from, to := vis.tone.SurfacePressed, vis.tone.Surface
-					if area.Mode != AreaOverlay {
-						from, to = vis.tone.SurfacePressed, vis.tone.SurfaceHover
-					}
-					if dimmed {
-						from, to = vis.tone.Surface, style.Transparent
-					}
-					if v.GradientTop != 0 || v.GradientBottom != 1 {
-						from, to = from.MixOklab(to, v.GradientTop), from.MixOklab(to, v.GradientBottom)
-					}
-					p.FillPathGradient(vis.fill, ui.LinearGradient{
-						Angle: 180,
-						From:  from,
-						To:    to,
-					})
-				} else {
-					fill := vis.tone.SurfaceHover
-					if area.Mode != AreaOverlay {
-						fill = vis.tone.SurfacePressed
-					}
-					if dimmed {
-						fill = vis.tone.Surface
-					}
-					p.FillPath(vis.fill, fill)
+				}
+				if plan.DrawSolid {
+					p.FillPath(vis.fill, plan.From)
 				}
 			}
 		}
 		if area != nil && drawZero {
 			zy := min(r.Y+r.H-0.5, max(r.Y+0.5, chart.Y(r, zeroAt)))
-			p.Line(r.X, zy, r.X+r.W, zy, 1, baselineColor)
+			p.Line(r.X, zy, r.X+r.W, zy, 1, t.Chart.Baseline)
 		}
 		if selX, ok := m.core.SelectedX(selected, q); ok {
 			x := chart.X(r, selX)
-			m.drawDashedVLineAvoiding(p, x, r, 1, 3, 3, cursorColor, crosshairThresholds)
+			m.drawDashedVLineAvoiding(p, x, r, 1, 3, 3, t.Chart.Cursor, crosshairThresholds)
 		}
-		dimAmount := chartcore.LineDimFactor(black)
 		for k, v := range m.core.Series {
 			if v.Hidden {
 				continue
@@ -178,7 +137,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 				if highlight == v.ID {
 					strokeW = 2.6
 				} else {
-					color = color.Mix(canvasColor, dimAmount)
+					color = themerecipe.ChartLineDimColor(t, color)
 					strokeW = 1.75
 				}
 			}
@@ -212,12 +171,12 @@ func (m *lineChartPaint) drawDashedVLineAvoiding(p *ui.Painter, x float32, r ui.
 	}
 }
 
-func (m *lineChartPaint) drawMarkers(p *ui.Painter, q float32, r ui.Rect, o LineChartOptions, highlight string, selected int, canvasColor style.Color, black bool) {
+func (m *lineChartPaint) drawMarkers(p *ui.Painter, q float32, r ui.Rect, o LineChartOptions, highlight string, selected int, t *theme.Tokens) {
 	clip := uiRect(chartcore.LineMarkerBounds(coreRect(r)))
 	if m.core.Enter && q < 1 {
 		clip.W -= r.W * (1 - q)
 	}
-	dimAmount := chartcore.LineDimFactor(black)
+	canvasColor := t.Surface.Canvas
 	p.Clip(clip, 0, func() {
 		for k, v := range m.core.Series {
 			if v.Hidden {
@@ -226,7 +185,7 @@ func (m *lineChartPaint) drawMarkers(p *ui.Painter, q float32, r ui.Rect, o Line
 			vis := &m.visuals[k]
 			color := vis.color
 			if highlight != "" && highlight != v.ID {
-				color = color.Mix(canvasColor, dimAmount)
+				color = themerecipe.ChartLineDimColor(t, color)
 			}
 			draw := func(i int) {
 				x, y := chart.X(r, v.Xs[i]), chart.Y(r, v.Ys[i])

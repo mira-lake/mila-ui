@@ -112,11 +112,13 @@ func TestFilesPanelMarkdownEditSaveAndNoDuplicateToggle(t *testing.T) {
 	var savedPath, savedContent string
 	opts := filepanel.Options{
 		Width: 760,
-		OnSave: func(p, content string) {
+		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+			p, content := req.Path, req.Content
 			savedPath = p
 			savedContent = content
 			doc.Content = content
 			doc.Revision = "r2"
+			complete(doc.Revision, nil)
 		},
 	}
 
@@ -178,11 +180,13 @@ func TestFilesPanelCodeEditSaveAndRevisionSync(t *testing.T) {
 				changedCount++
 			}
 		},
-		OnSave: func(p, content string) {
+		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+			p, content := req.Path, req.Content
 			savedPath = p
 			savedContent = content
 			doc.Content = content
 			doc.Revision = "r2"
+			complete(doc.Revision, nil)
 		},
 	}
 
@@ -631,7 +635,7 @@ func TestFilesPanelThemesZeroIdleFramesAndClose(t *testing.T) {
 	}
 }
 
-func TestFilesPanelCrossKindPathSwitchReloadsFreshContent(t *testing.T) {
+func TestFilesPanelCrossKindPathSwitchRetainsDrafts(t *testing.T) {
 	state := &filepanel.State{}
 	defer state.Reset()
 
@@ -647,21 +651,21 @@ func TestFilesPanelCrossKindPathSwitchReloadsFreshContent(t *testing.T) {
 	tt := newFilesTester(t, state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
 
 	// Code A edited -> same (Path, Revision) repaint preserves draft.
-	state.Code.Buffer.Set(codeOrig + "// stale code edit\n")
+	state.Code.Buffer.Set(codeOrig + "// code edit\n")
 	tt.Frame()
-	if !strings.Contains(state.Code.Buffer.String(), "// stale code edit") {
+	if !strings.Contains(state.Code.Buffer.String(), "// code edit") {
 		t.Fatalf("same-doc repaint lost code edit: %q", state.Code.Buffer.String())
 	}
 
-	// Code A (edited) -> Markdown B -> Code A (same rev) must reload fresh host content.
+	// Code A (edited) -> Markdown B -> Code A (same rev) keeps the unsaved session.
 	data.Document = mdB
 	state.Refresh()
 	tt.Frame()
 	data.Document = codeA
 	state.Refresh()
 	tt.Frame()
-	if state.Code.Buffer.String() != codeOrig || state.Code.Buffer.Modified() {
-		t.Fatalf("cross-kind switch resurrected stale code buffer: content=%q modified=%v",
+	if state.Code.Buffer.String() != codeOrig+"// code edit\n" || !state.Code.Buffer.Modified() {
+		t.Fatalf("cross-kind switch lost code draft: content=%q modified=%v",
 			state.Code.Buffer.String(), state.Code.Buffer.Modified())
 	}
 
@@ -671,21 +675,21 @@ func TestFilesPanelCrossKindPathSwitchReloadsFreshContent(t *testing.T) {
 	tt.Frame()
 	richDoc := state.Markdown.Document()
 	richDoc.SetSelection(0, 0)
-	richDoc.InsertText("Stale prefix. ")
+	richDoc.InsertText("Draft prefix. ")
 	tt.Frame()
-	if !strings.Contains(state.Markdown.Markdown(), "Stale prefix.") {
+	if !strings.Contains(state.Markdown.Markdown(), "Draft prefix.") {
 		t.Fatalf("same-doc repaint lost markdown edit: %q", state.Markdown.Markdown())
 	}
 
-	// Markdown A (edited) -> Code B -> Markdown A (same rev) must reload fresh host content.
+	// Markdown A (edited) -> Code B -> Markdown A (same rev) keeps the unsaved session.
 	data.Document = codeB
 	state.Refresh()
 	tt.Frame()
 	data.Document = mdA
 	state.Refresh()
 	tt.Frame()
-	if strings.Contains(state.Markdown.Markdown(), "Stale prefix.") || !strings.Contains(state.Markdown.Markdown(), mdOrig) || state.Markdown.Dirty() {
-		t.Fatalf("cross-kind switch resurrected stale markdown buffer: content=%q dirty=%v",
+	if !strings.Contains(state.Markdown.Markdown(), "Draft prefix.") || !strings.Contains(state.Markdown.Markdown(), mdOrig) || !state.Markdown.Dirty() {
+		t.Fatalf("cross-kind switch lost Markdown draft: content=%q dirty=%v",
 			state.Markdown.Markdown(), state.Markdown.Dirty())
 	}
 }
@@ -898,7 +902,7 @@ func TestFilesPanelPreviewAndNonReadyDirtyIsolation(t *testing.T) {
 			Tree:     cleanTree(),
 			Document: &filepanel.Document{Path: "main.go", Revision: "r1", Content: "package main\n"},
 		}
-		opts := filepanel.Options{Width: 760, Prefs: prefs, OnSave: func(string, string) {}}
+		opts := filepanel.Options{Width: 760, Prefs: prefs, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {}}
 		tt := newFilesTester(t, state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
 
 		state.Code.Buffer.Set("package main\n// dirty\n")

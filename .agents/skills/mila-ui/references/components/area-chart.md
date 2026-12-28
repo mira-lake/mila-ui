@@ -15,7 +15,7 @@ Interactive time-series and continuous-domain area chart supporting overlaid, st
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/chart` (and `github.com/egoist/mygo/ui/chart` for curve enum values on `LineChartOptions.Curve`).
+- Import `github.com/mira-lake/mila-ui/ui/chart`. Set `LineChartOptions.Curve` with `chart.CurveLinear`, `chart.CurveMonotone`, `chart.CurveStepBefore`, `chart.CurveStepAfter`, or `chart.CurveStep`.
 - Primary call: `chart.AreaChart(s, o)` (`nil` `*AreaChartState` panics) with `*chart.AreaChartState` (alias of `chart.LineChartState`), `chart.AreaChartOptions` (embeds `chart.LineChartOptions` plus `Mode` and `Gradient`), `chart.AreaChartSnapshot`, `chart.AreaChartSeries`, `chart.AreaChartPoint`, `chart.LineChartThreshold`, and `AreaGeometry` (`LineChartState.Geometry(mode)`, `LineChartState.HasCachedGeometry()`). Disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`.
 - Mode constants: `chart.AreaOverlay` (default, fills to zero), `chart.AreaStacked` (separate positive/negative stacks), and `chart.AreaNormalized` (0..100% share of visible nonnegative total).
 - Forms: `AreaChart-01..05` (basic area, gradient area, overlaid areas, stacked area, 100% normalized stacked area).

@@ -217,7 +217,7 @@ func TestCompanionPrefsJSONRoundTripPreservesClosedAndVisibleOverrides(t *testin
 	}
 
 	var saved sessioncanvas.CompanionPrefs
-	saved.EnsureDefaults(cards)
+	saved.Normalize(cards)
 	saved.SetUserOpen(false)
 	saved.Order = []string{"collab", "plan", "env"}
 	saved.SetVisible("plan", true)
@@ -232,10 +232,10 @@ func TestCompanionPrefsJSONRoundTripPreservesClosedAndVisibleOverrides(t *testin
 	if err := json.Unmarshal(raw, &restored); err != nil {
 		t.Fatalf("unmarshal CompanionPrefs: %v", err)
 	}
-	restored.EnsureDefaults(cards)
+	restored.Normalize(cards)
 
 	if restored.IsUserOpen() || !restored.UserClosed {
-		t.Fatal("expected restored CompanionPrefs to preserve UserClosed=true after EnsureDefaults")
+		t.Fatal("expected restored CompanionPrefs to preserve UserClosed=true after Normalize")
 	}
 	if !slices.Equal(restored.Order, []string{"collab", "plan", "env"}) {
 		t.Fatalf("restored order = %v, want [collab plan env]", restored.Order)

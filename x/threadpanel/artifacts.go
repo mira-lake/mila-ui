@@ -721,7 +721,7 @@ func renderArtifactsPreviewBody(state *ArtifactsState, item Artifact, rev Artifa
 		}
 		source := truncatePreviewContent(rev.Content)
 		ui.Column().Key("doc-preview").Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-			markdown.Reader(&state.markdownState, source, markdown.MarkdownReaderOptions{
+			markdown.Reader(&state.markdownState, source, markdown.ReaderOptions{
 				Label:      prop.Str(item.Title),
 				HideHeader: true,
 				CopyCode:   true,

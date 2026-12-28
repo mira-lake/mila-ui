@@ -16,79 +16,73 @@ const (
 	NavBack
 )
 
-// Reveal identifies a worktree or session with an optional project scope.
-type Reveal struct {
-	ProjectID, ID string
-}
-
-func (r Reveal) inProject(id string) bool {
-	return r.ID != "" && (r.ProjectID == "" || r.ProjectID == id)
-}
-
-// RevealTarget locates a worktree or non-exiting session in tree,
-// expands any collapsed ancestor containers via tree.SetProjectOpen /
-// SetWorktreeOpen, and reports whether the target was found and whether it is
-// enabled for a reveal highlight sweep.
-func RevealTarget(tree MutableTree, showWorktrees bool, target Reveal) (found, canSweep bool) {
-	if tree == nil || target.ID == "" {
-		return false, false
+// RevealTarget resolves the deepest supplied ID to a unique row and reports
+// whether it can be highlighted. Delay disclosure until the scan rules out
+// another match, including one under a collapsed parent.
+func RevealTarget(tree MutableTree, showWorktrees bool, projectID, worktreeID, sessionID string) (id NodeID, canSweep bool) {
+	if tree == nil || (sessionID == "" && worktreeID == "" && projectID == "") || (sessionID == "" && worktreeID != "" && !showWorktrees) {
+		return NodeID{}, false
 	}
-	revealID := target.ID
-	pCount := tree.ProjectCount()
-	for pi := range pCount {
-		proj := tree.ProjectMeta(pi)
-		if !target.inProject(proj.ID) {
+	var project, worktree int
+	for pi := range tree.ProjectCount() {
+		p := tree.ProjectMeta(pi)
+		if projectID != "" && p.ID != projectID {
 			continue
 		}
-		if showWorktrees && proj.WorktreeCount > 0 {
-			for wi := range proj.WorktreeCount {
-				wt := tree.WorktreeMeta(pi, wi)
-				if wt.ID == revealID {
-					tree.SetProjectOpen(pi, true)
-					return true, !proj.Disabled && !wt.Disabled
-				}
-				for si := range wt.SessionCount {
-					sess := tree.SessionMeta(pi, wi, si)
-					if sess.ID == revealID {
-						if sess.Exiting {
-							return false, false
-						}
-						tree.SetProjectOpen(pi, true)
-						tree.SetWorktreeOpen(pi, wi, true)
-						return true, !proj.Disabled && !wt.Disabled && !sess.Disabled
-					}
-				}
+		if sessionID == "" && worktreeID == "" {
+			if id.Valid() {
+				return NodeID{}, false
 			}
+			id, canSweep = ProjectNodeID(p.ID), !p.Disabled
 			continue
 		}
-		if proj.WorktreeCount > 0 {
-			for wi := range proj.WorktreeCount {
-				wt := tree.WorktreeMeta(pi, wi)
-				for si := range wt.SessionCount {
-					sess := tree.SessionMeta(pi, wi, si)
-					if sess.ID == revealID {
-						if sess.Exiting {
-							return false, false
-						}
-						tree.SetProjectOpen(pi, true)
-						return true, !proj.Disabled && !wt.Disabled && !sess.Disabled
-					}
-				}
+		// Non-Git projects have a single direct session run at index -1.
+		first := 0
+		if p.WorktreeCount == 0 {
+			if worktreeID != "" {
+				continue
 			}
-			continue
+			first = -1
 		}
-		for si := range proj.SessionCount {
-			sess := tree.SessionMeta(pi, -1, si)
-			if sess.ID == revealID {
-				if sess.Exiting {
-					return false, false
+		for wi := first; wi < p.WorktreeCount; wi++ {
+			var wt WorktreeMeta
+			n := p.SessionCount
+			if wi >= 0 {
+				wt = tree.WorktreeMeta(pi, wi)
+				if worktreeID != "" && wt.ID != worktreeID {
+					continue
 				}
-				tree.SetProjectOpen(pi, true)
-				return true, !proj.Disabled && !sess.Disabled
+				n = wt.SessionCount
+			}
+			if sessionID == "" {
+				if id.Valid() {
+					return NodeID{}, false
+				}
+				id, canSweep = WorktreeNodeID(p.ID, wt.ID), !p.Disabled && !wt.Disabled
+				project = pi
+				continue
+			}
+			for si := range n {
+				s := tree.SessionMeta(pi, wi, si)
+				if s.Exiting || s.ID != sessionID {
+					continue
+				}
+				if id.Valid() {
+					return NodeID{}, false
+				}
+				id = SessionNodeID(p.ID, wt.ID, wi >= 0, s.ID)
+				canSweep = !p.Disabled && !wt.Disabled && !s.Disabled
+				project, worktree = pi, wi
 			}
 		}
 	}
-	return false, false
+	if id.Kind == NodeWorktree || id.Kind == NodeSession {
+		tree.SetProjectOpen(project, true)
+		if id.Kind == NodeSession && id.HasWorktree && showWorktrees {
+			tree.SetWorktreeOpen(project, worktree, true)
+		}
+	}
+	return id, canSweep
 }
 
 // WorktreeSummary counts non-exiting running/interrupting sessions and total

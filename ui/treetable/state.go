@@ -11,39 +11,39 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 )
 
-// TreeTableRow describes hierarchy and an accessible name, not business cells.
+// Row describes hierarchy and an accessible name, not business cells.
 // Children != nil is a complete known child snapshot, including an empty one.
 // HasChildren with nil Children is an unloaded branch. IDs are unique tree-wide.
-type TreeTableRow struct {
+type Row struct {
 	// ID uniquely identifies this row across the entire tree table.
 	ID string
 	// Label provides the accessible name of the row.
 	Label string
 	// Children holds the complete known child snapshot; nil with HasChildren marks an unloaded branch.
-	Children []TreeTableRow
+	Children []Row
 	// HasChildren marks the row as a branch that can expand even before Children is loaded.
 	HasChildren bool
 	// Disabled prevents interactive selection and activation on this row.
 	Disabled bool
 }
 
-// TreeTableLoadState describes child loading for a branch.
-type TreeTableLoadState uint8
+// LoadState describes child loading for a branch.
+type LoadState uint8
 
 const (
-	// TreeTableReady indicates known children or a leaf with no pending load.
-	TreeTableReady TreeTableLoadState = iota
-	// TreeTableUnloaded indicates a branch whose children have not been fetched yet.
-	TreeTableUnloaded
-	// TreeTableLoading indicates a branch with an in-flight child request.
-	TreeTableLoading
-	// TreeTableLoadFailed indicates the latest child load failed.
-	TreeTableLoadFailed
+	// LoadReady indicates known children or a leaf with no pending load.
+	LoadReady LoadState = iota
+	// LoadUnloaded indicates a branch whose children have not been fetched yet.
+	LoadUnloaded
+	// LoadLoading indicates a branch with an in-flight child request.
+	LoadLoading
+	// LoadFailed indicates the latest child load failed.
+	LoadFailed
 )
 
-// TreeTableRequest identifies a load on this original state. ReceiveChildren
+// Request identifies a load on this original state. ReceiveChildren
 // rejects superseded replies, source replacements and replies after Close.
-type TreeTableRequest struct {
+type Request struct {
 	// ID is the target branch row identifier whose children are requested.
 	ID string
 	// Token identifies this load attempt so ReceiveChildren can reject stale replies.
@@ -51,14 +51,14 @@ type TreeTableRequest struct {
 	owner *State
 }
 
-// ErrTreeTableStaleRequest is returned when a child reply is superseded,
+// ErrStaleRequest is returned when a child reply is superseded,
 // mismatched, or arrives after Close.
-var ErrTreeTableStaleRequest = errors.New("tree table: stale child request")
+var ErrStaleRequest = errors.New("tree table: stale child request")
 
-// ErrTreeTableClosed is returned when mutating a nil or closed State.
-var ErrTreeTableClosed = errors.New("tree table: state is closed")
+// ErrClosed is returned when mutating a nil or closed State.
+var ErrClosed = errors.New("tree table: state is closed")
 
-type treeRowSource []TreeTableRow
+type treeRowSource []Row
 
 // Len returns the number of rows in the slice.
 func (s treeRowSource) Len() int { return len(s) }
@@ -82,16 +82,16 @@ func toCoreSort(order ui.SortOrder) treetablecore.SortOrder {
 	return treetablecore.SortOrder{Column: order.Column, Descending: order.Descending}
 }
 
-func toUILoadState(status treetablecore.LoadState) TreeTableLoadState {
+func toUILoadState(status treetablecore.LoadState) LoadState {
 	switch status {
 	case treetablecore.LoadUnloaded:
-		return TreeTableUnloaded
+		return LoadUnloaded
 	case treetablecore.LoadLoading:
-		return TreeTableLoading
+		return LoadLoading
 	case treetablecore.LoadFailed:
-		return TreeTableLoadFailed
+		return LoadFailed
 	default:
-		return TreeTableReady
+		return LoadReady
 	}
 }
 
@@ -141,8 +141,8 @@ type State struct {
 	preparing bool
 }
 
-// NewTreeTableState constructs an initialized State value.
-func NewTreeTableState(rows []TreeTableRow) (*State, error) {
+// NewState constructs an initialized State value.
+func NewState(rows []Row) (*State, error) {
 	s := &State{}
 	if err := s.ReplaceRows(rows); err != nil {
 		return nil, err
@@ -326,9 +326,9 @@ func (s *State) revealSignal() *ui.Signal[uint64] {
 // ReceiveChildren, while surviving enabled rows retain their existing check
 // state. Call after source values used by Compare change, even if hierarchy is
 // unchanged.
-func (s *State) ReplaceRows(rows []TreeTableRow) error {
+func (s *State) ReplaceRows(rows []Row) error {
 	if s == nil || s.tree.Closed() {
-		return ErrTreeTableClosed
+		return ErrClosed
 	}
 	var src treetablecore.RowSource
 	if rows != nil {
@@ -336,7 +336,7 @@ func (s *State) ReplaceRows(rows []TreeTableRow) error {
 	}
 	if err := s.tree.ReplaceRows(src); err != nil {
 		if errors.Is(err, treetablecore.ErrClosed) {
-			return ErrTreeTableClosed
+			return ErrClosed
 		}
 		return err
 	}
@@ -386,16 +386,16 @@ func (s *State) HasChildren(id string) bool {
 }
 
 // LoadState returns the row's child-loading status, including refreshes of
-// known children. It returns TreeTableReady for an unknown ID.
-func (s *State) LoadState(id string) TreeTableLoadState {
+// known children. It returns LoadReady for an unknown ID.
+func (s *State) LoadState(id string) LoadState {
 	if s == nil {
-		return TreeTableReady
+		return LoadReady
 	}
 	s.trackStruct()
 	return toUILoadState(s.tree.LoadState(id))
 }
 
-// LoadError returns the current failure message for a row in TreeTableLoadFailed,
+// LoadError returns the current failure message for a row in LoadFailed,
 // or an empty string if there is no recorded error for id. Starting another
 // load clears the message.
 func (s *State) LoadError(id string) string {
@@ -408,29 +408,29 @@ func (s *State) LoadError(id string) string {
 
 // RequestChildren begins or refreshes one branch without discarding old rows.
 // Dispatch the returned request through the owning host, then ReceiveChildren.
-func (s *State) RequestChildren(id string) (TreeTableRequest, bool) {
+func (s *State) RequestChildren(id string) (Request, bool) {
 	if s == nil {
-		return TreeTableRequest{}, false
+		return Request{}, false
 	}
 	hadNotice := s.tree.LoadState(id) != treetablecore.LoadReady
 	req, ok := s.tree.RequestChildren(id)
 	if !ok {
-		return TreeTableRequest{}, false
+		return Request{}, false
 	}
 	if !hadNotice {
 		s.markVisBranch(id, true)
 	}
 	s.bumpStruct()
-	return TreeTableRequest{ID: req.ID, Token: req.Token, owner: s}, true
+	return Request{ID: req.ID, Token: req.Token, owner: s}, true
 }
 
 // ReceiveChildren adopts one reply on the original UI thread. Failed reads keep
 // existing children. Invalid snapshots fail visibly and preserve the old tree.
 // Enabled children newly appearing under a branch that was checked before the
 // reply inherit that checked state, matching ReplaceRows.
-func (s *State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadErr error) error {
+func (s *State) ReceiveChildren(req Request, rows []Row, loadErr error) error {
 	if s == nil || req.owner != s {
-		return ErrTreeTableStaleRequest
+		return ErrStaleRequest
 	}
 	var src treetablecore.RowSource
 	if rows != nil {
@@ -438,7 +438,7 @@ func (s *State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadE
 	}
 	adopted, err := s.tree.ReceiveChildren(s.tree.BindRequest(req.ID, req.Token), src, loadErr)
 	if errors.Is(err, treetablecore.ErrStaleRequest) {
-		return ErrTreeTableStaleRequest
+		return ErrStaleRequest
 	}
 	if adopted {
 		s.snapshotSeq++
@@ -663,8 +663,8 @@ func (s *State) CollapseAll() {
 
 // Close permanently disposes the tree table state, disabling row interaction
 // and rejecting new child requests; a closed State cannot be reused.
-// ReplaceRows then returns ErrTreeTableClosed and ReceiveChildren returns
-// ErrTreeTableStaleRequest. The last rows and checkbox states remain readable.
+// ReplaceRows then returns ErrClosed and ReceiveChildren returns
+// ErrStaleRequest. The last rows and checkbox states remain readable.
 // Safe on a nil receiver and idempotent.
 func (s *State) Close() {
 	if s == nil || s.tree.Closed() {

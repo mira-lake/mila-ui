@@ -69,7 +69,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uishared/buttonface": 0, "internal/uishared/choiceface": 0, "internal/uishared/choiceinput": 0, "internal/uishared/clipboard": 0, "internal/uishared/dashpath": 0, "internal/uishared/diffspans": 0, "internal/uishared/filedrag": 0, "internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/handlepool": 0, "internal/uishared/inputframe": 0, "internal/uishared/mount": 0, "internal/uishared/overlay": 0, "internal/uishared/overlaychrome": 1,
 	"internal/uishared/dragmotion": 0, "internal/uishared/keyutil": 0, "internal/uishared/uimath": 0,
-	"internal/uishared/paintutil": 0, "internal/uishared/readers": 0, "internal/uishared/seamdivider": 0, "internal/uishared/searchmatch": 0,
+	"internal/uishared/themerecipe": 0, "internal/uishared/paintutil": 0, "internal/uishared/readers": 0, "internal/uishared/seamdivider": 0, "internal/uishared/searchmatch": 0,
 	"internal/uishared/spinnerpaint": 0, "internal/uishared/tablecolumns": 0, "internal/uishared/terrainnative": 0, "internal/uishared/textmeasure": 0,
 	"internal/uishared/metertrack":  1,
 	"ui/meter":                      2,
@@ -109,57 +109,66 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uikernel/keybindingscore": {"internal/uikernel/shortcutcore": true},
 	"internal/uikernel/menucore":        {"internal/uikernel/colorcore": true},
 	"internal/uikernel/toolbarcore":     {"internal/uikernel/colorcore": true},
-	"internal/uishared/composerface":    {"internal/uishared/mount": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/composerface":    {"internal/uishared/themerecipe": true, "internal/uishared/mount": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true}, // Theme recipes for native focus ring.
 	"internal/uishared/sliderface":      {"internal/uikernel/slidercore": true, "internal/uishared/paintutil": true, "ui/theme": true, "ui/prop": true},
-	"internal/uishared/buttonface":      {"internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/buttonface":      {"internal/uishared/themerecipe": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true}, // Theme recipes for action strokes.
 	"internal/uishared/choiceface":      {"internal/uishared/keyutil": true, "internal/uishared/mount": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "internal/uishared/uimath": true, "ui/icons": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/choiceinput":     {"internal/uishared/readers": true},
 	"internal/uishared/clipboard":       {"internal/uishared/mount": true, "internal/uishared/paintutil": true},
-	"internal/uishared/diffspans":       {"internal/uikernel/textdiffcore": true, "internal/uishared/paintutil": true, "ui/theme": true},
+	"internal/uishared/diffspans":       {"internal/uishared/themerecipe": true, "internal/uikernel/textdiffcore": true, "ui/theme": true}, // Theme recipes for inline text contrast.
 	"internal/uishared/i18n":            {"ui/prop": true},
-	"internal/uishared/inputframe":      {"internal/uishared/i18n": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/icons": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/inputframe":      {"internal/uishared/themerecipe": true, "internal/uishared/i18n": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/icons": true, "ui/prop": true, "ui/theme": true}, // Theme recipes for filled field stroke.
 	"internal/uishared/mount":           {"internal/uishared/paintutil": true, "ui/motion": true, "internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/hold":            {"internal/uishared/mount": true, "ui/theme": true},
 	"internal/uishared/overlay":         {"internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/overlaychrome":   {"ui/button": true},
-	"internal/uishared/paintutil":       {"internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
-	"internal/uishared/readers":         {"ui/prop": true},
-	"internal/uishared/seamdivider":     {"internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true},
-	"internal/uishared/searchmatch":     {"ui/theme": true},
-	"internal/uishared/spinnerpaint":    {"internal/uishared/paintutil": true},
-	"ui/icons":                          {"internal/uishared/readers": true, "ui/motion": true, "internal/uishared/paintutil": true, "ui/theme": true},
-	"ui/motion":                         {"internal/uishared/readers": true, "internal/uishared/paintutil": true, "internal/uishared/uimath": true, "ui/prop": true, "ui/theme": true},
-	"ui/theme":                          {"internal/uishared/readers": true, "internal/uishared/uimath": true, "internal/uikernel/designcore": true},
-	"internal/uishared/terrainnative":   {"internal/uikernel/terraincore": true},
-	"ui/codeinput":                      {"ui/input": true},
-	"ui/editabletext":                   {"ui/button": true},
-	"ui/expandabletext":                 {"ui/button": true},
-	"ui/floatinput":                     {"ui/button": true, "ui/input": true},
-	"ui/holdbutton":                     {"ui/button": true},
-	"ui/input":                          {"ui/button": true},
-	"ui/numberinput":                    {"ui/button": true, "ui/input": true},
-	"ui/pixelbutton":                    {"ui/button": true},
-	"ui/segmented":                      {"ui/button": true},
-	"ui/shortcut":                       {"ui/button": true},
-	"ui/slider":                         {"ui/input": true},
-	"ui/status":                         {"ui/spinner": true},
-	"ui/tag":                            {"ui/button": true},
-	"ui/undobutton":                     {"ui/button": true},
-	"ui/breadcrumb":                     {"ui/menu": true},
-	"ui/helptip":                        {"ui/surface": true, "ui/hovercard": true},
-	"ui/menubar":                        {"ui/menu": true},
-	"ui/notificationcenter":             {"ui/surface": true},
-	"ui/picker":                         {"ui/surface": true},
-	"ui/settings":                       {"ui/tabs": true},
-	"ui/tabs":                           {"ui/surface": true},
-	"ui/toolbar":                        {"ui/menu": true},
-	"ui/codeeditor":                     {"ui/codeblock": true, "ui/filetree": true, "ui/markdown": true},
-	"ui/annotation":                     {"ui/textdiff": true},
-	"ui/appearance":                     {"ui/codeblock": true, "ui/markdown": true},
-	"ui/diffviewer":                     {"ui/codeblock": true},
-	"ui/markdown":                       {"ui/codeblock": true},
-	"ui/markdowneditor":                 {"ui/codeeditor": true, "ui/codeblock": true},
-	"ui/treetable":                      {"ui/table": true},
+	"internal/uishared/themerecipe": {
+		"ui/theme":                        true,
+		"internal/uikernel/menucore":      true, // Menu glyph opacity and entry palettes.
+		"internal/uikernel/colorcore":     true, // RGBA palette conversion.
+		"internal/uikernel/toolbarcore":   true, // Toolbar face, filter and overflow recipes.
+		"internal/uikernel/chartcore":     true, // ChartLineDimColor calls chartcore.LineDimFactor.
+		"internal/uikernel/codeblockcore": true, // CodeHighlight and CodeSyntaxChromeAlpha use codeblockcore.UseGutterMarks and alpha constants.
+		"internal/uikernel/slidercore":    true, // PrecisionThumbGeometry calls slidercore.ComputePrecisionThumb.
+	},
+	"internal/uishared/paintutil":     {"internal/uishared/themerecipe": true, "internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/readers":       {"ui/prop": true},
+	"internal/uishared/seamdivider":   {"internal/uishared/themerecipe": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true}, // Theme recipes for pane strokes.
+	"internal/uishared/searchmatch":   {"ui/theme": true},
+	"internal/uishared/spinnerpaint":  {"internal/uishared/paintutil": true},
+	"ui/icons":                        {"internal/uishared/readers": true, "ui/motion": true, "internal/uishared/paintutil": true, "ui/theme": true},
+	"ui/motion":                       {"internal/uishared/readers": true, "internal/uishared/paintutil": true, "internal/uishared/uimath": true, "ui/prop": true, "ui/theme": true},
+	"ui/theme":                        {"internal/uishared/readers": true, "internal/uishared/uimath": true, "internal/uikernel/designcore": true},
+	"internal/uishared/terrainnative": {"internal/uikernel/terraincore": true},
+	"ui/codeinput":                    {"ui/input": true},
+	"ui/editabletext":                 {"ui/button": true},
+	"ui/expandabletext":               {"ui/button": true},
+	"ui/floatinput":                   {"ui/button": true, "ui/input": true},
+	"ui/holdbutton":                   {"ui/button": true},
+	"ui/input":                        {"ui/button": true},
+	"ui/numberinput":                  {"ui/button": true, "ui/input": true},
+	"ui/pixelbutton":                  {"ui/button": true},
+	"ui/segmented":                    {"ui/button": true},
+	"ui/shortcut":                     {"ui/button": true},
+	"ui/slider":                       {"ui/input": true},
+	"ui/status":                       {"ui/spinner": true},
+	"ui/tag":                          {"ui/button": true},
+	"ui/undobutton":                   {"ui/button": true},
+	"ui/breadcrumb":                   {"ui/menu": true},
+	"ui/helptip":                      {"ui/surface": true, "ui/hovercard": true},
+	"ui/menubar":                      {"ui/menu": true},
+	"ui/notificationcenter":           {"ui/surface": true},
+	"ui/picker":                       {"ui/surface": true},
+	"ui/settings":                     {"ui/tabs": true},
+	"ui/tabs":                         {"ui/surface": true},
+	"ui/toolbar":                      {"ui/menu": true},
+	"ui/codeeditor":                   {"ui/codeblock": true, "ui/filetree": true, "ui/markdown": true},
+	"ui/annotation":                   {"ui/textdiff": true},
+	"ui/appearance":                   {"ui/codeblock": true, "ui/markdown": true},
+	"ui/diffviewer":                   {"ui/codeblock": true},
+	"ui/markdown":                     {"ui/codeblock": true},
+	"ui/markdowneditor":               {"ui/codeeditor": true, "ui/codeblock": true},
+	"ui/treetable":                    {"ui/table": true},
 }
 
 var (
@@ -261,6 +270,12 @@ func layerOf(layers map[string]int, pkg string) (int, bool) {
 }
 
 func libraryImportProblemWithX(source, dependency string, layers map[string]int, peers map[string]map[string]bool, xDeps map[string][]string) string {
+	if source == recipePackage && dependency != milaThemeImportPath && dependency != sdkModulePath && !strings.HasPrefix(dependency, sdkModulePath+"/") && !isStdlibImportPath(dependency) {
+		dep, ok := strings.CutPrefix(dependency, modulePath+"/")
+		if !ok || path.Dir(dep) != "internal/uikernel" || !strings.HasSuffix(dep, "core") || !peers[source][dep] {
+			return "shared paint recipes must depend only on the theme, declared numeric kernels, and SDK: " + dependency
+		}
+	}
 	kernel := strings.HasPrefix(source, "internal/uikernel/")
 	srcLayer, srcKnown := layerOf(layers, source)
 	if srcKnown && srcLayer < 0 {
