@@ -733,7 +733,9 @@ func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
 		}
 	}
 	if files != nil {
+		version := files.Version()
 		files.Clear()
+		s.adoptFileSelection(files, version)
 	}
 }
 

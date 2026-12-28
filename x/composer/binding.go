@@ -622,7 +622,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 	hovered := ui.NewSignal(false).OwnedWrite()
 	card.OnHover(hovered.Set)
 	styleCard(card, view, hovered)
-	handleDrops(card, b, hovered.Peek)
+	handleDrops(card, b, hovered)
 	checkoutBannerMemo := readers.MemoFunc(func() checkoutBannerSnap {
 		f := view()
 		if !f.checkout {

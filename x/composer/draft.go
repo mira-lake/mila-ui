@@ -102,6 +102,7 @@ func (s *State) setEditorDraftKnown(text string, refs []composercore.TrackedRef,
 	s.ed.refs = refs
 	s.ed.refArchive = nil
 	s.invalidateDisplaySync()
+	s.ed.keyTextPending = true
 	s.ed.shortRefSyncNeeded = hasFullTokens
 	s.ed.cachedMetaValid = true
 	s.ed.cachedMetaRefLen = len(refs)

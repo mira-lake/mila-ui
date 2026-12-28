@@ -125,10 +125,11 @@ func (t *trayState) retireTransient() {
 }
 
 func (t *trayState) close() {
-	t.draftBox.discardStashes()
+	slots := t.draftBox.slots
 	t.dockDefaultApplied = false
 	t.dockScroll = ui.NewScrollState()
 	t.draftBox = draftBoxState{}
+	discardSlotStashes(slots)
 }
 
 func (o *orchestrationState) retireTransient() {

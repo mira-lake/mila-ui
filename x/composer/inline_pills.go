@@ -547,7 +547,7 @@ func caretParagraphIndex(text string, caretRune int) int {
 	return para
 }
 
-func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lines ui.Reader[ui.TextLines]) {
+func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lines ui.Reader[ui.TextLines]) func() {
 	state := b.state
 	c := ui.Current()
 	hover := ui.NewSignal(0)
@@ -761,6 +761,11 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 			renderInlineRefHoverTooltip(editor.Element, wrap, state, f.o, *f.tok, editor.Composing(), f.session.open, tip)
 		})
 	})
+	return func() {
+		if state.ed.inlinePills.suppressHover() {
+			hover.Set(hover.Peek() + 1)
+		}
+	}
 }
 
 func inlinePillTooltipText(ref composercore.TrackedRef) string {

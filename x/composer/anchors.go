@@ -431,8 +431,11 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 // syncActionDraft reconciles the live edit before sampling references or attachments.
 // A synchronous removal callback can replace the draft and take over the action.
 func (s *State) syncActionDraft(text string, files *dropzone.State) bool {
+	if s.HasActiveCheckout() && !s.checkoutFilesAvailable() {
+		return false
+	}
 	s.Text = text
-	return text == s.ed.lastText || reconcileTextAndPruneDroppedAnchors(s, files, s.att.onAttachmentsChange, -1)
+	return text == s.ed.lastText || reconcileTextAndPruneDroppedAnchors(s, files, s.att.onAttachmentsChange, -1, false)
 }
 
 func reconcileTextAndPruneDroppedAnchors(
@@ -440,6 +443,7 @@ func reconcileTextAndPruneDroppedAnchors(
 	files *dropzone.State,
 	onChange func(),
 	caret int,
+	redo bool,
 ) bool {
 	if state == nil {
 		return false
@@ -460,7 +464,7 @@ func reconcileTextAndPruneDroppedAnchors(
 	}
 	state.reconcileRefsWithCaret(caret)
 	if len(beforeRefs) > len(state.ed.refs) {
-		state.archiveRefsSnapshot(prevText, state.ed.pillProj.Display, beforeRefs)
+		state.archiveRefsSnapshot(prevText, state.ed.pillProj.Display, beforeRefs, redo)
 	}
 	if state.Text != prevText {
 		state.restoreArchivedRefsIfMatched()
@@ -615,6 +619,10 @@ func removeBackingAttachmentsForDroppedAnchors(
 ) bool {
 	if state == nil || len(dropped) == 0 {
 		return true
+	}
+	// An ID only identifies a file within its original selection.
+	if !state.currentFileSelection(files) || state.HasActiveCheckout() && !state.checkoutFilesAvailable() {
+		files = nil
 	}
 	text, revision, fileEpoch := state.Text, state.ed.draftRevision, files.Epoch()
 	stillCurrent := func() bool {

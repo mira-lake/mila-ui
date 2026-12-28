@@ -232,9 +232,9 @@ func toolbar(b *composerBinding) {
 				when := opts.CompactTrigger
 				opts.CompactTrigger = func() bool { return compact.Get() || prop.ReadBool(when) }
 				modelpicker.Picker(&st.tray.execState, opts).
-					Disabled(func() bool { return prop.ReadBool(o.ReadOnly) })
+					Disabled(func() bool { f := view(); return f.o.disabled || f.o.readOnly })
 			})
-			renderContextCapacity(o.Toolbar.Context)
+			renderContextCapacity(o.Toolbar.Context, func() bool { return view().o.disabled })
 			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				if showSendModeSelector(f.o.SendModeVisibility, k.status) {
@@ -313,7 +313,7 @@ func (b *composerBinding) escapeStopHint(shell ui.Element) {
 	})
 }
 
-func renderContextCapacity(ctx ContextOptions) {
+func renderContextCapacity(ctx ContextOptions, disabled func() bool) {
 	if ctx.State == nil {
 		return
 	}
@@ -324,7 +324,7 @@ func renderContextCapacity(ctx ContextOptions) {
 		ReserveLabel:    ctx.ReserveLabel,
 		Compact:         true,
 		Placement:       surface.PlacementAboveEnd,
-	})
+	}).Disabled(disabled)
 }
 
 func planActionDisabled(actions []ToolbarAction) bool {

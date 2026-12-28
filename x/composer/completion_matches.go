@@ -359,13 +359,7 @@ func evaluateCompletionMatches(
 		}
 	}
 	if fromQuery || browsingDir {
-		var out []completionMatch
-		if cache != nil && cap(cache.matches) >= len(items) {
-			clear(cache.matches)
-			out = cache.matches[:0]
-		} else {
-			out = make([]completionMatch, 0, len(items))
-		}
+		out := make([]completionMatch, 0, len(items))
 		catFilter := completionGroupKey(effectiveCategory)
 		variantHint := strings.TrimSpace(trig.VariantHint)
 		hasDirectChildren := false

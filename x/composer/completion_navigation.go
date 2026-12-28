@@ -41,6 +41,14 @@ func (session completionSession) moveRow(k ui.TextKey, state *State) bool {
 	return true
 }
 
+func (session completionSession) caretAtTrigger(state *State) bool {
+	if session.trigger.Explicit {
+		return true
+	}
+	start, end := state.TextSelection()
+	return start == end && end == session.trigger.RuneEnd
+}
+
 func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session completionSession, pending *folderEdit) bool {
 	if o.disabled || o.readOnly || state.closed || session.revision != state.ed.draftRevision || k.Key == ui.KeyLeft || k.Key == ui.KeyRight || !session.open || !state.comp.completionOpen {
 		return false
@@ -50,11 +58,15 @@ func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session 
 	categoryChanged := session.trigger.CategoryFilter == "" && session.effectiveCategory != state.comp.activeCategory
 	prefixRemoved := session.trigger.CategoryFilter != "" && state.ed.keyTextPending && liveText != session.buildText
 	if state.Text == liveText && (categoryChanged || prefixRemoved) {
+		revision := session.revision
 		o.compCategories = readCompletionCategories(o.Completion)
 		start, end := state.TextSelection()
 		session = resolveCompletionSession(state, o, start, end, false, true)
-		if !session.open {
+		if state.closed || state.ed.draftRevision != revision || state.Text != liveText {
 			return true
+		}
+		if !session.open {
+			return false
 		}
 	}
 	if liveText != session.buildText || state.Text != session.buildText || !composercore.ValidateTrigger(liveText, session.trigger) {
@@ -65,6 +77,11 @@ func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session 
 			trig, ok := completionParser(o.Completion).ParseTriggerWithRefs(liveText, end, state.ed.refs)
 			return start == end && ok && trig.Kind == composercore.TriggerMention
 		}
+		return false
+	}
+	if !session.caretAtTrigger(state) {
+		state.comp.completionOpen = false
+		state.comp.completionWasOpen = false
 		return false
 	}
 
@@ -159,8 +176,14 @@ func (edit folderEdit) drillOnChange(editor *ui.TextAreaElement, state *State, o
 
 func (edit folderEdit) applyTab(editor *ui.TextAreaElement, state *State, o resolvedOptions) {
 	if edit.owner != state || edit.revision != state.ed.draftRevision || edit.before != state.Text || o.Completion.DisableFolderDrillDown ||
-		o.disabled || o.readOnly || !editor.Focused() || editor.Composing() {
+		o.disabled || o.readOnly || !editor.Focused() || editor.Composing() || !composercore.ValidateTrigger(state.Text, edit.trigger) {
 		return
+	}
+	if !edit.trigger.Explicit {
+		start, end := state.TextSelection()
+		if start != end || end != edit.trigger.RuneEnd {
+			return
+		}
 	}
 	// Drain edits that arrived after Tab before replacing the trigger.
 

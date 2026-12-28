@@ -420,3 +420,42 @@ func TestDecodeLargeReplacementKeepsLateWrapper(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeReplaceProseAndWholePill(t *testing.T) {
+	const text = "甲[[x]]乙"
+	p := ProjectInlinePills(text, ComputeHighlightsWithOptions(text, nil, nil, true))
+	lo, hi := p.CanonSelectionToDisplay(0, 6, nil)
+	if lo != 0 || hi != 9 {
+		t.Fatalf("CanonSelectionToDisplay(0, 6) = (%d, %d), want (0, 9)", lo, hi)
+	}
+	if got, a, b := p.DecodeDisplayEdit("Z 乙", 1, 1); got != "Z乙" || a != 1 || b != 1 {
+		t.Fatalf("DecodeDisplayEdit(\"Z 乙\", 1, 1) = %q [%d,%d], want \"Z乙\" [1,1]", got, a, b)
+	}
+	if got, a, b := p.DecodeDisplayEdit("Z  乙", 2, 2); got != "Z 乙" || a != 2 || b != 2 {
+		t.Fatalf("DecodeDisplayEdit(\"Z  乙\", 2, 2) = %q [%d,%d], want \"Z 乙\" [2,2]", got, a, b)
+	}
+	if got, a, b := p.DecodeDisplayEdit("Z 乙", 3, 3); got != "Z 乙" || a != 3 || b != 3 {
+		t.Fatalf("select-all paste DecodeDisplayEdit(\"Z 乙\", 3, 3) = %q [%d,%d], want \"Z 乙\" [3,3]", got, a, b)
+	}
+	for _, tc := range []struct {
+		name               string
+		bStart, bEnd       int
+		edited             string
+		selStart, selEnd   int
+		wantText           string
+		wantStart, wantEnd int
+	}{
+		{"left_prose_and_pill", 0, 9, "Z 乙", 1, 1, "Z乙", 1, 1},
+		{"pill_and_right_prose", 2, 11, "甲 Z", 3, 3, "甲Z", 2, 2},
+		{"left_with_space", 0, 9, "Z  乙", 2, 2, "Z 乙", 2, 2},
+		{"right_with_space", 2, 11, "甲  Z", 4, 4, "甲 Z", 3, 3},
+		{"select_all_with_space", 0, 11, "甲 Z", 3, 3, "甲 Z", 3, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, a, b := p.DecodeDisplayEditWithSelection(tc.edited, tc.bStart, tc.bEnd, tc.selStart, tc.selEnd)
+			if got != tc.wantText || a != tc.wantStart || b != tc.wantEnd {
+				t.Fatalf("got %q [%d,%d], want %q [%d,%d]", got, a, b, tc.wantText, tc.wantStart, tc.wantEnd)
+			}
+		})
+	}
+}

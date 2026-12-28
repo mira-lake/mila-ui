@@ -8,6 +8,7 @@ import (
 	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
@@ -194,6 +195,7 @@ func selectedVerbatimSpanIndex(spans []composercore.ProjectedSpan, selStart, sel
 func handleAtomicVerbatimDeleteKey(
 	k ui.TextKey,
 	state *State,
+	files *dropzone.State,
 	o resolvedOptions,
 	selStart, selEnd int,
 ) bool {
@@ -222,7 +224,7 @@ func handleAtomicVerbatimDeleteKey(
 			return false
 		}
 		sp := spans[idx]
-		deleteCanonicalRange(k, state, o, sp.ByteStart, sp.ByteEnd, sp.RuneStart)
+		deleteCanonicalRange(k, state, files, o, sp.ByteStart, sp.ByteEnd, sp.RuneStart)
 		return true
 	}
 	for _, sp := range spans {
@@ -243,6 +245,7 @@ func handleAtomicVerbatimDeleteKey(
 func handleSyntheticOuterPadDeleteKey(
 	k ui.TextKey,
 	state *State,
+	files *dropzone.State,
 	o resolvedOptions,
 	dispStart, dispEnd, selStart, selEnd int,
 ) bool {
@@ -260,45 +263,99 @@ func handleSyntheticOuterPadDeleteKey(
 		return false
 	}
 	proj := state.ed.pillProj
-	var delCanon int
 	switch k.Key {
 	case ui.KeyBackspace:
 		if dispStart <= 0 || !proj.IsPadAt(dispStart-1) || effStart <= 0 {
 			return false
 		}
-		delCanon = effStart - 1
 	case ui.KeyDelete:
 		if !proj.IsPadAt(dispEnd) {
 			return false
 		}
-		delCanon = effStart
 	default:
 		return false
 	}
 	liveText := liveCanonicalKeyText(k, state)
-	if liveText != state.Text {
+	if liveText != state.Text || proj.Canonical != liveText {
 		return false
 	}
-	// Padding is outside the user's text. Delete the whole adjacent
-	// grapheme, including joiners, modifiers and combining characters.
+	effByte := runeByteOffset(liveText, effStart)
+	// Slice strictly on the deleted side of pill boundaries so combining marks
+	// adjacent to a pill never coalesce across a pill delimiter.
 	var seg segmenter.Segmenter
-	if seg.InitWithString(liveText) != nil {
-		return false
-	}
-	it := seg.GraphemeIterator()
-	for it.Next() {
-		cluster := it.Grapheme()
-		end := cluster.Offset + len(cluster.Text)
-		if delCanon >= cluster.Offset && delCanon < end {
-			deleteCanonicalRange(k, state, o, cluster.OffsetInBytes, cluster.OffsetInBytes+cluster.LengthInBytes, cluster.Offset)
-			return true
+	switch k.Key {
+	case ui.KeyDelete:
+		maxByte := len(liveText)
+		for _, sp := range proj.Spans {
+			if sp.Padded && sp.RuneStart >= effStart && sp.ByteStart < maxByte {
+				maxByte = sp.ByteStart
+			}
 		}
+		tail := liveText[effByte:maxByte]
+		if tail == "" {
+			return false
+		}
+		if strings.HasPrefix(tail, "\r\n") {
+			tail = tail[:2]
+		} else if nl := strings.IndexAny(tail, "\r\n"); nl == 0 {
+			tail = tail[:1]
+		} else if nl > 0 {
+			tail = tail[:nl]
+		}
+		if seg.InitWithString(tail) != nil {
+			return false
+		}
+		it := seg.GraphemeIterator()
+		if !it.Next() {
+			return false
+		}
+		cluster := it.Grapheme()
+		deleteCanonicalRange(k, state, files, o, effByte, effByte+cluster.LengthInBytes, effStart)
+		return true
+	case ui.KeyBackspace:
+		minByte := 0
+		for _, sp := range proj.Spans {
+			if sp.Padded && sp.RuneEnd <= effStart && sp.ByteEnd > minByte {
+				minByte = sp.ByteEnd
+			}
+		}
+		head := liveText[minByte:effByte]
+		if head == "" {
+			return false
+		}
+		if strings.HasSuffix(head, "\r\n") {
+			minByte = effByte - 2
+			head = head[len(head)-2:]
+		} else if last := head[len(head)-1]; last == '\n' || last == '\r' {
+			minByte = effByte - 1
+			head = head[len(head)-1:]
+		} else if nl := strings.LastIndexAny(head, "\r\n"); nl >= 0 {
+			minByte += nl + 1
+			head = head[nl+1:]
+		}
+		if seg.InitWithString(head) != nil {
+			return false
+		}
+		it := seg.GraphemeIterator()
+		var last segmenter.Grapheme
+		found := false
+		for it.Next() {
+			last = it.Grapheme()
+			found = true
+		}
+		if !found {
+			return false
+		}
+		delStart := minByte + last.OffsetInBytes
+		deleteCanonicalRange(k, state, files, o, delStart, delStart+last.LengthInBytes, effStart-len(last.Text))
+		return true
 	}
 	return false
 }
 
-func deleteCanonicalRange(k ui.TextKey, state *State, o resolvedOptions, start, end, caret int) {
+func deleteCanonicalRange(k ui.TextKey, state *State, files *dropzone.State, o resolvedOptions, start, end, caret int) {
 	prev := state.Text
+	before := state.ed.refs
 	next := prev[:start] + prev[end:]
 	state.ed.refs = state.refsAfterReplacement(next, start, end, nil)
 	state.Text = next
@@ -306,6 +363,14 @@ func deleteCanonicalRange(k ui.TextKey, state *State, o resolvedOptions, start, 
 	state.ed.cachedMetaValid = false
 	state.ed.pillProjValid = false
 	state.setPendingCaret(caret)
+	shrinkShortRefsIfNeeded(state, o.Options, caret, caret)
+	if dropped := collectDroppedAttachmentRefs(before, state.ed.refs); len(dropped) > 0 {
+		revision, text, changes := state.ed.draftRevision, state.Text, state.changes
+		removeBackingAttachmentsForDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, dropped)
+		if state.closed || changes != state.changes || state.ed.draftRevision != revision || state.Text != text {
+			return
+		}
+	}
 	state.dismissDraftPreview()
 	commitCanonicalKeyText(k, state, o)
 	notifyTextChange(prev, state, o.OnTextChange)
