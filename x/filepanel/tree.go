@@ -45,7 +45,7 @@ func renderFilesTreePane(
 	prefs *Prefs,
 	snapReader ui.Reader[*filesViewSnap],
 	o Options,
-	isNarrowSwap bool,
+	currentRoot func(string) bool,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -99,7 +99,7 @@ func renderFilesTreePane(
 		})
 
 		flushSearchFocus := func() {
-			if (isNarrowSwap && state.narrowTreeJustOpened) || state.focusSearchPending {
+			if (snapReader.Peek().narrowTreeSwap && state.narrowTreeJustOpened) || state.focusSearchPending {
 				panelchrome.FocusWhenMounted(searchEl)
 				state.narrowTreeJustOpened = false
 				state.focusSearchPending = false
@@ -194,7 +194,7 @@ func renderFilesTreePane(
 				openFiles := snapReader.Peek().openFiles
 				target := item.Ref.Path
 				state.SelectedPath = target
-				if isNarrowSwap {
+				if snapReader.Peek().narrowTreeSwap {
 					closeNarrowFilesTree(state, false)
 				}
 				state.pendingPreview = ""
@@ -206,7 +206,11 @@ func renderFilesTreePane(
 					} else if !slices.Contains(openFiles, target) {
 						prev := state.PreviewPath
 						if prev != "" && prev != target && slices.Contains(openFiles, prev) {
+							root, gen := snapReader.Peek().data.RootPath, state.rootGeneration
 							closeFile(state, o, prev)
+							if !currentRoot(root) || state.rootGeneration != gen {
+								return
+							}
 						}
 						state.pendingPreview = target
 					}
@@ -227,6 +231,16 @@ func renderFilesTreePane(
 type projectedDirectory struct {
 	node, full *filetree.FileNode
 	request    uint64
+}
+
+// Begin publishes the token before Apply installs its children. A projection
+// made in between must still recognize that token when the read completes.
+func projectDirectory(node, full *filetree.FileNode) projectedDirectory {
+	d := projectedDirectory{node: node, full: full}
+	if !node.Loading {
+		d.request = node.Request
+	}
+	return d
 }
 
 func (d projectedDirectory) completed() bool {
@@ -264,7 +278,7 @@ func syncFilesTree(state *State, prefs *Prefs, data Data) {
 	}
 	if !matched {
 		clear(state.syncedTreeSig)
-		state.syncedTreeSig, state.syncedChangedCount = threadcore.BuildFileTreeSigInto(&state.treeView, state.syncedTreeSig[:0], state.syncedTreeVisited)
+		state.syncedTreeSig, _ = threadcore.BuildFileTreeSigInto(&state.treeView, state.syncedTreeSig[:0], state.syncedTreeVisited)
 	}
 
 	if state.Tree.Ref.Source == "" {
@@ -276,35 +290,41 @@ func syncFilesTree(state *State, prefs *Prefs, data Data) {
 	}
 	var full []*filetree.FileNode
 	if !matched {
-		full = cloneFileNodes(data.Tree)
+		full = cloneFileNodes(data.Tree, make(map[*filetree.FileNode]bool))
 	}
-	var expansion map[string]bool
+	var expansion map[filetree.Item]bool
 	if sameRoot {
 		old := state.Tree.Nodes
 		if state.syncedTreeFilter {
 			old = state.fullTree
-			expansion = make(map[string]bool, len(state.directories))
+			expansion = make(map[filetree.Item]bool, len(state.directories))
+		}
+		if state.syncedTreeFilter || readCompleted {
+			// Only newly attached children need isolation. Share the cycle
+			// guard across replies that arrive in the same UI turn.
+			copied := make(map[*filetree.FileNode]bool)
 			for _, d := range state.directories {
 				n := d.node
-				expansion[n.Path] = n.Expanded
 				if d.completed() {
-					d.full.Children = cloneFileNodes(n.Children)
+					copied[n] = true
+					d.full.Children = cloneFileNodes(n.Children, copied)
 					d.full.Loaded, d.full.Partial = n.Loaded, n.Partial
 				}
-				d.full.Request, d.full.Loading, d.full.Error = n.Request, n.Loading, n.Error
+				if state.syncedTreeFilter {
+					expansion[state.Tree.Item(n)] = n.Expanded
+					d.full.Request, d.full.Loading, d.full.Error = n.Request, n.Loading, n.Error
+				}
 			}
 		}
 		if matched {
 			full = old
-			if readCompleted && !state.syncedTreeFilter {
-				full = cloneFileNodes(old)
-			}
 		} else {
 			filetree.RetainFileNodes(old, full)
 		}
 	}
 	state.fullTree = nil
-	state.directories = nil
+	clear(state.directories)
+	state.directories = state.directories[:0]
 	projected := full
 	if filterChangedOnly {
 		state.fullTree = full
@@ -381,7 +401,12 @@ func (v *filesTreeView) Sig(node any, parentIdx int) threadcore.FileTreeSig {
 }
 
 func (s *State) indexTree(nodes []*filetree.FileNode, filtered bool) {
-	s.syncedPathIndex = make(map[string]*filetree.FileNode, len(nodes))
+	s.syncedChangedCount = 0
+	if s.syncedPathIndex == nil {
+		s.syncedPathIndex = make(map[string]*filetree.FileNode, len(nodes))
+	} else {
+		clear(s.syncedPathIndex)
+	}
 	visited := make(map[*filetree.FileNode]bool)
 	var visit func([]*filetree.FileNode)
 	visit = func(list []*filetree.FileNode) {
@@ -392,10 +417,15 @@ func (s *State) indexTree(nodes []*filetree.FileNode, filtered bool) {
 			visited[n] = true
 			if n.Directory {
 				if !filtered {
-					s.directories = append(s.directories, projectedDirectory{n, n, n.Request})
+					s.directories = append(s.directories, projectDirectory(n, n))
 				}
 				visit(n.Children)
-			} else if n.Path != "" && s.syncedPathIndex[n.Path] == nil {
+				continue
+			}
+			if n.Modified || n.ContainsChanges {
+				s.syncedChangedCount++
+			}
+			if n.Path != "" && s.syncedPathIndex[n.Path] == nil {
 				s.syncedPathIndex[n.Path] = n
 			}
 		}
@@ -407,33 +437,24 @@ func lookupFilesTreeNode(state *State, target string) *filetree.FileNode {
 	return state.syncedPathIndex[target]
 }
 
-func cloneFileNodes(nodes []*filetree.FileNode) []*filetree.FileNode {
+func cloneFileNodes(nodes []*filetree.FileNode, visited map[*filetree.FileNode]bool) []*filetree.FileNode {
 	if len(nodes) == 0 {
 		return nil
 	}
-	visited := make(map[*filetree.FileNode]bool)
-	var clone func([]*filetree.FileNode) []*filetree.FileNode
-	clone = func(list []*filetree.FileNode) []*filetree.FileNode {
-		out := make([]*filetree.FileNode, 0, len(list))
-		for _, n := range list {
-			if n == nil || visited[n] {
-				continue
-			}
-			visited[n] = true
-			cp := *n
-			if len(n.Children) > 0 {
-				cp.Children = clone(n.Children)
-			} else {
-				cp.Children = nil
-			}
-			out = append(out, &cp)
+	out := make([]*filetree.FileNode, 0, len(nodes))
+	for _, n := range nodes {
+		if n == nil || visited[n] {
+			continue
 		}
-		return out
+		visited[n] = true
+		cp := *n
+		cp.Children = cloneFileNodes(n.Children, visited)
+		out = append(out, &cp)
 	}
-	return clone(nodes)
+	return out
 }
 
-func (s *State) filterChangedFileNodes(nodes []*filetree.FileNode, expansion map[string]bool) []*filetree.FileNode {
+func (s *State) filterChangedFileNodes(nodes []*filetree.FileNode, expansion map[filetree.Item]bool) []*filetree.FileNode {
 	if len(nodes) == 0 {
 		return nil
 	}
@@ -458,10 +479,10 @@ func (s *State) filterChangedFileNodes(nodes []*filetree.FileNode, expansion map
 					cp.Loaded = true
 					cp.ContainsChanges = true
 				}
-				if exp, ok := expansion[n.Path]; ok {
+				if exp, ok := expansion[s.Tree.Item(n)]; ok {
 					cp.Expanded = exp
 				}
-				s.directories = append(s.directories, projectedDirectory{&cp, n, n.Request})
+				s.directories = append(s.directories, projectDirectory(&cp, n))
 				out = append(out, &cp)
 				continue
 			}

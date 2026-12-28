@@ -85,8 +85,8 @@ func (r *fileRevealState) bindHost(c *ui.Context, tokens ui.Reader[*theme.Tokens
 	r.c, r.tokens, r.gate = c, tokens, gate
 	r.reduced = motion.Reduced()
 	r.pace = motion.PaceOf(motion.CadenceInteractive)
-	readers.WatchBool(func() bool { return gate.Get().Hidden }, func(hidden, _ bool) {
-		if r.hostGen == gen && hidden {
+	readers.WatchBool(func() bool { return !gate.Get().CanAnimate() }, func(blocked, _ bool) {
+		if r.hostGen == gen && blocked {
 			r.clearHighlight()
 		}
 	})
@@ -106,6 +106,10 @@ func (r *fileRevealState) bindHost(c *ui.Context, tokens ui.Reader[*theme.Tokens
 			r.c, r.tokens, r.reduced, r.pace, r.gate = nil, nil, nil, nil, nil
 		}
 	})
+}
+
+func (r *fileRevealState) needsSync(doc *Document) bool {
+	return r.pending(doc) || r.forcedMarkdown && doc != nil && doc.Reveal == nil
 }
 
 func (r *fileRevealState) pending(doc *Document) bool {
@@ -146,6 +150,11 @@ func (r *fileRevealState) reset(md *markdowneditor.State) {
 
 func (r *fileRevealState) syncDocument(root string, doc *Document, md *markdowneditor.State) {
 	if doc == nil || doc.Reveal == nil {
+		if doc != nil && r.root == root && r.path == doc.Path && r.forcedMarkdown && ui.Untrack(func() bool { return md.Composing() }) {
+			r.clearHighlight()
+			r.handled = nil
+			return
+		}
 		if r.handled != nil || r.forceSource || r.forcedMarkdown {
 			r.reset(md)
 		}
@@ -198,6 +207,9 @@ func (r *fileRevealState) apply(doc *Document, kind Kind, code *editor.State, md
 			}
 			r.forcedMarkdown = true
 			readers.Untrack(func() { md.SetMode(markdowneditor.ModeSource) })
+		}
+		if override := ui.Untrack(func() codeblock.CodeColorMode { return md.ColorMode() }); override != codeblock.CodeColorAuto {
+			mode = override
 		}
 		code = md.SourceState()
 		applyEditorStatePrefs(code, prefs.Editor)
@@ -252,7 +264,7 @@ func (r *fileRevealState) clearHighlight() {
 
 func (r *fileRevealState) startHighlight(st *editor.State, first, last int, mode codeblock.CodeColorMode) {
 	r.clearHighlight()
-	if r.c == nil || r.gate.Peek().Hidden {
+	if r.c == nil || !r.gate.Peek().CanAnimate() {
 		return
 	}
 	h := &fileRevealHighlight{
@@ -301,7 +313,7 @@ func (r *fileRevealState) scheduleTick(h *fileRevealHighlight, delay time.Durati
 		}
 		elapsed := r.c.Now().Sub(h.start)
 		total := fileRevealTiming.hold + fileRevealTiming.fade
-		if h.reduced || elapsed >= total || r.gate.Peek().Hidden || r.reduced.Peek() {
+		if h.reduced || elapsed >= total || !r.gate.Peek().CanAnimate() || r.reduced.Peek() {
 			r.clearHighlight()
 			return
 		}

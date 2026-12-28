@@ -153,13 +153,13 @@ func (o *Options) reportEdit(p *savePipeline, path string, dirty bool, text stri
 		return
 	}
 	if o.OnChange != nil && buf != nil {
-		text = buf.String()
+		text = snapshotText(buf.Snapshot())
 	}
 	if o.OnDraftChange != nil {
 		var read func() string
 		if dirty {
 			if buf != nil && o.OnChange == nil {
-				read = buf.Snapshot().String
+				read = saveAttempt{code: buf.Snapshot()}.reader(KindCode)
 			} else {
 				read = func() string { return text }
 			}
@@ -188,7 +188,7 @@ func renderFilesMarkdownViewer(
 		defer state.save.end()
 		state.reveal.syncHighlightBuffer()
 		ro := snapReader.Peek().readOnly
-		if ro || state.composing() || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
+		if ro || state.inputPending() || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
 			return
 		}
 		dirty := state.syncMarkdownBaseline()
@@ -237,6 +237,7 @@ func renderFilesMarkdownViewer(
 		OnChange:    onChange,
 		OnSave:      onSave,
 	}).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(func() s.Length { return s.Px(readH()) })).Key("file-md")
+	state.watchRichComposition(&state.Markdown, handle)
 	state.watchComposition(state.Markdown.SourceState(), handle, func() { state.cancelAutoSave() }, func(edited bool) {
 		changed(readers.UntrackValue(func() string { return state.Markdown.Markdown() }), edited)
 		if state.reveal.pending(snapReader.Peek().data.Document) {

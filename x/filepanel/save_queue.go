@@ -48,11 +48,14 @@ type saveEditor struct {
 func (e saveEditor) capture(kind Kind) saveAttempt {
 	if before, marked := e.edits.beforeComposition(); marked {
 		if kind == KindMarkdown {
-			return saveAttempt{markdown: sourceMarkdown(before)}
+			return saveAttempt{markdown: snapshotText(before)}
 		}
 		return saveAttempt{code: before, source: e.code.Buffer}
 	}
 	if kind == KindMarkdown {
+		if e.edits.richBefore != nil && e.md.Composing() {
+			return saveAttempt{markdown: *e.edits.richBefore}
+		}
 		return saveAttempt{markdown: e.md.Markdown()}
 	}
 	return saveAttempt{source: e.code.Buffer, code: e.code.Buffer.Snapshot()}
@@ -62,14 +65,23 @@ func (a *saveAttempt) same(kind Kind, b *saveAttempt) bool {
 	if kind == KindMarkdown {
 		return a.markdown == b.markdown
 	}
-	return codechrome.SnapshotsEqual(a.code, b.code)
+	if !codechrome.SnapshotsEqual(a.code, b.code) {
+		return false
+	}
+	// Line ending conversions can leave both normalized text and version unchanged.
+	for i := range a.code.LineCount() - 1 {
+		if a.code.LineEndingAt(i) != b.code.LineEndingAt(i) {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *saveAttempt) text(kind Kind) string {
 	if kind == KindMarkdown {
 		return a.markdown
 	}
-	return a.code.String()
+	return snapshotText(a.code)
 }
 
 type saveFlight struct {
@@ -330,6 +342,12 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 				p.cancelAutoSave()
 			}
 			p.start(q, a, send)
+		}
+		// The mounted rich editor exposes the selection deletion to draft
+		// observers. A queued write above still needs the pre-composition text.
+		if ok && active && q.key.kind == KindMarkdown && q.editor.edits.richBefore != nil && p.onSaved != nil {
+			a.markdown = readers.UntrackValue(func() string { return q.editor.md.Markdown() })
+			same = a.markdown == f.markdown
 		}
 		if ok && !same && p.onSaved != nil {
 			draft = a.reader(q.key.kind)

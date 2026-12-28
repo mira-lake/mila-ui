@@ -304,9 +304,9 @@ func testHostReentry(t *testing.T, posted bool) {
 						t.Fatal("reset kept a pending write")
 					}
 					if posted && callback == "draft" {
-						// The earlier refresh runs at batch end. Reset leaves the mounted
-						// editor reusable, but its old save session must stay retired.
-						if q == nil || q == original || q.base != "1" || q.flight != nil || w.state.Code.Buffer.String() != "BC" || !w.state.HasUnsavedChanges("doc.go") {
+						// The refresh at batch end must load the host snapshot.
+						// Only an explicit host draft can restore discarded edits.
+						if q == nil || q == original || q.base != "1" || q.flight != nil || w.state.Code.Buffer.String() != "A" || w.state.HasUnsavedChanges("doc.go") {
 							t.Fatal("batch refresh reused stale save state")
 						}
 					} else if q != nil {
@@ -550,5 +550,28 @@ func TestSaveEffectsReleaseReallocatedTail(t *testing.T) {
 		if e.session != nil || e.change != nil || e.text != "" {
 			t.Fatal("drained queue retained a callback")
 		}
+	}
+}
+
+func TestHostRestoresDraftAfterReentrantReset(t *testing.T) {
+	w := openEffectPanel(t, false)
+	w.Type("C")
+	w.save()
+	original := w.state.save.queue
+	w.onDraft = func() {
+		w.state.Reset()
+		w.data.Set(&Data{Document: &Document{Path: "doc.go", Revision: "1", Content: "A", Draft: new("BC")}})
+	}
+	w.ctx.Post(func() { w.replies[0]("2", nil) })
+	w.Frame()
+	w.replies[1]("3", nil)
+	w.Frame()
+	w.check(t, "draft B", "save B@1", "draft BC", "save BC@2", "draft BC")
+	q := w.state.save.paths["doc.go"]
+	if q == nil || q == original || q.base != "1" || q.flight != nil || original.flight != nil || w.state.save.activeTarget() {
+		t.Fatal("restoring a draft revived a previous write")
+	}
+	if w.state.Code.Buffer.String() != "BC" || !w.state.HasUnsavedChanges("doc.go") {
+		t.Fatal("host draft missing after reset")
 	}
 }

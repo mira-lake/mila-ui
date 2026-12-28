@@ -86,6 +86,11 @@ func (p *savePipeline) releaseDetached() {
 	p.source, p.updates = nil, nil
 }
 
+func (p *savePipeline) unavailable() bool {
+	a := p.gate.Peek()
+	return a.Hidden || a.Disabled
+}
+
 func (p *savePipeline) activeTarget() bool {
 	return p.target.path != ""
 }
@@ -126,7 +131,7 @@ func (p *savePipeline) cancelAutoSave() {
 // scheduleAutoSave arms a fresh debounced auto-save deadline for key when
 // editing is active, auto-save is enabled, and the document is dirty.
 func (p *savePipeline) scheduleAutoSave(c *ui.Context, key docSyncKey, enabled, canSave, dirty, inputPending bool) {
-	if c == nil || p.gate == nil || p.gate.Peek().Hidden || inputPending || !enabled || !canSave || key.path == "" || !dirty {
+	if c == nil || p.gate == nil || p.unavailable() || inputPending || !enabled || !canSave || key.path == "" || !dirty {
 		p.cancelAutoSave()
 		return
 	}
@@ -148,7 +153,7 @@ func (p *savePipeline) updateAutoSave(c *ui.Context, key docSyncKey, dirty, requ
 	if p.target != key {
 		return false
 	}
-	if c == nil || p.gate == nil || p.gate.Peek().Hidden || inputPending {
+	if c == nil || p.gate == nil || p.unavailable() || inputPending {
 		p.pauseAutoSave()
 		return false
 	}
@@ -229,15 +234,15 @@ func (s *State) saveDocument(key docSyncKey, send func(SaveRequest, func(string,
 
 func (s *State) draftSubmitted() bool {
 	q := s.save.queue
-	return q.paused() || q != nil && !s.composing() && q.submitted(s.saveEditor())
+	return q.paused() || q != nil && !s.inputPending() && q.submitted(s.saveEditor())
 }
 
 func (s *State) inputPending() bool {
 	return s.composing() || s.hasMDSynced && ui.Untrack(func() bool { return s.Markdown.Composing() })
 }
 
-// Source Markdown preserves the original line endings.
-func sourceMarkdown(before editor.Snapshot) string {
+// snapshotText preserves each line ending, including in mixed files.
+func snapshotText(before editor.Snapshot) string {
 	var b strings.Builder
 	b.Grow(before.Len())
 	_, _ = before.WriteTo(&b)
@@ -260,7 +265,7 @@ func (s *State) scheduleAutoSaveIn(c *ui.Context, autoSave bool, docPath string,
 	if key.path != docPath || key.kind != kind {
 		return
 	}
-	s.save.scheduleAutoSave(c, key, autoSave, !readOnly, dirty, s.composing())
+	s.save.scheduleAutoSave(c, key, autoSave, !readOnly, dirty, s.inputPending())
 }
 
 func (s *State) flushAutoSave(send func(SaveRequest, func(string, error))) {

@@ -83,7 +83,8 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 
 	owner := mount.Bind(state, func(st *State) {
 		st.revealActiveFn = nil
-		st.Reset()
+		st.detach()
+		clear(st.tabMenuOpen)
 		codechrome.ReleaseDetachedMark(&st.Code)
 	})
 	// Rich text can unmark before it applies the committed text in the
@@ -101,7 +102,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 					if owner.Owner() != state {
 						return
 					}
-					if d := panelchrome.PeekPtr(data); d != nil && (state.save.activeTarget() || state.reveal.pending(d.Document)) {
+					if d := panelchrome.PeekPtr(data); d != nil && (state.save.activeTarget() || state.reveal.needsSync(d.Document)) {
 						state.Refresh()
 					}
 				})
@@ -130,7 +131,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	state.save.watchMarkdown(&state.Markdown, func() bool { return state.inputPending() })
 	state.save.onSaved = o.OnDraftChange
 	state.save.canAutoSave = func() bool {
-		return prefs.AutoSave && !readers.PeekBool(o.ReadOnly) && !gate.Peek().Hidden
+		return prefs.AutoSave && !readers.PeekBool(o.ReadOnly) && !state.save.unavailable()
 	}
 	ui.OnCleanup(func() {
 		if state.rootHandle == root {
@@ -162,11 +163,11 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		})
 	}
 
-	buildSnap := func(d Data, roOpt bool, pw float32, hidden bool, prior *filesViewSnap) *filesViewSnap {
-		prepareFiles(c, state, d, prefs, o, roOpt, hidden)
+	buildSnap := func(d Data, roOpt bool, pw float32, hidden, disabled bool, prior *filesViewSnap) *filesViewSnap {
+		prepareFiles(c, state, d, prefs, o, roOpt, hidden || disabled)
 
 		wide := pw >= panelchrome.WideSplitThreshold
-		if state.hasLastWide && state.lastWide != wide {
+		if d.Document == nil || state.hasLastWide && state.lastWide != wide {
 			state.narrowTreeView = false
 			state.narrowTreeJustOpened = false
 		}
@@ -199,8 +200,8 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			if state.hasWasEmptyDoc {
 				if wide && !treeOpen {
 					prefs.TreeClosed = false
-					treeOpen = true
 					notifyPrefsChange(o.OnPrefsChange, prefs)
+					treeOpen = prefs.TreeOpen()
 				}
 				if len(d.Tree) > 0 {
 					state.focusSearchPending = true
@@ -283,11 +284,11 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 
 	snapMemo := ui.NewSignal((*filesViewSnap)(nil)).OwnedWrite()
 	type filesSnapKey struct {
-		d      *Data
-		rev    uint64
-		ro     bool
-		pwBits uint32
-		hidden bool
+		d                *Data
+		rev              uint64
+		ro               bool
+		pwBits           uint32
+		hidden, disabled bool
 	}
 	readers.WatchAny(func() any {
 		pw := panelWidthSig.Get()
@@ -295,12 +296,14 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		if !threadcore.IsFinitePositive(pw) {
 			pwBits = 0
 		}
+		a := gate.Get()
 		return filesSnapKey{
-			d:      panelchrome.ReadPtr(data),
-			rev:    state.updates.Changes(),
-			ro:     prop.ReadBool(o.ReadOnly),
-			pwBits: pwBits,
-			hidden: gate.Get().Hidden,
+			d:        panelchrome.ReadPtr(data),
+			rev:      state.updates.Changes(),
+			ro:       prop.ReadBool(o.ReadOnly),
+			pwBits:   pwBits,
+			hidden:   a.Hidden,
+			disabled: a.Disabled,
 		}
 	}, func(nextRaw, prevRaw any) {
 		k := nextRaw.(filesSnapKey)
@@ -311,7 +314,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				prior = snapMemo.Peek()
 			}
 		}
-		snapMemo.Set(buildSnap(derefFilesData(k.d), k.ro, math.Float32frombits(k.pwBits), k.hidden, prior))
+		snapMemo.Set(buildSnap(derefFilesData(k.d), k.ro, math.Float32frombits(k.pwBits), k.hidden, k.disabled, prior))
 	})
 
 	// FileTree publishes reads on its own revision, independently of Data.
@@ -329,7 +332,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			return &editorTools{}
 		}
 		t := state.fileTools(snap.data.Document, snap.kind, snap.showRow2 && !snap.readOnly)
-		if t.dirty && !state.composing() && snap.data.Document != nil && state.PreviewPath == snap.data.Document.Path {
+		if t.dirty && !state.inputPending() && snap.data.Document != nil && state.PreviewPath == snap.data.Document.Path {
 			state.PreviewPath = ""
 		}
 		return &t
@@ -431,16 +434,22 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		}
 	})
 
+	currentRoot := func(rootPath string) bool {
+		current := panelchrome.PeekPtr(data)
+		return owner.Owner() == state && state.save.gate == gate && current != nil && current.RootPath == rootPath
+	}
 	return root.Children(func() {
 		renderFilesRow1Header(state, prefs, snapMemo, panelLabel, toolsMemo, gate, o)
 		ui.Show(func() bool { return snapMemo.Get().showRow2 }, func() {
 			renderFilesRow2Header(state, prefs, snapMemo, toolsMemo, gate, o)
 		})
-		ui.Box().Key("body-stage").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+		stage := ui.Box().Key("body-stage").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
+		dir := mount.WatchDirection(c, stage)
+		stage.Children(func() {
 			mount.KeyedInt(func() int {
 				mode := snapMemo.Get().bodyMode
 				dirBit := 0
-				if c.Direction() == ui.RightToLeft {
+				if dir.Get() == ui.RightToLeft {
 					dirBit = 1
 				}
 				return (mode << 1) | dirBit
@@ -454,7 +463,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 					inlineTree := ui.Column().Key("tree-inline").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
 					bindTreeInView(inlineTree)
 					inlineTree.Children(func() {
-						renderFilesTreePane(state, prefs, snapMemo, o, snapMemo.Peek().narrowTreeSwap)
+						renderFilesTreePane(state, prefs, snapMemo, o, currentRoot)
 					})
 					return
 				}
@@ -499,7 +508,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 						})
 						bindTreeInView(dockedTree)
 						dockedTree.Children(func() {
-							renderFilesTreePane(state, prefs, snapMemo, o, false)
+							renderFilesTreePane(state, prefs, snapMemo, o, currentRoot)
 						})
 					})
 				})
@@ -610,9 +619,9 @@ func toggleFilesTree(state *State, prefs *Prefs, onPrefsChange func(Prefs), wide
 	}
 	if !treeVisible {
 		state.narrowTreeView = true
-		state.narrowTreeJustOpened = true
+		state.narrowTreeJustOpened = !state.optionsMenuOpen
 	} else {
-		closeNarrowFilesTree(state, true)
+		closeNarrowFilesTree(state, !state.optionsMenuOpen)
 	}
 }
 
@@ -645,7 +654,7 @@ func renderFilesTreeToggleButton(state *State, prefs *Prefs, snapReader ui.Reade
 			Variant:  button.Quiet,
 			Size:     button.Compact,
 			Selected: func() bool { return snapReader.Get().treeVisible },
-		}).Disabled(func() bool { return snapReader.Get().inlineNarrowTree }).Key("tree-toggle").Ref(&state.treeToggleHandle).Expanded(func() bool { return snapReader.Get().treeVisible }).Tooltip(""), func() {
+		}).Disabled(func() bool { return snapReader.Get().treeToggleDisabled() }).Key("tree-toggle").Ref(&state.treeToggleHandle).Expanded(func() bool { return snapReader.Get().treeVisible }).Tooltip(""), func() {
 			snap := snapReader.Peek()
 			if !snap.treeToggleDisabled() {
 				toggleFilesTree(state, prefs, onPrefsChange, snap.wide, snap.treeVisible)
@@ -679,7 +688,7 @@ func renderFilesHeaderDivider(key string) {
 	}).Key(key).Style(s.Margin(0, theme.SpaceHairline))
 }
 
-func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Options, readOnlyOpt, hidden bool) {
+func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Options, readOnlyOpt, unavailable bool) {
 	state.save.begin()
 	defer state.save.end()
 	// A relative path and revision only identify a document within its root.
@@ -691,7 +700,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.PreviewPath = ""
 	}
 	state.documentRoot = data.RootPath
-	autoSave := !hidden && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil
+	autoSave := !unavailable && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil
 	if q := state.save.queue; q != nil && (data.Document == nil || data.Document.Path != q.key.path) {
 		state.leave(autoSave && state.outgoingWritable, o.OnSave)
 	}
@@ -743,7 +752,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 
 	dirtyNow := filesDocDirty(state, data.Document, kind, readOnly)
-	if dirtyNow && !state.composing() && state.PreviewTab && data.Document != nil && state.PreviewPath == data.Document.Path {
+	if dirtyNow && !state.inputPending() && state.PreviewTab && data.Document != nil && state.PreviewPath == data.Document.Path {
 		state.PreviewPath = ""
 	}
 
@@ -768,7 +777,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 			}
 		}
 	}
-	state.save.lastAutoSave = !hidden && !readOnly && prefs.AutoSave && data.Document.ready()
+	state.save.lastAutoSave = !unavailable && !readOnly && prefs.AutoSave && data.Document.ready()
 }
 
 func (s *State) reconcileSave(doc *Document) {

@@ -33,7 +33,7 @@ Hybrid Markdown editor with MyGo `github.com/egoist/mygo/ui/richtext` and `ui/co
 
 ## Key Contracts & Pitfalls
 
-- **Byte-exact until edited**: Before edits and after undo to the loaded text, `State.Markdown` returns original bytes verbatim without rewriting tables, YAML frontmatter, or code fences. Untouched mode switches never rewrite or discard rich undo history.
+- `State.Markdown` returns original bytes before edits and after undo to the loaded text. Untouched mode switches preserve rich undo history. Rich edits retain unchanged line endings. New and changed lines use CRLF only when it outnumbers LF in the loaded snapshot.
 - **Header `{}` YAML HoverCard & fences**: Leading YAML frontmatter (`State.Frontmatter`) renders a compact `{}` button in the 36-DIP header with a read-only `hovercard.HoverCard` preview (`KeepFocus`); clicking switches to `ModeSource`. Fence info strings bind to paragraph IDs across edits.
 - Below 420 DIPs Format and the mode switch use icons. `Options.CompactModeToggle` forces the icon switch. `Options.Leading` adds file identity. `Options.AutoSave` replaces manual Save with a status indicator.
 - `Options.HideToolbar` hides the header. `State.SetFormattingOpen(true)` still opens the floating rich toolbar. Escape collapses it when no popover is open.

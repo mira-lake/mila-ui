@@ -99,16 +99,9 @@ func TestFilesPassThroughUnhandledShortcuts(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
-		var focusBtn ui.AccessInfo
-		found := false
-		for _, n := range tt.AccessAll() {
-			if n.Role == ui.RoleButton && !n.Disabled && n.Name != "" {
-				focusBtn, found = n, true
-				break
-			}
-		}
-		if !found {
-			t.Fatalf("missing focusable button in empty narrow Panel; access=%+v", tt.AccessAll())
+		focusBtn, found := tt.AccessByRole(ui.RoleMenuButton, "File view options")
+		if !found || !focusBtn.Focusable {
+			t.Fatal("missing options menu in empty narrow panel")
 		}
 		if err := tt.Focus(focusBtn.Name); err != nil {
 			t.Fatal(err)

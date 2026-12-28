@@ -4,10 +4,35 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 )
 
 type fileEdits struct {
-	ime codechrome.CompositionGuard
+	ime        codechrome.CompositionGuard
+	richBefore *string
+}
+
+// Rich preedit is virtual, but its first event can delete a selection.
+// Keep the committed text available to a receipt or a departing tab.
+func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element) {
+	mount.ObserveInput(handle, func(ev ui.InputEvent) {
+		if ev.Kind != ui.InputCompose || ev.Text == "" || md.Mode() != markdowneditor.ModeRich || md.Composing() {
+			return
+		}
+		a, b := md.Document().Selection()
+		if a != b {
+			text := md.Markdown()
+			e.richBefore = &text
+		}
+	})
+	readers.WatchBool(func() bool { return md.Composing() }, func(active, _ bool) {
+		if !active {
+			e.richBefore = nil
+		}
+	})
+	ui.OnCleanup(func() { e.richBefore = nil })
 }
 
 func (e *fileEdits) composing() bool {

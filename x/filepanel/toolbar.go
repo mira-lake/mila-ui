@@ -32,16 +32,10 @@ import (
 )
 
 type filesRow2ActionsSnap struct {
-	rootPath       string
 	docPath        string
-	revision       string
 	locale         string
-	kind           Kind
 	isMarkdown     bool
-	editableCode   bool
-	canSaveCode    bool
 	showDualToggle bool
-	previewMode    bool
 	compactSwitch  bool
 	readOnly       bool
 	autoSaveActive bool
@@ -225,18 +219,10 @@ func renderFilesRow2Header(
 				})
 			})
 
-			mount.KeyedString(func() string {
+			ui.Show(func() bool {
 				snap := snapReader.Get()
-				doc := snap.data.Document
-				if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || snap.kind != KindMarkdown {
-					return ""
-				}
-				return toolsReader.Get().frontmatter
-			}, func(fm string) {
-				if fm != "" {
-					renderFilesFrontmatterTrigger(state, fm)
-				}
-			})
+				return snap.data.Document.ready() && snap.kind == KindMarkdown && toolsReader.Get().frontmatter != ""
+			}, func() { renderFilesFrontmatterTrigger(state, toolsReader) })
 		})
 
 		// Structural key excludes per-edit undo/redo/dirty/format/mode flags so
@@ -252,21 +238,12 @@ func renderFilesRow2Header(
 			isMarkdown := docReady && snap.kind == KindMarkdown
 			display := doc.display(snap.kind)
 			showDualToggle := display.SupportsDualPreviewSource()
-			previewMode := state.reveal.preview(prefs)
-			editableCode := display.ShowsCodeEditor(previewMode) && !snap.readOnly
-			canSaveCode := (editableCode || showDualToggle && state.hasCodeSynced && !snap.readOnly) && o.OnSave != nil && !snap.autoSaveActive
 			compactSwitch := threadcore.IsFinitePositive(snap.panelWidth) && snap.panelWidth < filesCompactSwitchW
 			return &filesRow2ActionsSnap{
-				rootPath:       snap.data.RootPath,
 				docPath:        doc.Path,
-				revision:       doc.Revision,
 				locale:         locale,
-				kind:           snap.kind,
 				isMarkdown:     isMarkdown,
-				editableCode:   editableCode,
-				canSaveCode:    canSaveCode,
 				showDualToggle: showDualToggle,
-				previewMode:    previewMode,
 				compactSwitch:  compactSwitch,
 				readOnly:       snap.readOnly,
 				autoSaveActive: snap.autoSaveActive,
@@ -285,11 +262,19 @@ func renderFilesRow2Header(
 					return
 				}
 
+				preview := func() bool {
+					_ = snapReader.Get()
+					return state.reveal.preview(prefs)
+				}
+				editable := func() bool {
+					snap := snapReader.Get()
+					return !snap.readOnly && snap.data.Document.display(snap.kind).ShowsCodeEditor(state.reveal.preview(prefs))
+				}
 				showCodeSave := ui.NewMemo(func() bool {
-					return a.canSaveCode && toolsReader.Get().dirty
+					return o.OnSave != nil && !a.autoSaveActive && !a.readOnly && (editable() || a.showDualToggle && state.hasCodeSynced) && toolsReader.Get().dirty
 				})
 
-				if a.editableCode {
+				ui.Show(editable, func() {
 					undoLabel := i18n.TextFor(a.locale, "markdownEditorUndo", nil)
 					undoTip := undoLabel + " (" + panelchrome.ShortcutHint("⌘Z", "Ctrl+Z") + ")"
 					panelchrome.BindClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
@@ -321,8 +306,7 @@ func renderFilesRow2Header(
 					ui.Show(func() bool { return showCodeSave.Get() || a.showDualToggle }, func() {
 						renderFilesHeaderDivider("code-edit-divider")
 					})
-				}
-
+				})
 				ui.Show(showCodeSave.Get, func() {
 					onSave := o.OnSave
 					saveLabel := i18n.TextFor(a.locale, "threadPanelFilesSave", nil)
@@ -341,27 +325,39 @@ func renderFilesRow2Header(
 
 				if a.showDualToggle {
 					if a.compactSwitch {
-						toggleLabel := i18n.TextFor(a.locale, "threadPanelFilesViewSource", nil)
-						toggleIcon := icons.Code()
-						if !a.previewMode {
-							toggleLabel = i18n.TextFor(a.locale, "threadPanelFilesViewPreview", nil)
-							toggleIcon = icons.Eye()
+						toggleLabel := func() string {
+							if preview() {
+								return i18n.TextFor(a.locale, "threadPanelFilesViewSource", nil)
+							}
+							return i18n.TextFor(a.locale, "threadPanelFilesViewPreview", nil)
 						}
-						panelchrome.BindClick(button.IconButton(toggleLabel, toggleIcon, button.Style{
-							Variant:  button.Quiet,
-							Size:     button.Compact,
-							Selected: prop.Flag(!a.previewMode),
+						panelchrome.BindClick(button.Button(toggleLabel, button.Options{
+							Icon: func() *ui.SVG {
+								if preview() {
+									return icons.Code()
+								}
+								return icons.Eye()
+							},
+							Style: button.Style{
+								Variant:  button.Quiet,
+								Size:     button.Compact,
+								IconOnly: true,
+								Selected: func() bool { return !preview() },
+							},
 						}).Key("preview-toggle").KeepFocus().Tooltip(toggleLabel), func() {
 							defer state.Refresh()
 							state.reveal.setPreview(prefs, o.OnPrefsChange, !state.reveal.preview(prefs))
 						})
 					} else {
-						if a.previewMode {
-							state.dualModeSel = "preview"
-						} else {
-							state.dualModeSel = "source"
-						}
-						segmented.Segmented(state.updates.BindString(&state.dualModeSel), []segmented.SegmentOption{
+						selection := ui.NewSignal("source")
+						readers.WatchBool(preview, func(showing, _ bool) {
+							if showing {
+								selection.Set("preview")
+							} else {
+								selection.Set("source")
+							}
+						})
+						segmented.Segmented(selection, []segmented.SegmentOption{
 							{ID: "preview", Label: i18n.TextFor(a.locale, "threadPanelFilesViewPreview", nil)},
 							{ID: "source", Label: i18n.TextFor(a.locale, "markdownEditorModeSource", nil)},
 						}, segmented.Options{
@@ -379,19 +375,13 @@ func renderFilesRow2Header(
 	})
 }
 
-func renderFilesFrontmatterTrigger(state *State, fm string) {
-	if fm == "" {
-		return
-	}
+func renderFilesFrontmatterTrigger(state *State, tools ui.Reader[*editorTools]) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	lines := readers.UntrackValue(func() markdowneditor.RoundTripInfo { return state.Markdown.Info() }).FrontmatterLines
-	trimmed := strings.TrimSpace(fm)
-	if lines <= 0 && trimmed != "" {
-		lines = strings.Count(trimmed, "\n") + 1
-	}
+	trimmed := func() string { return strings.TrimSpace(tools.Get().frontmatter) }
 	pillLabel := func() string {
 		_ = c.Locale()
+		lines := strings.Count(trimmed(), "\n") + 1
 		return panelchrome.TextIn(c, "markdownEditorFrontmatterPill", map[string]any{"count": lines})
 	}
 	hintLabel := i18n.Live(c, "markdownEditorFrontmatterClickHint")

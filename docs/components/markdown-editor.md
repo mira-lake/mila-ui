@@ -72,6 +72,7 @@ in `ui.DynamicOn`.
 ## Round-trip guarantees
 
 - **Byte-exact before editing**: `State.Markdown()` returns the exact bytes supplied to `State.SetMarkdown(raw)` until the user modifies content. Undoing back to the loaded snapshot restores the original bytes. `State.Dirty()` compares the current Markdown with the last loaded or saved baseline.
+- Rich edits preserve individual LF and CRLF endings on lines whose serialized text matches the loaded snapshot. New and changed lines use CRLF when it outnumbers LF in that snapshot and LF otherwise. LF-only documents keep the standard rich export.
 - **Non-destructive mode switching**: Switching between `ModeRich` and `ModeSource` without editing never rewrites untouched source and preserves the rich-text undo stack.
 - **YAML frontmatter preservation**: A leading `---` block (closed by `---` or `...`) is split before rich parsing, exposed via `State.Frontmatter()`, surfaced as a compact `{}` (`icons.Braces`) trigger inside the 36-DIP header with a read-only `hovercard.HoverCard` preview (click to switch to `ModeSource`), and rejoined verbatim on export.
 - **Per-block fence language preservation**: Fenced code-block info strings (such as `go` or `json`) are mapped onto stable paragraph IDs (`richtext.Document.IdentifyParagraphs`) so inserting paragraphs above a block or deleting lines inside it preserves each block's language tag on export.

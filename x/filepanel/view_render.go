@@ -74,7 +74,7 @@ func renderFileViewMarkdown(
 			defer state.save.end()
 			state.reveal.syncHighlightBuffer()
 			key := currentKey()
-			if ui.Untrack(readRO) || state.composing() || !state.ownsDocument(&o, key) {
+			if ui.Untrack(readRO) || state.inputPending() || !state.ownsDocument(&o, key) {
 				return
 			}
 			if edited {
@@ -132,6 +132,7 @@ func renderFileViewMarkdown(
 			OnChange: func(md string) { changed(md, true) },
 			OnSave:   saveMD,
 		}).Key("file-view-md").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(fullH))
+		state.watchRichComposition(&state.Markdown, handle)
 		state.watchComposition(state.Markdown.SourceState(), handle, func() {
 			if o.RetainOnUnmount {
 				state.preComposeMDSource = captureCodePosition(state.Markdown.SourceState(), retainedCodePosition{})
@@ -621,7 +622,7 @@ func renderFileViewCodeEditor(
 				state.Refresh()
 			}
 			if edited && o.OnChange != nil {
-				state.save.change(state.save.queue, o.OnChange, buf.String())
+				state.save.change(state.save.queue, o.OnChange, snapshotText(buf.Snapshot()))
 			}
 		}
 		if state.reveal.pending(panelchrome.PeekPtr(docSig)) {
@@ -792,6 +793,12 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		state.reveal.clearHighlight()
 		state.discardComposition(nil)
 		retireEditor(state.codeHandle)
+		if reload && state.Code.Buffer != nil {
+			state.Code.Buffer = nil
+			state.resetCodeBuffer(nil)
+			state.clearRetainedPositions()
+			state.editorChanged()
+		}
 		return
 	}
 	if state.Code.Buffer == nil || reload {

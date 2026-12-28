@@ -161,9 +161,54 @@ func (s *State) exportRichMarkdown() string {
 	if s.hadTrailingNewline && out != "" && !strings.HasSuffix(out, "\n") {
 		out += "\n"
 	}
+	out = richLineEndings(s.richSnapshotRaw, out)
 	s.cachedRichVer = ver
 	s.cachedRichMD = out
 	return out
+}
+
+// Rich text serializes breaks as LF. Retain the snapshot's line endings,
+// including when edits shift unchanged paragraphs up or down.
+func richLineEndings(raw, out string) string {
+	crlf := strings.Count(raw, "\r\n")
+	if crlf == 0 {
+		return out
+	}
+	// Joined frontmatter can already contain CRLF.
+	out = strings.ReplaceAll(out, "\r\n", "\n")
+	total := strings.Count(raw, "\n")
+	if total == crlf {
+		return strings.ReplaceAll(out, "\n", "\r\n")
+	}
+	original := strings.Split(raw, "\n")
+	updated := strings.Split(out, "\n")
+	// The final segment has no terminator.
+	old, next := original[:len(original)-1], updated[:len(updated)-1]
+	for len(old) > 0 && len(next) > 0 && strings.TrimSuffix(old[0], "\r") == next[0] {
+		next[0] = old[0]
+		old, next = old[1:], next[1:]
+	}
+	for len(old) > 0 && len(next) > 0 && strings.TrimSuffix(old[len(old)-1], "\r") == next[len(next)-1] {
+		next[len(next)-1] = old[len(old)-1]
+		old, next = old[:len(old)-1], next[:len(next)-1]
+	}
+	// Match repeated lines in occurrence order between the unchanged
+	// edges. Each original terminator can be reused at most once.
+	if len(next) > 0 {
+		endings := make(map[string][]string)
+		for _, line := range old {
+			key := strings.TrimSuffix(line, "\r")
+			endings[key] = append(endings[key], line)
+		}
+		for i, line := range next {
+			if matches := endings[line]; len(matches) > 0 {
+				next[i], endings[line] = matches[0], matches[1:]
+			} else if crlf > total-crlf {
+				next[i] += "\r"
+			}
+		}
+	}
+	return strings.Join(updated, "\n")
 }
 
 func (s *State) flushPendingDocInSource() {

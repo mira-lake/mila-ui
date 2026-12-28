@@ -2,7 +2,6 @@ package filepanel
 
 import (
 	"maps"
-	"math"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -124,7 +123,6 @@ type filesTabStripSnap struct {
 	showDirty    bool
 	rootPath     string
 	panelLabel   string
-	overflowW    float32
 }
 
 func sameFilesTabStripSnap(a, b *filesTabStripSnap) bool {
@@ -134,7 +132,6 @@ func sameFilesTabStripSnap(a, b *filesTabStripSnap) bool {
 		a.showDirty == b.showDirty &&
 		a.rootPath == b.rootPath &&
 		a.panelLabel == b.panelLabel &&
-		a.overflowW == b.overflowW &&
 		slices.Equal(a.openFiles, b.openFiles) &&
 		slices.Equal(a.visiblePaths, b.visiblePaths) &&
 		maps.Equal(a.widths, b.widths)
@@ -282,10 +279,6 @@ func renderFilesRow1Header(
 					visiblePaths[i] = p
 					widthByPath[p] = widths[idx]
 				}
-				var overflowW float32
-				if overflow {
-					overflowW = min(float32(300), max(float32(200), snap.panelWidth-24))
-				}
 				return &filesTabStripSnap{
 					openFiles:    openFiles,
 					visiblePaths: visiblePaths,
@@ -296,7 +289,6 @@ func renderFilesRow1Header(
 					showDirty:    showDirty,
 					rootPath:     snap.data.RootPath,
 					panelLabel:   labelText,
-					overflowW:    overflowW,
 				}
 			}, sameFilesTabStripSnap)
 
@@ -587,7 +579,7 @@ func renderFilesTabItem(
 		})
 	}
 
-	menu.ContextMenu(tabBox, panelchrome.FieldBool(state.tabMenuFlag(tabPath)), tabGroups, menu.ContextMenuOptions{
+	menu.ContextMenu(tabBox, state.bindMenuOpen(state.tabMenuFlag(tabPath), gate), tabGroups, menu.ContextMenuOptions{
 		Label: prop.Str(name),
 		OnAction: func(id string) {
 			ts := stripSnap.Peek()
@@ -642,98 +634,90 @@ func renderFilesTabOverflow(
 		openSig.Set(!openSig.Peek())
 	})
 
-	overflowW := ui.NewMemo(func() int {
-		w := stripSnap.Get().overflowW
-		if w <= 0 {
-			return 240
-		}
-		return int(math.Round(float64(w)))
-	})
-	mount.KeyedInt(overflowW.Get, func(popW int) {
-		surface.PopoverWith(anchor, openSig, surface.PopoverOptions{
-			Placement: surface.PlacementBelowStart,
-			Width:     float32(popW),
-			Padding:   theme.SpaceMicro,
-			Gap:       theme.SpaceHairline,
-		}, func() {
-			closeLabel := i18n.Live(c, "threadPanelFilesCloseTab")
-			ui.ScrollView().Key("overflow-scroll").Style(s.Width(s.Fill), s.MaxHeight(280), s.MinWidth(0)).Children(func() {
-				ui.Column().Key("overflow-list").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
-					ui.DynamicOn(stripSnap.Get, func(ts *filesTabStripSnap) {
-						openFiles := ts.openFiles
-						activePath := ts.activePath
-						activeDirty := ts.showDirty
-						for _, p := range openFiles {
-							filePath := p
-							name, dir := pathcore.SplitDisplayPath(filePath)
-							if name == "" {
-								name = filePath
+	surface.PopoverWith(anchor, openSig, surface.PopoverOptions{
+		Placement: surface.PlacementBelowStart,
+		Width:     300,
+		Label:     overflowLabel,
+		Padding:   theme.SpaceMicro,
+		Gap:       theme.SpaceHairline,
+	}, func() {
+		closeLabel := i18n.Live(c, "threadPanelFilesCloseTab")
+		ui.ScrollView().Key("overflow-scroll").Style(s.Width(s.Fill), s.MaxHeight(280), s.MinWidth(0)).Children(func() {
+			ui.Column().Key("overflow-list").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.DynamicOn(stripSnap.Get, func(ts *filesTabStripSnap) {
+					openFiles := ts.openFiles
+					activePath := ts.activePath
+					activeDirty := ts.showDirty
+					for _, p := range openFiles {
+						filePath := p
+						name, dir := pathcore.SplitDisplayPath(filePath)
+						if name == "" {
+							name = filePath
+						}
+						isActive := filePath == activePath
+						isPreview := ts.previewPath != "" && ts.previewPath == filePath
+						row := ui.Row().Key(keyutil.SafeKey("ov-", filePath)).Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceHairline))
+						row.Children(func() {
+							weight := 400
+							if isActive {
+								weight = 600
 							}
-							isActive := filePath == activePath
-							isPreview := ts.previewPath != "" && ts.previewPath == filePath
-							row := ui.Row().Key(keyutil.SafeKey("ov-", filePath)).Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceHairline))
-							row.Children(func() {
-								weight := 400
-								if isActive {
-									weight = 600
-								}
-								panelchrome.BindClick(button.Button(filePath, button.Options{
-									Style: button.Style{
-										Variant:  button.Quiet,
-										Size:     button.Compact,
-										Selected: prop.Flag(isActive),
-									},
-									Content: func() {
-										ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
-											if isActive {
-												ui.Icon(icons.Check()).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), s.TextColor(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Brand.Primary })))
-											}
-										})
-										icons.DrawFileType(filePath, theme.IconSmall, theme.Tint{})
-										nameEl := ui.Text(name).Style(panelchrome.PrimaryCaption(tokens), s.FontWeight(s.Weight(weight)), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.NoShrink(true))
-										if isPreview {
-											nameEl.Style(s.Italic(true))
+							panelchrome.BindClick(button.Button(filePath, button.Options{
+								Style: button.Style{
+									Variant:  button.Quiet,
+									Size:     button.Compact,
+									Selected: prop.Flag(isActive),
+								},
+								Content: func() {
+									ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
+										if isActive {
+											ui.Icon(icons.Check()).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), s.TextColor(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Brand.Primary })))
 										}
-										if dir != "" {
-											ui.Text(dir).Style(panelchrome.MutedMicro(tokens), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
-										}
-										if isActive && activeDirty {
-											badge.Badge(badge.Options{
-												Dot:        true,
-												Tone:       func() badge.Tone { return badge.Warning },
-												Decorative: true,
-											}).Style(s.Width(6), s.Height(6))
-										}
-									},
-								}).Key("pick").Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Start)).Tooltip(filePath), func() {
-									defer state.Refresh()
-									openSig.Set(false)
-									state.pendingPreview = ""
-									state.SelectedPath = filePath
-									if state.narrowTreeView {
-										state.narrowTreeView = false
-										state.narrowTreeJustOpened = false
-									}
-									if o.OnSelectFile != nil {
-										o.OnSelectFile(filePath)
-									}
-								})
-								if closable {
-									remaining := len(openFiles) - 1
-									panelchrome.BindClick(button.IconButton(func() string { return closeLabel() + ": " + filePath }, icons.X(), button.Style{
-										Variant: button.Quiet,
-										Size:    button.Mini,
-									}).Key("ov-close").Tooltip(closeLabel).Style(s.NoShrink(true)), func() {
-										defer state.Refresh()
-										if remaining <= 1 {
-											openSig.Set(false)
-										}
-										closeFile(state, o, filePath)
 									})
+									icons.DrawFileType(filePath, theme.IconSmall, theme.Tint{})
+									nameEl := ui.Text(name).Style(panelchrome.PrimaryCaption(tokens), s.FontWeight(s.Weight(weight)), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.NoShrink(true))
+									if isPreview {
+										nameEl.Style(s.Italic(true))
+									}
+									if dir != "" {
+										ui.Text(dir).Style(panelchrome.MutedMicro(tokens), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+									}
+									if isActive && activeDirty {
+										badge.Badge(badge.Options{
+											Dot:        true,
+											Tone:       func() badge.Tone { return badge.Warning },
+											Decorative: true,
+										}).Style(s.Width(6), s.Height(6))
+									}
+								},
+							}).Key("pick").Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Start)).Tooltip(filePath), func() {
+								defer state.Refresh()
+								openSig.Set(false)
+								state.pendingPreview = ""
+								state.SelectedPath = filePath
+								if state.narrowTreeView {
+									state.narrowTreeView = false
+									state.narrowTreeJustOpened = false
+								}
+								if o.OnSelectFile != nil {
+									o.OnSelectFile(filePath)
 								}
 							})
-						}
-					})
+							if closable {
+								remaining := len(openFiles) - 1
+								panelchrome.BindClick(button.IconButton(func() string { return closeLabel() + ": " + filePath }, icons.X(), button.Style{
+									Variant: button.Quiet,
+									Size:    button.Mini,
+								}).Key("ov-close").Tooltip(closeLabel).Style(s.NoShrink(true)), func() {
+									defer state.Refresh()
+									if remaining <= 1 {
+										openSig.Set(false)
+									}
+									closeFile(state, o, filePath)
+								})
+							}
+						})
+					}
 				})
 			})
 		})
