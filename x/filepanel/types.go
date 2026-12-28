@@ -407,6 +407,9 @@ func (s *State) retireRoot() {
 		return
 	}
 	s.discardPreedit()
+	for _, q := range s.save.paths {
+		s.save.retire(q)
+	}
 	s.save.queue, s.save.paths = nil, nil
 	s.save.releaseDetached()
 	s.Tree.CancelReads()

@@ -711,6 +711,8 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 			var existing *editor.Buffer
 			if state.hasCodeSynced && state.codeSyncedKey == (docSyncKey{path: doc.Path, revision: doc.Revision, kind: kind}) {
 				existing = state.Code.Buffer
+			} else if q != nil {
+				existing = q.buffer
 			}
 			state.reveal.prepareSource(doc, existing, prefs)
 		}
@@ -763,7 +765,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 			}
 		}
 	}
-	state.save.lastAutoSave = !hidden && prefs.AutoSave && data.Document.ready()
+	state.save.lastAutoSave = !hidden && !readOnly && prefs.AutoSave && data.Document.ready()
 }
 
 func (s *State) reconcileSave(doc *Document) {

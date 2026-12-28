@@ -143,6 +143,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	p := &s.save
 	q := p.queue
 	p.cancelAutoSave()
+	p.lastAutoSave = false
 	if q.key.kind == KindMarkdown {
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
 		s.discardPreedit()

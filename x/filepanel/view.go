@@ -767,23 +767,19 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 			d := panelchrome.PeekPtr(doc)
 			switch branch.stage {
 			case fileViewStageMissing:
-				state.cancelAutoSave()
 				ui.Column().Key("file-view-missing").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.SpaceSection), style.Gap(theme.SpaceMicro)).Children(func() {
 					ui.Text(i18n.Live(c, "threadPanelFileNotFound")).Style(paintutil.SecondaryBody(tokens))
 					mount.OptionalText(o.MissingPath, paintutil.MutedCaption(tokens))
 				})
 			case fileViewStageLoading:
-				state.cancelAutoSave()
 				ui.Column().Key("file-view-loading").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 					renderFilesLoadingState()
 				})
 			case fileViewStageError:
-				state.cancelAutoSave()
 				ui.Column().Key("file-view-error").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 					renderFilesErrorState(branch.errText)
 				})
 			case fileViewStageTooLarge:
-				state.cancelAutoSave()
 				ui.Column().Key("file-view-large").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 					renderFilesNoticeCard(icons.FileWarning(),
 						i18n.Live(c, "threadPanelFilesTooLargeTitle"),

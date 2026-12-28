@@ -103,3 +103,43 @@ func TestRetainedSessionCount(t *testing.T) {
 		t.Fatal("clean sessions remained after closing all tabs")
 	}
 }
+
+func TestResetReleasesPendingBuffers(t *testing.T) {
+	ui.TakeTurn(t)
+	var s State
+	var sessions []*saveSession
+	var replies []func(string, error)
+	for _, path := range []string{"parked.go", "active.go"} {
+		key := docSyncKey{path: path, kind: KindCode, revision: "1"}
+		s.Code.Buffer = editor.NewBuffer("A")
+		s.hasCodeSynced = true
+		s.save.attach(&Document{Path: path, Revision: "1"}, key, s.saveEditor())
+		s.saveDocument(key, func(_ SaveRequest, complete func(string, error)) { replies = append(replies, complete) })
+		sessions = append(sessions, s.save.queue)
+		if path == "parked.go" {
+			s.leave(false, nil)
+		}
+	}
+	s.Reset()
+	for i, q := range sessions {
+		replies[i]("late", nil)
+		if q.flight != nil || q.buffer != nil || q.editor != nil {
+			t.Errorf("receipt retained %s after reset", q.key.path)
+		}
+	}
+}
+
+func TestRetiredSaveRefreshesPanel(t *testing.T) {
+	ui.TakeTurn(t)
+	var s State
+	key := docSyncKey{path: "doc.go", kind: KindCode, revision: "1"}
+	s.Code.Buffer = editor.NewBuffer("B")
+	s.save.updates = &s.updates
+	s.save.source = func(docSyncKey) (*Document, bool) { return nil, false }
+	s.save.attach(&Document{Path: key.path, Revision: "1"}, key, s.saveEditor())
+	before := s.updates.Changes()
+	s.saveDocument(key, func(_ SaveRequest, complete func(string, error)) { complete("2", nil) })
+	if s.updates.Changes() == before {
+		t.Fatal("invalid source retired without notifying the panel")
+	}
+}

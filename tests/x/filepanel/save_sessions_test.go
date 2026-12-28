@@ -12,9 +12,10 @@ import (
 
 type sessionWindow struct {
 	*saveWindow
-	prefs *filepanel.Prefs
-	ro    *ui.Signal[bool]
-	draft func() string
+	prefs   *filepanel.Prefs
+	ro      *ui.Signal[bool]
+	draft   func() string
+	onDraft func()
 }
 
 func openSession(t *testing.T, path string, auto bool) *sessionWindow {
@@ -30,6 +31,9 @@ func openSession(t *testing.T, path string, auto bool) *sessionWindow {
 			OnDraftChange: func(p string, read func() string) {
 				if p == path {
 					w.draft = read
+					if w.onDraft != nil {
+						w.onDraft()
+					}
 				}
 			},
 			OnSave: func(req filepanel.SaveRequest, done func(string, error)) {
@@ -229,24 +233,142 @@ func TestSessionKindChangeIsLocal(t *testing.T) {
 func TestViewMoveWaitsForReadyDocument(t *testing.T) {
 	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
 		for _, mode := range []string{"missing", "loading"} {
+			for _, order := range []string{"document-first", "batch", "root-first"} {
+				t.Run(path+"/"+mode+"/"+order, func(t *testing.T) {
+					w := newDraftWindow(t, true, true, path)
+					w.Advance(time.Second)
+					w.expectWrites(t, 1, "1", "B")
+					d := w.doc.Peek()
+					var interim *filepanel.Document
+					if mode == "loading" {
+						interim = &filepanel.Document{Path: path, Loading: true}
+					}
+					switch order {
+					case "batch":
+						w.ctx.Post(func() { w.doc.Set(interim); w.root.Set("second") })
+					case "root-first":
+						w.root.Set("second")
+						w.doc.Set(interim)
+					default:
+						w.doc.Set(interim)
+						w.root.Set("second")
+					}
+					w.Frame()
+					w.replies[0]("retired", nil)
+					w.doc.Set(d)
+					w.Frame()
+					w.Advance(time.Second)
+					w.expectWrites(t, 2, "1", "B")
+				})
+			}
+		}
+	}
+}
+
+func TestSessionExternalPublishReleasesDraft(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := openSession(t, path, false)
+			w.replace("BC")
+			w.publish("3", "R")
+			w.Frame()
+			w.replies[0]("2", nil)
+			w.Frame()
+			if w.panelText(path) != "R" || w.draft != nil {
+				t.Fatal("external revision kept the discarded draft reader")
+			}
+		})
+	}
+}
+
+func TestRetainedDraftResumesAutoSave(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		for _, mode := range []string{"writable", "return-writable", "enable-away"} {
 			t.Run(path+"/"+mode, func(t *testing.T) {
-				w := newDraftWindow(t, true, true, path)
-				w.Advance(time.Second)
-				w.expectWrites(t, 1, "1", "B")
-				d := w.doc.Peek()
-				if mode == "missing" {
-					w.doc.Set(nil)
+				w := openSession(t, path, mode != "enable-away")
+				w.replies[0]("2", nil)
+				w.Frame()
+				w.replace("BC")
+				if mode == "enable-away" {
+					w.leaveDocument()
+					w.prefs.AutoSave = true
+					w.panel.Refresh()
+					w.Frame()
+					w.selectDocument(w.doc.Peek())
 				} else {
-					w.doc.Set(&filepanel.Document{Path: path, Loading: true})
+					w.ro.Set(true)
+					w.Frame()
+					if mode == "return-writable" {
+						w.leaveDocument()
+						w.ro.Set(false)
+						w.Frame()
+						w.selectDocument(w.doc.Peek())
+					} else {
+						w.ro.Set(false)
+						w.Frame()
+					}
 				}
-				w.root.Set("second")
-				w.Frame()
-				w.replies[0]("retired", nil)
-				w.doc.Set(d)
-				w.Frame()
+				w.expectWrites(t, 1, "1", "B")
 				w.Advance(time.Second)
-				w.expectWrites(t, 2, "1", "B")
+				w.expectWrites(t, 2, "2", "BC")
 			})
 		}
+	}
+}
+
+func TestSessionChangeInsideSaveNotification(t *testing.T) {
+	for _, mode := range []string{"return", "leave-manual", "publish"} {
+		t.Run(mode, func(t *testing.T) {
+			w := openSession(t, "doc.go", false)
+			if mode == "return" {
+				w.leaveDocument()
+			} else {
+				w.replace("BC")
+				w.save()
+			}
+			w.onDraft = func() {
+				w.onDraft = nil
+				switch mode {
+				case "return":
+					w.data.Set(&filepanel.Data{Document: w.doc.Peek()})
+				case "leave-manual":
+					w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "other.go", Revision: "1"}})
+				case "publish":
+					w.publish("3", "R")
+				}
+			}
+			w.replies[0]("2", nil)
+			w.Frame()
+			if w.onDraft != nil {
+				t.Fatal("save did not notify the host")
+			}
+			w.expectWrites(t, 1, "1", "B")
+			switch mode {
+			case "return":
+				clickEditorBody(t, w.Tester, "doc.go")
+				w.replace("D")
+				w.save()
+				w.expectWrites(t, 2, "2", "D")
+			case "leave-manual":
+				if !w.panel.HasUnsavedChanges("doc.go") {
+					t.Fatal("lost the parked manual draft")
+				}
+			case "publish":
+				if w.panelText("doc.go") != "R" {
+					t.Fatal("lost newer external revision")
+				}
+			}
+		})
+	}
+}
+
+func TestPreviewRevealUsesRetainedBuffer(t *testing.T) {
+	w := openSession(t, "a.html", false)
+	w.replace("first\nsecond")
+	w.leaveDocument()
+	w.prefs.DisablePreview = false
+	w.selectDocument(&filepanel.Document{Path: "a.html", Content: "A", Revision: "1", Reveal: &filepanel.Location{Line: 2}})
+	if b := w.panel.Code.Buffer; b == nil || b.String() != "first\nsecond" {
+		t.Fatal("line in retained source did not open the editor")
 	}
 }

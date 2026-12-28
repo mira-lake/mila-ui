@@ -258,6 +258,7 @@ func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveReques
 			} else {
 				p.retire(q)
 			}
+			p.updates.Refresh()
 			return
 		}
 		q.observe(doc, false)
@@ -304,11 +305,16 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 	dirty := q.dirty()
 	q.publish(f.latest, p.view && (dirty || q.composing()))
 	if ok && p.onSaved != nil {
-		id := p.nextID
+		if q.reload {
+			draft = nil
+		}
+		// The host can switch tabs or publish a replacement synchronously.
+		id, base := p.nextID, q.base
 		p.onSaved(q.key.path, draft)
-		if !p.owns(q) || p.nextID != id {
+		if !p.owns(q) || p.nextID != id || q.base != base || q.flight != nil {
 			return
 		}
+		active, dirty = p.queue == q, q.dirty()
 	}
 	if !q.reload && !q.paused() {
 		if next != nil && (active || p.canAutoSave != nil && p.canAutoSave()) {

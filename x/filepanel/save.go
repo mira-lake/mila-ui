@@ -183,7 +183,10 @@ func syncMarkdownBaseline(md *markdowneditor.State) bool {
 
 // HasUnsavedChanges reports whether the retained editor for path has a local
 // edit or an active composition. Check before replacing a document from
-// outside Panel, including while the panel is unmounted.
+// outside Panel, including while the panel is unmounted. Closing a tab
+// after discarding the host draft leaves a dirty buffer here. This method
+// still returns true until the file reopens with a fresh Revision and nil
+// Draft, or Reset clears all sessions. There is no per-path discard method.
 func (s *State) HasUnsavedChanges(path string) bool {
 	if s == nil {
 		return false

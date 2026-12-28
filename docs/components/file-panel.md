@@ -17,7 +17,9 @@ Both editors call `OnSave(req filepanel.SaveRequest, complete func(revision stri
 
 One `State` or `ViewState` instance allows one outstanding write per document. Coordinate other instances and direct writes to the same file in the host. Further save requests during that write coalesce into a single follow-up. After completion the editor sends the latest changed draft against the confirmed version unless a conflict prevents it. Returning to the submitted text avoids a duplicate write.
 
-When you switch files, `Panel` keeps each dirty or saving document in `State` until it is clean and idle. Returning to a retained code file restores the same buffer and undo history. Markdown restores committed text without undo history. After leaving a file, only enabled auto-save can send a follow-up while the panel is visible and writable. In manual mode the draft waits for you to return and save it. To discard one retained draft, clear its host draft and publish the saved content with a fresh `Revision` when reopening that file. Call `State.Reset()` to discard all retained sessions.
+When you switch files, `Panel` keeps each dirty or saving document in `State` until it is clean and idle. Returning to a retained code file restores the same buffer and undo history. Markdown restores committed text without undo history. After leaving a file, only enabled auto-save can send a follow-up while the panel is visible and writable. In manual mode the draft waits for you to return and save it.
+
+There is no per-path discard method. If you clear the host draft and close a dirty tab, `Panel` retains its buffer and `State.HasUnsavedChanges(path)` still returns true until the file reopens with the saved content, a fresh `Revision` and nil `Draft`. To discard all sessions immediately, call `State.Reset()`.
 
 Call that request's completion once on the UI thread, synchronously or via `Window.Update`. On success, call `complete(newRevision, nil)`. **Return the new revision whenever the write changes the version.** An empty revision means unchanged. Only the submitted snapshot becomes clean. On failure, cancellation or rejection call `complete("", err)` with a non-nil error and report the problem in the host. The failed draft waits for an edit or explicit retry. A different draft already queued during the write is sent immediately against the unchanged base unless an external revision intervenes. Other edits follow the usual auto-save delay if enabled. If the storage outcome is uncertain, reconcile it in the host before completing the request. Leave `OnSave` nil to disable saving.
 
@@ -47,7 +49,7 @@ For live data, pass a caller-owned `*ui.Signal[*Data]` or `*ui.Signal[*Document]
 
 ## Implementation
 
-- Public package: [x/filepanel](../../x/filepanel/doc.go) (`doc.go`, `types.go`, `prefs.go`, `panel.go`, `tabs.go`, `toolbar.go`, `tree.go`, `viewer.go`, `options.go`, `view.go`, `view_render.go`, `save.go`, `save_queue.go`, `ime.go`, `location.go`)
+- Public package: [x/filepanel](../../x/filepanel/doc.go) (`doc.go`, `types.go`, `prefs.go`, `panel.go`, `tabs.go`, `toolbar.go`, `tree.go`, `viewer.go`, `options.go`, `view.go`, `view_render.go`, `save.go`, `save_queue.go`, `save_session.go`, `ime.go`, `location.go`)
 - Black-box tests: [tests/x/filepanel](../../tests/x/filepanel/files_test.go)
 - Gallery example: [internal/gallery/threadinfo_files.go](../../internal/gallery/threadinfo_files.go)
 - Standalone examples: [examples/filepanel](../../examples/filepanel/filepanel.go)
