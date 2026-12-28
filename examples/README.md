@@ -26,4 +26,6 @@ CGO_ENABLED=0 go run ./examples/apps/code-completions
 CGO_ENABLED=0 go run ./examples/apps/searchable-select
 ```
 
+For a complete [AI workbench](apps/workbench/) with session drafts, simulated tool calls and stoppable Markdown replies, run `CGO_ENABLED=0 go run ./examples/apps/workbench`. All replies are scripted locally.
+
 To run an example from an independent module outside this checkout, follow the [dependency setup and launch commands](../README.md#run-the-example).
