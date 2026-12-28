@@ -44,10 +44,19 @@ func showMenuReturnFocus(c *ui.Context, panel, opener, trigger ui.Element) {
 		default:
 			return
 		}
-		c.Post(func() {
+		reveal := func() {
 			if !panel.Valid() && target.Valid() && target.Focused() && !target.FocusVisible() {
 				target.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
 			}
+		}
+		c.Post(func() {
+			// Cleanup-time focus restoration can run in a later Post; wait one
+			// turn when nothing holds focus yet.
+			if !panel.Valid() && target.Valid() && !target.Focused() && !c.FocusInOverlay() && !c.Root().FocusWithin() {
+				c.Post(reveal)
+				return
+			}
+			reveal()
 		})
 	})
 }
