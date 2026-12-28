@@ -335,6 +335,42 @@ def collect_manifest_owned_assets(root, rel_paths):
     return owned
 
 
+def collect_readme_referenced_assets(root, rel_paths):
+    """Collect .github/assets/ files explicitly referenced by README.md."""
+    owned = set()
+    if "README.md" not in rel_paths:
+        return owned
+    try:
+        text = (root / "README.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return owned
+    candidates = set()
+    for match in re.finditer(r'(?:src|srcset)=["\']([^"\']+)["\']', text):
+        for part in match.group(1).split(","):
+            token = part.strip().split()[0] if part.strip() else ""
+            if token:
+                candidates.add(token)
+    for match in re.finditer(r'\]\(([^)\s]+)', text):
+        candidates.add(match.group(1))
+    root_resolved = root.resolve()
+    for raw in candidates:
+        if "://" in raw or raw.startswith("#"):
+            continue
+        clean = raw.split("#", 1)[0].split("?", 1)[0]
+        while clean.startswith("./"):
+            clean = clean[2:]
+        if not clean.startswith(".github/assets/"):
+            continue
+        candidate = (root / clean).resolve()
+        try:
+            rel = candidate.relative_to(root_resolved).as_posix()
+        except ValueError:
+            continue
+        if rel.startswith(".github/assets/") and candidate.is_file():
+            owned.add(rel)
+    return owned
+
+
 def scan_embeds_and_assets(root, rel_paths):
     findings = []
     embedded_files = {}  # asset_rel -> list of (go_rel, lineno)
@@ -380,12 +416,13 @@ def scan_embeds_and_assets(root, rel_paths):
             })
 
     manifest_owned = collect_manifest_owned_assets(root, rel_paths)
+    readme_owned = collect_readme_referenced_assets(root, rel_paths)
     for rel in rel_paths:
         if rel.startswith("licenses/") or is_test_fixture(rel):
             continue
         if Path(rel).suffix.lower() not in ASSET_EXTENSIONS:
             continue
-        if rel in embedded_files or rel in manifest_owned:
+        if rel in embedded_files or rel in manifest_owned or rel in readme_owned:
             continue
         # Icon source SVGs are inputs to cmd/icon-gen rather than //go:embed assets.
         if rel.startswith("ui/icons/") and "/svg/" in ("/" + rel):

@@ -4,6 +4,7 @@ import importlib.util
 import inspect
 import io
 from pathlib import Path
+import random
 import subprocess
 import sys
 import tempfile
@@ -49,9 +50,16 @@ def _seed_synthetic_repo(root: Path, *, go_version="1.27.3", mygo_version="v1.0.
     _write(root / "go.sum", "github.com/egoist/mygo v1.0.0-beta.17 h1:fixture\n")
     _write(
         root / "README.md",
+        "<p><a href=\"https://withmila.dev/\"><picture>\n"
+        "  <source media=\"(prefers-color-scheme: dark)\" srcset=\".github/assets/banner-dark.webp\">\n"
+        "  <img alt=\"Mila UI\" src=\".github/assets/banner-light.webp\">\n"
+        "</picture></a></p>\n\n"
         "# Mila UI\n\nIntro paragraph.\n\n"
         "<!-- overview:start -->\nplaceholder\n<!-- overview:end -->\n\n"
-        "## Quick Start\n\nBody text.\n",
+        "## Quick Start\n\nBody text.\n\n"
+        "<details>\n<summary><strong>Foundations</strong> (2 packages)</summary>\n\n"
+        "| Package | Primary Capabilities |\n| --- | --- |\n| [ui/button](ui/button) | Buttons |\n\n"
+        "</details>\n",
     )
 
     # Public ui/* and x/* packages, plus generated file that must be excluded from hand-authored LOC.
@@ -143,7 +151,7 @@ var catalogEntries = organizeCatalog([]*CatalogEntry{
         _write(root / "tests/button/testdata/go.mod", "module ignored.test/fixture\n\ngo 1.27.3\n")
 
 
-def _make_fake_runner(root: Path, *, sizes_by_tier=None, commit_sha="32b23e7"):
+def _make_fake_runner(root: Path, *, sizes_by_tier=None, commit_sha="abc1234"):
     """Fake subprocess runner handling go list, go env, go build, and git rev-parse."""
     root_resolved = root.resolve()
     tier_bytes = sizes_by_tier or {
@@ -237,6 +245,52 @@ class GenerateOverviewTest(unittest.TestCase):
             with self.subTest(bad_text=bad_text):
                 self.assertNotRegex(bad_text, overview._TWO_SIG_FIG_RE)
 
+    def test_format_two_sig_figs_bytes_and_module_zip_boundaries(self):
+        byte_cases = (
+            (1, "~1 B"),
+            (512, "~510 B"),
+            (995, "~1.0 KiB"),
+            (1024, "~1.0 KiB"),
+            (8_416_576, "~8.0 MiB"),
+            (8_710_000, "~8.3 MiB"),
+            (10 * 1024 * 1024, "~10 MiB"),
+            (125_000_000, "~120 MiB"),
+        )
+        for value, expected in byte_cases:
+            with self.subTest(value=value):
+                formatted = overview.format_two_sig_figs_bytes(value)
+                self.assertEqual(formatted, expected)
+                self.assertRegex(formatted, overview._TWO_SIG_FIG_SIZE_RE)
+
+        for bad in (0, -1, True):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                overview.format_two_sig_figs_bytes(bad)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            _seed_synthetic_repo(root, split_submodules=True)
+            base_zip = overview.measure_module_zip_bytes(root)
+            self.assertGreater(base_zip, 0)
+
+            # Adding large incompressible data inside a nested submodule or vendor/ must not change root module zip.
+            incompressible = random.Random(0).randbytes(64 * 1024)
+            (root / "tests/big.bin").write_bytes(incompressible)
+            (root / "cmd/gallery/big.bin").write_bytes(incompressible)
+            (root / "vendor/dep/big.bin").parent.mkdir(parents=True, exist_ok=True)
+            (root / "vendor/dep/big.bin").write_bytes(incompressible)
+            self.assertEqual(overview.measure_module_zip_bytes(root), base_zip)
+
+            # Adding incompressible data inside the root module must increase the root module zip.
+            (root / "ui/button/payload.bin").write_bytes(incompressible)
+            self.assertGreater(overview.measure_module_zip_bytes(root), base_zip + 32 * 1024)
+
+            # With a real git index, untracked files must not be counted.
+            subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+            subprocess.run(["git", "-C", str(root), "add", "go.mod", "README.md", "ui/button/doc.go"], check=True)
+            tracked_zip = overview.measure_module_zip_bytes(root)
+            (root / "ui/button/untracked.bin").write_bytes(incompressible * 2)
+            self.assertEqual(overview.measure_module_zip_bytes(root), tracked_zip)
+
     def test_cross_module_discovery_packages_loc_and_gallery_parsing(self):
         for split in (False, True):
             with self.subTest(split_submodules=split), tempfile.TemporaryDirectory() as tmp:
@@ -318,7 +372,8 @@ class GenerateOverviewTest(unittest.TestCase):
                 )
             self.assertEqual(rc, 0)
             self.assertEqual(payload["snapshot"]["snapshot_date"], "2026-12-27")
-            self.assertEqual(payload["snapshot"]["snapshot_commit"], "32b23e7")
+            self.assertEqual(payload["snapshot"]["snapshot_commit"], "abc1234")
+            self.assertRegex(payload["snapshot"]["module_zip_size"], overview._TWO_SIG_FIG_SIZE_RE)
             self.assertEqual(payload["snapshot"]["tiers"]["probe_empty"]["wasm_delta"], "—")
             self.assertEqual(payload["snapshot"]["tiers"]["probe_core"]["wasm_delta"], "+2.00 MiB")
             self.assertEqual(payload["snapshot"]["tiers"]["probe_core"]["native_delta"], "+6.00 MiB")
@@ -336,10 +391,15 @@ class GenerateOverviewTest(unittest.TestCase):
                 self.assertIn("-ldflags=-s -w", args)
                 self.assertIn("-gcflags=github.com/mira-lake/mila-ui/...=-l", args)
 
-            # Surrounding README content is preserved byte-for-byte.
+            # Surrounding README content (banner and collapsible <details>) is preserved byte-for-byte.
             readme = (root / "README.md").read_text(encoding="utf-8")
-            self.assertTrue(readme.startswith("# Mila UI\n\nIntro paragraph.\n\n<!-- overview:start -->\n"))
-            self.assertTrue(readme.endswith("<!-- overview:end -->\n\n## Quick Start\n\nBody text.\n"))
+            self.assertIn("<picture>", readme)
+            self.assertIn(".github/assets/banner-dark.webp", readme)
+            self.assertIn("<details>\n<summary><strong>Foundations</strong> (2 packages)</summary>", readme)
+            self.assertNotIn("abc1234", readme)
+            self.assertIn("Snapshot: `2026-12-27` (`linux/amd64`).", readme)
+            self.assertIn(f"root module `.zip`: `{payload['snapshot']['module_zip_size']}`", readme)
+            self.assertIn("| Tier | Wasm (gzip-6) | Native (`linux/amd64`) |", readme)
 
             # Clean --check passes without triggering any builds.
             build_calls.clear()
@@ -378,6 +438,14 @@ class GenerateOverviewTest(unittest.TestCase):
             # Corrupting LOC rounding to 3 sig figs must fail snapshot validation.
             ov.write_text(original_ov.replace(f"`{payload['snapshot']['lib_prod_loc']}` lines", "`~214` lines", 1), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "two significant figures"):
+                overview.run(root, check=True, runner=runner)
+
+            # Corrupting module archive zip format must fail snapshot validation.
+            ov.write_text(
+                original_ov.replace(f"`{payload['snapshot']['module_zip_size']}`", "`8.432 MiB`", 1),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "module_zip_size"):
                 overview.run(root, check=True, runner=runner)
 
             # Restore clean snapshot and confirm docs never reference removed partial-refresh flag.
@@ -466,7 +534,8 @@ class GenerateOverviewTest(unittest.TestCase):
             self.assertNotIn("2026-12-27", readme_text)
             self.assertNotIn("1111111", readme_text)
             self.assertIn("Metrics snapshot: `2026-12-28` (commit `2222222`", ov_text)
-            self.assertIn("Metrics snapshot: `2026-12-28` (commit `2222222`", readme_text)
+            self.assertIn("Snapshot: `2026-12-28` (`linux/amd64`).", readme_text)
+            self.assertNotIn("2222222", readme_text)
 
     def test_test_code_scope_includes_in_package_ui_and_x_tests_and_matches_doc(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -496,12 +565,13 @@ class GenerateOverviewTest(unittest.TestCase):
             structural = overview.collect_structural_metrics(root, runner=runner)
             snapshot = overview.SnapshotMetrics(
                 snapshot_date="2026-12-27",
-                snapshot_commit="32b23e7",
+                snapshot_commit="abc1234",
                 native_platform="linux/amd64",
                 lib_prod_loc=overview.format_two_sig_figs(with_inpkg["lib_prod_loc"]),
                 repo_prod_loc=overview.format_two_sig_figs(with_inpkg["repo_prod_loc"]),
                 test_loc=overview.format_two_sig_figs(with_inpkg["test_loc"]),
                 test_count=overview.format_two_sig_figs(with_inpkg["test_count"]),
+                module_zip_size="~8.3 MiB",
                 tiers={
                     "probe_empty": overview.TierSize("3.00 MiB", "—", "8.00 MiB", "—"),
                     "probe_core": overview.TierSize("5.00 MiB", "+2.00 MiB", "14.00 MiB", "+6.00 MiB"),

@@ -136,12 +136,22 @@ class CheckHygieneTest(unittest.TestCase):
                 "assets/unused.png": big_orphan,
                 "fonts/manifest.json": json.dumps([{"file": "font.woff2"}]),
                 "fonts/assets/font.woff2": big_manifest,
+                "README.md": (
+                    '<picture>\n'
+                    '  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.webp">\n'
+                    '  <img alt="Banner" src=".github/assets/banner-light.webp">\n'
+                    '</picture>\n'
+                ),
+                ".github/assets/banner-light.webp": b"\x02" * (70 * 1024),
+                ".github/assets/banner-dark.webp": b"\x03" * (70 * 1024),
+                ".github/assets/unused.webp": b"\x04" * (70 * 1024),
             })
             report = hygiene.scan_repository(root)
             rules = [(f["rule"], f["path"]) for f in report["findings"]]
             self.assertEqual(rules, [
                 ("duplicate_embed_payload", "ui/b/b.txt"),
                 ("duplicate_embed_payload", "x/c/c.txt"),
+                ("orphaned_large_asset", ".github/assets/unused.webp"),
                 ("orphaned_large_asset", "assets/unused.png"),
             ])
 

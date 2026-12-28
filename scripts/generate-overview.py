@@ -15,6 +15,7 @@ import argparse
 from dataclasses import dataclass
 import datetime
 from decimal import Decimal, ROUND_HALF_UP
+import io
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 sys.dont_write_bytecode = True
 
@@ -96,6 +98,7 @@ _SNAPSHOT_HEADER_RE = re.compile(
     re.M,
 )
 _TWO_SIG_FIG_RE = re.compile(r"^~(?:[1-9]\.[0-9][kM]|[1-9][0-9]0?[kM]|[1-9][0-9]0?|[1-9])$")
+_TWO_SIG_FIG_SIZE_RE = re.compile(r"^~(?:[1-9]\.[0-9]|[1-9][0-9]0?|[1-9]) (?:B|KiB|MiB|GiB)$")
 _MIB_RE = re.compile(r"^(?P<val>\d+\.\d{2}) MiB$")
 _DELTA_MIB_RE = re.compile(r"^\+(?P<val>\d+\.\d{2}) MiB$")
 _DELTA_TOLERANCE_MIB = 0.015
@@ -136,6 +139,7 @@ class SnapshotMetrics:
     repo_prod_loc: str
     test_loc: str
     test_count: str
+    module_zip_size: str
     tiers: dict[str, TierSize]
 
 
@@ -163,6 +167,99 @@ def format_two_sig_figs(count: int) -> str:
             return f"~{rounded / 1_000:.1f}k"
         return f"~{rounded // 1_000}k"
     return f"~{rounded}"
+
+
+def format_two_sig_figs_bytes(num_bytes: int) -> str:
+    """Format a positive byte count in binary units with two significant figures and `~` prefix."""
+    if isinstance(num_bytes, bool) or not isinstance(num_bytes, int) or num_bytes <= 0:
+        raise ValueError(f"byte count must be a positive integer, got {num_bytes!r}")
+    units = ((1024**3, "GiB"), (1024**2, "MiB"), (1024, "KiB"))
+    for idx, (unit_bytes, suffix) in enumerate(units):
+        if num_bytes >= unit_bytes:
+            val = Decimal(num_bytes) / Decimal(unit_bytes)
+            if val < Decimal("9.95"):
+                rounded = val.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+                return f"~{rounded:.1f} {suffix}"
+            if idx > 0 and val >= Decimal("995"):
+                next_unit, next_suffix = units[idx - 1]
+                next_val = (Decimal(num_bytes) / Decimal(next_unit)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+                return f"~{next_val:.1f} {next_suffix}"
+            rounded_int = round_two_sig_figs(int(val.quantize(Decimal("1"), rounding=ROUND_HALF_UP)))
+            return f"~{rounded_int} {suffix}"
+    if num_bytes >= 995:
+        return "~1.0 KiB"
+    return f"~{round_two_sig_figs(num_bytes)} B"
+
+
+def _parse_root_module_path(root: Path) -> str:
+    go_mod = (Path(root) / "go.mod").read_text(encoding="utf-8")
+    match = re.search(r"^\s*module\s+(\S+)", go_mod, re.M)
+    if not match:
+        raise RuntimeError(f"missing module directive in {root / 'go.mod'}")
+    return match.group(1).strip('"')
+
+
+def _discover_nested_module_dirs(root: Path) -> set[Path]:
+    """Find every directory below root containing a nested go.mod (Go module boundary)."""
+    root_resolved = Path(root).resolve()
+    nested: set[Path] = set()
+    for current, dirs, files in os.walk(root_resolved):
+        dirs[:] = sorted(d for d in dirs if d != ".git")
+        cur_path = Path(current)
+        if cur_path != root_resolved and "go.mod" in files:
+            nested.add(cur_path)
+            dirs[:] = []
+    return nested
+
+
+def _list_tracked_repo_files(root: Path, *, runner=subprocess.run) -> list[str]:
+    """List Git-tracked repo-relative POSIX paths (or all regular files if no .git exists)."""
+    root_resolved = Path(root).resolve()
+    if (root_resolved / ".git").exists():
+        proc = runner(
+            ["git", "-C", str(root_resolved), "ls-files", "--cached", "-z"],
+            capture_output=True,
+            check=True,
+        )
+        raw = proc.stdout if isinstance(proc.stdout, str) else proc.stdout.decode("utf-8", errors="surrogateescape")
+        return sorted(p for p in raw.split("\x00") if p)
+    files: list[str] = []
+    for current, dirs, names in os.walk(root_resolved):
+        dirs[:] = sorted(d for d in dirs if d != ".git")
+        for name in sorted(names):
+            full = Path(current) / name
+            files.append(full.relative_to(root_resolved).as_posix())
+    return sorted(files)
+
+
+def measure_module_zip_bytes(root: Path, *, runner=subprocess.run) -> int:
+    """Measure the root Go module .zip size using tracked files and go.mod boundaries."""
+    root_resolved = Path(root).resolve()
+    module_path = _parse_root_module_path(root_resolved)
+    nested_dirs = _discover_nested_module_dirs(root_resolved)
+    tracked = _list_tracked_repo_files(root_resolved, runner=runner)
+
+    prefix = f"{module_path}@v0.0.0/"
+    buf = io.BytesIO()
+    included = 0
+    with zipfile.ZipFile(buf, "w") as zf:
+        for rel in tracked:
+            parts = Path(rel).parts
+            if not parts or parts[0] == ".git" or parts[0] == "vendor" or rel == ".hg_archival.txt":
+                continue
+            full = root_resolved / rel
+            if full.is_symlink() or not full.is_file():
+                continue
+            resolved = full.resolve()
+            if any(resolved == nm or resolved.is_relative_to(nm) for nm in nested_dirs):
+                continue
+            info = zipfile.ZipInfo(prefix + rel, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(info, full.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+            included += 1
+    if included == 0:
+        raise RuntimeError(f"root module zip under {root_resolved} contained zero files")
+    return buf.tell()
 
 
 def format_mib_delta(cur_bytes: int, prev_bytes: int) -> str:
@@ -730,6 +827,11 @@ def validate_snapshot_metrics(snapshot: SnapshotMetrics) -> None:
         value = getattr(snapshot, field_name)
         if not _TWO_SIG_FIG_RE.fullmatch(value):
             raise ValueError(f"{field_name} must use two significant figures (e.g. ~120k), got {value!r}")
+    if not _TWO_SIG_FIG_SIZE_RE.fullmatch(snapshot.module_zip_size):
+        raise ValueError(
+            f"module_zip_size must use two significant figures with a binary unit (e.g. ~8.3 MiB), "
+            f"got {snapshot.module_zip_size!r}"
+        )
 
     expected_keys = [key for key, _, _, _ in SIZE_TIERS]
     if list(snapshot.tiers.keys()) != expected_keys:
@@ -802,6 +904,15 @@ def parse_overview_snapshot(overview_text: str) -> SnapshotMetrics:
             native_delta=native_delta,
         )
 
+    zip_match = re.search(
+        r"^- \*\*Module download archive \(`\.zip`\)\*\*: `([^`]+)`",
+        overview_text,
+        re.M,
+    )
+    if not zip_match:
+        raise ValueError("docs/overview.md is missing a valid Module download archive (.zip) size line")
+    module_zip_size = zip_match.group(1).strip()
+
     snapshot = SnapshotMetrics(
         snapshot_date=header.group("date"),
         snapshot_commit=header.group("commit"),
@@ -810,6 +921,7 @@ def parse_overview_snapshot(overview_text: str) -> SnapshotMetrics:
         repo_prod_loc=repo_prod_loc,
         test_loc=test_loc,
         test_count=test_count,
+        module_zip_size=module_zip_size,
         tiers=tiers,
     )
     validate_snapshot_metrics(snapshot)
@@ -880,7 +992,7 @@ def render_overview_doc(structural: StructuralMetrics, snapshot: SnapshotMetrics
         "| --- | --- | ---: | ---: | ---: | ---: |",
         *tier_rows,
         "",
-        "- **Module download archive (`.zip`)**: Pending measurement after non-library demo and test assets are split into separate modules.",
+        f"- **Module download archive (`.zip`)**: `{snapshot.module_zip_size}` — root module archive measured from tracked regular files using deflate level 6 under the Go module zip prefix (`<module>@v0.0.0/`), excluding nested `go.mod` submodule directories, symbolic links, and top-level `vendor/` (reported to two significant figures in binary units). Refreshed atomically with code and binary metrics via `python3 scripts/generate-overview.py --refresh-metrics`.",
         "",
         "### Reproducing size measurements",
         "",
@@ -955,19 +1067,20 @@ def render_readme_overview(structural: StructuralMetrics, snapshot: SnapshotMetr
         "",
         "<!-- Generated by scripts/generate-overview.py. Do not edit between overview markers manually. -->",
         "",
-        f"Metrics snapshot: `{snapshot.snapshot_date}` (commit `{snapshot.snapshot_commit}`, native target `{snapshot.native_platform}`).",
+        f"Snapshot: `{snapshot.snapshot_date}` (`{snapshot.native_platform}`). See [docs/overview.md](docs/overview.md) for methodology, quality gates, benchmarks, and limitations.",
         "",
-        f"- **Scale & maturity**: `{structural.ui_packages}` stable `ui/*` packages and `{structural.x_packages}` experimental `x/*` packages; `{structural.gallery_forms}` Gallery forms across `{structural.gallery_modules}` modules; `{structural.example_packages}` example packages (`{structural.standalone_app_examples}` standalone apps); `{snapshot.lib_prod_loc}` lines of hand-authored library Go (`{snapshot.repo_prod_loc}` repository production Go) backed by `{snapshot.test_loc}` lines of test Go (`{snapshot.test_count}` tests), `{structural.visual_baselines}` visual regression baselines, and `{structural.arch_gate_tests}` architecture gate tests.",
+        f"- **Scale**: `{structural.ui_packages}` `ui/*` packages, `{structural.x_packages}` experimental `x/*` packages, `{structural.gallery_forms}` Gallery forms (`{structural.gallery_modules}` modules), `{structural.example_packages}` example packages (`{structural.standalone_app_examples}` apps), `{snapshot.lib_prod_loc}` library Go lines (`{snapshot.test_loc}` test lines, `{snapshot.test_count}` tests), `{structural.visual_baselines}` visual baselines, `{structural.arch_gate_tests}` architecture gates.",
+        f"- **Footprint**: pay only for what you import (root module `.zip`: `{snapshot.module_zip_size}`).",
+        "",
+        f"| Tier | Wasm (gzip-6) | Native (`{snapshot.native_platform}`) |",
+        "| --- | ---: | ---: |",
+        f"| Empty MyGo app (`probe_empty`) | `{empty.wasm_gzip}` | `{empty.native_bin}` |",
+        f"| Everyday app (`probe_core`) | `{core.wasm_gzip}` (`{core.wasm_delta}`) | `{core.native_bin}` (`{core.native_delta}`) |",
+        f"| Workbench app (`probe_workspace`) | `{ws.wasm_gzip}` (`{ws.wasm_delta}`) | `{ws.native_bin}` (`{ws.native_delta}`) |",
+        f"| Component Gallery (`cmd/gallery`, demo) | `{gallery.wasm_gzip}` (`{gallery.wasm_delta}`) | `{gallery.native_bin}` (`{gallery.native_delta}`) |",
+        "",
         f"- **Toolchain & stability**: Go `{structural.go_version}`+, pinned MyGo `{structural.mygo_version}`; pre-1.0 (`v0.1.0` target — `ui/*` evolves cautiously, `x/*` is experimental).",
-        f"- **Pay-only-for-what-you-import footprint** (identical flags for Wasm gzip-6 and `{snapshot.native_platform}` native binary):",
-        f"  - Empty MyGo app (`probe_empty`): `{empty.wasm_gzip}` Wasm gzip / `{empty.native_bin}` native (SDK baseline)",
-        f"  - Everyday app (`probe_core`): `{core.wasm_gzip}` (`{core.wasm_delta}`) Wasm gzip / `{core.native_bin}` (`{core.native_delta}`) native",
-        f"  - Workbench app (`probe_workspace`): `{ws.wasm_gzip}` (`{ws.wasm_delta}`) Wasm gzip / `{ws.native_bin}` (`{ws.native_delta}`) native",
-        f"  - Component Gallery (`cmd/gallery`, demo only): `{gallery.wasm_gzip}` (`{gallery.wasm_delta}`) Wasm gzip / `{gallery.native_bin}` (`{gallery.native_delta}`) native",
-        "  - Module archive (`.zip`): pending measurement after non-library demo and test assets move to separate modules.",
-        "- **For AI agents**: Start with the [Mila UI Skill](.agents/skills/mila-ui/SKILL.md), [Catalog Index](.agents/skills/mila-ui/references/catalog-index.md), local stdlib MCP server (`go run ./cmd/mila-ui-mcp`), or Gallery form-code search (`#components/<Code>`).",
-        "",
-        "Read [docs/overview.md](docs/overview.md) for the complete size-tier table, reproduction commands, quality gates, performance benchmarks, and known limitations.",
+        "- **For AI agents**: [Mila UI Skill](.agents/skills/mila-ui/SKILL.md), [Catalog Index](.agents/skills/mila-ui/references/catalog-index.md), local MCP (`go run ./cmd/mila-ui-mcp`), Gallery form codes (`#components/<Code>`).",
         README_END_MARKER,
     ]
     return "\n".join(lines)
@@ -1049,6 +1162,7 @@ def run(
     if refresh_metrics:
         counts = count_code_and_tests(root_resolved)
         platform, tiers = measure_size_tiers(root_resolved, runner=runner)
+        module_zip_bytes = measure_module_zip_bytes(root_resolved, runner=runner)
         snapshot = SnapshotMetrics(
             snapshot_date=date_provider(),
             snapshot_commit=git_short_head(root_resolved, runner=runner),
@@ -1057,6 +1171,7 @@ def run(
             repo_prod_loc=format_two_sig_figs(counts["repo_prod_loc"]),
             test_loc=format_two_sig_figs(counts["test_loc"]),
             test_count=format_two_sig_figs(counts["test_count"]),
+            module_zip_size=format_two_sig_figs_bytes(module_zip_bytes),
             tiers=tiers,
         )
     else:
@@ -1085,6 +1200,7 @@ def run(
             "repo_prod_loc": snapshot.repo_prod_loc,
             "test_loc": snapshot.test_loc,
             "test_count": snapshot.test_count,
+            "module_zip_size": snapshot.module_zip_size,
             "tiers": {k: v.__dict__ for k, v in snapshot.tiers.items()},
         },
     }
