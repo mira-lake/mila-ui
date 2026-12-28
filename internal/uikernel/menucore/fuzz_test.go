@@ -213,12 +213,12 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 				func(lvl int) int { return len(levels[lvl]) },
 				func(lvl, gi int) (string, int) { return levels[lvl][gi].id, len(levels[lvl][gi].items) },
 				func(lvl, gi, ii int) SearchEntryMeta { return levels[lvl][gi].items[ii].meta },
-				func(lvl int) any {
+				func(lvl int) (any, bool) {
 					gs := levels[lvl]
 					if len(gs) == 0 {
-						return nil
+						return nil, false
 					}
-					return &gs[0]
+					return &gs[0], true
 				},
 				func(lvl, gi, ii int, _ PathStep) (int, bool) {
 					ch := levels[lvl][gi].items[ii].children
@@ -500,7 +500,7 @@ func FuzzStateAndHoldColorLifecycle(f *testing.F) {
 			case 2:
 				rep.OnPointerUp(arg&1 != 0, arg&2 != 0, act.ArmedID() != "", int(arg%4))
 			case 3:
-				rep.OnPanelKeyDown(arg&1 != 0, arg&2 != 0, arg&4 != 0)
+				rep.OnPanelKeyDown(arg&1 != 0, NavKey(arg%12), arg&4 != 0)
 			case 4:
 				act.CompleteHold(&open, &ctxOpen, "hold-id")
 				if open || ctxOpen || act.ArmedID() != "" || act.ArmedPath().Root.Key.Valid() {

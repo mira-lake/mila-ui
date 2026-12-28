@@ -64,6 +64,7 @@ type SearchScratch struct {
 	deepSteps []PathStep
 	pathStack []PathStep
 	activeLevels
+	misses        map[listKey]struct{}
 	groupTrackers []OccurrenceTracker
 	itemTrackers  []OccurrenceTracker
 }
@@ -72,6 +73,8 @@ type activeLevels struct {
 	activePath []listKey
 	activeSet  map[listKey]struct{}
 	activePeak int
+	// A back edge makes every enclosing traversal path-dependent.
+	cycles int
 }
 
 // Reset clears all backing storage across full slice capacities so host
@@ -118,6 +121,12 @@ func (s *SearchScratch) Reset() {
 		}
 	}
 	s.activePeak = 0
+	s.cycles = 0
+	if len(s.misses) > maxSearchScratchCap {
+		s.misses = nil
+	} else {
+		clear(s.misses)
+	}
 	for i := range s.groupTrackers {
 		s.groupTrackers[i].Reset()
 	}
@@ -235,7 +244,9 @@ func (s *activeLevels) popActiveKey(key listKey) {
 // state. Active-path cycle detection via levelKey allows arbitrary finite
 // acyclic depths and shared DAG subtrees. Supply a stable comparable levelKey
 // for cyclic trees that assign new indices on each visit. Without a usable
-// key, only cycles repeating a level index can be detected. The returned
+// key, only cycles repeating a level index can be detected. Return static
+// only if the entire subtree is determined by the level key and count.
+// Static subtrees without matches can be skipped on sibling paths. The returned
 // read-only view is valid until the next FilterGroups or Reset on scratch.
 func FilterGroups(
 	scratch *SearchScratch,
@@ -243,7 +254,7 @@ func FilterGroups(
 	groupCount func(levelIdx int) int,
 	groupInfo func(levelIdx, gi int) (id string, itemCount int),
 	entryMeta func(levelIdx, gi, ii int) SearchEntryMeta,
-	levelKey func(levelIdx int) any,
+	levelKey func(levelIdx int) (head any, static bool),
 	childrenOf func(levelIdx, gi, ii int, via PathStep) (childLevelIdx int, ok bool),
 ) []FilteredGroup {
 	if scratch == nil {
@@ -261,6 +272,10 @@ func FilterGroups(
 	search := menuSearch{
 		SearchScratch: scratch, query: q, groupCount: groupCount, groupInfo: groupInfo,
 		entryMeta: entryMeta, levelKey: levelKey, childrenOf: childrenOf,
+	}
+	// ContainsLower uses a stack buffer for ASCII queries up to 256 bytes.
+	if len(q) > 256 || !kernelbase.IsASCII(q) {
+		search.compiled = kernelbase.CompileLowerQuery(q)
 	}
 	search.collect(0, rootGroups, "", false, 0, 0)
 	// Resolve Deep slice views after scratch.deepSteps has finished growing so
@@ -281,7 +296,7 @@ type menuSearch struct {
 	groupCount func(int) int
 	groupInfo  func(int, int) (string, int)
 	entryMeta  func(int, int, int) SearchEntryMeta
-	levelKey   func(int) any
+	levelKey   func(int) (any, bool)
 	childrenOf func(int, int, int, PathStep) (int, bool)
 }
 
@@ -296,17 +311,26 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 		}
 	}
 	var head any
+	var static bool
 	if s.levelKey != nil {
-		head = s.levelKey(level)
+		head, static = s.levelKey(level)
 	}
 	if head == nil || !reflect.TypeOf(head).Comparable() {
 		type levelIndex int
 		head = levelIndex(level)
+		static = false
 	}
 	key := listKey{head, count}
 	if s.isActiveKey(key) {
+		s.cycles++
 		return
 	}
+	if static {
+		if _, ok := s.misses[key]; ok {
+			return
+		}
+	}
+	before, cycles := len(s.items), s.cycles
 	s.pushActiveKey(key)
 	defer s.popActiveKey(key)
 	gt, it := s.trackersAt(depth)
@@ -362,6 +386,12 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 			})
 		}
 	}
+	if static && depth > 0 && s.cycles == cycles && len(s.items) == before {
+		if s.misses == nil {
+			s.misses = make(map[listKey]struct{})
+		}
+		s.misses[key] = struct{}{}
+	}
 }
 
 // Compile at most once, and keep short ASCII-only searches allocation-free.
@@ -370,7 +400,7 @@ func (s *menuSearch) matches(text string) bool {
 		return false
 	}
 	if s.compiled.Empty() {
-		if kernelbase.IsASCII(s.query) && kernelbase.IsASCII(text) {
+		if kernelbase.IsASCII(text) {
 			return kernelbase.ContainsLower(text, s.query)
 		}
 		s.compiled = kernelbase.CompileLowerQuery(s.query)

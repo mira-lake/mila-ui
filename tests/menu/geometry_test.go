@@ -267,3 +267,26 @@ func TestMenuShortcutFitsNaturalWidth(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchSubmenuSharesPromotedPrefixWidth(t *testing.T) {
+	width := func(swap bool) float32 {
+		leaves := []menu.Entry{{ID: "a", Label: "Match", Prefix: "/long-command-prefix"}, {ID: "b", Label: "Match the longest command label", Prefix: "/s"}}
+		if swap {
+			leaves[0].Prefix, leaves[1].Prefix = leaves[1].Prefix, leaves[0].Prefix
+		}
+		sub := menu.Entry{ID: "sub", Label: "Sub", SearchPlaceholder: "Find", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "group", Label: "Category", Children: []menu.MenuGroup{{Items: leaves}}}}}}}
+		h := testkit.New(t, func() {
+			menu.DropdownMenu(ui.NewSignal(false), []menu.MenuGroup{{Items: []menu.Entry{sub}}}, menu.Options{Width: 200, Label: prop.Str("Actions"), OnAction: func(string) {}})
+		}, testkit.WithSize(1280, 620), testkit.WithReduceMotion(true))
+		h.MustClick("Actions")
+		tt := h.Tester
+		tt.Key(0, ui.KeyHome)
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		tt.Type("match")
+		return menuAccess(t, tt, ui.RoleMenu, "Sub").Bounds.W
+	}
+	if split, combined := width(false), width(true); split != combined {
+		t.Fatalf("split columns need the same panel width: got %g, want %g", split, combined)
+	}
+}

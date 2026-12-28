@@ -1,0 +1,161 @@
+package menucore
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestEmptyActionAncestorBlocksConfirmation(t *testing.T) {
+	actions := testActionList{{children: testActionList{{id: "delete", hasConfirm: true, hasInvoke: true}}}}
+	path := ActionPath{Root: ActionStep{Key: IdentityKey{Occurrence: 1}}, Deep: []ActionStep{{Key: IdentityKey{ID: "delete", Occurrence: 1}}}}
+	if HasConfirmableAction(actions, "delete") {
+		t.Error("found confirmation below disabled parent")
+	}
+	if _, idx := ResolveActionPath(actions, path); idx >= 0 {
+		t.Error("resolved path through disabled parent")
+	}
+}
+
+func sharedMenu(depth int) searchTestGroupList {
+	tree := searchTestGroupList{{items: []searchTestEntry{{meta: SearchEntryMeta{ID: "leaf", Label: "A"}}}}}
+	for range depth {
+		tree = searchTestGroupList{{items: []searchTestEntry{
+			{meta: SearchEntryMeta{ID: "left", Label: "A", HasChildren: true}, children: tree},
+			{meta: SearchEntryMeta{ID: "right", Label: "A", HasChildren: true}, children: tree},
+		}}}
+	}
+	return tree
+}
+
+func sharedMenuWidth(tree searchTestGroupList) int {
+	leaves := 0
+	ControlSubmenuWidth(tree, true, false, 600,
+		func(GroupList, int) float32 { return 0 },
+		func(GroupList, int, int) (string, bool) { return "A", false },
+		func(g GroupList, gi, ii int, _ bool) (float32, float32) {
+			if g.EntryID(gi, ii) == "leaf" {
+				leaves++
+			}
+			return 70, 0
+		}, func(string) float32 { return 20 })
+	return leaves
+}
+
+func TestSharedMenuTraversal(t *testing.T) {
+	const depth = 10
+	tree := sharedMenu(depth)
+	var scratch SearchScratch
+	matches, levels := filterSearchTestTree(&scratch, tree, "xyz")
+	if len(matches) != 0 || len(levels) > 1+2*depth {
+		t.Errorf("miss returned %d groups, visited %d levels", len(matches), len(levels))
+	}
+	scratch.Reset()
+	if len(scratch.misses) != 0 {
+		t.Error("reset retained missed levels")
+	}
+	if n := sharedMenuWidth(tree); n != 1 {
+		t.Errorf("measured shared leaf %d times", n)
+	}
+}
+
+func BenchmarkSharedMenuMiss(b *testing.B) {
+	tree := sharedMenu(10)
+	var scratch SearchScratch
+	for b.Loop() {
+		filterSearchTestTree(&scratch, tree, "xyz")
+	}
+}
+
+func BenchmarkSharedMenuWidth(b *testing.B) {
+	tree := sharedMenu(10)
+	for b.Loop() {
+		sharedMenuWidth(tree)
+	}
+}
+
+func longMenuSearch() func() []FilteredGroup {
+	var scratch SearchScratch
+	text := strings.Repeat("A", 512)
+	query := strings.Repeat("b", 257)
+	return func() []FilteredGroup {
+		return FilterGroups(&scratch, query, func(int) int { return 1 }, func(int, int) (string, int) { return "g", 1000 },
+			func(int, int, int) SearchEntryMeta {
+				return SearchEntryMeta{Label: text, Value: text, Description: text}
+			}, nil, nil)
+	}
+}
+
+func TestLongMenuSearchAllocations(t *testing.T) {
+	search := longMenuSearch()
+	if n := testing.AllocsPerRun(3, func() {
+		if len(search()) != 0 {
+			t.Fatal("unexpected match")
+		}
+	}); n > 10 {
+		t.Fatalf("long query allocates %g times", n)
+	}
+}
+
+func BenchmarkLongMenuSearch(b *testing.B) {
+	search := longMenuSearch()
+	for b.Loop() {
+		search()
+	}
+}
+
+// The first path through B stops at the back edge to A. A direct visit
+// to B can still reach A's leaf, under a different category.
+func TestSharedMenuBackEdge(t *testing.T) {
+	a := searchTestGroupList{{items: []searchTestEntry{
+		{meta: SearchEntryMeta{ID: "b", HasChildren: true}},
+		{meta: SearchEntryMeta{ID: "leaf", Label: "match"}},
+	}}}
+	b := searchTestGroupList{{items: []searchTestEntry{{meta: SearchEntryMeta{ID: "a", HasChildren: true}, children: a}}}}
+	a[0].items[0].children = b
+	root := searchTestGroupList{{items: []searchTestEntry{
+		{meta: SearchEntryMeta{ID: "first", Label: "A", HasChildren: true}, children: a},
+		{meta: SearchEntryMeta{ID: "second", Label: "B", HasChildren: true}, children: b},
+	}}}
+	var scratch SearchScratch
+	matches, _ := filterSearchTestTree(&scratch, root, "match")
+	if len(matches) != 1 || matches[0].Count != 2 {
+		t.Fatalf("lost match after back edge: %v", matches)
+	}
+	if n := sharedMenuWidth(root); n != 2 {
+		t.Fatalf("measured %d leaves after back edge, want 2", n)
+	}
+}
+
+func TestDynamicMenuSearchMiss(t *testing.T) {
+	// Sibling providers share a slice but supply different grandchildren.
+	var scratch SearchScratch
+	groups := FilterGroups(&scratch, "hit",
+		func(int) int { return 1 },
+		func(level, _ int) (string, int) {
+			if level == 0 {
+				return "", 2
+			}
+			return "", 1
+		},
+		func(level, _, _ int) SearchEntryMeta {
+			if level == 4 {
+				return SearchEntryMeta{Label: "hit"}
+			}
+			return SearchEntryMeta{HasChildren: level < 3}
+		},
+		func(level int) (any, bool) {
+			if level == 1 || level == 2 {
+				return "shared", false
+			}
+			return level, level >= 3
+		},
+		func(level, _, row int, _ PathStep) (int, bool) {
+			if level == 0 {
+				return 1 + row, true
+			}
+			return 2 + level, true
+		})
+	if len(groups) != 1 || groups[0].Count != 1 || scratch.Items(groups[0])[0].OrigItem != 1 {
+		t.Fatalf("dynamic hit lost: %v", groups)
+	}
+}
