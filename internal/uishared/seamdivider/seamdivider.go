@@ -317,6 +317,26 @@ func Render(opts Options) ui.Reader[bool] {
 		})
 		handle.OnPressOutside(rollback)
 
+		// Resolve the same scoped spacing for keyboard input and accessibility.
+		keyStep := ui.NewMemo(func() float32 {
+			var step float32
+			_ = c.Theme() // Follow spacing changes before sampling the scoped theme.
+			handle.Children(func() { step = ui.Untrack(c.Theme).Space(2.5) })
+			return step
+		})
+		readers.WatchFloat32(keyStep.Get, func(step, _ float32) { handle.Step(float64(step)) })
+		// Rebind the value only when the bounds change. Width previews
+		// update the existing binding without allocating a new one.
+		var lo, hi float32
+		readers.Watch(func() bool {
+			sp := getSpec()
+			same := lo == sp.DragMin && hi == sp.DragMax
+			lo, hi = sp.DragMin, sp.DragMax
+			return same
+		}, func() {
+			handle.Range(float64(lo), float64(hi), func() float64 { return float64(getSpec().Shown) })
+		})
+
 		handle.OnKey(func(ev ui.KeyEvent) bool {
 			if ev.Mods != 0 || unmounted {
 				return false
@@ -333,8 +353,7 @@ func Render(opts Options) ui.Reader[bool] {
 			var next float32
 			switch ev.Key {
 			case ui.KeyLeft, ui.KeyRight:
-				var step float32
-				handle.Children(func() { step = ui.Untrack(c.Theme).Space(2.5) })
+				step := keyStep.Peek()
 				if ev.Key == ui.KeyLeft {
 					step = -step
 				}
@@ -513,6 +532,7 @@ func Render(opts Options) ui.Reader[bool] {
 		})
 	})
 
+	themeStamp := ui.NewMemo(func() uint64 { return paintutil.TokenStamp(tokens.Get()) })
 	var next, previous struct {
 		hover               s.Color
 		tok                 uint64
@@ -533,7 +553,7 @@ func Render(opts Options) ui.Reader[bool] {
 		next.visible = sp.Visible && !availability.Hidden
 		next.hideVisual = sp.HideVisual
 		next.hover = sp.HoverColor
-		next.tok = paintutil.TokenStamp(tokens.Get())
+		next.tok = themeStamp.Get()
 		return !cancel && armed == armedSig.Peek() && next == previous
 	}, func() {
 		if cancel {

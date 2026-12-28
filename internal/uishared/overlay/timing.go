@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -330,9 +331,8 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 		return d.ConfirmAnchorWith(anchor, opts, onReady)
 	}
 
-	d.gen++
+	d.Start(delay, func() { d.ConfirmAnchorWith(anchor, opts, onReady) })
 	myGen := d.gen
-	d.since = c.Now()
 	d.seenInView = anchor.InView(ui.InViewOptions{}).Peek()
 
 	if probe != nil {
@@ -366,14 +366,6 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 		})
 	}
 
-	d.cancelTimer = c.After(delay, func() {
-		if d.gen != myGen || d.suppressed {
-			return
-		}
-		d.cancelTimer = nil
-		d.since = time.Time{}
-		d.ConfirmAnchorWith(anchor, opts, onReady)
-	})
 	return false
 }
 
@@ -444,6 +436,15 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 		// A paint may already have detached the listener and posted onReady.
 		if d.gen != myGen || !d.confirming || probe != nil && d.unlistenProbe == nil {
 			return
+		}
+		if !anchor.Valid() || c.WindowHidden().Peek() || anchorBlocked(c, anchor, opts.Disabled) {
+			d.cancelAsSuppressed()
+			return
+		}
+		if d.watchRev != nil {
+			d.seenInView = anchor.InView(ui.InViewOptions{}).Peek()
+			d.watchState = dwellWatchState{anchor: anchor, disabled: opts.Disabled, gen: myGen}
+			d.watchRev.Set(d.watchRev.Peek() + 1)
 		}
 		stepped := false
 		var loop *ui.FrameLoop
@@ -552,9 +553,11 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 		return disabled
 	}
 	hostProbe := ensureAnchorProbe(c, host)
-	actionsProbe := ensureAnchorProbe(c, actions)
 	hostPaintDis := watchDisabled(hostProbe)
-	actionsPaintDis := watchDisabled(actionsProbe)
+	// A concealed slot skips paint. Observe its disabled state through
+	// layout and also check it synchronously when hover or focus changes.
+	actionState, disabledNow := mount.ObserveHostDisabled(actions)
+	actionsDisabled := func() bool { return actionState.Get() || disabledNow() }
 
 	var hoveredReader ui.Reader[bool]
 	if !readers.IsNil(opts.HoveredReader) {
@@ -570,9 +573,6 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 			if hostProbe != nil && hostProbe.disabled != hostPaintDis.Peek() {
 				hostPaintDis.Set(hostProbe.disabled)
 			}
-			if actionsProbe != nil && actionsProbe.disabled != actionsPaintDis.Peek() {
-				actionsPaintDis.Set(actionsProbe.disabled)
-			}
 			hoveredSig.Set(in)
 		})
 		hoveredSig = ui.NewSignal(initHovered)
@@ -581,7 +581,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 
 	visible := ui.NewMemo(func() bool {
 		hDis := hostPaintDis.Get()
-		aDis := actionsPaintDis.Get()
+		aDis := actionsDisabled()
 		optDis := readBoolOpt(opts.Disabled, opts.DisabledReader)
 		rev := readBoolOpt(opts.Revealed, opts.RevealedReader)
 		hov := false
@@ -625,7 +625,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 		iv := actionsInView.Get()
 		red := reduced.Get()
 		hDis := hostPaintDis.Get()
-		aDis := actionsPaintDis.Get()
+		aDis := actionsDisabled()
 		optDis := readBoolOpt(opts.Disabled, opts.DisabledReader)
 		dis := optDis || hDis || aDis
 		var bits int

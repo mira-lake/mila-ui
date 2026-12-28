@@ -10,8 +10,8 @@ import (
 // A window owns one hook. Component cleanup only unlinks its own task,
 // including when owners disappear in registration order during shutdown.
 type frameQueue struct {
-	tasks, finished frameTask
-	done            *ui.Signal[bool]
+	tasks, pending, finished frameTask
+	done                     *ui.Signal[bool]
 }
 
 type frameTask struct {
@@ -37,6 +37,9 @@ func (n *frameTask) remove() {
 func AfterLayout(c *ui.Context, run func()) { afterLayout(c, true, run) }
 
 func afterLayout(c *ui.Context, once bool, run func()) {
+	if c == nil || run == nil {
+		return
+	}
 	winMu.Lock()
 	q := &getOrCreateWinTableLocked(c, weak.Make(c)).frames
 	first := q.done == nil
@@ -50,14 +53,26 @@ func afterLayout(c *ui.Context, once bool, run func()) {
 		// Renderers may present before processing posts. Cover that first
 		// frame locally, then transfer both registrations to the window.
 		posted := ui.NewSignal(false)
+		transferred := false
+		ui.OnCleanup(func() {
+			// The first scope may disappear before the window drains posts.
+			// Cleanup runs outside the retiring owner.
+			if !transferred && currentWindow() == c {
+				transferred = true
+				q.install()
+			}
+		})
 		readers.WatchBool(posted.Get, func(ready, _ bool) {
 			if !ready {
 				q.install()
 			}
 		})
 		c.Post(func() {
-			posted.Set(true)
-			q.install()
+			if !transferred {
+				transferred = true
+				posted.Set(true)
+				q.install()
+			}
 		})
 	}
 	n := &frameTask{run: run, once: once}
@@ -65,17 +80,31 @@ func afterLayout(c *ui.Context, once bool, run func()) {
 	ui.OnCleanup(func() { n.remove() })
 }
 
+// Window shutdown can dispose the first scope outside any current window.
+func currentWindow() (c *ui.Context) {
+	defer func() { _ = recover() }()
+	return ui.Current()
+}
+
 func (q *frameQueue) install() {
 	ui.AfterFrame(func() {
-		for n := q.tasks.next; n != &q.tasks; {
-			next := n.next
+		// Detach the current batch. A callback can dispose itself or its
+		// neighbors, and newly mounted tasks must wait for their own frame.
+		if q.tasks.next == &q.tasks {
+			return
+		}
+		q.pending = q.tasks
+		q.pending.prev.next, q.pending.next.prev = &q.pending, &q.pending
+		q.tasks.prev, q.tasks.next = &q.tasks, &q.tasks
+		for q.pending.next != &q.pending {
+			n := q.pending.next
+			n.remove()
 			if n.once {
-				n.remove()
 				n.appendTo(&q.finished)
 			} else {
+				n.appendTo(&q.tasks)
 				n.run()
 			}
-			n = next
 		}
 		if q.finished.next != &q.finished {
 			q.done.Set(!q.done.Peek())

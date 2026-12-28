@@ -17,7 +17,15 @@ type submenuSlot[G any] struct {
 	Measure func(groups []G) (width, prefix float32)
 }
 
-func submenuSourceSlot(trigger ui.Element, typ reflect.Type, alloc func() any) any {
+type submenuEntry struct {
+	slot any
+	refs int
+}
+
+func submenuSourceSlot(trigger ui.Element, typ reflect.Type, alloc func() any) (any, func()) {
+	if !trigger.Valid() {
+		return alloc(), func() {}
+	}
 	c := ui.Current()
 	wp := weak.Make(c)
 	key := submenuSlotKey{id: trigger.ID(), typ: typ}
@@ -25,40 +33,41 @@ func submenuSourceSlot(trigger ui.Element, typ reflect.Type, alloc func() any) a
 	winMu.Lock()
 	tbl := getOrCreateWinTableLocked(c, wp)
 	if tbl.submenus == nil {
-		tbl.submenus = map[submenuSlotKey]any{}
+		tbl.submenus = map[submenuSlotKey]*submenuEntry{}
 	}
-	if existing, ok := tbl.submenus[key]; ok {
-		winMu.Unlock()
-		return existing
+	entry := tbl.submenus[key]
+	if entry == nil {
+		entry = &submenuEntry{slot: alloc()}
+		tbl.submenus[key] = entry
 	}
-	slot := alloc()
-	tbl.submenus[key] = slot
+	entry.refs++
 	winMu.Unlock()
-
-	ui.OnCleanup(func() {
+	return entry.slot, func() {
 		var stop runtime.Cleanup
 		winMu.Lock()
-		if cur := lookupWinTableLocked(wp); cur == tbl && cur.submenus[key] == slot {
-			delete(cur.submenus, key)
-			stop = pruneWinTableLocked(wp, cur)
+		entry.refs--
+		if entry.refs == 0 && tbl.submenus[key] == entry {
+			delete(tbl.submenus, key)
+			stop = pruneWinTableLocked(wp, tbl)
 		}
 		winMu.Unlock()
 		stop.Stop()
-	})
-	return slot
+	}
+}
+
+func acquireSubmenu[G any](trigger ui.Element) (*submenuSlot[G], func()) {
+	slot, release := submenuSourceSlot(trigger, reflect.TypeFor[G](), func() any { return new(submenuSlot[G]) })
+	return slot.(*submenuSlot[G]), release
 }
 
 // SubmenuSourceFor returns the trigger's source and natural sizing hook for the active
 // window. Slots are keyed by trigger.ID() and group type, and are cleaned up
-// automatically when the creating reactive owner unmounts. Passing an invalid
+// automatically when the last reactive owner unmounts. Passing an invalid
 // trigger returns a detached non-nil slot.
 func SubmenuSourceFor[G any](trigger ui.Element) *submenuSlot[G] {
-	if !trigger.Valid() {
-		return new(submenuSlot[G])
-	}
-	return submenuSourceSlot(trigger, reflect.TypeFor[G](), func() any {
-		return new(submenuSlot[G])
-	}).(*submenuSlot[G])
+	slot, release := acquireSubmenu[G](trigger)
+	ui.OnCleanup(release)
+	return slot
 }
 
 // WithSubmenuSource installs source on trigger for the duration of fn and
@@ -68,7 +77,8 @@ func WithSubmenuSource[G any](trigger ui.Element, source SubmenuSource[G], fn fu
 	if fn == nil {
 		return
 	}
-	slot := SubmenuSourceFor[G](trigger)
+	slot, release := acquireSubmenu[G](trigger)
+	defer release()
 	prev := *slot
 	*slot = submenuSlot[G]{Source: source}
 	if len(measure) != 0 {

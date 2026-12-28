@@ -907,3 +907,146 @@ func TestHoverDwellPaintBeforeFrameRegistration(t *testing.T) {
 		t.Fatalf("opened=%d", opened)
 	}
 }
+
+func TestConfirmationCancelsWithoutPaint(t *testing.T) {
+	for _, reason := range []string{"hidden", "disabled"} {
+		t.Run(reason, func(t *testing.T) {
+			ui.TakeTurn(t)
+			disabled := ui.NewSignal(false)
+			var c *ui.Context
+			var dwell *HoverDwell
+			var anchor ui.Element
+			calls := 0
+			tt := ui.NewTester(func() {
+				c = ui.Current()
+				anchor = ui.Button("Anchor")
+				dwell = NewHoverDwell()
+			}, 180, 90)
+			defer tt.Close()
+			c.Post(func() {
+				dwell.ConfirmAnchorWith(anchor, HoverDwellOptions{Disabled: disabled}, func() { calls++ })
+				c.Post(func() {
+					if reason == "disabled" {
+						disabled.Set(true)
+					} else {
+						tt.SetWindowHidden(true)
+					}
+					ui.Flush()
+					if dwell.Active() || probeCountFor(c) != 0 {
+						t.Error("confirmation survived cancellation")
+					}
+				})
+			})
+			tt.Frame()
+			disabled.Set(false)
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			tt.Frame()
+			if calls != 0 {
+				t.Error("stale confirmation opened")
+			}
+		})
+	}
+}
+
+func TestTipLifetime(t *testing.T) {
+	ui.TakeTurn(t)
+	mounted := ui.NewSignal(true)
+	var el ui.Element
+	var c *ui.Context
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		el = ui.Button("anchor")
+		ui.Show(mounted, func() { LabelTip{Text: func() string { return "hint" }}.Mount(el, ui.NewSignal(false)) })
+	}, 180, 90)
+	defer tt.Close()
+	for range 3 {
+		if n := scopeKeyEntryCount(c, el); n != 1 {
+			t.Fatalf("active key subscriptions = %d", n)
+		}
+		mounted.Set(false)
+		tt.Frame()
+		if n := scopeKeyEntryCount(c, el); n != 0 {
+			t.Fatalf("retired key subscriptions = %d", n)
+		}
+		mounted.Set(true)
+		tt.Frame()
+	}
+}
+
+func TestTipAvailability(t *testing.T) {
+	ui.TakeTurn(t)
+	text := ui.NewSignal("hint")
+	hover, disabled := ui.NewSignal(false), ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		el := ui.Button("anchor").Disabled(disabled)
+		LabelTip{Text: text.Get, Dynamic: true}.Mount(el, hover)
+	}, 180, 90)
+	defer tt.Close()
+	tt.Key(0, ui.KeyTab)
+	if !tt.HasText("hint") {
+		t.Fatal("no focus tip")
+	}
+	tt.SetWindowActive(false)
+	if tt.HasText("hint") {
+		t.Error("inactive tip")
+	}
+	tt.SetWindowActive(true)
+	text.Set("")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Error("empty tip")
+	}
+	disabled.Set(true)
+	text.Set("hint")
+	hover.Set(true)
+	tt.Advance(2 * time.Second)
+	if tt.HasText("hint") {
+		t.Error("disabled tip")
+	}
+}
+
+func TestConcealedDisabledActions(t *testing.T) {
+	ui.TakeTurn(t)
+	hover, disabled := ui.NewSignal(false), ui.NewSignal(true)
+	var visible ui.Reader[bool]
+	tt := ui.NewTester(func() {
+		host := ui.Row().Style(s.Size(160, 40))
+		host.Children(func() {
+			actions := ui.Box().Style(s.Size(80, 40)).Disabled(disabled)
+			visible = ApplyActionReveal(host, actions, ActionRevealOptions{HoveredReader: hover})
+		})
+	}, 180, 80)
+	defer tt.Close()
+	hover.Set(true)
+	ui.Flush()
+	if visible.Peek() {
+		t.Error("revealed disabled slot")
+	}
+	disabled.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if !visible.Peek() {
+		t.Error("enabled slot remained concealed")
+	}
+}
+
+func TestTipAllowsTouchScrollOnMenuTrigger(t *testing.T) {
+	ui.TakeTurn(t)
+	var trigger ui.Element
+	tt := ui.NewTester(func() {
+		ui.ScrollView().Style(s.Size(180, 140)).Children(func() {
+			trigger = ui.MenuBase(ui.NewSignal(false)).Trigger.Style(s.Size(160, 100))
+			LabelTip{Text: func() string { return "hint" }}.Mount(trigger, ui.NewSignal(false))
+			ui.Box().Style(s.Size(160, 400))
+		})
+	}, 220, 180)
+	defer tt.Close()
+	tt.FingerDown(ui.Point{X: 60, Y: 90})
+	tt.FingerMove(ui.Point{X: 60, Y: 60})
+	tt.FingerMove(ui.Point{X: 60, Y: 20})
+	tt.FingerUp(ui.Point{X: 60, Y: 20})
+	if trigger.Bounds().Y >= 0 {
+		t.Error("menu trigger consumed finger pan")
+	}
+}

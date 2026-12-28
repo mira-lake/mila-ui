@@ -415,3 +415,51 @@ func TestDividerReleaseUsesCurrentBounds(t *testing.T) {
 		})
 	}
 }
+
+func TestDividerAccessibleRange(t *testing.T) {
+	d := newDivider(t, false)
+	check := func(lo, hi, now float64) {
+		t.Helper()
+		a, ok := d.AccessByRole(ui.RoleSplitter, "Divider")
+		if !ok || a.Min != lo || a.Max != hi || a.Now != now || a.Step != 10 {
+			t.Errorf("splitter found=%v min=%v max=%v now=%v step=%v", ok, a.Min, a.Max, a.Now, a.Step)
+		}
+	}
+	check(120, 360, 200)
+	d.Press(d.point(200), 0)
+	d.MoveTo(d.point(220))
+	check(120, 360, 220)
+	d.Release(d.point(220))
+	d.Key(0, ui.KeyRight)
+	check(120, 360, 230)
+	d.low.Set(130)
+	d.high.Set(210)
+	d.Frame()
+	check(130, 210, 210)
+	native := *d.native.Peek()
+	native.Spacing = 6
+	d.native.Set(&native)
+	d.Frame()
+	d.Key(0, ui.KeyLeft)
+	a, ok := d.AccessByRole(ui.RoleSplitter, "Divider")
+	if !ok || a.Step != 15 || a.Now != 195 {
+		t.Errorf("new spacing: step=%v now=%v", a.Step, a.Now)
+	}
+}
+
+func BenchmarkDividerPreview(b *testing.B) {
+	ui.TakeTurn(b)
+	width := ui.NewSignal(float32(200))
+	tt := ui.NewTester(func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		seamdivider.Render(seamdivider.Options{Read: func() seamdivider.Spec {
+			w := width.Get()
+			return seamdivider.Spec{Width: width, Visible: true, Shown: w, Sign: 1, SeamX: w, DragMin: 120, DragMax: 360}
+		}})
+	}, 600, 300)
+	defer tt.Close()
+	for b.Loop() {
+		width.Set(401 - width.Peek())
+		ui.Flush()
+	}
+}
