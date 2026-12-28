@@ -784,6 +784,8 @@ trigger.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
 trigger.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menu.go", true
 	case "Menu-08":
 		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+// Under Move to project, onAction receives a destination ID.
+// For example, "archive" requests a move to the project named Archive.
 groups := []menu.MenuGroup{{
 	ID: "actions",
 	Items: []menu.Entry{

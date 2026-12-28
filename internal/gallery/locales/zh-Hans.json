@@ -2257,6 +2257,14 @@
   "@menuMoreProjects": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
   },
+  "@menuMoveRequest": {
+    "description": "Nested menu request to move the session to a named project.",
+    "placeholders": {
+      "project": {
+        "type": "String"
+      }
+    }
+  },
   "@menuMove": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
   },
@@ -8231,6 +8239,7 @@
   "menuIntent": "已请求：{action}",
   "menuIdleFeedback": "选择任意菜单项查看已请求的动作意图。",
   "menuMoreProjects": "更多项目",
+  "menuMoveRequest": "已请求移到项目“{project}”",
   "menuMove": "移到项目",
   "menuNew": "新建会话",
   "menuPin": "Pin 会话",

@@ -76,6 +76,29 @@ func TestMenu01Through08Smoke(t *testing.T) {
 	}
 }
 
+func TestMenu08MoveDestination(t *testing.T) {
+	ui.TakeTurn(t)
+	model := newModel()
+	var picked []string
+	tt := ui.NewTester(func() {
+		menuexamples.Menu08(model, func(id string) { picked = append(picked, id) })
+	}, 920, 480)
+	defer tt.Close()
+	if err := tt.Click("Open menu"); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []ui.Key{ui.KeyHome, ui.KeyDown, ui.KeyRight, ui.KeyEnd, ui.KeyRight, ui.KeyEnd} {
+		tt.Key(0, key)
+	}
+	if !tt.Focused("Archive") || len(picked) != 0 {
+		t.Fatalf("opening project lists should only focus Archive, got %v", picked)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if model.Open.Peek() || len(picked) != 1 || picked[0] != "archive" {
+		t.Fatalf("expected one request for project Archive, got %v", picked)
+	}
+}
+
 func TestMenu09Through12Smoke(t *testing.T) {
 	t.Run("Menu09", func(t *testing.T) {
 		ui.TakeTurn(t)
