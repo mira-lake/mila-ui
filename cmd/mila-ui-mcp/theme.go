@@ -49,7 +49,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
 					return strings.Contains(name, "Tokens") ||
 						hasName(name, "Color", "ColorRoleCount", "Style", "TextRoleStyle", "ActiveScopeCount", "HasScope",
-							"BindCompactControl", "InsideStrokeStyle", "MutedDiffColor", "SRGBA8", "SymbolContrastInks") ||
+							"BindCompactControl", "DisabledValueColor", "InsideStrokeStyle", "MutedDiffColor", "SRGBA8", "SymbolContrastInks") ||
 						strings.HasPrefix(name, "Apply") ||
 						strings.HasPrefix(name, "Paint") ||
 						strings.HasPrefix(name, "Contrast") ||
