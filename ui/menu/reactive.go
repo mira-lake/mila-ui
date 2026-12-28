@@ -305,13 +305,20 @@ func attachKBRevealGuard(panel ui.Element, parts *ui.MenuParts) *kbRevealGuard {
 	return g
 }
 
-func (g *kbRevealGuard) watchItem(item ui.Element) {
+func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
 	if g == nil || !item.Valid() {
 		return
 	}
+	c := ui.Current()
+	hadFocus := false
 	alive := true
 	ui.OnCleanup(func() {
 		alive = false
+		// A whole Show branch can disappear before mountRows sees the
+		// removal. Let any replacement row or host focus settle first.
+		if hadFocus {
+			c.Post(func() { restorePanelFocus(c, g.panel) })
+		}
 		if g.kbTarget == item {
 			g.kbTarget = ui.Element{}
 		}
@@ -328,6 +335,10 @@ func (g *kbRevealGuard) watchItem(item ui.Element) {
 	}, func(cur, prev int) {
 		if !alive {
 			return
+		}
+		hadFocus = cur&1 != 0
+		if prev&1 != 0 && !hadFocus && disabled != nil && disabled.Peek() {
+			c.Post(func() { restorePanelFocus(c, g.panel) })
 		}
 		if cur == 3 && g.armed {
 			g.kbTarget = item

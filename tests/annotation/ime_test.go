@@ -11,6 +11,7 @@ import (
 
 type commentEditor struct {
 	*testkit.Harness
+	doc           *annotation.Document
 	state         annotation.State
 	field, button string
 	review        bool
@@ -22,6 +23,7 @@ func openComment(t *testing.T, surface string) *commentEditor {
 	t.Helper()
 	d := document(t, "v1")
 	f := &commentEditor{
+		doc:      d,
 		field:    "Annotation comment",
 		button:   "Add annotation",
 		review:   surface == "review",
@@ -187,6 +189,46 @@ func TestCommentCompositionButtons(t *testing.T) {
 				case "click_before_commit":
 					f.batch(f.start, click, f.commit)
 					f.checkEditing(t, "Draft中")
+				case "commit_while_pressed":
+					f.start()
+					r, ok := f.Find(f.button)
+					if !ok {
+						t.Fatalf("missing %q", f.button)
+					}
+					pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+					f.Press(pt, 0)
+					f.commit()
+					f.Release(pt)
+					f.checkEditing(t, "Draft中")
+					click()
+					f.checkFinished(t, "Draft中", true)
+				}
+			})
+		}
+	}
+}
+
+func TestCommentCompositionButtonsAfterSelectionReplacement(t *testing.T) {
+	for _, surface := range []string{"floating", "embedded"} {
+		for _, mode := range []string{"compose_click", "commit_while_pressed"} {
+			t.Run(surface+"/"+mode, func(t *testing.T) {
+				f := openComment(t, surface)
+				if err := f.state.Select(f.doc, selected("first", 5, 10)); err != nil {
+					t.Fatal(err)
+				}
+				f.Frame()
+				f.Type("Draft")
+				click := func() {
+					if err := f.Click(f.button); err != nil {
+						t.Fatal(err)
+					}
+				}
+				switch mode {
+				case "compose_click":
+					f.batch(f.start, click)
+					f.checkEditing(t, "Draft")
+					f.batch(f.end, click)
+					f.checkFinished(t, "Draft", true)
 				case "commit_while_pressed":
 					f.start()
 					r, ok := f.Find(f.button)

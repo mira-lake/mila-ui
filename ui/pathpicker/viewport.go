@@ -104,7 +104,9 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 						list.ScrollTo(n-1, s.End)
 					}
 				}
-				reveal := !initScroll || state.scrollToActive || (state.activeRowManual && (v.sess.activeIdx != lastActive || v.sess.parts.Query != lastQuery))
+				reveal := !initScroll || state.scrollToActive ||
+					(changedFilter && v.sess.parts.Query != "") ||
+					((state.activeRowManual || v.sess.parts.Query != "") && (v.sess.activeIdx != lastActive || v.sess.parts.Query != lastQuery))
 				lastActive = v.sess.activeIdx
 				lastDir = v.sess.parts.Dir
 				lastQuery = v.sess.parts.Query
@@ -237,7 +239,7 @@ func noMatchStatus(h *binding, v *view, compact bool) statusCardSpec {
 	spec.secondLabel = i18n.Live(c, "pathPickerClearFilter")
 	spec.secondAction = func() {
 		next := pathcore.WithTrailingSep(sess.parts.Dir, sess.style)
-		state.relativeBaseDir = ""
+		state.relativeBaseDir = relativeBaseFor(next, sess.style)
 		state.inputText = next
 		state.lastInputText = next
 		state.setCaretToEnd(next)
@@ -420,7 +422,7 @@ func directoryRowActions(h *binding, kind listingKind, popupAvailable func() boo
 	}
 	return rowActions{
 		available: avail,
-		onSelect: func(item rankedItem) {
+		onSelect: func(item rankedItem, rowKey string) {
 			sess := &h.view.Peek().sess
 			if compact {
 				// In PathInput's completion popover, clicking an item directly
@@ -437,6 +439,8 @@ func directoryRowActions(h *binding, kind listingKind, popupAvailable func() boo
 				return
 			}
 			state.activeRowPath = item.Entry.Path
+			state.activeRowKey = rowKey
+			state.activeListing = sess.listing
 			state.activeRowManual = true
 			h.focus()
 		},

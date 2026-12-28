@@ -19,11 +19,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func peekDirection(c *ui.Context) (dir ui.Direction) {
-	readers.Untrack(func() { dir = c.Direction() })
-	return dir
-}
-
 func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 	c, state := h.c, h.state
 	tokens := h.gate.tokens
@@ -97,7 +92,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 			})
 		})
 
-		frame := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Height(theme.ControlHeightMedium), s.Padding(0, 6, 0, 10), s.Align(s.Center), s.Gap(8))
+		frame := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Height(theme.ControlHeightMedium), s.Padding(s.Pad(0, 6, 0, 10).Logical()), s.Align(s.Center), s.Gap(8))
 		h.control(frame)
 		frame.Children(func() {
 			type pathStatus struct{ disabled, create, missing, filter bool }
@@ -105,7 +100,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 			statusVersion := readers.VersionMemo(func() bool {
 				v := h.view.Get()
 				sess := &v.sess
-				next := pathStatus{v.disabled, sess.target.WillCreate, v.pathMissing(), sess.parts.Query != ""}
+				next := pathStatus{v.disabled, v.willCreate(), v.pathMissing(), sess.parts.Query != ""}
 				if next == current {
 					return false
 				}
@@ -167,10 +162,12 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 				}, func() {
 					v := h.view.Peek()
 					next := pathcore.WithTrailingSep(v.sess.parts.Dir, v.sess.style)
-					state.relativeBaseDir = ""
+					state.relativeBaseDir = relativeBaseFor(next, v.sess.style)
 					state.inputText = next
 					state.lastInputText = next
 					state.activeRowPath = ""
+					state.activeRowKey = ""
+					state.activeListing = nil
 					state.activeRowManual = false
 					state.setCaretToEnd(next)
 					h.focus()
@@ -194,7 +191,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 	bar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Padding(4, 0, 2, 0))
 	if kind == browserList {
 		bar.Style(
-			s.Height(40), s.Shrink(0), s.Padding(0, 10, 0, 6),
+			s.Height(40), s.Shrink(0), s.Padding(s.Pad(0, 10, 0, 6).Logical()),
 			s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 			s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 		)
@@ -216,7 +213,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					segCopy := seg
 					isLast := i == len(display)-1
 					if i > 0 {
-						ui.Icon(forwardChevron(peekDirection(c))).Style(s.Width(11), s.Height(11), paintutil.TertiaryText(tokens), s.Shrink(0)).AccessHidden(true)
+						ui.Icon(forwardChevron(h.gate.dir.Peek())).Style(s.Width(11), s.Height(11), paintutil.TertiaryText(tokens), s.Shrink(0)).AccessHidden(true)
 					}
 					if folded && i == 1 {
 						parentTarget := segs[len(segs)-4].Path
@@ -227,7 +224,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 							h.jump(parentTarget, sess.style)
 							h.focus()
 						})
-						ui.Icon(forwardChevron(peekDirection(c))).Style(s.Width(11), s.Height(11), paintutil.TertiaryText(tokens), s.Shrink(0)).AccessHidden(true)
+						ui.Icon(forwardChevron(h.gate.dir.Peek())).Style(s.Width(11), s.Height(11), paintutil.TertiaryText(tokens), s.Shrink(0)).AccessHidden(true)
 					}
 
 					var glyph *ui.SVG
@@ -264,31 +261,37 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 
 		if kind == draftList {
 			renderDirectoryTools(h, kind, nil)
-		} else if state.dir.Status == pathcore.LoadReady {
-			var summary dirSummaryKey
-			summaryKey := readers.VersionMemo(func() bool {
-				cur := h.view.Get()
-				folder := cur.sess.activeFolder()
-				name := ""
-				if folder != "" {
-					name = cur.sess.itemAt(cur.sess.activeIdx).Entry.Name
-				}
-				next := dirSummaryKey{
-					folder:   folder,
-					name:     name,
-					count:    len(cur.sess.items),
-					style:    cur.sess.style,
-					disabled: cur.disabled,
-					pending:  !state.canActivate(),
-					dir:      h.c.Direction(),
-				}
-				if next == summary {
-					return false
-				}
-				summary = next
-				return true
+		} else {
+			ready := ui.NewMemo(func() bool {
+				h.view.Get()
+				return state.dir.Status == pathcore.LoadReady
 			})
-			mount.KeyedUint64(summaryKey.Get, func(uint64) { renderDirectorySummary(h, summary) })
+			ui.Show(ready.Get, func() {
+				var summary dirSummaryKey
+				summaryKey := readers.VersionMemo(func() bool {
+					cur := h.view.Get()
+					folder := cur.sess.activeFolder()
+					name := ""
+					if folder != "" {
+						name = cur.sess.itemAt(cur.sess.activeIdx).Entry.Name
+					}
+					next := dirSummaryKey{
+						folder:   folder,
+						name:     name,
+						count:    len(cur.sess.items),
+						style:    cur.sess.style,
+						disabled: cur.disabled,
+						pending:  !state.canActivate(),
+						dir:      h.gate.dir.Get(),
+					}
+					if next == summary {
+						return false
+					}
+					summary = next
+					return true
+				})
+				mount.KeyedUint64(summaryKey.Get, func(uint64) { renderDirectorySummary(h, summary) })
+			})
 		}
 	})
 }

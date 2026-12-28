@@ -194,7 +194,8 @@ func matchSpans(text, query string, excerpt bool, scratch *TextScratch, fits fun
 	}
 	limit := len(text)
 	if window != nil {
-		limit = cut + window(text[cut:])
+		w := min(max(0, window(text[cut:])), len(text)-cut)
+		limit = cut + w
 		// Look past the window only far enough to verify a crossing match.
 		if len(p) < (len(text)-limit)/utf8.UTFMax {
 			text = text[:limit+len(p)*utf8.UTFMax]

@@ -254,7 +254,7 @@ func (d *Document) Quote(r Range) (string, error) {
 		if strings.TrimSpace(quote) == "" {
 			return "", errors.New("annotation: select nonblank text")
 		}
-		return quote, nil
+		return strings.Clone(quote), nil
 	}
 	var out strings.Builder
 	hasNonBlank := false
@@ -314,7 +314,18 @@ func (d *Document) ResolveSelection(parts []SelectedSpan) (Range, bool) {
 		}
 		last = index
 	}
-	firstPart, lastPart := parts[0], parts[len(parts)-1]
+	firstIdx := 0
+	for firstIdx < len(parts) && parts[firstIdx].Start == parts[firstIdx].End {
+		firstIdx++
+	}
+	lastIdx := len(parts) - 1
+	for lastIdx >= firstIdx && parts[lastIdx].Start == parts[lastIdx].End {
+		lastIdx--
+	}
+	if firstIdx > lastIdx {
+		return Range{}, false
+	}
+	firstPart, lastPart := parts[firstIdx], parts[lastIdx]
 	return Range{
 		Start: Position{Paragraph: firstPart.ParagraphID, Offset: firstPart.Start},
 		End:   Position{Paragraph: lastPart.ParagraphID, Offset: lastPart.End},

@@ -329,14 +329,14 @@ type widthKey struct {
 
 type widthScan struct {
 	activeLevels
-	entryInfo                     func(GroupList, int, int) (string, bool)
-	rowWidth                      func(GroupList, int, int, bool) (float32, float32)
-	categoryBadgeW                func(string) float32
-	categories                    map[string]float32
-	leading                       bool
-	capW, w, plain                float32
-	prefix, command, plainCommand float32
-	measured                      map[widthKey]struct{}
+	entryInfo                          func(GroupList, int, int) (string, bool)
+	rowWidth                           func(GroupList, int, int, bool) (float32, float32)
+	categoryBadgeW                     func(string) float32
+	categories                         map[string]float32
+	leading, hasPlain, hasPlainCommand bool
+	capW, w, plain                     float32
+	prefix, command, plainCommand      float32
+	measured                           map[widthKey]struct{}
 }
 
 // Promoted rows can widen both columns for earlier rows. Only commands
@@ -350,22 +350,29 @@ func (s *widthScan) measure(g GroupList, gi, ii int, leading bool, extra float64
 		if leading {
 			s.command = max(s.command, w)
 		} else {
+			s.hasPlainCommand = true
 			s.plainCommand = max(s.plainCommand, w)
 		}
 	} else if leading {
 		s.w = max(s.w, w)
 	} else {
+		s.hasPlain = true
 		s.plain = max(s.plain, w)
 	}
 }
 
 func (s *widthScan) width() float32 {
-	var extra float32
+	plain, command := s.plain, s.plainCommand
 	if s.leading {
-		extra = iconDefaultSize + ItemGap
+		if s.hasPlain {
+			plain += iconDefaultSize + ItemGap
+		}
+		if s.hasPlainCommand {
+			command += iconDefaultSize + ItemGap
+		}
 	}
-	body := max(s.command, s.plainCommand+extra)
-	return max(s.w, s.plain+extra, saturateNonNeg32(float64(s.prefix)+float64(body)))
+	body := max(s.command, command)
+	return max(s.w, plain, saturateNonNeg32(float64(s.prefix)+float64(body)))
 }
 
 func (s *widthScan) capped() bool { return s.capW > 0 && s.width() >= s.capW }

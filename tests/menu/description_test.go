@@ -43,3 +43,20 @@ func TestInlineDescriptionKeepsCompactGeometryAndAccessibleCopy(t *testing.T) {
 		}
 	}
 }
+
+func TestMenuRetainedDescription(t *testing.T) {
+	value := ui.NewSignal("")
+	tt := testkit.New(t, func() {
+		menu.DropdownMenu(ui.NewSignal(true), func() []menu.MenuGroup {
+			return []menu.MenuGroup{{Items: []menu.Entry{{ID: "one", Label: "First", Description: "Notes", Value: value.Get()}}}}
+		}, menu.Options{Label: prop.Str("Options")})
+	}).Tester
+	for _, v := range []string{"", "3", "", "4"} {
+		value.Set(v)
+		tt.Frame()
+		got := menuAccess(t, tt, ui.RoleMenuItem, "First").Description
+		if strings.Count(got, "Notes") != 1 || !strings.Contains(got, v) {
+			t.Fatalf("description with value %q: %q", v, got)
+		}
+	}
+}

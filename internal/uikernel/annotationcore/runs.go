@@ -236,8 +236,8 @@ func (s *State) DraftAnchorParagraph() int {
 	return -1
 }
 
-// ParagraphMarkers returns the ordered indices into NoteRecords whose starting
-// paragraph is index. Borrow the indices read-only until the next mutation.
+// ParagraphMarkers returns the ordered indices into NoteRecords whose first
+// covered paragraph is index. Borrow the indices read-only until the next mutation.
 func (s *State) ParagraphMarkers(index int) []int {
 	if index < 0 || index >= len(s.runs) {
 		return nil
@@ -272,9 +272,9 @@ func (s *State) rebuildRange(w rangeWindow) {
 	}
 	crossing := s.crossingScratch[:0]
 	for i, rec := range s.notes {
-		p := &s.runs[rec.window.first]
+		p := &s.runs[rec.markerPara]
 		p.markers = append(p.markers, i)
-		if rec.window.first < w.first && rec.window.last >= w.first {
+		if rec.markerPara < w.first && rec.window.last >= w.first {
 			crossing = append(crossing, i)
 		}
 	}

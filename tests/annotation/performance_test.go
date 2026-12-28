@@ -331,3 +331,82 @@ func BenchmarkReaderSyncCoverage(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkAnnotationReaderVersionUpdate512(b *testing.B) {
+	d, st, _ := workload(b, 512, 32)
+	notes := st.Notes()
+	idA, idB := notes[0].ID, notes[1].ID
+	tt := ui.NewTester(func() {
+		ui.ScrollView().Style(s.Width(680), s.Height(480)).Children(func() {
+			annotation.Reader(st, d, annotation.ReaderOptions{})
+		})
+	}, 720, 520)
+	defer tt.Close()
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		st.LocateNote(idA)
+		tt.Frame()
+		idA, idB = idB, idA
+	}
+}
+
+func BenchmarkAnnotationRevisionDiffReviewChurn(b *testing.B) {
+	v1, v2, _ := makeLargeDiffDocuments(b, 112)
+	var st annotation.State
+	st.Reset(v1)
+	n1, err := st.Add(selected("p-0", 0, 12), "First note")
+	if err != nil {
+		b.Fatal(err)
+	}
+	n2, err := st.Add(selected("p-1", 0, 12), "Second note")
+	if err != nil {
+		b.Fatal(err)
+	}
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.ScrollView().Style(s.Width(420), s.Height(480)).Children(func() {
+				annotation.Reader(&st, v2, annotation.ReaderOptions{})
+			})
+			ui.ScrollView().Style(s.Width(280), s.Height(480)).Children(func() {
+				annotation.Review(&st, v2, annotation.ReviewOptions{})
+			})
+		})
+	}, 720, 520)
+	defer tt.Close()
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click("Compare changes"); err != nil {
+		b.Fatal(err)
+	}
+	for range 120 {
+		if !tt.FrameRequested() {
+			break
+		}
+		tt.Frame()
+	}
+	if tt.FrameRequested() {
+		b.Fatal("revision diff did not settle before benchmark loop")
+	}
+	tailReady := false
+	for _, txt := range tt.Texts() {
+		if strings.Contains(txt, "段落") && strings.Contains(txt, "111") && strings.Contains(txt, "条目") {
+			tailReady = true
+			break
+		}
+	}
+	if !tailReady {
+		b.Fatal("tail revision diff paragraph was not computed before benchmark loop")
+	}
+	idA, idB := n1.ID, n2.ID
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		st.LocateNote(idA)
+		tt.Frame()
+		idA, idB = idB, idA
+	}
+}

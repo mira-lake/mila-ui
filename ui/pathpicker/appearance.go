@@ -41,7 +41,7 @@ func (h *binding) control(frame ui.Element) {
 			edge = tok.Status.Danger.Mark
 		case v.pathMissing():
 			edge = tok.Status.Warning.Border
-		case v.sess.target.WillCreate:
+		case v.willCreate():
 			edge = tok.Status.Info.Border
 		}
 		return s.Of(tok.ControlStyle(), s.BorderColor(edge), s.Background(tok.RestingSurface(bg)))
@@ -63,7 +63,7 @@ func styleSelectableRow(h *binding, row ui.Element, active, pressed, disabled ui
 		}),
 	)
 
-	rtl := ui.NewMemo(func() bool { return h.c.Direction() == ui.RightToLeft })
+	rtl := ui.NewMemo(func() bool { return h.gate.dir.Get() == ui.RightToLeft })
 	type rowPaintSnap struct {
 		on, dis, rtl bool
 		stamp        uint64

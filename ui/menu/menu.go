@@ -255,7 +255,7 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 				return *id
 			}
 			return MenuIdentity{}
-		}, o.Label, o.Trigger.Style, popupOpen, unavailMemo)
+		}, o.Label, o.Trigger.Style, popupOpen, unavailMemo, host.effDis)
 	}
 
 	anchorAvail := func() bool {
