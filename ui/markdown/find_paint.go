@@ -300,10 +300,14 @@ func (e *findBlockEntry) paintBlockMatches(
 			col = curCol
 		}
 		for _, rr := range e.selectionRects(lay, em) {
-			if rr.W <= 0 || rr.H <= 0 {
-				continue
+			rr.X += rect.X
+			rr.Y += originY
+			if e.parserKind == parser.MathBlock {
+				rr = rr.Intersect(rect)
 			}
-			p.Fill(ui.Rect{X: rect.X + rr.X, Y: originY + rr.Y, W: rr.W, H: rr.H}, col, 2)
+			if rr.W > 0 && rr.H > 0 {
+				p.Fill(rr, col, 2)
+			}
 		}
 	}
 }
@@ -369,6 +373,11 @@ func (g codeLayout) visible(matches []findMatch) []findMatch {
 		return nil
 	}
 	lo, hi := lines[first].Start, lines[end-1].End
+	// A hard break owns a selection box on the preceding line. A soft
+	// wrap starts the next line at End and has no such box.
+	if end < len(lines) && lines[end].Start > hi {
+		hi++
+	}
 	a, b := 0, len(matches)
 	for a < b {
 		mid := a + (b-a)/2

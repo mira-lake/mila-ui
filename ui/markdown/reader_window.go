@@ -119,7 +119,9 @@ func (f *flowWindow) Place(w, h float32) {
 	if reading && shown.Y == f.shownY {
 		vis.Y = f.targetY
 	}
-	if shown.Y != f.shownY || shown.H <= 0 {
+	// Measuring the menu's offscreen sections can move the viewport.
+	// Keep the selection targets when our own Reveal takes effect.
+	if shown.H <= 0 || shown.Y != f.shownY && math.Abs(float64(shown.Y-max(0, f.targetY))) > 1 {
 		f.menuPending = false
 	}
 	f.shownY = shown.Y

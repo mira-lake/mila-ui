@@ -71,8 +71,9 @@ func (m *readerBodyMount) mountNativeView() {
 		_ = readPaused()
 		_ = winHidden.Get()
 		_ = reducedMotion.Get()
+		source := readDisplaySource()
 		updateReveal()
-		return readDisplaySource()
+		return source
 	})
 
 	if m.d.inline {
@@ -159,7 +160,7 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func())
 	readPaused, winHidden, reducedMotion := m.readPaused, m.winHidden, m.d.reducedMotion
 	var soft nativemd.Reveal
 	updateReveal := func() {
-		if ui.Untrack(readPaused) || winHidden.Peek() || reducedMotion.Peek() {
+		if st.revealWhole || ui.Untrack(readPaused) || winHidden.Peek() || reducedMotion.Peek() {
 			viewOpts.Reveal = &markdownStillReveal
 			return
 		}

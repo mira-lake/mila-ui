@@ -117,8 +117,16 @@ toolbar or viewport.
 
 ## Source, rendered copy and hiding
 
-The reader limits nested inline delimiters to 64 active levels for display
-and joins some CJK soft breaks. `CopySource` copies the exact supplied
+The reader limits rendered inline nesting to 64 levels, including links,
+images and mixed emphasis. It checks both completed and streaming content
+before display. Dense blocks can appear in one update so intermediate
+prefixes cannot introduce unchecked nesting. The native parser's preliminary
+pass has a separate finite delimiter budget and can visit more than 64
+levels. If a single block exceeds that budget, the reader can display its
+inline markers literally. Fenced code and ordinary text length do not count
+against the budget.
+
+The reader joins some CJK soft breaks. `CopySource` copies the exact supplied
 string, including CRLF, tabs and trailing spaces. The source button
 shows success only after a clipboard receipt. A refused write shows “Copy failed”
 and can be retried immediately. Feedback lasts two seconds for the current

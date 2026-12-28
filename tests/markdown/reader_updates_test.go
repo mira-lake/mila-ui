@@ -1,6 +1,7 @@
 package markdown_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -364,5 +365,64 @@ func TestFindMathPlacement(t *testing.T) {
 	h.SettleFrames(4)
 	if st.FindCount() != 1 || countDiffPixels(before, h.Image(), r) < 10 {
 		t.Errorf("formula %v missing highlight, %d results", r, st.FindCount())
+	}
+}
+
+func TestFlowSelectAllAfterCorrection(t *testing.T) {
+	for _, system := range []bool{true, false} {
+		t.Run(fmt.Sprintf("system=%v", system), func(t *testing.T) {
+			prefix := flowSample(6)
+			src := prefix + strings.ReplaceAll(strings.TrimPrefix(flowSample(90), prefix), "check(", "more()\nextra()\ncheck(")
+			tt, scroll := flowReader(t, ui.NewSignal(src), markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
+			tt.SetSystemMenus(system)
+			scroll.ScrollTo(0, scroll.MaxY()/2)
+			for range 6 {
+				tt.Frame()
+			}
+			var hit ui.Rect
+			for i := 30; i < 60; i++ {
+				if r, ok := tt.Find(fmt.Sprintf("Section %03d", i)); ok && r.Y > 0 && r.Y+r.H < 620 {
+					hit = r
+					break
+				}
+			}
+			if hit.W == 0 {
+				t.Fatal("no heading in middle")
+			}
+			start := scroll.Y()
+			tt.RightClickAt(hit.Center())
+			for range 8 {
+				tt.Frame()
+			}
+			if scroll.Y() == start {
+				t.Fatal("did not correct height")
+			}
+			var err error
+			if system {
+				err = tt.ChooseMenuItem("Select All")
+			} else {
+				err = tt.Click("Select All")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Cmd, ui.KeyC)
+			for i := 1; i <= 90; i++ {
+				if !strings.Contains(tt.Clipboard(), fmt.Sprintf("Entry %03d", i)) {
+					t.Errorf("missing entry %d", i)
+					break
+				}
+			}
+			scroll.ScrollTo(0, scroll.MaxY()/4)
+			for range 4 {
+				tt.Frame()
+			}
+			before := testkit.CloneRGBA(tt.Image())
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Frame()
+			if n := countDiffPixels(before, tt.Image(), ui.Rect{W: 700, H: 600}); n > 1000 {
+				t.Errorf("second selection changed %d pixels", n)
+			}
+		})
 	}
 }

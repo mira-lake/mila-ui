@@ -2,270 +2,215 @@ package markdown
 
 import (
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
-// maxInlineNestingDepth bounds concurrent active inline emphasis and bracket
-// openers passed to the native Markdown parser so pathological deeply nested
-// input cannot overflow the recursive inline parser or span renderer stack.
-// Normal Markdown up to this nesting depth is passed through verbatim.
 const (
 	maxInlineNestingDepth = 64
-	maxGuardBackticks     = 1000
+	// Inlines visits its internal tree recursively before returning the
+	// flat nodes. Bound that separate operation even on malformed input.
+	maxProbeMarkers = 16 * 1024
 )
 
-type guardOpener struct {
-	n, orig                   int
-	ch                        byte
-	canClose, image, inactive bool
+// A bracket link deactivates its enclosing link openers. An autolink
+// can add one more level but contains only text. Every other level costs
+// at least one emphasis marker or image opener, even in a healed tail.
+func inlineDepthBound(s string) int {
+	return 2 + strings.Count(s, "*") + strings.Count(s, "_") + strings.Count(s, "~") + strings.Count(s, "![")
 }
 
-// Parse block boundaries only. The native inline pass recursively visits
-// nested children, so limit openers before asking for any inline trees.
-func (st *State) guardDepth(source string) string {
-	if len(source) <= maxInlineNestingDepth || strings.Count(source, "[")+strings.Count(source, "*")+strings.Count(source, "_")+strings.Count(source, "~") <= maxInlineNestingDepth {
-		return source
-	}
-	doc := st.parsePrefix(&st.beforeBreaks, source)
-	var out strings.Builder
-	var copied int
-	var open [maxInlineNestingDepth]guardOpener
-	var escapes []int
-	var backticks [maxGuardBackticks + 1]int
-	for idx := 1; idx < doc.Len(); idx++ {
-		b := doc.Block(idx)
-		if b.Kind != parser.Paragraph && b.Kind != parser.TableCell && b.Kind != parser.Heading {
-			continue
-		}
-		for unit := 2; unit > 0; unit-- {
-			var split bool
-			escapes, split = guardBlock(source[b.Start:b.End], doc.Extensions(), open[:0], escapes, &backticks, unit)
-			if !split {
-				break
-			}
-		}
-		for _, offset := range escapes {
-			pos := b.Start + offset
-			if copied == 0 {
-				out.Grow(len(source) + 64)
-			}
-			out.WriteString(source[copied:pos])
-			out.WriteByte('\\')
-			out.WriteByte(source[pos])
-			copied = pos + 1
-		}
-	}
-	if copied == 0 {
-		return source
-	}
-	out.WriteString(source[copied:])
-	return out.String()
-}
-
-func findLineBackticks(source string, from, end, runLen int, backticks *[maxGuardBackticks + 1]int, scanned *bool) int {
-	if runLen > maxGuardBackticks {
-		return 0
-	}
-	if *scanned && backticks[runLen] < from {
-		return 0
-	}
-	for j := from; j < end; {
-		rel := strings.IndexByte(source[j:end], '`')
-		if rel < 0 {
-			break
-		}
-		j += rel
-		k := j
-		for k < end && source[k] == '`' {
-			k++
-		}
-		m := k - j
-		if m <= maxGuardBackticks && !*scanned {
-			backticks[m] = j
-		}
-		if m == runLen {
-			return k
-		}
-		j = k
-	}
-	*scanned = true
-	return 0
-}
-
-func asciiDigit(c byte) bool   { return c >= '0' && c <= '9' }
-func asciiLetter(c byte) bool  { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
-func isASCIIAlnum(c byte) bool { return asciiLetter(c) || asciiDigit(c) }
-
-func guardBlock(source string, ext parser.Extensions, stack []guardOpener, escapes []int, backticks *[maxGuardBackticks + 1]int, unit int) ([]int, bool) {
-	contentEnd := len(source)
-
-	escapes = escapes[:0]
-	depth := 0
-	var atoms inlineAtoms
-	scannedBackticks := false
-	for i := 0; i < contentEnd; {
-		c := source[i]
+// Independent words cannot share a delimiter. Recognize only isolated,
+// symmetric runs around plain words, with no syntax that can hide one
+// side. This keeps long rows of labels and URLs off the recursive path.
+func independentWords(s string) bool {
+	const space = " \t\r\n"
+	for i := 0; i < len(s); i++ {
+		c := s[i]
 		switch c {
-		case '\\', '$':
-			if n := atoms.math(source[i:], ext); n > 0 {
-				i += n
-			} else if c == '\\' && i+1 < contentEnd {
-				i += 2
-			} else {
-				i++
-			}
-		case '`':
-			runStart := i
-			for i < contentEnd && source[i] == '`' {
-				i++
-			}
-			runLen := i - runStart
-			if closePos := findLineBackticks(source, i, contentEnd, runLen, backticks, &scannedBackticks); closePos > 0 {
-				i = closePos
-			}
-		case '<':
-			i += max(1, atoms.angle(source[i:]))
-		case '!', '[':
-			// Consume the image prefix here, so a backslash-escaped bang
-			// leaves a normal link opener.
-			if c == '!' {
-				i++
-				if i >= contentEnd || source[i] != '[' {
-					continue
-				}
-			}
-			if depth >= maxInlineNestingDepth {
-				escapes = append(escapes, i)
-			} else {
-				stack = append(stack, guardOpener{ch: '[', n: 1, image: c == '!'})
-				depth++
-			}
-			i++
-		case ']':
-			i++
-			for j := len(stack) - 1; j >= 0; j-- {
-				op := stack[j]
-				if op.ch != '[' {
-					continue
-				}
-				depth--
-				if !op.inactive && i < contentEnd && source[i] == '(' {
-					if n := inlineLinkTail(source[i:]); n > 0 {
-						i += n
-						// Emphasis inside a resolved label cannot pair outside it.
-						for _, inner := range stack[j+1:] {
-							depth -= (inner.n + unit - 1) / unit
-						}
-						stack = stack[:j]
-						if !op.image {
-							for k := range stack {
-								if stack[k].ch == '[' && !stack[k].image {
-									stack[k].inactive = true
-								}
-							}
-						}
-						break
-					}
-				}
-				// Literal brackets leave the emphasis delimiters active.
-				stack = append(stack[:j], stack[j+1:]...)
-				break
+		case '\\', '`', '<', '$':
+			return false
+		case '!':
+			if i+1 < len(s) && s[i+1] == '[' {
+				return false
 			}
 		case '*', '_', '~':
-			runStart := i
-			for i < contentEnd && source[i] == c {
+			if c == '_' && i > 0 && i+1 < len(s) && isASCIIAlnum(s[i-1]) && isASCIIAlnum(s[i+1]) {
+				continue
+			}
+			if i > 0 && strings.IndexByte(space, s[i-1]) < 0 {
+				return false
+			}
+			start := i
+			i++
+			if i < len(s) && s[i] == c {
 				i++
 			}
-			runLen := i - runStart
-			if c == '~' && runLen > 2 {
-				continue
+			markers := s[start:i]
+			if i == len(s) || !isASCIIAlnum(s[i]) {
+				return false
 			}
-			prev, next := ' ', ' '
-			if runStart > 0 {
-				prev, _ = utf8.DecodeLastRuneInString(source[:runStart])
+			for i < len(s) && isASCIIAlnum(s[i]) {
+				i++
 			}
-			if i < contentEnd {
-				next, _ = utf8.DecodeRuneInString(source[i:])
+			if !strings.HasPrefix(s[i:], markers) {
+				return false
 			}
-			ps, ns := unicode.IsSpace(prev), unicode.IsSpace(next)
-			pp, np := unicode.IsPunct(prev) || unicode.IsSymbol(prev), unicode.IsPunct(next) || unicode.IsSymbol(next)
-			canOpen, canClose := !ns && (!np || ps || pp), !ps && (!pp || ns || np)
-			if c == '_' {
-				canOpen, canClose = canOpen && (!canClose || pp), canClose && (!canOpen || np)
-			} else if (c == '*' || runLen > 1) && (emphasisCJK(prev) || emphasisCJK(next)) {
-				canOpen, canClose = !ns, !ps
+			i += len(markers)
+			if i < len(s) && strings.IndexByte(space, s[i]) < 0 {
+				return false
 			}
-			if !canOpen && !canClose {
-				continue
-			}
-			rem := runLen
-			if canClose {
-				for rem > 0 && len(stack) > 0 {
-					matchedIdx := -1
-					for j := len(stack) - 1; j >= 0; j-- {
-						if stack[j].ch == '[' {
-							break
-						}
-						op := &stack[j]
-						// A dual-purpose run cannot pair across a multiple of three
-						// unless both original runs are multiples of three.
-						odd := (canOpen || op.canClose) && runLen%3 != 0 && (op.orig+runLen)%3 == 0
-						if op.ch == c && !odd {
-							matchedIdx = j
-							break
-						}
-					}
-					if matchedIdx < 0 {
-						break
-					}
-					for k := matchedIdx + 1; k < len(stack); k++ {
-						depth -= (stack[k].n + unit - 1) / unit
-					}
-					stack = stack[:matchedIdx+1]
-					op := &stack[matchedIdx]
-					use := min(op.n, rem)
-					if c == '~' {
-						use = op.n
-						rem = 0
-					} else {
-						// An odd number of markers can split a strong pair.
-						// Recheck with individual markers if that happens.
-						if unit == 2 && use%2 == 1 && op.n%2 == 0 {
-							return escapes, true
-						}
-						rem -= use
-					}
-					op.n -= use
-					depth -= (use + unit - 1) / unit
-					if stack[matchedIdx].n <= 0 {
-						stack = stack[:matchedIdx]
-					}
-				}
-			}
-			if rem > 0 && canOpen {
-				keep := min(rem, max(0, unit*(maxInlineNestingDepth-depth)))
-				if keep > 0 {
-					stack = append(stack, guardOpener{ch: c, n: keep, orig: runLen, canClose: canClose})
-					depth += (keep + unit - 1) / unit
-				}
-				for pos := i - (rem - keep); pos < i; pos++ {
-					escapes = append(escapes, pos)
-				}
-			}
-		default:
-			i++
 		}
 	}
-	return escapes, false
+	return true
 }
 
-func emphasisCJK(r rune) bool {
-	if r < 0x2018 {
+// A single code span between plain text runs has no inline children.
+// Exclude its payload from the emergency budget even on very long lines.
+func plainCodeSpan(s string) bool {
+	left, rest, ok := strings.Cut(s, "`")
+	if !ok {
 		return false
 	}
-	return r <= 0x201f || r >= 0x3000 && r <= 0x303f || r >= 0xff00 && r <= 0xffef ||
-		unicode.In(r, unicode.Han, unicode.Hangul, unicode.Hiragana, unicode.Katakana)
+	for i := 0; i < len(left); i++ {
+		if left[i] != ' ' && !isASCIIAlnum(left[i]) {
+			return false
+		}
+	}
+	code, right, ok := strings.Cut(rest, "`")
+	return ok && code != "" && !strings.ContainsAny(code, "\r\n") && !strings.ContainsAny(right, "`_*~[")
+}
+
+// Check both interpretations before publishing the source. In particular,
+// the final block may gain containers from streaming completion, and a
+// reference appended later may change a much earlier block.
+func (st *State) guardDepth(source string) string {
+	for pass := 0; inlineDepthBound(source) > maxInlineNestingDepth; pass++ {
+		if independentWords(source) {
+			break
+		}
+		doc := st.parsePrefix(&st.beforeBreaks, source)
+		edits := inlineEdits{source: source}
+		for _, stream := range [...]bool{false, true} {
+			doc.SetStreaming(stream)
+			for i := 1; i < doc.Len(); i++ {
+				b := doc.Block(i)
+				// Until the separator row arrives, a table header can
+				// be a single paragraph rather than independent cells.
+				if b.Kind == parser.TableRow && b.Header && inlineDepthBound(source[b.Start:b.End]) > maxInlineNestingDepth {
+					st.revealWhole = true
+				}
+				if b.Kind != parser.Paragraph && b.Kind != parser.Heading && b.Kind != parser.TableCell {
+					continue
+				}
+				text := source[b.Start:b.End]
+				bound := inlineDepthBound(text)
+				if bound <= maxInlineNestingDepth || independentWords(text) {
+					continue
+				}
+				// Native pacing can present arbitrary prefixes of a checked
+				// block. Only publish complete snapshots of dense blocks.
+				st.revealWhole = true
+				if bound > maxProbeMarkers {
+					if !plainCodeSpan(text) {
+						edits.literal(b.Start, b.End)
+					}
+					continue
+				}
+				if edits.limit(doc.Inlines(i)) && pass > 0 {
+					// Removing an opener can pair previously literal markers.
+					// Do not repeatedly chase new pairings in the same block.
+					edits.literal(b.Start, b.End)
+				}
+			}
+		}
+		doc.SetStreaming(false)
+		if edits.escape == nil {
+			break
+		}
+		source = edits.apply()
+	}
+	return source
+}
+
+type inlineEdits struct {
+	source string
+	escape []bool
+}
+
+// All container kinds enter through this one stack. Next is the first
+// sibling after a subtree, so stepping over an end releases a level.
+func (e *inlineEdits) limit(nodes []parser.Inline) bool {
+	var stack [maxInlineNestingDepth]int
+	depth := 0
+	exceeded := false
+	for i, n := range nodes {
+		// A pending label may be hidden during healing, leaving its
+		// enclosing formatting node empty. It still consumes a level.
+		if n.Next <= i+1 {
+			switch n.Kind {
+			case parser.Emphasis, parser.Strong, parser.Strikethrough, parser.Link, parser.Image:
+			default:
+				continue
+			}
+		}
+		for depth > 0 && nodes[stack[depth-1]].Next <= i {
+			depth--
+		}
+		if depth < len(stack) {
+			stack[depth] = i
+			depth++
+			continue
+		}
+		exceeded = true
+		// An implicit URL has no delimiter to escape. Release its parent.
+		if n.Auto {
+			n = nodes[stack[depth-1]]
+		}
+		end := n.Start + 1
+		if n.Kind == parser.Image || n.Kind == parser.Strong || n.Kind == parser.Strikethrough && strings.HasPrefix(e.source[n.Start:], "~~") {
+			end++
+		}
+		e.literal(n.Start, min(end, n.End))
+	}
+	return exceeded
+}
+
+func (e *inlineEdits) literal(start, end int) {
+	if e.escape == nil {
+		e.escape = make([]bool, len(e.source))
+	}
+	for i := start; i < end; i++ {
+		switch e.source[i] {
+		case '*', '_', '~', '[':
+			e.escape[i] = true
+		}
+	}
+}
+
+// Character references render as the original punctuation but remove
+// the marker itself from subsequent parsing, regardless of adjacent escapes.
+func (e *inlineEdits) apply() string {
+	var out strings.Builder
+	out.Grow(len(e.source))
+	pos := 0
+	for i, escape := range e.escape {
+		if !escape {
+			continue
+		}
+		out.WriteString(e.source[pos:i])
+		switch e.source[i] {
+		case '*':
+			out.WriteString("&#42;")
+		case '_':
+			out.WriteString("&#95;")
+		case '~':
+			out.WriteString("&#126;")
+		case '[':
+			out.WriteString("&#91;")
+		}
+		pos = i + 1
+	}
+	out.WriteString(e.source[pos:])
+	return out.String()
 }

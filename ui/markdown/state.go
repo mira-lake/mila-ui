@@ -86,6 +86,7 @@ type State struct {
 	preserveBreaks       bool
 	displaySource        string
 	displayCached        bool
+	revealWhole          bool
 
 	streamingActive bool
 	anchorRev       uint64
@@ -112,10 +113,13 @@ func (st *State) renderSource(source string) string {
 		st.parsed, st.beforeBreaks = nil, nil
 	}
 	st.rawSource = source
+	st.revealWhole = false
 	guarded := st.guardDepth(source)
 	st.displaySource = guarded
 	if !st.preserveBreaks {
-		st.displaySource = st.collapseCJKSoftBreaks(guarded)
+		if joined := st.collapseCJKSoftBreaks(guarded); joined != guarded {
+			st.displaySource = st.guardDepth(joined)
+		}
 	}
 	st.displayCached = true
 	return st.displaySource
@@ -616,6 +620,7 @@ func (st *State) retire() {
 	st.rawSource = ""
 	st.displaySource = ""
 	st.displayCached = false
+	st.revealWhole = false
 	st.streamingActive = false
 	st.clearPendingAnchor()
 	st.local = theme.Appearance{}
