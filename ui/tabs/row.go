@@ -120,7 +120,7 @@ func renderTabRow(st *tabsState, key string) {
 			wantFocusVis := st.pendingFocusVis
 			st.pendingFocusID = ""
 			st.pendingFocusVis = false
-			if st.alive && !st.isDisabledPeek() && !st.c.WindowHidden().Peek() && st.activeIDPeek() == row.id {
+			if st.activeIDPeek() == row.id {
 				st.focusRecoveredTab(row, wantFocusVis)
 			}
 		}
@@ -300,7 +300,7 @@ func (row *tabRowRuntime) bindFocus(st *tabsState, tipMemo *ui.Memo[string]) fun
 			nativeTipOnFocusSig.Set(false)
 			focusTipDismissedSig.Set(false)
 			row.suppressFocusVis = false
-			st.markTabBlurred(row.id, !row.disabled.Peek() && st.tabPresentAndEnabled(row.id))
+			st.markTabBlurred(row.id, st.c.WindowActive().Peek() && !row.disabled.Peek() && st.tabPresentAndEnabled(row.id))
 			if st.drag.core.PressID() == row.id {
 				st.drag.cancelDrag(st, true, false)
 			}

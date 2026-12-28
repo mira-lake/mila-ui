@@ -211,7 +211,7 @@ func (st *tabsState) scheduleTabFocusCleanup() {
 		// Several focus changes can share this post. Keep an outstanding
 		// close only for a focused tab or a removal awaiting reconciliation.
 		id := st.stripState.CloseFocusID
-		if id != "" && st.focusedTabID != id && !st.tabFocused(id) {
+		if id != "" && st.c.WindowActive().Peek() && st.focusedTabID != id && !st.tabFocused(id) {
 			if _, present := st.peekSnapshot().byID[id]; present {
 				st.stripState.CloseFocusID = ""
 			}
@@ -455,8 +455,34 @@ func (st *tabsState) collectFocus(snap *tabSnapshot, in *tabscore.ReconcileInput
 	}
 }
 
+func (st *tabsState) focusOnDepartingTabOrPanel() bool {
+	if id := st.focusedTabID; id != "" && !st.tabPresentAndEnabled(id) && st.tabFocused(id) {
+		return true
+	}
+	if id := st.focusedPanelID; id != "" && (!st.tabPresentAndEnabled(id) || id != st.activeIDPeek()) {
+		if p := st.panelElems[id]; p.Valid() && ui.Untrack(p.FocusWithin) {
+			return true
+		}
+	}
+	return false
+}
+
+// canRecoverFocus enforces the single recovery rule across all automatic focus
+// recovery paths: recover only while the strip is alive, enabled, visible, and
+// in an active window, and focus either still sits on the departing origin or
+// has dropped to no element at all. Focus held elsewhere is never stolen.
+func (st *tabsState) canRecoverFocus(originActive bool) bool {
+	if !st.alive || st.isDisabledPeek() || st.c.WindowHidden().Peek() || !st.c.WindowActive().Peek() {
+		return false
+	}
+	if originActive {
+		return true
+	}
+	return !ui.Untrack(st.c.Root().FocusWithin) && !st.c.FocusInOverlay()
+}
+
 func (st *tabsState) focusRecoveredTab(row *tabRowRuntime, wantFocusVis bool) {
-	if row == nil || !row.tab.Valid() || (st.c.FocusTakesText() && (!st.bodyEl.Valid() || !ui.Untrack(st.bodyEl.FocusWithin))) {
+	if row == nil || !row.tab.Valid() || !st.canRecoverFocus(st.focusOnDepartingTabOrPanel()) {
 		return
 	}
 	// Pointer close must not trigger a keyboard-focus ring or pluck.
@@ -470,7 +496,7 @@ func (st *tabsState) recoverFocus(target tabscore.FocusTarget, selectedID string
 	if target == 0 {
 		return
 	}
-	if st.c.FocusTakesText() && (!st.bodyEl.Valid() || !ui.Untrack(st.bodyEl.FocusWithin)) {
+	if !st.canRecoverFocus(st.focusOnDepartingTabOrPanel()) {
 		st.pendingFocusID = ""
 		st.pendingFocusVis = false
 		return
@@ -481,7 +507,10 @@ func (st *tabsState) recoverFocus(target tabscore.FocusTarget, selectedID string
 		if row := st.rowByID(selectedID); row != nil && row.tab.Valid() {
 			st.pendingFocusID = ""
 			st.pendingFocusVis = false
-			st.focusRecoveredTab(row, wantFocusVis)
+			if !wantFocusVis {
+				row.suppressFocusVis = true
+			}
+			row.tab.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: wantFocusVis})
 		} else if selectedID != "" {
 			// The replacement tab row may mount later in the same reactive drain
 			// (e.g., via ui.For or nested under ui.Show in compression mode).

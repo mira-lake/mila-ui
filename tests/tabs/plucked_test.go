@@ -1052,7 +1052,7 @@ func TestTabsSearchKeyboardActivatePreservesFocusVisibleAndPlucked(t *testing.T)
 		}
 		betaTab := h.MustAccessByRole(ui.RoleTab, "Beta")
 		selected.Set("c")
-		h.Advance(40 * time.Millisecond)
+		h.Advance(1500 * time.Millisecond)
 		if !h.Focused("Beta") {
 			t.Fatal("programmatic selection change should not move focus away from Beta")
 		}
@@ -1227,4 +1227,134 @@ func TestTabsClickFocusedTabThenPointerCloseDoesNotResurrectFocusRing(t *testing
 			}
 		})
 	}
+}
+
+func TestTabsPluckedNeighborUnderlineSyncsEveryFrameUnderLowFPS(t *testing.T) {
+	accent := s.RGB(210, 40, 80)
+	markRGBA := tabPixel(accent)
+	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	host := appearance.Tokens().Surface.Canvas
+
+	selected := ui.NewSignal("b")
+	items := ui.NewSignalFunc([]tabs.Item{
+		{ID: "a", Label: "Alpha Tab"},
+		{ID: "b", Label: "Beta Tab"},
+		{ID: "c", Label: "Gamma Tab"},
+	}, nil)
+
+	h := testkit.New(t, func() {
+		motion.Adopt(motion.Policy{MaxFPS: 10})
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16)).Children(func() {
+			tabs.Tabs(selected, items, tabs.Options{
+				Variant:   tabs.Plucked,
+				Accent:    accent,
+				OnReorder: func(string, int) {},
+			})
+		})
+	}, testkit.WithSize(560, 180), testkit.WithMode(theme.AppearanceLight))
+	h.Advance(120 * time.Millisecond)
+	_ = h.Image()
+
+	aStart := h.MustAccessByRole(ui.RoleTab, "Alpha Tab")
+	bStart := h.MustAccessByRole(ui.RoleTab, "Beta Tab")
+	cStart := h.MustAccessByRole(ui.RoleTab, "Gamma Tab")
+	restY := int(bStart.Bounds.Y + bStart.Bounds.H)
+
+	underlineSpan := func(img *image.RGBA) (minX, maxX int, ok bool) {
+		b := img.Bounds()
+		minX, maxX = b.Max.X, b.Min.X
+		for y := max(b.Min.Y, restY-2); y <= min(b.Max.Y-1, restY+1); y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				if img.RGBAAt(x, y) == markRGBA {
+					if x < minX {
+						minX = x
+					}
+					if x > maxX {
+						maxX = x
+					}
+					ok = true
+				}
+			}
+		}
+		return minX, maxX, ok
+	}
+
+	assertSynced := func(stage string) (float32, int, int) {
+		t.Helper()
+		img := h.Image()
+		aNow := h.MustAccessByRole(ui.RoleTab, "Alpha Tab")
+		bNow := h.MustAccessByRole(ui.RoleTab, "Beta Tab")
+		minX, maxX, ok := underlineSpan(img)
+		if !ok {
+			t.Fatalf("%s: selected Beta underline disappeared", stage)
+		}
+		wantLeft := int(bNow.Bounds.X + theme.SpaceControl)
+		wantRight := int(bNow.Bounds.X + bNow.Bounds.W - theme.SpaceControl)
+		// The lifted Alpha card (ZIndex 10) may overlap one edge of Beta while crossing;
+		// assert both boundaries whenever unoccluded and always assert the unoccluded boundary.
+		leftOccluded := aNow.Bounds.X <= float32(wantLeft)+4 && aNow.Bounds.X+aNow.Bounds.W >= float32(wantLeft)-4
+		rightOccluded := aNow.Bounds.X <= float32(wantRight)+4 && aNow.Bounds.X+aNow.Bounds.W >= float32(wantRight)-4
+		if leftOccluded && rightOccluded {
+			t.Fatalf("%s: Alpha unexpectedly occluded both edges of Beta underline", stage)
+		}
+		if (!leftOccluded && absInt(minX-wantLeft) > 3) || (!rightOccluded && absInt(maxX-wantRight) > 3) {
+			t.Fatalf("%s: Beta underline [%d..%d] lagged behind LivePose bounds [%d..%d] (tab X=%.1f, alpha=[%.1f..%.1f])",
+				stage, minX, maxX, wantLeft, wantRight, bNow.Bounds.X, aNow.Bounds.X, aNow.Bounds.X+aNow.Bounds.W)
+		}
+		return bNow.Bounds.X, minX, maxX
+	}
+
+	// Verify resting alignment first.
+	assertSynced("rest")
+
+	// Start dragging Alpha past Beta to Gamma so Beta springs left while MaxFPS=10 (100ms step).
+	ax, ay := aStart.Bounds.Center().X, aStart.Bounds.Center().Y
+	h.PressButton(pt(ax, ay), 0, 1)
+	h.MoveTo(pt(cStart.Bounds.Center().X, ay))
+	h.Frame()
+
+	// Step short 16ms frames strictly inside the 100ms 10-FPS window; Beta moves on every frame
+	// and its Plucked underline edges must stay frame-locked with Beta's LivePose displacement.
+	movedAny := false
+	for step := 1; step <= 4; step++ {
+		h.Advance(16 * time.Millisecond)
+		bx, _, _ := assertSynced(fmt.Sprintf("forward_%dms", step*16))
+		if bStart.Bounds.X-bx > 10 {
+			movedAny = true
+		}
+	}
+	if !movedAny {
+		t.Fatal("precondition failed: Beta did not visibly displace during forward short frames")
+	}
+
+	// Drag Alpha back left so Beta springs back toward its original slot; check short intermediate frames.
+	h.MoveTo(pt(ax, ay))
+	h.Frame()
+	for step := 1; step <= 4; step++ {
+		h.Advance(16 * time.Millisecond)
+		assertSynced(fmt.Sprintf("reverse_%dms", step*16))
+	}
+
+	// Release and verify underline stays synced through settle back to home and stops scheduling frames.
+	h.ReleaseButton(pt(ax, ay), 0)
+	h.Frame()
+	for step := 1; step <= 4; step++ {
+		h.Advance(16 * time.Millisecond)
+		assertSynced(fmt.Sprintf("release_%dms", step*16))
+	}
+	h.Advance(1200 * time.Millisecond)
+	bxFinal, _, _ := assertSynced("settled")
+	if bStart.Bounds.X-bxFinal > 1 || bxFinal-bStart.Bounds.X > 1 {
+		t.Fatalf("Beta did not return to home X=%.1f, got %.1f", bStart.Bounds.X, bxFinal)
+	}
+	if h.MotionPending() {
+		t.Fatal("Plucked canvas kept scheduling frames after LivePose settle completed")
+	}
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

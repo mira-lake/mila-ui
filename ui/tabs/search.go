@@ -114,6 +114,7 @@ type tabSearchHost struct {
 	recentExpSig  *ui.Signal[bool]
 	triggerSig    *ui.Signal[ui.Element]
 	triggerInView ui.Reader[bool]
+	panelEl       ui.Element
 	inputEl       *ui.TextInputElement
 }
 
@@ -129,6 +130,7 @@ func newTabSearchHost() tabSearchHost {
 
 func (h *tabSearchHost) dispose() {
 	h.core.Reset()
+	h.panelEl = ui.Element{}
 	h.inputEl = nil
 }
 
@@ -162,6 +164,7 @@ func (h *tabSearchHost) close(st *tabsState, focusTrigger bool) {
 	if h.openSig.Peek() {
 		h.openSig.Set(false)
 	}
+	h.panelEl = ui.Element{}
 	h.inputEl = nil
 	if focusTrigger && st != nil && st.alive && !st.isDisabledPeek() && !st.c.WindowHidden().Peek() {
 		if trig := h.triggerSig.Peek(); trig.Valid() {
@@ -186,6 +189,7 @@ func (h *tabSearchHost) reset() {
 	if h.openSig.Peek() {
 		h.openSig.Set(false)
 	}
+	h.panelEl = ui.Element{}
 	h.inputEl = nil
 }
 
@@ -236,7 +240,8 @@ func (h *tabSearchHost) reconcileCloseFocus(st *tabsState) {
 	}
 	items := st.liveItemsPeek()
 	if tabscore.ReconcileSearchCloseFocus(&h.core, tabItemList(items)) {
-		if h.inputEl != nil && h.inputEl.Valid() {
+		origin := h.panelEl.Valid() && ui.Untrack(h.panelEl.FocusWithin)
+		if h.inputEl != nil && h.inputEl.Valid() && st.canRecoverFocus(origin) {
 			h.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	}
@@ -388,6 +393,7 @@ func mountTabSearchPopover(st *tabsState) {
 			Label:        labelFn,
 			AnchorReader: st.search.triggerSig,
 			Configure: func(panel ui.Element) {
+				st.search.panelEl = panel
 				panel.TabStop(false).FocusRing(false)
 				panel.OnKey(func(k ui.KeyEvent) bool {
 					if k.Key == ui.KeyEscape && k.Mods == 0 {

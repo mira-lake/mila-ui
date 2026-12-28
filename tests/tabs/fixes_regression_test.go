@@ -503,11 +503,16 @@ func TestTabsSecondaryCaptureStealClearsDragPressAndAllowsEnter(t *testing.T) {
 		}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 		h.SettleFrames(3)
 
-		bx, by, _ := tabCenter(t, h, "Tab B")
+		bStart := h.MustAccessByRole(ui.RoleTab, "Tab B")
+		bx, by := bStart.Bounds.Center().X, bStart.Bounds.Center().Y
 		cx, _, _ := tabCenter(t, h, "Tab C")
 		h.PressButton(pt(bx, by), 0, 1)
 		h.MoveTo(pt(cx, by))
 		h.Frame()
+		bLifted := h.MustAccessByRole(ui.RoleTab, "Tab B")
+		if math.Abs(float64(bLifted.Bounds.X-bStart.Bounds.X)) < 10 {
+			t.Fatalf("precondition failed: Tab B did not lift and displace during drag (start=%.1f now=%.1f)", bStart.Bounds.X, bLifted.Bounds.X)
+		}
 		h.Key(0, ui.KeyEscape)
 		h.Frame()
 		// Moving while still holding after Escape must not re-lift or commit.
@@ -517,12 +522,13 @@ func TestTabsSecondaryCaptureStealClearsDragPressAndAllowsEnter(t *testing.T) {
 		if reorders != 0 || selected.Peek() != "a" {
 			t.Fatalf("Escape cancel leaked reorder=%d or selection=%q", reorders, selected.Peek())
 		}
-		if h.Focused("Tab B") {
-			h.Key(0, ui.KeyEnter)
-			h.Frame()
-			if selected.Peek() != "b" {
-				t.Fatalf("Enter after Escape-canceled release did not select Tab B: selected=%q", selected.Peek())
-			}
+		if !h.Focused("Tab B") {
+			t.Fatal("expected Tab B to remain focused after Escape-canceled drag release")
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if selected.Peek() != "b" {
+			t.Fatalf("Enter after Escape-canceled release did not select Tab B: selected=%q", selected.Peek())
 		}
 	})
 }
@@ -827,31 +833,377 @@ func TestTabsSameFrameReplaceDoesNotStealExternalFocus(t *testing.T) {
 		{"compress", tabs.TabOverflowCompress},
 	} {
 		for _, extKind := range []string{"editor", "button"} {
-			t.Run(ov.name+"/on_close_hands_focus_to_external_"+extKind, func(t *testing.T) {
+			for _, reversed := range []bool{false, true} {
+				orderName := "focus_then_replace"
+				if reversed {
+					orderName = "replace_then_focus"
+				}
+				t.Run(ov.name+"/on_close_"+orderName+"_external_"+extKind, func(t *testing.T) {
+					selected := ui.NewSignal("a")
+					items := ui.NewSignalFunc([]tabs.Item{
+						{ID: "a", Label: "Alpha", Closable: true},
+					}, nil)
+					extText := ui.NewSignal("")
+					extClicks := 0
+					var focusExternal func()
+					h := testkit.New(t, func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+							tabs.Tabs(selected, items, tabs.Options{
+								Overflow: ov.mode,
+								OnClose: func(id string) {
+									if reversed {
+										items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
+										focusExternal()
+									} else {
+										focusExternal()
+										items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
+									}
+								},
+							})
+							if extKind == "editor" {
+								ed := input.Input(extText, input.Options{Label: prop.Str("External Editor")})
+								focusExternal = func() { ed.Focus() }
+							} else {
+								btn := button.Button("External Action", button.Options{}).OnClick(func() {
+									extClicks++
+								})
+								focusExternal = func() { btn.Focus() }
+							}
+						})
+					}, testkit.WithSize(460, 220), testkit.WithReduceMotion(true))
+					h.SettleFrames(3)
+
+					h.Key(0, ui.KeyTab)
+					h.Frame()
+					if !h.Focused("Alpha") {
+						t.Fatal("Tab did not focus Alpha")
+					}
+
+					h.Key(0, ui.KeyDelete)
+					h.Frame()
+					if selected.Peek() != "c" {
+						t.Fatalf("expected replacement tab c selected, got %q", selected.Peek())
+					}
+					if extKind == "editor" {
+						if !h.Focused("External Editor") {
+							t.Fatal("same-frame tab replacement stole focus from External Editor")
+						}
+						h.Type("ok")
+						h.Frame()
+						if extText.Peek() != "ok" {
+							t.Fatalf("typing after handoff did not land in External Editor: got %q", extText.Peek())
+						}
+					} else {
+						if !h.Focused("External Action") {
+							t.Fatal("same-frame tab replacement stole focus from External Action button")
+						}
+						h.Key(0, ui.KeyEnter)
+						h.Frame()
+						if extClicks != 1 {
+							t.Fatalf("External Action button did not receive Enter after handoff: clicks=%d", extClicks)
+						}
+					}
+				})
+
+				t.Run(ov.name+"/host_event_panel_"+orderName+"_external_"+extKind, func(t *testing.T) {
+					selected := ui.NewSignal("a")
+					panelDraft := ui.NewSignal("")
+					extText := ui.NewSignal("")
+					extClicks := 0
+					items := ui.NewSignalFunc([]tabs.Item{
+						{
+							ID:    "a",
+							Label: "Alpha",
+							Content: func() {
+								input.Input(panelDraft, input.Options{Label: prop.Str("Panel Editor")})
+							},
+						},
+					}, nil)
+					var focusExternal func()
+					h := testkit.New(t, func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+							tabs.Tabs(selected, items, tabs.Options{Overflow: ov.mode})
+							if extKind == "editor" {
+								ed := input.Input(extText, input.Options{Label: prop.Str("External Editor")})
+								focusExternal = func() { ed.Focus() }
+							} else {
+								btn := button.Button("External Action", button.Options{}).OnClick(func() {
+									extClicks++
+								})
+								focusExternal = func() { btn.Focus() }
+							}
+							button.Button("Move And Replace", button.Options{}).KeepFocus().OnClick(func() {
+								if reversed {
+									items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
+									focusExternal()
+								} else {
+									focusExternal()
+									items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
+								}
+							})
+						})
+					}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
+					h.SettleFrames(3)
+
+					clickAccess(h, h.MustAccessByRole(ui.RoleTextField, "Panel Editor"))
+					h.Frame()
+					if !h.Focused("Panel Editor") {
+						t.Fatal("could not focus Panel Editor")
+					}
+
+					clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Move And Replace"))
+					h.Frame()
+					if selected.Peek() != "c" {
+						t.Fatalf("expected replacement tab c selected, got %q", selected.Peek())
+					}
+					if extKind == "editor" {
+						if !h.Focused("External Editor") {
+							t.Fatal("panel replacement stole focus from External Editor")
+						}
+						h.Type("hi")
+						h.Frame()
+						if extText.Peek() != "hi" {
+							t.Fatalf("typing did not stay in External Editor: got %q", extText.Peek())
+						}
+					} else {
+						if !h.Focused("External Action") {
+							t.Fatal("panel replacement stole focus from External Action")
+						}
+						h.Key(0, ui.KeyEnter)
+						h.Frame()
+						if extClicks != 1 {
+							t.Fatalf("External Action button did not receive Enter after panel handoff: clicks=%d", extClicks)
+						}
+					}
+				})
+			}
+		}
+
+		t.Run(ov.name+"/on_close_last_tab_replace_then_focus_does_not_steal_to_add_button", func(t *testing.T) {
+			selected := ui.NewSignal("a")
+			items := ui.NewSignalFunc([]tabs.Item{
+				{ID: "a", Label: "Alpha", Closable: true},
+			}, nil)
+			extClicks := 0
+			var focusExternal func()
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+					tabs.Tabs(selected, items, tabs.Options{
+						Overflow: ov.mode,
+						OnAdd:    func() {},
+						OnClose: func(id string) {
+							items.Set(nil)
+							focusExternal()
+						},
+					})
+					btn := button.Button("External Action", button.Options{}).OnClick(func() { extClicks++ })
+					focusExternal = func() { btn.Focus() }
+				})
+			}, testkit.WithSize(460, 220), testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+			h.Key(0, ui.KeyDelete)
+			h.Frame()
+			if selected.Peek() != "" {
+				t.Fatalf("expected empty selection after closing last tab, got %q", selected.Peek())
+			}
+			if !h.Focused("External Action") {
+				t.Fatal("FocusAddButton recovery stole focus from External Action button")
+			}
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if extClicks != 1 {
+				t.Fatalf("External Action did not receive Enter after last-tab close handoff: clicks=%d", extClicks)
+			}
+		})
+
+		t.Run(ov.name+"/on_close_opens_modal_dialog_does_not_steal_overlay_focus", func(t *testing.T) {
+			selected := ui.NewSignal("a")
+			items := ui.NewSignalFunc([]tabs.Item{
+				{ID: "a", Label: "Alpha", Closable: true},
+			}, nil)
+			dialogOpen := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+					tabs.Tabs(selected, items, tabs.Options{
+						Overflow: ov.mode,
+						OnClose: func(id string) {
+							items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
+							dialogOpen.Set(true)
+						},
+					})
+					ui.Dialog(dialogOpen, func(panel ui.Element) {
+						panel.Role(ui.RoleDialog).Label("Confirm Close").Children(func() {
+							button.Button("Dialog Confirm", button.Options{})
+						})
+					})
+				})
+			}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+			h.Key(0, ui.KeyDelete)
+			h.Frame()
+			if selected.Peek() != "c" {
+				t.Fatalf("expected replacement tab c selected, got %q", selected.Peek())
+			}
+			if !h.Focused("Dialog Confirm") {
+				t.Fatal("replacement tab stole focus from newly opened modal dialog overlay")
+			}
+		})
+
+		t.Run(ov.name+"/on_close_moves_focus_to_trailing_button_does_not_steal", func(t *testing.T) {
+			selected := ui.NewSignal("a")
+			items := ui.NewSignalFunc([]tabs.Item{
+				{ID: "a", Label: "Alpha", Closable: true},
+			}, nil)
+			trailingClicks := 0
+			var focusTrailing func()
+			h := testkit.New(t, func() {
+				tabs.Tabs(selected, items, tabs.Options{
+					Overflow: ov.mode,
+					Trailing: func() {
+						btn := button.Button("Trailing Action", button.Options{}).OnClick(func() { trailingClicks++ })
+						focusTrailing = func() { btn.Focus() }
+					},
+					OnClose: func(id string) {
+						items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
+						focusTrailing()
+					},
+				})
+			}, testkit.WithSize(460, 200), testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+			h.Key(0, ui.KeyDelete)
+			h.Frame()
+			if selected.Peek() != "c" {
+				t.Fatalf("expected replacement tab c selected, got %q", selected.Peek())
+			}
+			if !h.Focused("Trailing Action") {
+				t.Fatal("replacement tab stole focus from Trailing Action button")
+			}
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if trailingClicks != 1 {
+				t.Fatalf("Trailing Action did not receive Enter: clicks=%d", trailingClicks)
+			}
+		})
+
+		t.Run(ov.name+"/on_close_moves_focus_to_other_surviving_tab_does_not_steal", func(t *testing.T) {
+			selected := ui.NewSignal("a")
+			items := ui.NewSignalFunc([]tabs.Item{
+				{ID: "a", Label: "Alpha", Closable: true},
+				{ID: "b", Label: "Beta", Closable: true},
+				{ID: "c", Label: "Gamma", Closable: true},
+			}, nil)
+			var h *testkit.Harness
+			h = testkit.New(t, func() {
+				tabs.Tabs(selected, items, tabs.Options{
+					Overflow: ov.mode,
+					OnClose: func(id string) {
+						items.Set([]tabs.Item{
+							{ID: "b", Label: "Beta", Closable: true},
+							{ID: "c", Label: "Gamma", Closable: true},
+						})
+						if err := h.Focus("Gamma"); err != nil {
+							t.Errorf("focus Gamma failed: %v", err)
+						}
+					},
+				})
+			}, testkit.WithSize(460, 200), testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+			if !h.Focused("Alpha") {
+				t.Fatal("Tab did not focus Alpha")
+			}
+			h.Key(0, ui.KeyDelete)
+			h.Frame()
+			if selected.Peek() != "b" {
+				t.Fatalf("expected Beta selected after closing Alpha, got %q", selected.Peek())
+			}
+			if !h.Focused("Gamma") {
+				t.Fatal("close recovery stole focus from explicitly focused surviving tab Gamma")
+			}
+		})
+	}
+
+	t.Run("search_popover_close_hands_focus_to_external_button_does_not_steal", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		items := ui.NewSignalFunc([]tabs.Item{
+			{ID: "a", Label: "Alpha", Closable: true},
+			{ID: "b", Label: "Beta", Closable: true},
+		}, nil)
+		extClicks := 0
+		var focusExternal func()
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+				tabs.Tabs(selected, items, tabs.Options{
+					Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
+					OnClose: func(id string) {
+						items.Set([]tabs.Item{{ID: "b", Label: "Beta", Closable: true}})
+						focusExternal()
+					},
+				})
+				btn := button.Button("External Action", button.Options{}).OnClick(func() { extClicks++ })
+				focusExternal = func() { btn.Focus() }
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.SettleFrames(3)
+
+		clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Search tabs"))
+		h.Frame()
+		dlg := h.MustAccessByRole(ui.RoleDialog, "Search tabs")
+		// Tab to Alpha row inside search popover, then click its Close button.
+		for range 6 {
+			h.Key(0, ui.KeyTab)
+			if h.Focused("Alpha") {
+				break
+			}
+		}
+		closeAlpha, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Alpha")
+		if !ok {
+			t.Fatal("missing Close Alpha button inside search popover")
+		}
+		clickAccess(h, closeAlpha)
+		h.Frame()
+
+		if !h.Focused("External Action") {
+			t.Fatal("search close focus recovery stole focus from External Action button")
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if extClicks != 1 {
+			t.Fatalf("External Action did not receive Enter after search close handoff: clicks=%d", extClicks)
+		}
+	})
+}
+
+func TestTabsWindowBlurAndInactiveFocusRecovery(t *testing.T) {
+	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	ringRGBA := tabPixel(appearance.Tokens().Focus.Ring)
+
+	t.Run("inactive_window_does_not_move_focus_on_replacement", func(t *testing.T) {
+		for _, useSurfaceBlur := range []bool{false, true} {
+			name := "window_active_false"
+			if useSurfaceBlur {
+				name = "surface_blur"
+			}
+			t.Run(name, func(t *testing.T) {
 				selected := ui.NewSignal("a")
 				items := ui.NewSignalFunc([]tabs.Item{
 					{ID: "a", Label: "Alpha", Closable: true},
 				}, nil)
-				extText := ui.NewSignal("")
-				var focusExternal func()
 				h := testkit.New(t, func() {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-						tabs.Tabs(selected, items, tabs.Options{
-							Overflow: ov.mode,
-							OnClose: func(id string) {
-								focusExternal()
-								items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
-							},
-						})
-						if extKind == "editor" {
-							ed := input.Input(extText, input.Options{Label: prop.Str("External Editor")})
-							focusExternal = func() { ed.Focus() }
-						} else {
-							btn := button.Button("External Action", button.Options{})
-							focusExternal = func() { btn.Focus() }
-						}
-					})
-				}, testkit.WithSize(460, 220), testkit.WithReduceMotion(true))
+					tabs.Tabs(selected, items, tabs.Options{Overflow: tabs.TabOverflowScroll})
+				}, testkit.WithSize(460, 200), testkit.WithReduceMotion(true))
 				h.SettleFrames(3)
 
 				h.Key(0, ui.KeyTab)
@@ -860,85 +1212,103 @@ func TestTabsSameFrameReplaceDoesNotStealExternalFocus(t *testing.T) {
 					t.Fatal("Tab did not focus Alpha")
 				}
 
-				h.Key(0, ui.KeyDelete)
+				if useSurfaceBlur {
+					h.SetFocused(false)
+				} else {
+					h.SetWindowActive(false)
+				}
+				items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
 				h.Frame()
 				if selected.Peek() != "c" {
-					t.Fatalf("expected replacement tab c selected, got %q", selected.Peek())
+					t.Fatalf("expected replacement c selected, got %q", selected.Peek())
 				}
-				if extKind == "editor" {
-					if !h.Focused("External Editor") {
-						t.Fatal("same-frame tab replacement stole focus from External Editor")
-					}
-					h.Type("ok")
-					h.Frame()
-					if extText.Peek() != "ok" {
-						t.Fatalf("typing after handoff did not land in External Editor: got %q", extText.Peek())
-					}
-				} else {
-					if !h.Focused("External Action") {
-						t.Fatal("same-frame tab replacement stole focus from External Action button")
-					}
-				}
-			})
-
-			t.Run(ov.name+"/host_event_moves_panel_focus_to_external_"+extKind, func(t *testing.T) {
-				selected := ui.NewSignal("a")
-				panelDraft := ui.NewSignal("")
-				extText := ui.NewSignal("")
-				items := ui.NewSignalFunc([]tabs.Item{
-					{
-						ID:    "a",
-						Label: "Alpha",
-						Content: func() {
-							input.Input(panelDraft, input.Options{Label: prop.Str("Panel Editor")})
-						},
-					},
-				}, nil)
-				var focusExternal func()
-				h := testkit.New(t, func() {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-						tabs.Tabs(selected, items, tabs.Options{Overflow: ov.mode})
-						if extKind == "editor" {
-							ed := input.Input(extText, input.Options{Label: prop.Str("External Editor")})
-							focusExternal = func() { ed.Focus() }
-						} else {
-							btn := button.Button("External Action", button.Options{})
-							focusExternal = func() { btn.Focus() }
-						}
-						button.Button("Move And Replace", button.Options{}).KeepFocus().OnClick(func() {
-							focusExternal()
-							items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
-						})
-					})
-				}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
-				h.SettleFrames(3)
-
-				clickAccess(h, h.MustAccessByRole(ui.RoleTextField, "Panel Editor"))
-				h.Frame()
-				if !h.Focused("Panel Editor") {
-					t.Fatal("could not focus Panel Editor")
-				}
-
-				// Click Move And Replace button so focus transfer + items replacement run inside one event handler.
-				clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Move And Replace"))
-				h.Frame()
-				if extKind == "editor" {
-					if !h.Focused("External Editor") {
-						t.Fatal("panel replacement stole focus from External Editor")
-					}
-					h.Type("hi")
-					h.Frame()
-					if extText.Peek() != "hi" {
-						t.Fatalf("typing did not stay in External Editor: got %q", extText.Peek())
-					}
-				} else {
-					if !h.Focused("External Action") {
-						t.Fatal("panel replacement stole focus from External Action")
-					}
+				if h.Focused("Replacement") {
+					t.Fatal("focus recovery unexpectedly moved focus to Replacement while window was inactive")
 				}
 			})
 		}
-	}
+	})
+
+	t.Run("surface_blur_and_refocus_preserves_recovery_and_pending_close", func(t *testing.T) {
+		for _, pendingClose := range []bool{false, true} {
+			name := "direct_replace"
+			if pendingClose {
+				name = "pending_async_close"
+			}
+			t.Run(name, func(t *testing.T) {
+				selected := ui.NewSignal("a")
+				items := ui.NewSignalFunc([]tabs.Item{
+					{ID: "a", Label: "Alpha", Closable: true},
+				}, nil)
+				h := testkit.New(t, func() {
+					tabs.Tabs(selected, items, tabs.Options{
+						Overflow: tabs.TabOverflowScroll,
+						OnClose:  func(string) {}, // Defer actual removal until after window refocus.
+					})
+				}, testkit.WithSize(460, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+				h.SettleFrames(3)
+
+				h.Key(0, ui.KeyTab)
+				h.Frame()
+				if !h.Focused("Alpha") {
+					t.Fatal("Tab did not focus Alpha")
+				}
+				if pendingClose {
+					h.Key(0, ui.KeyDelete)
+					h.Frame()
+				}
+
+				// Dispatch real SurfaceBlur then SurfaceFocus; Alpha remains focused afterward.
+				h.SetFocused(false)
+				h.SetFocused(true)
+				if !h.Focused("Alpha") {
+					t.Fatal("Alpha did not retain focus after SurfaceBlur/SurfaceFocus")
+				}
+
+				items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
+				h.Frame()
+				if selected.Peek() != "c" || !h.Focused("Replacement") {
+					t.Fatalf("replacement after SurfaceBlur/SurfaceFocus lost focus: selected=%q focused=%t", selected.Peek(), h.Focused("Replacement"))
+				}
+			})
+		}
+	})
+
+	t.Run("active_window_reactivation_keeps_keyboard_focus_ring_on_replacement", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		items := ui.NewSignalFunc([]tabs.Item{
+			{ID: "a", Label: "Alpha", Closable: true},
+		}, nil)
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, items, tabs.Options{Overflow: tabs.TabOverflowScroll})
+		}, testkit.WithSize(460, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SettleFrames(3)
+
+		h.Key(0, ui.KeyTab)
+		h.Frame()
+		h.SetWindowActive(false)
+		h.SetWindowActive(true)
+		if !h.Focused("Alpha") {
+			t.Fatal("Alpha did not retain focus across inactive/active toggle")
+		}
+		items.Set([]tabs.Item{{ID: "c", Label: "Replacement"}})
+		h.Frame()
+		if !h.Focused("Replacement") {
+			t.Fatal("Replacement did not recover focus after window reactivated")
+		}
+		cTab := h.MustAccessByRole(ui.RoleTab, "Replacement")
+		img := h.Image()
+		cx := int(cTab.Bounds.X + cTab.Bounds.W/2)
+		ringPx := 0
+		for py := int(cTab.Bounds.Y); py < int(cTab.Bounds.Y)+8; py++ {
+			if img.RGBAAt(cx, py) == ringRGBA {
+				ringPx++
+			}
+		}
+		if ringPx == 0 {
+			t.Fatal("Replacement recovered focus without preserving keyboard focus ring")
+		}
+	})
 }
 
 func TestTabsEmptyThenReloadSelectsFirstItem(t *testing.T) {

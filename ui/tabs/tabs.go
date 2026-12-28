@@ -301,24 +301,13 @@ func (st *tabsState) mount() ui.Element {
 
 	st.bodyEl = body
 	body.OnFocusLeave(func() {
-		if !st.alive {
+		if !st.alive || (st.bodyEl.Valid() && ui.Untrack(st.bodyEl.FocusWithin)) {
 			return
 		}
-		if st.tabPresentAndEnabled(st.focusedTabID) {
-			st.markTabBlurred(st.focusedTabID, true)
-			st.prevFocusedTabID = ""
-			st.prevFocusedTabVis = false
-		}
-		if id := st.focusedPanelID; id != "" && st.activeIDPeek() == id && st.tabPresentAndEnabled(id) {
-			st.markPanelBlurred(id, true)
-			st.prevFocusedPanID = ""
-		}
-		if st.tabPresentAndEnabled(st.stripState.CloseFocusID) {
-			st.stripState.CloseFocusID = ""
-		}
-		if st.pendingFocusID != "" && st.c.FocusTakesText() {
+		if ui.Untrack(st.c.Root().FocusWithin) || st.c.FocusInOverlay() {
 			st.pendingFocusID = ""
 			st.pendingFocusVis = false
+			st.stripState.CloseFocusID = ""
 		}
 	})
 
@@ -690,7 +679,7 @@ func renderSinglePanel(st *tabsState, key string) {
 				st.focusedPanelID = id
 				st.prevFocusedPanID = ""
 			} else {
-				st.markPanelBlurred(id, st.activeIDPeek() == id && st.tabPresentAndEnabled(id))
+				st.markPanelBlurred(id, st.c.WindowActive().Peek() && st.activeIDPeek() == id && st.tabPresentAndEnabled(id))
 			}
 		})
 		ui.OnCleanup(func() {

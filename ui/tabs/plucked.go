@@ -244,6 +244,10 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		return ui.Element{}
 	}
 	paintutil.RepaintOnWindowState(canvas)
+	var animTimer *paintutil.RepaintTimer
+	if st.onReorder != nil {
+		animTimer = paintutil.NewRepaintTimer(canvas)
+	}
 
 	canvas.Draw(func(painter *ui.Painter, listRect ui.Rect) {
 		p := &st.plucked
@@ -426,10 +430,15 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		}
 		p.core.EndFrame(len(items), anyArmed, p.stripHovered)
 
-		needFrame := p.paintSpecs(st, painter, listRect, lb, vis, specs, swingRoom, rtl, reduced, inView) || animMoving
-		if needFrame && !reduced && inView && st.c.WindowActive().Peek() && !st.c.WindowHidden().Peek() {
+		stringNeedFrame := p.paintSpecs(st, painter, listRect, lb, vis, specs, swingRoom, rtl, reduced, inView)
+		canStep := !reduced && inView && st.c.WindowActive().Peek() && !st.c.WindowHidden().Peek()
+		switch {
+		case animMoving && canStep && animTimer != nil:
+			p.cancelStep()
+			animTimer.Request(painter, 0)
+		case stringNeedFrame && canStep:
 			p.scheduleStep(st, now, st.pace.Peek(), painter.Accelerated())
-		} else {
+		default:
 			p.cancelStep()
 		}
 	})
