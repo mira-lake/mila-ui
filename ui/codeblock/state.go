@@ -79,7 +79,7 @@ type State struct {
 	locateNativeValid       bool
 	locateNativePulse       *wideLocatePulseColors
 	highlightColor          s.Color
-	highlightMarks          bool
+	highlightStaticRev      uint64
 	staticBgCount           int
 	highlightPulseLine      int
 	highlightPulseColor     s.Color

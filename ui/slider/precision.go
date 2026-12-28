@@ -13,13 +13,6 @@ var precisionThumbAnim = ui.Animation{
 	Ease:     ui.EaseOut,
 }
 
-func resolvePrecisionPalette(tok *theme.Tokens, native *ui.Theme, disabled bool) themerecipe.PrecisionTrackPlan {
-	if tok == nil {
-		tok = theme.TokensPtrFor(native)
-	}
-	return themerecipe.PrecisionTrack(tok, native, disabled)
-}
-
 func paintPrecisionTrack(p *ui.Painter, r ui.Rect, inset, cy float32, pal themerecipe.PrecisionTrackPlan, ticks int, fillStartX, fillEndX float32) {
 	geom := slidercore.ComputePrecisionTrack(sliderface.ToCoreRect(r), inset, cy, fillStartX, fillEndX)
 	if !geom.Valid {

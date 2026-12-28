@@ -309,11 +309,10 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 				}
 				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 				paused := curGlyphState.paused || dis || winHidden.Peek() || !winActive.Peek()
-				now := p.Now()
-				bounds := toCoreRect(r)
+				mark, minA, maxA := themerecipe.RecorderPulseStyle(tok, p.Theme())
 				pf := recordercore.SampleInPlacePulse(
-					bounds, now, curGlyphState.snap.RecordingAt, inPlacePulsePeriod,
-					curGlyphState.signal, paused, false,
+					toCoreRect(r), p.Now(), curGlyphState.snap.RecordingAt, inPlacePulsePeriod,
+					curGlyphState.signal, paused, minA, maxA,
 				)
 				if !pf.Visible {
 					pulsePacer.Cancel()
@@ -324,12 +323,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 				} else {
 					pulsePacer.Cancel()
 				}
-				ringColor := themerecipe.RecorderPulseColor(
-					tok, p.Theme(), bounds.X, bounds.Y, bounds.W, bounds.H,
-					now.Sub(curGlyphState.snap.RecordingAt),
-					inPlacePulsePeriod, curGlyphState.signal, paused,
-				)
-				p.Border(fromCoreRect(pf.Ring), ringColor, 2.0, pf.Ring.H/2)
+				p.Border(fromCoreRect(pf.Ring), mark.Alpha(pf.Alpha), 2.0, pf.Ring.H/2)
 			})
 
 			glyphEl, glyphStop = mountInPlaceGlyphs(c, b, tokens, metrics, func() inPlaceGlyphState {

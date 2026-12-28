@@ -58,13 +58,6 @@ var (
 	elasticPullSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: .18, Precision: .05}}
 )
 
-func resolveElasticPalette(tok *theme.Tokens, native *ui.Theme, custom s.Color, disabled bool) themerecipe.ElasticSliderPlan {
-	if tok == nil {
-		tok = theme.TokensPtrFor(native)
-	}
-	return themerecipe.ElasticSliderPalette(tok, native, custom, disabled)
-}
-
 // ElasticSlider sets a caller-owned value with a segmented horizontal track,
 // RoleSlider accessibility, keyboard stepping, and pointer rubber-band drag.
 // A tall value indicator divides filled ticks from quiet unfilled ticks while
@@ -557,7 +550,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		}
 		drawDis := p.Disabled()
 		tok := paintutil.PaintTokens(baseTokens.Peek(), p.Theme())
-		pal := resolveElasticPalette(tok, p.Theme(), readers.UntrackValue(readColor), drawDis)
+		pal := themerecipe.ElasticSliderPalette(tok, p.Theme(), readers.UntrackValue(readColor), drawDis)
 		focus := tok.Focus
 		focus.Ring = paintutil.Color(p.Theme(), focus.Ring)
 		focus.Halo = paintutil.Color(p.Theme(), focus.Halo)

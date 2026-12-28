@@ -730,6 +730,10 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				dimMix := float32(.68)
 				canvasBackdrop := paintutil.Color(p.Theme(), tok.Surface.Canvas)
 				baseBackdrop := paintutil.Color(p.Theme(), tok.Surface.Base)
+				var disabledAnchor s.Color
+				if dis {
+					disabledAnchor = paintutil.Color(p.Theme(), tok.Disabled.Text)
+				}
 				activeOutline := tok.Text.Primary
 				highContrast := tok.Selection.Outline.A != 0
 				curActiveIdx := activeIdxSig.Peek()
@@ -742,7 +746,8 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 					}
 					col := colors.colorAt(i, colorProg)
 					if dis {
-						muted, baseCol := themerecipe.StatusSegmentDisabledMix(&tok, p.Theme(), col)
+						baseCol := paintutil.Color(p.Theme(), col)
+						muted := themerecipe.StatusSegmentDisabledMix(baseCol, disabledAnchor)
 						muted = paintutil.FitInk(muted, canvasBackdrop, theme.ContrastNonText, baseCol)
 						col = paintutil.FitInk(muted, baseBackdrop, theme.ContrastNonText, baseCol)
 					} else if activeFilterID != "" && filterAmt > 0 && i < len(prep.statuses) && prep.statuses[i] != activeFilterID {

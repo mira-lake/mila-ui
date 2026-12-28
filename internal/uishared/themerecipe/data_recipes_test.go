@@ -3,13 +3,11 @@ package themerecipe_test
 import (
 	"bytes"
 	"testing"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
-	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -238,8 +236,8 @@ func TestCodeAndDiffRecipes(t *testing.T) {
 	for _, tok := range syntheticTokens() {
 		plan := themerecipe.CodeHighlight(tok, true, false, codeblockcore.Style("mila"), "")
 		wantMarks := codeblockcore.UseGutterMarks(true, false, codeblockcore.Style("mila"), "", tok.Traits.FlatRestingSurfaces)
-		if plan.GutterMark.IsSet() != wantMarks {
-			t.Fatalf("CodeHighlight gutter mark mismatch for F=%t: %+v", tok.Traits.FlatRestingSurfaces, plan)
+		if plan.DrawGutterMarks != wantMarks {
+			t.Fatalf("CodeHighlight DrawGutterMarks mismatch for F=%t: %+v", tok.Traits.FlatRestingSurfaces, plan)
 		}
 		if wantMarks && plan.GutterMark != tok.Focus.Ring {
 			t.Fatalf("CodeHighlight gutter mark color = %v want %v", plan.GutterMark, tok.Focus.Ring)
@@ -279,6 +277,14 @@ func TestCodeAndDiffRecipes(t *testing.T) {
 		if rest, bright := themerecipe.DiffStatsPendingInks(tok); rest != wantRest || bright != wantBright {
 			t.Fatalf("DiffStatsPendingInks mismatch for F=%t HC=%t", tok.Traits.FlatRestingSurfaces, tok.HighContrast)
 		}
+	}
+
+	// Zero Focus.Ring on flat resting surfaces must keep gutter-mark mode active.
+	zeroFocus := *theme.Resolve(theme.AppearanceBlack, false)
+	zeroFocus.Focus.Ring = s.Color{}
+	zeroPlan := themerecipe.CodeHighlight(&zeroFocus, true, false, codeblockcore.Style("mila"), "")
+	if !zeroPlan.DrawGutterMarks || zeroPlan.GutterMark != (s.Color{}) || zeroPlan.LineWash != (s.Color{}) {
+		t.Fatalf("CodeHighlight zero Focus.Ring = %+v, want DrawGutterMarks=true with zero GutterMark/LineWash", zeroPlan)
 	}
 
 	sel, scroll := themerecipe.CodeSyntaxChromeAlpha(s.RGB(10, 20, 30), s.RGB(40, 50, 60))
@@ -378,9 +384,9 @@ func TestScaleMeterProgressTableTerrainRecipes(t *testing.T) {
 		t.Fatalf("ProgressRingColors custom mismatch: %+v", ringCustom)
 	}
 
-	muted, resolved := themerecipe.StatusSegmentDisabledMix(&tok, native, s.Palette.Accent)
-	if resolved != native.Accent || muted != native.Accent.Mix(native.TextMuted, .48) {
-		t.Fatalf("StatusSegmentDisabledMix symbolic mismatch")
+	muted := themerecipe.StatusSegmentDisabledMix(native.Accent, native.TextMuted)
+	if muted != native.Accent.Mix(native.TextMuted, .48) {
+		t.Fatalf("StatusSegmentDisabledMix mismatch")
 	}
 
 	tone := theme.Tone{SurfaceHover: s.RGB(10, 20, 30), SurfacePressed: s.RGB(40, 50, 60)}
@@ -413,18 +419,23 @@ func TestRecorderRecipes(t *testing.T) {
 	native.Text = s.RGB(235, 235, 235)
 	native.Border = s.RGB(70, 70, 70)
 
-	t0 := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
-	sig := recordercore.InPlaceSignal{Energy: 0.6, Supplied: true}
-	bounds := recordercore.Rect{X: 2, Y: 4, W: 36, H: 36}
+	if mark, minA, maxA := themerecipe.RecorderPulseStyle(nil, native); mark != (s.Color{}) || minA != 0 || maxA != 0 {
+		t.Fatalf("nil RecorderPulseStyle = (%v, %v, %v)", mark, minA, maxA)
+	}
+	symTok := *theme.Resolve(theme.AppearanceDark, false)
+	symTok.Accent.Blue.Mark = s.Palette.Accent
+	if mark, _, _ := themerecipe.RecorderPulseStyle(&symTok, native); mark != native.Accent {
+		t.Fatalf("RecorderPulseStyle symbolic mark = %v want %v", mark, native.Accent)
+	}
 
 	for _, tok := range syntheticTokens() {
-		for _, elapsed := range []time.Duration{-50 * time.Millisecond, 0, 420 * time.Millisecond, 1500 * time.Millisecond} {
-			wantPF := recordercore.SampleInPlacePulse(bounds, t0.Add(elapsed), t0, 1500*time.Millisecond, sig, false, tok.Traits.StrokeElevation)
-			wantCol := tok.Accent.Blue.Mark.Alpha(wantPF.Alpha)
-			gotCol := themerecipe.RecorderPulseColor(tok, native, bounds.X, bounds.Y, bounds.W, bounds.H, elapsed, 1500*time.Millisecond, sig, false)
-			if gotCol != wantCol {
-				t.Fatalf("RecorderPulseColor mismatch for S=%t elapsed=%v: got=%v want=%v", tok.Traits.StrokeElevation, elapsed, gotCol, wantCol)
-			}
+		mark, minA, maxA := themerecipe.RecorderPulseStyle(tok, native)
+		wantMin, wantMax := float32(0.04), float32(0.22)
+		if tok.Traits.StrokeElevation {
+			wantMin, wantMax = 0.08, 0.32
+		}
+		if mark != tok.Accent.Blue.Mark || minA != wantMin || maxA != wantMax {
+			t.Fatalf("RecorderPulseStyle mismatch for S=%t: got=(%v,%v,%v) want=(%v,%v,%v)", tok.Traits.StrokeElevation, mark, minA, maxA, tok.Accent.Blue.Mark, wantMin, wantMax)
 		}
 
 		wantRec := tok.Accent.Blue.Border
@@ -563,11 +574,11 @@ func TestSliderAndSlideConfirmRecipes(t *testing.T) {
 		_ = themerecipe.HeatmapDimmedZeroOutline(s.RGB(10, 10, 10), s.RGB(60, 60, 60))
 		_ = themerecipe.CapacityGlossFill(tok, native, s.Palette.Accent)
 		_ = themerecipe.ProgressRingColors(tok, native, s.Palette.Accent)
-		_, _ = themerecipe.StatusSegmentDisabledMix(tok, native, s.Palette.Accent)
+		_ = themerecipe.StatusSegmentDisabledMix(native.Accent, native.TextMuted)
 		_ = themerecipe.TableRowBaseSurface(tok)
 		_ = themerecipe.TableValueBarFill(tok, false, tone)
 		_ = themerecipe.TerrainFacetEmphasis(s.RGB(20, 180, 90), s.RGB(40, 100, 220), true, true)
-		_ = themerecipe.RecorderPulseColor(tok, native, 0, 0, 36, 36, 300*time.Millisecond, 1500*time.Millisecond, recordercore.InPlaceSignal{Energy: 0.5, Supplied: true}, false)
+		_, _, _ = themerecipe.RecorderPulseStyle(tok, native)
 		_ = themerecipe.InverseActionSurface(tok, native, true, true)
 		_ = themerecipe.RecorderRecordingEdge(tok, true, false)
 		_ = themerecipe.RecorderSoftEdge(tok, false, true, false)
@@ -595,10 +606,10 @@ func TestZeroTokensSafety(t *testing.T) {
 	_ = themerecipe.HeatmapInteractiveFill(&zero, nil, s.RGB(1, 2, 3), true, true)
 	_ = themerecipe.CapacityGlossFill(&zero, nil, s.Color{})
 	_ = themerecipe.ProgressRingColors(&zero, nil, s.Color{})
-	_, _ = themerecipe.StatusSegmentDisabledMix(&zero, nil, s.Color{})
+	_ = themerecipe.StatusSegmentDisabledMix(s.Color{}, s.Color{})
 	_ = themerecipe.TableRowBaseSurface(&zero)
 	_ = themerecipe.TableValueBarFill(&zero, true, theme.Tone{})
-	_ = themerecipe.RecorderPulseColor(&zero, nil, 0, 0, 36, 36, 0, 0, recordercore.InPlaceSignal{}, true)
+	_, _, _ = themerecipe.RecorderPulseStyle(&zero, nil)
 	_ = themerecipe.InverseActionSurface(&zero, nil, true, true)
 	_ = themerecipe.RecorderRecordingEdge(&zero, false, false)
 	_ = themerecipe.RecorderSoftEdge(&zero, false, false, false)

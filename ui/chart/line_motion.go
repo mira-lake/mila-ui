@@ -49,10 +49,12 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 	curve := coreCurve(o.Curve)
 	cr := coreRect(r)
 	paint := func() {
+		visibleSeries := 0
 		for k, v := range m.core.Series {
 			if v.Hidden {
 				continue
 			}
+			visibleSeries++
 			vis := &m.visuals[k]
 			if v.PathSettled && v.PathRect == cr && v.PathCurve == curve && v.PathScale == p.Scale() {
 				continue
@@ -97,14 +99,6 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 		// series' boundary or selected marker.
 		if area != nil {
 			overlay := area.Mode == AreaOverlay
-			visibleSeries := 0
-			if overlay {
-				for _, v := range m.core.Series {
-					if !v.Hidden {
-						visibleSeries++
-					}
-				}
-			}
 			for k, v := range m.core.Series {
 				if v.Hidden {
 					continue

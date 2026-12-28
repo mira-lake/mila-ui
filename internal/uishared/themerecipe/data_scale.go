@@ -96,22 +96,10 @@ func ProgressRingColors(tok *theme.Tokens, native *ui.Theme, custom s.Color) Pro
 	return plan
 }
 
-// StatusSegmentDisabledMix resolves col and Disabled.Text against native and
-// returns the muted disabled color alongside the resolved base color for
-// dual-backdrop contrast fitting.
-func StatusSegmentDisabledMix(tok *theme.Tokens, native *ui.Theme, col s.Color) (muted, base s.Color) {
-	base = col
-	if native != nil && base.Themed() {
-		base = native.Resolve(base)
-	}
-	if tok == nil {
-		return base, base
-	}
-	disabledAnchor := tok.Disabled.Text
-	if native != nil && disabledAnchor.Themed() {
-		disabledAnchor = native.Resolve(disabledAnchor)
-	}
-	return base.Mix(disabledAnchor, .48), base
+// StatusSegmentDisabledMix attenuates a resolved status segment color toward
+// the resolved disabled-text anchor.
+func StatusSegmentDisabledMix(base, disabledAnchor s.Color) s.Color {
+	return base.Mix(disabledAnchor, .48)
 }
 
 // TableRowBaseSurface returns the resting cell background for table rows.

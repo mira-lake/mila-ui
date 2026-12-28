@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -440,6 +441,9 @@ type bubbleUpdateInput struct {
 }
 
 func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.BubbleFrameDecision {
+	if in.tok == nil {
+		in.tok = theme.TokensPtrFor(nil)
+	}
 	decision := bc.core.ResolveFrame(slidercore.BubbleFrameInput{
 		Now:          in.now,
 		KeyStepHold:  sliderBubbleKeyStepHold,
@@ -566,7 +570,7 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 
 	pl := bc.computePlacement(curOpen, bc.tiltAnim.Peek())
 
-	pal := resolvePrecisionPalette(in.tok, in.tok.Native, in.disabled)
+	pal := themerecipe.PrecisionTrack(in.tok, in.tok.Native, in.disabled)
 	nextStyle := bubbleVisualStyle{
 		bg:          pal.BubbleBg,
 		fg:          pal.BubbleFg,

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -754,7 +755,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 			tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
 			paintDis := p.Disabled()
 			cutOrDis := st.core.Cut() || st.lastDisabled || paintDis
-			pal := resolveComparePalette(tok, cutOrDis)
+			pal := themerecipe.CompareDivider(tok, cutOrDis)
 			hoverLevel := st.hoverAnim.Peek()
 			pressLevel := st.pressAnim.Peek()
 			focused := !cutOrDis && !st.railHiddenSig.Peek() && st.winActive.Peek() && st.focusVis

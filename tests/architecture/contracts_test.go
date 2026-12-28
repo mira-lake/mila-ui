@@ -126,7 +126,6 @@ var peerComposition = map[string]map[string]bool{
 		"ui/theme":                        true,
 		"internal/uikernel/chartcore":     true, // ChartLineDimColor calls chartcore.LineDimFactor.
 		"internal/uikernel/codeblockcore": true, // CodeHighlight and CodeSyntaxChromeAlpha use codeblockcore.UseGutterMarks and alpha constants.
-		"internal/uikernel/recordercore":  true, // RecorderPulseColor calls recordercore.SampleInPlacePulse.
 		"internal/uikernel/slidercore":    true, // PrecisionThumbGeometry calls slidercore.ComputePrecisionThumb.
 	},
 	"internal/uishared/paintutil":     {"internal/uishared/themerecipe": true, "internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},

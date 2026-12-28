@@ -1,38 +1,25 @@
 package themerecipe
 
 import (
-	"time"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// RecorderPulseColor evaluates the in-place recording breath ring color for tok
-// at elapsed = now.Sub(started).
-func RecorderPulseColor(
-	tok *theme.Tokens,
-	native *ui.Theme,
-	x, y, w, h float32,
-	elapsed, period time.Duration,
-	signal recordercore.InPlaceSignal,
-	animPaused bool,
-) s.Color {
+// RecorderPulseStyle resolves the in-place recording breath ring ink and
+// alpha envelope [minAlpha, maxAlpha] for tok.
+func RecorderPulseStyle(tok *theme.Tokens, native *ui.Theme) (mark s.Color, minAlpha, maxAlpha float32) {
 	if tok == nil {
-		return s.Color{}
+		return s.Color{}, 0, 0
 	}
-	var origin time.Time
-	bounds := recordercore.Rect{X: x, Y: y, W: w, H: h}
-	pf := recordercore.SampleInPlacePulse(bounds, origin.Add(elapsed), origin, period, signal, animPaused, tok.Traits.StrokeElevation)
-	if !pf.Visible {
-		return s.Color{}
-	}
-	mark := tok.Accent.Blue.Mark
+	mark = tok.Accent.Blue.Mark
 	if native != nil && mark.Themed() {
 		mark = native.Resolve(mark)
 	}
-	return mark.Alpha(pf.Alpha)
+	if tok.Traits.StrokeElevation {
+		return mark, 0.08, 0.32
+	}
+	return mark, 0.04, 0.22
 }
 
 // InverseActionSurface resolves the interactive inverse surface color for a

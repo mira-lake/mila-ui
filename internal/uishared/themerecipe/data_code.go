@@ -6,12 +6,15 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// CodeHighlightPlan holds the static line-highlight color (as either a gutter
-// mark or a line wash) and locate-pulse colors for a code block.
+// CodeHighlightPlan holds the static line-highlight render path, colors, and
+// locate-pulse colors for a code block.
 type CodeHighlightPlan struct {
-	// GutterMark is non-zero when static highlights render as gutter marks.
+	// DrawGutterMarks reports whether static highlights render as gutter marks
+	// rather than full-line washes.
+	DrawGutterMarks bool
+	// GutterMark is the static highlight ink when DrawGutterMarks is true.
 	GutterMark s.Color
-	// LineWash is non-zero when static highlights render as full-line washes.
+	// LineWash is the static highlight wash when DrawGutterMarks is false.
 	LineWash s.Color
 	// PulseBase is the base ink for locate-arrival pulses.
 	PulseBase s.Color
@@ -43,9 +46,10 @@ func CodeHighlight(tok *theme.Tokens, hasHighlights, hasCustomTheme bool, style 
 	}
 	if markLines {
 		return CodeHighlightPlan{
-			GutterMark: shade,
-			PulseBase:  pulseBase,
-			PulseWash:  pulseWash,
+			DrawGutterMarks: true,
+			GutterMark:      shade,
+			PulseBase:       pulseBase,
+			PulseWash:       pulseWash,
 		}
 	}
 	return CodeHighlightPlan{

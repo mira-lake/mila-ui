@@ -8,10 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func resolveComparePalette(tok *theme.Tokens, disabled bool) themerecipe.CompareDividerPlan {
-	return themerecipe.CompareDivider(tok, disabled)
-}
-
 type dividerPaintParams struct {
 	shown       float32
 	railHidden  bool

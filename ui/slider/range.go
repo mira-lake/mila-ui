@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -590,7 +591,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			}
 			drawDis := p.Disabled()
 			tok := paintutil.PaintTokens(baseTokens.Peek(), p.Theme())
-			pal := resolvePrecisionPalette(tok, p.Theme(), drawDis)
+			pal := themerecipe.PrecisionTrack(tok, p.Theme(), drawDis)
 			normLow, normHigh := slidercore.NormalizeRange(lowSig.Peek(), highSig.Peek(), minVal, maxVal)
 			rtl := rtlReader.Peek()
 			inset := paintutil.NativeSpace(tok, 2.5)
