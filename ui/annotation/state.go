@@ -78,8 +78,7 @@ type State struct {
 	noteIndexVer      uint64
 	noteIndexReady    bool
 	noteIndex         map[uint64]int
-	activeReaders     int
-	availReaders      int
+	readers           *readerMount
 	noticeVisCount    int
 	focusOwner        uint64
 	popoverDismissGen uint64
@@ -562,9 +561,6 @@ func (s *State) selectFrom(mountID uint64, d *Document, r Range) error {
 		s.doc = d
 	}
 	s.focusOwner = mountID
-	if mountID == 0 && s.activeReaders > 0 && s.availReaders == 0 {
-		s.core.ClearFocusInput()
-	}
 	s.popoverDismissGen = 0
 	s.draft = ""
 	s.draftGen++
@@ -791,10 +787,22 @@ func (s *State) Feedback(current *Document) (Feedback, error) {
 	return fromCoreFeedback(f), nil
 }
 
-func (s *State) mountReader() uint64 {
+func (s *State) mountReader(r *readerMount) uint64 {
 	s.readerMount++
-	s.activeReaders++
+	r.nextReader = s.readers
+	s.readers = r
 	return s.readerMount
+}
+
+func (s *State) hasEligibleFocusReader() bool {
+	for cur := s.readers; cur != nil; cur = cur.nextReader {
+		if cur.alive && cur.availableMemo != nil && cur.blockedFocusGen != s.draftGen &&
+			(s.focusOwner == 0 || s.focusOwner == cur.mountID) &&
+			ui.Untrack(cur.availableMemo.Get) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *State) clearReaderDocument(mountID uint64) {
@@ -802,21 +810,25 @@ func (s *State) clearReaderDocument(mountID uint64) {
 		return
 	}
 	s.clearClick(mountID)
-	if s.activeReaders <= 1 {
+	if s.readers == nil || s.readers.nextReader == nil {
 		s.core.UnmountReader()
 		s.bumpVersion()
 	}
 }
 
-func (s *State) unmountReader(mountID uint64) {
+func (s *State) unmountReader(r *readerMount) {
 	if s == nil {
 		return
 	}
-	if s.activeReaders > 0 {
-		s.activeReaders--
+	for pp := &s.readers; *pp != nil; pp = &(*pp).nextReader {
+		if *pp == r {
+			*pp = r.nextReader
+			r.nextReader = nil
+			break
+		}
 	}
-	s.clearClick(mountID)
-	if s.activeReaders == 0 {
+	s.clearClick(r.mountID)
+	if s.readers == nil {
 		s.core.UnmountReader()
 		s.bumpVersion()
 	}

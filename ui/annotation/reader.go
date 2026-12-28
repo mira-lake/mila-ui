@@ -166,6 +166,7 @@ type readerMount struct {
 
 	alive             bool
 	mountID           uint64
+	nextReader        *readerMount
 	versionSig        *ui.Signal[uint64]
 	locSeqSig         *ui.Signal[uint64]
 	draftGenSig       *ui.Signal[uint64]
@@ -184,7 +185,6 @@ type readerMount struct {
 	readerSlot        handlepool.Slot
 	editorSlot        handlepool.Slot
 	lastNoticeVis     bool
-	lastAvail         bool
 	blockedFocusGen   uint64
 	embeddedPress     bool
 	captureDoc        *Document
@@ -217,18 +217,6 @@ func (r *readerMount) setNoticeVis(vis bool) {
 	}
 	r.lastNoticeVis = vis
 	r.st.adjustReaderNoticeVisible(vis)
-}
-
-func (r *readerMount) setAvail(avail bool) {
-	if avail == r.lastAvail {
-		return
-	}
-	r.lastAvail = avail
-	if avail {
-		r.st.availReaders++
-	} else if r.st.availReaders > 0 {
-		r.st.availReaders--
-	}
 }
 
 func (r *readerMount) availableNow() bool {
@@ -328,7 +316,7 @@ func (r *readerMount) clearPending() {
 }
 
 func (r *readerMount) selectParts(doc *Document, parts []ui.SelectedText, lossless bool) bool {
-	if len(parts) == 0 {
+	if len(parts) == 0 || !r.scope.Valid() || ui.Untrack(r.scope.Selecting) {
 		return false
 	}
 	st := r.st
@@ -387,7 +375,6 @@ func (r *readerMount) processRelease() {
 	st := r.st
 	parts := r.selectedTexts()
 	if reqDoc != nil && r.availableNow() && !r.embeddedPress && !r.inCommentInputFocus() &&
-		!ui.Untrack(r.scope.Selecting) &&
 		ui.Untrack(r.scope.FocusWithin) && !ui.Untrack(r.scope.Focused) && !r.markerFocused() &&
 		reqDoc == doc && reqDraftGen == st.draftGen && len(parts) > 0 {
 		r.selectParts(doc, parts, lossless)
@@ -474,11 +461,10 @@ func (r *readerMount) cleanup() {
 	r.embeddedBox = ui.Element{}
 	r.focusedMarker = ui.Element{}
 	r.setNoticeVis(false)
-	r.setAvail(false)
 	r.readerSlot.Release()
 	r.editorSlot.Release()
-	r.st.unmountReader(r.mountID)
-	if r.st.activeReaders == 0 && r.blockedFocusGen == r.st.draftGen && r.st.focusOwner == 0 {
+	r.st.unmountReader(r)
+	if r.st.readers == nil && r.blockedFocusGen == r.st.draftGen && r.st.focusOwner == 0 {
 		r.st.core.ClearFocusInput()
 	}
 }
@@ -502,7 +488,7 @@ func (r *readerMount) mount() {
 	r.versionSig = st.versionSignal()
 	r.locSeqSig = st.locSeqSignal()
 	r.draftGenSig = st.draftGenSignal()
-	r.mountID = st.mountReader()
+	r.mountID = st.mountReader(r)
 	r.readerIDs = make(map[uint64]string)
 	if !r.embedded {
 		r.draftAnchors = make(map[int]draftAnchorEntry)
@@ -522,7 +508,6 @@ func (r *readerMount) mount() {
 		r.clearPending()
 		if !next.valid() {
 			r.setNoticeVis(false)
-			r.setAvail(false)
 			r.st.clearReaderDocument(r.mountID)
 			return
 		}
@@ -582,10 +567,8 @@ func (r *readerMount) mount() {
 		}
 		wasInit := availWatchInit
 		availWatchInit = true
-		avail := v&1 != 0
-		r.setAvail(avail)
-		if avail {
-			if wasInit && r.blockedFocusGen == r.st.draftGen && r.st.focusOwner == 0 && r.st.availReaders == 1 {
+		if v&1 != 0 {
+			if wasInit && r.blockedFocusGen == r.st.draftGen && !r.st.hasEligibleFocusReader() {
 				r.st.core.ClearFocusInput()
 			}
 			return
@@ -594,12 +577,12 @@ func (r *readerMount) mount() {
 		r.editorSlot.CancelFocus()
 		gen := v >> 1
 		r.blockedFocusGen = gen
-		if r.st.focusOwner == r.mountID || (wasInit && r.st.availReaders == 0) {
+		if r.st.focusOwner == r.mountID || (wasInit && !r.st.hasEligibleFocusReader()) {
 			r.st.core.ClearFocusInput()
 			return
 		}
 		r.c.Post(func() {
-			if r.alive && r.st.draftGen == gen && r.st.availReaders == 0 {
+			if r.alive && r.st.draftGen == gen && !r.st.hasEligibleFocusReader() {
 				r.st.core.ClearFocusInput()
 			}
 		})

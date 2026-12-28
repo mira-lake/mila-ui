@@ -465,6 +465,119 @@ func TestUnavailableSelectionDoesNotStealFocusOnRecovery(t *testing.T) {
 	}
 }
 
+func TestSameEventRecoveryAndSelectFocusesEditor(t *testing.T) {
+	t.Run("ClearReadOnlyThenSelectInSameEvent", func(t *testing.T) {
+		d := document(t, "v1")
+		var st annotation.State
+		readOnly := ui.NewSignal(true)
+		var readerEl ui.Element
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
+				ui.Button("Outside").Key("outside")
+				ui.Button("Recover and select").Key("recover").OnClick(func() {
+					readOnly.Set(false)
+					_ = st.Select(d, selected("first", 0, 4))
+				})
+				readerEl = annotation.Reader(&st, d, annotation.ReaderOptions{
+					Embedded: true,
+					ReadOnly: readOnly.Get,
+				}).Key("reader")
+			})
+		}, testkit.WithSize(460, 560), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		if err := tt.Click("Outside"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click("Recover and select"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !readerEl.FocusWithin() {
+			t.Fatal("same-event ReadOnly clear + Select did not focus Reader")
+		}
+		tt.Type("typed-after-recover")
+		tt.Frame()
+		if st.Draft() != "typed-after-recover" {
+			t.Fatalf("same-event ReadOnly clear + Select lost editor focus: draft=%q", st.Draft())
+		}
+	})
+
+	t.Run("ResetConflictThenSelectInSameEvent", func(t *testing.T) {
+		v1 := document(t, "v1")
+		v2 := document(t, "v2")
+		var st annotation.State
+		st.Reset(v1)
+		var readerEl ui.Element
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
+				ui.Button("Outside").Key("outside")
+				ui.Button("Adopt and select").Key("adopt").OnClick(func() {
+					st.Reset(v2)
+					_ = st.Select(v2, selected("first", 0, 4))
+				})
+				readerEl = annotation.Reader(&st, v2, annotation.ReaderOptions{
+					Embedded: true,
+				}).Key("reader")
+			})
+		}, testkit.WithSize(460, 560), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		if err := tt.Click("Outside"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click("Adopt and select"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !readerEl.FocusWithin() {
+			t.Fatal("same-event Reset + Select from conflict did not focus Reader")
+		}
+		tt.Type("typed-after-reset")
+		tt.Frame()
+		if st.Draft() != "typed-after-reset" {
+			t.Fatalf("same-event Reset + Select from conflict lost editor focus: draft=%q", st.Draft())
+		}
+	})
+
+	t.Run("SwapAvailabilityAcrossTwoReadersInSameEvent", func(t *testing.T) {
+		d := document(t, "v1")
+		var st annotation.State
+		readOnlyA := ui.NewSignal(false)
+		readOnlyB := ui.NewSignal(true)
+		var readerA, readerB ui.Element
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
+				ui.Button("Switch and select").Key("switch").OnClick(func() {
+					readOnlyA.Set(true)
+					readOnlyB.Set(false)
+					_ = st.Select(d, selected("first", 0, 4))
+				})
+				readerA = annotation.Reader(&st, d, annotation.ReaderOptions{
+					Embedded: true,
+					ReadOnly: readOnlyA.Get,
+				}).Key("reader-a")
+				readerB = annotation.Reader(&st, d, annotation.ReaderOptions{
+					Embedded: true,
+					ReadOnly: readOnlyB.Get,
+				}).Key("reader-b")
+			})
+		}, testkit.WithSize(460, 760), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		if err := tt.Click("Switch and select"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !readerB.FocusWithin() || readerA.FocusWithin() {
+			t.Fatalf("same-event Reader availability swap focused wrong reader: inA=%v inB=%v", readerA.FocusWithin(), readerB.FocusWithin())
+		}
+		tt.Type("typed-in-b")
+		tt.Frame()
+		if st.Draft() != "typed-in-b" {
+			t.Fatalf("same-event availability swap lost Reader B editor focus: draft=%q", st.Draft())
+		}
+	})
+}
+
 func TestParagraphHitCacheReleasesSupersededDocuments(t *testing.T) {
 	const count = 8
 	makeSnap := func(idx int) *annotation.Document {

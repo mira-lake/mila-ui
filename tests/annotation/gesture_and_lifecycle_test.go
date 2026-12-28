@@ -1058,6 +1058,67 @@ func TestOutOfScopeDragPreservesExistingDraftOnCancelAndRelease(t *testing.T) {
 			}
 		})
 	}
+
+	for _, chord := range []struct {
+		name string
+		mods ui.Modifiers
+	}{
+		{"ctrl_k", ui.Ctrl},
+		{"super_k", ui.Super},
+	} {
+		t.Run("mid_drag_shortcut/"+chord.name, func(t *testing.T) {
+			d, err := annotation.NewDocument("mid-drag-k", "v1", []annotation.Paragraph{
+				{ID: "first", Spans: []ui.Span{{Text: "Alpha beta gamma delta epsilon zeta eta theta iota kappa."}}},
+				{ID: "second", Spans: []ui.Span{{Text: "Second paragraph body text."}}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var st annotation.State
+			if err := st.Select(d, selected("second", 0, 6)); err != nil {
+				t.Fatal(err)
+			}
+			st.SetDraft("Keep this draft")
+
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(60)).Children(func() {
+					annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true}).Key("reader")
+				})
+			}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			r, ok := tt.Find("Alpha beta gamma delta epsilon zeta eta theta iota kappa.")
+			if !ok {
+				t.Fatal("source paragraph missing")
+			}
+			start := ui.Point{X: r.X + 2, Y: r.Y + r.H/2}
+			outside := ui.Point{X: r.X + r.W + 48, Y: r.Y + r.H/2}
+
+			// Start dragging and issue Ctrl/Super+K while pointer is still held.
+			tt.Press(start, 0)
+			tt.MoveTo(outside)
+			tt.Key(chord.mods, ui.KeyK)
+			tt.Frame()
+			if !st.HasSelection() || st.Draft() != "Keep this draft" {
+				t.Fatalf("mid-drag %s overwrote existing draft: hasSel=%v draft=%q", chord.name, st.HasSelection(), st.Draft())
+			}
+
+			// Canceling the drag leaves the existing draft intact.
+			tt.CancelPress()
+			tt.Frame()
+			if !st.HasSelection() || st.Draft() != "Keep this draft" {
+				t.Fatalf("cancel after mid-drag %s lost existing draft: hasSel=%v draft=%q", chord.name, st.HasSelection(), st.Draft())
+			}
+
+			// After the drag ends, explicit Ctrl/Super+K adopts the preserved selection.
+			tt.Key(chord.mods, ui.KeyK)
+			tt.Frame()
+			if !st.HasSelection() || st.Draft() != "" {
+				t.Fatalf("post-drag %s did not adopt preserved selection: hasSel=%v draft=%q", chord.name, st.HasSelection(), st.Draft())
+			}
+		})
+	}
 }
 
 func TestCrossReaderDragCapturesOriginWithoutStealingOrLocate(t *testing.T) {
