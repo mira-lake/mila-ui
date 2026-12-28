@@ -22,10 +22,10 @@ const (
 // preferring an explicit state tab size, then the language default, then 4.
 func SideTabSize(stateTabSize, langTabSize int) int {
 	if stateTabSize > 0 {
-		return stateTabSize
+		return min(stateTabSize, 16)
 	}
 	if langTabSize > 0 {
-		return langTabSize
+		return min(langTabSize, 16)
 	}
 	return 4
 }
@@ -35,9 +35,7 @@ func SideTabSize(stateTabSize, langTabSize int) int {
 // With no tabs, pos is nil. Tab expansion beyond the comparison input
 // budget returns an empty display and no mapping.
 func ExpandTabs(line string, tabSize int) (string, []int) {
-	if tabSize <= 0 {
-		tabSize = 4
-	}
+	tabSize = SideTabSize(tabSize, 0)
 	if strings.IndexByte(line, '\t') < 0 {
 		return line, nil
 	}
@@ -117,22 +115,52 @@ type SplitWordPairKey struct {
 // highlight measurements so any version, font, tab-size, inline-mode, or scale
 // change invalidates the cache.
 type SplitWordCacheKey struct {
-	OldVer     uint64
-	NewVer     uint64
-	Inline     InlineMode
-	FontFamily string
-	FontSize   float32
-	FontWeight int
-	FontItalic bool
-	OldTabSize int
-	NewTabSize int
-	Scale      float32
+	OldVer                uint64
+	NewVer                uint64
+	Inline                InlineMode
+	FontFamily            string
+	FontSize              float32
+	FontWeight            int
+	FontItalic            bool
+	OldTabSize            int
+	NewTabSize            int
+	Scale                 float32
+	NoInvisibleCharacters bool
 }
 
 // Shape the entire line once. Highlight boundaries are rune offsets in
 // that layout, so kerning, ligatures and bidi runs keep their advances.
 type projectSpan = func([]SplitWordSpan, int, int) []SplitWordSpan
 type shapeLine = func(string) (float32, projectSpan)
+
+// A changed run can contain unchanged words with different trailing
+// spacing. Trim whole fields only, preserving the original byte offsets.
+func trimMatchingFields(a, b string) (int, string) {
+	const spaces = " \t\r\v\f"
+	original := len(a)
+	for a != "" && b != "" {
+		i, j := strings.IndexAny(a, spaces), strings.IndexAny(b, spaces)
+		if i < 0 {
+			i = len(a)
+		}
+		if j < 0 {
+			j = len(b)
+		}
+		if a[:i] != b[:j] {
+			break
+		}
+		a, b = strings.TrimLeft(a[i:], spaces), strings.TrimLeft(b[j:], spaces)
+	}
+	skip := original - len(a)
+	for a != "" && b != "" {
+		i, j := strings.LastIndexAny(a, spaces)+1, strings.LastIndexAny(b, spaces)+1
+		if a[i:] != b[j:] {
+			break
+		}
+		a, b = strings.TrimRight(a[:i], spaces), strings.TrimRight(b[:j], spaces)
+	}
+	return skip, a
+}
 
 func wordSpans(text string, pos []int, segments []textdiffcore.Segment, kind textdiffcore.Kind, mode InlineMode, ignoreSpace bool, project projectSpan) []SplitWordSpan {
 	var spans []SplitWordSpan
@@ -167,7 +195,18 @@ func wordSpans(text string, pos []int, segments []textdiffcore.Segment, kind tex
 			if kind == textdiffcore.Insert {
 				peer = i - 1
 			}
-			if change == "" || (peer >= 0 && peer < len(segments) && segments[peer].Kind != textdiffcore.Equal && segments[peer].Kind != kind && change == strings.Trim(segments[peer].Text, spaces)) {
+			if peer >= 0 && peer < len(segments) && segments[peer].Kind != textdiffcore.Equal && segments[peer].Kind != kind {
+				other := strings.Trim(segments[peer].Text, spaces)
+				if change == other {
+					continue
+				}
+				if mode != InlineChar {
+					skip, rest := trimMatchingFields(change, other)
+					lo += skip
+					change = rest
+				}
+			}
+			if change == "" {
 				continue
 			}
 		}
@@ -175,7 +214,7 @@ func wordSpans(text string, pos []int, segments []textdiffcore.Segment, kind tex
 		if kind == textdiffcore.Insert {
 			sourceStart = seg.NewStart
 		}
-		sourceStart += lo - (at - len(seg.Text))
+		sourceStart += utf8.RuneCountInString(seg.Text[:lo-(at-len(seg.Text))])
 		left, right := offset(lo), offset(lo+len(change))
 		if start < 0 {
 			start = left
@@ -199,8 +238,12 @@ func computePair(old, new string, key SplitWordCacheKey, ignoreSpace bool, oldAv
 	}
 	a, ap := ExpandTabs(old, key.OldTabSize)
 	b, bp := ExpandTabs(new, key.NewTabSize)
-	aw, projectOld := shape(a)
-	bw, projectNew := shape(b)
+	displayA, displayB := a, b
+	if !key.NoInvisibleCharacters {
+		displayA, displayB = boxedText(a), boxedText(b)
+	}
+	aw, projectOld := shape(displayA)
+	bw, projectNew := shape(displayB)
 	entry.OldFullW, entry.NewFullW = aw, bw
 	if aw > oldAvail && bw > newAvail {
 		entry.tooWide = true
@@ -225,6 +268,7 @@ type SplitWordCache struct {
 	ignoreSpace bool
 	valid       bool
 	key         SplitWordCacheKey
+	bases       map[Hunk]SplitWordPairKey
 	pairs       map[SplitWordPairKey]SplitWordLineCache
 }
 
@@ -232,12 +276,14 @@ type SplitWordCache struct {
 func (c *SplitWordCache) Reset() {
 	c.valid = false
 	clear(c.pairs)
+	clear(c.bases)
 }
 
 // SyncKey prepares the cache for key, clearing previously cached pairs whenever
 // any cache key component changes.
 func (c *SplitWordCache) SyncKey(key SplitWordCacheKey) {
 	if !c.valid || c.key != key {
+		clear(c.bases)
 		c.key = key
 		c.valid = true
 		if c.pairs == nil {
@@ -266,7 +312,7 @@ func (c *SplitWordCache) getOrCompute(pair SplitWordPairKey, read func(Side, int
 // intraline word overlays.
 func ClassicSplitWordLayout(
 	gutterW, charW, oldW, newW, trackW float32,
-	noLineNumbers, classicIndicators bool,
+	classicIndicators bool,
 ) (textOffset, oldAvail, newAvail float32) {
 	gw := kernelbase.NonNegFinite32(gutterW)
 	cw := kernelbase.NonNegFinite32(charW)
@@ -274,8 +320,7 @@ func ClassicSplitWordLayout(
 	nw := kernelbase.NonNegFinite32(newW)
 	tw := kernelbase.NonNegFinite32(trackW)
 	pad := float32(4)
-	if noLineNumbers {
-		gw = 0
+	if gw == 0 {
 		pad = 8
 	}
 	textOffset = gw + pad
@@ -306,7 +351,6 @@ type SplitWordProjectParams struct {
 	GutterW           float32
 	CharW             float32
 	TrackW            float32
-	NoLineNumbers     bool
 	ClassicIndicators bool
 	Pane              PaneLayout
 	CacheKey          SplitWordCacheKey
@@ -337,14 +381,14 @@ func ProjectSplitWordHighlights(
 	}
 	textOffset, oldAvail, newAvail := ClassicSplitWordLayout(
 		p.GutterW, p.CharW, p.Pane.OldW, p.Pane.NewW, p.TrackW,
-		p.NoLineNumbers, p.ClassicIndicators,
+		p.ClassicIndicators,
 	)
 	oldScrollX := kernelbase.NonNegFinite32(p.OldScrollX)
 	newScrollX := kernelbase.NonNegFinite32(p.NewScrollX)
 	oldClipMin := p.Pane.OldX + textOffset
 	oldClipMax := p.Pane.OldX + p.Pane.OldW
 	newClipMin := p.Pane.NewX + textOffset
-	newClipMax := p.Pane.NewX + max(float32(0), p.Pane.NewW-p.TrackW)
+	newClipMax := p.Pane.NewX + max(float32(0), p.Pane.NewW-kernelbase.NonNegFinite32(p.TrackW))
 	visTop := p.ScrollY + float64(p.LocalTop)
 	visBottom := p.ScrollY + float64(p.LocalBottom)
 	if !kernelbase.IsFinite64(visTop) || !kernelbase.IsFinite64(visBottom) {
@@ -367,16 +411,21 @@ func ProjectSplitWordHighlights(
 		}
 		first := FirstVisibleHunk(hunks, side, visTop, lineTop)
 		for _, h := range hunks[first:] {
+			if h.OldStart < 0 || h.NewStart < 0 {
+				continue
+			}
 			start, _ := h.lines(side)
 			if lineTop(side, start) >= visBottom {
 				break
 			}
-			if h.OldStart < 0 || h.NewStart < 0 {
+			if h.OldEnd <= h.OldStart || h.NewEnd <= h.NewStart {
 				continue
 			}
 			pairs := min(h.OldEnd-h.OldStart, h.NewEnd-h.NewStart)
-			if pairs <= 0 {
-				continue
+			base := cache.pairBase(h, lineText)
+			start = base.OldLine
+			if side == SideNew {
+				start = base.NewLine
 			}
 			k := sort.Search(pairs, func(k int) bool { return lineTop(side, start+k)+float64(p.LineHeight) > visTop })
 			for ; k < pairs; k++ {
@@ -388,7 +437,7 @@ func ProjectSplitWordHighlights(
 				if !kernelbase.IsFinite32(y) {
 					continue
 				}
-				pair := SplitWordPairKey{h.OldStart + k, h.NewStart + k}
+				pair := SplitWordPairKey{base.OldLine + k, base.NewLine + k}
 				entry := cache.getOrCompute(pair, lineText, oldAvail, newAvail, shape)
 				width, spans := entry.OldFullW, entry.OldSpans
 				if side == SideNew {

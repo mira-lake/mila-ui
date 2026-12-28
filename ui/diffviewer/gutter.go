@@ -114,6 +114,24 @@ func splitLineShape(l *ui.TextLayout) (float32, spanProjector) {
 	}
 }
 
+func (v *viewer) gutterWidth(charW, lh float32) float32 {
+	d := v.d
+	marks := diffviewercore.GutterMarks{Any: len(d.GutterMarks) > 0}
+	for _, m := range d.GutterMarks {
+		switch m.Icon {
+		case editor.GutterDot:
+		case editor.GutterBookmark:
+			marks.Bookmark = true
+		default:
+			marks.OtherIcon = true
+		}
+		if marks.OtherIcon && marks.Bookmark {
+			break
+		}
+	}
+	return marks.Width(charW, lh, d.Old.LineCount(), d.New.LineCount(), d.NoLineNumbers)
+}
+
 func (local *viewer) paintGutter(input ui.Element) {
 	s := local.d
 	dirReader := mount.WatchDirection(local.c, input)
@@ -226,7 +244,8 @@ func (local *viewer) paintGutter(input ui.Element) {
 		}
 		textCache := local.textCache
 		charW, oneLineH := codechrome.MeasureCharSize(p, font)
-		gutterW := diffviewercore.GutterWidth(charW, s.Old.LineCount(), s.New.LineCount(), s.NoLineNumbers)
+		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
+		gutterW := local.gutterWidth(charW, lh)
 		scrollY := s.ScrollY()
 		layout := toCoreLayout(s.Layout)
 		unified := layout == diffviewercore.LayoutUnified
@@ -237,7 +256,6 @@ func (local *viewer) paintGutter(input ui.Element) {
 		}
 		trackW := diffviewercore.TrackWidth(s.NoScrollbars, s.FitContent, themeTrackW)
 		pane := local.splitPaneLayout(r.X, r.W, gutterW, charW, s.SplitPercent, themeTrackW, unified)
-		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
 		lineTop := stateLineTop(s)
 
 		if needEmptyOldFiller && !s.NoBackground && !unified && s.Old.Len() == 0 && s.New.Len() > 0 {
@@ -278,20 +296,20 @@ func (local *viewer) paintGutter(input ui.Element) {
 					GutterW:           gutterW,
 					CharW:             charW,
 					TrackW:            trackW,
-					NoLineNumbers:     s.NoLineNumbers,
 					ClassicIndicators: classicIndicators,
 					Pane:              pane,
 					CacheKey: diffviewercore.SplitWordCacheKey{
-						OldVer:     s.Old.Version(),
-						NewVer:     s.New.Version(),
-						Inline:     toCoreInline(s.Inline),
-						FontFamily: font.Family,
-						FontSize:   font.Size,
-						FontWeight: font.Weight,
-						FontItalic: font.Italic,
-						OldTabSize: oldTabSize,
-						NewTabSize: newTabSize,
-						Scale:      p.Scale(),
+						NoInvisibleCharacters: s.NoInvisibleCharacters,
+						OldVer:                s.Old.Version(),
+						NewVer:                s.New.Version(),
+						Inline:                toCoreInline(s.Inline),
+						FontFamily:            font.Family,
+						FontSize:              font.Size,
+						FontWeight:            font.Weight,
+						FontItalic:            font.Italic,
+						OldTabSize:            oldTabSize,
+						NewTabSize:            newTabSize,
+						Scale:                 p.Scale(),
 					},
 					WantOld: wordDelTint.A > 0,
 					WantNew: wordAddTint.A > 0,
