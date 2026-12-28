@@ -74,3 +74,73 @@ func BenchmarkSingleMove(b *testing.B) {
 		}
 	}
 }
+
+func makeBenchmarkTree(dirs, filesPerDir int) []*entry {
+	roots := make([]*entry, dirs)
+	for d := range dirs {
+		prefix := "dir-" + strconv.Itoa(d)
+		kids := make([]*entry, filesPerDir)
+		for f := range filesPerDir {
+			name := prefix + "-file-" + strconv.Itoa(f) + ".go"
+			kids[f] = file(name)
+		}
+		roots[d] = dir(prefix, kids...)
+		roots[d].open = true
+	}
+	return roots
+}
+
+func BenchmarkReindexAndProjectLargeTree(b *testing.B) {
+	roots := makeBenchmarkTree(200, 200) // 40,200 nodes across 200 directories
+
+	b.Run("Reindex", func(b *testing.B) {
+		tr := indexed(roots...)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			tr.Reindex(len(roots), entryAt(roots), nil, choice{}, "")
+		}
+	})
+
+	b.Run("ProjectHostOrder", func(b *testing.B) {
+		tr := indexed(roots...)
+		open := choice{}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			tr.Project(len(roots), entryAt(roots), Options{Compact: true}, nil, choice{}, open)
+		}
+	})
+
+	b.Run("ProjectSortByName", func(b *testing.B) {
+		tr := indexed(roots...)
+		open := choice{}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			tr.Project(len(roots), entryAt(roots), Options{Compact: true, SortByName: true}, nil, choice{}, open)
+		}
+	})
+}
+
+func BenchmarkProjectHiddenLargeSubtree(b *testing.B) {
+	ignoredKids := make([]*entry, 100000)
+	for i := range ignoredKids {
+		ignoredKids[i] = file("ignored-" + strconv.Itoa(i) + ".tmp")
+	}
+	ignoredRoot := dir("node_modules", ignoredKids...)
+	ignoredRoot.Ignored = true
+	visibleFile := file("main.go")
+	roots := []*entry{ignoredRoot, visibleFile}
+	tr := indexed(roots...)
+	open := choice{}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		tr.Project(len(roots), entryAt(roots), Options{Compact: true, HideIgnored: true}, nil, choice{}, open)
+		if len(tr.Rows) != 1 {
+			b.Fatalf("expected 1 visible row, got %d", len(tr.Rows))
+		}
+	}
+}

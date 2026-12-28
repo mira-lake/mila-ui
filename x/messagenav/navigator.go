@@ -156,7 +156,7 @@ func Navigator[V ui.ListValue[Entry]](s *NavigatorState, entries V, o NavigatorO
 	readEntries, _, _ := readers.InitialList[Entry](entries)
 	return mountNavigator(s, func(includeReverted bool) *entryProjection {
 		return s.projectEntries(readEntries(), includeReverted)
-	}, o)
+	}, false, o)
 }
 
 func (s *NavigatorState) projectEntries(entries []Entry, includeReverted bool) *entryProjection {
@@ -184,7 +184,7 @@ func readOptionalInt(fn func() int) int {
 	return fn()
 }
 
-func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entryProjection, o NavigatorOptions) ui.Element {
+func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entryProjection, indexed bool, o NavigatorOptions) ui.Element {
 	c := ui.Current()
 	openSig := st.ensureOpen()
 	winSize := c.Size()
@@ -253,7 +253,10 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		return project(includeReverted.Get())
 	}, nil)
 	readSharedView := func() entryView {
-		return projMemo.Get().view
+		if proj := projMemo.Get(); proj != nil {
+			return proj.view
+		}
+		return entryView{}
 	}
 
 	coarseMemo := ui.NewMemo(func() bool {
@@ -420,6 +423,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		mountRail(&st.Rail, entrySource{
 			readView: readSharedView,
 			dynamic:  true,
+			indexed:  indexed,
 		}, railOpts, openSig, func() bool {
 			if openSig.Peek() {
 				closePanel()
@@ -469,6 +473,9 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 
 	// Anchored directory overlay panel.
 	ui.Show(openSig, func() {
+		ui.OnCleanup(func() {
+			st.Directory.core.ResetDirectory()
+		})
 		bounds := overlay.WatchAnchorLayout(anchor).Bounds()
 		alignStartMemo := ui.NewMemo(func() bool {
 			sz := winSize.Get()
@@ -566,10 +573,18 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 						s.Overflow(s.Clip),
 					}
 					if !reduced.Get() {
+						var enterOff, exitOff s.Attr
+						if alignStart {
+							enterOff, exitOff = s.Y(-8), s.Y(-4)
+						} else if isRTL {
+							enterOff, exitOff = s.X(8), s.X(4)
+						} else {
+							enterOff, exitOff = s.X(-8), s.X(-4)
+						}
 						attrs = append(attrs,
 							ui.Animate(directoryPanelTransition),
-							s.Enter(s.Opacity(0), s.Scale(0.96), s.X(-8)),
-							s.Exit(s.Opacity(0), s.Scale(0.98), s.X(-4)),
+							s.Enter(s.Opacity(0), s.Scale(0.96), enterOff),
+							s.Exit(s.Opacity(0), s.Scale(0.98), exitOff),
 						)
 					}
 					return s.Of(attrs...)
@@ -592,25 +607,31 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 				})
 
 				// Synchronize local toggle signals for Pin and IncludeReverted so
-				// zero-frame ancestor-disabled releases can cleanly revert without
-				// touching external prefs or invoking OnPrefsChange.
+				// zero-frame ancestor-disabled releases and vetoed host writes
+				// cleanly revert without drifting from authoritative prefs.
 				pinnedSig := ui.NewSignal(peekPrefs().Pinned).OwnedWrite()
 				includeSig := ui.NewSignal(peekPrefs().IncludeReverted).OwnedWrite()
-				syncingPrefs := false
+				syncToggleSigs := func() {
+					cur := peekPrefs()
+					if pinnedSig.Peek() != cur.Pinned {
+						pinnedSig.Set(cur.Pinned)
+					}
+					if includeSig.Peek() != cur.IncludeReverted {
+						includeSig.Set(cur.IncludeReverted)
+					}
+				}
 				readers.WatchInt(readPrefBits, func(bits, _ int) {
 					if !panelAlive {
 						return
 					}
 					pinned := bits&1 != 0
 					incRev := bits&2 != 0
-					syncingPrefs = true
 					if pinnedSig.Peek() != pinned {
 						pinnedSig.Set(pinned)
 					}
 					if includeSig.Peek() != incRev {
 						includeSig.Set(incRev)
 					}
-					syncingPrefs = false
 				})
 
 				// Header: title + Refresh + Pin + Close.
@@ -663,17 +684,16 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 						paintutil.ControlRadius(tokens),
 					)
 					ui.Watch(pinnedSig.Get, func(nextVal, prevVal bool) {
-						if !panelAlive || syncingPrefs || nextVal == prevVal || nextVal == peekPrefs().Pinned {
+						if !panelAlive || nextVal == prevVal || nextVal == peekPrefs().Pinned {
 							return
 						}
 						if !checkAvailable() {
-							syncingPrefs = true
 							pinnedSig.Set(peekPrefs().Pinned)
-							syncingPrefs = false
 							return
 						}
 						if next, changed := messagenavcore.TogglePinned(peekPrefs(), nextVal); changed {
 							applyPrefs(next)
+							syncToggleSigs()
 						}
 					})
 
@@ -688,8 +708,12 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 
 				// Body: searchable, numbered directory.
 				summaryFn := func() string {
+					indexedTurns := 0
+					if proj := projMemo.Get(); proj != nil {
+						indexedTurns = proj.indexed
+					}
 					spec := messagenavcore.ResolveSummary(
-						projMemo.Get().indexed,
+						indexedTurns,
 						readOptionalInt(o.TotalTurns),
 						readOptionalInt(o.SavedTurns),
 						prop.ReadBool(o.Incomplete),
@@ -717,7 +741,11 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 					action()
 					if shouldDismiss {
 						if alive && !openSig.Peek() && !isDisabledNow() && !gate.Peek().Hidden && anchor.Valid() {
-							anchor.Focus()
+							panelFocus := activePanel.Valid() && ui.Untrack(activePanel.FocusWithin)
+							focusLost := !ui.Untrack(c.Root().FocusWithin) && !c.FocusInOverlay()
+							if panelFocus || focusLost {
+								anchor.Focus()
+							}
 						}
 						st.core.ReturnFocus = false
 					}
@@ -743,8 +771,10 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 						src: entrySource{
 							readView: readSharedView,
 							dynamic:  true,
+							indexed:  indexed,
 						},
 						fillHeight:    true,
+						preserveMount: true,
 						listRef:       &controls[resultsFocus],
 						clearRef:      &controls[clearFocus],
 						onEditorMount: func(editor *ui.TextInputElement) { search = editor; controls[editorFocus] = editor.Element },
@@ -768,17 +798,16 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 						})
 					})
 					ui.Watch(includeSig.Get, func(nextVal, prevVal bool) {
-						if !panelAlive || syncingPrefs || nextVal == prevVal || nextVal == peekPrefs().IncludeReverted {
+						if !panelAlive || nextVal == prevVal || nextVal == peekPrefs().IncludeReverted {
 							return
 						}
 						if !checkAvailable() {
-							syncingPrefs = true
 							includeSig.Set(peekPrefs().IncludeReverted)
-							syncingPrefs = false
 							return
 						}
 						if next, changed := messagenavcore.ToggleIncludeReverted(peekPrefs(), nextVal); changed {
 							applyPrefs(next)
+							syncToggleSigs()
 						}
 					})
 

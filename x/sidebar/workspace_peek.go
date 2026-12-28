@@ -87,7 +87,7 @@ func (v *workspaceView) bindSpotlight() {
 
 	readers.WatchInt(func() int {
 		a := v.availability.Get()
-		if a.Disabled || !a.InView || a.Hidden {
+		if a.Disabled || !a.InView || a.Hidden || v.drag.moving.Get() {
 			return 0
 		}
 		jumpEnabled := prop.ReadBool(v.o.Jump.Enabled)
@@ -116,7 +116,7 @@ func (v *workspaceView) bindSpotlight() {
 		if mode != workspaceSpotlightNone {
 			holdCancel = c.After(theme.DurationNormal, func() {
 				holdCancel = nil
-				if !v.blocked() {
+				if !v.blocked() && !v.drag.moving.Peek() {
 					v.mode.Set(mode)
 				}
 			})
@@ -133,7 +133,7 @@ func (v *workspaceView) bindSpotlight() {
 	}, func(count int) {
 		for i := range count {
 			ui.Shortcut(jumpMod, workspaceJumpKeys[i], func() {
-				if v.blocked() || !readers.PeekBool(v.o.Jump.Enabled) {
+				if v.blocked() || v.drag.active() || !readers.PeekBool(v.o.Jump.Enabled) {
 					return
 				}
 				m := v.model.Peek()

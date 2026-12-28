@@ -113,7 +113,7 @@ func NavigateHighlight(catalog OptionCatalog, indices []int, from int, action Na
 	if catalog == nil || len(indices) == 0 {
 		return -1
 	}
-	if from >= len(indices) {
+	if from < 0 || from >= len(indices) {
 		from = -1
 	}
 	if pageSize < 1 {
@@ -143,7 +143,12 @@ func NavigateHighlight(catalog OptionCatalog, indices []int, from int, action Na
 				return i
 			}
 		}
-		return StepHighlight(catalog, indices, from, 1)
+		if target < len(indices)-1 {
+			if next := StepHighlight(catalog, indices, target, 1); next != target {
+				return next
+			}
+		}
+		return from
 	case NavPageUp:
 		if from < 0 {
 			return NavigateHighlight(catalog, indices, -1, NavLast, pageSize)
@@ -154,7 +159,12 @@ func NavigateHighlight(catalog OptionCatalog, indices []int, from int, action Na
 				return i
 			}
 		}
-		return StepHighlight(catalog, indices, from, -1)
+		if target > 0 {
+			if next := StepHighlight(catalog, indices, target, -1); next != target {
+				return next
+			}
+		}
+		return from
 	default:
 		return from
 	}

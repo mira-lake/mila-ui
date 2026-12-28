@@ -103,15 +103,6 @@ func mountKeyedBadge(read func() badge.Item, readDisabled func() bool, boxed boo
 	})
 }
 
-func invokeItemCallbacks(id string, onClick func(), onAction func(string)) {
-	if onClick != nil {
-		onClick()
-	}
-	if onAction != nil {
-		onAction(id)
-	}
-}
-
 func formatToolbarBadgeSummary(c *ui.Context, bo badge.Item) string {
 	text := badge.DisplayText(bo)
 	summary := i18n.BadgeAccessibleSummaryIn(c, badge.Visible(bo), bo.Label, text, uint8(bo.Presence), bo.Dot)
@@ -143,97 +134,6 @@ func itemTooltipText(item Item) string {
 		hint = item.Shortcut.Hint
 	}
 	return toolbarcore.TooltipText(item.Tooltip, item.Label, hint, item.Icon != nil && !item.ShowLabel)
-}
-
-func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() Item, onAction func(string), disabled func() bool, pressed *ui.Signal[bool], toggle bool) {
-	var (
-		primary, awaitingRelease, pressCanceled, blockClick bool
-		blockGen                                            uint64
-	)
-	mount.ObserveInput(elem, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				pressCanceled = false
-				awaitingRelease = true
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 && !ev.Canceled {
-				awaitingRelease = false
-			}
-		case ui.InputKeyDown:
-			pressCanceled = false
-			blockClick = false
-			blockGen++
-		}
-	})
-	mount.ObservePress(elem, func(down bool) {
-		if !down && awaitingRelease {
-			pressCanceled = true
-			primary = false
-			awaitingRelease = false
-			pressed.Set(false)
-		}
-	})
-	elem.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			blockClick = false
-			blockGen++
-			pressCanceled = false
-			primary = ev.Button == 0 && !disabled()
-			pressed.Set(primary)
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				if !primary || pressCanceled || awaitingRelease || disabled() {
-					blockClick = true
-					blockGen++
-					gen := blockGen
-					c.Post(func() {
-						if *alive && blockGen == gen {
-							blockClick = false
-						}
-					})
-				}
-				primary = false
-				pressCanceled = false
-				awaitingRelease = false
-			}
-			pressed.Set(false)
-		case ui.PointerCancel:
-			primary = false
-			awaitingRelease = false
-			pressCanceled = false
-			blockClick = false
-			blockGen++
-			pressed.Set(false)
-		}
-	})
-	elem.OnClick(func() {
-		if blockClick || pressCanceled {
-			blockClick = false
-			pressCanceled = false
-			return
-		}
-		if disabled() {
-			return
-		}
-		it := readers.UntrackValue(readItem)
-		if itemMeta(it).Unavailable() || len(it.Children) > 0 {
-			return
-		}
-		if toggle {
-			sig, ok := it.Checked.(*ui.Signal[bool])
-			if !ok || sig == nil {
-				return
-			}
-			next := !sig.Peek()
-			sig.Set(next)
-
-			elem.SetChanged()
-		}
-		invokeItemCallbacks(it.ID, it.OnClick, onAction)
-	})
 }
 
 // A menu trigger opens in the SDK. Veto the gesture before the popup's
@@ -469,9 +369,9 @@ func renderInlineActionOrToggle(
 	} else {
 		elem = ui.ButtonBase()
 	}
-	bindItemClick(c, alive, elem, readItem, onAction, func() bool {
-		return !*alive || !canActivate() || ui.Untrack(unavailable)
-	}, pressedSig, isToggle)
+	bindItemClick(c, elem, readItem, onAction, func() bool {
+		return *alive && canActivate() && !ui.Untrack(unavailable)
+	}, pressedSig, isToggle, nil)
 	elem.OnHover(hoveredSig.Set)
 	iconOnlyMemo := ui.NewMemo(func() bool { return inlineSquare(readItem()) })
 	cutout := applyInlineToolbarFace(
@@ -569,9 +469,9 @@ func renderInlineSwitch(
 		return readVisualDisabled() || readBusy() || !readers.Writable(readItem().Checked)
 	})
 	elem := choiceinput.Switch(checked, nil)
-	bindItemClick(c, alive, elem, readItem, onAction, func() bool {
-		return !*alive || !canActivate() || nativeUnavail.Peek()
-	}, pressedSig, true)
+	bindItemClick(c, elem, readItem, onAction, func() bool {
+		return *alive && canActivate() && !nativeUnavail.Peek()
+	}, pressedSig, true, nil)
 	elem.OnHover(hoveredSig.Set)
 	elem.DimDisabled(false).Disabled(nativeUnavail.Get).Busy(readBusy)
 

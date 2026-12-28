@@ -23,6 +23,7 @@ type workspaceRow struct {
 	slot         ui.Reader[*workspaceSlot]
 	data         ui.Reader[*workspaceData]
 	lastData     *workspaceData
+	primary      bool
 	cancelled    bool
 	selected     ui.Reader[bool]
 	hover, press *ui.Signal[bool]
@@ -320,9 +321,11 @@ func (r *workspaceRow) selectWorktree() {
 
 func (r *workspaceRow) bindInput() {
 	v, id := r.v, r.id
+	c := ui.Current()
 	var toggled time.Time
-	var primary, pointerClick, pressOpen bool
+	var pointerClick, pressOpen bool
 	var restoreOpen, wrote bool
+	var releaseSeq uint64
 	toggle := func(d *workspaceData) {
 		if id.Kind == sidebarcore.NodeProject {
 			p := &r.slot.Peek().model.src.projects[r.slot.Peek().ref.PI]
@@ -334,22 +337,50 @@ func (r *workspaceRow) bindInput() {
 		}
 		v.notifyToggle(id, !d.open)
 	}
+	scheduleReleaseCleanup := func() {
+		releaseSeq++
+		seq := releaseSeq
+		c.Post(func() {
+			if v.alive && releaseSeq == seq && !r.primary {
+				r.cancelled = false
+				pointerClick = false
+			}
+		})
+	}
 	r.el.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Button != 0 || ev.Kind == ui.PointerCancel {
-			primary = false
-			r.cancelled = true
+		if ev.Button != 0 {
+			if r.primary {
+				r.primary = false
+				r.cancelled = true
+				scheduleReleaseCleanup()
+			}
+			v.cancelDrag(false)
+			return
+		}
+		if ev.Kind == ui.PointerCancel {
+			r.primary = false
+			pointerClick = false
+			r.cancelled = false
 			v.cancelDrag(false)
 			return
 		}
 		if !r.current() {
-			primary = false
+			wasPrimary := r.primary
+			r.primary = false
 			v.cancelDrag(false)
-			r.cancelled = true
+			if wasPrimary && ev.Kind == ui.PointerRelease {
+				r.cancelled = true
+				scheduleReleaseCleanup()
+			} else {
+				r.cancelled = false
+				pointerClick = false
+			}
 			return
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
-			primary = true
+			releaseSeq++
+			r.primary = true
 			pointerClick = false
 			d := r.data.Peek()
 			pressOpen = d.open
@@ -365,36 +396,46 @@ func (r *workspaceRow) bindInput() {
 			v.startDrag(r, ev)
 			r.cancelled = false
 		case ui.PointerMove:
-			if primary && v.moveDrag(r, ev) {
+			if r.primary && v.moveDrag(r, ev) {
 				r.cancelled = true
 				toggled = time.Time{}
 			}
 		case ui.PointerRelease:
-			if !primary {
+			if !r.primary {
 				r.cancelled = true
+				scheduleReleaseCleanup()
 				return
 			}
-			primary = false
+			r.primary = false
 			pointerClick = true
 			if v.releaseDrag(r, ev) || r.cancelled || pressOpen != r.data.Peek().open {
 				r.cancelled = true
 				toggled = time.Time{}
 			}
+			scheduleReleaseCleanup()
 		}
 	}).OnKey(func(k ui.KeyEvent) bool {
 		if k.Key == ui.KeyEnter || k.Key == ui.KeySpace {
 			if !r.el.Focused() {
 				return false
 			}
-			if primary || v.drag.active() || !r.current() {
+			if r.primary || v.drag.active() || !r.current() {
 				return true
 			}
+			releaseSeq++
 			pointerClick = false
 			r.cancelled = false
 		}
 		return false
 	}).OnClick(func() {
-		if r.cancelled || !r.current() {
+		if r.primary && r.cancelled {
+			return
+		}
+		cancelled := r.cancelled
+		wasPointer := pointerClick
+		r.cancelled = false
+		pointerClick = false
+		if cancelled || !r.current() {
 			return
 		}
 		d := r.data.Peek()
@@ -404,7 +445,7 @@ func (r *workspaceRow) bindInput() {
 			}
 		} else {
 			toggled = time.Time{}
-			if pointerClick && id.Kind == sidebarcore.NodeWorktree {
+			if wasPointer && id.Kind == sidebarcore.NodeWorktree {
 				toggled = ui.Current().Now()
 				restoreOpen = d.open
 				wrote = len(d.wt.Sessions) > 0

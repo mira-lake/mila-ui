@@ -64,6 +64,11 @@ func treeCheckStateToUI(state pickercore.CheckState) ui.CheckState {
 	}
 }
 
+type treeMultiTagNav struct {
+	region   ui.Element
+	onTabOut func(backward bool) bool
+}
+
 func mountTreeMultiPopupBody(
 	c *ui.Context,
 	selected *ui.Signal[[]string],
@@ -73,6 +78,7 @@ func mountTreeMultiPopupBody(
 	tokens ui.Reader[*theme.Tokens],
 	dis *pickerDisabled,
 	roomMemo *ui.Memo[float32],
+	tagNav *treeMultiTagNav,
 	available func() bool,
 	onRemoved func(byKey bool),
 	treeBody func(setMultiple func([]string), height func() float32),
@@ -121,6 +127,14 @@ func mountTreeMultiPopupBody(
 			s.MinHeight(func() float32 { return budgetMemo.Get().minTagHeight }),
 			s.MaxHeight(func() float32 { return budgetMemo.Get().maxTagHeight }),
 		)
+		if tagNav != nil {
+			tagNav.region = tags
+			ui.OnCleanup(func() {
+				if tagNav.region == tags {
+					tagNav.region = ui.Element{}
+				}
+			})
+		}
 		setMultiple := func(ids []string) {
 			// Keep the actual wrapped height across local edits. External selection,
 			// source or room changes invalidate the override and measure afresh.
@@ -134,7 +148,7 @@ func mountTreeMultiPopupBody(
 			}
 		}
 		tags.Children(func() {
-			mountTreeMultiTags(c, selected, popupSnapMemo, ro, tokens, dis, setMultiple, available, onRemoved)
+			mountTreeMultiTags(c, selected, popupSnapMemo, ro, tokens, dis, tagNav, setMultiple, available, onRemoved)
 		})
 		divider.Divider(divider.Options{Hairline: true, Decorative: true})
 
@@ -167,6 +181,7 @@ func mountTreeMultiTags(
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
 	dis *pickerDisabled,
+	tagNav *treeMultiTagNav,
 	setMultiple func([]string),
 	available func() bool,
 	onRemoved func(byKey bool),
@@ -224,6 +239,24 @@ func mountTreeMultiTags(
 					return dis.Get() || ro.hasStatus()
 				})
 				chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
+				if tagNav != nil && tagNav.onTabOut != nil {
+					chip.OnKey(func(k ui.KeyEvent) bool {
+						if k.Key != ui.KeyTab {
+							return false
+						}
+						ids := selected.Peek()
+						if len(ids) == 0 {
+							return false
+						}
+						if k.Mods == ui.Shift && ids[0] == tagID {
+							return tagNav.onTabOut(true)
+						}
+						if k.Mods == 0 && ids[len(ids)-1] == tagID {
+							return tagNav.onTabOut(false)
+						}
+						return false
+					})
+				}
 				styleSelectChip(chip, tokens)
 			})
 		})

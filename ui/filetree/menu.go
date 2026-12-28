@@ -2,7 +2,6 @@ package filetree
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -20,33 +19,116 @@ const (
 	fileTreeCopyNameID  = "copy-file-name"
 )
 
-func (s *State) fileName(key string) string {
-	if s == nil || key == "" {
+// menuOpenSnapshot freezes the target identity, create directory, and top-level
+// batch delete list captured when a file menu opens so mid-menu selection,
+// hierarchy, or compaction changes never swap the command target or delete set.
+type menuOpenSnapshot struct {
+	open         bool
+	modelID      uint64
+	key          string
+	item         Item
+	createTarget Item
+	deleteItems  []Item
+}
+
+func (m *fileTreeModel) captureMenuSnapshot(key string) menuOpenSnapshot {
+	if m == nil {
+		return menuOpenSnapshot{}
+	}
+	var createTarget Item
+	if dirKey := m.Directory(key); dirKey != "" && m.node(dirKey) != nil {
+		createTarget = m.keys.item(dirKey)
+	}
+	return menuOpenSnapshot{
+		open:         true,
+		modelID:      m.instanceID,
+		key:          key,
+		item:         m.keys.item(key),
+		createTarget: createTarget,
+		deleteItems:  m.deleteTargets(key),
+	}
+}
+
+func (m *fileTreeModel) resolveCreateTarget(snap menuOpenSnapshot) (Item, bool) {
+	if m == nil || !snap.open || m.instanceID != snap.modelID || snap.createTarget == (Item{}) {
+		return Item{}, false
+	}
+	if m.nodeForItem(snap.item) == nil {
+		return Item{}, false
+	}
+	key, ok := m.keys.lookup(snap.item)
+	if !ok {
+		return Item{}, false
+	}
+	dirKey := m.Directory(key)
+	if dirKey == "" || m.keys.item(dirKey) != snap.createTarget {
+		return Item{}, false
+	}
+	parent := m.nodeForItem(snap.createTarget)
+	if parent == nil || !parent.Directory || parent.ReadOnly {
+		return Item{}, false
+	}
+	return snap.createTarget, true
+}
+
+func (rt *treeRuntime) actionsMenuSnapshot() menuOpenSnapshot {
+	_ = rt.actionsOpenSig.Get()
+	_ = rt.actionsTargetSig.Get()
+	_ = rt.viewTick.Get()
+	if rt.actionsMenuSnap.open {
+		return rt.actionsMenuSnap
+	}
+	if m := rt.boundModel; m != nil {
+		return m.captureMenuSnapshot(m.current())
+	}
+	return menuOpenSnapshot{}
+}
+
+func (rt *treeRuntime) actionsMenuGroups() []menu.MenuGroup {
+	return rt.fileMenuGroupsFor(rt.actionsMenuSnapshot())
+}
+
+func (rt *treeRuntime) actionsMenuTitle() string {
+	return rt.menuTitleFor(rt.actionsMenuSnapshot())
+}
+
+func (rt *treeRuntime) runActionsMenu(action string) {
+	snap := rt.actionsMenuSnap
+	if !rt.actionsOpenSig.Peek() {
+		rt.clearActionsMenuSnapshot()
+	}
+	rt.applyMenuActionForSnapshot(snap, action)
+}
+
+func (rt *treeRuntime) menuTitleFor(snap menuOpenSnapshot) string {
+	m := rt.boundModel
+	if m == nil || !snap.open || m.instanceID != snap.modelID {
 		return ""
 	}
-	if m := s.model(); m != nil {
-		if n := m.node(key); n != nil {
-			return n.Name
-		}
+	if n := m.nodeForItem(snap.item); n != nil {
+		return n.Name
 	}
 	return ""
 }
 
-func (rt *treeRuntime) fileMenuGroups(key string) []menu.MenuGroup {
+func (rt *treeRuntime) fileMenuGroupsFor(snap menuOpenSnapshot) []menu.MenuGroup {
 	_ = rt.viewTick.Get()
 	s, m := rt.st, rt.boundModel
 	readOnly := prop.ReadBool(rt.o.ReadOnly)
 	if s == nil || m == nil {
 		return nil
 	}
-	n := m.node(key)
+	var n *FileNode
+	if snap.open && m.instanceID == snap.modelID {
+		n = m.nodeForItem(snap.item)
+	}
 	writable := n != nil && !n.ReadOnly && !readOnly && rt.o.OnAction != nil && m.pending == nil
-	parent := m.node(m.Directory(key))
-	create := parent != nil && !parent.ReadOnly && !readOnly && rt.o.OnAction != nil && m.pending == nil
-	targets := m.deleteItems(key)
+	_, createOK := m.resolveCreateTarget(snap)
+	create := createOK && !readOnly && rt.o.OnAction != nil && m.pending == nil
+	canDelete := writable && m.canDeleteItems(snap.deleteItems)
 	deleteCount := ""
-	if len(targets) > 1 {
-		deleteCount = strconv.Itoa(len(targets))
+	if canDelete && len(snap.deleteItems) > 1 {
+		deleteCount = strconv.Itoa(len(snap.deleteItems))
 	}
 	var groups []menu.MenuGroup
 	if rt.o.OnOpenInTab != nil && n != nil && !n.Directory {
@@ -77,65 +159,58 @@ func (rt *treeRuntime) fileMenuGroups(key string) []menu.MenuGroup {
 				},
 			},
 		},
-		{ID: string(FileTreeDelete), Label: rt.text("Delete"), Icon: icons.Trash2(), Danger: true, Value: deleteCount, Disabled: !writable || len(targets) == 0},
+		{ID: string(FileTreeDelete), Label: rt.text("Delete"), Icon: icons.Trash2(), Danger: true, Value: deleteCount, Disabled: !canDelete},
 	}})
 	return groups
 }
 
-func (rt *treeRuntime) applyMenuAction(expectedModel uint64, key string, action string) {
-	rt.applyMenuActionForItem(expectedModel, key, Item{}, action)
-}
-
-func (rt *treeRuntime) applyMenuActionForItem(expectedModel uint64, key string, expectedItem Item, action string) {
+func (rt *treeRuntime) applyMenuActionForSnapshot(snap menuOpenSnapshot, action string) {
 	s, m := rt.st, rt.boundModel
-	if !rt.alive || m == nil || m.instanceID != expectedModel || !rt.canActFor(s, m) {
+	if !rt.alive || !snap.open || m == nil || m.instanceID != snap.modelID || !rt.canActFor(s, m) {
 		return
 	}
-	if s.prepare().node(key) == nil {
+	s.prepare()
+	n := m.nodeForItem(snap.item)
+	if n == nil {
 		return
 	}
-	item := m.keys.item(key)
-	if expectedItem != (Item{}) && item != expectedItem {
-		return
-	}
+	item := snap.item
 	rootPath := readers.PeekText(rt.o.RootPath)
 	switch action {
 	case fileTreeOpenInTabID:
-		if rt.o.OnOpenInTab != nil && !m.node(key).Directory {
+		if rt.o.OnOpenInTab != nil && !n.Directory {
 			rt.o.OnOpenInTab(item)
 		}
 		return
 	case fileTreeCopyAbsID:
-		rt.c.Clipboard().SetText(joinFileTreeRootPath(rootPath, item.Ref.Path))
+		rt.c.Clipboard().SetText(pathcore.JoinRoot(rootPath, item.Ref.Path, pathcore.StyleAuto))
 		return
 	case fileTreeCopyRelID:
-		rt.c.Clipboard().SetText(relativeFileTreePath(rootPath, item.Ref.Path))
+		rt.c.Clipboard().SetText(pathcore.RelativeToRoot(rootPath, item.Ref.Path, pathcore.StyleAuto))
 		return
 	case fileTreeCopyNameID:
-		if name := copyName(m.node(key)); name != "" {
+		if name := copyName(n); name != "" {
 			rt.c.Clipboard().SetText(name)
 		}
-		return
-	case "copy-path":
-		rt.c.Clipboard().SetText(item.Ref.Path)
 		return
 	}
 	if !rt.canWrite() {
 		return
 	}
 	if FileTreeAction(action) != FileTreeDelete {
-		targetKey := key
 		if FileTreeAction(action) == FileTreeNewFile || FileTreeAction(action) == FileTreeNewDirectory {
-			targetKey = m.Directory(key)
+			if createTarget, ok := m.resolveCreateTarget(snap); ok {
+				s.Edit(createTarget, FileTreeAction(action))
+			}
+			return
 		}
-		s.Edit(m.keys.item(targetKey), FileTreeAction(action))
+		s.Edit(item, FileTreeAction(action))
 		return
 	}
-	items := m.deleteItems(key)
-	if len(items) == 0 {
+	if !m.canDeleteItems(snap.deleteItems) {
 		return
 	}
-	if q, ok := s.Request(FileTreeDelete, item, items, ""); ok {
+	if q, ok := s.Request(FileTreeDelete, item, snap.deleteItems, ""); ok {
 		rt.o.OnAction(q)
 	}
 }
@@ -147,53 +222,32 @@ func copyName(n *FileNode) string {
 	return n.Name
 }
 
-func (m *fileTreeModel) deleteItems(key string) []Item {
-	if n := m.node(key); n == nil || n.ReadOnly {
+func (m *fileTreeModel) deleteTargets(key string) []Item {
+	if m.node(key) == nil {
 		return nil
 	}
 	if !m.chosen.Has(key) || m.chosen.Len() == 1 {
 		return []Item{m.keys.item(key)}
 	}
 	keys := m.TopItems(m.Tree.Selection(&m.chosen))
-	items := make([]Item, len(keys))
-	for i, k := range keys {
-		if n := m.node(k); n == nil || n.ReadOnly {
+	items := make([]Item, 0, len(keys))
+	for _, k := range keys {
+		if m.node(k) == nil {
 			return nil
 		}
-		items[i] = m.keys.item(k)
+		items = append(items, m.keys.item(k))
 	}
 	return items
 }
 
-func joinFileTreeRootPath(rootPath, rawPath string) string {
-	if rawPath == "" || rootPath == "" || pathcore.IsAbsolute(rawPath, pathcore.StyleAuto) {
-		return rawPath
+func (m *fileTreeModel) canDeleteItems(items []Item) bool {
+	if len(items) == 0 {
+		return false
 	}
-	return pathcore.Join(rootPath, rawPath, pathcore.StyleAuto)
-}
-
-func relativeFileTreePath(rootPath, rawPath string) string {
-	if rawPath == "" || rootPath == "" || !pathcore.IsAbsolute(rawPath, pathcore.StyleAuto) {
-		return rawPath
-	}
-	style := pathcore.ResolveStyle(pathcore.StyleAuto, rootPath, rawPath)
-	normRoot := pathcore.Normalize(rootPath, style)
-	normRaw := pathcore.Normalize(rawPath, style)
-	if normRoot == "" || normRaw == "" {
-		return rawPath
-	}
-	prefix := pathcore.WithTrailingSep(normRoot, style)
-	if len(normRaw) <= len(prefix) {
-		return rawPath
-	}
-	if style == pathcore.StyleWindows {
-		if strings.EqualFold(normRaw[:len(prefix)], prefix) {
-			return normRaw[len(prefix):]
+	for _, it := range items {
+		if n := m.nodeForItem(it); n == nil || n.ReadOnly {
+			return false
 		}
-		return rawPath
 	}
-	if strings.HasPrefix(normRaw, prefix) {
-		return normRaw[len(prefix):]
-	}
-	return rawPath
+	return true
 }

@@ -43,6 +43,9 @@ func (v *workspaceView) navigate(id sidebarcore.NodeID, k ui.KeyEvent) bool {
 	default:
 		return false
 	}
+	if v.drag.active() {
+		return true
+	}
 	model := v.model.Peek()
 	key, moved, toggled := v.applyNavMove(model, id, move)
 	if toggled {

@@ -196,17 +196,20 @@ func AttentionCount(projects []WorkspaceProject) int {
 	n := 0
 	for i := range projects {
 		p := &projects[i]
+		if len(p.Worktrees) > 0 {
+			for j := range p.Worktrees {
+				w := &p.Worktrees[j]
+				for k := range w.Sessions {
+					if SessionNeedsAttention(w.Sessions[k]) {
+						n++
+					}
+				}
+			}
+			continue
+		}
 		for j := range p.Sessions {
 			if SessionNeedsAttention(p.Sessions[j]) {
 				n++
-			}
-		}
-		for j := range p.Worktrees {
-			w := &p.Worktrees[j]
-			for k := range w.Sessions {
-				if SessionNeedsAttention(w.Sessions[k]) {
-					n++
-				}
 			}
 		}
 	}
@@ -218,19 +221,22 @@ func AttentionCount(projects []WorkspaceProject) int {
 func HasUnreadSessions(projects []WorkspaceProject) bool {
 	for i := range projects {
 		p := &projects[i]
+		if len(p.Worktrees) > 0 {
+			for j := range p.Worktrees {
+				w := &p.Worktrees[j]
+				for k := range w.Sessions {
+					s := &w.Sessions[k]
+					if !s.Exiting && sidebarcore.SessionTone(s.Status.Tone).HasUnread(s.Status.Unread) {
+						return true
+					}
+				}
+			}
+			continue
+		}
 		for j := range p.Sessions {
 			s := &p.Sessions[j]
 			if !s.Exiting && sidebarcore.SessionTone(s.Status.Tone).HasUnread(s.Status.Unread) {
 				return true
-			}
-		}
-		for j := range p.Worktrees {
-			w := &p.Worktrees[j]
-			for k := range w.Sessions {
-				s := &w.Sessions[k]
-				if !s.Exiting && sidebarcore.SessionTone(s.Status.Tone).HasUnread(s.Status.Unread) {
-					return true
-				}
 			}
 		}
 	}

@@ -58,25 +58,50 @@ type PreviewDecision struct {
 // State holds the UI-independent inspection, search projection, focus
 // arbitration, and preview timing state for one Rail or Directory surface.
 type State struct {
-	Cursor          int
-	Inspected       string
-	hasInspected    bool
-	Revealed        string
-	RevealedIndex   int
-	CenterActive    bool
-	Mounted         bool
-	LastQuery       string
-	PointerFocus    bool
-	KeyboardFocus   bool
-	DismissedHover  string
-	HoveredID       string
-	HoverSince      time.Time
-	LastPreviewAt   time.Time
-	PreviewShowing  bool
-	PreviewEntry    Entry
-	LeaveGraceSince time.Time
-	Directory       DirectoryProjection
-	TextScratch     TextScratch
+	Cursor            int
+	Inspected         string
+	hasInspected      bool
+	Revealed          string
+	RevealedIndex     int
+	CenterActive      bool
+	Mounted           bool
+	LastQuery         string
+	PointerFocus      bool
+	KeyboardFocus     bool
+	DismissedHover    string
+	hasDismissedHover bool
+	HoveredID         string
+	hasHovered        bool
+	HoverSince        time.Time
+	LastPreviewAt     time.Time
+	PreviewShowing    bool
+	PreviewEntry      Entry
+	hasPreviewEntry   bool
+	LeaveGraceSince   time.Time
+	Directory         DirectoryProjection
+	TextScratch       TextScratch
+}
+
+func (s *State) isDismissed(id string) bool {
+	return (s.hasDismissedHover || s.DismissedHover != "") && s.DismissedHover == id
+}
+
+func (s *State) hasHoveredID() bool {
+	return s.hasHovered || s.HoveredID != ""
+}
+
+// HasPreviewEntry reports whether PreviewEntry holds a hover or leave-grace
+// preview target, including one with an empty ID.
+func (s *State) HasPreviewEntry() bool {
+	return s.hasPreviewEntry || s.PreviewEntry.ID != ""
+}
+
+// SetInspected records the inspected row index and entry ID, including a valid
+// empty ID, so subsequent Inspect calls preserve the cursor across source updates.
+func (s *State) SetInspected(cursor int, id string) {
+	s.Cursor = cursor
+	s.Inspected = id
+	s.hasInspected = true
 }
 
 // ResetPreview clears all hover, dwell, warm-window, and leave-grace preview
@@ -84,8 +109,10 @@ type State struct {
 func (s *State) ResetPreview() {
 	s.PreviewShowing = false
 	s.DismissedHover, s.HoveredID = "", ""
+	s.hasDismissedHover, s.hasHovered = false, false
 	s.HoverSince, s.LastPreviewAt = time.Time{}, time.Time{}
 	s.PreviewEntry = Entry{}
+	s.hasPreviewEntry = false
 	s.LeaveGraceSince = time.Time{}
 }
 
@@ -250,36 +277,44 @@ func (s *State) ShouldApplyKeyboardFocusRing(focused, focusVisible bool) bool {
 func (s *State) SyncHoverPresence(over bool) {
 	if !over {
 		s.DismissedHover = ""
+		s.hasDismissedHover = false
 	}
 }
 
 // NoteHoveredID clears a previously dismissed hover ID once the pointer moves
 // onto a different entry.
 func (s *State) NoteHoveredID(entryID string) {
-	if entryID != s.DismissedHover {
+	if !s.isDismissed(entryID) {
 		s.DismissedHover = ""
+		s.hasDismissedHover = false
 	}
 }
 
 // DismissRailPreview handles Escape on the rail list, suppressing the active
 // or resting hovered entry from immediately reopening its preview.
-func (s *State) DismissRailPreview(hoveredID string) {
+func (s *State) DismissRailPreview(hoveredID string, hasHover bool) {
 	switch {
-	case hoveredID != "":
+	case hasHover:
 		s.DismissedHover = hoveredID
-	case s.PreviewEntry.ID != "":
+		s.hasDismissedHover = true
+	case s.HasPreviewEntry():
 		s.DismissedHover = s.PreviewEntry.ID
-	case s.HoveredID != "":
+		s.hasDismissedHover = true
+	case s.hasHoveredID():
 		s.DismissedHover = s.HoveredID
+		s.hasDismissedHover = true
 	}
 	s.PreviewEntry = Entry{}
+	s.hasPreviewEntry = false
 	s.LeaveGraceSince = time.Time{}
 }
 
 // DismissActivePreview handles Escape from the floating preview surface.
 func (s *State) DismissActivePreview(entryID string) {
 	s.DismissedHover = entryID
+	s.hasDismissedHover = true
 	s.PreviewEntry = Entry{}
+	s.hasPreviewEntry = false
 	s.LeaveGraceSince = time.Time{}
 }
 
@@ -300,10 +335,11 @@ func (s *State) StepPreview(in PreviewInput) PreviewDecision {
 	if in.HasHover {
 		hoveredID = in.HoverEntry.ID
 	}
-	if s.HoveredID != hoveredID {
+	if s.hasHoveredID() != in.HasHover || s.HoveredID != hoveredID {
 		s.HoverSince = time.Time{}
 	}
 	s.HoveredID = hoveredID
+	s.hasHovered = in.HasHover
 	if in.Suppress {
 		if s.PreviewShowing {
 			s.PreviewShowing = false
@@ -311,6 +347,7 @@ func (s *State) StepPreview(in PreviewInput) PreviewDecision {
 		}
 		s.HoverSince = time.Time{}
 		s.PreviewEntry = Entry{}
+		s.hasPreviewEntry = false
 		s.LeaveGraceSince = time.Time{}
 		return PreviewDecision{}
 	}
@@ -320,8 +357,9 @@ func (s *State) StepPreview(in PreviewInput) PreviewDecision {
 	case in.KeyboardActive && in.HasKB:
 		s.LeaveGraceSince = time.Time{}
 		s.PreviewEntry = Entry{}
+		s.hasPreviewEntry = false
 		decision = PreviewDecision{Mode: PreviewKeyboard, Entry: in.KBEntry}
-	case !in.KeyboardActive && in.HasHover && in.HoverEntry.ID != s.DismissedHover:
+	case !in.KeyboardActive && in.HasHover && !s.isDismissed(in.HoverEntry.ID):
 		s.LeaveGraceSince = time.Time{}
 		warmElapsed := in.Now.Sub(s.LastPreviewAt)
 		warm := s.PreviewShowing || (!s.LastPreviewAt.IsZero() && warmElapsed >= 0 && warmElapsed <= in.WarmWindow)
@@ -329,15 +367,19 @@ func (s *State) StepPreview(in PreviewInput) PreviewDecision {
 			s.HoverSince = in.Now
 		}
 		if wait := in.OpenDelay - in.Now.Sub(s.HoverSince); !warm && wait > 0 {
+			s.PreviewEntry = Entry{}
+			s.hasPreviewEntry = false
 			decision.Wait = wait
 		} else {
 			decision = PreviewDecision{Mode: PreviewHover, Entry: in.HoverEntry}
 			s.PreviewEntry = in.HoverEntry
+			s.hasPreviewEntry = true
 		}
-	case !in.KeyboardActive && s.PreviewShowing && s.PreviewEntry.ID != "" && s.PreviewEntry.ID != s.DismissedHover && in.HasGrace:
+	case !in.KeyboardActive && s.PreviewShowing && s.HasPreviewEntry() && !s.isDismissed(s.PreviewEntry.ID) && in.HasGrace:
 		if in.CloseDelay <= 0 {
 			s.LeaveGraceSince = time.Time{}
 			s.PreviewEntry = Entry{}
+			s.hasPreviewEntry = false
 		} else {
 			if s.LeaveGraceSince.IsZero() || in.Now.Before(s.LeaveGraceSince) {
 				s.LeaveGraceSince = in.Now
@@ -345,14 +387,17 @@ func (s *State) StepPreview(in PreviewInput) PreviewDecision {
 			if wait := in.CloseDelay - in.Now.Sub(s.LeaveGraceSince); wait > 0 {
 				decision = PreviewDecision{Mode: PreviewGrace, Entry: in.GraceEntry, Wait: wait}
 				s.PreviewEntry = in.GraceEntry
+				s.hasPreviewEntry = true
 			} else {
 				s.LeaveGraceSince = time.Time{}
 				s.PreviewEntry = Entry{}
+				s.hasPreviewEntry = false
 			}
 		}
 	default:
 		s.LeaveGraceSince = time.Time{}
 		s.PreviewEntry = Entry{}
+		s.hasPreviewEntry = false
 	}
 
 	if decision.Mode != PreviewNone {

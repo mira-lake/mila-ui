@@ -3,6 +3,7 @@ package tabscore
 import (
 	"math"
 	"testing"
+	"unicode"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
@@ -278,25 +279,35 @@ func TestStripStateRevealAndFocusRecovery(t *testing.T) {
 		t.Fatalf("lost panel focus = %v, want FocusSelectedTab", res.FocusTarget)
 	}
 
-	// Search focus selected recovers focus, gated by WindowHidden/StripDisabled.
+	// Lost list focus recovers focus, gated by WindowHidden/StripDisabled.
 	res = ReconcileRevealAndFocus(&st, items, ReconcileInput{
-		Selected:              1,
-		SelectedID:            "b",
-		PreviousIndex:         1,
-		SearchFocusSelectedID: "b",
-		WindowHidden:          true,
+		Selected:      1,
+		SelectedID:    "b",
+		PreviousIndex: 1,
+		HadListFocus:  true,
+		WindowHidden:  true,
 	})
 	if res.FocusTarget != focusNone {
 		t.Fatalf("hidden window focused %v", res.FocusTarget)
 	}
 	res = ReconcileRevealAndFocus(&st, items, ReconcileInput{
-		Selected:              1,
-		SelectedID:            "b",
-		PreviousIndex:         1,
-		SearchFocusSelectedID: "b",
+		Selected:      1,
+		SelectedID:    "b",
+		PreviousIndex: 1,
+		HadListFocus:  true,
+		StripDisabled: true,
+	})
+	if res.FocusTarget != focusNone {
+		t.Fatalf("disabled strip focused %v", res.FocusTarget)
+	}
+	res = ReconcileRevealAndFocus(&st, items, ReconcileInput{
+		Selected:      1,
+		SelectedID:    "b",
+		PreviousIndex: 1,
+		HadListFocus:  true,
 	})
 	if res.FocusTarget != FocusSelectedTab {
-		t.Fatalf("search focus = %v, want FocusSelectedTab", res.FocusTarget)
+		t.Fatalf("lost list focus = %v, want FocusSelectedTab", res.FocusTarget)
 	}
 }
 
@@ -382,15 +393,15 @@ func TestOverflowCompressionAndGeometry(t *testing.T) {
 	}
 
 	opts := StripOptions{Variant: VariantLine, Overflow: OverflowScroll}
-	if !ov.NeedsNavigation(opts, defaultTestMetrics, true) {
+	if !ov.NeedsNavigation(opts, defaultTestMetrics, true, false) {
 		t.Fatal("expected NeedsNavigation true for 800 list in 500 strip")
 	}
-	if capW := ov.CappedScrollMaxTabWidth(opts, defaultTestMetrics, 2, true); capW <= 40 || capW > 260 {
+	if capW := ov.CappedScrollMaxTabWidth(opts, defaultTestMetrics, 2, true, false); capW <= 40 || capW > 260 {
 		t.Fatalf("CappedScrollMaxTabWidth = %v", capW)
 	}
 	// Deck/compress/unmeasured preserves MaxTabWidth.
 	deckOpts := StripOptions{Variant: VariantDeck, MaxTabWidth: 180}
-	if got := ov.CappedScrollMaxTabWidth(deckOpts, defaultTestMetrics, 4, false); got != 180 {
+	if got := ov.CappedScrollMaxTabWidth(deckOpts, defaultTestMetrics, 4, false, false); got != 180 {
 		t.Fatalf("deck cap = %v, want 180", got)
 	}
 
@@ -530,10 +541,10 @@ func TestOverflowAndModelEdgeBranches(t *testing.T) {
 	var zeroM StripMetrics
 	var ov OverflowState
 	ov.UpdateMeasurements(OverflowState{Width: 300, ListWidth: 500})
-	if !ov.NeedsNavigation(StripOptions{StripInset: 10}, zeroM, false) {
+	if !ov.NeedsNavigation(StripOptions{StripInset: 10}, zeroM, false, false) {
 		t.Fatal("expected NeedsNavigation true with zero metrics and StripInset")
 	}
-	if (*OverflowState)(nil).NeedsNavigation(StripOptions{}, zeroM, false) {
+	if (*OverflowState)(nil).NeedsNavigation(StripOptions{}, zeroM, false, false) {
 		t.Fatal("nil OverflowState should not need navigation")
 	}
 	if ch, vp := (*OverflowState)(nil).UpdateMeasurements(ov); ch || vp {
@@ -633,10 +644,136 @@ func TestOversizedRevealConverges(t *testing.T) {
 }
 
 func TestCompressedLabelSkipsInvisiblePrefix(t *testing.T) {
-	for input, want := range map[string]string{"\u200b文档": "文", "\ufeff\u2066A": "A", "\u0301B": "B", "\x00\u200d": "•", " ☀": "☀"} {
+	for input, want := range map[string]string{
+		"\u200b文档":      "文",
+		"\ufeff\u2066A": "A",
+		"\u0301B":       "B",
+		"\x00\u200d":    "•",
+		" ☀":            "☀",
+		"\u3164文档":      "文",
+		"\u3164":        "•",
+	} {
 		if got := FirstVisibleRune(input); got != want {
 			t.Errorf("FirstVisibleRune(%q)=%q, want %q", input, got, want)
 		}
+	}
+	// Verify every printable non-mark rune in Unicode Other_Default_Ignorable_Code_Point is skipped.
+	for _, r16 := range unicode.Other_Default_Ignorable_Code_Point.R16 {
+		for r := rune(r16.Lo); r <= rune(r16.Hi); r += rune(r16.Stride) {
+			if got := FirstVisibleRune(string(r) + "Z"); got != "Z" {
+				t.Errorf("FirstVisibleRune(U+%04X + \"Z\")=%q, want \"Z\"", r, got)
+			}
+			if got := FirstVisibleRune(string(r)); got != "•" {
+				t.Errorf("FirstVisibleRune(U+%04X)=%q, want \"•\"", r, got)
+			}
+		}
+	}
+	for _, r32 := range unicode.Other_Default_Ignorable_Code_Point.R32 {
+		for r := rune(r32.Lo); r <= rune(r32.Hi); r += rune(r32.Stride) {
+			if got := FirstVisibleRune(string(r) + "Z"); got != "Z" {
+				t.Errorf("FirstVisibleRune(U+%04X + \"Z\")=%q, want \"Z\"", r, got)
+			}
+		}
+	}
+}
+
+func TestScrollLayoutShedsForNarrowMaxWidth(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		maxW      float32
+		compact   bool
+		on        bool
+		wantClose bool
+		wantLabel bool
+		wantSize  ControlSize
+	}{
+		{"wide_unselected", 260, false, false, true, true, ControlSmall},
+		{"threshold_normal_unselected", 84, false, false, true, true, ControlSmall},
+		{"tight_active_compact_close", 76, false, true, true, true, ControlCompact},
+		{"tight_inactive_sheds_close", 76, false, false, false, true, ControlCompact},
+		{"mini_active_close", 60, false, true, true, true, ControlMini},
+		{"mini_inactive_sheds_close", 60, false, false, false, true, ControlMini},
+		{"icon_only_active_keeps_mini_close", 50, false, true, true, false, ControlMini},
+		{"icon_only_inactive_sheds_close", 50, false, false, false, false, ControlMini},
+		{"very_narrow_active_sheds_close", 40, false, true, false, false, ControlMini},
+		{"very_narrow_inactive_sheds_close", 40, false, false, false, false, ControlMini},
+		{"compact_very_narrow_sheds_close", 40, true, true, false, false, ControlMini},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := StripOptions{
+				Variant:     VariantLine,
+				Overflow:    OverflowScroll,
+				Compact:     tc.compact,
+				MaxTabWidth: tc.maxW,
+			}
+			lay := ResolveTabLayout(o, defaultTestMetrics, true, tc.on, 0)
+			if lay.ShowClose != tc.wantClose || lay.ShowLabel != tc.wantLabel || lay.CloseSize != tc.wantSize {
+				t.Fatalf("maxW=%v compact=%t on=%t -> %+v, want close=%t label=%t size=%v",
+					tc.maxW, tc.compact, tc.on, lay, tc.wantClose, tc.wantLabel, tc.wantSize)
+			}
+		})
+	}
+}
+
+func TestNeedsNavigationHidesArrowsWhenViewportTooNarrow(t *testing.T) {
+	// Non-compact arrows consume 2*(28+4) = 64 DIP; need >= 32 DIP viewport -> total >= 96 DIP.
+	opts := StripOptions{Variant: VariantLine, Overflow: OverflowScroll}
+	for _, tc := range []struct {
+		name  string
+		width float32
+		listW float32
+		want  bool
+	}{
+		{"zero_viewport_64", 64, 84, false},
+		{"below_threshold_95", 95, 160, false},
+		{"at_threshold_96", 96, 160, true},
+		{"above_threshold_97", 97, 160, true},
+		{"fitting_at_96", 96, 90, false},
+	} {
+		t.Run("standard/"+tc.name, func(t *testing.T) {
+			ov := OverflowState{Width: tc.width, ListWidth: tc.listW}
+			if got := ov.NeedsNavigation(opts, defaultTestMetrics, false, false); got != tc.want {
+				t.Fatalf("width=%v listW=%v -> %t, want %t", tc.width, tc.listW, got, tc.want)
+			}
+		})
+	}
+
+	// Compact arrows consume 2*(24+4) = 56 DIP plus 2*SpaceTight(16) strip inset;
+	// available without arrows is width-16, need >= 56+32 = 88 -> strip width >= 104.
+	compactOpts := StripOptions{Variant: VariantLine, Overflow: OverflowScroll, Compact: true}
+	for _, tc := range []struct {
+		name  string
+		width float32
+		listW float32
+		want  bool
+	}{
+		{"zero_viewport", 72, 120, false},
+		{"below_threshold_103", 103, 160, false},
+		{"at_threshold_104", 104, 160, true},
+		{"above_threshold_105", 105, 160, true},
+	} {
+		t.Run("compact/"+tc.name, func(t *testing.T) {
+			ov := OverflowState{Width: tc.width, ListWidth: tc.listW}
+			if got := ov.NeedsNavigation(compactOpts, defaultTestMetrics, false, false); got != tc.want {
+				t.Fatalf("compact width=%v listW=%v -> %t, want %t", tc.width, tc.listW, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestScrollBudgetCountsMountedEmptyTrailingGap(t *testing.T) {
+	opts := StripOptions{Variant: VariantLine, Overflow: OverflowScroll, MaxTabWidth: 100}
+	ov := OverflowState{Width: 206, ListWidth: 204, TrailingWidth: 0}
+	if ov.NeedsNavigation(opts, defaultTestMetrics, false, false) {
+		t.Fatal("absent trailing should fit 204 inside 206")
+	}
+	if !ov.NeedsNavigation(opts, defaultTestMetrics, false, true) {
+		t.Fatal("mounted empty trailing reserves 4 DIP gap so 204 overflows 202")
+	}
+	capWithout := ov.CappedScrollMaxTabWidth(StripOptions{Variant: VariantLine, Overflow: OverflowScroll}, defaultTestMetrics, 2, false, false)
+	capWith := ov.CappedScrollMaxTabWidth(StripOptions{Variant: VariantLine, Overflow: OverflowScroll}, defaultTestMetrics, 2, false, true)
+	if capWithout-capWith != defaultTestMetrics.SpaceMicro {
+		t.Fatalf("mounted empty trailing cap diff = %v, want %v", capWithout-capWith, defaultTestMetrics.SpaceMicro)
 	}
 }
 

@@ -185,10 +185,16 @@ func TreeSelect[V ui.ListValue[TreeSelectNode]](
 	return mountTreeSelect(selected, nil, state, snapMemo, readRaw, &ro, false, selected != nil)
 }
 
+type treeSiblingPos struct {
+	pos  int32
+	size int32
+}
+
 type treeCatalog struct {
 	index       pickercore.TreeIndex
 	icons       []*ui.SVG
 	reserveIcon bool
+	siblings    []treeSiblingPos
 }
 
 type treePopupSnap struct {
@@ -206,6 +212,25 @@ func indexTree(nodes []TreeSelectNode) *treeCatalog {
 		catalog.icons = append(catalog.icons, n.Icon)
 		catalog.reserveIcon = catalog.reserveIcon || n.Icon != nil
 	})
+	if n := len(catalog.index.Nodes); n > 0 {
+		catalog.siblings = make([]treeSiblingPos, n)
+		fillSiblings := func(first int) {
+			var count int32
+			for i := first; i >= 0; i = catalog.index.Nodes[i].NextSibling {
+				count++
+				catalog.siblings[i].pos = count
+			}
+			for i := first; i >= 0; i = catalog.index.Nodes[i].NextSibling {
+				catalog.siblings[i].size = count
+			}
+		}
+		fillSiblings(0)
+		for i := range n {
+			if fc := catalog.index.Nodes[i].FirstChild; fc >= 0 {
+				fillSiblings(fc)
+			}
+		}
+	}
 	return catalog
 }
 
@@ -246,8 +271,36 @@ func (sn *treePopupSnap) node(id string) (pickercore.IndexedTreeNode, *ui.SVG, i
 	return pickercore.IndexedTreeNode{ID: id, Blocked: true}, nil, -1
 }
 
+// resolveFocus resolves the next tree focus target in O(1) when active is
+// already visible in navPos, falling back to TreeIndex.ResolveFocus when
+// active is hidden, empty, or absent.
+func (sn *treePopupSnap) resolveFocus(expanded func(string) bool, active, selected string) (target string, visible bool) {
+	if sn == nil || len(sn.navigable) == 0 {
+		return "", false
+	}
+	if active != "" {
+		if _, ok := sn.navPos[active]; ok {
+			return active, true
+		}
+	}
+	return sn.index.ResolveFocus(expanded, active, selected)
+}
+
 func bindTreeRow(row ui.Element, id string, blocked bool, state *TreeSelectState, snap *ui.Memo[*treePopupSnap], rows map[string]ui.Element, active *ui.Signal[string]) *ui.Signal[bool] {
 	readers.WatchInt(func() int { nd, _, _ := snap.Get().node(id); return nd.Depth + 1 }, func(level, _ int) { row.Level(level) })
+	readers.WatchUint64(func() uint64 {
+		sn := snap.Get()
+		_, _, i := sn.node(id)
+		if sn == nil || i < 0 || i >= len(sn.siblings) {
+			return 0
+		}
+		sp := sn.siblings[i]
+		return uint64(uint32(sp.pos))<<32 | uint64(uint32(sp.size))
+	}, func(packed, _ uint64) {
+		if packed != 0 && row.Valid() {
+			row.PositionInSet(int(uint32(packed>>32)), int(uint32(packed)))
+		}
+	})
 	row.Expanded(func() bool { nd, _, _ := snap.Get().node(id); return nd.HasChildren && state.Expanded(id) })
 	hovered := ui.NewSignal(false).OwnedWrite()
 	if !blocked {

@@ -68,7 +68,7 @@ rings remain independent of selection color.
 
 The strip scrolls horizontally by default (`Overflow: tabs.TabOverflowScroll`); add stays beside it. `Line`, `Card`, and `Plucked`
 hide the native scrollbar. Only overflowing strips show a pair of quiet paging
-arrows; both keep their places, with the unavailable direction disabled at an
+arrows when at least 32 DIP of viewport width remains between them; narrower strips hide the arrows while retaining native horizontal scrolling and keyboard navigation. Both arrows keep their places when shown, with the unavailable direction disabled at an
 edge. A 24 DIP edge fade hints at clipped labels. Paging moves by roughly 70%
 of the visible strip without selecting a page. These buttons add no Tab stops;
 keyboard users retain native tab-list arrows/Home/End. A resize reveals the
@@ -81,7 +81,10 @@ Native keyboard focus and selection changes reveal the selected tab. An
 unchanged selection does not continually reset manual scrolling. Long labels
 ellipsize with a full accessible name and tooltip. Fully visible labels without
 `Subtitle` or `Attention` omit the title tooltip. `MaxTabWidth` defaults to 260
-DIP (200 DIP compact / 220 DIP standard under `TabOverflowCompress`). Set `Compact: true` to render a 36 DIP desktop strip with a flush bottom
+DIP (200 DIP compact / 220 DIP standard under `TabOverflowCompress`). When a
+scrollable strip's effective width cap drops below 84 DIP, tabs progressively
+shed secondary chrome (inactive close buttons, then labels below 56 DIP and
+active close buttons below 48 DIP) so close controls never overlap icons. Set `Compact: true` to render a 36 DIP desktop strip with a flush bottom
 hairline border, zero vertical gap before the panel body, `Compact`-sized tabs
 and close/add controls, and `Caption` typography. Set `FillContent: true` so the
 root column and panel region fill their host pane horizontally and vertically.
@@ -109,7 +112,10 @@ Set `Options.Search` (`*TabSearchOptions`) to mount a leading chevron button tha
 opens an anchored search popover listing open tabs and optional
 `RecentlyClosed` entries (`func() []TabSearchEntry`, each carrying `ID`, `Label`,
 `Subtitle`, and `Icon`) with `OnRestoreClosed(id)`. `EnableShortcut: true` binds
-`Ctrl+Shift+A` / `Cmd+Shift+A` (displayed via optional `ShortcutHint`). Supply
+`Ctrl+Shift+A` / `Cmd+Shift+A` (displayed via optional `ShortcutHint`) while the
+search trigger is visible in view; clicking non-focusable regions inside the
+popover keeps `Escape` clearing a non-empty query first before closing and
+returning focus to the search trigger. Supply
 `Item.Subtitle` for secondary disambiguating metadata (such as owning session
 or file path): it matches case-insensitive search queries and appears in the
 popover row and tab tooltip without affecting horizontal tab strip width.

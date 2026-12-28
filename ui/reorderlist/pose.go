@@ -299,7 +299,7 @@ func (ctrl *listController) clearDragVisualAndPoses(snap bool) {
 			rec.poseY.Animate(0, spring)
 		}
 	}
-	if snap && st != nil {
+	if st != nil {
 		st.drag.ClearSettles()
 	}
 }

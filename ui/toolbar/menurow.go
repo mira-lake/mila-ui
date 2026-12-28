@@ -21,10 +21,14 @@ func (m *overflowMenu) row(
 	readLeadSlot func() bool,
 	target *menuTarget,
 ) {
-	specMemo := ui.NewMemoFunc(func() *toolbarcore.OverflowRowSpec {
+	var (
+		curSpec toolbarcore.OverflowRowSpec
+		hasSpec bool
+	)
+	specVer := readers.VersionMemo(func() bool {
 		entry := readEntry()
 		meta := itemMeta(entry)
-		snapshot := toolbarcore.ClassifyOverflowRow(toolbarcore.OverflowRowInput{
+		next := toolbarcore.ClassifyOverflowRow(toolbarcore.OverflowRowInput{
 			HasChildren:      len(entry.Children) != 0,
 			HasChecked:       !readers.IsNil(entry.Checked),
 			CheckedValue:     readers.Flag(entry.Checked),
@@ -40,11 +44,20 @@ func (m *overflowMenu) row(
 			EntryDisabled:    meta.Unavailable(),
 			LeadSlot:         readLeadSlot(),
 		})
-		return &snapshot
-	}, nil)
+		if hasSpec && next == curSpec {
+			return false
+		}
+		hasSpec = true
+		curSpec = next
+		return true
+	})
+	readSpec := func() toolbarcore.OverflowRowSpec {
+		_ = specVer.Get()
+		return curSpec
+	}
 
 	mount.KeyedInt(func() int {
-		sp := specMemo.Get()
+		sp := readSpec()
 		k := int(sp.Kind) << 1
 		if sp.KeepOpen {
 			k |= 1
@@ -68,17 +81,13 @@ func (m *overflowMenu) row(
 			row = parts.Item()
 		}
 
-		rowAlive := true
-		lastDis := false
-		ui.OnCleanup(func() { rowAlive = false })
 		isDis := ui.NewMemo(func() bool {
-			d := specMemo.Get().Disabled
-			lastDis = d
-			return d
+			return readSpec().Disabled
 		})
 		target.row, target.disabled = row, isDis
 		suppressRelease := ui.NewSignal(false).OwnedWrite()
 		row.Disabled(func() bool { return isDis.Get() || suppressRelease.Get() })
+		row.Busy(func() bool { return readEntry().Busy })
 		if keepOpen {
 			row.KeepOpen()
 		}
@@ -169,11 +178,11 @@ func (m *overflowMenu) row(
 		hasFilterVal := ui.NewMemo(func() bool { return readEntry().filterValue() != "" })
 
 		row.Children(func() {
-			ui.Show(func() bool { return specMemo.Get().ShowLeading }, func() {
-				renderOverflowLeading(readEntry, specMemo, isDis, markMemo, cutoutMemo)
+			ui.Show(func() bool { return readSpec().ShowLeading }, func() {
+				renderOverflowLeading(readEntry, readSpec, isDis, markMemo, cutoutMemo)
 			})
 			renderOverflowLabel(readEntry, panelTokens, secondaryMemo)
-			ui.Show(func() bool { return specMemo.Get().ShowFallbackIconBadge }, func() {
+			ui.Show(func() bool { return readSpec().ShowFallbackIconBadge }, func() {
 				mountToolbarBadge(func() badge.Item {
 					e := readEntry()
 					if e.IconBadge == nil {
@@ -185,7 +194,7 @@ func (m *overflowMenu) row(
 			ui.Show(hasFilterVal, func() {
 				filterCounter(func() string { return readEntry().filterValue() }, isDis.Get, panelTokens)
 			})
-			ui.Show(func() bool { return !hasFilterVal.Get() && specMemo.Get().ShowTrailingBadge }, func() {
+			ui.Show(func() bool { return !hasFilterVal.Get() && readSpec().ShowTrailingBadge }, func() {
 				mountToolbarBadge(func() badge.Item {
 					e := readEntry()
 					if e.Badge == nil {
@@ -195,8 +204,7 @@ func (m *overflowMenu) row(
 				}, isDis.Get)
 			})
 			ui.Show(func() bool {
-				sp := specMemo.Get()
-				return sp.ShowToggleCheck
+				return readSpec().ShowToggleCheck
 			}, func() {
 				ui.Icon(icons.Check()).Style(
 					s.Width(theme.IconSmall),
@@ -222,7 +230,7 @@ func (m *overflowMenu) row(
 					}),
 				).AccessHidden(true)
 			})
-			mount.KeyedInt(func() int { return int(specMemo.Get().Trailing) }, func(raw int) {
+			mount.KeyedInt(func() int { return int(readSpec().Trailing) }, func(raw int) {
 				switch toolbarcore.OverflowTrailingKind(raw) {
 				case toolbarcore.TrailingSwitchTrack:
 					checkedReader := readers.Func[bool](func() bool { return readers.Flag(readEntry().Checked) })
@@ -247,12 +255,12 @@ func (m *overflowMenu) row(
 			if !*m.alive || !m.available() {
 				return false
 			}
-			if rowAlive {
-				return !isDis.Peek()
-			}
-			return !lastDis
+			return !ui.Untrack(m.readDisabled) && !itemMeta(readers.UntrackValue(readEntry)).Unavailable()
 		}
-		m.bindMenuPress(row, readEntry, isDis, pressedSig, suppressRelease, canChoose)
+		checkable := kind == toolbarcore.RowCheck
+		bindItemClick(m.c.Value(), row, readEntry, m.onAction, canChoose, pressedSig, checkable, &rowPress{
+			menu: m, disabled: isDis, suppress: suppressRelease, branch: subParts != nil,
+		})
 
 		if subParts != nil {
 			ui.Watch(isDis.Get, func(dis, _ bool) {
@@ -260,32 +268,16 @@ func (m *overflowMenu) row(
 					subParts.Close()
 				}
 			})
-			buildItemPopup(m.c.Value(), m.mt, subParts, nil, readEntry, m.menuWidth, m.menuMaxHeight, m.onAction, panelTokens, canChoose)
-			return
+			buildItemPopup(m.c.Value(), m.mt, subParts, nil, readEntry, m.menuWidth, m.menuMaxHeight, m.onAction, panelTokens, canChoose, func(open bool) {
+				target.subOpen = open
+			})
 		}
-		row.OnClick(func() {
-			if suppressRelease.Peek() || !canChoose() {
-				return
-			}
-			e := readers.UntrackValue(readEntry)
-			toolbarDisabled := ui.Untrack(m.readDisabled)
-			sig, writable := e.Checked.(*ui.Signal[bool])
-			writable = writable && sig != nil
-			toggle, invoke := toolbarcore.CanDispatchOverflowItem(toolbarDisabled, itemMeta(e).Unavailable(), len(e.Children) > 0, writable)
-			if !invoke {
-				return
-			}
-			if toggle && writable {
-				sig.Set(!sig.Peek())
-			}
-			invokeItemCallbacks(e.ID, e.OnClick, m.onAction)
-		})
 	})
 }
 
 func renderOverflowLeading(
 	readEntry func() Item,
-	specMemo ui.Reader[*toolbarcore.OverflowRowSpec],
+	readSpec func() toolbarcore.OverflowRowSpec,
 	isDis ui.Reader[bool],
 	markMemo ui.Reader[s.Color],
 	cutoutMemo ui.Reader[s.Color],
@@ -308,7 +300,7 @@ func renderOverflowLeading(
 					s.Width(theme.IconDefault),
 					s.Height(theme.IconDefault),
 					s.Dynamic(func() s.Attr {
-						sp := specMemo.Get()
+						sp := readSpec()
 						if sp.IsToggle && readers.Flag(readEntry().Checked) {
 							return s.TextColor(markMemo.Get())
 						}
@@ -317,7 +309,7 @@ func renderOverflowLeading(
 				)
 			})
 			ui.Show(func() bool {
-				sp := specMemo.Get()
+				sp := readSpec()
 				return readIcon.Get() == nil && sp.IsToggle && readers.Flag(readEntry().Checked)
 			}, func() {
 				ui.Icon(icons.Check()).Style(
@@ -328,7 +320,7 @@ func renderOverflowLeading(
 			})
 		})
 	}
-	ui.Show(func() bool { return specMemo.Get().OverlayLeadingIconBadge }, func() {
+	ui.Show(func() bool { return readSpec().OverlayLeadingIconBadge }, func() {
 		mountToolbarBadgeBox(func() badge.Item {
 			e := readEntry()
 			if e.IconBadge == nil {
@@ -366,55 +358,5 @@ func renderOverflowLabel(
 				}),
 			).AccessHidden(true)
 		})
-	})
-}
-
-func (m *overflowMenu) bindMenuPress(row ui.Element, readEntry func() Item, isDis ui.Reader[bool], pressedSig, suppressRelease *ui.Signal[bool], canChoose func() bool) {
-	ui.OnCleanup(func() {
-		if m.activePress == pressedSig {
-			m.activePress = nil
-		}
-	})
-	var pressedID, pressedLabel string
-	ui.Watch(isDis.Get, func(dis, _ bool) {
-		if dis && m.activePress == pressedSig {
-			m.activePress = nil
-			pressedSig.Set(false)
-		}
-	})
-	row.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			// A new button can replace capture without a cancellation.
-			if m.activePress != nil {
-				m.activePress.Set(false)
-				m.activePress = nil
-			}
-			if ev.Button == 0 && canChoose() && row.Valid() {
-				entry := readers.UntrackValue(readEntry)
-				pressedID, pressedLabel = entry.ID, entry.Label
-				m.activePress = pressedSig
-				pressedSig.Set(true)
-				row.Focus(ui.FocusOptions{PreventScroll: true})
-			}
-		case ui.PointerRelease, ui.PointerCancel:
-			matched := m.activePress == pressedSig
-			if matched {
-				m.activePress = nil
-				pressedSig.Set(false)
-			}
-			entry := readers.UntrackValue(readEntry)
-			same := pressedID == entry.ID && (entry.ID != "" || pressedLabel == entry.Label)
-			if ev.Kind == ui.PointerRelease && ev.Button == 0 && (!matched || !same || !canChoose()) {
-				suppressRelease.Set(true)
-				if c := m.c.Value(); c != nil {
-					c.Post(func() {
-						if *m.alive && row.Valid() {
-							suppressRelease.Set(false)
-						}
-					})
-				}
-			}
-		}
 	})
 }

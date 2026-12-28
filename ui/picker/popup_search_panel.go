@@ -15,6 +15,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
+var suppressedPopupSnap = popupSnapshot{suppressed: true}
+
 func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 	c := st.c
 	ui.Show(st.openSig, func() {
@@ -33,9 +35,9 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 			ui.OnCleanup(func() {
 				if st.panel == panel {
 					st.panel = ui.Element{}
+					st.searchIn = nil
+					st.rowEls = nil
 				}
-				st.searchIn = nil
-				st.rowEls = nil
 			})
 
 			panel.Role(ui.RolePopup).KeepFocus()
@@ -86,11 +88,23 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				filtered  []int
 				queryText string
 			}
+			var sess multiPopupSession
+			lastShownQuery := ""
+			if st.ro.query != nil {
+				lastShownQuery = st.ro.query.Peek()
+			}
 			filteredMemo := ui.NewMemo(func() *popupFilteredSnap {
+				if st.ro.hasStatus() {
+					return &popupFilteredSnap{
+						popupSnapshot: &suppressedPopupSnap,
+						queryText:     lastShownQuery,
+					}
+				}
 				snap := st.snapMemo.Get()
 				cat := snap.index.Catalog
 				unique := snap.popupIndices(&st.ps)
 				qt := readQueryText()
+				lastShownQuery = qt
 				q := st.ps.queryCache.Compile(qt)
 				filtered := pickercore.FilterOptions(cat, unique, q, &st.ps.scratch)
 				ps := buildPopupSnapshot(cat, filtered, q, qt)
@@ -105,26 +119,37 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 			// The filter borrows popup scratch. Publish every catalog or query
 			// change, including disabled-state changes at unchanged positions.
 			ui.Watch(filteredMemo.Get, func(fs, prev *popupFilteredSnap) {
-				if !st.alive || !st.openSig.Peek() {
+				if !st.alive || !st.openSig.Peek() || fs.suppressed {
 					return
 				}
 				queryChanged := prev == nil || fs.queryText != prev.queryText
 				snap := st.snapMemo.Peek()
 				cat := selectOptionCatalog(snap.list)
-				st.core.SyncFilter(cat, fs.filtered, fs.queryText)
+				prevActive := st.activeID.Peek()
+				reinit := st.deferInit && fs.queryText == st.deferInitQuery
+				st.deferInit, st.deferInitQuery = false, ""
+				if reinit {
+					st.core.Close()
+					st.core.Open(cat, fs.filtered, st.single.Peek(), fs.queryText)
+				} else {
+					st.core.SyncFilter(cat, fs.filtered, fs.queryText)
+				}
 				nextID := st.core.ActiveID()
-				if st.activeID.Peek() != nextID {
+				if prevActive != nextID {
 					st.activeID.Set(nextID)
 				}
-				if prev != nil && !queryChanged && nextID != "" {
+				resetViewport := queryChanged || (prevActive == "" && nextID != "")
+				if prev != nil && prev.suppressed && resetViewport {
+					sess.dropHandoff = true
+				}
+				if resetViewport && nextID != "" {
+					st.vscroll.request(nextID)
+				} else if prev != nil && !prev.suppressed && nextID != "" {
 					before, _ := prev.rowIndex(nextID)
 					after, _ := fs.rowIndex(nextID)
 					if row := st.rowEls[nextID]; before != after && row.Valid() && !row.Shown().Empty() {
 						st.vscroll.request(nextID)
 					}
-				}
-				if queryChanged && nextID != "" {
-					st.vscroll.request(nextID)
 				}
 			})
 
@@ -234,6 +259,9 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 						}, func() {
 							st.clearQuery()
 							st.ps.queryCache.Clear()
+							if st.ro.hasStatusPeek() {
+								return
+							}
 							snap := st.snapMemo.Peek()
 							cat := selectOptionCatalog(snap.list)
 							st.core.ResetAfterClearQuery(cat, snap.popupIndices(&st.ps))
@@ -275,7 +303,9 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					visuals:  st.tokens,
 					activeID: st.activeID,
 					bindRow: func(optID string, item ui.Element) {
-						st.rowEls[optID] = item
+						if st.rowEls != nil {
+							st.rowEls[optID] = item
+						}
 						if st.activeID.Peek() == optID && st.searchIn != nil && st.searchIn.Valid() {
 							st.searchIn.ActiveDescendant(item)
 						}
@@ -325,7 +355,6 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					},
 				}
 
-				var sess multiPopupSession
 				ui.DynamicOn(func() uint8 {
 					return sess.contentKind(st.ro, readSnap, st.activeID.Peek(), st.rowEls)
 				}, func(kind uint8) {
@@ -357,7 +386,12 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							mountSelectStatus(c, st.ro, st.tokens)
 							return
 						}
-						restoring := sess.everMount
+						drop := sess.dropHandoff
+						sess.dropHandoff = false
+						restoring := sess.everMount && !drop
+						if drop {
+							sess.eagerScroll = nil
+						}
 						sess.bindEager(listBox, filteredMemo.Peek().query)
 						rowHost.mountEagerRows()
 						ui.Effect(func() {

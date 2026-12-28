@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
@@ -196,6 +197,7 @@ func (st *tabsState) bindButtonClick(btn ui.Element, disabled func() bool, onCli
 func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dismissTip func(), onPointer func(ui.PointerEvent)) func() bool {
 	tab := row.tab
 	var pointer, primary, released, canceled, focused, blocked bool
+	var pressGen uint32
 	var rejectGen uint64
 	clearBlocked := func() {
 		blocked = false
@@ -215,11 +217,16 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			dismissTip()
+			pressGen = row.pressGen
 			primary = ev.Button == 0
 			pointer, released, canceled = primary, false, false
 			clearBlocked()
 		case ui.InputPointerUp:
 			if ev.Button == 0 {
+				if pressGen != row.pressGen {
+					pointer, primary, released, canceled = false, false, false, false
+					return
+				}
 				canceled = ev.Canceled
 				released = primary && !canceled
 				if !released {
@@ -228,6 +235,9 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 			}
 		case ui.InputKeyDown:
 			clearBlocked()
+			if !st.drag.core.IsLifted() && st.drag.core.PressID() == "" {
+				_, _ = tabscore.ApplyDragSelectionSuppression(&st.drag.core, nil, 0, 0)
+			}
 		}
 	})
 	if onPointer != nil {
@@ -236,6 +246,7 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 			case ui.PointerPress:
 				dismissTip()
 				if ev.Button == 0 {
+					pressGen = row.pressGen
 					primary = true
 					pointer, released, canceled = true, false, false
 					clearBlocked()
@@ -249,6 +260,10 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 				}
 			case ui.PointerRelease:
 				if ev.Button == 0 {
+					if pressGen != row.pressGen {
+						pointer, primary, released, canceled = false, false, false, false
+						return
+					}
 					row.setPressed(st, false, false)
 					if pointer && (!released || (focused && !ui.Untrack(tab.Focused)) || st.dis.syncNow() || disabled()) {
 						reject()
@@ -266,9 +281,14 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 	} else {
 		tab.OnPress(func(down bool) {
 			if down {
+				pressGen = row.pressGen
 				clearBlocked()
 				focused = ui.Untrack(tab.Focused)
 			} else {
+				if pressGen != row.pressGen {
+					pointer, primary, released, canceled = false, false, false, false
+					return
+				}
 				if (pointer && !released) || (focused && !ui.Untrack(tab.Focused)) || st.dis.syncNow() || disabled() {
 					reject()
 				}

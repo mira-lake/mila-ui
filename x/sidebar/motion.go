@@ -64,7 +64,7 @@ func chevronWith(open, instant func() bool, rtl ui.Reader[bool], size float32, a
 			return -angle.Get()
 		}
 		return angle.Get()
-	})).AccessHidden(true)
+	})).IgnoreInput(true).AccessHidden(true)
 }
 
 type guideTarget struct {

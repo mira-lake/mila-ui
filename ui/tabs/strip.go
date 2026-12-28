@@ -247,6 +247,9 @@ func (st *tabsState) mountList() {
 	list.OnKey(func(k ui.KeyEvent) bool {
 		return st.onListKey(k)
 	})
+	list.OnPressOutside(func() {
+		st.onCaptureStolen()
+	})
 
 	rowRefs := readers.MemoFunc(func() []string {
 		return st.snapMemo.Get().rows
@@ -459,7 +462,7 @@ func (st *tabsState) measureStrip(width float32) {
 		}
 		if ticket != 0 && ticket == st.drag.activeTick && st.drag.core.IsLifted() {
 			st.drag.needsLayout = false
-			st.drag.refreshHeldDrag(st)
+			st.drag.reprojectHeldDrag(st, true)
 		}
 		if st.overflowSig.Peek() != st.overflowState {
 			st.overflowSig.Set(st.overflowState)

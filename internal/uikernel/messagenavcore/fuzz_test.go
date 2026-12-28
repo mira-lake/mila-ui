@@ -274,7 +274,7 @@ func FuzzPreviewStateMachineAndRailGeometry(f *testing.F) {
 					t.Fatalf("PreviewShowing=%v disagreed with Mode=%v", s.PreviewShowing, dec.Mode)
 				}
 			case 3:
-				s.DismissRailPreview(e.ID)
+				s.DismissRailPreview(e.ID, flags&32 != 0)
 			case 4:
 				s.DismissActivePreview(e.ID)
 			case 5:

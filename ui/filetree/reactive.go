@@ -131,3 +131,23 @@ func retainFileNodes(old, next []*FileNode, source FileRef) {
 		}
 	}
 }
+
+func packTreeSync(rev uint64, readOnly, allowExt, reduced, winHidden, effDisabled bool) uint64 {
+	var flags uint64
+	if readOnly {
+		flags |= 1 << 0
+	}
+	if allowExt {
+		flags |= 1 << 1
+	}
+	if reduced {
+		flags |= 1 << 2
+	}
+	if winHidden {
+		flags |= 1 << 3
+	}
+	if effDisabled {
+		flags |= 1 << 4
+	}
+	return (rev << 5) | flags
+}

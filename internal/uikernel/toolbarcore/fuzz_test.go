@@ -621,7 +621,7 @@ func FuzzIdentitySlotIndexAndSubmenuProjection(f *testing.F) {
 		rootLvl := &testMenuLevel{groups: root}
 		for _, forceClone := range []bool{false, true} {
 			proj.Reset()
-			projectedLvl, _, wasCloned := ProjectSubmenuLevel(&proj, rootLvl, rootLvl, MenuPath{}, forceClone, true, nil)
+			projectedLvl, _, wasCloned := ProjectSubmenuLevel(&proj, 0, rootLvl, rootLvl, MenuPath{}, forceClone, true, nil)
 			projected := projectedLvl.(*testMenuLevel).groups
 			for i := range m {
 				dispID := projected[0].items[i].id

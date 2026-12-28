@@ -169,8 +169,7 @@ func applyInlineToolbarFace(
 			return
 		}
 		tok := tokens.Get()
-		item := readItem()
-		if item.Variant == VariantFilter && !item.Danger {
+		if isFilter.Get() {
 			configureFilterFocusRing(tok, elem)
 		} else {
 			tok.ConfigureFocusRing(elem, false).FocusRingOffset(1)

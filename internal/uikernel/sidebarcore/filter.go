@@ -194,14 +194,25 @@ func (s SessionMeta) matchesWorkers(filter string) bool {
 	return (filter != WorkersWith || hasWorkers) && (filter != WorkersWithout || !hasWorkers)
 }
 
+func sessionMatchesFilters(prefs *Prefs, sess *SessionMeta) bool {
+	return (!prefs.AttentionOnly || sess.Tone.NeedsAttention(sess.Exiting, sess.Unread)) &&
+		(!prefs.HideHibernated || sess.Tone != ToneHibernated) &&
+		(len(prefs.ExcludedStatuses) == 0 || sess.matchesStatus(*prefs)) &&
+		(len(prefs.ExcludedRuntimes) == 0 || prefs.IsRuntimeIncluded(sess.runtimeFacet())) &&
+		(prefs.UnreadFilter == "" || sess.matchesUnread(prefs.UnreadFilter)) &&
+		(prefs.WorkersFilter == "" || sess.matchesWorkers(prefs.WorkersFilter))
+}
+
 // SessionMatches reports whether sess satisfies attention mode, lowerQuery,
 // hide-hibernated, status/runtime facets, unread mode, and worker mode in prefs.
 func SessionMatches(prefs Prefs, sess SessionMeta, projLabel, branch, lowerQuery string) bool {
-	return (!prefs.AttentionOnly || sess.Tone.NeedsAttention(sess.Exiting, sess.Unread)) &&
-		(lowerQuery == "" || kernelbase.ContainsLower(sess.Title, lowerQuery) || kernelbase.ContainsLower(branch, lowerQuery) || kernelbase.ContainsLower(projLabel, lowerQuery)) &&
-		(!prefs.HideHibernated || sess.Tone != ToneHibernated) &&
-		sess.matchesStatus(prefs) && prefs.IsRuntimeIncluded(sess.runtimeFacet()) &&
-		sess.matchesUnread(prefs.UnreadFilter) && sess.matchesWorkers(prefs.WorkersFilter)
+	return sessionMatchesFilters(&prefs, &sess) &&
+		(lowerQuery == "" || kernelbase.ContainsLower(sess.Title, lowerQuery) || kernelbase.ContainsLower(branch, lowerQuery) || kernelbase.ContainsLower(projLabel, lowerQuery))
+}
+
+func sessionMatchesQuery(prefs *Prefs, sess SessionMeta, parentMatch bool, query kernelbase.LowerQuery) bool {
+	return sessionMatchesFilters(prefs, &sess) &&
+		(parentMatch || query.Empty() || query.Match(sess.Title))
 }
 
 // IncludeSession loosens only preferences that hide the requested session.
@@ -275,14 +286,6 @@ func CompareSessions(a, b SessionMeta, mode string) int {
 	default:
 		return 0
 	}
-}
-
-// WorktreeBranchMatches reports whether a plain text search matches branch
-// directly when no attention, facet, or hide-hibernated restriction narrows
-// individual sessions.
-func WorktreeBranchMatches(branch string, dec FilterDecision, prefs Prefs) bool {
-	return dec.Query != "" && !prefs.AttentionOnly && dec.FacetCount == 0 && !prefs.HideHibernated &&
-		kernelbase.ContainsLower(branch, dec.Query)
 }
 
 // FilteredWorktree describes one surviving worktree in a filtered projection.
@@ -374,6 +377,13 @@ func FilterTree(
 			stale = maps.Clone(*overrides)
 		}
 	}
+	var compiledQuery kernelbase.LowerQuery
+	if dec.Query != "" {
+		compiledQuery = kernelbase.CompileLowerQuery(dec.Query)
+	}
+	plainBranchQuery := !compiledQuery.Empty() && !prefs.AttentionOnly && dec.FacetCount == 0 && !prefs.HideHibernated
+	showWorktrees := prefs.ShowWorktrees()
+
 	out := make([]FilteredProject, 0, pCount)
 	for pi := range pCount {
 		proj := tree.ProjectMeta(pi)
@@ -387,6 +397,7 @@ func FilterTree(
 			projKey = projectOverrideKey(proj.ID)
 			delete(stale, projKey)
 		}
+		projTextMatch := visible && !compiledQuery.Empty() && compiledQuery.Match(proj.Label)
 		if proj.WorktreeCount > 0 {
 			var wtCounts map[string]int
 			if projUnique {
@@ -406,17 +417,19 @@ func FilterTree(
 				if dec.HideEmpty && wt.SessionCount == 0 {
 					continue
 				}
-				wtBranchMatch := WorktreeBranchMatches(wt.Branch, dec, prefs)
+				branchTextMatch := !compiledQuery.Empty() && compiledQuery.Match(wt.Branch)
+				wtBranchMatch := plainBranchQuery && branchTextMatch
+				parentTextMatch := projTextMatch || branchTextMatch
 				var matched []int
 				for si := range wt.SessionCount {
-					if !dec.SessionFilter || wtBranchMatch || SessionMatches(prefs, tree.SessionMeta(pi, wi, si), proj.Label, wt.Branch, dec.Query) {
+					if !dec.SessionFilter || wtBranchMatch || sessionMatchesQuery(&prefs, tree.SessionMeta(pi, wi, si), parentTextMatch, compiledQuery) {
 						matched = append(matched, si)
 					}
 				}
 				if dec.HideEmpty && len(matched) == 0 {
 					continue
 				}
-				if !dec.RevealMatches || wtBranchMatch || len(matched) > 0 {
+				if !dec.RevealMatches || (wtBranchMatch && showWorktrees) || len(matched) > 0 {
 					sortSessionIndices(tree, pi, wi, matched, dec.EffectiveSort)
 					fw := FilteredWorktree{
 						Index:          wi,
@@ -454,7 +467,7 @@ func FilterTree(
 		}
 		var matched []int
 		for si := range proj.SessionCount {
-			if !dec.SessionFilter || SessionMatches(prefs, tree.SessionMeta(pi, -1, si), proj.Label, "", dec.Query) {
+			if !dec.SessionFilter || sessionMatchesQuery(&prefs, tree.SessionMeta(pi, -1, si), projTextMatch, compiledQuery) {
 				matched = append(matched, si)
 			}
 		}

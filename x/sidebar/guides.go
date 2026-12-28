@@ -49,14 +49,39 @@ func connectedRowPillRect(r ui.Rect, depth int, rtl bool) ui.Rect {
 
 func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Signal[bool]) {
 	row := r.el
-	ui.Effect(func() {
-		item()
-		hover.Get()
-		press.Get()
-		row.FocusVisible()
-		v.rtl.Get()
-		v.tokens.Get()
-		row.Repaint()
+	type rowPaintKey struct {
+		selected, disabled, fixed, selectable bool
+		depth                                 int
+		hover, press, focusVisible, rtl       bool
+		tokens                                *theme.Tokens
+	}
+	var curPaint, prevPaint rowPaintKey
+	paintReady := false
+	readers.Watch(func() bool {
+		it := item()
+		n := it.node()
+		curPaint = rowPaintKey{
+			selected:     it.selected,
+			disabled:     it.disabled,
+			fixed:        n.Fixed,
+			selectable:   n.Selectable,
+			depth:        it.depth,
+			hover:        hover.Get(),
+			press:        press.Get(),
+			focusVisible: row.FocusVisible(),
+			rtl:          v.rtl.Get(),
+			tokens:       v.tokens.Get(),
+		}
+		return paintReady && curPaint == prevPaint
+	}, func() {
+		prevPaint = curPaint
+		if !paintReady {
+			paintReady = true
+			return
+		}
+		if row.Valid() {
+			row.Repaint()
+		}
 	})
 	row.Draw(func(p *ui.Painter, rect ui.Rect) {
 		if !row.Valid() {
@@ -71,7 +96,7 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 		interactive := !it.disabled && !p.Disabled() && (!n.Fixed || n.Selectable)
 		hovered, pressed := interactive && hover.Peek(), interactive && press.Peek()
 		if !o.TreeGuides {
-			if !n.Fixed {
+			if !n.Fixed || n.Selectable {
 				p.Fill(rect, navrow.Fill(*tok, selected, hovered, pressed), tok.Radius.Control)
 			}
 			return

@@ -23,6 +23,7 @@ type clickMode uint8
 
 const (
 	childClick clickMode = iota
+	childFocusClick
 	focusClick
 	rootClick
 )
@@ -115,5 +116,18 @@ func GuardTargetRelease(el ui.Element, capture func() func() bool) func() bool {
 		return readers.False
 	}
 	guard := newPressGuard(el, focusClick, capture, nil)
+	return func() bool { return guard.consumeBlocked() }
+}
+
+// GuardChildTargetRelease guards clicks on a container holding interactive
+// child controls by placing the release observer leaf in normal stacking order.
+// Call it before mounting interactive children so nested controls retain
+// release observation while target snapshots and focus checks match
+// GuardTargetRelease.
+func GuardChildTargetRelease(el ui.Element, capture func() func() bool) func() bool {
+	if !el.Valid() {
+		return readers.False
+	}
+	guard := newPressGuard(el, childFocusClick, capture, nil)
 	return func() bool { return guard.consumeBlocked() }
 }

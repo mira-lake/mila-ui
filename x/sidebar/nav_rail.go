@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	"reflect"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -9,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -84,18 +86,9 @@ func NavRail[V ui.ListValue[NavRailItem]](items V, o NavRailOptions) ui.Element 
 }
 
 func mountNavRail(readItems func() []NavRailItem, o NavRailOptions) ui.Element {
-	width := o.Width
-	if width <= 0 {
-		width = navRailDefaultWidth
-	}
-	headerH := o.HeaderHeight
-	if headerH <= 0 {
-		headerH = sidebarChromeDefaultHeight
-	}
-	footerH := o.FooterHeight
-	if footerH <= 0 {
-		footerH = sidebarChromeDefaultHeight
-	}
+	width := uimath.FinitePositiveOr(o.Width, navRailDefaultWidth)
+	headerH := uimath.FinitePositiveOr(o.HeaderHeight, sidebarChromeDefaultHeight)
+	footerH := uimath.FinitePositiveOr(o.FooterHeight, sidebarChromeDefaultHeight)
 
 	rail := ui.Column().Style(
 		s.Width(width),
@@ -104,13 +97,13 @@ func mountNavRail(readItems func() []NavRailItem, o NavRailOptions) ui.Element {
 		s.MinHeight(0),
 		s.NoShrink(true),
 		s.Align(s.Center),
-	).Role(ui.RoleNavigation).Label("Navigation Rail")
+	).Role(ui.RoleNavigation).Label(localized("navRailLabel"))
 	if o.Background.IsSet() {
 		rail.Style(s.Background(o.Background))
 	}
 
 	tok := paintutil.ObserveTheme(rail)
-	_, disSync := observeHostDisabled(rail)
+	_, disSync := mount.ObserveHostDisabled(rail)
 	seam := func() s.Color { return sidebarSeamColor(*tok.Get()) }
 
 	items := navRailItems(readItems)
@@ -247,9 +240,45 @@ func mountNavRailItems(snapMemo ui.Reader[*navRailSnap], activeID prop.Text, rai
 			}
 			return it.Label
 		}).Key(key)
-		mount.BindGuardedClick(btn, func() bool { return !railDisSync() }, func() {
-			it := snapMemo.Peek().byKey[key]
-			if !it.Disabled && it.OnClick != nil {
+		type target struct {
+			present  bool
+			id       string
+			disabled bool
+			onClick  reflect.Value
+		}
+		readTarget := func(snap *navRailSnap) target {
+			it, ok := snap.byKey[key]
+			if !ok {
+				return target{}
+			}
+			return target{
+				present:  true,
+				id:       it.ID,
+				disabled: it.Disabled,
+				onClick:  reflect.ValueOf(it.OnClick),
+			}
+		}
+		var generation uint64
+		var current, previous target
+		readers.Watch(func() bool {
+			current = readTarget(snapMemo.Get())
+			return current == previous
+		}, func() {
+			previous = current
+			generation++
+		})
+		blocked := mount.GuardTargetRelease(btn, func() func() bool {
+			pressed, start := readTarget(snapMemo.Peek()), generation
+			return func() bool {
+				return pressed.present && !pressed.disabled && !railDisSync() && generation == start && readTarget(snapMemo.Peek()) == pressed
+			}
+		})
+		btn.OnClick(func() {
+			if blocked() || railDisSync() {
+				return
+			}
+			it, ok := snapMemo.Peek().byKey[key]
+			if ok && !it.Disabled && it.OnClick != nil {
 				it.OnClick()
 			}
 		})
