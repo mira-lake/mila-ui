@@ -129,7 +129,7 @@ func (p *draftAnchorPlacer) Place(w, _ float32) {
 		return
 	}
 	st := p.state.Peek()
-	if !st.isDraftAnchor || !st.hasDraft || !st.current || w <= 0 || len(st.spans) == 0 {
+	if st == nil || !st.isDraftAnchor || !st.hasDraft || !st.current || w <= 0 || len(st.spans) == 0 {
 		// Keep a tiny invisible 1x1 anchor at paragraph origin while idle so
 		// InView reflects the paragraph's own visibility and a fresh floating
 		// selection mounts on Frame 1 before repositioning to the draft rect.
@@ -502,7 +502,7 @@ func mountReaderParagraph(r *readerMount, paraID string, index int) {
 
 			hitNotes := func(x, y float32) []uint64 {
 				ps := paraMemo.Peek()
-				if !ps.current || len(ps.annotated) == 0 || len(ps.spans) == 0 {
+				if ps == nil || !ps.current || len(ps.annotated) == 0 || len(ps.spans) == 0 {
 					return nil
 				}
 				w := textEl.LayoutBounds().W
@@ -557,7 +557,7 @@ func mountReaderParagraph(r *readerMount, paraID string, index int) {
 				end    int
 				key    paraLayoutKey
 			}
-			placeReady := false
+			mounting := true
 			readers.WatchChange(func() any {
 				ps := paraMemo.Get()
 				k := ps.key
@@ -574,11 +574,11 @@ func mountReaderParagraph(r *readerMount, paraID string, index int) {
 				if !alive {
 					return
 				}
-				if placeReady && anchorOverlay.Valid() {
+				if !mounting && anchorOverlay.Valid() {
 					anchorOverlay.Relayout()
 				}
-				placeReady = true
 			})
+			mounting = false
 		}
 
 		// A stable wide rail and full-width narrow row keep annotation numbers

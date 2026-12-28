@@ -477,7 +477,8 @@ func (r *readerMount) mount() {
 	// current-document status are immediately ready on Frame 1. If first mount
 	// bound a previously unbound State or adopted a replacement snapshot,
 	// notify already-mounted subscribers (such as Review) via Post.
-	if st.syncReaderDocument(r.docMemo.Peek()) {
+	seededDoc := r.docMemo.Peek()
+	if st.syncReaderDocument(seededDoc) {
 		r.c.Post(func() {
 			if r.alive {
 				r.st.bumpVersion()
@@ -495,16 +496,14 @@ func (r *readerMount) mount() {
 	}
 	ui.OnCleanup(func() { r.cleanup() })
 
-	// React to document changes after mount.
-	docInit := false
+	// React to document changes after mount, seeded with the mount-time sample
+	// so a pending Async source still synchronizes on its first resolve.
+	prevDoc := seededDoc
 	ui.Watch(r.docMemo.Get, func(next, _ *Document) {
-		if !r.alive {
+		if !r.alive || next == prevDoc {
 			return
 		}
-		if !docInit {
-			docInit = true
-			return
-		}
+		prevDoc = next
 		r.clearPending()
 		if !next.valid() {
 			r.setNoticeVis(false)
@@ -766,16 +765,8 @@ func (r *readerMount) renderContent() {
 			return r.availableMemo.Get() && r.hasOpenSelMemo.Get()
 		})
 		popOpenSig := ui.NewSignal(floatingOpenMemo.Peek())
-		popWatchInit := false
 		ui.Watch(floatingOpenMemo.Get, func(want, _ bool) {
-			if !r.alive {
-				return
-			}
-			if !popWatchInit {
-				popWatchInit = true
-				return
-			}
-			if popOpenSig.Peek() != want {
+			if r.alive && popOpenSig.Peek() != want {
 				popOpenSig.Set(want)
 			}
 		})
