@@ -281,6 +281,30 @@ func TestBarStripNaNItemStableOnSiblingUpdate(t *testing.T) {
 	}
 }
 
+func TestBarStripMissingCopyFallsBackToID(t *testing.T) {
+	items := []meter.BarStripItem{
+		{ID: "A", Value: 10},
+		{ID: "B", Value: 20},
+	}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(320), s.Padding(theme.SpaceControl)).Children(func() {
+			meter.BarStrip(items, meter.BarStripOptions{
+				Label: prop.Str("Buckets"),
+			})
+		})
+	}, testkit.WithSize(360, 140), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+
+	btnA, okA := h.AccessByRole(ui.RoleButton, "A")
+	btnB, okB := h.AccessByRole(ui.RoleButton, "B")
+	if !okA || !okB {
+		t.Fatalf("expected fallback accessible names A and B, got access=%+v", h.AccessAll())
+	}
+	if btnA.Name == "—" || btnB.Name == "—" || btnA.Name == btnB.Name {
+		t.Fatalf("missing-copy tiles collided on accessible name: A=%q B=%q", btnA.Name, btnB.Name)
+	}
+}
+
 func BenchmarkBarStripDataUpdate(b *testing.B) {
 	mk := func(v float64) []meter.BarStripItem {
 		return []meter.BarStripItem{

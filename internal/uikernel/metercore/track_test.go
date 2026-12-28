@@ -245,3 +245,17 @@ func TestUsageBuffersShrink(t *testing.T) {
 		t.Error("invalid usage retained IDs")
 	}
 }
+
+func TestResolveSegmentBoxOverflowAndNonPositiveHeight(t *testing.T) {
+	rail := Rect{X: 0, Y: 0, W: 1e38, H: 8}
+	box, _, vis := ResolveSegmentBox(rail, Rect{X: 0, Y: 0, W: 1e38, H: 8}, 10, 0, 2, 2, false)
+	if vis && (!IsFinite32(box.X) || !IsFinite32(box.Y) || !FinitePositive32(box.W) || !FinitePositive32(box.H)) {
+		t.Fatalf("overflowing ResolveSegmentBox returned non-finite visible box: %+v", box)
+	}
+	if _, _, vis := ResolveSegmentBox(Rect{X: 0, Y: 0, W: 100, H: 0}, Rect{X: 0, Y: 0, W: 50, H: 0}, 50, 50, 2, 1, false); vis {
+		t.Fatal("zero-height rail should not produce visible segment")
+	}
+	if _, _, vis := ResolveSegmentBox(Rect{X: 0, Y: 0, W: 100, H: -4}, Rect{X: 0, Y: 0, W: 50, H: 8}, 50, 50, 2, 1, false); vis {
+		t.Fatal("negative-height rail should not produce visible segment")
+	}
+}

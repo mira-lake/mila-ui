@@ -140,15 +140,22 @@ func uniqueBarStripRowKey(id string, index int, seenID map[string]int, usedKey m
 
 func resolveBarStripRow(item BarStripItem, selectable bool) barStripRow {
 	known := !item.Unknown && metercore.IsFinite(item.Value) && item.Value >= 0
-	top := item.ValueText
-	if !known || top == "" {
+	reading := ""
+	if known {
+		reading = item.ValueText
+	}
+	top := reading
+	if top == "" {
 		top = "—"
 	}
 	a11y := item.AccessibleLabel
 	if a11y == "" {
-		a11y = metercore.JoinNonEmpty(" · ", item.Label, top)
-		if a11y == "" {
+		if item.Label != "" || reading != "" {
+			a11y = metercore.JoinNonEmpty(" · ", item.Label, top)
+		} else if item.ID != "" {
 			a11y = item.ID
+		} else {
+			a11y = top
 		}
 	}
 	tip := item.Tooltip

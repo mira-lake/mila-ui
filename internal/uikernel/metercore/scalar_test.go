@@ -308,3 +308,37 @@ func TestFormattingAndReadingHelpers(t *testing.T) {
 		t.Fatalf("JoinNonEmpty = %q", got)
 	}
 }
+
+func TestNegativeZeroAndQualityPrefixDedup(t *testing.T) {
+	nz := math.Copysign(0, -1)
+	if got := metercore.FormatUsageNumber(nz); got != "0.0" {
+		t.Errorf("FormatUsageNumber(-0.0) = %q, want 0.0", got)
+	}
+	if got := metercore.FormatContextUsageAmount(metercore.Amount{Known: true, Amount: nz}); got != "0" {
+		t.Errorf("FormatContextUsageAmount(-0.0) = %q, want 0", got)
+	}
+	if got := metercore.FormatContextCapacityAmount(metercore.Amount{Known: true, Amount: nz}); got != "0" {
+		t.Errorf("FormatContextCapacityAmount(-0.0) = %q, want 0", got)
+	}
+	if got := metercore.FormatContextPercent(metercore.Amount{Known: true, Amount: nz}, metercore.Amount{Known: true, Amount: 100}); got != "0.0%" {
+		t.Errorf("FormatContextPercent(-0.0) = %q, want 0.0%%", got)
+	}
+	if r, ok := metercore.ContextRatio(metercore.Amount{Known: true, Amount: nz}, metercore.Amount{Known: true, Amount: 100}); !ok || math.Signbit(r) {
+		t.Errorf("ContextRatio(-0.0) = (%v, %v), signbit=%v", r, ok, math.Signbit(r))
+	}
+	if r, ok := metercore.CapacityRatio(nz, 100, false); !ok || math.Signbit(r) {
+		t.Errorf("CapacityRatio(-0.0) = (%v, %v), signbit=%v", r, ok, math.Signbit(r))
+	}
+	if got := metercore.FormatOccupancyPercent(nz, true, "", "—"); got != "0.0%" {
+		t.Errorf("FormatOccupancyPercent(-0.0) = %q, want 0.0%%", got)
+	}
+	if got := metercore.ComparisonLabel("Disk", "", nz, true); got != "Disk · 0" {
+		t.Errorf("ComparisonLabel(-0.0) = %q, want Disk · 0", got)
+	}
+	if got := metercore.FormatContextUsageAmount(metercore.Amount{Known: true, Amount: 100, Text: "≈100", Quality: "≈"}); got != "≈100" {
+		t.Errorf("FormatContextUsageAmount duplicate quality = %q, want ≈100", got)
+	}
+	if got := metercore.FormatContextUsageAmount(metercore.Amount{Known: true, Amount: 15, Text: "15", Quality: "≈"}); got != "≈ 15" {
+		t.Errorf("FormatContextUsageAmount distinct quality = %q, want ≈ 15", got)
+	}
+}
