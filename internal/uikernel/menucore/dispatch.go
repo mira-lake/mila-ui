@@ -132,6 +132,10 @@ func ActionItemDisabled(meta ActionItemMeta, dispatchedID string) bool {
 	return meta.ID == "" || meta.Disabled || (!meta.HasOnInvoke && !meta.HasChildren) || dispatchedID == meta.ID
 }
 
+func canEnterAction(meta ActionItemMeta) bool {
+	return meta.HasChildren && ValidActionSection(meta.Section) && !ActionItemDisabled(meta, "")
+}
+
 // ActionItemKeepOpen reports whether an ActionItem keeps the popup open on
 // initial activation (two-step confirmation or continuous hold).
 func ActionItemKeepOpen(meta ActionItemMeta) bool {
@@ -256,10 +260,7 @@ func HasConfirmableAction(actions ActionList, id string) bool {
 		idx := top.cursor
 		top.cursor++
 		meta := top.list.ActionMetaAt(idx)
-		if meta.Disabled || !ValidActionSection(meta.Section) {
-			continue
-		}
-		if meta.HasChildren {
+		if canEnterAction(meta) {
 			push(top.list.ActionChildrenAt(idx))
 			continue
 		}

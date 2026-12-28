@@ -118,7 +118,7 @@ func TestActionMenuConfirmationAndIdentity(t *testing.T) {
 }
 
 func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
-	for _, device := range []string{"pointer", "keyboard"} {
+	for _, device := range []string{"pointer", "keyboard", "space", "miss"} {
 		t.Run(device, func(t *testing.T) {
 			var state menu.ActionMenuState
 			calls := 0
@@ -134,7 +134,20 @@ func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
 			menuClick(t, tt, "Actions")
 			r := menuAccess(t, tt, ui.RoleMenuItem, "Delete").Bounds
 			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
-			if device == "pointer" {
+			if device == "space" {
+				tt.Key(0, ui.KeyHome)
+				tt.KeyPress(0, ui.KeySpace)
+				tt.KeyRepeat(0, ui.KeySpace)
+				tt.KeyRelease(0, ui.KeySpace)
+			} else if device == "miss" {
+				tt.ClickCount(pt, 1)
+				tt.Advance(34 * time.Millisecond)
+				tt.PressButton(pt, 0, 2)
+				outside := ui.Point{X: 490, Y: 310}
+				tt.MoveTo(outside)
+				tt.ReleaseButton(outside, 0)
+				tt.Key(0, ui.KeyHome)
+			} else if device == "pointer" {
 				tt.ClickCount(pt, 1)
 				tt.Advance(34 * time.Millisecond)
 				tt.ClickCount(pt, 2)
@@ -245,5 +258,42 @@ func TestActionMenuReadsOncePerUpdate(t *testing.T) {
 	h.MustClick("Confirm now")
 	if calls != 1 || st.DispatchedID() != "archive" {
 		t.Fatalf("calls=%d dispatched=%q", calls, st.DispatchedID())
+	}
+}
+
+func TestActionMenuEmptyParentClearsConfirmation(t *testing.T) {
+	var state menu.ActionMenuState
+	nested := ui.NewSignal(false)
+	calls := 0
+	h := testkit.New(t, func() {
+		menu.ActionMenu(&state, menu.ActionMenuOptions{
+			ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"), CancelLabel: prop.Str("Cancel"),
+			Actions: func() []menu.ActionItem {
+				items := []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) { calls++ }}}
+				if nested.Get() {
+					return []menu.ActionItem{{Label: "Parent", Children: items}}
+				}
+				return items
+			},
+		}, ui.Element{})
+	}, testkit.WithSize(500, 320))
+	tt := h.Tester
+	menuClick(t, tt, "Actions")
+	menuClick(t, tt, "Delete")
+	if state.ArmedID() != "delete" {
+		t.Fatal("action was not armed")
+	}
+	nested.Set(true)
+	tt.Frame()
+	if state.ArmedID() != "" {
+		t.Error("disabled parent kept confirmation armed")
+	}
+	nested.Set(false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	if calls != 0 || state.ArmedID() != "delete" {
+		t.Fatalf("restored action: calls=%d armed=%q", calls, state.ArmedID())
 	}
 }

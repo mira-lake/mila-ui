@@ -565,8 +565,8 @@ func StepSparklineSelection(
 		hit = nearestAt(in.LocalX)
 	}
 	switch {
-	case canceled:
-		owned := st.Clear(curID(selected)) || st.TouchActive
+	case canceled || st.TouchActive && !in.Pressed:
+		owned := st.Clear(curID(selected))
 		st.TouchActive = false
 		st.Hovering = in.Over
 		if owned && !st.Keyboard {
@@ -579,13 +579,6 @@ func StepSparklineSelection(
 			selected = hit
 			st.Inspect(curID(selected))
 		}
-	case st.TouchActive && !in.Pressed:
-		st.TouchActive = false
-		st.Hovering = in.Over
-		if !st.Keyboard {
-			selected = -1
-		}
-		st.Inspected = ""
 	default:
 		if in.Over && !in.IsTouch {
 			if hit >= 0 && hover && (!clicked || in.Moved) {

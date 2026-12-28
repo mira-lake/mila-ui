@@ -532,7 +532,7 @@ func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
 	tt.Frame()
 
 	// Open the embedded modelpicker.Picker capsule inside Composer-04 toolbar and test 3-tier speed + permission.
-	if err := tt.Click("GPT-6.2 Sol · xhigh · Auto Review"); err != nil {
+	if err := tt.Click("GPT-6.2 Sol · Codex · xhigh · Auto Review"); err != nil {
 		t.Fatalf("open embedded modelpicker.Picker on Composer-04: %v", err)
 	}
 	if err := tt.Click("Ultrafast"); err != nil {

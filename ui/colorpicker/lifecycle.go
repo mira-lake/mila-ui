@@ -38,7 +38,6 @@ type pickerLifecycle struct {
 	disProbe     ui.Element
 	tokens       ui.Reader[*theme.Tokens]
 	dirReader    ui.Reader[ui.Direction]
-	effDisabled  ui.Reader[bool]
 	readReadOnly func() bool
 	readSwatches func() []s.Color
 	reduced      ui.Reader[bool]

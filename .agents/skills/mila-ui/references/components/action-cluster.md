@@ -28,11 +28,12 @@ Floating circular trigger button that expands into a fan, 90-degree corner quadr
 
 ## Key Contracts & Pitfalls
 
-- When an enabled item without `Item.KeepOpen` activates, `actioncluster.Cluster` calls `Set(false)` before invoking `Options.OnSelect` and `Item.OnAction`; synchronously reopening `Set(true)` inside a callback cancels returning focus to the trigger.
+- When an enabled item without `Item.KeepOpen` activates, `actioncluster.Cluster` calls `Set(false)` before invoking `Options.OnSelect` and `Item.OnAction`. A callback can cancel the pending focus return by reopening the cluster or moving focus elsewhere.
+- In narrow viewports, actions can stagger along opposite edges near the trigger, and items that cannot fit safely are hidden, so allow room for every required action. During expansion, a press must start on the revealed part of an action within its final button, and arrow keys along a straight line follow its displayed direction, including after a layout flip.
 - `Item.Shortcut` binds unmodified single ASCII letters or digits while expanded, suppresses shortcuts while text entry has focus, and skips disabled items or duplicate keys after the first enabled claimant.
 - Disabling via native `.Disabled(...)` on the returned element or an ancestor closes any open expansion and blocks reopening, and reduced motion is configured via `theme.WithReducedMotion` or `motion.Adopt`; `Options.HoverOpen` opens after pointer dwell and retracts after leaving the cluster corridor unless toggled explicitly by click or keyboard.
 - Always supply a descriptive `Item.Label`; it serves as both the accessible name and the hover/focus tooltip.
-- `Item.KeepOpen` or `Item.Active` gives the item a checkbox role in the menu. `Item.Active` sets the accessible checked state.
+- `Item.KeepOpen` or `Item.Active` gives the item a checkbox role in the menu. `Item.Active` sets the accessible checked state. `Item.Status` dots occupy the lower trailing corner, clear of shortcut badges. `Item.Pulse` animates only visible indicators.
 
 ## Related & Next Hop
 

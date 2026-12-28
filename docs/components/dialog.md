@@ -8,7 +8,7 @@ choices and actions through its body and action slots.
 | --- | --- | --- |
 | `Dialog-01` | Basic Dialog | Content-sized window; optional footer |
 | `Dialog-02` | Icon Dialog | Optional semantic icon beside the title |
-| `Dialog-03` | Form Dialog | Native field, help, validation and caller-supplied busy state |
+| `Dialog-03` | Form Dialog | Resumable draft, validation, busy state and last simulated submission |
 | `Dialog-04` | Scrollable Dialog | Independently scrolling body; stationary title and actions |
 | `Dialog-05` | Confirmation Dialog | Alert-dialog role; explicit choice; backdrop does not dismiss |
 | `Dialog-06` | Nested Dialog | Independent child scope; one-layer dismissal and focus return |
@@ -104,6 +104,13 @@ Use existing button variants for emphasis, disabled and busy states.
 close and backdrop presses dismiss it; closing returns focus to its trigger.
 Dismissal changes the open signal. It does not submit, cancel a job, clear
 input or persist data. Keep the draft signal outside the modal body.
+
+In `Dialog-03`, submitting “Two” records it as the last simulated submission.
+Edit the text to “Three” and cancel. The next opening resumes “Three” while
+the receipt still shows “Two”. Only a successful submission updates the
+receipt. For an asynchronous operation, retain the value sent to the host
+and record that value on success. Keep both signals on the window model
+if the entire form can unmount.
 
 `AlertDialog` shares the layout and slots but exposes `RoleAlertDialog`, omits
 the header close control, and ignores backdrop presses. Escape still dismisses

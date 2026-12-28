@@ -394,7 +394,7 @@ func TestLayoutTrailingAndAccessibleSummary(t *testing.T) {
 	gHeader := func(gl GroupList, gi int) float32 { return gl.(wGroupList)[gi].hw }
 	gZeroHeader := func(GroupList, int) float32 { return 0 }
 	eInfo := func(gl GroupList, gi, ii int) (string, bool) { return gl.(wGroupList)[gi].items[ii].label, false }
-	rWidth := func(gl GroupList, gi, ii int, _ bool) float32 { return gl.(wGroupList)[gi].items[ii].w }
+	rWidth := func(gl GroupList, gi, ii int, _ bool) (float32, float32) { return gl.(wGroupList)[gi].items[ii].w, 0 }
 
 	gotW := ControlSubmenuWidth(
 		wGroups, true, false, 400, gHeader, eInfo, rWidth,
@@ -809,12 +809,12 @@ func TestSearchPanelWidth(t *testing.T) {
 		label := g.EntryID(i, j)
 		return label, label == "icon"
 	}
-	width := func(g GroupList, i, j int, leading bool) float32 {
+	width := func(g GroupList, i, j int, leading bool) (float32, float32) {
 		w := g.(wGroupList)[i].items[j].w
 		if leading {
 			w += iconDefaultSize + ItemGap
 		}
-		return w
+		return w, 0
 	}
 	root := wGroupList{{items: []wTestEntry{{children: tree[1:]}}}}
 	for _, groups := range []wGroupList{root, tree[:1]} {
@@ -832,6 +832,26 @@ func TestPopupFractionalAnchor(t *testing.T) {
 	}
 	if w := PanelWidthWithFloor(800, 100, 220, true); w != 100 {
 		t.Errorf("explicit width changed to %v", w)
+	}
+}
+
+func TestSubmenuPathUsesItsOwnSurface(t *testing.T) {
+	p := sampleHoldPalette(false, false, true)
+	surface := testRGB(70, 90, 110, 140)
+	st := ResolveItemStyle(&p.ItemStylePalette, false, false, false, false)
+	v := ResolveEntryVisuals(&p.EntryVisualPalette, st, EntryVisualInput{
+		PathSurface: surface, Active: true, HasHighlight: true, HighlightBg: rgbaWhite,
+	})
+	if !v.SetBackground || v.Fill != surface || v.Cutout != rgbaComposite(surface, p.SurfaceOverlay) || v.Foreground != p.StatusInfoText {
+		t.Fatalf("path surface, badge cutout or active text lost: %+v", v)
+	}
+	for _, in := range []EntryVisualInput{{Selected: true}, {Highlighted: true}, {Pressed: true}, {Disabled: true}} {
+		st := ResolveItemStyle(&p.ItemStylePalette, in.Selected, in.Highlighted, in.Pressed, in.Disabled)
+		want := ResolveEntryVisuals(&p.EntryVisualPalette, st, in)
+		in.PathSurface = surface
+		if got := ResolveEntryVisuals(&p.EntryVisualPalette, st, in); got != want {
+			t.Errorf("path displaced row state %+v", in)
+		}
 	}
 }
 

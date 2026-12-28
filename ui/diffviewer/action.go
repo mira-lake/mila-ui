@@ -77,70 +77,11 @@ func bindAction(b ui.Element, dis *disabledTracker, owner func() any, run func()
 	b.OnClick(act).OnShortcut(0, ui.KeyEnter, act)
 }
 
-// bindSeparatorAction binds click and Enter activation for separator buttons
-// inside native diff editors where pointer capture is owned by the editor.
+// Keep the native separator lifetime check alongside the same revision and
+// availability guard used by the toolbar, including Space releases.
 func bindSeparatorAction(b ui.Element, alive *bool, dis *disabledTracker, rev func() uint64, valid func() bool, run func()) {
-	c := ui.Current()
-	var (
-		pressed   bool
-		pressRev  uint64
-		pressGen  uint64
-		blockNext bool
-	)
-	b.OnKey(func(ui.KeyEvent) bool {
-		blockNext = false
-		return false
-	})
-	b.OnPointer(func(ev ui.PointerEvent) {
-		if !*alive {
-			return
-		}
-		switch ev.Kind {
-		case ui.PointerPress:
-			pressed = false
-			if ev.Button == 0 && valid() && !dis.now() {
-				pressed = true
-				pressRev = rev()
-				if dis != nil {
-					pressGen = dis.gen
-				}
-				blockNext = false
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPressed := pressed
-			pressed = false
-			sameGen := dis == nil || dis.gen == pressGen
-			if wasPressed && sameGen && rev() == pressRev && valid() && !dis.now() {
-				return
-			}
-			blockNext = true
-			c.Post(func() {
-				if *alive {
-					blockNext = false
-				}
-			})
-		case ui.PointerCancel:
-			pressed = false
-			blockNext = false
-		}
-	})
-	b.OnClick(func() {
-		if !*alive {
-			return
-		}
-		if blockNext {
-			blockNext = false
-			return
-		}
-		if valid() && !dis.now() {
-			run()
-		}
-	})
-	b.OnShortcut(0, ui.KeyEnter, func() {
-		if *alive && valid() && !dis.now() {
+	bindAction(b, dis, func() any { return rev() }, func() {
+		if *alive && valid() {
 			run()
 		}
 	})

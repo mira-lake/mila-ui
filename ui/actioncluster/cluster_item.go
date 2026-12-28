@@ -25,6 +25,9 @@ func (ctrl *clusterControl) mountItem(key string, tr *clusterTransition, look *c
 	hovered, pressed := ui.NewSignal(false), ui.NewSignal(false)
 	btn := ui.ButtonBase().
 		Style(layout.itemCircle(key)).
+		HitTest(func(x, y float32, _ ui.Rect) bool {
+			return !tr.animating.Peek() || ctrl.hitMovingItem(key, x, y)
+		}).
 		Label(label).
 		Disabled(func() bool { return read().item.Disabled })
 	hadFocus := false
@@ -138,7 +141,7 @@ func (ctrl *clusterControl) mountItemFace(
 			prs := !cur.Disabled && pressed.Peek()
 			var phase float32
 			var pulsing bool
-			if cur.Pulse && cur.Status != StatusNone && !tr.reduced.Peek() && !cur.Disabled && !ctrl.paintDisabled() && !p.Disabled() {
+			if cur.Pulse && pal.statusColor(cur.Status).A > 0 && !tr.reduced.Peek() && !cur.Disabled && !ctrl.paintDisabled() && !p.Disabled() {
 				phase, pulsing = pulsePhaseAt(c, p, r)
 				if pulsing {
 					motion.RequestFrame(p, tr.ambient.Peek())
@@ -187,7 +190,7 @@ func mountItemShortcutBadge(
 	}, func() {
 		ui.Box().
 			Style(
-				layout.shortcutBadge(key),
+				layout.shortcutBadge(key, look),
 				s.Background(func() s.Color { return look.palette.Get().badgeBg }),
 				s.BorderWidth(theme.BorderWidthBase),
 				s.BorderColor(func() s.Color { return look.palette.Get().badgeBorder }),

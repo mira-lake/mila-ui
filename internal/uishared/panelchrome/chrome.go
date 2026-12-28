@@ -219,7 +219,7 @@ func RenderPromoteTabIconButton(
 					p.Icon(icon, r, baseInk)
 					return
 				}
-				rtl := RTL(c)
+				rtl := mount.Direction(c, glyph) == ui.RightToLeft
 				activeSweep, nextWake := paintutil.PaintIconSheen(p, icon, r, p.Now(), baseInk, hiInk, rtl)
 				if activeSweep {
 					timer.Request(p, motion.BoundedFrameDelay(pace.Peek().EffectiveFPS(p.Accelerated()), 0))

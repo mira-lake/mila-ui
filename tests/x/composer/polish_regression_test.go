@@ -50,8 +50,8 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 		tt.Frame()
 
 		// Compact counter notation remains intact.
-		if !tt.HasText("2t · 2m") {
-			t.Fatalf("expected compact queue counter '2t · 2m', got texts %q", tt.Texts())
+		if !tt.HasText("2T·2 msgs") {
+			t.Fatalf("expected compact queue counter '2T·2 msgs', got texts %q", tt.Texts())
 		}
 
 		for _, stateName := range []string{"unpaused", "paused"} {

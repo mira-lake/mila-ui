@@ -353,10 +353,13 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 					state.closeEpoch == openedClosed &&
 					state.openPeek()
 			}
-			popupGuard := func() bool {
+			popupLive := func() bool {
 				return sameSession() &&
-					pop.act() &&
 					!trig.disabled.Peek()
+			}
+			popupGuard := func() bool {
+				return popupLive() &&
+					pop.act()
 			}
 			popupCommit := func() bool {
 				if !popupGuard() {
@@ -378,7 +381,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			})).Children(func() {
 				dateReelCard(&state.reel, value, innerOpts, readers.Func[float32](func() float32 {
 					return metricsMemo.Get().panelW
-				}), popupGuard, popupCommit)
+				}), popupLive, popupGuard, popupCommit)
 			})
 		})
 	}, ui.Placement{

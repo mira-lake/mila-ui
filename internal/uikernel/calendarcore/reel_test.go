@@ -64,31 +64,31 @@ func TestReelDatesBoundsAndClamping(t *testing.T) {
 		t.Fatalf("empty explicit bounds without Min = %v..%v", minR2, maxR2)
 	}
 
-	// ClampMomentToValidDay: below min, above max, symmetric search forward & backward, all blocked.
+	// clampMomentToValidDay: below min, above max, symmetric search forward & backward, all blocked.
 	minB, maxB := utcDay(2026, time.May, 1), utcDay(2026, time.May, 20)
-	clamped, ok := ClampMomentToValidDay(time.Date(2026, time.April, 20, 9, 30, 0, 0, time.UTC), minB, maxB, Constraints{})
+	clamped, ok := clampMomentToValidDay(time.Date(2026, time.April, 20, 9, 30, 0, 0, time.UTC), minB, maxB, Constraints{}, 1)
 	if !ok || DateNumber(clamped) != 20260501 || clamped.Hour() != 9 || clamped.Minute() != 30 {
 		t.Fatalf("clamp below min = %v %v", clamped, ok)
 	}
-	clamped, ok = ClampMomentToValidDay(time.Date(2026, time.June, 1, 9, 30, 0, 0, time.UTC), minB, maxB, Constraints{})
+	clamped, ok = clampMomentToValidDay(time.Date(2026, time.June, 1, 9, 30, 0, 0, time.UTC), minB, maxB, Constraints{}, 1)
 	if !ok || DateNumber(clamped) != 20260520 {
 		t.Fatalf("clamp above max = %v %v", clamped, ok)
 	}
 	// Blocked day 10 and 11 -> outward search offset=1 hits backward day 9!
-	clamped, ok = ClampMomentToValidDay(time.Date(2026, time.May, 10, 8, 0, 0, 0, time.UTC), minB, maxB, Constraints{
+	clamped, ok = clampMomentToValidDay(time.Date(2026, time.May, 10, 8, 0, 0, 0, time.UTC), minB, maxB, Constraints{
 		DisabledDate: func(d time.Time) bool { return d.Day() == 10 || d.Day() == 11 },
-	})
+	}, 1)
 	if !ok || DateNumber(clamped) != 20260509 {
 		t.Fatalf("clamp outward backward = %v %v", clamped, ok)
 	}
 	// Blocked day 10 only -> prefers forward day 11 on tie.
-	clamped, ok = ClampMomentToValidDay(time.Date(2026, time.May, 10, 8, 0, 0, 0, time.UTC), minB, maxB, Constraints{
+	clamped, ok = clampMomentToValidDay(time.Date(2026, time.May, 10, 8, 0, 0, 0, time.UTC), minB, maxB, Constraints{
 		DisabledDate: func(d time.Time) bool { return d.Day() == 10 },
-	})
+	}, 1)
 	if !ok || DateNumber(clamped) != 20260511 {
 		t.Fatalf("clamp outward forward = %v %v", clamped, ok)
 	}
-	if _, ok := ClampMomentToValidDay(nowUTC, minB, maxB, Constraints{DisabledDate: func(time.Time) bool { return true }}); ok {
+	if _, ok := clampMomentToValidDay(nowUTC, minB, maxB, Constraints{DisabledDate: func(time.Time) bool { return true }}, 1); ok {
 		t.Fatal("all blocked should return ok=false")
 	}
 
@@ -635,12 +635,12 @@ func TestReelMidnightDSTClampAndPresetStayOnAllowedDay(t *testing.T) {
 	onlyDay := CivilDate(2018, time.November, 4, sp)
 	cons := Constraints{Min: onlyDay, Max: onlyDay}
 	prevInput := time.Date(2018, time.November, 3, 0, 30, 0, 0, sp)
-	clamped, ok := ClampMomentToValidDay(prevInput, onlyDay, onlyDay, cons)
+	clamped, ok := clampMomentToValidDay(prevInput, onlyDay, onlyDay, cons, 1)
 	if ok && !DayAllowed(clamped, onlyDay, onlyDay, cons) {
-		t.Fatalf("ClampMomentToValidDay returned disallowed day %v with ok=true", clamped)
+		t.Fatalf("clampMomentToValidDay returned disallowed day %v with ok=true", clamped)
 	}
 	if !ok || DateNumber(clamped) != 20181104 {
-		t.Fatalf("ClampMomentToValidDay = (%v, %v), want allowed instant on 2018-11-04", clamped, ok)
+		t.Fatalf("clampMomentToValidDay = (%v, %v), want allowed instant on 2018-11-04", clamped, ok)
 	}
 
 	// ReelTime preset at 00:30 applied to 2018-11-04 draft must stay on 2018-11-04.
@@ -665,9 +665,9 @@ func TestReelSnapAndClampPreserveFallBackSecondHour(t *testing.T) {
 	}
 	minD := CivilDate(2024, time.November, 1, ny)
 	maxD := CivilDate(2024, time.November, 10, ny)
-	clamped, ok := ClampMomentToValidDay(second0130, minD, maxD, Constraints{})
+	clamped, ok := clampMomentToValidDay(second0130, minD, maxD, Constraints{}, 1)
 	if !ok || !clamped.Equal(second0130) {
-		t.Fatalf("ClampMomentToValidDay shifted already-valid fallback hour: got (%v, %v), want %v", clamped, ok, second0130)
+		t.Fatalf("clampMomentToValidDay shifted already-valid fallback hour: got (%v, %v), want %v", clamped, ok, second0130)
 	}
 }
 
@@ -699,5 +699,164 @@ func TestReelUpdateRefreshesSameNameDifferentRuleLocation(t *testing.T) {
 func TestNearestMinuteSlotMaxIntDoesNotOverflow(t *testing.T) {
 	if got := NearestMinuteSlot(math.MaxInt, 5, 12); got != 11 {
 		t.Fatalf("NearestMinuteSlot(MaxInt, 5, 12) = %d, want 11", got)
+	}
+}
+
+func TestReelWideRangeActiveDragDynamicReclampPreservesCoordinateOrigin(t *testing.T) {
+	baseDay := time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
+	minDay := baseDay
+	maxDay := baseDay.AddDate(0, 0, 5000)
+	day2046 := time.Date(2020, time.January, 1, 12, 0, 0, 0, time.UTC).AddDate(0, 0, 2046)
+	day2048 := day2046.AddDate(0, 0, 2)
+	day2049 := day2046.AddDate(0, 0, 3)
+	day2050 := day2046.AddDate(0, 0, 4)
+
+	for _, reduced := range []bool{true, false} {
+		name := "motion"
+		if reduced {
+			name = "reduced"
+		}
+		t.Run(name, func(t *testing.T) {
+			runScenario := func(escape bool) {
+				var st ReelState
+				consOpen := Constraints{Min: minDay, Max: maxDay}
+				domOpen := NewReelDomain(day2046, reelRelative, consOpen, true, false, 5)
+				st.Update(day2046, day2046, domOpen, false, false, reduced, nil)
+
+				specBuf, specN := domOpen.Columns()
+				specs := specBuf[:specN]
+				st.BeginDrag(0, 200, domOpen)
+
+				// Drag up 2 rows from slot 2046 to preview slot 2048.
+				const rowH = float32(42)
+				rawSlot, apply := st.Cols[0].UpdateDrag(-2*rowH, rowH)
+				if !apply || rawSlot != 2048 {
+					t.Fatalf("initial drag = (%d, %v), want (2048, true)", rawSlot, apply)
+				}
+				st.PreviewSlot(0, specs, rawSlot, domOpen, nil)
+				if DateNumber(st.Draft) != DateNumber(day2048) {
+					t.Fatalf("drag preview = %v, want %v", st.Draft, day2048)
+				}
+
+				// Dynamically block M+2048 while holding the drag; Resolve moves
+				// Draft to M+2049 across the 2048 origin threshold.
+				st.ConstraintGen++
+				consBlocked := Constraints{
+					Min: minDay,
+					Max: maxDay,
+					DisabledDate: func(d time.Time) bool {
+						return DateNumber(d) == DateNumber(day2048)
+					},
+				}
+				domBlocked := NewReelDomain(day2046, reelRelative, consBlocked, true, false, 5)
+				st.Update(day2046, day2046, domBlocked, false, false, reduced, nil)
+				// Mirror reel_card.go re-applying the active drag preview on constraint change.
+				reapplySlot := st.Cols[0].SlotBase + int(math.Round(float64(st.Cols[0].DragRaw)))
+				st.ApplySlot(0, specs, reapplySlot, false, domBlocked)
+				if DateNumber(st.Draft) != DateNumber(day2049) {
+					t.Fatalf("reclamped preview = %v (slotBase=%d dragRaw=%v), want %v",
+						st.Draft, st.Cols[0].SlotBase, st.Cols[0].DragRaw, day2049)
+				}
+				if !st.Cols[0].Dragging || st.Cols[0].ForceJump {
+					t.Fatalf("active drag disturbed during reclamp: dragging=%v forceJump=%v",
+						st.Cols[0].Dragging, st.Cols[0].ForceJump)
+				}
+
+				if escape {
+					if !st.AbortDrag(domBlocked) {
+						t.Fatal("AbortDrag returned false")
+					}
+					if DateNumber(st.Draft) != DateNumber(day2046) {
+						t.Fatalf("Escape rollback = %v, want %v", st.Draft, day2046)
+					}
+					return
+				}
+
+				// Continue dragging +2 more rows to M+2050, then release without fling.
+				rawSlot, apply = st.Cols[0].UpdateDrag(-2*rowH, rowH)
+				if !apply || rawSlot != 2050 {
+					t.Fatalf("continued drag = (%d, %v), want (2050, true)", rawSlot, apply)
+				}
+				st.PreviewSlot(0, specs, rawSlot, domBlocked, nil)
+				if DateNumber(st.Draft) != DateNumber(day2050) {
+					t.Fatalf("continued drag draft = %v, want %v", st.Draft, day2050)
+				}
+				releaseSlot := st.Cols[0].ComputeFlingTarget(0, rowH, true, reduced, nil)
+				if releaseSlot != 2050 {
+					t.Fatalf("ComputeFlingTarget = %d, want 2050", releaseSlot)
+				}
+				st.ReleaseDrag(0, specs, releaseSlot, domBlocked)
+				if DateNumber(st.Draft) != DateNumber(day2050) {
+					t.Fatalf("released draft = %v, want %v", st.Draft, day2050)
+				}
+				if st.Cols[0].SlotBase != 2050 || st.Cols[0].Target != 0 {
+					t.Fatalf("post-release rebase = (SlotBase=%d, Target=%v), want (2050, 0)",
+						st.Cols[0].SlotBase, st.Cols[0].Target)
+				}
+			}
+			runScenario(false)
+			runScenario(true)
+		})
+	}
+}
+
+func TestMatchTypeaheadRelativeDayNumericShortCircuitsHostPredicate(t *testing.T) {
+	minDay := time.Date(2026, time.May, 1, 0, 0, 0, 0, time.UTC)
+	maxDay := time.Date(2026, time.July, 31, 0, 0, 0, 0, time.UTC)
+	draft := time.Date(2026, time.May, 1, 12, 0, 0, 0, time.UTC)
+	calls := 0
+	cons := Constraints{
+		Min: minDay,
+		Max: maxDay,
+		DisabledDate: func(time.Time) bool {
+			calls++
+			return false
+		},
+	}
+	dom := NewReelDomain(draft, reelRelative, cons, true, false, 5)
+	buf, _ := dom.Columns()
+	sp := buf[0]
+
+	if _, ok := MatchTypeahead(sp, "0", draft, dom, ReelTypeaheadLabels{}); ok {
+		t.Fatal("query \"0\" unexpectedly matched a day of month")
+	}
+	if calls != 0 {
+		t.Fatalf("query \"0\" invoked DisabledDate %d times, want 0", calls)
+	}
+
+	calls = 0
+	idx, ok := MatchTypeahead(sp, "30", draft, dom, ReelTypeaheadLabels{})
+	if !ok || idx != 29 {
+		t.Fatalf("query \"30\" = (%d, %v), want (29, true)", idx, ok)
+	}
+	if calls != 1 {
+		t.Fatalf("query \"30\" invoked DisabledDate %d times, want 1", calls)
+	}
+
+	// Skipped civil day (Pacific/Apia 2011-12-30) must never invoke DisabledDate
+	// on the missing slot or borrow Dec 31.
+	apia, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Skipf("Pacific/Apia tzdata unavailable: %v", err)
+	}
+	apiaMin := CivilDate(2011, time.December, 28, apia)
+	apiaMax := CivilDate(2012, time.January, 10, apia)
+	apiaDraft := time.Date(2011, time.December, 28, 12, 0, 0, 0, apia)
+	apiaCalls := 0
+	apiaDom := NewReelDomain(apiaDraft, reelRelative, Constraints{
+		Min: apiaMin,
+		Max: apiaMax,
+		DisabledDate: func(time.Time) bool {
+			apiaCalls++
+			return false
+		},
+	}, true, false, 5)
+	apiaBuf, _ := apiaDom.Columns()
+	apiaSp := apiaBuf[0]
+	if matched, ok := MatchTypeahead(apiaSp, "30", apiaDraft, apiaDom, ReelTypeaheadLabels{}); ok {
+		t.Fatalf("skipped Apia Dec 30 unexpectedly matched slot %d", matched)
+	}
+	if apiaCalls != 0 {
+		t.Fatalf("skipped Apia Dec 30 invoked DisabledDate %d times, want 0", apiaCalls)
 	}
 }

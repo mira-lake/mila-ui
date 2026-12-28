@@ -77,7 +77,11 @@ also disabled. `Checked` accepts a `ui.Reader[bool]`. A writable
 The callback sees the new value. These leaves also work without a callback.
 With a read-only source, supply `OnAction` and update the underlying state there.
 Set `KeepOpen` to leave the menu open after activation. `Children: []MenuGroup{...}` creates a native submenu; the parent
-opens it and does not invoke an action. The submenu arrow follows direction.
+opens it and does not invoke an action. In a cascading dropdown, the focused row
+shows what Enter will activate. Hover can open a child panel while focus stays on
+the parent. Once focus moves into the child, the parent keeps a quieter outline
+and a mark on the edge facing the child. The open submenu arrow follows the
+panel's actual placement, even when it flips at a window edge.
 
 `menu.Options.Title`, `Detail` and `HeaderIcon` optionally identify the target.
 The ordinary header's 16 DIP icon and 10 DIP gap share the action-row grid.
@@ -88,7 +92,8 @@ otherwise be the only indication of a different capability or source.
 
 Click is the default. Enter, Space, Up and Down open from the focused trigger;
 Up/Down/Home/End and typeahead navigate enabled items. Right/Left enter and leave
-submenus (mirrored for RTL). Enter/Space chooses, Escape closes one level, Tab
+submenus (mirrored for RTL), regardless of which side has more room.
+Enter/Space chooses, Escape closes one level, Tab
 or an outside press dismisses. Final dismissal returns focus to the trigger.
 The returned element is the actual native trigger, valid while mounted. The
 composition keeps the trigger and its hover area at content width inside
@@ -97,7 +102,8 @@ composition with its parent row/layout. `Trigger` accepts the existing public
 `button.Options`.
 
 `Hover: true` adds 160 ms pointer entry and 150 ms leave grace. Moving into the
-menu or any submenu retains it. A menu key takes over from hover auto-close;
+menu or any submenu retains it. Navigation and typeahead, including Page Up
+and Page Down, take over from hover auto-close.
 Escape, click dismissal and disabled changes do not immediately reopen it under
 a stationary pointer. Devices reporting no hover retain click/keyboard operation.
 Scheduling uses bounded native frames, without a goroutine or persistent timer.
@@ -260,6 +266,10 @@ dispatch state. `ActionMenuOptions.Disabled` closes any open panel and disables
 both the inline trigger and row context opening, while
 `theme.WithReducedMotion` snaps trigger and hold-to-confirm motion
 alongside system reduced motion. The read-only `ArmedID()` and `DispatchedID()` report the action awaiting confirmation or guarded against repeat dispatch for this opening. Each returns an empty string when inactive. A new opening requires fresh confirmation.
+If a live update leaves no reachable confirmable action with the armed ID,
+the menu clears confirmation. An empty action ID disables its entire branch.
+A held Space activates once on release. Repeated Enter events and pointer
+multi-clicks cannot provide a second confirmation.
 
 Routes `menu-context` (154) and `menu-session-context` (155) separately show a
 focusable area and two session rows. The latter retains a separate current row,
@@ -450,6 +460,7 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
   leaves inside nested branches are flattened and promoted into the current
   panel with a neutral trailing category badge naming their parent branch (also
   appended to the item's accessible description, preserving any ancestor
-  disabled state).
+  disabled state). Promoted command rows share the widest prefix column,
+  even when another row has the longest label.
 
 [Implementation](../../ui/menu)

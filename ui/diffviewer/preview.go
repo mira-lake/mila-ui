@@ -1,6 +1,8 @@
 package diffviewer
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -157,7 +159,7 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 		p.annGen++
 	}
 	p.renderers = next
-	if p.srcSplit != src.SplitPercent || p.srcOld != src.Old || p.srcNew != src.New {
+	if math.Float32bits(p.srcSplit) != math.Float32bits(src.SplitPercent) || p.srcOld != src.Old || p.srcNew != src.New {
 		p.dirty = true
 		p.srcSplit, dst.SplitPercent = src.SplitPercent, src.SplitPercent
 	}
@@ -190,7 +192,11 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 		}
 	}
 	previewField(p, &dst.Font, font)
-	previewField(p, &dst.LineHeight, src.LineHeight)
+	height := src.LineHeight
+	if math.IsNaN(float64(height)) {
+		height = 0
+	}
+	previewField(p, &dst.LineHeight, height)
 	previewField(p, &dst.TabSize, src.TabSize)
 	// The host can edit the same annotation slice between revisions.
 	p.dirty = p.dirty || len(dst.Annotations) != 0 || len(src.Annotations) != 0

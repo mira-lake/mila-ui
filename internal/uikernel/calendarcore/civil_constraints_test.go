@@ -195,9 +195,9 @@ func TestConstraintsNextValueAndTryPick(t *testing.T) {
 
 	// ModeMultiple add, sort, toggle-off without mutating original slice.
 	origDays := []time.Time{d3}
-	v := NextValue(Value{Days: origDays}, d1, ModeMultiple, time.Sunday)
+	v := nextValue(Value{Days: origDays}, d1, ModeMultiple, time.Sunday)
 	if len(origDays) != 1 {
-		t.Fatal("NextValue mutated caller slice")
+		t.Fatal("nextValue mutated caller slice")
 	}
 	if len(v.Days) != 2 || !SameDate(v.Days[0], d1) || !SameDate(v.Days[1], d3) {
 		t.Fatalf("ModeMultiple add/sort = %v", v.Days)
@@ -205,24 +205,24 @@ func TestConstraintsNextValueAndTryPick(t *testing.T) {
 	if !ChosenDate(v, d1, ModeMultiple) || ChosenDate(v, d2, ModeMultiple) {
 		t.Fatal("ChosenDate ModeMultiple mismatch")
 	}
-	v2 := NextValue(v, d1, ModeMultiple, time.Sunday)
+	v2 := nextValue(v, d1, ModeMultiple, time.Sunday)
 	if len(v2.Days) != 1 || !SameDate(v2.Days[0], d3) {
 		t.Fatalf("ModeMultiple toggle-off = %v", v2.Days)
 	}
 
 	// ModeRange state transitions: empty -> start -> reversed ordered -> 3rd pick starts fresh.
-	r1 := NextValue(Value{}, d2, ModeRange, time.Sunday)
+	r1 := nextValue(Value{}, d2, ModeRange, time.Sunday)
 	if !SameDate(r1.Start, d2) || !r1.End.IsZero() {
 		t.Fatalf("Range 1st pick = %+v", r1)
 	}
-	r2 := NextValue(r1, d1, ModeRange, time.Sunday)
+	r2 := nextValue(r1, d1, ModeRange, time.Sunday)
 	if !SameDate(r2.Start, d1) || !SameDate(r2.End, d2) {
 		t.Fatalf("Range 2nd pick reversed = %+v", r2)
 	}
 	if !ChosenDate(r2, d1, ModeRange) || !ChosenDate(r2, d2, ModeRange) || ChosenDate(r2, d3, ModeRange) {
 		t.Fatal("ChosenDate ModeRange mismatch")
 	}
-	r3 := NextValue(r2, d3, ModeRange, time.Sunday)
+	r3 := nextValue(r2, d3, ModeRange, time.Sunday)
 	if !SameDate(r3.Start, d3) || !r3.End.IsZero() {
 		t.Fatalf("Range 3rd pick = %+v", r3)
 	}
@@ -412,7 +412,7 @@ func TestNextValueMultipleDeduplicatesRepeatedCivilDay(t *testing.T) {
 	d2 := time.Date(2026, time.June, 15, 16, 0, 0, 0, time.UTC)
 	d3 := utcDay(2026, time.June, 20)
 	v := Value{Days: []time.Time{d1, d2, d3}}
-	next := NextValue(v, d1, ModeMultiple, time.Sunday)
+	next := nextValue(v, d1, ModeMultiple, time.Sunday)
 	if ChosenDate(next, d1, ModeMultiple) {
 		t.Fatalf("toggling duplicated civil day left it selected: %v", next.Days)
 	}
@@ -439,6 +439,158 @@ func TestFillRangeAllowedClearsStaleSlotsOnEmptyReachable(t *testing.T) {
 	for i := range SlotsPerMonth {
 		if allowed[i] {
 			t.Fatalf("FillRangeAllowed kept stale allowed[%d]=true when visible window is unreachable", i)
+		}
+	}
+}
+
+func TestYearOneJanOneZeroValueIsolation(t *testing.T) {
+	east := time.FixedZone("UTC+09", 9*3600)
+
+	// Non-UTC 0001-01-01 is a valid non-zero civil date and must remain visible.
+	got, ok := civilDateExact(1, time.January, 1, east)
+	if !ok || got.IsZero() || got.Year() != 1 || got.Month() != time.January || got.Day() != 1 || got.Location() != east {
+		t.Fatalf("civilDateExact(1-01-01, east) = (%v, %v), want valid non-zero 0001-01-01 +0900", got, ok)
+	}
+	var gEast DayGrid
+	BuildDayGrid(got, 1, ModeDay, Value{}, Constraints{}, time.Sunday, &gEast)
+	foundEast := false
+	for slot := range SlotsPerMonth {
+		if !gEast.Hidden[slot] && gEast.Days[slot].Year() == 1 && gEast.Days[slot].Month() == time.January && gEast.Days[slot].Day() == 1 {
+			foundEast = true
+			break
+		}
+	}
+	if !foundEast {
+		t.Fatal("BuildDayGrid hid valid non-UTC 0001-01-01")
+	}
+
+	// UTC 0001-01-01 is Go's zero time sentinel and must not leak into visible grid slots.
+	if z, ok := civilDateExact(1, time.January, 1, time.UTC); ok || !z.IsZero() {
+		t.Fatalf("civilDateExact(1-01-01, UTC) = (%v, %v), want (zero, false)", z, ok)
+	}
+	for _, month := range []time.Time{utcDay(0, time.December, 1), utcDay(1, time.January, 1)} {
+		var gUTC DayGrid
+		BuildDayGrid(month, 1, ModeDay, Value{}, Constraints{}, time.Sunday, &gUTC)
+		for slot := range SlotsPerMonth {
+			if !gUTC.Hidden[slot] && gUTC.Days[slot].IsZero() {
+				t.Fatalf("BuildDayGrid(%v) leaked zero time into visible slot %d", month, slot)
+			}
+		}
+	}
+
+	// Zero time must never report as chosen in any mode.
+	for _, mode := range []Mode{ModeDay, ModeRange, ModeMultiple, ModeWeek} {
+		if ChosenDate(Value{}, time.Time{}, mode) {
+			t.Fatalf("ChosenDate(empty, zero, %v) = true, want false", mode)
+		}
+	}
+
+	// MonthDimmed must compare year 1 January accurately even when MaxDay is in year 0.
+	dom := ReelDomain{
+		MinDay: utcDay(0, time.January, 1),
+		MaxDay: utcDay(0, time.December, 31),
+		Layout: ReelCalendar,
+	}
+	if !dom.MonthDimmed(utcDay(1, time.January, 2), 0) {
+		t.Fatal("MonthDimmed failed to dim 0001-01 when MaxDay is 0000-12-31")
+	}
+}
+
+func TestDateUnitWeekMatchesDayKeyTargetOnSkippedCivilDay(t *testing.T) {
+	apia, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Skipf("Pacific/Apia tzdata unavailable: %v", err)
+	}
+	// Pacific/Apia skipped Friday 2011-12-30; Saturday 2011-12-31 with week start
+	// Friday must span 2011-12-31..2012-01-05, matching DayKeyTarget Home/End.
+	sat := CivilDate(2011, time.December, 31, apia)
+	unit := DateUnit(sat, ModeWeek, time.Friday)
+	home := DayKeyTarget(sat, NavHome, time.Friday, false)
+	end := DayKeyTarget(sat, NavEnd, time.Friday, false)
+	if !SameDate(unit.Start, home) || !SameDate(unit.End, end) {
+		t.Fatalf("DateUnit(2011-12-31 Apia, ModeWeek, Fri) = %v..%v, want %v..%v", unit.Start, unit.End, home, end)
+	}
+	if DateNumber(unit.Start) != 20111231 || DateNumber(unit.End) != 20120105 {
+		t.Fatalf("DateUnit week range = %v..%v, want 2011-12-31..2012-01-05", unit.Start, unit.End)
+	}
+}
+
+func TestTryPickNormalizesDayAndAvoidsRedundantPredicateCalls(t *testing.T) {
+	dayWithClock := time.Date(2026, time.May, 12, 15, 30, 45, 0, time.UTC)
+
+	// ModeMultiple and ModeRange first pick must pass normalized civil days to DisabledDate.
+	for _, tc := range []struct {
+		name string
+		mode Mode
+	}{
+		{"multiple", ModeMultiple},
+		{"range-first", ModeRange},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var seen []time.Time
+			cons := Constraints{DisabledDate: func(d time.Time) bool {
+				seen = append(seen, d)
+				return false
+			}}
+			if _, ok := TryPick(Value{}, dayWithClock, tc.mode, cons, time.Sunday); !ok {
+				t.Fatal("TryPick unexpectedly rejected allowed day")
+			}
+			if len(seen) != 1 {
+				t.Fatalf("DisabledDate called %d times, want 1", len(seen))
+			}
+			if seen[0].Hour() != 0 || seen[0].Minute() != 0 || seen[0].Second() != 0 || seen[0].Nanosecond() != 0 {
+				t.Fatalf("DisabledDate received non-civil time %v", seen[0])
+			}
+		})
+	}
+
+	// Range second pick and ModeWeek must not invoke a redundant cons.Allows(d)
+	// before cons.AllowsRange(next.DateRange).
+	t.Run("range-second-no-redundant-allows", func(t *testing.T) {
+		start := utcDay(2026, time.May, 10)
+		end := time.Date(2026, time.May, 12, 14, 0, 0, 0, time.UTC)
+		calls := 0
+		cons := Constraints{DisabledDate: func(d time.Time) bool {
+			calls++
+			if d.Hour() != 0 || d.Minute() != 0 {
+				t.Errorf("non-civil day passed to predicate: %v", d)
+			}
+			return false
+		}}
+		val := Value{DateRange: DateRange{Start: start}}
+		// AllowsRange visits start, end, and 1 interior day (3 calls) plus 1 Allows(v.Start) check = 4.
+		if _, ok := TryPick(val, end, ModeRange, cons, time.Sunday); !ok {
+			t.Fatal("TryPick range second pick failed")
+		}
+		if calls != 4 {
+			t.Fatalf("TryPick range second pick called DisabledDate %d times, want 4", calls)
+		}
+	})
+
+	t.Run("week-no-redundant-allows", func(t *testing.T) {
+		calls := 0
+		cons := Constraints{DisabledDate: func(time.Time) bool {
+			calls++
+			return false
+		}}
+		// A 7-day week calls AllowsRange: Start, End, and 5 interior days = 7 calls.
+		if _, ok := TryPick(Value{}, dayWithClock, ModeWeek, cons, time.Sunday); !ok {
+			t.Fatal("TryPick week failed")
+		}
+		if calls != 7 {
+			t.Fatalf("TryPick ModeWeek called DisabledDate %d times, want 7", calls)
+		}
+	})
+}
+
+func TestDaysInMonthMatchesTimeDate(t *testing.T) {
+	for _, y := range []int{-401, -400, -100, -4, -1, 0, 1, 4, 100, 400, 1900, 2000, 2024, 2025, 2026, 2100} {
+		for m := time.Month(-2); m <= time.Month(15); m++ {
+			got := DaysInMonth(y, m)
+			want := time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC).Day()
+			if got != want {
+				t.Fatalf("DaysInMonth(%d, %d) = %d, want %d", y, m, got, want)
+			}
 		}
 	}
 }

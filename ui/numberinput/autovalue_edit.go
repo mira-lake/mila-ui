@@ -70,8 +70,10 @@ func (a *autoCtrl) mountEditor(state inputframe.FieldState) {
 				origin, changed, ok := a.core.CancelEdit(a.value.Peek(), gen)
 				if ok {
 					a.applyEffective(origin, changed)
-					if a.core.TakePendingFocusDisplay() && a.triggerEl.Valid() && !a.disabled.Peek() {
-						a.triggerEl.Focus()
+					// The display takes focus when it remounts, unless the
+					// host redirected focus while restoring the original value.
+					if !ui.Untrack(ed.Element.Focused) {
+						a.core.TakePendingFocusDisplay()
 					}
 				}
 			})

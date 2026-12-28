@@ -131,6 +131,8 @@ func DatePopoverVerticalPadding(room float32, m CalendarMetrics) float32 {
 
 // DatePopoverPresetsCap computes the maximum scroll height for the presets strip.
 func DatePopoverPresetsCap(room, padV float32, confirm bool, mode Mode, wideFooter bool, m CalendarMetrics) float32 {
+	room = kernelbase.NonNegFinite32(room)
+	padV = kernelbase.NonNegFinite32(padV)
 	avail := max(0, room-2-2*padV-DatePopoverFooterHeight(confirm, mode, wideFooter, m))
 	presetsCap := min(m.PresetsMaxHeight, max(m.ControlHeightSmall, avail/3))
 	return min(presetsCap, max(0, avail-m.SpaceTight))
@@ -139,8 +141,13 @@ func DatePopoverPresetsCap(room, padV float32, confirm bool, mode Mode, wideFoot
 // ChooseDatePopoverPlacement selects whether to open above or below the anchor
 // and returns the available vertical room.
 func ChooseDatePopoverPlacement(vh float32, anchor Rect, above, below, edge, naturalH float32) (openAbove bool, room float32) {
+	vh = kernelbase.NonNegFinite32(vh)
+	above = kernelbase.NonNegFinite32(above)
+	below = kernelbase.NonNegFinite32(below)
+	edge = kernelbase.NonNegFinite32(edge)
+	naturalH = kernelbase.NonNegFinite32(naturalH)
 	fallback := max(0, vh-2*edge)
-	if anchor.W <= 0 && anchor.H <= 0 {
+	if !kernelbase.IsFiniteRect(anchor) || (anchor.W <= 0 && anchor.H <= 0) {
 		return false, fallback
 	}
 	if below >= naturalH || below >= above {

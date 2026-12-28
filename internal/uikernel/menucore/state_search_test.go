@@ -121,7 +121,7 @@ func TestActionStateAndConfirmRepeat(t *testing.T) {
 	}
 
 	// Keyboard auto-repeat while highlighted suppresses activation once and resets.
-	rep.OnPanelKeyDown(true, true, true)
+	rep.OnPanelKeyDown(true, KeyEnter, true)
 	if suppressed, _ := dispatch("del", delPath, true); !suppressed || s.ArmedID() != "del" {
 		t.Fatalf("key auto-repeat was not suppressed: suppressed=%v armed=%q", suppressed, s.ArmedID())
 	}
@@ -210,12 +210,12 @@ func filterSearchTestTree(scratch *SearchScratch, tree []searchTestGroup, query 
 		func(lvl int) int { return len(levels[lvl]) },
 		func(lvl, gi int) (string, int) { return levels[lvl][gi].id, len(levels[lvl][gi].items) },
 		func(lvl, gi, ii int) SearchEntryMeta { return levels[lvl][gi].items[ii].meta },
-		func(lvl int) any {
+		func(lvl int) (any, bool) {
 			gs := levels[lvl]
 			if len(gs) == 0 {
-				return nil
+				return nil, false
 			}
-			return &gs[0]
+			return &gs[0], true
 		},
 		func(lvl, gi, ii int, _ PathStep) (int, bool) {
 			ch := levels[lvl][gi].items[ii].children
@@ -399,12 +399,12 @@ func TestSubmenuSearchStateAndFilterGroups(t *testing.T) {
 	gcFn := func(lvl int) int { return len(levelBuf[lvl]) }
 	giFn := func(lvl, gi int) (string, int) { return levelBuf[lvl][gi].id, len(levelBuf[lvl][gi].items) }
 	emFn := func(lvl, gi, ii int) SearchEntryMeta { return levelBuf[lvl][gi].items[ii].meta }
-	lkFn := func(lvl int) any {
+	lkFn := func(lvl int) (any, bool) {
 		gs := levelBuf[lvl]
 		if len(gs) == 0 {
-			return nil
+			return nil, false
 		}
-		return &gs[0]
+		return &gs[0], true
 	}
 	chFn := func(lvl, gi, ii int, _ PathStep) (int, bool) {
 		ch := levelBuf[lvl][gi].items[ii].children
@@ -686,7 +686,7 @@ func TestSearchOverflow(t *testing.T) {
 }
 
 func TestSearchIndexCycle(t *testing.T) {
-	for _, key := range []func(int) any{nil, func(int) any { return []int{1} }} {
+	for _, key := range []func(int) (any, bool){nil, func(int) (any, bool) { return []int{1}, false }} {
 		visits := 0
 		FilterGroups(nil, "x",
 			func(int) int { return 1 },

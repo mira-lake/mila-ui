@@ -501,9 +501,12 @@ button.ExpandingIconButton("Branch from here", icons.GitFork(), button.Style{
 It remains one native button, with its full accessible name and tooltip while
 collapsed. Hover or focus reveals the label over 180 ms. Leaving and blurring
 collapses it unless `Style.Selected` keeps it open.
-The leading glyph stays in its fixed size-dependent slot. Trailing
-text expands inside a clipping region, capped at 200 DIPs with ellipsis. Start
-anchoring follows layout direction. Reduced motion changes width immediately.
+The glyph stays in its fixed size-dependent slot. Text expands inside a
+clipping region, capped at 200 DIPs with ellipsis. By default the glyph
+anchors at the logical start. An end-aligned message footer anchors it at
+the logical end. Message and round footers retain an open label while the
+pointer moves to an icon the label displaced. Reduced motion changes width
+immediately.
 Disabled/busy actions do not expand or activate. Touch, Enter and Space activate
 on the first press without a separate reveal step. Each adjacent action remains
 its own Tab stop; the row is not a roving toolbar. Native metadata does not

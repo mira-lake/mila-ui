@@ -76,8 +76,11 @@ shared readout shows all visible series at the inspected category. When the
 plot is too narrow to leave that category clear, the readout appears below the
 plot. `OnInspect`
 reports local inspection. A click activates the category under the pointer.
-Enter activates the inspected category. Both pass its original ID to
-`OnActivate`.
+Enter activates the inspected category once per keypress. Both pass its
+original ID to `OnActivate`. With no category under inspection, Enter passes
+to the host.
+
+The horizontal axis runs left to right in every locale. Readout rows follow the host text direction.
 
 Legend controls share Line/Area's native pressed toggles, color identity and
 highlight behavior. Hiding a series closes its grouped slot and excludes it
@@ -139,6 +142,9 @@ affecting the default forms above:
   a single neutral baseline slot for complete all-zero categories (never for
   missing `NaN` or all-hidden stacks). Both vertical and horizontal
   (`Horizontal: true`) orientations use the same domain-clipped layout.
+  A narrow `Range` preserves the visible length of small stacked contributions
+  even when their cumulative endpoints round to the same value. A block
+  spanning both limits fills the displayed range even for very large values.
 - `HideLabel` omits the visible title and unit header while preserving `Label`
   and `Unit` for assistive readings; `HideValueAxis` omits numeric value ticks,
   gridlines and baseline rules while retaining category labels (using tight

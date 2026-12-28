@@ -995,6 +995,8 @@ func TestClickMenuEnterFieldReadsInPlaceMutatedOptions(t *testing.T) {
 	fs[0].Options = []filter.Option{{ID: "fresh", Label: "Fresh option"}}
 	h.Key(0, ui.KeyRight)
 	access(t, h.Tester, ui.RoleMenuItemRadio, "Fresh option")
+	h.Key(0, ui.KeyRight)
+	access(t, h.Tester, ui.RoleMenuItemRadio, "Fresh option")
 	h.Key(0, ui.KeyEnter)
 	cur := values.Peek()
 	if len(cur) != 1 || cur[0].Field != "project" || len(cur[0].Values) != 1 || cur[0].Values[0] != "fresh" {

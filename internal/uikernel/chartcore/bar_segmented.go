@@ -31,8 +31,8 @@ type SegmentedCacheKey struct {
 // pixel-calibrated length distribution.
 type SegmentedPart struct {
 	SeriesIdx int
-	VisLo     float64
-	VisHi     float64
+	VisLo     float32
+	VisHi     float32
 	Weight    float64
 }
 
@@ -157,6 +157,13 @@ func computeSegmentedCategoryWithScratch(
 		return out
 	}
 
+	// Subtract the window origin before folding in sub-ULP residuals.
+	project := func(bound compensatedSum) float32 {
+		if bound.residual == 0 || math.IsInf(domHi-domLo, 0) {
+			return kernelbase.Clamp01(value.At(bound.sum))
+		}
+		return kernelbase.Clamp01(float32(((bound.sum - domLo) + bound.residual) / (domHi - domLo)))
+	}
 	var up, down compensatedSum
 	allZero := true
 	pos := scratch.pos[:0]
@@ -180,10 +187,11 @@ func computeSegmentedCategoryWithScratch(
 		if !kernelbase.IsFinite64(a) || !kernelbase.IsFinite64(b) {
 			continue
 		}
-		loVal, hiVal := min(a, b), max(a, b)
 		weight := math.Abs(v)
-		visLo, visHi := loVal, hiVal
-		if mode != BarNormalized {
+		var visLo, visHi float32
+		if mode == BarNormalized {
+			visLo, visHi = kernelbase.Clamp01(value.At(min(a, b))), kernelbase.Clamp01(value.At(max(a, b)))
+		} else {
 			// Measure distances to the clipping planes before rounding the
 			// cumulative boundaries. A residual can be smaller than one ULP.
 			side := &up
@@ -202,7 +210,15 @@ func computeSegmentedCategoryWithScratch(
 			if (upper.sum-domLo)+upper.residual <= 0 || (lower.sum-domHi)+lower.residual >= 0 {
 				continue
 			}
-			visLo, visHi = max(loVal, domLo), min(hiVal, domHi)
+			// Clip in the compensated domain. Converting an unbounded
+			// fraction to float32 first can overflow even for valid data.
+			if left < 0 {
+				visLo = project(lower)
+			}
+			visHi = 1
+			if right < 0 {
+				visHi = project(upper)
+			}
 			if left > 0 || right > 0 {
 				weight = min(weight, (upper.sum-domLo)+upper.residual, (domHi-lower.sum)-lower.residual, domHi-domLo)
 			}
@@ -234,10 +250,10 @@ func computeSegmentedCategoryWithScratch(
 	}
 
 	if len(pos) > 0 {
-		allocateSegmentedSide(scratch, pos, true, value, extentPx, &out)
+		allocateSegmentedSide(scratch, pos, true, extentPx, &out)
 	}
 	if len(neg) > 0 {
-		allocateSegmentedSide(scratch, neg, false, value, extentPx, &out)
+		allocateSegmentedSide(scratch, neg, false, extentPx, &out)
 	}
 	return out
 }
@@ -268,7 +284,6 @@ func allocateSegmentedSide(
 	scratch *SegmentedScratch,
 	parts []SegmentedPart,
 	positive bool,
-	value Linear,
 	extentPx float32,
 	out *SegmentedCategorySpans,
 ) {
@@ -279,8 +294,8 @@ func allocateSegmentedSide(
 	// Pre-layout fallback: proportional clipped fractions without pixel gaps.
 	if !kernelbase.PosFinite32(extentPx) {
 		for _, p := range parts {
-			lo := kernelbase.Clamp01(value.At(p.VisLo))
-			hi := kernelbase.Clamp01(value.At(p.VisHi))
+			lo := p.VisLo
+			hi := p.VisHi
 			if hi < lo {
 				lo, hi = hi, lo
 			}
@@ -292,8 +307,8 @@ func allocateSegmentedSide(
 
 	var startFrac, endFrac, maxPx float32
 	if positive {
-		startFrac = kernelbase.Clamp01(value.At(parts[0].VisLo))
-		endFrac = kernelbase.Clamp01(value.At(parts[m-1].VisHi))
+		startFrac = parts[0].VisLo
+		endFrac = parts[m-1].VisHi
 		if endFrac < startFrac {
 			endFrac = startFrac
 		}
@@ -301,8 +316,8 @@ func allocateSegmentedSide(
 	} else {
 		// Negative parts grow away from zero in series order: parts[0] is
 		// closest to zero (largest visHi), parts[m-1] is furthest (smallest visLo).
-		startFrac = kernelbase.Clamp01(value.At(parts[0].VisHi))
-		endFrac = kernelbase.Clamp01(value.At(parts[m-1].VisLo))
+		startFrac = parts[0].VisHi
+		endFrac = parts[m-1].VisLo
 		if endFrac > startFrac {
 			endFrac = startFrac
 		}

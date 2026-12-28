@@ -210,3 +210,36 @@ func BenchmarkDateReelDragSubSlot(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkCalendarThemeSwitch(b *testing.B) {
+	today := time.Date(2026, time.November, 12, 0, 0, 0, 0, time.UTC)
+	val := newCalValue(calendar.CalendarValue{
+		DateRange: calendar.DateRange{
+			Start: today.AddDate(0, 0, -4),
+			End:   today.AddDate(0, 0, 10),
+		},
+	})
+	var state calendar.State
+	tt := testkit.New(b, func() {
+		calendar.Calendar(&state, val, calendar.Options{
+			Mode:   calendar.Range,
+			Months: 2,
+			Today:  constTime(today),
+		})
+	}, testkit.WithSize(900, 480), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	dark := false
+	for b.Loop() {
+		dark = !dark
+		if dark {
+			tt.SetMode(theme.AppearanceDark)
+		} else {
+			tt.SetMode(theme.AppearanceLight)
+		}
+		tt.Frame()
+	}
+}

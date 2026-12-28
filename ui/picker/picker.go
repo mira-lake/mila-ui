@@ -311,8 +311,15 @@ func mountSelectClear(
 		} else if ro.loading != nil {
 			ownDis = ro.loading
 		}
+		label := i18n.Live(c, "selectClear")
+		hint := label
+		if ro.selectedCount != nil {
+			hint = ui.NewMemo(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClearCount", map[string]any{"count": ro.selectedCount.Get()})
+			}).Get
+		}
 		action := selectAction(
-			i18n.Live(c, "selectClear"),
+			hint,
 			func() ui.Element { return ui.Icon(clearIcon()) },
 			ownDis,
 			ro.variant,
@@ -329,6 +336,11 @@ func mountSelectClear(
 				ro.notifyChange()
 			},
 		)
+		if ro.selectedCount != nil {
+			// IconOnly binds both name and tooltip to hint. Override just the
+			// name: a second Tooltip binding could overwrite the live count.
+			action.Label(label)
+		}
 		// Distinguish hovering the embedded clear button from hovering the field body.
 		action.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()

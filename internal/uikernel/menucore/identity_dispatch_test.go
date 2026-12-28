@@ -518,7 +518,7 @@ func TestActionSliceViews(t *testing.T) {
 func BenchmarkSharedActions(b *testing.B) {
 	items := testActionList{{id: "leaf", hasInvoke: true, hasConfirm: true}}
 	for range 20 {
-		items = testActionList{{children: items}, {children: items}}
+		items = testActionList{{id: "left", children: items}, {id: "right", children: items}}
 	}
 	for b.Loop() {
 		HasConfirmableAction(items, "missing")

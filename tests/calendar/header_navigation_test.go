@@ -1,8 +1,10 @@
 package calendar_test
 
 import (
+	"bytes"
 	"strconv"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -146,5 +148,52 @@ func TestCalendarHeaderChevronsPointInReadingDirection(t *testing.T) {
 				t.Fatalf("%s chevron points the wrong way in RTL=%v", label, rtl)
 			}
 		}
+	}
+}
+
+func TestCalendarEmptyUnitPageArrowKeyNavAnchorsPointer(t *testing.T) {
+	may2026 := calDay(2026, time.May, 15)
+	min2027 := calDay(2027, time.January, 1)
+	val := newCalValue(calendar.CalendarValue{})
+	var state calendar.State
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(16)).Children(func() {
+			calendar.Calendar(&state, val, calendar.Options{
+				Mode:        calendar.Month,
+				Today:       constTime(may2026),
+				Constraints: constConstraints(calendar.DateConstraints{Min: min2027}),
+			})
+		})
+	}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Place pointer over the Feb cell area inside body while viewing the all-disabled 2026 page.
+	feb := tt.MustAccessByRole(ui.RoleButton, "Feb")
+	restPt := feb.Bounds.Center()
+	tt.MoveTo(restPt)
+	tt.Frame()
+
+	// Focus Next page arrow and press PageDown to reach 2027 in KeyNav mode.
+	if err := tt.Focus("Next page"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyPageDown)
+	tt.Frame()
+	if !tt.HasText("2027") {
+		t.Fatalf("PageDown from empty unit page arrow did not advance to 2027; texts=%v", tt.Texts())
+	}
+
+	mar2027 := tt.MustAccessByRole(ui.RoleButton, "Mar")
+	beforeFirstMove := captureRectPixels(t, tt, mar2027.Bounds)
+
+	// A single real pointer movement onto an enabled unit cell must immediately
+	// exit KeyNav and paint hover, rather than spending the first move merely
+	// establishing a missing pointer anchor.
+	tt.MoveTo(mar2027.Bounds.Center())
+	tt.Frame()
+	afterFirstMove := captureRectPixels(t, tt, mar2027.Bounds)
+	if bytes.Equal(beforeFirstMove, afterFirstMove) {
+		t.Fatal("first pointer movement after PageDown from empty unit page arrow failed to exit KeyNav and restore hover")
 	}
 }

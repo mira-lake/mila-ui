@@ -70,16 +70,23 @@ type plotMotion struct {
 	stop           func()
 	onWake         func()
 	paused, queued bool
+	wakeLoop       *ui.FrameLoop
 }
 
+func plotPace() ui.Reader[motion.FramePace] { return motion.PaceOf(motion.CadenceInteractive) }
+
 func bindPlotMotion(area ui.Element, disabled, reduced ui.Reader[bool], stop func()) *plotMotion {
+	return newPlotMotion(area, disabled, reduced, plotPace(), stop)
+}
+
+func newPlotMotion(area ui.Element, disabled, reduced ui.Reader[bool], pace ui.Reader[motion.FramePace], stop func()) *plotMotion {
 	c := ui.Current()
 	m := &plotMotion{
 		ctx:     c,
 		area:    area,
 		reduced: reduced,
 		gate:    overlay.TrackAvailability(area, disabled, nil),
-		pace:    motion.PaceOf(motion.CadenceInteractive),
+		pace:    pace,
 		stop:    stop,
 	}
 	m.pacer = mount.NewFrameWake(c, func() {
@@ -113,8 +120,25 @@ func bindPlotMotion(area ui.Element, disabled, reduced ui.Reader[bool], stop fun
 	return m
 }
 
+// Only trends move retained readouts with painted marks. On display-paced
+// frames, update before layout using the same clock as the upcoming paint.
+func bindTrendMotion(area ui.Element, disabled, reduced ui.Reader[bool], pace ui.Reader[motion.FramePace], stop func()) *plotMotion {
+	m := newPlotMotion(area, disabled, reduced, pace, stop)
+	m.wakeLoop = ui.OnFrame(func(ui.Frame) bool {
+		if m.area.Valid() && m.onWake != nil && !m.paused && !m.still() {
+			m.onWake()
+		}
+		return false
+	})
+	m.wakeLoop.Stop()
+	return m
+}
+
 func (m *plotMotion) clear() {
 	m.pacer.Cancel()
+	if m.wakeLoop != nil {
+		m.wakeLoop.Stop()
+	}
 }
 
 func (m *plotMotion) settle() {
@@ -167,6 +191,9 @@ func (m *plotMotion) next(p *ui.Painter) {
 		return
 	}
 	m.pacer.Request(p, m.pace.Peek())
+	if !m.pacer.Pending() && m.onWake != nil {
+		m.wakeLoop.Start()
+	}
 }
 
 // A retarget may arrive between frames. Start at the last displayed pose

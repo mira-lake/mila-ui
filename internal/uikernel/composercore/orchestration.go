@@ -154,10 +154,14 @@ func cloneQueuedMessages(src []QueuedMessage) []QueuedMessage {
 }
 
 func (m QueuedMessage) clone() QueuedMessage {
-	draft := DraftSnapshot{References: m.References, Attachments: m.Attachments}.Clone()
+	draft := m.draft().Clone()
 	m.References = draft.References
 	m.Attachments = draft.Attachments
 	return m
+}
+
+func (m QueuedMessage) draft() DraftSnapshot {
+	return DraftSnapshot{Text: m.Text, References: m.References, Attachments: m.Attachments}
 }
 
 // CheckoutSession records the block being edited and the draft to restore when
@@ -167,6 +171,11 @@ type CheckoutSession struct {
 	BlockID      string
 	Original     TurnBlock
 	StashedDraft *DraftSnapshot
+
+	// A checkout prevents merges and splits, so message positions remain
+	// stable even when other turns move. The live draft stays in the editor.
+	MessageIndex int
+	drafts       map[int]DraftSnapshot
 }
 
 // OrchestrationQueue holds pending turns and the active checkout. Its zero

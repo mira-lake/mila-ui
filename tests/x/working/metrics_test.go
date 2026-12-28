@@ -697,7 +697,7 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		}
 	})
 
-	t.Run("translation label expands outside its fixed slot", func(t *testing.T) {
+	t.Run("translation label fits beside displaced readings", func(t *testing.T) {
 		tt := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(false))
 			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
@@ -899,6 +899,14 @@ func TestRoundMetricsActionWidthFallback(t *testing.T) {
 			}
 
 			enter()
+			if got := reading(); got != base {
+				t.Fatalf("reading moved despite spare room: %v -> %v", base, got)
+			}
+			tt.MoveTo(outside)
+			tt.Advance(2 * theme.DurationNormal)
+			// The same custom action now overlaps the resting reading.
+			wide.Set(base.X + theme.SpaceInline)
+			enter()
 			if got := reading(); got.Y <= base.Y || got.Y < custom.Bounds().Y+custom.Bounds().H {
 				t.Fatalf("wider action %v did not push reading %v below it: %v", custom.Bounds(), base, got)
 			}
@@ -936,5 +944,113 @@ func TestRoundMetricsActionWidthFallback(t *testing.T) {
 			tt.Advance(2 * theme.DurationNormal)
 			assertStopped(t, tt)
 		})
+	}
+}
+
+func TestRoundMetricsRefitsWhileActionHasFocus(t *testing.T) {
+	snap := working.MetricsSnapshot{
+		Terminal: true, Outcome: "Completed",
+		Metrics: []working.Metric{
+			{ID: "model", Label: "Model", Value: "Pro", Known: true},
+			{ID: "elapsed", Label: "Elapsed", Value: "8s", Known: true},
+		},
+	}
+	tt := newWindow(t, func() {
+		working.RoundMetrics(snapOf(snap), nil, working.MetricsOptions{Actions: func() {
+			button.ExpandingIconButton("Inspect response", icons.GitFork(), button.Style{Size: button.Small})
+		}})
+	}, 720, 160)
+	tt.SetLocale("en")
+	tt.Frame()
+	rest := tt.MustFind("Completed")
+	if err := tt.Focus("Inspect response"); err != nil {
+		t.Fatal(err)
+	}
+	for _, width := range []float32{720, 330, 720} {
+		tt.Resize(width, 160)
+		tt.Advance(time.Second)
+		action, ok := tt.AccessByRole(ui.RoleButton, "Inspect response")
+		if !ok || !tt.Focused("Inspect response") || action.Bounds.W <= action.Bounds.H {
+			t.Fatalf("width %g lost expanded action: %+v", width, action)
+		}
+		got := tt.MustFind("Completed")
+		if !action.Bounds.Intersect(got).Empty() || (width == 720 && got != rest) ||
+			(width == 330 && got.Y < action.Bounds.Y+action.Bounds.H) {
+			t.Fatalf("width %g: action %v, reading %v, resting %v", width, action.Bounds, got, rest)
+		}
+		assertStopped(t, tt)
+	}
+}
+
+func TestRoundMetricsEmptyReadingsDoNotMove(t *testing.T) {
+	hover := ui.NewSignal(false)
+	var row, action ui.Element
+	tt := newWindow(t, func() {
+		ui.Column().Style(st.Size(st.Fill)).Children(func() {
+			row = working.RoundMetrics(snapOf(working.MetricsSnapshot{Terminal: true}), nil, working.MetricsOptions{Actions: func() {
+				action = ui.ButtonBase().Label("More").OnHover(hover.Set).Style(st.Height(28), st.Width(func() float32 {
+					if hover.Get() {
+						return 168
+					}
+					return 28
+				}))
+			}})
+		})
+	}, 200, 140)
+	tt.MoveTo(ui.Point{X: 180, Y: 120})
+	tt.Advance(time.Second)
+	before := row.Bounds()
+	tt.MoveTo(action.Bounds().Center())
+	tt.Advance(time.Second)
+	if action.Bounds().W <= 28 || row.Bounds().H != before.H {
+		t.Fatalf("action %v, empty row changed from %v to %v", action.Bounds(), before, row.Bounds())
+	}
+}
+
+func TestRoundMetricsReservesFixedNeighbors(t *testing.T) {
+	var action, other ui.Element
+	tt := newWindow(t, func() {
+		working.RoundMetrics(snapOf(working.MetricsSnapshot{Terminal: true}), nil, working.MetricsOptions{Actions: func() {
+			ui.Row().Style(st.Gap(12)).Children(func() {
+				action = button.ExpandingIconButton("Inspect", icons.GitFork(), button.Style{Size: button.Small})
+				other = button.Button("More", button.Options{}).Style(st.Width(88), st.NoShrink(true))
+			})
+		}})
+	}, 180, 160)
+	tt.Advance(time.Second)
+	base := action.Bounds()
+	tt.MoveTo(base.Center())
+	tt.Advance(time.Second)
+	if action.Bounds() != base || other.Bounds().X+other.Bounds().W > 150 {
+		t.Fatalf("fixed neighbor clipped: %v -> %v, neighbor %v", base, action.Bounds(), other.Bounds())
+	}
+	tt.Resize(400, 160)
+	tt.Advance(time.Second)
+	if action.Bounds().W <= base.W {
+		t.Fatal("label did not recover when the row gained space")
+	}
+}
+
+func TestRoundMetricsUnavailableHoverDoesNotLatch(t *testing.T) {
+	var first, second ui.Element
+	tt := newWindow(t, func() {
+		working.RoundMetrics(snapOf(working.MetricsSnapshot{Terminal: true}), nil, working.MetricsOptions{Actions: func() {
+			first = button.ExpandingIconButton("Inspect response", icons.Copy(), button.Style{Size: button.Small})
+			second = button.ExpandingIconButton("Go", icons.GitFork(), button.Style{Size: button.Small})
+		}})
+	}, 132, 160)
+	tt.Advance(time.Second)
+	base := first.Bounds()
+	tt.MoveTo(base.Center())
+	tt.Advance(time.Second)
+	if first.Bounds() != base {
+		t.Fatal("narrow row unexpectedly fits first label")
+	}
+	tt.MoveTo(second.Bounds().Center())
+	tt.Advance(time.Second)
+	tt.Resize(500, 160)
+	tt.Advance(time.Second)
+	if first.Bounds() != base || second.Bounds().W <= base.W {
+		t.Fatalf("unrevealed label stole the pointer after resize: first %v, second %v", first.Bounds(), second.Bounds())
 	}
 }

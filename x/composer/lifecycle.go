@@ -145,6 +145,7 @@ func (o *orchestrationState) retireTransient() {
 
 func (o *orchestrationState) close() {
 	o.checkoutFileStash.discard()
+	o.checkoutFiles = nil
 	o.checkoutPendingFile = nil
 	o.checkoutPendingText = nil
 	o.orchestration = composercore.OrchestrationQueue{}

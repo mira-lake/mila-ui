@@ -56,20 +56,24 @@ const quotaPoolRefreshDuration = 650 * time.Millisecond
 
 type quotaPoolRefreshState struct {
 	PoolID    string
+	poolName  string
 	Until     *ui.Signal[time.Time]
 	SyncedIDs map[string]bool
 }
 
-func (r *quotaPoolRefreshState) start(id string, now time.Time) {
-	if id == "" {
+func (r *quotaPoolRefreshState) start(pool quotapool.Pool, now time.Time) {
+	if pool.ID == "" {
 		return
 	}
-	r.PoolID = id
+	r.PoolID, r.poolName = pool.ID, pool.Label
+	if pool.Badge != "" {
+		r.poolName += " · " + pool.Badge
+	}
 	r.Until.Set(now.Add(quotaPoolRefreshDuration))
 }
 
 func (r *quotaPoolRefreshState) reset() {
-	r.PoolID = ""
+	r.PoolID, r.poolName = "", ""
 	r.SyncedIDs = nil
 	if r.Until != nil {
 		r.Until.Set(time.Time{})
@@ -84,18 +88,18 @@ func (r *quotaPoolRefreshState) finish() {
 		r.SyncedIDs = map[string]bool{}
 	}
 	r.SyncedIDs[r.PoolID] = true
-	r.PoolID = ""
+	r.PoolID, r.poolName = "", ""
 	r.Until.Set(time.Time{})
 }
 
 func (r *quotaPoolRefreshState) apply(locale string, pools []quotapool.Pool) {
 	refreshing := !r.Until.Get().IsZero()
 	for i := range pools {
-		id := pools[i].ID
-		if refreshing && r.PoolID == id {
-			pools[i].Refreshing = true
-		} else if r.SyncedIDs[id] {
-			pools[i].Updated = quotaPoolCopy(locale, "UpdatedNow")
+		p := &pools[i]
+		if refreshing && r.PoolID == p.ID {
+			p.Refreshing = true
+		} else if r.SyncedIDs[p.ID] && (!p.PrimaryUnknown || p.HasSecondary && !p.SecondaryUnknown) {
+			p.Updated = quotaPoolCopy(locale, "UpdatedNow")
 		}
 	}
 }
@@ -106,7 +110,6 @@ type quotaPoolRailDemo struct {
 	dataset                  quotaPoolDatasetCache
 	variantKey, modeKey      *ui.Signal[string]
 	ShowPercent, OpenOnHover *ui.Signal[bool]
-	LastAction               *ui.Signal[string]
 }
 
 func (d *quotaPoolRailDemo) seed() {
@@ -117,7 +120,6 @@ func (d *quotaPoolRailDemo) seed() {
 	d.modeKey = ui.NewSignal("used")
 	d.ShowPercent = ui.NewSignal(false)
 	d.OpenOnHover = ui.NewSignal(false)
-	d.LastAction = ui.NewSignal("")
 	d.Refresh.Until = ui.NewSignalFunc(time.Time{}, nil)
 }
 
@@ -149,7 +151,7 @@ func (d *quotaPoolRailDemo) railConfig() quotaPoolRailConfig {
 	}
 }
 
-func (d *quotaPoolRailDemo) options(locale string, cfg quotaPoolRailConfig) quotapool.RailOptions {
+func (d *quotaPoolRailDemo) options(cfg quotaPoolRailConfig) quotapool.RailOptions {
 	c := ui.Current()
 	return quotapool.RailOptions{
 		Variant:     cfg.variant,
@@ -165,8 +167,7 @@ func (d *quotaPoolRailDemo) options(locale string, cfg quotaPoolRailConfig) quot
 			}
 		},
 		OnRefresh: func(pool quotapool.Pool) {
-			d.Refresh.start(pool.ID, c.Now())
-			d.LastAction.Set(galleryText(locale, "quotaPoolRefreshed", map[string]any{"name": pool.Label}))
+			d.Refresh.start(pool, c.Now())
 		},
 	}
 }
