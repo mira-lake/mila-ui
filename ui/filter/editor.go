@@ -116,6 +116,8 @@ type filterEnv struct {
 	removeBtns     map[filtercore.ConditionKey]ui.Element
 	clearBtn       ui.Element
 	clickPanel     ui.Element
+	cascadePanel   ui.Element
+	cascadeChild   ui.Element
 	menuSessionGen uint64
 	stageGen       uint64
 	menuOpenStamp  sourceStamp
@@ -223,10 +225,23 @@ func (env *filterEnv) handleDismiss() {
 	}
 }
 
-func (env *filterEnv) closeMenu(discard, returnFocus bool) {
+func (env *filterEnv) menuHasFocus() bool {
+	for _, panel := range [...]ui.Element{env.clickPanel, env.cascadePanel, env.cascadeChild} {
+		if panel.Valid() && ui.Untrack(panel.FocusWithin) {
+			return true
+		}
+	}
+	return false
+}
+
+func (env *filterEnv) resetMenuSession() {
 	env.menuWasOpen = false
 	env.menuSessionGen++
 	env.menuOpenConds = nil
+}
+
+func (env *filterEnv) closeMenu(discard, returnFocus bool) {
+	env.resetMenuSession()
 	if discard {
 		env.suppressExitSig.Set(true)
 		if env.clickPanel.Valid() {
@@ -249,9 +264,7 @@ func (env *filterEnv) closeMenu(discard, returnFocus bool) {
 }
 
 func (env *filterEnv) dismissToAdd() {
-	env.menuWasOpen = false
-	env.menuSessionGen++
-	env.menuOpenConds = nil
+	env.resetMenuSession()
 	env.suppressExitSig.Set(false)
 	env.s.core.DismissToAdd()
 	env.openSig.Set(false)
@@ -292,9 +305,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 		addEl := env.addSlot.Peek()
 		addFocusable = addEl.Valid()
 	}
-	env.menuWasOpen = false
-	env.menuSessionGen++
-	env.menuOpenConds = nil
+	env.resetMenuSession()
 	env.suppressExitSig.Set(false)
 	focusAddNow := env.s.core.CommitEmit(announcement, focusRemove, addFocusable)
 	env.openSig.Set(false)
@@ -381,6 +392,10 @@ func mountEditor(
 
 	reduced := motion.Reduced()
 
+	// DynamicOn may mount the replacement before retiring its predecessor.
+	if st.env != nil {
+		st.core.ResetOnUnmount()
+	}
 	initCC := conditionCatalog(initConds)
 	st.core.Sync("", st.dismissGen, &initCC)
 	st.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), winSize.Peek().Width)
@@ -496,6 +511,9 @@ func mountEditor(
 				if !env.alive || env.menuSessionGen != sess || env.openSig.Peek() {
 					return
 				}
+				if ui.Untrack(c.Root().FocusWithin) || c.FocusInOverlay() {
+					return
+				}
 				if !env.isAddDisabledNow() && env.gate.Peek().CanAct() {
 					if addEl := env.addSlot.Peek(); addEl.Valid() && addEl != oldAdd {
 						addEl.Focus()
@@ -518,17 +536,23 @@ func mountEditor(
 		}
 	})
 
+	var staleTap bool
+	var tapGeneration uint64
 	// Keep filtercore.State.Open synchronized when native MenuBase opens/closes openSig.
 	ui.Watch(env.openSig.Get, func(open, prev bool) {
 		if !env.alive {
 			return
 		}
 		// Native cascading menus can open independently of the click handler.
-		if open && !prev && !env.gate.Peek().CanAct() {
+		if open && !prev && (staleTap || !env.gate.Peek().CanAct()) {
+			staleTap = false
 			env.openSig.Set(false)
 			return
 		}
 		env.s.core.Open = open
+		if st.env == env {
+			st.openSignal().Set(open)
+		}
 		if open && !prev {
 			if !env.menuWasOpen {
 				env.menuWasOpen = true
@@ -538,10 +562,8 @@ func mountEditor(
 			env.menuOpenConds = cloneConditions(readers.UntrackValue(env.readConditions))
 		} else if !open && prev {
 			if env.menuWasOpen {
-				env.menuWasOpen = false
-				env.menuSessionGen++
+				env.resetMenuSession()
 			}
-			env.menuOpenConds = nil
 			env.s.core.Field = ""
 			env.s.core.ReturnField = ""
 			env.s.core.ReleaseMenuRows()
@@ -551,17 +573,12 @@ func mountEditor(
 	// Synchronize reactive host fields independently so condition edits never
 	// clone fields or trigger redundant menu/chip rebuilds.
 	if fieldsDyn {
-		firstFieldsSync := true
 		var nextFields []Field
 		readers.Watch(func() bool {
 			nextFields = readFields()
 			return false
 		}, func() {
 			if !env.alive {
-				return
-			}
-			if firstFieldsSync {
-				firstFieldsSync = false
 				return
 			}
 			if fieldsEqual(env.fieldsSnap, nextFields) {
@@ -575,17 +592,12 @@ func mountEditor(
 	// Synchronize reactive host conditions independently so equal snapshots do
 	// not clone conditions, touch fields, or bump dataVer.
 	if condsDyn {
-		firstCondsSync := true
 		var nextConds []Condition
 		readers.Watch(func() bool {
 			nextConds = readConds()
 			return false
 		}, func() {
 			if !env.alive {
-				return
-			}
-			if firstCondsSync {
-				firstCondsSync = false
 				return
 			}
 			cc := conditionCatalog(nextConds)
@@ -611,7 +623,7 @@ func mountEditor(
 			env.condsSnap = cloneConditions(nextConds)
 
 			if wasOpen {
-				env.closeMenu(true, sourceChanged && !env.isAddDisabledNow() && env.gate.Peek().CanAct())
+				env.closeMenu(true, sourceChanged || env.menuHasFocus())
 			}
 
 			env.bumpData()
@@ -740,6 +752,36 @@ func mountEditor(
 					addStyleFn(add)
 					env.addSlot.Bind(add)
 
+					// MenuBase opens on release for touch. Observe passively to
+					// preserve its native swipe and mouse press handling.
+					var tap sourceStamp
+					mount.ObserveInput(add, func(ev ui.InputEvent) {
+						switch ev.Kind {
+						case ui.InputPointerDown:
+							staleTap = false
+							tap = sourceStamp{}
+							if ev.Pointer == ui.PointerTouch {
+								tap = env.captureSource()
+							}
+						case ui.InputPointerUp:
+							press := tap
+							tap = sourceStamp{}
+							if press.st == nil || ev.Pointer != ui.PointerTouch || ev.Canceled || env.sourceMatches(press) {
+								return
+							}
+							staleTap = true
+							tapGeneration++
+							gen := tapGeneration
+							// A swipe may end without a native open to consume the guard.
+							c.Post(func() {
+								if tapGeneration == gen {
+									staleTap = false
+								}
+							})
+						case ui.InputKeyDown:
+							staleTap = false
+						}
+					})
 					overlay.WatchAnchorWith(add, overlay.WatchAnchorOptions{
 						Open:     env.openSig,
 						Disabled: addDisabledMemo,
@@ -852,6 +894,8 @@ func mountEditor(
 		env.openSig.Set(false)
 		env.rootSentinel = ui.Element{}
 		env.clickPanel = ui.Element{}
+		env.cascadePanel = ui.Element{}
+		env.cascadeChild = ui.Element{}
 		env.clearBtn = ui.Element{}
 		env.condsSnap = nil
 		env.fieldsSnap = nil
@@ -859,6 +903,7 @@ func mountEditor(
 		env.removeBtns = nil
 		if st.env == env {
 			st.env = nil
+			st.openSignal().Set(false)
 			st.core.ResetOnUnmount()
 		}
 	})

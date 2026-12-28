@@ -236,7 +236,7 @@ func renderQuotaPoolRailDemoForLocale(d *quotaPoolRailDemo, compactPreview bool,
 				ui.Column().Style(s.Width(52), s.Height(s.Fill), s.NoShrink(true), s.Background(railBg), s.BorderColor(s.Palette.Border.Alpha(0.55)), s.BorderWidth(0, 1, 0, 0)).
 					Children(func() {
 						ui.DynamicOn(d.railConfig, func(cfg quotaPoolRailConfig) {
-							quotapool.Rail(&d.Rail, func() []quotapool.Pool { return d.pools(key) }, d.options(locale, cfg))
+							quotapool.Rail(&d.Rail, func() []quotapool.Pool { return d.pools(key) }, d.options(cfg))
 						})
 					})
 
@@ -311,8 +311,14 @@ func renderQuotaPoolRailHintAligned(d *quotaPoolRailDemo, align s.Alignment) {
 		}
 		return quotaPoolCopy(c.Locale(), key)
 	}).Style(caption, s.TextColor(s.Palette.TextMuted), s.TextAlign(align))
-	ui.Show(textDiffers(d.LastAction, ""), func() {
-		ui.Text(d.LastAction).Style(caption, s.TextColor(s.Palette.TextMuted), s.TextAlign(align)).Role(ui.RoleStatus)
+	request := ui.NewMemo(func() string {
+		if d.Refresh.Until.Get().IsZero() || d.Rail.OpenID() != d.Refresh.PoolID {
+			return ""
+		}
+		return galleryText(c.Locale(), "quotaPoolRefreshed", map[string]any{"name": d.Refresh.poolName})
+	})
+	ui.Show(func() bool { return request.Get() != "" }, func() {
+		ui.Text(request.Get).Style(caption, s.TextColor(s.Palette.TextMuted), s.TextAlign(align)).Role(ui.RoleStatus)
 	})
 }
 

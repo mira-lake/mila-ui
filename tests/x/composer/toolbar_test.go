@@ -640,6 +640,9 @@ func TestComposerToolbarStableAcrossSubmissions(t *testing.T) {
 				click(t, h, tc.enqueue)
 				check(tc.sending, false)
 				status.Set(composer.StatusStreaming)
+				// A fast host response keeps the pointer feedback in the same slot.
+				check(tc.sending, false)
+				h.Advance(300 * time.Millisecond)
 				check(tc.stop, false)
 				click(t, h, tc.editor)
 				h.Key(0, ui.KeyEscape)

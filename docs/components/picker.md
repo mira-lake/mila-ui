@@ -71,6 +71,10 @@ disabled or absent from the catalog receive removable chips inside the popup
 independently of active search filtering. Empty search text is not a new option
 and Backspace does not implicitly remove a selection.
 
+For searchable multi-selects, hovering over or tabbing to the trigger’s clear
+button shows how many items it will clear. The count includes all selected
+IDs, even those outside the search results or missing from the catalog.
+
 Arrow keys navigate enabled candidates, Enter confirms and Escape dismisses.
 Native clear/remove/disclosure buttons also support keyboard activation. Disabled
 options remain readable and skip confirmation; disabling the field prevents

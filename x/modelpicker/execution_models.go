@@ -122,7 +122,8 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 				if rail.FocusWithin() && !searchExpanded() {
 					btn.Focus(ui.FocusOptions{FocusVisible: true})
 				}
-				btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				// An embedded panel can itself be clipped by the page.
+				btn.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: eb.picker})
 			} else {
 				state.revealHighlight = true
 			}
@@ -164,6 +165,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		scope := state.executionScope(provs, models, eb.providerID(), modelID, eb.o.OnToggleFavorite != nil)
 		return &modelList{slices.Clone(models), slices.Clone(provs), modelID, scope, eb.o.OnToggleFavorite != nil}
 	}, sameModelList)
+	opening := eb.picker
 	ui.Dynamic(func() {
 		v := list.Get()
 		clear(buttons)
@@ -174,7 +176,10 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		if queryChanged {
 			state.lastQuery = state.Query
 			state.revealHighlight = state.highlightID != ""
+		} else if opening && v.selected != "" && state.highlightID == v.selected {
+			state.revealHighlight = true
 		}
+		opening = false
 		highlight = ui.NewSignal(state.highlightID).OwnedWrite()
 		renderExecutionModelList(eb, panel, highlight, v.models, v.providers, v.selected, catalog, rows, scope, modelEnabled, selectModel, narrow, buttons, &focusStarID)
 	})
@@ -242,10 +247,15 @@ func renderExecutionSearch(eb *execBinding, placeholder func() string, submit fu
 	})
 }
 
-func (s *State) collapseSearch() {
+// Keep lastQuery so the list can restore the selection when filtering ends.
+func (s *State) clearSearch() {
 	s.submitGen++
 	s.Query = ""
 	s.searchOpen = false
+}
+
+func (s *State) collapseSearch() {
+	s.clearSearch()
 	s.Refresh()
 	panel := s.panelRoot
 	ui.Current().Post(func() {
@@ -362,7 +372,7 @@ func renderExecutionModelList(
 
 			rowWrap := ui.Row().Key("model-"+keyutil.KeyPart(id)).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(execModelRowHeight), paintutil.ControlRadius(tokens), style.Align(style.Center))
 			if state.revealHighlight && id != "" && id == state.highlightID {
-				rowWrap.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				rowWrap.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: eb.picker})
 				state.revealHighlight = false
 			}
 			rowFill := func(tok *theme.Tokens, hovered, pressed bool) style.Color {

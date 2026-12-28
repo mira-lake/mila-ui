@@ -148,6 +148,7 @@ type composerFrame struct {
 	completionFocused        bool
 	expanded, plan, empty    bool
 	preparing, checkout      bool
+	protectStop              bool
 	session                  completionSession
 	armed                    int
 	armedSpan                int
@@ -169,6 +170,7 @@ type composerBinding struct {
 	syncSelection func()
 	hovered       *ui.Signal[bool]
 	sendRevision  *ui.Signal[uint64]
+	stopGuard     pointerStopGuard
 	holdAnchors   bool
 }
 
@@ -240,13 +242,17 @@ func (b *composerBinding) options(disabled, frame bool) resolvedOptions {
 }
 
 func (b *composerBinding) submit(text string, mode *SendMode) bool {
+	return b.submitDraft(text, mode, false)
+}
+
+func (b *composerBinding) submitDraft(text string, mode *SendMode, pointer bool) bool {
 	if !b.enabled() {
 		return false
 	}
 	st := b.state
 	o := b.peekOptions()
 	defer st.Refresh()
-	return b.submitComposerText(o, o.status, resolveAttachmentFiles(st, o.Attachments, o.attEnabled), text, mode)
+	return b.submitComposerText(o, resolveAttachmentFiles(st, o.Attachments, o.attEnabled), text, mode, pointer)
 }
 
 func validSize(v float32) bool { return v > 0 && !math.IsInf(float64(v), 0) }
@@ -405,6 +411,7 @@ func (b *composerBinding) observe() {
 	}, func(f, _ *composerFrame) {
 		if !b.current() {
 			if st.closed && st.changes == changes {
+				b.stopGuard.clear()
 				if prepared != nil {
 					prepared.Set(nil)
 				}
@@ -497,6 +504,7 @@ func (b *composerBinding) publishFrame(f *composerFrame) {
 		st.tray.lastEscapeStopAt = time.Time{}
 	}
 	f.checkout = st.HasActiveCheckout()
+	f.protectStop = b.protectStop(f)
 	b.frame.Set(f)
 	st.comp.syncMentionQuery(f.session, o.Completion.OnMentionQuery)
 }
@@ -522,6 +530,7 @@ type checkoutBannerSnap struct {
 	checkout   bool
 	blockID    string
 	turnPos    int
+	epoch      uint64
 	hasStashed bool
 	narrow     bool
 	disabled   bool
@@ -580,6 +589,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			return
 		}
 		queueChanges := st.queueChanges
+		summary := newOrchSummaryMetrics(shell, b.gate.Tokens)
 		railMemo := readers.MemoFunc(func() *railSnap {
 			f := view()
 			snap := railSnap{
@@ -601,7 +611,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			if !inside {
 				x = 0
 			}
-			renderOrchestrationRail(st, f.o, b.gate.Tokens, b.gate.Dir, b.gate.RTL, *f.tok, inside, x, r.narrow, b.gate.Reduced, r.paused, r.inFlight)
+			renderOrchestrationRail(st, f.o, summary, b.gate.Tokens, b.gate.Dir, b.gate.RTL, *f.tok, inside, x, r.narrow, b.gate.Reduced, r.paused, r.inFlight)
 		})
 	}
 	mountRail(false)
@@ -622,6 +632,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			checkout:   true,
 			blockID:    st.CheckedOutBlockID(),
 			turnPos:    st.checkoutTurnPosition(),
+			epoch:      st.tray.draftBox.editorEpoch,
 			hasStashed: st.HasStashedDraft(),
 			narrow:     f.narrow,
 			disabled:   f.o.disabled,
@@ -756,7 +767,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 					return
 				}
 				f := b.frame.Peek()
-				renderCheckoutBanner(f.state, f.o, *f.tok, f.narrow)
+				renderCheckoutBanner(f.state, f.o, *f.tok, f.narrow, b.gate.Dir)
 			})
 			if o.Header != nil {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(o.Header)

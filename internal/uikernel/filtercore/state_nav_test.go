@@ -303,3 +303,25 @@ func TestSelectValueByIDGeneratesIDWhenFieldIDEmpty(t *testing.T) {
 		t.Fatalf("SelectValueByID assigned empty condition ID for empty field ID: %+v", next[0])
 	}
 }
+
+func TestNavigationSeedsFromPreviousPosition(t *testing.T) {
+	rows := make([]Row, 10)
+	rows[5].Disabled = true
+	for _, tc := range []struct{ from, dir, page, want int }{
+		{18, -1, 3, 9}, {18, 1, 3, 0}, {5, 1, 3, 8}, {5, -1, 3, 2}, {5, 1, 0, 6}, {5, -1, 0, 4},
+	} {
+		var st State
+		a := st.ActiveIndexPtr()
+		*a = tc.from
+		if tc.page > 0 {
+			st.HandleMenuPageNav(rows, tc.dir, tc.page)
+		} else if tc.dir > 0 {
+			st.HandleMenuNav(rows, NavDown)
+		} else {
+			st.HandleMenuNav(rows, NavUp)
+		}
+		if *a != tc.want {
+			t.Errorf("from %d direction %d page %d got %d want %d", tc.from, tc.dir, tc.page, *a, tc.want)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -17,6 +18,15 @@ import (
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const (
+	// Outside the scroll area, leave room for popover chrome and window edges.
+	panelClearance = 54
+	// Header, input, two rows of presets, gaps and scroll padding.
+	promptRoom = panelClearance + 3*theme.ControlHeightSmall + theme.ControlHeightMedium +
+		2*theme.SpaceTight + 3*theme.SpaceMicro
 )
 
 func (v *documentView) bar() {
@@ -29,10 +39,9 @@ func (v *documentView) bar() {
 	size := c.Size()
 	rootSize := v.root.Size()
 	above := v.Placement == PlacementAbove
-	placement := ui.Placement{Side: ui.SideBottom, Align: st.Start}
+	placement := ui.Placement{Side: ui.SideBottom, Align: st.Start, Offset: 6}
 	if above {
 		placement.Side = ui.SideTop
-		placement.Offset = 6
 	}
 	ui.AttachTo(v.anchor, placement, func(panel ui.Element) {
 		surface.StylePopover(panel).Role(ui.RolePopup).Style(st.Width(func() float32 {
@@ -40,7 +49,7 @@ func (v *documentView) bar() {
 			if w <= 0 {
 				w = v.root.LayoutBounds().W
 			}
-			return max(0, min(420, w, size.Get().Width-8))
+			return max(0, min(460, w, size.Get().Width-8))
 		}), st.Padding(8), st.Gap(8))
 		v.bindPanel(panel, above)
 	})
@@ -144,7 +153,7 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 	panel.Children(func() {
 		ui.ScrollView().Style(st.Width(st.Fill), st.MinHeight(0), st.Padding(4), st.MaxHeight(func() float32 {
 			r := bounds.Get()
-			return max(24, max(r.Y, size.Get().Height-r.Y-r.H)-54)
+			return max(24, max(r.Y, size.Get().Height-r.Y-r.H)-panelClearance)
 		})).Children(content)
 	})
 }
@@ -173,6 +182,7 @@ func (a *controls) render() {
 		ui.Row().Style(full, st.Align(st.Center), st.Gap(8)).Children(func() {
 			ui.Text(s.instruction()).Style(st.MaxLines(1), st.MinWidth(0), st.Grow(1), paintutil.LabelSize(a.tokens), paintutil.MutedText(a.tokens))
 			edit := button.Button(a.label(a.Labels.Edit, "Edit"), button.Options{Style: a.quiet(), Icon: icons.Pencil})
+			fitAction(edit, 50)
 			a.click(edit, func() { s.EditInstruction() })
 			if a.OnAccept == nil && (!unchanged || a.OnRequest == nil) {
 				a.focus(edit)
@@ -190,8 +200,9 @@ func (a *controls) working() {
 		ui.Show(a.reduced.Get, func() {
 			ui.Icon(icons.Sparkles()).Style(st.Width(16), st.Height(16), paintutil.MutedText(a.tokens))
 		}, func() { spinner.Spinner(spinner.Options{Size: spinner.Small}).AccessHidden(true) })
-		ui.Text(a.label(a.Labels.Generating, "Generating")).Style(st.Grow(1), st.MinWidth(0)).Role(ui.RoleStatus).Busy(true)
+		ui.Text(a.label(a.Labels.Generating, "Generating")).Style(st.SingleLine(true), st.MinWidth(0)).Role(ui.RoleStatus).Busy(true).TooltipTruncated()
 		stop := button.Button(a.label(a.Labels.Stop, "Stop"), button.Options{Style: a.quiet(), Icon: icons.Square})
+		fitAction(stop, 50)
 		a.click(stop, func() { a.stop() })
 		a.focus(stop)
 	})
@@ -265,10 +276,11 @@ func (a *controls) prompt() {
 		}
 		return out
 	}, nil)
-	ui.Row().Style(st.Wrap(true), st.Gap(4)).Children(func() {
+	a.presetRow(func() bool { return len(presets.Get().keys) != 0 }, func() {
 		mount.ForStrings(func() []string { return presets.Get().keys }, func(k string) {
 			p := presets.Peek().byKey[k]
 			b := button.Button(p.Label, button.Options{Style: button.Style{Size: button.Small}})
+			fitAction(b, 100)
 			if a.OnRequest == nil {
 				b.Disabled(true)
 			}
@@ -279,6 +291,39 @@ func (a *controls) prompt() {
 				}
 			})
 		})
+	})
+}
+
+func fitAction(b ui.Element, percent float32) {
+	b.Style(st.MinWidth(0), st.MaxWidth(st.Percent(percent))).TooltipTruncated()
+}
+
+func (a *controls) presetRow(hasPresets func() bool, content func()) {
+	if a.Embedded || a.OnAccept == nil {
+		ui.Row().Style(full, st.Wrap(true), st.Gap(4)).Children(content)
+		return
+	}
+	// Reserve the wider of the two possible review actions so neither can
+	// replace a preset under the pointer. Both sides keep room at narrow widths.
+	c := ui.Current()
+	accept := a.label(a.Labels.Accept, "Accept")
+	remove := a.label(a.Labels.Accept, "DeleteSelection")
+	ui.Row().Style(full).Children(func() {
+		ui.Row().Style(st.Width(0), st.Grow(1), st.Wrap(true), st.Gap(4)).Children(content)
+		ui.Spacer().Style(st.Grow(0), st.NoShrink(true), st.MaxWidth(st.Percent(50)), st.Width(func() float32 {
+			if !hasPresets() {
+				return 0
+			}
+			tok := a.tokens.Get()
+			pad, gap := buttonface.SizeSpacing(button.Small, tok)
+			font := buttonface.FontSize(tok, buttonface.Style{Size: button.Small})
+			label := accept()
+			width := buttonface.MeasureLabelWidth(c, tok, label, font)
+			if other := remove(); other != label {
+				width = max(width, buttonface.MeasureLabelWidth(c, tok, other, font))
+			}
+			return width + 2*(pad+theme.BorderWidthBase) + button.Small.IconSize() + gap + theme.SpaceMicro
+		}))
 	})
 }
 
@@ -301,50 +346,60 @@ func (a *controls) review(unchanged bool) {
 	if unchanged {
 		ui.Text(a.label(a.Labels.Unchanged, "Unchanged")).Style(paintutil.MutedCaption(a.tokens)).Role(ui.RoleStatus)
 	}
-	ui.Row().Style(st.Wrap(true), st.Gap(4)).Children(func() {
-		accept := func() {
-			style := a.quiet()
-			if !unchanged {
-				style.Variant = button.Primary
-			}
-			action := "Accept"
-			if !unchanged && a.state.proposal.Replacement() == "" {
-				action = "DeleteSelection"
-			}
-			b := button.Button(a.label(a.Labels.Accept, action), button.Options{Style: style, Icon: icons.Check})
-			if a.OnAccept == nil {
-				b.Disabled(true)
-			}
-			a.click(b, func() { a.adopt() })
-			if a.OnAccept != nil && (!unchanged || a.OnRequest == nil) {
-				a.focus(b)
-			}
+	ui.Row().Style(full, st.Wrap(true), st.Justify(st.End), st.Gap(4)).Children(func() {
+		if !unchanged {
+			s := a.state
+			read, changes := a.label("", "ReadRevision"), a.label("", "ShowChanges")
+			mode := button.Button(func() string {
+				s.revision().Get()
+				if s.readRevision {
+					return changes()
+				}
+				return read()
+			}, button.Options{Style: a.quiet()})
+			fitAction(mode, 100)
+			a.click(mode, func() {
+				s.readRevision = !s.readRevision
+				s.notify()
+			})
 		}
-		retry := func() {
-			style := a.quiet()
-			if unchanged {
-				style.Variant = button.Primary
-			}
-			b := button.Button(a.label(a.Labels.Retry, "Retry"), button.Options{Style: style, Icon: icons.RotateCcw})
-			if a.OnRequest == nil {
-				b.Disabled(true)
-			}
-			a.click(b, func() { a.submit(a.state.instruction().Peek()) })
-			if unchanged && a.OnRequest != nil {
-				a.focus(b)
-			}
-		}
-		discard := func() {
-			a.click(button.Button(a.label(a.Labels.Discard, "Discard"), button.Options{Style: a.quiet()}), func() { a.dismiss(false) })
-		}
+		retryStyle, acceptStyle := a.quiet(), a.quiet()
 		if unchanged {
-			retry()
-			accept()
-			discard()
+			retryStyle.Variant = button.Primary
 		} else {
-			accept()
-			discard()
-			retry()
+			acceptStyle.Variant = button.Primary
+		}
+		retry := button.Button(a.label(a.Labels.Retry, "Retry"), button.Options{Style: retryStyle, Icon: icons.RotateCcw})
+		fitAction(retry, 100)
+		if a.OnRequest == nil {
+			retry.Disabled(true)
+		}
+		a.click(retry, func() { a.submit(a.state.instruction().Peek()) })
+		if unchanged && a.OnRequest != nil {
+			a.focus(retry)
+		}
+
+		// Keep acceptance at the trailing edge, away from presets and retry.
+		ui.Spacer()
+		discard := button.Button(a.label(a.Labels.Discard, "Discard"), button.Options{Style: a.quiet()})
+		fitAction(discard, 100)
+		a.click(discard, func() { a.dismiss(false) })
+		action := "Accept"
+		if !unchanged && a.state.proposal.Replacement() == "" {
+			action = "DeleteSelection"
+		}
+		accept := button.Button(a.label(a.Labels.Accept, action), button.Options{Style: acceptStyle, Icon: icons.Check})
+		if a.Embedded {
+			fitAction(accept, 100)
+		} else {
+			fitAction(accept, 50)
+		}
+		if a.OnAccept == nil {
+			accept.Disabled(true)
+		}
+		a.click(accept, func() { a.adopt() })
+		if a.OnAccept != nil && (!unchanged || a.OnRequest == nil) {
+			a.focus(accept)
 		}
 	})
 }

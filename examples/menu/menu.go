@@ -250,6 +250,8 @@ func Menu07(model *Model, onAction func(string)) {
 //mila:example Menu-08
 func Menu08(model *Model, onAction func(string)) {
 	// Initialize model.Open with ui.NewSignal(false) on the owning model.
+	// Under Move to project, onAction receives a destination ID.
+	// For example, "archive" requests a move to the project named Archive.
 	groups := []menu.MenuGroup{{
 		ID: "actions",
 		Items: []menu.Entry{

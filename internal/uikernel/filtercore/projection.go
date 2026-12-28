@@ -265,9 +265,12 @@ func ProjectFieldRows(fields FieldCatalog, conditions ConditionCatalog, effectiv
 	rows, keep := allocRows(scratch, n)
 	for i := range n {
 		f := fields.FieldAt(i)
-		var existing Condition
-		count := 0
-		if condStats != nil {
+		var hint FieldHint
+		if condStats == nil {
+			hint = ComputeFieldHint(fields, i, conditions, unavailableText, scratch)
+		} else {
+			var existing Condition
+			count := 0
 			if idx, ok := condStats[f.ID]; ok {
 				if idx < 0 {
 					count = 2
@@ -276,10 +279,8 @@ func ProjectFieldRows(fields FieldCatalog, conditions ConditionCatalog, effectiv
 					existing = conditions.ConditionAt(idx)
 				}
 			}
-		} else if condCount > 0 {
-			existing, count = FieldCondition(conditions, f.ID)
+			hint = computeFieldHintWith(fields, i, existing, count, unavailableText, scratch)
 		}
-		hint := computeFieldHintWith(fields, i, existing, count, unavailableText, scratch)
 		rows = append(rows, Row{
 			ID:            f.ID,
 			Label:         f.Label,
@@ -291,6 +292,13 @@ func ProjectFieldRows(fields FieldCatalog, conditions ConditionCatalog, effectiv
 	}
 	storeRows(scratch, rows, keep)
 	return rows
+}
+
+// ValueContext resolves the current predicate and editability without
+// formatting a field summary or scanning options.
+func ValueContext(fields FieldCatalog, fieldIndex int, conditions ConditionCatalog) (Condition, int, bool) {
+	_, _, existing, count, _, editable := checkFieldEditable(fields, fieldIndex, conditions)
+	return existing, count, editable
 }
 
 // ProjectValueRows projects the options of fields[fieldIndex] into menu rows,
@@ -306,8 +314,10 @@ func ProjectValueRows(fields FieldCatalog, fieldIndex int, conditions ConditionC
 		}
 		return nil
 	}
-	f := fields.FieldAt(fieldIndex)
-	current, _ := FieldCondition(conditions, f.ID)
+	current, count, editable := ValueContext(fields, fieldIndex, conditions)
+	if !editable || count != 1 || current.Text != "" {
+		current = Condition{}
+	}
 	n := fields.OptionCount(fieldIndex)
 	rows, keep := allocRows(scratch, n)
 	if n <= linearScanThreshold {

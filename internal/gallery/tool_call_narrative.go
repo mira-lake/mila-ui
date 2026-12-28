@@ -139,11 +139,11 @@ func renderQuestionStoryControls(pos *storyClock, prefs *toolCallIconSettings, s
 				s.MinHeight(button.Small.Height()), s.Gap(theme.SpaceInline), s.Align(s.Center),
 			).Children(func() {
 				ui.Row().Style(s.Grow(1), s.MinWidth(0)).Children(func() { renderQuestionStoryStatus(pos) })
-				renderStoryToggle(pos, toggle)
+				renderStoryToggle(pos, toggle, nil)
 			})
 			// Budget both actions even while only Replay live is visible.
 			button.ActionGroup().Style(s.Basis(2*actionWidth+theme.SpaceInline), s.MinWidth(0), s.Justify(s.End)).Children(func() {
-				renderStoryActions(pos, skip, replay, s.MinWidth(actionWidth))
+				renderStoryActions(pos, skip, replay, s.MinWidth(actionWidth), nil)
 			})
 		})
 	})
@@ -175,18 +175,18 @@ func renderQuestionStoryStatus(pos *storyClock) {
 	})
 }
 
-func renderStoryControlsWithStyleChange(pos *storyClock, prefs *toolCallIconSettings, gap float32, onStyleChange, settings, toggle, skip, replay func()) {
+func renderStoryControlsWithStyleChange(pos *storyClock, prefs *toolCallIconSettings, links *storyDecisions, onStyleChange, settings, toggle, skip, replay func()) {
 	storyControlsRow().Children(func() {
 		renderToolStyleSelectors(prefs, onStyleChange)
-		ui.Row().Key("playback").Style(s.MinWidth(0), s.Wrap(true), s.Gap(gap), s.Align(s.Center)).Children(func() {
+		ui.Row().Key("playback").Style(s.MinWidth(0), s.Wrap(true), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
 			settings()
-			renderStoryToggle(pos, toggle)
-			renderStoryActions(pos, skip, replay, s.Attr{})
+			renderStoryToggle(pos, toggle, links)
+			renderStoryActions(pos, skip, replay, s.Attr{}, liveGallery("callStoryRecordedPath"))
 		})
 	})
 }
 
-func renderStoryToggle(pos *storyClock, toggle func()) {
+func renderStoryToggle(pos *storyClock, toggle func(), links *storyDecisions) {
 	tok := theme.TokensOf()
 	mount.Keyed(func() storyTransport {
 		status := pos.Get().transport
@@ -204,6 +204,9 @@ func renderStoryToggle(pos *storyClock, toggle func()) {
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(toggle)
 		case status.waiting:
+			if links.renderJump() {
+				return
+			}
 			ui.Row().Key("await-pill").Style(s.Padding(2, 7), s.Radius(func() float32 { return tok.Get().Radius.Control }), s.Background(func() s.Color { return tok.Get().Status.Warning.Surface }), s.BorderWidth(1), s.BorderColor(func() s.Color { return tok.Get().Status.Warning.Border }), s.Align(s.Center)).Children(func() {
 				ui.Text(liveGallery("callStoryAwaitingInput")).Style(s.FontSize(func() float32 { return tok.Get().Typography.Micro }), s.FontWeight(500), s.TextColor(func() s.Color { return tok.Get().Status.Warning.Text }))
 			})
@@ -211,7 +214,7 @@ func renderStoryToggle(pos *storyClock, toggle func()) {
 	})
 }
 
-func renderStoryActions(pos *storyClock, skip, replay func(), replayStyle s.Attr) {
+func renderStoryActions(pos *storyClock, skip, replay func(), replayStyle s.Attr, skipHint prop.Text) {
 	ui.DynamicOn(func() bool {
 		status := pos.Get().transport
 		return status.playing || status.waiting
@@ -222,9 +225,12 @@ func renderStoryActions(pos *storyClock, skip, replay func(), replayStyle s.Attr
 			}).Style(replayStyle).OnClick(replay)
 			return
 		}
-		button.Button(liveGallery("callStorySkipToEnd"), button.Options{
+		end := button.Button(liveGallery("callStorySkipToEnd"), button.Options{
 			Icon: icons.SkipForward, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 		}).OnClick(skip)
+		if skipHint != nil {
+			end.Tooltip(skipHint)
+		}
 		button.Button(liveGallery("callStoryReplay"), button.Options{
 			Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 		}).Style(replayStyle).OnClick(replay)
@@ -402,7 +408,11 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 					tick()
 				}
 			})
-			renderStoryControlsWithStyleChange(pos, prefs, 4, func() {
+			links := &storyDecisions{story: story, revealApproval: ui.NewSignal(false), jumping: ui.NewSignal(false)}
+			if script.approvalGroup != "" {
+				links.group = story.group(script.approvalGroup)
+			}
+			renderStoryControlsWithStyleChange(pos, prefs, links, func() {
 				story.ensureOpenGroupForStyleComparison(script)
 			}, func() {
 				segmented.Segmented(ui.NewSignal(story.speed), []segmented.SegmentOption{
@@ -418,9 +428,12 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 				})
 			}, func() { story.paused = !story.paused; story.lastTick = time.Time{}; tick() }, func() { story.skipToEnd(); reset() }, func() { story.replayFromStart(); reset() })
 
+			if story.recorded {
+				ui.Text(liveGallery("callStoryRecordedPath")).Style(theme.TextRoleStyle(theme.TextCaption), s.Width(s.Fill), s.MinWidth(0), s.TextColor(s.Palette.TextMuted))
+			}
 			for _, node := range script.nodes {
 				if node.kind == narrativeNodeGroup {
-					story.renderGroup(locale, script, node.group, nameWidth, prefs, pos)
+					story.renderGroup(locale, script, node.group, nameWidth, prefs, pos, links)
 					continue
 				}
 				ui.Show(func() bool { _ = *pos.Get(); return story.arrived(script, node.event) }, func() {
@@ -436,7 +449,7 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 					case narrativeNodeProse:
 						renderStoryProse(fmt.Sprintf("prose-%d", node.event), script.prose(node.event, story.decision, locale), script.events[node.event].At, pos)
 					case narrativeNodeSolo:
-						story.renderSolo(locale, script, node.event, nameWidth, prefs, pos, frame, tick)
+						story.renderSolo(locale, script, node.event, nameWidth, prefs, pos, frame, tick, links)
 					}
 				})
 			}
@@ -447,7 +460,7 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 
 // renderSolo renders top-level cards (compaction, recap, and standalone
 // questions) outside execution groups.
-func (d *toolCallStoryDemo) renderSolo(locale string, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock, frame toolReplayFrame, tick func()) {
+func (d *toolCallStoryDemo) renderSolo(locale string, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock, frame toolReplayFrame, tick func(), links *storyDecisions) {
 	switch script.events[idx].Kind {
 	case "compaction":
 		d.renderCompaction(script, idx, nameWidth, prefs, pos, frame)
@@ -455,12 +468,12 @@ func (d *toolCallStoryDemo) renderSolo(locale string, script *narrativeScript, i
 		d.renderRecap(locale, script, idx, nameWidth, prefs, pos, frame)
 	case "question":
 		material := script.questionMaterial(locale)
-		node := d.question.renderQuestion(nameWidth, &material, prefs, frame, tick)
+		node := d.question.renderQuestion(nameWidth, &material, prefs, frame, tick).Ref(&links.question)
 		storyRowEnterTransition(node, d.elapsed-script.events[idx].At < 180 && d.playing)
 	}
 }
 
-func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, g *narrativeGroup, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
+func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, g *narrativeGroup, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock, links *storyDecisions) {
 	// Header facts change only at arrivals, completions and decisions.
 	type groupProgress struct {
 		visible, finished int
@@ -529,7 +542,7 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 				}
 				if e.Kind == "approval" {
 					if d.decision == "" {
-						revealIDs = append(revealIDs, "command-approval")
+						revealIDs = append(revealIDs, narrativeRowID(script, i))
 						prio = toolcall.GroupFilterPending
 					}
 				}
@@ -553,6 +566,9 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 				status = "callBusy"
 			} else if following {
 				status = "callDone"
+				if failed > 0 {
+					status = "callStoryEndedWithFailures"
+				}
 			}
 			var failureText string
 			if failed > 0 {
@@ -560,20 +576,20 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 			}
 
 			header := toolcall.Options{
-				Name:            prop.Str(galleryText(locale, "callGroupName")),
-				Icon:            icons.Layers(),
-				BusyIconAccent:  prefs.readBusyAccent,
-				Summary:         prop.Str(summary),
-				ExpandedSummary: prop.Str(summary),
-				Status:          prop.Str(galleryText(locale, status)),
-				Busy:            prop.Flag(running > 0),
-				Succeeded:       prop.Flag(following && running == 0),
-				HideStatusText:  prop.True,
+				Name:           prop.Str(galleryText(locale, "callGroupName")),
+				Icon:           icons.Layers(),
+				BusyIconAccent: prefs.readBusyAccent,
+				Summary:        prop.Str(summary),
+				Status:         prop.Str(galleryText(locale, status)),
+				Busy:           prop.Flag(running > 0),
+				Succeeded:      prop.Flag(following && running == 0 && failed == 0),
+				HideStatusText: prop.True,
 			}
 			if len(revealIDs) > 0 {
 				header.Status, header.Attention, header.Succeeded = prop.Str(galleryText(locale, "callWaiting")), prop.True, prop.False
 			} else if requests > 0 && invocations == 0 && at.decision == "denied" {
 				header.Status, header.Succeeded = prop.Str(galleryText(locale, "callDenied")), prop.False
+				header.HideStatusText = prop.False
 				applyToolCallOutcome(&header, at.decision)
 			}
 			curSnapshot = groupSnapshot{header: header, failure: failureText, revealIDs: revealIDs, filters: narrativeFilters(locale, counts, priorities)}
@@ -581,7 +597,7 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 		})
 		snapshot := func() groupSnapshot { snapshotVer.Get(); return curSnapshot }
 		header := toolReceipt(func() toolcall.Options { return snapshot().header })
-		prefs.mountToolGroup("system", state, toolcall.GroupOptions{
+		options := toolcall.GroupOptions{
 			Header:        header,
 			FailureText:   func() string { return snapshot().failure },
 			FollowingText: func() bool { return progress().following },
@@ -608,14 +624,28 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 			Rows: func() {
 				for _, i := range g.events {
 					ui.Show(func() bool {
-						_ = progress()
-						return d.arrived(script, i) && state.Includes(narrativeRowID(script, i), script.events[i].category())
+						at := progress()
+						if !d.arrived(script, i) {
+							return false
+						}
+						// Keep the reader's category choice and admit just the pending request.
+						if i == script.approval && at.decision == "" && links.revealApproval.Get() {
+							return true
+						}
+						return state.Includes(narrativeRowID(script, i), script.events[i].category())
 					}, func() {
-						d.renderGroupRow(locale, script, i, nameWidth, prefs, pos)
+						d.renderGroupRow(locale, script, i, nameWidth, prefs, pos, links)
 					})
 				}
 			},
-		})
+		}
+		if state == links.group {
+			// During a jump the scroll range must include the full approval card
+			// at first layout. Manual disclosure keeps its normal animation.
+			theme.WithReducedMotion(links.jumping, func() { prefs.mountToolGroup("system", state, options) }).Style(s.Width(s.Fill), s.MinWidth(0))
+			return
+		}
+		prefs.mountToolGroup("system", state, options)
 	})
 }
 
@@ -634,7 +664,7 @@ func narrativeFilters(locale string, counts map[string]int, priorities map[strin
 	return dst
 }
 
-func (d *toolCallStoryDemo) renderGroupRow(locale string, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
+func (d *toolCallStoryDemo) renderGroupRow(locale string, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock, links *storyDecisions) {
 	c := ui.Current()
 	e := &script.events[idx]
 	busy := ui.NewMemo(func() bool { _ = *pos.Get(); return d.busy(script, idx) })
@@ -646,7 +676,11 @@ func (d *toolCallStoryDemo) renderGroupRow(locale string, script *narrativeScrip
 		d.renderPlanRow(locale, script, idx, busy.Get, nameWidth, prefs)
 	case e.Kind == "approval":
 		m := inventoryMaterials[e.Supplement]
-		d.approval.renderRequest(nameWidth, m, &d.approval.request, false, prefs)
+		approval := liveGallery("callApprovalAllowedOnce")
+		if d.recorded {
+			approval = liveGallery("callStoryRecordedApproval")
+		}
+		d.approval.requestCard(nameWidth, m, &d.approval.request, false, prefs, approval).Ref(&links.approval)
 	default:
 		elapsed := ui.NewMemo(func() int64 {
 			if !busy.Get() {

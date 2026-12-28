@@ -456,14 +456,14 @@ func TestMultilineSelectionAnchorRTLAndMixedBidi(t *testing.T) {
 				if !ok {
 					t.Fatal("missing floating bar popup")
 				}
+				if popup.Bounds.X <= 16 {
+					t.Fatalf("RTL popup clamped to left edge: %+v", popup.Bounds)
+				}
 				return popup.Bounds.X + popup.Bounds.W
 			}
 
 			singleRight := openPopupRight(inlineedit.Selection{Start: start, End: singleEnd})
 			multiRight := openPopupRight(inlineedit.Selection{Start: start, End: multiEnd})
-			// In a 520-DIP RTL column at padding 20, the right edge of the column is ~540.
-			// A mid-first-line RTL selection starts well past x=460; mis-anchoring to the left
-			// edge clamps the 420-DIP popup at x=8 (right=428).
 			if singleRight < 455 {
 				t.Fatalf("expected RTL first-line selection anchor on right side (>455), got right=%.1f (mis-anchored to left)", singleRight)
 			}

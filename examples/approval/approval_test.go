@@ -59,6 +59,9 @@ func TestApproval02(t *testing.T) {
 	state.SetOpen(true)
 	decision := ui.NewSignal("")
 	h, remount := mountExample(t, func() { approvalexamples.Approval02(&state, decision) })
+	if !h.HasText("2 files") || !h.HasText("PDF → Markdown") || !h.HasText("full proposed file") {
+		t.Fatalf("missing scope or source of the proposal: %v", h.Texts())
+	}
 	click(t, h, "docs/export.md")
 	click(t, h, "Allow once")
 	remount()
@@ -69,6 +72,13 @@ func TestApproval02(t *testing.T) {
 	if state.File() != 0 || decision.Peek() != "Allowed once" {
 		t.Fatal("reviewing another file changed the decision")
 	}
+	click(t, h, "Reset example")
+	state.SetOpen(false)
+	h.Frame()
+	click(t, h, "Decline")
+	if !h.HasText("2 files") || !h.HasText("Declined") || h.HasText("Completed") || state.Open() {
+		t.Fatal("collapsed proposal lost its scope or decision")
+	}
 }
 
 func TestApproval03(t *testing.T) {
@@ -76,7 +86,7 @@ func TestApproval03(t *testing.T) {
 	var state approval.State
 	state.SetOpen(true)
 	h, remount := mountExample(t, func() { approvalexamples.Approval03(&state) })
-	if !h.HasText("Completed") || h.HasText("Allow once") || h.HasText("Decline") {
+	if !h.HasText("2 files · Completed") || !h.HasText("Mock run") || !h.HasText("regardless of your approval decision") || h.HasText("Allow once") || h.HasText("Decline") {
 		t.Fatal("expected a completed result without approval actions")
 	}
 	click(t, h, "docs/export.md")
@@ -87,6 +97,9 @@ func TestApproval03(t *testing.T) {
 	remount()
 	if state.Open() || state.File() != 1 {
 		t.Fatal("remount changed disclosure or file selection")
+	}
+	if !h.HasExactText("Mock run") || !h.HasExactText("2 files · Completed") {
+		t.Fatal("collapsed result lost its simulation label or outcome")
 	}
 }
 

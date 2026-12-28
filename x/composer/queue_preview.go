@@ -53,7 +53,9 @@ type orchPreviewTarget struct {
 }
 
 func (t *orchPreviewTarget) consider(pill ui.Element, block composercore.TurnBlock, turn int, hint *ui.Signal[*orchActionHint], pointer bool) {
-	if !pointer && (t.pointer || !pill.FocusWithin()) {
+	// A pointer press can focus the source even after a drag is canceled.
+	// Keep its actions reachable by Tab without pinning a preview over the conversation.
+	if !pointer && (t.pointer || !pill.FocusWithin() || pill.Focused() && !pill.FocusVisible()) {
 		return
 	}
 	if bounds := pill.Bounds(); bounds.W > 0 {

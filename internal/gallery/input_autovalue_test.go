@@ -18,33 +18,37 @@ func TestAutoValueInputGalleryFormAndInteraction(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Input-11")
 	tt := newGalleryTester(t, s.View, 1280, 900)
+	if !tt.HasExactText(autoValueInputCopy("zh-Hans", "FeedbackAuto")) {
+		t.Fatal("a wide field should explain how to start editing on its first frame")
+	}
 	if !tt.HasText("Input-11") || !tt.HasText("sa-amber-tide") || !tt.HasText("随机") {
 		t.Fatalf("missing Input-11 auto-value content; texts=%v", tt.Texts())
 	}
 
 	mustClick(t, tt, "分支名")
 	tt.Frame()
-	editing := func(value string) string {
-		return autoValueInputCopy("zh-Hans", "FeedbackEditing", map[string]any{"value": value})
+	feedback := func(key string) string {
+		return autoValueInputCopy("zh-Hans", key, map[string]any{"value": "sa-amber-tide"})
 	}
-	if !tt.HasExactText(editing("sa-amber-tide")) {
-		t.Fatalf("seed should still submit the automatic value: %v", tt.Texts())
+	if !tt.HasExactText("留空或只填 sa- 将使用 sa-amber-tide") {
+		t.Fatal("seed should still submit the automatic value")
 	}
 	tt.Type("gallery-demo")
 	tt.Frame()
-	if !tt.HasExactText(editing("sa-gallery-demo")) {
-		t.Fatalf("editing feedback did not follow the draft: %v", tt.Texts())
+	field, ok := tt.AccessByRole(ui.RoleTextField, "分支名")
+	if !ok || !field.Focused || field.Value != "sa-gallery-demo" || !tt.HasExactText(feedback("FeedbackEditing")) {
+		t.Fatal("missing draft or editing feedback")
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if !tt.HasExactText(autoValueInputCopy("zh-Hans", "FeedbackCustom", map[string]any{"value": "sa-gallery-demo"})) {
-		t.Fatalf("missing committed custom value: %v", tt.Texts())
+	if !tt.HasExactText(feedback("FeedbackCustom")) || !tt.HasExactText("sa-gallery-demo") {
+		t.Fatal("missing committed custom value or reset target")
 	}
 	if s.AutoValueInputs.Form.Value.Get() != "sa-gallery-demo" {
-		t.Fatalf("Form.Value = %q, want %q", s.AutoValueInputs.Form.Value.Get(), "sa-gallery-demo")
+		t.Fatal("form did not retain the custom name")
 	}
-	if s.AutoValueInputs.Preview.Value.Get() != "" {
-		t.Fatalf("preview state leaked: %q", s.AutoValueInputs.Preview.Value.Get())
+	if s.AutoValueInputs.Preview.Value.Get() != "" || s.AutoValueInputs.Module.Value.Get() != "" {
+		t.Fatal("form value leaked into the preview or module")
 	}
 
 	// Live reroll updates the automatic branch preview while usage code stays canonical.
@@ -80,9 +84,13 @@ func TestAutoValueInputFeedbackFollowsEditingAndLocale(t *testing.T) {
 	feedback := func(lang, key, value string) {
 		t.Helper()
 		tt.Frame()
-		want := autoValueInputCopy(lang, key, map[string]any{"value": value})
+		field, ok := tt.AccessByRole(ui.RoleTextField, autoValueInputCopy(lang, "FieldLabel"))
+		if !ok || field.Value != value {
+			t.Fatalf("unexpected field value for %s in %s", key, lang)
+		}
+		want := autoValueInputCopy(lang, key, map[string]any{"value": "sa-amber-tide"})
 		if !tt.HasExactText(want) {
-			t.Fatalf("missing %q in %v", want, tt.Texts())
+			t.Fatalf("missing %s in %s", key, lang)
 		}
 	}
 
@@ -92,11 +100,11 @@ func TestAutoValueInputFeedbackFollowsEditingAndLocale(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	feedback("zh-Hans", "FeedbackEditing", "sa-x")
 	tt.Key(0, ui.KeyBackspace)
-	feedback("zh-Hans", "FeedbackEditing", "sa-amber-tide")
+	feedback("zh-Hans", "FeedbackFallback", "sa-")
 	label := autoValueInputCopy("zh-Hans", "FieldLabel")
 	field, ok := tt.AccessByRole(ui.RoleTextField, label)
 	if !ok || !field.Focused || field.Value != "sa-" || s.AutoValueInputs.Form.Value.Peek() != "" {
-		t.Fatalf("expected the focused seed and an empty bound value, got %+v", field)
+		t.Fatal("expected the focused seed and an empty bound value")
 	}
 
 	tt.Key(0, ui.KeyTab)
@@ -113,7 +121,115 @@ func TestAutoValueInputFeedbackFollowsEditingAndLocale(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	feedback("zh-Hans", "FeedbackAuto", "sa-amber-tide")
 	if got := s.AutoValueInputs.Form.Value.Peek(); got != "" {
-		t.Fatalf("cancel left a custom value %q", got)
+		t.Fatal("cancel left a custom value")
+	}
+	tt.Key(0, ui.KeyEnter)
+	feedback("zh-Hans", "FeedbackFallback", "sa-")
+	if active, _ := tt.TextInputActive(); !active {
+		t.Fatal("Enter after Escape did not resume editing")
+	}
+}
+
+func TestAutoValueInputCustomCandidate(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Input-11")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	d := &s.AutoValueInputs.Form
+	mustClick(t, tt, "分支名")
+	tt.Type("amber-tide")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.HasExactText("手填分支名 · 重置后使用 sa-amber-tide") {
+		t.Fatal("a matching custom name should still be marked as custom")
+	}
+	mustClick(t, tt, "换一个随机值")
+	tt.Frame()
+	if !tt.HasExactText("手填分支名 · 重置后使用 sa-cobalt-moss") || d.Value.Peek() != "sa-amber-tide" {
+		t.Error("the new automatic candidate is missing from the custom feedback")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "重置为 sa-cobalt-moss"); !ok {
+		t.Error("the reset button does not name its target")
+	}
+	mustClick(t, tt, "分支名")
+	tt.Type("-suffix")
+	tt.Frame()
+	if d.Value.Peek() != "sa-amber-tide-suffix" {
+		t.Fatal("editing did not append to the custom name")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if d.Value.Peek() != "sa-amber-tide" || !tt.HasExactText("手填分支名 · 重置后使用 sa-cobalt-moss") {
+		t.Fatal("Escape did not restore the custom name and candidate")
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	mustClick(t, tt, "Next auto value")
+	tt.Frame()
+	if !tt.HasExactText("Custom name · Reset to sa-quiet-ridge") || d.Value.Peek() != "sa-amber-tide" {
+		t.Fatal("second reroll lost the custom name or reset target")
+	}
+	mustClick(t, tt, "Reset to sa-quiet-ridge")
+	tt.Frame()
+	if d.Value.Peek() != "" || !tt.HasExactText("sa-quiet-ridge") || !tt.HasExactText("Auto") {
+		t.Fatal("reset did not return to the advertised automatic name")
+	}
+}
+
+func TestAutoValueInputCandidateDuringEdit(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Input-11")
+	tt := newGalleryTester(t, s.View, 400, 1000)
+	d := &s.AutoValueInputs.Form
+	mustClick(t, tt, "分支名")
+	editor := tt.TextInputState().Client
+	longName := strings.Repeat("branch-", 16)
+	for i, tc := range []struct{ draft, bound, key string }{
+		{"   ", "", "FeedbackFallback"},
+		{" sa- ", "", "FeedbackFallback"},
+		{longName, longName, "FeedbackEditing"},
+	} {
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type(tc.draft)
+		d.AutoIndex.Set(i + 1)
+		tt.Frame()
+		field, ok := tt.AccessByRole(ui.RoleTextField, "分支名")
+		if !ok || !field.Focused || field.Value != tc.draft || editor == nil || editor != tt.TextInputState().Client {
+			t.Fatal("changing the candidate disrupted editing")
+		}
+		want := autoValueInputCopy("zh-Hans", tc.key, map[string]any{"value": d.autoValue()})
+		if !tt.HasExactText(want) || !strings.Contains(want, d.autoValue()) || d.Value.Peek() != tc.bound {
+			t.Fatalf("wrong candidate or binding for %s", tc.key)
+		}
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	for _, label := range []string{"只读", "禁用"} {
+		mustClick(t, tt, label)
+		tt.Frame()
+		if !tt.HasExactText("手填分支名 · 随机候选 sa-silver-pine") {
+			t.Fatal("unavailable field should only preview the candidate")
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "重置为 sa-silver-pine"); ok {
+			t.Fatalf("%s field exposed the reset action", label)
+		}
+		mustClick(t, tt, label)
+		tt.Frame()
+	}
+	mustClick(t, tt, "重置为 sa-silver-pine")
+	tt.Frame()
+	d.ReadOnly.Set(true)
+	tt.Frame()
+	if !tt.HasExactText("自动使用 sa-silver-pine") {
+		t.Fatal("a narrow field should show the full automatic name in the caption")
+	}
+	tt.Resize(1280, 1000)
+	tt.Frame()
+	if !tt.HasExactText("使用自动分支名") || !tt.HasExactText("sa-silver-pine") {
+		t.Fatal("read-only automatic name should not invite editing")
 	}
 }
 

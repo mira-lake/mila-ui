@@ -19,7 +19,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
-	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -126,29 +125,18 @@ func newDiffViewerDemo(i int) *diffViewerDemo {
 	case 6:
 		v.Editable = true
 		v.HunkActions = true
-	case 7:
+	case 7, 8:
 		v.LineSelection = true
-		v.OnLineSelection = func(r editor.DiffLineRange) {
+		v.OnLineSelection = func(editor.DiffLineRange) {
 			if sel, ok := v.SelectedLines(); ok {
 				d.selected.Set(diffLineSelection{has: true, r: sel})
 			} else {
 				d.selected.Set(diffLineSelection{})
 			}
 		}
-	case 8:
-		v.LineSelection = true
-		v.RenderGutterButton = func(btn ui.Element, line editor.DiffLineRange) {
-			editor.DefaultGutterButton(btn.KeepFocus(), line)
+		if i == 8 {
+			d.initNotes()
 		}
-		v.OnGutterButton = func(r editor.DiffLineRange) {
-			if note := d.addNote(r); note != nil {
-				d.openingNote = note
-				d.restoreNote = nil
-				d.revision.Set(d.revision.Peek() + 1)
-			}
-		}
-		v.RenderAnnotation = d.renderNote
-		d.addNote(editor.DiffLineRange{Side: editor.DiffNew, Start: 10, End: 10})
 	case 9:
 		v.Editable = true
 		v.HunkActions = true
@@ -192,89 +180,6 @@ func newDiffViewerDemo(i int) *diffViewerDemo {
 	return d
 }
 func diffCopy(locale, key string) string { return galleryText(locale, "diffViewer"+key) }
-func (d *diffViewerDemo) addNote(r editor.DiffLineRange) *ui.Signal[string] {
-	id := fmt.Sprintf("%d:%d", r.Side, r.End)
-	if d.Notes[id] != nil {
-		return nil
-	}
-	note := ui.NewSignal("")
-	d.Notes[id] = note
-	d.Views[0].Annotations = append(d.Views[0].Annotations, editor.DiffAnnotation{Side: r.Side, Line: r.End, Height: 96, Key: id})
-	return note
-}
-
-func (d *diffViewerDemo) removeNote(id string) {
-	note := d.Notes[id]
-	if note == nil {
-		return
-	}
-	delete(d.Notes, id)
-	if d.openingNote == note {
-		d.openingNote = nil
-	}
-	if d.restoreNote == note {
-		d.restoreNote = nil
-	}
-	v := d.Views[0]
-	next := make([]editor.DiffAnnotation, 0, len(v.Annotations))
-	for _, ann := range v.Annotations {
-		if key, _ := ann.Key.(string); key != id {
-			next = append(next, ann)
-		}
-	}
-	v.Annotations = next
-	d.revision.Set(d.revision.Peek() + 1)
-	v.Refresh()
-}
-
-func (d *diffViewerDemo) renderNote(a editor.DiffAnnotation) {
-	c := ui.Current()
-	id, _ := a.Key.(string)
-	note := d.Notes[id]
-	if note == nil {
-		return
-	}
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(6, 8), style.Gap(4), style.Background(style.Palette.Surface)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-			ui.Text(liveText(diffCopy, "Note")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
-			button.Button(liveText(diffCopy, "DismissDraft"), button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small},
-			}).Style(style.Height(20), style.Padding(0, 6), paintutil.CaptionSize(theme.TokensOf())).OnClick(func() { d.removeNote(id) })
-		})
-		field := textarea.TextArea(note, textarea.Options{Label: func() string { return diffCopy(c.Locale(), "Draft") }, MinLines: 2, MaxLines: 2}).Style(style.Width(style.Fill))
-		// A route can retire the field before cleanup runs. Remember the
-		// draft while it owns focus and forget it on an explicit move.
-		field.OnFocus(func(focused bool) {
-			if focused {
-				d.restoreNote = note
-			} else if d.restoreNote == note {
-				d.restoreNote = nil
-			}
-		})
-		if d.restoreNote == note {
-			d.restoreNote = nil
-			if d.openingNote == nil && !ui.Untrack(c.Root().FocusWithin) {
-				field.AutoFocus(ui.FocusOptions{PreventScroll: true})
-			}
-		}
-		if note != d.openingNote {
-			return
-		}
-		d.openingNote = nil
-		field.AutoFocus(ui.FocusOptions{PreventScroll: true})
-		// The native layout commits the annotation height before this callback.
-		c.Post(func() {
-			if !field.Valid() {
-				return
-			}
-			view := d.Views[0]
-			bottom := view.LineTop(a.Side, a.Line+1)
-			if y := bottom - view.ViewportHeight(); y > view.ScrollY() {
-				view.SetScrollY(y)
-			}
-		})
-	})
-}
 func (r *diffReviewRequest) current(v *editor.DiffState) bool {
 	return r.Old == v.Old && r.New == v.New && r.OldVersion == r.Old.Version() && r.NewVersion == r.New.Version()
 }
@@ -350,12 +255,43 @@ func renderDiffViewerWithStyle(i int, d *diffViewerDemo, globalStyle codeblock.C
 	}
 	frame := ui.Column().Style(style.Width(style.Fill), style.Gap(frameGap))
 	last := d.preferences()
-	observeCodeToolbar(frame, func() {
-		if next := d.preferences(); next != last {
-			last = next
-			d.revision.Update(func(v uint64) uint64 { return v + 1 })
+	syncPreferences := func() {
+		next := d.preferences()
+		if next == last || !frame.Valid() {
+			return
 		}
-	})
+		before, after := last[0], next[0]
+		last = next
+		if i == 8 && (before.Layout != after.Layout || before.Numbers != after.Numbers || before.Expand && !after.Expand) {
+			d.clearNoteSelection()
+			d.syncNoteGutter()
+		}
+		d.revision.Update(func(v uint64) uint64 { return v + 1 })
+	}
+	if i == 8 {
+		d.syncNoteGutter()
+		baseOpts.OnLayoutChange = func(editor.DiffLayout) { syncPreferences() }
+		baseOpts.Actions = d.noteActions
+		// The viewer reads Revision when publishing toolbar changes, including
+		// accessibility actions that don't dispatch a pointer or key event.
+		baseOpts.Revision = func() uint64 {
+			if d.preferences() != last {
+				c.Post(syncPreferences)
+			}
+			return d.revision.Get()
+		}
+		// A virtualized field can leave without a blur. Wait for layout
+		// to remount visible fields before forgetting a retired draft.
+		// Leaving the page removes this hook, preserving route restoration.
+		focusWithin := ui.NewMemo(frame.FocusWithin)
+		ui.AfterFrame(func() {
+			if d.restoreNote != nil && !focusWithin.Get() {
+				d.restoreNote = nil
+			}
+		})
+	} else {
+		observeCodeToolbar(frame, syncPreferences)
+	}
 	if i == 9 {
 		d.watchReview(frame)
 	}
@@ -411,6 +347,9 @@ func renderDiffViewerWithStyle(i int, d *diffViewerDemo, globalStyle codeblock.C
 			switch i {
 			case 6, 9:
 				o.Height = 260
+			case 8:
+				// Two drafts and eight complete code rows at the default scale.
+				o.Height = 352
 			case 10:
 				o.Height = 204
 			case 11:

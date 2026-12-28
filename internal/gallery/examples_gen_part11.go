@@ -4,6 +4,113 @@ package gallery
 
 func compiledGalleryExamplePart11(code string) (string, string, bool) {
 	switch code {
+	case "RadioCards-06":
+		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
+options := []radiocard.Option{
+	{
+		ID:          "compact",
+		Label:       "Local plan",
+		Description: "Work on this device for personal projects.",
+		Meta:        "Free",
+	},
+	{
+		ID:          "balanced",
+		Label:       "Shared plan",
+		Description: "Give your team a shared workspace.",
+		Meta:        "Recommended",
+	},
+	{
+		ID:             "focus",
+		Label:          "Dedicated plan",
+		Description:    "Use dedicated resources with more flexible configuration.",
+		Meta:           "Dedicated resources",
+		DisabledReason: "This plan is currently unavailable in your region. Choose another plan.",
+	},
+}
+radiocard.RadioCards(model.Selected, options, radiocard.Options{
+	Label: prop.Str("Choose a plan"),
+})`, "examples/radiocards/radiocards.go", true
+	case "ReadingRow-01":
+		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Workspace storage"),
+	ValueText:  prop.Str("62 / 100 GB"),
+	LabelWidth: 140,
+})
+meter.ReadingRow(0, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Archive"),
+	ValueText:  prop.Str("0 / 100 GB"),
+	LabelWidth: 140,
+})
+meter.ReadingRow(112, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Media library"),
+	ValueText:  prop.Str("112 / 100 GB"),
+	LabelWidth: 140,
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-02":
+		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Workspace storage"),
+	ValueText:  prop.Str("62 / 100 GB"),
+	LabelWidth: 118,
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})
+meter.ReadingRow(0, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Archive"),
+	ValueText:  prop.Str("0 / 100 GB"),
+	LabelWidth: 118,
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})
+meter.ReadingRow(112, 100, meter.ReadingRowOptions{
+	Label:      prop.Str("Media library"),
+	ValueText:  prop.Str("112 / 100 GB"),
+	LabelWidth: 118,
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-03":
+		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Primary"),
+	ValueText:  prop.Str("61%"),
+	ValueLabel: prop.Str("Left"),
+})
+var reference float64 = 30 // Host-supplied reference mark.
+meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Weekly"),
+	ValueText:  prop.Str("4.2%"),
+	ValueLabel: prop.Str("Left"),
+	Detail:     prop.Str("30% of 7d cycle elapsed"),
+	Meta:       prop.Str("4.9d"),
+	Bar: meter.CapacityBarOptions{
+		Reference: func() *float64 { return &reference },
+		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
+	},
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-04":
+		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Primary"),
+	ValueText:  prop.Str("61%"),
+	ValueLabel: prop.Str("Left"),
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})
+var reference float64 = 30 // Host-supplied reference mark.
+meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Weekly"),
+	ValueText:  prop.Str("4.2%"),
+	ValueLabel: prop.Str("Left"),
+	Detail:     prop.Str("30% of 7d cycle elapsed"),
+	Meta:       prop.Str("4.9d"),
+	Bar: meter.CapacityBarOptions{
+		Size:      meter.CapacityBarCompact,
+		Reference: func() *float64 { return &reference },
+		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
+	},
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-05":
+		return `elapsed := 40.0
+meter.ReadingRow(65, 100, meter.ReadingRowOptions{
+	Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("35%"),
+	Meta: prop.Str("Resets in 4d"), MetaWidth: 112,
+	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+		Reference: func() *float64 { return &elapsed }, Text: prop.Str("Elapsed 40%")},
+})`, "examples/meter/capacity.go", true
 	case "ReadingRow-06":
 		return `tokens := theme.TokensOf()
 ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
@@ -784,103 +891,6 @@ picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelec
 	},
 	Cascade: false,
 })`, "examples/picker/tree_select.go", true
-	case "Select-13":
-		return `// Retain model.Tree (picker.TreeSelectState), expand initial branches with
-// model.Tree.SetExpanded("resources", true) / model.Tree.SetExpanded("design", true),
-// and initialize model.Multiple on the owning model.
-// Cascade returns enabled selectable leaf IDs.
-nodes := []picker.TreeSelectNode{
-	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
-		{ID: "design", Label: "Design", Children: []picker.TreeSelectNode{
-			{ID: "guidelines", Label: "Guidelines for accessible interfaces and shared interaction patterns", Selectable: true},
-			{ID: "research", Label: "Research", Selectable: true},
-		}},
-		{ID: "engineering", Label: "Engineering", Children: []picker.TreeSelectNode{
-			{ID: "platform", Label: "Platform", Selectable: true},
-			{ID: "archive", Label: "Archive (unavailable)", Selectable: true, Disabled: true},
-		}},
-	}},
-	{ID: "shared", Label: "Shared collection", Selectable: true},
-}
-picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelectOptions{
-	TreeSelectOptions: picker.TreeSelectOptions{
-		Label:       prop.Str("Resource"),
-		Placeholder: prop.Str("Choose a resource"),
-		Clearable:   true,
-	},
-	Cascade: true,
-})`, "examples/picker/tree_select.go", true
-	case "SelectionToolbar-01":
-		return `// Initialize model.Total and model.Selection on the owning model.
-selectedCount := ui.NewSignal(ui.Untrack(model.Selection.Len))
-ui.Watch(model.Selection.Len, func(n, _ int) { selectedCount.Set(n) })
-actions := func() []selectionbar.Action {
-	return []selectionbar.Action{
-		{ID: "archive", Label: "Archive", Icon: icons.Archive(), OnClick: archiveSelected},
-		{ID: "review", Label: "Mark reviewed", Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
-		{ID: "delete", Label: "Delete", Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
-	}
-}
-options := selectionbar.Options{
-	Total:       model.Total.Get,
-	Noun:        prop.Str("project"),
-	NounPlural:  prop.Str("projects"),
-	OnClear:     func() { model.Selection.Clear() },
-	ReturnFocus: tableFocus,
-}
-
-// Embedded selection bar: place after the table; takes no space while nothing is selected.
-selectionbar.Bar(selectedCount, actions, options)
-
-// Floating selection bar inside a bounded scrollable container.
-floatingOptions := options
-floatingOptions.Floating = true
-barHeight := ui.NewSignal(float32(0))
-bottomInset := func() float32 {
-	h := barHeight.Get()
-	if model.Selection.Len() > 0 || h > 0 {
-		return 12 + max(h, 40) + 16
-	}
-	return 12
-}
-ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip)).Children(func() {
-	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.PaddingBottom(bottomInset)).Children(renderTable)
-	})
-	ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).
-		Children(func() {
-			size := selectionbar.Bar(selectedCount, actions, floatingOptions).Key("floating-selection-bar").Size()
-			ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
-		})
-})`, "examples/selectiontoolbar/selectiontoolbar.go", true
-	case "SendButton-01":
-		return `// Interactive send and stop button; retain model signals on the owning host.
-theme.WithReducedMotion(model.ReduceMotion, func() {
-	sendbutton.Button(sendbutton.Options{
-		Status: model.Status.Get,
-		Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
-		Size:   button.Medium,
-		Shape:  sendbutton.Round,
-		OnSend: func() {
-			model.Status.Set(sendbutton.Submitting)
-			startRequest() // the host owns the request
-		},
-		OnStop: func() {
-			cancelRequest()
-			model.Status.Set(sendbutton.Idle) // after the real cancellation receipt
-		},
-	}).Key("send-interactive")
-})
-
-// Shape and size options
-sendbutton.Button(sendbutton.Options{
-	Status: func() sendbutton.Status { return sendbutton.Idle },
-	Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
-	Size:   button.Large,     // Small, Medium or Large
-	Shape:  sendbutton.Round, // or sendbutton.Square
-	OnSend: send,
-	OnStop: stop,
-}).Key("send-large-round")`, "examples/sendbutton/sendbutton.go", true
 	}
 	return "", "", false
 }

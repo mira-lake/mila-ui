@@ -27,6 +27,9 @@ func MultiSelect[V ui.ListValue[SelectOption]](selected *ui.Signal[[]string], ch
 func mountMultiSelect(selected *ui.Signal[[]string], choices readers.List[SelectOption], o MultiSelectOptions) ui.Element {
 	ro := resolveSelectOpts(o.SelectOptions)
 	if selected != nil {
+		if ro.query != nil && (ro.clearable || !ro.popupSearch && !o.Removable) {
+			ro.selectedCount = ui.NewMemo(func() int { return len(selected.Get()) })
+		}
 		ro.virtualList = &multiListHooks
 		ro.mountUnavailable = mountUnavailableChips
 	}
@@ -217,14 +220,8 @@ func selectCombo(
 			openSearch := ui.NewMemo(func() bool {
 				return inlineSearch && (nav.openSig.Get() || composingSig.Get())
 			})
-			var selectedCountMemo *ui.Memo[int]
-			if inlineMultiSearch {
-				selectedCountMemo = ui.NewMemo(func() int {
-					return len(multiple.Get())
-				})
-			}
 			showOpenCount := ui.NewMemo(func() bool {
-				return inlineMultiSearch && openSearch.Get() && selectedCountMemo.Get() > 0
+				return inlineMultiSearch && openSearch.Get() && ro.selectedCount.Get() > 0
 			})
 			compactEditorMemo := ui.NewMemo(func() bool {
 				if !minimal || !hasSelection.Get() || readQueryText() != "" || openSearch.Get() {
@@ -473,7 +470,7 @@ func selectCombo(
 				if inlineMultiSearch {
 					ui.Show(showOpenCount, func() {
 						ui.Text(func() string {
-							count := selectedCountMemo.Get()
+							count := ro.selectedCount.Get()
 							if count <= 0 {
 								return ""
 							}
