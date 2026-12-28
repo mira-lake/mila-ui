@@ -255,8 +255,6 @@ responsibilities as in `Table-01`.
 
 ## Value bar ranking
 
-`ValueBarCell` applies the first resolved value from a pending `ui.Async` to both the readout and the bar.
-
 `Table-03` (`#components/table-value-bars`, numeric alias `784`) pairs native
 sortable `table.Table` columns with inline low-contrast magnitude bars rendered
 by `table.ValueBarCell`. Callers retain their rows, layout, sort order,

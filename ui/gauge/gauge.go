@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
@@ -314,7 +315,8 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 	}
 
 	source := observeReading(readValue, o)
-	known := ui.NewMemo(func() bool { return source.fact().known })
+	// A pending tone, caption or unit must not determine the accessible role.
+	known := ui.NewMemo(func() bool { return source.bounds().valid && uimath.IsFinite(readValue()) })
 	dynamicKnown := valDyn || o.Min != nil || o.Max != nil || o.Unknown != nil
 
 	var dial ui.Element

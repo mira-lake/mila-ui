@@ -87,3 +87,18 @@ func TestAsyncContextRing(t *testing.T) {
 		t.Fatal("first known empty ring differs")
 	}
 }
+
+func TestAsyncWindowReserveLabel(t *testing.T) {
+	var src *ui.AsyncSource[string]
+	st := newWindowState(false, true)
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[string]()
+		src = supply
+		contextmeter.ContextWindow(st, contextmeter.ContextWindowOptions{ReserveLabel: input.Get})
+	}, testkit.WithSize(360, 900), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.Frame()
+	src.Resolve("Reserve")
+	h.Frame()
+	grid := h.MustAccessByRole(ui.RoleMeter, "").Bounds
+	windowGridRow(t, h.Tester, grid, 1)
+}

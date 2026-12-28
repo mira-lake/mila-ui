@@ -5,8 +5,6 @@ loading circle: a crisp arc, a close halo and a wider faint tail. It uses the
 host's loading fact; drawing does not start work, finish tasks or report a
 percentage. `TodoList-01` and the running phase of `StatusIndicator-01` consume it.
 
-An asynchronous `Color` getter repaints the arc on its first result, including when reduced motion holds the spinner still.
-
 ```go
 package example
 

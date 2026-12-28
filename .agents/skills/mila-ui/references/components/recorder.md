@@ -27,7 +27,6 @@ Controlled voice capture trigger and waveform capsule supporting centered expans
 
 ## Key Contracts & Pitfalls
 
-- When `Phase` reads a pending `ui.Async`, the first resolved phase updates both the controls and the recording visuals.
 - `Options.Samples` expects normalized `[0, 1]` amplitudes ordered oldest to newest (retaining the newest 56 samples; non-finite values render as silence).
 - `Options.OnStart`, `Options.OnConfirm`, and `Options.OnCancel` run once per user action and never from rendering or timers; nil callbacks disable their corresponding actions.
 - In `recorder.Processing`, Finish is disabled while Cancel (`Escape` or button click) remains active so stuck permissions or transcription waits stay cancellable.

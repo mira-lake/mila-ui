@@ -28,7 +28,6 @@ Indeterminate arc-glow loading circle (`spinner.Spinner`) with five size presets
 
 ## Key Contracts & Pitfalls
 
-- An asynchronous `Color` getter repaints the arc on its first result, including when reduced motion holds the spinner still.
 - `Options.Color` defaults to muted theme text (`tok.Text.Muted`); pass the surrounding text color explicitly (for example `func() style.Color { return s.Palette.Text }`) when pairing with an action or status label. Symbolic palette colors resolve against the active painter theme.
 - `Options.Label` (`prop.Text`) defaults to a localized loading phrase and exposes an indeterminate `ui.RoleProgress` (`Range(0, 1, -1)`) without a keyboard focus stop.
 - Standard motion runs a 1.2s orbit paced by the window `motion.Policy` (`motion.CadenceAmbient`, honoring its `MaxFPS` cap and 30 FPS software-renderer default); scoped `theme.WithReducedMotion`, window `motion.Adopt`, or the system preference slows the orbit to 6s (discrete updates capped at 100 ms, or slower under lower `MaxFPS`) instead of pretending work has stopped.

@@ -117,8 +117,6 @@ func VirtualBar(ratio ui.Reader[float32], seek func(float32)) {
 
 ## Behavior and contracts
 
-`Bar` and `Ring` repaint when a `Progress` getter first resolves, including with reduced motion enabled.
-
 - For **standalone placement**, key changing rows of `ui.For` by stable
   item ID so each reader keeps its own state.
   A standalone `Bar` sets `s.Position(s.Absolute)` and `s.ZIndex(1)` and anchors

@@ -423,7 +423,7 @@ func TestAsyncReadOnlyHostChange(t *testing.T) {
 				if kind == "number" {
 					numberinput.NumberInput(value, numberinput.NumberOptions{ReadOnly: ro.Get})
 				} else {
-					numberinput.AutoValue(value, numberinput.AutoValueOptions{ReadOnly: ro.Get})
+					numberinput.AutoValue(value, numberinput.AutoValueOptions{Label: prop.Str("Custom"), ReadOnly: ro.Get})
 				}
 			})
 			value.Set("75")
@@ -432,6 +432,23 @@ func TestAsyncReadOnlyHostChange(t *testing.T) {
 			h.Frame()
 			if !h.HasText("75") {
 				t.Fatal("pending host change was lost")
+			}
+			if kind == "auto" {
+				if err := h.Click("Custom"); err != nil {
+					t.Fatal(err)
+				}
+				h.Frame()
+				if !h.Focused("Custom") || h.MustAccessByRole(ui.RoleTextField, "Custom").Value != "75" {
+					t.Fatal("first edit did not adopt the pending host value")
+				}
+				h.Type("6")
+				if value.Peek() != "756" {
+					t.Fatalf("first edit wrote %q", value.Peek())
+				}
+				h.Key(0, ui.KeyEscape)
+				if value.Peek() != "75" {
+					t.Fatalf("escape returned to %q", value.Peek())
+				}
 			}
 		})
 	}

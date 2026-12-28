@@ -8,8 +8,6 @@ session marks and separate queue pause indicator, and **SessionStatus-02**
 for compact runtime-kind tags and navigation micro-badges. Application
 observations remain host-owned.
 
-`StatusDot` repaints when an asynchronous tone getter first resolves, including when motion is paused.
-
 Example imports for this page (`x/session` is an experimental `x/*` package):
 
 ```go

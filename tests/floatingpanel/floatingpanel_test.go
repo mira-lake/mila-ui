@@ -1289,3 +1289,39 @@ func TestAsyncTextPanel(t *testing.T) {
 		t.Fatalf("first draft = %q", st.Draft())
 	}
 }
+
+func TestAsyncTextPanelPendingConfirm(t *testing.T) {
+	var src *ui.AsyncSource[floatingpanel.Source]
+	var st floatingpanel.State
+	var confirmed []floatingpanel.Change
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[floatingpanel.Source]()
+		src = supply
+		floatingpanel.TextPanel(&st, input.Get, floatingpanel.TextPanelOptions{
+			Label: prop.Str("Rename"),
+			OnConfirm: func(change floatingpanel.Change) error {
+				confirmed = append(confirmed, change)
+				return nil
+			},
+		})
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+	st.Open(nil)
+	h.Frame()
+	if !h.Focused("Rename") {
+		t.Fatal("pending editor not focused")
+	}
+	h.Key(0, ui.KeyEnter)
+	if len(confirmed) != 0 || !st.IsOpen() {
+		t.Fatal("pending confirmation closed or submitted the panel")
+	}
+	src.Resolve(floatingpanel.Source{ID: "item", Revision: 2, Value: "Ready"})
+	h.Frame()
+	if st.Draft() != "Ready" {
+		t.Fatalf("resolved draft = %q", st.Draft())
+	}
+	h.Type("New")
+	h.Key(0, ui.KeyEnter)
+	if len(confirmed) != 1 || confirmed[0].ID != "item" || confirmed[0].Revision != 2 || confirmed[0].Value != "New" {
+		t.Fatalf("unexpected confirmation: %+v", confirmed)
+	}
+}

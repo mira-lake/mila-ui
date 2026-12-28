@@ -351,6 +351,11 @@ func mountContextWindowGrid(
 		threshold := snap.Threshold
 		affected := affectedMemo.Peek()
 		act := activeKeyMemo.Peek()
+		if act == nil || affected == nil {
+			// A pending reserve label suspends the initial grid plan.
+			fp.Cancel()
+			return
+		}
 		curP := tr.progressAnim.Peek()
 		still := gridStillMemo.Peek() || p.Disabled() || avail.Unavailable() || p.ReduceMotion() || !paintutil.PaintActive(c, r, visible)
 

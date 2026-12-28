@@ -1083,3 +1083,37 @@ func TestAsyncPanelReveal(t *testing.T) {
 		t.Fatalf("first open lost: %+v", f)
 	}
 }
+
+func TestAsyncPanelSuppressionAtReadiness(t *testing.T) {
+	for _, reducedAtMount := range []bool{true, false} {
+		name := "resume on close"
+		if reducedAtMount {
+			name = "resume before open"
+		}
+		t.Run(name, func(t *testing.T) {
+			reduced := ui.NewSignal(reducedAtMount)
+			closePanel := ui.NewSignal(false)
+			var src *ui.AsyncSource[bool]
+			var ctrl *motion.PanelRevealController
+			h := testkit.New(t, func() {
+				open, supply := ui.NewAsyncSource[bool]()
+				src = supply
+				theme.WithReducedMotion(ui.NewMemo(func() bool { return !closePanel.Get() && reduced.Get() }), func() {
+					ctrl = motion.NewPanelReveal(ui.Box().Style(s.Size(40)), func() bool { return open.Get() && !closePanel.Get() }, motion.PanelRevealStepOptions{})
+				})
+			})
+			reduced.Set(!reducedAtMount)
+			h.Frame()
+			src.Resolve(true)
+			h.Frame()
+			if f := ctrl.Frame().Peek(); f.Active || !f.Open || f.Progress != 1 {
+				t.Fatalf("first sample did not settle: %+v", f)
+			}
+			closePanel.Set(true)
+			h.Frame()
+			if f := ctrl.Frame().Peek(); f.Active != reducedAtMount || f.Open {
+				t.Fatalf("unexpected close after first sample: %+v", f)
+			}
+		})
+	}
+}

@@ -830,3 +830,28 @@ func TestAsyncBlurOutUpReveal(t *testing.T) {
 		})
 	}
 }
+
+func TestAsyncBlurAvailabilityAtReadiness(t *testing.T) {
+	for _, reducedAtMount := range []bool{true, false} {
+		reduced := ui.NewSignal(reducedAtMount)
+		var src *ui.AsyncSource[string]
+		h := testkit.New(t, func() {
+			input, supply := ui.NewAsyncSource[string]()
+			src = supply
+			theme.WithReducedMotion(reduced, func() {
+				motion.BlurOutUp(input, motion.BlurOutUpOptions{RevealOnMount: true})
+			})
+		})
+		reduced.Set(!reducedAtMount)
+		h.Frame()
+		src.Resolve("Ready")
+		h.Frame()
+		if h.Animating() != reducedAtMount {
+			t.Fatalf("reduced at mount = %t, animating = %t", reducedAtMount, h.Animating())
+		}
+		h.SettleMotion(time.Second)
+		if !h.HasText("Ready") {
+			t.Fatal("missing first label")
+		}
+	}
+}

@@ -559,6 +559,7 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		dis, hidden, active, inV bool
 		sample                   conflictSample
 	}
+	mounted := false
 	readers.WatchAny(func() any {
 		curState := st.stateSig.Get()
 		var rev uint64
@@ -592,7 +593,7 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 			inV:    inV,
 			sample: sample,
 		}
-	}, func(nextRaw, prevRaw any) {
+	}, func(nextRaw, _ any) {
 		if !st.alive {
 			return
 		}
@@ -604,7 +605,8 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 			st.hiddenRoute = true
 		}
 		identityChanged := next.id != st.boundID || next.scope != st.boundScope
-		if prevRaw == nil && !identityChanged {
+		// A pending global scope may resolve to the seed after Start.
+		if !mounted && !identityChanged {
 			return
 		}
 		if identityChanged {
@@ -619,6 +621,7 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 			st.reconcileFocusAndCapture(&next.sample)
 		}
 	})
+	mounted = true
 
 	// Clear pending conflict when focus leaves the recorder and its same-window
 	// conflict banners to an unrelated control.

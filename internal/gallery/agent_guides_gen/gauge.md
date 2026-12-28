@@ -27,7 +27,6 @@ Clockwise radial ring gauge starting at twelve o'clock with semantic threshold b
 
 ## Key Contracts & Pitfalls
 
-- The dial repaints when an asynchronous `Tone` getter first resolves, even if the reading stays constant.
 - Leaving both `Options.Min` and `Options.Max` nil (or both returning `0`) defaults the range to `0..100`; custom bounds must be finite and strictly increasing (`Max > Min`) with a finite span—otherwise `Gauge` displays an unavailable reading (`RoleGroup` instead of `RoleMeter`).
 - Values are clamped to `[Min, Max]` for arc geometry, and `Options.Decimals` clamps to `0..2`. Empty `Options.Unit` formats a normalized percentage; non-empty `Unit` renders original units.
 - In `Options.Thresholds`, the highest finite `GaugeThreshold.From <= value` wins regardless of slice order (equal `From` values pick the last entry); accessible meter metadata always reflects the live supplied value rather than animated intermediate frames.

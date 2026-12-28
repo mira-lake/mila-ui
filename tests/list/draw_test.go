@@ -142,3 +142,23 @@ func TestAsyncTimeline(t *testing.T) {
 		t.Fatal("first resolved input did not repaint")
 	}
 }
+
+func TestAsyncRowSelected(t *testing.T) {
+	var src *ui.AsyncSource[bool]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[bool]()
+		src = supply
+		list.Row(list.Item{ID: "row", Title: "Item"}, list.RowOptions{Selected: input.Get})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	src.Resolve(true)
+	h.Frame()
+	first := bytes.Clone(h.Image().Pix)
+	src.Resolve(false)
+	h.Frame()
+	src.Resolve(true)
+	h.Frame()
+	if !bytes.Equal(first, h.Image().Pix) {
+		t.Fatal("first selection is missing its accent")
+	}
+}

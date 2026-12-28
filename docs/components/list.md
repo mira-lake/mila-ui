@@ -214,8 +214,6 @@ while its target is collapsed. An empty or missing ID cancels the request.
 
 ## Timeline and standalone rows
 
-Timeline rows repaint the rail when an asynchronous `First` or `Last` getter first resolves.
-
 Set `Options.Timeline = true` for timeline markers and title-driven selection.
 `Item.Time` is a caller-formatted string; `Trailing` overrides it with arbitrary
 synchronous content. The first and last marker terminate the rail, including a

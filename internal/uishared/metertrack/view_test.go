@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -210,5 +211,35 @@ func TestAsyncUsageMark(t *testing.T) {
 	tt.Frame()
 	if bytes.Equal(before, tt.Image().Pix) {
 		t.Fatal("first ink did not repaint")
+	}
+}
+
+func TestAsyncTrackDecoration(t *testing.T) {
+	ui.TakeTurn(t)
+	var src *ui.AsyncSource[bool]
+	var decorated bool
+	alive := true
+	tt := ui.NewTester(func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		input, supply := ui.NewAsyncSource[bool]()
+		src = supply
+		root := ui.Column().Style(s.Width(300))
+		avail := ObserveAvailability(root)
+		items := []metercore.TrackItem{{Key: metercore.ItemKey{ID: "a"}, Label: "Track", Value: 10}}
+		root.Children(func() {
+			Mount(ui.Current(), &alive, ui.NewSignal(&Data{Items: items, Denominator: 10}), NewInspectionController(), ui.NewSignal(-1), theme.TokensOf(), avail, Config{
+				Height: 20, DecorateActive: input,
+				Decorate: func(*ui.Painter, *mount.FramePacer, ui.Rect, metercore.TrackItem, s.Color, bool) {
+					decorated = input.Peek()
+				},
+			})
+		})
+	}, 320, 120)
+	defer tt.Close()
+	tt.Frame()
+	src.Resolve(true)
+	tt.Frame()
+	if !decorated {
+		t.Fatal("decoration did not repaint on first activation")
 	}
 }

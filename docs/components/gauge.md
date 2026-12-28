@@ -4,8 +4,6 @@ Gauge presents one measured value within a known range as a complete clockwise
 ring. It is a meter for occupancy, capacity or a sensor reading. Task completion
 belongs to a progress indicator; unavailable work belongs to a status indicator.
 
-The dial repaints when an asynchronous `Tone` getter first resolves, even if the reading stays constant.
-
 Example imports for this page:
 
 ```go

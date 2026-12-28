@@ -461,11 +461,14 @@ func TestAsyncGaugeTone(t *testing.T) {
 	h := testkit.New(t, func() {
 		input, supply := ui.NewAsyncSource[gauge.Tone]()
 		src = supply
-		gauge.Gauge(75, gauge.Options{Tone: input.Get})
+		gauge.Gauge(75, gauge.Options{Label: prop.Str("Load"), Tone: input.Get})
 	}, testkit.WithReduceMotion(true))
 	h.Frame()
 	src.Resolve(gauge.Danger)
 	h.Frame()
+	if meter := h.MustAccessByRole(ui.RoleMeter, "Load"); meter.Value != "75%" || meter.Min != 0 || meter.Max != 100 || meter.Now != 75 {
+		t.Fatalf("first accessible reading = %+v", meter)
+	}
 	first := bytes.Clone(h.Image().Pix)
 	src.Resolve(gauge.Success)
 	h.Frame()

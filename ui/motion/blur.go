@@ -488,14 +488,14 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 		}
 	}, func(nextRaw, prevRaw any) {
 		next := nextRaw.(blurWatchSnap)
+		unavailable := next.unavailable || lastDisabled
 		if prevRaw == nil {
 			// A suspended mount may already be in view when the key or text arrives.
 			lastText, lastKey = next.text, next.key
 			textSig.Set(lastText)
-			pendingMount.Set(o.RevealOnMount && !initUnavail && lastText != "")
+			pendingMount.Set(o.RevealOnMount && !unavailable && lastText != "")
 		}
 		curInView := next.inView
-		unavailable := next.unavailable || lastDisabled
 		curText := next.text
 		curKey := next.key
 		changed := curText != lastText || curKey != lastKey
