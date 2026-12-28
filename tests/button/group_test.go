@@ -1303,3 +1303,35 @@ func TestToggleGroupNarrowRow(t *testing.T) {
 		h.AssertClean()
 	}
 }
+
+func TestAsyncToggleNeighbor(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		t.Run(fmt.Sprintf("first=%t", first), func(t *testing.T) {
+			var src *ui.AsyncSource[bool]
+			h := testkit.New(t, func() {
+				input, supply := ui.NewAsyncSource[bool]()
+				src = supply
+				button.ToggleGroup([]button.ToggleItem{
+					{ID: "bold", Label: "Bold", On: ui.NewSignal(true)},
+					{ID: "italic", Label: "Italic", On: input},
+				}, button.ToggleGroupOptions{})
+			}, testkit.WithSize(200, 80), testkit.WithReduceMotion(true))
+			h.Frame()
+			bounds := h.MustAccessByRole(ui.RoleToggleButton, "Bold").Bounds
+			pending := testkit.CropRGBA(h.Image(), bounds)
+			src.Resolve(first)
+			h.Frame()
+			resolved := slices.Clone(h.Image().Pix)
+			src.Resolve(!first)
+			h.Frame()
+			src.Resolve(first)
+			h.Frame()
+			if !first && !testkit.ImagesEqual(pending, testkit.CropRGBA(h.Image(), bounds)) {
+				t.Error("pending neighbor hid the existing selection")
+			}
+			if !slices.Equal(resolved, h.Image().Pix) {
+				t.Fatal("selected neighbor differs after equivalent update")
+			}
+		})
+	}
+}

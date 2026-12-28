@@ -225,7 +225,7 @@ type pixelMount struct {
 	alive         bool
 	curEnv        pixelWatchEnv
 	nextEnv       pixelWatchEnv
-	hasPrev       bool
+	mounted       bool
 }
 
 func (m *pixelMount) repaint() {
@@ -386,7 +386,7 @@ func mountPixelField(
 			still:    m.reduced.Get() || dis || wh || !wa,
 			canAnim:  canAnim,
 		}
-		return m.hasPrev && m.nextEnv == m.curEnv
+		return m.nextEnv == m.curEnv
 	}, func() {
 		next := m.nextEnv
 		m.curEnv = next
@@ -397,11 +397,11 @@ func mountPixelField(
 		if !next.canAnim || !next.busy || next.still {
 			m.f.cancelSleepTimer()
 		}
-		if m.hasPrev && next.canAnim {
+		if m.mounted && next.canAnim {
 			m.repaint()
 		}
-		m.hasPrev = true
 	})
+	m.mounted = true
 
 	paintTarget.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !m.alive || m.f == nil {

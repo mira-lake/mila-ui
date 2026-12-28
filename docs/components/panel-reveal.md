@@ -82,6 +82,8 @@ func renderWorkspace(open *ui.Signal[bool], overlay bool) {
 
 ## Motion and layout contract
 
+If `open` reads a pending `ui.Async`, its first resolved value sets the initial panel position without an entrance animation.
+
 - **Initial mount and `body == nil`**: Initial mounts settle quietly at the
   requested `open` state (including `open: true`) with `Active: false` and zero
   entrance motion. Passing `body == nil` is safe in both push and overlay modes.

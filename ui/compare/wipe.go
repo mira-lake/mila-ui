@@ -252,20 +252,14 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 		}
 	})
 
-	watchInit := false
-	readers.WatchUint64(func() uint64 {
-		h := fnvOffset64
-		h = mixHash64(h, uint64(readActive()))
-		h = mixBool64(h, inView.Get() && !winHidden.Get())
-		h = mixBool64(h, disabled.Get())
-		h = mixBool64(h, reduced.Get())
-		h = mixBool64(h, settledSig.Get())
-		return h | 1
-	}, func(_, _ uint64) {
-		if !watchInit {
-			watchInit = true
-			return
-		}
+	type wipeInputs struct {
+		pane                                Pane
+		visible, disabled, reduced, settled bool
+	}
+	seed := wipeInputs{initActive, inView.Peek() && !winHidden.Peek(), disabled.Peek(), reduced.Peek(), settledSig.Peek()}
+	readers.WatchSeeded(seed, func() wipeInputs {
+		return wipeInputs{readActive(), inView.Get() && !winHidden.Get(), disabled.Get(), reduced.Get(), settledSig.Get()}
+	}, func(_, _ wipeInputs) {
 		reconcile()
 	})
 

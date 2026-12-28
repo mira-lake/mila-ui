@@ -465,7 +465,6 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 		progress.Animate(1, ui.Animation{Duration: planMemo.Peek().totalDur, Ease: ui.Linear})
 	}
 
-	initialized := false
 	lastText := initText
 	lastKey := initKey
 
@@ -487,17 +486,16 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 			inView:      inView.Get(),
 			unavailable: reduced.Get() || winHidden.Get() || !winActive.Get() || disabledSig.Get(),
 		}
-	}, func(nextRaw, _ any) {
+	}, func(nextRaw, prevRaw any) {
 		next := nextRaw.(blurWatchSnap)
-		if !initialized {
-			// An async source can first become readable after mount.
-			initialized = true
+		unavailable := next.unavailable || lastDisabled
+		if prevRaw == nil {
+			// A suspended mount may already be in view when the key or text arrives.
 			lastText, lastKey = next.text, next.key
 			textSig.Set(lastText)
-			return
+			pendingMount.Set(o.RevealOnMount && !unavailable && lastText != "")
 		}
 		curInView := next.inView
-		unavailable := next.unavailable || lastDisabled
 		curText := next.text
 		curKey := next.key
 		changed := curText != lastText || curKey != lastKey

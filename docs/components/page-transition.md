@@ -80,6 +80,8 @@ exceed the frame budget.
 
 ## Identity, state and focus
 
+A page getter backed by `ui.Async` can initially return the zero key. `Region` switches to the first resolved key when it differs.
+
 `page` returns a stable, comparable identity. Bind changing content within
 the page. Only a change of identity swaps the page. Avoid array indexes
 as identities because the page at an index can change.

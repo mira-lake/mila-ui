@@ -2113,3 +2113,19 @@ func BenchmarkScrollProgressUpdate(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestAsyncRing(t *testing.T) {
+	var src *ui.AsyncSource[float32]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[float32]()
+		src = supply
+		scrollprogress.Ring(scrollprogress.RingOptions{Progress: input.Get})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	before := bytes.Clone(h.Image().Pix)
+	src.Resolve(0.75)
+	h.Frame()
+	if bytes.Equal(before, h.Image().Pix) {
+		t.Fatal("first resolved input did not repaint")
+	}
+}
