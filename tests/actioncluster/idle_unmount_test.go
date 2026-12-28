@@ -89,3 +89,28 @@ func TestActionClusterZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 		testkit.AssertCleanUnmount(t, hActive, activeMounted)
 	})
 }
+
+func unknownPulse(t testing.TB) *testkit.Harness {
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(ui.NewSignal(true), []actioncluster.Item{
+				{ID: "unknown", Label: "Unknown", Status: actioncluster.StatusTone(255), Pulse: true},
+			}, actioncluster.Options{})
+		})
+	}, testkit.WithSize(480, 360))
+	h.SettleFrames(120)
+	return h
+}
+
+func TestClusterUnknownPulseIdle(t *testing.T) {
+	unknownPulse(t).AssertZeroIdleRepaints(100)
+}
+
+func BenchmarkClusterUnknownPulse(b *testing.B) {
+	h := unknownPulse(b)
+	before := h.Stats().Painted
+	for b.Loop() {
+		h.Frame()
+	}
+	b.ReportMetric(float64(h.Stats().Painted-before)/float64(b.N), "paints/op")
+}

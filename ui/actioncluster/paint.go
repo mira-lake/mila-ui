@@ -12,6 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const itemRevealThreshold = 0.01
+
 const actionClusterPulsePeriod = motion.ShimmerPeriodDefault
 
 var pathPool = sync.Pool{
@@ -23,6 +25,7 @@ type triggerPalette struct {
 }
 
 type clusterPalette struct {
+	rtl bool
 	triggerPalette
 	statusSuccess, statusInfo, statusWarning, statusDanger s.Color
 	surface                                                s.Color
@@ -248,7 +251,7 @@ func paintInFlightItems(
 			continue
 		}
 		reveal := float32(clustercore.ItemReveal(itemProgress[i]))
-		if reveal <= 0.01 {
+		if reveal <= itemRevealThreshold {
 			continue
 		}
 		it := items[i].item
@@ -273,7 +276,7 @@ func paintInFlightItems(
 				if reveal < 0.999 {
 					dotCol = dotCol.Alpha(reveal)
 				}
-				paintStatusDot(p, scratch, float32(ic.CX), float32(ic.CY), float32(ic.R), dotCol, pal.surface, false, 0)
+				pal.paintStatusDot(p, scratch, float32(ic.CX), float32(ic.CY), float32(ic.R), dotCol, false, 0)
 			}
 		}
 	}
@@ -366,13 +369,16 @@ func paintCircleRing(p *ui.Painter, scratch *ui.Path, cx, cy, radius, width floa
 	p.StrokePath(scratch, width, col)
 }
 
-func paintStatusDot(p *ui.Painter, scratch *ui.Path, cx, cy, circleR float32, dotCol, cutoutCol s.Color, pulse bool, pulsePhase float32) {
+func (pal *clusterPalette) paintStatusDot(p *ui.Painter, scratch *ui.Path, cx, cy, circleR float32, dotCol s.Color, pulse bool, pulsePhase float32) {
 	if dotCol.A == 0 || circleR <= 0 {
 		return
 	}
 	const cos45 = float32(0.70710678)
-	dx := cx + circleR*cos45*0.82
-	dy := cy + circleR*cos45*0.82
+	offset := circleR * cos45 * 0.82
+	dx, dy := cx+offset, cy+offset
+	if pal.rtl {
+		dx = cx - offset
+	}
 	dotR := float32(3.5)
 
 	if pulse && pulsePhase > 0.01 {
@@ -386,7 +392,7 @@ func paintStatusDot(p *ui.Painter, scratch *ui.Path, cx, cy, circleR float32, do
 
 	// Cutout halo keeps the status dot legible against the circle edge.
 	scratch.Reset().Circle(dx, dy, dotR+1.5)
-	p.FillPath(scratch, cutoutCol)
+	p.FillPath(scratch, pal.surface)
 
 	scratch.Reset().Circle(dx, dy, dotR)
 	p.FillPath(scratch, dotCol)
@@ -446,7 +452,7 @@ func paintSettledItemForeground(
 
 	if item.Status != StatusNone {
 		if dotCol := pal.statusColor(item.Status); dotCol.A > 0 {
-			paintStatusDot(p, scratch, cx, cy, rad, dotCol, pal.surface, pulseEnabled, pulsePhase)
+			pal.paintStatusDot(p, scratch, cx, cy, rad, dotCol, pulseEnabled, pulsePhase)
 		}
 	}
 }

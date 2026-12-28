@@ -27,9 +27,10 @@ type clusterState struct {
 	itemHovered     map[string]bool
 
 	// Reusable per-frame paint buffers to avoid heap allocations in Draw.
-	paintCircles  []clustercore.Circle
-	paintProgress []float64
-	paintBridges  []clustercore.Bridge
+	paintGen, paintRev uint64
+	paintCircles       []clustercore.Circle
+	paintProgress      []float64
+	paintBridges       []clustercore.Bridge
 
 	// Live geometry snapshot for HitTest corridor queries.
 	corridorAnchor clustercore.Circle

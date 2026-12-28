@@ -18,7 +18,8 @@ import (
 // reopens, disables, or replaces the cluster's items, that shortcut dispatch is
 // cancelled. When an enabled item is activated with KeepOpen false, open is set
 // to false before Options.OnSelect and then Item.OnAction run; if a callback
-// synchronously reopens open, pending focus return to the trigger is cancelled.
+// synchronously reopens the cluster or moves focus to another control, the
+// pending focus return to the trigger is cancelled.
 // The returned Element is the trigger button; its Draw, DrawOver, OnHover,
 // OnPointer, OnPress, ObserveInput, and Disabled slots remain available to the
 // caller.
