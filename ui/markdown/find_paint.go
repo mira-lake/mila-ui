@@ -78,7 +78,7 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 	}
 
 	shapeW := width
-	if e.kind == findBlockCode && !wrapCode {
+	if e.kind == findBlockCode && !wrapCode || e.parserKind == parser.MathBlock {
 		shapeW = 0
 	}
 	if e.cachedLayout != nil &&
@@ -288,6 +288,7 @@ func (e *findBlockEntry) paintBlockMatches(
 		return
 	}
 	originY := e.contentOriginY(rect, lay.Height, th)
+
 	otherCol := paintutil.PainterColor(p, nil, colors.match)
 	curCol := paintutil.PainterColor(p, nil, colors.current)
 	for _, em := range matches {
@@ -305,24 +306,6 @@ func (e *findBlockEntry) paintBlockMatches(
 			p.Fill(ui.Rect{X: rect.X + rr.X, Y: originY + rr.Y, W: rr.W, H: rr.H}, col, 2)
 		}
 	}
-}
-
-func clipRect(r, bounds ui.Rect) ui.Rect {
-	x0 := max(r.X, bounds.X)
-	y0 := max(r.Y, bounds.Y)
-	x1 := min(r.X+r.W, bounds.X+bounds.W)
-	y1 := min(r.Y+r.H, bounds.Y+bounds.H)
-	if x1 <= x0 || y1 <= y0 {
-		return ui.Rect{}
-	}
-	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
-}
-
-func viewportBounds(el ui.Element, r ui.Rect) ui.Rect {
-	if el.Valid() {
-		return el.Bounds()
-	}
-	return r
 }
 
 // The layout's rectangle type is private. Keep its scratch slice alongside
@@ -343,40 +326,74 @@ func (e *findBlockEntry) selectionRects(l *ui.TextLayout, m findMatch) []ui.Rect
 	return e.selection(l, m.runeStart, m.runeEnd)
 }
 
-func (f *readerFind) codeMatchRects(e *findBlockEntry, m findMatch, th *nativemd.Theme, wrapCode bool) ([]ui.Rect, bool) {
-	return f.codeRects(e, m, th, wrapCode, false)
+// codeLayout keeps the content origin independent of the viewport clip.
+// Navigation can reveal a match even when it is entirely outside that clip.
+type codeLayout struct {
+	lay    *ui.TextLayout
+	bounds ui.Rect
+	x, y   float32
 }
 
-func (f *readerFind) codeRects(e *findBlockEntry, m findMatch, th *nativemd.Theme, wrapCode, navigate bool) ([]ui.Rect, bool) {
-	body := f.codeBody(e.sourceLine)
+func (e *findBlockEntry) codeLayout(body findCodeBody, th *nativemd.Theme, wrap bool) codeLayout {
 	if !body.el.Valid() {
-		return nil, false
+		return codeLayout{}
 	}
 	br := body.el.Bounds()
+	if !isFiniteRect(br) || br.H <= 0 {
+		return codeLayout{}
+	}
 	pad := thCodeBlockPad(th)
-	lay := e.ensureLayout(max(1, br.W-2*pad), th, false, wrapCode)
-	if lay == nil || !isFiniteRect(br) || br.H <= 0 {
-		return nil, false
-	}
-	x := br.X + pad - ui.Untrack(body.scroll.X)
-	raw := e.selectionRects(lay, m)
-	if navigate && len(raw) > 0 {
-		r := &raw[0]
-		r.Y += br.Y + thFontSize(th)*0.25
-		if !wrapCode && (x+r.X < br.X || x+r.X+r.W > br.X+br.W) {
-			body.scroll.ScrollTo(max(0, r.X-br.W*0.2), 0)
+	return codeLayout{lay: e.ensureLayout(max(1, br.W-2*pad), th, false, wrap), bounds: br,
+		x: br.X + pad - ui.Untrack(body.scroll.X), y: br.Y + thFontSize(th)*0.25}
+}
+
+func (g codeLayout) visible(matches []findMatch) []findMatch {
+	// Matches are disjoint and ordered by rune range. Keep matches crossing
+	// either edge, including spans that start above the first visible line.
+	lines := g.lay.Lines
+	top, bottom := g.bounds.Y-g.y, g.bounds.Y-g.y+g.bounds.H
+	// Seek to the first visible line, then walk just the viewport.
+	first, end := 0, len(lines)
+	for first < end {
+		mid := first + (end-first)/2
+		if lines[mid].Y+lines[mid].Height <= top {
+			first = mid + 1
+		} else {
+			end = mid
 		}
-		return raw, true
 	}
+	for end < len(lines) && lines[end].Y < bottom {
+		end++
+	}
+	if first == end {
+		return nil
+	}
+	lo, hi := lines[first].Start, lines[end-1].End
+	a, b := 0, len(matches)
+	for a < b {
+		mid := a + (b-a)/2
+		if matches[mid].runeEnd <= lo {
+			a = mid + 1
+		} else {
+			b = mid
+		}
+	}
+	for b < len(matches) && matches[b].runeStart < hi {
+		b++
+	}
+	return matches[a:b]
+}
+
+func clipSelection(raw []ui.Rect, x, y float32, bounds ui.Rect) []ui.Rect {
 	out := raw[:0]
-	for _, rr := range raw {
-		rr.X += x
-		rr.Y += br.Y + thFontSize(th)*0.25
-		if cr := clipRect(rr, br); cr.W > 0 {
+	for _, r := range raw {
+		r.X += x
+		r.Y += y
+		if cr := r.Intersect(bounds); cr.W > 0 {
 			out = append(out, cr)
 		}
 	}
-	return out, len(out) > 0
+	return out
 }
 
 func (e *findBlockEntry) tableMatchRects(m findMatch, th *nativemd.Theme, rtl bool) ([]ui.Rect, bool) {
@@ -402,27 +419,16 @@ func (e *findBlockEntry) tableMatchRects(m findMatch, th *nativemd.Theme, rtl bo
 			if cg != nil && m.runeEnd > m.runeStart {
 				raw := e.selectionRects(cg, m)
 				if len(raw) > 0 {
-					out := raw[:0]
-					for _, rr := range raw {
-						cr := clipRect(ui.Rect{
-							X: cellX + geo.padX + rr.X,
-							Y: cellY + geo.padY + rr.Y,
-							W: rr.W,
-							H: rr.H,
-						}, r)
-						if cr.W > 0 && cr.H > 0 {
-							out = append(out, cr)
-						}
-					}
+					out := clipSelection(raw, cellX+geo.padX, cellY+geo.padY, r)
 					return out, len(out) > 0
 				}
 			}
-			band := clipRect(ui.Rect{
+			band := ui.Rect{
 				X: cellX + 2,
 				Y: cellY + 1,
 				W: max(0, geo.colW[cell.col]-4),
 				H: max(2, geo.rowH[cell.row]-2),
-			}, r)
+			}.Intersect(r)
 			if band.W > 0 && band.H > 0 {
 				return []ui.Rect{band}, true
 			}
@@ -446,8 +452,16 @@ func (f *readerFind) matchTopY(e *findBlockEntry, m findMatch, viewTopY float32,
 		return rect.Y - viewTopY, rect.H, true
 	}
 	if e.kind == findBlockCode {
-		if rects, rok := f.codeRects(e, m, th, wrapCode, true); rok && len(rects) > 0 {
-			return rects[0].Y - viewTopY, rects[0].H, true
+		body := f.codeBody(e.sourceLine)
+		g := e.codeLayout(body, th, wrapCode)
+		if g.lay != nil {
+			if rects := e.selectionRects(g.lay, m); len(rects) > 0 {
+				r := rects[0]
+				if !wrapCode && (g.x+r.X < g.bounds.X || g.x+r.X+r.W > g.bounds.X+g.bounds.W) {
+					body.scroll.ScrollTo(max(0, r.X-g.bounds.W*0.2), 0)
+				}
+				return g.y + r.Y - viewTopY, r.H, true
+			}
 		}
 		rect := e.el.Bounds()
 		if !isFiniteRect(rect) || rect.H <= 0 {
@@ -527,16 +541,28 @@ func (f *readerFind) paintOverlayBlocks(
 	if len(f.overlayEntries) == 0 || !isFiniteRect(viewRect) {
 		return
 	}
+	if tok == nil {
+		tok = theme.TokensPtrFor(nil)
+	}
 	colors := findColorsFor(tok)
 	otherCol := paintutil.PainterColor(p, nil, colors.match)
 	curCol := paintutil.PainterColor(p, nil, colors.current)
 	for _, e := range f.overlayEntries {
-		if e == nil || !e.el.Valid() || clipRect(e.el.Bounds(), viewRect).H <= 0 {
+		if e == nil || !e.el.Valid() || e.el.Bounds().Intersect(viewRect).H <= 0 {
 			continue
 		}
 		blockMatches := f.matchesByEntry[e.id]
 		if len(blockMatches) == 0 {
 			continue
+		}
+		var g codeLayout
+		if e.kind == findBlockCode {
+			g = e.codeLayout(f.codeBody(e.sourceLine), th, wrapCode)
+			g.bounds = g.bounds.Intersect(viewRect)
+			if g.lay == nil || g.bounds.H <= 0 {
+				continue
+			}
+			blockMatches = g.visible(blockMatches)
 		}
 		for _, em := range blockMatches {
 			var rects []ui.Rect
@@ -544,7 +570,7 @@ func (f *readerFind) paintOverlayBlocks(
 			case findBlockTable:
 				rects, _ = e.tableMatchRects(em, th, rtl)
 			case findBlockCode:
-				rects, _ = f.codeMatchRects(e, em, th, wrapCode)
+				rects = clipSelection(e.selectionRects(g.lay, em), g.x, g.y, g.bounds)
 			}
 			col := otherCol
 			current := em.ordinal == currentOrdinal
@@ -579,21 +605,8 @@ func (f *readerFind) repaintEntries(viewEl ui.Element) {
 	}
 }
 
-type findBarDeps struct {
-	mountGen       uint64
-	sessionGen     uint64
-	querySig       *ui.Signal[string]
-	countSig       *ui.Signal[int]
-	currentSig     *ui.Signal[int]
-	isDisabledNow  func() bool
-	isCurrentOwner func() bool
-	actionStamp    func() uint64
-	onMove         func(delta int)
-	onClose        func(restoreFocus bool)
-	onFieldMount   func(field *ui.TextInputElement)
-}
-
-func buildReaderFindBar(d findBarDeps) ui.Element {
+func (find *mountedFind) buildBar(mountGen, session uint64, guards *readerActionGuards) ui.Element {
+	query := find.st.findQuerySignal()
 	barAlive := true
 	var field *ui.TextInputElement
 
@@ -605,28 +618,28 @@ func buildReaderFindBar(d findBarDeps) ui.Element {
 	})
 
 	c := ui.Current()
-	localQuery := ui.NewSignal(d.querySig.Peek())
+	localQuery := ui.NewSignal(query.Peek())
 	publish := func(next string) {
-		if d.isDisabledNow() {
-			localQuery.Set(d.querySig.Peek())
+		if guards.isInactiveNow() {
+			localQuery.Set(query.Peek())
 			return
 		}
-		d.querySig.Set(next)
+		query.Set(next)
 	}
 	ui.Watch(localQuery.Get, func(next, _ string) {
-		before := d.querySig.Peek()
-		if !barAlive || !d.isCurrentOwner() || next == before {
+		before := query.Peek()
+		if !barAlive || !guards.isCurrentOwner() || next == before {
 			return
 		}
 		// A native blur can commit a private draft while an ancestor is
 		// disappearing. Wait for visibility only when focus was cleared.
 		if field != nil && !ui.Untrack(field.Focused) && !ui.Untrack(c.Root().FocusWithin) && !c.FocusInOverlay() {
-			doc := d.actionStamp()
+			doc := guards.actionStamp()
 			overlay.AfterLayout(c, func() {
-				if !barAlive || localQuery.Peek() != next || d.querySig.Peek() != before {
+				if !barAlive || localQuery.Peek() != next || query.Peek() != before {
 					return
 				}
-				if d.actionStamp() != doc {
+				if guards.actionStamp() != doc {
 					localQuery.Set(before)
 					return
 				}
@@ -636,8 +649,8 @@ func buildReaderFindBar(d findBarDeps) ui.Element {
 		}
 		publish(next)
 	})
-	ui.Watch(d.querySig.Get, func(next, _ string) {
-		if barAlive && d.isCurrentOwner() && localQuery.Peek() != next {
+	ui.Watch(query.Get, func(next, _ string) {
+		if barAlive && guards.isCurrentOwner() && localQuery.Peek() != next {
 			localQuery.Set(next)
 		}
 	})
@@ -645,11 +658,11 @@ func buildReaderFindBar(d findBarDeps) ui.Element {
 	var slotHijacked bool
 	var gesture uint64
 	allowAction := func() bool {
-		return barAlive && !slotHijacked && d.isCurrentOwner() && !d.isDisabledNow()
+		return barAlive && !slotHijacked && guards.isCurrentOwner() && !guards.isInactiveNow()
 	}
 
 	slot := ui.Column().
-		Key("md-find-bar-"+strconv.FormatUint(d.mountGen, 16)+"-"+strconv.FormatUint(d.sessionGen, 16)).
+		Key("md-find-bar-"+strconv.FormatUint(mountGen, 16)+"-"+strconv.FormatUint(session, 16)).
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 0, 8, 0))
 	mount.ObserveInput(slot, func(ev ui.InputEvent) {
 		switch ev.Kind {
@@ -674,30 +687,28 @@ func buildReaderFindBar(d findBarDeps) ui.Element {
 	slot.Children(func() {
 		codechrome.SearchFindBar(codechrome.SearchFindBarOptions{
 			Query:     localQuery,
-			Count:     d.countSig.Get,
-			Active:    d.currentSig.Get,
+			Count:     find.st.findCountSignal().Get,
+			Active:    find.st.findCurrentSignal().Get,
 			NoMatches: i18n.Live(c, "markdownFindNoMatches"),
 			AutoFocus: true,
 			OnNext: func() {
 				if allowAction() {
-					d.onMove(1)
+					find.move(1)
 				}
 			},
 			OnPrev: func() {
 				if allowAction() {
-					d.onMove(-1)
+					find.move(-1)
 				}
 			},
 			OnClose: func() {
 				if allowAction() {
-					d.onClose(true)
+					find.close(true)
 				}
 			},
 			OnFieldMount: func(f *ui.TextInputElement) {
 				field = f
-				if d.onFieldMount != nil {
-					d.onFieldMount(f)
-				}
+				find.field = f
 			},
 		})
 	})

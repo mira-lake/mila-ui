@@ -10,11 +10,11 @@ import (
 type inlineHTMLState struct{ open map[string]int }
 
 func imageAlt(tag string) string {
-	_, alt := inlineTag(tag)
-	if alt == "" {
+	var attrs tagAttrs
+	if inlineTag(tag, &attrs) == 0 || attrs.alt == "" {
 		return "image"
 	}
-	return html.UnescapeString(alt)
+	return html.UnescapeString(attrs.alt)
 }
 
 func (h *inlineHTMLState) apply(raw string) string {
@@ -38,12 +38,8 @@ func (h *inlineHTMLState) apply(raw string) string {
 				return raw
 			}
 		} else {
-			if _, _, href := inlineAttribute(raw, "href"); href {
-				return raw
-			}
-			_, id, _ := inlineAttribute(raw, "id")
-			_, name, _ := inlineAttribute(raw, "name")
-			if strings.TrimSpace(html.UnescapeString(id)) == "" && strings.TrimSpace(html.UnescapeString(name)) == "" {
+			var attrs tagAttrs
+			if inlineTag(raw, &attrs) == 0 || attrs.href || strings.TrimSpace(html.UnescapeString(attrs.id)) == "" && strings.TrimSpace(html.UnescapeString(attrs.name)) == "" {
 				return raw
 			}
 		}

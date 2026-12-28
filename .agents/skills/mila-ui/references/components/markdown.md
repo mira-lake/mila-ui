@@ -25,7 +25,7 @@ Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`,
 ## State, Identity & Host Ownership
 
 - No public `Close()` method exists on `ui/markdown`. Retain one zero-value `markdown.State` per document/message and window (passing `nil` uses an element-local fallback state; wrap in `ui.DynamicOn` to swap state owners or reconfigure static mount-time options). Chain `.Key(...)` on the returned `ui.Element` in lists, and use `FocusRailScope.Track(key, content)` with a stable sibling key inside `FocusRail`. Call `markdown.State.Reset()` and `markdown.FocusRailState.Reset()` to stop animation loops and clear transient mount state while keeping the states reusable.
-- Host owns source strings, streaming append/completion (`ReaderOptions.Streaming` via `prop.Flag` or a `func() bool` getter), and link/image/custom-block callbacks on `State.Native` (call `State.Refresh()` after modifying `State.Native` on a mounted reader).
+- Host owns source strings, streaming append/completion (`ReaderOptions.Streaming` via `prop.Flag` or a `func() bool` getter), and link/image/custom-block callbacks on `State.Native` (call `State.Refresh()` after modifying `State.Native` on a mounted reader). The first asynchronous source update refreshes heading tracking, table layout and copy feedback.
 
 ## Key Contracts & Pitfalls
 
@@ -39,7 +39,7 @@ Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`,
 ## Layout & Sizing
 
 - Set `ReaderOptions.FileLinks` with a pure `FileLabel(dest)` for the full path tooltip and `OnOpen(dest)` for navigation. Return an empty label to preserve ordinary links. Optionally map inline code through `CodeTarget`. Fenced examples and source text stay intact. Validate access when opening.
-- For long mixed replies use `markdown.Reader(nil, source, o)` with `ReaderOptions.HideHeader`, zero height and a per-message `*markdown.FlowLayout` in `ReaderOptions.Flow`. It keeps section heights across mounts. Select All can mount every section. A retained state, custom theme, find, heading tracking or focus rail keeps a single view.
+- For long mixed replies use `markdown.Reader(nil, source, o)` with `ReaderOptions.HideHeader`, zero height and a per-message `*markdown.FlowLayout` in `ReaderOptions.Flow`. It keeps section heights across mounts. Opening the text context menu or invoking Select All can mount every section. A retained state, custom theme, find, heading tracking or focus rail keeps a single view.
 - Set `ReaderOptions.Height` or `FocusRailOptions.Height` above zero for a bounded scroll viewport. At zero, the content determines the height and the rail does not track an outer scroll view.
 - `ReaderOptions.BodySize` scales headings, code, and block spacing proportionally (`1.7` prose line height); `ReaderOptions.ColorMode` leaves automatic mode transparent over host surfaces.
 - Native tables automatically tighten column widths to fit the available reader width. A positive `ReaderOptions.Theme.TableMaxColumn` takes precedence over automatic fitting. During streaming, a mounted reader can defer a column-only layout change until the stream ends.

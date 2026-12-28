@@ -18,9 +18,9 @@ const (
 )
 
 type guardOpener struct {
-	ch   byte
-	n    int
-	orig int
+	n, orig                   int
+	ch                        byte
+	canClose, image, inactive bool
 }
 
 // Parse block boundaries only. The native inline pass recursively visits
@@ -32,34 +32,33 @@ func (st *State) guardDepth(source string) string {
 	doc := st.parsePrefix(&st.beforeBreaks, source)
 	var out strings.Builder
 	var copied int
-	var stack []guardOpener
+	var open [maxInlineNestingDepth]guardOpener
 	var escapes []int
 	var backticks [maxGuardBackticks + 1]int
-	escapeAt := func(pos int) {
-		if copied == 0 && out.Len() == 0 {
-			out.Grow(len(source) + 64)
-		}
-		out.WriteString(source[copied:pos])
-		out.WriteByte('\\')
-		out.WriteByte(source[pos])
-		copied = pos + 1
-	}
-
 	for idx := 1; idx < doc.Len(); idx++ {
 		b := doc.Block(idx)
 		if b.Kind != parser.Paragraph && b.Kind != parser.TableCell && b.Kind != parser.Heading {
 			continue
 		}
-		var split bool
-		stack, escapes, split = guardBlock(source, b.Start, b.End, doc.Extensions(), stack, escapes, &backticks, 2)
-		if split {
-			stack, escapes, _ = guardBlock(source, b.Start, b.End, doc.Extensions(), stack, escapes, &backticks, 1)
+		for unit := 2; unit > 0; unit-- {
+			var split bool
+			escapes, split = guardBlock(source[b.Start:b.End], doc.Extensions(), open[:0], escapes, &backticks, unit)
+			if !split {
+				break
+			}
 		}
-		for _, pos := range escapes {
-			escapeAt(pos)
+		for _, offset := range escapes {
+			pos := b.Start + offset
+			if copied == 0 {
+				out.Grow(len(source) + 64)
+			}
+			out.WriteString(source[copied:pos])
+			out.WriteByte('\\')
+			out.WriteByte(source[pos])
+			copied = pos + 1
 		}
 	}
-	if copied == 0 && out.Len() == 0 {
+	if copied == 0 {
 		return source
 	}
 	out.WriteString(source[copied:])
@@ -100,19 +99,18 @@ func asciiDigit(c byte) bool   { return c >= '0' && c <= '9' }
 func asciiLetter(c byte) bool  { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 func isASCIIAlnum(c byte) bool { return asciiLetter(c) || asciiDigit(c) }
 
-func guardBlock(source string, scanFrom, contentEnd int, ext parser.Extensions, stack []guardOpener, escapes []int, backticks *[maxGuardBackticks + 1]int, unit int) ([]guardOpener, []int, bool) {
-	cost := func(n int) int { return (n + unit - 1) / unit }
+func guardBlock(source string, ext parser.Extensions, stack []guardOpener, escapes []int, backticks *[maxGuardBackticks + 1]int, unit int) ([]int, bool) {
+	contentEnd := len(source)
 
-	stack = stack[:0]
 	escapes = escapes[:0]
 	depth := 0
 	var atoms inlineAtoms
 	scannedBackticks := false
-	for i := scanFrom; i < contentEnd; {
+	for i := 0; i < contentEnd; {
 		c := source[i]
 		switch c {
 		case '\\', '$':
-			if n := atoms.math(source[i:contentEnd], ext); n > 0 {
+			if n := atoms.math(source[i:], ext); n > 0 {
 				i += n
 			} else if c == '\\' && i+1 < contentEnd {
 				i += 2
@@ -129,29 +127,53 @@ func guardBlock(source string, scanFrom, contentEnd int, ext parser.Extensions, 
 				i = closePos
 			}
 		case '<':
-			i += max(1, atoms.angle(source[i:contentEnd]))
-		case '[':
+			i += max(1, atoms.angle(source[i:]))
+		case '!', '[':
+			// Consume the image prefix here, so a backslash-escaped bang
+			// leaves a normal link opener.
+			if c == '!' {
+				i++
+				if i >= contentEnd || source[i] != '[' {
+					continue
+				}
+			}
 			if depth >= maxInlineNestingDepth {
 				escapes = append(escapes, i)
 			} else {
-				stack = append(stack, guardOpener{ch: '[', n: 1, orig: 1})
+				stack = append(stack, guardOpener{ch: '[', n: 1, image: c == '!'})
 				depth++
 			}
 			i++
 		case ']':
-			for j := len(stack) - 1; j >= 0; j-- {
-				if stack[j].ch == '[' {
-					// A literal closing bracket does not finish any emphasis
-					// inside it. Only the inline parser can resolve references.
-					stack = append(stack[:j], stack[j+1:]...)
-					depth--
-					if i+1 < contentEnd && source[i+1] == '(' {
-						i += inlineLinkTail(source[i+1 : contentEnd])
-					}
-					break
-				}
-			}
 			i++
+			for j := len(stack) - 1; j >= 0; j-- {
+				op := stack[j]
+				if op.ch != '[' {
+					continue
+				}
+				depth--
+				if !op.inactive && i < contentEnd && source[i] == '(' {
+					if n := inlineLinkTail(source[i:]); n > 0 {
+						i += n
+						// Emphasis inside a resolved label cannot pair outside it.
+						for _, inner := range stack[j+1:] {
+							depth -= (inner.n + unit - 1) / unit
+						}
+						stack = stack[:j]
+						if !op.image {
+							for k := range stack {
+								if stack[k].ch == '[' && !stack[k].image {
+									stack[k].inactive = true
+								}
+							}
+						}
+						break
+					}
+				}
+				// Literal brackets leave the emphasis delimiters active.
+				stack = append(stack[:j], stack[j+1:]...)
+				break
+			}
 		case '*', '_', '~':
 			runStart := i
 			for i < contentEnd && source[i] == c {
@@ -162,11 +184,11 @@ func guardBlock(source string, scanFrom, contentEnd int, ext parser.Extensions, 
 				continue
 			}
 			prev, next := ' ', ' '
-			if runStart > scanFrom {
-				prev, _ = utf8.DecodeLastRuneInString(source[scanFrom:runStart])
+			if runStart > 0 {
+				prev, _ = utf8.DecodeLastRuneInString(source[:runStart])
 			}
 			if i < contentEnd {
-				next, _ = utf8.DecodeRuneInString(source[i:contentEnd])
+				next, _ = utf8.DecodeRuneInString(source[i:])
 			}
 			ps, ns := unicode.IsSpace(prev), unicode.IsSpace(next)
 			pp, np := unicode.IsPunct(prev) || unicode.IsSymbol(prev), unicode.IsPunct(next) || unicode.IsSymbol(next)
@@ -187,7 +209,11 @@ func guardBlock(source string, scanFrom, contentEnd int, ext parser.Extensions, 
 						if stack[j].ch == '[' {
 							break
 						}
-						if stack[j].ch == c && (!canOpen || stack[j].orig == runLen) {
+						op := &stack[j]
+						// A dual-purpose run cannot pair across a multiple of three
+						// unless both original runs are multiples of three.
+						odd := (canOpen || op.canClose) && runLen%3 != 0 && (op.orig+runLen)%3 == 0
+						if op.ch == c && !odd {
 							matchedIdx = j
 							break
 						}
@@ -196,21 +222,24 @@ func guardBlock(source string, scanFrom, contentEnd int, ext parser.Extensions, 
 						break
 					}
 					for k := matchedIdx + 1; k < len(stack); k++ {
-						depth -= cost(stack[k].n)
+						depth -= (stack[k].n + unit - 1) / unit
 					}
 					stack = stack[:matchedIdx+1]
-					use := 1
-					if stack[matchedIdx].n >= 2 && rem >= 2 {
-						use = 2
+					op := &stack[matchedIdx]
+					use := min(op.n, rem)
+					if c == '~' {
+						use = op.n
+						rem = 0
+					} else {
+						// An odd number of markers can split a strong pair.
+						// Recheck with individual markers if that happens.
+						if unit == 2 && use%2 == 1 && op.n%2 == 0 {
+							return escapes, true
+						}
+						rem -= use
 					}
-					// A single closer can split a potential strong pair. Recheck
-					// this block charging markers individually in that case.
-					if use == 1 && stack[matchedIdx].n%2 == 0 && unit == 2 {
-						return stack, escapes, true
-					}
-					stack[matchedIdx].n -= use
-					depth -= cost(stack[matchedIdx].n+use) - cost(stack[matchedIdx].n)
-					rem -= use
+					op.n -= use
+					depth -= (use + unit - 1) / unit
 					if stack[matchedIdx].n <= 0 {
 						stack = stack[:matchedIdx]
 					}
@@ -219,8 +248,8 @@ func guardBlock(source string, scanFrom, contentEnd int, ext parser.Extensions, 
 			if rem > 0 && canOpen {
 				keep := min(rem, max(0, unit*(maxInlineNestingDepth-depth)))
 				if keep > 0 {
-					stack = append(stack, guardOpener{ch: c, n: keep, orig: runLen})
-					depth += cost(keep)
+					stack = append(stack, guardOpener{ch: c, n: keep, orig: runLen, canClose: canClose})
+					depth += (keep + unit - 1) / unit
 				}
 				for pos := i - (rem - keep); pos < i; pos++ {
 					escapes = append(escapes, pos)
@@ -230,7 +259,7 @@ func guardBlock(source string, scanFrom, contentEnd int, ext parser.Extensions, 
 			i++
 		}
 	}
-	return stack, escapes, false
+	return escapes, false
 }
 
 func emphasisCJK(r rune) bool {

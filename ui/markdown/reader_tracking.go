@@ -4,7 +4,6 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -29,7 +28,7 @@ type readerGeometryTracker struct {
 }
 
 func newReaderGeometryTracker(
-	d readerBodyDeps,
+	d *readerBodyDeps,
 	gate *readerOwnerGate,
 	winHidden, winActive ui.Reader[bool],
 	readFocusRail, readPaused func() bool,
@@ -127,32 +126,6 @@ type readerTrackingSnap struct {
 	scrollY   float32
 	maxY      float32
 	scrolling bool
-}
-
-func (m *readerBodyMount) buildFocusRailOverlay() {
-	st, gate := m.d.st, m.gate
-	scroll, boundedH := st.Scroll(), m.d.boundedH
-	presMemo, winActive, dirReader := m.presMemo, m.winActive, m.d.dirReader
-	railOverlay := ui.Box().
-		Style(paintutil.CanvasStyle).
-		PassThrough(true).
-		IgnoreInput(true).
-		AccessHidden(true)
-	st.focusRail.overlayEl = railOverlay
-	railOverlay.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !gate.alive || !st.focusRail.tracking || !st.focusRail.hasActive || !st.focusRail.initialized {
-			return
-		}
-		ptok := presMemo.Peek().tok
-		tok := paintutil.WindowTokens(p, ptok, winActive.Peek())
-		col := tok.Text.Primary
-		if p.Disabled() {
-			col = tok.Disabled.Icon
-		}
-		rtl := dirReader.Peek() == ui.RightToLeft
-		sy, _, _ := normalizeRailScroll(scroll, st.outline.viewportEl, boundedH)
-		paintFocusRail(p, r, rtl, sy, float32(st.focusRail.animTop), float32(st.focusRail.animBottom), col)
-	})
 }
 
 func (m *readerBodyMount) watchTrackingAndScroll() {

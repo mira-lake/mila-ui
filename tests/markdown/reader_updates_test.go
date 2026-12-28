@@ -235,27 +235,55 @@ func TestFindAndOutlineVisibleText(t *testing.T) {
 }
 
 func TestFlowMiddleSelection(t *testing.T) {
-	tt, scroll := flowReader(t, ui.NewSignal(flowSample(60)), markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
-	r, _ := tt.Find("Section 001")
-	tt.ClickAt(r.Center())
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Frame()
-	scroll.ScrollTo(0, scroll.MaxY()/2)
-	for range 4 {
-		tt.Frame()
-	}
-	before := append([]byte(nil), tt.Image().Pix...)
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Frame()
-	after := tt.Image().Pix
-	changed := 0
-	for i, v := range before {
-		if v != after[i] {
-			changed++
-		}
-	}
-	if changed > 5000 {
-		t.Errorf("selecting twice changed %d channel values", changed)
+	for _, mode := range []string{"key", "menu", "popup", "command"} {
+		t.Run(mode, func(t *testing.T) {
+			tt, scroll := flowReader(t, ui.NewSignal(flowSample(60)), markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
+			r, _ := tt.Find("Section 001")
+			tt.ClickAt(r.Center())
+			switch mode {
+			case "key":
+				tt.Key(ui.Cmd, ui.KeyA)
+			case "menu", "popup":
+				tt.SetSystemMenus(mode == "menu")
+				tt.RightClickAt(r.Center())
+				for range 3 {
+					tt.Frame()
+				}
+				if mode == "popup" {
+					if err := tt.Click("Select All"); err != nil {
+						t.Fatal(err)
+					}
+				} else if err := tt.ChooseMenuItem("Select All"); err != nil {
+					t.Fatal(err)
+				}
+			case "command":
+				if !tt.Command("selectAll") {
+					t.Fatal("command not handled")
+				}
+			}
+			tt.Key(ui.Cmd, ui.KeyC)
+			if !strings.Contains(tt.Clipboard(), "Entry 030") {
+				t.Fatal("copy omitted the middle section")
+			}
+			tt.Frame()
+			scroll.ScrollTo(0, scroll.MaxY()/2)
+			for range 4 {
+				tt.Frame()
+			}
+			before := append([]byte(nil), tt.Image().Pix...)
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Frame()
+			after := tt.Image().Pix
+			changed := 0
+			for i, v := range before {
+				if v != after[i] {
+					changed++
+				}
+			}
+			if changed > 5000 {
+				t.Errorf("selecting twice changed %d channel values", changed)
+			}
+		})
 	}
 }
 
@@ -304,5 +332,37 @@ func TestFindOverlayPreservesGlyphs(t *testing.T) {
 			t.Errorf("%q retained %d of %d glyph pixels", doc, left, ink)
 		}
 		h.Close()
+	}
+}
+
+func TestFindButtonFocus(t *testing.T) {
+	h := testkit.New(t, func() { markdown.Reader(nil, "text", markdown.ReaderOptions{Find: true, Controls: true}) })
+	h.SetLocale("en")
+	h.Frame()
+	const label = "Find in document"
+	if err := h.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	h.SetWindowHidden(true)
+	h.Frame()
+	h.SetWindowHidden(false)
+	h.SettleFrames(2)
+	if !h.Focused(label) {
+		t.Error("find lost focus")
+	}
+}
+
+func TestFindMathPlacement(t *testing.T) {
+	var st markdown.State
+	h := testkit.New(t, func() { markdown.Reader(&st, "$$\nx + y\n$$", markdown.ReaderOptions{Find: true, Height: 180}) }, testkit.WithSize(440, 320))
+	h.Frame()
+	st.SetFindOpen(true)
+	h.SettleFrames(4)
+	r := h.MustFind("x + y")
+	before := testkit.CloneRGBA(h.Image())
+	st.SetFindQuery("x + y")
+	h.SettleFrames(4)
+	if st.FindCount() != 1 || countDiffPixels(before, h.Image(), r) < 10 {
+		t.Errorf("formula %v missing highlight, %d results", r, st.FindCount())
 	}
 }

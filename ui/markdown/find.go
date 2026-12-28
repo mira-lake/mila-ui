@@ -107,7 +107,7 @@ type findThemeKey struct {
 
 type readerFind struct {
 	entries        map[uint64]*findBlockEntry
-	codeBodies     map[ui.Element]findCodeBody
+	codeBodies     map[int]findCodeBody
 	byLine         map[int]findCodeBody
 	sorted         []*findBlockEntry
 	entriesDirty   bool
@@ -181,14 +181,16 @@ func (f *readerFind) registerCodeBody(sourceLine func() int, el ui.Element) {
 		return
 	}
 	if f.codeBodies == nil {
-		f.codeBodies = make(map[ui.Element]findCodeBody)
+		f.codeBodies = make(map[int]findCodeBody)
 	}
 	scroll := ui.NewScrollState()
 	el.TrackScroll(scroll)
-	f.codeBodies[el] = findCodeBody{sourceLine, el, scroll}
+	f.nextEntryID++
+	id := int(f.nextEntryID)
+	f.codeBodies[id] = findCodeBody{sourceLine, el, scroll}
 	f.byLine = nil
 	ui.OnCleanup(func() {
-		delete(f.codeBodies, el)
+		delete(f.codeBodies, id)
 		f.byLine = nil
 	})
 }
@@ -394,15 +396,8 @@ func formatFootnoteRef(label string, notes map[string]int) string {
 	return "[" + label + "]"
 }
 
-// extractInlineVisibleWithNotes walks inlines iteratively (bounded stack, no recursion)
-// to collect the exact rendered visible text, spans, and style signature hash
-// for find matching and highlight shaping, ignoring link URLs, raw Markdown
-// markers. If nesting exceeds the internal stack bound,
-// leaf visible text inside the subtree is still collected linearly.
-func extractInlineVisibleWithNotes(d *parser.Document, blockIdx int, th *nativemd.Theme, headingLevel int, notes map[string]int, preserve bool) (string, []ui.Span, uint64) {
-	return inlineContent(d, blockIdx, th, headingLevel, notes, preserve, true)
-}
-
+// inlineContent walks inlines iteratively. Outline labels only need text.
+// When shaping search results, collect spans and their style signature too.
 func inlineContent(d *parser.Document, blockIdx int, th *nativemd.Theme, headingLevel int, notes map[string]int, preserve, styled bool) (string, []ui.Span, uint64) {
 	soft := " "
 	if preserve {
@@ -683,7 +678,7 @@ func buildFindTableCells(d *parser.Document, tableIdx int, th *nativemd.Theme, n
 		rb := d.Block(r)
 		colNum := 0
 		for cell := r + 1; cell < rb.Next && colNum < cols; cell = d.Block(cell).Next {
-			plain, spans, spHash := extractInlineVisibleWithNotes(d, cell, th, 0, notes, false)
+			plain, spans, spHash := inlineContent(d, cell, th, 0, notes, false, true)
 			align := tb.Align[colNum]
 			sig = hashMixUint64(sig, uint64(rowNum))
 			sig = hashMixUint64(sig, uint64(colNum))
@@ -758,7 +753,7 @@ func (f *readerFind) syncEntry(e *findBlockEntry, b *parser.Block, th *nativemd.
 			return
 		}
 		e.level = level
-		e.plain, e.spans, e.spansHash = extractInlineVisibleWithNotes(e.doc, e.blockIdx, th, level, notes, e.preserve)
+		e.plain, e.spans, e.spansHash = inlineContent(e.doc, e.blockIdx, th, level, notes, e.preserve, true)
 		e.blockRev, e.healed = b.Revision(), b.Healed()
 		e.extractTheme, e.extractNotesSig = themeKey, notesSig
 	case parser.CodeBlock:
@@ -799,19 +794,17 @@ func (f *readerFind) syncEntry(e *findBlockEntry, b *parser.Block, th *nativemd.
 	}
 }
 
-func (f *readerFind) registerBlock(
-	d *parser.Document,
-	i int,
-	preserve bool,
-	isFindActive func() bool,
-	getCurrentOrdinal func() int,
-	getTheme func() *nativemd.Theme,
-	getRTL func() bool,
-	getWrapCode func() bool,
-	getWinActive func() bool,
-	getTokens func() *theme.Tokens,
-	onChange func(),
-) {
+func readerCanvas() ui.Element {
+	return ui.Box().
+		Style(paintutil.CanvasStyle).
+		PassThrough(true).
+		IgnoreInput(true).
+		AccessHidden(true)
+}
+
+func (m *readerBodyMount) registerFindBlock(d *parser.Document, i int, preserve bool) {
+	st, find := m.d.st, m.find
+	f := &st.find
 	b := d.Block(i)
 	// Always register every searchable block kind even when initially empty or
 	// an HTML comment so equal-length in-place edits become searchable on refresh.
@@ -831,29 +824,25 @@ func (f *readerFind) registerBlock(
 	}
 	entry.preserve = preserve
 
-	overlayEl := ui.Box().
-		Style(paintutil.CanvasStyle).
-		PassThrough(true).
-		IgnoreInput(true).
-		AccessHidden(true)
+	overlayEl := readerCanvas()
 	entry.el = overlayEl
 
 	// Prose, headings, and HTML/math blocks paint highlight fills behind their
 	// sibling text in O(matches in this block) via pre-grouped matchesByEntry.
 	if entry.kind == findBlockProse || entry.kind == findBlockHeading || entry.kind == findBlockMath {
 		overlayEl.Draw(func(p *ui.Painter, rect ui.Rect) {
-			if !isFindActive() || !isFiniteRect(rect) || rect.W <= 0 || rect.H <= 0 {
+			if !find.paintActive() || !isFiniteRect(rect) || rect.W <= 0 || rect.H <= 0 {
 				return
 			}
 			blockMatches := f.matchesByEntry[id]
 			if len(blockMatches) == 0 {
 				return
 			}
-			tok := paintutil.WindowTokens(p, getTokens(), getWinActive())
+			tok := paintutil.WindowTokens(p, m.presMemo.Peek().tok, m.winActive.Peek())
 			colors := findColorsFor(tok)
-			curTh := getTheme()
-			rtl := getRTL()
-			entry.paintBlockMatches(p, rect, blockMatches, getCurrentOrdinal(), colors, curTh, rtl, getWrapCode())
+			curTh := st.Native.Theme
+			rtl := m.d.dirReader.Peek() == ui.RightToLeft
+			entry.paintBlockMatches(p, rect, blockMatches, st.findCurrentSignal().Peek(), colors, curTh, rtl, st.wrapSignal().Peek())
 		})
 	}
 
@@ -862,9 +851,7 @@ func (f *readerFind) registerBlock(
 	}
 	f.entries[id] = entry
 	f.entriesDirty = true
-	if onChange != nil {
-		onChange()
-	}
+	find.schedule()
 	ui.OnCleanup(func() {
 		if _, ok := f.entries[id]; ok {
 			delete(f.entries, id)
@@ -876,9 +863,7 @@ func (f *readerFind) registerBlock(
 			}
 			delete(f.matchesByEntry, id)
 			f.entriesDirty = true
-			if onChange != nil {
-				onChange()
-			}
+			find.schedule()
 		}
 	})
 }

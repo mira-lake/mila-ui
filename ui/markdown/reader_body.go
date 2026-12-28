@@ -31,7 +31,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 		st.Reset()
 	})
 
-	m := newReaderBodyMount(d, gate)
+	m, seed := newReaderBodyMount(&d, gate)
 	ui.Watch(m.readFocusRail, func(v, _ bool) {
 		if gate.alive && !st.focusRailSet {
 			st.focusRailSignal().Set(v)
@@ -57,7 +57,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 		Style(s.Width(s.Fill), s.MinWidth(0))
 
 	m.watchRevealStop()
-	m.watchPresentationAndSource(previous)
+	m.watchPresentationAndSource(previous, seed)
 	m.watchFindDeactivation(previous)
 	m.watchTrackingAndScroll()
 }
@@ -120,7 +120,7 @@ func newReaderActionGuards(gate *readerOwnerGate, dis *disabledMonitor, availabi
 // readerBodyMount coordinates one mounted reader generation across multiple
 // inner native view rebuilds.
 type readerBodyMount struct {
-	d       readerBodyDeps
+	d       *readerBodyDeps
 	gate    *readerOwnerGate
 	guards  readerActionGuards
 	tracker *readerGeometryTracker
@@ -155,8 +155,8 @@ type readerViewState struct {
 	restoreFocus bool
 }
 
-func newReaderBodyMount(d readerBodyDeps, gate *readerOwnerGate) *readerBodyMount {
-	c, st, o := d.c, d.st, d.o
+func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMount, readerThemeSnapshot) {
+	c, st, o := d.c, d.st, &d.o
 
 	_ = st.Scroll()
 	_ = st.viewSignal().OwnedWrite()
@@ -249,6 +249,10 @@ func newReaderBodyMount(d readerBodyDeps, gate *readerOwnerGate) *readerBodyMoun
 		themeEpoch:      ui.NewSignal[uint64](0),
 		revealStopEpoch: ui.NewSignal[uint64](0),
 		view:            &readerViewState{},
+	}, readerThemeSnapshot{
+		revision: st.nativeRevSignal().Peek(), pres: initPres,
+		source: initSource, displaySrc: displaySource,
+		streaming: st.streamingActive, viewport: initialViewport,
 	}
 }
 
@@ -340,66 +344,14 @@ func (m *readerBodyMount) buildScopedTree() ui.Element {
 	})
 }
 
-func (m *readerBodyMount) buildHeaderSlot() {
-	c, st, o := m.d.c, m.d.st, m.d.o
-	find, guards := m.find, m.guards
-	readCurrentSource, sourceDyn, hostInactive := m.readCurrentSource, m.d.sourceDyn, m.hostInactive
-	hasTitle := func() bool { return prop.ReadText(o.Title) != "" }
-	showFind := func() bool { return o.Find && !m.readStreaming() && !m.readPaused() }
-	build := func() {
-		buildMarkdownHeader(readerHeaderDeps{
-			c:              c,
-			st:             st,
-			hasTitle:       hasTitle,
-			showFind:       showFind,
-			find:           o.Find,
-			controls:       o.Controls,
-			copySource:     o.CopySource,
-			hasActions:     o.Actions != nil,
-			readSource:     readCurrentSource,
-			sourceDyn:      sourceDyn,
-			wrapSig:        st.wrapSignal(),
-			findOpenSig:    st.findOpenSignal(),
-			isDisabledNow:  guards.isDisabledNow,
-			isInactiveNow:  guards.isInactiveNow,
-			hostInactive:   hostInactive,
-			isCurrentOwner: guards.isCurrentOwner,
-			sourceStamp:    guards.sourceStamp,
-			actionStamp:    guards.actionStamp,
-			title:          o.Title,
-			actions:        o.Actions,
-			onToggleFind:   func() { find.toggle() },
-		})
-	}
-	if o.Controls || o.CopySource || o.Actions != nil {
-		build()
-		return
-	}
-	if o.Find || o.Title != nil {
-		ui.Show(func() bool { return hasTitle() || showFind() }, build)
-	}
-}
-
 func (m *readerBodyMount) buildFindBarSlot() {
-	st, find, guards, mountGen := m.d.st, m.find, m.guards, m.d.mountGen
-	ui.DynamicOn(func() uint64 { return find.barKey() }, func(sessGen uint64) {
-		if sessGen == 0 {
+	find := m.find
+	ui.DynamicOn(func() uint64 { return find.barKey() }, func(session uint64) {
+		if session == 0 {
 			find.field = nil
 			return
 		}
-		find.bar = buildReaderFindBar(findBarDeps{
-			mountGen:       mountGen,
-			sessionGen:     sessGen,
-			querySig:       st.findQuerySignal(),
-			countSig:       st.findCountSignal(),
-			currentSig:     st.findCurrentSignal(),
-			isDisabledNow:  guards.isInactiveNow,
-			actionStamp:    guards.actionStamp,
-			isCurrentOwner: guards.isCurrentOwner,
-			onMove:         func(delta int) { find.move(delta) },
-			onClose:        func(restore bool) { find.close(restore) },
-			onFieldMount:   func(f *ui.TextInputElement) { find.field = f },
-		})
+		find.bar = find.buildBar(m.d.mountGen, session, &m.guards)
 	})
 }
 
@@ -436,7 +388,8 @@ func (m *readerBodyMount) buildViewportSection() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(mountView)
 		}
 
-		m.buildFocusRailOverlay()
+		st.focusRail.mountOverlay(&m.gate.alive, scroll, &st.outline.viewportEl, boundedH,
+			m.d.dirReader, m.winActive, func() *theme.Tokens { return m.presMemo.Peek().tok })
 	})
 }
 
@@ -481,17 +434,20 @@ func (m *readerBodyMount) watchRevealStop() {
 	})
 }
 
-func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff) {
+func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff, prev readerThemeSnapshot) {
 	c, st := m.d.c, m.d.st
 	readDisplaySource := m.readDisplaySource
 	findColorsSig := st.findColorsSignal()
 	overflow := ui.NewMemo(scrollOverflow(st.Scroll()))
 
-	readers.WatchAny(func() any {
+	// A pending source can suspend the watch until the first document
+	// arrives. Compare it with what the native view actually mounted.
+	var snap readerThemeSnapshot
+	readers.Watch(func() bool {
 		vp := resolveTableViewport(c, m.d.width.Get(), m.d.boundedH > 0, m.readFocusRail(), overflow.Get())
 		vp.hostWidth = normFloat32(vp.hostWidth)
 		vp.windowWidth = normFloat32(vp.windowWidth)
-		return readerThemeSnapshot{
+		snap = readerThemeSnapshot{
 			revision:   st.nativeRevSignal().Get(),
 			pres:       m.presMemo.Get(),
 			source:     m.readCurrentSource(),
@@ -499,22 +455,22 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff) {
 			streaming:  m.readStreaming(),
 			viewport:   vp,
 		}
-	}, func(nextRaw, prevRaw any) {
+		return snap == prev
+	}, func() {
 		if !m.gate.alive {
 			return
 		}
-		snap := nextRaw.(readerThemeSnapshot)
-		prev, hasPrev := prevRaw.(readerThemeSnapshot)
 		st.setResolvedTheme(snap.pres.app.Theme)
 		if *findColorsSig.Peek() != snap.pres.findColors {
 			colors := snap.pres.findColors
 			findColorsSig.Set(&colors)
 		}
 		st.streamingActive = snap.streaming
-		if !hasPrev {
-			if previous != nil {
-				st.clearOutlineSignals()
-			}
+		if previous != nil {
+			st.clearOutlineSignals()
+			previous = nil
+		}
+		if snap == prev {
 			return
 		}
 		st.fitTables(snap.pres, snap.displaySrc, snap.viewport)
@@ -529,6 +485,7 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff) {
 		if !snap.streaming && prev.streaming {
 			m.retryAnchor()
 		}
+		prev = snap
 	})
 }
 

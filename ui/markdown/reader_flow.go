@@ -90,8 +90,17 @@ func (m *readerBodyMount) mountInline(source *ui.Memo[string], opts *nativemd.Op
 func splitFlow(d *parser.Document, th *nativemd.Theme) *flowDocument {
 	const blocksPerSection = 12
 	src := d.Source()
-	// A fragment may also start with an encoded number sign.
-	if strings.Contains(src, "](") && strings.ContainsAny(src, "#&") {
+	// Ordinary URLs cannot be local links. Leave escapes, entities, angle
+	// destinations and leading whitespace to the parser.
+	for rest := src; ; {
+		_, tail, ok := strings.Cut(rest, "](")
+		if !ok || tail == "" {
+			break
+		}
+		rest = tail
+		if strings.IndexByte("#&<\\ \t\n\r", rest[0]) < 0 {
+			continue
+		}
 		for i := 1; i < d.Len(); i++ {
 			switch d.Block(i).Kind {
 			case parser.Paragraph, parser.Heading, parser.TableCell:
@@ -102,6 +111,7 @@ func splitFlow(d *parser.Document, th *nativemd.Theme) *flowDocument {
 				}
 			}
 		}
+		break
 	}
 	p := &flowDocument{}
 	start, n, cost, prev := 0, 0, 0, 0

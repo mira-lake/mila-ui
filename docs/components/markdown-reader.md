@@ -35,6 +35,10 @@ open a safe URL. A recognized file link calls `FileLinks.OnOpen` and skips
 both the host handler and default navigation. A fixed document can pass a plain
 string and leave streaming off.
 
+An asynchronous source can be a `*ui.Async[string]` or a getter that reads it.
+The first document to arrive updates heading tracking and table layout and
+clears copy feedback for the previous source.
+
 The returned element is the reader frame. `reader.View()` tracks the mounted
 native Markdown view and returns nil when unmounted. Use `reader.Revealed()`
 inside a binding to follow reveal progress. Keep one zero-value `markdown.State`
@@ -141,9 +145,9 @@ the stream animation. The host retains the source and scroll position.
 The reader groups long, mixed documents at top-level block boundaries.
 It builds nearby sections and keeps the ends available for selection.
 Dragging a selection across sections keeps the selected range mounted.
-Select All can build the whole document. To copy all the Markdown
-directly, clear the selection and use Copy as Markdown. A single large
-table, list or code fence stays together.
+Opening the text context menu or invoking Select All can mount every section.
+To copy all the Markdown directly, clear the selection and use Copy as Markdown.
+A single large table, list or code fence stays together.
 
 Documents with link definitions, footnotes or links to headings keep a
 single view. If an append introduces a document-wide reference during
@@ -277,12 +281,9 @@ The status is `current/total`, with `0/0` for an empty query or no results.
 Enter and Shift+Enter move forward and backward, as do the arrow buttons.
 Navigation wraps at either end. During IME composition, the search field
 ignores these key combinations and Escape. A single result stays selected.
-Matches use blue and
-brand dual-hue backgrounds across light, dark and pure black: non-current hits
-use `tok.Accent.Blue.Surface` in light/dark (`tok.Accent.Blue.SurfacePressed` in
-pure black), while the current hit uses `tok.Accent.Brand.Border` in light/dark
-(blended 45% toward `tok.Accent.Brand.SurfacePressed` in pure black to preserve
-AA text contrast). With a positive `Height` and a mounted viewport, the reader
+The current match uses the brand highlight. Other matches use blue.
+Code and table matches use outlines when an opaque fill would cover the text.
+With a positive `Height` and a mounted viewport, the reader
 scrolls to a new match. A repeated jump to the same match can leave manual
 scrolling intact. At zero height the reader leaves parent scrolling to the host.
 Resizing or changing font size updates the highlight geometry. Escape or close
@@ -294,8 +295,9 @@ Use `SetFindOpen` and `SetFindQuery` to control search. Bind to `FindCurrent()`
 and `FindCount()` for the result position and count. Search covers the full
 document. In a bounded reader, a new match takes precedence over a pending
 heading jump. The reader reveals the match after layout, including matches
-in horizontally scrolled code. Code and table matches use outlines when
-an opaque fill would cover the text.
+in horizontally scrolled code. Search follows the unwrapped lines of a
+display math block. If a formula or table extends beyond the viewport,
+its highlight can shift after you scroll that block horizontally.
 
 `MarkdownReader-13` shows a long guide with seven occurrences of “压缩”, including
 formatted text, a link, a table and code. Its style, color mode and body-size

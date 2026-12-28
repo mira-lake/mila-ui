@@ -47,23 +47,17 @@ func focusRailBaseKey(key any) string {
 		// Maps and slices can refer to themselves through interfaces.
 		// Use identity for references and avoid recursively formatting
 		// containers. The scope disambiguates repeated encodings.
-		var id string
-		switch reflect.TypeOf(key).Kind() {
+		v := reflect.ValueOf(key)
+		format := "%T:%#v"
+		switch v.Kind() {
 		case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan, reflect.UnsafePointer:
-			id = fmt.Sprintf("%T:%p", key, key)
-		case reflect.Struct, reflect.Array:
-			// Preserve value keys for small comparable records. A record
-			// containing a map or slice is never comparable.
-			v := reflect.ValueOf(key)
-			if v.Type().Size() <= 256 && v.Comparable() {
-				id = fmt.Sprintf("%T:%#v", key, key)
-			} else {
-				id = fmt.Sprintf("%T", key)
+			format = "%T:%p"
+		case reflect.Array, reflect.Struct:
+			if v.Type().Size() > 256 || !v.Comparable() {
+				return keyutil.HashKey("md-fr-v-", fmt.Sprintf("%T", key))
 			}
-		default:
-			id = fmt.Sprintf("%T:%#v", key, key)
 		}
-		return keyutil.HashKey("md-fr-v-", id)
+		return keyutil.HashKey("md-fr-v-", fmt.Sprintf(format, key, key))
 	}
 }
 

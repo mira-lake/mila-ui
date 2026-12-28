@@ -59,11 +59,7 @@ func (m *readerBodyMount) mountNativeView() {
 	viewOpts, updateReveal := m.prepareNativeViewOptions()
 	m.installBlockHook(viewOpts)
 	if st.Native.CodeBlock == nil {
-		c, gate, guards := m.d.c, m.gate, m.guards
-		presMemo, hostInactive, copyCode, trackFind := m.presMemo, m.hostInactive, m.d.o.CopyCode, m.d.o.Find
-		viewOpts.CodeBlock = func(b *nativemd.CodeBlockView) {
-			buildDefaultCodeFence(c, st, gate, guards, presMemo, hostInactive, reducedMotion, copyCode, trackFind, viewOpts, b)
-		}
+		viewOpts.CodeBlock = func(b *nativemd.CodeBlockView) { m.buildDefaultCodeFence(viewOpts, b) }
 	}
 
 	ui.Watch(wrapSig.Get, func(w, _ bool) {
@@ -223,8 +219,8 @@ func (m *readerBodyMount) bindFileLinks(o *nativemd.Options) *FileLinks {
 }
 
 func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
-	c, st, o := m.d.c, m.d.st, m.d.o
-	gate, tracker, find := m.gate, m.tracker, m.find
+	st, o := m.d.st, &m.d.o
+	gate, tracker := m.gate, m.tracker
 	readFocusRail := m.readFocusRail
 
 	canTrackRail := m.d.retained || o.FocusRail
@@ -240,30 +236,6 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 			tracker.scheduleOutlineSync()
 		}
 	}
-	var (
-		scheduleFindSync  func()
-		isFindActive      func() bool
-		getCurrentOrdinal func() int
-		getTheme          func() *nativemd.Theme
-		getRTL            func() bool
-		getWrapCode       func() bool
-		getWinActive      func() bool
-		getTokens         func() *theme.Tokens
-	)
-	if o.Find {
-		findCurrentSig := st.findCurrentSignal()
-		wrapSig := st.wrapSignal()
-		dirReader, winActive, presMemo := m.d.dirReader, m.winActive, m.presMemo
-		scheduleFindSync = func() { find.schedule(c) }
-		isFindActive = func() bool { return find.paintActive() }
-		getCurrentOrdinal = func() int { return findCurrentSig.Peek() }
-		getTheme = func() *nativemd.Theme { return st.Native.Theme }
-		getRTL = func() bool { return dirReader.Peek() == ui.RightToLeft }
-		getWrapCode = func() bool { return wrapSig.Peek() }
-		getWinActive = func() bool { return winActive.Peek() }
-		getTokens = func() *theme.Tokens { return presMemo.Peek().tok }
-	}
-
 	viewOpts.Block = func(doc *parser.Document, i int) bool {
 		if !gate.alive {
 			return false
@@ -295,34 +267,15 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 				b.Kind == parser.MathBlock && viewOpts.Math != nil {
 				return false
 			}
-			st.find.registerBlock(
-				doc, i, viewOpts.PreserveLineBreaks,
-				isFindActive,
-				getCurrentOrdinal,
-				getTheme,
-				getRTL,
-				getWrapCode,
-				getWinActive,
-				getTokens,
-				scheduleFindSync,
-			)
+			m.registerFindBlock(doc, i, viewOpts.PreserveLineBreaks)
 		}
 		return handled
 	}
 }
 
-func buildDefaultCodeFence(
-	c *ui.Context,
-	st *State,
-	gate *readerOwnerGate,
-	guards readerActionGuards,
-	presMemo ui.Reader[*resolvedReaderPresentation],
-	hostInactive *ui.Memo[bool],
-	reducedMotion ui.Reader[bool],
-	copyCode, trackFind bool,
-	viewOpts *nativemd.Options,
-	b *nativemd.CodeBlockView,
-) {
+func (m *readerBodyMount) buildDefaultCodeFence(viewOpts *nativemd.Options, b *nativemd.CodeBlockView) {
+	c, st := m.d.c, m.d.st
+	copyCode := m.d.o.CopyCode
 	wrapSig := st.wrapSignal()
 	lang := b.Language
 
@@ -341,7 +294,7 @@ func buildDefaultCodeFence(
 			s.BorderWidth(1),
 			s.Overflow(s.Clip),
 			s.Dynamic(func() s.Attr {
-				th := presMemo.Get().theme
+				th := m.presMemo.Get().theme
 				return s.Of(
 					s.Background(th.CodeBlockBackground),
 					s.BorderColor(th.CodeBlockBorder),
@@ -380,11 +333,11 @@ func buildDefaultCodeFence(
 						st,
 						b.Code,
 						b.Open,
-						guards.isDisabledNow,
-						guards.isInactiveNow,
-						hostInactive,
-						guards.actionStamp,
-						reducedMotion,
+						m.guards.isDisabledNow,
+						m.guards.isInactiveNow,
+						m.hostInactive,
+						m.guards.actionStamp,
+						m.d.reducedMotion,
 					)
 				}
 			})
@@ -392,7 +345,7 @@ func buildDefaultCodeFence(
 		ui.DynamicOn(wrapSig.Get, func(wrap bool) {
 			viewOpts.WrapCode = wrap
 			bodyEl := b.Body()
-			if gate.alive && trackFind {
+			if m.gate.alive && m.d.o.Find {
 				st.find.registerCodeBody(b.SourceLine, bodyEl)
 			}
 		})
@@ -401,25 +354,18 @@ func buildDefaultCodeFence(
 
 func (m *readerBodyMount) bindNativeViewElement(v *nativemd.ViewElement) {
 	st := m.d.st
-	trackHeadings, boundedH := m.d.o.TrackHeadings, m.d.boundedH
-	gate, tracker, find := m.gate, m.tracker, m.find
-	presMemo, dirReader := m.presMemo, m.d.dirReader
-	winHidden, winActive := m.winHidden, m.winActive
-	readFocusRail := m.readFocusRail
-	scroll, wrapSig, findCurrentSig := st.Scroll(), st.wrapSignal(), st.findCurrentSignal()
-
 	v.Element.Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Dynamic(func() s.Attr {
-			pres := presMemo.Get()
-			rtl := dirReader.Get() == ui.RightToLeft
+			pres := m.presMemo.Get()
+			rtl := m.d.dirReader.Get() == ui.RightToLeft
 			startPad := float32(0)
-			if readFocusRail() {
+			if m.readFocusRail() {
 				startPad = focusRailGutter
 			}
 			endPad := float32(0)
-			if boundedH > 0 && scroll.MaxY() > 0.5 {
+			if m.d.boundedH > 0 && st.Scroll().MaxY() > 0.5 {
 				endPad = st.scrollbarGutter()
 			}
 			leftPad, rightPad := startPad, endPad
@@ -434,33 +380,36 @@ func (m *readerBodyMount) bindNativeViewElement(v *nativemd.ViewElement) {
 	)
 	mount.BindLabel(v.Element, m.d.o.Label)
 
-	if trackHeadings {
+	if m.d.o.TrackHeadings {
 		readers.WatchUint64(func() uint64 {
 			sz := v.Element.Size().Get()
 			return uint64(math.Float32bits(sz.Width+0))<<32 | uint64(math.Float32bits(sz.Height+0))
 		}, func(packed, _ uint64) {
 			if math.Float32frombits(uint32(packed)) > 0 {
-				tracker.scheduleOutlineSync()
+				m.tracker.scheduleOutlineSync()
 			}
 		})
 	}
 
 	v.Element.DrawOver(func(p *ui.Painter, rect ui.Rect) {
-		if !gate.alive {
+		if !m.gate.alive {
 			return
 		}
 		st.outline.jumpPending = false
-		if v.Element.Valid() && ui.Untrack(readFocusRail) && !winHidden.Peek() {
-			if tracker.railNeedsSync(v.Element.Bounds()) {
-				tracker.scheduleRailSync()
+		if v.Element.Valid() && ui.Untrack(m.readFocusRail) && !m.winHidden.Peek() {
+			if m.tracker.railNeedsSync(v.Element.Bounds()) {
+				m.tracker.scheduleRailSync()
 			}
 		}
-		if find.paintActive() && len(st.find.overlayEntries) > 0 {
-			ptok := presMemo.Peek().tok
-			tok := paintutil.WindowTokens(p, ptok, winActive.Peek())
+		if m.find.paintActive() && len(st.find.overlayEntries) > 0 {
+			ptok := m.presMemo.Peek().tok
+			tok := paintutil.WindowTokens(p, ptok, m.winActive.Peek())
+			if vp := st.outline.viewportEl; vp.Valid() {
+				rect = rect.Intersect(vp.Bounds())
+			}
 			st.find.paintOverlayBlocks(
-				p, clipRect(rect, viewportBounds(st.outline.viewportEl, rect)), findCurrentSig.Peek(), tok,
-				st.Native.Theme, dirReader.Peek() == ui.RightToLeft, wrapSig.Peek(),
+				p, rect, st.findCurrentSignal().Peek(), tok,
+				st.Native.Theme, m.d.dirReader.Peek() == ui.RightToLeft, st.wrapSignal().Peek(),
 			)
 		}
 	})

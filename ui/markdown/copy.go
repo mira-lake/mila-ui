@@ -147,12 +147,12 @@ func bindCopyRetireKey(st *State, source func() string, hostInactive, reduced ui
 		})
 	}
 	if source != nil {
-		initSrc := false
-		ui.Watch(source, func(_, _ string) {
-			if initSrc {
+		previous := ui.Untrack(source)
+		ui.Watch(source, func(next, _ string) {
+			if next != previous {
 				bump()
+				previous = next
 			}
-			initSrc = true
 		})
 	}
 	if hostInactive != nil {

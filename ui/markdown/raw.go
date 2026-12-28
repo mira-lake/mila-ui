@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -33,11 +34,12 @@ func formatJSONWithLimit(source string, maxOutputBytes int) (string, error) {
 	if maxOutputBytes <= 0 {
 		return source, errFormatJSONOutputLimit
 	}
-	if _, ok := projectedJSONIndentSize(source, maxOutputBytes); !ok {
+	text := strings.TrimLeft(source, " \t\n\r")
+	if _, ok := projectedJSONIndentSize(text, maxOutputBytes); !ok {
 		return source, errFormatJSONOutputLimit
 	}
 	var b bytes.Buffer
-	if err := json.Indent(&b, []byte(source), "", "  "); err != nil {
+	if err := json.Indent(&b, []byte(text), "", "  "); err != nil {
 		return source, err
 	}
 	if b.Len() > maxOutputBytes {

@@ -89,8 +89,7 @@ func (a *inlineAtoms) angle(s string) int {
 	if n := angleLink(s[1:]); n > 0 {
 		return n + 1
 	}
-	n, _ := inlineTag(s)
-	return n
+	return inlineTag(s, nil)
 }
 
 // angleLink receives the text following '<', including the closing '>'.
@@ -138,14 +137,14 @@ func angleLink(s string) int {
 	return 0
 }
 
-// inlineTag recognizes a complete opening or closing tag and returns its
-// byte length and first alt value. Quoted attributes can contain '>'.
-func inlineTag(s string) (int, string) {
-	n, alt, _ := inlineAttribute(s, "alt")
-	return n, alt
+type tagAttrs struct {
+	alt, id, name                string
+	href, hasAlt, hasID, hasName bool
 }
 
-func inlineAttribute(s, attr string) (int, string, bool) {
+// inlineTag recognizes a complete tag and optionally collects the first
+// value for each attribute used when projecting the visible text.
+func inlineTag(s string, attrs *tagAttrs) int {
 	const ws = " \t\r\n"
 	i := 1
 	closing := strings.HasPrefix(s, "</")
@@ -153,14 +152,12 @@ func inlineAttribute(s, attr string) (int, string, bool) {
 		i++
 	}
 	if i >= len(s) || !asciiLetter(s[i]) {
-		return 0, "", false
+		return 0
 	}
 	for i < len(s) && (isASCIIAlnum(s[i]) || s[i] == '-') {
 		i++
 	}
 	rest := s[i:]
-	var alt string
-	found := false
 	for len(rest) > 0 {
 		before := len(rest)
 		rest = strings.TrimLeft(rest, ws)
@@ -168,10 +165,10 @@ func inlineAttribute(s, attr string) (int, string, bool) {
 			break
 		}
 		if rest[0] == '>' {
-			return len(s) - len(rest) + 1, alt, found
+			return len(s) - len(rest) + 1
 		}
 		if !closing && strings.HasPrefix(rest, "/>") {
-			return len(s) - len(rest) + 2, alt, found
+			return len(s) - len(rest) + 2
 		}
 		// A name must be separated from the tag or prior value by space.
 		if closing || len(rest) == before {
@@ -184,8 +181,23 @@ func inlineAttribute(s, attr string) (int, string, bool) {
 		for end < len(rest) && (isASCIIAlnum(rest[end]) || strings.IndexByte("_.:-", rest[end]) >= 0) {
 			end++
 		}
-		take := !found && strings.EqualFold(rest[:end], attr)
-		found = found || take
+		var attr *string
+		if attrs != nil {
+			name := rest[:end]
+			switch {
+			case strings.EqualFold(name, "href"):
+				attrs.href = true
+			case !attrs.hasAlt && strings.EqualFold(name, "alt"):
+				attr = &attrs.alt
+				attrs.hasAlt = true
+			case !attrs.hasID && strings.EqualFold(name, "id"):
+				attr = &attrs.id
+				attrs.hasID = true
+			case !attrs.hasName && strings.EqualFold(name, "name"):
+				attr = &attrs.name
+				attrs.hasName = true
+			}
+		}
 		tail := rest[end:]
 		valueStart, assigned := strings.CutPrefix(strings.TrimLeft(tail, ws), "=")
 		if !assigned {
@@ -206,36 +218,41 @@ func inlineAttribute(s, attr string) (int, string, bool) {
 			}
 			value, rest = rest[:end], rest[end:]
 		}
-		if take {
-			alt = value
+		if attr != nil {
+			*attr = value
 		}
 	}
-	return 0, "", false
+	return 0
 }
 
-// inlineLinkTail consumes a complete parenthesized destination and optional
-// title. On a failed match the delimiters remain part of the paragraph.
-func inlineLinkTail(s string) int {
-	space := func(i int) int {
+// The block parser normalizes CR and CRLF before scanning link whitespace.
+func linkSpace(s string, i int) int {
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+		i++
+	}
+	if i < len(s) && (s[i] == '\n' || s[i] == '\r') {
+		if s[i] == '\r' && i+1 < len(s) && s[i+1] == '\n' {
+			i++
+		}
+		i++
 		for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
 			i++
 		}
-		if i < len(s) && s[i] == '\n' {
-			i++
-			for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
-				i++
-			}
-		}
-		return i
 	}
-	i := space(1)
+	return i
+}
+
+// Only skip a complete destination and optional title. Otherwise the
+// delimiters in a malformed link are part of the paragraph.
+func inlineLinkTail(s string) int {
+	i := linkSpace(s, 1)
 	if i < len(s) && s[i] == '<' {
 		i++
 		for i < len(s) && s[i] != '>' {
-			if s[i] == '<' || s[i] == '\n' {
+			if s[i] == '<' || s[i] == '\n' || s[i] == '\r' {
 				return 0
 			}
-			if s[i] == '\\' && i+1 < len(s) && strings.ContainsRune("<>\\", rune(s[i+1])) {
+			if s[i] == '\\' && i+1 < len(s) && (s[i+1] == '<' || s[i+1] == '>' || s[i+1] == '\\') {
 				i++
 			}
 			i++
@@ -249,7 +266,7 @@ func inlineLinkTail(s string) int {
 		for i < len(s) && s[i] > ' ' && s[i] != 127 {
 			switch s[i] {
 			case '\\':
-				if i+1 < len(s) && strings.ContainsRune("()\\", rune(s[i+1])) {
+				if i+1 < len(s) && (s[i+1] == '(' || s[i+1] == ')' || s[i+1] == '\\') {
 					i++
 				}
 			case '(':
@@ -269,8 +286,8 @@ func inlineLinkTail(s string) int {
 			return 0
 		}
 	}
-	j := space(i)
-	if j > i && j < len(s) && strings.ContainsRune("\"'(", rune(s[j])) {
+	j := linkSpace(s, i)
+	if j > i && j < len(s) && (s[j] == '"' || s[j] == '\'' || s[j] == '(') {
 		quote := s[j]
 		if quote == '(' {
 			quote = ')'
@@ -285,7 +302,7 @@ func inlineLinkTail(s string) int {
 			}
 			j++
 		}
-		j = space(j + 1)
+		j = linkSpace(s, j+1)
 	}
 	if j < len(s) && s[j] == ')' {
 		return j + 1

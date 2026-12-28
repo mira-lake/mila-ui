@@ -30,6 +30,7 @@ type flowWindow struct {
 	shownY          float32
 	targetY         float32
 	placed          bool
+	menuPending     bool
 	up              bool
 }
 
@@ -118,6 +119,9 @@ func (f *flowWindow) Place(w, h float32) {
 	if reading && shown.Y == f.shownY {
 		vis.Y = f.targetY
 	}
+	if shown.Y != f.shownY || shown.H <= 0 {
+		f.menuPending = false
+	}
 	f.shownY = shown.Y
 	if vis.H > 0 && vis.Y != f.targetY {
 		f.up = vis.Y < f.targetY
@@ -152,7 +156,7 @@ func (f *flowWindow) Place(w, h float32) {
 	changed := false
 	for i := 0; i <= tail; i++ {
 		// Skip runs outside the clip, preserving mounted and selected rows.
-		if i >= 2 && i < tail && estimate == f.sizes.estimate && f.initial.Y <= y {
+		if !f.menuPending && i >= 2 && i < tail && estimate == f.sizes.estimate && f.initial.Y <= y {
 			for len(mounted) > 0 && mounted[0] < i {
 				mounted = mounted[1:]
 			}
@@ -184,7 +188,7 @@ func (f *flowWindow) Place(w, h float32) {
 		// prefix once on entry to keep the same document coordinate.
 		prefix := f.initial.Y > y && unmeasured
 		near := vis.H > 0 && end >= vis.Y-vis.H && before <= vis.Y+2*vis.H
-		if i < 2 || i == tail || prefix || i >= f.selected.first && i < f.selected.end ||
+		if f.menuPending || i < 2 || i == tail || prefix || i >= f.selected.first && i < f.selected.end ||
 			near && (!pendingTail || view != nil) ||
 			view != nil && ui.Untrack(view.Element.FocusWithin) {
 			active = append(active, i)
@@ -254,8 +258,23 @@ func (f *flowWindow) Place(w, h float32) {
 	f.targetY = vis.Y
 }
 
+func (f *flowWindow) mountAll() {
+	if len(f.active) >= len(f.sections) {
+		return
+	}
+	all := make([]int, len(f.sections))
+	for i := range all {
+		all[i] = i
+	}
+	f.setActive(all)
+}
+
 func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[string]) {
 	copyMarkdown := func() {
+		if f.menuPending {
+			f.menuPending = false
+			f.el.Relayout()
+		}
 		text := source.Peek()
 		if parts := selectedTexts(f.el); len(parts) > 0 {
 			text = nativemd.CopyMarkdown(parts)
@@ -267,6 +286,10 @@ func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[string]) {
 	}
 	f.el.OnShortcut(ui.Cmd|ui.Shift, ui.KeyC, copyMarkdown)
 	f.el.ContextMenu(func(menu *ui.Menu) {
+		// The menu dispatches directly to the native selection owner. Keep
+		// its targets mounted until selection, new input or a viewport move.
+		f.menuPending = true
+		f.el.Relayout()
 		menu.EditItems()
 		menu.Item(fenceCopyText(c, "copyAsMarkdown")).OnClick(copyMarkdown)
 	})
@@ -292,6 +315,9 @@ func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[string]) {
 		nextRange = r
 		return nextRange == prevRange
 	}, func() {
+		if nextRange.end > 0 {
+			f.menuPending = false
+		}
 		f.selected = nextRange
 		f.el.Relayout()
 		prevRange = nextRange
@@ -301,12 +327,14 @@ func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[string]) {
 	mount.ObserveInput(f.el, func(ev ui.InputEvent) {
 		selectAll := ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyA && ev.Mods == ui.Cmd ||
 			ev.Kind == ui.InputCommand && ev.Text == "selectAll"
-		if selectAll && len(f.active) < len(f.sections) && !c.FocusTakesText() {
-			all := make([]int, len(f.sections))
-			for i := range all {
-				all[i] = i
-			}
-			f.setActive(all)
+		if f.menuPending && (ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown) {
+			f.menuPending = false
+			f.el.Relayout()
+		}
+		// The native text list is cached per frame. A command sharing a
+		// frame with an earlier pointer hit may still see the old list.
+		if selectAll && c.FocusSelectsText() {
+			f.mountAll()
 		}
 	})
 }

@@ -10,32 +10,23 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type readerHeaderDeps struct {
-	c              *ui.Context
-	st             *State
-	hasTitle       func() bool
-	find           bool
-	showFind       func() bool
-	controls       bool
-	copySource     bool
-	hasActions     bool
-	readSource     func() string
-	sourceDyn      bool
-	wrapSig        *ui.Signal[bool]
-	findOpenSig    *ui.Signal[bool]
-	isDisabledNow  func() bool
-	isInactiveNow  func() bool
-	hostInactive   ui.Reader[bool]
-	isCurrentOwner func() bool
-	sourceStamp    func() uint64
-	actionStamp    func() uint64
-	title          prop.Text
-	actions        func()
-	onToggleFind   func()
+func (m *readerBodyMount) hasTitle() bool { return prop.ReadText(m.d.o.Title) != "" }
+
+func (m *readerBodyMount) showFind() bool {
+	return m.d.o.Find && !m.readStreaming() && !m.readPaused()
 }
 
-func buildMarkdownHeader(d readerHeaderDeps) {
-	c := d.c
+func (m *readerBodyMount) buildHeaderSlot() {
+	o := &m.d.o
+	if o.Controls || o.CopySource || o.Actions != nil {
+		m.buildHeader()
+	} else if o.Find || o.Title != nil {
+		ui.Show(func() bool { return m.hasTitle() || m.showFind() }, func() { m.buildHeader() })
+	}
+}
+
+func (m *readerBodyMount) buildHeader() {
+	c, st, o := m.d.c, m.d.st, &m.d.o
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -44,8 +35,8 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 		s.Gap(6),
 		s.Align(s.Center),
 	).Children(func() {
-		if d.title != nil {
-			ui.Show(d.hasTitle, func() {
+		if o.Title != nil {
+			ui.Show(func() bool { return m.hasTitle() }, func() {
 				ui.Icon(icons.FileText()).AccessHidden(true).Style(
 					s.Width(14),
 					s.Height(14),
@@ -54,7 +45,7 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 						return s.TextColor(tok.Text.Muted)
 					}),
 				)
-				ui.Text(d.title).Tooltip(d.title).Style(
+				ui.Text(o.Title).Tooltip(o.Title).Style(
 					s.Grow(1),
 					s.MinWidth(0),
 					s.SingleLine(true),
@@ -69,49 +60,51 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 			ui.Spacer()
 		}
 
-		if d.hasActions && d.actions != nil {
-			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(d.actions)
+		if o.Actions != nil {
+			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(o.Actions)
 		}
 
-		if d.find {
-			ui.Show(d.showFind, func() {
+		if o.Find {
+			ui.Show(func() bool { return m.showFind() }, func() {
+				open := st.findOpenSignal().Get
 				findBtn := codechrome.QuietTool(
 					i18n.Live(c, "markdownFind"),
 					icons.Search(),
-				).Disabled(d.hostInactive.Get).Checked(d.findOpenSig.Get).Expanded(d.findOpenSig.Get)
-				codechrome.StyleActiveToolWhen(findBtn, d.findOpenSig.Get, 0.1)
-				bindGuardedClick(findBtn, d.isInactiveNow, d.actionStamp, d.onToggleFind)
+				).Checked(open).Expanded(open)
+				codechrome.StyleActiveToolWhen(findBtn, open, 0.1)
+				bindGuardedClick(findBtn, m.guards.isInactiveNow, m.guards.actionStamp, func() { m.find.toggle() })
 			})
 		}
 
-		if d.controls {
+		if o.Controls {
+			wrap := st.wrapSignal()
 			wrapBtn := codechrome.QuietTool(
 				i18n.Live(c, "markdownWrapCode"),
 				icons.WrapText(),
-			).Checked(d.wrapSig.Get)
-			codechrome.StyleActiveToolWhen(wrapBtn, d.wrapSig.Get, 0.1)
-			bindGuardedClick(wrapBtn, d.isInactiveNow, d.actionStamp, func() {
-				if d.isCurrentOwner != nil && !d.isCurrentOwner() {
+			).Checked(wrap.Get)
+			codechrome.StyleActiveToolWhen(wrapBtn, wrap.Get, 0.1)
+			bindGuardedClick(wrapBtn, m.guards.isInactiveNow, m.guards.actionStamp, func() {
+				if !m.gate.alive {
 					return
 				}
-				d.st.SetWrapCode(!d.wrapSig.Peek())
+				st.SetWrapCode(!wrap.Peek())
 			})
 		}
 
-		if d.copySource {
+		if o.CopySource {
 			var watchSource func() string
-			if d.sourceDyn {
-				watchSource = d.readSource
+			if m.d.sourceDyn {
+				watchSource = m.readCurrentSource
 			}
 			buildSourceCopyTool(
 				c,
-				d.st,
+				st,
 				watchSource,
-				func() string { return ui.Untrack(d.readSource) },
-				d.isDisabledNow,
-				d.isInactiveNow,
-				d.hostInactive,
-				d.sourceStamp,
+				func() string { return ui.Untrack(m.readCurrentSource) },
+				m.guards.isDisabledNow,
+				m.guards.isInactiveNow,
+				m.hostInactive,
+				m.guards.sourceStamp,
 			)
 		}
 	})

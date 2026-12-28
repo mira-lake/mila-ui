@@ -115,7 +115,8 @@ func (t *readerGeometryTracker) registerHeading(d *parser.Document, i int) {
 }
 
 func (o *outlineState) snapshotHeadings(root ui.Rect) []Heading {
-	var notes readerFind
+	var notesDoc *parser.Document
+	var numbers map[string]int
 	live := make([]headingMarker, 0, len(o.markers))
 	for _, m := range o.markers {
 		if !m.el.Valid() {
@@ -125,7 +126,10 @@ func (o *outlineState) snapshotHeadings(root ui.Rect) []Heading {
 		if i := m.blockIdx; i > 0 && i < m.doc.Len() {
 			if b := m.doc.Block(i); b.Kind == parser.Heading {
 				m.start, m.level = b.Start, b.Level
-				numbers, _ := notes.footnoteNumbersWithSig(m.doc)
+				if notesDoc != m.doc {
+					notesDoc = m.doc
+					numbers, _ = computeFootnoteNumbers(m.doc)
+				}
 				m.label, _, _ = inlineContent(m.doc, i, nil, b.Level, numbers, false, false)
 			}
 		}

@@ -134,13 +134,13 @@ func (f *mountedFind) sourceChanged(c *ui.Context, replaced bool) {
 	f.st.find.hasScrolled = false
 	if f.st.findOpenSignal().Peek() {
 		f.resetPending = true
-		f.schedule(c)
+		f.schedule()
 	}
 }
 
 // Block registration, removal and in-place source edits share one refresh
 // after the native view has updated. A replacement invalidates the old post.
-func (f *mountedFind) schedule(c *ui.Context) {
+func (f *mountedFind) schedule() {
 	index := &f.st.find
 	if index.dirtyPost || !f.isCurrentOwner() {
 		return
@@ -148,7 +148,7 @@ func (f *mountedFind) schedule(c *ui.Context) {
 	index.postGen++
 	gen := index.postGen
 	index.dirtyPost = true
-	c.Post(func() {
+	f.c.Post(func() {
 		if gen != index.postGen {
 			return
 		}
@@ -201,7 +201,7 @@ func (f *mountedFind) clearResults() {
 	clear(st.find.matchesByEntry)
 	clear(st.find.overlayEntries)
 	st.find.overlayEntries = st.find.overlayEntries[:0]
-	f.publish(nil, nil, 0)
+	f.publish(0)
 }
 
 func (f *mountedFind) move(delta int) {
@@ -250,8 +250,7 @@ func (f *mountedFind) update(reset bool, delta int) {
 			}
 		}
 		st.findCurrentSignal().Set(current)
-		m := matches[current-1]
-		f.scrollToMatch(entries[m.entryIdx], m, current)
+		f.positionMatch(current, true)
 		if len(index.overlayEntries) > 0 {
 			if v := st.viewSignal().Peek(); v != nil {
 				v.Element.Repaint()
@@ -259,16 +258,15 @@ func (f *mountedFind) update(reset bool, delta int) {
 		}
 		return
 	}
-	f.publish(entries, matches, current)
+	f.publish(current)
 }
 
-func (f *mountedFind) publish(entries []*findBlockEntry, matches []findMatch, current int) {
+func (f *mountedFind) publish(current int) {
 	st := f.st
-	st.findCountSignal().Set(len(matches))
+	st.findCountSignal().Set(len(st.find.matches))
 	st.findCurrentSignal().Set(current)
 	if current > 0 {
-		m := matches[current-1]
-		f.scrollToMatch(entries[m.entryIdx], m, current)
+		f.positionMatch(current, true)
 	} else {
 		st.find.hasScrolled = false
 	}
@@ -277,13 +275,22 @@ func (f *mountedFind) publish(entries []*findBlockEntry, matches []findMatch, cu
 	}
 }
 
-func (f *mountedFind) scrollToMatch(e *findBlockEntry, m findMatch, ordinal int) {
-	f.positionMatch(e, m, ordinal, true)
-}
-
-func (f *mountedFind) positionMatch(e *findBlockEntry, m findMatch, ordinal int, retry bool) {
+func (f *mountedFind) positionMatch(ordinal int, retry bool) {
 	st := f.st
-	key := findScrollKey{query: st.find.lastQuery, ordinal: ordinal, entryID: e.id, byteStart: m.byteStart}
+	index := &st.find
+	if ordinal < 1 || ordinal > len(index.matches) {
+		return
+	}
+	m := index.matches[ordinal-1]
+	if m.entryIdx >= len(index.sorted) {
+		return
+	}
+	e := index.sorted[m.entryIdx]
+	if !e.el.Valid() {
+		return
+	}
+	query := index.lastQuery
+	key := findScrollKey{query: query, ordinal: ordinal, entryID: e.id, byteStart: m.byteStart}
 	if st.find.hasScrolled && st.find.lastScrolled == key {
 		return
 	}
@@ -308,8 +315,8 @@ func (f *mountedFind) positionMatch(e *findBlockEntry, m findMatch, ordinal int,
 			rev, session, post := st.anchorRev, st.find.sessionGen, st.find.postGen
 			overlay.AfterLayout(f.c, func() {
 				if f.paintActive() && st.anchorRev == rev && st.find.sessionGen == session && st.find.postGen == post &&
-					st.findQuerySignal().Peek() == key.query && st.findCurrentSignal().Peek() == ordinal && e.el.Valid() {
-					f.positionMatch(e, m, ordinal, false)
+					st.findQuerySignal().Peek() == query && st.findCurrentSignal().Peek() == ordinal {
+					f.positionMatch(ordinal, false)
 				}
 			})
 		}
