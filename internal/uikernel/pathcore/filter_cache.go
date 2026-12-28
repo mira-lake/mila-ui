@@ -292,7 +292,7 @@ func (c *FilterCache) ValidateCreateName(name string, style Style) NameProblem {
 }
 
 // FindSiblingIndex searches the unfiltered index for an exact sibling match
-// (case-insensitive on Windows, exact on POSIX), caching the last lookup.
+// and caches the last lookup. Windows ignores case and trailing ASCII spaces.
 // It returns -1 when no sibling matches.
 func (c *FilterCache) FindSiblingIndex(name string, style Style) int {
 	if c == nil || len(c.index.meta) == 0 {
@@ -312,7 +312,7 @@ func (c *FilterCache) FindSiblingIndex(name string, style Style) int {
 		index := -1
 		if style == StyleWindows {
 			for i, candidate := range c.index.names {
-				if strings.EqualFold(candidate, target) {
+				if equalName(candidate, target, style) {
 					index = i
 					break
 				}

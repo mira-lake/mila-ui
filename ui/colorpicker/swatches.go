@@ -312,14 +312,7 @@ func swatchesStrip(
 					swatchRadius := tok.Radius.Control
 					paintColorWell(p, r, swatchRadius, paintColor, isDarkCanvas(tok), tok.Border.Subtle)
 					if selectedMemo.Peek() {
-						resolved := paintutil.Color(p.Theme(), paintColor).SRGB()
-						ring := sampleLightInk
-						if resolved.A > 140 && colorcore.RelativeLuminance(toCoreRGBA(resolved)) > 0.45 {
-							ring = sampleDarkInk
-						}
-						const selectInset float32 = 3
-						inset := ui.Rect{X: r.X + selectInset, Y: r.Y + selectInset, W: r.W - 2*selectInset, H: r.H - 2*selectInset}
-						p.Border(inset, ring, 1.75, theme.NestedRadius(swatchRadius, selectInset))
+						paintSwatchSelection(p, r, swatchRadius, paintColor)
 					}
 					if ui.Untrack(btn.FocusVisible) {
 						paintSampleFocus(p, r, swatchRadius, tok.Focus)
@@ -357,4 +350,15 @@ func swatchesStrip(
 			}
 		})
 	})
+}
+
+func paintSwatchSelection(p *ui.Painter, r ui.Rect, radius float32, color s.Color) {
+	resolved := paintutil.Color(p.Theme(), color).SRGB()
+	ring := sampleLightInk
+	if resolved.A > 140 && colorcore.RelativeLuminance(toCoreRGBA(resolved)) > 0.45 {
+		ring = sampleDarkInk
+	}
+	const inset float32 = 3
+	inner := ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}
+	p.Border(inner, ring, 1.75, theme.NestedRadius(radius, inset))
 }

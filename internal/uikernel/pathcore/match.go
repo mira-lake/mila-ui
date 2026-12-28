@@ -28,8 +28,8 @@ func prepareQuery(query string) preparedQuery {
 	if strings.TrimSpace(query) == "" {
 		return preparedQuery{empty: true}
 	}
-	if kernelbase.IsASCII(query) {
-		low := strings.ToLower(query)
+	low := strings.ToLower(query)
+	if kernelbase.IsASCII(low) {
 		var lowRunes []rune
 		if len(low) > unicodeQueryStackCap {
 			lowRunes = make([]rune, len(low))
@@ -44,8 +44,8 @@ func prepareQuery(query string) preparedQuery {
 			failure:       queryFailure(lowRunes),
 		}
 	}
-	low := lowerRunes(query)
-	return preparedQuery{lowQueryRunes: low, failure: queryFailure(low)}
+	runes := []rune(low)
+	return preparedQuery{lowQueryRunes: runes, failure: queryFailure(runes)}
 }
 
 // Long queries share a KMP failure table across the listing. Short
@@ -136,7 +136,10 @@ func fuzzyMatchPreparedInto(name, lowerName string, pq preparedQuery, dst []Matc
 	if name == "" {
 		return 0, dst, false
 	}
-	if pq.ascii && kernelbase.IsASCII(name) {
+	if kernelbase.IsASCII(name) {
+		if !pq.ascii {
+			return 0, dst, false
+		}
 		return fuzzyMatchASCIIInto(name, lowerName, pq, dst)
 	}
 	return fuzzyMatchUnicodeInto(name, lowerName, pq, dst)
@@ -315,14 +318,6 @@ func scorePositionsASCII(raw string, pos []int) int {
 		score = 380
 	}
 	return score
-}
-
-func lowerRunes(text string) []rune {
-	runes := []rune(text)
-	for i, r := range runes {
-		runes[i] = unicode.ToLower(r)
-	}
-	return runes
 }
 
 func fuzzyMatchUnicodeInto(name, lowerName string, pq preparedQuery, dst []MatchSpan) (int, []MatchSpan, bool) {
@@ -711,6 +706,17 @@ func filterIndex(
 		exts = prepareExtensions(opts.AllowedExtensions)
 	}
 	sameStyle := idx.style == style
+	revealKey := CanonicalPathKey(opts.RevealPath, style)
+	hidden := func(i int, desc EntryDescriptor) bool {
+		if revealHidden || (!desc.Hidden && !IsHiddenName(desc.Name)) {
+			return false
+		}
+		if revealKey == "" {
+			return true
+		}
+		_, key := resolveEntryPath(desc, meta[i].pathKey, loadedDir, style, sameStyle)
+		return key != revealKey
+	}
 	needPreSortFav := !hasQuery && favs != nil && len(favs.set) > 0
 
 	var rows []matchRow
@@ -722,7 +728,7 @@ func filterIndex(
 			capHint, countedHidden := 0, 0
 			for i := range n {
 				desc := read(i)
-				if !revealHidden && (desc.Hidden || IsHiddenName(desc.Name)) && (opts.RevealPath == "" || desc.Path != opts.RevealPath) {
+				if hidden(i, desc) {
 					countedHidden++
 					continue
 				}
@@ -744,7 +750,7 @@ func filterIndex(
 	)
 	for i := range n {
 		desc := read(i)
-		if !revealHidden && (desc.Hidden || IsHiddenName(desc.Name)) && (opts.RevealPath == "" || desc.Path != opts.RevealPath) {
+		if hidden(i, desc) {
 			hiddenCount++
 			continue
 		}

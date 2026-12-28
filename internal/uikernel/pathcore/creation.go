@@ -158,6 +158,10 @@ func (c *CreateTracker) ApplyResult(
 	if c == nil || (res.RequestID != 0 && res.RequestID != c.ActiveReq) {
 		return CreateApplyOutcome{Kind: CreateIgnored}
 	}
+	// An unsubmitted draft has no request that a host reply can complete.
+	if c.Open && !c.Pending {
+		return CreateApplyOutcome{Kind: CreateIgnored}
+	}
 	style := ResolveStyle(currentStyle, res.CreatedPath, res.ParentPath, currentDir)
 	createdPath := Normalize(res.CreatedPath, style)
 	parentPath := Normalize(res.ParentPath, style)
@@ -170,14 +174,16 @@ func (c *CreateTracker) ApplyResult(
 	if res.RequestID == 0 && c.Pending && (msg != "" || !EqualPath(createdPath, c.requestedPath, style)) {
 		return CreateApplyOutcome{Kind: CreateIgnored}
 	}
+	name := baseNormalized(createdPath, style)
 	actualParent, hasParent := parentNormalized(createdPath, style)
-	if !hasParent && createdPath != "" && createdPath != "." && createdPath != ".." && !IsAbsolute(createdPath, style) {
+	// Only a relative leaf can have an implicit parent. Unresolved parent
+	// steps have no parent to navigate to and cannot name a created child.
+	if !hasParent && name != "" && name != "." && name != ".." && !IsAbsolute(createdPath, style) {
 		actualParent, hasParent = ".", true
 	}
 	if parentPath == "" && hasParent {
 		parentPath = actualParent
 	}
-	name := baseNormalized(createdPath, style)
 	if msg == "" {
 		if !hasParent || !EqualPath(parentPath, actualParent, style) ||
 			(c.TargetDir != "" && !EqualPath(createdPath, c.TargetDir, style)) ||
@@ -330,10 +336,12 @@ func ResolveTarget(in TargetInput) ResolvedTarget {
 			CanConfirm: false,
 		}
 	case LoadNotFound:
-		name := BaseName(parts.FullTarget, style)
-		if !in.FileMode && in.CreatePolicy == CreateAuto && parts.FullTarget != "" &&
+		style = ResolveStyle(style, parts.FullTarget)
+		target := Normalize(parts.FullTarget, style)
+		name := baseNormalized(target, style)
+		if !in.FileMode && in.CreatePolicy == CreateAuto &&
 			(parts.Query == "" || validateSegment(parts.Query, style) == NameOK) &&
-			validateSegment(name, style) == NameOK {
+			validMissingPath(target, style) {
 			return ResolvedTarget{
 				Path:       parts.FullTarget,
 				Name:       name,
