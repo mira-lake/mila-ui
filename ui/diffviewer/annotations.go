@@ -22,7 +22,7 @@ func isValidAnnotationHeight(h float32) bool {
 // In a read-only split comparison, the empty side of a file has no
 // addressable text row. Keep its line-zero notes below the native viewport
 // without adding a line to either buffer or changing the comparison.
-func (v *viewer) fileNotes(input ui.Element) {
+func (v *viewer) fileNotes(input, grip ui.Element) {
 	d := v.d
 	fitMode := ui.NewMemo(func() bool { return v.config.Get().fit })
 	notes := ui.NewMemoFunc(func() *[]editor.DiffAnnotation {
@@ -53,6 +53,10 @@ func (v *viewer) fileNotes(input ui.Element) {
 	ui.Dynamic(func() {
 		items := *notes.Get()
 		fit := fitMode.Get()
+		// A buffer edit can move notes into or out of the footer without
+		// changing the stage size or the host revision. Redraw the divider
+		// against the new input height after layout.
+		grip.Repaint()
 		if len(items) == 0 {
 			v.notes = ui.Element{}
 			return

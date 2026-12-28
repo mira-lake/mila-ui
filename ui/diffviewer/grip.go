@@ -65,7 +65,7 @@ func (v *viewer) watchSplitLayout(refresh func()) {
 // uses window distances and accepts every button. Intercept auxiliary
 // presses, transformed drags, and drags while empty-side file notes need
 // same-frame alignment.
-func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
+func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) ui.Element {
 	d := v.d
 	var limit, room float32
 	var anchor ui.Point
@@ -187,4 +187,5 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 			cancel()
 		}
 	})
+	return grip
 }

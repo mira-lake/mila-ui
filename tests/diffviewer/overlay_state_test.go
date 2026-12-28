@@ -167,3 +167,45 @@ func TestPreviewUnchangedNaNRevision(t *testing.T) {
 		t.Errorf("unchanged NaN revision repainted %d nodes vs %d", nan, normal)
 	}
 }
+
+func TestFocusedDividerFollowsFileNotesWithoutRevision(t *testing.T) {
+	d := notedDiff()
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 200}) }, 721, 310)
+	tt.SetLocale("en")
+	tt.Frame()
+	left, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
+	from := ui.Point{X: left.Bounds.X + left.Bounds.W + .5, Y: left.Bounds.Y + 60}
+	tt.Drag(from, ui.Point{X: from.X + 40, Y: from.Y})
+	tt.Frame()
+	left, _ = tt.AccessByRole(ui.RoleTextField, "Old text")
+	x := int(left.Bounds.X + left.Bounds.W + .5)
+	y := int(left.Bounds.Y+left.Bounds.H) + 20
+	accent := tt.Image().RGBAAt(x, int(from.Y))
+	if tt.Image().RGBAAt(x, y) == accent {
+		t.Fatal("divider initially covers file note")
+	}
+	// Changing the same buffer transfers the note between the editor and
+	// the footer, without a host revision or a new splitter.
+	d.Old.Reset("line")
+	tt.Frame()
+	if d.ViewportHeight() != 200 {
+		t.Fatalf("note did not leave footer: viewport=%g", d.ViewportHeight())
+	}
+	if got := tt.Image().RGBAAt(x, y); got != accent {
+		t.Errorf("divider stopped above expanded viewport: %v, want %v", got, accent)
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	x += 10
+	if tt.Image().RGBAAt(x, y) != accent {
+		t.Fatal("focused divider did not move")
+	}
+	d.Old.Reset("")
+	tt.Frame()
+	if d.ViewportHeight() != 152 {
+		t.Fatalf("note did not return to footer: viewport=%g", d.ViewportHeight())
+	}
+	if tt.Image().RGBAAt(x, y) == accent {
+		t.Error("divider extended into restored file note")
+	}
+}

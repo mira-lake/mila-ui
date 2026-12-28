@@ -10,7 +10,7 @@ import (
 )
 
 func TestPatchGutterFollowsOriginalLineNumbers(t *testing.T) {
-	for _, line := range []int{1, 12345} {
+	render := func(line int) float32 {
 		raw := fmt.Sprintf("--- a/a\n+++ b/a\n@@ -%d,1 +%d,1 @@\n-x = before %s\n+x = after %s\n", line, line, strings.Repeat("a", 100), strings.Repeat("a", 100))
 		patch, err := editor.ParsePatch(raw)
 		if err != nil {
@@ -29,5 +29,12 @@ func TestPatchGutterFollowsOriginalLineNumbers(t *testing.T) {
 		if got, want := im.RGBAAt(52, y), im.RGBAAt(8, y); line > 10000 && got != want {
 			t.Errorf("partial patch gutter tint ended before the fifth digit: %v vs %v", got, want)
 		}
+		return d.MaxScrollX(editor.DiffOld)
+	}
+	// The same long text leaves less room when the original file numbers
+	// require five digits rather than the minimum three.
+	low, high := render(1), render(12345)
+	if !(low > 0 && high > low) {
+		t.Fatalf("horizontal extent for line 1 = %g, line 12345 = %g", low, high)
 	}
 }

@@ -12,7 +12,11 @@ import (
 // PatchLastLine returns the highest displayed file coordinate in a native
 // patch separator, whose header always includes both range lengths.
 func PatchLastLine(header string) int {
-	old, rest, ok := strings.Cut(strings.TrimPrefix(header, "@@ -"), " +")
+	body, ok := strings.CutPrefix(header, "@@ -")
+	if !ok {
+		return 0
+	}
+	old, rest, ok := strings.Cut(body, " +")
 	if !ok {
 		return 0
 	}

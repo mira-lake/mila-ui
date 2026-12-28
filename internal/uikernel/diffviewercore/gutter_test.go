@@ -342,6 +342,7 @@ func TestTabsAndSplitWordCacheAndProjection(t *testing.T) {
 
 func TestPatchLastLine(t *testing.T) {
 	for header, want := range map[string]int{
+		"99999,1 +1,1 @@":                   0,
 		"@@ -9998,3 +41,5 @@ section":       10000,
 		"@@ -41,1 +999,2 @@":                1000,
 		"@@ -9000,0 +50,1 @@":               50,

@@ -398,8 +398,8 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 								v.bindPanels(input, disabledSize)
 								v.paintGutter(input)
 								if d.Layout == editor.DiffSplit {
-									v.guardGrip(input, &auxiliary)
-									v.fileNotes(input)
+									grip := v.guardGrip(input, &auxiliary)
+									v.fileNotes(input, grip)
 								}
 							})
 						})
