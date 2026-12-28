@@ -217,6 +217,7 @@ func newReaderBodyMount(d readerBodyDeps, gate *readerOwnerGate) *readerBodyMoun
 
 	findRequested := func() bool { return o.Find && !readStreaming() && !readPaused() }
 	find := &mountedFind{
+		c:              c,
 		st:             st,
 		isCurrentOwner: guards.isCurrentOwner,
 		enabled: ui.NewMemo(func() bool {
@@ -224,7 +225,7 @@ func newReaderBodyMount(d readerBodyDeps, gate *readerOwnerGate) *readerBodyMoun
 			return findRequested() && !inactive
 		}),
 		enabledNow: func() bool { return !guards.isInactiveNow() && ui.Untrack(findRequested) },
-		canFocus:   func() bool { return !winHidden.Peek() && !d.dis.sync() },
+		canFocus:   func() bool { return !guards.isInactiveNow() },
 		dir:        d.dirReader,
 		viewport:   func() (ui.Element, float32) { return st.outline.viewportEl, d.boundedH },
 	}
@@ -343,26 +344,15 @@ func (m *readerBodyMount) buildHeaderSlot() {
 	c, st, o := m.d.c, m.d.st, m.d.o
 	find, guards := m.find, m.guards
 	readCurrentSource, sourceDyn, hostInactive := m.readCurrentSource, m.d.sourceDyn, m.hostInactive
-	mount.KeyedInt(func() int {
-		mask := 0
-		if prop.ReadText(o.Title) != "" {
-			mask |= 1
-		}
-		if find.enabled.Get() {
-			mask |= 2
-		}
-		return mask
-	}, func(mask int) {
-		hasTitle := mask&1 != 0
-		enabledFind := mask&2 != 0
-		if !hasTitle && !o.Controls && !o.CopySource && !enabledFind && o.Actions == nil {
-			return
-		}
+	hasTitle := func() bool { return prop.ReadText(o.Title) != "" }
+	showFind := func() bool { return o.Find && !m.readStreaming() && !m.readPaused() }
+	build := func() {
 		buildMarkdownHeader(readerHeaderDeps{
 			c:              c,
 			st:             st,
 			hasTitle:       hasTitle,
-			enabledFind:    enabledFind,
+			showFind:       showFind,
+			find:           o.Find,
 			controls:       o.Controls,
 			copySource:     o.CopySource,
 			hasActions:     o.Actions != nil,
@@ -380,7 +370,14 @@ func (m *readerBodyMount) buildHeaderSlot() {
 			actions:        o.Actions,
 			onToggleFind:   func() { find.toggle() },
 		})
-	})
+	}
+	if o.Controls || o.CopySource || o.Actions != nil {
+		build()
+		return
+	}
+	if o.Find || o.Title != nil {
+		ui.Show(func() bool { return hasTitle() || showFind() }, build)
+	}
 }
 
 func (m *readerBodyMount) buildFindBarSlot() {
@@ -390,7 +387,7 @@ func (m *readerBodyMount) buildFindBarSlot() {
 			find.field = nil
 			return
 		}
-		buildReaderFindBar(findBarDeps{
+		find.bar = buildReaderFindBar(findBarDeps{
 			mountGen:       mountGen,
 			sessionGen:     sessGen,
 			querySig:       st.findQuerySignal(),
@@ -472,8 +469,10 @@ func (m *readerBodyMount) watchRevealStop() {
 				root.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		}
-		if next != 0 {
+		if next&3 != 0 {
 			st.clearPendingAnchor()
+		}
+		if next != 0 {
 			if _, v := m.currentView(); v != nil && v.Revealed() != nil && !v.Revealed().Peek() {
 				m.captureRetainedSelection()
 				m.revealStopEpoch.Set(m.revealStopEpoch.Peek() + 1)
@@ -590,11 +589,11 @@ func (m *readerBodyMount) watchFindDeactivation(previous *readerHandoff) {
 		if previous.waiting() && !a.BeforeLayout && !a.InView && !a.Hidden && !dis.peek() {
 			c.Post(func() {
 				if gate.alive && !find.enabled.Peek() {
-					find.close(!dis.peek())
+					find.close(find.bar.Valid() && ui.Untrack(find.bar.FocusWithin))
 				}
 			})
 			return
 		}
-		find.close(!dis.peek())
+		find.close(find.bar.Valid() && ui.Untrack(find.bar.FocusWithin))
 	})
 }

@@ -90,7 +90,8 @@ func (m *readerBodyMount) mountInline(source *ui.Memo[string], opts *nativemd.Op
 func splitFlow(d *parser.Document, th *nativemd.Theme) *flowDocument {
 	const blocksPerSection = 12
 	src := d.Source()
-	if strings.Contains(src, "](") {
+	// A fragment may also start with an encoded number sign.
+	if strings.Contains(src, "](") && strings.ContainsAny(src, "#&") {
 		for i := 1; i < d.Len(); i++ {
 			switch d.Block(i).Kind {
 			case parser.Paragraph, parser.Heading, parser.TableCell:
@@ -186,7 +187,7 @@ func (m *readerBodyMount) mountSections(doc ui.Reader[*flowDocument], source *ui
 				// Mounted sections are remeasured in Place. Keep their last
 				// height until then so an append cannot shrink the scroll
 				// range under someone reading a tall code block.
-				if f.sections[i] != prev.sections[i] && f.mounted[i] == nil {
+				if f.mounted[i] == nil && f.sections[i] != prev.sections[i] {
 					f.sizes.heights[i] = 0
 				}
 			}

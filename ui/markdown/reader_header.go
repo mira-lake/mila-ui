@@ -13,8 +13,9 @@ import (
 type readerHeaderDeps struct {
 	c              *ui.Context
 	st             *State
-	hasTitle       bool
-	enabledFind    bool
+	hasTitle       func() bool
+	find           bool
+	showFind       func() bool
 	controls       bool
 	copySource     bool
 	hasActions     bool
@@ -43,25 +44,27 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 		s.Gap(6),
 		s.Align(s.Center),
 	).Children(func() {
-		if d.hasTitle && d.title != nil {
-			ui.Icon(icons.FileText()).AccessHidden(true).Style(
-				s.Width(14),
-				s.Height(14),
-				s.NoShrink(true),
-				theme.Style(func(tok *theme.Tokens) s.Attr {
-					return s.TextColor(tok.Text.Muted)
-				}),
-			)
-			ui.Text(d.title).Tooltip(d.title).Style(
-				s.Grow(1),
-				s.MinWidth(0),
-				s.SingleLine(true),
-				s.Ellipsis("…"),
-				s.FontWeight(500),
-				theme.Style(func(tok *theme.Tokens) s.Attr {
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}),
-			)
+		if d.title != nil {
+			ui.Show(d.hasTitle, func() {
+				ui.Icon(icons.FileText()).AccessHidden(true).Style(
+					s.Width(14),
+					s.Height(14),
+					s.NoShrink(true),
+					theme.Style(func(tok *theme.Tokens) s.Attr {
+						return s.TextColor(tok.Text.Muted)
+					}),
+				)
+				ui.Text(d.title).Tooltip(d.title).Style(
+					s.Grow(1),
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+					s.FontWeight(500),
+					theme.Style(func(tok *theme.Tokens) s.Attr {
+						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+					}),
+				)
+			}, func() { ui.Spacer() })
 		} else {
 			ui.Spacer()
 		}
@@ -70,13 +73,15 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(d.actions)
 		}
 
-		if d.enabledFind {
-			findBtn := codechrome.QuietTool(
-				i18n.Live(c, "markdownFind"),
-				icons.Search(),
-			).Checked(d.findOpenSig.Get).Expanded(d.findOpenSig.Get)
-			codechrome.StyleActiveToolWhen(findBtn, d.findOpenSig.Get, 0.1)
-			bindGuardedClick(findBtn, d.isDisabledNow, d.actionStamp, d.onToggleFind)
+		if d.find {
+			ui.Show(d.showFind, func() {
+				findBtn := codechrome.QuietTool(
+					i18n.Live(c, "markdownFind"),
+					icons.Search(),
+				).Disabled(d.hostInactive.Get).Checked(d.findOpenSig.Get).Expanded(d.findOpenSig.Get)
+				codechrome.StyleActiveToolWhen(findBtn, d.findOpenSig.Get, 0.1)
+				bindGuardedClick(findBtn, d.isInactiveNow, d.actionStamp, d.onToggleFind)
+			})
 		}
 
 		if d.controls {
@@ -85,7 +90,7 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 				icons.WrapText(),
 			).Checked(d.wrapSig.Get)
 			codechrome.StyleActiveToolWhen(wrapBtn, d.wrapSig.Get, 0.1)
-			bindGuardedClick(wrapBtn, d.isDisabledNow, d.actionStamp, func() {
+			bindGuardedClick(wrapBtn, d.isInactiveNow, d.actionStamp, func() {
 				if d.isCurrentOwner != nil && !d.isCurrentOwner() {
 					return
 				}

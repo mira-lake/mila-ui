@@ -15,6 +15,7 @@ type readerGeometryTracker struct {
 	st             *State
 	gate           *readerOwnerGate
 	winHidden      ui.Reader[bool]
+	routeHidden    func() bool
 	readFocusRail  func() bool
 	shouldStopRail func() bool
 	boundedH       float32
@@ -34,11 +35,16 @@ func newReaderGeometryTracker(
 	readFocusRail, readPaused func() bool,
 ) *readerGeometryTracker {
 	c, reducedMotion, dis, availability := d.c, d.reducedMotion, d.dis, d.availability
+	routeHidden := func() bool {
+		a := availability.Peek()
+		return !a.BeforeLayout && !a.InView
+	}
 	return &readerGeometryTracker{
 		c:             c,
 		st:            d.st,
 		gate:          gate,
 		winHidden:     winHidden,
+		routeHidden:   routeHidden,
 		readFocusRail: readFocusRail,
 		boundedH:      d.boundedH,
 		shouldStopRail: func() bool {
@@ -48,8 +54,7 @@ func newReaderGeometryTracker(
 			if reducedMotion.Peek() || c.Instant() || winHidden.Peek() || !winActive.Peek() || dis.peek() {
 				return true
 			}
-			a := availability.Peek()
-			return !a.BeforeLayout && !a.InView
+			return routeHidden()
 		},
 	}
 }
@@ -69,7 +74,7 @@ func (t *readerGeometryTracker) syncRailNow() {
 		return
 	}
 	st := t.st
-	if !ui.Untrack(t.readFocusRail) || t.winHidden.Peek() {
+	if !ui.Untrack(t.readFocusRail) || t.winHidden.Peek() || t.routeHidden() {
 		st.focusRail.disable(st.focusBlockSignal(), st.focusRangeSignal())
 		t.hasRailSnap = false
 		return
@@ -90,7 +95,7 @@ func (t *readerGeometryTracker) syncRailNow() {
 
 func (t *readerGeometryTracker) scheduleRailSync() {
 	st := t.st
-	if !t.gate.alive || st.focusRail.dirtyPost || !ui.Untrack(t.readFocusRail) {
+	if !t.gate.alive || st.focusRail.dirtyPost || t.routeHidden() || !ui.Untrack(t.readFocusRail) {
 		return
 	}
 	st.focusRail.postGen++

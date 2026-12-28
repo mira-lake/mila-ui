@@ -104,7 +104,6 @@ func (t *readerGeometryTracker) registerHeading(d *parser.Document, i int) {
 		el:       ui.Box().Style(s.Width(0), s.Height(0), s.NoShrink(true)).AccessHidden(true),
 		start:    b.Start,
 		level:    b.Level,
-		label:    parser.PlainText(d.Inlines(i)),
 	}
 	t.scheduleOutlineSync()
 	ui.OnCleanup(func() {
@@ -116,6 +115,7 @@ func (t *readerGeometryTracker) registerHeading(d *parser.Document, i int) {
 }
 
 func (o *outlineState) snapshotHeadings(root ui.Rect) []Heading {
+	var notes readerFind
 	live := make([]headingMarker, 0, len(o.markers))
 	for _, m := range o.markers {
 		if !m.el.Valid() {
@@ -124,7 +124,9 @@ func (o *outlineState) snapshotHeadings(root ui.Rect) []Heading {
 		// Stream edits can retain a row while changing its source range.
 		if i := m.blockIdx; i > 0 && i < m.doc.Len() {
 			if b := m.doc.Block(i); b.Kind == parser.Heading {
-				m.start, m.level, m.label = b.Start, b.Level, parser.PlainText(m.doc.Inlines(i))
+				m.start, m.level = b.Start, b.Level
+				numbers, _ := notes.footnoteNumbersWithSig(m.doc)
+				m.label, _, _ = inlineContent(m.doc, i, nil, b.Level, numbers, false, false)
 			}
 		}
 		live = append(live, m)

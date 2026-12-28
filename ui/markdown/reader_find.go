@@ -11,6 +11,7 @@ import (
 // The field belongs to the current bar, never to State.
 type mountedFind struct {
 	st             *State
+	c              *ui.Context
 	isCurrentOwner func() bool
 	enabled        ui.Reader[bool]
 	enabledNow     func() bool
@@ -18,6 +19,7 @@ type mountedFind struct {
 	dir            ui.Reader[ui.Direction]
 	viewport       func() (ui.Element, float32)
 
+	bar          ui.Element
 	field        *ui.TextInputElement
 	resetPending bool
 	complete     bool
@@ -81,7 +83,7 @@ func (f *mountedFind) handleKey(c *ui.Context, k ui.KeyEvent) bool {
 			field.SetTextSelection(0, len([]rune(f.st.findQuerySignal().Peek())))
 		}
 		return true
-	case k.Key == ui.KeyEscape && k.Mods == 0 && f.st.findOpenSignal().Peek():
+	case k.Key == ui.KeyEscape && k.Mods == 0 && f.st.findOpenSignal().Peek() && f.enabledNow():
 		if f.field != nil && f.field.Valid() && ui.Untrack(f.field.Composing) {
 			return true
 		}
@@ -125,6 +127,7 @@ func (f *mountedFind) sourceChanged(c *ui.Context, replaced bool) {
 	idx.notesDoc, idx.notesSource, idx.notesMap = nil, "", nil
 	idx.srcLineDoc, idx.srcLineSource, idx.srcLineStarts = nil, "", nil
 	if replaced {
+		idx.byLine = nil
 		idx.lastScrolled = findScrollKey{}
 	}
 
@@ -275,6 +278,10 @@ func (f *mountedFind) publish(entries []*findBlockEntry, matches []findMatch, cu
 }
 
 func (f *mountedFind) scrollToMatch(e *findBlockEntry, m findMatch, ordinal int) {
+	f.positionMatch(e, m, ordinal, true)
+}
+
+func (f *mountedFind) positionMatch(e *findBlockEntry, m findMatch, ordinal int, retry bool) {
 	st := f.st
 	key := findScrollKey{query: st.find.lastQuery, ordinal: ordinal, entryID: e.id, byteStart: m.byteStart}
 	if st.find.hasScrolled && st.find.lastScrolled == key {
@@ -295,8 +302,21 @@ func (f *mountedFind) scrollToMatch(e *findBlockEntry, m findMatch, ordinal int)
 	}
 	topY, matchH, ok := st.find.matchTopY(e, m, v.Element.Bounds().Y, st.Native.Theme, f.dir.Peek() == ui.RightToLeft, st.wrapSignal().Peek())
 	if !ok {
+		if retry {
+			// The native block may have registered before its first layout.
+			// Manual input and newer navigation invalidate this single retry.
+			rev, session, post := st.anchorRev, st.find.sessionGen, st.find.postGen
+			overlay.AfterLayout(f.c, func() {
+				if f.paintActive() && st.anchorRev == rev && st.find.sessionGen == session && st.find.postGen == post &&
+					st.findQuerySignal().Peek() == key.query && st.findCurrentSignal().Peek() == ordinal && e.el.Valid() {
+					f.positionMatch(e, m, ordinal, false)
+				}
+			})
+		}
 		return
 	}
+	st.stopHeadingJump()
+	st.clearPendingAnchor()
 	scroll := st.Scroll()
 	curY := ui.Untrack(scroll.Y)
 	st.find.lastScrolled = key

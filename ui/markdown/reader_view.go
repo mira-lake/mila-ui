@@ -136,6 +136,13 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func())
 	viewOpts := cloneNativeOptions(&st.Native)
 	viewOpts.Theme = &st.effectiveTheme
 	links := m.bindFileLinks(viewOpts)
+	if task := viewOpts.OnTask; task != nil {
+		viewOpts.OnTask = func(line int, checked bool) {
+			if m.gate.alive && !m.d.dis.sync() {
+				task(line, checked)
+			}
+		}
+	}
 	viewOpts.OnLink = func(dest string) bool {
 		if m.d.dis.sync() || !m.gate.alive {
 			return true
@@ -318,10 +325,7 @@ func buildDefaultCodeFence(
 ) {
 	wrapSig := st.wrapSignal()
 	lang := b.Language
-	srcLine := 0
-	if trackFind {
-		srcLine = b.SourceLine()
-	}
+
 	box := ui.Column().
 		Role(ui.RoleGroup).
 		Label(func() string {
@@ -389,7 +393,7 @@ func buildDefaultCodeFence(
 			viewOpts.WrapCode = wrap
 			bodyEl := b.Body()
 			if gate.alive && trackFind {
-				st.find.registerCodeBody(srcLine, bodyEl)
+				st.find.registerCodeBody(b.SourceLine, bodyEl)
 			}
 		})
 	})
@@ -455,7 +459,7 @@ func (m *readerBodyMount) bindNativeViewElement(v *nativemd.ViewElement) {
 			ptok := presMemo.Peek().tok
 			tok := paintutil.WindowTokens(p, ptok, winActive.Peek())
 			st.find.paintOverlayBlocks(
-				p, clipRect(rect, viewportBounds(st.outline.viewportEl, rect)), findCurrentSig.Peek(), findColorsFor(tok),
+				p, clipRect(rect, viewportBounds(st.outline.viewportEl, rect)), findCurrentSig.Peek(), tok,
 				st.Native.Theme, dirReader.Peek() == ui.RightToLeft, wrapSig.Peek(),
 			)
 		}

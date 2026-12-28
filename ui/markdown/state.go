@@ -557,6 +557,7 @@ func (st *State) FindCurrent() int {
 
 // FindColors returns the resolved background fills used to highlight
 // non-current and current find matches in the reader's active appearance.
+// Over text already painted, opaque fills are replaced by outlines.
 func (st *State) FindColors() (matchColor, currentColor s.Color) {
 	if st == nil {
 		return s.Color{}, s.Color{}

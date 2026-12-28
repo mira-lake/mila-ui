@@ -133,11 +133,12 @@ type FocusRailOptions struct {
 // Siblings built without Track (such as tool-call summaries or status lines)
 // remain visible in the flow but are skipped by the margin indicator.
 type FocusRailScope struct {
-	state    *FocusRailState
-	alive    *bool
-	onChange func()
-	nextOrd  int
-	liveKeys map[string]struct{}
+	state      *FocusRailState
+	alive      *bool
+	onChange   func()
+	nextOrd    int
+	liveKeys   map[string]struct{}
+	nextSuffix map[string]int
 }
 
 func (sc *FocusRailScope) allocateTrackKey(key any) (string, func()) {
@@ -149,15 +150,27 @@ func (sc *FocusRailScope) allocateTrackKey(key any) (string, func()) {
 		sc.liveKeys = make(map[string]struct{})
 	}
 	elemKey := base
-	for suffix := 1; ; suffix++ {
-		if _, exists := sc.liveKeys[elemKey]; !exists {
-			break
+	suffix := 0
+	if _, used := sc.liveKeys[base]; used {
+		if sc.nextSuffix == nil {
+			sc.nextSuffix = make(map[string]int)
 		}
-		elemKey = base + "#" + strconv.Itoa(suffix)
+		for suffix = max(1, sc.nextSuffix[base]); ; suffix++ {
+			elemKey = base + "#" + strconv.Itoa(suffix)
+			if _, exists := sc.liveKeys[elemKey]; !exists {
+				break
+			}
+		}
+		sc.nextSuffix[base] = suffix + 1
 	}
 	sc.liveKeys[elemKey] = struct{}{}
 	return elemKey, func() {
 		delete(sc.liveKeys, elemKey)
+		if suffix == 0 {
+			delete(sc.nextSuffix, base)
+		} else if suffix < sc.nextSuffix[base] {
+			sc.nextSuffix[base] = suffix
+		}
 	}
 }
 

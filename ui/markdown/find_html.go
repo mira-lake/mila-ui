@@ -32,6 +32,22 @@ func (h *inlineHTMLState) apply(raw string) string {
 			return "[" + imageAlt(raw) + "]"
 		}
 	case "picture", "source", "u", "ins", "mark":
+	case "a":
+		if closing {
+			if h.open[t] == 0 {
+				return raw
+			}
+		} else {
+			if _, _, href := inlineAttribute(raw, "href"); href {
+				return raw
+			}
+			_, id, _ := inlineAttribute(raw, "id")
+			_, name, _ := inlineAttribute(raw, "name")
+			if strings.TrimSpace(html.UnescapeString(id)) == "" && strings.TrimSpace(html.UnescapeString(name)) == "" {
+				return raw
+			}
+		}
+		fallthrough
 	case "b", "strong", "i", "em", "s", "del", "strike", "code", "kbd", "samp", "sub", "sup", "small":
 		if closing {
 			if h.open[t] > 1 {

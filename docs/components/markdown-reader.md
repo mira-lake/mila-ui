@@ -247,7 +247,8 @@ of committed layout and updates when measurements change. The snapshot can be
 empty after a source change. A host block renderer that handles a heading or
 replaces its container omits that heading from the outline. The remaining
 headings keep revision and source-offset identities. Parser extensions
-determine their labels.
+determine their labels. Labels omit inline formatting tags and use the displayed
+number for a resolved footnote.
 
 `reader.ScrollToHeading(id, offset)` requires a bounded viewport and a current
 heading ID. The offset is measured in DIPs below the viewport top. Negative
@@ -257,7 +258,10 @@ offsets clamp to zero.
 
 Enable `ReaderOptions.Find` on a complete document. `FindAvailable()`
 returns true. Streaming, paused, hidden or disabled readers do not enable find.
-Keep the reader mounted when updating the same document's source.
+Keep the reader mounted when updating the same document's source. A disabled
+reader retains its find button. Streaming and pause changes leave custom
+header actions mounted. If find closes automatically while another control
+has focus, that control keeps focus.
 
 `Controls` enables the header’s code-wrap toggle. `Find` independently enables search on supported documents. `HideHeader` hides both header buttons while the scoped find shortcut remains available.
 
@@ -265,7 +269,7 @@ The header button or scoped Ctrl/Cmd+F opens a compact query bar and focuses it.
 Literal, case-sensitive, non-overlapping matches include headings, prose,
 lists, table cells, link labels and code. Inline emphasis and link boundaries
 do not break a visible word. Search skips Markdown delimiters, link destinations,
-HTML comments and blocks handled by `Native.Block`. It includes inline image
+HTML comments, invisible inline anchors and blocks handled by `Native.Block`. It includes inline image
 descriptions and the text of HTML and math fallback blocks. Matches stay
 within one block or table cell.
 
@@ -288,7 +292,11 @@ Original native selection, copy, links and heading anchors remain available.
 
 Use `SetFindOpen` and `SetFindQuery` to control search. Bind to `FindCurrent()`
 and `FindCount()` for the result position and count. Search covers the full
-document.
+document. In a bounded reader, a new match takes precedence over a pending
+heading jump. The reader reveals the match after layout, including matches
+in horizontally scrolled code. Code and table matches use outlines when
+an opaque fill would cover the text.
+
 `MarkdownReader-13` shows a long guide with seven occurrences of “压缩”, including
 formatted text, a link, a table and code. Its style, color mode and body-size
 controls operate on the same retained reader.

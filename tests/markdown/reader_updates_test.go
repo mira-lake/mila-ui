@@ -1,0 +1,308 @@
+package markdown_test
+
+import (
+	"strings"
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestFlowMenuOutsideSelection(t *testing.T) {
+	src := ui.NewSignal(flowSample(60))
+	tt, _ := flowReader(t, src, markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
+	r, _ := tt.Find("Section 001")
+	tt.ClickCount(ui.Point{X: r.X + 4, Y: r.Center().Y}, 2)
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() == "" {
+		t.Fatal("no selection")
+	}
+	p, ok := tt.Find("Entry 001")
+	if !ok {
+		t.Fatal("missing target")
+	}
+	tt.RightClickAt(p.Center())
+	if err := tt.ChooseMenuItem("Copy as Markdown"); err != nil || tt.Clipboard() != src.Peek() {
+		t.Errorf("menu copy %v: %d bytes", err, len(tt.Clipboard()))
+	}
+}
+
+func TestFlowLeadingAnchors(t *testing.T) {
+	src := ui.NewSignal(strings.Repeat("<a id=\"top\"></a>\n\n", 12) + flowSample(60))
+	tt, _ := flowReader(t, src, markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
+	if r, ok := tt.Find("Section 001"); !ok || r.Y > 100 {
+		t.Fatalf("first heading %v at %v", ok, r)
+	}
+}
+
+func TestHeaderStaysMounted(t *testing.T) {
+	dis, stream := ui.NewSignal(false), ui.NewSignal(false)
+	title := ui.NewSignal("test")
+	mounts := 0
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			markdown.Reader(nil, "first", markdown.ReaderOptions{Find: true}).Disabled(dis.Get)
+			markdown.Reader(nil, "second", markdown.ReaderOptions{Title: title.Get, Find: true, Streaming: stream.Get, Actions: func() { mounts++; ui.Button("action") }}).Disabled(dis.Get)
+		})
+	})
+	h.SettleFrames(3)
+	before, _ := h.Find("first")
+	dis.Set(true)
+	h.SettleFrames(3)
+	if after, _ := h.Find("first"); after.Y != before.Y {
+		t.Errorf("disabled moved body %v to %v", before, after)
+	}
+	dis.Set(false)
+	h.SettleFrames(2)
+	stream.Set(true)
+	h.SettleFrames(2)
+	title.Set("")
+	h.SettleFrames(2)
+	if mounts != 1 {
+		t.Errorf("%d mounts", mounts)
+	}
+}
+
+func TestFindRevealsNewLayout(t *testing.T) {
+	for _, step := range []string{"replace", "initial", "wide"} {
+		t.Run(step, func(t *testing.T) {
+			var st markdown.State
+			doc := strings.Repeat("paragraph\n\n", 40) + "needle"
+			src := ui.NewSignal("intro")
+			if step == "initial" {
+				src.Set(doc)
+				st.SetFindOpen(true)
+				st.SetFindQuery("needle")
+			}
+			if step == "wide" {
+				src.Set("~~~\n" + strings.Repeat("row\n", 90) + strings.Repeat("x", 200) + "needle\n~~~")
+				st.SetWrapCode(false)
+			}
+			h := testkit.New(t, func() { markdown.Reader(&st, src, markdown.ReaderOptions{Find: true, Height: 150}) }, testkit.WithSize(400, 300))
+			h.SettleFrames(4)
+			if step != "initial" {
+				st.SetFindOpen(true)
+				st.SetFindQuery("needle")
+				h.SettleFrames(3)
+			}
+			if step == "replace" {
+				src.Set(doc)
+			}
+			h.SettleFrames(6)
+			if st.FindCount() != 1 || st.Scroll().Y() < 500 {
+				t.Errorf("matches %d y %g", st.FindCount(), st.Scroll().Y())
+			}
+		})
+	}
+}
+
+func TestFindLeavesExternalFocus(t *testing.T) {
+	var st markdown.State
+	stream := ui.NewSignal(false)
+	var field *ui.TextInputElement
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			field = ui.TextInput(ui.NewSignal(""))
+			markdown.Reader(&st, "hello", markdown.ReaderOptions{Find: true, Height: 160, Streaming: stream.Get})
+		})
+	})
+	h.Frame()
+	st.SetFindOpen(true)
+	h.SettleFrames(3)
+	field.Focus()
+	h.Frame()
+	if !field.Focused() {
+		t.Fatal("no focus")
+	}
+	stream.Set(true)
+	h.SettleFrames(2)
+	if !field.Focused() {
+		t.Error("reader stole focus")
+	}
+}
+
+func TestReadingFamilyUpdate(t *testing.T) {
+	var st markdown.State
+	opts := ui.NewSignal(theme.AppearanceOptions{Typography: theme.TypographyOptions{ReadingFont: "Georgia"}})
+	h := testkit.New(t, func() { theme.AdoptOptions(opts); markdown.Reader(&st, "hello", markdown.ReaderOptions{}) }, testkit.WithoutTheme())
+	h.Frame()
+	o := opts.Peek()
+	o.Typography.ReadingFont = "Inter"
+	opts.Set(o)
+	h.SettleFrames(3)
+	if !strings.HasPrefix(st.Native.Theme.Font, "Inter") {
+		t.Error(st.Native.Theme.Font)
+	}
+}
+
+func TestRailStaysOffscreen(t *testing.T) {
+	var st markdown.State
+	src := ui.NewSignal("first")
+	outer := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().TrackScroll(outer).Style(s.Height(250), s.Width(s.Fill)).Children(func() {
+			markdown.Reader(&st, src, markdown.ReaderOptions{FocusRail: true, Height: 180})
+			ui.Text("below").Style(s.Height(1000))
+		})
+	}, testkit.WithSize(500, 300))
+	h.SettleFrames(4)
+	if _, ok := st.FocusRailBlock(); !ok {
+		t.Fatal("rail inactive")
+	}
+	outer.ScrollTo(0, 700)
+	h.SettleFrames(4)
+	if _, ok := st.FocusRailBlock(); ok {
+		t.Fatal("reader still visible")
+	}
+	src.Set("first\n\nsecond")
+	h.SettleFrames(4)
+	if _, ok := st.FocusRailBlock(); ok {
+		t.Error("offscreen rail reactivated")
+	}
+	outer.ScrollTo(0, 0)
+	h.SettleFrames(4)
+	if _, ok := st.FocusRailBlock(); !ok {
+		t.Error("rail failed to resume")
+	}
+}
+
+func TestFindSupersedesHeadingJump(t *testing.T) {
+	var st markdown.State
+	h := testkit.New(t, func() {
+		markdown.Reader(&st, "intro\n\n"+strings.Repeat("text\n\n", 40)+"# Bottom", markdown.ReaderOptions{Find: true, Height: 160, TrackHeadings: true})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	st.SetFindOpen(true)
+	h.SettleFrames(4)
+	if len(st.Headings()) != 1 || !st.ScrollToHeading(st.Headings()[0].ID, 0) {
+		t.Fatal("jump unavailable")
+	}
+	st.SetFindQuery("intro")
+	h.SettleFrames(5)
+	if st.NavigationHeading() != "" || st.Scroll().Y() > 10 {
+		t.Error(st.NavigationHeading(), st.Scroll().Y())
+	}
+}
+
+func TestTaskGuard(t *testing.T) {
+	var st markdown.State
+	calls := 0
+	st.Native.OnTask = func(int, bool) { calls++ }
+	dis := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(dis.Get).Children(func() { markdown.Reader(&st, "- [ ] task\n", markdown.ReaderOptions{}) })
+	})
+	h.SettleFrames(3)
+	p := h.MustAccessByRole(ui.RoleCheckBox, "task").Bounds.Center()
+	h.ClickAt(p)
+	if calls != 1 {
+		t.Fatal("task not clickable")
+	}
+	h.Press(p, 0)
+	dis.Set(true)
+	h.Release(p)
+	if calls != 1 {
+		t.Error("disabled task")
+	}
+	dis.Set(false)
+	h.Frame()
+	st.Reset()
+	before := calls
+	h.ClickAt(p)
+	if calls != before {
+		t.Error("detached task")
+	}
+}
+
+func TestFindAndOutlineVisibleText(t *testing.T) {
+	var st markdown.State
+	h := testkit.New(t, func() {
+		markdown.Reader(&st, "# A <b>bold</b> B[^note]\n\nleft<a id=\"internal\"></a>right\n\n[^note]: test", markdown.ReaderOptions{Find: true, Height: 160, TrackHeadings: true})
+	})
+	h.Frame()
+	st.SetFindOpen(true)
+	st.SetFindQuery("leftright")
+	h.SettleFrames(4)
+	if st.FindCount() != 1 {
+		t.Error("anchor split visible text")
+	}
+	if len(st.Headings()) != 1 || st.Headings()[0].Label != "A bold B[1]" {
+		t.Error(st.Headings())
+	}
+}
+
+func TestFlowMiddleSelection(t *testing.T) {
+	tt, scroll := flowReader(t, ui.NewSignal(flowSample(60)), markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
+	r, _ := tt.Find("Section 001")
+	tt.ClickAt(r.Center())
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Frame()
+	scroll.ScrollTo(0, scroll.MaxY()/2)
+	for range 4 {
+		tt.Frame()
+	}
+	before := append([]byte(nil), tt.Image().Pix...)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Frame()
+	after := tt.Image().Pix
+	changed := 0
+	for i, v := range before {
+		if v != after[i] {
+			changed++
+		}
+	}
+	if changed > 5000 {
+		t.Errorf("selecting twice changed %d channel values", changed)
+	}
+}
+
+func TestInactiveHeaderKey(t *testing.T) {
+	var st markdown.State
+	h := testkit.New(t, func() { markdown.Reader(&st, "text", markdown.ReaderOptions{Controls: true}) })
+	h.SetLocale("en")
+	h.Frame()
+	if err := h.Focus("Wrap code lines"); err != nil {
+		t.Fatal(err)
+	}
+	h.SetWindowHidden(true)
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	if st.WrapCode() {
+		t.Error("hidden reader activated wrap")
+	}
+}
+
+func TestFindOverlayPreservesGlyphs(t *testing.T) {
+	for _, doc := range []string{"~~~\nNEEDLE\n~~~", "| item | value |\n| --- | --- |\n| NEEDLE | found |"} {
+		var st markdown.State
+		h := testkit.New(t, func() {
+			markdown.Reader(&st, doc, markdown.ReaderOptions{Find: true, Height: 200})
+		}, testkit.WithSize(480, 360), testkit.WithMode(theme.AppearanceBlack))
+		h.Frame()
+		st.SetFindOpen(true)
+		h.SettleFrames(3)
+		r := h.MustFind("NEEDLE")
+		before := testkit.CloneRGBA(h.Image())
+		st.SetFindQuery("NEEDLE")
+		h.SettleFrames(3)
+		after := h.Image()
+		ink, left := 0, 0
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				if before.RGBAAt(x, y).G > 100 {
+					ink++
+					if after.RGBAAt(x, y).G > 100 {
+						left++
+					}
+				}
+			}
+		}
+		if ink == 0 || left < ink/2 || countDiffPixels(before, after, r) == 0 {
+			t.Errorf("%q retained %d of %d glyph pixels", doc, left, ink)
+		}
+		h.Close()
+	}
+}

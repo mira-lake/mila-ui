@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -62,8 +63,8 @@ func (f *flowWindow) setActive(next []int) {
 type flowRange struct{ first, end int }
 
 func (f *flowWindow) height(i int) float32 {
-	if h := f.sizes.heights[i]; h > 0 {
-		return h
+	if h := f.sizes.heights[i]; h != 0 {
+		return max(0, h)
 	}
 	// The tail is always mounted. Reserve just its leading gap until
 	// its first measurement. A full section's estimate would push the
@@ -190,14 +191,19 @@ func (f *flowWindow) Place(w, h float32) {
 		}
 		height := old
 		if view != nil {
-			if _, measured := view.Element.MeasureWithin(w, 1e30); measured > 0 {
+			if _, measured := view.Element.MeasureWithin(w, 1e30); measured >= 0 {
 				height = measured
 				changed = changed || height != old
+				// Zero marks an unmeasured section. A section containing
+				// only hidden anchors has a real height of zero.
 				f.sizes.heights[i] = measured
+				if measured == 0 {
+					f.sizes.heights[i] = -1
+				}
 				// Rewrapping the first sections would move every unmeasured
 				// section at once. That correction can exceed the parent's
 				// current scroll range and resume following the end.
-				if i == 1 && !reading {
+				if i == 1 && !reading && f.sizes.heights[0] > 0 && measured > f.sections[i].gap {
 					estimate = (f.sizes.heights[0] + measured - f.sections[i].gap) / 2
 				}
 			}
@@ -227,7 +233,7 @@ func (f *flowWindow) Place(w, h float32) {
 		f.scratch = f.active
 		f.setActive(active)
 	}
-	if pendingTail && f.sizes.heights[tail] > 0 && math.Abs(float64(y-h)) < 0.5 {
+	if pendingTail && f.sizes.heights[tail] != 0 && math.Abs(float64(y-h)) < 0.5 {
 		// A changed content height normally triggers the next placement.
 		f.el.Relayout()
 	}
@@ -249,6 +255,23 @@ func (f *flowWindow) Place(w, h float32) {
 }
 
 func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[string]) {
+	copyMarkdown := func() {
+		text := source.Peek()
+		if parts := selectedTexts(f.el); len(parts) > 0 {
+			text = nativemd.CopyMarkdown(parts)
+		}
+		c.Clipboard().SetData(transfer.New(transfer.NewItem(
+			transfer.Bytes(transfer.Text, []byte(text)),
+			transfer.Bytes(transfer.Markdown, []byte(text)),
+		)))
+	}
+	f.el.OnShortcut(ui.Cmd|ui.Shift, ui.KeyC, copyMarkdown)
+	f.el.ContextMenu(func(menu *ui.Menu) {
+		menu.EditItems()
+		menu.Item(fenceCopyText(c, "copyAsMarkdown")).OnClick(copyMarkdown)
+	})
+	// Selectable wraps an existing menu to focus the selection owner and
+	// collapse a selection when the pointer is outside it.
 	f.el.Selectable().CopyData(nativemd.CopyData)
 	var nextRange, prevRange flowRange
 	readers.Watch(func() bool {
@@ -273,19 +296,17 @@ func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[string]) {
 		f.el.Relayout()
 		prevRange = nextRange
 	})
-	copyMarkdown := func() {
-		text := source.Peek()
-		if parts := selectedTexts(f.el); len(parts) > 0 {
-			text = nativemd.CopyMarkdown(parts)
+	// Native Select All snapshots the currently mounted text nodes. Include
+	// the middle before it computes the selection and paints its highlights.
+	mount.ObserveInput(f.el, func(ev ui.InputEvent) {
+		selectAll := ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyA && ev.Mods == ui.Cmd ||
+			ev.Kind == ui.InputCommand && ev.Text == "selectAll"
+		if selectAll && len(f.active) < len(f.sections) && !c.FocusTakesText() {
+			all := make([]int, len(f.sections))
+			for i := range all {
+				all[i] = i
+			}
+			f.setActive(all)
 		}
-		c.Clipboard().SetData(transfer.New(transfer.NewItem(
-			transfer.Bytes(transfer.Text, []byte(text)),
-			transfer.Bytes(transfer.Markdown, []byte(text)),
-		)))
-	}
-	f.el.OnShortcut(ui.Cmd|ui.Shift, ui.KeyC, copyMarkdown)
-	f.el.ContextMenu(func(menu *ui.Menu) {
-		menu.EditItems()
-		menu.Item(fenceCopyText(c, "copyAsMarkdown")).OnClick(copyMarkdown)
 	})
 }

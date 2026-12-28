@@ -141,6 +141,11 @@ func angleLink(s string) int {
 // inlineTag recognizes a complete opening or closing tag and returns its
 // byte length and first alt value. Quoted attributes can contain '>'.
 func inlineTag(s string) (int, string) {
+	n, alt, _ := inlineAttribute(s, "alt")
+	return n, alt
+}
+
+func inlineAttribute(s, attr string) (int, string, bool) {
 	const ws = " \t\r\n"
 	i := 1
 	closing := strings.HasPrefix(s, "</")
@@ -148,7 +153,7 @@ func inlineTag(s string) (int, string) {
 		i++
 	}
 	if i >= len(s) || !asciiLetter(s[i]) {
-		return 0, ""
+		return 0, "", false
 	}
 	for i < len(s) && (isASCIIAlnum(s[i]) || s[i] == '-') {
 		i++
@@ -163,10 +168,10 @@ func inlineTag(s string) (int, string) {
 			break
 		}
 		if rest[0] == '>' {
-			return len(s) - len(rest) + 1, alt
+			return len(s) - len(rest) + 1, alt, found
 		}
 		if !closing && strings.HasPrefix(rest, "/>") {
-			return len(s) - len(rest) + 2, alt
+			return len(s) - len(rest) + 2, alt, found
 		}
 		// A name must be separated from the tag or prior value by space.
 		if closing || len(rest) == before {
@@ -179,7 +184,7 @@ func inlineTag(s string) (int, string) {
 		for end < len(rest) && (isASCIIAlnum(rest[end]) || strings.IndexByte("_.:-", rest[end]) >= 0) {
 			end++
 		}
-		take := !found && strings.EqualFold(rest[:end], "alt")
+		take := !found && strings.EqualFold(rest[:end], attr)
 		found = found || take
 		tail := rest[end:]
 		valueStart, assigned := strings.CutPrefix(strings.TrimLeft(tail, ws), "=")
@@ -205,5 +210,85 @@ func inlineTag(s string) (int, string) {
 			alt = value
 		}
 	}
-	return 0, ""
+	return 0, "", false
+}
+
+// inlineLinkTail consumes a complete parenthesized destination and optional
+// title. On a failed match the delimiters remain part of the paragraph.
+func inlineLinkTail(s string) int {
+	space := func(i int) int {
+		for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+			i++
+		}
+		if i < len(s) && s[i] == '\n' {
+			i++
+			for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+				i++
+			}
+		}
+		return i
+	}
+	i := space(1)
+	if i < len(s) && s[i] == '<' {
+		i++
+		for i < len(s) && s[i] != '>' {
+			if s[i] == '<' || s[i] == '\n' {
+				return 0
+			}
+			if s[i] == '\\' && i+1 < len(s) && strings.ContainsRune("<>\\", rune(s[i+1])) {
+				i++
+			}
+			i++
+		}
+		if i == len(s) {
+			return 0
+		}
+		i++
+	} else {
+		level := 0
+		for i < len(s) && s[i] > ' ' && s[i] != 127 {
+			switch s[i] {
+			case '\\':
+				if i+1 < len(s) && strings.ContainsRune("()\\", rune(s[i+1])) {
+					i++
+				}
+			case '(':
+				level++
+				if level > 32 {
+					return 0
+				}
+			case ')':
+				if level == 0 {
+					return i + 1
+				}
+				level--
+			}
+			i++
+		}
+		if level != 0 {
+			return 0
+		}
+	}
+	j := space(i)
+	if j > i && j < len(s) && strings.ContainsRune("\"'(", rune(s[j])) {
+		quote := s[j]
+		if quote == '(' {
+			quote = ')'
+		}
+		j++
+		for j < len(s) && s[j] != quote {
+			if quote == ')' && s[j] == '(' {
+				return 0
+			}
+			if s[j] == '\\' {
+				j++
+			}
+			j++
+		}
+		j = space(j + 1)
+	}
+	if j < len(s) && s[j] == ')' {
+		return j + 1
+	}
+	return 0
 }

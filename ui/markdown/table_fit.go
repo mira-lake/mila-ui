@@ -38,7 +38,7 @@ func (st *State) fitTables(p *resolvedReaderPresentation, source string, v table
 	if v.hostWidth > 0 {
 		fit.committedW = v.hostWidth
 	}
-	if p.customMax {
+	if st.streamingActive || p.customMax {
 		fit.source = ""
 		fit.cols = fit.cols[:0]
 		return

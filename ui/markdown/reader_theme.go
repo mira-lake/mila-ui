@@ -3,6 +3,7 @@ package markdown
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -12,6 +13,8 @@ import (
 )
 
 type markdownStyleKey struct {
+	options             theme.AppearanceOptions
+	overlay             s.Color
 	canvas              ui.Theme
 	codeFace            ui.Theme
 	codeFont            string
@@ -99,6 +102,8 @@ func (st *State) resolvePresentation(
 	}
 
 	key := markdownStyleKey{
+		options:   app.Options,
+		overlay:   app.Overlay,
 		codeFont:  typ.MonoFont,
 		body:      body,
 		style:     style,

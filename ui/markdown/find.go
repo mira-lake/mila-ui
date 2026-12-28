@@ -33,6 +33,7 @@ type findMatch struct {
 }
 
 type findCodeBody struct {
+	line   func() int
 	el     ui.Element
 	scroll *ui.ScrollState
 }
@@ -106,7 +107,8 @@ type findThemeKey struct {
 
 type readerFind struct {
 	entries        map[uint64]*findBlockEntry
-	codeBodies     map[int]findCodeBody
+	codeBodies     map[ui.Element]findCodeBody
+	byLine         map[int]findCodeBody
 	sorted         []*findBlockEntry
 	entriesDirty   bool
 	nextEntryID    uint64
@@ -156,7 +158,7 @@ func (f *readerFind) revSignal() *ui.Signal[uint64] {
 func (f *readerFind) retire(st *State) {
 	f.postGen++
 	f.dirtyPost, f.entriesDirty, f.hasScrolled = false, false, false
-	f.entries, f.codeBodies, f.sorted = nil, nil, nil
+	f.entries, f.codeBodies, f.sorted, f.byLine = nil, nil, nil, nil
 	f.matches, f.matchesByEntry, f.overlayEntries = nil, nil, nil
 	f.lastQuery = ""
 	f.notesDoc, f.notesSource, f.notesLen, f.notesMap, f.notesSig = nil, "", 0, nil, 0
@@ -174,21 +176,33 @@ func (f *readerFind) retire(st *State) {
 	}
 }
 
-func (f *readerFind) registerCodeBody(sourceLine int, el ui.Element) {
-	if sourceLine <= 0 || !el.Valid() {
+func (f *readerFind) registerCodeBody(sourceLine func() int, el ui.Element) {
+	if !el.Valid() {
 		return
 	}
 	if f.codeBodies == nil {
-		f.codeBodies = make(map[int]findCodeBody)
+		f.codeBodies = make(map[ui.Element]findCodeBody)
 	}
 	scroll := ui.NewScrollState()
 	el.TrackScroll(scroll)
-	f.codeBodies[sourceLine] = findCodeBody{el, scroll}
+	f.codeBodies[el] = findCodeBody{sourceLine, el, scroll}
+	f.byLine = nil
 	ui.OnCleanup(func() {
-		if cur, ok := f.codeBodies[sourceLine]; ok && cur.el == el {
-			delete(f.codeBodies, sourceLine)
-		}
+		delete(f.codeBodies, el)
+		f.byLine = nil
 	})
+}
+
+// A retained fence keeps its byte offset across equal-length edits, but
+// line breaks before it may move. Resolve the live lines once per edit.
+func (f *readerFind) codeBody(line int) findCodeBody {
+	if f.byLine == nil && len(f.codeBodies) > 0 {
+		f.byLine = make(map[int]findCodeBody, len(f.codeBodies))
+		for _, body := range f.codeBodies {
+			f.byLine[body.line()] = body
+		}
+	}
+	return f.byLine[line]
 }
 
 func findColorsFor(tok *theme.Tokens) findColorPair {
@@ -386,6 +400,10 @@ func formatFootnoteRef(label string, notes map[string]int) string {
 // markers. If nesting exceeds the internal stack bound,
 // leaf visible text inside the subtree is still collected linearly.
 func extractInlineVisibleWithNotes(d *parser.Document, blockIdx int, th *nativemd.Theme, headingLevel int, notes map[string]int, preserve bool) (string, []ui.Span, uint64) {
+	return inlineContent(d, blockIdx, th, headingLevel, notes, preserve, true)
+}
+
+func inlineContent(d *parser.Document, blockIdx int, th *nativemd.Theme, headingLevel int, notes map[string]int, preserve, styled bool) (string, []ui.Span, uint64) {
 	soft := " "
 	if preserve {
 		soft = "\n"
@@ -445,6 +463,9 @@ func extractInlineVisibleWithNotes(d *parser.Document, blockIdx int, th *nativem
 			return
 		}
 		plain.WriteString(txt)
+		if !styled {
+			return
+		}
 		var flags byte
 		if fr.italic {
 			flags |= 1

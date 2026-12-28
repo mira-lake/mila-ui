@@ -63,7 +63,6 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 		hRatio, hWeight := resolveHeadingStyle(th, e.level)
 		size = size * hRatio
 		weight = hWeight
-		baseStyle = s.Of(s.Font(font), s.FontSize(size), s.LineHeight(lineH), s.FontWeight(hWeight))
 	case findBlockCode, findBlockMath:
 		font = thCodeFont(th)
 		if th != nil && th.CodeSize > 0 {
@@ -76,13 +75,6 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 		} else {
 			lineH = 1.4
 		}
-		if e.kind == findBlockCode {
-			baseStyle = s.Of(s.Font(font), s.FontSize(size), s.LineHeight(lineH), s.TabSize(4))
-		} else {
-			baseStyle = s.Of(s.Font(font), s.FontSize(size), s.LineHeight(lineH))
-		}
-	default:
-		baseStyle = s.Of(s.Font(font), s.FontSize(size), s.LineHeight(lineH))
 	}
 
 	shapeW := width
@@ -100,6 +92,14 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 		e.cachedSpansHash == e.spansHash &&
 		(e.kind != findBlockCode || e.cachedWrapCode == wrapCode) {
 		return e.cachedLayout
+	}
+	switch e.kind {
+	case findBlockHeading:
+		baseStyle = s.Of(s.Font(font), s.FontSize(size), s.LineHeight(lineH), s.FontWeight(weight))
+	case findBlockCode:
+		baseStyle = s.Of(s.Font(font), s.FontSize(size), s.LineHeight(lineH), s.TabSize(4))
+	default:
+		baseStyle = s.Of(s.Font(font), s.FontSize(size), s.LineHeight(lineH))
 	}
 	spans := e.spans
 	if len(spans) == 0 {
@@ -344,18 +344,30 @@ func (e *findBlockEntry) selectionRects(l *ui.TextLayout, m findMatch) []ui.Rect
 }
 
 func (f *readerFind) codeMatchRects(e *findBlockEntry, m findMatch, th *nativemd.Theme, wrapCode bool) ([]ui.Rect, bool) {
-	body := f.codeBodies[e.sourceLine]
+	return f.codeRects(e, m, th, wrapCode, false)
+}
+
+func (f *readerFind) codeRects(e *findBlockEntry, m findMatch, th *nativemd.Theme, wrapCode, navigate bool) ([]ui.Rect, bool) {
+	body := f.codeBody(e.sourceLine)
 	if !body.el.Valid() {
 		return nil, false
 	}
 	br := body.el.Bounds()
 	pad := thCodeBlockPad(th)
 	lay := e.ensureLayout(max(1, br.W-2*pad), th, false, wrapCode)
-	if lay == nil || !isFiniteRect(br) {
+	if lay == nil || !isFiniteRect(br) || br.H <= 0 {
 		return nil, false
 	}
 	x := br.X + pad - ui.Untrack(body.scroll.X)
 	raw := e.selectionRects(lay, m)
+	if navigate && len(raw) > 0 {
+		r := &raw[0]
+		r.Y += br.Y + thFontSize(th)*0.25
+		if !wrapCode && (x+r.X < br.X || x+r.X+r.W > br.X+br.W) {
+			body.scroll.ScrollTo(max(0, r.X-br.W*0.2), 0)
+		}
+		return raw, true
+	}
 	out := raw[:0]
 	for _, rr := range raw {
 		rr.X += x
@@ -434,7 +446,7 @@ func (f *readerFind) matchTopY(e *findBlockEntry, m findMatch, viewTopY float32,
 		return rect.Y - viewTopY, rect.H, true
 	}
 	if e.kind == findBlockCode {
-		if rects, rok := f.codeMatchRects(e, m, th, wrapCode); rok && len(rects) > 0 {
+		if rects, rok := f.codeRects(e, m, th, wrapCode, true); rok && len(rects) > 0 {
 			return rects[0].Y - viewTopY, rects[0].H, true
 		}
 		rect := e.el.Bounds()
@@ -508,13 +520,14 @@ func (f *readerFind) paintOverlayBlocks(
 	p *ui.Painter,
 	viewRect ui.Rect,
 	currentOrdinal int,
-	colors findColorPair,
+	tok *theme.Tokens,
 	th *nativemd.Theme,
 	rtl, wrapCode bool,
 ) {
 	if len(f.overlayEntries) == 0 || !isFiniteRect(viewRect) {
 		return
 	}
+	colors := findColorsFor(tok)
 	otherCol := paintutil.PainterColor(p, nil, colors.match)
 	curCol := paintutil.PainterColor(p, nil, colors.current)
 	for _, e := range f.overlayEntries {
@@ -525,32 +538,30 @@ func (f *readerFind) paintOverlayBlocks(
 		if len(blockMatches) == 0 {
 			continue
 		}
-		if e.kind == findBlockTable {
-			for _, em := range blockMatches {
-				col := otherCol
-				if em.ordinal == currentOrdinal {
-					col = curCol
-				}
-				rects, ok := e.tableMatchRects(em, th, rtl)
-				if !ok {
-					continue
-				}
-				for _, rr := range rects {
-					p.Fill(rr, col, 2)
-				}
+		for _, em := range blockMatches {
+			var rects []ui.Rect
+			switch e.kind {
+			case findBlockTable:
+				rects, _ = e.tableMatchRects(em, th, rtl)
+			case findBlockCode:
+				rects, _ = f.codeMatchRects(e, em, th, wrapCode)
 			}
-		} else if e.kind == findBlockCode {
-			for _, em := range blockMatches {
-				col := otherCol
-				if em.ordinal == currentOrdinal {
-					col = curCol
-				}
-				rects, ok := f.codeMatchRects(e, em, th, wrapCode)
-				if !ok {
-					continue
-				}
-				for _, rr := range rects {
-					p.Fill(rr, col, 2)
+			col := otherCol
+			current := em.ordinal == currentOrdinal
+			if current {
+				col = curCol
+			}
+			for _, r := range rects {
+				// Code and tables paint after the glyphs. An opaque background
+				// wash would erase them, so mark the perimeter instead.
+				if col.A == 255 {
+					ink := tok.Accent.Blue.Mark
+					if current {
+						ink = tok.Accent.Brand.Mark
+					}
+					p.Border(r, paintutil.PainterColor(p, nil, ink), 1, 2)
+				} else {
+					p.Fill(r, col, 2)
 				}
 			}
 		}
@@ -582,7 +593,7 @@ type findBarDeps struct {
 	onFieldMount   func(field *ui.TextInputElement)
 }
 
-func buildReaderFindBar(d findBarDeps) {
+func buildReaderFindBar(d findBarDeps) ui.Element {
 	barAlive := true
 	var field *ui.TextInputElement
 
@@ -690,4 +701,5 @@ func buildReaderFindBar(d findBarDeps) {
 			},
 		})
 	})
+	return slot
 }
