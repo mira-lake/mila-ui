@@ -3,9 +3,34 @@ package diffviewercore
 import (
 	"math"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
+
+// PatchLastLine returns the highest displayed file coordinate in a native
+// patch separator, whose header always includes both range lengths.
+func PatchLastLine(header string) int {
+	old, rest, ok := strings.Cut(strings.TrimPrefix(header, "@@ -"), " +")
+	if !ok {
+		return 0
+	}
+	next, _, ok := strings.Cut(rest, " @@")
+	if !ok {
+		return 0
+	}
+	last := func(span string) int {
+		start, count, _ := strings.Cut(span, ",")
+		a, errA := strconv.Atoi(start)
+		n, errN := strconv.Atoi(count)
+		if errA != nil || errN != nil || a < 0 || n <= 0 || a > math.MaxInt-(n-1) {
+			return 0
+		}
+		return a + (n - 1)
+	}
+	return max(last(old), last(next))
+}
 
 // GutterDigits returns the minimum decimal digit column count reserved for
 // lineCount lines in the diff gutter (at least 3 digits).

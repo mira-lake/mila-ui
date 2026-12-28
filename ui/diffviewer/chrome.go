@@ -76,7 +76,7 @@ func (v *viewer) empty() {
 		}
 		return s.Background(s.Palette.Background)
 	})
-	ui.Column().Style(s.Position(s.Absolute), s.Insets(0), s.Align(s.Center), s.Justify(s.Center), s.Padding(12), bg).PassThrough(true).Children(func() {
+	ui.Column().Style(s.Position(s.Absolute), s.Insets(0), s.Top(v.panels.findInset), s.Align(s.Center), s.Justify(s.Center), s.Padding(12), bg).PassThrough(true).Children(func() {
 		ui.Column().Style(s.Align(s.Center), s.Gap(4), s.Padding(10, 16), bg, theme.Style(func(tok *theme.Tokens) s.Attr {
 			return s.Of(s.Radius(tok.Radius.Panel), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Hairline))
 		})).PassThrough(true).Children(func() {

@@ -25,7 +25,7 @@ Split and unified native diff viewer and isolated read-only diff preview around 
 ## State, Identity & Host Ownership
 
 - Retain one non-nil `*editor.DiffState` (and its `Old`/`New` `*editor.Buffer` values) per mounted comparison and window outside rendering; never recreate buffers during `View`. Switch `*editor.DiffState` instances with `ui.DynamicOn` keyed by the state pointer (and chain `.Key(...)` on the returned `ui.Element` in lists).
-- No public `Close()` method exists on `ui/diffviewer`; unmount cleanup runs automatically, while the host owns buffer lifecycles, file writes, patch export, and Git staging.
+- An explicit `Theme` on `*editor.DiffState` is restored on unmount unless replaced by the host. A state initially lacking a theme retains the resolved palette. No public `Close()` method exists on `ui/diffviewer`; unmount cleanup runs automatically, while the host owns buffer lifecycles, file writes, patch export, and Git staging.
 - Configure native diff callbacks (`RenderHunkActions`, `RenderAnnotation`, `Editable`, `Layout`) on `*editor.DiffState` before mounting; `DiffViewer` installs library find, go-to-line, and hunk action bars only when those callbacks are nil.
 
 ## Key Contracts & Pitfalls
@@ -39,8 +39,9 @@ Split and unified native diff viewer and isolated read-only diff preview around 
 
 ## Layout & Sizing
 
-- `DiffViewer` fills its parent width and sizes the diff stage to `Options.Height` (340 DIP default; `ReadOnlyPreview` defaults to 220 DIP) unless `s.FitContent` is enabled on `*editor.DiffState`.
-- In split view, `GutterMarks` reserve equal space on both sides and intraline highlights follow paired lines. With `Connectors`, each pane outlines its own changed rows and hunk actions follow the New pane.
+- `DiffViewer` fills its parent width and sizes the diff stage to `Options.Height` (340 DIP default; `ReadOnlyPreview` defaults to 220 DIP) unless `FitContent` is enabled on `*editor.DiffState`. Empty comparisons reserve the configured height for find and go-to-line panels. An open find bar follows New's editing permission.
+- In split view, `GutterMarks` reserve equal space on both sides and intraline highlights follow paired lines. With `Connectors`, each pane outlines its own changed rows and hunk actions follow the New pane. Collapsed rows have a single set of expansion controls. Native warning and connector colors take precedence over gutter tints. Empty-side line-zero notes render once.
+- Partial patches reserve overlay space for the largest file coordinate seen in mounted hunk headers. A later header can increase this width.
 
 ## Related & Next Hop
 

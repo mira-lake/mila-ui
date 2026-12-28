@@ -339,3 +339,19 @@ func TestTabsAndSplitWordCacheAndProjection(t *testing.T) {
 		t.Fatalf("partially scrolled highlight not shifted/clipped into new pane text area: %+v", hlsPartial)
 	}
 }
+
+func TestPatchLastLine(t *testing.T) {
+	for header, want := range map[string]int{
+		"@@ -9998,3 +41,5 @@ section":       10000,
+		"@@ -41,1 +999,2 @@":                1000,
+		"@@ -9000,0 +50,1 @@":               50,
+		"@@ -50,1 +9000,0 @@":               50,
+		"@@ -0,0 +0,0 @@":                   0,
+		"@@ -9223372036854775807,3 +4,1 @@": 4,
+		"":                                  0,
+	} {
+		if got := PatchLastLine(header); got != want {
+			t.Errorf("PatchLastLine(%q)=%d, want %d", header, got, want)
+		}
+	}
+}
