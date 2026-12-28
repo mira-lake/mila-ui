@@ -21,15 +21,15 @@ Native desktop and WebAssembly components for [MyGo](https://github.com/egoist/m
 
 Snapshot: `2026-12-28` (`linux/amd64`). See [docs/overview.md](docs/overview.md) for methodology, quality gates, benchmarks, and limitations.
 
-- **Scale**: `91` `ui/*` packages, `24` experimental `x/*` packages, `556` Gallery forms (`119` modules), `108` example packages (`2` apps), `~420k` library Go lines (`~760k` test lines, `~12k` tests), `60` visual baselines, `194` architecture gates.
+- **Scale**: `91` `ui/*` packages, `24` experimental `x/*` packages, `556` Gallery forms (`119` modules), `108` example packages (`2` apps), `~430k` library Go lines (`~810k` test lines, `~13k` tests), `60` visual baselines, `194` architecture gates.
 - **Footprint**: pay only for what you import (root module `.zip`: `~8.3 MiB`).
 
 | Tier | Wasm (gzip-6) | Native (`linux/amd64`) |
 | --- | ---: | ---: |
 | Empty MyGo app (`probe_empty`) | `3.31 MiB` | `8.29 MiB` |
-| Everyday app (`probe_core`) | `5.51 MiB` (`+2.19 MiB`) | `14.23 MiB` (`+5.94 MiB`) |
-| Workbench app (`probe_workspace`) | `9.06 MiB` (`+3.56 MiB`) | `23.20 MiB` (`+8.96 MiB`) |
-| Component Gallery (`cmd/gallery`, demo) | `23.34 MiB` (`+14.28 MiB`) | `79.79 MiB` (`+56.59 MiB`) |
+| Everyday app (`probe_core`) | `5.54 MiB` (`+2.23 MiB`) | `14.32 MiB` (`+6.03 MiB`) |
+| Workbench app (`probe_workspace`) | `9.16 MiB` (`+3.62 MiB`) | `23.48 MiB` (`+9.15 MiB`) |
+| Component Gallery (`cmd/gallery`, demo) | `23.64 MiB` (`+14.48 MiB`) | `80.59 MiB` (`+57.11 MiB`) |
 
 - **Toolchain & stability**: Go `1.27.3`+, pinned MyGo `v1.0.0-beta.17`; pre-1.0 (`v0.1.0` target — `ui/*` evolves cautiously, `x/*` is experimental).
 - **For AI agents**: [Mila UI Skill](.agents/skills/mila-ui/SKILL.md), [Catalog Index](.agents/skills/mila-ui/references/catalog-index.md), local MCP (`go run ./cmd/mila-ui-mcp`), Gallery form codes (`#components/<Code>`).
