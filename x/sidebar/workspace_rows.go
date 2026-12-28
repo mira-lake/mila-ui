@@ -428,6 +428,9 @@ func (r *workspaceRow) bindInput() {
 		}
 		return false
 	}).OnClick(func() {
+		if r.primary && r.cancelled {
+			return
+		}
 		cancelled := r.cancelled
 		wasPointer := pointerClick
 		r.cancelled = false

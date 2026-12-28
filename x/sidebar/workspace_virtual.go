@@ -13,11 +13,16 @@ import (
 const workspaceVirtualFallbackViewport float32 = 600
 
 type workspaceModel struct {
-	src     *workspaceSource
-	focus   sidebarcore.NodeID
-	plan    sidebarcore.VirtualPlan
-	virtual bool
-	unread  map[int]bool
+	src             *workspaceSource
+	focus           sidebarcore.NodeID
+	plan            sidebarcore.VirtualPlan
+	unread          map[int]bool
+	baseRangeTop    float32
+	baseRangeBottom float32
+	baseRangeStart  int
+	baseRangeEnd    int
+	virtual         bool
+	baseRangeValid  bool
 }
 
 // Row indices are stable within one model. Only inspect a collapsed subtree
@@ -287,15 +292,15 @@ func (v *workspaceView) window() *windowSnap {
 		}
 		bottom := top + h
 		var start, end int
-		if v.baseRangeModel == model && v.baseRangeTop == top && v.baseRangeBottom == bottom {
-			start, end = v.baseRangeStart, v.baseRangeEnd
+		if model.baseRangeValid && model.baseRangeTop == top && model.baseRangeBottom == bottom {
+			start, end = model.baseRangeStart, model.baseRangeEnd
 		} else {
 			start, end = sidebarcore.VirtualWindowRange(tree, o.ShowWorktrees, plan.TotalRows, workspaceLayoutMetrics, top, bottom)
-			v.baseRangeModel = model
-			v.baseRangeTop = top
-			v.baseRangeBottom = bottom
-			v.baseRangeStart = start
-			v.baseRangeEnd = end
+			model.baseRangeValid = true
+			model.baseRangeTop = top
+			model.baseRangeBottom = bottom
+			model.baseRangeStart = start
+			model.baseRangeEnd = end
 		}
 		ranges[0] = sidebarcore.RowRange{Start: start, End: end}
 		if key := v.focused.Get(); key.Valid() {

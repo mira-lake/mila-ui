@@ -194,22 +194,25 @@ func (s SessionMeta) matchesWorkers(filter string) bool {
 	return (filter != WorkersWith || hasWorkers) && (filter != WorkersWithout || !hasWorkers)
 }
 
+func sessionMatchesFilters(prefs *Prefs, sess *SessionMeta) bool {
+	return (!prefs.AttentionOnly || sess.Tone.NeedsAttention(sess.Exiting, sess.Unread)) &&
+		(!prefs.HideHibernated || sess.Tone != ToneHibernated) &&
+		(len(prefs.ExcludedStatuses) == 0 || sess.matchesStatus(*prefs)) &&
+		(len(prefs.ExcludedRuntimes) == 0 || prefs.IsRuntimeIncluded(sess.runtimeFacet())) &&
+		(prefs.UnreadFilter == "" || sess.matchesUnread(prefs.UnreadFilter)) &&
+		(prefs.WorkersFilter == "" || sess.matchesWorkers(prefs.WorkersFilter))
+}
+
 // SessionMatches reports whether sess satisfies attention mode, lowerQuery,
 // hide-hibernated, status/runtime facets, unread mode, and worker mode in prefs.
 func SessionMatches(prefs Prefs, sess SessionMeta, projLabel, branch, lowerQuery string) bool {
-	return (!prefs.AttentionOnly || sess.Tone.NeedsAttention(sess.Exiting, sess.Unread)) &&
-		(lowerQuery == "" || kernelbase.ContainsLower(sess.Title, lowerQuery) || kernelbase.ContainsLower(branch, lowerQuery) || kernelbase.ContainsLower(projLabel, lowerQuery)) &&
-		(!prefs.HideHibernated || sess.Tone != ToneHibernated) &&
-		sess.matchesStatus(prefs) && prefs.IsRuntimeIncluded(sess.runtimeFacet()) &&
-		sess.matchesUnread(prefs.UnreadFilter) && sess.matchesWorkers(prefs.WorkersFilter)
+	return sessionMatchesFilters(&prefs, &sess) &&
+		(lowerQuery == "" || kernelbase.ContainsLower(sess.Title, lowerQuery) || kernelbase.ContainsLower(branch, lowerQuery) || kernelbase.ContainsLower(projLabel, lowerQuery))
 }
 
-func sessionMatchesQuery(prefs Prefs, sess SessionMeta, parentMatch bool, query kernelbase.LowerQuery) bool {
-	return (!prefs.AttentionOnly || sess.Tone.NeedsAttention(sess.Exiting, sess.Unread)) &&
-		(parentMatch || query.Empty() || query.Match(sess.Title)) &&
-		(!prefs.HideHibernated || sess.Tone != ToneHibernated) &&
-		sess.matchesStatus(prefs) && prefs.IsRuntimeIncluded(sess.runtimeFacet()) &&
-		sess.matchesUnread(prefs.UnreadFilter) && sess.matchesWorkers(prefs.WorkersFilter)
+func sessionMatchesQuery(prefs *Prefs, sess SessionMeta, parentMatch bool, query kernelbase.LowerQuery) bool {
+	return sessionMatchesFilters(prefs, &sess) &&
+		(parentMatch || query.Empty() || query.Match(sess.Title))
 }
 
 // IncludeSession loosens only preferences that hide the requested session.
@@ -419,7 +422,7 @@ func FilterTree(
 				parentTextMatch := projTextMatch || branchTextMatch
 				var matched []int
 				for si := range wt.SessionCount {
-					if !dec.SessionFilter || wtBranchMatch || sessionMatchesQuery(prefs, tree.SessionMeta(pi, wi, si), parentTextMatch, compiledQuery) {
+					if !dec.SessionFilter || wtBranchMatch || sessionMatchesQuery(&prefs, tree.SessionMeta(pi, wi, si), parentTextMatch, compiledQuery) {
 						matched = append(matched, si)
 					}
 				}
@@ -464,7 +467,7 @@ func FilterTree(
 		}
 		var matched []int
 		for si := range proj.SessionCount {
-			if !dec.SessionFilter || sessionMatchesQuery(prefs, tree.SessionMeta(pi, -1, si), projTextMatch, compiledQuery) {
+			if !dec.SessionFilter || sessionMatchesQuery(&prefs, tree.SessionMeta(pi, -1, si), projTextMatch, compiledQuery) {
 				matched = append(matched, si)
 			}
 		}

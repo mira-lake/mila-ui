@@ -3,8 +3,10 @@ package sidebar_test
 import (
 	"fmt"
 	"math"
+	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -267,7 +269,8 @@ func TestSidebarStandardModeFixedSelectableBranchPaintsFill(t *testing.T) {
 }
 
 func TestSidebarSelectionChangeSkipsUnchangedRowRepaint(t *testing.T) {
-	nodes := makeLongSidebarNodes(2, 30, []bool{true, true})
+	open := []bool{true, true}
+	nodes := makeLongSidebarNodes(2, 12, open)
 	selected := ui.NewSignal("item-0-0")
 	paints := map[string]int{}
 	tt := testkit.New(t, func() {
@@ -282,6 +285,9 @@ func TestSidebarSelectionChangeSkipsUnchangedRowRepaint(t *testing.T) {
 	}, testkit.WithSize(300, 640), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 	tt.Frame()
+	if paints["item-0-5"] == 0 || paints["item-0-10"] == 0 {
+		t.Fatalf("expected initial paints for tracked rows: item-0-5=%d item-0-10=%d", paints["item-0-5"], paints["item-0-10"])
+	}
 
 	clear(paints)
 	selected.Set("item-0-1")
@@ -295,8 +301,14 @@ func TestSidebarSelectionChangeSkipsUnchangedRowRepaint(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Group 1")
 	}
+	if g1.Bounds.Y < 0 || g1.Bounds.Y+g1.Bounds.H > 600 {
+		t.Fatalf("Group 1 outside clickable viewport [0, 600]: %+v", g1.Bounds)
+	}
 	tt.ClickAt(testkit.AccessCenter(g1))
 	tt.Frame()
+	if open[1] {
+		t.Fatalf("clicking Group 1 did not collapse it (bounds=%+v)", g1.Bounds)
+	}
 	if paints["item-0-5"] != 0 {
 		t.Fatalf("unchanged row item-0-5 repainted on unrelated branch collapse (%d)", paints["item-0-5"])
 	}
@@ -813,6 +825,147 @@ func TestWorkspaceDirectActivateWorksAfterDragAndRightClick(t *testing.T) {
 	tt.Frame()
 	if toggled != 1 {
 		t.Fatalf("direct activation on project row after drag was swallowed: toggled=%d, want 1", toggled)
+	}
+}
+
+func TestWorkspaceCancelMarkerSurvivesDirectActivateWhilePointerHeld(t *testing.T) {
+	setup := func(t *testing.T) (*ui.Tester, *ui.Signal[bool], *int, ui.Point) {
+		t.Helper()
+		projects := []sidebar.WorkspaceProject{
+			{
+				ID: "p1", Label: "Project A", Expanded: true,
+				Sessions: []sidebar.WorkspaceSession{
+					{ID: "s1", Title: "Alpha", Status: sidebar.SessionStatus{Tone: session.Idle, Label: "Idle"}},
+					{ID: "s2", Title: "Beta", Status: sidebar.SessionStatus{Tone: session.Idle, Label: "Idle"}},
+				},
+			},
+		}
+		disableReorder := ui.NewSignal(false)
+		selected := 0
+		tt := testkit.New(t, func() {
+			sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+				DisableReorder:   disableReorder.Get,
+				OnSelectSession:  func(_, _, _ string) { selected++ },
+				OnReorderSession: func(_, _, _ string, _ int) {},
+			}).Style(s.Width(280), s.Height(220))
+		}, testkit.WithSize(320, 260), testkit.WithReduceMotion(true)).Tester
+		tt.SetLocale("en")
+		tt.Frame()
+
+		alpha, ok := tt.AccessByRole(ui.RoleTreeItem, "Alpha · Idle")
+		if !ok {
+			t.Fatalf("missing Alpha; all=%+v", tt.AccessAll())
+		}
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyDown)
+		if !tt.Focused("Alpha · Idle") {
+			t.Fatal("failed to focus Alpha")
+		}
+		// Hold Space, lift a drag while staying inside Alpha's row bounds, then
+		// cancel the drag via DisableReorder while the primary pointer is still down.
+		tt.KeyPress(0, ui.KeySpace)
+		pressPt := ui.Point{X: alpha.Bounds.X + alpha.Bounds.W/2, Y: alpha.Bounds.Y + 6}
+		dragPt := ui.Point{X: pressPt.X, Y: pressPt.Y + 10}
+		tt.Press(pressPt, 0)
+		tt.MoveTo(dragPt)
+		tt.Frame()
+		disableReorder.Set(true)
+		tt.Frame()
+		return tt, disableReorder, &selected, dragPt
+	}
+
+	t.Run("SpaceThenPointerRelease", func(t *testing.T) {
+		tt, _, selected, dragPt := setup(t)
+		tt.KeyRelease(0, ui.KeySpace)
+		tt.Frame()
+		if *selected != 0 {
+			t.Fatalf("Space release while cancelled pointer is held fired OnSelectSession (%d)", *selected)
+		}
+		tt.Release(dragPt)
+		tt.Frame()
+		if *selected != 0 {
+			t.Fatalf("in-place pointer release after cancelled drag fired OnSelectSession (%d)", *selected)
+		}
+		// A subsequent normal click must work cleanly.
+		tt.ClickAt(dragPt)
+		tt.Frame()
+		if *selected != 1 {
+			t.Fatalf("subsequent click after cancelled drag = %d, want 1", *selected)
+		}
+	})
+
+	t.Run("PointerThenSpaceRelease", func(t *testing.T) {
+		tt, _, selected, dragPt := setup(t)
+		tt.Release(dragPt)
+		tt.Frame()
+		if *selected != 0 {
+			t.Fatalf("in-place pointer release after cancelled drag fired OnSelectSession (%d)", *selected)
+		}
+		tt.KeyRelease(0, ui.KeySpace)
+		tt.Frame()
+		if *selected != 1 {
+			t.Fatalf("Space release after pointer release did not activate: selected=%d, want 1", *selected)
+		}
+	})
+}
+
+func TestWorkspaceVirtualCacheReleasesOldSourceOnSmallTree(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		next func() []sidebar.WorkspaceProject
+	}{
+		{
+			name: "small",
+			next: func() []sidebar.WorkspaceProject {
+				return []sidebar.WorkspaceProject{
+					{
+						ID: "small-p", Label: "Small", Expanded: true,
+						Sessions: []sidebar.WorkspaceSession{{ID: "small-s", Title: "One"}},
+					},
+				}
+			},
+		},
+		{
+			name: "empty",
+			next: func() []sidebar.WorkspaceProject { return nil },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var projects []sidebar.WorkspaceProject
+			var data hostChanges
+			initLarge := func() weak.Pointer[sidebar.WorkspaceSession] {
+				large := makeScaleWorkspace(200)
+				projects = large
+				return weak.Make(&large[0].Worktrees[0].Sessions[199])
+			}
+			oldRef := initLarge()
+			tt := testkit.New(t, func() {
+				sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
+					data.track()
+					return projects
+				}, sidebar.WorkspaceTreeOptions{
+					ShowWorktrees: true,
+				}).Style(s.Width(320), s.Height(300))
+			}, testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			projects = tc.next()
+			data.publish()
+			tt.Frame()
+			tt.Frame()
+
+			for range 8 {
+				runtime.GC()
+				if oldRef.Value() == nil {
+					break
+				}
+			}
+			if oldRef.Value() != nil {
+				t.Fatalf("switching from virtual tree to %s tree retained old source in cache", tc.name)
+			}
+		})
 	}
 }
 

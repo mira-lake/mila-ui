@@ -235,6 +235,61 @@ func TestFilterAndArchivedUnicodeSearchMatches(t *testing.T) {
 	}
 }
 
+func TestSessionMatchesAndFilterTreeParity(t *testing.T) {
+	sessions := []testSession{
+		{id: "s-run-u", title: "Deploy Alpha", tone: ToneRunning, unread: true, activeWorkers: 2},
+		{id: "s-wait", title: "Review Beta", tone: ToneWaiting, runtime: RuntimeKindCLI},
+		{id: "s-idle", title: "Idle Alpha", tone: ToneIdle},
+		{id: "s-hib", title: "Sleep Alpha", tone: ToneHibernated, unread: true},
+		{id: "s-exit", title: "Exiting Alpha", tone: ToneError, exiting: true},
+	}
+	tree := testTree{
+		{
+			id: "p1", label: "Core Project", open: true,
+			worktrees: []testWorktree{
+				{id: "w1", branch: "feat/search", open: true, sessions: sessions},
+			},
+		},
+	}
+	var exclIdle Prefs
+	exclIdle.SetStatusIncluded(StatusIdle, false)
+	var exclCLI Prefs
+	exclCLI.SetRuntimeIncluded(RuntimeCLI, false)
+
+	cases := []struct {
+		name  string
+		prefs Prefs
+		query string
+	}{
+		{"attention-and-query", Prefs{AttentionOnly: true}, "alpha"},
+		{"hide-hibernated-parent-match", Prefs{HideHibernated: true}, "feat/search"},
+		{"exclude-status-and-unread", Prefs{ExcludedStatuses: exclIdle.ExcludedStatuses, UnreadFilter: UnreadOnly}, "core"},
+		{"exclude-runtime-and-workers", Prefs{ExcludedRuntimes: exclCLI.ExcludedRuntimes, WorkersFilter: WorkersWithout}, ""},
+		{"workers-with-read-only", Prefs{WorkersFilter: WorkersWith, UnreadFilter: ReadOnly}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var ov map[string]*bool
+			var sig FilterSignature
+			out, _ := FilterTree(tree, tc.query, tc.prefs, &ov, &sig)
+			got := make(map[int]bool)
+			if len(out) == 1 && len(out[0].Worktrees) == 1 {
+				for _, idx := range out[0].Worktrees[0].SessionIndices {
+					got[idx] = true
+				}
+			}
+			norm := NormalizeQuery(tc.query)
+			for i := range sessions {
+				meta := tree.SessionMeta(0, 0, i)
+				want := SessionMatches(tc.prefs, meta, "Core Project", "feat/search", norm)
+				if got[i] != want {
+					t.Fatalf("session %q: FilterTree=%v SessionMatches=%v", sessions[i].id, got[i], want)
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkCollectVirtualRowsManyWorktreesSessionOnly(b *testing.B) {
 	const wtCount = 2000
 	worktrees := make([]testWorktree, wtCount)

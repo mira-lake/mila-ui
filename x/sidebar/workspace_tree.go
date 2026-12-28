@@ -398,11 +398,6 @@ type workspaceView struct {
 	sweepStart          bool
 	sweepLoop           *ui.FrameLoop
 	lastWindow          *windowSnap
-	baseRangeModel      *workspaceModel
-	baseRangeTop        float32
-	baseRangeBottom     float32
-	baseRangeStart      int
-	baseRangeEnd        int
 	alive               bool
 }
 
@@ -447,7 +442,6 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 		v.ctx = weak.Pointer[ui.Context]{}
 		v.tree = ui.Element{}
 		v.scroller = ui.Element{}
-		v.baseRangeModel = nil
 		clear(v.rows)
 	})
 	v.availability = overlay.TrackAvailability(root, disReader, nil)
