@@ -267,11 +267,12 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			return summary()
 		}
 		if o.Static && s.InspectedID() != "" {
+			host := s.updates.host
 			c.Post(func() {
-				if area.Valid() && s.InspectedID() != "" {
+				if area.Valid() && host == s.updates.host && s.InspectedID() != "" {
 					s.Inspect("")
 					if o.OnInspect != nil {
-						o.OnInspect("")
+						s.updates.call(o.OnInspect, "")
 					}
 				}
 			})
@@ -309,10 +310,8 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 			primaryColor := paintutil.Color(p.Theme(), sparklineColor(t, curColor, curTone))
 			negColor := paintutil.Color(p.Theme(), o.NegativeColor)
-			var lineWash style.Color
-			if o.Kind != SparklineBar {
-				lineWash = chartDataTone(t, primaryColor).SurfacePressed
-			}
+			selected := s.core.SelectedIndex()
+			lineWash := sparklineWash(t, primaryColor, o, selected)
 			colors := sparklinePaintColors{
 				grid: t.Chart.Grid, baseline: t.Chart.Baseline,
 				cursor: t.Chart.Cursor, axis: t.Chart.Axis,
@@ -327,7 +326,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 				start.clear()
 			}
 			layout = s.layoutRevision()
-			paint.draw(p, guard, r, o, curve, primaryColor, negColor, lineWash, s.core.SelectedIndex(), diverging, !active, colors)
+			paint.draw(p, guard, r, o, curve, primaryColor, negColor, lineWash, selected, diverging, !active, colors)
 		})
 	}
 
@@ -554,4 +553,11 @@ func sparklineColor(t *theme.Tokens, col style.Color, tone SparklineTone) style.
 	default:
 		return t.Chart.Series[0]
 	}
+}
+
+func sparklineWash(t *theme.Tokens, color style.Color, o SparklineOptions, selected int) style.Color {
+	if o.Kind != SparklineBar && (o.Area || selected >= 0) {
+		return chartDataTone(t, color).SurfacePressed
+	}
+	return style.Color{}
 }

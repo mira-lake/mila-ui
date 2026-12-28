@@ -102,6 +102,7 @@ includes the full readings and, in stacked modes, the total.
   and shares are unknown, even if some individual values are known.
 - Hiding that missing component removes it from the visible composition; known
   remaining components may then form a complete stack.
+- When the normalized total is positive, both signs of zero read as a `0.0%` share.
 - A complete all-zero column totals zero. Its shares are undefined and read `—`.
 - With every series hidden, the total reads as missing.
 - Normalized mode requires nonnegative visible values. At each complete point,
@@ -125,7 +126,8 @@ thirds of the way between the points, even with a window of −1 to 1. Steps
 keep their chosen jump positions. Monotone curves keep the tangents set by
 neighboring observations, including those outside the window. Inspection and
 `Geometry(mode)` still report the original values and stack boundaries.
-Line and Area use the same curve intersections. Area closes the band along
+Line and Area use the same curve intersections. During reordering, monotone
+curves flatten the tangent at any reversal in X. Area closes the band along
 its lower boundary and keeps the visible part of the original gradient.
 See the [shared clipping code](../../ui/chart/trend_clip.go),
 [Area fill code](../../ui/chart/area_clip.go) and
