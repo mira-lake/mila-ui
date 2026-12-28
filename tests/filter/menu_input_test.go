@@ -1,0 +1,336 @@
+package filter_test
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/filter"
+)
+
+func projectConditions() []filter.Condition {
+	return []filter.Condition{{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}}}
+}
+
+func TestClickMenuHoverThenConfirm(t *testing.T) {
+	var st filter.State
+	var got []filter.Condition
+	h := testkit.New(t, func() {
+		filter.Editor(&st, []filter.Condition(nil), fields(), filter.Options{OnChange: func(v []filter.Condition) {
+			if st.Open() {
+				t.Error("menu still open in change callback")
+			}
+			got = v
+		}})
+	}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	h.MoveTo(access(t, h.Tester, ui.RoleMenuItem, "Run status").Bounds.Center())
+	h.Key(0, ui.KeyEnter)
+	h.MoveTo(access(t, h.Tester, ui.RoleMenuItemRadio, "Idle").Bounds.Center())
+	h.Key(0, ui.KeyEnter)
+	if len(got) != 1 || got[0].Values[0] != "idle" {
+		t.Fatalf("hover committed %v", got)
+	}
+}
+
+func TestFilterFirstAsyncValues(t *testing.T) {
+	var st filter.State
+	var fs *ui.AsyncSource[[]filter.Field]
+	var cs *ui.AsyncSource[[]filter.Condition]
+	h := testkit.New(t, func() {
+		var f *ui.Async[[]filter.Field]
+		var c *ui.Async[[]filter.Condition]
+		f, fs = ui.NewAsyncSource[[]filter.Field]()
+		c, cs = ui.NewAsyncSource[[]filter.Condition]()
+		filter.Editor(&st, c, f, filter.Options{OnChange: cs.Resolve})
+	}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	fs.Resolve(fields())
+	cs.Resolve(projectConditions())
+	h.Frame()
+	if access(t, h.Tester, ui.RoleButton, "Add filter").Disabled {
+		t.Error("first field load ignored")
+	}
+	access(t, h.Tester, ui.RoleButton, "Remove Project: Atlas")
+}
+
+func TestCascadeHoverAfterKeyboardScroll(t *testing.T) {
+	fs := fields()[:1]
+	fs[0].Options = make([]filter.Option, 30)
+	for i := range fs[0].Options {
+		id := strconv.Itoa(i)
+		fs[0].Options[i] = filter.Option{ID: id, Label: "Item " + id}
+	}
+	var st filter.State
+	var got []filter.Condition
+	h := testkit.New(t, func() {
+		filter.Editor(&st, []filter.Condition(nil), fs, filter.Options{MenuStyle: filter.CascadingMenu, OnChange: func(v []filter.Condition) { got = v }})
+	}, testkit.WithSize(1080, 580), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleMenuButton, "Add filter")
+	h.Key(0, ui.KeyHome)
+	h.Key(0, ui.KeyRight)
+	h.Key(0, ui.KeyEnd)
+	h.Frame()
+	h.MoveTo(access(t, h.Tester, ui.RoleMenuItemRadio, "Item 27").Bounds.Center())
+	h.Key(0, ui.KeyEnter)
+	if len(got) != 1 || got[0].Values[0] != "27" {
+		t.Fatalf("hover committed %v", got)
+	}
+}
+
+func TestCascadeDisablingActiveBranch(t *testing.T) {
+	for _, sub := range []bool{false, true} {
+		t.Run(strconv.FormatBool(sub), func(t *testing.T) {
+			fs := fields()
+			sig := ui.NewSignalFunc(fs, nil)
+			var st filter.State
+			h := testkit.New(t, func() {
+				filter.Editor(&st, []filter.Condition(nil), sig, filter.Options{MenuStyle: filter.CascadingMenu, OnChange: func([]filter.Condition) {}})
+			}, testkit.WithSize(1000, 600), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			click(t, h.Tester, ui.RoleMenuButton, "Add filter")
+			h.Key(0, ui.KeyHome)
+			if sub {
+				h.Key(0, ui.KeyRight)
+				access(t, h.Tester, ui.RoleMenuItemRadio, "Atlas")
+			}
+			fs[0].Kind = filter.Multiple
+			sig.Set(fs)
+			h.Frame()
+			absent(t, h.Tester, ui.RoleMenuItemRadio, "Atlas")
+			h.Key(0, ui.KeyRight)
+			access(t, h.Tester, ui.RoleMenuItemRadio, "Running")
+		})
+	}
+}
+
+func TestFilterMenuFocusReturn(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		cascade, resize bool
+		key             ui.Key
+	}{
+		{"submenu-update", true, false, 0},
+		{"reanchor-update", false, true, 0},
+		{"submenu-resize-escape", true, true, ui.KeyEscape},
+		{"submenu-resize-tab", true, true, ui.KeyTab},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var st filter.State
+			cs := ui.NewSignalFunc([]filter.Condition(nil), nil)
+			width := ui.NewSignal[float32](600)
+			opts := filter.Options{OnChange: cs.Set}
+			role := ui.RoleButton
+			if tc.cascade {
+				opts.MenuStyle = filter.CascadingMenu
+				role = ui.RoleMenuButton
+			}
+			h := testkit.New(t, func() { ui.Column().Style(s.Width(width)).Children(func() { filter.Editor(&st, cs, fields(), opts) }) }, testkit.WithSize(1000, 600), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			click(t, h.Tester, role, "Add filter")
+			h.Key(0, ui.KeyHome)
+			h.Key(0, ui.KeyRight)
+			access(t, h.Tester, ui.RoleMenuItemRadio, "Atlas")
+			if tc.resize {
+				width.Set(400)
+				h.Frame()
+				h.Frame()
+			}
+			if tc.key != 0 {
+				if !h.Focused("Project") {
+					t.Error("resize lost active branch")
+				}
+				h.Key(0, tc.key)
+			} else {
+				cs.Set(projectConditions())
+			}
+			h.Frame()
+			if st.Open() || !h.Focused("Add filter") {
+				t.Errorf("open %v, expected focus on Add filter", st.Open())
+			}
+		})
+	}
+}
+
+func TestClickMenuLocaleKeepsView(t *testing.T) {
+	var st filter.State
+	mounts := 0
+	h := testkit.New(t, func() { mounts++; filter.Editor(&st, []filter.Condition(nil), fields(), filter.Options{}) }, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	before := mounts
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	h.SetLocale("zh-Hans")
+	h.Frame()
+	if mounts != before || !st.Open() {
+		t.Errorf("mounts %d to %d open %v", before, mounts, st.Open())
+	}
+}
+
+func TestFilterOpenAcrossRemount(t *testing.T) {
+	var st filter.State
+	gen := ui.NewSignal(0)
+	var before, after bool
+	h := testkit.New(t, func() {
+		ui.Watch(st.Open, func(v, _ bool) { before = v })
+		ui.DynamicOn(gen.Get, func(int) { filter.Editor(&st, []filter.Condition(nil), fields(), filter.Options{}) })
+		ui.Watch(st.Open, func(v, _ bool) { after = v })
+	}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	for i := 1; i <= 2; i++ {
+		click(t, h.Tester, ui.RoleButton, "Add filter")
+		if !before || !after {
+			t.Errorf("mount %d before %v after %v", i, before, after)
+		}
+		h.Key(0, ui.KeyRight)
+		gen.Set(i)
+		h.Frame()
+		if before || after || st.Open() {
+			t.Errorf("menu still open after remount %d", i)
+		}
+	}
+}
+
+func TestStackedClickMenuDismissOnChip(t *testing.T) {
+	var st filter.State
+	h := testkit.New(t, func() { filter.Editor(&st, projectConditions(), fields(), filter.Options{Stacked: true}) }, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	click(t, h.Tester, ui.RoleText, "Project · Atlas")
+	if st.Open() {
+		t.Error("menu still open")
+	}
+}
+
+func TestClickMenuConfirmLiveTarget(t *testing.T) {
+	for _, mode := range []string{"repeat", "disabled", "replaced", "reenabled", "long-label"} {
+		t.Run(mode, func(t *testing.T) {
+			fs := fields()
+			if mode == "long-label" {
+				fs[0].Label = strings.Repeat("Long field ", 15)
+			}
+			var st filter.State
+			changes := 0
+			h := testkit.New(t, func() {
+				filter.Editor(&st, []filter.Condition(nil), fs, filter.Options{OnChange: func([]filter.Condition) { changes++ }})
+			}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			if mode == "reenabled" {
+				fs[0].Kind = filter.Multiple
+			}
+			click(t, h.Tester, ui.RoleButton, "Add filter")
+			switch mode {
+			case "repeat":
+				h.KeyPress(0, ui.KeyEnter)
+				h.KeyRepeat(0, ui.KeyEnter)
+				h.KeyRelease(0, ui.KeyEnter)
+				if changes != 0 {
+					t.Error("repeat committed a value")
+				}
+			case "disabled":
+				fs[0].Kind = filter.Multiple
+				h.Key(0, ui.KeyEnter)
+				access(t, h.Tester, ui.RoleMenuItem, "Project")
+			case "replaced":
+				h.Key(0, ui.KeyRight)
+				fs[0].Options = fs[0].Options[1:]
+				h.Key(0, ui.KeyEnter)
+				if changes != 0 {
+					t.Error("committed replacement")
+				}
+			case "reenabled":
+				fs[0].Kind = filter.Choice
+				h.Key(0, ui.KeyHome)
+				h.Key(0, ui.KeyEnter)
+				access(t, h.Tester, ui.RoleMenuItemRadio, "Atlas")
+			case "long-label":
+				h.Key(0, ui.KeyRight)
+				if b, ok := h.Find(fs[0].Label); !ok || b.H > 28 {
+					t.Errorf("back label wraps: %v", b)
+				}
+			}
+		})
+	}
+}
+
+func TestCascadeTouchDismissDuringPress(t *testing.T) {
+	var st filter.State
+	h := testkit.New(t, func() {
+		filter.Editor(&st, []filter.Condition(nil), fields(), filter.Options{MenuStyle: filter.CascadingMenu})
+	}, testkit.WithSize(1000, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	p := access(t, h.Tester, ui.RoleMenuButton, "Add filter").Bounds.Center()
+	h.FingerDown(p)
+	h.Advance(150 * time.Millisecond)
+	st.Dismiss()
+	h.FingerUp(p)
+	h.Advance(time.Second)
+	if st.Open() {
+		t.Error("stale release opened menu")
+		st.Dismiss()
+		h.Frame()
+	}
+	h.FingerDown(p)
+	h.Advance(150 * time.Millisecond)
+	h.FingerUp(p)
+	h.Frame()
+	if !st.Open() {
+		t.Error("fresh touch failed")
+	}
+}
+
+func TestFilterResizeRespectsHostFocus(t *testing.T) {
+	var st filter.State
+	h := testkit.New(t, func() {
+		filter.Editor(&st, []filter.Condition(nil), fields(), filter.Options{MenuStyle: filter.CascadingMenu})
+		outside := ui.Button("Outside")
+		size := ui.Current().Size()
+		ui.Watch(func() bool { return size.Get().Width < 800 }, func(small, _ bool) {
+			if small {
+				outside.Focus()
+			}
+		})
+	}, testkit.WithSize(1000, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleMenuButton, "Add filter")
+	h.Resize(700, 600)
+	h.Frame()
+	if !h.Focused("Outside") {
+		t.Error("host focus lost")
+	}
+}
+
+func TestExitingChipRetainsSummary(t *testing.T) {
+	var st filter.State
+	cs := ui.NewSignalFunc(projectConditions(), nil)
+	h := testkit.New(t, func() { filter.Editor(&st, cs, fields(), filter.Options{OnChange: cs.Set}) }, testkit.WithSize(900, 480), testkit.WithReduceMotion(false))
+	h.SetLocale("en")
+	h.Advance(time.Second)
+	b := access(t, h.Tester, ui.RoleText, "Project · Atlas").Bounds
+	// Count adjacent high-contrast edges in the value half of the chip,
+	// away from the replacement placeholder, chip outline and remove icon.
+	edges := func() int {
+		img := h.Image()
+		n := 0
+		for y := int(b.Y); y < int(b.Y+b.H); y++ {
+			for x := int(b.X + b.W*0.6); x < int(b.X+b.W); x++ {
+				delta := int(img.RGBAAt(x, y).G) - int(img.RGBAAt(x-1, y).G)
+				if delta > 30 || delta < -30 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	before := edges()
+	cs.Set(nil)
+	h.Frame()
+	if after := edges(); before == 0 || after < before/3 {
+		t.Errorf("text edges before %d during exit %d", before, after)
+	}
+}
