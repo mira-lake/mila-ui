@@ -473,3 +473,79 @@ func TestHeaderHoverAndInsetFocusRingAcrossAppearances(t *testing.T) {
 		}
 	}
 }
+
+func TestToolCallPendingAsyncInputsDoNotPanic(t *testing.T) {
+	t.Run("single-call", func(t *testing.T) {
+		var (
+			summarySrc *ui.AsyncSource[string]
+			statusSrc  *ui.AsyncSource[string]
+			busySrc    *ui.AsyncSource[bool]
+		)
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			summary, supplySummary := ui.NewAsyncSource[string]()
+			status, supplyStatus := ui.NewAsyncSource[string]()
+			busy, supplyBusy := ui.NewAsyncSource[bool]()
+			summarySrc, statusSrc, busySrc = supplySummary, supplyStatus, supplyBusy
+			toolcall.ToolCall(open, toolcall.Options{
+				Name:          prop.Str("Read"),
+				Icon:          icons.FileSearch(),
+				Summary:       summary.Get,
+				Status:        status.Get,
+				Busy:          busy.Get,
+				OnOpenSummary: func() {},
+				TrailingAction: func() *toolcall.Action {
+					return &toolcall.Action{
+						Icon:    icons.Check(),
+						Label:   "Open",
+						OnClick: func() {},
+					}
+				},
+				Detail: func() { ui.Text("Body") },
+			})
+		}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
+
+		// Frame while all async inputs are pending must not panic.
+		h.Frame()
+
+		summarySrc.Resolve("main.go")
+		statusSrc.Resolve("Done")
+		busySrc.Resolve(false)
+		h.Frame()
+		h.Frame()
+		if !h.HasText("main.go") || !h.HasText("Done") {
+			t.Fatalf("resolved async toolcall missing text: %v", h.Texts())
+		}
+	})
+
+	t.Run("group", func(t *testing.T) {
+		var (
+			summarySrc *ui.AsyncSource[string]
+			statusSrc  *ui.AsyncSource[string]
+		)
+		st := toolcall.NewGroupState()
+		h := testkit.New(t, func() {
+			summary, supplySummary := ui.NewAsyncSource[string]()
+			status, supplyStatus := ui.NewAsyncSource[string]()
+			summarySrc, statusSrc = supplySummary, supplyStatus
+			toolcall.Group(st, toolcall.GroupOptions{
+				Header: toolcall.Options{
+					Name:    prop.Str("Batch"),
+					Icon:    icons.FileSearch(),
+					Summary: summary.Get,
+					Status:  status.Get,
+				},
+				Rows: func() { ui.Text("Row") },
+			})
+		}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
+
+		h.Frame()
+		summarySrc.Resolve("2 calls")
+		statusSrc.Resolve("Complete")
+		h.Frame()
+		h.Frame()
+		if !h.HasText("2 calls") || !h.HasText("Complete") {
+			t.Fatalf("resolved async group missing text: %v", h.Texts())
+		}
+	})
+}

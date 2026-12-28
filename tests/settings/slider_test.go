@@ -379,3 +379,36 @@ func TestSliderResetDuringUnmount(t *testing.T) {
 		t.Error("stale draft after reset and unmount")
 	}
 }
+
+func TestSliderEditSynchronousRevertAllowsSubsequentCommit(t *testing.T) {
+	v := ui.NewSignal(50.0)
+	var e settings.SliderEdit
+	commits := 0
+	h := testkit.New(t, func() {
+		e.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{
+			Label: prop.Str("Level"),
+			Step:  5,
+			OnCommit: func() {
+				commits++
+				if commits == 1 {
+					v.Set(50)
+				}
+			},
+		})
+	}, testkit.WithSize(400, 100), testkit.WithReduceMotion(true))
+	h.MustFocus("Level")
+	h.Frame()
+
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if commits != 1 || v.Peek() != 50 {
+		t.Fatalf("first rejected commit: commits=%d value=%v, want 1 / 50", commits, v.Peek())
+	}
+
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if commits != 2 || v.Peek() != 55 || e.Preview(v.Peek()) != 55 {
+		t.Fatalf("second commit after synchronous revert failed: commits=%d value=%v preview=%v, want 2 / 55",
+			commits, v.Peek(), e.Preview(v.Peek()))
+	}
+}

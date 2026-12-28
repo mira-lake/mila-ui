@@ -72,8 +72,12 @@ func (g *CompositionGuard) Buffer() *editor.Buffer {
 
 // ClearComposition clears any active composition marker without modifying the buffer.
 func (g *CompositionGuard) ClearComposition() {
-	if g != nil {
-		g.marked = nil
+	if g == nil || g.marked == nil {
+		return
+	}
+	g.marked = nil
+	if g.onCompositionEnd != nil {
+		g.onCompositionEnd()
 	}
 }
 
@@ -158,6 +162,9 @@ func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
 			g.lastVer = m.buffer.Version()
 		}
 		g.marked = nil
+		if g.onCompositionEnd != nil {
+			g.onCompositionEnd()
+		}
 	}
 }
 

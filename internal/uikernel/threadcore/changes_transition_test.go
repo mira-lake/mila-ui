@@ -212,3 +212,58 @@ func TestReviewMergeInheritsUnchangedStagedExpansion(t *testing.T) {
 		}
 	}
 }
+
+func TestSetFileViewedPreservesHostViewedOtherSide(t *testing.T) {
+	t.Run("distinct-revisions-set-file-viewed", func(t *testing.T) {
+		var tr ChangesReviewTracker
+		viewed := map[string]string{"f": "r1"}
+		var expanded map[string]bool
+		regular := ChangeFileMeta{Path: "f", Revision: "r1", Staged: false}
+		staged := ChangeFileMeta{Path: "f", Revision: "r2", Staged: true}
+		syncReviewFiles(&tr, viewed, &expanded, regular, staged)
+
+		tr.SetFileViewed(&viewed, "f", "r2", true, true)
+		files := []ChangeFileMeta{regular, staged}
+		count := tr.ReviewedCount(viewed, len(files), func(i int) (string, string, bool) {
+			return files[i].Path, files[i].Revision, files[i].Staged
+		})
+		if !tr.IsFileViewed(viewed, "f", "r1", false) || !tr.IsFileViewed(viewed, "f", "r2", true) || count != 2 {
+			t.Fatalf("SetFileViewed dropped regular viewed mark: regular=%v staged=%v count=%d",
+				tr.IsFileViewed(viewed, "f", "r1", false), tr.IsFileViewed(viewed, "f", "r2", true), count)
+		}
+	})
+
+	t.Run("distinct-revisions-via-set-viewed", func(t *testing.T) {
+		var tr ChangesReviewTracker
+		viewed := map[string]string{"f": "r1"}
+		var expanded map[string]bool
+		regular := ChangeFileMeta{Path: "f", Revision: "r1", Staged: false}
+		staged := ChangeFileMeta{Path: "f", Revision: "r2", Staged: true}
+		syncReviewFiles(&tr, viewed, &expanded, regular, staged)
+
+		tr.SetViewed(&viewed, "f", "r2", true)
+		if !tr.IsFileViewed(viewed, "f", "r1", false) || !tr.IsFileViewed(viewed, "f", "r2", true) {
+			t.Fatalf("SetViewed dropped regular viewed mark: regular=%v staged=%v",
+				tr.IsFileViewed(viewed, "f", "r1", false), tr.IsFileViewed(viewed, "f", "r2", true))
+		}
+	})
+
+	t.Run("identical-revisions-unmark-one-side", func(t *testing.T) {
+		var tr ChangesReviewTracker
+		viewed := map[string]string{"f": "r1"}
+		var expanded map[string]bool
+		regular := ChangeFileMeta{Path: "f", Revision: "r1", Staged: false}
+		staged := ChangeFileMeta{Path: "f", Revision: "r1", Staged: true}
+		syncReviewFiles(&tr, viewed, &expanded, regular, staged)
+
+		tr.SetFileViewed(&viewed, "f", "r1", true, false)
+		files := []ChangeFileMeta{regular, staged}
+		count := tr.ReviewedCount(viewed, len(files), func(i int) (string, string, bool) {
+			return files[i].Path, files[i].Revision, files[i].Staged
+		})
+		if !tr.IsFileViewed(viewed, "f", "r1", false) || tr.IsFileViewed(viewed, "f", "r1", true) || count != 1 {
+			t.Fatalf("unmarking staged side dropped regular viewed mark: regular=%v staged=%v count=%d",
+				tr.IsFileViewed(viewed, "f", "r1", false), tr.IsFileViewed(viewed, "f", "r1", true), count)
+		}
+	})
+}

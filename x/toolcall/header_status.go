@@ -71,13 +71,13 @@ func (st *toolHeaderStatus) bindLabel(
 	name, elapsed prop.Text,
 ) ui.Reader[string] {
 	statusLabelMemo := ui.NewMemo(func() string {
-		if hsMemo.Get().NeedsUnknownStatus {
+		if headerStateOf(hsMemo).NeedsUnknownStatus {
 			return i18n.StatusStateTextIn(c, uint8(status.Unknown))
 		}
 		return st.readText()
 	})
 	head.Label(func() string {
-		hs := hsMemo.Get()
+		hs := headerStateOf(hsMemo)
 		return cardcore.FormatHeaderLabel(prop.ReadText(name), hs.FullSummary, statusLabelMemo.Get(), prop.ReadText(elapsed))
 	})
 	return statusLabelMemo
@@ -98,15 +98,15 @@ func mountToolHeaderStatusSlot(
 		if splitLayer {
 			slot.HitTest(paintutil.NoHit)
 		}
-		slot.IgnoreInput(func() bool { return splitLayer && !hsMemo.Get().HasTrailing })
-		slot.AccessHidden(func() bool { return !hsMemo.Get().HasTrailing })
+		slot.IgnoreInput(func() bool { return splitLayer && !headerStateOf(hsMemo).HasTrailing })
+		slot.AccessHidden(func() bool { return !headerStateOf(hsMemo).HasTrailing })
 	} else {
 		slot.IgnoreInput(splitLayer).AccessHidden(true)
 	}
 
 	slot.Children(func() {
 		if trailing != nil {
-			ui.Show(func() bool { return hsMemo.Get().HasTrailing }, trailing)
+			ui.Show(func() bool { return headerStateOf(hsMemo).HasTrailing }, trailing)
 		}
 
 		// Keep the settled mark mounted while the button appears and disappears.
@@ -150,7 +150,7 @@ func (st *toolHeaderStatus) mountSettledMark(
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	mount.KeyedInt(func() int {
-		hs := hsMemo.Get()
+		hs := headerStateOf(hsMemo)
 		sc := paintutil.TokenColor(tokens.Get(), st.readColor())
 		return int(cardcore.ResolveSettledMark(
 			hs.Success,
@@ -198,7 +198,7 @@ func (st *toolHeaderStatus) mountSettledMark(
 					mark uint64
 				}{
 					svg:  st.readIcon(),
-					mark: packColor(colorsMemo.Get().tone.Mark),
+					mark: packColor(headerColorsOf(colorsMemo).tone.Mark),
 				}
 			}, func(_, prev any) {
 				if prev != nil && alive && iconCanvas.Valid() {
@@ -232,7 +232,7 @@ func (st *toolHeaderStatus) mountSettledMark(
 			})
 			initDotWatch := false
 			readers.WatchUint64(func() uint64 {
-				return packColor(colorsMemo.Get().tone.Mark)
+				return packColor(headerColorsOf(colorsMemo).tone.Mark)
 			}, func(_, _ uint64) {
 				if initDotWatch && alive && dotCanvas.Valid() {
 					dotCanvas.Repaint()

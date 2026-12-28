@@ -1029,3 +1029,68 @@ func TestSettingsPanelBoundedShortWindowScrollsCollapsedAndExpanded(t *testing.T
 		})
 	}
 }
+
+func TestSettingsPanelReadingSizeRejectedCancelResyncsAndRemainsEditable(t *testing.T) {
+	state := appearance.NewSettingsState()
+	val := appearance.SettingsValue{
+		Theme: theme.AppearanceOptions{
+			Mode: theme.AppearanceDark,
+		},
+		Zoom: 1,
+	}
+	model := ui.NewSignal(val)
+	app := ui.NewSignal(val.Theme)
+
+	tt := testkit.New(t, func() {
+		theme.AdoptOptions(app)
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
+			HidePreview: true,
+			OnThemeChange: func(next theme.AppearanceOptions) {
+				if next.Typography.ReadingSize <= 0 {
+					// Host rejects restoring Follow UI (0).
+					return
+				}
+				val.Theme = next
+				model.Set(val)
+				app.Set(val.Theme)
+			},
+		})
+	}, testkit.WithSize(900, 2600), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	rs := tt.MustAccessByRole(ui.RoleSlider, "Reading font size")
+	y := rs.Bounds.Y + rs.Bounds.H/2
+	tt.Press(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.5, Y: y}, 0)
+	tt.Frame()
+	accepted := val.Theme.Typography.ReadingSize
+	if accepted <= 0 {
+		t.Fatalf("expected positive ReadingSize during drag, got %.1f", accepted)
+	}
+
+	tt.CancelPress()
+	tt.Frame()
+	if val.Theme.Typography.ReadingSize != accepted {
+		t.Fatalf("host ReadingSize changed despite rejection: got %.1f want %.1f", val.Theme.Typography.ReadingSize, accepted)
+	}
+	if !tt.MustAccessByRole(ui.RoleSlider, "Reading font size").Focused {
+		t.Fatal("Reading font size slider lost focus after cancel")
+	}
+
+	// Arrow key must continue updating host from the retained value.
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if val.Theme.Typography.ReadingSize != accepted+1 {
+		t.Fatalf("arrow key after rejected cancel did not update host: got %.1f want %.1f (texts=%v)",
+			val.Theme.Typography.ReadingSize, accepted+1, tt.Texts())
+	}
+
+	// Subsequent drag must also update host.
+	tt.Press(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.9, Y: y}, 0)
+	tt.Release(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.9, Y: y})
+	tt.Frame()
+	if val.Theme.Typography.ReadingSize <= accepted+1 {
+		t.Fatalf("drag after rejected cancel did not update host: got %.1f want > %.1f",
+			val.Theme.Typography.ReadingSize, accepted+1)
+	}
+}

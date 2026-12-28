@@ -835,3 +835,68 @@ func TestTintEndpointAndFractionalStep(t *testing.T) {
 		}
 	}
 }
+
+func TestTintRowSynchronousRevertAllowsSubsequentCommitAndReset(t *testing.T) {
+	v := ui.NewSignal(theme.TintPercent(50))
+	var e settings.SliderEdit
+	commits, resets := 0, 0
+	h := testkit.New(t, func() {
+		settings.TintRow(&e, v, settings.TintRowOptions{
+			Title:      prop.Str("Tint"),
+			ResetLabel: prop.Str("Reset"),
+			Step:       5,
+			OnCommit: func() {
+				commits++
+				if commits == 1 {
+					v.Set(theme.TintPercent(50))
+				}
+			},
+			OnReset: func() {
+				resets++
+				if resets == 1 {
+					v.Set(theme.TintPercent(55))
+				}
+			},
+		})
+	}, testkit.WithSize(540, 200), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+
+	focusSlider := func() {
+		for range 4 {
+			if h.MustAccessByRole(ui.RoleSlider, "Tint").Focused {
+				return
+			}
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+		}
+		t.Fatal("Tint slider did not receive focus")
+	}
+
+	focusSlider()
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if commits != 1 || v.Peek() != theme.TintPercent(50) {
+		t.Fatalf("first rejected commit: commits=%d tint=%+v", commits, v.Peek())
+	}
+
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if commits != 2 || v.Peek() != theme.TintPercent(55) {
+		t.Fatalf("second commit after synchronous revert failed: commits=%d tint=%+v", commits, v.Peek())
+	}
+
+	resetBtn := h.MustAccessByRole(ui.RoleButton, "Tint · Reset")
+	h.ClickAt(resetBtn.Bounds.Center())
+	h.Frame()
+	if resets != 1 || v.Peek() != theme.TintPercent(55) {
+		t.Fatalf("rejected reset: resets=%d tint=%+v", resets, v.Peek())
+	}
+
+	focusSlider()
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if commits != 3 || v.Peek() != theme.TintPercent(60) {
+		t.Fatalf("commit after synchronously reverted reset failed: commits=%d tint=%+v", commits, v.Peek())
+	}
+}

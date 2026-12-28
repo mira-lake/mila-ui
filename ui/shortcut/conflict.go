@@ -411,10 +411,8 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 				reason = ChangeUseAnyway
 				conflict = new(fromCoreConflict(next.Conflict))
 			}
-			commitRecorderChange(c, pui.value, s, pui.lookup.bindingID, pui.lookup.scope, plat, suppress, onChange, fromCoreChord(next.Candidate), reason, conflict, true)
-			if pui.ownerCtrl != nil {
-				pui.ownerCtrl.applyPendingFocus()
-			}
+			sameWindow := pui.ownerCtx == c
+			commitRecorderChange(c, pui.value, s, pui.lookup.bindingID, pui.lookup.scope, plat, suppress, onChange, fromCoreChord(next.Candidate), reason, conflict, sameWindow, pui.ownerCtrl)
 		}
 	})
 }
@@ -650,9 +648,13 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		}
 		if !ev.Repeat {
 			pui := state.pendingUI
-			state.cancelWithEscape(true)
-			if pui != nil && pui.ownerCtrl != nil {
-				pui.ownerCtrl.applyPendingFocus()
+			if pui != nil && pui.ownerCtx == c {
+				state.cancelWithEscape(true)
+				if pui.ownerCtrl != nil {
+					pui.ownerCtrl.applyPendingFocus()
+				}
+			} else {
+				state.Cancel()
 			}
 		}
 		return true
@@ -767,9 +769,13 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 				keepBtn.OnClick(func() {
 					if !keepBlocked() && canActFor(gen) {
 						pui := state.pendingUI
-						state.cancelRestoreFocus()
-						if pui != nil && pui.ownerCtrl != nil {
-							pui.ownerCtrl.applyPendingFocus()
+						if pui != nil && pui.ownerCtx == c {
+							state.cancelRestoreFocus()
+							if pui.ownerCtrl != nil {
+								pui.ownerCtrl.applyPendingFocus()
+							}
+						} else {
+							state.Cancel()
 						}
 					}
 				})

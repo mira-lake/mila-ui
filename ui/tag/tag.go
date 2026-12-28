@@ -367,10 +367,8 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagO
 		link.OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
 			case ui.PointerPress:
-				if ev.Button == 0 {
-					pointerPressed = true
-					obsEnabledRelease = false
-				}
+				pointerPressed = ev.Button == 0
+				obsEnabledRelease = false
 			case ui.PointerRelease:
 				if ev.Button != 0 {
 					return
@@ -379,11 +377,11 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagO
 				pointerPressed = false
 				r := link.LayoutBounds()
 				inBounds := ev.X >= 0 && ev.Y >= 0 && ev.X <= r.W && ev.Y <= r.H
-				if !wasPressed || !inBounds {
+				if !inBounds {
 					obsEnabledRelease = false
 					return
 				}
-				blocked := !obsEnabledRelease
+				blocked := !wasPressed || !obsEnabledRelease
 				obsEnabledRelease = false
 				if blocked {
 					tempBlock.Set(true)

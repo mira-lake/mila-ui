@@ -670,3 +670,99 @@ func TestTagCloseKeyRepeatFiresOnce(t *testing.T) {
 		})
 	}
 }
+
+func TestTagSecondaryButtonStealDoesNotActivateOnPrimaryRelease(t *testing.T) {
+	closeA, closeB := 0, 0
+	checkA, checkB := ui.NewSignal(false), ui.NewSignal(false)
+	router := ui.NewRouter("/")
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				tag.Tag("TagA", tag.Options{OnClose: func() { closeA++ }})
+				tag.Tag("TagB", tag.Options{OnClose: func() { closeB++ }})
+			})
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				tag.CheckableTag(checkA, "CheckA", tag.Options{})
+				tag.CheckableTag(checkB, "CheckB", tag.Options{})
+			})
+			router.View(func(r *ui.Route) {
+				switch r.Path() {
+				case "/a":
+					ui.Text("PageA")
+				case "/b":
+					ui.Text("PageB")
+				default:
+					ui.Row().Style(s.Gap(8)).Children(func() {
+						tag.LinkTag("LinkA", "/a", tag.LinkTagOptions{})
+						tag.LinkTag("LinkB", "/b", tag.LinkTagOptions{})
+					})
+				}
+			})
+		})
+	}, testkit.WithSize(420, 220), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	closeAPt := rectCenter(tt.MustAccessByRole(ui.RoleButton, "Remove TagA").Bounds)
+	closeBPt := rectCenter(tt.MustAccessByRole(ui.RoleButton, "Remove TagB").Bounds)
+	checkAPt := rectCenter(tt.MustAccessByRole(ui.RoleCheckBox, "CheckA").Bounds)
+	checkBPt := rectCenter(tt.MustAccessByRole(ui.RoleCheckBox, "CheckB").Bounds)
+	linkAPt := rectCenter(tt.MustAccessByRole(ui.RoleLink, "LinkA").Bounds)
+	linkBPt := rectCenter(tt.MustAccessByRole(ui.RoleLink, "LinkB").Bounds)
+
+	for _, btn := range []int{1, 2} {
+		// Cross-target and same-target secondary press followed by primary release on closable tags.
+		for _, pair := range [][2]ui.Point{{closeAPt, closeBPt}, {closeBPt, closeBPt}} {
+			tt.PressButton(pair[0], 0, 1)
+			tt.PressButton(pair[1], btn, 1)
+			tt.ReleaseButton(pair[1], 0)
+			tt.ReleaseButton(pair[1], btn)
+			tt.Frame()
+			if closeA != 0 || closeB != 0 {
+				t.Fatalf("button %d steal triggered OnClose: closeA=%d closeB=%d", btn, closeA, closeB)
+			}
+		}
+
+		// Cross-target and same-target on CheckableTag.
+		for _, pair := range [][2]ui.Point{{checkAPt, checkBPt}, {checkBPt, checkBPt}} {
+			tt.PressButton(pair[0], 0, 1)
+			tt.PressButton(pair[1], btn, 1)
+			tt.ReleaseButton(pair[1], 0)
+			tt.ReleaseButton(pair[1], btn)
+			tt.Frame()
+			if checkA.Peek() || checkB.Peek() {
+				t.Fatalf("button %d steal toggled CheckableTag: checkA=%v checkB=%v", btn, checkA.Peek(), checkB.Peek())
+			}
+		}
+
+		// Cross-target and same-target on LinkTag.
+		for _, pair := range [][2]ui.Point{{linkAPt, linkBPt}, {linkBPt, linkBPt}} {
+			tt.PressButton(pair[0], 0, 1)
+			tt.PressButton(pair[1], btn, 1)
+			tt.ReleaseButton(pair[1], 0)
+			tt.ReleaseButton(pair[1], btn)
+			tt.Frame()
+			if tt.HasText("PageA") || tt.HasText("PageB") {
+				t.Fatalf("button %d steal navigated LinkTag: texts=%v", btn, tt.Texts())
+			}
+		}
+	}
+
+	// Normal primary clicks must still work afterward.
+	tt.ClickAt(closeBPt)
+	tt.Frame()
+	if closeB != 1 {
+		t.Fatalf("normal close click after steal: closeB=%d, want 1", closeB)
+	}
+	tt.ClickAt(checkBPt)
+	tt.Frame()
+	if !checkB.Peek() {
+		t.Fatal("normal CheckableTag click after steal did not toggle")
+	}
+	tt.ClickAt(linkBPt)
+	tt.Frame()
+	if !tt.HasText("PageB") {
+		t.Fatalf("normal LinkTag click after steal did not navigate: texts=%v", tt.Texts())
+	}
+}

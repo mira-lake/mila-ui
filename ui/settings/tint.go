@@ -120,11 +120,11 @@ func renderTintRow(surface SectionSurface, nested bool, edit *SliderEdit, tint *
 	})
 
 	// Only inherited rows follow a change to the global default.
-	readers.WatchChange(func() any {
-		if value := tint.Get(); value.IsSet() {
-			return value
+	readers.Watch(func() bool {
+		if value := tint.Get(); !value.IsSet() {
+			_ = inheritedPctMemo.Get()
 		}
-		return inheritedPctMemo.Get()
+		return false
 	}, func() { activeEdit.syncTint(tint, tint.Peek(), inheritedPctMemo.Peek()) })
 
 	valueText := ui.NewMemo(func() string {

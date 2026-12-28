@@ -480,3 +480,126 @@ func BenchmarkPrepareOrderDeepChainBatch(b *testing.B) {
 		})
 	}
 }
+
+func TestPrepareOrderReentrantInvalidateOrder(t *testing.T) {
+	anchorChildren := make([]row, 20)
+	for i := range anchorChildren {
+		id := "z" + string(rune('a'+i))
+		anchorChildren[i] = row{ID: id, Label: id}
+	}
+	baseRows := []row{
+		{ID: "P1", Label: "P1", Children: []row{{ID: "a1", Label: "a1"}, {ID: "a2", Label: "a2"}}},
+		{ID: "P2", Label: "P2", Children: []row{{ID: "b1", Label: "b1"}, {ID: "b2", Label: "b2"}}},
+		{ID: "Z", Label: "Z", Children: anchorChildren},
+	}
+	sortOrder := SortOrder{Column: "name"}
+
+	t.Run("single-dirty-parent", func(t *testing.T) {
+		tr, err := newTree(baseRows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr.PrepareOrder(sortOrder, nil, func(_, a, b string) int { return strings.Compare(a, b) })
+
+		req, ok := tr.RequestChildren("P1")
+		if !ok {
+			t.Fatal("RequestChildren(P1) failed")
+		}
+		if err := receiveChildren(tr, req, []row{{ID: "a3", Label: "a3"}, {ID: "a1", Label: "a1"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+
+		invalidated := false
+		tr.PrepareOrder(sortOrder, nil, func(_, a, b string) int {
+			if !invalidated {
+				invalidated = true
+				tr.InvalidateOrder()
+			}
+			return strings.Compare(a, b)
+		})
+
+		if tr.OrderDirty(sortOrder) {
+			t.Fatal("tree remained OrderDirty after PrepareOrder")
+		}
+		got := tr.ChildrenOrder(RowKey("P1"))
+		want := []Key{RowKey("a1"), RowKey("a3")}
+		if !slices.Equal(got, want) {
+			t.Fatalf("P1 children = %v, want %v", got, want)
+		}
+		assertPublishedPlaces(t, tr)
+	})
+
+	t.Run("multi-dirty-parents", func(t *testing.T) {
+		tr, err := newTree(baseRows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr.PrepareOrder(sortOrder, nil, func(_, a, b string) int { return strings.Compare(a, b) })
+
+		req1, ok := tr.RequestChildren("P1")
+		if !ok {
+			t.Fatal("RequestChildren(P1) failed")
+		}
+		req2, ok := tr.RequestChildren("P2")
+		if !ok {
+			t.Fatal("RequestChildren(P2) failed")
+		}
+		if err := receiveChildren(tr, req1, []row{{ID: "a3", Label: "a3"}, {ID: "a1", Label: "a1"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := receiveChildren(tr, req2, []row{{ID: "b3", Label: "b3"}, {ID: "b1", Label: "b1"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+
+		invalidated := false
+		tr.PrepareOrder(sortOrder, nil, func(_, a, b string) int {
+			if !invalidated {
+				invalidated = true
+				tr.InvalidateOrder()
+			}
+			return strings.Compare(a, b)
+		})
+
+		if got := tr.ChildrenOrder(RowKey("P1")); !slices.Equal(got, []Key{RowKey("a1"), RowKey("a3")}) {
+			t.Fatalf("P1 children = %v, want [row:a1 row:a3]", got)
+		}
+		if got := tr.ChildrenOrder(RowKey("P2")); !slices.Equal(got, []Key{RowKey("b1"), RowKey("b3")}) {
+			t.Fatalf("P2 children = %v, want [row:b1 row:b3]", got)
+		}
+		assertPublishedPlaces(t, tr)
+	})
+
+	t.Run("full-order-and-persistent-invalidation", func(t *testing.T) {
+		tr, err := newTree(baseRows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		flipped := false
+		tr.PrepareOrder(sortOrder, nil, func(_, a, b string) int {
+			if !flipped {
+				flipped = true
+				tr.InvalidateOrder()
+				return strings.Compare(a, b)
+			}
+			return strings.Compare(b, a)
+		})
+		if got := tr.ChildrenOrder(RowKey("P1")); !slices.Equal(got, []Key{RowKey("a2"), RowKey("a1")}) {
+			t.Fatalf("full order after reentrant InvalidateOrder = %v, want [row:a2 row:a1]", got)
+		}
+		assertPublishedPlaces(t, tr)
+
+		// Unconditional reentrant InvalidateOrder falls back cleanly to unsorted live snapshot.
+		req, _ := tr.RequestChildren("P1")
+		if err := receiveChildren(tr, req, []row{{ID: "a3", Label: "a3"}, {ID: "a1", Label: "a1"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		tr.PrepareOrder(sortOrder, nil, func(_, a, b string) int {
+			tr.InvalidateOrder()
+			return strings.Compare(a, b)
+		})
+		if got := tr.ChildrenOrder(RowKey("P1")); !slices.Equal(got, []Key{RowKey("a3"), RowKey("a1")}) {
+			t.Fatalf("fallback order = %v, want [row:a3 row:a1]", got)
+		}
+		assertPublishedPlaces(t, tr)
+	})
+}

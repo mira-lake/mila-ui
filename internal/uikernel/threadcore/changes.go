@@ -249,9 +249,15 @@ func (t *ChangesReviewTracker) SetFileViewed(revisions *map[string]string, path,
 	if t == nil || revisions == nil || path == "" {
 		return
 	}
+	prevHost := (*revisions)[path]
 	v := t.viewedEntries[path]
-	if v.host != (*revisions)[path] {
+	if v.host != prevHost {
 		v = viewedPath{}
+		if prevHost != "" {
+			if otherRev, ok := t.lastSeenRev[ChangeEntryKey{Path: path, Staged: !staged}]; ok && RevisionToken(otherRev) == prevHost {
+				*v.side(!staged) = viewedMark{revision: otherRev, set: true}
+			}
+		}
 	}
 	if viewed {
 		*v.side(staged) = viewedMark{revision: revision, set: true}

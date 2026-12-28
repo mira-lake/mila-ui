@@ -179,11 +179,12 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 	}
 	buildOrder := func(allowCompare bool) (bool, []Key, nodeOrder, SortOrder, uint64) {
 		rev := t.revision
+		epoch := t.orderEpoch
 		activeSort := readSort()
 		roots := t.roots
 		nodes := t.nodes
 		stale := func() bool {
-			return t.revision != rev || readSort() != activeSort || t.closed
+			return t.revision != rev || readSort() != activeSort || t.orderEpoch != epoch || t.closed
 		}
 		useCompare := allowCompare && compare != nil && activeSort.Column != "" && !t.closed
 		rootOrder, ok := sortSiblingKeys(roots, activeSort, allowCompare, useCompare, compare, stale)
@@ -217,6 +218,7 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 
 	buildIncremental := func(allowCompare bool) (ok bool, attempted bool, res incOrderResult) {
 		rev := t.revision
+		epoch := t.orderEpoch
 		activeSort := readSort()
 		if t.order == nil || t.orderAllDirty || t.sorted != activeSort {
 			return false, false, incOrderResult{}
@@ -227,7 +229,7 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 			return true, true, incOrderResult{activeSort: activeSort, rev: rev}
 		}
 		stale := func() bool {
-			return t.revision != rev || readSort() != activeSort || t.closed
+			return t.revision != rev || readSort() != activeSort || t.orderEpoch != epoch || t.closed
 		}
 		buildForParent := func(pid string, honorNoticeOnly bool) ([]Key, bool, bool) {
 			n := t.nodes[pid]
@@ -325,13 +327,13 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 		}
 
 		if len(t.dirtyParents) == 0 {
-			if t.dirtyParent != "" {
-				_, resorted := res.directResort[t.dirtyParent]
-				keys, present, valid := buildForParent(t.dirtyParent, !resorted)
+			if pid := t.dirtyParent; pid != "" {
+				_, resorted := res.directResort[pid]
+				keys, present, valid := buildForParent(pid, !resorted)
 				if !valid || (allowCompare && stale()) {
 					return false, true, incOrderResult{}
 				}
-				res.singleID = t.dirtyParent
+				res.singleID = pid
 				res.singleKeys = keys
 				res.singlePresent = present
 			}

@@ -11,6 +11,41 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+var (
+	zeroHeaderState   cardcore.HeaderState
+	zeroHeaderColors  toolHeaderColors
+	zeroRowPlan       cardcore.RowPlan
+	zeroCallFramePlan cardcore.CallFramePlan
+)
+
+func headerStateOf(r ui.Reader[*cardcore.HeaderState]) *cardcore.HeaderState {
+	if v := r.Get(); v != nil {
+		return v
+	}
+	return &zeroHeaderState
+}
+
+func headerColorsOf(r ui.Reader[*toolHeaderColors]) *toolHeaderColors {
+	if v := r.Get(); v != nil {
+		return v
+	}
+	return &zeroHeaderColors
+}
+
+func rowPlanOf(r ui.Reader[*cardcore.RowPlan]) *cardcore.RowPlan {
+	if v := r.Get(); v != nil {
+		return v
+	}
+	return &zeroRowPlan
+}
+
+func callFramePlanOf(r ui.Reader[*cardcore.CallFramePlan]) *cardcore.CallFramePlan {
+	if v := r.Get(); v != nil {
+		return v
+	}
+	return &zeroCallFramePlan
+}
+
 type toolCallHeaderParams struct {
 	c                *ui.Context
 	activityOnParent bool
@@ -41,7 +76,7 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 
 	receipt := newToolHeaderStatus(o, p.failureText)
 	state := p.headerState(env.tokens, receipt, actions)
-	visualBusy := ui.NewMemo(func() bool { return state.Get().VisualBusy })
+	visualBusy := ui.NewMemo(func() bool { return headerStateOf(state).VisualBusy })
 	hovered, rowHovered := bindToolHeaderHover(box, head, &alive, split, p.hasFilters, state, env.disabled)
 	if canDisclose {
 		p.bindDisclosure(box, head, env)
@@ -74,13 +109,13 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 		compactGroup:     p.compactGroup,
 		row: makeRowPlanMemo(
 			p.c, env.tokens, available, o.Name, o.NameWidth, o.Icon != nil,
-			func() string { return state.Get().Summary },
+			func() string { return headerStateOf(state).Summary },
 			o.Status, o.CompactStatus, o.Elapsed,
-			func() bool { return state.Get().ShowStatusPill },
+			func() bool { return headerStateOf(state).ShowStatusPill },
 			metadata != nil,
 			func() float32 { return metadata.measuredWidth() },
 			o.DiffStats,
-			func() bool { return state.Get().HasDiffStats },
+			func() bool { return headerStateOf(state).HasDiffStats },
 		),
 	}
 	displayStatus := layout.displayStatus(o.Status)
@@ -94,7 +129,7 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 		face.Style(s.Overflow(s.ClipX))
 	}
 	iconHovered := ui.NewMemo(func() bool {
-		hs := state.Get()
+		hs := headerStateOf(state)
 		return rowHovered.Get() && (hs.Disclose || hs.InteractiveSummary || hs.HasTrailing || o.Actions != nil || p.hasFilters || hs.VisualBusy)
 	})
 	face.Children(func() {
@@ -130,7 +165,7 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 			})
 		})
 		layout.compactTooltip(head, slot, func() bool {
-			return !state.Get().HasTrailing && statusLabel.Get() != ""
+			return !headerStateOf(state).HasTrailing && statusLabel.Get() != ""
 		}, statusLabel.Get)
 		mountToolHeaderChevron(canDisclose, openness, colors, split)
 	})
@@ -200,7 +235,7 @@ func (p *toolCallHeaderParams) headerState(
 			FailureText:      receipt.readFailure(),
 		})
 		return &value
-	}, func(a, b *cardcore.HeaderState) bool { return *a == *b })
+	}, func(a, b *cardcore.HeaderState) bool { return a == b || a != nil && b != nil && *a == *b })
 }
 
 func (p *toolCallHeaderParams) mountLayers(split, canDisclose bool) (box, head, face ui.Element, env toolCallActivityEnv) {
@@ -251,7 +286,7 @@ func toolHeaderPalette(
 	retryField := o.RetryField
 
 	resolve := func(pt *ui.Painter, tok *theme.Tokens) (cardcore.HeaderPresentation, s.Color, s.Color) {
-		hs := state.Get()
+		hs := headerStateOf(state)
 		var ic s.Color
 		if iconColor != nil {
 			ic = iconColor()
@@ -309,7 +344,7 @@ func toolHeaderPalette(
 			busyInk:    busyInk,
 		}
 		return &value
-	}, func(a, b *toolHeaderColors) bool { return *a == *b })
+	}, func(a, b *toolHeaderColors) bool { return a == b || a != nil && b != nil && *a == *b })
 	paint := func(pt *ui.Painter, tok *theme.Tokens) s.Color {
 		var ink s.Color
 		readers.Untrack(func() {
