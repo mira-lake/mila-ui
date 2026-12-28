@@ -327,22 +327,45 @@ surface.Dialog(model.Open, surface.DialogOptions{
 	}).OnClick(model.Submit)
 }, model.Scroll)`, "examples/dialog/dialog.go", true
 	case "Dialog-03":
-		return `// Keep one Model per window so draft text and validation state survive closing and reopening.
+		return `// Keep the receipt outside the dialog body so it survives dismissal.
+submitted := ui.NewSignal("")
 submit := func() {
 	if !model.Open.Peek() || model.Busy.Peek() {
 		return
 	}
-	model.Attempted.Set(true)
-	if strings.TrimSpace(model.Value.Peek()) == "" {
+	value := model.Value.Peek()
+	if strings.TrimSpace(value) == "" {
+		model.Attempted.Set(true)
 		return
 	}
+	// In an application, update the receipt when the host confirms success.
+	submitted.Set(value)
+	model.Attempted.Set(false)
 	model.Confirmed.Set(true)
 	model.Open.Set(false)
 }
-ui.Row().Children(func() {
-	button.Button("Open dialog", button.Options{}).OnClick(func() {
-		model.Open.Set(true)
+ui.Column().Style(style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
+	ui.Text(func() string {
+		draft := model.Value.Get()
+		if draft == submitted.Get() {
+			return "Close and reopen to keep editing."
+		}
+		if strings.TrimSpace(draft) == "" {
+			return "Draft is empty."
+		}
+		return "Resume draft: " + draft
+	}).Style(style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
+	ui.Row().Children(func() {
+		button.Button("Open dialog", button.Options{}).OnClick(func() {
+			model.Open.Set(true)
+		})
 	})
+	ui.Text(func() string {
+		if submitted.Get() == "" {
+			return "No submissions yet."
+		}
+		return "Last simulated submission: " + submitted.Get()
+	}).Role(ui.RoleStatus).Style(style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
 })
 surface.Dialog(model.Open, surface.DialogOptions{
 	Title:       prop.Str("Enter information"),
@@ -356,8 +379,13 @@ surface.Dialog(model.Open, surface.DialogOptions{
 		return ""
 	}
 	input.SettingRow(input.FieldOptions{
-		Label:   prop.Str("Content"),
-		Help:    prop.Str("Input stays preserved after closing."),
+		Label: prop.Str("Content"),
+		Help: func() string {
+			if errorText() != "" {
+				return ""
+			}
+			return "Closing keeps your draft."
+		},
 		Error:   errorText,
 		Stacked: true,
 	}, func() ui.Element {
@@ -371,9 +399,14 @@ surface.Dialog(model.Open, surface.DialogOptions{
 	button.Button("Cancel", button.Options{
 		Style: button.Style{Variant: button.Quiet},
 	}).OnClick(func() { model.Open.Set(false) })
-	button.LoadingButton("Submit", button.Options{
+	button.LoadingButton(func() string {
+		if model.Busy.Get() {
+			return "Submitting…"
+		}
+		return "Submit"
+	}, button.Options{
 		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
-	}).OnClick(submit)
+	}).Style(style.MinWidth(120)).OnClick(submit)
 }, model.Scroll)`, "examples/dialog/dialog.go", true
 	case "Dialog-04":
 		return `// Retain model.Scroll (*ui.ScrollState) on the owning model.
@@ -852,40 +885,6 @@ diffviewer.DiffViewer(comparison, diffviewer.Options{
 	Height:    340,
 	Style:     codeblock.CodeStyleMila,
 	ColorMode: codeblock.CodeColorAuto,
-})`, "examples/diffviewer/sources.go", true
-	case "DiffViewer-14":
-		return `// Outside View: construct one retained *editor.DiffState per file—empty Old for an added file
-// and empty New for a deleted file.
-ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
-	diffviewer.DiffViewer(added, diffviewer.Options{
-		Title:    prop.Str("added.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("added")
-	diffviewer.DiffViewer(deleted, diffviewer.Options{
-		Title:    prop.Str("deleted.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("deleted")
-})`, "examples/diffviewer/sources.go", true
-	case "DiffViewer-15":
-		return `// Outside View: equal nonempty text remains readable; two empty buffers report an honest
-// no-difference state. Keep binary or unavailable inputs as a separate host state.
-ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
-	diffviewer.DiffViewer(unchanged, diffviewer.Options{
-		Title:    prop.Str("unchanged.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("unchanged")
-	diffviewer.DiffViewer(empty, diffviewer.Options{
-		Title:    prop.Str("empty.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("empty")
 })`, "examples/diffviewer/sources.go", true
 	}
 	return "", "", false

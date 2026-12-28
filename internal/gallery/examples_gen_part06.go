@@ -4,6 +4,40 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
+	case "DiffViewer-14":
+		return `// Outside View: construct one retained *editor.DiffState per file—empty Old for an added file
+// and empty New for a deleted file.
+ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
+	diffviewer.DiffViewer(added, diffviewer.Options{
+		Title:    prop.Str("added.go"),
+		Height:   200,
+		Controls: true,
+		CopyNew:  true,
+	}).Key("added")
+	diffviewer.DiffViewer(deleted, diffviewer.Options{
+		Title:    prop.Str("deleted.go"),
+		Height:   200,
+		Controls: true,
+		CopyNew:  true,
+	}).Key("deleted")
+})`, "examples/diffviewer/sources.go", true
+	case "DiffViewer-15":
+		return `// Outside View: equal nonempty text remains readable; two empty buffers report an honest
+// no-difference state. Keep binary or unavailable inputs as a separate host state.
+ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
+	diffviewer.DiffViewer(unchanged, diffviewer.Options{
+		Title:    prop.Str("unchanged.go"),
+		Height:   200,
+		Controls: true,
+		CopyNew:  true,
+	}).Key("unchanged")
+	diffviewer.DiffViewer(empty, diffviewer.Options{
+		Title:    prop.Str("empty.go"),
+		Height:   200,
+		Controls: true,
+		CopyNew:  true,
+	}).Key("empty")
+})`, "examples/diffviewer/sources.go", true
 	case "DiffViewer-16":
 		return `// Outside View: construct the 10,000-line fixture once, not during rendering.
 // Native scrolling virtualizes the visible rows, not the diff computation.
@@ -861,37 +895,6 @@ filetree.FileTree(state, filetree.Options{
 	OnActivate:  cb.OnActivate,
 	OnAction:    cb.OnAction, // resolves via state.ResolveAction(request, errText)
 }).Key("editable-files")`, "examples/filetree/advanced.go", true
-	case "FileTree-08":
-		return `// Outside View: call state.SetCompact(true) so single-child directory chains
-// (such as src/components/tree) render as one compact path row.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      false,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-}).Key("compact-folders")`, "examples/filetree/advanced.go", true
-	case "FileTree-09":
-		return `// FileTree virtualizes large slices on state.Nodes so only visible rows mount.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      true,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-}).Key("large-files")`, "examples/filetree/advanced.go", true
 	}
 	return "", "", false
 }

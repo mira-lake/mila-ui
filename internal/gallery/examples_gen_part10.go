@@ -4,6 +4,33 @@ package gallery
 
 func compiledGalleryExamplePart10(code string) (string, string, bool) {
 	switch code {
+	case "PieChart-01":
+		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
+if !model.Initialized {
+	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+		{ID: "model-0", Label: "Sol", Value: 42},
+		{ID: "model-1", Label: "Astra", Value: 28},
+		{ID: "model-2", Label: "Terra", Value: 18},
+		{ID: "model-3", Label: "Luna", Value: 12},
+	}}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       false,
+	ShowTotal:   false,
+	CenterLabel: prop.Str("Visible total"),
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/pie.go", true
 	case "PieChart-02":
 		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
 if !model.Initialized {
@@ -802,83 +829,6 @@ options := []radiocard.Option{
 radiocard.RadioCards(model.Selected, options, radiocard.Options{
 	Label:  prop.Str("Choose a plan"),
 	Layout: radiocard.List,
-})`, "examples/radiocards/radiocards.go", true
-	case "RadioCards-05":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{
-		ID:          "compact",
-		Label:       "Compact",
-		Description: "Fit more information into the same space for quick scanning.",
-	},
-	{
-		ID:          "balanced",
-		Label:       "Balanced",
-		Description: "Keep the sidebar visible with comfortable reading space.",
-	},
-	{
-		ID:          "focus",
-		Label:       "Focus",
-		Description: "Hide secondary areas to give the main text more room.",
-	},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label: prop.Str("Choose a plan"),
-	Preview: func(id string) {
-		// Noninteractive host content; keep actions outside each radio card.
-		tokens := theme.TokensOf()
-		rows := 3
-		if id == "compact" {
-			rows = 5
-		} else if id == "focus" {
-			rows = 2
-		}
-		ui.Row().Style(
-			style.Width(style.Fill),
-			style.Height(88),
-			style.Radius(func() float32 { return tokens.Get().Radius.Small }),
-			style.Overflow(style.Clip),
-			style.BorderWidth(1),
-			style.BorderColor(func() style.Color { return tokens.Get().Border.Subtle }),
-			style.Background(func() style.Color { return tokens.Get().Surface.Canvas }),
-		).Children(func() {
-			if id != "focus" {
-				ui.Box().Style(
-					style.Width(style.Percent(24)),
-					style.Height(style.Percent(100)),
-					style.Dynamic(func() style.Attr {
-						tok := tokens.Get()
-						divider := tok.Border.Hairline
-						if tok.Surface.Base == tok.Surface.Canvas {
-							divider = tok.Border.Subtle
-						}
-						return style.Of(
-							style.Background(tok.Surface.Base),
-							style.BorderWidth(0, 1, 0, 0),
-							style.BorderColor(divider),
-						)
-					}),
-				)
-			}
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(10), style.Gap(6)).Children(func() {
-				for i := range rows {
-					header := i == 0
-					ui.Box().Style(
-						style.Width(style.Fill),
-						style.Height(8),
-						style.Radius(func() float32 { return min(tokens.Get().Radius.Small, float32(2)) }),
-						style.Background(func() style.Color {
-							tok := tokens.Get()
-							if header {
-								return tok.Action.Primary
-							}
-							return tok.Border.Base
-						}),
-					)
-				}
-			})
-		})
-	},
 })`, "examples/radiocards/radiocards.go", true
 	}
 	return "", "", false

@@ -107,26 +107,49 @@ func Dialog02(model *Model) {
 	}, model.Scroll)
 }
 
-// Dialog03 demonstrates a form dialog with autofocused input, inline validation, and busy submission state.
+// Dialog03 keeps a resumable draft separate from the last simulated submission.
 //
 //mila:example Dialog-03
 func Dialog03(model *Model) {
-	// Keep one Model per window so draft text and validation state survive closing and reopening.
+	// Keep the receipt outside the dialog body so it survives dismissal.
+	submitted := ui.NewSignal("")
 	submit := func() {
 		if !model.Open.Peek() || model.Busy.Peek() {
 			return
 		}
-		model.Attempted.Set(true)
-		if strings.TrimSpace(model.Value.Peek()) == "" {
+		value := model.Value.Peek()
+		if strings.TrimSpace(value) == "" {
+			model.Attempted.Set(true)
 			return
 		}
+		// In an application, update the receipt when the host confirms success.
+		submitted.Set(value)
+		model.Attempted.Set(false)
 		model.Confirmed.Set(true)
 		model.Open.Set(false)
 	}
-	ui.Row().Children(func() {
-		button.Button("Open dialog", button.Options{}).OnClick(func() {
-			model.Open.Set(true)
+	ui.Column().Style(style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
+		ui.Text(func() string {
+			draft := model.Value.Get()
+			if draft == submitted.Get() {
+				return "Close and reopen to keep editing."
+			}
+			if strings.TrimSpace(draft) == "" {
+				return "Draft is empty."
+			}
+			return "Resume draft: " + draft
+		}).Style(style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
+		ui.Row().Children(func() {
+			button.Button("Open dialog", button.Options{}).OnClick(func() {
+				model.Open.Set(true)
+			})
 		})
+		ui.Text(func() string {
+			if submitted.Get() == "" {
+				return "No submissions yet."
+			}
+			return "Last simulated submission: " + submitted.Get()
+		}).Role(ui.RoleStatus).Style(style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
 	})
 	surface.Dialog(model.Open, surface.DialogOptions{
 		Title:       prop.Str("Enter information"),
@@ -140,8 +163,13 @@ func Dialog03(model *Model) {
 			return ""
 		}
 		input.SettingRow(input.FieldOptions{
-			Label:   prop.Str("Content"),
-			Help:    prop.Str("Input stays preserved after closing."),
+			Label: prop.Str("Content"),
+			Help: func() string {
+				if errorText() != "" {
+					return ""
+				}
+				return "Closing keeps your draft."
+			},
 			Error:   errorText,
 			Stacked: true,
 		}, func() ui.Element {
@@ -155,9 +183,14 @@ func Dialog03(model *Model) {
 		button.Button("Cancel", button.Options{
 			Style: button.Style{Variant: button.Quiet},
 		}).OnClick(func() { model.Open.Set(false) })
-		button.LoadingButton("Submit", button.Options{
+		button.LoadingButton(func() string {
+			if model.Busy.Get() {
+				return "Submitting…"
+			}
+			return "Submit"
+		}, button.Options{
 			Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
-		}).OnClick(submit)
+		}).Style(style.MinWidth(120)).OnClick(submit)
 	}, model.Scroll)
 }
 

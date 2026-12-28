@@ -4,6 +4,110 @@ package gallery
 
 func compiledGalleryExamplePart16(code string) (string, string, bool) {
 	switch code {
+	case "UsageMeter-03":
+		return `meter.UsageMeter(12.4, 20, meter.UsageMeterOptions{
+	Label:   prop.Str("Workspace storage"),
+	Unit:    prop.Str("GB"),
+	Compact: true,
+	Segments: func() []meter.UsageSegment {
+		return []meter.UsageSegment{
+			{ID: "docs", Label: "Documents", Value: 4.2},
+			{ID: "photos", Label: "Images and media", Value: 6.1},
+			{ID: "backup", Label: "Backups", Value: 2.1},
+		}
+	},
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-04":
+		return `meter.UsageMeter(18.6, 20, meter.UsageMeterOptions{
+	Label: prop.Str("Workspace storage"),
+	Unit:  prop.Str("GB"),
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-05":
+		return `meter.UsageMeter(12.4, 10, meter.UsageMeterOptions{
+	Label: prop.Str("Workspace storage"),
+	Unit:  prop.Str("GB"),
+	Segments: func() []meter.UsageSegment {
+		return []meter.UsageSegment{
+			{ID: "docs", Label: "Documents", Value: 4.2},
+			{ID: "photos", Label: "Images and media", Value: 6.1},
+			{ID: "backup", Label: "Backups", Value: 2.1},
+		}
+	},
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-06":
+		return `meter.UsageMeter(0, 20, meter.UsageMeterOptions{
+	Label:   prop.Str("Workspace storage"),
+	Unit:    prop.Str("GB"),
+	Unknown: prop.True,
+})`, "examples/meter/usage_meter.go", true
+	case "Working-01":
+		return `// WorkingBar derives the face, ink and cadence from the observed execution.
+// Initialize observedExecution with ui.NewSignal(working.ExecutionWorking) on the owning model.
+working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Execution:       observedExecution.Get(),
+		AnimateActivity: true,
+	}
+}, working.BarOptions{})`, "examples/working/working.go", true
+	case "Working-02":
+		return `// The host mounts the bar after the first observed round and publishes later
+// observations with snapshot.Set on the UI thread while preserving ref.
+if hasObservation {
+	working.Bar(func() working.BarData {
+		return working.BarData{
+			Snapshot:        snapshot.Get(),
+			Slot:            ref,
+			Visible:         true,
+			Status:          "Working",
+			Execution:       working.ExecutionWorking,
+			Disconnected:    false,
+			AnimateActivity: true,
+		}
+	}, working.BarOptions{
+		Activity: working.ActivityCodex,
+	})
+}`, "examples/working/working.go", true
+	case "Working-03":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityCodex})`, "examples/working/activities.go", true
+	case "Working-04":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityKimi})`, "examples/working/activities.go", true
+	case "Working-05":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityClaude})`, "examples/working/activities.go", true
+	case "Working-06":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityGemini})`, "examples/working/activities.go", true
 	case "Working-07":
 		return `working.Bar(func() working.BarData {
 	return working.BarData{

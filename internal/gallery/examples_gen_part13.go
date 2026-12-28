@@ -4,6 +4,116 @@ package gallery
 
 func compiledGalleryExamplePart13(code string) (string, string, bool) {
 	switch code {
+	case "Sidebar-09":
+		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
+// initialize once so Expanded values persist when the pane reopens.
+if model.Nodes == nil {
+	model.Nodes = []sidebar.SidebarNode{
+		{ID: "components", Label: "Components", Expanded: true, Children: []sidebar.SidebarNode{
+			{ID: "buttons", Label: "Buttons", Icon: icons.MousePointer()},
+			{ID: "fields", Label: "Text fields", Icon: icons.TextCursorInput()},
+		}},
+		{ID: "resources", Label: "Resources", Children: []sidebar.SidebarNode{
+			{ID: "files", Label: "Files", Icon: icons.FileText()},
+			{ID: "guides", Label: "Guides", Icon: icons.BookOpen()},
+		}},
+	}
+}
+
+for i := range model.Nodes {
+	group := &model.Nodes[i]
+	group.Icon = icons.Folder()
+	if group.Expanded {
+		group.Icon = icons.FolderOpen()
+	}
+}
+
+// The navigation handler updates the window's selectedID signal.
+sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
+	Label:            prop.Str("Connected Sidebar with Leading Icons"),
+	SelectedID:       selectedID.Get,
+	TreeGuides:       true,
+	AnimateChanges:   true,
+	NeutralSelection: true,
+	HideDisclosure:   true,
+	ContentPadding:   [4]float32{18, 16, 18, 16},
+
+	GuideRowHeight: 34,
+	GuideGroupGap:  6,
+
+	OnToggle: func(id string, open bool) {
+		for i := range model.Nodes {
+			if model.Nodes[i].ID == id {
+				model.Nodes[i].Icon = icons.Folder()
+				if open {
+					model.Nodes[i].Icon = icons.FolderOpen()
+				}
+				break
+			}
+		}
+	},
+	OnSelect: navigateOriginalDestination,
+}).Style(style.Width(340), style.MaxWidth(style.Percent(100)), style.Height(280))`, "examples/sidebar/sidebar_connected.go", true
+	case "Skeleton-01":
+		return `look := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))
+		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 4})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-02":
+		return `look := skeleton.Style{Animation: skeleton.Static}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+			skeleton.Circle(48, look)
+			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 84, Height: 40, Radius: 6})
+			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 40, Height: 40})
+		})
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 64, Radius: 6})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-03":
+		return `look := skeleton.Style{Animation: skeleton.Shimmer}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))
+		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 4})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-04":
+		return `look := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
+		for row := range 3 {
+			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
+				skeleton.Circle(40, look)
+				ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
+					skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(38)))
+					skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(82 - float32(row)*6)))
+				})
+			})
+		}
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-05":
+		return `look := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(
+		style.Width(style.Fill),
+		style.MinWidth(0),
+		style.Padding(16),
+		style.Gap(16),
+		theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }),
+		style.BorderWidth(1),
+		style.BorderColor(style.Palette.Border.Alpha(.6)),
+	).Children(func() {
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(60)))
+		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 3})
+	})
+})`, "examples/skeleton/skeleton.go", true
 	case "Skeleton-06":
 		return `look := skeleton.Style{Animation: skeleton.Pulse}
 skeleton.Group("Loading content", func() {
@@ -710,83 +820,6 @@ toggle.SwitchRow(model.Notifications, toggle.SwitchRowOptions{
 	Title:       prop.Str("Enable notifications"),
 	Description: prop.Str("Show notifications when tasks finish or need your attention. You can turn them off at any time."),
 })`, "examples/toggle/switch.go", true
-	case "Table-01":
-		return `// Retain model.Selected, model.Sort, and model.Layout on the owning model.
-// To restore the supplied row order, call model.Sort.Set(ui.SortOrder{}).
-items := ui.NewMemoFunc(func() []Project {
-	order := model.Sort.Get()
-	rows := slices.Clone(sourceRows)
-	if order.Column != "" {
-		slices.SortStableFunc(rows, func(a, b Project) int {
-			return compareProjects(a, b, order)
-		})
-	}
-	return rows
-}, nil)
-columns := []ui.TableColumn{
-	{ID: "selection", Width: 48, Fixed: true},
-	{ID: "name", Title: "Project", MinWidth: 168, Sortable: true},
-	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
-	{ID: "status", Title: "Status", Width: 96},
-	{ID: "due", Title: "Due", Width: 88, Sortable: true},
-	{ID: "score", Title: "Score", Width: 76, Align: style.End, Sortable: true},
-}
-headerCell := func(_ ui.Element, col int) {
-	if columns[col].ID != "selection" {
-		return
-	}
-	all := ui.NewMemo(func() ui.CheckState {
-		rows := items.Get()
-		checked := 0
-		for _, row := range rows {
-			if model.Selected.Has(row.ID) {
-				checked++
-			}
-		}
-		if checked == 0 {
-			return ui.CheckOff
-		}
-		if checked == len(rows) {
-			return ui.CheckOn
-		}
-		return ui.CheckMixed
-	})
-	allState := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
-	ui.Watch(all.Get, func(v, _ ui.CheckState) { allState.Set(v) })
-	checkbox.TriState(allState, checkbox.Options{
-		Label:     prop.Str("Select all projects"),
-		HideLabel: true,
-	}).Disabled(func() bool { return len(items.Get()) == 0 }).Style(style.Height(28)).OnClick(func() {
-		on := all.Peek() != ui.CheckOn
-		for _, row := range items.Peek() {
-			model.Selected.Set(row.ID, on)
-		}
-	})
-}
-table.Table(items.Get, func(row Project) string { return row.ID }, columns, func(row Project, col int) {
-	if columns[col].ID == "selection" {
-		checked := ui.NewMemo(func() ui.CheckState {
-			if model.Selected.Has(row.ID) {
-				return ui.CheckOn
-			}
-			return ui.CheckOff
-		})
-		rowState := ui.NewSignal(ui.Untrack(checked.Get)).OwnedWrite()
-		ui.Watch(checked.Get, func(v, _ ui.CheckState) { rowState.Set(v) })
-		checkbox.TriState(rowState, checkbox.Options{
-			Label:     prop.Str("Select " + row.Name),
-			HideLabel: true,
-		}).OnClick(func() { model.Selected.Toggle(row.ID) })
-		return
-	}
-	renderProjectCellByID(row, columns[col].ID)
-}, table.Options{
-	HeaderCell:      headerCell,
-	Sort:            model.Sort,
-	Layout:          model.Layout,
-	Label:           prop.Str("Project health"),
-	SubtleSelection: prop.True,
-}).RowLabel(func(row Project) string { return row.Name }).SelectMany(model.Selected).KeepOffset(true).Style(style.Height(336))`, "examples/table/table.go", true
 	}
 	return "", "", false
 }
