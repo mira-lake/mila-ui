@@ -908,6 +908,80 @@ func TestHoverDwellPaintBeforeFrameRegistration(t *testing.T) {
 	}
 }
 
+func TestConfirmationReleasesWatchAfterPaint(t *testing.T) {
+	for _, state := range []string{"enabled", "disabled"} {
+		t.Run(state, func(t *testing.T) {
+			ui.TakeTurn(t)
+			disabled := state == "disabled"
+			var c *ui.Context
+			var anchor ui.Element
+			var dwell *HoverDwell
+			calls := 0
+			tt := ui.NewTester(func() {
+				c = ui.Current()
+				anchor = ui.Box().Style(s.Size(40)).Disabled(disabled)
+				dwell = NewHoverDwell()
+				probe := ensureAnchorProbe(c, anchor)
+				ui.Watch(dwell.watchRev.Get, func(_, _ uint64) {
+					if probe.dispatching {
+						t.Error("confirmation flushed a watch during paint")
+					}
+				})
+			}, 100, 100)
+			defer tt.Close()
+			c.Post(func() {
+				dwell.ConfirmAnchorWith(anchor, HoverDwellOptions{}, func() { calls++ })
+			})
+			tt.Frame()
+			if dwell.watchRev.Peek() != 1 || dwell.watchState.gen != 0 || dwell.confirmLoop != nil || dwell.unlistenProbe != nil {
+				t.Error("paint must detach the armed confirmation without publishing its release")
+			}
+			if calls != 0 || dwell.Active() == disabled || dwell.suppressed != disabled {
+				t.Error("unexpected pending confirmation state")
+			}
+			tt.Frame()
+			want := 1
+			if disabled {
+				want = 0
+			}
+			if dwell.watchRev.Peek() != 2 || dwell.Active() || calls != want {
+				t.Errorf("after release: revision=%d active=%v calls=%d", dwell.watchRev.Peek(), dwell.Active(), calls)
+			}
+			internaltest.AssertClean(t, tt)
+		})
+	}
+}
+
+func BenchmarkConfirmationPaint(b *testing.B) {
+	ui.TakeTurn(b)
+	var tt *ui.Tester
+	var c *ui.Context
+	var anchor ui.Element
+	var dwell *HoverDwell
+	var start, bindings int
+	tt = ui.NewTester(func() {
+		c = ui.Current()
+		dwell = NewHoverDwell()
+		anchor = ui.Box().Style(s.Size(40)).Draw(func(*ui.Painter, ui.Rect) {
+			if tt != nil {
+				start = tt.Stats().Bindings
+			}
+		}).DrawOver(func(*ui.Painter, ui.Rect) {
+			if tt != nil {
+				bindings += tt.Stats().Bindings - start
+			}
+		})
+	}, 100, 100)
+	defer tt.Close()
+	confirm := func() { dwell.ConfirmAnchorWith(anchor, HoverDwellOptions{}, nil) }
+	for b.Loop() {
+		c.Post(confirm)
+		tt.Frame()
+		tt.Frame()
+	}
+	b.ReportMetric(float64(bindings)/float64(b.N), "paint-bindings/op")
+}
+
 func TestConfirmationCancelsWithoutPaint(t *testing.T) {
 	for _, reason := range []string{"hidden", "disabled"} {
 		t.Run(reason, func(t *testing.T) {

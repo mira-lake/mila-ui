@@ -169,6 +169,14 @@ func (d *HoverDwell) Active() bool {
 }
 
 func (d *HoverDwell) stopTimers() {
+	if d.detachTimers() {
+		d.publishWatch()
+	}
+}
+
+// detachTimers stops work immediately and reports whether the watcher
+// needs to drop its subscriptions. Painting must defer that publication.
+func (d *HoverDwell) detachTimers() bool {
 	if d.cancelTimer != nil {
 		d.cancelTimer()
 		d.cancelTimer = nil
@@ -181,16 +189,23 @@ func (d *HoverDwell) stopTimers() {
 		d.unlistenProbe()
 		d.unlistenProbe = nil
 	}
-	if d.watchRev != nil && d.watchState.gen != 0 {
-		d.watchState = dwellWatchState{}
-		d.watchRev.Set(d.watchRev.Peek() + 1)
-	}
 	d.seenInView = false
+	armed := d.watchState.gen != 0
+	d.watchState = dwellWatchState{}
+	return armed
+}
+
+func (d *HoverDwell) publishWatch() {
+	d.watchRev.Set(d.watchRev.Peek() + 1)
 }
 
 func (d *HoverDwell) cancelAsSuppressed() {
-	d.gen++
+	d.suppress()
 	d.stopTimers()
+}
+
+func (d *HoverDwell) suppress() {
+	d.gen++
 	d.since = time.Time{}
 	d.confirming = false
 	d.suppressed = true
@@ -361,7 +376,7 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 			}
 			if d.watchState.gen != st.gen || d.watchState.anchor != st.anchor {
 				d.watchState = st
-				d.watchRev.Set(d.watchRev.Peek() + 1)
+				d.publishWatch()
 			}
 		})
 	}
@@ -411,12 +426,20 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 			if d.gen != myGen || !d.confirming {
 				return
 			}
-			if disabled || !anchor.Valid() || c.WindowHidden().Peek() || anchorBlocked(c, anchor, opts.Disabled) {
-				d.cancelAsSuppressed()
-				return
+			blocked := disabled || !anchor.Valid() || c.WindowHidden().Peek() || anchorBlocked(c, anchor, opts.Disabled)
+			release := d.detachTimers()
+			if blocked {
+				d.suppress()
+				if !release {
+					return
+				}
 			}
-			d.stopTimers()
 			c.Post(func() {
+				// A reset may have retired this confirmation before the post.
+				// Release the old subscriptions unless a new watch took over.
+				if release && d.watchState.gen == 0 {
+					d.publishWatch()
+				}
 				if d.gen != myGen || d.suppressed {
 					return
 				}
@@ -444,7 +467,7 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 		if d.watchRev != nil {
 			d.seenInView = anchor.InView(ui.InViewOptions{}).Peek()
 			d.watchState = dwellWatchState{anchor: anchor, disabled: opts.Disabled, gen: myGen}
-			d.watchRev.Set(d.watchRev.Peek() + 1)
+			d.publishWatch()
 		}
 		stepped := false
 		var loop *ui.FrameLoop
