@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Native undo and redo can write the signal without firing OnChange. Only
@@ -60,7 +59,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 
 	isReadOnly := func() bool {
 		_ = rt.viewTick.Get()
-		if prop.ReadBool(rt.o.ReadOnly) || rt.o.OnAction == nil {
+		if !rt.editable {
 			return true
 		}
 		return !model.canRequest(action, target)

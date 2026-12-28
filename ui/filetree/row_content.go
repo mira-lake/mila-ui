@@ -164,68 +164,91 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 	var (
 		arrowPressed    bool
 		arrowPressModel uint64
+		arrowDownSeq    uint64
 		arrowRelGen     uint64
 		arrowHasRelease bool
 		arrowAllowRel   bool
 	)
-	// Guard arrow disclosure before openSet is written: bind to the arrow's own
-	// captured pointer gesture so releases from other elements never stitch with
-	// an earlier press or leave stale receipts, and verify live model and
-	// zero-frame availability (DisabledNow / clipped / hidden) before mutating.
-	arrow.OnPointer(func(ev ui.PointerEvent) {
+	// Guard arrow disclosure without OnPointer so touch pans starting on the
+	// narrow disclosure button still scroll along both axes and cancel taps
+	// past scroll slop. Track only down events on the arrow (never up) so
+	// releases from other elements never stitch with an earlier press, and
+	// bind release receipts to the arrow's own OnPress state edge.
+	mount.ObserveInput(arrow, func(ev ui.InputEvent) {
+		if !*rowAlive || !rt.alive || ev.Kind != ui.InputPointerDown {
+			return
+		}
+		arrowRelGen++
+		arrowHasRelease = false
+		arrowAllowRel = false
+		if ev.Button != 0 {
+			arrowDownSeq = 0
+			arrowPressed = false
+			arrowPressModel = 0
+			return
+		}
+		*innerDownSeq = rt.pointerDownSeq
+		if m := rt.boundModel; m != nil {
+			m.dirPress = nil
+		}
+		arrowDownSeq = rt.pointerDownSeq
+		arrowPressed = rt.canActFor(rt.st, rt.boundModel)
+		if arrowPressed {
+			arrowPressModel = rt.boundModel.instanceID
+		} else {
+			arrowPressModel = 0
+		}
+	})
+	arrow.OnPress(func(down bool) {
 		if !*rowAlive || !rt.alive {
 			return
 		}
-		switch ev.Kind {
-		case ui.PointerPress:
+		if down {
 			arrowRelGen++
 			arrowHasRelease = false
 			arrowAllowRel = false
-			if ev.Button == 0 {
-				*innerDownSeq = rt.pointerDownSeq
-				if m := rt.boundModel; m != nil {
-					m.dirPress = nil
-				}
-				arrowPressed = rt.canActFor(rt.st, rt.boundModel)
-				if arrowPressed {
-					arrowPressModel = rt.boundModel.instanceID
-				} else {
-					arrowPressModel = 0
-				}
-			} else {
-				arrowPressed = false
-				arrowPressModel = 0
-			}
-		case ui.PointerCancel:
-			arrowPressed = false
-			arrowPressModel = 0
-			arrowRelGen++
-			arrowHasRelease = false
-			arrowAllowRel = false
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				arrowHasRelease = true
-				arrowAllowRel = arrowPressed &&
+			if arrowDownSeq != 0 && arrowDownSeq == rt.pointerDownSeq {
+				arrowPressed = arrowPressed &&
 					rt.boundModel != nil &&
 					rt.boundModel.instanceID == arrowPressModel &&
 					rt.canActFor(rt.st, rt.boundModel)
-				arrowPressed = false
-				arrowPressModel = 0
-				arrowRelGen++
-				gen := arrowRelGen
-				rt.c.Post(func() {
-					if arrowRelGen == gen {
-						arrowHasRelease = false
-						arrowAllowRel = false
-					}
-				})
+				return
+			}
+			*innerDownSeq = rt.pointerDownSeq
+			if m := rt.boundModel; m != nil {
+				m.dirPress = nil
+			}
+			rt.lastDownButton = 0
+			rt.stolenArrowUp = false
+			arrowPressed = rt.canActFor(rt.st, rt.boundModel)
+			if arrowPressed {
+				arrowPressModel = rt.boundModel.instanceID
 			} else {
-				arrowPressed = false
 				arrowPressModel = 0
 			}
+			return
 		}
+		arrowHasRelease = true
+		arrowAllowRel = arrowPressed &&
+			rt.boundModel != nil &&
+			rt.boundModel.instanceID == arrowPressModel &&
+			rt.canActFor(rt.st, rt.boundModel)
+		arrowDownSeq = 0
+		arrowPressed = false
+		arrowPressModel = 0
+		arrowRelGen++
+		gen := arrowRelGen
+		rt.c.Post(func() {
+			if arrowRelGen == gen {
+				arrowHasRelease = false
+				arrowAllowRel = false
+			}
+		})
 	})
 	arrow.OnClick(func() {
+		if rt.stolenArrowUp {
+			return
+		}
 		if arrowHasRelease {
 			ok := arrowAllowRel
 			arrowRelGen++

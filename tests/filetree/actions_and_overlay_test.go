@@ -52,7 +52,7 @@ func TestSharedActionsMenuKeepsFrozenTargetAfterSelectionChange(t *testing.T) {
 
 			clickControl(t, h, "one.go")
 			if tc.unchosen {
-				clickWith(t, h, ui.Ctrl, "one.go")
+				clickWith(t, h, ui.Cmd, "one.go")
 				if st.Selected != "one" || len(st.Selection()) != 0 {
 					t.Fatalf("expected unchosen cursor on one: selected=%q len=%d", st.Selected, len(st.Selection()))
 				}
@@ -461,15 +461,15 @@ func TestMultipleDeselectDoesNotActivateFile(t *testing.T) {
 	if len(activated) != 1 || activated[0].ID != "a" {
 		t.Fatalf("initial select activated %v, want [a]", activated)
 	}
-	clickWith(t, h, ui.Ctrl, "a.go")
+	clickWith(t, h, ui.Cmd, "a.go")
 	if len(st.Selection()) != 0 || st.Selected != "a" {
 		t.Fatalf("expected unchosen cursor on a: selected=%q selection=%v", st.Selected, st.Selection())
 	}
 	if len(activated) != 1 {
 		t.Fatalf("deselecting a.go triggered OnActivate again: %v", activated)
 	}
-	// Re-selecting with Ctrl+Click should activate again.
-	clickWith(t, h, ui.Ctrl, "a.go")
+	// Re-selecting with Cmd/Ctrl+Click should activate again.
+	clickWith(t, h, ui.Cmd, "a.go")
 	if len(activated) != 2 || activated[1].ID != "a" {
 		t.Fatalf("re-selecting a.go activated %v, want 2 entries", activated)
 	}
@@ -694,7 +694,7 @@ func TestEmbeddedKeyboardMenuAnchorsAtRowAndFocusesFirstItem(t *testing.T) {
 
 			clickControl(t, h, "two.go")
 			if tc.unchosen {
-				clickWith(t, h, ui.Ctrl, "two.go")
+				clickWith(t, h, ui.Cmd, "two.go")
 			}
 			twoRow := h.MustAccessByRole(ui.RoleTreeItem, "two.go")
 			h.Key(tc.mods, tc.key)

@@ -199,6 +199,9 @@ type treeRuntime struct {
 	hoverOverlays         map[string]*hoverPlacementCell
 
 	pointerDownSeq       uint64
+	lastDownButton       int
+	stolenArrowUp        bool
+	stolenArrowGen       uint64
 	multiHeldArmed       bool
 	multiHeldKey         string
 	multiHeldModel       *fileTreeModel
@@ -425,8 +428,24 @@ func FileTree(st *State, o Options) ui.Element {
 	root.Style(rootAttrs...)
 
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown {
+		switch ev.Kind {
+		case ui.InputPointerDown:
 			rt.pointerDownSeq++
+			rt.lastDownButton = ev.Button
+			if ev.Button == 0 {
+				rt.stolenArrowUp = false
+			}
+		case ui.InputPointerUp:
+			if ev.Button == 0 && (ev.Canceled || rt.lastDownButton != 0) {
+				rt.stolenArrowUp = true
+				rt.stolenArrowGen++
+				gen := rt.stolenArrowGen
+				rt.c.Post(func() {
+					if rt.stolenArrowGen == gen {
+						rt.stolenArrowUp = false
+					}
+				})
+			}
 		}
 	})
 	root.OnPressInside(func() { rt.cancelIssuedDrag() }).
@@ -707,13 +726,12 @@ func FileTree(st *State, o Options) ui.Element {
 
 	// Perform initial preparation synchronously before mounting children so
 	// Frame 1 renders populated rows immediately with zero blank frame.
-	applySync(
-		readers.PeekBool(o.ReadOnly),
-		rt.reduced.Peek(),
-		rt.winHidden.Peek(),
-		rt.effDisabled.Peek(),
-		true,
-	)
+	initReadOnly := readers.PeekBool(o.ReadOnly)
+	initAllowExt := readers.PeekBool(o.AllowExternalDrag)
+	initReduced := rt.reduced.Peek()
+	initWinHidden := rt.winHidden.Peek()
+	initEffDisabled := rt.effDisabled.Peek()
+	applySync(initReadOnly, initReduced, initWinHidden, initEffDisabled, true)
 
 	// If a pre-mount draft exists, verify after Frame 1 layout+InView completes
 	// whether the tree actually mounted visible and enabled. When visible, the
@@ -779,32 +797,28 @@ func FileTree(st *State, o Options) ui.Element {
 		st.bumpRev()
 	}, nil)
 
-	syncWatchReady := false
-	readers.WatchUint64(func() uint64 {
-		rev := st.ensureRev().Get()
-		var flags uint64
-		if prop.ReadBool(o.ReadOnly) {
-			flags |= 1 << 0
-		}
-		if prop.ReadBool(o.AllowExternalDrag) {
-			flags |= 1 << 1
-		}
-		if rt.reduced.Get() {
-			flags |= 1 << 2
-		}
-		if rt.winHidden.Get() {
-			flags |= 1 << 3
-		}
-		if rt.effDisabled.Get() {
-			flags |= 1 << 4
-		}
-		return (rev << 5) | flags
-	}, func(cur, _ uint64) {
-		if !syncWatchReady {
-			syncWatchReady = true
+	// Seed against the initial mount snapshot so a pending async ReadOnly or
+	// AllowExternalDrag getter still runs applySync on its first real value
+	// (or any State change queued while pending) without duplicating sync mounts.
+	prevSync := packTreeSync(st.ensureRev().Peek(), initReadOnly, initAllowExt, initReduced, initWinHidden, initEffDisabled)
+	var nextSync uint64
+	readers.Watch(func() bool {
+		nextSync = packTreeSync(
+			st.ensureRev().Get(),
+			prop.ReadBool(o.ReadOnly),
+			prop.ReadBool(o.AllowExternalDrag),
+			rt.reduced.Get(),
+			rt.winHidden.Get(),
+			rt.effDisabled.Get(),
+		)
+		return nextSync == prevSync
+	}, func() {
+		cur := nextSync
+		if cur == prevSync {
 			return
 		}
 		applySync(cur&(1<<0) != 0, cur&(1<<2) != 0, cur&(1<<3) != 0, cur&(1<<4) != 0, false)
+		prevSync = cur
 	})
 
 	// Root Escape cancels an active name draft when available (and not composing IME).

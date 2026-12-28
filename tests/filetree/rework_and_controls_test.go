@@ -1,6 +1,7 @@
 package filetree_test
 
 import (
+	"bytes"
 	"fmt"
 	"runtime"
 	"testing"
@@ -48,9 +49,9 @@ func TestMultiSelectDeleteFreezesItemsAcrossCompactAndSelectionChanges(t *testin
 				h.SetLocale("en")
 				h.Frame()
 
-				// Select dir A, then Ctrl+select file C so cursor is C and chosen is [A, C].
+				// Select dir A, then Cmd/Ctrl+select file C so cursor is C and chosen is [A, C].
 				clickControl(t, h, "a")
-				clickWith(t, h, ui.Ctrl, "c.go")
+				clickWith(t, h, ui.Cmd, "c.go")
 				if sel := st.Selection(); len(sel) != 2 || sel[0].ID != "a" || sel[1].ID != "c" {
 					t.Fatalf("unexpected initial selection: %+v", sel)
 				}
@@ -180,9 +181,9 @@ func TestEmbeddedFallbackMenuValidatesFrozenTargetOnClose(t *testing.T) {
 			h.Frame()
 
 			clickControl(t, h, "one.go")
-			clickWith(t, h, ui.Ctrl, "one.go")
-			if st.Selected != "one" || len(st.Selection()) != 0 {
-				t.Fatalf("expected unchosen cursor on one: sel=%q chosen=%v", st.Selected, st.Selection())
+			clickWith(t, h, ui.Cmd, "one.go")
+			if st.Selected != "one" || len(st.Selection()) != 0 || h.HasText(tc.action) {
+				t.Fatalf("expected unchosen cursor on one without menu: sel=%q chosen=%v", st.Selected, st.Selection())
 			}
 
 			h.Key(ui.Shift, ui.KeyF10)
@@ -803,7 +804,11 @@ func TestMenuCreateActionsFreezeTargetDirectory(t *testing.T) {
 					}
 					clickControl(t, h, openTargetLabel)
 					if entry == "embedded-fallback" {
-						clickWith(t, h, ui.Ctrl, openTargetLabel)
+						clickWith(t, h, ui.Cmd, openTargetLabel)
+						if len(st.Selection()) != 0 || h.HasText(tc.menuLabel) {
+							t.Fatalf("embedded-fallback setup did not clear selection cleanly: sel=%v hasMenu=%t",
+								st.Selection(), h.HasText(tc.menuLabel))
+						}
 					}
 
 					switch entry {
@@ -968,6 +973,276 @@ func TestRecursiveExpandSyncsOpenCompactChainWithoutProjectedChildren(t *testing
 	if !plainHidden || !recHidden {
 		t.Fatalf("unhiding ignored files after uncompacting diverged: plain=%t recursive=%t", plainHidden, recHidden)
 	}
+}
+
+func TestDisclosureArrowTouchScrollAndTap(t *testing.T) {
+	makeScrollTree := func() (*filetree.State, *filetree.FileNode) {
+		nodes := make([]*filetree.FileNode, 25)
+		for i := range nodes {
+			id := fmt.Sprintf("dir-%02d", i)
+			nodes[i] = &filetree.FileNode{
+				ID: id, Name: id, Path: "/" + id, Directory: true, Loaded: true, Expanded: false,
+				Children: []*filetree.FileNode{
+					{ID: id + "-child", Name: "child.go", Path: "/" + id + "/child.go"},
+				},
+			}
+		}
+		return &filetree.State{Ref: fileTestRef(), Nodes: nodes}, nodes[3]
+	}
+
+	t.Run("vertical-swipe-scrolls-without-toggling", func(t *testing.T) {
+		st, target := makeScrollTree()
+		h := testkit.New(t, func() {
+			filetree.FileTree(st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 160})
+		}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		before := h.MustAccessByRole(ui.RoleTreeItem, target.Name).Bounds
+		arrowPt := ui.Point{X: before.X + 6 + 9, Y: before.Center().Y}
+
+		h.FingerDown(arrowPt)
+		h.FingerMove(ui.Point{X: arrowPt.X, Y: arrowPt.Y - 24})
+		h.FingerMove(ui.Point{X: arrowPt.X, Y: arrowPt.Y - 80})
+		h.FingerUp(ui.Point{X: arrowPt.X, Y: arrowPt.Y - 80})
+		h.Frame()
+
+		after, ok := h.AccessByRole(ui.RoleTreeItem, target.Name)
+		scrolled := !ok || after.Offscreen || after.Bounds.Y < before.Y-10
+		if !scrolled {
+			t.Fatalf("vertical finger swipe starting on branch arrow did not scroll tree: before=%+v after=%+v (ok=%t)",
+				before, after.Bounds, ok)
+		}
+		if target.Expanded {
+			t.Fatal("vertical finger swipe starting on branch arrow toggled directory")
+		}
+		if st.Selected != "" {
+			t.Fatalf("vertical finger swipe starting on branch arrow changed selection to %q", st.Selected)
+		}
+	})
+
+	t.Run("swipe-past-slop-and-return-to-arrow-does-not-toggle", func(t *testing.T) {
+		st, target := makeScrollTree()
+		h := testkit.New(t, func() {
+			filetree.FileTree(st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 160})
+		}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		before := h.MustAccessByRole(ui.RoleTreeItem, target.Name).Bounds
+		arrowPt := ui.Point{X: before.X + 6 + 9, Y: before.Center().Y}
+
+		h.FingerDown(arrowPt)
+		h.FingerMove(ui.Point{X: arrowPt.X, Y: arrowPt.Y - 24})
+		h.FingerMove(ui.Point{X: arrowPt.X, Y: arrowPt.Y - 48})
+		h.FingerMove(arrowPt)
+		h.FingerUp(arrowPt)
+		h.Frame()
+
+		if target.Expanded {
+			t.Fatal("returning finger onto branch arrow after passing scroll slop toggled directory")
+		}
+	})
+
+	t.Run("normal-touch-tap-still-toggles", func(t *testing.T) {
+		st, target := makeScrollTree()
+		h := testkit.New(t, func() {
+			filetree.FileTree(st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 160})
+		}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		// Right-click elsewhere first to verify a prior secondary click does not poison touch tap.
+		r0 := h.MustAccessByRole(ui.RoleTreeItem, "dir-00").Bounds
+		h.PressButton(ui.Point{X: r0.X + 44, Y: r0.Center().Y}, 1, 1)
+		h.ReleaseButton(ui.Point{X: r0.X + 44, Y: r0.Center().Y}, 1)
+		h.Key(0, ui.KeyEscape)
+		h.Frame()
+
+		before := h.MustAccessByRole(ui.RoleTreeItem, target.Name).Bounds
+		arrowPt := ui.Point{X: before.X + 6 + 9, Y: before.Center().Y}
+
+		h.FingerDown(arrowPt)
+		h.FingerUp(arrowPt)
+		h.Frame()
+
+		if !target.Expanded {
+			t.Fatal("touch tap on branch arrow did not expand directory")
+		}
+	})
+
+	t.Run("horizontal-swipe-over-arrow-does-not-toggle", func(t *testing.T) {
+		st, target := makeScrollTree()
+		h := testkit.New(t, func() {
+			filetree.FileTree(st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Height: 160})
+		}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		before := h.MustAccessByRole(ui.RoleTreeItem, target.Name).Bounds
+		arrowPt := ui.Point{X: before.X + 6 + 9, Y: before.Center().Y}
+
+		h.FingerDown(arrowPt)
+		h.FingerMove(ui.Point{X: arrowPt.X + 24, Y: arrowPt.Y})
+		h.FingerMove(ui.Point{X: arrowPt.X + 60, Y: arrowPt.Y})
+		h.FingerMove(arrowPt)
+		h.FingerUp(arrowPt)
+		h.Frame()
+
+		if target.Expanded {
+			t.Fatal("horizontal finger swipe starting from branch arrow toggled directory")
+		}
+	})
+}
+
+func TestAsyncReadOnlyAndExternalDragFirstResolve(t *testing.T) {
+	t.Run("readonly-resolves-true-suspends-draft-and-disables-create", func(t *testing.T) {
+		st := outlineTestTree()
+		if !st.Edit(st.Item(st.Nodes[0]), filetree.FileTreeRename) {
+			t.Fatal("expected pre-mount Edit to prepare draft")
+		}
+		var readOnlySrc *ui.AsyncSource[bool]
+		h := testkit.New(t, func() {
+			ro, src := ui.NewAsyncSource[bool]()
+			readOnlySrc = src
+			filetree.FileTree(&st, filetree.Options{
+				Label:    prop.Str("Files"),
+				Height:   240,
+				ReadOnly: ro.Get,
+				OnAction: func(filetree.FileTreeActionRequest) {},
+			})
+		}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		if !h.HasText("Name") {
+			t.Fatal("expected Name editor before ReadOnly async resolves")
+		}
+
+		readOnlySrc.Resolve(true)
+		h.SettleFrames(2)
+
+		if h.HasText("Name") {
+			t.Fatal("first ReadOnly=true async resolution did not discard active draft")
+		}
+		newFileBtn, ok := h.AccessByRole(ui.RoleButton, "New file")
+		if !ok || !newFileBtn.Disabled {
+			t.Fatalf("expected New file toolbar button disabled after ReadOnly=true async resolve: ok=%t disabled=%t", ok, newFileBtn.Disabled)
+		}
+	})
+
+	t.Run("state-replace-while-readonly-pending-applies-when-resolving-false", func(t *testing.T) {
+		st := outlineTestTree()
+		var readOnlySrc *ui.AsyncSource[bool]
+		h := testkit.New(t, func() {
+			ro, src := ui.NewAsyncSource[bool]()
+			readOnlySrc = src
+			filetree.FileTree(&st, filetree.Options{
+				Label:    prop.Str("Files"),
+				Height:   240,
+				ReadOnly: ro.Get,
+				OnAction: func(filetree.FileTreeActionRequest) {},
+			})
+		}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		st.Replace([]*filetree.FileNode{{ID: "fresh", Name: "fresh.go", Path: "/fresh.go"}})
+		h.Frame()
+
+		readOnlySrc.Resolve(false)
+		h.SettleFrames(2)
+
+		if !h.HasText("fresh.go") {
+			t.Fatal("state update queued while ReadOnly async was pending was dropped on first resolve(false)")
+		}
+	})
+
+	t.Run("drag-over-hover-rechecks-when-readonly-resolves-true", func(t *testing.T) {
+		st := outlineTestTree()
+		st.Nodes[1].Loaded = false
+		st.Nodes[1].Expanded = false
+		var readOnlySrc *ui.AsyncSource[bool]
+		moves := 0
+		h := testkit.New(t, func() {
+			ro, src := ui.NewAsyncSource[bool]()
+			readOnlySrc = src
+			filetree.FileTree(&st, filetree.Options{
+				Label:    prop.Str("Files"),
+				Height:   240,
+				ReadOnly: ro.Get,
+				OnAction: func(filetree.FileTreeActionRequest) { moves++ },
+			})
+		}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true), testkit.WithPreferences(ui.Preferences{AlwaysShowScrollbars: true}))
+		h.SetLocale("en")
+		h.Frame()
+
+		docsBounds := h.MustAccessByRole(ui.RoleTreeItem, "docs").Bounds
+		to := dragFileOver(h, "docs")
+		h.Frame()
+		beforeTimers := h.Timers()
+		if beforeTimers == 0 {
+			t.Fatal("expected hover-expand timer while dragging over unloaded docs")
+		}
+		dragImg := ftCloneRect(h.Image(), docsBounds)
+
+		readOnlySrc.Resolve(true)
+		h.SettleFrames(2)
+		if h.Timers() >= beforeTimers {
+			t.Fatalf("first ReadOnly=true async resolution did not cancel hover-expand timer: before=%d after=%d", beforeTimers, h.Timers())
+		}
+		afterImg := ftCloneRect(h.Image(), docsBounds)
+		if bytes.Equal(dragImg, afterImg) {
+			t.Fatal("first ReadOnly=true async resolution did not clear active drop-target highlight")
+		}
+		h.Advance(time.Second)
+
+		if st.Nodes[1].Expanded {
+			t.Fatal("first ReadOnly=true async resolution did not recheck active drag hover and cancel hover-expand")
+		}
+		h.Release(to)
+		h.Frame()
+		if moves != 0 {
+			t.Fatalf("drop after ReadOnly=true async resolution emitted %d moves", moves)
+		}
+	})
+
+	t.Run("allow-external-drag-resolves-true-rechecks-and-exports", func(t *testing.T) {
+		st := outlineTestTree()
+		var extSrc *ui.AsyncSource[bool]
+		var target dragTarget
+		h := testkit.New(t, func() {
+			ext, src := ui.NewAsyncSource[bool]()
+			extSrc = src
+			filetree.FileTree(&st, filetree.Options{
+				Label:             prop.Str("Files"),
+				Height:            200,
+				AllowExternalDrag: ext.Get,
+			})
+			target.build()
+		}, testkit.WithSize(460, 340), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		// Update snapshot while AllowExternalDrag is pending, then resolve AllowExternalDrag to true.
+		st.Replace([]*filetree.FileNode{{ID: "export", Name: "export.go", Path: "/export.go"}})
+		h.Frame()
+		extSrc.Resolve(true)
+		h.SettleFrames(2)
+
+		if !h.HasText("export.go") {
+			t.Fatal("snapshot update while AllowExternalDrag async was pending was dropped on first resolve(true)")
+		}
+		row := h.MustAccessByRole(ui.RoleTreeItem, "export.go").Bounds
+		dropBounds := h.MustFind("Drop here")
+		from := ui.Point{X: row.X + 44, Y: row.Center().Y}
+		to := dropBounds.Center()
+		h.Press(from, 0)
+		h.MoveTo(ui.Point{X: from.X + 14, Y: from.Y})
+		h.MoveTo(to)
+		h.Release(to)
+		h.Frame()
+
+		if target.drops != 1 {
+			t.Fatalf("external drag after AllowExternalDrag async resolve(true) emitted %d drops, want 1", target.drops)
+		}
+	})
 }
 
 func TestHeaderIconGapFollowsRTL(t *testing.T) {
