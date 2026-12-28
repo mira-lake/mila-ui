@@ -210,33 +210,32 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 			retireEditorHandle(handle)
 		}
 	})
-	queued := false
-	end := func() {
-		if !alive {
+	var queued *editorComposition
+	finish := func(m *editorComposition) {
+		if !alive || owner.Owner() != g || g.marked != m || st.Buffer != m.buffer {
 			return
 		}
+		g.marked = nil
+		// An empty composition can cancel a mark or commit a replacement
+		// of the same length. A cancellation can still resume deferred work.
+		if onEnd != nil {
+			onEnd(m.edited())
+		}
+		if g.marked == nil && g.onCompositionEnd != nil {
+			g.onCompositionEnd()
+		}
+	}
+	end := func() {
 		m := g.marked
-		if m == nil || m.buffer != st.Buffer || owner.Owner() != g {
+		if !alive || m == nil || m.buffer != st.Buffer || owner.Owner() != g || queued == m {
 			return
 		}
 		m.ending = true
-		if queued {
-			return
-		}
-		queued = true
+		queued = m
 		c.Post(func() {
-			queued = false
-			if !alive || owner.Owner() != g || g.marked != m || !m.ending || st.Buffer != m.buffer {
-				return
-			}
-			g.marked = nil
-			// An empty composition can cancel a mark or commit a replacement
-			// of the same length. A cancellation can still resume deferred work.
-			if onEnd != nil {
-				onEnd(m.edited())
-			}
-			if g.marked == nil && g.onCompositionEnd != nil {
-				g.onCompositionEnd()
+			if queued == m {
+				queued = nil
+				finish(m)
 			}
 		})
 	}
@@ -262,7 +261,16 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 		if ev.Kind != ui.InputCompose || !st.Focused() || st.ReadOnly || st.Buffer == nil {
 			return
 		}
+		// A new mark may arrive before the previous commit's posted callback.
+		if m := g.marked; m != nil && m.buffer == st.Buffer && m.ending {
+			finish(m)
+			if !alive || owner.Owner() != g || st.Buffer != m.buffer || !st.Focused() || st.ReadOnly {
+				return
+			}
+		}
 		if g.marked == nil || g.marked.buffer != st.Buffer {
+			// Cancelling a replacement can leave its deletion group open.
+			st.Buffer.EndGroup()
 			m := &editorComposition{
 				buffer:  st.Buffer,
 				before:  st.Buffer.Snapshot(),
@@ -277,7 +285,6 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 			}
 			return
 		}
-		g.marked.ending = false
 		g.marked.version = st.Buffer.Version()
 	})
 }

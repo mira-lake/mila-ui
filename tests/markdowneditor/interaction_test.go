@@ -316,7 +316,7 @@ func TestMixedHeadingLabel(t *testing.T) {
 }
 
 func TestRichCompositionRebuildNotificationOwner(t *testing.T) {
-	for _, replace := range []bool{false, true} {
+	for _, action := range []string{"commit", "load", "source"} {
 		var s markdowneditor.State
 		s.SetMarkdown("abc")
 		placeholder := ui.NewSignal("Write")
@@ -331,12 +331,19 @@ func TestRichCompositionRebuildNotificationOwner(t *testing.T) {
 		focus(t, tt, "Draft")
 		tt.Compose("zh", 2)
 		placeholder.Set("New")
-		if replace {
+		switch action {
+		case "load":
 			s.SetMarkdown("new")
+		case "source":
+			s.SetMode(markdowneditor.ModeSource)
 		}
 		tt.Frame()
 		tt.Frame()
-		if replace {
+		if action == "source" {
+			if len(changes) != 0 || s.Markdown() != "zhabc" {
+				t.Fatalf("source callback %v text %q", changes, s.Markdown())
+			}
+		} else if action == "load" {
 			if len(changes) != 0 || s.Markdown() != "new" {
 				t.Fatalf("stale callback %v, text %q", changes, s.Markdown())
 			}

@@ -125,7 +125,7 @@ func (v *view) commitBeforeRebuild(doc *richtext.Document) {
 	}
 	if ctx := v.ctx(); ctx != nil {
 		ctx.Post(func() {
-			if v.State.view == v && v.doc == doc && doc.Version() == after {
+			if v.State.view == v && v.doc == doc && v.Mode() == ModeRich && doc.Version() == after {
 				v.changed()
 			}
 		})
@@ -141,11 +141,13 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 	var pressed, hit, open bool
 	mark := v.richComposition()
 	var marking, pending bool
-	var beforeMark, originalLen int
-	var originalVer uint64
+	var beforeMark int
+	var originalText richtext.Text
+	var originalVer, markedVer uint64
 
 	clearMark := func() {
 		pending = false
+		originalText = richtext.Text{}
 		if v.State.view == v && v.input == el && mark.Peek() {
 			mark.Set(false)
 		}
@@ -155,6 +157,9 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 		Font: cfg.family, FontSize: cfg.size, LineHeight: theme.LineHeightReading, Theme: buildRichTheme(cfg.mono),
 		ReadOnly: cfg.readOnly, Placeholder: cfg.placeholder,
 		OnChange: func() {
+			if marking && pending && doc.Text().Len() < beforeMark {
+				markedVer = doc.Version()
+			}
 			if !*committing && live() && !v.readOnlyPeek() {
 				v.updateSlash()
 				v.changed()
@@ -204,34 +209,25 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 	// A mark can replace a selection in the same input event. Once the
 	// event settles, any further document or selection change ends that
 	// mark, including native client commands that bypass ObserveInput.
-	type markState struct {
-		active        bool
-		version       uint64
-		anchor, caret int
-		typing        richtext.Attributes
-	}
-	readers.WatchFunc(func() markState {
-		if !mark.Get() {
-			return markState{}
+	readers.WatchFunc(func() bool {
+		active := mark.Get()
+		if active {
+			doc.Selection()
 		}
-		a, b := doc.Selection()
-		return markState{true, doc.Version(), a, b, doc.TypingAttributes()}
-	}, func(next, prev markState) {
-		if !next.active || !prev.active {
-			return
-		}
-		// Formatting the next insertion leaves the native mark intact.
-		if next.version == prev.version && next.anchor == prev.anchor && next.caret == prev.caret && next.typing != prev.typing {
-			return
-		}
-		if !marking || doc.Text().Len() >= beforeMark {
+		return active
+	}, func(active, prev bool) {
+		if active && prev && (!marking || doc.Text().Len() >= beforeMark) {
 			clearMark()
 		}
 	}, nil)
 	ui.OnCleanup(func() {
-		// Preedit is virtual, but replacing a selection already deleted it.
-		if v.doc == doc && pending && doc.Version() == originalVer+1 && doc.Text().Len() < originalLen && doc.CanUndo() {
+		// One composition step can contain several replacements. A native
+		// client can also join it to a previous, already committed step.
+		if v.doc == doc && pending && markedVer > originalVer && doc.Version() == markedVer && !doc.CanRedo() && doc.CanUndo() {
 			doc.Undo()
+			if !doc.Text().Same(originalText) {
+				doc.Redo()
+			}
 		}
 		clearMark()
 		if v.input == el {
@@ -247,7 +243,8 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 			if ev.Kind == ui.InputCompose && ev.Text != "" && !cfg.readOnly && el.Focused() && live() {
 				beforeMark = doc.Text().Len()
 				if !mark.Peek() {
-					originalLen, originalVer = beforeMark, doc.Version()
+					originalText, originalVer = doc.Text(), doc.Version()
+					markedVer = originalVer
 				}
 				if !marking {
 					marking = true

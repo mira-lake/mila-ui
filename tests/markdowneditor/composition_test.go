@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -164,28 +165,39 @@ func TestRichCompositionReplacingText(t *testing.T) {
 }
 
 func TestRichSyncInterruptedByLoad(t *testing.T) {
-	for _, switchMode := range []bool{false, true} {
-		var state markdowneditor.State
-		state.SetMarkdown("old")
-		doc := state.Document()
-		version := doc.Version()
-		state.SetMode(markdowneditor.ModeSource)
-		state.SourceState().Insert("X")
-		testkit.New(t, func() {
-			ui.Watch(doc.Version, func(next, _ uint64) {
-				if next != version {
-					state.SetMarkdown("new")
-				}
+	for _, tc := range []struct{ name, want string }{
+		{"source", "XYold"}, {"rich", "updated"}, {"load", "new"}, {"lazy", "new"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMarkdown("old")
+			doc := state.Document()
+			version := doc.Version()
+			state.SetMode(markdowneditor.ModeSource)
+			state.SourceState().Insert("X")
+			testkit.New(t, func() {
+				ui.Watch(doc.Version, func(next, _ uint64) {
+					if next != version+1 {
+						return
+					}
+					switch tc.name {
+					case "source":
+						state.SourceState().Insert("Y")
+					case "rich":
+						doc.SetText(richtext.ParseMarkdown("updated"))
+					default:
+						state.SetMarkdown("new")
+					}
+				})
 			})
+			if tc.name != "lazy" {
+				state.SetMode(markdowneditor.ModeRich)
+			}
+			got := state.Document().Text().PlainText()
+			if got != tc.want || state.Markdown() != tc.want || state.Dirty() != (tc.want != "new") || state.Mode() != markdowneditor.ModeSource {
+				t.Fatalf("mode=%v text=%q markdown=%q dirty=%v", state.Mode(), got, state.Markdown(), state.Dirty())
+			}
 		})
-		if switchMode {
-			state.SetMode(markdowneditor.ModeRich)
-		} else {
-			state.Document()
-		}
-		if state.Markdown() != "new" || state.Dirty() || state.Document().Text().PlainText() != "new" || state.Mode() != markdowneditor.ModeSource {
-			t.Errorf("switch=%v mode=%v text=%q dirty=%v", switchMode, state.Mode(), state.Markdown(), state.Dirty())
-		}
 	}
 }
 
@@ -210,21 +222,72 @@ func TestRichReplacementOnRebuild(t *testing.T) {
 	}
 }
 
-func TestRichTypingFormatDuringComposition(t *testing.T) {
+func TestRichSameCaretEndsComposition(t *testing.T) {
 	var state markdowneditor.State
-	state.SetMarkdown("abc")
-	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Draft"), OnSave: func(s string) { t.Errorf("saved %q", s) }}, 940, 500)
+	state.SetMarkdown("**a**bc")
+	var saved string
+	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Draft"), OnSave: func(s string) { saved = s }}, 940, 500)
 	focus(t, tt, "Draft")
-	state.Document().SetSelection(0, 1)
+	doc := state.Document()
+	doc.SetSelection(0, 1)
 	tt.Compose("zh", 2)
 	tt.Frame()
-	tt.Frame()
-	state.Document().ToggleBold()
-	tt.Frame()
-	if _, marked := tt.TextInputState().Client.MarkedRange(); !marked || !state.Composing() {
-		t.Errorf("native mark=%v composing=%v", marked, state.Composing())
+	if !state.Composing() {
+		t.Fatal("missing composition")
 	}
+	doc.SetSelection(doc.Selection())
+	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyS)
+	if _, marked := tt.TextInputState().Client.MarkedRange(); marked || state.Composing() || saved != "bc" {
+		t.Errorf("native mark=%v composing=%v saved=%q", marked, state.Composing(), saved)
+	}
+}
+
+func TestRichDiscardReplacement(t *testing.T) {
+	for _, kind := range []string{"cells", "expand", "confirmed"} {
+		t.Run(kind, func(t *testing.T) {
+			var state markdowneditor.State
+			want := "abc"
+			if kind == "cells" {
+				want = "| a | b |\n| --- | --- |\n| c | d |"
+			}
+			state.SetMarkdown(want)
+			ro := ui.NewSignal(false)
+			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Draft"), ReadOnly: ro.Get}, 940, 500)
+			focus(t, tt, "Draft")
+			client := tt.TextInputState().Client
+			caret := ui.TextInputRange{Start: 1, End: 1}
+			switch kind {
+			case "cells":
+				state.Document().SetSelection(0, 3)
+				tt.Compose("x", 1)
+			case "expand":
+				client.SetMarkedText(&ui.TextInputRange{End: 1}, "x", caret)
+				client.SetMarkedText(&ui.TextInputRange{End: 2}, "y", caret)
+			case "confirmed":
+				client.SetMarkedText(nil, "x", caret)
+				client.UnmarkText()
+				if state.Markdown() != "xabc" {
+					t.Fatal("missing commit")
+				}
+				client.SetMarkedText(&ui.TextInputRange{Start: 1, End: 2}, "y", caret)
+				want = "xabc"
+			}
+			tt.Frame()
+			if !state.Composing() {
+				t.Fatal("missing composition")
+			}
+			ro.Set(true)
+			tt.Frame()
+			got := state.Markdown()
+			// If both replacements share a native undo step, the second
+			// deletion may remain, but the first commit must survive.
+			joined := kind == "confirmed" && got == "xbc"
+			if state.Composing() || got != want && !joined {
+				t.Fatalf("got %q composing=%t want %q", got, state.Composing(), want)
+			}
+		})
+	}
 }
 
 func TestSourceCompositionEnd(t *testing.T) {

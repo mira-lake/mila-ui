@@ -82,25 +82,44 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 	ids := s.paragraphs
 	// Each document mutation can synchronously load another draft.
 	doc, buf, generation := s.doc, s.sourceState.Buffer, s.generation
-	current := func() bool { return s.generation == generation && s.doc == doc && s.sourceState.Buffer == buf }
+	mode := normalizeMode(s.mode)
+	var bufVer uint64
+	if buf != nil {
+		bufVer = buf.Version()
+	}
+	current := func() bool {
+		return s.generation == generation && s.doc == doc && normalizeMode(s.mode) == mode && s.sourceState.Buffer == buf && (buf == nil || buf.Version() == bufVer)
+	}
 	doc.IdentifyParagraphs(func() string { return ids.next() })
 	if !current() {
 		return false
 	}
-	doc.SetText(richtext.ParseMarkdown(body))
+	parsed := richtext.ParseMarkdown(body)
+	wantVer := doc.Version() + 1
+	doc.SetText(parsed)
 	if !current() {
 		return false
 	}
-	doc.SetSelection(0, 0)
-	if !current() {
-		return false
+	if doc.Version() == wantVer {
+		doc.SetSelection(0, 0)
+		if !current() {
+			return false
+		}
 	}
-	t := doc.Text()
 	s.richSnapshotRaw = snapshotRaw
-	s.richSnapshotText = t
 	s.cachedRichVer = 0
 	s.cachedRichMD = ""
 	s.richLoaded = true
+	if doc.Version() != wantVer {
+		// A synchronous observer edited the new body. Treat that edit as
+		// a host write, never as the parsed snapshot of the original bytes.
+		s.richSnapshotText = parsed
+		s.syncedRichVer = wantVer
+		s.syncedSourceBuf, s.syncedSourceVer = buf, bufVer
+		s.flushPendingDocInSource()
+		return false
+	}
+	s.richSnapshotText = doc.Text()
 	return true
 }
 
