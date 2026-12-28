@@ -24,6 +24,7 @@ func TestSubmenuKeyboardReturn(t *testing.T) {
 		{name: "nested shift tab", key: ui.KeyTab, mods: ui.Shift},
 		{name: "root pointer tab", key: ui.KeyTab, root: true},
 		{name: "search tab", key: ui.KeyTab, search: true},
+		{name: "search shift tab", key: ui.KeyTab, mods: ui.Shift, search: true},
 		{name: "pointer escape", key: ui.KeyEscape},
 		{name: "pointer left", key: ui.KeyLeft},
 		{name: "pointer right", key: ui.KeyRight, rtl: true},

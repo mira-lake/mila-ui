@@ -560,7 +560,7 @@ func buildPopupInternal(
 						search.focus.SyncAnchor(parts.Trigger.ID())
 						focus := search.focus.ShouldFocusInput(initialSearch, false, parts.Trigger.Valid(), false, false)
 						query := search.query
-						renderSubmenuSearchBar(c, levelPanel, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder)
+						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder)
 						ui.Watch(query.Get, func(next, previous string) {
 							if next != previous {
 								hover.clearSession()

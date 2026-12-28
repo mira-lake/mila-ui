@@ -253,7 +253,7 @@ func renderMenuVisibilityIcon(
 // refocus the field from the panel without intercepting typing inside the input.
 func renderSubmenuSearchBar(
 	c *ui.Context,
-	panel ui.Element,
+	panel, opener, trigger ui.Element,
 	hover *menuHoverState,
 	search *menucore.SubmenuSearchState,
 	querySig *ui.Signal[string],
@@ -298,6 +298,8 @@ func renderSubmenuSearchBar(
 				hadFocus = field.Valid() && ui.Untrack(field.FocusWithin)
 			})
 			hover.observePanel(field)
+			// The attached field has its own input path outside the panel.
+			showMenuReturnFocus(c, field, opener, trigger)
 			hub.Wrap(func() {
 				in := input.SearchInput(querySig, input.SearchOptions{
 					Label:       readPlaceholder,
