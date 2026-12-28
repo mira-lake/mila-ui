@@ -230,7 +230,7 @@ func TestGridRefreshDragTargetAbortsAfterOrderChangeCancelsDrag(t *testing.T) {
 			}).CellSize(120, 64)
 			scroll := ui.NewScrollState()
 			g.Element.TrackScroll(scroll)
-			drag.bindGrid(g, scroll, theme.TokensOf(), ui.NewSignal(false), ui.Element{}, ui.NewSignal(ui.LeftToRight))
+			drag.bindGrid(g, scroll, theme.TokensOf(), ui.NewSignal(false), ui.Element{})
 			drag.mountOverlay()
 		})
 	}, 420, 260)

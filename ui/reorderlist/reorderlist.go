@@ -343,6 +343,9 @@ type listController struct {
 	pendingRevealSeq    uint64
 	revealWaited        bool
 	focusRetryGen       uint64
+	pendingFocusRec     *rowRecord
+	pendingFocusID      string
+	pendingFocusGen     uint64
 	pendingCommit       *reordercore.MoveCommit
 	pendingCommitIdx    int
 	deliverRetryQueued  bool

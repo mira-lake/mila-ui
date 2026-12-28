@@ -106,13 +106,14 @@ func rowViewStateEqual(a, b rowViewState) bool {
 }
 
 type rowRecord struct {
-	rowEl      ui.Element
-	gripEl     ui.Element
-	surfaceEl  ui.Element
-	poseY      *ui.Animated
-	hoveredSig *ui.Signal[bool]
-	snap       rowViewState
-	rev        *ui.Signal[uint64]
+	rowEl              ui.Element
+	gripEl             ui.Element
+	surfaceEl          ui.Element
+	poseY              *ui.Animated
+	hoveredSig         *ui.Signal[bool]
+	gripEnabledApplied bool
+	snap               rowViewState
+	rev                *ui.Signal[uint64]
 }
 
 func (r *rowRecord) get() *rowViewState {
@@ -149,6 +150,9 @@ func (ctrl *listController) mountRow(key string) {
 	ui.OnCleanup(func() {
 		if ctrl.rows[key] == rec {
 			delete(ctrl.rows, key)
+		}
+		if ctrl.pendingFocusRec == rec {
+			ctrl.clearPendingFocusRetry()
 		}
 		if ctrl.ptr.active && ctrl.ptr.sourceEl != (ui.Element{}) &&
 			(ctrl.ptr.sourceEl == rec.gripEl || ctrl.ptr.sourceEl == rec.surfaceEl) {

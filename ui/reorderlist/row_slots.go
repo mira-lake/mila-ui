@@ -56,10 +56,16 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 		DimDisabled(false)
 
 	rec.gripEl = grip
+	rec.gripEnabledApplied = rec.peek().rowReorderable
 	grip.OnHover(func(in bool) { gripHover.Set(in) })
 	readers.WatchBool(func() bool { return rec.get().rowReorderable }, func(ok, _ bool) {
-		if grip.Valid() {
-			grip.TabStop(ok)
+		rec.gripEnabledApplied = ok
+		if !grip.Valid() {
+			return
+		}
+		grip.TabStop(ok)
+		if ok {
+			ctrl.tryPendingFocusRetry(rec)
 		}
 	})
 

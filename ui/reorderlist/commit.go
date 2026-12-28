@@ -1,17 +1,37 @@
 package reorderlist
 
 import (
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
-func (ctrl *listController) hideDeliveryProbes() {
-	for i := range 2 {
-		if ctrl.deliveryProbes[i].Valid() {
-			ctrl.deliveryProbes[i].Hidden(true)
+func hideDeliveryProbes(probes *[2]ui.Element) {
+	for i := range probes {
+		if probes[i].Valid() {
+			probes[i].Hidden(true)
 		}
 	}
+}
+
+func pickDeliveryProbe(probes *[2]ui.Element, inView *[2]ui.Reader[bool]) (idx, valid int) {
+	hideDeliveryProbes(probes)
+	idx = -1
+	for i := range probes {
+		if !probes[i].Valid() {
+			continue
+		}
+		valid++
+		if idx < 0 && !inView[i].Peek() {
+			idx = i
+		}
+	}
+	return idx, valid
+}
+
+func (ctrl *listController) hideDeliveryProbes() {
+	hideDeliveryProbes(&ctrl.deliveryProbes)
 }
 
 func (ctrl *listController) clearPendingDelivery() {
@@ -33,18 +53,7 @@ func (ctrl *listController) scheduleCommitDelivery() {
 	if ctrl.pendingCommit == commit {
 		return
 	}
-	ctrl.hideDeliveryProbes()
-	idx := -1
-	validProbes := 0
-	for i := range 2 {
-		if !ctrl.deliveryProbes[i].Valid() {
-			continue
-		}
-		validProbes++
-		if idx < 0 && !ctrl.deliveryInView[i].Peek() {
-			idx = i
-		}
-	}
+	idx, validProbes := pickDeliveryProbe(&ctrl.deliveryProbes, &ctrl.deliveryInView)
 	if !ctrl.rootEl.Valid() || validProbes == 0 {
 		ctrl.clearPendingDelivery()
 		st.drag.Commit = nil

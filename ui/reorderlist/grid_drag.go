@@ -1,6 +1,7 @@
 package reorderlist
 
 import (
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -48,7 +49,6 @@ type gridDragState struct {
 	winActive ui.Reader[bool]
 	winHidden ui.Reader[bool]
 	inView    ui.Reader[bool]
-	dir       ui.Reader[ui.Direction]
 	dirSig    *ui.Signal[ui.Direction]
 	opts      GridOptions
 	readItems func() []GridItem
@@ -72,26 +72,31 @@ type gridDragState struct {
 	disallowedSig *ui.Signal[bool]
 	floatPosSig   *ui.Signal[ui.Rect]
 	floatItemSig  *ui.Signal[GridItem]
+	viewGen       *ui.Signal[uint64]
 
-	pressing        bool
-	pressID         string
-	pressEl         ui.Element
-	pressDetached   bool
-	pressOrderGen   uint64
-	pressWin        ui.Point
-	grabOffLocal    ui.Point
-	lastWinPt       ui.Point
-	lastLocalPt     ui.Point
-	hasLocalPt      bool
-	lifted          bool
-	validDrop       bool
-	fromIdx         int
-	targetIdx       int
-	suppressClickID string
+	pressing         bool
+	pressID          string
+	pressEl          ui.Element
+	pressDetached    bool
+	pressFrozen      bool
+	pressFrozenDirty bool
+	pressFrozenItem  GridItem
+	pressOrderGen    uint64
+	pressWin         ui.Point
+	grabOffLocal     ui.Point
+	lastWinPt        ui.Point
+	lastLocalPt      ui.Point
+	hasLocalPt       bool
+	lifted           bool
+	validDrop        bool
+	fromIdx          int
+	targetIdx        int
+	suppressClickID  string
 
 	lastGridLB       ui.Rect
 	lastGridShown    ui.Rect
 	lastWinSize      ui.Size
+	lastDir          ui.Direction
 	lastAutoScroll   time.Time
 	autoScrollCancel func()
 
@@ -136,17 +141,54 @@ func newGridDragState(
 		disallowedSig:    ui.NewSignal(false).OwnedWrite(),
 		floatPosSig:      ui.NewSignal(ui.Rect{}).OwnedWrite(),
 		floatItemSig:     ui.NewSignalFunc(GridItem{}, nil).OwnedWrite(),
+		viewGen:          ui.NewSignal[uint64](0).OwnedWrite(),
 	}
 }
 
-func (d *gridDragState) syncDirection() {
-	if !d.alive || d.c == nil || d.grid == nil || !d.grid.Valid() || d.dirSig == nil {
-		return
+func (d *gridDragState) viewItems(read func() []GridItem) func() []GridItem {
+	return func() []GridItem {
+		_ = d.viewGen.Get()
+		items := read()
+		if !d.pressFrozen {
+			return items
+		}
+		pos := d.positions()
+		idx, ok := pos[d.pressFrozenItem.ID]
+		if !ok || idx < 0 || idx >= len(items) || items[idx] == d.pressFrozenItem {
+			return items
+		}
+		d.pressFrozenDirty = true
+		frozen := slices.Clone(items)
+		frozen[idx] = d.pressFrozenItem
+		return frozen
 	}
-	next := mount.Direction(d.c, d.grid.Element)
-	if d.dirSig.Peek() != next {
+}
+
+func (d *gridDragState) releasePressFreeze() {
+	dirty := d.pressFrozenDirty
+	d.pressFrozen = false
+	d.pressFrozenItem = GridItem{}
+	d.pressFrozenDirty = false
+	if dirty && d.alive && d.viewGen != nil {
+		d.viewGen.Set(d.viewGen.Peek() + 1)
+	}
+}
+
+func (d *gridDragState) currentDirection() ui.Direction {
+	if !d.alive || d.c == nil || d.grid == nil || !d.grid.Valid() {
+		return ui.LeftToRight
+	}
+	return ui.Untrack(func() ui.Direction {
+		return mount.Direction(d.c, d.grid.Element)
+	})
+}
+
+func (d *gridDragState) syncDirection() ui.Direction {
+	next := d.currentDirection()
+	if d.dirSig != nil && d.dirSig.Peek() != next {
 		d.dirSig.Set(next)
 	}
+	return next
 }
 
 func (d *gridDragState) isRTL() bool {
@@ -159,7 +201,6 @@ func (d *gridDragState) bindGrid(
 	tokens ui.Reader[*theme.Tokens],
 	disabled ui.Reader[bool],
 	disProbe ui.Element,
-	dir ui.Reader[ui.Direction],
 ) {
 	d.grid = grid
 	d.scroll = scroll
@@ -169,19 +210,7 @@ func (d *gridDragState) bindGrid(
 	d.winActive = d.c.WindowActive()
 	d.winHidden = d.c.WindowHidden()
 	d.inView = grid.Element.InView(ui.InViewOptions{})
-	d.dir = dir
-	if dir != nil {
-		d.dirSig.Set(dir.Peek())
-		readers.WatchInt(func() int { return int(dir.Get()) }, func(next, _ int) {
-			if !d.alive {
-				return
-			}
-			d.dirSig.Set(ui.Direction(next))
-			if d.lifted {
-				d.refreshDragTarget(d.lastWinPt, false)
-			}
-		})
-	}
+	d.syncDirection()
 
 	// Ping-pong passive visibility probes confirm visibility after layout before
 	// delivering pending drop commits.
@@ -252,11 +281,7 @@ func (d *gridDragState) bindGrid(
 }
 
 func (d *gridDragState) hideDeliveryProbes() {
-	for i := range 2 {
-		if d.deliveryProbes[i].Valid() {
-			d.deliveryProbes[i].Hidden(true)
-		}
-	}
+	hideDeliveryProbes(&d.deliveryProbes)
 }
 
 func (d *gridDragState) clearPendingDelivery() {
@@ -270,18 +295,7 @@ func (d *gridDragState) scheduleCommitDelivery(commit *gridPendingCommit) {
 		d.clearPendingDelivery()
 		return
 	}
-	d.hideDeliveryProbes()
-	idx := -1
-	validProbes := 0
-	for i := range 2 {
-		if !d.deliveryProbes[i].Valid() {
-			continue
-		}
-		validProbes++
-		if idx < 0 && !d.deliveryInView[i].Peek() {
-			idx = i
-		}
-	}
+	idx, validProbes := pickDeliveryProbe(&d.deliveryProbes, &d.deliveryInView)
 	if validProbes == 0 {
 		d.clearPendingDelivery()
 		return
@@ -364,7 +378,8 @@ func (d *gridDragState) mountOverlay() {
 			gridLB := d.grid.Element.LayoutBounds()
 			shown := d.grid.Element.Shown()
 			winSz := d.c.Size().Peek()
-			if gridLB != d.lastGridLB || shown != d.lastGridShown || winSz != d.lastWinSize {
+			curDir := d.currentDirection()
+			if gridLB != d.lastGridLB || shown != d.lastGridShown || winSz != d.lastWinSize || curDir != d.lastDir {
 				d.refreshDragTarget(d.lastWinPt, false)
 			}
 		})
@@ -415,81 +430,17 @@ func (d *gridDragState) mountOverlay() {
 					d.finishDragRelease()
 				}
 			})
-			winSize := ui.Current().Size()
-			stage := ui.Box().
-				Style(paintutil.CanvasStyle).
-				PassThrough(true).
-				IgnoreInput(true).
-				AccessHidden(true)
-			mount.MirrorDirection(stage, d.dirSig)
-			stage.Children(func() {
-				card := ui.Box().
-					Style(
-						s.Position(s.Absolute),
-						s.InsetStart(func() float32 {
-							pos := d.floatPosSig.Get()
-							if d.dirSig != nil && d.dirSig.Get() == ui.RightToLeft {
-								return winSize.Get().Width - pos.X - pos.W
-							}
-							return pos.X
-						}),
-						s.Top(func() float32 { return d.floatPosSig.Get().Y }),
-						s.Width(func() float32 { return d.floatPosSig.Get().W }),
-						s.Height(func() float32 { return d.floatPosSig.Get().H }),
-						s.Padding(6),
-						s.Align(s.Center),
-						s.Justify(s.Center),
-						s.Overflow(s.Clip),
-						s.Dynamic(func() s.Attr {
-							tok := d.tokens.Get()
-							selection := reorderSelection(tok, s.Color{})
-							fill := tok.Surface.Overlay
-							if fill == tok.Surface.Canvas {
-								fill = tok.Surface.Hover
-							}
-							border := selection.Mark
-							if d.disallowedSig.Get() {
-								border = tok.Status.Danger.Mark
-							}
-							attrs := []s.Attr{
-								s.Radius(tok.Radius.Control),
-								s.Background(fill),
-								s.BorderWidth(1.5),
-								s.BorderColor(border),
-							}
-							if tok.Shadow.Floating.Color.A != 0 {
-								attrs = append(attrs, tok.Shadow.Floating.Attr())
-							}
-							return s.Of(attrs...)
-						}),
-					).
-					PassThrough(true).
-					IgnoreInput(true).
-					AccessHidden(true)
-
-				card.Children(func() {
-					if d.opts.Content != nil {
-						var current GridItem
-						version := readers.VersionMemo(func() bool {
-							next := d.floatItemSig.Get()
-							if next == current {
-								return false
-							}
-							current = next
-							return true
-						})
-						mount.KeyedUint64(version.Get, func(uint64) { d.opts.Content(current) })
-						return
-					}
-					renderLiftedGridTile(d.floatItemSig, d.tokens)
-				})
-			})
+			d.mountLiftedStage(ui.Current().Size())
 		})
 	})
 }
 
 func (d *gridDragState) onOrderChanged() {
 	d.orderGen++
+	// Clear press freeze without bumping viewGen: source already updates GridView.
+	d.pressFrozen = false
+	d.pressFrozenItem = GridItem{}
+	d.pressFrozenDirty = false
 	if d.pressing || d.lifted || d.pendingCommit != nil {
 		d.cancel(true)
 	}
@@ -586,6 +537,9 @@ func (d *gridDragState) handlePointer(item GridItem, el ui.Element, ev ui.Pointe
 		d.pressID = item.ID
 		d.pressEl = el
 		d.pressDetached = false
+		d.pressFrozen = true
+		d.pressFrozenItem = item
+		d.pressFrozenDirty = false
 		d.pressOrderGen = d.orderGen
 		d.pressWin = ev.Window
 		d.grabOffLocal = ui.Point{
@@ -660,6 +614,7 @@ func (d *gridDragState) handlePointer(item GridItem, el ui.Element, ev ui.Pointe
 		d.pressID = ""
 		d.pressEl = ui.Element{}
 		d.pressDetached = false
+		d.releasePressFreeze()
 
 	case ui.PointerCancel:
 		if !d.pressing || d.pressID != item.ID {
@@ -681,6 +636,7 @@ func (d *gridDragState) finishDragRelease() {
 	d.pressID = ""
 	d.pressEl = ui.Element{}
 	d.pressDetached = false
+	d.releasePressFreeze()
 	if wasLifted {
 		d.suppressClickID = pressID
 		d.finishVisuals(true)
@@ -726,6 +682,7 @@ func (d *gridDragState) cancel(keepSuppress bool) {
 		d.pressEl = ui.Element{}
 		d.pressDetached = false
 	}
+	d.releasePressFreeze()
 }
 
 func (d *gridDragState) finishVisuals(snap bool) {
@@ -795,7 +752,7 @@ func (d *gridDragState) refreshDragTarget(winPt ui.Point, forRelease bool) bool 
 		d.invalidateCandidate()
 		return false
 	}
-	d.syncDirection()
+	curDir := d.syncDirection()
 	items := d.readItems()
 	if !d.lifted || d.orderGen != d.pressOrderGen || d.fromIdx < 0 || d.fromIdx >= len(items) || items[d.fromIdx].ID != d.pressID {
 		if d.pressing || d.lifted {
@@ -811,6 +768,7 @@ func (d *gridDragState) refreshDragTarget(winPt ui.Point, forRelease bool) bool 
 	d.lastGridLB = d.grid.Element.LayoutBounds()
 	d.lastGridShown = d.grid.Element.Shown()
 	d.lastWinSize = d.c.Size().Peek()
+	d.lastDir = curDir
 	lx, ly, ok := d.grid.Element.WindowToLocal(winPt.X, winPt.Y)
 	if !ok {
 		d.hasLocalPt = false

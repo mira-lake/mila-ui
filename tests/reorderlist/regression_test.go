@@ -1919,45 +1919,125 @@ func TestPointerPressWithoutLiftDuringKeyboardOrdinalHoldDoesNotReplayFLIP(t *te
 }
 
 func TestPendingFocusRetryDoesNotStealLaterFocus(t *testing.T) {
-	var state reorderlist.State
-	entries := ui.NewSignalFunc([]reorderlist.Item{
-		{ID: "a", Title: "Alpha", Disabled: true},
-		{ID: "b", Title: "Beta"},
-	}, nil)
-	tt := testkit.New(t, func() {
-		ui.Column().Children(func() {
-			ui.Button("EnableAlpha").OnClick(func() {
-				entries.Set([]reorderlist.Item{
-					{ID: "a", Title: "Alpha", Disabled: false},
-					{ID: "b", Title: "Beta"},
+	t.Run("list-focus-after-flush", func(t *testing.T) {
+		var state reorderlist.State
+		entries := ui.NewSignalFunc([]reorderlist.Item{
+			{ID: "a", Title: "Alpha", Disabled: true},
+			{ID: "b", Title: "Beta"},
+		}, nil)
+		tt := testkit.New(t, func() {
+			ui.Column().Children(func() {
+				ui.Button("EnableAlpha").OnClick(func() {
+					entries.Set([]reorderlist.Item{
+						{ID: "a", Title: "Alpha", Disabled: false},
+						{ID: "b", Title: "Beta"},
+					})
+					state.FocusHandle("a")
+					ui.Flush()
+					state.FocusHandle("b")
 				})
-				state.FocusHandle("a")
-				ui.Flush()
-				state.FocusHandle("b")
+				reorderlist.List(&state, entries, reorderlist.Options{
+					Compact:   true,
+					OnReorder: func(reorderlist.Move) {},
+				})
 			})
-			reorderlist.List(&state, entries, reorderlist.Options{
-				Compact:   true,
-				OnReorder: func(reorderlist.Move) {},
+		}, testkit.WithSize(360, 240))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		tt.ClickRect(tt.MustFind("EnableAlpha"))
+		tt.Frame()
+		tt.Frame()
+
+		gripB, ok := tt.AccessByRole(ui.RoleButton, "Beta, item 2 of 2")
+		if !ok {
+			t.Fatal("missing Beta grip")
+		}
+		if !gripB.Focused {
+			gripA, _ := tt.AccessByRole(ui.RoleButton, "Alpha, item 1 of 2")
+			t.Fatalf("stale FocusHandle retry stole focus from Beta: betaFocused=%v alphaFocused=%v", gripB.Focused, gripA.Focused)
+		}
+	})
+
+	t.Run("external-focus-after-flush", func(t *testing.T) {
+		var state reorderlist.State
+		var otherBtn ui.Element
+		entries := ui.NewSignalFunc([]reorderlist.Item{
+			{ID: "a", Title: "Alpha", Disabled: true},
+			{ID: "b", Title: "Beta"},
+		}, nil)
+		tt := testkit.New(t, func() {
+			ui.Column().Children(func() {
+				otherBtn = ui.Button("OtherTarget")
+				ui.Button("EnableAlpha").OnClick(func() {
+					entries.Set([]reorderlist.Item{
+						{ID: "a", Title: "Alpha", Disabled: false},
+						{ID: "b", Title: "Beta"},
+					})
+					state.FocusHandle("a")
+					ui.Flush()
+					otherBtn.Focus()
+				})
+				reorderlist.List(&state, entries, reorderlist.Options{
+					Compact:   true,
+					OnReorder: func(reorderlist.Move) {},
+				})
 			})
-		})
-	}, testkit.WithSize(360, 240))
-	tt.SetLocale("en")
-	tt.Frame()
+		}, testkit.WithSize(360, 240))
+		tt.SetLocale("en")
+		tt.Frame()
 
-	// Click EnableAlpha: inside one event batch, Alpha is enabled and FocusHandle("a")
-	// queues a c.Post retry before grip.Disabled flushes, then FocusHandle("b") takes over.
-	tt.ClickRect(tt.MustFind("EnableAlpha"))
-	tt.Frame()
-	tt.Frame()
+		tt.ClickRect(tt.MustFind("EnableAlpha"))
+		tt.Frame()
+		tt.Frame()
 
-	gripB, ok := tt.AccessByRole(ui.RoleButton, "Beta, item 2 of 2")
-	if !ok {
-		t.Fatal("missing Beta grip")
-	}
-	if !gripB.Focused {
-		gripA, _ := tt.AccessByRole(ui.RoleButton, "Alpha, item 1 of 2")
-		t.Fatalf("stale FocusHandle retry stole focus from Beta: betaFocused=%v alphaFocused=%v", gripB.Focused, gripA.Focused)
-	}
+		otherAcc, ok := tt.AccessByRole(ui.RoleButton, "OtherTarget")
+		if !ok {
+			t.Fatal("missing OtherTarget button")
+		}
+		if !otherAcc.Focused {
+			gripA, _ := tt.AccessByRole(ui.RoleButton, "Alpha, item 1 of 2")
+			t.Fatalf("deferred FocusHandle retry stole focus from external OtherTarget: otherFocused=%v alphaFocused=%v",
+				otherAcc.Focused, gripA.Focused)
+		}
+	})
+
+	t.Run("enable-alpha-only-succeeds", func(t *testing.T) {
+		var state reorderlist.State
+		entries := ui.NewSignalFunc([]reorderlist.Item{
+			{ID: "a", Title: "Alpha", Disabled: true},
+			{ID: "b", Title: "Beta"},
+		}, nil)
+		tt := testkit.New(t, func() {
+			ui.Column().Children(func() {
+				ui.Button("EnableAlpha").OnClick(func() {
+					entries.Set([]reorderlist.Item{
+						{ID: "a", Title: "Alpha", Disabled: false},
+						{ID: "b", Title: "Beta"},
+					})
+					state.FocusHandle("a")
+				})
+				reorderlist.List(&state, entries, reorderlist.Options{
+					Compact:   true,
+					OnReorder: func(reorderlist.Move) {},
+				})
+			})
+		}, testkit.WithSize(360, 240))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		tt.ClickRect(tt.MustFind("EnableAlpha"))
+		tt.Frame()
+		tt.Frame()
+
+		gripA, ok := tt.AccessByRole(ui.RoleButton, "Alpha, item 1 of 2")
+		if !ok {
+			t.Fatal("missing Alpha grip")
+		}
+		if !gripA.Focused {
+			t.Fatalf("enabling Alpha with FocusHandle did not focus Alpha grip")
+		}
+	})
 }
 
 func TestGroupsAsyncSelectedIDPendingDoesNotCorruptLayout(t *testing.T) {

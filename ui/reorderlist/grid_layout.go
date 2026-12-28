@@ -6,7 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -319,6 +321,77 @@ func paintGridLandingWell(p *ui.Painter, r ui.Rect, wellSpec reordercore.Landing
 	}
 	p.Fill(well, fill, tok.Radius.Control)
 	p.Border(well, rim, 1, tok.Radius.Control)
+}
+
+func (d *gridDragState) mountLiftedStage(winSize ui.Reader[ui.Size]) {
+	stage := ui.Box().
+		Style(paintutil.CanvasStyle).
+		PassThrough(true).
+		IgnoreInput(true).
+		AccessHidden(true)
+	mount.MirrorDirection(stage, d.dirSig)
+	stage.Children(func() {
+		card := ui.Box().
+			Style(
+				s.Position(s.Absolute),
+				s.InsetStart(func() float32 {
+					pos := d.floatPosSig.Get()
+					if d.dirSig != nil && d.dirSig.Get() == ui.RightToLeft {
+						return winSize.Get().Width - pos.X - pos.W
+					}
+					return pos.X
+				}),
+				s.Top(func() float32 { return d.floatPosSig.Get().Y }),
+				s.Width(func() float32 { return d.floatPosSig.Get().W }),
+				s.Height(func() float32 { return d.floatPosSig.Get().H }),
+				s.Padding(6),
+				s.Align(s.Center),
+				s.Justify(s.Center),
+				s.Overflow(s.Clip),
+				s.Dynamic(func() s.Attr {
+					tok := d.tokens.Get()
+					selection := reorderSelection(tok, s.Color{})
+					fill := tok.Surface.Overlay
+					if fill == tok.Surface.Canvas {
+						fill = tok.Surface.Hover
+					}
+					border := selection.Mark
+					if d.disallowedSig.Get() {
+						border = tok.Status.Danger.Mark
+					}
+					attrs := []s.Attr{
+						s.Radius(tok.Radius.Control),
+						s.Background(fill),
+						s.BorderWidth(1.5),
+						s.BorderColor(border),
+					}
+					if tok.Shadow.Floating.Color.A != 0 {
+						attrs = append(attrs, tok.Shadow.Floating.Attr())
+					}
+					return s.Of(attrs...)
+				}),
+			).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true)
+
+		card.Children(func() {
+			if d.opts.Content != nil {
+				var current GridItem
+				version := readers.VersionMemo(func() bool {
+					next := d.floatItemSig.Get()
+					if next == current {
+						return false
+					}
+					current = next
+					return true
+				})
+				mount.KeyedUint64(version.Get, func(uint64) { d.opts.Content(current) })
+				return
+			}
+			renderLiftedGridTile(d.floatItemSig, d.tokens)
+		})
+	})
 }
 
 func renderLiftedGridTile(itemSig *ui.Signal[GridItem], tokens ui.Reader[*theme.Tokens]) {
