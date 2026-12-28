@@ -228,6 +228,7 @@ func resolvePluckedColors(t *ui.Theme, accent s.Color, tok *theme.Tokens, mark s
 type pluckedDrawSpec struct {
 	el        ui.Element
 	st        *tabscore.PluckedString
+	offsetX   float32
 	on        bool
 	closable  bool
 	strokeCol s.Color
@@ -303,9 +304,14 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 				on := selIdx >= 0 && selIdx == i
 				stStr := p.core.SnapItemDisabled(item.ID, on, hovered)
 				if on && row != nil && row.tab.Valid() {
+					var offX float32
+					if row.animX != nil {
+						offX = row.animX.Peek()
+					}
 					specs = append(specs, pluckedDrawSpec{
 						el:        row.tab,
 						st:        stStr,
+						offsetX:   offX,
 						on:        true,
 						closable:  item.Closable,
 						strokeCol: colors.disabledSelected,
@@ -400,9 +406,14 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 			} else if stStr.WasPressed() {
 				strokeCol = colors.pressedStroke
 			}
+			var offX float32
+			if row.animX != nil {
+				offX = row.animX.Peek()
+			}
 			specs = append(specs, pluckedDrawSpec{
 				el:        row.tab,
 				st:        stStr,
+				offsetX:   offX,
 				on:        on,
 				closable:  item.Closable,
 				strokeCol: strokeCol,
@@ -444,7 +455,7 @@ func (p *tabsPluckedHost) paintSpecs(
 			continue
 		}
 		r := ui.Rect{
-			X: listRect.X + (tb.X - lb.X),
+			X: listRect.X + (tb.X - lb.X) + sp.offsetX,
 			Y: listRect.Y + (tb.Y - lb.Y),
 			W: tb.W,
 			H: tb.H,

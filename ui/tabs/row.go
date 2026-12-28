@@ -1,6 +1,8 @@
 package tabs
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
@@ -32,6 +34,7 @@ type tabRowRuntime struct {
 	pressed          bool
 	pressCanceled    bool
 	suppressFocusVis bool
+	resetPress       func()
 }
 
 func renderTabRow(st *tabsState, key string) {
@@ -63,39 +66,50 @@ func renderTabRow(st *tabsState, key string) {
 		so := st.stripOpts
 		ov := st.overflowSig.Get()
 		count := len(st.snapMemo.Get().list)
-		so.MaxTabWidth = ov.CappedScrollMaxTabWidth(so, tabStripMetrics, count, st.hasAdd)
+		so.MaxTabWidth = ov.CappedScrollMaxTabWidth(so, tabStripMetrics, count, st.hasAdd, st.trailing != nil)
 		tabW := st.compressMemo.Get().tabW
 		lay := tabscore.ResolveTabLayout(so, tabStripMetrics, it.Closable, on, tabW)
 		return &lay
 	}, func(a, b *tabscore.TabItemLayout) bool {
 		return *a == *b
 	})
-	row.reorderable = ui.NewMemo(func() bool {
-		if st.onReorder == nil || st.c.WindowHidden().Get() {
-			return false
-		}
-		return len(st.snapMemo.Get().list) > 1 && !row.item.Get().Disabled
-	})
 
-	row.animX = ui.NewAnimated(0, tabNeighborSpring)
-	row.animY = ui.NewAnimated(0, tabSettleSpring)
 	row.hoveredSig = ui.NewSignal(false).OwnedWrite()
 	row.pressedSig = ui.NewSignal(false).OwnedWrite()
 	clippedSig := ui.NewSignal(false).OwnedWrite()
 
-	shell := ui.Box().Style(
-		s.NoShrink(true),
-		ui.LivePose(ui.AnimatedPose{X: row.animX, Y: row.animY}),
-		s.Dynamic(func() s.Attr {
-			if st.drag.activeIDSig.Get() == row.id {
-				return s.ZIndex(10)
+	shell := ui.Box().Style(s.NoShrink(true))
+	if st.onReorder != nil {
+		row.reorderable = ui.NewMemo(func() bool {
+			if st.c.WindowHidden().Get() {
+				return false
 			}
-			if st.zIndexIDSig.Get() == row.id {
-				return s.ZIndex(5)
-			}
-			return s.ZIndex(0)
-		}),
-	)
+			return len(st.snapMemo.Get().list) > 1 && !row.item.Get().Disabled
+		})
+		row.animX = ui.NewAnimated(0, tabNeighborSpring)
+		row.animY = ui.NewAnimated(0, tabSettleSpring)
+		shell.Style(
+			ui.LivePose(ui.AnimatedPose{X: row.animX, Y: row.animY}),
+			s.Dynamic(func() s.Attr {
+				if st.drag.activeIDSig != nil && st.drag.activeIDSig.Get() == row.id {
+					return s.ZIndex(10)
+				}
+				if st.zIndexIDSig != nil && st.zIndexIDSig.Get() == row.id {
+					return s.ZIndex(5)
+				}
+				return s.ZIndex(0)
+			}),
+		)
+		if st.variant == Plucked {
+			readers.WatchUint64(func() uint64 {
+				return uint64(math.Float32bits(row.animX.Get()))
+			}, func(_, _ uint64) {
+				if st.alive {
+					st.plucked.markDirty(st)
+				}
+			})
+		}
+	}
 	row.shell = shell
 	shell.OnHover(func(h bool) {
 		row.shellHovered = h
@@ -107,10 +121,28 @@ func renderTabRow(st *tabsState, key string) {
 		row.mountClose(st)
 	})
 
-	if row.id != "" {
+	primaryForID := row.id != "" && key == "tab:"+row.id
+	if primaryForID {
 		st.tabRows[row.id] = row
+		if panel := st.panelElems[row.id]; panel.Valid() && row.tab.Valid() {
+			row.tab.Controls(panel)
+		}
+		if st.pendingFocusID == row.id {
+			wantFocusVis := st.pendingFocusVis
+			st.pendingFocusID = ""
+			st.pendingFocusVis = false
+			if st.alive && !st.isDisabledPeek() && !st.c.WindowHidden().Peek() && st.activeIDPeek() == row.id && row.tab.Valid() {
+				if !wantFocusVis {
+					row.suppressFocusVis = true
+				}
+				row.tab.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: wantFocusVis})
+			}
+		}
 		ui.OnCleanup(func() {
 			st.markTabBlurred(row.id)
+			if st.pressedRowID == row.id {
+				st.pressedRowID = ""
+			}
 			if st.tabRows[row.id] == row {
 				delete(st.tabRows, row.id)
 			}
@@ -201,7 +233,6 @@ func (row *tabRowRuntime) mountTab(st *tabsState, clippedSig *ui.Signal[bool]) {
 		Focusable().
 		DimDisabled(false).
 		Label(func() string { return row.item.Get().Label }).
-		Description(func() string { return row.item.Get().Attention }).
 		Checked(row.selected).
 		TabStop(!row.disabled.Peek() && row.selected.Peek()).
 		Disabled(func() bool { return row.item.Get().Disabled })
@@ -336,7 +367,7 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 			dis := row.disabled.Get()
 			hov := !dis && row.hoveredSig.Get()
 			prs := !dis && row.pressedSig.Get()
-			draggingThis := st.drag.activeIDSig.Get() == row.id
+			draggingThis := st.drag.activeIDSig != nil && st.drag.activeIDSig.Get() == row.id
 			rtl := st.dirReader.Get() == ui.RightToLeft
 			accent := paintutil.Color(tok.Native, st.accent)
 			mark := tabMarkColor(tok, accent)
@@ -344,7 +375,7 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 				mark = tok.Disabled.Icon
 			}
 
-			var attrs [16]s.Attr
+			var attrs [18]s.Attr
 			n := 0
 			attrs[n] = s.Gap(lay.Gap)
 			n++
@@ -355,8 +386,12 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 			if compress {
 				attrs[n] = s.Width(st.compressMemo.Get().tabW)
 				n++
-				if !lay.ShowLabel {
-					attrs[n] = s.Justify(s.Center)
+			}
+			if !lay.ShowLabel {
+				attrs[n] = s.Justify(s.Center)
+				n++
+				if !compress {
+					attrs[n] = s.MinWidth(min(tabscore.CompressMinTabWidth, lay.MaxWidth))
 					n++
 				}
 			}
@@ -374,7 +409,7 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 			if draggingThis {
 				attrs[n] = s.Cursor(s.CursorGrabbing)
 				n++
-			} else if row.reorderable.Get() && !dis {
+			} else if row.reorderable != nil && row.reorderable.Get() && !dis {
 				attrs[n] = s.Cursor(s.CursorPointer)
 				n++
 			}
@@ -410,7 +445,7 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 		mark := st.markColor(p, dis)
 		lay := row.layout.Peek()
 		on := row.selected.Peek()
-		draggingThis := st.drag.activeIDSig.Peek() == row.id
+		draggingThis := st.drag.activeIDSig != nil && st.drag.activeIDSig.Peek() == row.id
 		if (st.variant == Line || st.variant == Card) && on && !draggingThis && st.indicator.id != row.id {
 			p.Fill(indicatorRect(r, lay.UnderlineInset), mark, 1)
 		}
@@ -460,8 +495,16 @@ func (row *tabRowRuntime) setPressed(st *tabsState, down, canceled bool) {
 	row.pressed = down
 	if down {
 		row.pressCanceled = false
-	} else if canceled {
-		row.pressCanceled = true
+		if row.id != "" {
+			st.pressedRowID = row.id
+		}
+	} else {
+		if canceled {
+			row.pressCanceled = true
+		}
+		if st.pressedRowID == row.id {
+			st.pressedRowID = ""
+		}
 	}
 	if row.pressedSig.Peek() != down {
 		row.pressedSig.Set(down)

@@ -158,20 +158,19 @@ func (s *StripState) WillMeasureReveal(selected int, selectedID string, previous
 
 // ReconcileInput supplies the per-frame observations for ReconcileRevealAndFocus.
 type ReconcileInput struct {
-	Selected              int
-	SelectedID            string
-	PreviousIndex         int
-	HasRevealTarget       bool
-	Viewport              Rect
-	TargetBounds          Rect
-	SearchFocusSelectedID string
-	StripDisabled         bool
-	WindowHidden          bool
-	HasAdd                bool
-	HadListFocus          bool
-	RetainedListFocus     bool
-	HadPanelFocus         bool
-	RTL                   bool
+	Selected          int
+	SelectedID        string
+	PreviousIndex     int
+	HasRevealTarget   bool
+	Viewport          Rect
+	TargetBounds      Rect
+	StripDisabled     bool
+	WindowHidden      bool
+	HasAdd            bool
+	HadListFocus      bool
+	RetainedListFocus bool
+	HadPanelFocus     bool
+	RTL               bool
 }
 
 // ReconcileResult reports the horizontal scroll adjustment, frame scheduling,
@@ -304,11 +303,8 @@ func ReconcileRevealAndFocus(s *StripState, items TabList, in ReconcileInput) Re
 		prev := IndexByID(items, s.ShownID)
 		lostPanelFocus = prev < 0 || items.TabAt(prev).Disabled
 	}
-	searchFocusSelected := items != nil && in.SearchFocusSelectedID != "" &&
-		in.Selected >= 0 && in.Selected < items.Len() &&
-		items.TabAt(in.Selected).ID == in.SearchFocusSelectedID
 	if !in.StripDisabled && !in.WindowHidden &&
-		(searchFocusSelected || closeRemoved || lostPanelFocus || (in.HadListFocus && !in.RetainedListFocus)) {
+		(closeRemoved || lostPanelFocus || (in.HadListFocus && !in.RetainedListFocus)) {
 		if in.Selected >= 0 {
 			res.FocusTarget = FocusSelectedTab
 		} else if in.HasAdd {
@@ -385,7 +381,7 @@ func ResolveKeyboardReorder(items TabList, id string, delta int, stripDisabled, 
 // threshold so tabs never render blank.
 func FirstVisibleRune(s string) string {
 	for _, r := range s {
-		if r != ' ' && unicode.IsPrint(r) && !unicode.IsMark(r) {
+		if r != ' ' && unicode.IsPrint(r) && !unicode.IsMark(r) && !unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) {
 			return string(r)
 		}
 	}

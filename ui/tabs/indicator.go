@@ -46,7 +46,7 @@ func (st *tabsState) markColor(p *ui.Painter, disabled bool) s.Color {
 // Anchor the start in the viewport and measure the destination after layout.
 func (st *tabsState) indicatorBounds(id string, vp ui.Rect) (ui.Rect, bool) {
 	row := st.rowByID(id)
-	if row == nil || !row.tab.Valid() || row.animX.Peek() != 0 || row.animY.Peek() != 0 {
+	if row == nil || !row.tab.Valid() || (row.animX != nil && row.animX.Peek() != 0) || (row.animY != nil && row.animY.Peek() != 0) {
 		return ui.Rect{}, false
 	}
 	r := indicatorRect(row.tab.LayoutBounds(), row.layout.Peek().UnderlineInset)
@@ -126,12 +126,16 @@ func (st *tabsState) attachIndicator(list ui.Element) {
 
 	m.gate = overlay.TrackAvailability(list, nil, nil)
 	readers.WatchChange(func() any {
+		var dragID string
+		if st.drag.activeIDSig != nil {
+			dragID = st.drag.activeIDSig.Get()
+		}
 		return struct {
 			inView bool
 			dragID string
 		}{
 			inView: m.gate.Get().InView,
-			dragID: st.drag.activeIDSig.Get(),
+			dragID: dragID,
 		}
 	}, func() { st.stopIndicator() })
 

@@ -3,10 +3,13 @@ package tabscore
 import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 const (
-	compressMinTabWidth       float32 = 32
+	// CompressMinTabWidth is the minimum per-tab width floor in DIP.
+	CompressMinTabWidth       float32 = 32
+	compressMinTabWidth       float32 = CompressMinTabWidth
 	compressDefaultMaxWidth   float32 = 220
 	compressCompactMaxWidth   float32 = 200
 	compressCloseAllWidth     float32 = 110
+	scrollShedMaxWidth        float32 = 84
 	compressLabelMinWidth     float32 = 56
 	compressActiveCloseMinW   float32 = 48
 	compressMiniCloseMaxWidth float32 = 72
@@ -59,19 +62,25 @@ func (s *OverflowState) UpdateMeasurements(m OverflowState) (changed, viewportCh
 }
 
 // NeedsNavigation reports whether a non-deck, scrollable tab strip exceeds its
-// available rail width and should expose backward/forward paging buttons.
-func (s *OverflowState) NeedsNavigation(o StripOptions, m StripMetrics, hasAdd bool) bool {
+// available rail width and still has room for at least one minimum-width tab
+// between backward and forward paging buttons.
+func (s *OverflowState) NeedsNavigation(o StripOptions, m StripMetrics, hasAdd, hasTrailing bool) bool {
 	if s == nil {
 		return false
 	}
 	m = normalizeMetrics(m)
 	w := kernelbase.NonNegFinite32(s.Width)
 	listW := kernelbase.NonNegFinite32(s.ListWidth)
-	width := w - stripInsetH(o, m) - reserveWithGap(kernelbase.NonNegFinite32(s.LeadingWidth), m.SpaceMicro) - reserveWithGap(kernelbase.NonNegFinite32(s.TrailingWidth), m.SpaceMicro)
+	width := w - stripInsetH(o, m) -
+		reserveWithGap(kernelbase.NonNegFinite32(s.LeadingWidth), m.SpaceMicro) -
+		slotReserve(s.TrailingWidth, m.SpaceMicro, hasTrailing)
 	if hasAdd {
 		width -= addReserve(o.Compact)
 	}
-	return kernelbase.IsFinite32(width) && width > 0 && listW > width+0.5
+	if !kernelbase.IsFinite32(width) || width <= 0 || listW <= width+0.5 {
+		return false
+	}
+	return width-navReserve(o.Compact, m) >= compressMinTabWidth
 }
 
 // CompressBudget computes the available viewport width and inner tab width for
@@ -107,7 +116,7 @@ func (s *OverflowState) CompressBudget(o StripOptions, m StripMetrics, hasLeadin
 // CappedScrollMaxTabWidth returns the effective MaxTabWidth for scroll mode,
 // capping very long labels against the stable rail width independent of scroll
 // arrow visibility to prevent fit/overflow oscillation.
-func (s *OverflowState) CappedScrollMaxTabWidth(o StripOptions, m StripMetrics, count int, hasAdd bool) float32 {
+func (s *OverflowState) CappedScrollMaxTabWidth(o StripOptions, m StripMetrics, count int, hasAdd, hasTrailing bool) float32 {
 	maxW := kernelbase.FiniteOrZero32(o.MaxTabWidth)
 	if o.Overflow == OverflowCompress || o.Variant == VariantDeck || s == nil || !kernelbase.IsFinite32(s.Width) || s.Width <= 0 {
 		return maxW
@@ -115,9 +124,11 @@ func (s *OverflowState) CappedScrollMaxTabWidth(o StripOptions, m StripMetrics, 
 	m = normalizeMetrics(m)
 	// Use a stable cap independent of arrow visibility to avoid
 	// fit/overflow oscillation with a few very long labels.
-	limit := s.Width - stripInsetH(o, m) - reserveWithGap(kernelbase.NonNegFinite32(s.LeadingWidth), m.SpaceMicro) - reserveWithGap(kernelbase.NonNegFinite32(s.TrailingWidth), m.SpaceMicro)
+	limit := s.Width - stripInsetH(o, m) -
+		reserveWithGap(kernelbase.NonNegFinite32(s.LeadingWidth), m.SpaceMicro) -
+		slotReserve(s.TrailingWidth, m.SpaceMicro, hasTrailing)
 	if count > 1 {
-		limit -= 64
+		limit -= navReserve(o.Compact, m)
 	}
 	limit = max(float32(40), limit)
 	if hasAdd {
@@ -161,6 +172,22 @@ func reserveWithGap(w, spaceMicro float32) float32 {
 		return w + spaceMicro
 	}
 	return 0
+}
+
+func slotReserve(w, spaceMicro float32, mounted bool) float32 {
+	w = kernelbase.NonNegFinite32(w)
+	if !mounted && w <= 0 {
+		return 0
+	}
+	return w + spaceMicro
+}
+
+func navReserve(compact bool, m StripMetrics) float32 {
+	btnW := float32(28)
+	if compact {
+		btnW = 24
+	}
+	return 2 * (btnW + m.SpaceMicro)
 }
 
 func addReserve(compact bool) float32 {
@@ -360,14 +387,24 @@ func ResolveTabLayout(o StripOptions, m StripMetrics, closable, on bool, tabW fl
 	compress := o.Overflow == OverflowCompress
 	tw := kernelbase.NonNegFinite32(tabW)
 
-	showClose := closable
-	showLabel := true
+	maxW := kernelbase.FiniteOrZero32(o.MaxTabWidth)
+	if maxW <= 0 {
+		maxW = scrollDefaultMaxTabWidth
+	}
 	if compress {
-		showClose = closable && (tw >= compressCloseAllWidth || (on && tw >= compressActiveCloseMinW))
-		showLabel = tw >= compressLabelMinWidth
+		maxW = tw
 	}
 
-	closeSize := resolveCloseButtonSize(o.Compact, compress, tw)
+	shed := compress || maxW < scrollShedMaxWidth
+	effW := maxW
+	showClose := closable
+	showLabel := true
+	if shed {
+		showClose = closable && (effW >= compressCloseAllWidth || (on && effW >= compressActiveCloseMinW))
+		showLabel = effW >= compressLabelMinWidth
+	}
+
+	closeSize := resolveCloseButtonSize(o.Compact, shed, effW)
 
 	gap := m.SpaceInline
 	sidePad := m.SpaceControl
@@ -378,7 +415,7 @@ func ResolveTabLayout(o StripOptions, m StripMetrics, closable, on bool, tabW fl
 		closePad = m.SpaceHairline
 	}
 	underlineInset := sidePad
-	if compress {
+	if shed {
 		if !showLabel {
 			if showClose {
 				gap = m.SpaceHairline
@@ -389,20 +426,12 @@ func ResolveTabLayout(o StripOptions, m StripMetrics, closable, on bool, tabW fl
 			}
 			closePad = m.SpaceHairline
 			underlineInset = m.SpaceMicro
-		} else if tw < compressCloseAllWidth {
+		} else if effW < compressCloseAllWidth {
 			gap = m.SpaceMicro
 			sidePad = m.SpaceInline
 			closePad = m.SpaceHairline
 			underlineInset = sidePad
 		}
-	}
-
-	maxW := kernelbase.FiniteOrZero32(o.MaxTabWidth)
-	if maxW <= 0 {
-		maxW = scrollDefaultMaxTabWidth
-	}
-	if compress {
-		maxW = tw
 	}
 
 	return TabItemLayout{

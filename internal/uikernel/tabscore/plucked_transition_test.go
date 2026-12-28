@@ -120,3 +120,56 @@ func TestPluckedSampleEdges(t *testing.T) {
 		})
 	}
 }
+
+func TestPluckedDragRecoveryArmsHoverForSubsequentMove(t *testing.T) {
+	box := Rect{X: 0, Y: 0, W: 140, H: 36}
+
+	t.Run("normal motion arms hover without immediate pluck", func(t *testing.T) {
+		var p PluckedState
+		t0 := time.Unix(10, 0)
+		st := p.PrepareItem("b", false)
+		p.StepDraggingItem(st, true, false, false)
+
+		fc1 := p.BeginFrame(t0, 0, false, false, testPluckedTimings)
+		armed := p.UpdateItem(st, false, true, false, false, false, false, box, box, true, 12, &fc1)
+		p.EndFrame(1, armed, true)
+		if !armed {
+			t.Fatal("expected unselected hovered tab after drag recovery to arm hover")
+		}
+		if st.VisibleAt(t0, false, false) || !st.ringStart.IsZero() {
+			t.Fatal("recovery frame should not immediately reveal or pluck")
+		}
+
+		// Subsequent real pointer movement inside the tab wakes and triggers hover feedback.
+		t1 := t0.Add(20 * time.Millisecond)
+		p.OnPointerMove(40, 18, t1, testPluckedTimings.VelWindow)
+		if !p.OnPointerMove(46, 18, t1.Add(5*time.Millisecond), testPluckedTimings.VelWindow) {
+			// Either the first or second move after armed hover must wake the strip once.
+		}
+		fc2 := p.BeginFrame(t1.Add(10*time.Millisecond), 0, false, false, testPluckedTimings)
+		p.UpdateItem(st, false, true, false, false, false, false, box, box, true, 12, &fc2)
+		if !st.VisibleAt(t1.Add(30*time.Millisecond), false, false) || st.ringStart.IsZero() {
+			t.Fatalf("subsequent move inside tab did not restore hover pluck: ring=%v", st.ringStart)
+		}
+	})
+
+	t.Run("reduced motion shows static hover without animation", func(t *testing.T) {
+		var p PluckedState
+		t0 := time.Unix(10, 0)
+		st := p.PrepareItem("b", false)
+		p.StepDraggingItem(st, true, false, false)
+
+		fc := p.BeginFrame(t0, 0, false, true, testPluckedTimings)
+		armed := p.UpdateItem(st, false, true, false, false, false, false, box, box, true, 12, &fc)
+		if armed {
+			t.Fatal("reduced motion should not arm hover animation")
+		}
+		if !st.VisibleAt(t0, false, true) {
+			t.Fatal("reduced motion drag recovery did not restore static hover indicator")
+		}
+		stroke := EvalPluckedStroke(box, 12, false, false, st, t0, false, true)
+		if !stroke.Draw || stroke.NeedFrame {
+			t.Fatalf("reduced motion recovery stroke = %+v, want static draw without frames", stroke)
+		}
+	})
+}

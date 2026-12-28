@@ -89,6 +89,10 @@ type tabsState struct {
 	focusedPanelID    string
 	prevFocusedPanID  string
 	clearPanFocPost   bool
+	pressedRowID      string
+	pendingFocusID    string
+	pendingFocusVis   bool
+	pendingFocusPost  bool
 
 	tabRows     map[string]*tabRowRuntime
 	panelElems  map[string]ui.Element
@@ -258,7 +262,11 @@ func (st *tabsState) selectTab(id string, focusTab, focusVisible, slide bool) {
 	}
 	if focusTab {
 		if row := st.rowByID(id); row != nil && row.tab.Valid() && !st.isDisabledPeek() && !st.c.WindowHidden().Peek() {
+			row.suppressFocusVis = false
 			row.tab.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: focusVisible})
+			if st.focusedTabID == id {
+				st.focusedTabVis = ui.Untrack(row.tab.FocusVisible)
+			}
 		}
 	}
 	if st.alive && st.onSelect != nil {
@@ -380,8 +388,11 @@ func (st *tabsState) reconcileRevealAndFocus(items []Item, selected int, selecte
 		Viewport:        viewport,
 		TargetBounds:    targetBounds,
 	}
+	var savedCloseFocus string
 	if allowFocusRecovery {
-		st.collectFocus(itemList, &in)
+		st.collectFocus(st.peekSnapshot(), &in)
+	} else {
+		savedCloseFocus = st.stripState.CloseFocusID
 	}
 	in.StripDisabled = st.isDisabledPeek()
 	in.WindowHidden = st.c.WindowHidden().Peek()
@@ -389,6 +400,9 @@ func (st *tabsState) reconcileRevealAndFocus(items []Item, selected int, selecte
 	in.RTL = st.dirReader.Peek() == ui.RightToLeft
 
 	res := tabscore.ReconcileRevealAndFocus(&st.stripState, itemList, in)
+	if !allowFocusRecovery {
+		st.stripState.CloseFocusID = savedCloseFocus
+	}
 	if res.ScrollDelta != 0 && st.scrollEl.Valid() && st.listEl.Valid() {
 		// A deferred layout can be newer than the last presented ScrollState.
 		// Element.ScrollTo takes a physical offset and clamps it to this layout.
@@ -412,19 +426,19 @@ func (st *tabsState) tabFocused(id string) bool {
 }
 
 // A removed row or panel can blur before the selection watcher runs.
-func (st *tabsState) collectFocus(items tabItemList, in *tabscore.ReconcileInput) {
-	for _, it := range items {
-		if !it.Disabled && st.tabFocused(it.ID) {
+func (st *tabsState) collectFocus(snap *tabSnapshot, in *tabscore.ReconcileInput) {
+	items := snap.list
+	if id := st.focusedTabID; id != "" {
+		if idx, ok := snap.byID[id]; ok && idx >= 0 && idx < len(items) && !items[idx].Disabled && st.tabFocused(id) {
 			in.RetainedListFocus = true
-			break
 		}
 	}
 	lost := func(id string) bool {
 		if id == "" {
 			return false
 		}
-		idx := tabscore.IndexByID(items, id)
-		return idx < 0 || items[idx].Disabled
+		idx, ok := snap.byID[id]
+		return !ok || idx < 0 || idx >= len(items) || items[idx].Disabled
 	}
 	in.HadListFocus = in.RetainedListFocus || lost(st.focusedTabID) || lost(st.prevFocusedTabID)
 	in.HadPanelFocus = st.focusedPanelID != "" || st.prevFocusedPanID != ""
@@ -432,22 +446,66 @@ func (st *tabsState) collectFocus(items tabItemList, in *tabscore.ReconcileInput
 		panel := st.panelElems[st.stripState.ShownID]
 		in.HadPanelFocus = panel.Valid() && ui.Untrack(panel.FocusWithin)
 	}
-	in.SearchFocusSelectedID = st.search.core.TakeFocusSelectedID()
 }
 
 func (st *tabsState) recoverFocus(target tabscore.FocusTarget, selectedID string) {
 	switch target {
 	case tabscore.FocusSelectedTab:
+		wantFocusVis := st.focusedTabVis || st.prevFocusedTabVis
 		if row := st.rowByID(selectedID); row != nil && row.tab.Valid() {
+			st.pendingFocusID = ""
+			st.pendingFocusVis = false
 			// Pointer close must not trigger a keyboard-focus pluck.
-			if !st.focusedTabVis && !st.prevFocusedTabVis {
+			if !wantFocusVis {
 				row.suppressFocusVis = true
 			}
-			row.tab.Focus(ui.FocusOptions{PreventScroll: true})
+			row.tab.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: wantFocusVis})
+		} else if selectedID != "" {
+			// The replacement tab row may mount later in the same reactive drain
+			// (e.g., via ui.For or nested under ui.Show in compression mode).
+			st.pendingFocusID = selectedID
+			st.pendingFocusVis = wantFocusVis
+			st.schedulePendingFocusCleanup()
 		}
 	case tabscore.FocusAddButton:
+		st.pendingFocusID = ""
+		st.pendingFocusVis = false
 		if st.addEl.Valid() {
 			st.addEl.Focus(ui.FocusOptions{PreventScroll: true})
 		}
+	}
+}
+
+func (st *tabsState) schedulePendingFocusCleanup() {
+	if st.pendingFocusPost || !st.alive {
+		return
+	}
+	st.pendingFocusPost = true
+	st.c.Post(func() {
+		st.pendingFocusPost = false
+		if !st.alive {
+			return
+		}
+		st.pendingFocusID = ""
+		st.pendingFocusVis = false
+	})
+}
+
+func (st *tabsState) onCaptureStolen() {
+	if !st.alive {
+		return
+	}
+	if id := st.pressedRowID; id != "" {
+		if row := st.rowByID(id); row != nil {
+			if row.resetPress != nil {
+				row.resetPress()
+			} else {
+				row.setPressed(st, false, true)
+			}
+		}
+		st.pressedRowID = ""
+	}
+	if st.drag.core.PressID() != "" {
+		st.drag.cancelByCaptureSteal(st)
 	}
 }

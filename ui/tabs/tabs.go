@@ -1,6 +1,7 @@
 package tabs
 
 import (
+	"math"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -207,7 +208,9 @@ func (st *tabsState) bindInputs(selectedID *ui.Signal[string], o *Options) {
 	st.accent = o.Accent
 	st.mountActiveOnly = o.MountActiveOnly
 	st.compact = o.Compact
-	st.stripInset = o.StripInset
+	if o.StripInset > 0 && !math.IsInf(float64(o.StripInset), 0) && !math.IsNaN(float64(o.StripInset)) {
+		st.stripInset = o.StripInset
+	}
 	st.fillContent = o.FillContent
 	st.trailing = o.Trailing
 	st.onSelect = o.OnSelect
@@ -225,7 +228,7 @@ func (st *tabsState) bindInputs(selectedID *ui.Signal[string], o *Options) {
 		Overflow:    ov,
 		Compact:     o.Compact,
 		MaxTabWidth: o.MaxTabWidth,
-		StripInset:  o.StripInset,
+		StripInset:  st.stripInset,
 	}
 
 	if selectedID != nil {
@@ -248,8 +251,10 @@ func (st *tabsState) mount() ui.Element {
 	st.overflowSig = ui.NewSignal(tabscore.OverflowState{}).OwnedWrite()
 	st.tabRows = make(map[string]*tabRowRuntime)
 	st.panelElems = make(map[string]ui.Element)
-	st.zIndexIDSig = ui.NewSignal("").OwnedWrite()
-	st.drag = newTabDragHost()
+	if st.onReorder != nil {
+		st.zIndexIDSig = ui.NewSignal("").OwnedWrite()
+	}
+	st.drag = newTabDragHost(st.onReorder != nil)
 	st.search = newTabSearchHost()
 
 	fillAttr := s.Attr{}
@@ -301,7 +306,7 @@ func (st *tabsState) mount() ui.Element {
 			if k.Key != ui.KeyA || (k.Mods != ui.Ctrl|ui.Shift && k.Mods != ui.Super|ui.Shift) {
 				return false
 			}
-			if st.c.FocusTakesText() || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() {
+			if st.c.FocusTakesText() || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() || (st.stripInView != nil && !st.stripInView.Peek()) {
 				return false
 			}
 			st.search.open(st)
@@ -309,14 +314,12 @@ func (st *tabsState) mount() ui.Element {
 		})
 	}
 
-	// Cancel active drag if any secondary button presses anywhere inside body.
-	if st.onReorder != nil {
-		mount.ObserveInput(body, func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputPointerDown && ev.Button != 0 && st.drag.core.PressID() != "" {
-				st.drag.cancelByHostOrBlur(st, false)
-			}
-		})
-	}
+	// Cancel active press or drag if any secondary button presses inside body.
+	mount.ObserveInput(body, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown && ev.Button != 0 {
+			st.onCaptureStolen()
+		}
+	})
 
 	// Mount strip and panels.
 	body.Children(func() {
@@ -357,7 +360,7 @@ func (st *tabsState) bindStripMemos() {
 			return false
 		}
 		ov := st.overflowSig.Get()
-		return ov.NeedsNavigation(st.stripOpts, tabStripMetrics, st.hasAdd)
+		return ov.NeedsNavigation(st.stripOpts, tabStripMetrics, st.hasAdd, st.trailing != nil)
 	})
 	st.compressMemo = ui.NewMemoFunc(func() *compressGeom {
 		if st.overflow != TabOverflowCompress {
@@ -423,6 +426,7 @@ func (st *tabsState) watchSelection() {
 			st.overflowState.ListWidth = 0
 			st.scrollState.ScrollTo(0, 0)
 			st.drag.dispose(st)
+			st.stripState.Index = 0
 		} else {
 			st.drag.onItemsChanged(st, snap.list)
 		}
@@ -528,6 +532,9 @@ func (st *tabsState) watchEnvironment() {
 		st.plucked.markDirty(st)
 		if st.scrollEl.Valid() {
 			st.scrollEl.Repaint()
+		}
+		if st.drag.core.IsLifted() {
+			st.drag.scheduleScrollRefresh(st)
 		}
 	})
 

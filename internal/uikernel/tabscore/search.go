@@ -32,11 +32,10 @@ type SearchState struct {
 	Open  bool
 	Query string
 
-	justOpened      bool
-	recentExpanded  bool
-	closedID        string
-	refocusOnClose  bool
-	focusSelectedID string
+	justOpened     bool
+	recentExpanded bool
+	closedID       string
+	refocusOnClose bool
 
 	queryCacheRaw string
 	queryCompiled kernelbase.LowerQuery
@@ -84,14 +83,13 @@ func (s *SearchState) ClosePopover() {
 	s.releaseScratch()
 }
 
-// Reset closes the search popover, clears pending selection focus recovery, and
-// releases all cached query and scratch storage.
+// Reset closes the search popover and releases all cached query and scratch
+// storage.
 func (s *SearchState) Reset() {
 	if s == nil {
 		return
 	}
 	s.ClosePopover()
-	s.focusSelectedID = ""
 	s.openIndices = nil
 	s.recentIndices = nil
 }
@@ -148,25 +146,6 @@ func (s *SearchState) RecordCloseAttempt(id string, refocus bool) {
 	}
 	s.closedID = id
 	s.refocusOnClose = refocus
-}
-
-// RecordFocusSelected marks id for tab-strip focus recovery after activating an
-// open tab from the search popover.
-func (s *SearchState) RecordFocusSelected(id string) {
-	if s != nil {
-		s.focusSelectedID = id
-	}
-}
-
-// TakeFocusSelectedID returns and clears the pending tab-strip focus ID set by
-// RecordFocusSelected.
-func (s *SearchState) TakeFocusSelectedID() string {
-	if s == nil {
-		return ""
-	}
-	id := s.focusSelectedID
-	s.focusSelectedID = ""
-	return id
 }
 
 // FilterOpenTabs returns matching tabs in source order by index and

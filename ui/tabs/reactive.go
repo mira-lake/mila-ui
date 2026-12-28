@@ -211,6 +211,10 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 			}
 		})
 	}
+	row.resetPress = func() {
+		pointer, primary, released, canceled = false, false, false, false
+		row.setPressed(st, false, true)
+	}
 	mount.ObserveInput(tab, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
@@ -228,6 +232,7 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 			}
 		case ui.InputKeyDown:
 			clearBlocked()
+			st.drag.clearSuppressionIfIdle()
 		}
 	})
 	if onPointer != nil {

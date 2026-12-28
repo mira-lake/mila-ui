@@ -247,6 +247,9 @@ func (st *tabsState) mountList() {
 	list.OnKey(func(k ui.KeyEvent) bool {
 		return st.onListKey(k)
 	})
+	list.OnPressOutside(func() {
+		st.onCaptureStolen()
+	})
 
 	rowRefs := readers.MemoFunc(func() []string {
 		return st.snapMemo.Get().rows
@@ -497,6 +500,15 @@ func renderTabAddButton(st *tabsState) {
 	}
 
 	if st.variant == Deck {
+		if st.searchOpts == nil {
+			readers.WatchBool(func() bool {
+				return len(st.snapMemo.Get().list) > 0
+			}, func(_, _ bool) {
+				if st.alive && btn.Valid() {
+					btn.Repaint()
+				}
+			})
+		}
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !st.alive {
 				return

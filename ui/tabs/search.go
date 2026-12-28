@@ -137,7 +137,7 @@ func (h *tabSearchHost) syncCoreOpenQuery() {
 }
 
 func (h *tabSearchHost) open(st *tabsState) {
-	if st == nil || !st.alive || st.searchOpts == nil || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() {
+	if st == nil || !st.alive || st.searchOpts == nil || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() || (st.stripInView != nil && !st.stripInView.Peek()) {
 		return
 	}
 	h.core.OpenPopover()
@@ -205,7 +205,6 @@ func (h *tabSearchHost) selectOpen(st *tabsState, id string, focusVisible bool) 
 
 func (h *tabSearchHost) activateOpen(st *tabsState, id string, focusVisible bool) {
 	st.stripState.MarkRevealForID(id, true)
-	h.core.RecordFocusSelected(id)
 	h.close(st, false)
 	st.activateUserSelection(id, true, focusVisible)
 }
@@ -304,7 +303,7 @@ func renderTabSearchTrigger(st *tabsState) {
 			IconOnly: true,
 			Selected: st.search.openSig.Get,
 		},
-	}).HasPopup(ui.PopupDialog).Expanded(st.search.openSig)
+	}).HasPopup(ui.PopupDialog)
 
 	if st.compact {
 		btn.Style(s.NoShrink(true), s.Margin(0))
@@ -370,6 +369,8 @@ func mountTabSearchPopover(st *tabsState) {
 		return resolveSearchPlaceholder(st.c, st.searchOpts)
 	}
 
+	var preedit *overlay.PreeditTracker
+
 	paintutil.InertOwner().Disabled(func() bool {
 		return st.isDisabled() || st.c.WindowHidden().Get()
 	}).Children(func() {
@@ -382,6 +383,36 @@ func mountTabSearchPopover(st *tabsState) {
 			Role:         ui.RoleDialog,
 			Label:        labelFn,
 			AnchorReader: st.search.triggerSig,
+			Configure: func(panel ui.Element) {
+				panel.Focusable().TabStop(false).FocusRing(false)
+				panel.OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEscape && k.Mods == 0 {
+						if (preedit != nil && preedit.Marked()) || (st.search.inputEl != nil && st.search.inputEl.Valid() && ui.Untrack(st.search.inputEl.Composing)) {
+							return true
+						}
+						st.search.syncCoreOpenQuery()
+						if st.search.core.HandleEscape() {
+							st.search.querySig.Set("")
+							if st.search.inputEl != nil && st.search.inputEl.Valid() {
+								st.search.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
+							}
+							return true
+						}
+						st.search.close(st, true)
+						return true
+					}
+					if k.Key == ui.KeyA && (k.Mods == ui.Ctrl|ui.Shift || k.Mods == ui.Super|ui.Shift) {
+						if st.c.FocusTakesText() {
+							return false
+						}
+						if st.searchOpts != nil && st.searchOpts.EnableShortcut {
+							st.search.close(st, true)
+							return true
+						}
+					}
+					return false
+				})
+			},
 			OnDismiss: func() {
 				// Outside click / window dismiss closes the popover and clears
 				// transient search state without stealing focus from an outside target.
@@ -398,21 +429,30 @@ func mountTabSearchPopover(st *tabsState) {
 				st.search.core.Query = q
 				st.search.openView = snap.list
 				st.search.recentView = recent
-				openIdx, openHasIcon := tabscore.FilterOpenTabs(&st.search.core, &st.search.openView)
+				openIdx, _ := tabscore.FilterOpenTabs(&st.search.core, &st.search.openView)
 				recentIdx, recentHasIcon := tabscore.FilterRecentEntries(&st.search.core, &st.search.recentView)
 
 				var (
-					openRows []Item
-					openByID map[string]int
+					openRows    []Item
+					openByID    map[string]int
+					openHasIcon bool
 				)
 				if len(openIdx) > 0 {
-					openRows = make([]Item, len(openIdx))
+					openRows = make([]Item, 0, len(openIdx))
 					openByID = make(map[string]int, len(openIdx))
-					for i, idx := range openIdx {
-						openRows[i] = snap.list[idx]
-						openRows[i].Content = nil
-						if _, exists := openByID[openRows[i].ID]; !exists {
-							openByID[openRows[i].ID] = i
+					for _, idx := range openIdx {
+						it := snap.list[idx]
+						if it.ID == "" {
+							continue
+						}
+						if _, exists := openByID[it.ID]; exists {
+							continue
+						}
+						it.Content = nil
+						openByID[it.ID] = len(openRows)
+						openRows = append(openRows, it)
+						if it.Icon != nil {
+							openHasIcon = true
 						}
 					}
 				}
@@ -458,36 +498,7 @@ func mountTabSearchPopover(st *tabsState) {
 				})
 			}
 
-			var preedit *overlay.PreeditTracker
-
 			body := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight))
-			body.OnKey(func(k ui.KeyEvent) bool {
-				if k.Key == ui.KeyEscape && k.Mods == 0 {
-					if (preedit != nil && preedit.Marked()) || (st.search.inputEl != nil && st.search.inputEl.Valid() && ui.Untrack(st.search.inputEl.Composing)) {
-						return true
-					}
-					st.search.syncCoreOpenQuery()
-					if st.search.core.HandleEscape() {
-						st.search.querySig.Set("")
-						if st.search.inputEl != nil && st.search.inputEl.Valid() {
-							st.search.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
-						}
-						return true
-					}
-					st.search.close(st, true)
-					return true
-				}
-				if k.Key == ui.KeyA && (k.Mods == ui.Ctrl|ui.Shift || k.Mods == ui.Super|ui.Shift) {
-					if st.c.FocusTakesText() {
-						return false
-					}
-					if st.searchOpts != nil && st.searchOpts.EnableShortcut {
-						st.search.close(st, true)
-						return true
-					}
-				}
-				return false
-			})
 
 			body.Children(func() {
 				// Header row: search input + optional shortcut hint badge.
@@ -506,6 +517,7 @@ func mountTabSearchPopover(st *tabsState) {
 							ui.OnCleanup(func() {
 								if st.search.inputEl == ed {
 									st.search.inputEl = nil
+									preedit = nil
 								}
 							})
 							preedit = overlay.TrackPreedit(ed, hub)
@@ -831,7 +843,8 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 		})
 
 		st.bindButtonClick(rowBtn, func() bool { return isDisMemo.Peek() }, func() {
-			st.search.selectOpen(st, id, false)
+			focusVis := rowBtn.Valid() && ui.Untrack(rowBtn.FocusVisible)
+			st.search.selectOpen(st, id, focusVis)
 		})
 
 		ui.Show(func() bool {
