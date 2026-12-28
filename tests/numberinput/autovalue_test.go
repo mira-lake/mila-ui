@@ -411,3 +411,103 @@ func TestAutoValueMaxLengthUTF16(t *testing.T) {
 		t.Fatalf("two UTF-16 units accepted %q", got)
 	}
 }
+
+func TestAutoValueBadgeCentered(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		size theme.ControlSize
+	}{
+		{"medium", button.Medium}, {"compact", button.Compact}, {"mini", button.Mini},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			badge := ui.NewSignal("随机")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(280), s.Padding(10)).Children(func() {
+					numberinput.AutoValue(nil, numberinput.AutoValueOptions{
+						Label:      prop.Str("Branch"),
+						AutoValue:  prop.Str("sa-quiet-ridge"),
+						BadgeLabel: badge.Get,
+						Size:       tc.size,
+					})
+				})
+			}, testkit.WithSize(280, 96))
+			for _, translation := range []struct{ locale, label string }{{"zh-Hans", "随机"}, {"en", "Auto"}} {
+				h.SetLocale(translation.locale)
+				badge.Set(translation.label)
+				h.Frame()
+				field := h.MustAccessByRole(ui.RoleTextField, "Branch")
+				line, ok := h.Find(translation.label)
+				if !ok || math.Abs(float64(line.Center().Y-field.Bounds.Center().Y)) > 0.5 {
+					t.Fatalf("badge %q at %v outside the field center %v", translation.label, line, field.Bounds)
+				}
+			}
+		})
+	}
+}
+
+func TestAutoValueEscapeReturnsToField(t *testing.T) {
+	for _, tc := range []struct {
+		name, initial, display, draft string
+	}{
+		{"auto", "", "sa-amber-tide", "sa-"},
+		{"custom", "sa-custom", "sa-custom", "sa-custom"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := ui.NewSignal(tc.initial)
+			h := testkit.New(t, func() {
+				numberinput.AutoValue(value, numberinput.AutoValueOptions{
+					Label:     prop.Str("Branch"),
+					AutoValue: prop.Str("sa-amber-tide"),
+					SeedText:  prop.Str("sa-"),
+					OnSubmit:  func(string) { t.Error("cancellation submitted a value") },
+				})
+			})
+			h.MustClick("Branch")
+			for _, suffix := range []string{"draft", ""} {
+				if suffix != "" {
+					h.Type(suffix)
+					if got := value.Peek(); got != tc.draft+suffix {
+						t.Fatalf("edit not applied: %q", got)
+					}
+				}
+				h.Key(0, ui.KeyEscape)
+				h.Frame()
+				field, ok := h.AccessByRole(ui.RoleTextField, "Branch")
+				if !ok || !field.Focused || field.Value != tc.display || value.Peek() != tc.initial {
+					t.Fatalf("after Escape: focused=%v, display=%q, value=%q", field.Focused, field.Value, value.Peek())
+				}
+				h.Key(0, ui.KeyEnter)
+				h.Frame()
+				if active, _ := h.TextInputActive(); !active {
+					t.Fatal("Enter did not reopen the editor")
+				}
+			}
+		})
+	}
+}
+
+func TestAutoValueEscapeRespectsHostFocus(t *testing.T) {
+	value := ui.NewSignal("")
+	var outside ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			numberinput.AutoValue(value, numberinput.AutoValueOptions{
+				Label:     prop.Str("Branch"),
+				AutoValue: prop.Str("sa-amber-tide"),
+				OnChange: func(v string) {
+					if v == "" {
+						outside.Focus()
+					}
+				},
+			})
+			outside = button.Button("Outside", button.Options{})
+		})
+	})
+	h.MustClick("Branch")
+	h.Type("test")
+	h.Key(0, ui.KeyEscape)
+	h.SettleFrames(2)
+	if !h.Focused("Outside") {
+		t.Fatal("Escape stole focus from the host")
+	}
+}
