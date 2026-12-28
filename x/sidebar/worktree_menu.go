@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -139,7 +140,7 @@ type WorktreeMenuOptions struct {
 // summarizing primary status, comparison base, ahead/behind counts, upstream
 // presence, working tree cleanliness, and lock state.
 func WorktreeMenuHeaderDetail(o WorktreeMenuOptions) string {
-	return worktreeMenuHeaderDetailIn(ui.Current(), o)
+	return worktreeMenuHeaderDetailIn(mount.CurrentOrNil(), o)
 }
 
 func worktreeMenuHeaderDetailIn(c *ui.Context, o WorktreeMenuOptions) string {
@@ -187,7 +188,7 @@ func worktreeMenuHeaderDetailIn(c *ui.Context, o WorktreeMenuOptions) string {
 // for a Git worktree menu so hosts can either pass options directly to
 // [WorktreeActionMenu] or inspect and extend the structured items.
 func WorktreeMenuItems(o WorktreeMenuOptions) []menu.ActionItem {
-	return worktreeMenuItemsIn(ui.Current(), o)
+	return worktreeMenuItemsIn(mount.CurrentOrNil(), o)
 }
 
 func worktreeMenuItemsIn(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {

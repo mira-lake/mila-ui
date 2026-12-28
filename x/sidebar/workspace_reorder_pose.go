@@ -111,6 +111,7 @@ func (v *workspaceView) finishDrag(outcome sidebarcore.PostCommitOutcome) {
 		}
 	}
 	dropped := d.id
+	v.stopGlow()
 	d.clearGesture()
 	if accepted && !reduced {
 		d.glow = dropped

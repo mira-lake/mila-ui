@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -84,6 +85,16 @@ func (d *workspaceDrag) stopGlow() {
 	d.glow = sidebarcore.NodeID{}
 }
 
+func (v *workspaceView) stopGlow() {
+	prev := v.drag.glow
+	v.drag.stopGlow()
+	if v.alive && prev.Valid() {
+		if r := v.rows[prev]; r != nil && r.el.Valid() {
+			r.el.Repaint()
+		}
+	}
+}
+
 func (v *workspaceView) bindDrag() {
 	c := ui.Current()
 	d := &v.drag
@@ -122,7 +133,18 @@ func (v *workspaceView) bindDrag() {
 	}, func(stop, _ bool) {
 		if stop {
 			v.cancelDrag(false)
-			d.stopGlow()
+			v.stopGlow()
+		}
+	})
+	readers.WatchBool(v.reduced.Get, func(reduced, _ bool) {
+		if !reduced || !v.alive {
+			return
+		}
+		v.stopGlow()
+		for _, row := range v.rows {
+			if row.el.Valid() {
+				paintutil.Snap(row.offset, row.offset.Target())
+			}
 		}
 	})
 	mount.ObserveInput(v.tree, func(ev ui.InputEvent) {
@@ -218,7 +240,7 @@ func (v *workspaceView) checkDrag() {
 		}
 	}
 	if v.availability.Peek().Disabled {
-		v.drag.stopGlow()
+		v.stopGlow()
 	}
 }
 
@@ -246,7 +268,7 @@ func (v *workspaceView) startDrag(row *workspaceRow, ev ui.PointerEvent) {
 		d.clearGesture()
 		return
 	}
-	d.stopGlow()
+	v.stopGlow()
 	d.id, d.src, d.scope, d.slots, d.snapshot = id, src, scope, slots, snap
 	d.index = row.slot.Peek().ref.RowIdx
 	d.from, d.to = from, from
@@ -365,7 +387,7 @@ func (v *workspaceView) cancelDrag(spring bool) {
 	if !v.drag.active() {
 		return
 	}
-	if r := v.rows[v.drag.id]; r != nil {
+	if r := v.rows[v.drag.id]; r != nil && r.primary {
 		r.cancelled = true
 	}
 	outcome := sidebarcore.PostCommitMismatch

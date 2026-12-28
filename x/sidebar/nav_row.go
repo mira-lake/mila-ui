@@ -91,7 +91,7 @@ func (v *navView) mountNavigationBadges(item func() navItem) {
 		ui.Show(func() bool { return read() != nil }, func() {
 			mountSmallBadge(read, func(bo badge.Item) {
 				bo.NoCutout = true
-				badge.Count(bo.Count, sidebarBadgeOptions(bo)).Disabled(disabled)
+				badge.Count(bo.Count, sidebarBadgeOptions(bo)).Disabled(disabled).IgnoreInput(true)
 			})
 		})
 	}
@@ -119,7 +119,7 @@ func (v *navView) mountNavigationBadges(item func() navItem) {
 				return tok.Text.Muted
 			}),
 			s.NoShrink(true),
-		).AccessHidden(true)
+		).IgnoreInput(true).AccessHidden(true)
 	})
 
 	ui.Show(func() bool { return item().node().Status != "" }, func() {
@@ -139,7 +139,7 @@ func (v *navView) mountNavigationBadges(item func() navItem) {
 				mark := tone.Mark
 				opts.Color = func() s.Color { return mark }
 			}
-			chip := tag.Tag(func() string { return item().node().Status }, opts).Disabled(disabled).Style(s.Height(18), s.Padding(0, 6), s.Justify(s.Center), s.Background(statusBg)).AccessHidden(true)
+			chip := tag.Tag(func() string { return item().node().Status }, opts).Disabled(disabled).Style(s.Height(18), s.Padding(0, 6), s.Justify(s.Center), s.Background(statusBg)).IgnoreInput(true).AccessHidden(true)
 			if black {
 				chip.Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
 			}

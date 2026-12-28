@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/holdbutton"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -400,7 +401,7 @@ func mountArchivedSessionsView(s *ArchivedSessionsState, readEntries func() []Ar
 	})
 	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	tokens := paintutil.ObserveTheme(root)
-	disRead, blocked := observeHostDisabled(root)
+	disRead, blocked := mount.ObserveHostDisabled(root)
 	v := &archiveView{
 		c:       weak.Make(ui.Current()),
 		state:   s,
@@ -525,7 +526,7 @@ func (v *archiveView) mount() {
 		}
 	}
 	maxWidth := v.o.MaxWidth
-	if maxWidth == 0 {
+	if !uimath.IsFinite(maxWidth) || maxWidth == 0 {
 		maxWidth = defaultArchivedMaxWidth
 	} else if maxWidth < 0 {
 		maxWidth = 0

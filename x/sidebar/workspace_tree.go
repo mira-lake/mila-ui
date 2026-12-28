@@ -398,6 +398,11 @@ type workspaceView struct {
 	sweepStart          bool
 	sweepLoop           *ui.FrameLoop
 	lastWindow          *windowSnap
+	baseRangeModel      *workspaceModel
+	baseRangeTop        float32
+	baseRangeBottom     float32
+	baseRangeStart      int
+	baseRangeEnd        int
 	alive               bool
 }
 
@@ -414,7 +419,7 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	tokens := paintutil.ObserveTheme(root)
 	rtl := mount.WatchRTL(ui.Current(), root)
-	disReader, disSync := observeHostDisabled(root)
+	disReader, disSync := mount.ObserveHostDisabled(root)
 	scroll := o.Scroll
 	if scroll == nil {
 		scroll = ui.NewScrollState()
@@ -442,6 +447,7 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 		v.ctx = weak.Pointer[ui.Context]{}
 		v.tree = ui.Element{}
 		v.scroller = ui.Element{}
+		v.baseRangeModel = nil
 		clear(v.rows)
 	})
 	v.availability = overlay.TrackAvailability(root, disReader, nil)
@@ -451,8 +457,20 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 		v.scroller = scroller
 		v.viewport = v.scroller.Size()
 		v.predicted = ui.NewSignal[*float32](nil).OwnedWrite()
-		ui.Watch(v.scroll.Y, func(y, prev float32) {
-			if y != prev {
+		type scrollSyncKey struct {
+			y, tx, ty float32
+			hasTarget bool
+		}
+		var curScroll, prevScroll scrollSyncKey
+		scrollSyncReady := false
+		readers.Watch(func() bool {
+			tx, ty, ok := v.scroll.Target()
+			curScroll = scrollSyncKey{y: v.scroll.Y(), tx: tx, ty: ty, hasTarget: ok}
+			return scrollSyncReady && curScroll == prevScroll
+		}, func() {
+			prevScroll = curScroll
+			scrollSyncReady = true
+			if y := v.predicted.Peek(); y != nil && (!curScroll.hasTarget || curScroll.tx != 0 || curScroll.ty != *y) {
 				v.predicted.Set(nil)
 			}
 		})
@@ -518,8 +536,5 @@ func (v *workspaceView) blocked() bool {
 }
 
 func workspacePadding(o WorkspaceTreeOptions) [4]float32 {
-	if o.ContentPadding == ([4]float32{}) {
-		return [4]float32{theme.SpaceTight, theme.SpaceTight, theme.SpaceTight, theme.SpaceTight}
-	}
-	return o.ContentPadding
+	return finitePadding(o.ContentPadding, [4]float32{theme.SpaceTight, theme.SpaceTight, theme.SpaceTight, theme.SpaceTight})
 }

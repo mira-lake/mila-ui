@@ -32,7 +32,7 @@ func (v *navView) mount(id string) {
 	if initial.node().Heading {
 		// Keep partition labels as direct text rows. A nested container
 		// would defer layout of offscreen labels until accessibility reads them.
-		withDivider := func() bool { return item().top == 12 }
+		withDivider := func() bool { return item().divider }
 		ui.Show(withDivider, func() {
 			divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Dynamic(func() s.Attr {
 				gap := float32(8)
@@ -105,7 +105,22 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 		}
 	})
 	row.Checked(func() bool { return item().selected }).Disabled(func() bool { return item().disabled })
-	readers.WatchInt(func() int { return item().depth + 1 }, func(level, _ int) { row.Level(level) })
+	type navPosKey struct {
+		level, posInSet, setSize int
+	}
+	var curPos, prevPos navPosKey
+	readers.Watch(func() bool {
+		it := item()
+		curPos = navPosKey{it.depth + 1, it.posInSet, it.setSize}
+		return curPos == prevPos
+	}, func() {
+		prevPos = curPos
+		if !row.Valid() {
+			return
+		}
+		row.Level(curPos.level)
+		row.PositionInSet(curPos.posInSet, curPos.setSize)
+	})
 	hover, press := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
 	row.OnHover(hover.Set)
 	mount.ObservePress(row, press.Set)
@@ -149,16 +164,36 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 			rowDis := it.disabled || v.disReader.Get()
 			col := resolveSidebarRowColor(n, it.depth, it.section, n.Children != nil, it.selected, it.active, hover.Get(), rowDis, t.Traits.StrokeElevation, v.o, t)
 			return s.Of(s.FontSize(f.size), s.FontWeight(s.Weight(f.weight)), s.TextColor(col))
-		}))
+		})).IgnoreInput(true)
 		size := title.Size()
+		type shapedTextKey struct {
+			label  string
+			uiFont string
+			font   sidebarRowFont
+		}
+		var curShape shapedTextKey
+		var hasShape bool
+		shapeVer := readers.VersionMemo(func() bool {
+			next := shapedTextKey{
+				label:  item().node().Label,
+				uiFont: v.tokens.Get().Typography.UIFont,
+				font:   readFont(),
+			}
+			if !hasShape || next != curShape {
+				curShape = next
+				hasShape = true
+				return true
+			}
+			return false
+		})
 		shapedWidth := ui.NewMemo(func() float32 {
-			label := item().node().Label
-			f := readFont()
-			return ui.ShapeText(label, s.Of(s.Font(v.tokens.Get().Typography.UIFont), s.FontSize(f.size), s.FontWeight(s.Weight(f.weight))), 0).Width
+			shapeVer.Get()
+			return ui.ShapeText(curShape.label, s.Of(s.Font(curShape.uiFont), s.FontSize(curShape.font.size), s.FontWeight(s.Weight(curShape.font.weight))), 0).Width
 		})
 		titleTip := func() string {
 			if size.Get().Width < shapedWidth.Get() {
-				return item().node().Label
+				shapeVer.Get()
+				return curShape.label
 			}
 			return ""
 		}
@@ -197,7 +232,7 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 					}
 					return tok.Selection.Mark
 				}),
-			).AccessHidden(true)
+			).IgnoreInput(true).AccessHidden(true)
 		})
 		ui.Show(func() bool { n := item().node(); return n.Children != nil && !n.Fixed && !v.o.HideDisclosure }, func() {
 			chevronAnim := motion.DisclosureTurn()
@@ -309,7 +344,7 @@ func (v *navView) mountSidebarRowLeading(item func() navItem, hover, press *ui.S
 				barColor = tok.Disabled.Icon
 			}
 			return s.Of(s.Height(height), s.Radius(barRadius), s.Background(barColor))
-		})).AccessHidden(true)
+		})).IgnoreInput(true).AccessHidden(true)
 	})
 
 	mountIcon := func() {
@@ -323,7 +358,7 @@ func (v *navView) mountSidebarRowLeading(item func() navItem, hover, press *ui.S
 				rowDis := it.disabled || v.disReader.Get()
 				return sidebarRowIconColor(n, it.depth, it.section, n.Children != nil, it.selected, it.active, hover.Get(), rowDis, v.o, tok)
 			}),
-		).AccessHidden(true)
+		).IgnoreInput(true).AccessHidden(true)
 	}
 
 	ui.Show(func() bool { return item().node().Icon != nil }, func() {
@@ -335,7 +370,7 @@ func (v *navView) mountSidebarRowLeading(item func() navItem, hover, press *ui.S
 					rowFill := navrow.Fill(tok, it.selected, hover.Get(), press.Get())
 					return theme.Composite(rowFill, tok.Surface.Canvas)
 				}, func() {
-					badge.Box(bo.Count, sidebarBadgeOptions(bo), mountIcon).Disabled(rowDis)
+					badge.Box(bo.Count, sidebarBadgeOptions(bo), mountIcon).Disabled(rowDis).IgnoreInput(true)
 				})
 			})
 		}, mountIcon)
@@ -346,7 +381,7 @@ func (v *navView) mountSidebarRowLeading(item func() navItem, hover, press *ui.S
 		n := it.node()
 		return n.Icon == nil && n.Children == nil && (v.o.TreeGuides || it.leafIcon)
 	}, func() {
-		ui.Box().Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true)).AccessHidden(true)
+		ui.Box().Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true)).IgnoreInput(true).AccessHidden(true)
 	})
 }
 

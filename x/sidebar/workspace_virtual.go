@@ -85,6 +85,7 @@ func (v *workspaceView) bindModel() {
 	c := ui.Current()
 	cmdSig := v.state.ensureSig()
 	var pendingModel *workspaceModel
+	var pendingRevealID sidebarcore.NodeID
 	var pendingRevealY, pendingRevealBottom float32
 
 	v.sweepLoop = ui.OnFrame(func(f ui.Frame) bool {
@@ -108,6 +109,7 @@ func (v *workspaceView) bindModel() {
 	ui.OnCleanup(func() {
 		v.sweepLoop.Stop()
 		pendingModel = nil
+		pendingRevealID = sidebarcore.NodeID{}
 	})
 
 	// Single mount-scope watcher for deferred reveal once initial viewport height commits.
@@ -115,6 +117,7 @@ func (v *workspaceView) bindModel() {
 		if ready && !previous && v.alive && pendingModel != nil && v.model.Peek() == pendingModel {
 			m := pendingModel
 			pendingModel = nil
+			pendingRevealID = sidebarcore.NodeID{}
 			v.scrollNearest(m, pendingRevealY, pendingRevealBottom)
 		}
 	})
@@ -138,6 +141,9 @@ func (v *workspaceView) bindModel() {
 			v.state.consumedSeq = v.state.revealSeq
 			target := v.state.reveal
 			reveal, canSweep = sidebarcore.RevealTarget(tree, o.ShowWorktrees, target.ProjectID, target.WorktreeID, target.SessionID)
+			pendingRevealID = sidebarcore.NodeID{}
+		} else if pendingRevealID.Valid() {
+			reveal = pendingRevealID
 		}
 		// A reveal can reopen the focused row's ancestors in this update.
 		// Resolve fallback focus against the tree that will be displayed.
@@ -151,7 +157,7 @@ func (v *workspaceView) bindModel() {
 			}
 		}
 		plan := sidebarcore.InspectVirtualTree(tree, false, o.ShowWorktrees, workspaceLayoutMetrics, nil, reveal, v.focused.Peek(), sidebarcore.NodeID{})
-		if old := v.model.Peek(); plan.RevealFound && old != nil && old.plan.TotalRows != plan.TotalRows {
+		if old := v.model.Peek(); hadRevealCmd && plan.RevealFound && old != nil && old.plan.TotalRows != plan.TotalRows {
 			v.cancelDrag(false)
 		}
 		model := &workspaceModel{src: src, focus: v.focused.Peek(), plan: plan, virtual: plan.TotalRows > workspaceVirtualThreshold}
@@ -163,16 +169,21 @@ func (v *workspaceView) bindModel() {
 			v.lastIndex = plan.FocusRowIdx
 		}
 		if plan.RevealFound {
-			v.scrollNearest(model, plan.RevealY, plan.RevealBottom)
+			if hadRevealCmd || v.viewport.Peek().Height > 0 {
+				v.scrollNearest(model, plan.RevealY, plan.RevealBottom)
+			}
 			if v.viewport.Peek().Height == 0 {
 				pendingModel = model
+				pendingRevealID = reveal
 				pendingRevealY = plan.RevealY
 				pendingRevealBottom = plan.RevealBottom
 			} else {
 				pendingModel = nil
+				pendingRevealID = sidebarcore.NodeID{}
 			}
 		} else {
 			pendingModel = nil
+			pendingRevealID = sidebarcore.NodeID{}
 		}
 		highlight := readers.PeekBool(o.RevealHighlight)
 		a := v.availability.Peek()
@@ -215,13 +226,24 @@ func (v *workspaceView) scrollNearest(model *workspaceModel, y, bottom float32) 
 		h = workspaceVirtualFallbackViewport
 	}
 	pad := workspacePadding(v.o)
-	next := sidebarcore.PredictScrollNearest(v.scroll.Y(), pad[0]+y, pad[0]+bottom, h, max(0, pad[0]+model.plan.TotalH+pad[2]-h))
-	if next != v.scroll.Y() {
+	maxScroll := max(0, pad[0]+model.plan.TotalH+pad[2]-h)
+	curY := v.scroll.Y()
+	var tx, ty float32
+	var hasTarget bool
+	readers.Untrack(func() { tx, ty, hasTarget = v.scroll.Target() })
+	cur := curY
+	if hasTarget {
+		cur = max(0, min(ty, maxScroll))
+	}
+	next := sidebarcore.PredictScrollNearest(cur, pad[0]+y, pad[0]+bottom, h, maxScroll)
+	if next != curY || (hasTarget && (tx != 0 || ty != next)) {
 		v.cancelDrag(false)
-		if model.virtual {
-			v.predicted.Set(&next)
-		}
 		v.scroll.ScrollTo(0, next)
+		if model.virtual && next != curY {
+			v.predicted.Set(&next)
+		} else {
+			v.predicted.Set(nil)
+		}
 	}
 }
 
@@ -259,10 +281,22 @@ func (v *workspaceView) window() *windowSnap {
 		pad := workspacePadding(o)
 		top := v.scroll.Y() - pad[0]
 		if y := v.predicted.Get(); y != nil {
-			top = *y - pad[0]
+			if tx, ty, ok := v.scroll.Target(); ok && tx == 0 && ty == *y {
+				top = *y - pad[0]
+			}
 		}
 		bottom := top + h
-		start, end := sidebarcore.VirtualWindowRange(tree, o.ShowWorktrees, plan.TotalRows, workspaceLayoutMetrics, top, bottom)
+		var start, end int
+		if v.baseRangeModel == model && v.baseRangeTop == top && v.baseRangeBottom == bottom {
+			start, end = v.baseRangeStart, v.baseRangeEnd
+		} else {
+			start, end = sidebarcore.VirtualWindowRange(tree, o.ShowWorktrees, plan.TotalRows, workspaceLayoutMetrics, top, bottom)
+			v.baseRangeModel = model
+			v.baseRangeTop = top
+			v.baseRangeBottom = bottom
+			v.baseRangeStart = start
+			v.baseRangeEnd = end
+		}
 		ranges[0] = sidebarcore.RowRange{Start: start, End: end}
 		if key := v.focused.Get(); key.Valid() {
 			loc := v.focusLocation.Get()
