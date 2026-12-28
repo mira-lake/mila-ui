@@ -142,8 +142,9 @@ func TestSubmenuProjectionShrinkClearsTailAndDropsOversizedMaps(t *testing.T) {
 			peakLvl := &testMenuLevel{groups: peakRoot}
 			ProjectSubmenuLevel(&proj, 0, peakLvl, peakLvl, MenuPath{}, true, true, nil)
 
-			// Shrink to 1 live leaf before Reset.
-			shrunkRoot := []testMenuGroup{{id: "g", items: peakItems[:1]}}
+			// The last slot must move to the front without changing identity.
+			last := proj.levelAt(0).slots[tc.peak-1]
+			shrunkRoot := []testMenuGroup{{id: "g", items: peakItems[tc.peak-1:]}}
 			shrunkLvl := &testMenuLevel{groups: shrunkRoot}
 			ProjectSubmenuLevel(&proj, 0, shrunkLvl, shrunkLvl, MenuPath{}, true, true, nil)
 			if len(proj.bindings) != 1 {
@@ -155,6 +156,9 @@ func TestSubmenuProjectionShrinkClearsTailAndDropsOversizedMaps(t *testing.T) {
 			lvl := proj.levelAt(0)
 			if lvl == nil {
 				t.Fatal("missing projected root level")
+			}
+			if len(lvl.slots) != 1 || lvl.slots[0].key != last.key || lvl.slots[0].encoded != last.encoded || proj.bindings[last.encoded].binding != peakItems[tc.peak-1].checked {
+				t.Fatal("lost surviving projection during compaction")
 			}
 			if cap(lvl.slots) > maxRetainedTrackEntries {
 				t.Fatalf("shrunk slot slice retained oversized cap %d", cap(lvl.slots))
@@ -334,16 +338,25 @@ func BenchmarkSubmenuProjectionReorderDupDAG(b *testing.B) {
 
 func BenchmarkSubmenuProjectionDropFirst(b *testing.B) {
 	const width = 256
-	all := make([]testMenuEntry, width)
+	all := make([]testMenuEntry, 2*width)
 	for i := range width {
 		all[i] = testMenuEntry{id: "cmd-" + strconv.Itoa(i), checked: new(bool)}
 	}
-	fullLvl := &testMenuLevel{groups: []testMenuGroup{{id: "wide", items: all}}}
-	tailLvl := &testMenuLevel{groups: []testMenuGroup{{id: "wide", items: all[1:]}}}
+	copy(all[width:], all[:width])
+	start := 0
+	fullLvl := &testMenuLevel{groups: []testMenuGroup{{id: "wide", items: all[:width]}}}
+	tailLvl := &testMenuLevel{groups: []testMenuGroup{{id: "wide", items: all[1:width]}}}
 	var proj SubmenuActionProjection
 	ProjectSubmenuLevel(&proj, 0, fullLvl, fullLvl, MenuPath{}, true, true, nil)
 	b.ReportAllocs()
 	for b.Loop() {
+		if proj.levelAt(0).slots[0].key.entry.ID != fullLvl.groups[0].items[0].id {
+			b.Fatal("dropping a non-leading slot")
+		}
+		// Reinsert the removed key at the physical tail.
+		tailLvl.groups[0].items = all[start+1 : start+width]
+		start = (start + 1) % width
+		fullLvl.groups[0].items = all[start : start+width]
 		ProjectSubmenuLevel(&proj, 0, tailLvl, tailLvl, MenuPath{}, true, true, nil)
 		ProjectSubmenuLevel(&proj, 0, fullLvl, fullLvl, MenuPath{}, true, true, nil)
 	}

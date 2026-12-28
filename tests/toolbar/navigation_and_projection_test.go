@@ -363,6 +363,7 @@ func TestToolbarReplacedCheckedBindingCancelsInFlightPress(t *testing.T) {
 							}
 							tt.SetFocused(false)
 							tt.SetFocused(true)
+							tt.KeyRelease(0, ui.KeySpace)
 							if sigA.Peek() || sigB.Peek() || len(calls) > 0 {
 								t.Fatalf("blur unexpectedly activated: sigA=%v sigB=%v calls=%v", sigA.Peek(), sigB.Peek(), calls)
 							}
@@ -1132,6 +1133,158 @@ func BenchmarkToolbarDeepSubmenuSearch(b *testing.B) {
 					tt.Type("zzz-none-b")
 				}
 				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestToolbarPointerFocusChangeCancelsPress(t *testing.T) {
+	for _, width := range []float32{260, 36} {
+		for _, mode := range []string{"swap", "swap-back", "blur"} {
+			t.Run(fmt.Sprintf("%g/%s", width, mode), func(t *testing.T) {
+				a, b := ui.NewSignal(false), ui.NewSignal(false)
+				current := ui.NewSignal(a)
+				armed, changed := false, false
+				calls := 0
+				h := testkit.New(t, func() {
+					ui.Column().Children(func() {
+						ui.TextInput(ui.NewSignal("")).Label("External").Style(s.Width(120)).OnFocus(func(in bool) {
+							if !in && armed && mode != "blur" {
+								changed = true
+								current.Set(b)
+								ui.Flush()
+								if mode == "swap-back" {
+									current.Set(a)
+									ui.Flush()
+								}
+							}
+						})
+						toolbar.Toolbar(nil, func() []toolbar.Group {
+							return []toolbar.Group{{Items: []toolbar.Item{{ID: "sync", Label: "Sync", ShowLabel: true, Checked: current.Get(), KeepOpen: true, OnClick: func() { calls++ }}}}}
+						}, toolbar.Options{Width: width, MoreLabel: prop.Str("More"), OnAction: func(string) { calls++ }})
+					})
+				}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
+				tt := h.Tester
+				role := ui.RoleToggleButton
+				if width == 36 {
+					h.MustClick("More")
+					role = ui.RoleMenuItemCheckBox
+				}
+				p := mustAccess(t, tt, role, "Sync").Bounds.Center()
+				tt.MoveTo(p)
+				h.MustFocus("External")
+				armed = true
+				tt.Press(p, 0)
+				armed = false
+				if mode == "blur" {
+					h.MustFocus("External")
+					h.MustFocus("Sync")
+				} else if !changed {
+					t.Fatal("press did not trigger blur")
+				}
+				tt.Release(p)
+				if a.Peek() || b.Peek() || calls != 0 {
+					t.Fatalf("stale press activated a=%v b=%v calls=%d", a.Peek(), b.Peek(), calls)
+				}
+				h.MustClick("Sync")
+				if !current.Peek().Peek() || calls != 2 {
+					t.Fatal("fresh press failed")
+				}
+			})
+		}
+	}
+}
+
+func TestToolbarKeyFocusChangeCancelsActivation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  ui.Key
+		late bool
+	}{{"space", ui.KeySpace, false}, {"enter", ui.KeyEnter, false}, {"enter-bubble", ui.KeyEnter, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			key := tc.key
+			busy := ui.NewSignal(false)
+			a, b := ui.NewSignal(false), ui.NewSignal(false)
+			current := ui.NewSignal(a)
+			calls := 0
+			h := testkit.New(t, func() {
+				move := func(k ui.Key) {
+					if k == key && !busy.Peek() {
+						busy.Set(true)
+						ui.Flush()
+					}
+				}
+				ui.Column().ObserveInput(func(ev ui.InputEvent) {
+					if !tc.late && ev.Kind == ui.InputKeyDown {
+						move(ev.Key)
+					}
+				}).OnKey(func(k ui.KeyEvent) bool {
+					if tc.late {
+						move(k.Key)
+					}
+					return false
+				}).Children(func() {
+					toolbar.Toolbar(nil, func() []toolbar.Group {
+						return []toolbar.Group{{Items: []toolbar.Item{
+							{ID: "first", Label: "First", Busy: busy.Get()},
+							{ID: "next", Label: "Next", Checked: current.Get()},
+						}}}
+					}, toolbar.Options{Width: 500, OnAction: func(string) { calls++ }})
+				})
+			}, testkit.WithSize(560, 240), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("First") {
+				t.Fatal("missing initial focus")
+			}
+			tt.KeyPress(0, key)
+			if !tt.Focused("Next") {
+				t.Fatal("focus did not recover")
+			}
+			current.Set(b)
+			tt.KeyRelease(0, key)
+			if a.Peek() || b.Peek() || calls != 0 {
+				t.Fatalf("redirected key activated a=%v b=%v calls=%d", a.Peek(), b.Peek(), calls)
+			}
+			tt.Key(0, key)
+			if !b.Peek() || calls != 1 {
+				t.Fatal("fresh key failed")
+			}
+		})
+	}
+}
+
+func TestToolbarEnterRepeatRetainsTarget(t *testing.T) {
+	for _, width := range []float32{260, 36} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			a, b := ui.NewSignal(false), ui.NewSignal(false)
+			current := ui.NewSignal(a)
+			calls := 0
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(nil, func() []toolbar.Group {
+					return []toolbar.Group{{Items: []toolbar.Item{{ID: "sync", Label: "Sync", Checked: current.Get(), KeepOpen: true}}}}
+				}, toolbar.Options{Width: width, MoreLabel: prop.Str("More"), OnAction: func(string) { calls++ }})
+			}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			tt.Key(0, ui.KeyTab)
+			if width == 36 {
+				tt.Key(0, ui.KeyEnter)
+			}
+			tt.KeyPress(0, ui.KeyEnter)
+			tt.KeyRepeat(0, ui.KeyEnter)
+			if a.Peek() || calls != 2 {
+				t.Fatalf("stable repeat calls=%d", calls)
+			}
+			current.Set(b)
+			tt.Frame()
+			tt.KeyRepeat(0, ui.KeyEnter)
+			tt.KeyRelease(0, ui.KeyEnter)
+			if a.Peek() || b.Peek() || calls != 2 {
+				t.Fatal("repeat activated replacement")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if !b.Peek() || calls != 3 {
+				t.Fatal("fresh Enter failed")
 			}
 		})
 	}

@@ -771,11 +771,15 @@ func TestToolbarClonedRootSubmenuDoesNotPinReplacedChildTree(t *testing.T) {
 	items := []menu.Entry{
 		{ID: "first", Label: "First"},
 		{ID: "other", Label: "Other", Children: []menu.MenuGroup{{ID: "o", Items: []menu.Entry{{ID: "o-leaf", Label: "Other leaf"}}}}},
+		{ID: "empty", Label: "Empty"},
 	}
-	var weakOld weak.Pointer[heldTreePayload]
+	var weakOld, weakEmpty weak.Pointer[heldTreePayload]
 	func() {
 		payload := &heldTreePayload{id: 1}
 		weakOld = weak.Make(payload)
+		empty := &heldTreePayload{id: 2}
+		weakEmpty = weak.Make(empty)
+		items[2].Children = []menu.MenuGroup{{OnAction: func() { _ = empty.id }}}[:0]
 		items[0].Children = []menu.MenuGroup{{
 			ID:          "old-tree",
 			ActionLabel: "Old",
@@ -790,17 +794,18 @@ func TestToolbarClonedRootSubmenuDoesNotPinReplacedChildTree(t *testing.T) {
 	}
 
 	// Replace First.Children in place while the cloned root popup stays open.
+	items[2].Children = nil
 	items[0].Children = []menu.MenuGroup{{
 		ID:    "new-tree",
 		Items: []menu.Entry{{ID: "fresh-leaf", Label: "Fresh leaf", Checked: sigB}},
 	}}
 	for range 8 {
 		runtime.GC()
-		if weakOld.Value() == nil {
+		if weakOld.Value() == nil && weakEmpty.Value() == nil {
 			break
 		}
 	}
-	leaked := weakOld.Value() != nil
+	leaked := weakOld.Value() != nil || weakEmpty.Value() != nil
 	runtime.KeepAlive(tt)
 	runtime.KeepAlive(groups)
 	if leaked {
@@ -1037,5 +1042,29 @@ func TestToolbarSubmenuAddsSearchWhileOpen(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestToolbarSearchMeasuresDescendants(t *testing.T) {
+	width := func(label, prefix string) float32 {
+		results := []menu.MenuGroup{{Items: []menu.Entry{{ID: "result", Label: label, Prefix: prefix}}}}
+		mixed := []menu.MenuGroup{{Items: []menu.Entry{{Label: "Other"}, {Label: "Group", Children: results}}}}
+		find := menu.Entry{Label: "Find", SearchPlaceholder: "Filter", Children: mixed}
+		children := []menu.MenuGroup{{Items: []menu.Entry{find}}}
+		groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: children}}}}
+		tt, _, calls := openUpdatingMenu(t, groups, 420)
+		tt.Key(0, ui.KeyRight)
+		w := mustAccess(t, tt, ui.RoleMenuItem, "Other").Bounds.W
+		tt.Type("Match")
+		mustClick(t, tt, label)
+		if len(*calls) != 1 || (*calls)[0] != "result" {
+			t.Fatalf("search dispatched %q", *calls)
+		}
+		return w
+	}
+	short := width("Match", "")
+	long := width("Match a much longer command with several words", "Commands")
+	if long <= short {
+		t.Fatalf("search width short=%g long=%g", short, long)
 	}
 }

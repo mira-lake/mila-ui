@@ -103,15 +103,6 @@ func mountKeyedBadge(read func() badge.Item, readDisabled func() bool, boxed boo
 	})
 }
 
-func invokeItemCallbacks(id string, onClick func(), onAction func(string)) {
-	if onClick != nil {
-		onClick()
-	}
-	if onAction != nil {
-		onAction(id)
-	}
-}
-
 func formatToolbarBadgeSummary(c *ui.Context, bo badge.Item) string {
 	text := badge.DisplayText(bo)
 	summary := i18n.BadgeAccessibleSummaryIn(c, badge.Visible(bo), bo.Label, text, uint8(bo.Presence), bo.Dot)
@@ -143,259 +134,6 @@ func itemTooltipText(item Item) string {
 		hint = item.Shortcut.Hint
 	}
 	return toolbarcore.TooltipText(item.Tooltip, item.Label, hint, item.Icon != nil && !item.ShowLabel)
-}
-
-type targetPressState struct {
-	spaceActive, spaceCanceled     bool
-	spaceTarget                    any
-	pendingActive, pendingCanceled bool
-	pendingTarget                  any
-	pendingGen                     uint64
-}
-
-func (s *targetPressState) bindToggle(c *ui.Context, alive *bool, elem ui.Element, readItem func() Item, onSwap func(), installInput bool) {
-	var next, prev any
-	hasPrev := false
-	readers.Watch(func() bool {
-		next = readItem().Checked
-		if !hasPrev {
-			prev = next
-			hasPrev = true
-			return true
-		}
-		return readers.Same(prev, next)
-	}, func() {
-		prev = next
-		onSwap()
-		s.cancelSpace()
-	})
-	elem.OnFocus(func(in bool) {
-		if !in {
-			s.clearSpace()
-		}
-	})
-	if installInput {
-		mount.ObserveInput(elem, func(ev ui.InputEvent) {
-			s.onKey(c, alive, ev, readItem)
-		})
-	}
-}
-
-func (s *targetPressState) onKey(c *ui.Context, alive *bool, ev ui.InputEvent, readItem func() Item) {
-	if s == nil || ev.Key != ui.KeySpace {
-		return
-	}
-	switch ev.Kind {
-	case ui.InputKeyDown:
-		if ev.Mods == 0 && !ev.Repeat {
-			s.spaceActive, s.spaceCanceled, s.spaceTarget = true, false, readers.UntrackValue(readItem).Checked
-		}
-	case ui.InputKeyUp:
-		if s.spaceActive {
-			canceled, target := s.spaceCanceled, s.spaceTarget
-			s.clearSpace()
-			s.commit(c, alive, canceled, target)
-		}
-	}
-}
-
-func (s *targetPressState) clearSpace() {
-	if s != nil {
-		s.spaceActive, s.spaceCanceled, s.spaceTarget = false, false, nil
-	}
-}
-
-func (s *targetPressState) clearPending() {
-	if s != nil {
-		s.pendingActive, s.pendingCanceled, s.pendingTarget = false, false, nil
-		s.pendingGen++
-	}
-}
-
-func (s *targetPressState) cancelSpace() {
-	if s != nil && s.spaceActive {
-		s.spaceCanceled = true
-		s.spaceTarget = nil
-	}
-}
-
-func (s *targetPressState) commit(c *ui.Context, alive *bool, canceled bool, target any) {
-	if s == nil {
-		return
-	}
-	s.pendingActive, s.pendingCanceled, s.pendingTarget = true, canceled, target
-	s.pendingGen++
-	if c == nil {
-		return
-	}
-	gen := s.pendingGen
-	c.Post(func() {
-		if *alive && s.pendingActive && s.pendingGen == gen {
-			s.clearPending()
-		}
-	})
-}
-
-func (s *targetPressState) take(readItem func() Item) (canceled bool, expected any) {
-	if s == nil {
-		return false, nil
-	}
-	if s.pendingActive {
-		c, t := s.pendingCanceled, s.pendingTarget
-		s.clearPending()
-		return c, t
-	}
-	return false, readers.UntrackValue(readItem).Checked
-}
-
-func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() Item, onAction func(string), disabled func() bool, pressed *ui.Signal[bool], toggle bool) {
-	var (
-		primary, awaitingRelease, pressCanceled, blockClick bool
-		blockGen                                            uint64
-		pointerTarget                                       any
-		hasPointerTarget                                    bool
-		targets                                             *targetPressState
-	)
-	ui.OnCleanup(func() {
-		pointerTarget = nil
-		hasPointerTarget = false
-		targets.clearSpace()
-		targets.clearPending()
-	})
-	if toggle {
-		targets = &targetPressState{}
-		targets.bindToggle(c, alive, elem, readItem, func() {
-			if primary || awaitingRelease {
-				pressCanceled = true
-				primary = false
-				awaitingRelease = false
-				pointerTarget = nil
-				hasPointerTarget = false
-				pressed.Set(false)
-			}
-		}, false)
-	}
-	mount.ObserveInput(elem, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				pressCanceled = false
-				awaitingRelease = true
-				targets.clearPending()
-				if toggle {
-					pointerTarget = readers.UntrackValue(readItem).Checked
-					hasPointerTarget = true
-				}
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 && !ev.Canceled {
-				awaitingRelease = false
-			}
-		case ui.InputKeyDown:
-			if !ev.Repeat && ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter) {
-				blockClick = false
-				blockGen++
-			}
-			targets.onKey(c, alive, ev, readItem)
-		case ui.InputKeyUp:
-			targets.onKey(c, alive, ev, readItem)
-		}
-	})
-	mount.ObservePress(elem, func(down bool) {
-		if !down && awaitingRelease {
-			pressCanceled = true
-			primary = false
-			awaitingRelease = false
-			pointerTarget = nil
-			hasPointerTarget = false
-			pressed.Set(false)
-		}
-	})
-	elem.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			blockClick = false
-			blockGen++
-			pressCanceled = false
-			targets.clearPending()
-			primary = ev.Button == 0 && !disabled()
-			if primary && toggle {
-				pointerTarget = readers.UntrackValue(readItem).Checked
-				hasPointerTarget = true
-			} else if ev.Button == 0 {
-				pointerTarget = nil
-				hasPointerTarget = false
-			}
-			pressed.Set(primary)
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				pt := pointerTarget
-				hadPT := hasPointerTarget
-				pointerTarget = nil
-				hasPointerTarget = false
-				bindingChanged := toggle && hadPT && !readers.Same(pt, readers.UntrackValue(readItem).Checked)
-				if !primary || pressCanceled || awaitingRelease || disabled() || bindingChanged {
-					targets.clearPending()
-					blockClick = true
-					blockGen++
-					gen := blockGen
-					c.Post(func() {
-						if *alive && blockGen == gen {
-							blockClick = false
-						}
-					})
-				} else if toggle && hadPT {
-					targets.commit(c, alive, false, pt)
-				}
-				primary = false
-				pressCanceled = false
-				awaitingRelease = false
-			}
-			pressed.Set(false)
-		case ui.PointerCancel:
-			primary = false
-			awaitingRelease = false
-			pressCanceled = false
-			pointerTarget = nil
-			hasPointerTarget = false
-			targets.clearPending()
-			blockClick = false
-			blockGen++
-			pressed.Set(false)
-		}
-	})
-	elem.OnClick(func() {
-		canceled, expectedTarget := targets.take(readItem)
-		if blockClick || canceled {
-			blockClick = false
-			return
-		}
-		if disabled() {
-			return
-		}
-		it := readers.UntrackValue(readItem)
-		if toggle {
-			if !readers.Same(expectedTarget, it.Checked) {
-				return
-			}
-		} else if !readers.IsNil(it.Checked) {
-			return
-		}
-		if itemMeta(it).Unavailable() || len(it.Children) > 0 {
-			return
-		}
-		if toggle {
-			sig, ok := it.Checked.(*ui.Signal[bool])
-			if !ok || sig == nil {
-				return
-			}
-			next := !sig.Peek()
-			sig.Set(next)
-
-			elem.SetChanged()
-		}
-		invokeItemCallbacks(it.ID, it.OnClick, onAction)
-	})
 }
 
 // A menu trigger opens in the SDK. Veto the gesture before the popup's
@@ -631,9 +369,9 @@ func renderInlineActionOrToggle(
 	} else {
 		elem = ui.ButtonBase()
 	}
-	bindItemClick(c, alive, elem, readItem, onAction, func() bool {
-		return !*alive || !canActivate() || ui.Untrack(unavailable)
-	}, pressedSig, isToggle)
+	bindItemClick(c, elem, readItem, onAction, func() bool {
+		return *alive && canActivate() && !ui.Untrack(unavailable)
+	}, pressedSig, isToggle, nil)
 	elem.OnHover(hoveredSig.Set)
 	iconOnlyMemo := ui.NewMemo(func() bool { return inlineSquare(readItem()) })
 	cutout := applyInlineToolbarFace(
@@ -731,9 +469,9 @@ func renderInlineSwitch(
 		return readVisualDisabled() || readBusy() || !readers.Writable(readItem().Checked)
 	})
 	elem := choiceinput.Switch(checked, nil)
-	bindItemClick(c, alive, elem, readItem, onAction, func() bool {
-		return !*alive || !canActivate() || nativeUnavail.Peek()
-	}, pressedSig, true)
+	bindItemClick(c, elem, readItem, onAction, func() bool {
+		return *alive && canActivate() && !nativeUnavail.Peek()
+	}, pressedSig, true, nil)
 	elem.OnHover(hoveredSig.Set)
 	elem.DimDisabled(false).Disabled(nativeUnavail.Get).Busy(readBusy)
 

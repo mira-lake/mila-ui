@@ -258,7 +258,9 @@ func (m *overflowMenu) row(
 			return !ui.Untrack(m.readDisabled) && !itemMeta(readers.UntrackValue(readEntry)).Unavailable()
 		}
 		checkable := kind == toolbarcore.RowCheck
-		targets := m.bindMenuPress(row, readEntry, isDis, pressedSig, suppressRelease, canChoose, kind)
+		bindItemClick(m.c.Value(), row, readEntry, m.onAction, canChoose, pressedSig, checkable, &rowPress{
+			menu: m, disabled: isDis, suppress: suppressRelease, branch: subParts != nil,
+		})
 
 		if subParts != nil {
 			ui.Watch(isDis.Get, func(dis, _ bool) {
@@ -269,33 +271,7 @@ func (m *overflowMenu) row(
 			buildItemPopup(m.c.Value(), m.mt, subParts, nil, readEntry, m.menuWidth, m.menuMaxHeight, m.onAction, panelTokens, canChoose, func(open bool) {
 				target.subOpen = open
 			})
-			return
 		}
-		row.OnClick(func() {
-			canceled, expectedTarget := targets.take(readEntry)
-			if suppressRelease.Peek() || canceled || !canChoose() {
-				return
-			}
-			e := readers.UntrackValue(readEntry)
-			if checkable {
-				if !readers.Same(expectedTarget, e.Checked) {
-					return
-				}
-			} else if !readers.IsNil(e.Checked) {
-				return
-			}
-			toolbarDisabled := ui.Untrack(m.readDisabled)
-			sig, writable := e.Checked.(*ui.Signal[bool])
-			writable = writable && sig != nil
-			toggle, invoke := toolbarcore.CanDispatchOverflowItem(toolbarDisabled, itemMeta(e).Unavailable(), len(e.Children) > 0, writable)
-			if !invoke {
-				return
-			}
-			if toggle && writable {
-				sig.Set(!sig.Peek())
-			}
-			invokeItemCallbacks(e.ID, e.OnClick, m.onAction)
-		})
 	})
 }
 
@@ -383,97 +359,4 @@ func renderOverflowLabel(
 			).AccessHidden(true)
 		})
 	})
-}
-
-func (m *overflowMenu) bindMenuPress(row ui.Element, readEntry func() Item, isDis ui.Reader[bool], pressedSig, suppressRelease *ui.Signal[bool], canChoose func() bool, kind toolbarcore.OverflowRowKind) *targetPressState {
-	checkable := kind == toolbarcore.RowCheck
-	var (
-		pressedID, pressedLabel string
-		pressedChecked          any
-		targets                 *targetPressState
-	)
-	if checkable {
-		targets = &targetPressState{}
-		targets.bindToggle(m.c.Value(), m.alive, row, readEntry, func() {
-			if m.activePress == pressedSig {
-				m.activePress = nil
-				pressedChecked = nil
-				pressedSig.Set(false)
-			}
-		}, true)
-	}
-	ui.OnCleanup(func() {
-		if m.activePress == pressedSig {
-			m.activePress = nil
-		}
-		pressedChecked = nil
-		targets.clearSpace()
-		targets.clearPending()
-	})
-	ui.Watch(isDis.Get, func(dis, _ bool) {
-		if dis && m.activePress == pressedSig {
-			m.activePress = nil
-			pressedChecked = nil
-			pressedSig.Set(false)
-		}
-		if dis {
-			targets.cancelSpace()
-		}
-	})
-	row.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			targets.clearPending()
-			// A new button can replace capture without a cancellation.
-			if m.activePress != nil {
-				m.activePress.Set(false)
-				m.activePress = nil
-			}
-			if ev.Button == 0 && canChoose() && row.Valid() {
-				entry := readers.UntrackValue(readEntry)
-				pressedID, pressedLabel = entry.ID, entry.Label
-				if checkable {
-					pressedChecked = entry.Checked
-				}
-				m.activePress = pressedSig
-				pressedSig.Set(true)
-				row.Focus(ui.FocusOptions{PreventScroll: true})
-			}
-		case ui.PointerRelease, ui.PointerCancel:
-			matched := m.activePress == pressedSig
-			pt := pressedChecked
-			pressedChecked = nil
-			if matched {
-				m.activePress = nil
-				pressedSig.Set(false)
-			}
-			entry := readers.UntrackValue(readEntry)
-			same := pressedID == entry.ID && (entry.ID != "" || pressedLabel == entry.Label)
-			switch kind {
-			case toolbarcore.RowCheck:
-				same = same && readers.Same(pt, entry.Checked)
-			case toolbarcore.RowSubmenu:
-			default:
-				same = same && readers.IsNil(entry.Checked)
-			}
-			if ev.Kind == ui.PointerRelease && ev.Button == 0 {
-				if !matched || !same || !canChoose() {
-					targets.clearPending()
-					suppressRelease.Set(true)
-					if c := m.c.Value(); c != nil {
-						c.Post(func() {
-							if *m.alive && row.Valid() {
-								suppressRelease.Set(false)
-							}
-						})
-					}
-				} else {
-					targets.commit(m.c.Value(), m.alive, false, pt)
-				}
-			} else {
-				targets.clearPending()
-			}
-		}
-	})
-	return targets
 }
