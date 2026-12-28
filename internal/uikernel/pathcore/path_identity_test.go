@@ -121,6 +121,9 @@ func TestPOSIXDriveSpelling(t *testing.T) {
 func TestWindowsUnicodeSpaces(t *testing.T) {
 	for _, suffix := range []string{"\u3000", "\u00a0"} {
 		const root = `C:\work`
+		if got := Normalize(root+"/"+suffix, StyleWindows); got != root+"\\"+suffix {
+			t.Errorf("changed anchored whitespace component to %q", got)
+		}
 		name := "report" + suffix
 		path := root + `\` + name
 		p := SplitInput(path, "", StyleWindows)
@@ -172,8 +175,11 @@ func TestPOSIXBackslashLeaf(t *testing.T) {
 	if got := ValidateEntryName(name, nil, StyleWindows); got != NameInvalidChars {
 		t.Errorf("Windows validation = %v, want NameInvalidChars", got)
 	}
-	if got := ResolveTarget(TargetInput{Parts: parts, Style: StylePOSIX, Status: LoadReady, CreatePolicy: CreateAuto}); !got.WillCreate || got.Path != path {
-		t.Errorf("auto creation = %+v", got)
+	for _, status := range []LoadStatus{LoadReady, LoadNotFound} {
+		got := ResolveTarget(TargetInput{Parts: parts, Style: StylePOSIX, Status: status, CreatePolicy: CreateAuto})
+		if !got.WillCreate || got.Path != path {
+			t.Errorf("status %d: auto creation = %+v", status, got)
+		}
 	}
 }
 
@@ -200,5 +206,36 @@ func TestWindowsSiblingTrailingSpaces(t *testing.T) {
 	reply := tracker.ApplyResult(CreateResultInput{RequestID: 1, CreatedPath: "C:/base/log", EntryName: names[2]}, nil, "C:/base", StyleWindows)
 	if reply.Kind != CreateCompleted {
 		t.Errorf("creation reply = %+v", reply)
+	}
+}
+
+func TestParentStopsAtUnresolvedSteps(t *testing.T) {
+	for _, style := range []Style{StylePOSIX, StyleWindows} {
+		parent := Normalize("../../", style)
+		if got, ok := Parent(parent, style); ok || got != parent {
+			t.Errorf("parent of %q = %q, %t", parent, got, ok)
+		}
+		if got, ok := Parent("../../child", style); !ok || got != parent {
+			t.Errorf("child below %q returned %q, %t", parent, got, ok)
+		}
+	}
+}
+
+func TestRevealHiddenWindowsPathAfterRefresh(t *testing.T) {
+	for _, path := range []string{"C:/work/.Cache", ""} {
+		entries := []EntryDescriptor{{Name: ".Cache", Path: path, IsDir: true}, {Name: "visible", IsDir: true}}
+		read := func(i int) EntryDescriptor { return entries[i] }
+		for _, n := range []int{1, 2} {
+			var cache FilterCache
+			cache.SetEntries(n, StyleWindows, read)
+			opts := FilterOptions{RevealPath: "C:/Work/.cache"}
+			rows, hidden := cache.Filter("C:/work", opts, StyleWindows, 0, nil, read)
+			if len(rows) != n || hidden != 0 {
+				t.Errorf("path=%q count=%d: visible=%d hidden=%d", path, n, len(rows), hidden)
+			}
+			if _, hidden := cache.Filter("C:/work", opts, StylePOSIX, 0, nil, read); hidden != 1 {
+				t.Error("POSIX reveal ignored case")
+			}
+		}
 	}
 }

@@ -158,6 +158,10 @@ func (c *CreateTracker) ApplyResult(
 	if c == nil || (res.RequestID != 0 && res.RequestID != c.ActiveReq) {
 		return CreateApplyOutcome{Kind: CreateIgnored}
 	}
+	// An unsubmitted draft has no request that a host reply can complete.
+	if c.Open && !c.Pending {
+		return CreateApplyOutcome{Kind: CreateIgnored}
+	}
 	style := ResolveStyle(currentStyle, res.CreatedPath, res.ParentPath, currentDir)
 	createdPath := Normalize(res.CreatedPath, style)
 	parentPath := Normalize(res.ParentPath, style)
@@ -330,10 +334,12 @@ func ResolveTarget(in TargetInput) ResolvedTarget {
 			CanConfirm: false,
 		}
 	case LoadNotFound:
-		name := BaseName(parts.FullTarget, style)
-		if !in.FileMode && in.CreatePolicy == CreateAuto && parts.FullTarget != "" &&
+		style = ResolveStyle(style, parts.FullTarget)
+		target := Normalize(parts.FullTarget, style)
+		name := baseNormalized(target, style)
+		if !in.FileMode && in.CreatePolicy == CreateAuto &&
 			(parts.Query == "" || validateSegment(parts.Query, style) == NameOK) &&
-			validateSegment(name, style) == NameOK {
+			validMissingPath(target, style) {
 			return ResolvedTarget{
 				Path:       parts.FullTarget,
 				Name:       name,

@@ -31,6 +31,9 @@ When a path input and its dialog share callbacks, use `LoadRequest.Inline`
 and `CreateRequest.Inline` to keep the input's suggestions separate from
 the dialog's listing. Each surface owns its current directory and request IDs.
 Reserve `DirectoryResult{RequestID: 0}` for explicit host preloading.
+With a matching request ID, a directory reply can omit `Path`. A supplied
+path must normalize to the requested directory. A create reply without an
+ID cannot close or change an unsubmitted folder draft.
 Call the model’s `Close()` method to retire its picker with `State.Close()`.
 
 Create the model once with `NewModel`. The dialog follows `Open` and resets it
@@ -214,6 +217,12 @@ func (m *FormModel) View() {
   slash forms as separators. Windows sibling lookup, duplicate checks and
   creation replies ignore case and trailing ASCII spaces in existing names.
   A trailing ASCII space is still invalid in a proposed Windows folder name.
+  A newly created hidden folder stays visible across a refresh that changes
+  only the case of its Windows path. A relative path that reduces to just
+  whitespace normalizes to the empty string. Parent navigation stops at
+  unresolved `..` steps.
+- When a directory is missing, `CreateAuto` validates the names of all folders
+  in the normalized target below its root before offering creation.
 
 ## Keyboard and pointer contract
 

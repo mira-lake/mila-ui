@@ -74,3 +74,57 @@ func TestLoadingCoverageAndPreload(t *testing.T) {
 		}
 	}
 }
+
+func TestUnnumberedCreateReplyPreservesUnsubmittedDraft(t *testing.T) {
+	dir := DirectoryTracker{LoadedDir: "/work", Status: LoadReady}
+	success := CreateResultInput{CreatedPath: "/work/a"}
+	for _, completed := range []bool{false, true} {
+		var c CreateTracker
+		c.BeginDraft("a", StylePOSIX)
+		c.BeginRequest(1, "/work", "a", "", StylePOSIX)
+		if completed && c.ApplyResult(success, &dir, "/work", StylePOSIX).Kind != CreateInsertInLoadedDir {
+			t.Fatal("first success was rejected")
+		}
+		c.BeginDraft("b", StylePOSIX)
+		for _, late := range []CreateResultInput{success, {ParentPath: "/work", ErrorMessage: "late"}} {
+			before := c
+			got := c.ApplyResult(late, &dir, "/work", StylePOSIX)
+			if got.Kind != CreateIgnored || c != before {
+				t.Errorf("completed=%t: reply %+v returned %+v and left draft %+v", completed, late, got, c)
+				c = before
+			}
+		}
+	}
+}
+
+func TestExplicitBlankLoadPathPreservesRequest(t *testing.T) {
+	for _, path := range []string{"   ", "   /a/.."} {
+		var d DirectoryTracker
+		d.BeginRequest(7, "/work", StylePOSIX, false, false)
+		before := d
+		if d.ApplyResult(DirectoryResultInput{RequestID: 7, Path: path}, "/work", StylePOSIX).Accepted || d != before {
+			t.Errorf("path %q changed request to %+v", path, d)
+		}
+		if !d.ApplyResult(DirectoryResultInput{RequestID: 7, Path: "/work"}, "/work", StylePOSIX).Accepted {
+			t.Error("matching reply rejected")
+		}
+	}
+}
+
+func TestMissingDirectoryComponents(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"C:/work/NUL/child", false}, {"C:/bad*dir/more/child", false},
+		{"//srv/share/bad*dir/child", false}, {"//srv/share/work/child", true},
+		{"../../work/child", true}, {"~/work/child", true}, {"C:/ok/child", true},
+		{"C:/", false}, {"//srv/share", false}, {"../../", false},
+	} {
+		p := SplitInput(tc.path, "", StyleWindows)
+		got := ResolveTarget(TargetInput{Parts: p, Style: p.Style, Status: LoadNotFound, CreatePolicy: CreateAuto})
+		if got.CanConfirm != tc.want || got.WillCreate != tc.want {
+			t.Errorf("target %q = %+v", tc.path, got)
+		}
+	}
+}

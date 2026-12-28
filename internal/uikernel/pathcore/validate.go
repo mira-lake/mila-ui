@@ -79,3 +79,25 @@ func validateSegment(name string, resolved Style) NameProblem {
 	}
 	return NameOK
 }
+
+// validMissingPath checks the components that automatic creation may need to
+// add. The normalized target can start with an anchor or unresolved parents.
+func validMissingPath(target string, style Style) bool {
+	if style == StyleWindows {
+		target = target[windowsRootLen(target):]
+	} else if target == "~" {
+		return false
+	}
+	hasLeaf := false
+	for part := range strings.SplitSeq(target, Separator(style)) {
+		switch part {
+		case "", ".", "..":
+			continue
+		}
+		if validateSegment(part, style) != NameOK {
+			return false
+		}
+		hasLeaf = true
+	}
+	return hasLeaf
+}
