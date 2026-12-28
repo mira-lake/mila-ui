@@ -124,9 +124,17 @@ func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 		q.conflict = doc
 		return
 	}
+	p.adopt(q, doc)
+}
+
+func (p *savePipeline) adopt(q *saveSession, doc *Document) {
 	p.discard(q.key.path, reportChange)
-	if p.onSaved != nil && !q.reload && q.dirty() {
+	// A peer confirmation can clean the editor while a write still
+	// defers the host's release. Only a delivered draft needs a release.
+	if q.hostDraft && p.onSaved != nil {
 		p.notify(q, nil)
+	} else {
+		p.discard(q.key.path, reportDraft)
 	}
 	q.adopt(doc)
 }
@@ -162,7 +170,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 	if q.flight == nil && q.conflict != nil && !dirty {
 		// Undo resolved a conflict. Even a previously seen revision can
 		// now be the document the host wants to display.
-		q.adopt(doc)
+		p.adopt(q, doc)
 	}
 	if q.reload {
 		q.reload = false

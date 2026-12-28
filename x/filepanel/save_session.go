@@ -12,9 +12,10 @@ import (
 // buffer and undo stack. Markdown restores committed text and its baseline.
 type saveSession struct {
 	saveQueue
-	editor   *saveEditor
-	buffer   *editor.Buffer
-	markdown *markdownDraft
+	editor    *saveEditor
+	buffer    *editor.Buffer
+	markdown  *markdownDraft
+	hostDraft bool // The last reader delivered to the host was non-nil.
 }
 
 type markdownDraft struct{ text, saved string }
@@ -141,6 +142,7 @@ func (p *savePipeline) retire(q *saveSession) {
 		delete(p.paths, q.key.path)
 	}
 	q.flight = nil
+	q.hostDraft = false
 	q.buffer, q.markdown, q.editor = nil, nil, nil
 }
 
