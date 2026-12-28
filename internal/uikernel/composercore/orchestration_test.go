@@ -400,21 +400,24 @@ func TestOrchestrationSteerAndRemove(t *testing.T) {
 
 func TestOrchestrationCheckoutCompletion(t *testing.T) {
 	for _, test := range []struct {
-		name           string
-		main, edited   DraftSnapshot
-		cancel, remove bool
+		name                   string
+		main, edited           DraftSnapshot
+		cancel, remove, single bool
 	}{
 		{name: "commit without stash", edited: DraftSnapshot{Text: "new text"}},
 		{name: "cancel without stash", main: DraftSnapshot{Text: "　\t\n"}, cancel: true},
 		{name: "commit with stash", main: orchestrationDraft(), edited: orchestrationDraft()},
 		{name: "cancel with stash", main: orchestrationDraft(), cancel: true},
-		{name: "commit empty with stash", main: orchestrationDraft(), edited: DraftSnapshot{Text: "　 "}, remove: true},
+		{name: "commit empty with stash", main: orchestrationDraft(), edited: DraftSnapshot{Text: "　 "}, remove: true, single: true},
+		{name: "clear first of two", main: orchestrationDraft(), edited: DraftSnapshot{Text: "　 "}},
 		{name: "attachment only", edited: DraftSnapshot{Attachments: []QueuedAttachment{{ID: "only"}}}},
 		{name: "reference only", edited: DraftSnapshot{References: []TrackedRef{{ID: "only"}}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			q := orchestrationQueue("a", "b", "gate")
-			q.Blocks[0].Messages = append(q.Blocks[0].Messages, orchestrationMessage("second"))
+			if !test.single {
+				q.Blocks[0].Messages = append(q.Blocks[0].Messages, orchestrationMessage("second"))
+			}
 			original, _ := testQueueBlock(&q, "a")
 			main, edited := test.main.Clone(), test.edited.Clone()
 			sessionBlock, ok := q.BeginCheckout("a", main)
@@ -452,10 +455,12 @@ func TestOrchestrationCheckoutCompletion(t *testing.T) {
 					if want.ID != "b" {
 						t.Fatalf("empty checkout commit left head %q, want b", want.ID)
 					}
+				} else if !test.edited.HasContent() {
+					want.Messages = want.Messages[1:]
 				} else {
-					want.Messages = []QueuedMessage{{
+					want.Messages[0] = QueuedMessage{
 						ID: "msg-a", Text: test.edited.Text, References: test.edited.References, Attachments: test.edited.Attachments,
-					}}
+					}
 					if len(edited.References) > 0 {
 						edited.References[0].Token = "tampered edit"
 					}
@@ -525,7 +530,7 @@ func TestOrchestrationSwitchCheckout(t *testing.T) {
 			}
 			want := originalA
 			if test.edit.HasContent() {
-				want.Messages = []QueuedMessage{{ID: "msg-a", Text: test.edit.Text, Attachments: test.edit.Attachments}}
+				want.Messages[0] = QueuedMessage{ID: "msg-a", Text: test.edit.Text, Attachments: test.edit.Attachments}
 			}
 			if got, ok := q.PopNext(); !ok || !reflect.DeepEqual(got, want) {
 				t.Fatalf("dispatch after switch = %+v, %v; want %+v", got, ok, want)
@@ -582,8 +587,8 @@ func TestOrchestrationClear(t *testing.T) {
 	}
 }
 
-func TestOrchestrationBlockToDraft(t *testing.T) {
-	block := TurnBlock{Messages: []QueuedMessage{
+func TestCheckoutPreservesMessageLocalOffsets(t *testing.T) {
+	block := TurnBlock{ID: "turn", Messages: []QueuedMessage{
 		{
 			Text: "首行\n请看 @猫",
 			References: []TrackedRef{{
@@ -592,7 +597,7 @@ func TestOrchestrationBlockToDraft(t *testing.T) {
 			}},
 			Attachments: []QueuedAttachment{{ID: "a"}},
 		},
-		{Attachments: []QueuedAttachment{{ID: "b"}}},
+		{Attachments: []QueuedAttachment{{ID: "b", Name: "报告.pdf"}}},
 		{
 			Text: "🚀 #模型\n第二行",
 			References: []TrackedRef{{
@@ -601,28 +606,34 @@ func TestOrchestrationBlockToDraft(t *testing.T) {
 			Attachments: []QueuedAttachment{{ID: "c"}},
 		},
 	}}
-	got := BlockToDraft(block)
-	want := DraftSnapshot{
-		Text: "首行\n请看 @猫\n\n🚀 #模型\n第二行",
-		References: []TrackedRef{
-			{Token: "@猫", ByteStart: 14, ByteEnd: 18, RuneStart: 6, RuneEnd: 8, Meta: map[string]string{"path": "猫"}},
-			{Token: "#模型", ByteStart: 25, ByteEnd: 32, RuneStart: 12, RuneEnd: 15},
-		},
-		Attachments: []QueuedAttachment{{ID: "a"}, {ID: "b"}, {ID: "c"}},
+	q := OrchestrationQueue{Blocks: []TurnBlock{CloneTurnBlock(block)}}
+	opened, ok := q.BeginCheckout(block.ID, DraftSnapshot{})
+	if !ok {
+		t.Fatal("cannot open merged turn")
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("BlockToDraft = %+v, want %+v", got, want)
+	if got := q.Checkout.MessagePreview(1); got != "报告.pdf" {
+		t.Fatalf("attachment-only preview = %q", got)
 	}
-	runes := []rune(got.Text)
-	for _, ref := range got.References {
-		if byBytes, byRunes := got.Text[ref.ByteStart:ref.ByteEnd], string(runes[ref.RuneStart:ref.RuneEnd]); byBytes != ref.Token || byRunes != ref.Token {
-			t.Errorf("offsets for %q selected %q by byte and %q by rune", ref.Token, byBytes, byRunes)
+	draft := opened.Messages[0].draft()
+	for _, index := range []int{1, 2, 0} {
+		draft, ok = q.Checkout.SelectMessage(index, draft)
+		if !ok || !reflect.DeepEqual(draft, block.Messages[index].draft()) {
+			t.Fatalf("message %d: unexpected draft %+v", index, draft)
+		}
+		runes := []rune(draft.Text)
+		for _, ref := range draft.References {
+			if byBytes, byRunes := draft.Text[ref.ByteStart:ref.ByteEnd], string(runes[ref.RuneStart:ref.RuneEnd]); byBytes != ref.Token || byRunes != ref.Token {
+				t.Errorf("offsets for %q selected %q by byte and %q by rune", ref.Token, byBytes, byRunes)
+			}
 		}
 	}
-	got.References[0].Meta["path"] = "changed"
-	got.Attachments[0].ID = "changed"
-	if block.Messages[0].References[0].Meta["path"] != "猫" || block.Messages[0].Attachments[0].ID != "a" {
-		t.Fatal("combined draft shares writable data with the source block")
+	if _, ok := q.CommitCheckout(draft); !ok || !reflect.DeepEqual(q.Blocks[0], block) {
+		t.Fatalf("round trip changed messages: %+v", q.Blocks)
+	}
+	draft.References[0].Meta["path"] = "changed"
+	draft.Attachments[0].ID = "changed"
+	if !reflect.DeepEqual(q.Blocks[0], block) {
+		t.Fatal("saved messages share writable data with the editor")
 	}
 }
 
@@ -679,4 +690,69 @@ func testQueueBlock(q *OrchestrationQueue, blockID string) (TurnBlock, bool) {
 		return TurnBlock{}, false
 	}
 	return CloneTurnBlock(q.Blocks[idx]), true
+}
+
+func TestCheckoutMessageEditsFollowReorderedTurn(t *testing.T) {
+	for _, end := range []string{"save", "cancel", "switch turns"} {
+		t.Run(end, func(t *testing.T) {
+			q := orchestrationQueue("a", "b", "c", "d")
+			if !q.MergeRange([]string{"c", "b", "a"}) {
+				t.Fatal("cannot merge turns")
+			}
+			original, ok := q.BeginCheckout("a", orchestrationDraft())
+			if !ok {
+				t.Fatal("cannot begin checkout")
+			}
+			one := orchestrationDraft()
+			one.References[0].Meta["path"] = "first"
+			for _, index := range []int{-1, 0, 3} {
+				if _, ok := q.Checkout.SelectMessage(index, one); ok {
+					t.Fatalf("moved to invalid or active message %d", index)
+				}
+			}
+			two, ok := q.Checkout.SelectMessage(1, one)
+			if !ok || !reflect.DeepEqual(two, orchestrationDraft()) {
+				t.Fatalf("second message = %+v", two)
+			}
+			one.References[0].Meta["path"] = "external"
+			two.Attachments[0].Name = "edited"
+			third, ok := q.Checkout.SelectMessage(2, two)
+			if !ok || !reflect.DeepEqual(third, orchestrationDraft()) {
+				t.Fatalf("third message = %+v", third)
+			}
+			two.Attachments[0].Name = "external"
+			if !q.Reorder("d", 0) || !reflect.DeepEqual(q.Blocks[1], original) || !reflect.DeepEqual(q.Checkout.Original, original) {
+				t.Fatalf("edits leaked into queue or original: %+v", q.Blocks)
+			}
+			again, ok := q.Checkout.SelectMessage(0, DraftSnapshot{})
+			if !ok || again.References[0].Meta["path"] != "first" {
+				t.Fatalf("lost first draft: %+v", again)
+			}
+			want := CloneTurnBlock(original)
+			if end != "cancel" {
+				want.Messages[0].References[0].Meta["path"] = "first"
+				want.Messages[1].Attachments[0].Name = "edited"
+			}
+			var restored *DraftSnapshot
+			switch end {
+			case "save":
+				restored, ok = q.CommitCheckout(again)
+				want.Messages = want.Messages[:2]
+			case "cancel":
+				restored, ok = q.CancelCheckout()
+			case "switch turns":
+				if _, ok := q.BeginCheckout("d", again); !ok {
+					t.Fatal("cannot switch turns")
+				}
+				restored, ok = q.CancelCheckout()
+			}
+			if !ok || restored == nil || !reflect.DeepEqual(*restored, orchestrationDraft()) {
+				t.Fatalf("restored = %+v", restored)
+			}
+			requireBlockIDs(t, q, "d", "a")
+			if !reflect.DeepEqual(q.Blocks[1], want) {
+				t.Fatalf("saved turn = %+v, want %+v", q.Blocks[1], want)
+			}
+		})
+	}
 }

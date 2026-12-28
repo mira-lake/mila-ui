@@ -70,6 +70,8 @@ func workspaceWipe(activePane *ui.Signal[compare.Pane], structuredView, consoleV
 
 ## Interaction and state contract
 
+A `Wipe` pane getter can read a pending `ui.Async`. The first resolved pane replaces the initial selection if it differs.
+
 - **Caller-owned position (`Compare`)**. Pass a `*ui.Signal[float64]` in
   `[0, 1]`. At `0` only `after` is visible and at `1` only `before` is visible.
   Out-of-range values clamp to the nearest edge and `NaN` renders as `0.5`.

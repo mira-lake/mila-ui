@@ -77,6 +77,17 @@ func quantizeReelScaleX(scaleX float32) float32 {
 	return q
 }
 
+func resolveReelAccent(native *ui.Theme, accent s.Color) (s.Color, bool) {
+	if !accent.IsSet() {
+		return s.Color{}, false
+	}
+	resolved := paintutil.Color(native, accent)
+	if resolved.A == 0 {
+		return s.Color{}, false
+	}
+	return resolved, true
+}
+
 func attachReelLensDraw(stage ui.Element, tokens ui.Reader[*theme.Tokens], snapMemo ui.Reader[*reelCardSnap]) {
 	stage.Draw(func(painter *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 || !paintutil.VisibleOverlap(r, painter.Visible()) {
@@ -86,7 +97,7 @@ func attachReelLensDraw(stage ui.Element, tokens ui.Reader[*theme.Tokens], snapM
 		if sn == nil || sn.rowH <= 0 {
 			return
 		}
-		tok := paintutil.PaintTokens(tokens.Peek(), painter.Theme())
+		tok := calendarPaintTokens(painter, tokens.Peek())
 		t := painter.Theme()
 		lensRadius := tok.Radius.Control
 		insetFill := paintutil.Color(t, tok.Surface.Inset)
@@ -145,7 +156,7 @@ func attachReelDrumDraw(
 		shown := motion.anim.Peek()
 		sn.state.core.Cols[idx].Shown = shown
 
-		tok := paintutil.PaintTokens(ctrl.tokens.Peek(), painter.Theme())
+		tok := calendarPaintTokens(painter, ctrl.tokens.Peek())
 		t := painter.Theme()
 		disabled := sn.disabled || painter.Disabled()
 		focusVis := !disabled && ui.Untrack(drum.FocusVisible)
@@ -160,8 +171,8 @@ func attachReelDrumDraw(
 			base, lens = disInk, disInk
 		} else if focusVis {
 			focusInk := tok.Selection.Mark
-			if sn.accent != (s.Color{}) {
-				focusInk = tok.ToneFromSeed(paintutil.Color(t, sn.accent)).Text
+			if accent, ok := resolveReelAccent(t, sn.accent); ok {
+				focusInk = tok.ToneFromSeed(accent).Text
 			}
 			lens = paintutil.Color(t, focusInk)
 			focusRing = paintutil.Color(t, tok.Focus.Ring)

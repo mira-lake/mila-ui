@@ -48,11 +48,10 @@ type calendarCellStyleCache struct {
 	items map[calendarCellStyleKey]s.Attr
 }
 
-func (c *calendarCellStyleCache) attr(tok *theme.Tokens, sn calendarCellSnap) s.Attr {
+func (c *calendarCellStyleCache) attr(tok *theme.Tokens, stamp uint64, sn calendarCellSnap) s.Attr {
 	if sn.hidden {
 		return calendarCellHiddenAttr
 	}
-	stamp := paintutil.TokenStamp(tok)
 	if c.items == nil {
 		c.items = make(map[calendarCellStyleKey]s.Attr, 24)
 		c.stamp = stamp
@@ -125,6 +124,7 @@ func (c *calendarCellStyleCache) clear() {
 
 type calendarCellSnap struct {
 	hidden       bool
+	dateNum      int
 	text         string
 	label        string
 	role         calendarcore.CellRole
@@ -324,15 +324,32 @@ func calendarCellRepaintStamp(tokStamp uint64, sn calendarCellSnap, foc, vis boo
 	return h
 }
 
+func calendarPaintTokens(p *ui.Painter, base *theme.Tokens) *theme.Tokens {
+	if p == nil || p.Theme() == nil {
+		if base != nil {
+			return base
+		}
+		return theme.TokensPtrFor(nil)
+	}
+	winActive := true
+	if cur := ui.Current(); cur != nil {
+		winActive = cur.WindowActive().Peek()
+	}
+	tok, _ := paintutil.LiveTokens(p, base, nil, winActive)
+	return tok
+}
+
 func buildCalendarCell(
 	pulse *choiceface.CellPulse,
 	styleCache *calendarCellStyleCache,
 	tokens ui.Reader[*theme.Tokens],
+	tokenStamp ui.Reader[uint64],
 	snapMemo ui.Reader[calendarCellSnap],
 	onHover func(bool),
 	captureTarget func() func() bool,
 	onClick func(),
 ) ui.Element {
+	alive := mount.Alive()
 	b := ui.ButtonBase().
 		BaseStyle(calendarCellBase).
 		DimDisabled(false).
@@ -359,7 +376,7 @@ func buildCalendarCell(
 		if sn.hidden {
 			return calendarCellHiddenAttr
 		}
-		return styleCache.attr(tokens.Get(), sn)
+		return styleCache.attr(tokens.Get(), tokenStamp.Get(), sn)
 	}))
 
 	b.PassThrough(func() bool { return snapMemo.Get().hidden })
@@ -372,7 +389,7 @@ func buildCalendarCell(
 		if sn.hidden || (!sn.today && expand == 0) {
 			return
 		}
-		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		tok := calendarPaintTokens(p, tokens.Peek())
 		dis := sn.disabled || p.Disabled()
 		hov := !dis && !sn.readOnly && !sn.keyNav && p.Hovered()
 		prs := !dis && !sn.readOnly && p.Pressed()
@@ -397,7 +414,7 @@ func buildCalendarCell(
 		if !focused || (!focusVis && !sn.keyNav) {
 			return
 		}
-		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		tok := calendarPaintTokens(p, tokens.Peek())
 		radii := sn.radii(tok)
 		ringRadius := max(radii[0], radii[1], radii[2], radii[3])
 		paintCalendarFocusRing(p, themerecipe.CalendarFocus(tok), r, ringRadius, isSolidCalendarRole(sn.role))
@@ -405,7 +422,7 @@ func buildCalendarCell(
 
 	repaintReady := false
 	readers.WatchUint64(func() uint64 {
-		return calendarCellRepaintStamp(paintutil.TokenStamp(tokens.Get()), snapMemo.Get(), b.Focused(), b.FocusVisible())
+		return calendarCellRepaintStamp(tokenStamp.Get(), snapMemo.Get(), b.Focused(), b.FocusVisible())
 	}, func(_, _ uint64) {
 		if !repaintReady {
 			repaintReady = true
@@ -449,11 +466,20 @@ func buildCalendarCell(
 			if blocked() {
 				return
 			}
-			sn := snapMemo.Peek()
-			if !sn.hidden && !sn.disabled && !sn.readOnly {
-				pulse.Play(b)
-			}
+			before := snapMemo.Peek()
+			canPulse := !before.hidden && !before.disabled && !before.readOnly
 			onClick()
+			if !canPulse || !*alive || !b.Valid() {
+				return
+			}
+			after := snapMemo.Peek()
+			if !after.hidden && !after.disabled && !after.readOnly &&
+				after.dateNum == before.dateNum &&
+				after.role.AccessSelected() {
+				pulse.Play(b)
+			} else if after.dateNum != before.dateNum || pulse.Peek(b) != 0 {
+				pulse.Play(ui.Element{})
+			}
 		})
 	}
 	return b

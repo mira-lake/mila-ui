@@ -237,17 +237,17 @@ func TestPreviewStateMachine(t *testing.T) {
 	}
 
 	// Dismiss variants, Hover tracking, HandleRailClick, RetireRail.
-	s.DismissRailPreview("t1")
+	s.DismissRailPreview("t1", true)
 	if s.DismissedHover != "t1" {
 		t.Fatalf("DismissRailPreview(hoveredID) = %q", s.DismissedHover)
 	}
 	s.PreviewEntry = e2
-	s.DismissRailPreview("")
+	s.DismissRailPreview("", false)
 	if s.DismissedHover != "t2" {
 		t.Fatalf("DismissRailPreview(previewEntry) = %q", s.DismissedHover)
 	}
 	s.HoveredID = "t1"
-	s.DismissRailPreview("")
+	s.DismissRailPreview("", false)
 	if s.DismissedHover != "t1" {
 		t.Fatalf("DismissRailPreview(HoveredID) = %q", s.DismissedHover)
 	}

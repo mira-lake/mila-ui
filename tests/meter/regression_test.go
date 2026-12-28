@@ -2,6 +2,7 @@ package meter_test
 
 import (
 	"image/color"
+	"strconv"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -383,6 +384,78 @@ func BenchmarkUsageMeterWarnAtUpdate(b *testing.B) {
 		warnAt.Set(thresholds[i&1])
 		h.Frame()
 		i++
+	}
+}
+
+func BenchmarkUsageMeterLimitUpdate1000Segments(b *testing.B) {
+	const count = 1000
+	segs := make([]meter.UsageSegment, count)
+	for i := range segs {
+		segs[i] = meter.UsageSegment{
+			ID:    "cat-" + strconv.Itoa(i),
+			Label: "Cat " + strconv.Itoa(i),
+			Value: 1,
+		}
+	}
+	limit := ui.NewSignal(1200.0)
+	h := testkit.New(b, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			meter.UsageMeter(1000.0, limit.Get, meter.UsageMeterOptions{
+				Label:    prop.Str("Quota"),
+				Unit:     prop.Str("GB"),
+				Segments: func() []meter.UsageSegment { return segs },
+			})
+		})
+	}, testkit.WithSize(400, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.Frame()
+	limits := [2]float64{1500.0, 1200.0}
+	b.ReportAllocs()
+	b.ResetTimer()
+	var i int
+	for b.Loop() {
+		limit.Set(limits[i&1])
+		h.Frame()
+		i++
+	}
+}
+
+func TestUsageMeterLocaleSwitchPreservesPinnedInspection(t *testing.T) {
+	segs := []meter.UsageSegment{
+		{ID: "docs", Label: "Documents", Value: 4},
+		{ID: "cache", Label: "Cache", Value: 2},
+	}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(320), s.Padding(8)).Children(func() {
+			meter.UsageMeter(6.0, 10.0, meter.UsageMeterOptions{
+				Label:    prop.Str("Storage"),
+				Unit:     prop.Str("GB"),
+				Segments: func() []meter.UsageSegment { return segs },
+			})
+		})
+	}, testkit.WithSize(360, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+
+	// Pin "Documents" via legend button and confirm headline switches to category caption.
+	if err := h.Click("Documents, 4.0 GB"); err != nil {
+		t.Fatalf("click legend to pin: %v", err)
+	}
+	h.Frame()
+	if !h.HasText("Documents · 40.0% of allowance") {
+		t.Fatalf("pinned category headline missing: %v", h.Texts())
+	}
+	if !h.HasText("Free") {
+		t.Fatalf("expected English synthetic Free label: %v", h.Texts())
+	}
+
+	// Switch locale to zh-Hans: synthetic Free updates while pinned Documents stays pinned.
+	h.SetLocale("zh-Hans")
+	h.Frame()
+	if !h.HasText("剩余额度") {
+		t.Fatalf("expected Chinese synthetic free label after locale switch: %v", h.Texts())
+	}
+	if !h.HasText("Documents · 占额度 40.0%") {
+		t.Fatalf("locale switch lost or moved pinned inspection: %v", h.Texts())
 	}
 }
 

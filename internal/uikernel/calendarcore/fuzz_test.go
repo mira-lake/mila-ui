@@ -242,10 +242,10 @@ func FuzzReelScrollSnapAndSlots(f *testing.F) {
 		var st ReelState
 		st.Update(time.Time{}, now, dom, false, false, false, nil)
 
-		// Exercise ClampMomentToValidDay invariant.
-		if clamped, ok := ClampMomentToValidDay(now, dom.MinDay, dom.MaxDay, cons); ok {
+		// Exercise clampMomentToValidDay invariant.
+		if clamped, ok := clampMomentToValidDay(now, dom.MinDay, dom.MaxDay, cons, dom.MinuteStep); ok {
 			if !DayAllowed(clamped, dom.MinDay, dom.MaxDay, cons) {
-				t.Fatalf("ClampMomentToValidDay returned ok=true for disallowed day %v", clamped)
+				t.Fatalf("clampMomentToValidDay returned ok=true for disallowed day %v", clamped)
 			}
 		}
 

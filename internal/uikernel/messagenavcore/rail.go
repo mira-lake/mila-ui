@@ -91,14 +91,17 @@ func ComputeTickMetrics(rowIndex, activeIndex, cursor int, kind Kind, current, p
 	pitch = kernelbase.FiniteOrZero32(pitch)
 	pointerY = kernelbase.FiniteOrZero32(pointerY)
 	distance := 0.0
-	activeWave := over
-	if keyboard {
-		distance = math.Abs(float64(rowIndex - cursor))
-		activeWave = true
-	} else if pitch > 0 {
-		distance = math.Abs(float64((pointerY - pitch/2) / pitch))
-	} else {
-		activeWave = false
+	activeWave := false
+	if rowIndex >= 0 {
+		if keyboard {
+			if cursor >= 0 {
+				distance = math.Abs(float64(rowIndex - cursor))
+				activeWave = true
+			}
+		} else if over && pitch > 0 {
+			distance = math.Abs(float64((pointerY - pitch/2) / pitch))
+			activeWave = true
+		}
 	}
 	influence := float32(0)
 	if activeWave && !reduced {
@@ -106,7 +109,7 @@ func ComputeTickMetrics(rowIndex, activeIndex, cursor int, kind Kind, current, p
 	}
 
 	restDist := -1
-	if activeIndex >= 0 {
+	if rowIndex >= 0 && activeIndex >= 0 {
 		restDist = rowIndex - activeIndex
 		if restDist < 0 {
 			restDist = -restDist
@@ -221,22 +224,27 @@ func rowPaintRect(rowX, rowY float32, left, top float64, w, h float32) (float32,
 // PreviewGeometry computes the rail preview tooltip width, maximum height, and
 // whether enough lateral space exists to attach beside the rail tick.
 func PreviewGeometry(winW, winH, anchorX, anchorW, edge, gap float32) (width, maxHeight float32, attachBeside bool) {
-	winW = kernelbase.FiniteOrZero32(winW)
-	winH = kernelbase.FiniteOrZero32(winH)
+	winW = max(float32(0), kernelbase.FiniteOrZero32(winW))
+	winH = max(float32(0), kernelbase.FiniteOrZero32(winH))
 	anchorX = kernelbase.FiniteOrZero32(anchorX)
-	anchorW = kernelbase.FiniteOrZero32(anchorW)
-	edge = kernelbase.FiniteOrZero32(edge)
-	gap = kernelbase.FiniteOrZero32(gap)
+	anchorW = max(float32(0), kernelbase.FiniteOrZero32(anchorW))
+	edge = max(float32(0), kernelbase.FiniteOrZero32(edge))
+	gap = max(float32(0), kernelbase.FiniteOrZero32(gap))
 
-	width = min(float32(288), max(float32(80), winW-80))
-	side := max(anchorX, winW-anchorX-anchorW) - edge - gap
-	if side >= 80 || width <= side {
+	edge2 := kernelbase.FiniteAdd32(edge, edge)
+	maxW := max(float32(1), kernelbase.FiniteSub32(winW, edge2))
+	maxHeight = max(float32(1), kernelbase.FiniteSub32(winH, edge2))
+
+	width = min(float32(288), max(float32(80), kernelbase.FiniteSub32(winW, 80)))
+	left := float64(anchorX) - float64(edge) - float64(gap)
+	right := float64(winW) - float64(anchorX) - float64(anchorW) - float64(edge) - float64(gap)
+	side := min(kernelbase.Saturate32(max(left, right)), maxW)
+	if side >= 80 {
 		attachBeside = true
 		width = min(width, side)
 	} else {
 		attachBeside = false
-		width = min(width, max(float32(1), winW-2*edge))
+		width = min(width, maxW)
 	}
-	maxHeight = max(float32(1), winH-2*edge)
 	return width, maxHeight, attachBeside
 }

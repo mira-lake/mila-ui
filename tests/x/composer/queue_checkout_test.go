@@ -2,6 +2,7 @@ package composer_test
 
 import (
 	"image/color"
+	"reflect"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -182,27 +183,45 @@ func TestQueueCheckoutCardOwnership(t *testing.T) {
 }
 
 func TestQueueCheckoutMergeIDs(t *testing.T) {
-	st := composer.NewState()
-	defer st.Close()
-	add := func(name string) string {
-		return st.EnqueueBlock("[doc]", []composer.Reference{{Trigger: composer.TriggerAttachment, Category: "file", ID: "doc", Token: "[doc]", RuneEnd: 5}}, []composer.QueuedAttachment{{ID: "doc", Name: name}}).ID
+	f, tt := setupOrchestration(t, 760, 480, nil)
+	st := f.state
+	t.Cleanup(st.Close)
+	add := func(name string) composer.TurnBlock {
+		ref := composer.Reference{Trigger: composer.TriggerAttachment, Category: "file", ID: "doc", Token: "[doc]", RuneEnd: 5, Meta: map[string]string{"name": name}}
+		return st.EnqueueBlock("[doc]", []composer.Reference{ref}, []composer.QueuedAttachment{{ID: "doc", Name: name}})
 	}
 	a, b := add("one"), add("two")
-	if !st.MergeBlocks(b, a) || !st.CheckoutBlock(a) {
+	if !st.MergeBlocks(b.ID, a.ID) || !st.CheckoutBlock(a.ID) {
 		t.Fatal("merge checkout failed")
 	}
-	cards := st.DraftAttachments()
-	refs := st.References()
-	if len(cards) != 2 || len(refs) != 2 || cards[0].ID == cards[1].ID || refs[1].ID != cards[1].ID {
-		t.Fatalf("cards=%v refs=%v", cards, refs)
+	tt.Frame()
+	check := func(msg composer.QueuedMessage, included bool) {
+		t.Helper()
+		cards, refs := st.DraftAttachments(), st.References()
+		if !reflect.DeepEqual(cards, msg.Attachments) || !reflect.DeepEqual(refs, msg.References) ||
+			st.IsDraftAttachmentIncluded("doc") != included || refs[0].ID != cards[0].ID || refs[0].RuneStart != 0 || refs[0].RuneEnd != 5 {
+			t.Fatalf("cards=%v refs=%v, want %+v included=%t", cards, refs, msg, included)
+		}
 	}
-	st.ToggleDraftAttachmentIncluded(cards[0].ID)
-	if len(st.IncludedDraftAttachments()) != 1 || !st.RemoveDraftAttachment(cards[0].ID) || len(st.DraftAttachments()) != 1 {
-		t.Fatal("cards not independent")
+	check(a.Messages[0], true)
+	st.ToggleDraftAttachmentIncluded("doc")
+	tt.Frame()
+	click(t, tt, "Next message")
+	check(b.Messages[0], true)
+	click(t, tt, "Previous message")
+	check(a.Messages[0], false)
+	if len(st.IncludedDraftAttachments()) != 0 || !st.RemoveDraftAttachment("doc") || len(st.DraftAttachments()) != 0 {
+		t.Fatal("did not remove excluded card")
 	}
-	st.CancelCheckout()
-	if st.OrchestrationBlocks()[0].Messages[1].Attachments[0].ID != "doc" {
-		t.Fatal("changed queued ID")
+	tt.Frame()
+	click(t, tt, "Next message")
+	check(b.Messages[0], true)
+	if !st.CancelCheckout() {
+		t.Fatal("cannot cancel")
+	}
+	want := []composer.QueuedMessage{a.Messages[0], b.Messages[0]}
+	if got := st.OrchestrationBlocks()[0].Messages; !reflect.DeepEqual(got, want) {
+		t.Fatalf("cancel changed queued payloads: %+v", got)
 	}
 }
 
@@ -227,27 +246,42 @@ func TestQueueCheckoutPendingAnchor(t *testing.T) {
 }
 
 func TestQueueCheckoutMergedPayloads(t *testing.T) {
-	st := composer.NewState()
+	f, tt := setupOrchestration(t, 760, 480, nil)
+	st := f.state
 	t.Cleanup(st.Close)
-	add := func(text string) string {
+	add := func(text string) composer.TurnBlock {
 		return st.EnqueueSubmission(composer.SubmitEvent{Text: text,
-			Attachments:    []dropzone.ItemSummary{{ID: "doc", Name: text + ".txt"}},
-			PastedSnippets: []composer.PastedSnippet{{ID: "paste", Text: text}}}).ID
+			Attachments:    []dropzone.ItemSummary{{ID: "doc", Name: text + ".txt", Path: text + "/doc.txt"}},
+			PastedSnippets: []composer.PastedSnippet{{ID: "paste", Text: text + "\nmore"}}})
 	}
 	a, b := add("first"), add("second")
-	if !st.MergeBlocks(b, a) || !st.CheckoutBlock(a) {
+	if !st.MergeBlocks(b.ID, a.ID) || !st.CheckoutBlock(a.ID) {
 		t.Fatal("cannot merge and checkout")
 	}
+	want := []composer.QueuedMessage{a.Messages[0], b.Messages[0]}
 	for range 2 {
-		cards, pastes := st.DraftAttachments(), st.PastedSnippets()
-		if len(cards) != 2 || len(pastes) != 2 || cards[0].ID == cards[1].ID || pastes[0].ID == pastes[1].ID {
-			t.Fatalf("cards=%v pastes=%v", cards, pastes)
+		tt.Frame()
+		for i, msg := range want {
+			if i > 0 {
+				click(t, tt, "Next message")
+			}
+			cards, pastes := st.DraftAttachments(), st.PastedSnippets()
+			if st.Text != msg.Text || len(cards) != 1 || cards[0].ID != "doc" || len(pastes) != 1 ||
+				pastes[0].ID != "paste" || pastes[0].Text != msg.Text+"\nmore" {
+				t.Fatalf("message %d: text=%q cards=%v pastes=%v", i, st.Text, cards, pastes)
+			}
+			file, ok := cards[0].FileSummary()
+			if !ok || file.ID != cards[0].ID || file.Name != msg.Text+".txt" || file.Path != msg.Text+"/doc.txt" {
+				t.Fatalf("message %d file = %+v", i, file)
+			}
 		}
-		file, ok := cards[1].FileSummary()
-		if !ok || file.ID != cards[1].ID {
-			t.Fatal("renamed payload mismatch")
+		if !st.CommitCheckout() {
+			t.Fatal("cannot save merged checkout")
 		}
-		if !st.CommitCheckout() || !st.CheckoutBlock(a) {
+		if got, ok := st.NextDispatchableBlock(); !ok || !reflect.DeepEqual(got.Messages, want) {
+			t.Fatalf("dispatch changed files or pastes: %+v", got)
+		}
+		if !st.CheckoutBlock(a.ID) {
 			t.Fatal("cannot reopen merged checkout")
 		}
 	}

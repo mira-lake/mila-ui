@@ -2,6 +2,7 @@ package notification_test
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -865,4 +866,338 @@ func TestExpandedStackDismissMiddleDoesNotClipReflowCard(t *testing.T) {
 	if px := h.Image().RGBAAt(int(card4.Bounds.X+20), int(card4.Bounds.Y+card4.Bounds.H-8)); px == bg {
 		t.Fatalf("newly added card after shrink was clipped at bottom: got background %v", bg)
 	}
+}
+
+func TestViewportStateSwitchOnCloseShowsOnNewState(t *testing.T) {
+	var a, b notification.State
+	stateSig := ui.NewSignal(&a)
+	closedA, closedB := 0, 0
+	h := testkit.New(t, func() {
+		ui.DynamicOn(stateSig.Get, func(st *notification.State) {
+			notification.Viewport(st, notification.ViewportOptions{})
+		})
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+
+	a.Show(notification.Notice{
+		Title:    "Old notice",
+		Duration: -1,
+		OnClose: func() {
+			closedA++
+			b.Show(notification.Notice{
+				Title:          "Next",
+				Duration:       600 * time.Millisecond,
+				NoPauseOnHover: true,
+				OnClose:        func() { closedB++ },
+			})
+		},
+	})
+	h.Frame()
+
+	stateSig.Set(&b)
+	h.Frame()
+	if closedA != 1 || !h.HasText("Next") || h.HasText("Old notice") {
+		t.Fatalf("state switch did not mount Next cleanly: closedA=%d texts=%v", closedA, h.Texts())
+	}
+	h.Advance(300 * time.Millisecond)
+	if !h.HasText("Next") || closedB != 0 {
+		t.Fatalf("Next expired too early: closedB=%d texts=%v", closedB, h.Texts())
+	}
+	h.Advance(500 * time.Millisecond)
+	if h.HasText("Next") || closedB != 1 {
+		t.Fatalf("Next did not expire normally: closedB=%d texts=%v", closedB, h.Texts())
+	}
+}
+
+func TestViewportStateSwitchOldOnCloseDoesNotLeakIntoNewViewport(t *testing.T) {
+	var a, b notification.State
+	stateSig := ui.NewSignal(&a)
+	closedFromA := 0
+	h := testkit.New(t, func() {
+		ui.DynamicOn(stateSig.Get, func(st *notification.State) {
+			notification.Viewport(st, notification.ViewportOptions{})
+		})
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+
+	a.Show(notification.Notice{
+		ID:       "old-a",
+		Title:    "Old A",
+		Duration: -1,
+		OnClose: func() {
+			a.Show(notification.Notice{
+				ID:             "from-a",
+				Title:          "From A",
+				Duration:       600 * time.Millisecond,
+				NoPauseOnHover: true,
+				OnClose:        func() { closedFromA++ },
+			})
+		},
+	})
+	h.Frame()
+
+	stateSig.Set(&b)
+	h.Frame()
+	if h.HasText("From A") {
+		t.Fatalf("old state notice opened during handoff leaked into new state viewport: texts=%v", h.Texts())
+	}
+	// Switching back to A should present the deferred notice and expire it cleanly.
+	stateSig.Set(&a)
+	h.Frame()
+	if !h.HasText("From A") {
+		t.Fatalf("switching back to old state lost deferred notice: texts=%v", h.Texts())
+	}
+	h.Advance(800 * time.Millisecond)
+	if h.HasText("From A") || closedFromA != 1 {
+		t.Fatalf("deferred notice on restored state did not expire: closedFromA=%d texts=%v", closedFromA, h.Texts())
+	}
+}
+
+func TestNotificationWindowInactiveKeepsFocusedNoticePaused(t *testing.T) {
+	var state notification.State
+	closed := 0
+	h := testkit.New(t, func() {
+		notification.Viewport(&state, notification.ViewportOptions{})
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+
+	state.Show(notification.Notice{
+		ID:             "focused-job",
+		Title:          "Focused job",
+		Action:         "Review",
+		Duration:       time.Second,
+		NoPauseOnHover: true,
+		OnClose:        func() { closed++ },
+	})
+	h.Frame()
+	h.MoveTo(ui.Point{X: 8, Y: 390})
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Review") {
+		t.Fatal("action button did not receive keyboard focus")
+	}
+
+	h.SetWindowActive(false)
+	if !h.Focused("Review") {
+		t.Fatal("SetWindowActive(false) unexpectedly cleared button focus")
+	}
+	h.Advance(2 * time.Second)
+	if !h.HasText("Focused job") || closed != 0 {
+		t.Fatalf("inactive window appearance expired a focused notice: closed=%d texts=%v", closed, h.Texts())
+	}
+
+	h.SetWindowActive(true)
+	h.Advance(2 * time.Second)
+	if !h.HasText("Focused job") || closed != 0 {
+		t.Fatalf("restoring active window appearance lost focus pause: closed=%d texts=%v", closed, h.Texts())
+	}
+}
+
+func TestNotificationSameIDUpdateAnnouncesOnceWithScreenReader(t *testing.T) {
+	var state notification.State
+	var ctx *ui.Context
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		notification.Viewport(&state, notification.ViewportOptions{})
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.UseScreenReader()
+	h.Frame()
+	_ = h.Announcements()
+
+	state.Show(notification.Notice{ID: "job", Title: "Saving", Duration: -1})
+	h.Frame()
+	initial := h.Announcements()
+	if len(initial) != 1 || initial[0] != "Saving" {
+		t.Fatalf("initial show announcements = %q, want [Saving]", initial)
+	}
+
+	state.Show(notification.Notice{ID: "job", Title: "Saved", Duration: -1})
+	h.Frame()
+	h.Advance(150 * time.Millisecond)
+	updated := h.Announcements()
+	if len(updated) != 1 || !strings.Contains(updated[0], "Saved") {
+		t.Fatalf("same-ID update announcements = %q, want 1 announcement containing Saved", updated)
+	}
+
+	// An unmounted/queued notice pushed behind 3 native toasts still announces on update.
+	ctx.AddToast(ui.Toast{ID: "n1", Title: "Native 1", Timeout: -1})
+	ctx.AddToast(ui.Toast{ID: "n2", Title: "Native 2", Timeout: -1})
+	ctx.AddToast(ui.Toast{ID: "n3", Title: "Native 3", Timeout: -1})
+	h.Frame()
+	h.Advance(150 * time.Millisecond)
+	_ = h.Announcements()
+
+	state.Show(notification.Notice{ID: "job", Title: "Archived", Duration: -1})
+	h.Frame()
+	h.Advance(150 * time.Millisecond)
+	queued := h.Announcements()
+	if len(queued) != 1 || queued[0] != "Archived" {
+		t.Fatalf("unshown queued same-ID update announcements = %q, want [Archived]", queued)
+	}
+}
+
+func TestViewportStateSwitchReplacingPendingNoticeDoesNotLeakNativeCard(t *testing.T) {
+	t.Run("restore", func(t *testing.T) {
+		var a, b notification.State
+		stateSig := ui.NewSignal(&a)
+		oldYClosed, newYClosed := 0, 0
+
+		h := testkit.New(t, func() {
+			ui.DynamicOn(stateSig.Get, func(cur *notification.State) {
+				notification.Viewport(cur, notification.ViewportOptions{})
+			})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+
+		a.Show(notification.Notice{
+			ID:       "x",
+			Title:    "Notice X",
+			Duration: -1,
+			OnClose: func() {
+				a.Show(notification.Notice{
+					ID:             "y",
+					Title:          "New Y",
+					Duration:       600 * time.Millisecond,
+					NoPauseOnHover: true,
+					OnClose:        func() { newYClosed++ },
+				})
+			},
+		})
+		a.Show(notification.Notice{
+			ID:       "y",
+			Title:    "Old Y",
+			Duration: -1,
+			OnClose:  func() { oldYClosed++ },
+		})
+		h.Frame()
+
+		stateSig.Set(&b)
+		h.Frame()
+		if h.HasText("Old Y") || h.HasText("New Y") {
+			t.Fatalf("replacing pending notice during handoff leaked into new viewport: texts=%v", h.Texts())
+		}
+		if oldYClosed != 0 || newYClosed != 0 {
+			t.Fatalf("unexpected close callbacks during handoff: old=%d new=%d", oldYClosed, newYClosed)
+		}
+
+		stateSig.Set(&a)
+		h.Frame()
+		if !h.HasText("New Y") || h.HasText("Old Y") {
+			t.Fatalf("restored old state should show only New Y: texts=%v", h.Texts())
+		}
+		h.Advance(800 * time.Millisecond)
+		if h.HasText("New Y") || newYClosed != 1 || oldYClosed != 0 {
+			t.Fatalf("restored replacement notice did not expire cleanly: old=%d new=%d texts=%v", oldYClosed, newYClosed, h.Texts())
+		}
+	})
+
+	t.Run("dismiss_before_restore", func(t *testing.T) {
+		var a, b notification.State
+		stateSig := ui.NewSignal(&a)
+		oldYClosed, newYClosed := 0, 0
+
+		h := testkit.New(t, func() {
+			ui.DynamicOn(stateSig.Get, func(cur *notification.State) {
+				notification.Viewport(cur, notification.ViewportOptions{})
+			})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+
+		a.Show(notification.Notice{
+			ID:       "x",
+			Title:    "Notice X",
+			Duration: -1,
+			OnClose: func() {
+				a.Show(notification.Notice{
+					ID:       "y",
+					Title:    "New Y",
+					Duration: -1,
+					OnClose:  func() { newYClosed++ },
+				})
+			},
+		})
+		a.Show(notification.Notice{
+			ID:       "y",
+			Title:    "Old Y",
+			Duration: -1,
+			OnClose:  func() { oldYClosed++ },
+		})
+		h.Frame()
+
+		stateSig.Set(&b)
+		h.Frame()
+		if h.HasText("Old Y") || h.HasText("New Y") {
+			t.Fatalf("new viewport leaked notice y: texts=%v", h.Texts())
+		}
+
+		a.Dismiss("y")
+		h.Frame()
+		if newYClosed != 1 || oldYClosed != 0 {
+			t.Fatalf("dismiss before restore: old=%d new=%d, want old=0 new=1", oldYClosed, newYClosed)
+		}
+		if h.HasText("Old Y") || h.HasText("New Y") {
+			t.Fatalf("new viewport retained stale card after old state dismiss: texts=%v", h.Texts())
+		}
+
+		stateSig.Set(&a)
+		h.Frame()
+		if h.HasText("Old Y") || h.HasText("New Y") || newYClosed != 1 || oldYClosed != 0 {
+			t.Fatalf("restoring dismissed state revived notice: old=%d new=%d texts=%v", oldYClosed, newYClosed, h.Texts())
+		}
+	})
+}
+
+func TestNotificationCollapsibleTuckedDualFieldUpdateAnnouncesTitleAndDescription(t *testing.T) {
+	setup := func(t *testing.T) (*testkit.Harness, *notification.State) {
+		t.Helper()
+		var state notification.State
+		h := testkit.New(t, func() {
+			notification.Viewport(&state, notification.ViewportOptions{Stack: notification.StackCollapsible})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.UseScreenReader()
+		h.Frame()
+		_ = h.Announcements()
+
+		state.Show(notification.Notice{ID: "job", Title: "Processing", Duration: -1})
+		state.Show(notification.Notice{ID: "other", Title: "Other", Duration: -1})
+		h.Frame()
+		h.Advance(150 * time.Millisecond)
+		_ = h.Announcements()
+		return h, &state
+	}
+
+	assertSingleTitleAndDesc := func(t *testing.T, got []string) {
+		t.Helper()
+		titleHits, descHits := 0, 0
+		for _, msg := range got {
+			titleHits += strings.Count(msg, "Failed")
+			descHits += strings.Count(msg, "Sign in again to retry")
+		}
+		if titleHits != 1 || descHits != 1 {
+			t.Fatalf("announcements = %q (titleHits=%d descHits=%d), want 1 each", got, titleHits, descHits)
+		}
+	}
+
+	t.Run("stays_tucked", func(t *testing.T) {
+		h, state := setup(t)
+		state.Show(notification.Notice{
+			ID:          "job",
+			Title:       "Failed",
+			Description: "Sign in again to retry",
+			Duration:    -1,
+		})
+		h.Frame()
+		h.Advance(150 * time.Millisecond)
+		assertSingleTitleAndDesc(t, h.Announcements())
+	})
+
+	t.Run("revealed_same_frame", func(t *testing.T) {
+		h, state := setup(t)
+		state.Show(notification.Notice{
+			ID:          "job",
+			Title:       "Failed",
+			Description: "Sign in again to retry",
+			Duration:    -1,
+		})
+		state.Dismiss("other")
+		h.Frame()
+		h.Advance(150 * time.Millisecond)
+		assertSingleTitleAndDesc(t, h.Announcements())
+	})
 }

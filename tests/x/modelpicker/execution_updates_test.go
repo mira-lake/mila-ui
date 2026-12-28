@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"image/color"
 	"testing"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
@@ -330,5 +332,182 @@ func TestExecutionResizeKeepsModelScroll(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if selected != "1" {
 		t.Fatalf("keyboard selection after resizing: %q", selected)
+	}
+}
+
+func TestExecutionTriggerDisambiguatesLiveSources(t *testing.T) {
+	var state modelpicker.State
+	t.Cleanup(state.Dismiss)
+	models := []modelpicker.Model{
+		{ID: "one", Label: "Twin", ProviderID: "a"},
+		{ID: "two", Label: "TWIN", ProviderID: "b", Provider: "Remote"},
+	}
+	providers := []modelpicker.Provider{{ID: "a", Label: "Local"}, {ID: "b", Label: "Team"}}
+	selected := ui.NewSignal("one")
+	catalog, channels := ui.NewSignal(0), ui.NewSignal(0)
+	renderCalls := 0
+	h := testkit.NewToolbar(t, 760, 560, false, func() {
+		modelpicker.Picker(&state, modelpicker.Options{
+			CompactTrigger: func() bool { renderCalls++; return false },
+			Models:         func() []modelpicker.Model { catalog.Get(); return models },
+			Providers:      func() []modelpicker.Provider { channels.Get(); return providers },
+			ProviderID:     prop.Str("a"), ModelID: selected.Get,
+		})
+	})
+	check := func(label string) {
+		t.Helper()
+		h.Frame()
+		h.MustAccessByRole(ui.RoleButton, label)
+	}
+	check("Twin · Local")
+	width := h.MustFind("Twin · Local").W
+	before := renderCalls
+	models[1].Favorite = true
+	catalog.Notify()
+	check("Twin · Local")
+	if before == 0 || renderCalls != before {
+		t.Errorf("unrelated favorite rebuilt trigger content: renders %d -> %d", before, renderCalls)
+	}
+	providers[0].Label = "A much longer channel name"
+	channels.Notify()
+	check("Twin · A much longer channel name")
+	if got := h.MustFind("Twin · A much longer channel name").W; got != width {
+		t.Errorf("source changed the compact width from %v to %v", width, got)
+	}
+	providers[0].Label = "Local"
+	channels.Notify()
+	check("Twin · Local")
+	h.MustHover("Twin · Local")
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, "Twin · Local")
+	selected.Set("two")
+	check("TWIN · Team")
+	h.MustAccessByRole(ui.RoleTooltip, "TWIN · Team")
+	providers[1].Badge = "EU"
+	channels.Notify()
+	check("TWIN · EU")
+	h.MustAccessByRole(ui.RoleTooltip, "TWIN · EU")
+	h.MoveTo(ui.Point{})
+	providers = nil
+	channels.Notify()
+	check("TWIN · Remote")
+	models[1].ProviderID, models[1].Provider = "", ""
+	models[0].ProviderID = ""
+	catalog.Notify()
+	check("TWIN")
+	models[1].ProviderID = "b"
+	models[0].Label = "Other"
+	catalog.Notify()
+	check("TWIN")
+}
+
+func TestExecutionSearchRespectsControlledProvider(t *testing.T) {
+	var state modelpicker.State
+	t.Cleanup(state.Dismiss)
+	selected := ui.NewSignal("first")
+	h := testkit.NewToolbar(t, 760, 560, false, func() {
+		modelpicker.Panel(&state, modelpicker.Options{
+			Models: testkit.Fixed([]modelpicker.Model{
+				{ID: "first", Label: "First", ProviderID: "a"},
+				{ID: "second", Label: "Second", ProviderID: "b"},
+			}),
+			Providers:  testkit.Fixed([]modelpicker.Provider{{ID: "a", Label: "Local"}, {ID: "b", Label: "Team"}}),
+			ProviderID: prop.Str("a"), ModelID: selected.Get, OnModelChange: selected.Set,
+			OnProviderChange: func(id string) { t.Errorf("search requested provider %q", id) },
+		}, 640)
+	})
+	h.MustClick("Search models…")
+	h.Type("Sec")
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(2)
+	h.Type("ond")
+	if selected.Peek() != "second" || state.Query != "Second" {
+		t.Fatalf("selection=%q, query=%q", selected.Peek(), state.Query)
+	}
+	h.Key(0, ui.KeyEscape)
+	checkPickerOptions(t, h, "First")
+}
+
+func TestExecutionKeyboardScroll(t *testing.T) {
+	var state modelpicker.State
+	t.Cleanup(state.Dismiss)
+	outer := ui.NewScrollState()
+	models := make([]modelpicker.Model, 20)
+	for i := range models {
+		models[i] = modelpicker.Model{ID: fmt.Sprint(i), Label: fmt.Sprintf("Choice %02d", i)}
+	}
+	selected := ui.NewSignal("0")
+	h := testkit.NewToolbar(t, 760, 640, false, func() {
+		testkit.WithReducedMotion(func() {
+			ui.ScrollView().TrackScroll(outer).Style(s.Width(640), s.Height(190)).Children(func() {
+				modelpicker.Panel(&state, modelpicker.Options{
+					Models: testkit.Fixed(models), ModelID: selected.Get, OnModelChange: selected.Set,
+				}, 520)
+			})
+		})
+	})
+	h.MustClick("Search models…")
+	h.Type("Choice")
+	for range 12 {
+		h.Key(0, ui.KeyDown)
+	}
+	h.SettleFrames(2)
+	if outer.MaxY() == 0 || h.MustAccessByRole(ui.RoleListItem, "Choice 12").Offscreen || !h.MustAccessByRole(ui.RoleListItem, "Choice 00").Offscreen {
+		t.Error("keyboard navigation did not reveal the target in the clipped panel")
+	}
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(2)
+	if selected.Peek() != "12" {
+		t.Errorf("keyboard selected model %s", selected.Peek())
+	}
+}
+
+func TestExecutionReopenRevealsSelectedModel(t *testing.T) {
+	var state modelpicker.State
+	t.Cleanup(state.Dismiss)
+	models := make([]modelpicker.Model, 20)
+	for i := range models {
+		models[i] = modelpicker.Model{ID: fmt.Sprint(i), Label: fmt.Sprintf("Choice %02d", i), ProviderID: "local"}
+	}
+	selected := ui.NewSignal("0")
+	h := testkit.NewToolbar(t, 760, 640, false, func() {
+		testkit.WithReducedMotion(func() {
+			modelpicker.Picker(&state, modelpicker.Options{
+				Providers:  testkit.Fixed([]modelpicker.Provider{{ID: "local", Label: "Local"}, {ID: "remote", Label: "Remote"}}),
+				ProviderID: prop.Str("local"),
+				Models:     testkit.Fixed(models), ModelID: selected.Get, OnModelChange: selected.Set,
+			})
+		})
+	})
+	h.MustClick("Choice 00")
+	h.MustClick("Search models…")
+	h.Type("19")
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(2)
+	h.Key(0, ui.KeyEscape)
+	check := func() {
+		t.Helper()
+		row := h.MustAccessByRole(ui.RoleListItem, "Choice 19")
+		if row.Offscreen || !row.Selected {
+			t.Errorf("last row offscreen=%t selected=%t", row.Offscreen, row.Selected)
+		}
+	}
+	check()
+	h.MustClick("Search models…")
+	h.Type("00")
+	h.MustClick("Local")
+	check()
+	h.Key(0, ui.KeyEscape)
+	h.MustClick("Choice 19")
+	check()
+	h.Scroll(h.MustAccessByRole(ui.RoleListItem, "Choice 19").Bounds.Center(), 0, -600)
+	h.MustClick("Local")
+	if !h.MustAccessByRole(ui.RoleListItem, "Choice 19").Offscreen {
+		t.Error("clicking the rail without searching interrupted browsing")
+	}
+	selected.Set("18")
+	h.Frame()
+	if !h.MustAccessByRole(ui.RoleListItem, "Choice 18").Offscreen {
+		t.Error("a live selection update interrupted browsing")
 	}
 }

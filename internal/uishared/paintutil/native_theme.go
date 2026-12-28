@@ -103,6 +103,10 @@ func stampFloat(h uint64, f float32) uint64 {
 }
 
 func stampColor(h uint64, c s.Color) uint64 {
+	return stampColorAt(h, c, 0)
+}
+
+func stampColorAt(h uint64, c s.Color, depth int) uint64 {
 	v := uint64(c.R) | uint64(c.G)<<8 | uint64(c.B)<<16 | uint64(c.A)<<24 | uint64(c.Token())<<32
 	if c.IsSet() {
 		v |= 1 << 40
@@ -110,7 +114,12 @@ func stampColor(h uint64, c s.Color) uint64 {
 	h = stampMix(h, v)
 	if c.Themed() && c.Token() == 0 {
 		if light, dark, ok := c.Pair(); ok {
-			return stampColor(stampColor(h, light), dark)
+			// Theme.Resolve stops following themed children after depth
+			// eight. Shared pairs can otherwise expand exponentially.
+			if depth > 8 {
+				return stampMix(h, 1<<41)
+			}
+			return stampColorAt(stampColorAt(h, light, depth+1), dark, depth+1)
 		}
 	}
 	if r, g, b, ok := c.Wide(); ok {
@@ -257,7 +266,7 @@ func TokenStamp(tok *theme.Tokens) uint64 {
 			n.Background, n.Surface, n.Text, n.TextMuted,
 			n.SurfaceHover, n.SurfacePressed, n.AccentHover, n.AccentPressed, n.AccentText,
 			n.Success, n.Warning, n.Danger, n.Selection, n.Scrollbar, n.Inverse, n.InverseText,
-			n.Border, n.BorderStrong, n.Accent, n.InactiveAccent, n.Focus,
+			n.Border, n.BorderStrong, n.Accent, n.InactiveAccent, n.Focus, n.MenuHighlight, n.MenuHighlightText,
 			bar.Track, bar.Thumb, bar.Hover, bar.Active,
 		})
 		h = stampFloats(h, []float32{

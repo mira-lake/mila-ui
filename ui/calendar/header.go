@@ -152,6 +152,7 @@ func buildCalendarHeader(
 	fixedFirst *time.Weekday,
 	readOnlyProp prop.Bool,
 	pick func(time.Time) bool,
+	anchorPointer func(*State),
 ) {
 	isUnitMode := ui.NewMemo(func() bool {
 		g := gridMemo.Get()
@@ -196,13 +197,14 @@ func buildCalendarHeader(
 				s.FontWeight(s.Semibold),
 			)
 		}, func() {
+			headingDisabled := ui.NewMemo(func() bool { g := gridMemo.Get(); return g == nil || g.disabled })
 			heading := button.Button(titleText, button.Options{
 				Style: button.Style{
 					Variant: button.Quiet,
 					Size:    button.Small,
 				},
-			}).Disabled(func() bool { g := gridMemo.Get(); return g == nil || g.disabled })
-			styleCalendarHeaderText(heading,
+			}).Disabled(headingDisabled)
+			styleCalendarHeaderText(heading, tokens, headingDisabled,
 				s.Shrink(1),
 				s.MinWidth(0),
 				s.Justify(s.Start),
@@ -224,13 +226,13 @@ func buildCalendarHeader(
 			ui.Show(showTodayMemo, func() {
 				buildCalendarCurrentAction(ctx, tokens, calMemo, sampleLiveToday, constraintsFn, fixedFirst, readOnlyProp, pick)
 			})
-			buildCalendarArrow(ctx, gridMemo, calMemo, true)
-			buildCalendarArrow(ctx, gridMemo, calMemo, false)
+			buildCalendarArrow(ctx, gridMemo, calMemo, true, anchorPointer)
+			buildCalendarArrow(ctx, gridMemo, calMemo, false, anchorPointer)
 		})
 	})
 }
 
-func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calendarGridSnap], calMemo ui.Reader[calendarViewSnap], back bool) {
+func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calendarGridSnap], calMemo ui.Reader[calendarViewSnap], back bool, anchorPointer func(*State)) {
 	delta := 1
 	labelKey := "Next"
 	if back {
@@ -262,7 +264,7 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 	} else {
 		header.next.Bind(arrowBtn)
 	}
-	bindCalendarUnitKeys(arrowBtn, calMemo, -1, nil)
+	bindCalendarUnitKeys(arrowBtn, calMemo, -1, anchorPointer)
 	mount.BindGuardedClick(arrowBtn, nil, func() {
 		g := gridMemo.Peek()
 		if g.canStepPage(delta) {
@@ -272,7 +274,7 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 	})
 }
 
-func styleCalendarHeaderText(b ui.Element, attrs ...s.Attr) ui.Element {
+func styleCalendarHeaderText(b ui.Element, tokens ui.Reader[*theme.Tokens], disabled ui.Reader[bool], attrs ...s.Attr) ui.Element {
 	// Text actions stay on the header surface; native focus rings remain intact.
 	// The title's adjacent spacer owns flexible room, not its hit/hover region.
 	if len(attrs) > 0 {
@@ -281,7 +283,16 @@ func styleCalendarHeaderText(b ui.Element, attrs ...s.Attr) ui.Element {
 	b.Style(
 		s.Background(s.Transparent),
 		s.BorderColor(s.Transparent),
-		theme.Style(func(tok *theme.Tokens) s.Attr {
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			disAttr := s.Disabled(
+				s.Background(s.Transparent),
+				s.BorderColor(s.Transparent),
+				s.TextColor(tok.Disabled.Text),
+			)
+			if disabled != nil && disabled.Get() {
+				return disAttr
+			}
 			return s.Of(
 				s.Hover(
 					s.Background(s.Transparent),
@@ -293,11 +304,7 @@ func styleCalendarHeaderText(b ui.Element, attrs ...s.Attr) ui.Element {
 					s.BorderColor(s.Transparent),
 					s.TextColor(tok.Action.InlineHover),
 				),
-				s.Disabled(
-					s.Background(s.Transparent),
-					s.BorderColor(s.Transparent),
-					s.TextColor(tok.Disabled.Text),
-				),
+				disAttr,
 			)
 		}),
 	)
@@ -338,6 +345,7 @@ func buildCalendarCurrentAction(
 		return currentSpec{key: k, disabled: dis}
 	}, func(a, b currentSpec) bool { return a == b })
 
+	actionDisabled := ui.NewMemo(func() bool { return specMemo.Get().disabled })
 	action := button.Button(
 		func() string { return calendarTextFor(ctx.Value(), specMemo.Get().key) },
 		button.Options{
@@ -346,8 +354,8 @@ func buildCalendarCurrentAction(
 				Size:    button.Small,
 			},
 		},
-	).Disabled(func() bool { return specMemo.Get().disabled })
-	styleCalendarHeaderText(action,
+	).Disabled(actionDisabled)
+	styleCalendarHeaderText(action, tokens, actionDisabled,
 		paintutil.CaptionSize(tokens),
 		s.Padding(0, theme.SpaceMicro),
 	)

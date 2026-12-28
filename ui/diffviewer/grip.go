@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // The native editor centers its one-DIP divider inside the connector band.
@@ -36,16 +37,35 @@ func (v *viewer) splitPaneLayout(rX, width, gutter, char, percent, trackWidth fl
 }
 
 func (v *viewer) splitPanes(width, char, percent, trackWidth float32) diffviewercore.PaneLayout {
-	d := v.d
-	gutter := diffviewercore.GutterWidth(char, d.Old.LineCount(), d.New.LineCount(), d.NoLineNumbers)
+	gutter := v.gutterWidth(char, v.panelLineHeight())
 	return v.splitPaneLayout(0, width, gutter, char, percent, trackWidth, false)
+}
+
+// Both the grip and file notes are siblings of the native placer. Its
+// relayout alone does not refresh either sibling. Renderer-only preview
+// revisions leave the pane geometry intact.
+func (v *viewer) watchSplitLayout(refresh func()) {
+	type geometry struct {
+		config, appearance uint64
+		digits             int
+		inset              float32
+	}
+	readers.WatchChange(func() any {
+		ob := v.observed.Get()
+		return geometry{
+			config:     v.config.Get().layoutGen,
+			appearance: v.app.Get().gen,
+			digits:     diffviewercore.GutterDigits(max(ob.old.LineCount(), ob.new.LineCount(), v.patchLine.Get())),
+			inset:      v.panels.findInset.Get(),
+		}
+	}, refresh)
 }
 
 // The native divider owns the line and its keyboard tab stop. Its grip
 // uses window distances and accepts every button. Intercept auxiliary
 // presses, transformed drags, and drags while empty-side file notes need
 // same-frame alignment.
-func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
+func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) ui.Element {
 	d := v.d
 	var limit, room float32
 	var anchor ui.Point
@@ -67,6 +87,7 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 		hidden.Set(!in)
 		grip.Repaint()
 	})
+	v.watchSplitLayout(grip.Repaint)
 	grip.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !input.Valid() {
 			return
@@ -93,7 +114,12 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 		x1, y1 := input.LocalToWindow(1, 0)
 		return *auxiliary || v.notes.Valid() || x1-x0 != 1 || y1 != y0
 	})
-	cancel := func() { active = false }
+	cancel := func() {
+		if active {
+			active = false
+			grip.Repaint()
+		}
+	}
 	grip.OnPressOutside(cancel)
 	ui.Watch(v.panels.blocked.Get, func(blocked, _ bool) {
 		if blocked {
@@ -105,6 +131,7 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 		if next != leftWidth() {
 			last = 100 * next / room
 			d.SplitPercent = last
+			grip.Repaint()
 			input.Relayout()
 			if v.notes.Valid() {
 				v.notes.Relayout()
@@ -140,8 +167,9 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 			anchor, start, last = ev.Window, leftWidth(), d.SplitPercent
 			revision = v.config.Peek().revision
 			active = true
+			grip.Repaint()
 		case ui.PointerMove, ui.PointerRelease:
-			if !active || last != d.SplitPercent || revision != v.config.Peek().revision {
+			if !active || math.Float32bits(last) != math.Float32bits(d.SplitPercent) || revision != v.config.Peek().revision {
 				cancel()
 				return
 			}
@@ -159,4 +187,5 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 			cancel()
 		}
 	})
+	return grip
 }

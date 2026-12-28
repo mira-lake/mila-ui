@@ -216,6 +216,13 @@ func TestDropdownMenuGroupHeaderAndFooterValidateLiveState(t *testing.T) {
 	reset := menuAccess(t, tt, ui.RoleMenuItem, "Reset").Bounds
 	resetPt := ui.Point{X: reset.X + reset.W/2, Y: reset.Y + reset.H/2}
 	tt.Press(resetPt, 0)
+	groups[0].ActionLabel = "Show all"
+	tt.Release(resetPt)
+	if groupCalls != 0 {
+		t.Fatal("renamed command received old press")
+	}
+	groups[0].ActionLabel = "Reset"
+	tt.Press(resetPt, 0)
 	groups[0].OnAction = nil
 	tt.Release(resetPt)
 	if groupCalls != 0 {

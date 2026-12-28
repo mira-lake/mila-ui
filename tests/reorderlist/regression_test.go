@@ -1563,6 +1563,125 @@ func TestKeyboardMoveSettleInterruptedByDragCancelDoesNotReplaySibling(t *testin
 	}
 }
 
+func TestKeyboardMoveSettleInterruptedBySameFrameDragDoesNotReplaySibling(t *testing.T) {
+	cases := []struct {
+		name       string
+		sameSlot   bool
+		rejectZero bool
+	}{
+		{name: "same-slot-drop", sameSlot: true},
+		{name: "disallowed-slot-drop", rejectZero: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var state reorderlist.State
+			entries := ui.NewSignalFunc([]reorderlist.Item{
+				{ID: "a", Title: "Alpha"},
+				{ID: "b", Title: "Beta"},
+				{ID: "c", Title: "Gamma"},
+			}, nil)
+			moves := 0
+			tt := testkit.New(t, func() {
+				reorderlist.List(&state, entries, reorderlist.Options{
+					Compact: true,
+					CanMove: func(m reorderlist.Move) bool {
+						return !tc.rejectZero || m.To != 0
+					},
+					OnReorder: func(m reorderlist.Move) {
+						moves++
+						entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
+					},
+				})
+			}, testkit.WithSize(360, 260))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			beforeA, ok := tt.Find("Alpha")
+			if !ok {
+				t.Fatal("missing Alpha")
+			}
+			beforeB, ok := tt.Find("Beta")
+			if !ok {
+				t.Fatal("missing Beta")
+			}
+
+			// Move 1: keyboard move Alpha 0 -> 1 so Beta settles 1 -> 0 with FromOrd hold.
+			state.FocusHandle("a")
+			tt.Frame()
+			tt.Key(0, ui.KeyDown)
+			tt.Frame()
+			if moves != 1 || entries.Peek()[0].ID != "b" || entries.Peek()[1].ID != "a" {
+				t.Fatalf("move 1 not adopted: moves=%d entries=%+v", moves, entries.Peek())
+			}
+
+			// In the same frame (before settleLoop's second frame clears FromOrd),
+			// press Alpha's grip, lift past DragThreshold, and release without committing.
+			gxA, gyA, _ := gripCenter(t, tt, "Alpha", 2, 3)
+			dy := float32(10)
+			if tc.sameSlot {
+				dy = beforeB.Y - beforeA.Y
+			}
+			tt.Drag(ui.Point{X: gxA, Y: gyA}, ui.Point{X: gxA, Y: gyA + dy})
+			if moves != 1 {
+				t.Fatalf("expected non-commit drag, got moves=%d", moves)
+			}
+
+			// Lift must have cleared Beta's stale move-1 settle so release never
+			// re-holds Beta at stale ordinal "02" (hiding "01") or jumps Beta back to beforeB.Y.
+			afterA, ok := tt.Find("Alpha")
+			if !ok {
+				t.Fatal("missing Alpha after same-frame drag")
+			}
+			afterB, ok := tt.Find("Beta")
+			if !ok {
+				t.Fatal("missing Beta after same-frame drag")
+			}
+			ord01, ok := tt.AccessNamed("01")
+			if !ok {
+				t.Fatal("missing ordinal 01 after same-frame drag: sibling Beta retained stale move-1 FromOrd")
+			}
+			ord02, ok := tt.AccessNamed("02")
+			if !ok {
+				t.Fatal("missing ordinal 02 after same-frame drag")
+			}
+			abs32 := func(v float32) float32 {
+				if v < 0 {
+					return -v
+				}
+				return v
+			}
+			if abs32(ord01.Bounds.Y-afterB.Y) > 12 || abs32(ord02.Bounds.Y-afterA.Y) > 12 {
+				t.Fatalf("same-frame drag held stale ordinals: alphaY=%.1f betaY=%.1f ord01Y=%.1f ord02Y=%.1f",
+					afterA.Y, afterB.Y, ord01.Bounds.Y, ord02.Bounds.Y)
+			}
+
+			// Beta should continue gliding smoothly toward beforeA.Y rather than restarting from beforeB.Y.
+			tt.Advance(48 * time.Millisecond)
+			midB, ok := tt.Find("Beta")
+			if !ok {
+				t.Fatal("missing Beta mid-settle")
+			}
+			midPoint := (beforeA.Y + beforeB.Y) / 2
+			if midB.Y >= midPoint {
+				t.Fatalf("Beta restarted stale move-1 FLIP settle after same-frame drag: beforeA=%.1f beforeB=%.1f midB=%.1f",
+					beforeA.Y, beforeB.Y, midB.Y)
+			}
+
+			tt.Advance(500 * time.Millisecond)
+			finalB, ok := tt.Find("Beta")
+			if !ok {
+				t.Fatal("missing Beta after settle")
+			}
+			if finalB.Y > beforeA.Y+2 {
+				t.Fatalf("Beta did not rest at top slot: beforeA=%.1f finalB=%.1f", beforeA.Y, finalB.Y)
+			}
+			if tt.FrameRequested() || tt.Animating() {
+				t.Fatal("list did not settle idle after same-frame drag")
+			}
+		})
+	}
+}
+
 func TestDeclinedKeyboardMoveDoesNotReplayPreviousSettle(t *testing.T) {
 	var state reorderlist.State
 	entries := ui.NewSignalFunc([]reorderlist.Item{

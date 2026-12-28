@@ -307,3 +307,110 @@ func BenchmarkNotificationStackRotation(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestNotificationCloseReplacementDuringPress(t *testing.T) {
+	for _, key := range []bool{false, true} {
+		t.Run(fmt.Sprintf("keyboard=%t", key), func(t *testing.T) {
+			var st notification.State
+			h := testkit.New(t, func() { notification.Viewport(&st, notification.ViewportOptions{}) }, testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			var oldCloses, newCloses int
+			st.Show(notification.Notice{
+				ID:       "job",
+				Title:    "Draft",
+				Duration: -1,
+				OnClose:  func() { oldCloses++ },
+			})
+			h.Frame()
+
+			closeBtn, ok := h.AccessByRole(ui.RoleButton, "Close notification")
+			if !ok {
+				t.Fatal("missing close button")
+			}
+			if key {
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Close notification") {
+					t.Fatal("close button did not receive focus")
+				}
+				h.KeyPress(0, ui.KeySpace)
+			} else {
+				h.Press(closeBtn.Bounds.Center(), 0)
+			}
+
+			st.Show(notification.Notice{
+				ID:       "job",
+				Title:    "Published",
+				Duration: -1,
+				OnClose:  func() { newCloses++ },
+			})
+			h.Frame()
+
+			if key {
+				h.KeyRelease(0, ui.KeySpace)
+			} else {
+				h.Release(closeBtn.Bounds.Center())
+			}
+			h.Frame()
+
+			if oldCloses != 0 || newCloses != 0 || !h.HasText("Published") {
+				t.Fatalf("cross-generation close release dismissed replaced notice: old=%d new=%d texts=%v", oldCloses, newCloses, h.Texts())
+			}
+			if err := h.Click("Close notification"); err != nil || newCloses != 1 || h.HasText("Published") {
+				t.Fatalf("fresh close click failed: err=%v new=%d texts=%v", err, newCloses, h.Texts())
+			}
+		})
+	}
+}
+
+func TestNotificationCanceledPressDoesNotSwallowNextDirectActivation(t *testing.T) {
+	for _, mode := range []string{"outside_release", "pointer_cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			var st notification.State
+			h := testkit.New(t, func() { notification.Viewport(&st, notification.ViewportOptions{}) }, testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			oldAct, newAct := 0, 0
+			st.Show(notification.Notice{
+				ID:       "job",
+				Title:    "Draft",
+				Action:   "Open",
+				Duration: -1,
+				OnAction: func() { oldAct++ },
+			})
+			h.Frame()
+
+			btn, ok := h.AccessByRole(ui.RoleButton, "Open")
+			if !ok {
+				t.Fatal("missing action button")
+			}
+			h.Press(btn.Bounds.Center(), 0)
+			if mode == "pointer_cancel" {
+				h.CancelPress()
+			} else {
+				h.Release(ui.Point{X: 2, Y: 2})
+			}
+			h.Frame()
+
+			st.Show(notification.Notice{
+				ID:       "job",
+				Title:    "Published",
+				Action:   "Edit",
+				Duration: -1,
+				OnAction: func() { newAct++ },
+			})
+			h.Frame()
+
+			// Ensure button is focused and trigger direct activation without a new
+			// pointer/Space press (same engine activate() path as assistive tech Press).
+			if !h.Focused("Edit") {
+				if err := h.Focus("Edit"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.KeyRepeat(0, ui.KeyEnter)
+			h.Frame()
+			if oldAct != 0 || newAct != 1 || h.HasText("Published") {
+				t.Fatalf("canceled press swallowed first direct activation: oldAct=%d newAct=%d texts=%v", oldAct, newAct, h.Texts())
+			}
+		})
+	}
+}

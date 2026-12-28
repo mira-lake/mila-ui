@@ -128,6 +128,7 @@ type narrativeScript struct {
 	endAt           int64
 
 	question, approval int // gate event indices
+	approvalGroup      string
 	final              int // prose replaced after a denial
 	compaction, recap  int
 }
@@ -236,6 +237,7 @@ func readNarrativePlayback() *narrativeScript {
 			switch e.Kind {
 			case "approval":
 				s.approval = i
+				s.approvalGroup = open.id
 			case "plan":
 				s.prevPlan[i] = lastPlan
 				lastPlan = i
@@ -325,6 +327,7 @@ type toolCallStoryDemo struct {
 	elapsed  int64         // compressed-timeline offset in ms
 	speed    string
 
+	recorded bool // Showing the fixed answers supplied by skipToEnd.
 	answered bool
 	decision string // "" pending, "approved", "denied"
 
@@ -360,6 +363,7 @@ func (d *toolCallStoryDemo) resetPlaybackState() {
 	d.groups = make(map[string]*toolcall.GroupState)
 	d.approval = commandApprovalReplay{}
 	d.question = questionReplay{}
+	d.recorded = false
 	d.answered = false
 	d.decision = ""
 	d.elapsed = 0
@@ -388,6 +392,7 @@ func (d *toolCallStoryDemo) skipToEnd() {
 		speed:       speed,
 		playing:     false,
 		elapsed:     script.endAt,
+		recorded:    true,
 		answered:    true,
 		decision:    "approved",
 	}

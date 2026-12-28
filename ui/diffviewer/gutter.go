@@ -114,7 +114,34 @@ func splitLineShape(l *ui.TextLayout) (float32, spanProjector) {
 	}
 }
 
+func (v *viewer) gutterWidth(charW, lh float32) float32 {
+	d := v.d
+	marks := diffviewercore.GutterMarks{Any: len(d.GutterMarks) > 0}
+	for _, m := range d.GutterMarks {
+		switch m.Icon {
+		case editor.GutterDot:
+		case editor.GutterBookmark:
+			marks.Bookmark = true
+		default:
+			marks.OtherIcon = true
+		}
+		if marks.OtherIcon && marks.Bookmark {
+			break
+		}
+	}
+	return marks.Width(charW, lh, max(d.Old.LineCount(), v.patchLine.Peek()), d.New.LineCount(), d.NoLineNumbers)
+}
+
+// One entry per mounted pane. Compare colors by value so a host editing its
+// syntax palette in place invalidates the derived washes too.
+type gutterPalette struct {
+	face               *ui.Theme
+	bg, added, deleted st.Color
+}
+
 func (local *viewer) paintGutter(input ui.Element) {
+	var last gutterPalette
+	var bg, addTint, delTint st.Color
 	s := local.d
 	dirReader := mount.WatchDirection(local.c, input)
 	ui.OnCleanup(func() {
@@ -158,32 +185,34 @@ func (local *viewer) paintGutter(input ui.Element) {
 		)
 		needGutter := flags.NeedGutter
 		needEmptyOldFiller := flags.NeedEmptyOldFiller && !s.Connectors
-		needClassicSplitWords := flags.NeedClassicSplitWords
+		needClassicSplitWords := flags.NeedClassicSplitWords && !s.Connectors
 		if local.stats.Comparing || len(local.stats.Hunks) == 0 || (!needGutter && !needEmptyOldFiller && !needClassicSplitWords) {
 			return
 		}
-		def := editor.DefaultTheme(face)
-		bg, added, deleted := def.Background, def.Added, def.Deleted
-		if s.Theme != nil {
-			if s.Theme.Background != (st.Color{}) {
-				bg = s.Theme.Background
-			}
-			if s.Theme.Added != (st.Color{}) {
-				added = s.Theme.Added
-			}
-			if s.Theme.Deleted != (st.Color{}) {
-				deleted = s.Theme.Deleted
-			}
+		key := gutterPalette{face: face}
+		if t := s.Theme; t != nil {
+			key.bg, key.added, key.deleted = t.Background, t.Added, t.Deleted
 		}
-		var addTint, delTint st.Color
-		if needGutter {
+		if key != last {
+			last = key
+			if key.bg == (st.Color{}) || key.added == (st.Color{}) || key.deleted == (st.Color{}) {
+				def := editor.DefaultTheme(face)
+				if key.bg == (st.Color{}) {
+					key.bg = def.Background
+				}
+				if key.added == (st.Color{}) {
+					key.added = def.Added
+				}
+				if key.deleted == (st.Color{}) {
+					key.deleted = def.Deleted
+				}
+			}
+			bg = key.bg
 			dark := codechrome.IsDarkBackgroundInTheme(face, bg)
-			addTint = codechrome.SolveDiffGutterTintInTheme(face, bg, added, dark)
-			delTint = codechrome.SolveDiffGutterTintInTheme(face, bg, deleted, dark)
-			if addTint.A == 0 && delTint.A == 0 {
-				needGutter = false
-			}
+			addTint = codechrome.SolveDiffGutterTintInTheme(face, bg, key.added, dark)
+			delTint = codechrome.SolveDiffGutterTintInTheme(face, bg, key.deleted, dark)
 		}
+		needGutter = needGutter && (addTint.A > 0 || delTint.A > 0)
 		if !needGutter && !needEmptyOldFiller && !needClassicSplitWords {
 			return
 		}
@@ -226,7 +255,8 @@ func (local *viewer) paintGutter(input ui.Element) {
 		}
 		textCache := local.textCache
 		charW, oneLineH := codechrome.MeasureCharSize(p, font)
-		gutterW := diffviewercore.GutterWidth(charW, s.Old.LineCount(), s.New.LineCount(), s.NoLineNumbers)
+		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
+		gutterW := local.gutterWidth(charW, lh)
 		scrollY := s.ScrollY()
 		layout := toCoreLayout(s.Layout)
 		unified := layout == diffviewercore.LayoutUnified
@@ -237,7 +267,6 @@ func (local *viewer) paintGutter(input ui.Element) {
 		}
 		trackW := diffviewercore.TrackWidth(s.NoScrollbars, s.FitContent, themeTrackW)
 		pane := local.splitPaneLayout(r.X, r.W, gutterW, charW, s.SplitPercent, themeTrackW, unified)
-		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
 		lineTop := stateLineTop(s)
 
 		if needEmptyOldFiller && !s.NoBackground && !unified && s.Old.Len() == 0 && s.New.Len() > 0 {
@@ -278,20 +307,20 @@ func (local *viewer) paintGutter(input ui.Element) {
 					GutterW:           gutterW,
 					CharW:             charW,
 					TrackW:            trackW,
-					NoLineNumbers:     s.NoLineNumbers,
 					ClassicIndicators: classicIndicators,
 					Pane:              pane,
 					CacheKey: diffviewercore.SplitWordCacheKey{
-						OldVer:     s.Old.Version(),
-						NewVer:     s.New.Version(),
-						Inline:     toCoreInline(s.Inline),
-						FontFamily: font.Family,
-						FontSize:   font.Size,
-						FontWeight: font.Weight,
-						FontItalic: font.Italic,
-						OldTabSize: oldTabSize,
-						NewTabSize: newTabSize,
-						Scale:      p.Scale(),
+						NoInvisibleCharacters: s.NoInvisibleCharacters,
+						OldVer:                s.Old.Version(),
+						NewVer:                s.New.Version(),
+						Inline:                toCoreInline(s.Inline),
+						FontFamily:            font.Family,
+						FontSize:              font.Size,
+						FontWeight:            font.Weight,
+						FontItalic:            font.Italic,
+						OldTabSize:            oldTabSize,
+						NewTabSize:            newTabSize,
+						Scale:                 p.Scale(),
 					},
 					WantOld: wordDelTint.A > 0,
 					WantNew: wordAddTint.A > 0,
@@ -342,6 +371,17 @@ func (local *viewer) paintGutter(input ui.Element) {
 			local.annHeightsGen = 0
 		}
 
+		var flagged func(diffviewercore.Side, int) bool
+		if len(s.Flagged) > 0 {
+			flagged = func(side diffviewercore.Side, line int) bool {
+				for _, f := range s.Flagged {
+					if f.Side == fromCoreSide(side) && line >= f.First && line <= f.Last {
+						return true
+					}
+				}
+				return false
+			}
+		}
 		local.gutterBands = diffviewercore.ProjectGutterBands(
 			local.gutterBands,
 			diffviewercore.GutterProjectParams{
@@ -359,6 +399,8 @@ func (local *viewer) paintGutter(input ui.Element) {
 				Pane:              pane,
 				WantOld:           delTint.A > 0,
 				WantNew:           addTint.A > 0,
+				Connectors:        s.Connectors,
+				Flagged:           flagged,
 				HasSelection:      hasSel,
 				Selection: diffviewercore.LineRange{
 					Side:  toCoreSide(sel.Side),

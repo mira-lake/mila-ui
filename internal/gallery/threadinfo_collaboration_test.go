@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -221,4 +222,72 @@ func threadInfoDescendants(id string) int {
 		total += 1 + threadInfoDescendants(child)
 	}
 	return total
+}
+
+func TestThreadInfoCollaborationStopReceipt(t *testing.T) {
+	var m threadInfoCollaborationModel
+	tt, _ := threadInfoStageTester(t, m.detail("en"))
+	mustClick(t, tt, "Simulate collapsed waiting approval")
+	if err := tt.Hover("files-and-tabs"); err != nil {
+		t.Fatal(err)
+	}
+	stop, ok := tt.Find("Hold to stop: files-and-tabs")
+	if !ok {
+		t.Fatal("missing stop action")
+	}
+	tt.ClickAt(stop.Center())
+	if len(m.Stopped) != 0 {
+		t.Fatal("click stopped a member")
+	}
+	tt.Press(stop.Center(), 0)
+	tt.Advance(650 * time.Millisecond)
+	tt.Release(stop.Center())
+	tt.Frame()
+	if len(m.Stopped) != 1 || m.Stopped["wt-files"].IsZero() || !tt.HasText("stopped only files-and-tabs in this sample") || !tt.HasText(threadInfoText("en", "CollabSubArchTitle")) {
+		t.Fatalf("unexpected stop receipt or remaining members: %v, %v", m.Stopped, tt.Texts())
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("示例仅停止了「files-and-tabs」") {
+		t.Fatal(tt.Texts())
+	}
+}
+
+func TestThreadInfoCollaborationNamedReceipts(t *testing.T) {
+	var m threadInfoCollaborationModel
+	tt, _ := threadInfoStageTester(t, m.detail("en"))
+	title := threadInfoText("en", "CollabVerifyTitle")
+	for _, action := range []struct{ button, key string }{
+		{"", "CollabFeedbackOpen"},
+		{"Open in tab: ", "CollabFeedbackTab"},
+		{"Unsubscribe: ", "CollabFeedbackUnwatched"},
+		{"Subscribe: ", "CollabFeedbackSubscribed"},
+		{"Hold to stop: ", "CollabFeedbackStopped"},
+	} {
+		if err := tt.Hover(title); err != nil {
+			t.Fatal(err)
+		}
+		if action.key == "CollabFeedbackStopped" {
+			r, ok := tt.Find(action.button + title)
+			if !ok {
+				t.Fatal("missing stop action")
+			}
+			tt.Press(r.Center(), 0)
+			tt.Advance(650 * time.Millisecond)
+			tt.Release(r.Center())
+		} else {
+			mustClick(t, tt, action.button+title)
+		}
+		tt.MoveTo(ui.Point{X: 2, Y: 2})
+		for _, locale := range []string{"en", "zh-Hans"} {
+			tt.SetLocale(locale)
+			tt.Frame()
+			receipt := fmt.Sprintf(threadInfoText(locale, action.key), threadInfoText(locale, "CollabVerifyTitle"))
+			if !tt.HasExactText(fmt.Sprintf(threadInfoText(locale, "CollabFeedback"), receipt)) {
+				t.Errorf("%s: missing %q in %v", locale, receipt, tt.Texts())
+			}
+		}
+		tt.SetLocale("en")
+		tt.Frame()
+	}
 }

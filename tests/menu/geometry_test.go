@@ -290,3 +290,120 @@ func TestSearchSubmenuSharesPromotedPrefixWidth(t *testing.T) {
 		t.Fatalf("split columns need the same panel width: got %g, want %g", split, combined)
 	}
 }
+
+func TestMenuSideChangePreservesSearch(t *testing.T) {
+	children := []menu.MenuGroup{{Items: []menu.Entry{
+		{ID: "a", Label: "Apple"}, {ID: "p", Label: "Pear"},
+	}}}
+	groups := []menu.MenuGroup{{Items: []menu.Entry{{
+		ID: "more", Label: "More", SearchPlaceholder: "Find", Children: children,
+	}}}}
+	for _, placement := range []menu.Placement{menu.Before, menu.After} {
+		for _, alignment := range []s.Alignment{s.Center, s.Start} {
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Width(s.Fill), s.Justify(alignment), s.Padding(16)).Children(func() {
+					menu.DropdownMenu(ui.NewSignal(false), groups, menu.Options{
+						Label: prop.Str("Options"), Width: 220, Placement: placement, OnAction: func(string) {},
+					})
+				})
+			}, testkit.WithSize(1400, 420), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			menuClick(t, tt, "Options")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyRight)
+			tt.Type("App")
+			if !tt.Focused("Find") || tt.HasText("Pear") {
+				t.Fatal("search not active")
+			}
+			for _, direction := range []ui.Direction{ui.RightToLeft, ui.LeftToRight} {
+				tt.SetDirection(direction)
+				h.SettleFrames(5)
+				if !tt.Focused("Find") || !tt.HasText("Apple") || tt.HasText("Pear") {
+					t.Fatalf("search lost at alignment %v placement %v", alignment, placement)
+				}
+				anchor := menuAccess(t, tt, ui.RoleMenuButton, "Options").Bounds
+				root := menuAccess(t, tt, ui.RoleMenu, "Options").Bounds
+				right := (placement == menu.After) == (direction == ui.LeftToRight)
+				if alignment == s.Start {
+					right = anchor.X < 700
+				}
+				if right && root.X < anchor.X+anchor.W || !right && root.X+root.W > anchor.X {
+					t.Errorf("wrong side: anchor=%v root=%v placement=%v direction=%v", anchor, root, placement, direction)
+				}
+				field, ok := tt.Find("Find")
+				sub := menuAccess(t, tt, ui.RoleMenu, "More").Bounds
+				if !ok || !sub.Contains(field.Center()) {
+					t.Fatalf("search %v outside submenu %v", field, sub)
+				}
+			}
+		}
+	}
+}
+
+func TestMenuIdentityBusyBlocksArrowOpening(t *testing.T) {
+	for _, k := range []ui.Key{ui.KeyDown, ui.KeyUp} {
+		busy := false
+		reads := 0
+		tt := testkit.New(t, func() {
+			menu.DropdownMenu(ui.NewSignal(false), func() []menu.MenuGroup { reads++; return menuChoices() }, menu.Options{
+				Label: prop.Str("Account"), TriggerIdentity: func() *menu.MenuIdentity { return &menu.MenuIdentity{Name: "Sam"} },
+				Trigger: button.Options{Style: button.Style{Busy: func() bool { return busy }}},
+			})
+		}).Tester
+		if err := tt.Focus("Account"); err != nil {
+			t.Fatal(err)
+		}
+		before := reads
+		busy = true
+		tt.Key(0, k)
+		if reads != before || !tt.Focused("Account") {
+			t.Errorf("busy arrow mounted menu or lost focus, reads=%d", reads-before)
+		}
+	}
+}
+
+func TestActionMenuScopedReasonPlacement(t *testing.T) {
+	list := placementActions(3)
+	for i := range list {
+		list[i].Reason = "Switch to a different project before removing this workspace and its saved configuration files."
+	}
+	scoped := ui.NewSignal(theme.Theme(false))
+	tt := testkit.New(t, func() {
+		ui.Themed(scoped).Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem { return list }}, ui.Element{})
+		})
+	}, testkit.WithSize(1000, 680), testkit.WithReduceMotion(true)).Tester
+	tt.Frame()
+	menuClick(t, tt, "Actions")
+	checkActionPlacement(t, tt, ui.SideBottom)
+	large := theme.Theme(false)
+	large.FontSize = 22
+	scoped.Set(large)
+	for range 4 {
+		tt.Frame()
+	}
+	checkActionPlacement(t, tt, ui.SideRight)
+}
+
+func TestMenuFirstFrameAfterClosedDirectionChange(t *testing.T) {
+	for _, placement := range []menu.Placement{menu.Before, menu.After} {
+		open := ui.NewSignal(false)
+		tt := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+				menu.DropdownMenu(open, menuChoices(), menu.Options{
+					Label: prop.Str("Options"), Width: 220, Placement: placement, OnAction: func(string) {},
+				})
+			})
+		}, testkit.WithSize(1200, 480), testkit.WithReduceMotion(true)).Tester
+		tt.SetDirection(ui.RightToLeft)
+		open.Set(true)
+		tt.Frame()
+		anchor := menuAccess(t, tt, ui.RoleMenuButton, "Options").Bounds
+		first := menuAccess(t, tt, ui.RoleMenu, "Options").Bounds
+		tt.Frame()
+		next := menuAccess(t, tt, ui.RoleMenu, "Options").Bounds
+		if math.Abs(float64(first.X-next.X)) > 1 || placement == menu.After && first.X+first.W > anchor.X || placement == menu.Before && first.X < anchor.X+anchor.W {
+			t.Errorf("placement %v, anchor %v, first %v, next %v", placement, anchor, first, next)
+		}
+	}
+}

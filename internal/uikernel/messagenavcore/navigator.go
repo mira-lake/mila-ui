@@ -82,12 +82,12 @@ func (s *NavigatorState) Dismiss(open *bool) {
 }
 
 // SyncClosed resolves trigger focus restoration when the panel is closed and
-// clears WasOpen.
+// clears open and pending focus-return state.
 func (s *NavigatorState) SyncClosed(windowHidden, layerFocusWithin bool) (focusTrigger bool) {
-	if s.ReturnFocus || (s.WasOpen && !windowHidden && layerFocusWithin) {
+	if !windowHidden && (s.ReturnFocus || (s.WasOpen && layerFocusWithin)) {
 		focusTrigger = true
-		s.ReturnFocus = false
 	}
+	s.ReturnFocus = false
 	s.WasOpen = false
 	return focusTrigger
 }

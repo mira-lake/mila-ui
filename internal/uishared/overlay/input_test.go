@@ -588,6 +588,12 @@ func TestTrackPreeditCoalescedSubmitAndRoutedEscapeSequence(t *testing.T) {
 
 	// Same-event composition + Enter must suppress submit.
 	beforeKey = func() { tt.Compose("ni", 2) }
+	tt.Key(ui.Shift, ui.KeyEnter)
+	if submits != 0 {
+		t.Fatal("Shift+Enter submitted during composition")
+	}
+	tt.Compose("", 0)
+	beforeKey = func() { tt.Compose("ni", 2) }
 	tt.Key(0, ui.KeyEnter)
 	if submits != 0 {
 		t.Fatalf("Enter during same-event composition submitted: submits=%d", submits)
@@ -932,4 +938,48 @@ func TestPreeditSharedHubTracksOnlyFocusedField(t *testing.T) {
 		t.Fatalf("after focus transfer: first=%v second=%v escapes=%d", first.Marked(), second.Marked(), escapes)
 	}
 	internaltest.AssertClean(t, tt)
+}
+
+func TestSearchFocusInsideOpacityGroup(t *testing.T) {
+	ui.TakeTurn(t)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Left(100), s.Top(60), s.Size(120, 32), s.Opacity(.5)).Children(func() {
+			row := SearchRow(32, 6).Style(s.Width(120), s.BorderWidth(1))
+			row.Children(func() { ui.TextInputBase(ui.NewSignal("")).Label("Query").FocusRing(false).Style(s.Size(s.Fill)) })
+			ApplySearchRowFocus(row, 0)
+		})
+	}, 260, 140)
+	defer tt.Close()
+	before := tt.Image().RGBAAt(160, 61)
+	if err := tt.Click("Query"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Image().RGBAAt(160, 61) == before {
+		t.Error("focus did not change the top edge of the group")
+	}
+}
+
+func TestPreeditRejectedByEditor(t *testing.T) {
+	ui.TakeTurn(t)
+	var tr *PreeditTracker
+	calls := 0
+	tt := ui.NewTester(func() {
+		hub := NewInputHub()
+		hub.Wrap(func() {
+			in := ui.TextInputBase(ui.NewSignal(""))
+			in.ReadOnly(true).AutoFocus().Style(s.Size(180, 32))
+			tr = TrackPreedit(in, hub)
+			tr.OnShortcut(in.Element, 0, ui.KeyEscape, func() { calls++ })
+		})
+	}, 220, 80)
+	defer tt.Close()
+	tt.Compose("ni", 2)
+	tt.Frame()
+	if tr.Marked() || tr.MarkedReader().Peek() {
+		t.Error("rejected preedit remained active")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if calls != 1 {
+		t.Error("rejected preedit swallowed escape")
+	}
 }

@@ -1235,8 +1235,16 @@ func TestPopupCloseReusesContentAndFreezesVisualsDuringExit(t *testing.T) {
 }
 
 func BenchmarkColorPickerClose(b *testing.B) {
-	for _, count := range []int{7, 1024} {
-		b.Run(fmt.Sprint(count), func(b *testing.B) {
+	for _, tc := range []struct {
+		count  int
+		bottom bool
+	}{{7, false}, {1024, false}, {1024, true}} {
+		count := tc.count
+		name := fmt.Sprint(count)
+		if tc.bottom {
+			name += "-bottom"
+		}
+		b.Run(name, func(b *testing.B) {
 			st := colorpicker.NewState(false, colorpicker.FormatHex)
 			col := ui.NewSignal(s.Hex("#2F6BFF"))
 			palette := make([]s.Color, count)
@@ -1261,6 +1269,18 @@ func BenchmarkColorPickerClose(b *testing.B) {
 				b.StopTimer()
 				st.SetOpen(true)
 				tt.Advance(time.Second)
+				if tc.bottom {
+					popup, ok := tt.AccessByRole(ui.RolePopup, "Accent")
+					if !ok {
+						b.Fatal("missing popup")
+					}
+					tt.Scroll(popup.Bounds.Center(), 0, 100000)
+					tt.Advance(time.Second)
+					last, ok := tt.AccessByRole(ui.RoleButton, "Select swatch #FF0350")
+					if !ok || last.Bounds.Y < popup.Bounds.Y || last.Bounds.Y >= popup.Bounds.Y+popup.Bounds.H {
+						b.Fatalf("last swatch not visible after scroll: found=%v bounds=%v popup=%v", ok, last.Bounds, popup.Bounds)
+					}
+				}
 				b.StartTimer()
 				st.SetOpen(false)
 				tt.Frame()

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/approval"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 const (
@@ -67,8 +68,20 @@ func renderApprovalExample(d *approvalDemo, index int, compact bool) {
 	c := ui.Current()
 	ui.Column().Key("approval-example").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
 		ui.DynamicOn(c.Locale, func(locale string) {
-			label := func(key string) string { return galleryText(locale, "requestReview"+key) }
-			approval.Card(&d.state, d.options(index, label)).Key("approval-card")
+			o := d.options(index, locale)
+			if compact {
+				switch index {
+				case approvalFiles:
+					// The catalog description shows the proposal. A nil summary
+					// would repeat the file count already shown in the name.
+					o.Summary = func() string { return "" }
+				case approvalResult:
+					// Leave room for the file count and outcome beside the simulation label.
+					o.NameWidth = 72
+					o.DiffStats = func() *toolcall.DiffStats { return nil }
+				}
+			}
+			approval.Card(&d.state, o).Key("approval-card")
 		})
 		if !compact && index != approvalResult {
 			ui.Show(func() bool { return d.decision.Get() != "" }, func() {
@@ -88,11 +101,20 @@ func renderApprovalExample(d *approvalDemo, index int, compact bool) {
 	})
 }
 
-func (d *approvalDemo) options(index int, label func(string) string) approval.Options {
+func (d *approvalDemo) options(index int, locale string) approval.Options {
+	label := func(key string, args ...map[string]any) string {
+		return galleryText(locale, "requestReview"+key, args...)
+	}
 	if index == approvalResult {
+		files := reviewFiles(label("Modify"))
 		return approval.Options{
-			Name: prop.Str(label("Files")), Files: reviewFiles(label("Modify")),
-			ReadOnly: prop.True, Succeeded: prop.True, Status: prop.Str(label("Completed")), Note: prop.Str(label("ResultNote")),
+			Name:      prop.Str(label("ResultExample")),
+			Files:     files,
+			Summary:   prop.Str(label("Completed", map[string]any{"count": len(files)})),
+			Status:    prop.Str(label("Simulated")),
+			ReadOnly:  prop.True,
+			Succeeded: prop.True,
+			Note:      prop.Str(label("ResultNote")),
 		}
 	}
 	answered := func() bool { return d.decision.Get() != "" }
@@ -127,26 +149,34 @@ func (d *approvalDemo) options(index int, label func(string) string) approval.Op
 		}
 		return o
 	}
-	// A successful execution would hide the decision label behind a status dot.
-	o.StatusColor = theme.Color(func(t *theme.Tokens) style.Color {
-		if d.decision.Get() == "Allowed" {
-			return t.Status.Success.Mark
-		}
-		return style.Color{}
-	})
-	o.Failed = func() bool { return d.decision.Get() == "Declined" }
 	o.Actions = []approval.Action{
 		{Key: "decline", Label: label("Decline"), OnClick: func() { d.decision.Set("Declined") }},
 		{Key: "accept", Label: label("Allow"), Primary: true, OnClick: func() { d.decision.Set("Allowed") }},
 	}
 	if index == approvalCommand {
+		// A successful execution would hide the decision label behind a status dot.
+		o.StatusColor = theme.Color(func(t *theme.Tokens) style.Color {
+			if d.decision.Get() == "Allowed" {
+				return t.Status.Success.Mark
+			}
+			return style.Color{}
+		})
+		o.Failed = func() bool { return d.decision.Get() == "Declined" }
 		o.Name = prop.Str(label("Command"))
 		o.Summary = prop.Str(label("Summary"))
 		o.Command = &approval.Command{Text: "git status --short", CWD: "/project"}
 		o.Note = prop.Str(label("CommandNote"))
 	} else {
-		o.Name = prop.Str(label("Files"))
 		o.Files = reviewFiles(label("Modify"))
+		o.Name = prop.Str(label("Files", map[string]any{"count": len(o.Files)}))
+		o.Summary = prop.Str(label("Proposal"))
+		pending := label("FilesPending")
+		o.CompactStatus = func() string {
+			if answered() {
+				return ""
+			}
+			return pending
+		}
 		o.Note = prop.Str(label("Scope"))
 	}
 	return o

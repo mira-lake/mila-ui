@@ -51,8 +51,8 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 		statusVersion := readers.VersionMemo(func() bool {
 			v := h.view.Get()
 			next := fieldStatus{disabled: v.disabled}
-			if !v.disabled && v.sess.buildText != "" {
-				next.willCreate = v.sess.target.WillCreate
+			if !v.disabled {
+				next.willCreate = v.willCreate()
 				next.notFound = !next.willCreate && v.pathMissing()
 			}
 			if next == status {
@@ -185,14 +185,31 @@ func (h *binding) attached() {
 				return
 			}
 			state.showHidden = draft.showHidden
-			state.currentDir = ev.Path
 			if !ev.IsDir {
-				if parent, ok := pathcore.Parent(ev.Path, draft.style); ok {
-					state.currentDir = parent
-					// A preloaded picker cannot fetch the confirmed file again.
-					// Keep the matching draft snapshot when crossing directories.
-					if h.opts.OnLoadDirectory == nil {
-						state.seedDirectory(parent, draft.style, draft.snapshot())
+				parent, ok := pathcore.Parent(ev.Path, draft.style)
+				if !ok && !pathcore.IsAbsolute(ev.Path, draft.style) {
+					parent = draft.currentDir
+					if parent == "" {
+						parent = "."
+					}
+				}
+				state.currentDir = parent
+				// A preloaded picker cannot fetch the confirmed file again.
+				// Keep the matching draft snapshot when crossing directories.
+				if h.opts.OnLoadDirectory == nil && parent != "" {
+					state.seedDirectory(parent, draft.style, draft.snapshot())
+				}
+			} else {
+				state.currentDir = ev.Path
+				if h.opts.OnLoadDirectory == nil {
+					seedDir := ""
+					if parent, ok := pathcore.Parent(ev.Path, draft.style); ok {
+						seedDir = parent
+					} else if !pathcore.IsAbsolute(ev.Path, draft.style) {
+						seedDir = "."
+					}
+					if seedDir != "" && draft.dir.Status == pathcore.LoadReady && pathcore.EqualPath(draft.dir.LoadedDir, seedDir, draft.style) {
+						state.seedDirectory(seedDir, draft.style, draft.snapshot())
 					}
 				}
 			}

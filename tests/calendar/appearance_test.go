@@ -488,3 +488,141 @@ func TestCalendarKeyboardFocusSuppressesStationaryHover(t *testing.T) {
 		})
 	}
 }
+
+func TestCalendarHeaderTextFollowsDynamicThemedSubtree(t *testing.T) {
+	today := calDay(2026, time.November, 12)
+	// Disable today so the header "Today" button renders its disabled text color,
+	// and also hover the month heading button to test Hover text color.
+	cons := calendar.DateConstraints{
+		DisabledDate: func(d time.Time) bool { return d.Day() == 12 },
+	}
+	render := func(dynamicFlip bool) (headingHoverPix, disabledTodayPix []byte) {
+		val := newCalValue(calendar.CalendarValue{})
+		var state calendar.State
+		darkTheme := ui.DarkTheme()
+		var subTheme *ui.Signal[*ui.Theme]
+		var opts []testkit.Option
+		if dynamicFlip {
+			subTheme = ui.NewSignal(ui.LightTheme())
+			opts = []testkit.Option{testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true)}
+		} else {
+			subTheme = ui.NewSignal(darkTheme)
+			opts = []testkit.Option{testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true)}
+		}
+		tt := testkit.New(t, func() {
+			ui.Themed(subTheme).Children(func() {
+				ui.Box().Style(s.Padding(16), s.Background(s.RGB(0x18, 0x18, 0x1B))).Children(func() {
+					calendar.Calendar(&state, val, calendar.Options{
+						Today:       constTime(today),
+						ShowToday:   true,
+						Constraints: constConstraints(cons),
+					})
+				})
+			})
+		}, opts...)
+		tt.SetLocale("en")
+		tt.Frame()
+		if dynamicFlip {
+			subTheme.Set(darkTheme)
+			tt.Frame()
+			tt.Frame()
+		}
+		heading := tt.MustAccessByRole(ui.RoleButton, "November 2026")
+		todayBtn := tt.MustAccessByRole(ui.RoleButton, "Today")
+		tt.MoveTo(heading.Bounds.Center())
+		tt.Frame()
+		return captureRectPixels(t, tt, heading.Bounds), captureRectPixels(t, tt, todayBtn.Bounds)
+	}
+
+	refHeading, refToday := render(false)
+	dynHeading, dynToday := render(true)
+	if !bytes.Equal(refHeading, dynHeading) {
+		t.Fatal("hovered calendar heading text ignored dynamic ui.Themed dark subtree override")
+	}
+	if !bytes.Equal(refToday, dynToday) {
+		t.Fatal("disabled calendar Today button text ignored dynamic ui.Themed dark subtree override")
+	}
+}
+
+func TestCalendarDrawPreservesHighContrastUnderNativeTheme(t *testing.T) {
+	today := calDay(2026, time.November, 12)
+	rawNative := ui.LightTheme()
+	adoptedNative := theme.TokensPtrForPreferences(rawNative, ui.Preferences{HighContrast: true}).Native
+
+	t.Run("day-cell-focus-ring", func(t *testing.T) {
+		capture := func(winTheme *ui.Theme) []byte {
+			val := newCalValue(calendar.CalendarValue{})
+			var state calendar.State
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(winTheme)
+				ui.Box().Style(s.Padding(16)).Children(func() {
+					calendar.Calendar(&state, val, calendar.Options{Today: constTime(today)})
+				})
+			}, testkit.WithSize(420, 440), testkit.WithoutTheme(), testkit.WithHighContrast(true), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+			if err := tt.Focus("November 12, 2026"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyRight)
+			tt.Frame()
+			cell := tt.MustAccessByRole(ui.RoleButton, "November 13, 2026")
+			return captureRectPixels(t, tt, cell.Bounds)
+		}
+		if !bytes.Equal(capture(adoptedNative), capture(rawNative)) {
+			t.Fatal("day cell DrawOver focus ring dropped HighContrast under native theme")
+		}
+	})
+
+	t.Run("unit-cell-focus-ring", func(t *testing.T) {
+		capture := func(winTheme *ui.Theme) []byte {
+			val := newCalValue(calendar.CalendarValue{})
+			var state calendar.State
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(winTheme)
+				ui.Box().Style(s.Padding(16)).Children(func() {
+					calendar.Calendar(&state, val, calendar.Options{Mode: calendar.Month, Today: constTime(today)})
+				})
+			}, testkit.WithSize(420, 440), testkit.WithoutTheme(), testkit.WithHighContrast(true), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+			if err := tt.Focus("Nov"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyRight)
+			tt.Frame()
+			cell := tt.MustAccessByRole(ui.RoleButton, "Dec")
+			return captureRectPixels(t, tt, cell.Bounds)
+		}
+		if !bytes.Equal(capture(adoptedNative), capture(rawNative)) {
+			t.Fatal("unit cell DrawOver focus ring dropped HighContrast under native theme")
+		}
+	})
+
+	t.Run("date-reel-drum-focus-ring", func(t *testing.T) {
+		capture := func(winTheme *ui.Theme) []byte {
+			val := ui.NewSignal(today.Add(14 * time.Hour))
+			var state calendar.DateReelState
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(winTheme)
+				ui.Box().Style(s.Padding(16)).Children(func() {
+					calendar.DateReel(&state, val, calendar.DateReelOptions{
+						Label:  prop.Str("Time"),
+						Layout: calendar.DateReelTime,
+						Clock:  calendar.DateReelClock24,
+						Today:  constTime(today),
+					})
+				})
+			}, testkit.WithSize(460, 440), testkit.WithoutTheme(), testkit.WithHighContrast(true), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			hour := tt.MustAccessByRole(ui.RoleStepper, "Hour")
+			return captureRectPixels(t, tt, hour.Bounds)
+		}
+		if !bytes.Equal(capture(adoptedNative), capture(rawNative)) {
+			t.Fatal("DateReel drum Draw dropped HighContrast under native theme")
+		}
+	})
+}

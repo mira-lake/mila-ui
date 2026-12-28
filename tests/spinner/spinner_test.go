@@ -388,3 +388,19 @@ func TestSpinnerDynamicNativeThemedSubtreeAndCallerDraw(t *testing.T) {
 		t.Fatalf("dynamic ui.Themed dark track = %v, want %v", got, wantDark)
 	}
 }
+
+func TestAsyncSpinnerColor(t *testing.T) {
+	var src *ui.AsyncSource[s.Color]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[s.Color]()
+		src = supply
+		spinner.Spinner(spinner.Options{Color: input.Get})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	before := bytes.Clone(h.Image().Pix)
+	src.Resolve(s.RGB(222, 20, 40))
+	h.Frame()
+	if bytes.Equal(before, h.Image().Pix) {
+		t.Fatal("first resolved input did not repaint")
+	}
+}

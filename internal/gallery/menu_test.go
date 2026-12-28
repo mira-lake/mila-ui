@@ -133,8 +133,35 @@ func TestNestedMenuGalleryKeyboardFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeyEnter)
 	trigger, ok := tt.AccessByRole(ui.RoleMenuButton, name)
-	if form.Open.Peek() || form.Last.Peek() != "Archive" || !ok || !trigger.Focused {
+	if form.Open.Peek() || form.Last.Peek() != "archive" || !ok || !trigger.Focused {
 		t.Fatalf("nested leaf activation or focus return failed: open=%t feedback=%q focused=%t", form.Open.Peek(), form.Last.Peek(), trigger.Focused)
+	}
+	if !tt.HasText("已请求移到项目“Archive”") {
+		t.Fatal("missing move request for project Archive")
+	}
+	tt.SetLocale("en")
+	if !tt.HasText("Requested a move to project “Archive”") {
+		t.Fatal("missing English move request")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText("Requested a move to project “Sandbox”") {
+		t.Fatal("did not update the project name")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText(galleryText("en", "menuIntent", map[string]any{"action": menuCopy("en", "Export")})) {
+		t.Fatal("export retained the move request")
+	}
+	tt.SetLocale("zh-Hans")
+	if !tt.HasText(galleryText("zh-Hans", "menuIntent", map[string]any{"action": menuCopy("zh-Hans", "Export")})) {
+		t.Fatal("export receipt did not follow the locale")
 	}
 }
 

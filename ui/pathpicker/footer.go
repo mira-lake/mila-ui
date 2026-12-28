@@ -24,6 +24,7 @@ import (
 type footerReadoutKey struct {
 	target     resolvedTarget
 	fullTarget string
+	disabled   bool
 }
 
 type footerConfirmKey struct {
@@ -44,6 +45,7 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 		next := footerReadoutKey{
 			target:     v.sess.target,
 			fullTarget: v.sess.parts.FullTarget,
+			disabled:   v.disabled,
 		}
 		if next == readout {
 			return false
@@ -57,7 +59,7 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 		next := footerConfirmKey{
 			style:     v.sess.style,
 			target:    v.sess.target,
-			direction: c.Direction(),
+			direction: h.gate.dir.Get(),
 		}
 		if next == confirmation {
 			return false
@@ -91,10 +93,14 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 						if targetPath == "" {
 							targetPath = rv.fullTarget
 						}
+						tint := o.IconTint
+						if rv.disabled {
+							tint = theme.TintPercent(0)
+						}
 						if !rv.target.IsDir && o.Mode == ModeFile {
-							icons.DrawFileType(targetPath, 20, o.IconTint)
+							icons.DrawFileType(targetPath, 20, tint)
 						} else {
-							icons.DrawFolder(true, 20, o.IconTint)
+							icons.DrawFolder(true, 20, tint)
 						}
 						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 							renderFooterReadout(c, tokens, rv, true)

@@ -1,9 +1,14 @@
 package pathpicker
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+import (
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+)
 
 func (s *State) invalidateCreate(closeRow bool) {
 	s.create.Invalidate(closeRow)
+	s.createInputText = ""
 	s.createProblem = pathcore.NameOK
 	if closeRow {
 		s.cache.InvalidateCreateValidation()
@@ -39,6 +44,7 @@ func creationName(name string, style pathcore.Style) string {
 
 func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.Style, create func(CreateRequest)) {
 	s.createProblem = pathcore.NameOK
+	s.createInputText = s.inputText
 	reqID := requestSeq.Add(1)
 	plan := s.create.BeginRequest(reqID, parentDir, name, targetDir, style)
 	if create != nil {
@@ -55,10 +61,16 @@ func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.S
 // only on the original UI thread (for example inside Window.Update after a
 // background goroutine completes I/O).
 //
-// Responses whose RequestID does not match the active creation token, or whose
-// parent directory no longer matches the active directory, are ignored. On
-// success, the inline draft closes and the new folder becomes immediately
-// visible and highlighted.
+// Responses whose RequestID does not match the active creation token, or that
+// no longer match the active directory, are ignored. On success, the inline
+// draft closes. Creating a missing current directory marks that directory ready
+// and clears row selection. Creating a child folder inside an already loaded
+// parent listing merges the created entry into that listing: when the input
+// text still matches the text captured at submission (or no request was
+// pending), State requests selecting the new entry and clears any filter query
+// in standalone browser or dialog mode; when the input text differs, the
+// current input, filter, and selection are preserved and only the created entry
+// is merged.
 func (s *State) ApplyCreateResult(res CreateResult) bool {
 	if s == nil || s.closed {
 		return false
@@ -74,6 +86,8 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 }
 
 func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
+	wasPending := s.create.Pending
+	createInput := s.createInputText
 	var entryName, entryPath string
 	if res.Entry != nil {
 		entryName = res.Entry.Name
@@ -91,6 +105,7 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 	if outcome.Kind == pathcore.CreateIgnored {
 		return false
 	}
+	s.createInputText = ""
 	s.createProblem = pathcore.NameOK
 	defer s.changed()
 	if outcome.Kind == pathcore.CreateError {
@@ -106,11 +121,24 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 	case pathcore.CreateBecameCurrentDir:
 		s.markCreatedDirectory(outcome.CreatedPath, outcome.Style)
 		s.activeRowPath = ""
+		s.activeRowKey = ""
+		s.activeListing = nil
 		s.activeRowManual = false
-		s.relativeBaseDir = ""
-		s.inputText = pathcore.WithTrailingSep(outcome.CreatedPath, outcome.Style)
-		s.lastInputText = s.inputText
-		s.setCaretToEnd(s.inputText)
+		if !s.inlineMode {
+			unchanged := !wasPending || s.inputText == createInput
+			splitBase := s.currentDir
+			if strings.TrimSpace(s.inputText) != "" && !pathcore.IsAbsolute(s.inputText, outcome.Style) && s.relativeBaseDir != "" {
+				splitBase = s.relativeBaseDir
+			}
+			parts := pathcore.SplitInput(s.inputText, splitBase, outcome.Style)
+			if unchanged && parts.Query == "" {
+				next := pathcore.WithTrailingSep(outcome.CreatedPath, outcome.Style)
+				s.relativeBaseDir = relativeBaseFor(next, outcome.Style)
+				s.inputText = next
+				s.lastInputText = next
+				s.setCaretToEnd(next)
+			}
+		}
 		return true
 	case pathcore.CreateInsertInLoadedDir:
 		var entry Entry
@@ -129,24 +157,32 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 		}
 		entry.IsDir = true
 
+		editedWhilePending := wasPending && s.inputText != createInput
+		if !editedWhilePending {
+			if entry.Hidden || pathcore.IsHiddenName(entry.Name) {
+				s.createdHiddenPath = entry.Path
+			}
+			s.activeRowPath = entry.Path
+			s.activeRowKey = ""
+			s.activeListing = nil
+			s.activeRowManual = true
+			s.scrollToActive = true
+			// Clear any filter query that pointed at the newly created directory name.
+			if !s.inlineMode && s.currentDir != "" {
+				next := pathcore.WithTrailingSep(s.currentDir, outcome.Style)
+				s.relativeBaseDir = relativeBaseFor(next, outcome.Style)
+				s.inputText = next
+				s.lastInputText = next
+				s.setCaretToEnd(next)
+			}
+		}
 		if owner != nil && (owner.dir.Status == pathcore.LoadReady || owner.dir.RetainedListing) && pathcore.EqualPath(owner.dir.LoadedDir, outcome.ParentPath, outcome.Style) {
 			owner.mergeCreatedEntry(entry, outcome.Style)
 			owner.changed()
 		}
-		if entry.Hidden || pathcore.IsHiddenName(entry.Name) {
-			s.createdHiddenPath = entry.Path
+		if !s.closed {
+			s.mergeCreatedEntry(entry, outcome.Style)
 		}
-		s.activeRowPath = entry.Path
-		s.activeRowManual = true
-		s.scrollToActive = true
-		s.relativeBaseDir = ""
-		// Clear any filter query that pointed at the newly created directory name.
-		if s.currentDir != "" {
-			s.inputText = pathcore.WithTrailingSep(s.currentDir, outcome.Style)
-			s.lastInputText = s.inputText
-			s.setCaretToEnd(s.inputText)
-		}
-		s.mergeCreatedEntry(entry, outcome.Style)
 		return true
 	default:
 		return true

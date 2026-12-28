@@ -32,6 +32,34 @@ func TestSparklineRangeExcludesStrokeInPadding(t *testing.T) {
 	}
 }
 
+func TestSparklineRangeExcludesDisconnectedStroke(t *testing.T) {
+	for _, v := range []float64{-.001, 1.001} {
+		for _, area := range []bool{false, true} {
+			var state chart.SparklineState
+			points := []chart.SparklinePoint{{ID: "a", Value: .5}, {ID: "b", Value: .5}, {ID: "gap", Value: math.NaN()}, {ID: "c", Value: v}, {ID: "d", Value: v}}
+			if err := state.Replace(chart.SparklineSnapshot{Points: points}); err != nil {
+				t.Fatal(err)
+			}
+			tt := newReducedPlotTester(t, func() {
+				chart.Sparkline(&state, chart.SparklineOptions{Inline: true, Width: 200, Height: 40, Static: true, Area: area, Color: staticColor(style.RGB(230, 25, 85)), Curve: chart.SparklineLinear, Range: staticRange(&chart.LineChartRange{Max: 1})})
+			}, 200, 40)
+			img := tt.Image()
+			visible := func(x int) bool {
+				for y := range 40 {
+					c := img.RGBAAt(x, y)
+					if c.R > 180 && c.G < 120 && c.B < 160 {
+						return true
+					}
+				}
+				return false
+			}
+			if !visible(25) || visible(175) {
+				t.Errorf("value %g area=%t: on-screen %t, outside %t", v, area, visible(25), visible(175))
+			}
+		}
+	}
+}
+
 func TestSparklineStaticPreservesNewInspection(t *testing.T) {
 	for _, id := range []string{"p0", "p1"} {
 		var state chart.SparklineState
@@ -69,8 +97,14 @@ func TestSparklineSinglePointCrossfade(t *testing.T) {
 			}
 			tt.Advance(time.Second)
 			green := func() int {
-				c := tt.Image().RGBAAt(100, 20)
-				return int(c.G) - int(c.R)
+				img := tt.Image()
+				// Sample symmetric pixel centers clear of the cursor stroke.
+				left, right := img.RGBAAt(98, 20), img.RGBAAt(101, 20)
+				l, r := int(left.G)-int(left.R), int(right.G)-int(right.R)
+				if l != r {
+					t.Errorf("split dot: green left %d right %d", l, r)
+				}
+				return l
 			}
 			full := green()
 			replace(math.NaN())
@@ -83,7 +117,7 @@ func TestSparklineSinglePointCrossfade(t *testing.T) {
 			tt.Frame()
 			tt.Advance(52 * time.Millisecond)
 			in := green()
-			if out >= full || in >= full || in <= empty || (!selected && out <= empty) {
+			if out >= full || in >= full || in <= empty || out <= empty {
 				t.Errorf("green intensity full %d fading out %d empty %d fading in %d", full, out, empty, in)
 			}
 		})

@@ -121,9 +121,7 @@ func menuDemoGroups(language string, index int, d *menuDemo) []menu.MenuGroup {
 		return []menu.MenuGroup{{ID: "actions", Items: basic}}
 	case 7:
 		move := entry("move", "Move", icons.Folder())
-		more := entry("more", "MoreProjects", icons.FolderOpen())
-		more.Children = []menu.MenuGroup{{ID: "other", Items: []menu.Entry{{ID: "sandbox", Label: "Sandbox"}, {ID: "archive", Label: "Archive"}}}}
-		move.Children = []menu.MenuGroup{{ID: "projects", Label: menuCopy(language, "Projects"), Items: []menu.Entry{{ID: "ui", Label: "Mila UI"}, {ID: "code", Label: "Editor"}, more}}}
+		move.Children = menuProjectDestinations(language)
 		return []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{basic[1], move, basic[2]}}}
 	default:
 		blocked := entry("unavailable", "Unavailable", icons.Lock())
@@ -131,6 +129,18 @@ func menuDemoGroups(language string, index int, d *menuDemo) []menu.MenuGroup {
 		blocked.Description = menuCopy(language, "UnavailableReason")
 		return []menu.MenuGroup{{ID: "actions", Items: append(basic, blocked)}}
 	}
+}
+
+func menuProjectDestinations(language string) []menu.MenuGroup {
+	more := menu.Entry{
+		ID: "more", Label: menuCopy(language, "MoreProjects"), Icon: icons.FolderOpen(),
+		Children: []menu.MenuGroup{{ID: "other", Items: []menu.Entry{
+			{ID: "sandbox", Label: "Sandbox"}, {ID: "archive", Label: "Archive"},
+		}}},
+	}
+	return []menu.MenuGroup{{ID: "projects", Label: menuCopy(language, "Projects"), Items: []menu.Entry{
+		{ID: "ui", Label: "Mila UI"}, {ID: "code", Label: "Editor"}, more,
+	}}}
 }
 
 func menuDemoPlacement(d *menuDemo) menu.Placement {
@@ -178,7 +188,14 @@ func menuBindHints(owner ui.Element, entries []menu.MenuGroup, d *menuDemo, invo
 }
 
 func menuDropdown(index int, d *menuDemo, groups func() []menu.MenuGroup, hintGroups []menu.MenuGroup, o menu.Options) {
-	o.OnAction = func(id string) { d.Last.Set(menuIntentLabel(groups(), id)) }
+	o.OnAction = func(id string) {
+		if index == 7 {
+			// Resolve both the destination and the command in the current locale.
+			d.Last.Set(id)
+			return
+		}
+		d.Last.Set(menuIntentLabel(groups(), id))
+	}
 	switch index {
 	case 3:
 		ui.DynamicOn(func() menu.Placement { return menuDemoPlacement(d) }, func(pl menu.Placement) {
@@ -273,6 +290,12 @@ func (s *State) menuSections(index int) documentDetail {
 			ui.Text(func() string {
 				locale := c.Locale()
 				if last := d.Last.Get(); last != "" {
+					if index == 7 {
+						if project := menuIntentLabel(menuProjectDestinations(locale), last); project != "" {
+							return galleryText(locale, "menuMoveRequest", map[string]any{"project": project})
+						}
+						last = menuIntentLabel(menuDemoGroups(locale, index, d), last)
+					}
 					return galleryText(locale, "menuIntent", map[string]any{"action": last})
 				}
 				return galleryText(locale, "menuIdleFeedback")

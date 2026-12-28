@@ -12,7 +12,7 @@ import (
 func (s *State) canActivate() bool { return !s.closed && !s.create.Pending }
 
 func (h *binding) navigationDisabled() bool {
-	return h.view.Get().disabled || !h.state.canActivate()
+	return h.navDisabled.Get()
 }
 
 func (h *binding) jump(dir string, style pathcore.Style) bool {
@@ -136,6 +136,8 @@ func (sess *pickerSession) handleTextKey(
 			sess.activeIdx = next
 			sess.target = resolveTarget(state, o, sess.style, sess.parts, sess.listing, next)
 			state.activeRowPath = sess.itemAt(next).Entry.Path
+			state.activeRowKey = sess.rowKeys[next]
+			state.activeListing = sess.listing
 			state.activeRowManual = true
 			state.scrollToActive = true
 		}
@@ -182,22 +184,25 @@ func (sess *pickerSession) activeFolder() string {
 	return ""
 }
 
+func (h *binding) syncView() *view {
+	ui.Flush()
+	return h.view.Peek()
+}
+
 // A native submit can follow an edit in the same input batch. By the time
 // the notice runs, the binding includes that edit and the rows may be stale.
 func (sess *pickerSession) submit(h *binding, isInlineInput bool) {
 	state := h.state
-	o := h.opts.Options
 	if !state.canActivate() {
 		return
 	}
 	if state.inputText != sess.buildText {
-		v := h.view.Peek()
-		next := prepareSession(state, o, v.homePath, v.shortcuts, v.favorites, isInlineInput)
-		ui.Flush()
-		if !h.allowed() {
+		state.changed()
+		v := h.syncView()
+		if !h.editable() || !state.canActivate() {
 			return
 		}
-		*sess = next
+		sess = &v.sess
 	}
 	if sess.target.EnterDrills && sess.target.DrillPath != "" {
 		h.jump(sess.target.DrillPath, sess.style)

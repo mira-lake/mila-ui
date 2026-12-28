@@ -204,6 +204,10 @@ type resolvedSelectOpts struct {
 	reduced           ui.Reader[bool]
 	onChange          func()
 
+	// Searchable MultiSelect shares the unfiltered count between the inline
+	// editor and the trigger's clear button.
+	selectedCount *ui.Memo[int]
+
 	// Supplied only by MultiSelect. Direct calls from the shared popup code
 	// would link the virtual list and chips into single-select applications.
 	virtualList      *virtualListHooks

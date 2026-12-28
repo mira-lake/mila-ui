@@ -549,3 +549,18 @@ func TestStrokeRoundedRectRadiiReusesPathZeroAllocs(t *testing.T) {
 		t.Fatalf("buildRoundedRectRadiiPath with reused ui.Path allocated %.2f allocs/run, want 0", allocs)
 	}
 }
+
+func TestAsyncFrame(t *testing.T) {
+	ui.TakeTurn(t)
+	var src *ui.AsyncSource[bool]
+	tt := ui.NewTester(func() {
+		valid, supply := ui.NewAsyncSource[bool]()
+		src = supply
+		frame := NewFieldFrame().Style(s.Width(80))
+		state := FieldState{Tokens: paintutil.ObserveTheme(frame), Invalid: valid}
+		BindFrame(frame, theme.ControlMedium, func() FieldFrame { return state.Frame(frame, false, s.Color{}) })
+	}, 120, 80)
+	defer tt.Close()
+	src.Resolve(true)
+	tt.Frame()
+}

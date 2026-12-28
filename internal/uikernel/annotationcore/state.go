@@ -35,10 +35,11 @@ type Feedback struct {
 // Its address remains stable across insertions and removal of other notes.
 type NoteRecord struct {
 	Note
-	Preview  string
-	Expanded bool
-	runeLen  int
-	window   rangeWindow
+	Preview    string
+	Expanded   bool
+	runeLen    int
+	markerPara int
+	window     rangeWindow
 }
 
 // LocationRequest identifies one pending scroll-and-focus reveal target in
@@ -62,7 +63,6 @@ type State struct {
 	locationGen         uint64
 	hasSelection        bool
 	selection           Range
-	capture             bool
 	focusInput          bool
 	readerNoticeVisible bool
 	selected            uint64
@@ -106,6 +106,9 @@ func (s *State) SameDocument(other *Document) bool {
 // it if unbound). A formatting-only replacement (same anchor, distinct pointer)
 // adopts d and rebuilds runs so fresh source span boundaries take effect.
 func (s *State) SyncDocument(d *Document) bool {
+	if d == nil {
+		return false
+	}
 	current := s.document == nil || s.document.Same(d)
 	if current && s.document != d {
 		s.document = d
@@ -117,7 +120,6 @@ func (s *State) SyncDocument(d *Document) bool {
 // UnmountReader clears reader-owned notice visibility and transient gesture state.
 func (s *State) UnmountReader() {
 	s.readerNoticeVisible = false
-	s.capture = false
 	s.clickPending = false
 	s.clickNotes = nil
 	s.clickReady = nil
@@ -216,18 +218,6 @@ func (s *State) ClearFocusInput() {
 	s.focusInput = false
 }
 
-// RequestCapture arms one selection-capture pass on the next reader build.
-func (s *State) RequestCapture() {
-	s.capture = true
-}
-
-// TakeCapture consumes and returns whether a selection capture was requested.
-func (s *State) TakeCapture() bool {
-	was := s.capture
-	s.capture = false
-	return was
-}
-
 // Add collects a nonblank comment against the bound document in document order
 // without opening a selection input or changing existing IDs.
 func (s *State) Add(r Range, comment string) (Note, error) {
@@ -264,10 +254,19 @@ func (s *State) add(r Range, comment string) (*NoteRecord, error) {
 		window:  w,
 		Preview: strings.Join(strings.Fields(quote), " "),
 	}
+	markerPara := w.first
+	hasMarker := false
 	for i := w.first; i <= w.last; i++ {
 		start, end := w.paragraph(i, s.document.paragraphs[i].runeCount)
-		rec.runeLen += end - start
+		if start < end {
+			if !hasMarker {
+				markerPara = i
+				hasMarker = true
+			}
+			rec.runeLen += end - start
+		}
 	}
+	rec.markerPara = markerPara
 	if s.byID == nil {
 		s.byID = make(map[uint64]*NoteRecord)
 	}
@@ -432,16 +431,18 @@ func (s *State) MarkLocationPlaced(expected LocationRequest) bool {
 	return true
 }
 
-// ClearClick resets any pending highlight-click gesture on pointer down outside runs.
+// ClearClick resets any pending or ready highlight-click gesture.
 func (s *State) ClearClick() {
 	s.clickPending = false
 	s.clickNotes = nil
+	s.clickReady = nil
 }
 
 // BeginClick records the pointer-down origin on a paragraph containing annotated runs.
 func (s *State) BeginClick(x, y float32) {
 	s.clickPending = false
 	s.clickNotes = nil
+	s.clickReady = nil
 	s.clickX, s.clickY = x, y
 }
 
@@ -455,6 +456,7 @@ func (s *State) ArmClick(noteIDs []uint64) {
 // EndClick promotes an armed highlight click to ready when the pointer release
 // is not canceled and stays within the 4-DIP click-slop radius.
 func (s *State) EndClick(x, y float32, canceled bool) {
+	s.clickReady = nil
 	if !canceled && s.clickPending {
 		dx, dy := x-s.clickX, y-s.clickY
 		if dx*dx+dy*dy <= clickSlopSquared {

@@ -230,3 +230,43 @@ func TestContextMenuKeyboardReopen(t *testing.T) {
 		t.Fatalf("pointer inherited keyboard position %+v", q)
 	}
 }
+
+func TestNestedContextMenuKeyboardOwnership(t *testing.T) {
+	for _, innerAction := range []bool{false, true} {
+		outerOpen, innerOpen := ui.NewSignal(false), ui.NewSignal(false)
+		action := menu.NewActionMenuState()
+		disabled := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			outer := ui.Column().Style(s.Width(450), s.Height(240))
+			outer.Children(func() {
+				inner := ui.Column().Style(s.Width(200), s.Height(100))
+				inner.Children(func() { ui.Button("Child") })
+				if innerAction {
+					menu.ActionMenu(action, menu.ActionMenuOptions{ContextOnly: true, Disabled: disabled.Get, Actions: func() []menu.ActionItem { return placementActions(1) }}, inner)
+				} else {
+					menu.ContextMenu(inner, innerOpen, menuChoices(), menu.ContextMenuOptions{Disabled: disabled.Get})
+				}
+			})
+			menu.ContextMenu(outer, outerOpen, menuChoices(), menu.ContextMenuOptions{})
+		}, testkit.WithSize(600, 400))
+		h.MustFocus("Child")
+		tt := h.Tester
+		for _, key := range []ui.Key{ui.KeyContextMenu, ui.KeyF10} {
+			var mods ui.Modifiers
+			if key == ui.KeyF10 {
+				mods = ui.Shift
+			}
+			tt.Key(mods, key)
+			if outerOpen.Peek() || !(innerOpen.Peek() || action.IsContextOpen()) {
+				t.Errorf("wrong menu for key %v, action=%v", key, innerAction)
+			}
+			tt.Key(0, ui.KeyEscape)
+		}
+		disabled.Set(true)
+		tt.Frame()
+		tt.Key(0, ui.KeyContextMenu)
+		if !outerOpen.Peek() {
+			t.Error("disabled child did not defer to outer menu")
+		}
+	}
+}

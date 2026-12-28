@@ -193,6 +193,7 @@ var rawMillisBudgets = map[string]millisBudget{
 	"x/composer/orchestration.go renderOrchestrationRail":             {1, transitionTiming},
 	"x/composer/orchestration_pill.go renderOrchBlockPill":            {1, transitionTiming},
 	"x/composer/queue_preview_panel.go renderOrchHoverPreviewOverlay": {3, transitionTiming},
+	"x/composer/send_pointer.go pointerStopWindow":                    {1, interactionDelay},
 	"x/composer/state.go escapeStopDoubleWindow":                      {1, interactionDelay},
 	"x/composer/toolbar.go (*composerBinding).escapeStopHint":         {1, transitionTiming},
 	"ui/dropzone/motion.go smoothSpring":                              {1, transitionTiming},

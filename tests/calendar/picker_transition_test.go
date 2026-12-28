@@ -95,6 +95,89 @@ func TestReelRelativeInputChunks(t *testing.T) {
 	}
 }
 
+func TestDateReelChunkedMonthAndYearTypeaheadPreservesDay(t *testing.T) {
+	t.Run("month-jul-from-jan-31", func(t *testing.T) {
+		start := calDay(2026, 1, 31).Add(10 * time.Hour)
+		for _, parts := range [][]string{{"jul"}, {"j", "u", "l"}} {
+			v := ui.NewSignal(start)
+			var state calendar.DateReelState
+			tt := testkit.New(t, func() {
+				calendar.DateReel(&state, v, calendar.DateReelOptions{
+					Layout: calendar.DateReelCalendar,
+					Clock:  calendar.DateReelClock24,
+					Today:  constTime(start),
+				})
+			}, testkit.WithSize(560, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			calClick(t, tt.Tester, "Month")
+			for _, part := range parts {
+				tt.Type(part)
+			}
+			want := calDay(2026, 7, 31).Add(10 * time.Hour)
+			if got := state.Draft(); !got.Equal(want) {
+				t.Fatalf("typing %q produced draft %v, want %v", parts, got, want)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if got := v.Peek(); !got.Equal(want) {
+				t.Fatalf("Enter after typing %q committed %v, want %v", parts, got, want)
+			}
+		}
+	})
+
+	t.Run("year-2012-from-leap-day", func(t *testing.T) {
+		start := calDay(2024, 2, 29).Add(10 * time.Hour)
+		for _, parts := range [][]string{{"2012"}, {"2", "0", "1", "2"}} {
+			v := ui.NewSignal(start)
+			var state calendar.DateReelState
+			tt := testkit.New(t, func() {
+				calendar.DateReel(&state, v, calendar.DateReelOptions{
+					Layout: calendar.DateReelCalendar,
+					Clock:  calendar.DateReelClock24,
+					Today:  constTime(start),
+				})
+			}, testkit.WithSize(560, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			calClick(t, tt.Tester, "Year")
+			for _, part := range parts {
+				tt.Type(part)
+			}
+			want := calDay(2012, 2, 29).Add(10 * time.Hour)
+			if got := state.Draft(); !got.Equal(want) {
+				t.Fatalf("typing %q produced draft %v, want %v", parts, got, want)
+			}
+		}
+	})
+
+	t.Run("other-column-edit-retires-month-typeahead-origin", func(t *testing.T) {
+		start := calDay(2026, 1, 31).Add(10 * time.Hour)
+		v := ui.NewSignal(start)
+		var state calendar.DateReelState
+		tt := testkit.New(t, func() {
+			calendar.DateReel(&state, v, calendar.DateReelOptions{
+				Layout: calendar.DateReelCalendar,
+				Clock:  calendar.DateReelClock24,
+				Today:  constTime(start),
+			})
+		}, testkit.WithSize(560, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		calClick(t, tt.Tester, "Month")
+		tt.Type("j")
+		// Scroll Day column without moving focus away from Month; day becomes 30.
+		day := tt.MustAccessByRole(ui.RoleStepper, "Day")
+		tt.Scroll(day.Bounds.Center(), 0, -42)
+		tt.Frame()
+		if state.Draft().Day() != 30 {
+			t.Fatalf("expected day scroll to move day to 30, got %v", state.Draft())
+		}
+		// Now typing "mar" on Month must use the updated day 30, not stale origin 31.
+		tt.Type("mar")
+		want := calDay(2026, 3, 30).Add(10 * time.Hour)
+		if got := state.Draft(); !got.Equal(want) {
+			t.Fatalf("Month typeahead after sibling Day scroll = %v, want %v", got, want)
+		}
+	})
+}
+
 func TestReelMidnightTracksBindingZone(t *testing.T) {
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {

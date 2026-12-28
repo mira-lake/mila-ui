@@ -1,7 +1,9 @@
 package menu_test
 
 import (
+	"runtime"
 	"testing"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -103,4 +105,31 @@ func TestActionMenuZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 
 	testkit.AssertCleanUnmount(t, h, mounted)
 	st.Dismiss()
+}
+
+func TestMenuClosedReleasesGroupSnapshot(t *testing.T) {
+	groups := ui.NewSignalFunc([]menu.MenuGroup(nil), nil)
+	ref := func() weak.Pointer[[4096]byte] {
+		data := new([4096]byte)
+		groups.Set([]menu.MenuGroup{{ID: "group", ActionLabel: "Use", OnAction: func() { data[0]++ }, Items: []menu.Entry{{ID: "one", Label: "First"}}}})
+		return weak.Make(data)
+	}()
+	tt := testkit.New(t, func() {
+		menu.DropdownMenu(ui.NewSignal(false), groups.Get, menu.Options{Label: prop.Str("Options")})
+	}).Tester
+	menuClick(t, tt, "Options")
+	if !tt.HasText("First") {
+		t.Fatal("group missing")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	groups.Set(nil)
+	tt.Frame()
+	for range 3 {
+		runtime.GC()
+	}
+	if ref.Value() != nil {
+		t.Fatal("closed menu retained previous group callback")
+	}
+	runtime.KeepAlive(tt)
 }

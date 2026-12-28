@@ -82,6 +82,14 @@ func (d *DragState) Cancel() {
 	d.Commit = nil
 }
 
+func resetRowSlots(slots []RowSlot) []RowSlot {
+	clear(slots)
+	if cap(slots) > maxRetainedEntries {
+		return nil
+	}
+	return slots[:0]
+}
+
 // ResetActive clears active press and drag fields while preserving settled
 // motion, pending commits, and reusable slot capacity.
 func (d *DragState) ResetActive() {
@@ -99,12 +107,7 @@ func (d *DragState) ResetActive() {
 	d.RawDX = 0
 	d.RawDY = 0
 	d.MaxTravel = 0
-	clear(d.Slots)
-	if cap(d.Slots) > maxRetainedEntries {
-		d.Slots = nil
-	} else {
-		d.Slots = d.Slots[:0]
-	}
+	d.Slots = resetRowSlots(d.Slots)
 	d.LastAutoScroll = time.Time{}
 }
 
@@ -118,12 +121,7 @@ func (d *DragState) CancelActive() {
 	d.Canceled = true
 	d.Lifted = false
 	d.StartSnapshot = nil
-	clear(d.Slots)
-	if cap(d.Slots) > maxRetainedEntries {
-		d.Slots = nil
-	} else {
-		d.Slots = d.Slots[:0]
-	}
+	d.Slots = resetRowSlots(d.Slots)
 	d.DisallowedTarget = false
 	d.DisallowedSlot = -1
 	d.LastAutoScroll = time.Time{}
@@ -379,16 +377,11 @@ func activePressIndex(items ItemList, pressID string, env DragEnv) int {
 }
 
 func (d *DragState) resolveDirectSource(cur int, env DragEnv) (sm SourceSample, unrelated bool) {
-	if cur >= 0 && env.SourceIndex == cur && env.SourceFromSurface == d.FromSurface {
+	if env.SourceFromSurface == d.FromSurface &&
+		((cur >= 0 && env.SourceIndex == cur) || (cur < 0 && env.SourceIndex < 0)) {
 		return env.SourceSample, false
 	}
-	if cur < 0 && env.SourceIndex < 0 {
-		return env.SourceSample, false
-	}
-	if cur >= 0 {
-		return SourceSample{}, true
-	}
-	return SourceSample{}, false
+	return SourceSample{}, true
 }
 
 // StepDrag advances the pointer reorder state machine in d by one frame. It
@@ -668,8 +661,7 @@ func StepDrag(d *DragState, items ItemList, env DragEnv) DragStepResult {
 					}
 				}
 				if !committed && d.Slots == nil && slots != nil {
-					clear(slots)
-					d.Slots = slots[:0]
+					d.Slots = resetRowSlots(slots)
 				}
 			}
 		}

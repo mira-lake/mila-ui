@@ -135,7 +135,7 @@ func observeReelDisabled(root ui.Element) ui.Reader[bool] {
 	}
 }
 
-func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelOptions, fixedWidth ui.Reader[float32], popupAction func() bool, popupCommit func() bool) ui.Element {
+func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelOptions, fixedWidth ui.Reader[float32], popupLive func() bool, popupAction func() bool, popupCommit func() bool) ui.Element {
 	c := ui.Current()
 	ctx := weak.Make(c)
 	if state == nil {
@@ -339,7 +339,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		consChanged := state.core.ConstraintGen != cs.gen
 		state.core.ConstraintGen = cs.gen
 		valid := false
-		if popupAction == nil || ui.Untrack(popupAction) {
+		if popupLive == nil || ui.Untrack(popupLive) {
 			valid = state.update(val, now, domain, unavailable, readOnly, reduced, focusedCol)
 		}
 		if disabled || inactive {

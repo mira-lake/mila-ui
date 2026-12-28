@@ -121,6 +121,9 @@ func TestPOSIXDriveSpelling(t *testing.T) {
 func TestWindowsUnicodeSpaces(t *testing.T) {
 	for _, suffix := range []string{"\u3000", "\u00a0"} {
 		const root = `C:\work`
+		if got := Normalize(root+"/"+suffix, StyleWindows); got != root+"\\"+suffix {
+			t.Errorf("changed anchored whitespace component to %q", got)
+		}
 		name := "report" + suffix
 		path := root + `\` + name
 		p := SplitInput(path, "", StyleWindows)
@@ -155,6 +158,84 @@ func TestWindowsCreationSpelling(t *testing.T) {
 		got := ResolveTarget(TargetInput{Parts: p, Style: p.Style, Status: status, CreatePolicy: CreateAuto})
 		if !got.CanConfirm || !got.WillCreate || got.Name != " CON" || got.Path != p.FullTarget {
 			t.Errorf("status %d: %+v", status, got)
+		}
+	}
+}
+
+func TestPOSIXBackslashLeaf(t *testing.T) {
+	const name = "a\\b"
+	path := Join("/work", name, StylePOSIX)
+	parts := SplitInput(path, "", StylePOSIX)
+	if path != "/work/"+name || Normalize(path, StylePOSIX) != path || parts.Query != name {
+		t.Fatalf("backslash lost in path %q or split %+v", path, parts)
+	}
+	if got := ValidateEntryName(name, nil, StylePOSIX); got != NameOK {
+		t.Errorf("POSIX validation = %v, want NameOK", got)
+	}
+	if got := ValidateEntryName(name, nil, StyleWindows); got != NameInvalidChars {
+		t.Errorf("Windows validation = %v, want NameInvalidChars", got)
+	}
+	for _, status := range []LoadStatus{LoadReady, LoadNotFound} {
+		got := ResolveTarget(TargetInput{Parts: parts, Style: StylePOSIX, Status: status, CreatePolicy: CreateAuto})
+		if !got.WillCreate || got.Path != path {
+			t.Errorf("status %d: auto creation = %+v", status, got)
+		}
+	}
+}
+
+func TestWindowsSiblingTrailingSpaces(t *testing.T) {
+	names := []string{" log", "log\u00a0", "LOG  "}
+	var c FilterCache
+	c.SetEntries(len(names), StyleWindows, func(i int) EntryDescriptor { return EntryDescriptor{Name: names[i]} })
+	if got := ValidateEntryName("log", names[:2], StyleWindows); got != NameOK {
+		t.Errorf("leading or non-ASCII space collapsed: %v", got)
+	}
+	if got := ValidateEntryName("log", names, StyleWindows); got != NameDuplicate {
+		t.Errorf("Windows duplicate = %v, want NameDuplicate", got)
+	}
+	for _, q := range []string{"log", "Log "} {
+		if got := c.FindSiblingIndex(q, StyleWindows); got != 2 {
+			t.Errorf("sibling %q = %d, want 2", q, got)
+		}
+	}
+	if got := c.FindSiblingIndex("LOG", StylePOSIX); got != -1 {
+		t.Errorf("POSIX sibling = %d, want -1", got)
+	}
+	var tracker CreateTracker
+	tracker.BeginRequest(1, "C:/base", "log", "", StyleWindows)
+	reply := tracker.ApplyResult(CreateResultInput{RequestID: 1, CreatedPath: "C:/base/log", EntryName: names[2]}, nil, "C:/base", StyleWindows)
+	if reply.Kind != CreateCompleted {
+		t.Errorf("creation reply = %+v", reply)
+	}
+}
+
+func TestParentStopsAtUnresolvedSteps(t *testing.T) {
+	for _, style := range []Style{StylePOSIX, StyleWindows} {
+		parent := Normalize("../../", style)
+		if got, ok := Parent(parent, style); ok || got != parent {
+			t.Errorf("parent of %q = %q, %t", parent, got, ok)
+		}
+		if got, ok := Parent("../../child", style); !ok || got != parent {
+			t.Errorf("child below %q returned %q, %t", parent, got, ok)
+		}
+	}
+}
+
+func TestRevealHiddenWindowsPathAfterRefresh(t *testing.T) {
+	for _, path := range []string{"C:/work/.Cache", ""} {
+		entries := []EntryDescriptor{{Name: ".Cache", Path: path, IsDir: true}, {Name: "visible", IsDir: true}}
+		read := func(i int) EntryDescriptor { return entries[i] }
+		for _, n := range []int{1, 2} {
+			var cache FilterCache
+			cache.SetEntries(n, StyleWindows, read)
+			opts := FilterOptions{RevealPath: "C:/Work/.cache"}
+			rows, hidden := cache.Filter("C:/work", opts, StyleWindows, 0, nil, read)
+			if len(rows) != n || hidden != 0 {
+				t.Errorf("path=%q count=%d: visible=%d hidden=%d", path, n, len(rows), hidden)
+			}
+			if _, hidden := cache.Filter("C:/work", opts, StylePOSIX, 0, nil, read); hidden != 1 {
+				t.Error("POSIX reveal ignored case")
+			}
 		}
 	}
 }

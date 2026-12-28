@@ -1,9 +1,9 @@
 package overlay
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -25,7 +25,7 @@ func MountModalHost(
 		c = ui.Current()
 	}
 	owner := ui.Box().
-		Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Size(1)).
+		Style(paintutil.ProbeStyle).
 		PassThrough(true).
 		IgnoreInput(true).
 		AccessHidden(true).
@@ -64,7 +64,7 @@ func MountModalHost(
 				return false
 			}
 			state := gate.Peek()
-			if !owner.Valid() || state.Disabled || state.Hidden || !state.InView && laidOut.Peek().Width > 0 {
+			if !owner.Valid() || state.Disabled || state.Hidden || !state.BeforeLayout && !state.InView && laidOut.Peek().Width > 0 {
 				open.Set(false)
 				return false
 			}

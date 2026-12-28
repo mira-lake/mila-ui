@@ -334,10 +334,11 @@ func (h header) build() func() string {
 						ui.OnCleanup(func() { set(hover, false); set(focus, false) })
 						toggle.OnChange(func() {
 							v := on.Peek()
-							if !gate.Peek().CanAct() || h.state.SeriesVisible(id) == v {
+							if !gate.Peek().CanAct() || h.state.SeriesVisible(id) == v || !h.change(id, v) {
+								on.Set(h.state.SeriesVisible(id))
 								return
 							}
-							if h.change(id, v) && h.onChange != nil {
+							if h.onChange != nil {
 								h.onChange(id, v)
 							}
 						})
@@ -389,20 +390,23 @@ func axisLabel(horizontal bool, area *ui.Element, padding float32) func(chart.Si
 		)
 		if side == chart.Left || side == chart.Bottom && !horizontal {
 			el.Style(style.MaxWidth(88), style.SingleLine(true))
-			// The tick sits inside the plot. Allow for that inset as well as
-			// the outer padding before shifting a centered label inward.
-			if side == chart.Bottom && (tick.At < .03 || tick.At > .97) {
-				size := area.Size()
-				el.Style(theme.Style(func(t *theme.Tokens) style.Attr {
-					w := ui.ShapeText(tick.Label, style.Of(style.FontSize(t.Typography.Micro), style.FontFeatures("tnum")), 0).Width
-					inset := min(tick.At, 1-tick.At) * size.Get().Width
-					shift := max(0, min(88, w)-2*(padding+inset))
-					if tick.At < .03 {
-						return style.MarginLeft(shift)
-					}
-					return style.MarginRight(shift)
-				}))
-			}
+		}
+		// The tick sits inside the plot. Allow for that inset as well as
+		// the outer padding before shifting a centered label inward.
+		if side == chart.Bottom && (tick.At < .03 || tick.At > .97) {
+			size := area.Size()
+			el.Style(theme.Style(func(t *theme.Tokens) style.Attr {
+				w := ui.ShapeText(tick.Label, style.Of(style.FontSize(t.Typography.Micro), style.FontFeatures("tnum")), 0).Width
+				inset := min(tick.At, 1-tick.At) * size.Get().Width
+				if !horizontal {
+					w = min(88, w)
+				}
+				shift := max(0, w-2*(padding+inset))
+				if tick.At < .03 {
+					return style.MarginLeft(shift)
+				}
+				return style.MarginRight(shift)
+			}))
 		}
 	}
 }

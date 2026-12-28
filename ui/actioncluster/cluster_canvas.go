@@ -78,9 +78,28 @@ func (tr *clusterTransition) mountCanvas(ctrl *clusterControl, look *clusterAppe
 		// st.stepTo finishes before settled ButtonBase faces mount.
 		paintInFlight := wasAnimating || tr.animating.Peek() || !ctrl.open.Peek()
 		trigger := st.liquidGeometry(*lay)
+		st.paintGen, st.paintRev = st.openGen, snapshot.sourceRev
 		paintLiquidCluster(p, pal, trigger, st.paintCircles, st.paintProgress, st.paintBridges,
 			items, st.motion.Trigger.Value, lay.iconSize, look.peekIcon(), look.peekCloseIcon(), paintInFlight)
 	})
+}
+
+// Buttons stay at their destinations for keyboard and accessibility input.
+// During expansion only accept a press where this item's glyph has appeared
+// and its painted circle overlaps the button. The SDK owns the press until up.
+func (ctrl *clusterControl) hitMovingItem(key string, x, y float32) bool {
+	st := &ctrl.st
+	snapshot := ctrl.items.Peek()
+	i, ok := snapshot.index[key]
+	if !ok || st.paintGen != st.openGen || st.paintRev != snapshot.sourceRev || i >= len(st.paintCircles) {
+		return false
+	}
+	if float32(clustercore.ItemReveal(st.paintProgress[i])) <= itemRevealThreshold {
+		return false
+	}
+	circle := st.paintCircles[i]
+	dx, dy := float64(x)-circle.CX, float64(y)-circle.CY
+	return circle.R > 0 && dx*dx+dy*dy <= circle.R*circle.R
 }
 
 func (st *clusterState) liquidGeometry(lay clusterLayoutSnap) clustercore.Circle {

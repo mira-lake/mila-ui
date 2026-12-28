@@ -63,6 +63,14 @@ func (a *actionAnchor) watchNative(
 		wasAction := a.closedByAction
 		wasKey := a.byKey != nil && a.byKey.Peek()
 		a.set(open)
+		// An action already published its close before invoking the host.
+		if wasAction {
+			if wasKey && signal(sess.st).Peek() && a.available() {
+				a.byKey.Set(true)
+			}
+			sess.syncIntent()
+			return
+		}
 		if op := signal(sess.st); op.Peek() != open {
 			op.Set(open)
 		}
@@ -70,7 +78,7 @@ func (a *actionAnchor) watchNative(
 		if open {
 			return
 		}
-		if !wasAction && onDismiss != nil && a.available() {
+		if onDismiss != nil && a.available() {
 			onDismiss()
 		}
 		// The callback can reopen synchronously.
@@ -153,7 +161,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 		return st.Open
 	}, onDismiss)
 	a.showPopup(func() {
-		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate, func(pl ui.Placement, placement *actionPlacement) {
+		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate(host.tokens), func(pl ui.Placement, placement *actionPlacement) {
 			popup.mount(m, a, dir, pl, placement, false)
 		})
 		a.watchTarget(trigger)
@@ -168,7 +176,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	}
 	alive := true
 	current := func() bool { return sess.alive && alive }
-	host := observeMenuTarget(target, false)
+	host := observeMenuTarget(target, true)
 	dir := mount.WatchDirection(ui.Current(), target)
 	gen.unavailable = ui.NewMemo(func() bool {
 		return !sess.alive || !alive || !target.Valid() || sess.unavailable() || host.disabled() ||
@@ -217,21 +225,10 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 					return
 				}
 			}
-			popup.mountContext(parts, catcher, gen, dir, keyboard)
+			popup.mountContext(parts, catcher, gen, dir, host.tokens, keyboard)
 		})
 	})
-	ui.Show(func() bool {
-		return alive && target.Valid() && target.FocusWithin() && !gen.unavailable.Get()
-	}, func() {
-		openByKey := func() {
-			if gen.available() && !gen.open.Peek() {
-				gen.byKey.Set(true)
-				gen.open.Set(true)
-			}
-		}
-		catcher.OverlayShortcut(0, ui.KeyContextMenu, openByKey)
-		catcher.OverlayShortcut(ui.Shift, ui.KeyF10, openByKey)
-	})
+	bindContextKeys(target, gen.available, gen.open, gen.byKey)
 	ui.Show(gen.open, func() { gen.watchTarget(target) })
 	ui.Watch(gen.unavailable.Get, func(_, _ bool) {
 		if current() {

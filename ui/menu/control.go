@@ -84,7 +84,7 @@ func renderMenuGroupHeader(
 			}, func() {
 				btn := m.Item().KeepOpen().Label(func() string { return readHeader().actionLabel })
 				initial.offer(btn, nil)
-				guard.watchItem(btn)
+				guard.watchItem(btn, nil)
 				pressedSig := ui.NewSignal(false).OwnedWrite()
 				btn.Style(
 					s.Height(20), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Padding(0, 4),
@@ -253,7 +253,7 @@ func renderMenuVisibilityIcon(
 // refocus the field from the panel without intercepting typing inside the input.
 func renderSubmenuSearchBar(
 	c *ui.Context,
-	panel ui.Element,
+	panel, opener, trigger ui.Element,
 	hover *menuHoverState,
 	search *menucore.SubmenuSearchState,
 	querySig *ui.Signal[string],
@@ -265,10 +265,10 @@ func renderSubmenuSearchBar(
 	var hadFocus bool
 	ui.OnCleanup(func() {
 		alive = false
-		// Show detaches the input before cleanup. Restore focus only
-		// if the search field owned it and no other control took it.
-		if hadFocus {
-			restorePanelFocus(c, panel)
+		// The attached layer returns focus to its original opener, which
+		// may be in the parent menu. Keep navigation in this submenu.
+		if hadFocus && panel.Valid() {
+			panel.Focus()
 		}
 	})
 
@@ -287,50 +287,83 @@ func renderSubmenuSearchBar(
 		menuStickyHeaderStyle(tokens),
 	)
 	row.Children(func() {
-		hub.Wrap(func() {
-			in := input.SearchInput(querySig, input.SearchOptions{
-				Label:       readPlaceholder,
-				Placeholder: readPlaceholder,
-				ClearLabel:  func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuClearSearch", nil) },
-				Size:        buttonpkg.Small,
-				OnClear:     func() { search.OnClear() },
-			})
-			searchIn = in
-			in.Style(s.Width(s.Fill))
-			in.OnPointer(func(ev ui.PointerEvent) {
-				if ev.Kind == ui.PointerPress {
-					search.OnInputPressed()
-					hover.clearSession()
-				}
-			})
-
-			keys := overlay.TrackPreedit(in, hub)
-			var cancelEmptyEsc func()
+		// A native menu consumes alphanumeric keys even when the focused
+		// editor still needs the platform to deliver text. Anchor the field
+		// over its slot in a separate key chain, keeping native IME handling.
+		height := buttonpkg.Small.Height()
+		slot := ui.Box().Style(s.Width(s.Fill), s.Height(height)).AccessHidden(true)
+		ui.AttachTo(slot, ui.Placement{MatchWidth: true, Offset: -height}, func(field ui.Element) {
 			ui.OnCleanup(func() {
-				if cancelEmptyEsc != nil {
-					cancelEmptyEsc()
-					cancelEmptyEsc = nil
-				}
+				// Sample before the layer retires, including the clear button.
+				hadFocus = field.Valid() && ui.Untrack(field.FocusWithin)
 			})
-			ui.Watch(func() bool { return querySig.Get() == "" }, func(isEmpty, _ bool) {
-				if cancelEmptyEsc != nil {
-					cancelEmptyEsc()
-					cancelEmptyEsc = nil
-				}
-				if isEmpty && in.Valid() {
-					cancelEmptyEsc = keys.OnShortcut(in.Element, 0, ui.KeyEscape, func() {
-						if !alive {
-							return
-						}
+			hover.observePanel(field)
+			// The attached field has its own input path outside the panel.
+			showMenuReturnFocus(c, field, opener, trigger)
+			hub.Wrap(func() {
+				in := input.SearchInput(querySig, input.SearchOptions{
+					Label:       readPlaceholder,
+					Placeholder: readPlaceholder,
+					ClearLabel:  func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuClearSearch", nil) },
+					Size:        buttonpkg.Small,
+					OnClear:     func() { search.OnClear() },
+				})
+				searchIn = in
+				in.Style(s.Width(s.Fill))
+				in.OnPointer(func(ev ui.PointerEvent) {
+					if ev.Kind == ui.PointerPress {
+						search.OnInputPressed()
+						hover.clearSession()
+					}
+				})
 
-						search.OnEscapeEmpty()
-						if panel.Valid() {
-							panel.Focus()
-						}
-					})
-				}
-			})
-		}).Style(s.Width(s.Fill), s.MinWidth(0))
+				keys := overlay.TrackPreeditOn(in, hub, func(ev ui.InputEvent, marked bool) {
+					if ev.Kind != ui.InputKeyDown || ev.Mods&^ui.Shift != 0 || marked {
+						return
+					}
+					// Capture runs before native dispatch. Let the original
+					// navigation key reach the panel's own ordering and Tab logic.
+					switch ev.Key {
+					case ui.KeyUp, ui.KeyDown, ui.KeyTab:
+						panel.Focus()
+					}
+				})
+				in.OnKey(func(k ui.KeyEvent) bool {
+					switch k.Key {
+					case ui.KeyPageUp, ui.KeyPageDown:
+						return k.Mods&^ui.Shift == 0
+					case ui.KeyTab, ui.KeyDown, ui.KeyUp:
+						return keys.Marked()
+					}
+					return false
+				})
+				var cancelEmptyEsc func()
+				ui.OnCleanup(func() {
+					if cancelEmptyEsc != nil {
+						cancelEmptyEsc()
+						cancelEmptyEsc = nil
+					}
+				})
+				ui.Watch(func() bool { return querySig.Get() == "" }, func(isEmpty, _ bool) {
+					if cancelEmptyEsc != nil {
+						cancelEmptyEsc()
+						cancelEmptyEsc = nil
+					}
+					if isEmpty && in.Valid() {
+						cancelEmptyEsc = keys.OnShortcut(in.Element, 0, ui.KeyEscape, func() {
+							if !alive {
+								return
+							}
+
+							search.OnEscapeEmpty()
+							if panel.Valid() {
+								panel.Focus()
+							}
+						})
+					}
+				})
+			}).Style(s.Width(s.Fill), s.MinWidth(0))
+		})
 	})
 
 	// Register overlay-scoped '/' and Ctrl+F shortcuts strictly while keyboard
@@ -349,19 +382,9 @@ func renderSubmenuSearchBar(
 				otherTakesText.Set(v)
 			}
 		}
-		readers.WatchInt(func() int {
-			bits := 0
-			if panel.FocusWithin() {
-				bits |= 1
-			}
-			if searchIn.Focused() {
-				bits |= 2
-			}
-			return bits
-		}, func(bits, _ int) {
-			hadFocus = bits&2 != 0
-			syncTakesText()
-		})
+		readers.WatchBool(func() bool {
+			return panel.FocusWithin() && !searchIn.Focused()
+		}, func(_, _ bool) { syncTakesText() })
 		mount.ObserveInput(panel, func(ev ui.InputEvent) {
 			if !alive {
 				return

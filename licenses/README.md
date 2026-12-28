@@ -23,6 +23,7 @@ The [`ui/codeblock` presets](../ui/codeblock/syntax_themes.go) adapt the followi
 
 | Upstream | Use in this repository | License |
 | --- | --- | --- |
+| [Visual Studio Code 1.151.1](https://github.com/microsoft/vscode/tree/1.151.1/extensions/theme-defaults) | [Classic light and dark, from Light+ and Dark+](../internal/uikernel/codeblockcore/palettes_data.go) | [MIT](code-themes/vscode-LICENSE) |
 | [Catppuccin Palette v1.8.0](https://github.com/catppuccin/palette/tree/v1.8.0) | [Catppuccin Latte and Mocha](../internal/uikernel/codeblockcore/palettes_data.go) | [MIT](code-themes/catppuccin-LICENSE) |
 | [GitHub VS Code Theme v6.5.0](https://github.com/primer/github-vscode-theme/tree/v6.5.0) | [GitHub Light Default and Dark Default](../internal/uikernel/codeblockcore/palettes_data.go) | [MIT](code-themes/github-vscode-theme-LICENSE) |
 | [Tokyo Night v4.14.1](https://github.com/folke/tokyonight.nvim/tree/v4.14.1) | We extracted and adapted the Neovim [Day and Night colors](../internal/uikernel/codeblockcore/palettes_data.go) for syntax highlighting and interface elements, using the Storm background for the dark surface. | [Apache-2.0](code-themes/tokyo-night-LICENSE) |

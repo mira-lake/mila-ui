@@ -24,6 +24,27 @@ func TestSegmentedNarrowWindow(t *testing.T) {
 	}
 }
 
+func TestSegmentedLargeClippedValues(t *testing.T) {
+	for _, values := range [][]float64{{1e40}, {.5, 1e40}} {
+		var s BarState
+		series := make([]TrendSeries, len(values))
+		for i, v := range values {
+			series[i] = TrendSeries{ID: fmt.Sprint(i), Values: []float64{v}}
+		}
+		if _, err := s.Replace([]BarCategory{{ID: "one"}}, series, nil, false); err != nil {
+			t.Fatal(err)
+		}
+		for _, extent := range []float32{0, 400} {
+			out := ComputeSegmentedCategory(s.BarGeometry(BarStacked), s.Trend.Series(), s.Trend.SeriesHidden, 0, BarStacked, NewLinear(0, 1), extent)
+			last := len(values) - 1
+			if !out.Visible[0] || !out.Visible[last] || out.Spans[0].Lo != 0 || out.Spans[last].Hi != 1 ||
+				last > 0 && (out.Spans[0].Hi < .48 || out.Spans[last].Lo > .52) {
+				t.Errorf("values %v extent %g: %+v", values, extent, out)
+			}
+		}
+	}
+}
+
 func TestThresholdInvalidMeasurement(t *testing.T) {
 	for i := range 5 {
 		args := []float32{300, 120, 60, 20, .5}

@@ -127,5 +127,5 @@ func (st *DateReelState) Draft() time.Time {
 // cylinder order; assistive stepper increment and decrement currently map
 // directly onto KeyUp and KeyDown and follow those same key directions.
 func DateReel(state *DateReelState, value *ui.Signal[time.Time], o DateReelOptions) ui.Element {
-	return dateReelCard(state, value, o, nil, nil, nil)
+	return dateReelCard(state, value, o, nil, nil, nil, nil)
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -14,10 +15,11 @@ import (
 const lineMotionDuration = 280 * time.Millisecond
 
 type linePaintVisual struct {
-	color style.Color
-	tone  theme.Tone
-	fill  *ui.Path
-	path  ui.Path
+	toneStamp uint64
+	color     style.Color
+	tone      theme.Tone
+	fill      *ui.Path
+	path      ui.Path
 }
 
 // Paint-only finite motion keeps the retained view at rest. The cache holds
@@ -225,4 +227,24 @@ func (m *lineChartPaint) drawMarkers(p *ui.Painter, q float32, r ui.Rect, o Line
 			}
 		}
 	})
+}
+
+// A zero stamp requests line colors only. The next inspection must
+// still pick up any series color changed while the cursor was hidden.
+func (m *lineChartPaint) resolveColors(native *ui.Theme, t *theme.Tokens, s *LineChartState, stamp uint64) {
+	for k := range m.visuals {
+		if m.core.Series[k].Hidden {
+			continue
+		}
+		vis := &m.visuals[k]
+		color := paintutil.Color(native, s.lineColor(t, k))
+		if vis.color != color {
+			vis.color = color
+			vis.toneStamp = 0
+		}
+		if stamp != 0 && stamp != vis.toneStamp {
+			vis.tone = chartDataTone(t, color)
+			vis.toneStamp = stamp
+		}
+	}
 }

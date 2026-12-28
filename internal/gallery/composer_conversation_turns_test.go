@@ -601,11 +601,11 @@ func TestComposerConversationQueueCopyMatchesPillSemantics(t *testing.T) {
 	d.toolbar.Composer.EnqueueBlock("Second", nil, nil)
 
 	zh := d.queueFeedback("zh-Hans")
-	if !strings.Contains(zh, "2t · 2m") || strings.Contains(zh, "分钟") {
+	if zh != "待发 2 轮（共 2 条消息）。" {
 		t.Fatalf("zh-Hans queue description contradicts pill semantics: %q", zh)
 	}
 	en := d.queueFeedback("en")
-	if !strings.Contains(en, "2t · 2m") || strings.Contains(en, "minutes") {
+	if en != "2 turns (2 messages) queued." {
 		t.Fatalf("en queue description contradicts pill semantics: %q", en)
 	}
 }

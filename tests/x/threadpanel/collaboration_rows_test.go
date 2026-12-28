@@ -144,6 +144,17 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.ClickAt(ui.Point{X: row.Bounds.X + 48, Y: row.Bounds.Y + row.Bounds.H/2})
 	tt.Frame()
+	// Switch from pointer to keyboard after the hover actions have receded.
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	tt.Frame()
+	if !tt.Focused("API contract worker") {
+		t.Fatal("row lost focus before Tab")
+	}
+	for _, action := range []string{"Open in tab: API contract worker", "Unsubscribe: API contract worker", "Hold to stop: API contract worker"} {
+		if err := tt.Click(action); err == nil {
+			t.Fatalf("hidden action took pointer input: %s", action)
+		}
+	}
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("Open in tab: API contract worker") {
 		t.Fatal("expected Tab from focused row to enter Open in tab action")

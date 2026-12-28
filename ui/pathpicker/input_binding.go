@@ -3,7 +3,8 @@ package pathpicker
 import "github.com/egoist/mygo/ui"
 
 func (s *State) resetSelection() {
-	s.activeRowPath, s.lastHoverPath = "", ""
+	s.activeRowPath, s.activeRowKey, s.lastHoverPath = "", "", ""
+	s.activeListing = nil
 	s.activeRowManual, s.scrollToActive = false, false
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
 }

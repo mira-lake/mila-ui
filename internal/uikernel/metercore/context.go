@@ -27,6 +27,9 @@ func ContextRatio(used, window Amount) (float64, bool) {
 	if !IsFinite(ratio) {
 		return 0, false
 	}
+	if ratio == 0 {
+		ratio = 0
+	}
 	return ratio, true
 }
 
@@ -199,14 +202,14 @@ func (s *CompactionStatus) Observe(now time.Time, fact CompactionFact) bool {
 // DoneGlyphRemaining returns the remaining duration to hold the completion
 // check glyph after CompactionDone, or 0 when expired or in another phase.
 func (s *CompactionStatus) DoneGlyphRemaining(now time.Time, hold time.Duration) time.Duration {
-	if s.Phase != CompactionDone || hold <= 0 {
+	if s.Phase != CompactionDone || hold <= 0 || s.PhaseAt.IsZero() {
 		return 0
 	}
-	rem := s.PhaseAt.Add(hold).Sub(now)
-	if rem <= 0 {
+	elapsed := now.Sub(s.PhaseAt)
+	if elapsed < 0 || elapsed >= hold {
 		return 0
 	}
-	return rem
+	return hold - elapsed
 }
 
 // ContextCategoryInput is the UI-independent representation of a context category.
@@ -398,7 +401,7 @@ func PlanContextUsage(scratch *ContextUsageScratch, v ContextSnapshotInput, buff
 	}
 
 	if v.CategoriesEstimated {
-		ratio, known := ContextRatio(v.Used, v.Window)
+		ratio, known := ContextPercentRatio(v.Used, v.Window)
 		if known && ratio > 1 {
 			notices.Overflow = NoticeObservedOver
 		}

@@ -8,19 +8,17 @@ import (
 )
 
 // RepaintOn observes compute on the shared non-generic watcher and repaints
-// live targets whenever the comparable snapshot changes after the initial
-// sample. The initial paint already covers the first snapshot, so the initial
-// sample skips scheduling an extra repaint. Non-comparable dynamic values
-// can panic during comparison. Pointers compare by address, not contents.
+// live targets on changes. Only a synchronous first sample is covered by the
+// initial paint. A sample delayed by a pending source requests a repaint.
+// Non-comparable dynamic values can panic during comparison. Pointers compare by address, not contents.
 func RepaintOn(compute func() any, targets ...ui.Element) {
 	if compute == nil || len(targets) == 0 {
 		return
 	}
 	targets = append([]ui.Element(nil), targets...)
-	ready := false
+	mounted := false
 	readers.WatchChange(compute, func() {
-		if !ready {
-			ready = true
+		if !mounted {
 			return
 		}
 		for _, target := range targets {
@@ -29,6 +27,7 @@ func RepaintOn(compute func() any, targets ...ui.Element) {
 			}
 		}
 	})
+	mounted = true
 }
 
 // RepaintTimer owns at most one pending paint for a mounted drawing.

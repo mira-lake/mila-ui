@@ -2,6 +2,7 @@ package metercore
 
 import (
 	"math"
+	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
@@ -74,6 +75,10 @@ func ProjectWindow(w WindowInput, parentWarnAt, parentDangerAt float64, mode Dis
 	barValue := used
 	if isRemaining {
 		barValue = rem
+	} else if tier != HealthUnknown {
+		if t := rem * 10; t == math.Floor(t)+0.5 {
+			barValue = (1000 - t) / 10
+		}
 	}
 
 	var elapsedPct float64
@@ -233,9 +238,10 @@ func ProjectPoolIndicator(in PoolIndicatorInput) PoolIndicatorProjection {
 		centerText = FormatCenterPercent(primaryVal, primaryTier, in.Size)
 	}
 	centerFont := kernelbase.Clamp32(in.Size*0.285, 8.5, 22)
-	if len(centerText) >= 4 {
+	runes := utf8.RuneCountInString(centerText)
+	if runes >= 4 {
 		centerFont *= 0.84
-	} else if len(centerText) == 3 && in.Size <= 42 {
+	} else if runes == 3 && in.Size <= 42 {
 		centerFont *= 0.88
 	}
 	badge := ShortBadgeText(in.Badge)
@@ -274,10 +280,13 @@ func IndicatorTargetScale(interactive, disabled, reduced, pressed, hovered, focu
 
 // IndicatorZIndex determines the stacking priority for an interactive pool indicator.
 func IndicatorZIndex(hovered, focusVisible, pressed, selected, disabled bool, scale float32) int {
+	if disabled {
+		return 0
+	}
 	switch {
 	case hovered || focusVisible || pressed || scale > 1.02:
 		return 2
-	case selected && !disabled:
+	case selected:
 		return 1
 	default:
 		return 0

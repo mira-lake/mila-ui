@@ -1064,3 +1064,56 @@ func TestWatchDisabledRemovesProbeOnUnmount(t *testing.T) {
 		t.Fatalf("leaked disabled probe children on host: repaint painted %d nodes (want <= 4)", delta)
 	}
 }
+
+func TestAsyncPanelReveal(t *testing.T) {
+	var src *ui.AsyncSource[bool]
+	var ctrl *motion.PanelRevealController
+	h := testkit.New(t, func() {
+		open, supply := ui.NewAsyncSource[bool]()
+		src = supply
+		ctrl = motion.NewPanelReveal(ui.Box().Style(s.Size(40)), open, motion.PanelRevealStepOptions{})
+		motion.PanelReveal(open.Get, motion.PanelRevealOptions{Size: 100, UnmountOnClose: true}, func() { ui.Text("Inspector") })
+	})
+	if h.HasText("Inspector") {
+		t.Fatal("pending panel opened early")
+	}
+	src.Resolve(true)
+	h.Frame()
+	if f := ctrl.Frame().Peek(); f.Active || !f.Open || f.Progress != 1 || !h.HasText("Inspector") {
+		t.Fatalf("first open lost: %+v", f)
+	}
+}
+
+func TestAsyncPanelSuppressionAtReadiness(t *testing.T) {
+	for _, reducedAtMount := range []bool{true, false} {
+		name := "resume on close"
+		if reducedAtMount {
+			name = "resume before open"
+		}
+		t.Run(name, func(t *testing.T) {
+			reduced := ui.NewSignal(reducedAtMount)
+			closePanel := ui.NewSignal(false)
+			var src *ui.AsyncSource[bool]
+			var ctrl *motion.PanelRevealController
+			h := testkit.New(t, func() {
+				open, supply := ui.NewAsyncSource[bool]()
+				src = supply
+				theme.WithReducedMotion(ui.NewMemo(func() bool { return !closePanel.Get() && reduced.Get() }), func() {
+					ctrl = motion.NewPanelReveal(ui.Box().Style(s.Size(40)), func() bool { return open.Get() && !closePanel.Get() }, motion.PanelRevealStepOptions{})
+				})
+			})
+			reduced.Set(!reducedAtMount)
+			h.Frame()
+			src.Resolve(true)
+			h.Frame()
+			if f := ctrl.Frame().Peek(); f.Active || !f.Open || f.Progress != 1 {
+				t.Fatalf("first sample did not settle: %+v", f)
+			}
+			closePanel.Set(true)
+			h.Frame()
+			if f := ctrl.Frame().Peek(); f.Active != reducedAtMount || f.Open {
+				t.Fatalf("unexpected close after first sample: %+v", f)
+			}
+		})
+	}
+}

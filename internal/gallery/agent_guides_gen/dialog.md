@@ -22,7 +22,7 @@ Centered modal dialogs (`Dialog`), confirmation alert dialogs (`AlertDialog`), a
 
 ## State, Identity & Host Ownership
 
-- Caller retains `open` (`*ui.Signal[bool]`), form drafts, and optional `*ui.ScrollState` on the window model; passing a nil `open` renders nothing safely.
+- Keep `open` (`*ui.Signal[bool]`), the draft and optional `*ui.ScrollState` on the window model. A nil `open` renders nothing. If the form shows a receipt, store the last successful submission separately so editing or dismissing the draft leaves the receipt intact.
 - `body` and `actions` build while open and must not retain `ui.Element` values across unmounts.
 - No public `Close()` method exists on `ui/surface`; native `ui.DialogBase` handles focus trapping, `Escape` handling, and returning focus to the opener.
 
