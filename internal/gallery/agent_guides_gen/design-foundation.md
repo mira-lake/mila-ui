@@ -31,8 +31,8 @@ Semantic token system, light/dark/OLED-black appearance modes, built-in palette 
 
 ## Key Contracts & Pitfalls
 
-- Capture the adopted window reader with `theme.TokensOf()` and pass it to `theme.WithTokens` to restore the live window theme inside a preview. Avoid adopting a reader that delegates back to the same window.
-- Give translucent custom surfaces an opaque canvas. Action fills and inline links use an opaque accent hue. Pair `Tokens.IconWellStyle` with `Tokens.IconWellText` or `Tokens.IconWellGlyph` using the same seed. `Tokens.PaintFocusRing` preserves square corners and skips empty rectangles.
+- Capture the adopted window reader with `theme.TokensOf()` and pass it to `theme.WithTokens` to restore the live window theme inside a preview. Avoid adopting a reader that delegates back to the same window. Calling `theme.AdoptTokens(nil)` clears semantic overrides even if the native palette stays the same.
+- Give translucent custom surfaces an opaque canvas. Action fills and inline links use an opaque accent hue. Diff text prioritizes contrast on the editor when a single color cannot satisfy both editor and base surfaces. Pair `Tokens.IconWellStyle` with `Tokens.IconWellText` or `Tokens.IconWellGlyph` using the same seed. `Tokens.PaintFocusRing` preserves square corners and skips empty rectangles.
 
 - Zero `theme.Tint` inherits the appearance's default concentration (`theme.DefaultTintPercent`, 40%); pass `theme.TintPercent(0)` or `theme.TintAmount(0)` for explicit neutral monochrome, and use `Tokens.TintTone` / `Tokens.TintColor` so OLED resting surfaces remain `#000000`.
 - Pair `Tokens.FloatingStyle()` with `Element.MaterialFunc` returning `Tokens.FloatingMaterial()` (or `FloatingMaterialFor` + `FloatingFillFor` for custom fills): it returns a blur `ui.Material` for translucent Light/Dark surfaces and `nil` for solid panels, OLED Pure Black, or `ReduceTransparency`. A transparent tint falls back to the opaque overlay when transparency is reduced.

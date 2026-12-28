@@ -18,11 +18,11 @@ type AppearanceSource interface {
 // each scoped ui.Themed native theme clone back to its normalized token reader
 // so synchronous children, deferred subtrees (ui.Show, ui.For, ui.List), and
 // overlays recover their scope while raw ui.Themed overrides still take effect.
+// scopesMu protects the registry and its bindings. Never hold it
+// across a host read or a reactive notification.
 type windowScope struct {
-	root          ui.Reader[*Tokens]
+	rootBinding
 	rootGen       uint64
-	rootNative    *ui.Theme
-	matchPalette  bool
 	initialNative *ui.Theme
 	hasInitial    bool
 	rootReader    rootTokensReader
@@ -31,6 +31,13 @@ type windowScope struct {
 
 	// UI-thread only, shared by aliases of this window's reader.
 	reading, cycled bool
+}
+
+// Copy these fields together under scopesMu before sampling a window.
+type rootBinding struct {
+	root         ui.Reader[*Tokens]
+	rootNative   *ui.Theme
+	matchPalette bool
 }
 
 func (sc *windowScope) empty() bool {
@@ -47,18 +54,19 @@ type rootTokensReader struct {
 
 // Each valid root link visits a distinct registered window. Reactive
 // reads and adoption run on the UI thread, including cross-window reads.
-func (r *rootTokensReader) scope(hops int) *windowScope {
+func (r *rootTokensReader) scope(hops int) (*windowScope, rootBinding) {
 	scopesMu.Lock()
 	defer scopesMu.Unlock()
-	if hops >= len(scopes) {
-		return nil
+	sc := scopes[r.c]
+	if sc == nil || hops >= len(scopes) {
+		return nil, rootBinding{}
 	}
-	return scopes[r.c]
+	return sc, sc.rootBinding
 }
 
 // AdoptTokens accepts an equal palette copy. An Appearance owns a
 // particular native theme and can have a different overlay at equal colors.
-func (sc *windowScope) matches(native *ui.Theme) bool {
+func (sc rootBinding) matches(native *ui.Theme) bool {
 	return native == sc.rootNative || sc.matchPalette && native != nil && sc.rootNative != nil && *native == *sc.rootNative
 }
 
@@ -90,8 +98,8 @@ func (r *rootTokensReader) source(hops int, read func() *ui.Theme, track bool) (
 	} else {
 		native = ui.Untrack(read)
 	}
-	sc := r.scope(hops)
-	if sc == nil || native != sc.rootNative {
+	sc, binding := r.scope(hops)
+	if sc == nil || native != binding.rootNative {
 		native = windowTheme(r.c, read)
 	}
 	if sc == nil {
@@ -101,18 +109,21 @@ func (r *rootTokensReader) source(hops int, read func() *ui.Theme, track bool) (
 		sc.cycled = true
 		return sc, nil, native
 	}
-	if sc.root == nil || !sc.matches(native) {
+	if binding.root == nil || !binding.matches(native) {
 		return sc, nil, native
 	}
-	if track && native != sc.rootNative {
+	if track && native != binding.rootNative {
 		// The host owns this equal copy. Cleanup must keep its pointer,
 		// so it cannot rely on a SetTheme notification to wake readers.
+		scopesMu.Lock()
 		if sc.detached == nil {
 			sc.detached = ui.NewSignal(false).OwnedWrite()
 		}
-		sc.detached.Get()
+		detached := sc.detached
+		scopesMu.Unlock()
+		detached.Get()
 	}
-	return sc, sc.root, native
+	return sc, binding.root, native
 }
 
 // Get reads the tokens for the current window and tracks dependencies.
@@ -224,8 +235,8 @@ func unwrapReader(r ui.Reader[*Tokens], mounted *ui.Theme) ui.Reader[*Tokens] {
 				return r
 			}
 			var src ui.Reader[*Tokens]
-			if sc := x.scope(hops); sc != nil && sc.matches(mounted) {
-				src = sc.root
+			if _, binding := x.scope(hops); binding.matches(mounted) {
+				src = binding.root
 			}
 			if src == nil {
 				return r
@@ -374,12 +385,12 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 	norm := normalizeTokensReader(tokens)
 	if norm == nil {
 		var restore *ui.Theme
+		var detached *ui.Signal[bool]
 		scopesMu.Lock()
 		if sc := scopes[c]; sc != nil {
 			restore = sc.initialNative
-			sc.root = nil
-			sc.detached = nil
-			sc.rootNative = nil
+			detached, sc.detached = sc.detached, nil
+			sc.rootBinding = rootBinding{}
 			sc.rootGen++
 			if sc.empty() {
 				delete(scopes, c)
@@ -390,35 +401,63 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 			c.SetTheme(restore)
 		}
 		c.SetTheme(nil)
+		if detached != nil {
+			detached.Set(true)
+		}
 		return
 	}
 
 	// Reinstalling TokensOf would make the root reader its own source.
 	root, _ := norm.(*rootTokensReader)
-	if root != nil && root.c == c {
+	scopesMu.Lock()
+	if root != nil && cyclesToWindowLocked(c, root) {
+		scopesMu.Unlock()
 		return
 	}
-	scopesMu.Lock()
 	sc := getOrCreateScopeLocked(c)
 	scopesMu.Unlock()
+	// Sampling can call host code. Drop any provisional registration
+	// if the candidate is rejected or the host panics.
+	committed := false
+	var previous *ui.Theme
+	defer func() {
+		if !committed {
+			scopesMu.Lock()
+			if sc.empty() && scopes[c] == sc {
+				delete(scopes, c)
+			}
+			scopesMu.Unlock()
+			if previous != nil {
+				c.SetTheme(previous)
+			}
+		}
+	}()
 	initial := sc.sample(norm, false)
 	if sc.cycled {
-		scopesMu.Lock()
-		if sc.empty() {
-			delete(scopes, c)
-		}
-		scopesMu.Unlock()
 		return
 	}
 	cp := *nativeOf(initial)
 	rootNative := &cp
-	captureInitial := ui.Untrack(c.Theme)
+	captureInitial := windowTheme(c, c.Theme)
+
+	// A clean memo can answer Peek without running its root-dependent
+	// computation. Publish the native pointer during mount to invalidate
+	// such memos, then check again before replacing their semantic source.
+	if root == nil {
+		previous = captureInitial
+		c.SetTheme(rootNative)
+		sc.sample(norm, false)
+		if sc.cycled {
+			return
+		}
+	}
 
 	scopesMu.Lock()
 	if root != nil && cyclesToWindowLocked(c, root) {
 		scopesMu.Unlock()
 		return
 	}
+	committed = true
 	sc.detached = nil
 	if !sc.hasInitial {
 		sc.initialNative = captureInitial
@@ -426,9 +465,7 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 	}
 	sc.rootGen++
 	gen := sc.rootGen
-	sc.root = norm
-	sc.matchPalette = matchPalette
-	sc.rootNative = rootNative
+	sc.rootBinding = rootBinding{root: norm, matchPalette: matchPalette, rootNative: rootNative}
 	scopesMu.Unlock()
 
 	ui.OnCleanup(func() {
@@ -438,8 +475,7 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 		if sc.rootGen == gen {
 			restore, adopted = sc.initialNative, sc.rootNative
 			detached, sc.detached = sc.detached, nil
-			sc.root = nil
-			sc.rootNative = nil
+			sc.rootBinding = rootBinding{}
 			sc.rootGen++
 			if sc.empty() {
 				delete(scopes, c)
@@ -456,7 +492,9 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 			detached.Set(true)
 		}
 	})
-	c.SetTheme(rootNative)
+	if root != nil {
+		c.SetTheme(rootNative)
+	}
 
 	readers.WatchSnapshot(func() *Tokens {
 		scopesMu.Lock()

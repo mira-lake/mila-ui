@@ -124,3 +124,24 @@ func TestPressedSeedContrast(t *testing.T) {
 	tone := theme.TokensPtrFor(native).ToneFromSeed(s.Hex("#ffffff"))
 	checkInk(t, "pressed", tone.Text, theme.Composite(tone.SurfacePressed, native.Surface), 4.5)
 }
+
+func TestMixedSurfaceGlassDiff(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent})
+		app.Theme.Surface = s.Hex("#808080")
+		tok := app.TokensPtr()
+		d := tok.Diff
+		if d.AddedText == d.DeletedText || d.ModifiedText == d.AddedText || d.ModifiedText == d.DeletedText {
+			t.Errorf("%s glass collapsed diff colors", mode)
+		}
+		pole := s.Hex("#000000")
+		if mode == theme.AppearanceDark {
+			pole = s.Hex("#ffffff")
+		}
+		for _, base := range []s.Color{tok.Surface.Canvas, theme.Composite(tok.Surface.Overlay, pole)} {
+			checkInk(t, "added", d.AddedText, theme.Composite(d.AddedSurface, base), 4.5)
+			checkInk(t, "deleted", d.DeletedText, theme.Composite(d.DeletedSurface, base), 4.5)
+			checkInk(t, "modified", d.ModifiedText, theme.Composite(d.ModifiedSurface, base), 4.5)
+		}
+	}
+}

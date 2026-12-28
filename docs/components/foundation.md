@@ -32,7 +32,9 @@ a preview, `theme.WithTokens(root, build)` restores the window palette and
 follows semantic changes such as reduced motion. A reader that delegates
 back to this root during adoption leaves the current binding in place.
 An equal native theme copy retains the adopted semantic values until
-the owner unmounts, then readers follow the host copy.
+the owner unmounts, then readers follow the host copy. Calling
+`theme.AdoptTokens(nil)` clears these values even when the window
+already displays the system palette.
 
 Use the current `*theme.Tokens` for stateful paint roles. `FilledSurface()` supplies
 the idle filled-input face. `HighlightOutline()` returns an ink and a drawing
@@ -85,6 +87,8 @@ fills and inline links use an opaque accent hue. Pair `IconWellStyle`
 with `IconWellText` for initials or `IconWellGlyph` for icons, using the
 same seed on resting and floating surfaces. With reduced transparency,
 a fully transparent floating tint falls back to the opaque overlay.
+If a single diff text color cannot meet the contrast target on both
+the editor and the base surface, the editor takes priority.
 `PaintFocusRing` keeps square corners sharp and skips empty rectangles.
 
 Capacity rails share `theme.CapacityTrackHeight` (16 DIPs),

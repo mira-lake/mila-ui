@@ -171,7 +171,12 @@ func diffTokensFor(backdrop, base s.Color, mode AppearanceMode, ed diffPalette) 
 		}
 		var faces [2]designcore.Backdrop
 		backgrounds := appendTextBackdrops(faces[:0], base, editorFace, baseFace)
-		return fitTextInk(fitTextInk(c, backgrounds, lightInk), backgrounds[:1], lightInk)
+		if shared := fitTextInk(c, backgrounds, lightInk); meetsTextContrast(shared, backgrounds) {
+			return shared
+		}
+		// Keep the semantic hue when no common ink exists. The best
+		// compromise gray may be the same for every diff marker.
+		return fitTextInk(c, backgrounds[:1], lightInk)
 	}
 	return DiffTokens{
 		AddedText:       ensure(added, addSurf),

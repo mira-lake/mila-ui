@@ -107,9 +107,15 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	}
 	diff := diffTokensFor(surface.Canvas, surface.Base, mode, ed)
 	if (!customSurface || surface.Overlay.A < 255) && (ed.background.A == 0 || ed.background == surface.Canvas) {
-		diff.AddedText = adjustContrast(diff.AddedText, Composite(diff.AddedSurface, ref), ContrastNormalText, t.Dark)
-		diff.DeletedText = adjustContrast(diff.DeletedText, Composite(diff.DeletedSurface, ref), ContrastNormalText, t.Dark)
-		diff.ModifiedText = adjustContrast(diff.ModifiedText, Composite(diff.ModifiedSurface, ref), ContrastNormalText, t.Dark)
+		// The editor fit already considered a custom base, which may
+		// have the opposite polarity. Only the floating face is missing.
+		diffRef := ref
+		if customSurface {
+			diffRef = surface.overlayInkBackdrop(t.Dark)
+		}
+		diff.AddedText = adjustContrast(diff.AddedText, Composite(diff.AddedSurface, diffRef), ContrastNormalText, t.Dark)
+		diff.DeletedText = adjustContrast(diff.DeletedText, Composite(diff.DeletedSurface, diffRef), ContrastNormalText, t.Dark)
+		diff.ModifiedText = adjustContrast(diff.ModifiedText, Composite(diff.ModifiedSurface, diffRef), ContrastNormalText, t.Dark)
 	}
 	typ := o.Typography
 	typ.UIFont, typ.BaseSize = t.Font, t.FontSize
