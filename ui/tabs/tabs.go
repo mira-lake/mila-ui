@@ -1,6 +1,7 @@
 package tabs
 
 import (
+	"math"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -207,7 +208,9 @@ func (st *tabsState) bindInputs(selectedID *ui.Signal[string], o *Options) {
 	st.accent = o.Accent
 	st.mountActiveOnly = o.MountActiveOnly
 	st.compact = o.Compact
-	st.stripInset = o.StripInset
+	if o.StripInset > 0 && o.StripInset <= math.MaxFloat32 {
+		st.stripInset = o.StripInset
+	}
 	st.fillContent = o.FillContent
 	st.trailing = o.Trailing
 	st.onSelect = o.OnSelect
@@ -225,7 +228,7 @@ func (st *tabsState) bindInputs(selectedID *ui.Signal[string], o *Options) {
 		Overflow:    ov,
 		Compact:     o.Compact,
 		MaxTabWidth: o.MaxTabWidth,
-		StripInset:  o.StripInset,
+		StripInset:  st.stripInset,
 	}
 
 	if selectedID != nil {
@@ -248,8 +251,10 @@ func (st *tabsState) mount() ui.Element {
 	st.overflowSig = ui.NewSignal(tabscore.OverflowState{}).OwnedWrite()
 	st.tabRows = make(map[string]*tabRowRuntime)
 	st.panelElems = make(map[string]ui.Element)
-	st.zIndexIDSig = ui.NewSignal("").OwnedWrite()
-	st.drag = newTabDragHost()
+	if st.onReorder != nil {
+		st.zIndexIDSig = ui.NewSignal("").OwnedWrite()
+	}
+	st.drag = newTabDragHost(st.onReorder != nil)
 	st.search = newTabSearchHost()
 
 	fillAttr := s.Attr{}
@@ -284,6 +289,7 @@ func (st *tabsState) mount() ui.Element {
 
 	ui.OnCleanup(func() {
 		st.alive = false
+		st.bodyEl = ui.Element{}
 		st.cancelRevealTimer()
 		st.drag.dispose(st)
 		st.plucked.dispose()
@@ -293,28 +299,18 @@ func (st *tabsState) mount() ui.Element {
 		st.latestContent = nil
 	})
 
+	st.bodyEl = body
+	body.OnFocusLeave(func() { st.handleBodyFocusLeave() })
+
 	st.bindStripMemos()
 
 	// Scoped Ctrl/Super+Shift+A shortcut for tab search (never steals text editor shortcuts).
 	if st.searchOpts != nil && st.searchOpts.EnableShortcut {
 		body.OnKey(func(k ui.KeyEvent) bool {
-			if k.Key != ui.KeyA || (k.Mods != ui.Ctrl|ui.Shift && k.Mods != ui.Super|ui.Shift) {
+			if k.Key != ui.KeyA || (k.Mods != ui.Ctrl|ui.Shift && k.Mods != ui.Super|ui.Shift) || st.c.FocusTakesText() {
 				return false
 			}
-			if st.c.FocusTakesText() || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() {
-				return false
-			}
-			st.search.open(st)
-			return true
-		})
-	}
-
-	// Cancel active drag if any secondary button presses anywhere inside body.
-	if st.onReorder != nil {
-		mount.ObserveInput(body, func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputPointerDown && ev.Button != 0 && st.drag.core.PressID() != "" {
-				st.drag.cancelByHostOrBlur(st, false)
-			}
+			return st.search.open(st)
 		})
 	}
 
@@ -357,7 +353,7 @@ func (st *tabsState) bindStripMemos() {
 			return false
 		}
 		ov := st.overflowSig.Get()
-		return ov.NeedsNavigation(st.stripOpts, tabStripMetrics, st.hasAdd)
+		return ov.NeedsNavigation(st.stripOpts, tabStripMetrics, st.hasAdd, st.trailing != nil)
 	})
 	st.compressMemo = ui.NewMemoFunc(func() *compressGeom {
 		if st.overflow != TabOverflowCompress {
@@ -401,6 +397,7 @@ func (st *tabsState) watchSelection() {
 	prevResolvedID := initResolved.id
 	prevSnapGen := initSnap.gen
 	prevSelectedIndex := st.stripState.Index
+	prevEmpty := len(initSnap.list) == 0
 	readers.WatchAny(func() any {
 		snap := st.snapMemo.Get()
 		return itemsSnap{
@@ -417,12 +414,18 @@ func (st *tabsState) watchSelection() {
 		resolved := next.resolved
 		snapGen := next.snapGen
 		snap := st.peekSnapshot()
-		if len(snap.list) == 0 {
+		empty := len(snap.list) == 0
+		if st.variant == Deck && st.searchOpts == nil && empty != prevEmpty && st.addEl.Valid() {
+			st.addEl.Repaint()
+		}
+		prevEmpty = empty
+		if empty {
 			// Compression unmounts the canvas before it can paint an empty list.
 			st.plucked.dispose()
 			st.overflowState.ListWidth = 0
 			st.scrollState.ScrollTo(0, 0)
 			st.drag.dispose(st)
+			st.stripState.Index = 0
 		} else {
 			st.drag.onItemsChanged(st, snap.list)
 		}
@@ -528,6 +531,18 @@ func (st *tabsState) watchEnvironment() {
 		st.plucked.markDirty(st)
 		if st.scrollEl.Valid() {
 			st.scrollEl.Repaint()
+		}
+		if st.drag.core.IsLifted() && st.drag.activeTick != 0 && st.drag.scrollRefreshTick != st.drag.activeTick {
+			ticket := st.drag.activeTick
+			st.drag.scrollRefreshTick = ticket
+			st.c.Post(func() {
+				if st.drag.scrollRefreshTick == ticket {
+					st.drag.scrollRefreshTick = 0
+				}
+				if st.alive && ticket == st.drag.activeTick && st.drag.core.IsLifted() {
+					st.drag.reprojectHeldDrag(st, false)
+				}
+			})
 		}
 	})
 
@@ -655,11 +670,11 @@ func renderSinglePanel(st *tabsState, key string) {
 				st.focusedPanelID = id
 				st.prevFocusedPanID = ""
 			} else {
-				st.markPanelBlurred(id)
+				st.markPanelBlurred(id, st.c.WindowActive().Peek() && st.activeIDPeek() == id && st.tabPresentAndEnabled(id))
 			}
 		})
 		ui.OnCleanup(func() {
-			st.markPanelBlurred(id)
+			st.markPanelBlurred(id, false)
 			if st.panelElems[id] == panel {
 				delete(st.panelElems, id)
 			}

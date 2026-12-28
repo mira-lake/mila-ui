@@ -2,6 +2,8 @@ package toolbarcore
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
@@ -99,6 +101,12 @@ type ItemMeta struct {
 	HasBadge         bool
 	BadgeVisible     bool
 	BadgeHasText     bool
+	BadgeDot         bool
+	BadgeHasIcon     bool
+}
+
+func (m ItemMeta) badgeIsDot() bool {
+	return m.BadgeDot || (!m.BadgeHasText && !m.BadgeHasIcon)
 }
 
 // Unavailable reports whether the item is disabled or busy and cannot be invoked.
@@ -140,7 +148,7 @@ func (m ItemMeta) ClassifyBadges() BadgeSlots {
 	if m.HasIcon {
 		if m.HasIconBadge && m.IconBadgeVisible {
 			out.Corner = BadgeFromIcon
-		} else if m.HasBadge && m.BadgeVisible && !m.BadgeHasText && !m.ShowLabel && !m.IsSwitch() {
+		} else if m.HasBadge && m.BadgeVisible && m.badgeIsDot() && !m.ShowLabel && !m.IsSwitch() {
 			out.Corner = BadgeFromTrailing
 		}
 	} else if m.HasIconBadge && m.IconBadgeVisible {
@@ -241,21 +249,36 @@ func FormatBadgeSummary(accessibleSummary, displayText, label string) string {
 
 // A count may touch localized text, but must not be part of a larger number.
 func containsBadgeText(label, text string) bool {
-	digit := func(c byte) bool { return c >= '0' && c <= '9' }
-	for {
-		before, after, ok := strings.Cut(label, text)
-		if !ok {
+	if text == "" {
+		return false
+	}
+	firstRune, firstSize := utf8.DecodeRuneInString(text)
+	lastRune, _ := utf8.DecodeLastRuneInString(text)
+	firstDigit := unicode.IsDigit(firstRune)
+	lastDigit := unicode.IsDigit(lastRune)
+	for start := 0; start < len(label); {
+		idx := strings.Index(label[start:], text)
+		if idx < 0 {
 			return false
 		}
-		if (!digit(text[0]) || before == "" || !digit(before[len(before)-1])) &&
-			(!digit(text[len(text)-1]) || after == "" || !digit(after[0])) {
+		pos := start + idx
+		leftOK := !firstDigit || pos == 0
+		if !leftOK {
+			prevRune, _ := utf8.DecodeLastRuneInString(label[:pos])
+			leftOK = !unicode.IsDigit(prevRune)
+		}
+		end := pos + len(text)
+		rightOK := !lastDigit || end == len(label)
+		if !rightOK {
+			nextRune, _ := utf8.DecodeRuneInString(label[end:])
+			rightOK = !unicode.IsDigit(nextRune)
+		}
+		if leftOK && rightOK {
 			return true
 		}
-		if after == "" {
-			return false
-		}
-		label = after
+		start = pos + firstSize
 	}
+	return false
 }
 
 // AccessibleDescription joins non-empty accessibility description fragments

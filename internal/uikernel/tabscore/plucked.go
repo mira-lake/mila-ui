@@ -519,13 +519,14 @@ func (p *PluckedState) UpdateItem(
 		return false
 	}
 	if st.wasDragged || fc.ReEnabled {
+		wasDragged := st.wasDragged
 		st.wasDragged = false
 		reveal := float32(0)
-		if on || focusVis {
+		if on || focusVis || (fc.Reduced && (hovered || pressed)) {
 			reveal = 1
 		}
 		st.snapIdle(reveal, hovered, pressed, focusVis, on)
-		st.armedHover = fc.ReEnabled && hovered && !fc.Reduced
+		st.armedHover = hovered && !fc.Reduced && (fc.ReEnabled || (wasDragged && !on && !focusVis))
 		return st.armedHover
 	}
 

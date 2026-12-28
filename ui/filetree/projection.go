@@ -222,11 +222,20 @@ func (s *State) prepareView() (locatedKey string, didLocate bool, highlight bool
 	} else if s.autoReveal && s.pendingAutoReveal != (Item{}) && s.pendingAutoReveal == s.active {
 		if key := locateItem(s.pendingAutoReveal); key != "" {
 			s.pendingAutoReveal = Item{}
+			for _, v := range m.views {
+				if v != nil {
+					v.pendingScrollKey = key
+				}
+			}
 		}
 	}
 
 	if activeKey, ok := m.keys.lookup(s.active); ok {
-		m.activeDir = m.Directory(activeKey)
+		dir := m.Directory(activeKey)
+		if alias := m.Aliases[dir]; alias != "" {
+			dir = alias
+		}
+		m.activeDir = dir
 	} else {
 		m.activeDir = ""
 	}

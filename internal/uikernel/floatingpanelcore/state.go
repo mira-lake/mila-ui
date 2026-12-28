@@ -124,8 +124,11 @@ func (s *State) MatchesSession(generation, epoch uint64) bool {
 }
 
 // BeginOpen starts a fresh open session, clearing prior anchor snapshots,
-// anchor-loss state, closing timers, and pending input focus/selection flags.
+// anchor-loss state, closing timers, stale draft and validation error, and
+// pending input focus/selection flags.
 func (s *State) BeginOpen() {
+	s.Draft = ""
+	s.errorText = ""
 	s.lastAnchor = AnchorSnapshot{}
 	s.lastOwner = AnchorSnapshot{}
 	s.anchorLost = false

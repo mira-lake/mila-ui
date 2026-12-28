@@ -106,13 +106,14 @@ func rowViewStateEqual(a, b rowViewState) bool {
 }
 
 type rowRecord struct {
-	rowEl      ui.Element
-	gripEl     ui.Element
-	surfaceEl  ui.Element
-	poseY      *ui.Animated
-	hoveredSig *ui.Signal[bool]
-	snap       rowViewState
-	rev        *ui.Signal[uint64]
+	rowEl              ui.Element
+	gripEl             ui.Element
+	surfaceEl          ui.Element
+	poseY              *ui.Animated
+	hoveredSig         *ui.Signal[bool]
+	gripEnabledApplied bool
+	snap               rowViewState
+	rev                *ui.Signal[uint64]
 }
 
 func (r *rowRecord) get() *rowViewState {
@@ -164,14 +165,9 @@ func (ctrl *listController) mountRow(key string) {
 		return
 	}
 	ctrl.mountItemRow(rec)
-	if c := ctrl.ctx(); c != nil && ctrl.curState != nil && initSnap.item.ID != "" &&
+	if ctrl.curState != nil && initSnap.item.ID != "" &&
 		(ctrl.curState.focus.PendingFocusID == initSnap.item.ID || ctrl.curState.focus.RevealID == initSnap.item.ID) {
-		c.Post(func() {
-			if !ctrl.alive {
-				return
-			}
-			ctrl.consumePendingFocusAndReveal()
-		})
+		ctrl.consumePendingFocusAndReveal()
 	}
 }
 
@@ -181,9 +177,10 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 	opts := ctrl.opts
 	flatSurface := opts.Surface == SurfaceInset || opts.Surface == SurfaceFlush
 
-	row := ui.Row().
-		Role(ui.RoleListItem).
-		AccessSelected(func() bool { return rec.get().selectedRow })
+	row := ui.Row().Role(ui.RoleListItem)
+	if opts.OnSelect != nil || opts.SelectedID != nil {
+		row.AccessSelected(func() bool { return rec.get().selectedRow })
+	}
 	rec.rowEl = row
 
 	row.OnHover(func(in bool) {
@@ -554,6 +551,9 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 		primaryDown     bool
 		awaitingRelease bool
 		dragClaimed     bool
+		pressItemID     string
+		pressSourceGen  uint64
+		pressIDsValid   bool
 		clearGen        uint64
 	)
 	scheduleClear := func() {
@@ -564,6 +564,7 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 				pointerActive = false
 				primaryDown = false
 				dragClaimed = false
+				pressItemID = ""
 			}
 		})
 	}
@@ -590,25 +591,33 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 		}
 	})
 	el.OnPointer(func(ev ui.PointerEvent) {
+		st := rec.peek()
 		switch ev.Kind {
 		case ui.PointerPress:
 			clearGen++
 			pointerActive = true
 			primaryDown = ev.Button == 0
 			dragClaimed = false
+			if ev.Button == 0 {
+				pressItemID = st.item.ID
+				pressSourceGen = ctrl.snap.sourceGen
+				pressIDsValid = ctrl.idsValid
+			} else {
+				pressItemID = ""
+			}
 		case ui.PointerCancel:
 			clearGen++
 			pointerActive = false
 			primaryDown = false
 			awaitingRelease = false
 			dragClaimed = false
+			pressItemID = ""
 		case ui.PointerRelease:
 			if ev.Button != 0 {
 				primaryDown = false
 			}
 			scheduleClear()
 		}
-		st := rec.peek()
 		activeSource := ctrl.ptr.active && ctrl.ptr.sourceEl == el
 		switch ev.Kind {
 		case ui.PointerPress:
@@ -641,26 +650,47 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 		}
 	})
 	el.OnClick(func() {
+		fromPointer := pointerActive
 		allowClick := true
+		capturedID := pressItemID
+		capturedGen := pressSourceGen
+		capturedIDsValid := pressIDsValid
 		if pointerActive {
 			pointerActive = false
 			allowClick = primaryDown && (!obsMounted || !awaitingRelease)
 			primaryDown = false
 			awaitingRelease = false
 		}
+		pressItemID = ""
 		wasDrag := dragClaimed
 		dragClaimed = false
 		st := rec.peek()
-		// When a drag surface handled this press or is active on a reorderable
-		// row, StepDrag owns sub-threshold tap discrimination and mid-drag cleanup.
-		if wasDrag || (opts.DragHandle.usesSurface() && st.rowReorderable) {
+		// When a drag surface handled this pointer gesture, StepDrag owns
+		// sub-threshold tap discrimination and mid-drag cleanup. Non-pointer
+		// activation (such as assistive technology Press) selects directly.
+		if wasDrag || (fromPointer && opts.DragHandle.usesSurface() && st.rowReorderable) {
 			return
 		}
 		if opts.OnSelect == nil || !allowClick || st.disabled {
 			return
 		}
+		if !fromPointer && ctrl.ptr.active {
+			return
+		}
 		if !ctrl.checkAvailableSync() {
 			return
+		}
+		st = rec.peek()
+		if st.disabled {
+			return
+		}
+		if fromPointer {
+			if st.item.ID != capturedID {
+				return
+			}
+			if (!capturedIDsValid || !ctrl.idsValid) && ctrl.snap.sourceGen != capturedGen {
+				return
+			}
 		}
 		opts.OnSelect(st.item.ID)
 	})

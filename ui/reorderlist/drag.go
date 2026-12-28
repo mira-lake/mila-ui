@@ -140,6 +140,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 			return
 		}
 		ctrl.stopSettleLoop()
+		st.drag.ClearSettles()
 		lx, ly, inWin := ctrl.projectWindowPoint(ev.Window)
 		ctrl.ptr = pointerInputState{
 			active:         true,
@@ -356,6 +357,8 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 		listLocal = reordercore.Rect{X: 0, Y: 0, W: listLB.W, H: listLB.H}
 	}
 
+	prevVis := ctrl.dragVisualSnap(st)
+
 	res := reordercore.StepDrag(&st.drag, itemSlice(items), reordercore.DragEnv{
 		CanReorder:        ctrl.canReorder,
 		RootDisabled:      ctrl.curDisabled,
@@ -427,8 +430,45 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 	} else {
 		ctrl.clearDragVisualAndPoses(true)
 	}
-	ctrl.syncVisualState()
+	if res.SkipRowPoses || !st.drag.Dragging() || ctrl.dragVisualSnap(st) != prevVis {
+		ctrl.syncVisualState()
+	} else {
+		ctrl.syncEscapeActive()
+	}
 	ctrl.notifyDragState()
+}
+
+func (ctrl *listController) checkActiveDragGeometry() {
+	st := ctrl.curState
+	if !ctrl.alive || st == nil || !st.drag.Dragging() || !ctrl.ptr.active || ctrl.ptr.canceled || !ctrl.listEl.Valid() {
+		return
+	}
+	lx, ly, inWin := ctrl.projectWindowPoint(ctrl.ptr.lastWinPt)
+	if lx != ctrl.ptr.lastLocalX || ly != ctrl.ptr.lastLocalY || inWin != ctrl.ptr.rootHasPointer {
+		ctrl.reprojectActiveDrag()
+		return
+	}
+	items := ctrl.snap.items
+	slots := st.drag.Slots
+	if len(slots) != len(items) {
+		ctrl.reprojectActiveDrag()
+		return
+	}
+	listLB := ctrl.listEl.LayoutBounds()
+	for i := range items {
+		rec := ctrl.rowAt(i)
+		if rec == nil || !rec.rowEl.Valid() {
+			continue
+		}
+		rb := rec.rowEl.LayoutBounds()
+		if rb.W <= 0 || rb.H <= 0 {
+			continue
+		}
+		if (rb.X-listLB.X) != slots[i].X || rb.W != slots[i].W || rb.H != slots[i].H {
+			ctrl.reprojectActiveDrag()
+			return
+		}
+	}
 }
 
 func (ctrl *listController) reprojectActiveDrag() {
@@ -458,9 +498,14 @@ func (ctrl *listController) reprojectActiveDrag() {
 	if len(st.drag.Slots) != len(items) {
 		return
 	}
+	prevVis := ctrl.dragVisualSnap(st)
 	st.drag.UpdateLanding(idx, ctrl.ptr.lastLocalY, ctrl.snap.config.normalizeTarget, ctrl.snap.config.allowMove)
 	ctrl.applyRowPoses(true, st.drag.FromIndex, st.drag.ToIndex, st.drag.Slots, gap)
-	ctrl.syncVisualState()
+	if ctrl.dragVisualSnap(st) != prevVis {
+		ctrl.syncVisualState()
+	} else {
+		ctrl.syncEscapeActive()
+	}
 	ctrl.notifyDragState()
 }
 

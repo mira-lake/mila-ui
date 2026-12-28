@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -107,7 +108,7 @@ func readSessionTone(fn func() session.Tone) session.Tone {
 // session context menu so callers can pass options directly to
 // [SessionActionMenu] or inspect and extend the structured items.
 func SessionMenuItems(o SessionMenuOptions) []menu.ActionItem {
-	return sessionMenuItemsIn(ui.Current(), o)
+	return sessionMenuItemsIn(mount.CurrentOrNil(), o)
 }
 
 func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {

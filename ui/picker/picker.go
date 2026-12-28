@@ -73,6 +73,7 @@ func pickerField(
 
 	if ro.variant == SelectMinimal {
 		c := ui.Current()
+		winSize := c.Size()
 		rtl := mount.WatchRTL(c, frame)
 		frame.Style(
 			s.MinWidth(0),
@@ -110,12 +111,8 @@ func pickerField(
 				default:
 					bg = tok.Surface.Hover
 				}
-				p.Fill(minimalVisualRect(r, true, rtl.Peek()), paintutil.Color(p.Theme(), bg), tok.Radius.Control)
+				p.Fill(minimalVisualRect(r, winSize.Peek().Width, true, rtl.Peek()), paintutil.Color(p.Theme(), bg), tok.Radius.Control)
 			})
-			type minimalFillSnap struct {
-				stamp uint64
-				bits  uint8
-			}
 			paintutil.RepaintOn(func() any {
 				var bits uint8
 				if openReader != nil && openReader.Get() {
@@ -127,11 +124,13 @@ func pickerField(
 				if dis.Get() {
 					bits |= 4
 				}
-				if rtl.Get() {
+				isRTL := rtl.Get()
+				if isRTL {
 					bits |= 8
 				}
-				return minimalFillSnap{
+				return minimalRepaintSnap{
 					stamp: paintutil.TokenStamp(tokens.Get()),
+					winW:  minimalRTLWinWidth(isRTL, winSize),
 					bits:  bits,
 				}
 			}, frame)
@@ -166,7 +165,7 @@ func pickerField(
 				}),
 			)
 		}
-		attachMinimalOutline(frame, tokens, ro, frame.FocusWithin, dis, rtl)
+		attachMinimalOutline(frame, tokens, ro, frame.FocusWithin, dis, rtl, winSize)
 	} else {
 		frame.Style(
 			s.MinWidth(0),
@@ -293,7 +292,8 @@ func mountSelectClear(
 	dis *pickerDisabled,
 	tokens ui.Reader[*theme.Tokens],
 	hasSelection ui.Reader[bool],
-	clearFn func(),
+	hideTabWhileOpen ui.Reader[bool],
+	clearFn func(focused, focusVisible bool),
 ) func() ui.Element {
 	if !ro.clearable {
 		return nil
@@ -332,7 +332,12 @@ func mountSelectClear(
 				if a := dis.gate.Peek(); a.Hidden || !a.InView {
 					return
 				}
-				clearFn()
+				var focused, focusVis bool
+				if clearEl.Valid() {
+					focused = ui.Untrack(clearEl.Focused)
+					focusVis = ui.Untrack(clearEl.FocusVisible)
+				}
+				clearFn(focused, focusVis)
 				ro.notifyChange()
 			},
 		)
@@ -373,6 +378,13 @@ func mountSelectClear(
 			)
 		}))
 		clearEl = action
+		if hideTabWhileOpen != nil {
+			readers.WatchBool(hideTabWhileOpen.Get, func(open, _ bool) {
+				if action.Valid() {
+					action.TabStop(!open)
+				}
+			})
+		}
 		ui.OnCleanup(func() {
 			if clearEl == action {
 				clearEl = ui.Element{}

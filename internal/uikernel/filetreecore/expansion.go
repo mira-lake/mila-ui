@@ -29,8 +29,12 @@ func (t *Tree) ExpandAncestors(key string) bool {
 
 // CollapseAll closes the source tree and returns the root of the cursor's path.
 func (t *Tree) CollapseAll(cursor string) string {
-	for p := t.Parent(cursor); p != ""; p = t.Parent(p) {
-		cursor = p
+	if cursor == "" || t.Nodes[cursor] == nil {
+		cursor = ""
+	} else {
+		for p := t.Parent(cursor); p != ""; p = t.Parent(p) {
+			cursor = p
+		}
 	}
 	for _, n := range t.Nodes {
 		*t.source.Describe(n).Expanded = false
@@ -46,7 +50,7 @@ func (t *Tree) ApplyOpen(key string, open bool) bool {
 		return false
 	}
 	terminal := t.source.Describe(t.Nodes[key])
-	wasOpen := *terminal.Expanded
+	wasOpen := *t.source.Describe(t.Nodes[row.Chain[0]]).Expanded && *terminal.Expanded
 	for _, member := range row.Chain {
 		// A host can replace an intermediate folder before publishing the
 		// new index. Only indexed members participate in disclosure.

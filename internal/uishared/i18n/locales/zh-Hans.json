@@ -2935,6 +2935,10 @@
       }
     }
   },
+  "navRailLabel": "导航栏",
+  "@navRailLabel": {
+    "description": "Default accessible name for a sidebar navigation rail landmark."
+  },
   "workspaceNavProjects": "项目",
   "workspaceNavPriority": "待关注",
   "workspaceNavPriorityCount": "待关注 · {count}",

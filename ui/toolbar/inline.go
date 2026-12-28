@@ -152,18 +152,17 @@ func (m *toolbarMount) mountInlineSubmenu(
 		}
 	})
 	ui.Watch(openSig.Get, func(open, prev bool) {
-		if !m.alive || m.syncingPopups || open == prev {
+		if !m.alive || open == prev || open == handle.desired {
 			return
 		}
 		if open {
 			if trigBlock || !canOpenInline() || !gate.Peek().InView {
-				m.syncingPopups = true
+				handle.desired = false
 				openSig.Set(false)
-				m.syncingPopups = false
 				return
 			}
+			handle.desired = true
 			epoch.capture(m.state)
-			m.syncingPopups = true
 			m.closeInlineMenusExcept(nodeKey)
 			if m.moreSig.Peek() {
 				m.moreSig.Set(false)
@@ -171,13 +170,11 @@ func (m *toolbarMount) mountInlineSubmenu(
 			key := m.layoutMemo.Peek().node(nodeKey).itemKey
 			m.activeInline.Set(key)
 			m.hadFocusWithin = true
-			m.syncingPopups = false
 			return
 		}
+		handle.desired = false
 		if m.inlineHandles[nodeKey] == handle && m.activeInline.Peek().ElementKey() == nodeKey {
-			m.syncingPopups = true
 			m.clearInline()
-			m.syncingPopups = false
 		}
 	})
 
@@ -200,6 +197,7 @@ func (m *toolbarMount) mountInlineSubmenu(
 			}
 			return !itemMeta(m.layoutMemo.Peek().node(nodeKey).item).Unavailable()
 		},
+		nil,
 	)
 	return elem
 }
@@ -211,6 +209,7 @@ func (m *toolbarMount) mountMoreSlot(moreKey string) {
 	}
 	epoch := popupEpoch{closeGen: m.core.CloseGen}
 	moreOpenSig := ui.NewSignal(false).OwnedWrite()
+	desired := false
 
 	readers.WatchInt(func() int {
 		bits := 0
@@ -225,19 +224,18 @@ func (m *toolbarMount) mountMoreSlot(moreKey string) {
 		}
 		return bits
 	}, func(_, _ int) {
-		if !m.alive || m.syncingPopups {
+		if !m.alive {
 			return
 		}
 		want := m.moreSig.Peek() && !m.syncUnavailable() && m.layoutMemo.Peek().hasMore
+		desired = want
 		if moreOpenSig.Peek() != want {
-			m.syncingPopups = true
 			if want {
 				epoch.capture(m.state)
 				m.closeInlineMenusExcept("")
 				m.clearInline()
 			}
 			moreOpenSig.Set(want)
-			m.syncingPopups = false
 		}
 	})
 
@@ -282,35 +280,33 @@ func (m *toolbarMount) mountMoreSlot(moreKey string) {
 		return !a.BeforeLayout && !a.InView && (moreOpenSig.Get() || m.moreSig.Get())
 	}, func(close, _ bool) {
 		if close && m.alive {
+			desired = false
 			moreOpenSig.Set(false)
 			m.moreSig.Set(false)
 		}
 	})
 	ui.Watch(moreOpenSig.Get, func(open, prev bool) {
-		if !m.alive || m.syncingPopups || open == prev {
+		if !m.alive || open == prev || open == desired {
 			return
 		}
 		if open {
 			a := gate.Peek()
 			if trigBlock || !canOpenMore() || (!a.InView && !a.BeforeLayout) {
-				m.syncingPopups = true
+				desired = false
 				moreOpenSig.Set(false)
-				m.syncingPopups = false
 				return
 			}
+			desired = true
 			epoch.capture(m.state)
-			m.syncingPopups = true
 			m.closeInlineMenusExcept("")
 			m.clearInline()
 			m.moreSig.Set(true)
-			m.syncingPopups = false
 			return
 		}
-		m.syncingPopups = true
+		desired = false
 		if m.moreSig.Peek() {
 			m.moreSig.Set(false)
 		}
-		m.syncingPopups = false
 	})
 
 	ovf := &overflowMenu{

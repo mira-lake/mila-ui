@@ -100,14 +100,16 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		return true
 	}
 	var dragging *ui.Signal[bool]
+	gridItems := source.Get
 	if o.OnReorder != nil {
 		drag = newGridDragState(c, o, source.Peek, func() map[string]int {
 			source.Peek()
 			return positions
 		})
 		dragging = drag.draggingSig
+		gridItems = drag.viewItems(source.Get)
 	}
-	grid := ui.GridView(source.Get, key, func(item GridItem, row ui.ListRow) {
+	grid := ui.GridView(gridItems, key, func(item GridItem, row ui.ListRow) {
 		el := row.Element()
 		if drag != nil {
 			drag.registerCell(item, el)
@@ -130,7 +132,6 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 	if o.Label != nil {
 		grid.Label(o.Label)
 	}
-	rtl := mount.WatchRTL(c, grid.Element)
 	grid.OnKey(func(ev ui.KeyEvent) bool {
 		if drag != nil && (drag.pressing || drag.lifted) {
 			if ev.Mods == 0 && ev.Key == ui.KeyEscape {
@@ -155,6 +156,7 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		if ev.Mods != ui.Alt || o.OnReorder == nil {
 			return false
 		}
+		rtlNow := ui.Untrack(func() ui.Direction { return mount.Direction(c, grid.Element) }) == ui.RightToLeft
 		step := 1
 		switch ev.Key {
 		case ui.KeyUp:
@@ -162,11 +164,11 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		case ui.KeyDown:
 			step = 1
 		case ui.KeyLeft:
-			if !rtl.Peek() {
+			if !rtlNow {
 				step = -1
 			}
 		case ui.KeyRight:
-			if rtl.Peek() {
+			if rtlNow {
 				step = -1
 			}
 		default:
@@ -188,7 +190,8 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		grid.Element.TrackScroll(scroll)
 		tokens := paintutil.ObserveTheme(grid.Element)
 		disabled := paintutil.EffectiveDisabled(grid.Element)
-		drag.bindGrid(grid, scroll, tokens, disabled, rtl)
+		disProbe := paintutil.DisabledProbe(grid.Element)
+		drag.bindGrid(grid, scroll, tokens, disabled, disProbe)
 		drag.mountOverlay()
 	}
 	return grid.Element

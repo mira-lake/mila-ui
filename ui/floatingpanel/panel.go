@@ -349,6 +349,7 @@ func mountPanelState(d panelStateDeps) {
 	ui.OnCleanup(func() {
 		alive = false
 		stopExitTimer()
+		d.text.clearSuspendedFocus()
 	})
 
 	// Reactive source sync for TextPanel.
@@ -531,8 +532,59 @@ func mountPanelState(d panelStateDeps) {
 		return true
 	}
 
+	// Schedule post-layout availability verification inside one keyed child
+	// scope so deferred frame hooks are never created inside a Watch callback
+	// and schedule zero work when closed or steady. Initial visibility checks
+	// wait one layout frame via AfterFirstLayout; shrink refreshes run once
+	// after the shrink frame commits InView via overlay.AfterLayout.
+	availCheckSeqSig := ui.NewSignal(uint64(0))
+	var availCheckSeq uint64
+	var availCheckTargetGen uint64
+	var availCheckEnforce bool
+	cancelAvailCheck := func() {
+		availCheckTargetGen = 0
+		availCheckEnforce = false
+		if availCheckSeqSig.Peek() != 0 {
+			availCheckSeqSig.Set(0)
+		}
+	}
+	scheduleAvailCheck := func(gen uint64, enforceInitial bool) {
+		// Reuse a pending mandatory initial check for the same generation so
+		// per-frame shrinks do not keep restarting its post-layout timer;
+		// upgrading a normal shrink check to an initial check still remounts.
+		if availCheckSeqSig.Peek() != 0 && availCheckTargetGen == gen && availCheckEnforce {
+			return
+		}
+		availCheckEnforce = enforceInitial
+		availCheckSeq++
+		availCheckTargetGen = gen
+		availCheckSeqSig.Set(availCheckSeq)
+	}
+	showAvailCheck := ui.NewMemo(func() bool { return availCheckSeqSig.Get() != 0 })
+	ui.Show(showAvailCheck, func() {
+		mount.KeyedUint64(availCheckSeqSig.Get, func(seq uint64) {
+			targetGen := availCheckTargetGen
+			enforce := availCheckEnforce
+			run := func() {
+				if !alive || availCheckSeqSig.Peek() != seq || !st.core.IsOpen() || st.core.OpenGeneration() != targetGen || winHidden.Peek() {
+					return
+				}
+				availCheckTargetGen = 0
+				availCheckEnforce = false
+				availCheckSeqSig.Set(0)
+				checkAvailability(lifeMemo.Peek(), enforce)
+			}
+			if enforce {
+				mount.AfterFirstLayout(run)
+			} else {
+				overlay.AfterLayout(c, run)
+			}
+		})
+	})
+
 	// Keep snapshots monotonic on viewport growth without overwriting pre-shrink
-	// dimensions before layout and InView commit a shrink frame.
+	// dimensions before layout and InView commit a shrink frame. When any axis
+	// shrinks, refresh visible snapshots after that frame's layout pass.
 	resizeInit := false
 	prevWinSz := winSize.Peek()
 	readers.WatchUint64(func() uint64 {
@@ -552,51 +604,21 @@ func mountPanelState(d panelStateDeps) {
 		if !st.core.IsOpen() {
 			return
 		}
-		if next.Width <= prev.Width && next.Height <= prev.Height {
-			return
+		if next.Width > prev.Width || next.Height > prev.Height {
+			if lo := st.core.LastOwner(); lo != (floatingpanelcore.AnchorSnapshot{}) {
+				lo.WindowW = max(lo.WindowW, next.Width)
+				lo.WindowH = max(lo.WindowH, next.Height)
+				st.core.SetLastOwner(lo)
+			}
+			if la := st.core.LastAnchor(); la != (floatingpanelcore.AnchorSnapshot{}) {
+				la.WindowW = max(la.WindowW, next.Width)
+				la.WindowH = max(la.WindowH, next.Height)
+				st.core.SetLastAnchor(la)
+			}
 		}
-		if lo := st.core.LastOwner(); lo != (floatingpanelcore.AnchorSnapshot{}) {
-			lo.WindowW = max(lo.WindowW, next.Width)
-			lo.WindowH = max(lo.WindowH, next.Height)
-			st.core.SetLastOwner(lo)
+		if (next.Width < prev.Width || next.Height < prev.Height) && !winHidden.Peek() {
+			scheduleAvailCheck(st.core.OpenGeneration(), false)
 		}
-		if la := st.core.LastAnchor(); la != (floatingpanelcore.AnchorSnapshot{}) {
-			la.WindowW = max(la.WindowW, next.Width)
-			la.WindowH = max(la.WindowH, next.Height)
-			st.core.SetLastAnchor(la)
-		}
-	})
-
-	// Schedule first-layout availability verification inside a keyed child mount
-	// scope so AfterFirstLayout is never created inside a Watch callback and
-	// schedules zero frames when closed or already visible.
-	firstCheckSeqSig := ui.NewSignal(uint64(0))
-	var firstCheckSeq uint64
-	var firstCheckTargetGen uint64
-	cancelFirstCheck := func() {
-		firstCheckTargetGen = 0
-		if firstCheckSeqSig.Peek() != 0 {
-			firstCheckSeqSig.Set(0)
-		}
-	}
-	scheduleFirstAvailabilityCheck := func(gen uint64) {
-		firstCheckSeq++
-		firstCheckTargetGen = gen
-		firstCheckSeqSig.Set(firstCheckSeq)
-	}
-	showFirstCheck := ui.NewMemo(func() bool { return firstCheckSeqSig.Get() != 0 })
-	ui.Show(showFirstCheck, func() {
-		mount.KeyedUint64(firstCheckSeqSig.Get, func(seq uint64) {
-			targetGen := firstCheckTargetGen
-			mount.AfterFirstLayout(func() {
-				if !alive || firstCheckSeqSig.Peek() != seq || !st.core.IsOpen() || st.core.OpenGeneration() != targetGen {
-					return
-				}
-				firstCheckTargetGen = 0
-				firstCheckSeqSig.Set(0)
-				checkAvailability(lifeMemo.Peek(), true)
-			})
-		})
 	})
 
 	lastGen := initGen
@@ -609,7 +631,7 @@ func mountPanelState(d panelStateDeps) {
 			lifeWatchInit = true
 			if next.open && !next.hidden {
 				if checkAvailability(next, false) && (!ownerSeenInView || (next.anchor != nil && next.anchorEl.Valid() && !anchorSeenInView)) {
-					scheduleFirstAvailabilityCheck(next.gen)
+					scheduleAvailCheck(next.gen, true)
 				}
 			}
 			return
@@ -617,7 +639,10 @@ func mountPanelState(d panelStateDeps) {
 
 		// Window hidden suspends native presentation while preserving open/draft.
 		if next.hidden {
-			cancelFirstCheck()
+			if d.text != nil && presentSig.Peek() {
+				d.text.captureSuspendedFocus(st, dirReader.Peek() == ui.RightToLeft)
+			}
+			cancelAvailCheck()
 			stopExitTimer()
 			st.core.SuspendHidden()
 			st.cancelFocusSlots()
@@ -637,7 +662,8 @@ func mountPanelState(d panelStateDeps) {
 		// source/draft before overlay mount, and updates layout snapshots.
 		if next.gen != lastGen {
 			lastGen = next.gen
-			cancelFirstCheck()
+			d.text.clearSuspendedFocus()
+			cancelAvailCheck()
 			stopExitTimer()
 			ownerSeenInView = next.ownerIV
 			anchorSeenValid = next.anchorEl.Valid()
@@ -665,7 +691,9 @@ func mountPanelState(d panelStateDeps) {
 				presentSig.Set(true)
 			}
 			if !ownerSeenInView || (next.anchor != nil && next.anchorEl.Valid() && !anchorSeenInView) {
-				scheduleFirstAvailabilityCheck(next.gen)
+				scheduleAvailCheck(next.gen, true)
+			} else if availCheckEnforce {
+				cancelAvailCheck()
 			}
 			return
 		}
@@ -673,7 +701,8 @@ func mountPanelState(d panelStateDeps) {
 		// Closed path: release modal layer / unmount (when no exit glide) BEFORE
 		// restoring focus so an active modal layer never blocks FallbackFocus or
 		// overwrites it on popLayer.
-		cancelFirstCheck()
+		d.text.clearSuspendedFocus()
+		cancelAvailCheck()
 		noMotion := next.reduced || !next.active
 		needFocus := st.core.NeedsReturnFocus()
 		firstFocus := 0

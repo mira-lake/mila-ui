@@ -24,7 +24,7 @@ import (
 // helper actions such as prefix insertion or async title generation.
 type TextPanelOptions struct {
 	PanelOptions
-	// Label sets the accessible name and visible field label of the text input.
+	// Label sets the accessible name of the text input; empty or whitespace-only values fall back to Title.
 	Label prop.Text
 	// Placeholder sets the empty-draft placeholder copy inside the text input.
 	Placeholder prop.Text
@@ -34,17 +34,17 @@ type TextPanelOptions struct {
 	MinLines int
 	// MaxLines caps visible rows before scrolling in Multiline mode when positive; zero defaults to 6 rows.
 	MaxLines int
-	// SubmitLabel overrides the localized primary confirm button label when non-empty.
+	// SubmitLabel overrides the localized primary confirm button label when it contains non-whitespace characters.
 	SubmitLabel prop.Text
-	// CancelLabel overrides the localized cancel button label when non-empty.
+	// CancelLabel overrides the localized cancel button label when it contains non-whitespace characters.
 	CancelLabel prop.Text
 	// ConfirmUnchanged invokes OnConfirm even when the draft matches Source.Value; false closes directly without calling OnConfirm.
 	ConfirmUnchanged bool
 	// Busy marks the panel busy, makes the editor read-only, and suppresses submission while true.
 	Busy prop.Bool
-	// BusyText optionally replaces the submit button label while Busy is true.
+	// BusyText optionally renders a status line beside a spinner in the panel body while Busy is true; the submit button keeps its label in its loading state.
 	BusyText prop.Text
-	// Actions optionally renders auxiliary helper buttons (such as prefix insertion or suggestions) in the footer.
+	// Actions optionally renders auxiliary helper buttons (such as prefix insertion or suggestions) in the scrolling body below the editor.
 	Actions func()
 	// OnConfirm validates and adopts the submitted Change; returning a non-nil error keeps the panel open and shows an alert.
 	OnConfirm func(Change) error
@@ -136,9 +136,18 @@ func renderTextPanelBody(
 	// Keep the outer column and dialog intact across draft replacements while
 	// keying the editor by (gen, epoch, multiline) so each replacement starts
 	// with isolated buffer ownership, clean undo history, and fresh IME state.
+	// Once close begins, keep the mounted editor key and buffer intact for the
+	// inert exit glide even if the host state syncs to a replacement source.
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-		var curKey textEditorKey
+		var (
+			curKey     textEditorKey
+			curKeyStr  string
+			hasMounted bool
+		)
 		mount.KeyedString(func() string {
+			if !openForSession.Get() && hasMounted {
+				return curKeyStr
+			}
 			spec := specMemo.Get()
 			multi := spec.MinLines > 0 && t.opts.Multiline
 			k := textEditorKey{
@@ -151,7 +160,9 @@ func renderTextPanelBody(
 				k.maxLines = spec.MaxLines
 			}
 			curKey = k
-			return k.String()
+			curKeyStr = k.String()
+			hasMounted = true
+			return curKeyStr
 		}, func(_ string) {
 			k := curKey
 			initDraft := st.core.Draft
@@ -163,6 +174,7 @@ func renderTextPanelBody(
 
 			var (
 				editorEl     ui.Element
+				getSelection func() (start, end int)
 				setSelection func(start, end int)
 				preedit      *overlay.PreeditTracker
 				errMsgEl     ui.Element
@@ -179,6 +191,7 @@ func renderTextPanelBody(
 						Invalid:     invalidFn,
 					})
 					editorEl = ta.Element
+					getSelection = ta.TextSelection
 					setSelection = func(a, b int) { ta.SetTextSelection(a, b) }
 					preedit = overlay.TrackPreedit(ta, hub)
 					ta.OnTextKey(func(tk ui.TextKey) bool {
@@ -192,6 +205,7 @@ func renderTextPanelBody(
 						Invalid:     invalidFn,
 					})
 					editorEl = in.Element
+					getSelection = in.TextSelection
 					setSelection = func(a, b int) { in.SetTextSelection(a, b) }
 					preedit = overlay.TrackPreedit(in, hub)
 					in.OnTextKey(func(tk ui.TextKey) bool {
@@ -206,9 +220,17 @@ func renderTextPanelBody(
 				// unhandled Escape chords must not blur focus.
 				trackedPreedit := preedit
 				t.activePreedit = trackedPreedit
+				t.editorEl = editorEl
+				t.editorGen = k.gen
+				t.editorEpoch = k.epoch
+				t.editorSel = getSelection
 				ui.OnCleanup(func() {
 					if t.activePreedit == trackedPreedit {
 						t.activePreedit = nil
+					}
+					if t.editorEl == editorEl {
+						t.editorEl = ui.Element{}
+						t.editorSel = nil
 					}
 				})
 				editorEl.OnKey(func(ev ui.KeyEvent) bool {
@@ -287,12 +309,21 @@ func renderTextPanelBody(
 					})
 				})
 
-				// Apply initial focus and text selection on open or epoch mount.
-				if st.core.ConsumeFocusInput() {
+				// Apply initial focus and text selection on open, epoch mount, or
+				// window-hidden restoration for the same active editing session.
+				wantFocus := st.core.ConsumeFocusInput()
+				start, end, applySel := st.core.ConsumeTextSelection(k.multiline)
+				if rStart, rEnd, resumed := t.consumeSuspendedFocus(k.gen, k.epoch); resumed {
+					wantFocus = true
+					if !applySel {
+						start, end, applySel = rStart, rEnd, true
+					}
+				}
+				if wantFocus {
 					editorEl.AutoFocus()
 					editorEl.Focus()
 				}
-				if start, end, apply := st.core.ConsumeTextSelection(k.multiline); apply && setSelection != nil {
+				if applySel && setSelection != nil {
 					setSelection(start, end)
 				}
 
@@ -321,15 +352,19 @@ func renderTextPanelBody(
 			})
 			wrap.Style(s.Width(s.Fill), s.MinWidth(0))
 
-			// Inline validation alert row associated with the editor.
-			hasErr := ui.NewMemo(func() bool { return errMemo.Get() != "" })
-			ui.Show(hasErr, func() {
-				ui.Row().Style(
+			// Keep one inline validation alert row per editor and hide it when
+			// clear so repeated validation errors reuse the same accessibility
+			// relation instead of appending stale elements.
+			noErr := ui.NewMemo(func() bool { return errMemo.Get() == "" })
+			ui.Row().
+				Hidden(noErr.Get).
+				Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
 					s.Align(s.Center),
 					s.Gap(5),
-				).Children(func() {
+				).
+				Children(func() {
 					ui.Icon(icons.AlertCircle()).
 						Style(
 							s.Width(13),
@@ -347,10 +382,9 @@ func renderTextPanelBody(
 						).
 						Role(ui.RoleAlert)
 				})
-				if editorEl.Valid() && errMsgEl.Valid() {
-					editorEl.ErrorMessage(errMsgEl)
-				}
-			})
+			if editorEl.Valid() && errMsgEl.Valid() {
+				editorEl.ErrorMessage(errMsgEl)
+			}
 		})
 	})
 

@@ -3,6 +3,7 @@ package sidebar
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -67,7 +68,7 @@ var sessionCommands = [...]sessionCommand{
 func (id SessionMenuActionID) CommandLabel() string {
 	for _, spec := range sessionCommands {
 		if spec.id == id {
-			return i18n.Text(spec.key, nil)
+			return i18n.TextFor(i18n.ResolveLocaleIn(mount.CurrentOrNil()), spec.key, nil)
 		}
 	}
 	return ""

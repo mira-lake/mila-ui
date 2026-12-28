@@ -388,3 +388,64 @@ func BenchmarkTreeFocus(b *testing.B) {
 		idx.ResolveFocus(nil, "0", "")
 	}
 }
+
+func TestTreeSummaryLabelEmptyFirstLabelHasNoLeadingSpace(t *testing.T) {
+	acc, badge := TreeSummaryLabel("", 2)
+	if acc != "+1" || badge != "+1" {
+		t.Fatalf("TreeSummaryLabel(\"\", 2) = (%q, %q), want (\"+1\", \"+1\")", acc, badge)
+	}
+	acc, badge = TreeSummaryLabel("Alpha", 3)
+	if acc != "Alpha +2" || badge != "+2" {
+		t.Fatalf("TreeSummaryLabel(\"Alpha\", 3) = (%q, %q), want (\"Alpha +2\", \"+2\")", acc, badge)
+	}
+}
+
+func TestTreeResolveFocusCollapsedSubtreesBehavior(t *testing.T) {
+	hidden := make([]testTreeNode, 1000)
+	for i := range hidden {
+		hidden[i] = testTreeNode{ID: "h" + strconv.Itoa(i), Selectable: true}
+	}
+	roots := []testTreeNode{
+		{ID: "g1", Children: hidden},
+		{ID: "g2", Children: []testTreeNode{{ID: "c2", Selectable: true}}},
+		{ID: "disabled-g", Disabled: true, Children: []testTreeNode{{ID: "dc", Selectable: true}}},
+		{ID: "tail", Selectable: true},
+	}
+	var idx TreeIndex
+	BuildTreeIndex(&idx, roots, inspectTestTree, nil)
+
+	// Active inside collapsed g1 must fall back to g1 with visible=false.
+	if target, vis := idx.ResolveFocus(func(string) bool { return false }, "h999", "tail"); target != "g1" || vis {
+		t.Fatalf("hidden active inside g1 = (%q, %t), want (\"g1\", false)", target, vis)
+	}
+	// Active inside disabled collapsed branch falls back to visible selected "tail".
+	if target, vis := idx.ResolveFocus(func(string) bool { return false }, "dc", "tail"); target != "tail" || vis {
+		t.Fatalf("blocked active fallback = (%q, %t), want (\"tail\", false)", target, vis)
+	}
+	// Visible tail active returns ("tail", true) without expanding g1 or g2.
+	if target, vis := idx.ResolveFocus(func(string) bool { return false }, "tail", ""); target != "tail" || !vis {
+		t.Fatalf("visible tail = (%q, %t), want (\"tail\", true)", target, vis)
+	}
+}
+
+func BenchmarkTreeResolveFocusCollapsedSubtrees(b *testing.B) {
+	roots := make([]testTreeNode, 10)
+	for g := range roots {
+		kids := make([]testTreeNode, 1000)
+		for i := range kids {
+			kids[i] = testTreeNode{ID: strconv.Itoa(g*1000 + i), Selectable: true}
+		}
+		roots[g] = testTreeNode{ID: "g" + strconv.Itoa(g), Children: kids}
+	}
+	roots = append(roots, testTreeNode{ID: "tail", Selectable: true})
+	var idx TreeIndex
+	BuildTreeIndex(&idx, roots, inspectTestTree, nil)
+	collapsed := func(string) bool { return false }
+	b.ResetTimer()
+	for b.Loop() {
+		target, vis := idx.ResolveFocus(collapsed, "", "tail")
+		if target != "tail" || vis {
+			b.Fatalf("unexpected (%q, %t)", target, vis)
+		}
+	}
+}

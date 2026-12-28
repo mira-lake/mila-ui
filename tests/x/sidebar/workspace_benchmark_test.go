@@ -41,6 +41,35 @@ func BenchmarkWorkspaceUpdates(b *testing.B) {
 			}
 		})
 	}
+	b.Run("DragBottom/10000", func(b *testing.B) {
+		projects := workspaceBenchmarkProjects(10000)
+		scroll := ui.NewScrollState()
+		tt := testkit.New(b, func() {
+			sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+				Scroll:           scroll,
+				OnReorderProject: func(string, int) {},
+			}).Style(style.Width(280), style.Height(320))
+		}, testkit.WithoutTheme(), testkit.WithSize(320, 360), testkit.WithReduceMotion(true)).Tester
+		tt.Frame()
+		scroll.ScrollTo(0, scroll.MaxY())
+		tt.Frame()
+		tt.Frame()
+		a, ok := tt.AccessByRole(ui.RoleTreeItem, "Project 9995")
+		if !ok || a.Offscreen {
+			b.Fatalf("missing visible bottom project: ok=%v bounds=%+v offscreen=%v", ok, a.Bounds, a.Offscreen)
+		}
+		p := workspaceCenter(a.Bounds)
+		tt.Press(p, 0)
+		p.Y += 12
+		tt.MoveTo(p)
+		if tt.Cursor() != style.CursorGrabbing {
+			b.Fatalf("bottom drag did not lift: cursor=%v bounds=%+v", tt.Cursor(), a.Bounds)
+		}
+		b.ReportAllocs()
+		for i := 0; b.Loop(); i++ {
+			tt.MoveTo(ui.Point{X: p.X, Y: p.Y + float32(i%2)})
+		}
+	})
 	for _, n := range []int{160, 16000} {
 		for _, action := range []string{"Focus", "DeepFocus", "Scroll", "Selection", "Title"} {
 			b.Run(fmt.Sprintf("%s/%d", action, n), func(b *testing.B) {
