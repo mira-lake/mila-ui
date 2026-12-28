@@ -175,6 +175,7 @@ type readerMount struct {
 	conflictMemo      *ui.Memo[bool]
 	isDiffViewMemo    *ui.Memo[bool]
 	availableMemo     *ui.Memo[bool]
+	availGenMemo      *ui.Memo[uint64]
 	hasOpenSelMemo    *ui.Memo[bool]
 	releasePending    bool
 	releasePostGen    uint64
@@ -550,17 +551,20 @@ func (r *readerMount) mount() {
 		return r.st.core.HasOpenSelection()
 	})
 
-	// Track per-reader availability so unavailable siblings never clear focus
-	// for an available reader, while returning later restores the draft without
-	// stealing focus from host controls.
-	availWatchInit := false
-	readers.WatchUint64(func() uint64 {
+	r.availGenMemo = ui.NewMemo(func() uint64 {
+		gen := r.draftGenSig.Get()
 		var bit uint64
 		if r.availableMemo.Get() {
 			bit = 1
 		}
-		return (r.draftGenSig.Get() << 1) | bit
-	}, func(v, _ uint64) {
+		return (gen << 1) | bit
+	})
+
+	// Track per-reader availability so unavailable siblings never clear focus
+	// for an available reader, while returning later restores the draft without
+	// stealing focus from host controls.
+	availWatchInit := false
+	readers.WatchUint64(r.availGenMemo.Get, func(v, _ uint64) {
 		if !r.alive {
 			return
 		}

@@ -372,6 +372,132 @@ func TestAsyncReaderPendingReadOnlyExternalSelectDoesNotStealFocusOnResolve(t *t
 			t.Fatal("Select while ReadOnly was still true stole focus once ReadOnly cleared in the same event")
 		}
 	})
+
+	t.Run("ready_then_switch_to_pending_readonly_embedded", func(t *testing.T) {
+		var st annotation.State
+		usePending := ui.NewSignal(false)
+		var roSrc *ui.AsyncSource[bool]
+
+		tt := testkit.New(t, func() {
+			roAsync, src := ui.NewAsyncSource[bool]()
+			roSrc = src
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+				ui.Button("Outside").Key("outside")
+				annotation.Reader(&st, doc, annotation.ReaderOptions{
+					Embedded: true,
+					ReadOnly: func() bool {
+						if usePending.Get() {
+							return roAsync.Get()
+						}
+						return false
+					},
+				})
+			})
+		}, testkit.WithSize(720, 460), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if err := tt.Click("Outside"); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.Focused("Outside") {
+			t.Fatal("precondition: Outside not focused")
+		}
+
+		// Switch an already-available Reader onto a pending ReadOnly async source.
+		usePending.Set(true)
+		tt.Frame()
+
+		if err := st.Select(doc, rng1); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+
+		roSrc.Resolve(false)
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleTextField, "Annotation comment"); !ok {
+			t.Fatal("draft editor missing after switched pending ReadOnly resolved false")
+		}
+		if !tt.Focused("Outside") {
+			t.Fatal("switched pending ReadOnly stole focus from Outside upon resolving false")
+		}
+
+		if err := st.Select(doc, rng2); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !tt.Focused("Annotation comment") {
+			t.Fatal("Select after recovery did not focus draft editor")
+		}
+		tt.Type("typed-after-switch")
+		tt.Frame()
+		if st.Draft() != "typed-after-switch" {
+			t.Fatalf("draft after typing = %q, want %q", st.Draft(), "typed-after-switch")
+		}
+	})
+
+	t.Run("ready_then_switch_to_pending_document_embedded", func(t *testing.T) {
+		var st annotation.State
+		usePending := ui.NewSignal(false)
+		var docSrc *ui.AsyncSource[*annotation.Document]
+
+		tt := testkit.New(t, func() {
+			docAsync, src := ui.NewAsyncSource[*annotation.Document]()
+			docSrc = src
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+				ui.Button("Outside").Key("outside")
+				annotation.Reader(&st, func() *annotation.Document {
+					if usePending.Get() {
+						return docAsync.Get()
+					}
+					return doc
+				}, annotation.ReaderOptions{
+					Embedded: true,
+				})
+			})
+		}, testkit.WithSize(720, 460), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if err := tt.Click("Outside"); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.Focused("Outside") {
+			t.Fatal("precondition: Outside not focused")
+		}
+
+		usePending.Set(true)
+		tt.Frame()
+
+		if err := st.Select(doc, rng1); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+
+		docSrc.Resolve(doc)
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleTextField, "Annotation comment"); !ok {
+			t.Fatal("draft editor missing after switched pending Document resolved")
+		}
+		if !tt.Focused("Outside") {
+			t.Fatal("switched pending Document stole focus from Outside upon resolving")
+		}
+
+		if err := st.Select(doc, rng2); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !tt.Focused("Annotation comment") {
+			t.Fatal("Select after document recovery did not focus draft editor")
+		}
+		tt.Type("typed-after-doc-switch")
+		tt.Frame()
+		if st.Draft() != "typed-after-doc-switch" {
+			t.Fatalf("draft after typing = %q, want %q", st.Draft(), "typed-after-doc-switch")
+		}
+	})
 }
 
 func TestAsyncParagraphDraftAnchorUnderPendingTheme(t *testing.T) {

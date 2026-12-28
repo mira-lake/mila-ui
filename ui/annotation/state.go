@@ -798,10 +798,11 @@ func (s *State) mountReader(r *readerMount) uint64 {
 }
 
 func (s *State) hasEligibleFocusReader() bool {
+	want := (s.draftGen << 1) | 1
 	for cur := s.readers; cur != nil; cur = cur.nextReader {
-		if cur.alive && cur.availableMemo != nil && cur.blockedFocusGen != s.draftGen &&
+		if cur.alive && cur.availGenMemo != nil && cur.blockedFocusGen != s.draftGen &&
 			(s.focusOwner == 0 || s.focusOwner == cur.mountID) &&
-			ui.Untrack(cur.availableMemo.Get) {
+			ui.Untrack(cur.availGenMemo.Get) == want {
 			return true
 		}
 	}
