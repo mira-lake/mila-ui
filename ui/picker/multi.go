@@ -331,20 +331,39 @@ func selectCombo(
 					})
 				}
 
+				pendingMiddlePaste := false
 				ownerBox, in := input.QueryEditor(ro.query, input.QueryOptions{
 					OnEdit: func(_ string) {
-						if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
+						pasteFocus := pendingMiddlePaste
+						pendingMiddlePaste = false
+						if !nav.alive || !writable || dis.Peek() || dis.syncNow() || nav.in == nil || !nav.in.Valid() {
 							return
 						}
-						if nav.in != nil && nav.in.Valid() && ui.Untrack(nav.in.Element.Focused) {
+						if pasteFocus && !ui.Untrack(nav.in.Element.Focused) {
+							nav.in.Focus(ui.FocusOptions{NoRing: true})
+						}
+						if ui.Untrack(nav.in.Element.Focused) {
 							nav.open(true, 1)
 						}
 					},
 				})
 				hub := overlay.NewInputHub()
 				mount.ObserveInput(ownerBox, func(ev ui.InputEvent) {
-					if ev.Kind == ui.InputPointerDown && ev.Button == 0 && nav.alive && writable && !dis.Peek() && in.Valid() && !ui.Untrack(in.Element.Focused) {
-						in.Focus()
+					switch ev.Kind {
+					case ui.InputPointerDown:
+						pendingMiddlePaste = false
+						if nav.alive && writable && !dis.Peek() && in.Valid() && !ui.Untrack(in.Element.Focused) {
+							if ev.Button == 0 {
+								in.Focus(ui.FocusOptions{NoRing: true})
+							} else if ev.Button == 2 && ro.query != nil {
+								pendingMiddlePaste = true
+								c.Post(func() { pendingMiddlePaste = false })
+							}
+						}
+					case ui.InputPointerUp:
+						if ev.Button == 2 {
+							pendingMiddlePaste = false
+						}
 					}
 					hub.Dispatch(ev)
 				})

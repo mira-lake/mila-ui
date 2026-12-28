@@ -312,6 +312,79 @@ func TestSelectComboFieldNonInputClicksPreserveOpenQuery(t *testing.T) {
 			t.Fatalf("first press-and-drag on unfocused editor did not select text: %+v", cbAfter)
 		}
 	})
+
+	t.Run("middle-click-without-primary-keeps-other-focus", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			multi    bool
+			editable bool
+		}{
+			{"single-editable", false, true},
+			{"multi-editable", true, true},
+			{"multi-readonly", true, false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				other := ui.NewSignal("keep")
+				sel := ui.NewSignal("")
+				ids := ui.NewSignalFunc([]string(nil), slices.Equal)
+				var query *ui.Signal[string]
+				if tc.editable {
+					query = ui.NewSignal("")
+				}
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(420), s.Padding(12), s.Gap(8)).Children(func() {
+						ui.TextInput(other).Label("Other").Style(s.Width(s.Fill))
+						o := picker.SelectOptions{
+							Label: prop.Str("Provider"),
+							Query: query,
+						}
+						if tc.multi {
+							picker.MultiSelect(ids, providerChoices(), picker.MultiSelectOptions{SelectOptions: o})
+						} else {
+							picker.Select(sel, providerChoices(), o)
+						}
+					})
+				}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				h.Frame()
+
+				otherInfo := h.MustAccessByRole(ui.RoleTextField, "Other")
+				h.ClickAt(otherInfo.Bounds.Center())
+				h.Frame()
+				if !h.Focused("Other") {
+					t.Fatal("failed to focus Other input")
+				}
+
+				cb := h.MustAccessByRole(ui.RoleComboBox, "Provider")
+				pt := cb.Bounds.Center()
+				h.PressButton(pt, 2, 1)
+				h.ReleaseButton(pt, 2)
+				h.Frame()
+
+				if !h.Focused("Other") {
+					t.Fatalf("%s: middle click without primary text moved focus away from Other", tc.name)
+				}
+				if after := h.MustAccessByRole(ui.RoleComboBox, "Provider"); after.Focused || after.Expanded {
+					t.Fatalf("%s: middle click without primary text focused or opened combobox: %+v", tc.name, after)
+				}
+				if query != nil && query.Peek() != "" {
+					t.Fatalf("%s: middle click without primary text altered query: %q", tc.name, query.Peek())
+				}
+
+				// Host query updates after an unhandled middle click must not steal focus.
+				if query != nil {
+					query.Set("cl")
+					h.Frame()
+					if !h.Focused("Other") {
+						t.Fatalf("%s: host query update after middle click stole focus from Other", tc.name)
+					}
+					if after := h.MustAccessByRole(ui.RoleComboBox, "Provider"); after.Focused || after.Expanded {
+						t.Fatalf("%s: host query update after middle click focused or opened combobox: %+v", tc.name, after)
+					}
+				}
+			})
+		}
+	})
 }
 
 func TestPickerRightClickContextMenuDoesNotLeakFramePress(t *testing.T) {
@@ -531,9 +604,55 @@ func TestPopupSearchOpenDuringStatusQueryEditRecovery(t *testing.T) {
 	}
 
 	for _, statusKind := range []string{"loading", "error"} {
-		for _, editQuery := range []bool{true, false} {
-			name := fmt.Sprintf("%s/edit=%t", statusKind, editQuery)
-			t.Run(name, func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			editQuery   string
+			hostSetSel  bool
+			hostSel     string
+			wantHL      string
+			wantSel     string
+			wantChanges int
+		}{
+			{
+				name:        "edit=true",
+				editQuery:   "a",
+				wantHL:      "Alpha",
+				wantSel:     "a",
+				wantChanges: 1,
+			},
+			{
+				name:        "edit=false",
+				wantHL:      "Beta",
+				wantSel:     "b",
+				wantChanges: 0,
+			},
+			{
+				name:        "host-reselect",
+				hostSetSel:  true,
+				hostSel:     "a",
+				wantHL:      "Alpha",
+				wantSel:     "a",
+				wantChanges: 0,
+			},
+			{
+				name:        "host-clear",
+				hostSetSel:  true,
+				hostSel:     "",
+				wantHL:      "Alpha",
+				wantSel:     "a",
+				wantChanges: 1,
+			},
+			{
+				name:        "edit-overrides-host-selection",
+				editQuery:   "a",
+				hostSetSel:  true,
+				hostSel:     "b",
+				wantHL:      "Alpha",
+				wantSel:     "a",
+				wantChanges: 1,
+			},
+		} {
+			t.Run(statusKind+"/"+tc.name, func(t *testing.T) {
 				sel := ui.NewSignal("b")
 				query := ui.NewSignal("")
 				loading := ui.NewSignal(statusKind == "loading")
@@ -559,36 +678,81 @@ func TestPopupSearchOpenDuringStatusQueryEditRecovery(t *testing.T) {
 
 				pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
 				h.Frame()
-				if editQuery {
-					h.Type("a")
-					h.Frame()
+				if tc.hostSetSel {
+					sel.Set(tc.hostSel)
 				}
+				if tc.editQuery != "" {
+					h.Type(tc.editQuery)
+				}
+				h.Frame()
 				loading.Set(false)
 				errText.Set("")
 				h.Frame()
 				h.Frame()
 
-				if editQuery {
+				hl := h.MustAccessByRole(ui.RoleListItem, tc.wantHL)
+				if !hl.Focused {
 					alpha := h.MustAccessByRole(ui.RoleListItem, "Alpha")
-					if !alpha.Focused {
-						beta := h.MustAccessByRole(ui.RoleListItem, "Beta")
-						t.Fatalf("edited query during %s should highlight first match Alpha, got alpha=%+v beta=%+v", statusKind, alpha, beta)
-					}
-					h.Key(0, ui.KeyEnter)
-					h.Frame()
-					if sel.Peek() != "a" || changes != 1 {
-						t.Fatalf("Enter after %s query edit did not confirm Alpha: sel=%q changes=%d", statusKind, sel.Peek(), changes)
-					}
-				} else {
 					beta := h.MustAccessByRole(ui.RoleListItem, "Beta")
-					if !beta.Focused {
-						alpha := h.MustAccessByRole(ui.RoleListItem, "Alpha")
-						t.Fatalf("unedited %s open should restore selected Beta, got alpha=%+v beta=%+v", statusKind, alpha, beta)
-					}
+					t.Fatalf("%s/%s: expected %q highlighted after recovery, got alpha=%+v beta=%+v", statusKind, tc.name, tc.wantHL, alpha, beta)
+				}
+				h.Key(0, ui.KeyEnter)
+				h.Frame()
+				if sel.Peek() != tc.wantSel || changes != tc.wantChanges {
+					t.Fatalf("%s/%s: Enter produced sel=%q changes=%d, want sel=%q changes=%d", statusKind, tc.name, sel.Peek(), changes, tc.wantSel, tc.wantChanges)
 				}
 			})
 		}
 	}
+
+	t.Run("navigated-highlight-survives-subsequent-loading", func(t *testing.T) {
+		sel := ui.NewSignal("b")
+		query := ui.NewSignal("")
+		loading := ui.NewSignal(true)
+		changes := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(320), s.Padding(12)).Children(func() {
+				picker.Select(sel, choices, picker.SelectOptions{
+					Label:       prop.Str("Choice"),
+					Query:       query,
+					PopupSearch: true,
+					Loading:     loading.Get,
+					OnChange:    func() { changes++ },
+				})
+			})
+		}, testkit.WithSize(360, 320), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+		h.Frame()
+		loading.Set(false)
+		h.Frame()
+		h.Frame()
+		if beta := h.MustAccessByRole(ui.RoleListItem, "Beta"); !beta.Focused {
+			t.Fatalf("expected initial recovery highlight on Beta: %+v", beta)
+		}
+
+		// User navigates to Alpha after seeing results, then Loading briefly toggles again.
+		h.Key(0, ui.KeyUp)
+		h.Frame()
+		if alpha := h.MustAccessByRole(ui.RoleListItem, "Alpha"); !alpha.Focused {
+			t.Fatalf("expected user navigation to highlight Alpha: %+v", alpha)
+		}
+		loading.Set(true)
+		h.Frame()
+		loading.Set(false)
+		h.Frame()
+		h.Frame()
+		if alpha := h.MustAccessByRole(ui.RoleListItem, "Alpha"); !alpha.Focused {
+			t.Fatalf("subsequent loading recovery overrode user-navigated highlight: %+v", alpha)
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if sel.Peek() != "a" || changes != 1 {
+			t.Fatalf("Enter did not confirm navigated Alpha: sel=%q changes=%d", sel.Peek(), changes)
+		}
+	})
 
 	t.Run("async-remote-search-arrival-restores-highlight-and-enter", func(t *testing.T) {
 		sel := ui.NewSignal("")
@@ -627,6 +791,127 @@ func TestPopupSearchOpenDuringStatusQueryEditRecovery(t *testing.T) {
 			t.Fatalf("Enter after async arrival did not confirm Gamma: sel=%q changes=%d", sel.Peek(), changes)
 		}
 	})
+}
+
+func TestPopupSearchFirstAvailableAfterStatusScrollsIntoView(t *testing.T) {
+	makeTailEnabled := func(n int) []picker.SelectOption {
+		out := itemChoices(n, false, false)
+		for i := range n - 1 {
+			out[i].Disabled = true
+		}
+		return out
+	}
+
+	for _, tc := range []struct {
+		name        string
+		multi       bool
+		initial     []picker.SelectOption
+		loaded      []picker.SelectOption
+		initialSel  string
+		wantID      string
+		wantLabel   string
+		wantChanges int
+	}{
+		{
+			name:        "single-eager-empty-then-loading",
+			multi:       false,
+			initial:     nil,
+			loaded:      itemChoices(50, false, false),
+			initialSel:  "49",
+			wantID:      "49",
+			wantLabel:   "Item 049",
+			wantChanges: 0,
+		},
+		{
+			name:        "multi-eager-empty-then-loading",
+			multi:       true,
+			initial:     nil,
+			loaded:      makeTailEnabled(50),
+			wantID:      "49",
+			wantLabel:   "Item 049",
+			wantChanges: 1,
+		},
+		{
+			name:        "multi-virtual-empty-then-loading",
+			multi:       true,
+			initial:     nil,
+			loaded:      makeTailEnabled(200),
+			wantID:      "199",
+			wantLabel:   "Item 199",
+			wantChanges: 1,
+		},
+		{
+			name:  "multi-virtual-all-disabled-then-loading",
+			multi: true,
+			initial: func() []picker.SelectOption {
+				out := itemChoices(200, false, false)
+				for i := range out {
+					out[i].Disabled = true
+				}
+				return out
+			}(),
+			loaded:      makeTailEnabled(200),
+			wantID:      "199",
+			wantLabel:   "Item 199",
+			wantChanges: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sel := ui.NewSignal(tc.initialSel)
+			ids := ui.NewSignalFunc([]string(nil), slices.Equal)
+			query := ui.NewSignal("")
+			loading := ui.NewSignal(false)
+			list := ui.NewSignalFunc(tc.initial, nil)
+			changes := 0
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(320), s.Padding(12)).Children(func() {
+					o := picker.SelectOptions{
+						Label:       prop.Str("Items"),
+						Query:       query,
+						PopupSearch: true,
+						Loading:     loading.Get,
+						OnChange:    func() { changes++ },
+					}
+					if tc.multi {
+						picker.MultiSelect(ids, list, picker.MultiSelectOptions{SelectOptions: o})
+					} else {
+						picker.Select(sel, list, o)
+					}
+				})
+			}, testkit.WithSize(400, 420), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			// Mount the empty or all-disabled list first so everMount is set.
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Items")
+			h.Frame()
+			h.Frame()
+
+			// Transition through Loading while query stays unchanged, then populate target at tail.
+			loading.Set(true)
+			h.Frame()
+			list.Set(tc.loaded)
+			loading.Set(false)
+			h.Frame()
+			h.Frame()
+			h.Frame()
+
+			target, ok := h.AccessByRole(ui.RoleListItem, tc.wantLabel)
+			if !ok || !target.Focused || target.Offscreen {
+				t.Fatalf("%s: expected %q focused and visible in viewport after first match arrives, got ok=%t info=%+v",
+					tc.name, tc.wantLabel, ok, target)
+			}
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if tc.multi {
+				if !slices.Equal(ids.Peek(), []string{tc.wantID}) || changes != tc.wantChanges {
+					t.Fatalf("%s: Enter produced ids=%v changes=%d, want [%s] changes=%d", tc.name, ids.Peek(), changes, tc.wantID, tc.wantChanges)
+				}
+			} else if sel.Peek() != tc.wantID || changes != tc.wantChanges {
+				t.Fatalf("%s: Enter produced sel=%q changes=%d, want %q changes=%d", tc.name, sel.Peek(), changes, tc.wantID, tc.wantChanges)
+			}
+		})
+	}
 }
 
 func TestClearableKeyboardTabOrderAndFocusRecovery(t *testing.T) {

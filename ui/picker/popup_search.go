@@ -19,33 +19,35 @@ const (
 )
 
 type popupSearchCtrl struct {
-	c            *ui.Context
-	single       *ui.Signal[string]
-	multiple     *ui.Signal[[]string]
-	multi        bool
-	writable     bool
-	snapMemo     *ui.Memo[*selectSnapshot]
-	readRaw      func() []SelectOption
-	ro           *resolvedSelectOpts
-	dis          *pickerDisabled
-	tokens       optionVisuals
-	dirReader    ui.Reader[ui.Direction]
-	frame        ui.Element
-	trigger      ui.Element
-	panel        ui.Element
-	searchIn     *ui.TextInputElement
-	rowEls       map[string]ui.Element
-	openSig      *ui.Signal[bool]
-	activeID     *ui.Signal[string]
-	core         pickercore.PopupSearchState
-	ps           pickerScratch
-	available    func() bool
-	alive        bool
-	anchorLay    *overlay.AnchorLayout
-	winSize      ui.Reader[ui.Size]
-	maxHeight    *ui.Memo[float32]
-	hoveredOptID string
-	vscroll      *popupScroll
+	c              *ui.Context
+	single         *ui.Signal[string]
+	multiple       *ui.Signal[[]string]
+	multi          bool
+	writable       bool
+	snapMemo       *ui.Memo[*selectSnapshot]
+	readRaw        func() []SelectOption
+	ro             *resolvedSelectOpts
+	dis            *pickerDisabled
+	tokens         optionVisuals
+	dirReader      ui.Reader[ui.Direction]
+	frame          ui.Element
+	trigger        ui.Element
+	panel          ui.Element
+	searchIn       *ui.TextInputElement
+	rowEls         map[string]ui.Element
+	openSig        *ui.Signal[bool]
+	activeID       *ui.Signal[string]
+	core           pickercore.PopupSearchState
+	ps             pickerScratch
+	available      func() bool
+	alive          bool
+	anchorLay      *overlay.AnchorLayout
+	winSize        ui.Reader[ui.Size]
+	maxHeight      *ui.Memo[float32]
+	hoveredOptID   string
+	vscroll        *popupScroll
+	deferInit      bool
+	deferInitQuery string
 }
 
 func (st *popupSearchCtrl) clearQuery() {
@@ -62,18 +64,20 @@ func (st *popupSearchCtrl) openPopup() {
 	if st.ro.query != nil {
 		qText = st.ro.query.Peek()
 	}
-	singleID := ""
-	if st.single != nil {
-		singleID = st.single.Peek()
-	}
 
 	st.hoveredOptID = ""
 	if st.ro.hasStatusPeek() {
-		if st.core.Open(nil, nil, singleID, qText) {
+		if st.core.Open(nil, nil, "", qText) {
+			st.deferInit = st.single != nil
+			st.deferInitQuery = qText
 			st.activeID.Set("")
 			st.openSig.Set(true)
 		}
 		return
+	}
+	singleID := ""
+	if st.single != nil {
+		singleID = st.single.Peek()
 	}
 	snap := st.snapMemo.Peek()
 	cat := snap.index.Catalog
@@ -96,6 +100,8 @@ func (st *popupSearchCtrl) closePopupKeepQuery() {
 
 func (st *popupSearchCtrl) dismiss(returnFocus, keepQuery bool) {
 	st.hoveredOptID = ""
+	st.deferInit = false
+	st.deferInitQuery = ""
 	if st.core.Close() {
 		st.openSig.Set(false)
 		st.activeID.Set("")

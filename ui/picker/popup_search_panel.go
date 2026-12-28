@@ -123,18 +123,26 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					return
 				}
 				queryChanged := prev == nil || fs.queryText != prev.queryText
-				if prev != nil && prev.suppressed && queryChanged {
-					sess.dropHandoff = true
-				}
 				snap := st.snapMemo.Peek()
 				cat := selectOptionCatalog(snap.list)
 				prevActive := st.activeID.Peek()
-				st.core.SyncFilter(cat, fs.filtered, fs.queryText)
+				reinit := st.deferInit && fs.queryText == st.deferInitQuery
+				st.deferInit, st.deferInitQuery = false, ""
+				if reinit {
+					st.core.Close()
+					st.core.Open(cat, fs.filtered, st.single.Peek(), fs.queryText)
+				} else {
+					st.core.SyncFilter(cat, fs.filtered, fs.queryText)
+				}
 				nextID := st.core.ActiveID()
 				if prevActive != nextID {
 					st.activeID.Set(nextID)
 				}
-				if (queryChanged || (prevActive == "" && nextID != "")) && nextID != "" {
+				resetViewport := queryChanged || (prevActive == "" && nextID != "")
+				if prev != nil && prev.suppressed && resetViewport {
+					sess.dropHandoff = true
+				}
+				if resetViewport && nextID != "" {
 					st.vscroll.request(nextID)
 				} else if prev != nil && !prev.suppressed && nextID != "" {
 					before, _ := prev.rowIndex(nextID)

@@ -178,7 +178,9 @@ func multiContentKind(sess *multiPopupSession, status bool, readSnap func() *pop
 }
 
 func captureEager(sess *multiPopupSession, snap *popupSnapshot, activeID string, rowEls map[string]ui.Element) {
-	sess.dropHandoff = false
+	if sess.dropHandoff {
+		return
+	}
 	sess.handoff = multiScrollHandoff{query: sess.eagerQuery, hasQuery: true}
 	if !sess.eagerSV.Valid() || len(rowEls) == 0 {
 		return
