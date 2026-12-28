@@ -125,12 +125,35 @@ func TestTranslationReplyNeighbors(t *testing.T) {
 	tt := newGalleryTester(t, func() { d.preview(760) }, 760, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
-	copyPoint := translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionCopy")).Center()
-	fork := translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionFork")).Center()
-	toggle := translationActionBounds(t, tt, ui.RoleToggleButton, "Show original").Center()
-	h := translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionFork")).H
+	// Moving across the row should not pull a displaced target back
+	// under its previous neighbor. Leaving the row releases all three.
+	actions := func() [3]ui.Rect {
+		return [3]ui.Rect{
+			translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionCopy")),
+			translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionFork")),
+			translationActionBounds(t, tt, ui.RoleToggleButton, "Show original"),
+		}
+	}
+	rest := actions()
+	copyPoint, fork, toggle := rest[0].Center(), rest[1].Center(), rest[2].Center()
+	h := rest[1].H
 	if fork.X-copyPoint.X > h*1.5 || toggle.X-fork.X > h*1.5 {
 		t.Fatalf("resting actions leave caption-sized gaps: %v, %v, %v", copyPoint, fork, toggle)
+	}
+	for i := range rest {
+		current := actions()[i]
+		tt.MoveTo(current.Center())
+		tt.Advance(time.Second)
+		for j, box := range actions() {
+			if j <= i && box.W <= rest[j].W || j == i && box.X != current.X {
+				t.Fatalf("hovering action %d moved its anchor or dropped a label: %v", i, actions())
+			}
+		}
+	}
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
+	tt.Advance(time.Second)
+	if got := actions(); got != rest {
+		t.Fatalf("leaving did not restore icons: %v, want %v", got, rest)
 	}
 	tt.MoveTo(copyPoint)
 	tt.Frame()

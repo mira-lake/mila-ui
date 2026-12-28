@@ -93,7 +93,7 @@ func mountExpandingButton(
 	}, sameExpandWidths)
 
 	scope := buttonface.CurrentExpansion()
-	over := scope.HoldHover(hovered.Get)
+	over, retain := scope.HoldHover(hovered.Get)
 	wanted := ui.NewMemo(func() bool {
 		if readUnavailable() {
 			return false
@@ -108,6 +108,15 @@ func mountExpandingButton(
 	expandedMemo := wanted
 	if scope != nil {
 		expandedMemo = ui.NewMemo(func() bool { return wanted.Get() && fits() })
+	}
+
+	if retain != nil {
+		// A disabled or space-constrained icon has displaced no neighbor.
+		readers.WatchBool(func() bool { return hovered.Get() && expandedMemo.Get() }, func(open, _ bool) {
+			if open {
+				retain()
+			}
+		})
 	}
 
 	// Suppress the duplicate tooltip while the label is visibly expanded; keep
@@ -187,7 +196,7 @@ func mountExpandingButton(
 			caption.Style(s.Justify(s.End))
 		}
 		caption.Children(func() {
-			ui.Text(readShown).Style(
+			text := ui.Text(readShown).Style(
 				s.Dynamic(func() s.Attr {
 					return s.Width(extraMemo.Get().textW)
 				}),
@@ -195,6 +204,9 @@ func mountExpandingButton(
 				s.SingleLine(true),
 				s.Ellipsis("…"),
 			)
+			if scope.TowardStart() {
+				text.Style(s.TextAlign(s.End))
+			}
 		})
 	})
 	return tooltipShown

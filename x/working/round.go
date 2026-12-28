@@ -200,10 +200,11 @@ func roundActions(actions func(), expanded *ui.Signal[bool], room func() float32
 	ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Height(roundBaseHeight-1), s.InsetStart(0), s.InsetEnd(compactDetailButtonSize+theme.SpaceInline), s.Overflow(s.ClipX), s.ZIndex(2), s.Align(s.Center)).Children(func() {
 		over := ui.NewSignal(false).OwnedWrite()
 		row := ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceHairline)).OnHover(over.Set)
+		size := row.Size()
 		scope := buttonface.WithExpansionScope(buttonface.ExpansionRow{
 			Width: room, Gap: theme.SpaceHairline, Hovered: over.Get,
+			ContentWidth: func() float32 { return size.Get().Width },
 		}, func() { row.Children(actions) })
-		size := row.Size()
 		var settle time.Time
 		var now, last struct {
 			width                           float32
@@ -262,21 +263,22 @@ func roundActions(actions func(), expanded *ui.Signal[bool], room func() float32
 // Keep the resting selection as the reference throughout an expansion.
 // Measuring the already reduced or displaced set would make the row oscillate.
 func roundDisplacement(measured ui.Reader[*roundMeasurements], room func() float32, live *ui.Signal[float32], expanded ui.Reader[bool]) ui.Reader[float32] {
-	rest := ui.NewSignal(float32(0))
-	if live != nil {
-		readers.WatchFloat32(func() float32 {
-			if expanded.Get() {
-				return rest.Peek()
-			}
-			return live.Get()
-		}, func(w, _ float32) { rest.Set(w) })
+	if live == nil {
+		return ui.NewSignal(float32(0))
 	}
+	rest := ui.NewSignal(float32(0))
+	readers.WatchFloat32(func() float32 {
+		if expanded.Get() {
+			return rest.Peek()
+		}
+		return live.Get()
+	}, func(w, _ float32) { rest.Set(w) })
 	required := ui.NewMemo(func() float32 {
 		_, used := measured.Get().fit(room() - rest.Get() - theme.SpaceInline)
 		return used
 	})
 	return motion.TrackedAnimated(0, ui.Animation{Duration: theme.DurationNormal}, func() float32 {
-		if expanded.Get() && required.Get() > room()-live.Get()-theme.SpaceInline {
+		if expanded.Get() && required.Get() > max(0, room()-live.Get()-theme.SpaceInline) {
 			return 1
 		}
 		return 0
@@ -330,15 +332,15 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 			theme.WithTokens(tokens, func() {
 				open := ui.NewSignal(false)
 				width := root.Size()
-				room := func() float32 {
+				room := ui.NewMemo(func() float32 {
 					return width.Get().Width - compactDetailButtonSize - theme.SpaceInline
-				}
-				live := roundActions(o.Actions, expanded, room)
+				})
+				live := roundActions(o.Actions, expanded, room.Get)
 				measured := readers.Memo(func() *roundMeasurements {
 					_ = c.Locale()
 					return measureRound(c, tokens.Get().Typography, src.snapshot(), o.IDs)
 				})
-				pushAnim = roundDisplacement(measured, room, live, expanded)
+				pushAnim = roundDisplacement(measured, room.Get, live, expanded)
 				separated := ui.NewMemo(func() bool {
 					return pushAnim.Get() >= 1
 				})
@@ -376,7 +378,7 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 					s.Overflow(s.Clip),
 				).Children(func() {
 					items := observeReadings(func() []reading {
-						budget := room()
+						budget := room.Get()
 						if !separated.Get() && live != nil {
 							if w := live.Get(); w > 0 {
 								budget -= w + theme.SpaceInline

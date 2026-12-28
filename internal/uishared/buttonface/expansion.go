@@ -12,8 +12,8 @@ type ExpansionScope struct {
 	row             ExpansionRow
 	context         *ui.Context
 	mounted, active *ui.Signal[int]
-	labels          []*expansionLabel
-	grants          ui.Reader[[]bool]
+	addLabel        func(*expansionLabel) func() bool
+	nextHover       int
 	pointer         *ui.Signal[int]
 }
 
@@ -22,19 +22,21 @@ type ExpansionScope struct {
 var currentExpansion *ExpansionScope
 
 // ExpansionRow anchors expanding actions at the same logical edge as their
-// container. Width excludes fixed controls such as the details button.
+// container. Width excludes fixed controls outside the row, such as the
+// details button. ContentWidth measures the row including custom actions.
 type ExpansionRow struct {
-	TowardStart bool
-	Width       func() float32
-	Gap         float32
-	Hovered     func() bool
+	TowardStart  bool
+	Width        func() float32
+	ContentWidth func() float32
+	Gap          float32
+	Hovered      func() bool
 }
 
 // WithExpansionScope collects buttons built by build in the current window.
 func WithExpansionScope(row ExpansionRow, build func()) *ExpansionScope {
 	scope := &ExpansionScope{row: row, context: ui.Current(), mounted: ui.NewSignal(0).OwnedWrite(), active: ui.NewSignal(0)}
 	if row.Width != nil {
-		scope.grants = readers.MemoFunc(scope.allocate, slices.Equal[[]bool])
+		scope.addLabel = labelBudget(row, scope.mounted, scope.active)
 	}
 	if row.Hovered != nil {
 		scope.pointer = ui.NewSignal(-1)
@@ -71,10 +73,9 @@ type expansionLabel struct {
 // extra room, starting at the anchored edge so a newly reached neighbor
 // cannot evict the label that placed it under the pointer.
 func (s *ExpansionScope) Budget(icon float32, extra func() float32, wanted func() bool) func() bool {
-	if s == nil || s.grants == nil {
+	if s == nil || s.addLabel == nil {
 		return func() bool { return true }
 	}
-	index := len(s.labels)
 	// The row can outlive a conditional button. Publish a value instead
 	// of keeping the row memo subscribed to child-owned label readers.
 	request := ui.NewSignal(float32(0))
@@ -84,28 +85,54 @@ func (s *ExpansionScope) Budget(icon float32, extra func() float32, wanted func(
 		}
 		return 0
 	}, func(w, _ float32) { request.Set(w) })
-	s.labels = append(s.labels, &expansionLabel{icon, request})
-	ui.OnCleanup(func() { s.labels[index] = nil })
-	return func() bool {
-		allowed := s.grants.Get()
-		return index < len(allowed) && allowed[index]
+	allowed := s.addLabel(&expansionLabel{icon, request})
+	// A zero-width request from the previous frame is not a grant for a
+	// newly hovered label. Keep the closing animation available on exit.
+	return func() bool { return !wanted() || request.Get() > 0 && allowed() }
+}
+
+// labelBudget owns one row's reservations. Only buttons built in that
+// row register a slot, which they release when their subtree unmounts.
+func labelBudget(row ExpansionRow, mounted, active ui.Reader[int]) func(*expansionLabel) func() bool {
+	// A mixed row may contain extra gaps and non-expanding actions. Freeze
+	// its resting width while labels animate to avoid measuring our own growth.
+	rest := ui.NewSignal(float32(0))
+	if row.ContentWidth != nil {
+		readers.WatchFloat32(func() float32 {
+			if active.Get() > 0 {
+				return rest.Peek()
+			}
+			return row.ContentWidth()
+		}, func(w, _ float32) { rest.Set(w) })
+	}
+	var labels []*expansionLabel
+	grants := readers.MemoFunc(func() []bool {
+		icons := float32(max(0, mounted.Get()-1)) * row.Gap
+		for _, label := range labels {
+			if label != nil {
+				icons += label.icon
+			}
+		}
+		return allocateLabels(labels, row.Width()-max(icons, rest.Get()), row.TowardStart)
+	}, slices.Equal[[]bool])
+	return func(label *expansionLabel) func() bool {
+		index := len(labels)
+		labels = append(labels, label)
+		ui.OnCleanup(func() { labels[index] = nil })
+		return func() bool {
+			allowed := grants.Get()
+			return index < len(allowed) && allowed[index]
+		}
 	}
 }
 
-func (s *ExpansionScope) allocate() []bool {
-	// RegisterExpansion invalidates this memo on mount and cleanup.
-	space := s.row.Width() - float32(max(0, s.mounted.Get()-1))*s.row.Gap
-	for _, label := range s.labels {
-		if label != nil {
-			space -= label.icon
+func allocateLabels(labels []*expansionLabel, space float32, towardStart bool) []bool {
+	allowed := make([]bool, len(labels))
+	for i := range labels {
+		if towardStart {
+			i = len(labels) - 1 - i
 		}
-	}
-	allowed := make([]bool, len(s.labels))
-	for i := range s.labels {
-		if s.row.TowardStart {
-			i = len(s.labels) - 1 - i
-		}
-		label := s.labels[i]
+		label := labels[i]
 		if label == nil {
 			continue
 		}
@@ -119,16 +146,16 @@ func (s *ExpansionScope) allocate() []bool {
 
 // HoldHover keeps a revealed label in place when moving to an icon it
 // displaced. Release it on the way back or on leaving the action row.
-func (s *ExpansionScope) HoldHover(hovered func() bool) func() bool {
+func (s *ExpansionScope) HoldHover(hovered func() bool) (over func() bool, retain func()) {
 	if s == nil || s.pointer == nil {
-		return hovered
+		return hovered, nil
 	}
-	index := len(s.labels)
+	index := s.nextHover
+	s.nextHover++
 	held := ui.NewSignal(false)
 	readers.WatchBool(hovered, func(in, _ bool) {
 		if in {
 			s.pointer.Set(index)
-			held.Set(true)
 		}
 	})
 	readers.WatchInt(s.pointer.Get, func(i, _ int) {
@@ -136,7 +163,7 @@ func (s *ExpansionScope) HoldHover(hovered func() bool) func() bool {
 			held.Set(false)
 		}
 	})
-	return func() bool { return hovered() || held.Get() && s.row.Hovered() }
+	return func() bool { return hovered() || held.Get() && s.row.Hovered() }, func() { held.Set(true) }
 }
 
 // State reports whether any buttons are registered and whether any are expanded.
