@@ -28,7 +28,7 @@ Floating circular trigger button that expands into a fan, 90-degree corner quadr
 
 ## Key Contracts & Pitfalls
 
-- In narrow viewports, actions can stagger along opposite edges. Allow room for every required action since the cluster hides items that cannot fit safely.
+- In narrow viewports, actions can stagger along opposite edges near the trigger. Allow room for every required action since the cluster hides items that cannot fit safely.
 - When an enabled item without `Item.KeepOpen` activates, `actioncluster.Cluster` calls `Set(false)` before invoking `Options.OnSelect` and `Item.OnAction`; synchronously reopening `Set(true)` inside a callback cancels returning focus to the trigger.
 - `Item.Shortcut` binds unmodified single ASCII letters or digits while expanded, suppresses shortcuts while text entry has focus, and skips disabled items or duplicate keys after the first enabled claimant.
 - Disabling via native `.Disabled(...)` on the returned element or an ancestor closes any open expansion and blocks reopening, and reduced motion is configured via `theme.WithReducedMotion` or `motion.Adopt`; `Options.HoverOpen` opens after pointer dwell and retracts after leaving the cluster corridor unless toggled explicitly by click or keyboard.

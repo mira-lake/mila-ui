@@ -266,7 +266,7 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 		// On long single-row or single-column grids, try only monotone
 		// sweeps. Each start direction visits at most n points.
 		if bestAlt < n {
-			if cand := packMonotoneSafePoints(n, bestAlt, smallGrid, anchor, loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear); len(cand) > bestAlt {
+			if cand := packMonotoneSafePoints(n, bestAlt, smallGrid, anchor, Point{prefX, prefY}, loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear); len(cand) > bestAlt {
 				staggered = cand
 			}
 		}
@@ -621,8 +621,8 @@ func verifySafePlacement(pts []Point, anchor Point, loX, hiX, loY, hiY, trigClea
 // of n, ensuring search limits are not mistaken for physical impossibility.
 func packMonotoneSafePoints(
 	n, minBeat int,
-	allowHex bool,
-	anchor Point,
+	smallGrid bool,
+	anchor, preferred Point,
 	loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear float64,
 ) []Point {
 	var best []Point
@@ -679,7 +679,18 @@ func packMonotoneSafePoints(
 			return Point{X: lv, Y: rails[side]}
 		}
 
-		for _, reverse := range [2]bool{false, true} {
+		// A long strip can fill from either edge before reaching the trigger.
+		// Start at the nearer edge, breaking ties toward the expansion side.
+		fromHigh := false
+		if !smallGrid {
+			direction := preferred.X
+			if vertical {
+				direction = preferred.Y
+			}
+			mid := longLo + longSpan/2
+			fromHigh = anchorLong > mid || (anchorLong == mid && direction > 0)
+		}
+		for _, reverse := range [2]bool{fromHigh, !fromHigh} {
 			for startSide := range numSides {
 				pts = pts[:0]
 				var hasLast [2]bool
@@ -772,7 +783,7 @@ func packMonotoneSafePoints(
 
 	// Hexagonal staggered sweep for tight 2D rectangles where alternating half-
 	// step rows fit more circles than an axis-aligned grid.
-	if allowHex && hiX-loX >= step-1e-6 && hiY-loY >= step-1e-6 {
+	if smallGrid && hiX-loX >= step-1e-6 && hiY-loY >= step-1e-6 {
 		hexPitch := step * math.Sqrt(3) * 0.5
 		for _, transposed := range [2]bool{false, true} {
 			for _, shiftOdd := range [2]bool{true, false} {

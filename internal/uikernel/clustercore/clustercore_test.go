@@ -1517,3 +1517,40 @@ func BenchmarkClusterMotionSyncIDsInstant(b *testing.B) {
 		})
 	}
 }
+
+func TestLongStripStaysNearTrigger(t *testing.T) {
+	for _, tc := range []struct {
+		layout        Layout
+		anchor        Point
+		width, height float64
+	}{
+		{LayoutLineUp, Point{46.5, 9900}, 113, 10000},
+		{LayoutLineLeft, Point{9900, 46.5}, 10000, 113},
+		{LayoutLineDown, Point{46.5, 5000}, 113, 10000},
+		{LayoutLineRight, Point{5000, 46.5}, 10000, 113},
+	} {
+		t.Run(tc.layout.String(), func(t *testing.T) {
+			got := ResolveLayout(LayoutSpec{
+				Requested: tc.layout, Count: 200, TriggerRadius: 22, ItemRadius: 20, Gap: 10,
+				AnchorCenter: tc.anchor, ViewportW: tc.width, ViewportH: tc.height, EdgeMargin: 12,
+			})
+			if got.Placed != 200 {
+				t.Fatalf("placed %d items, want 200", got.Placed)
+			}
+			dx, dy := layoutPreferredDir(tc.layout)
+			nearest, forward := math.Inf(1), 0
+			for _, pt := range got.Centers {
+				x, y := pt.X-tc.anchor.X, pt.Y-tc.anchor.Y
+				nearest = min(nearest, math.Hypot(x, y))
+				if x*dx+y*dy > 0 {
+					forward++
+				}
+			}
+			// Allow two item pitches for the nearest action and a few
+			// actions on the far side of the trigger for clearance.
+			if nearest > 2*50 || forward <= got.Placed/2 {
+				t.Errorf("nearest %.2f, %d of %d items in expansion direction", nearest, forward, got.Placed)
+			}
+		})
+	}
+}

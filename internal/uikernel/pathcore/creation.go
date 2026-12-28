@@ -174,14 +174,16 @@ func (c *CreateTracker) ApplyResult(
 	if res.RequestID == 0 && c.Pending && (msg != "" || !EqualPath(createdPath, c.requestedPath, style)) {
 		return CreateApplyOutcome{Kind: CreateIgnored}
 	}
+	name := baseNormalized(createdPath, style)
 	actualParent, hasParent := parentNormalized(createdPath, style)
-	if !hasParent && createdPath != "" && createdPath != "." && createdPath != ".." && !IsAbsolute(createdPath, style) {
+	// Only a relative leaf can have an implicit parent. Unresolved parent
+	// steps have no parent to navigate to and cannot name a created child.
+	if !hasParent && name != "" && name != "." && name != ".." && !IsAbsolute(createdPath, style) {
 		actualParent, hasParent = ".", true
 	}
 	if parentPath == "" && hasParent {
 		parentPath = actualParent
 	}
-	name := baseNormalized(createdPath, style)
 	if msg == "" {
 		if !hasParent || !EqualPath(parentPath, actualParent, style) ||
 			(c.TargetDir != "" && !EqualPath(createdPath, c.TargetDir, style)) ||

@@ -117,7 +117,9 @@ from the trigger's current viewport position. Explicit layouts include
 `LayoutLineLeft` / `LayoutLineRight`.
 
 In a narrow viewport, the cluster can stagger actions along opposite edges
-when a single row or column runs out of room. Only actions that fit clear of
+when a single row or column runs out of room. On long strips, placement
+starts at the edge nearer the trigger and favors the expansion direction
+when the trigger is centered. Only actions that fit clear of
 the trigger and one another are available.
 
 ### Sizes and `Orbit`

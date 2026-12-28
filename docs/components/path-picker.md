@@ -33,7 +33,9 @@ the dialog's listing. Each surface owns its current directory and request IDs.
 Reserve `DirectoryResult{RequestID: 0}` for explicit host preloading.
 With a matching request ID, a directory reply can omit `Path`. A supplied
 path must normalize to the requested directory. A create reply without an
-ID cannot close or change an unsubmitted folder draft.
+ID cannot close or change an unsubmitted folder draft. A successful reply
+must identify a child folder. Unresolved parent steps such as `../..` do
+not consume a pending creation request.
 Call the model’s `Close()` method to retire its picker with `State.Close()`.
 
 Create the model once with `NewModel`. The dialog follows `Open` and resets it

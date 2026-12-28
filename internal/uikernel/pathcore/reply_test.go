@@ -128,3 +128,26 @@ func TestMissingDirectoryComponents(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateReplyRejectsUnresolvedParents(t *testing.T) {
+	dir := DirectoryTracker{Status: LoadReady, LoadedDir: "."}
+	for _, style := range []Style{StylePOSIX, StyleWindows} {
+		for _, id := range []uint64{0, 1} {
+			for _, parent := range []string{"", "."} {
+				var c CreateTracker
+				if id != 0 {
+					c.BeginRequest(id, ".", "x", "", style)
+				}
+				before := c
+				bad := CreateResultInput{RequestID: id, ParentPath: parent, CreatedPath: ".." + Separator(style) + ".."}
+				if got := c.ApplyResult(bad, &dir, ".", style); got.Kind != CreateIgnored || c != before {
+					t.Errorf("accepted %+v: result %+v, tracker %+v", bad, got, c)
+				}
+				good := CreateResultInput{RequestID: id, CreatedPath: "x"}
+				if got := c.ApplyResult(good, &dir, ".", style); got.Kind != CreateInsertInLoadedDir || got.EntryName != "x" {
+					t.Errorf("valid relative child rejected: %+v", got)
+				}
+			}
+		}
+	}
+}
