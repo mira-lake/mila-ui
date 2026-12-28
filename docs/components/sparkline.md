@@ -140,7 +140,8 @@ When `Static` is `false` (default) and the sparkline element is enabled:
 - **Intent separation**: `OnInspect(pointID)` reports changes to the inspected
   point (`""` when cleared). Clicking a point or pressing `Enter`/`Space` while
   inspecting invokes `OnActivate(pointID)` separately so hosts decide whether to
-  drill down or filter.
+  drill down or filter. Holding an activation key fires once. With no point
+  under inspection, `Enter` passes to the host.
 
 Set `Static: true` when embedding many sparklines inside dense rows where no
 per-row scrubbing is needed: the plot skips focus registration (`Tab` stops = 0)

@@ -33,6 +33,7 @@ Interactive categorical bar chart supporting grouped, stacked, 100% normalized, 
 - In segmented stacks a narrow `Range` can reveal a small contribution even when cumulative endpoints round to the same value.
 - Use `BarChartOptions.HighlightSeriesID` (`prop.Text`) to emphasize a series from an external legend or hover table; built-in legend hover still takes precedence while active.
 - `BarChartOptions.HideLabel`, `BarChartOptions.HideValueAxis`, and `BarChartOptions.HideHelp` omit visible chrome while preserving assistive labels and keyboard instructions.
+- Pressing `Enter` activates the inspected category once. Without inspection, the host can handle `Enter`. The horizontal axis runs left to right in every locale. Readout rows follow the host text direction.
 
 ## Related & Next Hop
 

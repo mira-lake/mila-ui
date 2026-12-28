@@ -74,7 +74,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 	reduced := motion.Reduced()
 	tokens := theme.TokensOf()
 
-	return chartRoot(func(effDisabled ui.Reader[bool]) {
+	return chartRoot(func(_ ui.Element, effDisabled ui.Reader[bool]) {
 		keyboard := ui.NewSignal(false)
 		legend := (header{
 			keyboard: keyboard,

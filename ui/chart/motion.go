@@ -70,6 +70,7 @@ type plotMotion struct {
 	stop           func()
 	onWake         func()
 	paused, queued bool
+	wakePosted     bool
 }
 
 func bindPlotMotion(area ui.Element, disabled, reduced ui.Reader[bool], stop func()) *plotMotion {
@@ -167,6 +168,17 @@ func (m *plotMotion) next(p *ui.Painter) {
 		return
 	}
 	m.pacer.Request(p, m.pace.Peek())
+	// Display-paced frames have no timer to advance retained readouts.
+	// Multiple layout passes can request the same frame during paint.
+	if !m.pacer.Pending() && m.onWake != nil && !m.wakePosted {
+		m.wakePosted = true
+		m.ctx.Post(func() {
+			m.wakePosted = false
+			if m.area.Valid() && m.onWake != nil && !m.paused && !m.still() {
+				m.onWake()
+			}
+		})
+	}
 }
 
 // A retarget may arrive between frames. Start at the last displayed pose

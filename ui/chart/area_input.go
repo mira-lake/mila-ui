@@ -47,6 +47,28 @@ func horizontalKeys(k ui.Key) chartcore.KeyAction {
 	return chartcore.KeyNone
 }
 
+// Physical presses require an enabled raw release. MyGo checks accessibility
+// presses itself and delivers both pointer callbacks without raw events.
+type plotRelease struct{ observedDown, enabled bool }
+
+func (r *plotRelease) observe(ev ui.InputEvent) {
+	if ev.Button != 0 {
+		return
+	}
+	switch ev.Kind {
+	case ui.InputPointerDown:
+		r.observedDown = true
+	case ui.InputPointerUp:
+		r.observedDown = false
+		r.enabled = !ev.Canceled
+	}
+}
+
+func (r *plotRelease) press() {
+	r.enabled = !r.observedDown
+	r.observedDown = false
+}
+
 func (in plotInput) bind(area ui.Element) {
 	c := ui.Current()
 	gate := overlay.TrackAvailability(area, in.disabled, nil)
@@ -59,19 +81,15 @@ func (in plotInput) bind(area ui.Element) {
 		}
 	})
 	var (
-		held           bool
-		releaseEnabled bool
-		last           plotEvent
-		layout         uint64
-		bounds         ui.Rect
-		pending        string
-		revision       uint64
+		held        bool
+		releaseGate plotRelease
+		last        plotEvent
+		layout      uint64
+		bounds      ui.Rect
+		pending     string
+		revision    uint64
 	)
-	mount.ObserveInput(area, func(ev ui.InputEvent) {
-		if ev.Button == 0 && ev.Kind == ui.InputPointerUp {
-			releaseEnabled = !ev.Canceled
-		}
-	})
+	mount.ObserveInput(area, func(ev ui.InputEvent) { releaseGate.observe(ev) })
 	ui.OnCleanup(func() {
 		area = ui.Element{}
 	})
@@ -127,7 +145,7 @@ func (in plotInput) bind(area ui.Element) {
 	}
 	// Key activation can bypass the selection step that updates ptr.Held.
 	resetPress := func() {
-		held, releaseEnabled = false, false
+		held, releaseGate = false, plotRelease{}
 		ptr.Held, ptr.Canceled = false, false
 		pending = ""
 	}
@@ -172,7 +190,7 @@ func (in plotInput) bind(area ui.Element) {
 			return
 		}
 		over := paintutil.Inside(x, y, w, h)
-		if release && over && !releaseEnabled {
+		if release && over && !releaseGate.enabled {
 			cancel(true, false)
 			return
 		}
@@ -216,7 +234,7 @@ func (in plotInput) bind(area ui.Element) {
 			}
 			held = true
 			pending = ""
-			releaseEnabled = false
+			releaseGate.press()
 		case ui.PointerMove:
 			if !held {
 				return
@@ -249,8 +267,11 @@ func (in plotInput) bind(area ui.Element) {
 			if key.Key == ui.KeySpace && !in.spark {
 				return true
 			}
-			if in.activate == nil {
+			if in.activate == nil || key.Key == ui.KeyEnter && !held && in.owner.InspectedID() == "" {
 				return false
+			}
+			if key.Repeat {
+				return true
 			}
 			ev.enter = true
 		default:

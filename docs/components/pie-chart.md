@@ -85,8 +85,11 @@ including any lifted outer edges and excluding donut holes and padded gaps.
 A stationary pointer does not override keyboard reading when a loading/error
 message moves the plot.
 
-`OnInspect` reports local reading. Only a sector click or Enter emits
-`OnActivate`, carrying the original item ID. `SelectedID` (`prop.Text`) is a separate,
+`OnInspect` reports local reading. A sector click or Enter on the inspected
+sector emits `OnActivate` with the original item ID. Holding Enter activates
+once. With no sector under inspection, Enter passes to the host.
+
+`SelectedID` (`prop.Text`) is a separate,
 host-owned choice, shown with a sector outline. For a live selection, set
 `SelectedID` to a string signal's `Get` method and update that signal in
 `OnActivate`.

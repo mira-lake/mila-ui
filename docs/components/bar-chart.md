@@ -76,8 +76,11 @@ shared readout shows all visible series at the inspected category. When the
 plot is too narrow to leave that category clear, the readout appears below the
 plot. `OnInspect`
 reports local inspection. A click activates the category under the pointer.
-Enter activates the inspected category. Both pass its original ID to
-`OnActivate`.
+Enter activates the inspected category once per keypress. Both pass its
+original ID to `OnActivate`. With no category under inspection, Enter passes
+to the host.
+
+The horizontal axis runs left to right in every locale. Readout rows follow the host text direction.
 
 Legend controls share Line/Area's native pressed toggles, color identity and
 highlight behavior. Hiding a series closes its grouped slot and excludes it
