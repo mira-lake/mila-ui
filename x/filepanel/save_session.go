@@ -211,10 +211,11 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		return
 	}
 	if q.key.kind == KindMarkdown {
+		replaceSelection := s.richSelection(&s.Markdown) != nil
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
 		s.discardPreedit()
 		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
-		if s.richBefore != nil && p.onSaved != nil {
+		if replaceSelection && p.onSaved != nil {
 			if q.dirty() {
 				p.notify(q, a.reader(KindMarkdown))
 			} else if q.hostDraft {

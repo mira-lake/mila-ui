@@ -391,6 +391,7 @@ func (s *State) RevealActive(highlight bool) {
 }
 
 func (s *State) discardPreedit() {
+	s.richBefore = nil
 	if s.composing() {
 		s.discardComposition(func(buf *editor.Buffer) {
 			// Keep the source editor's observed version in step with Undo.
@@ -568,7 +569,7 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 	if state.lastDocPath != p || (ready || doc == nil) && state.lastDocKind != kind {
 		state.reveal.clearHighlight()
 		state.clearComposition()
-		if state.hasMDSynced && kind != KindMarkdown {
+		if (state.hasMDSynced || state.lastDocKind == KindMarkdown) && kind != KindMarkdown {
 			readers.Untrack(func() { state.Markdown.SetMarkdown("") })
 		}
 		state.hasMDSynced = false

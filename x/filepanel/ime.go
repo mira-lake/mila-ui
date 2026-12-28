@@ -17,17 +17,38 @@ type fileEdits struct {
 // Rich preedit is virtual, but its first event can delete a selection.
 // Keep the committed text available to a receipt or a departing tab.
 func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element) {
+	c := ui.Current()
 	mount.ObserveInput(handle, func(ev ui.InputEvent) {
-		if ev.Kind != ui.InputCompose || ev.Text == "" || md.Mode() != markdowneditor.ModeRich || md.Composing() {
+		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose && ev.Text == "" {
+			e.richBefore = nil
+			return
+		}
+		if ev.Kind != ui.InputCompose || md.Mode() != markdowneditor.ModeRich || md.Composing() {
+			return
+		}
+		e.richBefore = nil
+		// The observer covers the toolbar as well as the editor. Only
+		// an editable text client with keyboard focus can start a mark.
+		if !c.WindowActive().Peek() || c.WindowHidden().Peek() || !c.FocusTakesText() {
 			return
 		}
 		a, b := md.Document().Selection()
-		if a != b {
-			text := md.Markdown()
-			e.richBefore = &text
+		if a == b {
+			return
 		}
+		text := md.Markdown()
+		e.richBefore = &text
+		// Capture precedes the editor's decision. Revoke a rejected
+		// snapshot without touching any later composition.
+		c.Post(func() {
+			if e.richBefore == &text && !md.Composing() {
+				e.richBefore = nil
+			}
+		})
 	})
-	readers.WatchBool(func() bool { return md.Composing() }, func(active, _ bool) {
+	readers.WatchBool(func() bool {
+		return md.Mode() == markdowneditor.ModeRich && md.Composing()
+	}, func(active, _ bool) {
 		if !active {
 			e.richBefore = nil
 		}
@@ -35,11 +56,22 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 	ui.OnCleanup(func() { e.richBefore = nil })
 }
 
+// Receipts and departures can run before the composition watcher settles.
+func (e *fileEdits) richSelection(md *markdowneditor.State) *string {
+	if e.richBefore != nil && ui.Untrack(func() bool {
+		return md.Mode() == markdowneditor.ModeRich && md.Composing()
+	}) {
+		return e.richBefore
+	}
+	return nil
+}
+
 func (e *fileEdits) composing() bool {
 	return e.ime.Active()
 }
 
 func (e *fileEdits) clearComposition() {
+	e.richBefore = nil
 	e.ime.ClearComposition()
 }
 

@@ -53,8 +53,8 @@ func (e saveEditor) capture(kind Kind) saveAttempt {
 		return saveAttempt{code: before, source: e.code.Buffer}
 	}
 	if kind == KindMarkdown {
-		if e.edits.richBefore != nil && e.md.Composing() {
-			return saveAttempt{markdown: *e.edits.richBefore}
+		if before := e.edits.richSelection(e.md); before != nil {
+			return saveAttempt{markdown: *before}
 		}
 		return saveAttempt{markdown: e.md.Markdown()}
 	}
@@ -345,7 +345,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 		}
 		// The mounted rich editor exposes the selection deletion to draft
 		// observers. A queued write above still needs the pre-composition text.
-		if ok && active && q.key.kind == KindMarkdown && q.editor.edits.richBefore != nil && p.onSaved != nil {
+		if ok && active && q.key.kind == KindMarkdown && p.onSaved != nil && q.editor.edits.richSelection(q.editor.md) != nil {
 			a.markdown = readers.UntrackValue(func() string { return q.editor.md.Markdown() })
 			same = a.markdown == f.markdown
 		}

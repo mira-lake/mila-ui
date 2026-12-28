@@ -135,6 +135,7 @@ func (s *ViewState) editorChanged() {
 
 // releaseView cancels work belonging to the old host without saving the draft.
 func (s *ViewState) releaseView() {
+	s.richBefore = nil
 	retireEditor(s.codeHandle)
 	s.Markdown.Dismiss()
 	s.ImageViewer.Dismiss()
