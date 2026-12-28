@@ -397,9 +397,15 @@ class GenerateOverviewTest(unittest.TestCase):
             self.assertIn(".github/assets/banner-dark.webp", readme)
             self.assertIn("<details>\n<summary><strong>Foundations</strong> (2 packages)</summary>", readme)
             self.assertNotIn("abc1234", readme)
-            self.assertIn("Snapshot: `2026-12-27` (`linux/amd64`).", readme)
-            self.assertIn(f"root module `.zip`: `{payload['snapshot']['module_zip_size']}`", readme)
-            self.assertIn("| Tier | Wasm (gzip-6) | Native (`linux/amd64`) |", readme)
+            self.assertIn("Snapshot: 2026-12-27 (linux/amd64).", readme)
+            self.assertIn(f"root module zip: {payload['snapshot']['module_zip_size']}", readme)
+            self.assertIn("| Tier | Wasm (gzip-6) | Native (linux/amd64) |", readme)
+            self.assertIn("| Empty MyGo app | 3.00 MiB | 10.00 MiB |", readme)
+            self.assertIn("| Component Gallery (demo only) | 23.00 MiB | 64.00 MiB |", readme)
+            self.assertIn("Pre-1.0: `ui/*` evolves cautiously; `x/*` is experimental.", readme)
+            for forbidden in ("probe_empty", "probe_core", "probe_workspace", "cmd/gallery", "+2.00 MiB", "v0.1.0 target"):
+                self.assertNotIn(forbidden, readme)
+            self.assertNotIn("v0.1.0 target", (root / "docs/overview.md").read_text(encoding="utf-8"))
 
             # Clean --check passes without triggering any builds.
             build_calls.clear()
@@ -534,7 +540,7 @@ class GenerateOverviewTest(unittest.TestCase):
             self.assertNotIn("2026-12-27", readme_text)
             self.assertNotIn("1111111", readme_text)
             self.assertIn("Metrics snapshot: `2026-12-28` (commit `2222222`", ov_text)
-            self.assertIn("Snapshot: `2026-12-28` (`linux/amd64`).", readme_text)
+            self.assertIn("Snapshot: 2026-12-28 (linux/amd64).", readme_text)
             self.assertNotIn("2222222", readme_text)
 
     def test_test_code_scope_includes_in_package_ui_and_x_tests_and_matches_doc(self):

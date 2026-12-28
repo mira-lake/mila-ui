@@ -25,7 +25,7 @@ Structural counts (packages, Gallery forms, examples, visual baselines, architec
 | Supported platforms | Linux, macOS, Windows, WebAssembly | Native desktop (`CGO_ENABLED=0`) and browser (`GOOS=js GOARCH=wasm`) |
 | Go toolchain minimum | `1.27.3` | Declared in [`go.mod`](../go.mod) |
 | Pinned MyGo SDK | `v1.0.0-beta.17` | Direct requirement in [`go.mod`](../go.mod) (beta SDK) |
-| Stability tiers | Pre-1.0 (`v0.1.0` target) | Before `1.0`, APIs may evolve; `ui/*` evolves cautiously with semantic versioning discipline, while `x/*` is experimental ([`x/README.md`](../x/README.md)) |
+| Stability tiers | Pre-1.0 | Pre-1.0: `ui/*` evolves cautiously with semantic versioning discipline; `x/*` is experimental ([`x/README.md`](../x/README.md)) |
 
 ## Binary and Wasm Footprint
 
