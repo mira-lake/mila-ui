@@ -1,6 +1,7 @@
 package filepanel_test
 
 import (
+	"context"
 	"fmt"
 	"image/color"
 	"slices"
@@ -20,8 +21,12 @@ func TestDocumentTransitionPanel(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/undo=%v", path, undo), func(t *testing.T) {
 				var state filepanel.State
 				var saved []string
+				var done func(string, error)
 				data := filepanel.Data{Document: &filepanel.Document{Path: path, Revision: "1", Content: "A"}}
-				opts := filepanel.Options{Prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: true}, OnSave: func(_, v string) { saved = append(saved, v) }}
+				opts := filepanel.Options{Prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: true}, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					done = complete
+					saved = append(saved, req.Content)
+				}}
 				tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 560, "en")
 				clickEditorBody(t, tt, path)
 				tt.Key(ui.Cmd, ui.KeyA)
@@ -38,6 +43,10 @@ func TestDocumentTransitionPanel(t *testing.T) {
 					data.Document = &filepanel.Document{Path: "other.go"}
 					state.Refresh()
 					tt.Frame()
+					if len(saved) != 1 {
+						t.Fatal("overlapping departure write")
+					}
+					done("2", nil)
 					if !slices.Equal(saved, []string{"B", "A"}) {
 						t.Fatalf("missing final undo: %q", saved)
 					}
@@ -48,6 +57,7 @@ func TestDocumentTransitionPanel(t *testing.T) {
 				data.Document = &filepanel.Document{Path: path, Loading: true}
 				state.Refresh()
 				tt.Frame()
+				done("2", nil)
 				data.Document = &filepanel.Document{Path: path, Revision: "2", Content: "B"}
 				state.Refresh()
 				tt.Frame()
@@ -67,7 +77,9 @@ func TestDocumentTransitionPreview(t *testing.T) {
 			prefs := &filepanel.Prefs{TreeClosed: true, AutoSave: true, DisablePreview: true}
 			doc := &filepanel.Document{Path: "a.html", Content: "A", Revision: "1"}
 			var saved []string
-			save := func(_, v string) { saved = append(saved, v) }
+			save := func(req filepanel.SaveRequest, complete func(string, error)) {
+				saved = append(saved, req.Content)
+			}
 			var refresh func()
 			var tt *ui.Tester
 			if panel {
@@ -106,7 +118,11 @@ func TestDocumentTransitionFailure(t *testing.T) {
 			d := ui.NewSignal(&filepanel.Document{Path: path, Revision: "1", Content: "A"})
 			prefs := &filepanel.Prefs{AutoSave: true}
 			tt := panelTester(t, func() {
-				filepanel.View(&st, d, filepanel.ViewOptions{Prefs: prefs, OnSave: func(p, v string) { d.Set(&filepanel.Document{Path: p, Error: "full"}) }})
+				filepanel.View(&st, d, filepanel.ViewOptions{Prefs: prefs, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					p := req.Path
+					complete("", context.Canceled)
+					d.Set(&filepanel.Document{Path: p, Error: "full"})
+				}})
 			}, 760, 560)
 			tt.SetLocale("en")
 			tt.Frame()
@@ -329,11 +345,14 @@ func TestDocumentTransitionRetry(t *testing.T) {
 			doc := ui.NewSignal(original)
 			var attempts int
 			tt := panelTester(t, func() {
-				filepanel.View(&st, doc, filepanel.ViewOptions{Prefs: &filepanel.Prefs{AutoSave: true}, OnSave: func(_, v string) {
+				filepanel.View(&st, doc, filepanel.ViewOptions{Prefs: &filepanel.Prefs{AutoSave: true}, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
 					attempts++
 					if attempts == 1 {
+						complete("", context.Canceled)
 						doc.Set(&filepanel.Document{Path: path, Error: "disk full"})
+						return
 					}
+					complete("", nil)
 				}})
 			}, 760, 560)
 			tt.SetLocale("en")
@@ -391,9 +410,11 @@ func TestFileViewSynchronousReceipt(t *testing.T) {
 				var state filepanel.ViewState
 				var saved []string
 				doc := ui.NewSignal(&filepanel.Document{Path: path, Revision: "0", Content: "A"})
-				opts := filepanel.ViewOptions{Prefs: &filepanel.Prefs{AutoSave: true}, OnSave: func(p, text string) {
+				opts := filepanel.ViewOptions{Prefs: &filepanel.Prefs{AutoSave: true}, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					p, text := req.Path, req.Content
 					saved = append(saved, text)
 					doc.Set(&filepanel.Document{Path: p, Revision: fmt.Sprint(len(saved)), Content: text})
+					defer complete(doc.Peek().Revision, nil)
 					if editDuringSave && len(saved) == 1 {
 						if path == "a.md" {
 							state.Markdown.RestoreDraft("A", text+"!")

@@ -19,6 +19,8 @@ type fileInputWindow struct {
 	view           filepanel.ViewState
 	source         *editor.State
 	changes, saves []string
+	requests       []filepanel.SaveRequest
+	complete       []func(string, error)
 }
 
 func openFileInput(t *testing.T, standalone bool, path, content string, auto bool) *fileInputWindow {
@@ -43,11 +45,14 @@ func openFileInput(t *testing.T, standalone bool, path, content string, auto boo
 		}
 		w.changes = append(w.changes, text)
 	}
-	save := func(p, text string) {
+	save := func(req filepanel.SaveRequest, complete func(string, error)) {
+		p, text := req.Path, req.Content
 		if p != path {
 			t.Fatalf("save to %q", p)
 		}
 		w.saves = append(w.saves, text)
+		w.requests = append(w.requests, req)
+		w.complete = append(w.complete, complete)
 	}
 	w.Tester = panelTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
@@ -340,7 +345,9 @@ func TestFilesMarkdownSourceRetiresPendingCallback(t *testing.T) {
 	var edits, saves []string
 	opts := filepanel.Options{Width: 800, Prefs: prefs,
 		OnChange: func(_, text string) { edits = append(edits, text) },
-		OnSave:   func(_, text string) { saves = append(saves, text) },
+		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+			saves = append(saves, req.Content)
+		},
 	}
 	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 800, 560, "en")
 	clickEditorBody(t, tt, "doc.md")
@@ -380,7 +387,7 @@ func TestFileViewRetainsCommittedCompositionBeforeNextFrame(t *testing.T) {
 				ui.Show(show.Get, func() {
 					filepanel.View(&state, docSig, filepanel.ViewOptions{
 						RetainOnUnmount: true,
-						OnSave:          func(string, string) { t.Fatal("saved while unmounting") },
+						OnSave:          func(req filepanel.SaveRequest, complete func(string, error)) { t.Fatal("saved while unmounting") },
 					})
 				})
 			}, 720, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -434,6 +441,7 @@ func TestFileSourceHistoryDuringComposition(t *testing.T) {
 					}
 					w.Advance(time.Second)
 					w.expect(t, []string{"kept"}, []string{"kept"})
+					w.complete[0]("saved", nil)
 					if via == "key" {
 						w.Key(ui.Cmd|ui.Shift, ui.KeyZ)
 					} else if !w.Command("redo") {

@@ -174,7 +174,11 @@ func TestFileEditorsSuspendDebounceAndUnsubscribe(t *testing.T) {
 		prefs := filepanel.Prefs{AutoSave: true}
 		mounted := ui.NewSignal(true)
 		var saved []string
-		save := func(path, text string) { saved = append(saved, path+"="+text) }
+		save := func(req filepanel.SaveRequest, complete func(string, error)) {
+			path, text := req.Path, req.Content
+			saved = append(saved, path+"="+text)
+			complete("", nil)
+		}
 		tt := panelTester(t, func() {
 			ui.Show(mounted.Get, func() {
 				if standalone {
@@ -230,7 +234,10 @@ func TestSameNameDocumentChangeRetiresFocusedEditor(t *testing.T) {
 		root := ui.NewSignal("one")
 		prefs := filepanel.Prefs{AutoSave: true, TreeClosed: true}
 		saves := 0
-		save := func(string, string) { saves++ }
+		save := func(req filepanel.SaveRequest, complete func(string, error)) {
+			saves++
+			complete("", nil)
+		}
 		document := func(r string) *filepanel.Document {
 			return &filepanel.Document{Path: "src.go", Revision: "r1", Content: r}
 		}
@@ -301,7 +308,10 @@ func TestCodePreeditDoesNotPublishOrSave(t *testing.T) {
 	var changes, saves []string
 	tt := panelTester(t, func() {
 		filepanel.Panel(&state, ui.NewSignal(&filepanel.Data{Document: doc}), filepanel.Options{Width: 760, Prefs: &prefs,
-			OnChange: func(_ string, text string) { changes = append(changes, text) }, OnSave: func(_ string, text string) { saves = append(saves, text) }})
+			OnChange: func(_ string, text string) { changes = append(changes, text) }, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+				saves = append(saves, req.Content)
+				complete("", nil)
+			}})
 	}, 760, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 	clickEditorBody(t, tt, doc.Path)

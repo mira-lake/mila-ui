@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"slices"
@@ -53,6 +54,7 @@ const galleryFilesSampleHTML = `<!doctype html>
 type galleryFileEntry struct {
 	path          string
 	revision      int
+	discards      int
 	content       string
 	draft         *string
 	language      string
@@ -342,6 +344,7 @@ func (m *threadInfoFilesModel) discardAndClose(targets, dirty []string) {
 		}
 		if rec.draft != nil || fp == m.ActivePath {
 			rec.draft = nil
+			rec.discards++
 			discarded++
 			lastPath = fp
 		}
@@ -545,19 +548,20 @@ func (m *threadInfoFilesModel) change(path, content string) {
 	}
 }
 
-func (m *threadInfoFilesModel) save(filePath, content string) {
+func (m *threadInfoFilesModel) save(filePath, content string) bool {
 	rec := m.files[filePath]
 	if rec == nil || m.ReadOnly.Peek() || rec.readOnly || rec.binary {
-		return
+		return false
 	}
 	// Switching tabs can flush the outgoing document's pending auto-save.
 	if filePath != m.ActivePath && (rec.draft == nil || *rec.draft != content) {
-		return
+		return false
 	}
 	wasModified := rec.changed()
 	rec.content = content
 	rec.draft = nil
 	rec.revision++
+	rec.discards = 0
 	rec.modified = true
 	if strings.HasSuffix(strings.ToLower(rec.path), ".svg") {
 		rec.image = nil
@@ -576,6 +580,7 @@ func (m *threadInfoFilesModel) save(filePath, content string) {
 		m.rev.Set(m.rev.Peek() + 1)
 	}
 	m.State.Refresh()
+	return true
 }
 
 func (rec *galleryFileEntry) snapshot() *filepanel.Document {
@@ -583,6 +588,11 @@ func (rec *galleryFileEntry) snapshot() *filepanel.Document {
 		Path: rec.path, Revision: fmt.Sprintf("r%d", rec.revision), Content: rec.content, Draft: rec.draft,
 		Language: rec.language, SizeLabel: rec.sizeLabel, ImageCaption: rec.imageCaption,
 		ImageMetadata: rec.imageMetadata, Kind: rec.kind, Image: rec.image, ReadOnly: rec.readOnly, Binary: rec.binary,
+	}
+	// Discard invalidates the retained session on reopen without counting
+	// as a write or resetting other tabs.
+	if rec.discards != 0 {
+		doc.Revision += fmt.Sprintf(".%d", rec.discards)
 	}
 	// Empty text-backed previews still need a way to edit their source.
 	if doc.Content == "" && (doc.Kind == filepanel.KindImage || doc.Kind == filepanel.KindHTML) {
@@ -681,8 +691,14 @@ func renderThreadInfoFilesPanel(m *threadInfoFilesModel, available, height float
 			OnOpenInTab:  func(fp string) { m.Feedback.Set("open in tab " + fp) },
 			OnCopyPath:   func(value string) { m.Feedback.Set("copy " + value) },
 			OnChange:     m.change,
-			OnSave:       m.save,
-			OnLink:       func(target string) { m.Feedback.Set("link " + target) },
+			OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+				if !m.save(req.Path, req.Content) {
+					complete("", context.Canceled)
+					return
+				}
+				complete(fmt.Sprintf("r%d", m.files[req.Path].revision), nil)
+			},
+			OnLink: func(target string) { m.Feedback.Set("link " + target) },
 		}).Key("thread-files")
 	})
 }

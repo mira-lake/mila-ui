@@ -93,11 +93,10 @@ func (doc *Document) display(kind Kind) threadcore.FileDisplay {
 type Document struct {
 	// Path is the literal workspace path displayed in the header and reported in callbacks.
 	Path string
-	// Revision identifies the current content version. Changing Path or Revision
-	// reloads the document. In Panel, a new revision matching a pending
-	// OnSave on the same path and kind keeps the editor and undo history.
-	// Publish saves in order. A match consumes the first matching request
-	// and any earlier requests omitted by the host.
+	// Revision identifies a storage revision. Use a fresh identifier for
+	// every change, including rollbacks. Do not use content hashes. Recent
+	// versions are ignored as delayed echoes. Pass the new revision to the
+	// save completion to preserve the editor and undo history.
 	Revision string
 	// Content holds the UTF-8 document text for Markdown, Code, HTML, or text-backed
 	// image files (such as SVG).
@@ -164,8 +163,9 @@ type Data struct {
 
 // State retains caller-owned interactive state for one mounted Panel.
 // Its zero value is ready to use; keep one instance per mounted panel and
-// window, and call Reset to clear transient overlays, pending timers, and view
-// handles while keeping the state reusable. Do not copy after first use.
+// window. Changing tabs retains dirty or saving documents, including code
+// undo history. Markdown restores text without undo history. Reset clears
+// these sessions, overlays, timers, and view handles. Do not copy after use.
 type State struct {
 	updates        panelchrome.Updates
 	documentRoot   string
@@ -225,9 +225,7 @@ type State struct {
 	dualModeSel          string
 
 	save             savePipeline
-	submitted        *pendingSaves
 	outgoingWritable bool
-	codeBaseline     *string
 
 	syncedRootPath     string
 	syncedTreeFilter   bool
@@ -260,6 +258,10 @@ type State struct {
 // on the UI thread.
 func (s *State) Refresh() {
 	if s == nil {
+		return
+	}
+	if s.save.depth > 0 {
+		s.save.refresh(s.save.queue)
 		return
 	}
 	s.updates.Refresh()
@@ -334,18 +336,30 @@ type Options struct {
 	OnOpenInTab func(path string)
 	// OnChange reports user edits to Markdown or Code documents with the current text.
 	OnChange func(path, content string)
-	// OnDraftChange reports the draft after each edit and acknowledged save.
+	// OnDraftChange reports the latest draft after edits and successful saves.
+	// Panel serializes save and draft callbacks. Pending notifications for
+	// one path may coalesce. Reset and root changes cancel old notifications.
 	// Keep the latest reader per path to restore work with Document.Draft.
-	// The reader retains that snapshot even after switching files. A nil
-	// reader means the text matches the saved version. Release the reader
-	// on nil or close. Leave OnChange unset to avoid copying the entire code
-	// buffer on each edit.
+	// A nil reader releases the draft when committed text matches storage
+	// or an external revision replaces it. Release the reader on nil or close.
+	// Leave OnChange unset to avoid copying the entire code buffer on each edit.
 	OnDraftChange func(path string, read func() string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
-	// OnSave reports a save intent. Publish a new Revision with matching
-	// Content to acknowledge it. An unconfirmed save leaves the draft dirty.
-	OnSave func(path, content string)
+	// OnSave requests a write of req.Content against req.Revision. Check
+	// that base for conflicts. Writes serialize per document within this
+	// instance. Coordinate other instances and direct writes in the host.
+	// Call complete once on the UI thread with the new revision (required
+	// if changed) and nil, or a non-nil error. Failure pauses the failed
+	// draft. A different queued edit follows immediately on the unchanged
+	// base unless an external revision intervenes. Other edits follow the
+	// usual auto-save delay. Publish snapshots before or after complete.
+	// Recent versions are ignored as echoes. Use fresh identifiers even
+	// for rollbacks. Do not use content hashes.
+	// After a tab switch only enabled auto-save can send a follow-up
+	// while the panel is writable and visible. Otherwise the draft stays
+	// in State. An external revision reloads the Panel document.
+	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnReadDir forwards lazy directory expansion requests from the embedded FileTree.
 	OnReadDir func(filetree.FileTreeRead)
 	// OnRefresh forwards refresh requests from the embedded FileTree.
@@ -373,14 +387,9 @@ func (s *State) RevealActive(highlight bool) {
 	s.revealActiveFn(highlight)
 }
 
-// retireRoot discards document, tree, overlay, and pending save state when
-// switching workspace roots while keeping live mounted panel handles intact.
-func (s *State) retireRoot() {
-	if s == nil {
-		return
-	}
+func (s *State) discardPreedit() {
 	if s.composing() {
-		s.ime.DiscardComposition(func(buf *editor.Buffer) {
+		s.discardComposition(func(buf *editor.Buffer) {
 			// Keep the source editor's observed version in step with Undo.
 			// A reset must not report the discarded mark as a user edit.
 			if s.hasMDSynced && s.Markdown.SourceState().Buffer == buf &&
@@ -393,11 +402,22 @@ func (s *State) retireRoot() {
 		if s.hasMDSynced && s.Markdown.SourceState().Buffer != nil {
 			s.syncMarkdownBaseline()
 		}
-		if s.codeBaseline != nil {
-			s.syncCodeBaseline()
-		}
 	}
-	s.submitted = nil
+}
+
+// retireRoot discards document, tree, overlay, and pending save state when
+// switching workspace roots while keeping live mounted panel handles intact.
+func (s *State) retireRoot() {
+	if s == nil {
+		return
+	}
+	s.discardPreedit()
+	s.save.clearEffects()
+	for _, q := range s.save.paths {
+		s.save.retire(q)
+	}
+	s.save.queue, s.save.paths = nil, nil
+	s.save.releaseDetached()
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
 	s.pendingPreview = ""
@@ -435,6 +455,8 @@ func (s *State) Reset() {
 	if s == nil {
 		return
 	}
+	s.save.begin()
+	defer s.save.end()
 	s.retireRoot()
 	s.rootHandle = ui.Element{}
 	s.viewerHandle = ui.Element{}
@@ -600,7 +622,13 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 	if kind == KindMarkdown {
 		if !state.hasMDSynced || state.mdSyncedKey != key {
 			state.clearComposition()
-			doc.loadMarkdown(&state.Markdown)
+			if q := state.save.queue; q != nil && q.markdown != nil {
+				draft := q.markdown
+				q.markdown = nil
+				readers.Untrack(func() { state.Markdown.RestoreDraft(draft.saved, draft.text) })
+			} else {
+				doc.loadMarkdown(&state.Markdown)
+			}
 			state.mdSyncedKey = key
 			state.hasMDSynced = true
 			state.mdLoadGen++
@@ -618,7 +646,6 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 func (s *State) clearCodeBuffer() {
 	s.hasCodeSynced = false
 	s.codeSyncedKey = docSyncKey{}
-	s.codeBaseline = nil
 	if !s.codeMounted {
 		codechrome.ReleaseDetachedMark(&s.Code)
 	}
@@ -656,9 +683,13 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	if state.hasCodeSynced && state.codeSyncedKey == key && state.Code.Buffer != nil {
 		return
 	}
-	buf := doc.newCodeBuffer()
+	var buf *editor.Buffer
+	if q := state.save.queue; q != nil && q.buffer != nil {
+		buf, q.buffer = q.buffer, nil
+	} else {
+		buf = doc.newCodeBuffer()
+	}
 	state.Code.Buffer = buf
-	state.codeBaseline = nil
 	state.codeSyncedKey = key
 	state.hasCodeSynced = true
 	state.codeLoadGen++

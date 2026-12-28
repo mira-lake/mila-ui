@@ -33,7 +33,6 @@ type ViewState struct {
 	documentRoot string
 	scopeKey     string
 	draft        docSyncKey
-	saveFailed   bool
 	docGen       *ui.Signal[uint64]
 	previewKey   fileViewPreviewKey
 	previewGen   uint64
@@ -71,6 +70,10 @@ type ViewState struct {
 // on the UI thread.
 func (s *ViewState) Refresh() {
 	if s == nil {
+		return
+	}
+	if s.save.depth > 0 {
+		s.save.refresh(s.save.queue)
 		return
 	}
 	s.updates.Refresh()
@@ -438,7 +441,11 @@ func (s *ViewState) discardDocument() {
 	hadMarkdown := s.draft.kind == KindMarkdown
 	s.clearRetainedPositions()
 	s.draft = docSyncKey{}
-	s.saveFailed = false
+	s.save.clearEffects()
+	if q := s.save.queue; q != nil {
+		s.save.retire(q)
+	}
+	s.save.releaseDetached()
 	s.documentRoot = ""
 	s.scopeKey = ""
 	s.Code.Buffer = nil
@@ -455,6 +462,8 @@ func (s *ViewState) discardDocument() {
 // receiver and idempotent.
 func (s *ViewState) Reset() {
 	if s != nil {
+		s.save.begin()
+		defer s.save.end()
 		s.releaseView()
 		s.reveal.reset(&s.Markdown)
 		s.discardDocument()
@@ -512,10 +521,20 @@ type ViewOptions struct {
 	OnChange func(path, content string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
-	// OnSave runs for explicit and debounced saves. Returning normally
-	// acknowledges the text if the same editor and document are still current.
-	// Publish Document.Error synchronously on failure to retain the draft.
-	OnSave func(path, content string)
+	// OnSave requests a write of req.Content against req.Revision. Check
+	// that base for conflicts. Writes serialize per document within this
+	// instance. Coordinate other instances and direct writes in the host.
+	// Call complete once on the UI thread with the new revision (required
+	// if changed) and nil, or a non-nil error. Failure pauses the failed
+	// draft. A different queued edit follows immediately on the unchanged
+	// base unless an external revision intervenes. Other edits follow the
+	// usual auto-save delay. Publish snapshots before or after complete.
+	// Recent versions are ignored as echoes. Use fresh identifiers even
+	// for rollbacks. Do not use content hashes.
+	// A dirty View keeps its base and pauses auto-save on external changes.
+	// Save explicitly to resolve a conflict. An unchanged version on that
+	// successful retry adopts the recorded host revision.
+	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnCopyPath optionally observes clipboard writes from the path Copy menu.
 	OnCopyPath func(value string)
 	// RenderHTML optionally renders custom HTML preview content when PreviewMode is true.
@@ -657,7 +676,8 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	readAutoSaveActive := func() bool {
 		d := readDoc()
 		state.documentGeneration().Get()
-		return prefs.AutoSave && !state.saveFailed && readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
+		return prefs.AutoSave && !state.save.queue.paused() &&
+			readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
 	}
 
 	branchSig := ui.NewSignal(fileViewBranchKey{}).OwnedWrite()
@@ -666,31 +686,30 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	reconcileCurrent := func() {
 		d := panelchrome.PeekPtr(doc)
 		if !d.ready() {
-			state.cancelAutoSave()
+			state.waitForDocument()
 			return
 		}
 		kind := resolveDocumentKind(d)
 		ro := readers.PeekBool(o.ReadOnly) || d.ReadOnly
 		canSave := !ro && o.OnSave != nil
 		key := docSyncKey{path: d.Path, revision: d.Revision, kind: kind}
-		if kind == KindMarkdown {
-			dirty := ui.Untrack(func() bool { return state.Markdown.Dirty() })
-			if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) {
-				state.saveMarkdown(doc, &o, key, state.markdownText())
-			}
-			return
-		}
-
 		dirty := state.Code.Buffer != nil && state.Code.Buffer.Modified()
+		if kind == KindMarkdown {
+			dirty = ui.Untrack(func() bool { return state.Markdown.Dirty() })
+		}
 		if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) {
-			state.saveCode(doc, &o, key)
+			state.saveDocument(&o, key)
 		}
 	}
 
 	root := panelchrome.PanelFrame()
 	gate := overlay.TrackAvailability(root, nil, nil)
 	state.reveal.bindHost(c, tokens, gate)
-	state.save.bindHost(gate)
+	rootPath, scope := o.RootPath, o.ScopeKey
+	state.save.bindHost(gate, &state.updates, true, func(key docSyncKey) (*Document, bool) {
+		d := panelchrome.PeekPtr(doc)
+		return d, state.scopeKey == scope && state.documentRoot == readers.PeekText(rootPath) && (d == nil || key.matchesDocument(d))
+	})
 	// Observe a mark while a revision or save is waiting. The input method
 	// can clear its mark just before delivering committed text in the same
 	// event. Let the editor finish that edit before retrying the revision.
@@ -700,7 +719,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 			return false
 		}
 
-		if state.draft.revision == d.Revision && !state.save.activeTarget() && !state.reveal.pending(d) {
+		if !state.save.queue.conflicted() && state.draft.revision == d.Revision && !state.save.activeTarget() && !state.reveal.pending(d) {
 			return false
 		}
 		if state.draft.kind == KindMarkdown {
@@ -711,7 +730,9 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		if !active && prev {
 			c.Post(func() {
 				if owner.Owner() == state {
-					if state.save.activeTarget() || !state.HasUnsavedChanges() || state.reveal.pending(panelchrome.PeekPtr(doc)) {
+					d := panelchrome.PeekPtr(doc)
+					if state.save.activeTarget() || !state.HasUnsavedChanges() ||
+						state.reveal.pending(d) || d.ready() && state.draft.revision != d.Revision {
 						state.Refresh()
 					}
 				}
@@ -755,23 +776,19 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 			d := panelchrome.PeekPtr(doc)
 			switch branch.stage {
 			case fileViewStageMissing:
-				state.cancelAutoSave()
 				ui.Column().Key("file-view-missing").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.SpaceSection), style.Gap(theme.SpaceMicro)).Children(func() {
 					ui.Text(i18n.Live(c, "threadPanelFileNotFound")).Style(paintutil.SecondaryBody(tokens))
 					mount.OptionalText(o.MissingPath, paintutil.MutedCaption(tokens))
 				})
 			case fileViewStageLoading:
-				state.cancelAutoSave()
 				ui.Column().Key("file-view-loading").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 					renderFilesLoadingState()
 				})
 			case fileViewStageError:
-				state.cancelAutoSave()
 				ui.Column().Key("file-view-error").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 					renderFilesErrorState(branch.errText)
 				})
 			case fileViewStageTooLarge:
-				state.cancelAutoSave()
 				ui.Column().Key("file-view-large").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 					renderFilesNoticeCard(icons.FileWarning(),
 						i18n.Live(c, "threadPanelFilesTooLargeTitle"),

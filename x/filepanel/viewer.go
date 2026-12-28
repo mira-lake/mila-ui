@@ -147,7 +147,11 @@ func resolveFilesViewerWidth(state *State) float32 {
 
 // Capture the edit before invoking either callback. A host may replace
 // the active document synchronously. Code snapshots share unchanged text.
-func (o *Options) reportEdit(path string, dirty bool, text string, buf *editor.Buffer) {
+func (o *Options) reportEdit(p *savePipeline, path string, dirty bool, text string, buf *editor.Buffer) {
+	q := p.queue
+	if q == nil || q.key.path != path || q.reload {
+		return
+	}
 	if o.OnChange != nil && buf != nil {
 		text = buf.String()
 	}
@@ -160,10 +164,10 @@ func (o *Options) reportEdit(path string, dirty bool, text string, buf *editor.B
 				read = func() string { return text }
 			}
 		}
-		o.OnDraftChange(path, read)
+		p.notify(q, read)
 	}
 	if o.OnChange != nil {
-		o.OnChange(path, text)
+		p.change(q, o.OnChange, text)
 	}
 }
 
@@ -180,12 +184,17 @@ func renderFilesMarkdownViewer(
 	readRO := func() bool { return snapReader.Get().readOnly }
 	readAutoSave := func() bool { return snapReader.Get().autoSaveActive }
 	changed := func(md string, edited bool) {
+		state.save.begin()
+		defer state.save.end()
 		state.reveal.syncHighlightBuffer()
 		ro := snapReader.Peek().readOnly
 		if ro || state.composing() || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
 			return
 		}
 		dirty := state.syncMarkdownBaseline()
+		if edited {
+			state.save.edited()
+		}
 		if edited && state.PreviewPath == docPath {
 			state.PreviewPath = ""
 		}
@@ -193,7 +202,7 @@ func renderFilesMarkdownViewer(
 			state.scheduleAutoSave(prefs.AutoSave, docPath, KindMarkdown, dirty, ro)
 		}
 		if edited {
-			o.reportEdit(docPath, dirty, md, nil)
+			o.reportEdit(&state.save, docPath, dirty, md, nil)
 		}
 	}
 	onChange := func(md string) {
@@ -205,11 +214,11 @@ func renderFilesMarkdownViewer(
 	var onSave func(string)
 	if o.OnSave != nil {
 		cb := o.OnSave
-		onSave = func(md string) {
+		onSave = func(string) {
 			if snapReader.Peek().readOnly {
 				return
 			}
-			state.saveDocument(state.mdSyncedKey, md, cb)
+			state.saveDocument(state.mdSyncedKey, cb)
 		}
 	}
 
@@ -267,7 +276,7 @@ func renderFilesCodeViewer(
 				return
 			}
 			if !state.composing() && state.Code.Buffer != nil {
-				state.saveDocument(state.codeSyncedKey, state.Code.Buffer.String(), onSave)
+				state.saveDocument(state.codeSyncedKey, onSave)
 			}
 		}
 	}
@@ -318,10 +327,15 @@ func renderFilesCodeViewer(
 		})
 
 		state.watchCode(&state.Code, codeEl, func() { state.cancelAutoSave() }, func(buf *editor.Buffer, edited bool) {
+			state.save.begin()
+			defer state.save.end()
 			state.reveal.syncHighlightBuffer()
-			dirty := state.syncCodeBaseline()
+			dirty := state.codeDirty()
 			ro := snapReader.Peek().readOnly
 			if !ro {
+				if edited {
+					state.save.edited()
+				}
 				if edited && state.PreviewPath == docPath {
 					state.PreviewPath = ""
 				}
@@ -329,7 +343,7 @@ func renderFilesCodeViewer(
 					state.scheduleAutoSave(prefs.AutoSave, docPath, kind, dirty, ro)
 				}
 				if edited {
-					o.reportEdit(docPath, dirty, "", buf)
+					o.reportEdit(&state.save, docPath, dirty, "", buf)
 				}
 			}
 			if state.reveal.pending(snapReader.Peek().data.Document) {

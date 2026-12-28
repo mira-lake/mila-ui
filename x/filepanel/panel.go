@@ -117,7 +117,20 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	_, disabledNow := mount.ObserveHostDisabled(root)
 	gate := overlay.TrackAvailability(root, readers.FlagOf(disabledNow), nil)
 	state.reveal.bindHost(c, theme.TokensOf(), gate)
-	state.save.bindHost(gate)
+	state.save.bindHost(gate, &state.updates, false, func(key docSyncKey) (*Document, bool) {
+		d := panelchrome.PeekPtr(data)
+		if d == nil || state.documentRoot != d.RootPath {
+			return nil, false
+		}
+		if d.Document == nil || d.Document.Path != key.path {
+			return nil, true
+		}
+		return d.Document, key.matchesDocument(d.Document)
+	})
+	state.save.onSaved = o.OnDraftChange
+	state.save.canAutoSave = func() bool {
+		return prefs.AutoSave && !readers.PeekBool(o.ReadOnly) && !gate.Peek().Hidden
+	}
 	ui.OnCleanup(func() {
 		if state.rootHandle == root {
 			state.rootHandle = ui.Element{}
@@ -252,7 +265,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			kind:           kind,
 			readOnlyOpt:    roOpt,
 			readOnly:       readOnly,
-			autoSaveActive: prefs.AutoSave && !readOnly && o.OnSave != nil,
+			autoSaveActive: prefs.AutoSave && !state.save.queue.paused() && !readOnly && o.OnSave != nil,
 			panelWidth:     pw,
 			wide:           wide,
 
@@ -666,8 +679,10 @@ func renderFilesHeaderDivider(key string) {
 }
 
 func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Options, readOnlyOpt, hidden bool) {
+	state.save.begin()
+	defer state.save.end()
 	// A relative path and revision only identify a document within its root.
-	if (state.lastDocKind != KindAuto || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath {
+	if (len(state.save.paths) != 0 || state.lastDocKind != KindAuto || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath {
 		state.retireRoot()
 		syncFilesDocument(state, data.RootPath, nil, KindAuto, false)
 		state.reveal.reset(&state.Markdown)
@@ -675,43 +690,17 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.PreviewPath = ""
 	}
 	state.documentRoot = data.RootPath
-	// Undo can return to the confirmed baseline while a different save
-	// is in flight. Compare before releasing the outgoing receipt queue.
-	if q := state.submitted; q != nil && (data.Document == nil || data.Document.Path != q.key.path) &&
-		!hidden && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil && state.outgoingWritable &&
-		!state.inputPending() && !state.draftSubmitted() {
-		state.cancelAutoSave()
-		o.OnSave(q.key.path, state.submittedText())
+	autoSave := !hidden && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil
+	if q := state.save.queue; q != nil && (data.Document == nil || data.Document.Path != q.key.path) {
+		state.leave(autoSave && state.outgoingWritable, o.OnSave)
 	}
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
-	confirmed := state.acceptSave(data.Document)
-	if confirmed && o.OnDraftChange != nil {
-		o.OnDraftChange(data.Document.Path, state.draftAfterSave(data.Document.Content))
-	}
-	// Flush pending debounced auto-save before switching away from a dirty file,
-	// or cancel immediately when auto-save / writer eligibility drops.
-	if hidden || !prefs.AutoSave || o.OnSave == nil || readOnlyOpt {
+	state.reconcileSave(data.Document)
+	q := state.save.queue
+	// A matching save advances the timer's target during reconciliation.
+	if target := state.save.target; state.save.activeTarget() && (!autoSave || !data.Document.ready() ||
+		data.Document.ReadOnly || target.kind != resolveDocumentKind(data.Document) || target.revision != data.Document.Revision) {
 		state.cancelAutoSave()
-	} else if state.save.activeTarget() {
-		target := state.save.target
-		if data.Document == nil || data.Document.Path != target.path {
-			prevPath := target.path
-			if content, ok := state.pendingAutoSaveContent(); ok {
-				state.cancelAutoSave()
-				o.OnSave(prevPath, content)
-			} else {
-				state.cancelAutoSave()
-			}
-		} else if data.Document.ReadOnly || data.Document.Loading || data.Document.Error != "" || data.Document.TooLarge || target.kind != resolveDocumentKind(data.Document) {
-			state.cancelAutoSave()
-		} else {
-			// Cancel stale timer if the host replaced this path's revision.
-			if target.kind == KindMarkdown && state.hasMDSynced && state.mdSyncedKey.revision != data.Document.Revision {
-				state.cancelAutoSave()
-			} else if target.kind != KindMarkdown && state.hasCodeSynced && state.codeSyncedKey.revision != data.Document.Revision {
-				state.cancelAutoSave()
-			}
-		}
 	}
 
 	doc := data.Document
@@ -724,6 +713,8 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 			var existing *editor.Buffer
 			if state.hasCodeSynced && state.codeSyncedKey == (docSyncKey{path: doc.Path, revision: doc.Revision, kind: kind}) {
 				existing = state.Code.Buffer
+			} else if q != nil {
+				existing = q.buffer
 			}
 			state.reveal.prepareSource(doc, existing, prefs)
 		}
@@ -756,30 +747,35 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 
 	// Schedule or execute debounced auto-save on the active document.
-	if hidden || !prefs.AutoSave || readOnly || o.OnSave == nil || data.Document == nil {
+	if !prefs.AutoSave && q != nil {
+		q.failed = false
+	}
+	if !autoSave || readOnly || data.Document == nil {
 		state.cancelAutoSave()
 	} else {
 		// Returning to the old baseline cancels the timer. A late save
 		// can make that text dirty again. Keep any running deadline.
-		if dirtyNow && !state.save.activeTarget() && (!state.save.lastAutoSave || confirmed) && !state.draftSubmitted() {
+		if dirtyNow && !state.save.activeTarget() && !state.save.lastAutoSave && !state.draftSubmitted() {
 			state.scheduleAutoSaveIn(c, prefs.AutoSave, data.Document.Path, kind, dirtyNow, readOnly)
 		} else if state.save.activeTarget() && state.save.target.path == data.Document.Path {
 			if !dirtyNow {
 				state.cancelAutoSave()
+			} else if state.save.due.IsZero() {
+				state.scheduleAutoSaveIn(c, prefs.AutoSave, data.Document.Path, kind, dirtyNow, readOnly)
 			} else if !state.inputPending() && !c.Now().Before(state.save.due) {
-				if content, ok := state.pendingAutoSaveContent(); ok {
-					key := state.codeSyncedKey
-					if kind == KindMarkdown {
-						key = state.mdSyncedKey
-					}
-					state.saveDocument(key, content, o.OnSave)
-				} else {
-					state.cancelAutoSave()
-				}
+				state.flushAutoSave(o.OnSave)
 			}
 		}
 	}
-	state.save.lastAutoSave = !hidden && prefs.AutoSave
+	state.save.lastAutoSave = !hidden && !readOnly && prefs.AutoSave && data.Document.ready()
+}
+
+func (s *State) reconcileSave(doc *Document) {
+	synced := &s.codeSyncedKey
+	if s.hasMDSynced {
+		synced = &s.mdSyncedKey
+	}
+	s.save.reconcile(doc, synced, false, s.saveEditor())
 }
 
 // Track the commands exposed by the header independently of the editing
