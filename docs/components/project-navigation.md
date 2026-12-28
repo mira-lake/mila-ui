@@ -489,7 +489,10 @@ persistent session hierarchy with live dynamic creation and removal motion:
   slow `SessionHoverCard` / `WorktreeHoverCard` overlays, and right-click
   `WorktreeActionMenu` + `menu.ActionMenu` context menus. Filtering preserves
   matched parent paths, retains disclosure overrides while active, and never
-  auto-jumps `SelectedID` when hidden.
+  auto-jumps `SelectedID` when hidden. When you open a different session
+  from search, the example reveals its path once after search and any
+  temporary facet or attention filters are cleared. Cancelling a search
+  without changing sessions preserves the previous disclosure state.
 
 ## Navigation and list settings
 

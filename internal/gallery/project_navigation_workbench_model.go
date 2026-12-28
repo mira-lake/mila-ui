@@ -43,6 +43,12 @@ type navWorkbenchSessionMeta struct {
 	Workers       []sidebar.SessionHoverWorker
 }
 
+// Retained with the query when the workbench page is revisited.
+type navWorkbenchSearch struct {
+	initialID string
+	choiceID  string
+}
+
 type navWorkbenchDemo struct {
 	Projects     []sidebar.WorkspaceProject
 	SelectedID   string
@@ -70,6 +76,7 @@ type navWorkbenchDemo struct {
 	// Top-bar quick search, view menu, and temporary disclosure overrides.
 	Workspace sidebar.WorkspaceState
 	Filter    sidebar.WorkspaceFilterState
+	search    *navWorkbenchSearch
 	structure *ui.Signal[bool]
 
 	// Retained interactive states (disposed in close).
@@ -258,6 +265,7 @@ func (d *navWorkbenchDemo) reset(locale string) {
 	d.Prefs = sidebar.WorkspacePrefs{}
 	d.resetPrefs()
 	d.Reduced.Set(false)
+	d.search = nil
 	d.Filter.Reset()
 	d.Scroll = ui.NewScrollState()
 	d.RevealID = ""
@@ -292,6 +300,27 @@ func (d *navWorkbenchDemo) sessionMenuState(id string) *menu.ActionMenuState {
 	return st
 }
 
+// Only an explicit open can designate a search result. A later fallback,
+// creation or workspace switch cancels that intent even if the ID recurs.
+func (d *navWorkbenchDemo) setSelection(id string) {
+	d.SelectedID = id
+	if d.search != nil {
+		if d.searching() {
+			d.search.choiceID = ""
+		} else {
+			d.search = nil
+		}
+	}
+}
+
+func (d *navWorkbenchDemo) openSession(id string) {
+	d.setSelection(id)
+	if d.search != nil {
+		d.search.choiceID = id
+	}
+	d.markSessionRead(id)
+}
+
 func (d *navWorkbenchDemo) reveal(id string) {
 	d.RevealID = id
 	d.RevealSeq++
@@ -321,7 +350,7 @@ func (d *navWorkbenchDemo) createProject(locale string) {
 			},
 		},
 	})
-	d.SelectedID = sessID
+	d.setSelection(sessID)
 	d.reveal(sessID)
 	d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventCreatedProject"), label))
 }
@@ -359,13 +388,13 @@ func (d *navWorkbenchDemo) createSessionInTarget(locale, projectID, worktreeID s
 			}
 			p.Worktrees[wtIdx].Expanded = true
 			p.Worktrees[wtIdx].Sessions = append([]sidebar.WorkspaceSession{sess}, p.Worktrees[wtIdx].Sessions...)
-			d.SelectedID = id
+			d.setSelection(id)
 			d.reveal(id)
 			d.LastEvent.Set(fmt.Sprintf("%s · %s (%s)", navWorkbenchCopy(locale, "EventCreatedSession"), title, p.Worktrees[wtIdx].Branch))
 			return
 		}
 		p.Sessions = append([]sidebar.WorkspaceSession{sess}, p.Sessions...)
-		d.SelectedID = id
+		d.setSelection(id)
 		d.reveal(id)
 		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventCreatedSession"), title))
 		return
@@ -430,7 +459,7 @@ func (d *navWorkbenchDemo) createWorktreeWithSession(locale string) {
 		},
 	}
 	p.Worktrees = append(p.Worktrees, wt)
-	d.SelectedID = sessID
+	d.setSelection(sessID)
 	d.reveal(sessID)
 	d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventCreatedWorktree"), branch))
 }
@@ -472,7 +501,7 @@ func (d *navWorkbenchDemo) createBatchThree(locale string) {
 			},
 		}, p.Worktrees[0].Sessions...)
 	}
-	d.SelectedID = s1ID
+	d.setSelection(s1ID)
 	d.reveal(s1ID)
 	d.LastEvent.Set(fmt.Sprintf("%s · %s (+3)", navWorkbenchCopy(locale, "EventCreatedBatch"), branch))
 }
@@ -643,7 +672,7 @@ func (d *navWorkbenchDemo) selectFallback() {
 			for si := range p.Worktrees[wi].Sessions {
 				s := p.Worktrees[wi].Sessions[si]
 				if !d.Archived[s.ID] && !s.Exiting {
-					d.SelectedID = s.ID
+					d.setSelection(s.ID)
 					return
 				}
 			}
@@ -651,12 +680,12 @@ func (d *navWorkbenchDemo) selectFallback() {
 		for si := range p.Sessions {
 			s := p.Sessions[si]
 			if !d.Archived[s.ID] && !s.Exiting {
-				d.SelectedID = s.ID
+				d.setSelection(s.ID)
 				return
 			}
 		}
 	}
-	d.SelectedID = ""
+	d.setSelection("")
 }
 
 func (d *navWorkbenchDemo) pruneSettledArchives() {
@@ -741,7 +770,7 @@ func (d *navWorkbenchDemo) handleWorktreeAction(locale, projID string, wt sideba
 	meta := d.ensureWorktreeMeta(*orig)
 	switch action {
 	case sidebar.WorktreeActionOpenWorkspace:
-		d.SelectedID = orig.ID
+		d.setSelection(orig.ID)
 		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedWorktree"), orig.Branch))
 	case sidebar.WorktreeActionNewSession:
 		d.createSessionInTarget(locale, projID, orig.ID)
@@ -774,8 +803,7 @@ func (d *navWorkbenchDemo) handleSessionAction(locale, projID, wtID string, sess
 	defer d.Filter.Invalidate()
 	switch action {
 	case sidebar.SessionActionDetails:
-		d.SelectedID = sess.ID
-		d.markSessionRead(sess.ID)
+		d.openSession(sess.ID)
 		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedSession"), sess.Title))
 	case sidebar.SessionActionFork:
 		d.createSessionInTarget(locale, projID, wtID)
