@@ -129,8 +129,12 @@ func renderFileViewMarkdown(
 				}).Key("file-view-md-options-divider").Style(style.Margin(0, theme.SpaceHairline))
 				renderFileViewOptionsMenu(state, prefs, o.OnPrefsChange, readCanSave)
 			},
-			OnChange: func(md string) { changed(md, true) },
-			OnSave:   saveMD,
+			OnChange: func(md string) {
+				if !state.sourceConfirmed(&state.Markdown) {
+					changed(md, true)
+				}
+			},
+			OnSave: saveMD,
 		}).Key("file-view-md").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(fullH))
 		state.watchRichComposition(&state.Markdown, handle)
 		state.watchComposition(state.Markdown.SourceState(), handle, func() {
@@ -600,7 +604,7 @@ func renderFileViewCodeEditor(
 	})
 	state.restoreCodePosition(&state.Code, &state.retainedCode, codeEl, &userMoved)
 
-	state.watchCode(&state.Code, codeEl, func() {
+	state.watchCode(&state.Code, codeEl, readRO, func() {
 		if o.RetainOnUnmount {
 			state.preComposeCode = captureCodePosition(&state.Code, retainedCodePosition{})
 		}

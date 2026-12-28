@@ -304,6 +304,8 @@ func (v *view) sourceBody() {
 	rev := ui.NewSignal(uint64(0))
 	// Observe the document even before its first lazy parse. A host edit
 	// through Document can replace the buffer at the same text version.
+	var guard codechrome.CompositionGuard
+	var pending bool
 	buffer := st.Buffer
 	readers.WatchUint64(func() uint64 {
 		return (v.revisionSignal().Get() << 32) | (v.doc.Version() & 0xffffffff)
@@ -314,6 +316,8 @@ func (v *view) sourceBody() {
 		v.flushPendingDocInSource()
 		if buffer != st.Buffer {
 			// A programmatic rich edit also retires source composition.
+			guard.ClearComposition()
+			pending = false
 			v.close()
 			buffer = st.Buffer
 			rev.Set(rev.Peek() + 1)
@@ -363,6 +367,16 @@ func (v *view) sourceBody() {
 	}, func(_ string) {
 		mountSource()
 	})
+	// An unchanged confirmation retires the mark without publishing a
+	// buffer version. Notify once, after the native event has settled.
+	guard.WatchReadOnly(st, func() bool { return v.readOnly() })
+	guard.WatchComposition(st, v.body, nil, func(edited bool) {
+		notify := pending && edited && st.Buffer.Version() == v.lastSourceVersion
+		pending = false
+		if notify && v.State.view == v && v.Mode() == ModeSource && v.available() && !v.readOnlyPeek() {
+			v.changed()
+		}
+	})
 	lastBuf := st.Buffer
 	readers.WatchUint64(func() uint64 {
 		return (rev.Get() << 32) | (st.Version() & 0xffffffff)
@@ -374,9 +388,11 @@ func (v *view) sourceBody() {
 		if v.State.view != v || v.Mode() != ModeSource || curVer == v.lastSourceVersion {
 			return
 		}
+		pending = false
 		v.lastSourceVersion = curVer
 		v.publish()
-		if curBuf == prevBuf && v.available() && !v.readOnlyPeek() {
+		if curBuf == prevBuf && curBuf == st.Buffer && v.available() && !v.readOnlyPeek() {
+			pending = st.Composing()
 			v.changed()
 		}
 	})

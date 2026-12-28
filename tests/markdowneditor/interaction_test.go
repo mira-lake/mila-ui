@@ -75,7 +75,7 @@ func TestRichCompositionTeardown(t *testing.T) {
 				show.Set(false)
 			}
 			tt.Frame()
-			if change == "unmount" {
+			if change != "placeholder" {
 				if s.Composing() || s.Markdown() != "abc" || s.Dirty() || s.CanUndo() || len(committed) != 0 {
 					t.Fatalf("retired draft %q composing %t changes %q", s.Markdown(), s.Composing(), committed)
 				}

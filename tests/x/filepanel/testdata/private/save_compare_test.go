@@ -41,7 +41,7 @@ func TestSavedCompositionComparisonAllocations(t *testing.T) {
 	var el ui.Element
 	tt := ui.NewTester(func() {
 		el = editor.View(&s.Code).Style(style.Size(style.Fill))
-		s.watchCode(&s.Code, el, nil, func(*editor.Buffer, bool) {})
+		s.watchCode(&s.Code, el, func() bool { return s.Code.ReadOnly }, nil, func(*editor.Buffer, bool) {})
 	}, 480, 240)
 	defer tt.Close()
 	tt.Frame()

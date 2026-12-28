@@ -206,7 +206,7 @@ func renderFilesMarkdownViewer(
 		}
 	}
 	onChange := func(md string) {
-		if snapReader.Peek().readOnly {
+		if snapReader.Peek().readOnly || state.sourceConfirmed(&state.Markdown) {
 			return
 		}
 		changed(md, true)
@@ -327,7 +327,7 @@ func renderFilesCodeViewer(
 			flushCodeFocus()
 		})
 
-		state.watchCode(&state.Code, codeEl, func() { state.cancelAutoSave() }, func(buf *editor.Buffer, edited bool) {
+		state.watchCode(&state.Code, codeEl, readRO, func() { state.cancelAutoSave() }, func(buf *editor.Buffer, edited bool) {
 			state.save.begin()
 			defer state.save.end()
 			state.reveal.syncHighlightBuffer()

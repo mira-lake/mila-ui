@@ -569,3 +569,51 @@ func TestFilesPanelKindSwitchDuringIMECompositionKeepsNewEditorAlive(t *testing.
 		t.Fatalf("unmounted editor still watched buffer: edits=%v", edits)
 	}
 }
+
+func TestReadOnlyDuringComposition(t *testing.T) {
+	for _, mode := range []string{"plain", "rich", "source"} {
+		t.Run(mode, func(t *testing.T) {
+			var state filepanel.ViewState
+			doc := &filepanel.Document{Path: "doc.md", Content: "base"}
+			text, composing := state.Markdown.Markdown, state.Markdown.Composing
+			if mode == "plain" {
+				doc.Path = "doc.txt"
+				text = func() string { return state.Code.Buffer.String() }
+				composing = state.Code.Composing
+			} else if mode == "source" {
+				state.Markdown.SetMode(markdowneditor.ModeSource)
+			}
+			ro := ui.NewSignal(false)
+			var changes []string
+			tt := panelTester(t, func() {
+				filepanel.View(&state, ui.NewSignal(doc), filepanel.ViewOptions{ReadOnly: ro.Get, OnChange: func(_, s string) { changes = append(changes, s) }, OnSave: func(filepanel.SaveRequest, func(string, error)) { t.Error("unexpected save") }})
+			}, 840, 560)
+			tt.Frame()
+			start := func() { clickEditorBody(t, tt, doc.Path); tt.Key(ui.Cmd, ui.KeyHome) }
+			start()
+			tt.Type("x")
+			tt.Frame()
+			tt.Key(ui.Shift, ui.KeyRight)
+			tt.Compose("u", 1)
+			tt.Compose("u41", 3)
+			tt.Frame()
+			if !composing() {
+				t.Fatal("missing composition")
+			}
+			ro.Set(true)
+			tt.Frame()
+			tt.Frame()
+			if composing() || text() != "xbase" || !state.HasUnsavedChanges() || !slices.Equal(changes, []string{"xbase"}) {
+				t.Fatalf("read-only text=%q composing=%v changes=%q", text(), composing(), changes)
+			}
+			ro.Set(false)
+			tt.Frame()
+			start()
+			tt.Type("y")
+			tt.Frame()
+			if text() != "yxbase" || !slices.Equal(changes, []string{"xbase", "yxbase"}) {
+				t.Fatalf("resumed text=%q changes=%q", text(), changes)
+			}
+		})
+	}
+}

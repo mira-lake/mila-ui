@@ -162,3 +162,124 @@ func TestRichCompositionReplacingText(t *testing.T) {
 		t.Fatalf("unexpected replacement result: %q", state.Markdown())
 	}
 }
+
+func TestRichSyncInterruptedByLoad(t *testing.T) {
+	for _, switchMode := range []bool{false, true} {
+		var state markdowneditor.State
+		state.SetMarkdown("old")
+		doc := state.Document()
+		version := doc.Version()
+		state.SetMode(markdowneditor.ModeSource)
+		state.SourceState().Insert("X")
+		testkit.New(t, func() {
+			ui.Watch(doc.Version, func(next, _ uint64) {
+				if next != version {
+					state.SetMarkdown("new")
+				}
+			})
+		})
+		if switchMode {
+			state.SetMode(markdowneditor.ModeRich)
+		} else {
+			state.Document()
+		}
+		if state.Markdown() != "new" || state.Dirty() || state.Document().Text().PlainText() != "new" || state.Mode() != markdowneditor.ModeSource {
+			t.Errorf("switch=%v mode=%v text=%q dirty=%v", switchMode, state.Mode(), state.Markdown(), state.Dirty())
+		}
+	}
+}
+
+func TestRichReplacementOnRebuild(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("abc")
+	label := ui.NewSignal("before")
+	var change string
+	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Draft"), Placeholder: label.Get, OnChange: func(s string) { change = s }}, 940, 500)
+	focus(t, tt, "Draft")
+	tt.TextInputState().Client.SetMarkedText(&ui.TextInputRange{End: 2}, "x", ui.TextInputRange{Start: 1, End: 1})
+	tt.Frame()
+	label.Set("after")
+	tt.Frame()
+	tt.Frame()
+	if state.Markdown() != "xc" || change != "xc" || state.Composing() {
+		t.Fatalf("replacement %q change %q", state.Markdown(), change)
+	}
+	state.Undo()
+	if state.Markdown() != "abc" || state.CanUndo() {
+		t.Fatal("replacement did not undo as a single edit")
+	}
+}
+
+func TestRichTypingFormatDuringComposition(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("abc")
+	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Draft"), OnSave: func(s string) { t.Errorf("saved %q", s) }}, 940, 500)
+	focus(t, tt, "Draft")
+	state.Document().SetSelection(0, 1)
+	tt.Compose("zh", 2)
+	tt.Frame()
+	tt.Frame()
+	state.Document().ToggleBold()
+	tt.Frame()
+	if _, marked := tt.TextInputState().Client.MarkedRange(); !marked || !state.Composing() {
+		t.Errorf("native mark=%v composing=%v", marked, state.Composing())
+	}
+	tt.Key(ui.Cmd, ui.KeyS)
+}
+
+func TestSourceCompositionEnd(t *testing.T) {
+	for _, end := range []string{"unmark", "blur", "replace", "readonly", "load"} {
+		t.Run(end, func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMode(markdowneditor.ModeSource)
+			state.SetMarkdown("abc")
+			ro := ui.NewSignal(false)
+			var changes []string
+			tt := testkit.New(t, func() {
+				ui.Button("Outside")
+				markdowneditor.MarkdownEditor(&state, markdowneditor.Options{
+					Label: prop.Str("Draft"), ReadOnly: ro.Get,
+					OnChange: func(s string) {
+						if !state.Composing() {
+							changes = append(changes, s)
+						}
+					},
+				})
+			}, testkit.WithSize(940, 500)).Tester
+			tt.Frame()
+			focus(t, tt, "Draft")
+			tt.Compose("中", 1)
+			tt.Frame()
+			want := "中abc"
+			switch end {
+			case "unmark":
+				tt.TextInputState().Client.UnmarkText()
+			case "blur":
+				tt.TextInputState().Client.UnmarkText()
+				focus(t, tt, "Outside")
+			case "replace":
+				tt.Type("文")
+				want = "文abc"
+			case "readonly":
+				ro.Set(true)
+				want = "abc"
+			case "load":
+				tt.TextInputState().Client.UnmarkText()
+				state.SetMarkdown("new")
+				want = "new"
+			}
+			tt.Frame()
+			tt.Frame()
+			if state.Markdown() != want || state.Composing() {
+				t.Fatalf("text=%q, composing=%t", state.Markdown(), state.Composing())
+			}
+			if end == "readonly" || end == "load" {
+				if len(changes) != 0 || state.Dirty() {
+					t.Errorf("discarded change %q", changes)
+				}
+			} else if len(changes) != 1 || changes[0] != want {
+				t.Errorf("committed changes %q, want %q once", changes, want)
+			}
+		})
+	}
+}

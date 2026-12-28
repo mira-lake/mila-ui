@@ -39,23 +39,26 @@ func (s *State) observe() Mode {
 	return mode
 }
 
-func (s *State) ensureRichLoaded() {
+func (s *State) ensureRichLoaded() bool {
 	if s.richLoaded && s.doc != nil {
-		return
+		return true
 	}
 	fm, body := mdroundtrip.SplitFrontmatter(s.raw)
 	s.frontmatter = fm
 	s.hadTrailingNewline = strings.HasSuffix(s.raw, "\n")
-	s.loadRichBody(body, s.raw)
+	return s.loadRichBody(body, s.raw)
 }
 
-func (s *State) syncRich(cur string) {
+func (s *State) syncRich(cur string) bool {
 	if !s.richLoaded || s.exportRichMarkdown() != cur {
 		s.raw = cur
 		s.richLoaded = false
-		s.ensureRichLoaded()
+		if !s.ensureRichLoaded() {
+			return false
+		}
 	}
 	s.recordSync()
+	return true
 }
 
 type paragraphIDs uint64
@@ -65,7 +68,7 @@ func (ids *paragraphIDs) next() string {
 	return "p" + strconv.FormatUint(uint64(*ids), 10)
 }
 
-func (s *State) loadRichBody(body, snapshotRaw string) {
+func (s *State) loadRichBody(body, snapshotRaw string) bool {
 	if s.doc == nil {
 		s.doc = richtext.NewDocument(richtext.Text{})
 	}
@@ -77,15 +80,28 @@ func (s *State) loadRichBody(body, snapshotRaw string) {
 		s.paragraphs = new(paragraphIDs)
 	}
 	ids := s.paragraphs
-	s.doc.IdentifyParagraphs(func() string { return ids.next() })
-	s.doc.SetText(richtext.ParseMarkdown(body))
-	s.doc.SetSelection(0, 0)
-	t := s.doc.Text()
+	// Each document mutation can synchronously load another draft.
+	doc, buf, generation := s.doc, s.sourceState.Buffer, s.generation
+	current := func() bool { return s.generation == generation && s.doc == doc && s.sourceState.Buffer == buf }
+	doc.IdentifyParagraphs(func() string { return ids.next() })
+	if !current() {
+		return false
+	}
+	doc.SetText(richtext.ParseMarkdown(body))
+	if !current() {
+		return false
+	}
+	doc.SetSelection(0, 0)
+	if !current() {
+		return false
+	}
+	t := doc.Text()
 	s.richSnapshotRaw = snapshotRaw
 	s.richSnapshotText = t
 	s.cachedRichVer = 0
 	s.cachedRichMD = ""
 	s.richLoaded = true
+	return true
 }
 
 func (s *State) ensureSourcePrefs() {

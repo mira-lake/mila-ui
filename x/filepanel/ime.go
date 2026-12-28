@@ -1,6 +1,8 @@
 package filepanel
 
 import (
+	"weak"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
@@ -10,8 +12,10 @@ import (
 )
 
 type fileEdits struct {
-	ime        codechrome.CompositionGuard
-	richBefore *string
+	ime              codechrome.CompositionGuard
+	richBefore       *string
+	confirmed        weak.Pointer[editor.Buffer]
+	confirmedVersion uint64
 }
 
 // Rich preedit is virtual, but its first event can delete a selection.
@@ -98,10 +102,14 @@ func (e *fileEdits) discardComposition(undo func(*editor.Buffer)) {
 }
 
 func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancelSave func(), finish func(bool)) {
-	e.ime.WatchComposition(st, handle, cancelSave, finish)
+	e.ime.WatchComposition(st, handle, cancelSave, func(edited bool) {
+		e.confirmed, e.confirmedVersion = weak.Make(st.Buffer), st.Buffer.Version()
+		finish(edited)
+	})
 }
 
-func (e *fileEdits) watchCode(st *editor.State, handle ui.Element, cancelSave func(), changed func(*editor.Buffer, bool)) {
+func (e *fileEdits) watchCode(st *editor.State, handle ui.Element, readOnly func() bool, cancelSave func(), changed func(*editor.Buffer, bool)) {
+	e.ime.WatchReadOnly(st, readOnly)
 	e.ime.WatchCode(st, handle, cancelSave, changed)
 }
 
@@ -110,4 +118,14 @@ func retireEditor(el ui.Element) {
 		el.IgnoreInput(true)
 		el.IgnoreInput(false)
 	}
+}
+
+// Both the composition guard and the Markdown source editor report an
+// unchanged final mark. Only the guard compares it with the original text.
+func (e *fileEdits) sourceConfirmed(md *markdowneditor.State) bool {
+	if md.Mode() != markdowneditor.ModeSource {
+		return false
+	}
+	buf := md.SourceState().Buffer
+	return buf != nil && buf == e.confirmed.Value() && buf.Version() == e.confirmedVersion
 }

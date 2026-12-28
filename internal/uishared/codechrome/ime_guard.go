@@ -168,6 +168,27 @@ func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
 	}
 }
 
+// WatchReadOnly cancels an active mark when the editor stops accepting
+// input. Undo through the live editor to restore all selections.
+func (g *CompositionGuard) WatchReadOnly(st *editor.State, readOnly func() bool) {
+	readers.WatchBool(func() bool { return st.Composing() && readOnly() }, func(ro, _ bool) {
+		if !ro || !g.Active() || g.marked.buffer != st.Buffer {
+			return
+		}
+		g.DiscardComposition(func(*editor.Buffer) {
+			was := st.ReadOnly
+			st.ReadOnly = false
+			st.Run(editor.Undo)
+			st.ReadOnly = was
+			st.Refresh()
+		})
+		// Reconfirming identical text need not create an undo step.
+		if ui.Untrack(st.Composing) {
+			st.SetSelections(st.Selections()...)
+		}
+	})
+}
+
 // WatchComposition observes IME composition events and focus departure on
 // handle for st. It invokes onStart once when a composition begins, retires
 // focus from handle on unmount if not superseded, and calls onEnd with whether
