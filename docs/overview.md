@@ -21,9 +21,9 @@ Structural counts (packages, Gallery forms, examples, visual baselines, architec
 | Test Go code | `~760k` lines | All `*_test.go` files across `ui/`, `x/`, `internal/`, `cmd/`, `examples/`, and `tests/` (including `tests/**/testdata/private`; snapshot `2026-12-27`, commit `32b23e7`) |
 | Go test functions | `~12k` | Top-level `Test*` functions across all `*_test.go` files under `ui/`, `x/`, `internal/`, `cmd/`, `examples/`, and `tests/` (including `tests/**/testdata/private`; snapshot `2026-12-27`, commit `32b23e7`) |
 | Visual regression baselines | `60` PNGs (`20` scenes) | Golden captures across Light, Dark, and OLED Black appearances in [`tests/visual/testdata`](../tests/visual/testdata) |
-| Architecture gates | `190` tests (`50` suites) | Package DAG, API, theme, lifetime, and ratchet contracts in [`tests/architecture`](../tests/architecture) (excluding `*_fixtures_test.go`) |
+| Architecture gates | `194` tests (`53` suites) | Package DAG, API, theme, lifetime, and ratchet contracts in [`tests/architecture`](../tests/architecture) (excluding `*_fixtures_test.go`) |
 | Supported platforms | Linux, macOS, Windows, WebAssembly | Native desktop (`CGO_ENABLED=0`) and browser (`GOOS=js GOARCH=wasm`) |
-| Go toolchain minimum | `1.27.4` | Declared in [`go.mod`](../go.mod) |
+| Go toolchain minimum | `1.27.3` | Declared in [`go.mod`](../go.mod) |
 | Pinned MyGo SDK | `v1.0.0-beta.17` | Direct requirement in [`go.mod`](../go.mod) (beta SDK) |
 | Stability tiers | Pre-1.0 (`v0.1.0` target) | Before `1.0`, APIs may evolve; `ui/*` evolves cautiously with semantic versioning discipline, while `x/*` is experimental ([`x/README.md`](../x/README.md)) |
 

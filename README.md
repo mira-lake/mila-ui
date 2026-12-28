@@ -9,8 +9,8 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 Metrics snapshot: `2026-12-27` (commit `32b23e7`, native target `linux/amd64`).
 
-- **Scale & maturity**: `91` stable `ui/*` packages and `24` experimental `x/*` packages; `556` Gallery forms across `119` modules; `108` example packages (`2` standalone apps); `~420k` lines of hand-authored library Go (`~540k` repository production Go) backed by `~760k` lines of test Go (`~12k` tests), `60` visual regression baselines, and `190` architecture gate tests.
-- **Toolchain & stability**: Go `1.27.4`+, pinned MyGo `v1.0.0-beta.17`; pre-1.0 (`v0.1.0` target — `ui/*` evolves cautiously, `x/*` is experimental).
+- **Scale & maturity**: `91` stable `ui/*` packages and `24` experimental `x/*` packages; `556` Gallery forms across `119` modules; `108` example packages (`2` standalone apps); `~420k` lines of hand-authored library Go (`~540k` repository production Go) backed by `~760k` lines of test Go (`~12k` tests), `60` visual regression baselines, and `194` architecture gate tests.
+- **Toolchain & stability**: Go `1.27.3`+, pinned MyGo `v1.0.0-beta.17`; pre-1.0 (`v0.1.0` target — `ui/*` evolves cautiously, `x/*` is experimental).
 - **Pay-only-for-what-you-import footprint** (identical flags for Wasm gzip-6 and `linux/amd64` native binary):
   - Empty MyGo app (`probe_empty`): `3.31 MiB` Wasm gzip / `8.29 MiB` native (SDK baseline)
   - Everyday app (`probe_core`): `5.51 MiB` (`+2.19 MiB`) Wasm gzip / `14.23 MiB` (`+5.94 MiB`) native

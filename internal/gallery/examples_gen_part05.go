@@ -102,7 +102,7 @@ ui.Show(applied.Get, func() { ui.Text("Applied") })`, "examples/foundation/overv
 		return `// Keep one reader per document and window. The host limits the column
 // to 760 DIP and supplies 20 DIP of inner padding.
 tokens := theme.TokensOf()
-markdown.Reader(reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(reader, source, markdown.ReaderOptions{
 	BodySize:   tokens.Peek().Typography.ReadingSize,
 	HideHeader: true,
 })

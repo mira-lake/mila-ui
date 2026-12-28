@@ -4,163 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart14(code string) (string, string, bool) {
 	switch code {
-	case "Table-02":
-		return `// Retain model.Selected, model.Sort, model.Layout, model.Hidden, model.ColumnsOpen,
-// and model.ColumnLayout on the owning model.
-items := ui.NewMemoFunc(func() []Project {
-	order := model.Sort.Get()
-	rows := slices.Clone(sourceRows)
-	if order.Column != "" {
-		slices.SortStableFunc(rows, func(a, b Project) int {
-			return compareProjects(a, b, order)
-		})
-	}
-	return rows
-}, nil)
-columns := [...]ui.TableColumn{
-	{ID: "selection", Width: 48, Fixed: true},
-	{ID: "name", Title: "Project", MinWidth: 168, Sortable: true},
-	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
-	{ID: "status", Title: "Status", Width: 96},
-	{ID: "due", Title: "Due", Width: 88, Sortable: true},
-	{ID: "score", Title: "Score", Width: 76, Align: style.End, Sortable: true},
-}
-catalog := columns[:]
-build := func(visible []ui.TableColumn) {
-	headerCell := func(_ ui.Element, col int) {
-		if visible[col].ID != "selection" {
-			return
-		}
-		all := ui.NewMemo(func() ui.CheckState {
-			rows := items.Get()
-			checked := 0
-			for _, row := range rows {
-				if model.Selected.Has(row.ID) {
-					checked++
-				}
-			}
-			if checked == 0 {
-				return ui.CheckOff
-			}
-			if checked == len(rows) {
-				return ui.CheckOn
-			}
-			return ui.CheckMixed
-		})
-		allState := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
-		ui.Watch(all.Get, func(v, _ ui.CheckState) { allState.Set(v) })
-		checkbox.TriState(allState, checkbox.Options{
-			Label:     prop.Str("Select all projects"),
-			HideLabel: true,
-		}).Disabled(func() bool { return len(items.Get()) == 0 }).Style(style.Height(28)).OnClick(func() {
-			on := all.Peek() != ui.CheckOn
-			for _, row := range items.Peek() {
-				model.Selected.Set(row.ID, on)
-			}
-		})
-	}
-	table.Table(items.Get, func(row Project) string { return row.ID }, visible, func(row Project, col int) {
-		if visible[col].ID == "selection" {
-			checked := ui.NewMemo(func() ui.CheckState {
-				if model.Selected.Has(row.ID) {
-					return ui.CheckOn
-				}
-				return ui.CheckOff
-			})
-			rowState := ui.NewSignal(ui.Untrack(checked.Get)).OwnedWrite()
-			ui.Watch(checked.Get, func(v, _ ui.CheckState) { rowState.Set(v) })
-			checkbox.TriState(rowState, checkbox.Options{
-				Label:     prop.Str("Select " + row.Name),
-				HideLabel: true,
-			}).OnClick(func() { model.Selected.Toggle(row.ID) })
-			return
-		}
-		renderProjectCellByID(row, visible[col].ID)
-	}, table.Options{
-		HeaderCell:      headerCell,
-		Sort:            model.Sort,
-		Layout:          model.Layout,
-		Label:           prop.Str("Project health"),
-		SubtleSelection: prop.True,
-	}).RowLabel(func(row Project) string { return row.Name }).SelectMany(model.Selected).KeepOffset(true).Style(style.Height(336))
-}
-
-checked := make(map[string]*ui.Signal[bool], len(catalog))
-menuItems := make([]menu.Entry, 0, len(catalog))
-for _, col := range catalog {
-	id := col.ID
-	on := ui.NewSignal(!model.Hidden.PeekHas(id))
-	ui.Watch(func() bool { return model.Hidden.Has(id) }, func(hide, _ bool) { on.Set(!hide) })
-	checked[id] = on
-	required := id == "selection" || id == "name"
-	label, description := col.Title, ""
-	if id == "selection" {
-		label = "Row selection"
-	}
-	if required {
-		description = "Required, always visible"
-	}
-	menuItems = append(menuItems, menu.Entry{
-		ID: id, Label: label, Description: description,
-		Checked: on, Disabled: required, KeepOpen: true,
-	})
-}
-menu.DropdownMenu(model.ColumnsOpen, []menu.MenuGroup{
-	{ID: "fields", Items: menuItems},
-	{ID: "defaults", Items: []menu.Entry{{
-		ID: "restore-default-columns", Label: "Restore default visible columns", KeepOpen: true,
-	}}},
-}, menu.Options{
-	Label:     prop.Str("Columns"),
-	Placement: menu.BelowEnd,
-	Trigger:   button.Options{Style: button.Style{Size: button.Small}},
-	OnAction: func(id string) {
-		if id == "restore-default-columns" {
-			model.Hidden.Clear()
-		} else if id != "selection" && id != "name" {
-			model.Hidden.Set(id, !checked[id].Peek())
-		}
-	},
-})
-ui.Show(func() bool { return model.Sort.Get().Column != "" }, func() {
-	ui.Text(func() string {
-		order := model.Sort.Get()
-		label := order.Column
-		for _, col := range catalog {
-			if col.ID == order.Column {
-				label = col.Title
-			}
-		}
-		direction := "Ascending"
-		if order.Descending {
-			direction = "Descending"
-		}
-		if model.Hidden.Has(order.Column) {
-			label += " (hidden)"
-		}
-		return "Sorted by " + label + " · " + direction
-	}).Role(ui.RoleStatus)
-})
-ui.WatchFunc(model.Layout.Get, func(next, _ ui.TableLayout) {
-	model.ColumnLayout.Project(&next, catalog, nil)
-	model.Layout.Set(next)
-}, ui.TableLayout.Equal)
-ui.DynamicOn(func() [len(columns)]bool {
-	var mask [len(columns)]bool
-	for i, col := range catalog {
-		mask[i] = model.Hidden.Has(col.ID)
-	}
-	return mask
-}, func(mask [len(columns)]bool) {
-	omit := map[string]bool{}
-	for i, hide := range mask {
-		if hide {
-			omit[catalog[i].ID] = true
-		}
-	}
-	current := model.Layout.Peek()
-	build(model.ColumnLayout.Project(&current, catalog, omit))
-})`, "examples/table/table.go", true
 	case "Table-03":
 		return `// Initialize model.Sort with ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
 // and model.EntranceKey with ui.NewSignal("initial") (set a new key to replay entrance).
@@ -427,7 +270,7 @@ table.DetailTable(orderedRows, func(p Project) string { return p.ID }, columns, 
 // on the window model, and call Reset() on both when clearing the view.
 ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(24)).Children(func() {
 	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-		markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+		markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 			Height:        460,
 			TrackHeadings: true,
 		})
@@ -744,7 +587,7 @@ taskcard.Card(reading, taskcard.Options{
 })`, "examples/taskcard/taskcard.go", true
 	case "TaskChecklist-01":
 		return `// Standard checklist
-checklist.TaskChecklist([]checklist.TaskChecklistItem{
+checklist.Checklist([]checklist.Item{
 	{
 		ID:          "copy",
 		Title:       "Check labels and icons",
@@ -773,7 +616,7 @@ checklist.TaskChecklist([]checklist.TaskChecklistItem{
 		State:       status.Pending,
 		ActionLabel: "View",
 	},
-}, checklist.TaskChecklistOptions{
+}, checklist.Options{
 	Title:       prop.Str("Interface checklist"),
 	Description: prop.Str("Each row separates status, description, and actions."),
 	ShowSummary: true,
@@ -781,12 +624,12 @@ checklist.TaskChecklist([]checklist.TaskChecklistItem{
 }).Key(taskGroupWindowKey)
 
 // Narrow checklist
-checklist.TaskChecklist([]checklist.TaskChecklistItem{
+checklist.Checklist([]checklist.Item{
 	{ID: "copy", Title: "Check labels and icons", State: status.Done},
 	{ID: "layout", Title: "Check the alignment when task titles and descriptions wrap in a narrow list", State: status.Running},
 	{ID: "feedback", Title: "Check save feedback", State: status.Failed},
 	{ID: "spacing", Title: "Review overall spacing", State: status.Pending},
-}, checklist.TaskChecklistOptions{
+}, checklist.Options{
 	Title:       prop.Str("Current to-dos"),
 	ShowSummary: true,
 }).Key(taskGroupWindowKey + "-narrow")`, "examples/taskchecklist/taskchecklist.go", true
@@ -803,11 +646,11 @@ if !model.Initialized {
 }
 
 // Bind to subsequent updates of the same plan state.
-items := func() []checklist.TaskChecklistItem {
+items := func() []checklist.Item {
 	steps := model.Plan.StepItems()
-	out := make([]checklist.TaskChecklistItem, len(steps))
+	out := make([]checklist.Item, len(steps))
 	for i, step := range steps {
-		out[i] = checklist.TaskChecklistItem{
+		out[i] = checklist.Item{
 			ID:          step.ID,
 			Title:       step.Title,
 			Detail:      step.Detail,
@@ -817,7 +660,7 @@ items := func() []checklist.TaskChecklistItem {
 	}
 	return out
 }
-checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
+checklist.Checklist(items, checklist.Options{
 	Title:       prop.Str("Implementation plan"),
 	Description: prop.Str("Live step updates for a task list."),
 	ShowSummary: true,
@@ -890,6 +733,168 @@ ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Chi
 		OnSubmit: submitFeedback,
 	})
 })`, "examples/annotation/annotation.go", true
+	case "TextAnnotation-05":
+		return `// Outside View: add overlapping annotation.Range entries with model.Notes.Add.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
+	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Overlapping notes"),
+	})
+	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "TextAnnotation-06":
+		return `// Retain model.Current (*ui.Signal[*annotation.Document]) and model.Notes on the window model.
+// Replacing model.Current with a newer revision disables stale feedback submission.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+	button.Button("Load next revision", button.Options{
+		Style: button.Style{Size: button.Small, Variant: button.Neutral},
+	}).OnClick(func() {
+		model.Current.Set(model.NextDocument)
+	})
+	annotation.Reader(&model.Notes, model.Current.Get, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Versioned document"),
+	})
+	annotation.Review(&model.Notes, model.Current.Get, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "TextArea-01":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+textarea.TextArea(model.Value, textarea.Options{
+	Label:       prop.Str("Body text"),
+	Placeholder: prop.Str("Write release notes…"),
+	MinLines:    4,
+	MaxLines:    4,
+})`, "examples/input/textarea.go", true
+	case "TextArea-02":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+textarea.TextArea(model.Value, textarea.Options{
+	Label:       prop.Str("Body text"),
+	Placeholder: prop.Str("Write release notes…"),
+	MinLines:    3,
+	MaxLines:    8,
+})`, "examples/input/textarea.go", true
+	case "TextDiff-01":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"The new dashboard is ready. We plan to enable it for all workspaces tomorrow.",
+		"The new dashboard is ready. We plan to enable it for a few workspaces next week.",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-02":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"Hello world! cafe\u0301 (NFD: U+0065 U+0301) 👨\u200d👩\u200d👧\u200d👦 🇨🇳 👍🏽",
+		"Hello worlds! café (NFC: U+00E9) 👩\u200d👩\u200d👧\u200d👦 🇬🇧 👍🏻",
+		textdiff.Characters,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-03":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"Release notes\n\nThe new dashboard is ready.\nWe will enable it for all workspaces tomorrow.\n\nPlease contact Support with questions.",
+		"Release notes\n\nThe new dashboard is ready.\nWe will enable it for a few workspaces next week.\n\nPlease contact Support with questions. Thank you!",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-04":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"  First line\r\n\tSecond line  \r\n",
+		" First line\n\tSecond line\n",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-05":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"The same source text.",
+		"The same source text.",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-06":
+		return `// Compare large inputs once outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(original, replacement, textdiff.Words)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
+	textdiff.View(model.Comparison, textdiff.Options{
+		Description: prop.Str("Text comparison"),
+		FontSize:    16,
+		Display:     textdiff.Combined,
+	})
+	if model.Comparison.Coarse() {
+		ui.Text("Showing coarse comparison for large input.").Style(
+			theme.TextRoleStyle(theme.TextCaption),
+			style.TextColor(style.Palette.TextMuted),
+		)
+	}
+})`, "examples/textdiff/textdiff.go", true
 	}
 	return "", "", false
 }

@@ -4,54 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart09(code string) (string, string, bool) {
 	switch code {
-	case "Menu-10":
-		return `// Initialize model.Open with ui.NewSignal(false) and model.AccountID with ui.NewSignal("").
-adaAvatar := badge.AvatarItem{Name: "Ada Morgan", Shape: badge.AvatarCircle, Background: style.Hex("#e9dfd5")}
-samAvatar := badge.AvatarItem{Name: "Sam Rivera", Shape: badge.AvatarCircle, Background: style.Hex("#dfebdc")}
-linAvatar := badge.AvatarItem{Name: "Lin Chen", Shape: badge.AvatarCircle, Background: style.Hex("#e8e0f2")}
-
-selectedAda := ui.NewMemo(func() bool { id := model.AccountID.Get(); return id == "ada" || id == "" })
-selectedSam := ui.NewMemo(func() bool { return model.AccountID.Get() == "sam" })
-selectedLin := ui.NewMemo(func() bool { return model.AccountID.Get() == "lin" })
-identity := ui.NewMemo(func() *menu.MenuIdentity {
-	switch model.AccountID.Get() {
-	case "sam":
-		return &menu.MenuIdentity{Name: "Sam Rivera", Detail: "Personal workspace", Avatar: samAvatar}
-	case "lin":
-		return &menu.MenuIdentity{Name: "Lin Chen", Detail: "Personal workspace", Avatar: linAvatar}
-	default:
-		return &menu.MenuIdentity{Name: "Ada Morgan", Detail: "Personal workspace", Avatar: adaAvatar}
-	}
-})
-groups := []menu.MenuGroup{{
-	ID:    "accounts",
-	Label: "Your accounts",
-	Items: []menu.Entry{
-		{ID: "ada", Label: "Ada Morgan", Description: "ada@example.com", Avatar: &adaAvatar, Selected: selectedAda},
-		{ID: "sam", Label: "Sam Rivera", Description: "sam@example.com", Avatar: &samAvatar, Selected: selectedSam},
-		{ID: "lin", Label: "Lin Chen", Description: "lin@example.com", Avatar: &linAvatar, Selected: selectedLin},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:           prop.Str("Switch account"),
-	TriggerIdentity: identity.Get,
-	HeaderIdentity:  identity.Get,
-	Width:           288,
-	MaxHeight:       440,
-	Footer: func() []menu.MenuFooterAction {
-		return []menu.MenuFooterAction{
-			{ID: "add", Label: "Add account", Icon: icons.Plus()},
-			{ID: "manage", Label: "Manage", Icon: icons.Settings()},
-		}
-	},
-	OnAction: func(id string) {
-		switch id {
-		case "ada", "sam", "lin":
-			model.AccountID.Set(id)
-		}
-		onAction(id)
-	},
-})`, "examples/menu/rich.go", true
 	case "Menu-11":
 		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
 groups := []menu.MenuGroup{
@@ -516,7 +468,7 @@ button.Button("Toggle playback", button.Options{
 })`, "examples/motion/motion.go", true
 	case "Notification-01":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Show notification", button.Options{}).OnClick(func() {
 	notices.Show(notification.Notice{
@@ -527,7 +479,7 @@ button.Button("Show notification", button.Options{}).OnClick(func() {
 })`, "examples/notification/notification.go", true
 	case "Notification-02":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Show success", button.Options{}).OnClick(func() {
 	notices.Show(notification.Notice{
@@ -539,7 +491,7 @@ button.Button("Show success", button.Options{}).OnClick(func() {
 })`, "examples/notification/notification.go", true
 	case "Notification-03":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Show action notice", button.Options{}).OnClick(func() {
 	notices.Show(notification.Notice{
@@ -554,7 +506,7 @@ button.Button("Show action notice", button.Options{}).OnClick(func() {
 })`, "examples/notification/notification.go", true
 	case "Notification-04":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Start export", button.Options{}).Key("start").OnClick(func() {
 	notices.Show(notification.Notice{
@@ -577,7 +529,7 @@ button.Button("Mark ready", button.Options{}).Key("finish").OnClick(func() {
 })`, "examples/notification/notification.go", true
 	case "Notification-05":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Show stack", button.Options{}).Key("stack").OnClick(func() {
 	for i := 1; i <= 4; i++ {
@@ -594,7 +546,7 @@ button.Button("Show stack", button.Options{}).Key("stack").OnClick(func() {
 button.Button("Dismiss all", button.Options{}).Key("clear").OnClick(notices.DismissAll)`, "examples/notification/notification.go", true
 	case "Notification-06":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
+notification.Viewport(notices, notification.ViewportOptions{})
 
 button.Button("Pause on hover", button.Options{}).Key("pause").OnClick(func() {
 	notices.Show(notification.Notice{
@@ -620,7 +572,7 @@ button.Button("Continue on hover", button.Options{}).Key("continue").OnClick(fun
 })`, "examples/notification/notification.go", true
 	case "Notification-07":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{
+notification.Viewport(notices, notification.ViewportOptions{
 	Stack:     notification.StackCollapsible,
 	Placement: notification.BottomEnd,
 })
@@ -885,6 +837,62 @@ chart.PieChart(&model.Chart, chart.PieChartOptions{
 	Error:       prop.Str(""),
 	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
 })`, "examples/chart/pie.go", true
+	case "PieChart-04":
+		return `// Retain model.Chart and model.Selected (initialized with ui.NewSignal("")) on the owning window model.
+snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+	{ID: "model-0", Label: "Sol", Value: 42},
+	{ID: "model-1", Label: "Astra", Value: 28},
+	{ID: "model-2", Label: "Terra", Value: 18},
+	{ID: "model-3", Label: "Luna", Value: 12},
+}}
+if !model.Initialized {
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover or use the arrows to inspect without selecting. Click or press Enter to choose a category. Select it again or choose All categories to show everything."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       true,
+	ShowTotal:   true,
+	CenterLabel: prop.Str("Visible total"),
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+	HideReadout: true,
+	SelectedID:  model.Selected.Get,
+	OnActivate: func(id string) {
+		if model.Selected.Peek() == id {
+			model.Selected.Set("")
+		} else {
+			model.Selected.Set(id)
+		}
+	},
+})
+// Match the legend's first-seen order in this initial snapshot.
+for slot, item := range snapshot.Items {
+	ui.Show(func() bool { return model.Selected.Get() == "" || model.Selected.Get() == item.ID }, func() {
+		dotColor := theme.Color(func(tok *theme.Tokens) style.Color {
+			return tok.Chart.Series[slot%len(tok.Chart.Series)]
+		})
+		ui.Row().Key("detail-"+item.ID).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Children(func() {
+			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor), style.Shrink(0)).AccessHidden(true)
+			ui.Show(func() bool { return model.Selected.Get() == item.ID }, func() {
+				ui.Text("Filtered").Role(ui.RoleStatus)
+			})
+			ui.Text(item.Label).Style(style.Grow(1))
+			value := fmt.Sprintf("%.0f kToken", item.Value)
+			if math.IsNaN(item.Value) {
+				value = "—"
+			}
+			ui.Text(value).Style(style.FontFeatures("tnum"))
+		})
+	})
+}`, "examples/chart/pie.go", true
 	}
 	return "", "", false
 }
