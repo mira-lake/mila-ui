@@ -130,7 +130,7 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 	if o.Label != nil {
 		grid.Label(o.Label)
 	}
-	rtl := mount.WatchRTL(c, grid.Element)
+	dir := mount.WatchDirection(c, grid.Element)
 	grid.OnKey(func(ev ui.KeyEvent) bool {
 		if drag != nil && (drag.pressing || drag.lifted) {
 			if ev.Mods == 0 && ev.Key == ui.KeyEscape {
@@ -155,6 +155,7 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		if ev.Mods != ui.Alt || o.OnReorder == nil {
 			return false
 		}
+		rtlNow := mount.Direction(c, grid.Element) == ui.RightToLeft
 		step := 1
 		switch ev.Key {
 		case ui.KeyUp:
@@ -162,11 +163,11 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		case ui.KeyDown:
 			step = 1
 		case ui.KeyLeft:
-			if !rtl.Peek() {
+			if !rtlNow {
 				step = -1
 			}
 		case ui.KeyRight:
-			if rtl.Peek() {
+			if rtlNow {
 				step = -1
 			}
 		default:
@@ -188,7 +189,8 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		grid.Element.TrackScroll(scroll)
 		tokens := paintutil.ObserveTheme(grid.Element)
 		disabled := paintutil.EffectiveDisabled(grid.Element)
-		drag.bindGrid(grid, scroll, tokens, disabled, rtl)
+		disProbe := paintutil.DisabledProbe(grid.Element)
+		drag.bindGrid(grid, scroll, tokens, disabled, disProbe, dir)
 		drag.mountOverlay()
 	}
 	return grid.Element

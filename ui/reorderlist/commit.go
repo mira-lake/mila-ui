@@ -35,11 +35,23 @@ func (ctrl *listController) scheduleCommitDelivery() {
 	}
 	ctrl.hideDeliveryProbes()
 	idx := -1
+	validProbes := 0
 	for i := range 2 {
-		if ctrl.deliveryProbes[i].Valid() && !ctrl.deliveryInView[i].Peek() {
-			idx = i
-			break
+		if !ctrl.deliveryProbes[i].Valid() {
+			continue
 		}
+		validProbes++
+		if idx < 0 && !ctrl.deliveryInView[i].Peek() {
+			idx = i
+		}
+	}
+	if !ctrl.rootEl.Valid() || validProbes == 0 {
+		ctrl.clearPendingDelivery()
+		st.drag.Commit = nil
+		ctrl.clearDragVisualAndPoses(false)
+		ctrl.syncVisualState()
+		ctrl.notifyDragState()
+		return
 	}
 	if idx < 0 {
 		// Both ping-pong probes are still marked in-view from a same-frame

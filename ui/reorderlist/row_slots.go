@@ -171,6 +171,7 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 					ctrl.curState.focus.KeyboardFocusID = ""
 				}
 				if p := ctrl.curState.drag.Commit; p != nil && p.Phase != reordercore.PhaseDelivered && p.Move.ID == id {
+					ctrl.clearPendingDelivery()
 					ctrl.curState.drag.Commit = nil
 					ctrl.clearDragVisualAndPoses(false)
 					ctrl.curState.bump()

@@ -2,6 +2,7 @@ package reorderlist_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -539,5 +540,403 @@ func TestGridEdgeAutoScrollCrossScreenDrag(t *testing.T) {
 
 	if len(moves) != 1 || moves[0].From != 0 || moves[0].To < 9 {
 		t.Fatalf("cross-screen auto-scroll drag did not commit far target move: moves=%+v scrollY=%.1f", moves, scrolledY)
+	}
+}
+
+func TestGridOrderChangeDuringScrollWatchCancelsWithoutGhostWellOrOOBCanMove(t *testing.T) {
+	initial := make([]reorderlist.GridItem, 24)
+	for i := range initial {
+		initial[i] = reorderlist.GridItem{
+			ID:    fmt.Sprintf("tile-%02d", i),
+			Label: fmt.Sprintf("Tile %02d", i),
+		}
+	}
+	items := ui.NewSignalFunc(initial, nil)
+	hostScroll := ui.NewScrollState()
+	var badCanMove []reorderlist.Move
+	var moves []reorderlist.Move
+	h := testkit.New(t, func() {
+		ui.Watch(hostScroll.Y, func(y, _ float32) {
+			if y > 20 && len(items.Peek()) > 4 {
+				items.Set(slices.Clone(items.Peek()[:4]))
+			}
+		})
+		reorderlist.Grid(items, reorderlist.GridOptions{
+			MinWidth: 140,
+			Height:   64,
+			CanMove: func(m reorderlist.Move) bool {
+				cur := items.Peek()
+				if m.ID == "" || m.From < 0 || m.From >= len(cur) || m.To < 0 || m.To >= len(cur) {
+					badCanMove = append(badCanMove, m)
+					return false
+				}
+				return true
+			},
+			OnReorder: func(m reorderlist.Move) {
+				moves = append(moves, m)
+			},
+		}).TrackScroll(hostScroll).Style(s.Width(480), s.Height(210))
+	}, testkit.WithSize(520, 260), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	rest0 := h.MustFind("Tile 00")
+	rest1 := h.MustFind("Tile 01")
+	tile5 := h.MustAccessByRole(ui.RoleListItem, "Tile 05").Bounds
+	from := tile5.Center()
+	liftPt := ui.Point{X: from.X, Y: from.Y + 20}
+
+	h.Press(from, 0)
+	h.MoveTo(liftPt)
+	// Trigger a small non-autoscroll scroll (> 20 DIP so host Watch(hostScroll.Y) shrinks items
+	// while rows 0..1 remain visible in the viewport) so gridDragState's Watch(scroll.Y) runs
+	// refreshDragTarget in the same flush.
+	hostScroll.ScrollTo(0, 24)
+	h.Frame()
+	if len(items.Peek()) != 4 {
+		t.Fatalf("host scroll watch did not shrink items: len=%d scrollY=%.1f", len(items.Peek()), ui.Untrack(hostScroll.Y))
+	}
+	h.Release(liftPt)
+	h.Advance(300 * time.Millisecond)
+
+	if len(badCanMove) > 0 {
+		t.Fatalf("CanMove received out-of-bounds or empty-ID move after order change: %+v", badCanMove)
+	}
+	if len(moves) != 0 {
+		t.Fatalf("unexpected commit after scroll-triggered order change: %+v", moves)
+	}
+	after0 := h.MustFind("Tile 00")
+	after1 := h.MustFind("Tile 01")
+	if after0.X != rest0.X || after0.Y != rest0.Y || after1.X != rest1.X || after1.Y != rest1.Y {
+		t.Fatalf("tiles remained displaced after canceled drag: rest0=%+v after0=%+v rest1=%+v after1=%+v",
+			rest0, after0, rest1, after1)
+	}
+}
+
+func TestGridSingleVisibleRowMultiRowDrag(t *testing.T) {
+	t.Run("top-row-visible", func(t *testing.T) {
+		items := ui.NewSignalFunc([]reorderlist.GridItem{
+			{ID: "a", Label: "Alpha"},
+			{ID: "b", Label: "Beta"},
+			{ID: "c", Label: "Gamma"},
+			{ID: "d", Label: "Delta"},
+		}, nil)
+		var moves []reorderlist.Move
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Align(s.Start)).Children(func() {
+				reorderlist.Grid(items, reorderlist.GridOptions{
+					MinWidth: 140,
+					Height:   72,
+					OnReorder: func(m reorderlist.Move) {
+						moves = append(moves, m)
+						items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+					},
+				}).Style(s.Width(360), s.Height(78))
+			})
+		}, testkit.WithSize(400, 140), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		slotA := h.MustAccessByRole(ui.RoleListItem, "Alpha").Bounds
+		slotB := h.MustAccessByRole(ui.RoleListItem, "Beta").Bounds
+		h.DragRectTo(slotA, slotB.Center(), 6)
+		h.Frame()
+		if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "a", From: 0, To: 1}) {
+			t.Fatalf("single-visible-row multi-row grid drag failed: moves=%+v", moves)
+		}
+	})
+
+	t.Run("partial-last-row-visible", func(t *testing.T) {
+		items := ui.NewSignalFunc([]reorderlist.GridItem{
+			{ID: "a", Label: "Alpha"},
+			{ID: "b", Label: "Beta"},
+			{ID: "c", Label: "Gamma"},
+			{ID: "d", Label: "Delta"},
+			{ID: "e", Label: "Epsilon"},
+		}, nil)
+		scroll := ui.NewScrollState()
+		var moves []reorderlist.Move
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Align(s.Start)).Children(func() {
+				reorderlist.Grid(items, reorderlist.GridOptions{
+					MinWidth: 140,
+					Height:   72,
+					OnReorder: func(m reorderlist.Move) {
+						moves = append(moves, m)
+						items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+					},
+				}).TrackScroll(scroll).Style(s.Width(360), s.Height(84))
+			})
+		}, testkit.WithSize(400, 140), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		scroll.ScrollTo(0, ui.Untrack(scroll.MaxY))
+		h.Frame()
+		h.Frame()
+
+		gridRect := h.MustAccessByRole(ui.RoleList, "").Bounds
+		slotE := h.MustAccessByRole(ui.RoleListItem, "Epsilon").Bounds
+		from := slotE.Center()
+		topEdge := ui.Point{X: gridRect.X + gridRect.W*0.25, Y: gridRect.Y + 6}
+		h.Press(from, 0)
+		h.MoveTo(ui.Point{X: from.X + 16, Y: from.Y})
+		h.MoveTo(topEdge)
+		for range 25 {
+			h.Advance(25 * time.Millisecond)
+		}
+		h.Release(topEdge)
+		h.Frame()
+		if len(moves) != 1 || moves[0].ID != "e" || moves[0].To >= 4 {
+			t.Fatalf("partial last row single-visible-row drag failed: moves=%+v scrollY=%.1f", moves, ui.Untrack(scroll.Y))
+		}
+	})
+}
+
+func TestGridElementDirectionOverrideAlignsOverlayCard(t *testing.T) {
+	cases := []struct {
+		name     string
+		winDir   ui.Direction
+		gridDir  ui.Direction
+		ancestor bool
+		dragDX   float32
+	}{
+		{name: "ltr-window-rtl-ancestor", winDir: ui.LeftToRight, gridDir: ui.RightToLeft, ancestor: true, dragDX: -16},
+		{name: "ltr-window-rtl-element", winDir: ui.LeftToRight, gridDir: ui.RightToLeft, ancestor: false, dragDX: -16},
+		{name: "rtl-window-ltr-element", winDir: ui.RightToLeft, gridDir: ui.LeftToRight, ancestor: false, dragDX: 16},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			items := ui.NewSignalFunc([]reorderlist.GridItem{
+				{ID: "a", Label: "Alpha", Detail: "v1"},
+				{ID: "b", Label: "Beta", Detail: "v2"},
+				{ID: "c", Label: "Gamma", Detail: "v3"},
+				{ID: "d", Label: "Delta", Detail: "v4"},
+			}, nil)
+			h := testkit.New(t, func() {
+				wrap := ui.Box().Style(s.Size(s.Fill), s.Align(s.Start))
+				if tc.ancestor {
+					wrap.Direction(tc.gridDir)
+				}
+				wrap.Children(func() {
+					g := reorderlist.Grid(items, reorderlist.GridOptions{
+						MinWidth:  156,
+						Height:    72,
+						OnReorder: func(reorderlist.Move) {},
+					}).Style(s.Width(360), s.Height(200))
+					if !tc.ancestor {
+						g.Direction(tc.gridDir)
+					}
+				})
+			}, testkit.WithSize(760, 240), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			h.SetDirection(tc.winDir)
+			h.Frame()
+
+			slotA := h.MustAccessByRole(ui.RoleListItem, "Alpha").Bounds
+			baseline := h.SnapshotRGBA()
+
+			from := slotA.Center()
+			to := ui.Point{X: from.X + tc.dragDX, Y: from.Y}
+			h.Press(from, 0)
+			h.MoveTo(to)
+			h.Frame()
+
+			// The floating card must paint near slotA + dragDX, not mirrored across the 760-DIP window.
+			expectedCard := ui.Rect{X: slotA.X + tc.dragDX, Y: slotA.Y, W: slotA.W, H: slotA.H}
+			mirroredCard := ui.Rect{X: 760 - (slotA.X + tc.dragDX) - slotA.W, Y: slotA.Y, W: slotA.W, H: slotA.H}
+			after := h.SnapshotRGBA()
+			expectedDiff := testkit.DiffPixels(testkit.CropRGBA(baseline, expectedCard), testkit.CropRGBA(after, expectedCard))
+			mirroredDiff := testkit.DiffPixels(testkit.CropRGBA(baseline, mirroredCard), testkit.CropRGBA(after, mirroredCard))
+			h.Key(0, ui.KeyEscape)
+			h.Release(to)
+			if expectedDiff == 0 || mirroredDiff != 0 {
+				t.Fatalf("floating overlay card mirrored away from pointer: slotA=%+v expectedCard=%+v(diff=%d) mirroredCard=%+v(diff=%d)",
+					slotA, expectedCard, expectedDiff, mirroredCard, mirroredDiff)
+			}
+		})
+	}
+}
+
+func TestGridDetachedTileRebuildOutsideReleaseAndNextClickDoesNotCommit(t *testing.T) {
+	runCase := func(t *testing.T, moveOutsideFirst bool) {
+		items := ui.NewSignalFunc([]reorderlist.GridItem{
+			{ID: "a", Label: "Alpha", Detail: "v1"},
+			{ID: "b", Label: "Beta"},
+			{ID: "c", Label: "Gamma"},
+		}, nil)
+		var moves []reorderlist.Move
+		var opens []string
+		h := testkit.New(t, func() {
+			reorderlist.Grid(items, reorderlist.GridOptions{
+				MinWidth:   140,
+				Height:     64,
+				OnActivate: func(id string) { opens = append(opens, id) },
+				OnReorder:  func(m reorderlist.Move) { moves = append(moves, m) },
+			}).Style(s.Size(s.Fill))
+		}, testkit.WithSize(500, 220), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		slotA := h.MustAccessByRole(ui.RoleListItem, "Alpha").Bounds
+		slotC := h.MustAccessByRole(ui.RoleListItem, "Gamma").Bounds
+		from := slotA.Center()
+		h.Press(from, 0)
+		h.MoveTo(ui.Point{X: from.X + 20, Y: from.Y})
+
+		// Updating the dragged item's Detail recreates its virtual cell and clears engine press capture.
+		next := slices.Clone(items.Peek())
+		next[0].Detail = "v2"
+		items.Set(next)
+		h.Frame()
+
+		outside := ui.Point{X: -10, Y: from.Y}
+		if moveOutsideFirst {
+			h.MoveTo(outside)
+		}
+		h.Release(outside)
+		h.Frame()
+
+		// A subsequent normal left-click on Gamma must never commit the abandoned drag.
+		h.ClickRect(slotC)
+		h.Frame()
+		if len(moves) != 0 {
+			t.Fatalf("abandoned detached drag committed move on subsequent click: moves=%+v", moves)
+		}
+		if moveOutsideFirst && (len(opens) != 1 || opens[0] != "c") {
+			t.Fatalf("after outside exit canceled detached drag, clicking Gamma did not activate: opens=%v", opens)
+		}
+	}
+
+	t.Run("outside-move-cancels-detached-drag", func(t *testing.T) { runCase(t, true) })
+	t.Run("next-primary-press-cancels-stale-detached-drag", func(t *testing.T) { runCase(t, false) })
+}
+
+func TestGridSyncDisableAndHideBeforeReleaseDoesNotCommit(t *testing.T) {
+	t.Run("sync-hidden-ancestor-before-release", func(t *testing.T) {
+		hidden := ui.NewSignal(false)
+		items := ui.NewSignalFunc([]reorderlist.GridItem{
+			{ID: "a", Label: "Alpha"},
+			{ID: "b", Label: "Beta"},
+		}, nil)
+		var moves []reorderlist.Move
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Children(func() {
+				reorderlist.Grid(items, reorderlist.GridOptions{
+					MinWidth:  140,
+					Height:    64,
+					OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+				}).Style(s.Size(s.Fill))
+			})
+		}, testkit.WithSize(400, 180), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		slotA := h.MustAccessByRole(ui.RoleListItem, "Alpha").Bounds
+		slotB := h.MustAccessByRole(ui.RoleListItem, "Beta").Bounds
+		h.Press(slotA.Center(), 0)
+		h.MoveTo(slotB.Center())
+
+		// Hide synchronously before release (no intervening frame).
+		hidden.Set(true)
+		h.Release(slotB.Center())
+		h.Frame()
+		if len(moves) != 0 {
+			t.Fatalf("synchronously hidden Grid committed on release: moves=%+v", moves)
+		}
+		// Unhiding later must not deliver a stale queued move.
+		hidden.Set(false)
+		h.Frame()
+		h.Frame()
+		if len(moves) != 0 {
+			t.Fatalf("unhiding Grid delivered stale canceled commit: moves=%+v", moves)
+		}
+	})
+
+	t.Run("sync-disabled-ancestor-detached-before-release", func(t *testing.T) {
+		disabled := ui.NewSignal(false)
+		items := ui.NewSignalFunc([]reorderlist.GridItem{
+			{ID: "a", Label: "Alpha", Detail: "v1"},
+			{ID: "b", Label: "Beta"},
+		}, nil)
+		var moves []reorderlist.Move
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Disabled(disabled).Children(func() {
+				reorderlist.Grid(items, reorderlist.GridOptions{
+					MinWidth:  140,
+					Height:    64,
+					OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+				}).Style(s.Size(s.Fill))
+			})
+		}, testkit.WithSize(400, 180), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		slotA := h.MustAccessByRole(ui.RoleListItem, "Alpha").Bounds
+		slotB := h.MustAccessByRole(ui.RoleListItem, "Beta").Bounds
+		h.Press(slotA.Center(), 0)
+		h.MoveTo(slotB.Center())
+
+		// Recreate source cell so engine press capture detaches and release routes via overlay observer.
+		next := slices.Clone(items.Peek())
+		next[0].Detail = "v2"
+		items.Set(next)
+		h.Frame()
+
+		// Disable ancestor synchronously before release (no intervening frame).
+		disabled.Set(true)
+		h.Release(slotB.Center())
+		h.Frame()
+		if len(moves) != 0 {
+			t.Fatalf("synchronously disabled detached Grid committed on release: moves=%+v", moves)
+		}
+	})
+}
+
+func TestGridResizeWhileLiftedReprojectsPreview(t *testing.T) {
+	items := ui.NewSignalFunc([]reorderlist.GridItem{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+		{ID: "c", Label: "Gamma"},
+		{ID: "d", Label: "Delta"},
+		{ID: "e", Label: "Epsilon"},
+		{ID: "f", Label: "Zeta"},
+	}, nil)
+	gridW := ui.NewSignal[float32](480)
+	var moves []reorderlist.Move
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill), s.Align(s.Start)).Children(func() {
+			reorderlist.Grid(items, reorderlist.GridOptions{
+				MinWidth:  140,
+				Height:    64,
+				OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+			}).Style(s.Dynamic(func() s.Attr { return s.Of(s.Width(gridW.Get()), s.Height(260)) }))
+		})
+	}, testkit.WithSize(520, 300), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	// Start in 3-column layout: drag Alpha over Beta (slot 1) so Beta shifts to slot 0, Gamma stays at col 2.
+	slotA := h.MustAccessByRole(ui.RoleListItem, "Alpha").Bounds
+	slotB := h.MustAccessByRole(ui.RoleListItem, "Beta").Bounds
+	slotC := h.MustAccessByRole(ui.RoleListItem, "Gamma").Bounds
+	holdPt := slotC.Center()
+	h.Press(slotA.Center(), 0)
+	h.MoveTo(holdPt)
+	h.Frame()
+	if slotB.X <= slotA.X {
+		t.Fatalf("unexpected 3-column initial layout: slotA=%+v slotB=%+v slotC=%+v", slotA, slotB, slotC)
+	}
+
+	// Shrink container width from 480 (3 cols) to 320 (2 cols) while pointer stays stationary at holdPt
+	// (now outside the 320-DIP grid width!). Without resize reprojection, Gamma stays displaced and
+	// landing well remains visible until the next pointer move.
+	gridW.Set(320)
+	h.Frame()
+	h.Frame()
+
+	// After shrinking to 320, holdPt is outside the 2-column grid, so Gamma (now row 1 col 0) must sit
+	// at its resting X (no stale 3-column horizontal displacement).
+	gammaBounds := h.MustAccessByRole(ui.RoleListItem, "Gamma").Bounds
+	deltaBounds := h.MustAccessByRole(ui.RoleListItem, "Delta").Bounds
+	h.Key(0, ui.KeyEscape)
+	h.Release(holdPt)
+	h.Frame()
+	gammaRest := h.MustAccessByRole(ui.RoleListItem, "Gamma").Bounds
+	if gammaBounds.X != gammaRest.X || gammaBounds.Y != gammaRest.Y {
+		t.Fatalf("Grid did not reproject preview on container resize while pointer stayed stationary: mid=%+v rest=%+v delta=%+v",
+			gammaBounds, gammaRest, deltaBounds)
 	}
 }
