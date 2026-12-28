@@ -117,6 +117,11 @@ func newReaderActionGuards(gate *readerOwnerGate, dis *disabledMonitor, availabi
 	}
 }
 
+type renderedSource struct {
+	text        string
+	revealWhole bool
+}
+
 // readerBodyMount coordinates one mounted reader generation across multiple
 // inner native view rebuilds.
 type readerBodyMount struct {
@@ -130,7 +135,7 @@ type readerBodyMount struct {
 
 	presMemo          ui.Reader[*resolvedReaderPresentation]
 	readCurrentSource func() string
-	readDisplaySource func() string
+	readDisplaySource func() renderedSource
 	readStreaming     func() bool
 	readPaused        func() bool
 	readFocusRail     func() bool
@@ -180,13 +185,20 @@ func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMo
 	initSource := ui.Untrack(readCurrentSource)
 	// Keep the last rendered source local to exiting frames so a detached
 	// reader never overwrites the successor's cache on State.
-	displaySource := st.renderSource(initSource)
-	readDisplaySource := func() string {
+	initDisplay := renderedSource{
+		text:        st.renderSource(initSource),
+		revealWhole: st.revealWhole,
+	}
+	display := initDisplay
+	readDisplaySource := func() renderedSource {
 		if gate.alive {
 			_ = st.nativeRevSignal().Get()
-			displaySource = st.renderSource(readCurrentSource())
+			display = renderedSource{
+				text:        st.renderSource(readCurrentSource()),
+				revealWhole: st.revealWhole,
+			}
 		}
-		return displaySource
+		return display
 	}
 
 	st.streamingActive = ui.Untrack(readStreaming)
@@ -208,7 +220,7 @@ func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMo
 		// The first measured width takes precedence if the pane changed.
 		st.tableFit.committedW = o.Flow.sizes.width
 	}
-	st.fitTables(initPres, displaySource, initialViewport)
+	st.fitTables(initPres, initDisplay.text, initialViewport)
 
 	hostInactive := ui.NewMemo(func() bool {
 		a := d.availability.Get()
@@ -251,7 +263,7 @@ func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMo
 		view:            &readerViewState{},
 	}, readerThemeSnapshot{
 		revision: st.nativeRevSignal().Peek(), pres: initPres,
-		source: initSource, displaySrc: displaySource,
+		source: initSource, displaySrc: initDisplay.text,
 		streaming: st.streamingActive, viewport: initialViewport,
 	}
 }
@@ -451,7 +463,7 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff, pr
 			revision:   st.nativeRevSignal().Get(),
 			pres:       m.presMemo.Get(),
 			source:     m.readCurrentSource(),
-			displaySrc: readDisplaySource(),
+			displaySrc: readDisplaySource().text,
 			streaming:  m.readStreaming(),
 			viewport:   vp,
 		}

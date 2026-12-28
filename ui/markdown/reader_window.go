@@ -279,13 +279,13 @@ func (f *flowWindow) mountAll() {
 	f.setActive(all)
 }
 
-func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[string]) {
+func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[renderedSource]) {
 	copyMarkdown := func() {
 		if f.menuPending {
 			f.menuPending = false
 			f.el.Relayout()
 		}
-		text := source.Peek()
+		text := source.Peek().text
 		if parts := selectedTexts(f.el); len(parts) > 0 {
 			text = nativemd.CopyMarkdown(parts)
 		}

@@ -67,13 +67,13 @@ func (m *readerBodyMount) mountNativeView() {
 		st.Native.WrapCode = w
 	})
 
-	streamSrc := ui.NewMemo(func() string {
+	streamSrc := ui.NewMemo(func() renderedSource {
 		_ = readPaused()
 		_ = winHidden.Get()
 		_ = reducedMotion.Get()
-		source := readDisplaySource()
-		updateReveal()
-		return source
+		snap := readDisplaySource()
+		updateReveal(snap.revealWhole)
+		return snap
 	})
 
 	if m.d.inline {
@@ -83,15 +83,15 @@ func (m *readerBodyMount) mountNativeView() {
 	m.mountSingleView(streamSrc, viewOpts)
 }
 
-func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[string], viewOpts *nativemd.Options) {
+func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[renderedSource], viewOpts *nativemd.Options) {
 	viewSig := m.d.st.viewSignal()
 	readStreaming := m.readStreaming
 	doneFn := readers.True
 	if m.d.o.Streaming != nil {
-		doneMemo := ui.NewMemo(func() bool { return !readStreaming() })
+		doneMemo := ui.NewMemo(func() bool { return !readStreaming() || streamSrc.Get().revealWhole })
 		doneFn = doneMemo.Get
 	}
-	v := nativemd.Stream(streamSrc.Get, doneFn, viewOpts)
+	v := nativemd.Stream(func() string { return streamSrc.Get().text }, doneFn, viewOpts)
 
 	viewSig.Set(v)
 	if m.d.o.Streaming != nil {
@@ -128,7 +128,7 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 	})
 }
 
-func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func()) {
+func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bool)) {
 	st := m.d.st
 	viewOpts := cloneNativeOptions(&st.Native)
 	viewOpts.Theme = &st.effectiveTheme
@@ -159,8 +159,8 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func())
 
 	readPaused, winHidden, reducedMotion := m.readPaused, m.winHidden, m.d.reducedMotion
 	var soft nativemd.Reveal
-	updateReveal := func() {
-		if st.revealWhole || ui.Untrack(readPaused) || winHidden.Peek() || reducedMotion.Peek() {
+	updateReveal := func(whole bool) {
+		if whole || ui.Untrack(readPaused) || winHidden.Peek() || reducedMotion.Peek() {
 			viewOpts.Reveal = &markdownStillReveal
 			return
 		}
@@ -168,8 +168,8 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func())
 		soft = defaultReaderReveal(st.Native.Reveal)
 		viewOpts.Reveal = &soft
 	}
-	updateReveal()
-	m.view.updateReveal = updateReveal
+	updateReveal(st.revealWhole)
+	m.view.updateReveal = func() { updateReveal(st.revealWhole) }
 	return viewOpts, updateReveal
 }
 

@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -140,9 +141,10 @@ func TestInlineDelimiterBoundaryAndFastPath(t *testing.T) {
 func TestInlineOverLimitVerbatimAndIsolation(t *testing.T) {
 	payload := "[lead] " + strings.Repeat("*a ", maxInlineDelimiters+5) +
 		"`x[i] *= a_b` ``c`` <span data_x=\"1\">hi</span> &amp; &#42; $a_1 * b_2$ $$x^2$$ \\(a+b\\) \\[c+d\\] " +
-		"[lbl](https://example.org/a_b) ![alt](img.png) https://example.org/p www.example.org \\\\] end `"
-	before := "Before **bold** and *italic*."
-	after := "After ~~strike~~ and [ok](https://example.org)."
+		"[lbl](https://example.org/a_b) ![alt](img.png) https://example.org/p www.example.org " +
+		"a@example.org mailto:b@example.org @dev #42 org/repo#99 GH-7 gh-8 Gh-9 \\\\] end `"
+	before := "Before **bold** and *italic* for ok@example.org @team #12 GH-3."
+	after := "After ~~strike~~ and [ok](https://example.org) with @ops #34 GH-5."
 	src := before + "\n\n" + payload + "\n\n" + after
 
 	var st State
@@ -158,61 +160,77 @@ func TestInlineOverLimitVerbatimAndIsolation(t *testing.T) {
 		if d.Block(1).Kind != parser.Paragraph || d.Block(2).Kind != parser.Paragraph || d.Block(3).Kind != parser.Paragraph {
 			t.Fatalf("streaming=%v: unexpected block kinds %v %v %v", streaming, d.Block(1).Kind, d.Block(2).Kind, d.Block(3).Kind)
 		}
-		if !hasInlineKind(d.Inlines(1), parser.Strong) || !hasInlineKind(d.Inlines(1), parser.Emphasis) {
-			t.Errorf("streaming=%v: lost formatting in preceding block", streaming)
+		in1 := d.Inlines(1)
+		if !hasInlineKind(in1, parser.Strong) || !hasInlineKind(in1, parser.Emphasis) ||
+			!hasInlineKind(in1, parser.Link) || !hasInlineKind(in1, parser.Mention) || !hasInlineKind(in1, parser.Reference) {
+			t.Errorf("streaming=%v: lost formatting or references in preceding block", streaming)
 		}
 		in := d.Inlines(2)
 		if plain := parser.PlainText(in); plain != payload {
 			t.Errorf("streaming=%v: verbatim block altered: got len=%d want len=%d", streaming, len(plain), len(payload))
 		}
 		for _, n := range in {
-			// ExtReferences runs after joinTexts and turns literal "#42"
-			// inside "&#42;" into a flat Reference leaf with verbatim text.
-			if n.Kind != parser.Text && n.Kind != parser.Reference {
+			if n.Kind != parser.Text {
 				t.Errorf("streaming=%v: unexpected inline kind %v (%q) in verbatim block", streaming, n.Kind, n.Text)
 				break
 			}
 		}
-		if !hasInlineKind(d.Inlines(3), parser.Strikethrough) || !hasInlineKind(d.Inlines(3), parser.Link) {
-			t.Errorf("streaming=%v: lost formatting in following block", streaming)
+		in3 := d.Inlines(3)
+		if !hasInlineKind(in3, parser.Strikethrough) || !hasInlineKind(in3, parser.Link) ||
+			!hasInlineKind(in3, parser.Mention) || !hasInlineKind(in3, parser.Reference) {
+			t.Errorf("streaming=%v: lost formatting or references in following block", streaming)
 		}
 	}
 
 	t.Run("atx heading", func(t *testing.T) {
-		headText := strings.Repeat("*a ", maxInlineDelimiters+1) + "`code` [x]"
-		doc := "## " + headText + "\n\nNext **bold**."
+		headText := strings.Repeat("*a ", maxInlineDelimiters+1) + "`code` [x] a@example.org @dev #42 GH-7"
+		doc := "## " + headText + " ##\n\nNext **bold** @team #12."
 		var st State
 		d := parser.Parse(st.renderSource(doc))
 		if d.Block(1).Kind != parser.Heading || d.Block(1).Level != 2 {
 			t.Fatalf("heading changed to %v level %d", d.Block(1).Kind, d.Block(1).Level)
 		}
-		if plain := parser.PlainText(d.Inlines(1)); plain != headText {
+		in := d.Inlines(1)
+		if plain := parser.PlainText(in); plain != headText {
 			t.Errorf("heading text mismatch: got len=%d want len=%d", len(plain), len(headText))
 		}
-		if !hasInlineKind(d.Inlines(2), parser.Strong) {
-			t.Error("following paragraph lost formatting")
+		for _, n := range in {
+			if n.Kind != parser.Text {
+				t.Errorf("unexpected inline kind %v (%q) in over-limit ATX heading", n.Kind, n.Text)
+				break
+			}
+		}
+		if !hasInlineKind(d.Inlines(2), parser.Strong) || !hasInlineKind(d.Inlines(2), parser.Mention) || !hasInlineKind(d.Inlines(2), parser.Reference) {
+			t.Error("following paragraph lost formatting or references")
 		}
 	})
 
 	t.Run("setext heading", func(t *testing.T) {
-		headText := strings.Repeat("*a ", maxInlineDelimiters+1) + "`code`"
-		doc := headText + "\n===\n\nNext *em*."
+		headText := "#42 " + strings.Repeat("*a ", maxInlineDelimiters+1) + "`code` a@example.org @dev GH-7"
+		doc := headText + "\n---\n\nNext *em* #12."
 		var st State
 		d := parser.Parse(st.renderSource(doc))
-		if d.Block(1).Kind != parser.Heading || d.Block(1).Level != 1 {
+		if d.Block(1).Kind != parser.Heading || d.Block(1).Level != 2 {
 			t.Fatalf("setext heading changed to %v level %d", d.Block(1).Kind, d.Block(1).Level)
 		}
-		if plain := parser.PlainText(d.Inlines(1)); plain != headText {
+		in := d.Inlines(1)
+		if plain := parser.PlainText(in); plain != headText {
 			t.Errorf("setext text mismatch: got len=%d want len=%d", len(plain), len(headText))
 		}
-		if !hasInlineKind(d.Inlines(2), parser.Emphasis) {
-			t.Error("following paragraph lost formatting")
+		for _, n := range in {
+			if n.Kind != parser.Text {
+				t.Errorf("unexpected inline kind %v (%q) in over-limit setext heading", n.Kind, n.Text)
+				break
+			}
+		}
+		if !hasInlineKind(d.Inlines(2), parser.Emphasis) || !hasInlineKind(d.Inlines(2), parser.Reference) {
+			t.Error("following paragraph lost formatting or reference")
 		}
 	})
 
 	t.Run("table cell", func(t *testing.T) {
-		cell := strings.Repeat("*a ", maxInlineDelimiters+1) + `a \| b ` + "`code`"
-		doc := "| H1 | H2 |\n| --- | --- |\n| " + cell + " | **ok** |\n"
+		cell := strings.Repeat("*a ", maxInlineDelimiters+1) + `a \| b ` + "`code` a@example.org @dev #42 GH-7"
+		doc := "| H1 | H2 |\n| --- | --- |\n| " + cell + " | **ok** @team #12 |\n"
 		var st State
 		d := parser.Parse(st.renderSource(doc))
 		var cells []int
@@ -224,29 +242,78 @@ func TestInlineOverLimitVerbatimAndIsolation(t *testing.T) {
 		if len(cells) != 4 {
 			t.Fatalf("table cell count = %d, want 4", len(cells))
 		}
-		if plain := parser.PlainText(d.Inlines(cells[2])); plain != cell {
+		in := d.Inlines(cells[2])
+		if plain := parser.PlainText(in); plain != cell {
 			t.Errorf("table cell text mismatch: got len=%d want len=%d", len(plain), len(cell))
 		}
-		if !hasInlineKind(d.Inlines(cells[3]), parser.Strong) {
-			t.Error("sibling table cell lost formatting")
+		for _, n := range in {
+			if n.Kind != parser.Text {
+				t.Errorf("unexpected inline kind %v (%q) in over-limit table cell", n.Kind, n.Text)
+				break
+			}
+		}
+		sib := d.Inlines(cells[3])
+		if !hasInlineKind(sib, parser.Strong) || !hasInlineKind(sib, parser.Mention) || !hasInlineKind(sib, parser.Reference) {
+			t.Error("sibling table cell lost formatting or references")
 		}
 	})
 
 	t.Run("blockquote paragraph", func(t *testing.T) {
-		line1 := strings.Repeat("*a ", maxInlineDelimiters/2+10) + "`c1`"
-		line2 := strings.Repeat("*b ", maxInlineDelimiters/2+10) + "`c2`"
-		doc := "> " + line1 + "\n> " + line2 + "\n\nAfter **bold**."
+		line1 := strings.Repeat("*a ", maxInlineDelimiters/2+10) + "`c1` a@example.org @dev"
+		line2 := strings.Repeat("*b ", maxInlineDelimiters/2+10) + "`c2` #42 GH-7"
+		doc := "> " + line1 + "\n> " + line2 + "\n\nAfter **bold** @team #12."
 		var st State
 		d := parser.Parse(st.renderSource(doc))
 		if d.Block(1).Kind != parser.Quote || d.Block(2).Kind != parser.Paragraph {
 			t.Fatalf("unexpected quote layout: %v / %v", d.Block(1).Kind, d.Block(2).Kind)
 		}
 		want := line1 + " " + line2
-		if plain := parser.PlainText(d.Inlines(2)); plain != want {
+		in := d.Inlines(2)
+		if plain := parser.PlainText(in); plain != want {
 			t.Errorf("quoted text mismatch: got len=%d want len=%d", len(plain), len(want))
 		}
-		if !hasInlineKind(d.Inlines(3), parser.Strong) {
-			t.Error("paragraph after quote lost formatting")
+		for _, n := range in {
+			if n.Kind != parser.Text && n.Kind != parser.SoftBreak {
+				t.Errorf("unexpected inline kind %v (%q) in over-limit quoted paragraph", n.Kind, n.Text)
+				break
+			}
+		}
+		if !hasInlineKind(d.Inlines(3), parser.Strong) || !hasInlineKind(d.Inlines(3), parser.Mention) || !hasInlineKind(d.Inlines(3), parser.Reference) {
+			t.Error("paragraph after quote lost formatting or references")
+		}
+	})
+
+	t.Run("resolve callback skips over-limit block", func(t *testing.T) {
+		var resolved []string
+		var st State
+		st.Native.Resolve = func(in parser.Inline) (string, bool) {
+			resolved = append(resolved, in.Text)
+			return "https://example.org/ref/" + strings.TrimLeft(in.Text, "@#"), true
+		}
+		doc := strings.Repeat("*a ", maxInlineDelimiters+5) + "a@example.org @dev #42 GH-7\n\nNeighbor @team #12 GH-3."
+		tt := ui.NewTester(func() {
+			Reader(&st, doc, ReaderOptions{})
+		}, 420, 200)
+		defer tt.Close()
+		tt.Frame()
+		for _, bad := range []string{"@dev", "#42", "GH-7"} {
+			for _, got := range resolved {
+				if got == bad {
+					t.Errorf("Resolve called for verbatim token %q", bad)
+				}
+			}
+		}
+		for _, want := range []string{"@team", "#12", "GH-3"} {
+			found := false
+			for _, got := range resolved {
+				if got == want {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Errorf("Resolve not called for neighbor token %q (got %v)", want, resolved)
+			}
 		}
 	})
 }
@@ -404,4 +471,222 @@ func TestInlineStreamRecoverProgressiveRevealAfterOverLimit(t *testing.T) {
 	if !st.Revealed() {
 		t.Fatal("progressive reveal failed to settle")
 	}
+}
+
+func TestInlineStreamWholeMarksNativeDone(t *testing.T) {
+	halfOpeners := strings.Repeat("![", maxInlineDelimiters/2+1)
+	shortTable := "head " + halfOpeners + "|" + halfOpeners + "mid\n-|-"
+
+	t.Run("single view short table row", func(t *testing.T) {
+		var st State
+		var kinds []parser.Kind
+		st.Native.Block = func(doc *parser.Document, i int) bool {
+			if doc.Block(i).Parent == 0 {
+				kinds = append(kinds, doc.Block(i).Kind)
+			}
+			return false
+		}
+		src := ui.NewSignal("")
+		tt := ui.NewTester(func() {
+			Reader(&st, src, ReaderOptions{
+				Streaming: func() bool { return true },
+				Find:      true,
+			})
+		}, 480, 240)
+		defer tt.Close()
+		tt.Frame()
+
+		kinds = nil
+		src.Set(shortTable)
+		tt.Frame()
+		if !st.revealWhole || !st.Revealed() {
+			t.Fatalf("expected immediate whole reveal (revealWhole=%v revealed=%v)", st.revealWhole, st.Revealed())
+		}
+		if st.displaySource != shortTable {
+			t.Fatalf("shallow table cells were rewritten: len %d -> %d", len(shortTable), len(st.displaySource))
+		}
+		sawTable, sawParagraph := false, false
+		for _, k := range kinds {
+			if k == parser.Table {
+				sawTable = true
+			}
+			if k == parser.Paragraph {
+				sawParagraph = true
+			}
+		}
+		if !sawTable || sawParagraph {
+			t.Fatalf("native view saw top-level blocks %v, want Table without Paragraph", kinds)
+		}
+		// Host streaming truth stays active for find and pending anchors.
+		if !st.streamingActive {
+			t.Fatal("over-limit revealWhole cleared host streamingActive")
+		}
+		st.SetFindOpen(true)
+		st.SetFindQuery("head")
+		tt.Frame()
+		if st.FindCount() != 0 {
+			t.Fatalf("find activated while host Streaming is true (count=%d)", st.FindCount())
+		}
+		if st.ScrollToAnchor("future-heading") || st.pendingAnchor != "future-heading" {
+			t.Fatalf("expected pendingAnchor while host Streaming is true, got %q", st.pendingAnchor)
+		}
+	})
+
+	t.Run("single view frontmatter without trailing newline", func(t *testing.T) {
+		full := "---\ntitle: " + strings.Repeat("![", maxInlineDelimiters+1) + "mid\n---"
+		var st State
+		st.Native.Extensions = parser.Default | parser.ExtFrontmatter
+		var kinds []parser.Kind
+		st.Native.Block = func(doc *parser.Document, i int) bool {
+			if doc.Block(i).Parent == 0 {
+				kinds = append(kinds, doc.Block(i).Kind)
+			}
+			return false
+		}
+		src := ui.NewSignal("")
+		tt := ui.NewTester(func() {
+			Reader(&st, src, ReaderOptions{Streaming: func() bool { return true }})
+		}, 480, 240)
+		defer tt.Close()
+		tt.Frame()
+
+		kinds = nil
+		src.Set(full)
+		tt.Frame()
+		if !st.revealWhole || !st.Revealed() {
+			t.Fatalf("expected immediate whole reveal (revealWhole=%v revealed=%v)", st.revealWhole, st.Revealed())
+		}
+		if st.displaySource != full {
+			t.Fatalf("frontmatter was rewritten: len %d -> %d", len(full), len(st.displaySource))
+		}
+		sawFrontmatter, sawParagraph := false, false
+		for _, k := range kinds {
+			if k == parser.Frontmatter {
+				sawFrontmatter = true
+			}
+			if k == parser.Paragraph {
+				sawParagraph = true
+			}
+		}
+		if !sawFrontmatter || sawParagraph {
+			t.Fatalf("native view saw top-level blocks %v, want Frontmatter without Paragraph", kinds)
+		}
+	})
+
+	t.Run("clears pending reveal backlog and recovers", func(t *testing.T) {
+		var st State
+		var kinds []parser.Kind
+		st.Native.Block = func(doc *parser.Document, i int) bool {
+			if doc.Block(i).Parent == 0 {
+				kinds = append(kinds, doc.Block(i).Kind)
+			}
+			return false
+		}
+		src := ui.NewSignal("Intro.\n\n")
+		tt := ui.NewTester(func() {
+			Reader(&st, src, ReaderOptions{Streaming: func() bool { return true }})
+		}, 480, 240)
+		defer tt.Close()
+		tt.Frame()
+
+		// Create an active progressive reveal backlog before jumping over the ceiling.
+		src.Set("Intro.\n\n" + strings.Repeat("streaming words ", 40))
+		tt.Frame()
+		if st.Revealed() {
+			t.Fatal("expected active progressive reveal backlog before over-limit update")
+		}
+
+		kinds = nil
+		overDoc := "Intro.\n\n" + shortTable
+		src.Set(overDoc)
+		tt.Frame()
+		if !st.revealWhole || !st.Revealed() {
+			t.Fatalf("over-limit update failed to flush backlog (revealWhole=%v revealed=%v)", st.revealWhole, st.Revealed())
+		}
+		tables, paragraphs := 0, 0
+		for _, k := range kinds {
+			switch k {
+			case parser.Table:
+				tables++
+			case parser.Paragraph:
+				paragraphs++
+			}
+		}
+		if tables != 1 || paragraphs != 0 {
+			// Intro paragraph was already mounted; only the new Table block should mount.
+			t.Fatalf("expected 1 new Table and 0 new Paragraphs, got blocks %v", kinds)
+		}
+
+		// Switch back to an ordinary document and confirm progressive reveal resumes.
+		base := "Normal start. "
+		src.Set(base)
+		tt.Frame()
+		if st.revealWhole {
+			t.Fatal("revealWhole stayed sticky after switching back")
+		}
+		src.Set(base + strings.Repeat("resumed streaming words ", 40))
+		tt.Frame()
+		if st.revealWhole || st.Revealed() {
+			t.Fatalf("expected progressive reveal to resume (revealWhole=%v revealed=%v)", st.revealWhole, st.Revealed())
+		}
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if !st.Revealed() {
+			t.Fatal("resumed progressive reveal did not settle")
+		}
+	})
+
+	t.Run("flow tail section", func(t *testing.T) {
+		var prefix strings.Builder
+		for i := 1; i <= 48; i++ {
+			fmt.Fprintf(&prefix, "### Section %02d\n\nBody paragraph %02d with enough prose to keep flow windowed across sections.\n\n", i, i)
+		}
+		base := prefix.String()
+		var flow FlowLayout
+		src := ui.NewSignal(base + "Tail opening.")
+		tt := ui.NewTester(func() {
+			ui.ScrollView().Style(s.Width(480), s.Height(240)).Children(func() {
+				Reader(nil, src, ReaderOptions{
+					HideHeader: true,
+					Flow:       &flow,
+					Streaming:  func() bool { return true },
+				})
+			})
+		}, 480, 240)
+		defer tt.Close()
+		tt.Frame()
+		tt.Frame()
+		if flow.sizes == nil || len(flow.sizes.heights) < 4 {
+			t.Fatalf("expected windowed Flow with >=4 sections, got %+v", flow.sizes)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleTable, ""); ok {
+			t.Fatal("unexpected table before appending short-row table")
+		}
+
+		src.Set(base + shortTable)
+		tt.Frame()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleTable, ""); !ok {
+			t.Fatal("windowed Flow tail held back short table delimiter row instead of rendering Table")
+		}
+
+		// Switching back to an ordinary windowed stream must restore progressive reveal on the tail.
+		normalBase := base + "Resumed tail. "
+		src.Set(normalBase)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleTable, ""); ok {
+			t.Fatal("stale table remained after switching back to ordinary document")
+		}
+		sentinel := "FINAL_FLOW_SENTINEL"
+		src.Set(normalBase + strings.Repeat("progressive tail words ", 60) + sentinel)
+		tt.Frame()
+		if tt.HasText(sentinel) {
+			t.Fatal("windowed Flow tail skipped progressive reveal after switching back to ordinary document")
+		}
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if !tt.HasText(sentinel) {
+			t.Fatal("windowed Flow tail failed to settle progressive reveal")
+		}
+	})
 }

@@ -346,7 +346,7 @@ func TestFlowControlFocus(t *testing.T) {
 	tt := ui.NewTester(func() {
 		f.el = ui.Column()
 		f.el.Children(func() { ui.Button("Copy code") })
-		f.bindSelection(ui.Current(), ui.NewMemo(func() string { return "" }))
+		f.bindSelection(ui.Current(), ui.NewMemo(func() renderedSource { return renderedSource{} }))
 	}, 300, 120)
 	defer tt.Close()
 	tt.Frame()

@@ -39,9 +39,9 @@ type flowDocument struct {
 	sections []flowSection
 }
 
-func (m *readerBodyMount) mountInline(source *ui.Memo[string], opts *nativemd.Options) {
+func (m *readerBodyMount) mountInline(source *ui.Memo[renderedSource], opts *nativemd.Options) {
 	doc := readers.MemoFunc(func() *flowDocument {
-		src := source.Get()
+		src := source.Get().text
 		// Small documents and single blocks are cheaper in the native view.
 		// A reference definition can affect any block, including earlier ones.
 		if len(src) >= 4096 && strings.Count(src, "\n") >= 80 && !strings.Contains(src, "]:") {
@@ -62,7 +62,7 @@ func (m *readerBodyMount) mountInline(source *ui.Memo[string], opts *nativemd.Op
 		v := m.d.st.viewSignal().Get()
 		return v == nil || !v.Element.Selecting() && len(v.Element.SelectedTexts()) == 0
 	}, func(next, _ bool) {
-		anchor = m.readingAnchor(next, source.Peek())
+		anchor = m.readingAnchor(next, source.Peek().text)
 		if m.d.o.Flow.seen {
 			// Returning to a live reply or changing its layout must not
 			// replay the existing text. The next source update restores
@@ -154,7 +154,7 @@ func splitFlow(d *parser.Document, th *nativemd.Theme) *flowDocument {
 	return p
 }
 
-func (m *readerBodyMount) mountSections(doc ui.Reader[*flowDocument], source *ui.Memo[string], opts *nativemd.Options, initial ui.Rect) {
+func (m *readerBodyMount) mountSections(doc ui.Reader[*flowDocument], source *ui.Memo[renderedSource], opts *nativemd.Options, initial ui.Rect) {
 	layout := m.d.o.Flow
 	sizes := &flowSizes{estimate: thFontSize(opts.Theme) * thLineHeight(opts.Theme) * 36, edge: -1}
 	if prev := layout.sizes; prev != nil && initial.Y == 0 {
@@ -240,7 +240,7 @@ func (m *readerBodyMount) mountSections(doc ui.Reader[*flowDocument], source *ui
 					local.Reveal = &markdownStillReveal
 				}
 				return next.text
-			}, func() bool { return readPart().sealed || !m.readStreaming() }, local)
+			}, func() bool { return readPart().sealed || !m.readStreaming() || source.Get().revealWhole }, local)
 			v.Element.Style(s.Width(s.Fill), s.MinWidth(0), s.PaddingTop(func() float32 { return readPart().gap }))
 			f.mounted[i] = v
 			f.el.Relayout()

@@ -25,11 +25,11 @@ func inlineDelimiterCount(s string) int {
 }
 
 // guardDepth leaves documents within maxInlineDelimiters untouched.
-// Above that total, it publishes the current update at once (so
-// progressive streaming reveal cannot slice incomplete non-paragraph
-// blocks or table headers into unbounded paragraphs) and escapes any
-// paragraph, heading, or table cell exceeding the ceiling into verbatim
-// plain text.
+// Above that total, it publishes the current update at once as finished
+// text (so streaming reveal and incomplete-line holding cannot turn
+// non-paragraph blocks or short table rows into unbounded paragraphs)
+// and escapes any paragraph, heading, or table cell exceeding the
+// ceiling into verbatim plain text.
 func (st *State) guardDepth(source string) string {
 	if inlineDelimiterCount(source) <= maxInlineDelimiters {
 		return source
@@ -46,18 +46,35 @@ func (st *State) guardDepth(source string) string {
 		if b.Start < pos || b.Start >= b.End || b.End > len(source) {
 			continue
 		}
-		text := source[b.Start:b.End]
-		if inlineDelimiterCount(text) <= maxInlineDelimiters {
+		if inlineDelimiterCount(source[b.Start:b.End]) <= maxInlineDelimiters {
+			continue
+		}
+		lines := doc.LineCount(i)
+		if lines == 0 {
 			continue
 		}
 		if out.Len() == 0 {
-			out.Grow(len(source) + len(text)/4)
+			out.Grow(len(source) + (b.End-b.Start)/4)
 		}
-		out.WriteString(source[pos:b.Start])
-		writeLiteralInline(&out, text)
-		pos = b.End
+		for k := range lines {
+			line, start := doc.Line(i, k)
+			end := start + len(line)
+			if end > b.End || source[start:end] != line {
+				// A partially consumed tab prepends spaces; end at the raw source line end.
+				end = start
+				for end < b.End && source[end] != '\n' && source[end] != '\r' {
+					end++
+				}
+			}
+			if start < pos || end <= start {
+				continue
+			}
+			out.WriteString(source[pos:start])
+			writeLiteralInline(&out, source[start:end])
+			pos = end
+		}
 	}
-	if pos == 0 {
+	if out.Len() == 0 {
 		return source
 	}
 	out.WriteString(source[pos:])
@@ -65,24 +82,42 @@ func (st *State) guardDepth(source string) string {
 }
 
 // writeLiteralInline escapes every character that triggers inline syntax
-// so an over-ceiling block renders verbatim. Opening brackets and
-// backticks use character references instead of backslash escapes: \[
-// opens display math when ExtMath is enabled, and a trailing \` is
-// stripped by streaming tail trimming. Because backticks, angle brackets,
-// dollar signs, and backslashes are all neutralized, the parser always
-// decodes those references back to the original characters.
+// so an over-ceiling block renders verbatim. Opening brackets, backticks,
+// at-signs, and hash signs use named HTML entities rather than numeric
+// references or backslash escapes: \[ opens display math when ExtMath is
+// enabled, a trailing \` is stripped by streaming tail trimming, and raw
+// @ or # bytes still trigger post-pass email, mention, and reference
+// scanning after escapes are decoded. Hyphens following GH (any case)
+// are backslash-escaped to suppress GH-issue reference scanning. Because
+// backticks, angle brackets, dollar signs, and backslashes are all
+// neutralized, the parser always decodes those entities back to the
+// original characters.
 func writeLiteralInline(out *strings.Builder, s string) {
 	start := 0
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
 		case '[':
 			out.WriteString(s[start:i])
-			out.WriteString("&#91;")
+			out.WriteString("&lbrack;")
 			start = i + 1
 		case '`':
 			out.WriteString(s[start:i])
-			out.WriteString("&#96;")
+			out.WriteString("&grave;")
 			start = i + 1
+		case '@':
+			out.WriteString(s[start:i])
+			out.WriteString("&commat;")
+			start = i + 1
+		case '#':
+			out.WriteString(s[start:i])
+			out.WriteString("&num;")
+			start = i + 1
+		case '-':
+			if i >= 2 && s[i-2]|0x20 == 'g' && s[i-1]|0x20 == 'h' {
+				out.WriteString(s[start:i])
+				out.WriteString(`\-`)
+				start = i + 1
+			}
 		case '\\', '*', '_', '~', '!', '<', '&', '$', ':', '.', '|':
 			out.WriteString(s[start:i])
 			out.WriteByte('\\')
