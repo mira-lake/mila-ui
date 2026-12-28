@@ -82,7 +82,15 @@ func (rt *treeRuntime) rowLabelFor(key string) string {
 func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	rowEl := r.Element()
 	rowEl.OnDragging(func(active bool) {
-		if active || !rt.alive || rt.boundModel == nil {
+		if !rt.alive {
+			return
+		}
+		if active {
+			rt.dragActiveSig.Set(true)
+			return
+		}
+		rt.dragActiveSig.Set(false)
+		if rt.boundModel == nil {
 			return
 		}
 		drag := rt.boundModel.drag

@@ -2,7 +2,6 @@ package filetree
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -82,10 +81,6 @@ func (rt *treeRuntime) fileMenuGroups(key string) []menu.MenuGroup {
 	return groups
 }
 
-func (rt *treeRuntime) applyMenuAction(expectedModel uint64, key string, action string) {
-	rt.applyMenuActionForItem(expectedModel, key, Item{}, action)
-}
-
 func (rt *treeRuntime) applyMenuActionForItem(expectedModel uint64, key string, expectedItem Item, action string) {
 	s, m := rt.st, rt.boundModel
 	if !rt.alive || m == nil || m.instanceID != expectedModel || !rt.canActFor(s, m) {
@@ -95,7 +90,7 @@ func (rt *treeRuntime) applyMenuActionForItem(expectedModel uint64, key string, 
 		return
 	}
 	item := m.keys.item(key)
-	if expectedItem != (Item{}) && item != expectedItem {
+	if expectedItem == (Item{}) || item != expectedItem {
 		return
 	}
 	rootPath := readers.PeekText(rt.o.RootPath)
@@ -106,18 +101,15 @@ func (rt *treeRuntime) applyMenuActionForItem(expectedModel uint64, key string, 
 		}
 		return
 	case fileTreeCopyAbsID:
-		rt.c.Clipboard().SetText(joinFileTreeRootPath(rootPath, item.Ref.Path))
+		rt.c.Clipboard().SetText(pathcore.JoinRoot(rootPath, item.Ref.Path, pathcore.StyleAuto))
 		return
 	case fileTreeCopyRelID:
-		rt.c.Clipboard().SetText(relativeFileTreePath(rootPath, item.Ref.Path))
+		rt.c.Clipboard().SetText(pathcore.RelativeToRoot(rootPath, item.Ref.Path, pathcore.StyleAuto))
 		return
 	case fileTreeCopyNameID:
 		if name := copyName(m.node(key)); name != "" {
 			rt.c.Clipboard().SetText(name)
 		}
-		return
-	case "copy-path":
-		rt.c.Clipboard().SetText(item.Ref.Path)
 		return
 	}
 	if !rt.canWrite() {
@@ -163,37 +155,4 @@ func (m *fileTreeModel) deleteItems(key string) []Item {
 		items[i] = m.keys.item(k)
 	}
 	return items
-}
-
-func joinFileTreeRootPath(rootPath, rawPath string) string {
-	if rawPath == "" || rootPath == "" || pathcore.IsAbsolute(rawPath, pathcore.StyleAuto) {
-		return rawPath
-	}
-	return pathcore.Join(rootPath, rawPath, pathcore.StyleAuto)
-}
-
-func relativeFileTreePath(rootPath, rawPath string) string {
-	if rawPath == "" || rootPath == "" || !pathcore.IsAbsolute(rawPath, pathcore.StyleAuto) {
-		return rawPath
-	}
-	style := pathcore.ResolveStyle(pathcore.StyleAuto, rootPath, rawPath)
-	normRoot := pathcore.Normalize(rootPath, style)
-	normRaw := pathcore.Normalize(rawPath, style)
-	if normRoot == "" || normRaw == "" {
-		return rawPath
-	}
-	prefix := pathcore.WithTrailingSep(normRoot, style)
-	if len(normRaw) <= len(prefix) {
-		return rawPath
-	}
-	if style == pathcore.StyleWindows {
-		if strings.EqualFold(normRaw[:len(prefix)], prefix) {
-			return normRaw[len(prefix):]
-		}
-		return rawPath
-	}
-	if strings.HasPrefix(normRaw, prefix) {
-		return normRaw[len(prefix):]
-	}
-	return rawPath
 }

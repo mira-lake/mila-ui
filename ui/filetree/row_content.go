@@ -93,9 +93,13 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 			rt.rejectNextTreeChange = false
 			if m.drag != nil && m.drag.rt == rt {
 				m.drag.pressed = false
-				m.drag.active = false
+				if !m.drag.issued {
+					m.drag.active = false
+					rt.dragActiveSig.Set(false)
+				}
+			} else {
+				rt.dragActiveSig.Set(false)
 			}
-			rt.dragActiveSig.Set(false)
 		case ui.PointerRelease:
 			heldOK := rt.multiHeldKey == key &&
 				rt.multiHeldModel == m &&

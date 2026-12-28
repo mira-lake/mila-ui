@@ -194,9 +194,8 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 	ui.Watch(func() bool {
 		return row.FocusWithin()
 	}, func(foc, _ bool) {
-		if rt.alive {
+		if rt.alive && rt.activeEditorInput == inputEl {
 			rt.editorFocusWithin.Set(foc)
-
 		}
 	})
 
@@ -247,8 +246,8 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		if rt.activeEditorInput == inputEl {
 			rt.activeEditorInput = nil
 			rt.activeEditorPreedit = nil
+			rt.editorFocusWithin.Set(false)
 		}
-		rt.editorFocusWithin.Set(false)
 	})
 }
 

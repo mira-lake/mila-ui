@@ -33,7 +33,7 @@ func (rt *treeRuntime) mountOutlineHost() {
 			s.Width(s.Fill), s.NoShrink(true),
 			s.Height(func() s.Length {
 				_ = rt.viewTick.Get()
-				if rt.visualDisabled() {
+				if rt.offscreenOrHidden() {
 					return 0
 				}
 				m := rt.boundModel
@@ -50,37 +50,11 @@ func (rt *treeRuntime) mountOutlineHost() {
 
 		rt.mountTreeElement()
 
-		// Embedded keyboard context menu anchored to an inert sibling box so
-		// Shift+F10 from focused Trailing buttons never fires the tree menu;
-		// tr.OnKey explicitly opens rt.actionsOpenSig when tr itself is focused.
+		// Embedded keyboard actions menu fallback for unchosen or offscreen
+		// cursors when HideHeader omits the toolbar. Mounted chosen rows yield
+		// Shift+F10 / ContextMenu directly to their native row menu.
 		if rt.o.HideHeader {
-			anchor := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-			menu.ContextMenu(
-				anchor,
-				rt.actionsOpenSig,
-				func() []menu.MenuGroup {
-					return rt.fileMenuGroups(rt.actionsTarget())
-				},
-				menu.ContextMenuOptions{
-					Label: func() string { return rt.text("Actions") },
-					Title: func() string {
-						_ = rt.viewTick.Get()
-						return rt.st.fileName(rt.actionsTarget())
-					},
-					Disabled: func() bool {
-						_ = rt.viewTick.Get()
-						if rt.visualDisabled() {
-							return true
-						}
-						m := rt.boundModel
-						target := rt.actionsTarget()
-						return m == nil || target == "" || m.node(target) == nil
-					},
-					OnAction: func(action string) {
-						rt.applyMenuAction(rt.actionsOpenModel, rt.actionsTarget(), action)
-					},
-				},
-			)
+			rt.mountEmbeddedActionsMenu(host)
 		}
 
 		if rt.o.HoverTrailing != nil {
@@ -204,7 +178,9 @@ func (rt *treeRuntime) mountTreeElement() {
 		if rt.o.OnSelection != nil {
 			rt.o.OnSelection(st.Selection())
 		}
-		rt.activateRow(st, m, key, false)
+		if !rt.o.Multiple || m.chosen.Has(key) {
+			rt.activateRow(st, m, key, false)
+		}
 	})
 
 	// Handle tree keyboard commands (Enter, F2, F5, Shift+F10, ContextMenu, Escape).
@@ -213,11 +189,11 @@ func (rt *treeRuntime) mountTreeElement() {
 	// keyDown never steals Enter from focused child controls inside Trailing slots.
 	tr.OnKey(func(k ui.KeyEvent) bool {
 		if !rt.alive || !rt.isAvailableNow() {
-			return false
+			return isFileTreeBlockedChildKey(k)
 		}
 		st, m := rt.st, rt.boundModel
 		if !rt.canActFor(st, m) {
-			return false
+			return isFileTreeBlockedChildKey(k)
 		}
 		if k.Key == ui.KeyEscape && k.Mods == 0 {
 			m.dirPress = nil
@@ -272,6 +248,9 @@ func (rt *treeRuntime) mountTreeElement() {
 		case (k.Key == ui.KeyF10 && k.Mods == ui.Shift) || (k.Key == ui.KeyContextMenu && k.Mods == 0):
 			key := visibleCursor()
 			if key != "" && m.node(key) != nil {
+				if rt.o.HideHeader && m.chosen.Has(key) && rt.rowVisibleInTree(key) {
+					return false
+				}
 				rt.openActionsMenuFor(key)
 				return true
 			}
@@ -369,17 +348,89 @@ func (rt *treeRuntime) hoverEndInset() float32 {
 	return endInset
 }
 
+func (rt *treeRuntime) rowVisibleInTree(key string) bool {
+	if rt.tr == nil || !rt.tr.Valid() {
+		return false
+	}
+	row := rt.mountedRows[key]
+	if row == nil || !row.el.Valid() {
+		return false
+	}
+	tb := rt.tr.LayoutBounds()
+	rb := row.el.LayoutBounds()
+	return tb.W > 0 && tb.H > 0 && rb.W > 0 && rb.H > 0 && rb.Y+rb.H > tb.Y && rb.Y < tb.Y+tb.H
+}
+
+func (rt *treeRuntime) mountEmbeddedActionsMenu(host ui.Element) {
+	anchorPt := ui.NewSignal(ui.Point{}).OwnedWrite()
+	updateAnchor := func() {
+		if !rt.alive || !host.Valid() {
+			return
+		}
+		hb := host.LayoutBounds()
+		if hb.W <= 0 || hb.H <= 0 {
+			return
+		}
+		r := hb
+		if rt.rowVisibleInTree(rt.actionsOpenKey) {
+			r = rt.mountedRows[rt.actionsOpenKey].el.LayoutBounds()
+		}
+		start := r.X - hb.X
+		if rt.rtlReader.Peek() {
+			start = (hb.X + hb.W) - (r.X + r.W)
+		}
+		top := (r.Y + min(r.H, 32)) - hb.Y
+		anchorPt.Set(ui.Point{
+			X: min(max(start, 0), hb.W),
+			Y: min(max(top, 0), hb.H),
+		})
+	}
+
+	anchor := ui.Box().Style(
+		s.Position(s.Absolute),
+		s.Size(0, 0),
+		s.InsetStart(func() float32 { return anchorPt.Get().X }),
+		s.Top(func() float32 { return anchorPt.Get().Y }),
+	).IgnoreInput(true).AccessHidden(true).TabStop(false)
+
+	ui.Watch(rt.actionsOpenSig.Get, func(open, _ bool) {
+		if open && rt.alive {
+			updateAnchor()
+		}
+	})
+
+	parts := anchor.MenuBase(rt.actionsOpenSig)
+	menu.BuildPopup(
+		parts,
+		func() []menu.MenuGroup {
+			return rt.fileMenuGroups(rt.actionsTarget())
+		},
+		menu.Options{
+			Label: func() string { return rt.text("Actions") },
+			Title: func() string {
+				_ = rt.viewTick.Get()
+				return rt.st.fileName(rt.actionsTarget())
+			},
+			OnAction: func(action string) {
+				rt.applyMenuActionForItem(rt.actionsOpenModel, rt.actionsOpenKey, rt.actionsOpenItem, action)
+			},
+		},
+		false,
+	)
+}
+
 func (rt *treeRuntime) hoverPlacementFor(key string, endInset float32) hoverPlacement {
-	if !rt.alive || !rt.outlineHost.Valid() {
+	if !rt.alive || !rt.outlineHost.Valid() || rt.tr == nil || !rt.tr.Valid() {
 		return hoverPlacement{}
 	}
 	hb := rt.outlineHost.LayoutBounds()
+	tb := rt.tr.LayoutBounds()
 	row := rt.mountedRows[key]
 	if row == nil || !row.el.Valid() {
 		return hoverPlacement{}
 	}
 	rb := row.el.LayoutBounds()
-	if hb.W <= 0 || hb.H <= 0 || rb.W <= 0 || rb.H <= 0 || rb.Y+rb.H <= hb.Y || rb.Y >= hb.Y+hb.H {
+	if hb.W <= 0 || hb.H <= 0 || tb.W <= 0 || tb.H <= 0 || rb.W <= 0 || rb.H <= 0 || rb.Y+rb.H <= tb.Y || rb.Y >= tb.Y+tb.H {
 		return hoverPlacement{}
 	}
 	if fixed := row.protected; fixed.Valid() {
@@ -513,7 +564,9 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 			})
 
 			if !hasAction {
-				delete(rt.hoverOverlays, key)
+				if rt.hoverOverlays[key] == placeCell {
+					delete(rt.hoverOverlays, key)
+				}
 				ov.Style(s.Opacity(0)).IgnoreInput(true).AccessHidden(true)
 				return
 			}
@@ -526,7 +579,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 			// Record active hover-action overlay so the row fades Modified/ContainsChanges/Status.
 			rt.nextHoverInst++
 			ovInstID := rt.nextHoverInst
-			rt.hoverActionSet[key] = struct{}{}
+			rt.hoverActionSet[key] = ovInstID
 			rt.hoverActionVer.Set(rt.hoverActionVer.Peek() + 1)
 			ov.OnClick(func() {})
 			ovHovered := false
@@ -561,8 +614,10 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 					return
 				}
 				if foc {
+					rt.hoverOverlayFocusInst = ovInstID
 					rt.hoverOverlayFocusSig.Set(key)
-				} else if rt.hoverOverlayFocusSig.Peek() == key {
+				} else if rt.hoverOverlayFocusInst == ovInstID && rt.hoverOverlayFocusSig.Peek() == key {
+					rt.hoverOverlayFocusInst = 0
 					rt.hoverOverlayFocusSig.Set("")
 				}
 			})
@@ -572,7 +627,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 				if rt.hoverOverlays[key] == placeCell {
 					delete(rt.hoverOverlays, key)
 				}
-				if _, ok := rt.hoverActionSet[key]; ok {
+				if rt.hoverActionSet[key] == ovInstID {
 					delete(rt.hoverActionSet, key)
 					rt.hoverActionVer.Set(rt.hoverActionVer.Peek() + 1)
 				}
@@ -580,7 +635,8 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 					rt.hoverOverlayInst = 0
 					rt.hoverOverlayHoverSig.Set("")
 				}
-				if rt.hoverOverlayFocusSig.Peek() == key {
+				if rt.hoverOverlayFocusInst == ovInstID && rt.hoverOverlayFocusSig.Peek() == key {
+					rt.hoverOverlayFocusInst = 0
 					rt.hoverOverlayFocusSig.Set("")
 				}
 			})
@@ -768,6 +824,11 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 			} else if rt.pendingScrollKey == "" {
 				rt.pendingScrollKey = chosenKey
 			}
+			for _, v := range m.views {
+				if v != nil && v != rt {
+					v.pendingScrollKey = chosenKey
+				}
+			}
 		}
 		st.Selected = m.keys.item(m.cursor).ID
 		m.selected, m.reveal = st.Selected, Item{}
@@ -785,11 +846,11 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 		m.scrollRevealKey = ""
 	}
 
-	if rt.editable && rt.isAvailableNow() && m.focusEdit && m.editAction == FileTreeRename && m.scrolledDraft != m.editGen {
+	if rt.editable && rt.isAvailableNow() && m.focusEdit && m.editAction == FileTreeRename && rt.scrolledDraft != m.editGen {
 		if tr != nil && tr.Valid() {
 			if editKey := m.editKey(); editKey != "" {
 				if i := indexOf(editKey); i >= 0 {
-					m.scrolledDraft = m.editGen
+					rt.scrolledDraft = m.editGen
 					tr.ScrollTo(i, 0)
 				}
 			}

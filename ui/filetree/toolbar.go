@@ -168,7 +168,7 @@ func (rt *treeRuntime) mountHeader() {
 						Icon: icons.Ellipsis,
 					},
 					OnAction: func(action string) {
-						rt.applyMenuAction(rt.actionsOpenModel, rt.actionsTarget(), action)
+						rt.applyMenuActionForItem(rt.actionsOpenModel, rt.actionsOpenKey, rt.actionsOpenItem, action)
 					},
 				},
 			).Disabled(func() bool { return rt.offscreenOrHidden() }).Style(s.Width(fileTreeSlot), s.Height(fileTreeSlot))

@@ -142,7 +142,6 @@ type fileTreeModel struct {
 	resumeTopKey    string
 	editGen         uint64
 	visibleDraft    uint64
-	scrolledDraft   uint64
 	drag            *rowDragSource
 	dirPress        *dirClickCandidate
 }

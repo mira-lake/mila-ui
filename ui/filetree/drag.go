@@ -119,6 +119,16 @@ func (rt *treeRuntime) dragPayload(rows []int) any {
 	}
 }
 
+func (m *fileTreeModel) clearDrag() {
+	m.drag = nil
+	for _, view := range m.views {
+		if view != nil {
+			view.clearDropHover()
+			view.dragActiveSig.Set(false)
+		}
+	}
+}
+
 func (m *fileTreeModel) clearHover() {
 	for _, view := range m.views {
 		if view != nil {
@@ -204,7 +214,8 @@ func (rt *treeRuntime) handleDragOver(key string, payload filedrag.Payload, over
 }
 
 func (rt *treeRuntime) scheduleHoverExpand(s *State, m *fileTreeModel, key string, payload filedrag.Payload, valid bool) {
-	if !valid || m.open.Has(key) {
+	row, ok := m.Rows[key]
+	if !valid || !ok || row.Children == nil || m.open.Has(key) {
 		if rt.hoverKey == key {
 			rt.clearHover()
 		}
@@ -230,6 +241,9 @@ func (rt *treeRuntime) scheduleHoverExpand(s *State, m *fileTreeModel, key strin
 		if rt.dragOverKeySig.Peek() != key {
 			return
 		}
+		if row, ok := m.Rows[key]; !ok || row.Children == nil {
+			return
+		}
 		if rt.movableItems(payload, m.keys.item(key)) == nil {
 			rt.dragOverValidSig.Set(false)
 			return
@@ -238,9 +252,7 @@ func (rt *treeRuntime) scheduleHoverExpand(s *State, m *fileTreeModel, key strin
 			m.open.Add(key)
 			if m.query == "" {
 				m.RememberOpen(&m.open)
-				if read := rt.applyDirectoryOpen(s, m, key, true); read.Request != 0 && rt.canActFor(s, m) && s.reads[read.Request].FileTreeRead == read {
-					rt.o.Read(read)
-				}
+				rt.dispatchReads(s, m, rt.applyExpandedSubtree(s, m, []string{key}))
 			}
 			s.bumpRev()
 		}
@@ -268,8 +280,17 @@ func (rt *treeRuntime) recheckActiveDragHover() {
 		rt.clearDropHover()
 		return
 	}
+	if n := m.node(key); n == nil || !n.Directory {
+		rt.clearDropHover()
+		return
+	}
 	payload := *rt.dragOverPayload
-	if rt.moveSource(payload) == nil {
+	if drag, ok := payload.Internal.(*rowDrag); ok {
+		if !drag.valid() {
+			rt.clearDropHover()
+			return
+		}
+	} else if payload.Valid != nil && !payload.Valid() {
 		rt.clearDropHover()
 		return
 	}

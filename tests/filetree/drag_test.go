@@ -46,6 +46,7 @@ func TestDragMoveAndExportPermissions(t *testing.T) {
 	for _, mode := range []string{"internal only", "export revoked"} {
 		t.Run(mode, func(t *testing.T) {
 			st := outlineTestTree()
+			st.Nodes[1].Loaded = false
 			allow := ui.NewSignal(true)
 			var target dragTarget
 			var moves []filetree.FileTreeActionRequest
@@ -159,6 +160,7 @@ func TestDragLosesCapture(t *testing.T) {
 		for button, name := range map[int]string{1: "secondary", 2: "middle"} {
 			t.Run(label+"/"+name, func(t *testing.T) {
 				st := outlineTestTree()
+				st.Nodes[1].Loaded = false
 				var target dragTarget
 				moves := 0
 				h := testkit.New(t, func() {
@@ -187,6 +189,7 @@ func TestDragLosesCapture(t *testing.T) {
 
 func TestDragMoveRequiresWritableSourceTree(t *testing.T) {
 	st := outlineTestTree()
+	st.Nodes[1].Loaded = false
 	readOnly := ui.NewSignal(false)
 	showSibling := ui.NewSignal(false)
 	var target dragTarget

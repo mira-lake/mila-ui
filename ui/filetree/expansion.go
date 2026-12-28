@@ -73,14 +73,54 @@ func (rt *treeRuntime) setDirectoryOpen(s *State, m *fileTreeModel, key string, 
 	if m.query == "" {
 		m.RememberOpen(&m.open)
 		var reads []FileTreeRead
-		for _, k := range targets {
-			if read := rt.applyDirectoryOpen(s, m, k, open); read.Request != 0 {
-				reads = append(reads, read)
+		if open {
+			reads = rt.applyExpandedSubtree(s, m, targets)
+		} else {
+			for _, k := range targets {
+				rt.applyDirectoryOpen(s, m, k, false)
 			}
 		}
 		rt.dispatchReads(s, m, reads)
 	}
 	s.bumpRev()
+}
+
+// applyExpandedSubtree commits expansion for roots and any already-open compact
+// terminal descendants revealed underneath them, without touching unrelated branches.
+func (rt *treeRuntime) applyExpandedSubtree(s *State, m *fileTreeModel, roots []string) []FileTreeRead {
+	var reads []FileTreeRead
+	explicit := make(map[string]struct{}, len(roots))
+	for _, k := range roots {
+		explicit[k] = struct{}{}
+	}
+	seen := make(map[string]struct{}, len(roots))
+	stack := make([]string, 0, len(roots))
+	for i := len(roots) - 1; i >= 0; i-- {
+		stack = append(stack, roots[i])
+	}
+	for len(stack) > 0 {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if _, dup := seen[cur]; dup {
+			continue
+		}
+		seen[cur] = struct{}{}
+		row, ok := m.Rows[cur]
+		if !ok {
+			continue
+		}
+		if _, isRoot := explicit[cur]; isRoot || (m.open.Has(cur) && len(row.Chain) > 1) {
+			if read := rt.applyDirectoryOpen(s, m, cur, true); read.Request != 0 {
+				reads = append(reads, read)
+			}
+		}
+		if m.open.Has(cur) {
+			for i := len(row.Children) - 1; i >= 0; i-- {
+				stack = append(stack, row.Children[i])
+			}
+		}
+	}
+	return reads
 }
 
 // The first available reader consumes the shared projection's initial opens.

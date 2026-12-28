@@ -153,6 +153,7 @@ type treeRuntime struct {
 	revealSweepArmed bool
 	pendingLocateSeq uint64
 	pendingScrollKey string
+	scrolledDraft    uint64
 	resumeTopKey     string
 	visibleFirst     int
 	visibleLast      int
@@ -179,20 +180,23 @@ type treeRuntime struct {
 	actionsOpenSig   *ui.Signal[bool]
 	actionsTargetSig *ui.Signal[string]
 	actionsOpenModel uint64
+	actionsOpenKey   string
+	actionsOpenItem  Item
 
 	mountedRows      map[string]*mountedRow
 	labelSlotVer     *ui.Signal[uint64]
 	renameHostHeight *ui.Signal[float32]
 
-	hoveredRowSig        *ui.Signal[string]
-	hoverOverlayHoverSig *ui.Signal[string]
-	hoverOverlayFocusSig *ui.Signal[string]
-	hoveredRowInst       uint64
-	hoverOverlayInst     uint64
-	nextHoverInst        uint64
-	hoverActionSet       map[string]struct{}
-	hoverActionVer       *ui.Signal[uint64]
-	hoverOverlays        map[string]*hoverPlacementCell
+	hoveredRowSig         *ui.Signal[string]
+	hoverOverlayHoverSig  *ui.Signal[string]
+	hoverOverlayFocusSig  *ui.Signal[string]
+	hoveredRowInst        uint64
+	hoverOverlayInst      uint64
+	hoverOverlayFocusInst uint64
+	nextHoverInst         uint64
+	hoverActionSet        map[string]uint64
+	hoverActionVer        *ui.Signal[uint64]
+	hoverOverlays         map[string]*hoverPlacementCell
 
 	pointerDownSeq       uint64
 	multiHeldKey         string
@@ -302,10 +306,13 @@ func (rt *treeRuntime) actionsTarget() string {
 }
 
 func (rt *treeRuntime) openActionsMenuFor(key string) {
-	if key == "" || !rt.isAvailableNow() {
+	m := rt.boundModel
+	if key == "" || m == nil || !rt.isAvailableNow() {
 		return
 	}
-	rt.actionsOpenModel = rt.boundModel.instanceID
+	rt.actionsOpenModel = m.instanceID
+	rt.actionsOpenKey = key
+	rt.actionsOpenItem = m.keys.item(key)
 	rt.actionsTargetSig.Set(key)
 	rt.actionsOpenSig.Set(true)
 }
@@ -391,7 +398,7 @@ func FileTree(st *State, o Options) ui.Element {
 		hoveredRowSig:        ui.NewSignal("").OwnedWrite(),
 		hoverOverlayHoverSig: ui.NewSignal("").OwnedWrite(),
 		hoverOverlayFocusSig: ui.NewSignal("").OwnedWrite(),
-		hoverActionSet:       make(map[string]struct{}),
+		hoverActionSet:       make(map[string]uint64),
 		hoverActionVer:       ui.NewSignal[uint64](0).OwnedWrite(),
 		dragActiveSig:        ui.NewSignal(false).OwnedWrite(),
 		dragOverKeySig:       ui.NewSignal("").OwnedWrite(),
@@ -515,12 +522,21 @@ func FileTree(st *State, o Options) ui.Element {
 			return
 		}
 		if open {
-			rt.actionsOpenModel = rt.boundModel.instanceID
-			if rt.actionsTargetSig.Peek() == "" {
-				if m := rt.boundModel; m != nil {
-					rt.actionsTargetSig.Set(m.current())
-				}
+			m := rt.boundModel
+			if m == nil {
+				rt.actionsOpenModel = 0
+				rt.actionsOpenKey = ""
+				rt.actionsOpenItem = Item{}
+				return
 			}
+			rt.actionsOpenModel = m.instanceID
+			target := rt.actionsTargetSig.Peek()
+			if target == "" {
+				target = m.current()
+				rt.actionsTargetSig.Set(target)
+			}
+			rt.actionsOpenKey = target
+			rt.actionsOpenItem = m.keys.item(target)
 		} else {
 			rt.actionsTargetSig.Set("")
 		}
@@ -539,13 +555,20 @@ func FileTree(st *State, o Options) ui.Element {
 			rt.multiHeldModel = nil
 			rt.pendingScrollKey = ""
 			rt.pendingLocateSeq = 0
+			rt.scrolledDraft = 0
+			rt.actionsOpenModel = 0
+			rt.actionsOpenKey = ""
+			rt.actionsOpenItem = Item{}
 			rt.clearRevealSweep()
 			rt.closeAllMenus()
 			rt.clearDropHover()
 			rt.blurOwnedInputs()
 			rt.dragActiveSig.Set(false)
+			rt.hoveredRowInst = 0
 			rt.hoveredRowSig.Set("")
+			rt.hoverOverlayInst = 0
 			rt.hoverOverlayHoverSig.Set("")
+			rt.hoverOverlayFocusInst = 0
 			rt.hoverOverlayFocusSig.Set("")
 			if len(rt.hoverActionSet) > 0 {
 				clear(rt.hoverActionSet)
@@ -685,6 +708,11 @@ func FileTree(st *State, o Options) ui.Element {
 		}
 		m := rt.boundModel
 		if !rt.canActFor(st, m) {
+			if m != nil {
+				rt.syncingTree = true
+				syncReactiveSet(rt.openSet, &m.open)
+				rt.syncingTree = false
+			}
 			return
 		}
 		if m.open.EqualSet(rt.openSet) {
@@ -869,6 +897,9 @@ func FileTree(st *State, o Options) ui.Element {
 			cancel()
 		}
 		rt.closeAllMenus()
+		rt.actionsOpenModel = 0
+		rt.actionsOpenKey = ""
+		rt.actionsOpenItem = Item{}
 		rt.blurOwnedInputs()
 		if rt.boundModel != nil {
 			rt.boundModel.detachView(rt)
