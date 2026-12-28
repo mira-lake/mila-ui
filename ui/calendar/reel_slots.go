@@ -11,8 +11,10 @@ import (
 func reelEntry(c *ui.Context, p calendarcore.ReelDomain, sp calendarcore.ReelColSpec, m *reelMetricsCache, draft time.Time, idx int) (text string, dimmed bool) {
 	switch sp.Kind {
 	case calendarcore.ReelColRelativeDay:
-		day := calendarcore.AddCivilDays(p.MinDay, idx)
-		dimmed = !calendarcore.DayAllowed(day, p.MinDay, p.MaxDay, p.Constraints)
+		day, dimmed, ok := p.RelativeDaySlot(idx)
+		if !ok {
+			return "", true
+		}
 		label := &m.dayLabels[idx%len(m.dayLabels)]
 		return label.forDay(reelLocale(c), day, p.Today), dimmed
 	case calendarcore.ReelColMonth:

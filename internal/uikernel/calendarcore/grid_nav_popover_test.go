@@ -664,3 +664,120 @@ func TestClampUnitCursorNearest(t *testing.T) {
 		t.Errorf("empty page: got %d, want -1", got)
 	}
 }
+
+func TestEnsureVisibleCursorAdvancesAcrossSkippedCivilDay(t *testing.T) {
+	apia, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Skipf("Pacific/Apia tzdata unavailable: %v", err)
+	}
+	month := CivilDate(2011, time.December, 1, apia)
+	dec29 := CivilDate(2011, time.December, 29, apia)
+	dec31 := CivilDate(2011, time.December, 31, apia)
+	dec10 := CivilDate(2011, time.December, 10, apia)
+
+	t.Run("forward-past-skipped-day-to-dec-31", func(t *testing.T) {
+		cons := Constraints{Min: dec31}
+		var g DayGrid
+		BuildDayGrid(month, 1, ModeDay, Value{}, cons, time.Sunday, &g)
+		next, moved := g.EnsureVisibleCursor(month, month, ModeDay, Value{}, cons, time.Sunday)
+		if !moved || DateNumber(next) != 20111231 {
+			t.Fatalf("EnsureVisibleCursor = (%v, %v), want (2011-12-31, true)", next, moved)
+		}
+	})
+
+	t.Run("wrap-past-skipped-day-to-earlier-allowed-day", func(t *testing.T) {
+		cons := Constraints{Min: dec10, Max: dec10}
+		var g DayGrid
+		BuildDayGrid(month, 1, ModeDay, Value{}, cons, time.Sunday, &g)
+		next, moved := g.EnsureVisibleCursor(dec29, month, ModeDay, Value{}, cons, time.Sunday)
+		if !moved || DateNumber(next) != 20111210 {
+			t.Fatalf("EnsureVisibleCursor wrap = (%v, %v), want (2011-12-10, true)", next, moved)
+		}
+	})
+}
+
+func TestMoveDayEarlyExitAtBounds(t *testing.T) {
+	// Cross-location ModeRange forces MoveDay's loop instead of FindRangeStep so
+	// predicate call counts observe MaxDays early exit directly.
+	east := time.FixedZone("UTC+09", 9*3600)
+	start := utcDay(2026, time.May, 10)
+	val := Value{DateRange: DateRange{Start: start}}
+	calls := 0
+	cons := Constraints{
+		MaxDays: 3,
+		DisabledDate: func(d time.Time) bool {
+			if d.Location() == east {
+				calls++
+			}
+			return false
+		},
+	}
+	origin := time.Date(2026, time.May, 19, 0, 0, 0, 0, east)
+	target := time.Date(2026, time.May, 20, 0, 0, 0, 0, east)
+	if _, ok := MoveDay(origin, target, ModeRange, val, cons, time.Sunday); ok {
+		t.Fatal("MoveDay past MaxDays should fail")
+	}
+	if calls != 0 {
+		t.Fatalf("MoveDay scanned %d out-of-range days past MaxDays, want 0", calls)
+	}
+
+	// Verify Min/Max boundary rejection still preserves valid inward recovery.
+	minMaxCons := Constraints{Min: utcDay(2026, time.May, 5), Max: utcDay(2026, time.May, 20)}
+	if _, ok := MoveDay(utcDay(2026, time.May, 20), utcDay(2026, time.May, 21), ModeDay, Value{}, minMaxCons, time.Sunday); ok {
+		t.Fatal("MoveDay past Max should fail")
+	}
+	if _, ok := MoveDay(utcDay(2026, time.May, 5), utcDay(2026, time.May, 4), ModeDay, Value{}, minMaxCons, time.Sunday); ok {
+		t.Fatal("MoveDay before Min should fail")
+	}
+	if got, ok := MoveDay(utcDay(2026, time.May, 1), utcDay(2026, time.May, 2), ModeDay, Value{}, minMaxCons, time.Sunday); !ok || DateNumber(got) != 20260505 {
+		t.Fatalf("MoveDay inward toward Min = (%v, %v), want (2026-05-05, true)", got, ok)
+	}
+}
+
+func TestPopoverGeometryGuardsNaNAndClampsViewportRoom(t *testing.T) {
+	m := testCalendarMetrics()
+	nan := float32(math.NaN())
+	inf := float32(math.Inf(1))
+	anchor := Rect{X: 0, Y: 100, W: 200, H: 32}
+
+	for _, tc := range []struct {
+		name                         string
+		vh, above, below, edge, natH float32
+		anchor                       Rect
+	}{
+		{"nan-vh", nan, 80, 400, 12, 350, anchor},
+		{"nan-above", 600, nan, 400, 12, 350, anchor},
+		{"nan-below", 600, 80, nan, 12, 350, anchor},
+		{"nan-edge", 600, 80, 400, nan, 350, anchor},
+		{"nan-natural", 600, 80, 400, 12, nan, anchor},
+		{"inf-below", 600, 80, inf, 12, 350, anchor},
+		{"nan-anchor", 600, 80, 400, 12, 350, Rect{X: nan, Y: 100, W: 200, H: 32}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, room := ChooseDatePopoverPlacement(tc.vh, tc.anchor, tc.above, tc.below, tc.edge, tc.natH)
+			if math.IsNaN(float64(room)) || math.IsInf(float64(room), 0) || room < 0 {
+				t.Fatalf("ChooseDatePopoverPlacement returned non-finite/negative room %v", room)
+			}
+		})
+	}
+
+	for _, pair := range [][2]float32{{nan, 12}, {400, nan}, {inf, 12}, {400, inf}} {
+		capH := DatePopoverPresetsCap(pair[0], pair[1], true, ModeRange, true, m)
+		if math.IsNaN(float64(capH)) || math.IsInf(float64(capH), 0) || capH < 0 {
+			t.Fatalf("DatePopoverPresetsCap(%v, %v) = %v, want finite >= 0", pair[0], pair[1], capH)
+		}
+	}
+
+	// Offscreen anchors must clamp PickerPopoverMetrics room to the viewport budget.
+	for _, offAnchor := range []Rect{
+		{X: 0, Y: 800, W: 200, H: 32},
+		{X: 0, Y: -200, W: 200, H: 32},
+		{X: 0, Y: nan, W: 200, H: 32},
+	} {
+		_, edge, room := PickerPopoverMetrics(ReelCalendar, 800, 600, offAnchor)
+		maxRoom := max(float32(160), 600-2*edge)
+		if math.IsNaN(float64(room)) || math.IsInf(float64(room), 0) || room > maxRoom {
+			t.Fatalf("PickerPopoverMetrics(%+v) room = %v, want finite <= %v", offAnchor, room, maxRoom)
+		}
+	}
+}

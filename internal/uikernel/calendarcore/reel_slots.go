@@ -89,7 +89,7 @@ func (p ReelDomain) Resolve(candidate time.Time) (time.Time, bool) {
 	if p.Layout == ReelTime {
 		return candidate, true
 	}
-	return ClampMomentToValidDay(candidate, p.MinDay, p.MaxDay, p.Constraints)
+	return clampMomentToValidDay(candidate, p.MinDay, p.MaxDay, p.Constraints, NormalizeMinuteStep(p.MinuteStep))
 }
 
 // Allowed reports whether candidate is permitted in p.
@@ -225,9 +225,10 @@ func (p ReelDomain) IndexFor(draft time.Time, kind ReelColKind) int {
 	}
 }
 
-// CandidateForSlot builds the unvalidated candidate moment after moving column
-// sp to rawSlot, returning the candidate and the clamped raw slot index.
-func (p ReelDomain) CandidateForSlot(draft time.Time, sp ReelColSpec, rawSlot int) (candidate time.Time, clampedRaw int) {
+// candidateForSlot builds the unvalidated candidate moment after moving column
+// sp to rawSlot, returning the candidate, clamped raw slot index, and whether
+// the slot mapped to an existing local civil instant.
+func (p ReelDomain) candidateForSlot(draft time.Time, sp ReelColSpec, rawSlot int) (candidate time.Time, clampedRaw int, ok bool) {
 	var discrete int
 	if sp.Cyclic {
 		discrete = ModFloor(rawSlot, sp.Count)
@@ -267,24 +268,24 @@ func (p ReelDomain) CandidateForSlot(draft time.Time, sp ReelColSpec, rawSlot in
 		hr = discrete*12 + (hr % 12)
 	}
 
-	if cand, ok := wallSlot(yr, mo, dy, hr, mn, loc, draft); ok {
-		return cand, clampedRaw
+	if cand, valid := wallSlot(yr, mo, dy, hr, mn, loc, draft); valid {
+		return cand, clampedRaw, true
 	}
 	// Date edits may land on a day with a missing hour. Keep that day
 	// when possible. Direct clock edits into a gap leave the draft intact.
 	if sp.Kind < ReelColHour {
-		if day, ok := civilDateExact(yr, mo, dy, loc); ok {
-			if cand, ok := momentOnCivilDay(day, hr, mn, p.MinuteStep, loc); ok {
-				return cand, clampedRaw
+		if day, exists := civilDateExact(yr, mo, dy, loc); exists {
+			if cand, valid := momentOnCivilDay(day, hr, mn, NormalizeMinuteStep(p.MinuteStep), loc); valid {
+				return cand, clampedRaw, true
 			}
 		}
 	}
-	return draft, clampedRaw
+	return draft, clampedRaw, false
 }
 
 // StepSlot resolves the target slot for a directional step delta from current.
-// For day columns with DisabledDate set, it searches outward in the requested
-// direction so blocked days are skipped rather than snapping back.
+// For day columns, it skips missing civil days and (when DisabledDate is set)
+// blocked days in the requested direction rather than snapping back.
 func (p ReelDomain) StepSlot(draft time.Time, sp ReelColSpec, current, delta int) (slot int, ok bool) {
 	if delta == 0 {
 		return current, false
@@ -299,16 +300,29 @@ func (p ReelDomain) StepSlot(draft time.Time, sp ReelColSpec, current, delta int
 			if !sp.Cyclic {
 				target = max(0, min(target, sp.Count-1))
 			}
-			cand, _ := p.CandidateForSlot(draft, sp, target)
-			if p.IndexFor(cand, sp.Kind) == ModFloor(target, sp.Count) {
+			cand, _, valid := p.candidateForSlot(draft, sp, target)
+			if valid && p.IndexFor(cand, sp.Kind) == ModFloor(target, sp.Count) {
 				return target, true
 			}
 			target += direction
 		}
 		return current, false
 	}
-	if p.Constraints.DisabledDate == nil || (sp.Kind != ReelColRelativeDay && sp.Kind != ReelColCalendarDay) {
+	if sp.Kind != ReelColRelativeDay && sp.Kind != ReelColCalendarDay {
 		return target, true
+	}
+	if p.Constraints.DisabledDate == nil {
+		lo, hi := ColumnBoundsRange(sp, draft)
+		clamped := max(lo, min(hi, target))
+		var exists bool
+		if sp.Kind == ReelColCalendarDay {
+			_, exists = civilDateExact(draft.Year(), draft.Month(), clamped+1, draft.Location())
+		} else {
+			_, exists = civilDateExact(p.MinDay.Year(), p.MinDay.Month(), p.MinDay.Day()+clamped, draft.Location())
+		}
+		if exists {
+			return target, true
+		}
 	}
 	lo, hi := ColumnBoundsRange(sp, draft)
 	direction := 1
@@ -345,14 +359,37 @@ func (p ReelDomain) StepSlot(draft time.Time, sp ReelColSpec, current, delta int
 	return current, false
 }
 
+// RelativeDaySlot resolves offset slot idx from p.MinDay to its exact local
+// civil day, reporting ok=false when that calendar date is skipped in
+// p.MinDay's location and whether an existing day is dimmed under p.
+func (p ReelDomain) RelativeDaySlot(idx int) (day time.Time, dimmed, ok bool) {
+	d, exists := civilDateExact(p.MinDay.Year(), p.MinDay.Month(), p.MinDay.Day()+idx, p.MinDay.Location())
+	if !exists {
+		return time.Time{}, true, false
+	}
+	return d, !DayAllowed(d, p.MinDay, p.MaxDay, p.Constraints), true
+}
+
 // MonthDimmed reports whether monthIdx (0..11) in draft's year lies completely
 // outside [p.MinDay, p.MaxDay].
 func (p ReelDomain) MonthDimmed(draft time.Time, monthIdx int) bool {
-	mo := time.Month(monthIdx + 1)
-	lastDay := DaysInMonth(draft.Year(), mo)
-	monthFirst := CivilDate(draft.Year(), mo, 1, draft.Location())
-	monthLast := CivilDate(draft.Year(), mo, lastDay, draft.Location())
-	return DateNumber(monthLast) < DateNumber(p.MinDay) || DateNumber(monthFirst) > DateNumber(p.MaxDay)
+	y := draft.Year()
+	mo := monthIdx
+	if mo < 0 || mo >= 12 {
+		q := mo / 12
+		r := mo % 12
+		if r < 0 {
+			r += 12
+			q--
+		}
+		y += q
+		mo = r
+	}
+	month := mo + 1
+	lastDay := daysInGregorianMonth(y, time.Month(month))
+	monthFirst := civilSerialYMD(y, month, 1)
+	monthLast := civilSerialYMD(y, month, lastDay)
+	return monthLast < CivilSerial(p.MinDay) || monthFirst > CivilSerial(p.MaxDay)
 }
 
 // CalendarDayEntry formats the day-of-month label and dimmed state for idx (0..30).
@@ -363,7 +400,10 @@ func (p ReelDomain) CalendarDayEntry(draft time.Time, idx int) (text string, dim
 	if dayNum > maxInMonth {
 		return text, true
 	}
-	d := CivilDate(draft.Year(), draft.Month(), dayNum, draft.Location())
+	d, ok := civilDateExact(draft.Year(), draft.Month(), dayNum, draft.Location())
+	if !ok {
+		return text, true
+	}
 	return text, !DayAllowed(d, p.MinDay, p.MaxDay, p.Constraints)
 }
 

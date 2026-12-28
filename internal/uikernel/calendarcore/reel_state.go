@@ -36,6 +36,7 @@ type ReelColumnState struct {
 	PressY           float32
 	DragAccum        float32
 	DragRaw          float32
+	dragPreRaw       float32
 	DragOriginTarget float32
 	LastDragRawSlot  int
 	LastDragConsGen  uint64
@@ -105,6 +106,7 @@ func (c *ReelColumnState) RetireInput() {
 	c.Dragging = false
 	c.DragMoved = false
 	c.DragAccum = 0
+	c.dragPreRaw = 0
 	c.HasDragRawSlot = false
 	c.WheelAcc = 0
 	c.ClearTypeahead()
@@ -117,15 +119,33 @@ func (c *ReelColumnState) Halt() {
 	c.ForceJump = true
 }
 
+// SyncDragBase refreshes the drag origin to the current visible position
+// while a press has not yet crossed the drag threshold.
+func (c *ReelColumnState) SyncDragBase(shown float32) {
+	if !c.Dragging || c.DragMoved || !kernelbase.IsFinite32(shown) {
+		return
+	}
+	c.Shown = shown
+	c.DragRaw = shown + c.dragPreRaw
+	shownSlot := int(math.Round(float64(shown)))
+	targetSlot := int(math.Round(float64(c.Target)))
+	c.HasDragRawSlot = shownSlot == targetSlot
+	c.LastDragRawSlot = c.SlotBase + shownSlot
+}
+
 // UpdateDrag advances a pointer drag by dy DIPs and reports the rounded raw
 // slot to preview once drag travel crosses ReelDragThreshold.
 func (c *ReelColumnState) UpdateDrag(dy, rowH float32) (rawSlot int, apply bool) {
 	if dy == 0 || !kernelbase.IsFinite32(dy) || !kernelbase.PosFinite32(rowH) {
 		return 0, false
 	}
+	delta := -dy / rowH
 	c.DragAccum += kernelbase.Abs32(dy)
 	c.DragMoved = c.DragMoved || c.DragAccum > ReelDragThreshold
-	c.DragRaw -= dy / rowH
+	if !c.DragMoved {
+		c.dragPreRaw += delta
+	}
+	c.DragRaw += delta
 	if !kernelbase.IsFinite32(c.DragRaw) {
 		c.DragRaw = c.Target
 		return 0, false
@@ -398,7 +418,7 @@ func (s *ReelState) SyncColumns(p ReelDomain, direct bool) {
 		info := kinds[i]
 		want := p.IndexFor(s.Draft, info.Kind)
 		want = max(0, min(info.Count-1, want))
-		if direct {
+		if direct && !col.Dragging {
 			col.SlotBase = 0
 			col.retarget(want, info, float32(want))
 			col.Shown = col.Target
@@ -430,6 +450,7 @@ func (s *ReelState) BeginDrag(colIdx int, y float32, p ReelDomain) {
 	col.DragMoved = false
 	col.DragAccum = 0
 	col.DragRaw = col.Shown
+	col.dragPreRaw = 0
 	col.WheelAcc = 0
 	shownSlot := int(math.Round(float64(col.Shown)))
 	targetSlot := int(math.Round(float64(col.Target)))
@@ -493,6 +514,19 @@ func (s *ReelState) ApplySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 	s.applySlot(colIdx, specs, rawSlot, snapActive, p, base, nil)
 }
 
+// ApplySlotFrom applies rawSlot to column colIdx starting from base instead of
+// the current Draft, so chunked typeahead preserves anchor date fields across
+// intermediate prefix matches.
+func (s *ReelState) ApplySlotFrom(colIdx int, specs []ReelColSpec, rawSlot int, base time.Time, p ReelDomain) {
+	if colIdx < 0 || colIdx >= len(specs) || colIdx >= MaxReelColumns {
+		return
+	}
+	if base.IsZero() {
+		base = s.Draft
+	}
+	s.applySlot(colIdx, specs, rawSlot, true, p, base, nil)
+}
+
 // ReleaseDrag snaps a drag or fling from the same draft used by its previews.
 func (s *ReelState) ReleaseDrag(colIdx int, specs []ReelColSpec, slot int, p ReelDomain) {
 	if colIdx < 0 || colIdx >= len(specs) || colIdx >= MaxReelColumns || !s.Cols[colIdx].Dragging {
@@ -522,13 +556,13 @@ func (s *ReelState) applySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 		col.LastDragRawSlot = rawSlot
 		col.LastDragConsGen = s.ConstraintGen
 	}
-	candidate, clampedRaw := p.CandidateForSlot(base, sp, rawSlot)
+	candidate, clampedRaw, ok := p.candidateForSlot(base, sp, rawSlot)
 	resolved := s.Draft
-	if !SameWallMoment(candidate, s.Draft) {
+	if ok && !SameWallMoment(candidate, s.Draft) {
 		if resolve == nil {
 			resolve = p.Resolve
 		}
-		if next, ok := resolve(candidate); ok {
+		if next, resolvedOK := resolve(candidate); resolvedOK {
 			resolved = next
 		}
 	}
@@ -559,7 +593,8 @@ func (s *ReelState) applySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 	s.Draft = resolved
 	s.PendingSpeak = true
 
-	// Keep cyclic targets on the nearest turn when constraints move a column.
+	// Keep cyclic targets on the nearest turn when constraints move a column,
+	// and retire any sibling column's stale typeahead session.
 	for i, other := range specs {
 		if i >= MaxReelColumns {
 			break
@@ -567,6 +602,7 @@ func (s *ReelState) applySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 		if i == colIdx {
 			continue
 		}
+		s.Cols[i].ClearTypeahead()
 		want := p.IndexFor(s.Draft, other.Kind)
 		s.Cols[i].retarget(want, other, s.Cols[i].Target)
 	}
@@ -615,7 +651,7 @@ func (s *ReelState) Commit(confirmed time.Time, p ReelDomain) {
 
 // Reset discards the uncommitted draft, reseeds from value/now, and syncs drums.
 func (s *ReelState) Reset(value, now time.Time, p ReelDomain, reduced bool) {
-	s.Halt()
+	s.RetireInput()
 	s.SeedFrom(value, now, p)
 	s.SyncColumns(p, reduced)
 }

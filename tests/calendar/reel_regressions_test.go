@@ -197,3 +197,186 @@ func absDiffU8(a, b uint8) int {
 	}
 	return int(b - a)
 }
+
+func TestDateReelReducedMotionDynamicConstraintKeepsDragAndEscapeRollback(t *testing.T) {
+	initial := time.Date(2026, time.May, 10, 12, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(initial)
+	blockDay12 := ui.NewSignal(false)
+	var state calendar.DateReelState
+
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(16)).Children(func() {
+			calendar.DateReel(&state, val, calendar.DateReelOptions{
+				Label:  prop.Str("Schedule"),
+				Layout: calendar.DateReelRelative,
+				Clock:  calendar.DateReelClock24,
+				Today:  func() time.Time { return initial },
+				Constraints: func() calendar.DateConstraints {
+					blocked := blockDay12.Get()
+					return calendar.DateConstraints{
+						DisabledDate: func(d time.Time) bool {
+							return blocked && d.Day() == 12
+						},
+					}
+				},
+			})
+		})
+	}, testkit.WithSize(520, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	day := tt.MustAccessByRole(ui.RoleStepper, "Day")
+	pt := day.Bounds.Center()
+	tt.Press(pt, 0)
+	// Drag upward by 2 rows (42 DIP/row) to preview 2026-05-12.
+	tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y - 84})
+	tt.Frame()
+	if state.Draft().Day() != 12 {
+		t.Fatalf("drag preview day = %v, want May 12", state.Draft())
+	}
+
+	// Block May 12 mid-drag under reduced motion; drag must stay live.
+	blockDay12.Set(true)
+	tt.Frame()
+	if state.Draft().Day() != 13 {
+		t.Fatalf("reclamped preview day = %v, want May 13", state.Draft())
+	}
+
+	// Continue dragging further while holding the pointer down.
+	tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y - 168})
+	tt.Frame()
+	if state.Draft().Day() != 14 {
+		t.Fatalf("continued drag day = %v, want May 14", state.Draft())
+	}
+
+	// Escape cancels the active drag and rolls back to May 10.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if state.Draft().Day() != 10 {
+		t.Fatalf("Escape rollback day = %v, want May 10", state.Draft())
+	}
+	tt.Release(ui.Point{X: pt.X, Y: pt.Y - 168})
+}
+
+func TestDateReelResetAnimatesWhenMotionEnabled(t *testing.T) {
+	initial := time.Date(2026, time.May, 10, 14, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(initial)
+	var state calendar.DateReelState
+
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(16)).Children(func() {
+			calendar.DateReel(&state, val, calendar.DateReelOptions{
+				Label:      prop.Str("Reminder"),
+				Layout:     calendar.DateReelTime,
+				Clock:      calendar.DateReelClock24,
+				Today:      func() time.Time { return initial },
+				ShowCancel: true,
+			})
+		})
+	}, testkit.WithSize(460, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(false))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if err := tt.Click("Hour"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if state.Draft().Hour() != 16 {
+		t.Fatalf("draft before reset = %v, want 16:00", state.Draft())
+	}
+	if tt.Animating() {
+		t.Fatal("expected settled drums before clicking Reset")
+	}
+
+	if err := tt.Click("Reset"); err != nil {
+		t.Fatal(err)
+	}
+	if state.Draft().Hour() != 14 {
+		t.Fatalf("draft after reset = %v, want 14:00", state.Draft())
+	}
+	if !tt.Animating() {
+		t.Fatal("Reset with reduced motion disabled hard-jumped instead of starting spring animation")
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("Reset animation did not settle")
+	}
+}
+
+func TestDateReelSkippedCivilDaySlotBlankInRelativeAndSkippedByKeys(t *testing.T) {
+	apia, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Skipf("Pacific/Apia tzdata unavailable: %v", err)
+	}
+	dec28 := time.Date(2011, time.December, 28, 0, 0, 0, 0, apia)
+	dec29 := time.Date(2011, time.December, 29, 12, 0, 0, 0, apia)
+	jan02 := time.Date(2012, time.January, 2, 0, 0, 0, 0, apia)
+	cons := calendar.DateConstraints{Min: dec28, Max: jan02}
+
+	t.Run("relative-slot-blank-and-keys-skip", func(t *testing.T) {
+		val := ui.NewSignal(dec29)
+		var state calendar.DateReelState
+		tt := testkit.New(t, func() {
+			ui.Box().Style(s.Padding(16)).Children(func() {
+				calendar.DateReel(&state, val, calendar.DateReelOptions{
+					Label:       prop.Str("Date"),
+					Layout:      calendar.DateReelRelative,
+					Clock:       calendar.DateReelClock24,
+					Today:       func() time.Time { return dec29 },
+					Constraints: func() calendar.DateConstraints { return cons },
+				})
+			})
+		}, testkit.WithSize(520, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		dayCol := tt.MustAccessByRole(ui.RoleStepper, "Day")
+		img := tt.Image()
+		// Center row (slot for Dec 29 "Today") sits at midY; the skipped Dec 30 slot
+		// sits ~42 DIP below center, and Dec 31 sits ~81 DIP below center.
+		midY := dayCol.Bounds.Y + dayCol.Bounds.H/2
+		// Sample background from a corner inside the drum outside the lens band.
+		bg := img.RGBAAt(int(dayCol.Bounds.X+4), int(dayCol.Bounds.Y+4))
+		countInk := func(yCenter float32) int {
+			ink := 0
+			for y := int(yCenter - 10); y <= int(yCenter+10); y++ {
+				for x := int(dayCol.Bounds.X) + 6; x < int(dayCol.Bounds.X+dayCol.Bounds.W)-6; x++ {
+					p := img.RGBAAt(x, y)
+					if absDiffU8(p.R, bg.R)+absDiffU8(p.G, bg.G)+absDiffU8(p.B, bg.B) > 40 {
+						ink++
+					}
+				}
+			}
+			return ink
+		}
+		// Skipped Dec 30 slot (+1 slot, yOff = +42) must have no text ink, while
+		// existing Dec 31 slot (+2 slots, yOff ≈ +79) must render its label.
+		skippedInk := countInk(midY + 42)
+		nextDayInk := countInk(midY + 79)
+		if nextDayInk == 0 {
+			t.Fatalf("expected visible ink for 2011-12-31 at +2 slot band, got 0")
+		}
+		if skippedInk != 0 {
+			t.Fatalf("skipped 2011-12-30 relative slot rendered %d ink pixels (borrowed adjacent day label), want 0", skippedInk)
+		}
+
+		// Keyboard stepping from Dec 29 skips Dec 30 to Dec 31 and back.
+		if err := tt.Click("Day"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		if state.Draft().Day() != 31 {
+			t.Fatalf("KeyDown from 2011-12-29 landed on %v, want 2011-12-31", state.Draft())
+		}
+		tt.Key(0, ui.KeyUp)
+		tt.Frame()
+		if state.Draft().Day() != 29 {
+			t.Fatalf("KeyUp from 2011-12-31 landed on %v, want 2011-12-29", state.Draft())
+		}
+	})
+}

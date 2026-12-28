@@ -64,31 +64,31 @@ func TestReelDatesBoundsAndClamping(t *testing.T) {
 		t.Fatalf("empty explicit bounds without Min = %v..%v", minR2, maxR2)
 	}
 
-	// ClampMomentToValidDay: below min, above max, symmetric search forward & backward, all blocked.
+	// clampMomentToValidDay: below min, above max, symmetric search forward & backward, all blocked.
 	minB, maxB := utcDay(2026, time.May, 1), utcDay(2026, time.May, 20)
-	clamped, ok := ClampMomentToValidDay(time.Date(2026, time.April, 20, 9, 30, 0, 0, time.UTC), minB, maxB, Constraints{})
+	clamped, ok := clampMomentToValidDay(time.Date(2026, time.April, 20, 9, 30, 0, 0, time.UTC), minB, maxB, Constraints{}, 1)
 	if !ok || DateNumber(clamped) != 20260501 || clamped.Hour() != 9 || clamped.Minute() != 30 {
 		t.Fatalf("clamp below min = %v %v", clamped, ok)
 	}
-	clamped, ok = ClampMomentToValidDay(time.Date(2026, time.June, 1, 9, 30, 0, 0, time.UTC), minB, maxB, Constraints{})
+	clamped, ok = clampMomentToValidDay(time.Date(2026, time.June, 1, 9, 30, 0, 0, time.UTC), minB, maxB, Constraints{}, 1)
 	if !ok || DateNumber(clamped) != 20260520 {
 		t.Fatalf("clamp above max = %v %v", clamped, ok)
 	}
 	// Blocked day 10 and 11 -> outward search offset=1 hits backward day 9!
-	clamped, ok = ClampMomentToValidDay(time.Date(2026, time.May, 10, 8, 0, 0, 0, time.UTC), minB, maxB, Constraints{
+	clamped, ok = clampMomentToValidDay(time.Date(2026, time.May, 10, 8, 0, 0, 0, time.UTC), minB, maxB, Constraints{
 		DisabledDate: func(d time.Time) bool { return d.Day() == 10 || d.Day() == 11 },
-	})
+	}, 1)
 	if !ok || DateNumber(clamped) != 20260509 {
 		t.Fatalf("clamp outward backward = %v %v", clamped, ok)
 	}
 	// Blocked day 10 only -> prefers forward day 11 on tie.
-	clamped, ok = ClampMomentToValidDay(time.Date(2026, time.May, 10, 8, 0, 0, 0, time.UTC), minB, maxB, Constraints{
+	clamped, ok = clampMomentToValidDay(time.Date(2026, time.May, 10, 8, 0, 0, 0, time.UTC), minB, maxB, Constraints{
 		DisabledDate: func(d time.Time) bool { return d.Day() == 10 },
-	})
+	}, 1)
 	if !ok || DateNumber(clamped) != 20260511 {
 		t.Fatalf("clamp outward forward = %v %v", clamped, ok)
 	}
-	if _, ok := ClampMomentToValidDay(nowUTC, minB, maxB, Constraints{DisabledDate: func(time.Time) bool { return true }}); ok {
+	if _, ok := clampMomentToValidDay(nowUTC, minB, maxB, Constraints{DisabledDate: func(time.Time) bool { return true }}, 1); ok {
 		t.Fatal("all blocked should return ok=false")
 	}
 
@@ -635,12 +635,12 @@ func TestReelMidnightDSTClampAndPresetStayOnAllowedDay(t *testing.T) {
 	onlyDay := CivilDate(2018, time.November, 4, sp)
 	cons := Constraints{Min: onlyDay, Max: onlyDay}
 	prevInput := time.Date(2018, time.November, 3, 0, 30, 0, 0, sp)
-	clamped, ok := ClampMomentToValidDay(prevInput, onlyDay, onlyDay, cons)
+	clamped, ok := clampMomentToValidDay(prevInput, onlyDay, onlyDay, cons, 1)
 	if ok && !DayAllowed(clamped, onlyDay, onlyDay, cons) {
-		t.Fatalf("ClampMomentToValidDay returned disallowed day %v with ok=true", clamped)
+		t.Fatalf("clampMomentToValidDay returned disallowed day %v with ok=true", clamped)
 	}
 	if !ok || DateNumber(clamped) != 20181104 {
-		t.Fatalf("ClampMomentToValidDay = (%v, %v), want allowed instant on 2018-11-04", clamped, ok)
+		t.Fatalf("clampMomentToValidDay = (%v, %v), want allowed instant on 2018-11-04", clamped, ok)
 	}
 
 	// ReelTime preset at 00:30 applied to 2018-11-04 draft must stay on 2018-11-04.
@@ -665,9 +665,9 @@ func TestReelSnapAndClampPreserveFallBackSecondHour(t *testing.T) {
 	}
 	minD := CivilDate(2024, time.November, 1, ny)
 	maxD := CivilDate(2024, time.November, 10, ny)
-	clamped, ok := ClampMomentToValidDay(second0130, minD, maxD, Constraints{})
+	clamped, ok := clampMomentToValidDay(second0130, minD, maxD, Constraints{}, 1)
 	if !ok || !clamped.Equal(second0130) {
-		t.Fatalf("ClampMomentToValidDay shifted already-valid fallback hour: got (%v, %v), want %v", clamped, ok, second0130)
+		t.Fatalf("clampMomentToValidDay shifted already-valid fallback hour: got (%v, %v), want %v", clamped, ok, second0130)
 	}
 }
 

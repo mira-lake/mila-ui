@@ -115,8 +115,7 @@ func dateColumnPaintSig(sn *reelCardSnap, spec calendarcore.ReelColSpec, centerS
 			var dimmed bool
 			switch spec.Kind {
 			case calendarcore.ReelColRelativeDay:
-				day := calendarcore.AddCivilDays(p.MinDay, idx)
-				dimmed = !calendarcore.DayAllowed(day, p.MinDay, p.MaxDay, p.Constraints)
+				_, dimmed, _ = p.RelativeDaySlot(idx)
 			case calendarcore.ReelColMonth:
 				dimmed = p.MonthDimmed(sn.draft, idx)
 			case calendarcore.ReelColCalendarDay:
@@ -211,6 +210,16 @@ func (ctrl *reelCardCtrl) mountColumnMotion(colKey string) *reelColumnMotion {
 }
 
 func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string, colMotion *reelColumnMotion) ui.Reader[reelDrumMeta] {
+	var animSlotMemo *ui.Memo[int]
+	if colMotion != nil && (colKey == "day" || colKey == "month") {
+		animSlotMemo = ui.NewMemo(func() int {
+			v := colMotion.anim.Get()
+			if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
+				return 0
+			}
+			return int(math.Round(float64(v)))
+		})
+	}
 	return readers.MemoFunc(func() reelDrumMeta {
 		sn := ctrl.snapMemo.Get()
 		tok := ctrl.tokens.Get()
@@ -226,7 +235,11 @@ func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string, colMotion *reelColumn
 		centerSlot := entryIdx
 		// Before a pending jump, the animation still uses the previous origin.
 		if colMotion != nil && !sn.state.core.Cols[idx].ForceJump {
-			centerSlot = spec.SlotBase + int(math.Round(float64(colMotion.anim.Peek())))
+			if animSlotMemo != nil {
+				centerSlot = spec.SlotBase + animSlotMemo.Get()
+			} else {
+				centerSlot = spec.SlotBase + int(math.Round(float64(colMotion.anim.Peek())))
+			}
 		}
 		val, _ := reelEntry(c, sn.domain, spec, &sn.state.metrics, sn.draft, entryIdx)
 		lo, hi := calendarcore.ColumnBoundsRange(spec, sn.draft)

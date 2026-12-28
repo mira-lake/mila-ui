@@ -316,6 +316,46 @@ func TestDateReelTapDuringSpringPreservesDraft(t *testing.T) {
 	}
 }
 
+func TestDateReelPressWhileAnimatingWaitThenSmallDragKeepsSettledValue(t *testing.T) {
+	today := calDay(2026, 1, 31)
+	value := ui.NewSignal(today.Add(9 * time.Hour))
+	var state calendar.DateReelState
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, value, calendar.DateReelOptions{
+			Today: constTime(today),
+			Clock: calendar.DateReelClock24,
+		})
+	}, testkit.WithSize(520, 540), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(false))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	nextVal := today.Add(15 * time.Hour)
+	value.Set(nextVal)
+	tt.Frame()
+	if !tt.MotionPending() {
+		t.Fatal("expected the hour drum to be moving toward 15:00")
+	}
+
+	hour := tt.MustAccessByRole(ui.RoleStepper, "Hour")
+	pt := hour.Bounds.Center()
+	// Press while the wheel is still near 09:00, then hold until it settles at 15:00.
+	tt.Press(pt, 0)
+	tt.Advance(time.Second)
+	tt.Frame()
+	// Drag slightly past the 2.5 DIP threshold (4 DIP << half row), pause to clear velocity, then release.
+	tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y - 4})
+	tt.Frame()
+	if got := state.Draft(); !got.Equal(nextVal) {
+		t.Fatalf("small drag after spring settled jumped preview to %v, want %v", got, nextVal)
+	}
+	tt.Advance(200 * time.Millisecond)
+	tt.Release(ui.Point{X: pt.X, Y: pt.Y - 4})
+	tt.Frame()
+	if got := state.Draft(); !got.Equal(nextVal) {
+		t.Fatalf("small drag release after spring settled landed on %v, want %v", got, nextVal)
+	}
+}
+
 func TestDateReelPickerWithLocalState(t *testing.T) {
 	initial := calDay(2026, 1, 31).Add(9 * time.Hour)
 	value := ui.NewSignal(initial)
