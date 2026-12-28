@@ -58,11 +58,15 @@ func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session 
 	categoryChanged := session.trigger.CategoryFilter == "" && session.effectiveCategory != state.comp.activeCategory
 	prefixRemoved := session.trigger.CategoryFilter != "" && state.ed.keyTextPending && liveText != session.buildText
 	if state.Text == liveText && (categoryChanged || prefixRemoved) {
+		revision := session.revision
 		o.compCategories = readCompletionCategories(o.Completion)
 		start, end := state.TextSelection()
 		session = resolveCompletionSession(state, o, start, end, false, true)
+		if state.closed || state.ed.draftRevision != revision || state.Text != liveText {
+			return true
+		}
 		if !session.open {
-			return state.Text != liveText
+			return false
 		}
 	}
 	if liveText != session.buildText || state.Text != session.buildText || !composercore.ValidateTrigger(liveText, session.trigger) {

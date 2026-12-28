@@ -116,16 +116,6 @@ func (st draftFileStash) count() int {
 	return st.files.StashedLen(st.stashID)
 }
 
-func (s *State) discardAllFileStashes() {
-	if s == nil {
-		return
-	}
-	s.orch.checkoutFileStash.discard()
-	s.orch.checkoutFiles = nil
-	s.orch.detachedVersion = nil
-	s.tray.draftBox.discardStashes()
-}
-
 func (s *State) hasFileStashFor(files *dropzone.State) bool {
 	if s == nil || files == nil {
 		return false
@@ -141,34 +131,42 @@ func (s *State) hasFileStashFor(files *dropzone.State) bool {
 	return false
 }
 
+// A stash belongs to its container, but does not grant access to a
+// replacement selection the host installed while attachments were hidden.
+func (s *State) currentFileSelection(files *dropzone.State) bool {
+	box := &s.tray.draftBox
+	return files != nil && box.fileSource.Value() == files && box.fileEpoch == files.Epoch()
+}
+
 func (s *State) ownsDisabledFiles(files, prevActive *dropzone.State, wasDetached bool) bool {
-	if s == nil || files == nil {
-		return false
-	}
-	if s.hasFileStashFor(files) {
-		return true
-	}
-	previouslyOwned := prevActive == files || s.orch.mountedFiles == files || wasDetached
-	return previouslyOwned &&
-		s.tray.draftBox.fileSource.Value() == files &&
-		s.tray.draftBox.fileEpoch == files.Epoch() &&
-		(files.Len() > 0 || files.PendingAsync())
+	return s.currentFileSelection(files) && (s.hasFileStashFor(files) ||
+		(prevActive == files || s.orch.mountedFiles == files || wasDetached) && (files.Len() > 0 || files.PendingAsync()))
 }
 
 func (s *State) draftFiles() *dropzone.State {
-	if s.orch.activeFiles != nil {
-		return s.orch.activeFiles
+	// Stashing temporarily empties the internal selection without changing its owner.
+	if s.mountedOptions == nil || s.mountedOptions.Attachments.Files == nil {
+		return s.att.internalFiles
 	}
-	if s.orch.mountedFiles != nil {
-		return s.orch.mountedFiles
-	}
-	if f := s.att.internalFiles; f != nil {
-		if s.mountedOptions == nil || s.hasFileStashFor(f) ||
-			(s.mountedOptions.Attachments.Files == nil && (f.Len() > 0 || f.PendingAsync())) {
-			return f
-		}
+	// Enabled can change before the next binding pass. A hidden external
+	// source must still own the current selection at the point of use.
+	files := s.orch.mountedFiles
+	if s.currentFileSelection(files) || files != nil && files == s.orch.activeFiles && readers.PeekBool(s.mountedOptions.Attachments.Enabled) {
+		return files
 	}
 	return nil
+}
+
+// A transfer publishes once. A subsequent change in its callback belongs
+// to the host, so only adopt the epoch of our own publication.
+func (s *State) adoptFileSelection(files *dropzone.State, version uint64) bool {
+	if files.Version() != version+1 {
+		return false
+	}
+	if s.tray.draftBox.fileSource.Value() == files {
+		s.tray.draftBox.fileEpoch = files.Epoch()
+	}
+	return true
 }
 
 func (s *State) abortStashedSelection(
@@ -188,7 +186,10 @@ func (s *State) abortStashedSelection(
 		s.att.attachmentResetEpoch == expectedAttReset &&
 		s.draftFiles() == files &&
 		files.Len() == 0 && !files.PendingAsync()
-	if !canRollback || !files.RestoreSelection(stash.stashID) {
+	version := files.Version()
+	if canRollback && files.RestoreSelection(stash.stashID) {
+		s.adoptFileSelection(files, version)
+	} else {
 		stash.discard()
 	}
 }
@@ -202,11 +203,17 @@ func (s *State) stashActiveFiles(files *dropzone.State, expectedCheckout bool) (
 	attReset := s.att.attachmentResetEpoch
 	stash := draftFileStash{files: files}
 	version := files.Version()
+	// StashSelection can publish the empty selection synchronously. Its
+	// files moved with the draft, so no anchor has been deleted.
+	if files.Len() > 0 {
+		s.att.knownFileIDs = nil
+		s.att.knownFilesSynced = false
+	}
 	if id := files.StashSelection(); id != 0 {
 		stash.stashID = id
 	}
 	// A successful stash publishes once. Later mutations belong to the host.
-	if stash.stashID != 0 && files.Version() != version+1 {
+	if stash.stashID != 0 && !s.adoptFileSelection(files, version) {
 		stash.discard()
 		return draftFileStash{}, false
 	}
@@ -221,12 +228,15 @@ func (s *State) stashActiveFiles(files *dropzone.State, expectedCheckout bool) (
 
 func (s *State) restoreStashedFiles(files *dropzone.State, fileStash draftFileStash, fallback []dropzone.Item) {
 	if files != nil {
+		version := files.Version()
 		if fileStash.stashID != 0 && fileStash.files == files && files.RestoreSelection(fileStash.stashID) {
+			s.adoptFileSelection(files, version)
 			return
 		}
 		fileStash.discard()
 		if len(fallback) != 0 || files.Len() != 0 || files.PendingAsync() {
 			files.Replace(fallback)
+			s.adoptFileSelection(files, version)
 		}
 		return
 	}

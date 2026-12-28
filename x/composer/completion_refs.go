@@ -307,7 +307,7 @@ func removeTrackedReferenceAt(state *State, idx int) {
 	if target.Trigger == composercore.TriggerCommand && target.ByteStart == 0 {
 		state.ed.selectedCommand = nil
 	}
-	state.archiveRefsSnapshot(state.Text, state.ed.pillProj.Display, state.ed.refs)
+	state.archiveRefsSnapshot(state.Text, state.ed.pillProj.Display, state.ed.refs, false)
 	state.Text = newText
 	state.ed.lastText = newText
 	state.ed.refs = composercore.ValidateRefs(newText, remaining)

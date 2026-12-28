@@ -398,7 +398,7 @@ func (s *State) StepDraftSlot(delta, slots int) bool {
 // draft slot and any checkout-stashed main draft (while preserving queued
 // orchestration blocks), and returns the active slot index to 0.
 func (s *State) ClearAllDraftSlots() {
-	if s == nil || s.closed {
+	if s == nil || s.closed || s.HasActiveCheckout() && !s.checkoutFilesAvailable() {
 		return
 	}
 	defer s.Refresh()
@@ -427,16 +427,15 @@ func (s *State) ClearAllDraftSlots() {
 	s.att.draftExcludedIDs = nil
 	files := s.draftFiles()
 	s.tray.draftBox = draftBoxState{
+		fileSource:  s.tray.draftBox.fileSource,
+		fileEpoch:   s.tray.draftBox.fileEpoch,
 		limit:       s.tray.draftBox.limit,
 		editorEpoch: s.tray.draftBox.editorEpoch + 1,
 	}
 	s.clearAttachmentsNoRefresh(files)
 
 	checkoutStash.discard()
-	for i := range slots {
-		slots[i].fileStash.discard()
-		slots[i] = draftSlotRecord{}
-	}
+	discardSlotStashes(slots)
 }
 
 func (s *State) syncDraftBox(opts DraftBoxOptions) {
@@ -475,9 +474,7 @@ func (d *draftBoxState) clearPreviewImmediate() {
 	d.pendingAnnounce = false
 }
 
-func (d *draftBoxState) discardStashes() {
-	slots := d.slots
-	d.slots = nil
+func discardSlotStashes(slots []draftSlotRecord) {
 	for i := range slots {
 		slots[i].fileStash.discard()
 		slots[i] = draftSlotRecord{}

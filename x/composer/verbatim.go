@@ -276,7 +276,7 @@ func handleSyntheticOuterPadDeleteKey(
 		return false
 	}
 	liveText := liveCanonicalKeyText(k, state)
-	if liveText != state.Text {
+	if liveText != state.Text || proj.Canonical != liveText {
 		return false
 	}
 	effByte := runeByteOffset(liveText, effStart)

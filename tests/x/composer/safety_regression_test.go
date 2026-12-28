@@ -87,7 +87,33 @@ func TestSameSlotDraftMutationBeforeNextFrameDoesNotResurrectOldText(t *testing.
 		key      ui.Key
 		wantSend []string
 		wantSlot string
+		input    string
+		paste    bool
 	}{
+		{
+			name:     "replace_paste_submit",
+			mutate:   func(st *composer.State) { st.ReplaceDraft("longer") },
+			paste:    true,
+			keyMods:  ui.Cmd,
+			key:      ui.KeyEnter,
+			wantSend: []string{"longerx"},
+		},
+		{
+			name:     "replace_type_submit",
+			mutate:   func(st *composer.State) { st.ReplaceDraft("new") },
+			input:    "x",
+			keyMods:  ui.Cmd,
+			key:      ui.KeyEnter,
+			wantSend: []string{"newx"},
+		},
+		{
+			name:     "clear_type_switch",
+			mutate:   (*composer.State).ClearDraft,
+			input:    "x",
+			keyMods:  ui.Alt,
+			key:      ui.KeyDown,
+			wantSlot: "x",
+		},
 		{
 			name:    "clear_then_submit",
 			mutate:  (*composer.State).ClearDraft,
@@ -126,7 +152,15 @@ func TestSameSlotDraftMutationBeforeNextFrameDoesNotResurrectOldText(t *testing.
 			f.Frame()
 
 			f.batch(
-				func() { tc.mutate(&f.state) },
+				func() {
+					tc.mutate(&f.state)
+					if tc.input != "" {
+						f.Type(tc.input)
+					} else if tc.paste {
+						f.SetClipboard("x")
+						f.Key(ui.Cmd, ui.KeyV)
+					}
+				},
 				func() { f.Key(tc.keyMods, tc.key) },
 			)
 			if tc.key == ui.KeyEnter {
@@ -727,7 +761,7 @@ func TestSiblingComposerDoesNotHijackWindowPasteShortcut(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyV)
 	tt.Frame()
 	if hostPastes != 1 {
-		t.Fatalf("host paste shortcut swallowed by idle Composer: hostPastes=%d", hostPastes)
+		t.Errorf("host paste shortcut swallowed by idle Composer: hostPastes=%d", hostPastes)
 	}
 
 	// 2. Focus outside, hover Composer A with PNG clipboard: Composer A must receive it (not swallowed by Composer B).
@@ -735,6 +769,12 @@ func TestSiblingComposerDoesNotHijackWindowPasteShortcut(t *testing.T) {
 	edA := tt.MustFind("Composer A")
 	tt.MoveTo(edA.Center())
 	tt.Frame()
+	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.URIList, []byte("https://example.org/")), transfer.Bytes(transfer.Text, []byte("text")))))
+	tt.Key(ui.Cmd, ui.KeyV)
+	if hostPastes != 1 {
+		t.Error("web link paste swallowed")
+	}
+	hostPastes = 0
 	png := makeTestPNG(t, 16, 16, color.RGBA{R: 50, G: 120, B: 220, A: 255})
 	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, png))))
 	tt.Key(ui.Cmd, ui.KeyV)
@@ -909,6 +949,7 @@ func TestEditorReplaceProseAndWholePillStripsSyntheticOuterPad(t *testing.T) {
 		{"pill_and_right_prose", 2, 11, "Z", false, "甲Z", 2},
 		{"left_prose_and_pill_with_space", 0, 9, "Z ", false, "Z 乙", 2},
 		{"pill_and_right_prose_with_space", 2, 11, " Z", false, "甲 Z", 3},
+		{"replace_with_newline", 2, 11, "\n", false, "甲\n", 2},
 		{"select_all_paste_with_space", 0, 11, "甲 Z", true, "甲 Z", 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -928,7 +969,9 @@ func TestEditorReplaceProseAndWholePillStripsSyntheticOuterPad(t *testing.T) {
 			click(t, tt, "Message composer")
 			ed.SetTextSelection(tc.selStart, tc.selEnd)
 			tt.Frame()
-			if tc.paste {
+			if tc.insert == "\n" {
+				tt.Key(0, ui.KeyEnter)
+			} else if tc.paste {
 				tt.SetClipboard(tc.insert)
 				tt.Key(ui.Cmd, ui.KeyV)
 			} else {
@@ -940,5 +983,238 @@ func TestEditorReplaceProseAndWholePillStripsSyntheticOuterPad(t *testing.T) {
 				t.Fatalf("got text=%q sel=(%d,%d), want text=%q sel=(%d,%d)", st.Text, a, b, tc.wantText, tc.wantCaret, tc.wantCaret)
 			}
 		})
+	}
+}
+
+func TestDirectTextBeforePillDelete(t *testing.T) {
+	f := newCompletionInputTest(t)
+	f.opts.VerbatimWrap = prop.True
+	f.state.ReplaceDraft("[[foo]]x[[bar]]")
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.editor.SetTextSelection(12, 12)
+	f.Frame()
+	f.batch(func() { f.state.Text = "a"; f.state.Refresh() }, func() { f.Key(0, ui.KeyBackspace) })
+	if f.state.Text != "a" {
+		t.Fatalf("draft=%q", f.state.Text)
+	}
+}
+
+func TestHiddenInternalSelection(t *testing.T) {
+	for _, action := range []string{"slot", "checkout"} {
+		t.Run(action, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			enabled := ui.NewSignal(true)
+			f.opts.Attachments = composer.AttachmentOptions{Enabled: enabled.Get, InlineAnchors: prop.True}
+			f.opts.Orchestration.Enabled = true
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			png := tinyTestPNG(t)
+			f.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, png))))
+			f.Key(ui.Cmd, ui.KeyV)
+			f.state.FlushAttachments()
+			f.Frame()
+			refs := f.state.References()
+			if len(refs) != 1 {
+				t.Fatalf("paste refs=%+v", refs)
+			}
+			id := refs[0].ID
+			data, ok := f.state.AttachmentData(id)
+			if !ok || len(data) == 0 {
+				t.Fatal("missing paste bytes")
+			}
+			if action == "checkout" && !f.state.CheckoutBlock(f.state.EnqueueBlock("queued", nil, nil).ID) {
+				t.Fatal("checkout failed")
+			}
+			f.Frame()
+			enabled.Set(false)
+			f.Frame()
+			if action == "slot" {
+				if !f.state.SelectDraftSlot(1) || !f.state.SelectDraftSlot(0) {
+					t.Error("slot switch failed")
+				}
+			} else {
+				f.state.CancelCheckout()
+			}
+			enabled.Set(true)
+			f.Frame()
+			if got, _ := f.state.AttachmentData(id); !slices.Equal(got, data) || f.state.AnchorToken(id) == "" || f.state.HasActiveCheckout() {
+				t.Fatalf("restored bytes=%d refs=%+v", len(got), f.state.References())
+			}
+		})
+	}
+}
+
+func TestHiddenExternalSelection(t *testing.T) {
+	for _, action := range []string{"slot", "cancel", "commit", "commit_before_refresh", "clear_all"} {
+		t.Run(action, func(t *testing.T) {
+			files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "a", Name: "a.txt", Data: []byte("a")}})
+			t.Cleanup(files.Close)
+			f := newCompletionInputTest(t)
+			enabled := ui.NewSignal(true)
+			f.opts.Attachments = composer.AttachmentOptions{Enabled: enabled.Get, Files: files}
+			f.opts.Orchestration.Enabled = true
+			f.remount()
+			if action == "slot" {
+				if !f.state.SelectDraftSlot(1) {
+					t.Fatal("slot switch failed")
+				}
+			} else if !f.state.CheckoutBlock(f.state.EnqueueBlock("queued", nil, nil).ID) {
+				t.Fatal("checkout failed")
+			}
+			f.Frame()
+			replace := func() { files.Replace([]dropzone.Item{{ID: "b", Name: "b.txt", Data: []byte("host")}}) }
+			if action == "commit_before_refresh" {
+				f.batch(func() { enabled.Set(false); replace(); f.state.CommitCheckout() })
+			} else {
+				enabled.Set(false)
+				f.Frame()
+				if action == "clear_all" {
+					f.state.ClearAllDraftSlots()
+					f.Frame()
+					if !f.state.CancelCheckout() || files.Len() != 0 {
+						t.Fatal("clear lost checkout owner")
+					}
+					return
+				}
+				if action == "slot" {
+					if !f.state.SelectDraftSlot(0) || !files.HasItem("a") {
+						t.Fatal("missing restored file")
+					}
+					f.Frame()
+					if !f.state.SelectDraftSlot(1) || files.Len() != 0 {
+						t.Fatal("file followed empty slot")
+					}
+					return
+				}
+				replace()
+				f.state.Refresh()
+				f.Frame()
+				if action == "cancel" {
+					f.state.CancelCheckout()
+				} else {
+					f.state.CommitCheckout()
+				}
+			}
+			if data, _ := files.ItemData("b"); string(data) != "host" || !f.state.HasActiveCheckout() || len(f.state.OrchestrationBlocks()[0].Messages[0].Attachments) != 0 {
+				t.Fatalf("checkout=%t files=%+v", f.state.HasActiveCheckout(), files.Summaries())
+			}
+		})
+	}
+}
+
+func TestHistoryRepeatedDisplay(t *testing.T) {
+	f := newCompletionInputTest(t)
+	click(t, f.Harness, "Message composer")
+	for _, item := range []composer.CompletionItem{
+		{ID: "a", Trigger: composer.TriggerMention, Label: "foo.go", Category: "file", ShortToken: "src/foo.go"},
+		{ID: "bar", Trigger: composer.TriggerEntity, Label: "bar", Category: "model", ShortToken: "bar"},
+		{ID: "c", Trigger: composer.TriggerMention, Label: "foo.go", Category: "file", ShortToken: "lib/foo.go"},
+	} {
+		item.Meta = map[string]string{"key": item.ID}
+		f.items = []composer.CompletionItem{item}
+		f.publish()
+		f.Key(ui.Cmd, ui.KeyA)
+		if item.ID == "bar" {
+			f.Type("#bar")
+		} else {
+			f.Type("@foo")
+		}
+		f.Key(0, ui.KeyEnter)
+		f.Frame()
+		if r := f.state.References(); len(r) != 1 || r[0].ID != item.ID {
+			t.Fatalf("insert %s: %+v", item.ID, r)
+		}
+	}
+	for i, id := range []string{"bar", "a", "bar", "c"} {
+		mods := ui.Cmd
+		if i >= 2 {
+			mods |= ui.Shift
+		}
+		f.Key(mods, ui.KeyZ)
+		f.Frame()
+		refs := f.state.References()
+		if len(refs) != 1 || refs[0].ID != id || refs[0].Meta["key"] != id || id == "a" && refs[0].FullToken != "@src/foo.go" || id == "c" && refs[0].FullToken != "@lib/foo.go" {
+			t.Errorf("step %d want %s got %+v", i, id, refs)
+		}
+	}
+}
+
+func TestStaleAnchorCannotRemoveHostFile(t *testing.T) {
+	for _, action := range []string{"undo", "submit"} {
+		t.Run(action, func(t *testing.T) {
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			f := newCompletionInputTest(t)
+			id := "a"
+			replace := func() { files.Replace([]dropzone.Item{{ID: id, Name: "new.txt", Data: []byte("host")}}) }
+			changes := 0
+			f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files, InlineAnchors: prop.True, OnAttachmentsChange: func() { changes++ }}
+			f.opts.Orchestration.Enabled = true
+			if action == "submit" {
+				block := f.state.EnqueueSubmission(composer.SubmitEvent{Text: "[A]", References: []composer.Reference{{ID: id, Trigger: composer.TriggerAttachment, Category: "file", Token: "[A]", RuneEnd: 3}}, Attachments: []dropzone.ItemSummary{{ID: id, Name: "old.txt"}}})
+				if !f.state.CheckoutBlock(block.ID) {
+					t.Fatal("checkout failed")
+				}
+				replace()
+			}
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			if action == "undo" {
+				f.Type("@alpha")
+				f.Key(0, ui.KeyEnter)
+				f.Frame()
+				if len(f.state.References()) != 1 {
+					t.Fatal("missing reference")
+				}
+				f.Key(ui.Cmd, ui.KeyA)
+				f.Key(0, ui.KeyBackspace)
+				f.Frame()
+				id = files.AddCandidates([]dropzone.Candidate{{Name: "old.txt", Data: []byte("old")}})[0].ID
+				f.state.InsertAttachmentAnchor(id, "file", "old.txt", "[File]", "File", -1, -1)
+				f.Frame()
+			}
+			changes = 0
+			f.batch(func() {
+				if action == "undo" {
+					replace()
+					changes = 0 // Count only changes after the host replacement.
+					f.Key(ui.Cmd, ui.KeyZ)
+				} else {
+					f.state.Text = "replacement"
+					f.state.Refresh()
+					f.Key(ui.Cmd, ui.KeyEnter)
+				}
+			})
+			if data, _ := files.ItemData(id); string(data) != "host" || files.Len() != 1 || changes != 0 {
+				t.Fatalf("files=%+v changes=%d", files.Summaries(), changes)
+			}
+		})
+	}
+}
+
+func TestCompletionSwitchToIdenticalDraft(t *testing.T) {
+	f := newCompletionInputTest(t)
+	f.opts.SubmitShortcut = composer.SubmitEnter
+	f.opts.Attachments.Enabled = prop.True
+	f.state.SelectDraftSlot(1)
+	f.state.ReplaceDraft("@foo")
+	f.state.AddPastedSnippet("keep")
+	f.state.SelectDraftSlot(0)
+	switchSlot := false
+	f.query = func(composer.TriggerKind, string) []composer.CompletionItem {
+		if switchSlot {
+			switchSlot = false
+			f.state.SelectDraftSlot(1)
+		}
+		return []composer.CompletionItem{{ID: "a", Trigger: composer.TriggerMention, Category: "file", Label: "foo.go"}, {ID: "b", Trigger: composer.TriggerMention, Category: "folder", Label: "foo/"}}
+	}
+	f.onSubmit = func(composer.SubmitEvent) { t.Error("submitted another slot") }
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.Type("@foo")
+	f.batch(func() { f.Key(ui.Ctrl, ui.KeyTab); switchSlot = true }, func() { f.Key(0, ui.KeyEnter) })
+	if f.state.DraftSlotIndex() != 1 || len(f.state.PastedSnippets()) != 1 {
+		t.Fatalf("slot=%d snippets=%v", f.state.DraftSlotIndex(), f.state.PastedSnippets())
 	}
 }

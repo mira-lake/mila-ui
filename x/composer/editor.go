@@ -2,6 +2,7 @@ package composer
 
 import (
 	"hash/fnv"
+	"slices"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -20,6 +21,7 @@ import (
 const maxRefArchiveEntries = 32
 
 type refArchiveEntry struct {
+	redo    bool
 	text    string
 	display string
 	refs    []composercore.TrackedRef
@@ -50,7 +52,7 @@ func (s *State) invalidateDisplaySync() {
 	s.ed.lastDispCaret = -1
 }
 
-func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.TrackedRef) {
+func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.TrackedRef, redo bool) {
 	if s == nil || text == "" || len(refs) == 0 {
 		return
 	}
@@ -58,6 +60,7 @@ func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.Tr
 		display = text
 	}
 	entry := refArchiveEntry{
+		redo:    redo,
 		text:    text,
 		display: display,
 		refs:    composercore.CloneTrackedRefs(refs),
@@ -81,15 +84,18 @@ func (s *State) archivedAttachmentAnchorRestorable(ref composercore.TrackedRef) 
 	return s.hasBackingAnchorTarget(s.draftFiles(), ref.ID, cat)
 }
 
-func (s *State) restoreArchivedDisplaySnapshot(rawDisplay string) bool {
+func (s *State) restoreArchivedDisplaySnapshot(rawDisplay string, redo bool) bool {
 	if s == nil || rawDisplay == "" || len(s.ed.refArchive) == 0 {
 		return false
 	}
 	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
 		entry := s.ed.refArchive[i]
-		if entry.display != rawDisplay {
+		if entry.redo != redo || entry.display != rawDisplay {
 			continue
 		}
+		// Consume only the matching side of history. Equal displays can
+		// describe different references on opposite sides of the current edit.
+		s.ed.refArchive = slices.Delete(s.ed.refArchive, i, i+1)
 		candidates := make([]composercore.TrackedRef, 0, len(entry.refs))
 		for _, ref := range entry.refs {
 			if ref.Trigger == composercore.TriggerAttachment && !s.archivedAttachmentAnchorRestorable(ref) {
@@ -185,9 +191,9 @@ func notifyTextChange(prev string, state *State, onTextChange func(string)) {
 }
 
 type editorSelection struct {
-	start, end int
-	known      bool
-	history    bool
+	start, end    int
+	known         bool
+	history, redo bool
 }
 
 func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOptions) {
@@ -200,7 +206,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	}
 	// If the caller mutated state.Text directly, canonical text wins.
 	if state.Text != state.ed.lastText {
-		if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, -1) {
+		if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, -1, false) {
 			state.invalidateDisplaySync()
 			return
 		}
@@ -217,9 +223,20 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	prevText := state.Text
 	beforeRefs := state.ed.refs
 	prevDisplay := state.ed.pillProj.Display
-	if before.history && state.restoreArchivedDisplaySnapshot(rawDisplay) {
+	if !before.history {
+		archive := state.ed.refArchive
+		kept := archive[:0]
+		for _, entry := range archive {
+			if !entry.redo {
+				kept = append(kept, entry)
+			}
+		}
+		clear(archive[len(kept):])
+		state.ed.refArchive = kept
+	}
+	if before.history && state.restoreArchivedDisplaySnapshot(rawDisplay, before.redo) {
 		if len(beforeRefs) > 0 && (prevText != state.Text || prevDisplay != rawDisplay) {
-			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs)
+			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs, !before.redo)
 		}
 		if dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs); len(dropped) > 0 {
 			revision, text, changes := state.ed.draftRevision, state.Text, state.changes
@@ -266,7 +283,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 		}
 	}
 	revision, text, changes := state.ed.draftRevision, state.Text, state.changes
-	if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, caretStart) {
+	if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, caretStart, before.history && !before.redo) {
 		if state.closed || changes != state.changes {
 			return
 		}
@@ -549,7 +566,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	}))
 	lines := editor.TrackLines()
 	editor.TextRanges(func() []ui.TextRange { return state.cachedHighlightRanges(view().palette) })
-	live := func() bool { return editor.Valid() && b.enabled() && slot == state.editorSlotKey() }
+	published := func() bool {
+		return slot == state.editorSlotKey() && b.publishedDraftRev == state.ed.draftRevision && state.Text == state.ed.lastText
+	}
+	live := func() bool { return editor.Valid() && b.enabled() && published() }
 	ui.OnCleanup(func() {
 		editor.OnTextKey(nil)
 		if b.editor == editor {
@@ -562,6 +582,34 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			b.syncSelection = nil
 		}
 	})
+	pasteFiles := func(o resolvedOptions, start, end int) bool {
+		if !o.attEnabled || o.disabled || o.readOnly {
+			return false
+		}
+		files := resolveAttachmentFiles(state, o.Attachments, o.attEnabled)
+		return b.pasteAttachments(svc, files, start, end)
+	}
+	// A same-slot replacement has a canonical selection but no published
+	// native buffer yet. Apply only the incoming text at that selection.
+	insertPending := func(text string, paste bool) {
+		if !b.enabled() || slot != state.editorSlotKey() || !state.ed.hasPendingSel || state.Text != state.ed.lastText {
+			return
+		}
+		o := b.peekOptions()
+		lo, hi := state.TextSelection()
+		if o.readOnly || o.disabled || text == "" {
+			return
+		}
+		if paste && handleEditorPaste(text, state, o, lo, hi, pasteFiles) {
+			return
+		}
+		state.invalidateDisplaySync()
+		state.ed.editorText = state.Text[:runeByteOffset(state.Text, lo)] + text + state.Text[runeByteOffset(state.Text, hi):]
+		caret := lo + utf8.RuneCountInString(text)
+		state.setPendingCaret(caret)
+		syncCanonicalEdit(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o, editorSelection{start: lo, end: hi, known: true}, caret, caret)
+		state.Refresh()
+	}
 	// MyGo runs OnChange synchronously after moving the caret. Capture the
 	// selection first so a replacement cannot look like a shorter insertion.
 	var before editorSelection
@@ -576,6 +624,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		before = editorSelection{}
 		switch ev.Kind {
 		case ui.InputText:
+			if !published() {
+				insertPending(ev.Text, false)
+				return
+			}
 			before.start, before.end = editor.TextSelection()
 			before.known = true
 			pending = folderEdit{}
@@ -584,13 +636,15 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			}
 		case ui.InputCompose, ui.InputCommand:
 			if ev.Kind == ui.InputCommand {
-				before.history = ev.Text == "undo" || ev.Text == "redo"
+				before.redo = ev.Text == "redo"
+				before.history = ev.Text == "undo" || before.redo
 				at, _ := editor.TextSelection()
 				editor.ReplaceText(at, at, "")
 			}
 			pending = folderEdit{}
 		case ui.InputKeyDown:
-			before.history = ev.Key == ui.KeyZ && ev.Mods&^ui.Shift == ui.Cmd || ev.Key == ui.KeyY && ev.Mods == ui.Ctrl
+			before.redo = ev.Key == ui.KeyZ && ev.Mods == ui.Cmd|ui.Shift || ev.Key == ui.KeyY && ev.Mods == ui.Ctrl
+			before.history = before.redo || ev.Key == ui.KeyZ && ev.Mods == ui.Cmd
 			repeated = ev.Repeat
 			if suppressPillHover != nil {
 				suppressPillHover()
@@ -652,13 +706,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 		state.Refresh()
 	})
-	pasteFiles := func(o resolvedOptions, start, end int) bool {
-		if !o.attEnabled || o.disabled || o.readOnly {
-			return false
-		}
-		files := resolveAttachmentFiles(state, o.Attachments, o.attEnabled)
-		return b.pasteAttachments(svc, files, start, end)
-	}
 	submitText := func(text string, mode *SendMode) bool { return b.submit(text, mode) }
 	editor.OnTextKey(func(k ui.TextKey) bool {
 		if !b.enabled() {
@@ -667,7 +714,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if source.Preedit().Composing(k) || editor.Composing() {
 			return k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift)
 		}
-		if (k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !state.ed.interceptAction && slot == state.editorSlotKey() && state.ed.draftRevision == b.publishedDraftRev && !readers.PeekBool(b.o.ReadOnly) && liveCanonicalKeyText(k, state) == state.Text {
+		if (k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !state.ed.interceptAction && published() && !readers.PeekBool(b.o.ReadOnly) && liveCanonicalKeyText(k, state) == state.Text {
 			if session := b.frame.Peek().session; session.caretAtTrigger(state) && session.moveRow(k, state) {
 				return true
 			}
@@ -689,8 +736,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			}
 		}
 		now := svc.Now()
-		if slot != state.editorSlotKey() || state.ed.draftRevision != b.publishedDraftRev {
-			commitCanonicalKeyText(k, state, o)
+		if !published() {
+			if isPasteKey(k) {
+				return false
+			}
 			if !handleSubmitKey(k, state, o, submitText) {
 				handleDraftBoxKey(k, now, state, o)
 			}
@@ -726,9 +775,17 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if handleSyntheticOuterPadDeleteKey(k, state, files, o, lo, hi, start, end) {
 			return true
 		}
-		return handleTextKey(k, repeated, now, state, o, files, start, end, submitText)
+		handled := handleTextKey(k, repeated, now, state, o, files, start, end, submitText)
+		if !handled && k.Key == ui.KeyEnter && k.Mods&^ui.Shift == 0 {
+			before = editorSelection{start: lo, end: hi, known: true}
+		}
+		return handled
 	})
 	editor.OnPaste(func(text string) bool {
+		if !published() {
+			insertPending(text, true)
+			return true
+		}
 		if !live() {
 			return true
 		}

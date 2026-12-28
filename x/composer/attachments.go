@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"weak"
 
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
@@ -689,7 +691,18 @@ func handleDrops(card ui.Element, b *composerBinding, over *ui.Signal[bool]) {
 				return
 			}
 			files := resolveAttachmentFiles(b.state, o.Attachments, true)
-			armed.Set(files != nil && files.HasClipboardAttachment(c, false))
+			if files == nil || !files.HasClipboardAttachment(c, false) {
+				return
+			}
+			// URI lists can contain only web links. Leave those to the host.
+			cb := c.Clipboard()
+			formats := cb.Formats()
+			if slices.Contains(formats, transfer.PNG) && !slices.Contains(formats, transfer.Text) {
+				armed.Set(true)
+				return
+			}
+			paths, err := cb.Data(transfer.FileList, transfer.URIList).Files()
+			armed.Set(err == nil && len(paths) > 0)
 		})
 	})
 	ui.Show(armed, func() {
