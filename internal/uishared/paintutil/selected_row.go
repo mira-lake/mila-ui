@@ -7,20 +7,19 @@ import (
 
 // SelectedRow caches the selected style for a mounted control or list.
 type SelectedRow struct {
-	base, quiet s.Attr
-	style       s.Attr
+	base                s.Attr
+	ring, text, surface s.Color
+	style               s.Attr
 }
 
 // Style adds an inset focus edge and restores the idle surface when disabled.
 func (r *SelectedRow) Style(tok *theme.Tokens) s.Attr {
-	// Both recipes are compiled together. QuietInteractive carries the
-	// focus and disabled layers, including the flat resting surface.
-	base, quiet := tok.Recipes.ButtonQuietSelected, tok.Recipes.QuietInteractive
-	if r.base != base || r.quiet != quiet {
-		r.base, r.quiet = base, quiet
-		r.style = s.Of(base,
-			s.FocusVisible(s.BorderColor(tok.Focus.Ring)),
-			s.Disabled(s.Background(tok.RestingSurface(s.Transparent)), s.BorderColor(s.Transparent), s.TextColor(tok.Disabled.Text), s.Scale(1)))
+	base := tok.Recipes.ButtonQuietSelected
+	ring, text, surface := tok.Focus.Ring, tok.Disabled.Text, tok.RestingSurface(s.Transparent)
+	if r.base != base || r.ring != ring || r.text != text || r.surface != surface {
+		r.base, r.ring, r.text, r.surface = base, ring, text, surface
+		r.style = s.Of(base, s.FocusVisible(s.BorderColor(ring)),
+			s.Disabled(s.Background(surface), s.BorderColor(s.Transparent), s.TextColor(text), s.Scale(1)))
 	}
 	return r.style
 }

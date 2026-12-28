@@ -77,6 +77,17 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		w.gate.clear()
 	})
 
+	// Direct removal does not publish InView or dispose the owner.
+	afterLayout(c, false, func() {
+		el := w.gate.el
+		if el != (ui.Element{}) && !el.Valid() {
+			w.gate.clear()
+			if !w.dynamic || w.opts.Source.Peek() == el {
+				w.retire()
+			}
+		}
+	})
+
 	// Recheck the current binding outside paint. A late notification must
 	// never dismiss a replacement using the previous probe.
 	afterPaint := func() { w.check(false) }
@@ -116,11 +127,12 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			g.bind(c, w.next, onPaint)
 		}
 		w.seenValid = w.seenValid || g.el.Valid()
-		w.seenInView = w.seenInView || w.inView
 		if !w.open {
+			w.seenInView = false
 			w.stop()
 			return
 		}
+		w.seenInView = w.seenInView || w.inView
 		if w.retired {
 			return
 		}
@@ -302,7 +314,7 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 
 	publish := func() {
 		var box ui.Rect
-		if b.permitted && b.el.Valid() && (b.probe == nil || !b.probe.disabled) {
+		if b.permitted && b.el.Valid() && (b.probe == nil || b.probe.painted && !b.probe.disabled) {
 			r := b.el.LayoutBounds()
 			if r.W > 0 && r.H > 0 {
 				if bounds := b.el.Bounds(); bounds.W > 0 && bounds.H > 0 {

@@ -1012,3 +1012,57 @@ func TestGuardReopensInSameBatch(t *testing.T) {
 		t.Fatalf("second retirement, open=%v discards=%d", open.Peek(), discarded)
 	}
 }
+
+func TestLayoutRequiresPaintedAnchor(t *testing.T) {
+	ui.TakeTurn(t)
+	var layout *AnchorLayout
+	tt := ui.NewTester(func() {
+		ui.Column().Disabled(true).Style(s.Opacity(0)).Children(func() {
+			layout = WatchAnchorLayout(ui.Box().Style(s.Size(40, 20)))
+		})
+	}, 120, 60)
+	defer tt.Close()
+	tt.Frame()
+	if layout.Ready().Peek() || layout.Bounds().Peek() != (ui.Rect{}) {
+		t.Fatal("unverified anchor published bounds")
+	}
+}
+
+func TestAnchorRemovalRetiresWithoutInput(t *testing.T) {
+	ui.TakeTurn(t)
+	var el ui.Element
+	var c *ui.Context
+	open := ui.NewSignal(true)
+	calls := 0
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		el = ui.Box().Style(s.Size(40, 20))
+		WatchAnchor(el, open, func() { calls++ })
+	}, 140, 80)
+	defer tt.Close()
+	el.Remove()
+	tt.Frame()
+	tt.Frame()
+	if open.Peek() || calls != 1 || probeCountFor(c) != 0 {
+		t.Fatalf("open=%v discard=%d probes=%d", open.Peek(), calls, probeCountFor(c))
+	}
+}
+
+func TestAnchorReopensWhileUnhiding(t *testing.T) {
+	ui.TakeTurn(t)
+	hidden, open := ui.NewSignal(false), ui.NewSignal(false)
+	var guard func() bool
+	tt := ui.NewTester(func() {
+		guard = WatchAnchor(ui.Box().Style(s.Size(40, 20)).Hidden(hidden), open, nil)
+	}, 140, 80)
+	defer tt.Close()
+	hidden.Set(true)
+	tt.Frame()
+	hidden.Set(false)
+	open.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if !guard() {
+		t.Error("reopen was discarded before layout")
+	}
+}
