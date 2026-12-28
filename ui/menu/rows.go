@@ -175,9 +175,8 @@ func mountSubmenu(sub *ui.MenuParts, parent ui.Element, disabled ui.Reader[bool]
 	ui.Watch(disabled.Get, func(dis, _ bool) {
 		if dis && open.Peek() {
 			sub.Close()
-			if parent.Valid() {
-				parent.Focus()
-			}
+			c := ui.Current()
+			c.Post(func() { restorePanelFocus(c, parent) })
 		}
 	})
 	sub.Popup(func(panel ui.Element) {

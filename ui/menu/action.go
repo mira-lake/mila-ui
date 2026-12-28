@@ -218,39 +218,46 @@ type ActionMenuOptions struct {
 	OnDismiss func()
 }
 
-type actionSlice []ActionItem
+// Include this opening's dispatch guards in the same metadata used for
+// both live path validation and confirmation scans.
+type actionSlice struct {
+	items []ActionItem
+	core  *menucore.ActionState
+}
 
 // Len returns the number of actions in the slice.
-func (s actionSlice) Len() int { return len(s) }
+func (s actionSlice) Len() int { return len(s.items) }
 
 // SliceKey returns the backing array pointer for cycle detection.
 func (s actionSlice) SliceKey() any {
-	if len(s) == 0 {
+	if len(s.items) == 0 {
 		return nil
 	}
-	return &s[0]
+	return &s.items[0]
 }
 
 // ActionMetaAt returns metadata for entry i without boxing child slices.
 func (s actionSlice) ActionMetaAt(i int) menucore.ActionItemMeta {
-	return actionItemMeta(&s[i])
+	meta := actionItemMeta(&s.items[i])
+	meta.Disabled = meta.Disabled || s.core.Dispatched(meta.ID)
+	return meta
 }
 
 // ActionChildrenAt returns child actions for entry i, or nil when absent.
 func (s actionSlice) ActionChildrenAt(i int) menucore.ActionList {
-	ch := s[i].Children
+	ch := s.items[i].Children
 	if len(ch) == 0 {
 		return nil
 	}
-	return actionSlice(ch)
+	return actionSlice{ch, s.core}
 }
 
-func resolveLiveAction(actions []ActionItem, path menucore.ActionPath) *ActionItem {
-	list, idx := menucore.ResolveActionPath(actionSlice(actions), path)
+func (s actionSlice) resolve(path menucore.ActionPath) *ActionItem {
+	list, idx := menucore.ResolveActionPath(s, path)
 	if idx < 0 {
 		return nil
 	}
-	return &list.(actionSlice)[idx]
+	return &list.(actionSlice).items[idx]
 }
 
 // ActionMenu builds the same row-owned native menu for button and context input.
@@ -421,8 +428,9 @@ func (s *actionSession) syncIntent() {
 
 func hasArmedAction(core *menucore.ActionState, actions []ActionItem) bool {
 	id := core.ArmedID()
-	if live := resolveLiveAction(actions, core.ArmedPath()); live != nil && live.ID == id && menucore.ActionItemIsConfirmable(actionItemMeta(live)) {
+	list := actionSlice{actions, core}
+	if live := list.resolve(core.ArmedPath()); live != nil && live.ID == id && menucore.ActionItemIsConfirmable(actionItemMeta(live)) {
 		return true
 	}
-	return menucore.HasConfirmableAction(actionSlice(actions), id)
+	return menucore.HasConfirmableAction(list, id)
 }

@@ -1113,3 +1113,68 @@ func TestActionMenuDefaultDangerOverTranslucentOverlay(t *testing.T) {
 		}
 	}
 }
+
+func TestActionMenuHoldInterruptedByNavigation(t *testing.T) {
+	calls := 0
+	tt := testkit.New(t, func() {
+		menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+			return []menu.ActionItem{{ID: "delete", Label: "Delete", HoldDuration: time.Second, OnInvoke: func(string) { calls++ }}}
+		}}, ui.Element{})
+	}).Tester
+	menuClick(t, tt, "Actions")
+	tt.Key(0, ui.KeyHome)
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Key(0, ui.KeyDown)
+	tt.Advance(2 * time.Second)
+	if calls != 0 {
+		t.Fatal("hold survived navigation")
+	}
+	tt.KeyRelease(0, ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(2 * time.Second)
+	if calls != 1 {
+		t.Fatal("fresh hold did not confirm")
+	}
+}
+
+func BenchmarkMenuHoldUpdates(b *testing.B) {
+	for _, kind := range []string{"idle", "progress", "sibling"} {
+		b.Run(kind, func(b *testing.B) {
+			n := 32
+			if kind == "progress" {
+				n = 1
+			}
+			list := make([]menu.ActionItem, n+1)
+			for i := range n {
+				id := fmt.Sprintf("Hold %d", i)
+				list[i] = menu.ActionItem{ID: id, Label: id, HoldDuration: time.Hour, OnInvoke: func(string) {}}
+			}
+			rev := ui.NewSignal(false)
+			tt := testkit.New(b, func() {
+				menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+					list[n] = menu.ActionItem{ID: "other", Label: "Other", Disabled: rev.Get(), OnInvoke: func(string) {}}
+					return list
+				}}, ui.Element{})
+			}, testkit.WithSize(520, 480)).Tester
+			if err := tt.Click("Actions"); err != nil {
+				b.Fatal(err)
+			}
+			tt.Key(0, ui.KeyHome)
+			if kind == "progress" {
+				tt.KeyPress(0, ui.KeySpace)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				switch kind {
+				case "idle":
+					tt.Key(0, ui.KeyF8)
+				case "progress":
+					tt.Frame()
+				case "sibling":
+					rev.Set(!rev.Peek())
+					tt.Frame()
+				}
+			}
+		})
+	}
+}

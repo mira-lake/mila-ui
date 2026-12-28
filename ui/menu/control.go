@@ -84,7 +84,7 @@ func renderMenuGroupHeader(
 			}, func() {
 				btn := m.Item().KeepOpen().Label(func() string { return readHeader().actionLabel })
 				initial.offer(btn, nil)
-				guard.watchItem(btn)
+				guard.watchItem(btn, nil)
 				pressedSig := ui.NewSignal(false).OwnedWrite()
 				btn.Style(
 					s.Height(20), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Padding(0, 4),
@@ -287,50 +287,77 @@ func renderSubmenuSearchBar(
 		menuStickyHeaderStyle(tokens),
 	)
 	row.Children(func() {
-		hub.Wrap(func() {
-			in := input.SearchInput(querySig, input.SearchOptions{
-				Label:       readPlaceholder,
-				Placeholder: readPlaceholder,
-				ClearLabel:  func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuClearSearch", nil) },
-				Size:        buttonpkg.Small,
-				OnClear:     func() { search.OnClear() },
-			})
-			searchIn = in
-			in.Style(s.Width(s.Fill))
-			in.OnPointer(func(ev ui.PointerEvent) {
-				if ev.Kind == ui.PointerPress {
-					search.OnInputPressed()
-					hover.clearSession()
-				}
-			})
+		// A native menu consumes alphanumeric keys even when the focused
+		// editor still needs the platform to deliver text. Anchor the field
+		// over its slot in a separate key chain, keeping native IME handling.
+		height := buttonpkg.Small.Height()
+		slot := ui.Box().Style(s.Width(s.Fill), s.Height(height)).AccessHidden(true)
+		ui.AttachTo(slot, ui.Placement{MatchWidth: true, Offset: -height}, func(field ui.Element) {
+			hover.observePanel(field)
+			hub.Wrap(func() {
+				in := input.SearchInput(querySig, input.SearchOptions{
+					Label:       readPlaceholder,
+					Placeholder: readPlaceholder,
+					ClearLabel:  func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuClearSearch", nil) },
+					Size:        buttonpkg.Small,
+					OnClear:     func() { search.OnClear() },
+				})
+				searchIn = in
+				in.Style(s.Width(s.Fill))
+				in.OnPointer(func(ev ui.PointerEvent) {
+					if ev.Kind == ui.PointerPress {
+						search.OnInputPressed()
+						hover.clearSession()
+					}
+				})
 
-			keys := overlay.TrackPreedit(in, hub)
-			var cancelEmptyEsc func()
-			ui.OnCleanup(func() {
-				if cancelEmptyEsc != nil {
-					cancelEmptyEsc()
-					cancelEmptyEsc = nil
-				}
-			})
-			ui.Watch(func() bool { return querySig.Get() == "" }, func(isEmpty, _ bool) {
-				if cancelEmptyEsc != nil {
-					cancelEmptyEsc()
-					cancelEmptyEsc = nil
-				}
-				if isEmpty && in.Valid() {
-					cancelEmptyEsc = keys.OnShortcut(in.Element, 0, ui.KeyEscape, func() {
-						if !alive {
-							return
-						}
+				keys := overlay.TrackPreeditOn(in, hub, func(ev ui.InputEvent, marked bool) {
+					if ev.Kind != ui.InputKeyDown || ev.Mods&^ui.Shift != 0 || marked {
+						return
+					}
+					// Capture runs before native dispatch. Let the original
+					// navigation key reach the panel's own ordering and Tab logic.
+					switch ev.Key {
+					case ui.KeyUp, ui.KeyDown, ui.KeyTab:
+						panel.Focus()
+					}
+				})
+				in.OnKey(func(k ui.KeyEvent) bool {
+					switch k.Key {
+					case ui.KeyPageUp, ui.KeyPageDown:
+						return k.Mods&^ui.Shift == 0
+					case ui.KeyTab, ui.KeyDown, ui.KeyUp:
+						return keys.Marked()
+					}
+					return false
+				})
+				var cancelEmptyEsc func()
+				ui.OnCleanup(func() {
+					if cancelEmptyEsc != nil {
+						cancelEmptyEsc()
+						cancelEmptyEsc = nil
+					}
+				})
+				ui.Watch(func() bool { return querySig.Get() == "" }, func(isEmpty, _ bool) {
+					if cancelEmptyEsc != nil {
+						cancelEmptyEsc()
+						cancelEmptyEsc = nil
+					}
+					if isEmpty && in.Valid() {
+						cancelEmptyEsc = keys.OnShortcut(in.Element, 0, ui.KeyEscape, func() {
+							if !alive {
+								return
+							}
 
-						search.OnEscapeEmpty()
-						if panel.Valid() {
-							panel.Focus()
-						}
-					})
-				}
-			})
-		}).Style(s.Width(s.Fill), s.MinWidth(0))
+							search.OnEscapeEmpty()
+							if panel.Valid() {
+								panel.Focus()
+							}
+						})
+					}
+				})
+			}).Style(s.Width(s.Fill), s.MinWidth(0))
+		})
 	})
 
 	// Register overlay-scoped '/' and Ctrl+F shortcuts strictly while keyboard

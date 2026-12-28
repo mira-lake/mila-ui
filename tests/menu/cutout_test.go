@@ -43,3 +43,22 @@ func TestHoveredBadgeCutoutMatchesCompositedSurface(t *testing.T) {
 		t.Error("automatic ring differs from explicit composited color")
 	}
 }
+
+func TestMenuIdentityDetailAndCutout(t *testing.T) {
+	cutout := ui.NewSignal(s.RGB(255, 0, 0))
+	tt := testkit.New(t, func() {
+		menu.DropdownMenu(ui.NewSignal(false), menuChoices(), menu.Options{Label: prop.Str("Account"), TriggerIdentity: func() *menu.MenuIdentity {
+			return &menu.MenuIdentity{Detail: "Workspace", Avatar: badge.AvatarItem{Name: "Sam", Presence: badge.PresenceOnline, CutoutColor: cutout.Get()}}
+		}})
+	}, testkit.WithReduceMotion(true)).Tester
+	tt.Frame()
+	if got := menuAccess(t, tt, ui.RoleMenuButton, "Account").Description; got != "Workspace" {
+		t.Errorf("description %q", got)
+	}
+	pixels := bytes.Clone(tt.Image().Pix)
+	cutout.Set(s.RGB(0, 255, 0))
+	tt.Frame()
+	if bytes.Equal(pixels, tt.Image().Pix) {
+		t.Error("avatar ignored explicit cutout")
+	}
+}

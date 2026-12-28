@@ -368,6 +368,15 @@ func TestSubmenuSearchEscapeDuringComposition(t *testing.T) {
 			}
 			checkSearch()
 			tt.Compose("ni", 2)
+			// KeyPress bypasses the Tester's platform composition filter.
+			for _, key := range []ui.Key{ui.KeyDown, ui.KeyUp, ui.KeyTab, ui.KeyPageUp, ui.KeyPageDown} {
+				tt.KeyPress(0, key)
+				tt.KeyRelease(0, key)
+				checkSearch()
+				if _, marked := tt.TextInputState().Client.MarkedRange(); !marked {
+					t.Fatalf("key %v interrupted preedit", key)
+				}
+			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Compose("", 0)
 			checkSearch()
@@ -747,5 +756,50 @@ func TestSubmenuIgnoresLeafControls(t *testing.T) {
 	h.SettleFrames(3)
 	if !bytes.Equal(before, h.Tester.Image().Pix) {
 		t.Fatal("submenu rendered leaf check state")
+	}
+}
+
+func TestSubmenuSearchKeepsTypingFocus(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  ui.Key
+	}{
+		{"letter", ui.KeyA}, {"digit", ui.Key1}, {"page up", ui.KeyPageUp}, {"page down", ui.KeyPageDown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := testkit.New(t, func() {
+				menu.DropdownMenu(ui.NewSignal(false), []menu.MenuGroup{{Items: []menu.Entry{{
+					ID: "fruit", Label: "Fruit", SearchPlaceholder: "Find fruit",
+					Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "apple", Label: "Apple"}, {ID: "one", Label: "1 pear"}}}},
+				}}}}, menu.Options{Label: prop.Str("Options"), OnAction: func(string) {}})
+			}, testkit.WithSize(640, 480))
+			tt := h.Tester
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			tt.Key(0, ui.KeyRight)
+			if !tt.Focused("Find fruit") {
+				t.Fatal("search did not open")
+			}
+			tt.Key(0, tc.key)
+			if !tt.Focused("Find fruit") {
+				t.Fatal("menu stole search focus")
+			}
+			tt.Type("Ap")
+			if !tt.HasText("Apple") || tt.HasText("1 pear") {
+				t.Fatal("search did not filter")
+			}
+			tt.Key(0, ui.KeyDown)
+			if !tt.Focused("Apple") {
+				t.Fatal("Down did not hand off to matching row")
+			}
+			tt.Key(ui.Ctrl, ui.KeyF)
+			if !tt.Focused("Find fruit") {
+				t.Fatal("Ctrl+F did not restore editor focus")
+			}
+			tt.Key(0, ui.KeyTab)
+			if tt.HasText("Apple") || !tt.Focused("Options") {
+				t.Fatal("Tab did not close menu and restore trigger")
+			}
+		})
 	}
 }

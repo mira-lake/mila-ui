@@ -28,11 +28,12 @@ func holdPalette(tok *theme.Tokens) menucore.HoldPalette {
 }
 
 type holdItemSpec struct {
-	duration  time.Duration
-	danger    bool
-	disabled  bool
-	reason    string
-	highlight *MenuHighlight
+	duration     time.Duration
+	danger       bool
+	disabled     bool
+	reason       string
+	highlight    MenuHighlight
+	hasHighlight bool
 }
 
 type menuHoldEnv struct {
@@ -61,7 +62,7 @@ type menuHoldBinding struct {
 	key         ui.Key
 	pointer     bool
 	pointerDown bool
-	blocked     bool
+	blocked     *ui.Signal[bool]
 	interrupted bool
 
 	syncProbe ui.Element
@@ -103,7 +104,7 @@ func (h *menuHoldBinding) cancelHold() {
 
 func (h *menuHoldBinding) interrupt() {
 	h.cancelHold()
-	h.blocked = true
+	h.blocked.Set(true)
 	h.interrupted = true
 	h.rearmIfReleased()
 }
@@ -126,25 +127,25 @@ func (h *menuHoldBinding) cancelForCompetingPress() {
 	if !h.pointer && h.key != ui.KeyUnknown {
 		// Keyboard hold interrupted by a competing pointer press: keep blocked
 		// until the held key is released, then rearm automatically.
-		h.blocked = true
+		h.blocked.Set(true)
 		h.interrupted = true
 		h.rearmIfReleased()
 		return
 	}
 	h.pointer = false
 	h.key = ui.KeyUnknown
-	h.blocked = false
+	h.blocked.Set(false)
 	h.interrupted = false
 }
 
 func (h *menuHoldBinding) rearmIfReleased() {
-	if !h.blocked {
+	if !h.blocked.Peek() {
 		return
 	}
 	keyHeld := h.key != ui.KeyUnknown && ((h.key == ui.KeySpace && h.env.spaceDown) || (h.key == ui.KeyEnter && h.env.enterDown))
 	if !h.pointerDown && !keyHeld {
-		h.blocked = h.interrupted && (h.env.spaceDown || h.env.enterDown)
-		if !h.blocked {
+		h.blocked.Set(h.interrupted && (h.env.spaceDown || h.env.enterDown))
+		if !h.blocked.Peek() {
 			h.interrupted = false
 			h.key = ui.KeyUnknown
 		}
@@ -209,7 +210,7 @@ func (h *menuHoldBinding) begin(at time.Time, dur time.Duration, key ui.Key) {
 		}
 		h.duration = 0
 		h.setStart(time.Time{})
-		h.blocked = true
+		h.blocked.Set(true)
 		h.interrupted = false
 		h.rearmIfReleased()
 		if h.onConfirm != nil {
@@ -263,7 +264,7 @@ func (hub *menuHoldPanelHub) onKey(ev ui.KeyEvent) bool {
 		if ev.Repeat {
 			return true
 		}
-		if !h.blocked && h.start.IsZero() {
+		if !h.blocked.Peek() && h.start.IsZero() {
 			if dur := h.readDurationNow(); dur > 0 {
 				h.begin(h.c.Now(), dur, ev.Key)
 			}
@@ -291,6 +292,14 @@ func (hub *menuHoldPanelHub) onObserve(ev ui.InputEvent) {
 			}
 			if ev.Button != 0 || h.pointerDown || !h.start.IsZero() {
 				h.cancelForCompetingPress()
+			}
+		}
+	case ui.InputKeyDown:
+		if ev.Mods != 0 || (ev.Key != ui.KeySpace && ev.Key != ui.KeyEnter) {
+			for _, h := range hub.entries {
+				if !h.unmounted && !h.start.IsZero() {
+					h.interrupt()
+				}
 			}
 		}
 	case ui.InputKeyUp:
@@ -352,6 +361,7 @@ func bindHoldMenuItem(
 	startRev := ui.NewSignal[uint64](0).OwnedWrite()
 	binding := &menuHoldBinding{
 		startRev: startRev,
+		blocked:  ui.NewSignal(false).OwnedWrite(),
 		c:        c,
 		item:     item,
 		panel:    panel,
@@ -391,10 +401,16 @@ func bindHoldMenuItem(
 
 	binding.syncProbe = paintutil.DisabledProbe(item)
 
+	// Start native tracking before the first key press, but subscribe only
+	// during keyboard holds and while waiting for release.
+	ui.Untrack(c.KeysDown)
 	var nextEnv, prevEnv menuHoldEnv
 	haveEnv := false
 	readers.Watch(func() bool {
-		keys := c.KeysDown()
+		var keys []ui.Key
+		if (!binding.readStart().IsZero() && !binding.pointer) || binding.blocked.Get() {
+			keys = c.KeysDown()
+		}
 		var spaceDown, enterDown bool
 		for _, k := range keys {
 			if k == ui.KeySpace {
@@ -454,7 +470,7 @@ func bindHoldMenuItem(
 			if binding.available() && !ui.Untrack(item.Focused) {
 				item.Focus()
 			}
-			if !binding.blocked && binding.available() && binding.isActiveNow() && binding.isAnchorAvailNow() && binding.start.IsZero() {
+			if !binding.blocked.Peek() && binding.available() && binding.isActiveNow() && binding.isAnchorAvailNow() && binding.start.IsZero() {
 				if dur := binding.readDurationNow(); dur > 0 {
 					binding.begin(c.Now(), dur, ui.KeyUnknown)
 				}
@@ -519,9 +535,11 @@ func bindHoldMenuItem(
 		}
 	})
 
+	var palette holdPaintCache
 	readers.WatchUint64(func() uint64 {
 		return paintutil.TokenStamp(tokens.Get())
 	}, func(_, _ uint64) {
+		palette.valid = false
 		if paintLayer.Valid() {
 			if !binding.start.IsZero() {
 				paintLayer.Repaint()
@@ -531,6 +549,7 @@ func bindHoldMenuItem(
 		}
 	})
 
+	var fillCache hold.FillCache
 	paintLayer.Draw(func(p *ui.Painter, bounds ui.Rect) {
 		if bounds.W <= 0 || bounds.H <= 0 {
 			return
@@ -564,8 +583,9 @@ func bindHoldMenuItem(
 				retract.Clear()
 				return
 			}
-			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-			colors := resolveHoldPaintColors(p.Theme(), tok, sp, capturedPressed)
+			base := tokens.Peek()
+			tok := paintutil.PainterTokens(p.Theme(), base)
+			colors := palette.resolve(p.Theme(), tok, sp, capturedPressed, tok == base)
 			fraction, fillFade, edgeFade := hold.RetractSample(rf, t)
 			hold.PaintFill(
 				p, bounds, tok.Radius.Control, fraction,
@@ -573,7 +593,7 @@ func bindHoldMenuItem(
 				theme.ScaleAlpha(fromRGBA8(colors.Edge), edgeFade),
 				theme.ScaleAlpha(fromRGBA8(colors.EdgeBack), edgeFade),
 				true,
-				true,
+				true, &fillCache,
 			)
 			motion.RequestFrame(p, pace.Peek())
 			return
@@ -581,26 +601,41 @@ func bindHoldMenuItem(
 		if dur <= 0 {
 			return
 		}
-		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-		colors := resolveHoldPaintColors(p.Theme(), tok, sp, capturedPressed)
+		base := tokens.Peek()
+		tok := paintutil.PainterTokens(p.Theme(), base)
+		colors := palette.resolve(p.Theme(), tok, sp, capturedPressed, tok == base)
 		fraction := min(max(float32(p.Now().Sub(start))/float32(dur), 0), 1)
-		hold.PaintFill(p, bounds, tok.Radius.Control, fraction, fromRGBA8(colors.Fill), fromRGBA8(colors.Edge), fromRGBA8(colors.EdgeBack), fraction < 1, !isReduced)
+		hold.PaintFill(p, bounds, tok.Radius.Control, fraction, fromRGBA8(colors.Fill), fromRGBA8(colors.Edge), fromRGBA8(colors.EdgeBack), fraction < 1, !isReduced, &fillCache)
 		if fraction < 1 {
 			motion.RequestFrame(p, pace.Peek())
 		}
 	})
 }
 
-func resolveHoldPaintColors(pt *ui.Theme, tok *theme.Tokens, sp *holdItemSpec, pressed bool) menucore.HoldColors {
+// The token watcher invalidates this cache. Transient painter overrides
+// bypass it, and symbolic highlights are resolved before comparison.
+type holdPaintCache struct {
+	valid  bool
+	spec   menucore.HoldColorSpec
+	colors menucore.HoldColors
+}
+
+func (cache *holdPaintCache) resolve(pt *ui.Theme, tok *theme.Tokens, sp *holdItemSpec, pressed, cacheable bool) menucore.HoldColors {
 	hSpec := menucore.HoldColorSpec{
 		Danger:  sp.danger,
 		Pressed: pressed,
 	}
-	if sp.highlight != nil {
+	if sp.hasHighlight {
 		hSpec.HasHighlight = true
 		hSpec.HighlightBg = toRGBA8(resolveColorWithTheme(pt, tok, sp.highlight.Background))
 		hSpec.HighlightText = toRGBA8(resolveColorWithTheme(pt, tok, sp.highlight.Text))
 	}
-	pal := holdPalette(tok)
-	return themerecipe.MenuHold(tok, pal, hSpec)
+	if cacheable && cache.valid && cache.spec == hSpec {
+		return cache.colors
+	}
+	colors := themerecipe.MenuHold(tok, holdPalette(tok), hSpec)
+	if cacheable {
+		cache.valid, cache.spec, cache.colors = true, hSpec, colors
+	}
+	return colors
 }

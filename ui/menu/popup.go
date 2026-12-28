@@ -207,7 +207,7 @@ func (e *popupLevelEnv) dispatchEntry(path menucore.EntryPath, checked ui.Reader
 	}
 }
 
-func (e *popupLevelEnv) dispatchGroupAction(groupKey menucore.IdentityKey) {
+func (e *popupLevelEnv) dispatchGroupAction(groupKey menucore.IdentityKey, label string) {
 	if e.anchorAvail != nil && !e.anchorAvail() {
 		if e.onAnchorRetired != nil {
 			e.onAnchorRetired()
@@ -219,7 +219,7 @@ func (e *popupLevelEnv) dispatchGroupAction(groupKey menucore.IdentityKey) {
 		return
 	}
 	g := resolveMenuGroup(liveGroups, nil, groupKey)
-	if g == nil || len(g.Items) == 0 {
+	if g == nil || len(g.Items) == 0 || g.ActionLabel != label {
 		return
 	}
 	if menucore.CanDispatchGroupAction(g.ActionLabel != "", g.OnAction != nil) {
@@ -293,7 +293,6 @@ func buildPopupInternal(
 	isButton := nav.isButton
 	o.Width = kernelbase.FiniteOrZero32(o.Width)
 	o.MaxHeight = kernelbase.PosFiniteOrDefault32(o.MaxHeight, 360)
-	readGroups := readers.Replacement(source.Static, source.Live)
 	liveGroups := readers.Live(source.Static, source.Live)
 	readTitle := func() string { return prop.ReadText(o.Title) }
 	readDetail := func() string { return prop.ReadText(o.Detail) }
@@ -326,6 +325,7 @@ func buildPopupInternal(
 
 	mountPopup := func(place ui.Placement) {
 		m.Popup(func(panel ui.Element) {
+			readGroups := readers.Replacement(source.Static, source.Live)
 			slot := captured
 			if m.Trigger.Valid() {
 				if live := overlay.SubmenuSourceFor[MenuGroup](m.Trigger); live.Source != nil {
@@ -343,7 +343,19 @@ func buildPopupInternal(
 
 			panelTokens := paintutil.ObserveTheme(panel)
 			sizeReader := c.Size()
-			sideClampDX := attachSideClamp(c, panel, menuEdgeMargin, ui.Element{}, nil, 0)
+			var sideDir ui.Reader[ui.Direction]
+			if isButton && (o.Placement == Before || o.Placement == After) {
+				sideDir = dirReader
+				if o.Placement == Before {
+					sideDir = ui.NewMemo(func() ui.Direction {
+						if dirReader.Get() == ui.RightToLeft {
+							return ui.LeftToRight
+						}
+						return ui.RightToLeft
+					})
+				}
+			}
+			sideClampDX := attachSideClamp(c, panel, menuEdgeMargin, m.Trigger, sideDir, offset)
 			var anchorLayout *overlay.AnchorLayout
 			if isButton && m.Trigger.Valid() {
 				anchorLayout = overlay.WatchAnchorLayout(m.Trigger)
@@ -452,7 +464,8 @@ func buildPopupInternal(
 					if wEst <= 0 {
 						wEst = defMinW
 					}
-					dx = overlay.SideClampShift(sz.Width, menuEdgeMargin, offset, wEst, m.Trigger.Bounds(), place.Side)
+					side := toUIPlacement(pl, dirReader.Get() == ui.RightToLeft, offset, menuEdgeMargin).Side
+					dx = overlay.SideClampShift(sz.Width, menuEdgeMargin, offset, wEst, m.Trigger.Bounds(), side)
 				}
 				if dx != 0 {
 					attrs = append(attrs, s.X(dx))
@@ -482,7 +495,7 @@ func buildPopupInternal(
 								return *id
 							}
 							return MenuIdentity{}
-						}, 36, nil)
+						}, 36, nil, func() s.Color { return panelTokens.Get().Surface.Overlay })
 					})
 					menuSeparator()
 				})
@@ -605,7 +618,7 @@ func buildPopupInternal(
 					groupBox.Children(func() {
 						ui.Show(func() bool { return group().separator }, menuSeparator)
 						renderMenuGroupHeader(parts, levelTokens, readHeader, func() {
-							env.dispatchGroupAction(gs.key)
+							env.dispatchGroupAction(gs.key, ui.Untrack(readHeader).actionLabel)
 						}, initial, &press, kbGuard)
 
 						mountRows(kbGuard, func() []rowSlot { return group().items.order }, func(sl rowSlot) ui.Element {
@@ -629,7 +642,7 @@ func buildPopupInternal(
 									return readers.Flag(data().entry.Selected)
 								})
 							}
-							kbGuard.watchItem(item)
+							kbGuard.watchItem(item, isDisabled)
 							pressedSig := ui.NewSignal(false).OwnedWrite()
 
 							renderSnap := readers.MemoFunc(func() *entryRenderSnap {
@@ -797,15 +810,9 @@ func buildPopupInternal(
 		}, place)
 	}
 
-	if o.Placement != After && o.Placement != Before {
-		mountPopup(toUIPlacement(o.Placement, dirReader.Peek() == ui.RightToLeft, offset, menuEdgeMargin))
-		return
-	}
-	readers.WatchBool(func() bool {
-		return dirReader.Get() == ui.RightToLeft
-	}, func(rtl, _ bool) {
-		mountPopup(toUIPlacement(o.Placement, rtl, offset, menuEdgeMargin))
-	})
+	// The native side is fixed at registration. Reposition the mounted
+	// panel in attachSideClamp so direction changes keep the editor alive.
+	mountPopup(toUIPlacement(o.Placement, dirReader.Peek() == ui.RightToLeft, offset, menuEdgeMargin))
 }
 
 func simpleMenu(groups []MenuGroup, hasTitle, hasDetail, hasHeaderIcon, hasHeaderIdentity, hasFooter bool, placement Placement) bool {

@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -59,10 +60,10 @@ func menuAvatar(
 			Presence:   func() badge.BadgePresence { return readAvatar().Presence },
 			Invisible:  func() bool { return readAvatar().Invisible },
 			CutoutColor: func() s.Color {
-				if cutout != nil {
-					return cutout()
+				if color := readAvatar().CutoutColor; color.A != 0 {
+					return color
 				}
-				return readAvatar().CutoutColor
+				return cutout()
 			},
 			StatusLabel: func() string { return readAvatar().StatusLabel },
 			Decorative:  true,
@@ -78,8 +79,8 @@ func menuIdentityContent(
 	readIdentity func() MenuIdentity,
 	size float32,
 	disabled ui.Reader[bool],
+	cutout func() s.Color,
 ) {
-	cutout := func() s.Color { return tokens.Get().Surface.Overlay }
 	menuAvatar(func() badge.AvatarItem {
 		id := readIdentity()
 		av := id.Avatar
@@ -114,11 +115,17 @@ func styleIdentityTrigger(
 	face button.Style,
 	open, disabled ui.Reader[bool],
 ) {
-	face.Variant, face.IconOnly = button.Neutral, false
-	button.StyleButton(trigger, face)
+	buttonface.StyleButton(trigger, buttonface.Style{
+		Variant: buttonface.Neutral, Size: face.Size, Pill: face.Pill, Selected: face.Selected, Busy: face.Busy, NoTabStop: face.NoTabStop,
+	}, buttonface.StyleOpts{Tokens: tokens, ApplySize: true, TabStop: prop.True, ExtraBusyKeys: []ui.Key{ui.KeyDown, ui.KeyUp}})
+	hovered, pressed := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
+	trigger.OnHover(hovered.Set).OnPress(pressed.Set)
 	bindPropLabel(trigger, label)
 	trigger.Description(func() string {
 		id := readIdentity()
+		if id.Name == "" {
+			return id.Detail
+		}
 		if id.Detail == "" {
 			return id.Name
 		}
@@ -140,7 +147,14 @@ func styleIdentityTrigger(
 		}),
 	)
 	trigger.Children(func() {
-		menuIdentityContent(tokens, readIdentity, 32, disabled)
+		menuIdentityContent(tokens, readIdentity, 32, disabled, func() s.Color {
+			tok := tokens.Get()
+			dis := readers.Flag(disabled)
+			if readers.Flag(open) && !dis && !hovered.Get() && !pressed.Get() {
+				return tok.Surface.Hover
+			}
+			return buttonface.ResolveActionFace(tok, buttonface.Neutral, false, prop.ReadBool(face.Selected), dis, hovered.Get(), pressed.Get()).Background
+		})
 		ui.Icon(icons.ChevronsUpDown()).Style(
 			s.Width(14),
 			s.Height(14),
@@ -182,7 +196,7 @@ func menuFooter(
 					})
 					label := func() string { return action().Label }
 					item := parts.Item().Label(label).Disabled(disMemo.Get)
-					guard.watchItem(item)
+					guard.watchItem(item, disMemo)
 					pressedSig := ui.NewSignal(false).OwnedWrite()
 					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, nil, func(tok *theme.Tokens) s.Attr {
 						return s.Of(

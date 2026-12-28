@@ -249,6 +249,7 @@ with a valid `contextTarget` to omit the inline `⋯` trigger button (returning 
 zero `ui.Element`) while keeping row context opening. Keep one ActionMenuState
 per original object/window. Both entry points use its same capabilities and
 original ObjectID; opening context input does not select or navigate the row.
+When context targets nest, the nearest enabled binding handles the context-menu key and Shift+F10.
 When the `contextTarget` element is replaced or unmounted, the menu clears
 `ContextOpen` and cancels any pending confirmation, even if the button menu
 stays open. Changing targets does not call `OnDismiss`. Request a new opening
@@ -263,6 +264,10 @@ both the inline trigger and row context opening, while
 alongside system reduced motion. The read-only `ArmedID()` and `DispatchedID()` report the action awaiting confirmation or guarded against repeat dispatch for this opening. Each returns an empty string when inactive. A new opening requires fresh confirmation.
 If a live update leaves no reachable confirmable action with the armed ID,
 the menu clears confirmation. An empty action ID disables its entire branch.
+A dispatched action reused as a parent stays disabled for that opening.
+For an ordinary leaf, the menu publishes the closed state before `OnInvoke`.
+The callback can reopen it synchronously. Two-step confirmation keeps the
+menu open and respects any focus change made by the callback.
 A held Space activates once on release. Repeated Enter events and pointer
 multi-clicks cannot provide a second confirmation.
 
@@ -302,12 +307,12 @@ while `Danger` rows use the shared danger highlight. Short clicks keep the menu
 open and perform no action. Primary-pointer, Space or Enter holds run the action
 once at the threshold and close the menu. The menu panel retains native arrows,
 typeahead, Tab, Escape and focus return; there is no nested button or second
-menu navigation model. The timer and paint fill share their owner with
+menu navigation model. The menu shares its progress painting with
 `holdbutton.Button`, whose default duration is 600 ms. The fill requests
 paint-only updates at the display's refresh rate; the view wakes once at the
 confirmation deadline.
 
-Release, leaving the row, changing its highlight, dismissal, disable, hidden
+Release, navigation keys, leaving the row, changing its highlight, dismissal, disable, hidden
 window, or replacing the original object cancels the hold. Reopening requires
 a fresh press; partial progress never accumulates. Button and right-click
 entries have the same behavior. `OnInvoke` receives the original `ObjectID`,
@@ -352,7 +357,7 @@ identity triggers use a neutral face and preserve Disabled/Busy behavior.
 image and colors are supplied using `badge.PresenceAvatarOptions`. Size and
 decorative accessibility are owned by the menu. The row label supplies its name;
 any supplied presence is appended to the row description. Descriptions normally remain
-below the primary label. An avatar and `Checked` show the check at the row end.
+below the primary label. An explicit `AvatarItem.CutoutColor` overrides the presence ring background. An avatar and `Checked` show the check at the row end.
 
 `menu.Entry.Selected` is an optional **read-only** `ui.Reader[bool]` that creates
 a native radio item and trailing selected mark. Derive it with
@@ -425,7 +430,7 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
 - **Group header actions (`MenuGroup.ActionLabel` / `OnAction`)**: places a
   quiet right-aligned keep-open native menu item (such as `Reset` or `Show all`)
   beside the group heading, reachable by both pointer and keyboard without
-  closing the popup. Rendered group header rows reserve a `30 DIP` minimum
+  closing the popup. Changing the action label cancels a pending press. Rendered group header rows reserve a `30 DIP` minimum
   height so showing or hiding the inline action on a retained heading never
   shifts sibling items or attached submenus vertically.
 - **Current value & modified tint (`Entry.Value` / `Active`)**: displays the
@@ -446,7 +451,9 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
 - **Searchable submenus (`Entry.SearchPlaceholder`)**: mounts a sticky
   top-pinned per-opener search input (with a clear button when nonempty) that
   auto-focuses when the submenu opens so typing filters immediately without
-  leaking keys to the parent menu. Pressing `Up` or `Down` releases focus from
+  leaking keys to the parent menu. Letters, digits and paging keys keep
+  focus in the editor. Changing layout direction preserves the current query.
+  Pressing `Up` or `Down` releases focus from
   the search bar into the submenu list for keyboard navigation, while `Tab`
   dismisses the menu; `/` or `Ctrl+F` (or clicking the input) refocuses the
   search field. Outside IME preedit, `Escape` in the field clears a nonempty

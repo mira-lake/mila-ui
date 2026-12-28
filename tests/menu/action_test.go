@@ -118,7 +118,7 @@ func TestActionMenuConfirmationAndIdentity(t *testing.T) {
 }
 
 func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
-	for _, device := range []string{"pointer", "keyboard", "space", "miss"} {
+	for _, device := range []string{"pointer", "keyboard", "space", "miss", "miss during space"} {
 		t.Run(device, func(t *testing.T) {
 			var state menu.ActionMenuState
 			calls := 0
@@ -139,9 +139,12 @@ func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
 				tt.KeyPress(0, ui.KeySpace)
 				tt.KeyRepeat(0, ui.KeySpace)
 				tt.KeyRelease(0, ui.KeySpace)
-			} else if device == "miss" {
+			} else if device == "miss" || device == "miss during space" {
 				tt.ClickCount(pt, 1)
 				tt.Advance(34 * time.Millisecond)
+				if device == "miss during space" {
+					tt.KeyPress(0, ui.KeySpace)
+				}
 				tt.PressButton(pt, 0, 2)
 				outside := ui.Point{X: 490, Y: 310}
 				tt.MoveTo(outside)
@@ -162,7 +165,9 @@ func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
 			if calls != 0 || state.ArmedID() != "delete" {
 				t.Fatalf("a repeated activation confirmed the action: calls=%d armed=%q", calls, state.ArmedID())
 			}
-			if device == "pointer" {
+			if device == "miss during space" {
+				tt.KeyRelease(0, ui.KeySpace)
+			} else if device == "pointer" {
 				tt.Advance(time.Second)
 				tt.ClickAt(pt)
 			} else {
@@ -295,5 +300,38 @@ func TestActionMenuEmptyParentClearsConfirmation(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if calls != 0 || state.ArmedID() != "delete" {
 		t.Fatalf("restored action: calls=%d armed=%q", calls, state.ArmedID())
+	}
+}
+
+func TestActionMenuDispatchedAncestorClearsConfirmation(t *testing.T) {
+	st := menu.NewActionMenuState()
+	nested := ui.NewSignal(false)
+	a := menu.ActionItem{ID: "a", Label: "Archive", ConfirmLabel: "Confirm archive", OnInvoke: func(string) {}}
+	b := menu.ActionItem{ID: "b", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) { t.Fatal("stale confirmation") }}
+	tt := testkit.New(t, func() {
+		menu.ActionMenu(st, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+			if nested.Get() {
+				return []menu.ActionItem{{ID: "a", Label: "Tools", Children: []menu.ActionItem{b}}}
+			}
+			return []menu.ActionItem{a, b}
+		}}, ui.Element{})
+	}).Tester
+	menuClick(t, tt, "Actions")
+	menuClick(t, tt, "Archive")
+	menuClick(t, tt, "Confirm archive")
+	menuClick(t, tt, "Delete")
+	if st.ArmedID() != "b" || st.DispatchedID() != "a" {
+		t.Fatal("unexpected confirmation state")
+	}
+	nested.Set(true)
+	tt.Frame()
+	if st.ArmedID() != "" {
+		t.Fatal("retained confirmation below a dispatched parent")
+	}
+	nested.Set(false)
+	tt.Frame()
+	menuClick(t, tt, "Delete")
+	if st.ArmedID() != "b" {
+		t.Fatal("expected fresh confirmation")
 	}
 }

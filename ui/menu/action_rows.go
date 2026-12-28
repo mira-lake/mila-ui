@@ -63,7 +63,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 		})
 
 		item, sub := sl.item(m, disabled)
-		guard.watchItem(item)
+		guard.watchItem(item, disabled)
 		if firstFocus != nil {
 			firstFocus.offer(item, disabled)
 		}
@@ -80,14 +80,18 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 			path := menucore.AppendActionPath(prefix, step)
 			spec := ui.NewMemoFunc(func() *holdItemSpec {
 				a := action()
-				return &holdItemSpec{
-					duration:  a.HoldDuration,
-					danger:    a.Danger,
-					disabled:  disabled.Get(),
-					reason:    a.Reason,
-					highlight: a.Highlight,
+				next := &holdItemSpec{
+					duration: a.HoldDuration,
+					danger:   a.Danger,
+					disabled: disabled.Get(),
+					reason:   a.Reason,
 				}
-			}, nil)
+				if a.Highlight != nil {
+					next.hasHighlight = true
+					next.highlight = *a.Highlight
+				}
+				return next
+			}, func(a, b *holdItemSpec) bool { return *a == *b })
 			beforeChildren = func() {
 				bindHoldMenuItem(c, item, panel, holdHub, spec, pressed, tokens, p.reduced, o.anchor.available, func() {
 					o.completeHold(path, sl.objectID, spec.Peek().duration)
@@ -159,7 +163,7 @@ func (o *actionOpening) completeHold(path menucore.ActionPath, objectID string, 
 	}
 	session := o.popup.session
 
-	live := resolveLiveAction(readers.UntrackValue(session.actions), path)
+	live := actionSlice{readers.UntrackValue(session.actions), &st.core}.resolve(path)
 	if live == nil || st.core.Dispatched(live.ID) || live.HoldDuration != duration || ui.Untrack(session.objectID) != objectID || !menucore.ActionItemCanHold(actionItemMeta(live), st.core.DispatchedID()) {
 		return
 	}
@@ -185,6 +189,11 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 			if ev.Kind == ui.PointerRelease || ev.Kind == ui.PointerCancel {
 				if !disabled.Peek() {
 					repeat.OnPointerUp(ev.Button == 0, ev.Kind == ui.PointerCancel, session.st.core.ArmedID() == id, ev.Clicks)
+					// Native clicks run synchronously. A release that missed
+					// the row must not suppress a later Space release.
+					if ev.Kind == ui.PointerRelease && ev.Button == 0 && ev.Clicks > 1 {
+						ui.Current().Post(func() { repeat.BeginBuild() })
+					}
 				}
 			}
 		})
@@ -200,16 +209,21 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 		if st == nil {
 			return
 		}
+		if keepOpen && repeat.ConsumeRepeat(repeat.BeginBuild()) {
+			return
+		}
+		live := actionSlice{readers.UntrackValue(session.actions), &st.core}.resolve(path)
 		// The native item has already closed the popup, even if its live
 		// path stopped being actionable between press and release.
 		if !keepOpen {
 			o.anchor.closedByAction = true
+			if o.anchor == session.button {
+				session.publishOpen(false, st.ContextOpen.Peek())
+			} else {
+				session.publishOpen(st.Open.Peek(), false)
+			}
 		}
 
-		if keepOpen && repeat.ConsumeRepeat(repeat.BeginBuild()) {
-			return
-		}
-		live := resolveLiveAction(readers.UntrackValue(session.actions), path)
 		if live == nil || ui.Untrack(session.objectID) != sl.objectID {
 			return
 		}
@@ -226,12 +240,12 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 			st.bump()
 		}
 		if act == menucore.ActionInvoke {
-			live.OnInvoke(sl.objectID)
 			// A confirmed item disables itself. Keep focus in the open
 			// panel so Escape can still restore focus to the trigger.
 			if keepOpen && panel.Valid() {
 				panel.Focus()
 			}
+			live.OnInvoke(sl.objectID)
 		}
 	})
 }

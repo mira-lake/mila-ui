@@ -25,11 +25,6 @@ type entryRenderSnap struct {
 	customDesc     bool
 }
 
-type entryDescInfo struct {
-	itemDesc       string
-	useDescribedBy bool
-}
-
 // menuEntryContent owns the shared visible columns for dropdown, context, and
 // row action menus. beforeChildren optionally mounts an underlay (such as hold
 // progress) behind the label text and icons.
@@ -114,28 +109,23 @@ func menuEntryContent(
 
 	item.Label(func() string { return snap.Get().entry.Label })
 
-	descInfo := readers.MemoFunc(func() *entryDescInfo {
-		sn := snap.Get()
-		if sn.customDesc {
-			return &entryDescInfo{}
-		}
-		e := sn.entry
-		var presenceStatus string
-		if e.Avatar != nil && e.Avatar.Presence != badge.PresenceNone && !e.Avatar.Invisible {
-			presenceStatus = e.Avatar.StatusLabel
-			if presenceStatus == "" {
-				presenceStatus = i18n.BadgePresenceTextIn(c, uint8(e.Avatar.Presence))
-			}
-		}
-		badgeDesc := menucore.AccessibleMetaSummary(e.Value, presenceStatus, menuBadgeSummary(c, e.IconBadge), menuBadgeSummary(c, e.Badge), sn.searchCategory)
-		d, by := menucore.ResolveAccessibleDescription(e.Description, badgeDesc, e.InlineDescription)
-		return &entryDescInfo{itemDesc: d, useDescribedBy: by}
-	}, func(a, b *entryDescInfo) bool {
-		return *a == *b
-	})
-
 	if !snap.Peek().customDesc {
-		item.Description(func() string { return descInfo.Get().itemDesc })
+		// Keep one accessible string on the retained row. DescribedBy
+		// associations outlive conditional text nodes in the native tree.
+		item.Description(func() string {
+			sn := snap.Get()
+			e := sn.entry
+			var presenceStatus string
+			if e.Avatar != nil && e.Avatar.Presence != badge.PresenceNone && !e.Avatar.Invisible {
+				presenceStatus = e.Avatar.StatusLabel
+				if presenceStatus == "" {
+					presenceStatus = i18n.BadgePresenceTextIn(c, uint8(e.Avatar.Presence))
+				}
+			}
+			badgeDesc := menucore.AccessibleMetaSummary(e.Value, presenceStatus, menuBadgeSummary(c, e.IconBadge), menuBadgeSummary(c, e.Badge), sn.searchCategory)
+			d, _ := menucore.ResolveAccessibleDescription(e.Description, badgeDesc, true)
+			return d
+		})
 	}
 
 	cutoutReader := func() s.Color { return visReader.Get().face.Cutout }
@@ -253,18 +243,12 @@ func menuEntryContent(
 				e := snap.Get().entry
 				return e.Description != "" && !e.InlineDescription
 			}, func() {
-				descNode := ui.Text(func() string { return snap.Get().entry.Description }).Style(
+				ui.Text(func() string { return snap.Get().entry.Description }).Style(
 					s.FontWeight(s.Regular),
 					s.LineHeight(1.5),
 					paintutil.CaptionSize(tokens),
 					s.TextColor(descriptionColor),
-				)
-				descNode.AccessHidden(func() bool { return !descInfo.Get().useDescribedBy })
-				ui.Watch(func() bool { return descInfo.Get().useDescribedBy }, func(use, _ bool) {
-					if use && item.Valid() && descNode.Valid() {
-						item.DescribedBy(descNode)
-					}
-				})
+				).AccessHidden(true)
 			})
 		})
 
