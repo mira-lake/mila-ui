@@ -31,7 +31,7 @@ Compact selectable information list and timeline rail built on native `ui.List` 
 - `Options.OnSelect` tracks inspection by keyboard or row click. `Options.OnActivate` handles title clicks, Enter and double-clicks. In `Timeline` mode a title click requests selection first if the ID changed and `OnSelect` is set. Clicking the selected title only activates it. A nil `OnActivate` leaves titles as plain text.
 - `Item.Disabled` disables title/action controls and row activation while keeping the row inspectable; disabling the returned list element disables the entire list and expansion button. An absent `Options.SelectedID` renders no selection without mutating caller state.
 - When adding custom buttons inside `Item.Actions`, bind Enter (`OnShortcut(0, ui.KeyEnter, ...)`) alongside `OnClick` because the native list owns an ancestor Enter binding.
-- `Item.Leading` accepts an optional synchronous `func()` builder for the leading 14 DIP slot (precedence: `Timeline` rail > `Item.Leading` > `Item.Icon` > `RowOptions.ReserveLeading`).
+- `Item.Leading` accepts an optional synchronous `func()` builder for the leading 14 DIP slot (precedence: `Timeline` rail > `Item.Leading` > `Item.Icon` > `RowOptions.ReserveLeading`). Timeline rows repaint the rail when an asynchronous `First` or `Last` getter first resolves.
 - `Options.RevealActions` hides action controls until hover or row/child focus while reserving `Options.ActionsWidth` so rows never reflow; `Options.Flush` disables `Options.Bordered`.
 - `State.Reveal(id)` scrolls by original ID after explicit expansion without moving selection or focus; an empty or missing ID cancels any pending reveal.
 

@@ -216,7 +216,7 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 		})
 	})
 
-	paintInit := false
+	mounted := false
 	readers.WatchAny(func() any {
 		sw := swell.Get()
 		fp := fillAnim.Get()
@@ -249,11 +249,11 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 		}
 	}, func(nextRaw, _ any) {
 		snapState = nextRaw.(checkboxPaintSnap)
-		if paintInit {
+		if mounted {
 			face.Repaint()
 		}
-		paintInit = true
 	})
+	mounted = true
 
 	return mark
 }

@@ -1,6 +1,7 @@
 package contextmeter_test
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -63,5 +64,26 @@ func TestContextUsageIndependentEstimatesDisclosureAndUpdates(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("总量未知") || !tt.HasText("≈ 40") {
 		t.Fatal("unknown total removed independent categories")
+	}
+}
+
+func TestAsyncContextRing(t *testing.T) {
+	var src *ui.AsyncSource[contextmeter.ContextSnapshot]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[contextmeter.ContextSnapshot]()
+		src = supply
+		contextmeter.ContextRing(input.Get)
+	}, testkit.WithSize(80, 80), testkit.WithReduceMotion(true))
+	h.Frame()
+	empty := contextmeter.ContextSnapshot{Used: contextmeter.ContextAmount{Known: true}, Window: contextmeter.ContextAmount{Known: true, Amount: 100}}
+	src.Resolve(empty)
+	h.Frame()
+	first := bytes.Clone(h.Image().Pix)
+	src.Resolve(contextmeter.ContextSnapshot{})
+	h.Frame()
+	src.Resolve(empty)
+	h.Frame()
+	if !bytes.Equal(first, h.Image().Pix) {
+		t.Fatal("first known empty ring differs")
 	}
 }

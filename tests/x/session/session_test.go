@@ -968,3 +968,19 @@ func BenchmarkRunningBadgeTint(b *testing.B) {
 	}
 	b.ReportMetric(float64(reads)/float64(b.N), "reads/op")
 }
+
+func TestAsyncStatusDot(t *testing.T) {
+	var src *ui.AsyncSource[session.Tone]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[session.Tone]()
+		src = supply
+		session.StatusDot(input.Get, session.StatusOptions{})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	before := bytes.Clone(h.Image().Pix)
+	src.Resolve(session.Error)
+	h.Frame()
+	if bytes.Equal(before, h.Image().Pix) {
+		t.Fatal("first resolved input did not repaint")
+	}
+}

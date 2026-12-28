@@ -44,6 +44,8 @@ from the accessibility tree. No busy-region flag delays the current status.
 
 ## Motion and updates
 
+`Symbol` repaints on the first result of an asynchronous `Color` getter even when the state stays unchanged.
+
 Running reuses the 16-DIP [arc-glow spinner](spinner.md) shown in `Spinner-01`,
 with the status accent color and its faint track inside the existing marker.
 Entering Done uses a 160 ms check reveal;

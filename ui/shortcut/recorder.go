@@ -603,10 +603,11 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		} else if st.seenVisible {
 			st.hiddenRoute = true
 		}
-		if prevRaw == nil {
+		identityChanged := next.id != st.boundID || next.scope != st.boundScope
+		if prevRaw == nil && !identityChanged {
 			return
 		}
-		if next.id != st.boundID || next.scope != st.boundScope {
+		if identityChanged {
 			st.identityGen++
 			st.boundID = next.id
 			st.boundScope = next.scope

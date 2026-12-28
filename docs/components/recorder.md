@@ -50,6 +50,8 @@ recorder.Recorder(recorder.Options{
 
 ## State and ownership
 
+When `Phase` reads a pending `ui.Async`, the first resolved phase updates both the controls and the recording visuals.
+
 - `Idle` shows the microphone. `OnStart` requests capture; the host changes the
   phase to `Recording` once it is ready. Audio permissions belong to the host.
 - `Recording` shows history ordered oldest to newest. Supply normalized

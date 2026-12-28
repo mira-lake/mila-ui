@@ -34,7 +34,7 @@ Experimental standardized session status dot (`session.StatusDot`), orthogonal q
 - In full mode, an idle tone with `Unread` evaluating true displays the green unread dot, while active tones (`Running`, `Waiting`, `Interrupting`, `Agents`, `Hibernated`, `Offline`, `Error`, `Unknown`) retain their primary dot while `session.ProgramTag` stays green.
 - Static non-positive `count` on `WorkerBadge`/`RunningBadge`/`ShellBadge` or a `nil` `kind` getter on `RuntimeTag` returns a zero `ui.Element{}`; pass a `func() int` getter (such as a signal or memo getter) or a non-nil `kind` getter when the badge should appear and hide dynamically.
 - `session.DotMinimal` keeps a fixed slot for activity, attention, errors and reconnecting. Resting rows are blank. Pair the dot with an independent unread cue such as `session.ProgramTag`.
-- Accessible labels and tooltips keep the exact state. `theme.WithReducedMotion` and system reduced motion make animated marks static.
+- Accessible labels and tooltips keep the exact state. `theme.WithReducedMotion` and system reduced motion make animated marks static. `StatusDot` repaints when an asynchronous tone getter first resolves, including when motion is paused.
 
 ## Related & Next Hop
 

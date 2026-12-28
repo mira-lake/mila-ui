@@ -308,10 +308,7 @@ func mountRegion(o Options, binding pageBinding) ui.Element {
 		if !alive {
 			return
 		}
-		if !initialized {
-			initialized = true
-			return
-		}
+		initialized = true
 
 		if in.reduced {
 			if hasPending && pendingEntry.kind != motionNone && pendingEntry.kind != motionFade {

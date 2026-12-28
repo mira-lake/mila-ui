@@ -28,6 +28,7 @@ Monochrome edge-attached reading progress bar (`Bar`), hollow circular progress 
 
 ## Key Contracts & Pitfalls
 
+- `Bar` and `Ring` repaint when a `Progress` getter first resolves, including with reduced motion enabled.
 - When `Progress` is nil and `Scroll` is non-nil, `Y() / MaxY()` drives the ratio reactively (`MaxY() <= 0` or non-finite values resolve to `0`); when `Progress` is non-nil, it drives the ratio directly (`[0, 1]`).
 - `BarOptions.Scrub` creates a 10 DIP edge hit target that seeks without stealing keyboard focus; with explicit `Progress` (and no `Scroll`), `Scrub` requires a non-nil `BarOptions.OnSeek` to remain interactive. When driven by `Scroll` with `OnSeek` also set, scrubbing calls `ScrollTo` without animation and invokes `OnSeek(fraction)`.
 - A nil `RingOptions.OnClick` renders `Ring` as a passive, pointer pass-through `ui.RoleProgress` element; a non-nil `OnClick` upgrades it to a focusable circular `ui.RoleButton` (`Enter`/`Space`).

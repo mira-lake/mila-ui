@@ -455,7 +455,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		anchorR     ui.Rect
 		commW       float32
 	}
-	firstStripWatch := true
+	mounting := true
 	var nextStrip, prevStrip stripWatchSnap
 	readers.Watch(func() bool {
 		nextStrip = stripWatchSnap{
@@ -472,12 +472,11 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 			anchorR:     getAnchorBounds(),
 			commW:       committedWidthSig.Get(),
 		}
-		return !firstStripWatch && nextStrip == prevStrip
+		return !mounting && nextStrip == prevStrip
 	}, func() {
 		next := nextStrip
 		prevStrip = nextStrip
-		if firstStripWatch {
-			firstStripWatch = false
+		if mounting {
 			return
 		}
 		ph := next.phase
@@ -557,6 +556,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 
 		m.core.CommitPhase(ph)
 	})
+	mounting = false
 
 	// The exit snapshot is frozen during the closing animation. Release
 	// it once the strip leaves the layout without resampling host inputs.

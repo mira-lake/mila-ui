@@ -369,3 +369,22 @@ func TestWipeMidAnimationAncestorDisableSettlesCleanly(t *testing.T) {
 		h.Frame()
 	})
 }
+
+func TestAsyncWipe(t *testing.T) {
+	var src *ui.AsyncSource[compare.Pane]
+	var clicked bool
+	h := testkit.New(t, func() {
+		pane, supply := ui.NewAsyncSource[compare.Pane]()
+		src = supply
+		compare.Wipe(pane.Get, compare.WipeOptions{}, nil, func() {
+			ui.Button("After").Style(s.Size(100)).OnClick(func() { clicked = true })
+		}).Style(s.Size(160))
+	})
+	src.Resolve(compare.After)
+	h.Frame()
+	h.SettleMotion(time.Second)
+	h.ClickAt(pt(40, 40))
+	if !clicked {
+		t.Fatal("first resolved pane is not interactive")
+	}
+}

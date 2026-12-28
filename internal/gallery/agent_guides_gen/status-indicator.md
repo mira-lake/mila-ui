@@ -29,6 +29,7 @@ Noninteractive task/operation status readout (`status.Indicator`) and compact 16
 
 ## Key Contracts & Pitfalls
 
+- `Symbol` repaints on the first result of an asynchronous `Color` getter even when the state stays unchanged.
 - `Indicator` exposes `RoleStatus` using `Label` (or the localized state name when `Label` is empty) with internal glyph decoration hidden from assistive technology; `TaskMarker` is purely decorative and hidden from accessibility so the enclosing row owns accessibility text.
 - Keep `Indicator` outside any ancestor marked `Busy(true)` so assistive technology announces status changes immediately.
 - `status.Running` embeds the 16-DIP `ui/spinner` arc-glow; `status.Done` reveals its check over 160 ms (`Indicator`) or 180 ms (`TaskMarker`) only when transitioning into done after mount, never when initially mounted already complete.

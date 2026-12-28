@@ -1,6 +1,7 @@
 package metertrack
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 
@@ -191,5 +192,23 @@ func TestAvailabilitySettlesWhenDisabled(t *testing.T) {
 		if instant != d || tt.FrameRequested() {
 			t.Errorf("disabled=%t instant=%t requested=%t", d, instant, tt.FrameRequested())
 		}
+	}
+}
+
+func TestAsyncUsageMark(t *testing.T) {
+	ui.TakeTurn(t)
+	var src *ui.AsyncSource[UsageInk]
+	tt := ui.NewTester(func() {
+		ink, supply := ui.NewAsyncSource[UsageInk]()
+		src = supply
+		UsageMark(theme.TokensOf(), 12, 12, ink.Get)
+	}, 80, 80)
+	defer tt.Close()
+	tt.Frame()
+	before := bytes.Clone(tt.Image().Pix)
+	src.Resolve(UsageInk{Raw: s.RGB(200, 20, 30)})
+	tt.Frame()
+	if bytes.Equal(before, tt.Image().Pix) {
+		t.Fatal("first ink did not repaint")
 	}
 }

@@ -517,7 +517,7 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 		}
 	})
 
-	initialized := false
+	mounted := false
 	ui.Effect(func() {
 		next := source.fact()
 		thresholds := source.bands()
@@ -552,14 +552,11 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 			}
 		}
 
-		if !initialized {
-			initialized = true
-			return
-		}
-		if dial.Valid() {
+		if mounted && dial.Valid() {
 			dial.Repaint()
 		}
 	})
+	mounted = true
 
 	return root
 }

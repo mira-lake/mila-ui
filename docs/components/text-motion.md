@@ -39,6 +39,8 @@ import (
 
 ## BlurOutUp
 
+When text or a replay key reads a pending `ui.Async`, `RevealOnMount` applies to the first readable pair. `NumericText` displays the first readable text and value together without rolling.
+
 `motion.BlurOutUp` reveals or replaces a short heading or status line with an
 upward settle and Gaussian blur dissipation. Keep the label mounted. Changing
 `headline` starts a reveal. Increment `replay` to replay the same text or omit

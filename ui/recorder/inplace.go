@@ -341,7 +341,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 		winActive bool
 		ancDis    bool
 	}
-	firstWatch := true
+	mounting := true
 	readers.WatchAny(func() any {
 		return inPlaceSnap{
 			phase:     readPhase(),
@@ -362,8 +362,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 
 		animPaused := next.winHidden || !next.winActive || effDisabled
 
-		if firstWatch {
-			firstWatch = false
+		if mounting {
 			return
 		}
 
@@ -391,6 +390,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 			glyphEl.Repaint()
 		}
 	})
+	mounting = false
 
 	return root
 }

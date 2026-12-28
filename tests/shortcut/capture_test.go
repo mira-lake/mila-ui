@@ -545,3 +545,22 @@ func TestCaptureSettlesBeforePostedChanges(t *testing.T) {
 		})
 	}
 }
+
+func TestAsyncBindingID(t *testing.T) {
+	var src *ui.AsyncSource[string]
+	var state shortcut.RecorderState
+	value := ui.NewSignal(shortcut.Chord{})
+	h := testkit.New(t, func() {
+		id, supply := ui.NewAsyncSource[string]()
+		src = supply
+		shortcut.Recorder(value, &state, shortcut.RecorderOptions{BindingID: id.Get})
+	})
+	src.Resolve("edit")
+	h.Frame()
+	state.Start()
+	h.Frame()
+	h.Key(ui.Ctrl, ui.KeyK)
+	if value.Peek() != shortcut.NewChord(ui.Ctrl, ui.KeyK) {
+		t.Fatal("first binding rejected capture")
+	}
+}

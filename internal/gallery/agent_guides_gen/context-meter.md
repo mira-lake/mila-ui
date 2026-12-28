@@ -29,6 +29,7 @@ Experimental token and context-window occupancy readouts (`ContextPercent`, `Con
 
 ## Key Contracts & Pitfalls
 
+- When a pending snapshot resolves to known zero usage, `ContextRing` replaces the dashed unknown track with an empty meter.
 - Unknown capacity (`ContextAmount.Known == false`) renders a neutral dash and empty/dashed track, distinct from `0`; over-100% observations stay un-clamped in percentages while clamping ring/track fills.
 - `ContextCapacityState.Update(expected, next)` rejects stale snapshots whose `ContextRef` does not match the currently retained program/session/window/snapshot.
 - `ContextWindowOptions.OnCompact` and `ContextCapacityOptions.OnCompact` emit an intent only; `ContextSnapshot.Threshold` (`(0, 1]`) is a visual marker, not an automatic compaction trigger. Native reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or system preference) snaps disclosure and compaction motion.

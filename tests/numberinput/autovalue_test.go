@@ -411,3 +411,28 @@ func TestAutoValueMaxLengthUTF16(t *testing.T) {
 		t.Fatalf("two UTF-16 units accepted %q", got)
 	}
 }
+
+func TestAsyncReadOnlyHostChange(t *testing.T) {
+	for _, kind := range []string{"number", "auto"} {
+		t.Run(kind, func(t *testing.T) {
+			var src *ui.AsyncSource[bool]
+			value := ui.NewSignal("13")
+			h := testkit.New(t, func() {
+				ro, supply := ui.NewAsyncSource[bool]()
+				src = supply
+				if kind == "number" {
+					numberinput.NumberInput(value, numberinput.NumberOptions{ReadOnly: ro.Get})
+				} else {
+					numberinput.AutoValue(value, numberinput.AutoValueOptions{ReadOnly: ro.Get})
+				}
+			})
+			value.Set("75")
+			h.Frame()
+			src.Resolve(false)
+			h.Frame()
+			if !h.HasText("75") {
+				t.Fatal("pending host change was lost")
+			}
+		})
+	}
+}

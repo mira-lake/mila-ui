@@ -1685,3 +1685,29 @@ func TestRecorderReduceDuringWaveformMorph(t *testing.T) {
 		})
 	}
 }
+
+func TestAsyncRecorder(t *testing.T) {
+	for _, mode := range []recorder.Expansion{recorder.Centered, recorder.InPlace} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			var src *ui.AsyncSource[recorder.Phase]
+			h := testkit.New(t, func() {
+				phase, supply := ui.NewAsyncSource[recorder.Phase]()
+				src = supply
+				recorder.Recorder(recorder.Options{Phase: phase.Get, Expansion: mode, OnStart: func() {}, OnConfirm: func() {}})
+			}, testkit.WithReduceMotion(true))
+			h.Frame()
+			src.Resolve(recorder.Recording)
+			h.Frame()
+			h.Frame()
+			first := bytes.Clone(h.Image().Pix)
+			src.Resolve(recorder.Idle)
+			h.Frame()
+			src.Resolve(recorder.Recording)
+			h.Frame()
+			h.Frame()
+			if !bytes.Equal(first, h.Image().Pix) {
+				t.Fatal("first recording differs from subsequent recording")
+			}
+		})
+	}
+}

@@ -300,6 +300,8 @@ previous value unchanged and restores its display after blur.
 
 ## Rolling digit stepping (`numberinput.NumberInput`)
 
+If a `ReadOnly` getter waits for a pending `ui.Async`, `NumberInput` uses the latest host value when the getter resolves.
+
 ```go
 budget := ui.NewSignal("50.00")
 numberinput.NumberInput(budget, numberinput.NumberOptions{

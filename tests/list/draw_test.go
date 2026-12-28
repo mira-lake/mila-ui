@@ -1,6 +1,7 @@
 package list_test
 
 import (
+	"bytes"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -123,5 +124,21 @@ func TestListTitleCaptureAfterFocus(t *testing.T) {
 	h.ClickAt(b)
 	if len(activated) != 1 || activated[0] != "1" {
 		t.Fatalf("primary activation after capture = %v", activated)
+	}
+}
+
+func TestAsyncTimeline(t *testing.T) {
+	var src *ui.AsyncSource[bool]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[bool]()
+		src = supply
+		list.Row(list.Item{ID: "row", Title: "Item"}, list.RowOptions{Timeline: true, First: input.Get})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	before := bytes.Clone(h.Image().Pix)
+	src.Resolve(true)
+	h.Frame()
+	if bytes.Equal(before, h.Image().Pix) {
+		t.Fatal("first resolved input did not repaint")
 	}
 }

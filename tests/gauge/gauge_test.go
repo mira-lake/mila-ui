@@ -433,3 +433,45 @@ func TestGaugeNegativeZeroAndCompactRTLAndReenableMotion(t *testing.T) {
 		}
 	})
 }
+
+func TestAsyncGauge(t *testing.T) {
+	var src *ui.AsyncSource[float64]
+	h := testkit.New(t, func() {
+		value, supply := ui.NewAsyncSource[float64]()
+		src = supply
+		gauge.Gauge(value, gauge.Options{})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	src.Resolve(75)
+	h.Frame()
+	h.Frame()
+	first := bytes.Clone(h.Image().Pix)
+	src.Resolve(0)
+	h.Frame()
+	src.Resolve(75)
+	h.Frame()
+	h.Frame()
+	if !bytes.Equal(first, h.Image().Pix) {
+		t.Fatal("first value differs from subsequent value")
+	}
+}
+
+func TestAsyncGaugeTone(t *testing.T) {
+	var src *ui.AsyncSource[gauge.Tone]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[gauge.Tone]()
+		src = supply
+		gauge.Gauge(75, gauge.Options{Tone: input.Get})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	src.Resolve(gauge.Danger)
+	h.Frame()
+	first := bytes.Clone(h.Image().Pix)
+	src.Resolve(gauge.Success)
+	h.Frame()
+	src.Resolve(gauge.Danger)
+	h.Frame()
+	if !bytes.Equal(first, h.Image().Pix) {
+		t.Fatal("first tone differs")
+	}
+}

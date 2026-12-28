@@ -552,10 +552,6 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 		}
 		return (uint64(uint32(ctrl.disableTick.Get())) << 8) | bits
 	}, func(next, _ uint64) {
-		if !watchInit {
-			watchInit = true
-			return
-		}
 		if !ctrl.alive {
 			return
 		}
@@ -568,6 +564,16 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 		target := float32(0)
 		if openNow {
 			target = 1
+		}
+
+		if !watchInit {
+			watchInit = true
+			if openNow != ctrl.lastOpen {
+				ctrl.lastOpen = openNow
+				ctrl.progress.Jump(target)
+				ctrl.setPhase(panelPhase{open: openNow, edge: edge})
+			}
+			return
 		}
 
 		trust := cfg.trustInView == nil || cfg.trustInView()

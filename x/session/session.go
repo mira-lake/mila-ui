@@ -250,7 +250,7 @@ func StatusDot(tone func() Tone, o StatusOptions) ui.Element {
 	})
 	paintutil.RepaintOnWindowState(canvas)
 
-	initEff := false
+	mounted := false
 	ui.Effect(func() {
 		_ = readTone()
 		_ = prop.ReadBool(o.Unread)
@@ -259,11 +259,11 @@ func StatusDot(tone func() Tone, o StatusOptions) ui.Element {
 		_ = reduced.Get()
 		_ = pace.Get()
 		_ = rtlReader.Get()
-		if initEff && canvas.Valid() {
+		if mounted && canvas.Valid() {
 			canvas.Repaint()
 		}
-		initEff = true
 	})
+	mounted = true
 
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 		rawTone := readers.UntrackValue(readTone)

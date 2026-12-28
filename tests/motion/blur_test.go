@@ -797,3 +797,36 @@ func TestBlurOutUpLongGraphemes(t *testing.T) {
 		t.Error("settled text differs")
 	}
 }
+
+func TestAsyncBlurOutUpReveal(t *testing.T) {
+	for _, which := range []string{"key", "unchanged key", "text"} {
+		t.Run(which, func(t *testing.T) {
+			var src *ui.AsyncSource[string]
+			h := testkit.New(t, func() {
+				input, supply := ui.NewAsyncSource[string]()
+				src = supply
+				opts := motion.BlurOutUpOptions{RevealOnMount: true}
+				if which != "text" {
+					opts.Key = func() any { return input.Get() }
+					motion.BlurOutUp("Ready", opts)
+				} else {
+					motion.BlurOutUp(input, opts)
+				}
+			})
+			h.Frame()
+			if which == "unchanged key" {
+				src.Resolve("")
+			} else {
+				src.Resolve("Ready")
+			}
+			h.Frame()
+			if !h.Animating() {
+				t.Fatal("first reveal did not start")
+			}
+			h.SettleMotion(time.Second)
+			if !h.HasText("Ready") {
+				t.Fatal("missing revealed text")
+			}
+		})
+	}
+}

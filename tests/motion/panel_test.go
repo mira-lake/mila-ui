@@ -1064,3 +1064,22 @@ func TestWatchDisabledRemovesProbeOnUnmount(t *testing.T) {
 		t.Fatalf("leaked disabled probe children on host: repaint painted %d nodes (want <= 4)", delta)
 	}
 }
+
+func TestAsyncPanelReveal(t *testing.T) {
+	var src *ui.AsyncSource[bool]
+	var ctrl *motion.PanelRevealController
+	h := testkit.New(t, func() {
+		open, supply := ui.NewAsyncSource[bool]()
+		src = supply
+		ctrl = motion.NewPanelReveal(ui.Box().Style(s.Size(40)), open, motion.PanelRevealStepOptions{})
+		motion.PanelReveal(open.Get, motion.PanelRevealOptions{Size: 100, UnmountOnClose: true}, func() { ui.Text("Inspector") })
+	})
+	if h.HasText("Inspector") {
+		t.Fatal("pending panel opened early")
+	}
+	src.Resolve(true)
+	h.Frame()
+	if f := ctrl.Frame().Peek(); f.Active || !f.Open || f.Progress != 1 || !h.HasText("Inspector") {
+		t.Fatalf("first open lost: %+v", f)
+	}
+}

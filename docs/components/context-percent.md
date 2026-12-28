@@ -52,6 +52,8 @@ draws the companion decorative capacity ring with its fill clamped to one turn
 known zero); it owns no input or accessibility label, leaving semantics to the
 containing control.
 
+When a pending snapshot resolves to known zero usage, `ContextRing` replaces the dashed unknown track with an empty meter.
+
 The reading and color functions use observed `Used.Amount / Window.Amount` from one snapshot.
 They never sum categories, count loaded files or infer an unavailable total.
 Amounts must be known, finite and nonnegative, with a positive window and a

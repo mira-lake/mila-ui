@@ -1273,3 +1273,19 @@ func TestFloatingPanelSemanticFaceAndElevation(t *testing.T) {
 		})
 	}
 }
+
+func TestAsyncTextPanel(t *testing.T) {
+	var src *ui.AsyncSource[floatingpanel.Source]
+	var st floatingpanel.State
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[floatingpanel.Source]()
+		src = supply
+		floatingpanel.TextPanel(&st, input.Get, floatingpanel.TextPanelOptions{})
+	})
+	want := floatingpanel.Source{ID: "item", Value: "Ready"}
+	src.Resolve(want)
+	h.Frame()
+	if st.Draft() != want.Value {
+		t.Fatalf("first draft = %q", st.Draft())
+	}
+}
