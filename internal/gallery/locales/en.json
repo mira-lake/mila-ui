@@ -5714,6 +5714,7 @@
   "menuIntent": "Requested: {action}",
   "menuIdleFeedback": "Choose any menu item to inspect the requested action intent.",
   "menuMoreProjects": "More projects",
+  "menuMoveRequest": "Requested a move to project “{project}”",
   "menuMove": "Move to project",
   "menuNew": "New session",
   "menuPin": "Pin",

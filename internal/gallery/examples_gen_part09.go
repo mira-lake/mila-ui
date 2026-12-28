@@ -6,6 +6,8 @@ func compiledGalleryExamplePart09(code string) (string, string, bool) {
 	switch code {
 	case "Menu-08":
 		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+// Under Move to project, onAction receives a destination ID.
+// For example, "archive" requests a move to the project named Archive.
 groups := []menu.MenuGroup{{
 	ID: "actions",
 	Items: []menu.Entry{
