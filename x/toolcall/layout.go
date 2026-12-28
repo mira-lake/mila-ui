@@ -93,5 +93,5 @@ func makeRowPlanMemo(
 		})
 		cache.Store(key, plan)
 		return &plan
-	}, func(a, b *cardcore.RowPlan) bool { return *a == *b })
+	}, func(a, b *cardcore.RowPlan) bool { return a == b || a != nil && b != nil && *a == *b })
 }

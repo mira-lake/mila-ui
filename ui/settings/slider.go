@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -214,8 +215,11 @@ func (e *SliderEdit) ElasticSlider(value *ui.Signal[float64], lo, hi float64, o 
 		}
 	}
 
-	ui.Watch(value.Get, func(next, _ float64) {
-		syncDraft(next)
+	readers.Watch(func() bool {
+		_ = value.Get()
+		return false
+	}, func() {
+		syncDraft(value.Peek())
 	})
 
 	host := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)

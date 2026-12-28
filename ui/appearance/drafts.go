@@ -343,6 +343,13 @@ func (d *readingSizeDraft) cancelEdit(isActive func() bool) {
 		restore := d.baseRaw
 		restore.Mode = normalizeMode(restore.Mode)
 		cb(restore)
+		if !*d.p.alive || !isActive() {
+			return
+		}
+		if nowRaw, now := d.peek(); now != d.base {
+			resetChanged := now.stateReset != d.base.stateReset || now.layoutReset != d.base.layoutReset
+			d.sync(nowRaw, now, resetChanged)
+		}
 	}
 }
 

@@ -22,7 +22,7 @@ func styleToolHeader(
 	animateHover := ui.NewMemo(func() bool { return !env.reduced.Get() && !env.gate.Get().Hidden })
 	head.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		hs := hsMemo.Get()
+		hs := headerStateOf(hsMemo)
 		attrs := []s.Attr{radius(hs.ShowingDetail)}
 		if hs.Disclose {
 			attrs = append(attrs, s.Cursor(s.CursorPointer))
@@ -63,8 +63,8 @@ func (l *toolHeaderLayout) metrics(hs *cardcore.HeaderState) cardcore.GroupSumma
 
 func (l *toolHeaderLayout) displayStatus(status prop.Text) ui.Reader[string] {
 	return ui.NewMemo(func() string {
-		if !l.group(l.state.Get()) {
-			if ds := l.row.Get().DisplayStatus; ds != "" {
+		if !l.group(headerStateOf(l.state)) {
+			if ds := rowPlanOf(l.row).DisplayStatus; ds != "" {
 				return ds
 			}
 		}
@@ -79,10 +79,10 @@ func (l *toolHeaderLayout) styleFace(face ui.Element, radius func(bool) s.Attr) 
 		s.MinHeight(30),
 		s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
-			hs := l.state.Get()
+			hs := headerStateOf(l.state)
 			var padTop, padEnd, padStart, gap float32 = 4, 8, 10, 6
 			if !l.group(hs) {
-				rp := l.row.Get()
+				rp := rowPlanOf(l.row)
 				padTop, padEnd, padStart, gap = rp.PadTop, rp.PadEnd, rp.PadStart, rp.Gap
 			} else {
 				if l.compactGroup.Get() {
@@ -105,7 +105,7 @@ func (l *toolHeaderLayout) styleFace(face ui.Element, radius func(bool) s.Attr) 
 }
 
 func (l *toolHeaderLayout) hideName() bool {
-	return !l.group(l.state.Get()) && l.row.Get().HideName
+	return !l.group(headerStateOf(l.state)) && rowPlanOf(l.row).HideName
 }
 
 func (l *toolHeaderLayout) compactTooltip(head, target ui.Element, active func() bool, text prop.Text) {
@@ -155,7 +155,7 @@ func (l *toolHeaderLayout) mountIcon(
 	iconWrap.Children(func() {
 		mountToolCallIcon(
 			icon,
-			func() s.Color { return colorsMemo.Get().iconInk },
+			func() s.Color { return headerColorsOf(colorsMemo).iconInk },
 			resolvePaintIconInk,
 			visualBusyMemo.Get,
 			iconHoveredMemo.Get,
@@ -178,8 +178,8 @@ func (l *toolHeaderLayout) mountName(
 		s.FontWeight(s.Semibold),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			col := colorsMemo.Get()
-			hs := l.state.Get()
+			col := headerColorsOf(colorsMemo)
+			hs := headerStateOf(l.state)
 			base := s.Of(s.FontSize(tok.Typography.Label), s.TextColor(col.nameInk))
 			if l.group(hs) {
 				metrics := l.metrics(hs)
@@ -198,7 +198,7 @@ func (l *toolHeaderLayout) mountName(
 				}
 				return s.Of(base, s.Width(measured), s.MaxWidth(s.Percent(metrics.MaxNamePct)))
 			}
-			rp := l.row.Get()
+			rp := rowPlanOf(l.row)
 			nw := nameWidth
 			if !kernelbase.PosFinite32(nw) {
 				nw = cardcore.DefaultNameWidth
@@ -225,11 +225,11 @@ func (l *toolHeaderLayout) mountPill(
 		s.MinWidth(0),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			hs := l.state.Get()
-			col := colorsMemo.Get()
+			hs := headerStateOf(l.state)
+			col := headerColorsOf(colorsMemo)
 			pillPadX := float32(6)
 			if !l.group(hs) {
-				if px := l.row.Get().PillPadX; px > 0 {
+				if px := rowPlanOf(l.row).PillPadX; px > 0 {
 					pillPadX = px
 				}
 			}
@@ -240,18 +240,18 @@ func (l *toolHeaderLayout) mountPill(
 			}
 			if l.group(hs) {
 				attrs = append(attrs, s.MaxWidth(s.Percent(28)))
-			} else if maxW := l.row.Get().StatusMaxWidth; maxW > 0 {
+			} else if maxW := rowPlanOf(l.row).StatusMaxWidth; maxW > 0 {
 				attrs = append(attrs, s.MaxWidth(maxW))
 			} else {
 				attrs = append(attrs, s.MaxWidth(s.Auto))
 			}
 			return s.Of(attrs...)
 		}),
-	).IgnoreInput(l.split).TooltipTruncated().Hidden(func() bool { return !l.state.Get().ShowStatusPill })
+	).IgnoreInput(l.split).TooltipTruncated().Hidden(func() bool { return !headerStateOf(l.state).ShowStatusPill })
 	pill.Children(func() {
 		renderToolCallRollText(
 			statusSwap,
-			func() s.Color { return colorsMemo.Get().tone.Text },
+			func() s.Color { return headerColorsOf(colorsMemo).tone.Text },
 			false,
 			nil,
 			func(text string, ink s.Color, _ bool) ui.Element {
@@ -281,10 +281,10 @@ func (l *toolHeaderLayout) mountElapsed(elapsed prop.Text, tokens ui.Reader[*the
 		s.NoShrink(true),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			hs := l.state.Get()
+			hs := headerStateOf(l.state)
 			elapsedMin := cardcore.MinElapsedReserve
 			if !l.group(hs) {
-				elapsedMin = l.row.Get().ElapsedMinWidth
+				elapsedMin = rowPlanOf(l.row).ElapsedMinWidth
 			}
 			attrs := []s.Attr{
 				s.Font(tok.Typography.MonoFont),
@@ -351,7 +351,7 @@ func mountToolHeaderChevron(
 			s.Width(13),
 			s.Height(13),
 			s.NoShrink(true),
-			s.TextColor(func() s.Color { return colorsMemo.Get().chevronInk }),
+			s.TextColor(func() s.Color { return headerColorsOf(colorsMemo).chevronInk }),
 			// A live pose here can request an extra frame when a screen
 			// reader reads a changed summary in an offscreen header.
 			s.Rotate(func() float32 {
@@ -375,19 +375,19 @@ func (l *toolHeaderLayout) mountCallSummary(
 		s.MinWidth(0),
 		s.Gap(6),
 		s.Align(s.Center),
-	).Hidden(func() bool { return l.row.Get().HideSummary })
+	).Hidden(func() bool { return rowPlanOf(l.row).HideSummary })
 	if l.split {
 		summaryRow.HitTest(paintutil.NoHit)
 	}
 	summaryRow.TooltipTruncated()
 
 	summaryRow.Children(func() {
-		ui.Show(func() bool { return l.state.Get().InteractiveSummary }, func() {
+		ui.Show(func() bool { return headerStateOf(l.state).InteractiveSummary }, func() {
 			actions.mountSummaryLink(l.state, summarySwap, env)
 		}, func() {
 			wrap := renderToolCallRollText(
 				summarySwap,
-				func() s.Color { return colorsMemo.Get().summaryInk },
+				func() s.Color { return headerColorsOf(colorsMemo).summaryInk },
 				false,
 				nil,
 				func(text string, col s.Color, _ bool) ui.Element {
@@ -400,7 +400,7 @@ func (l *toolHeaderLayout) mountCallSummary(
 					).IgnoreInput(l.split)
 				},
 			)
-			wrap.IgnoreInput(l.split).Hidden(func() bool { return l.state.Get().Summary == "" })
+			wrap.IgnoreInput(l.split).Hidden(func() bool { return headerStateOf(l.state).Summary == "" })
 		})
 
 		// DiffStats inline addition / deletion counts.
@@ -408,12 +408,12 @@ func (l *toolHeaderLayout) mountCallSummary(
 			s.NoShrink(true),
 			s.Gap(4),
 			s.Align(s.Center),
-		).IgnoreInput(l.split).Hidden(func() bool { return !l.state.Get().HasDiffStats })
+		).IgnoreInput(l.split).Hidden(func() bool { return !headerStateOf(l.state).HasDiffStats })
 		// Keep the pill after both counters even when the row is too
 		// narrow to show every slot. Only the summary text can shrink.
 		diffSize := diffRow.Size()
 		summaryRow.Style(s.MinWidth(func() float32 {
-			hs := l.state.Get()
+			hs := headerStateOf(l.state)
 			if !hs.HasDiffStats {
 				return 0
 			}
@@ -424,22 +424,22 @@ func (l *toolHeaderLayout) mountCallSummary(
 			return width
 		}))
 		diffRow.Children(func() {
-			ui.Text(func() string { return l.row.Get().DiffAddedText }).Style(
+			ui.Text(func() string { return rowPlanOf(l.row).DiffAddedText }).Style(
 				s.FontWeight(s.Medium),
 				s.FontFeatures("tnum"),
 				s.NoShrink(true),
 				s.SingleLine(true),
 				paintutil.CaptionSize(tokens),
 				s.TextColor(func() s.Color { return tokens.Get().Diff.AddedText }),
-			).Hidden(func() bool { return l.row.Get().DiffAddedText == "" })
-			ui.Text(func() string { return l.row.Get().DiffDeletedText }).Style(
+			).Hidden(func() bool { return rowPlanOf(l.row).DiffAddedText == "" })
+			ui.Text(func() string { return rowPlanOf(l.row).DiffDeletedText }).Style(
 				s.FontWeight(s.Medium),
 				s.FontFeatures("tnum"),
 				s.NoShrink(true),
 				s.SingleLine(true),
 				paintutil.CaptionSize(tokens),
 				s.TextColor(func() s.Color { return tokens.Get().Diff.DeletedText }),
-			).Hidden(func() bool { return l.row.Get().DiffDeletedText == "" })
+			).Hidden(func() bool { return rowPlanOf(l.row).DiffDeletedText == "" })
 		})
 	})
 }
@@ -455,7 +455,7 @@ func (l *toolHeaderLayout) mountGroupSummary(
 		s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			hs := l.state.Get()
+			hs := headerStateOf(l.state)
 			metrics := l.metrics(hs)
 			attrs := []s.Attr{
 				s.Radius(tok.Radius.Small),
@@ -471,12 +471,12 @@ func (l *toolHeaderLayout) mountGroupSummary(
 		}),
 	).IgnoreInput(l.split)
 	visible := func() bool {
-		hs := l.state.Get()
+		hs := headerStateOf(l.state)
 		return hs.Summary != "" || hs.ShowFailure
 	}
 	countRow.Hidden(func() bool { return !visible() })
 	l.compactTooltip(head, countRow, visible, func() string {
-		hs := l.state.Get()
+		hs := headerStateOf(l.state)
 		if hs.ShowFailure {
 			return hs.FullSummary
 		}
@@ -484,21 +484,21 @@ func (l *toolHeaderLayout) mountGroupSummary(
 	})
 
 	countRow.Children(func() {
-		ui.Text(func() string { return l.state.Get().Summary }).Style(
+		ui.Text(func() string { return headerStateOf(l.state).Summary }).Style(
 			s.FontWeight(s.Medium),
 			s.FontFeatures("tnum"),
 			s.MinWidth(0),
 			s.SingleLine(true),
 			s.Ellipsis("…"),
 			paintutil.MicroCaption(tokens),
-		).Hidden(func() bool { return l.state.Get().Summary == "" })
+		).Hidden(func() bool { return headerStateOf(l.state).Summary == "" })
 
 		if failureText != nil {
 			ui.Text("·").Style(
 				s.NoShrink(true),
 				paintutil.MicroCaption(tokens),
 			).Hidden(func() bool {
-				hs := l.state.Get()
+				hs := headerStateOf(l.state)
 				return !hs.ShowFailure || hs.Summary == ""
 			})
 
@@ -510,7 +510,7 @@ func (l *toolHeaderLayout) mountGroupSummary(
 				s.Ellipsis("…"),
 				paintutil.MicroSize(tokens),
 				paintutil.DangerText(tokens),
-			).Hidden(func() bool { return !l.state.Get().ShowFailure })
+			).Hidden(func() bool { return !headerStateOf(l.state).ShowFailure })
 		}
 	})
 

@@ -801,3 +801,184 @@ func TestRecorderFocusRingAndPulseFollowDisabledInBothLayouts(t *testing.T) {
 		})
 	}
 }
+
+func TestConflictBannerCrossWindowAndHostFocusPreservation(t *testing.T) {
+	t.Run("cross-window-escape-does-not-swallow-next-escape-or-steal-focus", func(t *testing.T) {
+		initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+		cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+		bound := ui.NewSignal(initial)
+		var state shortcut.RecorderState
+		defer state.Reset()
+		escShortcuts := 0
+
+		winA := testkit.New(t, func() {
+			ui.Shortcut(0, ui.KeyEscape, func() { escShortcuts++ })
+			ui.Column().Style(s.Width(520), s.Gap(8)).Children(func() {
+				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+					BindingID:          prop.Str("open"),
+					Label:              prop.Str("Open"),
+					Platform:           shortcut.PlatformStandard,
+					HideConflictBanner: true,
+					Bindings:           func() []shortcut.Binding { return []shortcut.Binding{{ID: "print", Label: "Print", Chord: cand}} },
+				})
+				button.Button("Other", button.Options{})
+			})
+		}, testkit.WithSize(560, 200), testkit.WithReduceMotion(true))
+		winA.SetLocale("en")
+
+		winB := testkit.New(t, func() {
+			shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{
+				BindingID: prop.Str("open"),
+				Platform:  shortcut.PlatformStandard,
+			})
+		}, testkit.WithSize(560, 200), testkit.WithReduceMotion(true))
+		winB.SetLocale("en")
+
+		state.Start()
+		winA.Frame()
+		winA.Key(cand.Modifiers, cand.Key)
+		winA.Frame()
+		winB.Frame()
+		if !state.HasConflict() || !winB.HasText("Already used by Print") {
+			t.Fatalf("conflict not shown in peer window: pending=%v texts=%v", state.HasConflict(), winB.Texts())
+		}
+
+		// Switch active window to B and press Escape inside the peer banner.
+		winA.SetWindowActive(false)
+		winB.SetWindowActive(true)
+		winA.Frame()
+		winB.Frame()
+		winB.MustFocus("Keep current")
+		winB.Key(0, ui.KeyEscape)
+		winB.Frame()
+		if state.HasConflict() {
+			t.Fatal("Escape in peer window did not cancel conflict")
+		}
+
+		// Return to window A and click Other; stale focusTrigger must not steal focus back to Recorder.
+		winB.SetWindowActive(false)
+		winA.SetWindowActive(true)
+		winA.Frame()
+		winA.MustClick("Other")
+		winA.Frame()
+		if !winA.Focused("Other") {
+			t.Fatalf("dangling focus trigger stole focus from Other: triggerFocused=%v", winA.Focused("Open: Control + K"))
+		}
+
+		// Focus Recorder trigger in A and press a fresh Escape; it must reach the window shortcut on the first press.
+		winA.MustFocus("Open: Control + K")
+		winA.Frame()
+		winA.Key(0, ui.KeyEscape)
+		winA.Frame()
+		if escShortcuts != 1 {
+			t.Fatalf("first fresh Escape after cross-window cancel was swallowed: shortcuts=%d, want 1", escShortcuts)
+		}
+	})
+
+	for _, action := range []string{"Keep current", "Use anyway"} {
+		t.Run("cross-window-"+action+"-does-not-steal-focus", func(t *testing.T) {
+			initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+			bound := ui.NewSignal(initial)
+			var state shortcut.RecorderState
+			defer state.Reset()
+
+			winA := testkit.New(t, func() {
+				ui.Column().Style(s.Width(520), s.Gap(8)).Children(func() {
+					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+						BindingID:          prop.Str("open"),
+						Label:              prop.Str("Open"),
+						Platform:           shortcut.PlatformStandard,
+						HideConflictBanner: true,
+						Bindings:           func() []shortcut.Binding { return []shortcut.Binding{{ID: "print", Label: "Print", Chord: cand}} },
+					})
+					button.Button("Other", button.Options{})
+				})
+			}, testkit.WithSize(560, 200), testkit.WithReduceMotion(true))
+			winA.SetLocale("en")
+
+			winB := testkit.New(t, func() {
+				shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{
+					BindingID: prop.Str("open"),
+					Platform:  shortcut.PlatformStandard,
+				})
+			}, testkit.WithSize(560, 200), testkit.WithReduceMotion(true))
+			winB.SetLocale("en")
+
+			state.Start()
+			winA.Frame()
+			winA.Key(cand.Modifiers, cand.Key)
+			winA.Frame()
+			winB.Frame()
+
+			winA.SetWindowActive(false)
+			winB.SetWindowActive(true)
+			winA.Frame()
+			winB.Frame()
+			winB.MustClick(action)
+			winB.Frame()
+			if state.HasConflict() {
+				t.Fatalf("%s in peer window did not settle conflict", action)
+			}
+
+			winB.SetWindowActive(false)
+			winA.MustClick("Other")
+			winA.SetWindowActive(true)
+			winA.Frame()
+			if !winA.Focused("Other") {
+				t.Fatalf("after peer %s, activating window A stole focus away from Other", action)
+			}
+		})
+	}
+
+	t.Run("single-window-onchange-focus-not-overwritten", func(t *testing.T) {
+		defaultChord := shortcut.NewChord(ui.Ctrl, ui.KeyD)
+		initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+		cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+		bound := ui.NewSignal(initial)
+		var state shortcut.RecorderState
+		defer state.Reset()
+		var otherBtn ui.Element
+
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(520), s.Gap(8)).Children(func() {
+				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+					BindingID:  prop.Str("open"),
+					Label:      prop.Str("Open"),
+					Platform:   shortcut.PlatformStandard,
+					Clearable:  true,
+					HasReset:   prop.True,
+					ResetValue: func() shortcut.Chord { return defaultChord },
+					Bindings:   func() []shortcut.Binding { return []shortcut.Binding{{ID: "print", Label: "Print", Chord: cand}} },
+					OnChange: func(shortcut.ChangeDetail) {
+						otherBtn.Focus()
+					},
+				})
+				otherBtn = button.Button("Other", button.Options{})
+			})
+		}, testkit.WithSize(560, 240), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		h.MustClick("Clear shortcut")
+		h.Frame()
+		if !h.Focused("Other") {
+			t.Fatal("Clear shortcut overwrote OnChange focus on Other")
+		}
+
+		h.MustClick("Reset shortcut")
+		h.Frame()
+		if !h.Focused("Other") {
+			t.Fatal("Reset shortcut overwrote OnChange focus on Other")
+		}
+
+		state.Start()
+		h.Frame()
+		h.Key(cand.Modifiers, cand.Key)
+		h.Frame()
+		h.MustClick("Use anyway")
+		h.Frame()
+		if !h.Focused("Other") {
+			t.Fatal("Use anyway overwrote OnChange focus on Other")
+		}
+	})
+}

@@ -413,3 +413,57 @@ func TestEditorSelectionEndsCompositionWithoutRedo(t *testing.T) {
 		t.Fatalf("after selection: focused=%v composing=%v active=%v text=%q changes=%d", input.Focused(), st.Composing(), guard.Active(), buf.String(), changes)
 	}
 }
+
+func TestCompositionGuardClearAndDiscardFlushDeferredLocale(t *testing.T) {
+	for _, mode := range []string{"discard", "clear"} {
+		t.Run(mode, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer("hello")}
+			var guard CompositionGuard
+			guard.Reset(st.Buffer)
+			var applied *ui.Signal[string]
+			var editorEl ui.Element
+
+			tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+				c := ui.Current()
+				applied = guard.DeferredLocale(c)
+				editorEl = ui.Untrack(func() ui.Element {
+					return editor.View(&st).Style(s.Size(s.Fill))
+				})
+				guard.WatchComposition(&st, editorEl, nil, nil)
+			})
+			tt.SetLocale("en")
+			tt.Frame()
+			if applied.Peek() != "en" {
+				t.Fatalf("initial deferred locale = %q, want en", applied.Peek())
+			}
+
+			st.Select(5, 5)
+			tt.ClickAt(editorEl.Bounds().Center())
+			tt.Frame()
+			tt.Compose("ni", 2)
+			tt.Frame()
+			if !guard.Active() {
+				t.Fatal("expected active composition")
+			}
+
+			tt.SetLocale("zh-Hans")
+			tt.Frame()
+			if applied.Peek() != "en" {
+				t.Fatalf("locale updated during composition: got %q, want en", applied.Peek())
+			}
+
+			if mode == "discard" {
+				guard.DiscardComposition(nil)
+			} else {
+				guard.ClearComposition()
+			}
+			tt.Frame()
+			if guard.Active() {
+				t.Fatalf("%s left composition active", mode)
+			}
+			if applied.Peek() != "zh-Hans" {
+				t.Fatalf("%s did not flush deferred locale: got %q, want zh-Hans", mode, applied.Peek())
+			}
+		})
+	}
+}

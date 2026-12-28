@@ -124,6 +124,7 @@ func commitRecorderChange(
 	reason ChangeReason,
 	conflict *Conflict,
 	focusTrigger bool,
+	ownerCtrl *recorderController,
 ) {
 	prev := boundChord(value)
 	res := state.core.Commit(
@@ -147,6 +148,9 @@ func commitRecorderChange(
 		} else {
 			c.Announce(i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutRecordedAnnounce", map[string]any{"shortcut": committed.Spoken(platform)}))
 		}
+	}
+	if focusTrigger && ownerCtrl != nil {
+		ownerCtrl.applyPendingFocus()
 	}
 	if onChange != nil && res.Notify {
 		onChange(ChangeDetail{
@@ -316,10 +320,11 @@ func (st *recorderController) snapshotLookup() conflictLookup {
 }
 
 func (st *recorderController) applyPendingFocus() {
-	if !st.alive || st.duplicateMount || st.mountedState == nil || st.isUnavailable() || !st.winActive.Peek() {
+	if !st.alive || st.duplicateMount || st.mountedState == nil {
 		return
 	}
-	if !st.trigger.Valid() {
+	if st.isUnavailable() || !st.winActive.Peek() || !st.trigger.Valid() {
+		st.mountedState.core.TakeFocusTrigger(false)
 		return
 	}
 	if st.mountedState.core.TakeFocusTrigger(false) {
@@ -409,10 +414,8 @@ func (st *recorderController) commit(next Chord, reason ChangeReason, conflict *
 		reason,
 		conflict,
 		focusTrigger,
+		st,
 	)
-	if focusTrigger {
-		st.applyPendingFocus()
-	}
 }
 
 // Recorder renders a focusable shortcut recorder control and returns its outer group element.

@@ -421,10 +421,8 @@ func bindReleaseBlocked(el ui.Element, isDisabledNow func() bool) func() bool {
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerPressed = true
-				reset()
-			}
+			pointerPressed = ev.Button == 0
+			reset()
 		case ui.PointerRelease:
 			if ev.Button != 0 {
 				return
@@ -433,11 +431,13 @@ func bindReleaseBlocked(el ui.Element, isDisabledNow func() bool) func() bool {
 			pointerPressed = false
 			r := el.LayoutBounds()
 			inBounds := ev.X >= 0 && ev.Y >= 0 && ev.X <= r.W && ev.Y <= r.H
-			if !wasPressed || !inBounds {
+			if !wasPressed {
+				reset()
+				fallbackBlock = true
+			} else if !inBounds {
 				reset()
 				return
-			}
-			if obsMounted {
+			} else if obsMounted {
 				releaseFromPtr = true
 			} else if isDisabledNow != nil && isDisabledNow() {
 				fallbackBlock = true
