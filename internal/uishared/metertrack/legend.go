@@ -170,18 +170,18 @@ func UsageMark(tokens ui.Reader[*theme.Tokens], w, h float32, read func() UsageI
 	mark := paintutil.LegendMark(tokens, w, h, nil)
 	var ink UsageInk
 	var stamp uint64
-	ready := false
+	mounted := false
 	readers.Watch(func() bool {
 		next, nextStamp := read(), paintutil.TokenStamp(tokens.Get())
 		same := ink == next && stamp == nextStamp
 		ink, stamp = next, nextStamp
 		return same
 	}, func() {
-		if ready && mark.Valid() {
+		if mounted && mark.Valid() {
 			mark.Repaint()
 		}
-		ready = true
 	})
+	mounted = true
 	mark.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 		p.Fill(r, ink.resolve(p, tok), tok.Radius.Micro)

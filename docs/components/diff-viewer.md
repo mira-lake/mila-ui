@@ -53,6 +53,11 @@ New. It reads the actual native panel state, including panels opened by keyboard
 shortcuts on either side. Enter activates the focused toolbar button inside
 native lists. Escape from a focused field or button in a default tool panel
 closes that panel and returns focus to its editor side.
+An open find bar follows changes to New's editing permission and closes the
+replacement row on return to read-only mode. Only a growing find strip can
+adjust scrolling to keep a previously visible match in view. Empty comparisons
+leave room for find and go-to-line controls, using the configured viewport
+height as a minimum when both buffers are empty and `FitContent` is enabled.
 Hidden owners keep native find state without displaying a floating panel.
 Configure custom native part renderers on the state before mounting. The
 viewer tracks panel visibility and delegates rendering to supplied callbacks.
@@ -64,26 +69,33 @@ the full supplied text while clipping custom gutter overlay draws to the visible
 Set `Options.Frameless` to suppress the outer card border and corner radius when embedding diffs inside a continuous multi-file stream or inline preview.
 Set `Options.ShowScopeContext` to include the nearest enclosing function or type heading in collapsed-context separators. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system preference) snaps toolbar and viewer transitions. Native rendering virtualizes visible rows; initial diff
 computation and full-text copy still scale with the supplied text. Statistics are
-cached by both buffer identities, buffer versions, and `Editable`; while
+cached by both buffer identities, buffer versions, effective native editability,
+and whitespace mode. While
 `Comparing()` is true, a visible status bar shows a pending state and toolbar
 (`Controls`) hunk navigation disables until comparison completes, then triggers
 a refresh automatically. The six palettes listed by `codeblock.CodeStyles()` and local color
 modes reuse [CodeBlock](code-block.md); the entire frame, native panels and
-popups share that local appearance.
+popups share that local appearance. Unmounting restores an explicit host
+`DiffState.Theme` if the viewer still owns the slot. When the initial theme
+was nil, the resolved palette remains available on the state.
 
 `DiffState.NoBackground` is honored verbatim across all appearances (including
 OLED pure black); the viewer does not override it automatically. When
 `!NoBackground` and `!NoLineNumbers` (and comparison is complete with hunks
 present), added and deleted row tints extend continuously across the line-number
-gutter in both split and unified layouts (skipping selected lines and respecting
-soft-wrapped rows and annotations). Native change bars or classic `+`/`-` signs,
+gutter in both split and unified layouts. Selected lines, flagged warnings,
+and two-sided connector changes retain their native gutter colors. Tints
+respect soft-wrapped rows and annotations. Native change bars or classic `+`/`-` signs,
 colored line numbers, intraline highlights and text selection still apply.
 
 In split view, gutter marks on either side reserve the same space in both
 panes, even with line numbers hidden. Intraline highlights follow the
 editor's pairing when a change has more lines on one side. With
 `DiffState.Connectors`, the active outline follows each pane's changed
-rows independently and hunk actions follow the New pane.
+rows independently and hunk actions follow the New pane. Only the Old half
+of a collapsed connector separator offers expansion controls. A line-zero
+annotation on an empty side appears once, below the comparison if the
+native pane has no row for it.
 
 ## Editing and hunk actions
 
@@ -111,7 +123,17 @@ review receipts and never executes Git.
 
 `LineSelection` and `OnLineSelection` report `DiffLineRange`: side plus zero-based
 inclusive Start/End. Hunk ranges are zero-based with exclusive ends. Keep these
-contracts distinct. `OnGutterButton` reports the original line/range by value.
+contracts distinct. Read `SelectedLines()` in `OnLineSelection` to distinguish
+a cleared selection from the first line of the old version.
+
+In the gallery, click the gutter + in split view. In unified view, click a
+single line number and use the comment button beside the file name. The
+native unified hover button targets the new pane, so the example disables
+`OnGutterButton` there via `OnLayoutChange` and checks the selected side and
+line again on activation. An unchanged row uses the side reported by the
+editor. The draft heading shows the version and one-based line number.
+Drafts survive Esc and page changes in this session until dismissed.
+
 Supply `Annotations` with stable keys, side, line and height; `RenderAnnotation`
 composes existing controls. Comment drafts belong to the original document and
 comment ID. Persisting, relocating after source edits, permissions, revisions and
@@ -125,7 +147,9 @@ changes and file count before calling `SetPatch` on an independently retained
 state. Partial patches preserve original coordinates/section headers; omitted
 lines are unknown, not a complete reconstructed file. Both native buffers are
 normalized editor text. `CopyNew` copies New, including edits, with normalized
-LF. For partial patches it covers the supplied segments only. The toolbar shows
+LF. For partial patches it covers the supplied segments only. The overlay
+uses the largest line number in patch headers seen so far. A later hunk
+that needs more digits can widen the overlay when its header first appears. The toolbar shows
 “New text copied” after the clipboard accepts the write. “Copy failed” allows an
 immediate retry. The two-second result belongs to the current New buffer and
 edit version. The native Copy menu item exports the selection in the active pane.

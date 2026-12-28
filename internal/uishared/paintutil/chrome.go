@@ -41,7 +41,7 @@ func PaintSelectionMark(p *ui.Painter, bounds ui.Rect, tok *theme.Tokens, rtl bo
 		rad = w / 2
 	}
 	col := cfg.Color
-	if col.A == 0 {
+	if !col.IsSet() {
 		col = tok.Selection.Mark
 	}
 	if col.A == 0 {

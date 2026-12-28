@@ -149,3 +149,55 @@ func TestMountModalHostFrame1SizeBeforeInViewStaysOpen(t *testing.T) {
 		t.Fatal("MountModalHost did not close open when host became hidden")
 	}
 }
+
+func TestModalInScrolledContent(t *testing.T) {
+	ui.TakeTurn(t)
+	open := ui.NewSignal(false)
+	var scroll, owner ui.Element
+	tt := ui.NewTester(func() {
+		scroll = ui.ScrollView().Style(s.Size(300, 120))
+		scroll.Children(func() {
+			ui.Column().Style(s.Size(300, 600)).Children(func() {
+				owner = MountModalHost(nil, open, func(_, panel ui.Element, _ func() bool) { panel.Style(s.Size(120, 60)) })
+			})
+		})
+	}, 340, 200)
+	defer tt.Close()
+	scroll.ScrollTo(0, 180)
+	tt.Frame()
+	if owner.Bounds().Y >= 0 {
+		t.Fatal("content did not scroll")
+	}
+	open.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if !open.Peek() {
+		t.Error("modal closed while host was visible")
+	}
+}
+
+func TestModalGuardDuringSizePublication(t *testing.T) {
+	ui.TakeTurn(t)
+	open := ui.NewSignal(true)
+	var live func() bool
+	checked := false
+	tt := ui.NewTester(func() {
+		_ = ui.Box().Style(s.Size(10)).Size()
+		ui.AfterFrame(func() {
+			if !checked && live != nil {
+				checked = true
+				if live() || !open.Peek() {
+					t.Error("pending visibility must block input without closing")
+				}
+			}
+		})
+		MountModalHost(nil, open, func(_, panel ui.Element, guard func() bool) {
+			panel.Style(s.Size(120, 60))
+			live = guard
+		})
+	}, 320, 200)
+	defer tt.Close()
+	if !checked || !open.Peek() {
+		t.Error("lost modal before first visibility")
+	}
+}

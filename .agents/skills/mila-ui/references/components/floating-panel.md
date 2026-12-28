@@ -28,6 +28,7 @@ Anchored position-aware modal panels (`Panel`, `TextPanel`, and `Trigger`) for q
 
 ## Key Contracts & Pitfalls
 
+- If the source getter reads a pending `ui.Async`, `TextPanel` waits for the first source before seeding the draft or accepting confirmation.
 - Each `*floatingpanel.Anchor` tracks one mounted element. Let `Trigger` bind `State.Anchor()` for a single trigger, pass a separate `TriggerOptions.Anchor` for each additional trigger, or call `Anchor.Bind(el)` inside a custom element's branch.
 - In `TextPanel`, returning an error from `OnConfirm` keeps the panel open with `ui.RoleAlert` and refocuses the input without firing `PanelOptions.OnClose`; returning `nil` closes and fires `OnClose` once.
 - Synchronous `TextPanelOptions.Actions` helpers use `State.ReplaceDraft`, whereas async helpers (such as AI title generation) must capture `State.DraftToken` before starting work and apply via `State.ReplaceDraftForToken` on the UI thread.

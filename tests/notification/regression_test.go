@@ -518,3 +518,116 @@ func TestNotificationUnmountReleasesElementHandlesAndGuardsSameIDRemount(t *test
 		}
 	})
 }
+
+func TestNotificationPreFirstMountWindowHiddenClockAccounting(t *testing.T) {
+	t.Run("hidden interval before first mount is not deducted", func(t *testing.T) {
+		var state notification.State
+		mountViewport := ui.NewSignal(false)
+		closed := 0
+		h := testkit.New(t, func() {
+			ui.Button("Show").OnClick(func() {
+				state.Show(notification.Notice{
+					ID:             "pre",
+					Title:          "Pre-mount notice",
+					Duration:       2 * time.Second,
+					NoPauseOnHover: true,
+					OnClose:        func() { closed++ },
+				})
+			})
+			ui.Show(mountViewport, func() {
+				notification.Viewport(&state, notification.ViewportOptions{})
+			})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+
+		if err := h.Click("Show"); err != nil {
+			t.Fatal(err)
+		}
+		h.Advance(300 * time.Millisecond)
+		h.SetWindowHidden(true)
+		h.Frame()
+		h.Advance(3 * time.Second)
+		h.SetWindowHidden(false)
+		h.Frame()
+
+		mountViewport.Set(true)
+		h.Frame()
+		if !h.HasText("Pre-mount notice") || closed != 0 {
+			t.Fatalf("hidden time before first mount expired notice prematurely: closed=%d texts=%v", closed, h.Texts())
+		}
+		h.Advance(1200 * time.Millisecond)
+		if !h.HasText("Pre-mount notice") || closed != 0 {
+			t.Fatalf("notice expired too early after first mount: closed=%d texts=%v", closed, h.Texts())
+		}
+		h.Advance(700 * time.Millisecond)
+		if h.HasText("Pre-mount notice") || closed != 1 {
+			t.Fatalf("notice did not expire on remaining time after first mount: closed=%d texts=%v", closed, h.Texts())
+		}
+	})
+
+	t.Run("visible interval after unhide before first mount is deducted", func(t *testing.T) {
+		var state notification.State
+		mountViewport := ui.NewSignal(false)
+		closed := 0
+		var ctx *ui.Context
+		h := testkit.New(t, func() {
+			ctx = ui.Current()
+			ui.Show(mountViewport, func() {
+				notification.Viewport(&state, notification.ViewportOptions{})
+			})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+		_ = ctx
+
+		h.SetWindowHidden(true)
+		h.Frame()
+		ctx.Post(func() {
+			state.Show(notification.Notice{
+				ID:             "pre-hidden",
+				Title:          "Started hidden",
+				Duration:       time.Second,
+				NoPauseOnHover: true,
+				OnClose:        func() { closed++ },
+			})
+		})
+		h.Frame()
+		h.Advance(2 * time.Second)
+		h.SetWindowHidden(false)
+		h.Frame()
+		h.Advance(700 * time.Millisecond)
+
+		mountViewport.Set(true)
+		h.Frame()
+		if !h.HasText("Started hidden") || closed != 0 {
+			t.Fatalf("notice should still have ~300ms left on mount: closed=%d texts=%v", closed, h.Texts())
+		}
+		h.Advance(450 * time.Millisecond)
+		if h.HasText("Started hidden") || closed != 1 {
+			t.Fatalf("visible time after unhide before first mount was ignored: closed=%d texts=%v", closed, h.Texts())
+		}
+	})
+
+	t.Run("closing window with pre-mount timed notice releases context", func(t *testing.T) {
+		var state notification.State
+		var weakCtx weak.Pointer[ui.Context]
+		t.Run("window", func(t *testing.T) {
+			h := testkit.New(t, func() {
+				weakCtx = weak.Make(ui.Current())
+				ui.Button("Show").OnClick(func() {
+					state.Show(notification.Notice{
+						ID:       "leak-check",
+						Title:    "Pre-mount timed",
+						Duration: 5 * time.Second,
+					})
+				})
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+			if err := h.Click("Show"); err != nil {
+				t.Fatal(err)
+			}
+			h.Frame()
+		})
+		testkit.WaitUntil(t, nil, 500*time.Millisecond, func() bool {
+			runtime.GC()
+			return weakCtx.Value() == nil
+		})
+		runtime.KeepAlive(&state)
+	})
+}

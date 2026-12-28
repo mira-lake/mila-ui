@@ -224,3 +224,28 @@ func TestIconTranslationToggleLiveHint(t *testing.T) {
 		t.Fatalf("label and hint took %d reads", reads)
 	}
 }
+
+func TestShortBubbleBodyStaysAnchoredWhileCopyOpens(t *testing.T) {
+	for _, align := range []speechbubble.Alignment{speechbubble.End, speechbubble.Start, speechbubble.Center} {
+		var copyAction ui.Element
+		tt := testkit.New(t, func() {
+			speechbubble.Bubble(speechbubble.Options{
+				Alignment: align, Text: prop.Str("OK"), Metadata: prop.Str("12:24"),
+				Actions: func() {
+					copyAction = button.CopyButton("Copy", "OK", button.CopyButtonOptions{ExpandLabel: true})
+				},
+			})
+		}, testkit.WithSize(420, 200), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		body, rest := tt.MustFind("OK"), copyAction.Bounds()
+		tt.MoveTo(rest.Center())
+		tt.Frame()
+		if copyAction.Bounds().W <= rest.W {
+			t.Fatal("copy label did not open")
+		}
+		if got := tt.MustFind("OK"); got != body {
+			t.Errorf("alignment %v: body moved from %v to %v", align, body, got)
+		}
+	}
+}

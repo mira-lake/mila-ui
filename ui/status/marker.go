@@ -147,7 +147,7 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 				if completion != nil {
 					timer = paintutil.NewRepaintTimer(checkCanvas)
 				}
-				initEff := false
+				mounted := false
 				ui.Effect(func() {
 					st := readState()
 					_ = tokens.Get()
@@ -160,11 +160,12 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 							timer.Cancel()
 						}
 					}
-					if initEff && checkCanvas.Valid() {
+					if mounted && checkCanvas.Valid() {
 						checkCanvas.Repaint()
 					}
-					initEff = true
 				})
+				mounted = true
+
 				checkCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 					if ui.Untrack(readState) != Done {

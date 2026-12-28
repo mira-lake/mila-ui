@@ -148,3 +148,25 @@ func TestRepaintOnSkipsInitialDeduplicatesAndRepaintsLiveTargets(t *testing.T) {
 		t.Fatalf("after removing target B, paints = (%d, %d), want (3, 2)", paintsA, paintsB)
 	}
 }
+
+func TestAsyncPaintSubscriptions(t *testing.T) {
+	ui.TakeTurn(t)
+	var src *ui.AsyncSource[int]
+	var bound, observed int
+	tt := ui.NewTester(func() {
+		value, supply := ui.NewAsyncSource[int]()
+		src = supply
+		a, b := ui.Box().Style(s.Size(24)), ui.Box().Style(s.Size(24))
+		read := paintutil.Bind(value.Get, a)
+		paintutil.RepaintOn(func() any { return value.Get() }, b)
+		a.Draw(func(*ui.Painter, ui.Rect) { bound = read() })
+		b.Draw(func(*ui.Painter, ui.Rect) { observed = value.Peek() })
+	}, 80, 80)
+	defer tt.Close()
+	tt.Frame()
+	src.Resolve(42)
+	tt.Frame()
+	if bound != 42 || observed != 42 {
+		t.Fatalf("first paint: Bind=%d RepaintOn=%d", bound, observed)
+	}
+}

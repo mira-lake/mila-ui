@@ -30,9 +30,9 @@ func TestComposerConversationMergedQueueFeedback(t *testing.T) {
 	if !state.MergeBlocks(b.ID, a.ID) {
 		t.Fatal("could not merge the two messages")
 	}
-	for locale, counts := range map[string]string{"en": "1 turn (2 messages)", "zh-Hans": "1 轮（共 2 条消息）"} {
-		if got := d.queueFeedback(locale); !strings.Contains(got, "1t · 2m") || !strings.Contains(got, counts) {
-			t.Errorf("%s merged queue feedback = %q, want 1t · 2m and %q", locale, got, counts)
+	for locale, counts := range map[string]string{"en": "1 turn (2 messages) queued.", "zh-Hans": "待发 1 轮（共 2 条消息）。"} {
+		if got := d.queueFeedback(locale); got != counts {
+			t.Errorf("%s merged queue feedback = %q, want %q", locale, got, counts)
 		}
 	}
 	d.preferences.QueueEnabled.Set(false)

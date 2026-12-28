@@ -2,6 +2,8 @@ package composercore
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // ExecutionProviderFavorites is the reserved provider rail ID representing the
@@ -462,6 +464,43 @@ func (c *ExecutionCatalog) Project(modelCount int, modelAt func(int) ExecutionMo
 	return c.rows
 }
 
+func (m ExecutionModelView) sourceID() string {
+	if id := strings.TrimSpace(m.ProviderID); id != "" {
+		return id
+	}
+	return strings.TrimSpace(m.Provider)
+}
+
+// AmbiguousSource checks one selected model without constructing the full
+// search index or allocating a lowercased copy of each label.
+func (m ExecutionModelView) AmbiguousSource(count int, modelAt func(int) ExecutionModelView) bool {
+	label := strings.TrimSpace(m.Label)
+	if m.ID == "" || label == "" || modelAt == nil {
+		return false
+	}
+	source := m.sourceID()
+	for i := range count {
+		other := modelAt(i)
+		if other.ID != m.ID && sameExecutionLabel(label, strings.TrimSpace(other.Label)) && other.sourceID() != source {
+			return true
+		}
+	}
+	return false
+}
+
+// Match the strings.ToLower keys used by updateSources, including labels
+// whose lowercase and case-folded forms differ.
+func sameExecutionLabel(a, b string) bool {
+	for _, r := range a {
+		s, size := utf8.DecodeRuneInString(b)
+		if size == 0 || r != s && unicode.ToLower(r) != unicode.ToLower(s) {
+			return false
+		}
+		b = b[size:]
+	}
+	return len(b) == 0
+}
+
 // updateSources marks visible rows whose normalized label appears across
 // distinct providers in cross-provider mode.
 func (rows *ExecutionRows) updateSources(modelAt func(int) ExecutionModelView, crossProvider bool) {
@@ -473,10 +512,7 @@ func (rows *ExecutionRows) updateSources(modelAt func(int) ExecutionModelView, c
 	rows.sources = resizeRowSources(rows.sources, len(rows.indices))
 	for pos, i := range rows.indices {
 		m := modelAt(i)
-		provider := strings.TrimSpace(m.ProviderID)
-		if provider == "" {
-			provider = strings.TrimSpace(m.Provider)
-		}
+		provider := m.sourceID()
 		r := &rows.sources[pos]
 		if r.label != m.Label {
 			r.label = m.Label

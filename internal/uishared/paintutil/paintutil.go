@@ -123,18 +123,18 @@ func TransparentOf(color s.Color) s.Color {
 
 // Bind observes the inputs of one or more paint layers. Read the returned
 // value in Draw or DrawOver without subscribing there. The initial paint
-// already covers the first value. A change repaints only live targets.
+// covers a synchronous sample. Delayed first samples and later changes
+// repaint live targets.
 func Bind[T comparable](compute func() T, targets ...ui.Element) func() T {
 	var current, next T
 	targets = append([]ui.Element(nil), targets...)
-	ready := false
+	mounted := false
 	readers.Watch(func() bool {
 		next = compute()
-		return ready && next == current
+		return mounted && next == current
 	}, func() {
 		current = next
-		if !ready {
-			ready = true
+		if !mounted {
 			return
 		}
 		for _, target := range targets {
@@ -143,5 +143,7 @@ func Bind[T comparable](compute func() T, targets ...ui.Element) func() T {
 			}
 		}
 	})
+	mounted = true
+
 	return func() T { return current }
 }

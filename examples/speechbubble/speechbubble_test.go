@@ -13,6 +13,52 @@ import (
 	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
+func TestSpeechBubble06CopyAfterTranslation(t *testing.T) {
+	ui.TakeTurn(t)
+	sent := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			speechbubbleexamples.SpeechBubble06(sent)
+		})
+	}, 960, 640)
+	defer tt.Close()
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	center := func(role ui.AccessRole, name string) ui.Point {
+		t.Helper()
+		n, ok := tt.AccessByRole(role, name)
+		if !ok || n.Offscreen {
+			t.Fatalf("no visible %q", name)
+		}
+		return n.Bounds.Center()
+	}
+	toggle := center(ui.RoleToggleButton, "Show original")
+	copyAt := center(ui.RoleButton, "Copy")
+	tr, _ := tt.AccessByRole(ui.RoleToggleButton, "Show original")
+	cp, _ := tt.AccessByRole(ui.RoleButton, "Copy")
+	if cp.Bounds.H != tr.Bounds.H || copyAt.Y != toggle.Y {
+		t.Errorf("inconsistent footer icons: copy %v, translation %v", cp.Bounds, tr.Bounds)
+	}
+	tt.MoveTo(toggle)
+	tt.Advance(time.Second)
+	tt.ClickAt(toggle)
+	tt.Advance(time.Second)
+	copyAt.Y = center(ui.RoleButton, "Copy").Y
+	tt.MoveTo(ui.Point{X: toggle.X, Y: copyAt.Y})
+	tt.Advance(time.Second)
+	next := center(ui.RoleButton, "Copy")
+	if next.X >= copyAt.X || next.Y != copyAt.Y {
+		t.Fatalf("expected copy to yield toward the start: %v -> %v", copyAt, next)
+	}
+	tt.MoveTo(next)
+	tt.Advance(time.Second)
+	tt.ClickAt(next)
+	tt.Advance(time.Second)
+	if !sent.Peek() || tt.Clipboard() != "Update the confirmation dialog primary button label to 确认删除 and add regression tests." {
+		t.Fatalf("copy after translation: sent=%v, clipboard=%q", sent.Peek(), tt.Clipboard())
+	}
+}
+
 func TestSpeechBubbleExamplesSmoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})

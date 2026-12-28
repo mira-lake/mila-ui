@@ -7,9 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // maxSafeAnnotationHeight keeps individual and cumulative layout heights well
@@ -24,7 +22,7 @@ func isValidAnnotationHeight(h float32) bool {
 // In a read-only split comparison, the empty side of a file has no
 // addressable text row. Keep its line-zero notes below the native viewport
 // without adding a line to either buffer or changing the comparison.
-func (v *viewer) fileNotes(input ui.Element) {
+func (v *viewer) fileNotes(input, grip ui.Element) {
 	d := v.d
 	fitMode := ui.NewMemo(func() bool { return v.config.Get().fit })
 	notes := ui.NewMemoFunc(func() *[]editor.DiffAnnotation {
@@ -33,11 +31,11 @@ func (v *viewer) fileNotes(input ui.Element) {
 		if v.preview != nil {
 			hasRender = v.preview.renderers.annotation != nil
 		}
-		if !hasRender || cfg.editable || cfg.layout != editor.DiffSplit || len(d.Annotations) == 0 {
+		if !hasRender || cfg.comparesEditable() || cfg.layout != editor.DiffSplit || len(d.Annotations) == 0 {
 			return new([]editor.DiffAnnotation)
 		}
 		ob := v.observed.Get()
-		if ob.empty || ob.comparing {
+		if ob.empty || ob.comparing || cfg.connectors && v.statsNow().Count > 0 {
 			return new([]editor.DiffAnnotation)
 		}
 		var out []editor.DiffAnnotation
@@ -55,6 +53,10 @@ func (v *viewer) fileNotes(input ui.Element) {
 	ui.Dynamic(func() {
 		items := *notes.Get()
 		fit := fitMode.Get()
+		// A buffer edit can move notes into or out of the footer without
+		// changing the stage size or the host revision. Redraw the divider
+		// against the new input height after layout.
+		grip.Repaint()
 		if len(items) == 0 {
 			v.notes = ui.Element{}
 			return
@@ -90,19 +92,7 @@ func (v *viewer) fileNotes(input ui.Element) {
 				p.column = ui.Column().Children(renderItems)
 			}
 		})
-		type relayoutKey struct {
-			cfgGen uint64
-			appGen uint64
-			digits int
-		}
-		readers.WatchChange(func() any {
-			ob := v.observed.Get()
-			return relayoutKey{
-				cfgGen: v.config.Get().gen,
-				appGen: v.app.Get().gen,
-				digits: diffviewercore.GutterDigits(max(ob.old.LineCount(), ob.new.LineCount())),
-			}
-		}, func() { host.Relayout() })
+		v.watchSplitLayout(host.Relayout)
 	})
 }
 

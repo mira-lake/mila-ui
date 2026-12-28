@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -168,6 +169,14 @@ func (d *HoverDwell) Active() bool {
 }
 
 func (d *HoverDwell) stopTimers() {
+	if d.detachTimers() {
+		d.publishWatch()
+	}
+}
+
+// detachTimers stops work immediately and reports whether the watcher
+// needs to drop its subscriptions. Painting must defer that publication.
+func (d *HoverDwell) detachTimers() bool {
 	if d.cancelTimer != nil {
 		d.cancelTimer()
 		d.cancelTimer = nil
@@ -180,16 +189,23 @@ func (d *HoverDwell) stopTimers() {
 		d.unlistenProbe()
 		d.unlistenProbe = nil
 	}
-	if d.watchRev != nil && d.watchState.gen != 0 {
-		d.watchState = dwellWatchState{}
-		d.watchRev.Set(d.watchRev.Peek() + 1)
-	}
 	d.seenInView = false
+	armed := d.watchState.gen != 0
+	d.watchState = dwellWatchState{}
+	return armed
+}
+
+func (d *HoverDwell) publishWatch() {
+	d.watchRev.Set(d.watchRev.Peek() + 1)
 }
 
 func (d *HoverDwell) cancelAsSuppressed() {
-	d.gen++
+	d.suppress()
 	d.stopTimers()
+}
+
+func (d *HoverDwell) suppress() {
+	d.gen++
 	d.since = time.Time{}
 	d.confirming = false
 	d.suppressed = true
@@ -330,9 +346,8 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 		return d.ConfirmAnchorWith(anchor, opts, onReady)
 	}
 
-	d.gen++
+	d.Start(delay, func() { d.ConfirmAnchorWith(anchor, opts, onReady) })
 	myGen := d.gen
-	d.since = c.Now()
 	d.seenInView = anchor.InView(ui.InViewOptions{}).Peek()
 
 	if probe != nil {
@@ -361,19 +376,11 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 			}
 			if d.watchState.gen != st.gen || d.watchState.anchor != st.anchor {
 				d.watchState = st
-				d.watchRev.Set(d.watchRev.Peek() + 1)
+				d.publishWatch()
 			}
 		})
 	}
 
-	d.cancelTimer = c.After(delay, func() {
-		if d.gen != myGen || d.suppressed {
-			return
-		}
-		d.cancelTimer = nil
-		d.since = time.Time{}
-		d.ConfirmAnchorWith(anchor, opts, onReady)
-	})
 	return false
 }
 
@@ -419,12 +426,20 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 			if d.gen != myGen || !d.confirming {
 				return
 			}
-			if disabled || !anchor.Valid() || c.WindowHidden().Peek() || anchorBlocked(c, anchor, opts.Disabled) {
-				d.cancelAsSuppressed()
-				return
+			blocked := disabled || !anchor.Valid() || c.WindowHidden().Peek() || anchorBlocked(c, anchor, opts.Disabled)
+			release := d.detachTimers()
+			if blocked {
+				d.suppress()
+				if !release {
+					return
+				}
 			}
-			d.stopTimers()
 			c.Post(func() {
+				// A reset may have retired this confirmation before the post.
+				// Release the old subscriptions unless a new watch took over.
+				if release && d.watchState.gen == 0 {
+					d.publishWatch()
+				}
 				if d.gen != myGen || d.suppressed {
 					return
 				}
@@ -444,6 +459,15 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 		// A paint may already have detached the listener and posted onReady.
 		if d.gen != myGen || !d.confirming || probe != nil && d.unlistenProbe == nil {
 			return
+		}
+		if !anchor.Valid() || c.WindowHidden().Peek() || anchorBlocked(c, anchor, opts.Disabled) {
+			d.cancelAsSuppressed()
+			return
+		}
+		if d.watchRev != nil {
+			d.seenInView = anchor.InView(ui.InViewOptions{}).Peek()
+			d.watchState = dwellWatchState{anchor: anchor, disabled: opts.Disabled, gen: myGen}
+			d.publishWatch()
 		}
 		stepped := false
 		var loop *ui.FrameLoop
@@ -552,9 +576,18 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 		return disabled
 	}
 	hostProbe := ensureAnchorProbe(c, host)
-	actionsProbe := ensureAnchorProbe(c, actions)
 	hostPaintDis := watchDisabled(hostProbe)
-	actionsPaintDis := watchDisabled(actionsProbe)
+	// A concealed slot skips paint. Subscribe to layout size changes so
+	// standalone disable toggles wake this gate, while reading the live
+	// synchronous state so a previous frame's stale width never lags behind
+	// an immediate re-enable.
+	actionState, disabledNow := mount.ObserveHostDisabled(actions)
+	recheckRev := ui.NewSignal[uint64](0)
+	actionsDisabled := func() bool {
+		_ = actionState.Get()
+		_ = recheckRev.Get()
+		return disabledNow()
+	}
 
 	var hoveredReader ui.Reader[bool]
 	if !readers.IsNil(opts.HoveredReader) {
@@ -570,9 +603,6 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 			if hostProbe != nil && hostProbe.disabled != hostPaintDis.Peek() {
 				hostPaintDis.Set(hostProbe.disabled)
 			}
-			if actionsProbe != nil && actionsProbe.disabled != actionsPaintDis.Peek() {
-				actionsPaintDis.Set(actionsProbe.disabled)
-			}
 			hoveredSig.Set(in)
 		})
 		hoveredSig = ui.NewSignal(initHovered)
@@ -581,7 +611,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 
 	visible := ui.NewMemo(func() bool {
 		hDis := hostPaintDis.Get()
-		aDis := actionsPaintDis.Get()
+		aDis := actionsDisabled()
 		optDis := readBoolOpt(opts.Disabled, opts.DisabledReader)
 		rev := readBoolOpt(opts.Revealed, opts.RevealedReader)
 		hov := false
@@ -625,7 +655,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 		iv := actionsInView.Get()
 		red := reduced.Get()
 		hDis := hostPaintDis.Get()
-		aDis := actionsPaintDis.Get()
+		aDis := actionsDisabled()
 		optDis := readBoolOpt(opts.Disabled, opts.DisabledReader)
 		dis := optDis || hDis || aDis
 		var bits int
@@ -648,6 +678,19 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 			paintutil.Snap(opacityAnim, target)
 			return
 		}
+		if nextVisible && actionState.Peek() {
+			// When reveal succeeds while the previous frame's disabled width is
+			// still cached, re-disabling before the next layout keeps width 1
+			// and will not fire actionState. Recheck before layout and once
+			// after layout so the slot never stays stuck revealed.
+			recheck := func() {
+				if alive && visible.Peek() && disabledNow() {
+					recheckRev.Set(recheckRev.Peek() + 1)
+				}
+			}
+			c.Post(recheck)
+			AfterLayout(c, recheck)
+		}
 		if shieldHidden != nil {
 			if nextVisible {
 				// Defer dropping the pointer shield until the next event turn
@@ -655,7 +698,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 				// action before it has revealed, while hover-then-click works
 				// normally once the host is hovered.
 				c.Post(func() {
-					if alive && visible.Peek() {
+					if alive && !disabledNow() && visible.Peek() {
 						shieldHidden.Set(true)
 					}
 				})

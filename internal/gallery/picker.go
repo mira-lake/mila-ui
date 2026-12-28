@@ -20,6 +20,7 @@ type selectDemo struct {
 	Multiple                  *ui.Signal[[]string]
 	Disabled, Loading, Failed *ui.Signal[bool]
 	Tree                      picker.TreeSelectState
+	multi                     bool
 }
 type selectFamily struct {
 	initialized     bool
@@ -30,6 +31,7 @@ type selectFamily struct {
 func newSelectDemo(index int, preview bool) selectDemo {
 	single, multiple := "claude", []string{"claude", "openai"}
 	d := selectDemo{Query: ui.NewSignal(""), Disabled: ui.NewSignal(false), Loading: ui.NewSignal(false), Failed: ui.NewSignal(false)}
+	d.multi = index == 2 || index >= 5 && index != 8
 	switch {
 	case index == 8:
 		single = ""
@@ -81,10 +83,19 @@ func pickerText(key string) func() string {
 }
 
 func (d *selectDemo) failure(language string) string {
-	if d.Failed.Get() {
+	if !d.Failed.Get() {
+		return ""
+	}
+	count := 0
+	if d.multi {
+		count = len(d.Multiple.Get())
+	} else if d.Single.Get() != "" {
+		count = 1
+	}
+	if count == 0 {
 		return galleryText(language, "selectFailure")
 	}
-	return ""
+	return galleryText(language, "selectFailureRetained", map[string]any{"count": count})
 }
 
 func selectSearchable(index int) bool { return index == 1 || index == 6 || index == 7 }
@@ -110,7 +121,7 @@ func renderSelect(index int, d *selectDemo) {
 		o.Query = d.Query
 	}
 	choices := selectChoices(index)
-	if index == 2 || index >= 5 {
+	if d.multi {
 		picker.MultiSelect(d.Multiple, choices, picker.MultiSelectOptions{SelectOptions: o, Removable: index == 5 || index == 6}).Disabled(d.Disabled.Get)
 	} else {
 		picker.Select(d.Single, choices, o).Disabled(d.Disabled.Get)

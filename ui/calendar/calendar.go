@@ -234,6 +234,9 @@ func calendarView(
 		root.Multiselectable(true)
 	}
 	tokens := paintutil.ObserveTheme(root)
+	tokenStamp := ui.NewMemo(func() uint64 {
+		return paintutil.TokenStamp(tokens.Get())
+	})
 	effDis := paintutil.EffectiveDisabled(root)
 	rtlReader := mount.WatchRTL(c, root)
 	winHidden := c.WindowHidden()
@@ -364,6 +367,7 @@ func calendarView(
 		ctx,
 		body,
 		tokens,
+		tokenStamp,
 		&styleCache,
 		gridMemo,
 		calMemo,
@@ -599,6 +603,7 @@ func mountCalendarMonths(
 	ctx weak.Pointer[ui.Context],
 	body ui.Element,
 	tokens ui.Reader[*theme.Tokens],
+	tokenStamp ui.Reader[uint64],
 	styleCache *calendarCellStyleCache,
 	gridMemo ui.Reader[*calendarGridSnap],
 	calMemo ui.Reader[calendarViewSnap],
@@ -632,6 +637,15 @@ func mountCalendarMonths(
 	})
 
 	pulse := choiceface.NewCellPulse(body)
+	readers.WatchUint64(func() uint64 {
+		g := gridMemo.Get()
+		if g == nil || !g.dayGrid {
+			return 0
+		}
+		return uint64(calendarcore.DateNumber(g.navMonth))
+	}, func(_, _ uint64) {
+		pulse.Play(ui.Element{})
+	})
 	body.Children(func() {
 		ui.Row().BaseStyle(calendarMonthsRowBase).Children(func() {
 			ui.For(monthIndices.Get, func(m int) int { return m }, func(m int) {
@@ -651,7 +665,7 @@ func mountCalendarMonths(
 						}
 					})
 					head.Children(func() {
-						buildCalendarHeader(ctx, tokens, gridMemo, calMemo, monthIdx, sampleLiveToday, constraintsFn, fixedFirst, readOnlyProp, pick)
+						buildCalendarHeader(ctx, tokens, gridMemo, calMemo, monthIdx, sampleLiveToday, constraintsFn, fixedFirst, readOnlyProp, pick, anchorPointer)
 						ui.Show(isDayGrid, func() {
 							ui.Row().Children(func() {
 								for j := range 7 {
@@ -672,10 +686,10 @@ func mountCalendarMonths(
 					})
 
 					ui.Show(isDayGrid, func() {
-						mountCalendarDayGrid(pulse, styleCache, tokens, calMemo, previewMemo, hoverSlotSig, focusedDaySlotSig, daySlots, monthIdx, readOnlyProp, readOnlyEpoch, pick, anchorPointer)
+						mountCalendarDayGrid(pulse, styleCache, tokens, tokenStamp, calMemo, previewMemo, hoverSlotSig, focusedDaySlotSig, daySlots, monthIdx, readOnlyProp, readOnlyEpoch, pick, anchorPointer)
 					}, func() {
 						if monthIdx == 0 {
-							buildCalendarUnits(tokens, calMemo, unitSlots, readOnlyProp, readOnlyEpoch, pick, anchorPointer)
+							buildCalendarUnits(tokens, tokenStamp, calMemo, unitSlots, readOnlyProp, readOnlyEpoch, pick, anchorPointer)
 						}
 					})
 				})
@@ -688,6 +702,7 @@ func mountCalendarDayGrid(
 	pulse *choiceface.CellPulse,
 	styleCache *calendarCellStyleCache,
 	tokens ui.Reader[*theme.Tokens],
+	tokenStamp ui.Reader[uint64],
 	calMemo ui.Reader[calendarViewSnap],
 	previewMemo ui.Reader[calendarcore.PreviewState],
 	hoverSlotSig *ui.Signal[int],
@@ -699,6 +714,17 @@ func mountCalendarDayGrid(
 	pick func(time.Time) bool,
 	anchorPointer func(*State),
 ) {
+	ui.OnCleanup(func() {
+		base := monthIdx * calendarcore.SlotsPerMonth
+		end := base + calendarcore.SlotsPerMonth
+		if hs := hoverSlotSig.Peek(); hs >= base && hs < end {
+			hoverSlotSig.Set(-1)
+		}
+		if fs := focusedDaySlotSig.Peek(); fs >= base && fs < end {
+			focusedDaySlotSig.Set(-1)
+		}
+	})
+
 	ui.Column().BaseStyle(calendarWeeksColBase).Children(func() {
 		for row := range calendarcore.DayRows {
 			ui.Row().Role(ui.RoleRow).Children(func() {
@@ -721,6 +747,7 @@ func mountCalendarDayGrid(
 						role, previewStart := calendarcore.ResolveCellRole(g.val, day, g.selected[slot], preview)
 						stop := calendarcore.SameDate(day, sn.cursor) && monthMatch
 						return calendarCellSnap{
+							dateNum:      calendarcore.DateNumber(day),
 							text:         g.dayNumbers[slot],
 							label:        g.dayLabels[slot],
 							role:         role,
@@ -789,6 +816,7 @@ func mountCalendarDayGrid(
 						pulse,
 						styleCache,
 						tokens,
+						tokenStamp,
 						cellSnapMemo,
 						func(over bool) {
 							if over {

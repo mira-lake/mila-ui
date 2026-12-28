@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -20,7 +21,7 @@ import (
 )
 
 type rowActions struct {
-	onSelect   func(item rankedItem)
+	onSelect   func(item rankedItem, rowKey string)
 	onDrill    func(item rankedItem)
 	onConfirm  func(item rankedItem)
 	onFavorite func(item rankedItem)
@@ -51,9 +52,9 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 		return !ok || v.disabled || !it.Selectable || !state.canActivate()
 	})
 
-	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(rowH), s.Shrink(0), s.Padding(3, 8, 3, 10), s.Align(s.Center), s.Gap(6)).KeepFocus()
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(rowH), s.Shrink(0), s.Padding(s.Pad(3, 8, 3, 10).Logical()), s.Align(s.Center), s.Gap(6)).KeepFocus()
 	if browser {
-		row.Style(s.Padding(1, 4, 1, 10), s.Gap(2))
+		row.Style(s.Padding(s.Pad(1, 4, 1, 10).Logical()), s.Gap(2))
 	}
 	hover := ui.NewSignal(false)
 	pressed := ui.NewSignal(false)
@@ -69,6 +70,8 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 			if it, ok := peekItem(); ok && state.lastHoverPath != rowKey {
 				state.lastHoverPath = rowKey
 				state.activeRowPath = it.Entry.Path
+				state.activeRowKey = rowKey
+				state.activeListing = h.view.Peek().sess.listing
 				state.activeRowManual = true
 				state.changed()
 			}
@@ -111,13 +114,23 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 			mainBtn.Style(s.Gap(9), s.PaddingEnd(6))
 		}
 		if kind != completionList {
-			bindBrowserRow(h, mainBtn, pressed, peekItem, act, rowDisabled)
+			bindBrowserRow(h, rowKey, mainBtn, pressed, peekItem, act, rowDisabled)
 		} else {
 			// A completion commits on the first valid release, regardless of
-			// the native press count.
-			h.activation(mainBtn, pressed, rowDisabled, func(int) {
+			// the native press count, provided the pressed entry kept its path and kind.
+			h.activation(mainBtn, pressed, rowDisabled, func() func() bool {
+				it, ok := peekItem()
+				if !ok || !it.Selectable {
+					return readers.False
+				}
+				wantPath, wantDir := it.Entry.Path, it.Entry.IsDir
+				return func() bool {
+					cur, ok := peekItem()
+					return ok && cur.Selectable && cur.Entry.Path == wantPath && cur.Entry.IsDir == wantDir
+				}
+			}, func(int) {
 				if item, ok := peekItem(); ok && item.Selectable && (act.available == nil || act.available()) {
-					act.onSelect(item)
+					act.onSelect(item, rowKey)
 				}
 			})
 		}
@@ -157,7 +170,7 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 
 		if act.onDrill != nil {
 			ui.Show(func() bool { return curItem().Entry.IsDir && !rowDisabled.Get() }, func() {
-				renderDrillButton(h, peekItem, active, act)
+				renderDrillButton(h, curItem, peekItem, active, act)
 			})
 		}
 	})
@@ -295,8 +308,7 @@ func renderGitBranchBadge(h *binding, readBranch func() string, active, disabled
 		iconSize = 12
 		textSize = paintutil.CaptionSize(tokens)
 		instant := func() bool {
-			v := h.view.Get()
-			return v.reduced || v.disabled || h.gate.layoutDisabled.Get().Width > 0 || h.c.WindowHidden().Get() || !h.c.WindowActive().Get()
+			return h.reduced.Get() || h.view.Get().disabled || h.gate.layoutDisabled.Get().Width > 0 || h.c.WindowHidden().Get() || !h.c.WindowActive().Get()
 		}
 		transition = motion.Animate(branchTransition, instant)
 		chip.Style(
@@ -373,25 +385,31 @@ func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func()
 	return btn
 }
 
-func renderDrillButton(h *binding, peekItem func() (rankedItem, bool), active ui.Reader[bool], act rowActions) {
+func renderDrillButton(h *binding, curItem func() rankedItem, peekItem func() (rankedItem, bool), active ui.Reader[bool], act rowActions) {
 	c := h.c
 	ui.DynamicOn(active.Get, func(isActive bool) {
-		label := i18n.Live(c, "pathPickerOpenFolder")
+		tip := i18n.Live(c, "pathPickerOpenFolder")
+		label := func() string {
+			if name := curItem().Entry.Name; name != "" {
+				return tip() + " " + name
+			}
+			return tip()
+		}
 		style := button.Style{Variant: button.Quiet, Size: button.Compact, NoTabStop: true}
 		var drill ui.Element
 		if isActive {
 			drill = button.Button("Tab", button.Options{
-				EndIcon: func() *ui.SVG { return forwardChevron(c.Direction()) },
+				EndIcon: func() *ui.SVG { return forwardChevron(h.gate.dir.Get()) },
 				Style:   style,
 			}).Label(label)
 		} else {
 			style.IconOnly = true
 			drill = button.Button(label, button.Options{
-				Icon:  func() *ui.SVG { return forwardChevron(c.Direction()) },
+				Icon:  func() *ui.SVG { return forwardChevron(h.gate.dir.Get()) },
 				Style: style,
 			})
 		}
-		drill.Tooltip(label).KeepFocus()
+		drill.Tooltip(tip).KeepFocus()
 		h.click(drill, func() {
 			if act.available != nil && !act.available() {
 				return

@@ -17,17 +17,13 @@ import (
 type entryRenderSnap struct {
 	entry          Entry
 	submenu        bool
+	subSide        *ui.Signal[ui.Side]
 	leadingSlot    bool
 	prefixWidth    float32
 	searchCategory string
 	trailingMode   TrailingIconMode
 	disabled       bool
 	customDesc     bool
-}
-
-type entryDescInfo struct {
-	itemDesc       string
-	useDescribedBy bool
 }
 
 // menuEntryContent owns the shared visible columns for dropdown, context, and
@@ -56,9 +52,27 @@ func menuEntryContent(
 		}
 		return sn.entry.Selected.Get(), sn.entry.Avatar != nil && !sn.submenu
 	}
+	// Action menus retain their open highlight. In a cascading dropdown
+	// hover opens a panel but Enter stays on its trigger until focus moves.
+	side := snap.Peek().subSide
+	opensLeft := func() bool {
+		if side != nil {
+			if actual := side.Get(); actual != 0 {
+				return actual == ui.SideLeft
+			}
+		}
+		return dirReader.Get() == ui.RightToLeft
+	}
+	retainHighlight := subOpen
+	if side != nil {
+		retainHighlight = nil
+	}
 	highlightedReader := ui.NewMemo(func() bool {
-		return !disabledReader.Get() && (item.Focused() || readers.Flag(subOpen))
+		return !disabledReader.Get() && (item.Focused() || readers.Flag(retainHighlight))
 	})
+	onPath := func() bool {
+		return side != nil && subOpen.Get() && !disabledReader.Get() && !highlightedReader.Get() && !readers.Flag(pressed)
+	}
 
 	type entryVisualSnap struct {
 		face          themerecipe.MenuEntryPlan
@@ -71,7 +85,7 @@ func menuEntryContent(
 		sn := snap.Get()
 		dis := sn.disabled
 		sel := !dis && readers.IsNil(sn.entry.Checked) && readers.Flag(sn.entry.Selected)
-		hi := !dis && (item.Focused() || readers.Flag(subOpen))
+		hi := highlightedReader.Get()
 		pr := !dis && readers.Flag(pressed)
 
 		isVisHidden := sn.entry.Control == ControlVisibility && !readers.IsNil(sn.entry.Checked) && !readers.Flag(sn.entry.Checked)
@@ -85,6 +99,9 @@ func menuEntryContent(
 			IsVisHidden: isVisHidden,
 		}
 		var rawHBg, rawHText s.Color
+		if onPath() {
+			visIn.PathSurface = toRGBA8(tok.Surface.Subtle)
+		}
 		if sn.entry.Highlight != nil {
 			visIn.HasHighlight = true
 			rawHBg = resolveColor(tok, sn.entry.Highlight.Background)
@@ -99,7 +116,7 @@ func menuEntryContent(
 		}
 	}, func(a, b *entryVisualSnap) bool { return *a == *b })
 
-	styleMenuItemReactive(item, tokens, disabledReader, pressed, subOpen, selection, func(tok *theme.Tokens) s.Attr {
+	styleMenuItemReactive(item, tokens, disabledReader, pressed, retainHighlight, selection, func(tok *theme.Tokens) s.Attr {
 		vis := visReader.Get()
 		attrs := []s.Attr{
 			s.Gap(menucore.ItemGap),
@@ -114,28 +131,23 @@ func menuEntryContent(
 
 	item.Label(func() string { return snap.Get().entry.Label })
 
-	descInfo := readers.MemoFunc(func() *entryDescInfo {
-		sn := snap.Get()
-		if sn.customDesc {
-			return &entryDescInfo{}
-		}
-		e := sn.entry
-		var presenceStatus string
-		if e.Avatar != nil && e.Avatar.Presence != badge.PresenceNone && !e.Avatar.Invisible {
-			presenceStatus = e.Avatar.StatusLabel
-			if presenceStatus == "" {
-				presenceStatus = i18n.BadgePresenceTextIn(c, uint8(e.Avatar.Presence))
-			}
-		}
-		badgeDesc := menucore.AccessibleMetaSummary(e.Value, presenceStatus, menuBadgeSummary(c, e.IconBadge), menuBadgeSummary(c, e.Badge), sn.searchCategory)
-		d, by := menucore.ResolveAccessibleDescription(e.Description, badgeDesc, e.InlineDescription)
-		return &entryDescInfo{itemDesc: d, useDescribedBy: by}
-	}, func(a, b *entryDescInfo) bool {
-		return *a == *b
-	})
-
 	if !snap.Peek().customDesc {
-		item.Description(func() string { return descInfo.Get().itemDesc })
+		// Keep one accessible string on the retained row. DescribedBy
+		// associations outlive conditional text nodes in the native tree.
+		item.Description(func() string {
+			sn := snap.Get()
+			e := sn.entry
+			var presenceStatus string
+			if e.Avatar != nil && e.Avatar.Presence != badge.PresenceNone && !e.Avatar.Invisible {
+				presenceStatus = e.Avatar.StatusLabel
+				if presenceStatus == "" {
+					presenceStatus = i18n.BadgePresenceTextIn(c, uint8(e.Avatar.Presence))
+				}
+			}
+			badgeDesc := menucore.AccessibleMetaSummary(e.Value, presenceStatus, menuBadgeSummary(c, e.IconBadge), menuBadgeSummary(c, e.Badge), sn.searchCategory)
+			d, _ := menucore.ResolveAccessibleDescription(e.Description, badgeDesc, true)
+			return d
+		})
 	}
 
 	cutoutReader := func() s.Color { return visReader.Get().face.Cutout }
@@ -155,6 +167,27 @@ func menuEntryContent(
 	item.Children(func() {
 		if beforeChildren != nil {
 			beforeChildren()
+		}
+
+		if side != nil {
+			ui.Show(onPath, func() {
+				ui.Box().PassThrough(true).AccessHidden(true).Style(
+					s.Position(s.Absolute), s.Insets(0), s.BorderWidth(theme.BorderWidthBase),
+					s.BorderColor(func() s.Color { return tokens.Get().Border.Frame }),
+					s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+				)
+				ui.Box().PassThrough(true).AccessHidden(true).Style(
+					s.Position(s.Absolute), s.Width(theme.BorderWidthStrong),
+					s.Top(theme.SpaceInline), s.Bottom(theme.SpaceInline),
+					s.Radius(theme.RadiusPill), s.Background(func() s.Color { return tokens.Get().Text.Faint }),
+					s.Dynamic(func() s.Attr {
+						if opensLeft() != (dirReader.Get() == ui.RightToLeft) {
+							return s.InsetStart(0)
+						}
+						return s.InsetEnd(0)
+					}),
+				)
+			})
 		}
 
 		// Leading slot: either wrapped in badge.Box or rendered directly.
@@ -253,18 +286,12 @@ func menuEntryContent(
 				e := snap.Get().entry
 				return e.Description != "" && !e.InlineDescription
 			}, func() {
-				descNode := ui.Text(func() string { return snap.Get().entry.Description }).Style(
+				ui.Text(func() string { return snap.Get().entry.Description }).Style(
 					s.FontWeight(s.Regular),
 					s.LineHeight(1.5),
 					paintutil.CaptionSize(tokens),
 					s.TextColor(descriptionColor),
-				)
-				descNode.AccessHidden(func() bool { return !descInfo.Get().useDescribedBy })
-				ui.Watch(func() bool { return descInfo.Get().useDescribedBy }, func(use, _ bool) {
-					if use && item.Valid() && descNode.Valid() {
-						item.DescribedBy(descNode)
-					}
-				})
+				).AccessHidden(true)
 			})
 		})
 
@@ -383,7 +410,7 @@ func menuEntryContent(
 			switch menucore.TrailingPresentation(raw) {
 			case menucore.TrailingSubmenuChevron:
 				chevronMemo := memoIcon(func() *ui.SVG {
-					if dirReader.Get() == ui.RightToLeft {
+					if opensLeft() {
 						return icons.ChevronLeft()
 					}
 					return icons.ChevronRight()

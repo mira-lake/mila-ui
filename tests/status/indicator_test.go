@@ -416,3 +416,39 @@ func TestStatusSymbolTextShapeCacheHitAndInvalidation(t *testing.T) {
 	}
 	testkit.AssertCleanUnmount(t, tt, mounted)
 }
+
+func TestAsyncSymbolColor(t *testing.T) {
+	var src *ui.AsyncSource[s.Color]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[s.Color]()
+		src = supply
+		statusui.Symbol(ui.Box().Style(s.Size(32)), func() statusui.State { return statusui.Done }, statusui.SymbolOptions{Color: input.Get})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	before := bytes.Clone(h.Image().Pix)
+	src.Resolve(s.RGB(222, 20, 40))
+	h.Frame()
+	if bytes.Equal(before, h.Image().Pix) {
+		t.Fatal("first resolved input did not repaint")
+	}
+}
+
+func TestAsyncTaskMarker(t *testing.T) {
+	var src *ui.AsyncSource[statusui.State]
+	h := testkit.New(t, func() {
+		input, supply := ui.NewAsyncSource[statusui.State]()
+		src = supply
+		statusui.TaskMarker(input.Get, statusui.TaskMarkerOptions{})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	src.Resolve(statusui.Done)
+	h.Frame()
+	first := bytes.Clone(h.Image().Pix)
+	src.Resolve(statusui.Pending)
+	h.Frame()
+	src.Resolve(statusui.Done)
+	h.Frame()
+	if !bytes.Equal(first, h.Image().Pix) {
+		t.Fatal("first completed marker differs")
+	}
+}

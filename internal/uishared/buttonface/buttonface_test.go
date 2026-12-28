@@ -761,8 +761,8 @@ func TestExpansionScopeTracksEachMount(t *testing.T) {
 	show := ui.NewSignal(true)
 	var outer, inner *ExpansionScope
 	tt := ui.NewTester(func() {
-		outer = WithExpansionScope(func() {
-			inner = WithExpansionScope(func() {
+		outer = WithExpansionScope(ExpansionRow{}, func() {
+			inner = WithExpansionScope(ExpansionRow{}, func() {
 				RegisterExpansion(first.Get)
 			})
 			ui.Show(show, func() {

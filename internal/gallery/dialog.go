@@ -25,7 +25,7 @@ func dialogCopy(language, key string) string { return galleryText(language, "dia
 
 type dialogDemo struct {
 	Open, Child, Busy, Attempted, Confirmed, Footerless *ui.Signal[bool]
-	Value, Width                                        *ui.Signal[string]
+	Value, Submitted, Width                             *ui.Signal[string]
 	Scroll, ChildScroll                                 *ui.ScrollState
 }
 
@@ -36,7 +36,7 @@ func (d *dialogDemo) init() {
 	d.Open, d.Child = ui.NewSignal(false), ui.NewSignal(false)
 	d.Busy, d.Attempted = ui.NewSignal(false), ui.NewSignal(false)
 	d.Confirmed, d.Footerless = ui.NewSignal(false), ui.NewSignal(false)
-	d.Value, d.Width = ui.NewSignal(""), ui.NewSignal("440")
+	d.Value, d.Submitted, d.Width = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("440")
 	d.Scroll, d.ChildScroll = ui.NewScrollState(), ui.NewScrollState()
 }
 
@@ -110,6 +110,17 @@ func dialogOptions(index int, width float32) surface.DialogOptions {
 	return o
 }
 
+func (d *dialogDemo) formHint(lang string) string {
+	value := d.Value.Get()
+	if value == d.Submitted.Get() {
+		return dialogCopy(lang, "FormHint")
+	}
+	if strings.TrimSpace(value) == "" {
+		return dialogCopy(lang, "FormEmpty")
+	}
+	return galleryText(lang, "dialogFormDraft", map[string]any{"value": value})
+}
+
 func renderDialog(index int, d *dialogDemo, compact bool) {
 	c := ui.Current()
 	d.init()
@@ -118,8 +129,16 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 		d.Child.Set(false)
 		d.Open.Set(false)
 	})
-	ui.Column().Style(style.MinWidth(0), style.MaxWidth(480), style.Align(style.Center), style.Gap(12)).Children(func() {
-		if !compact {
+	preview := ui.Column().Style(style.MinWidth(0), style.MaxWidth(480), style.Align(style.Center), style.Gap(12))
+	form := index == 2 && !compact
+	if form {
+		preview.Style(style.Width(style.Fill))
+	}
+	line := style.Of(style.Width(style.Fill), style.MinWidth(0), style.TextAlign(style.Center), style.SingleLine(true), style.Ellipsis("…"))
+	preview.Children(func() {
+		if form {
+			ui.Text(func() string { return d.formHint(c.Locale()) }).TooltipTruncated().Style(line, theme.TextRoleStyle(theme.TextBody))
+		} else if !compact {
 			ui.Text(liveText(dialogCopy, "PreviewHint")).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
 		}
 		ui.Row().Children(func() {
@@ -134,7 +153,16 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 			openBtn = button.StyleButton(ui.Button(liveText(dialogCopy, "Open")), button.Style{Variant: button.Neutral}).OnClick(onOpen)
 		})
 		if !compact {
-			if index == 4 {
+			if form {
+				slot := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0))
+				slot.Children(func() {
+					msg := ui.Text(func() string {
+						return galleryText(c.Locale(), "dialogFormReceipt", map[string]any{"value": d.Submitted.Get()})
+					}).Role(ui.RoleStatus).Hidden(inverted(d.Confirmed)).TooltipTruncated().
+						Style(line, paintutil.MutedText(theme.TokensOf()), theme.TextRoleStyle(theme.TextCaption))
+					slot.Measure(msg.MeasureWithin)
+				})
+			} else if index == 4 {
 				slot := ui.Row().Style(style.Justify(style.Center))
 				slot.Children(func() {
 					msg := ui.Text(liveText(dialogCopy, "DiscardReceipt")).Role(ui.RoleStatus).Hidden(inverted(d.Confirmed)).
@@ -164,8 +192,13 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 				return ""
 			}
 			input.SettingRow(input.FieldOptions{
-				Label:   liveText(dialogCopy, "Field"),
-				Help:    liveText(dialogCopy, "FieldHelp"),
+				Label: liveText(dialogCopy, "Field"),
+				Help: func() string {
+					if errorText() != "" {
+						return ""
+					}
+					return dialogCopy(c.Locale(), "FieldHelp")
+				},
 				Error:   errorText,
 				Stacked: true,
 			}, func() ui.Element {
@@ -278,21 +311,22 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 		if index == 4 {
 			cancel.AutoFocus()
 		}
-		labelKey, variant := "Continue", button.Primary
 		if index == 2 {
-			labelKey = "Submit"
+			submit, submitting := liveText(dialogCopy, "Submit"), liveText(dialogCopy, "Submitting")
+			opts := button.Options{Style: button.Style{Variant: button.Primary, Busy: d.Busy.Get}}
+			button.LoadingButton(func() string {
+				if d.Busy.Get() {
+					return submitting()
+				}
+				return submit()
+			}, opts).Style(buttonLabelMinWidth(submit, submitting, opts)).OnClick(func() { d.submit(index) })
+			return
 		}
+		labelKey, variant := "Continue", button.Primary
 		if index == 4 {
 			labelKey, variant = "Confirm", button.Danger
 		}
-		label := liveText(dialogCopy, labelKey)
-		if index == 2 {
-			button.LoadingButton(label, button.Options{
-				Style: button.Style{Variant: variant, Busy: d.Busy.Get},
-			}).OnClick(func() { d.submit(index) })
-		} else {
-			button.StyleButton(ui.Button(label), button.Style{Variant: variant, Busy: d.Busy.Get}).OnClick(func() { d.submit(index) })
-		}
+		button.StyleButton(ui.Button(liveText(dialogCopy, labelKey)), button.Style{Variant: variant, Busy: d.Busy.Get}).OnClick(func() { d.submit(index) })
 	}
 	ui.DynamicOn(d.width, func(w float32) {
 		opts := o
@@ -315,9 +349,16 @@ func (d *dialogDemo) submit(index int) {
 	if !d.Open.Peek() || d.Child.Peek() || d.Busy.Peek() {
 		return
 	}
-	d.Attempted.Set(true)
-	if index == 2 && strings.TrimSpace(d.Value.Peek()) == "" {
-		return
+	if index == 2 {
+		value := d.Value.Peek()
+		if strings.TrimSpace(value) == "" {
+			d.Attempted.Set(true)
+			return
+		}
+		d.Submitted.Set(value)
+		d.Attempted.Set(false)
+	} else {
+		d.Attempted.Set(true)
 	}
 	d.Confirmed.Set(true)
 	d.Open.Set(false)

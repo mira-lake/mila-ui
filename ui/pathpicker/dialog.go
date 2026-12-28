@@ -98,6 +98,7 @@ func mountPickerDialog(g *gate, state *State, open *ui.Signal[bool], guard func(
 			}
 		}
 		h := bind(g, state, nil, open, guard, InputOptions{Options: opts})
+		mount.MirrorDirection(panel, g.dir)
 		tokens := g.tokens
 		back.Style(s.Background(func() s.Color { return tokens.Get().Surface.Scrim }))
 		panel.Modal().Label(func() string {

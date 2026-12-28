@@ -55,6 +55,8 @@ type sliderBubbleController struct {
 	c          *ui.Context
 	control    ui.Element
 	bounds     ui.Reader[ui.Rect]
+	trackSize  ui.Reader[ui.Size]
+	windowSize ui.Reader[ui.Size]
 	baseTokens ui.Reader[*theme.Tokens]
 	core       slidercore.BubbleTracker
 
@@ -112,6 +114,8 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, baseTokens ui.
 		c:              c,
 		control:        control,
 		bounds:         overlay.WatchAnchorLayout(control).Bounds(),
+		trackSize:      control.Size(),
+		windowSize:     c.Size(),
 		baseTokens:     baseTokens,
 		openAnim:       ui.NewAnimated(0, bubbleOpenSpring),
 		tiltAnim:       ui.NewAnimated(0, bubbleTiltSpring),
@@ -135,12 +139,8 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, baseTokens ui.
 			return
 		}
 		if bc.lastTargetOpen == 0 && bc.openAnim.Peek() <= 0.005 {
-			if bc.openAnim.Peek() != 0 {
-				bc.openAnim.Jump(0)
-			}
-			if bc.tiltAnim.Peek() != 0 {
-				bc.tiltAnim.Jump(0)
-			}
+			paintutil.Snap(bc.openAnim, 0)
+			paintutil.Snap(bc.tiltAnim, 0)
 			bc.shownSig.Set(false)
 		}
 	})
@@ -407,7 +407,7 @@ func (bc *sliderBubbleController) outlinePath(ox, oy, w, tipX float32, flipped b
 // readLabel subscribes to layout, preferences and formatter dependencies
 // only while the bubble needs fresh content. Exit uses the cached label.
 func (bc *sliderBubbleController) readLabel(o Options, value, minVal, maxVal float64, active, focused, keyStep bool) string {
-	if o.HideBubble || !(active || focused && (keyStep || bc.cancelKeyStep != nil)) {
+	if !(active || focused && (keyStep || bc.cancelKeyStep != nil)) {
 		return ""
 	}
 	_ = bc.bounds.Get()
@@ -417,7 +417,6 @@ func (bc *sliderBubbleController) readLabel(o Options, value, minVal, maxVal flo
 
 type bubbleUpdateInput struct {
 	now          time.Time
-	hideBubble   bool
 	reduced      bool
 	disabled     bool
 	visible      bool
@@ -447,7 +446,6 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 	decision := bc.core.ResolveFrame(slidercore.BubbleFrameInput{
 		Now:          in.now,
 		KeyStepHold:  sliderBubbleKeyStepHold,
-		HideBubble:   in.hideBubble,
 		Reduced:      in.reduced,
 		Instant:      false,
 		Disabled:     in.disabled,
@@ -522,12 +520,8 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 	}
 
 	if stillOrCut {
-		if bc.openAnim.Peek() != targetOpen || !ui.Untrack(bc.openAnim.Settled) {
-			bc.openAnim.Jump(targetOpen)
-		}
-		if bc.tiltAnim.Peek() != 0 || !ui.Untrack(bc.tiltAnim.Settled) {
-			bc.tiltAnim.Jump(0)
-		}
+		paintutil.Snap(bc.openAnim, targetOpen)
+		paintutil.Snap(bc.tiltAnim, 0)
 	} else {
 		if bc.openAnim.Target() != targetOpen {
 			openAnim := bubbleCloseSpring
@@ -545,19 +539,15 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 	label := bc.core.Label()
 	if (targetOpen == 0 && curOpen <= 0.005) || !bc.core.HasAnchor() || label == "" {
 		if targetOpen == 0 {
-			if curOpen != 0 {
-				bc.openAnim.Jump(0)
-			}
-			if bc.tiltAnim.Peek() != 0 {
-				bc.tiltAnim.Jump(0)
-			}
+			paintutil.Snap(bc.openAnim, 0)
+			paintutil.Snap(bc.tiltAnim, 0)
 		}
 		bc.shownSig.Set(false)
 		return decision
 	}
 
 	captionSize := in.tok.Typography.Caption
-	winSz := bc.c.Size().Peek()
+	winSz := bc.windowSize.Peek()
 	textScale := ui.Untrack(func() float32 { return bc.c.Preferences().TextScale })
 	textW := bc.measureWidth(in.tok, label, captionSize, textScale)
 

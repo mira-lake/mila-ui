@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -74,81 +75,41 @@ func mountReader(state *State, readDoc func() *Document, o ReaderOptions) ui.Ele
 	c := ui.Current()
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
 	tokens := observePreferredTokens(c, root)
-	gate := overlay.TrackAvailability(root, nil, nil)
-	disSentinel := paintutil.DisabledProbe(root)
-	disabledNow := func() bool {
-		return !root.Valid() || paintutil.DisabledNow(root, disSentinel)
-	}
-	ui.OnCleanup(func() {
-		disSentinel = ui.Element{}
-		root = ui.Element{}
-	})
-
-	rootSize := root.Size()
-	winSize := c.Size()
-
-	dirReader := mount.WatchDirection(c, root)
-	docMemo := ui.NewMemo(readDoc)
 	fontSize, lineHeight := annotationcore.NormalizeTypography(o.FontSize, o.LineHeight)
-
-	readerWidth := func(fallbackMargin float32) float32 {
-		if w := rootSize.Get().Width; w > 0 {
-			return w
-		}
-		if root.Valid() {
-			if w := root.Bounds().W; w > 0 {
-				return w
-			}
-		}
-		return max(0, winSize.Get().Width-fallbackMargin)
+	r := &readerMount{
+		c:           c,
+		root:        root,
+		disSentinel: paintutil.DisabledProbe(root),
+		rootSize:    root.Size(),
+		winSize:     c.Size(),
+		gate:        overlay.TrackAvailability(root, nil, nil),
+		tokens:      tokens,
+		tokStampMemo: ui.NewMemo(func() uint64 {
+			return paintutil.TokenStamp(tokens.Get())
+		}),
+		dirReader:  mount.WatchDirection(c, root),
+		st:         state,
+		docMemo:    ui.NewMemo(readDoc),
+		fontSize:   fontSize,
+		lineHeight: lineHeight,
+		label:      o.Label,
+		embedded:   o.Embedded,
+		readOnly:   o.ReadOnly,
+		onLocate:   o.OnLocate,
 	}
-	compactMemo := ui.NewMemo(func() bool {
-		w := rootSize.Get().Width
+	r.compactMemo = ui.NewMemo(func() bool {
+		w := r.rootSize.Get().Width
 		if w <= 0 {
-			w = winSize.Get().Width
+			w = r.winSize.Get().Width
 		}
 		return w < 480
 	})
-
-	root.Children(func() {
-		mountReaderState(readerStateDeps{
-			c:           c,
-			gate:        gate,
-			tokens:      tokens,
-			dirReader:   dirReader,
-			disabledNow: disabledNow,
-			st:          state,
-			docMemo:     docMemo,
-			fontSize:    fontSize,
-			lineHeight:  lineHeight,
-			compactMemo: compactMemo,
-			readerWidth: readerWidth,
-			label:       o.Label,
-			embedded:    o.Embedded,
-			readOnly:    o.ReadOnly,
-			onLocate:    o.OnLocate,
-		})
+	ui.OnCleanup(func() {
+		r.disSentinel = ui.Element{}
+		r.root = ui.Element{}
 	})
-
+	root.Children(func() { r.mount() })
 	return root
-}
-
-type readerStateDeps struct {
-	c           *ui.Context
-	gate        *overlay.AvailabilityGate
-	tokens      ui.Reader[*theme.Tokens]
-	dirReader   ui.Reader[ui.Direction]
-	disabledNow func() bool
-	st          *State
-	docMemo     *ui.Memo[*Document]
-	fontSize    float32
-	lineHeight  float32
-	compactMemo *ui.Memo[bool]
-	readerWidth func(fallbackMargin float32) float32
-	label       prop.Text
-	embedded    bool
-	readOnly    prop.Bool
-	onLocate    func(Note)
 }
 
 type paragraphIndex struct {
@@ -177,555 +138,685 @@ type draftAnchorEntry struct {
 
 type pointerGesture struct {
 	active     bool
+	selecting  bool
 	doc        *Document
 	draftGen   uint64
 	canCapture bool
-	mountID    uint64
 }
 
-func mountReaderState(d readerStateDeps) {
-	c := d.c
-	st := d.st
-	alive := true
+type readerMount struct {
+	c            *ui.Context
+	root         ui.Element
+	disSentinel  ui.Element
+	rootSize     ui.Reader[ui.Size]
+	winSize      ui.Reader[ui.Size]
+	gate         *overlay.AvailabilityGate
+	tokens       ui.Reader[*theme.Tokens]
+	tokStampMemo *ui.Memo[uint64]
+	dirReader    ui.Reader[ui.Direction]
+	st           *State
+	docMemo      *ui.Memo[*Document]
+	fontSize     float32
+	lineHeight   float32
+	compactMemo  *ui.Memo[bool]
+	label        prop.Text
+	embedded     bool
+	readOnly     prop.Bool
+	onLocate     func(Note)
+
+	alive             bool
+	mountID           uint64
+	nextReader        *readerMount
+	versionSig        *ui.Signal[uint64]
+	locSeqSig         *ui.Signal[uint64]
+	draftGenSig       *ui.Signal[uint64]
+	hasDocMemo        *ui.Memo[bool]
+	currentMemo       *ui.Memo[bool]
+	conflictMemo      *ui.Memo[bool]
+	isDiffViewMemo    *ui.Memo[bool]
+	availableMemo     *ui.Memo[bool]
+	availGenMemo      *ui.Memo[uint64]
+	hasOpenSelMemo    *ui.Memo[bool]
+	releasePending    bool
+	releasePostGen    uint64
+	scope             ui.Element
+	embeddedBox       ui.Element
+	focusedMarker     ui.Element
+	gesture           pointerGesture
+	readerSlot        handlepool.Slot
+	editorSlot        handlepool.Slot
+	lastNoticeVis     bool
+	blockedFocusGen   uint64
+	embeddedPress     bool
+	captureDoc        *Document
+	captureDraftGen   uint64
+	captureLossless   bool
+	pendingClickNotes []uint64
+	readerIDs         map[uint64]string
+	draftAnchors      map[int]draftAnchorEntry
+}
+
+func (r *readerMount) disabledNow() bool {
+	return !r.root.Valid() || paintutil.DisabledNow(r.root, r.disSentinel)
+}
+
+func (r *readerMount) readerWidth(fallbackMargin float32) float32 {
+	if w := r.rootSize.Get().Width; w > 0 {
+		return w
+	}
+	if r.root.Valid() {
+		if w := r.root.Bounds().W; w > 0 {
+			return w
+		}
+	}
+	return max(0, r.winSize.Get().Width-fallbackMargin)
+}
+
+func (r *readerMount) setNoticeVis(vis bool) {
+	if vis == r.lastNoticeVis {
+		return
+	}
+	r.lastNoticeVis = vis
+	r.st.adjustReaderNoticeVisible(vis)
+}
+
+func (r *readerMount) availableNow() bool {
+	if !r.alive {
+		return false
+	}
+	doc := r.docMemo.Peek()
+	return doc.valid() && r.st.core.SameDocument(doc.coreDoc()) && !peekBool(r.readOnly) && !r.disabledNow() && r.gate.Peek().CanAct()
+}
+
+func (r *readerMount) inCommentInputFocus() bool {
+	if ui.Untrack(r.c.FocusTakesText) {
+		return true
+	}
+	if ed := r.editorSlot.Element(); ed.Valid() && ui.Untrack(ed.FocusWithin) {
+		return true
+	}
+	return r.embeddedBox.Valid() && ui.Untrack(r.embeddedBox.FocusWithin)
+}
+
+func (r *readerMount) markerFocused() bool {
+	return r.focusedMarker.Valid() && ui.Untrack(r.focusedMarker.Focused)
+}
+
+func (r *readerMount) registerAnchor(paraIdx int, el ui.Element, inView ui.Reader[bool]) {
+	if r.draftAnchors == nil {
+		return
+	}
+	if el.Valid() {
+		r.draftAnchors[paraIdx] = draftAnchorEntry{el: el, inView: inView}
+	} else {
+		delete(r.draftAnchors, paraIdx)
+	}
+}
+
+func (r *readerMount) unregisterAnchor(paraIdx int, el ui.Element) {
+	if cur, ok := r.draftAnchors[paraIdx]; ok && cur.el == el {
+		delete(r.draftAnchors, paraIdx)
+	}
+}
+
+func (r *readerMount) pickDraftAnchorEntry() draftAnchorEntry {
+	if r.embedded || !r.st.core.HasOpenSelection() {
+		return draftAnchorEntry{}
+	}
+	doc := r.docMemo.Peek()
+	if !doc.valid() || !r.st.core.SameDocument(doc.coreDoc()) {
+		return draftAnchorEntry{}
+	}
+	if idx := r.st.core.DraftAnchorParagraph(); idx >= 0 {
+		if entry, ok := r.draftAnchors[idx]; ok && entry.el.Valid() {
+			return entry
+		}
+	}
+	if r.scope.Valid() {
+		return draftAnchorEntry{el: r.scope}
+	}
+	return draftAnchorEntry{}
+}
+
+func (r *readerMount) editorAvailableNow() bool {
+	if !r.availableNow() {
+		return false
+	}
+	if r.embedded {
+		return true
+	}
+	entry := r.pickDraftAnchorEntry()
+	if !entry.el.Valid() {
+		return false
+	}
+	if entry.inView != nil {
+		return entry.inView.Peek()
+	}
+	return r.gate.Peek().CanAct()
+}
+
+func (r *readerMount) enterInput() bool {
+	if !r.editorAvailableNow() || !r.st.core.HasOpenSelection() {
+		return false
+	}
+	return r.editorSlot.Focus()
+}
+
+func (r *readerMount) selectedTexts() (parts []ui.SelectedText) {
+	readers.Untrack(func() { parts = r.scope.SelectedTexts() })
+	return parts
+}
+
+func (r *readerMount) clearPending() {
+	r.releasePending = false
+	r.releasePostGen++
+	r.gesture = pointerGesture{}
+	r.captureDoc = nil
+	r.captureLossless = false
+	r.pendingClickNotes = nil
+}
+
+func (r *readerMount) selectParts(doc *Document, parts []ui.SelectedText, lossless bool) bool {
+	if len(parts) == 0 || !r.scope.Valid() || ui.Untrack(r.scope.Selecting) {
+		return false
+	}
+	st := r.st
+	if lossless && (st.core.HasOpenSelection() || st.draft != "") {
+		return false
+	}
+	st.selectedScratch = st.selectedScratch[:0]
+	for _, part := range parts {
+		id, found := r.readerIDs[part.Element.ID()]
+		st.selectedScratch = append(st.selectedScratch, annotationcore.SelectedSpan{
+			ParagraphID: id,
+			Found:       found,
+			Text:        part.Text,
+			Start:       part.Start,
+			End:         part.End,
+		})
+	}
+	rng, ok := doc.coreDoc().ResolveSelection(st.selectedScratch)
+	clear(st.selectedScratch)
+	st.selectedScratch = st.selectedScratch[:0]
+	if !ok {
+		return false
+	}
+	return st.selectFrom(r.mountID, doc, fromCoreRange(rng)) == nil
+}
+
+func (r *readerMount) captureSelection() bool {
+	if !r.availableNow() || !r.scope.Valid() || r.inCommentInputFocus() {
+		return false
+	}
+	doc := r.docMemo.Peek()
+	if !doc.valid() {
+		return false
+	}
+	return r.selectParts(doc, r.selectedTexts(), false)
+}
+
+func (r *readerMount) processRelease() {
+	if !r.alive || !r.scope.Valid() {
+		return
+	}
+	clickNotes := r.pendingClickNotes
+	r.pendingClickNotes = nil
+	reqDoc := r.captureDoc
+	reqDraftGen := r.captureDraftGen
+	lossless := r.captureLossless
+	r.captureDoc = nil
+	r.captureLossless = false
+	if reqDoc == nil && len(clickNotes) == 0 {
+		return
+	}
+	doc := r.docMemo.Peek()
+	if !doc.valid() {
+		return
+	}
+	st := r.st
+	parts := r.selectedTexts()
+	if reqDoc != nil && r.availableNow() && !r.embeddedPress && !r.inCommentInputFocus() &&
+		ui.Untrack(r.scope.FocusWithin) && !ui.Untrack(r.scope.Focused) && !r.markerFocused() &&
+		reqDoc == doc && reqDraftGen == st.draftGen && len(parts) > 0 {
+		r.selectParts(doc, parts, lossless)
+		return
+	}
+	if len(clickNotes) > 0 && len(parts) == 0 && !r.embeddedPress && !r.inCommentInputFocus() &&
+		st.core.SameDocument(doc.coreDoc()) && !r.disabledNow() && r.gate.Peek().CanAct() {
+		if id := st.core.PickNoteClick(clickNotes); id != 0 {
+			if note, ok := st.core.NoteByID(id); ok && st.LocateNote(id) {
+				if r.onLocate != nil {
+					r.onLocate(fromCoreNote(note))
+				}
+			}
+		}
+	}
+}
+
+func (r *readerMount) scheduleRelease() {
+	if r.releasePending || !r.alive {
+		return
+	}
+	r.releasePending = true
+	r.releasePostGen++
+	gen := r.releasePostGen
+	r.c.Post(func() {
+		if !r.alive || gen != r.releasePostGen {
+			return
+		}
+		r.releasePending = false
+		r.processRelease()
+	})
+}
+
+func (r *readerMount) onClickReady(notes []uint64) {
+	r.pendingClickNotes = notes
+	r.scheduleRelease()
+}
+
+func (r *readerMount) requestCaptureIfEligible(canceled, lossless bool) {
+	g := r.gesture
+	r.gesture = pointerGesture{}
+	if canceled || !g.active || !g.selecting || !g.canCapture {
+		return
+	}
+	st := r.st
+	if lossless && (st.core.HasOpenSelection() || st.draft != "") {
+		return
+	}
+	if !r.availableNow() || r.embeddedPress || r.inCommentInputFocus() {
+		return
+	}
+	if !ui.Untrack(r.scope.FocusWithin) || ui.Untrack(r.scope.Focused) || r.markerFocused() {
+		return
+	}
+	if g.doc != r.docMemo.Peek() || g.draftGen != st.draftGen {
+		return
+	}
+	r.captureDoc = g.doc
+	r.captureDraftGen = g.draftGen
+	r.captureLossless = lossless
+	r.scheduleRelease()
+}
+
+func (r *readerMount) collectDraft() {
+	if !r.availableNow() {
+		return
+	}
+	if _, err := r.st.Collect(); err == nil {
+		r.readerSlot.Focus()
+	}
+}
+
+func (r *readerMount) cancelDraft() {
+	if r.availableNow() {
+		r.st.Cancel()
+		r.readerSlot.Focus()
+	}
+}
+
+func (r *readerMount) cleanup() {
+	r.alive = false
+	r.clearPending()
+	r.scope = ui.Element{}
+	r.embeddedBox = ui.Element{}
+	r.focusedMarker = ui.Element{}
+	r.setNoticeVis(false)
+	r.readerSlot.Release()
+	r.editorSlot.Release()
+	r.st.unmountReader(r)
+	if r.st.readers == nil && r.blockedFocusGen == r.st.draftGen && r.st.focusOwner == 0 {
+		r.st.core.ClearFocusInput()
+	}
+}
+
+func (r *readerMount) mount() {
+	st := r.st
+	r.alive = true
 
 	// Synchronize initial document before capturing signals so runs and
 	// current-document status are immediately ready on Frame 1. If first mount
 	// bound a previously unbound State or adopted a replacement snapshot,
 	// notify already-mounted subscribers (such as Review) via Post.
-	if changed := st.syncReaderDocument(d.docMemo.Peek()); changed {
-		c.Post(func() {
-			if alive {
-				st.bumpVersion()
+	seededDoc := r.docMemo.Peek()
+	if st.syncReaderDocument(seededDoc) {
+		r.c.Post(func() {
+			if r.alive {
+				r.st.bumpVersion()
 			}
 		})
 	}
 
-	versionSig := st.versionSignal()
-	locSeqSig := st.locSeqSignal()
-	draftGenSig := st.draftGenSignal()
+	r.versionSig = st.versionSignal()
+	r.locSeqSig = st.locSeqSignal()
+	r.draftGenSig = st.draftGenSignal()
+	r.mountID = st.mountReader(r)
+	r.readerIDs = make(map[uint64]string)
+	if !r.embedded {
+		r.draftAnchors = make(map[int]draftAnchorEntry)
+	}
+	ui.OnCleanup(func() { r.cleanup() })
 
-	st.readerMount++
-	mountID := st.readerMount
-
-	var (
-		releasePending bool
-		releasePostGen uint64
-		scope          ui.Element
-		embeddedBox    ui.Element
-		gesture        pointerGesture
-	)
-	ui.OnCleanup(func() {
-		alive = false
-		releasePending = false
-		releasePostGen++
-		gesture = pointerGesture{}
-		scope = ui.Element{}
-		embeddedBox = ui.Element{}
-		if st.readerMount == mountID {
-			st.unmountReader()
-		}
-	})
-
-	// React to document changes after mount.
-	docInit := false
-	ui.Watch(d.docMemo.Get, func(next, _ *Document) {
-		if !alive {
+	// React to document changes after mount, seeded with the mount-time sample
+	// so a pending Async source still synchronizes on its first resolve.
+	prevDoc := seededDoc
+	ui.Watch(r.docMemo.Get, func(next, _ *Document) {
+		if !r.alive || next == prevDoc {
 			return
 		}
-		if !docInit {
-			docInit = true
-			return
-		}
-		gesture = pointerGesture{}
+		prevDoc = next
+		r.clearPending()
 		if !next.valid() {
-			st.unmountReader()
+			r.setNoticeVis(false)
+			r.st.clearReaderDocument(r.mountID)
 			return
 		}
-		st.syncReaderDocument(next)
-		st.bumpVersion()
+		r.st.syncReaderDocument(next)
+		r.st.bumpVersion()
 	})
 
-	hasDocMemo := ui.NewMemo(func() bool {
-		return d.docMemo.Get().valid()
+	r.hasDocMemo = ui.NewMemo(func() bool {
+		return r.docMemo.Get().valid()
 	})
-	currentMemo := ui.NewMemo(func() bool {
-		_ = versionSig.Get()
-		doc := d.docMemo.Get()
-		return doc.valid() && st.core.SameDocument(doc.coreDoc())
+	r.currentMemo = ui.NewMemo(func() bool {
+		_ = r.versionSig.Get()
+		doc := r.docMemo.Get()
+		return doc.valid() && r.st.core.SameDocument(doc.coreDoc())
 	})
-	conflictMemo := ui.NewMemo(func() bool {
-		_ = versionSig.Get()
-		doc := d.docMemo.Get()
-		return doc.valid() && st.core.HasDocument() && !st.core.SameDocument(doc.coreDoc())
+	r.conflictMemo = ui.NewMemo(func() bool {
+		_ = r.versionSig.Get()
+		doc := r.docMemo.Get()
+		return doc.valid() && r.st.core.HasDocument() && !r.st.core.SameDocument(doc.coreDoc())
 	})
-	isDiffViewMemo := ui.NewMemo(func() bool {
-		_ = versionSig.Get()
-		return conflictMemo.Get() && st.core.IsDiffView()
+	r.isDiffViewMemo = ui.NewMemo(func() bool {
+		_ = r.versionSig.Get()
+		return r.conflictMemo.Get() && r.st.core.IsDiffView()
 	})
 
 	// Keep merged source-change notice ownership synchronized with Review.
-	var lastNoticeVis bool
 	readers.WatchBool(func() bool {
-		return conflictMemo.Get() && d.gate.Get().CanAct()
+		a := r.gate.Get()
+		return r.conflictMemo.Get() && a.InView && !a.BeforeLayout && !a.Hidden
 	}, func(vis, _ bool) {
-		if !alive || vis == lastNoticeVis {
-			return
+		if r.alive {
+			r.setNoticeVis(vis)
 		}
-		lastNoticeVis = vis
-		st.setReaderNoticeVisible(vis)
 	})
 
-	availableMemo := ui.NewMemo(func() bool {
-		return hasDocMemo.Get() && currentMemo.Get() && !prop.ReadBool(d.readOnly) && d.gate.Get().CanAnimate()
+	r.availableMemo = ui.NewMemo(func() bool {
+		return r.hasDocMemo.Get() && r.currentMemo.Get() && !prop.ReadBool(r.readOnly) && r.gate.Get().CanAnimate()
 	})
-	availableNow := func() bool {
-		if !alive {
-			return false
-		}
-		doc := d.docMemo.Peek()
-		return doc.valid() && st.core.SameDocument(doc.coreDoc()) && !peekBool(d.readOnly) && !d.disabledNow() && d.gate.Peek().CanAct()
-	}
-
-	hasOpenSelMemo := ui.NewMemo(func() bool {
-		_ = versionSig.Get()
-		return st.core.HasOpenSelection()
+	r.hasOpenSelMemo = ui.NewMemo(func() bool {
+		_ = r.versionSig.Get()
+		return r.st.core.HasOpenSelection()
 	})
 
-	// Clear pending one-shot editor focus whenever the reader is unavailable
-	// (including new selections created while unavailable) so returning later
-	// restores the draft without unexpectedly stealing focus.
-	readers.WatchUint64(func() uint64 {
+	r.availGenMemo = ui.NewMemo(func() uint64 {
+		gen := r.draftGenSig.Get()
 		var bit uint64
-		if availableMemo.Get() {
+		if r.availableMemo.Get() {
 			bit = 1
 		}
-		return (draftGenSig.Get() << 1) | bit
-	}, func(v, _ uint64) {
-		if !alive || v&1 != 0 {
-			return
-		}
-		gesture = pointerGesture{}
-		st.editorSlot.CancelFocus()
-		st.core.ClearFocusInput()
+		return (gen << 1) | bit
 	})
 
-	readerIDs := make(map[uint64]string)
-
-	var embeddedPress bool
-	var captureDoc *Document
-	var captureDraftGen uint64
-
-	inCommentInputFocus := func() bool {
-		if ui.Untrack(c.FocusTakesText) {
-			return true
-		}
-		if ed := st.editorSlot.Element(); ed.Valid() && ui.Untrack(ed.FocusWithin) {
-			return true
-		}
-		if embeddedBox.Valid() && ui.Untrack(embeddedBox.FocusWithin) {
-			return true
-		}
-		return false
-	}
-
-	markerFocused := func() bool {
-		for _, note := range st.core.NoteRecords() {
-			if u := st.noteUI[note.ID]; u != nil {
-				if el := u.marker.Element(); el.Valid() && ui.Untrack(el.Focused) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-
-	var draftAnchors map[int]draftAnchorEntry
-	var registerAnchor func(paraIdx int, el ui.Element, inView ui.Reader[bool])
-	var unregisterAnchor func(paraIdx int, el ui.Element)
-	if !d.embedded {
-		draftAnchors = make(map[int]draftAnchorEntry)
-		registerAnchor = func(paraIdx int, el ui.Element, inView ui.Reader[bool]) {
-			if el.Valid() {
-				draftAnchors[paraIdx] = draftAnchorEntry{el: el, inView: inView}
-			} else {
-				delete(draftAnchors, paraIdx)
-			}
-		}
-		unregisterAnchor = func(paraIdx int, el ui.Element) {
-			if cur, ok := draftAnchors[paraIdx]; ok && cur.el == el {
-				delete(draftAnchors, paraIdx)
-			}
-		}
-	}
-	pickDraftAnchorEntry := func() draftAnchorEntry {
-		if d.embedded || !st.core.HasOpenSelection() {
-			return draftAnchorEntry{}
-		}
-		doc := d.docMemo.Peek()
-		if !doc.valid() || !st.core.SameDocument(doc.coreDoc()) {
-			return draftAnchorEntry{}
-		}
-		if idx := st.core.DraftAnchorParagraph(); idx >= 0 {
-			if entry, ok := draftAnchors[idx]; ok && entry.el.Valid() {
-				return entry
-			}
-		}
-		if scope.Valid() {
-			return draftAnchorEntry{el: scope}
-		}
-		return draftAnchorEntry{}
-	}
-
-	selectedTexts := func() (parts []ui.SelectedText) {
-		readers.Untrack(func() { parts = scope.SelectedTexts() })
-		return parts
-	}
-	selectParts := func(doc *Document, parts []ui.SelectedText) bool {
-		if len(parts) == 0 {
-			return false
-		}
-		st.selectedScratch = st.selectedScratch[:0]
-		for _, part := range parts {
-			id, found := readerIDs[part.Element.ID()]
-			st.selectedScratch = append(st.selectedScratch, annotationcore.SelectedSpan{
-				ParagraphID: id,
-				Found:       found,
-				Text:        part.Text,
-				Start:       part.Start,
-				End:         part.End,
-			})
-		}
-		rng, ok := doc.coreDoc().ResolveSelection(st.selectedScratch)
-		clear(st.selectedScratch)
-		st.selectedScratch = st.selectedScratch[:0]
-		if !ok {
-			return false
-		}
-		return st.Select(doc, fromCoreRange(rng)) == nil
-	}
-
-	captureSelection := func() bool {
-		if !availableNow() || !scope.Valid() || inCommentInputFocus() {
-			return false
-		}
-		doc := d.docMemo.Peek()
-		if !doc.valid() {
-			return false
-		}
-		return selectParts(doc, selectedTexts())
-	}
-
-	processRelease := func() {
-		if !alive || !scope.Valid() {
+	// Track per-reader availability so unavailable siblings never clear focus
+	// for an available reader, while returning later restores the draft without
+	// stealing focus from host controls.
+	availWatchInit := false
+	readers.WatchUint64(r.availGenMemo.Get, func(v, _ uint64) {
+		if !r.alive {
 			return
 		}
-		clickNotes := st.core.TakeReadyClick()
-		wasCapture := st.core.TakeCapture()
-		reqDoc := captureDoc
-		reqDraftGen := captureDraftGen
-		captureDoc = nil
-		if !wasCapture && len(clickNotes) == 0 {
-			return
-		}
-		doc := d.docMemo.Peek()
-		if !doc.valid() {
-			return
-		}
-		parts := selectedTexts()
-		if wasCapture && availableNow() && !embeddedPress && !inCommentInputFocus() &&
-			ui.Untrack(scope.FocusWithin) && !ui.Untrack(scope.Focused) && !markerFocused() &&
-			reqDoc == doc && reqDraftGen == st.draftGen && len(parts) > 0 {
-			selectParts(doc, parts)
-			return
-		}
-		if len(clickNotes) > 0 && len(parts) == 0 && !embeddedPress && !inCommentInputFocus() &&
-			st.core.SameDocument(doc.coreDoc()) && !d.disabledNow() && d.gate.Peek().CanAct() {
-			if id := st.core.PickNoteClick(clickNotes); id != 0 {
-				if note, ok := st.core.NoteByID(id); ok && st.LocateNote(id) {
-					if d.onLocate != nil {
-						d.onLocate(fromCoreNote(note))
-					}
-				}
+		wasInit := availWatchInit
+		availWatchInit = true
+		if v&1 != 0 {
+			if wasInit && r.blockedFocusGen == r.st.draftGen && !r.st.hasEligibleFocusReader() {
+				r.st.core.ClearFocusInput()
 			}
-		}
-	}
-
-	scheduleRelease := func() {
-		if releasePending || !alive {
 			return
 		}
-		releasePending = true
-		releasePostGen++
-		gen := releasePostGen
-		c.Post(func() {
-			if !alive || gen != releasePostGen {
-				return
+		r.clearPending()
+		r.editorSlot.CancelFocus()
+		gen := v >> 1
+		r.blockedFocusGen = gen
+		if r.st.focusOwner == r.mountID || (wasInit && !r.st.hasEligibleFocusReader()) {
+			r.st.core.ClearFocusInput()
+			return
+		}
+		r.c.Post(func() {
+			if r.alive && r.st.draftGen == gen && !r.st.hasEligibleFocusReader() {
+				r.st.core.ClearFocusInput()
 			}
-			releasePending = false
-			processRelease()
 		})
+	})
+
+	ui.Show(r.hasDocMemo, func() { r.renderContent() })
+}
+
+func (r *readerMount) renderContent() {
+	ui.Show(r.conflictMemo, func() {
+		renderRevisionBar(r.c, r.st)
+	})
+
+	scope := ui.Column().
+		Key("ann-scope").
+		Selectable().
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(14),
+			s.Dynamic(func() s.Attr {
+				return themerecipe.ReaderScopeFrame(r.tokens.Get())
+			}),
+		)
+	if r.label != nil {
+		scope.Description(r.label)
 	}
+	r.scope = scope
+	r.readerSlot.Bind(scope)
 
-	ui.Show(hasDocMemo, func() {
-		ui.Show(conflictMemo, func() {
-			renderRevisionBar(c, st)
-		})
-
-		scope = ui.Column().
-			Key("ann-scope").
-			Selectable().
-			Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Gap(14),
-				theme.Style(func(tok *theme.Tokens) s.Attr {
-					return themerecipe.ReaderScopeFrame(tok)
-				}),
-			)
-		if d.label != nil {
-			scope.Description(d.label)
+	// Scoped keyboard shortcuts on the reader container. When unavailable
+	// (changed source, read-only, disabled), when editing in a text field,
+	// or when no reading selection exists, return false so host shortcuts
+	// receive Ctrl/Super+K cleanly.
+	scope.OnKey(func(k ui.KeyEvent) bool {
+		if !r.availableNow() {
+			return false
 		}
-		st.readerSlot.Bind(scope)
-
-		editorAvailableNow := func() bool {
-			if !availableNow() {
+		if k.Key == ui.KeyK && (k.Mods == ui.Ctrl || k.Mods == ui.Super) {
+			if r.inCommentInputFocus() {
 				return false
 			}
-			if d.embedded {
+			return r.captureSelection()
+		}
+		if r.st.core.HasOpenSelection() {
+			if k.Key == ui.KeyTab && k.Mods == 0 && ui.Untrack(r.scope.Focused) {
+				return r.enterInput()
+			}
+			if k.Key == ui.KeyEscape && k.Mods == 0 {
+				r.st.Cancel()
+				r.readerSlot.Focus()
 				return true
 			}
-			entry := pickDraftAnchorEntry()
-			if !entry.el.Valid() {
-				return false
-			}
-			if entry.inView != nil {
-				return entry.inView.Peek()
-			}
-			return d.gate.Peek().CanAct()
 		}
+		return false
+	})
 
-		enterInput := func() bool {
-			if !editorAvailableNow() || !st.core.HasOpenSelection() {
-				return false
+	// Observe pointer gestures across the selection region so drags ending in
+	// the gap between paragraphs still capture, while embedded comment input
+	// clicks, marker presses, and secondary-button context menus never open
+	// or replace a draft.
+	mount.ObserveInput(scope, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
+			r.embeddedPress = false
+			r.clearPending()
+			r.st.clearClick(0)
+			if ev.Button == 0 {
+				r.gesture = pointerGesture{
+					active:     true,
+					doc:        r.docMemo.Peek(),
+					draftGen:   r.st.draftGen,
+					canCapture: r.availableNow(),
+				}
 			}
-			return st.editorSlot.Focus()
+			return
 		}
+		if ev.Kind != ui.InputPointerUp || ev.Button != 0 {
+			return
+		}
+		r.requestCaptureIfEligible(ev.Canceled, false)
+	})
 
-		// Scoped keyboard shortcuts on the reader container. When unavailable
-		// (changed source, read-only, disabled), when editing in a text field,
-		// or when no reading selection exists, return false so host shortcuts
-		// receive Ctrl/Super+K cleanly.
-		scope.OnKey(func(k ui.KeyEvent) bool {
-			if !availableNow() {
-				return false
-			}
-			if k.Key == ui.KeyK && (k.Mods == ui.Ctrl || k.Mods == ui.Super) {
-				if inCommentInputFocus() {
-					return false
+	// Follow native selection dragging so:
+	// 1. Entering selection advances draftGen only when this press dismissed
+	//    the floating popover via OnDismiss, preserving blur-reset guards.
+	// 2. Ending selection outside scope clears armed highlight clicks and
+	//    performs lossless capture without overwriting an existing draft.
+	readers.WatchBool(func() bool {
+		return r.scope.Valid() && r.scope.Selecting()
+	}, func(selecting, prev bool) {
+		if !r.alive {
+			return
+		}
+		if selecting && !prev {
+			if r.gesture.active {
+				r.gesture.selecting = true
+				if r.gesture.draftGen+1 == r.st.draftGen && r.st.popoverDismissGen == r.st.draftGen {
+					r.gesture.draftGen = r.st.draftGen
 				}
-				return captureSelection()
+				r.gesture.canCapture = r.gesture.canCapture && r.availableNow()
 			}
-			if st.core.HasOpenSelection() {
-				if k.Key == ui.KeyTab && k.Mods == 0 && ui.Untrack(scope.Focused) {
-					return enterInput()
-				}
-				if k.Key == ui.KeyEscape && k.Mods == 0 {
-					st.Cancel()
-					st.readerSlot.Focus()
-					return true
-				}
+			return
+		}
+		if !selecting && prev {
+			r.st.clearClick(r.mountID)
+			if r.gesture.active {
+				r.requestCaptureIfEligible(false, true)
 			}
-			return false
+		}
+	})
+
+	paragraphs := ui.NewMemoFunc(func() *readerParagraphs {
+		doc := r.docMemo.Get()
+		if r.isDiffViewMemo.Get() || !doc.valid() {
+			return &readerParagraphs{}
+		}
+		core := doc.coreDoc()
+		idx := indexParagraphs(core.ParagraphCount(), "annotation-paragraph-", func(i int) string { return core.Paragraph(i).ID })
+		return &readerParagraphs{idx, doc}
+	}, nil)
+
+	scope.Children(func() {
+		ui.Show(r.isDiffViewMemo, func() {
+			renderRevisionDiff(r.c, r.scope, r.st, r.docMemo, r.versionSig, r.fontSize, r.lineHeight, r.tokens, r.gate)
+		})
+		ui.For(func() []string { return paragraphs.Get().keys }, func(k string) string { return k }, func(key string) {
+			rows := paragraphs.Peek()
+			if i, ok := rows.positions[key]; ok {
+				mountReaderParagraph(r, rows.doc.coreDoc().Paragraph(i).ID, i)
+			}
 		})
 
-		// Observe pointer gestures across the selection region so drags ending in
-		// the gap between paragraphs still capture, while embedded comment input
-		// clicks, marker presses, and secondary-button context menus never open
-		// or replace a draft.
-		mount.ObserveInput(scope, func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputPointerDown {
-				embeddedPress = false
-				if ev.Button == 0 {
-					st.core.ClearClick()
-					gesture = pointerGesture{
-						active:     true,
-						doc:        d.docMemo.Peek(),
-						draftGen:   st.draftGen,
-						canCapture: availableNow(),
-						mountID:    mountID,
+		if r.embedded {
+			// Embedded selection input stays in flow below paragraphs.
+			showEmbedded := ui.NewMemo(func() bool {
+				return r.availableMemo.Get() && r.hasOpenSelMemo.Get()
+			})
+			ui.Show(showEmbedded, func() {
+				col := ui.Column().
+					Key("comment").
+					Unselectable().
+					Style(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.Gap(8),
+						s.Padding(12),
+						paintutil.SurfaceBase(r.tokens),
+						paintutil.HairlineBorder(r.tokens),
+						paintutil.CardRadius(r.tokens),
+					)
+				r.embeddedBox = col
+				mount.ObserveInput(col, func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputPointerDown {
+						r.embeddedPress = true
 					}
-				} else {
-					gesture = pointerGesture{}
-				}
-				return
-			}
-			if ev.Kind != ui.InputPointerUp || ev.Button != 0 {
-				return
-			}
-			g := gesture
-			gesture = pointerGesture{}
-			if ev.Canceled || !g.active || !g.canCapture || g.mountID != mountID {
-				return
-			}
-			if !availableNow() || embeddedPress || inCommentInputFocus() {
-				return
-			}
-			if !ui.Untrack(scope.FocusWithin) || ui.Untrack(scope.Focused) || markerFocused() {
-				return
-			}
-			curDoc := d.docMemo.Peek()
-			if g.doc != curDoc || g.draftGen != st.draftGen {
-				return
-			}
-			captureDoc = g.doc
-			captureDraftGen = g.draftGen
-			st.core.RequestCapture()
-			scheduleRelease()
-		})
-
-		paragraphs := ui.NewMemoFunc(func() *readerParagraphs {
-			doc := d.docMemo.Get()
-			if isDiffViewMemo.Get() || !doc.valid() {
-				return &readerParagraphs{}
-			}
-			core := doc.coreDoc()
-			idx := indexParagraphs(core.ParagraphCount(), "annotation-paragraph-", func(i int) string { return core.Paragraph(i).ID })
-			return &readerParagraphs{idx, doc}
-		}, nil)
-
-		paraDeps := readerParaDeps{
-			c:                c,
-			st:               st,
-			docMemo:          d.docMemo,
-			currentMemo:      currentMemo,
-			versionSig:       versionSig,
-			locSeqSig:        locSeqSig,
-			compactMemo:      d.compactMemo,
-			fontSize:         d.fontSize,
-			lineHeight:       d.lineHeight,
-			embedded:         d.embedded,
-			tokens:           d.tokens,
-			dirReader:        d.dirReader,
-			gate:             d.gate,
-			disabledNow:      d.disabledNow,
-			onLocate:         d.onLocate,
-			onTab:            enterInput,
-			onPointerUp:      scheduleRelease,
-			readerIDs:        readerIDs,
-			registerAnchor:   registerAnchor,
-			unregisterAnchor: unregisterAnchor,
-		}
-
-		scope.Children(func() {
-			ui.Show(isDiffViewMemo, func() {
-				renderRevisionDiff(scope, st, d.docMemo, versionSig, d.fontSize, d.lineHeight, d.tokens)
-			})
-			ui.For(func() []string { return paragraphs.Get().keys }, func(k string) string { return k }, func(key string) {
-				rows := paragraphs.Peek()
-				if i, ok := rows.positions[key]; ok {
-					mountReaderParagraph(paraDeps, rows.doc.coreDoc().Paragraph(i).ID, i)
-				}
-			})
-
-			if d.embedded {
-				// Embedded selection input stays in flow below paragraphs.
-				showEmbedded := ui.NewMemo(func() bool {
-					return availableMemo.Get() && hasOpenSelMemo.Get()
 				})
-				ui.Show(showEmbedded, func() {
-					col := ui.Column().
-						Key("comment").
-						Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.Gap(8),
-							s.Padding(12),
-							paintutil.SurfaceBase(d.tokens),
-							paintutil.HairlineBorder(d.tokens),
-							paintutil.CardRadius(d.tokens),
-						)
-					embeddedBox = col
-					mount.ObserveInput(col, func(ev ui.InputEvent) {
-						if ev.Kind == ui.InputPointerDown {
-							embeddedPress = true
-						}
-					})
-					ui.OnCleanup(func() {
-						if embeddedBox == col {
-							embeddedBox = ui.Element{}
-							embeddedPress = false
-						}
-					})
-					col.Children(func() {
-						renderSelectionInput(c, st, d.tokens, availableNow)
-					})
-				})
-			}
-		})
-
-		if !d.embedded {
-			// Floating selection popover anchored to the shaped draft span.
-			activeDraftAnchor := readers.Func[ui.Element](func() ui.Element {
-				_ = versionSig.Get()
-				_ = paragraphs.Get()
-				if !hasOpenSelMemo.Get() || !currentMemo.Get() {
-					return ui.Element{}
-				}
-				return pickDraftAnchorEntry().el
-			})
-			floatingOpenMemo := ui.NewMemo(func() bool {
-				return availableMemo.Get() && hasOpenSelMemo.Get()
-			})
-			popOpenSig := ui.NewSignal(floatingOpenMemo.Peek())
-			popWatchInit := false
-			ui.Watch(floatingOpenMemo.Get, func(want, _ bool) {
-				if !alive {
-					return
-				}
-				if !popWatchInit {
-					popWatchInit = true
-					return
-				}
-				if popOpenSig.Peek() != want {
-					popOpenSig.Set(want)
-				}
-			})
-
-			surface.PopoverWith(ui.Element{}, popOpenSig, surface.PopoverOptions{
-				AnchorReader: activeDraftAnchor,
-				Width:        360,
-				MaxHeight:    226,
-				NoPadding:    true,
-				Configure: func(panel ui.Element) {
-					panel.Style(s.Dynamic(func() s.Attr {
-						sz := c.Size().Get()
-						w := min(float32(360), d.readerWidth(24))
-						if sz.Width > 0 {
-							edge := min(float32(12), max(0, min(sz.Width, sz.Height)/4))
-							w = min(w, max(0, sz.Width-2*edge))
-						}
-						return s.Width(w)
-					}))
-					panel.OnKey(func(k ui.KeyEvent) bool {
-						if k.Key == ui.KeyEscape && k.Mods == 0 && availableNow() && st.core.HasOpenSelection() {
-							st.Cancel()
-							st.readerSlot.Focus()
-							return true
-						}
-						return false
-					})
-				},
-				OnDismiss: func() {
-					if availableNow() && editorAvailableNow() && st.core.HasOpenSelection() {
-						st.Cancel()
-						st.readerSlot.Focus()
+				ui.OnCleanup(func() {
+					if r.embeddedBox == col {
+						r.embeddedBox = ui.Element{}
+						r.embeddedPress = false
 					}
-				},
-			}, func() {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(12), s.Gap(8)).Children(func() {
-					renderSelectionInput(c, st, d.tokens, availableNow)
+				})
+				col.Children(func() {
+					renderSelectionInput(r)
 				})
 			})
 		}
 	})
+
+	if !r.embedded {
+		// Floating selection popover anchored to the shaped draft span.
+		activeDraftAnchor := readers.Func[ui.Element](func() ui.Element {
+			_ = r.versionSig.Get()
+			_ = paragraphs.Get()
+			if !r.hasOpenSelMemo.Get() || !r.currentMemo.Get() {
+				return ui.Element{}
+			}
+			return r.pickDraftAnchorEntry().el
+		})
+		floatingOpenMemo := ui.NewMemo(func() bool {
+			return r.availableMemo.Get() && r.hasOpenSelMemo.Get()
+		})
+		popOpenSig := ui.NewSignal(floatingOpenMemo.Peek())
+		ui.Watch(floatingOpenMemo.Get, func(want, _ bool) {
+			if r.alive && popOpenSig.Peek() != want {
+				popOpenSig.Set(want)
+			}
+		})
+
+		surface.PopoverWith(ui.Element{}, popOpenSig, surface.PopoverOptions{
+			AnchorReader: activeDraftAnchor,
+			Width:        360,
+			MaxHeight:    226,
+			NoPadding:    true,
+			Configure: func(panel ui.Element) {
+				panel.Style(s.Dynamic(func() s.Attr {
+					sz := r.c.Size().Get()
+					w := min(float32(360), r.readerWidth(24))
+					if sz.Width > 0 {
+						edge := min(float32(12), max(0, min(sz.Width, sz.Height)/4))
+						w = min(w, max(0, sz.Width-2*edge))
+					}
+					return s.Width(w)
+				}))
+				panel.OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEscape && k.Mods == 0 && r.availableNow() && r.st.core.HasOpenSelection() {
+						r.st.Cancel()
+						r.readerSlot.Focus()
+						return true
+					}
+					return false
+				})
+			},
+			OnDismiss: func() {
+				if r.availableNow() && r.editorAvailableNow() && r.st.core.HasOpenSelection() {
+					beforeGen := r.st.draftGen
+					r.st.Cancel()
+					if r.st.draftGen == beforeGen+1 {
+						r.st.popoverDismissGen = r.st.draftGen
+					}
+					r.readerSlot.Focus()
+					return
+				}
+				if r.alive && floatingOpenMemo.Peek() && !popOpenSig.Peek() {
+					popOpenSig.Set(true)
+				}
+			},
+		}, func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(12), s.Gap(8)).Children(func() {
+				renderSelectionInput(r)
+			})
+		})
+	}
 }

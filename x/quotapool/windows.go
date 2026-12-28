@@ -262,8 +262,10 @@ func (card *detail) window(key string, resets func() resetClock, thresholds func
 	note := func() string { return data.Get().proj.InlineNote }
 	caption := s.Of(s.SingleLine(true), paintutil.CaptionSize(tokens), s.LineHeight(theme.LineHeightCaption))
 	muted := s.Of(caption, paintutil.MutedText(tokens))
-	ui.Column().Key(key).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Baseline), s.Gap(theme.SpaceControl)).Children(func() {
+	window := ui.Column().Key(key).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5))
+	window.Children(func() {
+		row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Baseline), s.Gap(theme.SpaceControl))
+		row.Children(func() {
 			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Overflow(s.Clip), s.Align(s.Baseline), s.Gap(5)).Children(func() {
 				ui.Text(label).Style(caption, s.MinWidth(0), s.Shrink(2), s.Ellipsis("…"), s.FontWeight(500))
 				ui.Text("·").Style(muted, s.NoShrink(true)).Hidden(func() bool { return note() == "" }).AccessHidden(true)
@@ -273,48 +275,119 @@ func (card *detail) window(key string, resets func() resetClock, thresholds func
 				ui.Text(func() string { return win().ValueLabel }).Style(muted, s.MinWidth(0), s.Shrink(2), s.Ellipsis("…")).Hidden(func() bool { return win().ValueLabel == "" })
 				ui.Text(func() string { return data.Get().proj.ValueText }).Style(caption, s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.FontWeight(600), s.FontFeatures("tnum"))
 			})
-			card.resetColumn(win, resets, muted)
+			card.resetColumn(window, win, resets, muted)
 		})
-		ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-			var bar ui.Element
-			theme.WithReducedMotion(card.still, func() {
-				bar = meter.CapacityBar(
-					func() float64 { return data.Get().proj.BarValue },
-					100.0,
-					meter.CapacityBarOptions{
-						Label:   label,
-						Text:    func() string { return data.Get().text },
-						Unknown: func() bool { return data.Get().proj.Tier == metercore.HealthUnknown },
-						Reference: func() *float64 {
-							d := data.Get()
-							if !d.proj.HasElapsed {
-								return nil
-							}
-							return &d.proj.ReferenceMarker
-						},
-						Color: func() s.Color {
-							tok := tokens.Get()
-							return detailBarTone(tok, data.Get().proj.Tier, win().Color)
-						},
-						Size: meter.CapacityBarCompact,
+		var bar ui.Element
+		theme.WithReducedMotion(card.still, func() {
+			bar = meter.CapacityBar(
+				func() float64 { return data.Get().proj.BarValue },
+				100.0,
+				meter.CapacityBarOptions{
+					Label:   label,
+					Text:    func() string { return data.Get().text },
+					Unknown: func() bool { return data.Get().proj.Tier == metercore.HealthUnknown },
+					Reference: func() *float64 {
+						d := data.Get()
+						if !d.proj.HasElapsed {
+							return nil
+						}
+						return &d.proj.ReferenceMarker
 					},
-				)
-			}).Style(s.Width(s.Fill), s.MinWidth(0))
-			card.tooltip(bar, func() string { return data.Get().tip })
+					Color: func() s.Color {
+						tok := tokens.Get()
+						return detailBarTone(tok, data.Get().proj.Tier, win().Color)
+					},
+					Size: meter.CapacityBarCompact,
+				},
+			)
+		}).Style(s.Width(s.Fill), s.MinWidth(0))
+		// Keep the meter's own live tooltip description separate from
+		// the elapsed marker and the expanded reading.
+		bar.Children(func() {
+			track := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).AccessHidden(true)
 			size := bar.Size()
-			const tickWidth = 12
-			tick := ui.Box().Key("elapsed-tick").Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Width(tickWidth),
-				s.Left(func() s.Length {
-					marker := data.Get().proj.ReferenceMarker
-					if card.host.rtl.Get() {
-						marker = 100 - marker
-					}
-					x, _ := metercore.ElapsedTickLeft(size.Get().Width, marker, tickWidth)
-					return s.Px(x)
-				})).Hidden(func() bool { return !data.Get().proj.HasElapsed }).AccessHidden(true)
-			card.tooltip(tick, func() string {
+			overTick := ui.NewSignal(false)
+			track.Children(func() {
+				const tickWidth = 12
+				tick := ui.Box().Key("elapsed-tick").Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Width(tickWidth),
+					s.Left(func() s.Length {
+						marker := data.Get().proj.ReferenceMarker
+						if card.host.rtl.Get() {
+							marker = 100 - marker
+						}
+						x, _ := metercore.ElapsedTickLeft(size.Get().Width, marker, tickWidth)
+						return s.Px(x)
+					})).Hidden(func() bool { return !data.Get().proj.HasElapsed }).AccessHidden(true)
+				tick.OnHover(overTick.Set)
+			})
+
+			hint := func() string {
+				if !overTick.Get() || !data.Get().proj.HasElapsed {
+					return data.Get().tip
+				}
 				return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolCycleElapsedTip", map[string]any{"percent": data.Get().proj.ElapsedRounded})
+			}
+			track.OnPointerMove(func(_, _ float32) { card.moveToTip() }).TooltipPlacement(edgePlacement(false, theme.SpaceInline))
+			ui.TooltipBase(track, hint, func(tip ui.Element) {
+				card.prepareTip(tip)
+				card.placeReadingTip(tip, window)
 			})
 		})
+	})
+}
+
+func edgePlacement(rtl bool, gap float32) ui.Placement {
+	side := ui.SideRight
+	if rtl {
+		side = ui.SideLeft
+	}
+	return ui.Placement{Side: side, Align: s.Center, Offset: gap}
+}
+
+// Use the native layer's measured size. Only the visible hint follows
+// layout, including scroll and card motion, without requesting idle frames.
+func (card *detail) placeReadingTip(tip, window ui.Element) {
+	pose := ui.NewSignal(s.Transform{})
+	ready := ui.NewSignal(float32(0))
+	tip.Style(ui.LivePose(pose), ui.LiveOpacity(ready))
+	ui.AfterFrame(func() {
+		box, row, b := card.root.Bounds(), window.Bounds(), tip.LayoutBounds()
+		if box.Empty() || row.Empty() || b.Empty() {
+			return
+		}
+		view := card.c.Size().Peek()
+		// Reserve the native tip width so moving between the marker and
+		// the longer reading does not switch edges on narrow cards.
+		const gap, maxWidth = theme.SpaceInline, 320
+		left, right := box.X, view.Width-box.X-box.W
+		above, below := box.Y, view.Height-box.Y-box.H
+		vertical := max(above, below) >= b.H+2*gap
+		room := b.W + 2*gap
+		if vertical {
+			room = max(room, maxWidth+2*gap)
+		}
+		x := box.X + box.W + gap
+		y := max(gap, min(row.Center().Y-b.H/2, view.Height-b.H-gap))
+		if max(left, right) >= room {
+			if right < room || card.host.rtl.Peek() && left >= room {
+				x = box.X - gap - b.W
+			}
+		} else {
+			margin := min(gap, (view.Width-b.W)/2)
+			x = max(margin, min(box.Center().X-b.W/2, view.Width-b.W-margin))
+			anchor := box
+			up := above >= b.H+2*gap && (below < b.H+2*gap || row.Center().Y < box.Center().Y)
+			if !vertical {
+				// No free edge. Keep the entire active window clear.
+				anchor = row
+				up = row.Y > view.Height-row.Y-row.H
+			}
+			y = anchor.Y + anchor.H + gap
+			if up {
+				y = anchor.Y - gap - b.H
+			}
+		}
+		pose.Set(s.Transform{X: x - b.X, Y: y - b.Y})
+		ready.Set(1)
 	})
 }

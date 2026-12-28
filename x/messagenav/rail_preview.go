@@ -9,13 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
-// The core uses "" for no hover, while the list also accepts an empty ID.
-const previewIDPrefix = ":"
-
-func encodePreviewID(id string) string {
-	return previewIDPrefix + id
-}
-
 type railPreviewRequest struct {
 	key                               entryRowKey
 	keyboard, unavailable, suppressed bool
@@ -31,7 +24,7 @@ func (v *railViewport) target(key entryRowKey) (railPreviewTarget, bool) {
 	if !key.valid {
 		return railPreviewTarget{}, false
 	}
-	d := v.dims.Peek()
+	d := v.peekDims()
 	if d.height <= 0 {
 		return railPreviewTarget{}, false
 	}
@@ -51,12 +44,6 @@ func (v *railViewport) target(key entryRowKey) (railPreviewTarget, bool) {
 	return railPreviewTarget{entry: entry, top: top, height: d.pitch}, true
 }
 
-func toCorePreviewEntry(e Entry) messagenavcore.Entry {
-	ce := toCoreEntry(e)
-	ce.ID = encodePreviewID(e.ID)
-	return ce
-}
-
 // Keyboard inspection excludes both pointer candidates, even if the
 // inspected row has scrolled out of view. Grace follows the previous ID
 // through source changes, using fresh geometry and preview text.
@@ -71,18 +58,16 @@ func (v *railViewport) selectPreview(core *messagenavcore.State, req railPreview
 	target, ok := v.target(req.key)
 	if ok {
 		if req.keyboard {
-			in.HasKB, in.KBEntry = true, toCorePreviewEntry(target.entry)
+			in.HasKB, in.KBEntry = true, toCoreEntry(target.entry)
 		} else {
-			in.HasHover, in.HoverEntry = true, toCorePreviewEntry(target.entry)
+			in.HasHover, in.HoverEntry = true, toCoreEntry(target.entry)
 		}
 	}
 	var grace railPreviewTarget
-	if !req.keyboard && core.PreviewShowing {
-		if id, valid := strings.CutPrefix(core.PreviewEntry.ID, previewIDPrefix); valid {
-			grace, in.HasGrace = v.target(makeRowKey(id))
-			if in.HasGrace {
-				in.GraceEntry = toCorePreviewEntry(grace.entry)
-			}
+	if !req.keyboard && core.PreviewShowing && core.HasPreviewEntry() {
+		grace, in.HasGrace = v.target(makeRowKey(core.PreviewEntry.ID))
+		if in.HasGrace {
+			in.GraceEntry = toCoreEntry(grace.entry)
 		}
 	}
 	decision := core.StepPreview(in)
@@ -103,6 +88,7 @@ const (
 // One clock and one card per mount. A fading card still paints the last
 // entry but no longer owns Escape or exposes a tooltip to accessibility.
 type railPreview struct {
+	c            *ui.Context
 	phase        *ui.Signal[previewPhase]
 	entry        *ui.Signal[*Entry]
 	anchorTop    *ui.Signal[float32]
@@ -117,6 +103,7 @@ var emptyEntry Entry
 
 func newRailPreview(reduced ui.Reader[bool]) *railPreview {
 	p := &railPreview{
+		c:            ui.Current(),
 		phase:        ui.NewSignal(previewHidden).OwnedWrite(),
 		entry:        ui.NewSignal(&emptyEntry).OwnedWrite(),
 		anchorTop:    ui.NewSignal[float32](0).OwnedWrite(),
@@ -165,13 +152,16 @@ func (p *railPreview) close() {
 	if !p.isOpen() {
 		return
 	}
-	if p.reduced.Peek() {
+	if p.reduced.Peek() || (p.c != nil && p.c.Instant()) {
 		p.hide()
 		return
 	}
 	p.phase.Set(previewFading)
 	p.fade.Jump(1)
 	p.fade.Animate(0, previewExitAnim)
+	if ui.Untrack(p.fade.Settled) && p.fade.Peek() <= 0.01 {
+		p.hide()
+	}
 }
 
 func (p *railPreview) bind(core *messagenavcore.State, view *railViewport, read func() railPreviewRequest) func() {

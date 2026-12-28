@@ -43,8 +43,13 @@ func renderFilterChips(env *filterEnv) {
 	var chipScratch filtercore.Scratch
 	ui.OnCleanup(func() { chipScratch = filtercore.Scratch{} })
 
+	empty := &chipSnapshot{}
 	projected := ui.NewMemo(func() *chipSnapshot {
 		_ = env.dataVer.Get()
+		if len(env.condsSnap) == 0 {
+			chipScratch = filtercore.Scratch{}
+			return empty
+		}
 		loc := env.locale()
 		unavailableText := localizedIssue(loc, filtercore.IssueUnavailableValue)
 		fc := fieldCatalog(env.fieldsSnap)
@@ -82,20 +87,31 @@ func renderFilterChips(env *filterEnv) {
 
 		mount.ForStrings(keys, func(k string) {
 			key := projected.Peek().byKey[k].Key
-			readChip := func() (filtercore.Chip, *ui.SVG, bool) {
-				chip, ok := projected.Get().byKey[k]
-				var icon *ui.SVG
-				if i := chip.FieldIndex; ok && i >= 0 && i < len(env.fieldsSnap) {
-					icon = env.fieldsSnap[i].Icon
+			// Keep the last rendered content while For animates a removed chip.
+			var current filtercore.Chip
+			var icon *ui.SVG
+			version := readers.VersionMemo(func() bool {
+				next, ok := projected.Get().byKey[k]
+				if !ok {
+					return false
 				}
-				return chip, icon, ok
+				var nextIcon *ui.SVG
+				if i := next.FieldIndex; i >= 0 && i < len(env.fieldsSnap) {
+					nextIcon = env.fieldsSnap[i].Icon
+				}
+				if next == current && nextIcon == icon {
+					return false
+				}
+				current, icon = next, nextIcon
+				return true
+			})
+			readChip := func() filtercore.Chip {
+				_ = version.Get()
+				return current
 			}
 
 			chipDescription := func() string {
-				cd, _, ok := readChip()
-				if !ok {
-					return ""
-				}
+				cd := readChip()
 				desc := cd.FieldLabel + " · " + cd.RawSummary
 				if cd.Issue != nil {
 					prefix := env.label(env.labels.Invalid, "filterNeedsAttention")
@@ -119,10 +135,10 @@ func renderFilterChips(env *filterEnv) {
 				s.BorderWidth(theme.BorderWidthBase),
 				s.Dynamic(func() s.Attr {
 					tok := env.tokens.Get()
-					cd, fieldIcon, _ := readChip()
+					cd := readChip()
 					invalid := cd.Issue != nil
 					padStart := float32(10)
-					if invalid || fieldIcon != nil {
+					if invalid || icon != nil {
 						padStart = 8
 					}
 					attrs := []s.Attr{
@@ -157,8 +173,8 @@ func renderFilterChips(env *filterEnv) {
 
 			chip.Children(func() {
 				ui.Show(func() bool {
-					cd, _, ok := readChip()
-					return ok && cd.Issue != nil
+					cd := readChip()
+					return cd.Issue != nil
 				}, func() {
 					ui.Icon(icons.CircleAlert()).Style(
 						s.Size(s.Px(13), s.Px(13)),
@@ -167,8 +183,8 @@ func renderFilterChips(env *filterEnv) {
 					).AccessHidden(true)
 				}, func() {
 					ui.DynamicOn(func() *ui.SVG {
-						cd, icon, ok := readChip()
-						if !ok || cd.Issue != nil {
+						cd := readChip()
+						if cd.Issue != nil {
 							return nil
 						}
 						return icon
@@ -186,10 +202,7 @@ func renderFilterChips(env *filterEnv) {
 
 				ui.Spans(func() []ui.Span {
 					tok := env.tokens.Get()
-					cd, _, ok := readChip()
-					if !ok {
-						return nil
-					}
+					cd := readChip()
 					return []ui.Span{
 						{
 							Text:  cd.FieldLabel + " · ",
@@ -209,11 +222,8 @@ func renderFilterChips(env *filterEnv) {
 				)
 
 				removeLabel := func() string {
-					cd, _, ok := readChip()
+					cd := readChip()
 					rm := env.label(env.labels.Remove, "filterRemove")
-					if !ok {
-						return rm
-					}
 					return rm + " " + cd.FieldLabel + ": " + cd.DisplaySummary
 				}
 				removeBtn := button.IconButton(removeLabel, icons.X(), button.Style{

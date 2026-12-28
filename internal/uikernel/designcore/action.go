@@ -4,9 +4,12 @@ package designcore
 type SolidStates[C any] struct{ Fill, Hover, Pressed, Ink C }
 
 func (f Fitter[C]) valid(s SolidStates[C], passes func(C) bool) bool {
-	rest, hover, pressed := Luminance(f.Channels(s.Fill)), Luminance(f.Channels(s.Hover)), Luminance(f.Channels(s.Pressed))
-	return f.Channels(s.Hover).A != 0 && f.Channels(s.Pressed).A != 0 &&
-		((rest < hover && hover < pressed) || (rest > hover && hover > pressed)) &&
+	a, b, c := f.Channels(s.Fill), f.Channels(s.Hover), f.Channels(s.Pressed)
+	if a.A != 255 || b.A != 255 || c.A != 255 {
+		return false
+	}
+	rest, hover, pressed := Luminance(a), Luminance(b), Luminance(c)
+	return ((rest < hover && hover < pressed) || (rest > hover && hover > pressed)) &&
 		passes(s.Fill) && passes(s.Hover) && passes(s.Pressed)
 }
 
@@ -99,11 +102,16 @@ func (f Fitter[C]) FitSolidStates(states SolidStates[C], dark bool, ref C, floor
 	base := f.Channels(ref)
 	passes := func(fill C) bool {
 		c := f.Channels(fill)
-		return ContrastRatio(f.Channels(states.Ink), c) >= ContrastNormalText &&
+		return c.A == 255 && ContrastRatio(f.Channels(states.Ink), c) >= ContrastNormalText &&
 			(floor == 0 || ContrastRatio(c, base) >= floor)
 	}
 	if f.valid(states, passes) {
 		return states
+	}
+	// Solid fills use the seed hue. Missing hover and press colors are
+	// derived below, so keep their zero alpha until the ramp is repaired.
+	if f.Channels(states.Fill).A != 255 {
+		states.Fill = f.WithAlpha(states.Fill, 255)
 	}
 	// First try the authored ink, then its most legible replacement.
 	ink := f.FromRGBA(Pole(f.Channels(states.Fill)))
@@ -178,6 +186,9 @@ func solidRamp[C Mixable[C]](fill, end, ink C) SolidStates[C] {
 // and overlayBg.
 func (f Fitter[C]) ActionBorder(bg, baseBg, overlayBg C, minRatio float64, fallback C) C {
 	base, overlay := f.Channels(baseBg), f.Channels(overlayBg)
+	// Both are final backing colors. Keep the mixed-polarity search on
+	// the same opaque RGB samples that ContrastRatio measures.
+	base.A, overlay.A = 255, 255
 	ratio := func(c C) float64 {
 		fg := f.Channels(c)
 		return min(ContrastRatio(fg, base), ContrastRatio(fg, overlay))

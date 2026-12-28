@@ -1,7 +1,9 @@
 package theme_test
 
 import (
+	"runtime"
 	"testing"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -1032,4 +1034,206 @@ func TestCrossWindowCycleAfterRootCleanup(t *testing.T) {
 	a.Frame()
 	reinstall.Set(true)
 	a.Frame()
+}
+
+type forwardingReader struct {
+	target          ui.Reader[*theme.Tokens]
+	busy, reentered bool
+}
+
+func (r *forwardingReader) read(read func() *theme.Tokens) *theme.Tokens {
+	if r.busy {
+		r.reentered = true
+		return theme.Resolve(theme.AppearanceLight, false)
+	}
+	r.busy = true
+	defer func() { r.busy = false }()
+	return read()
+}
+
+func (r *forwardingReader) Get() *theme.Tokens  { return r.read(r.target.Get) }
+func (r *forwardingReader) Peek() *theme.Tokens { return r.read(r.target.Peek) }
+
+func TestWrappedRootAdoption(t *testing.T) {
+	source := ui.NewSignal(theme.Resolve(theme.AppearanceDark, false))
+	var wrapped forwardingReader
+	h := testkit.New(t, func() {
+		theme.AdoptTokens(source)
+		wrapped.target = theme.TokensOf()
+		theme.AdoptTokens(&wrapped)
+	}, testkit.WithoutTheme())
+	source.Set(theme.Resolve(theme.AppearanceBlack, false))
+	h.Frame()
+	if wrapped.target.Peek() != source.Peek() || wrapped.reentered {
+		t.Error("wrapped root replaced the existing binding or recursed")
+	}
+}
+
+func TestLateRootCycle(t *testing.T) {
+	wrapped := &forwardingReader{target: ui.NewSignal(theme.Resolve(theme.AppearanceDark, false))}
+	h := testkit.New(t, func() {
+		theme.AdoptTokens(wrapped)
+		wrapped.target = theme.TokensOf()
+	}, testkit.WithoutTheme())
+	h.Frame()
+	if wrapped.target.Get() == nil || wrapped.target.Peek() == nil || wrapped.reentered {
+		t.Error("late cycle reentered source")
+	}
+}
+
+func TestNestedWindowReader(t *testing.T) {
+	source := ui.NewSignal(theme.Resolve(theme.AppearanceLight, false))
+	var observed *theme.Tokens
+	h := testkit.New(t, func() {
+		theme.AdoptTokens(source)
+		root := theme.TokensOf()
+		theme.WithTokens(ui.NewSignal(theme.Resolve(theme.AppearanceDark, false)), func() {
+			theme.WithTokens(root, func() {
+				reader := theme.TokensOf()
+				if ui.Untrack(ui.Current().Theme).Dark || reader.Peek() != source.Peek() {
+					t.Error("local palette leaked into root")
+				}
+				ui.Text("root").Style(s.TextColor(func() s.Color { observed = reader.Get(); return observed.Text.Primary }))
+			})
+		})
+	}, testkit.WithoutTheme())
+	next := *source.Peek()
+	next.ReduceMotion = true
+	source.Set(&next)
+	h.Frame()
+	if observed != &next {
+		t.Error("missed semantic update")
+	}
+}
+
+func TestEqualWindowReplacementCleanup(t *testing.T) {
+	active := ui.NewSignal(true)
+	source := ui.NewSignal(theme.ResolveOptions(theme.AppearanceOptions{ReduceMotion: true}, false))
+	var c *ui.Context
+	var reader ui.Reader[*theme.Tokens]
+	var observed *theme.Tokens
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		ui.Show(active, func() { theme.AdoptTokens(source) })
+		reader = theme.TokensOf()
+		ui.Text("root").Style(s.TextColor(func() s.Color { observed = reader.Get(); return observed.Text.Primary }))
+	}, testkit.WithoutTheme())
+	clone := *ui.Untrack(c.Theme)
+	c.SetTheme(&clone)
+	h.Frame()
+	if observed != source.Peek() {
+		t.Fatal("equal copy lost semantic override")
+	}
+	active.Set(false)
+	h.Frame()
+	if observed != reader.Peek() || observed.ReduceMotion || ui.Untrack(c.Theme) != &clone {
+		t.Error("stale adoption or overwritten host")
+	}
+}
+
+func TestSupersededReaderReleased(t *testing.T) {
+	var old weak.Pointer[forwardingReader]
+	h := testkit.New(t, func() {
+		r := &forwardingReader{target: ui.NewSignal(theme.Resolve(theme.AppearanceDark, false))}
+		old = weak.Make(r)
+		theme.AdoptTokens(r)
+		theme.AdoptTokens(ui.NewSignal(theme.Resolve(theme.AppearanceLight, false)))
+	}, testkit.WithoutTheme())
+	h.Frame()
+	runtime.GC()
+	runtime.GC()
+	if old.Value() != nil {
+		t.Error("superseded reader retained")
+	}
+}
+
+func TestHiddenCrossWindowCycleReleasesScope(t *testing.T) {
+	active, reinstall := ui.NewSignal(true), ui.NewSignal(false)
+	var first, second ui.Reader[*theme.Tokens]
+	var host *ui.Context
+	a := testkit.New(t, func() {
+		ui.Show(active, func() {
+			theme.AdoptTokens(ui.NewSignal(theme.Resolve(theme.AppearanceDark, false)))
+			first = theme.TokensOf()
+		})
+		ui.Show(reinstall, func() {
+			theme.AdoptTokens(second)
+			if theme.HasScope() {
+				t.Error("rejected hidden cycle left a scope")
+			}
+		})
+	}, testkit.WithoutTheme())
+	testkit.New(t, func() {
+		host = ui.Current()
+		theme.AdoptTokens(first)
+		second = theme.TokensOf()
+	}, testkit.WithoutTheme())
+	active.Set(false)
+	a.Frame()
+	before := theme.ActiveScopeCount()
+	host.SetTheme(theme.Theme(!ui.Untrack(host.Theme).Dark))
+	reinstall.Set(true)
+	a.Frame()
+	if n := theme.ActiveScopeCount(); n != before {
+		t.Errorf("registered windows grew from %d to %d", before, n)
+	}
+}
+
+func TestCachedMemoRootCycle(t *testing.T) {
+	source := ui.NewSignal(theme.Resolve(theme.AppearanceDark, false))
+	var root ui.Reader[*theme.Tokens]
+	var derived *ui.Memo[*theme.Tokens]
+	h := testkit.New(t, func() {
+		theme.AdoptTokens(source)
+		root = theme.TokensOf()
+		derived = ui.NewMemo(func() *theme.Tokens {
+			next := *root.Get()
+			next.ReduceMotion = true
+			return &next
+		})
+		_ = derived.Peek()
+		ui.Text("preview").Style(s.TextColor(func() s.Color { return derived.Get().Text.Primary }))
+		previous := ui.Untrack(ui.Current().Theme)
+		theme.AdoptTokens(derived)
+		if ui.Untrack(ui.Current().Theme) != previous {
+			t.Error("rejected adoption changed the native pointer")
+		}
+	}, testkit.WithoutTheme())
+	if root.Peek() != source.Peek() {
+		t.Fatal("cached memo displaced its source")
+	}
+	source.Set(theme.Resolve(theme.AppearanceBlack, false))
+	h.Frame()
+	if root.Peek() != source.Peek() || derived.Peek().Mode != theme.AppearanceBlack || !derived.Peek().ReduceMotion {
+		t.Error("lost root or memo subscription after rejected adoption")
+	}
+}
+
+func TestClearEqualWindowReplacement(t *testing.T) {
+	clear := ui.NewSignal(false)
+	var reader ui.Reader[*theme.Tokens]
+	var observed *theme.Tokens
+	var c *ui.Context
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		light := theme.Theme(false)
+		c.SetThemes(light, theme.Theme(true))
+		tok := *theme.Resolve(theme.AppearanceLight, false)
+		tok.Native = light
+		tok.ReduceMotion = true
+		theme.AdoptTokens(ui.NewSignal(&tok))
+		reader = theme.TokensOf()
+		ui.Text("root").Style(s.TextColor(func() s.Color { observed = reader.Get(); return observed.Text.Primary }))
+		ui.Show(clear, func() { theme.AdoptTokens(nil) })
+	}, testkit.WithoutTheme())
+	c.SetTheme(nil)
+	h.Frame()
+	if !observed.ReduceMotion || !reader.Peek().ReduceMotion {
+		t.Fatal("equal system theme lost semantic override")
+	}
+	clear.Set(true)
+	h.Frame()
+	if observed != reader.Peek() || observed.ReduceMotion {
+		t.Error("clearing left a stale semantic subscription")
+	}
 }

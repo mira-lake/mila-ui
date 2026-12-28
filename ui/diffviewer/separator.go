@@ -34,6 +34,9 @@ func renderSeparator(v *viewer, sep ui.Element, ds *editor.DiffSeparator) {
 				s.Radius(tok.Radius.Control),
 			)
 		})).Children(func() {
+		if ds.Blank {
+			return
+		}
 		alive := mount.Alive()
 		rev := func() uint64 { return v.config.Peek().revision }
 		valid := func() bool { return v.live() }

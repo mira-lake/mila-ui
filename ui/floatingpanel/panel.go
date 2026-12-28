@@ -303,11 +303,6 @@ func mountPanelState(d panelStateDeps) {
 	st := d.st
 	alive := true
 
-	if d.text != nil {
-		initSrc := *d.text.source.Peek()
-		st.core.SyncSource(toCoreSource(initSrc))
-	}
-
 	st.anchor.ensureSig()
 	if a := st.activeAnchor; a != nil {
 		a.ensureSig()
@@ -358,17 +353,10 @@ func mountPanelState(d panelStateDeps) {
 
 	// Reactive source sync for TextPanel.
 	if d.text != nil {
-		srcInit := false
 		readers.WatchSnapshot(d.text.source.Get, func(next, _ *Source) {
-			if !alive {
-				return
+			if alive {
+				st.syncSource(*next)
 			}
-			if !srcInit {
-				srcInit = true
-				st.syncSignals()
-				return
-			}
-			st.syncSource(*next)
 		})
 	}
 
@@ -655,7 +643,9 @@ func mountPanelState(d panelStateDeps) {
 			anchorSeenValid = next.anchorEl.Valid()
 			anchorSeenInView = next.anchorIV
 			if next.open && d.text != nil {
-				st.syncSource(*d.text.source.Peek())
+				if source := d.text.source.Peek(); source != nil {
+					st.syncSource(*source)
+				}
 			}
 			if next.anchorEl.Valid() {
 				anchorRectSig.Set(next.anchorEl.Bounds())

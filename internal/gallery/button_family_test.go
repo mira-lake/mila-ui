@@ -110,7 +110,7 @@ func TestLoadingSpecimensKeepContentWidthWhenBusy(t *testing.T) {
 					t.Fatalf("text loading specimen stretched beyond its content: %+v", before.Bounds)
 				}
 				mustClick(t, tt, "提交")
-				after, _ := tt.AccessByRole(ui.RoleButton, "提交")
+				after, _ := tt.AccessByRole(ui.RoleButton, galleryText("zh-Hans", "loadingSpecBusy"))
 				if !after.Busy || before.Bounds.W != after.Bounds.W {
 					t.Fatal("loading changed the specimen width")
 				}

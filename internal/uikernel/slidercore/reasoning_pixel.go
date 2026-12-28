@@ -349,7 +349,7 @@ func (f *BasicPixelField) advanceExitFade(now time.Time, timing BasicPixelTiming
 		return
 	}
 	elapsed := now.Sub(f.exitStart)
-	if elapsed >= timing.FadeOut {
+	if elapsed < 0 || elapsed >= timing.FadeOut {
 		f.Reset()
 		return
 	}
@@ -396,6 +396,7 @@ func (f *BasicPixelField) Step(
 	if f.still || paused {
 		f.last = now
 		if f.atMax {
+			f.fade = 1
 			f.applyStillSnapshot()
 			return f.paintResult(false)
 		}
@@ -407,9 +408,7 @@ func (f *BasicPixelField) Step(
 		dt = float32(now.Sub(f.last).Seconds())
 	}
 	f.last = now
-	if !IsFinite32(dt) || dt < 0 || dt > 0.1 {
-		dt = 0.1
-	}
+	dt = min(max(dt, 0), 0.1)
 
 	if f.atMax {
 		if dt == 0 && f.fade == 0 {
