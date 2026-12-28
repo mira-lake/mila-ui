@@ -286,3 +286,101 @@ func TestNarrowUpdateStaysClearOfRefresh(t *testing.T) {
 		t.Fatalf("update text %v overlaps refresh button %v", update, refresh)
 	}
 }
+
+func TestQuotaReadingHintsClearValues(t *testing.T) {
+	start := time.Date(2026, 12, 22, 14, 18, 0, 0, time.Local)
+	elapsed := 84.0
+	pool := quotapool.Pool{Label: "Plan", Groups: []quotapool.Group{{Windows: []quotapool.Window{
+		{Label: "Fast", Remaining: 8, Elapsed: &elapsed, ResetsAt: start.Add(48 * time.Minute)},
+		{Label: "Slow", Remaining: 41},
+	}}}}
+	tt := testkit.New(t, func() {
+		quotapool.DetailCard(staticPool(pool), quotapool.DetailCardOptions{})
+	}, testkit.WithSize(1440, 500), testkit.WithNow(start), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	for _, width := range []float32{1440, 520} {
+		tt.Resize(width, 650)
+		for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			tt.SetDirection(dir)
+			tt.SetZoom(1)
+			if dir == ui.RightToLeft {
+				tt.SetZoom(1.25)
+			}
+			tt.SettleFrames(3)
+			meter := tt.MustAccessByRole(ui.RoleMeter, "").Bounds
+			check := func(point ui.Point, want string) {
+				t.Helper()
+				tt.MoveTo(point)
+				tt.Frame()
+				if _, ok := tt.AccessByRole(ui.RoleTooltip, want); !ok {
+					if delay, scheduled := tt.NextTimer(); scheduled && delay < time.Second {
+						tt.Advance(delay)
+					}
+				}
+				tip := tt.MustAccessByRole(ui.RoleTooltip, "")
+				if tip.Name != want {
+					t.Errorf("got hint %q want %q (%v)", tip.Name, want, tt.Texts())
+				}
+				for _, label := range []string{"92%", "48m", "59%", "—"} {
+					r, ok := tt.Find(label)
+					if !ok || !r.Intersect(tip.Bounds).Empty() {
+						t.Errorf("direction %v: %q at %v obscures %s at %v", dir, tip.Name, tip.Bounds, label, r)
+					}
+				}
+			}
+			share := float32(.84)
+			if dir == ui.RightToLeft {
+				share = 1 - share
+			}
+			check(ui.Point{X: meter.X + share*meter.W, Y: meter.Center().Y}, "84% elapsed")
+			check(meter.Center(), "Fast · 92% used · 8% left · 84% elapsed")
+			check(tt.MustAccessByRole(ui.RoleButton, "48m · Resets 12/22 at 15:06").Bounds.Center(), "Resets 12/22 at 15:06")
+			dash, ok := tt.Find("—")
+			if !ok {
+				t.Fatal("missing reset placeholder")
+			}
+			check(dash.Center(), "Reset time not provided")
+			tt.MoveTo(ui.Point{X: 400, Y: 360})
+		}
+	}
+}
+
+func TestQuotaRailNameOnlyWhileClosed(t *testing.T) {
+	var state quotapool.RailState
+	defer state.Reset()
+	tt := testkit.New(t, func() {
+		quotapool.Rail(&state, []quotapool.Pool{
+			{ID: "a", Label: "Studio", Badge: "A", Primary: 85},
+			{ID: "b", Label: "Studio", Badge: "B", Primary: 18},
+		}, quotapool.RailOptions{})
+	}, testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.SettleFrames(3)
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, "Studio · A"); !ok {
+		t.Error("missing focused name")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok || state.OpenID() != "a" {
+		t.Fatal("name tip overlaps keyboard-opened card")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("Studio · A") {
+		t.Fatal("lost trigger focus")
+	}
+	tt.MoveTo(tt.MustAccessByRole(ui.RoleButton, "Studio · B").Bounds.Center())
+	tt.Frame()
+	if delay, scheduled := tt.NextTimer(); scheduled && delay < time.Second {
+		tt.Advance(delay)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, "Studio · B"); !ok {
+		t.Error("missing hovered name")
+	}
+	state.Open("a")
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatalf("name tip overlaps externally opened card %q %v", tip.Name, tt.Texts())
+	}
+}

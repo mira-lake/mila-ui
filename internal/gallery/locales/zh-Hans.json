@@ -2592,6 +2592,13 @@
       }
     }
   },
+  "@quotaPoolRailReading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "@quotaPoolRefreshed": {
     "placeholders": {
       "name": {
@@ -9295,10 +9302,12 @@
   "quotaPoolNavThreads": "会话",
   "quotaPoolPrimaryLevel": "当前可用池",
   "quotaPoolRailDesc": "52 DIP 侧栏额度池配右侧详卡，支持多窗口与 Antigravity 双分组。",
+  "quotaPoolOuterRing": "外环",
   "quotaPoolRailHintClosed": "选择一个额度池查看额度详情。",
   "quotaPoolRailHintOpen": "悬停在另一额度池上即可切换。再次点击当前额度池、按 Esc 或点击卡片外部可收起。",
   "quotaPoolRailHintPreview": "悬停可切换额度池。点击当前额度池可选中，按 Esc 或点击卡片外部可收起。",
   "quotaPoolRailPurpose": "52 DIP 侧栏额度池与锚定多窗口详情弹层。",
+  "quotaPoolRailReading": "侧栏剩余 {percent}%",
   "quotaPoolRailTitle": "侧栏额度池与弹层",
   "quotaPoolRefreshed": "已请求刷新 {name} 额度快照。",
   "quotaPoolScale36Heading": "36 DIP 侧栏真实尺幅",
