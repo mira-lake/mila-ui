@@ -24,6 +24,11 @@ metadata and independent actions underneath. The gallery places it under
   tooltip for each state, and `IconOnly` renders a non-expanding compact icon
   button for tight `SideAction` slots while `OnToggle` handles clicks.
 
+When copy and translation share a narrow footer, use a compact toggle
+and a copy button with `button.Style.IconOnly` and no expanding label.
+Each icon keeps its own hit area. Bind copy to the same live text as the
+bubble so the clipboard matches the version on screen. If you use an
+expanding toggle, leave room for its longer caption beside the icon.
 
 ## Placement and appearance
 
