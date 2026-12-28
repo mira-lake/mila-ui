@@ -61,14 +61,16 @@ func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.S
 // only on the original UI thread (for example inside Window.Update after a
 // background goroutine completes I/O).
 //
-// Responses whose RequestID does not match the active creation token, or whose
-// parent directory no longer matches the active directory, are ignored. On
-// success, the inline draft closes and the created folder is merged into the
-// loaded directory; when the input was not edited while the request was
-// pending, the new folder becomes immediately visible and highlighted (and any
-// filter query is cleared in standalone browser/dialog mode). When the user
-// edited the input while pending, the current input, filter, and selection are
-// preserved and only the created entry is merged.
+// Responses whose RequestID does not match the active creation token, or that
+// no longer match the active directory, are ignored. On success, the inline
+// draft closes. Creating a missing current directory marks that directory ready
+// and clears row selection. Creating a child folder inside an already loaded
+// parent listing merges the created entry into that listing: when the input
+// text still matches the text captured at submission (or no request was
+// pending), State requests selecting the new entry and clears any filter query
+// in standalone browser or dialog mode; when the input text differs, the
+// current input, filter, and selection are preserved and only the created entry
+// is merged.
 func (s *State) ApplyCreateResult(res CreateResult) bool {
 	if s == nil || s.closed {
 		return false
