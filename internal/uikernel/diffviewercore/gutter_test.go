@@ -20,22 +20,22 @@ func TestGutterGeometryAndPaneLayout(t *testing.T) {
 		t.Fatalf("GutterDigits(1_000_000) = %d, want 7", got)
 	}
 
-	if got := GutterWidth(8, 10, 20, true); got != 6 {
+	if got := (GutterMarks{}).Width(8, 0, 10, 20, true); got != 6 {
 		t.Fatalf("noLineNumbers GutterWidth = %v, want 6", got)
 	}
-	if got := GutterWidth(0, 10, 20, false); got != 0 {
+	if got := (GutterMarks{}).Width(0, 0, 10, 20, false); got != 0 {
 		t.Fatalf("zero charW GutterWidth = %v, want 0", got)
 	}
-	if got := GutterWidth(float32(math.NaN()), 10, 20, false); got != 0 {
+	if got := (GutterMarks{}).Width(float32(math.NaN()), 0, 10, 20, false); got != 0 {
 		t.Fatalf("NaN charW GutterWidth = %v, want 0", got)
 	}
 	// 3 digits * 8 + 12 + 4 + 6 = 46
-	if got := GutterWidth(8, 10, 500, false); got != 46 {
-		t.Fatalf("GutterWidth(8, 10, 500) = %v, want 46", got)
+	if got := (GutterMarks{}).Width(8, 0, 10, 500, false); got != 46 {
+		t.Fatalf("unmarked gutter width(8, 10, 500) = %v, want 46", got)
 	}
 	// 4 digits * 8 + 12 + 4 + 6 = 54
-	if got := GutterWidth(8, 1000, 20, false); got != 54 {
-		t.Fatalf("GutterWidth(8, 1000, 20) = %v, want 54", got)
+	if got := (GutterMarks{}).Width(8, 0, 1000, 20, false); got != 54 {
+		t.Fatalf("unmarked gutter width(8, 1000, 20) = %v, want 54", got)
 	}
 
 	top, bot, ok := VisibleLocalRange(10, 100, 30, 50)
@@ -84,7 +84,7 @@ func TestGutterGeometryAndPaneLayout(t *testing.T) {
 	if WrappedRowCount(59, 20) != 3 || WrappedRowCount(0, 20) != 1 || WrappedRowCount(20, 0) != 1 || WrappedRowCount(1e30, 1) != math.MaxInt32 {
 		t.Fatal("unexpected WrappedRowCount")
 	}
-	if got := GutterWidth(math.MaxFloat32, 1000, 1000, false); got != 0 {
+	if got := (GutterMarks{}).Width(math.MaxFloat32, 0, 1000, 1000, false); got != 0 {
 		t.Fatalf("overflow GutterWidth = %v, want 0", got)
 	}
 	if got := SplitLeftWidth(0, 40, 8, 50, 80, 10, 1, false); got != 0 {
@@ -243,15 +243,15 @@ func TestTabsAndSplitWordCacheAndProjection(t *testing.T) {
 		t.Fatalf("unexpected DisplayOffset mapping: pos=%v", pos)
 	}
 
-	// Past MaxTabColumn expands by 1 space; large tabSize at col 0 preserves exact 0.10 parity.
+	// Past MaxTabColumn expands by 1 space.
 	longLine := strings.Repeat("a", MaxTabColumn) + "\tb"
 	dispLong, _ := ExpandTabs(longLine, 8)
 	if len(dispLong) != MaxTabColumn+2 {
 		t.Fatalf("tab past MaxTabColumn len = %d, want %d", len(dispLong), MaxTabColumn+2)
 	}
 	dispBigTab, _ := ExpandTabs("\tx", 1000)
-	if dispBigTab != strings.Repeat(" ", 1000)+"x" {
-		t.Fatalf("large tabSize=1000 expanded len = %d, want 1001 spaces+x", len(dispBigTab))
+	if dispBigTab != strings.Repeat(" ", 16)+"x" || SideTabSize(20, 4) != 16 || SideTabSize(0, 20) != 16 {
+		t.Fatalf("large tabSize=1000 expanded len = %d, want 16 spaces+x", len(dispBigTab))
 	}
 
 	// computePair & ProjectSplitWordHighlights
@@ -306,7 +306,7 @@ func TestTabsAndSplitWordCacheAndProjection(t *testing.T) {
 	}
 	// Cache invalidates on key change, evicts at MaxSplitWordCachePairs, and resets
 	params.CacheKey.OldVer = 2
-	params.NoLineNumbers = true
+	params.GutterW = 6
 	hls2 := ProjectSplitWordHighlights(hls, &cache, params, hunks, lineTop, lineText, measure, false)
 	if len(hls2) != 2 {
 		t.Fatalf("expected 2 highlights after key change, got %+v", hls2)
@@ -326,7 +326,7 @@ func TestTabsAndSplitWordCacheAndProjection(t *testing.T) {
 
 	// Horizontal scroll shifts and clips per-pane word highlights.
 	scrolled := params
-	scrolled.NoLineNumbers = false
+	scrolled.GutterW = 46
 	scrolled.OldScrollX = 0
 	scrolled.NewScrollX = 200
 	hlsScrolled := ProjectSplitWordHighlights(nil, &cache, scrolled, hunks, lineTop, lineText, measure, false)

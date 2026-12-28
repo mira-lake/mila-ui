@@ -36,8 +36,7 @@ func (v *viewer) splitPaneLayout(rX, width, gutter, char, percent, trackWidth fl
 }
 
 func (v *viewer) splitPanes(width, char, percent, trackWidth float32) diffviewercore.PaneLayout {
-	d := v.d
-	gutter := diffviewercore.GutterWidth(char, d.Old.LineCount(), d.New.LineCount(), d.NoLineNumbers)
+	gutter := v.gutterWidth(char, v.panelLineHeight())
 	return v.splitPaneLayout(0, width, gutter, char, percent, trackWidth, false)
 }
 

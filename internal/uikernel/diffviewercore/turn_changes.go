@@ -454,7 +454,7 @@ func CompactDirectoryPath(dir string, fullWidth, maxWidth float32, measure func(
 			break
 		}
 		candidate := "…/" + trimmed[starts[hi]:]
-		if measure(candidate) > maxWidth {
+		if !(measure(candidate) <= maxWidth) {
 			break
 		}
 		best, lo, hi = candidate, hi, hi*2
@@ -529,7 +529,7 @@ func (c *RowMeasureCache) Resolve(
 
 	dirBudget := DirectoryBudget(listWidth, nameW, countWidth, spaceInline, trailingCount, hideFileIcons, hasKindColumn)
 	cut := dirBudget >= 0 && dirBudget < dirW
-	if !c.dirCompactValid || c.dirCut != cut || math.Abs(float64(c.dirBudget-dirBudget)) > 0.5 {
+	if !c.dirCompactValid || c.dirCut != cut || (c.dirBudget == 0) != (dirBudget == 0) || math.Abs(float64(c.dirBudget-dirBudget)) > 0.5 {
 		c.dirBudget = dirBudget
 		if dirBudget < 0 {
 			c.displayDir = dir

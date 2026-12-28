@@ -40,6 +40,7 @@ Split and unified native diff viewer and isolated read-only diff preview around 
 ## Layout & Sizing
 
 - `DiffViewer` fills its parent width and sizes the diff stage to `Options.Height` (340 DIP default; `ReadOnlyPreview` defaults to 220 DIP) unless `s.FitContent` is enabled on `*editor.DiffState`.
+- In split view, `GutterMarks` reserve equal space on both sides and intraline highlights follow paired lines. With `Connectors`, each pane outlines its own changed rows and hunk actions follow the New pane.
 
 ## Related & Next Hop
 

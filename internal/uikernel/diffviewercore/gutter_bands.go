@@ -130,6 +130,9 @@ func ProjectGutterBands(
 		first := FirstVisibleHunk(hunks, side, visTop, lineTop)
 		for _, h := range hunks[first:] {
 			start, end := h.lines(side)
+			if start < 0 {
+				continue
+			}
 			if lineTop(side, start) >= visBottom {
 				break
 			}

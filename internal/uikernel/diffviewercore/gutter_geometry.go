@@ -17,17 +17,33 @@ func GutterDigits(lineCount int) int {
 	return digits
 }
 
-// GutterWidth returns the diff-editor gutter width in DIPs for the given
-// monospace digit width, buffer line counts, and line-number visibility.
-func GutterWidth(charW float32, oldLines, newLines int, noLineNumbers bool) float32 {
-	if noLineNumbers {
-		return 6
+// GutterMarks describes the shared icon column across both panes.
+type GutterMarks struct {
+	Any, Bookmark, OtherIcon bool
+}
+
+// Width reserves the change bars, line numbers and mark columns before
+// rounding once to a whole DIP.
+func (marks GutterMarks) Width(charW, lineHeight float32, oldLines, newLines int, noLineNumbers bool) float32 {
+	var w float32
+	lh := kernelbase.NonNegFinite32(lineHeight)
+	if !noLineNumbers {
+		if !kernelbase.PosFinite32(charW) {
+			return 0
+		}
+		w = float32(GutterDigits(max(oldLines, newLines)))*charW + charW*1.5
+	} else if marks.Any {
+		w = lh * 0.7
 	}
-	if !kernelbase.PosFinite32(charW) {
-		return 0
+	if marks.Bookmark && marks.OtherIcon {
+		w += lh * 1.05
+	} else if marks.Bookmark || marks.OtherIcon {
+		w += lh * 0.85
 	}
-	digits := GutterDigits(max(oldLines, newLines))
-	w := float32(digits)*charW + charW*1.5 + 4 + 6
+	if w > 0 {
+		w += 4
+	}
+	w += 6
 	if !kernelbase.IsFinite32(w) {
 		return 0
 	}
@@ -131,7 +147,7 @@ func SideWrapWidth(paneW, gutterW, charW, trackW float32, classicIndicators bool
 		textX += 2 * cw
 	}
 	ww := pw - textX - tw - 4
-	return kernelbase.FiniteOrZero32(max(ww, cw*8))
+	return float32(math.Floor(float64(kernelbase.FiniteOrZero32(max(ww, cw*8)))))
 }
 
 // WrappedRowCount converts a measured wrapped text height and single-line
@@ -160,7 +176,7 @@ func FirstVisibleHunk(hunks []Hunk, side Side, visTop float64, lineTop func(Side
 	}
 	first := sort.Search(len(hunks), func(i int) bool {
 		_, end := hunks[i].lines(side)
-		return lineTop(side, end) > visTop
+		return end >= 0 && lineTop(side, end) > visTop
 	})
 	return max(0, first-1)
 }

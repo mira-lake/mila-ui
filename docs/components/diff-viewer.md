@@ -79,6 +79,12 @@ gutter in both split and unified layouts (skipping selected lines and respecting
 soft-wrapped rows and annotations). Native change bars or classic `+`/`-` signs,
 colored line numbers, intraline highlights and text selection still apply.
 
+In split view, gutter marks on either side reserve the same space in both
+panes, even with line numbers hidden. Intraline highlights follow the
+editor's pairing when a change has more lines on one side. With
+`DiffState.Connectors`, the active outline follows each pane's changed
+rows independently and hunk actions follow the New pane.
+
 ## Editing and hunk actions
 
 `Editable` permits typing into New, including in unified mode; toggling it
