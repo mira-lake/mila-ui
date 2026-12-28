@@ -235,7 +235,7 @@ func (p *toolCallHeaderParams) headerState(
 			FailureText:      receipt.readFailure(),
 		})
 		return &value
-	}, func(a, b *cardcore.HeaderState) bool { return a == b || a != nil && b != nil && *a == *b })
+	}, func(a, b *cardcore.HeaderState) bool { return *a == *b })
 }
 
 func (p *toolCallHeaderParams) mountLayers(split, canDisclose bool) (box, head, face ui.Element, env toolCallActivityEnv) {
@@ -344,7 +344,7 @@ func toolHeaderPalette(
 			busyInk:    busyInk,
 		}
 		return &value
-	}, func(a, b *toolHeaderColors) bool { return a == b || a != nil && b != nil && *a == *b })
+	}, func(a, b *toolHeaderColors) bool { return *a == *b })
 	paint := func(pt *ui.Painter, tok *theme.Tokens) s.Color {
 		var ink s.Color
 		readers.Untrack(func() {

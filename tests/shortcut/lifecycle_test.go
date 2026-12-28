@@ -855,11 +855,10 @@ func TestConflictBannerCrossWindowAndHostFocusPreservation(t *testing.T) {
 			t.Fatal("Escape in peer window did not cancel conflict")
 		}
 
-		// Return to window A and click Other; stale focusTrigger must not steal focus back to Recorder.
+		// Focus Other while window A is inactive, then reactivate A; stale focusTrigger must not steal focus back to Recorder.
 		winB.SetWindowActive(false)
-		winA.SetWindowActive(true)
-		winA.Frame()
 		winA.MustClick("Other")
+		winA.SetWindowActive(true)
 		winA.Frame()
 		if !winA.Focused("Other") {
 			t.Fatalf("dangling focus trigger stole focus from Other: triggerFocused=%v", winA.Focused("Open: Control + K"))

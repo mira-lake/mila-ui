@@ -387,7 +387,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 			StrokeElevation:    tok.Traits.StrokeElevation,
 		})
 		return &value
-	}, func(a, b *cardcore.CallFramePlan) bool { return a == b || a != nil && b != nil && *a == *b })
+	}, func(a, b *cardcore.CallFramePlan) bool { return *a == *b })
 
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()

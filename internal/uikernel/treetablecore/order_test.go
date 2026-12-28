@@ -576,13 +576,19 @@ func TestPrepareOrderReentrantInvalidateOrder(t *testing.T) {
 		}
 		flipped := false
 		tr.PrepareOrder(sortOrder, nil, func(_, a, b string) int {
-			if !flipped {
+			if !flipped && ((a == "a1" && b == "a2") || (a == "a2" && b == "a1")) {
 				flipped = true
 				tr.InvalidateOrder()
 				return strings.Compare(a, b)
 			}
+			if !flipped {
+				return strings.Compare(a, b)
+			}
 			return strings.Compare(b, a)
 		})
+		if !flipped {
+			t.Fatal("comparator never observed reentrant a1/a2 comparison")
+		}
 		if got := tr.ChildrenOrder(RowKey("P1")); !slices.Equal(got, []Key{RowKey("a2"), RowKey("a1")}) {
 			t.Fatalf("full order after reentrant InvalidateOrder = %v, want [row:a2 row:a1]", got)
 		}
