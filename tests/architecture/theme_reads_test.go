@@ -448,6 +448,9 @@ func decisionSink(info *types.Info, parent map[ast.Node]ast.Node, expr ast.Expr)
 	if visibilityDecisionSink(info, parent, expr) {
 		return true
 	}
+	if renderPathDecisionSink(info, parent, expr) {
+		return true
+	}
 	neg, negative := parent[expr].(*ast.UnaryExpr)
 	if negative && neg.Op == token.NOT {
 		expr = neg
@@ -521,4 +524,216 @@ func visibilityDecisionSink(info *types.Info, parent map[ast.Node]ast.Node, expr
 		typ = p.Elem()
 	}
 	return fn.Name() == "Hidden" && len(call.Args) == 1 && namedType(typ, mygoUIImportPath, "Element")
+}
+
+// renderPathDecisionSink allows a Draw* plan bool to select between two
+// render-configuration paths (such as populating gutter marks vs line washes
+// on a view) when the bool is the sole condition of an if/else and neither
+// branch escapes a decision bool or derives/selects colors outside the plan.
+func renderPathDecisionSink(info *types.Info, parent map[ast.Node]ast.Node, expr ast.Expr) bool {
+	sel, ok := expr.(*ast.SelectorExpr)
+	if !ok || !strings.HasPrefix(sel.Sel.Name, "Draw") {
+		return false
+	}
+	guard, ok := parent[expr].(*ast.IfStmt)
+	if !ok || guard.Init != nil || guard.Cond != expr || guard.Else == nil {
+		return false
+	}
+	elseBlock, ok := guard.Else.(*ast.BlockStmt)
+	if !ok {
+		return false
+	}
+	var planObj types.Object
+	if id, ok := ast.Unparen(sel.X).(*ast.Ident); ok {
+		planObj = info.Uses[id]
+	}
+	return validRenderPathBlock(info, planObj, guard.Body) && validRenderPathBlock(info, planObj, elseBlock)
+}
+
+func validRenderPathBlock(info *types.Info, planObj types.Object, block *ast.BlockStmt) bool {
+	if block == nil || len(block.List) == 0 {
+		return false
+	}
+	for _, stmt := range block.List {
+		if !validRenderPathStmt(info, planObj, stmt) {
+			return false
+		}
+	}
+	return true
+}
+
+func validRenderPathStmt(info *types.Info, planObj types.Object, stmt ast.Stmt) bool {
+	switch s := stmt.(type) {
+	case *ast.ExprStmt:
+		call, ok := s.X.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		fn, ok := calledObject(call.Fun, info).(*types.Func)
+		if !ok || fn.Signature().Results().Len() != 0 {
+			return false
+		}
+		if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
+			if !validRenderBranchExpr(info, planObj, sel.X) {
+				return false
+			}
+		}
+		for _, arg := range call.Args {
+			if !validRenderBranchExpr(info, planObj, arg) {
+				return false
+			}
+		}
+		return true
+	case *ast.AssignStmt:
+		if s.Tok == token.DEFINE {
+			for _, lhs := range s.Lhs {
+				if id, ok := lhs.(*ast.Ident); ok && id.Name == "_" {
+					continue
+				}
+				if forbiddenRenderTargetType(info.TypeOf(lhs)) {
+					return false
+				}
+			}
+		} else {
+			for _, lhs := range s.Lhs {
+				switch ast.Unparen(lhs).(type) {
+				case *ast.SelectorExpr, *ast.IndexExpr:
+				default:
+					return false
+				}
+				if forbiddenRenderTargetType(info.TypeOf(lhs)) || !validRenderBranchExpr(info, planObj, lhs) {
+					return false
+				}
+			}
+		}
+		for _, rhs := range s.Rhs {
+			if !validRenderBranchExpr(info, planObj, rhs) {
+				return false
+			}
+		}
+		return true
+	case *ast.RangeStmt:
+		for _, iterVar := range []ast.Expr{s.Key, s.Value} {
+			if iterVar == nil {
+				continue
+			}
+			if id, ok := iterVar.(*ast.Ident); ok && id.Name == "_" {
+				continue
+			}
+			if forbiddenRenderTargetType(info.TypeOf(iterVar)) {
+				return false
+			}
+		}
+		return validRenderBranchExpr(info, planObj, s.X) && validRenderPathBlock(info, planObj, s.Body)
+	case *ast.ForStmt:
+		if s.Init != nil && !validRenderPathStmt(info, planObj, s.Init) {
+			return false
+		}
+		if s.Cond != nil && !validRenderBranchExpr(info, planObj, s.Cond) {
+			return false
+		}
+		if s.Post != nil {
+			if inc, ok := s.Post.(*ast.IncDecStmt); ok {
+				if forbiddenRenderTargetType(info.TypeOf(inc.X)) || !validRenderBranchExpr(info, planObj, inc.X) {
+					return false
+				}
+			} else if !validRenderPathStmt(info, planObj, s.Post) {
+				return false
+			}
+		}
+		return validRenderPathBlock(info, planObj, s.Body)
+	case *ast.IfStmt:
+		if s.Init != nil && !validRenderPathStmt(info, planObj, s.Init) {
+			return false
+		}
+		if !validRenderBranchExpr(info, planObj, s.Cond) || !validRenderPathBlock(info, planObj, s.Body) {
+			return false
+		}
+		if s.Else != nil {
+			switch e := s.Else.(type) {
+			case *ast.BlockStmt:
+				return validRenderPathBlock(info, planObj, e)
+			case *ast.IfStmt:
+				return validRenderPathStmt(info, planObj, e)
+			default:
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+func forbiddenRenderTargetType(t types.Type) bool {
+	return t == nil || recipeBool(t) || namedType(t, tokenStylePath, "Color") || isThemeType(t)
+}
+
+func isThemeType(t types.Type) bool {
+	if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	n, ok := types.Unalias(t).(*types.Named)
+	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == milaThemeImportPath
+}
+
+func isPlanField(info *types.Info, planObj types.Object, expr ast.Expr) bool {
+	if planObj == nil {
+		return false
+	}
+	sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
+	if !ok || info.Selections[sel] == nil || info.Selections[sel].Kind() != types.FieldVal {
+		return false
+	}
+	id, ok := ast.Unparen(sel.X).(*ast.Ident)
+	return ok && info.Uses[id] == planObj
+}
+
+func validRenderBranchExpr(info *types.Info, planObj types.Object, expr ast.Expr) bool {
+	if expr == nil {
+		return true
+	}
+	ok := true
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if !ok || n == nil {
+			return false
+		}
+		if kv, isKV := n.(*ast.KeyValueExpr); isKV {
+			if id, okID := kv.Key.(*ast.Ident); okID {
+				if v, isVar := info.Uses[id].(*types.Var); isVar && v.IsField() {
+					ok = ok && validRenderBranchExpr(info, planObj, kv.Value)
+					return false
+				}
+			}
+			return true
+		}
+		if _, lit := n.(*ast.FuncLit); lit {
+			ok = false
+			return false
+		}
+		e, isExpr := n.(ast.Expr)
+		if !isExpr {
+			return true
+		}
+		typ := info.TypeOf(e)
+		if typ == nil {
+			return true
+		}
+		if isPlanField(info, planObj, e) {
+			if hasRecipeDecision(typ) {
+				ok = false
+			}
+			return false
+		}
+		if id, isID := e.(*ast.Ident); isID && planObj != nil && info.Uses[id] == planObj {
+			ok = false
+			return false
+		}
+		if isThemeType(typ) || namedType(typ, tokenStylePath, "Color") {
+			ok = false
+			return false
+		}
+		return true
+	})
+	return ok
 }

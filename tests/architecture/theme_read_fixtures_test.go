@@ -489,3 +489,134 @@ func TestRecipeDecisionFlow(t *testing.T) {
 		}
 	}
 }
+
+func TestRecipeRenderPathDecisionFlow(t *testing.T) {
+	const src = `import (
+ s "github.com/egoist/mygo/style"
+ "github.com/mira-lake/mila-ui/ui/theme"
+ )
+ type Mark struct { Line int; Color s.Color }
+ type Fill struct { First, Last int; Color s.Color }
+ type View struct {
+   GutterMarks []Mark
+   LineBackgrounds []Fill
+   Marks bool
+   Color s.Color
+ }
+ func (v *View) SetMarks(c s.Color) { v.GutterMarks = append(v.GutterMarks[:0], Mark{Color: c}) }
+ func (v *View) SetWash(c s.Color) { v.LineBackgrounds = append(v.LineBackgrounds[:0], Fill{Color: c}) }
+ func (v *View) ApplyMode(bool) {}
+ func (v *View) Reset() {}
+ type Plan struct { DrawGutterMarks bool; NativeRing bool; GutterMark s.Color; LineWash s.Color }
+ func Highlight() Plan { return Plan{} }
+ func apply(view *View, spans [][2]int, tok *theme.Tokens) {
+   _, _, _ = view, spans, tok
+   %s
+ }`
+	for _, tc := range []struct {
+		name  string
+		body  string
+		valid bool
+	}{
+		{
+			name: "inline view field if-else",
+			body: `plan:=Highlight()
+if plan.DrawGutterMarks {
+  view.LineBackgrounds = view.LineBackgrounds[:0]
+  view.GutterMarks = view.GutterMarks[:0]
+  for _, sp := range spans {
+    for line := sp[0]; line <= sp[1]; line++ {
+      view.GutterMarks = append(view.GutterMarks, Mark{Line: line, Color: plan.GutterMark})
+    }
+  }
+} else {
+  view.GutterMarks = view.GutterMarks[:0]
+  view.LineBackgrounds = view.LineBackgrounds[:0]
+  for _, sp := range spans {
+    view.LineBackgrounds = append(view.LineBackgrounds, Fill{First: sp[0], Last: sp[1], Color: plan.LineWash})
+  }
+}`,
+			valid: true,
+		},
+		{
+			name:  "method call if-else",
+			body:  `plan:=Highlight(); if plan.DrawGutterMarks { view.SetMarks(plan.GutterMark) } else { view.SetWash(plan.LineWash) }`,
+			valid: true,
+		},
+		{
+			name:  "stored in state field directly",
+			body:  `plan:=Highlight(); view.Marks = plan.DrawGutterMarks`,
+			valid: false,
+		},
+		{
+			name:  "stored in state field via if-else",
+			body:  `plan:=Highlight(); if plan.DrawGutterMarks { view.Marks = true } else { view.Marks = false }`,
+			valid: false,
+		},
+		{
+			name:  "passed out as parameter directly",
+			body:  `plan:=Highlight(); view.ApplyMode(plan.DrawGutterMarks)`,
+			valid: false,
+		},
+		{
+			name:  "passed out as parameter inside branch",
+			body:  `plan:=Highlight(); if plan.DrawGutterMarks { view.ApplyMode(plan.DrawGutterMarks) } else { view.Reset() }`,
+			valid: false,
+		},
+		{
+			name:  "selects local color inside branch",
+			body:  `plan:=Highlight(); var c s.Color; if plan.DrawGutterMarks { c = plan.GutterMark } else { c = plan.LineWash }; view.SetMarks(c)`,
+			valid: false,
+		},
+		{
+			name:  "selects struct color field inside branch",
+			body:  `plan:=Highlight(); if plan.DrawGutterMarks { view.Color = plan.GutterMark } else { view.Color = plan.LineWash }`,
+			valid: false,
+		},
+		{
+			name:  "reads theme token color inside branch",
+			body:  `plan:=Highlight(); if plan.DrawGutterMarks { view.SetMarks(tok.Focus.Ring) } else { view.SetWash(tok.Selection.TextSurface) }`,
+			valid: false,
+		},
+		{
+			name:  "derives color inside branch",
+			body:  `plan:=Highlight(); if plan.DrawGutterMarks { view.SetMarks(plan.GutterMark.Alpha(.5)) } else { view.SetWash(plan.LineWash) }`,
+			valid: false,
+		},
+		{
+			name:  "uses style package color inside branch",
+			body:  `plan:=Highlight(); if plan.DrawGutterMarks { view.SetMarks(s.Transparent) } else { view.SetWash(plan.LineWash) }`,
+			valid: false,
+		},
+		{
+			name:  "compound condition rejected",
+			body:  `plan:=Highlight(); if plan.DrawGutterMarks && len(spans) > 0 { view.SetMarks(plan.GutterMark) } else { view.SetWash(plan.LineWash) }`,
+			valid: false,
+		},
+		{
+			name:  "non-Draw field rejected",
+			body:  `plan:=Highlight(); if plan.NativeRing { view.SetMarks(plan.GutterMark) } else { view.SetWash(plan.LineWash) }`,
+			valid: false,
+		},
+		{
+			name:  "else-if rejected",
+			body:  `plan:=Highlight(); if plan.DrawGutterMarks { view.SetMarks(plan.GutterMark) } else if len(spans) > 0 { view.SetWash(plan.LineWash) }`,
+			valid: false,
+		},
+		{
+			name:  "returned from closure rejected",
+			body:  `_ = func() bool { plan := Highlight(); return plan.DrawGutterMarks }`,
+			valid: false,
+		},
+		{
+			name:  "referenced outside condition rejected",
+			body:  `plan:=Highlight(); if plan.DrawGutterMarks { view.SetMarks(plan.GutterMark) } else { view.SetWash(plan.LineWash) }; _ = plan.DrawGutterMarks`,
+			valid: false,
+		},
+	} {
+		f := appearanceFixture(t, fmt.Sprintf(src, tc.body))
+		if got := validRecipeConsumers(f, "fixture"); got != tc.valid {
+			t.Errorf("%s: validRecipeConsumers = %t, want %t", tc.name, got, tc.valid)
+		}
+	}
+}
