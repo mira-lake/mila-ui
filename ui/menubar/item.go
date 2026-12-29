@@ -284,6 +284,14 @@ func (b *menuBarState) mountTriggerPopup(
 			if !b.alive {
 				return
 			}
+			// Flush pending disabled bindings before the popup checks its
+			// anchor. A check can itself disable the menu during dispatch.
+			if ev.Kind == ui.InputPointerUp && ev.Button == 0 ||
+				ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
+				if b.syncUnavailable() {
+					return
+				}
+			}
 			switch ev.Kind {
 			case ui.InputPointerDown:
 				blockAction = false

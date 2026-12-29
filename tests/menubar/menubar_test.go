@@ -770,18 +770,92 @@ func TestMenuBarKeyboardConfirmQuietsStationaryPointerHover(t *testing.T) {
 }
 
 func TestMenuBarCheckDisablesMenu(t *testing.T) {
+	for _, effect := range []string{"menu", "bar", "remove"} {
+		t.Run(effect, func(t *testing.T) {
+			checked := ui.NewSignal(false)
+			var actions []string
+			h := testkit.New(t, func() {
+				bar := menubar.MenuBar(ui.NewSignal(""), func() []menubar.MenuBarMenu {
+					menus := barMenus(checked)
+					if effect == "remove" && checked.Get() {
+						return menus[:2]
+					}
+					if effect == "menu" {
+						menus[2].Disabled = checked.Get()
+					}
+					return menus
+				}, menubar.Options{OnAction: func(id string) { actions = append(actions, id) }})
+				if effect == "bar" {
+					bar.Disabled(checked)
+				}
+			}, testkit.WithSize(500, 400))
+			menuClick(t, h.Tester, "Edit")
+			menuClick(t, h.Tester, "Show toolbar")
+			if !checked.Peek() || len(actions) != 1 || actions[0] != "check" {
+				t.Fatalf("checked=%t actions=%v", checked.Peek(), actions)
+			}
+		})
+	}
+}
+
+func TestMenuBarDisableBeforeDispatch(t *testing.T) {
+	for _, scope := range []string{"menu", "bar"} {
+		for _, cmd := range []string{"Copy", "Show toolbar"} {
+			for _, input := range []string{"pointer", "enter"} {
+				t.Run(scope+"/"+cmd+"/"+input, func(t *testing.T) {
+					var c *ui.Context
+					checked, disabled := ui.NewSignal(false), ui.NewSignal(false)
+					var actions []string
+					h := testkit.New(t, func() {
+						c = ui.Current()
+						bar := menubar.MenuBar(ui.NewSignal(""), func() []menubar.MenuBarMenu {
+							menus := barMenus(checked)
+							if scope == "menu" {
+								menus[2].Disabled = disabled.Get()
+							}
+							return menus
+						}, menubar.Options{OnAction: func(id string) { actions = append(actions, id) }})
+						if scope == "bar" {
+							bar.Disabled(disabled)
+						}
+					}, testkit.WithSize(500, 400))
+					menuClick(t, h.Tester, "Edit")
+					p := h.MustFind(cmd).Center()
+					if input == "pointer" {
+						h.Press(p, 0)
+					} else {
+						h.MustFocus(cmd)
+					}
+					c.Post(func() {
+						disabled.Set(true)
+						if input == "pointer" {
+							h.Release(p)
+						} else {
+							h.Key(0, ui.KeyEnter)
+						}
+					})
+					h.Frame()
+					if checked.Peek() || len(actions) > 0 {
+						t.Fatalf("checked=%v actions=%v", checked.Peek(), actions)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestMenuBarSecondaryCaptureDoesNotToggleCheck(t *testing.T) {
 	checked := ui.NewSignal(false)
-	var actions []string
 	h := testkit.New(t, func() {
-		menubar.MenuBar(ui.NewSignal(""), func() []menubar.MenuBarMenu {
-			menus := barMenus(checked)
-			menus[2].Disabled = checked.Get()
-			return menus
-		}, menubar.Options{OnAction: func(id string) { actions = append(actions, id) }})
+		menubar.MenuBar(ui.NewSignal(""), barMenus(checked), menubar.Options{OnAction: func(string) {}})
 	}, testkit.WithSize(500, 400))
 	menuClick(t, h.Tester, "Edit")
-	menuClick(t, h.Tester, "Show toolbar")
-	if !checked.Peek() || len(actions) != 1 || actions[0] != "check" {
-		t.Fatalf("checked=%t actions=%v", checked.Peek(), actions)
+	p := h.MustFind("Show toolbar").Center()
+	h.Press(h.MustFind("Copy").Center(), 0)
+	h.PressButton(p, 1, 0)
+	h.Release(p)
+	h.ReleaseButton(p, 1)
+	if checked.Peek() {
+		t.Fatal("secondary capture toggled check")
 	}
 }
