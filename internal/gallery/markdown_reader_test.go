@@ -1553,8 +1553,19 @@ func TestMarkdownStreamMessageFocusRing(t *testing.T) {
 func TestConversationReadingSize(t *testing.T) {
 	t.Run("stream", func(t *testing.T) {
 		d := newMarkdownReaderDemo(12)
-		if size := d.resolvedBodySize(); size != 0 {
-			t.Fatalf("stream overrides the theme with %v DIP", size)
+		opts := ui.NewSignal(theme.AppearanceOptions{})
+		tt := newGalleryTester(t, func() {
+			theme.AdoptOptions(opts)
+			mountMarkdownReader(12, d, func() bool { return true }, codeblock.CodeStyleAuto)
+		}, 850, 500)
+		_, paragraph, _ := strings.Cut(d.Source.Peek(), "\n\n")
+		paragraph = strings.TrimSpace(paragraph)
+		before, ok := tt.Find(paragraph)
+		opts.Set(theme.AppearanceOptions{Typography: theme.TypographyOptions{ReadingSize: 24}})
+		tt.Frame()
+		after, found := tt.Find(paragraph)
+		if !ok || !found || after.H <= before.H {
+			t.Fatalf("stream paragraph height %v to %v", before, after)
 		}
 	})
 	t.Run("reply", func(t *testing.T) {
