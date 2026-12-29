@@ -103,7 +103,7 @@ func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 		press.pointerActive = false
 		press.primaryDown = false
 		press.awaitingRelease = false
-		return k.Repeat && k.Key == ui.KeyEnter
+		return k.Repeat && k.Mods == 0 && k.Key == ui.KeyEnter
 	})
 	el.OnClick(func() {
 		if press.pointerActive {
