@@ -90,25 +90,31 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 		return target{x, y, active}
 	}
 	var earlier target
-	var placed bool
-	place := ui.OnFrame(func(ui.Frame) bool {
-		if pending < 0 || retired || earlier.active {
-			return false
+	c := ui.Current()
+	var queued, placed bool
+	place := func() {
+		if queued || earlier.active {
+			return
 		}
-		placed = true
-		appliedHeight = list.Bounds().H
-		switch {
-		case footer:
-			list.ScrollTo(pending, style.End)
-		case pending > 0 && hasCompanion && appliedHeight > 0:
-			jump.index, jump.key, jump.placed = pending, pendingKey, false
-			list.Reveal(pending, -min(lane.top, appliedHeight/2), appliedHeight)
-		default:
-			list.ScrollTo(pending, style.Start)
-		}
-		return false
-	})
-	place.Stop()
+		queued = true
+		c.Post(func() {
+			queued = false
+			if pending < 0 || retired || earlier.active {
+				return
+			}
+			placed = true
+			appliedHeight = list.Bounds().H
+			switch {
+			case footer:
+				list.ScrollTo(pending, style.End)
+			case pending > 0 && hasCompanion && appliedHeight > 0:
+				jump.index, jump.key, jump.placed = pending, pendingKey, false
+				list.Reveal(pending, -min(lane.top, appliedHeight/2), appliedHeight)
+			default:
+				list.ScrollTo(pending, style.Start)
+			}
+		})
+	}
 	ui.Watch(readTarget, func(now, _ target) {
 		if now.active {
 			if now != earlier {
@@ -116,7 +122,7 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 			}
 		} else if pending >= 0 && earlier.active {
 			earlier = target{}
-			place.Start()
+			place()
 		}
 	})
 	// Only read a live source in a binding. It can be suspended when
@@ -138,7 +144,7 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 					cancel()
 				} else if index != pending {
 					pending, placed = index, false
-					place.Start()
+					place()
 				}
 			}
 		}, nil)
@@ -162,7 +168,7 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 			}
 			if !footer && hasCompanion && pending > 0 && h != appliedHeight {
 				placed = false
-				place.Start()
+				place()
 				return
 			}
 			pending = -1
@@ -220,7 +226,7 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 			cancel()
 			earlier = ui.Untrack(readTarget)
 			pending, pendingKey, footer, placed = index, key(items[index]), end, false
-			place.Start()
+			place()
 			return true
 		},
 	}
