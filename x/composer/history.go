@@ -332,9 +332,19 @@ func (s *State) restoreArchivedRefsIfMatched() {
 	}
 }
 
-func (s *State) retireReferencedDraft() {
-	if len(s.ed.refs) > 0 || len(s.ed.refArchive) > 0 || len(s.att.pastedSnippets) > 0 || len(s.att.draftAttachments) > 0 || s.draftFiles().Len() > 0 {
+// Unlabeled files never entered the native text buffer. Clearing them
+// must leave the current caret and prose undo stack alone.
+func (s *State) clearAttachmentHistory() {
+	hasLabel := func(ref composercore.TrackedRef) bool { return ref.Trigger == composercore.TriggerAttachment }
+	if slices.ContainsFunc(s.ed.refs, hasLabel) {
 		s.retireMaterialHistory()
+		return
+	}
+	for _, entry := range s.ed.refArchive {
+		if slices.ContainsFunc(entry.refs, hasLabel) || len(entry.materials.files) != 0 || len(entry.materials.snippets) != 0 {
+			s.retireMaterialHistory()
+			return
+		}
 	}
 }
 
@@ -350,6 +360,9 @@ func (s *State) retireMaterialHistory() {
 	s.ed.refArchive = nil
 	s.ed.pendingHistory = false
 	if s.ed.editorHandle.Valid() {
+		s.preserveSelection()
+		s.ed.keyTextPending = true
 		s.ed.historyEpoch++
+		s.ed.historyKey = ""
 	}
 }

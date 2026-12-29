@@ -209,7 +209,9 @@ type editorState struct {
 	keyTextPending, interceptAction bool
 	selectionStart, selectionEnd    int
 	selecting                       bool
+	visualStep, selectionGap        bool
 
+	historyKey           string
 	historyEpoch         uint64 // Native undo resets do not change the checked-out message.
 	pendingHistory       bool
 	refArchive           []refArchiveEntry
@@ -272,7 +274,7 @@ type attachmentState struct {
 	transferring         *dropzone.State
 	transferInput        uint64
 	switchingSlot        bool
-	clearing             bool
+	clearing             *dropzone.State
 	onAttachmentsChange  func()
 	pastedSnippets       []PastedSnippet
 	nextSnippetID        uint64
@@ -719,43 +721,45 @@ func (s *State) setPendingSelection(start, end int) {
 // attachment anchors from Text while preserving user prose, clears transient
 // drop errors, and clears files (or internal attachment state when owned).
 func (s *State) ClearAttachments(files *dropzone.State) {
-	if s == nil || s.closed || s.att.clearing {
+	if s == nil || s.closed {
 		return
 	}
-	s.retireReferencedDraft()
+	s.clearAttachmentHistory()
 	s.retirePreparation()
 	s.clearAttachmentsNoRefresh(files)
 	s.Refresh()
 }
 
 func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
-	if s != nil {
-		// All draft resets can synchronously invoke attachment observers.
-		if s.att.clearing {
-			return
-		}
-		s.att.clearing = true
-		defer func() { s.att.clearing = false }()
-		s.invalidateAttachmentViewer()
-		s.att.attachmentResetEpoch++
-		removeAllAttachmentAnchors(s)
-		s.att.pastedSnippets = nil
-		s.att.expandedSnippetID = ""
-		s.att.attachmentAnchors = nil
-		s.att.knownFileIDs = nil
-		s.att.knownFilesSynced = false
-		s.att.pendingFileAnchors = nil
-		s.att.pendingTextAnchors = nil
-		s.att.nextImageAnchorSeq = 0
-		s.att.nextFileAnchorSeq = 0
-		s.att.nextPasteAnchorSeq = 0
-		if s.att.internalFiles != nil && s.att.internalFiles != files {
-			s.att.internalFiles.Clear()
-		}
+	s.invalidateAttachmentViewer()
+	s.att.attachmentResetEpoch++
+	removeAllAttachmentAnchors(s)
+	s.att.pastedSnippets = nil
+	s.att.expandedSnippetID = ""
+	s.att.attachmentAnchors = nil
+	s.att.knownFileIDs = nil
+	s.att.knownFilesSynced = false
+	s.att.pendingFileAnchors = nil
+	s.att.pendingTextAnchors = nil
+	s.att.nextImageAnchorSeq = 0
+	s.att.nextFileAnchorSeq = 0
+	s.att.nextPasteAnchorSeq = 0
+	if s.att.internalFiles != files {
+		s.clearFileSelection(s.att.internalFiles)
 	}
-	if files != nil && s.ownsFileSource(files) {
-		s.transferFileSelection(files, func() { files.Clear() })
+	s.clearFileSelection(files)
+}
+
+// Suppress only a recursive notification for the same empty source.
+// An observer can switch slots and restore new files into that source.
+func (s *State) clearFileSelection(files *dropzone.State) {
+	if files == nil || !s.ownsFileSource(files) || s.att.clearing == files && files.Len() == 0 {
+		return
 	}
+	prev := s.att.clearing
+	s.att.clearing = files
+	defer func() { s.att.clearing = prev }()
+	s.transferFileSelection(files, func() { files.Clear() })
 }
 
 func (s *State) resetCompletionPopup() {

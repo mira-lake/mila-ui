@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/go-text/typesetting/segmenter"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -407,6 +408,9 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	// Anchor reconciliation can retire native history during this frame.
 	f.slot = state.editorSlotKey()
 	if editor == nil || !editor.Valid() || b.display == nil || f.slot != b.frame.Peek().slot {
+		// The incoming editor publishes its own selection. Do not query a
+		// provider against the outgoing caret while the editor is changing.
+		f.o.Completion.Query = nil
 		return false
 	}
 	if state.ed.hasPendingSel && editor.Composing() {
@@ -481,6 +485,11 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 			editor.SetTextSelection(start, end)
 		}
 	}
+	if start == end || !state.ed.visualStep && state.ed.selecting {
+		state.ed.selectionGap = false
+	} else if state.ed.visualStep && state.ed.selecting {
+		state.ed.selectionGap = state.ed.selectionGap || state.ed.skippedCluster(start, end)
+	}
 	state.ed.selecting = false
 	state.ed.lastDispCaret = end
 	start, end = proj.DisplaySelectionToCanon(min(start, end), max(start, end))
@@ -497,14 +506,43 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	return f.focused || chooser
 }
 
+// TextSelection exposes the bounds of a visual selection. A single
+// horizontal arrow that spans more than one cluster skipped unselected
+// text. Those bounds cannot safely be replayed as a logical selection.
+func (e *editorState) skippedCluster(start, end int) bool {
+	a, z := e.selectionStart, e.selectionEnd
+	if a == start {
+		a, z = z, end
+	} else if z == end {
+		z = start
+	} else {
+		return true
+	}
+	if a > z {
+		a, z = z, a
+	}
+	if z-a < 2 {
+		return false
+	}
+	var seg segmenter.Segmenter
+	if seg.InitWithString(e.pillProj.SliceCanonical(a, z)) != nil {
+		return true
+	}
+	it := seg.GraphemeIterator()
+	return it.Next() && it.Next()
+}
+
 func (s *State) preserveSelection() {
 	if !s.closed && s.ed.readSelection != nil && s.Text == s.ed.lastText {
-		s.setPendingSelection(s.TextSelection())
+		s.restoreSelection(s.draftSelection())
 	}
 }
 
 func (s *State) draftSelection() composercore.DraftSelection {
 	start, end := s.TextSelection()
+	if !s.ed.hasPendingSel && s.ed.selectionGap {
+		start = end
+	}
 	return composercore.DraftSelection{Start: start, End: end, Known: true}
 }
 
@@ -528,7 +566,13 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	state := b.state
 	view := func() *composerFrame { return b.frame.Get() }
 	svc := ui.Current()
-	display := ui.NewSignal(state.ed.editorText)
+	initial := state.ed.editorText
+	// A host may replace the draft and insert a label before the next
+	// frame. Seed the incoming native undo stack with that draft's prose.
+	if state.ed.pendingHistory && len(state.ed.refArchive) > 0 {
+		initial = state.ed.refArchive[len(state.ed.refArchive)-1].display
+	}
+	display := ui.NewSignal(initial)
 	lo, hi := b.liveLineBounds()
 	labelProp := b.o.Label
 	placeholderProp := b.o.Placeholder
@@ -559,6 +603,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		old.ReadOnly(true)
 	}
 	b.editor = editor
+	state.ed.selectionGap = false
 	b.display = display
 	b.nativeText = display.Peek()
 	applyLines := func(minL, maxL int) {
@@ -569,7 +614,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	state.ed.applyLineBounds = applyLines
 	if state.ed.pendingFocusEditor && !b.gate.Blocked() {
 		state.ed.pendingFocusEditor = false
-		editor.AutoFocus()
+		editor.Focus()
 	}
 	ui.Watch(display.Get, func(value, _ string) {
 		if editor.Valid() && b.editor == editor && value != b.nativeText && b.current() {
@@ -786,6 +831,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		case ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd, ui.KeyDown, ui.KeyUp, ui.KeyPageDown, ui.KeyPageUp:
 			if k.Mods&ui.Shift != 0 {
 				state.ed.selecting = true
+				state.ed.visualStep = k.Mods == ui.Shift && (k.Key == ui.KeyLeft || k.Key == ui.KeyRight)
 				state.ed.selectionStart, state.ed.selectionEnd = editor.TextSelection()
 			}
 		}
