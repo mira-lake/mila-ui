@@ -569,7 +569,11 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 				queryEl = panelField(f.Query(), "codeBlockQuery")
 				queryEl.Element.Style(s.Grow(1))
 				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
-				if f.CanReplace() {
+				// A native read-only change can collapse Replace without rebuilding the panel.
+				ui.Show(func() bool {
+					f.Replacing().Get()
+					return f.CanReplace()
+				}, func() {
 					replaceMode := QuietTool(i18n.Live(c, "codeEditorReplace"), icons.Replace())
 					replaceMode.Checked(f.Replacing()).Expanded(f.Replacing())
 					StyleActiveToolWhen(replaceMode, f.Replacing(), .12)
@@ -577,7 +581,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 						rep := f.Replacing()
 						rep.Set(!rep.Peek())
 					})
-				}
+				})
 				closeBtn()
 			})
 
@@ -641,7 +645,9 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 		if prev && !replacing {
 			c.Post(func() {
 				if alive && !winHidden.Peek() && queryEl != nil && queryEl.Valid() && !f.Replacing().Peek() {
-					queryEl.Element.Focus()
+					if panel.Valid() && (panel.FocusWithin() || (!c.Root().FocusWithin() && !c.FocusInOverlay())) {
+						queryEl.Element.Focus(ui.FocusOptions{PreventScroll: true})
+					}
 				}
 			})
 		} else if !prev && replacing {

@@ -266,3 +266,54 @@ func TestEditorDisabledToolReturnsKeyboardFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestFindCollapseLeavesDocumentFocused(t *testing.T) {
+	for _, mode := range []string{"refresh", "remount", "remount-refresh"} {
+		t.Run(mode, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer("text")}
+			ro, show := ui.NewSignal(false), ui.NewSignal(true)
+			var input ui.Element
+			h := testkit.New(t, func() {
+				ui.Show(show, func() {
+					var opts codeeditor.Options
+					if mode == "remount" {
+						opts.ReadOnly = ro.Get
+					}
+					input = codeeditor.CodeEditor(&st, opts)
+				})
+			}, testkit.WithSize(720, 480))
+			h.SetLocale("en")
+			h.Frame()
+			input.Focus()
+			h.Key(ui.Cmd, ui.KeyH)
+			if strings.HasPrefix(mode, "remount") {
+				show.Set(false)
+				h.Frame()
+				show.Set(true)
+				h.SettleFrames(3)
+			}
+			h.MustAccessByRole(ui.RoleTextField, "Replacement text")
+			h.MustAccessByRole(ui.RoleButton, "Find and replace")
+			input.Focus()
+			if !input.Focused() {
+				t.Fatal("document did not take focus")
+			}
+			if mode == "remount" {
+				ro.Set(true)
+			} else {
+				st.ReadOnly = true
+				st.Refresh()
+			}
+			h.SettleFrames(3)
+			if !input.Focused() {
+				t.Error("collapsing replacement stole focus")
+			}
+			if _, ok := h.AccessByRole(ui.RoleTextField, "Replacement text"); ok {
+				t.Error("replacement still open")
+			}
+			if _, ok := h.AccessByRole(ui.RoleButton, "Find and replace"); ok {
+				t.Error("read-only panel retained replace toggle")
+			}
+		})
+	}
+}
