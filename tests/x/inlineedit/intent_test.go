@@ -127,6 +127,8 @@ func TestPresetReviewLayout(t *testing.T) {
 			h.SetLocale("en")
 			top := func() float32 { h.SettleFrames(2); return h.MustAccessNamed("Send").Bounds.Y }
 			prompt := top()
+			last := h.MustAccessNamed("More formal").Bounds
+			bottomInset := prompt - (last.Y + last.H)
 			finish := func() float32 { resolve(t, &s, req, "He goes."); return top() }
 			s.SetInstruction("Fix")
 			h.Frame()
@@ -163,8 +165,13 @@ func TestPresetReviewLayout(t *testing.T) {
 				t.Fatal("request already retired")
 			}
 			h.Frame()
+			preset := h.MustAccessNamed("Fix grammar").Bounds
 			h.MustClick("Fix grammar")
-			check("after failure", finish(), prompt)
+			reserved := max(prompt, preset.Y+preset.H+bottomInset)
+			check("generating after failure", top(), reserved)
+			check("fast review after failure", finish(), reserved)
+			h.MustClick("Try again")
+			check("released after retry", finish(), natural)
 		})
 	}
 }
@@ -189,5 +196,39 @@ func TestPresetClickCannotDismissNewReview(t *testing.T) {
 		if s.Phase() != inlineedit.Review {
 			t.Errorf("embedded=%t: repeat dismissed proposal", embedded)
 		}
+	}
+}
+
+func TestFailedPresetDoubleClickDoesNotSend(t *testing.T) {
+	var s inlineedit.State
+	selectText(t, &s, "He go.", 0, 6)
+	var requests, sends int
+	var req inlineedit.Request
+	h := testkit.New(t, func() {
+		ui.Column().Style(st.Width(250), st.Gap(8)).Children(func() {
+			inlineedit.View(&s, "He go.", inlineedit.Options{
+				Embedded: true,
+				OnRequest: func(r inlineedit.Request) {
+					requests++
+					req = r
+				},
+				OnAccept: func(inlineedit.Change) { t.Fatal("unexpected acceptance") },
+			})
+			ui.Button("Send").Style(st.Width(st.Fill)).OnClick(func() { sends++ })
+		})
+	}, testkit.WithSize(620, 680), testkit.WithReduceMotion(false))
+	h.SetLocale("en")
+	h.MustClick("Fix grammar")
+	h.Advance(time.Second)
+	if !s.Fail(req, "Connection lost. Check your network and try again.") {
+		t.Fatal("stale request")
+	}
+	h.Advance(time.Second)
+	p := h.MustAccessNamed("More formal").Bounds.Center()
+	h.ClickCount(p, 1)
+	h.Advance(120 * time.Millisecond)
+	h.ClickCount(p, 2)
+	if requests != 2 || sends != 0 || s.Phase() != inlineedit.Generating {
+		t.Fatalf("requests=%d sends=%d phase=%v", requests, sends, s.Phase())
 	}
 }
