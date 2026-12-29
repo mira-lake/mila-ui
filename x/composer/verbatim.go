@@ -357,9 +357,11 @@ func handleSyntheticOuterPadDeleteKey(
 	return false
 }
 
-func deleteCanonicalRange(editor *ui.TextAreaElement, state *State, files *dropzone.State, o resolvedOptions, start, end, caret int) {
+func (state *State) deleteRange(start, end, caret int) {
+	if start == 0 {
+		state.ed.selectedCommand = nil
+	}
 	prev := state.Text
-	before := state.ed.refs
 	next := prev[:start] + prev[end:]
 	state.ed.refs = state.refsAfterReplacement(next, start, end, nil)
 	state.Text = next
@@ -367,6 +369,13 @@ func deleteCanonicalRange(editor *ui.TextAreaElement, state *State, files *dropz
 	state.ed.cachedMetaValid = false
 	state.ed.pillProjValid = false
 	state.setPendingCaret(caret)
+}
+
+func deleteCanonicalRange(editor *ui.TextAreaElement, state *State, files *dropzone.State, o resolvedOptions, start, end, caret int) {
+	prev := state.Text
+	before := state.ed.refs
+	prevProj := state.ed.pillProj
+	state.deleteRange(start, end, caret)
 	shrinkShortRefsIfNeeded(state, o.Options, caret, caret)
 	if dropped := collectDroppedAttachmentRefs(before, state.ed.refs); len(dropped) > 0 {
 		revision, text, changes := state.ed.draftRevision, state.Text, state.changes
@@ -377,8 +386,8 @@ func deleteCanonicalRange(editor *ui.TextAreaElement, state *State, files *dropz
 	}
 	state.dismissDraftPreview()
 	state.clearRedoRefArchive()
-	state.archiveRefsSnapshot(prev, state.ed.pillProj.Display, before, false)
 	proj := syncDisplayProjection(state, o)
+	state.archiveChangedPills(prevProj, proj, before, false)
 	editor.ReplaceText(0, math.MaxInt, proj.Display)
 	notifyTextChange(prev, state, o.OnTextChange)
 }

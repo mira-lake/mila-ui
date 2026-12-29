@@ -235,7 +235,8 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	state.ed.lastEditorText = rawDisplay
 	prevText := state.Text
 	beforeRefs := state.ed.refs
-	prevDisplay := state.ed.pillProj.Display
+	prevProj := state.ed.pillProj
+	prevDisplay := prevProj.Display
 	if !before.history {
 		state.clearRedoRefArchive()
 	}
@@ -258,15 +259,11 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 				return
 			}
 		}
-		shrinkShortRefsIfNeeded(state, o.Options, state.ed.lastSelStart, state.ed.lastSelEnd)
+		// Rewriting a restored native snapshot would discard its redo stack.
 		if o.OnTextChange != nil && state.Text != prevText {
 			o.OnTextChange(state.Text)
 		}
 		return
-	}
-	// A verbatim wrapper has display padding but no tracked reference.
-	if o.verbatimWrap && len(beforeRefs) == 0 && state.ed.pillProj.HasPads && len(rawDisplay) < len(prevDisplay) {
-		state.archiveRefsSnapshot(prevText, prevDisplay, nil, before.history && !before.redo)
 	}
 	var decoded string
 	var caretStart int
@@ -312,15 +309,54 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	// removes synthetic pill padding (e.g. settling a manual /command after a
 	// space, dissolving a broken pill back to plain text, or shrinking a
 	// surviving short ref), the caret stays aligned with the edited canonical rune.
-	if !state.ed.hasPendingSel && caretStart >= 0 {
+	if prevProj.HasPads || !state.ed.hasPendingSel && caretStart >= 0 {
 		nextProj := displayProjection(state, o)
-		if nextProj.Display != rawDisplay {
+		// Reconciliation already captured any dropped references.
+		if len(beforeRefs) <= len(state.ed.refs) {
+			state.archiveChangedPills(prevProj, nextProj, beforeRefs, before.history && !before.redo)
+		}
+		if !state.ed.hasPendingSel && caretStart >= 0 && nextProj.Display != rawDisplay {
 			state.setPendingCaret(caretStart)
 		}
 	}
 	if o.OnTextChange != nil && state.Text != prevText {
 		o.OnTextChange(state.Text)
 	}
+}
+
+func (s *State) archiveChangedPills(prev, next composercore.PillProjection, refs []composercore.TrackedRef, redo bool) {
+	if prev.HasPads && paddedSpansChanged(prev, next) {
+		s.archiveRefsSnapshot(prev.Canonical, prev.Display, refs, redo)
+	}
+}
+
+// Prose edits can shift every pill without changing any display padding.
+func paddedSpansChanged(prev, next composercore.PillProjection) bool {
+	j := 0
+	for _, a := range prev.Spans {
+		if !a.Padded {
+			continue
+		}
+		for j < len(next.Spans) && !next.Spans[j].Padded {
+			j++
+		}
+		if j == len(next.Spans) {
+			return true
+		}
+		b := next.Spans[j]
+		if a.Kind != b.Kind || prev.Canonical[a.ByteStart:a.ByteEnd] != next.Canonical[b.ByteStart:b.ByteEnd] ||
+			prev.IsPadAt(a.PillDisplayRuneStart-1) != next.IsPadAt(b.PillDisplayRuneStart-1) ||
+			prev.IsPadAt(a.PillDisplayRuneEnd) != next.IsPadAt(b.PillDisplayRuneEnd) {
+			return true
+		}
+		j++
+	}
+	for ; j < len(next.Spans); j++ {
+		if next.Spans[j].Padded {
+			return true
+		}
+	}
+	return false
 }
 
 func syncDisplayProjection(state *State, o resolvedOptions) composercore.PillProjection {
@@ -399,11 +435,16 @@ func commitCanonicalKeyText(k ui.TextKey, state *State, o resolvedOptions) {
 // the clipboard. A cut goes through the editor's undoable replacement path.
 func (b *composerBinding) copyPillSelection(k ui.TextKey, write func(string), editor *ui.TextAreaElement, lo, hi int) bool {
 	proj := b.state.ed.pillProj
-	if !proj.HasPads || k.Mods != ui.Cmd || (k.Key != ui.KeyC && k.Key != ui.KeyX) || lo >= hi || k.Text() != proj.Display {
+	copyKey := k.Mods == ui.Cmd && k.Key == ui.KeyC || ui.Cmd == ui.Ctrl && k.Mods == ui.Ctrl && k.Key == ui.KeyInsert
+	cutKey := k.Mods == ui.Cmd && k.Key == ui.KeyX || ui.Cmd == ui.Ctrl && k.Mods == ui.Shift && k.Key == ui.KeyDelete
+	if !proj.HasPads || !copyKey && !cutKey || lo >= hi || k.Text() != proj.Display {
 		return false
 	}
+	if cutKey && readers.PeekBool(b.o.ReadOnly) {
+		return true
+	}
 	write(proj.SliceCanonical(lo, hi))
-	if k.Key == ui.KeyX && !readers.PeekBool(b.o.ReadOnly) {
+	if cutKey {
 		b.state.dismissDraftPreview()
 		b.cut(editor, lo, hi)
 	}
@@ -415,13 +456,14 @@ func (b *composerBinding) copyPillSelection(k ui.TextKey, write func(string), ed
 // and restore a copied selection before the next input or posted callback.
 func (b *composerBinding) menuClipboard(editor *ui.TextAreaElement, command string, lo, hi int) func() {
 	st := b.state
-	if command == "copy" || !readers.PeekBool(b.o.ReadOnly) {
-		b.ctx.WriteClipboard(st.ed.pillProj.SliceCanonical(lo, hi))
-		if command == "cut" {
-			st.dismissDraftPreview()
-			b.cut(editor, lo, hi)
-			return nil
-		}
+	if command == "cut" && readers.PeekBool(b.o.ReadOnly) {
+		return nil
+	}
+	b.ctx.WriteClipboard(st.ed.pillProj.SliceCanonical(lo, hi))
+	if command == "cut" {
+		st.dismissDraftPreview()
+		b.cut(editor, lo, hi)
+		return nil
 	}
 	editor.SetTextSelection(lo, lo)
 	text, rev := st.Text, st.ed.draftRevision
@@ -812,7 +854,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			}
 			return true
 		}
-		if handleAtomicRefDeleteKey(k, state, files, o, start, end) {
+		if handleAtomicRefDeleteKey(k, editor, state, files, o, start, end) {
 			return true
 		}
 		if handleAtomicVerbatimDeleteKey(k, editor, state, files, o, start, end) {

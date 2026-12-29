@@ -205,6 +205,7 @@ func atomicRefDeleteTarget(text string, refs []composercore.TrackedRef, key ui.K
 
 func handleAtomicRefDeleteKey(
 	k ui.TextKey,
+	editor *ui.TextAreaElement,
 	state *State,
 	files *dropzone.State,
 	o resolvedOptions,
@@ -235,20 +236,8 @@ func handleAtomicRefDeleteKey(
 		if idx < 0 {
 			return false
 		}
-		prevText := state.Text
-		before := refs
-		removeTrackedReferenceAt(state, idx)
-		shrinkShortRefsIfNeeded(state, o.Options, state.ed.pendingSelStart, state.ed.pendingSelEnd)
-		if dropped := collectDroppedAttachmentRefs(before, state.ed.refs); len(dropped) > 0 {
-			revision, text, changes := state.ed.draftRevision, state.Text, state.changes
-			removeBackingAttachmentsForDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, dropped)
-			if state.closed || changes != state.changes || state.ed.draftRevision != revision || state.Text != text {
-				return true
-			}
-		}
-		state.dismissDraftPreview()
-		commitCanonicalKeyText(k, state, o)
-		notifyTextChange(prevText, state, o.OnTextChange)
+		start, end := referenceDeleteRange(state.Text, refs[idx])
+		deleteCanonicalRange(editor, state, files, o, start, end, utf8.RuneCountInString(state.Text[:start]))
 		return true
 	}
 
@@ -273,46 +262,25 @@ func removeTrackedReferenceAt(state *State, idx int) {
 		state.reconcileRefsWithCaret(-1)
 		return
 	}
+	start, end := referenceDeleteRange(state.Text, target)
+	state.archiveRefsSnapshot(state.Text, state.ed.pillProj.Display, state.ed.refs, false)
+	state.deleteRange(start, end, utf8.RuneCountInString(state.Text[:start]))
+	state.invalidateDisplaySync()
+}
+
+func referenceDeleteRange(text string, target composercore.TrackedRef) (int, int) {
 	start := target.ByteStart
 	end := target.ByteEnd
 	if target.Trigger == composercore.TriggerAttachment {
-		if start > 0 && state.Text[start-1] == ' ' && end < len(state.Text) && state.Text[end] == ' ' {
+		if start > 0 && text[start-1] == ' ' && end < len(text) && text[end] == ' ' {
 			end++
 		}
-	} else if end < len(state.Text) && state.Text[end] == ' ' {
+	} else if end < len(text) && text[end] == ' ' {
 		end++
-	} else if start > 0 && state.Text[start-1] == ' ' {
+	} else if start > 0 && text[start-1] == ' ' {
 		start--
 	}
-	newText := state.Text[:start] + state.Text[end:]
-	removed := end - start
-
-	remaining := make([]composercore.TrackedRef, 0, len(state.ed.refs)-1)
-	for i, existing := range state.ed.refs {
-		if i == idx {
-			continue
-		}
-		if existing.ByteEnd <= start {
-			remaining = append(remaining, existing)
-			continue
-		}
-		if existing.ByteStart >= end {
-			shifted := existing
-			shifted.ByteStart -= removed
-			shifted.ByteEnd -= removed
-			remaining = append(remaining, shifted)
-		}
-	}
-
-	if target.Trigger == composercore.TriggerCommand && target.ByteStart == 0 {
-		state.ed.selectedCommand = nil
-	}
-	state.archiveRefsSnapshot(state.Text, state.ed.pillProj.Display, state.ed.refs, false)
-	state.Text = newText
-	state.ed.lastText = newText
-	state.ed.refs = composercore.ValidateRefs(newText, remaining)
-	state.invalidateDisplaySync()
-	state.setPendingCaret(utf8.RuneCountInString(newText[:start]))
+	return start, end
 }
 
 func hasCanonicalFullTokens(refs []composercore.TrackedRef) bool {

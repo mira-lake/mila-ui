@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -428,5 +429,184 @@ func TestEditorVerbatimCommands(t *testing.T) {
 				t.Fatalf("undo %q", f.state.Text)
 			}
 		})
+	}
+}
+
+func TestVerbatimEditHistory(t *testing.T) {
+	for _, tc := range []struct {
+		mode, token, text, replacement string
+		lo, hi                         int
+	}{
+		{"long", "", "a[[x]]b", "completely longer replacement text", 0, 11},
+		{"equal", "", "a[[x]]b", "1234567890123", 0, 11},
+		{"delimiter", "", "a[[x]]", "yyyyy", 7, 8},
+		{"mixed", "@alpha.go", "a[[word]]b", "x", 12, 26},
+		{"shrink", "@dir/alpha.go", "x[[v]]", "", 18, 18},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			f.opts.VerbatimWrap = prop.True
+			full := ui.NewSignal(tc.mode == "shrink")
+			f.opts.Completion.DisableShortRefs = full.Get
+			text := tc.text
+			var refs []composer.Reference
+			if tc.token != "" {
+				text = tc.token + " " + text
+				refs = []composer.Reference{{ID: "a", Trigger: composer.TriggerMention, Token: tc.token, FullToken: tc.token, RuneEnd: len(tc.token)}}
+			}
+			f.state.ReplaceDraftWithReferences(text, refs)
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			f.editor.SetTextSelection(tc.lo, tc.hi)
+			if tc.mode == "shrink" {
+				f.batch(func() { full.Set(false) }, func() { f.Key(0, ui.KeyBackspace) })
+			} else {
+				f.Type(tc.replacement)
+			}
+			edited := f.state.Text
+			want := tc.replacement
+			switch tc.mode {
+			case "mixed":
+				want = "@alpha.go x"
+			case "shrink":
+				want = "@alpha.go [[v]]"
+			case "delimiter":
+				want = "a[[x]yyyyy"
+			}
+			if edited != want {
+				t.Fatalf("edit %q, want %q", edited, want)
+			}
+			check := func(want string) {
+				t.Helper()
+				got := f.state.References()
+				if f.state.Text != want || len(got) != len(refs) || len(got) > 0 && got[0].ID != "a" {
+					t.Fatalf("got %q refs %+v, want %q", f.state.Text, got, want)
+				}
+				f.Key(ui.Cmd, ui.KeyA)
+				f.Key(ui.Cmd, ui.KeyC)
+				if f.Clipboard() != want {
+					t.Fatalf("clipboard %q", f.Clipboard())
+				}
+			}
+			f.Key(ui.Cmd, ui.KeyZ)
+			check(text)
+			f.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+			check(edited)
+			f.Key(ui.Cmd, ui.KeyZ)
+			check(text)
+		})
+	}
+}
+
+func TestAtomicReferenceHistory(t *testing.T) {
+	f := newCompletionInputTest(t)
+	click(t, f.Harness, "Message composer")
+	f.Type("@a")
+	f.Frame()
+	f.Key(0, ui.KeyEnter)
+	f.Frame()
+	f.Type("tail")
+	f.editor.SetTextSelection(12, 12)
+	f.Key(0, ui.KeyBackspace)
+	f.Frame()
+	f.Key(0, ui.KeyBackspace)
+	f.Frame()
+	check := func(want string, n int) {
+		t.Helper()
+		if f.state.Text != want || len(f.state.References()) != n {
+			t.Fatalf("draft %q refs %v, want %q", f.state.Text, f.state.References(), want)
+		}
+	}
+	check("tail", 0)
+	f.Key(ui.Cmd, ui.KeyZ)
+	check("@alpha.go tail", 1)
+	f.Key(ui.Cmd, ui.KeyZ)
+	check("@alpha.go ", 1)
+	f.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	check("@alpha.go tail", 1)
+	f.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	check("tail", 0)
+}
+
+func TestVerbatimClipboardKeys(t *testing.T) {
+	const text = "123[[456]]"
+	for _, mode := range []string{"copy", "cut", "readonly"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			f.opts.VerbatimWrap = prop.True
+			f.opts.ReadOnly = prop.Flag(mode == "readonly")
+			f.state.ReplaceDraft(text)
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			f.Key(ui.Cmd, ui.KeyA)
+			if mode == "readonly" {
+				f.SetClipboard("kept")
+				seen := false
+				f.editor.ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputCommand {
+						seen = true
+						if lo, hi := f.editor.TextSelection(); lo == hi {
+							t.Error("selection collapsed during cut")
+						}
+					}
+				})
+				f.Command("cut")
+				if !seen || f.Clipboard() != "kept" || f.state.Text != text {
+					t.Fatalf("command %t clipboard %q draft %q", seen, f.Clipboard(), f.state.Text)
+				}
+				return
+			}
+			if ui.Cmd != ui.Ctrl {
+				t.Skip("CUA shortcuts")
+			}
+			if mode == "copy" {
+				f.Key(ui.Ctrl, ui.KeyInsert)
+			} else {
+				f.Key(ui.Shift, ui.KeyDelete)
+			}
+			if f.Clipboard() != text {
+				t.Fatalf("clipboard %q", f.Clipboard())
+			}
+			if mode == "cut" {
+				if f.state.Text != "" {
+					t.Fatalf("cut %q", f.state.Text)
+				}
+				f.Key(ui.Cmd, ui.KeyZ)
+				if f.state.Text != text {
+					t.Fatalf("undo %q", f.state.Text)
+				}
+			}
+		})
+	}
+}
+
+func TestVerbatimHistoryAcrossProseEdits(t *testing.T) {
+	const count = 36
+	f := newCompletionInputTest(t)
+	f.opts.VerbatimWrap = prop.True
+	initial := "a[[x]]b " + strings.Repeat("t", count+1) + "[[v]]"
+	f.state.ReplaceDraft(initial)
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.editor.SetTextSelection(0, 11)
+	f.Type("Q")
+	for i := count + 1; i > 1; i-- {
+		f.editor.SetTextSelection(i+3, i+3)
+		f.Key(0, ui.KeyBackspace)
+	}
+	if f.state.Text != "Q t[[v]]" {
+		t.Fatalf("after deletion %q", f.state.Text)
+	}
+	for range count + 1 {
+		f.Key(ui.Cmd, ui.KeyZ)
+	}
+	if f.state.Text != initial {
+		t.Fatalf("undo %q", f.state.Text)
+	}
+	for range count + 1 {
+		f.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	}
+	if f.state.Text != "Q t[[v]]" {
+		t.Fatalf("redo %q", f.state.Text)
 	}
 }
