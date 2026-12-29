@@ -289,11 +289,26 @@ func menuEntryContent(
 				e := snap.Get().entry
 				return e.Description != "" && !e.InlineDescription
 			}, func() {
+				item.Group()
 				ui.Text(func() string { return snap.Get().entry.Description }).Style(
 					s.FontWeight(s.Regular),
 					s.LineHeight(1.5),
 					paintutil.CaptionSize(tokens),
-					s.TextColor(descriptionColor),
+					// A pointer can remain over an account after keyboard focus leaves it.
+					s.Dynamic(func() s.Attr {
+						base := s.TextColor(descriptionColor())
+						sel, separate := selection()
+						if !separate || sel || highlightedReader.Get() || readers.Flag(pressed) {
+							return base
+						}
+						tok := tokens.Get()
+						bg := tok.MenuRowSurface(false, true, false)
+						if bg == tok.Surface.Hover {
+							return base
+						}
+						ink := paintutil.FitInk(descriptionColor(), bg, theme.ContrastNormalText, tok.Text.Primary)
+						return s.Of(base, s.GroupHover(s.TextColor(ink)))
+					}),
 				).AccessHidden(true)
 			})
 		})
