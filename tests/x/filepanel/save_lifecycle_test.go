@@ -279,3 +279,46 @@ func TestSaveRetryRestoresAutoSaveDisplay(t *testing.T) {
 		})
 	}
 }
+
+func TestRetainedAutoSaveControls(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		for _, action := range []string{"save", "edit"} {
+			t.Run(path+"/"+action, func(t *testing.T) {
+				w := newDraftWindow(t, true, true, path)
+				w.Advance(time.Second)
+				w.expectWrites(t, 1, "1", "B")
+				w.replace("BC")
+				w.visible.Set(false)
+				w.Frame()
+				w.replies[0]("2", nil)
+				w.visible.Set(true)
+				w.Frame()
+				w.Advance(time.Second)
+				w.expectWrites(t, 1, "1", "B")
+				check := func(want bool) {
+					t.Helper()
+					_, dot := w.Find("Unsaved changes")
+					_, save := w.AccessByRole(ui.RoleButton, "Save")
+					if !w.view.HasUnsavedChanges() || dot != want || save != want {
+						t.Fatalf("retained draft: dirty=%v dot=%v save=%v, want controls=%v", w.view.HasUnsavedChanges(), dot, save, want)
+					}
+				}
+				check(true)
+				want := "BC"
+				if action == "save" {
+					if err := w.Click("Save"); err != nil {
+						t.Fatal(err)
+					}
+					w.Frame()
+				} else {
+					clickEditorBody(t, w.Tester, path)
+					want = "BCD"
+					w.replace(want)
+				}
+				check(false)
+				w.Advance(time.Second)
+				w.expectWrites(t, 2, "2", want)
+			})
+		}
+	}
+}

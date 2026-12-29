@@ -683,7 +683,9 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	readAutoSaveActive := func() bool {
 		d := readDoc()
 		state.documentGeneration().Get()
-		return prefs.AutoSave && !state.save.queue.paused() &&
+		// A retained draft has no timer after remount until another edit.
+		q := state.save.queue
+		return prefs.AutoSave && q != nil && !q.paused() && (q.flight != nil || state.save.activeTarget()) &&
 			readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
 	}
 
