@@ -22,6 +22,7 @@ type saveSession struct {
 	richReceipt *string
 	baseline    uint64
 	mdBase      string
+	withdrawn   *string        // Published draft still visible after its release.
 	hostDraft   *draftSnapshot // Last shared draft, whether imported or reported.
 }
 
@@ -112,6 +113,7 @@ func (q *saveSession) composing() bool {
 // baseline before notifying observers that can synchronously switch files.
 func (q *saveSession) confirm(changed bool, markdown string) {
 	if changed || q.mdBase != markdown {
+		q.withdrawn = nil
 		q.baseline++
 		q.mdBase = markdown
 	}
@@ -268,16 +270,13 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 			p.restoreConfirmed(q)
 			p.paths[key.path] = q
 		}
+	} else if q.flight == nil || q.pendingOverwrite() {
+		p.observe(q, doc, false)
 	} else {
-		if q.pendingOverwrite() {
-			p.observe(q, doc, false)
-		} else {
-			q.key = key
-			p.publish(q, doc, false)
-			if q.flight != nil {
-				q.flight.latest = nil
-			}
-		}
+		// A parked submission can already be superseded before its receipt.
+		q.key = key
+		p.publish(q, doc, false)
+		q.flight.latest = nil
 	}
 	q.editor = &e
 	p.queue = q

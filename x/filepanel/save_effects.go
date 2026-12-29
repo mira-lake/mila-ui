@@ -159,6 +159,10 @@ func (p *savePipeline) run(e saveEffect) {
 				// observe may have queued the same release while checking this one.
 				p.discard(q.key.path, reportDraft)
 			}
+			q.withdrawn = nil
+			if e.draft == nil && doc != nil && doc.Revision == q.base {
+				q.withdrawn = doc.Draft
+			}
 			q.hostDraft = e.draft
 			p.onSaved(q.key.path, e.draft.reader())
 		}
@@ -272,19 +276,12 @@ func (p *savePipeline) releaseDrafts(doc *Document) *Document {
 			continue
 		}
 		if samePath && doc.Draft != nil {
-			next := *doc
-			doc = &next
 			if *doc.Draft != release.read() {
-				// A replacement draft supersedes parked history, including a
-				// confirmed snapshot restored before its revision was published.
-				if q := p.queue; q != nil && (q.buffer != nil || q.markdown != nil) && !q.dirty() {
-					a := q.capture()
-					next.Content = a.text(q.key.kind)
-					q.buffer, q.markdown = nil, nil
-				}
 				continue
 			}
+			next := *doc
 			next.Draft = nil
+			doc = &next
 		}
 		p.enqueue(saveEffect{kind: reportDraft, session: release.session})
 	}
@@ -310,6 +307,30 @@ func (p *savePipeline) importDraft(doc *Document) *Document {
 			return &clean
 		}
 	}
+	q.withdrawn = nil
 	q.hostDraft = &draftSnapshot{saveAttempt: saveAttempt{markdown: draft}, baseline: q.baseline}
 	return doc
+}
+
+// Both a parked editor and a delayed confirmation can supply the saved
+// bytes. A new host draft belongs on top of those bytes, even if the
+// published revision has not caught up with the receipt yet.
+func (p *savePipeline) restoreDraft(doc *Document) *Document {
+	q := p.queue
+	if doc.Draft == nil || q.buffer == nil && q.markdown == nil || q.flight != nil || q.dirty() {
+		return doc
+	}
+	if q.withdrawn != nil && *q.withdrawn == *doc.Draft {
+		return doc
+	}
+	a := q.capture()
+	saved := a.text(q.key.kind)
+	if saved == *doc.Draft {
+		return doc
+	}
+	next := *doc
+	next.Content = saved
+	p.settle(q, &next, nil)
+	q.buffer, q.markdown = nil, nil
+	return &next
 }

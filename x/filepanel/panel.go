@@ -709,7 +709,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	data.Document = state.reconcileSave(data.Document)
 	state.save.syncHistory(resolveOpenFiles(data))
 	q := state.save.queue
-	data.Document = state.save.releaseDrafts(data.Document)
+
 	doc := data.Document
 	kind := resolveDocumentKind(doc)
 	// Resetting a forced source view can reparse the previous rich document.
@@ -785,8 +785,11 @@ func (s *State) reconcileSave(doc *Document) *Document {
 	if s.hasMDSynced {
 		synced = &s.mdSyncedKey
 	}
-	if s.save.reconcile(doc, synced, false, s.saveEditor()) {
+	load := s.save.reconcile(doc, synced, false, s.saveEditor())
+	doc = s.save.releaseDrafts(doc)
+	if load {
 		s.loadGen++
+		doc = s.save.restoreDraft(doc)
 	}
 	return doc
 }
