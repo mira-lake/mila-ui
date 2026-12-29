@@ -216,7 +216,7 @@ func buildCalendarHeader(
 					return
 				}
 				month := ShiftMonth(g.navMonth, index)
-				g.state.nav.ToggleZoom(month, index)
+				g.state.nav.ToggleZoom(month, index, g.cons)
 				g.state.bump()
 			})
 			ui.Box().Style(s.MinWidth(0), s.Grow(1))

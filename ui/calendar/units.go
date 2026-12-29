@@ -341,7 +341,7 @@ func mountCalendarUnitButton(
 			return
 		}
 		if g.zoom {
-			g.state.nav.SelectZoomMonth(idx, d)
+			g.state.nav.SelectZoomMonth(idx, d, g.cons)
 			g.state.bump()
 		} else {
 			g.state.nav.SelectUnit(idx)

@@ -197,3 +197,36 @@ func TestCalendarEmptyUnitPageArrowKeyNavAnchorsPointer(t *testing.T) {
 		t.Fatal("first pointer movement after PageDown from empty unit page arrow failed to exit KeyNav and restore hover")
 	}
 }
+
+func TestCalendarSecondHeadingBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name, month, first, second string
+		cons                       calendar.DateConstraints
+		rtl                        bool
+	}{
+		{"minimum", "Mar", "March 2026", "April 2026", calendar.DateConstraints{Min: calDay(2026, 3, 1)}, false},
+		{"maximum", "Dec", "November 2026", "December 2026", calendar.DateConstraints{Max: calDay(2026, 12, 15)}, false},
+		{"disabled first", "Nov", "October 2026", "November 2026", calendar.DateConstraints{DisabledDate: func(d time.Time) bool { return d.Day() == 1 }}, false},
+		{"previous year", "Jan", "December 2025", "January 2026", calendar.DateConstraints{}, false},
+		{"rtl", "Jan", "December 2025", "January 2026", calendar.DateConstraints{DisabledDate: func(d time.Time) bool { return d.Day() == 1 }}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state calendar.State
+			val := newCalValue(calendar.CalendarValue{})
+			tt := testkit.New(t, func() {
+				calendar.Calendar(&state, val, calendar.Options{Today: constTime(calDay(2026, 5, 12)), Months: 2, Constraints: constConstraints(tc.cons)})
+			}, testkit.WithSize(900, 510), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			if tc.rtl {
+				tt.SetDirection(ui.RightToLeft)
+				tt.Frame()
+			}
+			calClick(t, tt.Tester, "June 2026")
+			calClick(t, tt.Tester, tc.month)
+			tt.SettleFrames(3)
+			if !tt.HasText(tc.first) || !tt.HasText(tc.second) {
+				t.Errorf("expected %s and %s, got %v", tc.first, tc.second, tt.Texts())
+			}
+		})
+	}
+}
