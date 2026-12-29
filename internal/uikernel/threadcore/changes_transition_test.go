@@ -290,3 +290,35 @@ func TestReviewFollowsUniqueStagingMove(t *testing.T) {
 		t.Error("inherited mark after edit")
 	}
 }
+
+func TestReviewStagingMoveChecksWorkspaceAndPartialCounts(t *testing.T) {
+	t.Run("root-and-size", func(t *testing.T) {
+		var tr ChangesReviewTracker
+		var viewed map[string]string
+		var expanded map[string]bool
+		f := ChangeFileMeta{RootPath: "/one", Scope: ChangeScopeUncommitted, Path: "a", Kind: ChangeFileBinary, Revision: "1", ByteSizeHint: 100}
+		syncReviewFiles(&tr, viewed, &expanded, f)
+		tr.SetFileViewed(&viewed, f.Path, f.Revision, false, true)
+		f.RootPath = "/two"
+		f.Staged = true
+		f.ByteSizeHint = 200
+		syncReviewFiles(&tr, viewed, &expanded, f)
+		if tr.IsFileViewed(viewed, f.Path, f.Revision, true) {
+			t.Fatal("viewed mark crossed workspace root")
+		}
+	})
+	t.Run("partial-diff-counts", func(t *testing.T) {
+		var tr ChangesReviewTracker
+		var viewed map[string]string
+		var expanded map[string]bool
+		f := ChangeFileMeta{Path: "a.txt", OldText: "base\n", Added: 1}
+		syncReviewFiles(&tr, viewed, &expanded, f)
+		tr.SetFileViewed(&viewed, f.Path, f.Revision, false, true)
+		f.Staged = true
+		f.Added = 3
+		syncReviewFiles(&tr, viewed, &expanded, f)
+		if tr.IsFileViewed(viewed, f.Path, f.Revision, true) {
+			t.Fatal("viewed mark followed modified partial diff")
+		}
+	})
+}

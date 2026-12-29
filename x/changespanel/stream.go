@@ -358,7 +358,7 @@ func renderChangeFileSection(
 					})
 				}
 				syncEntry := func(m *changesStreamModel, item *changeStreamItem) (float32, bool) {
-					h, diffChanged := syncChangeDiffEntry(entry, item.file, sourceOf(m.snap.data, item.file), bk == 3, diffLayout(m.split.Peek()), state, prefs)
+					h, diffChanged := syncChangeDiffEntry(entry, item.file, sourceOf(m.snap.data, item.file).ChangeFileIdentity, bk == 3, diffLayout(m.split.Peek()), state, prefs)
 					annChanged := configureDiffAnnotations(state, m.snap.data, o, item.file, item.fileKey, entry, item.notes, measured)
 					return h, diffChanged || annChanged
 				}
@@ -462,6 +462,10 @@ func renderChangeFileSection(
 // the outer stream owns scrolling, so follow the destination until a layout
 // leaves both its position and the annotation revision unchanged.
 func (state *State) followNoteLine(entry *changeDiffEntry, viewport, diff ui.Element, revision ui.Reader[uint64]) {
+	if !state.pendingScrollSource.SameContent(entry.source, false, false) {
+		state.cancelJump()
+		return
+	}
 	d := &entry.state
 	start := d.ScrollY()
 	var previous float32 = -1
@@ -469,6 +473,10 @@ func (state *State) followNoteLine(entry *changeDiffEntry, viewport, diff ui.Ele
 	var align, cancel func()
 	align = func() {
 		if state.pendingScrollLine <= 0 || state.pendingScrollFileKey != entry.key || d.Comparing() {
+			return
+		}
+		if !state.pendingScrollSource.SameContent(entry.source, false, false) {
+			state.cancelJump()
 			return
 		}
 		side := editor.DiffNew
@@ -548,10 +556,10 @@ func renderStickyFileHeader(
 		}
 		return panelchrome.TextIn(c, "threadPanelChangesMarkViewed", nil)
 	}
-	var source reviewSource
+	var source threadcore.ChangeFileIdentity
 	var version, menuVersion uint64
 	current := func() bool {
-		return source.matches(derefChangesData(panelchrome.PeekPtr(state.source)))
+		return matchesFileIdentity(source, derefChangesData(panelchrome.PeekPtr(state.source)))
 	}
 	toggleViewed := func() {
 		cur := entryData.Peek()
@@ -596,9 +604,9 @@ func renderStickyFileHeader(
 	contextOpen := ui.NewSignal(false)
 	// Keep the row mounted, but retire actions targeting an earlier source.
 	readers.WatchChange(func() any { return entryData.Get() }, func() {
-		var next reviewSource
+		var next threadcore.ChangeFileIdentity
 		if item := entryData.Peek(); item != nil {
-			next = sourceOf(model.Peek().snap.data, item.file)
+			next = sourceOf(model.Peek().snap.data, item.file).ChangeFileIdentity
 		}
 		if source == next {
 			return

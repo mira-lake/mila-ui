@@ -142,7 +142,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			}
 		}
 		validateInlineDraft(state, d, dupPaths)
-		state.syncRevisions(d.Files, d.AllowStaging, dupPaths)
+		state.syncRevisions(d, dupPaths)
 
 		indexOnLeft := prefs.EffectiveIndexPosition() == IndexLeft
 		bodyMode := 1
@@ -886,7 +886,7 @@ func filterChangeFiles(files []File, hideTests bool, query string, draft *inline
 	indices, all := threadcore.FilterChangeFileIndices(len(files), hideTests, query, func(i int) (string, bool) {
 		file := files[i]
 		// Reveal only the requested draft without changing the saved preference.
-		reveal := draft != nil && draft.reveal && !draft.stale && draft.path == file.Path && draft.staged == file.Staged
+		reveal := draft != nil && draft.reveal && !draft.stale && draft.Path == file.Path && draft.Staged == file.Staged
 		return file.Path, file.IsTest && !reveal
 	})
 	if all {
@@ -952,6 +952,7 @@ func findChangeFile(files []File, targetPath string, preferStaged, hasPrefer boo
 func (s *State) cancelJump() {
 	s.pendingJumpKey = threadcore.ChangeEntryKey{}
 	s.pendingScrollFileKey = threadcore.ChangeEntryKey{}
+	s.pendingScrollSource = threadcore.ChangeFileIdentity{}
 	s.pendingScrollLine = 0
 	s.pendingScrollOld = false
 }

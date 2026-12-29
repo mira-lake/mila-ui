@@ -1,6 +1,9 @@
 package threadcore
 
-import "sort"
+import (
+	"crypto/sha256"
+	"sort"
+)
 
 // ChangeScope identifies the comparison range displayed by ChangesPanel.
 type ChangeScope string
@@ -132,6 +135,8 @@ type changeLargeCacheEntry struct {
 // ChangeFileMeta carries the UI-free metadata of one changed file entry for
 // revision sync, large-file classification, and review progress counting.
 type ChangeFileMeta struct {
+	RootPath      string
+	Scope         ChangeScope
 	OldPath       string
 	Path          string
 	BaseName      string
@@ -148,12 +153,108 @@ type ChangeFileMeta struct {
 	NewText       string
 }
 
+// ChangeFileIdentity summarizes one changed file entry's workspace, location,
+// metadata, and hashed diff buffers without retaining source text memory.
+type ChangeFileIdentity struct {
+	RootPath      string
+	Scope         ChangeScope
+	Path          string
+	OldPath       string
+	Kind          ChangeFileKind
+	AllowStaging  bool
+	Staged        bool
+	Revision      string
+	Added         uint64
+	Deleted       uint64
+	LineCountHint int
+	ByteSizeHint  int
+	HasOldText    bool
+	HasNewText    bool
+	OldSum        [sha256.Size]byte
+	NewSum        [sha256.Size]byte
+}
+
+// MakeChangeFileIdentity builds the canonical identity for one changed file entry.
+func MakeChangeFileIdentity(f ChangeFileMeta, allowStaging bool) ChangeFileIdentity {
+	id := ChangeFileIdentity{
+		RootPath:      f.RootPath,
+		Scope:         f.Scope,
+		Path:          f.Path,
+		OldPath:       f.OldPath,
+		Kind:          f.Kind,
+		AllowStaging:  allowStaging,
+		Staged:        f.Staged,
+		Revision:      f.Revision,
+		Added:         f.Added,
+		Deleted:       f.Deleted,
+		LineCountHint: f.LineCountHint,
+		ByteSizeHint:  f.ByteSizeHint,
+		HasOldText:    f.OldText != "",
+		HasNewText:    f.NewText != "",
+	}
+	if id.HasOldText {
+		id.OldSum = sha256.Sum256([]byte(f.OldText))
+	}
+	if id.HasNewText {
+		id.NewSum = sha256.Sum256([]byte(f.NewText))
+	}
+	return id
+}
+
+// HasCompleteText reports whether the entry carries non-empty diff text that
+// does not contradict caller-supplied added or deleted line counts.
+func (id ChangeFileIdentity) HasCompleteText() bool {
+	if id.Kind == ChangeFileBinary || (!id.HasOldText && !id.HasNewText) {
+		return false
+	}
+	if id.Added > 0 && !id.HasNewText {
+		return false
+	}
+	if id.Deleted > 0 && !id.HasOldText {
+		return false
+	}
+	return true
+}
+
+// HasContentEvidence reports whether the entry has an explicit revision or
+// complete diff text to verify unchanged content across a staging move.
+func (id ChangeFileIdentity) HasContentEvidence() bool {
+	return id.Revision != "" || id.HasCompleteText()
+}
+
+// SameBuffers reports whether other represents the same entry and diff buffers,
+// ignoring only a revision-tag change.
+func (id ChangeFileIdentity) SameBuffers(other ChangeFileIdentity) bool {
+	other.Revision = id.Revision
+	return id == other
+}
+
+// SameContent reports whether other matches id's unchanged file content.
+// When allowStagingMove is true, Staged may differ only when AllowStaging is
+// enabled and id carries verifiable content evidence. When requireRevision is
+// false, a revision-tag change is allowed if id carries complete diff text.
+func (id ChangeFileIdentity) SameContent(other ChangeFileIdentity, allowStagingMove, requireRevision bool) bool {
+	if id.Staged != other.Staged {
+		if !allowStagingMove || !id.AllowStaging || !other.AllowStaging || !id.HasContentEvidence() {
+			return false
+		}
+		other.Staged = id.Staged
+	}
+	if id.Revision != other.Revision {
+		if requireRevision || !id.HasCompleteText() {
+			return false
+		}
+		other.Revision = id.Revision
+	}
+	return id == other
+}
+
 // ChangesReviewTracker holds pure, UI-independent per-entry viewed state,
 // staged-duplicate expansion overrides, revision transition history, and
 // large-file threshold caches for ChangesState. Its zero value is ready to use.
 type ChangesReviewTracker struct {
 	viewedEntries         map[string]viewedPath
-	lastSeen              map[ChangeEntryKey]reviewContent
+	lastSeen              map[ChangeEntryKey]ChangeFileIdentity
 	autoCollapsedByViewed map[ChangeEntryKey]bool
 	expandedStaged        map[string]bool
 	largeCache            map[ChangeEntryKey]changeLargeCacheEntry
@@ -164,12 +265,6 @@ type ChangesReviewTracker struct {
 type viewedPath struct {
 	host            string
 	regular, staged viewedMark
-}
-
-type reviewContent struct {
-	oldPath                    string
-	kind                       ChangeFileKind
-	revision, oldText, newText string
 }
 
 type viewedMark struct {
@@ -215,8 +310,8 @@ func (t *ChangesReviewTracker) SetViewed(revisions *map[string]string, path, rev
 			}
 			a, regular := t.lastSeen[ChangeEntryKey{Path: path}]
 			b, staged := t.lastSeen[ChangeEntryKey{Path: path, Staged: true}]
-			if regular && staged && a.revision != b.revision && (a.revision == revision || b.revision == revision) {
-				t.SetFileViewed(revisions, path, revision, b.revision == revision, true)
+			if regular && staged && a.Revision != b.Revision && (a.Revision == revision || b.Revision == revision) {
+				t.SetFileViewed(revisions, path, revision, b.Revision == revision, true)
 				return
 			}
 		}
@@ -261,8 +356,8 @@ func (t *ChangesReviewTracker) SetFileViewed(revisions *map[string]string, path,
 	if v.host != prevHost {
 		v = viewedPath{}
 		if prevHost != "" {
-			if otherRev, ok := t.lastSeen[ChangeEntryKey{Path: path, Staged: !staged}]; ok && RevisionToken(otherRev.revision) == prevHost {
-				*v.side(!staged) = viewedMark{revision: otherRev.revision, set: true}
+			if otherRev, ok := t.lastSeen[ChangeEntryKey{Path: path, Staged: !staged}]; ok && RevisionToken(otherRev.Revision) == prevHost {
+				*v.side(!staged) = viewedMark{revision: otherRev.Revision, set: true}
 			}
 		}
 	}
@@ -458,7 +553,7 @@ func (t *ChangesReviewTracker) SyncRevisions(
 		return
 	}
 	if t.lastSeen == nil {
-		t.lastSeen = make(map[ChangeEntryKey]reviewContent, count)
+		t.lastSeen = make(map[ChangeEntryKey]ChangeFileIdentity, count)
 	}
 	for i := range count {
 		f := metaAt(i)
@@ -474,13 +569,13 @@ func (t *ChangesReviewTracker) SyncRevisions(
 				delete(t.expandedStaged, f.Path)
 			}
 		}
-		content := reviewContent{f.OldPath, f.Kind, f.Revision, f.OldText, f.NewText}
+		content := MakeChangeFileIdentity(f, allowStaging)
 		prev, seen := t.lastSeen[key]
-		if !seen && allowStaging && !duplicate && (f.Revision != "" || f.OldText != "" || f.NewText != "") {
+		if !seen && allowStaging && !duplicate {
 			// A move has one side before and after. Never inherit a sibling's
 			// mark when a pair splits or merges, even for equal revisions.
 			from := ChangeEntryKey{Path: f.Path, Staged: !f.Staged}
-			if old, ok := t.lastSeen[from]; ok && old == content {
+			if old, ok := t.lastSeen[from]; ok && old.SameContent(content, true, true) {
 				if marks, ok := t.viewedEntries[f.Path]; ok && marks.host == viewedRevisions[f.Path] {
 					*marks.side(f.Staged) = *marks.side(from.Staged)
 					*marks.side(from.Staged) = viewedMark{}
@@ -493,9 +588,9 @@ func (t *ChangesReviewTracker) SyncRevisions(
 				delete(t.lastSeen, from)
 			}
 		}
-		if seen && prev.revision != f.Revision {
+		if seen && prev.RootPath == content.RootPath && prev.Scope == content.Scope && prev.Revision != f.Revision {
 			wasAuto := t.autoCollapsedByViewed[key]
-			wasViewed := t.WasEntryViewedForToken(viewedRevisions, f.Path, f.Staged, RevisionToken(prev.revision))
+			wasViewed := t.WasEntryViewedForToken(viewedRevisions, f.Path, f.Staged, RevisionToken(prev.Revision))
 			delete(t.autoCollapsedByViewed, key)
 			baseName := f.BaseName
 			if baseName == "" {

@@ -231,6 +231,7 @@ type State struct {
 	rootHandle           ui.Element
 	pendingJumpKey       threadcore.ChangeEntryKey
 	pendingScrollFileKey threadcore.ChangeEntryKey
+	pendingScrollSource  threadcore.ChangeFileIdentity
 	pendingScrollLine    int
 	pendingScrollOld     bool
 	source               *ui.Signal[*Data]
@@ -239,39 +240,52 @@ type State struct {
 	draftInputHandle     ui.Element
 }
 
-// A review follows the actual file side, independent of its current display key.
-type reviewTarget struct {
-	root, path, oldPath string
-	scope               Scope
-	staged, hasStaged   bool
-	kind                FileKind
+type reviewSource struct {
+	threadcore.ChangeFileIdentity
+	oldText, newText string
 }
 
-type reviewSource struct {
-	reviewTarget
-	revision, oldText, newText string
+func changeFileMeta(data Data, file File) threadcore.ChangeFileMeta {
+	scope := data.Scope
+	if scope == "" {
+		scope = changesActiveScope(data)
+	}
+	baseName, _ := pathcore.SplitDisplayPath(file.Path)
+	return threadcore.ChangeFileMeta{
+		RootPath:      data.RootPath,
+		Scope:         threadcore.ChangeScope(scope),
+		OldPath:       file.OldPath,
+		Path:          file.Path,
+		BaseName:      baseName,
+		Kind:          threadcore.ChangeFileKind(file.Kind),
+		Revision:      file.Revision,
+		Staged:        file.Staged,
+		IsTest:        file.IsTest,
+		IsGenerated:   file.IsGenerated,
+		Added:         file.Added,
+		Deleted:       file.Deleted,
+		LineCountHint: file.LineCount,
+		ByteSizeHint:  file.ByteSize,
+		OldText:       file.OldText,
+		NewText:       file.NewText,
+	}
 }
 
 func sourceOf(data Data, file File) reviewSource {
 	return reviewSource{
-		reviewTarget: reviewTarget{
-			root: data.RootPath, path: file.Path, oldPath: file.OldPath, scope: data.Scope,
-			staged: file.Staged, hasStaged: data.AllowStaging, kind: file.Kind,
-		},
-		revision: file.Revision, oldText: file.OldText, newText: file.NewText,
+		ChangeFileIdentity: threadcore.MakeChangeFileIdentity(changeFileMeta(data, file), data.AllowStaging),
+		oldText:            file.OldText,
+		newText:            file.NewText,
 	}
 }
 
-func (source reviewSource) sameBuffers(other reviewSource) bool {
-	return source.reviewTarget == other.reviewTarget && source.oldText == other.oldText && source.newText == other.newText
+func matchesFileIdentity(id threadcore.ChangeFileIdentity, data Data) bool {
+	file, ok := findChangeFile(data.Files, id.Path, id.Staged, data.AllowStaging)
+	return ok && threadcore.MakeChangeFileIdentity(changeFileMeta(data, file), data.AllowStaging) == id
 }
 
 func (source reviewSource) matches(data Data) bool {
-	if data.Scope == "" {
-		data.Scope = changesActiveScope(data)
-	}
-	file, ok := findChangeFile(data.Files, source.path, source.staged, data.AllowStaging)
-	return ok && sourceOf(data, file) == source
+	return matchesFileIdentity(source.ChangeFileIdentity, data)
 }
 
 type inlineDraft struct {
@@ -356,7 +370,7 @@ func makeChangesDiffKey(file File, ignoreWhitespace bool) threadcore.ChangesDiff
 
 type changeDiffEntry struct {
 	key        threadcore.ChangeEntryKey
-	source     reviewSource
+	source     threadcore.ChangeFileIdentity
 	diffKey    threadcore.ChangesDiffKey
 	synced     bool
 	state      editor.DiffState
@@ -512,26 +526,9 @@ func (s *State) resolveEntryExpanded(fileKey threadcore.ChangeEntryKey) bool {
 	return s.reviewTracker.ResolveEntryExpanded(s.Expanded, fileKey)
 }
 
-func (s *State) syncRevisions(files []File, allowStaging bool, dupPaths map[string]bool) {
-	s.reviewTracker.SyncRevisions(s.ViewedRevisions, &s.Expanded, len(files), allowStaging, dupPaths, func(i int) threadcore.ChangeFileMeta {
-		f := files[i]
-		baseName, _ := pathcore.SplitDisplayPath(f.Path)
-		return threadcore.ChangeFileMeta{
-			OldPath:       f.OldPath,
-			Path:          f.Path,
-			BaseName:      baseName,
-			Kind:          threadcore.ChangeFileKind(f.Kind),
-			Revision:      f.Revision,
-			Staged:        f.Staged,
-			IsTest:        f.IsTest,
-			IsGenerated:   f.IsGenerated,
-			Added:         f.Added,
-			Deleted:       f.Deleted,
-			LineCountHint: f.LineCount,
-			ByteSizeHint:  f.ByteSize,
-			OldText:       f.OldText,
-			NewText:       f.NewText,
-		}
+func (s *State) syncRevisions(data Data, dupPaths map[string]bool) {
+	s.reviewTracker.SyncRevisions(s.ViewedRevisions, &s.Expanded, len(data.Files), data.AllowStaging, dupPaths, func(i int) threadcore.ChangeFileMeta {
+		return changeFileMeta(data, data.Files[i])
 	})
 }
 

@@ -129,3 +129,48 @@ func TestInlineDeleteBeforeLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestNoteMetadataRefresh(t *testing.T) {
+	for _, field := range []string{"end", "revision"} {
+		t.Run(field, func(t *testing.T) {
+			n := changespanel.ReviewNote{ID: "n", Path: "a.go", Line: 1, Body: "Check"}
+			d := changespanel.Data{
+				Files: []changespanel.File{{Path: n.Path, Revision: "r1", NewText: "one"}},
+				Notes: []changespanel.ReviewNote{n},
+			}
+			var st changespanel.State
+			st.ExpandAll(d.Files)
+			var calls []string
+			tt, src := reviewPanel(t, &st, &d, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{
+				OnDeleteNote: func(id string) { calls = append(calls, id) },
+			})
+			if err := tt.Focus("Delete note"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.KeyPress(0, ui.KeySpace)
+			if len(calls) != 0 {
+				t.Fatal("activated on key down")
+			}
+			if field == "end" {
+				n.EndLine = n.Line
+			} else {
+				n.Revision = "r1"
+			}
+			next := d
+			next.Notes = []changespanel.ReviewNote{n}
+			src.Set(&next)
+			for range 3 {
+				tt.Frame()
+			}
+			if !tt.Focused("Delete note") {
+				t.Error("lost delete focus")
+			}
+			tt.KeyRelease(0, ui.KeySpace)
+			tt.Frame()
+			if len(calls) != 1 || calls[0] != "n" {
+				t.Fatalf("deletes=%v", calls)
+			}
+		})
+	}
+}

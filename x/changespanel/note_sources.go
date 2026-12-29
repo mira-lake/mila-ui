@@ -1,7 +1,6 @@
 package changespanel
 
 import (
-	"crypto/sha256"
 	"strings"
 	"unicode/utf8"
 
@@ -58,6 +57,11 @@ func noteIdentity(root string, n ReviewNote) noteKey {
 		key.staged, key.hasStaged = *n.Staged, true
 		n.Staged = nil
 	}
+	if n.Line <= 0 {
+		n.Line, n.EndLine = 0, 0
+	} else if n.EndLine <= n.Line {
+		n.EndLine = 0
+	}
 	if n.ID != "" {
 		n.Body = ""
 	}
@@ -69,10 +73,8 @@ func noteIdentity(root string, n ReviewNote) noteKey {
 type noteAnchors map[noteKey][]noteAnchor
 
 type noteOrigin struct {
-	reviewTarget
-	revision           string
-	oldSum, newSum     [sha256.Size]byte
-	duplicate, hasText bool
+	threadcore.ChangeFileIdentity
+	duplicate bool
 }
 
 type noteAnchor struct {
@@ -83,20 +85,21 @@ type noteAnchor struct {
 // Suspended scopes must not keep entire source buffers alive.
 func (source reviewSource) origin(duplicate bool) noteOrigin {
 	return noteOrigin{
-		reviewTarget: source.reviewTarget, revision: source.revision, duplicate: duplicate,
-		oldSum: sha256.Sum256([]byte(source.oldText)), newSum: sha256.Sum256([]byte(source.newText)),
-		hasText: source.oldText != "" || source.newText != "",
+		ChangeFileIdentity: source.ChangeFileIdentity,
+		duplicate:          duplicate,
 	}
+}
+
+func (source reviewSource) hasExcerptSide(oldSide bool) bool {
+	if oldSide {
+		return source.HasOldText
+	}
+	return source.HasNewText
 }
 
 func (anchors noteAnchors) matches(key noteKey, current noteOrigin) bool {
 	for _, a := range anchors[key] {
-		target := current.reviewTarget
-		if !current.duplicate && !a.duplicate && target.hasStaged {
-			target.staged = a.staged
-		}
-		if target == a.reviewTarget && current.oldSum == a.oldSum && current.newSum == a.newSum &&
-			(current.revision == a.revision || current.hasText) {
+		if a.SameContent(current.ChangeFileIdentity, !current.duplicate && !a.duplicate, false) {
 			return true
 		}
 	}
@@ -104,13 +107,41 @@ func (anchors noteAnchors) matches(key noteKey, current noteOrigin) bool {
 }
 
 func (anchors noteAnchors) complete(root string, n ReviewNote) ReviewNote {
-	if sources := anchors[noteIdentity(root, n)]; len(sources) > 0 {
-		if n.Revision == "" {
-			n.Revision = sources[0].revision
+	sources := anchors[noteIdentity(root, n)]
+	if len(sources) == 0 {
+		return n
+	}
+	var rev, snip string
+	revSet, revSame := false, true
+	snipSet, snipSame := false, true
+	matched := 0
+	for _, a := range sources {
+		if n.Revision != "" && a.Revision != n.Revision {
+			continue
 		}
-		if n.Snippet == "" {
-			n.Snippet = sources[0].snippet
+		if n.Line > 0 && n.Snippet != "" && a.snippet != "" && a.snippet != n.Snippet {
+			continue
 		}
+		matched++
+		if !revSet {
+			rev, revSet = a.Revision, true
+		} else if rev != a.Revision {
+			revSame = false
+		}
+		if !snipSet {
+			snip, snipSet = a.snippet, true
+		} else if snip != a.snippet {
+			snipSame = false
+		}
+	}
+	if matched == 0 {
+		return n
+	}
+	if n.Revision == "" && revSame {
+		n.Revision = rev
+	}
+	if n.Snippet == "" && snipSame {
+		n.Snippet = snip
 	}
 	return n
 }
@@ -194,10 +225,14 @@ func (s *State) syncNoteSources(data Data, dupPaths map[string]bool) map[threadc
 					continue
 				}
 			} else {
-				if item.Note.Revision != "" && item.Note.Revision != source.revision {
+				if item.Note.Revision != "" && item.Note.Revision != source.Revision {
 					continue
 				}
-				a := noteAnchor{noteOrigin: origin, snippet: source.excerpt(item.Note)}
+				excerpt := source.excerpt(item.Note)
+				if item.Note.Line > 0 && item.Note.Snippet != "" && source.hasExcerptSide(item.Note.OldSide) && excerpt != item.Note.Snippet {
+					continue
+				}
+				a := noteAnchor{noteOrigin: origin, snippet: excerpt}
 				next[id] = append(next[id], a)
 			}
 			keep = append(keep, item)
