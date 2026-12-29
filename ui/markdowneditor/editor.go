@@ -40,6 +40,7 @@ type view struct {
 	flushMetrics      func()
 	pendingChange     *string
 	runningHistory    bool
+	sourcePending     bool
 	finishRich        func(commit bool)
 
 	pill, toggle ui.Element
@@ -312,7 +313,7 @@ func (v *view) sourceBody() {
 	// Observe the document even before its first lazy parse. A host edit
 	// through Document can replace the buffer at the same text version.
 	var guard codechrome.CompositionGuard
-	var pending bool
+	v.sourcePending = false
 	buffer := st.Buffer
 	readers.WatchUint64(func() uint64 {
 		return (v.revisionSignal().Get() << 32) | (v.doc.Version() & 0xffffffff)
@@ -324,7 +325,7 @@ func (v *view) sourceBody() {
 		if buffer != st.Buffer {
 			// A programmatic rich edit also retires source composition.
 			guard.ClearComposition()
-			pending = false
+			v.sourcePending = false
 			v.close()
 			buffer = st.Buffer
 			rev.Set(rev.Peek() + 1)
@@ -378,20 +379,20 @@ func (v *view) sourceBody() {
 	// buffer version. Notify once, after the native event has settled.
 	guard.WatchReadOnly(st, func() bool { return v.readOnly() })
 	finish := func(edited bool) {
-		notify := pending && edited
-		pending = false
+		notify := v.sourcePending && edited
+		v.sourcePending = false
 		if notify && v.State.view == v && v.available() {
 			v.changed()
 		}
 	}
-	guard.WatchComposition(st, v.body, func() { pending = true }, finish)
+	guard.WatchComposition(st, v.body, func() { v.sourcePending = true }, finish)
 	lastBuf := st.Buffer
 	// Start with the current document, including edits made between mounts.
 	v.lastSourceVersion = lastBuf.Version()
 	ui.OnCleanup(func() {
 		// Switching modes can unmount this observer before the posted
 		// confirmation. A replacement document has its own buffer.
-		if pending && v.Mode() == ModeRich && st.Buffer == lastBuf && !st.Composing() {
+		if v.sourcePending && v.Mode() == ModeRich && st.Buffer == lastBuf && !st.Composing() {
 			if before, ok := guard.BeforeComposition(); ok {
 				finish(!codechrome.SnapshotsEqual(before, st.Buffer.Snapshot()))
 			}
@@ -408,11 +409,11 @@ func (v *view) sourceBody() {
 		if v.State.view != v || v.Mode() != ModeSource || v.runningHistory || curVer == v.lastSourceVersion {
 			return
 		}
-		pending = false
+		v.sourcePending = false
 		v.lastSourceVersion = curVer
 		v.publish()
 		if curBuf == prevBuf && curBuf == st.Buffer && v.available() && !v.readOnlyPeek() {
-			pending = st.Composing()
+			v.sourcePending = st.Composing()
 			v.changed()
 		}
 	})

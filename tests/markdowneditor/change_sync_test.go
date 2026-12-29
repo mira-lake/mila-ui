@@ -1,6 +1,7 @@
 package markdowneditor_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -267,5 +268,108 @@ func TestHostHistoryPublishesDraft(t *testing.T) {
 			}
 			check("toolbar redo", "Xabc", 1)
 		})
+	}
+}
+
+func TestHistoryDuringComposition(t *testing.T) {
+	for _, tc := range []struct {
+		mode   markdowneditor.Mode
+		action string
+		want   []string
+	}{
+		{markdowneditor.ModeRich, "shortcut undo", []string{"Xabc"}},
+		{markdowneditor.ModeRich, "host undo", []string{"Xabc"}},
+		{markdowneditor.ModeRich, "toolbar undo", []string{"Xabc"}},
+		{markdowneditor.ModeRich, "shortcut redo", []string{"niabc"}},
+		{markdowneditor.ModeRich, "host redo", []string{"niabc"}},
+		{markdowneditor.ModeRich, "toolbar redo", []string{"niabc"}},
+		{markdowneditor.ModeSource, "undo redo", []string{"Xabc", "Xniabc"}},
+		{markdowneditor.ModeSource, "undo twice", []string{"Xabc", "abc"}},
+		{markdowneditor.ModeSource, "toolbar undo", []string{"abc"}},
+	} {
+		t.Run(string(tc.mode)+"/"+tc.action, func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMode(tc.mode)
+			state.SetMarkdown("abc")
+			var changes []string
+			var ctx *ui.Context
+			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{
+				Label:          prop.Str("Draft"),
+				LeadingActions: func() { ctx = ui.Current() },
+				OnChange: func(md string) {
+					if state.Composing() {
+						md = "composing:" + md
+					}
+					changes = append(changes, md)
+				},
+			}, 940, 500)
+			focus(t, tt, "Draft")
+			tt.Type("X")
+			if tc.mode == markdowneditor.ModeRich && strings.HasSuffix(tc.action, "redo") {
+				state.Undo()
+				tt.Frame()
+			}
+			if tc.mode == markdowneditor.ModeSource && tc.action == "toolbar undo" {
+				// Reconversion of unchanged text adds no undo step.
+				tt.TextInputState().Client.SetMarkedText(&ui.TextInputRange{End: 1}, "X", ui.TextInputRange{Start: 1, End: 1})
+			} else {
+				tt.Compose("ni", 2)
+			}
+			tt.Frame()
+			if !state.Composing() {
+				t.Fatal("no composition")
+			}
+			changes = nil
+			switch tc.action {
+			case "shortcut undo":
+				tt.Key(ui.Ctrl, ui.KeyZ)
+			case "shortcut redo":
+				tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
+			case "host undo":
+				ctx.Post(state.Undo)
+			case "host redo":
+				ctx.Post(state.Redo)
+			case "toolbar undo", "toolbar redo":
+				label := "Undo"
+				if tc.action == "toolbar redo" {
+					label = "Redo"
+				}
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			case "undo redo":
+				state.Undo()
+				state.Redo()
+			case "undo twice":
+				state.Undo()
+				state.Undo()
+			}
+			tt.Frame()
+			tt.Frame()
+			if state.Composing() || !slices.Equal(changes, tc.want) || state.Markdown() != tc.want[len(tc.want)-1] {
+				t.Errorf("text %q composing %v changes %q, want %q", state.Markdown(), state.Composing(), changes, tc.want)
+			}
+		})
+	}
+}
+
+func TestHostUndoAfterPendingEdit(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("abc")
+	var changes []string
+	var ctx *ui.Context
+	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{
+		Label: prop.Str("Draft"), Leading: func() { ctx = ui.Current() },
+		OnChange: func(md string) { changes = append(changes, md) },
+	}, 940, 500)
+	focus(t, tt, "Draft")
+	client := tt.TextInputState().Client
+	ctx.Post(func() {
+		client.ReplaceText(nil, " ")
+		state.Undo()
+	})
+	tt.Frame()
+	if len(changes) != 2 || changes[0] != "&#32;abc" || changes[1] != "abc" {
+		t.Fatalf("changes %q", changes)
 	}
 }

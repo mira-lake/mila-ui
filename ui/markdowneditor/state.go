@@ -414,19 +414,41 @@ func (s *State) applyHistory(cmd editor.Command) {
 		return
 	}
 	v, generation := s.view, s.generation
-	switch {
-	case s.Mode() == ModeSource:
+	if s.Mode() == ModeSource {
 		if !s.sourceHistory(cmd) {
 			return
 		}
-	case !s.richLoaded || s.doc == nil:
-		return
-	case cmd == editor.Undo && s.doc.CanUndo():
-		s.doc.Undo()
-	case cmd == editor.Redo && s.doc.CanRedo():
-		s.doc.Redo()
-	default:
-		return
+		if v != nil {
+			// History already reports the result of ending the source mark.
+			v.sourcePending = false
+		}
+	} else {
+		doc := s.doc
+		if !s.richLoaded || doc == nil {
+			return
+		}
+		if v != nil {
+			v.flushChange()
+			if s.view != v || s.doc != doc || s.Mode() != ModeRich || s.generation != generation {
+				return
+			}
+		}
+		before := doc.Version()
+		if v != nil && v.finishRich != nil && s.Composing() {
+			v.finishRich(true)
+			if v.input.Valid() && v.State.view == v {
+				v.input.Focus()
+			}
+		}
+		if cmd == editor.Undo {
+			doc.Undo()
+		} else {
+			doc.Redo()
+		}
+		// Committing preedit can itself change the document and retire redo.
+		if doc.Version() == before {
+			return
+		}
 	}
 	if v != nil && s.generation == generation {
 		v.changed()
