@@ -118,3 +118,19 @@ func TestElasticCoalescedTrackJump(t *testing.T) {
 		t.Errorf("distant tick retained light %g or wake %g", w.Lit(25), w.Wake(25))
 	}
 }
+
+func TestGridIndexDivisionRounding(t *testing.T) {
+	for _, tc := range []struct{ end, step float64 }{{7, 7.0 / 12000}, {1e-11, 1e-15}} {
+		if ValidateScale(0, tc.end, tc.step) != ScaleOK {
+			t.Errorf("rejected evenly divided scale ending at %g with step %g", tc.end, tc.step)
+		}
+		if got, ok := ParseNumber(FormatNumber(tc.end), 0, tc.end, tc.step); !ok || got != tc.end {
+			t.Errorf("endpoint %g parsed as %g, %v", tc.end, got, ok)
+		}
+	}
+	for _, text := range []string{"1", "9999999999999"} {
+		if _, ok := ParseNumber(text, 0, 1e13, 1e13); ok {
+			t.Errorf("accepted off-grid input %s", text)
+		}
+	}
+}

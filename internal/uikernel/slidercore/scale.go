@@ -174,7 +174,12 @@ func TickCount(minVal, maxVal, step float64) int {
 func gridIndex(v, origin, step float64) (float64, bool) {
 	q := (v - origin) / step
 	n := math.Round(q)
-	return n, IsFinite64(q) && (math.Abs(q-n) <= 1e-12 || gridValue(origin, n, step) == v)
+	if !IsFinite64(q) || n == 0 {
+		return n, v == origin
+	}
+	// Rounding the step and dividing by it both contribute error in stop units.
+	ulp := math.Abs(math.Nextafter(n, 0) - n)
+	return n, math.Abs(q-n) <= 2*ulp || gridValue(origin, n, step) == v
 }
 
 // SnapValue clamps v to [minVal, maxVal] and, when step > 0, quantizes it to
