@@ -94,7 +94,6 @@ func (v *view) readRichConfig() richConfig {
 }
 
 func (v *view) richCanvas() {
-	var committing bool
 	config := ui.NewSignal[any](nil).OwnedWrite()
 	readers.WatchAny(func() any {
 		v.revisionSignal().Get()
@@ -103,22 +102,18 @@ func (v *view) richCanvas() {
 		next := raw.(richConfig)
 		prev, _ := old.(richConfig)
 		if next.doc == prev.doc && !next.readOnly && v.richComposition().Peek() && v.input.Valid() {
-			committing = true
 			v.commitBeforeRebuild(next.doc)
-			committing = false
 		}
 		config.Set(raw)
 	})
-	mount.KeyedAny(config.Get, func(raw any) { v.mountRich(raw.(richConfig), &committing) })
+	mount.KeyedAny(config.Get, func(raw any) { v.mountRich(raw.(richConfig)) })
 }
 
 // Only the native client knows the actual replacement range. Blur it
 // before rebuilding and defer the host callback until the new view is live.
 func (v *view) commitBeforeRebuild(doc *richtext.Document) {
 	before := doc.Version()
-	el := v.input
-	el.IgnoreInput(true)
-	el.IgnoreInput(false)
+	v.finishRich(true)
 	after := doc.Version()
 	if after == before || v.o.OnChange == nil {
 		return
@@ -139,7 +134,7 @@ func (v *view) flushChange() {
 	}
 }
 
-func (v *view) mountRich(cfg richConfig, committing *bool) {
+func (v *view) mountRich(cfg richConfig) {
 	doc := cfg.doc
 	var el ui.Element
 	live := func() bool {
@@ -147,7 +142,7 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 	}
 	var pressed, hit, open bool
 	mark := v.richComposition()
-	var marking, pending bool
+	var marking, pending, committing bool
 	var beforeMark int
 	var originalText richtext.Text
 	var originalVer, markedVer uint64
@@ -162,7 +157,7 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 	// Native Markdown shortcuts can edit twice in one handler. Keep
 	// the final user snapshot even if the host edits again in this batch.
 	edits := ui.NewSignal(uint64(0))
-	var shortcut bool
+	var coalesce bool
 	readers.WatchSeeded(uint64(0), edits.Get, func(_, _ uint64) { v.flushChange() })
 	var pressEpoch uint64
 	el = richtext.EditorBase(doc, richtext.EditorOptions{
@@ -172,21 +167,25 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 			if marking && pending && doc.Text().Len() < beforeMark {
 				markedVer = doc.Version()
 			}
-			if !*committing && el.Valid() {
-				// Blur commits the native mark before OnFocusLeave runs.
-				// Hosts must see this edit as committed during OnChange.
-				if pending && !ui.Untrack(el.Focused) {
+			if committing || !el.Valid() {
+				return
+			}
+			// A key or pointer action can commit the mark and edit
+			// again in the same handler. Blur must notify immediately.
+			if pending {
+				focused := ui.Untrack(el.Focused)
+				if !marking || !focused {
+					coalesce = focused
 					clearMark()
 				}
-				v.updateSlash()
-				if shortcut && v.o.OnChange != nil {
-					shortcut = false
-					v.pendingChange = new(v.Markdown())
-					edits.Set(doc.Version())
-				} else {
-					v.pendingChange = nil
-					v.changed()
-				}
+			}
+			v.updateSlash()
+			if (coalesce || v.pendingChange != nil) && v.o.OnChange != nil {
+				coalesce = false
+				v.pendingChange = new(v.Markdown())
+				edits.Set(doc.Version())
+			} else {
+				v.changed()
 			}
 		},
 		OnLink: func(url string) {
@@ -253,18 +252,40 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 			clearMark()
 		}
 	}, nil)
-	ui.OnCleanup(func() {
-		v.flushChange()
+	discard := func() {
 		// One composition step can contain several replacements. A native
 		// client can also join it to a previous, already committed step.
 		if v.doc == doc && pending && markedVer > originalVer && doc.Version() == markedVer && !doc.CanRedo() && doc.CanUndo() {
+			before := originalText
 			doc.Undo()
-			if !doc.Text().Same(originalText) {
+			if !doc.Text().Same(before) {
 				doc.Redo()
 			}
 		}
 		clearMark()
+	}
+	v.finishRich = func(commit bool) {
+		if !pending || v.doc != doc {
+			return
+		}
+		if commit {
+			// The surrounding action will report the combined edit.
+			committing = true
+			el.IgnoreInput(true)
+			el.IgnoreInput(false)
+			committing = false
+			return
+		}
+		// Setting the selection drops the native virtual mark before
+		// releasing focus can insert it into the old document.
+		discard()
+		doc.SetSelection(doc.Selection())
+	}
+	ui.OnCleanup(func() {
+		v.flushChange()
+		discard()
 		if v.input == el {
+			v.finishRich = nil
 			v.input = ui.Element{}
 		}
 		el = ui.Element{}
@@ -273,11 +294,14 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 	el.OnFocusLeave(clearMark)
 	mount.ObserveInput(el, func(ev ui.InputEvent) {
 		v.flushChange()
-		shortcut = false
+		coalesce = false
+		if ev.Kind != ui.InputCompose {
+			marking = false
+		}
 		if ev.Kind == ui.InputText {
 			switch ev.Text {
 			case " ", "*", "_", "~", "`":
-				shortcut = true
+				coalesce = true
 			}
 		}
 		switch ev.Kind {
@@ -337,6 +361,9 @@ func (v *view) edit(fn func(*richtext.Document)) {
 	}
 	doc := v.doc
 	before := doc.Version()
+	if v.finishRich != nil {
+		v.finishRich(true)
+	}
 	fn(doc)
 	if v.doc != doc || v.Mode() != ModeRich || !v.available() {
 		return

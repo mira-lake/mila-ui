@@ -392,3 +392,35 @@ func TestSourcePreservesInterleavedComposition(t *testing.T) {
 		})
 	}
 }
+
+func TestRichCompositionReplacementSilent(t *testing.T) {
+	for _, action := range []string{"load", "restore", "dismiss", "selection"} {
+		t.Run(action, func(t *testing.T) {
+			var s markdowneditor.State
+			s.SetMarkdown("abc")
+			var changes []string
+			tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft"), OnChange: func(text string) { changes = append(changes, text) }}, 940, 500)
+			focus(t, tt, "Draft")
+			if action == "selection" {
+				tt.Key(ui.Cmd, ui.KeyA)
+			}
+			tt.Compose("pin", 3)
+			tt.Frame()
+			changes = nil
+			want := "new"
+			switch action {
+			case "load":
+				s.SetMarkdown(want)
+			case "restore":
+				s.RestoreDraft(want, want)
+			case "dismiss", "selection":
+				want = "abc"
+				s.Dismiss()
+			}
+			tt.Frame()
+			if s.Composing() || s.Dirty() || s.Markdown() != want || len(changes) != 0 {
+				t.Fatalf("text=%q changes=%q", s.Markdown(), changes)
+			}
+		})
+	}
+}

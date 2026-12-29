@@ -16,10 +16,14 @@ func TestRichCompositionClosePrompt(t *testing.T) {
 	doc := &filepanel.Document{Path: "rich.md"}
 	data := ui.NewSignal(&filepanel.Data{Document: doc})
 	var draft, saved string
+	var calls int
 	tt := panelTester(t, func() {
 		filepanel.Panel(&state, data, filepanel.Options{
-			Prefs:       &filepanel.Prefs{TreeClosed: true},
-			OnChange:    func(_, text string) { draft = text },
+			Prefs: &filepanel.Prefs{TreeClosed: true},
+			OnChange: func(_, text string) {
+				calls++
+				draft = text
+			},
 			OnCloseFile: func(string) { open.Set(true) },
 		})
 		surface.AlertDialog(open, surface.DialogOptions{Title: prop.Str("Save changes?")}, func() {}, func() {
@@ -39,6 +43,7 @@ func TestRichCompositionClosePrompt(t *testing.T) {
 	if !state.Markdown.Composing() || strings.Contains(draft, "文") {
 		t.Fatalf("unexpected draft during composition: %q", draft)
 	}
+	calls = 0
 	tt.Key(ui.Cmd, ui.KeyW)
 	tt.Frame()
 	committed := state.Markdown.Markdown()
@@ -49,7 +54,7 @@ func TestRichCompositionClosePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if saved != committed {
-		t.Fatalf("saved %q, want %q", saved, committed)
+	if saved != committed || calls != 1 {
+		t.Fatalf("saved %q, want %q once, got %d changes", saved, committed, calls)
 	}
 }

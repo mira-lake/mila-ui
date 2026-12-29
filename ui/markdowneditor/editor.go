@@ -39,6 +39,7 @@ type view struct {
 	displayDirty      func() bool
 	flushMetrics      func()
 	pendingChange     *string
+	finishRich        func(commit bool)
 
 	pill, toggle ui.Element
 	tools        toolbar.State

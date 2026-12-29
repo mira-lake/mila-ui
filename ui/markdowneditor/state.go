@@ -208,7 +208,8 @@ func (s *State) SetMode(mode Mode) {
 	if target == normalizeMode(s.mode) {
 		return
 	}
-	s.Dismiss()
+	// Switching surfaces keeps the current document and commits its mark.
+	s.closeEditor()
 	if target == ModeSource {
 		cur := s.exportRichMarkdown()
 		s.raw = cur
@@ -530,6 +531,13 @@ func (s *State) Dismiss() {
 	if s == nil {
 		return
 	}
+	if v := s.view; v != nil && v.finishRich != nil {
+		v.finishRich(false)
+	}
+	s.closeEditor()
+}
+
+func (s *State) closeEditor() {
 	s.resumeSlash = false
 	if s.view != nil {
 		s.view.close()

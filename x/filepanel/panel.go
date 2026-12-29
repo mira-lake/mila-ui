@@ -429,6 +429,11 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				return false
 			}
 			defer state.Refresh()
+			// A keyboard close has no pointer press to commit rich input
+			// before the host decides whether to keep the document.
+			if state.hasMDSynced && state.Markdown.Mode() == markdowneditor.ModeRich && state.Markdown.Composing() {
+				retireEditor(root)
+			}
 			closeFile(state, o, snap.data.Document.Path)
 			return true
 		case k.Mods == 0 && k.Key == ui.KeyEscape:
