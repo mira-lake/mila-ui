@@ -62,6 +62,11 @@ type CheckboxGroupOptions struct {
 func Group[V ui.ListValue[Item]](items V, o CheckboxGroupOptions) ui.Element {
 	list := readers.SplitList[Item](items)
 	list.Static = cloneItems(list.Static)
+	if read := list.Live; read != nil {
+		// Rows and selection share one tree per publication. Disabled
+		// predicates on that tree can still expire between publications.
+		list.Live = ui.NewMemoFunc(func() []Item { return cloneItems(read()) }, nil).Get
+	}
 	return mountCheckboxGroup(list, o, nil)
 }
 
