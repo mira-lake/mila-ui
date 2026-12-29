@@ -149,7 +149,7 @@ func bindSubNavWatchers(m *subNavMount, rootSize ui.Reader[ui.Size]) {
 	// disable/removal, reset unmanaged panel scroll, link ARIA Controls, animate pill.
 	lastTabID := m.resolvedIDMemo.Peek()
 	selInit := false
-	ui.Watch(m.panelID.Get, func(nextID, _ string) {
+	ui.Watch(m.resolvedIDMemo.Get, func(nextID, _ string) {
 		if !selInit {
 			selInit = true
 			if nextID != "" {
@@ -417,6 +417,10 @@ func renderSubNavTab(m *subNavMount, itemID string) {
 	})
 
 	m.tabEls[itemID] = tab
+	// A host can replace the tab while keeping its panel mounted.
+	if activeMemo.Peek() && m.panelEl.Valid() {
+		tab.Controls(m.panelEl)
+	}
 	ui.OnCleanup(func() {
 		m.markTabBlurred(itemID)
 		if cur, ok := m.tabEls[itemID]; ok && cur == tab {

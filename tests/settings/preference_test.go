@@ -306,3 +306,38 @@ func TestRefreshConfirmedSecretDraft(t *testing.T) {
 		}
 	}
 }
+
+func TestSecretPointerInPlaceEdit(t *testing.T) {
+	for _, edit := range []input.SecretEdit{{NewValue: "second"}, {NewValue: "first", Clear: true}} {
+		f := settings.PreferenceField[*input.SecretEdit]{Known: true, Value: &input.SecretEdit{NewValue: "first"}}
+		req := f.Begin("save")
+		*f.Value = edit
+		f.Refresh()
+		if f.Receive(req.PreferenceRequest, status.Confirmed, "", "") || f.Value == nil || *f.Value != edit || f.State != status.Unsaved || f.Version != req.Version+1 {
+			t.Errorf("old receipt changed draft: nil=%t state=%v version=%d", f.Value == nil, f.State, f.Version)
+		}
+	}
+}
+
+func TestSecretPointerReconciliation(t *testing.T) {
+	f := settings.PreferenceField[*input.SecretEdit]{Value: &input.SecretEdit{NewValue: "first"}}
+	req := f.Begin("save").PreferenceRequest
+	if !f.Receive(req, status.SaveUnknown, "", "") || f.Begin("save").Request != 0 {
+		t.Fatal("unresolved request could be replaced")
+	}
+	f.Value.NewValue = "second"
+	if f.Receive(req, status.SaveFailed, "", "") || f.PendingRequest().Request != 0 || f.Value == nil || f.Value.NewValue != "second" {
+		t.Fatal("failed reconciliation lost the newer draft or kept its request")
+	}
+	retry := f.Begin("save").PreferenceRequest
+	if !f.Receive(retry, status.Confirmed, "", "") || f.Value != nil || f.Stored != nil || f.PendingRequest().Request != 0 {
+		t.Fatal("retry did not confirm and release the current draft")
+	}
+	f.Edit(&input.SecretEdit{Clear: true})
+	req = f.Begin("save").PreferenceRequest
+	f.Receive(req, status.SaveUnknown, "", "")
+	f.Close()
+	if f.PendingRequest().Request != 0 || f.Value != nil || f.Receive(req, status.Confirmed, "", "") {
+		t.Fatal("close retained the draft or accepted a late receipt")
+	}
+}
