@@ -645,7 +645,11 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		// before publishing the replacement to the native buffer.
 		edit := ev.Kind == ui.InputText || ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand ||
 			(ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp) && !state.ed.interceptAction
-		if edit && (state.ed.keyTextPending || state.ed.hasPendingSel || state.Text != state.ed.lastText) && editor.Focused() {
+			// A deletion still targets the old selection. Only incoming text
+		// should carry over to a direct replacement by the host.
+		incoming := ev.Kind == ui.InputText || ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand && (ev.Text == "paste" || ev.Text == "pasteAndMatchStyle") ||
+			ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyV || ev.Key == ui.KeyInsert || ev.Key == ui.KeyEnter)
+		if edit && (state.ed.keyTextPending || state.ed.hasPendingSel || incoming && state.Text != state.ed.lastText) && editor.Focused() {
 			if !b.inputEnabled() {
 				return
 			}
