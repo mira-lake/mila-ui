@@ -23,11 +23,12 @@ Tool calls, translated reasoning, execution groups, and conversation recaps.
 
 ## State, Identity & Host Ownership
 
-- Key `ui.For` or `ui.List` by stable invocation/stage ID. Keep disclosure and state on each item. `Element.Key` only supports automation and targeting.
+- Key `ui.For` or `ui.List` by invocation/stage ID. Keep state per item. `Element.Key` is for automation and targeting.
 - Caller owns `expanded` (`*ui.Signal[bool]`), `*toolcall.RecapState`, and `*toolcall.GroupState` (one per stage). Both `RecapState` and `GroupState` work at zero value or via constructors; `toolcall.Group(nil, o)` and `toolcall.Recap(nil, o)` return a zero `ui.Element{}`. Wrap in `ui.DynamicOn` when swapping state owners or structural options (`Style`, `IconTone`, `IconTint`, `NameWidth`, or `Detail` presence on `Recap`) while mounted.
 - Live fields on `toolcall.Options` (`Name`, `Summary`, `Status`, `Elapsed`, `CompactStatus`, `ExpandedSummary`, `OpenSummaryLabel` as `prop.Text`; `Busy`, `Attention`, `SoftAttention`, `Failed`, `Succeeded`, `HideStatusText`, `BusyIconAccent`, `AttentionFrame`, `ActivityMarkerOnly`, `CompactionField`, `RecapBeam`, `RetryField` as `prop.Bool`; `StatusIcon`, `StatusColor`, `IconColor`, `DiffStats`, `TrailingAction` as getters) and `toolcall.GroupOptions` (`FailureText`, `FilterLabel`, `MoreLabel` as `prop.Text`; `FollowingText`, `Reading`, `Reveal` as `prop.Bool`; `RevealIDs`, `Filters` as getters) update in place without remounting. Disable via `Element.Disabled`; control reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
-- No public `Close()` method exists on `x/toolcall`. `GroupState.Dismiss()` closes the category overflow menu and preserves disclosure and filter state for reuse.
-- The host owns tool execution, decision handling inside `Actions`, file navigation in `OnOpenSummary`, and filtering chronological child rows via `GroupState.Includes(id, category)`.
+- `x/toolcall` has no public `Close()`. `GroupState.Dismiss()` closes the category overflow menu and preserves disclosure and filter state for reuse.
+- If a card switches files, set a stable `OpenSummaryLabel` per file.
+- The host runs tools, handles decisions in `Actions`, opens files in `OnOpenSummary`, and filters rows via `GroupState.Includes(id, category)`.
 
 ## Key Contracts & Pitfalls
 

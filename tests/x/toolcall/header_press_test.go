@@ -49,7 +49,7 @@ func TestHeaderPressRequiresSameTarget_Summary(t *testing.T) {
 	var got string
 	h := testkit.New(t, func() {
 		toolcall.ToolCall(nil, toolcall.Options{
-			Name: prop.Str("Read"), Summary: f.Get,
+			Name: prop.Str("Read"), Summary: f.Get, OpenSummaryLabel: f.Get,
 			OnOpenSummary: func() { got = f.Peek() },
 		})
 	}, testkit.WithSize(420, 100), testkit.WithReduceMotion(true))
@@ -67,5 +67,52 @@ func TestHeaderPressRequiresSameTarget_Summary(t *testing.T) {
 	h.Release(p)
 	if got != "b.go" {
 		t.Fatalf("fresh click got %q", got)
+	}
+}
+
+func TestHeaderPressDuringUpdates(t *testing.T) {
+	for _, target := range []string{"Open diff", "Open file", "a.go", "icon"} {
+		t.Run(target, func(t *testing.T) {
+			summary := ui.NewSignal("a.go")
+			icon := ui.NewSignal(icons.FileDiff())
+			got := ""
+			var label prop.Text
+			if target == "Open file" {
+				label = prop.Str(target)
+			}
+			h := testkit.New(t, func() {
+				toolcall.ToolCall(nil, toolcall.Options{
+					Name: prop.Str("Edit"), Summary: summary.Get, OpenSummaryLabel: label,
+					OnOpenSummary: func() { got = summary.Peek() }, Succeeded: prop.True,
+					TrailingAction: func() *toolcall.Action {
+						return &toolcall.Action{Label: "Open diff", Icon: icon.Get(), OnClick: func() { got = "diff" }}
+					},
+				})
+			}, testkit.WithSize(520, 140), testkit.WithReduceMotion(true))
+			name, want := target, "a.go (14 lines)"
+			if target == "icon" {
+				name, want = "Open diff", ""
+			} else if target == "Open diff" {
+				want = "diff"
+			} else if target == "a.go" {
+				want = "b.go"
+			}
+			p := h.MustAccessByRole(ui.RoleButton, name).Bounds.Center()
+			h.MoveTo(p)
+			h.Press(p, 0)
+			switch target {
+			case "icon":
+				icon.Set(icons.Undo())
+			case "a.go":
+				summary.Set("b.go")
+			default:
+				summary.Set("a.go (14 lines)")
+			}
+			h.Frame()
+			h.Release(p)
+			if got != want {
+				t.Fatalf("got %q, want %q", got, want)
+			}
+		})
 	}
 }
