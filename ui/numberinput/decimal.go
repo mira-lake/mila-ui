@@ -159,9 +159,6 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					return
 				}
 			}
-			if core.AtLimit(direction) {
-				return
-			}
 			if next, changed := core.StepDecimal(b.sig.Peek(), direction); changed {
 				b.apply(next, true)
 			} else {

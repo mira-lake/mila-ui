@@ -131,3 +131,24 @@ func TestNumberInputHistoryValidatesBeforeSubmit(t *testing.T) {
 	h.view.Key(0, ui.KeyEnter)
 	h.want(t, "7", "7")
 }
+
+func TestDecimalStepAtLimitReplacesDraft(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		key   ui.Key
+	}{{"10", ui.KeyUp}, {"0", ui.KeyDown}} {
+		t.Run(tc.value, func(t *testing.T) {
+			value := ui.NewSignal(tc.value)
+			h := testkit.New(t, func() {
+				numberinput.DecimalInput(value, numberinput.DecimalInputOptions{Label: prop.Str("Amount"), Min: "0", Max: "10", OnChange: func(string) { t.Error("unexpected change") }})
+			})
+			h.MustClick("Amount")
+			h.Key(ui.Ctrl, ui.KeyA)
+			h.Type("x")
+			h.Key(0, tc.key)
+			if field := h.MustAccessByRole(ui.RoleTextField, "Amount"); field.Invalid || field.Value != tc.value || !field.Focused {
+				t.Fatalf("draft=%q invalid=%t", field.Value, field.Invalid)
+			}
+		})
+	}
+}
