@@ -54,6 +54,7 @@ func TestSessionCanvasExamplesSmoke(t *testing.T) {
 		flows := map[int]*markdown.FlowLayout{1: {}}
 		body := ui.NewSignal("firstpart\n\n")
 		rows := []sessioncanvasexamples.TranscriptRow{
+			{ID: 2, Markdown: "Previous turn", Meta: "09:59"},
 			{ID: 1, LiveMarkdown: body.Get, Meta: "10:00"},
 		}
 		tt := ui.NewTester(func() {
@@ -72,6 +73,9 @@ func TestSessionCanvasExamplesSmoke(t *testing.T) {
 		}
 		body.Set(body.Peek() + "continued")
 		tt.Advance(time.Second)
+		if !tt.HasText("Previous turn") {
+			t.Error("missing static transcript row")
+		}
 		if !tt.HasText("continued") {
 			t.Fatalf("stale transcript: %v", tt.Texts())
 		}

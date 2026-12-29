@@ -124,12 +124,27 @@ func TestShortcutExamplesSmoke(t *testing.T) {
 func TestScopedReplacement(t *testing.T) {
 	ui.TakeTurn(t)
 	rows := makeScopedRows()
-	rows[1].Scope = rows[0].Scope
+	app := theme.NewAppearance(theme.AppearanceOptions{})
 	host := shortcutexamples.NewHost(rows, func(shortcut.ChangeDetail) { rows[1].Chord.Set(shortcut.Chord{}) })
 	defer host.Close()
+	tt := ui.NewTester(func() {
+		theme.AdoptAppearance(app)
+		shortcutexamples.ShortcutRecorder02(rows, host)
+	}, 640, 480)
+	defer tt.Close()
+	tt.SetLocale("en")
 	chord := rows[1].Chord.Peek()
 	rows[0].Chord.Set(chord)
+	tt.Frame()
+	const warning = "Already used by Editor Find (editorFocus)"
+	if _, ok := tt.AccessByRole(ui.RoleStatus, warning); !ok {
+		t.Fatal("missing conflict before replacement")
+	}
 	host.ResolveScopedChange(shortcut.ChangeDetail{ID: rows[0].ID, Current: chord, Reason: shortcut.ChangeUseAnyway})
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, warning); ok {
+		t.Error("conflict still visible after replacement")
+	}
 	if conflict := host.BindingIndex().Peek().FirstConflict(chord, rows[0].ID, rows[0].Scope); conflict != nil {
 		t.Fatalf("stale conflict: %v", conflict)
 	}

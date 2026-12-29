@@ -156,6 +156,9 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 		}
 		model.Groups.Set(reorderlist.MoveToGroup(model.Groups.Peek(), "m2", "visible", -1))
 		tt.Frame()
+		if sw, ok := tt.AccessByRole(ui.RoleSwitch, "Show Nova"); !ok || !sw.Checked {
+			t.Error("Nova switch does not reflect external move")
+		}
 		if !model.Visible["m2"].Peek() {
 			t.Fatal("external move left Nova switched off")
 		}
