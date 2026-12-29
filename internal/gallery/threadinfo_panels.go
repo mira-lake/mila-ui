@@ -394,7 +394,6 @@ func (m *threadInfoChangesModel) bumpRevision() {
 	}
 	next := set.revision.Peek() + 1
 	rev := fmt.Sprintf("rev-%d", next)
-	set.dropFileNotes(set.files[0])
 	set.files[0].Revision = rev
 	set.revision.Set(next)
 	if m.rev != nil {
@@ -404,10 +403,14 @@ func (m *threadInfoChangesModel) bumpRevision() {
 	m.Feedback.Set("revision -> " + rev)
 }
 
+func noteOnFile(note changespanel.ReviewNote, file changespanel.File) bool {
+	return note.Path == file.Path && (note.Staged == nil || *note.Staged == file.Staged)
+}
+
 func (set *threadInfoChangeSet) dropFileNotes(file changespanel.File) {
 	kept := set.notes[:0]
 	for _, note := range set.notes {
-		if note.Path == file.Path && (note.Staged == nil || *note.Staged == file.Staged) {
+		if noteOnFile(note, file) {
 			continue
 		}
 		kept = append(kept, note)
@@ -626,10 +629,31 @@ func (m *threadInfoChangesModel) discardDialog() func(changespanel.Scope, change
 		}
 	})
 	description := threadInfoLabel("ChangesDiscardDesc")
+	single, plural := threadInfoLabel("ChangesDiscardNote"), threadInfoLabel("ChangesDiscardNotes")
 	surface.AlertDialog(open, surface.DialogOptions{
-		Title:       threadInfoLabel("ChangesDiscardTitle"),
-		Description: func() string { return fmt.Sprintf(description(), pending.Get().Path) },
-		Icon:        icons.TriangleAlert(), Width: 420,
+		Title: threadInfoLabel("ChangesDiscardTitle"),
+		Description: func() string {
+			file := pending.Get()
+			desc := fmt.Sprintf(description(), file.Path)
+			_ = m.rev.Get()
+			count := 0
+			if set := m.changes[scope]; set != nil {
+				for _, note := range set.notes {
+					if noteOnFile(note, *file) {
+						count++
+					}
+				}
+			}
+			if count == 0 {
+				return desc
+			}
+			extra := plural
+			if count == 1 {
+				extra = single
+			}
+			return desc + " " + fmt.Sprintf(extra(), count)
+		},
+		Icon: icons.TriangleAlert(), Width: 420,
 	}, nil, func() {
 		button.ActionGroup().Children(func() {
 			button.Button(threadInfoLabel("ChangesDiscardCancel"), button.Options{

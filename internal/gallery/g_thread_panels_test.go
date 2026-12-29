@@ -1818,3 +1818,28 @@ func TestThreadInfoStageFilesRelativePathAndActions(t *testing.T) {
 		}
 	}
 }
+
+func TestThreadInfoPendingReview(t *testing.T) {
+	var m threadInfoChangesModel
+	tt, _ := threadInfoStageTester(t, m.detail("en"))
+	set := m.changes[changespanel.ScopeUncommitted]
+	file := set.files[0]
+	m.addNote(changespanel.ReviewNote{Path: file.Path, Body: "keep", Line: 1})
+	m.addNote(changespanel.ReviewNote{Path: set.files[1].Path, Body: "other", Line: 1})
+	tt.Frame()
+	if err := tt.Hover(file.Path); err != nil {
+		t.Fatal(err)
+	}
+	threadInfoClick(t, tt, "File actions: "+file.Path)
+	mustClick(t, tt, "Revert file")
+	if !strings.Contains(strings.Join(tt.Texts(), " "), "1 unsent annotation") {
+		t.Error("discard did not warn about this file's pending annotation")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	m.bumpRevision()
+	tt.Frame()
+	if len(set.notes) != 2 {
+		t.Error("bumping revision discarded an unsent annotation")
+	}
+}

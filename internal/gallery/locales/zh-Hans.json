@@ -10653,6 +10653,8 @@
   "threadInfoChangesBumpRevision": "模拟文件更新（递增版本）",
   "threadInfoChangesDiscardCancel": "取消",
   "threadInfoChangesDiscardConfirm": "放弃改动",
+  "threadInfoChangesDiscardNote": "还会丢失 %d 条未发送的批注。",
+  "threadInfoChangesDiscardNotes": "还会丢失 %d 条未发送的批注。",
   "threadInfoChangesDiscardDesc": "%s 中的未提交修改将被还原，此操作无法在本面板撤销。",
   "threadInfoChangesDiscardTitle": "放弃文件改动？",
   "threadInfoChangesFeedback": "变更动作：%s",

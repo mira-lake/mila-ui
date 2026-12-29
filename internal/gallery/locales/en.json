@@ -8080,6 +8080,8 @@
   "threadInfoChangesBumpRevision": "Simulate file edit (bump revision)",
   "threadInfoChangesDiscardCancel": "Cancel",
   "threadInfoChangesDiscardConfirm": "Discard changes",
+  "threadInfoChangesDiscardNote": "%d unsent annotation will also be lost.",
+  "threadInfoChangesDiscardNotes": "%d unsent annotations will also be lost.",
   "threadInfoChangesDiscardDesc": "Uncommitted edits in %s will be reverted and cannot be undone from this panel.",
   "threadInfoChangesDiscardTitle": "Discard file changes?",
   "threadInfoChangesFeedback": "Changes action: %s",
