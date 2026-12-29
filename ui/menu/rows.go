@@ -55,9 +55,22 @@ type rowOrder struct {
 	slots map[string]rowSlot
 }
 
+type mountedRow struct {
+	ui.Element
+	focusFirst func() bool
+}
+
+func (r mountedRow) focus() bool {
+	if r.focusFirst != nil {
+		return r.focusFirst()
+	}
+	r.Focus(ui.FocusOptions{FocusVisible: true})
+	return r.Focused()
+}
+
 // Keep the compact automation key while comparing full identities. A hash
 // collision must never transfer a mounted action to another target.
-func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot) ui.Element) {
+func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot) mountedRow) func() bool {
 	var previous *rowOrder
 	rows := readers.Memo(func() *rowOrder {
 		list := order()
@@ -81,7 +94,7 @@ func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot)
 		return next
 	})
 	c := ui.Current()
-	items := make(map[string]ui.Element)
+	items := make(map[string]mountedRow)
 	readers.WatchSnapshot(rows.Get, func(next, old *rowOrder) {
 		if old == nil || old == next {
 			return
@@ -90,7 +103,7 @@ func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot)
 			if _, ok := next.slots[key]; ok || !items[key].Focused() {
 				continue
 			}
-			away := guard.reveal.ScrolledAway(items[key])
+			away := guard.reveal.ScrolledAway(items[key].Element)
 			c.Post(func() {
 				if !guard.panel.Valid() || (!guard.panel.Focused() && (c.FocusInOverlay() || c.Root().FocusWithin())) {
 					return
@@ -106,12 +119,8 @@ func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot)
 						if idx < 0 || idx >= len(list) {
 							continue
 						}
-						el := items[list[idx]]
-						if el.Valid() {
-							el.Focus(ui.FocusOptions{FocusVisible: true})
-							if el.Focused() {
-								return
-							}
+						if items[list[idx]].focus() {
+							return
 						}
 					}
 				}
@@ -131,13 +140,17 @@ func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot)
 	})
 	ui.For(func() []string { return rows.Get().keys }, func(key string) string { return key }, func(key string) {
 		sl := rows.Peek().slots[key]
-		item := build(sl)
-		if !item.Valid() {
-			return
-		}
-		items[key] = item
+		items[key] = build(sl)
 		ui.OnCleanup(func() { delete(items, key) })
 	})
+	return func() bool {
+		for _, key := range rows.Peek().keys {
+			if items[key].focus() {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 func (r *rowOrder) matches(key string, slot rowSlot) bool {

@@ -50,10 +50,10 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 		return buildActionLevel(actions(), p.session.objectID(), layout.Get().summary)
 	})
 	readers.WatchChange(func() any { return level.Get() }, func() { guard.reveal.Refresh() })
-	mountRows(guard, func() []rowSlot { return level.Get().order }, func(sl rowSlot) ui.Element {
+	mountRows(guard, func() []rowSlot { return level.Get().order }, func(sl rowSlot) mountedRow {
 		if !sl.key.Valid() {
 			menuSeparator()
-			return ui.Element{}
+			return mountedRow{}
 		}
 		step := menucore.ActionStep{Section: sl.section, Key: sl.key}
 		action := func() ActionItem { return level.Get().data[sl] }
@@ -119,7 +119,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 		} else if !sl.hold {
 			o.bindClick(item, panel, menucore.AppendActionPath(prefix, step), disabled, sl, pressed)
 		}
-		return item
+		return mountedRow{Element: item}
 	})
 }
 

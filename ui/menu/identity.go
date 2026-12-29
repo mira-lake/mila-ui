@@ -190,7 +190,7 @@ func menuFooter(
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Children(func() {
 			menuSeparator()
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Padding(4), s.Gap(8)).Children(func() {
-				mountRows(guard, func() []rowSlot { return footer.Get().order }, func(sl rowSlot) ui.Element {
+				mountRows(guard, func() []rowSlot { return footer.Get().order }, func(sl rowSlot) mountedRow {
 					action := func() MenuFooterAction { return footer.Get().data[sl] }
 					disMemo := ui.NewMemo(func() bool {
 						a, ok := footer.Get().data[sl]
@@ -264,7 +264,7 @@ func menuFooter(
 						}
 						onAction(live.ID)
 					})
-					return item
+					return mountedRow{Element: item}
 				})
 			})
 		})

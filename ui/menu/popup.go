@@ -561,6 +561,7 @@ func buildPopupInternal(
 					onAnchorRetired: onAnchorRetired,
 				}
 
+				var focusResult func() bool
 				var hasSearch *ui.Memo[bool]
 				if !root {
 					hasSearch = ui.NewMemo(func() bool { return readSearchPlaceholder() != "" })
@@ -576,7 +577,7 @@ func buildPopupInternal(
 						search.focus.SyncAnchor(parts.Trigger.ID())
 						focus := search.focus.ShouldFocusInput(initialSearch, false, parts.Trigger.Valid(), false, false)
 						query := search.query
-						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder)
+						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder, func() { focusResult() })
 						ui.Watch(query.Get, func(next, previous string) {
 							if next != previous {
 								hover.clearSession()
@@ -630,7 +631,8 @@ func buildPopupInternal(
 				})
 
 				readers.WatchChange(func() any { return level.Get() }, func() { kbGuard.reveal.Refresh() })
-				mountRows(kbGuard, func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) ui.Element {
+				focusResult = mountRows(kbGuard, func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) mountedRow {
+					var groupRow mountedRow
 					group := func() menuGroupData { return level.Get().groups.data[gs] }
 					groupBox := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2))
 					readHeader := func() groupHeaderSnap { return group().header }
@@ -651,7 +653,7 @@ func buildPopupInternal(
 							env.dispatchGroupAction(gs.key, ui.Untrack(readHeader).actionLabel)
 						}, initial, &press, kbGuard)
 
-						mountRows(kbGuard, func() []rowSlot { return group().items.order }, func(sl rowSlot) ui.Element {
+						groupRow.focusFirst = mountRows(kbGuard, func() []rowSlot { return group().items.order }, func(sl rowSlot) mountedRow {
 							data := func() menuItemData { return group().items.data[sl] }
 							isDisabled := ui.NewMemo(func() bool {
 								d := data()
@@ -837,10 +839,10 @@ func buildPopupInternal(
 							} else if !root && sl.kind == menucore.KindAction && slot.ReadTarget != nil {
 								press.watchTarget(pressedSig, func() any { return slot.ReadTarget(data().entry.ID) })
 							}
-							return item
+							return mountedRow{Element: item}
 						})
 					})
-					return ui.Element{}
+					return groupRow
 				})
 			}
 
