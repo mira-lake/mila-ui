@@ -531,3 +531,18 @@ func TestReviewMenuClosesWhenRowLeaves(t *testing.T) {
 		t.Fatal("menu reopened")
 	}
 }
+
+func TestReviewSendOwnsStagingFlag(t *testing.T) {
+	st := changespanel.State{NotesOpen: true}
+	staged := true
+	d := changespanel.Data{
+		AllowStaging: true,
+		Files:        []changespanel.File{{Path: "a", Staged: true}},
+		Notes:        []changespanel.ReviewNote{{ID: "n", Path: "a", Staged: &staged, Body: "note"}},
+	}
+	tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{}, changespanel.Options{OnSendNotes: func(notes []changespanel.ReviewNote) { *notes[0].Staged = false }})
+	clickCenter(t, tt, ui.RoleButton, "Send to chat (1)")
+	if !staged {
+		t.Fatal("callback modified original staging flag")
+	}
+}

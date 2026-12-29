@@ -712,7 +712,14 @@ func renderChangesNotesTray(
 						},
 					}).Disabled(o.OnSendNotes == nil).Key("send-notes"), func() {
 						if o.OnSendNotes != nil {
-							o.OnSendNotes(slices.Clone(traySnap.Peek().data.Notes))
+							notes := slices.Clone(traySnap.Peek().data.Notes)
+							for i, note := range notes {
+								if note.Staged != nil {
+									staged := *note.Staged
+									notes[i].Staged = &staged
+								}
+							}
+							o.OnSendNotes(notes)
 						}
 					})
 				})
