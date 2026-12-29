@@ -66,6 +66,16 @@ func resolveAttachmentFiles(state *State, opts AttachmentOptions, enabled bool) 
 	if !enabled {
 		return nil
 	}
+	// A temporary remount must not reconcile checkout anchors against another selection.
+	if state != nil && state.HasActiveCheckout() {
+		source := opts.Files
+		if source == nil {
+			source = state.att.internalFiles
+		}
+		if owner := state.orch.checkoutFileStash.files; owner != nil && owner != source {
+			return nil
+		}
+	}
 	if opts.Files != nil {
 		return opts.Files
 	}

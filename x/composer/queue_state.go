@@ -256,6 +256,9 @@ func (s *State) CheckoutBlock(blockID string) bool {
 		return false
 	}
 	firstCheckout := !s.HasActiveCheckout()
+	if firstCheckout && s.tray.draftBox.detachedFiles {
+		return false
+	}
 	// Pre-check checkout eligibility before stashing live files so a rejected
 	// checkout (for example on a barrier, batch, or system callback) leaves the
 	// active draft and uploads untouched.

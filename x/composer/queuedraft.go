@@ -245,7 +245,7 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 	files, checkout := s.draftFiles(), s.orch.orchestration.Checkout
 	epoch := s.tray.draftBox.editorEpoch
 	// Removing an anchor can start file preparation or switch the active message.
-	if !s.syncActionDraft(s.Text, files) || files != s.draftFiles() ||
+	if files.Closed() || !s.syncActionDraft(s.Text, files) || files != s.draftFiles() || files.Closed() ||
 		files.PendingAsync() || checkout != s.orch.orchestration.Checkout || epoch != s.tray.draftBox.editorEpoch {
 		return composercore.DraftSnapshot{}, draftFileStash{}, false
 	}
@@ -390,7 +390,9 @@ func (s *State) checkoutFilesAvailable() bool {
 	if owner == nil {
 		return live == nil || live == s.att.internalFiles
 	}
-	return owner == live && s.orch.detachedSelection == nil
+	// A closed source can no longer receive edits, but cancellation can
+	// still restore the original queue entry and the stashed text.
+	return owner == live && (s.orch.detachedSelection == nil || owner.Closed())
 }
 
 func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fileStash draftFileStash) {

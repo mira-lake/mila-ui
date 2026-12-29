@@ -446,3 +446,49 @@ func TestQueueSendIgnoresDisabledFiles(t *testing.T) {
 		t.Fatalf("sent=%v", sent)
 	}
 }
+
+func TestCheckoutClosedSource(t *testing.T) {
+	f := newCompletionInputTest(t)
+	files := mountAttachmentFiles(t, f)
+	st := &f.state
+	st.ReplaceDraft("home")
+	id := st.EnqueueSubmission(composer.SubmitEvent{Attachments: []dropzone.ItemSummary{{ID: "only", Name: "only.txt"}}}).ID
+	if !st.CheckoutBlock(id) || !files.HasItem("only") {
+		t.Fatal("missing checkout file")
+	}
+	files.Close()
+	if st.CommitCheckout() {
+		t.Fatal("committed a closed selection")
+	}
+	if !st.CancelCheckout() || st.Text != "home" {
+		t.Fatal("failed to restore draft")
+	}
+	if block, ok := st.NextDispatchableBlock(); !ok || block.ID != id || len(block.Messages[0].Attachments) != 1 {
+		t.Fatal("lost queued file")
+	}
+}
+
+func TestCheckoutDetachedDraft(t *testing.T) {
+	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "x.txt"}})
+	defer files.Close()
+	st := composer.NewState()
+	defer st.Close()
+	show := ui.NewSignal(true)
+	tt := testkit.NewDeferred(t, func() {
+		ui.Show(show.Get, func() {
+			composer.Composer(st, composer.Options{Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files}})
+		})
+	}, 640, 360)
+	tt.Frame()
+	show.Set(false)
+	tt.Frame()
+	id := st.EnqueueBlock("queued", nil, nil).ID
+	if st.CheckoutBlock(id) {
+		t.Fatal("checked out without the draft file source")
+	}
+	show.Set(true)
+	tt.Frame()
+	if !st.CheckoutBlock(id) || !st.CancelCheckout() || !files.HasItem("x") {
+		t.Fatal("failed to restore after remount")
+	}
+}

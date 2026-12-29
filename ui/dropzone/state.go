@@ -360,6 +360,16 @@ func (s *State) Clear() {
 	s.Replace(nil)
 }
 
+// Closed reports whether Close permanently disposed the state.
+// Clear empties the selection but leaves the state open for new files.
+func (s *State) Closed() bool {
+	if s == nil {
+		return false
+	}
+	s.observe()
+	return s.core.Closed()
+}
+
 // Close permanently disposes the dropzone state, cancels queued preparation
 // and uploads, and releases owned preview bitmaps in both the live selection
 // and all stashed selections. A closed State cannot be reused; subsequent

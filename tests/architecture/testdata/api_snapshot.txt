@@ -1316,6 +1316,7 @@ pkg ui/dropzone
     method (*State) Clear()
     method (*State) ClearError()
     method (*State) Close()
+    method (*State) Closed() bool
     method (*State) Configure(rules Rules)
     method (*State) DiscardSelection(id uint64)
     method (*State) DrainAsync() bool
