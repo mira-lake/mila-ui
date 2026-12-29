@@ -637,6 +637,7 @@ func mountCalendarMonths(
 	})
 
 	pulse := choiceface.NewCellPulse(body)
+	var pageEpoch uint64
 	readers.WatchUint64(func() uint64 {
 		g := gridMemo.Get()
 		if g == nil || !g.dayGrid {
@@ -644,6 +645,7 @@ func mountCalendarMonths(
 		}
 		return uint64(calendarcore.DateNumber(g.navMonth))
 	}, func(_, _ uint64) {
+		pageEpoch++
 		pulse.Play(ui.Element{})
 	})
 	body.Children(func() {
@@ -686,7 +688,7 @@ func mountCalendarMonths(
 					})
 
 					ui.Show(isDayGrid, func() {
-						mountCalendarDayGrid(pulse, styleCache, tokens, tokenStamp, calMemo, previewMemo, hoverSlotSig, focusedDaySlotSig, daySlots, monthIdx, readOnlyProp, readOnlyEpoch, pick, anchorPointer)
+						mountCalendarDayGrid(pulse, styleCache, tokens, tokenStamp, calMemo, previewMemo, hoverSlotSig, focusedDaySlotSig, daySlots, monthIdx, readOnlyProp, readOnlyEpoch, &pageEpoch, pick, anchorPointer)
 					}, func() {
 						if monthIdx == 0 {
 							buildCalendarUnits(tokens, tokenStamp, calMemo, unitSlots, readOnlyProp, readOnlyEpoch, pick, anchorPointer)
@@ -711,6 +713,7 @@ func mountCalendarDayGrid(
 	monthIdx int,
 	readOnlyProp prop.Bool,
 	readOnlyEpoch func() uint64,
+	pageEpoch *uint64,
 	pick func(time.Time) bool,
 	anchorPointer func(*State),
 ) {
@@ -778,14 +781,14 @@ func mountCalendarDayGrid(
 						endNum := calendarcore.DateNumber(g.val.End)
 						rangeStartAllowed := g.rangeStartAllowed
 						pressedRO := sn.readOnly || readers.PeekBool(readOnlyProp)
-						epoch := readOnlyEpoch()
+						epoch, page := readOnlyEpoch(), *pageEpoch
 						return func() bool {
 							cur := calMemo.Peek()
 							cg := cur.grid
 							if cg == nil || cg.state != g.state || !cg.dayGrid || cg.disabled || cg.grid.Hidden[slot] || !cg.grid.Allowed[slot] {
 								return false
 							}
-							if cg.mode != mode || calendarcore.DateNumber(cg.grid.Days[slot]) != dayNum {
+							if page != *pageEpoch || cg.mode != mode || calendarcore.DateNumber(cg.grid.Days[slot]) != dayNum {
 								return false
 							}
 							switch mode {

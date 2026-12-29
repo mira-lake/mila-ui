@@ -281,3 +281,20 @@ func BenchmarkCalendarUnitNavigation(b *testing.B) {
 		}
 	}
 }
+
+func TestCalendarDayPressAcrossPageRoundTrip(t *testing.T) {
+	may := calDay(2026, time.May, 1)
+	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: may, End: may}})
+	var state calendar.State
+	h := testkit.New(t, func() {
+		calendar.Calendar(&state, val, calendar.Options{Today: constTime(may), OnChange: func(v calendar.CalendarValue) { t.Errorf("stale press selected %v", v.Start) }})
+	}, testkit.WithSize(360, 400))
+	h.SetLocale("en")
+	p := h.MustAccessByRole(ui.RoleButton, "May 15, 2026").Bounds.Center()
+	h.Press(p, 0)
+	h.Key(0, ui.KeyPageDown)
+	h.MustAccessByRole(ui.RoleButton, "June 15, 2026")
+	h.Key(0, ui.KeyPageUp)
+	h.MustAccessByRole(ui.RoleButton, "May 15, 2026")
+	h.Release(p)
+}
