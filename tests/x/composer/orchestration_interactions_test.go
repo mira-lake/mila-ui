@@ -16,6 +16,24 @@ import (
 	"github.com/mira-lake/mila-ui/x/composer"
 )
 
+func TestQueueSendImmediatelyDeliversMessageAndAttachment(t *testing.T) {
+	const title = "Review the plan"
+	var queued composer.TurnBlock
+	f, h := setupOrchestration(t, 760, 480, func(f *orchFixture) {
+		queued = f.state.EnqueueBlock(title, nil, []composer.QueuedAttachment{{ID: "doc", Kind: "file", Name: "plan.md"}})
+	})
+	h.MoveTo(h.MustAccessByRole(ui.RoleText, title).Bounds.Center())
+	h.Advance(200 * time.Millisecond)
+	h.MustClick("Send immediately")
+	if f.state.OrchestrationTurnCount() != 0 || len(f.steers) != 1 || f.steers[0].ID != queued.ID || len(f.steers[0].Messages) != 1 {
+		t.Fatalf("remaining turns=%d, steered=%+v", f.state.OrchestrationTurnCount(), f.steers)
+	}
+	msg := f.steers[0].Messages[0]
+	if msg.Text != title || len(msg.Attachments) != 1 || msg.Attachments[0].ID != "doc" || msg.Attachments[0].Name != "plan.md" {
+		t.Fatalf("steered message = %+v", msg)
+	}
+}
+
 func TestQueueHoverFitsTitleAndHighlightsWithdraw(t *testing.T) {
 	const title = "Review the attachment and verify the full queue title"
 	f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {

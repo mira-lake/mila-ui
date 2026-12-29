@@ -381,8 +381,8 @@ func TestLongPasteAutoCollapsePopoverRestoreAndShortPasteNative(t *testing.T) {
 	if len(f.state.PastedSnippets()) != 0 {
 		t.Fatalf("pasted snippet not removed after restore: %d", len(f.state.PastedSnippets()))
 	}
-	if !strings.Contains(f.state.Text, longTrace) {
-		t.Fatalf("restored text missing from editor draft: %q", f.state.Text)
+	if want := "short inline paste\n" + longTrace; f.state.Text != want {
+		t.Fatalf("restored draft = %q, want %q", f.state.Text, want)
 	}
 
 	// 5. Add a card programmatically and remove it from chip X button.
