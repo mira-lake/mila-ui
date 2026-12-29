@@ -328,6 +328,12 @@ func (s *State) flushPendingDocInSource() {
 	// Line-ending conversion applies to every undo step, including the
 	// original snapshot. It does not supersede pending document edits.
 	if key != s.syncedSource {
+		// Bare CR can become a Markdown boundary, including the end of
+		// frontmatter. Let Document reparse unless a rich edit owns the text.
+		raw := s.richSnapshotRaw
+		if version == s.syncedRichVer && s.richEnding == "" && strings.Count(raw, "\r") != strings.Count(raw, "\r\n") {
+			return
+		}
 		s.richEnding = key.ending
 		s.cachedRichVer = 0
 		s.syncedSource = key
