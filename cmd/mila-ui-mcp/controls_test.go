@@ -347,3 +347,17 @@ func TestRenderedPackageOverridesUnusedFamily(t *testing.T) {
 		t.Fatalf("package %q doc %q controls %v", f.Package, f.DocPath, f.Controls)
 	}
 }
+
+func TestPrimaryPackageExamplesPreferCalls(t *testing.T) {
+	source := sampleCatalog()
+	source["ui/sample/doc.go"].Data = []byte("// Package sample renders views.\npackage sample\nconst Primary = 1\nfunc Card(label string)")
+	source[galleryExamplesPath].Data = []byte(`{"Sample-01":[
+		"model.Style = sample.Primary", "sample.Card(\"Save\")", "sample.Card(\"Send\")",
+		"sample.Card(\"Open\")", "sample.Card(\"Edit\")", "sample.Card(\"Close\")"
+	]}`)
+	var ex componentExample
+	readToolResult(t, source, "get_component_example", `{"target":"ui/sample"}`, &ex)
+	if len(ex.Examples) != 5 || !slices.Contains(ex.Examples, `sample.Card("Close")`) || !ex.Truncated {
+		t.Errorf("examples %v, truncated %v", ex.Examples, ex.Truncated)
+	}
+}

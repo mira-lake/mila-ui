@@ -133,7 +133,7 @@ func (c componentCatalog) packageExample(pkg, overview string) componentExample 
 		primary := tier == own || tier == topic
 		for _, module := range c.modules {
 			for _, f := range module.forms {
-				if (f.Package == pkg) != primary {
+				if tier != reference && (f.Package == pkg) != primary {
 					continue
 				}
 				if tier == own {
@@ -149,7 +149,7 @@ func (c componentCatalog) packageExample(pkg, overview string) componentExample 
 						continue
 					}
 					// A reference to a type or constant should not displace a call.
-					if !primary && (tier == composition) != example.callsPackage(pkg) {
+					if (tier == own || tier == composition) != example.callsPackage(pkg) {
 						continue
 					}
 					if slices.Contains(result.Examples, example.code) {
