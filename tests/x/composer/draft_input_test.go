@@ -1,0 +1,69 @@
+package composer_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/composer"
+)
+
+func TestDraftInputBeforePublication(t *testing.T) {
+	for _, mode := range []string{"submit", "replace", "pair", "switch", "paste", "compose", "select"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			f.opts.VerbatimWrap = prop.True
+			var sent []string
+			f.onSubmit = func(e composer.SubmitEvent) { sent = append(sent, e.Text); f.state.ClearDraft() }
+			if mode == "switch" || mode == "paste" || mode == "compose" || mode == "select" {
+				f.state.SelectDraftSlot(1)
+				f.state.ReplaceDraft("next")
+				f.state.SelectDraftSlot(0)
+			}
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			f.Type("old")
+			f.Frame()
+			f.SetClipboard("fresh")
+			want := []string{"nextfresh"}
+			switch mode {
+			case "submit":
+				want = []string{"old", "fresh"}
+			case "replace":
+				want = []string{"newfresh"}
+			case "pair":
+				want = []string{"old[[x]]"}
+			}
+			f.batch(func() {
+				switch mode {
+				case "submit":
+					f.Key(ui.Cmd, ui.KeyEnter)
+				case "replace":
+					f.state.ReplaceDraft("new")
+				case "pair":
+					f.Type("[[")
+				case "select":
+					f.state.SelectDraftSlot(1)
+				default:
+					f.Key(ui.Alt, ui.KeyDown)
+				}
+			}, func() {
+				switch mode {
+				case "paste":
+					f.Key(ui.Cmd, ui.KeyV)
+				case "compose":
+					f.Compose("fr", 2)
+					f.Type("fresh")
+				case "pair":
+					f.Type("x")
+				default:
+					f.Type("fresh")
+				}
+			}, func() { f.Key(ui.Cmd, ui.KeyEnter) })
+			if !slices.Equal(sent, want) {
+				t.Fatalf("sent %q, want %q (draft %q)", sent, want, f.state.Text)
+			}
+		})
+	}
+}

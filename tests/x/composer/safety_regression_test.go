@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -1279,19 +1278,8 @@ func TestSameBatchEditorInput(t *testing.T) {
 			if !tc.controlled && !slices.Equal(sent, []string{"sent"}) {
 				t.Fatalf("submitted %q", sent)
 			}
-			// Within the submit batch the native buffer may still contain the
-			// previous draft. Check the edit independently of that prefix.
 			draft := f.state.Text
-			match := draft == tc.want
-			switch tc.name {
-			case "newline", "multiline":
-				match = strings.HasSuffix(draft, tc.want)
-			case "undo":
-				match = strings.Contains(draft, "h") && strings.Contains(draft, "i")
-			case "backspace":
-				match = len(draft) < len(sent[0])
-			}
-			if !match || f.state.PlanMode != (tc.name == "plan") {
+			if draft != tc.want || f.state.PlanMode != (tc.name == "plan") {
 				t.Errorf("draft=%q plan=%t", draft, f.state.PlanMode)
 			}
 			if (tc.name == "png" || tc.name == "file") && files.Len() != 1 {
@@ -1300,7 +1288,7 @@ func TestSameBatchEditorInput(t *testing.T) {
 			if tc.name == "undo" || tc.name == "undo_after_frame" {
 				f.Key(ui.Cmd, ui.KeyZ)
 				f.Frame()
-				if strings.ContainsAny(f.state.Text, "hi") || tc.name == "undo_after_frame" && f.state.Text != "" {
+				if f.state.Text != "" {
 					t.Errorf("undo restored %q", f.state.Text)
 				}
 			}

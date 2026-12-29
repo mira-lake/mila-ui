@@ -599,6 +599,18 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	// Native commands cancel our preedit even when compose and command
 	// arrive before a frame can publish the intermediate marked range.
 	source := overlay.TrackEditSourceOn(editor.Element, hub, func(ev ui.InputEvent, _ bool, direct bool) {
+		// Publish replacements before the native editor edits its buffer.
+		if (state.ed.keyTextPending || state.ed.hasPendingSel) && editor.Focused() {
+			if !b.inputEnabled() {
+				return
+			}
+			if editor != b.editor {
+				if b.current() && b.editor != nil {
+					b.editor.Focus()
+				}
+				return
+			}
+		}
 		before = editorSelection{}
 		switch ev.Kind {
 		case ui.InputText:
@@ -668,6 +680,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			if proj.Display != b.nativeText {
 				b.nativeText = proj.Display
 				display.Set(b.nativeText)
+				state.ed.keyTextPending = true
 			}
 			if state.ed.hasPendingSel {
 				count := utf8.RuneCountInString(state.Text)
