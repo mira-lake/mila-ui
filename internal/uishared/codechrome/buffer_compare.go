@@ -41,7 +41,16 @@ func SnapshotTextEquals(snap editor.Snapshot, want string) bool {
 // the original bytes under a new version and different chunk boundaries.
 func (m *editorComposition) edited() bool {
 	current := m.buffer.Snapshot()
-	return current.Version() != m.before.Version() && !SnapshotsEqual(current, m.before)
+	if current.Version() != m.before.Version() && !SnapshotsEqual(current, m.before) {
+		return true
+	}
+	// SetLineEnding can change the bytes without advancing Version.
+	for i := 0; i < current.LineCount()-1; i++ {
+		if current.LineEndingAt(i) != m.before.LineEndingAt(i) {
+			return true
+		}
+	}
+	return false
 }
 
 // SnapshotsEqual compares normalized LF text across different chunk boundaries

@@ -161,14 +161,14 @@ func TestDiscardCompositionOnlyUndoesThePendingEdit(t *testing.T) {
 		buffer := editor.NewBuffer("")
 		buffer.Set("kept")
 		before := buffer.Snapshot()
-		version := buffer.Version()
+		mark := &editorComposition{buffer: buffer, before: before}
 		buffer.Edit(editor.Edit{Start: 4, End: 4, Text: "文"})
-		if step != "first" {
-			version = buffer.Version()
+		if step == "updated" {
+			buffer.EditJoined(editor.Edit{Start: 4, End: 7, Text: "字"})
 		}
-		state := CompositionGuard{lastBuf: buffer, marked: &editorComposition{
-			buffer: buffer, before: before, version: version,
-		}}
+		mark.version = buffer.Version()
+		markedText := buffer.String()
+		state := CompositionGuard{lastBuf: buffer, marked: mark}
 		if undone && (!buffer.Undo() || !buffer.CanRedo()) {
 			t.Fatal("missing composition redo step")
 		}
@@ -176,7 +176,7 @@ func TestDiscardCompositionOnlyUndoesThePendingEdit(t *testing.T) {
 		if state.marked != nil || state.lastVer != buffer.Version() || buffer.String() != "kept" {
 			t.Fatalf("step=%s, text=%q, version=%d, marked=%v", step, buffer.String(), state.lastVer, state.marked != nil)
 		}
-		if !buffer.Redo() || buffer.String() != "kept文" {
+		if !buffer.Redo() || buffer.String() != markedText {
 			t.Fatalf("step=%s, redo restored %q", step, buffer.String())
 		}
 	}
@@ -355,8 +355,8 @@ func TestCompositionGuardOnStartReentrancy(t *testing.T) {
 		if guard.marked == nil || guard.marked.buffer != orig {
 			t.Fatalf("marked = %+v, want orig buffer", guard.marked)
 		}
-		if guard.marked.version != origVer {
-			t.Fatalf("cross-buffer version writeback: got %d, want orig version %d (other=%d)", guard.marked.version, origVer, other.Version())
+		if guard.marked.before.Version() != origVer {
+			t.Fatalf("cross-buffer version writeback: got %d, want orig version %d (other=%d)", guard.marked.before.Version(), origVer, other.Version())
 		}
 	})
 
@@ -463,6 +463,159 @@ func TestCompositionGuardClearAndDiscardFlushDeferredLocale(t *testing.T) {
 			}
 			if applied.Peek() != "zh-Hans" {
 				t.Fatalf("%s did not flush deferred locale: got %q, want zh-Hans", mode, applied.Peek())
+			}
+		})
+	}
+}
+
+func TestDiscardInterleavedEdit(t *testing.T) {
+	for _, action := range []string{"append", "prefix", "ending", "reenter", "unchanged", "update", "overlap", "same-text"} {
+		t.Run(action, func(t *testing.T) {
+			buf := editor.NewBuffer("abc")
+			st := editor.State{Buffer: buf}
+			ro := ui.NewSignal(false)
+			var guard CompositionGuard
+			guard.Reset(buf)
+			var changes []string
+			var el ui.Element
+			tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+				el = editor.View(&st).Style(s.Size(s.Fill))
+				guard.WatchReadOnly(&st, ro.Get)
+				guard.WatchCode(&st, el, nil, func(b *editor.Buffer, edited bool) {
+					if edited {
+						changes = append(changes, b.String())
+					}
+				})
+			})
+			tt.Frame()
+			el.Focus()
+			st.Select(1, 2)
+			text := "x"
+			if action == "unchanged" {
+				text = "b"
+			}
+			tt.Compose(text, 1)
+			tt.Frame()
+			if !guard.Active() || !st.Composing() {
+				t.Fatal("missing mark")
+			}
+			appendText := func() { n := buf.Len(); buf.Edit(editor.Edit{Start: n, End: n, Text: "!"}) }
+			want := "abc!"
+			switch action {
+			case "update":
+				want = "axyzc!"
+				tt.Compose("xyz", 3)
+				tt.Frame()
+				appendText()
+				ro.Set(true)
+			case "overlap":
+				buf.Edit(editor.Edit{Start: 1, End: 2, Text: "host"})
+				ro.Set(true)
+				want = "ahostc"
+			case "same-text":
+				tt.TextInputState().Client.SetMarkedText(nil, "x", ui.TextInputRange{})
+				buf.Edit(editor.Edit{Start: 3, End: 3, Text: "x"})
+				ro.Set(true)
+				want = "axcx"
+			case "append", "unchanged":
+				want = buf.String() + "!"
+				appendText()
+				ro.Set(true)
+			case "prefix":
+				buf.Edit(editor.Edit{Text: "!"})
+				ro.Set(true)
+				want = "!axc"
+			case "ending":
+				st.Select(0, 0)
+				guard.DiscardComposition(nil)
+				want = "axc"
+			case "reenter":
+				guard.DiscardComposition(func(b *editor.Buffer) { b.Undo(); appendText() })
+			}
+			tt.Frame()
+			tt.Frame()
+			if buf.String() != want || len(changes) != 1 || changes[0] != want {
+				t.Fatalf("text %q changes %q, want %q once", buf.String(), changes, want)
+			}
+		})
+	}
+}
+
+func TestGuardNativeCompositionContinuity(t *testing.T) {
+	for _, action := range []string{"reject", "clear", "resume", "overlap", "detach"} {
+		t.Run(action, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer("abc")}
+			var g CompositionGuard
+			g.Reset(st.Buffer)
+			var el ui.Element
+			var changes []string
+			show := ui.NewSignal(true)
+			tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+				ui.Show(show, func() {
+					el = editor.View(&st).Style(s.Size(s.Fill))
+					if action == "overlap" {
+						g.WatchCode(&st, el, nil, func(*editor.Buffer, bool) { changes = append(changes, "old") })
+					}
+					g.WatchCode(&st, el, func() {
+						switch action {
+						case "reject":
+							st.ReadOnly = true
+							st.Refresh()
+						case "clear":
+							g.ClearComposition()
+						}
+					}, func(b *editor.Buffer, edited bool) {
+						if edited {
+							changes = append(changes, b.String())
+						}
+					})
+				})
+			})
+			tt.Frame()
+			el.Focus()
+			st.Select(3, 3)
+			if action == "overlap" {
+				tt.Type("x")
+				if len(changes) != 1 || changes[0] != "abcx" {
+					t.Fatalf("changes %q", changes)
+				}
+				return
+			}
+			tt.Compose("n", 1)
+			tt.Frame()
+			switch action {
+			case "reject":
+				st.ReadOnly = false
+				st.Refresh()
+				st.Insert("x")
+				if len(changes) != 1 || changes[0] != "abcx" {
+					t.Fatalf("changes %q", changes)
+				}
+			case "clear":
+				if len(changes) != 0 {
+					t.Fatalf("published provisional %q", changes)
+				}
+				tt.Type("你")
+				tt.Frame()
+				if len(changes) != 1 || changes[0] != "abc你" {
+					t.Fatalf("changes %q", changes)
+				}
+			case "resume":
+				g.ClearComposition()
+				tt.Compose("ni", 2)
+				tt.Type("你")
+				tt.Frame()
+				st.Run(editor.Undo)
+				if st.Buffer.String() != "abc" {
+					t.Fatalf("after undo %q", st.Buffer.String())
+				}
+			case "detach":
+				show.Set(false)
+				tt.Frame()
+				before := st.Selection()
+				if !ReleaseDetachedMark(&st) || st.Selection() != before {
+					t.Fatalf("selection %v want %v", st.Selection(), before)
+				}
 			}
 		})
 	}

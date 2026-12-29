@@ -370,14 +370,25 @@ func (v *view) sourceBody() {
 	// An unchanged confirmation retires the mark without publishing a
 	// buffer version. Notify once, after the native event has settled.
 	guard.WatchReadOnly(st, func() bool { return v.readOnly() })
-	guard.WatchComposition(st, v.body, nil, func(edited bool) {
-		notify := pending && edited && st.Buffer.Version() == v.lastSourceVersion
+	finish := func(edited bool) {
+		notify := pending && edited
 		pending = false
-		if notify && v.State.view == v && v.Mode() == ModeSource && v.available() && !v.readOnlyPeek() {
+		if notify && v.State.view == v && v.available() {
 			v.changed()
 		}
-	})
+	}
+	guard.WatchComposition(st, v.body, func() { pending = true }, finish)
 	lastBuf := st.Buffer
+	ui.OnCleanup(func() {
+		// Switching modes can unmount this observer before the posted
+		// confirmation. A replacement document has its own buffer.
+		if pending && v.Mode() == ModeRich && st.Buffer == lastBuf && !st.Composing() {
+			if before, ok := guard.BeforeComposition(); ok {
+				finish(!codechrome.SnapshotsEqual(before, st.Buffer.Snapshot()))
+			}
+		}
+		lastBuf = nil
+	})
 	readers.WatchUint64(func() uint64 {
 		return (rev.Get() << 32) | (st.Version() & 0xffffffff)
 	}, func(_, _ uint64) {
@@ -396,10 +407,7 @@ func (v *view) sourceBody() {
 			v.changed()
 		}
 	})
-	ui.OnCleanup(func() {
-		buffer = nil
-		lastBuf = nil
-	})
+	ui.OnCleanup(func() { buffer = nil })
 }
 
 func (v *view) status() {

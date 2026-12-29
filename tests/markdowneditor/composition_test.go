@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
@@ -295,7 +296,7 @@ func TestRichDiscardReplacement(t *testing.T) {
 }
 
 func TestSourceCompositionEnd(t *testing.T) {
-	for _, end := range []string{"unmark", "blur", "replace", "readonly", "load"} {
+	for _, end := range []string{"unmark", "unmark-mode", "unmark-readonly", "blur", "replace", "readonly", "load"} {
 		t.Run(end, func(t *testing.T) {
 			var state markdowneditor.State
 			state.SetMode(markdowneditor.ModeSource)
@@ -319,6 +320,12 @@ func TestSourceCompositionEnd(t *testing.T) {
 			tt.Frame()
 			want := "中abc"
 			switch end {
+			case "unmark-mode":
+				tt.TextInputState().Client.UnmarkText()
+				state.SetMode(markdowneditor.ModeRich)
+			case "unmark-readonly":
+				tt.TextInputState().Client.UnmarkText()
+				ro.Set(true)
 			case "unmark":
 				tt.TextInputState().Client.UnmarkText()
 			case "blur":
@@ -346,6 +353,41 @@ func TestSourceCompositionEnd(t *testing.T) {
 				}
 			} else if len(changes) != 1 || changes[0] != want {
 				t.Errorf("committed changes %q, want %q once", changes, want)
+			}
+		})
+	}
+}
+
+func TestSourcePreservesInterleavedComposition(t *testing.T) {
+	for _, preedit := range []string{"zh", "a", "split"} {
+		t.Run(preedit, func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMode(markdowneditor.ModeSource)
+			state.SetMarkdown("abc")
+			ro := ui.NewSignal(false)
+			var committed []string
+			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Draft"), ReadOnly: ro.Get, OnChange: func(text string) {
+				if !state.Composing() {
+					committed = append(committed, text)
+				}
+			}}, 940, 500)
+			focus(t, tt, "Draft")
+			st := state.SourceState()
+			st.Select(0, 1)
+			tt.Compose(preedit, len(preedit))
+			if preedit == "split" {
+				st.Buffer.EndGroup()
+				tt.Compose("next", 4)
+			} else {
+				n := st.Buffer.Len()
+				st.Buffer.Edit(editor.Edit{Start: n, End: n, Text: "!"})
+			}
+			want := state.Markdown()
+			ro.Set(true)
+			tt.Frame()
+			tt.Frame()
+			if state.Composing() || state.Markdown() != want || len(committed) != 1 || committed[0] != want {
+				t.Fatalf("text=%q committed=%q, want %q once", state.Markdown(), committed, want)
 			}
 		})
 	}
