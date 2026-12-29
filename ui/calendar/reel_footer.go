@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -263,11 +264,24 @@ func (ctrl *reelCardCtrl) renderFooter() {
 				if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() || readers.PeekBool(ctrl.readOnlyProp) {
 					return nil
 				}
-				drum, ok := ctrl.colSlots.Get(ctrl.lastEdited)
-				if !ok {
+				sn := ctrl.snapMemo.Peek()
+				if sn == nil || sn.unavailable {
 					return nil
 				}
-				return []ui.Element{drum}
+				drums := make([]ui.Element, 0, len(sn.specs))
+				add := func(key string) {
+					if el, ok := ctrl.colSlots.Get(key); ok && !slices.Contains(drums, el) {
+						drums = append(drums, el)
+					}
+				}
+				add(ctrl.lastEdited)
+				if i := ctrl.state.core.FocusCol; i >= 0 && i < len(sn.specs) {
+					add(sn.specs[i].Key)
+				}
+				for _, spec := range sn.specs {
+					add(spec.Key)
+				}
+				return drums
 			}
 		}
 		showResetMemo := ui.NewMemo(func() bool { return footerMemo.Get().showReset })

@@ -72,7 +72,7 @@ func (m *readerBodyMount) buildHeader() {
 					i18n.Live(c, "markdownFind"),
 					icons.Search(),
 				).Checked(open).Expanded(open)
-				handoff := mount.HandoffOnRemoval{Candidates: func() []ui.Element {
+				handoff := mount.HandoffOnRemoval{PreventScroll: true, Candidates: func() []ui.Element {
 					if m.find.canFocus() && ui.Untrack(m.readStreaming) {
 						if v := st.viewSignal().Peek(); v != nil {
 							return []ui.Element{v.Element}
