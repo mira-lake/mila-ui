@@ -39,3 +39,34 @@ func TestFillHour(t *testing.T) {
 		t.Errorf("selected %q, callbacks %v, want only hour-2", st.Selected, ids)
 	}
 }
+
+func TestMissingHourAcrossWeeks(t *testing.T) {
+	st := terrainFixture(t)
+	replaceWeek(t, st, []terrain.TerrainHour{{ID: "first", Value: 1}})
+	var ctx *ui.Context
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		terrain.ActivityTerrain(st, terrain.ActivityTerrainOptions{})
+	})
+	h.SettleMotion(0)
+	focusTerrainStage(t, h.Tester)
+	h.Key(0, ui.KeyHome)
+	ctx.Post(func() {
+		h.Key(0, ui.KeyRight)
+		replaceWeek(t, st, []terrain.TerrainHour{{ID: "first", Value: 2}})
+	})
+	h.Frame()
+	h.SettleMotion(0)
+	if got := h.MustAccessByRole(ui.RoleStatus, "").Name; got != "Mon 01:00 · —" {
+		t.Errorf("same turn refresh returned to %q", got)
+	}
+	h.Key(0, ui.KeyHome)
+	h.Key(0, ui.KeyRight)
+	if err := st.Replace([7]string{"1", "2", "3", "4", "5", "6", "7"}, []terrain.TerrainHour{{ID: "next", Hour: 1, Value: 3}}); err != nil {
+		t.Fatal(err)
+	}
+	h.SettleMotion(0)
+	if got, ok := h.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Errorf("new week adopted %q", got.Name)
+	}
+}

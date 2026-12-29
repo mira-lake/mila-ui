@@ -182,6 +182,7 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 			case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
 				beginNavigation()
 				m.moveHighlight(ev.Key)
+				m.cursorID, m.cursorDays = s.adopted.hours[m.Highlight].ID, s.adopted.days
 			case ui.KeyEnter, ui.KeySpace:
 				beginNavigation()
 				m.activate(s, m.annotationCell(false), o)
