@@ -52,6 +52,22 @@ func TestFileSaveObservedBeforeAcknowledgement(t *testing.T) {
 	}
 }
 
+func TestFailedRefreshPreservesDraftAndUndo(t *testing.T) {
+	d := fileTestDocument("old")
+	t.Cleanup(d.Close)
+	read := d.BeginRead()
+	d.Editor.Buffer.Set("draft")
+	if !d.ApplyRead(read, codeeditor.FileSnapshot{Ref: d.Ref, State: codeeditor.FileReadFailed, Detail: "timeout"}) {
+		t.Fatal("refresh result was rejected")
+	}
+	if got := d.Editor.Buffer.String(); got != "draft" || !d.Dirty() || d.Disk.Text != "old" || d.ReadError != "timeout" {
+		t.Fatalf("draft=%q dirty=%v disk=%q error=%q", got, d.Dirty(), d.Disk.Text, d.ReadError)
+	}
+	if !d.Editor.Buffer.Undo() || d.Editor.Buffer.String() != "old" || d.Dirty() {
+		t.Fatal("undo did not restore saved text")
+	}
+}
+
 func TestFileSaveConfirmationInvalidatesPendingRead(t *testing.T) {
 	for _, unknown := range []bool{false, true} {
 		for _, newerDraft := range []bool{false, true} {
