@@ -368,3 +368,24 @@ func TestTabsTooltipUpdatesAcrossLocaleAndRuntimeFontRegistration(t *testing.T) 
 		t.Fatalf("after RegisterFont (wBefore=%.2f wAfter=%.2f maxTabW=%.2f): tooltip=%t, want %t", wBefore, wAfter, maxTabW, tipAfter, wantAfter)
 	}
 }
+
+func TestDeckWheelAndSelectionReveal(t *testing.T) {
+	items := make([]tabs.Item, 10)
+	for i := range items {
+		items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
+	}
+	selected := ui.NewSignal("0")
+	h := testkit.New(t, func() { tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck}) }, testkit.WithSize(450, 160), testkit.WithReduceMotion(true))
+	h.Advance(time.Second)
+	first := h.MustFind("Document 0")
+	h.Scroll(pt(190, first.Y+first.H/2), 0, 180)
+	h.Advance(time.Second)
+	if after := h.MustFind("Document 0"); after.X >= first.X || selected.Peek() != "0" {
+		t.Fatalf("wheel did not pan independently: %v to %v", first, after)
+	}
+	selected.Set("9")
+	h.Advance(time.Second)
+	if box := h.MustFind("Document 9"); box.X < 0 || box.X+box.W > 450 {
+		t.Fatalf("selection outside viewport: %v", box)
+	}
+}

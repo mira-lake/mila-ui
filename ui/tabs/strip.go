@@ -181,6 +181,18 @@ func (st *tabsState) mountViewport() {
 		vpSizeAttr,
 	).Role(ui.RoleScroll).TrackScroll(st.scrollState)
 
+	scrollView.OnScroll(func(ev ui.ScrollEvent) bool {
+		if ev.DX != 0 || ev.DY == 0 || ev.Mods != 0 {
+			return false
+		}
+		x := ui.Untrack(st.scrollState.X)
+		next := min(max(x+ev.DY, 0), ui.Untrack(st.scrollState.MaxX))
+		if next == x {
+			return false
+		}
+		st.scrollState.ScrollTo(next, 0)
+		return true
+	})
 	st.scrollEl = scrollView
 	ui.OnCleanup(func() {
 		if st.scrollEl == scrollView {
