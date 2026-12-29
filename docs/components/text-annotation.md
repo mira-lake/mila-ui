@@ -57,8 +57,9 @@ document signal through `e.Document.Get`. Call `e.Document.Set(next)` to display
 another snapshot while retaining the original notes. Wrap both surfaces in
 `ui.DynamicOn` when switching between independently retained sets of notes.
 
-`Reader` and `Review` can live in different host surfaces. `OnLocate` lets the
-application reveal the other surface so the pending target can receive focus.
+`Reader` and `Review` can live in different host surfaces. The control calls
+`LocateSource` or `LocateNote` before invoking `OnLocate`. Reveal the target
+surface in the callback so it can receive focus without repeating the request.
 Closing a panel preserves the state. Each returned element lasts until unmount.
 The optional keys name the surfaces for automation. The host owns persistence,
 source parsing, chat drafts and every actual request. Adding, editing or
@@ -141,8 +142,8 @@ notice when both surfaces are visible). When the reader is hidden or absent, `Re
 places the source-change notice above the retained notes. Location and submission
 against the new version are disabled. An uncollected selection draft is hidden
 and retained with its original source; returning to that document restores the
-input. `Reset(newDocument)` explicitly starts a fresh set; it clears the
-current notes/inputs, without draft backup/history. To revisit old versions, keep
+input and enables location and submission again. Use `Reset(newDocument)` only
+to start fresh. It clears the current notes and inputs without a backup. To revisit old versions, keep
 their original host-owned document/state pair.
 
 ## Appearance, forms and verification
