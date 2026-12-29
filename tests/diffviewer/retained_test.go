@@ -504,21 +504,18 @@ func TestPendingHunkRelease(t *testing.T) {
 			tt.Frame()
 			focusNativeCode(t, tt, "New text")
 			tt.Frame()
-			if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok || len(d.Hunks()) != 2 {
-				t.Fatal("missing initial actions")
+			if len(d.Hunks()) != 2 {
+				t.Fatal("missing initial hunks")
 			}
+			pt := buttonCenter(t, tt, label)
+			tt.Press(pt, 0)
 			d.Old.Edit(editor.Edit{End: 4, Text: "new0"})
-			d.Refresh()
-			tt.Frame()
-			tt.Frame()
-			// Finish comparison without painting between the press and release.
-			if bar, ok := tt.AccessByRole(ui.RoleButton, label); ok && d.Comparing() {
-				pt := bar.Bounds.Center()
-				tt.Press(pt, 0)
-				testkit.WaitUntil(t, nil, 10*time.Second, settled)
-				tt.Release(pt)
+			if !d.Comparing() {
+				t.Fatal("expected a background comparison")
 			}
+			// Let the remaining change take index zero without repainting the bar.
 			testkit.WaitUntil(t, nil, 10*time.Second, settled)
+			tt.Release(pt)
 			if hunks := d.Hunks(); len(hunks) != 1 || hunks[0].NewStart != 5 || d.New.Snapshot().Line(5) != "new5" {
 				t.Fatalf("release changed the remaining hunk: %v", hunks)
 			}
@@ -529,7 +526,9 @@ func TestPendingHunkRelease(t *testing.T) {
 func TestHunkDraftSurvivesWrap(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), HunkActions: true}
 	var draft *ui.Signal[string]
+	renders := 0
 	d.RenderHunkActions = func(bar ui.Element, _ *editor.DiffHunkActions) {
+		renders++
 		draft = ui.NewSignal("")
 		bar.Children(func() { ui.TextInput(draft).Label("Note") })
 	}
@@ -545,7 +544,7 @@ func TestHunkDraftSurvivesWrap(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if draft.Peek() != "review" {
-		t.Fatal("wrap discarded note")
+	if note, ok := tt.AccessNamed("Note"); !ok || note.Value != "review" || renders != 1 || !d.Wrap {
+		t.Fatalf("wrap=%v, note present=%v, text=%q, renders=%d", d.Wrap, ok, note.Value, renders)
 	}
 }
