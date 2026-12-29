@@ -65,19 +65,25 @@ type savePipeline struct {
 	releases  []draftRelease
 }
 
-// Draft identity outlives a retired tab, but must not keep its text alive.
-func (p *savePipeline) observeDraft(doc *Document, load bool) {
+// A host can echo committed text with or without a draft listener.
+// Compare only after the incoming file owns the editor.
+func (p *savePipeline) observeDraft(doc *Document) {
 	if doc.Draft == nil {
 		delete(p.draftIDs, doc.Path)
 		return
 	}
-	// Without a load, only an echo of our shared draft is already consumed.
-	if !load {
-		shared := p.queue.hostDraft
-		if shared == nil || p.draftIDs[doc.Path].Value() == doc.Draft || shared.text() != *doc.Draft {
-			return
-		}
+	q := p.queue
+	if p.draftIDs[doc.Path].Value() == doc.Draft || !q.hasDocument() {
+		return
 	}
+	committed := ui.Untrack(func() saveAttempt { return q.capture() })
+	if committed.matchesText(q.key.kind, *doc.Draft) {
+		p.consumeDraft(doc)
+	}
+}
+
+// Draft identity outlives a retired tab, but must not keep its text alive.
+func (p *savePipeline) consumeDraft(doc *Document) {
 	if p.draftIDs == nil {
 		p.draftIDs = make(map[string]weak.Pointer[string])
 	}

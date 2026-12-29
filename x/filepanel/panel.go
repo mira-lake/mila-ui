@@ -733,7 +733,8 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		}
 	}
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
-	data.Document = state.reconcileSave(data.Document)
+	published := data.Document
+	data.Document = state.reconcileSave(published)
 	state.save.syncHistory(resolveOpenFiles(data))
 	q := state.save.queue
 
@@ -770,6 +771,9 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.leaveEditor(q, state.codeHandle, &state.Markdown)
 	}
 	syncFilesDocument(state, data.RootPath, doc, kind, showCode)
+	if published.ready() && !q.liveWrite() {
+		state.save.observeDraft(published)
+	}
 	readOnly := readOnlyOpt || (data.Document != nil && data.Document.ReadOnly)
 	state.applyEditorPrefs(prefs)
 	if !showCode && kind != KindMarkdown {
@@ -811,11 +815,7 @@ func (s *State) reconcileSave(doc *Document) *Document {
 	if s.hasMDSynced {
 		synced = &s.mdSyncedKey
 	}
-	published := doc
 	doc, load := s.save.reconcile(doc, synced, false, s.saveEditor())
-	if published.ready() && !s.save.queue.liveWrite() {
-		s.save.observeDraft(published, load)
-	}
 	doc = s.save.releaseDrafts(doc)
 	if load {
 		s.loadGen++

@@ -118,6 +118,68 @@ func TestLateDraftOnTabReturn(t *testing.T) {
 			w.expectDraft(t, path, "A recoveredX", true)
 			w.save()
 			w.expectWrites(t, 1, "1", "A recoveredX")
+			w.replies[0]("", nil)
+			w.Frame()
+			show(&filepanel.Document{Path: "other.go"})
+			show(&restored)
+			w.expectDraft(t, path, "A recoveredX", false)
+		})
+	}
+}
+
+func TestLateDraftWhileTabHasLocalEdits(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := mountSession(t, path, false, 760)
+			show := func(doc *filepanel.Document) {
+				w.data.Set(&filepanel.Data{Document: doc, OpenFiles: []string{path, "other.go"}})
+				w.Frame()
+			}
+			other := &filepanel.Document{Path: "other.go"}
+			show(other)
+			restored := *w.doc.Peek()
+			restored.Draft = new("A recovered")
+			show(&restored)
+			if got := w.panelText(path); got != "B" {
+				t.Fatalf("lost local edit: %q", got)
+			}
+			clickEditorBody(t, w.Tester, path)
+			w.Key(ui.Cmd, ui.KeyZ)
+			w.Frame()
+			if got := w.panelText(path); got != "A" {
+				t.Fatalf("undo got %q", got)
+			}
+			show(other)
+			show(&restored)
+			if got := w.panelText(path); got != *restored.Draft || !w.panel.HasUnsavedChanges(path) {
+				t.Fatalf("reopened %q, want restored draft", got)
+			}
+		})
+	}
+}
+
+func TestDraftEchoAfterUnversionedSaves(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := openDraftWindow(t, false, false, path, "A")
+			w.replace("B")
+			echo := *w.doc.Peek()
+			echo.Draft = new(w.panelText(path))
+			w.selectDocument(&echo)
+			for i, text := range []string{"B", "C"} {
+				if i > 0 {
+					w.replace(text)
+				}
+				w.save()
+				w.expectWrites(t, i+1, "1", text)
+				w.replies[i]("", nil)
+				w.Frame()
+			}
+			w.leaveDocument()
+			w.selectDocument(&echo)
+			if got := w.panelText(path); got != "C" || w.panel.HasUnsavedChanges(path) {
+				t.Fatalf("reopened %q, want saved C", got)
+			}
 		})
 	}
 }
