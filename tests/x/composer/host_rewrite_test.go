@@ -1,0 +1,147 @@
+package composer_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/composer"
+)
+
+func TestOverlappingFileNamesKeepUnchangedReference(t *testing.T) {
+	files := dropzone.NewStateWithItems([]dropzone.Item{
+		{ID: "a", Name: "Review Notes.txt", Data: []byte("A")},
+		{ID: "b", Name: "Notes.txt", Data: []byte("B")},
+	})
+	t.Cleanup(files.Close)
+
+	s := composer.NewState()
+	t.Cleanup(s.Close)
+	s.ReplaceDraft("Review both  and ")
+
+	if !s.InsertAttachmentAnchor(
+		"a", "file", "", "Review Notes.txt", "", 12, 12,
+	) || !s.InsertAttachmentAnchor(
+		"b", "file", "", "Notes.txt", "", -1, -1,
+	) {
+		t.Fatal("insert")
+	}
+
+	var sent []composer.SubmitEvent
+	h := testkit.NewToolbar(t, 800, 480, false, func() {
+		ui.Button("Keep second").OnClick(func() {
+			s.Text = strings.Replace(
+				s.Text, "both Review Notes.txt and ", "", 1,
+			)
+			s.Refresh()
+		})
+
+		composer.Composer(s, composer.Options{
+			Attachments: composer.AttachmentOptions{
+				Enabled:       prop.True,
+				Files:         files,
+				InlineAnchors: prop.True,
+			},
+			OnSubmit: func(e composer.SubmitEvent) {
+				sent = append(sent, e)
+			},
+		})
+	})
+
+	if s.Text != "Review both Review Notes.txt and Notes.txt" ||
+		len(s.References()) != 2 {
+		t.Fatal(s.Text, s.References())
+	}
+
+	h.MustClick("Keep second")
+	h.MustFocus("Message composer")
+	h.Key(ui.Cmd, ui.KeyEnter)
+
+	if len(sent) != 1 ||
+		len(sent[0].Attachments) != 1 ||
+		len(sent[0].References) != 1 {
+		t.Fatalf("sent=%+v", sent)
+	}
+
+	e := sent[0]
+	r := e.References[0]
+
+	if e.Text != "Review Notes.txt" ||
+		r.ID != "b" || r.RuneStart != 7 ||
+		e.Attachments[0].ID != "b" ||
+		files.HasItem("a") || !files.HasItem("b") {
+		t.Fatalf(
+			"text=%q ref=%s@%d sent=%s A=%v B=%v",
+			e.Text, r.ID, r.RuneStart, e.Attachments[0].ID,
+			files.HasItem("a"), files.HasItem("b"),
+		)
+	}
+}
+
+func TestHostRewriteDropsStaleSelection(t *testing.T) {
+	for _, mode := range []string{"queue", "slot", "remount"} {
+		t.Run(mode, func(t *testing.T) {
+			s := composer.NewState()
+			t.Cleanup(s.Close)
+			s.ReplaceDraft("first task\nnext")
+			mount := ui.NewSignal(0)
+
+			h := testkit.NewToolbar(t, 800, 480, false, func() {
+				ui.Button("Queue selection").OnClick(func() {
+					a, b := s.TextSelection()
+					if a != 0 || b != 10 {
+						t.Fatalf("initial selection %d..%d", a, b)
+					}
+
+					block := s.EnqueueBlock(s.Text[a:b], nil, nil)
+					s.Text = strings.TrimSpace(s.Text[b:])
+					s.Refresh()
+
+					if mode == "remount" {
+						mount.Set(1)
+					} else if mode == "queue" {
+						if !s.CheckoutBlock(block.ID) {
+							t.Fatal("checkout")
+						}
+					} else if !s.SelectDraftSlot(1) {
+						t.Fatal("switch")
+					}
+				})
+
+				ui.DynamicOn(mount.Get, func(int) { composer.Composer(s, composer.Options{}) })
+			})
+
+			h.MustFocus("Message composer")
+			h.Key(ui.Cmd, ui.KeyHome)
+			h.Key(ui.Shift, ui.KeyEnd)
+			h.MustClick("Queue selection")
+
+			if mode == "queue" {
+				if s.Text != "first task" || !s.CancelCheckout() {
+					t.Fatal("cancel", s.Text)
+				}
+			} else if mode == "slot" && !s.SelectDraftSlot(0) {
+				t.Fatal("return")
+			}
+
+			h.Frame()
+			if s.Text != "next" {
+				t.Fatal(s.Text)
+			}
+
+			h.MustFocus("Message composer")
+			a, b := s.TextSelection()
+			h.Type("!")
+
+			if s.Text != "next!" {
+				t.Fatalf(
+					"restored %d..%d, after typing %q",
+					a, b, s.Text,
+				)
+			}
+		})
+	}
+}

@@ -495,12 +495,17 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 }
 
 func (s *State) preserveSelection() {
-	if !s.closed && s.ed.readSelection != nil && s.Text == s.ed.lastText {
+	if !s.closed && s.ed.readSelection != nil {
 		s.restoreSelection(s.draftSelection())
 	}
 }
 
 func (s *State) draftSelection() composercore.DraftSelection {
+	// A host edit may have reconciled the references already, while the
+	// native selection still indexes the previous display.
+	if s.Text != s.ed.lastText || !s.ed.hasPendingSel && s.ed.pillProj.Canonical != s.Text {
+		return composercore.DraftSelection{}
+	}
 	start, end := s.TextSelection()
 	// Native bounds cannot describe the holes in a visual selection.
 	// Restoring them as a single range could delete unselected text.

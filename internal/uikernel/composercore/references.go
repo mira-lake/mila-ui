@@ -203,6 +203,7 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 		return prev[:len(prev):len(prev)]
 	}
 
+	var recovered []TrackedRef
 	shifted := make([]TrackedRef, 0, len(prev))
 	for _, span := range recordedRefSpans(oldText, prev) {
 		ref := prev[span.index]
@@ -220,12 +221,26 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 			if at < 0 {
 				continue
 			}
-			span.start, span.end = at, at+len(ref.Token)
+			ref.ByteStart, ref.ByteEnd = at, at+len(ref.Token)
+			recovered = append(recovered, ref)
+			continue
 		}
 		ref.ByteStart, ref.ByteEnd = span.start, span.end
 		shifted = append(shifted, ref)
 	}
 
+	// A unique token can be formed from prose and a shorter file name.
+	// Leave the known locations on either side of the edit intact.
+	if len(recovered) > 0 {
+		fixed := ValidateRefs(newText, shifted)
+		shifted = fixed
+		for _, candidate := range recovered {
+			i := sort.Search(len(fixed), func(i int) bool { return fixed[i].ByteEnd > candidate.ByteStart })
+			if i == len(fixed) || fixed[i].ByteStart >= candidate.ByteEnd {
+				shifted = append(shifted, candidate)
+			}
+		}
+	}
 	return ValidateRefs(newText, shifted)
 }
 
