@@ -97,3 +97,39 @@ func TestCheckoutHiddenAnchor(t *testing.T) {
 		t.Fatalf("checkout not committed: %+v", b)
 	}
 }
+
+func TestPrunedFileHistory(t *testing.T) {
+	for _, op := range []string{"undo", "replace", "submit", "remove"} {
+		t.Run(op, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			files := mountAttachmentFiles(t, f)
+			files.Replace([]dropzone.Item{{ID: "x", Name: "x.txt"}})
+			f.state.ReplaceDraftWithReferences("[X] message", []composer.Reference{{ID: "x", Trigger: composer.TriggerAttachment, Category: "file", Token: "[X]", RuneEnd: 3}})
+			f.Frame()
+			f.MustFocus("Message composer")
+			f.Key(ui.Cmd, ui.KeyEnd)
+			f.Type(" note")
+			if op == "remove" {
+				files.Remove("x")
+			} else {
+				files.Clear()
+			}
+			f.Frame()
+			if strings.Contains(f.state.Text, "[X]") {
+				t.Fatalf("setup %q", f.state.Text)
+			}
+			switch op {
+			case "replace":
+				f.state.ReplaceDraft("next")
+			case "submit":
+				f.Key(ui.Cmd, ui.KeyEnter)
+			}
+			f.Frame()
+			f.MustFocus("Message composer")
+			f.Key(ui.Cmd, ui.KeyZ)
+			if strings.Contains(f.state.Text, "[X]") || op == "replace" && f.state.Text != "next" {
+				t.Fatalf("stale text after undo: %q", f.state.Text)
+			}
+		})
+	}
+}

@@ -210,6 +210,7 @@ type editorState struct {
 	selectionStart, selectionEnd    int
 	selecting                       bool
 
+	historyEpoch         uint64 // Native undo resets do not change the checked-out message.
 	pendingHistory       bool
 	refArchive           []refArchiveEntry
 	inlinePills          inlinePillState

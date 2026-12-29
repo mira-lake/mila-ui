@@ -135,7 +135,7 @@ type draftBoxState struct {
 }
 
 func (s *State) editorSlotKey() string {
-	k := editorSlotKey{slot: s.tray.draftBox.active, epoch: s.tray.draftBox.editorEpoch}
+	k := editorSlotKey{slot: s.tray.draftBox.active, epoch: s.tray.draftBox.editorEpoch + s.ed.historyEpoch}
 	if s.tray.draftBox.slotKeyVal == "" || s.tray.draftBox.slotKey != k {
 		s.tray.draftBox.slotKey = k
 		s.tray.draftBox.slotKeyVal = k.key()

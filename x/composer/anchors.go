@@ -371,7 +371,11 @@ func (s *State) pruneFileAnchors(current map[string]struct{}, retiring bool) {
 		anchor, anchored := s.att.attachmentAnchors[id]
 		return known && !present && (retiring || anchored) && anchor.Category != "paste"
 	}
-	editAttachmentAnchors(s, removed, "")
+	// A host removal bypasses the editor. Older native prose steps can
+	// still contain the retired selection's padded labels.
+	if editAttachmentAnchors(s, removed, "") {
+		s.retireMaterialHistory()
+	}
 	for id := range s.att.knownFileIDs {
 		if removed(id) {
 			delete(s.att.attachmentAnchors, id)

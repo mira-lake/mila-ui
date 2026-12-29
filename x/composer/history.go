@@ -86,14 +86,16 @@ func (s *State) trimHistoryData() {
 	left := budget
 	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
 		h := &s.ed.refArchive[i].materials
-		h.files = slices.DeleteFunc(h.files, func(file dropzonecore.HistoryItem) bool {
+		kept := h.files[:0]
+		for _, file := range h.files {
 			n := len(file.Entry.Data)
-			if n > left {
-				return true
+			if n <= left {
+				left -= n
+				kept = append(kept, file)
 			}
-			left -= n
-			return false
-		})
+		}
+		clear(h.files[len(kept):])
+		h.files = kept
 	}
 }
 
@@ -289,6 +291,6 @@ func (s *State) retireMaterialHistory() {
 	s.ed.pendingHistory = false
 	if s.ed.editorHandle.Valid() {
 		s.ed.pendingFocusEditor = s.ed.pendingFocusEditor || s.ed.editorHandle.Focused()
-		s.tray.draftBox.editorEpoch++
+		s.ed.historyEpoch++
 	}
 }

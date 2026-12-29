@@ -6,7 +6,7 @@ import "time"
 const pointerStopWindow = 300 * time.Millisecond
 
 type pointerStopGuard struct {
-	slot   int
+	slot   uint64
 	until  time.Time
 	cancel func()
 }
@@ -26,7 +26,7 @@ func (b *composerBinding) protectStop(f *composerFrame) bool {
 		return false
 	}
 	left := g.until.Sub(b.ctx.Now())
-	if left <= 0 || b.state.DraftSlotIndex() != g.slot || f.checkout || f.o.disabled || f.o.status == StatusIdle {
+	if left <= 0 || b.state.tray.draftBox.editorEpoch != g.slot || f.checkout || f.o.disabled || f.o.status == StatusIdle {
 		g.clear()
 		return false
 	}

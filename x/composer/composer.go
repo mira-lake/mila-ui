@@ -207,11 +207,11 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 	}
 	b.stopGuard.clear()
 	if pointer {
-		b.stopGuard.slot = state.DraftSlotIndex()
+		b.stopGuard.slot = state.tray.draftBox.editorEpoch
 		b.stopGuard.until = b.ctx.Now().Add(pointerStopWindow)
 	}
 	b.sendRevision.Set(b.sendRevision.Peek() + 1)
-	state.retireMaterialHistory()
+	state.retireReferencedDraft()
 	state.orch.orchUserEnqueue = true
 	o.OnSubmit(SubmitEvent{
 		Text:             text,
