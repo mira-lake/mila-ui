@@ -2585,3 +2585,37 @@ func TestListKeyboardCommitCanCancelReveal(t *testing.T) {
 		t.Fatalf("automatic reveal overrode cancellation: %v", row)
 	}
 }
+
+func TestMoveKeepsRequestedHandleVisible(t *testing.T) {
+	var st reorderlist.State
+	rows := make([]reorderlist.Item, 10)
+	for i := range rows {
+		id := fmt.Sprintf("Row %d", i)
+		rows[i] = reorderlist.Item{ID: id, Title: id}
+	}
+	src := ui.NewSignalFunc(rows, nil)
+	moves := 0
+	h := testkit.New(t, func() {
+		reorderlist.List(&st, src, reorderlist.Options{
+			Height: 180,
+			OnReorder: func(m reorderlist.Move) {
+				moves++
+				src.Set(reorderlist.MoveSlice(src.Peek(), m.From, m.To))
+				// Keep focus at the top.
+				st.FocusHandle("Row 1")
+			},
+		})
+	}, testkit.WithSize(420, 360), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	st.FocusHandle("Row 0")
+	h.Frame()
+	h.Key(0, ui.KeyEnd)
+	h.Advance(800 * time.Millisecond)
+	if moves != 1 || src.Peek()[9].ID != "Row 0" {
+		t.Fatal("expected one move to the end")
+	}
+	a := h.MustAccessByRole(ui.RoleButton, "Row 1, item 1 of 10")
+	if !a.Focused || a.Offscreen || a.Bounds.Empty() || a.Bounds.Y < 0 || a.Bounds.Y >= 180 {
+		t.Fatalf("focused=%t offscreen=%t bounds=%v", a.Focused, a.Offscreen, a.Bounds)
+	}
+}

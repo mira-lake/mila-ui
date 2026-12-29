@@ -187,7 +187,7 @@ func (ctrl *listController) reconcileAfterDelivery() {
 			ctrl.pendingFocusIsRestore = true
 		}
 		if res.Reveal && st.focus.RevealID == "" && ctrl.deliveryRevealSeq == st.revealSeq {
-			st.focus.RevealID = res.FocusID
+			st.focus.RevealID = st.focus.PendingFocusID
 		}
 		if res.Outcome == reordercore.ReconcileAccepted {
 			position, total := res.MovedTo+1, len(snap.items)
