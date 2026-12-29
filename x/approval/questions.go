@@ -41,6 +41,7 @@ func parseQuestionOptionID(id string, count int) (int, bool) {
 // separate from the encoded labels, even while the checkbox is off.
 type answer struct {
 	editor         *ui.TextAreaElement
+	reset          *ui.Signal[uint64]
 	text, selected *ui.Signal[string]
 	checked        []*ui.Signal[bool]
 	otherChecked   *ui.Signal[bool]
@@ -272,36 +273,41 @@ func mountQuestionItem(
 
 		a := st.answer(index)
 		input := func(value *ui.Signal[string], key string, label func() string) {
-			editor := textarea.TextArea(value, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
-			a.editor = editor
-			ui.OnCleanup(func() {
-				if a.editor == editor {
-					a.editor = nil
-				}
-			})
-			finish := func() {
-				if ime.owner == editor {
-					ime.owner = nil
-				}
+			if a.reset == nil {
+				a.reset = ui.NewSignal(uint64(0))
 			}
-			ui.OnCleanup(finish)
-			editor.Element.Key(key).OnFocusLeave(finish)
-			mount.ObserveInput(editor.Element, func(ev ui.InputEvent) {
-				switch ev.Kind {
-				case ui.InputCompose:
-					if ev.Text != "" {
-						ime.owner = editor
-					} else {
+			mount.KeyedUint64(a.reset.Get, func(_ uint64) {
+				editor := textarea.TextArea(value, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
+				a.editor = editor
+				ui.OnCleanup(func() {
+					if a.editor == editor {
+						a.editor = nil
+					}
+				})
+				finish := func() {
+					if ime.owner == editor {
+						ime.owner = nil
+					}
+				}
+				ui.OnCleanup(finish)
+				editor.Element.Key(key).OnFocusLeave(finish)
+				mount.ObserveInput(editor.Element, func(ev ui.InputEvent) {
+					switch ev.Kind {
+					case ui.InputCompose:
+						if ev.Text != "" {
+							ime.owner = editor
+						} else {
+							finish()
+						}
+					case ui.InputText:
 						finish()
 					}
-				case ui.InputText:
-					finish()
-				}
-			})
-			readers.WatchBool(editor.Composing, func(composing, was bool) {
-				if was && !composing {
-					finish()
-				}
+				})
+				readers.WatchBool(editor.Composing, func(composing, was bool) {
+					if was && !composing {
+						finish()
+					}
+				})
 			})
 		}
 		if len(q.Options) == 0 {

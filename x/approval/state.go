@@ -266,9 +266,10 @@ func (st *State) SetAnswer(index int, value string) {
 		return
 	}
 	a := st.answer(index)
-	// A same-value write leaves preedit intact, ready to commit on blur.
+	// Replacing the client tells the platform to discard marked text even
+	// when the answer itself is unchanged.
 	if ed := a.editor; ed != nil && ui.Untrack(ed.Composing) {
-		ed.InputMethod(false).InputMethod(true)
+		a.reset.Set(a.reset.Peek() + 1)
 	}
 	a.text.Set(value)
 	if a.checked != nil {

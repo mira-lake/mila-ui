@@ -406,6 +406,10 @@ func TestApprovalHiddenComposition(t *testing.T) {
 	if hits != 0 {
 		t.Fatalf("approved composition %q", st.Answer(0))
 	}
+	h.MustClick("Approve")
+	if hits != 1 {
+		t.Fatalf("approval after composition = %d", hits)
+	}
 }
 
 func TestExplicitResetCancelsPreedit(t *testing.T) {
@@ -416,8 +420,13 @@ func TestExplicitResetCancelsPreedit(t *testing.T) {
 	}, testkit.WithSize(520, 560), testkit.WithReduceMotion(true))
 	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Reason")))
 	h.Compose("ni", 2)
+	before := h.TextInputState()
 	st.SetAnswer(0, "")
 	h.Frame()
+	after := h.TextInputState()
+	if !after.Active || after.Client == nil || before.Client == after.Client {
+		t.Errorf("reset did not hand off the focused platform input client")
+	}
 	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Other")))
 	if got := st.Answer(0); got != "" {
 		t.Fatalf("stale preedit overwrote reset: %q", got)
