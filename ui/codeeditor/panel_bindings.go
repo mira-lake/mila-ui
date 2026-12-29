@@ -30,10 +30,11 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 	st := v.st
 	if old := mounted[st]; old != nil {
 		old.release()
+	} else {
+		// A live takeover keeps its input session. Only a detached client
+		// can leave an orphaned mark mapped through a reload.
+		codechrome.ReleaseDetachedMark(st)
 	}
-	// A detached native client can leave a mark mapped through a reload.
-	// Let the previous owner finish its own cleanup before reusing the state.
-	codechrome.ReleaseDetachedMark(st)
 	mounted[st] = v
 	size := frame.Size()
 	width := ui.NewMemo(func() float32 { return size.Get().Width })
