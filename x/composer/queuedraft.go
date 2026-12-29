@@ -510,6 +510,16 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 		s.att.pendingFileAnchors = s.orch.checkoutPendingFile
 		s.orch.checkoutPendingText = nil
 		s.orch.checkoutPendingFile = nil
+		if fileStash.files.Closed() {
+			// The source destroyed its stash. Only cards and pastes still
+			// belong to this draft, even if another source reuses a file ID.
+			s.att.pendingFileAnchors = nil
+			if editAttachmentAnchors(s, func(id string) bool {
+				return s.draftCardIndex(id) < 0 && !s.hasBackingAnchorTarget(nil, id, "paste")
+			}, "") {
+				reconcileAttachmentAnchorsFromRefs(s)
+			}
+		}
 	}
 	if len(s.orch.checkoutFiles) > 0 {
 		// Replace publishes once before callbacks, which can replace the
