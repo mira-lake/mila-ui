@@ -58,15 +58,31 @@ func TestActivityHeatmapExamplesSmoke(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var model heatmapexamples.Model
+			loading, failure := ui.NewSignal(false), ui.NewSignal("")
+			model := heatmapexamples.Model{Loading: loading.Get, Error: failure.Get}
 			opened := ""
+			updated := ui.NewSignal(false)
 			tt := ui.NewTester(func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
-					tc.mount(&model, tc.days, formatQuantity, func(date string) { opened = date })
+					ui.DynamicOn(updated.Get, func(next bool) {
+						days := tc.days
+						if next {
+							days = []heatmap.HeatmapDay{{Date: tc.clickDate, Value: 123}}
+						}
+						tc.mount(&model, days, formatQuantity, func(date string) { opened = date })
+					})
 				})
 			}, 960, 640)
 			defer tt.Close()
+			if issues := tt.StaticEffects(); len(issues) > 0 {
+				t.Errorf("static effect: %v", issues)
+			}
+			defer func() {
+				if issues := tt.OwnedWrites(); len(issues) > 0 {
+					t.Errorf("owned writes: %v", issues)
+				}
+			}()
 			tt.SetLocale("en")
 			tt.Frame()
 
@@ -85,6 +101,30 @@ func TestActivityHeatmapExamplesSmoke(t *testing.T) {
 			}
 			if opened != tc.clickDate {
 				t.Fatalf("%s: opened = %q, want %q", tc.name, opened, tc.clickDate)
+			}
+			if tc.name == "ActivityHeatmap-06" {
+				loading.Set(true)
+				tt.Frame()
+				if g, ok := tt.AccessByRole(ui.RoleGroup, "Daily activity heatmap"); !ok || !g.Busy {
+					t.Fatal("missing loading state")
+				}
+				loading.Set(false)
+				failure.Set("Refresh failed")
+				tt.Frame()
+				if !tt.HasText("Refresh failed") {
+					t.Fatal("missing failure message")
+				}
+				failure.Set("")
+			}
+			model.Days.Set([]heatmap.HeatmapDay{{Date: tc.clickDate, Value: 42}})
+			tt.Frame()
+			if total := model.Chart.Summary().Total; total != 42 {
+				t.Fatalf("live total = %v, want 42", total)
+			}
+			updated.Set(true)
+			tt.Frame()
+			if total := model.Chart.Summary().Total; total != 123 {
+				t.Fatalf("updated total = %v, want 123", total)
 			}
 		})
 	}

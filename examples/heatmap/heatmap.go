@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -14,6 +15,10 @@ import (
 type Model struct {
 	Chart       heatmap.ActivityHeatmapState
 	Initialized bool
+	// Days receives new snapshots on the UI thread while this view is mounted.
+	Days    *ui.Signal[[]heatmap.HeatmapDay]
+	Loading prop.Bool
+	Error   prop.Text
 }
 
 // ActivityHeatmap01 demonstrates an annual daily activity heatmap with a level legend.
@@ -25,13 +30,16 @@ func ActivityHeatmap01(
 	formatQuantity func(float64) string,
 	openDay func(string),
 ) {
-	// Retain model.Chart on the window model and adopt host data outside rendering.
-	if !model.Initialized {
-		model.Chart.SetCellSize(9)
+	// Seed this view with the latest snapshot. Publish updates with model.Days.Set.
+	model.Days = ui.NewSignalFunc(days, nil)
+	ui.WatchFunc(model.Days.Get, func(days, _ []heatmap.HeatmapDay) {
+		if !model.Initialized {
+			model.Chart.SetCellSize(9)
+		}
 		if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
 			model.Initialized = true
 		}
-	}
+	}, nil)
 
 	// In the view; missing dates in days mean zero activity.
 	heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
@@ -52,13 +60,16 @@ func ActivityHeatmap02(
 	formatTokens func(float64) string,
 	openDay func(string),
 ) {
-	// Retain model.Chart on the window model and adopt host data outside rendering.
-	if !model.Initialized {
-		model.Chart.SetCellSize(9)
+	// Seed this view with the latest snapshot. Publish updates with model.Days.Set.
+	model.Days = ui.NewSignalFunc(days, nil)
+	ui.WatchFunc(model.Days.Get, func(days, _ []heatmap.HeatmapDay) {
+		if !model.Initialized {
+			model.Chart.SetCellSize(9)
+		}
 		if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
 			model.Initialized = true
 		}
-	}
+	}, nil)
 
 	// In the view; missing dates in days mean zero activity.
 	heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
@@ -79,13 +90,16 @@ func ActivityHeatmap03(
 	formatQuantity func(float64) string,
 	openDay func(string),
 ) {
-	// Retain model.Chart on the window model and adopt host data outside rendering.
-	if !model.Initialized {
-		model.Chart.SetCellSize(9)
+	// Seed this view with the latest snapshot. Publish updates with model.Days.Set.
+	model.Days = ui.NewSignalFunc(days, nil)
+	ui.WatchFunc(model.Days.Get, func(days, _ []heatmap.HeatmapDay) {
+		if !model.Initialized {
+			model.Chart.SetCellSize(9)
+		}
 		if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
 			model.Initialized = true
 		}
-	}
+	}, nil)
 
 	// In the view; missing dates in days mean zero activity.
 	heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
@@ -108,13 +122,16 @@ func ActivityHeatmap04(
 	formatQuantity func(float64) string,
 	openDay func(string),
 ) {
-	// Retain model.Chart on the window model and adopt host data outside rendering.
-	if !model.Initialized {
-		model.Chart.SetCellSize(9)
+	// Seed this view with the latest snapshot. Publish updates with model.Days.Set.
+	model.Days = ui.NewSignalFunc(days, nil)
+	ui.WatchFunc(model.Days.Get, func(days, _ []heatmap.HeatmapDay) {
+		if !model.Initialized {
+			model.Chart.SetCellSize(9)
+		}
 		if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
 			model.Initialized = true
 		}
-	}
+	}, nil)
 
 	// In the view; missing dates in days mean zero activity.
 	heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
@@ -136,13 +153,16 @@ func ActivityHeatmap05(
 	formatQuantity func(float64) string,
 	openDay func(string),
 ) {
-	// Retain model.Chart on the window model and adopt host data outside rendering.
-	if !model.Initialized {
-		model.Chart.SetCellSize(9)
+	// Seed this view with the latest snapshot. Publish updates with model.Days.Set.
+	model.Days = ui.NewSignalFunc(days, nil)
+	ui.WatchFunc(model.Days.Get, func(days, _ []heatmap.HeatmapDay) {
+		if !model.Initialized {
+			model.Chart.SetCellSize(9)
+		}
 		if err := model.Chart.Replace("2025-09-01", "2025-11-30", days); err == nil {
 			model.Initialized = true
 		}
-	}
+	}, nil)
 
 	// In the view; missing dates in days mean zero activity.
 	heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
@@ -163,13 +183,16 @@ func ActivityHeatmap06(
 	formatQuantity func(float64) string,
 	openDay func(string),
 ) {
-	// Retain model.Chart on the window model and adopt host data outside rendering.
-	if !model.Initialized {
-		model.Chart.SetCellSize(9)
+	// Seed this view with the latest snapshot. Publish updates with model.Days.Set.
+	model.Days = ui.NewSignalFunc(days, nil)
+	ui.WatchFunc(model.Days.Get, func(days, _ []heatmap.HeatmapDay) {
+		if !model.Initialized {
+			model.Chart.SetCellSize(9)
+		}
 		if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
 			model.Initialized = true
 		}
-	}
+	}, nil)
 
 	// In the view; missing dates in days mean zero activity.
 	heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
@@ -177,8 +200,8 @@ func ActivityHeatmap06(
 		ShowLegend:  true,
 		Unit:        prop.Str("activities · 2025"),
 		FormatValue: formatQuantity,
-		Loading:     prop.False,
-		Error:       prop.Str(""),
+		Loading:     model.Loading,
+		Error:       model.Error,
 		OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
 	})
 }
