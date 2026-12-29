@@ -84,6 +84,7 @@ type State struct {
 
 	rawSource            string
 	parsed, beforeBreaks *parser.Document
+	joinProbe            *parser.Document
 	displayExt           parser.Extensions
 	preserveBreaks       bool
 	displaySource        string
@@ -113,7 +114,7 @@ func (st *State) renderSource(source string) string {
 		return st.displaySource
 	}
 	if !strings.HasPrefix(source, st.rawSource) {
-		st.parsed, st.beforeBreaks = nil, nil
+		st.parsed, st.beforeBreaks, st.joinProbe = nil, nil, nil
 	}
 	st.rawSource = source
 	st.revealWhole = false
@@ -146,7 +147,7 @@ func (st *State) document(source string) *parser.Document {
 
 func (st *State) parsePrefix(slot **parser.Document, source string) *parser.Document {
 	ext := st.extensions()
-	if *slot == nil || (*slot).Extensions() != ext || !strings.HasPrefix(source, (*slot).Source()) {
+	if *slot == nil || (*slot).Extensions() != ext {
 		*slot = parser.New(ext)
 	}
 	(*slot).Set(source)
@@ -627,7 +628,7 @@ func (st *State) retire() {
 	st.focusRail.retire(st.focusBlockSig, st.focusRangeSig)
 	st.find.retire(st)
 	st.tableFit = tableFitState{}
-	st.parsed, st.beforeBreaks = nil, nil
+	st.parsed, st.beforeBreaks, st.joinProbe = nil, nil, nil
 	st.rawSource = ""
 	st.displaySource = ""
 	st.joinedLines = nil
