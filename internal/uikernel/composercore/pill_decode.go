@@ -275,11 +275,7 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 		}
 	}
 	searchFrom, nextSpan := start, 0
-	for i, sp := range p.Spans {
-		left, right := sp.PillDisplayRuneStart, sp.PillDisplayRuneEnd-1
-		if !sp.Padded || right < start || left >= oldEnd {
-			continue
-		}
+	alignedEdges := func(left, right int) (int, int) {
 		newLeft, newRight := -1, -1
 		if match != nil {
 			first, last := match(left+1), match(right-1)
@@ -313,6 +309,14 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 				}
 			}
 		}
+		return newLeft, newRight
+	}
+	for i, sp := range p.Spans {
+		left, right := sp.PillDisplayRuneStart, sp.PillDisplayRuneEnd-1
+		if !sp.Padded || right < start || left >= oldEnd {
+			continue
+		}
+		newLeft, newRight := alignedEdges(left, right)
 		// A duplicate in plain prose can win the payload alignment even
 		// when the original wrapper survived intact.
 		if newLeft < 0 && newRight < 0 && left >= start && right < oldEnd {
@@ -329,9 +333,9 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 					if !next.Padded {
 						continue
 					}
-					first := match(next.PillDisplayRuneStart + 1)
-					if first > 0 && newRunes[first-1] == PillInnerPad {
-						limit = min(limit, first-1)
+					l, r := alignedEdges(next.PillDisplayRuneStart, next.PillDisplayRuneEnd-1)
+					if l >= 0 && r >= 0 {
+						limit = min(limit, l)
 						break
 					}
 				}

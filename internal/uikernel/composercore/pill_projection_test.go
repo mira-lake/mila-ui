@@ -490,3 +490,28 @@ func TestAppendAfterPaddedSpanAllocations(t *testing.T) {
 		t.Fatalf("append allocated %v times, want only the new draft", n)
 	}
 }
+
+func TestDecodeSharedPillPrefix(t *testing.T) {
+	for _, prefix := range []string{"A ", "介绍 "} {
+		old := prefix + "@user_a B @user_b C"
+		var spans []HighlightSpan
+		for i, token := range []string{"@user_a", "@user_b"} {
+			at := strings.Index(old, token)
+			start := utf8.RuneCountInString(old[:at])
+			spans = append(spans, HighlightSpan{RuneStart: start, RuneEnd: start + len(token), ByteStart: at, ByteEnd: at + len(token), RefIndex: i})
+		}
+		p := ProjectInlinePills(old, spans)
+		want := prefix + "@user_a @user_a D"
+		if got, _, _ := p.DecodeDisplayEdit(prefix+"@user_a \u00a0@user_a\u00a0 D", -1, -1); got != want {
+			t.Errorf("from %q got %q want %q", p.Display, got, want)
+		}
+	}
+}
+
+func TestDecodeAdjacentDuplicatePills(t *testing.T) {
+	old := "甲[[名]][[名]] 乙"
+	p := ProjectInlinePills(old, ComputeHighlightsWithOptions(old, nil, nil, true))
+	if got, _, _ := p.DecodeDisplayEdit("开头 \u00a0[[名]]\u00a0 乙尾", -1, -1); got != "开头[[名]] 乙尾" {
+		t.Errorf("from %q got %q", p.Display, got)
+	}
+}
