@@ -202,11 +202,11 @@ func (rt *treeRuntime) mountSearchBar() {
 						}
 					},
 				})
-				ed.OnTextKey(func(k ui.TextKey) bool {
-					if k.Mods != 0 || k.Key != ui.KeyDown && k.Key != ui.KeyEnter || !searchOwnerValid() {
+				ed.OnKey(func(k ui.KeyEvent) bool {
+					if k.Mods != 0 || k.Key != ui.KeyDown && k.Key != ui.KeyEnter || !ed.Focused() || ed.Composing() || !searchOwnerValid() {
 						return false
 					}
-					return st.enterResults(rt, k.Key == ui.KeyEnter)
+					return st.enterResults(rt.root.ID(), k.Key == ui.KeyEnter, k.Repeat)
 				})
 				ed.Disabled(func() bool { return rt.offscreenOrHidden() })
 				rt.activeSearchInput = ed

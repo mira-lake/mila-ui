@@ -128,7 +128,9 @@ func (rt *treeRuntime) mountTreeElement() {
 	)
 	rt.tr = tr
 	st := rt.st
-	filetreecore.BindSearch(&st.resultTarget, func(submit bool) bool { return st.enterResults(nil, submit) })
+	filetreecore.BindSearch(&st.resultTarget, func(owner uint64, submit, repeat bool) bool {
+		return st.enterResults(owner, submit, repeat)
+	})
 
 	// The owner may outlive the native list. Snapshot its committed range
 	// even when scrolling only repositions already painted rows, and sync
@@ -323,6 +325,9 @@ func (rt *treeRuntime) mountTreeElement() {
 
 func (rt *treeRuntime) selectRow(st *State, m *fileTreeModel, key string) {
 	item := m.keys.item(key)
+	if st.Selected == item.ID && !m.pendingSelect && m.cursor == key && m.chosen.Len() == 1 && m.chosen.Has(key) {
+		return
+	}
 	st.Selected = item.ID
 	m.pendingSelect, m.reveal = false, Item{}
 	m.cursor = key
@@ -333,6 +338,9 @@ func (rt *treeRuntime) selectRow(st *State, m *fileTreeModel, key string) {
 	syncReactiveSet(rt.chosenSet, &m.chosen)
 	rt.syncingTree = false
 	st.bumpRev()
+	if rt.o.OnSelection != nil {
+		rt.o.OnSelection(st.Selection())
+	}
 }
 
 func (rt *treeRuntime) submitRow(st *State, m *fileTreeModel, key string, enter bool) {
@@ -351,13 +359,7 @@ func (rt *treeRuntime) submitRow(st *State, m *fileTreeModel, key string, enter 
 		if !ok || row.Children == nil || (m.editAction == FileTreeRename && m.editKey() == key) {
 			return
 		}
-		item := m.keys.item(key)
-		if st.Selected != item.ID || m.pendingSelect || m.chosen.Len() != 1 || !m.chosen.Has(key) {
-			rt.selectRow(st, m, key)
-			if rt.o.OnSelection != nil {
-				rt.o.OnSelection(st.Selection())
-			}
-		}
+		rt.selectRow(st, m, key)
 		rt.toggleDirectory(st, m, key)
 		return
 	}
@@ -856,7 +858,7 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 
 // Descend through matching ancestors, which are visible for context but
 // should not receive Enter instead of the matching file.
-func (st *State) enterResults(owner *treeRuntime, submit bool) bool {
+func (st *State) enterResults(owner uint64, submit, repeat bool) bool {
 	m := st.prepare()
 	if m.query == "" {
 		return false
@@ -879,18 +881,27 @@ func (st *State) enterResults(owner *treeRuntime, submit bool) bool {
 		return false
 	}
 	for _, rt := range m.views {
-		if owner != nil && owner != rt {
+		if owner != rt.root.ID() {
 			continue
 		}
 		if rt.tr == nil || !rt.tr.Valid() || !rt.canActFor(st, m) {
 			continue
 		}
 		if submit {
-			rt.submitRow(st, m, first, true)
+			if rt.o.OnActivate == nil && rt.o.OnOpen == nil {
+				return false
+			}
+			if !repeat {
+				rt.activateRow(st, m, first, true)
+			}
 		} else {
-			rt.selectRow(st, m, first)
 			rt.tr.ScrollTo(index, 0)
+			// Focus handlers can replace the source or select another result.
+			rev := st.ensureRev().Peek()
 			rt.tr.Focus()
+			if rt.canActFor(st, m) && rev == st.rev.Peek() {
+				rt.selectRow(st, m, first)
+			}
 		}
 		return true
 	}
