@@ -93,14 +93,26 @@ func Ring(o RingOptions) ui.Element {
 	}
 
 	if interactive {
+		var interrupted bool
+		ui.Watch(func() bool { return avail.Get().CanAct() }, func(ok, _ bool) {
+			if !ok && pressed {
+				interrupted = true
+			}
+		})
 		root.OnPress(func(down bool) {
 			pressed = down
+			if down {
+				interrupted = false
+			} else if interrupted {
+				// Native click follows release synchronously. Enter has no press edge.
+				c.Post(func() { interrupted = false })
+			}
 			if canvas.Valid() {
 				canvas.Repaint()
 			}
 		})
 		root.OnClick(func() {
-			if !alive || !avail.Peek().CanAct() {
+			if !alive || interrupted || !avail.Peek().CanAct() {
 				return
 			}
 			o.OnClick()
