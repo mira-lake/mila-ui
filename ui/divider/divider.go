@@ -269,9 +269,7 @@ func Divider(o Options) ui.Element {
 			space("after", align == End)
 		})
 		ui.Show(o.Actions != nil && align != End, func() {
-			if variant == Single {
-				spacing("action-gap")
-			}
+			ui.Show(variant == Single, func() { spacing("action-gap") })
 			action()
 		})
 		if variant != Single {

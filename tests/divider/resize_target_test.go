@@ -40,10 +40,32 @@ func TestResizeTarget(t *testing.T) {
 			t.Errorf("width=%v Preview=%d Publish=%d", width, preview, publish)
 		}
 	}
+	for _, width := range []float32{400, 640} {
+		h.MustFocus("Publish")
+		h.Resize(width, 160)
+		h.Key(0, ui.KeyEnter)
+		if h.Focused("Preview") || h.Focused("Publish") || preview != 2 || publish != 0 {
+			t.Errorf("width=%v preview=%d publish=%d", width, preview, publish)
+		}
+	}
+}
+
+func TestVariantKeepsActionFocus(t *testing.T) {
+	variant := ui.NewSignal(divider.Single)
+	h := testkit.New(t, func() {
+		ui.DynamicOn(variant.Get, func(v divider.Variant) {
+			divider.Divider(divider.Options{
+				Variant: v, Align: divider.Start,
+				Actions: func() { ui.Button("Publish") },
+			})
+		})
+	})
 	h.MustFocus("Publish")
-	h.Resize(400, 160)
-	h.Key(0, ui.KeyEnter)
-	if preview != 2 {
-		t.Errorf("resizing moved Publish focus to Preview")
+	for _, v := range []divider.Variant{divider.Double, divider.Single, divider.Filled} {
+		variant.Set(v)
+		h.Frame()
+		if !h.Focused("Publish") {
+			t.Fatalf("variant %v lost action focus", v)
+		}
 	}
 }
