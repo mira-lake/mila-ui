@@ -77,6 +77,7 @@ func (p *panel) segments(row settings.RowOptions, allow func() bool, read func()
 		}
 	})
 	segmented.Segmented(v, list, segmented.Options{
+		Recessed: true,
 		Label:    row.Title,
 		Size:     button.Small,
 		OnChange: func(string) { change() },

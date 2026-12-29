@@ -8,7 +8,7 @@ Single-choice segmented control built on native radio semantics with animated se
 
 ## Use / Do Not Use
 
-- Use `segmented.Segmented` for 2–5 mutually exclusive, always-visible mode or view switches (`Day` / `Week` / `Month`, `List` / `Grid`, compact density/size modes).
+- Use `segmented.Segmented` for 2–5 mutually exclusive, always-visible mode or view switches (`Day` / `Week` / `Month`, `List` / `Grid`, compact density/size modes). Set `Options.Recessed` when the default track blends into a card.
 - Use `segmented.StyleChoice` when applying the same segmented face styling to custom native `SegmentedBase` or `TabsBase` choices.
 - Do not use `ui/segmented` for long or searchable option lists ([picker.md](picker.md)), rich descriptions ([radio-cards.md](radio-cards.md)), or independent boolean toggles (`ui/toggle`).
 - Do not omit `SegmentOption.Label` when `Options.IconOnly: true`; labels remain mandatory for tooltips and screen-reader accessibility.
@@ -18,7 +18,7 @@ Single-choice segmented control built on native radio semantics with animated se
 - Import `github.com/mira-lake/mila-ui/ui/segmented`.
 - `segmented.Segmented[T](selected, options, o) ui.Element` takes `*ui.Signal[T]` for `T ~string` and `ui.ListValue[segmented.SegmentOption]`.
 - `segmented.StyleChoice(item, selected) ui.Element` accepts `ui.BoolValue` (`~bool`, `func() bool`, `*ui.Signal[bool]`, or `*ui.Memo[bool]`). For a `ui.Reader[bool]` variable, pass its `Get` method as a function.
-- Types: `segmented.SegmentOption` (`ID`, `Label`, `Description`, `Icon`, `Disabled`, `Width`, `MenuOpen`, `MenuLabel`, `RenderMenu func(parts *ui.MenuParts)`) and `segmented.Options` (`Label prop.Text`, `Size theme.ControlSize`, `Block`, `Vertical`, `Round`, `IconOnly`, `OnChange`). Disable via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
+- Types: `segmented.SegmentOption` (`ID`, `Label`, `Description`, `Icon`, `Disabled`, `Width`, `MenuOpen`, `MenuLabel`, `RenderMenu func(parts *ui.MenuParts)`) and `segmented.Options` (`Label prop.Text`, `Size theme.ControlSize`, `Block`, `Vertical`, `Round`, `Recessed`, `IconOnly`, `OnChange`). Disable via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `Segmented-01..Segmented-08` (text, icon+text, icon-only, equal-width `Block`, `Size` Small/Medium/Large, `Round` capsule, `Vertical` stack, fixed-width integrated dropdown menu segment).
 
 ## State, Identity & Host Ownership

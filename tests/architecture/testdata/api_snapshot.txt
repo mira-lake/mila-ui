@@ -5810,6 +5810,7 @@ pkg ui/segmented
     field Block bool
     field Vertical bool
     field Round bool
+    field Recessed bool
     field IconOnly bool
     field OnChange func(id string)
   type SegmentOption struct

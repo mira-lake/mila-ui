@@ -348,7 +348,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 						}
 					}, segmented.Options{
 						Label: browserLabel("settingsDemoNotify"),
-						Size:  button.Small,
+						Size:  button.Small, Recessed: true,
 					}).Key("seg")
 				}).Key("notify")
 
@@ -609,7 +609,7 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 				}
 			}, segmented.Options{
 				Label: browserLabel("settingsDemoEffort"),
-				Size:  button.Small,
+				Size:  button.Small, Recessed: true,
 			}).Key("seg")
 		}).Key("effort")
 
@@ -734,7 +734,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(pinned bool) {
 					}
 				}, segmented.Options{
 					Label: browserLabel("settingsDemoDensity"),
-					Size:  button.Small,
+					Size:  button.Small, Recessed: true,
 				}).Key("seg")
 			}).Key("density")
 
