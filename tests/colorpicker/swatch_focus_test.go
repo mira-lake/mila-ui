@@ -169,3 +169,47 @@ func TestAnimatedSwatchDeletionFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestSwatchMenuKeepsBackspaceOnPalette(t *testing.T) {
+	a, b, c := s.Hex("#112233"), s.Hex("#445566"), s.Hex("#778899")
+	for _, tc := range []struct {
+		action, focus    string
+		order, remaining []s.Color
+	}{
+		{"Remove swatch", "#778899", []s.Color{a, c}, []s.Color{a}},
+		{"Move earlier", "#445566", []s.Color{b, a, c}, []s.Color{a, c}},
+		{"Move later", "#445566", []s.Color{a, c, b}, []s.Color{a, c}},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			palette := ui.NewSignalFunc([]s.Color{a, b, c}, slices.Equal)
+			state := colorpicker.NewState(true, colorpicker.FormatRGB)
+			original := s.Hex("#336699")
+			color := ui.NewSignal(original)
+			calls, changes := 0, 0
+			h := testkit.New(t, func() {
+				colorpicker.ColorPicker(state, color, colorpicker.Options{
+					Swatches:         palette.Get,
+					OnChange:         func(s.Color) { changes++ },
+					OnSwatchesChange: func(next []s.Color) { calls++; palette.Set(next) },
+				})
+			}, testkit.WithSize(440, 660), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(3)
+			h.MustClick("Color value")
+			h.Key(0, ui.KeyEnd)
+			h.Key(0, ui.KeyLeft)
+			h.RightClickAt(swatchCenter(t, h, b, 0))
+			h.MustClick(tc.action)
+			h.SettleFrames(3)
+			if calls != 1 || !slices.Equal(palette.Peek(), tc.order) {
+				t.Fatal("menu action failed")
+			}
+			focused := h.Focused("Select swatch " + tc.focus)
+			h.Key(0, ui.KeyBackspace)
+			h.SettleFrames(2)
+			if !focused || calls != 2 || changes != 0 || color.Peek() != original || !slices.Equal(palette.Peek(), tc.remaining) {
+				t.Fatalf("tile focused=%t calls=%d OnChange=%d palette=%v", focused, calls, changes, palette.Peek())
+			}
+		})
+	}
+}

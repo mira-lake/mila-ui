@@ -42,6 +42,12 @@ func bindSwatchContextMenu(
 			}
 		})
 	}
+	apply := func(action func()) {
+		menuOpen.Set(false)
+		// Return to the source before the host can redirect focus.
+		btn.Focus(ui.FocusOptions{PreventScroll: true})
+		action()
+	}
 	cm := ui.ContextMenuBase(btn, menuOpen)
 	cm.Popup(func(panel ui.Element) {
 		paintutil.FloatingSurface(panel, tokens).Style(
@@ -65,10 +71,7 @@ func bindSwatchContextMenu(
 				}
 				return key.index(readSwatches()) <= 0
 			},
-			false, tokens, canEdit, func() {
-				menuOpen.Set(false)
-				earlier()
-			})
+			false, tokens, canEdit, func() { apply(earlier) })
 		swatchMenuItem(c, cm.Item(), "colorPickerSwatchMoveRight", laterIcon,
 			func() bool {
 				if !canMutateFn() {
@@ -78,17 +81,11 @@ func bindSwatchContextMenu(
 				idx := key.index(sw)
 				return idx < 0 || idx >= len(sw)-1
 			},
-			false, tokens, canEdit, func() {
-				menuOpen.Set(false)
-				later()
-			})
+			false, tokens, canEdit, func() { apply(later) })
 		divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(2, 4))
 		swatchMenuItem(c, cm.Item(), "colorPickerSwatchRemove", icons.Trash(),
 			func() bool { return !canMutateFn() },
-			true, tokens, canEdit, func() {
-				menuOpen.Set(false)
-				remove()
-			})
+			true, tokens, canEdit, func() { apply(remove) })
 	})
 }
 
