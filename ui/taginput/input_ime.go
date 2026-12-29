@@ -33,9 +33,9 @@ func (kb *tagKeyboard) observeEditor(hub *overlay.InputHub, cb *suggestionBox) {
 		case ui.InputText:
 			// Native replacement announces an empty preedit before the
 			// committed text, while the editor still has the mark.
-			ime.preeditComma = !strings.HasSuffix(ev.Text, ",") || kb.composing() ||
-				ime.editorCandidate == confirmedByEnter ||
-				(ime.editorCandidate == awaitingText && ev.Text != ",")
+			ime.insertedComma = strings.HasSuffix(ev.Text, ",") && !kb.composing() &&
+				ime.editorCandidate != confirmedByEnter &&
+				(ime.editorCandidate != awaitingText || ev.Text == ",")
 			ime.editorMarked = false
 			ime.editorCandidate = noCandidate
 			ime.editorClearGen++
@@ -44,9 +44,7 @@ func (kb *tagKeyboard) observeEditor(hub *overlay.InputHub, cb *suggestionBox) {
 				kb.chipDelete = 0
 			}
 		case ui.InputKeyDown, ui.InputCommand:
-			// History and deletion can expose a trailing comma without inserting one.
-			ime.preeditComma = !(ev.Text == "paste" || ev.Text == "pasteAndMatchStyle" ||
-				ev.Mods == ui.Cmd && ev.Key == ui.KeyV || ev.Mods == ui.Shift && ev.Key == ui.KeyInsert)
+			ime.insertedComma = false
 			if !kb.composing() {
 				ime.editorCandidate = noCandidate
 			}

@@ -19,7 +19,7 @@ type imeTracker struct {
 	editorMarked    bool
 	editorCandidate candidateState
 	editorClearGen  uint64
-	preeditComma    bool
+	insertedComma   bool
 
 	chipOwner      uint64
 	chipMarked     bool
@@ -32,7 +32,7 @@ func (t *imeTracker) clearEditorIME() {
 	t.editorMarked = false
 	t.editorCandidate = noCandidate
 	t.editorClearGen++
-	t.preeditComma = false
+	t.insertedComma = false
 }
 
 func (t *imeTracker) clearChipIME() {
