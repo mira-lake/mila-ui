@@ -580,9 +580,10 @@ func (s *State) Frontmatter() string {
 }
 
 // Dismiss closes open toolbar overflow and inline dropdown menus, the link
-// URL popover, and the slash-command popover, and releases editing focus while
-// keeping the document and undo stack intact and reusable. Safe on a nil or
-// zero-value receiver and idempotent.
+// URL popover, and the slash-command popover, and releases editing focus.
+// Canceling rich composition clears rich undo and redo history only when
+// restoring text that the input method already replaced.
+// Dismiss is idempotent and safe on a nil or zero-value receiver.
 func (s *State) Dismiss() {
 	if s == nil {
 		return

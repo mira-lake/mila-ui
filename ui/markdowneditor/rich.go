@@ -145,7 +145,8 @@ func (v *view) mountRich(cfg richConfig) {
 	var marking, pending, committing bool
 	var beforeMark int
 	var originalText richtext.Text
-	var originalVer, markedVer uint64
+	var anchor, caret int
+	var markedVer uint64
 
 	clearMark := func() {
 		pending = false
@@ -165,7 +166,10 @@ func (v *view) mountRich(cfg richConfig) {
 		ReadOnly: cfg.readOnly, Placeholder: cfg.placeholder,
 		OnChange: func() {
 			if marking && pending && doc.Text().Len() < beforeMark {
+				// The replacement is still virtual. Reporting its deletion
+				// alone would leave the host with a partial draft on cancel.
 				markedVer = doc.Version()
+				return
 			}
 			if committing || !el.Valid() {
 				return
@@ -253,14 +257,14 @@ func (v *view) mountRich(cfg richConfig) {
 		}
 	}, nil)
 	discard := func() {
-		// One composition step can contain several replacements. A native
-		// client can also join it to a previous, already committed step.
-		if v.doc == doc && pending && markedVer > originalVer && doc.Version() == markedVer && !doc.CanRedo() && doc.CanUndo() {
-			before := originalText
-			doc.Undo()
-			if !doc.Text().Same(before) {
-				doc.Redo()
+		if pending && v.doc == doc && doc.Version() == markedVer {
+			// A replacement can join a previous commit and erase redo.
+			// Only reload if it changed text, since SetText clears history.
+			if !doc.Text().Same(originalText) {
+				doc.SetText(originalText)
 			}
+			// Also drop a purely virtual mark before blur can commit it.
+			doc.SetSelection(anchor, caret)
 		}
 		clearMark()
 	}
@@ -276,10 +280,7 @@ func (v *view) mountRich(cfg richConfig) {
 			committing = false
 			return
 		}
-		// Setting the selection drops the native virtual mark before
-		// releasing focus can insert it into the old document.
 		discard()
-		doc.SetSelection(doc.Selection())
 	}
 	ui.OnCleanup(func() {
 		v.flushChange()
@@ -309,8 +310,8 @@ func (v *view) mountRich(cfg richConfig) {
 			if ev.Kind == ui.InputCompose && ev.Text != "" && !cfg.readOnly && el.Focused() && live() {
 				beforeMark = doc.Text().Len()
 				if !mark.Peek() {
-					originalText, originalVer = doc.Text(), doc.Version()
-					markedVer = originalVer
+					originalText, markedVer = doc.Text(), doc.Version()
+					anchor, caret = doc.Selection()
 				}
 				if !marking {
 					marking = true

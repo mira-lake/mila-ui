@@ -285,10 +285,7 @@ func TestRichDiscardReplacement(t *testing.T) {
 			ro.Set(true)
 			tt.Frame()
 			got := state.Markdown()
-			// If both replacements share a native undo step, the second
-			// deletion may remain, but the first commit must survive.
-			joined := kind == "confirmed" && got == "xbc"
-			if state.Composing() || got != want && !joined {
+			if state.Composing() || got != want {
 				t.Fatalf("got %q composing=%t want %q", got, state.Composing(), want)
 			}
 		})
