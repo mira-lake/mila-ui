@@ -403,7 +403,7 @@ func (s *State) ensureCounts() {
 // the rich document. Inside the replaced span, keep the relative offset.
 func remapSelection(old, next richtext.Text, anchor, caret int) (int, int) {
 	before, after := old.String(), next.String()
-	full := after
+	original, full := before, after
 	prefix := 0
 	for len(before) > 0 && len(after) > 0 {
 		a, n := utf8.DecodeRuneInString(before)
@@ -447,7 +447,8 @@ func remapSelection(old, next richtext.Text, anchor, caret int) (int, int) {
 		return a, b
 	}
 	i := strings.Index(full, selected)
-	if i < 0 || i != strings.LastIndex(full, selected) {
+	if i < 0 || i != strings.LastIndex(full, selected) ||
+		strings.Index(original, selected) != strings.LastIndex(original, selected) {
 		return b, b
 	}
 	start := utf8.RuneCountInString(full[:i])
