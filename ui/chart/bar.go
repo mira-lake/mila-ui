@@ -94,13 +94,6 @@ type BarChartOptions struct {
 	OnVisibilityChange func(seriesID string, visible bool)
 }
 
-// barPointerPos holds the latest local pointer coordinates privately on the
-// mount without creating a reactive signal per mousemove.
-type barPointerPos struct {
-	owned bool
-	x, y  float32
-}
-
 type barModel struct {
 	status   string
 	value    chartcore.Linear
@@ -252,7 +245,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					}
 					return desc + ". " + help()
 				})
-				var ptrPos barPointerPos
+				var pointer ui.Point
 				var positions barPositions
 				pointerOwned := ui.NewSignal(false).OwnedWrite()
 				hitSeries := ui.NewSignal("").OwnedWrite()
@@ -354,12 +347,15 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 				}, func(a, b []string) bool { return slices.Equal(a, b) })
 				curHighlight := ""
 				recomputeHit := func() {
-					if !ptrPos.owned || !settled.Peek() || !area.Valid() {
-						hitSeries.Set("")
-						return
+					var id string
+					if pointerOwned.Get() && settled.Peek() && area.Valid() {
+						zoom := c.Zoom()
+						scale := c.Scale().Get() * zoom
+						if x, y, ok := area.WindowToLocal(pointer.X/zoom, pointer.Y/zoom); ok {
+							id = model.Peek().hitSeries(s.SelectedIndex(), x, y, area.LayoutBounds(), scale, s.Series(), curHighlight)
+						}
 					}
-					m := model.Peek()
-					hitSeries.Set(m.hitSeries(s.SelectedIndex(), ptrPos.x, ptrPos.y, &positions, s.Series(), curHighlight))
+					hitSeries.Set(id)
 				}
 				ui.Effect(func() {
 					m := model.Get()
@@ -441,7 +437,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					})
 				})
 				reading = state.bindBarReadout(area, dir, model, data, hitSeries, o, format)
-				state.bindBarInput(area, effDisabled, o, &positions, &ptrPos, pointerOwned, recomputeHit, func() string {
+				state.bindBarInput(area, effDisabled, o, &positions, &pointer, pointerOwned, recomputeHit, func() string {
 					if r := reading.Get(); r != nil {
 						return r.panel.accessibleText()
 					}
@@ -481,7 +477,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						} else if active && !motionState.Settling.IsZero() {
 							q = m.progress(p.Now())
 						}
-						positions.sample(m, q, state.layoutRevision(), r, p.Scale())
+						positions.sample(m, q, state.layoutRevision(), r)
 						if selected >= 0 && selected < numPoints {
 							cat := m.bandAt(selected, q)
 							// Without a bar, a filled band can look like an observation.
@@ -539,7 +535,8 @@ func barTargetLabel(t chartcore.BarTarget, fallback string) string {
 	return fallback
 }
 
-func (state *BarChartState) bindBarInput(area ui.Element, disabled ui.Reader[bool], o BarChartOptions, positions *barPositions, ptrPos *barPointerPos, pointerOwned *ui.Signal[bool], recomputeHit func(), reading func() string) {
+func (state *BarChartState) bindBarInput(area ui.Element, disabled ui.Reader[bool], o BarChartOptions, positions *barPositions, pointer *ui.Point, pointerOwned *ui.Signal[bool], recomputeHit func(), reading func() string) {
+	c := ui.Current()
 	var st chartcore.BarSelectState
 	in := plotInput{owner: state, paintedLayout: &positions.layout, pointer: &st.PlotPointer, updates: &state.updates, disabled: disabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading, navigation: func(k ui.Key) chartcore.KeyAction {
 		if !o.Horizontal {
@@ -567,7 +564,11 @@ func (state *BarChartState) bindBarInput(area ui.Element, disabled ui.Reader[boo
 			MarkHit: markHit, Unordered: positions.unordered, CategoriesRev: state.layoutRevision(), Horizontal: o.Horizontal, Interactive: !e.off, Over: e.over, Moved: e.moved, Held: e.held, Pressed: e.press, PressedInside: e.over, Clicked: e.click, LocalX: e.x, LocalY: e.y, BoundsW: e.w, BoundsH: e.h, Key: e.key, Activatable: o.OnActivate != nil,
 		})
 		s.SetSelectedIndex(res.Selected)
-		*ptrPos = barPointerPos{owned: res.PointerOwned, x: e.x, y: e.y}
+		if res.PointerOwned && e.pointerHit() {
+			// A stationary pointer keeps its window position across content zooms.
+			zoom := c.Zoom()
+			*pointer = ui.Point{X: st.X * zoom, Y: st.Y * zoom}
+		}
 		pointerOwned.Set(res.PointerOwned)
 		recomputeHit()
 		return res.Activated, res.Announce

@@ -115,16 +115,16 @@ func (m *barMarks) add(key string, v barMark) {
 // hitSeries resolves the emphasized series ID for category index catIdx at
 // local pointer coordinates (x, y), scanning only marks belonging to catIdx
 // in reverse order. Highlighted bars paint above their faded neighbors.
-func (m *barMarks) hitSeries(catIdx int, x, y float32, positions *barPositions, series []chartcore.TrendSeries, highlight string) string {
-	if m == nil || catIdx < 0 || catIdx >= len(m.byCat) || positions.plot.Empty() {
+func (m *barMarks) hitSeries(catIdx int, x, y float32, plot ui.Rect, scale float32, series []chartcore.TrendSeries, highlight string) string {
+	if m == nil || catIdx < 0 || catIdx >= len(m.byCat) || plot.Empty() {
 		return ""
 	}
-	point := positions.point(x, y)
+	point := ui.Point{X: plot.X + x, Y: plot.Y + y}
 	var hit string
 	for j := m.byCat[catIdx]; j != 0; {
 		hm := &m.items[j-1]
 		j = hm.previousHit
-		if hm.box(positions.plot, 1, positions.scale).Contains(point) {
+		if hm.box(plot, 1, scale).Contains(point) {
 			id := series[hm.series].ID
 			if highlight == "" || id == highlight {
 				return id
@@ -454,7 +454,6 @@ type barPositions struct {
 	layout    uint64
 	moving    []float32
 	plot      ui.Rect
-	scale     float32
 	unordered bool
 	hits      []paintedBar
 }
@@ -464,14 +463,10 @@ type paintedBar struct {
 	index int
 }
 
-func (b *barPositions) point(x, y float32) ui.Point {
-	return ui.Point{X: b.plot.X + x, Y: b.plot.Y + y}
-}
-
 // Reordering can place several categories under one pointer. Keep the
 // painted order, including the extra layer for emphasized dense bars.
 func (b *barPositions) markHit(x, y float32) int {
-	p := b.point(x, y)
+	p := ui.Point{X: b.plot.X + x, Y: b.plot.Y + y}
 	for i := len(b.hits) - 1; i >= 0; i-- {
 		if b.hits[i].box.Contains(p) {
 			return b.hits[i].index + 1
@@ -480,8 +475,8 @@ func (b *barPositions) markHit(x, y float32) int {
 	return 0
 }
 
-func (b *barPositions) sample(m *barMarks, q float32, layout uint64, plot ui.Rect, scale float32) {
-	b.plot, b.scale = plot, scale
+func (b *barPositions) sample(m *barMarks, q float32, layout uint64, plot ui.Rect) {
+	b.plot = plot
 	b.hits = b.hits[:0]
 	if cap(b.hits) > 512 && len(m.items) < cap(b.hits)/4 {
 		b.hits = nil

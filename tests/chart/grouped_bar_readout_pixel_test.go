@@ -49,23 +49,36 @@ func TestGroupedBarReadoutPixel(t *testing.T) {
 		!h.MustAccessNamed("47, First: 10").Bounds.Contains(p) {
 		t.Fatal("expected First in category 47")
 	}
-	for _, id := range []string{"", "a", "b"} {
-		highlight.Set(id)
+	check := func(scale float32) {
+		t.Helper()
 		h.SettleFrames(2)
 		img := h.Image()
 		row := func(label string) uint8 {
 			r := h.MustFind(label)
-			return img.RGBAAt(int(r.X)-2, int(r.Center().Y)).R
+			return img.RGBAAt(int((r.X-2)*scale), int(r.Center().Y*scale)).R
 		}
 
 		a, b := row("First"), row("Second")
-		pixel := img.RGBAAt(int(p.X), int(p.Y))
+		pixel := img.RGBAAt(int(p.X*scale), int(p.Y*scale))
 		first := pixel.R > 240 &&
 			pixel.G < 20 && pixel.B > 240
 		second := pixel.G > 240 &&
 			pixel.R < 20 && pixel.B < 20
 		if !(a < b && first || b < a && second) {
-			t.Errorf("highlight=%q row backgrounds R=%d,%d pixel=%v", id, a, b, pixel)
+			t.Errorf("highlight=%q scale=%v row backgrounds R=%d,%d pixel=%v", highlight.Peek(), scale, a, b, pixel)
 		}
 	}
+	for _, id := range []string{"", "a", "b", ""} {
+		highlight.Set(id)
+		check(1)
+	}
+	h.SetScale(2)
+	check(2)
+	h.SetScale(1)
+	check(1)
+	h.SetZoom(1.25)
+	check(1)
+	h.SetZoom(1)
+	h.Resize(510, 400)
+	check(1)
 }
