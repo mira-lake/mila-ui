@@ -151,8 +151,8 @@ func groupedRowHover(tok *theme.Tokens, disabled bool, tone Tone) s.Attr {
 		return s.Attr{}
 	}
 	hover := tok.Surface.Hover
-	if tone == ToneDanger {
-		hover = tok.Status.Danger.SurfaceHover
+	if tone != ToneNeutral {
+		hover = statusTone(tok, tone).SurfaceHover
 	}
 	return s.Of(s.Hover(s.Background(hover)), s.Disabled(s.Background(s.Color{})))
 }

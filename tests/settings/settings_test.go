@@ -1435,3 +1435,29 @@ func TestDangerRowHoverRetainsTone(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupedRowHoverColors(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		tok := theme.Resolve(mode, false)
+		for tone, roles := range map[settings.Tone]theme.Tone{settings.ToneNeutral: {}, settings.ToneAccent: tok.Status.Info, settings.ToneWarning: tok.Status.Warning, settings.ToneDanger: tok.Status.Danger} {
+			var sample ui.Element
+			h := testkit.New(t, func() {
+				settings.Section(settings.SectionOptions{Title: prop.Str("Group"), Tone: func() settings.Tone { return tone }}, func(sc *settings.Scope) { sc.Row(settings.RowOptions{Title: prop.Str("Action")}, nil) })
+				bg, hover := tok.Surface.Base, tok.Surface.Hover
+				if tone != settings.ToneNeutral {
+					bg, hover = theme.Composite(roles.Surface, bg), roles.SurfaceHover
+				}
+				sample = ui.Box().Style(s.Size(12), s.Background(bg)).Children(func() { ui.Box().Style(s.Size(12), s.Background(hover)) })
+			}, testkit.WithMode(mode), testkit.WithSize(420, 200))
+			sec := h.MustAccessByRole(ui.RoleGroup, "Group").Bounds
+			p := ui.Point{X: sec.X + sec.W - 14, Y: sec.Y + sec.H - 15}
+			h.MoveTo(p)
+			h.Advance(time.Second)
+			img := h.Image()
+			q := sample.LayoutBounds().Center()
+			if got, want := img.RGBAAt(int(p.X), int(p.Y)), img.RGBAAt(int(q.X), int(q.Y)); got != want {
+				t.Errorf("mode=%v tone=%v hover=%v want %v", mode, tone, got, want)
+			}
+		}
+	}
+}
