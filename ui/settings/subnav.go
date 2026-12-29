@@ -93,7 +93,9 @@ type SubNavOptions struct {
 	// ViewportHeight or FillHeight. Leaving Scroll nil allocates per-mount state
 	// that resets to top when switching tabs.
 	Scroll *ui.ScrollState
-	// OnChange fires when the user selects a different item.
+	// OnChange fires after a user selection updates activeID. To wait for
+	// confirmation, restore the prior ID in this callback or a synchronous
+	// watch, then set the requested ID once approved.
 	OnChange func(id string)
 }
 
@@ -153,30 +155,27 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 		activeSig = ui.NewSignal("")
 	}
 
-	resolvedIdxMemo := ui.NewMemo(func() int {
-		return resolveSubNavIndex(activeSig.Get(), snapMemo.Get().items)
-	})
+	// Keep the current page mounted while the host processes the request.
+	// Both OnChange and its watchers may flush before rejecting a change.
+	heldID := ui.NewSignal("").OwnedWrite()
 	resolvedIDMemo := ui.NewMemo(func() string {
-		idx := resolvedIdxMemo.Get()
-		its := snapMemo.Get().items
-		if idx < 0 || idx >= len(its) {
-			return ""
+		if id := heldID.Get(); id != "" {
+			return id
 		}
-		return its[idx].ID
+		items := snapMemo.Get().items
+		if idx := resolveSubNavIndex(activeSig.Get(), items); idx >= 0 {
+			return items[idx].ID
+		}
+		return ""
 	})
 	panelLabel := func() string {
-		idx := resolvedIdxMemo.Get()
-		its := snapMemo.Get().items
-		if idx < 0 || idx >= len(its) {
-			return ""
-		}
-		return its[idx].Label
+		return snapMemo.Get().byID[resolvedIDMemo.Get()].Label
 	}
 
 	// Seed empty activeID signal with first enabled item without overwriting
 	// an explicit missing/disabled caller ID (fallback display semantics).
 	readers.WatchString(func() string {
-		if activeSig.Get() == "" {
+		if activeSig.Get() == "" && heldID.Get() == "" {
 			return resolvedIDMemo.Get()
 		}
 		return ""
@@ -204,9 +203,24 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 	tokens := paintutil.ObserveTheme(root)
 	hostDisabled := observeHostDisabled(root)
 
+	request := func(id string) bool {
+		if activeSig.Peek() == id {
+			return true
+		}
+		heldID.Set(resolvedIDMemo.Peek())
+		defer heldID.Set("")
+		activeSig.Set(id)
+		if o.OnChange != nil {
+			o.OnChange(id)
+		}
+		// Apply host watchers before releasing the page. A callback may
+		// disable or unmount the navigation before focus can follow.
+		return !hostDisabled.syncNow()
+	}
+
 	if isCard {
 		renderCardSubNav(
-			c, root, tokens, hostDisabled, activeSig, snapMemo, resolvedIDMemo,
+			c, root, tokens, hostDisabled, request, snapMemo, resolvedIDMemo,
 			o, bounded, wrapPanelScroll, panelScroll, content,
 		)
 		return root
@@ -217,7 +231,7 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 		root:            root,
 		tokens:          tokens,
 		hostDisabled:    hostDisabled,
-		activeSig:       activeSig,
+		request:         request,
 		snapMemo:        snapMemo,
 		resolvedIDMemo:  resolvedIDMemo,
 		panelLabel:      panelLabel,
@@ -260,9 +274,7 @@ type subNavMount struct {
 	hostDisabled    *settingsDisabled
 	direction       ui.Reader[ui.Direction]
 	reduced         ui.Reader[bool]
-	activeSig       *ui.Signal[string]
-	selecting       bool
-	panelID         *ui.Signal[string]
+	request         func(string) bool
 	snapMemo        *ui.Memo[*subNavItemSnap]
 	resolvedIDMemo  *ui.Memo[string]
 	panelLabel      func() string
@@ -369,20 +381,10 @@ func (m *subNavMount) selectByID(nextID string) {
 	if it, ok := m.snapMemo.Peek().byID[nextID]; !ok || it.Disabled || nextID == "" {
 		return
 	}
-	if m.activeSig.Peek() != nextID {
-		m.selecting = true
-		m.activeSig.Set(nextID)
-		if m.o.OnChange != nil {
-			m.o.OnChange(nextID)
-		}
-		m.selecting = false
-		if !m.alive {
-			return
-		}
+	if !m.request(nextID) {
+		return
 	}
-	// Resolve again in case OnChange disabled or reordered items synchronously.
 	targetID := m.resolvedIDMemo.Peek()
-	m.panelID.Set(targetID)
 	if targetID == "" || !m.shouldFocusTab() {
 		return
 	}
@@ -395,13 +397,6 @@ func (m *subNavMount) selectByID(nextID string) {
 }
 
 func renderDefaultSubNav(c *ui.Context, m *subNavMount) {
-	// A host may flush tentative changes before rejecting the selection.
-	m.panelID = ui.NewSignal(m.resolvedIDMemo.Peek()).OwnedWrite()
-	readers.WatchString(m.resolvedIDMemo.Get, func(id, _ string) {
-		if !m.selecting {
-			m.panelID.Set(id)
-		}
-	})
 	rootSize := m.root.Size()
 	winSize := c.Size()
 	m.effectiveWidthMemo = ui.NewMemo(func() float32 {
@@ -624,7 +619,7 @@ func handleSubNavKey(m *subNavMount, k ui.KeyEvent) bool {
 	}
 	current := m.focusedTabID
 	if current == "" {
-		current = m.activeSig.Peek()
+		current = m.resolvedIDMemo.Peek()
 	}
 	curIdx := resolveSubNavIndex(current, its)
 	if curIdx < 0 {
@@ -676,7 +671,7 @@ func handleSubNavKey(m *subNavMount, k ui.KeyEvent) bool {
 func mountSubNavPanel(m *subNavMount) {
 	// Panel mounts per active ID so inactive tabs automatically drop dead
 	// ARIA Controls links, while resizing across SubNavAuto keeps the panel alive.
-	mount.KeyedString(m.panelID.Get, func(id string) {
+	mount.KeyedString(m.resolvedIDMemo.Get, func(id string) {
 		panel := buildSubNavPanel(m)
 		panel.Label(m.panelLabel)
 		m.panelEl = panel

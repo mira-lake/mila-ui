@@ -172,7 +172,7 @@ func renderCardSubNav(
 	root ui.Element,
 	tokens ui.Reader[*theme.Tokens],
 	hostDisabled *settingsDisabled,
-	activeSig *ui.Signal[string],
+	request func(string) bool,
 	snapMemo *ui.Memo[*subNavItemSnap],
 	resolvedIDMemo *ui.Memo[string],
 	o SubNavOptions,
@@ -211,27 +211,15 @@ func renderCardSubNav(
 
 	selectedProxy := ui.NewSignal(resolvedIDMemo.Peek()).OwnedWrite()
 
-	// Tabs publishes a tentative selection before OnSelect. Mount the body
-	// from the accepted ID so a rejection also keeps local state and scroll.
-	panelID := ui.NewSignal(resolvedIDMemo.Peek()).OwnedWrite()
-	selecting := false
 	lastTabID := resolvedIDMemo.Peek()
-	syncSelected := func(curID string) {
+	readers.WatchString(resolvedIDMemo.Get, func(curID, _ string) {
 		if curID != "" && lastTabID != "" && lastTabID != curID && wrapPanelScroll && o.Scroll == nil {
 			panelScroll.ScrollTo(0, 0)
 		}
 		if curID != "" {
 			lastTabID = curID
 		}
-		panelID.Set(curID)
-		if selectedProxy.Peek() != curID {
-			selectedProxy.Set(curID)
-		}
-	}
-	readers.WatchString(resolvedIDMemo.Get, func(id, _ string) {
-		if !selecting {
-			syncSelected(id)
-		}
+		selectedProxy.Set(curID)
 	})
 
 	tabItems := func() []tabs.Item {
@@ -258,7 +246,7 @@ func renderCardSubNav(
 				Disabled:  item.Disabled,
 				Attention: attention,
 				Content: func() {
-					ui.Show(func() bool { return panelID.Get() == itemID }, func() {
+					ui.Show(func() bool { return resolvedIDMemo.Get() == itemID }, func() {
 						renderCardSubNavPanel(cWeak, root, itemID, bounded, wrapPanelScroll, panelScroll, sheetBg, content)
 					})
 				},
@@ -274,16 +262,14 @@ func renderCardSubNav(
 			StripInset:  cardSubNavStripInset,
 			FillContent: false,
 			OnSelect: func(next string) {
-				if !hostDisabled.syncNow() && activeSig.Peek() != next {
-					selecting = true
-					activeSig.Set(next)
-					if o.OnChange != nil {
-						o.OnChange(next)
-					}
-					selecting = false
+				if !hostDisabled.syncNow() {
+					request(next)
 				}
-				// A rejected selection can leave the resolved memo unchanged.
-				syncSelected(resolvedIDMemo.Peek())
+				// Tabs writes its own selection before OnSelect. A veto leaves
+				// the resolved ID unchanged, so the watcher need not run.
+				if hostDisabled.alive {
+					selectedProxy.Set(resolvedIDMemo.Peek())
+				}
 			},
 		}).Style(s.Gap(0), shrinkStyle)
 	})

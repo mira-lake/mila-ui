@@ -4,11 +4,11 @@ packages: ["ui/settings"]
 
 # Settings (`ui/settings`)
 
-Composable settings page architecture providing reading-width pages, headers, secondary navigation (`SubNavLayout`), pinnable live-preview stages (`PinnedStage`), grouped/flat sections, preference-backed autosave switches (`AutoSaveSwitch`), and standardized rows with quiet inline reset actions.
+Build settings pages with sections, local navigation, pinned previews, inline resets, and autosave switches.
 
 ## Use / Do Not Use
 
-- Use `settings.Page`, `settings.PageHeader`, `settings.Section`, `settings.Scope` (`Scope.Row`, `Scope.StackedRow`, `Scope.DisclosureRow`, `Scope.Block`, `Scope.TintRow`), `settings.AutoSaveSwitch`, and `settings.Nested` to structure preference pages.
+- Compose preference pages with `settings.Page`, `settings.PageHeader`, `settings.Section`, `settings.Scope` rows, and `settings.Nested`.
 - Use `settings.SubNavLayout` for in-page navigation (`SubNavAuto`, `SubNavHorizontal`, `SubNavVertical`), `settings.PinnedStage` for live previews beside scrollable controls, and `settings.AutoSaveSwitch` with `*settings.PreferenceField[bool]` for receipt-tracked async preferences (`OnSave`, `OnCheck`).
 - Do not nest scrollable containers inside `SubNavLayout` when `PinnedStage` owns scrolling (`FillHeight` / `ViewportHeight`); set `SubNavOptions.PanelOwnsScroll: true`.
 - Do not rely on `ui/settings` for default comparison, validation logic, or persistence; the host owns values, `Modified` / `ModifiedCount`, and `OnReset` / `OnSave` / `OnCheck` callbacks.
@@ -32,6 +32,7 @@ Composable settings page architecture providing reading-width pages, headers, se
 - `SectionOptions.Surface` defaults to `settings.SurfaceGrouped` (rounded card with 1px hairlines); use `settings.SurfaceFlat` inside framed surfaces to avoid nested cards. Set `PageHeaderOptions.BackLabel` and `OnBack` on subpages.
 - Active `RowOptions.Modified` or positive `SectionOptions.ModifiedCount` shows Reset with `OnReset`, a dot otherwise. When a focused Reset disappears, focus returns to the disclosure or tint slider. `TintRowOptions.OnCancel` reports aborted tint drags.
 - `PinnedStage` hides its pin toggle unless `ViewportHeight > 0` or `FillHeight: true`; pass a per-page `*ui.ScrollState` to restore scroll across tab switches.
+- To confirm a page change asynchronously, restore the previous `activeID` in `SubNavOptions.OnChange` or a synchronous `ui.Watch` so the current panel stays mounted. Set the requested ID only after approval.
 - `SubNavOptions.Orientation` defaults to `settings.SubNavAuto` (`VerticalBreakpoint` default `720` DIP). `SubNavOptions.Style: settings.SubNavStyleCard` pairs a horizontal `tabs.Plucked` header and panel in one card (`SubNavAuto` stays horizontal; explicit `SubNavVertical` renders a rail; pair with `SurfaceFlat`), capping to `ViewportHeight` / available height with an edge-flush scrollbar.
 - On `settings.AutoSaveSwitch`, unloaded (`Known: false`) or `nil` fields show unknown status without fabricating Off, and `SaveUnknown` locks writes until `OnCheck` reconciles the original request.
 
