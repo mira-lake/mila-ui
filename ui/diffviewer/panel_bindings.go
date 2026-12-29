@@ -201,6 +201,13 @@ func (v *viewer) syncFont(themeFont string) {
 	}
 }
 
+// Native bars survive close and accumulate key handlers. Give host renderers
+// a child whose handlers retire with the fields from this opening.
+func renderHostPanel[T any](render func(ui.Element, *T), part *T) {
+	slot := ui.Box()
+	slot.Children(func() { render(slot, part) })
+}
+
 func (v *viewer) install() {
 	d := v.d
 	if old := mountedViewer(d); old != nil {
@@ -225,7 +232,13 @@ func (v *viewer) install() {
 		register(v.panels.find, f)
 		v.independentInput(bar)
 		if find := v.panels.host.find; find != nil {
-			find(bar, f)
+			// Revision-aware previews already isolate each renderer and
+			// need the native bar to position the default find strip.
+			if v.preview != nil && !codechrome.SameFunc(find, v.preview.renderers.find) {
+				find(bar, f)
+			} else {
+				renderHostPanel(find, f)
+			}
 			return
 		}
 		v.findBar(bar, bar, f)
@@ -234,7 +247,7 @@ func (v *viewer) install() {
 		register(v.panels.line, g)
 		v.independentInput(bar)
 		if line := v.panels.host.line; line != nil {
-			line(bar, g)
+			renderHostPanel(line, g)
 			return
 		}
 		renderLineBar(v, bar, g)
