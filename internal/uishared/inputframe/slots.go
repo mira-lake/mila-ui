@@ -85,13 +85,28 @@ func (state FieldState) AffixText(text prop.Text, layout s.Attr) {
 // BindEditorStyle applies shared layout, padding, typography, and ink styles
 // to a native single-line editor inside a field frame.
 func (state FieldState) BindEditorStyle(ed ui.Element, hasLeading, hasTrailing func() bool, mono bool) {
+	state.BindEditorStyleWithAppearance(ed, hasLeading, hasTrailing, mono, nil)
+}
+
+// BindEditorStyleWithAppearance keeps the native editor mounted when a
+// segment changes its frame. A nil reader uses the fixed field appearance.
+func (state FieldState) BindEditorStyleWithAppearance(ed ui.Element, hasLeading, hasTrailing func() bool, mono bool, appearance func() Appearance) {
+	size := state.Size
+	height := s.Height(FieldEditorHeight(size, state.Appearance))
+	if appearance != nil {
+		height = s.Height(func() float32 { return FieldEditorHeight(size, appearance()) })
+	}
 	outer, _ := FieldPadding(state.Size, state.Appearance)
 	var padAttr s.Attr
-	if hasLeading == nil && hasTrailing == nil {
+	if appearance == nil && hasLeading == nil && hasTrailing == nil {
 		padAttr = s.Padding(s.Pad(0, outer, 0, outer).Logical())
 	} else {
 		padAttr = s.Dynamic(func() s.Attr {
-			start, end := outer, outer
+			pad := outer
+			if appearance != nil {
+				pad, _ = FieldPadding(size, appearance())
+			}
+			start, end := pad, pad
 			if hasLeading != nil && hasLeading() {
 				start = 0
 			}
@@ -108,7 +123,7 @@ func (state FieldState) BindEditorStyle(ed ui.Element, hasLeading, hasTrailing f
 	ed.Style(
 		s.Grow(1),
 		s.MinWidth(0),
-		s.Height(FieldEditorHeight(state.Size, state.Appearance)),
+		height,
 		padAttr,
 		fontAttr,
 		s.FontSize(func() float32 { return FieldFontSize(state.Tokens.Get(), state.Size) }),

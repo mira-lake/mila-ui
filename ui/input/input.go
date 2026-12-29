@@ -113,6 +113,7 @@ type inputControlCfg struct {
 	needRTL          bool
 	needDisabledSync bool
 	segmentDisabled  prop.Bool
+	liveAppearance   func() inputframe.Appearance
 	groupCorners     func() (first, last, trail bool)
 	hub              *overlay.InputHub
 	before           func()
@@ -129,20 +130,42 @@ func affixVisible(icon func() *ui.SVG, text prop.Text) func() bool {
 	}).Get
 }
 
+func affixPadding(leading bool, outer, gap float32) s.Attr {
+	if !leading {
+		outer, gap = gap, outer
+	}
+	return s.Padding(s.Pad(0, gap, 0, outer).Logical())
+}
+
+func affixIconWidth(size theme.ControlSize, outer, gap float32) int {
+	return int(outer + 2*gap + size.IconSize() + 0.5)
+}
+
 func mountAffixRow(
+	appearance func() inputframe.Appearance,
 	state inputframe.FieldState,
 	leading, hasBefore bool,
 	icon func() *ui.SVG,
 	text, otherText prop.Text,
 ) {
-	outer, gap := inputframe.FieldPadding(state.Size, state.Appearance)
-	start, end := outer, gap
-	if !leading {
-		start, end = end, start
+	size := state.Size
+	outer, gap := inputframe.FieldPadding(size, state.Appearance)
+	pad := affixPadding(leading, outer, gap)
+	if appearance != nil {
+		pad = s.Dynamic(func() s.Attr {
+			outer, gap := inputframe.FieldPadding(size, appearance())
+			return affixPadding(leading, outer, gap)
+		})
 	}
 	limit := s.NoShrink(true)
 	if text != nil {
-		iconMin := int(outer + 2*gap + state.Size.IconSize() + 0.5)
+		iconMin := s.MinWidth(affixIconWidth(size, outer, gap))
+		if appearance != nil {
+			iconMin = s.MinWidth(func() float32 {
+				outer, gap := inputframe.FieldPadding(size, appearance())
+				return float32(affixIconWidth(size, outer, gap))
+			})
+		}
 		singleCap, bothCap := float32(40), float32(30)
 		if hasBefore {
 			singleCap, bothCap = 25, 20
@@ -150,14 +173,14 @@ func mountAffixRow(
 		var caps [5]s.Attr
 		caps[0] = limit
 		for i := 1; i <= 4; i++ {
-			minW, capPct := 0, singleCap
+			minW, capPct := s.MinWidth(0), singleCap
 			if i&1 == 0 {
 				capPct = bothCap
 			}
 			if i > 2 {
 				minW = iconMin
 			}
-			caps[i] = s.Of(s.MinWidth(minW), s.Overflow(s.ClipX), s.MaxWidth(s.Percent(capPct)))
+			caps[i] = s.Of(minW, s.Overflow(s.ClipX), s.MaxWidth(s.Percent(capPct)))
 		}
 		limit = s.Dynamic(func() s.Attr {
 			if text() == "" {
@@ -178,7 +201,7 @@ func mountAffixRow(
 		limit,
 		s.Align(s.Center),
 		s.Gap(gap),
-		s.Padding(s.Pad(0, end, 0, start).Logical()),
+		pad,
 	).Children(func() {
 		if leading {
 			state.AffixIcon(icon)
@@ -205,6 +228,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		invalid, registerRowEntry = bindFieldRowEntry(c, invalid, o.Invalid != nil)
 	}
 	app := inputframe.Appearance(o.Appearance)
+	appearance := cfg.liveAppearance
 
 	frame := inputframe.NewFieldFrame()
 	tokens := paintutil.ObserveTheme(frame)
@@ -246,7 +270,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 				ReadOnly: readOnly, Invalid: invalid,
 			}
 			ui.Show(hasLeading, func() {
-				mountAffixRow(leadState, true, hasBefore, o.Icon, prefixFn, suffixFn)
+				mountAffixRow(appearance, leadState, true, hasBefore, o.Icon, prefixFn, suffixFn)
 			})
 		}
 
@@ -296,7 +320,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 				ReadOnly: readOnly, Invalid: invalid,
 			}
 			editor.Element.FocusRing(false).DimDisabled(false)
-			state.BindEditorStyle(editor.Element, hasLeading, hasTrailing, false)
+			state.BindEditorStyleWithAppearance(editor.Element, hasLeading, hasTrailing, false, appearance)
 		}
 		if cfg.hub != nil {
 			wrap := cfg.hub.Wrap(mountEditor)
@@ -318,7 +342,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 		if hasTrailing != nil {
 			ui.Show(hasTrailing, func() {
-				mountAffixRow(state, false, hasBefore, o.EndIcon, suffixFn, prefixFn)
+				mountAffixRow(appearance, state, false, hasBefore, o.EndIcon, suffixFn, prefixFn)
 			})
 		}
 		if o.Password && o.Reveal != nil {
@@ -343,7 +367,11 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 				s.BorderWidth(0),
 				s.BorderColor(s.Transparent),
 				s.Radius(func() float32 {
-					return theme.NestedRadius(inputframe.EffectiveControlRadius(tokens.Get(), o.Size, app, cfg.pill), 2)
+					face := app
+					if appearance != nil {
+						face = appearance()
+					}
+					return theme.NestedRadius(inputframe.EffectiveControlRadius(tokens.Get(), o.Size, face, cfg.pill), 2)
 				}),
 			)
 			mount.BindGuardedClick(revealBtn, nil, func() {
@@ -364,7 +392,11 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		if borderColor != nil {
 			custom = borderColor()
 		}
-		f := state.Frame(frame, false, custom)
+		current := state
+		if appearance != nil {
+			current.Appearance = appearance()
+		}
+		f := current.Frame(frame, false, custom)
 		f.Radius = inputframe.EffectiveControlRadius(f.Tokens, o.Size, f.Appearance, cfg.pill)
 		if groupCorners != nil && f.Appearance != inputframe.Underlined && f.Appearance != inputframe.Borderless {
 			f.Grouped = true

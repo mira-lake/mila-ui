@@ -55,20 +55,18 @@ func (p *preparedSegments) lookup(k string) *indexedSegment {
 }
 
 type segmentMountKey struct {
-	val        *ui.Signal[string]
-	size       theme.ControlSize
-	appearance Appearance
-	password   bool
-	reveal     *ui.Signal[bool]
+	val      *ui.Signal[string]
+	size     theme.ControlSize
+	password bool
+	reveal   *ui.Signal[bool]
 }
 
 func mountKeyForSegment(seg InputSegment) segmentMountKey {
 	return segmentMountKey{
-		val:        seg.Value,
-		size:       seg.Options.Size,
-		appearance: seg.Options.Appearance,
-		password:   seg.Options.Password,
-		reveal:     seg.Options.Reveal,
+		val:      seg.Value,
+		size:     seg.Options.Size,
+		password: seg.Options.Password,
+		reveal:   seg.Options.Reveal,
 	}
 }
 
@@ -415,7 +413,7 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 				return false
 			})
 			disabledMemo := ui.NewMemo(func() bool { return prop.ReadBool(entryMemo.Get().seg.Disabled) })
-			borderlessMemo := ui.NewMemo(func() bool { return entryMemo.Get().seg.Options.Appearance == Borderless })
+			appearance := ui.NewMemo(func() inputframe.Appearance { return inputframe.Appearance(entryMemo.Get().seg.Options.Appearance) })
 
 			rowGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
 			readers.WatchAny(func() any {
@@ -466,7 +464,7 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 				return s.Grow(1)
 			}))
 			cell.Style(s.ZIndex(func() int {
-				if !borderlessMemo.Get() && !disabledMemo.Get() && cell.Valid() && cell.FocusWithin() {
+				if appearance.Get() != inputframe.Borderless && !disabledMemo.Get() && cell.Valid() && cell.FocusWithin() {
 					return 1
 				}
 				return 0
@@ -494,6 +492,7 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 						liveOpts := liveSegmentOptions(entryMemo, seg.Options)
 						_, ed := inputControl(val, liveOpts, inputControlCfg{
 							segmentDisabled: disabledMemo.Get,
+							liveAppearance:  appearance.Get,
 							groupCorners: func() (bool, bool, bool) {
 								cornerVer.Get()
 								return curMask&1 != 0, curMask&2 != 0, curMask&4 != 0
