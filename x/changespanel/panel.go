@@ -882,12 +882,18 @@ func changesScopeLabel(c *ui.Context, scope Scope) string {
 	}
 }
 
+func isHiddenTestFile(file File, hideTests bool, draft *inlineDraft) bool {
+	if !hideTests || !file.IsTest {
+		return false
+	}
+	// Reveal only the requested draft without changing the saved preference.
+	return !(draft != nil && draft.reveal && !draft.stale && draft.Path == file.Path && draft.Staged == file.Staged)
+}
+
 func filterChangeFiles(files []File, hideTests bool, query string, draft *inlineDraft) []File {
 	indices, all := threadcore.FilterChangeFileIndices(len(files), hideTests, query, func(i int) (string, bool) {
 		file := files[i]
-		// Reveal only the requested draft without changing the saved preference.
-		reveal := draft != nil && draft.reveal && !draft.stale && draft.Path == file.Path && draft.Staged == file.Staged
-		return file.Path, file.IsTest && !reveal
+		return file.Path, isHiddenTestFile(file, hideTests, draft)
 	})
 	if all {
 		return files
@@ -959,7 +965,7 @@ func (s *State) cancelJump() {
 
 func jumpToChangeFile(state *State, prefs *Prefs, file File, allowStaging bool, dupPaths map[string]bool, onSelect func(string)) {
 	state.cancelJump()
-	if file.Path == "" || (prefs != nil && prefs.HideTests && file.IsTest) {
+	if file.Path == "" || isHiddenTestFile(file, prefs != nil && prefs.HideTests, state.draft) {
 		return
 	}
 	fileKey := changeFileKey(file, allowStaging, dupPaths)

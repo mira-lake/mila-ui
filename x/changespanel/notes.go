@@ -859,7 +859,7 @@ func jumpToReviewNote(state *State, prefs *Prefs, data Data, dupPaths map[string
 			}
 		}
 	}
-	if !ok || (prefs != nil && prefs.HideTests && file.IsTest) {
+	if !ok || isHiddenTestFile(file, prefs != nil && prefs.HideTests, state.draft) {
 		return
 	}
 	jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, onSelect)
