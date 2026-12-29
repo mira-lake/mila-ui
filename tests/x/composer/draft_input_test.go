@@ -176,3 +176,34 @@ func TestSelectionAfterReconciliation(t *testing.T) {
 		}
 	}
 }
+
+func TestHeldSubmitDuringDraftHandoff(t *testing.T) {
+	for _, mode := range []string{"checkout", "slot"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			st := &f.state
+			st.ReplaceDraft("home")
+			if mode == "checkout" {
+				if !st.CheckoutBlock(st.EnqueueBlock("queued", nil, nil).ID) {
+					t.Fatal("checkout failed")
+				}
+			} else {
+				st.SelectDraftSlot(1)
+				st.ReplaceDraft("send")
+			}
+			f.onSubmit = func(ev composer.SubmitEvent) {
+				if ev.Text != "send" {
+					t.Errorf("sent restored draft %q", ev.Text)
+				}
+				st.SelectDraftSlot(0)
+			}
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			f.batch(func() { f.KeyPress(ui.Cmd, ui.KeyEnter) }, func() { f.KeyRepeat(ui.Cmd, ui.KeyEnter) })
+			f.KeyRelease(ui.Cmd, ui.KeyEnter)
+			if st.Text != "home" || st.HasActiveCheckout() {
+				t.Fatalf("handoff failed: %q", st.Text)
+			}
+		})
+	}
+}

@@ -172,6 +172,7 @@ type composerBinding struct {
 	sendRevision  *ui.Signal[uint64]
 	stopGuard     pointerStopGuard
 	holdAnchors   bool
+	keyRepeated   bool
 }
 
 func (b *composerBinding) liveLineBounds() (int, int) {

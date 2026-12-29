@@ -669,7 +669,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	// selection first so a replacement cannot look like a shorter insertion.
 	var before editorSelection
 	var pending folderEdit
-	var repeated bool
 	var suppressPillHover func()
 	var restoreCopySelection func()
 	hub := overlay.NewInputHub()
@@ -677,6 +676,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	// Native commands cancel our preedit even when compose and command
 	// arrive before a frame can publish the intermediate marked range.
 	source := overlay.TrackEditSourceOn(editor.Element, hub, func(ev ui.InputEvent, _ bool, direct bool) {
+		// Flushing a pending draft below can move this key to a new editor.
+		if ev.Kind == ui.InputKeyDown {
+			b.keyRepeated = ev.Repeat
+		}
 		if restoreCopySelection != nil {
 			restoreCopySelection()
 			restoreCopySelection = nil
@@ -732,7 +735,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		case ui.InputKeyDown:
 			before.redo = ev.Key == ui.KeyZ && ev.Mods == ui.Cmd|ui.Shift || ev.Key == ui.KeyY && ev.Mods == ui.Ctrl
 			before.history = before.redo || ev.Key == ui.KeyZ && ev.Mods == ui.Cmd
-			repeated = ev.Repeat
 			if suppressPillHover != nil {
 				suppressPillHover()
 			} else {
@@ -826,7 +828,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		now := svc.Now()
 		if slot != state.editorSlotKey() {
 			commitCanonicalKeyText(k, state, o)
-			if !handleSubmitKey(k, repeated, state, o, submitText) {
+			if !handleSubmitKey(k, b.keyRepeated, state, o, submitText) {
 				handleDraftBoxKey(k, now, state, o)
 			}
 			return true
@@ -861,7 +863,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if handleSyntheticOuterPadDeleteKey(k, editor, state, files, o, lo, hi, start, end) {
 			return true
 		}
-		handled := handleTextKey(k, repeated, now, state, o, files, start, end, submitText)
+		handled := handleTextKey(k, b.keyRepeated, now, state, o, files, start, end, submitText)
 		if !handled && k.Key == ui.KeyEnter && k.Mods&^ui.Shift == 0 {
 			before = editorSelection{start: lo, end: hi, known: true}
 		}
