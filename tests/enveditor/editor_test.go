@@ -874,3 +874,13 @@ func TestCopyUsesSyncedSnapshotWhenHostMutatesWithoutNotify(t *testing.T) {
 		checkCopy(t, tt, "APP=\"unnotified-after-warm\"\nREGION=\"west\"\n")
 	})
 }
+
+func TestRemoveCanceledOnFocusLoss(t *testing.T) {
+	f, tt := setup(t)
+	release := pressButton(t, tt, "Remove: Variable name 1")
+	tt.Key(0, ui.KeyTab)
+	release()
+	if f.changes != 0 {
+		t.Fatal("removed after focus moved")
+	}
+}

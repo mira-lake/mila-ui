@@ -260,7 +260,7 @@ func (e *editor) bindAction(b ui.Element, fn func()) {
 			mixedReject = false
 		}
 	})
-	mount.BindGuardedClick(b, func() bool {
+	mount.BindFocusedClick(b, func() bool {
 		if mixedReject {
 			mixedReject = false
 			return false
