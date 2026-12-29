@@ -5,9 +5,10 @@ import (
 )
 
 // OpenDialog opens the attached browse dialog (for PathInput or managed dialog
-// usage) and focuses the omnibar on mount.
+// usage) and focuses the omnibar on mount. It ignores calls on a nil or closed
+// State or while a folder creation request is pending.
 func (s *State) OpenDialog() {
-	if s == nil || s.closed {
+	if s == nil || !s.canActivate() {
 		return
 	}
 	defer s.changed()

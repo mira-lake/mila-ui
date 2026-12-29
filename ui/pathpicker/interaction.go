@@ -126,12 +126,11 @@ type view struct {
 
 func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool], guard func() bool, o InputOptions) *binding {
 	c := ui.Current()
-	if state.mounted {
+	if state.mounted != nil {
 		state.retire()
 	}
 	state.generation++
 	generation := state.generation
-	state.mounted = true
 	if value != nil {
 		if !state.inlineMode || !state.hasSyncedValue || value.Peek() != state.externalValue {
 			state.relativeBaseDir = ""
@@ -158,6 +157,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 		crumbs:    ui.NewScrollState(),
 		places:    ui.NewScrollState(),
 	}
+	state.mounted = h
 	if value != nil {
 		h.onConfirm = func(ev ConfirmEvent) { h.confirm(ev) }
 	} else {
@@ -173,7 +173,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 		}
 		h.editor = nil
 		if state.generation == generation {
-			state.mounted = false
+			state.mounted = nil
 			state.retire()
 		}
 	})

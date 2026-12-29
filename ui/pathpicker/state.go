@@ -1,6 +1,7 @@
 package pathpicker
 
 import (
+	"strings"
 	"sync/atomic"
 	"unicode/utf8"
 
@@ -24,6 +25,7 @@ var requestSeq atomic.Uint64
 type State struct {
 	currentDir      string
 	initialPath     string
+	preloadPath     string
 	relativeBaseDir string
 	inputText       string
 	lastInputText   string
@@ -74,7 +76,7 @@ type State struct {
 	// A mount may overlap its replacement during DynamicOn. The generation
 	// identifies which cleanup still owns the pending requests.
 	generation uint64
-	mounted    bool
+	mounted    *binding
 	revision   *ui.Signal[uint64]
 	derived    *ui.Signal[uint64]
 	done       chan struct{}
@@ -143,6 +145,7 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
+	s.mounted = nil
 	s.retire()
 	defer s.changed()
 	s.popupDismissed = false
@@ -154,6 +157,7 @@ func (s *State) Close() {
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.dir.Reset()
 	s.initialPath = ""
+	s.preloadPath = ""
 	s.entries = nil
 	s.listing = nil
 	s.rankedVer = 0
@@ -208,19 +212,7 @@ func (s *State) SetShowHidden(show bool) {
 // Absolute bindings keep their current directory and listing.
 // A mounted picker requests missing listings. Ignored on a nil or closed State.
 func (s *State) SetPath(raw string) {
-	if s == nil || s.closed {
-		return
-	}
-	style := pathcore.ResolveStyle(s.style, raw)
-	norm := pathcore.Normalize(raw, style)
-	if norm == "" {
-		return
-	}
-	defer s.changed()
-	if !s.mounted {
-		s.initialPath = raw
-	}
-	s.navigateTo(norm, style, nil, true)
+	s.Navigate(raw, nil)
 }
 
 // A pending request can cover the destination even before the first
@@ -238,6 +230,19 @@ func (s *State) discardOtherDirectory(dir string, style pathcore.Style) {
 	}
 }
 
+// Explicit syntax wins. Only an unrooted path without Windows markers
+// inherits the style of its base directory.
+func navigationStyle(requested, base pathcore.Style, raw string) pathcore.Style {
+	if requested != pathcore.StyleAuto {
+		return requested
+	}
+	detected := pathcore.DetectStyle(raw)
+	if detected == pathcore.StyleWindows || strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "~") || base == pathcore.StyleAuto {
+		return detected
+	}
+	return base
+}
+
 // Navigate moves the picker to dir and triggers load when non-nil.
 // Like [State.SetPath], it has no effect when a mounted [PathInput]
 // is bound to an absolute path or the state is nil or closed.
@@ -245,67 +250,72 @@ func (s *State) Navigate(dir string, load func(LoadRequest)) {
 	if s == nil || s.closed {
 		return
 	}
-	style := pathcore.ResolveStyle(s.style, dir, s.currentDir)
+	requested := pathcore.StyleAuto
+	if s.mounted != nil {
+		requested = s.mounted.opts.PathStyle.toCore()
+	}
+	style := navigationStyle(requested, s.style, dir)
 	norm := pathcore.Normalize(dir, style)
 	if norm == "" {
 		return
 	}
 	defer s.changed()
-	s.initialPath = ""
+	if s.mounted == nil {
+		s.initialPath = dir
+	}
 	s.navigateTo(norm, style, load, true)
 }
 
 func (s *State) ensureInitialized(o Options, homePath string, shortcuts []Place, isInlineInput bool) pathcore.Style {
 	s.inlineMode = isInlineInput
 	requested := o.PathStyle.toCore()
-	if raw := s.initialPath; raw != "" {
-		s.initialPath = ""
-		if requested != pathcore.StyleAuto && requested != s.style {
-			s.currentDir = pathcore.Normalize(raw, requested)
-			s.discardOtherDirectory(s.currentDir, requested)
-			if !isInlineInput {
-				s.inputText = pathcore.WithTrailingSep(s.currentDir, requested)
-				s.lastInputText = s.inputText
-			}
-		}
-	}
-	style := pathcore.ResolveStyle(requested, s.inputText, s.currentDir, homePath)
-	if requested == pathcore.StyleAuto && style == pathcore.StylePOSIX {
-		for _, p := range shortcuts {
-			if pathcore.DetectStyle(p.Path) == pathcore.StyleWindows {
-				style = pathcore.StyleWindows
-				break
-			}
-		}
-	}
-	s.style = style
-
+	initial := s.initialPath
 	if s.currentDir == "" {
-		initial := homePath
+		initial = homePath
 		if initial == "" && len(shortcuts) > 0 {
 			initial = shortcuts[0].Path
 		}
-		if initial == "" {
-			if style == pathcore.StyleWindows {
-				initial = `C:\`
-			} else {
-				initial = "/"
+	}
+
+	style := s.style
+	if initial != "" || s.currentDir == "" {
+		style = pathcore.ResolveStyle(requested, homePath)
+		if requested == pathcore.StyleAuto && style == pathcore.StylePOSIX {
+			for _, p := range shortcuts {
+				if pathcore.DetectStyle(p.Path) == pathcore.StyleWindows {
+					style = pathcore.StyleWindows
+					break
+				}
 			}
 		}
-		norm := pathcore.Normalize(initial, style)
-		s.currentDir = norm
-		if !isInlineInput && s.inputText == "" {
-			s.inputText = pathcore.WithTrailingSep(norm, style)
+		style = navigationStyle(requested, style, initial)
+		if initial == "" {
+			initial = "/"
+			if style == pathcore.StyleWindows {
+				initial = `C:\`
+			}
+		}
+		s.currentDir = pathcore.Normalize(initial, style)
+		if !isInlineInput && (s.initialPath != "" || s.inputText == "") {
+			s.inputText = pathcore.WithTrailingSep(s.currentDir, style)
 			s.lastInputText = s.inputText
 		}
 	}
-	return style
+	s.initialPath = ""
+	s.style = navigationStyle(requested, style, s.inputText)
+	s.finishPreload(s.style)
+	return s.style
 }
 
 func (s *State) navigateTo(norm string, style pathcore.Style, load func(LoadRequest), programmatic bool) {
-	bound := programmatic && s.mounted && s.inlineMode
-	if bound && pathcore.IsAbsolute(s.externalValue, style) {
-		return
+	bound := programmatic && s.mounted != nil && s.mounted.value != nil
+	var value string
+	if bound {
+		// The host can replace the binding and navigate in one event, before the watcher runs.
+		value = s.mounted.value.Peek()
+		if pathcore.IsAbsolute(value, s.mounted.opts.PathStyle.toCore()) {
+			return
+		}
 	}
 	s.discardOtherDirectory(norm, style)
 	s.style = style
@@ -314,7 +324,7 @@ func (s *State) navigateTo(norm string, style pathcore.Style, load func(LoadRequ
 	s.resetSelection()
 	s.invalidateCreate(true)
 	if bound {
-		s.inputText, s.lastInputText = s.externalValue, s.externalValue
+		s.inputText, s.lastInputText = value, value
 		s.pendingSelSet = false
 	} else {
 		next := pathcore.WithTrailingSep(norm, style)

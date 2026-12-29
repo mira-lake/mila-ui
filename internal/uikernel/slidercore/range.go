@@ -222,6 +222,18 @@ func (d *RangeDrag) Update(in RangeDragInput) RangeDragResult {
 			d.knob = RangeSelectThumb(xVal, low, high)
 		}
 		d.pending = low == high
+		// A tie between adjacent stops cannot move inward without collapsing
+		// the range. Wait for the same directional step as overlapping thumbs.
+		if hit < 0 && low < high && in.Step > 0 {
+			if n, exact := gridIndex(high, low, in.Step); exact && n == 1 {
+				// Translate half a pointer sample's rounding interval into value units.
+				// The endpoints can also round independently on decimal grids.
+				halfULP := float64(math.Nextafter32(in.LocalX, math.MaxFloat32)-in.LocalX) / 2
+				span := float64(in.Width) - 2*float64(in.Inset)
+				tol := halfULP*(maxVal-minVal)/span + math.Ldexp(max(math.Abs(minVal), math.Abs(maxVal)), -50)
+				d.pending = low < xVal && xVal < high && math.Abs(xVal-(low+(high-low)/2)) <= tol
+			}
+		}
 		d.overlapGrab = d.pending && hit >= 0
 		d.startValue = low
 	}

@@ -21,7 +21,7 @@ func (h *binding) jump(dir string, style pathcore.Style) bool {
 
 // Install the directory and text together before a synchronous loader can
 // publish a listing. The host can replace the binding during that callback.
-func (h *binding) applyJump(dir string, style pathcore.Style, keyboard bool) bool {
+func (h *binding) applyJump(dir string, baseStyle pathcore.Style, keyboard bool) bool {
 	state := h.state
 	if !h.editable() || !state.canActivate() {
 		return false
@@ -29,6 +29,7 @@ func (h *binding) applyJump(dir string, style pathcore.Style, keyboard bool) boo
 	generation, external := state.generation, state.externalValue
 	previous, base := state.currentDir, state.relativeBaseDir
 	snapshot := state.snapshot()
+	style := navigationStyle(h.opts.PathStyle.toCore(), baseStyle, dir)
 	norm := pathcore.Normalize(dir, style)
 	if norm == "" {
 		return false
@@ -49,8 +50,8 @@ func (h *binding) applyJump(dir string, style pathcore.Style, keyboard bool) boo
 		}
 		if !h.editable() || h.value.Peek() != external {
 			if state.externalValue == external {
-				state.seedDirectory(previous, style, snapshot)
-				state.currentDir, state.relativeBaseDir = previous, base
+				state.seedDirectory(previous, baseStyle, snapshot)
+				state.currentDir, state.relativeBaseDir, state.style = previous, base, baseStyle
 				state.hasSyncedValue = false
 				state.readInput(h.value.Peek())
 				h.text.Set(state.inputText)

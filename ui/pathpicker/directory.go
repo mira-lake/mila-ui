@@ -1,6 +1,7 @@
 package pathpicker
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -161,6 +162,9 @@ func (s *State) applyLocalDirectoryResult(
 	s.refreshLoader = nil
 
 	if outcome.NormPath != "" && s.currentDir == "" {
+		if s.mounted == nil {
+			s.initialPath = res.Path
+		}
 		s.currentDir = outcome.NormPath
 		if !s.inlineMode && s.inputText == "" {
 			s.inputText = pathcore.WithTrailingSep(outcome.NormPath, outcome.Style)
@@ -169,19 +173,20 @@ func (s *State) applyLocalDirectoryResult(
 	}
 	s.style = outcome.Style
 
+	// Preserve host spelling until the mount supplies an explicit path style.
+	if s.mounted == nil && s.initialPath != "" && res.RequestID == 0 {
+		s.setEntries(nil, outcome.Style)
+		s.preloadPath = res.Path
+		if outcome.Status == pathcore.LoadReady {
+			s.entries = slices.Clone(res.Entries)
+		}
+		return true, outcome.Style, nil, pathcore.EntryIndex{}
+	}
 	if outcome.Status == pathcore.LoadReady {
 		if preReady && preStyle == outcome.Style {
 			s.useEntries(preEntries, preIndex)
 		} else {
-			var normalized []Entry
-			if len(res.Entries) > 0 {
-				normalized = make([]Entry, len(res.Entries))
-				for i, e := range res.Entries {
-					e.Path = pathcore.NormalizeEntryPath(outcome.NormPath, e.Name, e.Path, outcome.Style)
-					normalized[i] = e
-				}
-			}
-			s.setEntries(normalized, outcome.Style)
+			s.indexDirectory(slices.Clone(res.Entries), outcome.Style)
 		}
 		return true, outcome.Style, s.entries, s.cache.Index()
 	}
@@ -191,4 +196,18 @@ func (s *State) applyLocalDirectoryResult(
 	s.activeListing = nil
 	s.activeRowManual = false
 	return true, outcome.Style, nil, pathcore.EntryIndex{}
+}
+
+func (s *State) finishPreload(style pathcore.Style) {
+	if s.preloadPath != "" {
+		s.dir.LoadedDir = pathcore.Normalize(s.preloadPath, style)
+		s.indexDirectory(s.entries, style)
+	}
+}
+
+func (s *State) indexDirectory(entries []Entry, style pathcore.Style) {
+	for i, e := range entries {
+		entries[i].Path = pathcore.NormalizeEntryPath(s.dir.LoadedDir, e.Name, e.Path, style)
+	}
+	s.setEntries(entries, style)
 }
