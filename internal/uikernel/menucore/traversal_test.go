@@ -47,7 +47,7 @@ func TestSharedMenuTraversal(t *testing.T) {
 		t.Errorf("miss returned %d groups, visited %d levels", len(matches), len(levels))
 	}
 	scratch.Reset()
-	if len(scratch.visits) != 0 {
+	if len(scratch.misses) != 0 {
 		t.Error("reset retained missed levels")
 	}
 	if n := sharedMenuWidth(tree); n != 1 {
@@ -165,7 +165,7 @@ func TestSearchReleasesMissesOnReturn(t *testing.T) {
 			items[i] = searchTestEntry{meta: SearchEntryMeta{ID: "branch", HasChildren: true}, children: sharedMenu(0)}
 		}
 		filterSearchTestTree(&scratch, searchTestGroupList{{items: items}}, "absent")
-		if len(scratch.visits) > 0 || n > maxSearchScratchCap && scratch.visits != nil {
+		if len(scratch.misses) > 0 || n > maxSearchScratchCap && scratch.misses != nil {
 			t.Errorf("retained miss table for %d branches", n)
 		}
 	}
@@ -188,7 +188,7 @@ func TestSharedMenuExpansionLimit(t *testing.T) {
 	tree := sharedMenu(depth)
 	var scratch SearchScratch
 	matches, _ := filterSearchTestTree(&scratch, tree, "a")
-	if len(matches) != 1 || matches[0].Count <= 2 || matches[0].Count > 2+64 {
+	if len(matches) != 1 || matches[0].Count <= 100 || matches[0].Count > expansionBudget {
 		t.Errorf("unexpected shared matches: %v", matches)
 	}
 	bottom := tree
@@ -197,10 +197,10 @@ func TestSharedMenuExpansionLimit(t *testing.T) {
 	}
 	bottom[0].items = append(bottom[0].items, searchTestEntry{meta: SearchEntryMeta{ID: "back", HasChildren: true}, children: tree})
 	_, levels := filterSearchTestTree(&scratch, tree, "absent")
-	if len(levels) > 1+2*depth*64+64 {
+	if len(levels) > 1+expansionBudget {
 		t.Errorf("visited %d levels on a miss", len(levels))
 	}
-	if n := sharedMenuWidth(tree); n < 1 || n > 64 {
+	if n := sharedMenuWidth(tree); n < 1 || n > expansionBudget {
 		t.Errorf("measured shared leaf %d times", n)
 	}
 }

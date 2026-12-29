@@ -293,6 +293,7 @@ func ControlSubmenuWidth(
 		entryInfo: entryInfo, rowWidth: rowWidth, categoryBadgeW: categoryBadgeW,
 		leading: leadingSlot, capW: capW, w: w,
 	}
+	scan.remaining = expansionBudget
 	scan.activePath = activeBuf[:0]
 	scan.pushActiveKey(listKey{groups.SliceKey(), groups.GroupCount()})
 	gCount := groups.GroupCount()
@@ -307,7 +308,7 @@ func ControlSubmenuWidth(
 			if scan.capped() {
 				return capW
 			}
-			if hasSearch {
+			if hasSearch && scan.remaining > 0 {
 				children := groups.EntryChildren(gi, ii)
 				if children != nil {
 					label, _ := entryInfo(groups, gi, ii)
@@ -336,7 +337,7 @@ type widthScan struct {
 	leading, hasPlain, hasPlainCommand bool
 	capW, w, plain                     float32
 	prefix, command, plainCommand      float32
-	measured                           map[widthKey]uint8
+	measured                           map[widthKey]struct{}
 }
 
 // Promoted rows can widen both columns for earlier rows. Only commands
@@ -378,6 +379,7 @@ func (s *widthScan) width() float32 {
 func (s *widthScan) capped() bool { return s.capW > 0 && s.width() >= s.capW }
 
 func (s *widthScan) descendants(g GroupList, category string) {
+	s.remaining--
 	key := listKey{g.SliceKey(), g.GroupCount()}
 	if key.count == 0 {
 		return
@@ -387,14 +389,8 @@ func (s *widthScan) descendants(g GroupList, category string) {
 		return
 	}
 	view := widthKey{key, category}
-	if key.head != nil {
-		if s.measured[view] >= maxSharedVisits {
-			return
-		}
-		if s.measured == nil {
-			s.measured = make(map[widthKey]uint8)
-		}
-		s.measured[view]++
+	if _, ok := s.measured[view]; ok {
+		return
 	}
 	cycles := s.cycles
 	s.pushActiveKey(key)
@@ -415,6 +411,10 @@ func (s *widthScan) descendants(g GroupList, category string) {
 	}
 	for gi := range key.count {
 		for ii := range g.EntryCount(gi) {
+			if s.remaining <= 0 {
+				return
+			}
+			s.remaining--
 			label, lead := s.entryInfo(g, gi, ii)
 			if children := g.EntryChildren(gi, ii); children != nil && children.GroupCount() > 0 {
 				if label == "" {
@@ -430,7 +430,10 @@ func (s *widthScan) descendants(g GroupList, category string) {
 		}
 	}
 	if key.head != nil && cycles == s.cycles {
-		s.measured[view] = maxSharedVisits
+		if s.measured == nil {
+			s.measured = make(map[widthKey]struct{})
+		}
+		s.measured[view] = struct{}{}
 	}
 }
 
