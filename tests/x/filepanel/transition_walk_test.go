@@ -34,6 +34,9 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 	var w *saveWindow
 	var events *[]string
 	if view {
+		if path == "rich.md" && r.IntN(2) == 0 {
+			doc.Reveal = &filepanel.Location{Line: 1}
+		}
 		w = openFileWindow(t, true, true, doc)
 	} else {
 		panel = mountPanelDocument(t, doc, true, 760)
@@ -46,6 +49,8 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 	t.Logf("view=%t path=%s draft=%s", view, path, text)
 	var pending, undo, redo string
 	var paused, detached, moved, loading, closed, parked, marked, failed bool
+	var replacement *filepanel.Document
+	var disabled, conflict, reopened, selection bool
 	var count int
 	show := func(d *filepanel.Document) {
 		if view {
@@ -82,15 +87,36 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 		dirty := text != disk
 		var choices []string
 		add := func(ops ...string) { choices = append(choices, ops...) }
-		if pending != "" {
+		if pending != "" && replacement == nil {
 			add("ok", "empty", "empty", "fail")
+			if !view && pending == text && !marked && !loading {
+				add("external")
+			}
 		}
 		switch {
+		case replacement != nil:
+			switch {
+			case visible && !parked:
+				add("park")
+			case pending != "":
+				add("ok")
+			case parked:
+				add("return")
+			default:
+				add("mount")
+			}
+		case disabled:
+			add("enable")
+			if !conflict {
+				add("conflict", "conflict")
+			}
+		case conflict:
+			add("save")
 		case closed:
 			add("open")
 		case parked:
 			add("return")
-			if disk != "B" {
+			if !dirty && disk != "B" {
 				add("replacement", "replacement")
 			}
 		case !visible:
@@ -99,7 +125,11 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 				add("publish")
 			}
 		case marked:
-			add("detach", "remount", "reset", "cancel", "cancel", "loading")
+			add("detach", "remount", "reset", "loading")
+			// Native cancellation of a replacement can commit a selection deletion.
+			if !selection {
+				add("cancel", "cancel")
+			}
 		case loading:
 			add("ready")
 		default:
@@ -108,8 +138,17 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 				add("tick")
 				if dirty {
 					add("save", "save", "restore")
+					if view && !paused {
+						add("disable")
+					}
+					if !view && paused {
+						add("park", "loading")
+					}
 				} else if !view {
 					add("park", "away")
+					if reopened && path != "doc.go" && disk != doc.Content {
+						add("peer", "peer")
+					}
 				}
 			}
 			if undo != "" {
@@ -119,7 +158,10 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 				add("redo", "redo")
 			}
 		}
-		if view && visible && !closed {
+		if view && visible && !closed && !disabled && !conflict {
+			if marked && doc.Reveal != nil {
+				add("missing", "missing")
+			}
 			add("move")
 			if pending != "" {
 				add("move-receipt", "move-cancel")
@@ -160,11 +202,16 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 			w.Key(ui.Cmd|ui.Shift, ui.KeyZ)
 		case "mark":
 			// A virtual rich mark at the caret preserves a real redo entry.
-			if path != "rich.md" || redo == "" {
+			if path != "rich.md" || doc.Reveal != nil || redo == "" {
 				redo = text
 			}
 			undo, marked = "", true
-			w.Key(ui.Cmd, ui.KeyEnd)
+			selection = path != "rich.md" && r.IntN(2) == 0
+			if selection {
+				w.Key(ui.Cmd, ui.KeyA)
+			} else {
+				w.Key(ui.Cmd, ui.KeyEnd)
+			}
 			w.Compose("pin", 3)
 		case "cancel":
 			marked = false
@@ -196,16 +243,33 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 			} else {
 				move()
 			}
+		case "external":
+			replacement = &filepanel.Document{Path: path, Revision: "remote" + strconv.Itoa(step), Content: "remote", Draft: new("NEW" + strconv.Itoa(step))}
+			panel.draft = func() string { return "NEW" + strconv.Itoa(step) }
+			show(replacement)
+		case "disable":
+			disabled = true
+			w.disabled.Set(true)
+		case "conflict":
+			conflict, paused = true, true
+			show(&filepanel.Document{Path: path, Revision: "remote", Content: "remote"})
+		case "enable":
+			disabled = false
+			w.disabled.Set(false)
+		case "peer":
+			disk = "PEER"
+			w.panel.Markdown.MarkSavedAs(disk)
+		case "missing":
+			loading, marked = true, false
+			show(nil)
 		case "loading":
 			loading, marked = true, false
 			show(&filepanel.Document{Path: path, Loading: true})
 		case "ready":
 			loading = false
-			if !view {
-				paused = failed
-			}
 			show(doc)
 		case "away":
+			reopened = true
 			parked = true
 			undo, redo = "", ""
 			panel.leaveDocument()
@@ -217,9 +281,19 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 			panel.draft = func() string { return "B" }
 			doc = &filepanel.Document{Path: path, Content: disk, Revision: rev, Draft: new(text)}
 			fallthrough
-		case "return":
-			parked = false
-			show(doc)
+		case "return", "mount":
+			if replacement != nil {
+				doc, replacement = replacement, nil
+				text, disk, rev = *doc.Draft, doc.Content, doc.Revision
+				undo, redo = "", ""
+				paused, failed = false, false
+			}
+			if parked {
+				parked = false
+				show(doc)
+			} else {
+				w.visible.Set(true)
+			}
 		case "detach", "remount":
 			w.visible.Set(false)
 			marked = false
@@ -232,10 +306,8 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 		case "publish":
 			doc = &filepanel.Document{Path: path, Content: disk, Revision: rev, Draft: new(text)}
 			show(doc)
-		case "mount":
-			w.visible.Set(true)
 		case "reset", "close":
-			marked, failed = false, false
+			marked, failed, reopened = false, false, false
 			if view {
 				w.view.Reset()
 			} else {
@@ -277,7 +349,10 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 		if !view && len(*events) > before+1 {
 			t.Fatalf("duplicate notifications %v", (*events)[before:])
 		}
-		if !w.visible.Peek() || loading || closed || parked || marked {
+		if conflict && op == "save" {
+			return
+		}
+		if disabled || !w.visible.Peek() || loading || closed || parked || marked {
 			continue
 		}
 		dirty = text != disk || !moved && pending != "" && text != pending
@@ -287,7 +362,13 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 			}
 			w.expectSaveControls(t, dirty, paused)
 		} else {
-			panel.expectDraft(t, path, text, dirty)
+			if replacement != nil {
+				if got := w.panelText(path); got != text {
+					t.Fatalf("pending editor=%q want %q", got, text)
+				}
+			} else {
+				panel.expectDraft(t, path, text, dirty)
+			}
 			panel.expectPanelControls(t, path, paused && dirty && pending == "")
 			if t.Failed() {
 				return
