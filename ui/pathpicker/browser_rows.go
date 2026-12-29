@@ -33,7 +33,7 @@ func bindBrowserRow(h *binding, rowKey string, btn ui.Element, pressed *ui.Signa
 			pair = false
 		}
 	})
-	h.activation(btn, pressed, rowDisabled, nil, func(clicks int) {
+	h.activation(btn, pressed, rowDisabled, captureEntry(peekItem), func(clicks int) {
 		if rowDisabled.Peek() {
 			pair = false
 			return

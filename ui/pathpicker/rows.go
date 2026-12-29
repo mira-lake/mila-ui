@@ -28,6 +28,20 @@ type rowActions struct {
 	available  func() bool
 }
 
+func captureEntry(peekItem func() (rankedItem, bool)) func() func() bool {
+	return func() func() bool {
+		it, ok := peekItem()
+		if !ok || !it.Selectable {
+			return readers.False
+		}
+		wantPath, wantDir := it.Entry.Path, it.Entry.IsDir
+		return func() bool {
+			cur, ok := peekItem()
+			return ok && cur.Selectable && cur.Entry.Path == wantPath && cur.Entry.IsDir == wantDir
+		}
+	}
+}
+
 func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, act rowActions, content ui.Reader[*listing]) {
 	c, state := h.c, h.state
 	tokens := h.gate.tokens
@@ -118,17 +132,7 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 		} else {
 			// A completion commits on the first valid release, regardless of
 			// the native press count, provided the pressed entry kept its path and kind.
-			h.activation(mainBtn, pressed, rowDisabled, func() func() bool {
-				it, ok := peekItem()
-				if !ok || !it.Selectable {
-					return readers.False
-				}
-				wantPath, wantDir := it.Entry.Path, it.Entry.IsDir
-				return func() bool {
-					cur, ok := peekItem()
-					return ok && cur.Selectable && cur.Entry.Path == wantPath && cur.Entry.IsDir == wantDir
-				}
-			}, func(int) {
+			h.activation(mainBtn, pressed, rowDisabled, captureEntry(peekItem), func(int) {
 				if item, ok := peekItem(); ok && item.Selectable && (act.available == nil || act.available()) {
 					act.onSelect(item, rowKey)
 				}

@@ -565,3 +565,27 @@ func TestNavigationButtonsRejectStaleReleaseAndAllowLocaleOrThemeSwitch(t *testi
 		}
 	})
 }
+
+func TestBrowserPressAcrossEntryKindChange(t *testing.T) {
+	st := pathpicker.NewState("/work")
+	defer st.Close()
+	load := func(dir bool) {
+		if !st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/work", Status: pathpicker.LoadReady, Entries: []pathpicker.Entry{{Name: "item", IsDir: dir}}}) {
+			t.Fatal("listing rejected")
+		}
+	}
+	load(true)
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{Mode: pathpicker.ModeFile, OnConfirm: func(e pathpicker.ConfirmEvent) { t.Errorf("replacement confirmed %+v", e) }})
+	}, 800, 600)
+	row, ok := h.AccessByRole(ui.RoleListItem, "item")
+	if !ok {
+		t.Fatal("missing row")
+	}
+	p := row.Bounds.Center()
+	h.PressButton(p, 0, 1)
+	load(false)
+	h.Frame()
+	h.ReleaseButton(p, 0)
+	browserPress(h, p, 2)
+}
