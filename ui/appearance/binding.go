@@ -87,12 +87,16 @@ func (u *controls) title(key string, text prop.Text) prop.Text {
 	}
 }
 
-func (u *controls) disabledSync() bool {
+func (u *controls) mountedSync() bool {
 	if u == nil || !*u.alive || u.nilValue || !u.host.Valid() {
-		return true
+		return false
 	}
 	ui.Flush()
-	if !*u.alive || !u.host.Valid() {
+	return *u.alive && u.host.Valid()
+}
+
+func (u *controls) disabledSync() bool {
+	if !u.mountedSync() {
 		return true
 	}
 	if !u.probe.Valid() {

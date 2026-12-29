@@ -108,3 +108,33 @@ func TestReadingSizeCancelAfterRejectedStep(t *testing.T) {
 		t.Fatalf("cancel retained %v", got)
 	}
 }
+
+func TestRejectedTintCommitDisablesPanel(t *testing.T) {
+	initial := theme.TintPercent(25)
+	live := initial
+	disabled := ui.NewSignal(false)
+	model := ui.NewSignal(appearance.SettingsValue{Theme: theme.AppearanceOptions{Tint: initial}})
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(disabled).Children(func() {
+			appearance.SettingsPanel(appearance.NewSettingsState(), model, appearance.SettingsOptions{
+				HidePreview:   true,
+				OnTintPreview: func(tint theme.Tint) { live = tint },
+				OnTintCommit:  func(theme.Tint) { disabled.Set(true) },
+			})
+		})
+	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	r := h.MustAccessByRole(ui.RoleSlider, "Interface color tint").Bounds
+	end := ui.Point{X: r.X + r.W*.85, Y: r.Center().Y}
+	h.Press(r.Center(), 0)
+	h.MoveTo(end)
+	if live == initial {
+		t.Fatal("no preview")
+	}
+	h.Release(end)
+	h.Frame()
+	if !disabled.Peek() || live != initial {
+		t.Fatalf("disabled %v, preview %+v", disabled.Peek(), live)
+	}
+}

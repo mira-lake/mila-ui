@@ -163,9 +163,9 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		if cb := p.opts.OnTintCommit; cb != nil {
 			cb(submitted)
 		}
-		stillEnabled := p.enabled()
+		mounted := p.mountedSync()
 		inCommit = false
-		if !*p.alive {
+		if !mounted {
 			return
 		}
 		now := peek()
@@ -184,7 +184,7 @@ func (p *panel) tintRow(sc *settings.Scope) {
 			syncTint(now)
 			edit.ResetDraft()
 		}
-		if wasPreviewing && sameTheme && now.tint != submitted && stillEnabled {
+		if wasPreviewing && sameTheme && now.tint != submitted {
 			emitPreview(now.tint)
 		}
 	}
