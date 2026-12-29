@@ -853,6 +853,25 @@ func TestClickMenuKeyboardKeepsOptionIdentityAfterReorder(t *testing.T) {
 	}
 }
 
+func TestAddingFilterPreservesMultipleValues(t *testing.T) {
+	var state filter.State
+	fs := append(fields(), filter.Field{
+		ID: "many", Label: "Tags", Kind: filter.Multiple,
+		Operators: []filter.Operator{{ID: "in", Label: "in"}},
+		Options:   []filter.Option{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}},
+	})
+	values := ui.NewSignalFunc([]filter.Condition{{ID: "tags", Field: "many", Operator: "in", Values: []string{"a", "b"}}}, nil)
+	var updated []filter.Condition
+	h := testkit.New(t, func() {
+		filter.Editor(&state, values, fs, filter.Options{MenuStyle: filter.ClickMenu, OnChange: func(next []filter.Condition) { updated = next }})
+	}, testkit.WithSize(1000, 800))
+	h.SetLocale("en")
+	pick(t, h.Tester, "Project", "中文项目")
+	if len(updated) != 2 || updated[0].ID != "tags" || !slices.Equal(updated[0].Values, []string{"a", "b"}) || updated[1].Field != "project" {
+		t.Fatalf("updated filters = %+v", updated)
+	}
+}
+
 func TestEditorEmitsDetachedSnapshotAndUsesHostAdoption(t *testing.T) {
 	for _, variant := range []struct {
 		name  string
