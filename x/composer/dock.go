@@ -363,7 +363,7 @@ type dockChip struct {
 	retryLabel     prop.Text
 	retry          func()
 	removeLabel    prop.Text
-	remove         func(bool)
+	remove         func(bool) bool
 }
 
 type dockPressTarget struct {
@@ -586,10 +586,10 @@ func (b *composerBinding) renderDockDraftAttachment(files *dropzone.State, viewe
 			}
 		}
 		spec.removeLabel = composerText("composerAttachmentRemove", map[string]any{"name": att.Name})
-		spec.remove = func(bool) {
+		spec.remove = func(bool) bool {
 			prevText := state.Text
 			if !state.removeDraftAttachment(att.ID) {
-				return
+				return false
 			}
 			if att.Kind == "ref" {
 				if idx := linkedDraftReferenceIndex(state.ed.refs, att); idx >= 0 {
@@ -598,6 +598,7 @@ func (b *composerBinding) renderDockDraftAttachment(files *dropzone.State, viewe
 				}
 			}
 			state.notifyAttachmentEdit(prevText, o.Attachments.OnAttachmentsChange)
+			return true
 		}
 	}
 	if !o.disabled && viewer != nil && preview.Thumbnail != nil {
@@ -655,14 +656,15 @@ func (b *composerBinding) renderDockReference(ref composercore.TrackedRef, idx i
 		revision := state.ed.draftRevision
 		removeLabel := strings.TrimPrefix(label, string(composercore.TriggerRune(ref.Trigger)))
 		spec.removeLabel = composerText("composerCompletionRemoveRef", map[string]any{"label": removeLabel})
-		spec.remove = func(bool) {
+		spec.remove = func(bool) bool {
 			if state.ed.draftRevision != revision || idx >= len(state.ed.refs) || !sameDockRef(state.ed.refs[idx], ref) {
-				return
+				return false
 			}
 			prevText := state.Text
 			b.removeTrackedReferenceAt(idx)
 			state.ed.editorHandle.Focus()
 			state.notifyCurrentTextChange(prevText)
+			return state.Text != prevText
 		}
 	}
 	// Multiple occurrences of the same token need distinct element identities.
@@ -898,11 +900,10 @@ func (s *State) notifyAttachmentEdit(prev string, changed func()) {
 
 // Only keyboard removal continues traversal on the dock. Decide this
 // before host callbacks can flush the frame and retire the originating button.
-func (state *State) removeDockItem(remove func(bool), button ui.Element) {
+func (state *State) removeDockItem(remove func(bool) bool, button ui.Element) {
 	keyboard := button.FocusVisible()
-	prev := state.Text
-	remove(keyboard)
-	state.finishDockEdit(button, !keyboard && state.Text != prev)
+	removed := remove(keyboard)
+	state.finishDockEdit(button, !keyboard && removed)
 }
 
 func (state *State) finishDockEdit(button ui.Element, returnToEditor bool) {

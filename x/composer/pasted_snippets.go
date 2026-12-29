@@ -177,15 +177,16 @@ func renderPastedSnippetChip(
 			open.Set(state.att.expandedSnippetID == sn.ID)
 		}
 	}
-	remove := func(keyboard bool) {
+	remove := func(keyboard bool) bool {
 		prevText := state.Text
 		if !state.RemovePastedSnippet(sn.ID) {
-			return
+			return false
 		}
 		if keyboard {
 			schedulePostRemoveFocus(state, chipOrder, chipIndex)
 		}
 		state.notifyAttachmentEdit(prevText, o.Attachments.OnAttachmentsChange)
+		return true
 	}
 	if !o.disabled && !o.readOnly {
 		spec.removeLabel = composerText("composerPastedRemove", map[string]any{"lines": lineStr})

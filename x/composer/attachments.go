@@ -666,9 +666,9 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 	}
 	if mutable {
 		spec.removeLabel = composerText("composerAttachmentRemove", map[string]any{"name": item.Name})
-		spec.remove = func(keyboard bool) {
+		spec.remove = func(keyboard bool) bool {
 			if !current() {
-				return
+				return false
 			}
 			prevText := state.Text
 			if state.att.viewerFiles == files && state.att.viewerRequest.Origin.Item == item.ID {
@@ -679,7 +679,9 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			if keyboard {
 				schedulePostRemoveFocus(state, chipOrder, chipIndex)
 			}
-			state.notifyAttachmentEdit(prevText, func() { files.Remove(item.ID) })
+			var removed bool
+			state.notifyAttachmentEdit(prevText, func() { removed = files.Remove(item.ID) })
+			return removed
 		}
 	}
 	return renderDockChip(state, "file-"+keyPart(item.ID), tok, palette, spec)
