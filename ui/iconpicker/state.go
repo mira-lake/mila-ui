@@ -23,6 +23,7 @@ type State struct {
 	Category *ui.Signal[string]
 	owner    weak.Pointer[ui.Signal[string]]
 	active   string
+	reset    *ui.Signal[uint64]
 }
 
 // NewState returns a closed picker state with initialized signals.
@@ -39,6 +40,9 @@ func (st *State) bind(value *ui.Signal[string]) {
 		st.active = ""
 	}
 
+	if st.reset == nil {
+		st.reset = ui.NewSignal(uint64(0))
+	}
 	if st.Open == nil {
 		st.Open = ui.NewSignal(false)
 	}
@@ -65,6 +69,9 @@ func (st *State) Dismiss() {
 	}
 	st.active = ""
 	st.dismiss()
+	if st.reset != nil {
+		st.reset.Set(st.reset.Peek() + 1)
+	}
 }
 
 // Rows contain just the display data needed by mounted cells. Keeping them

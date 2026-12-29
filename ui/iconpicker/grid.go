@@ -101,7 +101,20 @@ func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 	})
 	current = ui.NewSelector(active)
 	p.list.Focusable().FocusRing(false).OnKey(func(k ui.KeyEvent) bool { return p.gridKey(k) })
-	ui.Watch(p.data.Get, func(g, _ *gridData) {
+	// A batched dismiss and reopen can retain the mounted list.
+	type gridSession struct {
+		data  *gridData
+		reset uint64
+	}
+	readers.WatchSnapshot(func() gridSession {
+		return gridSession{p.data.Get(), p.state.reset.Get()}
+	}, func(next, prev gridSession) {
+		g := next.data
+		if prev.data != nil && next.reset != prev.reset && p.state.Open.Peek() {
+			p.state.active = canonicalName(p.value.Peek())
+			p.list.ActiveDescendant(ui.Element{})
+			p.search.Focus()
+		}
 		p.revision++
 		p.pendingHighlight = ""
 		i := g.index(p.state.active)

@@ -660,3 +660,23 @@ func TestModifiedEnterRepeatReachesHost(t *testing.T) {
 		t.Fatalf("host repeats=%d, open=%v", repeats, state.Open.Peek())
 	}
 }
+
+func TestDismissReopenResetsGrid(t *testing.T) {
+	cat := makeCatalog(t, iconpicker.Entry{Name: "folder"}, iconpicker.Entry{Name: "star"}, iconpicker.Entry{Name: "heart"})
+	state := iconpicker.NewState()
+	value := ui.NewSignal("folder")
+	changes := 0
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyF5, func() { state.Dismiss(); value.Set("heart"); state.Open.Set(true) })
+		iconpicker.Picker(value, state, iconpicker.Options{Label: prop.Str("Icon"), Catalog: func() *iconpicker.Catalog { return cat }, OnChange: func(string) { changes++ }})
+	})
+	click(t, h.Tester, ui.RolePopUpButton, "Icon")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyRight)
+	h.Key(0, ui.KeyF5)
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	if value.Peek() != "heart" || changes != 0 {
+		t.Fatalf("value=%q changes=%d", value.Peek(), changes)
+	}
+}
