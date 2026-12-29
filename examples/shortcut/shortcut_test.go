@@ -120,3 +120,17 @@ func TestShortcutExamplesSmoke(t *testing.T) {
 		}
 	})
 }
+
+func TestScopedReplacement(t *testing.T) {
+	ui.TakeTurn(t)
+	rows := makeScopedRows()
+	rows[1].Scope = rows[0].Scope
+	host := shortcutexamples.NewHost(rows, func(shortcut.ChangeDetail) { rows[1].Chord.Set(shortcut.Chord{}) })
+	defer host.Close()
+	chord := rows[1].Chord.Peek()
+	rows[0].Chord.Set(chord)
+	host.ResolveScopedChange(shortcut.ChangeDetail{ID: rows[0].ID, Current: chord, Reason: shortcut.ChangeUseAnyway})
+	if conflict := host.BindingIndex().Peek().FirstConflict(chord, rows[0].ID, rows[0].Scope); conflict != nil {
+		t.Fatalf("stale conflict: %v", conflict)
+	}
+}

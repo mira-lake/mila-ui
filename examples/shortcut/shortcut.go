@@ -104,10 +104,8 @@ func (h *Host) ApplyShortcutChange(detail shortcut.ChangeDetail) {
 
 // ResolveScopedChange updates the shared binding index after a scoped row changes.
 func (h *Host) ResolveScopedChange(detail shortcut.ChangeDetail) {
+	h.ApplyShortcutChange(detail)
 	h.RebuildIndex()
-	if h.onEdit != nil {
-		h.onEdit(detail)
-	}
 }
 
 // ShortcutKeys01 demonstrates standalone keycaps and live-pressed chord rendering.
