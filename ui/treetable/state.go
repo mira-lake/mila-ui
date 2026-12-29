@@ -323,9 +323,10 @@ func (s *State) revealSignal() *ui.Signal[uint64] {
 // open/check IDs survive; omitted IDs and in-flight loads do not. Enabled
 // children newly appearing under a branch that was checked before the snapshot
 // inherit that checked state (including checked unloaded branches), matching
-// ReceiveChildren, while surviving enabled rows retain their existing check
-// state. Call after source values used by Compare change, even if hierarchy is
-// unchanged.
+// ReceiveChildren. Surviving leaves retain their checks across disabled
+// changes. Do not filter by omitting rows: a returning ID is a new row and
+// may inherit a check. Call after source values used by Compare change, even
+// if the hierarchy is unchanged.
 func (s *State) ReplaceRows(rows []Row) error {
 	if s == nil || s.tree.Closed() {
 		return ErrClosed

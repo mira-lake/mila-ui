@@ -348,8 +348,8 @@ func (t *Tree) InvalidateOrder() {
 	t.markOrderAllDirty()
 }
 
-// ReplaceRows adopts a full snapshot atomically from src. Surviving enabled
-// rows preserve their check state, enabled children newly appearing under a
+// ReplaceRows adopts a full snapshot atomically from src. Surviving
+// leaves preserve their check state, enabled children newly appearing under a
 // previously checked branch inherit that checked state, and omitted IDs and
 // in-flight loads are discarded.
 func (t *Tree) ReplaceRows(src RowSource) error {
@@ -419,7 +419,7 @@ func indexRows(t *Tree, src RowSource, parent *Node, inheritCheck bool, nodes ma
 			// The old snapshot remains readable until the new index is valid.
 			old := t.nodes[row.ID]
 			wasChecked := old != nil && old.Check == CheckOn
-			inherited := inheritCheck && !n.Disabled && (old == nil || old.Disabled)
+			inherited := inheritCheck && !n.Disabled && old == nil
 			n.Check = checkValue(inherited || wasChecked)
 		}
 		ids = append(ids, row.ID)

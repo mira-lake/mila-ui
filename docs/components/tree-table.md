@@ -103,6 +103,11 @@ unknown children: unknown is not zero. A fully checked unloaded parent passes
 its selection to newly received eligible children. Source replacement preserves
 current derived check states rather than an obsolete earlier parent click.
 
+Pass all known rows to `ReplaceRows` each time. Filtering by passing a subset
+discards the omitted rows' selections. A returning ID is a new row and can
+inherit its parent's check, even if nobody selected that row. For approvals,
+keep the full snapshot and verify the selected IDs before submitting.
+
 The footer in the selection gallery example consumes these public methods;
 its monetary total is local resource-fixture data, not a billing receipt.
 

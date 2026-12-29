@@ -171,3 +171,41 @@ func TestTreeTableClosedChecksRemainReadable(t *testing.T) {
 		t.Error("closed tree should retain its mixed aggregate and disable selection")
 	}
 }
+
+func TestTreeTableReenabledRowsKeepTheirChecks(t *testing.T) {
+	for _, method := range []string{"ReplaceRows", "ReceiveChildren"} {
+		t.Run(method, func(t *testing.T) {
+			children := []treetable.Row{{ID: "a"}, {ID: "b"}, {ID: "c"}}
+			rows := []treetable.Row{{ID: "parent", Children: children}}
+			s, err := treetable.NewState(rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.SetChecked("c", true)
+			children[1].Disabled = true
+			children[2].Disabled = true
+			if err := s.ReplaceRows(rows); err != nil {
+				t.Fatal(err)
+			}
+			s.SetChecked("a", true)
+			children[1].Disabled = false
+			children[2].Disabled = false
+			rows[0].Children = append(children, treetable.Row{ID: "new"})
+			if method == "ReceiveChildren" {
+				req, ok := s.RequestChildren("parent")
+				if !ok {
+					t.Fatal("reload failed")
+				}
+				err = s.ReceiveChildren(req, rows[0].Children, nil)
+			} else {
+				err = s.ReplaceRows(rows)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := s.CheckedLeafIDs(); !slices.Equal(got, []string{"a", "c", "new"}) {
+				t.Fatalf("checked leaves after enabling rows = %v", got)
+			}
+		})
+	}
+}
