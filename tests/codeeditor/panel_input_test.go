@@ -423,3 +423,45 @@ func TestPanelCompositionAcrossBufferSwap(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveAfterLeavingSharedBuffer(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("abc")}
+	peer := editor.State{Buffer: st.Buffer}
+	rev := ui.NewSignal(uint64(0))
+	var input ui.Element
+	saves := 0
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			codeeditor.CodeEditor(&st, codeeditor.Options{
+				Height:   130,
+				Revision: rev.Get,
+				OnSave:   func() { saves++ },
+			})
+			input = codeeditor.CodeEditor(&peer, codeeditor.Options{
+				Height: 130,
+			})
+		})
+	}, testkit.WithSize(760, 520))
+	h.SetLocale("en")
+	h.Frame()
+	input.Focus()
+	peer.Select(1, 2)
+	h.Compose("x", 1)
+	h.Frame()
+	v := st.Version()
+	st.Buffer = editor.NewBuffer("new")
+	st.Buffer.Set("new!")
+	rev.Set(1)
+	h.SettleFrames(3)
+	if !peer.Composing() || st.Version() != v ||
+		!st.Buffer.Modified() {
+		t.Fatal("missing precondition")
+	}
+
+	dis := h.MustAccessByRole(ui.RoleButton, "Save edited text").Disabled
+	err := h.Click("Save edited text")
+	if dis || saves != 1 {
+		t.Fatalf("disabled=%t saves=%d click=%v",
+			dis, saves, err)
+	}
+}

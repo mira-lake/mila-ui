@@ -151,7 +151,11 @@ func bufferComposing(st *editor.State) bool {
 	return false
 }
 
-func (v *view) saveDisabled() bool     { return bufferComposing(v.st) || prop.ReadBool(v.o.SaveDisabled) }
+func (v *view) saveDisabled() bool {
+	v.version.Get()
+	return bufferComposing(v.st) || prop.ReadBool(v.o.SaveDisabled)
+}
+
 func (v *view) text(key string) string { return i18n.TextFor(i18n.ResolveLocaleIn(v.c), key, nil) }
 
 func (v *view) title() string {
