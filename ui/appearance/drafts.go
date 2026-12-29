@@ -383,23 +383,27 @@ func (d *readingSizeDraft) mountSlider(title func() string) {
 			if !isActive() {
 				return
 			}
-			switch ev.Kind {
-			case ui.PointerPress:
-				if ev.Button == 0 && d.p.enabled() {
-					d.commitEdit(sig, isActive)
+			switch {
+			case ev.Kind == ui.PointerPress && ev.Button == 0:
+				if d.p.enabled() {
+					if d.editing {
+						d.commitEdit(sig, isActive)
+					}
 					d.dragging = true
 				}
-			case ui.PointerRelease, ui.PointerCancel:
-				if d.dragging && (ev.Kind == ui.PointerCancel || ev.Button == 0) {
-					d.dragging = false
-					// The slider runs after this handler and skips callbacks
-					// when the thumb returns to its start.
-					c.Post(func() {
-						if !d.dragging && d.editing {
-							d.commitEdit(sig, isActive)
-						}
-					})
+			case ev.Kind == ui.PointerCancel, ev.Kind == ui.PointerRelease && ev.Button == 0,
+				ev.Kind == ui.PointerPress && ev.Button != 0:
+				if !d.dragging {
+					return
 				}
+				d.dragging = false
+				// At the origin the slider skips both callbacks. Let it finish
+				// first, then retry the rollback if the host kept a preview.
+				c.Post(func() {
+					if !d.dragging && d.editing {
+						d.cancelEdit(isActive)
+					}
+				})
 			}
 		})
 	})
