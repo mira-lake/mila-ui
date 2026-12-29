@@ -176,7 +176,7 @@ func buildCheckboxState(state ui.Reader[ui.CheckState], forceUnavailable bool, o
 }
 
 func unavailableCheckboxRow(state ui.Reader[ui.CheckState]) ui.Element {
-	row := ui.Row().BaseStyle(unavailableRowBase).Role(ui.RoleCheckBox).Disabled(true).AccessDisabled(true)
+	row := ui.Row().BaseStyle(unavailableRowBase).Role(ui.RoleCheckBox).AccessDisabled(true)
 	if state == nil {
 		return row.Checked(false)
 	}
@@ -274,6 +274,11 @@ func buildCheckbox(
 	}
 
 	isUnavailable := func() bool { return unavailable.Peek() }
+	hoverLayer := paintutil.HoverLayer(e, 0, hovered.Set, nil)
+	if forceUnavailable {
+		// A group or caller can replace the row's Disabled binding.
+		hoverLayer.Disabled(true)
+	}
 
 	if iconCfg != nil {
 		mountIconCheckbox(e, tokens, stateReader, readState, effDis, pressed, hovered, reduced, o, iconCfg)
@@ -295,7 +300,6 @@ func buildCheckbox(
 			paintutil.ControlRadius(tokens),
 		)
 		e.Children(renderSquare)
-		paintutil.HoverLayer(e, 0, hovered.Set, nil)
 		return e, isUnavailable
 	}
 
@@ -318,7 +322,6 @@ func buildCheckbox(
 		renderSquare()
 		mountCheckboxText(tokens, effDis, o)
 	})
-	paintutil.HoverLayer(e, 0, hovered.Set, nil)
 	return e, isUnavailable
 }
 
@@ -439,7 +442,6 @@ func mountIconCheckbox(
 			}),
 		)
 	})
-	paintutil.HoverLayer(e, 0, hovered.Set, nil)
 
 	if o.Label != nil {
 		labelFn := o.Label

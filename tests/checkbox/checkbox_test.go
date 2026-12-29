@@ -1024,3 +1024,32 @@ func TestUnavailableCheckboxBlocksParentClick(t *testing.T) {
 		t.Fatal("unavailable checkbox activated its parent")
 	}
 }
+
+func TestUnavailableCheckboxIgnoresHostEnable(t *testing.T) {
+	for _, kind := range []string{"dynamic", "static", "direct"} {
+		t.Run(kind, func(t *testing.T) {
+			calls := 0
+			disabled := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				ui.ButtonBase().Style(s.Width(260)).OnClick(func() { calls++ }).Children(func() {
+					items := []checkbox.Item{{ID: "memo", Label: prop.Str("Locked"), Checked: ui.NewMemo(func() bool { return disabled.Get() })}}
+					switch kind {
+					case "dynamic":
+						checkbox.Group(ui.NewSignalFunc(items, nil), checkbox.CheckboxGroupOptions{})
+					case "static":
+						items[0].Disabled = prop.False
+						checkbox.Group(items, checkbox.CheckboxGroupOptions{})
+					default:
+						checkbox.Checkbox(nil, checkbox.Options{Label: prop.Str("Locked")}).Disabled(disabled)
+					}
+				})
+			})
+			disabled.Set(false)
+			h.Frame()
+			h.ClickAt(h.MustFind("Locked").Center())
+			if calls != 0 {
+				t.Fatal("read-only checkbox activated its parent")
+			}
+		})
+	}
+}
