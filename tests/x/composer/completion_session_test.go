@@ -395,3 +395,51 @@ func TestCompletionSessionChooserCategory(t *testing.T) {
 		}
 	}
 }
+
+func TestCompletionSessionInterveningKey(t *testing.T) {
+	f := newCompletionInputTest(t)
+	f.items = nil
+	f.opts.SubmitShortcut = composer.SubmitEnter
+	f.opts.Completion.Loading = prop.True
+	f.opts.Completion.OnMentionQuery = func(string, bool) {}
+	f.onSubmit = func(e composer.SubmitEvent) { t.Errorf("submitted while loading: %q", e.Text) }
+	openDraftTrigger(t, f, "@ma")
+	f.batch(func() { f.Type("in") }, func() { f.Key(0, ui.KeyDown) }, func() { f.Key(0, ui.KeyEnter) })
+}
+
+func TestCompletionSessionFolderSuffix(t *testing.T) {
+	f := newCompletionInputTest(t)
+	f.items = []composer.CompletionItem{{ID: "dir", Trigger: composer.TriggerMention, Category: "folder", Label: "src/", ShortToken: "src/"}}
+	openDraftTrigger(t, f, "@srZZ")
+	f.editor.SetTextSelection(3, 3)
+	f.publish()
+	f.batch(func() { f.Key(0, ui.KeyEnd) }, func() { f.Type("/") })
+	if f.state.Text != "@srZZ/" {
+		t.Fatalf("text %q", f.state.Text)
+	}
+}
+
+func TestCompletionSessionReplacement(t *testing.T) {
+	for _, trigger := range []string{"@", "/"} {
+		t.Run(trigger, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			f.opts.Completion.OnCommand = func(composer.CompletionItem, string) { t.Error("stale command") }
+			f.onSelect = func(composer.Reference) { t.Error("stale selection") }
+			if trigger == "/" {
+				f.items = []composer.CompletionItem{{ID: "run", Trigger: composer.TriggerCommand, Label: "/run", ShortToken: "/run", ExecuteOnSelect: true}}
+			}
+			armed := false
+			f.opts.OnTextChange = func(string) {
+				if armed {
+					f.state.ReplaceDraft("other")
+				}
+			}
+			openDraftTrigger(t, f, trigger)
+			armed = true
+			f.Key(0, ui.KeyEnter)
+			if f.state.Text != "other" {
+				t.Fatalf("draft %q", f.state.Text)
+			}
+		})
+	}
+}

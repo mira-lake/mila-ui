@@ -50,11 +50,14 @@ func (session completionSession) caretAtTrigger(state *State) bool {
 }
 
 func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session completionSession, pending *folderEdit) bool {
-	if o.disabled || o.readOnly || state.closed || session.revision != state.ed.draftRevision || k.Key == ui.KeyLeft || k.Key == ui.KeyRight || !session.open || !state.comp.completionOpen {
+	if o.disabled || o.readOnly || state.closed || session.revision != state.ed.draftRevision || k.Key == ui.KeyLeft || k.Key == ui.KeyRight || !session.open {
 		return false
 	}
 
 	liveText := liveCanonicalKeyText(k, state)
+	if !state.comp.completionOpen {
+		return pendingMentionEnter(k, state, o, liveText)
+	}
 	categoryChanged := session.trigger.CategoryFilter == "" && session.effectiveCategory != state.comp.activeCategory
 	prefixRemoved := session.trigger.CategoryFilter != "" && state.ed.keyTextPending && liveText != session.buildText
 	if state.Text == liveText && (categoryChanged || prefixRemoved) {
@@ -72,12 +75,7 @@ func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session 
 	if liveText != session.buildText || state.Text != session.buildText || !composercore.ValidateTrigger(liveText, session.trigger) {
 		state.comp.completionOpen = false
 		state.comp.completionWasOpen = false
-		if k.Key == ui.KeyEnter && k.Mods == 0 && o.compLoading && state.comp.activeMention != nil && session.trigger.Kind == composercore.TriggerMention {
-			start, end := state.TextSelection()
-			trig, ok := completionParser(o.Completion).ParseTriggerWithRefs(liveText, end, state.ed.refs)
-			return start == end && ok && trig.Kind == composercore.TriggerMention
-		}
-		return false
+		return pendingMentionEnter(k, state, o, liveText)
 	}
 	if !session.caretAtTrigger(state) {
 		state.comp.completionOpen = false
@@ -113,6 +111,16 @@ func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session 
 	})
 }
 
+// Navigation can retire the rendered list before the next query is published.
+func pendingMentionEnter(k ui.TextKey, state *State, o resolvedOptions, text string) bool {
+	if k.Key != ui.KeyEnter || k.Mods != 0 || !o.compLoading || state.comp.activeMention == nil {
+		return false
+	}
+	start, end := state.TextSelection()
+	trig, ok := completionParser(o.Completion).ParseTriggerWithRefs(text, end, state.ed.refs)
+	return start == end && ok && trig.Kind == composercore.TriggerMention
+}
+
 type folderEdit struct {
 	owner    *State
 	revision uint64
@@ -133,6 +141,7 @@ func (session completionSession) folderEditForTyping(state *State, disabled bool
 	trig := session.trigger
 	if !session.open || !state.comp.completionOpen || state.Text != session.buildText ||
 		trig.Kind != composercore.TriggerMention || trig.Explicit || disabled ||
+		trig.ByteEnd != trig.ReplaceByteEnd || !session.caretAtTrigger(state) ||
 		(trig.Query == "" && !state.comp.activeRowManual) {
 		return folderEdit{}
 	}
@@ -413,6 +422,12 @@ func replaceMentionPath(state *State, trig composercore.ActiveTrigger, currentTe
 	notifyTextChange(prevText, state, onTextChange)
 }
 
+func notifyCompletionEdit(prev string, state *State, o resolvedOptions) bool {
+	text, rev, changes := state.Text, state.ed.draftRevision, state.changes
+	notifyTextChange(prev, state, o.OnTextChange)
+	return !state.closed && state.ed.draftRevision == rev && state.changes == changes && state.Text == text
+}
+
 func applyCompletionSelection(
 	state *State,
 	o resolvedOptions,
@@ -482,7 +497,9 @@ func applyCompletionSelection(
 		if setText != nil {
 			setText(newText)
 		}
-		notifyTextChange(prevText, state, o.OnTextChange)
+		if !notifyCompletionEdit(prevText, state, o) {
+			return
+		}
 		if o.Completion.OnCommand != nil {
 			o.Completion.OnCommand(m.item, args)
 		}
@@ -533,7 +550,9 @@ func applyCompletionSelection(
 	if setText != nil {
 		setText(newText)
 	}
-	notifyTextChange(prevText, state, o.OnTextChange)
+	if !notifyCompletionEdit(prevText, state, o) {
+		return
+	}
 
 	if ref.Token != "" && o.Completion.OnSelect != nil {
 		selectedRef := ref
