@@ -150,7 +150,7 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 			if active == nil || active.target == v.state.interaction() {
 				return
 			}
-			if v.state.phase != Idle && panel.FocusWithin() {
+			if v.state.phase != Idle && (panel.FocusWithin() || !v.Embedded && !c.FocusInOverlay() && !c.Root().FocusWithin()) {
 				v.state.focusBar = true
 			}
 			if active.field != nil && active.field.Valid() {
