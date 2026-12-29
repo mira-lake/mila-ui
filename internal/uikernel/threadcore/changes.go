@@ -132,6 +132,7 @@ type changeLargeCacheEntry struct {
 // ChangeFileMeta carries the UI-free metadata of one changed file entry for
 // revision sync, large-file classification, and review progress counting.
 type ChangeFileMeta struct {
+	OldPath       string
 	Path          string
 	BaseName      string
 	Kind          ChangeFileKind
@@ -166,6 +167,8 @@ type viewedPath struct {
 }
 
 type reviewContent struct {
+	oldPath                    string
+	kind                       ChangeFileKind
 	revision, oldText, newText string
 }
 
@@ -471,9 +474,9 @@ func (t *ChangesReviewTracker) SyncRevisions(
 				delete(t.expandedStaged, f.Path)
 			}
 		}
-		content := reviewContent{f.Revision, f.OldText, f.NewText}
+		content := reviewContent{f.OldPath, f.Kind, f.Revision, f.OldText, f.NewText}
 		prev, seen := t.lastSeen[key]
-		if !seen && allowStaging && !duplicate {
+		if !seen && allowStaging && !duplicate && (f.Revision != "" || f.OldText != "" || f.NewText != "") {
 			// A move has one side before and after. Never inherit a sibling's
 			// mark when a pair splits or merges, even for equal revisions.
 			from := ChangeEntryKey{Path: f.Path, Staged: !f.Staged}

@@ -511,6 +511,7 @@ func (s *State) syncRevisions(files []File, allowStaging bool, dupPaths map[stri
 		f := files[i]
 		baseName, _ := pathcore.SplitDisplayPath(f.Path)
 		return threadcore.ChangeFileMeta{
+			OldPath:       f.OldPath,
 			Path:          f.Path,
 			BaseName:      baseName,
 			Kind:          threadcore.ChangeFileKind(f.Kind),

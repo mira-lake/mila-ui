@@ -454,9 +454,10 @@ func renderChangesTopBar(
 
 	reviewed := ui.NewMemo(func() int { return snapReader.Get().reviewedCount })
 	fileCount := ui.NewMemo(func() int { return snapReader.Get().visibleCount })
+	hasFiles := ui.NewMemo(func() bool { return len(snapReader.Get().data.Files) > 0 })
 	reviewedCompact := ui.NewMemo(func() string {
 		total := fileCount.Get()
-		if total == 0 {
+		if !hasFiles.Get() {
 			return ""
 		}
 		return fmt.Sprintf("%d/%d", reviewed.Get(), total)
@@ -464,7 +465,7 @@ func renderChangesTopBar(
 	reviewedFull := ui.NewMemo(func() string {
 		_ = c.Locale()
 		total := fileCount.Get()
-		if total == 0 {
+		if !hasFiles.Get() {
 			return ""
 		}
 		return panelchrome.TextIn(c, "threadPanelChangesReviewedCount", map[string]any{
@@ -500,7 +501,7 @@ func renderChangesTopBar(
 		scopeText := changesScopeTriggerText(c, snap.data, snap.activeScope)
 		showWrap, showFull := computeChangesTopBarFit(
 			c, &topBarWidths, tok, snap.panelWidth,
-			scopeText, fileCount.Get() > 0, reviewedCompact.Get(), reviewedFull.Get(),
+			scopeText, hasFiles.Get(), reviewedCompact.Get(), reviewedFull.Get(),
 			snap.canDockIndex, o.OnToggleExpand != nil,
 		)
 		bits := 0
@@ -542,7 +543,7 @@ func renderChangesTopBar(
 			},
 		}).Key("scope-menu").Style(style.Shrink(1), style.MinWidth(0)).Tooltip(i18n.Live(c, "threadPanelChangesScope"))
 
-		ui.Show(func() bool { return fileCount.Get() > 0 }, func() {
+		ui.Show(hasFiles.Get, func() {
 			ui.Text(func() string {
 				if showFullReviewed() {
 					return reviewedFull.Get()
