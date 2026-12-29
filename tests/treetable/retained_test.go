@@ -238,12 +238,8 @@ func TestTreeTableRetainedHierarchy(t *testing.T) {
 	h.Press(pt, 0)
 	replace(parent)
 	h.Release(pt)
-	if st.IsExpanded(row.ID) {
-		t.Fatal("press spanning a replacement toggled the branch")
-	}
-	clickTreeRow(t, h.Tester, "Renamed")
 	if !st.IsExpanded(row.ID) || !h.HasText("leaf") {
-		t.Fatal("fresh click did not expand the new branch")
+		t.Fatal("unchanged branch did not expand across refresh")
 	}
 	parent.Disabled = true
 	replace(parent)

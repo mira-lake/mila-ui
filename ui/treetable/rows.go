@@ -75,7 +75,6 @@ func mountDisclosureChevron(
 	rtlReader ui.Reader[bool],
 	effectiveReduced func() bool,
 	isDisabledNow func() bool,
-	syncRev func() uint64,
 	expandBranch func(key string, open, recursive bool),
 ) ui.Element {
 	arrow := ui.Box().Style(
@@ -197,8 +196,8 @@ func mountDisclosureChevron(
 	})
 
 	blocked := mount.GuardTargetRelease(arrow, func() func() bool {
-		rev := syncRev()
-		return func() bool { return rev == syncRev() }
+		open := st.isExpandedPeek(rowID)
+		return func() bool { return st.tree.Branch(rowID) && open == st.isExpandedPeek(rowID) }
 	})
 	arrow.OnClick(func() {
 		if blocked() || isDisabledNow() {
@@ -211,46 +210,32 @@ func mountDisclosureChevron(
 	return arrow
 }
 
+// The key identifies the row and distinguishes notices. A retained data
+// row can still switch between disclosure and leaf activation.
+type rowAction struct {
+	branch, expanded bool
+}
+
+func (st *State) rowAction(key string) rowAction {
+	id := treetablecore.KeyRowID(key)
+	return rowAction{st.tree.Branch(id), st.isExpandedPeek(id)}
+}
+
 func attachRowClick(
 	body ui.Element,
 	key string,
-	syncRev func() uint64,
 	st *State,
 	isDisabledNow func() bool,
 	expandMode RowExpandMode,
 	submitKey func(string),
 ) {
-	rowID := treetablecore.KeyRowID(key)
-	isNotice := treetablecore.IsNoticeKey(key)
-	activate := func(clicks int) {
-		n := st.tree.Node(rowID)
-		if n == nil || n.Disabled {
-			return
-		}
-		if isNotice {
-			if clicks < 2 {
-				submitKey(key)
-			}
-			return
-		}
-		switch expandMode {
-		case ExpandOnChevronOrDoubleClick:
-			if clicks == 2 {
-				submitKey(key)
-			}
-		default:
-			if clicks < 2 {
-				submitKey(key)
-			}
-		}
-	}
-
+	double := expandMode == ExpandOnChevronOrDoubleClick && !treetablecore.IsNoticeKey(key)
 	c := ui.Current()
 	alive := mount.Alive()
 	var (
 		clicks         int
 		held           bool
-		pressSync      uint64
+		pressedAction  rowAction
 		seq            uint64
 		enabledRelease bool
 	)
@@ -267,7 +252,7 @@ func attachRowClick(
 			held = ev.Button == 0 && !isDisabledNow()
 			if held {
 				clicks = ev.Clicks
-				pressSync = syncRev()
+				pressedAction = st.rowAction(key)
 				st.setCursor(key)
 			}
 		case ui.PointerRelease:
@@ -292,8 +277,11 @@ func attachRowClick(
 		released := enabledRelease
 		held = false
 		enabledRelease = false
-		if pointer && released && !isDisabledNow() && pressSync == syncRev() {
-			activate(clicks)
+		if !pointer || !released || pressedAction != st.rowAction(key) {
+			return
+		}
+		if (double && clicks == 2) || (!double && clicks < 2) {
+			submitKey(key)
 		}
 	})
 }
@@ -374,8 +362,8 @@ func mountRowCheckbox(
 		return !canSelectMemo.Get()
 	})
 	blocked := mount.GuardTargetRelease(cb, func() func() bool {
-		rev := st.checkSeq
-		return func() bool { return rev == st.checkSeq }
+		check := st.tree.CheckState(rowID)
+		return func() bool { return check == st.tree.CheckState(rowID) }
 	})
 	cb.OnClick(func() {
 		if blocked() || !canSelectMemo.Peek() || st.tree.Closed() {
