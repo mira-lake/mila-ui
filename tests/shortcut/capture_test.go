@@ -790,3 +790,27 @@ func TestCaptureBeforeEditorDismissal(t *testing.T) {
 		})
 	}
 }
+
+func TestHeldNavigationAcrossCancel(t *testing.T) {
+	var rec shortcut.RecorderState
+	v := ui.NewSignal(shortcut.Chord{})
+	n := 0
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyDown, func() { n++ })
+		shortcut.Recorder(v, &rec, shortcut.RecorderOptions{})
+	})
+	h.SetLocale("en")
+	h.MustFocus("Record shortcut")
+	h.KeyPress(0, ui.KeyDown)
+	h.MustClick("Record shortcut")
+	h.KeyRepeat(0, ui.KeyDown)
+	if n != 1 || !rec.Recording() || !v.Peek().IsZero() {
+		t.Fatal("unexpected capture")
+	}
+	h.MustClick("Cancel recording")
+	h.KeyRepeat(0, ui.KeyDown)
+	h.KeyRelease(0, ui.KeyDown)
+	if rec.Recording() || !v.Peek().IsZero() || n != 2 {
+		t.Fatalf("recording=%v value=%v host calls=%d", rec.Recording(), v.Peek(), n)
+	}
+}

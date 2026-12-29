@@ -108,8 +108,12 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 		}
 		named := toCoreChord(NewChord(ev.Mods, ev.Key))
 		if named.Key != shortcutcore.KeyUnknown {
-			st.handledKey = ev.Key
-			state.core.DeliverPresses(named, ev.Repeat, accept)
+			state.core.DeliverPresses(named, ev.Repeat, func(ch shortcutcore.Chord) {
+				if ch == named {
+					st.handledKey = ev.Key
+				}
+				accept(ch)
+			})
 		}
 		return true
 	}
