@@ -75,6 +75,9 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 	var footer bool
 	var appliedHeight float32
 	cancel := func() {
+		if state.track == list.Element {
+			state.pendingLatest = false
+		}
 		restore = sessionPlace{}
 		pending, jump.index = -1, -1
 	}
@@ -157,6 +160,7 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 		if h <= 0 {
 			return
 		}
+		state.pendingLatest = false
 		items := placedItems
 		if empty && len(items) > 0 {
 			empty = false
@@ -225,6 +229,8 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 			}
 			cancel()
 			earlier = ui.Untrack(readTarget)
+			// An animation has already consumed its target and can be interrupted.
+			earlier.active = earlier.active && !ui.Untrack(scroll.Scrolling)
 			pending, pendingKey, footer, placed = index, key(items[index]), end, false
 			place()
 			return true

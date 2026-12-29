@@ -76,6 +76,8 @@ func (s *State) FollowLatest() {
 	if !s.pendingLatest {
 		if s.list != nil {
 			s.list.follow(true)
+			// An exiting list may consume a scroll target without showing it.
+			s.pendingLatest = true
 			if _, _, pending := s.mountedScroll.Target(); !pending {
 				return
 			}
@@ -430,7 +432,7 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 			}
 		}
 		if latest {
-			s.pendingLatest = false
+			s.pendingLatest = s.list != nil
 			scroll.ScrollTo(0, math.MaxFloat32)
 		}
 	}
@@ -477,8 +479,15 @@ func (s *State) bindReadingInput(host, track, body ui.Element, scroll *ui.Scroll
 		}
 		return false
 	}, func(down, _ bool) {
-		if down && !c.FocusTakesText() && !c.FocusInOverlay() && (ui.Untrack(track.FocusWithin) || over && !ui.Untrack(c.Root().FocusWithin)) {
+		if !down || c.FocusTakesText() || c.FocusInOverlay() {
+			return
+		}
+		if ui.Untrack(track.Focused) || over && !ui.Untrack(c.Root().FocusWithin) {
 			takeOver()
+		} else if ui.Untrack(track.FocusWithin) {
+			// A child may consume the key. A landed row already yields
+			// when the track actually moves.
+			unlock()
 		}
 	})
 }

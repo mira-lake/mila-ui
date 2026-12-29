@@ -339,3 +339,37 @@ func TestSessionListPendingNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestFollowLatestBeforeUnmount(t *testing.T) {
+	v := newJumpView(t, 49)
+	v.check(t, 49, 56)
+	v.state.FollowLatest()
+	v.visible.Set(false)
+	v.Advance(time.Second)
+	v.visible.Set(true)
+	for range 4 {
+		v.Frame()
+	}
+	if !v.state.AtEnd() {
+		t.Fatalf("lost follow at %v", v.state.Scroll.Y())
+	}
+}
+
+func TestRowJumpInterruptsAnimation(t *testing.T) {
+	v := newJumpView(t, 49)
+	v.check(t, 49, 56)
+	scroll := v.state.Scroll
+	scroll.ScrollTo(0, scroll.MaxY(), ui.Animation{Duration: time.Second})
+	v.Frame()
+	v.Advance(400 * time.Millisecond)
+	if !scroll.Scrolling() {
+		t.Fatal("no animation")
+	}
+	if !v.state.ScrollToRow(8) {
+		t.Fatal("jump failed")
+	}
+	v.check(t, 8, 56)
+	if scroll.Scrolling() {
+		t.Error("animation still active")
+	}
+}
