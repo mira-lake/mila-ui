@@ -24,7 +24,7 @@ Shared themed overlay, banner, and card primitives (`Surface`, `Dialog`, `AlertD
 
 ## State, Identity & Host Ownership
 
-- Keep `open` (`*ui.Signal[bool]`), draft signals, and optional `*ui.ScrollState` (created via `ui.NewScrollState()`) on the window or object model; use `PopoverOptions.AnchorReader` when an anchor element may be replaced while mounted.
+- Keep `open` (`*ui.Signal[bool]`), draft signals, and optional `*ui.ScrollState` (created via `ui.NewScrollState()`) on the window or object model; use `PopoverOptions.AnchorReader` when an anchor element may be replaced while mounted. If a focused popover unmounts temporarily, it requests dismissal before rebuilding when another control outside its anchor has focus.
 - No public `Close()` method exists on `ui/surface`; native backdrop clicks, `Escape`, header close controls, and unmount automatically drive modal dismissal and focus return.
 - The host owns submission, confirmation, cancellation side effects, `OnDismiss` handling (which may synchronously set `Set(true)` within MyGo's refusable dismiss cycle; `OnDismiss` does not fire on programmatic `Set(false)` or host disable hiding), and clearing descendant open flags when discarding local overlay state.
 
