@@ -38,3 +38,27 @@ func TestBlockedCheckoutEscape(t *testing.T) {
 		t.Fatalf("stops %d checkout %t", stops, st.HasActiveCheckout())
 	}
 }
+
+func TestReadOnlyCheckoutEscape(t *testing.T) {
+	for _, mode := range []composer.EscapeStopMode{composer.EscapeStopSingle, composer.EscapeStopDouble} {
+		st := composer.NewState()
+		t.Cleanup(st.Close)
+		stops := 0
+		locked := ui.NewSignal(false)
+		h := testkit.NewToolbar(t, 800, 480, false, func() {
+			composer.Composer(st, composer.Options{ReadOnly: locked.Get, Orchestration: composer.OrchestrationOptions{Enabled: true}, EscapeStop: mode, Status: statusVal(composer.StatusStreaming), OnStop: func() { stops++ }})
+		})
+		if !st.CheckoutBlock(st.EnqueueBlock("one", nil, nil).ID) {
+			t.Fatal("checkout failed")
+		}
+		st.ReplaceDraft("")
+		locked.Set(true)
+		h.Frame()
+		h.MustFocus("Message composer")
+		h.Key(0, ui.KeyEscape)
+		h.Key(0, ui.KeyEscape)
+		if stops != 0 || !st.HasActiveCheckout() {
+			t.Errorf("mode %v stops %d checkout %t", mode, stops, st.HasActiveCheckout())
+		}
+	}
+}

@@ -47,9 +47,9 @@ func handleTextKey(
 			o.Voice.OnCancel()
 			return true
 		}
-		if state.HasActiveCheckout() && !o.disabled && !o.readOnly {
+		if state.HasActiveCheckout() && !o.disabled {
 			state.tray.lastEscapeStopAt = time.Time{}
-			if state.CancelCheckout() {
+			if !o.readOnly && state.CancelCheckout() {
 				commitCanonicalKeyText(k, state, o)
 				if o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
