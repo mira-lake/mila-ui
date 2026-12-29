@@ -23,7 +23,7 @@ Native file drop target, clipboard attachment paste handler, extension/MIME/size
 ## State, Identity & Host Ownership
 
 - Retain one `*dropzone.State` per instance on the owning window (wrap in `ui.DynamicOn` to switch `*dropzone.State` owners); passing `nil` owns a fallback `State` for the element's lifetime (when both `State` and `OnUpload` are `nil`, `OnChange` delivers `[]ItemSummary` metadata only and pasted bytes are inaccessible). Chain `.Key(...)` on the returned `ui.Element` when multiple dropzones can appear under the same parent.
-- Call `State.Close` on the owning UI thread when retiring a dropzone to cancel queued background preparation and active uploads and release owned preview bitmaps across both live and stashed selections.
+- Call `State.Close` on the owning UI thread when retiring a dropzone to cancel queued background preparation and active uploads and release owned preview bitmaps across both live and stashed selections. Read `dropzone.State.Closed()` in a binding or `ui.Effect` to disable host actions after permanent disposal. It returns true only after `Close()` and stays false for a nil receiver or a selection emptied by `Clear()`.
 - The host owns native OS picker dialogs (`Options.OnPickFiles`), upload execution (`Options.OnUpload`), and deleting persisted server/disk records (`State.Remove` only drops the UI attachment).
 
 ## Key Contracts & Pitfalls
