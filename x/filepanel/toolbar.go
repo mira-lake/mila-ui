@@ -32,7 +32,6 @@ import (
 )
 
 type filesRow2ActionsSnap struct {
-	loadGen        uint64
 	docPath        string
 	locale         string
 	isMarkdown     bool
@@ -40,6 +39,19 @@ type filesRow2ActionsSnap struct {
 	compactSwitch  bool
 	readOnly       bool
 	autoSaveActive bool
+}
+
+// A reload can replace the editor while a toolbar button keeps focus.
+func (s *State) bindEditorAction(btn ui.Element, action func()) {
+	blocked := mount.GuardTargetRelease(btn, func() func() bool {
+		root, load := s.rootGeneration, s.loadGen
+		return func() bool { return root == s.rootGeneration && load == s.loadGen }
+	})
+	btn.OnClick(func() {
+		if !blocked() && !s.save.unavailable() {
+			action()
+		}
+	})
 }
 
 func renderFilesRow2Header(
@@ -242,7 +254,6 @@ func renderFilesRow2Header(
 			compactSwitch := threadcore.IsFinitePositive(snap.panelWidth) && snap.panelWidth < filesCompactSwitchW
 			return &filesRow2ActionsSnap{
 				docPath:        doc.Path,
-				loadGen:        state.loadGen,
 				locale:         locale,
 				isMarkdown:     isMarkdown,
 				showDualToggle: showDualToggle,
@@ -279,7 +290,7 @@ func renderFilesRow2Header(
 				ui.Show(editable, func() {
 					undoLabel := i18n.TextFor(a.locale, "markdownEditorUndo", nil)
 					undoTip := undoLabel + " (" + panelchrome.ShortcutHint("⌘Z", "Ctrl+Z") + ")"
-					panelchrome.BindClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
+					state.bindEditorAction(button.IconButton(undoLabel, icons.Undo2(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Compact,
 					}).Disabled(func() bool { return !toolsReader.Get().undo }).Key("code-undo").KeepFocus().Tooltip(undoTip).
@@ -293,7 +304,7 @@ func renderFilesRow2Header(
 
 					redoLabel := i18n.TextFor(a.locale, "markdownEditorRedo", nil)
 					redoTip := redoLabel + " (" + panelchrome.ShortcutHint("⇧⌘Z", "Ctrl+Shift+Z") + ")"
-					panelchrome.BindClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
+					state.bindEditorAction(button.IconButton(redoLabel, icons.Redo2(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Compact,
 					}).Disabled(func() bool { return !toolsReader.Get().redo }).Key("code-redo").KeepFocus().Tooltip(redoTip).
@@ -313,7 +324,7 @@ func renderFilesRow2Header(
 					onSave := o.OnSave
 					saveLabel := i18n.TextFor(a.locale, "threadPanelFilesSave", nil)
 					saveTip := saveLabel + " (" + panelchrome.ShortcutHint("⌘S", "Ctrl+S") + ")"
-					panelchrome.BindClick(button.IconButton(saveLabel, icons.Save(), button.Style{
+					state.bindEditorAction(button.IconButton(saveLabel, icons.Save(), button.Style{
 						Variant: button.Primary,
 						Size:    button.Compact,
 					}).Key("save-file").KeepFocus().Tooltip(saveTip).
@@ -333,7 +344,7 @@ func renderFilesRow2Header(
 							}
 							return i18n.TextFor(a.locale, "threadPanelFilesViewPreview", nil)
 						}
-						panelchrome.BindClick(button.Button(toggleLabel, button.Options{
+						state.bindEditorAction(button.Button(toggleLabel, button.Options{
 							Icon: func() *ui.SVG {
 								if preview() {
 									return icons.Code()
@@ -469,7 +480,7 @@ func renderFilesMarkdownRow2Actions(
 
 	undoLabel := i18n.TextFor(locale, "markdownEditorUndo", nil)
 	undoTip := undoLabel + " (" + panelchrome.ShortcutHint("⌘Z", "Ctrl+Z") + ")"
-	panelchrome.BindClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
+	state.bindEditorAction(button.IconButton(undoLabel, icons.Undo2(), button.Style{
 		Variant: button.Quiet,
 		Size:    button.Compact,
 	}).Disabled(func() bool { return !canUndo() }).Key("md-undo").KeepFocus().Tooltip(undoTip).
@@ -483,7 +494,7 @@ func renderFilesMarkdownRow2Actions(
 
 	redoLabel := i18n.TextFor(locale, "markdownEditorRedo", nil)
 	redoTip := redoLabel + " (" + panelchrome.ShortcutHint("⇧⌘Z", "Ctrl+Shift+Z") + ")"
-	panelchrome.BindClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
+	state.bindEditorAction(button.IconButton(redoLabel, icons.Redo2(), button.Style{
 		Variant: button.Quiet,
 		Size:    button.Compact,
 	}).Disabled(func() bool { return !canRedo() }).Key("md-redo").KeepFocus().Tooltip(redoTip).
@@ -497,7 +508,7 @@ func renderFilesMarkdownRow2Actions(
 
 	formatLabel := i18n.TextFor(locale, "markdownEditorFormatToggle", nil)
 	formatTip := i18n.TextFor(locale, "markdownEditorFormatToggleTip", nil)
-	panelchrome.BindClick(button.IconButton(formatLabel, icons.Type(), button.Style{
+	state.bindEditorAction(button.IconButton(formatLabel, icons.Type(), button.Style{
 		Variant:  button.Quiet,
 		Size:     button.Compact,
 		Selected: fmtVisible,
@@ -517,7 +528,7 @@ func renderFilesMarkdownRow2Actions(
 		onSave := o.OnSave
 		saveLabel := i18n.TextFor(locale, "markdownEditorSave", nil)
 		saveTip := saveLabel + " (" + panelchrome.ShortcutHint("⌘S", "Ctrl+S") + ")"
-		panelchrome.BindClick(button.IconButton(saveLabel, icons.Save(), button.Style{
+		state.bindEditorAction(button.IconButton(saveLabel, icons.Save(), button.Style{
 			Variant: button.Primary,
 			Size:    button.Compact,
 		}).Key("md-save").KeepFocus().Tooltip(saveTip).
@@ -539,7 +550,7 @@ func renderFilesMarkdownRow2Actions(
 			}
 			return toSourceLabel
 		}
-		panelchrome.BindClick(button.Button(modeLabel, button.Options{
+		state.bindEditorAction(button.Button(modeLabel, button.Options{
 			Icon: func() *ui.SVG {
 				if isSource() {
 					return icons.BookOpen()
