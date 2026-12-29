@@ -183,7 +183,11 @@ func renderFilesRow1Header(
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	closable := canCloseFiles(o)
-	dirtyTabs := ui.NewMemoFunc(func() map[string]bool {
+	type tabState struct {
+		preview string
+		dirty   map[string]bool
+	}
+	tabStatus := ui.NewMemoFunc(func() tabState {
 		snap := snapReader.Get()
 		_ = toolsReader.Get()
 		var dirty map[string]bool
@@ -195,8 +199,14 @@ func renderFilesRow1Header(
 				dirty[path] = true
 			}
 		}
-		return dirty
-	}, maps.Equal[map[string]bool, map[string]bool])
+		// Committing an edit also promotes a preview, even when autosave
+		// keeps the set of dirty indicators unchanged.
+		var preview string
+		if state.PreviewTab {
+			preview = state.PreviewPath
+		}
+		return tabState{preview, dirty}
+	}, func(a, b tabState) bool { return a.preview == b.preview && maps.Equal(a.dirty, b.dirty) })
 	ui.Row().Key("top-bar").Style(
 		s.Width(s.Fill),
 		s.Height(filesHeaderRowHeight),
@@ -244,7 +254,8 @@ func renderFilesRow1Header(
 			activeIdx := -1
 			stripSnap := ui.NewMemoFunc(func() *filesTabStripSnap {
 				snap := snapReader.Get()
-				dirty := dirtyTabs.Get()
+				status := tabStatus.Get()
+				dirty := status.dirty
 				// Track typography, zoom, and locale so cached tab text widths invalidate accurately.
 				tok := tokens.Get()
 				labelText := panelLabel()
@@ -271,10 +282,7 @@ func renderFilesRow1Header(
 				if snap.data.Document != nil {
 					activePath = snap.data.Document.Path
 				}
-				previewPath := ""
-				if state.PreviewTab {
-					previewPath = state.PreviewPath
-				}
+				previewPath := status.preview
 				key := measureKey{&openFiles[0], activePath, previewPath, c.Locale(), tok.Typography.UIFont, tok.Typography.Caption, c.Zoom()}
 				widths := state.tabWidthCache.widths
 				if measured != key || !maps.Equal(measuredDirty, dirty) {
