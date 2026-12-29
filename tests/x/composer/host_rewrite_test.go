@@ -145,3 +145,43 @@ func TestHostRewriteDropsStaleSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestHostEditMatchesWholeFileNames(t *testing.T) {
+	for _, tc := range []struct{ mode, prefix, a, b, suffix, edited, want string }{
+		{"trailing edit", "Review both ", "Review Notes.txt", "Notes.txt", "", "Review Notes.txt!", "a"},
+		{"both ends", "See ", "Review Notes.txt", "Notes.txt", "", "Check Review Notes.txt and Notes.txt!", "ab"},
+		{"overlap", "1 ", "foo-bar", "bar-baz", " 2", "foo-bar-baz 3", ""},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			files := mountAttachmentFiles(t, f)
+			files.Replace([]dropzone.Item{{ID: "a", Name: tc.a}, {ID: "b", Name: tc.b}})
+			st := &f.state
+			st.ReplaceDraft(tc.prefix + " and " + tc.suffix)
+			st.InsertAttachmentAnchor("a", "file", tc.a, tc.a, "", len(tc.prefix), len(tc.prefix))
+			at := len(st.Text) - len(tc.suffix)
+			st.InsertAttachmentAnchor("b", "file", tc.b, tc.b, "", at, at)
+			f.Frame()
+			if len(st.References()) != 2 {
+				t.Fatal("initial references", st.Text)
+			}
+			st.Text = tc.edited
+			st.Refresh()
+			f.Frame()
+			var sent composer.SubmitEvent
+			f.onSubmit = func(e composer.SubmitEvent) { sent = e }
+			f.MustFocus("Message composer")
+			f.Key(ui.Cmd, ui.KeyEnter)
+			var ids, refs string
+			for _, a := range sent.Attachments {
+				ids += a.ID
+			}
+			for _, r := range sent.References {
+				refs += r.ID
+			}
+			if sent.Text != tc.edited || ids != tc.want || refs != tc.want || files.Len() != len(tc.want) {
+				t.Fatalf("sent=%q refs=%s files=%s want=%s", sent.Text, refs, ids, tc.want)
+			}
+		})
+	}
+}
