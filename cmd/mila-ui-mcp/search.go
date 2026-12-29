@@ -59,6 +59,7 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 			}
 		}
 	}
+	packageQuery := catalog.packages.exists(query)
 	type match struct {
 		score int
 		form  *form
@@ -75,13 +76,17 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 				symbols: catalog.packages.byPath[f.Package].symbols, examples: f.examples,
 				qualifier: qualifier, usedPackages: f.usedPackages,
 			}
-			if qualifier != "" {
-				columns.symbols = catalog.packages.byPath[qualifier].symbols
+			if qualifier != "" && qualifier != f.Package {
+				columns.symbols = nil
 			}
 			if len(references) == 0 {
 				columns.guide = catalog.guides.bySlug[f.Guide].searchText
 			}
 			score := columns.relevance(query, aliasPhrase, terms, counts)
+			if packageQuery && score > 0 && f.Package != query && len(f.examples) > 0 && slices.Contains(f.usedPackages, query) &&
+				!slices.ContainsFunc(f.examples, func(ex usageExample) bool { return ex.callsPackage(query) }) {
+				score = 1
+			}
 			if score > 0 {
 				matches = append(matches, match{score, f})
 			}

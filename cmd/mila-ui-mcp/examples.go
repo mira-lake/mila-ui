@@ -126,10 +126,11 @@ func (c componentCatalog) packageExample(pkg, overview string) componentExample 
 	const (
 		own = iota
 		composition
+		reference
 		topic
 	)
 	for tier := own; tier <= topic; tier++ {
-		primary := tier != composition
+		primary := tier == own || tier == topic
 		for _, module := range c.modules {
 			for _, f := range module.forms {
 				if (f.Package == pkg) != primary {
@@ -145,6 +146,10 @@ func (c componentCatalog) packageExample(pkg, overview string) componentExample 
 				}
 				for _, example := range f.examples {
 					if tier == topic && len(example.symbols) != 0 || tier != topic && len(example.symbols[pkg]) == 0 {
+						continue
+					}
+					// A reference to a type or constant should not displace a call.
+					if !primary && (tier == composition) != example.callsPackage(pkg) {
 						continue
 					}
 					if slices.Contains(result.Examples, example.code) {

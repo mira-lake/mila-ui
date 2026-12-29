@@ -307,3 +307,13 @@ func TestGalleryUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestPackageExamplesPreferCallsOverReferences(t *testing.T) {
+	c := sharedCheckoutCatalog(t)
+	for pkg, code := range map[string]string{"ui/icons": "Button-03", "ui/prop": "Compare-02"} {
+		ex, err := c.example(pkg)
+		if err != nil || !slices.ContainsFunc(ex.Sources, func(loc sourceLocation) bool { return loc.Symbol == code }) {
+			t.Errorf("%s lost %s within the example budget: %v %v", pkg, code, ex.Sources, err)
+		}
+	}
+}

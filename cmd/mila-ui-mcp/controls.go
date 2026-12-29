@@ -135,6 +135,11 @@ func (packages publicPackages) publicCall(call *ast.CallExpr, imports map[string
 type usageExample struct {
 	code    string
 	symbols map[string][]string
+	calls   []controlCall
+}
+
+func (ex usageExample) callsPackage(pkg string) bool {
+	return slices.ContainsFunc(ex.calls, func(c controlCall) bool { return c.pkg == pkg })
 }
 
 // Gallery publishes both complete programs and fragments with caller-owned
@@ -232,7 +237,7 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 		for pkg := range symbols {
 			usedPackages[pkg] = true
 		}
-		f.examples = append(f.examples, usageExample{code: code, symbols: symbols})
+		f.examples = append(f.examples, usageExample{code: code, symbols: symbols, calls: used})
 		calls = append(calls, used...)
 		roots = append(roots, direct...)
 	}
