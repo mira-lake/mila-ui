@@ -845,51 +845,51 @@ func mountEditor(
 				mountClickMenu(env, add, available)
 			})
 
-			hasCondsMemo := ui.NewMemo(func() bool {
-				_ = env.dataVer.Get()
-				return len(env.condsSnap) > 0
+			// Keep the localized width reserved so Clear never replaces Add under the pointer.
+			empty := func() bool { _ = env.dataVer.Get(); return len(env.condsSnap) == 0 }
+			clearBtn := button.Button(func() string {
+				return env.label(env.labels.Clear, "filterClearAll")
+			}, button.Options{
+				Style: button.Style{
+					Size:    button.Small,
+					Variant: button.Quiet,
+				},
+			}).Style(
+				s.Height(filterControlHeight),
+				s.Padding(0, 8),
+				s.Dynamic(func() s.Attr {
+					tok := env.tokens.Get()
+					attrs := []s.Attr{
+						s.Radius(tok.Radius.Control),
+						s.FontSize(tok.Typography.Caption),
+						s.TextColor(tok.Text.Muted),
+					}
+					if empty() {
+						attrs = append(attrs, s.Opacity(0))
+					} else if !env.isDisabled() && env.canChange() {
+						attrs = append(attrs, s.Hover(s.TextColor(tok.Text.Primary)))
+					}
+					return s.Of(attrs...)
+				}),
+			)
+			clearBtn.AccessHidden(empty).IgnoreInput(empty).Disabled(func() bool {
+				return empty() || !env.canChange() || env.condsPending.Get()
 			})
-			ui.Show(hasCondsMemo, func() {
-				clearBtn := button.Button(func() string {
-					return env.label(env.labels.Clear, "filterClearAll")
-				}, button.Options{
-					Style: button.Style{
-						Size:    button.Small,
-						Variant: button.Quiet,
-					},
-				}).Style(
-					s.Height(filterControlHeight),
-					s.Padding(0, 8),
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						attrs := []s.Attr{
-							s.Radius(tok.Radius.Control),
-							s.FontSize(tok.Typography.Caption),
-							s.TextColor(tok.Text.Muted),
-						}
-						if !env.isDisabled() && env.canChange() {
-							attrs = append(attrs, s.Hover(s.TextColor(tok.Text.Primary)))
-						}
-						return s.Of(attrs...)
-					}),
-				)
-				clearBtn.Disabled(func() bool { return !env.canChange() || env.condsPending.Get() })
-				env.clearBtn = clearBtn
-				ui.OnCleanup(func() {
-					if env.clearBtn == clearBtn {
-						env.clearBtn = ui.Element{}
-					}
-				})
+			env.clearBtn = clearBtn
+			ui.OnCleanup(func() {
+				if env.clearBtn == clearBtn {
+					env.clearBtn = ui.Element{}
+				}
+			})
 
-				clearBtn.OnKey(repeatActivation)
-				clearBlocked := mount.GuardTargetRelease(clearBtn, func() func() bool { return env.captureConditions() })
-				clearBtn.OnClick(func() {
-					if clearBlocked() || !env.canChange() {
-						return
-					}
-					stamp := env.captureSource()
-					env.emit(nil, env.label(env.labels.Clear, "filterClearAll"), filtercore.ConditionKey{}, stamp)
-				})
+			clearBtn.OnKey(repeatActivation)
+			clearBlocked := mount.GuardTargetRelease(clearBtn, func() func() bool { return env.captureConditions() })
+			clearBtn.OnClick(func() {
+				if clearBlocked() || !env.canChange() {
+					return
+				}
+				stamp := env.captureSource()
+				env.emit(nil, env.label(env.labels.Clear, "filterClearAll"), filtercore.ConditionKey{}, stamp)
 			})
 		})
 	})

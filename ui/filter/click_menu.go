@@ -438,6 +438,14 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				env.s.core.ApplyPendingReturnField(initRows)
 				env.s.core.ApplyPendingLastItem(initRows)
 				activePtr := env.s.core.ActiveIndexPtr()
+				if stageField != "" {
+					for i, row := range initRows {
+						if row.Selected && !row.Disabled {
+							*activePtr = i
+							break
+						}
+					}
+				}
 				filtercore.ReconcileActive(initRows, activePtr)
 
 				rowsSnap := initRows

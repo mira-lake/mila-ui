@@ -416,3 +416,24 @@ func TestFilterReactiveSourcesAndRTL(t *testing.T) {
 		t.Fatalf("ReduceMotion filter left pending idle work: animating=%t frameRequested=%t", h.Animating(), h.FrameRequested())
 	}
 }
+
+func TestAddPositionAndCurrentChoice(t *testing.T) {
+	var state filter.State
+	values := ui.NewSignalFunc([]filter.Condition(nil), nil)
+	h := testkit.New(t, func() {
+		filter.Editor(&state, values, fields(), filter.Options{OnChange: func(next []filter.Condition) { values.Set(next) }})
+	}, testkit.WithSize(800, 640))
+	h.SetLocale("en")
+	before := access(t, h.Tester, ui.RoleButton, "Add filter").Bounds
+	pick(t, h.Tester, "Last activity", "Past 7 days")
+	if after := access(t, h.Tester, ui.RoleButton, "Add filter").Bounds; after != before {
+		t.Errorf("add moved from %v to %v", before, after)
+	}
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	click(t, h.Tester, ui.RoleMenuItem, "Last activity")
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	if values.Peek()[0].Values[0] != "7d" {
+		t.Fatal("Enter replaced current value")
+	}
+}
