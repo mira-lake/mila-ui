@@ -170,7 +170,7 @@ func restorePanelFocus(c *ui.Context, panel ui.Element) {
 	}
 }
 
-func mountSubmenu(sub *ui.MenuParts, restoreParent func(), disabled ui.Reader[bool], open *ui.Signal[bool], placement ui.Placement, build func(ui.Element, func())) {
+func mountSubmenu(sub *ui.MenuParts, parent ui.Element, restoreParent func(), disabled ui.Reader[bool], open *ui.Signal[bool], placement ui.Placement, build func(ui.Element, func())) {
 	c := ui.Current()
 	open = open.OwnedWrite()
 	ui.Watch(disabled.Get, func(dis, _ bool) {
@@ -182,6 +182,13 @@ func mountSubmenu(sub *ui.MenuParts, restoreParent func(), disabled ui.Reader[bo
 	sub.Popup(func(panel ui.Element) {
 		panel.FocusRing(false)
 		open.Set(true)
+		// Native hover opens a branch without entering it. When
+		// keys move to a sibling, retire that branch as hover would.
+		ui.Watch(sub.Trigger.Focused, func(focused, wasFocused bool) {
+			if wasFocused && !focused && parent.FocusWithin() && !parent.Focused() {
+				sub.Close()
+			}
+		})
 		// A live update can retire several levels together. Try each
 		// opener and its panel until a surviving ancestor takes focus.
 		restore := func() {

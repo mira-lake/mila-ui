@@ -461,3 +461,61 @@ func TestMenuGroupSpaceTarget(t *testing.T) {
 		t.Fatal("fresh Space failed")
 	}
 }
+
+func TestNestedActionHoldReturnsFocus(t *testing.T) {
+	var st menu.ActionMenuState
+	calls := 0
+	h := testkit.New(t, func() {
+		menu.ActionMenu(&st, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+			return []menu.ActionItem{{ID: "more", Label: "More", Children: []menu.ActionItem{{ID: "delete", Label: "Delete", HoldDuration: time.Second, OnInvoke: func(string) { calls++ }}}}}
+		}}, ui.Element{})
+	}, testkit.WithSize(800, 440), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyRight)
+	if !h.Focused("Delete") {
+		t.Fatal("child not focused")
+	}
+	h.KeyPress(0, ui.KeySpace)
+	h.Advance(time.Second)
+	h.KeyRelease(0, ui.KeySpace)
+	if calls != 1 || !h.Focused("Actions") {
+		t.Fatalf("calls=%d focus=%t", calls, h.Focused("Actions"))
+	}
+}
+
+func TestActionSiblingRetiresHoverBranch(t *testing.T) {
+	var st menu.ActionMenuState
+	h := testkit.New(t, func() {
+		menu.ActionMenu(&st, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+			return []menu.ActionItem{{ID: "more", Label: "More", Children: []menu.ActionItem{{ID: "child", Label: "Child", OnInvoke: func(string) {}}}}, {ID: "other", Label: "Other", OnInvoke: func(string) {}}}
+		}}, ui.Element{})
+	}, testkit.WithSize(800, 440), testkit.WithReduceMotion(true))
+	h.MustClick("Actions")
+	h.MoveTo(h.MustFind("More").Center())
+	if !h.HasText("Child") {
+		t.Fatal("child missing")
+	}
+	h.Key(0, ui.KeyDown)
+	if !h.Focused("Other") || h.HasText("Child") {
+		t.Fatal("sibling retained hover branch")
+	}
+}
+
+func TestMenuSearchPageKeyKeepsSession(t *testing.T) {
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "more", Label: "More", SearchPlaceholder: "Find", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "child", Label: "Child"}}}}}}}}, menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(string) {}})
+	}, testkit.WithSize(900, 440), testkit.WithReduceMotion(true))
+	h.MoveTo(h.MustFind("Actions").Center())
+	h.Advance(250 * time.Millisecond)
+	h.MoveTo(h.MustFind("More").Center())
+	h.Advance(250 * time.Millisecond)
+	h.MustFocus("Find")
+	h.Key(0, ui.KeyPageDown)
+	h.MoveTo(ui.Point{X: 890, Y: 430})
+	h.Advance(400 * time.Millisecond)
+	if !open.Peek() {
+		t.Fatal("PageDown lost keyboard session")
+	}
+}

@@ -690,7 +690,7 @@ func buildPopupInternal(
 							click := func() {}
 							if subParts != nil {
 								placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12}
-								mountSubmenu(subParts, restoreParent, isDisabled, subOpen, placement, func(subPanel ui.Element, restore func()) {
+								mountSubmenu(subParts, levelPanel, restoreParent, isDisabled, subOpen, placement, func(subPanel ui.Element, restore func()) {
 									// Resolve live child groups from root by identity and CURRENT
 									// indices at every level so parent reorders never route to siblings.
 									initD := readers.UntrackValue(data)
@@ -723,13 +723,6 @@ func buildPopupInternal(
 									subPlaceholderFn := func() string { return data().entry.SearchPlaceholder }
 
 									trackSubmenuSide(item, subPanel, side)
-									// Native hover opens a branch without entering it. When
-									// keys move to a sibling, retire that branch as hover would.
-									ui.Watch(item.Focused, func(focused, wasFocused bool) {
-										if wasFocused && !focused && levelPanel.FocusWithin() && !levelPanel.Focused() {
-											subParts.Close()
-										}
-									})
 									subGroupsFn := func() []MenuGroup {
 										gs, _, ok := subStyleEnv.resolveLiveLevel(true)
 										if !ok {

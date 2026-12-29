@@ -108,7 +108,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 		}
 		if sub != nil {
 			placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 4, EdgeMargin: 12}
-			mountSubmenu(sub, func() { restorePanelFocus(c, panel) }, disabled, subOpen, placement, func(child ui.Element, _ func()) {
+			mountSubmenu(sub, panel, func() { restorePanelFocus(c, panel) }, disabled, subOpen, placement, func(child ui.Element, _ func()) {
 				if o.placement != nil && len(prefix) == 0 {
 					o.placement.trackSubmenu(child)
 				}
@@ -172,6 +172,11 @@ func (o *actionOpening) completeHold(path menucore.ActionPath, objectID string, 
 	op, cop := st.Open.Peek(), st.ContextOpen.Peek()
 	st.core.CompleteHold(&op, &cop, live.ID)
 	session.publishOpen(op, cop)
+	// A nested hold bypasses native selection, which normally moves
+	// focus through the root panel before closing its overlay.
+	if len(path.Deep) > 0 {
+		o.rootPanel.Focus()
+	}
 	session.closePopups()
 	st.bump()
 	live.OnInvoke(objectID)

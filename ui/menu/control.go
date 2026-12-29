@@ -331,7 +331,10 @@ func renderSubmenuSearchBar(
 				in.OnKey(func(k ui.KeyEvent) bool {
 					switch k.Key {
 					case ui.KeyPageUp, ui.KeyPageDown:
-						return k.Mods&^ui.Shift == 0
+						if k.Mods&^ui.Shift == 0 {
+							hover.clearSession()
+							return true
+						}
 					case ui.KeyTab, ui.KeyDown, ui.KeyUp:
 						return keys.Marked()
 					}

@@ -85,6 +85,7 @@ func (p *actionPopup) mountContext(m *ui.MenuParts, anchorTarget ui.Element, anc
 
 type actionOpening struct {
 	press      entryPress
+	rootPanel  ui.Element
 	popup      *actionPopup
 	anchor     *actionAnchor
 	dir        ui.Reader[ui.Direction]
@@ -96,6 +97,7 @@ func (p *actionPopup) mount(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader
 	root := &actionOpening{popup: p, anchor: anchor, dir: dir, placement: placement, focusFirst: focusFirst}
 	m.Popup(func(panel ui.Element) {
 		panel.FocusRing(false)
+		root.rootPanel = panel
 		root.panel(m, panel, p.session.openActions, nil, pl.Side)
 	}, pl)
 }
