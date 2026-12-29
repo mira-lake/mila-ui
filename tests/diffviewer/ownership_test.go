@@ -504,3 +504,81 @@ func TestLayoutCallbackRevealsHunk(t *testing.T) {
 		t.Fatal("layout jump lost")
 	}
 }
+
+func TestSelectionMadeBetweenViewerMounts(t *testing.T) {
+	mode := ui.NewSignal(0)
+	d := editor.DiffState{
+		Old:             editor.NewBuffer("a\nb\nc"),
+		New:             editor.NewBuffer("a\nx\nc"),
+		LineSelection:   true,
+		ExpandUnchanged: true,
+	}
+
+	var events []editor.DiffLineRange
+	d.OnLineSelection = func(r editor.DiffLineRange) {
+		events = append(events, r)
+	}
+	escaped := 0
+	tt := tester(t, func() {
+		ui.Column().Style(st.Width(st.Fill)).OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape {
+				escaped++
+				return true
+			}
+			return false
+		}).Children(func() {
+			ui.DynamicOn(mode.Get, func(m int) {
+				switch m {
+				case 0:
+					diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180})
+				case 2:
+					editor.DiffView(&d).Style(
+						st.Width(st.Fill),
+						st.Height(180),
+					)
+				}
+			})
+		})
+	}, 720, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+	mode.Set(1)
+	tt.Frame()
+	d.New = editor.NewBuffer("a\nnew\nc")
+	mode.Set(2)
+	tt.Frame()
+	p, ok := tt.AccessByRole(ui.RoleTextField, "New text")
+	if !ok {
+		t.Fatal("no pane")
+	}
+	tt.ClickAt(ui.Point{
+		X: p.Bounds.X + 18,
+		Y: p.Bounds.Y + float32(d.LineTop(editor.DiffNew, 1)) + 8,
+	})
+	want := editor.DiffLineRange{
+		Side: editor.DiffNew, Start: 1, End: 1,
+	}
+	if r, ok := d.SelectedLines(); !ok || r != want ||
+		len(events) != 1 || events[0] != want {
+		t.Fatalf("setup %v %v %v", r, ok, events)
+	}
+
+	mode.Set(1)
+	tt.Frame()
+	mode.Set(0)
+	tt.Frame()
+	if r, ok := d.SelectedLines(); !ok || r != want {
+		t.Errorf("selection=%v %v events=%v", r, ok, events)
+	}
+
+	if err := tt.Focus("New text"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	t.Logf("events=%v outer=%d", events, escaped)
+	if len(events) != 2 ||
+		events[1] != (editor.DiffLineRange{}) ||
+		escaped != 0 {
+		t.Error("first Escape did not clear the selected line")
+	}
+}

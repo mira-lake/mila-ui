@@ -107,6 +107,9 @@ type viewerMount struct {
 	cleanup    runtime.Cleanup
 	layout     editor.DiffLayout
 	resetOther bool
+	selection  editor.DiffLineRange
+	selected   bool
+	scroll     float64
 }
 
 // MyGo runs every window's UI on the main thread. Only the cleanup
@@ -145,7 +148,15 @@ func (v *viewer) claim() *viewerMount {
 	if retained {
 		m.cleanup.Stop()
 		if m.old != weak.Make(d.Old) || m.new != weak.Make(d.New) {
-			v.resetComparison()
+			// A native view may have already selected or scrolled the
+			// replacement comparison while this viewer was detached.
+			if r, ok := d.SelectedLines(); ok && m.selected && r == m.selection {
+				d.SetSelectedLines(editor.DiffLineRange{}, false)
+			}
+			if d.Layout != m.layout || d.ScrollY() == m.scroll {
+				d.SetScrollY(0)
+			}
+			v.resetOther = true
 		} else if m.resetOther {
 			if d.Layout == m.layout {
 				v.resetOther = true
@@ -171,6 +182,8 @@ func (v *viewer) detach(m *viewerMount) {
 	cfg := v.config.Peek()
 	m.old, m.new = weak.Make(cfg.old), weak.Make(cfg.new)
 	m.layout, m.resetOther = cfg.layout, v.resetOther
+	m.selection, m.selected = v.d.SelectedLines()
+	m.scroll = v.d.ScrollY()
 	m.cleanup = runtime.AddCleanup(v.d, forgetMount, key)
 }
 
