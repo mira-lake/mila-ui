@@ -43,7 +43,7 @@ func renderCompanionConfigPopover(
 		Width:     overlayW,
 		NoPadding: true,
 		Label:     settingsTitle,
-		Configure: func(p ui.Element) { state.configPanel = p.TabStop(true).FocusRing(false).AutoFocus() },
+		Configure: companionPanel(&state.configPanel),
 		OnDismiss: func() {
 			if state.configPanel.FocusWithin() {
 				if state.configOpenedBySettings {

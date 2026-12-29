@@ -214,7 +214,19 @@ func (s *CompanionState) DismissTransient() {
 	s.clearTransient()
 }
 
+func companionPanel(slot *ui.Element) func(ui.Element) {
+	return func(panel ui.Element) {
+		*slot = panel.TabStop(true).FocusRing(false).AutoFocus()
+		ui.OnCleanup(func() {
+			if *slot == panel {
+				*slot = ui.Element{}
+			}
+		})
+	}
+}
+
 func (s *CompanionState) clearTransient() {
+	s.previewPanel, s.configPanel = ui.Element{}, ui.Element{}
 	s.OverlayOpen = false
 	s.ConfigOpen = false
 	s.configOpenedBySettings = false
@@ -845,7 +857,7 @@ func renderCompanionAnchorAndPopovers(
 			NoPadding: true,
 			NoScroll:  true,
 			Label:     panelchrome.PropTextOr(labels.Panel, "Companion panel"),
-			Configure: func(p ui.Element) { state.previewPanel = p.TabStop(true).FocusRing(false).AutoFocus() },
+			Configure: companionPanel(&state.previewPanel),
 			OnDismiss: func() {
 				if state.previewPanel.FocusWithin() {
 					state.anchorHandle.Focus()
