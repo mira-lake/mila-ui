@@ -28,13 +28,21 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 
 	initEntry := entryMemo.Peek()
 	rec := st.rowRecorder(initEntry.slotKey)
+	// The picker writes its candidate before OnChange validates it.
+	scope := ui.NewSignal(initEntry.item.Scope)
 	scopeSig := ui.NewSignal(env.meta.Peek().selectedScope(initEntry.item.Scope))
+	currentItem := func() Item {
+		it := *entryMemo.Peek().item
+		it.Scope, it.Chord = scope.Peek(), rec.chordSig.Peek()
+		return it
+	}
 
 	// Each published row is authoritative, including unchanged fields when
 	// the host rejected or normalized an optimistic edit.
 	readers.WatchChange(func() any { return entryMemo.Get() }, func() {
 		it := entryMemo.Peek().item
 		rec.chordSig.Set(it.Chord)
+		scope.Set(it.Scope)
 		scopeSig.Set(env.meta.Peek().selectedScope(it.Scope))
 	})
 
@@ -56,7 +64,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 		if !ok {
 			return staleRev
 		}
-		cur := bi.FirstConflict(cand, e.item.ID, e.item.Scope)
+		cur := bi.FirstConflict(cand, e.item.ID, scope.Get())
 		if ro || cur == nil || cur.ID != pending.ID || cur.Scope != pending.Scope {
 			staleRev++
 		}
@@ -72,21 +80,22 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			rec.chordSig.Set(entryMemo.Peek().item.Chord)
 			return
 		}
-		curItem := entryMemo.Peek().item
+		curItem := currentItem()
 		if detail.Reason == shortcut.ChangeReset && !env.o.ReplaceOnConflict {
 			if conflicts := FindConflicts(env.data.Peek().Items, curItem.ID, curItem.Scope, detail.Current, env.o.ScopesOverlap); len(conflicts) > 0 {
-				rec.chordSig.Set(curItem.Chord)
+				rec.chordSig.Set(detail.Previous)
 				if env.o.OnConflict != nil {
 					env.o.OnConflict(curItem.ID, conflicts[0])
 				}
 				return
 			}
 		}
+		rec.chordSig.Set(detail.Current)
 		env.o.OnChordChange(curItem.ID, detail)
 	}
 
 	handleScopeChange := func(nextScope string) {
-		curItem := entryMemo.Peek().item
+		curItem := currentItem()
 		if env.disabledNow() || scopeDisabledMemo.Peek() {
 			scopeSig.Set(env.meta.Peek().selectedScope(curItem.Scope))
 			return
@@ -106,6 +115,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			return
 		}
 		rec.state.Cancel()
+		scope.Set(nextScope)
 		env.o.OnScopeChange(curItem.ID, nextScope)
 	}
 
@@ -117,7 +127,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			}
 			return e.item.ID
 		},
-		Scope:              func() string { return entryMemo.Get().item.Scope },
+		Scope:              scope.Get,
 		Label:              func() string { return entryMemo.Get().item.Title },
 		Platform:           env.o.Platform,
 		Compact:            true,
@@ -200,7 +210,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 				},
 			}).Disabled(scopeDisabledMemo.Get)
 			sel.Tooltip(func() string {
-				return kbTextIn(c, "WhenLabel") + ": " + entryMemo.Get().item.Scope
+				return kbTextIn(c, "WhenLabel") + ": " + scope.Get()
 			}).Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 				return s.Of(
 					s.Font(tok.Typography.MonoFont),
@@ -226,16 +236,16 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			}))
 		}, func() {
 			ui.Show(func() bool {
-				return entryMemo.Get().item.Scope != ""
+				return scope.Get() != ""
 			}, func() {
 				ui.Box().Tooltip(func() string {
-					return kbTextIn(c, "WhenLabel") + ": " + entryMemo.Get().item.Scope
+					return kbTextIn(c, "WhenLabel") + ": " + scope.Get()
 				}).Style(
 					s.NoShrink(true),
 					s.Padding(1, 5),
 					kbPillSurface(env.tokens),
 				).Children(func() {
-					ui.Text(func() string { return entryMemo.Get().item.Scope }).Style(
+					ui.Text(scope.Get).Style(
 						s.SingleLine(true),
 						s.Font(func() string { return env.tokens.Get().Typography.MonoFont }),
 						paintutil.MicroSize(env.tokens),
@@ -251,10 +261,10 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 
 	showReset := ui.NewMemo(func() bool {
 		it := entryMemo.Get().item
-		return !it.Custom && !it.Chord.Equal(it.Default)
+		return !it.Custom && !rec.chordSig.Get().Equal(it.Default)
 	})
 	showClear := ui.NewMemo(func() bool {
-		return !entryMemo.Get().item.Chord.IsZero()
+		return !rec.chordSig.Get().IsZero()
 	})
 	editable := ui.NewMemo(func() bool {
 		return !env.effDisabled.Get() && !chordReadOnlyMemo.Get() && !rec.state.Recording()
@@ -276,13 +286,13 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			kbMutedActionStyle(),
 		)
 		bindPanelAction(btn, env, chordReadOnlyMemo.Peek, func() func() bool {
-			prev := entryMemo.Peek().item
+			prev := currentItem()
 			return func() bool {
-				next := entryMemo.Peek().item
+				next := currentItem()
 				return prev.ID == next.ID && prev.Scope == next.Scope && prev.Chord.Equal(next.Chord) && (reason != shortcut.ChangeReset || prev.Default.Equal(next.Default))
 			}
 		}, func() {
-			it := entryMemo.Peek().item
+			it := currentItem()
 			rec.state.Cancel()
 			detail := shortcut.ChangeDetail{
 				ID:       it.ID,

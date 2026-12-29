@@ -357,3 +357,39 @@ func BenchmarkAddCapture(b *testing.B) {
 		})
 	}
 }
+
+func TestDelayedPublicationChecksDisplayedBinding(t *testing.T) {
+	for _, scopeFirst := range []bool{false, true} {
+		host := newTestHost()
+		host.items[0].Scope = "editorFocus"
+		host.items[3].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+		host.sync()
+		o := host.options()
+		var edits int
+		o.OnChordChange = func(string, shortcut.ChangeDetail) { edits++ }
+		o.OnScopeChange = func(string, string) { edits++ }
+		h := testkit.New(t, func() { keybindings.Panel(&host.state, host.dataSig, o) }, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		chord := func() {
+			clickControl(t, h, ui.RoleButton, "Command Palette: "+host.items[0].Chord.Spoken(shortcut.PlatformAuto))
+			h.Key(ui.Cmd, ui.KeyU)
+			h.SettleFrames(2)
+		}
+		scope := func() {
+			clickControl(t, h, ui.RolePopUpButton, "Command Palette When")
+			clickControl(t, h, ui.RoleListItem, "terminalFocus")
+		}
+		first, second := chord, scope
+		if scopeFirst {
+			first, second = scope, chord
+		}
+		first()
+		if edits != 1 {
+			t.Fatalf("scope first %t: initial edit missing", scopeFirst)
+		}
+		second()
+		if edits != 1 {
+			t.Errorf("scope first %t: accepted %d edits despite conflict", scopeFirst, edits)
+		}
+	}
+}
