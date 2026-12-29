@@ -191,3 +191,52 @@ func TestTaskDisclosureAcrossWindowHide(t *testing.T) {
 		t.Fatal("fresh click did not expand the task")
 	}
 }
+
+func TestTaskClicksInInactiveWindow(t *testing.T) {
+	for _, name := range []string{"Open session", "Details", "Job"} {
+		t.Run(name, func(t *testing.T) {
+			st := taskcard.NewState()
+			count := 0
+			h := testkit.New(t, func() {
+				o := taskcard.Options{
+					Attempt: taskcard.Attempt{TaskID: "task", ID: "attempt", TargetID: "session", Title: "Job", Target: "Worker", Instruction: "Apply changes"},
+					Actions: taskcard.Actions{Details: prop.Str("Details"), Session: prop.Str("Open session"), OnIntent: func(taskcard.Intent) { count++ }},
+				}
+				if name == "Open session" {
+					o.ToolName = prop.Str("Dispatch")
+				}
+				taskcard.Card(st, o)
+			}, testkit.WithSize(440, 260), testkit.WithReduceMotion(true))
+			p := h.MustAccessByRole(ui.RoleButton, name).Bounds.Center()
+			h.Press(p, 0)
+			h.SetFocused(false)
+			h.SetFocused(true)
+			h.Release(p)
+			if count != 0 || st.IsExpanded() {
+				t.Fatal("interrupted click reached the task")
+			}
+
+			h.SetWindowActive(false)
+			h.MustClick(name)
+			if name == "Job" {
+				if !st.IsExpanded() {
+					t.Fatal("inactive click did not expand task")
+				}
+			} else if count != 1 {
+				t.Fatalf("inactive click delivered %d intents", count)
+			}
+
+			p = h.MustAccessByRole(ui.RoleButton, name).Bounds.Center()
+			h.Press(p, 0)
+			h.SetWindowActive(true)
+			h.Release(p)
+			if name == "Job" {
+				if st.IsExpanded() {
+					t.Error("activating click did not collapse task")
+				}
+			} else if count != 2 {
+				t.Errorf("got %d total intents after activating click", count)
+			}
+		})
+	}
+}

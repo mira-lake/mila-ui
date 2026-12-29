@@ -161,7 +161,7 @@ func mountSentTool(
 				Label:       label,
 				Description: o.Attempt.Target,
 				OnClick: func() {
-					if !*alive || host.blocked() || readers.PeekText(o.Actions.Session) == "" {
+					if !*alive || host.blocked(false) || readers.PeekText(o.Actions.Session) == "" {
 						return
 					}
 					o.Actions.OnIntent(Intent{

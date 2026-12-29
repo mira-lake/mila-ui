@@ -679,6 +679,10 @@ func TestCopyWindowTransitions(t *testing.T) {
 					if hidden {
 						tt.SetWindowHidden(off)
 					} else {
+						// WindowActive only changes the accent. Losing input cancels a held press.
+						if input != "enter" {
+							tt.SetFocused(!off)
+						}
 						tt.SetWindowActive(!off)
 					}
 					tt.Frame()
@@ -726,5 +730,32 @@ func TestCopyWindowTransitions(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestCopyClickInInactiveWindow(t *testing.T) {
+	ui.TakeTurn(t)
+	copies := 0
+	tt := ui.NewTester(func() {
+		Bind(ui.Button("Copy"), func() string { return "new" }, Options[struct{}]{OnCopied: func(string) { copies++ }})
+	}, 180, 60)
+	defer tt.Close()
+	tt.SetWindowActive(false)
+	if err := tt.Click("Copy"); err != nil {
+		t.Fatal(err)
+	}
+	if copies != 1 || tt.Clipboard() != "new" {
+		t.Errorf("inactive click copied %d times", copies)
+	}
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Copy")
+	if !ok {
+		t.Fatal("missing copy button")
+	}
+	p := btn.Bounds.Center()
+	tt.Press(p, 0)
+	tt.SetWindowActive(true)
+	tt.Release(p)
+	if copies != 2 {
+		t.Errorf("got %d total copies after activating click", copies)
 	}
 }

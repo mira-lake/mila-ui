@@ -147,7 +147,7 @@ func (a *toolHeaderActions) bindButton(
 	}
 	mount.BindAvailableClick(el, func() bool {
 		a := env.gate.Get()
-		return a.Hidden || a.Inactive || a.Disabled
+		return a.Hidden || a.Disabled
 	}, func() {
 		if !alive || env.syncDisabled() {
 			return

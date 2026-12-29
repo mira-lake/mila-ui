@@ -239,7 +239,7 @@ func plainCard(state *State, o Options) ui.Element {
 			if !alive || ev.Mods != 0 || ev.Key != ui.KeyEscape {
 				return false
 			}
-			if host.blocked() {
+			if host.blocked(true) {
 				return false
 			}
 			pressGeneration++
@@ -369,7 +369,7 @@ func mountPlainHeader(
 			return func() bool { return generation == *pressGeneration && expanded == expSig.Peek() }
 		})
 		trigger.OnClick(func() {
-			if blocked() || host.blocked() {
+			if blocked() || host.blocked(false) {
 				return
 			}
 			state.SetExpanded(!state.IsExpanded())
@@ -669,7 +669,7 @@ func bindIntentClick(
 	host *cardHost,
 ) {
 	mount.BindAvailableClick(b, func() bool { return host.unavailable() }, func() {
-		if host.blocked() || readers.PeekText(label) == "" {
+		if host.blocked(false) || readers.PeekText(label) == "" {
 			return
 		}
 		onIntent(Intent{TaskID: att.TaskID, AttemptID: att.ID, Kind: kind})

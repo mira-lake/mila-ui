@@ -126,12 +126,13 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 	busy := func() bool { return status.Get() == Pending || (opts.busy != nil && opts.busy()) }
 	blocked := func() bool { return status.Get() == Pending || externalLock() }
 
+	// The first click may arrive before the window becomes active.
 	hidden, active := c.WindowHidden(), c.WindowActive()
-	unavailable := func() bool { return blocked() || hidden.Get() || !active.Get() }
+	unavailable := func() bool { return blocked() || hidden.Get() }
 
 	start := func(requireFocus bool) {
 		ui.Flush()
-		if unmounted || !b.Valid() || ui.Untrack(unavailable) || (requireFocus && !b.Focused()) {
+		if unmounted || !b.Valid() || ui.Untrack(unavailable) || (requireFocus && (!active.Peek() || !b.Focused())) {
 			return
 		}
 		if opts.allow != nil && !opts.allow() {

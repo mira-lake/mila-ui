@@ -55,15 +55,15 @@ func (h *cardHost) disabledNow() bool {
 
 func (h *cardHost) unavailable() bool {
 	a := h.gate.Get()
-	return a.Disabled || a.Hidden || a.Inactive
+	return a.Disabled || a.Hidden
 }
 
-func (h *cardHost) blocked() bool {
+func (h *cardHost) blocked(keyboard bool) bool {
 	if h.disabledNow() {
 		return true
 	}
 	a := h.gate.Peek()
-	return a.Hidden || a.Inactive
+	return a.Hidden || (keyboard && a.Inactive)
 }
 
 func bindTokenRepaint(el ui.Element, alive *bool, tokens ui.Reader[*theme.Tokens]) {
