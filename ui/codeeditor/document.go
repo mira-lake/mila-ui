@@ -317,7 +317,7 @@ func (d *FileDocument) composingDraft() bool {
 		if st.Buffer != d.Editor.Buffer || !st.Composing() {
 			continue
 		}
-		if st != &d.Editor || v.beforeBuffer != st.Buffer || !codechrome.SnapshotTextEquals(v.beforeMark, d.baseline) {
+		if v.beforeBuffer != st.Buffer || !codechrome.SnapshotTextEquals(v.beforeMark, d.baseline) {
 			return true
 		}
 	}
@@ -383,16 +383,25 @@ func (d *FileDocument) setDisk(s FileSnapshot) {
 	d.Code.Buffer.SetLanguage(lang)
 }
 
-func (d *FileDocument) adopt(s FileSnapshot) bool {
-	if v := mounted[&d.Editor]; v != nil {
-		// Ending input can synchronously blur the view and run host callbacks.
-		rev, read := d.revision.Peek(), d.read
-		buf, code := d.Editor.Buffer, d.Code.Buffer
-		version := buf.Version()
+// A shared view can own the native mark. Blurring it may synchronously
+// close this document, replace its buffers or begin a newer read.
+func (d *FileDocument) endInput() bool {
+	buf, code := d.Editor.Buffer, d.Code.Buffer
+	rev, read := d.revision.Peek(), d.read
+	for st, v := range mounted {
+		if st.Buffer != buf || !ui.Untrack(st.Composing) {
+			continue
+		}
 		v.endComposition(false)
-		if d.closed || d.revision.Peek() != rev || d.read != read || d.Editor.Buffer != buf || d.Code.Buffer != code || buf.Version() != version {
+		if d.closed || d.revision.Peek() != rev || d.read != read || d.Editor.Buffer != buf || d.Code.Buffer != code {
 			return false
 		}
+	}
+	return true
+}
+
+func (d *FileDocument) adopt(s FileSnapshot) {
+	if v := mounted[&d.Editor]; v != nil {
 		v.closeCompletion()
 	} else if d.Editor.Buffer != nil {
 		d.Editor.ShowCompletions(0, nil)
@@ -417,7 +426,6 @@ func (d *FileDocument) adopt(s FileSnapshot) bool {
 	d.baseline = normalized
 	d.Feedback = status.Unchanged
 	d.Conflict = nil
-	return true
 }
 
 // ApplyRead rejects late identities; failed refresh keeps the prior disk and draft.
@@ -436,7 +444,15 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 		d.Refresh()
 		return true
 	}
-	if ui.Untrack(func() bool { return d.Protected() }) {
+	protected := ui.Untrack(func() bool { return d.Protected() })
+	if !protected {
+		if !d.endInput() {
+			return false
+		}
+		// A new local edit during blur still needs the conflict receipt.
+		protected = ui.Untrack(func() bool { return d.Protected() })
+	}
+	if protected {
 		d.ReadError = ""
 		if s.Version == d.Disk.Version && s.Text == d.Disk.Text && s.State == d.Disk.State {
 			d.setDisk(s)
@@ -452,9 +468,7 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 		d.Refresh()
 		return true
 	}
-	if !d.adopt(s) {
-		return false
-	}
+	d.adopt(s)
 	d.Refresh()
 	return true
 }
@@ -554,9 +568,11 @@ func (d *FileDocument) Discard() bool {
 	if d.Conflict != nil {
 		s = *d.Conflict
 	}
-	if !d.adopt(s) {
+	version := d.Editor.Buffer.Version()
+	if !d.endInput() || d.Editor.Buffer.Version() != version {
 		return false
 	}
+	d.adopt(s)
 	d.Refresh()
 	return true
 }

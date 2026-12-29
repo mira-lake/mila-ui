@@ -52,7 +52,13 @@ func TestFileReadDuringFocusTransfer(t *testing.T) {
 			if rev == 0 {
 				t.Fatal("focus callback did not run")
 			}
-			if d.Disk.Version == "v2" || d.Revision() != rev || action == "edit" && !d.Dirty() {
+			if action == "edit" {
+				if d.Conflict == nil || d.Conflict.Version != "v2" || !d.Dirty() {
+					t.Fatal("local edit did not retain the external conflict")
+				}
+				rev++
+			}
+			if d.Disk.Version == "v2" || d.Revision() != rev {
 				t.Fatalf("adoption overwrote %s: disk=%s text=%q revision=%d want %d", action, d.Disk.Version, d.Editor.Buffer.String(), d.Revision(), rev)
 			}
 		})
@@ -92,6 +98,59 @@ func TestFileSharedComposition(t *testing.T) {
 			d.ApplyRead(d.BeginRead(), next)
 			if d.Conflict == nil || d.Disk.Version != "v1" {
 				t.Fatal("read replaced draft")
+			}
+		})
+	}
+}
+
+func TestPeerCompositionDiscard(t *testing.T) {
+	for _, action := range []string{"discard", "read", "close"} {
+		t.Run(action, func(t *testing.T) {
+			d := fileTestDocument("abc")
+			defer d.Close()
+			peer := editor.State{Buffer: d.Editor.Buffer}
+			var input ui.Element
+			tt := testkit.New(t, func() {
+				input = codeeditor.CodeEditor(&peer, codeeditor.Options{})
+				if action == "close" {
+					input.OnFocus(func(focused bool) {
+						if !focused {
+							d.Close()
+						}
+					})
+				}
+			})
+			input.Focus()
+			peer.Select(1, 2)
+			if action == "read" {
+				tt.Compose("b", 1)
+				if d.Protected() {
+					t.Error("same-text composition protected an unchanged file")
+				}
+				next := d.Disk
+				next.Version, next.Text = "v2", "external"
+				if !d.ApplyRead(d.BeginRead(), next) || d.Disk.Version != "v2" {
+					t.Fatal("clean refresh rejected")
+				}
+			} else {
+				tt.Compose("ni", 2)
+				if !peer.Composing() {
+					t.Fatal("missing composition")
+				}
+				accepted := d.Discard()
+				if action == "close" {
+					if accepted || d.Editable() {
+						t.Fatal("peer blur did not cancel discard on close")
+					}
+					return
+				}
+				if !accepted {
+					t.Fatal("discard failed")
+				}
+			}
+			tt.Frame()
+			if peer.Composing() || d.Protected() || d.Editor.Buffer.String() != d.Disk.Text {
+				t.Fatalf("composing=%v protected=%v text=%q", peer.Composing(), d.Protected(), d.Editor.Buffer.String())
 			}
 		})
 	}
