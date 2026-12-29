@@ -285,11 +285,12 @@ func renderJSONDialog(env *panelEnv, st *State) {
 		if !st.JSONOpen() {
 			return ""
 		}
-		formatJSON := env.o.FormatJSON
-		if formatJSON == nil {
-			formatJSON = FormatOverridesJSON
+		items := env.data.Get().Items
+		if env.o.FormatJSON == nil {
+			return FormatOverridesJSON(items)
 		}
-		return formatJSON(env.data.Get().Items)
+		// Row entries point into the snapshot. A formatter may sort its input.
+		return env.o.FormatJSON(cloneData(Data{Items: items}).Items)
 	})
 
 	surface.Dialog(st.JSONOpenSignal(), surface.DialogOptions{

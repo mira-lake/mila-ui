@@ -1221,6 +1221,24 @@ func TestSubmitAddPreservesNextDraft(t *testing.T) {
 	}
 }
 
+func TestFormatterCannotRetargetReset(t *testing.T) {
+	host := newTestHost()
+	host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+	host.sync()
+	o := host.options()
+	o.FormatJSON = func(items []keybindings.Item) string { items[0], items[1] = items[1], items[0]; return "[]" }
+	h := testkit.New(t, func() { keybindings.Panel(&host.state, host.dataSig, o) }, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	host.state.OpenJSONDialog()
+	h.SettleFrames(2)
+	host.state.SetJSONOpen(false)
+	h.SettleFrames(2)
+	clickControl(t, h, ui.RoleButton, "Reset shortcut")
+	if host.items[0].Chord != host.items[0].Default {
+		t.Error("reset missed original row")
+	}
+}
+
 func TestSubmitAddOncePerCallback(t *testing.T) {
 	host := newTestHost()
 	st := &host.state
