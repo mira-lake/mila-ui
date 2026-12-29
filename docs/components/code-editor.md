@@ -66,8 +66,10 @@ as its predecessor. Ordinary typing needs no extra notification. Call
 The toolbar's find, replace and go-to-line buttons close their panel on a second
 click. Switching tools closes the previous panel. Escape and panel close buttons
 remain native. Button emphasis follows the actual native panel, including panels
-opened through shortcuts or host renderers. Toggling line numbers off and on
-restores the previous absolute/relative mode.
+opened through shortcuts or host renderers. Within one mount, toggling line
+numbers off and on restores the previous absolute or relative mode. If the
+editor remounts with line numbers off, the toolbar turns them back on in
+absolute mode.
 
 Enable both `Controls` and `Copy` to show the toolbar action that copies the complete **current editing buffer**
 with its normalized LF line endings. The toolbar shows “Edited text copied”

@@ -33,6 +33,7 @@ Editable source with native find and replace, navigation, multiple carets, foldi
 - For a file draft pass `&doc.Editor`, bind `Revision` to `doc.Revision`, `Modified` to `doc.Dirty` and `ReadOnly` to `func() bool { return !doc.Editable() }`. Call `doc.Refresh()` after direct document field changes.
 - `codeeditor.Options.OnSave` emits intent for a writable, modified draft with saving enabled. Gate pending writes and conflicts with `SaveDisabled`. Confirmation needs a new nonempty disk version. Reconcile `status.SaveUnknown` with `FileDocument.PendingSave()`.
 - `FileDocument.Locate` takes a `codeeditor.FileLocation` with one-based lines and Unicode scalar columns. Repeating an identical location preserves the current mode and caret.
+- The toolbar remembers the line number mode for one mount. After remounting with line numbers off, enabling them selects absolute numbers.
 - Host `editor.State.RenderFindBar` and `editor.State.RenderGoToLine` override the default panels. The host supplies completion candidates via `editor.State.OnCompletion`.
 
 ## Layout & Sizing

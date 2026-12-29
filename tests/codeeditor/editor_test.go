@@ -443,6 +443,14 @@ func TestCodeEditorLineNumberPreferenceFollowsViewOwner(t *testing.T) {
 	if second.LineNumbers != editor.LineNumbersOn {
 		t.Errorf("second editor inherited the first editor's number mode: %v", second.LineNumbers)
 	}
+	state.Set(&first)
+	tt.Frame()
+	if err := tt.Click("Line numbers"); err != nil {
+		t.Fatal(err)
+	}
+	if first.LineNumbers != editor.LineNumbersOn {
+		t.Errorf("remounted editor restored %v, want absolute numbers", first.LineNumbers)
+	}
 }
 
 func TestCodeEditorInvalidHeightUsesDefaultViewport(t *testing.T) {
