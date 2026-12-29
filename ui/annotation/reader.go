@@ -562,6 +562,9 @@ func (r *readerMount) mount() {
 		if !r.alive || next == prevDoc {
 			return
 		}
+		if st.markerClick.reader == r.mountID && !prevDoc.same(next) {
+			st.markerClick = markerClick{}
+		}
 		prevDoc = next
 		r.clearPending()
 		if !next.valid() {

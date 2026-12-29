@@ -696,13 +696,8 @@ func mountParagraphMarker(r *readerMount, noteID uint64) {
 	marker.OnPointer(func(ev ui.PointerEvent) {
 		mouse = markerClick{}
 		if ev.Kind == ui.PointerRelease && ev.Pointer == ui.PointerMouse && ev.Button == 0 {
-			mouse = markerClick{point: ev.Window, noteID: noteID}
+			mouse = markerClick{point: ev.Window, noteID: noteID, reader: r.mountID}
 			c.Post(func() { mouse = markerClick{} })
-		}
-	})
-	ui.OnCleanup(func() {
-		if st.markerClick.noteID == noteID {
-			st.markerClick = markerClick{}
 		}
 	})
 	attachGuardedClick(marker, func() bool {

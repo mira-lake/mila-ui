@@ -432,10 +432,18 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 			}),
 		)
 
+	// Leave the public root's scroll handler available to the host.
+	card.OnScroll(func(ui.ScrollEvent) bool {
+		st.markerClick = markerClick{}
+		return false
+	})
 	var readOnlyBody ui.Element
 	revealCard := func() {
-		if m := &st.markerClick; m.noteID == noteID {
-			m.bounds, m.revealing = rv.root.Bounds(), true
+		// A card already in view needs no reveal. A later manual scroll
+		// should not inherit a guard, nor should a retry undo one.
+		if m := &st.markerClick; m.noteID == noteID && !m.revealed {
+			shown, box := card.Shown(), card.LayoutBounds()
+			m.revealed = shown.H < box.H || shown.W < box.W
 		}
 		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		// In a short viewport the quote may occupy the entire visible card.
@@ -568,7 +576,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 				})
 				mount.ObserveInput(quoteBtn, func(ui.InputEvent) { st.markerClick = markerClick{} })
 				quoteBtn.OnFocus(func(on bool) {
-					if !on && st.markerClick.noteID == noteID {
+					if on && st.markerClick.noteID != noteID {
 						st.markerClick = markerClick{}
 					}
 				})

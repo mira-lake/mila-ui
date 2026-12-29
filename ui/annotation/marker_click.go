@@ -1,37 +1,33 @@
 package annotation
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type markerClick struct {
-	point     ui.Point
-	noteID    uint64
-	bounds    ui.Rect
-	revealing bool
+	point          ui.Point
+	noteID, reader uint64
+	revealed       bool
 }
 
-func (m markerClick) near(x, y float32) bool {
-	return math.Hypot(float64(m.point.X-x), float64(m.point.Y-y)) <= 2
+func (m markerClick) matches(btn ui.Element, x, y float32) bool {
+	// Match in the same coordinate space as input dispatch to avoid a
+	// second rounding step under transformed ancestors.
+	lx, ly, ok := btn.WindowToLocal(m.point.X, m.point.Y)
+	return ok && lx == x && ly == y
 }
 
-// Only the reveal frame may move a remove button beneath the mouse.
-// Later scrolls and layout changes end the guard without taking scroll input.
 func (rv *reviewMount) guardMarkerRepeat() {
 	st := rv.st
-	ui.AfterFrame(func() {
-		m := &st.markerClick
-		if m.noteID == 0 {
-			return
-		}
-		now := rv.root.Bounds()
-		if m.revealing && now.Y != m.bounds.Y {
-			m.bounds, m.revealing = now, false
-		} else if m.revealing || now != m.bounds {
-			*m = markerClick{}
+	// The zero-size probe sees every press as outside, after the target's
+	// input observer has had a chance to consume the pending click.
+	rv.disSentinel.OnPressOutside(func() { st.markerClick = markerClick{} })
+	keyCount := func() int { return len(rv.c.KeysDown()) }
+	readers.WatchSeeded(ui.Untrack(keyCount), keyCount, func(now, prev int) {
+		if now > prev {
+			st.markerClick = markerClick{}
 		}
 	})
 }
@@ -39,12 +35,13 @@ func (rv *reviewMount) guardMarkerRepeat() {
 func (rv *reviewMount) guardRemove(btn ui.Element) func() bool {
 	st := rv.st
 	btn.OnHover(func(in bool) {
-		if !in {
+		// Reflow can also end hover without moving the pointer.
+		if !in && st.markerClick.revealed && btn.Bounds().Contains(st.markerClick.point) {
 			st.markerClick = markerClick{}
 		}
 	})
 	btn.OnPointerMove(func(x, y float32) {
-		if !st.markerClick.near(btn.LocalToWindow(x, y)) {
+		if m := st.markerClick; m.revealed && !m.matches(btn, x, y) {
 			st.markerClick = markerClick{}
 		}
 	})
@@ -57,8 +54,8 @@ func (rv *reviewMount) guardRemove(btn ui.Element) func() bool {
 		}
 		m := st.markerClick
 		st.markerClick = markerClick{}
-		repeat = ev.Pointer == ui.PointerMouse && ev.Button == 0 && m.noteID != 0 && !m.revealing &&
-			m.bounds == rv.root.Bounds() && m.near(btn.LocalToWindow(ev.X, ev.Y))
+		repeat = ev.Pointer == ui.PointerMouse && ev.Button == 0 && m.revealed &&
+			m.matches(btn, ev.X, ev.Y) && rv.validMemo.Peek()
 		if repeat {
 			rv.c.Post(func() { repeat = false })
 		}
