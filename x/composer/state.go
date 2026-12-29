@@ -721,9 +721,6 @@ func (s *State) ClearAttachments(files *dropzone.State) {
 	if s == nil || s.closed || s.att.clearing {
 		return
 	}
-	// Clearing the file selection synchronously invokes attachment observers.
-	s.att.clearing = true
-	defer func() { s.att.clearing = false }()
 	s.retireMaterialHistory()
 	s.retirePreparation()
 	s.clearAttachmentsNoRefresh(files)
@@ -732,6 +729,12 @@ func (s *State) ClearAttachments(files *dropzone.State) {
 
 func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
 	if s != nil {
+		// All draft resets can synchronously invoke attachment observers.
+		if s.att.clearing {
+			return
+		}
+		s.att.clearing = true
+		defer func() { s.att.clearing = false }()
 		s.invalidateAttachmentViewer()
 		s.att.attachmentResetEpoch++
 		removeAllAttachmentAnchors(s)

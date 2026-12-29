@@ -337,3 +337,26 @@ func TestAttachDockResize(t *testing.T) {
 		}
 	}
 }
+
+func TestClearDraftInAttachmentChange(t *testing.T) {
+	for _, op := range []string{"current", "all"} {
+		t.Run(op, func(t *testing.T) {
+			st := composer.NewState()
+			calls := 0
+			clearDraft := st.ClearDraft
+			if op == "all" {
+				clearDraft = st.ClearAllDraftSlots
+			}
+			attachHarness(t, st, composer.Options{Attachments: composer.AttachmentOptions{OnAttachmentsChange: func() {
+				calls++
+				if calls < 3 {
+					clearDraft()
+				}
+			}}})
+			st.ClearAttachments(nil)
+			if calls != 1 {
+				t.Fatalf("nested clears triggered %d notifications", calls)
+			}
+		})
+	}
+}
