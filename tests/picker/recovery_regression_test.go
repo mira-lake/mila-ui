@@ -159,3 +159,69 @@ func TestComboRestoredHighlightVisibleAfterLoading(t *testing.T) {
 		})
 	}
 }
+
+func TestTreeHostDropsFocusedTagAfterRefresh(t *testing.T) {
+	items := []picker.TreeSelectNode{
+		{ID: "a", Label: "Alpha", Selectable: true},
+		{ID: "b", Label: "Beta", Selectable: true},
+	}
+	nodes := ui.NewSignalFunc(items, nil)
+	ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
+	changes := 0
+	h := testkit.New(t, func() {
+		picker.TreeMultiSelect(ids, nil, nodes, picker.TreeMultiSelectOptions{
+			TreeSelectOptions: picker.TreeSelectOptions{
+				Label: prop.Str("Choices"), OnChange: func() { changes++ },
+			},
+		})
+	}, testkit.WithSize(360, 400), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyDown)
+	h.SettleFrames(2)
+	h.Key(ui.Shift, ui.KeyTab)
+	if !h.Focused("Remove Alpha") {
+		t.Fatal("missing initial tag focus")
+	}
+
+	nodes.Set(items[1:])
+	h.SettleFrames(3)
+	ids.Set([]string{})
+	h.SettleFrames(3)
+	row := h.MustAccessByRole(ui.RoleTreeItem, "Beta")
+	if !row.Focused || changes != 0 {
+		t.Errorf("Beta focused=%t, changes=%d, want true and 0",
+			row.Focused, changes)
+	}
+	h.Key(0, ui.KeyEnter)
+	if !slices.Equal(ids.Peek(), []string{"b"}) || changes != 1 {
+		t.Fatalf("after Enter ids=%v, changes=%d, want [b] and 1",
+			ids.Peek(), changes)
+	}
+
+	t.Run("partial-drop-keeps-popup-focus", func(t *testing.T) {
+		partialNodes := ui.NewSignalFunc(items, nil)
+		partialIDs := ui.NewSignalFunc([]string{"a", "b"}, slices.Equal)
+		h2 := testkit.New(t, func() {
+			picker.TreeMultiSelect(partialIDs, nil, partialNodes, picker.TreeMultiSelectOptions{
+				TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Choices")},
+			})
+		}, testkit.WithSize(360, 400), testkit.WithReduceMotion(true))
+		h2.SetLocale("en")
+		h2.Key(0, ui.KeyTab)
+		h2.Key(0, ui.KeyDown)
+		h2.SettleFrames(2)
+		h2.Key(ui.Shift, ui.KeyTab)
+		h2.Key(ui.Shift, ui.KeyTab)
+		if !h2.Focused("Remove Alpha") {
+			t.Fatal("missing initial Alpha tag focus")
+		}
+		partialNodes.Set(items[1:])
+		h2.SettleFrames(3)
+		partialIDs.Set([]string{"b"})
+		h2.SettleFrames(3)
+		if !h2.MustAccessByRole(ui.RoleTreeItem, "Beta").Focused {
+			t.Fatal("expected focus on Beta after host dropped focused tag")
+		}
+	})
+}

@@ -927,15 +927,20 @@ func mountTreeSelect(
 								return !ro.hasStatusPeek()
 							},
 							func(byKey bool) {
-								if sn := popupSnapMemo.Peek(); sn != nil {
-									target, _ := sn.resolveFocus(isExpandedPeek, activeIDSig.Peek(), peekFirstSelected())
-									if target != "" {
-										if byKey {
-											focusRow(target, true)
-										} else {
-											focusAfterPointerEdit(target)
+								if !alive || !openSig.Peek() || !panel.Valid() || panelEl != panel || dis.Peek() {
+									return
+								}
+								if !ro.hasStatusPeek() {
+									if sn := popupSnapMemo.Peek(); sn != nil {
+										target, _ := sn.resolveFocus(isExpandedPeek, activeIDSig.Peek(), peekFirstSelected())
+										if target != "" {
+											if byKey {
+												focusRow(target, true)
+											} else {
+												focusAfterPointerEdit(target)
+											}
+											return
 										}
-										return
 									}
 								}
 								if triggerEl.Valid() && !dis.Peek() {

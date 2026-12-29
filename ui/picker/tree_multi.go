@@ -190,6 +190,19 @@ func mountTreeMultiTags(
 		return slices.Clone(selected.Get())
 	}, slices.Equal)
 
+	if tagNav != nil && onRemoved != nil {
+		readers.WatchFunc(idsMemo.Get, func(_, _ []string) {
+			if !tagNav.region.Valid() || !ui.Untrack(tagNav.region.FocusWithin) {
+				return
+			}
+			c.Post(func() {
+				if !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin) {
+					onRemoved(true)
+				}
+			})
+		}, slices.Equal)
+	}
+
 	ui.Show(func() bool { return len(idsMemo.Get()) == 0 }, func() {
 		ui.Row().Style(s.Height(treeMultiChipHeight+2*treeMultiTagPad), s.Padding(0, 12), s.Align(s.Center)).Children(func() {
 			ui.Text(func() string { return treeMultiCountText(c, 0) }).
