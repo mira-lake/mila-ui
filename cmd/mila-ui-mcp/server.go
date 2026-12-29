@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -272,21 +273,29 @@ func (s *server) callTool(name string, raw json.RawMessage) (any, *rpcError) {
 		if err := decodeObject(raw, &args, name); err != nil {
 			return nil, invalidParams(err.Error())
 		}
-		hasDoc := func(candidate string) bool {
-			if s.source == nil {
-				return false
-			}
-			info, err := fs.Stat(s.source, candidate+"/doc.go")
-			return err == nil && !info.IsDir()
-		}
-		pkg := normalizePackage(args.Pkg, hasDoc)
-		if !isPublicPackagePath(pkg) {
+		candidates := packageCandidates(args.Pkg)
+		if !isPublicPackagePath(candidates[0]) {
 			return nil, invalidParams("pkg must name a public ui or x package")
 		}
-		if !hasDoc(pkg) {
-			return toolResult{[]toolContent{{"text", "No public package " + pkg}}, true}, nil
+		err = fmt.Errorf("No public package %s", candidates[0])
+		for _, pkg := range candidates {
+			if s.source == nil {
+				break
+			}
+			path := pkg + "/doc.go"
+			info, probeErr := fs.Stat(s.source, path)
+			if errors.Is(probeErr, fs.ErrNotExist) {
+				continue
+			}
+			if probeErr != nil {
+				err = fmt.Errorf("inspect %s: %w", path, probeErr)
+			} else if info.IsDir() {
+				err = fmt.Errorf("%s is a directory", path)
+			} else {
+				result, err = readPackageAPI(s.source, pkg)
+			}
+			break
 		}
-		result, err = readPackageAPI(s.source, pkg)
 	case "get_component_example":
 		var args struct {
 			Target string `json:"target"`

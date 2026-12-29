@@ -313,10 +313,17 @@ func (s *inputScanner) scanGuides() ([]guideSourceFile, [sha256.Size]byte, error
 			s.addString(name)
 			data, err := s.addFile(s.join(componentGuidesDir, name), entry)
 			if err != nil {
-				return nil, [sha256.Size]byte{}, err
+				if s.stamp != nil {
+					return nil, [sha256.Size]byte{}, err
+				}
+				err = fmt.Errorf("read guide %s: %w", name, err)
+				s.addByte(1)
+				s.addString(err.Error())
+			} else {
+				s.addByte(0)
 			}
 			if s.keep {
-				files = append(files, guideSourceFile{name: name, data: data})
+				files = append(files, guideSourceFile{name: name, data: data, err: err})
 			}
 		}
 	}

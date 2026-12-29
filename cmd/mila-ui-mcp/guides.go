@@ -18,6 +18,7 @@ var guideSlugPattern = catalogref.GuideSlugPattern
 type guideSourceFile struct {
 	name string
 	data []byte
+	err  error
 }
 
 type componentGuide struct {
@@ -44,6 +45,7 @@ type guideCatalog struct {
 	byPackage       map[string][]string
 	formsByGuide    map[string][]string
 	errorsByPackage map[string]error
+	readFailed      bool
 }
 
 func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCatalog {
@@ -72,28 +74,26 @@ func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCa
 	}
 	for _, file := range files {
 		slug := strings.TrimSuffix(file.name, ".md")
-		var (
-			meta catalogref.GuideMeta
-			body string
-			err  error
-		)
-		if catalogref.CanonicalPackagesFor(slug) != nil {
-			meta, body, err = catalogref.ParseRegisteredGuide(slug, file.data)
-		} else {
-			meta, body, err = catalogref.ParseGuide(slug, file.data)
+		var meta catalogref.GuideMeta
+		var body string
+		canonical := catalogref.CanonicalPackagesFor(slug)
+		err := file.err
+		catalog.readFailed = catalog.readFailed || err != nil
+		if err == nil {
+			if canonical != nil {
+				meta, body, err = catalogref.ParseRegisteredGuide(slug, file.data)
+			} else {
+				meta, body, err = catalogref.ParseGuide(slug, file.data)
+			}
 		}
 		if err != nil {
 			catalog.bySlug[slug] = guideRecord{err: err}
-			// Scope parse errors to packages associated with this slug so
-			// unrelated package lookups keep working.
-			affected := map[string]bool{}
-			for _, pkg := range catalogref.CanonicalPackagesFor(slug) {
-				affected[pkg] = true
+			// A form can link to a guide owned by another package.
+			affected := canonical
+			if affected == nil {
+				affected = sortedKeys(formPackagesByGuide[slug])
 			}
-			for pkg := range formPackagesByGuide[slug] {
-				affected[pkg] = true
-			}
-			for pkg := range affected {
+			for _, pkg := range affected {
 				if catalog.errorsByPackage[pkg] == nil {
 					catalog.errorsByPackage[pkg] = err
 				}

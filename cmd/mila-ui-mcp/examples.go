@@ -198,26 +198,34 @@ func trimPublicPackageRoot(pkg string) string {
 	return pkg
 }
 
-func normalizePackage(raw string, exists func(string) bool) string {
+func packageCandidates(raw string) []string {
 	trimmed := strings.TrimSpace(raw)
 	if pkg, hadModule := strings.CutPrefix(trimmed, modulePath+"/"); hadModule {
-		return pkg
+		return []string{pkg}
 	}
 	if hasPublicPackagePrefix(trimmed) {
-		return trimmed
+		return []string{trimmed}
 	}
 	if trimmed == "" || !fs.ValidPath(trimmed) {
-		return "ui/" + trimmed
+		return []string{"ui/" + trimmed}
 	}
-	if exists != nil {
-		for _, root := range publicPackageRoots {
-			candidate := root + "/" + trimmed
-			if exists(candidate) {
-				return candidate
+	var candidates []string
+	for _, root := range publicPackageRoots {
+		candidates = append(candidates, root+"/"+trimmed)
+	}
+	return candidates
+}
+
+func normalizePackage(raw string, exists func(string) bool) string {
+	candidates := packageCandidates(raw)
+	if len(candidates) > 1 && exists != nil {
+		for _, pkg := range candidates {
+			if exists(pkg) {
+				return pkg
 			}
 		}
 	}
-	return "ui/" + trimmed
+	return candidates[0]
 }
 
 func boundedText(s string, limit int) string {
