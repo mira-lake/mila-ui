@@ -739,6 +739,15 @@ func collectDroppedAttachmentRefs(before, after []composercore.TrackedRef) []com
 	return dropped
 }
 
+// Labels can point to files supplied before the first mount. Hiding
+// the bar preserves that link until the source replaces its selection.
+func (s *State) anchorFiles() *dropzone.State {
+	if o := s.mountedOptions; o != nil && o.Attachments.Files != nil && !s.HasActiveCheckout() && s.currentFileSelection(o.Attachments.Files) {
+		return o.Attachments.Files
+	}
+	return s.draftFiles()
+}
+
 func removeBackingAttachmentsForDroppedAnchors(
 	state *State,
 	files *dropzone.State,
@@ -750,7 +759,7 @@ func removeBackingAttachmentsForDroppedAnchors(
 	}
 	// Hidden files still belong to their draft when the user edits its anchors.
 	if files == nil {
-		files = state.draftFiles()
+		files = state.anchorFiles()
 	}
 	// An ID only identifies a file within its original selection.
 	if !state.currentFileSelection(files) || state.HasActiveCheckout() && !state.checkoutFilesAvailable() {

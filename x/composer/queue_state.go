@@ -326,6 +326,7 @@ func (s *State) selectCheckoutMessage(index int) {
 // CommitCheckout saves all edits in the checked-out turn and restores the
 // stashed main draft. Clearing a message removes just that message. Clearing
 // the last message removes the turn. Pending file preparation blocks commit.
+// Commit returns false if another owner has taken over the file selection.
 func (s *State) CommitCheckout() bool {
 	if s == nil || s.closed || s.orch.orchestration.Checkout == nil || !s.checkoutFilesAvailable() ||
 		s.pendingFiles(s.draftFiles()) {
@@ -346,8 +347,10 @@ func (s *State) CommitCheckout() bool {
 // CancelCheckout discards edits to the checked-out block, restores the original
 // block verbatim in its queue slot, and restores any automatically stashed main
 // draft into the editor. Edits saved by switching to this block are unaffected.
+// After a file takeover, cancellation leaves the new files intact and discards the stashed files.
 func (s *State) CancelCheckout() bool {
-	if s == nil || s.closed || s.orch.orchestration.Checkout == nil || !s.canDiscardCheckoutEdits() {
+	if s == nil || s.closed || s.orch.orchestration.Checkout == nil ||
+		!s.checkoutFilesLost(s.orch.checkoutFileStash.files) && !s.checkoutFilesAvailable() {
 		return false
 	}
 	restored, ok := s.orch.orchestration.CancelCheckout()

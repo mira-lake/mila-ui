@@ -1069,7 +1069,7 @@ func TestHiddenExternalSelection(t *testing.T) {
 					f.state.CommitCheckout()
 				}
 			}
-			if data, _ := files.ItemData("b"); string(data) != "host" || !f.state.HasActiveCheckout() || len(f.state.OrchestrationBlocks()[0].Messages[0].Attachments) != 0 {
+			if data, _ := files.ItemData("b"); string(data) != "host" || f.state.HasActiveCheckout() != (action != "cancel") || len(f.state.OrchestrationBlocks()[0].Messages[0].Attachments) != 0 {
 				t.Fatalf("checkout=%t files=%+v", f.state.HasActiveCheckout(), files.Summaries())
 			}
 		})

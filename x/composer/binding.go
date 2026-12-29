@@ -158,7 +158,6 @@ type composerFrame struct {
 }
 
 type composerBinding struct {
-	fileConfig    uint64
 	ctx           *ui.Context
 	state         *State
 	gate          *composerface.HostGate

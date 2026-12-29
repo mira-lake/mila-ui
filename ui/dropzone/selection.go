@@ -3,6 +3,7 @@ package dropzone
 import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 
 func (s *State) setNormalizedItems(incoming []Item, draftOwner any) {
+	s.owner = draftOwner
 	previousThumbs := s.thumbs
 	s.thumbs = thumbnailSelection{}
 	gen := s.core.ResetLiveForReplace()
@@ -13,12 +14,12 @@ func (s *State) setNormalizedItems(incoming []Item, draftOwner any) {
 		if s.core.Closed() {
 			break
 		}
-		s.appendRestoredItem(item, previousThumbs, plan, draftOwner)
+		s.appendRestoredItem(item, previousThumbs, plan)
 	}
 	previousThumbs.retire(s)
 }
 
-func (s *State) appendRestoredItem(item Item, previousThumbs thumbnailSelection, plan *dropzonecore.ReplaceIDPlan, draftOwner any) {
+func (s *State) appendRestoredItem(item Item, previousThumbs thumbnailSelection, plan *dropzonecore.ReplaceIDPlan) {
 	entry := entryFromItem(item)
 	entry.NormalizeRestored()
 	preview := entryPreview(entry.Preview)
@@ -36,6 +37,5 @@ func (s *State) appendRestoredItem(item Item, previousThumbs thumbnailSelection,
 	if owner != nil {
 		s.adoptThumbnail(preview, owner)
 	}
-	entry.DraftOwner = draftOwner
 	s.core.AppendLive(entry)
 }

@@ -276,14 +276,17 @@ func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]
 		s.inputRevision++
 		order, draftOwner = s.inputRevision, s.activeOwner()
 	}
-	if single {
-		// A parked draft can be overtaken by a later input. Supersede
-		// earlier batches only after the replacement passes validation.
-		s.discardBatches(func(b *asyncPreparedBatch) bool { return b.order < order })
+	// A detached direct input must not reclaim a later host selection.
+	// Parked draft drops wait for their own binding to resume.
+	if single || s.owner != draftOwner {
+		s.discardBatches(func(b *asyncPreparedBatch) bool {
+			if b.order >= order || draftOwner != nil && b.draft != nil && b.draft != s.draft {
+				return false
+			}
+			return single || b.draft == nil && b.draftOwner != nil && b.draftOwner != draftOwner
+		})
 	}
-	for i := range added {
-		added[i].DraftOwner = draftOwner
-	}
+	s.owner = draftOwner
 	oldCancels, epoch := s.core.CommitAdded(added, single, func(old dropzonecore.Entry) {
 		s.removeThumbnail(entryPreview(old.Preview))
 	})

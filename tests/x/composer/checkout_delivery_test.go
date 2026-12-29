@@ -106,7 +106,7 @@ func TestDetachedDeliveryHostInput(t *testing.T) {
 			show.Set(true)
 			h.Frame()
 			n := files.Len()
-			if n == 0 || st.CommitCheckout() || st.CancelCheckout() || files.Len() != n {
+			if n == 0 || st.CommitCheckout() || !st.CancelCheckout() || files.Len() != n {
 				t.Fatalf("changed host selection %v", files.Summaries())
 			}
 		})

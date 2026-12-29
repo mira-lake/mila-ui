@@ -346,7 +346,7 @@ func TestCheckoutFileAdmission(t *testing.T) {
 				}
 			})
 			if host {
-				if st.CommitCheckout() || st.CancelCheckout() || files.Len() != 1 || files.HasItem("x") || len(st.OrchestrationBlocks()[0].Messages[0].Attachments) != 0 {
+				if st.CommitCheckout() || !st.CancelCheckout() || files.Len() != 1 || files.HasItem("x") || len(st.OrchestrationBlocks()[0].Messages[0].Attachments) != 0 {
 					t.Fatalf("host lost %v", files.Summaries())
 				}
 			} else {
@@ -388,7 +388,7 @@ func TestCheckoutRejectsFilesFromAnotherDraft(t *testing.T) {
 	files.AddCandidates([]dropzone.Candidate{{Name: "other.txt", Data: []byte("other")}})
 	active.Set(a)
 	h.Frame()
-	if a.CommitCheckout() || a.CancelCheckout() || files.Len() != 1 {
+	if a.CommitCheckout() || !a.CancelCheckout() || files.Len() != 1 {
 		t.Fatal("checkout adopted a file from another draft")
 	}
 }

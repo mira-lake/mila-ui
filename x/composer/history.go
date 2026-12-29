@@ -57,7 +57,7 @@ func (s *State) recordMaterialEdit(text, display string, refs []composercore.Tra
 }
 
 func (h *materialHistory) capture(s *State, refs []composercore.TrackedRef) {
-	files := s.draftFiles()
+	files := s.anchorFiles()
 	if h.source.Value() == nil && s.currentFileSelection(files) {
 		h.source = weak.Make(files)
 		h.epoch = files.Epoch()
@@ -135,7 +135,7 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 	rev := s.ed.draftRevision
 	enabled := files != nil
 	if !enabled {
-		files = s.draftFiles()
+		files = s.anchorFiles()
 	}
 	current := s.currentFileSelection(files) && (!s.HasActiveCheckout() || s.checkoutFilesAvailable())
 	same := current && h.sameSource(files)
@@ -172,7 +172,7 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 		h.files = nil
 	}
 	if len(remove) > 0 || len(h.files) > 0 {
-		publish = dropzonecore.ApplyHistoryItems(files, remove, h.files)
+		publish = dropzonecore.ApplyHistoryItems(files, weak.Make(s), remove, h.files)
 		s.att.knownFileIDs = fileIDs(files)
 	}
 	for _, ref := range s.ed.refs {
@@ -248,14 +248,14 @@ func (s *State) archivedAttachmentAnchorRestorable(ref composercore.TrackedRef, 
 	if _, ok := s.att.attachmentAnchors[ref.ID]; ok {
 		return true
 	}
-	if anchorFromRef(ref).Category != "paste" && s.draftCardIndex(ref.ID) < 0 && h.hadFiles && !h.sameSource(s.draftFiles()) {
+	if anchorFromRef(ref).Category != "paste" && s.draftCardIndex(ref.ID) < 0 && h.hadFiles && !h.sameSource(s.anchorFiles()) {
 		return false
 	}
 	cat := ref.Category
 	if cat == "" {
 		cat = ref.Meta["anchor_kind"]
 	}
-	return s.hasBackingAnchorTarget(s.draftFiles(), ref.ID, cat)
+	return s.hasBackingAnchorTarget(s.anchorFiles(), ref.ID, cat)
 }
 
 // A keyboard completion can replace a selection with an identically

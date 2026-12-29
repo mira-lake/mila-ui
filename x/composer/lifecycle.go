@@ -152,7 +152,6 @@ func (o *orchestrationState) close() {
 	o.checkoutPendingText = nil
 	o.orchestration = composercore.OrchestrationQueue{}
 	o.activeFiles = nil
-	o.mountedFiles = nil
 	o.orchScroll = ui.NewScrollState()
 }
 
@@ -166,12 +165,11 @@ func (s *State) detachMount() {
 	s.ed.hasLineBounds = false
 	s.ed.minLines = 0
 	s.ed.maxLines = 0
-	if files := s.orch.mountedFiles; files != nil {
+	if files := s.draftFiles(); files != nil && files != s.att.internalFiles {
 		s.tray.draftBox.detachedFiles = files.Len() > 0
 	}
 	s.releaseFileSource()
 	s.mountedOptions = nil
-	s.orch.mountedFiles = nil
 	s.ed.editorLines = ui.TextLines{}
 	s.retireTransientUI()
 	s.comp.syncMentionQuery(completionSession{}, nil)

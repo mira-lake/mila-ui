@@ -219,7 +219,6 @@ func (o BatchOptions) current() bool {
 
 func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o BatchOptions, previewID string, prepare func() ([]Candidate, string)) {
 	s.inputRevision++
-	s.preparationInput, s.preparationEpoch = s.inputRevision, s.core.Epoch()
 	draftOwner := s.activeOwner()
 	s.asyncMu.Lock()
 	batch := &asyncPreparedBatch{order: s.inputRevision, draftOwner: draftOwner, cancel: make(chan struct{}), lease: lease, options: o, previewID: previewID}
@@ -275,7 +274,7 @@ func (s *State) PendingAsync() bool {
 	if s == nil {
 		return false
 	}
-	return s.pending(s.draft)
+	return s.pending(s.draft, false)
 }
 
 // FlushAsync waits for any in-flight background file or image preparation jobs
@@ -356,7 +355,12 @@ func (s *State) drainAsync() bool {
 
 	applied := false
 	for {
-		draft := s.activeDraft()
+		draft := s.draft
+		if s.actor != nil {
+			if _, enabled := s.actor(); !enabled {
+				draft = nil
+			}
+		}
 		s.asyncMu.Lock()
 		i := s.nextBatch(draft)
 		if i < 0 || !s.asyncBatches[i].ready {

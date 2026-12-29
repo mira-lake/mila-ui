@@ -5,9 +5,11 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -317,7 +319,6 @@ type trayState struct {
 type orchestrationState struct {
 	orchestration       composercore.OrchestrationQueue
 	activeFiles         *dropzone.State
-	mountedFiles        *dropzone.State
 	checkoutFileStash   draftFileStash
 	checkoutFiles       []QueuedAttachment
 	checkoutFileVersion uint64
@@ -742,13 +743,15 @@ func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
 // Suppress only a recursive notification for the same empty source.
 // An observer can switch slots and restore new files into that source.
 func (s *State) clearFileSelection(files *dropzone.State) {
-	if files == nil || !s.ownsFileSource(files) || s.att.clearing == files && files.Len() == 0 {
+	if files == nil || !s.ownsFileSource(files) || s.HasActiveCheckout() && s.checkoutFilesLost(files) || s.att.clearing == files && files.Len() == 0 {
 		return
 	}
 	prev := s.att.clearing
 	s.att.clearing = files
 	defer func() { s.att.clearing = prev }()
-	s.transferFileSelection(files, func() { files.Clear() })
+	s.transferFileSelection(files, func() {
+		dropzonecore.RestoreDraftFiles(files, []dropzone.Item(nil), weak.Make(s), s.HasActiveCheckout())
+	})
 }
 
 func (s *State) resetCompletionPopup() {

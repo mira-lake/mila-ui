@@ -29,7 +29,7 @@ func TestHistoryPreview(t *testing.T) {
 		s.Remove("a")
 		tt := ui.NewTester(func() {
 			if !s.HasItem("a") {
-				if publish := s.applyHistoryItems(nil, []dropzonecore.HistoryItem{item}); publish != nil {
+				if publish := s.applyHistoryItems(nil, nil, []dropzonecore.HistoryItem{item}); publish != nil {
 					publish()
 				}
 				if !s.HasItem("a") {
@@ -63,7 +63,7 @@ func TestHistoryUpload(t *testing.T) {
 		}
 	}, OnUpload: func(_ Item, a UploadAttempt) func() { events = append(events, "upload"); a.Complete(); return nil }})
 	it := dropzonecore.HistoryItem{Entry: dropzonecore.Entry{ID: "a", Name: "a.txt", Status: dropzonecore.StatusUploading}}
-	if publish := s.applyHistoryItems(nil, []dropzonecore.HistoryItem{it}); publish != nil {
+	if publish := s.applyHistoryItems(nil, nil, []dropzonecore.HistoryItem{it}); publish != nil {
 		publish()
 	}
 	if len(events) != 3 || events[0] != "start" || events[1] != "upload" || events[2] != "result" {

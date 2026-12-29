@@ -10,9 +10,14 @@ import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 // release owned previews. StashSelection returns 0 for an empty live selection
 // or a nil or closed State.
 func (s *State) StashSelection() uint64 {
+	return s.stashSelection(s.activeOwner())
+}
+
+func (s *State) stashSelection(owner any) uint64 {
 	if s == nil || s.core.Closed() {
 		return 0
 	}
+	s.owner = owner
 	hasLiveAux := s.thumbs.owned > 0
 	if s.core.Len() == 0 && !hasLiveAux && !s.core.HasActiveUploads() {
 		return 0
@@ -38,6 +43,10 @@ func (s *State) StashSelection() uint64 {
 // completion receipts, and preview bitmaps. Superseded live uploads are
 // canceled and superseded owned thumbnails are released.
 func (s *State) RestoreSelection(id uint64) bool {
+	return s.restoreSelection(id, s.activeOwner())
+}
+
+func (s *State) restoreSelection(id uint64, owner any) bool {
 	if s == nil || s.core.Closed() || id == 0 {
 		return false
 	}
@@ -49,6 +58,7 @@ func (s *State) RestoreSelection(id uint64) bool {
 	if !ok {
 		return false
 	}
+	s.owner = owner
 	oldThumbnails := s.thumbs
 	if restored, ok := restoredAux.(*thumbnailSelection); ok && restored != nil {
 		s.thumbs = *restored
