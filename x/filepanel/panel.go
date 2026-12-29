@@ -195,6 +195,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			state.SelectedPath = d.Document.Path
 		} else if isEmpty && state.hasWasEmptyDoc && !state.wasEmptyDoc {
 			state.SelectedPath = ""
+			state.Tree.SetSelected("")
 		}
 		state.wasEmptyDoc = isEmpty
 		state.hasWasEmptyDoc = true
