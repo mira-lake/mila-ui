@@ -13,6 +13,8 @@
 
 Keep the last saved text in `Document.Content` and its version in `Revision`. To resume unsaved work, set `Document.Draft` to a pointer to an immutable string. A pointer to `""` restores an empty draft. A nil pointer loads the saved text. The editor reads the draft once on load. Source edits preserve individual line endings in change callbacks, drafts, and save requests. Rich Markdown keeps unchanged line endings and uses CRLF for new or changed lines only when it outnumbers LF in the loaded snapshot. Clear only the draft that was saved.
 
+`Document.Loading` replaces the editor with a loading indicator and clears editor focus. When refreshing an open file in the background, keep `Loading` false and publish the new revision when the content arrives.
+
 Both editors call `OnSave(req filepanel.SaveRequest, complete func(revision string, err error))`. Write `req.Content` to `req.Path`. Check `req.Revision` against storage first. It identifies the version the draft derives from, which can differ from the latest version published by the host. Each state assigns increasing request IDs across resets.
 
 One `State` or `ViewState` instance allows one outstanding write per document. Coordinate other instances and direct writes to the same file in the host. Further save requests during that write coalesce into a single follow-up. After completion the editor sends the latest changed draft against the confirmed version unless a conflict prevents it. Returning to the submitted text avoids a duplicate write.

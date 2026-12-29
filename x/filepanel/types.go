@@ -135,7 +135,9 @@ type Document struct {
 	Binary bool
 	// TooLarge renders a calm guardrail card instead of mounting an inline editor.
 	TooLarge bool
-	// Loading displays an inline loading indicator while the host fetches content.
+	// Loading replaces the editor with a loading indicator and clears editor focus.
+	// For background refreshes, keep Loading false and publish the new revision
+	// when the content arrives.
 	Loading bool
 	// RenderPreview optionally renders a host-owned preview inside the viewer body
 	// when preview mode is active for KindHTML.
