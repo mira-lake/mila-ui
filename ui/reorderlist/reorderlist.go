@@ -442,6 +442,11 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		})
 	}
 
+	// A pending selection can suspend the source watch while a drag leaves view.
+	readers.WatchBool(ctrl.rootInView.Get, func(_, _ bool) {
+		ctrl.refreshSnapshot()
+	})
+
 	readers.WatchBool(ctrl.effDis.Get, func(dis, _ bool) {
 		if !ctrl.alive {
 			return
@@ -757,7 +762,6 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		_ = prop.ReadText(o.SelectedID)
 		_ = baseReduced.Get()
 		_ = ctrl.effDis.Get()
-		_ = ctrl.rootInView.Get()
 		_ = ctrl.rootSize.Get()
 		_ = ctrl.winHidden.Get()
 		_ = ctrl.winActive.Get()
