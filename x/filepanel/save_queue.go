@@ -395,7 +395,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		}
 	}
 	if !active && q.flight == nil && (!dirty || q.reload) {
-		p.retire(q)
+		p.releaseClean(q)
 	} else if active && !q.reload && !q.paused() && q.flight == nil && dirty && !f.detached && q.autoEnabled && !p.activeTarget() {
 		p.target = q.key
 	}

@@ -710,7 +710,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	state.save.begin()
 	defer state.save.end()
 	// A relative path and revision only identify a document within its root.
-	rootChanged := (len(state.save.paths) != 0 || len(state.save.releases) != 0 || state.lastDocKind != KindAuto || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath
+	rootChanged := (len(state.save.paths) != 0 || len(state.save.recent) != 0 || len(state.save.releases) != 0 || state.lastDocKind != KindAuto || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath
 	if rootChanged {
 		state.retireRoot()
 		syncFilesDocument(state, data.RootPath, nil, KindAuto, false)

@@ -8,6 +8,29 @@ import (
 	"github.com/mira-lake/mila-ui/x/filepanel"
 )
 
+func TestReturnBeforeSavedSnapshot(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := openSession(t, path, false)
+			w.leaveDocument()
+			w.replies[0]("2", nil)
+			w.selectDocument(w.doc.Peek())
+			if got := w.panelText(path); got != "B" {
+				t.Errorf("reopened %q", got)
+			}
+			clickEditorBody(t, w.Tester, path)
+			w.replace("C")
+			w.publish("2", "B")
+			w.Frame()
+			if got := w.panelText(path); got != "C" {
+				t.Fatalf("echo replaced edit with %q", got)
+			}
+			w.save()
+			w.expectWrites(t, 2, "2", "C")
+		})
+	}
+}
+
 func TestSourceCommitBeforeDeparture(t *testing.T) {
 	w := mountSession(t, "doc.md", true, 760)
 	w.Key(ui.Cmd, ui.KeyA)

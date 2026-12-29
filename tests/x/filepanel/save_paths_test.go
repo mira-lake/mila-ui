@@ -134,7 +134,7 @@ func TestPanelReturnOrder(t *testing.T) {
 						}
 						w.selectDocument(&filepanel.Document{Path: path, Revision: host.rev, Content: host.text})
 						want := host.text
-						if !done && host.mode == "same" {
+						if host.mode == "same" {
 							want = "B"
 						}
 						if edit {
@@ -156,7 +156,7 @@ func TestPanelReturnOrder(t *testing.T) {
 						}
 						if edit {
 							base := host.rev
-							if !done && host.mode == "same" {
+							if host.mode == "same" {
 								base = "2"
 							}
 							w.expectWrites(t, 2, base, want)
@@ -204,7 +204,10 @@ func TestPanelCloseLastTab(t *testing.T) {
 				w.expectWrites(t, 2, "1", "C")
 				return
 			}
-			w.expectWrites(t, 2, "1", "B")
+			w.expectWrites(t, 1, "1", "B")
+			if w.panel.HasUnsavedChanges("doc.go") {
+				t.Fatal("the confirmed draft was reopened as dirty")
+			}
 		})
 	}
 }

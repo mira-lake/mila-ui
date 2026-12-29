@@ -96,8 +96,8 @@ func TestSaveNotificationFlushesAnotherPath(t *testing.T) {
 			} else {
 				w.expectWrites(t, 2, "other", "XY")
 				w.selectDocument(w.doc.Peek())
-				if w.panel.Code.Buffer == buf || w.panelText("doc.go") != "A" {
-					t.Fatal("clean session survived its completion")
+				if w.panel.Code.Buffer == buf || w.panelText("doc.go") != "B" || w.panel.Code.Buffer.CanUndo() {
+					t.Fatal("expected a fresh editor at the confirmed version")
 				}
 			}
 		})

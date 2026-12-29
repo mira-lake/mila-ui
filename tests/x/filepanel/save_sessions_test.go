@@ -361,16 +361,15 @@ func TestSessionChangeInsideSaveNotification(t *testing.T) {
 				t.Fatal("save did not notify the host")
 			}
 			if mode == "return" || mode == "return-published" {
-				// The clean departed session has retired. Reopening derives
-				// the draft from the version actually published by the host.
+				// Both delivery orders reopen the same confirmed version.
 				w.expectWrites(t, 1, "1", "B")
-				if w.panelText("doc.go") != w.doc.Peek().Content {
-					t.Fatal("reopened the retired session")
+				if w.panelText("doc.go") != "B" {
+					t.Fatal("lost the confirmed version")
 				}
 				clickEditorBody(t, w.Tester, "doc.go")
 				w.replace("D")
 				w.save()
-				w.expectWrites(t, 2, w.doc.Peek().Revision, "D")
+				w.expectWrites(t, 2, "2", "D")
 				return
 			}
 			w.expectWrites(t, 2, "2", "BC")

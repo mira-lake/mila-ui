@@ -49,6 +49,7 @@ type savePipeline struct {
 	nextID    uint64
 	mdReceipt uint64
 	paths     map[string]*saveSession
+	recent    []confirmedFile
 	view      bool
 	source    func(docSyncKey) (*Document, bool)
 	onSaved   func(string, func() string)

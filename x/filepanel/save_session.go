@@ -1,6 +1,8 @@
 package filepanel
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -136,6 +138,51 @@ func (p *savePipeline) applyMarkdownConfirmation(q *saveSession, committed saveA
 	return dirty
 }
 
+// A successful receipt can precede the host snapshot by several tab
+// switches. Keep the confirmed bytes without retaining an editor or history.
+type confirmedFile struct {
+	key   docSyncKey
+	owned []string
+	text  string
+}
+
+func (p *savePipeline) releaseClean(q *saveSession) {
+	if !q.reload && q.key.revision != q.base && q.hasDocument() {
+		const limit = 16
+		if len(p.recent) == limit {
+			p.recent = slices.Delete(p.recent, 0, 1)
+		}
+		key := q.key
+		key.revision = q.base
+		a := q.capture()
+		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind)})
+	}
+	p.retire(q)
+}
+
+func (p *savePipeline) restoreConfirmed(q *saveSession) {
+	for i, saved := range p.recent {
+		if saved.key.path != q.key.path {
+			continue
+		}
+		p.recent = slices.Delete(p.recent, i, i+1)
+		if saved.key.kind != q.key.kind {
+			return
+		}
+		q.owned = saved.owned
+		if saved.key.revision == q.key.revision || !slices.Contains(saved.owned, q.key.revision) {
+			return
+		}
+		q.base = saved.key.revision
+		if q.key.kind == KindMarkdown {
+			q.markdown = &markdownDraft{text: saved.text, saved: saved.text}
+		} else {
+			q.buffer = editor.NewBuffer(saved.text)
+		}
+		return
+	}
+}
+
 func (p *savePipeline) retire(q *saveSession) {
 	if p.queue == q {
 		p.queue = nil
@@ -167,6 +214,7 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 			if p.paths == nil {
 				p.paths = make(map[string]*saveSession)
 			}
+			p.restoreConfirmed(q)
 			p.paths[key.path] = q
 		}
 	} else {
@@ -241,7 +289,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		return
 	}
 	if !q.dirty() {
-		p.retire(q)
+		p.releaseClean(q)
 	} else if flush && q.key.path != "" && !q.failed {
 		p.start(q, q.capture(), send)
 	}

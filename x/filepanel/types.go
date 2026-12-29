@@ -427,6 +427,7 @@ func (s *State) discardSessions() {
 		s.save.retire(q)
 	}
 	s.save.queue, s.save.paths, s.save.releases = nil, nil, nil
+	s.save.recent = nil
 	s.save.releaseDetached()
 }
 
