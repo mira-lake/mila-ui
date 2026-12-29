@@ -697,3 +697,51 @@ func TestRowConfirmationReportsRealBinding(t *testing.T) {
 		t.Fatalf("unexpected conflict: %v", got)
 	}
 }
+
+func TestConflictRefreshPreservesExternalFocus(t *testing.T) {
+	var st keybindings.State
+	d := shortcut.NewChord(ui.Cmd, ui.KeyD)
+	rows := []keybindings.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta", Chord: d, Default: d},
+	}
+	data := ui.NewSignalFunc(keybindings.Data{Items: rows}, nil)
+	var other ui.Element
+	var ctx *ui.Context
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Column().Children(func() {
+			other = ui.Button("Other")
+			keybindings.Panel(&st, data, keybindings.Options{
+				OnChordChange: func(string, shortcut.ChangeDetail) {},
+			})
+		})
+	}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+	st.Recorder("a").Start()
+	h.SettleFrames(2)
+	h.Key(ui.Cmd, ui.KeyD)
+	h.SettleFrames(3)
+	h.MustFocus("Keep current")
+	moved := false
+	ctx.Post(func() {
+		data.Set(keybindings.Data{Items: append(rows, keybindings.Item{
+			ID: "c", Title: "Gamma",
+			Chord: d, Default: d,
+		})})
+		ctx.Post(func() {
+			other.Focus()
+			moved = other.Focused()
+		})
+	})
+	h.SettleFrames(3)
+	if !moved {
+		t.Fatal("did not take focus")
+	}
+	if !h.Focused("Other") {
+		t.Fatalf("focus stolen, Keep current=%v pending=%v",
+			h.Focused("Keep current"),
+			st.Recorder("a").HasConflict())
+	}
+}

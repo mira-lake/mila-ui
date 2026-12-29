@@ -846,7 +846,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 					mountedPUI.replacingFocus = true
 				}
 				c.Post(func() {
-					if keepBtn.Valid() && banner.Valid() && !ui.Untrack(actions.FocusWithin) {
+					if keepBtn.Valid() && banner.Valid() && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin) {
 						keepBtn.Focus()
 					}
 					if mountedPUI != nil {
