@@ -427,3 +427,20 @@ func TestFileTreeFileErrorDoesNotOfferDirectoryRetry(t *testing.T) {
 		t.Fatal("a file offered a retry that can only read directories")
 	}
 }
+
+func TestExternalCreateReceiptKeepsSiblingDraft(t *testing.T) {
+	st := outlineTestTree()
+	h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) {}}) }, testkit.WithSize(500, 400))
+	dir := st.Item(st.Nodes[0])
+	st.Edit(dir, filetree.FileTreeNewFile)
+	h.SettleFrames(3)
+	h.Type("draft")
+	req, ok := st.Request(filetree.FileTreeNewFile, dir, nil, "external")
+	if !ok || !st.ResolveAction(req, "") {
+		t.Fatal("external create failed")
+	}
+	h.Frame()
+	if got := fileTreeDraft(t, h); got != "draft" {
+		t.Fatalf("draft=%q", got)
+	}
+}

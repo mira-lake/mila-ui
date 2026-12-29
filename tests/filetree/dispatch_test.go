@@ -68,13 +68,16 @@ func TestRecursiveReadDisabledDuringDispatch(t *testing.T) {
 }
 
 func TestCompactReadAfterMount(t *testing.T) {
-	for _, mode := range []string{"locate", "fill", "swap", "compact"} {
+	for _, mode := range []string{"locate", "fill", "swap", "compact", "reveal"} {
 		t.Run(mode, func(t *testing.T) {
 			st := outlineTestTree()
 			leaf := &filetree.FileNode{ID: "leaf", Name: "pkg", Directory: true}
 			nodes := st.Nodes
 			nodes[0].Children = []*filetree.FileNode{leaf}
 			st.SetCompact(mode != "compact")
+			if mode == "reveal" && !st.Reveal(st.Item(nodes[1])) {
+				t.Fatal("reveal failed")
+			}
 			switch mode {
 			case "locate":
 				nodes[0].Expanded = false
@@ -107,5 +110,47 @@ func TestCompactReadAfterMount(t *testing.T) {
 				t.Errorf("initial reads=%v", reads)
 			}
 		})
+	}
+}
+
+func TestRevealLeavingSearchNeverFetchesCompactTerminal(t *testing.T) {
+	st := outlineTestTree()
+	leaf := &filetree.FileNode{ID: "leaf", Name: "pkg", Directory: true}
+	st.Nodes[0].Expanded = false
+	st.Nodes[0].Children = []*filetree.FileNode{leaf}
+	st.SetCompact(true)
+	st.SetQuery("pkg")
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Read: func(r filetree.FileTreeRead) { t.Errorf("unexpected read %q", r.Node) }})
+	}, testkit.WithSize(500, 430))
+	if !st.Reveal(st.Item(leaf)) {
+		t.Fatal("reveal failed")
+	}
+	h.SettleFrames(3)
+	if !st.Nodes[0].Expanded {
+		t.Fatal("ancestor stayed closed")
+	}
+}
+
+func TestHeaderPressInterruptsFileDisclosure(t *testing.T) {
+	st := outlineTestTree()
+	st.Nodes[1].Loaded = false
+	h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{Height: 260, Search: true}) }, testkit.WithSize(460, 320))
+	h.SetLocale("en")
+	b := h.MustAccessByRole(ui.RoleTreeItem, "docs").Bounds
+	p := ui.Point{X: b.X + 15, Y: b.Center().Y}
+	other := ui.Point{X: 30, Y: 18}
+	h.PressButton(p, 0, 1)
+	h.PressButton(other, 2, 1)
+	h.MoveTo(p)
+	h.ReleaseButton(p, 0)
+	h.ReleaseButton(other, 2)
+	h.Frame()
+	if st.Nodes[1].Expanded {
+		t.Fatal("interrupted disclosure expanded directory")
+	}
+	h.ClickAt(p)
+	if !st.Nodes[1].Expanded {
+		t.Fatal("plain click missed arrow")
 	}
 }

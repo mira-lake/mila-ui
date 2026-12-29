@@ -271,3 +271,24 @@ func TestFileTreeRenameAndSortAfterReadingSelection(t *testing.T) {
 		t.Fatalf("after sorting the rename: current %q, Enter opened %v, want %v", st.Selected, opened, want)
 	}
 }
+
+func TestFileCursorOnlyMoveSurvivesInvalidate(t *testing.T) {
+	st := outlineTestTree()
+	var opened string
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Multiple: true, Height: 240, OnActivate: func(item filetree.Item, commit bool) {
+			if commit {
+				opened = item.ID
+			}
+		}})
+	}, testkit.WithSize(460, 320))
+	h.MustClick("one.go")
+	h.Key(ui.Ctrl, ui.KeyDown)
+	h.Frame()
+	st.Invalidate()
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	if opened != "two" {
+		t.Fatalf("opened %q instead of cursor row", opened)
+	}
+}

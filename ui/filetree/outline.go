@@ -49,6 +49,12 @@ func (rt *treeRuntime) mountOutlineHost() {
 			}
 		}
 	})
+	cancelDrag := func() { rt.cancelIssuedDrag() }
+	host.OnPressInside(cancelDrag).OnPressOutside(func() {
+		// A press on the header can interrupt an outstanding disclosure click.
+		rt.lastDownButton = -1
+		cancelDrag()
+	})
 	rt.outlineHost = host
 
 	host.Children(func() {
@@ -146,6 +152,13 @@ func (rt *treeRuntime) mountTreeElement() {
 
 	if rt.o.Multiple {
 		tr.SelectMany(rt.chosenSet)
+		// Moving the keyboard cursor alone does not fire a selection change.
+		readers.WatchString(rt.cursorSig.Get, func(key, _ string) {
+			m := rt.boundModel
+			if !rt.syncingTree && ui.Untrack(tr.Focused) && rt.canActFor(rt.st, m) && m.node(key) != nil {
+				m.cursor = key
+			}
+		})
 	}
 
 	tr.SelectionColor(s.Transparent).
@@ -521,11 +534,11 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 				hoverRowByID[id] = k
 				next = append(next, id)
 			}
-			add(rt.hoveredRowSig.Get())
-			add(rt.hoverOverlayHoverSig.Get())
 			if (rt.tr != nil && rt.tr.Valid() && rt.tr.Focused()) || hoverLayer.FocusWithin() {
 				add(rt.cursorSig.Get())
 			}
+			add(rt.hoveredRowSig.Get())
+			add(rt.hoverOverlayHoverSig.Get())
 			add(rt.hoverOverlayFocusSig.Get())
 		}
 		if !hasCandidates || !slices.Equal(curCandidates, next) {

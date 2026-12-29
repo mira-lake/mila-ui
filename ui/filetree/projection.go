@@ -27,6 +27,7 @@ func (s *State) prepare() *fileTreeModel {
 	}
 	// Selection and other state queries can prepare several projections
 	// before the native tree reconciles with the remapped cursor.
+	leavingSearch := m.query != "" && query == ""
 	initialCompact := !m.compact || m.query != "" || len(m.Nodes) == 0
 	previous := m.projectedCursor()
 	safeRoots, pruned := buildCycleGuard(s.Nodes)
@@ -46,7 +47,7 @@ func (s *State) prepare() *fileTreeModel {
 	s.projectRows(m, query, safeRoots)
 	// Capture expanded heads before Locate can open their ancestors. Only
 	// the first unfiltered compact projection of a populated tree qualifies.
-	if !m.compact || query != "" || len(m.Nodes) == 0 {
+	if !m.compact || query != "" || len(m.Nodes) == 0 || (leavingSearch && m.reveal != (Item{})) {
 		m.initialCompact = nil
 	} else if initialCompact && m.open.Len() != 0 {
 		m.Visible(&m.open, func(key string) bool {

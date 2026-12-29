@@ -167,7 +167,7 @@ func TestDragLosesCapture(t *testing.T) {
 					filetree.FileTree(&st, filetree.Options{
 						Height: 240, AllowExternalDrag: prop.True,
 						OnAction: func(filetree.FileTreeActionRequest) { moves++ },
-					})
+					}).OnPressInside(func() {}).OnPressOutside(func() {})
 					target.build()
 				}, testkit.WithSize(500, 430))
 
@@ -264,5 +264,65 @@ func TestSiblingTreePreservesSourcePress(t *testing.T) {
 				t.Fatalf("expected one move in the first tree, got %v", moves)
 			}
 		})
+	}
+}
+
+func TestCanMovePublishesStatus(t *testing.T) {
+	st := outlineTestTree()
+	checks, moves := 0, 0
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Height: 260, CanMove: func([]filetree.Item, filetree.Item) bool {
+			checks++
+			st.Nodes[1].Modified = !st.Nodes[1].Modified
+			st.Invalidate()
+			return true
+		}, OnAction: func(filetree.FileTreeActionRequest) { moves++ }})
+	}, testkit.WithSize(460, 320))
+	to := dragFileOver(h, "docs")
+	h.Frame()
+	initial := checks
+	st.Invalidate()
+	h.Frame()
+	if initial == 0 || checks <= initial {
+		t.Fatal("external update did not revalidate hover")
+	}
+	before := checks
+	h.Release(to)
+	if checks <= before || moves != 1 {
+		t.Fatalf("hover checks=%d total=%d moves=%d", before, checks, moves)
+	}
+}
+
+func TestHoverObservesPolicyChangeDuringValidation(t *testing.T) {
+	st := outlineTestTree()
+	allowed := true
+	lastAccepted := false
+	started := false
+	moves := 0
+	h := testkit.New(t, func() {
+		ui.Watch(func() bool { _ = st.QueryValue(); return started }, func(active, _ bool) {
+			if active {
+				allowed = false
+				st.Invalidate()
+			}
+		})
+		filetree.FileTree(&st, filetree.Options{Height: 260, CanMove: func([]filetree.Item, filetree.Item) bool {
+			lastAccepted = allowed
+			if !started {
+				started = true
+				st.Invalidate()
+				ui.Flush()
+			}
+			return lastAccepted
+		}, OnAction: func(filetree.FileTreeActionRequest) { moves++ }})
+	}, testkit.WithSize(460, 320))
+	to := dragFileOver(h, "docs")
+	h.Frame()
+	if allowed || lastAccepted {
+		t.Fatalf("stale hover policy: allowed=%t last accepted=%t", allowed, lastAccepted)
+	}
+	h.Release(to)
+	if moves != 0 {
+		t.Fatal("revoked move executed")
 	}
 }

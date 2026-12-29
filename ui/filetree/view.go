@@ -211,6 +211,7 @@ type treeRuntime struct {
 	dragOverKeySig   *ui.Signal[string]
 	dragOverValidSig *ui.Signal[bool]
 	dragOverPayload  *filedrag.Payload
+	dragOverRev      uint64
 
 	activeSearchInput   *ui.TextInputElement
 	activeEditorInput   *ui.TextInputElement
@@ -427,9 +428,6 @@ func FileTree(st *State, o Options) ui.Element {
 	}
 	root.Style(rootAttrs...)
 
-	root.OnPressInside(func() { rt.cancelIssuedDrag() }).
-		OnPressOutside(func() { rt.cancelIssuedDrag() })
-
 	rt.availableMemo = ui.NewMemo(func() bool {
 		return !rt.winHidden.Get() && !rt.effDisabled.Get() && rt.rootInView.Get()
 	})
@@ -604,7 +602,7 @@ func FileTree(st *State, o Options) ui.Element {
 
 		// A display-only sibling cannot revoke another editor's draft.
 		rt.editable = !readOnly && rt.o.OnAction != nil
-		if !rt.editable && m.discardOrphanDraft(rt) && len(m.views) > 1 {
+		if !initial && !rt.editable && m.discardOrphanDraft(rt) && len(m.views) > 1 {
 			st.bumpRev()
 		}
 
@@ -717,7 +715,14 @@ func FileTree(st *State, o Options) ui.Element {
 	// rootInView watch cancels the hook at the end of Frame 1 with zero extra
 	// frames requested; when hidden/clipped/disabled, it suspends the draft.
 	if m := rt.boundModel; m != nil && m.Edit != (Item{}) {
-		if rt.winHidden.Peek() || rt.isDisabledSync() {
+		if !rt.editable {
+			// Other views sharing a pre-mount draft may register later in this build.
+			rt.c.Post(func() {
+				if rt.alive && rt.boundModel == m && !rt.editable && m.discardOrphanDraft(rt) {
+					st.bumpRev()
+				}
+			})
+		} else if rt.winHidden.Peek() || rt.isDisabledSync() {
 			if m.suspend(rt, false) {
 				st.bumpRev()
 			}
@@ -784,6 +789,7 @@ func FileTree(st *State, o Options) ui.Element {
 	if o.ReadOnly != nil {
 		readers.WatchBool(func() bool {
 			_ = rt.modelIDSig.Get()
+			st.trackRev()
 			return o.ReadOnly()
 		}, func(cur, _ bool) {
 			if rt.alive {
@@ -795,6 +801,7 @@ func FileTree(st *State, o Options) ui.Element {
 	if o.AllowExternalDrag != nil {
 		readers.WatchBool(func() bool {
 			_ = rt.modelIDSig.Get()
+			st.trackRev()
 			return o.AllowExternalDrag()
 		}, func(cur, _ bool) {
 			if rt.alive {

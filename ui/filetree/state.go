@@ -138,6 +138,7 @@ type fileTreeModel struct {
 	errorAtDraft    bool
 	focusEdit       bool
 	pending         *FileTreeActionRequest
+	pendingEditGen  uint64
 	views           []*treeRuntime
 	resumeCtx       weak.Pointer[ui.Context]
 	resumeTopKey    string
@@ -527,7 +528,8 @@ func (s *State) ResolveAction(q FileTreeActionRequest, detail string) bool {
 		}
 	}
 	m.pending, m.errorText = nil, detail
-	matchesDraft := p.Target == m.Edit && p.Action == m.editAction
+	matchesDraft := m.Edit != (Item{}) && m.pendingEditGen == m.editGen
+	m.pendingEditGen = 0
 	m.errorAtDraft = detail != "" && matchesDraft
 	if detail == "" && matchesDraft {
 		m.clearEdit()

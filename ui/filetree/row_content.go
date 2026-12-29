@@ -56,7 +56,7 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 		case ui.PointerPress:
 			rt.rejectNextTreeChange = false
 			fromInner := *innerDownSeq != 0 && *innerDownSeq == rt.pointerDownSeq
-			if !fromInner && rt.canActFor(st, m) {
+			if !fromInner && ev.Mods == 0 && rt.canActFor(st, m) {
 				rowPrimaryPressed = true
 				rowPressModel = m.instanceID
 				rowPressSeq = rt.gestureSeq

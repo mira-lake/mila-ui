@@ -371,6 +371,8 @@ func TestHoverTrailingKeyboardReachability(t *testing.T) {
 		t.Fatal("focused current file row did not expose HoverTrailing for keyboard discovery")
 	}
 
+	h.MoveTo(h.MustFind("a.go").Center())
+	h.Frame()
 	// Tab into the hover action button and press Enter.
 	h.Key(0, ui.KeyTab)
 	h.Frame()

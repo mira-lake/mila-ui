@@ -380,3 +380,110 @@ func TestDeleteMenuChecksAllTargets(t *testing.T) {
 		t.Fatal("delete enabled with read-only selection")
 	}
 }
+
+func TestPreMountDraftWithReadOnlyFirst(t *testing.T) {
+	st := sharedOutline()
+	st.Edit(st.Item(st.Nodes[0]), filetree.FileTreeRename)
+	h := testkit.New(t, func() {
+		filetree.FileTree(st, filetree.Options{Height: 180, HideHeader: true})
+		filetree.FileTree(st, filetree.Options{Height: 180, HideHeader: true, OnAction: func(filetree.FileTreeActionRequest) {}})
+	}, testkit.WithSize(480, 420))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	if !h.HasText("Name") {
+		t.Fatal("missing writable sibling draft")
+	}
+}
+
+func TestInvalidateRefreshesReadOnly(t *testing.T) {
+	st := outlineTestTree()
+	locked := false
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Height: 240, ReadOnly: func() bool { return locked }, OnAction: func(filetree.FileTreeActionRequest) {}})
+	}, testkit.WithSize(460, 320))
+	h.SetLocale("en")
+	st.Edit(st.Item(st.Nodes[0]), filetree.FileTreeRename)
+	h.SettleFrames(2)
+	if !h.HasText("Name") {
+		t.Fatal("missing initial draft")
+	}
+	locked = true
+	st.Invalidate()
+	h.SettleFrames(2)
+	if h.HasText("Name") {
+		t.Fatal("draft still visible after becoming read-only")
+	}
+}
+
+func TestModifiedDoubleClickDoesNotCommitAfterModifierRelease(t *testing.T) {
+	st := outlineTestTree()
+	commits := 0
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Height: 240, Multiple: true, OnActivate: func(_ filetree.Item, commit bool) {
+			if commit {
+				commits++
+			}
+		}})
+	}, testkit.WithSize(460, 320))
+	p := h.MustFind("one.go").Center()
+	h.ClickAt(p)
+	h.HoldModifiers(ui.Ctrl)
+	h.PressButton(p, 0, 2)
+	h.HoldModifiers(0)
+	h.ReleaseButton(p, 0)
+	if commits != 0 {
+		t.Fatal("modified double click committed file")
+	}
+	h.PressButton(p, 0, 2)
+	h.ReleaseButton(p, 0)
+	if commits != 1 {
+		t.Fatalf("plain double click: %d commits", commits)
+	}
+}
+
+func TestFileRowFastFingerTap(t *testing.T) {
+	st := sharedOutline()
+	dir := st.Nodes[0]
+	dir.Directory = true
+	dir.Loaded = true
+	dir.Children = []*filetree.FileNode{{ID: "child", Name: "child"}}
+	h := testkit.New(t, func() {
+		filetree.FileTree(st, filetree.Options{Height: 180, HideHeader: true})
+	}, testkit.WithSize(360, 240))
+	p := h.MustAccessByRole(ui.RoleTreeItem, dir.Name).Bounds.Center()
+	h.FingerDown(p)
+	h.FingerUp(p)
+	h.Frame()
+	if !dir.Expanded {
+		t.Fatal("quick tap did not expand the directory")
+	}
+}
+
+func TestFileRowMiddleInterruptsPrimary(t *testing.T) {
+	for _, name := range []string{"src", "one.go"} {
+		t.Run(name, func(t *testing.T) {
+			st := outlineTestTree()
+			commits := 0
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{Height: 240, OnActivate: func(_ filetree.Item, commit bool) {
+					if commit {
+						commits++
+					}
+				}})
+			}, testkit.WithSize(460, 320))
+			p := h.MustFind(name).Center()
+			clicks := 1
+			if name == "one.go" {
+				h.ClickAt(p)
+				clicks = 2
+			}
+			h.PressButton(p, 0, clicks)
+			h.PressButton(p, 2, 1)
+			h.ReleaseButton(p, 0)
+			h.ReleaseButton(p, 2)
+			if !st.Nodes[0].Expanded || commits != 0 {
+				t.Fatalf("interrupted press: expanded=%v commits=%d", st.Nodes[0].Expanded, commits)
+			}
+		})
+	}
+}

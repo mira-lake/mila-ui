@@ -211,9 +211,16 @@ func (rt *treeRuntime) handleDragOver(key string, payload filedrag.Payload, over
 		rt.clearDropHover()
 		return
 	}
-	cp := payload
-	rt.dragOverPayload = &cp
-	valid := rt.movableItems(payload, m.keys.item(key)) != nil
+	// A synchronous listener may change policy and flush the entire
+	// revision before this hover is installed. Recheck at most once.
+	target := m.keys.item(key)
+	rev := s.ensureRev().Peek()
+	valid := rt.movableItems(payload, target) != nil
+	if s.ensureRev().Peek() != rev {
+		valid = rt.movableItems(payload, target) != nil
+	}
+	rt.dragOverRev = s.ensureRev().Peek()
+	rt.dragOverPayload = &payload
 	rt.dragOverKeySig.Set(key)
 	rt.dragOverValidSig.Set(valid)
 	rt.scheduleHoverExpand(s, m, key, payload, valid)
@@ -307,7 +314,13 @@ func (rt *treeRuntime) recheckActiveDragHover() {
 		rt.clearDropHover()
 		return
 	}
+	// A host validation can publish status through Invalidate. That
+	// revision was already checked before movableItems returned.
+	if rt.dragOverRev == s.ensureRev().Peek() {
+		return
+	}
 	valid := rt.movableItems(payload, m.keys.item(key)) != nil
+	rt.dragOverRev = s.ensureRev().Peek()
 	rt.dragOverValidSig.Set(valid)
 	rt.scheduleHoverExpand(s, m, key, payload, valid)
 }

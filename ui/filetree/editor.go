@@ -85,6 +85,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			return
 		}
 		if q, ok := st.Request(action, target, []Item{target}, name); ok {
+			model.pendingEditGen = editGen
 			rt.o.OnAction(q)
 		}
 	}
