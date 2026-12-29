@@ -166,6 +166,12 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				pointerFocusedKnob.Set(k)
 				knobs[k].Focus()
 				focusingFromPointer = false
+				// A blur commit belongs to this press even when the thumb hasn't moved.
+				lastOwnLow, lastOwnHigh = lowSig.Peek(), highSig.Peek()
+				hasLastOwnPair = true
+				if !mount.FocusedEnabled(knobs[k], disReader) {
+					retireDrag()
+				}
 			}
 		}
 
@@ -249,6 +255,9 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			}
 			if res.Applied {
 				focusThumb(res.ActiveKnob)
+				if !activeDrag || isDisabled() {
+					return
+				}
 				// Focus can commit an editor's draft. Keep the grabbed thumb
 				// but recompute its bounds against the committed pair.
 				if !slidercore.SameFloat(in.Low, lowSig.Peek()) || !slidercore.SameFloat(in.High, highSig.Peek()) {

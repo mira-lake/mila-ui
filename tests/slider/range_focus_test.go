@@ -50,3 +50,52 @@ func TestRangeTapPreservesBlurCommit(t *testing.T) {
 			lo.Peek(), hi.Peek(), trace)
 	}
 }
+
+func TestRangeDragAfterDraft(t *testing.T) {
+	for _, kind := range []string{"thumb", "adjacent", "disable"} {
+		t.Run(kind, func(t *testing.T) {
+			lo, hi := ui.NewSignal(20.), ui.NewSignal(80.)
+			if kind == "adjacent" {
+				lo.Set(50)
+				hi.Set(51)
+			}
+			off := ui.NewSignal(false)
+			var bar ui.Element
+			changes := 0
+			draft := ui.NewSignal(strconv.FormatFloat(hi.Peek(), 'f', -1, 64))
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.TextInput(draft).Label("Upper").OnFocus(func(on bool) {
+						if !on {
+							value, err := strconv.ParseFloat(draft.Peek(), 64)
+							if err != nil {
+								t.Fatal(err)
+							}
+							hi.Set(value)
+							off.Set(kind == "disable")
+						}
+					})
+					bar = slider.RangeSlider(lo, hi, 0, 100, slider.Options{Step: 1, OnChange: func() { changes++ }}).Disabled(off)
+				})
+			}, testkit.WithSize(420, 200), testkit.WithReduceMotion(true))
+			h.MustFocus("Upper")
+			h.Key(ui.Cmd, ui.KeyA)
+			h.Type("90")
+			b := bar.LayoutBounds()
+			at := func(v float32) ui.Point { return ui.Point{X: b.X + 10 + (b.W-20)*v/100, Y: b.Center().Y} }
+			switch kind {
+			case "disable":
+				h.FingerDown(at(40))
+				h.FingerUp(at(40))
+			case "adjacent":
+				h.Drag(at(50.5), at(35))
+			default:
+				h.Drag(at(20), at(45))
+			}
+			want := map[string]float64{"thumb": 45, "adjacent": 35, "disable": 20}[kind]
+			if lo.Peek() != want || hi.Peek() != 90 || (changes == 0) != (kind == "disable") {
+				t.Fatalf("[%g,%g] changes=%d", lo.Peek(), hi.Peek(), changes)
+			}
+		})
+	}
+}
