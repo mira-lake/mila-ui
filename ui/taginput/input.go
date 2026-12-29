@@ -276,10 +276,9 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 			ro := readOnlyMemo.Get()
 			attrs := []s.Attr{
 				tok.ControlStyle(),
-				s.Radius(tok.Radius.Control),
 				s.Disabled(s.Background(tok.Surface.Inset)),
 			}
-			if dis || ro {
+			if ro {
 				attrs = append(attrs, s.Background(tok.Surface.Inset))
 			}
 			inv := invalidMemo.Get()

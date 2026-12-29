@@ -278,8 +278,13 @@ func unwrapFieldElement(el any) ui.Element {
 }
 
 // StyleInput gives a native TextInput, TextArea or Select the shared field face
-// at standard Medium control height. It does not change editing, submission,
-// focus, disabled or read-only policy. Call before attaching overrides.
+// at standard Medium control height. It paints FieldSurface when editable and
+// native Disabled surface and border colors when disabled, without changing
+// editing, submission, focus, disabled or read-only policy. Because MyGo's
+// native ReadOnly binding cannot be observed here, callers binding read-only
+// state should chain a reactive Style returning s.Background(tok.Surface.Inset)
+// while read-only and an empty s.Attr{} when editable so native disabled styling
+// still takes precedence. Call before attaching overrides.
 func StyleInput[E FieldElement](el E) E {
 	mountStyleFace(unwrapFieldElement(el), true)
 	return el
@@ -287,6 +292,9 @@ func StyleInput[E FieldElement](el E) E {
 
 // StyleFace applies shared field width, padding, surface, border and typography
 // without imposing height or changing native editing, focus or read-only policy.
+// Like StyleInput, it paints FieldSurface when editable and native Disabled
+// chrome when disabled; callers with a read-only signal should override the
+// background to Surface.Inset while read-only.
 func StyleFace[E FieldElement](el E) E {
 	mountStyleFace(unwrapFieldElement(el), false)
 	return el
@@ -297,25 +305,18 @@ func mountStyleFace(raw ui.Element, standardHeight bool) {
 		return
 	}
 	tokens := paintutil.ObserveTheme(raw)
-	disabled := paintutil.EffectiveDisabled(raw)
 	raw.DimDisabled(false).Style(
 		s.MinWidth(0),
 		s.Width(s.Fill),
 		s.Padding(8, 12),
-		s.Background(func() s.Color {
-			tok := tokens.Get()
-			if disabled.Get() {
-				return tok.Disabled.Surface
-			}
-			return tok.FieldSurface()
-		}),
+		s.Background(func() s.Color { return tokens.Get().FieldSurface() }),
 		s.BorderWidth(theme.BorderWidthBase),
-		s.BorderColor(func() s.Color {
-			tok := tokens.Get()
-			if disabled.Get() {
-				return tok.Disabled.Border
-			}
-			return tok.Border.Control
+		s.BorderColor(func() s.Color { return tokens.Get().Border.Control }),
+		theme.Style(func(tok *theme.Tokens) s.Attr {
+			return s.Disabled(
+				s.Background(tok.Disabled.Surface),
+				s.BorderColor(tok.Disabled.Border),
+			)
 		}),
 		paintutil.ControlRadius(tokens),
 		paintutil.BodySize(tokens),

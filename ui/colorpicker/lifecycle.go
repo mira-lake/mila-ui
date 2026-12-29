@@ -235,6 +235,7 @@ func (p *pickerLifecycle) captureExitSnapshot() exitSnapshot {
 		col:          p.colSig.Peek(),
 		draft:        p.st.draft,
 		format:       p.st.format.normalized(),
+		readOnly:     ui.Untrack(p.readReadOnly),
 		invalid:      p.st.invalid,
 		clamped:      clamped,
 		showContrast: p.opts.ShowContrast,

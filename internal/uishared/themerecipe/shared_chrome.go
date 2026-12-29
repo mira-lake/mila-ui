@@ -45,16 +45,16 @@ func FilledEdge(tok *theme.Tokens, focused bool) s.Color {
 	return s.Transparent
 }
 
-// EditableTriggerSurface returns FieldSurface in Light and flat resting
-// appearances while preserving darkFallback in Dark mode.
-func EditableTriggerSurface(tok *theme.Tokens, darkFallback s.Color) s.Color {
+// EditableTriggerSurface returns FieldSurface in Light mode and fallback in
+// other appearances so dark and pure-black triggers preserve their resting fill.
+func EditableTriggerSurface(tok *theme.Tokens, fallback s.Color) s.Color {
 	if tok == nil {
 		return s.Color{}
 	}
-	if tok.Mode == theme.AppearanceDark && !tok.Traits.FlatRestingSurfaces {
-		return darkFallback
+	if tok.Mode == theme.AppearanceLight {
+		return tok.FieldSurface()
 	}
-	return tok.FieldSurface()
+	return fallback
 }
 
 // DangerTileEdge separates a destructive icon tile from its backdrop.

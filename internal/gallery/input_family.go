@@ -494,7 +494,19 @@ func renderInputExample(id string, d *inputExample) []ui.Element {
 		o.BorderColor = func() style.Color { return tok.Get().Brand.Primary.Alpha(.6) }
 		input.Input(d.Value, o).Disabled(d.Disabled.Get)
 	case "textarea":
-		input.StyleInput(ui.TextArea(d.Value)).Placeholder(msg("renderInputExample08")).ReadOnly(d.ReadOnly).Style(style.Height(100)).Label(msg("renderInputExample07")).Disabled(d.Disabled).Invalid(d.Invalid)
+		tok := theme.TokensOf()
+		input.StyleInput(ui.TextArea(d.Value)).
+			Placeholder(msg("renderInputExample08")).
+			ReadOnly(d.ReadOnly).
+			Style(style.Height(100), style.Dynamic(func() style.Attr {
+				if d.ReadOnly.Get() {
+					return style.Background(tok.Get().Surface.Inset)
+				}
+				return style.Attr{}
+			})).
+			Label(msg("renderInputExample07")).
+			Disabled(d.Disabled).
+			Invalid(d.Invalid)
 	case "segments":
 		segment := func(label, placeholder string) input.Options {
 			return input.Options{Label: msg(label), Placeholder: msg(placeholder), ReadOnly: d.ReadOnly.Get, Invalid: d.Invalid.Get}

@@ -25,6 +25,7 @@ type exitSnapshot struct {
 	col          s.Color
 	draft        string
 	format       Format
+	readOnly     bool
 	invalid      bool
 	clamped      bool
 	showContrast bool
@@ -155,6 +156,10 @@ func renderFrozenDraftSection(c *ui.Context, snap exitSnapshot, tokens ui.Reader
 				ui.Icon(icons.Repeat()).Style(s.Width(12), s.Height(12), s.NoShrink(true), s.TextColor(tok.Text.Secondary))
 			})
 
+			draftBg := tok.FieldSurface()
+			if snap.readOnly {
+				draftBg = tok.Surface.Inset
+			}
 			draftBorder := tok.Border.Control
 			if snap.invalid {
 				draftBorder = tok.Status.Danger.Border
@@ -171,7 +176,7 @@ func renderFrozenDraftSection(c *ui.Context, snap exitSnapshot, tokens ui.Reader
 				s.Align(s.Center),
 				s.Overflow(s.Clip),
 				s.Radius(tok.Radius.Control),
-				s.Background(tok.FieldSurface()),
+				s.Background(draftBg),
 				s.BorderWidth(theme.BorderWidthBase),
 				s.BorderColor(draftBorder),
 			).Children(func() {

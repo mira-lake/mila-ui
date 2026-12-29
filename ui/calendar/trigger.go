@@ -121,7 +121,7 @@ func mountDateTrigger(
 					return dm.text
 				}).
 				Style(o.triggerStyle, s.Dynamic(func() s.Attr {
-					if disSig.Get() || prop.ReadBool(o.readOnly) {
+					if prop.ReadBool(o.readOnly) {
 						return s.Attr{}
 					}
 					tok := tokens.Get()
