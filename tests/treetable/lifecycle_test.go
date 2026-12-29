@@ -738,3 +738,21 @@ func TestTreeTableHiddenCursorReconciledAfterSnapshot(t *testing.T) {
 		})
 	}
 }
+
+func TestCloseSkipsCellRebuild(t *testing.T) {
+	st := treeState(t)
+	builds := 0
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, func(id string, _ int) { builds++; ui.Text(id) }, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
+	if err := st.ReplaceRows(sampleTreeRows()); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+	before := builds
+	st.Close()
+	h.Frame()
+	if builds != before || before == 0 {
+		t.Fatalf("cell builds %d -> %d", before, builds)
+	}
+}

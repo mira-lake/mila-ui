@@ -193,7 +193,7 @@ func mountCollectionView(
 		if o.MaxWidth > 0 {
 			colStyle = append(colStyle, s.MaxWidth(o.MaxWidth))
 		}
-		ui.Column().Style(colStyle...).DimDisabled(false).Children(func() {
+		ui.Column().Style(colStyle...).DimDisabled(false).Disabled(isClosed).Children(func() {
 			// Header: Title + Subtitle on left; Search + Batch toggle + trailing actions on right.
 			ui.Row().Style(
 				s.Width(s.Fill),
@@ -316,7 +316,7 @@ func mountCollectionView(
 				}
 				mountEmpty := func() {
 					returnFocus = ui.Element{}
-					renderCollectionEmpty(tokens, o)
+					renderCollectionEmpty(tokens, o, isDisabledNow)
 				}
 
 				switch {
@@ -422,6 +422,7 @@ func mountCollectionView(
 func renderCollectionEmpty(
 	tokens ui.Reader[*theme.Tokens],
 	o CollectionOptions,
+	isDisabledNow func() bool,
 ) {
 	ui.Column().Style(
 		s.Size(s.Fill, s.Fill),
@@ -466,7 +467,7 @@ func renderCollectionEmpty(
 					})
 					blockedClick := mount.GuardSelfRelease(btn)
 					btn.OnClick(func() {
-						if blockedClick() {
+						if blockedClick() || isDisabledNow() {
 							return
 						}
 						o.OnEmptyAction()

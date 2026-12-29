@@ -535,3 +535,27 @@ func TestBatchExitPreservesCallbackSelection(t *testing.T) {
 		t.Fatalf("callback selection = %v", ids)
 	}
 }
+
+func TestClosedCollectionBlocksActions(t *testing.T) {
+	st, err := treetable.NewState(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := ui.NewSignal("abc")
+	hits := 0
+	h := testkit.New(t, func() {
+		treetable.CollectionView(st, []ui.TableColumn{{ID: "name"}}, nil, treetable.CollectionOptions{
+			Query: query, SearchLabel: prop.Str("Filter"),
+			Empty: prop.True, EmptyActionLabel: prop.Str("Reset"),
+			OnEmptyAction: func() { hits++ },
+		})
+	}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
+	st.Close()
+	h.Frame()
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Reset")))
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Filter")))
+	h.Key(0, ui.KeyEscape)
+	if hits != 0 || query.Peek() != "abc" {
+		t.Fatalf("hits=%d query=%q", hits, query.Peek())
+	}
+}

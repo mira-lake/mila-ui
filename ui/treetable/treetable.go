@@ -583,7 +583,7 @@ func buildTreeTable(
 					showSelectable(func() {
 						mountRowCheckbox(c, st, rowID, o.OnSelectionChange)
 					})
-					if cell != nil {
+					if cell != nil && !st.tree.Closed() {
 						cell(rowID, col)
 					} else if o.RetainCells {
 						ui.Text(func() string {
@@ -602,7 +602,7 @@ func buildTreeTable(
 		attachRowClick(body, key, currentSyncRev, st, isDisabledNow, o.ExpandMode, submitKey)
 		bindRowDisabled(body)
 		body.Children(func() {
-			if cell != nil {
+			if cell != nil && !st.tree.Closed() {
 				cell(rowID, col)
 			}
 		})
@@ -727,7 +727,8 @@ func buildTreeTable(
 			so: sortSig.Get(),
 		}
 	}, func(nextRaw, prevRaw any) {
-		if !alive {
+		// A final replacement can still be waiting for publication at Close.
+		if !alive || (st.tree.Closed() && st.snapshotSeq == lastSnapSeq) {
 			return
 		}
 		next := nextRaw.(syncSnap)

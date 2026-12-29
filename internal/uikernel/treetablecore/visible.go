@@ -78,24 +78,11 @@ func (vp *VisibleProjection) Keys() []Key {
 	return vp.activeKeys()
 }
 
-// Reset discards cached projections and clears all buffers so removed keys
-// cannot pin backing storage after Close or replacement.
+// Reset drops the projection without clearing slices still held by mounted tables.
 func (vp *VisibleProjection) Reset() {
-	if vp == nil {
-		return
+	if vp != nil {
+		*vp = VisibleProjection{}
 	}
-	for i := range vp.buf {
-		clear(vp.buf[i])
-		vp.buf[i] = vp.buf[i][:0]
-	}
-	vp.active = 0
-	vp.pinned = 0
-	clear(vp.visDesc)
-	clear(vp.openKids)
-	clear(vp.scratch)
-	vp.scratch = vp.scratch[:0]
-	vp.fallbackIndex = nil
-	vp.valid = false
 }
 
 func (vp *VisibleProjection) setVisDesc(parentID, id string, count int) {
