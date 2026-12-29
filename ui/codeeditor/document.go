@@ -306,10 +306,10 @@ func (d *FileDocument) Editable() bool {
 }
 
 func (d *FileDocument) editableNow() bool {
-	return d.Disk.State == FileComplete && d.reasonMessage.key == "" && d.ReadOnlyReason == "" && !d.closed
+	return fileMetadataReason(d.Disk) == "" && d.reasonMessage.key == "" && d.ReadOnlyReason == "" && !d.closed
 }
 
-func fileTextReason(s FileSnapshot) documentKey {
+func fileMetadataReason(s FileSnapshot) documentKey {
 	switch {
 	case s.Version == "":
 		return docUnknownVersion
@@ -321,7 +321,17 @@ func fileTextReason(s FileSnapshot) documentKey {
 		return docOutside
 	case !s.Writable:
 		return docReadOnly
-	case s.Encoding != "UTF-8" || !validFileText(s.Text):
+	case s.Encoding != "UTF-8":
+		return docEncoding
+	}
+	return ""
+}
+
+func fileTextReason(s FileSnapshot) documentKey {
+	if reason := fileMetadataReason(s); reason != "" {
+		return reason
+	}
+	if !validFileText(s.Text) {
 		return docEncoding
 	}
 	lf := strings.ReplaceAll(s.Text, "\r\n", "")

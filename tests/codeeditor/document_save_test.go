@@ -210,3 +210,14 @@ func TestFileReadClearsConflictWhenDiskReturnsToBaseline(t *testing.T) {
 		t.Fatalf("stale conflict blocked saving the retained draft: %+v", save)
 	}
 }
+
+func TestFileWritePolicyRefresh(t *testing.T) {
+	d := fileTestDocument("abc")
+	defer d.Close()
+	d.Editor.Insert("!")
+	d.Disk.Writable = false
+	d.Refresh()
+	if _, ok := d.BeginSave(); ok || d.Editable() {
+		t.Fatal("saved after write permission was removed")
+	}
+}
