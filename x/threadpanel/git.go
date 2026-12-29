@@ -179,13 +179,12 @@ func renderGitMasterScroll(state *GitState, data *ui.Signal[*GitData], o GitOpti
 	})
 }
 
-func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOption, o GitOptions) {
+func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOption, o GitOptions, syncSummary func() gitSummary) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	monoFont := func() string { return tokens.Get().Typography.MonoFont }
 	branchLabel := i18n.Live(c, "threadPanelGitBranch")
 	baseLabel := i18n.Live(c, "threadPanelGitBase")
-	syncLabel := i18n.Live(c, "threadPanelGitSync")
 
 	var choices []picker.SelectOption
 	if len(options) > 0 {
@@ -208,18 +207,6 @@ func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOptio
 		}
 	}
 	showBase := len(choices) > 0
-
-	syncText := gitSyncSummary(data, data.locale)
-	syncInk := theme.Color(func(tok *theme.Tokens) s.Color {
-		switch data.SyncState {
-		case GitSyncConflict:
-			return tok.Status.Danger.Text
-		case GitSyncWarning:
-			return tok.Status.Warning.Text
-		default:
-			return tok.Text.Secondary
-		}
-	})
 
 	ui.Column().Key("summary").Style(
 		s.Width(s.Fill),
@@ -332,60 +319,80 @@ func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOptio
 			}
 		})
 
-		// Line 2: plain-language sync summary.
-		ui.Text(syncText).Key("sync-summary").
-			Style(paintutil.CaptionSize(tokens), s.LineHeight(theme.LineHeightCaption), s.FontFeatures("tnum"), s.TextColor(syncInk), s.MinWidth(0)).
-			Description(syncLabel).
-			Selectable()
+		mount.KeyedAny(func() any { return syncSummary() }, func(value any) {
+			renderGitSync(value.(gitSummary))
+		})
+	})
+}
 
-		// Optional compact warning or conflict callout row.
-		if data.SyncWarning != "" {
-			conflict := data.SyncState == GitSyncConflict
-			warnIcon := icons.TriangleAlert()
-			if conflict {
-				warnIcon = icons.CircleAlert()
-			}
-			toneOf := func(tok *theme.Tokens) theme.Tone {
-				if conflict {
-					return tok.Status.Danger
-				}
-				return tok.Status.Warning
-			}
-			ui.Row().Key("sync-warning").Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Margin(theme.SpaceHairline, 0, 0, 0),
-				s.Padding(theme.SpaceMicro, theme.SpaceTight),
-				s.Gap(theme.SpaceMicro),
-				s.Align(s.Start),
-				paintutil.ControlRadius(tokens),
-				s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return toneOf(tok).Surface })),
-				s.BorderWidth(theme.BorderWidthBase),
-				s.BorderColor(theme.Color(func(tok *theme.Tokens) s.Color { return toneOf(tok).Border })),
-			).Children(func() {
-				ui.Box().Style(
-					s.Width(theme.IconMicro),
-					s.Height(func() float32 { return tokens.Get().Typography.Caption * theme.LineHeightCaption }),
-					s.NoShrink(true),
-					s.Align(s.Center),
-					s.Justify(s.Center),
-				).AccessHidden(true).Children(func() {
-					ui.Icon(warnIcon).Style(
-						s.Width(theme.IconMicro),
-						s.Height(theme.IconMicro),
-						s.TextColor(theme.Color(func(tok *theme.Tokens) s.Color { return toneOf(tok).Text })),
-					).AccessHidden(true)
-				})
-				ui.Text(data.SyncWarning).Style(
-					paintutil.CaptionSize(tokens),
-					s.LineHeight(theme.LineHeightCaption),
-					s.TextColor(theme.Color(func(tok *theme.Tokens) s.Color { return toneOf(tok).Text })),
-					s.MinWidth(0),
-					s.Grow(1),
-				).Selectable()
-			})
+func renderGitSync(data gitSummary) {
+	tokens := theme.TokensOf()
+	syncLabel := i18n.Live(ui.Current(), "threadPanelGitSync")
+	syncText := gitSyncSummary(data, data.locale)
+	syncInk := theme.Color(func(tok *theme.Tokens) s.Color {
+		switch data.SyncState {
+		case GitSyncConflict:
+			return tok.Status.Danger.Text
+		case GitSyncWarning:
+			return tok.Status.Warning.Text
+		default:
+			return tok.Text.Secondary
 		}
 	})
+
+	// Line 2: plain-language sync summary.
+	ui.Text(syncText).Key("sync-summary").
+		Style(paintutil.CaptionSize(tokens), s.LineHeight(theme.LineHeightCaption), s.FontFeatures("tnum"), s.TextColor(syncInk), s.MinWidth(0)).
+		Description(syncLabel).
+		Selectable()
+
+	// Optional compact warning or conflict callout row.
+	if data.SyncWarning != "" {
+		conflict := data.SyncState == GitSyncConflict
+		warnIcon := icons.TriangleAlert()
+		if conflict {
+			warnIcon = icons.CircleAlert()
+		}
+		toneOf := func(tok *theme.Tokens) theme.Tone {
+			if conflict {
+				return tok.Status.Danger
+			}
+			return tok.Status.Warning
+		}
+		ui.Row().Key("sync-warning").Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Margin(theme.SpaceHairline, 0, 0, 0),
+			s.Padding(theme.SpaceMicro, theme.SpaceTight),
+			s.Gap(theme.SpaceMicro),
+			s.Align(s.Start),
+			paintutil.ControlRadius(tokens),
+			s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return toneOf(tok).Surface })),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.BorderColor(theme.Color(func(tok *theme.Tokens) s.Color { return toneOf(tok).Border })),
+		).Children(func() {
+			ui.Box().Style(
+				s.Width(theme.IconMicro),
+				s.Height(func() float32 { return tokens.Get().Typography.Caption * theme.LineHeightCaption }),
+				s.NoShrink(true),
+				s.Align(s.Center),
+				s.Justify(s.Center),
+			).AccessHidden(true).Children(func() {
+				ui.Icon(warnIcon).Style(
+					s.Width(theme.IconMicro),
+					s.Height(theme.IconMicro),
+					s.TextColor(theme.Color(func(tok *theme.Tokens) s.Color { return toneOf(tok).Text })),
+				).AccessHidden(true)
+			})
+			ui.Text(data.SyncWarning).Style(
+				paintutil.CaptionSize(tokens),
+				s.LineHeight(theme.LineHeightCaption),
+				s.TextColor(theme.Color(func(tok *theme.Tokens) s.Color { return toneOf(tok).Text })),
+				s.MinWidth(0),
+				s.Grow(1),
+			).Selectable()
+		})
+	}
 }
 
 func renderGitChangesBridge(state *GitState, count int, added, deleted uint64, locale string, o GitOptions) {

@@ -128,13 +128,19 @@ func mountGitSummary(state *GitState, data *ui.Signal[*GitData], o GitOptions) {
 			return key, nil
 		}
 		key.Branch, key.BaseBranch, key.DetachedHeadDetail = d.Branch, d.BaseBranch, d.DetachedHeadDetail
-		key.SyncState, key.SyncWarning, key.Ahead, key.Behind = d.SyncState, d.SyncWarning, d.Ahead, d.Behind
 		if d.OnDefaultBranch {
 			return key, nil
 		}
 		return key, d.BaseOptions
 	}, func(a, b GitBranchOption) bool { return a == b }, func(key gitSummary, options []GitBranchOption) {
-		renderGitSummary(state, key, options, o)
+		renderGitSummary(state, key, options, o, func() gitSummary {
+			state.changes()
+			summary := key
+			if d := readPtr(data); d != nil {
+				summary.SyncState, summary.SyncWarning, summary.Ahead, summary.Behind = d.SyncState, d.SyncWarning, d.Ahead, d.Behind
+			}
+			return summary
+		})
 	})
 }
 

@@ -69,3 +69,24 @@ func checkDrillFocus(t *testing.T, tt *ui.Tester, title string) {
 	}
 	t.Error("list did not receive focus")
 }
+
+func TestGitBasePickerDuringSync(t *testing.T) {
+	var state threadpanel.GitState
+	d := sampleGitData()
+	data := ui.NewSignal(&d)
+	tt := newGitPanelTester(t, theme.AppearanceLight, "en", 400, 540, func() {
+		threadpanel.GitPanel(&state, data, threadpanel.GitOptions{Width: 400, OnSelectBase: func(string) {}})
+	})
+	if err := tt.Click("Compare base"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("rel")
+	next := d
+	next.Ahead++
+	data.Set(&next)
+	tt.Frame()
+	tt.Type("ease")
+	if state.BaseQuery != "release" {
+		t.Fatalf("query interrupted at %q", state.BaseQuery)
+	}
+}
