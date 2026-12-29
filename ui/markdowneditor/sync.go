@@ -103,7 +103,7 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 		anchor, caret = doc.Selection()
 	}
 	if anchor != 0 || caret != 0 {
-		anchor, caret = remapSelection(doc.Text().String(), parsed.String(), anchor, caret)
+		anchor, caret = remapSelection(doc.Text(), parsed, anchor, caret)
 	}
 	wantVer := doc.Version() + 1
 	doc.SetText(parsed)
@@ -401,7 +401,9 @@ func (s *State) ensureCounts() {
 
 // Keep selection endpoints in unchanged text when a source edit shifts
 // the rich document. Inside the replaced span, keep the relative offset.
-func remapSelection(before, after string, anchor, caret int) (int, int) {
+func remapSelection(old, next richtext.Text, anchor, caret int) (int, int) {
+	before, after := old.String(), next.String()
+	full := after
 	prefix := 0
 	for len(before) > 0 && len(after) > 0 {
 		a, n := utf8.DecodeRuneInString(before)
@@ -434,5 +436,20 @@ func remapSelection(before, after string, anchor, caret int) (int, int) {
 		}
 		return min(pos, newEnd)
 	}
-	return move(anchor), move(caret)
+	a, b := move(anchor), move(caret)
+	if anchor == caret {
+		return a, b
+	}
+	// Separate source edits can leave an unrelated range between the
+	// common ends. Only replace text we can still identify.
+	selected := old.Slice(min(anchor, caret), max(anchor, caret)).String()
+	if next.Slice(min(a, b), max(a, b)).String() == selected {
+		return a, b
+	}
+	i := strings.Index(full, selected)
+	if i < 0 || i != strings.LastIndex(full, selected) {
+		return b, b
+	}
+	start := utf8.RuneCountInString(full[:i])
+	return start + anchor - min(anchor, caret), start + caret - min(anchor, caret)
 }
