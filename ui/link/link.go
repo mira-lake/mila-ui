@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -81,6 +82,9 @@ func mountLink(readLabel func() string, labelDyn bool, initLabel, url string, o 
 		}
 	}
 	el.DimDisabled(false)
+	el.Style(s.UnderlineOffset(func() float32 {
+		return themerecipe.LinkUnderlineOffset(tokens.Get().Typography.Body)
+	}))
 
 	if o.External {
 		el.Description(func() string {
