@@ -482,7 +482,7 @@ persistent session hierarchy with live dynamic creation and removal motion:
   re-validating committed layout visibility, enabled state, parent disclosure,
   and sibling order; accepted moves spring smoothly into place with a brief
   `150ms` `tok.Selection.Mark` drop glow, while declined drops, `Esc`, system
-  press cancellation, leaving the window, or `DisableReorder: true` (for
+  press cancellation, leaving the window, or `DisableReorder: prop.True` (for
   example while `FilterProjects` reports active filtering) abort or spring back
   cleanly. When `WorkspacePrefs.SwitchToManualSort()` reports a transition into
   `WorkspaceSortManual`, persist the currently displayed sibling session order
