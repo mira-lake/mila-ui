@@ -361,3 +361,22 @@ func TestPrimaryPackageExamplesPreferCalls(t *testing.T) {
 		t.Errorf("examples %v, truncated %v", ex.Examples, ex.Truncated)
 	}
 }
+
+func TestPackageReferenceFallback(t *testing.T) {
+	packages := checkoutPackages(t, "ui/button")
+	var forms []form
+	for _, code := range []string{"Other-01", "Button-01"} {
+		f := form{Code: code, sources: []sourceLocation{{Symbol: code}}}
+		f.readUsage(nil, nil, packages, galleryExamples{forms: map[string][]string{
+			"Other-01":  {"model.Style = button.Danger"},
+			"Button-01": {"model.Style = button.Primary", `button.Button("Save", button.Options{})`},
+		}})
+		forms = append(forms, f)
+	}
+	c := componentCatalog{packages: packages, modules: []catalogModule{{forms: forms}}}
+	ex, err := c.example("ui/button")
+	want := []string{`button.Button("Save", button.Options{})`, "model.Style = button.Primary", "model.Style = button.Danger"}
+	if err != nil || !slices.Equal(ex.Examples, want) {
+		t.Errorf("examples %v, want %v, error %v", ex.Examples, want, err)
+	}
+}
