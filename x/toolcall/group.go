@@ -183,19 +183,12 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 
 	// Share a stable category snapshot across reconciliation and the toolbar.
 	if source := o.Filters; source != nil {
-		var snapshot []GroupFilter
-		version := readers.VersionMemo(func() bool {
-			next := source()
-			if slices.Equal(snapshot, next) {
-				return false
-			}
-			snapshot = slices.Clone(next)
-			return true
-		})
-		o.Filters = func() []GroupFilter {
-			version.Get()
-			return snapshot
-		}
+		// A suspended filter source must not suspend disclosure or new requests.
+		snapshot := ui.NewSignalFunc([]GroupFilter(nil), slices.Equal[[]GroupFilter]).OwnedWrite()
+		readers.WatchFunc(readers.MemoFunc(source, nil).Get, func(next, _ []GroupFilter) {
+			snapshot.Set(slices.Clone(next))
+		}, nil)
+		o.Filters = snapshot.Get
 	}
 
 	// Sync cardcore.GroupState reactively outside the tracked read scope.
