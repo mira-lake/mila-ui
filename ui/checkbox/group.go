@@ -178,7 +178,7 @@ func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions) ui.Elem
 	}
 
 	group.Children(func() {
-		mountSelectAllBox(aggregateReader, leavesMemo, staticLeaves, o)
+		mountSelectAllBox(aggregateReader, leavesMemo, staticLeaves, readItems, o)
 		mountGroupChoices(list, o)
 	})
 
@@ -189,13 +189,27 @@ func mountSelectAllBox(
 	aggregateReader ui.Reader[ui.CheckState],
 	leavesMemo *ui.Memo[[]groupLeaf],
 	staticLeaves []groupLeaf,
+	readItems func() []Item,
 	o CheckboxGroupOptions,
 ) {
+	// Disabled can depend on the clock as well as reactive inputs.
+	current := func() []groupLeaf {
+		if leavesMemo == nil {
+			return staticLeaves
+		}
+		return appendEligibleLeaves(nil, readItems(), "")
+	}
+	var targets []groupLeaf
 	var capture func() func() bool
 	if leavesMemo != nil {
 		capture = func() func() bool {
-			targets := leavesMemo.Peek()
-			return func() bool { return sameTargets(targets, leavesMemo.Peek()) }
+			held := current()
+			// Hand the matched press to OnClick. Check its leaves after
+			// the release guard finishes processing pending updates.
+			return func() bool {
+				targets = held
+				return len(held) > 0
+			}
 		}
 	}
 	allBox, allUnavailable := buildCheckboxState(aggregateReader, false, Options{
@@ -209,17 +223,15 @@ func mountSelectAllBox(
 		allBox.Disabled(true)
 	}
 	allBox.OnClick(func() {
+		defer func() { targets = nil }()
 		if allUnavailable() || aggregateReader == nil {
 			return
 		}
-		leaves := staticLeaves
-		if leavesMemo != nil {
-			leaves = leavesMemo.Peek()
-		}
-		if len(leaves) == 0 {
+		leaves := current()
+		if len(leaves) == 0 || targets != nil && !sameTargets(targets, leaves) {
 			return
 		}
-		nextChecked := aggregateReader.Peek() != ui.CheckOn
+		nextChecked := slices.ContainsFunc(leaves, func(l groupLeaf) bool { return !l.signal.Peek() })
 		for _, leaf := range leaves {
 			leaf.signal.Set(nextChecked)
 		}

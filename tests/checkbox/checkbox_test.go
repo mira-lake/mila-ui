@@ -1053,3 +1053,17 @@ func TestUnavailableCheckboxIgnoresHostEnable(t *testing.T) {
 		})
 	}
 }
+
+func TestSelectAllAfterExpiry(t *testing.T) {
+	a, b := ui.NewSignal(false), ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		until := c.Now().Add(time.Second)
+		checkbox.Group([]checkbox.Item{{ID: "a", Label: prop.Str("First"), Checked: a}, {ID: "b", Label: prop.Str("Second"), Checked: b, Disabled: func() bool { return !c.Now().Before(until) }}}, checkbox.CheckboxGroupOptions{Label: prop.Str("All")})
+	})
+	h.Advance(2 * time.Second)
+	h.ClickAt(checkboxAccess(t, h, "All").Bounds.Center())
+	if !a.Peek() || b.Peek() {
+		t.Fatalf("first=%t expired=%t", a.Peek(), b.Peek())
+	}
+}
