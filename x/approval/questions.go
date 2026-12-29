@@ -288,9 +288,25 @@ func mountQuestionItem(
 			if a.reset == nil {
 				a.reset = ui.NewSignal(uint64(0))
 			}
-			mount.KeyedUint64(a.reset.Get, func(_ uint64) {
-				editor := textarea.TextArea(value, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
+			mount.KeyedUint64(a.reset.Get, func(revision uint64) {
+				// Starting a composition deletes the selection in the native editor.
+				// Keep that tentative edit local until the composition ends.
+				draft := ui.NewSignal(value.Peek())
+				editor := textarea.TextArea(draft, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
 				a.editor = editor
+				readers.WatchString(value.Get, func(text, _ string) { draft.Set(text) })
+				readers.WatchString(func() string {
+					if editor.Composing() {
+						return value.Peek()
+					}
+					return draft.Get()
+				}, func(text, _ string) {
+					if a.reset.Peek() != revision || ime.blocked(false) || readOnly() {
+						draft.Set(value.Peek())
+						return
+					}
+					value.Set(text)
+				})
 				ui.OnCleanup(func() {
 					if a.editor == editor {
 						a.editor = nil

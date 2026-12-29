@@ -92,3 +92,61 @@ func TestRejectedCompositionDoesNotBlockApproval(t *testing.T) {
 		}
 	}
 }
+
+func TestQuestionDraftDuringComposition(t *testing.T) {
+	for _, change := range []string{"replace", "switch", "disable"} {
+		t.Run(change, func(t *testing.T) {
+			var st [2]approval.State
+			var c *ui.Context
+			id, locked := ui.NewSignal(0), ui.NewSignal(false)
+			for i := range st {
+				st[i].SetOpen(true)
+			}
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				ui.DynamicOn(id.Get, func(i int) {
+					approval.Card(&st[i], approval.Options{
+						Name:      prop.Str("Review"),
+						Questions: []approval.Question{{Header: "Notes"}},
+					}).Disabled(locked.Get)
+				})
+			}, testkit.WithReduceMotion(true))
+			focus := func() { h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Notes"))) }
+			focus()
+			h.Type("draft")
+			if change == "switch" {
+				h.Key(ui.Ctrl, ui.KeyA)
+			}
+			h.TextInputState().Client.SetMarkedText(nil, "ni", ui.TextInputRange{Start: 2, End: 2})
+			h.Frame()
+			want := "draft"
+			switch change {
+			case "switch":
+				id.Set(1)
+				h.Frame()
+				id.Set(0)
+			default:
+				c.Post(func() {
+					if change == "replace" {
+						want = "approved"
+						st[0].SetAnswer(0, want)
+					}
+					locked.Set(true)
+				})
+				h.Frame()
+				locked.Set(false)
+			}
+			h.Frame()
+			if got := st[0].Answer(0); got != want {
+				t.Fatalf("answer = %q, want %q", got, want)
+			}
+			focus()
+			h.Key(ui.Ctrl, ui.KeyA)
+			h.Compose("ni", 2)
+			h.Type("你")
+			if got := st[0].Answer(0); got != "你" || st[1].Answer(0) != "" {
+				t.Fatalf("answers after commit = %q, %q", got, st[1].Answer(0))
+			}
+		})
+	}
+}
