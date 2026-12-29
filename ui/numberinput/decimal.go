@@ -88,6 +88,8 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 		// the same batch. RefreshHost compares against the proposed value.
 		readers.WatchFunc(b.sig.Get, func(next, _ string) {
 			if b.alive && core.RefreshHost(next) {
+				// An equal formatted draft won't wake the native text binding.
+				cancelDecimalPreedit(c, activeEd)
 				b.publish()
 			}
 		}, nil)
@@ -292,4 +294,26 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 	})
 
 	return field
+}
+
+func cancelDecimalPreedit(c *ui.Context, ed *ui.TextInputElement) {
+	if ed == nil || !ed.Valid() || !ui.Untrack(ed.Composing) {
+		return
+	}
+	ed.InputMethod(false)
+	// Close the undo step opened when the preedit replaced a selection.
+	ed.SetTextSelection(ed.TextSelection())
+	resume := func() {
+		if ed.Valid() {
+			ed.InputMethod(true)
+		}
+	}
+	// Let the desktop backend see cancellation at frame end. Register
+	// outside the host watcher so another update cannot cancel the restore.
+	c.Post(func() {
+		if ed.Valid() {
+			ed.Repaint()
+			overlay.AfterLayout(c, func() { c.Post(resume) })
+		}
+	})
 }

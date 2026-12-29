@@ -80,3 +80,56 @@ func TestCompositionHostReload(t *testing.T) {
 		}
 	}
 }
+
+func TestDecimalHostReplacementCancelsPreedit(t *testing.T) {
+	for _, tc := range []struct{ name, initial, step, host, display string }{
+		{"clear", "10", "", "", ""},
+		{"equivalent", "1.00", "0.01", "1", "1.00"},
+		{"continue", "10", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := ui.NewSignal(tc.initial)
+			var changes []string
+			h := testkit.New(t, func() {
+				numberinput.DecimalInput(value, numberinput.DecimalInputOptions{Label: prop.Str("Price"), Step: tc.step, OnChange: func(next string) { changes = append(changes, next) }})
+				ui.Button("Other")
+			})
+			h.MustClickRole(ui.RoleTextField, "Price")
+			if tc.host == "" {
+				h.Key(ui.Ctrl, ui.KeyA)
+			} else {
+				h.Key(0, ui.KeyEnd)
+			}
+			h.Compose("2", 1)
+			client := h.TextInputState().Client
+			if _, marked := client.MarkedRange(); !marked {
+				t.Fatal("missing preedit")
+			}
+			value.Set(tc.host)
+			h.Frame()
+			if _, marked := client.MarkedRange(); marked || !h.Focused("Price") {
+				t.Error("expected focused field without preedit")
+			}
+			if tc.name == "continue" {
+				h.SettleFrames(3)
+				if h.TextInputState().NoInputMethod {
+					t.Fatal("input method did not resume")
+				}
+				h.Type("7")
+				if value.Peek() != "7" || !slices.Equal(changes, []string{"7"}) {
+					t.Fatalf("value=%q changes=%q", value.Peek(), changes)
+				}
+				h.Command("undo")
+				if got := h.MustAccessByRole(ui.RoleTextField, "Price"); got.Value != "" || !got.Focused {
+					t.Fatalf("undo restored %q", got.Value)
+				}
+				return
+			}
+			h.MustClick("Other")
+			got := h.MustAccessByRole(ui.RoleTextField, "Price")
+			if value.Peek() != tc.host || got.Invalid || got.Value != tc.display || len(changes) != 0 {
+				t.Fatalf("value=%q display=%q invalid=%t changes=%q", value.Peek(), got.Value, got.Invalid, changes)
+			}
+		})
+	}
+}
