@@ -1129,3 +1129,31 @@ func TestSubmenuReleaseAfterURLChange(t *testing.T) {
 		})
 	}
 }
+
+func TestBreadcrumbFocusAcrossLinkKinds(t *testing.T) {
+	const path, external = "/docs", "https://example.com/docs"
+	for _, start := range []string{path, external} {
+		t.Run(start, func(t *testing.T) {
+			url := ui.NewSignal(start)
+			h := testkit.New(t, func() {
+				breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+					return []breadcrumb.Item{{ID: "docs", Label: "Docs", URL: url.Get()}, {ID: "current", Label: "Current"}}
+				}, breadcrumb.Options{})
+			})
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+			if !h.Focused("Docs") {
+				t.Fatal("missing initial focus")
+			}
+			if start == path {
+				url.Set(external)
+			} else {
+				url.Set(path)
+			}
+			h.SettleFrames(2)
+			if !h.Focused("Docs") {
+				t.Fatal("changing link kind dropped focus")
+			}
+		})
+	}
+}

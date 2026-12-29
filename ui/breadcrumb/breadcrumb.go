@@ -261,6 +261,17 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 					breadcrumbSeparator(o.Separator, tokens, dirReader)
 				})
 
+				// MyGo builds the replacement before retiring the focused link.
+				// Track it on the stable slot across both kind and URL changes.
+				var link ui.Element
+				bindLink := func(el ui.Element) {
+					old := link
+					link = el
+					if old.Valid() && ui.Untrack(old.Focused) && !readEntry.Peek().item.Disabled &&
+						!rootDisabled.Peek() && !winHidden.Peek() {
+						el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: ui.Untrack(old.FocusVisible)})
+					}
+				}
 				mount.KeyedInt(readKind, func(kind int) {
 					switch itemKind(kind) {
 					case itemKindCurrent:
@@ -282,9 +293,9 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 							&alive,
 						)
 					case itemKindNativeLink:
-						breadcrumbNativeLink(c, readEntry, rootDisabled, isRootDisabledSync, winHidden, &winHideEpoch, tokens, dirReader, &alive)
+						breadcrumbNativeLink(c, readEntry, rootDisabled, isRootDisabledSync, winHidden, &winHideEpoch, tokens, dirReader, &alive, bindLink)
 					case itemKindRowLink:
-						breadcrumbRowLink(c, readEntry, isRootDisabledSync, winHidden, &winHideEpoch, o.Router, tokens, &alive)
+						breadcrumbRowLink(c, readEntry, isRootDisabledSync, winHidden, &winHideEpoch, o.Router, tokens, &alive, bindLink)
 					default:
 						breadcrumbText(readEntry, false, tokens)
 					}
@@ -397,6 +408,7 @@ func breadcrumbRowLink(
 	router *ui.Router,
 	tokens ui.Reader[*theme.Tokens],
 	alive *bool,
+	bindLink func(ui.Element),
 ) {
 	readItemLabel := func() string { return readEntry.Get().item.Label }
 	itemDisabled := ui.NewMemo(func() bool { return readEntry.Get().item.Disabled })
@@ -445,6 +457,7 @@ func breadcrumbRowLink(
 		breadcrumbIcon(readEntry)
 		ui.Text(readItemLabel).Style(s.MinWidth(0))
 	})
+	bindLink(el)
 }
 
 func breadcrumbNativeLink(
@@ -457,6 +470,7 @@ func breadcrumbNativeLink(
 	tokens ui.Reader[*theme.Tokens],
 	dirReader ui.Reader[ui.Direction],
 	alive *bool,
+	bindLink func(ui.Element),
 ) {
 	readURL := ui.NewMemo(func() string { return readEntry.Get().item.URL })
 	readItemLabel := func() string { return readEntry.Get().item.Label }
@@ -470,25 +484,12 @@ func breadcrumbNativeLink(
 		readEntry:          readEntry,
 	}
 
-	var (
-		lastEl      ui.Element
-		prevFocused bool
-	)
-	ui.OnCleanup(func() { lastEl = ui.Element{} })
-	readers.WatchString(readURL.Get, func(_, _ string) {
-		if lastEl.Valid() {
-			prevFocused = ui.Untrack(lastEl.Focused)
-		}
-	})
 	ui.DynamicOn(readURL.Get, func(target string) {
-		restoreFocus := prevFocused
-		prevFocused = false
 		suppressRelease := ui.NewSignal(false).OwnedWrite()
 		el := ui.Link(readItemLabel, target).
 			Label(readItemLabel).
 			Disabled(func() bool { return itemDisabled.Get() || suppressRelease.Get() }).
 			DimDisabled(false)
-		lastEl = el
 
 		el.Style(
 			s.MinWidth(0),
@@ -631,9 +632,7 @@ func breadcrumbNativeLink(
 			}
 		})
 
-		if restoreFocus {
-			el.Focus(ui.FocusOptions{PreventScroll: true})
-		}
+		bindLink(el)
 	})
 }
 
