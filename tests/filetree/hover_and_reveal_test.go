@@ -899,3 +899,28 @@ func TestHoverTrailingHeldKeepFocusButtonCanceledWhenScrolledOffscreen(t *testin
 		t.Fatalf("captured press on offscreen KeepFocus HoverTrailing button fired after scroll (release=%v): %v", releasePt, hoverClicks)
 	}
 }
+
+func TestHoverTrailingAfterPermanentButton(t *testing.T) {
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{{ID: "a", Name: "a.go", Path: "/a.go"}}}
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			HideHeader: true, FitContent: true,
+			Trailing:      func(filetree.Item) { ui.Button("Pin") },
+			HoverTrailing: func(filetree.Item) bool { ui.Button("More"); return true },
+		})
+	}, testkit.WithSize(340, 180), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyHome)
+	h.Frame()
+	if !h.HasText("More") {
+		t.Fatal("missing cursor action")
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Pin") {
+		t.Fatal("Tab missed permanent button")
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("More") {
+		t.Fatal("Tab missed hover button")
+	}
+}

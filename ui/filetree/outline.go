@@ -545,7 +545,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 				hoverRowByID[id] = k
 				next = append(next, id)
 			}
-			if (rt.tr != nil && rt.tr.Valid() && rt.tr.Focused()) || hoverLayer.FocusWithin() {
+			if (rt.tr != nil && rt.tr.Valid() && rt.tr.FocusWithin()) || hoverLayer.FocusWithin() {
 				add(rt.cursorSig.Get())
 			}
 			add(rt.hoveredRowSig.Get())
