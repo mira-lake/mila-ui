@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 	"weak"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -321,7 +322,7 @@ func syncInlineAttachmentAnchors(
 		state.pruneFileAnchors(current, false)
 	}
 	state.att.knownFileIDs = current
-	notifyTextChange(prev, state, o.OnTextChange)
+	state.notifyCurrentTextChange(prev)
 }
 
 func fileIDs(files *dropzone.State) map[string]struct{} {
@@ -408,6 +409,7 @@ func (p pendingTextAnchor) placement(s *State) (int, int) {
 
 func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, files *dropzone.State, o resolvedOptions) bool {
 	rev := s.ed.draftRevision
+	replaced := false
 	for len(queued) > 0 {
 		first := queued[0]
 		batch := queued[:0]
@@ -431,6 +433,7 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 		start, end := first.placement(s)
 		before, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
 		dropped := s.insertAnchors(batch, start, end)
+		replaced = replaced || len(dropped) > 0
 		var labels []string
 		for _, req := range batch {
 			if req.labelOnly {
@@ -466,7 +469,18 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 			return false
 		}
 	}
-	notifyTextChange(prev, s, o.OnTextChange)
+	// Anchor delivery runs inside a reactive flush. A replacement requested
+	// by the attachment observer mounts only after that flush returns.
+	if replaced {
+		text := s.Text
+		ui.Current().Post(func() {
+			if s.ed.draftRevision == rev && s.Text == text {
+				s.notifyCurrentTextChange(prev)
+			}
+		})
+	} else {
+		s.notifyCurrentTextChange(prev)
+	}
 	return !s.closed && rev == s.ed.draftRevision
 }
 
@@ -535,7 +549,7 @@ func (s *State) syncActionDraft(text string, files *dropzone.State) bool {
 	}
 	if s.mountedOptions != nil && s.Text != text {
 		next, revision := s.Text, s.ed.draftRevision
-		notifyTextChange(text, s, s.mountedOptions.OnTextChange)
+		s.notifyCurrentTextChange(text)
 		return !s.closed && s.ed.draftRevision == revision && s.Text == next && (files == nil || s.currentFileSelection(files))
 	}
 	return true

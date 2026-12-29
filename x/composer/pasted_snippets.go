@@ -177,12 +177,14 @@ func renderPastedSnippetChip(
 			open.Set(state.att.expandedSnippetID == sn.ID)
 		}
 	}
-	remove := func() {
+	remove := func(keyboard bool) {
 		prevText := state.Text
 		if !state.RemovePastedSnippet(sn.ID) {
 			return
 		}
-		schedulePostRemoveFocus(state, chipOrder, chipIndex)
+		if keyboard {
+			schedulePostRemoveFocus(state, chipOrder, chipIndex)
+		}
 		state.notifyAttachmentEdit(prevText, o.Attachments.OnAttachmentsChange)
 	}
 	if !o.disabled && !o.readOnly {
@@ -272,7 +274,7 @@ func renderPastedSnippetChip(
 							prevText := state.Text
 							if state.RestorePastedSnippet(sn.ID) {
 								state.notifyAttachmentEdit(prevText, o.Attachments.OnAttachmentsChange)
-								state.ed.editorHandle.Focus()
+								state.finishDockEdit(restoreBtn, true)
 							}
 						})
 					})

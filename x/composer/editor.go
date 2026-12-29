@@ -84,16 +84,10 @@ func leadingCommandHighlightKnown(text string, o resolvedOptions, selected *Comp
 	return lookup != nil && lookup(cmd.Command)
 }
 
-func notifyTextChange(prev string, state *State, onTextChange func(string)) {
-	if onTextChange != nil && state != nil && state.Text != prev {
-		onTextChange(state.Text)
-	}
-}
-
 // Attachment callbacks may synchronously mount another observer for the same draft.
 func (s *State) notifyCurrentTextChange(prev string) {
-	if live := s.mountedOptions; live != nil && !s.closed {
-		notifyTextChange(prev, s, live.OnTextChange)
+	if live := s.mountedOptions; live != nil && !s.closed && live.OnTextChange != nil && prev != s.Text {
+		live.OnTextChange(s.Text)
 	}
 }
 

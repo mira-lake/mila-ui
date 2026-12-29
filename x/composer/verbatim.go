@@ -389,5 +389,7 @@ func deleteCanonicalRange(editor *ui.TextAreaElement, state *State, files *dropz
 	state.clearRedoRefArchive()
 	proj := syncDisplayProjection(state, o)
 	editor.ReplaceText(0, math.MaxInt, proj.Display)
-	notifyTextChange(prev, state, o.OnTextChange)
+	if o.OnTextChange != nil {
+		state.notifyCurrentTextChange(prev)
+	}
 }

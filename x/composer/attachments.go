@@ -276,7 +276,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		if !o.attEnabled {
 			prev := state.Text
 			state.pruneHiddenFileAnchors()
-			notifyTextChange(prev, state, o.OnTextChange)
+			state.notifyCurrentTextChange(prev)
 		}
 		return
 	}
@@ -327,7 +327,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	b.fileConfig = dropzonecore.ConfigVersion(files)
 	state.bindPreparation(files)
 	if prunedBeforeDrain && b.current() && !state.closed {
-		notifyTextChange(prevText, state, o.OnTextChange)
+		state.notifyCurrentTextChange(prevText)
 	}
 	if !b.current() || state.closed || state.orch.activeFiles != files {
 		return
@@ -341,7 +341,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			prevAfterDrain := state.Text
 			state.bindFileSelection(files)
 			if b.current() && !state.closed {
-				notifyTextChange(prevAfterDrain, state, o.OnTextChange)
+				state.notifyCurrentTextChange(prevAfterDrain)
 			}
 			if !b.current() || state.closed || state.orch.activeFiles != files {
 				return
@@ -606,7 +606,7 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 	}
 	if mutable {
 		spec.removeLabel = composerText("composerAttachmentRemove", map[string]any{"name": item.Name})
-		spec.remove = func() {
+		spec.remove = func(keyboard bool) {
 			if !current() {
 				return
 			}
@@ -616,7 +616,9 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			}
 			state.editAttachment(item.ID, "")
 			delete(state.att.knownFileIDs, item.ID)
-			schedulePostRemoveFocus(state, chipOrder, chipIndex)
+			if keyboard {
+				schedulePostRemoveFocus(state, chipOrder, chipIndex)
+			}
 			state.notifyAttachmentEdit(prevText, func() { files.Remove(item.ID) })
 		}
 	}

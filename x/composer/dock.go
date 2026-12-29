@@ -363,7 +363,7 @@ type dockChip struct {
 	retryLabel     prop.Text
 	retry          func()
 	removeLabel    prop.Text
-	remove         func()
+	remove         func(bool)
 }
 
 type dockPressTarget struct {
@@ -586,7 +586,7 @@ func (b *composerBinding) renderDockDraftAttachment(files *dropzone.State, viewe
 			}
 		}
 		spec.removeLabel = composerText("composerAttachmentRemove", map[string]any{"name": att.Name})
-		spec.remove = func() {
+		spec.remove = func(bool) {
 			prevText := state.Text
 			if !state.removeDraftAttachment(att.ID) {
 				return
@@ -655,14 +655,14 @@ func (b *composerBinding) renderDockReference(ref composercore.TrackedRef, idx i
 		revision := state.ed.draftRevision
 		removeLabel := strings.TrimPrefix(label, string(composercore.TriggerRune(ref.Trigger)))
 		spec.removeLabel = composerText("composerCompletionRemoveRef", map[string]any{"label": removeLabel})
-		spec.remove = func() {
+		spec.remove = func(bool) {
 			if state.ed.draftRevision != revision || idx >= len(state.ed.refs) || !sameDockRef(state.ed.refs[idx], ref) {
 				return
 			}
 			prevText := state.Text
 			b.removeTrackedReferenceAt(idx)
 			state.ed.editorHandle.Focus()
-			notifyTextChange(prevText, state, o.OnTextChange)
+			state.notifyCurrentTextChange(prevText)
 		}
 	}
 	// Multiple occurrences of the same token need distinct element identities.
@@ -896,14 +896,21 @@ func (s *State) notifyAttachmentEdit(prev string, changed func()) {
 	}
 }
 
-// Pointer removal edits the draft. Keep keyboard traversal on the dock.
-func (state *State) removeDockItem(remove func(), button ui.Element) {
+// Only keyboard removal continues traversal on the dock. Decide this
+// before host callbacks can flush the frame and retire the originating button.
+func (state *State) removeDockItem(remove func(bool), button ui.Element) {
 	keyboard := button.FocusVisible()
-	remove()
-	if !button.Focused() && ui.Current().Root().FocusWithin() {
+	prev := state.Text
+	remove(keyboard)
+	state.finishDockEdit(button, !keyboard && state.Text != prev)
+}
+
+func (state *State) finishDockEdit(button ui.Element, returnToEditor bool) {
+	c := ui.Current()
+	if !button.Focused() && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
 		state.ed.pendingFocusID = ""
 		state.ed.pendingFocusEditor = false
-	} else if !keyboard && state.ed.pendingHistory {
+	} else if returnToEditor {
 		state.ed.pendingFocusID = ""
 		state.ed.pendingFocusEditor = true
 	}

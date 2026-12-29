@@ -226,13 +226,13 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 
 func renderCompletionHeader(state *State, o resolvedOptions, session completionSession, tok theme.Tokens) {
 	if len(session.categories) > 0 {
-		renderCategoryTab(state, session, 0, "", i18n.Text("composerCompletionAll", nil), nil, o.reduced, o.OnTextChange)
+		renderCategoryTab(state, session, 0, "", i18n.Text("composerCompletionAll", nil), nil, o.reduced)
 		for ci, cat := range session.categories {
 			label := cat.Label
 			if label == "" && session.trigger.Kind == composercore.TriggerMention {
 				label = categoryGroupLabel(strings.ToLower(cat.ID), nil)
 			}
-			renderCategoryTab(state, session, ci+1, cat.ID, label, cat.Icon, o.reduced, o.OnTextChange)
+			renderCategoryTab(state, session, ci+1, cat.ID, label, cat.Icon, o.reduced)
 		}
 	} else {
 		ui.Text(triggerSectionTitle(session.trigger.Kind)).
@@ -353,7 +353,6 @@ func renderCategoryTab(
 	label string,
 	icon *ui.SVG,
 	reduced bool,
-	onTextChange func(string),
 ) {
 	selected := strings.EqualFold(session.effectiveCategory, catID)
 
@@ -366,7 +365,7 @@ func renderCategoryTab(
 		Icon: func() *ui.SVG { return icon },
 	}).KeepFocus().TabStop(false)
 	mount.BindGuardedClick(tab, func() bool { return session.popupAvailable() }, func() {
-		selectCompletionCategory(state, session, catID, nil, onTextChange)
+		selectCompletionCategory(state, session, catID, nil)
 		state.Refresh()
 		if session.trigger.Explicit {
 			state.comp.chooserFilterInput.Focus()

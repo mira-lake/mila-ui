@@ -40,7 +40,7 @@ func handleTreeDrop(card ui.Element, b *composerBinding, canEdit func() bool) {
 			state.clearDraftPreviewImmediate()
 			state.ed.pendingFocusEditor = true
 			text, rev := state.Text, state.ed.draftRevision
-			notifyTextChange(prevText, state, o.OnTextChange)
+			state.notifyCurrentTextChange(prevText)
 			if o.Completion.OnSelect != nil {
 				for _, ref := range inserted {
 					if !canEdit() || state.ed.draftRevision != rev || state.Text != text {
