@@ -173,12 +173,6 @@ func TestAnchorTip(t *testing.T) {
 	insertFileAndPaste(t, f)
 	f.remount()
 	r, _ := f.Find("Message composer")
-	for x := r.X + 4; x < r.X+52; x += 8 {
-		f.MoveTo(ui.Point{X: x, Y: r.Y + 10})
-		f.Frame()
-		if _, ok := f.AccessByRole(ui.RoleTooltip, "[File] · notes.txt"); ok {
-			return
-		}
-	}
-	t.Fatalf("missing file hint: %q", f.Texts())
+	hoverPill(t, f.Harness, r, r.Y+10, "[File] · notes.txt", ui.LeftToRight)
+	hoverPill(t, f.Harness, r, r.Y+10, "[Paste] · paste contents", ui.LeftToRight)
 }

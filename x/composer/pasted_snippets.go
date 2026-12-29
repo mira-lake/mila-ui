@@ -254,8 +254,9 @@ func renderPastedSnippetChip(
 							},
 						})
 						mount.BindGuardedClick(rmBtn, allow, func() {
+							keyboard := rmBtn.FocusVisible()
 							open.Set(false)
-							remove()
+							state.removeDockItem(remove, keyboard)
 						})
 
 						ui.Spacer().Style(s.MinWidth(4))

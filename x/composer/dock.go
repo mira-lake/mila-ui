@@ -510,14 +510,7 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 				if !state.acceptsInsertion() {
 					return
 				}
-				// Pointer removal edits the draft. Keep keyboard traversal on the dock.
-				keyboard := rmBtn.FocusVisible()
-				spec.remove()
-				if !keyboard && state.ed.pendingHistory {
-					state.ed.pendingFocusID = ""
-					state.ed.pendingFocusEditor = true
-				}
-				state.Refresh()
+				state.removeDockItem(spec.remove, rmBtn.FocusVisible())
 			})
 			if state.ed.pendingFocusID == key {
 				state.ed.pendingFocusID = ""
@@ -901,4 +894,14 @@ func (s *State) notifyCardEdit(prev string, o resolvedOptions) {
 	if !s.closed && s.Text == text && s.ed.draftRevision == rev {
 		notifyTextChange(prev, s, o.OnTextChange)
 	}
+}
+
+// Pointer removal edits the draft. Keep keyboard traversal on the dock.
+func (state *State) removeDockItem(remove func(), keyboard bool) {
+	remove()
+	if !keyboard && state.ed.pendingHistory {
+		state.ed.pendingFocusID = ""
+		state.ed.pendingFocusEditor = true
+	}
+	state.Refresh()
 }

@@ -77,6 +77,21 @@ func TestInsertionHistory(t *testing.T) {
 	}
 }
 
+func TestPopoverRemovalHistory(t *testing.T) {
+	f := newCompletionInputTest(t)
+	insertFileAndPaste(t, f)
+	f.remount()
+	click(t, f.Harness, "Preview pasted text (1 lines)")
+	click(t, f.Harness, "Remove")
+	if len(f.state.PastedSnippets()) != 0 {
+		t.Fatal("did not remove")
+	}
+	f.Key(ui.Cmd, ui.KeyZ)
+	if len(f.state.PastedSnippets()) != 1 || !f.Focused("Message composer") {
+		t.Fatalf("undo %q", f.state.Text)
+	}
+}
+
 func TestHistorySwap(t *testing.T) {
 	f := newCompletionInputTest(t)
 	files := mountAttachmentFiles(t, f)
