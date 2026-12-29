@@ -271,17 +271,18 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 			}
 			return o.Actions()
 		},
-		disabled: o.Disabled,
-		hidden:   ui.Current().WindowHidden(),
-		owner:    st.rev,
-		binding:  ui.NewSignal(false).OwnedWrite(),
+		disabled:     o.Disabled,
+		hidden:       ui.Current().WindowHidden(),
+		boundOpen:    st.Open,
+		boundContext: st.ContextOpen,
+		binding:      ui.NewSignal(false).OwnedWrite(),
 	}
 	// Both entry points share one list per notification, including in-place
 	// edits. Click and hold handlers still sample the live source at dispatch.
 	var items []ActionItem
 	itemsRev := readers.VersionMemo(func() bool {
 		_ = s.binding.Get()
-		if s.owner == nil || st.rev == nil {
+		if s.boundOpen == nil || st.Open == nil || st.ContextOpen == nil {
 			items = nil
 			return false
 		}
@@ -301,7 +302,7 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 
 	ui.OnCleanup(func() {
 		owned := s.current()
-		s.owner = nil
+		s.boundOpen, s.boundContext = nil, nil
 		if owned {
 			st.Dismiss()
 		}
@@ -311,10 +312,11 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 	var prevObject string
 	var hadObject bool
 	reconcile := func() {
-		if s.owner == nil || st.rev == nil {
+		if s.boundOpen == nil || st.Open == nil || st.ContextOpen == nil {
 			return
 		}
-		s.owner = st.rev
+		st.ensureSignals()
+		s.boundOpen, s.boundContext = st.Open, st.ContextOpen
 		id := ui.Untrack(s.objectID)
 		objectChanged := hadObject && prevObject != id
 		prevObject, hadObject = id, true
@@ -361,7 +363,7 @@ type actionSession struct {
 	disabled    prop.Bool
 	hidden      ui.Reader[bool]
 
-	owner                         *ui.Signal[uint64]
+	boundOpen, boundContext       *ui.Signal[bool]
 	binding                       *ui.Signal[bool]
 	button                        *actionAnchor
 	buttonFocus                   func()
@@ -369,20 +371,24 @@ type actionSession struct {
 	buttonWasOpen, contextWasOpen bool
 }
 
-// A host callback can reset an enclosing form in place, reusing st's address.
+// Resetting a form can replace the private revision while retaining
+// both host switches and the mounted popup that owns them.
 func (s *actionSession) current() bool {
-	return s.owner != nil && s.owner == s.st.rev
+	return s.boundOpen != nil && s.boundOpen == s.st.Open && s.boundContext == s.st.ContextOpen
 }
 
 // Rebind through the row watcher so an unmount in the same callback
 // cannot dismiss the replacement before the row has adopted it.
 func (s *actionSession) afterCallback() {
-	if s.owner == nil || s.current() {
+	if s.boundOpen == nil {
+		return
+	}
+	s.st.ensureSignals()
+	if s.current() {
 		return
 	}
 	s.closePopups()
 	s.buttonWasOpen, s.contextWasOpen = false, false
-	s.st.ensureSignals()
 	s.binding.Notify()
 }
 
