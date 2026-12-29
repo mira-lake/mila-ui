@@ -77,6 +77,15 @@ func (tok *Tokens) FilledSurface() s.Color {
 	}
 }
 
+// ReadingLink returns the ink and persistent underline for links in prose.
+// Light pages keep the native accent. On black, the accent can match body text.
+func (tok *Tokens) ReadingLink() (ink s.Color, underline bool) {
+	if tok != nil && tok.Mode == AppearanceDark {
+		return tok.Action.InlineText, false
+	}
+	return s.Palette.Accent, tok != nil && tok.Mode == AppearanceBlack
+}
+
 // HighlightOutline returns the ring ink and whether to stroke a highlighted
 // choice. Draw only when draw is true, even for transparent or symbolic ink.
 // A nil receiver returns the unset color and false.

@@ -186,6 +186,12 @@ func (st *State) resolvePresentation(
 		}
 	}
 
+	if !key.hasCustom || !th.Link.IsSet() {
+		ink, underline := tok.ReadingLink()
+		th.Link = ink
+		th.LinkUnderline = th.LinkUnderline || underline
+	}
+
 	st.key = key
 	st.theme = th
 	return st.cachedPresentation(tok)
