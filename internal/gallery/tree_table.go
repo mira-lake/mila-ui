@@ -317,7 +317,7 @@ func (s *State) treeTableSections(index int) documentDetail {
 
 func treeTableCatalogEntry(index int) CatalogEntry {
 	names := []string{"Basic", "Selection", "Lazy"}
-	return CatalogEntry{Index: 389 + index, ID: treeTableIDs[index], Name: treeTableCopy("zh-Hans", names[index]+"Name"), ShortName: treeTableCopy("zh-Hans", names[index]+"Name"), Purpose: treeTableCopy("zh-Hans", names[index]+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "tree-table", Guide: "tree-table", sourceFile: "tree_table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: treeTableIDs[index], Name: treeTableCopy("zh-Hans", names[index]+"Name"), ShortName: treeTableCopy("zh-Hans", names[index]+"Name"), Purpose: treeTableCopy("zh-Hans", names[index]+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "tree-table", Guide: "tree-table", sourceFile: "tree_table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.treeTableSections(index) },
 	}
 }

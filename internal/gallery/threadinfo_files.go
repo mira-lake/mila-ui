@@ -735,7 +735,7 @@ func (m *threadInfoFilesModel) detail(locale string) documentDetail {
 
 func threadInfoFilesCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: threadInfoFilesPage, ID: "thread-info-files",
+		key:  "thread-info-files",
 		Name: threadInfoText("zh-Hans", "FilesTitle"), ShortName: threadInfoText("zh-Hans", "FilesTitle"),
 		Purpose:         threadInfoText("zh-Hans", "FilesPurpose"),
 		PurposeKey:      "threadInfoFilesPurpose",

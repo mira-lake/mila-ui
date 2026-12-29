@@ -18,7 +18,7 @@ func TestHoldButtonGalleryFormsAndHostReset(t *testing.T) {
 					s := New()
 					t.Cleanup(s.Close)
 					s.ComponentsOnly, s.Dark = true, dark
-					s.RestoreBrowserLocation("#components/" + id)
+					s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 					tt := newGalleryTester(t, s.View, float32(width), 844)
 					kind := []string{"Archive", "Delete", "Duration"}[i]
 					label := holdCopy("zh-Hans", kind+"Label")

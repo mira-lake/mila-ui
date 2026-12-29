@@ -144,17 +144,14 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	for i, slug := range []string{"tool-call-states", "tool-call", "tool-call-groups", "tool-call-story", "tool-call-question-story", "tool-call-effects", "tool-call-icon-colors"} {
-		e, ok := LookupCatalogID(slug)
-		if !ok || e.Code != "ToolCall-0"+string(rune('1'+i)) {
+		code := "ToolCall-0" + string(rune('1'+i))
+		e, ok := LookupCatalogCode(code)
+		if !ok || e.key != slug {
 			t.Fatal("wrong catalog position", slug, e.Code)
 		}
-		byPage, ok := LookupCatalogPage(e.Index)
-		if !ok || byPage.ID != slug {
-			t.Fatal("numeric alias lost", slug)
-		}
-		s.RestoreBrowserLocation("#components/" + slug)
+		s.RestoreBrowserLocation("#components/" + e.Code)
 		if s.BrowserLocation() != "#components/"+e.Code {
-			t.Fatal("slug no longer resolves", slug, s.BrowserLocation())
+			t.Fatal("code no longer resolves", e.Code, s.BrowserLocation())
 		}
 	}
 	var d executionEffectsDemo

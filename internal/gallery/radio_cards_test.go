@@ -63,11 +63,11 @@ func TestRadioCardsGalleryPrimaryFormsReorderAndRevisit(t *testing.T) {
 
 func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 	for i, id := range radioCardIDs {
-		entry, registered := LookupCatalogID(id)
+		entry, registered := lookupCatalogKeyForTest(id)
 		if !registered {
 			t.Fatal("missing stable catalog ID")
 		}
-		if entry.ID != id || entry.Legacy || entry.sections == nil || navigationGroup(entry) == pendingGroup {
+		if entry.key != id || entry.Legacy || entry.sections == nil || navigationGroup(entry) == pendingGroup {
 			t.Fatalf("registration incomplete: %+v", entry)
 		}
 		for _, width := range []int{390, 1440} {

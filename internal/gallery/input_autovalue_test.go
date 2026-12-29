@@ -9,7 +9,7 @@ import (
 
 func TestAutoValueInputGalleryFormAndInteraction(t *testing.T) {
 	entry, ok := LookupCatalogCode("NumberInput-02")
-	if !ok || entry.Code != "NumberInput-02" || entry.ID != autoValueInputID || entry.NavigationGroup != "输入与编辑" || entry.NavigationModule != "输入框" || entry.Topic != "input" {
+	if !ok || entry.Code != "NumberInput-02" || entry.key != autoValueInputID || entry.NavigationGroup != "输入与编辑" || entry.NavigationModule != "输入框" || entry.Topic != "input" {
 		t.Fatalf("unexpected NumberInput-02 registration: ok=%v entry=%+v", ok, entry)
 	}
 
@@ -335,7 +335,7 @@ func TestFloatInputModuleFollowsAvailableWidth(t *testing.T) {
 	s := New()
 	defer s.Close()
 	for _, section := range s.moduleSections(browserModuleKey("输入与编辑", "输入框")) {
-		if section.ID != floatInputID {
+		if section.ID != "FloatInput-01" {
 			continue
 		}
 		tt := newGalleryTester(t, func() { section.Body(390) }, 390, 1300)

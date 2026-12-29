@@ -100,11 +100,7 @@ func (s *State) spoilerSections(index int) documentDetail {
 func spoilerCatalogEntry(index int) CatalogEntry {
 	id := spoilerIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	page := 413 + index
-	if index == 2 {
-		page = 769
-	}
-	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
+	return CatalogEntry{key: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "遮盖文本", Category: "阅读与媒体", Topic: "spoiler", Guide: "spoiler", sourceFile: "spoiler.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.spoilerSections(index) },
 	}

@@ -120,6 +120,6 @@ func (s *State) linkSections(index int) documentDetail {
 
 func linkCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 160 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "链接", Category: "导航与组织", Topic: "link", Guide: "link", sourceFile: "link.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "链接", Category: "导航与组织", Topic: "link", Guide: "link", sourceFile: "link.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.linkSections(index) }}
 }

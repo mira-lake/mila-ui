@@ -17,18 +17,17 @@ func (s *State) browserDetailSurface() {
 	// forms must not inherit keyboard focus by matching child positions.
 	ui.For(func() []string {
 		r := *w.route.Get()
-		if r.page < 0 {
+		if r.code == "" {
 			return nil
 		}
-		if r.mode == "" || b.DetailBuilt && (b.detailRetained && b.detailRetainedPage == r.page || s.detailRetainsInFlight(catalogEntry(r.page))) {
-			return []string{catalogEntry(r.page).ID}
+		if r.mode == "" || b.DetailBuilt && (b.detailRetained && b.detailRetainedCode == r.code || s.detailRetainsInFlight(catalogEntry(r.code))) {
+			return []string{catalogEntry(r.code).Code}
 		}
 		return nil
-	}, stringKey, func(id string) {
-		entry, _ := LookupCatalogID(id)
-		page := entry.Index
+	}, stringKey, func(code string) {
+		entry := catalogEntry(code)
 		b.DetailBuilt, b.detailRetained = true, false
-		b.detailRetainedPage = page
+		b.detailRetainedCode = entry.Code
 		detail, reading, isReading := s.entryContent(entry)
 		outline := documentOutline(detail, reading, isReading)
 		s.documentSurface(outline, false, func(width ui.Reader[float32]) {
@@ -37,13 +36,13 @@ func (s *State) browserDetailSurface() {
 		})
 		body := b.detailBody
 		ui.OnCleanup(func() {
-			if b.detailRetainedPage == page && b.detailBody != body {
+			if b.detailRetainedCode == entry.Code && b.detailBody != body {
 				return
 			}
 			if !s.closed && s.Mode != "showcase" {
 				s.pauseDetailPlayback(entry, w.ctx.Now())
 			}
-			if b.DetailBuilt && b.detailRetainedPage == page {
+			if b.DetailBuilt && b.detailRetainedCode == entry.Code {
 				b.DetailBuilt, b.detailRetained = false, false
 			}
 		})
@@ -62,7 +61,7 @@ func (s *State) documentBreadcrumb(entry CatalogEntry) {
 	group, module := navigationGroup(entry), entry.NavigationModule
 	ui.Row().Key("document-breadcrumb").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6), style.Wrap(true)).Children(func() {
 		if group != "" && group != pendingGroup {
-			documentBreadcrumbButton(func() string { return navigationText(s.currentLocale(), group) + " /" }, func() { s.browserNavigate(-1, group) }).Key("crumb-group")
+			documentBreadcrumbButton(func() string { return navigationText(s.currentLocale(), group) + " /" }, func() { s.browserNavigate("", group) }).Key("crumb-group")
 		}
 		if module != "" && group != pendingGroup {
 			key := browserModuleKey(group, module)
@@ -93,7 +92,7 @@ func (s *State) documentScroll(d *documentState, key string) ui.Element {
 
 func (s *State) browserDocument(width ui.Reader[float32], detail documentDetail, reading []documentReadingSection, isReading bool, outline []documentOutlineItem) {
 	d := s.documentState()
-	entry := catalogEntry(s.Page)
+	entry := catalogEntry(s.Code)
 	b := &s.Browser
 	scroll := s.documentScroll(d, "document-scroll")
 	_, initial, _ := browserDocumentLayout(width.Peek(), entry.Measure)
@@ -103,14 +102,14 @@ func (s *State) browserDocument(width ui.Reader[float32], detail documentDetail,
 			b.deferredCode = b.deferredCode[:0]
 			defer func() { b.deferringCode = false; clear(b.deferredCode); b.deferredCode = b.deferredCode[:0] }()
 		}
-		col := ui.Column().Key("entry:"+entry.ID).Ref(&b.detailBody).Style(style.Gap(36), style.Dynamic(func() style.Attr {
+		col := ui.Column().Key("entry:"+entry.Code).Ref(&b.detailBody).Style(style.Gap(36), style.Dynamic(func() style.Attr {
 			outer, _, pad := browserDocumentLayout(width.Get(), entry.Measure)
 			return style.Of(style.Width(outer), style.Padding(20, pad, 160, pad))
 		}))
 		if moduleRetainsNativeState(entry) {
 			ui.Watch(col.FocusWithin, func(focus, _ bool) {
 				if focus && b.detailBody == col {
-					b.detailRetained, b.detailRetainedPage = true, entry.Index
+					b.detailRetained, b.detailRetainedCode = true, entry.Code
 				}
 			})
 		}
@@ -133,7 +132,7 @@ func (s *State) browserDocument(width ui.Reader[float32], detail documentDetail,
 					}
 					return
 				}
-				if entry.ID == "tool-call" {
+				if entry.key == "tool-call" {
 					route := s.toolCall.overviewRoute()
 					ui.DynamicOn(route.Get, func(string) {
 						next := entry.sections(s)
@@ -154,7 +153,7 @@ func (s *State) browserDocument(width ui.Reader[float32], detail documentDetail,
 				s.renderDocumentFooter(entry, detail)
 			}
 		})
-		if entry.ID != "tool-call" {
+		if entry.key != "tool-call" {
 			s.trackDocumentScroll(d, width, outline, col.Size())
 		}
 	})
@@ -333,7 +332,7 @@ func (s *State) bindHeadingLabels(d *documentState, route galleryRoute) {
 				labels[sec.ID] = headingLabels{title: sec.Title}
 			}
 		} else {
-			detail, reading, _ := s.entryContent(catalogEntry(route.page))
+			detail, reading, _ := s.entryContent(catalogEntry(route.code))
 			for _, st := range detail.Stages {
 				labels[st.ID] = headingLabels{title: st.Title, settings: st.SettingsTitle}
 			}

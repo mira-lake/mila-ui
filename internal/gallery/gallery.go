@@ -91,8 +91,8 @@ type State struct {
 	HighContrast                  bool
 	HighContrastDiff              bool
 	Dark                          bool
-	Page                          int
-	Scroll                        []*ui.ScrollState
+	Code                          string
+	Scroll                        map[string]*ui.ScrollState
 	sidebarForms                  *sidebarDemo
 	projectNavigation             projectNavigationExamples
 	ButtonFamily                  buttonFamilyDemo
@@ -215,6 +215,7 @@ type State struct {
 // New returns the initial gallery model.
 func New() *State {
 	s := &State{
+		Code:          defaultCatalogCode,
 		AITodo:        todoDemo{completed: 1},
 		AITodoModule:  todoDemo{completed: 1},
 		AITodoPreview: todoDemo{completed: 1},
@@ -225,7 +226,7 @@ func New() *State {
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 	s.ThreadInfoNavigate = func(code string) {
 		if entry, ok := LookupCatalogCode(code); ok {
-			s.browserNavigate(entry.Index, "~")
+			s.browserNavigate(entry.Code, "~")
 		}
 	}
 	s.Recorders.open = availableMicrophone()
@@ -263,12 +264,7 @@ func (s *State) applyAppearance(a *theme.Appearance) {
 	}
 }
 
-// pageNames is a derived compatibility view for indexed entries.
-var pageNames []string
-
-func init() { pageNames = legacyPageNames() }
-
-// PageCount reports discoverable examples; retired numeric slots are not examples.
+// PageCount reports discoverable forms in the catalog.
 func PageCount() int { return len(catalogEntries) }
 
 func action(key, label string, o button.Style, fn func()) {

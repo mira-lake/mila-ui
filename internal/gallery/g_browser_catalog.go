@@ -18,16 +18,16 @@ import (
 // Only the overscan window and interacted native controls have a live view.
 type tileKey struct {
 	kind string
-	page int
+	seq  int
 	id   string
 }
 
 func (k tileKey) String() string {
 	if k.kind == "" {
-		return "example-" + strconv.Itoa(k.page)
+		return "example-" + k.id
 	}
 	if k.kind == "space" {
-		return "space-" + strconv.Itoa(k.page)
+		return "space-" + strconv.Itoa(k.seq)
 	}
 	return k.kind + "-" + k.id
 }
@@ -138,7 +138,7 @@ func (s *State) browserCatalog(layout func() catalogMeasure, viewport ui.Reader[
 			case "group", "module":
 				s.catalogHeading(tile, getTile)
 			default:
-				entry := catalogEntry(tile.key.page)
+				entry := catalogEntry(tile.key.id)
 				card := s.catalogCard(entry, getTile)
 				size := card.Size()
 				readers.WatchAny(func() any {
@@ -152,7 +152,7 @@ func (s *State) browserCatalog(layout func() catalogMeasure, viewport ui.Reader[
 					b.CatalogRowHeights[m.row] = m.size.Height
 					measurements.Update(func(n uint64) uint64 { return n + 1 })
 				})
-				if index := reorderListIndex(entry.ID); index >= 0 {
+				if index := reorderListIndex(entry.key); index >= 0 {
 					ui.Watch(func() bool { return getTile().hidden }, func(hidden, _ bool) {
 						if hidden {
 							s.ReorderLists.Previews[index].State.Cancel()
@@ -222,7 +222,7 @@ func (s *State) catalogTiles(win catalogWindow, previous []catalogTile) []catalo
 			// two float32 positions then shifts an unchanged spacer by a
 			// fraction of a pixel as each row reports its measured height.
 			if h := float32(math.Round(float64(to - cursor))); h > 0 {
-				tiles = append(tiles, catalogTile{key: tileKey{kind: "space", page: len(tiles)}, height: h})
+				tiles = append(tiles, catalogTile{key: tileKey{kind: "space", seq: len(tiles)}, height: h})
 			}
 			cursor = to
 		}
@@ -253,7 +253,7 @@ func (s *State) catalogTiles(win catalogWindow, previous []catalogTile) []catalo
 					key := catalogRowKey{subKey: sub.key, row: i}
 					b.CatalogMountedRows = append(b.CatalogMountedRows, catalogMountedRow{key: key, entries: row.entries})
 					for _, e := range row.entries {
-						tiles = append(tiles, catalogTile{key: tileKey{page: e.Index}, revision: b.catalogLayoutRevision, row: key, width: width, height: row.previewHeight, tag: sub.mergedSingles})
+						tiles = append(tiles, catalogTile{key: tileKey{id: e.Code}, revision: b.catalogLayoutRevision, row: key, width: width, height: row.previewHeight, tag: sub.mergedSingles})
 						visible++
 					}
 					cursor += row.height
@@ -265,23 +265,23 @@ func (s *State) catalogTiles(win catalogWindow, previous []catalogTile) []catalo
 		tiles = append(tiles, catalogTile{key: tileKey{kind: "space"}, height: b.catalogPlan.height})
 	}
 	b.LastFrameVisiblePreviews, b.LastFrameHiddenPreviews = visible, 0
-	var present map[int]struct{}
+	var present map[string]struct{}
 	for _, t := range previous {
-		if t.key.kind != "" || !s.retainsHiddenCatalogPreview(catalogEntry(t.key.page)) {
+		if t.key.kind != "" || !s.retainsHiddenCatalogPreview(catalogEntry(t.key.id)) {
 			continue
 		}
 		if present == nil {
-			present = make(map[int]struct{}, len(tiles))
+			present = make(map[string]struct{}, len(tiles))
 			for _, cur := range tiles {
 				if cur.key.kind == "" {
-					present[cur.key.page] = struct{}{}
+					present[cur.key.id] = struct{}{}
 				}
 			}
 		}
-		if _, ok := present[t.key.page]; ok {
+		if _, ok := present[t.key.id]; ok {
 			continue
 		}
-		present[t.key.page] = struct{}{}
+		present[t.key.id] = struct{}{}
 		t.hidden = true
 		tiles = append(tiles, t)
 		b.LastFrameHiddenPreviews++

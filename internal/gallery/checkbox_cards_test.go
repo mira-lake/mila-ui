@@ -9,7 +9,7 @@ import (
 
 func TestCheckboxCardsCatalogUsageAndStateIsolation(t *testing.T) {
 	for index, id := range checkboxCardIDs {
-		entry, ok := LookupCatalogID(id)
+		entry, ok := lookupCatalogKeyForTest(id)
 		if !ok || entry.Code == "" || entry.Topic != "checkbox-cards" || navigationGroup(entry) == pendingGroup {
 			t.Fatalf("incomplete registration: %+v", entry)
 		}
@@ -68,7 +68,7 @@ func TestCheckboxCardsCatalogUsageAndStateIsolation(t *testing.T) {
 func TestCheckboxCardsDetailRejectsInputWhenHostDisables(t *testing.T) {
 	for index, id := range checkboxCardIDs {
 		t.Run(id, func(t *testing.T) {
-			entry, _ := LookupCatalogID(id)
+			entry, _ := lookupCatalogKeyForTest(id)
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true

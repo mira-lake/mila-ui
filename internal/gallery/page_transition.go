@@ -306,7 +306,7 @@ func (s *State) pageTransitionSections() documentDetail {
 func pageTransitionCatalogEntry() CatalogEntry {
 	name := galleryText("zh-Hans", "catalog_page_transition_name")
 	return CatalogEntry{
-		Index: 739, ID: pageTransitionID,
+		key:  pageTransitionID,
 		Name: name, ShortName: name,
 		Purpose:         galleryText("zh-Hans", "catalog_page_transition_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "页面过渡", Category: "布局与容器",

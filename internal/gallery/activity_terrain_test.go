@@ -42,7 +42,7 @@ func TestActivityTerrainGalleryRoutesAndNativeImages(t *testing.T) {
 	for index, id := range terrainIDs {
 		code := fmt.Sprintf("ActivityTerrain-%02d", index+1)
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != id || entry.NavigationModule != "活动地形" {
+		if !ok || entry.key != id || entry.NavigationModule != "活动地形" {
 			t.Fatalf("registration: %+v", entry)
 		}
 		for _, width := range []int{390, 1440, 1920} {
@@ -310,7 +310,7 @@ func TestActivityTerrainStaticCatalogImages(t *testing.T) {
 			if dark {
 				mode = "dark"
 			}
-			name := fmt.Sprintf("%s-%02d.png", mode, 384+index)
+			name := fmt.Sprintf("%s-ActivityTerrain-%02d.png", mode, index+1)
 			if export != "" {
 				d := newTerrainDemo()
 				d.Reduced.Set(true)

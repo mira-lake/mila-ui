@@ -40,7 +40,7 @@ func TestDrawerGalleryForms(t *testing.T) {
 	for i := range drawerIDs {
 		code := []string{"Drawer-01", "Drawer-02"}[i]
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != drawerIDs[i] || entry.NavigationModule != "抽屉" {
+		if !ok || entry.key != drawerIDs[i] || entry.NavigationModule != "抽屉" {
 			t.Fatal("missing identity")
 		}
 		if _, err := parser.ParseFile(token.NewFileSet(), "consumer.go", "package example\nfunc view() {\n"+compiledExample(code)+"\n}\n", parser.AllErrors); err != nil {

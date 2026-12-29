@@ -18,9 +18,9 @@ const (
 	MeasureWide
 )
 
-func componentViewportWidth(page int, available, padding float32) float32 {
+func componentViewportWidth(code string, available, padding float32) float32 {
 	available = max(0, available)
-	switch catalogEntry(page).Measure {
+	switch catalogEntry(code).Measure {
 	case MeasureForm:
 		return min(available, settingsExampleMeasure+2*padding)
 	case MeasureWide:

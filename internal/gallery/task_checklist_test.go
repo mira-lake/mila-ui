@@ -32,7 +32,7 @@ func clickChecklistSetting(t *testing.T, tt *ui.Tester, s *State, label string) 
 }
 
 func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
-	entry, ok := LookupCatalogID("task-checklist")
+	entry, ok := lookupCatalogKeyForTest("task-checklist")
 	if !ok || entry.Legacy || entry.NavigationGroup != "内容与集合" || entry.NavigationModule != "任务清单" || entry.sections == nil {
 		t.Fatal("task checklist is not discoverable as a scenario composition")
 	}
@@ -41,7 +41,7 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly, s.Dark = true, dark
-			s.RestoreBrowserLocation("#components/task-checklist")
+			s.RestoreBrowserLocation("#components/Checklist-01")
 			tt := newGalleryTester(t, s.View, float32(width), 844)
 			first, visible := tt.AccessByRole(ui.RoleStatus, "核对文案与图标，已完成")
 			if !visible || first.Bounds.X < 0 || first.Bounds.X+first.Bounds.W > float32(width) || first.Bounds.Y+first.Bounds.H > 844 {
@@ -89,7 +89,7 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 func TestTaskChecklistDirectoryPreviewFitsItsRealSlot(t *testing.T) {
 	s := New()
 	defer s.Close()
-	entry, _ := LookupCatalogID("task-checklist")
+	entry, _ := lookupCatalogKeyForTest("task-checklist")
 	for _, width := range []int{208, 310} {
 		tt := newGalleryTester(t, func() {
 			ui.Column().Style(style.Width(float32(width)), style.Height(152), style.Overflow(style.Clip)).Children(func() { s.browserPreview(entry) })

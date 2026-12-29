@@ -8,8 +8,7 @@ import (
 
 func foundationColorSystemCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            775,
-		ID:               "foundation-color-system",
+		key:              "foundation-color-system",
 		Name:             galleryText("zh-Hans", "catalog_foundation_color_system_name"),
 		ShortName:        galleryText("zh-Hans", "catalog_foundation_color_system_short"),
 		Purpose:          galleryText("zh-Hans", "catalog_foundation_color_system_purpose"),
@@ -31,8 +30,7 @@ func foundationColorSystemCatalogEntry() CatalogEntry {
 
 func foundationScalesCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            776,
-		ID:               "foundation-scales",
+		key:              "foundation-scales",
 		Name:             galleryText("zh-Hans", "catalog_foundation_scales_name"),
 		ShortName:        galleryText("zh-Hans", "catalog_foundation_scales_short"),
 		Purpose:          galleryText("zh-Hans", "catalog_foundation_scales_purpose"),
@@ -54,8 +52,7 @@ func foundationScalesCatalogEntry() CatalogEntry {
 
 func foundationGovernanceCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            777,
-		ID:               "foundation-governance",
+		key:              "foundation-governance",
 		Name:             galleryText("zh-Hans", "catalog_foundation_governance_name"),
 		ShortName:        galleryText("zh-Hans", "catalog_foundation_governance_short"),
 		Purpose:          galleryText("zh-Hans", "catalog_foundation_governance_purpose"),

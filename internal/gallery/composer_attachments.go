@@ -596,8 +596,7 @@ func (s *State) composerAttachmentsSections() documentDetail {
 
 func composerAttachmentsCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            745,
-		ID:               composerAttachmentsID,
+		key:              composerAttachmentsID,
 		Name:             composerAttachmentsCopy("zh-Hans", "Title"),
 		ShortName:        composerAttachmentsCopy("zh-Hans", "Title"),
 		Purpose:          composerAttachmentsCopy("zh-Hans", "Purpose"),

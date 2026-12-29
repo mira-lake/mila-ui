@@ -321,8 +321,7 @@ func (s *State) speechBubbleTranslationSections() documentDetail {
 func speechBubbleTranslationCatalogEntry() CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(speechBubbleTranslationID, "-", "_")
 	return CatalogEntry{
-		Index:            911,
-		ID:               speechBubbleTranslationID,
+		key:              speechBubbleTranslationID,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_name"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

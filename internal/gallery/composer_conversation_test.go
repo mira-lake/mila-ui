@@ -688,7 +688,7 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 			}, 1280, 620, reducedMotionTesterOptions)
 			tt.SetLocale("en")
 			if mode == "module-offscreen" {
-				s.activeContentsState().jump(composerToolbarID)
+				s.activeContentsState().jump("Composer-04")
 				tt.Frame()
 			}
 			start.Set(true)
@@ -738,7 +738,7 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 			case "window-hidden":
 				tt.SetWindowHidden(false)
 			case "module-offscreen":
-				s.activeContentsState().jump(composerToolbarID)
+				s.activeContentsState().jump("Composer-04")
 			}
 			tt.Frame()
 			if d.Compaction.Phase != contextmeter.ContextCompactionRunning {

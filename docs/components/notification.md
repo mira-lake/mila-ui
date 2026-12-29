@@ -164,13 +164,13 @@ sources, so native toasts can temporarily hide older Mila notices.
 
 ## Gallery
 
-- `Notification-01`: basic title and description (`notification-basic`).
-- `Notification-02`: information/success/warning/error (`notification-status`).
-- `Notification-03`: persistent notification with action (`notification-actions`).
-- `Notification-04`: start/result update under one ID (`notification-update`).
-- `Notification-05`: always-expanded bounded stack and explicit clear (`notification-stack`).
-- `Notification-06`: countdown line with/without hover pause (`notification-progress`).
-- `Notification-07`: collapsible layered corner stack with hover/focus fan-out, dismissal reflow, placement switch and in-place ID updates (`notification-collapsible`).
+- `Notification-01`: basic title and description.
+- `Notification-02`: information/success/warning/error.
+- `Notification-03`: persistent notification with action.
+- `Notification-04`: start/result update under one ID.
+- `Notification-05`: always-expanded bounded stack and explicit clear.
+- `Notification-06`: countdown line with/without hover pause.
+- `Notification-07`: collapsible layered corner stack with hover/focus fan-out, dismissal reflow, placement switch and in-place ID updates.
 
 These components render in-app notifications. The host chooses whether to send a separate notification through its operating system.
 

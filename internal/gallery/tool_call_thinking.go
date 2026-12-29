@@ -286,7 +286,7 @@ func (s *State) toolCallThinkingOwner() *toolCallThinkingDemo {
 }
 
 func toolCallThinkingEntry() CatalogEntry {
-	return toolCallEntry(910, toolCallThinkingID, "thinkingDemoSectionTitle", "tool_call_thinking.go", func(s *State) {
+	return toolCallEntry(toolCallThinkingID, "thinkingDemoSectionTitle", "tool_call_thinking.go", func(s *State) {
 		s.toolCallThinkingOwner().render(false)
 	})
 }

@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -20,7 +21,7 @@ func TestActionClusterGalleryFormsRenderAndInteract(t *testing.T) {
 		state := New()
 		t.Cleanup(state.Close)
 		state.ComponentsOnly = true
-		state.Page = actionClusterBasePage + i
+		state.Code = fmt.Sprintf("ActionCluster-%02d", i+1)
 		state.ActionClusters.ensure().Forms[i].ReduceMotion.Set(true)
 
 		tt := newGalleryTester(t, func() {

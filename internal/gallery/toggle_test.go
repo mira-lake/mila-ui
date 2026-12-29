@@ -15,14 +15,14 @@ import (
 
 func TestSwitchCatalogFormsCodeAndIsolation(t *testing.T) {
 	for index, id := range switchIDs {
-		e, ok := LookupCatalogID(id)
-		if !ok || e.Legacy || e.Index != 121+index {
+		e, ok := lookupCatalogKeyForTest(id)
+		if !ok || e.Legacy || e.Code != switchCodes[index] {
 			t.Fatalf("entry %s", id)
 		}
 		for _, width := range []int{390, 1440} {
 			s := New()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if !tt.HasText(galleryText("zh-Hans", "switchUsage")) {
 				t.Fatal("missing actual page")

@@ -22,14 +22,14 @@ func hasButtonPreview(id string) bool {
 }
 
 func selectButtonPreview(e CatalogEntry) previewSpec {
-	if !hasButtonPreview(e.ID) {
+	if !hasButtonPreview(e.key) {
 		return previewSpec{}
 	}
-	return previewSpec{draw: previewButton, index: e.Index}
+	return previewSpec{draw: previewButton, index: e.slot}
 }
 
-func previewButton(s *State, page int) {
-	id := catalogEntry(page).ID
+func previewButton(s *State, slot int) {
+	id := catalogEntries[slot].key
 	switch {
 	case id == slideConfirmID:
 		renderSlideConfirmPreview(&s.SlideConfirms.ensure().Preview)

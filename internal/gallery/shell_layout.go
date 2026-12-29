@@ -17,9 +17,6 @@ const (
 	shellLayoutMacID = "shell-layout-mac"
 	shellLayoutWebID = "shell-layout-web"
 
-	shellLayoutMacIndex = 820
-	shellLayoutWebIndex = 821
-
 	shellDemoTitleBarHeight float32 = 34
 	shellDemoPaneHeaderH    float32 = 36
 )
@@ -381,25 +378,21 @@ func (s *State) codeLayoutSections(platform shellPlatform) documentDetail {
 }
 
 func codeLayoutCatalogEntry(platform shellPlatform) CatalogEntry {
-	index := 270
 	id := shellLayoutID
 	titleKey := "CodeTitle"
 	purposeKey := "CodePurpose"
 	switch platform {
 	case shellPlatformMac:
-		index = shellLayoutMacIndex
 		id = shellLayoutMacID
 		titleKey = "CodeMacTitle"
 		purposeKey = "CodeMacPurpose"
 	case shellPlatformWeb:
-		index = shellLayoutWebIndex
 		id = shellLayoutWebID
 		titleKey = "CodeWebTitle"
 		purposeKey = "CodeWebPurpose"
 	}
 	return CatalogEntry{
-		Index:            index,
-		ID:               id,
+		key:              id,
 		Name:             layoutCopy("zh-Hans", titleKey),
 		ShortName:        layoutCopy("zh-Hans", titleKey),
 		Purpose:          layoutCopy("zh-Hans", purposeKey),

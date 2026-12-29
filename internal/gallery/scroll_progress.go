@@ -14,10 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	scrollProgressPage = 803
-	scrollProgressID   = "scroll-progress"
-)
+const scrollProgressID = "scroll-progress"
 
 type scrollProgressFamily struct {
 	Form, Module, Preview scrollProgressDemo
@@ -361,8 +358,7 @@ func (s *State) scrollProgressSections() documentDetail {
 
 func scrollProgressCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            scrollProgressPage,
-		ID:               scrollProgressID,
+		key:              scrollProgressID,
 		Name:             galleryText("zh-Hans", "catalog_scroll_progress_name"),
 		ShortName:        galleryText("zh-Hans", "catalog_scroll_progress_short"),
 		Purpose:          galleryText("zh-Hans", "catalog_scroll_progress_purpose"),

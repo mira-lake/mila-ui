@@ -639,8 +639,7 @@ func (s *State) controlMenuSections() documentDetail {
 
 func controlMenuCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            799,
-		ID:               controlMenuID,
+		key:              controlMenuID,
 		Name:             controlMenuCopy("zh-Hans", "Title"),
 		ShortName:        controlMenuCopy("zh-Hans", "Title"),
 		Purpose:          controlMenuCopy("zh-Hans", "Purpose"),

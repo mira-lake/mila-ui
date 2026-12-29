@@ -14,8 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const paginationBasePage = 630
-
 var paginationIDs = [2]string{
 	"pagination-pages",
 	"pagination-load-more",
@@ -221,8 +219,7 @@ func paginationCatalogEntry(index int) CatalogEntry {
 	id := paginationIDs[index]
 	key := paginationKeys[index]
 	return CatalogEntry{
-		Index:            paginationBasePage + index,
-		ID:               id,
+		key:              id,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_short"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

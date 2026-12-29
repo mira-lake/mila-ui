@@ -1,6 +1,6 @@
 # Tag Input
 
-`ui/taginput` turns free text into removable tags. `TagInput-01` (`tag-input`, numeric page `459`) is the complete base form, with width, read-only and disabled settings in the gallery.
+`ui/taginput` turns free text into removable tags. `TagInput-01` is the complete base form, with width, read-only and disabled settings in the gallery.
 
 ```go
 import (
@@ -61,7 +61,7 @@ Business validation, persistence and effects stay with the application.
 
 ## Local suggestions and creation
 
-`TagInput-02` (`tag-input-suggestions`, page `461`) uses the same field, tags,
+`TagInput-02` uses the same field, tags,
 focus identities and commit path with `Options.Suggestions` (`func() []string`)
 returning a host-owned string slice. Returning a nil slice keeps the base
 behavior; returning a non-nil empty slice still offers creation. Existing free

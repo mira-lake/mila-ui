@@ -42,10 +42,10 @@ func writePortableTestPNG(t *testing.T, dir, name string) string {
 func TestDropzoneRoutesAndIndependentGalleryOwners(t *testing.T) {
 	e1, ok1 := LookupCatalogCode("Dropzone-01")
 	e2, ok2 := LookupCatalogCode("Dropzone-02")
-	if !ok1 || e1.ID != "file-dropzone-upload" || e1.Index != 454 || e1.NavigationModule != "文件拖放区" {
+	if !ok1 || e1.key != "file-dropzone-upload" || e1.NavigationModule != "文件拖放区" {
 		t.Fatalf("unexpected Dropzone-01 registration: %+v (ok=%t)", e1, ok1)
 	}
-	if !ok2 || e2.ID != "file-dropzone-folding" || e2.Index != 455 || e2.NavigationModule != "文件拖放区" {
+	if !ok2 || e2.key != "file-dropzone-folding" || e2.NavigationModule != "文件拖放区" {
 		t.Fatalf("unexpected Dropzone-02 registration: %+v (ok=%t)", e2, ok2)
 	}
 

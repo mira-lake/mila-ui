@@ -18,7 +18,7 @@ Horizontal in-window application menu bar grouping top-level dropdown menus with
 - Import `github.com/mira-lake/mila-ui/ui/menubar` (with `github.com/mira-lake/mila-ui/ui/menu` for `menu.MenuGroup` and `menu.Entry`, and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`).
 - Primary call: `menubar.MenuBar(openID, menus, o)` (`func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o Options) ui.Element`) with `menubar.MenuBarMenu` (`ID`, `Label`, `Icon`, `IconBadge`, `Badge`, `Disabled`, `Groups`) and `menubar.Options`.
 - Reactive inputs: `menus` accepts any `ui.ListValue[MenuBarMenu]` (slice, getter function, signal, or memo). `menubar.Options.Label` is a `prop.Text` (`prop.Str` or `func() string`); `Width`, `MaxHeight`, and `OnAction` are mount-time static options (wrap in `ui.DynamicOn` if they or the `openID` signal identity change dynamically).
-- Forms: `MenuBar-01..MenuBar-04` (`menubar-basic`, `menubar-submenu`, `menubar-icons`, `menubar-checks`: basic menus, nested submenus, leading icons and badges, inline checked items).
+- Forms: `MenuBar-01..04` (basic menus, nested submenus, leading icons and badges, inline checked items).
 
 ## State, Identity & Host Ownership
 

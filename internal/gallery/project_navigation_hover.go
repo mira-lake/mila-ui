@@ -442,8 +442,7 @@ func renderNavFieldOrderWith(order *reorderlist.State, fields *ui.Signal[*navFie
 
 func projectNavigationHoverCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            795,
-		ID:               projectNavigationHoverID,
+		key:              projectNavigationHoverID,
 		Name:             navHoverCopy("zh-Hans", "Name"),
 		ShortName:        navHoverCopy("zh-Hans", "Name"),
 		Purpose:          navHoverCopy("zh-Hans", "Description"),

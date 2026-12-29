@@ -74,7 +74,7 @@ func TestMetadataRoutesAndInstanceIsolation(t *testing.T) {
 	codes := []string{"Descriptions-08", "Descriptions-09", "Select-09", "Select-10"}
 	for index, code := range codes {
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.Index != 540+index || entry.ID != metadataIDs[index] {
+		if !ok || entry.key != metadataIDs[index] {
 			t.Fatalf("missing fixed identity: %s", code)
 		}
 		if index >= 2 && entry.Category != "输入与选择" {
@@ -423,7 +423,7 @@ func TestMetadataComparisonPreviewOwners(t *testing.T) {
 	module := ui.NewSignal(true)
 	tt := newGalleryTester(t, func() {
 		ui.Show(module.Get, func() {
-			s.withModuleStage(entry.Index, func() {
+			s.withModuleStage(entry.Code, func() {
 				s.renderDocumentStage(entry.sections(s).Stages[0], 800)
 			})
 		}, func() { s.browserPreview(entry) })

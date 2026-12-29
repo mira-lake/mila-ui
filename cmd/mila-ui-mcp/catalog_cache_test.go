@@ -22,7 +22,7 @@ import "strings"
 
 var catalogEntries = organizeCatalog([]CatalogEntry{
 	{Code: "Sample-01", EnglishName: "Sample", Name: "Sample", Topic: "sample", Guide: "sample",
-		ID: "sample", Index: 4, sourceFile: "catalog.go"},
+		key: "sample", sourceFile: "catalog.go"},
 })
 var browserGroups = []string{"Controls"}
 var navigationEnglishNames = map[string]string{"Controls": "Controls"}

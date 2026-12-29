@@ -34,8 +34,6 @@ var ordinarySidebarIDs = [...]string{
 
 var sidebarFormIDs = append(ordinarySidebarIDs[:], projectNavigationID)
 
-var sidebarFormIndices = [...]int{85, 95, 182, 183, 184, 185, 421, 422, 429, 423}
-
 func sidebarIndex(id string) int { return stringIndex(sidebarFormIDs[:], id) }
 
 func navCopy(lang, key string) string {
@@ -553,7 +551,7 @@ func sidebarCatalogEntry(index int) CatalogEntry {
 		guide = "project-navigation"
 	}
 	return CatalogEntry{
-		Index: sidebarFormIndices[index], ID: id,
+		key:  id,
 		Name: name, ShortName: name, Purpose: purpose,
 		NavigationGroup: group, NavigationModule: module, Category: "导航与组织",
 		Topic:      topic,

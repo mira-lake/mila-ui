@@ -17,7 +17,7 @@ func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
 	for index, id := range listIDs {
 		code := fmt.Sprintf("List-%02d", index+1)
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.ID != id || e.Index != 500+index {
+		if !ok || e.key != id {
 			t.Fatalf("registration: %+v", e)
 		}
 		want := compiledExample(code)

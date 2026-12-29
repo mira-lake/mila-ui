@@ -555,8 +555,7 @@ func (s *State) composerSections() documentDetail {
 
 func composerCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            743,
-		ID:               composerShellID,
+		key:              composerShellID,
 		Name:             composerCopy("zh-Hans", "Title"),
 		ShortName:        composerCopy("zh-Hans", "Title"),
 		Purpose:          composerCopy("zh-Hans", "Purpose"),

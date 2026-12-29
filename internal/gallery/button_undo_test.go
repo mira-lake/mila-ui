@@ -29,7 +29,7 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 						s := New()
 						t.Cleanup(s.Close)
 						s.ComponentsOnly, s.Dark = true, dark
-						s.RestoreBrowserLocation("#components/" + id)
+						s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 						tt := newGalleryTester(t, s.View, float32(width), 844)
 						tt.SetLocale(locale)
 						label := galleryText(locale, "undoArchive")
@@ -377,14 +377,14 @@ func TestUndoButtonStageDefersUsageUntilDetail(t *testing.T) {
 			}
 			d.resetUndo()
 			s.Browser.ModuleStageOnly = false
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			detail := newGalleryTester(t, s.View, 1280, 900)
 			detail.SetLocale("en")
 			form := s.buttonExample(id)
 			if form == d || form.Undo.Phase() != undobutton.Idle {
 				t.Fatal("module state leaked into detail")
 			}
-			entry, _ := LookupCatalogID(id)
+			entry, _ := lookupCatalogKeyForTest(id)
 			copyLabel := galleryText("en", "codeAction", map[string]any{
 				"action": galleryText("en", "documentCodeCopy"), "example": entry.Code + " · Go",
 			})

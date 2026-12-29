@@ -116,9 +116,8 @@ execution, authoritative data, selection and persistence in the consuming host.
 business menus, retarget a session or decide which tool follows a session
 change.
 
-Find `ShellLayout-01` (`Windows`, `shell-layout`), `ShellLayout-02` (`Mac`,
-`shell-layout-mac`), and `ShellLayout-03` (`Web`, `shell-layout-web`) in
-**Layout, Overlays & Settings → Workbench Layout**. Each form demonstrates the
+Find `ShellLayout-01` (`Windows`), `ShellLayout-02` (`Mac`), and
+`ShellLayout-03` (`Web`) in **Layout, Overlays & Settings → Workbench Layout**. Each form demonstrates the
 same `shell.Layout` skeleton configured for its target host chrome without
 implementing an application.
 

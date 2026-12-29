@@ -62,21 +62,6 @@ func removeTabsPageAt(pages []*tabsPage, idx int) []*tabsPage {
 	return append(out, pages[idx+1:]...)
 }
 
-func tabsCatalogIndex(index int) int {
-	switch index {
-	case 0:
-		return 168
-	case 1:
-		return 171
-	case 2:
-		return 452
-	case 3:
-		return 817
-	default:
-		return 168 + index
-	}
-}
-
 func tabsCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "tabs"+key, args...)
 }
@@ -569,8 +554,7 @@ func (s *State) tabsSections(index int) documentDetail {
 func tabsCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{
-		Index:            tabsCatalogIndex(index),
-		ID:               id,
+		key:              id,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_name"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

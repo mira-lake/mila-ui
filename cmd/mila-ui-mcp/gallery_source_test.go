@@ -13,9 +13,9 @@ func TestGalleryMetadataExpressions(t *testing.T) {
 		name, body string
 		want       any
 	}{
-		{"assignment", `a:=CatalogEntry{ID:"old"}; b:=a; b.ID="new"; return a.ID`, "old"},
-		{"argument", `a:=CatalogEntry{ID:"old"}; b:=change(a); return a.ID+b.ID`, "oldnew"},
-		{"mutation", `a:=CatalogEntry{ID:"old"}; {a.ID="new"}; return a.ID`, "new"},
+		{"assignment", `a:=CatalogEntry{key:"old"}; b:=a; b.key="new"; return a.key`, "old"},
+		{"argument", `a:=CatalogEntry{key:"old"}; b:=change(a); return a.key+b.key`, "oldnew"},
+		{"mutation", `a:=CatalogEntry{key:"old"}; {a.key="new"}; return a.key`, "new"},
 		{"local", `const id="old"; {var id="new"; _=id}; return id`, "old"},
 		{"group", `const (first = iota + 1; second); return strconv.Itoa(second)`, "2"},
 		{"if", `if unknown() {return "yes"}; return "no"`, nil},
@@ -28,7 +28,7 @@ func TestGalleryMetadataExpressions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file, err := parser.ParseFile(token.NewFileSet(), "catalog.go", `package gallery
-func change(a CatalogEntry) CatalogEntry {a.ID="new"; return a}
+func change(a CatalogEntry) CatalogEntry {a.key="new"; return a}
 func metadata() string {`+tc.body+"}", 0)
 			if err != nil {
 				t.Fatal(err)
@@ -43,19 +43,14 @@ func metadata() string {`+tc.body+"}", 0)
 }
 
 func TestCatalogInvalidIdentity(t *testing.T) {
-	for _, tc := range []struct{ identity, field string }{
-		{`ID:"sample",Index:5`, "ID"}, {`ID:"other",Index:4`, "Index"},
-		{`ID:unknown()`, "ID"}, {`Index:unknown()`, "Index"},
-	} {
-		source := sampleCatalog()
-		file := source["internal/gallery/catalog.go"]
-		data := strings.Replace(string(file.Data), `strings.Fields("Sample-01")`, `strings.Fields("Sample-02 Sample-01")`, 1)
-		file.Data = []byte(strings.Replace(data, "\n})", `
- {Code:"Sample-02", EnglishName:"Other", Name:"Other", Topic:"sample", Guide:"sample",sourceFile:"catalog.go",`+tc.identity+`},
+	source := sampleCatalog()
+	file := source["internal/gallery/catalog.go"]
+	data := strings.Replace(string(file.Data), `strings.Fields("Sample-01")`, `strings.Fields("Sample-02 Sample-01")`, 1)
+	file.Data = []byte(strings.Replace(data, "\n})", `
+ {Code:"Sample-02", EnglishName:"Other", Name:"Other", Topic:"sample", Guide:"sample", sourceFile:"catalog.go", key:unknown()},
 })`, 1))
-		_, err := readCatalog(source)
-		if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "Sample-02") || (!strings.Contains(tc.identity, "unknown") && !strings.Contains(err.Error(), "Sample-01")) {
-			t.Errorf("%s: got %v", tc.identity, err)
-		}
+	_, err := readCatalog(source)
+	if err == nil || !strings.Contains(err.Error(), "key") || !strings.Contains(err.Error(), "Sample-02") {
+		t.Errorf("invalid key: got %v", err)
 	}
 }

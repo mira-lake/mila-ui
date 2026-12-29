@@ -43,7 +43,7 @@ func approvalCatalogEntry(index int) CatalogEntry {
 	prefix := approvalPrefixes[index]
 	name := galleryText("zh-Hans", prefix+"Name")
 	return CatalogEntry{
-		Index: 850 + index, ID: approvalIDs[index], Name: name, ShortName: name,
+		key: approvalIDs[index], Name: name, ShortName: name,
 		PurposeKey: prefix + "Purpose", Purpose: galleryText("zh-Hans", prefix+"Purpose"),
 		Category: "Mila 专用组合", Topic: "request-review", Guide: "approval",
 		sourceFile: "approval.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,

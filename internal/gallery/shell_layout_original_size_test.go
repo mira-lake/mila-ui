@@ -202,10 +202,10 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 				t.Fatalf("missing %s", tc.code)
 			}
 			mod := sm.Browser.Module
-			sm.moduleDocumentState(mod).jump(entry.ID)
+			sm.moduleDocumentState(mod).jump(entry.Code)
 			mt.Frame()
 			mt.Frame()
-			if !sm.moduleSectionActive(mod, entry.ID) {
+			if !sm.moduleSectionActive(mod, entry.Code) {
 				t.Fatalf("module did not reveal %s", tc.code)
 			}
 			heading, found := mt.AccessByRole(ui.RoleButton, displayName("en", entry))

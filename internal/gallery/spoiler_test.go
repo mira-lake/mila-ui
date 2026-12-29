@@ -26,7 +26,7 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 	for index, id := range spoilerIDs {
 		code := fmt.Sprintf("Spoiler-%02d", index+1)
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.ID != id || navigationGroup(e) != "内容与集合" || e.NavigationModule != "遮盖文本" {
+		if !ok || e.key != id || navigationGroup(e) != "内容与集合" || e.NavigationModule != "遮盖文本" {
 			t.Fatalf("missing spoiler form: %s", code)
 		}
 		for _, language := range []string{"zh-Hans", "en"} {
@@ -113,10 +113,10 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		s := New()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/spoiler-veil")
+		s.RestoreBrowserLocation("#components/Spoiler-02")
 		tt := newGalleryTester(t, s.View, float32(width), 1000)
 		shot(t, tt, fmt.Sprintf("spoiler-account-detail-%d", width))
-		if s.Page != 414 || s.Spoilers.Details[1].Value.PeekRevealed() || s.Spoilers.Previews[1].Value.PeekRevealed() {
+		if s.Code != "Spoiler-02" || s.Spoilers.Details[1].Value.PeekRevealed() || s.Spoilers.Previews[1].Value.PeekRevealed() {
 			t.Fatal("detail entry unexpectedly changed visibility")
 		}
 	}
@@ -142,14 +142,14 @@ func TestSpoilerGrainHintTracksDisclosure(t *testing.T) {
 }
 
 func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
-	if entry, ok := LookupCatalogPage(397); !ok || entry.Code != "Timer-03" {
-		t.Fatal("spoiler integration replaced the existing timer numeric identity")
+	if entry, ok := LookupCatalogCode("Timer-03"); !ok || entry.Code != "Timer-03" {
+		t.Fatal("spoiler integration replaced the existing timer identity")
 	}
 	forms := 0
 	for _, entry := range Catalog() {
 		if strings.HasPrefix(entry.Code, "Spoiler-") {
 			forms++
-			if entry.ID == "spoiler-account" {
+			if entry.key == "spoiler-account" {
 				t.Fatal("account usage remained a separate discoverable form")
 			}
 		}
@@ -157,15 +157,18 @@ func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
 	if forms != 3 {
 		t.Fatalf("expected three visual treatments, got %d", forms)
 	}
-	entry, ok := catalogLocator("spoiler-veil")
-	if !ok || entry.Code != "Spoiler-02" || entry.ID != "spoiler-veil" {
-		t.Fatalf("frosted form did not resolve by slug: %+v", entry)
+	entry, ok := LookupCatalogCode("Spoiler-02")
+	if !ok || entry.Code != "Spoiler-02" || entry.key != "spoiler-veil" {
+		t.Fatalf("frosted form did not resolve by code: %+v", entry)
+	}
+	if _, ok := LookupCatalogCode("spoiler-veil"); ok {
+		t.Fatal("retired entry slug unexpectedly resolved")
 	}
 	s := New()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/spoiler-veil")
-	if s.Page != 414 {
-		t.Fatalf("frosted form slug opened page %d", s.Page)
+	s.RestoreBrowserLocation("#components/Spoiler-02")
+	if s.Code != "Spoiler-02" {
+		t.Fatalf("frosted form code opened %q", s.Code)
 	}
 	s.Close()
 }
@@ -211,7 +214,7 @@ func TestSpoilerGalleryRouteVisibilityIsolation(t *testing.T) {
 			t.Fatalf("returning to detail lost disclosure for %q", field)
 		}
 	}
-	navigate("#components/spoiler-veil")
+	navigate("#components/Spoiler-02")
 	if s.BrowserLocation() != "#components/Spoiler-02" {
 		t.Fatal("detail slug failed to preserve canonical identity")
 	}

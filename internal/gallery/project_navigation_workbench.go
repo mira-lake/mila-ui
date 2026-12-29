@@ -703,8 +703,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 
 func projectNavigationWorkbenchCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            796,
-		ID:               projectNavigationWorkbenchID,
+		key:              projectNavigationWorkbenchID,
 		Name:             navWorkbenchCopy("zh-Hans", "Name"),
 		ShortName:        navWorkbenchCopy("zh-Hans", "Name"),
 		Purpose:          navWorkbenchCopy("zh-Hans", "Description"),

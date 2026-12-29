@@ -16,7 +16,7 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 	forms := []string{"button", "button-icon-text", "button-icon", "button-toggle", "button-mode", "button-menu", "button-split", "button-loading", "button-motion"}
 	firstAction := map[string]string{"button": "保存", "button-icon-text": "添加项目", "button-icon": "复制", "button-toggle": "Fast", "button-mode": "Plan，切换到Build", "button-menu": "操作", "button-split": "导出", "button-loading": "提交", "button-motion": "转动图标"}
 	for _, id := range forms {
-		entry, ok := LookupCatalogID(id)
+		entry, ok := lookupCatalogKeyForTest(id)
 		if !ok || entry.Legacy || entry.NavigationModule != "按钮" || entry.sections == nil || !entry.LivePreview {
 			t.Fatalf("missing explicit form: %s", id)
 		}
@@ -26,7 +26,7 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 					s := New()
 					t.Cleanup(s.Close)
 					s.ComponentsOnly, s.Dark = true, dark
-					s.RestoreBrowserLocation("#components/" + id)
+					s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 					tt := newGalleryTester(t, s.View, float32(width), 844)
 					if !tt.HasText(entry.Name) {
 						t.Fatal("new component title missing")
@@ -39,7 +39,7 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 						t.Fatalf("first specimen is not visible: %+v", action.Bounds)
 					}
 
-					detail, reading, isReading := s.entryContent(catalogEntry(s.Page))
+					detail, reading, isReading := s.entryContent(catalogEntry(s.Code))
 					if outline := documentOutline(detail, reading, isReading); len(outline) > 1 {
 						for _, section := range outline {
 							if width < 1200 {
@@ -57,7 +57,7 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 	s := New()
 	defer s.Close()
 	for _, id := range forms {
-		entry, _ := LookupCatalogID(id)
+		entry, _ := lookupCatalogKeyForTest(id)
 		detail := entry.sections(s)
 		want := compiledExample(entry.Code)
 		if detail.BuildCode != nil || detail.resolveCode() != want {
@@ -73,7 +73,7 @@ func TestButtonCardAndDocumentStateAreIndependent(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/button-mode")
+	s.RestoreBrowserLocation("#components/Button-05")
 	tt := newGalleryTester(t, s.View, 1440, 844)
 	mustClick(t, tt, "Plan，切换到Build")
 	state := buttonExampleState(&s.ButtonFamily.Examples, "button-plan-build")
@@ -89,7 +89,7 @@ func TestButtonCardAndDocumentStateAreIndependent(t *testing.T) {
 	if s.Mode != "catalog" || !strings.Contains(s.Query, "模式") {
 		t.Fatal("card control navigated away")
 	}
-	s.RestoreBrowserLocation("#components/button-mode")
+	s.RestoreBrowserLocation("#components/Button-05")
 	tt.Frame()
 	if !state.Build.Peek() {
 		t.Fatal("returning discarded document state")
@@ -103,7 +103,7 @@ func TestLoadingSpecimensKeepContentWidthWhenBusy(t *testing.T) {
 				s := New()
 				t.Cleanup(s.Close)
 				s.ComponentsOnly, s.Dark = true, dark
-				s.RestoreBrowserLocation("#components/button-loading")
+				s.RestoreBrowserLocation("#components/Button-08")
 				tt := newGalleryTester(t, s.View, float32(width), 844)
 				before, ok := tt.AccessByRole(ui.RoleButton, "提交")
 				if !ok || before.Bounds.W < 36 || before.Bounds.W > 120 {

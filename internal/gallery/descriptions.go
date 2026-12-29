@@ -157,11 +157,7 @@ func (s *State) descriptionsSections(index int) documentDetail {
 }
 
 func descriptionsCatalogEntry(index int) CatalogEntry {
-	page := 215 + index
-	if index == 6 {
-		page = 838
-	}
-	return CatalogEntry{Index: page, ID: descriptionsIDs[index], Name: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: descCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Topic: "descriptions", Guide: "descriptions", sourceFile: "descriptions.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: descriptionsIDs[index], Name: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: descCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Topic: "descriptions", Guide: "descriptions", sourceFile: "descriptions.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.descriptionsSections(index) },
 	}
 }

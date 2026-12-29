@@ -193,7 +193,7 @@ func (s *State) dividerSections(index int) documentDetail {
 func dividerCatalogEntry(index int) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(dividerIDs[index], "-", "_")
 	return CatalogEntry{
-		Index: 722 + index, ID: dividerIDs[index],
+		key:  dividerIDs[index],
 		Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"),
 		Purpose:         galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "分隔线", Category: "布局与容器",

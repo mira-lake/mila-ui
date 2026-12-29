@@ -46,7 +46,7 @@ func focusDiff(t *testing.T, tt *ui.Tester) {
 func TestDiffViewerGalleryNativeForms(t *testing.T) {
 	for i, id := range diffViewerIDs {
 		e, ok := LookupCatalogCode(fmt.Sprintf("DiffViewer-%02d", i+1))
-		if !ok || e.ID != id || e.NavigationModule != "差异对比" || e.NavigationGroup != "阅读与开发" {
+		if !ok || e.key != id || e.NavigationModule != "差异对比" || e.NavigationGroup != "阅读与开发" {
 			t.Fatal("invalid diff registration")
 		}
 		for _, width := range []int{390, 1440} {
@@ -87,7 +87,7 @@ func TestDiffViewerDetailModuleDraftOwnership(t *testing.T) {
 	if err := tt.Click(navigationText("zh-Hans", "差异对比")); err != nil {
 		t.Fatal(err)
 	}
-	s.activeContentsState().jump(diffViewerIDs[5])
+	s.activeContentsState().jump("DiffViewer-06")
 	tt.Frame()
 	module := s.DiffViewers.Modules[5]
 	if module == nil || module == detail || module.Views[0].New == detail.Views[0].New {

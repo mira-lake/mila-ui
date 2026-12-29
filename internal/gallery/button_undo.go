@@ -30,9 +30,9 @@ func undoButtonKind(id string) string {
 	}
 }
 
-func undoButtonCatalogEntry(index int, id string) CatalogEntry {
+func undoButtonCatalogEntry(id string) CatalogEntry {
 	kind := undoButtonKind(id)
-	entry := buttonCatalogEntry(index, id, galleryText("zh-Hans", "undo"+kind+"Title"), galleryText("zh-Hans", "undo"+kind+"Purpose"))
+	entry := buttonCatalogEntry(id, galleryText("zh-Hans", "undo"+kind+"Title"), galleryText("zh-Hans", "undo"+kind+"Purpose"))
 	entry.sourceFile = "button_undo.go"
 	return entry
 }

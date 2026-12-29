@@ -650,7 +650,7 @@ func (s *State) fileTreeSections(index int) documentDetail {
 func fileTreeCatalogEntry(index int) CatalogEntry {
 	id := fileTreeIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 307 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文件树", Category: "导航与组织", Topic: "file-tree", Guide: "file-tree", sourceFile: "file_tree.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文件树", Category: "导航与组织", Topic: "file-tree", Guide: "file-tree", sourceFile: "file_tree.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.fileTreeSections(index) },
 	}
 }

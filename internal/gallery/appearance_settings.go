@@ -15,9 +15,8 @@ import (
 )
 
 const (
-	appearanceSettingsID    = "settings-appearance"
-	appearanceSettingsIndex = 819
-	appearanceDrawerWidth   = float32(672)
+	appearanceSettingsID  = "settings-appearance"
+	appearanceDrawerWidth = float32(672)
 )
 
 func (s *State) appearanceSettingsOptions(hidePreview, hideHeader bool) appearance.SettingsOptions {
@@ -110,8 +109,7 @@ func appearanceSettingsCatalogEntry() CatalogEntry {
 	name := galleryText("zh-Hans", "catalog_settings_appearance_name")
 	purpose := galleryText("zh-Hans", "catalog_settings_appearance_purpose")
 	return CatalogEntry{
-		Index:            appearanceSettingsIndex,
-		ID:               appearanceSettingsID,
+		key:              appearanceSettingsID,
 		Name:             name,
 		ShortName:        name,
 		Purpose:          purpose,

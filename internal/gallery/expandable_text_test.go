@@ -163,7 +163,7 @@ func TestModuleExpandableTextReversalResizeAndContents(t *testing.T) {
 		}
 	}
 	jump("ExpandableText-02")
-	if d.Active != expandableTextIDs[1] {
+	if d.Active != "ExpandableText-02" {
 		t.Fatalf("middle section jump left %q active", d.Active)
 	}
 	mustClick(t, tt, galleryText(s.locale, "etMore"))
@@ -220,7 +220,7 @@ func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	entry := expandableTextCatalogEntry(0)
-	s.Page = entry.Index
+	s.Code = entry.Code
 	module := ui.NewSignal(false)
 	tt := newGalleryTester(t, func() {
 		c := ui.Current()
@@ -280,10 +280,9 @@ func TestExpandableTextStableIdentityAndContract(t *testing.T) {
 	defer s.Close()
 	for i, id := range expandableTextIDs {
 		e := expandableTextCatalogEntry(i)
-		if e.ID != id || expandableTextIndex(id) != i {
+		if e.key != id || expandableTextIndex(id) != i {
 			t.Fatal("registered identity differs from preview identity")
 		}
-		e.Index = 900 + i // Stable IDs, rather than numeric positions, choose the preview.
 		tt := newGalleryTester(t, func() { s.browserPreview(e) }, 800, 800)
 		tt.SetLocale("en")
 		tt.Frame()

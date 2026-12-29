@@ -16,7 +16,7 @@ import (
 func TestDialogFormsAndLayout(t *testing.T) {
 	for index := range dialogIDs {
 		e, ok := LookupCatalogCode(fmt.Sprintf("Dialog-%02d", index+1))
-		if !ok || e.ID != dialogIDs[index] || e.NavigationModule != "对话框" {
+		if !ok || e.key != dialogIDs[index] || e.NavigationModule != "对话框" {
 			t.Fatal("missing dialog identity")
 		}
 		for _, lang := range []string{"zh-Hans", "en"} {

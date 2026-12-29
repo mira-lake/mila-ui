@@ -15,8 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const actionClusterBasePage = 812
-
 var actionClusterIDs = [...]string{
 	"action-cluster-fan",
 	"action-cluster-corner",
@@ -694,8 +692,7 @@ func actionClusterCatalogEntry(index int) CatalogEntry {
 	}
 	name := galleryText("zh-Hans", nameKeys[index])
 	return CatalogEntry{
-		Index:            actionClusterBasePage + index,
-		ID:               actionClusterIDs[index],
+		key:              actionClusterIDs[index],
 		Name:             name,
 		ShortName:        name,
 		Purpose:          galleryText("zh-Hans", purposeKeys[index]),

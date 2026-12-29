@@ -512,8 +512,7 @@ func (s *State) shortcutSections(index int) documentDetail {
 
 func shortcutCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{
-		Index:            shortcutPages[index],
-		ID:               shortcutIDs[index],
+		key:              shortcutIDs[index],
 		Name:             shortcutCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		ShortName:        shortcutCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		Purpose:          shortcutCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)),

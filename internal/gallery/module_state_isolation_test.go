@@ -95,7 +95,7 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.id, func(t *testing.T) {
-			entry, ok := catalogLocator(tc.id)
+			entry, ok := lookupCatalogKeyForTest(tc.id)
 			if !ok || entry.sections == nil {
 				t.Fatal("missing catalog stage")
 			}
@@ -118,7 +118,7 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 						stage.Preview(1000)
 					}
 				}
-				ui.Show(module.Get, func() { s.withModuleStage(entry.Index, render) }, func() { s.withDocPage(entry.Index, render) })
+				ui.Show(module.Get, func() { s.withModuleStage(entry.Code, render) }, func() { s.withDocCode(entry.Code, render) })
 			}, 1100, 600, reducedMotionTesterOptions)
 			tt.SetLocale(locale)
 
@@ -151,8 +151,8 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 
 func TestNotificationCatalogPreviewIsolatesStageState(t *testing.T) {
 	const locale = "en"
-	index := notificationIndex("notification-collapsible")
-	entry := catalogEntry(notificationCatalogIndex(index))
+	const index = 6
+	entry := catalogEntry("Notification-07")
 	s := New()
 	defer s.Close()
 	s.locale = locale
@@ -169,9 +169,9 @@ func TestNotificationCatalogPreviewIsolatesStageState(t *testing.T) {
 			case catalogPreview:
 				s.browserPreview(entry)
 			case moduleStage:
-				s.withModuleStage(entry.Index, stage)
+				s.withModuleStage(entry.Code, stage)
 			case detailStage:
-				s.withDocPage(entry.Index, stage)
+				s.withDocCode(entry.Code, stage)
 			}
 		})
 	}, 1000, 600, reducedMotionTesterOptions)

@@ -21,8 +21,9 @@ func TestCatalogSearchCopiedReferences(t *testing.T) {
 		{"Refs: ContextMeter-02, Button-01", "操作与导航", []string{"Button-01"}},
 		{"https://ui.withmila.dev/?font=system#components/ContextMeter-02?q=Button-01", "", []string{"ContextMeter-02"}},
 		{"[Button-01](https://commit.preview.example.test/#components/ContextMeter-02?group=AI+Components)", "", []string{"ContextMeter-02"}},
-		{"#components/86?x=ContextMeter-02", "", []string{"Button-01"}},
-		{"#components/button?x=ContextMeter-02", "", []string{"Button-01"}},
+		{"#components/86?x=ContextMeter-02", "", nil},
+		{"#components/button?x=ContextMeter-02", "", nil},
+		{"#components/Button-01?x=ContextMeter-02", "", []string{"Button-01"}},
 		{"http://127.0.0.1:8000/#components/ContextMeter-02", "", []string{"ContextMeter-02"}},
 		{"https://example.test/style/gallery/#components/ContextMeter-02", "", []string{"ContextMeter-02"}},
 		{"ContextMeter-020", "", nil},
@@ -93,7 +94,7 @@ func TestCatalogClipboardReferencesUseRealSearchField(t *testing.T) {
 				}
 				tt.ClickAt(result.Bounds.Center())
 			}
-			if s.Mode != "" || s.Page != entry.Index || s.Query != tc.query || s.Browser.NavigationOpen {
+			if s.Mode != "" || s.Code != entry.Code || s.Query != tc.query || s.Browser.NavigationOpen {
 				t.Fatalf("opening result lost its identity or original query: %s", s.BrowserLocation())
 			}
 			s.BrowserBack()

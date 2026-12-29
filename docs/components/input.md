@@ -22,24 +22,24 @@ import (
 )
 ```
 
-| Route / numeric alias | Type | Forms shown |
+| Code | Type | Forms shown |
 | --- | --- | --- |
-| `input-text` / 96 | Input | Ordinary single-line text |
-| `input-icon` / 97 | Input | Leading and trailing decorative glyphs |
-| `input-prefix` / 98 | Input | Fixed text prefix |
-| `input-affixes` / 99 | Input | Prefix and suffix together |
-| `input-placeholder` / 100 | Input | Empty hint, distinct from current value |
-| `input-label-help` / 101 | Input | Persistent label, help and associated error |
-| `input-tooltip` / 102 | Input | Native supplementary hover help |
-| `input-password` / 103 | Input | Inline reveal, external reveal, disabled |
-| `input-appearance` / 104 | Input | Outlined, filled, underlined, local border, multiline |
-| `input-float` / 804 | Input | Floating label (`floatinput.Input`), top-border notch (`floatinput.Notch`) and contained inside-frame (`floatinput.Inside`) styles, leading icon, password reveal, error/help, read-only, disabled |
-| `input-segments` / 105 | Input combination | Independent area code and phone fields |
-| `input-action` / 106 | Input combination | Text action; protocol prefix and icon action |
-| `input-select` / 107 | Input combination | Independent native selection and text |
-| `input-loading` / 108 | Input combination | Icon/text actions using shared busy/progress behavior |
-| `input-code` / 109 | Code input | Six-digit code; uppercase alphanumeric code (`codeinput.Input`) |
-| `input-number` / 110 | Number input | Integer (`numberinput.DecimalInput`, step `1`), rolling digits with horizontal drag (`numberinput.NumberInput`), and exact-decimal stepping (`numberinput.DecimalInput`) |
+| `Input-01` | Input | Ordinary single-line text |
+| `Input-02` | Input | Leading and trailing decorative glyphs |
+| `Input-03` | Input | Fixed text prefix |
+| `Input-04` | Input | Prefix and suffix together |
+| `Input-05` | Input | Empty hint, distinct from current value |
+| `Input-06` | Input | Persistent label, help and associated error |
+| `Input-07` | Input | Native supplementary hover help |
+| `Input-08` | Input | Inline reveal, external reveal, disabled |
+| `Input-09` | Input | Outlined, filled, underlined, local border, multiline |
+| `FloatInput-01` | Input | Floating label (`floatinput.Input`), top-border notch (`floatinput.Notch`) and contained inside-frame (`floatinput.Inside`) styles, leading icon, password reveal, error/help, read-only, disabled |
+| `InputGroup-01` | Input combination | Independent area code and phone fields |
+| `InputGroup-02` | Input combination | Text action; protocol prefix and icon action |
+| `InputGroup-03` | Input combination | Independent native selection and text |
+| `InputGroup-04` | Input combination | Icon/text actions using shared busy/progress behavior |
+| `CodeInput-01` | Code input | Six-digit code; uppercase alphanumeric code (`codeinput.Input`) |
+| `NumberInput-01` | Number input | Integer (`numberinput.DecimalInput`, step `1`), rolling digits with horizontal drag (`numberinput.NumberInput`), and exact-decimal stepping (`numberinput.DecimalInput`) |
 
 ## Shared editor and decorations
 

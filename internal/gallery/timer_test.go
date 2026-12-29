@@ -18,7 +18,7 @@ func TestTimerGalleryRegistrationSourceAndLayout(t *testing.T) {
 	for index, id := range timerIDs {
 		code := fmt.Sprintf("Timer-%02d", index+1)
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.ID != id || e.NavigationModule != "计时器" {
+		if !ok || e.key != id || e.NavigationModule != "计时器" {
 			t.Fatalf("bad registration: %+v", e)
 		}
 		wantCode := compiledExample(code)

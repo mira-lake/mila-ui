@@ -152,7 +152,7 @@ func TestSkeletonGalleryAnimationOnlyPaintsAndHiddenStops(t *testing.T) {
 				}
 			}
 			assertMoving()
-			s.browserNavigate(-1, "~")
+			s.browserNavigate("", "~")
 			tt.Frame()
 			tt.Advance(time.Second)
 			before := builds

@@ -342,12 +342,12 @@ func (s *State) workingBarSections(index int) documentDetail {
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(780), style.MinWidth(0)).Children(func() {
 					bar := renderWorkingBar(index, d)
 					if workingHasReadings(index) {
-						page, key := s.Page, s.Browser.Module
+						code, key := s.activeCode(), s.Browser.Module
 						d.bindSimulation(bar, func() bool {
 							if module {
 								return !s.closed && s.Mode == "module" && s.Browser.Module == key
 							}
-							return !s.closed && s.Mode == "" && s.Page == page
+							return !s.closed && s.Mode == "" && s.activeCode() == code
 						})
 					}
 				})
@@ -361,10 +361,6 @@ func (s *State) workingBarSections(index int) documentDetail {
 }
 
 func workingBarCatalogEntry(index int) CatalogEntry {
-	page := 209 + index
-	if index >= 6 {
-		page = 215 + index
-	}
 	topic := "working-bar"
 	if index == 10 || index == 12 {
 		topic = "particle-orb"
@@ -377,7 +373,7 @@ func workingBarCatalogEntry(index int) CatalogEntry {
 		group, module = "专业组件", "活动指示器"
 	}
 	order := []int{3, 4, 5, 6, 2, 1, 7, 8, 0, 9, 1, 10, 2}[index]
-	return CatalogEntry{Index: page, NavigationOrder: order, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: group, NavigationModule: module, Category: "Mila 专用组合", Topic: topic, Guide: "working", sourceFile: "working_bar.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{NavigationOrder: order, key: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: group, NavigationModule: module, Category: "Mila 专用组合", Topic: topic, Guide: "working", sourceFile: "working_bar.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.workingBarSections(index) },
 	}
 }

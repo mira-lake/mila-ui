@@ -315,5 +315,5 @@ func (s *State) pieChartSections(index int) documentDetail {
 }
 
 func pieChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 303 + index, ID: pieChartIDs[index], Name: pieCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: pieCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: pieCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "饼环图", Category: "数据展示", Topic: "pie-chart", Guide: "pie-chart", sourceFile: "pie_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.pieChartSections(index) }}
+	return CatalogEntry{key: pieChartIDs[index], Name: pieCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: pieCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: pieCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "饼环图", Category: "数据展示", Topic: "pie-chart", Guide: "pie-chart", sourceFile: "pie_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.pieChartSections(index) }}
 }

@@ -289,12 +289,12 @@ func rawCatalogText(language string, entry CatalogEntry, field string) string {
 			return galleryText(language, entry.PurposeKey)
 		}
 	}
-	key := "catalog_" + strings.ReplaceAll(entry.ID, "-", "_") + "_" + field
+	key := "catalog_" + strings.ReplaceAll(entry.key, "-", "_") + "_" + field
 	if _, _, ok := galleryCatalog.Message("zh-Hans", key); ok {
 		return galleryText(language, key)
 	}
 	if field == "purpose" {
-		if alt, ok := catalogPurposeKeys[entry.ID]; ok {
+		if alt, ok := catalogPurposeKeys[entry.key]; ok {
 			if _, _, ok := galleryCatalog.Message("zh-Hans", alt); ok {
 				return galleryText(language, alt)
 			}

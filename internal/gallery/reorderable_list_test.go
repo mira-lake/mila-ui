@@ -13,10 +13,10 @@ import (
 func TestReorderableListRoutesIdentitiesAndIndependentOwners(t *testing.T) {
 	e1, ok1 := LookupCatalogCode("ReorderList-01")
 	e2, ok2 := LookupCatalogCode("ReorderList-02")
-	if !ok1 || e1.ID != "reorderable-list-priority" || e1.Index != 600 || e1.NavigationGroup != "内容与集合" || e1.NavigationModule != "拖拽排序列表" {
+	if !ok1 || e1.key != "reorderable-list-priority" || e1.NavigationGroup != "内容与集合" || e1.NavigationModule != "拖拽排序列表" {
 		t.Fatalf("unexpected ReorderList-01 registration: %+v (ok=%t)", e1, ok1)
 	}
-	if !ok2 || e2.ID != "reorderable-list-actions" || e2.Index != 601 || e2.NavigationGroup != "内容与集合" || e2.NavigationModule != "拖拽排序列表" {
+	if !ok2 || e2.key != "reorderable-list-actions" || e2.NavigationGroup != "内容与集合" || e2.NavigationModule != "拖拽排序列表" {
 		t.Fatalf("unexpected ReorderList-02 registration: %+v (ok=%t)", e2, ok2)
 	}
 	if e1.NavigationModule == "信息列表" || e2.NavigationModule == "信息列表" {
@@ -150,7 +150,7 @@ func TestReorderableListGalleryGuardTopAndInlineActions(t *testing.T) {
 
 func TestVisibilityGroupedReorderSwitchAndKeyboard(t *testing.T) {
 	entry, ok := LookupCatalogCode("ReorderList-05")
-	if !ok || entry.Index != 608 || entry.ID != "reorderable-list-visibility" ||
+	if !ok || entry.key != "reorderable-list-visibility" ||
 		entry.NavigationModule != "拖拽排序列表" {
 		t.Fatalf("unexpected ReorderList-05 registration: %+v (ok=%t)", entry, ok)
 	}
@@ -315,7 +315,7 @@ func TestVisibilityGroupedCatalogRetainsPreviewButCancelsHiddenDrag(t *testing.T
 	x, y := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
 	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.MoveTo(ui.Point{X: x, Y: y + 25})
-	if !d.State.Dragging() || !s.Browser.InteractedCatalogCards[608] {
+	if !d.State.Dragging() || !s.Browser.InteractedCatalogCards["ReorderList-05"] {
 		t.Fatal("catalog preview did not start a retained drag")
 	}
 	s.RestoreBrowserLocation("#components/ReorderList-05")
@@ -408,7 +408,7 @@ func TestReorderFocusFirstRevealsGripAfterLocateLast(t *testing.T) {
 func TestCompactGroupedReorderRoutesAndHostAdoption(t *testing.T) {
 	for index, code := range []string{"ReorderList-03", "ReorderList-04"} {
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.Index != 606+index {
+		if !ok {
 			t.Fatalf("missing stable form %s: %+v", code, entry)
 		}
 		s := New()

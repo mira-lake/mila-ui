@@ -152,27 +152,27 @@ func browserCatalogLayout(available float32) (outerWidth, contentWidth, pad floa
 	return documentMeasure(available, browserCatalogMaxMeasure, pad)
 }
 
-func (s *State) activeDocPage() int {
+func (s *State) activeDocCode() string {
 	if s.Browser.HasDocOverride {
-		return s.Browser.DocOverridePage
+		return s.Browser.DocOverrideCode
 	}
-	return s.Page
+	return s.activeCode()
 }
 
-func (s *State) withDocPage(page int, fn func()) {
-	prevHas, prevPage := s.Browser.HasDocOverride, s.Browser.DocOverridePage
-	s.Browser.HasDocOverride, s.Browser.DocOverridePage = true, page
+func (s *State) withDocCode(code string, fn func()) {
+	prevHas, prevCode := s.Browser.HasDocOverride, s.Browser.DocOverrideCode
+	s.Browser.HasDocOverride, s.Browser.DocOverrideCode = true, code
 	defer func() {
-		s.Browser.HasDocOverride, s.Browser.DocOverridePage = prevHas, prevPage
+		s.Browser.HasDocOverride, s.Browser.DocOverrideCode = prevHas, prevCode
 	}()
 	fn()
 }
 
-func (s *State) withModuleStage(page int, fn func()) {
+func (s *State) withModuleStage(code string, fn func()) {
 	prevStage := s.Browser.ModuleStageOnly
 	s.Browser.ModuleStageOnly = true
 	defer func() { s.Browser.ModuleStageOnly = prevStage }()
-	s.withDocPage(page, fn)
+	s.withDocCode(code, fn)
 }
 
 func (s *State) documentStageActive() bool {
@@ -241,18 +241,18 @@ func (d *documentState) selectHeading(id string) {
 	d.selected.Set(id)
 }
 
-func (s *State) documentStateFor(page int) *documentState {
+func (s *State) documentStateFor(code string) *documentState {
 	if s.Browser.Documents == nil {
-		s.Browser.Documents = make(map[int]*documentState)
+		s.Browser.Documents = make(map[string]*documentState)
 	}
-	if s.Browser.Documents[page] == nil {
-		s.Browser.Documents[page] = newDocumentState()
+	if s.Browser.Documents[code] == nil {
+		s.Browser.Documents[code] = newDocumentState()
 	}
-	return s.Browser.Documents[page]
+	return s.Browser.Documents[code]
 }
 
 func (s *State) documentState() *documentState {
-	return s.documentStateFor(s.activeDocPage())
+	return s.documentStateFor(s.activeDocCode())
 }
 
 func (s *State) moduleDocumentState(modKey string) *documentState {
@@ -287,7 +287,7 @@ func (s *State) entryContent(entry CatalogEntry) (detail documentDetail, reading
 	if entry.sections != nil {
 		return entry.sections(s), nil, false
 	}
-	page := entry.Index
+	code := entry.Code
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:          "example",
@@ -296,11 +296,11 @@ func (s *State) entryContent(entry CatalogEntry) (detail documentDetail, reading
 			Preview: func(width float32) {
 				c := ui.Current()
 				size := c.Size()
-				prev := s.Page
-				s.Page = page
-				defer func() { s.Page = prev }()
+				prev := s.Code
+				s.Code = code
+				defer func() { s.Code = prev }()
 				ui.Column().Style(style.Width(style.Fill), style.Height(func() float32 { return max(360, min(680, size.Get().Height-160)) })).Children(func() {
-					s.componentBody(componentViewportWidth(page, width, 16), 16, width < 720)
+					s.componentBody(componentViewportWidth(code, width, 16), 16, width < 720)
 				})
 			},
 		}},
@@ -309,7 +309,7 @@ func (s *State) entryContent(entry CatalogEntry) (detail documentDetail, reading
 }
 
 func (s *State) activeDocumentContent() (documentDetail, []documentReadingSection, bool) {
-	return s.entryContent(catalogEntry(s.Page))
+	return s.entryContent(catalogEntry(s.Code))
 }
 
 func (s *State) documentDetail() documentDetail {
@@ -353,7 +353,7 @@ func (s *State) moduleSections(modKey string) []moduleOverviewSection {
 			tocTitle = badge + " · " + tocTitle
 		}
 		sections = append(sections, moduleOverviewSection{
-			ID:    e.ID,
+			ID:    e.Code,
 			Title: tocTitle,
 			Body: func(width float32) {
 				stageInset := float32(24)
@@ -377,7 +377,7 @@ func (s *State) moduleSections(modKey string) []moduleOverviewSection {
 					return style.Padding(28, inset)
 				}))
 				stage.Children(func() {
-					s.withModuleStage(e.Index, func() {
+					s.withModuleStage(e.Code, func() {
 						if e.Legacy && navigationGroup(e) != pendingGroup {
 							s.browserPreview(e)
 							return
@@ -426,8 +426,8 @@ func moduleRetainsNativeState(entry CatalogEntry) bool {
 }
 
 func (s *State) detailRetainsInFlight(entry CatalogEntry) bool {
-	if isUndoButton(entry.ID) {
-		if d := s.ButtonFamily.Examples[entry.ID]; d != nil && (d.Undo.Phase() != undobutton.Idle || d.UndoTicket != 0) {
+	if isUndoButton(entry.key) {
+		if d := s.ButtonFamily.Examples[entry.key]; d != nil && (d.Undo.Phase() != undobutton.Idle || d.UndoTicket != 0) {
 			return true
 		}
 	}
@@ -444,7 +444,7 @@ func pausePlayback(
 	orchestration *composerOrchestrationDemo,
 ) {
 	if tc != nil {
-		switch entry.ID {
+		switch entry.key {
 		case "tool-call":
 			tc.overviewClock.now(now, false)
 		case "tool-call-story":
@@ -459,7 +459,7 @@ func pausePlayback(
 			tc.effects.clock.now(now, false)
 		}
 	}
-	switch entry.ID {
+	switch entry.key {
 	case composerToolbarID:
 		toolbar.pauseCompaction(now)
 	case composerConversationID:
@@ -468,7 +468,7 @@ func pausePlayback(
 	case composerOrchestrationID:
 		orchestration.composerTopTray.advanceTurnClock(now, false)
 	}
-	if i := inlineEditIndex(entry.ID); i >= 0 {
+	if i := inlineEditIndex(entry.key); i >= 0 {
 		if d := inlineEdits[i]; d != nil && d.Pending != nil {
 			if pending := d.Pending.Peek(); pending != nil {
 				pending.Clock.now(now, false)

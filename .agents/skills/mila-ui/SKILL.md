@@ -136,7 +136,7 @@ This Skill is organized in three progressive tiers so you only load what the tas
 > **Live MCP Lookup (`cmd/mila-ui-mcp`)**: From a matching Mila UI checkout, run `go run ./cmd/mila-ui-mcp` (configured as the `mila-ui-mcp` MCP server) as a live equivalent to these files:
 
 - `search_components`: Find Gallery forms by name, package, topic, guide slug, or copied Gallery link.
-- `get_component_guide`: Read the full English component guide(s) directly from `references/components/<slug>.md` by form code (`SlideConfirm-01`), stable form ID (`button-hold-archive`), guide slug (`button`), or public package (`ui/button`, `ui/surface`).
+- `get_component_guide`: Read the full English component guide(s) directly from `references/components/<slug>.md` by form code (`SlideConfirm-01`), guide slug (`button`), or public package (`ui/button`, `ui/surface`).
 - `get_component_api`: Read live package GoDoc, exported declarations, methods, and constants directly from `ui/*` and `x/*`.
 - `get_component_example`: Read Gallery routes, copyable Go snippets, source locations, and discovery `guide_paths` for a form code, topic, or public package (compositions may have empty `package` and `examples`; inspect `controls` and query each package with `get_component_api` / `get_component_guide`).
 - `list_theme_tokens`: Read semantic token contracts, appearance options, and built-in syntax styles.

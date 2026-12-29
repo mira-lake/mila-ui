@@ -252,7 +252,7 @@ func (s *State) renderComponentsMenu(parts *ui.MenuParts, size ui.Reader[ui.Size
 							Style(style.Width(style.Fill), style.MinHeight(30), style.Padding(5, 8), style.Gap(8), style.Align(style.Center)).
 							OnClick(func() {
 								b.componentsMenu.Set(false)
-								s.navigateBrowser(-1, group, group != "" && !s.browserQueryIncludesTarget(group))
+								s.navigateBrowser("", group, group != "" && !s.browserQueryIncludesTarget(group))
 							}).
 							Children(func() {
 								ui.Text(name).Style(
@@ -292,7 +292,7 @@ func (s *State) renderComponentsMenu(parts *ui.MenuParts, size ui.Reader[ui.Size
 				Style(style.NoShrink(true), style.Padding(5, 8), style.Gap(6), style.Align(style.Center)).
 				OnClick(func() {
 					b.componentsMenu.Set(false)
-					s.navigateBrowser(-1, "", true)
+					s.navigateBrowser("", "", true)
 				}).
 				Children(func() {
 					ui.Text(browseAll).Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(500), style.SingleLine(true)).AccessHidden(true)
@@ -404,7 +404,7 @@ func (s *State) browserDrawerChannels() {
 			}).Key("drawer-nav-overview").OnClick(func() { b.navigation.Set(false); s.navigateHome() })
 			button.Button(browserLabel("shellComponents"), button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small, Selected: isComponents},
-			}).Key("drawer-nav-components").OnClick(func() { b.navigation.Set(false); s.browserNavigate(-1, "~") })
+			}).Key("drawer-nav-components").OnClick(func() { b.navigation.Set(false); s.browserNavigate("", "~") })
 			button.Button(browserLabel("shellNavFoundations"), button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small, Selected: isFoundations},
 			}).Key("drawer-nav-foundations").OnClick(func() {
@@ -458,7 +458,7 @@ func (s *State) browserSearch() ui.Element {
 				if entry, ok := submittedCatalogEntry(q.Peek()); ok {
 					s.Category = ""
 					b.focusDocumentPending = true
-					s.browserNavigate(entry.Index, "~")
+					s.browserNavigate(entry.Code, "~")
 				} else if key, ok := lookupBrowserModule(q.Peek()); ok {
 					s.Category = ""
 					b.focusDocumentPending = true
@@ -579,7 +579,7 @@ func (s *State) moduleToolbar(width ui.Reader[float32], contents bool) {
 }
 
 func (s *State) returnButton(key string) {
-	button.Button(browserLabel("shellBack"), button.Options{Icon: icons.ArrowLeft, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key(key).Style(style.Margin(0, 0, 0, -8), style.Padding(0, 8)).OnClick(func() { s.browserNavigate(-1, "~") })
+	button.Button(browserLabel("shellBack"), button.Options{Icon: icons.ArrowLeft, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key(key).Style(style.Margin(0, 0, 0, -8), style.Padding(0, 8)).OnClick(func() { s.browserNavigate("", "~") })
 }
 
 func (s *State) contentsButton() {

@@ -12,7 +12,7 @@ func TestMachineViewGalleryRegistrationAndInteraction(t *testing.T) {
 	if !ok {
 		t.Fatal("missing MachineView-01 catalog registration")
 	}
-	if entry.Index != machineViewPage || entry.ID != machineViewID || entry.EnglishName != "Machine Status View" {
+	if entry.key != machineViewID || entry.EnglishName != "Machine Status View" {
 		t.Fatalf("unexpected MachineView-01 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 观测与装配" || entry.NavigationModule != "机器视图" {

@@ -646,8 +646,7 @@ func (s *State) dropzoneSections(index int) documentDetail {
 
 func dropzoneCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{
-		Index:            454 + index,
-		ID:               dropzoneIDs[index],
+		key:              dropzoneIDs[index],
 		Name:             dropzoneFormCopy("zh-Hans", index, "Title"),
 		ShortName:        dropzoneFormCopy("zh-Hans", index, "Title"),
 		Purpose:          dropzoneFormCopy("zh-Hans", index, "Description"),

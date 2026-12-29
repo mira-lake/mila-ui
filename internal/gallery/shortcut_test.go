@@ -161,11 +161,8 @@ func TestShortcutCatalogFormsAndOwnerIsolation(t *testing.T) {
 		if !ok {
 			t.Fatalf("LookupCatalogCode(%q) failed", want.code)
 		}
-		if entry.ID != want.id || entry.Index != want.page {
-			t.Fatalf("%s resolved %+v, want id=%q page=%d", want.code, entry, want.id, want.page)
-		}
-		if page, ok := LookupCatalogPage(want.page); !ok || page.Code != want.code {
-			t.Fatalf("numeric page %d resolved %+v, want %s", want.page, page, want.code)
+		if entry.key != want.id {
+			t.Fatalf("%s resolved %+v, want key=%q", want.code, entry, want.id)
 		}
 	}
 

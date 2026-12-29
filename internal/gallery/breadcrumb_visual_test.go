@@ -25,7 +25,7 @@ func TestBreadcrumbGalleryVisualStates(t *testing.T) {
 				s := New()
 				s.ConfigureTypeface(galleryfont.Family)
 				s.ComponentsOnly, s.Dark = true, dark
-				s.RestoreBrowserLocation("#components/" + id)
+				s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 				tt := newGalleryTester(t, s.View, float32(width), 900)
 				label, role := breadcrumbCopy("zh-Hans", "Components"), ui.RoleLink
 				if index == 3 {

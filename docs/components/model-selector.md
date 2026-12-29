@@ -245,7 +245,7 @@ modelpicker.BasicSlider(effort, []modelpicker.Level{
 Both reasoning controls write the selected ID to `effort` before calling
 `reportEffort`. The callback can use the supplied ID directly.
 
-`ModelPicker-02` (`model-selector-basic-reasoning`, page 783) in **AI
+`ModelPicker-02` in **AI
 Conversation → Model Selector** demonstrates the universal neutral reasoning bar
 across 3-, 4-, 5-long-label, and 7-stop presets, narrow 220 DIP layouts, and
 reduced motion. `modelpicker.Panel` uses `modelpicker.BasicSlider`
@@ -283,7 +283,7 @@ modelpicker.ReasoningSlider(effort, []modelpicker.Level{
 })
 ```
 
-The standalone workbench on page 748 in **AI Conversation → Model Selector**
+The standalone workbench (`ModelPicker-03`) in **AI Conversation → Model Selector**
 shows four visual states and mutually exclusive Fast and Ultrafast toggles.
 To use the capsule in `modelpicker.Panel`, set `modelpicker.Model.RenderLevel` to
 `modelpicker.ReasoningLevelRenderer()`.

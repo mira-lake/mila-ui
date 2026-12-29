@@ -65,7 +65,7 @@ func TestIdentityMenuGallerySelectionAndIsolation(t *testing.T) {
 				t.Fatal("identity missing from usage")
 			}
 		}
-		e, ok := LookupCatalogID(identityMenuIDs[index])
+		e, ok := lookupCatalogKeyForTest(identityMenuIDs[index])
 		if !ok || navigationGroup(e) == pendingGroup {
 			t.Fatal("unregistered identity menu")
 		}

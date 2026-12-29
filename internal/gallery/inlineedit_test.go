@@ -17,8 +17,8 @@ func TestInlineEditFormsOwnersAndStreaming(t *testing.T) {
 	s := New()
 	defer s.Close()
 	for i, id := range inlineEditIDs {
-		entry, ok := LookupCatalogID(id)
-		if !ok || entry.Index != 442+i || entry.NavigationModule != "AI 行内编辑" || entry.Code == "" {
+		entry, ok := lookupCatalogKeyForTest(id)
+		if !ok || entry.Code != fmt.Sprintf("InlineEdit-%02d", i+1) || entry.NavigationModule != "AI 行内编辑" {
 			t.Fatalf("missing identity: %s", id)
 		}
 		form := s.InlineEdits.owner(i, false, false, "en")
@@ -196,7 +196,7 @@ func TestInlineEditDetailStreamKeepsUsageAndAdoptionInSync(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/inline-edit-stream")
+	s.RestoreBrowserLocation("#components/InlineEdit-03")
 	tt := newGalleryTester(t, s.View, 1440, 1000)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	d := s.InlineEdits.Forms[2]
@@ -224,14 +224,14 @@ func TestInlineEditDetailStreamKeepsUsageAndAdoptionInSync(t *testing.T) {
 	if pending == nil || d.Edit.Phase() != inlineedit.Generating {
 		t.Fatal("reset did not start a new attempt")
 	}
-	s.RestoreBrowserLocation("#components/inline-edit-selection")
+	s.RestoreBrowserLocation("#components/InlineEdit-01")
 	tt.Frame()
 	step := pending.Step
 	tt.Advance(time.Second)
 	if pending.Step != step || d.Pending.Get() != pending {
 		t.Fatal("detached detail ran the retained stream")
 	}
-	s.RestoreBrowserLocation("#components/inline-edit-stream")
+	s.RestoreBrowserLocation("#components/InlineEdit-03")
 	tt.Frame()
 	if s.InlineEdits.Forms[2] != d {
 		t.Fatal("remount replaced the stream's original owner")
@@ -414,7 +414,7 @@ func TestInlineEditResetUpdatesCompareForUnchangedDraft(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/inline-edit-selection")
+	s.RestoreBrowserLocation("#components/InlineEdit-01")
 	tt := newGalleryTester(t, s.View, 1440, 1200)
 	tt.SetLocale("zh-Hans")
 	d := s.InlineEdits.Forms[0]
@@ -505,7 +505,7 @@ func TestInlineEditFailureAndDeletionInitialStateAndReentry(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
-			s.RestoreBrowserLocation("#components/inline-edit-error")
+			s.RestoreBrowserLocation("#components/InlineEdit-05")
 			tt := newGalleryTester(t, s.View, 1440, 1000)
 			tt.SetLocale("en")
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -515,7 +515,7 @@ func TestInlineEditFailureAndDeletionInitialStateAndReentry(t *testing.T) {
 				if got := s.BrowserLocation(); got != "#components/"+wantCode {
 					t.Fatalf("BrowserLocation = %q, want %q", got, "#components/"+wantCode)
 				}
-				entry := catalogEntry(s.Page)
+				entry := catalogEntry(s.Code)
 				if entry.Code != wantCode {
 					t.Fatalf("active catalog code = %q, want %q", entry.Code, wantCode)
 				}

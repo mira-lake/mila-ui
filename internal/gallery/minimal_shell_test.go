@@ -106,10 +106,10 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 
 	for _, entry := range catalog {
 		if entry.Guide == "" {
-			t.Fatalf("%s (%s) missing Guide slug", entry.Code, entry.ID)
+			t.Fatalf("%s (%s) missing Guide slug", entry.Code, entry.key)
 		}
 		if _, ok := agentGuideFallbackPackages[entry.Guide]; !ok {
-			t.Fatalf("%s (%s) Guide %q not in canonical guide table", entry.Code, entry.ID, entry.Guide)
+			t.Fatalf("%s (%s) Guide %q not in canonical guide table", entry.Code, entry.key, entry.Guide)
 		}
 		usedGuides[entry.Guide] = true
 
@@ -400,7 +400,7 @@ func TestClipboardReceiptStalenessGuardAcrossRoutes(t *testing.T) {
 	d1.copyID, d1.copyTarget, d1.copyResultKey = "agent-guide", "HelpTip-01", ""
 
 	entry2, _ := LookupCatalogCode("Button-01")
-	s.browserNavigate(entry2.Index, "")
+	s.browserNavigate(entry2.Code, "")
 	if s.Browser.copyEpoch == epoch {
 		t.Fatal("route change did not bump Browser.copyEpoch")
 	}

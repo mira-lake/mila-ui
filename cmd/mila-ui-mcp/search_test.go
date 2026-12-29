@@ -43,16 +43,16 @@ func TestSearchLaterColumns(t *testing.T) {
 	}
 }
 
-func TestCatalogUsesPartitionGroupOrder(t *testing.T) {
+func TestCatalogUsesManifestModuleOrder(t *testing.T) {
 	source := sampleCatalog()
 	source["internal/gallery/catalog.go"].Data = []byte(`package gallery
 import "strings"
 
 var catalogEntries = organizeCatalog([]CatalogEntry{
 	{Code: "Sample-01", EnglishName: "Sample", Name: "Sample", Topic: "sample", Guide: "sample",
-		ID: "sample", Index: 4, sourceFile: "catalog.go"},
+		key: "sample", sourceFile: "catalog.go"},
 	{Code: "Sample-02", EnglishName: "Sample", Name: "Sample", Topic: "sample", Guide: "sample",
-		ID: "sample-two", Index: 5, sourceFile: "catalog.go"},
+		key: "sample-two", sourceFile: "catalog.go"},
 })
 var browserGroups = []string{"Controls", "More"}
 var navigationEnglishNames = map[string]string{"Controls": "Controls", "More": "More", "Examples": "Examples"}
@@ -69,8 +69,8 @@ var catalogPartitions = []catalogPartition{
 		t.Fatal(err)
 	}
 	hits := catalog.search(searchArguments{Query: "Examples", Limit: 2})
-	if len(hits) != 2 || hits[0].Code != "Sample-02" || hits[1].Code != "Sample-01" {
-		t.Fatalf("partition search order = %v, want Sample-02 then Sample-01", hits)
+	if len(hits) != 2 || hits[0].Code != "Sample-01" || hits[1].Code != "Sample-02" {
+		t.Fatalf("manifest search order = %v, want Sample-01 then Sample-02", hits)
 	}
 }
 

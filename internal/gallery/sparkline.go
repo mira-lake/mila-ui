@@ -764,8 +764,7 @@ func (s *State) sparklineSections(index int) documentDetail {
 
 func sparklineCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{
-		Index:            581 + index,
-		ID:               sparklineIDs[index],
+		key:              sparklineIDs[index],
 		Name:             sparklineCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		ShortName:        sparklineCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		Purpose:          sparklineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)),

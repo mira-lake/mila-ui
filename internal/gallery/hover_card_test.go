@@ -23,15 +23,13 @@ func TestHoverCardCatalogIdentitiesAndRoutes(t *testing.T) {
 	}
 	for i, code := range codes {
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != hoverCardIDs[i] || entry.Index != hoverCardBasePage+i || entry.EnglishName != names[i] || entry.NavigationModule != "悬浮卡片" {
+		if !ok || entry.key != hoverCardIDs[i] || entry.EnglishName != names[i] || entry.NavigationModule != "悬浮卡片" {
 			t.Fatalf("unexpected catalog registration for %s: ok=%v entry=%+v", code, ok, entry)
 		}
 		s := New()
-		for _, route := range []string{"#components/" + code, "#components/" + hoverCardIDs[i]} {
-			s.RestoreBrowserLocation(route)
-			if s.Page != hoverCardBasePage+i || s.Mode != "" {
-				t.Fatalf("route %s resolved to page=%d mode=%q", route, s.Page, s.Mode)
-			}
+		s.RestoreBrowserLocation("#components/" + code)
+		if s.Code != code || s.Mode != "" {
+			t.Fatalf("route #components/%s resolved to code=%q mode=%q", code, s.Code, s.Mode)
 		}
 		s.Close()
 	}
@@ -49,7 +47,7 @@ func TestHoverCardGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 		for index := range 3 {
 			s := New()
 			s.locale = locale
-			s.Page = hoverCardBasePage + index
+			s.Code = fmt.Sprintf("HoverCard-%02d", index+1)
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 
 			tt := newGalleryTester(t, func() {

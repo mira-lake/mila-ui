@@ -459,9 +459,9 @@ func TestInlineReadoutModuleStageHidesHelpAndAlignsReadouts(t *testing.T) {
 
 func TestInlineReadoutGalleryRoutesAndVisuals(t *testing.T) {
 	for index, id := range inlineReadoutIDs {
-		e, ok := LookupCatalogPage(560 + index)
-		if !ok || e.ID != id {
-			t.Fatalf("missing numeric route %d", index)
+		e, ok := lookupCatalogKeyForTest(id)
+		if !ok || e.key != id {
+			t.Fatalf("missing inline readout registration %d", index)
 		}
 		for _, dark := range []bool{false, true} {
 			for _, width := range []int{390, 1280} {

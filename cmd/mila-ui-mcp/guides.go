@@ -179,12 +179,6 @@ func (c componentCatalog) guide(target string) (componentGuideResult, error) {
 		}
 	}
 
-	// Stable Gallery form ID.
-	if code, ok := c.byID[target]; ok {
-		f := c.byCode[strings.ToLower(code)]
-		return c.singleGuide(target, f.Guide)
-	}
-
 	// Bare shorthand public Go package (for example "chart" or "icons/brands").
 	pkg := normalizePackage(strings.TrimSuffix(target, "/doc.go"), c.packages.exists)
 	if isPublicPackagePath(pkg) {

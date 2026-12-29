@@ -22,93 +22,94 @@ func assertGalleryIdle(t *testing.T, tt *ui.Tester, d time.Duration) {
 }
 
 func TestBrowserIdleDoesNotRebuild(t *testing.T) {
-	routes := []string{"#components/" + holdMenuID, "#components", "#components?q=保持", "#components/textarea-fixed", "#components/status-indicator", "#components/task-checklist", "#components/table-sortable", "#components/table-columns", "#components/module/table", "#components/tree-table-basic", "#components/tree-table-selection", "#components/tree-table-lazy"}
+	routes := []string{"#components/" + codeForKeyForTest(holdMenuID), "#components", "#components?q=保持", "#components/TextArea-01", "#components/StatusIndicator-01", "#components/Checklist-01", "#components/Table-01", "#components/Table-02", "#components/module/table", "#components/TreeTable-01", "#components/TreeTable-02", "#components/TreeTable-03"}
+	addKey := func(id string) { routes = append(routes, "#components/"+codeForKeyForTest(id)) }
 	for _, id := range editableTextIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range append(append(append([]string{}, checkboxIDs...), switchIDs...), selectIDs...) {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range append(append([]string{}, sliderIDs...), menuIDs...) {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range append(append(append([]string{}, linkIDs...), breadcrumbIDs...), tabsIDs...) {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range append(append([]string{}, stepperIDs...), sidebarFormIDs[:]...) {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range append(slices.Clone(resizableIDs), "shell-layout") {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	routes = append(routes, "#components/module/resizable", "#components/module/workbench-layout")
 	for _, id := range skeletonIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	routes = append(routes, "#components/module/skeleton")
 	for _, id := range pieChartIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range barChartIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range areaChartIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range sparklineIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	routes = append(routes, "#components/module/sparkline")
 	for _, id := range holdButtonIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range tagIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range segmentedIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range calendarIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range gaugeIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range notificationIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range heatmapIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range fileTreeIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range markdownReaderIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range diffViewerIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range annotationIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range codeEditorIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range codeBlockIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range append(slices.Clone(badgeIDs), radioCardIDs...) {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range reorderListIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range toolbarIDs {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, id := range []string{"condition-filter", "condition-filter-sidebar", "condition-filter-cascading"} {
-		routes = append(routes, "#components/"+id)
+		addKey(id)
 	}
 	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "radio-cards", "appearance-settings", "segmented", "calendar", "date-picker", "date-range-picker", "file-tree", "code-display", "code-editor", "diff-viewer", "markdown-reader", "gauge", "activity-heatmap", "reorderable-list", "toolbar"} {
 		routes = append(routes, "#components/module/"+slug)
@@ -119,13 +120,13 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
-			if route == "#components/tag-status" || route == "#components/module/tag" {
+			if route == "#components/Tag-03" || route == "#components/module/tag" {
 				// The processing example spins continuously until paused. Exercise
 				// the idle setting here and the active state in the tag tests.
 				s.Tags.ensure().Forms[2].Spin.Set(false)
 				s.Tags.Modules[2].Spin.Set(false)
 			}
-			if route == "#components/task-checklist" || slices.Contains(stepperIDs, strings.TrimPrefix(route, "#components/")) {
+			if strings.HasPrefix(route, "#components/Checklist-") || strings.HasPrefix(route, "#components/Stepper-") {
 				// This fixture checks a quiescent presentation. Reduced-motion
 				// task arcs still orbit; active/hidden paint is checked separately.
 				for i := range s.Steppers.ensure().Forms {
@@ -152,7 +153,7 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 					d.States.Set(new(states))
 				}
 			}
-			if strings.HasPrefix(route, "#components/skeleton-") || route == "#components/module/skeleton" {
+			if strings.HasPrefix(route, "#components/Skeleton-") || route == "#components/module/skeleton" {
 				// This fixture checks quiescent presentations. Active skeletons
 				// legitimately request paint frames; their separate regression
 				// checks that they never rebuild and stop when hidden.
@@ -161,7 +162,7 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 					s.Skeletons.Modules[i].Style.Animation = skeleton.Static
 				}
 			}
-			if route == "#components/project-session-navigation" {
+			if route == "#components/Sidebar-10" {
 				project := projectNavigationExample(&s.projectNavigation.detail)
 				for id, observation := range project.Observations {
 					observation.ReduceMotion = true
@@ -173,7 +174,7 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			defer mount(t.Name(), func() { builds++; s.View() })()
 			defer s.Close()
 			tt.Advance(time.Second)
-			if route == "#components/text-annotation-embedded" {
+			if route == "#components/Annotation-02" {
 				// The embedded demo pre-selects a passage so its comment editor
 				// starts auto-focused; blur the native blinking caret before
 				// checking that the mounted editor stays quiescent.
@@ -190,7 +191,7 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			// mounted, but must still be idle after returning to the catalog.
 			keep := s.Browser.detailRetained
 			detail := s.Browser.detailBody
-			s.browserNavigate(-1, "~")
+			s.browserNavigate("", "~")
 			tt.Frame()
 			tt.Advance(time.Second)
 			if detail.Valid() != keep {
@@ -211,7 +212,7 @@ func TestBrowserTaskArcPaintsWithoutRebuildAndStopsWhenHidden(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			builds := 0
 			tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 900)
 			tt.Advance(time.Second)
@@ -222,7 +223,7 @@ func TestBrowserTaskArcPaintsWithoutRebuildAndStopsWhenHidden(t *testing.T) {
 			if builds != before || stats.Made != tt.Stats().Made || stats.Frames == tt.Stats().Frames || slices.Equal(pixels, tt.Image().Pix) {
 				t.Fatal("visible task arc stopped painting or rebuilt its view")
 			}
-			s.browserNavigate(-1, "~")
+			s.browserNavigate("", "~")
 			tt.Frame()
 			tt.Advance(time.Second)
 			before = builds
@@ -280,24 +281,24 @@ func TestCatalogVisibleLoadingPaintsWithoutRebuildAndStopsOffscreen(t *testing.T
 func TestLocalHistoryBranchReleasesDiscardedRoutes(t *testing.T) {
 	s := New()
 	defer s.Close()
-	for _, page := range []int{111, 112, 113, 114} {
-		s.browserNavigate(page, "~")
+	for _, code := range []string{"TextArea-01", "TextArea-02", "StatusIndicator-01", "Checklist-01"} {
+		s.browserNavigate(code, "~")
 	}
 	storage := s.Browser.History
 	s.BrowserBack()
 	s.BrowserBack()
-	s.browserNavigate(115, "~")
+	s.browserNavigate("Checkbox-01", "~")
 	for _, discarded := range storage[len(s.Browser.History):] {
 		if discarded != "" {
 			t.Fatal("discarded forward route retained by the history backing array")
 		}
 	}
 	s.BrowserForward()
-	if s.Page != 115 {
+	if s.Code != "Checkbox-01" {
 		t.Fatal("forward entered a discarded branch")
 	}
 	s.BrowserBack()
-	if s.Page != 112 {
+	if s.Code != "TextArea-02" {
 		t.Fatal("new branch lost its original back destination")
 	}
 }
@@ -310,9 +311,10 @@ func TestPlatformHistoryDoesNotRetainDuplicateJournal(t *testing.T) {
 	var published string
 	delta := 0
 	s.ConfigureBrowserNavigation(func(location string, replace bool) { published = location }, func(d int) { delta = d })
+	codes := [2]string{"TextArea-01", "TextArea-02"}
 	for i := range 1000 {
 		s.Query = fmt.Sprint("query-", i)
-		s.browserNavigate(111+i%2, "~")
+		s.browserNavigate(codes[i%2], "~")
 	}
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.Frame()
@@ -370,7 +372,7 @@ func TestCatalogViewportWindowingAndOffscreenUndoRetention(t *testing.T) {
 	if s.Browser.CatalogScroll.Y() < 20000 {
 		t.Fatalf("catalog bottom scroll unexpectedly small: %v", s.Browser.CatalogScroll.Y())
 	}
-	s.RestoreBrowserLocation("#components/button")
+	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
 
 	// Return to unfiltered #components, restore scroll to the input card, and verify native Ctrl+Z undo survived.
@@ -428,7 +430,7 @@ func TestBrowserFrameBudgetAndPreviewMountBounds(t *testing.T) {
 	}
 
 	// Gate 3: Detail and module pages after a full catalog sweep must not rebuild untouched catalog cards.
-	s.RestoreBrowserLocation("#components/button")
+	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()

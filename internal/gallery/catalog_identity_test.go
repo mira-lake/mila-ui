@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,11 +14,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func BenchmarkLegacyPageNames(b *testing.B) {
-	b.ReportAllocs()
-	for b.Loop() {
-		legacyPageNames()
+func lookupCatalogKeyForTest(key string) (CatalogEntry, bool) {
+	for _, entry := range Catalog() {
+		if entry.key == key {
+			return entry, true
+		}
 	}
+	return CatalogEntry{}, false
+}
+
+func codeForKeyForTest(key string) string {
+	entry, ok := lookupCatalogKeyForTest(key)
+	if !ok {
+		panic("unknown gallery test key: " + key)
+	}
+	return entry.Code
 }
 
 // Isolate the first access to process-wide caches without resetting live readers.
@@ -57,7 +66,7 @@ func TestCatalogFirstLocale(t *testing.T) {
 				t.Fatalf("missing %s catalog", language)
 			}
 			for tag, slot := range catalogLocaleSlots() {
-				if built := slot.names.byIndex != nil; built != (tag == language) {
+				if built := slot.names.bySlot != nil; built != (tag == language) {
 					t.Fatalf("%s startup: %s labels built=%v", language, tag, built)
 				}
 			}
@@ -109,7 +118,7 @@ func TestCatalogSidebarBadgeUsesEntryOrder(t *testing.T) {
 	}
 }
 
-func TestCatalogLookupCopiesAndSparsePageNames(t *testing.T) {
+func TestCatalogLookupCopiesAndCodeIndex(t *testing.T) {
 	checkMiss := func(entry CatalogEntry, ok bool) {
 		t.Helper()
 		if ok || !reflect.ValueOf(entry).IsZero() {
@@ -117,38 +126,25 @@ func TestCatalogLookupCopiesAndSparsePageNames(t *testing.T) {
 		}
 	}
 	checkMiss(LookupCatalogCode("Unknown-01"))
-	checkMiss(LookupCatalogID("MENUBAR-BASIC"))
-	checkMiss(LookupCatalogPage(-1))
+	checkMiss(LookupCatalogCode("MENUBAR-BASIC"))
+	checkMiss(LookupCatalogCode("menubar-basic"))
+	checkMiss(LookupCatalogCode("86"))
+	checkMiss(LookupCatalogCode("0"))
 	if code, references := catalogReferences("Unknown-01"); code != "" || len(references) != 0 {
 		t.Fatal("unregistered code produced catalog references")
 	}
 	entries := Catalog()
-	names := legacyPageNames()
-	if len(names) != entries[len(entries)-1].Index+1 {
-		t.Fatalf("unexpected sparse page limit %d", len(names))
-	}
-	for index, name := range names {
-		entry, ok := LookupCatalogPage(index)
-		if !ok {
-			checkMiss(entry, ok)
-		}
-		if name != entry.Name {
-			t.Fatalf("legacy name at %d = %q, want %q", index, name, entry.Name)
-		}
-	}
-	for i := range catalogSearch.numeric {
-		entry := &catalogSearch.numeric[i]
-		if catalogSearch.byPage[entry.Index] != entry || catalogSearch.byID[entry.ID] != entry ||
+	for i := range catalogSearch.navigation {
+		entry := &catalogSearch.navigation[i]
+		if catalogSearch.byExactCode[entry.Code] != entry ||
 			catalogSearch.byCode[strings.ToLower(entry.Code)] != entry {
 			t.Fatalf("inconsistent lookup targets for %s", entry.Code)
 		}
-		byPage, _ := LookupCatalogPage(entry.Index)
-		byID, _ := LookupCatalogID(entry.ID)
 		byCode, _ := LookupCatalogCode(strings.ToUpper(entry.Code))
-		if byPage.ID != entry.ID || byID.Code != entry.Code || byCode.ID != entry.ID {
+		if byCode.Code != entry.Code || byCode.key != entry.key {
 			t.Fatalf("lookup lost identity for %s", entry.Code)
 		}
-		byPage.Name, byID.Name, byCode.Name = "", "", ""
+		byCode.Name = ""
 		if entry.Name != entries[i].Name || entry.Name == "" {
 			t.Fatalf("lookup modified registered name for %s", entry.Code)
 		}
@@ -157,33 +153,39 @@ func TestCatalogLookupCopiesAndSparsePageNames(t *testing.T) {
 
 func TestCatalogIdentitiesAreUniqueAndResolvable(t *testing.T) {
 	codes := map[string]bool{}
-	pattern := regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*-[0-9]{2,}$`)
+	pattern := regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*-[0-9]{2}$`)
 	for _, entry := range Catalog() {
 		if !pattern.MatchString(entry.Code) || entry.EnglishName == "" || codes[strings.ToLower(entry.Code)] {
 			t.Fatalf("invalid/duplicate identity: %+v", entry)
 		}
 		codes[strings.ToLower(entry.Code)] = true
 		found, ok := LookupCatalogCode(" " + strings.ToLower(entry.Code) + " ")
-		if !ok || found.ID != entry.ID {
+		if !ok || found.key != entry.key {
 			t.Fatal("code does not resolve original component")
 		}
-		for _, locator := range []string{entry.Code, entry.ID, strconv.Itoa(entry.Index)} {
+		for _, locator := range []string{entry.Code, strings.ToLower(entry.Code)} {
 			var state State
 			state.RestoreBrowserLocation("#components/" + locator)
-			if state.Page != entry.Index || state.Mode != "" {
+			if state.Code != entry.Code || state.Mode != "" {
 				t.Fatal("locator changes component identity")
 			}
+		}
+		var rejected State
+		rejected.Mode = "catalog"
+		rejected.RestoreBrowserLocation("#components/" + entry.key)
+		if rejected.Mode != "catalog" {
+			t.Fatalf("retired entry slug %q unexpectedly opened %s", entry.key, rejected.BrowserLocation())
 		}
 	}
 	for code, id := range map[string]string{"Button-01": "button", "MenuBar-01": "menubar-basic", "MenuBar-02": "menubar-submenu", "Switch-01": "switch", "DesignFoundation-01": "foundation"} {
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != id {
+		if !ok || entry.key != id {
 			t.Fatalf("stable assignment changed: %s", code)
 		}
 	}
-	for _, code := range []string{"MenuBar", "MenuBar-99", "159.1", "", "MenuBar-01 x"} {
+	for _, code := range []string{"MenuBar", "MenuBar-99", "159.1", "86", "0", "button", "foundation", "", "MenuBar-01 x"} {
 		if _, ok := LookupCatalogCode(code); ok {
-			t.Fatalf("partial/unknown code accepted %q", code)
+			t.Fatalf("partial/unknown/retired code accepted %q", code)
 		}
 	}
 	// Explicitly requested export is a small delivery artifact, never build scratch.
@@ -261,11 +263,20 @@ func TestActionMenuReclassificationKeepsOriginalLocators(t *testing.T) {
 			}
 			s := New()
 			defer s.Close()
-			for _, locator := range []string{form.code, strings.ToLower(form.code), form.slug, form.page} {
+			for _, locator := range []string{form.code, strings.ToLower(form.code)} {
 				s.RestoreBrowserLocation("#components/" + locator)
-				if s.Mode != "" || s.Page != entry.Index || s.BrowserLocation() != "#components/"+form.code {
+				if s.Mode != "" || s.Code != entry.Code || s.BrowserLocation() != "#components/"+form.code {
 					t.Fatalf("locator %s no longer opens the original form", locator)
 				}
+			}
+			for _, retired := range []string{form.slug, form.page} {
+				r := New()
+				r.Mode = "catalog"
+				r.RestoreBrowserLocation("#components/" + retired)
+				if r.Mode != "catalog" {
+					t.Fatalf("retired locator %q unexpectedly opened %s", retired, r.BrowserLocation())
+				}
+				r.Close()
 			}
 		})
 	}
@@ -277,12 +288,21 @@ func TestDesignFoundationsCurrentNameAndRoutes(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/DesignFoundation-01")
 	tt := newGalleryTester(t, s.View, 1280, 900)
-	for _, locator := range []string{"DesignFoundation-01", "designfoundation-01", "foundation", "0"} {
+	for _, locator := range []string{"DesignFoundation-01", "designfoundation-01"} {
 		s.RestoreBrowserLocation("#components/" + locator)
 		tt.Frame()
-		if s.Page != 0 || s.BrowserLocation() != "#components/DesignFoundation-01" || !tt.HasText("DesignFoundation-01") || tt.HasText("Legacy-001") || tt.HasText("FOUNDATION / 01") {
+		if s.Code != "DesignFoundation-01" || s.BrowserLocation() != "#components/DesignFoundation-01" || !tt.HasText("DesignFoundation-01") || tt.HasText("Legacy-001") || tt.HasText("FOUNDATION / 01") {
 			t.Fatalf("locator %q changed the design foundations identity", locator)
 		}
+	}
+	for _, retired := range []string{"foundation", "0"} {
+		r := New()
+		r.Mode = "catalog"
+		r.RestoreBrowserLocation("#components/" + retired)
+		if r.Mode != "catalog" {
+			t.Fatalf("retired locator %q unexpectedly opened %s", retired, r.BrowserLocation())
+		}
+		r.Close()
 	}
 	for _, slug := range []string{"design-foundations", "设计基础", "视觉与动效/设计基础"} {
 		s.RestoreBrowserLocation("#components/module/" + slug)
@@ -297,7 +317,7 @@ func TestCatalogExactSearchSubmitAndLanguagePreserveOriginal(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		s := New()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/input-text")
+		s.RestoreBrowserLocation("#components/Input-01")
 		tt := newGalleryTester(t, s.View, float32(width), 844)
 		mustClick(t, tt, "项目名称")
 		tt.Type("原输入保留")
@@ -310,7 +330,7 @@ func TestCatalogExactSearchSubmitAndLanguagePreserveOriginal(t *testing.T) {
 			t.Fatal("typing a code navigated without explicit submit")
 		}
 		tt.Key(0, ui.KeyEnter)
-		if s.Page != 157 || s.Mode != "" || s.Browser.NavigationOpen {
+		if s.Code != "MenuBar-02" || s.Mode != "" || s.Browser.NavigationOpen {
 			t.Fatal("exact code did not open original component")
 		}
 		if !strings.HasPrefix(s.BrowserLocation(), "#components/MenuBar-02") {
@@ -326,8 +346,8 @@ func TestCatalogExactSearchSubmitAndLanguagePreserveOriginal(t *testing.T) {
 		}
 		s.RestoreBrowserLocation("#components/156")
 		tt.Frame()
-		if s.Page != 156 {
-			t.Fatal("numeric page route stopped working")
+		if s.Code != "MenuBar-02" {
+			t.Fatal("retired numeric page route unexpectedly navigated")
 		}
 		tt.SetLocale("zh-Hans")
 		s.RestoreBrowserLocation("#components/Input-01")
@@ -388,10 +408,10 @@ func TestCatalogNavigationHasFixedNamesIconsAndSlugsForEveryDeclaredModule(t *te
 			continue
 		}
 		if navigationGroup(entry) == pendingGroup {
-			t.Fatalf("non-legacy entry %s (%s) is missing valid NavigationGroup/NavigationModule", entry.Code, entry.ID)
+			t.Fatalf("non-legacy entry %s (%s) is missing valid NavigationGroup/NavigationModule", entry.Code, entry.key)
 		}
 		if entry.sections == nil && entry.readingSections == nil {
-			t.Fatalf("non-legacy entry %s (%s) must declare structured sections for Level-2 showcase and Level-3 usage", entry.Code, entry.ID)
+			t.Fatalf("non-legacy entry %s (%s) must declare structured sections for Level-2 showcase and Level-3 usage", entry.Code, entry.key)
 		}
 	}
 }
@@ -413,7 +433,7 @@ func TestCatalogSummaryPreservesDetailPurpose(t *testing.T) {
 		if _, ok := tt.Find(summary); !ok {
 			t.Errorf("%s directory does not show its summary", language)
 		}
-		s.browserNavigate(entry.Index, "~")
+		s.browserNavigate(entry.Code, "~")
 		tt.Frame()
 		if _, ok := tt.Find(purpose); ok {
 			t.Errorf("%s detail unexpectedly rendered hidden purpose subtitle", language)

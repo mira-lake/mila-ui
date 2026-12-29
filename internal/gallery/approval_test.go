@@ -164,11 +164,20 @@ func TestApprovalCompactPreviewOmitsResetButton(t *testing.T) {
 func TestApprovalRoutesAndDiscovery(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
-	for _, path := range []string{"module/request-review", "request-review", "850", "Approval-01"} {
+	for _, path := range []string{"module/request-review", "Approval-01"} {
 		s.RestoreBrowserLocation("#components/" + path)
 		if got := s.BrowserLocation(); got != "#components/Approval-01" {
 			t.Errorf("%s opened %s", path, got)
 		}
+	}
+	for _, retired := range []string{"request-review", "850"} {
+		r := New()
+		r.Mode = "catalog"
+		r.RestoreBrowserLocation("#components/" + retired)
+		if r.Mode != "catalog" {
+			t.Errorf("retired path %q unexpectedly opened %s", retired, r.BrowserLocation())
+		}
+		r.Close()
 	}
 	s.RestoreBrowserLocation("#components/module/tool-calls")
 	entries := browserModuleEntries(s.Browser.Module)
@@ -180,9 +189,9 @@ func TestApprovalRoutesAndDiscovery(t *testing.T) {
 		if e.Code != want[i] {
 			t.Errorf("position %d = %s, want %s", i+1, e.Code, want[i])
 		}
-		s.RestoreBrowserLocation("#components/" + e.ID)
+		s.RestoreBrowserLocation("#components/" + e.Code)
 		if s.BrowserLocation() != "#components/"+want[i] {
-			t.Errorf("wrong route for %s", e.ID)
+			t.Errorf("wrong route for %s", e.Code)
 		}
 		if e.Guide == "approval" {
 			for _, query := range []string{e.Name, e.EnglishName} {
@@ -241,7 +250,7 @@ func TestApprovalQuestionDraftAndOwners(t *testing.T) {
 		ui.DynamicOn(surface.Get, func(view string) {
 			switch view {
 			case "module":
-				s.withModuleStage(entry.Index, render)
+				s.withModuleStage(entry.Code, render)
 			case "preview":
 				s.browserPreview(entry)
 			default:

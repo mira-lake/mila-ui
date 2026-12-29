@@ -24,29 +24,29 @@ import (
 )
 ```
 
-| Entry / numeric alias | Form | Contract |
+| Code | Form | Contract |
 | --- | --- | --- |
-| `button` / 86 | Text | One action; primary, neutral, quiet and dangerous faces |
-| `button-icon-text` / 87 | Icon with text | Explicit leading and trailing examples |
-| `button-icon` / 88 | Icon only | Square target, accessible name and tooltip |
-| `button-toggle` / 89 | On/off | A persistent pressed value; Fast and favorite examples |
-| `button-mode` / 90 | In-place mode switch | One control changes fully from Plan to Build and back |
-| `button-menu` / 91 | Menu | Text trigger and icon-only trigger; opening is not an action |
-| `button-split` / 92 | Split action/menu | Main action executes; adjacent trigger opens alternatives |
-| `button-loading` / 93 | Loading | Text, icon-with-text and icon-only outline progress |
-| `button-motion` / 94 | Icon motion | Rotation on explicit click or state change |
-| `button-hold-archive` / 199 | Hold to archive | Neutral, continuous 0.6-second confirmation |
-| `button-hold-delete` / 200 | Hold to delete | Danger face, continuous 0.6-second confirmation |
-| `button-hold-duration` / 201 | Custom hold duration | Revoke access with a 1- or 1.5-second confirmation |
-| `button-copy-icon` / 252 | Icon copy | Clipboard feedback on the icon-only action |
-| `button-copy-text` / 253 | Text copy | Label plus success/failure feedback |
-| `button-expand` / 254 | Expanding copy | Label reveals on hover/focus; independent branch intent |
-| `button-undo-icon` / 410 | Undo icon | Whole-face bottom-up fill; activate again to undo |
-| `button-undo-text` / 411 | Undo with text | Stable width through waiting, work and receipts |
-| `button-undo-row` / 412 | Undo archive row | Host-owned row exit after successful feedback |
-| `send-button-standard` / 735 | Send and stop | One footprint: arrow, progress and stop; empty stays focusable |
-| `button-pixel` / 741 | Pixel field | Quiet cell texture; pointer light, press ring and a folding Busy state |
-| `button-slide-confirm` / 792 | Slide to confirm | High-weight horizontal safety-interlock capsule for irreversible actions |
+| `Button-01` | Text | One action; primary, neutral, quiet and dangerous faces |
+| `Button-02` | Icon with text | Explicit leading and trailing examples |
+| `Button-03` | Icon only | Square target, accessible name and tooltip |
+| `Button-04` | On/off | A persistent pressed value; Fast and favorite examples |
+| `Button-05` | In-place mode switch | One control changes fully from Plan to Build and back |
+| `Button-06` | Menu | Text trigger and icon-only trigger; opening is not an action |
+| `Button-07` | Split action/menu | Main action executes; adjacent trigger opens alternatives |
+| `Button-08` | Loading | Text, icon-with-text and icon-only outline progress |
+| `Button-09` | Icon motion | Rotation on explicit click or state change |
+| `HoldButton-01` | Hold to archive | Neutral, continuous 0.6-second confirmation |
+| `HoldButton-02` | Hold to delete | Danger face, continuous 0.6-second confirmation |
+| `HoldButton-03` | Custom hold duration | Revoke access with a 1- or 1.5-second confirmation |
+| `Button-10` | Icon copy | Clipboard feedback on the icon-only action |
+| `Button-11` | Text copy | Label plus success/failure feedback |
+| `Button-12` | Expanding copy | Label reveals on hover/focus; independent branch intent |
+| `UndoButton-01` | Undo icon | Whole-face bottom-up fill; activate again to undo |
+| `UndoButton-02` | Undo with text | Stable width through waiting, work and receipts |
+| `UndoButton-03` | Undo archive row | Host-owned row exit after successful feedback |
+| `SendButton-01` | Send and stop | One footprint: arrow, progress and stop; empty stays focusable |
+| `PixelButton-01` | Pixel field | Quiet cell texture; pointer light, press ring and a folding Busy state |
+| `SlideConfirm-01` | Slide to confirm | High-weight horizontal safety-interlock capsule for irreversible actions |
 
 All use the same palette, sizes, spacing, native focus and input foundations.
 Build each control once in the view. Its element remains valid while mounted.
@@ -74,7 +74,7 @@ button.IconButton("Copy", icons.Copy(), button.Style{
 }).OnClick(copyAction)
 ```
 
-To change an action in the `Button-03` (`button-icon`) gallery, edit its row in
+To change an action in the `Button-03` gallery, edit its row in
 [`iconActions`](../../internal/gallery/button_icon.go). For example, changing the
 Copy row’s variant updates the detail and module previews, the directory card
 and the Go returned by **Copy code**. The card shows Copy and Refresh. The
@@ -447,8 +447,7 @@ auto-resetting. Call `confirmed.Set(false)` to rearm after failure, undo, or
 completion. Both instance and system `ReduceMotion` suppress the springs,
 handle nudges and orbital rotation while keeping full dragging
 and keyboard confirmation active. In RTL layouts, the handle, rail direction,
-and arrow keys mirror automatically. The gallery exposes `SlideConfirm-01`
-(`button-slide-confirm`).
+and arrow keys mirror automatically. The gallery exposes `SlideConfirm-01`.
 
 ## Copy actions and expanding labels
 

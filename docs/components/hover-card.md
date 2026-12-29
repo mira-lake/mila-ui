@@ -127,9 +127,9 @@ func main() {
 
 ## Gallery Forms
 
-- `HoverCard-01` (`hover-card-inline`, page `620`): Inline file, session, and specification reference pills preserving primary click navigation alongside rich read-only summaries.
-- `HoverCard-02` (`hover-card-handoff`, page `621`): Dense workspace list sharing a single `Scope` for immediate warm cross-row handoff and single-card exclusivity.
-- `HoverCard-03` (`hover-card-placement`, page `622`): Directional placement switcher (`BottomStart`, `Top`, `EndStart`, `StartStart`), narrow-viewport edge flipping, and bounded internal log scrolling.
+- `HoverCard-01`: Inline file, session, and specification reference pills preserving primary click navigation alongside rich read-only summaries.
+- `HoverCard-02`: Dense workspace list sharing a single `Scope` for immediate warm cross-row handoff and single-card exclusivity.
+- `HoverCard-03`: Directional placement switcher (`BottomStart`, `Top`, `EndStart`, `StartStart`), narrow-viewport edge flipping, and bounded internal log scrolling.
 
 Find all three forms under **Layout, Overlays & Settings → Hover Card** (`#components/module/hover-card`).
 

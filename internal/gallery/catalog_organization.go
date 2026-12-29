@@ -215,31 +215,49 @@ func organizedNavigationModules() map[string][]string {
 }
 
 func organizeCatalog(registrations []*CatalogEntry) []CatalogEntry {
+	return organizeCatalogWith(registrations, catalogModules)
+}
+
+func organizeCatalogWith(registrations []*CatalogEntry, modules []catalogModule) []CatalogEntry {
 	// Keep large value copies out of each call site in the catalog initializer.
 	// Release the temporary pointers once the entries are contiguous.
-	entries := make([]CatalogEntry, len(registrations))
-	byCode := make(map[string]int, len(entries))
+	raw := make([]CatalogEntry, len(registrations))
+	byCode := make(map[string]int, len(raw))
 	for i, entry := range registrations {
-		entries[i] = *entry
+		raw[i] = *entry
 		registrations[i] = nil
 		if _, duplicate := byCode[entry.Code]; duplicate {
 			panic("duplicate catalog registration: " + entry.Code)
 		}
 		byCode[entry.Code] = i
 	}
-	seen := make(map[string]bool, len(entries))
-	for _, module := range catalogModules {
+	activeGroups := browserGroups[:len(browserGroups)-1]
+	lastGroup := -1
+	entries := make([]CatalogEntry, 0, len(raw))
+	seen := make(map[string]bool, len(raw))
+	for _, module := range modules {
+		groupIdx := stringIndex(activeGroups, module.group)
+		if groupIdx < 0 {
+			panic("unlisted catalog module group: " + module.group)
+		}
+		if groupIdx < lastGroup {
+			panic("catalog module group out of browserGroups order: " + module.group)
+		}
+		lastGroup = groupIdx
 		for position, code := range module.codes {
 			i, exists := byCode[code]
 			if !exists || seen[code] {
 				panic("missing or repeated catalog position: " + code)
 			}
 			seen[code] = true
-			entries[i].NavigationGroup, entries[i].NavigationModule = module.group, module.name
-			entries[i].NavigationOrder = position + 1
+			entry := raw[i]
+			entry.slot = len(entries)
+			entry.NavigationGroup, entry.NavigationModule = module.group, module.name
+			entry.NavigationOrder = position + 1
+			entries = append(entries, entry)
 		}
 	}
-	for _, entry := range entries {
+	for _, entry := range raw {
 		if !seen[entry.Code] {
 			panic(fmt.Sprintf("catalog form %s needs an intentional position", entry.Code))
 		}

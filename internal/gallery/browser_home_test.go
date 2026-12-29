@@ -183,7 +183,7 @@ func TestBrowserHomePartitionCardFiltersByPartition(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	s.navigateBrowser(-1, "AI 工作台", true)
+	s.navigateBrowser("", "AI 工作台", true)
 	tt.Frame()
 	if s.Mode != "catalog" || s.Category != "AI 工作台" {
 		t.Fatalf("partition filter failed: mode=%q cat=%q", s.Mode, s.Category)

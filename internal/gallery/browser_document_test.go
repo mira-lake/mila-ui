@@ -75,7 +75,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/sidebar-icons")
+			s.RestoreBrowserLocation("#components/Sidebar-02")
 			tt := newGalleryTester(t, s.View, float32(width), 844)
 			d := s.documentState()
 			heading, viewport := d.heading("usage").Bounds(), d.viewport.Bounds()
@@ -112,7 +112,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			tt.Frame()
 			tt.Frame()
 			offset := d.Scroll.Y()
-			s.browserNavigate(86, "~")
+			s.browserNavigate("Button-01", "~")
 			tt.Frame()
 			s.BrowserBack()
 			tt.Frame()
@@ -213,7 +213,7 @@ func TestCheckboxActualPageUsesSharedContentAnchors(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		s := New()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/checkbox")
+		s.RestoreBrowserLocation("#components/Checkbox-01")
 		tt := newGalleryTester(t, s.View, float32(width), 844)
 		preview, pok := tt.AccessByRole(ui.RoleCheckBox, "显示行号")
 		settings, sok := tt.AccessByRole(ui.RoleCheckBox, "禁用当前示例")
@@ -240,8 +240,8 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			// Reveal each variant through the contents navigation. Offscreen
 			// module sections have no live preview until they enter the window.
 			for _, id := range badgeIDs {
-				e, _ := LookupCatalogID(id)
-				s.activeContentsState().jump(id)
+				e, _ := lookupCatalogKeyForTest(id)
+				s.activeContentsState().jump(e.Code)
 				tt.Frame()
 				if !tt.HasText(e.Code) {
 					t.Fatalf("missing badge variant %s on module page", e.Code)
@@ -257,23 +257,23 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			if width < 1200 {
 				mustClick(t, tt, "本页目录")
 			}
-			entry5, _ := catalogLocator("Badge-05")
+			entry5, _ := LookupCatalogCode("Badge-05")
 			mustClick(t, tt, "跳转到05 · "+sidebarLabel("zh-Hans", entry5))
 			tt.Frame()
 			tt.Frame()
-			if s.activeContentsState().Active != "badge-presence" || s.Browser.InfoOpen {
+			if s.activeContentsState().Active != entry5.Code || s.Browser.InfoOpen {
 				t.Fatalf("module contents jump failed: active=%q drawer=%v", s.activeContentsState().Active, s.Browser.InfoOpen)
 			}
 			if width < 1200 {
 				mustClick(t, tt, "本页目录")
 			}
-			entry1, _ := catalogLocator("Badge-01")
+			entry1, _ := LookupCatalogCode("Badge-01")
 			mustClick(t, tt, "跳转到01 · "+sidebarLabel("zh-Hans", entry1))
 			tt.Frame()
 			tt.Frame()
 
 			// Clicking 查看用法 (or the variant heading) opens the Level-3 single page for usage & code.
-			if s.activeContentsState().Active != entry1.ID {
+			if s.activeContentsState().Active != entry1.Code {
 				t.Fatalf("return to first form left contents at %s", s.activeContentsState().Active)
 			}
 			mustClick(t, tt, "查看用法")
@@ -383,8 +383,8 @@ func TestBrowserModuleLazyTOCJumpsAndViewAllClearsQuery(t *testing.T) {
 		for range 4 {
 			tt.Frame()
 		}
-		if got := s.activeContentsState().Active; got != entry.ID {
-			t.Fatalf("TOC jump to %s settled on Active=%q, want %q", code, got, entry.ID)
+		if got := s.activeContentsState().Active; got != entry.Code {
+			t.Fatalf("TOC jump to %s settled on Active=%q, want %q", code, got, entry.Code)
 		}
 	}
 
@@ -394,7 +394,7 @@ func TestBrowserModuleLazyTOCJumpsAndViewAllClearsQuery(t *testing.T) {
 	if s.Query != "Button-01" {
 		t.Fatalf("expected active query Button-01, got %q", s.Query)
 	}
-	siblings, _ := siblingModuleEntries(catalogEntry(s.Page))
+	siblings, _ := siblingModuleEntries(catalogEntry(s.Code))
 	mustClick(t, tt, galleryText("zh-Hans", "moduleViewAll", map[string]any{"count": len(siblings)}))
 	tt.Frame()
 	if s.Query != "" {
@@ -486,12 +486,12 @@ func TestModuleMeasurementsFollowLanguageAndTypography(t *testing.T) {
 		if !ok {
 			t.Fatal(code)
 		}
-		d.jump(entry.ID)
+		d.jump(entry.Code)
 		for range 4 {
 			tt.Frame()
 		}
-		heading, viewport := d.heading(entry.ID).Bounds(), d.viewport.Bounds()
-		if heading.Empty() || viewport.Empty() || math.Abs(float64(heading.Y-viewport.Y)) > 2 || d.Active != entry.ID {
+		heading, viewport := d.heading(entry.Code).Bounds(), d.viewport.Bounds()
+		if heading.Empty() || viewport.Empty() || math.Abs(float64(heading.Y-viewport.Y)) > 2 || d.Active != entry.Code {
 			t.Errorf("%s did not align, heading=%v viewport=%v active=%q", code, heading, viewport, d.Active)
 		}
 	}

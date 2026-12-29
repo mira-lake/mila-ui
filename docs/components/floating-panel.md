@@ -8,7 +8,7 @@
 | FloatingPanel-02 · Quick Note Panel | Write and save a multiline note. |
 | FloatingPanel-03 · Composable Form Panel | Edit a project's name, default prefix and summary together. |
 
-For native Gallery `-page` indices and entry slugs, see the [floating panel catalog entries](../architecture/catalog-identities.md#current-identity-index).
+For the full Gallery code index, see the [floating panel catalog entries](../architecture/catalog-identities.md#current-identity-index).
 
 ## When to use `ui/floatingpanel`
 

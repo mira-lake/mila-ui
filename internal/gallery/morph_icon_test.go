@@ -34,7 +34,7 @@ func morphStates(d *morphIconDemo) (result [morphIconCount]bool) {
 
 func TestMorphIconGalleryFormAndIsolation(t *testing.T) {
 	e, ok := LookupCatalogCode("Icons-01")
-	if !ok || e.Legacy || e.Index != morphIconPage || e.ID != morphIconID ||
+	if !ok || e.Legacy || e.key != morphIconID ||
 		e.EnglishName != "Morphing Icons" || e.NavigationGroup != "视觉与动效" ||
 		e.NavigationModule != "双态变形图标" || e.Topic != "morph-icon" || e.sections == nil {
 		t.Fatalf("unexpected Icons-01 catalog metadata: %+v ok=%v", e, ok)
@@ -182,7 +182,7 @@ func TestMorphIconGalleryNarrowBilingualAndImmediateHiddenStop(t *testing.T) {
 			if !(tt.FrameRequested() || tt.Timers() != 0) {
 				t.Fatalf("%s: expected in-flight morph before leaving detail", tc.name)
 			}
-			s.browserNavigate(-1, "~")
+			s.browserNavigate("", "~")
 			tt.Frame()
 			if tc.width >= int(browserNarrowWidth) {
 				tt.Advance(time.Second)

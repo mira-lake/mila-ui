@@ -22,7 +22,7 @@ func TestBadgeGalleryFormsBilingualBoundsAndCatalogRegistration(t *testing.T) {
 
 	for i, code := range codes {
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != badgeIDs[i] || entry.Index != 193+i {
+		if !ok || entry.key != badgeIDs[i] {
 			t.Fatalf("unexpected registration for %s: %+v (ok=%v)", code, entry, ok)
 		}
 		for _, width := range []int{390, 1440} {

@@ -150,8 +150,7 @@ application values remain caller-owned. Numeric syntax uses Go's finite float64
 parser with a period decimal separator. Use `numberinput.DecimalInput` for exact decimal
 money/protocol strings; this control does not imply localized decimal editing.
 
-The six gallery routes are `slider`, `slider-icons`, `slider-step`, `slider-marks`,
-`slider-range` and `slider-input` (numeric aliases 139–144). Each has independent
+The six gallery forms are `Slider-01`..`Slider-06`. Each has independent
 state, below-preview disabled, hide-bubble and reduced-motion settings, and
 configuration-matched usage. Vertical sliders and arbitrary stops are outside
 the range control’s API.
@@ -225,7 +224,7 @@ are never delayed by animation. Pointer clicks and dragging use native absolute
 positioning. Arrows, Page Up, Page Down, Home and End follow the scale and RTL
 mirroring.
 
-`Slider-07` (`slider-elastic`, numeric alias 255) demonstrates local alert
+`Slider-07` demonstrates local alert
 volume, with below-preview accent, 5% stepping, segment count, disabled and
 reduced-motion settings.
 
@@ -245,7 +244,7 @@ slider.ElasticSlider(volume, 0, 100, slider.ElasticSliderOptions{
 })
 ```
 
-`Slider-08` (`slider-elastic-slim`, numeric alias 256) is the independently
+`Slider-08` is the independently
 editable slim example. Standard, slim, and custom segment counts share one
 implementation. Wrap in `ui.DynamicOn` if `Slim` or `Segments` changes at runtime.
 

@@ -15,8 +15,8 @@ import (
 
 func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 	for index, id := range tabsIDs {
-		entry, ok := LookupCatalogID(id)
-		if !ok || entry.Code != fmt.Sprintf("Tabs-%02d", index+1) || entry.Index != tabsCatalogIndex(index) || entry.Legacy {
+		entry, ok := lookupCatalogKeyForTest(id)
+		if !ok || entry.Code != fmt.Sprintf("Tabs-%02d", index+1) || entry.Legacy {
 			t.Fatalf("tab registration mismatch for %s: %+v", id, entry)
 		}
 		for _, width := range []int{390, 1440} {
@@ -107,7 +107,7 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 }
 
 func TestTabsGalleryDraggableReorderResetAndRoutes(t *testing.T) {
-	for _, route := range []string{"#components/Tabs-03", "#components/tabs-draggable", "#components/452"} {
+	for _, route := range []string{"#components/Tabs-03"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation(route)
@@ -329,7 +329,7 @@ func TestTabsGalleryEditorFocusDoesNotFollowHistory(t *testing.T) {
 }
 
 func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
-	for _, route := range []string{"#components/Tabs-04", "#components/tabs-plucked", "#components/817"} {
+	for _, route := range []string{"#components/Tabs-04"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation(route)

@@ -9,12 +9,12 @@ import (
 	"github.com/mira-lake/mila-ui/internal/catalogref"
 )
 
-// CatalogEntry registers one discoverable form, its fixed English name, stable
-// component code, entry slug and numeric page index.
+// CatalogEntry registers one discoverable form, its fixed English name and
+// canonical component code. Display order is determined by catalogModules.
 type CatalogEntry struct {
-	ID                                 string
+	key                                string // Internal locale and demo fixture key.
 	Code, EnglishName                  string
-	Index                              int
+	slot                               int // Dense position assigned by organizeCatalog in module manifest order.
 	Name, ShortName, Category, Purpose string
 	PurposeKey                         string // Optional locale key when Purpose does not use catalog_<id>_purpose.
 	Topic                              string // Stable subject shared by related forms and their usage snippets.
@@ -79,9 +79,9 @@ var navigationModules = organizedNavigationModules()
 // Retained consumers and old group URLs keep their original category aliases.
 var catalogCategories = []string{"基础与动作", "输入与选择", "导航与组织", "布局与容器", "数据展示", "反馈与状态", "阅读与媒体", "Mila 专用组合"}
 
-func catalogEntriesContain(entries []CatalogEntry, index int) bool {
+func catalogEntriesContain(entries []CatalogEntry, code string) bool {
 	for _, e := range entries {
-		if e.Index == index {
+		if e.Code == code {
 			return true
 		}
 	}
@@ -104,51 +104,22 @@ func navigationGroup(e CatalogEntry) string {
 	return pendingGroup
 }
 
-// Catalog returns independent descriptors in legacy navigation order.
+// Catalog returns independent descriptors in canonical module manifest order.
 func Catalog() []CatalogEntry {
-	entries := append([]CatalogEntry(nil), catalogEntries...)
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Index < entries[j].Index })
-	return entries
+	return cloneCatalogEntries(catalogEntries)
 }
 
-func catalogEntry(page int) CatalogEntry {
-	if entry, ok := LookupCatalogPage(page); ok {
+func catalogEntry(code string) CatalogEntry {
+	if code == "" {
+		code = defaultCatalogCode
+	}
+	if entry, ok := LookupCatalogCode(code); ok {
 		return entry
 	}
-	panic(fmt.Sprintf("unregistered gallery page %d", page))
+	panic(fmt.Sprintf("unregistered gallery code %q", code))
 }
 
-// LookupCatalogPage resolves a registered numeric page index.
-func LookupCatalogPage(page int) (CatalogEntry, bool) {
-	prepareCatalogNavigation()
-	return catalogEntryValue(catalogSearch.byPage[page])
-}
-
-// LookupCatalogID resolves stable component identity without depending on row order.
-func LookupCatalogID(id string) (CatalogEntry, bool) {
-	prepareCatalogNavigation()
-	return catalogEntryValue(catalogSearch.byID[id])
-}
-
-func catalogEntryValue(entry *CatalogEntry) (CatalogEntry, bool) {
-	if entry == nil {
-		return CatalogEntry{}, false
-	}
-	return *entry, true
-}
-
-func legacyPageNames() []string {
-	limit := 0
-	for _, e := range catalogEntries {
-		limit = max(limit, e.Index+1)
-	}
-	names := make([]string, limit)
-	for _, e := range catalogEntries {
-		names[e.Index] = e.Name
-	}
-	return names
-}
-func browserGroup(page int) string      { return navigationGroup(catalogEntry(page)) }
+func browserGroup(code string) string   { return navigationGroup(catalogEntry(code)) }
 func browserName(e CatalogEntry) string { return displayName("zh-Hans", e) }
 
 // Labels carry lifecycle annotations without changing names or route identity.
@@ -162,28 +133,12 @@ func browserMatches(query, group string) []CatalogEntry {
 	if group == "全部组件" {
 		group = ""
 	}
-	return searchCatalog(query, group, true, false)
+	return searchCatalog(query, group, false)
 }
 
-func sortNavigationEntries(entries []CatalogEntry) {
-	sort.SliceStable(entries, func(i, j int) bool {
-		a, b := entries[i], entries[j]
-		ag, bg := navigationGroup(a), navigationGroup(b)
-		if ag != bg {
-			return stringIndex(browserGroups, ag) < stringIndex(browserGroups, bg)
-		}
-		am, bm := stringIndex(navigationModules[ag], a.NavigationModule), stringIndex(navigationModules[bg], b.NavigationModule)
-		if ag != pendingGroup && am != bm {
-			return am < bm
-		}
-		ao, bo := a.NavigationOrder, b.NavigationOrder
-		return ao < bo
-	})
-}
-
-// SearchCatalog matches names, uses, categories, documentation and stable indices.
+// SearchCatalog matches names, uses, categories, documentation and form codes.
 func SearchCatalog(query, category string) []CatalogEntry {
-	return searchCatalog(query, category, false, true)
+	return searchCatalog(query, category, true)
 }
 
 // searchCatalogView returns a read-only view of matching catalog entries for
@@ -191,7 +146,7 @@ func SearchCatalog(query, category string) []CatalogEntry {
 // returns a capacity-clamped view into the shared backing slice without copying;
 // callers must never mutate, sort, or append to the returned slice.
 func searchCatalogView(query, category string) []CatalogEntry {
-	return searchCatalog(query, category, false, false)
+	return searchCatalog(query, category, false)
 }
 
 // Registration and embedded translations are immutable for the process. Keep
@@ -301,9 +256,8 @@ func buildFilteredCatalogSections(subsections []catalogSubsection, visibleKeys m
 
 var catalogSearch struct {
 	once                   sync.Once
-	numeric                []CatalogEntry // Frozen in page order; the lookup maps point into this slice.
-	byPage                 map[int]*CatalogEntry
-	byCode, byID           map[string]*CatalogEntry
+	byExactCode            map[string]*CatalogEntry
+	byCode                 map[string]*CatalogEntry
 	navigation             []CatalogEntry
 	byGroup                map[string][]CatalogEntry
 	byGroupSubsections     map[string][]catalogSubsection
@@ -369,18 +323,14 @@ var catalogDiscoveryAliases = map[string][]string{
 
 func prepareCatalogNavigation() {
 	catalogSearch.once.Do(func() {
-		catalogSearch.numeric = Catalog()
-		catalogSearch.byPage = make(map[int]*CatalogEntry, len(catalogSearch.numeric))
-		catalogSearch.byCode = make(map[string]*CatalogEntry, len(catalogSearch.numeric))
-		catalogSearch.byID = make(map[string]*CatalogEntry, len(catalogSearch.numeric))
-		for i := range catalogSearch.numeric {
-			entry := &catalogSearch.numeric[i]
-			catalogSearch.byPage[entry.Index] = entry
+		catalogSearch.navigation = catalogEntries
+		catalogSearch.byExactCode = make(map[string]*CatalogEntry, len(catalogSearch.navigation))
+		catalogSearch.byCode = make(map[string]*CatalogEntry, len(catalogSearch.navigation))
+		for i := range catalogSearch.navigation {
+			entry := &catalogSearch.navigation[i]
+			catalogSearch.byExactCode[entry.Code] = entry
 			catalogSearch.byCode[strings.ToLower(entry.Code)] = entry
-			catalogSearch.byID[entry.ID] = entry
 		}
-		catalogSearch.navigation = cloneCatalogEntries(catalogSearch.numeric)
-		sortNavigationEntries(catalogSearch.navigation)
 		catalogSearch.byGroup = make(map[string][]CatalogEntry, len(browserGroups))
 		catalogSearch.byModule = make(map[string][]CatalogEntry, 32)
 		catalogSearch.moduleSlugs = make(map[string]string, 32)
@@ -418,7 +368,7 @@ var catalogFullText = sync.OnceValue(func() []catalogSearchFields {
 	fields := make([]catalogSearchFields, len(catalogSearch.navigation))
 	for i, e := range catalogSearch.navigation {
 		f := catalogSearchFields{
-			identity:    strings.ToLower(fmt.Sprintf("%s %s %d", e.Code, e.ID, e.Index)),
+			identity:    strings.ToLower(e.Code),
 			names:       []string{strings.ToLower(e.Name), strings.ToLower(e.EnglishName), strings.ToLower(browserName(e))},
 			aliases:     catalogDiscoveryAliases[e.Code],
 			module:      strings.ToLower(e.Category + " " + navigationGroup(e) + " " + e.NavigationModule + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule]),
@@ -439,7 +389,6 @@ var catalogFullText = sync.OnceValue(func() []catalogSearchFields {
 				f.module += " ai组件 ai 组件"
 			}
 		}
-		f.locators = strings.Fields(f.identity)
 		fields[i] = f
 	}
 	return fields
@@ -517,7 +466,7 @@ func browserCatalogProjection(query, category string) catalogProjection {
 	return p
 }
 
-func searchCatalog(query, category string, navigation, clone bool) []CatalogEntry {
+func searchCatalog(query, category string, clone bool) []CatalogEntry {
 	prepareCatalogNavigation()
 	// Keep the earlier internal category names as search aliases.
 	if alias, ok := searchCategoryAliases[category]; ok {
@@ -535,10 +484,7 @@ func searchCatalog(query, category string, navigation, clone bool) []CatalogEntr
 	} else {
 		query = ""
 	}
-	entries := catalogSearch.numeric
-	if navigation || len(words) > 0 {
-		entries = catalogSearch.navigation
-	}
+	entries := catalogSearch.navigation
 	if len(words) == 0 && (category == "" || category == "全部分类") {
 		if clone {
 			return cloneCatalogEntries(entries)
@@ -603,7 +549,6 @@ func searchCatalog(query, category string, navigation, clone bool) []CatalogEntr
 // A bounded immutable field index; query scores never retain UI or query history.
 type catalogSearchFields struct {
 	identity, module, description string
-	locators                      []string
 	names, aliases                []string
 }
 
@@ -652,7 +597,7 @@ func catalogMatchScore(f catalogSearchFields, words []string, query, aliasPhrase
 	if split {
 		return 1
 	}
-	if stringContains(f.locators, query) {
+	if f.identity == query {
 		return 10000
 	}
 	for _, name := range f.names {
@@ -711,7 +656,7 @@ func siblingModuleEntries(entry CatalogEntry) ([]CatalogEntry, int) {
 	}
 	entries := browserModuleEntries(browserModuleKey(g, entry.NavigationModule))
 	for i, e := range entries {
-		if e.Index == entry.Index {
+		if e.Code == entry.Code {
 			return entries, i
 		}
 	}

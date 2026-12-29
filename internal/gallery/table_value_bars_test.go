@@ -141,7 +141,7 @@ func TestTableValueBarsNegativeAndNonfiniteConsistency(t *testing.T) {
 
 func TestTableValueBarsRouteCatalogLocaleAndUsageCode(t *testing.T) {
 	entry, ok := LookupCatalogCode("Table-03")
-	if !ok || entry.ID != "table-value-bars" || entry.Index != 784 {
+	if !ok || entry.key != "table-value-bars" {
 		t.Fatalf("Table-03 registration mismatch: ok=%v entry=%+v", ok, entry)
 	}
 

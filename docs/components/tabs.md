@@ -300,12 +300,12 @@ buttons are local demonstrations, not evidence of a connected Agent.
 
 ## Examples and verification
 
-| Code | Form | Entry slug | Page index |
-| --- | --- | --- | --- |
-| Tabs-01 | Basic (with icon, custom accent, 20-tab overflow/compress + search, and host attention toggles) | tabs-basic | 168 |
-| Tabs-02 | Closable cards | tabs-closable | 171 |
-| Tabs-03 | Draggable deck tabs | tabs-draggable | 452 |
-| Tabs-04 | Plucked underline tabs | tabs-plucked | 817 |
+| Code | Form |
+| --- | --- |
+| `Tabs-01` | Basic (with icon, custom accent, 20-tab overflow/compress + search, and host attention toggles) |
+| `Tabs-02` | Closable cards |
+| `Tabs-03` | Draggable deck tabs |
+| `Tabs-04` | Plucked underline tabs |
 
 The [public tab tests](../../tests/tabs) cover close requests, selection, keyboard and pointer reordering, and focus after the last tab closes.
 

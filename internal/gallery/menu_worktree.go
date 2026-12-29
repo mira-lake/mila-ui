@@ -313,8 +313,7 @@ func (s *State) worktreeMenuSections() documentDetail {
 
 func worktreeMenuCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            797,
-		ID:               worktreeMenuID,
+		key:              worktreeMenuID,
 		Name:             worktreeMenuCopy("zh-Hans", "Name"),
 		ShortName:        worktreeMenuCopy("zh-Hans", "Name"),
 		Purpose:          worktreeMenuCopy("zh-Hans", "Purpose"),

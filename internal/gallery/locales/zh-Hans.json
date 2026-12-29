@@ -7040,7 +7040,7 @@
   "forAITitle": "For AI 接入文档",
   "forAIToolAPI": "直读 ui/* 或 x/* 公开包的实时 GoDoc、导出声明、方法与常量。",
   "forAIToolExample": "按展厅代号、主题或包名获取可复制 Go 用法片段、路由与源码定位。",
-  "forAIToolGuide": "按展厅代号、稳定 ID、指南 slug 或公开包读取完整英文 L2 组件指南。",
+  "forAIToolGuide": "按展厅代号、指南 slug 或公开包读取完整英文 L2 组件指南。",
   "forAIToolSearch": "按代号、粘贴的展厅链接、中英文名称、分组或包名检索全部展厅形态。",
   "forAIToolTokens": "按展示顺序列出语义 Token 契约、外观选项与内置语法高亮方案。",
   "foundationAccent": "交互 · blue",

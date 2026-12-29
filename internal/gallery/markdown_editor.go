@@ -26,8 +26,6 @@ var markdownEditorCodes = []string{
 	"MarkdownEditor-02",
 }
 
-const markdownEditorBasePage = 826
-
 type markdownEditorDemo struct {
 	Index                                        int
 	Editor                                       markdowneditor.State
@@ -289,8 +287,7 @@ func markdownEditorCatalogEntry(index int) CatalogEntry {
 	}
 	name := galleryText("zh-Hans", nameKey)
 	return CatalogEntry{
-		Index:            markdownEditorBasePage + index,
-		ID:               markdownEditorIDs[index],
+		key:              markdownEditorIDs[index],
 		Name:             name,
 		ShortName:        name,
 		Purpose:          galleryText("zh-Hans", purposeKey),

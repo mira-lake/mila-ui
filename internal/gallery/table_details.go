@@ -204,7 +204,7 @@ func renderUsageBreakdown(locale string, r modelUsage) {
 func tableDetailsCatalogEntry() CatalogEntry {
 	name := tableCopy("zh-Hans", "DetailsName")
 	return CatalogEntry{
-		Index: 834, ID: "table-details", Name: name, ShortName: name, Purpose: tableCopy("zh-Hans", "DetailsPurpose"),
+		key: "table-details", Name: name, ShortName: name, Purpose: tableCopy("zh-Hans", "DetailsPurpose"),
 		NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", Guide: "table",
 		sourceFile: "table_details.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(state *State) documentDetail {

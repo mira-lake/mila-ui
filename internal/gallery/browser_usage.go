@@ -46,7 +46,7 @@ func browserUsage() map[string]string {
 			if entry.sections == nil || examples[entry.Topic] != "" {
 				continue
 			}
-			s.Page = entry.Index
+			s.Code = entry.Code
 			if detail := entry.sections(s); detail.hasCode() {
 				examples[entry.Topic] = detail.resolveCode()
 			}

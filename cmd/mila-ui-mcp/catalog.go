@@ -21,9 +21,6 @@ type form struct {
 	Controls    []string `json:"controls,omitempty"`
 
 	name, groupLocal, moduleLocal, slug string
-	id                                  string
-	page                                int
-	hasPage                             bool
 	sources                             []sourceLocation
 	purpose, purposeLocal               string
 	usedPackages                        []string
@@ -45,8 +42,6 @@ type componentCatalog struct {
 	assetStatus string
 	guides      guideCatalog
 	byCode      map[string]form
-	byID        map[string]string
-	byPage      map[int]string
 }
 
 func readCatalog(source fs.FS) (componentCatalog, error) {
@@ -83,24 +78,10 @@ func (in catalogInputs) build() (componentCatalog, error) {
 		modules: modules, packages: packages, aliases: aliases, assetStatus: asset.status,
 		guides: buildGuideCatalog(in.guides, modules),
 		byCode: make(map[string]form, len(registrations)),
-		byID:   make(map[string]string, len(registrations)),
-		byPage: make(map[int]string, len(registrations)),
 	}
 	for _, module := range modules {
 		for _, entry := range module.forms {
 			catalog.byCode[strings.ToLower(entry.Code)] = entry
-			if entry.id != "" {
-				if prior, ok := catalog.byID[entry.id]; ok {
-					return componentCatalog{}, fmt.Errorf("duplicate ID %q for %s and %s", entry.id, prior, entry.Code)
-				}
-				catalog.byID[entry.id] = entry.Code
-			}
-			if entry.hasPage {
-				if prior, ok := catalog.byPage[entry.page]; ok {
-					return componentCatalog{}, fmt.Errorf("duplicate Index %d for %s and %s", entry.page, prior, entry.Code)
-				}
-				catalog.byPage[entry.page] = entry.Code
-			}
 		}
 	}
 	return catalog, nil
@@ -133,15 +114,10 @@ func (g *gallerySource) registrations() (map[string]bindings, error) {
 			}
 		}
 		if row != nil {
-			if id, exists := row["ID"]; exists && asString(id) == "" {
-				return nil, fmt.Errorf("%s (%s): cannot resolve ID", g.fset.Position(raw.Pos()), asString(row["Code"]))
+			if localeKey, exists := row["key"]; exists && asString(localeKey) == "" {
+				return nil, fmt.Errorf("%s (%s): cannot resolve key", g.fset.Position(raw.Pos()), asString(row["Code"]))
 			}
-			if index, exists := row["Index"]; exists {
-				if _, ok := index.(int); !ok {
-					return nil, fmt.Errorf("%s (%s): cannot resolve Index", g.fset.Position(raw.Pos()), asString(row["Code"]))
-				}
-			}
-			key := "catalog_" + strings.ReplaceAll(asString(row["ID"]), "-", "_") + "_name"
+			key := "catalog_" + strings.ReplaceAll(asString(row["key"]), "-", "_") + "_name"
 			if localized := g.zh[key]; localized != "" {
 				row["Name"] = localized
 			} else if short := asString(row["ShortName"]); short != "" {
@@ -215,13 +191,11 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 				return nil, fmt.Errorf("unregistered or repeated code %s in module %s", code, slug)
 			}
 			sources := row["sources"].([]sourceLocation)
-			page, hasPage := row["Index"].(int)
-			id := asString(row["ID"])
-			purpose, purposeLocal := g.purposes(id, row)
+			purpose, purposeLocal := g.purposes(asString(row["key"]), row)
 			f := form{
 				Code: code, EnglishName: asString(row["EnglishName"]), Group: englishGroup, Module: englishName,
-				Topic: asString(row["Topic"]), Guide: asString(row["Guide"]), name: asString(row["Name"]), id: id,
-				groupLocal: group, moduleLocal: name, slug: slug, page: page, hasPage: hasPage,
+				Topic: asString(row["Topic"]), Guide: asString(row["Guide"]), name: asString(row["Name"]),
+				groupLocal: group, moduleLocal: name, slug: slug,
 				purpose: purpose, purposeLocal: purposeLocal, sources: sources, partitionNames: partitionNames[group],
 			}
 			f.SourcePath = "internal/gallery/" + asString(row["sourceFile"])
@@ -238,9 +212,6 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 	if len(rows) != 0 {
 		return nil, fmt.Errorf("unplaced catalog registrations: %s", strings.Join(sortedKeys(rows), ", "))
 	}
-	slices.SortStableFunc(modules, func(a, b catalogModule) int {
-		return slices.Index(groups, a.forms[0].groupLocal) - slices.Index(groups, b.forms[0].groupLocal)
-	})
 	return modules, nil
 }
 

@@ -16,8 +16,8 @@ func TestAnnotationFormsOwnersAndVersionChange(t *testing.T) {
 	s := New()
 	defer s.Close()
 	for i, id := range annotationIDs {
-		entry, ok := LookupCatalogID(id)
-		if !ok || entry.Index != 430+i || entry.Code == "" || entry.NavigationModule != "文本批注" {
+		entry, ok := lookupCatalogKeyForTest(id)
+		if !ok || entry.Code != fmt.Sprintf("Annotation-%02d", i+1) || entry.NavigationModule != "文本批注" {
 			t.Fatalf("missing identity %s", id)
 		}
 		form := s.Annotations.owner(i, false, false, "en")
@@ -52,7 +52,7 @@ func TestAnnotationFormsOwnersAndVersionChange(t *testing.T) {
 		}
 		if i == 5 {
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			tt := newGalleryTester(t, s.View, 1440, 1600)
 			tt.SetLocale("en")
 			mustClick(t, tt, "Submit feedback")

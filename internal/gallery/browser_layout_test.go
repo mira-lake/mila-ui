@@ -11,7 +11,7 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/input-text")
+	s.RestoreBrowserLocation("#components/Input-01")
 	tt := newGalleryTester(t, s.View, 390, 844)
 	mustClick(t, tt, "项目名称")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -26,7 +26,7 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	}
 	s.BrowserBack()
 	tt.Frame()
-	if s.Page != 96 || inputExampleState(&s.InputFamily.Examples, "plain").Value.Peek() != "布局切换后保留的稿" {
+	if s.Code != "Input-01" || inputExampleState(&s.InputFamily.Examples, "plain").Value.Peek() != "布局切换后保留的稿" {
 		t.Fatal("back lost original example draft")
 	}
 	mustClick(t, tt, "组件目录")
@@ -38,7 +38,7 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 		tt.Resize(float32(width), 844)
 		tt.Frame()
 	}
-	if inputExampleState(&s.InputFamily.Examples, "plain").Value.Peek() != "布局切换后保留的稿" || s.Page != 96 {
+	if inputExampleState(&s.InputFamily.Examples, "plain").Value.Peek() != "布局切换后保留的稿" || s.Code != "Input-01" {
 		t.Fatal("layout changes lost original example state")
 	}
 }
@@ -79,35 +79,35 @@ func TestBrowserEmptyHistoryReturnsToCatalog(t *testing.T) {
 	if s.Mode != "catalog" || s.BrowserLocation() != "#components" {
 		t.Fatalf("explicit components deep link changed: mode=%q loc=%q", s.Mode, s.BrowserLocation())
 	}
-	s.RestoreBrowserLocation("#components/86")
-	if s.Mode != "" || s.Page != 86 {
-		t.Fatal("explicit numeric example alias no longer opens")
+	s.RestoreBrowserLocation("#components/Button-01")
+	if s.Mode != "" || s.Code != "Button-01" {
+		t.Fatal("explicit code route no longer opens")
 	}
 }
 
 func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	s := New()
 	defer s.Close()
-	s.ComponentsOnly, s.Page = true, 86
+	s.ComponentsOnly, s.Code = true, "Button-01"
 	tt := newGalleryTester(t, s.View, 1440, 900)
 	before := s.BrowserLocation()
 	clickGroupArrow := func() {
 		t.Helper()
-		row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(86)))
+		row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup("Button-01")))
 		if !ok {
 			t.Fatal("missing group row")
 		}
 		tt.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W - 16, Y: row.Bounds.Y + row.Bounds.H/2})
 	}
 	clickGroupArrow()
-	if *s.browserGroupOpen(browserGroup(86)) || s.BrowserLocation() != before {
+	if *s.browserGroupOpen(browserGroup("Button-01")) || s.BrowserLocation() != before {
 		t.Fatal("section disclosure navigated or failed to fold")
 	}
 	// Search exposes matches without overwriting the saved folded state.
 	s.Query = "按钮"
 	s.routeChanged()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(86))); !ok || *s.browserGroupOpen(browserGroup(86)) {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry("Button-01"))); !ok || *s.browserGroupOpen(browserGroup("Button-01")) {
 		t.Fatal("search did not expose the match independently of saved disclosure")
 	}
 	s.Query = ""
@@ -116,14 +116,14 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	clickGroupArrow()
 	// These retained entries remain adjacent within their original module;
 	// foundation now has its own explicit Visual Standards destination.
-	mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(86)))
+	mustClick(t, tt, sidebarName("zh-Hans", catalogEntry("Button-01")))
 	tt.Key(0, ui.KeyDown)
-	if s.Page != 87 || s.Browser.NavigationSelected != "button-icon-text" {
+	if s.Code != "Button-02" || s.Browser.NavigationSelected != "Button-02" {
 		t.Fatal("native keyboard selection did not navigate the matching component")
 	}
-	s.RestoreBrowserLocation("#components/sidebar-navigation")
+	s.RestoreBrowserLocation("#components/Sidebar-01")
 	tt.Frame()
-	if s.Page != 85 || s.Browser.NavigationSelected != "sidebar-navigation" {
+	if s.Code != "Sidebar-01" || s.Browser.NavigationSelected != "Sidebar-01" {
 		t.Fatal("new component deep link and navigation disagree")
 	}
 }
@@ -132,12 +132,12 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/sidebar-icons")
+	s.RestoreBrowserLocation("#components/Sidebar-02")
 	tt := newGalleryTester(t, s.View, 390, 844)
 	mustClick(t, tt, "代码展示")
 	for range 2 {
 		mustClick(t, tt, "显示图标")
-		if s.sidebarExamples().Forms[1].Selected != "code" || s.sidebarExamples().Forms[1].Changes != 1 || !s.sidebarExamples().Forms[1].Nodes[1].Expanded || !s.sidebarExamples().Forms[1].Nodes[2].Expanded || s.Page != 95 {
+		if s.sidebarExamples().Forms[1].Selected != "code" || s.sidebarExamples().Forms[1].Changes != 1 || !s.sidebarExamples().Forms[1].Nodes[1].Expanded || !s.sidebarExamples().Forms[1].Nodes[2].Expanded || s.Code != "Sidebar-02" {
 			t.Fatal("icon presentation changed navigation, disclosure or callback count")
 		}
 	}
@@ -158,8 +158,8 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 	s := New()
 	defer s.Close()
-	s.ComponentsOnly, s.Page = true, 86
-	s.Category = browserGroup(86)
+	s.ComponentsOnly, s.Code = true, "Button-01"
+	s.Category = browserGroup("Button-01")
 	tt := newGalleryTester(t, s.View, 1920, 900)
 	var prevGap float32
 	for _, width := range []int{1920, 2160, 2560} {
@@ -173,7 +173,7 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		if !ok {
 			t.Fatal("context missing")
 		}
-		group, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(86)))
+		group, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup("Button-01")))
 		if !ok {
 			t.Fatal("sidebar missing")
 		}
@@ -190,8 +190,8 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		prevGap = gap
 		mustClick(t, tt, "保存")
 	}
-	group, _ := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(86)))
-	component, _ := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(86)))
+	group, _ := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup("Button-01")))
+	component, _ := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry("Button-01")))
 	if group.Selected || group.Checked || !(component.Selected || component.Checked) {
 		t.Fatal("group and current component selection are ambiguous")
 	}
@@ -202,12 +202,12 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 	if _, ok := tt.Find("本页目录"); ok {
 		t.Fatal("single-section Sidebar-02 unexpectedly rendered right-side TOC at 1920")
 	}
-	s.Category = browserGroup(86)
-	s.browserNavigate(86, "~")
+	s.Category = browserGroup("Button-01")
+	s.browserNavigate("Button-01", "~")
 	tt.Frame()
 	mustClick(t, tt, "返回目录")
-	group, _ = tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(86)))
-	if s.Category != browserGroup(86) || !group.Selected {
+	group, _ = tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup("Button-01")))
+	if s.Category != browserGroup("Button-01") || !group.Selected {
 		t.Fatal("overview lost the retained group filter or original example state")
 	}
 }
@@ -221,7 +221,7 @@ func TestBrowserDetailToolbarFitsNarrowWindows(t *testing.T) {
 					defer s.Close()
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/Sidebar-02")
-					siblings, _ := siblingModuleEntries(catalogEntry(s.Page))
+					siblings, _ := siblingModuleEntries(catalogEntry(s.Code))
 					if len(siblings) == 0 {
 						t.Fatal("Sidebar-02 has no sibling module entries")
 					}

@@ -53,10 +53,10 @@ func TestCatalogStableAndUsable(t *testing.T) {
 	}
 	for i, e := range entries {
 		if e.Legacy {
-			t.Fatalf("retired legacy entry remained in active catalog: %s", e.ID)
+			t.Fatalf("retired legacy entry remained in active catalog: %s", e.Code)
 		}
-		if e.Name != pageNames[e.Index] || (i > 0 && e.Index <= entries[i-1].Index) {
-			t.Errorf("changed index at position %d: code=%s index=%d name=%q legacy=%q", i, e.Code, e.Index, e.Name, pageNames[e.Index])
+		if e.slot != i {
+			t.Errorf("slot mismatch at position %d: code=%s slot=%d", i, e.Code, e.slot)
 		}
 		if filepath.Base(e.sourceFile) != e.sourceFile || filepath.Ext(e.sourceFile) != ".go" {
 			t.Errorf("%s has invalid source file %q", e.Code, e.sourceFile)
@@ -67,6 +67,9 @@ func TestCatalogStableAndUsable(t *testing.T) {
 		if len(SearchCatalog(e.Name, "")) == 0 {
 			t.Errorf("missing name %q", e.Name)
 		}
+	}
+	if defaultCatalogCode != entries[0].Code {
+		t.Fatalf("defaultCatalogCode = %q, want %q", defaultCatalogCode, entries[0].Code)
 	}
 	entries[0].Name = "changed"
 	if Catalog()[0].Name == "changed" {

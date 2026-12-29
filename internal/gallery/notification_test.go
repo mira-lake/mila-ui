@@ -13,12 +13,8 @@ import (
 func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
 	for i, id := range notificationIDs {
 		code := fmt.Sprintf("Notification-%02d", i+1)
-		wantIndex := 203 + i
-		if i == 6 {
-			wantIndex = 640
-		}
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != id || entry.Index != wantIndex || entry.NavigationModule != "通知提醒" {
+		if !ok || entry.key != id || entry.NavigationModule != "通知提醒" {
 			t.Fatalf("bad notification registration for %s: %+v", code, entry)
 		}
 		for _, width := range []int{390, 1280} {

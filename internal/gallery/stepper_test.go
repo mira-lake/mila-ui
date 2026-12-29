@@ -14,12 +14,12 @@ import (
 
 func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 	for index, id := range stepperIDs {
-		entry, ok := LookupCatalogID(id)
+		entry, ok := lookupCatalogKeyForTest(id)
 		code := fmt.Sprintf("Stepper-%02d", index+1)
 		if index == 7 {
 			code = "Checklist-02"
 		}
-		if !ok || entry.Code != code || entry.Index != 174+index || entry.Legacy {
+		if !ok || entry.Code != code || entry.Legacy {
 			t.Fatal("step registration")
 		}
 		for _, width := range []int{390, 1440} {

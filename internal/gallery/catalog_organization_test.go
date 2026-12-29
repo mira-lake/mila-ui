@@ -11,23 +11,59 @@ import (
 )
 
 func TestCatalogOrderIndependentOfLocatorsAndPhysicalOrder(t *testing.T) {
-	baseline := slices.Clone(catalogEntries)
-	sortNavigationEntries(baseline)
-	changed := slices.Clone(catalogEntries)
-	slices.Reverse(changed)
-	for i := range changed {
-		changed[i].Index = 10000 - i
-		changed[i].Name = fmt.Sprint(i)
-	}
-	sortNavigationEntries(changed)
+	baseline := Catalog()
+	changed := make([]*CatalogEntry, len(baseline))
 	for i := range baseline {
-		if changed[i].Code != baseline[i].Code {
-			t.Fatalf("display order depends on locator or registration at %d", i)
+		entry := baseline[len(baseline)-1-i]
+		entry.Name = fmt.Sprint(i)
+		entry.slot = -1
+		entry.NavigationGroup = ""
+		entry.NavigationModule = ""
+		entry.NavigationOrder = 0
+		changed[i] = &entry
+	}
+	reorganized := organizeCatalog(changed)
+	if len(reorganized) != len(baseline) {
+		t.Fatalf("reorganized len = %d, want %d", len(reorganized), len(baseline))
+	}
+	for i := range baseline {
+		if reorganized[i].Code != baseline[i].Code || reorganized[i].slot != i || reorganized[i].NavigationOrder != baseline[i].NavigationOrder {
+			t.Fatalf("display order depends on locator or registration at %d: got %s (slot=%d, order=%d), want %s (slot=%d, order=%d)",
+				i, reorganized[i].Code, reorganized[i].slot, reorganized[i].NavigationOrder,
+				baseline[i].Code, i, baseline[i].NavigationOrder)
 		}
 		if baseline[i].NavigationOrder <= 0 || navigationGroup(baseline[i]) == pendingGroup {
 			t.Fatalf("unplaced form %s", baseline[i].Code)
 		}
 	}
+	if got := catalogEntry("").Code; got != defaultCatalogCode {
+		t.Fatalf("catalogEntry(\"\").Code = %q, want %q", got, defaultCatalogCode)
+	}
+}
+
+func TestOrganizeCatalogRejectsOutOfOrderModuleGroups(t *testing.T) {
+	reordered := slices.Clone(catalogModules)
+	btnIdx := slices.IndexFunc(reordered, func(m catalogModule) bool { return m.slug == "button" })
+	if btnIdx <= 1 {
+		t.Fatalf("unexpected button module index %d", btnIdx)
+	}
+	// Move button (操作与导航) before page-transition (视觉与动效).
+	btn := reordered[btnIdx]
+	copy(reordered[2:btnIdx+1], reordered[1:btnIdx])
+	reordered[1] = btn
+
+	regs := make([]*CatalogEntry, len(catalogEntries))
+	for i := range catalogEntries {
+		entry := catalogEntries[i]
+		regs[i] = &entry
+	}
+	defer func() {
+		r := recover()
+		if r == nil || !strings.Contains(fmt.Sprint(r), "out of browserGroups order") {
+			t.Fatalf("organizeCatalogWith panic = %v, want out of browserGroups order", r)
+		}
+	}()
+	organizeCatalogWith(regs, reordered)
 }
 
 func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
@@ -109,7 +145,6 @@ func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 	if got := len(families); got != expectedCatalogFamilies {
 		t.Fatalf("active code families = %d, want %d", got, expectedCatalogFamilies)
 	}
-	sortNavigationEntries(entries)
 	for _, problem := range catalogCodeSequenceProblems(entries) {
 		t.Error(problem)
 	}
@@ -176,7 +211,7 @@ func TestCatalogDirectModuleLookupAndLocalizedSearch(t *testing.T) {
 		}
 	}
 	for _, locator := range []string{"Legacy-001", "SessionMenu-02", "WorkingState-01", "ContextPercent-01", "Button-20", "Button-21", "working-orb-static", "223", "tabs-icons", "tabs-accent", "tabs-scrollable", "tabs-controlled", "working-readings", "213"} {
-		if entry, ok := catalogLocator(locator); ok {
+		if entry, ok := LookupCatalogCode(locator); ok {
 			t.Errorf("retired form locator %q still resolves to %q", locator, entry.Code)
 		}
 	}
@@ -250,9 +285,15 @@ func TestCatalogTaxonomyGuardrails(t *testing.T) {
 	seenSlugs := make(map[string]bool, len(catalogModules))
 	counts := make(map[string]int, len(wantGroups))
 	groupBySlug := make(map[string]string, len(catalogModules))
+	lastGroupIdx := -1
 	for _, m := range catalogModules {
-		if !allowed[m.group] {
+		groupIdx := slices.Index(wantGroups, m.group)
+		if groupIdx < 0 {
 			t.Errorf("module %q uses unlisted group %q", m.slug, m.group)
+		} else if groupIdx < lastGroupIdx {
+			t.Errorf("module %q group %q appears after %q, breaking browserGroups order", m.slug, m.group, wantGroups[lastGroupIdx])
+		} else {
+			lastGroupIdx = groupIdx
 		}
 		if seenSlugs[m.slug] {
 			t.Errorf("duplicate module slug %q", m.slug)
@@ -294,8 +335,8 @@ func TestArchitectureCatalogDocsMatchActiveForms(t *testing.T) {
 		token := "`" + entry.Code + "`"
 		_, rest, found := strings.Cut(identText, "| "+token+" | ")
 		row, _, _ := strings.Cut(rest, "\n")
-		if !found || !strings.Contains(row, fmt.Sprintf("| `%s` | %d |", entry.ID, entry.Index)) {
-			t.Errorf("identity table is missing %s with ID %q and page %d", token, entry.ID, entry.Index)
+		if !found || !strings.HasPrefix(row, entry.EnglishName+" | [Usage](") {
+			t.Errorf("identity table is missing %s with English name %q (got %q)", token, entry.EnglishName, row)
 		}
 		if !strings.Contains(orderText, token) {
 			t.Errorf("docs/architecture/catalog-order.md is missing %s", token)

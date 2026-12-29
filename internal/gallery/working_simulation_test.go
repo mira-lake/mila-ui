@@ -191,7 +191,7 @@ func TestParticleGalleryPhaseAndObservationOwnership(t *testing.T) {
 	for _, index := range []int{9, 10, 11, 12} {
 		s := New()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/" + workingIDs[index])
+		s.RestoreBrowserLocation("#components/" + codeForKeyForTest(workingIDs[index]))
 		tt := newGalleryTester(t, s.View, 1280, 1000)
 		button, ok := tt.AccessByRole(ui.RoleButton, workCopy("zh-Hans", "Thinking"))
 		if !ok {
@@ -223,7 +223,7 @@ func TestParticleSphereStatesKeepExecutionAndDecorationSeparate(t *testing.T) {
 	for _, index := range []int{9, 10} {
 		s := New()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/" + workingIDs[index])
+		s.RestoreBrowserLocation("#components/" + codeForKeyForTest(workingIDs[index]))
 		tt := newGalleryTester(t, s.View, 1280, 1000)
 		d := &s.WorkingBars.Forms[index]
 		labels := []string{"Thinking", "Waiting", "Completed", "Running"}

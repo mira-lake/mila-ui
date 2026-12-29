@@ -57,13 +57,13 @@ import "strings"
 
 var catalogEntries = organizeCatalog([]CatalogEntry{
 	{Code: "Button-01", EnglishName: "Primary Button", Name: "Primary Button", Topic: "button", Guide: "button",
-		ID: "button-primary", Index: 1, sourceFile: "catalog.go"},
+		key: "button-primary", sourceFile: "catalog.go"},
 	{Code: "Session-01", EnglishName: "Session List", Name: "Session List", Topic: "session", Guide: "session",
-		ID: "session-overview", Index: 2, sourceFile: "catalog.go"},
+		key: "session-overview", sourceFile: "catalog.go"},
 	{Code: "SessionBoard-01", EnglishName: "Session Board", Name: "Session Board", Topic: "session-board", Guide: "session",
-		ID: "session-board", Index: 3, sourceFile: "catalog.go", render: func() { renderSessionBoard() }},
+		key: "session-board", sourceFile: "catalog.go", render: func() { renderSessionBoard() }},
 	{Code: "Composer-01", EnglishName: "Prompt Composer", Name: "Prompt Composer", Topic: "composer", Guide: "composer",
-		ID: "composer-input", Index: 4, sourceFile: "catalog.go"},
+		key: "composer-input", sourceFile: "catalog.go"},
 })
 var browserGroups = []string{"Controls", "Experimental"}
 var navigationEnglishNames = map[string]string{"Controls": "Controls", "Experimental": "Experimental"}
@@ -287,7 +287,7 @@ func TestDualNamespaceMCPTools(t *testing.T) {
 		catalog.guides.byPackage["x/session"] = []string{"session"}
 		delete(catalog.guides.errorsByPackage, "x/session")
 
-		for _, target := range []string{"x/session", "session", modulePath + "/x/session", "x/session/doc.go", "session/doc.go", "Session-01", "session-overview"} {
+		for _, target := range []string{"x/session", "session", modulePath + "/x/session", "x/session/doc.go", "session/doc.go", "Session-01"} {
 			got, err := catalog.guide(target)
 			if err != nil || len(got.Guides) != 1 || got.Guides[0].Slug != "session" ||
 				!slices.Equal(got.Guides[0].Packages, []string{"x/session"}) {
@@ -314,7 +314,7 @@ func TestDualNamespaceMCPTools(t *testing.T) {
 			}
 		}
 
-		for _, bad := range []string{"x/../internal", "x/doc.go", "x/", "x/missing"} {
+		for _, bad := range []string{"x/../internal", "x/doc.go", "x/", "x/missing", "session-overview"} {
 			if _, err := catalog.guide(bad); err == nil {
 				t.Errorf("catalog.guide(%q) unexpectedly succeeded", bad)
 			}
@@ -329,7 +329,7 @@ func TestDualNamespaceMCPTools(t *testing.T) {
 		if _, _, err := catalogref.ParseGuide("session", source[componentGuidesDir+"/session.md"].Data); err != nil {
 			t.Fatalf("internal/catalogref.ParseGuide rejected valid x/ guide: %v", err)
 		}
-		for _, target := range []string{"x/session", "session", modulePath + "/x/session", "x/session/doc.go", "Session-01", "session-overview"} {
+		for _, target := range []string{"x/session", "session", modulePath + "/x/session", "x/session/doc.go", "Session-01"} {
 			var got componentGuideResult
 			readToolResult(t, source, "get_component_guide", fmt.Sprintf(`{"target":%q}`, target), &got)
 			if len(got.Guides) != 1 || got.Guides[0].Slug != "session" ||
@@ -383,11 +383,11 @@ import "strings"
 
 var catalogEntries = organizeCatalog([]CatalogEntry{
 	{Code: "Button-01", EnglishName: "Primary Button", Name: "Primary Button", Topic: "button", Guide: "button",
-		ID: "button-primary", Index: 1, sourceFile: "catalog.go"},
+		key: "button-primary", sourceFile: "catalog.go"},
 	{Code: "Composer-01", EnglishName: "Stable Composer", Name: "Stable Composer", Topic: "composer", Guide: "composer",
-		ID: "composer-stable", Index: 2, sourceFile: "catalog.go"},
+		key: "composer-stable", sourceFile: "catalog.go"},
 	{Code: "Composer-02", EnglishName: "Experimental Composer", Name: "Experimental Composer", Topic: "composer", Guide: "composer",
-		ID: "composer-experimental", Index: 3, sourceFile: "catalog.go"},
+		key: "composer-experimental", sourceFile: "catalog.go"},
 })
 var browserGroups = []string{"Controls", "Experimental"}
 var navigationEnglishNames = map[string]string{"Controls": "Controls", "Experimental": "Experimental"}
@@ -481,7 +481,7 @@ import "strings"
 
 var catalogEntries = organizeCatalog([]CatalogEntry{
 	{Code: "Button-01", EnglishName: "Primary Button", Name: "Primary Button", Topic: "button", Guide: "button",
-		ID: "button-primary", Index: 1, sourceFile: "catalog.go"},
+		key: "button-primary", sourceFile: "catalog.go"},
 })
 var browserGroups = []string{"Controls"}
 var navigationEnglishNames = map[string]string{"Controls": "Controls"}

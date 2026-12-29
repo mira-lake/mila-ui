@@ -67,20 +67,23 @@ func TestGalleryRoutes(t *testing.T) {
 		}
 		_, rest, found := strings.Cut(identities, "| `"+f.Code+"` | ")
 		row, _, _ := strings.Cut(rest, "\n")
-		if !found || !f.hasPage || !strings.Contains(row, fmt.Sprintf("| `%s` | %d |", f.id, f.page)) {
-			t.Errorf("%s: ID %q and page %d (present %t) do not match the identity table", f.Code, f.id, f.page, f.hasPage)
+		if !found || !strings.HasPrefix(row, f.EnglishName+" | [Usage](") {
+			t.Errorf("%s: English name %q does not match the identity table row %q", f.Code, f.EnglishName, row)
 			continue
 		}
-		for _, route := range []string{f.id, fmt.Sprint(f.page)} {
-			hits := catalogReferences(*c, "#components/"+route)
-			if len(hits) != 1 || hits[0].Code != f.Code {
-				t.Errorf("%s: cannot resolve %q", f.Code, route)
-			}
+		hits := catalogReferences(*c, "#components/"+f.Code)
+		if len(hits) != 1 || hits[0].Code != f.Code {
+			t.Errorf("%s: cannot resolve canonical form route", f.Code)
 		}
 	}
-	for _, id := range []string{"shell-layout", "shell-layout-mac", "shell-layout-web", "file-tree-icons"} {
-		if _, err := c.guide(id); err != nil {
-			t.Errorf("%s: %v", id, err)
+	for _, retired := range []string{"#components/86", "#components/0", "#components/button", "#components/menubar-basic"} {
+		if hits := catalogReferences(*c, retired); len(hits) != 0 {
+			t.Errorf("retired route %q unexpectedly resolved to %+v", retired, hits)
+		}
+	}
+	for _, slug := range []string{"shell-layout", "shell-layout-mac", "shell-layout-web", "file-tree-icons", "button-hold-archive", "86"} {
+		if _, err := c.guide(slug); err == nil {
+			t.Errorf("retired target %q unexpectedly resolved a guide", slug)
 		}
 	}
 }

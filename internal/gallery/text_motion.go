@@ -17,10 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	textMotionID   = "text-motion"
-	textMotionPage = 785
-)
+const textMotionID = "text-motion"
 
 type textMotionDemo struct {
 	Reduced        *ui.Signal[bool]
@@ -487,8 +484,7 @@ func (s *State) textMotionSections() documentDetail {
 func textMotionCatalogEntry() CatalogEntry {
 	name := galleryText("zh-Hans", "catalog_text_motion_name")
 	return CatalogEntry{
-		Index:            textMotionPage,
-		ID:               textMotionID,
+		key:              textMotionID,
 		Name:             name,
 		ShortName:        name,
 		Purpose:          galleryText("zh-Hans", "catalog_text_motion_purpose"),

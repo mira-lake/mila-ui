@@ -20,14 +20,14 @@ func choiceMotionPending(tt *ui.Tester) bool {
 
 func TestSliderCatalogFormsAndCode(t *testing.T) {
 	for i, id := range sliderIDs {
-		e, ok := LookupCatalogID(id)
-		if !ok || e.Legacy || e.Index != []int{139, 140, 141, 142, 143, 144, 255, 256}[i] || navigationGroup(e) != "选择与日期" {
+		e, ok := lookupCatalogKeyForTest(id)
+		if !ok || e.Legacy || e.Code != fmt.Sprintf("Slider-%02d", i+1) || navigationGroup(e) != "选择与日期" {
 			t.Fatal(id)
 		}
 		for _, width := range []int{390, 1440} {
 			s := New()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if !tt.HasText(galleryText("zh-Hans", "sliderUsage")) {
 				t.Fatal("missing real view")
@@ -169,7 +169,7 @@ func TestElasticSliderGalleryLiveInput(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + sliderIDs[form])
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(sliderIDs[form]))
 			tt := newGalleryTester(t, s.View, 390, 844)
 			label := galleryText("zh-Hans", "sliderLabel")
 			control, ok := tt.AccessByRole(ui.RoleSlider, label)
@@ -195,7 +195,7 @@ func TestElasticSliderGalleryLiveInput(t *testing.T) {
 			if choiceMotionPending(tt) || d.Value.Peek() != 99 || s.Sliders.Previews[form].Value.Peek() != 60 || s.Sliders.Forms[other].Value.Peek() != 60 {
 				t.Fatal("leaving the slider detail did not settle or preserve independent values")
 			}
-			s.RestoreBrowserLocation("#components/" + sliderIDs[form])
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(sliderIDs[form]))
 			tt.Frame()
 			if !tt.HasText("99%") {
 				t.Fatal("returning to detail did not restore the readout")

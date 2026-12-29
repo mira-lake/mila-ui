@@ -15,7 +15,6 @@ import (
 
 const (
 	morphIconID    = "morph-icon"
-	morphIconPage  = 805
 	morphIconCount = len(morphIconItems)
 )
 
@@ -332,8 +331,7 @@ func (s *State) morphIconSections() documentDetail {
 func morphIconCatalogEntry() CatalogEntry {
 	name := galleryText("zh-Hans", "catalog_morph_icon_name")
 	return CatalogEntry{
-		Index:            morphIconPage,
-		ID:               morphIconID,
+		key:              morphIconID,
 		Name:             name,
 		ShortName:        name,
 		Purpose:          galleryText("zh-Hans", "catalog_morph_icon_purpose"),

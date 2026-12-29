@@ -619,7 +619,7 @@ func TestPartialAddCandidatesReleasesOnlyRejectedThumbnails(t *testing.T) {
 func TestStateCloseResetsActiveUndoTimersReadersAndOverlays(t *testing.T) {
 	s := New()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/button-undo-text")
+	s.RestoreBrowserLocation("#components/UndoButton-02")
 	tt := newGalleryTester(t, s.View, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()

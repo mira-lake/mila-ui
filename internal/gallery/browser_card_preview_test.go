@@ -20,27 +20,27 @@ func TestCatalogCardPreviewBindings(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly, s.Mode = true, "catalog"
-	page := ui.NewSignal(-1)
+	code := ui.NewSignal("")
 	tt := newGalleryTester(t, func() {
 		theme.AdoptAppearance(s.Appearance)
-		ui.DynamicOn(page.Get, func(index int) {
-			if index < 0 {
+		ui.DynamicOn(code.Get, func(current string) {
+			if current == "" {
 				return
 			}
-			entry := catalogEntry(index)
-			ui.Column().Key(entry.ID).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return browserCatalogSurface(*t) })), style.Overflow(style.Clip), style.Padding(catalogPreviewInset), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.browserPreview(entry) })
+			entry := catalogEntry(current)
+			ui.Column().Key(entry.Code).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return browserCatalogSurface(*t) })), style.Overflow(style.Clip), style.Padding(catalogPreviewInset), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.browserPreview(entry) })
 		})
 	}, 302, 184, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	for _, e := range Catalog() {
-		if catalogCardRenderers[e.ID].draw == nil {
-			t.Errorf("%s (%s) is missing a directory preview", e.Code, e.ID)
+		if catalogCardRenderers[e.slot].draw == nil {
+			t.Errorf("%s (%s) is missing a directory preview", e.Code, e.key)
 			continue
 		}
 		if !e.LivePreview {
 			continue
 		}
-		page.Set(e.Index)
+		code.Set(e.Code)
 		tt.Resize(302, catalogPreviewHeight(e))
 		tt.Frame()
 		im := tt.Image()
@@ -57,18 +57,18 @@ func TestCatalogCardPreviewBindings(t *testing.T) {
 			}
 		}
 		if uniform {
-			t.Errorf("%s (%s) mounted an empty live card", e.Code, e.ID)
+			t.Errorf("%s (%s) mounted an empty live card", e.Code, e.key)
 		}
 	}
 
-	// A new live form cannot inherit another form's card by module, page
-	// index, or having a valid full-size example.
+	// A new live form cannot inherit another form's card by module, slot,
+	// or having a valid full-size example.
 	for _, code := range []string{"Tabs-01", "Button-01", "Input-01", "DesignFoundation-01"} {
 		e, ok := LookupCatalogCode(code)
 		if !ok {
 			t.Fatal(code)
 		}
-		e.ID = "unbound-form"
+		e.key = "unbound-form"
 		if selectCatalogPreview(e).draw != nil {
 			t.Errorf("unknown %s form inherited a preview", code)
 		}
@@ -210,7 +210,7 @@ func TestSpeechBubble04CardPreviewRendersAttachment(t *testing.T) {
 			tt := newGalleryTester(t, s.View, float32(tc.width), 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduce}})
 			tt.SetLocale("en")
 			tt.Frame()
-			previewRect := s.Browser.CatalogCardHandles[entry.Index].preview.Bounds()
+			previewRect := s.Browser.CatalogCardHandles[entry.Code].preview.Bounds()
 			pdfRect, pdfOK := tt.Find("design-spec.pdf")
 			sizeRect, sizeOK := tt.Find("1.8 MB")
 			metaRect, metaOK := tt.Find("You · 10:42")
@@ -247,7 +247,7 @@ func TestSpeechBubbleAndMenuCardPreviewsDifferentiated(t *testing.T) {
 		tt := newGalleryTester(t, func() {
 			theme.AdoptAppearance(s.Appearance)
 			ui.Watch(ui.Current().Locale, func(locale, _ string) { s.locale = locale })
-			ui.Column().Key(entry.ID).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return browserCatalogSurface(*t) })), style.Overflow(style.Clip), style.Padding(catalogPreviewInset), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.browserPreview(entry) })
+			ui.Column().Key(entry.Code).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return browserCatalogSurface(*t) })), style.Overflow(style.Clip), style.Padding(catalogPreviewInset), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.browserPreview(entry) })
 		}, 302, catalogPreviewHeight(entry), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
@@ -386,7 +386,7 @@ func TestSingleItemFamiliesMergedWithoutViewAllOne(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
-	siblings, _ := siblingModuleEntries(catalogEntry(s.Page))
+	siblings, _ := siblingModuleEntries(catalogEntry(s.Code))
 	if !tt.HasText(fmt.Sprintf("View all %d", len(siblings))) {
 		t.Fatalf("multi-item detail toolbar missing View all %d button", len(siblings))
 	}
@@ -474,7 +474,7 @@ func TestTargetComponentsHaveNoChineseLeakInEnglish(t *testing.T) {
 func TestCatalogCodeStyleFollowsWindowWithoutReplacingReader(t *testing.T) {
 	for _, index := range []int{0, 9} {
 		entry := codeBlockCatalogEntry(index)
-		t.Run(entry.ID, func(t *testing.T) {
+		t.Run(entry.key, func(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly, s.Mode = true, "catalog"

@@ -13,8 +13,8 @@ import (
 )
 
 func TestFloatInputCatalogRegistrationAndBilingualDetail(t *testing.T) {
-	entry, ok := LookupCatalogPage(floatInputPage)
-	if !ok || entry.Code != "FloatInput-01" || entry.ID != floatInputID || entry.NavigationGroup != "输入与编辑" || entry.NavigationModule != "输入框" || entry.Topic != "input" {
+	entry, ok := LookupCatalogCode("FloatInput-01")
+	if !ok || entry.Code != "FloatInput-01" || entry.key != floatInputID || entry.NavigationGroup != "输入与编辑" || entry.NavigationModule != "输入框" || entry.Topic != "input" {
 		t.Fatalf("unexpected float input registration: %+v ok=%v", entry, ok)
 	}
 	if got := catalogText("en", entry, "purpose"); got != floatInputCopy("en", "Purpose") {

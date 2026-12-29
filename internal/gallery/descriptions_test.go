@@ -21,7 +21,7 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 	s := New()
 	for i, id := range descriptionsIDs {
 		e, ok := LookupCatalogCode(codes[i])
-		if !ok || e.ID != id || navigationGroup(e) != "内容与集合" {
+		if !ok || e.key != id || navigationGroup(e) != "内容与集合" {
 			t.Fatal("missing discoverable descriptions form")
 		}
 		want := compiledExample(codes[i])

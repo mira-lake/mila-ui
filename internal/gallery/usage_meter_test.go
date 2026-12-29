@@ -23,11 +23,11 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	checkState := New()
 	defer checkState.Close()
 	for i, id := range usageMeterIDs {
-		entry, registered := LookupCatalogID(usageMeterIDs[i])
+		entry, registered := lookupCatalogKeyForTest(usageMeterIDs[i])
 		if !registered {
 			t.Fatal("missing stable catalog ID")
 		}
-		if entry.ID != id || entry.Legacy || entry.sections == nil || navigationGroup(entry) == pendingGroup {
+		if entry.key != id || entry.Legacy || entry.sections == nil || navigationGroup(entry) == pendingGroup {
 			t.Fatalf("bad registration: %+v", entry)
 		}
 		wantCode := compiledExample(usageMeterCodes[i])
@@ -85,7 +85,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 		{"ReadingRow-04", 12},
 	} {
 		entry, ok := LookupCatalogCode(tc.code)
-		if !ok || entry.ID != usageMeterIDs[tc.index] {
+		if !ok || entry.key != usageMeterIDs[tc.index] {
 			t.Fatalf("missing slim catalog registration for %s", tc.code)
 		}
 		code := compiledExample(tc.code)
@@ -139,7 +139,7 @@ func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
 				t.Fatal("test did not establish a scroll position to restore")
 			}
 			targetEntry, _ := LookupCatalogCode("ExpandableCard-08")
-			s.browserNavigate(targetEntry.Index, "")
+			s.browserNavigate(targetEntry.Code, "")
 			tt.Frame()
 			if got := s.BrowserLocation(); !strings.HasPrefix(got, "#components/ExpandableCard-08") {
 				t.Fatalf("navigation opened %q", got)
@@ -286,7 +286,7 @@ func TestUsageMeterGalleryLayoutsAndEvidence(t *testing.T) {
 	for _, width := range []int{390, 1280} {
 		for _, dark := range []bool{false, true} {
 			for i := range usageMeterIDs {
-				entry, registered := LookupCatalogID(usageMeterIDs[i])
+				entry, registered := lookupCatalogKeyForTest(usageMeterIDs[i])
 				if !registered {
 					t.Fatal("missing stable catalog ID")
 				}

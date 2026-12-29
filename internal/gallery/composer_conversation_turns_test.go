@@ -435,13 +435,13 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	doc := s.moduleDocumentState(modKey)
 
 	// Jump to Composer-07 inside the composer module so it enters the viewport.
-	doc.jump(composerConversationID)
+	doc.jump("Composer-07")
 	tt.Frame()
 	if doc.Pending != "" {
 		t.Fatalf("document jump not consumed: %q", doc.Pending)
 	}
 	tt.Frame()
-	if !s.moduleSectionActive(modKey, composerConversationID) {
+	if !s.moduleSectionActive(modKey, "Composer-07") {
 		t.Fatal("Composer-07 section did not become active after scrolling into view")
 	}
 
@@ -454,7 +454,7 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	doc.Scroll.ScrollTo(0, 0)
 	tt.Frame()
 	tt.Frame()
-	if s.moduleSectionActive(modKey, composerConversationID) {
+	if s.moduleSectionActive(modKey, "Composer-07") {
 		t.Fatal("Composer-07 section stayed active after scrolling module to top")
 	}
 
@@ -466,7 +466,7 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	}
 
 	// Bring Composer-06 into view and confirm its live clock advances while Composer-07 stays paused.
-	doc.jump(composerOrchestrationID)
+	doc.jump("Composer-06")
 	tt.Frame()
 	if doc.Pending != "" {
 		t.Fatalf("document jump not consumed: %q", doc.Pending)
@@ -480,7 +480,7 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	if orchTray.TurnTick < 2 {
 		t.Fatalf("visible module Composer-06 turn clock = %d, want >= 2", orchTray.TurnTick)
 	}
-	if !s.moduleSectionActive(modKey, composerConversationID) && convTray.TurnTick != 0 {
+	if !s.moduleSectionActive(modKey, "Composer-07") && convTray.TurnTick != 0 {
 		t.Fatalf("offscreen Composer-07 accrued ticks (%d) while Composer-06 was visible", convTray.TurnTick)
 	}
 
@@ -494,7 +494,7 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	if convTray.TurnTick != ticksBeforeOffscreen {
 		t.Fatalf("offscreen Composer-07 advanced from %d to %d", ticksBeforeOffscreen, convTray.TurnTick)
 	}
-	doc.jump(composerConversationID)
+	doc.jump("Composer-07")
 	tt.Frame()
 	if doc.Pending != "" {
 		t.Fatalf("document jump not consumed: %q", doc.Pending)
@@ -610,7 +610,7 @@ func TestComposerConversationQueueCopyMatchesPillSemantics(t *testing.T) {
 	}
 }
 
-func (s *State) moduleSectionActive(modKey, entryID string) bool {
+func (s *State) moduleSectionActive(modKey, code string) bool {
 	if s.Mode != "module" || s.Browser.OriginalSizeOpen || s.Browser.Module != modKey {
 		return false
 	}
@@ -623,7 +623,7 @@ func (s *State) moduleSectionActive(modKey, entryID string) bool {
 		return false
 	}
 	for i, entry := range entries {
-		if entry.ID == entryID {
+		if entry.Code == code {
 			return d.moduleSections[i].active
 		}
 	}

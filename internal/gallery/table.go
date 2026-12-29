@@ -352,6 +352,6 @@ func (s *State) tableSectionsFor(d *tableDemo) documentDetail {
 }
 
 func tableCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 388, ID: "table-sortable", Name: tableCopy("zh-Hans", "Name"), ShortName: tableCopy("zh-Hans", "Name"), Purpose: tableCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", Guide: "table", sourceFile: "table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: "table-sortable", Name: tableCopy("zh-Hans", "Name"), ShortName: tableCopy("zh-Hans", "Name"), Purpose: tableCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", Guide: "table", sourceFile: "table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.tableSections() }}
 }

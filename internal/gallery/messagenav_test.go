@@ -114,10 +114,12 @@ func TestMessageNavDirectoryDirectLocators(t *testing.T) {
 			t.Fatal("withdrawn form remains active")
 		}
 	}
-	for _, locator := range []string{"MessageNav-02", "message-chapter-rail", "737"} {
-		entry, ok := catalogLocator(locator)
-		if !ok || entry.Code != "MessageNav-02" {
-			t.Fatalf("directory locator %s resolved to %+v", locator, entry)
+	if entry, ok := LookupCatalogCode("MessageNav-02"); !ok || entry.Code != "MessageNav-02" {
+		t.Fatalf("directory locator MessageNav-02 resolved to %+v", entry)
+	}
+	for _, retired := range []string{"message-chapter-rail", "737"} {
+		if _, ok := LookupCatalogCode(retired); ok {
+			t.Fatalf("retired locator %q unexpectedly resolved", retired)
 		}
 	}
 	s := New()
@@ -134,15 +136,15 @@ func TestMessageNavDirectoryDirectLocators(t *testing.T) {
 	}
 }
 
-func TestIntegratedNumericLocatorsKeepTheirOwners(t *testing.T) {
-	for page, code := range map[int]string{
-		632: "SpeechBubble-04", 720: "TaskCard-01", 721: "TaskCard-02",
-		722: "Divider-01", 723: "Divider-02", 735: "SendButton-01",
-		736: "MessageNav-01", 737: "MessageNav-02",
+func TestIntegratedFormCodesKeepTheirOwners(t *testing.T) {
+	for _, code := range []string{
+		"SpeechBubble-04", "TaskCard-01", "TaskCard-02",
+		"Divider-01", "Divider-02", "SendButton-01",
+		"MessageNav-01", "MessageNav-02",
 	} {
-		entry, ok := LookupCatalogPage(page)
+		entry, ok := LookupCatalogCode(code)
 		if !ok || entry.Code != code {
-			t.Fatalf("page %d resolved to %q, want %q", page, entry.Code, code)
+			t.Fatalf("code %q resolved to %q", code, entry.Code)
 		}
 	}
 }

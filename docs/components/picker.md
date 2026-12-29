@@ -261,8 +261,7 @@ and clear actions.
 
 ## Tree multiple selection
 
-`TreeMultiSelect` adds independent (`Select-12`, `select-tree-multiple`, alias
-425) and cascading (`Select-13`, `select-tree-cascade`, alias 426) selection.
+`TreeMultiSelect` adds independent (`Select-12`) and cascading (`Select-13`) selection.
 It shares the Select-11 field, tree rows and popup; marks use the Checkbox-01
 and CheckboxGroup-02 native checkbox face. No search editor is added.
 

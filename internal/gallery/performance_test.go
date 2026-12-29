@@ -16,7 +16,7 @@ func TestGalleryDefersSidebarExamples(t *testing.T) {
 	if s.sidebarForms != nil {
 		t.Fatal("text detail initialized unrelated sidebar fixtures")
 	}
-	s.RestoreBrowserLocation("#components/sidebar-icons")
+	s.RestoreBrowserLocation("#components/Sidebar-02")
 	tt.Frame()
 	fixtures := s.sidebarForms
 	if fixtures == nil || fixtures.Forms[1].Selected != "buttons" {
@@ -62,7 +62,7 @@ func BenchmarkBrowserFrames(b *testing.B) {
 			b.Run(scenario+"/"+op, func(b *testing.B) {
 				s := New()
 				b.Cleanup(s.Close)
-				s.ComponentsOnly, s.Page = true, 111
+				s.ComponentsOnly, s.Code = true, "TextArea-01"
 				s.Mode = "catalog"
 				if scenario == "search" {
 					s.Query = "保持"

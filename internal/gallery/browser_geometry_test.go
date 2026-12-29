@@ -19,9 +19,9 @@ func TestCatalogFilterGeometryMatchesDirectProjection(t *testing.T) {
 				visited.ComponentsOnly, direct.ComponentsOnly = true, true
 				visited.RestoreBrowserLocation("#components?q=Badge-")
 				direct.RestoreBrowserLocation("#components?q=Badge-06")
-				entry, ok := LookupCatalogID("badge-navigation")
+				entry, ok := LookupCatalogCode("Badge-06")
 				if !ok {
-					t.Fatal("badge-navigation fixture missing")
+					t.Fatal("Badge-06 fixture missing")
 				}
 				opts := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
 				a := newGalleryTester(t, visited.View, float32(width), 600, opts)
@@ -58,8 +58,8 @@ func TestCatalogFilterGeometryMatchesDirectProjection(t *testing.T) {
 				if visited.Browser.CatalogScroll.MaxY() != direct.Browser.CatalogScroll.MaxY() {
 					t.Errorf("filter history changed scroll extent: visited=%v direct=%v", visited.Browser.CatalogScroll.MaxY(), direct.Browser.CatalogScroll.MaxY())
 				}
-				visitedBounds := visited.Browser.CatalogCardHandles[entry.Index].card.Bounds()
-				directBounds := direct.Browser.CatalogCardHandles[entry.Index].card.Bounds()
+				visitedBounds := visited.Browser.CatalogCardHandles[entry.Code].card.Bounds()
+				directBounds := direct.Browser.CatalogCardHandles[entry.Code].card.Bounds()
 				if visitedBounds != directBounds || visitedBounds.W <= 0 || visitedBounds.H <= 0 || visitedBounds.Y < 0 || visitedBounds.Y >= 600 {
 					t.Errorf("filter history displaced the actual card: visited=%v direct=%v", visitedBounds, directBounds)
 				}
@@ -85,9 +85,9 @@ func TestCatalogTitleOverflowCacheUsesCurrentLayout(t *testing.T) {
 		ui.Effect(func() {
 			measured := c.ShapeText(title, style.Of(style.Font(c.Theme().Font), style.FontSize(16), style.FontWeight(600)), 0).Width
 			want = measured > width.Get()-32
-			overflow = s.catalogTitleOverflows(c, 96, title, width.Get())
+			overflow = s.catalogTitleOverflows(c, "Input-01", title, width.Get())
 			if measureSecond.Get() {
-				s.catalogTitleOverflows(c, 97, title, width.Get())
+				s.catalogTitleOverflows(c, "Input-02", title, width.Get())
 			}
 		})
 	}, 600, 200)
@@ -133,7 +133,7 @@ func TestCatalogTitleOverflowRechecksFractionalBoundary(t *testing.T) {
 		c := ui.Current()
 		ui.Effect(func() {
 			measured := c.ShapeText(title, style.Of(style.Font(c.Theme().Font), style.FontSize(16), style.FontWeight(600)), 0).Width
-			overflow = s.catalogTitleOverflows(c, 96, title, measured+32+extra.Get())
+			overflow = s.catalogTitleOverflows(c, "Input-01", title, measured+32+extra.Get())
 		})
 	}, 600, 200)
 	if !overflow {
@@ -189,7 +189,7 @@ func TestCatalogCanonicalNameWrapsWithinCard(t *testing.T) {
 	for range 3 {
 		tt.Frame()
 	}
-	card := s.Browser.CatalogCardHandles[e.Index].card.Bounds()
+	card := s.Browser.CatalogCardHandles[e.Code].card.Bounds()
 	r, ok := tt.Find(e.EnglishName)
 	shot(t, tt, "catalog-canonical-name")
 	if !ok || r.X+r.W > card.X+card.W-16 || r.H < 24 {

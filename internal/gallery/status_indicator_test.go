@@ -13,7 +13,7 @@ import (
 )
 
 func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
-	entry, ok := LookupCatalogID("status-indicator")
+	entry, ok := lookupCatalogKeyForTest("status-indicator")
 	if !ok || entry.Legacy || entry.NavigationModule != "状态指示器" || entry.sections == nil {
 		t.Fatal("status indicator is not discoverable")
 	}
@@ -22,7 +22,7 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly, s.Dark = true, dark
-			s.RestoreBrowserLocation("#components/status-indicator")
+			s.RestoreBrowserLocation("#components/StatusIndicator-01")
 			tt := newGalleryTester(t, s.View, float32(width), 844)
 			status, ok := tt.AccessByRole(ui.RoleStatus, "更新任务，状态未知")
 			if !ok || status.Bounds.X < 0 || status.Bounds.X+status.Bounds.W > float32(width) || status.Bounds.Y+status.Bounds.H > 844 {
@@ -55,7 +55,7 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 					lastY, left = r.Y, r.X
 				}
 			}
-			detail, reading, isReading := s.entryContent(catalogEntry(s.Page))
+			detail, reading, isReading := s.entryContent(catalogEntry(s.Code))
 			for _, section := range documentOutline(detail, reading, isReading) {
 				if width < 1200 {
 					mustClick(t, tt, "On this page")
@@ -81,8 +81,8 @@ func TestStatusIndicatorGalleryRunningSurvivesReturningToDetail(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/status-indicator")
-	page := s.Page
+	s.RestoreBrowserLocation("#components/StatusIndicator-01")
+	code := s.Code
 	builds := 0
 	tt := newGalleryTester(t, func() {
 		builds++
@@ -92,7 +92,7 @@ func TestStatusIndicatorGalleryRunningSurvivesReturningToDetail(t *testing.T) {
 	name := "更新任务，处理中"
 	tt.Advance(time.Second)
 
-	s.browserNavigate(-1, "~")
+	s.browserNavigate("", "~")
 	tt.Frame()
 	tt.Advance(time.Second)
 	if _, ok := tt.AccessByRole(ui.RoleStatus, name); ok {
@@ -105,7 +105,7 @@ func TestStatusIndicatorGalleryRunningSurvivesReturningToDetail(t *testing.T) {
 		t.Fatal("hidden status detail rebuilt or changed the catalog")
 	}
 
-	s.browserNavigate(page, "~")
+	s.browserNavigate(code, "~")
 	tt.Frame()
 	tt.Advance(time.Second)
 	runningStatus, ok := tt.AccessByRole(ui.RoleStatus, name)

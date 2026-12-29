@@ -23,7 +23,7 @@ func TestLocaleSwitchPreservesMountedEditorsAfterCatalogVisit(t *testing.T) {
 		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 
-		s.RestoreBrowserLocation("#components/input-text")
+		s.RestoreBrowserLocation("#components/Input-01")
 		tt.Frame()
 
 		mustClick(t, tt, "项目名称")
@@ -70,7 +70,7 @@ func TestLocaleSwitchPreservesMountedEditorsAfterCatalogVisit(t *testing.T) {
 		}, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 
-		s.RestoreBrowserLocation("#components/input-text")
+		s.RestoreBrowserLocation("#components/Input-01")
 		tt.Frame()
 
 		mustClick(t, tt, "项目名称")
@@ -298,7 +298,7 @@ func TestAllCatalogRoutesLocaleSwitchDoesNotRebuildWindow(t *testing.T) {
 		for _, entry := range catalogEntries {
 			s := New()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + entry.ID)
+			s.RestoreBrowserLocation("#components/" + entry.Code)
 			builds := 0
 			tt := newGalleryTester(t, func() {
 				builds++
@@ -309,15 +309,15 @@ func TestAllCatalogRoutesLocaleSwitchDoesNotRebuildWindow(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Frame()
 			didRebuild := builds != buildsBefore
-			if localeRebuildControlAllowlist[entry.ID] {
-				seenAllowlist[entry.ID] = true
+			if localeRebuildControlAllowlist[entry.key] {
+				seenAllowlist[entry.key] = true
 				if !didRebuild {
-					staleAllow = append(staleAllow, entry.ID)
+					staleAllow = append(staleAllow, entry.key)
 				}
 			} else {
 				checked++
 				if didRebuild {
-					rebuilt = append(rebuilt, entry.ID)
+					rebuilt = append(rebuilt, entry.key)
 				}
 			}
 			tt.Close()
@@ -551,7 +551,7 @@ func TestComposerOrchestrationLocalePreservesSelection(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/composer-orchestration")
+	s.RestoreBrowserLocation("#components/Composer-06")
 	builds := 0
 	tt := newGalleryTester(t, func() {
 		builds++

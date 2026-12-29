@@ -96,7 +96,7 @@ func (s *State) standalone() {
 	size := w.ctx.Size()
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return t.Surface.Canvas }))).Children(func() {
 		ui.Row().Style(style.Height(showcaseToolbarHeight), style.Width(style.Fill), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceInline), style.Align(style.Center)).Children(func() {
-			action("showcase-home", "mila / ui", button.Style{Variant: button.Quiet}, func() { s.fallbackPage(-1) })
+			action("showcase-home", "mila / ui", button.Style{Variant: button.Quiet}, func() { s.fallbackPage("") })
 			if s.PreviewVersion != "" {
 				ui.Text(s.PreviewVersion).Style(paintutil.Caption(theme.TokensOf()))
 			}
@@ -110,13 +110,13 @@ func (s *State) standalone() {
 	})
 }
 
-func (s *State) fallbackPage(page int) {
+func (s *State) fallbackPage(code string) {
 	s.Recorders.stopMicrophones()
 	s.closeImageViewers()
-	if page < 0 {
+	if code == "" {
 		s.Mode = "catalog"
 	} else {
-		s.Mode, s.Page = "", page
+		s.Mode, s.Code = "", catalogEntry(code).Code
 	}
 	s.routeChanged()
 }
@@ -158,10 +158,10 @@ func (s *State) catalogView() {
 				ui.Text(catalogCategoryLabel(locale, category)).Style(style.FontSize(func() float32 { return tok.Get().Typography.Section }), style.FontWeight(600))
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Stretch)).Children(func() {
 					for _, e := range entries {
-						surface.InfoCard().Key(e.Index).Style(style.Width(cardWidth), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceInline)).Children(func() {
-							action(fmt.Sprintf("catalog-%d", e.Index), catalogLabel(e, e.Name), button.Style{Variant: button.Quiet}, func() { s.fallbackPage(e.Index) })
+						surface.InfoCard().Key(e.Code).Style(style.Width(cardWidth), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceInline)).Children(func() {
+							action("catalog-"+e.Code, catalogLabel(e, e.Name), button.Style{Variant: button.Quiet}, func() { s.fallbackPage(e.Code) })
 							ui.Text(e.Purpose).Style(paintutil.SecondaryCaption(tok))
-							ui.Text(fmt.Sprintf("-page %d · %s", e.Index, e.Topic)).Style(paintutil.Caption(tok))
+							ui.Text(fmt.Sprintf("%s · %s", e.Code, e.Topic)).Style(paintutil.Caption(tok))
 						})
 					}
 				})

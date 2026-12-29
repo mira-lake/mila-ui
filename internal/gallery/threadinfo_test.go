@@ -231,7 +231,7 @@ func TestThreadInfoGalleryOwnersAndRoute(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/ThreadPanel-01")
 	tt := newGalleryTester(t, s.View, 1440, 1100)
-	if s.Page != threadInfoPage {
+	if s.Code != "ThreadPanel-01" {
 		t.Fatal("composition route not registered")
 	}
 	if _, ok := tt.AccessNamed("项目"); !ok {
@@ -497,14 +497,13 @@ func TestThreadInfoPaneViewportAutoFit(t *testing.T) {
 func TestThreadInfoSiblingPanelsRoutesAndPreviews(t *testing.T) {
 	cases := []struct {
 		code     string
-		page     int
 		wantText string
 	}{
-		{"ThreadPanel-02", threadInfoGitPage, "feature/review-markers"},
-		{"ChangesPanel-01", threadInfoChangesPage, "view.go"},
-		{"ThreadPanel-03", threadInfoArtifactsPage, "Review specification"},
-		{"FilePanel-01", threadInfoFilesPage, "README.md"},
-		{"ThreadPanel-04", threadInfoCollaborationPage, "files-and-tabs"},
+		{"ThreadPanel-02", "feature/review-markers"},
+		{"ChangesPanel-01", "view.go"},
+		{"ThreadPanel-03", "Review specification"},
+		{"FilePanel-01", "README.md"},
+		{"ThreadPanel-04", "files-and-tabs"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.code, func(t *testing.T) {
@@ -515,8 +514,8 @@ func TestThreadInfoSiblingPanelsRoutesAndPreviews(t *testing.T) {
 			tt := newGalleryTester(t, s.View, 1440, 1000)
 			tt.SetLocale("en")
 			tt.Frame()
-			if s.Page != tc.page {
-				t.Fatalf("route %s landed on page %d, want %d", tc.code, s.Page, tc.page)
+			if s.Code != tc.code {
+				t.Fatalf("route %s landed on code %q", tc.code, s.Code)
 			}
 			if !tt.HasText(tc.wantText) {
 				t.Fatalf("route %s missing expected preview text %q", tc.code, tc.wantText)
@@ -528,18 +527,17 @@ func TestThreadInfoSiblingPanelsRoutesAndPreviews(t *testing.T) {
 func TestThreadInfoSingleStagePagesCompactHeaderAndNarrowWidth(t *testing.T) {
 	cases := []struct {
 		code          string
-		page          int
 		titleKey      string
 		anchorText    func(string) string
 		wantWidth     float32
 		wantMinHeight float32
 	}{
-		{"ThreadPanel-01", threadInfoPage, "Title", func(string) string { return "atlas-workspace" }, 420, 950},
-		{"ThreadPanel-02", threadInfoGitPage, "GitTitle", func(string) string { return "feature/review-markers" }, 360, 610},
-		{"ChangesPanel-01", threadInfoChangesPage, "ChangesTitle", func(string) string { return "view.go" }, 360, 610},
-		{"ThreadPanel-03", threadInfoArtifactsPage, "ArtifactsTitle", func(loc string) string { return threadInfoText(loc, "ArtifactSpecification") }, 360, 610},
-		{"FilePanel-01", threadInfoFilesPage, "FilesTitle", func(string) string { return "README.md" }, 760, 570},
-		{"ThreadPanel-04", threadInfoCollaborationPage, "CollabTitle", func(string) string { return "files-and-tabs" }, 380, 570},
+		{"ThreadPanel-01", "Title", func(string) string { return "atlas-workspace" }, 420, 950},
+		{"ThreadPanel-02", "GitTitle", func(string) string { return "feature/review-markers" }, 360, 610},
+		{"ChangesPanel-01", "ChangesTitle", func(string) string { return "view.go" }, 360, 610},
+		{"ThreadPanel-03", "ArtifactsTitle", func(loc string) string { return threadInfoText(loc, "ArtifactSpecification") }, 360, 610},
+		{"FilePanel-01", "FilesTitle", func(string) string { return "README.md" }, 760, 570},
+		{"ThreadPanel-04", "CollabTitle", func(string) string { return "files-and-tabs" }, 380, 570},
 	}
 	for _, tc := range cases {
 		for _, locale := range []string{"en", "zh-Hans"} {
@@ -567,8 +565,8 @@ func TestThreadInfoSingleStagePagesCompactHeaderAndNarrowWidth(t *testing.T) {
 				tt.Frame()
 
 				entry, ok := LookupCatalogCode(tc.code)
-				if !ok || s.Page != tc.page {
-					t.Fatalf("route %s landed on page %d, want %d", tc.code, s.Page, tc.page)
+				if !ok || s.Code != tc.code {
+					t.Fatalf("route %s landed on code %q", tc.code, s.Code)
 				}
 				mainTitle := displayName(locale, entry)
 				if !tt.HasText(mainTitle) {
@@ -614,7 +612,7 @@ func TestThreadInfoSingleStagePagesCompactHeaderAndNarrowWidth(t *testing.T) {
 					t.Helper()
 					section := secBox.Bounds()
 					inset := float32(1)
-					if tc.page == threadInfoPage {
+					if tc.code == "ThreadPanel-01" {
 						inset += 2 // The combined panel also pads its content.
 					}
 					for _, n := range tt.AccessAll() {
@@ -629,7 +627,7 @@ func TestThreadInfoSingleStagePagesCompactHeaderAndNarrowWidth(t *testing.T) {
 					t.Fatalf("%s has no centered %.0f-DIP panel at least %.0f DIP tall in %+v", tc.code, width, tc.wantMinHeight, section)
 				}
 				checkPanel(tc.wantWidth)
-				if tc.page == threadInfoFilesPage {
+				if tc.code == "FilePanel-01" {
 					mustClick(t, tt, threadInfoText(locale, "FilesWidthNarrow"))
 					tt.Frame()
 					tt.Frame()

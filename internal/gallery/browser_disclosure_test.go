@@ -183,7 +183,7 @@ func TestCatalogSearchAndDetailRevealDoNotSetModuleDefaults(t *testing.T) {
 	s.Query = "Button-01"
 	s.routeChanged()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(86))); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry("Button-01"))); !ok {
 		t.Fatal("search hid matching form")
 	}
 	group, ok := tt.AccessByRole(ui.RoleTreeItem, "操作与导航")

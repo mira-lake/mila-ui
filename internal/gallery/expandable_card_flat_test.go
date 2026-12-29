@@ -100,8 +100,8 @@ func TestFlatSectionsGallerySourceAndMountIsolation(t *testing.T) {
 	for index := 5; index <= 6; index++ {
 		code := fmt.Sprintf("ExpandableCard-%02d", index+1)
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.Index != 520+index-5 {
-			t.Fatalf("flat form changed reserved numeric identity: %+v", e)
+		if !ok {
+			t.Fatalf("flat form changed canonical code: %+v", e)
 		}
 		detail := s.expandableCardSections(index)
 		if detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {

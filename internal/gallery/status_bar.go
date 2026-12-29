@@ -14,10 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	statusBarPage = 806
-	statusBarID   = "status-bar"
-)
+const statusBarID = "status-bar"
 
 type statusBarCustomCacheKey struct {
 	locale      string
@@ -405,8 +402,7 @@ func (s *State) statusBarSections() documentDetail {
 
 func statusBarCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            statusBarPage,
-		ID:               statusBarID,
+		key:              statusBarID,
 		Name:             galleryText("zh-Hans", "catalog_status_bar_name"),
 		ShortName:        galleryText("zh-Hans", "catalog_status_bar_short"),
 		Purpose:          galleryText("zh-Hans", "catalog_status_bar_purpose"),

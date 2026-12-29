@@ -3,10 +3,10 @@
 `ui/editabletext` edits an ordinary name or short description in place as an
 atomic control. For AI rewrite proposals, see [Inline edit](inline-edit.md).
 
-| Code | Form | Slug | Page |
-| --- | --- | --- | --- |
-| `EditableText-01` | Editable Names | `editable-text-name` | 590 |
-| `EditableText-02` | Editable Description | `editable-text-description` | 591 |
+| Code | Form |
+| --- | --- |
+| `EditableText-01` | Editable Names |
+| `EditableText-02` | Editable Description |
 
 ## Ownership and adoption
 

@@ -18,7 +18,7 @@ func TestGaugeGalleryRegistrationUsageAndRenders(t *testing.T) {
 	for i, id := range gaugeIDs {
 		code := fmt.Sprintf("Gauge-%02d", i+1)
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.ID != id || e.NavigationGroup != "数据可视化" {
+		if !ok || e.key != id || e.NavigationGroup != "数据可视化" {
 			t.Fatalf("bad registration: %+v", e)
 		}
 		for _, width := range []int{390, 1280} {
@@ -426,7 +426,7 @@ func TestGaugeUnavailableCatalogSearch(t *testing.T) {
 			validationTarget(t, tt, ui.RoleTreeItem, tc.name+" · 05")
 			card := validationTarget(t, tt, ui.RoleButton, tc.name)
 			tt.ClickAt(card.Bounds.Center())
-			if s.Mode != "" || catalogEntry(s.Page).Code != "Gauge-05" {
+			if s.Mode != "" || catalogEntry(s.Code).Code != "Gauge-05" {
 				t.Fatalf("search for %q opened %s, want Gauge-05", tc.name, s.BrowserLocation())
 			}
 		})

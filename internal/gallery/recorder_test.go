@@ -65,7 +65,7 @@ func TestRecorderGalleryInteractionAndNativeEvidence(t *testing.T) {
 
 func TestRecorderRoutesAndIndependentGalleryOwners(t *testing.T) {
 	entry, ok := LookupCatalogCode("Recorder-01")
-	if !ok || entry.ID != recorderID || entry.Index != 448 || entry.NavigationModule != "录音" {
+	if !ok || entry.key != recorderID || entry.NavigationModule != "录音" {
 		t.Fatal("missing stable recorder identity")
 	}
 	for _, route := range []string{"#components/Recorder-01", "#components/module/recorder"} {
@@ -119,7 +119,7 @@ func TestRecorderCopiedUsageTracksSettings(t *testing.T) {
 
 func TestRecorderSlidingGalleryAndNativeEvidence(t *testing.T) {
 	entry, ok := LookupCatalogCode("Recorder-02")
-	if !ok || entry.ID != recorderIDs[1] || entry.Index != 449 {
+	if !ok || entry.key != recorderIDs[1] {
 		t.Fatal("missing sliding identity")
 	}
 	for _, dark := range []bool{false, true} {
@@ -157,7 +157,7 @@ func TestRecorderSlidingGalleryAndNativeEvidence(t *testing.T) {
 			}
 		}
 	}
-	for _, route := range []string{"#components/Recorder-02", "#components/recorder-sliding", "#components/449"} {
+	for _, route := range []string{"#components/Recorder-02"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation(route)
@@ -175,7 +175,7 @@ func TestRecorderSlidingGalleryAndNativeEvidence(t *testing.T) {
 
 func TestRecorderInPlaceGalleryAndRoute(t *testing.T) {
 	entry, ok := LookupCatalogCode("Recorder-03")
-	if !ok || entry.ID != recorderIDs[2] || entry.Index != 782 || entry.NavigationModule != "录音" {
+	if !ok || entry.key != recorderIDs[2] || entry.NavigationModule != "录音" {
 		t.Fatalf("missing in-place identity: %+v ok=%v", entry, ok)
 	}
 	presets := []struct {
@@ -246,7 +246,7 @@ func TestRecorderInPlaceGalleryAndRoute(t *testing.T) {
 			})
 		}
 	}
-	for _, route := range []string{"#components/Recorder-03", "#components/recorder-inplace", "#components/782"} {
+	for _, route := range []string{"#components/Recorder-03"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation(route)

@@ -155,7 +155,7 @@ func (s *State) todoSections() documentDetail {
 }
 
 func todoCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 730, ID: "ai-todo-popover", Name: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), ShortName: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), Purpose: galleryText("zh-Hans", "catalog_ai_todo_popover_purpose"),
+	return CatalogEntry{key: "ai-todo-popover", Name: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), ShortName: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), Purpose: galleryText("zh-Hans", "catalog_ai_todo_popover_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "AI 任务清单", Topic: "todo", Guide: "todo", sourceFile: "todo.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.todoSections() },
 	}

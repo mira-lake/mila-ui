@@ -13,10 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	floatInputID   = "input-float"
-	floatInputPage = 804
-)
+const floatInputID = "input-float"
 
 type floatInputDemo struct {
 	Basic          *ui.Signal[string]
@@ -346,8 +343,7 @@ func (s *State) floatInputDetail() documentDetail {
 
 func floatInputCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            floatInputPage,
-		ID:               floatInputID,
+		key:              floatInputID,
 		Name:             floatInputCopy("zh-Hans", "Name"),
 		ShortName:        floatInputCopy("zh-Hans", "Name"),
 		Purpose:          floatInputCopy("zh-Hans", "Purpose"),

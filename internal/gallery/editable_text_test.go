@@ -48,7 +48,7 @@ func TestEditableTextCatalogUsesBothLanguages(t *testing.T) {
 	defer s.Close()
 	for i, id := range editableTextIDs {
 		entry := editableTextCatalogEntry(i)
-		if entry.ID != id {
+		if entry.key != id {
 			t.Fatal("wrong form")
 		}
 		wantCode := compiledExample(fmt.Sprintf("EditableText-%02d", i+1))
@@ -138,7 +138,7 @@ func TestEditableTextGalleryRoutesKeepSeparateOwners(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			entry, ok := LookupCatalogID(id)
+			entry, ok := lookupCatalogKeyForTest(id)
 			if !ok {
 				t.Fatal("form missing from catalog")
 			}
@@ -169,7 +169,7 @@ func TestEditableTextGalleryRoutesKeepSeparateOwners(t *testing.T) {
 			if index == 0 {
 				edit(editableCopy("en", "ProjectLabel"), "Project in the card", preview, 1)
 			}
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			tt.Frame()
 			edit(label, "Value in the detail", detail, 0)
 			mustClick(t, tt, "Edit text: "+label)
@@ -180,7 +180,7 @@ func TestEditableTextGalleryRoutesKeepSeparateOwners(t *testing.T) {
 			title := sidebarBadge(entry) + " · " + sidebarLabel("en", entry)
 			mustClick(t, tt, galleryText("en", "browserContents01", map[string]any{"section": title}))
 			edit(label, "Value in the module", module, 0)
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			tt.Frame()
 			if detail.Fields[0].Editing() || detail.Fields[0].Draft() != "Value in the detail" {
 				t.Fatalf("return to detail resurrected departed draft: %q", detail.Fields[0].Draft())

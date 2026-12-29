@@ -725,8 +725,7 @@ func (s *State) projectNavigationSettingsSections() documentDetail {
 
 func projectNavigationSettingsCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            798,
-		ID:               projectNavigationSettingsID,
+		key:              projectNavigationSettingsID,
 		Name:             navSettingsCopy("zh-Hans", "Name"),
 		ShortName:        navSettingsCopy("zh-Hans", "Name"),
 		Purpose:          navSettingsCopy("zh-Hans", "Description"),

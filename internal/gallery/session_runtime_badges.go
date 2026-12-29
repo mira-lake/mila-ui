@@ -225,8 +225,7 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 
 func sessionRuntimeBadgesCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            793,
-		ID:               sessionRuntimeBadgesID,
+		key:              sessionRuntimeBadgesID,
 		Name:             sessionRuntimeCopy("zh-Hans", "Name"),
 		ShortName:        sessionRuntimeCopy("zh-Hans", "Name"),
 		Purpose:          sessionRuntimeCopy("zh-Hans", "Description"),

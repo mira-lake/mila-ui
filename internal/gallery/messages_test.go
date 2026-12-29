@@ -36,7 +36,7 @@ func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
 				s := New()
 				defer s.Close()
 				s.ComponentsOnly, s.Dark = true, dark
-				s.RestoreBrowserLocation("#components/input-text")
+				s.RestoreBrowserLocation("#components/Input-01")
 				tt := newGalleryTester(t, s.View, float32(width), 844)
 				mustClick(t, tt, "项目名称")
 				tt.Type("中文 draft")
@@ -80,7 +80,7 @@ func TestGalleryLanguageActionFallbackAndTranslatedSearch(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/input-text")
+	s.RestoreBrowserLocation("#components/Input-01")
 	requested := ""
 	s.ConfigureLanguage(func(tag string) { requested = tag })
 	tt := newGalleryTester(t, s.View, 390, 844)
@@ -108,7 +108,7 @@ func TestGalleryLanguageActionFallbackAndTranslatedSearch(t *testing.T) {
 		t.Fatal(got)
 	}
 	entries := SearchCatalog("plain input", "")
-	if !slices.ContainsFunc(entries, func(e CatalogEntry) bool { return e.ID == "input-text" }) {
+	if !slices.ContainsFunc(entries, func(e CatalogEntry) bool { return e.Code == "Input-01" }) {
 		t.Fatal("translated search changed identity or cannot find English name")
 	}
 }
@@ -135,23 +135,23 @@ func TestEnglishCatalogEntriesHaveNoChineseFallback(t *testing.T) {
 		purpose := catalogText("en", entry, "purpose")
 		summary := catalogSummary("en", entry)
 		if strings.TrimSpace(name) == "" || containsCJK(name) {
-			t.Errorf("%s (%s): invalid English displayName %q", entry.Code, entry.ID, name)
+			t.Errorf("%s (%s): invalid English displayName %q", entry.Code, entry.key, name)
 		}
 		if strings.TrimSpace(purpose) == "" || containsCJK(purpose) {
-			t.Errorf("%s (%s): invalid English purpose %q", entry.Code, entry.ID, purpose)
+			t.Errorf("%s (%s): invalid English purpose %q", entry.Code, entry.key, purpose)
 		}
 		if strings.TrimSpace(summary) == "" || containsCJK(summary) {
-			t.Errorf("%s (%s): invalid English summary %q", entry.Code, entry.ID, summary)
+			t.Errorf("%s (%s): invalid English summary %q", entry.Code, entry.key, summary)
 		}
 		if zhPurpose := catalogText("zh-Hans", entry, "purpose"); strings.TrimSpace(zhPurpose) == "" {
-			t.Errorf("%s (%s): empty zh-Hans purpose", entry.Code, entry.ID)
-		} else if _, mapped := catalogPurposeKeys[entry.ID]; mapped && entry.Purpose != "" && zhPurpose != entry.Purpose {
-			t.Errorf("%s (%s): mapped zh-Hans purpose %q drifted from entry.Purpose %q", entry.Code, entry.ID, zhPurpose, entry.Purpose)
+			t.Errorf("%s (%s): empty zh-Hans purpose", entry.Code, entry.key)
+		} else if _, mapped := catalogPurposeKeys[entry.key]; mapped && entry.Purpose != "" && zhPurpose != entry.Purpose {
+			t.Errorf("%s (%s): mapped zh-Hans purpose %q drifted from entry.Purpose %q", entry.Code, entry.key, zhPurpose, entry.Purpose)
 		}
 	}
 
 	// Explicit PurposeKey overrides entry.Purpose for custom entries.
-	custom := CatalogEntry{ID: "custom-probe", EnglishName: "Custom Probe", Purpose: "中文回退", PurposeKey: "quotaPoolRailPurpose"}
+	custom := CatalogEntry{key: "custom-probe", EnglishName: "Custom Probe", Purpose: "中文回退", PurposeKey: "quotaPoolRailPurpose"}
 	if got := catalogText("en", custom, "purpose"); got == "" || containsCJK(got) {
 		t.Fatalf("PurposeKey did not resolve English translation: %q", got)
 	}

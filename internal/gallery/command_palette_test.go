@@ -14,7 +14,7 @@ import (
 
 func TestCommandPaletteCatalogAndDemo(t *testing.T) {
 	e, ok := LookupCatalogCode("CommandPalette-01")
-	if !ok || e.Index != 450 || e.ID != "command-palette" || e.NavigationModule != "命令面板" {
+	if !ok || e.key != "command-palette" || e.NavigationModule != "命令面板" {
 		t.Fatal("missing standard palette registration")
 	}
 	for _, lang := range []string{"en", "zh-Hans"} {

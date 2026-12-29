@@ -10,7 +10,7 @@ import (
 
 func TestCatalogRelevanceAndRestoration(t *testing.T) {
 	for _, tc := range []struct{ query, code string }{
-		{"DatePicker-01", "DatePicker-01"}, {"date-picker-basic", "DatePicker-01"},
+		{"DatePicker-01", "DatePicker-01"},
 		{"词与字符级 Diff", "TextDiff-01"},
 		{"Custom Code Completions", "CodeEditor-08"},
 		{"Verification Code Input", "CodeInput-01"},
@@ -43,7 +43,7 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 			t.Fatalf("AND/filter leak: %s", e.Code)
 		}
 	}
-	if len(browserMatches("date-picker-basic impossible-word", "")) != 0 {
+	if len(browserMatches("日期 impossible-word", "")) != 0 {
 		t.Fatal("OR replaced AND")
 	}
 	if len(browserMatches("DatePicker-01", "操作与导航")) != 0 {
@@ -51,7 +51,7 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 	}
 	normal := browserMatches("", "")
 	browserMatches("日期", "")
-	if !slices.EqualFunc(normal, browserMatches(" \t\n", ""), func(a, b CatalogEntry) bool { return a.ID == b.ID }) {
+	if !slices.EqualFunc(normal, browserMatches(" \t\n", ""), func(a, b CatalogEntry) bool { return a.Code == b.Code }) {
 		t.Fatal("whitespace did not restore normal order")
 	}
 }
@@ -160,7 +160,7 @@ func TestCatalogDiscoveryFromSearchField(t *testing.T) {
 				}
 			}
 			tt.ClickAt(result.Bounds.Center())
-			if s.Mode != "" || s.Page != entry.Index || s.Browser.NavigationOpen {
+			if s.Mode != "" || s.Code != entry.Code || s.Browser.NavigationOpen {
 				t.Fatalf("result did not open its form: %s", s.BrowserLocation())
 			}
 			purpose := catalogText(tc.locale, entry, "purpose")
@@ -177,7 +177,7 @@ func TestCatalogDiscoveryFromSearchField(t *testing.T) {
 				}
 			}
 			if tc.code == "CodeEditor-08" {
-				editor := s.CodeEditors.Forms[codeEditorIndex(entry.ID)].Views[0]
+				editor := s.CodeEditors.Forms[codeEditorIndex(entry.key)].Views[0]
 				if !strings.Contains(editor.Buffer.String(), "你好，世界") {
 					t.Fatal("code specimen lost its Unicode example")
 				}
@@ -224,7 +224,7 @@ func TestRankedCatalogActualProjection(t *testing.T) {
 			t.Fatalf("best card not on first screen: %s %v", first.Code, bounds)
 		}
 		// A mounted row is the actual viewport projection, not the search slice.
-		if len(s.Browser.CatalogMountedRows) == 0 || s.Browser.CatalogMountedRows[0].entries[0].ID != first.ID {
+		if len(s.Browser.CatalogMountedRows) == 0 || s.Browser.CatalogMountedRows[0].entries[0].Code != first.Code {
 			t.Fatalf("card projection disagrees with sidebar: %s", first.Code)
 		}
 	}

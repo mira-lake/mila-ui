@@ -294,5 +294,5 @@ func (s *State) contextWindowSections() documentDetail {
 	}
 }
 func contextWindowCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 229, ID: contextWindowID, Name: windowCopy("zh-Hans", "Name"), ShortName: windowCopy("zh-Hans", "Name"), Purpose: windowCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "上下文窗口", Category: "上下文与用量", Topic: "context-window", Guide: "context-meter", sourceFile: "context_window.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.contextWindowSections() }}
+	return CatalogEntry{key: contextWindowID, Name: windowCopy("zh-Hans", "Name"), ShortName: windowCopy("zh-Hans", "Name"), Purpose: windowCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "上下文窗口", Category: "上下文与用量", Topic: "context-window", Guide: "context-meter", sourceFile: "context_window.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.contextWindowSections() }}
 }

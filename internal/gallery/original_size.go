@@ -48,7 +48,7 @@ func (s *State) originalSizeHeader(key string) {
 }
 
 func (s *State) browserOriginalSize() {
-	switch catalogEntry(s.window.route.Peek().page).ID {
+	switch catalogEntry(s.window.route.Peek().code).key {
 	case composerAttachmentsID:
 		s.composerOriginalSize()
 	case composerConversationID:

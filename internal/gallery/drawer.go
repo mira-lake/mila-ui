@@ -333,7 +333,7 @@ func (s *State) drawerSections(index int) documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.Drawers.Modules[index]
 	}
-	title := rawCatalogText(s.locale, CatalogEntry{ID: drawerIDs[index]}, "name")
+	title := rawCatalogText(s.locale, CatalogEntry{key: drawerIDs[index]}, "name")
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
@@ -348,6 +348,6 @@ func drawerCatalogEntry(index int) CatalogEntry {
 	id := drawerIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	name := galleryText("zh-Hans", key+"_name")
-	return CatalogEntry{Index: 623 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "抽屉", Category: "布局与容器", Topic: "drawer", Guide: "drawer", sourceFile: "drawer.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "抽屉", Category: "布局与容器", Topic: "drawer", Guide: "drawer", sourceFile: "drawer.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.drawerSections(index) }}
 }

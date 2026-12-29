@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/ast"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/internal/catalogref"
@@ -100,23 +99,7 @@ func catalogReferences(catalog componentCatalog, query string) []form {
 		return nil
 	}
 	code := func(v string) string { return catalog.byCode[strings.ToLower(v)].Code }
-	route := func(v string) string {
-		if v == "" {
-			return ""
-		}
-		if match := code(v); match != "" {
-			return match
-		}
-		if match := catalog.byID[v]; match != "" {
-			return match
-		}
-		page, err := strconv.Atoi(v)
-		if err != nil {
-			return ""
-		}
-		return catalog.byPage[page]
-	}
-	_, codes := catalogref.Read(query, code, route)
+	_, codes := catalogref.Read(query, code)
 	out := make([]form, 0, len(codes))
 	for _, c := range codes {
 		out = append(out, catalog.byCode[strings.ToLower(c)])

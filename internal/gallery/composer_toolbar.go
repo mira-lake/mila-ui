@@ -553,8 +553,7 @@ func (s *State) composerToolbarSections() documentDetail {
 
 func composerToolbarCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            746,
-		ID:               composerToolbarID,
+		key:              composerToolbarID,
 		Name:             composerToolbarCopy("zh-Hans", "Title"),
 		ShortName:        composerToolbarCopy("zh-Hans", "Title"),
 		Purpose:          composerToolbarCopy("zh-Hans", "Purpose"),

@@ -19,14 +19,14 @@ type browserState struct {
 	catalogTarget                                            *ui.Signal[string]
 	catalogViewport                                          ui.Element
 	documentStageProbe                                       func(string, ui.Element)
-	catalogMountProbe                                        func(int)
+	catalogMountProbe                                        func(string)
 	catalogLayoutRevision                                    uint64
 	OriginalSizeOpen, RestoreOriginalSizeFocus               bool
 	DocumentSourceRef, DocumentSourceFile, DocumentSourceURL string
 	CatalogBuilt, DetailBuilt                                bool
 	detailBody                                               ui.Element
 	detailRetained                                           bool
-	detailRetainedPage                                       int
+	detailRetainedCode                                       string
 	Expanded                                                 map[string]*bool
 	SearchExpanded                                           map[string]*bool
 	AutoExpanded                                             map[string]bool
@@ -42,17 +42,17 @@ type browserState struct {
 	NavigationOpen                                           bool
 	AppearanceDrawerOpen                                     bool
 	AppearanceDrawerScroll                                   *ui.ScrollState
-	Images                                                   map[int]ui.ImageSource
+	Images                                                   map[string]ui.ImageSource
 	ImageDark                                                bool
 	History                                                  []string
 	HistoryAt                                                int
 	Navigate                                                 func(string, bool)
 	Go                                                       func(int)
 	Module, lastRenderedModule                               string
-	Documents                                                map[int]*documentState
+	Documents                                                map[string]*documentState
 	ModuleDocuments                                          map[string]*documentState
 	HasDocOverride                                           bool
-	DocOverridePage                                          int
+	DocOverrideCode                                          string
 	ModuleStageOnly, ModuleStageHidden                       bool
 	deferringCode                                            bool
 	deferredCode                                             []deferredCodeEntry
@@ -60,9 +60,9 @@ type browserState struct {
 	captureExampleCode                                       func(string)
 	navNodes                                                 []sidebar.SidebarNode
 	navLocale, navQuery, navPinnedTarget                     string
-	VisitedCatalogCards                                      map[int]bool
-	InteractedCatalogCards                                   map[int]bool
-	CatalogCardHandles                                       map[int]*catalogCardHandles
+	VisitedCatalogCards                                      map[string]bool
+	InteractedCatalogCards                                   map[string]bool
+	CatalogCardHandles                                       map[string]*catalogCardHandles
 	CatalogRowHeights                                        map[catalogRowKey]float32
 	catalogLastViewportH                                     float32
 	catalogPlan                                              catalogLayoutPlan
@@ -73,7 +73,7 @@ type browserState struct {
 	CatalogLayoutLocale                                      string
 	CatalogLayoutQuery, CatalogLayoutCategory                string
 	CatalogLayoutFont                                        string
-	CatalogTitleOverflow                                     map[int]bool
+	CatalogTitleOverflow                                     map[string]bool
 	CatalogTitleLayout                                       catalogTitleLayout
 	CatalogFilterReady                                       bool
 	CatalogFilterQuery, CatalogFilterCategory                string
@@ -203,7 +203,7 @@ func (s *State) leaveCurrentView() {
 	s.Browser.componentsMenu.Set(false)
 }
 
-// BrowserLocation is a stable fragment; page indices retain their CLI meaning.
+// BrowserLocation returns the canonical fragment route for the current view.
 func (s *State) BrowserLocation() string {
 	switch s.Mode {
 	case "home":
@@ -222,7 +222,7 @@ func (s *State) BrowserLocation() string {
 	if s.Mode == "module" && s.Browser.Module != "" {
 		path += "/module/" + browserModuleSlug(s.Browser.Module)
 	} else if s.Mode == "" {
-		path += "/" + catalogEntry(s.Page).Code
+		path += "/" + catalogEntry(s.Code).Code
 	}
 	if len(v) > 0 {
 		path += "?" + v.Encode()
@@ -252,12 +252,12 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 		s.publishBrowserRoute()
 		return
 	}
-	page := -1
+	code := ""
 	modTarget := ""
 	if n, found := strings.CutPrefix(u.Path, "components/"); found {
 		// The former approval module contained only the command review.
 		if strings.EqualFold(n, "module/request-review") {
-			n = "request-review"
+			n = "Approval-01"
 		}
 		if m, isMod := strings.CutPrefix(n, "module/"); isMod {
 			modKey, ok := lookupBrowserModule(m)
@@ -266,11 +266,11 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 			}
 			modTarget = modKey
 		} else {
-			entry, ok := catalogLocator(n)
+			entry, ok := LookupCatalogCode(n)
 			if !ok {
 				return
 			}
-			page = entry.Index
+			code = entry.Code
 		}
 	} else if u.Path != "components" {
 		return
@@ -284,12 +284,12 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 		}
 		s.Mode = "module"
 		s.Browser.Module = modTarget
-	} else if page >= 0 {
-		if page != s.Page {
+	} else if code != "" {
+		if code != s.activeCode() {
 			s.Browser.InfoScroll.ScrollTo(0, 0)
 		}
 		s.Mode = ""
-		s.Page = page
+		s.Code = code
 	}
 	params := u.Query()
 	s.Query = params.Get("q")
@@ -326,8 +326,8 @@ func (s *State) browserModuleOpen(group, module string) *bool {
 	}
 	if s.Browser.Expanded[key] == nil {
 		// Overview modules start closed. Explicit detail views reveal their form,
-		// including native -page launches.
-		entry := catalogEntry(s.Page)
+		// including native -code launches.
+		entry := catalogEntry(s.Code)
 		open := s.Mode == "" && group == navigationGroup(entry) && module == entry.NavigationModule
 		s.Browser.Expanded[key] = &open
 		if open {
@@ -342,7 +342,7 @@ func (s *State) browserGroupOpen(group string) *bool {
 		s.Browser.Expanded = make(map[string]*bool)
 	}
 	if s.Browser.Expanded[group] == nil {
-		open := group == browserGroup(s.Page)
+		open := group == browserGroup(s.Code)
 		switch s.Mode {
 		case "catalog":
 			open = group == browserGroups[0]
@@ -404,7 +404,7 @@ func (s *State) openChannel(id string) {
 		s.navigateHome()
 	case "catalog":
 		s.Browser.componentsMenu.Set(false)
-		s.browserNavigate(-1, "~")
+		s.browserNavigate("", "~")
 	case "design":
 		s.Browser.componentsMenu.Set(false)
 		s.browserNavigateModule(browserModuleKey("视觉与动效", "设计基础"))
@@ -422,23 +422,23 @@ func browserIsDesignFoundations(r galleryRoute) bool {
 		return r.module == browserModuleKey("视觉与动效", "设计基础")
 	}
 	if r.mode == "" {
-		e, ok := LookupCatalogPage(r.page)
+		e, ok := LookupCatalogCode(r.code)
 		return ok && e.NavigationModule == "设计基础"
 	}
 	return false
 }
 
-func (s *State) browserNavigate(page int, group string) {
-	s.navigateBrowser(page, group, false)
+func (s *State) browserNavigate(code, group string) {
+	s.navigateBrowser(code, group, false)
 }
 
 func (s *State) browserNavigateReference(target CatalogEntry) {
 	entries, _ := s.cachedCatalogProjection().groupSubsections(navigationGroup(target))
-	excluded := !catalogEntriesContain(entries, target.Index)
-	s.navigateBrowser(target.Index, "~", excluded)
+	excluded := !catalogEntriesContain(entries, target.Code)
+	s.navigateBrowser(target.Code, "~", excluded)
 }
 
-func (s *State) navigateBrowser(page int, group string, clearFilters bool) {
+func (s *State) navigateBrowser(code, group string, clearFilters bool) {
 	s.leaveCurrentView()
 	s.browserRemember(true)
 	// Journal the origin before revealing a destination outside its filters.
@@ -447,11 +447,12 @@ func (s *State) navigateBrowser(page int, group string, clearFilters bool) {
 	}
 	s.Mode = "catalog"
 	s.Browser.CatalogActiveTarget = ""
-	if page >= 0 {
-		if page != s.Page {
+	if code != "" {
+		canonical := catalogEntry(code).Code
+		if canonical != s.activeCode() {
 			s.Browser.InfoScroll.ScrollTo(0, 0)
 		}
-		s.Page = page
+		s.Code = canonical
 		s.Mode = ""
 		s.Browser.dismissHelp.Set(true)
 	}
@@ -674,7 +675,7 @@ func (s *State) documentSurface(outline []documentOutlineItem, module bool, body
 		return max(0, width)
 	})
 	d := s.activeContentsState()
-	measure := catalogEntry(s.Page).Measure
+	measure := catalogEntry(s.Code).Measure
 	content := ui.NewMemo(func() float32 {
 		if module {
 			_, width, _ := browserModuleLayout(available.Get())
@@ -698,8 +699,8 @@ func (s *State) documentSurface(outline []documentOutlineItem, module bool, body
 	}
 	tok := uitheme.TokensOf()
 	contents := func() { s.browserContents(d, outline) }
-	if !module && catalogEntry(s.Page).ID == "tool-call" {
-		entry := catalogEntry(s.Page)
+	if !module && catalogEntry(s.Code).key == "tool-call" {
+		entry := catalogEntry(s.Code)
 		route := s.toolCall.overviewRoute()
 		contents = func() {
 			ui.DynamicOn(route.Get, func(string) {

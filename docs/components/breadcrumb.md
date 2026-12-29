@@ -125,13 +125,13 @@ The root is a named native Navigation landmark. The final location carries
 `CurrentPage`, with no Tab stop. Enabled ancestor links and menu buttons retain
 native focus and roles.
 
-| Code | Form | Entry slug | Page index |
-| --- | --- | --- | --- |
-| Breadcrumb-01 | Basic | breadcrumb-basic | 163 |
-| Breadcrumb-02 | Custom separator | breadcrumb-separator | 164 |
-| Breadcrumb-03 | Icons | breadcrumb-icons | 165 |
-| Breadcrumb-04 | Destination dropdown | breadcrumb-dropdown | 166 |
-| Breadcrumb-05 | Folded ancestors | breadcrumb-collapsed | 167 |
+| Code | Form |
+| --- | --- |
+| `Breadcrumb-01` | Basic |
+| `Breadcrumb-02` | Custom separator |
+| `Breadcrumb-03` | Icons |
+| `Breadcrumb-04` | Destination dropdown |
+| `Breadcrumb-05` | Folded ancestors |
 
 The [public breadcrumb tests](../../tests/breadcrumb) exercise destination changes, disabled ancestors, keyboard navigation and folding in a narrow row.
 

@@ -13,8 +13,8 @@ import (
 
 func TestSegmentedGalleryFormsCodeAndIsolation(t *testing.T) {
 	for i, id := range segmentedIDs {
-		e := catalogEntry(segmentedPageIndex(i))
-		if e.ID != id || e.Legacy || e.sections == nil || navigationGroup(e) == pendingGroup {
+		e := catalogEntry(fmt.Sprintf("Segmented-%02d", i+1))
+		if e.key != id || e.Legacy || e.sections == nil || navigationGroup(e) == pendingGroup {
 			t.Fatalf("incomplete registration: %+v", e)
 		}
 		for _, width := range []int{390, 1440} {
@@ -221,7 +221,7 @@ func TestSegmentedMenuClosesOnBrowserHistory(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleMenuItemRadio, shell); !ok || !d.MenuOpen.Peek() || d.MenuKind.Peek() != "shell" || d.Selected.Peek() != "terminal" {
 		t.Fatal("menu did not reopen with the selected choice")
 	}
-	s.RestoreBrowserLocation("#components/checkbox")
+	s.RestoreBrowserLocation("#components/Checkbox-01")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleMenuItemRadio, shell); ok || d.MenuOpen.Peek() || !tt.HasText(galleryText("zh-Hans", "checkUsage")) {
 		t.Fatal("menu remained over the next route")

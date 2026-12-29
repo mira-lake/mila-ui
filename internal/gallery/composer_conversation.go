@@ -657,7 +657,7 @@ func (s *State) composerConversationSections() documentDetail {
 
 func composerConversationCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: 770, ID: composerConversationID, Name: galleryText("zh-Hans", "composerConversationTitle"),
+		key: composerConversationID, Name: galleryText("zh-Hans", "composerConversationTitle"),
 		ShortName:       galleryText("zh-Hans", "composerConversationTitle"),
 		Purpose:         galleryText("zh-Hans", "catalog_composer_conversation_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "AI 输入框", Category: "AI 输入",

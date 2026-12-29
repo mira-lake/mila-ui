@@ -24,7 +24,6 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		{"helptip", "helptip", []string{"ui/helptip"}, []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
 		{"ui/helptip", "helptip", []string{"ui/helptip"}, []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
 		{"SlideConfirm-01", "button", buttonPkgs, []string{"Button-01", "SlideConfirm-01", "UndoButton-03"}, buttonHeading},
-		{"button-hold-archive", "button", buttonPkgs, []string{"Button-01", "SlideConfirm-01", "UndoButton-03"}, buttonHeading},
 		// A combined guide must be indexed under secondary packages too.
 		{"ui/holdbutton", "button", buttonPkgs, []string{"Button-01", "SlideConfirm-01", "UndoButton-03"}, buttonHeading},
 		{"pixelbutton", "button", buttonPkgs, []string{"Button-01", "SlideConfirm-01", "UndoButton-03"}, buttonHeading},
@@ -92,23 +91,6 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		})
 	}
 
-	// Verify form ID lookup for HelpTip-01 and Composer-07 as well.
-	catalog := sharedCheckoutCatalog(t)
-	for _, tc := range []struct{ code, slug string }{
-		{"HelpTip-01", "helptip"},
-		{"Composer-07", "composer"},
-	} {
-		id := catalog.byCode[strings.ToLower(tc.code)].id
-		if id == "" {
-			t.Fatalf("missing ID for %s", tc.code)
-		}
-		var got componentGuideResult
-		readToolResult(t, source, "get_component_guide", fmt.Sprintf(`{"target":%q}`, id), &got)
-		if len(got.Guides) != 1 || got.Guides[0].Slug != tc.slug {
-			t.Fatalf("form ID %s -> %+v, want slug %s", id, got, tc.slug)
-		}
-	}
-
 	// Verify get_component_example returns guide_paths for authored forms.
 	var helptipExample componentExample
 	readToolResult(t, source, "get_component_example", `{"target":"HelpTip-01"}`, &helptipExample)
@@ -116,8 +98,8 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		t.Errorf("HelpTip-01 guide_paths = %v", helptipExample.GuidePaths)
 	}
 
-	// Unknown targets return a tool error.
-	for _, bad := range []string{"NoSuchForm-01", "does-not-exist", "ui/not-a-package", "../../README.md"} {
+	// Unknown and retired entry-slug / numeric-page targets return a tool error.
+	for _, bad := range []string{"NoSuchForm-01", "does-not-exist", "ui/not-a-package", "../../README.md", "button-hold-archive", "helptip-markdown", "composer-conversation", "86"} {
 		raw, rpcErr := callTestTool(t, source, "get_component_guide", fmt.Sprintf(`{"target":%q}`, bad))
 		if rpcErr != nil || !raw.(toolResult).IsError {
 			t.Errorf("target %q: want tool error, got %v, %v", bad, raw, rpcErr)
@@ -135,13 +117,13 @@ import "strings"
 
 var catalogEntries = organizeCatalog([]CatalogEntry{
 	{Code: "Dialog-01", EnglishName: "Dialog", Name: "Dialog", Topic: "dialog", Guide: "dialog",
-		ID: "dialog-confirm", Index: 1, sourceFile: "catalog.go"},
+		key: "dialog-confirm", sourceFile: "catalog.go"},
 	{Code: "Drawer-01", EnglishName: "Drawer", Name: "Drawer", Topic: "drawer", Guide: "drawer",
-		ID: "drawer-right", Index: 2, sourceFile: "catalog.go"},
+		key: "drawer-right", sourceFile: "catalog.go"},
 	{Code: "ModelPicker-01", EnglishName: "Model Selector", Name: "Model Selector", Topic: "model-selector", Guide: "model-selector",
-		ID: "model-selector-panel", Index: 3, sourceFile: "catalog.go"},
+		key: "model-selector-panel", sourceFile: "catalog.go"},
 	{Code: "Unauthored-01", EnglishName: "Unauthored", Name: "Unauthored", Topic: "unauthored", Guide: "unauthored",
-		ID: "unauthored-form", Index: 4, sourceFile: "catalog.go"},
+		key: "unauthored-form", sourceFile: "catalog.go"},
 })
 var browserGroups = []string{"Controls"}
 var navigationEnglishNames = map[string]string{"Controls": "Controls"}
@@ -220,12 +202,9 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	if onlyDialog := decodeGuide("Dialog-01"); len(onlyDialog.Guides) != 1 || onlyDialog.Guides[0].Slug != "dialog" || !slices.Equal(onlyDialog.Guides[0].Forms, []string{"Dialog-01"}) {
 		t.Fatalf("Dialog-01 guide = %+v", onlyDialog)
 	}
-	if byID := decodeGuide("drawer-right"); len(byID.Guides) != 1 || byID.Guides[0].Slug != "drawer" {
-		t.Fatalf("drawer-right guide = %+v", byID)
-	}
 
-	// Model selection resolves by slug, form code, form ID, and package.
-	for _, target := range []string{"model-selector", "ModelPicker-01", "model-selector-panel", "x/modelpicker", "modelpicker"} {
+	// Model selection resolves by slug, form code, and package.
+	for _, target := range []string{"model-selector", "ModelPicker-01", "x/modelpicker", "modelpicker"} {
 		got := decodeGuide(target)
 		if len(got.Guides) != 1 || got.Guides[0].Slug != "model-selector" ||
 			!slices.Equal(got.Guides[0].Packages, []string{"x/modelpicker"}) ||
@@ -234,8 +213,8 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 		}
 	}
 
-	// Unauthored guide and unknown targets return tool errors (never empty list).
-	for _, bad := range []string{"Unauthored-01", "unauthored", "ui/unauthored", "unknown-slug"} {
+	// Unauthored guide, retired entry slugs, and unknown targets return tool errors (never empty list).
+	for _, bad := range []string{"Unauthored-01", "unauthored", "ui/unauthored", "unknown-slug", "drawer-right", "model-selector-panel"} {
 		if res := call("get_component_guide", fmt.Sprintf(`{"target":%q}`, bad)); !res.IsError {
 			t.Errorf("target %q should fail, got %+v", bad, res)
 		}

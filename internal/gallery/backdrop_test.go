@@ -8,7 +8,7 @@ import (
 
 func TestBackdropGalleryRegistrationAndControls(t *testing.T) {
 	e, ok := LookupCatalogCode("Backdrop-01")
-	if !ok || e.Legacy || e.Index != backdropPage || e.NavigationGroup != "视觉与动效" ||
+	if !ok || e.Legacy || e.NavigationGroup != "视觉与动效" ||
 		e.NavigationModule != "交互底纹" || e.Guide != "backdrop" || e.sections == nil {
 		t.Fatalf("unexpected Backdrop-01 catalog entry: %+v ok=%v", e, ok)
 	}

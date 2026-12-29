@@ -32,19 +32,19 @@ var browserPreviewFiles embed.FS
 // scrolling or detail visits. Unvisited offscreen cards and model-bound
 // read-only previews do not mount here.
 func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
-	if !e.LivePreview || !s.Browser.VisitedCatalogCards[e.Index] || !s.Browser.InteractedCatalogCards[e.Index] {
+	if !e.LivePreview || !s.Browser.VisitedCatalogCards[e.Code] || !s.Browser.InteractedCatalogCards[e.Code] {
 		return false
 	}
-	if e.Index == 2 || e.ID == "slider-input" || e.ID == "env-editor" || e.ID == composerShellID || e.ID == composerCompletionID || e.ID == composerAttachmentsID || e.ID == composerToolbarID || e.ID == modelSelectorSessionID || e.ID == modelSelectorBasicID || e.ID == modelSelectorCodexID {
+	if e.key == "slider-input" || e.key == "env-editor" || e.key == composerShellID || e.key == composerCompletionID || e.key == composerAttachmentsID || e.key == composerToolbarID || e.key == modelSelectorSessionID || e.key == modelSelectorBasicID || e.key == modelSelectorCodexID {
 		return true
 	}
 	if !e.Legacy && (e.Topic == "input" || e.Topic == "textarea") {
 		return true
 	}
-	if index := codeEditorIndex(e.ID); index >= 0 {
+	if index := codeEditorIndex(e.key); index >= 0 {
 		return s.CodeEditors.Previews[index] != nil
 	}
-	if index := fileTreeIndex(e.ID); index >= 0 {
+	if index := fileTreeIndex(e.key); index >= 0 {
 		d := s.FileTrees.Previews[index]
 		if d == nil {
 			return false
@@ -54,10 +54,10 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 		}
 		return true
 	}
-	if e.ID == contextPercentID || usageMeterIndex(e.ID) >= 0 || calendarIndex(e.ID) >= 0 || dateReelIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || reorderListIndex(e.ID) >= 0 {
+	if e.key == contextPercentID || usageMeterIndex(e.key) >= 0 || calendarIndex(e.key) >= 0 || dateReelIndex(e.key) >= 0 || sidebarIndex(e.key) >= 0 || tabsIndex(e.key) >= 0 || reorderListIndex(e.key) >= 0 {
 		return true
 	}
-	if e.ID == "tag-input-suggestions" || e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" || e.ID == colorPickerID {
+	if e.key == "tag-input-suggestions" || e.key == "select-search" || e.key == "select-multiple-search" || e.key == "tag-editable" || e.key == colorPickerID {
 		return true
 	}
 	return false
@@ -82,42 +82,56 @@ type previewSpec struct {
 	index int
 }
 
-var catalogCardRenderers map[string]previewSpec
+var catalogCardRenderers []previewSpec
 
 func init() {
-	catalogCardRenderers = make(map[string]previewSpec, len(catalogEntries))
+	catalogCardRenderers = make([]previewSpec, len(catalogEntries))
 	for _, e := range catalogEntries {
-		catalogCardRenderers[e.ID] = selectCatalogPreview(e)
+		catalogCardRenderers[e.slot] = selectCatalogPreview(e)
 	}
 }
 
 func (s *State) browserPreview(e CatalogEntry) {
-	if spec := catalogCardRenderers[e.ID]; spec.draw != nil {
+	if e.slot >= 0 && e.slot < len(catalogCardRenderers) && catalogEntries[e.slot].key == e.key {
+		if spec := catalogCardRenderers[e.slot]; spec.draw != nil {
+			spec.draw(s, spec.index)
+			return
+		}
+	}
+	if e.Code != "" {
+		if resolved, ok := LookupCatalogCode(e.Code); ok {
+			if spec := catalogCardRenderers[resolved.slot]; spec.draw != nil {
+				spec.draw(s, spec.index)
+				return
+			}
+		}
+	}
+	if spec := selectCatalogPreview(e); spec.draw != nil {
 		spec.draw(s, spec.index)
 		return
 	}
 	ui.Text(browserLabel("previewOpenExample")).Style(style.TextColor(style.Palette.TextMuted))
 }
 
-func (s *State) staticCatalogPreview(page int) {
+func (s *State) staticCatalogPreview(code string) {
 	c := ui.Current()
 	ui.DynamicOn(func() bool { return c.Theme().Dark }, func(dark bool) {
 		b := &s.Browser
 		if b.Images == nil || b.ImageDark != dark {
-			b.Images = make(map[int]ui.ImageSource)
+			b.Images = make(map[string]ui.ImageSource)
 			b.ImageDark = dark
 		}
-		src := b.Images[page]
+		src := b.Images[code]
 		if src == nil {
 			mode := "light"
 			if dark {
 				mode = "dark"
 			}
-			data, err := browserPreviewFiles.ReadFile(fmt.Sprintf("preview-assets/%s-%02d.png", mode, page))
+			data, err := browserPreviewFiles.ReadFile(fmt.Sprintf("preview-assets/%s-%s.png", mode, code))
 			if err == nil {
 				src, err = ui.DecodeImage(data)
 				if err == nil {
-					b.Images[page] = src
+					b.Images[code] = src
 				}
 			}
 		}
@@ -154,8 +168,8 @@ func editableTextPreviewIndex(id string) int { return stringIndex(editableTextID
 func identityMenuPreviewIndex(id string) int { return stringIndex(identityMenuIDs[:], id) }
 func paginationPreviewIndex(id string) int   { return stringIndex(paginationIDs[:], id) }
 
-func previewStatic(s *State, page int) { s.staticCatalogPreview(page) }
-func previewNamed(s *State, page int)  { s.renderNamedPreview(catalogEntry(page).ID) }
+func previewStatic(s *State, slot int) { s.staticCatalogPreview(catalogEntries[slot].Code) }
+func previewNamed(s *State, slot int)  { s.renderNamedPreview(catalogEntries[slot].key) }
 
 func previewDivider(s *State, index int) {
 	renderDivider(index, s.Dividers.demo(index, true, false), true)
@@ -319,9 +333,9 @@ func previewShortcut(s *State, index int) {
 func previewPagination(s *State, index int) {
 	renderPaginationStage(&s.Paginations.Previews[index], index)
 }
-func previewConditionFilter(s *State, page int) {
-	e := catalogEntry(page)
-	index := stringIndex(conditionFilterPreviewIDs[:], e.ID)
+func previewConditionFilter(s *State, slot int) {
+	e := catalogEntries[slot]
+	index := stringIndex(conditionFilterPreviewIDs[:], e.key)
 	height := catalogPreviewHeight(e) - 2*catalogPreviewInset
 	ui.ScrollView().Key("conditions").Style(style.Width(style.Fill), style.MaxHeight(height)).Children(func() {
 		renderFilter(&s.Filters.Previews[index], index)
@@ -398,16 +412,16 @@ var indexedPreviewFamilies = [...]struct {
 
 func selectCatalogPreview(e CatalogEntry) previewSpec {
 	if !e.LivePreview {
-		return previewSpec{draw: previewStatic, index: e.Index}
+		return previewSpec{draw: previewStatic, index: e.slot}
 	}
-	id := e.ID
+	id := e.key
 	for _, family := range indexedPreviewFamilies {
 		if index := family.lookup(id); index >= 0 {
 			return previewSpec{draw: family.draw, index: index}
 		}
 	}
 	if stringIndex(conditionFilterPreviewIDs[:], id) >= 0 {
-		return previewSpec{draw: previewConditionFilter, index: e.Index}
+		return previewSpec{draw: previewConditionFilter, index: e.slot}
 	}
 	if !e.Legacy && (e.Topic == "input" || e.Topic == "textarea") {
 		return selectInputPreview(e)
@@ -415,10 +429,10 @@ func selectCatalogPreview(e CatalogEntry) previewSpec {
 	if spec := selectButtonPreview(e); spec.draw != nil {
 		return spec
 	}
-	if _, ok := LookupCatalogID(id); !ok {
+	if id == "" || e.slot < 0 || e.slot >= len(catalogEntries) || catalogEntries[e.slot].key != id {
 		return previewSpec{}
 	}
-	return previewSpec{draw: previewNamed, index: e.Index}
+	return previewSpec{draw: previewNamed, index: e.slot}
 }
 
 // Single-form previews share one binding. They need only the catalog ID,

@@ -248,8 +248,7 @@ func renderSpeechBubbleInlinePreview() {
 func speechBubbleInlineTagsCatalogEntry() CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(speechBubbleInlineTagsID, "-", "_")
 	return CatalogEntry{
-		Index:            800,
-		ID:               speechBubbleInlineTagsID,
+		key:              speechBubbleInlineTagsID,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_name"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

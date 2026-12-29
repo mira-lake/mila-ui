@@ -15,13 +15,20 @@ import (
 )
 
 func TestMessageImagesRoutes(t *testing.T) {
-	for _, locator := range []string{"SpeechBubble-04", "message-images-single", "632"} {
-		s := New()
-		s.RestoreBrowserLocation("#components/" + locator)
-		if s.Page != 632 || s.BrowserLocation() != "#components/SpeechBubble-04" {
-			t.Fatalf("locator did not reach attachment messages: %s %s", locator, s.BrowserLocation())
+	s := New()
+	s.RestoreBrowserLocation("#components/SpeechBubble-04")
+	if s.Code != "SpeechBubble-04" || s.BrowserLocation() != "#components/SpeechBubble-04" {
+		t.Fatalf("locator did not reach attachment messages: %s", s.BrowserLocation())
+	}
+	s.Close()
+	for _, retired := range []string{"message-images-single", "632"} {
+		r := New()
+		r.Mode = "catalog"
+		r.RestoreBrowserLocation("#components/" + retired)
+		if r.Mode != "catalog" {
+			t.Fatalf("retired locator %q unexpectedly opened %s", retired, r.BrowserLocation())
 		}
-		s.Close()
+		r.Close()
 	}
 	retiredAttachmentIDs := map[string]bool{
 		"message-images-compact":    true,
@@ -31,9 +38,9 @@ func TestMessageImagesRoutes(t *testing.T) {
 		"message-images-overflow":   true,
 	}
 	for _, e := range Catalog() {
-		if retiredAttachmentIDs[e.ID] || e.Index == 633 || e.Index == 634 || e.Index == 711 ||
+		if retiredAttachmentIDs[e.key] ||
 			(e.sourceFile == "message_images.go" && e.Code != "SpeechBubble-04") {
-			t.Fatalf("content-count form remains discoverable: %s (%s)", e.Code, e.ID)
+			t.Fatalf("content-count form remains discoverable: %s (%s)", e.Code, e.key)
 		}
 	}
 }

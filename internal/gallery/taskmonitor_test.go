@@ -20,7 +20,7 @@ func clickTaskMonitorPopover(t *testing.T, tt *ui.Tester) {
 
 func TestTaskMonitorGalleryDualSurfaceAndIndependentOwners(t *testing.T) {
 	entry, ok := LookupCatalogCode("TaskMonitor-01")
-	if !ok || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "后台进程" || entry.ID != "task-monitor" {
+	if !ok || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "后台进程" || entry.key != "task-monitor" {
 		t.Fatalf("unexpected catalog registration: ok=%v entry=%+v", ok, entry)
 	}
 

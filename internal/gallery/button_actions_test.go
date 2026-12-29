@@ -21,7 +21,7 @@ func TestActionButtonGalleryFormsAndNavigation(t *testing.T) {
 					s := New()
 					t.Cleanup(s.Close)
 					s.ComponentsOnly, s.Dark = true, dark
-					s.RestoreBrowserLocation("#components/" + id)
+					s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 					tt := newGalleryTester(t, s.View, float32(width), 844)
 					label := galleryText("zh-Hans", "actionCopyLabel")
 					for cycle := 0; cycle < 2; cycle++ {
@@ -36,7 +36,7 @@ func TestActionButtonGalleryFormsAndNavigation(t *testing.T) {
 						s.RestoreBrowserLocation("#components/module/button")
 						tt.Frame()
 						tt.Advance(4 * time.Second)
-						s.RestoreBrowserLocation("#components/" + id)
+						s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 						tt.Frame()
 					}
 					if directory := os.Getenv("MILA_BUTTON_EVIDENCE"); directory != "" {
@@ -57,7 +57,7 @@ func TestActionButtonGalleryFormsAndNavigation(t *testing.T) {
 					d := buttonExampleState(&s.ButtonFamily.Examples, id)
 					d.Disabled.Set(true)
 					d.Reduced.Set(true)
-					entry, _ := LookupCatalogID(id)
+					entry, _ := lookupCatalogKeyForTest(id)
 					detail := s.actionButtonDetail(id)
 					source := detail.resolveCode()
 					if detail.BuildCode != nil || source != compiledExample(entry.Code) {
@@ -88,18 +88,18 @@ func TestActionButtonDirectoryAndDocumentAreIndependent(t *testing.T) {
 		ui.Show(preview, func() {
 			s.browserPreview(entry)
 		}, func() {
-			renderActionButton(entry.ID, buttonExampleState(&s.ButtonFamily.Examples, entry.ID))
+			renderActionButton(entry.key, buttonExampleState(&s.ButtonFamily.Examples, entry.key))
 		})
 	}, 390, 120)
 	label := galleryText("zh-Hans", "actionBranchLabel")
 	mustClick(t, tt, label)
-	if buttonExampleState(&s.ButtonFamily.Examples, entry.ID).Last.Peek() == "" || buttonExampleState(&s.ButtonFamily.Previews, entry.ID).Last.Peek() != "" {
+	if buttonExampleState(&s.ButtonFamily.Examples, entry.key).Last.Peek() == "" || buttonExampleState(&s.ButtonFamily.Previews, entry.key).Last.Peek() != "" {
 		t.Fatal("document action leaked into directory")
 	}
 	preview.Set(true)
 	tt.Frame()
 	mustClick(t, tt, label)
-	if buttonExampleState(&s.ButtonFamily.Previews, entry.ID).Last.Peek() == "" {
+	if buttonExampleState(&s.ButtonFamily.Previews, entry.key).Last.Peek() == "" {
 		t.Fatal("directory preview is not interactive")
 	}
 }

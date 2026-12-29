@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -21,15 +22,13 @@ func TestImageViewerCatalogIdentitiesAndRoutes(t *testing.T) {
 	}
 	for i, code := range codes {
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != imageViewerIDs[i] || entry.Index != imageViewerBasePage+i || entry.EnglishName != names[i] || entry.NavigationModule != "图片查看器" {
+		if !ok || entry.key != imageViewerIDs[i] || entry.EnglishName != names[i] || entry.NavigationModule != "图片查看器" {
 			t.Fatalf("unexpected catalog registration for %s: ok=%v entry=%+v", code, ok, entry)
 		}
 		s := New()
-		for _, route := range []string{"#components/" + code, "#components/" + imageViewerIDs[i]} {
-			s.RestoreBrowserLocation(route)
-			if s.Page != imageViewerBasePage+i || s.Mode != "" {
-				t.Fatalf("route %s resolved to page=%d mode=%q", route, s.Page, s.Mode)
-			}
+		s.RestoreBrowserLocation("#components/" + code)
+		if s.Code != code || s.Mode != "" {
+			t.Fatalf("route #components/%s resolved to code=%q mode=%q", code, s.Code, s.Mode)
 		}
 		s.Close()
 	}
@@ -47,7 +46,7 @@ func TestImageViewerGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 		for index := range 2 {
 			s := New()
 			s.locale = locale
-			s.Page = imageViewerBasePage + index
+			s.Code = fmt.Sprintf("ImageViewer-%02d", index+1)
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 
 			tt := newGalleryTester(t, func() {
@@ -115,7 +114,7 @@ func TestImageViewerHistoryNavigationClosesModal(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	route := "#components/" + imageViewerIDs[0]
+	route := "#components/ImageViewer-01"
 	s.RestoreBrowserLocation(route)
 	tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},

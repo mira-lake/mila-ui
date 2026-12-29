@@ -19,7 +19,7 @@ import (
 func TestDateReelCatalogAndDemos(t *testing.T) {
 	for i, code := range dateReelCodes {
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.Index != dateReelCatalogIndex(i) || e.ID != dateReelIDs[i] || e.EnglishName != dateReelEnglish[i] {
+		if !ok || e.key != dateReelIDs[i] || e.EnglishName != dateReelEnglish[i] {
 			t.Fatalf("unexpected registration for %s: %+v (ok=%v)", code, e, ok)
 		}
 		if e.NavigationGroup != "选择与日期" || e.NavigationModule != "日期时间滚轮" || e.Topic != "date-reel" {
@@ -189,7 +189,6 @@ func TestGenerateDateReelBrowserPreviews(t *testing.T) {
 		t.Skip("explicit asset generation only")
 	}
 	for _, index := range []int{0, 1} {
-		page := 456 + index
 		for _, dark := range []bool{false, true} {
 			mode := "light"
 			if dark {
@@ -222,7 +221,7 @@ func TestGenerateDateReelBrowserPreviews(t *testing.T) {
 			halfH := min(88, (stageBottom-stageTop)/2)
 			cropRect := image.Rect(0, centerY-halfH, canvasW, centerY+halfH)
 			img := tt.Image().SubImage(cropRect)
-			f, err := os.Create(fmt.Sprintf("preview-assets/%s-%02d.png", mode, page))
+			f, err := os.Create(fmt.Sprintf("preview-assets/%s-DateReel-%02d.png", mode, index+1))
 			if err != nil {
 				t.Fatal(err)
 			}

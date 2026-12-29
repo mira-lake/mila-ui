@@ -71,7 +71,7 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	if !ok {
 		t.Fatal("Composer-08 not registered")
 	}
-	if entry.ID != "composer-settings" || entry.Index != 749 || entry.Topic != "composer" || !entry.LivePreview {
+	if entry.key != "composer-settings" || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-08 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "AI 输入框" {
@@ -276,7 +276,7 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	if !ok {
 		t.Fatal("Composer-06 not registered")
 	}
-	if entry.ID != "composer-orchestration" || entry.Index != 764 || entry.Topic != "composer" || !entry.LivePreview {
+	if entry.key != "composer-orchestration" || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-06 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "AI 输入框" || sidebarBadge(entry) != "06" {
@@ -362,7 +362,7 @@ func TestComposerUtilityRailGallery(t *testing.T) {
 	if !ok {
 		t.Fatal("Composer-05 not registered")
 	}
-	if entry.ID != composerUtilityRailID || entry.Index != 763 || entry.Topic != "composer" || !entry.LivePreview {
+	if entry.key != composerUtilityRailID || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-05 identity: %+v", entry)
 	}
 	if sidebarBadge(entry) != "05" {

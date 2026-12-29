@@ -402,7 +402,7 @@ func (s *State) codeBlockSections(index int) documentDetail {
 func codeBlockCatalogEntry(index int) CatalogEntry {
 	id := codeBlockIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 316 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码展示", Category: "阅读与媒体", Topic: "code-block", Guide: "code-block", sourceFile: "code_block.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码展示", Category: "阅读与媒体", Topic: "code-block", Guide: "code-block", sourceFile: "code_block.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.codeBlockSections(index) }}
 }
 

@@ -5,7 +5,7 @@ services by machine on top of [statusbar.Bar](status-bar.md) and a shared
 interactive [statusbar.Legend](status-bar.md). Packages under `x/*` are
 experimental, are not covered by the stable `ui/*` v1 compatibility commitment,
 and may change as domain patterns evolve. The Gallery form is
-`MachineView-01` (Machine Status View, slug `machine-view`, page `807`) under
+`MachineView-01` (Machine Status View) under
 **AI Ops & Setup → Machine View**.
 
 ## Usage

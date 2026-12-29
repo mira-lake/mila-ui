@@ -54,10 +54,11 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 		for _, width := range []int{390, 1440} {
 			s := New()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + id)
+			code := workingFormCodes[i]
+			s.RestoreBrowserLocation("#components/" + code)
 			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			status := "Running"
-			if !tt.HasText(catalogEntry(workingBarCatalogEntry(i).Index).Code) || !tt.HasText(workCopy("zh-Hans", status)) {
+			if !tt.HasText(code) || !tt.HasText(workCopy("zh-Hans", status)) {
 				t.Fatal("missing working form")
 			}
 			if workingHasReadings(i) {
@@ -238,14 +239,14 @@ func TestWorkingCompletedRecordAndIndicatorNavigation(t *testing.T) {
 		t.Fatal("quiet last round lost detail or continued counting")
 	}
 	tt.Key(0, ui.KeyEscape)
-	for _, id := range []string{"particle-orb", "particle-ring"} {
-		e := catalogEntry(workingIndex(id) + 215)
-		if e.ID != id || e.NavigationGroup != "反馈与状态" || e.NavigationModule != "活动指示器" {
+	for _, item := range []struct{ code, id string }{{"ParticleOrb-01", "particle-orb"}, {"ParticleRing-01", "particle-ring"}} {
+		e := catalogEntry(item.code)
+		if e.key != item.id || e.NavigationGroup != "反馈与状态" || e.NavigationModule != "活动指示器" {
 			t.Fatal("standalone figure remained in working-bar navigation")
 		}
-		s.RestoreBrowserLocation("#components/" + id)
+		s.RestoreBrowserLocation("#components/" + item.code)
 		tt.Frame()
-		if s.Page != e.Index {
+		if s.Code != e.Code {
 			t.Fatal("original figure route changed")
 		}
 	}

@@ -24,8 +24,6 @@ var toolbarIDs = []string{
 	"toolbar-pinned",
 }
 
-const toolbarBasePage = 700
-
 func toolbarIndex(id string) int { return stringIndex(toolbarIDs, id) }
 
 func toolbarCopy(language, key string, args ...map[string]any) string {
@@ -634,8 +632,7 @@ func toolbarCatalogEntry(index int) CatalogEntry {
 	id := toolbarIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{
-		Index:            toolbarBasePage + index,
-		ID:               id,
+		key:              id,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_short"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

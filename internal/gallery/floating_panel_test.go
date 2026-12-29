@@ -20,9 +20,6 @@ func TestFloatingPanelGalleryFormsBilingual(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing catalog entry %s", code)
 			}
-			if entry.Index != 766+i {
-				t.Fatalf("unexpected index for %s: %d", code, entry.Index)
-			}
 			s := New()
 			s.locale = locale
 			s.FloatingPanels.ensure().Forms[i].ReduceMotion.Set(true)

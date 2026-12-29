@@ -737,8 +737,7 @@ func (s *State) floatingPanelSections(index int) documentDetail {
 func floatingPanelCatalogEntry(index int) CatalogEntry {
 	name := floatingPanelCopy("zh-Hans", fmt.Sprintf("Title%d", index))
 	return CatalogEntry{
-		Index:            766 + index,
-		ID:               floatingPanelIDs[index],
+		key:              floatingPanelIDs[index],
 		Name:             name,
 		ShortName:        name,
 		Purpose:          floatingPanelCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)),

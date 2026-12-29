@@ -265,7 +265,7 @@ func (d *notificationCenterDemo) render() {
 
 func notificationCenterCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: 708, ID: "notification-center",
+		key:  "notification-center",
 		Name: galleryText("zh-Hans", "ncTitle"), ShortName: galleryText("zh-Hans", "ncTitle"),
 		Purpose:         galleryText("zh-Hans", "ncPurpose"),
 		NavigationGroup: "基础控件", NavigationModule: "通知中心", Category: "反馈与状态",
@@ -292,7 +292,7 @@ func notificationCenterCatalogEntry() CatalogEntry {
 								if module {
 									return route.mode == "module" && route.module == moduleID
 								}
-								return route.mode == "" && route.page == 708
+								return route.mode == "" && route.code == "NotificationCenter-01"
 							}, d.render)
 						} else if s.documentStageActive() {
 							d.render()

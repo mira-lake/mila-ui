@@ -180,9 +180,8 @@ func (s *State) workingRoundMetricsSections() documentDetail {
 
 func workingRoundMetricsCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            802,
 		NavigationOrder:  12,
-		ID:               workingRoundMetricsID,
+		key:              workingRoundMetricsID,
 		Name:             roundMetricsCopy("zh-Hans", "Title"),
 		ShortName:        roundMetricsCopy("zh-Hans", "Title"),
 		Purpose:          roundMetricsCopy("zh-Hans", "Purpose"),

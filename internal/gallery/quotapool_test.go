@@ -42,8 +42,8 @@ func TestQuotaPoolCatalogRegistrationAndRoutes(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s not registered in catalog", tc.code)
 		}
-		if entry.ID != tc.slug || entry.Index != tc.idx {
-			t.Fatalf("%s identity mismatch: got id=%q index=%d, want id=%q index=%d", tc.code, entry.ID, entry.Index, tc.slug, tc.idx)
+		if entry.key != tc.slug {
+			t.Fatalf("%s identity mismatch: got key=%q, want key=%q", tc.code, entry.key, tc.slug)
 		}
 		if entry.NavigationGroup != "AI 观测与装配" || entry.NavigationModule != "额度池" {
 			t.Fatalf("%s unexpected navigation: %s / %s", tc.code, entry.NavigationGroup, entry.NavigationModule)
@@ -565,8 +565,8 @@ func TestQuotaPoolIndicatorPreviewIsolatedFromModuleOwner(t *testing.T) {
 	s.QuotaPools.SubmergedForm.seed(44, 0, "")
 
 	tt := newGalleryTester(t, func() {
-		s.browserPreview(catalogEntry(778))
-		s.browserPreview(catalogEntry(779))
+		s.browserPreview(catalogEntry("QuotaPool-01"))
+		s.browserPreview(catalogEntry("QuotaPool-02"))
 	}, 640, 400)
 	tt.SetLocale("en")
 	tt.Frame()

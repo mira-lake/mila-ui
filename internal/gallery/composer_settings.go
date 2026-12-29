@@ -430,8 +430,7 @@ func (s *State) composerSettingsSections() documentDetail {
 
 func composerSettingsCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            749,
-		ID:               composerSettingsID,
+		key:              composerSettingsID,
 		Name:             composerSettingsCopy("zh-Hans", "Title"),
 		ShortName:        composerSettingsCopy("zh-Hans", "Title"),
 		Purpose:          composerSettingsCopy("zh-Hans", "Purpose"),

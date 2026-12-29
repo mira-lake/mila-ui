@@ -14,7 +14,7 @@ func TestContentsGalleryArticleNavigation(t *testing.T) {
 	for _, width := range []int{530, 920} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			entry, ok := LookupCatalogCode("TableOfContents-01")
-			if !ok || entry.ID != "table-of-contents" {
+			if !ok || entry.key != "table-of-contents" {
 				t.Fatalf("missing real article registration: %+v", entry)
 			}
 			tt := newGalleryTester(t, func() {

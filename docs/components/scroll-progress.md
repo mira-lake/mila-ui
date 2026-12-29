@@ -17,7 +17,7 @@ virtualized views:
   bars), `Bar`, and corner `Ring`.
 
 The Gallery showcases all options together under **Feedback & Status → Scroll
-Progress** (`ScrollProgress-01`, slug `scroll-progress`).
+Progress** (`ScrollProgress-01`).
 
 ## Wrapped Scroll container with hidden native scrollbar
 

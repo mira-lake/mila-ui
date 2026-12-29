@@ -17,7 +17,7 @@ import (
 
 func TestCompactBorderedDescriptionsForm(t *testing.T) {
 	entry, ok := LookupCatalogCode("Descriptions-04")
-	if !ok || entry.ID != compactDescriptionsID || entry.Index != 544 {
+	if !ok || entry.key != compactDescriptionsID {
 		t.Fatal("compact bordered form has no stable locator")
 	}
 	for _, language := range []string{"zh-Hans", "en"} {

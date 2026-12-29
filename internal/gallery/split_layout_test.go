@@ -299,7 +299,7 @@ func TestLayoutGalleryRoutes(t *testing.T) {
 	for _, code := range []string{"Split-01", "Split-02", "Split-03", "Split-04", "Split-05", "Split-06", "shell-layout"} {
 		s.RestoreBrowserLocation("#components/" + code)
 		tt.Frame()
-		if e := catalogEntry(s.Page); e.Legacy || e.sections == nil {
+		if e := catalogEntry(s.Code); e.Legacy || e.sections == nil {
 			t.Fatalf("route missing structured form: %s", code)
 		}
 	}

@@ -151,12 +151,12 @@ disabled safely.
 
 ## Gallery forms
 
-- `Tag-01` (`tag-basic`, `-page 187`): Basic and Link Tag
-- `Tag-02` (`tag-closable`, `-page 188`): Closable Tag (`Prevent Default` and custom close icons)
-- `Tag-03` (`tag-status`, `-page 189`): Status and Animated Tag (`subtle`, `solid` and optional `outline` rows)
-- `Tag-04` (`tag-color`, `-page 190`): Icon and Colored Tag (semantic tones and custom hex colors)
-- `Tag-05` (`tag-checkable`, `-page 191`): Checkable Tag (native checkbox filter pills)
-- `Tag-06` (`tag-editable`, `-page 192`): Dynamic Editable Tags (keyed removal plus inline `New Tag` input)
-- `Tag-07` (`tag-animated`, `-page 791`): Animated Transfer Tags (dual-zone soft-focus transfer and flex-wrap reflow)
+- `Tag-01`: Basic and Link Tag
+- `Tag-02`: Closable Tag (`Prevent Default` and custom close icons)
+- `Tag-03`: Status and Animated Tag (`subtle`, `solid` and optional `outline` rows)
+- `Tag-04`: Icon and Colored Tag (semantic tones and custom hex colors)
+- `Tag-05`: Checkable Tag (native checkbox filter pills)
+- `Tag-06`: Dynamic Editable Tags (keyed removal plus inline `New Tag` input)
+- `Tag-07`: Animated Transfer Tags (dual-zone soft-focus transfer and flex-wrap reflow)
 
 [Implementation](../../ui/tag)

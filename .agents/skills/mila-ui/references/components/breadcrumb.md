@@ -18,7 +18,7 @@ Hierarchical path navigation trail with native links, ancestor dropdown menus, o
 - Import `github.com/mira-lake/mila-ui/ui/breadcrumb` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`).
 - Primary call: `breadcrumb.Breadcrumb(items, o)` (`func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element`) with `breadcrumb.Item` and `breadcrumb.Options`.
 - Reactive inputs: `items` accepts `[]breadcrumb.Item`, `func() []breadcrumb.Item`, `*ui.Signal[[]breadcrumb.Item]` (created with `ui.NewSignalFunc`), `*ui.Memo[[]breadcrumb.Item]`, or `*ui.Async[[]breadcrumb.Item]` (for an interface `ui.Reader[[]breadcrumb.Item]`, pass its Get method as the getter). `Options.Label` is a `prop.Text` (`prop.Str` or `func() string`); `Separator`, `MaxItems`, and `Router` are mount-time static options (wrap in `ui.DynamicOn` if they must change dynamically).
-- Forms: `Breadcrumb-01..05` (`breadcrumb-basic`, `breadcrumb-separator`, `breadcrumb-icons`, `breadcrumb-dropdown`, `breadcrumb-collapsed`: basic path trail, custom text separator, icon items, ancestor dropdown menus, collapsed overflow menu via `Options.MaxItems`).
+- Forms: `Breadcrumb-01..05` (basic path trail, custom text separator, icon items, ancestor dropdown menus, collapsed overflow menu via `Options.MaxItems`).
 
 ## State, Identity & Host Ownership
 

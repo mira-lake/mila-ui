@@ -370,7 +370,7 @@ func TestToolCallQuestionStoryCatalogPreview(t *testing.T) {
 	s := New()
 	defer s.Close()
 	entry, ok := LookupCatalogCode("ToolCall-05")
-	if !ok || entry.ID != "tool-call-question-story" || entry.Index != 756 {
+	if !ok || entry.key != "tool-call-question-story" {
 		t.Fatalf("unexpected ToolCall-05 catalog entry: ok=%v entry=%+v", ok, entry)
 	}
 	tt := newGalleryTester(t, func() {

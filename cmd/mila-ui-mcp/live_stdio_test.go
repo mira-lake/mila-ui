@@ -77,9 +77,14 @@ func TestStdioCatalogUpdatesBetweenCalls(t *testing.T) {
 			t.Fatalf("example: %+v", result)
 		}
 	}
-	for _, query := range []string{"样本", "#components/4"} {
+	for _, query := range []string{"样本", "#components/Sample-01"} {
 		if hits := search(query); len(hits) != 1 || hits[0].Code != "Sample-01" {
 			t.Fatalf("search %q: %+v", query, hits)
+		}
+	}
+	for _, retired := range []string{"#components/4", "#components/sample"} {
+		if hits := search(retired); len(hits) != 0 {
+			t.Fatalf("retired query %q unexpectedly matched %+v", retired, hits)
 		}
 	}
 	other := sampleCatalog()

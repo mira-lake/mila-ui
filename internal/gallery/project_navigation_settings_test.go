@@ -315,7 +315,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 
 func TestProjectNavigationSettingsOverviewRegistrationAndResets(t *testing.T) {
 	entry, ok := LookupCatalogCode("WorkspaceTree-02")
-	if !ok || entry.Index != 798 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
+	if !ok || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
 		t.Fatalf("WorkspaceTree-02 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()

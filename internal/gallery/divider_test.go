@@ -39,8 +39,8 @@ func TestDividerConsumerActionsAndIsolation(t *testing.T) {
 		t.Fatalf("Divider-04 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	for i := range dividerIDs {
-		entry, ok := LookupCatalogID(dividerIDs[i])
-		if !ok || entry.Index != 722+i || entry.NavigationModule != "分隔线" || browserUsage()[entry.Topic] == "" {
+		entry, ok := lookupCatalogKeyForTest(dividerIDs[i])
+		if !ok || entry.Code != fmt.Sprintf("Divider-%02d", i+1) || entry.NavigationModule != "分隔线" || browserUsage()[entry.Topic] == "" {
 			t.Fatalf("missing form %d", i)
 		}
 	}

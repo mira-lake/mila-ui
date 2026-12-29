@@ -621,5 +621,5 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 func codeEditorCatalogEntry(index int) CatalogEntry {
 	id := codeEditorIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 327 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码编辑器", Category: "阅读与媒体", Topic: "code-editor", Guide: "code-editor", sourceFile: "code_editor.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.codeEditorDetail(index) }}
+	return CatalogEntry{key: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码编辑器", Category: "阅读与媒体", Topic: "code-editor", Guide: "code-editor", sourceFile: "code_editor.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.codeEditorDetail(index) }}
 }

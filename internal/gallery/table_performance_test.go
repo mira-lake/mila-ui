@@ -42,15 +42,13 @@ func BenchmarkTableColumnsDetail(b *testing.B) {
 			s := New()
 			b.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			route := "table-columns"
-			page := 460
+			code := "Table-02"
 			if scenario == "plain" {
-				route = "table-sortable"
-				page = 388
+				code = "Table-01"
 			}
-			s.RestoreBrowserLocation("#components/" + route)
+			s.RestoreBrowserLocation("#components/" + code)
 			if scenario == "columns-collapsed" {
-				*s.documentStateFor(page).collapsed("usage") = true
+				*s.documentStateFor(code).collapsed("usage") = true
 			}
 			tt := newGalleryTester(b, s.View, 1280, 900)
 			if scenario == "columns-menu" {

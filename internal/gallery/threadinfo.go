@@ -12,17 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
-const (
-	threadInfoPage              = 580
-	threadInfoGitPage           = 823
-	threadInfoChangesPage       = 824
-	threadInfoArtifactsPage     = 825
-	threadInfoFilesPage         = 828
-	threadInfoCollaborationPage = 829
-
-	// Shared relative-time button inset preserved for alignment verification tests.
-	threadInfoRelativeTimeInset float32 = 5
-)
+// Shared relative-time button inset preserved for alignment verification tests.
+const threadInfoRelativeTimeInset float32 = 5
 
 type threadInfoModel struct {
 	threadpanel.OverviewState

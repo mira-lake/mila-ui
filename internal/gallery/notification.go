@@ -144,13 +144,6 @@ func (f *notificationFamily) avoidBrowserControls(viewport ui.Element) {
 func notificationIndex(id string) int        { return stringIndex(notificationIDs, id) }
 func noticeCopy(language, key string) string { return galleryText(language, "notice"+key) }
 
-func notificationCatalogIndex(index int) int {
-	if index == 6 {
-		return 640
-	}
-	return 203 + index
-}
-
 // Keep both commands and their neighbors in place when a label changes.
 func notificationCommand(second *ui.Signal[bool], first, next func() string, o uibutton.Options) ui.Element {
 	return uibutton.Button(func() string {
@@ -383,7 +376,7 @@ func (s *State) notificationActions(index int, d *notificationDemo) {
 func notificationCatalogEntry(index int) CatalogEntry {
 	id := notificationIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: notificationCatalogIndex(index), ID: id,
+	return CatalogEntry{key: id,
 		Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "通知提醒", Category: "反馈与状态", Topic: "notification", Guide: "notification", sourceFile: "notification.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.notificationSections(index) },

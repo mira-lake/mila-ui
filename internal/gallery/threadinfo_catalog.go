@@ -56,7 +56,7 @@ func (d *threadInfoModel) detail(locale string) documentDetail {
 
 func threadInfoCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: threadInfoPage, ID: "thread-info",
+		key:  "thread-info",
 		Name: threadInfoText("zh-Hans", "Title"), ShortName: threadInfoText("zh-Hans", "Title"),
 		Purpose:         threadInfoText("zh-Hans", "Purpose"),
 		NavigationGroup: "工作台与场景", NavigationModule: "会话面板", Category: "布局与容器",
@@ -69,7 +69,7 @@ func threadInfoCatalogEntry() CatalogEntry {
 
 func threadInfoGitCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: threadInfoGitPage, ID: "thread-info-git",
+		key:  "thread-info-git",
 		Name: threadInfoText("zh-Hans", "GitTitle"), ShortName: threadInfoText("zh-Hans", "GitTitle"),
 		Purpose:         threadInfoText("zh-Hans", "GitPurpose"),
 		NavigationGroup: "工作台与场景", NavigationModule: "会话面板", Category: "布局与容器",
@@ -81,7 +81,7 @@ func threadInfoGitCatalogEntry() CatalogEntry {
 
 func threadInfoChangesCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: threadInfoChangesPage, ID: "thread-info-changes",
+		key:  "thread-info-changes",
 		Name: threadInfoText("zh-Hans", "ChangesTitle"), ShortName: threadInfoText("zh-Hans", "ChangesTitle"),
 		Purpose:         threadInfoText("zh-Hans", "ChangesPurpose"),
 		NavigationGroup: "工作台与场景", NavigationModule: "会话面板", Category: "布局与容器",
@@ -93,7 +93,7 @@ func threadInfoChangesCatalogEntry() CatalogEntry {
 
 func threadInfoArtifactsCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: threadInfoArtifactsPage, ID: "thread-info-artifacts",
+		key:  "thread-info-artifacts",
 		Name: threadInfoText("zh-Hans", "ArtifactsTitle"), ShortName: threadInfoText("zh-Hans", "ArtifactsTitle"),
 		Purpose:         threadInfoText("zh-Hans", "ArtifactsPurpose"),
 		NavigationGroup: "工作台与场景", NavigationModule: "会话面板", Category: "布局与容器",

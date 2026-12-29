@@ -135,11 +135,10 @@ func (s *State) tagInputSections(suggestions bool) documentDetail {
 func tagInputCatalogEntry() CatalogEntry       { return tagInputEntry(false) }
 func tagSuggestionsCatalogEntry() CatalogEntry { return tagInputEntry(true) }
 func tagInputEntry(suggestions bool) CatalogEntry {
-	entry := CatalogEntry{Index: 459, ID: "tag-input", Name: tagInputCopy("zh-Hans", "Title"), ShortName: tagInputCopy("zh-Hans", "Title"), Purpose: tagInputCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "tag-input", Guide: "tag-input", sourceFile: "taginput.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.tagInputSections(suggestions) }}
+	entry := CatalogEntry{key: "tag-input", Name: tagInputCopy("zh-Hans", "Title"), ShortName: tagInputCopy("zh-Hans", "Title"), Purpose: tagInputCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "tag-input", Guide: "tag-input", sourceFile: "taginput.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.tagInputSections(suggestions) }}
 
 	if suggestions {
-		entry.Index = 461
-		entry.ID = "tag-input-suggestions"
+		entry.key = "tag-input-suggestions"
 		entry.Name = tagInputCopy("zh-Hans", "SuggestionsTitle")
 		entry.ShortName = entry.Name
 		entry.Purpose = tagInputCopy("zh-Hans", "SuggestionsPurpose")

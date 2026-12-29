@@ -4,8 +4,8 @@
 controls backed by a host-driven asynchronous loader. Both Gallery forms live
 in **Reading & Developer → Path Picker**:
 
-- **`PathPicker-01`** (Path Browser and Dialog, `path-picker-dialog`, page 786): full directory and file navigation via `pathpicker.Browser` and `pathpicker.PathPickerDialog`.
-- **`PathPicker-02`** (Inline Path Input, `path-picker-input`, page 787): single-line form field via `pathpicker.PathInput` with an anchored completion popover and a joined browse button that launches `PathPickerDialog`.
+- **`PathPicker-01`** (Path Browser and Dialog): full directory and file navigation via `pathpicker.Browser` and `pathpicker.PathPickerDialog`.
+- **`PathPicker-02`** (Inline Path Input): single-line form field via `pathpicker.PathInput` with an anchored completion popover and a joined browse button that launches `PathPickerDialog`.
 
 ## Host ownership and asynchronous loading
 

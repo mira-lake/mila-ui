@@ -13,14 +13,13 @@ import (
 func TestPathPickerCatalogRegistrationAndRoutes(t *testing.T) {
 	forms := []struct {
 		code, id string
-		index    int
 	}{
-		{"PathPicker-01", pathPickerDialogID, 786},
-		{"PathPicker-02", pathPickerInputID, 787},
+		{"PathPicker-01", pathPickerDialogID},
+		{"PathPicker-02", pathPickerInputID},
 	}
 	for _, f := range forms {
 		entry, ok := LookupCatalogCode(f.code)
-		if !ok || entry.ID != f.id || entry.Index != f.index || !entry.LivePreview {
+		if !ok || entry.key != f.id || !entry.LivePreview {
 			t.Fatalf("catalog entry %s mismatch: %+v", f.code, entry)
 		}
 		if navigationGroup(entry) != "阅读与开发" || entry.NavigationModule != "路径选择器" {
@@ -29,8 +28,8 @@ func TestPathPickerCatalogRegistrationAndRoutes(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + f.code)
-		if s.Page != f.index || s.BrowserLocation() != "#components/"+f.code {
-			t.Fatalf("route #components/%s resolved to page %d (%s)", f.code, s.Page, s.BrowserLocation())
+		if s.Code != f.code || s.BrowserLocation() != "#components/"+f.code {
+			t.Fatalf("route #components/%s resolved to code %q (%s)", f.code, s.Code, s.BrowserLocation())
 		}
 		tt := newGalleryTester(t, s.View, 1280, 900)
 		tt.Frame()

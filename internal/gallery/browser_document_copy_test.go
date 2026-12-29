@@ -14,7 +14,7 @@ func TestCollapsedGoCopyReusesGeneratedSource(t *testing.T) {
 	if !ok {
 		t.Fatal("missing status indicator form")
 	}
-	s.Page, s.locale = entry.Index, "en"
+	s.Code, s.locale = entry.Code, "en"
 	if detail := entry.sections(s); detail.BuildCode != nil || detail.resolveCode() != compiledExample("StatusIndicator-01") {
 		t.Fatalf("StatusIndicator-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
@@ -69,7 +69,7 @@ func TestDocumentSourceFollowsEditsOnlyWhenNeeded(t *testing.T) {
 	s := &State{locale: "en"}
 	entry := statusIndicatorCatalogEntry()
 	entry.Code = "StatusIndicator-01"
-	s.Page = entry.Index
+	s.Code = entry.Code
 	reduced := ui.NewSignal(false)
 	builds := 0
 	detail := documentDetail{

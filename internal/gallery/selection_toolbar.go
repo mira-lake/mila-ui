@@ -501,7 +501,7 @@ func (s *State) selectionToolbarDetail() documentDetail {
 
 func selectionToolbarCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: 707, ID: "selection-toolbar",
+		key:             "selection-toolbar",
 		Name:            galleryText("zh-Hans", "catalog_selection_toolbar_name"),
 		ShortName:       galleryText("zh-Hans", "catalog_selection_toolbar_name"),
 		Purpose:         galleryText("zh-Hans", "catalog_selection_toolbar_purpose"),

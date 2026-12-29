@@ -16,32 +16,29 @@ import (
 )
 
 func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
-	entry := catalogEntry(229)
-	if entry.ID != contextWindowID || entry.Code != "ContextMeter-03" || entry.sections == nil || entry.Legacy {
+	entry := catalogEntry("ContextMeter-03")
+	if entry.key != contextWindowID || entry.Code != "ContextMeter-03" || entry.sections == nil || entry.Legacy {
 		t.Fatalf("bad registration: %+v", entry)
 	}
-	for _, form := range []struct {
-		code     string
-		locators []string
-	}{
-		{entry.Code, []string{"ContextMeter-03", "context-window-compaction", "229"}},
-		{"ContextMeter-01", []string{"ContextMeter-01", contextPercentID, "230"}},
-	} {
-		for _, locator := range form.locators {
-			resolved, ok := catalogLocator(locator)
-			if !ok || resolved.Code != form.code {
-				t.Errorf("%q resolved to %q, want %q", locator, resolved.Code, form.code)
-				continue
-			}
-			results := SearchCatalog(locator, "")
-			if len(results) == 0 || results[0].Code != form.code {
-				t.Errorf("%q did not rank %s first", locator, form.code)
-			}
-			var state State
-			state.RestoreBrowserLocation("#components/" + locator)
-			if state.Page != resolved.Index || state.Mode != "" {
-				t.Errorf("%q did not open %s", locator, form.code)
-			}
+	for _, code := range []string{"ContextMeter-03", "ContextMeter-01"} {
+		resolved, ok := LookupCatalogCode(code)
+		if !ok || resolved.Code != code {
+			t.Errorf("%q resolved to %q, want %q", code, resolved.Code, code)
+			continue
+		}
+		results := SearchCatalog(code, "")
+		if len(results) == 0 || results[0].Code != code {
+			t.Errorf("%q did not rank %s first", code, code)
+		}
+		var state State
+		state.RestoreBrowserLocation("#components/" + code)
+		if state.Code != resolved.Code || state.Mode != "" {
+			t.Errorf("%q did not open %s", code, code)
+		}
+	}
+	for _, retired := range []string{"context-window-compaction", "229", contextPercentID, "230"} {
+		if _, ok := LookupCatalogCode(retired); ok {
+			t.Errorf("retired locator %q unexpectedly resolved", retired)
 		}
 	}
 	for _, registered := range Catalog() {

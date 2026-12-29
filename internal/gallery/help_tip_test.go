@@ -14,15 +14,14 @@ import (
 func TestHelpTipCatalogRegistrationAndRoutes(t *testing.T) {
 	forms := []struct {
 		code, id string
-		index    int
 	}{
-		{"HelpTip-01", helpTipBasicID, 788},
-		{"HelpTip-02", helpTipShortcutsID, 789},
-		{"HelpTip-03", helpTipSectionsID, 790},
+		{"HelpTip-01", helpTipBasicID},
+		{"HelpTip-02", helpTipShortcutsID},
+		{"HelpTip-03", helpTipSectionsID},
 	}
 	for _, f := range forms {
 		entry, ok := LookupCatalogCode(f.code)
-		if !ok || entry.ID != f.id || entry.Index != f.index || !entry.LivePreview {
+		if !ok || entry.key != f.id || !entry.LivePreview {
 			t.Fatalf("catalog entry %s mismatch: %+v", f.code, entry)
 		}
 		if navigationGroup(entry) != "布局、浮层与设置" || entry.NavigationModule != "帮助气泡" {
@@ -31,8 +30,8 @@ func TestHelpTipCatalogRegistrationAndRoutes(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + f.code)
-		if s.Page != f.index || s.BrowserLocation() != "#components/"+f.code {
-			t.Fatalf("route #components/%s resolved to page %d (%s)", f.code, s.Page, s.BrowserLocation())
+		if s.Code != f.code || s.BrowserLocation() != "#components/"+f.code {
+			t.Fatalf("route #components/%s resolved to code %q (%s)", f.code, s.Code, s.BrowserLocation())
 		}
 		tt := newGalleryTester(t, s.View, 1280, 900)
 		tt.Frame()

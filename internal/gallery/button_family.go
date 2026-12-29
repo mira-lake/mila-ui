@@ -66,8 +66,8 @@ func buttonExampleState(states *map[string]*buttonExample, id string) *buttonExa
 	return (*states)[id]
 }
 
-func buttonCatalogEntry(index int, id, name, purpose string) CatalogEntry {
-	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose,
+func buttonCatalogEntry(id, name, purpose string) CatalogEntry {
+	return CatalogEntry{key: id, Name: name, ShortName: name, Purpose: purpose,
 		NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作",
 		Topic:      "button",
 		Guide:      "button",

@@ -130,7 +130,7 @@ Mila UI 1.0 unifies every public package under `ui/*` and `x/*` around the [Five
 
 - **Caller-owned state**: Every stateful widget accepts caller-retained `*State` (or value pointer) rather than hiding mutable state inside global maps.
 - **Lazy native construction**: Catalogue previews, module overview stages, and detail pages are distinct mounted instances. Native editor buffers, trees, and handles are constructed lazily when rendered and preserved across route changes until `Close()` is called.
-- **Gallery routes** use current component codes, entry slugs and registered numeric page indices. For example, `#components/86` resolves to `#components/Button-01`.
+- **Gallery routes** use canonical component codes and module routes. For example, `#components/Button-01` opens Text Button and `#components/module/button` opens the Button module.
 
 ## Component Implementation Ownership and Filetree Model Migration
 

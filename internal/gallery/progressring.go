@@ -129,7 +129,7 @@ func (s *State) progressRingSections() documentDetail {
 
 func progressRingCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: 738, ID: "progress-ring",
+		key:              "progress-ring",
 		Name:             galleryText("zh-Hans", "catalog_progress_ring_name"),
 		ShortName:        galleryText("zh-Hans", "catalog_progress_ring_name"),
 		Purpose:          galleryText("zh-Hans", "catalog_progress_ring_purpose"),

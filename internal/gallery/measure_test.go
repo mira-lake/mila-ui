@@ -8,10 +8,10 @@ import (
 )
 
 func TestComponentMeasures(t *testing.T) {
-	if got := componentViewportWidth(131, 1800, 24); got != exampleMeasure+48 {
+	if got := componentViewportWidth("Select-01", 1800, 24); got != exampleMeasure+48 {
 		t.Fatalf("reading measure uncapped: %v", got)
 	}
-	if got := componentViewportWidth(270, 1800, 24); got != 1800 {
+	if got := componentViewportWidth("ShellLayout-01", 1800, 24); got != 1800 {
 		t.Fatalf("wide measure unexpectedly capped: %v", got)
 	}
 	for _, dark := range []bool{false, true} {
@@ -20,7 +20,7 @@ func TestComponentMeasures(t *testing.T) {
 				s := New()
 				defer s.Close()
 				s.ComponentsOnly, s.Dark = true, dark
-				s.RestoreBrowserLocation("#components/select")
+				s.RestoreBrowserLocation("#components/Select-01")
 				tt := newGalleryTester(t, s.View, float32(width), 900)
 				trigger, ok := tt.AccessByRole(ui.RolePopUpButton, galleryText("zh-Hans", "selectLabel"))
 				if !ok || trigger.Bounds.X < 0 || trigger.Bounds.W <= 0 || trigger.Bounds.X+trigger.Bounds.W > float32(width) {

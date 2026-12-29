@@ -92,20 +92,20 @@ func (s *State) browserCatalogToolbar(layout func() catalogMeasure) {
 				button.Button(browserLabel("shellClear"), button.Options{
 					Icon:  icons.X,
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).Key("browser-toolbar-clear").OnClick(func() { s.navigateBrowser(-1, "", true) })
+				}).Key("browser-toolbar-clear").OnClick(func() { s.navigateBrowser("", "", true) })
 			})
 		})
 	})
 }
 
-func (b *browserState) cardHandles(page int) *catalogCardHandles {
+func (b *browserState) cardHandles(code string) *catalogCardHandles {
 	if b.CatalogCardHandles == nil {
-		b.CatalogCardHandles = make(map[int]*catalogCardHandles, 64)
+		b.CatalogCardHandles = make(map[string]*catalogCardHandles, 64)
 	}
-	h := b.CatalogCardHandles[page]
+	h := b.CatalogCardHandles[code]
 	if h == nil {
 		h = &catalogCardHandles{}
-		b.CatalogCardHandles[page] = h
+		b.CatalogCardHandles[code] = h
 	}
 	return h
 }
@@ -323,22 +323,22 @@ func catalogGroupLastTarget(plan *catalogLayoutPlan, g catalogLayoutGroup) strin
 	return g.name
 }
 
-func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, cardWidth float32) bool {
+func (s *State) catalogTitleOverflows(c *ui.Context, code, name string, cardWidth float32) bool {
 	b := &s.Browser
 	layout := catalogTitleLayout{width: cardWidth, locale: c.Locale(), font: c.Theme().Font}
 	if b.CatalogTitleOverflow == nil {
-		b.CatalogTitleOverflow = make(map[int]bool, 128)
+		b.CatalogTitleOverflow = make(map[string]bool, 128)
 	} else if b.CatalogTitleLayout != layout {
 		// Retain only this layout, including fractional widths at the tooltip boundary.
 		clear(b.CatalogTitleOverflow)
 	}
 	b.CatalogTitleLayout = layout
-	if overflow, ok := b.CatalogTitleOverflow[page]; ok {
+	if overflow, ok := b.CatalogTitleOverflow[code]; ok {
 		return overflow
 	}
 	textWidth := c.ShapeText(name, style.Of(style.Font(layout.font), style.FontSize(16), style.FontWeight(600)), 0).Width
 	overflow := textWidth > cardWidth-32
-	b.CatalogTitleOverflow[page] = overflow
+	b.CatalogTitleOverflow[code] = overflow
 	return overflow
 }
 
@@ -348,19 +348,19 @@ func catalogPreviewHeight(e CatalogEntry) float32 {
 	if e.Code == sidebarIconTreeCode {
 		return sidebarFormHeight(sidebarIconTreeFormIndex, true) + 2*catalogPreviewInset
 	}
-	if e.ID == composerAttachmentsID {
+	if e.key == composerAttachmentsID {
 		// Composer-04 previews attachment chips inside the bottom toolbar.
 		return 248
 	}
-	if e.ID == composerToolbarID {
+	if e.key == composerToolbarID {
 		// Composer-05 previews the compact execution picker and pinned actions.
 		return 236
 	}
-	if e.ID == modelSelectorSessionID || e.ID == modelSelectorBasicID || e.ID == modelSelectorCodexID {
+	if e.key == modelSelectorSessionID || e.key == modelSelectorBasicID || e.key == modelSelectorCodexID {
 		return 184
 	}
 	if e.LivePreview {
-		if e.ID == editableTextIDs[0] {
+		if e.key == editableTextIDs[0] {
 			// Editable Names stacks two full fields and their actions.
 			return 184
 		}
@@ -385,17 +385,17 @@ func catalogRowPreviewHeight(entries []CatalogEntry) float32 {
 func (s *State) catalogCard(e CatalogEntry, tile func() catalogTile) ui.Element {
 	b := &s.Browser
 	if b.VisitedCatalogCards == nil {
-		b.VisitedCatalogCards = make(map[int]bool, 64)
+		b.VisitedCatalogCards = make(map[string]bool, 64)
 	}
-	b.VisitedCatalogCards[e.Index] = true
+	b.VisitedCatalogCards[e.Code] = true
 	if b.catalogMountProbe != nil {
-		b.catalogMountProbe(e.Index)
+		b.catalogMountProbe(e.Code)
 	}
-	hdl := b.cardHandles(e.Index)
+	hdl := b.cardHandles(e.Code)
 	tok := uitheme.TokensOf()
 	c := ui.Current()
 	locale := c.Locale
-	card := ui.Column().Key(e.Index).Ref(&hdl.card).Hidden(func() bool { return tile().hidden }).Style(
+	card := ui.Column().Key(e.Code).Ref(&hdl.card).Hidden(func() bool { return tile().hidden }).Style(
 		style.Width(func() float32 { return tile().width }), style.Overflow(style.Clip), style.BorderWidth(uitheme.BorderWidthBase),
 		uitheme.Style(func(t *uitheme.Tokens) style.Attr {
 			bg := browserCatalogSurface(*t)
@@ -412,9 +412,9 @@ func (s *State) catalogCard(e CatalogEntry, tile func() catalogTile) ui.Element 
 		ui.Watch(preview.FocusWithin, func(focused, _ bool) {
 			if focused {
 				if b.InteractedCatalogCards == nil {
-					b.InteractedCatalogCards = make(map[int]bool, 16)
+					b.InteractedCatalogCards = make(map[string]bool, 16)
 				}
-				b.InteractedCatalogCards[e.Index] = true
+				b.InteractedCatalogCards[e.Code] = true
 			}
 		})
 		ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Padding(0, 16, 12, 16), style.Gap(4)).Children(func() {
@@ -440,9 +440,9 @@ func (s *State) catalogCard(e CatalogEntry, tile func() catalogTile) ui.Element 
 				}
 				return sidebarLabel(language, e)
 			}
-			open := func() { s.browserNavigate(e.Index, "~") }
+			open := func() { s.browserNavigate(e.Code, "~") }
 			button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open").Style(style.Width(style.Fill), style.MinWidth(0), style.Justify(style.Start), style.Padding(0), style.Height(26), style.FontSize(16), style.FontWeight(600), paintutil.PrimaryText(tok)).OnClick(open).Tooltip(func() string {
-				if text := name(); s.catalogTitleOverflows(c, e.Index, text, tile().width) {
+				if text := name(); s.catalogTitleOverflows(c, e.Code, text, tile().width) {
 					return text
 				}
 				return ""

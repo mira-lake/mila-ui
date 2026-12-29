@@ -14,7 +14,7 @@ import (
 func TestWorkingTeachingOrderAndLocators(t *testing.T) {
 	prepareCatalogNavigation()
 	all := catalogSearch.byModule[browserModuleKey("AI 对话与执行", "工作状态")]
-	if len(all) != 11 || all[0].Code != "Working-01" || all[0].ID != workingStateID {
+	if len(all) != 11 || all[0].Code != "Working-01" || all[0].key != workingStateID {
 		t.Fatalf("working module did not start with Working-01: len=%d first=%v", len(all), all)
 	}
 	entries := all[1:]
@@ -24,19 +24,20 @@ func TestWorkingTeachingOrderAndLocators(t *testing.T) {
 	}
 	for i, id := range want {
 		e := entries[i]
-		if e.ID != id || e.Code != fmt.Sprintf("Working-%02d", i+2) {
-			t.Fatalf("position %d: %s / %s", i, e.Code, e.ID)
+		if e.key != id || e.Code != fmt.Sprintf("Working-%02d", i+2) {
+			t.Fatalf("position %d: %s / %s", i, e.Code, e.key)
 		}
-		for _, locator := range []string{e.Code, id, fmt.Sprint(e.Index)} {
-			resolved, ok := catalogLocator(locator)
-			if !ok || resolved.ID != id {
-				t.Fatalf("%s resolves to %s", locator, resolved.ID)
-			}
+		resolved, ok := LookupCatalogCode(e.Code)
+		if !ok || resolved.key != id {
+			t.Fatalf("%s resolves to %s", e.Code, resolved.key)
+		}
+		if _, ok := LookupCatalogCode(id); ok {
+			t.Fatalf("retired entry slug %q unexpectedly resolved", id)
 		}
 	}
 	for _, item := range []struct{ code, id string }{{"ParticleOrb-01", "particle-orb"}, {"ParticleRing-01", "particle-ring"}} {
 		e, ok := LookupCatalogCode(item.code)
-		if !ok || e.ID != item.id || e.NavigationModule != "活动指示器" {
+		if !ok || e.key != item.id || e.NavigationModule != "活动指示器" {
 			t.Fatal("independent figure kept the working family")
 		}
 	}
@@ -46,7 +47,7 @@ func TestWorkingAppearanceStateControlsAreConsistent(t *testing.T) {
 	for _, slot := range workingAppearanceSlots {
 		s := New()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/" + workingIDs[slot])
+		s.RestoreBrowserLocation("#components/" + codeForKeyForTest(workingIDs[slot]))
 		tt := newGalleryTester(t, s.View, 1280, 1000)
 		d := &s.WorkingBars.Forms[slot]
 		for mode, label := range workingModeLabels[:4] {

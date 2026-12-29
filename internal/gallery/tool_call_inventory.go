@@ -146,7 +146,7 @@ func isTopLevelToolCard(key string) bool {
 var inventoryJSON []byte
 
 var terrainPreviewImage = sync.OnceValue(func() ui.ImageSource {
-	raw, err := browserPreviewFiles.ReadFile("preview-assets/light-384.png")
+	raw, err := browserPreviewFiles.ReadFile("preview-assets/light-ActivityTerrain-01.png")
 	if err != nil {
 		panic(err)
 	}

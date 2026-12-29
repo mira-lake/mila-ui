@@ -171,7 +171,7 @@ func (s *State) Close() {
 	s.Browser.paletteScope = ""
 	s.Browser.detailBody = ui.Element{}
 	s.Browser.detailRetained = false
-	s.Browser.detailRetainedPage = 0
+	s.Browser.detailRetainedCode = ""
 	s.Browser.Expanded = nil
 	s.Browser.SearchExpanded = nil
 	s.Browser.deferredCode = nil

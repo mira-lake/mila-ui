@@ -28,7 +28,7 @@ func TestFileTreeIconReferenceOpensFirst(t *testing.T) {
 		t.Fatal("file tree module does not open on the icon reference")
 	}
 	entry, ok := LookupCatalogCode("FileTree-01")
-	if !ok || entry.ID != "file-tree-icons" || entry.NavigationOrder != 1 {
+	if !ok || entry.key != "file-tree-icons" || entry.NavigationOrder != 1 {
 		t.Fatalf("wrong icon reference registration: %+v", entry)
 	}
 	s.RestoreBrowserLocation("#components/FileTree-01")
@@ -120,7 +120,7 @@ func TestFileTreeGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 	for index, id := range fileTreeIDs {
 		code := fmt.Sprintf("FileTree-%02d", index+2)
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != id || entry.Index != 307+index || entry.NavigationOrder != index+2 || entry.NavigationModule != "文件树" {
+		if !ok || entry.key != id || entry.NavigationOrder != index+2 || entry.NavigationModule != "文件树" {
 			t.Fatalf("wrong file tree registration: %+v", entry)
 		}
 		for _, width := range []int{390, 1440} {

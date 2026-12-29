@@ -9,7 +9,7 @@ import (
 )
 
 // Canonical names and component codes are registration data, not translations.
-// Codes are explicit allocations: never derive them from Index or row order.
+// Codes are explicit allocations: never derive them from row order.
 func catalogIdentity(code, english string, entry CatalogEntry) *CatalogEntry {
 	entry.Code, entry.EnglishName = code, english
 	return &entry
@@ -156,13 +156,13 @@ var navigationEnglishNames = map[string]string{
 
 type catalogNames struct {
 	title, sidebar, sidebarLabel, local, purpose, summary, short string
-	id, code, english, rawPurpose, purposeKey, rawShort          string
+	key, code, english, rawPurpose, purposeKey, rawShort         string
 	legacy                                                       bool
 }
 
 func (n catalogNames) matches(entry CatalogEntry) bool {
-	return n.id != "" &&
-		n.id == entry.ID &&
+	return n.code != "" &&
+		n.key == entry.key &&
 		n.code == entry.Code &&
 		n.english == entry.EnglishName &&
 		n.rawPurpose == entry.Purpose &&
@@ -172,7 +172,7 @@ func (n catalogNames) matches(entry CatalogEntry) bool {
 }
 
 type catalogLocaleNames struct {
-	byIndex    []catalogNames
+	bySlot     []catalogNames
 	entries    map[string]catalogNames
 	navigation map[string]string
 }
@@ -199,15 +199,15 @@ func catalogNameIndex(language string) *catalogLocaleNames {
 	}
 	slot.once.Do(func() {
 		names := catalogLocaleNames{
-			byIndex:    make([]catalogNames, len(pageNames)),
+			bySlot:     make([]catalogNames, len(catalogEntries)),
 			entries:    make(map[string]catalogNames, len(catalogEntries)),
 			navigation: make(map[string]string, len(navigationEnglishNames)),
 		}
 		for _, entry := range catalogEntries {
 			built := buildCatalogNames(language, entry)
-			names.entries[entry.ID] = built
-			if entry.Index >= 0 && entry.Index < len(names.byIndex) {
-				names.byIndex[entry.Index] = built
+			names.entries[entry.Code] = built
+			if entry.slot >= 0 && entry.slot < len(names.bySlot) {
+				names.bySlot[entry.slot] = built
 			}
 		}
 		for id, english := range navigationEnglishNames {
@@ -237,8 +237,8 @@ func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 	if (language == "en" || strings.HasPrefix(language, "en-")) && entry.EnglishName != "" {
 		leaf = entry.EnglishName
 	}
-	if entry.ID != "" {
-		prefix := "catalog_" + strings.ReplaceAll(entry.ID, "-", "_")
+	if entry.key != "" {
+		prefix := "catalog_" + strings.ReplaceAll(entry.key, "-", "_")
 		if _, _, ok := galleryCatalog.Message("zh-Hans", prefix+"_summary"); ok {
 			summary = galleryText(language, prefix+"_summary")
 		}
@@ -265,7 +265,7 @@ func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 		purpose:      purpose,
 		summary:      summary,
 		short:        short,
-		id:           entry.ID,
+		key:          entry.key,
 		code:         entry.Code,
 		english:      entry.EnglishName,
 		rawPurpose:   entry.Purpose,
@@ -279,10 +279,10 @@ func componentNames(language string, entry CatalogEntry) catalogNames {
 		language = galleryCatalog.Source()
 	}
 	if names := catalogNameIndex(language); names != nil {
-		if entry.Index >= 0 && entry.Index < len(names.byIndex) && names.byIndex[entry.Index].matches(entry) {
-			return names.byIndex[entry.Index]
+		if entry.slot >= 0 && entry.slot < len(names.bySlot) && names.bySlot[entry.slot].matches(entry) {
+			return names.bySlot[entry.slot]
 		}
-		if label, ok := names.entries[entry.ID]; ok && label.matches(entry) {
+		if label, ok := names.entries[entry.Code]; ok && label.matches(entry) {
 			return label
 		}
 	}
@@ -299,45 +299,35 @@ func sidebarBadge(entry CatalogEntry) string {
 }
 
 // LookupCatalogCode resolves an exact component code independently of locale,
-// classification, display order or numeric page index.
+// classification or display order. Partial names remain filters and never
+// silently open an arbitrary first match.
 func LookupCatalogCode(code string) (CatalogEntry, bool) {
 	prepareCatalogNavigation()
-	return catalogEntryValue(catalogSearch.byCode[strings.ToLower(strings.TrimSpace(code))])
-}
-
-// Explicit locators accept current codes, entry slugs and numeric page indices.
-// Partial names remain filters and never silently open an arbitrary first match.
-func catalogLocator(value string) (CatalogEntry, bool) {
-	value = strings.TrimSpace(value)
-	if entry, ok := LookupCatalogCode(value); ok {
-		return entry, true
+	trimmed := strings.TrimSpace(code)
+	if entry := catalogSearch.byExactCode[trimmed]; entry != nil {
+		return *entry, true
 	}
-	if entry, ok := LookupCatalogID(value); ok {
-		return entry, true
-	}
-	if index, err := strconv.Atoi(value); err == nil {
-		return LookupCatalogPage(index)
+	if entry := catalogSearch.byCode[strings.ToLower(trimmed)]; entry != nil {
+		return *entry, true
 	}
 	return CatalogEntry{}, false
 }
 
 func catalogReferences(query string) (string, []string) {
-	code := func(value string) string {
+	prepareCatalogNavigation()
+	return catalogref.Read(query, func(value string) string {
+		if entry := catalogSearch.byExactCode[value]; entry != nil {
+			return entry.Code
+		}
 		if entry := catalogSearch.byCode[strings.ToLower(value)]; entry != nil {
 			return entry.Code
 		}
 		return ""
-	}
-	route := func(value string) string {
-		entry, _ := catalogLocator(value)
-		return entry.Code
-	}
-	prepareCatalogNavigation()
-	return catalogref.Read(query, code, route)
+	})
 }
 
 func submittedCatalogEntry(query string) (CatalogEntry, bool) {
-	if entry, ok := catalogLocator(query); ok {
+	if entry, ok := LookupCatalogCode(query); ok {
 		return entry, true
 	}
 	code, _ := catalogReferences(query)

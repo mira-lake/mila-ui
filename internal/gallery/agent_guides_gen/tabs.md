@@ -20,7 +20,7 @@ Horizontal tabbed switcher (`tabs.Tabs`) uses `ui.RoleTabList` and `ui.RoleTab`.
 - Variants (`tabs.Variant`): `tabs.Line` (default), `tabs.Card`, `tabs.Deck`, `tabs.Plucked`.
 - Overflow & search: `tabs.TabOverflowMode` (`tabs.TabOverflowScroll` default, `tabs.TabOverflowCompress` uniform compression down to 32 DIP), `tabs.TabSearchOptions` (`Label`, `Placeholder`, `ShortcutHint` as `prop.Text`, `RecentlyClosed` as `func() []TabSearchEntry`, static `EnableShortcut`, `OnRestoreClosed`), `tabs.TabSearchEntry` (`ID`, `Label`, `Subtitle`, `Icon`).
 - Reactive inputs: `items` accepts `[]tabs.Item`, `func() []tabs.Item`, `*ui.Signal[[]tabs.Item]` (e.g. `ui.NewSignalFunc`), `*ui.Memo[[]tabs.Item]`, or `*ui.Async[[]tabs.Item]` (pass an interface `ui.Reader`'s Get method as getter). `Options.Label` is `prop.Text` (`prop.Str` or `func() string`); structural flags (`Variant`, `Overflow`, `Search`, `Accent`, `MaxTabWidth`, `MountActiveOnly`, `Compact`, `StripInset`, `FillContent`, `Trailing`, `HideAddButton`) are static at mount (use `ui.DynamicOn` to reconfigure, or `ui.Show` inside `Trailing`).
-- Forms: `Tabs-01..04` (`tabs-basic`, `tabs-closable`, `tabs-draggable`, `tabs-plucked`: basic `Line` with icon, custom `Accent`, 20-tab overflow/compress + search, and programmatic `Attention` toggles; closable `Card`; draggable `Deck` with `OnReorder`; `Plucked` elastic hover/selection underline).
+- Forms: `Tabs-01..04` (basic `Line` with icon, custom `Accent`, 20-tab overflow/compress + search, and programmatic `Attention` toggles; closable `Card`; draggable `Deck` with `OnReorder`; `Plucked` elastic hover/selection underline).
 
 ## State, Identity & Host Ownership
 

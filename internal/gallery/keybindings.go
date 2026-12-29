@@ -300,8 +300,7 @@ func (s *State) keybindingsSections() documentDetail {
 
 func keybindingsCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            605,
-		ID:               keybindingsSettingsID,
+		key:              keybindingsSettingsID,
 		Name:             keybindingsCopy("zh-Hans", "CatalogName"),
 		ShortName:        keybindingsCopy("zh-Hans", "CatalogShortName"),
 		Purpose:          keybindingsCopy("zh-Hans", "CatalogPurpose"),

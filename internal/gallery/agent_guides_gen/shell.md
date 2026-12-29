@@ -20,7 +20,7 @@ Multi-region desktop and web workbench layout with optional full-width title bar
 - Config & modes: `shell.Prefs` (`NavigationWidth`, `ToolWidth`, `NavigationClosed`, `ToolClosed`), `shell.Options` (`Width`, `TitleBarHeight`, `RailWidth`, `HeaderHeight`, `CardsMaxWidth`, `CardsTopInset`, `Prefs`, `OnPrefsChange`, `NavigationWidth`, `ToolWidth`, `NavigationReset`, `ToolReset`, `DragCollapse`, `NavigationClosed`, `ToolClosed`, `CardsClosed`, `Pane`, `HideTitleBar`, `HideToolSwitch`), and `shell.Pane` (`shell.PaneAll`, `shell.PaneNavigation`, `shell.PaneConversation`, `shell.PaneTool`).
 - Reactive inputs: `Options.Prefs` (`*ui.Signal[shell.Prefs]`) and width signals (`NavigationWidth`, `ToolWidth`) bind persistent geometry, while `Options.Pane`, `NavigationClosed`, `ToolClosed`, `CardsClosed`, `DragCollapse`, `HideTitleBar`, and `HideToolSwitch` accept reactive getters (`prop.Bool` or `func()`) so changes apply in place without remounting body slots. Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Bounds & collapse: optional `NavigationMin`, `NavigationMax`, `NavigationMaxRatio`, `ToolMin`, `ToolMax`, `ToolMaxRatio`, and `ConversationMin` constrain live dragging and narrow-window compression without mutating saved widths; opt-in `DragCollapse` collapses the navigation or tool pane on release past `NavigationCollapseThreshold` / `ToolCollapseThreshold` (`<= 0` uses the built-in threshold) via `OnNavigationCollapse` / `OnToolCollapse` and `OnPrefsChange`.
-- Forms: `ShellLayout-01..03` (`shell-layout`, `shell-layout-mac`, `shell-layout-web`: `shell.Layout` Windows, Mac, and Web platform shells).
+- Forms: `ShellLayout-01..03` (`shell.Layout` Windows, Mac, and Web platform shells).
 
 ## State, Identity & Host Ownership
 

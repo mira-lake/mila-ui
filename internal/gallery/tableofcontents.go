@@ -192,7 +192,7 @@ func contentsSections(s *State) documentDetail {
 }
 
 func contentsCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 470, ID: "table-of-contents", Name: galleryText("zh-Hans", "tocTitle"), ShortName: galleryText("zh-Hans", "tocTitle"), Purpose: galleryText("zh-Hans", "tocPurpose"), NavigationGroup: "专业组件", NavigationModule: "文章目录", Category: "阅读与媒体", Topic: "table-of-contents", Guide: "table-of-contents", sourceFile: "tableofcontents.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: contentsSections, customRender: func(s *State, size demoSize) {
+	return CatalogEntry{key: "table-of-contents", Name: galleryText("zh-Hans", "tocTitle"), ShortName: galleryText("zh-Hans", "tocTitle"), Purpose: galleryText("zh-Hans", "tocPurpose"), NavigationGroup: "专业组件", NavigationModule: "文章目录", Category: "阅读与媒体", Topic: "table-of-contents", Guide: "table-of-contents", sourceFile: "tableofcontents.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: contentsSections, customRender: func(s *State, size demoSize) {
 		contentsViewWithDemo(size.ContentWidth, s.effectiveCodeStyle(), s.liveCodeStyleReader(), s.contentsDemo(), nil)
 	}}
 }

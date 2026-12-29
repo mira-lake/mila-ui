@@ -11,8 +11,8 @@ import (
 
 func TestSelectCatalogFormsAndCode(t *testing.T) {
 	for i, id := range selectIDs {
-		e, ok := LookupCatalogID(id)
-		if !ok || e.Legacy || e.Index != selectPage(i) {
+		e, ok := lookupCatalogKeyForTest(id)
+		if !ok || e.Legacy || e.Code != selectCodes[i] {
 			t.Fatal(id)
 		}
 		want := compiledExample(selectCodes[i])
@@ -22,7 +22,7 @@ func TestSelectCatalogFormsAndCode(t *testing.T) {
 		for _, width := range []int{390, 1440} {
 			s := New()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if !tt.HasText(galleryText("zh-Hans", "selectUsage")) {
 				t.Fatal("missing actual view")
@@ -45,16 +45,6 @@ func TestSelectCatalogFormsAndCode(t *testing.T) {
 			s.Close()
 		}
 	}
-}
-
-func selectPage(index int) int {
-	if index >= 9 {
-		return 425 + index - 9
-	}
-	if index == 8 {
-		return 424
-	}
-	return 131 + index
 }
 
 func TestSelectRetainedQueryAndPopup(t *testing.T) {

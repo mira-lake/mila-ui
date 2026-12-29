@@ -13,7 +13,7 @@ import (
 )
 
 func TestSendButtonCatalogRegistration(t *testing.T) {
-	entry, ok := LookupCatalogPage(735)
+	entry, ok := LookupCatalogCode("SendButton-01")
 	if !ok || entry.Code != "SendButton-01" || entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "发送按钮" || entry.Topic != "send-button" {
 		t.Fatalf("unexpected send button registration: %+v found=%v", entry, ok)
 	}
@@ -95,7 +95,7 @@ func TestSendButtonGalleryPhaseChangeRequiresFreshPress(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/" + sendButtonID)
+	s.RestoreBrowserLocation("#components/SendButton-01")
 	tt := newGalleryTester(t, s.View, 1280, 1000)
 	mustClick(t, tt, "发送")
 
@@ -136,7 +136,7 @@ func TestSendButtonGalleryArcSleepsOffRoute(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/" + sendButtonID)
+	s.RestoreBrowserLocation("#components/SendButton-01")
 	builds := 0
 	tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1400)
 	assertPaintOnly := func() {
@@ -151,7 +151,7 @@ func TestSendButtonGalleryArcSleepsOffRoute(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	assertPaintOnly()
-	s.browserNavigate(-1, "~")
+	s.browserNavigate("", "~")
 	tt.Frame()
 	tt.Advance(time.Second)
 	before := builds
@@ -159,7 +159,7 @@ func TestSendButtonGalleryArcSleepsOffRoute(t *testing.T) {
 	if builds != before {
 		t.Fatalf("visited SendButton-01 kept the catalog awake: builds %d -> %d", before, builds)
 	}
-	s.RestoreBrowserLocation("#components/" + sendButtonID)
+	s.RestoreBrowserLocation("#components/SendButton-01")
 	tt.Frame()
 	tt.Advance(time.Second)
 	assertPaintOnly()
@@ -173,7 +173,7 @@ func BenchmarkSendButtonGallery(b *testing.B) {
 			s := New()
 			b.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + sendButtonID)
+			s.RestoreBrowserLocation("#components/SendButton-01")
 			builds := 0
 			reduced := mode == "reduced-motion-rebuild"
 			tt := newGalleryTester(b, func() { builds++; s.View() }, 1280, 1400,
@@ -238,7 +238,7 @@ func TestSendButtonUsesCompiledCanonicalCode(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/" + sendButtonID)
+	s.RestoreBrowserLocation("#components/SendButton-01")
 	tt := newGalleryTester(t, s.View, 1280, 960)
 	tt.SetLocale("en")
 
@@ -265,7 +265,7 @@ func TestSendButtonStatusNearActionAndResetInSettings(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + sendButtonID)
+			s.RestoreBrowserLocation("#components/SendButton-01")
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale(lang)
 			tt.Frame()
@@ -335,7 +335,7 @@ func TestSendButtonStatusNearActionAndResetInSettings(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/" + sendButtonID)
+	s.RestoreBrowserLocation("#components/SendButton-01")
 	tt := newGalleryTester(t, s.View, 390, 844)
 	tt.SetLocale("en")
 	tt.Frame()

@@ -26,8 +26,6 @@ var hoverCardIDs = []string{
 	"hover-card-placement",
 }
 
-const hoverCardBasePage = 620
-
 func hoverCardIndex(id string) int { return stringIndex(hoverCardIDs, id) }
 
 func hoverCardCopy(language, key string, args ...map[string]any) string {
@@ -700,7 +698,7 @@ func (s *State) hoverCardSections(index int) documentDetail {
 						if module {
 							return route.mode == "module" && route.module == moduleID
 						}
-						return route.mode == "" && route.page == hoverCardBasePage+index
+						return route.mode == "" && route.code == fmt.Sprintf("HoverCard-%02d", index+1)
 					}, mount)
 				} else if s.Mode == "" || module {
 					mount()
@@ -724,8 +722,7 @@ func hoverCardCatalogEntry(index int) CatalogEntry {
 	id := hoverCardIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{
-		Index:            hoverCardBasePage + index,
-		ID:               id,
+		key:              id,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_short"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

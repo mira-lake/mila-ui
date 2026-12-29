@@ -26,7 +26,7 @@ func TestSettingsPrimitivesCatalogEntries(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing catalog entry %s", w.code)
 		}
-		if e.ID != w.id || e.Index != w.idx || e.NavigationGroup != "布局、浮层与设置" || e.NavigationModule != w.module {
+		if e.key != w.id || e.NavigationGroup != "布局、浮层与设置" || e.NavigationModule != w.module {
 			t.Fatalf("unexpected metadata for %s: %+v", w.code, e)
 		}
 	}
@@ -329,7 +329,7 @@ func TestSettingsPrimitivesModuleStageIsolatesDetailState(t *testing.T) {
 	s.browserNavigateModule(browserModuleKey("布局、浮层与设置", "基础设置项"))
 	tt.Frame()
 	// Target the section while its virtualized height is still an estimate.
-	s.activeContentsState().jump(settingsPrimitiveIDs[1])
+	s.activeContentsState().jump("Settings-02")
 	tt.Frame()
 	if !s.moduleSettingsPrimitives.initialized {
 		t.Fatal("Settings module view did not initialize moduleSettingsPrimitives")
@@ -654,7 +654,7 @@ func TestSettingsNonZeroPercentageSliderBoundsAndHorizontalVisibility(t *testing
 				if y := s.documentState().Scroll.Y(); y != 0 {
 					t.Fatalf("%s: orientation change scrolled the document to %v", locale, y)
 				}
-				title := displayName(locale, catalogEntry(s.Page))
+				title := displayName(locale, catalogEntry(s.Code))
 				if _, ok := tt.AccessByRole(ui.RoleHeading, title); !ok {
 					t.Fatalf("missing document heading %q", title)
 				}

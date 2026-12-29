@@ -52,7 +52,7 @@ func TestRead(t *testing.T) {
 		{"说明ContextMeter-02的入口和Button-01", "", []string{context, button}},
 		{"说明ContextMeter-02的入口/其他", "", nil},
 	} {
-		direct, refs := Read(tc.query, lookupForm, lookupForm)
+		direct, refs := Read(tc.query, lookupForm)
 		if direct != tc.direct || !slices.Equal(refs, tc.refs) {
 			t.Errorf("Read(%q) = %q, %v, want %q, %v", tc.query, direct, refs, tc.direct, tc.refs)
 		}
@@ -70,7 +70,7 @@ func BenchmarkRead(b *testing.B) {
 			b.Run(fmt.Sprintf("%s/%d", sample.name, n), func(b *testing.B) {
 				b.SetBytes(int64(len(query)))
 				for b.Loop() {
-					Read(query, lookupForm, lookupForm)
+					Read(query, lookupForm)
 				}
 			})
 		}

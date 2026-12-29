@@ -55,7 +55,7 @@ func TestMarkdownReaderGalleryForms(t *testing.T) {
 			group, module = "AI 对话与执行", "流式回复"
 		}
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.ID != id || e.NavigationGroup != group || e.NavigationModule != module {
+		if !ok || e.key != id || e.NavigationGroup != group || e.NavigationModule != module {
 			t.Fatalf("invalid markdown identity: %+v", e)
 		}
 		for _, width := range []int{390, 1440} {
@@ -114,7 +114,7 @@ func TestMarkdownReaderSectionJump(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/%d/outer-%g", tc.action, tc.height, tc.outerY), func(t *testing.T) {
 			s, tt := longMarkdownPage(t, tc.height, tc.outerY != 0)
-			doc := s.documentStateFor(s.Page)
+			doc := s.documentStateFor(s.activeCode())
 			firstHeading, headingOK := tt.Find("Section 1")
 			firstBody, bodyOK := tt.Find(strings.Replace(section24Paragraph, "第24节", "第1节", 1))
 			if !headingOK || !bodyOK || firstHeading.H < theme.TokensFor(nil).Typography.ReadingSize || firstBody.H < theme.TokensFor(nil).Typography.ReadingSize {
@@ -224,11 +224,12 @@ func TestMarkdownStreamStartsFromItsCatalogPage(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation(fmt.Sprintf("#components/MarkdownReader-%02d", i+3))
+			wantCode := fmt.Sprintf("MarkdownReader-%02d", i+3)
+			s.RestoreBrowserLocation("#components/" + wantCode)
 			tt := newGalleryTester(t, s.View, 1440, 1050)
 			d := s.MarkdownReaders.Forms[i]
-			if d == nil || s.Page != markdownReaderPage(i) {
-				t.Fatalf("detail page did not own streaming demo: page=%d", s.Page)
+			if d == nil || s.Code != wantCode {
+				t.Fatalf("detail page did not own streaming demo: code=%q", s.Code)
 			}
 			if err := tt.Click(markdownStreamActionLabel("zh-Hans", i)); err != nil {
 				t.Fatal(err)
@@ -252,8 +253,8 @@ func TestMarkdownStreamCompletesIncompleteSyntaxOnDetailPage(t *testing.T) {
 	s.RestoreBrowserLocation("#components/MarkdownReader-16")
 	tt := newGalleryTester(t, s.View, 1440, 1050)
 	d := s.MarkdownReaders.Forms[13]
-	if d == nil || s.Page != markdownReaderPage(13) {
-		t.Fatalf("detail page did not own syntax demo: page=%d", s.Page)
+	if d == nil || s.Code != "MarkdownReader-16" {
+		t.Fatalf("detail page did not own syntax demo: code=%q", s.Code)
 	}
 	if err := tt.Click(markdownCopy("zh-Hans", "CompleteSyntax")); err != nil {
 		t.Fatal(err)
@@ -478,7 +479,7 @@ func TestMarkdownReaderExplicitModeInheritsHostThemeChanges(t *testing.T) {
 
 func TestMarkdownFindFixtureAndRegistration(t *testing.T) {
 	entry, ok := LookupCatalogCode("MarkdownReader-13")
-	if !ok || entry.Index != 613 || entry.ID != "markdown-reader-find" {
+	if !ok || entry.key != "markdown-reader-find" {
 		t.Fatal("find identity collision", entry)
 	}
 	zh := markdownFindDocument("zh-Hans")
@@ -1253,7 +1254,7 @@ func TestMarkdownReaderAnchorSpacingScrollsTargetIntoView(t *testing.T) {
 	}
 
 	d.Reader.Scroll().ScrollTo(0, 0)
-	s.documentStateFor(s.Page).Scroll.ScrollTo(0, 0)
+	s.documentStateFor(s.activeCode()).Scroll.ScrollTo(0, 0)
 	tt.Frame()
 	ext, ok := tt.AccessByRole(ui.RoleLink, "查看参考")
 	if !ok {

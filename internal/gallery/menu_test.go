@@ -13,14 +13,14 @@ import (
 
 func TestMenuCatalogFormsAndUsage(t *testing.T) {
 	for index, id := range menuIDs {
-		e, ok := LookupCatalogID(id)
-		if !ok || e.Legacy || e.Index != 145+index || navigationGroup(e) == pendingGroup {
+		e, ok := lookupCatalogKeyForTest(id)
+		if !ok || e.Legacy || e.Code == "" || navigationGroup(e) == pendingGroup {
 			t.Fatal(id)
 		}
 		for _, width := range []int{390, 1440} {
 			s := New()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			tt := newGalleryTester(t, s.View, float32(width), 844)
 			trigger := "Trigger"
 			if index == 2 {

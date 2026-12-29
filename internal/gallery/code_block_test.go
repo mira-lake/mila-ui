@@ -21,7 +21,7 @@ func TestCodeBlockGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 	for index, id := range codeBlockIDs {
 		code := fmt.Sprintf("CodeBlock-%02d", index+1)
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != id || entry.NavigationGroup != "阅读与开发" || entry.NavigationModule != "代码展示" {
+		if !ok || entry.key != id || entry.NavigationGroup != "阅读与开发" || entry.NavigationModule != "代码展示" {
 			t.Fatalf("wrong code block registration: %+v", entry)
 		}
 		for _, width := range []int{390, 1440} {

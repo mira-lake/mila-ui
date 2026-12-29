@@ -36,7 +36,7 @@ func fileTypeCatalogEntry() CatalogEntry {
 	const id = "file-tree-icons"
 	name := galleryText("zh-Hans", "catalog_file_tree_icons_name")
 	return CatalogEntry{
-		Index: 760, ID: id, Name: name, ShortName: name,
+		key: id, Name: name, ShortName: name,
 		Purpose:         galleryText("zh-Hans", "catalog_file_tree_icons_purpose"),
 		NavigationGroup: "专业组件", NavigationModule: "文件树", Category: "导航与组织",
 		Topic:      "file-tree",

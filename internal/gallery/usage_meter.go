@@ -288,18 +288,9 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 		group, module = "AI 组件", "上下文与用量"
 		guide = "context-meter"
 	}
-	page := 238 + index
 	sourceFile := "usage_meter.go"
-	if index >= 16 {
+	if index >= 13 {
 		sourceFile = "reading_comparison.go"
-		page = 839
-	} else if index >= 13 {
-		sourceFile = "reading_comparison.go"
-		page = 835 + index - 13
-	} else if index >= 10 {
-		page = 771 + index - 10
-	} else if index >= 7 {
-		page = 480 + index - 7
 	}
-	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", Guide: guide, sourceFile: sourceFile, Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.usageMeterDetail(index) }}
+	return CatalogEntry{key: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", Guide: guide, sourceFile: sourceFile, Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.usageMeterDetail(index) }}
 }

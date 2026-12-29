@@ -106,7 +106,7 @@ func (s *State) statusIndicatorDetail() documentDetail {
 }
 
 func statusIndicatorCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 113, ID: "status-indicator", Name: galleryText("zh-Hans", "catalog_status_indicator_name"), ShortName: galleryText("zh-Hans", "catalog_status_indicator_name"),
+	return CatalogEntry{key: "status-indicator", Name: galleryText("zh-Hans", "catalog_status_indicator_name"), ShortName: galleryText("zh-Hans", "catalog_status_indicator_name"),
 		Purpose: galleryText("zh-Hans", "catalog_status_indicator_purpose"), NavigationGroup: "基础控件", NavigationModule: "状态与反馈", Category: "反馈与状态",
 		Topic:      "status-indicator",
 		Guide:      "status-indicator",

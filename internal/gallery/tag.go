@@ -639,13 +639,8 @@ func (s *State) tagSections(index int) documentDetail {
 
 func tagCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	pageIndex := 187 + index
-	if index == 6 {
-		pageIndex = 791
-	}
 	return CatalogEntry{
-		Index:            pageIndex,
-		ID:               id,
+		key:              id,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_name"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

@@ -98,7 +98,7 @@ func TestBrowserCatalogScrollSyncsSidebarAndAllowsClickingHighlightedModule(t *t
 	}
 
 	// Returning to overview and scrolling back to the top restores catalog-overview and top scroll.
-	s.browserNavigate(-1, "")
+	s.browserNavigate("", "")
 	tt.Frame()
 	tt.Frame()
 	tt.Frame()
@@ -135,7 +135,7 @@ func TestBrowserAutoCollapsePreservesUserOpenedBranchesAndManualFolds(t *testing
 	if !ok {
 		t.Fatal("missing Composer-01 entry")
 	}
-	s.browserNavigate(target.Index, "~")
+	s.browserNavigate(target.Code, "~")
 	tt.Frame()
 	tt.Frame()
 
@@ -177,8 +177,8 @@ func TestBrowserAutoCollapsePreservesUserOpenedBranchesAndManualFolds(t *testing
 	s.BrowserBack() // back to Button-01
 	tt.Frame()
 	tt.Frame()
-	if s.Page != catalogEntry(86).Index {
-		t.Fatalf("back did not return to Button-01: page=%d", s.Page)
+	if s.Code != "Button-01" {
+		t.Fatalf("back did not return to Button-01: code=%q", s.Code)
 	}
 	if !*s.browserGroupOpen("操作与导航") || !*s.browserModuleOpen("操作与导航", "按钮") {
 		t.Fatal("browser back did not expand Button-01 path")
@@ -213,7 +213,7 @@ func TestBrowserModulePageScrollKeepsSidebarOnModuleRow(t *testing.T) {
 	d.Scroll.ScrollTo(0, 2400)
 	tt.Frame()
 	tt.Frame()
-	if d.Active == "" || d.Active == "button-primary" {
+	if d.Active == "" || d.Active == "Button-01" {
 		t.Fatalf("module scroll did not advance right-side contents active section: %q", d.Active)
 	}
 	if s.Browser.NavigationSelected != modKey {
@@ -270,7 +270,7 @@ func TestBrowserSearchModeSyncExpandsFoldedResultWithoutTouchingSavedDisclosure(
 	// Fold the search group manually, then navigate into Button-01 from B-side.
 	*s.searchBranchOpen("操作与导航") = false
 	tt.Frame()
-	s.browserNavigate(86, "~")
+	s.browserNavigate("Button-01", "~")
 	tt.Frame()
 	tt.Frame()
 
@@ -298,8 +298,8 @@ func TestBrowserPaletteAndSiblingJumpClearConflictingSearchFilter(t *testing.T) 
 	if s.Query != "" {
 		t.Fatalf("sibling jump kept conflicting query %q", s.Query)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(s.Page))); !ok {
-		t.Fatalf("sibling target %s missing from sidebar after jump", catalogEntry(s.Page).Code)
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(s.Code))); !ok {
+		t.Fatalf("sibling target %s missing from sidebar after jump", catalogEntry(s.Code).Code)
 	}
 
 	// Re-apply a conflicting query and jump across groups via Command Palette to ToolCall-01.
@@ -312,8 +312,8 @@ func TestBrowserPaletteAndSiblingJumpClearConflictingSearchFilter(t *testing.T) 
 	tt.Frame()
 	tt.Frame()
 	target, _ := LookupCatalogCode("ToolCall-01")
-	if s.Query != "" || s.Page != target.Index {
-		t.Fatalf("palette jump did not clear query or reach ToolCall-01: query=%q page=%d", s.Query, s.Page)
+	if s.Query != "" || s.Code != target.Code {
+		t.Fatalf("palette jump did not clear query or reach ToolCall-01: query=%q code=%q", s.Query, s.Code)
 	}
 	row, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", target))
 	if !ok || !row.Selected || row.Bounds.Y < browserToolbarHeight || row.Bounds.Y+row.Bounds.H > 480 {
@@ -386,7 +386,7 @@ func TestBrowserColdStartSearchURLDoesNotPolluteNormalDisclosure(t *testing.T) {
 	}
 	// Clear search and return to catalog overview; normal disclosure initializes cleanly from overview defaults.
 	s.Query = ""
-	s.browserNavigate(-1, "")
+	s.browserNavigate("", "")
 	tt.Frame()
 	if *s.browserGroupOpen("操作与导航") || *s.browserModuleOpen("操作与导航", "按钮") {
 		t.Fatal("cold-start search polluted saved normal disclosure defaults")
@@ -474,7 +474,7 @@ func TestBrowserConflictingQueryURLModuleAndCategoryClearFilter(t *testing.T) {
 	if len(s.Browser.Expanded) != 0 {
 		t.Fatalf("pinned search URL polluted normal Expanded: %+v", s.Browser.Expanded)
 	}
-	if row, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(86))); !ok || !row.Selected {
+	if row, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry("Button-01"))); !ok || !row.Selected {
 		t.Fatalf("Button-01 row missing or unselected in filtered sidebar: ok=%v row=%+v", ok, row)
 	}
 	projection := s.Browser.unscopedFilter
@@ -483,7 +483,7 @@ func TestBrowserConflictingQueryURLModuleAndCategoryClearFilter(t *testing.T) {
 	}
 	for range 4 {
 		tt.Frame()
-		if s.Browser.unscopedFilter != projection || s.Browser.navPinnedTarget != catalogEntry(86).ID {
+		if s.Browser.unscopedFilter != projection || s.Browser.navPinnedTarget != "Button-01" {
 			t.Fatal("detail redraw rebuilt the query projection or lost its pinned route")
 		}
 	}
@@ -502,14 +502,14 @@ func TestBrowserConflictingQueryURLModuleAndCategoryClearFilter(t *testing.T) {
 	}
 	s.browserNavigateModule(browserModuleKey("操作与导航", "按钮"))
 	tt.Frame()
-	entry2 := catalogEntry(87)
-	s.activeContentsState().jump(entry2.ID)
+	entry2 := catalogEntry("Button-02")
+	s.activeContentsState().jump(entry2.Code)
 	tt.Frame()
 	tt.Frame()
 	mustClick(t, tt, displayName("zh-Hans", entry2))
 	tt.Frame()
-	if s.Query != "" || s.Page != entry2.Index {
-		t.Fatalf("opening non-matching variant from module page kept stale query: query=%q page=%d", s.Query, s.Page)
+	if s.Query != "" || s.Code != entry2.Code {
+		t.Fatalf("opening non-matching variant from module page kept stale query: query=%q code=%q", s.Query, s.Code)
 	}
 	if row, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", entry2)); !ok || !row.Selected {
 		t.Fatalf("Button-02 missing or unselected in sidebar: ok=%v row=%+v", ok, row)
@@ -517,7 +517,7 @@ func TestBrowserConflictingQueryURLModuleAndCategoryClearFilter(t *testing.T) {
 
 	// 3. Switching group via the top-bar Components menu to a group with zero hits for the active query clears it.
 	s.Query = "Checkbox-01"
-	s.browserNavigate(-1, "")
+	s.browserNavigate("", "")
 	tt.Frame()
 	menuTrigger, ok := tt.AccessByRole(ui.RoleMenuButton, galleryText("zh-Hans", "shellBrowseGroups"))
 	if !ok {

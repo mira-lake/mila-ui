@@ -103,7 +103,7 @@ func TestGalleryDetailIdleRepaintsAndCleanUnmount(t *testing.T) {
 		s := New()
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/input-text")
+		s.RestoreBrowserLocation("#components/Input-01")
 
 		tt := newGalleryTester(t, func() {
 			ui.Show(mounted, s.View)
@@ -123,7 +123,7 @@ func TestGalleryDetailIdleRepaintsAndCleanUnmount(t *testing.T) {
 		s := New()
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/input-text")
+		s.RestoreBrowserLocation("#components/Input-01")
 
 		tt := newGalleryTester(t, func() {
 			ui.Show(mounted, s.View)

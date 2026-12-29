@@ -12,7 +12,7 @@ import (
 func TestTextDiffCatalogOwnersAndForms(t *testing.T) {
 	s := New()
 	for i, id := range textDiffIDs {
-		e, ok := LookupCatalogID(id)
+		e, ok := lookupCatalogKeyForTest(id)
 		if !ok || e.Code == "" || e.NavigationModule != "正文差异" {
 			t.Fatalf("missing form %s", id)
 		}

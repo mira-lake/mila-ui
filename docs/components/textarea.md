@@ -1,8 +1,8 @@
 # Multiline inputs
 
 `TextArea` edits one caller-owned string signal using native MyGo multiline editing.
-Two gallery forms share this implementation: **fixed-height** (page 111) and
-**auto-growing** (page 112), under **Input & Editing → Text Area**. Native visual
+Two gallery forms share this implementation: **fixed-height** (`TextArea-01`)
+and **auto-growing** (`TextArea-02`), under **Input & Editing → Text Area**. Native visual
 wrapping determines height; no character-count estimate or parallel editor is
 involved.
 

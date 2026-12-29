@@ -93,8 +93,7 @@ host responsibilities. The gallery only reports requested actions.
 
 ## Discovery and verification
 
-Four independent forms (`menubar-basic`, `menubar-submenu`, `menubar-icons`,
-`menubar-checks`) share one public implementation and configuration-matched
+Four independent forms (`MenuBar-01`..`MenuBar-04`) share one public implementation and configuration-matched
 cached usage. Each has independent preview/settings state. Native Tester
 regressions exercise roving focus, pointer/keyboard switching, two submenu
 levels, checks, disabled roots, removal, narrow RTL layout, focus return and

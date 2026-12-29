@@ -8,14 +8,14 @@ to 24 DIP high inline, 48 DIP with a header and 32 DIP on its own. See also
 
 The three discoverable forms share one public component and state type:
 
-- `Sparkline-01` (**Metric Sparkline**, `sparkline-metric`): metric header
+- `Sparkline-01` (**Metric Sparkline**): metric header
   (label, rolling tabular figure, delta or timestamp aside) above a compact
   scrubbable curve with optional soft area wash.
-- `Sparkline-02` (**Inline Row Sparkline**, `sparkline-inline`): single-row
+- `Sparkline-02` (**Inline Row Sparkline**): single-row
   (`Inline: true`) trend strip beside row titles and tabular figures. Set
   `Static: true` in multi-row lists and tables to keep a clean Tab order
   and unimpeded vertical scroll. Inline plots support scrubbing by default.
-- `Sparkline-03` (**Bar Sparkline**, `sparkline-bar`): discrete baseline-anchored
+- `Sparkline-03` (**Bar Sparkline**): discrete baseline-anchored
   micro-columns (`Kind: SparklineBar`) for interval counts, burst usage, and
   signed positive/negative deltas.
 

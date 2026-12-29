@@ -342,8 +342,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 
 func projectNavigationRowsCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            794,
-		ID:               projectNavigationRowsID,
+		key:              projectNavigationRowsID,
 		Name:             navRowsCopy("zh-Hans", "Name"),
 		ShortName:        navRowsCopy("zh-Hans", "Name"),
 		Purpose:          navRowsCopy("zh-Hans", "Description"),

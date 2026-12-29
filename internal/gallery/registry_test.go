@@ -1,36 +1,35 @@
 package gallery
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 	"testing"
 )
 
 func TestRegistryIdentityAndCompatibility(t *testing.T) {
-	ids := map[string]bool{}
-	indices := map[int]bool{}
+	keys := map[string]bool{}
+	codes := map[string]bool{}
 	topicSlug := regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	for _, entry := range Catalog() {
-		if entry.ID == "" || ids[entry.ID] || indices[entry.Index] {
-			t.Fatalf("duplicate/empty registration: %s %d", entry.ID, entry.Index)
+		if entry.key == "" || keys[entry.key] || entry.Code == "" || codes[entry.Code] {
+			t.Fatalf("duplicate/empty registration: %s %s", entry.Code, entry.key)
 		}
-		ids[entry.ID] = true
-		indices[entry.Index] = true
+		keys[entry.key] = true
+		codes[entry.Code] = true
 		if entry.Purpose == "" || entry.Topic == "" || entry.ShortName == "" || !entry.hasRenderer() {
-			t.Fatalf("incomplete registration %s", entry.ID)
+			t.Fatalf("incomplete registration %s", entry.Code)
 		}
 		if !topicSlug.MatchString(entry.Topic) {
-			t.Fatalf("invalid topic slug: %s -> %s", entry.ID, entry.Topic)
+			t.Fatalf("invalid topic slug: %s -> %s", entry.Code, entry.Topic)
 		}
 		if entry.Guide == "" || !topicSlug.MatchString(entry.Guide) {
-			t.Fatalf("missing or invalid guide slug: %s (%s) -> %q", entry.Code, entry.ID, entry.Guide)
+			t.Fatalf("missing or invalid guide slug: %s (%s) -> %q", entry.Code, entry.key, entry.Guide)
 		}
 		if _, ok := agentGuideFallbackPackages[entry.Guide]; !ok {
-			t.Fatalf("guide slug %q for %s (%s) is not in the canonical slug set", entry.Guide, entry.Code, entry.ID)
+			t.Fatalf("guide slug %q for %s (%s) is not in the canonical slug set", entry.Guide, entry.Code, entry.key)
 		}
 		if entry.Measure > MeasureWide || entry.frame > insetFrame {
-			t.Fatalf("invalid frame/measure %s", entry.ID)
+			t.Fatalf("invalid frame/measure %s", entry.Code)
 		}
 		isDesignFoundation := strings.HasPrefix(entry.Code, "DesignFoundation-")
 		if isDesignFoundation {
@@ -39,10 +38,10 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 			}
 		} else {
 			if entry.readingSections != nil {
-				t.Fatalf("non-whitelisted form %s (%s) must not use readingSections", entry.Code, entry.ID)
+				t.Fatalf("non-whitelisted form %s (%s) must not use readingSections", entry.Code, entry.key)
 			}
 			if entry.sections == nil {
-				t.Fatalf("ordinary form %s (%s) missing typed sections", entry.Code, entry.ID)
+				t.Fatalf("ordinary form %s (%s) missing typed sections", entry.Code, entry.key)
 			}
 		}
 		s := New()
@@ -50,11 +49,11 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 			seen := map[string]bool{}
 			sections := entry.readingSections(s)
 			if len(sections) == 0 {
-				t.Fatalf("empty reading document: %s", entry.ID)
+				t.Fatalf("empty reading document: %s", entry.Code)
 			}
 			for _, section := range sections {
 				if section.ID == "" || section.Title == "" || section.Body == nil || seen[section.ID] {
-					t.Fatalf("invalid/duplicate reading section %s in %s", section.ID, entry.ID)
+					t.Fatalf("invalid/duplicate reading section %s in %s", section.ID, entry.Code)
 				}
 				seen[section.ID] = true
 			}
@@ -63,47 +62,52 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 			seen := map[string]bool{}
 			detail := entry.sections(s)
 			if len(detail.Stages) == 0 {
-				t.Fatalf("empty stages in document: %s", entry.ID)
+				t.Fatalf("empty stages in document: %s", entry.Code)
 			}
 			for _, stage := range detail.Stages {
 				if stage.ID == "" || stage.Title == "" || stage.Preview == nil || seen[stage.ID] {
-					t.Fatalf("invalid/duplicate stage %s in %s", stage.ID, entry.ID)
+					t.Fatalf("invalid/duplicate stage %s in %s", stage.ID, entry.Code)
 				}
 				seen[stage.ID] = true
 			}
 		}
-		s.RestoreBrowserLocation("#components/" + entry.ID)
-		if s.Mode != "" || s.Page != entry.Index {
-			t.Fatalf("stable ID route %s", entry.ID)
-		}
-		s.RestoreBrowserLocation(fmt.Sprintf("#components/%d", entry.Index))
-		if s.Mode != "" || s.Page != entry.Index {
-			t.Fatal("legacy route changed")
+		s.RestoreBrowserLocation("#components/" + entry.Code)
+		if s.Mode != "" || s.Code != entry.Code {
+			t.Fatalf("canonical code route %s", entry.Code)
 		}
 		s.Close()
 	}
-	if len(indices) != PageCount() {
+	if len(codes) != PageCount() {
 		t.Fatal("discoverable count lost entries")
 	}
-	if _, ok := indices[223]; ok {
-		t.Fatal("retired page remains discoverable")
+	// Retired numeric pages and entry slugs are not resolved.
+	for _, retired := range []string{"0", "86", "223", "227", "button", "foundation"} {
+		if _, ok := LookupCatalogCode(retired); ok {
+			t.Fatalf("retired locator %q remained resolvable", retired)
+		}
 	}
-	if _, ok := LookupCatalogPage(223); ok || !indices[227] {
-		t.Fatal("sparse page lookup did not match the current numeric indices")
+	// Registration source order does not alter canonical order, slots, or identities.
+	reversed := make([]*CatalogEntry, len(catalogEntries))
+	for i := range catalogEntries {
+		entry := catalogEntries[len(catalogEntries)-1-i]
+		entry.slot = -1
+		entry.NavigationGroup = ""
+		entry.NavigationModule = ""
+		entry.NavigationOrder = 0
+		reversed[i] = &entry
 	}
-	// Registration source order is not the public numeric identity or routing.
-	original := append([]CatalogEntry(nil), catalogEntries...)
-	expected := map[int]string{}
-	for _, entry := range original {
-		expected[entry.Index] = entry.ID
+	reorganized := organizeCatalog(reversed)
+	if len(reorganized) != len(catalogEntries) {
+		t.Fatalf("reorganized len = %d, want %d", len(reorganized), len(catalogEntries))
 	}
-	defer func() { catalogEntries = original }()
-	for i, j := 0, len(catalogEntries)-1; i < j; i, j = i+1, j-1 {
-		catalogEntries[i], catalogEntries[j] = catalogEntries[j], catalogEntries[i]
-	}
-	for _, e := range Catalog() {
-		if catalogEntry(e.Index).ID != expected[e.Index] {
-			t.Fatal("physical row order changed routing")
+	for i, want := range catalogEntries {
+		got := reorganized[i]
+		if got.Code != want.Code || got.key != want.key || got.slot != want.slot ||
+			got.NavigationGroup != want.NavigationGroup || got.NavigationModule != want.NavigationModule ||
+			got.NavigationOrder != want.NavigationOrder {
+			t.Fatalf("reorganized[%d] = (%s, %s, slot=%d, %s/%s #%d), want (%s, %s, slot=%d, %s/%s #%d)",
+				i, got.Code, got.key, got.slot, got.NavigationGroup, got.NavigationModule, got.NavigationOrder,
+				want.Code, want.key, want.slot, want.NavigationGroup, want.NavigationModule, want.NavigationOrder)
 		}
 	}
 }

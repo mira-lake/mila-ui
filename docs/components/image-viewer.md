@@ -139,7 +139,7 @@ func main() {
 
 ## Gallery Forms
 
-- `ImageViewer-01` (`image-viewer-standard`, page `709`): Single inline architecture diagram card expanding from its thumbnail slot into the zoomable stage with caller toolbar action, caption pill, cursor zoom, drag panning, and focus return.
-- `ImageViewer-02` (`image-viewer-bounds`, page `710`): Single-stage aspect-ratio switcher covering a tall vertical execution capture (`920 × 2640`), a wide multi-node topology (`2400 × 860`), and a compact emblem (`72 × 72`) with generation invalidation on specimen change.
+- `ImageViewer-01`: Single inline architecture diagram card expanding from its thumbnail slot into the zoomable stage with caller toolbar action, caption pill, cursor zoom, drag panning, and focus return.
+- `ImageViewer-02`: Single-stage aspect-ratio switcher covering a tall vertical execution capture (`920 × 2640`), a wide multi-node topology (`2400 × 860`), and a compact emblem (`72 × 72`) with generation invalidation on specimen change.
 
 [Implementation](../../ui/imageviewer)

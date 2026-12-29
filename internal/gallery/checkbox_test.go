@@ -19,7 +19,7 @@ func choiceValues(values [5]*ui.Signal[bool]) (result [5]bool) {
 
 func TestCheckboxCatalogIndependentExamplesAndMatchingCode(t *testing.T) {
 	for index, id := range checkboxIDs {
-		entry, ok := LookupCatalogID(id)
+		entry, ok := lookupCatalogKeyForTest(id)
 		if !ok || entry.Legacy {
 			t.Fatalf("missing %s", id)
 		}
@@ -31,7 +31,7 @@ func TestCheckboxCatalogIndependentExamplesAndMatchingCode(t *testing.T) {
 		for _, width := range []int{390, 1440} {
 			s := New()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if !tt.HasText(galleryText("zh-Hans", "checkUsage")) {
 				t.Fatalf("%s not visible", id)
@@ -73,7 +73,7 @@ func TestCheckboxDirectoryPreviewsFitTheirSlots(t *testing.T) {
 	defer s.Close()
 	for _, width := range []int{208, 310} {
 		for _, id := range checkboxIDs {
-			e, _ := LookupCatalogID(id)
+			e, _ := lookupCatalogKeyForTest(id)
 			tt := newGalleryTester(t, func() {
 				ui.Column().Style(style.Width(float32(width)), style.Height(152), style.Overflow(style.Clip)).Children(func() { s.browserPreview(e) })
 			}, float32(width), 152)

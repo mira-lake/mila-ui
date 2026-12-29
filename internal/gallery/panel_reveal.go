@@ -16,10 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	panelRevealID   = "panel-reveal"
-	panelRevealPage = 811
-)
+const panelRevealID = "panel-reveal"
 
 type panelRevealDemo struct {
 	Open        *ui.Signal[bool]
@@ -553,8 +550,7 @@ func (s *State) panelRevealSections() documentDetail {
 func panelRevealCatalogEntry() CatalogEntry {
 	name := galleryText("zh-Hans", "catalog_panel_reveal_name")
 	return CatalogEntry{
-		Index:            panelRevealPage,
-		ID:               panelRevealID,
+		key:              panelRevealID,
 		Name:             name,
 		ShortName:        name,
 		Purpose:          galleryText("zh-Hans", "catalog_panel_reveal_purpose"),

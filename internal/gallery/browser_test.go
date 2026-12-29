@@ -27,12 +27,12 @@ func TestGenerateBrowserPreviews(t *testing.T) {
 		if dark {
 			mode = "dark"
 		}
-		for page := range pageNames {
-			if pageNames[page] == "" || liveBrowserPreview(page) || (os.Getenv("MILA_PREVIEW_PAGE") != "" && os.Getenv("MILA_PREVIEW_PAGE") != fmt.Sprint(page)) {
+		for _, entry := range Catalog() {
+			if liveBrowserPreview(entry.Code) || (os.Getenv("MILA_PREVIEW_CODE") != "" && os.Getenv("MILA_PREVIEW_CODE") != entry.Code) {
 				continue
 			}
 			s := New()
-			s.Page = page
+			s.Code = entry.Code
 			s.Dark = dark
 			appearance := theme.AppearanceLight
 			if dark {
@@ -55,7 +55,7 @@ func TestGenerateBrowserPreviews(t *testing.T) {
 				y = 72
 			}
 			img := tt.Image().SubImage(image.Rect(0, y, 360, y+176))
-			f, err := os.Create(fmt.Sprintf("preview-assets/%s-%02d.png", mode, page))
+			f, err := os.Create(fmt.Sprintf("preview-assets/%s-%s.png", mode, entry.Code))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -76,20 +76,20 @@ func TestBrowserTaxonomyAndAssets(t *testing.T) {
 	if len(Catalog()) != PageCount() {
 		t.Fatal("catalogue/page count mismatch")
 	}
-	seen := map[int]bool{}
+	seen := map[string]bool{}
 	for _, group := range browserGroups {
 		entries := browserMatches("", group)
 		for _, e := range entries {
-			if seen[e.Index] {
-				t.Fatalf("duplicate %d", e.Index)
+			if seen[e.Code] {
+				t.Fatalf("duplicate %s", e.Code)
 			}
-			seen[e.Index] = true
+			seen[e.Code] = true
 			if browserUsage()[e.Topic] == "" {
-				t.Fatalf("missing usage for %d: %s", e.Index, e.Topic)
+				t.Fatalf("missing usage for %s: %s", e.Code, e.Topic)
 			}
-			if !liveBrowserPreview(e.Index) {
+			if !liveBrowserPreview(e.Code) {
 				for _, mode := range []string{"light", "dark"} {
-					if _, err := browserPreviewFiles.ReadFile(fmt.Sprintf("preview-assets/%s-%02d.png", mode, e.Index)); err != nil {
+					if _, err := browserPreviewFiles.ReadFile(fmt.Sprintf("preview-assets/%s-%s.png", mode, e.Code)); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -109,14 +109,14 @@ func TestBrowserNavigationAndRoundTrip(t *testing.T) {
 	s.Query = "按钮"
 	s.Category = browserGroups[1]
 	catalog := s.BrowserLocation()
-	s.browserNavigate(86, "~")
+	s.browserNavigate("Button-01", "~")
 	detail := s.BrowserLocation()
 	s.RestoreBrowserLocation(catalog)
 	if s.Mode != "catalog" || s.Query != "按钮" || s.Category != browserGroups[1] {
 		t.Fatal("catalog round trip")
 	}
 	s.RestoreBrowserLocation(detail)
-	if s.Page != 86 || s.Mode != "" {
+	if s.Code != "Button-01" || s.Mode != "" {
 		t.Fatal("detail round trip")
 	}
 	before := s.BrowserLocation()
@@ -226,7 +226,7 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 			c := ui.Current()
 			c.SetTheme(s.Appearance.Theme)
 			s.Mode = "module"
-			s.withModuleStage(202, func() {
+			s.withModuleStage("ActionMenu-02", func() {
 				s.renderDocumentDetail(s.holdMenuSections(), 720)
 			})
 		}, 800, 600, reduced)
@@ -243,7 +243,7 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 		}
 
 		// IdentityMenu (account switcher): switch account in module stage.
-		jump(identityMenuIDs[1])
+		jump("Menu-10")
 		acctBtn, ok := tt.AccessByRole(ui.RoleMenuButton, identityMenuCopy("en", "AccountActions"))
 		if !ok || acctBtn.Disabled {
 			t.Fatalf("missing IdentityMenu trigger in module view: ok=%v disabled=%v", ok, acctBtn.Disabled)
@@ -260,7 +260,7 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 		}
 
 		// DescriptiveMenu: choose an item in module stage.
-		jump(descriptiveMenuID)
+		jump("Menu-11")
 		descBtn, ok := tt.AccessByRole(ui.RoleMenuButton, descriptiveMenuCopy("en", "Add"))
 		if !ok {
 			t.Fatal("missing DescriptiveMenu trigger in module view")
@@ -300,7 +300,7 @@ func TestBrowserLeaveCurrentViewClearsOriginalSizeAndImageViewers(t *testing.T) 
 	}
 
 	arm()
-	s.browserNavigate(86, "~")
+	s.browserNavigate("Button-01", "~")
 	assertCleared("browserNavigate")
 
 	arm()
@@ -358,7 +358,7 @@ func TestBrowserStageActiveGuardsHiddenViews(t *testing.T) {
 		tt := newGalleryTester(t, func() {
 			ui.Current().SetTheme(s.Appearance.Theme)
 			s.moduleBody(entry, view, func() {
-				s.withModuleStage(entry.Index, func() {
+				s.withModuleStage(entry.Code, func() {
 					s.renderDocumentDetail(entry.sections(s), 720)
 				})
 			})
@@ -461,7 +461,7 @@ func TestBrowserModuleIconLookupAndCatalogRowHeightsReuse(t *testing.T) {
 	}
 	for _, entry := range Catalog() {
 		if entry.NavigationModule != "" && browserModuleIcon(entry.NavigationModule) == nil {
-			t.Fatalf("missing module icon for %q (entry %s)", entry.NavigationModule, entry.ID)
+			t.Fatalf("missing module icon for %q (entry %s)", entry.NavigationModule, entry.Code)
 		}
 	}
 
@@ -550,7 +550,7 @@ func TestNavigationAndModuleVisibilityCleanup(t *testing.T) {
 		tt := newGalleryTester(t, func() {
 			ui.Current().SetTheme(s.Appearance.Theme)
 			s.moduleBody(entry, view, func() {
-				s.withModuleStage(entry.Index, func() {
+				s.withModuleStage(entry.Code, func() {
 					s.renderDocumentDetail(entry.sections(s), 720)
 				})
 			})
@@ -603,7 +603,7 @@ func TestNavigationAndModuleVisibilityCleanup(t *testing.T) {
 		if !s.ImageViewers.Forms[0].Viewer.IsOpen() || !s.MessageImages.Form.Viewer.IsOpen() {
 			t.Fatal("expected image viewers to be open before fallbackPage")
 		}
-		s.fallbackPage(-1)
+		s.fallbackPage("")
 		if s.ImageViewers.Forms[0].Viewer.IsOpen() || s.MessageImages.Form.Viewer.IsOpen() {
 			t.Fatalf("fallbackPage left image viewers open: standard=%v message=%v",
 				s.ImageViewers.Forms[0].Viewer.IsOpen(), s.MessageImages.Form.Viewer.IsOpen())
@@ -611,4 +611,4 @@ func TestNavigationAndModuleVisibilityCleanup(t *testing.T) {
 	})
 }
 
-func liveBrowserPreview(page int) bool { return catalogEntry(page).LivePreview }
+func liveBrowserPreview(code string) bool { return catalogEntry(code).LivePreview }

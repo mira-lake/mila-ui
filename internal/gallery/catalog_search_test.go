@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +11,7 @@ import (
 func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 	// An independent scan verifies current descriptors, localized labels,
 	// multi-word matching, retained categories and both ordering contracts.
-	for _, query := range []string{"", "保持", "INPUT", "  input  plain ", "111", "MenuBar-01", "menubar-basic", "Menu Bar", "context-window-compaction", "229", "Layout, Overlays & Settings", "AI Workbench", "会话动作菜单", "Unsorted", "（旧）", "not-a-component"} {
+	for _, query := range []string{"", "保持", "INPUT", "  input  plain ", "MenuBar-01", "Menu Bar", "Layout, Overlays & Settings", "AI Workbench", "会话动作菜单", "Unsorted", "（旧）", "not-a-component"} {
 		for _, category := range []string{"", "全部分类", "操作与导航", "待整理", "基础", "输入与选择", "unknown"} {
 			var want []string
 			for _, e := range Catalog() {
@@ -27,7 +26,7 @@ func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 				} else if filter != "" && filter != "全部分类" && e.Category != filter {
 					continue
 				}
-				text := strings.ToLower(strings.Join([]string{fmt.Sprint(e.Index), e.ID, e.Code, e.EnglishName, navigationEnglishNames[navigationGroup(e)], navigationEnglishNames[e.NavigationModule], e.Name, browserName(e), e.Category, e.Purpose, e.Topic, navigationGroup(e), e.NavigationModule}, " "))
+				text := strings.ToLower(strings.Join([]string{e.Code, e.EnglishName, navigationEnglishNames[navigationGroup(e)], navigationEnglishNames[e.NavigationModule], e.Name, browserName(e), e.Category, e.Purpose, e.Topic, navigationGroup(e), e.NavigationModule}, " "))
 				for _, language := range galleryCatalog.Languages() {
 					text += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule)+" "+catalogText(language, e, "name")+" "+catalogText(language, e, "purpose"))
 				}
@@ -45,36 +44,39 @@ func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 					matches = matches && strings.Contains(text, word)
 				}
 				if matches {
-					want = append(want, e.ID)
+					want = append(want, e.Code)
 				}
 			}
 			got := SearchCatalog(query, category)
-			ids := func(entries []CatalogEntry) []string {
+			codes := func(entries []CatalogEntry) []string {
 				var result []string
 				for _, e := range entries {
-					result = append(result, e.ID)
+					result = append(result, e.Code)
 				}
 				return result
 			}
-			gotIDs := ids(got)
-			slices.Sort(gotIDs)
+			gotCodes := codes(got)
+			slices.Sort(gotCodes)
 			slices.Sort(want)
-			if !slices.Equal(gotIDs, want) {
-				t.Fatalf("search %q / %q = %v, want %v", query, category, ids(got), want)
+			if !slices.Equal(gotCodes, want) {
+				t.Fatalf("search %q / %q = %v, want %v", query, category, codes(got), want)
 			}
-			if strings.TrimSpace(query) == "" {
-				sortNavigationEntries(got)
-			}
-			if !slices.Equal(ids(browserMatches(query, category)), ids(got)) {
+			if !slices.Equal(codes(browserMatches(query, category)), codes(got)) {
 				t.Fatalf("navigation order changed for %q / %q", query, category)
 			}
 		}
 	}
+	// Retired numeric page indices and entry slugs do not match search.
+	for _, retired := range []string{"111", "229", "menubar-basic", "context-window-compaction", "button-hold-archive"} {
+		if hits := SearchCatalog(retired, ""); len(hits) != 0 {
+			t.Fatalf("retired query %q unexpectedly matched %v", retired, hits)
+		}
+	}
 	// Callers own their result slice; mutations cannot poison the shared index.
 	result := SearchCatalog("", "")
-	first := result[0].ID
-	result[0].ID = "changed"
-	if SearchCatalog("", "")[0].ID != first || Catalog()[0].ID != first {
+	first := result[0].Code
+	result[0].Code = "changed"
+	if SearchCatalog("", "")[0].Code != first || Catalog()[0].Code != first {
 		t.Fatal("search returned shared mutable descriptors")
 	}
 

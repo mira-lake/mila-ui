@@ -156,7 +156,7 @@ func TestActivityHeatmapGalleryRoutesAndBounds(t *testing.T) {
 	for index, id := range heatmapIDs {
 		code := fmt.Sprintf("ActivityHeatmap-%02d", index+1)
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != id || entry.NavigationModule != "活动热力图" {
+		if !ok || entry.key != id || entry.NavigationModule != "活动热力图" {
 			t.Fatalf("wrong registration: %+v", entry)
 		}
 		for _, width := range []int{390, 1280} {
@@ -232,7 +232,7 @@ func TestActivityHeatmapStaticCatalogImages(t *testing.T) {
 			if dark {
 				mode = "dark"
 			}
-			name := fmt.Sprintf("%s-%02d.png", mode, 378+index)
+			name := fmt.Sprintf("%s-ActivityHeatmap-%02d.png", mode, index+1)
 			if export != "" {
 				d := newHeatmapDemo()
 				d.Reduced.Set(true)
@@ -265,7 +265,7 @@ func TestActivityHeatmapStaticCatalogImages(t *testing.T) {
 					t.Fatalf("invalid native thumbnail %s: %+v %v", name, config, err)
 				}
 			}
-			if catalogEntry(378 + index).LivePreview {
+			if catalogEntry(fmt.Sprintf("ActivityHeatmap-%02d", index+1)).LivePreview {
 				t.Fatal("global catalog builds a full calendar")
 			}
 		}

@@ -161,11 +161,11 @@ names the collaborator or endpoint.
 
 ## Gallery forms
 
-- `Badge-01` (`badge-basic`, `-page 193`): Count and Overflow Badge
-- `Badge-02` (`badge-dot`, `-page 194`): Dot Notification Badge
-- `Badge-03` (`badge-visibility`, `-page 195`): Badge Visibility and Zero
-- `Badge-04` (`badge-color`, `-page 196`): Colored Badge
-- `Badge-05` (`badge-presence`, `-page 197`): Presence Badge
-- `Badge-06` (`badge-navigation`, `-page 198`): Menu and Sidebar Badges
+- `Badge-01`: Count and Overflow Badge
+- `Badge-02`: Dot Notification Badge
+- `Badge-03`: Badge Visibility and Zero
+- `Badge-04`: Colored Badge
+- `Badge-05`: Presence Badge
+- `Badge-06`: Menu and Sidebar Badges
 
 [Implementation](../../ui/badge)

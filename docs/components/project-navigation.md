@@ -1,6 +1,6 @@
 # Project and session navigation
 
-`Sidebar-10` (`project-session-navigation`, `-page 423`) lives under
+`Sidebar-10` lives under
 **AI Agents & Sessions → Projects & Sessions**. It composes `Sidebar` (`github.com/mira-lake/mila-ui/x/sidebar`), `session.StatusDot` (`github.com/mira-lake/mila-ui/x/session`), `RowAction`, `undobutton.Button` and
 `menu.ActionMenu`. Packages under `x/*` are experimental, are not covered by the
 stable `ui/*` v1 compatibility commitment, and may change as domain patterns
@@ -216,8 +216,7 @@ The composition keeps scroll and selection state with the host. Offscreen rows c
 
 ## Navigation row elements
 
-`Session-03` (`project-navigation-row-elements`, `-page 794`)
-isolates the trailing badge rules for worktree container rows and persistent
+`Session-03` isolates the trailing badge rules for worktree container rows and persistent
 session rows before combining them with hover cards:
 
 - Worktree rows follow information conservation across collapsed and expanded
@@ -235,8 +234,7 @@ session rows before combining them with hover cards:
 
 ## Session and worktree hover cards
 
-`Sidebar-11` (`project-navigation-hover-cards`, `-page 795`) showcases
-`sidebar.SessionHoverCard` and `sidebar.WorktreeHoverCard` on clean minimal
+`Sidebar-11` showcases `sidebar.SessionHoverCard` and `sidebar.WorktreeHoverCard` on clean minimal
 triggers, composing `hovercard.HoverCard` with the shared
 `hovercard.SlowOpenDelay` (`380ms`) cold dwell and `hovercard.SlowWarmDelay`
 (`80ms`) warm-handoff debounce so pointer sweeps across dense navigation rows
@@ -369,8 +367,7 @@ to read live action state and keep the status slot clear while the action is
 busy. Flattened Git sessions retain their owning worktree pointer and ID.
 Direct project sessions receive nil and the empty worktree ID.
 
-`WorkspaceTree-01` (`project-navigation-workbench`, `-page 796`) composes
-`sidebar.WorkspaceTree` to demonstrate the full project, worktree, and
+`WorkspaceTree-01` composes `sidebar.WorkspaceTree` to demonstrate the full project, worktree, and
 persistent session hierarchy with live dynamic creation and removal motion:
 
 - **Flush project headers and flat sibling worktrees**: top-level projects
@@ -503,8 +500,7 @@ persistent session hierarchy with live dynamic creation and removal motion:
 
 ## Navigation and list settings
 
-`WorkspaceTree-02` (`project-navigation-settings`, `-page 798`) pairs five
-groups of `ui/settings` controls with a live `sidebar.WorkspaceTree`. At a
+`WorkspaceTree-02` pairs five groups of `ui/settings` controls with a live `sidebar.WorkspaceTree`. At a
 content width of 840 DIP or more, the settings scroll beside the preview.
 Narrow layouts use `settings.PinnedStage` and let users switch between the
 tree and details. Hovering, tabbing to a control or editing a value updates
@@ -540,8 +536,7 @@ capabilities, pass reactive getters in `WorktreeMenuOptions` (`BaseBranch`, `Ahe
 `state.Dismiss()` to close a menu and clear pending
 confirmations.
 
-`WorktreeActionMenu-01` (`menu-worktree`, `-page 797`) showcases
-`sidebar.WorktreeActionMenu`, building on `menu.ActionMenu` with the same
+`WorktreeActionMenu-01` showcases `sidebar.WorktreeActionMenu`, building on `menu.ActionMenu` with the same
 header identity bar, aligned monospace command column, inline disabled reasons,
 chained `.Disabled(...)` trigger/context-menu guard (shared with
 `sidebar.SessionActionMenu`), and `600ms` continuous hold-to-confirm danger fill

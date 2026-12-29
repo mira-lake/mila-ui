@@ -435,8 +435,7 @@ func (s *State) barSegmentedSections(index int) documentDetail {
 
 func barSegmentedCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{
-		Index:            815 + index,
-		ID:               barSegmentedIDs[index],
+		key:              barSegmentedIDs[index],
 		Name:             barSegmentedCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		ShortName:        barSegmentedCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		Purpose:          barSegmentedCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)),

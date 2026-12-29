@@ -21,7 +21,7 @@ func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 		{"textarea-fixed", "多行正文"}, {"textarea-auto", "多行正文"},
 	}
 	for _, item := range cases {
-		entry, ok := LookupCatalogID(item.id)
+		entry, ok := lookupCatalogKeyForTest(item.id)
 		topic := "input"
 		if strings.HasPrefix(item.id, "textarea-") {
 			topic = "textarea"
@@ -35,7 +35,7 @@ func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 					s := New()
 					defer s.Close()
 					s.ComponentsOnly, s.Dark = true, dark
-					s.RestoreBrowserLocation("#components/" + item.id)
+					s.RestoreBrowserLocation("#components/" + codeForKeyForTest(item.id))
 					tt := newGalleryTester(t, s.View, float32(width), 844)
 					role := ui.RoleTextField
 					if item.id == "input-number" {
@@ -45,7 +45,7 @@ func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 					if !ok || control.Bounds.H < 20 || control.Bounds.W <= 0 || control.Bounds.X < 0 || control.Bounds.X+control.Bounds.W > float32(width)+1 || control.Bounds.Y+control.Bounds.H > 844 {
 						t.Fatalf("first field not visible: %s %+v", item.label, control.Bounds)
 					}
-					detail, reading, isReading := s.entryContent(catalogEntry(s.Page))
+					detail, reading, isReading := s.entryContent(catalogEntry(s.Code))
 					if outline := documentOutline(detail, reading, isReading); len(outline) > 1 {
 						for _, section := range outline {
 							if width < 1200 {
@@ -80,7 +80,7 @@ func TestInputDocumentSettingsAndCardDraftsStayIndependent(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/input-prefix")
+	s.RestoreBrowserLocation("#components/Input-03")
 	tt := newGalleryTester(t, s.View, 1440, 844)
 	mustClick(t, tt, "金额（美元）")
 	tt.Type("123")
@@ -106,7 +106,7 @@ func TestInputDocumentSettingsAndCardDraftsStayIndependent(t *testing.T) {
 	if s.Mode != "catalog" || d.Value.Get() != "123" {
 		t.Fatal("card editing navigated or changed document")
 	}
-	s.RestoreBrowserLocation("#components/input-prefix")
+	s.RestoreBrowserLocation("#components/Input-03")
 	tt.Frame()
 	if d.Value.Get() != "123" || !d.ReadOnly.Get() {
 		t.Fatal("returning lost the original field state")
@@ -117,7 +117,7 @@ func TestInputCodeGalleryCompositionAndPasteKeepOriginalDraft(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/input-code")
+	s.RestoreBrowserLocation("#components/CodeInput-01")
 	tt := newGalleryTester(t, s.View, 390, 844)
 	d := inputExampleState(&s.InputFamily.Examples, "code-digits")
 	mustClick(t, tt, "数字验证码第1位")
@@ -143,7 +143,7 @@ func TestInputCodeGalleryPasteInLastCellAllowsImmediateReplacement(t *testing.T)
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/input-code")
+	s.RestoreBrowserLocation("#components/CodeInput-01")
 	tt := newGalleryTester(t, s.View, 390, 844)
 	d := inputExampleState(&s.InputFamily.Examples, "code-digits")
 	mustClick(t, tt, "数字验证码第6位")
@@ -237,7 +237,7 @@ func TestInputActionGalleryReadOnlyDraftCanBeSubmittedByKeyboard(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/input-action")
+	s.RestoreBrowserLocation("#components/InputGroup-02")
 	tt := newGalleryTester(t, s.View, 390, 844)
 	d := inputExampleState(&s.InputFamily.Examples, "action-text")
 	mustClick(t, tt, "提交内容")
@@ -255,7 +255,7 @@ func TestInputNumberGalleryCompactKeyboardAndNativeFeedback(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/input-number")
+	s.RestoreBrowserLocation("#components/NumberInput-01")
 	tt := newGalleryTester(t, s.View, float32(width), 844)
 	tt.SetLocale("en")
 	d := inputExampleState(&s.InputFamily.Examples, "number")
@@ -328,7 +328,7 @@ func TestTextAreaGalleryKeepsDraftUndoAndSeparateForms(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/textarea-auto")
+	s.RestoreBrowserLocation("#components/TextArea-02")
 	tt := newGalleryTester(t, s.View, 390, 844)
 	mustClick(t, tt, "多行正文")
 	tt.Type("中文 draft")
@@ -355,13 +355,13 @@ func TestTextAreaGalleryKeepsDraftUndoAndSeparateForms(t *testing.T) {
 		t.Fatal("multiline usage does not match static compiled TextArea-02 example")
 	}
 	retained := d.Value.Get()
-	s.RestoreBrowserLocation("#components/textarea-fixed")
+	s.RestoreBrowserLocation("#components/TextArea-01")
 	tt.Frame()
 	fixed := inputExampleState(&s.InputFamily.Examples, "textarea-fixed")
 	if fixed.Value.Get() != "" || fixed.ReadOnly.Get() {
 		t.Fatal("auto-growing form leaked its draft or settings into the fixed form")
 	}
-	s.RestoreBrowserLocation("#components/textarea-auto")
+	s.RestoreBrowserLocation("#components/TextArea-02")
 	tt.Frame()
 	if d.Value.Get() != retained || !d.ReadOnly.Get() {
 		t.Fatal("navigation discarded the host-owned multiline draft")
@@ -379,7 +379,7 @@ func TestTextAreaGalleryInvalidSettingAndCopiedUsage(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + tc.id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(tc.id))
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			mustClick(t, tt, "多行正文")
 			draft := "e\u0301 👩‍💻\n第二行"
@@ -420,7 +420,7 @@ func BenchmarkTextAreaGalleryWarmFrame(b *testing.B) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/textarea-auto")
+	s.RestoreBrowserLocation("#components/TextArea-02")
 	tt := newGalleryTester(b, s.View, 1440, 900)
 	if err := tt.Click("多行正文"); err != nil {
 		b.Fatal(err)
@@ -535,13 +535,13 @@ func TestChoiceRoutesKeepTextAreaUndoAfterLocaleChange(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			tt := newGalleryTester(t, s.View, 1280, 940)
-			entry, ok := LookupCatalogID(id)
+			entry, ok := lookupCatalogKeyForTest(id)
 			if !ok || !tt.HasText(entry.Code) {
 				t.Fatalf("missing initial page %q", id)
 			}
-			s.RestoreBrowserLocation("#components/textarea-auto")
+			s.RestoreBrowserLocation("#components/TextArea-02")
 			tt.Frame()
 			mustClick(t, tt, "多行正文")
 			tt.Type("draft")
@@ -555,7 +555,7 @@ func TestChoiceRoutesKeepTextAreaUndoAfterLocaleChange(t *testing.T) {
 				t.Fatalf("undo in the translated editor left %q, focused=%t", got, tt.Focused("Body text"))
 			}
 
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 			tt.Frame()
 			for _, language := range []string{"zh-Hans", "en"} {
 				body := s.Browser.detailBody
@@ -578,7 +578,7 @@ func TestTextAreaGalleryResizesWithoutReplacingEditor(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/textarea-auto")
+	s.RestoreBrowserLocation("#components/TextArea-02")
 	tt := newGalleryTester(t, s.View, 400, 900)
 	label := "多行正文"
 	width := func() float32 {

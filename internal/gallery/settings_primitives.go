@@ -833,8 +833,7 @@ func settingsPrimitivesCatalogEntry(index int) CatalogEntry {
 		d.renderSubNavShowcase()
 	}
 	return CatalogEntry{
-		Index:            761 + index,
-		ID:               id,
+		key:              id,
 		Name:             name,
 		ShortName:        name,
 		Purpose:          purpose,

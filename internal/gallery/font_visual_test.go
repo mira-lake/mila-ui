@@ -46,7 +46,7 @@ func TestFoundationCardCaptionFitsPreview(t *testing.T) {
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.Frame()
 	tt.Frame()
-	card := s.Browser.CatalogCardHandles[0]
+	card := s.Browser.CatalogCardHandles["DesignFoundation-01"]
 	if card == nil || !card.preview.Valid() {
 		t.Fatal("missing foundation card preview")
 	}

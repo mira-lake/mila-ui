@@ -123,7 +123,7 @@ func (s *State) checkboxCardSections(index int) documentDetail {
 
 func checkboxCardCatalogEntry(index int) CatalogEntry {
 	title := checkboxCardCopy("zh-Hans", fmt.Sprintf("Title%d", index))
-	return CatalogEntry{Index: 704 + index, ID: checkboxCardIDs[index], Name: title, ShortName: title,
+	return CatalogEntry{key: checkboxCardIDs[index], Name: title, ShortName: title,
 		Purpose: checkboxCardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "多选卡片", Category: "输入与选择", Topic: "checkbox-cards", Guide: "checkbox-cards", sourceFile: "checkbox_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.checkboxCardSections(index) }}
 }

@@ -79,8 +79,7 @@ flag deliberately rather than inferring every relative or custom URL scheme.
 
 ## Gallery and verification
 
-`Link-01` (`link-basic`, numeric alias 160), `Link-02` (`link-inline`, 161) and
-`Link-03` (`link-icons`, 162) are independent examples of the same public owner.
+`Link-01`, `Link-02` and `Link-03` are independent examples of the same public owner.
 Each uses real navigation to the project's repository. The shared document
 footer also consumes this public Link for its version-matched usage URL.
 Each example keeps its settings and cached usage across navigation. A route

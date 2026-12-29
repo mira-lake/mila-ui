@@ -9,9 +9,9 @@ Use `helptip.RenderContent(options)` to render structured help inside a host con
 
 All three Gallery forms live under **Layout, Overlays & Settings → Help Tip**:
 
-- **`HelpTip-01`** (`help-tip-basic`, page `788`): Lightweight Markdown field and metric help bubbles with inline code spans, bullets, hairline dividers, and optional footer actions.
-- **`HelpTip-02`** (`help-tip-shortcuts`, page `789`): Panel corner `?` trigger collapsing keyboard legends into a summary sentence and divider-separated shortcut groups.
-- **`HelpTip-03`** (`help-tip-sections`, page `790`): Multi-section bubbles combining Markdown, custom legend rows, and scoped hover warm handoff.
+- **`HelpTip-01`**: Lightweight Markdown field and metric help bubbles with inline code spans, bullets, hairline dividers, and optional footer actions.
+- **`HelpTip-02`**: Panel corner `?` trigger collapsing keyboard legends into a summary sentence and divider-separated shortcut groups.
+- **`HelpTip-03`**: Multi-section bubbles combining Markdown, custom legend rows, and scoped hover warm handoff.
 
 ## Lightweight Markdown and divider-separated sections
 

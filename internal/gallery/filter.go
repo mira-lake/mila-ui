@@ -219,7 +219,7 @@ func filterSettings(d *filterDemo) {
 func filterCatalogEntry(index int) CatalogEntry {
 	ids := []string{"condition-filter", "condition-filter-sidebar", "condition-filter-cascading"}
 	key := []string{"catalog_condition_filter", "catalog_condition_filter_sidebar", "catalog_condition_filter_cascading"}[index]
-	return CatalogEntry{ID: ids[index], Index: 610 + index, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_short"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Topic: "filter", Guide: "filter", sourceFile: "filter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: ids[index], Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_short"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Topic: "filter", Guide: "filter", sourceFile: "filter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		customRender: func(s *State, size demoSize) { renderFilter(&s.Filters.Previews[index], index) },
 		sections: func(s *State) documentDetail {
 			d := filterFormState(s, index)

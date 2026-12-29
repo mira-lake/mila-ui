@@ -26,8 +26,8 @@ func TestMarkdownEditorFormsRenderAndSwitchSamples(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing catalog entry %s", tc.code)
 		}
-		if entry.ID != tc.id || entry.Index != tc.index || entry.Guide != "markdown-editor" {
-			t.Fatalf("%s metadata mismatch: id=%q index=%d guide=%q", tc.code, entry.ID, entry.Index, entry.Guide)
+		if entry.key != tc.id || entry.Guide != "markdown-editor" {
+			t.Fatalf("%s metadata mismatch: key=%q guide=%q", tc.code, entry.key, entry.Guide)
 		}
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + tc.code)

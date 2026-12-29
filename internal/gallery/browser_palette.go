@@ -267,7 +267,7 @@ func (s *State) buildBrowserPaletteItems(locale string, mode uitheme.AppearanceM
 				Scope:    partScope,
 				Detail:   catalogText(locale, entry, "purpose"),
 				Meta:     entry.Code,
-				Keywords: entry.ID + " " + entry.EnglishName + " " + entry.NavigationModule,
+				Keywords: entry.EnglishName + " " + entry.NavigationModule,
 			})
 		}
 	}
@@ -289,7 +289,7 @@ func (s *State) runBrowserPaletteCommand(id string) {
 	case "action:home":
 		s.navigateHome()
 	case "action:catalog":
-		s.browserNavigate(-1, "~")
+		s.browserNavigate("", "~")
 	case "action:foundations":
 		s.browserNavigateModule(browserModuleKey("视觉与动效", "设计基础"))
 	case "action:ai":

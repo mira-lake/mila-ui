@@ -45,11 +45,11 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
 			s := New()
+			entry, _ := lookupCatalogKeyForTest(id)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + entry.Code)
 			defer mount(id, s.View)()
 			defer s.Close()
-			entry, _ := LookupCatalogID(id)
 			for range 2 {
 				moduleLabel := navigationText("zh-Hans", entry.NavigationModule)
 				if err := tt.Click(moduleLabel); err != nil {
@@ -64,7 +64,7 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 				if s.Mode != "module" {
 					t.Fatal("module row did not navigate")
 				}
-				s.activeContentsState().jump(id)
+				s.activeContentsState().jump(entry.Code)
 				tt.Frame()
 				if !tt.HasText(displayName("zh-Hans", entry)) {
 					t.Fatal("module lost its form")
@@ -93,7 +93,7 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 				if i := fileTreeIndex(id); i >= 0 && s.FileTrees.Forms[i] == s.FileTrees.Modules[i] {
 					t.Fatal("native tree owners are shared")
 				}
-				s.RestoreBrowserLocation("#components/" + id)
+				s.RestoreBrowserLocation("#components/" + codeForKeyForTest(id))
 				tt.Frame()
 				if s.Mode != "" || !tt.HasText(entry.Code) {
 					t.Fatal("could not return to detail")
@@ -171,7 +171,7 @@ func TestBrowserDateExampleSlots(t *testing.T) {
 	date, _ := LookupCatalogCode("DatePicker-01")
 	reel, _ := LookupCatalogCode("DateReel-03")
 	for _, e := range []CatalogEntry{date, reel} {
-		s.withModuleStage(e.Index, func() { e.sections(s) })
+		s.withModuleStage(e.Code, func() { e.sections(s) })
 	}
 	calendars.Modules[3], reels.Modules[2] = s.Calendars.Modules[3], s.DateReels.Modules[2]
 	if calendars.Modules[3] == nil || reels.Modules[2] == nil {
@@ -240,8 +240,8 @@ func TestAllModulesDetailRoundTrips(t *testing.T) {
 			defer mount(entry.Code, s.View)()
 			checkDetail := func() {
 				t.Helper()
-				if s.Mode != "" || s.Page != entry.Index || !s.Browser.DetailBuilt || !s.Browser.detailBody.Valid() || !tt.HasText(entry.Code) {
-					t.Fatalf("expected mounted detail %s, got mode=%q page=%d", entry.Code, s.Mode, s.Page)
+				if s.Mode != "" || s.Code != entry.Code || !s.Browser.DetailBuilt || !s.Browser.detailBody.Valid() || !tt.HasText(entry.Code) {
+					t.Fatalf("expected mounted detail %s, got mode=%q code=%q", entry.Code, s.Mode, s.Code)
 				}
 			}
 			checkDetail()
@@ -262,7 +262,7 @@ func TestStandaloneDirectoryTracksNavigation(t *testing.T) {
 	t.Cleanup(s.Close)
 	first, _ := LookupCatalogCode("Working-01")
 	next, _ := LookupCatalogCode("Working-02")
-	s.Page, s.Mode = first.Index, ""
+	s.Code, s.Mode = first.Code, ""
 	tt := newGalleryTester(t, s.View, 600, 1024)
 	tt.SetLocale("en")
 	directory := galleryText("en", "shellDirectory")
@@ -274,19 +274,23 @@ func TestStandaloneDirectoryTracksNavigation(t *testing.T) {
 		}
 	}
 	check(directory, first.Name)
-	scroll := s.Scroll[first.Index]
+	scroll := s.Scroll[first.Code]
 	scroll.ScrollTo(0, scroll.MaxY())
 	tt.Frame()
 	mustClick(t, tt, stateCopy("en", "OpenExample"))
 	check(directory, next.Name)
 	mustClick(t, tt, directory)
-	for _, entry := range Catalog() {
-		if entry.Index > next.Index && entry.Index <= first.Index {
+	if first.slot < next.slot {
+		for range next.slot - first.slot {
+			tt.Key(0, ui.KeyUp)
+		}
+	} else {
+		for range first.slot - next.slot {
 			tt.Key(0, ui.KeyDown)
 		}
 	}
 	tt.Key(0, ui.KeyEnter)
-	if s.Page != first.Index {
+	if s.Code != first.Code {
 		t.Fatal("directory did not navigate back to the first example")
 	}
 	tt.Resize(1280, 900)

@@ -276,7 +276,7 @@ menu open and respects any focus change made by the callback.
 A held Space activates once on release. Repeated Enter events and pointer
 multi-clicks cannot provide a second confirmation.
 
-Routes `menu-context` (154) and `menu-session-context` (155) separately show a
+`ContextMenu-01` and `ActionMenu-01` separately show a
 focusable area and two session rows. The latter retains a separate current row,
 lets a different row own the right-click request, and uses the same scoped real
 shortcut bindings as its displayed hints. It remains a local intent example.
@@ -333,11 +333,9 @@ bindings still belong to the host and must preserve its confirmation policy;
 shortcut metadata never registers a bypass. Original disabled reasons remain in
 the native description alongside the duration/keyboard hint.
 
-`ActionMenu-02` / `menu-session-hold` / page index 202 demonstrates the
+`ActionMenu-02` demonstrates the
 original session row, button and context-menu entries, normal rename/pin and a
 600 ms hold-to-delete row. Its local feedback never deletes a real session.
-
-`ActionMenu-01` uses the entry slug `menu-session-context` and page index 155.
 
 ## Identity and account menus
 
@@ -428,7 +426,7 @@ their caller-owned rendering, without a second blurred invocation.
 
 ## View and filter control menu
 
-`Menu-12` (`menu-control`, `-page 799`) combines one-shot actions, exclusive
+`Menu-12` combines one-shot actions, exclusive
 cascading radio selections, searchable multi-level checkbox filters, eye
 visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
 

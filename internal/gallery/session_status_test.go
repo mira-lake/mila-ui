@@ -17,7 +17,7 @@ import (
 
 func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	entry, ok := LookupCatalogCode("Session-01")
-	if !ok || entry.Index != 251 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话状态" || len(sessionStatusTones) != 9 {
+	if !ok || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话状态" || len(sessionStatusTones) != 9 {
 		t.Fatal("the session status standard is not discoverable")
 	}
 	s := New()
@@ -86,7 +86,7 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 
 func TestSessionRuntimeBadgesRegistrationAndOwnership(t *testing.T) {
 	entry, ok := LookupCatalogCode("Session-02")
-	if !ok || entry.Index != 793 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话状态" {
+	if !ok || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话状态" {
 		t.Fatalf("Session-02 is not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()

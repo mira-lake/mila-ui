@@ -13,8 +13,8 @@ func isActionButton(id string) bool {
 	return id == "button-copy-icon" || id == "button-copy-text" || id == "button-expand"
 }
 
-func actionButtonCatalogEntry(index int, id, kind string) CatalogEntry {
-	entry := buttonCatalogEntry(index, id, galleryText("zh-Hans", "action"+kind+"Name"), galleryText("zh-Hans", "action"+kind+"Purpose"))
+func actionButtonCatalogEntry(id, kind string) CatalogEntry {
+	entry := buttonCatalogEntry(id, galleryText("zh-Hans", "action"+kind+"Name"), galleryText("zh-Hans", "action"+kind+"Purpose"))
 	entry.sourceFile = "button_actions.go"
 	return entry
 }

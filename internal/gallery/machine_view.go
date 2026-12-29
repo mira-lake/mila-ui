@@ -14,10 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/x/machineview"
 )
 
-const (
-	machineViewPage = 807
-	machineViewID   = "machine-view"
-)
+const machineViewID = "machine-view"
 
 type machineViewDemo struct {
 	initialized    bool
@@ -340,8 +337,7 @@ func (s *State) machineViewSections() documentDetail {
 
 func machineViewCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            machineViewPage,
-		ID:               machineViewID,
+		key:              machineViewID,
 		Name:             galleryText("zh-Hans", "catalog_machine_view_name"),
 		ShortName:        galleryText("zh-Hans", "catalog_machine_view_short"),
 		Purpose:          galleryText("zh-Hans", "catalog_machine_view_purpose"),

@@ -792,8 +792,7 @@ func (s *State) badgeSections(index int) documentDetail {
 func badgeCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{
-		Index:            193 + index,
-		ID:               id,
+		key:              id,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_name"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

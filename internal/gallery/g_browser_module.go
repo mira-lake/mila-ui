@@ -76,7 +76,7 @@ func (s *State) browserModuleDocument(key string, width ui.Reader[float32], sect
 			header := ui.Column().Key("module-header").Style(style.Width(style.Fill), style.Gap(8))
 			header.Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
-					documentBreadcrumbButton(func() string { return navigationText(s.currentLocale(), group) + " /" }, func() { s.browserNavigate(-1, group) })
+					documentBreadcrumbButton(func() string { return navigationText(s.currentLocale(), group) + " /" }, func() { s.browserNavigate("", group) })
 				})
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10), style.Wrap(true)).Children(func() {
 					ui.Text(func() string { return navigationText(s.currentLocale(), module) }).Style(style.FontSize(func() float32 {
@@ -148,7 +148,7 @@ func (s *State) moduleSection(d *documentState, i int, entry CatalogEntry, secti
 // Snapshot-based overlays and replays own their resources only while the
 // section is on screen. Editors use the persistent body above.
 func (s *State) moduleBody(entry CatalogEntry, view ui.Reader[*moduleSlot], body func()) {
-	switch entry.ID {
+	switch entry.key {
 	case "notification-center", "hover-card-inline", "hover-card-handoff", "hover-card-placement", "tool-call", "tool-call-effects", "tool-call-story", "tool-call-question-story", "tool-call-groups":
 		ui.DynamicOn(func() bool { return view.Get().active }, func(active bool) {
 			previous := s.Browser.ModuleStageHidden

@@ -473,6 +473,6 @@ func stepperCatalogEntry(index int, id string) CatalogEntry {
 	if index == 7 {
 		group, module = "AI 组件", "任务与计划"
 	}
-	return CatalogEntry{Index: 174 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: topic, Guide: "stepper", sourceFile: "stepper.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: topic, Guide: "stepper", sourceFile: "stepper.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.stepperSections(index) }}
 }

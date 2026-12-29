@@ -20,7 +20,7 @@ func BenchmarkProjectNavigation(b *testing.B) {
 			s := New()
 			b.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/project-session-navigation")
+			s.RestoreBrowserLocation("#components/Sidebar-10")
 			view := func() {
 				c := ui.Current()
 				c.SetTheme(theme.Theme(true))
@@ -47,7 +47,7 @@ func TestProjectNavigationIdleBuilds(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/project-session-navigation")
+	s.RestoreBrowserLocation("#components/Sidebar-10")
 	builds := 0
 	tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 900)
 	tt.Advance(time.Second)
@@ -81,7 +81,7 @@ func TestProjectNavigationIdleBuilds(t *testing.T) {
 	if builds != before || tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("finite transition kept building")
 	}
-	s.RestoreBrowserLocation("#components/" + holdMenuID)
+	s.RestoreBrowserLocation("#components/" + codeForKeyForTest(holdMenuID))
 	tt.Frame()
 	tt.Advance(time.Second)
 	before = builds

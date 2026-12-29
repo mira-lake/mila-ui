@@ -104,7 +104,7 @@ func (s *State) homeHeroSection(size ui.Reader[ui.Size], tok ui.Reader[*theme.To
 				button.Button(browserLabel("homeActionBrowse"), button.Options{
 					Icon:  icons.LayoutGrid,
 					Style: button.Style{Variant: button.Primary},
-				}).Key("home-cta-components").OnClick(func() { s.navigateBrowser(-1, "", true) })
+				}).Key("home-cta-components").OnClick(func() { s.navigateBrowser("", "", true) })
 				button.Button(browserLabel("shellNavForAI"), button.Options{
 					Icon:  icons.Sparkles,
 					Style: button.Style{Variant: button.Neutral},
@@ -356,7 +356,7 @@ func (s *State) homePartitionsSection() {
 							}, button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 							}).Key("home-group-" + group).OnClick(func() {
-								s.navigateBrowser(-1, group, true)
+								s.navigateBrowser("", group, true)
 							})
 						}
 					})
@@ -366,7 +366,7 @@ func (s *State) homePartitionsSection() {
 						EndIcon: icons.ArrowRight,
 						Style:   button.Style{Variant: button.Quiet, Size: button.Small},
 					}).Key("home-open-"+p.id).Style(style.AlignSelf(style.Start), style.Padding(0, 4), style.Margin(0, 0, 0, -4)).OnClick(func() {
-						s.navigateBrowser(-1, p.name, true)
+						s.navigateBrowser("", p.name, true)
 					})
 				})
 			}
@@ -388,7 +388,7 @@ func (s *State) homeFeaturedSection(size ui.Reader[ui.Size]) {
 			}, button.Options{
 				EndIcon: icons.ArrowRight,
 				Style:   button.Style{Variant: button.Quiet, Size: button.Small},
-			}).Key("home-featured-all-top").OnClick(func() { s.navigateBrowser(-1, "", true) })
+			}).Key("home-featured-all-top").OnClick(func() { s.navigateBrowser("", "", true) })
 		})
 
 		cardWidth := func() float32 {
@@ -418,7 +418,7 @@ func (s *State) homeFeaturedSection(size ui.Reader[ui.Size]) {
 			}, button.Options{
 				EndIcon: icons.ArrowRight,
 				Style:   button.Style{Variant: button.Neutral, Size: button.Medium},
-			}).Key("home-featured-all-bottom").OnClick(func() { s.navigateBrowser(-1, "", true) })
+			}).Key("home-featured-all-bottom").OnClick(func() { s.navigateBrowser("", "", true) })
 		})
 	})
 }
@@ -427,7 +427,7 @@ func (s *State) homeFeaturedCard(e CatalogEntry, cardWidth func() float32) {
 	tok := theme.TokensOf()
 	c := ui.Current()
 	locale := c.Locale
-	open := func() { s.browserNavigate(e.Index, "~") }
+	open := func() { s.browserNavigate(e.Code, "~") }
 
 	surface.Card(surface.CardMedia).Key("home-feat-"+e.Code).Style(
 		style.Width(cardWidth), style.Padding(0), style.Gap(0), style.Overflow(style.Clip),

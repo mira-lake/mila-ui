@@ -244,8 +244,7 @@ func (s *State) composerUtilityRailDetail() documentDetail {
 
 func composerUtilityRailCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            763,
-		ID:               composerUtilityRailID,
+		key:              composerUtilityRailID,
 		Name:             composerRailCopy("zh-Hans", "Title"),
 		ShortName:        galleryText("zh-Hans", "catalog_composer_utility_rail_short"),
 		Purpose:          galleryText("zh-Hans", "catalog_composer_utility_rail_purpose"),

@@ -413,7 +413,7 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		if !s.Browser.AppearanceDrawerOpen {
 			t.Fatal("top-bar Appearance button did not open Appearance Drawer")
 		}
-		if got := catalogEntry(s.Page).Code; got != "Settings-01" {
+		if got := catalogEntry(s.Code).Code; got != "Settings-01" {
 			t.Fatalf("opening Appearance Drawer unexpectedly navigated away to %q", got)
 		}
 		dlg, ok := tt.AccessByRole(ui.RoleDialog, "Appearance & Display")
@@ -498,7 +498,7 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		// Appearance-02 remains directly accessible in the component catalog with PinnedStage Show/Hide.
 		s.RestoreBrowserLocation("#components/Appearance-02")
 		tt.Frame()
-		if got := catalogEntry(s.Page).Code; got != "Appearance-02" {
+		if got := catalogEntry(s.Code).Code; got != "Appearance-02" {
 			t.Fatalf("Appearance-02 route navigated to %q, want Appearance-02", got)
 		}
 		if !s.appearanceSettings.PreviewPinned.Peek() {

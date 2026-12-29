@@ -196,16 +196,16 @@ checking their original scope and actual outcome.
 
 ## Gallery and validation
 
-| Code | Form | Entry slug | Page index |
-| --- | --- | --- | --- |
-| Stepper-01 | Horizontal numbers | stepper-basic | 174 |
-| Stepper-02 | Icons and connectors | stepper-icons | 175 |
-| Stepper-03 | Labels below | stepper-below | 176 |
-| Stepper-04 | Vertical details | stepper-vertical | 177 |
-| Stepper-05 | Failure and recovery | stepper-error | 178 |
-| Stepper-06 | Selectable viewing | stepper-selectable | 179 |
-| Stepper-07 | Dots and text states | stepper-dots | 180 |
-| Checklist-02 | Live Task Plan | task-plan-updates | 181 |
+| Code | Form |
+| --- | --- |
+| `Stepper-01` | Horizontal numbers |
+| `Stepper-02` | Icons and connectors |
+| `Stepper-03` | Labels below |
+| `Stepper-04` | Vertical details |
+| `Stepper-05` | Failure and recovery |
+| `Stepper-06` | Selectable viewing |
+| `Stepper-07` | Dots and text states |
+| `Checklist-02` | Live Task Plan |
 
 New examples have Chinese/English copy, configuration-matched current source
 caches and independent form/card owners. Locale changes relabel sample copy

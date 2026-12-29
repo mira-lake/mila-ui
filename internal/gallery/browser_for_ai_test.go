@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -37,6 +38,7 @@ func TestBrowserForAIPageStructureGuidesMCPAndTOC(t *testing.T) {
 		forAIMCPCLICommand,
 		"search_components",
 		"get_component_guide",
+		"args: target (form code | guide slug | package)",
 		"get_component_api",
 		"get_component_example",
 		"list_theme_tokens",
@@ -45,10 +47,13 @@ func TestBrowserForAIPageStructureGuidesMCPAndTOC(t *testing.T) {
 			t.Fatalf("For AI page missing %q", want)
 		}
 	}
-	for _, absent := range []string{"/llms.txt", "/llms-full.txt", "Web endpoints"} {
+	for _, absent := range []string{"/llms.txt", "/llms-full.txt", "Web endpoints", "form ID", "stable ID"} {
 		if tt.HasText(absent) {
-			t.Fatalf("For AI page must not display nonexistent endpoint copy %q", absent)
+			t.Fatalf("For AI page must not display obsolete copy %q", absent)
 		}
+	}
+	if zhGuide := galleryText("zh-Hans", "forAIToolGuide"); zhGuide == "" || strings.Contains(zhGuide, "稳定 ID") {
+		t.Fatalf("zh-Hans forAIToolGuide unexpectedly retained retired form ID wording: %q", zhGuide)
 	}
 
 	// Copy MCP command button copies the exact command displayed on the page.
@@ -77,7 +82,7 @@ func TestBrowserForAIPageStructureGuidesMCPAndTOC(t *testing.T) {
 		t.Fatal("filtering by x/composer did not surface composer.md")
 	}
 	mustClick(t, tt, "Composer-01")
-	if s.Mode != "" || catalogEntry(s.Page).Code != "Composer-01" {
+	if s.Mode != "" || catalogEntry(s.Code).Code != "Composer-01" {
 		t.Fatalf("clicking L2 guide form code landed on %s, want #components/Composer-01", s.BrowserLocation())
 	}
 

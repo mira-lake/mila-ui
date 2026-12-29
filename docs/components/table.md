@@ -135,7 +135,7 @@ go test ./tests/table -run '^$' -bench '^BenchmarkTableUnadoptedScroll$' -benchm
 
 ## Column visibility
 
-`Table-02` (`#components/table-columns`, numeric alias `460`) adds a compact
+`Table-02` (`#components/Table-02`) adds a compact
 Columns check-menu to the same native table. The trailing trigger opens checked field
 choices, and each choice updates the table immediately. The menu uses
 `menu.DropdownMenu` check items.
@@ -255,7 +255,7 @@ responsibilities as in `Table-01`.
 
 ## Value bar ranking
 
-`Table-03` (`#components/table-value-bars`, numeric alias `784`) pairs native
+`Table-03` (`#components/Table-03`) pairs native
 sortable `table.Table` columns with inline low-contrast magnitude bars rendered
 by `table.ValueBarCell`. Callers retain their rows, layout, sort order,
 formatting, and unit labels; `table.ValueBarScale` derives one shared positive

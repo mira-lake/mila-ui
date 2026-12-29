@@ -340,7 +340,7 @@ func inlineReadoutCatalogEntry(index int) CatalogEntry {
 	if index >= 3 {
 		topic, guide, group, module = "relative-time", "timer", "基础控件", "事件时间"
 	}
-	return CatalogEntry{Index: 560 + index, ID: inlineReadoutIDs[index], Name: inlineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: inlineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: inlineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "数据展示", Topic: topic, Guide: guide, sourceFile: "inline_readouts.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: inlineReadoutIDs[index], Name: inlineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: inlineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: inlineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "数据展示", Topic: topic, Guide: guide, sourceFile: "inline_readouts.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.inlineReadoutSections(index) },
 	}
 }

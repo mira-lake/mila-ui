@@ -113,6 +113,6 @@ func (s *State) expandableTextSections(index int) documentDetail {
 
 func expandableTextCatalogEntry(index int) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(expandableTextIDs[index], "-", "_")
-	return CatalogEntry{Index: 650 + index, ID: expandableTextIDs[index], Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "长文本折叠", Category: "阅读与媒体", Topic: "expandable-text", Guide: "expandable-text", sourceFile: "expandable_text.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: expandableTextIDs[index], Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "长文本折叠", Category: "阅读与媒体", Topic: "expandable-text", Guide: "expandable-text", sourceFile: "expandable_text.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.expandableTextSections(index) }}
 }

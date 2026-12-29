@@ -16,23 +16,18 @@ var (
 	previewCommit  string
 )
 
-func applyLaunchPage(s *gallery.State, buttons bool, page int, code string) {
-	if buttons || page >= 0 || code != "" {
+func applyLaunchPage(s *gallery.State, buttons bool, code string) {
+	if buttons || code != "" {
 		s.Mode = ""
 	}
 	if buttons {
 		if entry, ok := gallery.LookupCatalogCode("Button-01"); ok {
-			s.Page = entry.Index
-		}
-	}
-	if page >= 0 {
-		if entry, ok := gallery.LookupCatalogPage(page); ok {
-			s.Page = entry.Index
+			s.Code = entry.Code
 		}
 	}
 	if code != "" {
 		if entry, ok := gallery.LookupCatalogCode(code); ok {
-			s.Page = entry.Index
+			s.Code = entry.Code
 		}
 	}
 }
@@ -44,8 +39,7 @@ func main() {
 	light := flag.Bool("light", false, "light theme")
 	reduceMotion := flag.Bool("reduce-motion", false, "enable reduced motion")
 	buttons := flag.Bool("buttons", false, "open buttons page")
-	page := flag.Int("page", -1, "gallery page index; overrides buttons")
-	code := flag.String("code", "", "open gallery form code; overrides page and buttons")
+	code := flag.String("code", "", "open gallery form code; overrides buttons")
 	font := flag.String("font", "geist", "interface font: system or geist")
 	flag.Parse()
 	family, err := configureTypeface(*font)
@@ -72,7 +66,7 @@ func main() {
 		Mode:         mode,
 		ReduceMotion: *reduceMotion,
 	}))
-	applyLaunchPage(s, *buttons, *page, *code)
+	applyLaunchPage(s, *buttons, *code)
 	mygo.App.SetName("Mila UI Gallery")
 	mygo.App.WhenReady(func() {
 		window := mygo.NewWindow(mygo.WindowOptions{

@@ -11,8 +11,7 @@ import (
 // Route and filter changes have separate readers. Typing a query should
 // never replace the text input or the document currently being edited.
 type galleryRoute struct {
-	mode, module string
-	page         int
+	mode, module, code string
 }
 
 type galleryWindow struct {
@@ -33,8 +32,17 @@ func (s *State) currentLocale() string {
 	return s.locale
 }
 
+const defaultCatalogCode = "DesignFoundation-01"
+
+func (s *State) activeCode() string {
+	if s.Code == "" {
+		return defaultCatalogCode
+	}
+	return s.Code
+}
+
 func (s *State) destination() galleryRoute {
-	return galleryRoute{mode: s.Mode, module: s.Browser.Module, page: s.Page}
+	return galleryRoute{mode: s.Mode, module: s.Browser.Module, code: s.activeCode()}
 }
 
 // bindWindow runs after startup navigation and before any child is mounted.

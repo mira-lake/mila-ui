@@ -8,7 +8,7 @@ import (
 )
 
 func TestTagInputRoutesAndHostActions(t *testing.T) {
-	for _, route := range []string{"#components/TagInput-01", "#components/tag-input", "#components/459", "#components/TagInput-02", "#components/tag-input-suggestions", "#components/461"} {
+	for _, route := range []string{"#components/TagInput-01", "#components/TagInput-02"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation(route)
@@ -33,7 +33,7 @@ func TestTagInputRoutesAndHostActions(t *testing.T) {
 		}
 		wantCode := "TagInput-01"
 		suggestions := false
-		if s.Page == 461 {
+		if s.Code == "TagInput-02" {
 			wantCode, suggestions = "TagInput-02", true
 		}
 		detail := s.tagInputSections(suggestions)
@@ -76,7 +76,7 @@ func TestTagInputSuggestionsPreviewRetainsUndo(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleList, ""); ok {
 		t.Fatal("hidden preview retained its popup")
 	}
-	s.RestoreBrowserLocation("#components/button")
+	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
 	s.RestoreBrowserLocation("#components?q=TagInput-02")
 	tt.Frame()

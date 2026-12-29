@@ -13,12 +13,12 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/button")
+			s.RestoreBrowserLocation("#components/Button-01")
 			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
 			}
-			for _, name := range []string{navigationText("zh-Hans", "操作与导航"), navigationText("zh-Hans", "按钮"), sidebarName("zh-Hans", catalogEntry(87))} {
+			for _, name := range []string{navigationText("zh-Hans", "操作与导航"), navigationText("zh-Hans", "按钮"), sidebarName("zh-Hans", catalogEntry("Button-02"))} {
 				if _, ok := tt.AccessByRole(ui.RoleTreeItem, name); !ok {
 					t.Fatalf("missing navigation level %q", name)
 				}
@@ -47,7 +47,7 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 				t.Fatal("module did not mount its first button variant")
 			}
 			entry, _ := LookupCatalogCode("Button-09")
-			s.activeContentsState().jump(entry.ID)
+			s.activeContentsState().jump(entry.Code)
 			tt.Frame()
 			if !tt.HasText(entry.Code) {
 				t.Fatal("module contents could not reveal a later button variant")
@@ -56,8 +56,8 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
 			}
-			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(87)))
-			if s.Page != 87 || s.Mode != "" || s.Browser.NavigationOpen {
+			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry("Button-02")))
+			if s.Code != "Button-02" || s.Mode != "" || s.Browser.NavigationOpen {
 				t.Fatal("leaf did not navigate to its own form")
 			}
 			if width < 900 {
@@ -67,11 +67,11 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 			s.Query = "图文按钮"
 			s.routeChanged()
 			tt.Frame()
-			if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(87))); !ok || *s.browserModuleOpen("操作与导航", "按钮") {
+			if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry("Button-02"))); !ok || *s.browserModuleOpen("操作与导航", "按钮") {
 				t.Fatal("search hid a match or overwrote saved disclosure")
 			}
 			s.Query = ""
-			s.browserNavigate(86, "~")
+			s.browserNavigate("Button-01", "~")
 			tt.Frame()
 			if !*s.browserModuleOpen("操作与导航", "按钮") {
 				t.Fatal("route change did not reveal selected module")

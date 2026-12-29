@@ -63,7 +63,7 @@ func TestTreeTableGallerySelectionSortingAndIsolation(t *testing.T) {
 	}
 	saveTreeEvidence(t, tt, "tree-selection-sorted.png")
 	s.RestoreBrowserLocation("#components/module/table")
-	s.activeContentsState().jump(treeTableIDs[1])
+	s.activeContentsState().jump("TreeTable-02")
 	tt.Frame()
 	tt.Advance(time.Second)
 	if !tt.HasText("Cascading Selection Tree Table") {

@@ -4467,7 +4467,7 @@
   "forAITitle": "For AI Documentation",
   "forAIToolAPI": "Read live package GoDoc, exported declarations, methods, and constants from ui/* or x/*.",
   "forAIToolExample": "Read copyable Go usage snippets, gallery routes, and source locations by code, topic, or package.",
-  "forAIToolGuide": "Read the English L2 component guide(s) for a form code, stable ID, guide slug, or public package.",
+  "forAIToolGuide": "Read the English L2 component guide(s) for a form code, guide slug, or public package.",
   "forAIToolSearch": "Find gallery forms by code, copied gallery links, English or Chinese name, group, or package.",
   "forAIToolTokens": "List semantic token contracts, appearance options, and built-in syntax styles in display order.",
   "foundationAccent": "Interaction · blue",

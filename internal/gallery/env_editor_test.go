@@ -11,8 +11,8 @@ import (
 func TestEnvEditorCatalogAndIndependentPreview(t *testing.T) {
 	s := New()
 	defer s.Close()
-	e := catalogEntry(742)
-	if e.ID != "env-editor" || e.Code != "EnvEditor-01" || !e.LivePreview {
+	e := catalogEntry("EnvEditor-01")
+	if e.key != "env-editor" || e.Code != "EnvEditor-01" || !e.LivePreview {
 		t.Fatalf("registration: %+v", e)
 	}
 	for _, language := range []string{"en", "zh-Hans"} {

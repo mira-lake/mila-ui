@@ -497,7 +497,7 @@ func (s *State) forAIMCPSection(d *documentState, tok ui.Reader[*theme.Tokens]) 
 				ID:     "get_component_guide",
 				Label:  prop.Str("get_component_guide"),
 				Value:  browserLabel("forAIToolGuide"),
-				Detail: prop.Str("args: target (form code | form ID | slug | package)"),
+				Detail: prop.Str("args: target (form code | guide slug | package)"),
 			},
 			{
 				ID:     "get_component_api",

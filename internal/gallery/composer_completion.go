@@ -595,8 +595,7 @@ func (s *State) composerCompletionSections() documentDetail {
 
 func composerCompletionCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            744,
-		ID:               composerCompletionID,
+		key:              composerCompletionID,
 		Name:             composerCompletionCopy("zh-Hans", "Title"),
 		ShortName:        composerCompletionCopy("zh-Hans", "Title"),
 		Purpose:          composerCompletionCopy("zh-Hans", "Purpose"),

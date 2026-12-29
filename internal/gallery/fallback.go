@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strconv"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -63,14 +60,14 @@ func (s *State) fallbackDirectory(narrow bool) {
 			entries := Catalog()
 			choices := make([]picker.SelectOption, len(entries))
 			for i, e := range entries {
-				choices[i] = picker.SelectOption{ID: strconv.Itoa(e.Index), Label: catalogLabel(e, e.Name)}
+				choices[i] = picker.SelectOption{ID: e.Code, Label: catalogLabel(e, e.Name)}
 			}
 			route := s.window.route
-			page := ui.NewSignal(strconv.Itoa(route.Peek().page))
-			ui.Watch(func() int { return route.Get().page }, func(index, _ int) { page.Set(strconv.Itoa(index)) })
-			picker.Select(page, choices, picker.SelectOptions{Label: prop.Str(label), OnChange: func() {
-				if i, err := strconv.Atoi(page.Peek()); err == nil {
-					s.fallbackPage(i)
+			code := ui.NewSignal(route.Peek().code)
+			ui.Watch(func() string { return route.Get().code }, func(next, _ string) { code.Set(next) })
+			picker.Select(code, choices, picker.SelectOptions{Label: prop.Str(label), OnChange: func() {
+				if next := code.Peek(); next != "" {
+					s.fallbackPage(next)
 				}
 			}}).Style(style.Width(style.Fill))
 			return
@@ -83,14 +80,14 @@ func (s *State) fallbackDirectory(narrow bool) {
 			filter, _ := raw.(galleryFilter)
 			for _, entry := range searchCatalogView(filter.query, filter.category) {
 				entry := entry
-				i := entry.Index
+				code := entry.Code
 				ui.DynamicOn(func() button.Variant {
-					if route.Get().page == i {
+					if route.Get().code == code {
 						return button.Neutral
 					}
 					return button.Quiet
 				}, func(v button.Variant) {
-					button.Button(catalogLabel(entry, entry.Name), button.Options{Style: button.Style{Variant: v}}).Key(fmt.Sprint("nav", i)).Style(style.Width(style.Fill), style.Justify(style.Start)).OnClick(func() { s.fallbackPage(i) })
+					button.Button(catalogLabel(entry, entry.Name), button.Options{Style: button.Style{Variant: v}}).Key("nav-"+code).Style(style.Width(style.Fill), style.Justify(style.Start)).OnClick(func() { s.fallbackPage(code) })
 				})
 			}
 		})
@@ -113,13 +110,13 @@ func (s *State) componentView() {
 			layout.Children(func() {
 				s.fallbackDirectory(narrow)
 				type pageSize struct {
-					page  int
+					code  string
 					width float32
 				}
 				mount.KeyedAny(func() any {
-					page := w.route.Get().page
-					width := componentViewportWidth(page, size.Get().Width-navWidth, pad)
-					return pageSize{page, width}
+					code := w.route.Get().code
+					width := componentViewportWidth(code, size.Get().Width-navWidth, pad)
+					return pageSize{code, width}
 				}, func(raw any) {
 					p, _ := raw.(pageSize)
 					s.componentBody(p.width, pad, narrow)
@@ -130,23 +127,21 @@ func (s *State) componentView() {
 }
 
 func (s *State) componentBody(viewportWidth, pad float32, narrow bool) {
-	entry := catalogEntry(s.Page)
+	entry := catalogEntry(s.Code)
 	size := demoSize{max(float32(0), viewportWidth-2*pad), pad, narrow}
 	var container ui.Element
 	if entry.frame == scrollFrame {
-		if entry.Index >= len(s.Scroll) {
-			next := make([]*ui.ScrollState, entry.Index+1)
-			copy(next, s.Scroll)
-			s.Scroll = next
+		if s.Scroll == nil {
+			s.Scroll = make(map[string]*ui.ScrollState)
 		}
-		if s.Scroll[entry.Index] == nil {
-			s.Scroll[entry.Index] = ui.NewScrollState()
+		if s.Scroll[entry.Code] == nil {
+			s.Scroll[entry.Code] = ui.NewScrollState()
 		}
-		container = ui.ScrollView().TrackScroll(s.Scroll[entry.Index]).Style(style.Padding(pad), style.Gap(28))
+		container = ui.ScrollView().TrackScroll(s.Scroll[entry.Code]).Style(style.Padding(pad), style.Gap(28))
 	} else {
 		container = ui.Column().Style(style.MinHeight(0))
 	}
-	container.Key(fmt.Sprint("page", entry.Index)).Style(style.Grow(1), style.MinWidth(0), style.MaxWidth(viewportWidth)).Children(func() {
+	container.Key("page-"+entry.Code).Style(style.Grow(1), style.MinWidth(0), style.MaxWidth(viewportWidth)).Children(func() {
 		if entry.frame == insetFrame {
 			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(pad)).Children(func() { entry.render(s, size) })
 			return

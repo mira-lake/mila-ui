@@ -17,7 +17,7 @@ import (
 
 func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 	entry, ok := LookupCatalogCode("Session-03")
-	if !ok || entry.Index != 794 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
+	if !ok || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
 		t.Fatalf("Session-03 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
@@ -175,7 +175,7 @@ func TestProjectNavigationRowElementsCollapsedUnreadCue(t *testing.T) {
 
 func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	entry, ok := LookupCatalogCode("Sidebar-11")
-	if !ok || entry.Index != 795 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
+	if !ok || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
 		t.Fatalf("Sidebar-11 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()

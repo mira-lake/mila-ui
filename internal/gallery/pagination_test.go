@@ -34,8 +34,8 @@ func TestPaginationCatalogIdentitiesAndLocalization(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing catalog entry %s", code)
 		}
-		if entry.ID != want.id || entry.Index != want.page || entry.EnglishName != want.english {
-			t.Fatalf("%s = (%s, %d, %q), want (%s, %d, %q)", code, entry.ID, entry.Index, entry.EnglishName, want.id, want.page, want.english)
+		if entry.key != want.id || entry.EnglishName != want.english {
+			t.Fatalf("%s = (%s, %q), want (%s, %q)", code, entry.key, entry.EnglishName, want.id, want.english)
 		}
 		if got := catalogText("en", entry, "purpose"); got != want.purpose {
 			t.Fatalf("%s English purpose = %q, want %q", code, got, want.purpose)

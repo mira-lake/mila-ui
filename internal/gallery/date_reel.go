@@ -242,8 +242,7 @@ func dateReelCatalogEntry(index int) CatalogEntry {
 		keyBase = "catalog_date_reel_time"
 	}
 	return CatalogEntry{
-		ID:               id,
-		Index:            dateReelCatalogIndex(index),
+		key:              id,
 		Name:             galleryText("zh-Hans", keyBase+"_name"),
 		ShortName:        galleryText("zh-Hans", keyBase+"_short"),
 		Purpose:          galleryText("zh-Hans", keyBase+"_purpose"),
@@ -257,11 +256,4 @@ func dateReelCatalogEntry(index int) CatalogEntry {
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.dateReelSections(index) },
 	}
-}
-
-func dateReelCatalogIndex(index int) int {
-	if index == 3 {
-		return 468
-	}
-	return 456 + index
 }

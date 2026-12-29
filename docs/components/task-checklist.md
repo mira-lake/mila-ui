@@ -3,9 +3,9 @@
 `Checklist` is a small task-list composition of the public
 `status.TaskMarker`, shared buttons and native list semantics. It accepts supplied
 items and optional row actions. Find both forms under 内容与集合 → 任务清单 (Content
-& Collections → Task Checklist). `Checklist-01` (`task-checklist`, page 114)
-shows standard and narrow containers. `Checklist-02` (`task-plan-updates`,
-page 181) shows a live host plan. For external three-state AI plan popovers,
+& Collections → Task Checklist). `Checklist-01` shows standard and narrow
+containers. `Checklist-02` shows a live host plan. For external three-state AI
+plan popovers,
 inline lists, and segmented status rails, see [AI Todo List](todo.md) (`x/todo`).
 
 ```go

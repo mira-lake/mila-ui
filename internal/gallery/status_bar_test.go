@@ -17,7 +17,7 @@ func TestStatusBarGalleryRegistrationAndInteraction(t *testing.T) {
 	if !ok {
 		t.Fatal("missing StatusBar-01 catalog registration")
 	}
-	if entry.Index != statusBarPage || entry.ID != statusBarID || entry.EnglishName != "Service Status Bar" {
+	if entry.key != statusBarID || entry.EnglishName != "Service Status Bar" {
 		t.Fatalf("unexpected StatusBar-01 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "反馈与状态" || entry.NavigationModule != "服务状态条" {

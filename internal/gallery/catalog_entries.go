@@ -1,7 +1,7 @@
 package gallery
 
-// catalogEntries is the sole registration source. IDs and legacy indices are explicit;
-// physical row order never determines navigation, documentation, measure or rendering.
+// catalogEntries is the sole registration source. Form codes are explicit;
+// display order is determined by catalogModules, not physical row order.
 var catalogEntries = organizeCatalog([]*CatalogEntry{
 	catalogIdentity("EnvEditor-01", "Environment Editor", envEditorCatalogEntry()),
 	catalogIdentity("TaskCard-01", "Sent Task Card", taskcardCatalogEntry(0)),
@@ -53,7 +53,7 @@ var catalogEntries = organizeCatalog([]*CatalogEntry{
 	catalogIdentity("FloatingPanel-03", "Composable Form Panel", floatingPanelCatalogEntry(2)),
 
 	catalogIdentity("Working-01", "Working State Definitions", workingStateCatalogEntry()),
-	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: galleryText("zh-Hans", "catalog_foundation_purpose"), Topic: "foundation", Guide: "design-foundation", sourceFile: "design_foundation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, customRender: func(s *State, d demoSize) { s.foundation() }, readingSections: func(s *State) []documentReadingSection { return s.designFoundationSections() }},
+	catalogIdentity("DesignFoundation-01", "Design Foundations", CatalogEntry{key: "foundation", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: galleryText("zh-Hans", "catalog_foundation_purpose"), Topic: "foundation", Guide: "design-foundation", sourceFile: "design_foundation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, customRender: func(s *State, d demoSize) { s.foundation() }, readingSections: func(s *State) []documentReadingSection { return s.designFoundationSections() }}),
 	catalogIdentity("DesignFoundation-02", "Semantic Color System", foundationColorSystemCatalogEntry()),
 	catalogIdentity("DesignFoundation-03", "Typography & Scales", foundationScalesCatalogEntry()),
 	catalogIdentity("DesignFoundation-04", "States & Governance", foundationGovernanceCatalogEntry()),
@@ -75,53 +75,53 @@ var catalogEntries = organizeCatalog([]*CatalogEntry{
 	catalogIdentity("Divider-04", "Divider with Controls", dividerCatalogEntry(3)),
 	catalogIdentity("Divider-05", "Event Divider", dividerCatalogEntry(4)),
 	catalogIdentity("Divider-06", "Inset Action Divider", dividerCatalogEntry(5)),
-	catalogIdentity("Button-01", "Text Button", buttonCatalogEntry(86, "button", galleryText("zh-Hans", "catalog_button_name"), galleryText("zh-Hans", "catalog_button_purpose"))),
-	catalogIdentity("Button-02", "Icon and Text Button", buttonCatalogEntry(87, "button-icon-text", galleryText("zh-Hans", "catalog_button_icon_text_name"), galleryText("zh-Hans", "catalog_button_icon_text_purpose"))),
-	catalogIdentity("Button-03", "Icon Button", buttonCatalogEntry(88, "button-icon", galleryText("zh-Hans", "catalog_button_icon_name"), galleryText("zh-Hans", "catalog_button_icon_purpose"))),
-	catalogIdentity("Button-04", "Toggle Button", buttonCatalogEntry(89, "button-toggle", galleryText("zh-Hans", "catalog_button_toggle_name"), galleryText("zh-Hans", "catalog_button_toggle_purpose"))),
-	catalogIdentity("Button-05", "Mode Button", buttonCatalogEntry(90, "button-mode", galleryText("zh-Hans", "catalog_button_mode_name"), galleryText("zh-Hans", "catalog_button_mode_purpose"))),
-	catalogIdentity("Button-06", "Menu Button", buttonCatalogEntry(91, "button-menu", galleryText("zh-Hans", "catalog_button_menu_name"), galleryText("zh-Hans", "catalog_button_menu_purpose"))),
-	catalogIdentity("Button-07", "Split Button", buttonCatalogEntry(92, "button-split", galleryText("zh-Hans", "catalog_button_split_name"), galleryText("zh-Hans", "catalog_button_split_purpose"))),
-	catalogIdentity("Button-08", "Loading Button", buttonCatalogEntry(93, "button-loading", galleryText("zh-Hans", "catalog_button_loading_name"), galleryText("zh-Hans", "catalog_button_loading_purpose"))),
-	catalogIdentity("Button-09", "Animated Icon Button", buttonCatalogEntry(94, "button-motion", galleryText("zh-Hans", "catalog_button_motion_name"), galleryText("zh-Hans", "catalog_button_motion_purpose"))),
+	catalogIdentity("Button-01", "Text Button", buttonCatalogEntry("button", galleryText("zh-Hans", "catalog_button_name"), galleryText("zh-Hans", "catalog_button_purpose"))),
+	catalogIdentity("Button-02", "Icon and Text Button", buttonCatalogEntry("button-icon-text", galleryText("zh-Hans", "catalog_button_icon_text_name"), galleryText("zh-Hans", "catalog_button_icon_text_purpose"))),
+	catalogIdentity("Button-03", "Icon Button", buttonCatalogEntry("button-icon", galleryText("zh-Hans", "catalog_button_icon_name"), galleryText("zh-Hans", "catalog_button_icon_purpose"))),
+	catalogIdentity("Button-04", "Toggle Button", buttonCatalogEntry("button-toggle", galleryText("zh-Hans", "catalog_button_toggle_name"), galleryText("zh-Hans", "catalog_button_toggle_purpose"))),
+	catalogIdentity("Button-05", "Mode Button", buttonCatalogEntry("button-mode", galleryText("zh-Hans", "catalog_button_mode_name"), galleryText("zh-Hans", "catalog_button_mode_purpose"))),
+	catalogIdentity("Button-06", "Menu Button", buttonCatalogEntry("button-menu", galleryText("zh-Hans", "catalog_button_menu_name"), galleryText("zh-Hans", "catalog_button_menu_purpose"))),
+	catalogIdentity("Button-07", "Split Button", buttonCatalogEntry("button-split", galleryText("zh-Hans", "catalog_button_split_name"), galleryText("zh-Hans", "catalog_button_split_purpose"))),
+	catalogIdentity("Button-08", "Loading Button", buttonCatalogEntry("button-loading", galleryText("zh-Hans", "catalog_button_loading_name"), galleryText("zh-Hans", "catalog_button_loading_purpose"))),
+	catalogIdentity("Button-09", "Animated Icon Button", buttonCatalogEntry("button-motion", galleryText("zh-Hans", "catalog_button_motion_name"), galleryText("zh-Hans", "catalog_button_motion_purpose"))),
 	catalogIdentity("Sidebar-02", "Icon Sidebar", sidebarCatalogEntry(1)),
-	catalogIdentity("Input-01", "Plain Input", inputCatalogEntry(96, "input-text", galleryText("zh-Hans", "catalog_input_text_name"), "输入框", galleryText("zh-Hans", "catalog_input_text_purpose"))),
-	catalogIdentity("Input-02", "Icon Input", inputCatalogEntry(97, "input-icon", galleryText("zh-Hans", "catalog_input_icon_name"), "输入框", galleryText("zh-Hans", "catalog_input_icon_purpose"))),
-	catalogIdentity("Input-03", "Prefix Input", inputCatalogEntry(98, "input-prefix", galleryText("zh-Hans", "catalog_input_prefix_name"), "输入框", galleryText("zh-Hans", "catalog_input_prefix_purpose"))),
-	catalogIdentity("Input-04", "Affix Input", inputCatalogEntry(99, "input-affixes", galleryText("zh-Hans", "catalog_input_affixes_name"), "输入框", galleryText("zh-Hans", "catalog_input_affixes_purpose"))),
-	catalogIdentity("Input-05", "Placeholder Input", inputCatalogEntry(100, "input-placeholder", galleryText("zh-Hans", "catalog_input_placeholder_name"), "输入框", galleryText("zh-Hans", "catalog_input_placeholder_purpose"))),
-	catalogIdentity("Input-06", "Label and Help Input", inputCatalogEntry(101, "input-label-help", galleryText("zh-Hans", "catalog_input_label_help_name"), "输入框", galleryText("zh-Hans", "catalog_input_label_help_purpose"))),
-	catalogIdentity("Input-07", "Tooltip Input", inputCatalogEntry(102, "input-tooltip", galleryText("zh-Hans", "catalog_input_tooltip_name"), "输入框", galleryText("zh-Hans", "catalog_input_tooltip_purpose"))),
-	catalogIdentity("Input-08", "Password Input", inputCatalogEntry(103, "input-password", galleryText("zh-Hans", "catalog_input_password_name"), "输入框", galleryText("zh-Hans", "catalog_input_password_purpose"))),
-	catalogIdentity("Input-09", "Input Appearance", inputCatalogEntry(104, "input-appearance", galleryText("zh-Hans", "catalog_input_appearance_name"), "输入框", galleryText("zh-Hans", "catalog_input_appearance_purpose"))),
+	catalogIdentity("Input-01", "Plain Input", inputCatalogEntry("input-text", galleryText("zh-Hans", "catalog_input_text_name"), "输入框", galleryText("zh-Hans", "catalog_input_text_purpose"))),
+	catalogIdentity("Input-02", "Icon Input", inputCatalogEntry("input-icon", galleryText("zh-Hans", "catalog_input_icon_name"), "输入框", galleryText("zh-Hans", "catalog_input_icon_purpose"))),
+	catalogIdentity("Input-03", "Prefix Input", inputCatalogEntry("input-prefix", galleryText("zh-Hans", "catalog_input_prefix_name"), "输入框", galleryText("zh-Hans", "catalog_input_prefix_purpose"))),
+	catalogIdentity("Input-04", "Affix Input", inputCatalogEntry("input-affixes", galleryText("zh-Hans", "catalog_input_affixes_name"), "输入框", galleryText("zh-Hans", "catalog_input_affixes_purpose"))),
+	catalogIdentity("Input-05", "Placeholder Input", inputCatalogEntry("input-placeholder", galleryText("zh-Hans", "catalog_input_placeholder_name"), "输入框", galleryText("zh-Hans", "catalog_input_placeholder_purpose"))),
+	catalogIdentity("Input-06", "Label and Help Input", inputCatalogEntry("input-label-help", galleryText("zh-Hans", "catalog_input_label_help_name"), "输入框", galleryText("zh-Hans", "catalog_input_label_help_purpose"))),
+	catalogIdentity("Input-07", "Tooltip Input", inputCatalogEntry("input-tooltip", galleryText("zh-Hans", "catalog_input_tooltip_name"), "输入框", galleryText("zh-Hans", "catalog_input_tooltip_purpose"))),
+	catalogIdentity("Input-08", "Password Input", inputCatalogEntry("input-password", galleryText("zh-Hans", "catalog_input_password_name"), "输入框", galleryText("zh-Hans", "catalog_input_password_purpose"))),
+	catalogIdentity("Input-09", "Input Appearance", inputCatalogEntry("input-appearance", galleryText("zh-Hans", "catalog_input_appearance_name"), "输入框", galleryText("zh-Hans", "catalog_input_appearance_purpose"))),
 	catalogIdentity("FloatInput-01", "Floating Label Input", floatInputCatalogEntry()),
 	catalogIdentity("NumberInput-02", "Auto Value Input", autoValueInputCatalogEntry()),
-	catalogIdentity("InputGroup-01", "Segmented Input", inputCatalogEntry(105, "input-segments", galleryText("zh-Hans", "catalog_input_segments_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_segments_purpose"))),
-	catalogIdentity("InputGroup-02", "Input with Action", inputCatalogEntry(106, "input-action", galleryText("zh-Hans", "catalog_input_action_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_action_purpose"))),
-	catalogIdentity("InputGroup-03", "Input with Select", inputCatalogEntry(107, "input-select", galleryText("zh-Hans", "catalog_input_select_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_select_purpose"))),
-	catalogIdentity("InputGroup-04", "Input with Status", inputCatalogEntry(108, "input-loading", galleryText("zh-Hans", "catalog_input_loading_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_loading_purpose"))),
-	catalogIdentity("CodeInput-01", "Verification Code Input", inputCatalogEntry(109, "input-code", galleryText("zh-Hans", "catalog_input_code_name"), "验证码输入", galleryText("zh-Hans", "catalog_input_code_purpose"))),
-	catalogIdentity("NumberInput-01", "Number Input", inputCatalogEntry(110, "input-number", galleryText("zh-Hans", "catalog_input_number_name"), "数字输入", galleryText("zh-Hans", "catalog_input_number_purpose"))),
-	catalogIdentity("TextArea-01", "Fixed Text Area", inputCatalogEntry(111, "textarea-fixed", galleryText("zh-Hans", "catalog_textarea_fixed_name"), "多行输入框", galleryText("zh-Hans", "catalog_textarea_fixed_purpose"))),
-	catalogIdentity("TextArea-02", "Growing Text Area", inputCatalogEntry(112, "textarea-auto", galleryText("zh-Hans", "catalog_textarea_auto_name"), "多行输入框", galleryText("zh-Hans", "catalog_textarea_auto_purpose"))),
+	catalogIdentity("InputGroup-01", "Segmented Input", inputCatalogEntry("input-segments", galleryText("zh-Hans", "catalog_input_segments_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_segments_purpose"))),
+	catalogIdentity("InputGroup-02", "Input with Action", inputCatalogEntry("input-action", galleryText("zh-Hans", "catalog_input_action_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_action_purpose"))),
+	catalogIdentity("InputGroup-03", "Input with Select", inputCatalogEntry("input-select", galleryText("zh-Hans", "catalog_input_select_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_select_purpose"))),
+	catalogIdentity("InputGroup-04", "Input with Status", inputCatalogEntry("input-loading", galleryText("zh-Hans", "catalog_input_loading_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_loading_purpose"))),
+	catalogIdentity("CodeInput-01", "Verification Code Input", inputCatalogEntry("input-code", galleryText("zh-Hans", "catalog_input_code_name"), "验证码输入", galleryText("zh-Hans", "catalog_input_code_purpose"))),
+	catalogIdentity("NumberInput-01", "Number Input", inputCatalogEntry("input-number", galleryText("zh-Hans", "catalog_input_number_name"), "数字输入", galleryText("zh-Hans", "catalog_input_number_purpose"))),
+	catalogIdentity("TextArea-01", "Fixed Text Area", inputCatalogEntry("textarea-fixed", galleryText("zh-Hans", "catalog_textarea_fixed_name"), "多行输入框", galleryText("zh-Hans", "catalog_textarea_fixed_purpose"))),
+	catalogIdentity("TextArea-02", "Growing Text Area", inputCatalogEntry("textarea-auto", galleryText("zh-Hans", "catalog_textarea_auto_name"), "多行输入框", galleryText("zh-Hans", "catalog_textarea_auto_purpose"))),
 	catalogIdentity("StatusIndicator-01", "Task Status Indicator", statusIndicatorCatalogEntry()),
 	catalogIdentity("Spinner-01", "Arc Glow Spinner", spinnerCatalogEntry()),
 	catalogIdentity("ProgressRing-01", "Segmented Progress Ring", progressRingCatalogEntry()),
 	catalogIdentity("ScrollProgress-01", "Scroll Progress", scrollProgressCatalogEntry()),
-	catalogIdentity("ToolCall-01", "Tool Card States", toolCallEntry(751, "tool-call-states", "callStatesSection", "tool_call_states.go", func(s *State) { renderToolCallStates(&s.toolCallOwner().iconSettings) })),
+	catalogIdentity("ToolCall-01", "Tool Card States", toolCallEntry("tool-call-states", "callStatesSection", "tool_call_states.go", func(s *State) { renderToolCallStates(&s.toolCallOwner().iconSettings) })),
 	catalogIdentity("ToolCall-02", "Tool Card Overview", toolCallOverviewEntry()),
-	catalogIdentity("ToolCall-03", "Execution Groups", toolCallEntry(753, "tool-call-groups", "callGroupReplayTitle", "tool_call_group.go", func(s *State) {
+	catalogIdentity("ToolCall-03", "Execution Groups", toolCallEntry("tool-call-groups", "callGroupReplayTitle", "tool_call_group.go", func(s *State) {
 		d := s.toolCallOwner()
 		d.group.render(&d.iconSettings, s.documentStageActive())
 	})),
-	catalogIdentity("ToolCall-04", "Tool Call Flow", toolCallEntry(752, "tool-call-story", "callStoryTitle", "tool_call_narrative.go", func(s *State) {
+	catalogIdentity("ToolCall-04", "Tool Call Flow", toolCallEntry("tool-call-story", "callStoryTitle", "tool_call_narrative.go", func(s *State) {
 		s.showToolCallStory()
 	})),
-	catalogIdentity("ToolCall-05", "Q&A Flow", toolCallEntry(756, "tool-call-question-story", "callQuestionStoryTitle", "tool_call_question_story.go", func(s *State) {
+	catalogIdentity("ToolCall-05", "Q&A Flow", toolCallEntry("tool-call-question-story", "callQuestionStoryTitle", "tool_call_question_story.go", func(s *State) {
 		d := s.toolCallOwner()
 		renderToolCallQuestionStory(&d.questionStory, &d.iconSettings, s.documentStageActive())
 	})),
-	catalogIdentity("ToolCall-06", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", "tool_call_effects.go", func(s *State) {
+	catalogIdentity("ToolCall-06", "Tool Execution Effects", toolCallEntry("tool-call-effects", "callEffectsTitle", "tool_call_effects.go", func(s *State) {
 		d := s.toolCallOwner()
 		d.effects.render(&d.iconSettings, s.documentStageActive())
 	})),
@@ -232,9 +232,9 @@ var catalogEntries = organizeCatalog([]*CatalogEntry{
 	catalogIdentity("Badge-04", "Colored Badge", badgeCatalogEntry(3, "badge-color")),
 	catalogIdentity("Badge-05", "Presence Badge", badgeCatalogEntry(4, "badge-presence")),
 	catalogIdentity("Badge-06", "Menu and Sidebar Badges", badgeCatalogEntry(5, "badge-navigation")),
-	catalogIdentity("HoldButton-01", "Hold to Archive Button", buttonCatalogEntry(199, "button-hold-archive", holdCopy("zh-Hans", "ArchiveTitle"), holdCopy("zh-Hans", "ArchivePurpose"))),
-	catalogIdentity("HoldButton-02", "Hold to Delete Button", buttonCatalogEntry(200, "button-hold-delete", holdCopy("zh-Hans", "DeleteTitle"), holdCopy("zh-Hans", "DeletePurpose"))),
-	catalogIdentity("HoldButton-03", "Custom Hold Duration Button", buttonCatalogEntry(201, "button-hold-duration", holdCopy("zh-Hans", "DurationTitle"), holdCopy("zh-Hans", "DurationPurpose"))),
+	catalogIdentity("HoldButton-01", "Hold to Archive Button", buttonCatalogEntry("button-hold-archive", holdCopy("zh-Hans", "ArchiveTitle"), holdCopy("zh-Hans", "ArchivePurpose"))),
+	catalogIdentity("HoldButton-02", "Hold to Delete Button", buttonCatalogEntry("button-hold-delete", holdCopy("zh-Hans", "DeleteTitle"), holdCopy("zh-Hans", "DeletePurpose"))),
+	catalogIdentity("HoldButton-03", "Custom Hold Duration Button", buttonCatalogEntry("button-hold-duration", holdCopy("zh-Hans", "DurationTitle"), holdCopy("zh-Hans", "DurationPurpose"))),
 	catalogIdentity("ActionMenu-02", "Hold-to-Confirm Action Menu", holdMenuCatalogEntry()),
 	catalogIdentity("Notification-01", "Basic Notification", notificationCatalogEntry(0)),
 	catalogIdentity("Notification-02", "Status Notification", notificationCatalogEntry(1)),
@@ -301,12 +301,12 @@ var catalogEntries = organizeCatalog([]*CatalogEntry{
 	catalogIdentity("ContextMeter-01", "Context Percent", contextPercentCatalogEntry()),
 	catalogIdentity("Session-01", "Session Status", sessionStatusCatalogEntry()),
 	catalogIdentity("Session-02", "Session Runtime and Badges", sessionRuntimeBadgesCatalogEntry()),
-	catalogIdentity("Button-10", "Icon Copy Button", actionButtonCatalogEntry(252, "button-copy-icon", "CopyIcon")),
-	catalogIdentity("Button-11", "Copy Button with Text", actionButtonCatalogEntry(253, "button-copy-text", "CopyText")),
-	catalogIdentity("Button-12", "Expanding Icon Button", actionButtonCatalogEntry(254, "button-expand", "Expand")),
-	catalogIdentity("UndoButton-01", "Undo Icon Button", undoButtonCatalogEntry(410, "button-undo-icon")),
-	catalogIdentity("UndoButton-02", "Undo Button with Text", undoButtonCatalogEntry(411, "button-undo-text")),
-	catalogIdentity("UndoButton-03", "Undo Archive Row", undoButtonCatalogEntry(412, "button-undo-row")),
+	catalogIdentity("Button-10", "Icon Copy Button", actionButtonCatalogEntry("button-copy-icon", "CopyIcon")),
+	catalogIdentity("Button-11", "Copy Button with Text", actionButtonCatalogEntry("button-copy-text", "CopyText")),
+	catalogIdentity("Button-12", "Expanding Icon Button", actionButtonCatalogEntry("button-expand", "Expand")),
+	catalogIdentity("UndoButton-01", "Undo Icon Button", undoButtonCatalogEntry("button-undo-icon")),
+	catalogIdentity("UndoButton-02", "Undo Button with Text", undoButtonCatalogEntry("button-undo-text")),
+	catalogIdentity("UndoButton-03", "Undo Archive Row", undoButtonCatalogEntry("button-undo-row")),
 	catalogIdentity("SendButton-01", "Send and Stop Button", sendButtonCatalogEntry()),
 	catalogIdentity("PixelButton-01", "Pixel Field Button", pixelButtonCatalogEntry()),
 	catalogIdentity("SlideConfirm-01", "Slide to Confirm Button", slideConfirmCatalogEntry()),

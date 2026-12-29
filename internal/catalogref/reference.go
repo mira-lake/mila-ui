@@ -24,9 +24,9 @@ var (
 )
 
 // Read returns a direct target when the whole query names one form, and any
-// referenced forms in their first-occurrence order. The lookups return a
-// canonical code for an exact registered code or a one-form route locator.
-func Read(query string, lookupCode, lookupRoute func(string) string) (direct string, references []string) {
+// referenced forms in their first-occurrence order. lookupCode returns the
+// canonical code for an exact registered form code.
+func Read(query string, lookupCode func(string) string) (direct string, references []string) {
 	if !strings.ContainsAny(query, "-#") {
 		return "", nil
 	}
@@ -38,7 +38,7 @@ func Read(query string, lookupCode, lookupRoute func(string) string) (direct str
 		direct = lookupCode(value)
 	} else if start, end, dest := whole.nextLink(0); start == 0 && end == len(value) {
 		if locator := formRoute(dest); locator != "" {
-			direct = lookupRoute(locator)
+			direct = lookupCode(locator)
 		}
 	}
 	if direct != "" {
@@ -67,7 +67,7 @@ func Read(query string, lookupCode, lookupRoute func(string) string) (direct str
 			offset = right
 		}
 		if locator := formRoute(destination); locator != "" {
-			add(lookupRoute(locator))
+			add(lookupCode(locator))
 		}
 		offset = end
 	}

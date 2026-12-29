@@ -844,21 +844,11 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 		Code: compiledExample(markdownReaderCodes[i]),
 	}
 }
-func markdownReaderPage(i int) int {
-	if i == 16 {
-		return 613
-	}
-	if i == 17 {
-		return 801
-	}
-	return 356 + i
-}
 
 func markdownReaderCatalogEntry(i int) CatalogEntry {
 	id := markdownReaderIDs[i]
-	page := markdownReaderPage(i)
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Topic: "markdown-reader", Guide: "markdown", sourceFile: "markdown_reader.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.markdownReaderSections(i) }}
+	return CatalogEntry{key: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Topic: "markdown-reader", Guide: "markdown", sourceFile: "markdown_reader.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.markdownReaderSections(i) }}
 }
 
 func jumpMarkdownScroll(scroll *ui.ScrollState, y float32, reduced bool) {

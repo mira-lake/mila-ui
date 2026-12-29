@@ -27,11 +27,7 @@ func TestTagGalleryFormsBilingualBoundsAndInteractions(t *testing.T) {
 
 	for i, code := range codes {
 		entry, ok := LookupCatalogCode(code)
-		wantIndex := 187 + i
-		if i == 6 {
-			wantIndex = 791
-		}
-		if !ok || entry.ID != tagIDs[i] || entry.Index != wantIndex {
+		if !ok || entry.key != tagIDs[i] {
 			t.Fatalf("unexpected registration for %s: %+v (ok=%v)", code, entry, ok)
 		}
 		for _, width := range []int{390, 1440} {
@@ -149,7 +145,7 @@ func TestTagClosablePreventDefaultCheckableAndDynamicEditing(t *testing.T) {
 	if tt.HasText(`Tag "GraphQL" already exists.`) {
 		t.Fatal("duplicate notice remained after editing the draft")
 	}
-	s.browserNavigate(-1, "~")
+	s.browserNavigate("", "~")
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/Tag-06")
 	tt.Frame()

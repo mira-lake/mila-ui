@@ -632,8 +632,7 @@ func reorderListCatalogEntry(index int) CatalogEntry {
 		sourceFile = "reorder_cards.go"
 	}
 	return CatalogEntry{
-		Index:            reorderListPages[index],
-		ID:               reorderListIDs[index],
+		key:              reorderListIDs[index],
 		Name:             reorderListCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		ShortName:        reorderListCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		Purpose:          reorderListCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)),

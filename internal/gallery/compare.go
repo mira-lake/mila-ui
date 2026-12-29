@@ -15,8 +15,6 @@ import (
 )
 
 const (
-	compareSliderPage = 808
-
 	compareSliderID = "compare-slider"
 	compareLiveID   = "compare-live"
 	compareWipeID   = "compare-wipe"
@@ -451,7 +449,7 @@ func compareCatalogEntry(kind int) CatalogEntry {
 	purposeKey := []string{"catalog_compare_slider_purpose", "catalog_compare_live_purpose", "catalog_compare_wipe_purpose"}[kind]
 	name := galleryText("zh-Hans", nameKey)
 	return CatalogEntry{
-		Index: compareSliderPage + kind, ID: id,
+		key:  id,
 		Name: name, ShortName: name,
 		Purpose:         galleryText("zh-Hans", purposeKey),
 		NavigationGroup: "基础控件", NavigationModule: "视图对比", Category: "布局与容器",

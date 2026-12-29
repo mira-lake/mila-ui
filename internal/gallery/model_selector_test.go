@@ -47,7 +47,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("ModelPicker-01 not registered")
 	}
-	if entry.ID != modelSelectorSessionID || entry.Index != 747 || !entry.LivePreview {
+	if entry.key != modelSelectorSessionID || !entry.LivePreview {
 		t.Fatalf("unexpected ModelPicker-01 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "模型选择器" {
@@ -216,7 +216,7 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("ModelPicker-02 not registered")
 	}
-	if entry.ID != modelSelectorBasicID || entry.Index != 783 || !entry.LivePreview {
+	if entry.key != modelSelectorBasicID || !entry.LivePreview {
 		t.Fatalf("unexpected ModelPicker-02 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "模型选择器" {
@@ -306,7 +306,7 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("ModelPicker-03 not registered")
 	}
-	if entry.ID != modelSelectorCodexID || entry.Index != 748 || !entry.LivePreview {
+	if entry.key != modelSelectorCodexID || !entry.LivePreview {
 		t.Fatalf("unexpected ModelPicker-03 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "模型选择器" {

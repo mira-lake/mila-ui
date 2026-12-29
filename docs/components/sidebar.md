@@ -19,15 +19,15 @@ import (
 
 Discoverable showcase forms:
 
-- `Sidebar-01` (`sidebar-navigation`, `-page 85`): section-grouped destinations (`Section: true`, `SelectOnFocus: true`).
-- `Sidebar-02` (`sidebar-icons`, `-page 95`): aligned decorative leaf icons and toggleable presentation.
-- `Sidebar-03` (`navigation-nested`, `-page 182`): multi-level tree branches with independent focus and activation.
-- `Sidebar-04` (`navigation-accordion`, `-page 183`): sibling-closing `Accordion` disclosure.
-- `Sidebar-05` (`navigation-decorated`, `-page 184`): supplied icons, badges/statuses, disabled and danger destinations.
-- `Sidebar-06` (`navigation-scroll`, `-page 185`): fixed header and footer slots framing a bounded middle scroller with overflowed destinations.
-- `Sidebar-07` (`sidebar-collapsible`, `-page 421`): connected collapsible sidebar, with text-only group headings and icons on destinations.
-- `Sidebar-08` (`sidebar-arrowless`, `-page 422`): the same nodes, spacing and guides as `Sidebar-07`, with only the disclosure chevron hidden.
-- `Sidebar-09` (`sidebar-icon-tree`, `-page 429`): compact connected navigation with leading icons on groups and destinations.
+- `Sidebar-01`: section-grouped destinations (`Section: true`, `SelectOnFocus: true`).
+- `Sidebar-02`: aligned decorative leaf icons and toggleable presentation.
+- `Sidebar-03`: multi-level tree branches with independent focus and activation.
+- `Sidebar-04`: sibling-closing `Accordion` disclosure.
+- `Sidebar-05`: supplied icons, badges/statuses, disabled and danger destinations.
+- `Sidebar-06`: fixed header and footer slots framing a bounded middle scroller with overflowed destinations.
+- `Sidebar-07`: connected collapsible sidebar, with text-only group headings and icons on destinations.
+- `Sidebar-08`: the same nodes, spacing and guides as `Sidebar-07`, with only the disclosure chevron hidden.
+- `Sidebar-09`: compact connected navigation with leading icons on groups and destinations.
 
 ## Public API
 

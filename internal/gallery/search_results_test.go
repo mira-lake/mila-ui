@@ -204,7 +204,7 @@ func TestSearchResultsPreviewMarkLifetime(t *testing.T) {
 
 func TestSearchResultsCatalogOwnersAndDisposal(t *testing.T) {
 	e, ok := LookupCatalogCode("SearchResults-01")
-	if !ok || e.Index != 451 || e.Topic != "search-results" {
+	if !ok || e.Topic != "search-results" {
 		t.Fatal("registration")
 	}
 	var family searchResultsFamily

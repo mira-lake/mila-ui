@@ -24,11 +24,11 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 	defer s.Close()
 	for i, id := range expandableCardIDs {
 		code := fmt.Sprintf("ExpandableCard-%02d", i+1)
-		e, registered := LookupCatalogID(id)
+		e, registered := lookupCatalogKeyForTest(id)
 		if !registered {
 			t.Fatal("missing stable catalog ID")
 		}
-		if e.ID != id || e.Code != code || e.Legacy || e.sections == nil || e.NavigationModule != "可折叠面板" {
+		if e.key != id || e.Code != code || e.Legacy || e.sections == nil || e.NavigationModule != "可折叠面板" {
 			t.Fatalf("bad registration: %+v", e)
 		}
 		want := compiledExample(code)

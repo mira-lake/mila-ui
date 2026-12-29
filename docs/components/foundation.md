@@ -235,7 +235,7 @@ The desktop layout keeps navigation beside the vertical scroll area. A wrapped a
 row must have enough width for its longest individual label. Do not truncate an
 important action or force a row of fixed controls into a narrow container.
 
-Find `DesignFoundation-01` (`foundation`, page 0) in **Foundations & Motion → Design Foundations**.
+Find `DesignFoundation-01` in **Foundations & Motion → Design Foundations**.
 
 ## One adopted appearance per window
 

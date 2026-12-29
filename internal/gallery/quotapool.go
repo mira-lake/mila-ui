@@ -277,7 +277,7 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 	switch index {
 	case 0:
 		return CatalogEntry{
-			Index: 778, ID: quotaPoolBadgeID,
+			key:  quotaPoolBadgeID,
 			Name: quotaPoolCopy("zh-Hans", "BadgeTitle"), ShortName: quotaPoolCopy("zh-Hans", "BadgeTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "BadgePurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "额度池", Category: "反馈与状态",
@@ -287,7 +287,7 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 		}
 	case 1:
 		return CatalogEntry{
-			Index: 779, ID: quotaPoolSubmergedID,
+			key:  quotaPoolSubmergedID,
 			Name: quotaPoolCopy("zh-Hans", "SubmergedTitle"), ShortName: quotaPoolCopy("zh-Hans", "SubmergedTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "SubmergedPurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "额度池", Category: "反馈与状态",
@@ -297,7 +297,7 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 		}
 	case 2:
 		return CatalogEntry{
-			Index: 780, ID: quotaPoolRailID,
+			key:  quotaPoolRailID,
 			Name: quotaPoolCopy("zh-Hans", "RailTitle"), ShortName: quotaPoolCopy("zh-Hans", "RailTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "RailPurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "额度池", Category: "反馈与状态",
@@ -307,7 +307,7 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 		}
 	default:
 		return CatalogEntry{
-			Index: 781, ID: quotaPoolWorkbenchID,
+			key:  quotaPoolWorkbenchID,
 			Name: quotaPoolCopy("zh-Hans", "WorkbenchTitle"), ShortName: quotaPoolCopy("zh-Hans", "WorkbenchTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "WorkbenchPurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "额度池", Category: "布局与容器",

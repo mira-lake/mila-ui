@@ -108,6 +108,6 @@ func (s *State) envEditorSections() documentDetail {
 }
 
 func envEditorCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 742, ID: "env-editor", Name: envCopy("zh-Hans", "Title"), ShortName: envCopy("zh-Hans", "Title"), Purpose: envCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "env-editor", Guide: "env-editor", sourceFile: "env_editor.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: "env-editor", Name: envCopy("zh-Hans", "Title"), ShortName: envCopy("zh-Hans", "Title"), Purpose: envCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "env-editor", Guide: "env-editor", sourceFile: "env_editor.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.envEditorSections() }}
 }

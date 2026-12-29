@@ -21,7 +21,7 @@ func TestCompareGalleryFormsRenderAndInteract(t *testing.T) {
 		{"Compare-03", compareWipeID, "compare.Wipe("},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
-			entry, ok := LookupCatalogID(tc.id)
+			entry, ok := lookupCatalogKeyForTest(tc.id)
 			if !ok {
 				t.Fatalf("missing catalog entry %s", tc.id)
 			}
@@ -77,7 +77,7 @@ func TestCompareGalleryFormsRenderAndInteract(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	for _, id := range []string{compareSliderID, compareLiveID, compareWipeID} {
-		entry, ok := LookupCatalogID(id)
+		entry, ok := lookupCatalogKeyForTest(id)
 		if !ok {
 			t.Fatalf("missing catalog entry %s", id)
 		}

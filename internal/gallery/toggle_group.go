@@ -267,8 +267,7 @@ func (s *State) toggleGroupSections(index int) documentDetail {
 func toggleGroupCatalogEntry(index int) CatalogEntry {
 	name := toggleGroupCopy("zh-Hans", fmt.Sprintf("Title%d", index))
 	return CatalogEntry{
-		Index:            615 + index,
-		ID:               toggleGroupIDs[index],
+		key:              toggleGroupIDs[index],
 		Name:             name,
 		ShortName:        name,
 		Purpose:          toggleGroupCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)),

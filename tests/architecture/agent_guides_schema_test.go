@@ -157,11 +157,11 @@ func TestAgentGuidesSchemaAndSymbols(t *testing.T) {
 	canonicalSlugs := map[string]bool{"surface": true, "goal": true, "session-canvas": true}
 	for _, entry := range gallery.Catalog() {
 		if !catalogref.GuideSlugPattern.MatchString(entry.Guide) {
-			t.Errorf("catalog entry %s (%s) has invalid Guide slug %q", entry.Code, entry.ID, entry.Guide)
+			t.Errorf("catalog entry %s has invalid Guide slug %q", entry.Code, entry.Guide)
 			continue
 		}
 		if _, ok := catalogref.CanonicalGuidePackages[entry.Guide]; !ok {
-			t.Errorf("catalog entry %s (%s) Guide %q is missing from catalogref.CanonicalGuidePackages", entry.Code, entry.ID, entry.Guide)
+			t.Errorf("catalog entry %s Guide %q is missing from catalogref.CanonicalGuidePackages", entry.Code, entry.Guide)
 		}
 		canonicalSlugs[entry.Guide] = true
 		formsByGuide[entry.Guide] = append(formsByGuide[entry.Guide], entry.Code)

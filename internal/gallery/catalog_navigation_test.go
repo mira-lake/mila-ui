@@ -22,23 +22,23 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	seen := map[string]bool{}
 	for _, group := range browserGroups {
 		for _, entry := range browserMatches("", group) {
-			if seen[entry.ID] || (entry.Legacy && group != pendingGroup) {
-				t.Fatalf("duplicate or misplaced entry: %s", entry.ID)
+			if seen[entry.Code] || (entry.Legacy && group != pendingGroup) {
+				t.Fatalf("duplicate or misplaced entry: %s", entry.Code)
 			}
-			seen[entry.ID] = true
+			seen[entry.Code] = true
 		}
 	}
 	if len(seen) != PageCount() {
 		t.Fatal("navigation lost an existing example")
 	}
 	foundation, ok := LookupCatalogCode("DesignFoundation-01")
-	if !ok || foundation.Index != 0 || foundation.ID != "foundation" || foundation.Legacy || navigationGroup(foundation) != "视觉与动效" || foundation.NavigationModule != "设计基础" {
+	if !ok || foundation.slot != 0 || foundation.key != "foundation" || foundation.Legacy || navigationGroup(foundation) != "视觉与动效" || foundation.NavigationModule != "设计基础" {
 		t.Fatal("design foundations lost its current identity or foundations-and-motion home")
 	}
 	entries := browserModuleEntries(browserModuleKey("操作与导航", "侧边栏"))
 	var ids []string
 	for _, entry := range entries {
-		ids = append(ids, entry.ID)
+		ids = append(ids, entry.key)
 	}
 	if wantIDs := []string{"sidebar-navigation", "sidebar-icons", "navigation-nested", "navigation-accordion", "navigation-decorated", "navigation-scroll", "sidebar-collapsible", "sidebar-arrowless", "sidebar-icon-tree"}; !slices.Equal(ids, wantIDs) {
 		t.Fatalf("sidebar module order = %v, want %v", ids, wantIDs)
@@ -49,19 +49,19 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	if navigationGroup(CatalogEntry{NavigationGroup: "操作与导航", NavigationModule: "unknown"}) != pendingGroup {
 		t.Fatal("unmapped module was presented as classified")
 	}
-	ordered := []CatalogEntry{
-		{ID: "navigation", Index: 0, NavigationGroup: "操作与导航", NavigationModule: "侧边栏"},
-		{ID: "buttons", Index: 99, NavigationGroup: "操作与导航", NavigationModule: "按钮"},
-		{ID: "retained", Index: 1, Legacy: true},
+	all := Catalog()
+	btnPos := slices.IndexFunc(all, func(e CatalogEntry) bool { return e.Code == "Button-01" })
+	sidebarPos := slices.IndexFunc(all, func(e CatalogEntry) bool { return e.Code == "Sidebar-01" })
+	if btnPos < 0 || sidebarPos < 0 || btnPos >= sidebarPos {
+		t.Fatalf("manifest order did not place Button-01 (%d) before Sidebar-01 (%d)", btnPos, sidebarPos)
 	}
-	sortNavigationEntries(ordered)
-	if ordered[0].ID != "buttons" || ordered[1].ID != "navigation" || ordered[2].ID != "retained" {
-		t.Fatal("module order incorrectly follows old page indices")
+	if !slices.EqualFunc(all, browserMatches("", ""), func(a, b CatalogEntry) bool { return a.Code == b.Code }) {
+		t.Fatal("browserMatches order diverged from Catalog manifest order")
 	}
 	s := New()
 	defer s.Close()
-	s.RestoreBrowserLocation("#components/button?group=" + url.QueryEscape("操作与导航"))
-	if s.Page != 86 || s.Category != "操作与导航" || len(browserMatches("", s.Category)) == 0 {
+	s.RestoreBrowserLocation("#components/Button-01?group=" + url.QueryEscape("操作与导航"))
+	if s.Code != "Button-01" || s.Category != "操作与导航" || len(browserMatches("", s.Category)) == 0 {
 		t.Fatal("retained group deep link no longer resolves")
 	}
 }
@@ -72,7 +72,7 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/button")
+			s.RestoreBrowserLocation("#components/Button-01")
 			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
@@ -117,8 +117,8 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 				t.Fatal("missing design foundation module row")
 			}
 			tt.ClickAt(ui.Point{X: modRow.Bounds.X + modRow.Bounds.W - 16, Y: modRow.Bounds.Y + modRow.Bounds.H/2})
-			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(0)))
-			if s.Page != 0 || s.Browser.NavigationOpen {
+			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry("DesignFoundation-01")))
+			if s.Code != "DesignFoundation-01" || s.Browser.NavigationOpen {
 				t.Fatal("design foundation example cannot be opened from foundations-and-motion")
 			}
 		})
@@ -159,11 +159,9 @@ func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
 			}
 			s := New()
 			defer s.Close()
-			for _, locator := range []string{item.code, entry.ID, fmt.Sprint(entry.Index)} {
-				s.RestoreBrowserLocation("#components/" + locator)
-				if s.Mode != "" || s.Page != entry.Index || s.BrowserLocation() != "#components/"+item.code {
-					t.Fatalf("form locator %q lost its stable identity", locator)
-				}
+			s.RestoreBrowserLocation("#components/" + item.code)
+			if s.Mode != "" || s.Code != entry.Code || s.BrowserLocation() != "#components/"+item.code {
+				t.Fatalf("form locator %q lost its stable identity", item.code)
 			}
 			s.RestoreBrowserLocation("#components/module/" + item.moduleSlug)
 			wantModule := browserModuleKey(item.group, item.module)

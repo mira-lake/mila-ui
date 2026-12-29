@@ -17,7 +17,7 @@ func TestComposerGalleryRegistrationAndIndependentOwners(t *testing.T) {
 	if !ok {
 		t.Fatal("Composer-01 not registered")
 	}
-	if entry.ID != "composer-shell" || entry.Index != 743 || entry.Topic != "composer" || !entry.LivePreview {
+	if entry.key != "composer-shell" || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-01 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "AI 输入框" {
@@ -96,7 +96,7 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	if !ok {
 		t.Fatal("Composer-02 not registered")
 	}
-	if entry.ID != "composer-completion" || entry.Index != 744 || entry.Topic != "composer" || !entry.LivePreview {
+	if entry.key != "composer-completion" || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-02 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "AI 输入框" {
@@ -259,7 +259,7 @@ func TestComposerAttachmentsGalleryRegistrationAndIndependentOwners(t *testing.T
 	if !ok {
 		t.Fatal("Composer-03 not registered")
 	}
-	if entry.ID != "composer-attachments" || entry.Index != 745 || entry.Topic != "composer" || !entry.LivePreview {
+	if entry.key != "composer-attachments" || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-03 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "AI 输入框" {
@@ -516,7 +516,7 @@ func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("Composer-04 not registered")
 	}
-	if entry.ID != "composer-toolbar" || entry.Index != 746 || entry.Topic != "composer" || !entry.LivePreview {
+	if entry.key != "composer-toolbar" || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-04 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "AI 输入框" {

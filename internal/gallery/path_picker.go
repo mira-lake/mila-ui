@@ -715,8 +715,7 @@ func (s *State) pathPickerInputSections() documentDetail {
 func pathPickerCatalogEntry(form int) CatalogEntry {
 	if form == 1 {
 		return CatalogEntry{
-			Index:            787,
-			ID:               pathPickerInputID,
+			key:              pathPickerInputID,
 			Name:             pathPickerCopy("zh-Hans", "InputTitle"),
 			ShortName:        pathPickerCopy("zh-Hans", "InputShort"),
 			Purpose:          pathPickerCopy("zh-Hans", "InputPurpose"),
@@ -733,8 +732,7 @@ func pathPickerCatalogEntry(form int) CatalogEntry {
 		}
 	}
 	return CatalogEntry{
-		Index:            786,
-		ID:               pathPickerDialogID,
+		key:              pathPickerDialogID,
 		Name:             pathPickerCopy("zh-Hans", "BrowserTitle"),
 		ShortName:        pathPickerCopy("zh-Hans", "BrowserShort"),
 		Purpose:          pathPickerCopy("zh-Hans", "BrowserPurpose"),

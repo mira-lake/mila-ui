@@ -329,8 +329,7 @@ func (s *State) taskMonitorSections() documentDetail {
 
 func taskmonitorCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            765,
-		ID:               "task-monitor",
+		key:              "task-monitor",
 		Name:             galleryText("zh-Hans", "catalog_task_monitor_name"),
 		ShortName:        galleryText("zh-Hans", "catalog_task_monitor_name"),
 		Purpose:          galleryText("zh-Hans", "catalog_task_monitor_purpose"),

@@ -6,11 +6,10 @@ detail cards backed by `ui/meter` compact capacity bars. Packages under `x/*`
 are experimental, are not covered by the stable `ui/*` v1 compatibility
 commitment, and may change as domain patterns evolve.
 
-Discover `QuotaPool-01` (Corner Badge Quota Pool, `quota-pool-badge`, page 778),
-`QuotaPool-02` (Submerged Logo Quota Pool, `quota-pool-submerged`, page 779),
-`QuotaPool-03` (Quota Pool Rail & Popover, `quota-pool-rail`, page 780), and
-`QuotaPool-04` (Workbench Rail & Preferences, `quota-pool-workbench`, page
-781) under **AI Ops & Setup → Quota Pools**.
+Discover `QuotaPool-01` (Corner Badge Quota Pool), `QuotaPool-02` (Submerged
+Logo Quota Pool), `QuotaPool-03` (Quota Pool Rail & Popover), and
+`QuotaPool-04` (Workbench Rail & Preferences) under **AI Ops & Setup → Quota
+Pools**.
 
 ## Information hierarchy
 

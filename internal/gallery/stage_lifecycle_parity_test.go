@@ -28,7 +28,7 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				s := New()
 				defer s.Close()
 				s.ComponentsOnly = true
-				if _, ok := catalogLocator(detail); !ok {
+				if _, ok := LookupCatalogCode(detail); !ok {
 					t.Fatalf("unknown fixture %q", detail)
 				}
 				s.RestoreBrowserLocation("#components/" + detail)
@@ -282,18 +282,18 @@ func TestGalleryModuleOwners(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			entry, ok := LookupCatalogID(test.id)
+			entry, ok := lookupCatalogKeyForTest(test.id)
 			if !ok {
 				t.Fatal("missing component")
 			}
 			modKey := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
-			s.RestoreBrowserLocation("#components/" + test.id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(test.id))
 			tt := newGalleryTester(t, s.View, 1440, 1050, reducedMotionTesterOptions)
 			s.browserNavigateModule(modKey)
-			s.activeContentsState().jump(test.id)
+			s.activeContentsState().jump(entry.Code)
 			tt.Frame()
 			check := test.exercise(t, s, tt)
-			s.RestoreBrowserLocation("#components/" + test.id)
+			s.RestoreBrowserLocation("#components/" + codeForKeyForTest(test.id))
 			tt.Frame()
 			check()
 		})
@@ -311,11 +311,11 @@ func TestGalleryHeavyModuleMountBounds(t *testing.T) {
 			constructed := func(e CatalogEntry) bool {
 				switch slug {
 				case "code-editor":
-					return s.CodeEditors.Modules[codeEditorIndex(e.ID)] != nil
+					return s.CodeEditors.Modules[codeEditorIndex(e.key)] != nil
 				case "diff-viewer":
-					return s.DiffViewers.Modules[diffViewerIndex(e.ID)] != nil
+					return s.DiffViewers.Modules[diffViewerIndex(e.key)] != nil
 				default:
-					return s.MarkdownReaders.Modules[markdownReaderIndex(e.ID)] != nil
+					return s.MarkdownReaders.Modules[markdownReaderIndex(e.key)] != nil
 				}
 			}
 			tt := newGalleryTester(t, s.View, 1440, 780, reducedMotionTesterOptions)
@@ -338,7 +338,7 @@ func TestGalleryHeavyModuleMountBounds(t *testing.T) {
 					break
 				}
 			}
-			d.jump(last.ID)
+			d.jump(last.Code)
 			tt.Frame()
 			if !constructed(last) || !tt.HasText(last.Code) || tt.HasText(first.Code) {
 				t.Error("contents jump did not materialize the target and unmount the untouched first form")
@@ -486,7 +486,7 @@ func TestGalleryComposerContextCategoriesSwitchLocale(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/" + composerToolbarID)
+	s.RestoreBrowserLocation("#components/Composer-04")
 	tt := newGalleryTester(t, s.View, 1280, 950, reducedMotionTesterOptions)
 	d := &s.Composers.ToolbarForm
 	owner := d.Context

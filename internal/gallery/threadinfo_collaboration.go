@@ -573,7 +573,7 @@ func (m *threadInfoCollaborationModel) detail(locale string) documentDetail {
 
 func threadInfoCollaborationCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: threadInfoCollaborationPage, ID: "thread-info-collaboration",
+		key:  "thread-info-collaboration",
 		Name: threadInfoText("zh-Hans", "CollabTitle"), ShortName: threadInfoText("zh-Hans", "CollabTitle"),
 		Purpose:         threadInfoText("zh-Hans", "CollabPurpose"),
 		PurposeKey:      "threadInfoCollabPurpose",

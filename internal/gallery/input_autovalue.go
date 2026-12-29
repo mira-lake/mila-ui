@@ -15,10 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	autoValueInputID   = "input-autovalue"
-	autoValueInputPage = 831
-)
+const autoValueInputID = "input-autovalue"
 
 var autoValueDemoSuffixes = []string{"amber-tide", "cobalt-moss", "quiet-ridge", "silver-pine"}
 
@@ -250,8 +247,7 @@ func (s *State) autoValueInputDetail() documentDetail {
 
 func autoValueInputCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            autoValueInputPage,
-		ID:               autoValueInputID,
+		key:              autoValueInputID,
 		Name:             autoValueInputCopy("zh-Hans", "Name"),
 		ShortName:        autoValueInputCopy("zh-Hans", "Name"),
 		Purpose:          autoValueInputCopy("zh-Hans", "Purpose"),

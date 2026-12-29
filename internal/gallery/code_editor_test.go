@@ -55,7 +55,7 @@ func TestCodeEditorGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 		id := codeEditorIDs[index]
 		code := fmt.Sprintf("CodeEditor-%02d", position+1)
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != id || entry.NavigationModule != "代码编辑器" || entry.NavigationGroup != "阅读与开发" {
+		if !ok || entry.key != id || entry.NavigationModule != "代码编辑器" || entry.NavigationGroup != "阅读与开发" {
 			t.Fatalf("invalid code editor registration: %+v", entry)
 		}
 		for _, width := range []int{390, 1440} {
@@ -571,7 +571,7 @@ func TestCodeEditorDetailSaveReceiptStaysWithOriginalOwnerAfterModuleNavigation(
 	}
 	token := detail.Pending.Token
 	mustClick(t, tt, navigationText("zh-Hans", "代码编辑器"))
-	s.activeContentsState().jump(codeEditorIDs[10])
+	s.activeContentsState().jump(codeForKeyForTest(codeEditorIDs[10]))
 	tt.Frame()
 	module := s.CodeEditors.Modules[10]
 	if module == nil {

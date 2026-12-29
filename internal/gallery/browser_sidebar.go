@@ -17,7 +17,7 @@ func (s *State) browserRouteTarget() string {
 		return b.Module
 	}
 	if s.Mode == "" {
-		return catalogEntry(s.Page).ID
+		return catalogEntry(s.Code).Code
 	}
 	if s.Mode == "catalog" && stringContains(browserGroups, s.Category) {
 		return s.Category
@@ -42,9 +42,8 @@ func browserNavigationAncestors(target string) (group, module string) {
 	if stringContains(browserGroups, target) {
 		return target, ""
 	}
-	// Check exact entry IDs before module keys so a component ID like "button"
-	// never collides with a module slug.
-	if entry, ok := LookupCatalogID(target); ok {
+	// Check exact form codes before module keys.
+	if entry, ok := LookupCatalogCode(target); ok {
 		g := navigationGroup(entry)
 		if g != pendingGroup && entry.NavigationModule != "" {
 			return g, browserModuleKey(g, entry.NavigationModule)
@@ -156,9 +155,9 @@ func (s *State) browserQueryIncludesTarget(target string) bool {
 		entries, _ := projection.groupSubsections(target)
 		return len(entries) > 0
 	}
-	if entry, ok := LookupCatalogID(target); ok {
+	if entry, ok := LookupCatalogCode(target); ok {
 		entries, _ := projection.groupSubsections(navigationGroup(entry))
-		return catalogEntriesContain(entries, entry.Index)
+		return catalogEntriesContain(entries, entry.Code)
 	}
 	if len(browserModuleEntries(target)) > 0 {
 		group, _ := splitBrowserModuleKey(target)
@@ -258,7 +257,7 @@ func (s *State) navigationTreeNodes() ([]sidebar.SidebarNode, string, string) {
 		var pinnedGroup, pinnedModKey, pinnedModName string
 		hasPinnedEntry := false
 		if pinnedTarget != "" {
-			if e, ok := LookupCatalogID(pinnedTarget); ok {
+			if e, ok := LookupCatalogCode(pinnedTarget); ok {
 				pinnedEntry, hasPinnedEntry = e, true
 				pinnedGroup = navigationGroup(e)
 				if pinnedGroup != pendingGroup && e.NavigationModule != "" {
@@ -309,13 +308,13 @@ func (s *State) navigationTreeNodes() ([]sidebar.SidebarNode, string, string) {
 				g.Children = make([]sidebar.SidebarNode, 0, len(entries)+1)
 				hasEntry := false
 				for _, e := range entries {
-					if hasPinnedEntry && e.ID == pinnedEntry.ID {
+					if hasPinnedEntry && e.Code == pinnedEntry.Code {
 						hasEntry = true
 					}
-					g.Children = append(g.Children, sidebar.SidebarNode{ID: e.ID, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
+					g.Children = append(g.Children, sidebar.SidebarNode{ID: e.Code, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
 				}
 				if pinHere && hasPinnedEntry && !hasEntry {
-					g.Children = append(g.Children, sidebar.SidebarNode{ID: pinnedEntry.ID, Label: sidebarLabel(locale, pinnedEntry), Badge: sidebarBadge(pinnedEntry)})
+					g.Children = append(g.Children, sidebar.SidebarNode{ID: pinnedEntry.Code, Label: sidebarLabel(locale, pinnedEntry), Badge: sidebarBadge(pinnedEntry)})
 				}
 			} else {
 				hasPinnedMod := false
@@ -338,15 +337,15 @@ func (s *State) navigationTreeNodes() ([]sidebar.SidebarNode, string, string) {
 					}
 					hasEntry := false
 					for _, e := range sub.entries {
-						if hasPinnedEntry && e.ID == pinnedEntry.ID {
+						if hasPinnedEntry && e.Code == pinnedEntry.Code {
 							hasEntry = true
 						}
-						child.Children = append(child.Children, sidebar.SidebarNode{ID: e.ID, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
+						child.Children = append(child.Children, sidebar.SidebarNode{ID: e.Code, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
 					}
 					if pinHere && modKey == pinnedModKey {
 						hasPinnedMod = true
 						if hasPinnedEntry && !hasEntry {
-							child.Children = append(child.Children, sidebar.SidebarNode{ID: pinnedEntry.ID, Label: sidebarLabel(locale, pinnedEntry), Badge: sidebarBadge(pinnedEntry)})
+							child.Children = append(child.Children, sidebar.SidebarNode{ID: pinnedEntry.Code, Label: sidebarLabel(locale, pinnedEntry), Badge: sidebarBadge(pinnedEntry)})
 						}
 					}
 					g.Children = append(g.Children, child)
@@ -361,7 +360,7 @@ func (s *State) navigationTreeNodes() ([]sidebar.SidebarNode, string, string) {
 						Children:   []sidebar.SidebarNode{},
 					}
 					if hasPinnedEntry {
-						child.Children = append(child.Children, sidebar.SidebarNode{ID: pinnedEntry.ID, Label: sidebarLabel(locale, pinnedEntry), Badge: sidebarBadge(pinnedEntry)})
+						child.Children = append(child.Children, sidebar.SidebarNode{ID: pinnedEntry.Code, Label: sidebarLabel(locale, pinnedEntry), Badge: sidebarBadge(pinnedEntry)})
 					}
 					g.Children = append(g.Children, child)
 				}
@@ -431,7 +430,7 @@ func (s *State) navigationTreeOptions(horizontalInset float32, label, selectedID
 						wantOpen = true
 					}
 					drawerOpen := b.navigation.Peek()
-					s.browserNavigate(-1, id)
+					s.browserNavigate("", id)
 					*open = wantOpen
 					if !searchMode {
 						delete(b.AutoExpanded, id)
@@ -446,13 +445,13 @@ func (s *State) navigationTreeOptions(horizontalInset float32, label, selectedID
 					b.navRevealEpoch++
 					s.syncNavigationTarget("catalog-overview", searchMode)
 				} else {
-					s.browserNavigate(-1, "")
+					s.browserNavigate("", "")
 				}
 			case id == routeTarget:
 				b.navigation.Set(false)
 			default:
-				if entry, ok := LookupCatalogID(id); ok {
-					s.browserNavigate(entry.Index, "~")
+				if entry, ok := LookupCatalogCode(id); ok {
+					s.browserNavigate(entry.Code, "~")
 				} else if modKey, ok := lookupBrowserModule(id); ok {
 					s.browserNavigateModule(modKey)
 				}

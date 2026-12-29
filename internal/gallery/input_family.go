@@ -604,29 +604,29 @@ func renderInputExample(id string, d *inputExample) []ui.Element {
 	return nil
 }
 
-func inputCatalogEntry(index int, id, name, module, purpose string) CatalogEntry {
+func inputCatalogEntry(id, name, module, purpose string) CatalogEntry {
 	topic := "input"
 	guide := "input"
 	if id == "textarea-fixed" || id == "textarea-auto" {
 		topic = "textarea"
 		guide = "textarea"
 	}
-	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose, NavigationGroup: "基础控件", NavigationModule: module, Category: "输入与选择", Topic: topic, Guide: guide, sourceFile: "input_family.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: id, Name: name, ShortName: name, Purpose: purpose, NavigationGroup: "基础控件", NavigationModule: module, Category: "输入与选择", Topic: topic, Guide: guide, sourceFile: "input_family.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.inputDetail(id) },
 	}
 }
 
 func selectInputPreview(e CatalogEntry) previewSpec {
-	if e.ID == floatInputID {
+	if e.key == floatInputID {
 		return previewSpec{draw: previewFloatInput}
 	}
-	if e.ID == autoValueInputID {
+	if e.key == autoValueInputID {
 		return previewSpec{draw: previewAutoValueInput}
 	}
-	if len(inputSpecs(e.ID)) == 0 {
+	if len(inputSpecs(e.key)) == 0 {
 		return previewSpec{}
 	}
-	return previewSpec{draw: previewInputForm, index: e.Index}
+	return previewSpec{draw: previewInputForm, index: e.slot}
 }
 
 func previewFloatInput(s *State, _ int) {
@@ -637,8 +637,8 @@ func previewAutoValueInput(s *State, _ int) {
 	renderAutoValueInputPreview(&s.AutoValueInputs.ensure().Preview)
 }
 
-func previewInputForm(s *State, page int) {
-	id := catalogEntry(page).ID
+func previewInputForm(s *State, slot int) {
+	id := catalogEntries[slot].key
 	specs := inputSpecs(id)
 	if len(specs) == 0 {
 		return

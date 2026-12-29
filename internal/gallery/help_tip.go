@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	helpTipBasePage    = 788
 	helpTipBasicID     = "help-tip-basic"
 	helpTipShortcutsID = "help-tip-shortcuts"
 	helpTipSectionsID  = "help-tip-sections"
@@ -530,8 +529,7 @@ func helpTipCatalogEntry(index int) CatalogEntry {
 	id := helpTipIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{
-		Index:            helpTipBasePage + index,
-		ID:               id,
+		key:              id,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_short"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

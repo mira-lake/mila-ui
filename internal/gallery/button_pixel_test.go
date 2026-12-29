@@ -10,7 +10,7 @@ import (
 )
 
 func TestPixelButtonCatalogRegistration(t *testing.T) {
-	entry, ok := LookupCatalogPage(741)
+	entry, ok := LookupCatalogCode("PixelButton-01")
 	if !ok || entry.Code != "PixelButton-01" || entry.NavigationGroup != "操作与导航" || entry.NavigationModule != "按钮" || entry.Topic != "button" {
 		t.Fatalf("unexpected pixel button registration: %+v found=%v", entry, ok)
 	}

@@ -576,8 +576,7 @@ func (s *State) composerOrchestrationDetail() documentDetail {
 
 func composerOrchestrationCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            764,
-		ID:               composerOrchestrationID,
+		key:              composerOrchestrationID,
 		Name:             composerOrchCopy("zh-Hans", "Title"),
 		ShortName:        composerOrchCopy("zh-Hans", "Title"),
 		Purpose:          composerOrchCopy("zh-Hans", "Purpose"),

@@ -204,13 +204,6 @@ func renderSegmented(index int, d *segmentedDemo) {
 	})
 }
 
-func segmentedPageIndex(index int) int {
-	if index == 7 {
-		return 830
-	}
-	return 257 + index
-}
-
 func (s *State) segmentedSections(index int) documentDetail {
 	s.Segmented.ensure()
 	_, disable := segmentedLabelKeys(index)
@@ -244,7 +237,7 @@ func (s *State) segmentedSections(index int) documentDetail {
 func segmentedCatalogEntry(index int) CatalogEntry {
 	name := segmentedCopy("zh-Hans", fmt.Sprintf("Title%d", index))
 	purposeKey := fmt.Sprintf("segmentedPurpose%d", index)
-	return CatalogEntry{Index: segmentedPageIndex(index), ID: segmentedIDs[index], Name: name, ShortName: name, Purpose: galleryText("zh-Hans", purposeKey), PurposeKey: purposeKey, NavigationGroup: "基础控件", NavigationModule: "分段选择器", Category: "输入与选择", Topic: "segmented", Guide: "segmented", sourceFile: "segmented.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: segmentedIDs[index], Name: name, ShortName: name, Purpose: galleryText("zh-Hans", purposeKey), PurposeKey: purposeKey, NavigationGroup: "基础控件", NavigationModule: "分段选择器", Category: "输入与选择", Topic: "segmented", Guide: "segmented", sourceFile: "segmented.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.segmentedSections(index) },
 	}
 }

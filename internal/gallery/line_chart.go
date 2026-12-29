@@ -203,7 +203,7 @@ func (s *State) lineChartSections(index int) documentDetail {
 }
 
 func lineChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 285 + index, ID: lineChartIDs[index], Name: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: lineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "折线图", Topic: "line-chart", Guide: "line-chart", sourceFile: "line_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: lineChartIDs[index], Name: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: lineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "折线图", Topic: "line-chart", Guide: "line-chart", sourceFile: "line_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.lineChartSections(index) }}
 }
 
@@ -234,7 +234,7 @@ func (f *lineChartFamily) stop() {
 
 func (s *State) liveLineDemo() *lineChartDemo {
 	if !s.closed {
-		if s.Mode == "" && lineChartIndex(catalogEntry(s.Page).ID) == 5 {
+		if s.Mode == "" && lineChartIndex(catalogEntry(s.Code).key) == 5 {
 			return &s.LineCharts.Forms[5]
 		}
 		if s.Mode == "module" && s.Browser.Module == browserModuleKey("数据可视化", "折线图") {

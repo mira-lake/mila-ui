@@ -6,7 +6,7 @@ publish jobs, long-running scripts or preview servers, and scheduled jobs (for
 delegated subagents or session trees, use `x/taskcard` or `x/threadpanel`).
 Packages under `x/*` are experimental, are not covered by the stable `ui/*` v1
 compatibility commitment, and may change as domain patterns evolve.
-`TaskMonitor-01` (Background processes, `task-monitor`, page 765) lives in
+`TaskMonitor-01` (Background processes) lives in
 **AI Agents & Sessions → Background processes**.
 
 By default (`Options.ProcessMode: false`), the monitor preserves generic

@@ -167,11 +167,11 @@ other locales retain their CLDR ordering and punctuation.
 
 ## Gallery
 
-- `DateReel-01` (`date-reel-schedule`): inline schedule date reel with relative
+- `DateReel-01`: inline schedule date reel with relative
   day drum, 12/24-hour clock, quick presets and explicit schedule confirmation.
-- `DateReel-02` (`date-reel-calendar`): inline month/day/year/time reel showing
+- `DateReel-02`: inline month/day/year/time reel showing
   month-end, leap-year and range clamping.
-- `DateReel-03` (`date-reel-picker`): compact trigger field with clear action and
+- `DateReel-03`: compact trigger field with clear action and
   anchored `DateReelPicker` popover.
 
 ## Time of day
@@ -213,7 +213,7 @@ Mode, clock and minute-step changes retire active motion and typeahead, then
 synchronize column targets. Surviving time columns keep their native keyed
 identity; removed date/period columns cannot redirect input into a sibling.
 
-`DateReel-04` (`date-reel-time`, `#components/DateReel-04`) is the discoverable
+`DateReel-04` (`#components/DateReel-04`) is the discoverable
 time picker form; its settings switch 12/24 hours without creating another entry.
 
 The time-only inline card fills its parent up to 320 DIP. The picker popover

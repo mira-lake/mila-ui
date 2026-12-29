@@ -14,7 +14,6 @@ import (
 
 const (
 	slideConfirmID         = "button-slide-confirm"
-	slideConfirmPage       = 792
 	slideConfirmStageWidth = 416
 )
 
@@ -200,8 +199,7 @@ func (s *State) slideConfirmDetail() documentDetail {
 
 func slideConfirmCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            slideConfirmPage,
-		ID:               slideConfirmID,
+		key:              slideConfirmID,
 		Name:             slideConfirmCopy("zh-Hans", "Name"),
 		ShortName:        slideConfirmCopy("zh-Hans", "Name"),
 		Purpose:          slideConfirmCopy("zh-Hans", "Purpose"),

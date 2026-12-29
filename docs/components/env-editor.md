@@ -1,7 +1,7 @@
 # Environment Editor
 
 `ui/enveditor` is a composite for plaintext string pairs. `EnvEditor-01`
-(Environment Editor, `env-editor`, page 742) lives in **Input & Editing → Input**.
+(Environment Editor) lives in **Input & Editing → Input**.
 It presents compact paired rows with group copy and inline paste import.
 
 ## Controlled ownership

@@ -19,7 +19,7 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	if !ok {
 		t.Fatal("missing ScrollProgress-01 catalog registration")
 	}
-	if entry.Index != 803 || entry.ID != "scroll-progress" || entry.EnglishName != "Scroll Progress" {
+	if entry.key != "scroll-progress" || entry.EnglishName != "Scroll Progress" {
 		t.Fatalf("unexpected ScrollProgress-01 identity: %+v", entry)
 	}
 	if !strings.Contains(catalogText("en", entry, "purpose"), " ") {

@@ -18,7 +18,7 @@ Launching `cmd/gallery` opens the **catalog overview** (`Mode = "catalog"`), org
 
 Modules are grouped by primary object and user intent without catch-all buckets:
 
-- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01..03` (module slug `workbench-layout`, entry slugs `shell-layout`, `shell-layout-mac`, `shell-layout-web`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and settings modules (`Settings-01..02`, `Appearance-01..02` under `appearance-settings`, `AutoSaveSwitch-01` and `SwitchRow-01..02` under `setting-switch`, `Keybindings-01`).
+- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01..03` (module slug `workbench-layout`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and settings modules (`Settings-01..02`, `Appearance-01..02` under `appearance-settings`, `AutoSaveSwitch-01` and `SwitchRow-01..02` under `setting-switch`, `Keybindings-01`).
 - **AI Conversation** (`AI 对话与执行`) keeps the single-session interaction suite together (`Composer`, `SendButton`, `ModelPicker`, `SpeechBubble`, `MarkdownReader`, `MessageNav`, `InlineEdit`, `ToolCall`, `Approval`, `Todo`, `Working`, `TurnChanges`). The **Tool Calls** (`工具调用`) module lists `ToolCall-01..08` followed by `Approval-01..04`.
 - **AI Agents & Sessions** (`AI 协同与编排`) unifies multi-session and collaboration controls (`Sidebar-10..11`/`Session-03`/`WorkspaceTree-01..02`, `Session-01..02`, `ActionMenu-03`/`WorktreeActionMenu-01`, `ThreadPanel-01..04`/`ChangesPanel-01`/`FilePanel-01`, `TaskCard`, `TaskMonitor`).
 - **AI Ops & Setup** (`AI 观测与装配`) gathers context windows, quota pools, and machine views (`ContextMeter`, `QuotaPool`, `MachineView`).
@@ -38,7 +38,6 @@ Filtering preserves these positions. Empty groups are hidden.
 - `#components` (or empty): Catalog overview grid (`?q=<search>` and `?group=<group>` filters supported).
 - `#components/module/<module-slug>`: Level-2 stage showing every variant in the module. Lookup also accepts the canonical group/module path or exact module name.
 - `#components/<Code>`: Canonical component code link (for example `#components/Button-01`, `#components/ShellLayout-01`, `#components/DesignFoundation-01`).
-- `#components/<slug>` and `#components/<index>`: Entry slug and registered page index (for example `#components/button` or `#components/86`) resolved to the same canonical entry.
 
 ## MCP usage by form
 
@@ -114,7 +113,7 @@ row stretches card surfaces and aligns their trailing example actions without
 changing the keyed preview ancestry used for native editing state.
 
 Localized names lead the cards at 16 DIP, with 13 DIP purpose text. Optional
-`catalog_<slug>_summary` messages in the existing locale catalog own short
+`catalog_<key>_summary` messages in the existing locale catalog own short
 directory-only sentences; absent keys fall back to the full localized purpose.
 Search retains the full purposes. Non-English locales show the canonical English
 name as secondary text, and every locale keeps selectable stable codes.
@@ -129,20 +128,18 @@ quotes, backticks, and punctuation. Complete registered codes in prose are
 promoted in first-occurrence order, with duplicates removed. A copied Gallery
 form link can use a fragment, a root-relative address, or an HTTP(S) address,
 including a local port or a self-hosted subdirectory. Inline Markdown links use
-the destination. A form link must contain the exact `#components/<locator>`
-route with a registered code, entry slug, or page number. Path and query text
+the destination. A form link must contain the exact `#components/<Code>`
+route with a registered form code. Path and query text
 carry no identity. The address is used only to resolve the form in the local
 catalog. MCP `search_components` resolves against its selected checkout.
 
 Pasting retains the original input and shows results. Enter opens a single form
 when the entire query is its code or one-form link, with optional surrounding
-punctuation. Bare registered slugs and page numbers also open their forms, and
-explicit module locators open their module. For context or multiple references,
+punctuation. Explicit module locators open their module. For context or multiple references,
 select a result from the list.
 
 For ordinary keyword filtering, every word must match a form's prepared fields.
-Exact Code, original slug and
-numeric identity lead, followed by exact form names and exact discovery
+Exact Code leads, followed by exact form names and exact discovery
 phrases. Other matches rank by form name, module/group name, then
 purpose/document text. Discovery phrases can also supply a word in a combined
 query. The Gallery and MCP read a small shared table in

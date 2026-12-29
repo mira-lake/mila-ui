@@ -11,7 +11,7 @@ import (
 
 func TestTextMotionGalleryFormAndIsolation(t *testing.T) {
 	e, ok := LookupCatalogCode("Motion-01")
-	if !ok || e.Legacy || e.Index != textMotionPage || e.NavigationGroup != "视觉与动效" || e.NavigationModule != "文本动效" ||
+	if !ok || e.Legacy || e.NavigationGroup != "视觉与动效" || e.NavigationModule != "文本动效" ||
 		e.Topic != "text-motion" || e.sections == nil {
 		t.Fatalf("unexpected Motion-01 catalog metadata: %+v ok=%v", e, ok)
 	}
@@ -101,7 +101,7 @@ func TestTextMotionGalleryNarrowAndBilingual(t *testing.T) {
 				t.Fatalf("%s: missing expected text motion sections", tc.name)
 			}
 			// Navigating away hides detail and stops continuous shimmer frames.
-			s.browserNavigate(-1, "~")
+			s.browserNavigate("", "~")
 			tt.Frame()
 			tt.Advance(time.Second)
 			if tt.FrameRequested() || tt.Timers() != 0 {

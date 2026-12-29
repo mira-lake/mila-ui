@@ -10,10 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	backdropID   = "hexagon-backdrop"
-	backdropPage = 822
-)
+const backdropID = "hexagon-backdrop"
 
 type backdropDemo struct {
 	Size      *ui.Signal[string]
@@ -237,8 +234,7 @@ func (s *State) backdropSections() documentDetail {
 func backdropCatalogEntry() CatalogEntry {
 	name := galleryText("zh-Hans", "catalog_backdrop_hexagon_name")
 	return CatalogEntry{
-		Index:            backdropPage,
-		ID:               backdropID,
+		key:              backdropID,
 		Name:             name,
 		ShortName:        name,
 		Purpose:          galleryText("zh-Hans", "catalog_backdrop_hexagon_purpose"),

@@ -348,8 +348,7 @@ func (s *State) composerVerbatimSections() documentDetail {
 func composerVerbatimCatalogEntry() CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(composerVerbatimID, "-", "_")
 	return CatalogEntry{
-		Index:            912,
-		ID:               composerVerbatimID,
+		key:              composerVerbatimID,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_name"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

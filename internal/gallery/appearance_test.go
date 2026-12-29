@@ -124,7 +124,7 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 				}
 
 				entry, _ := LookupCatalogCode("Appearance-01")
-				s.browserNavigate(entry.Index, "~")
+				s.browserNavigate(entry.Code, "~")
 				tt.Frame()
 				assertMode(2)
 				// Tab to the selected Pure Black OLED mode card inside Appearance-01.
@@ -362,7 +362,7 @@ func TestGalleryShellSurfacesFollowSemanticPresetTokens(t *testing.T) {
 			}
 			entry, _ := LookupCatalogCode("DesignFoundation-01")
 			var cardRect ui.Rect
-			if h := s.Browser.CatalogCardHandles[entry.Index]; h != nil {
+			if h := s.Browser.CatalogCardHandles[entry.Code]; h != nil {
 				cardRect = h.card.Bounds()
 			}
 			if cardRect.W <= 0 || cardRect.H <= 0 {

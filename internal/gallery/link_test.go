@@ -15,8 +15,8 @@ import (
 
 func TestLinkFormsSettingsUsageAndNativeNavigation(t *testing.T) {
 	for index, id := range linkIDs {
-		entry, ok := LookupCatalogID(id)
-		if !ok || entry.Index != 160+index || entry.Code != fmt.Sprintf("Link-%02d", index+1) || entry.Legacy || navigationGroup(entry) == pendingGroup {
+		entry, ok := lookupCatalogKeyForTest(id)
+		if !ok || entry.Code != fmt.Sprintf("Link-%02d", index+1) || entry.Legacy || navigationGroup(entry) == pendingGroup {
 			t.Fatalf("link registration: %+v", entry)
 		}
 		for _, width := range []int{390, 1440} {

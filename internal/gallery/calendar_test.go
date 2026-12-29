@@ -21,7 +21,7 @@ import (
 func TestCalendarGalleryForms(t *testing.T) {
 	for i, id := range calendarIDs {
 		e, ok := LookupCatalogCode(calendarCodes[i])
-		if !ok || e.ID != id || e.Index != 271+i {
+		if !ok || e.key != id {
 			t.Fatalf("registration %s: %+v", id, e)
 		}
 		for _, width := range []int{390, 1280} {
@@ -219,7 +219,7 @@ func TestCalendarPreviewAssets(t *testing.T) {
 			if dark {
 				mode = "dark"
 			}
-			f, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%02d.png", mode, 271+index)))
+			f, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-Calendar-%02d.png", mode, index+1)))
 			if err != nil {
 				t.Fatal(err)
 			}

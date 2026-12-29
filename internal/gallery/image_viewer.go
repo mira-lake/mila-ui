@@ -31,8 +31,6 @@ var imageViewerCodes = []string{
 	"ImageViewer-02",
 }
 
-const imageViewerBasePage = 709
-
 func imageViewerIndex(id string) int { return stringIndex(imageViewerIDs, id) }
 
 func imageViewerCopy(language, key string, args ...map[string]any) string {
@@ -686,8 +684,7 @@ func imageViewerCatalogEntry(index int) CatalogEntry {
 	id := imageViewerIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{
-		Index:            imageViewerBasePage + index,
-		ID:               id,
+		key:              id,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_short"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),

@@ -288,8 +288,7 @@ func (s *State) modelSelectorSessionSections() documentDetail {
 
 func modelSelectorSessionCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            747,
-		ID:               modelSelectorSessionID,
+		key:              modelSelectorSessionID,
 		Name:             modelSelectorCopy("zh-Hans", "SessionTitle"),
 		ShortName:        modelSelectorCopy("zh-Hans", "SessionTitle"),
 		Purpose:          galleryText("zh-Hans", "catalog_model_selector_session_purpose"),
@@ -308,8 +307,7 @@ func modelSelectorSessionCatalogEntry() CatalogEntry {
 
 func modelSelectorBasicCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            783,
-		ID:               modelSelectorBasicID,
+		key:              modelSelectorBasicID,
 		Name:             modelSelectorCopy("zh-Hans", "BasicTitle"),
 		ShortName:        modelSelectorCopy("zh-Hans", "BasicTitle"),
 		Purpose:          modelSelectorCopy("zh-Hans", "BasicPurpose"),
@@ -328,8 +326,7 @@ func modelSelectorBasicCatalogEntry() CatalogEntry {
 
 func modelSelectorCodexCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            748,
-		ID:               modelSelectorCodexID,
+		key:              modelSelectorCodexID,
 		Name:             modelSelectorCopy("zh-Hans", "CodexTitle"),
 		ShortName:        modelSelectorCopy("zh-Hans", "CodexTitle"),
 		Purpose:          modelSelectorCopy("zh-Hans", "CodexPurpose"),

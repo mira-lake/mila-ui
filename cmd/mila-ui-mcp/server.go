@@ -44,8 +44,8 @@ var toolDefinitions = []toolDefinition{
 			"group": stringProperty("Exact English or Chinese Gallery group name."),
 			"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 15},
 		}, "query")},
-	{"get_component_guide", "Read the English component usage guide(s) for a Gallery form code, stable form ID, guide slug, or public Go package.", objectSchema(
-		map[string]any{"target": stringProperty("Gallery form code, stable form ID, guide slug, or public package (ui/<pkg> or x/<pkg>, such as ui/button).")}, "target")},
+	{"get_component_guide", "Read the English component usage guide(s) for a Gallery form code, guide slug, or public Go package.", objectSchema(
+		map[string]any{"target": stringProperty("Gallery form code, guide slug, or public package (ui/<pkg> or x/<pkg>, such as ui/button).")}, "target")},
 	{"get_component_api", "Read the current package documentation and exported Go declarations, including methods and constants.", objectSchema(
 		map[string]any{"pkg": stringProperty("Public package under ui/ or x/, for example ui/button or button.")}, "pkg")},
 	{"get_component_example", "Read Gallery Go examples and source locations by form code or topic, or find examples using a public Go package.", objectSchema(

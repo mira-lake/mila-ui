@@ -86,7 +86,7 @@ func TestLoadingButtonDirectoryPreviewIsInteractiveAndIndependent(t *testing.T) 
 	if !ok || completed.Busy {
 		t.Fatal("directory preview never completed")
 	}
-	s.RestoreBrowserLocation("#components/button-loading")
+	s.RestoreBrowserLocation("#components/Button-08")
 	tt.Frame()
 	if action, ok := tt.AccessByRole(ui.RoleButton, "提交"); !ok || action.Busy {
 		t.Fatal("preview result leaked into detail example")

@@ -58,7 +58,7 @@ func TestSidebarGalleryConnectedInteractionSettles(t *testing.T) {
 				}
 			}
 			assertIdle()
-			s.browserNavigate(-1, "~")
+			s.browserNavigate("", "~")
 			tt.Frame()
 			assertIdle()
 			s.BrowserBack()
@@ -74,13 +74,13 @@ func TestSidebarGalleryConnectedInteractionSettles(t *testing.T) {
 
 func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 	for index, id := range sidebarFormIDs {
-		entry, ok := LookupCatalogID(id)
+		entry, ok := lookupCatalogKeyForTest(id)
 		code := fmt.Sprintf("Sidebar-%02d", index+1)
 		wantModule, wantGroup := "侧边栏", "操作与导航"
 		if index == projectNavigationFormIndex {
 			code, wantModule, wantGroup = "Sidebar-10", "项目与会话导航", "AI 协同与编排"
 		}
-		if !ok || entry.Index != sidebarFormIndices[index] || entry.Code != code || entry.Legacy || entry.NavigationModule != wantModule || entry.NavigationGroup != wantGroup {
+		if !ok || entry.Code != code || entry.Legacy || entry.NavigationModule != wantModule || entry.NavigationGroup != wantGroup {
 			t.Fatalf("identity %s: %+v", id, entry)
 		}
 		for _, width := range []int{390, 1440} {
@@ -116,16 +116,16 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 	for i := 1; i <= 4; i++ {
 		code := fmt.Sprintf("Sidebar-%02d", i+2)
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != sidebarFormIDs[i+1] {
+		if !ok || entry.key != sidebarFormIDs[i+1] {
 			t.Fatalf("%s did not resolve to %s: %+v", code, sidebarFormIDs[i+1], entry)
 		}
 	}
 }
 
 func TestSidebarIconTreeCatalogSearch(t *testing.T) {
-	for _, query := range []string{"Sidebar-09", "sidebar-icon-tree", "Connected Icon Sidebar", "图标树线侧栏"} {
+	for _, query := range []string{"Sidebar-09", "Connected Icon Sidebar", "图标树线侧栏"} {
 		entries := browserMatches(query, "")
-		if len(entries) != 1 || entries[0].Code != "Sidebar-09" || entries[0].ID != "sidebar-icon-tree" || sidebarBadge(entries[0]) != "09" {
+		if len(entries) != 1 || entries[0].Code != "Sidebar-09" || entries[0].key != "sidebar-icon-tree" || sidebarBadge(entries[0]) != "09" {
 			t.Errorf("search %q did not identify Sidebar-09: %+v", query, entries)
 		}
 	}
@@ -304,26 +304,21 @@ func TestSidebarCatalogRetiresSessionForms(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"session-sidebar", "session-sidebar-agents"} {
-		if _, ok := LookupCatalogID(id); ok {
+		if _, ok := lookupCatalogKeyForTest(id); ok {
 			t.Fatalf("retired form %s is still registered", id)
 		}
 	}
-	for _, page := range []int{186} {
-		if _, ok := LookupCatalogPage(page); ok {
-			t.Fatalf("retired page %d was reused", page)
-		}
-	}
 	entry, ok := LookupCatalogCode("Sidebar-07")
-	if !ok || entry.ID != "sidebar-collapsible" || entry.Index != 421 {
+	if !ok || entry.key != "sidebar-collapsible" {
 		t.Fatal("connected sidebar lost its retained identity")
 	}
-	for page, code := range map[int]string{
-		392: "SpeechBubble-01", 393: "SpeechBubble-02", 394: "SpeechBubble-03",
-		395: "Timer-01", 421: "Sidebar-07", 422: "Sidebar-08", 423: "Sidebar-10",
+	for _, code := range []string{
+		"SpeechBubble-01", "SpeechBubble-02", "SpeechBubble-03",
+		"Timer-01", "Sidebar-07", "Sidebar-08", "Sidebar-10",
 	} {
-		entry, ok := LookupCatalogPage(page)
+		entry, ok := LookupCatalogCode(code)
 		if !ok || entry.Code != code {
-			t.Fatalf("page %d resolved to %q, want %s", page, entry.Code, code)
+			t.Fatalf("code %q resolved to %q", code, entry.Code)
 		}
 	}
 }

@@ -19,22 +19,34 @@ func TestApplyLaunchPageUsesCatalogLookup(t *testing.T) {
 	s := gallery.New()
 	s.ComponentsOnly = true
 	s.Mode = "home"
-	applyLaunchPage(s, false, -1, "")
+	applyLaunchPage(s, false, "")
 	if s.Mode != "home" {
 		t.Fatalf("no flags yielded mode=%q, want home", s.Mode)
 	}
 
 	s = gallery.New()
 	s.Mode = "home"
-	applyLaunchPage(s, true, -1, "")
-	if s.Mode != "" || s.Page != btnEntry.Index {
-		t.Fatalf("-buttons yielded mode=%q page=%d, want mode=\"\" page=%d", s.Mode, s.Page, btnEntry.Index)
+	applyLaunchPage(s, true, "")
+	if s.Mode != "" || s.Code != btnEntry.Code {
+		t.Fatalf("-buttons yielded mode=%q code=%q, want mode=\"\" code=%q", s.Mode, s.Code, btnEntry.Code)
 	}
 
 	s = gallery.New()
 	s.Mode = "home"
-	applyLaunchPage(s, true, btnEntry.Index, "Input-01")
-	if s.Mode != "" || s.Page != inputEntry.Index {
-		t.Fatalf("-code yielded mode=%q page=%d, want mode=\"\" page=%d", s.Mode, s.Page, inputEntry.Index)
+	applyLaunchPage(s, true, "Input-01")
+	if s.Mode != "" || s.Code != inputEntry.Code {
+		t.Fatalf("-code yielded mode=%q code=%q, want mode=\"\" code=%q", s.Mode, s.Code, inputEntry.Code)
+	}
+
+	// Retired numeric pages and entry slugs are not resolved by -code.
+	s = gallery.New()
+	s.Mode = "home"
+	applyLaunchPage(s, false, "86")
+	if s.Code != "DesignFoundation-01" {
+		t.Fatalf("numeric -code changed form to %q", s.Code)
+	}
+	applyLaunchPage(s, false, "button")
+	if s.Code != "DesignFoundation-01" {
+		t.Fatalf("entry slug -code changed form to %q", s.Code)
 	}
 }

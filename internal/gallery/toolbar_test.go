@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -20,15 +21,13 @@ func TestToolbarCatalogIdentitiesAndRoutes(t *testing.T) {
 	}
 	for i, code := range codes {
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != toolbarIDs[i] || entry.Index != toolbarBasePage+i || entry.EnglishName != names[i] || entry.NavigationModule != "工具栏" {
+		if !ok || entry.key != toolbarIDs[i] || entry.EnglishName != names[i] || entry.NavigationModule != "工具栏" {
 			t.Fatalf("unexpected catalog registration for %s: ok=%v entry=%+v", code, ok, entry)
 		}
 		s := New()
-		for _, route := range []string{"#components/" + code, "#components/" + toolbarIDs[i]} {
-			s.RestoreBrowserLocation(route)
-			if s.Page != toolbarBasePage+i || s.Mode != "" {
-				t.Fatalf("route %s resolved to page=%d mode=%q", route, s.Page, s.Mode)
-			}
+		s.RestoreBrowserLocation("#components/" + code)
+		if s.Code != code || s.Mode != "" {
+			t.Fatalf("route #components/%s resolved to code=%q mode=%q", code, s.Code, s.Mode)
 		}
 		s.Close()
 	}
@@ -45,7 +44,7 @@ func TestToolbarGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 		for index := range 4 {
 			s := New()
 			s.locale = locale
-			s.Page = toolbarBasePage + index
+			s.Code = fmt.Sprintf("Toolbar-%02d", index+1)
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			builds := 0
 			tt := newGalleryTester(t, func() {
