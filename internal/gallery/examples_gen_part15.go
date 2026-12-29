@@ -403,16 +403,17 @@ toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
 	OnAction:        host.Dispatch,
 })`, "examples/toolbar/toolbar.go", true
 	case "Toolbar-04":
-		return `// Retain host.Bar (toolbar.State) and host.Target on the owning host and call Dismiss on teardown.
-target := host.Target
-if target == nil {
-	target = ui.NewSignal("Target: Staging")
-}
+		return `// Retain host.Bar (toolbar.State) and host.Target (e.g. ui.NewSignal("Target: Staging"))
+// on the owning host; update host.Target in host.Dispatch only when a change is accepted.
 groups := func() []toolbar.Group {
+	label := "Target: Staging"
+	if host.Target != nil && host.Target.Get() != "" {
+		label = host.Target.Get()
+	}
 	return []toolbar.Group{
 		{ID: "prepare", Items: []toolbar.Item{
 			{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},
-			{ID: "target", Label: target.Get(), Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},
+			{ID: "target", Label: label, Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},
 		}},
 		{ID: "execute", Items: []toolbar.Item{
 			{ID: "run-pipeline", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},
@@ -420,21 +421,10 @@ groups := func() []toolbar.Group {
 	}
 }
 toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
-	Label:  prop.Str("Pipeline execution toolbar"),
-	Size:   button.Medium,
-	Chrome: true,
-	OnAction: func(id string) {
-		for _, g := range targetMenuGroups {
-			for _, item := range g.Items {
-				if item.ID == id {
-					target.Set("Target: " + item.Label)
-				}
-			}
-		}
-		if host.Dispatch != nil {
-			host.Dispatch(id)
-		}
-	},
+	Label:    prop.Str("Pipeline execution toolbar"),
+	Size:     button.Medium,
+	Chrome:   true,
+	OnAction: host.Dispatch,
 })`, "examples/toolbar/toolbar.go", true
 	case "TreeTable-01":
 		return `// Initialize model once per owning window with treetable.NewState(rows),

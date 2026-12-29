@@ -4,9 +4,9 @@ package gallery
 
 func compiledGalleryExample(code string) (string, string, bool) {
 	switch {
-	case code <= "Backdrop-01":
+	case code <= "Badge-01":
 		return compiledGalleryExamplePart01(code)
-	case code <= "Button-07":
+	case code <= "Button-06":
 		return compiledGalleryExamplePart02(code)
 	case code <= "ColorPicker-01":
 		return compiledGalleryExamplePart03(code)
@@ -16,11 +16,11 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart05(code)
 	case code <= "FileTree-03":
 		return compiledGalleryExamplePart06(code)
-	case code <= "Input-09":
+	case code <= "InputGroup-01":
 		return compiledGalleryExamplePart07(code)
-	case code <= "MarkdownReader-15":
+	case code <= "MarkdownReader-16":
 		return compiledGalleryExamplePart08(code)
-	case code <= "Notification-03":
+	case code <= "Notification-05":
 		return compiledGalleryExamplePart09(code)
 	case code <= "Recorder-01":
 		return compiledGalleryExamplePart10(code)

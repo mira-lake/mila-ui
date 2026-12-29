@@ -46,13 +46,8 @@ func IconPicker01(model *Model) {
 	})
 	ui.Icon(glyph).Hidden(func() bool { return glyph.Get() == nil }).Style(style.Size(28, 28))
 	iconpicker.Picker(model.Icon, &model.Picker, iconpicker.Options{
-		Label: prop.Str("Project icon"),
-		Catalog: func() *iconpicker.Catalog {
-			if model.Catalog == nil {
-				return nil
-			}
-			return model.Catalog.Get()
-		},
+		Label:     prop.Str("Project icon"),
+		Catalog:   model.Catalog.Get,
 		Clearable: true,
 	})
 }

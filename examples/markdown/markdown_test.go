@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	markdownexamples "github.com/mira-lake/mila-ui/examples/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,7 +18,7 @@ func TestMarkdownReaderStandardExamplesSmoke(t *testing.T) {
 		name   string
 		source string
 		want   string
-		mount  func(*markdownexamples.ReaderModel, string, *ui.Signal[bool])
+		mount  func(*markdownexamples.ReaderModel, string, prop.Bool)
 	}{
 		{"MarkdownReader-01", "# Reading Cadence\n\nClear hierarchy and generous whitespace.\n", "Reading Cadence", markdownexamples.MarkdownReader01},
 		{"MarkdownReader-02", "# Inline\n\n**Strong**, *italic*, and `code()`.\n", "Inline", markdownexamples.MarkdownReader02},
@@ -39,11 +40,10 @@ func TestMarkdownReaderStandardExamplesSmoke(t *testing.T) {
 			model := markdownexamples.NewAnchorReaderModel(func(string) {})
 			defer model.Close()
 
-			active := ui.NewSignal(true)
 			tt := ui.NewTester(func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Children(func() {
-					tc.mount(model, tc.source, active)
+					tc.mount(model, tc.source, nil)
 				})
 			}, 960, 640)
 			defer tt.Close()
@@ -95,11 +95,10 @@ func TestMarkdownReaderAdvancedExamplesSmoke(t *testing.T) {
 		}
 		doc := b.String()
 
-		active := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(720), style.Height(560), style.Padding(theme.SpaceGroup)).Children(func() {
-				markdownexamples.MarkdownReader12(model, doc, active)
+				markdownexamples.MarkdownReader12(model, doc, nil)
 			})
 		}, 960, 640)
 		defer tt.Close()
@@ -122,7 +121,7 @@ func TestMarkdownReaderAdvancedExamplesSmoke(t *testing.T) {
 		tt2 := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(720), style.Height(560), style.Padding(theme.SpaceGroup)).Children(func() {
-				markdownexamples.MarkdownReader12(punctModel, punctDoc, ui.NewSignal(true))
+				markdownexamples.MarkdownReader12(punctModel, punctDoc, nil)
 			})
 		}, 960, 640)
 		defer tt2.Close()
@@ -152,7 +151,7 @@ func TestMarkdownReaderAdvancedExamplesSmoke(t *testing.T) {
 			ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Hidden(func() bool {
 				return !active.Get()
 			}).Children(func() {
-				markdownexamples.MarkdownReader13(model, "# Hello World\n\nFind target text.", active)
+				markdownexamples.MarkdownReader13(model, "# Hello World\n\nFind target text.", prop.Not(active.Get))
 			})
 		}, 960, 640)
 		defer tt.Close()
@@ -181,11 +180,10 @@ func TestMarkdownReaderAdvancedExamplesSmoke(t *testing.T) {
 			"## Second Reply\n\nApplied bounded cache and verified p99 recovery.\n",
 		}
 
-		active := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Children(func() {
-				markdownexamples.MarkdownReader14(&model, replies, active, func(summary string) {
+				markdownexamples.MarkdownReader14(&model, replies, nil, func(summary string) {
 					ui.Text(summary)
 				})
 			})
@@ -205,7 +203,7 @@ func TestMarkdownStreamExamplesSmoke(t *testing.T) {
 		name    string
 		initial string
 		final   string
-		mount   func(*markdownexamples.StreamModel, *markdownexamples.StreamMessage, *ui.Signal[bool], func())
+		mount   func(*markdownexamples.StreamModel, *markdownexamples.StreamMessage, prop.Bool, func())
 	}{
 		{
 			name:    "MarkdownReader-15",
@@ -237,11 +235,10 @@ func TestMarkdownStreamExamplesSmoke(t *testing.T) {
 				Done:   ui.NewSignal(false),
 			}
 
-			active := ui.NewSignal(true)
 			tt := ui.NewTester(func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Children(func() {
-					tc.mount(model, msg, active, func() {
+					tc.mount(model, msg, nil, func() {
 						ui.Text("Delivered")
 					})
 				})
@@ -272,11 +269,10 @@ func TestMarkdownStreamExamplesSmoke(t *testing.T) {
 			{ID: "reply", Source: ui.NewSignal("**Reply**\n\nStreaming into the shared list."), Done: ui.NewSignal(false)},
 		}
 
-		active := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(520), style.Padding(theme.SpaceGroup)).Children(func() {
-				markdownexamples.MarkdownStream04(model, &msgs, active)
+				markdownexamples.MarkdownStream04(model, &msgs, nil)
 			})
 		}, 960, 640)
 		defer tt.Close()

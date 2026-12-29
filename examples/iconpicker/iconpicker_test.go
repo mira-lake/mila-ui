@@ -52,7 +52,7 @@ func TestIconPicker01Smoke(t *testing.T) {
 	tt.ClickAt(trigger.Bounds.Center())
 	tt.Type("accessibility")
 	tt.Frame()
-	nextCat, err := iconpicker.NewCatalog([]iconpicker.Entry{{Name: "folder"}}, nil)
+	nextCat, err := iconpicker.NewCatalog([]iconpicker.Entry{{Name: "rocket"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,5 +62,14 @@ func TestIconPicker01Smoke(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if model.Icon.Peek() == "accessibility" {
 		t.Fatalf("stale catalog entry selected after Catalog.Set: %q", model.Icon.Peek())
+	}
+	// Selecting an icon that only exists in the replacement catalog must adopt its ID and close the popup.
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("rocket")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if model.Icon.Peek() != "rocket" || model.Picker.Open.Peek() {
+		t.Fatalf("replacement catalog entry not selected cleanly: icon=%q open=%v", model.Icon.Peek(), model.Picker.Open.Peek())
 	}
 }

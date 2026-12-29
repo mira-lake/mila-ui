@@ -33,24 +33,17 @@ func (m *Model) PublishMetric(unit string, days [7]string, hours []terrain.Terra
 //mila:example ActivityTerrain-01
 func ActivityTerrain01(
 	model *Model,
-	hours []terrain.TerrainHour,
 	formatQuantity func(float64) string,
 	drawMetricChoices func(),
 	openHour func(string),
 ) {
-	// Retain model.Chart and model.Unit (initialized with ui.NewSignal("Sessions")) on the window model.
-	// Adopt each metric snapshot with model.Chart.Replace before updating model.Unit so values match the unit.
-	days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
-	if err := model.Chart.Replace(days, hours); err == nil {
-		model.Initialized = true
-	}
-
-	// In the view; the host owns timezone aggregation and real data reads.
+	// Retain model.Chart and model.Unit on the window model; initialize and switch metrics
+	// through model.PublishMetric so model.Unit updates only after model.Chart.Replace succeeds.
 	terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
 		Unit:            model.Unit.Get,
 		ShowSummary:     true,
 		FormatValue:     formatQuantity,
-		LeadingControls: drawMetricChoices, // Call model.PublishMetric when switching metrics.
+		LeadingControls: drawMetricChoices,
 		OnSelect:        func(hour terrain.TerrainHour) { openHour(hour.ID) },
 	}).Label("Weekly activity terrain")
 }

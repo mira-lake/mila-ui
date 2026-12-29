@@ -108,5 +108,38 @@ func TestPathPickerExamplesSmoke(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
+
+		// Creating same-named directories in two parents keeps each entry scoped to its own parent.
+		for _, target := range []string{"~/a/fresh", "~/b/fresh"} {
+			cb, _ = tt.AccessByRole(ui.RoleComboBox, "Workspace directory")
+			tt.ClickAt(cb.Bounds.Center())
+			tt.Frame()
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type(target)
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if model.Adopted != target {
+				t.Fatalf("adopted = %q, want %q", model.Adopted, target)
+			}
+		}
+		for _, tc := range []struct{ parent, want string }{
+			{"~/a/", "~/a/fresh"},
+			{"~/b/", "~/b/fresh"},
+		} {
+			cb, _ = tt.AccessByRole(ui.RoleComboBox, "Workspace directory")
+			tt.ClickAt(cb.Bounds.Center())
+			tt.Frame()
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type(tc.parent)
+			tt.Frame()
+			if err := tt.Click("fresh"); err != nil {
+				t.Fatalf("select fresh in %s: %v", tc.parent, err)
+			}
+			tt.Frame()
+			if model.Adopted != tc.want {
+				t.Fatalf("in %s selected %q, want %q", tc.parent, model.Adopted, tc.want)
+			}
+		}
 	})
 }

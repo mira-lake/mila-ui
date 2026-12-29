@@ -548,13 +548,8 @@ glyph := ui.NewMemo(func() *ui.SVG {
 })
 ui.Icon(glyph).Hidden(func() bool { return glyph.Get() == nil }).Style(style.Size(28, 28))
 iconpicker.Picker(model.Icon, &model.Picker, iconpicker.Options{
-	Label: prop.Str("Project icon"),
-	Catalog: func() *iconpicker.Catalog {
-		if model.Catalog == nil {
-			return nil
-		}
-		return model.Catalog.Get()
-	},
+	Label:     prop.Str("Project icon"),
+	Catalog:   model.Catalog.Get,
 	Clearable: true,
 })`, "examples/iconpicker/iconpicker.go", true
 	case "Icons-01":
@@ -876,6 +871,27 @@ input.StyleInput(ui.TextArea(model.Fifth)).
 	Placeholder("Enter multiple lines…").
 	Style(style.Height(100)).
 	Label("Body text")`, "examples/input/input.go", true
+	case "InputGroup-01":
+		return `// Initialize model.Area and model.Phone on the owning model.
+input.Group(prop.Str("Phone number"), []input.InputSegment{
+	{
+		ID:    "area",
+		Value: model.Area,
+		Width: 88,
+		Options: input.Options{
+			Label:       prop.Str("Area code"),
+			Placeholder: prop.Str("Area code"),
+		},
+	},
+	{
+		ID:    "phone",
+		Value: model.Phone,
+		Options: input.Options{
+			Label:       prop.Str("Phone number"),
+			Placeholder: prop.Str("Phone number"),
+		},
+	},
+})`, "examples/input/groups.go", true
 	}
 	return "", "", false
 }

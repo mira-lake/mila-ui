@@ -189,11 +189,22 @@ func TestCodeBlock08Through11Smoke(t *testing.T) {
 			})
 		}, 960, 640)
 		defer tt.Close()
-		src.Set(src.Peek() + strings.Repeat("another line\n", 75))
+		src.Set(src.Peek() + strings.Repeat("batch-1 line\n", 45) + "tail-batch-1\n")
 		tt.Frame()
 		tt.Frame()
-		if state.Editor().ScrollY() <= 0 {
-			t.Fatalf("FollowOutput did not scroll to latest output: scrollY=%v", state.Editor().ScrollY())
+		ed := state.Editor()
+		wantEnd1 := max(0.0, ed.LineTop(strings.Count(state.Source(), "\n"))-ed.ViewportHeight())
+		scroll1 := ed.ScrollY()
+		if wantEnd1 <= 0 || scroll1 < wantEnd1-2 {
+			t.Fatalf("batch 1 did not follow bottom: scrollY=%v wantEnd=%v", scroll1, wantEnd1)
+		}
+		src.Set(src.Peek() + strings.Repeat("batch-2 line\n", 30) + "tail-batch-2\n")
+		tt.Frame()
+		tt.Frame()
+		wantEnd2 := max(0.0, ed.LineTop(strings.Count(state.Source(), "\n"))-ed.ViewportHeight())
+		scroll2 := ed.ScrollY()
+		if scroll2 <= scroll1 || scroll2 < wantEnd2-2 {
+			t.Fatalf("batch 2 did not keep following bottom: scroll1=%v scroll2=%v wantEnd2=%v", scroll1, scroll2, wantEnd2)
 		}
 		state.Select(0, 8)
 		tt.Frame()

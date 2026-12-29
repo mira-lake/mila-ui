@@ -5,7 +5,6 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -13,35 +12,7 @@ import (
 // BarModel holds host-owned state for bar chart examples.
 type BarModel struct {
 	Chart       chart.BarChartState
-	Snapshot    *ui.Signal[chart.BarChartSnapshot]
-	Hidden      *ui.Set[string]
 	Initialized bool
-}
-
-// Replace atomically adopts a bar chart snapshot and publishes it to external controls.
-func (m *BarModel) Replace(snapshot chart.BarChartSnapshot) error {
-	if err := m.Chart.Replace(snapshot); err != nil {
-		return err
-	}
-	if m.Snapshot == nil {
-		m.Snapshot = ui.NewSignalFunc(snapshot, nil)
-	} else {
-		m.Snapshot.Set(snapshot)
-	}
-	m.Initialized = true
-	return nil
-}
-
-// SetSeriesVisible updates both chart series visibility and external toggle state.
-func (m *BarModel) SetSeriesVisible(id string, visible bool) bool {
-	if !m.Chart.SetSeriesVisible(id, visible) {
-		return false
-	}
-	if m.Hidden == nil {
-		m.Hidden = ui.NewSet[string]()
-	}
-	m.Hidden.Set(id, !visible)
-	return true
 }
 
 // BarChart01 demonstrates a vertical single-series bar chart.

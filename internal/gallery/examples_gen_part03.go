@@ -4,6 +4,26 @@ package gallery
 
 func compiledGalleryExamplePart03(code string) (string, string, bool) {
 	switch code {
+	case "Button-07":
+		return `// Initialize exportOpen with ui.NewSignal(false) on the owning model.
+action, parts := button.SplitButton(exportOpen, "Export", button.SplitOptions{
+	Button:    button.Options{Icon: icons.Download},
+	MenuLabel: prop.Str("More export options"),
+})
+action.OnClick(exportDefault)
+parts.Popup(func(panel ui.Element) {
+	menu.StyleMenuPanel(panel)
+	for _, item := range []struct {
+		label string
+		run   func()
+	}{
+		{"Export Markdown", exportMarkdown},
+		{"Export JSON", exportJSON},
+	} {
+		menu.StyleMenuItem(parts.Item()).Label(item.label).
+			Children(func() { ui.Text(item.label) }).OnClick(item.run)
+	}
+}, ui.Placement{Side: ui.SideBottom, Align: style.End})`, "examples/button/menus.go", true
 	case "Button-08":
 		return `c := ui.Current()
 tokens := theme.TokensOf()

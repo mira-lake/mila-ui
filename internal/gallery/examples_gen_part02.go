@@ -4,18 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart02(code string) (string, string, bool) {
 	switch code {
-	case "Badge-01":
-		return `// Initialize state.Unread with ui.NewSignal(12) on the owning model.
-badge.Box(state.Unread.Get, badge.Options{
-	Max:  99,
-	Tone: func() badge.Tone { return badge.Brand },
-	Size: badge.Medium,
-}, func() {
-	ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))
-})
-badge.Text("NEW", badge.Options{
-	Tone: func() badge.Tone { return badge.Accent },
-})`, "examples/badge/badge.go", true
 	case "Badge-02":
 		return `// Initialize state.HasUnread with ui.NewSignal(true) on the owning model.
 badge.Box(0, badge.Options{
@@ -401,40 +389,61 @@ chart.BarChart(&model.Chart, chart.BarChartOptions{
 	},
 })`, "examples/chart/bar.go", true
 	case "BarChart-08":
-		return `// Retain model.Chart on your window model and adopt snapshots outside View.
-trimZero := func(s string) string {
-	if !strings.ContainsRune(s, '.') {
-		return s
-	}
-	s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
-	if s == "-0" {
-		return "0"
-	}
-	return s
-}
+		return `// Update snapshots and visibility only through model.Publish and model.SetSeriesVisible
+// so the chart and external toggles share one state.
 formatTokens := func(v float64) string {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return "—"
 	}
-	abs := math.Abs(v)
-	switch {
+	trim := func(s string) string {
+		if !strings.ContainsRune(s, '.') {
+			return s
+		}
+		if s = strings.TrimRight(strings.TrimRight(s, "0"), "."); s == "-0" {
+			return "0"
+		}
+		return s
+	}
+	switch abs := math.Abs(v); {
 	case abs >= 1_000_000:
-		return trimZero(fmt.Sprintf("%.2f", v/1_000_000)) + "M"
+		return trim(fmt.Sprintf("%.2f", v/1_000_000)) + "M"
 	case abs >= 1_000:
-		return trimZero(fmt.Sprintf("%.1f", v/1_000)) + "K"
+		return trim(fmt.Sprintf("%.1f", v/1_000)) + "K"
 	default:
 		return fmt.Sprintf("%.0f", v)
 	}
 }
-
+type seriesRow struct {
+	id, label string
+	subtotal  float64
+}
+var bar chart.BarChartState
+byID, visible := map[string]seriesRow{}, map[string]*ui.Signal[bool]{}
+summarize := func(snap chart.BarChartSnapshot) []seriesRow {
+	next, alive := make([]seriesRow, len(snap.Series)), make(map[string]bool, len(snap.Series))
+	for i, s := range snap.Series {
+		alive[s.ID] = true
+		sum := 0.0
+		for _, v := range s.Values {
+			if !math.IsNaN(v) && !math.IsInf(v, 0) {
+				sum += v
+			}
+		}
+		next[i] = seriesRow{id: s.ID, label: s.Label, subtotal: sum}
+		byID[s.ID] = next[i]
+	}
+	for id := range byID {
+		if !alive[id] {
+			delete(byID, id)
+			delete(visible, id)
+		}
+	}
+	return next
+}
 snapshot := chart.BarChartSnapshot{
 	Categories: []chart.BarChartCategory{
-		{ID: "day-07", Label: "Mon"},
-		{ID: "day-08", Label: "Tue"},
-		{ID: "day-09", Label: "Wed"},
-		{ID: "day-10", Label: "Thu"},
-		{ID: "day-11", Label: "Fri"},
-		{ID: "day-12", Label: "Sat"},
+		{ID: "day-07", Label: "Mon"}, {ID: "day-08", Label: "Tue"}, {ID: "day-09", Label: "Wed"},
+		{ID: "day-10", Label: "Thu"}, {ID: "day-11", Label: "Fri"}, {ID: "day-12", Label: "Sat"},
 		{ID: "day-13", Label: "Sun"},
 	},
 	Series: []chart.BarChartSeries{
@@ -445,82 +454,105 @@ snapshot := chart.BarChartSnapshot{
 		{ID: "other", Label: "Other", Values: []float64{6000, 10000, 12000, 4000, 8000, 6000, 4000}},
 	},
 }
-if !model.Initialized {
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
+_ = bar.Replace(snapshot)
+initRows := summarize(snapshot)
+for _, r := range initRows {
+	visible[r.id] = ui.NewSignal(bar.SeriesVisible(r.id))
+}
+rows := ui.NewSignalFunc(initRows, nil)
+model.Publish = func(snap chart.BarChartSnapshot) error {
+	if err := bar.Replace(snap); err != nil {
+		return err
 	}
+	next := summarize(snap)
+	for _, r := range next {
+		if sig, ok := visible[r.id]; ok {
+			sig.Set(bar.SeriesVisible(r.id))
+		} else {
+			visible[r.id] = ui.NewSignal(bar.SeriesVisible(r.id))
+		}
+	}
+	rows.Set(next)
+	return nil
 }
-if model.Snapshot == nil {
-	model.Snapshot = ui.NewSignalFunc(snapshot, nil)
-}
-if model.Hidden == nil {
-	model.Hidden = ui.NewSet[string]()
+model.SetSeriesVisible = func(id string, on bool) bool {
+	ok := bar.SetSeriesVisible(id, on)
+	if sig := visible[id]; sig != nil {
+		sig.Set(bar.SeriesVisible(id))
+	}
+	return ok
 }
 
-// View (external series controls synchronized with model.Replace and model.SetSeriesVisible)
 plotSlot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
-hovered := ui.NewSignal("")
-focused := ui.NewSignal("")
-ui.Dynamic(func() {
-	cur := model.Snapshot.Get()
-	for _, series := range cur.Series {
-		id := series.ID
-		active := ui.NewSignal(model.Chart.SeriesVisible(id))
-		ui.Watch(func() bool { return !model.Hidden.Has(id) }, func(v, _ bool) {
-			if active.Peek() != v {
-				active.Set(v)
-			}
-		})
-		subtotal := 0.0
-		for _, v := range series.Values {
-			if !math.IsNaN(v) && !math.IsInf(v, 0) {
-				subtotal += v
-			}
-		}
-		row := button.ToggleButton(active, series.Label, button.Options{
-			Style: button.Style{Variant: button.Quiet},
-			Content: func() {
-				ink := func(on func(*theme.Tokens) style.Color) style.Attr {
-					return theme.Style(func(tok *theme.Tokens) style.Attr {
-						if active.Get() {
-							return style.TextColor(on(tok))
-						}
-						return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
-					})
-				}
-				ui.Text(series.Label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
-				ui.Text(formatTokens(subtotal)).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
-					ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
-			},
-		}).Key("series-"+id).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
-		row.OnChange(func() { model.SetSeriesVisible(id, active.Peek()) })
-		row.OnHover(func(in bool) {
-			if in {
-				hovered.Set(id)
-			} else if hovered.Peek() == id {
-				hovered.Set("")
-			}
-		})
-		ui.Watch(func() bool { return active.Get() && row.FocusVisible() }, func(on, _ bool) {
-			if on {
-				focused.Set(id)
-			} else if focused.Peek() == id {
-				focused.Set("")
-			}
-		})
+hovered, focused := ui.NewSignal(""), ui.NewSignal("")
+ids := ui.NewMemoFunc(func() []string {
+	cur := rows.Get()
+	out := make([]string, len(cur))
+	for i, r := range cur {
+		out[i] = r.id
 	}
+	return out
+}, slices.Equal)
+ui.For(ids.Get, func(id string) string { return id }, func(id string) {
+	active := visible[id]
+	label := func() string { rows.Get(); return byID[id].label }
+	row := button.ToggleButton(active, label, button.Options{
+		Style: button.Style{Variant: button.Quiet},
+		Content: func() {
+			ink := func(on func(*theme.Tokens) style.Color) style.Attr {
+				return theme.Style(func(tok *theme.Tokens) style.Attr {
+					if active.Get() {
+						return style.TextColor(on(tok))
+					}
+					return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
+				})
+			}
+			ui.Text(label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
+			ui.Text(func() string {
+				rows.Get()
+				subtotal := byID[id].subtotal
+				return formatTokens(subtotal)
+			}).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
+				ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
+		},
+	}).Key("series-"+id).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
+	row.OnChange(func() { model.SetSeriesVisible(id, active.Peek()) })
+	row.OnHover(func(in bool) {
+		if in {
+			hovered.Set(id)
+		} else if hovered.Peek() == id {
+			hovered.Set("")
+		}
+	})
+	ui.Watch(func() bool { return active.Get() && row.FocusVisible() }, func(on, _ bool) {
+		if on {
+			focused.Set(id)
+		} else if focused.Peek() == id {
+			focused.Set("")
+		}
+	})
+	ui.OnCleanup(func() {
+		if hovered.Peek() == id {
+			hovered.Set("")
+		}
+		if focused.Peek() == id {
+			focused.Set("")
+		}
+	})
 })
 highlighted := func() string {
-	if id := hovered.Get(); id != "" && !model.Hidden.Has(id) {
-		return id
-	}
-	if id := focused.Get(); id != "" && !model.Hidden.Has(id) {
-		return id
+	rows.Get()
+	for _, sig := range []*ui.Signal[string]{hovered, focused} {
+		if id := sig.Get(); id != "" {
+			if v := visible[id]; v != nil && v.Get() {
+				return id
+			}
+		}
 	}
 	return ""
 }
 plotSlot.Children(func() {
-	chart.BarChart(&model.Chart, chart.BarChartOptions{
+	chart.BarChart(&bar, chart.BarChartOptions{
 		Label:              prop.Str("Daily token spend segmented stacked bars"),
 		Height:             224,
 		Mode:               chart.BarStacked,
@@ -537,40 +569,33 @@ plotSlot.Children(func() {
 	})
 })`, "examples/chart/bar_segmented.go", true
 	case "BarChart-09":
-		return `// Retain model.Chart on your window model and adopt snapshots outside View.
-trimZero := func(s string) string {
-	if !strings.ContainsRune(s, '.') {
-		return s
-	}
-	s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
-	if s == "-0" {
-		return "0"
-	}
-	return s
-}
+		return `// Static snapshot example; see BarChart-08 for reactive snapshot updates with ui.For.
 formatTokens := func(v float64) string {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return "—"
 	}
-	abs := math.Abs(v)
-	switch {
+	trim := func(s string) string {
+		if !strings.ContainsRune(s, '.') {
+			return s
+		}
+		if s = strings.TrimRight(strings.TrimRight(s, "0"), "."); s == "-0" {
+			return "0"
+		}
+		return s
+	}
+	switch abs := math.Abs(v); {
 	case abs >= 1_000_000:
-		return trimZero(fmt.Sprintf("%.2f", v/1_000_000)) + "M"
+		return trim(fmt.Sprintf("%.2f", v/1_000_000)) + "M"
 	case abs >= 1_000:
-		return trimZero(fmt.Sprintf("%.1f", v/1_000)) + "K"
+		return trim(fmt.Sprintf("%.1f", v/1_000)) + "K"
 	default:
 		return fmt.Sprintf("%.0f", v)
 	}
 }
-
 snapshot := chart.BarChartSnapshot{
 	Categories: []chart.BarChartCategory{
-		{ID: "day-07", Label: "Mon"},
-		{ID: "day-08", Label: "Tue"},
-		{ID: "day-09", Label: "Wed"},
-		{ID: "day-10", Label: "Thu"},
-		{ID: "day-11", Label: "Fri"},
-		{ID: "day-12", Label: "Sat"},
+		{ID: "day-07", Label: "Mon"}, {ID: "day-08", Label: "Tue"}, {ID: "day-09", Label: "Wed"},
+		{ID: "day-10", Label: "Thu"}, {ID: "day-11", Label: "Fri"}, {ID: "day-12", Label: "Sat"},
 		{ID: "day-13", Label: "Sun"},
 	},
 	Series: []chart.BarChartSeries{
@@ -586,72 +611,60 @@ if !model.Initialized {
 		model.Initialized = true
 	}
 }
-if model.Snapshot == nil {
-	model.Snapshot = ui.NewSignalFunc(snapshot, nil)
-}
-if model.Hidden == nil {
-	model.Hidden = ui.NewSet[string]()
-}
 
-// View (external series controls synchronized with model.Replace and model.SetSeriesVisible)
 plotSlot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 hovered := ui.NewSignal("")
-focused := ui.NewSignal("")
-ui.Dynamic(func() {
-	cur := model.Snapshot.Get()
-	for _, series := range cur.Series {
-		id := series.ID
-		active := ui.NewSignal(model.Chart.SeriesVisible(id))
-		ui.Watch(func() bool { return !model.Hidden.Has(id) }, func(v, _ bool) {
-			if active.Peek() != v {
-				active.Set(v)
-			}
-		})
-		subtotal := 0.0
-		for _, v := range series.Values {
-			if !math.IsNaN(v) && !math.IsInf(v, 0) {
-				subtotal += v
-			}
+visible := make(map[string]*ui.Signal[bool], len(snapshot.Series))
+var focus []func() string
+for _, series := range snapshot.Series {
+	id := series.ID
+	active := ui.NewSignal(model.Chart.SeriesVisible(id))
+	visible[id] = active
+	subtotal := 0.0
+	for _, v := range series.Values {
+		if !math.IsNaN(v) && !math.IsInf(v, 0) {
+			subtotal += v
 		}
-		row := button.ToggleButton(active, series.Label, button.Options{
-			Style: button.Style{Variant: button.Quiet},
-			Content: func() {
-				ink := func(on func(*theme.Tokens) style.Color) style.Attr {
-					return theme.Style(func(tok *theme.Tokens) style.Attr {
-						if active.Get() {
-							return style.TextColor(on(tok))
-						}
-						return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
-					})
-				}
-				ui.Text(series.Label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
-				ui.Text(formatTokens(subtotal)).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
-					ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
-			},
-		}).Key("series-"+id).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
-		row.OnChange(func() { model.SetSeriesVisible(id, active.Peek()) })
-		row.OnHover(func(in bool) {
-			if in {
-				hovered.Set(id)
-			} else if hovered.Peek() == id {
-				hovered.Set("")
-			}
-		})
-		ui.Watch(func() bool { return active.Get() && row.FocusVisible() }, func(on, _ bool) {
-			if on {
-				focused.Set(id)
-			} else if focused.Peek() == id {
-				focused.Set("")
-			}
-		})
 	}
-})
+	row := button.ToggleButton(active, series.Label, button.Options{
+		Style: button.Style{Variant: button.Quiet},
+		Content: func() {
+			ink := func(on func(*theme.Tokens) style.Color) style.Attr {
+				return theme.Style(func(tok *theme.Tokens) style.Attr {
+					if active.Get() {
+						return style.TextColor(on(tok))
+					}
+					return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
+				})
+			}
+			ui.Text(series.Label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
+			ui.Text(formatTokens(subtotal)).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
+				ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
+		},
+	}).Key("series-"+id).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
+	row.OnChange(func() { model.Chart.SetSeriesVisible(id, active.Peek()) })
+	row.OnHover(func(in bool) {
+		if in {
+			hovered.Set(id)
+		} else if hovered.Peek() == id {
+			hovered.Set("")
+		}
+	})
+	focus = append(focus, func() string {
+		if active.Get() && row.FocusVisible() {
+			return id
+		}
+		return ""
+	})
+}
 highlighted := func() string {
-	if id := hovered.Get(); id != "" && !model.Hidden.Has(id) {
+	if id := hovered.Get(); id != "" && visible[id].Get() {
 		return id
 	}
-	if id := focused.Get(); id != "" && !model.Hidden.Has(id) {
-		return id
+	for _, read := range focus {
+		if id := read(); id != "" {
+			return id
+		}
 	}
 	return ""
 }
@@ -875,26 +888,6 @@ button.ModeButton(buildMode, [2]button.ButtonMode{
 		}
 	})
 }`, "examples/button/menus.go", true
-	case "Button-07":
-		return `// Initialize exportOpen with ui.NewSignal(false) on the owning model.
-action, parts := button.SplitButton(exportOpen, "Export", button.SplitOptions{
-	Button:    button.Options{Icon: icons.Download},
-	MenuLabel: prop.Str("More export options"),
-})
-action.OnClick(exportDefault)
-parts.Popup(func(panel ui.Element) {
-	menu.StyleMenuPanel(panel)
-	for _, item := range []struct {
-		label string
-		run   func()
-	}{
-		{"Export Markdown", exportMarkdown},
-		{"Export JSON", exportJSON},
-	} {
-		menu.StyleMenuItem(parts.Item()).Label(item.label).
-			Children(func() { ui.Text(item.label) }).OnClick(item.run)
-	}
-}, ui.Placement{Side: ui.SideBottom, Align: style.End})`, "examples/button/menus.go", true
 	}
 	return "", "", false
 }

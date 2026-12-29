@@ -79,9 +79,6 @@ func PathPicker01(model *WorkspacePicker) {
 			},
 			OnCreateDirectory: func(req pathpicker.CreateRequest) {
 				entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
-				if model.Created == nil {
-					model.Created = map[string][]pathpicker.Entry{}
-				}
 				model.Created[req.ParentPath] = append(model.Created[req.ParentPath], entry)
 				model.Picker.ApplyCreateResult(pathpicker.CreateResult{
 					RequestID:   req.RequestID,
@@ -124,9 +121,6 @@ func PathPicker02(model *SettingsForm) {
 			},
 			OnCreateDirectory: func(req pathpicker.CreateRequest) {
 				entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
-				if model.Created == nil {
-					model.Created = map[string][]pathpicker.Entry{}
-				}
 				model.Created[req.ParentPath] = append(model.Created[req.ParentPath], entry)
 				model.State.ApplyCreateResult(pathpicker.CreateResult{
 					RequestID:   req.RequestID,
@@ -137,9 +131,6 @@ func PathPicker02(model *SettingsForm) {
 			},
 			OnConfirm: func(ev pathpicker.ConfirmEvent) {
 				if ev.WillCreate {
-					if model.Created == nil {
-						model.Created = map[string][]pathpicker.Entry{}
-					}
 					parent := path.Dir(ev.Path)
 					model.Created[parent] = append(model.Created[parent], pathpicker.Entry{Name: ev.Name, Path: ev.Path, IsDir: true})
 					model.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
