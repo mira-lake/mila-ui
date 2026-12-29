@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type swatchHost struct {
@@ -431,4 +432,25 @@ func TestSwatchKeyboardMenuReturnsFocus(t *testing.T) {
 			t.Errorf("%v: menu did not close and return focus", key)
 		}
 	}
+}
+
+func TestSwatchMenuRowSurface(t *testing.T) {
+	g := s.Hex("#00ff00")
+	h := newSwatchHost(t, []s.Color{g, s.Hex("#ff0000"), g})
+	tt := h.tt
+	tt.SetMode(theme.AppearanceDark)
+	tt.Frame()
+	tt.RightClickAt(swatchCenter(t, tt, g, 1))
+	row := pickerPart(t, tt, ui.RoleMenuItem, "Move earlier").Bounds
+	tt.MoveTo(row.Center())
+	for _, pressed := range []bool{false, true} {
+		if pressed {
+			tt.Press(row.Center(), 0)
+		}
+		bg := tt.Image().RGBAAt(int(row.X+6), int(row.Center().Y))
+		if want := tt.Tokens().Peek().MenuRowSurface(false, true, pressed); !testkit.ColorNear(bg, want) {
+			t.Errorf("pressed=%v: got %v, want %v", pressed, bg, want)
+		}
+	}
+	tt.CancelPress()
 }
