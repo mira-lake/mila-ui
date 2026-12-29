@@ -691,13 +691,18 @@ func TestMarkReplacementResumesLocaleAndEdits(t *testing.T) {
 }
 
 func TestDiscardNativeReplacement(t *testing.T) {
-	for _, mode := range []string{"limit", "range", "endings"} {
+	for _, mode := range []string{"limit", "range", "longer-range", "endings"} {
 		t.Run(mode, func(t *testing.T) {
 			source, want := "abc", "abc"
 			if mode == "endings" {
 				source, want = "a\r\nb\r\nc", "a\nb\nc"
 			}
 			b := editor.NewBuffer(source)
+			raw := func() string {
+				var out strings.Builder
+				b.WriteTo(&out)
+				return out.String()
+			}
 			st := editor.State{Buffer: b}
 			var g CompositionGuard
 			g.Reset(b)
@@ -709,7 +714,7 @@ func TestDiscardNativeReplacement(t *testing.T) {
 				g.WatchReadOnly(&st, func() bool { st.Version(); return ro.Get() || mode == "limit" && b.Len() > 3 })
 				g.WatchCode(&st, el, nil, func(b *editor.Buffer, edited bool) {
 					if edited {
-						changes = append(changes, b.String())
+						changes = append(changes, raw())
 					}
 				})
 			})
@@ -717,7 +722,9 @@ func TestDiscardNativeReplacement(t *testing.T) {
 			el.Focus()
 			st.Select(0, 1)
 			tt.Frame()
-			if mode == "range" {
+			if mode == "longer-range" {
+				tt.TextInputState().Client.SetMarkedText(&ui.TextInputRange{Start: 1, End: 3}, "a", ui.TextInputRange{Start: 1, End: 1})
+			} else if mode == "range" {
 				tt.TextInputState().Client.SetMarkedText(&ui.TextInputRange{Start: 1, End: 2}, "a", ui.TextInputRange{Start: 1, End: 1})
 			} else {
 				tt.Compose("ni", 2)
@@ -735,8 +742,8 @@ func TestDiscardNativeReplacement(t *testing.T) {
 			if mode == "endings" {
 				expected = []string{want}
 			}
-			if b.String() != want || g.Active() || !slices.Equal(changes, expected) {
-				t.Fatalf("buffer %q changes %q active %t", b.String(), changes, g.Active())
+			if raw() != want || g.Active() || !slices.Equal(changes, expected) {
+				t.Fatalf("buffer %q changes %q active %t", raw(), changes, g.Active())
 			}
 		})
 	}

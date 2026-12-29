@@ -1,6 +1,7 @@
 package codechrome
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -183,5 +184,114 @@ func TestCancelNativeMark(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAmbiguousPreeditPreservesHistory(t *testing.T) {
+	for _, mode := range []string{"split", "selection", "line-ending", "repeat", "range-ending", "multi-insert"} {
+		t.Run(mode, func(t *testing.T) {
+			b := editor.NewBuffer("abc\r\ndef")
+			if mode == "multi-insert" {
+				b = editor.NewBuffer("x_x")
+			}
+			st := editor.State{Buffer: b}
+			var g CompositionGuard
+			g.Reset(b)
+			var el ui.Element
+			ro := ui.NewSignal(false)
+			tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+				el = editor.View(&st).Style(s.Size(s.Fill))
+				g.WatchReadOnly(&st, ro.Get)
+				g.WatchCode(&st, el, nil, nil)
+				if mode == "multi-insert" {
+					mount.ObserveInput(el, func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputCompose {
+							b.Edit(editor.Edit{Start: 3, End: 3, Text: "x"})
+						}
+					})
+				}
+				if strings.HasSuffix(mode, "ending") || mode == "repeat" {
+					mount.ObserveInput(el, func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputCompose && (mode != "repeat" || b.Version() == 1) {
+							b.EditWithLineEndings(editor.Edit{Start: 3, End: 4, Text: "\n"})
+						}
+					})
+				}
+			})
+			tt.Frame()
+			el.Focus()
+			st.Select(1, 2)
+			tt.Frame()
+			switch mode {
+			case "multi-insert":
+				st.SetSelections(editor.Selection{Head: 1}, editor.Selection{Anchor: 2, Head: 3})
+				tt.Compose("x", 1)
+			case "range-ending":
+				tt.TextInputState().Client.SetMarkedText(&ui.TextInputRange{Start: 2, End: 3}, "c", ui.TextInputRange{Start: 1, End: 1})
+			case "repeat":
+				tt.Compose("x", 1)
+				tt.Compose("x", 1)
+			case "selection":
+				st.SetSelections(editor.Selection{Anchor: 1, Head: 2}, editor.Selection{Anchor: 5, Head: 6})
+				tt.Compose("x", 1)
+				b.EndGroup()
+				tt.TextInputState().Client.SetMarkedText(nil, "xy", ui.TextInputRange{End: 1})
+			case "split":
+				tt.Compose("x", 1)
+				b.EndGroup()
+				tt.Compose("xy", 0)
+			default:
+				tt.Compose("b", 1)
+			}
+			tt.Frame()
+			raw := func() string {
+				var out strings.Builder
+				b.WriteTo(&out)
+				return out.String()
+			}
+			want := raw()
+			if strings.HasSuffix(mode, "ending") && want != "abc\ndef" || mode == "repeat" && want != "axc\ndef" || mode == "multi-insert" && want != "x_xx" {
+				t.Fatalf("host edit failed: %q", want)
+			}
+			if !g.Active() {
+				t.Fatal("missing preedit")
+			}
+			sel, ver := st.Selections(), b.Version()
+			if mode == "selection" && (len(sel) != 2 || sel[0].Start() == sel[0].End()) {
+				t.Fatalf("missing marked selections: %v", sel)
+			}
+			var edits []string
+			defer b.OnEdit(func(_, after editor.Snapshot, _ []editor.Change) { edits = append(edits, after.String()) })()
+			ro.Set(true)
+			tt.Frame()
+			if mode != "split" && mode != "selection" && (len(edits) != 0 || b.Version() != ver) {
+				t.Errorf("unexpected edits %q version %d -> %d", edits, ver, b.Version())
+			}
+			if !slices.Equal(st.Selections(), sel) {
+				t.Errorf("selection %v -> %v", sel, st.Selections())
+			}
+			if raw() != want {
+				t.Errorf("text %q want %q", raw(), want)
+			}
+		})
+	}
+}
+
+func BenchmarkDiscardPreedit200KB(b *testing.B) {
+	text := strings.Repeat("abcdefghi\n", 20480)
+	b.SetBytes(int64(len(text)))
+	b.ReportAllocs()
+	for b.Loop() {
+		b.StopTimer()
+		buf := editor.NewBuffer(text)
+		st := editor.State{Buffer: buf}
+		g := CompositionGuard{}
+		g.Reset(buf)
+		m := &editorComposition{state: &st, buffer: buf, before: buf.Snapshot()}
+		buf.Edit(editor.Edit{Text: "ni"})
+		m.version = buf.Version()
+		g.marked = m
+		b.StartTimer()
+		g.DiscardComposition(nil)
 	}
 }

@@ -1,7 +1,9 @@
 package codechrome
 
 import (
+	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -38,13 +40,13 @@ type CompositionGuard struct {
 // Source editors store provisional text in the live buffer. Snapshot keeps
 // the original text without copying it on every input method update.
 type editorComposition struct {
-	buffer       *editor.Buffer
-	before       editor.Snapshot
-	state        *editor.State
-	version      uint64
-	pending      bool
-	reconversion string
-	ending       bool
+	buffer  *editor.Buffer
+	before  editor.Snapshot
+	mixed   bool
+	state   *editor.State
+	version uint64
+	pending *compositionUpdate
+	ending  bool
 }
 
 // Active reports whether an IME composition is currently active on the watched editor.
@@ -149,25 +151,55 @@ func (g *CompositionGuard) DeferredLocale(c *ui.Context) *ui.Signal[string] {
 	return applied
 }
 
+// An input method may replace a different range than the selection.
+// OnEdit can run on another goroutine. Only retain the native update's
+// changed range until the corresponding input event has settled.
+type compositionUpdate struct {
+	change atomic.Pointer[editor.Change]
+	off    func()
+}
+
+func (m *editorComposition) beginUpdate(input string) *compositionUpdate {
+	text := strings.ReplaceAll(strings.ReplaceAll(input, "\r\n", "\n"), "\r", "\n")
+	update := &compositionUpdate{}
+	update.off = m.buffer.OnEdit(func(old, next editor.Snapshot, changes []editor.Change) {
+		for _, c := range changes {
+			if c.NewEnd-c.NewStart != len(text) || next.Slice(c.NewStart, c.NewEnd) != text ||
+				c.OldEnd-c.OldStart == len(text) && old.Slice(c.OldStart, c.OldEnd) == text {
+				return
+			}
+		}
+		if len(changes) > 0 {
+			update.change.Store(&changes[0])
+		}
+	})
+	m.pending = update
+	return update
+}
+
 // A read-only watcher may run before the composition watcher. Settle
 // each native update once, even when cancellation observes it first.
 func (m *editorComposition) settle() {
-	if !m.pending || !ui.Untrack(m.state.Composing) {
+	update := m.pending
+	if update == nil || !ui.Untrack(m.state.Composing) {
 		return
 	}
-	m.pending = false
-	if m.buffer.Version() != m.version+1 {
+	m.pending = nil
+	c := update.change.Load()
+	if c == nil || m.buffer.Version() != m.version+1 {
 		return
 	}
-	if text := m.reconversion; text != "" {
-		// The IME can replace a different range from the selected text.
-		// Only count a change at the actual mark, not an incidental host edit.
-		start, end, ok := m.state.MarkedRange()
-		after := m.buffer.Snapshot()
-		oldEnd := end + m.before.Len() - after.Len()
-		if !ok || oldEnd < start || end-start != len(text) || after.Slice(start, end) != text ||
-			!equalRange(after, 0, m.before, 0, start) ||
-			!equalRange(after, end, m.before, oldEnd, after.Len()-end) {
+	// With multiple carets the newest mark can already contain the
+	// candidate while another selection is still replaced.
+	start, end, ok := m.state.MarkedRange()
+	if !ok || end-start != c.NewEnd-c.NewStart {
+		return
+	}
+	if start != c.NewStart {
+		offset := m.state.Selection().Head - start
+		if !slices.ContainsFunc(m.state.Selections(), func(sel editor.Selection) bool {
+			return sel.Head-offset == c.NewStart
+		}) {
 			return
 		}
 	}
@@ -177,6 +209,10 @@ func (m *editorComposition) settle() {
 // DiscardComposition clears the mark and undoes an isolated preedit.
 // An owner with its own version tracking can supply its undo operation.
 func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
+	g.discardComposition(undo, nil)
+}
+
+func (g *CompositionGuard) discardComposition(undo, redo func(*editor.Buffer)) {
 	if !g.Active() {
 		g.ClearComposition()
 		return
@@ -186,18 +222,28 @@ func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
 	m.settle()
 	// Ambiguous cancellation may leave preedit letters in the text.
 	// Never reconstruct ranges across host edits or change their history.
+	var selections []editor.Selection
 	if !m.ending && m.version != m.before.Version() && m.version == b.Version() && !b.CanRedo() {
+		// EndGroup is invisible to edit listeners. Only a multi-update
+		// mark can span steps and require restoring the last one.
+		if m.version > m.before.Version()+1 {
+			selections = ui.Untrack(m.state.Selections)
+		}
 		if undo != nil {
 			undo(b)
 		} else {
 			b.Undo()
 		}
-		// Keep the guard active through both steps so observers never
-		// publish a tentative undo of a different history group.
-		// A line ending conversion also applies to undo history. It
-		// survives a correct undo and still needs to be published.
-		if b.CanRedo() && !SnapshotsEqual(b.Snapshot(), m.before) {
+	}
+	textChanged := m.textChanged()
+	if selections != nil && textChanged && b.CanRedo() {
+		if redo != nil && m.state.Buffer == b {
+			redo(b)
+		} else {
 			b.Redo()
+		}
+		if g.marked == m && m.state.Buffer == b {
+			m.state.SetSelections(selections...)
 		}
 	}
 	if g.marked != m {
@@ -207,13 +253,13 @@ func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
 		ReleaseDetachedMark(m.state)
 	}
 	if g.marked == m {
-		g.finish(m, true)
+		g.finish(m, true, textChanged)
 	}
 }
 
-func (g *CompositionGuard) finish(m *editorComposition, discard bool) {
+func (g *CompositionGuard) finish(m *editorComposition, discard, textChanged bool) {
 	g.marked = nil
-	edited := m.edited()
+	edited := textChanged || m.endingsChanged()
 	if discard && !edited {
 		if g.lastBuf == m.buffer {
 			g.lastVer = m.buffer.Version()
@@ -236,13 +282,14 @@ func (g *CompositionGuard) WatchReadOnly(st *editor.State, readOnly func() bool)
 		if id != g.readOnlyID || !ro || !g.Active() || g.marked.buffer != st.Buffer {
 			return
 		}
-		g.DiscardComposition(func(*editor.Buffer) {
+		run := func(cmd editor.Command) {
 			was := st.ReadOnly
 			st.ReadOnly = false
-			st.Run(editor.Undo)
+			st.Run(cmd)
 			st.ReadOnly = was
 			st.Refresh()
-		})
+		}
+		g.discardComposition(func(*editor.Buffer) { run(editor.Undo) }, func(*editor.Buffer) { run(editor.Redo) })
 	})
 }
 
@@ -257,10 +304,14 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 	g.watchID++
 	id := g.watchID
 	g.notify = onEnd
+	var update *compositionUpdate
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() {
 		alive = false
+		if update != nil {
+			update.off()
+		}
 		if id == g.watchID {
 			g.notify = nil
 		}
@@ -288,7 +339,7 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 	var queued *editorComposition
 	finish := func(m *editorComposition) {
 		if current(m) {
-			g.finish(m, false)
+			g.finish(m, false, m.textChanged())
 		}
 	}
 	end := func() {
@@ -348,7 +399,7 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 			if !ui.Untrack(st.Composing) {
 				st.Buffer.EndGroup()
 			}
-			m := &editorComposition{state: st, buffer: st.Buffer, before: st.Buffer.Snapshot()}
+			m := &editorComposition{state: st, buffer: st.Buffer, before: st.Buffer.Snapshot(), mixed: st.Buffer.MixedLineEndings()}
 			m.version = m.before.Version()
 			g.marked = m
 			if onStart != nil {
@@ -364,29 +415,21 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 		}
 		m := g.marked
 		m.settle()
-		m.reconversion = ""
-		m.pending = m.buffer.Version() == m.version
-		if m.pending && m.version == m.before.Version() {
-			// A reconversion can leave the selection unchanged. Even a
-			// named undo step in that event could belong to the host.
-			text := strings.ReplaceAll(strings.ReplaceAll(ev.Text, "\r\n", "\n"), "\r", "\n")
-			if a, b, ok := st.MarkedRange(); ok {
-				if m.before.Slice(a, b) == text {
-					m.reconversion = text
-				}
-			} else {
-				m.reconversion = text
-				for _, sel := range st.Selections() {
-					if sel.End()-sel.Start() != len(text) || m.before.Slice(sel.Start(), sel.End()) != text {
-						m.reconversion = ""
-						break
-					}
-				}
-			}
+		if update != nil {
+			update.off()
+			update = nil
 		}
+		if m.buffer.Version() == m.version {
+			update = m.beginUpdate(ev.Text)
+		}
+		event := update
 		c.Post(func() {
-			if current(m) {
-				m.pending = false
+			if event != nil && update == event {
+				event.off()
+				update = nil
+			}
+			if current(m) && (m.pending == nil || m.pending == event) {
+				m.pending = nil
 				if !m.ending && !st.Composing() {
 					end()
 				}

@@ -37,14 +37,19 @@ func SnapshotTextEquals(snap editor.Snapshot, want string) bool {
 	return matched && len(rest) == 0
 }
 
-// edited compares snapshots of the same buffer. An undo may restore
-// the original bytes under a new version and different chunk boundaries.
-func (m *editorComposition) edited() bool {
+// An undo may restore the original bytes under a new version and different chunk boundaries.
+func (m *editorComposition) textChanged() bool {
 	current := m.buffer.Snapshot()
-	if current.Version() != m.before.Version() && !SnapshotsEqual(current, m.before) {
-		return true
-	}
+	return current.Version() != m.before.Version() && !SnapshotsEqual(current, m.before)
+}
+
+func (m *editorComposition) endingsChanged() bool {
+	current := m.buffer.Snapshot()
 	// SetLineEnding can change the bytes without advancing Version.
+	// Uniform files only need their first break compared.
+	if !m.mixed && !m.buffer.MixedLineEndings() {
+		return current.LineEndingAt(0) != m.before.LineEndingAt(0)
+	}
 	for i := 0; i < current.LineCount()-1; i++ {
 		if current.LineEndingAt(i) != m.before.LineEndingAt(i) {
 			return true
@@ -59,12 +64,8 @@ func SnapshotsEqual(current, before editor.Snapshot) bool {
 	if current.Len() != before.Len() {
 		return false
 	}
-	return equalRange(current, 0, before, 0, current.Len())
-}
-
-func equalRange(current editor.Snapshot, start int, before editor.Snapshot, offset, length int) bool {
-	end := offset + length
-	current.Chunks(start, start+length, func(chunk string) bool {
+	offset := 0
+	current.Chunks(0, current.Len(), func(chunk string) bool {
 		before.Chunks(offset, offset+len(chunk), func(part string) bool {
 			if !strings.HasPrefix(chunk, part) {
 				return false
@@ -75,5 +76,5 @@ func equalRange(current editor.Snapshot, start int, before editor.Snapshot, offs
 		})
 		return len(chunk) == 0
 	})
-	return offset == end
+	return offset == current.Len()
 }
