@@ -87,8 +87,11 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 		return field.ReadOnly || field.Closed() || o.OnSave == nil
 	}
 
+	saving := func() bool {
+		return field.State == status.Saving || (field.State != status.SaveUnknown && field.PendingRequest().Request != 0)
+	}
 	canEdit := func() bool {
-		return field.Known && !fieldLocked() && field.State != status.Saving && field.State != status.SaveUnknown
+		return field.Known && !fieldLocked() && !saving() && field.State != status.SaveUnknown
 	}
 	send := func() {
 		// A new request must not display a prior attempt's error or success detail.
@@ -147,7 +150,7 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 			})
 			isSaving := ui.NewMemo(func() bool {
 				_ = field.Revision()
-				return field.State == status.Saving
+				return saving()
 			})
 			isFailed := ui.NewMemo(func() bool {
 				_ = field.Revision()
@@ -207,7 +210,7 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 
 			ui.Show(func() bool {
 				_ = field.Revision()
-				return field.State == status.SaveFailed || field.State == status.Unsaved
+				return !saving() && (field.State == status.SaveFailed || field.State == status.Unsaved)
 			}, func() {
 				retryBtn := button.Button(
 					i18n.Live(c, "switchRetry"),

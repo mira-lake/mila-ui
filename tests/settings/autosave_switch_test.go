@@ -726,3 +726,26 @@ func TestAutoSaveSwitchChecksHostUnknownWithoutPendingRequest(t *testing.T) {
 		t.Fatalf("checks %v, state %v", checked, field.State)
 	}
 }
+
+func TestAutoSaveNewDraftWaitsForReceipt(t *testing.T) {
+	field := settings.PreferenceField[bool]{Known: true, Value: true}
+	req := field.Begin("save")
+	h := testkit.New(t, func() {
+		settings.AutoSaveSwitch(&field, settings.AutoSaveSwitchOptions{
+			Title:  prop.Str("Notifications"),
+			OnSave: func(settings.PreferenceChange) { t.Error("overlapping save") },
+		})
+	})
+	h.SetLocale("en")
+	field.Edit(false)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "Retry save"); ok {
+		h.MustClick("Retry save")
+	}
+	if !autoSaveSwitchAccess(t, h, "Notifications").Busy || field.PendingRequest() != req.PreferenceRequest {
+		t.Fatal("pending save lost")
+	}
+	field.Receive(req.PreferenceRequest, status.Confirmed, "", "")
+	h.Frame()
+	h.MustAccessByRole(ui.RoleButton, "Retry save")
+}
