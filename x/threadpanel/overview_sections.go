@@ -907,15 +907,27 @@ func renderOverviewFiles(state *OverviewState, id, sectionTitle string, unavaila
 	if tree == nil || tree.rootPath != rootPath {
 		if tree != nil {
 			state.fileTreeGen++
+			state.selectItem(id, "")
 		}
 		tree = newOverviewFileTree(rootPath, id, shown)
 		tree.gen = state.fileTreeGen
 		state.fileTrees[id] = tree
-		state.selectItem(id, "")
 	} else if !slices.Equal(tree.snapshot, shown) {
 		next := newOverviewFileTree(rootPath, id, shown)
 		tree.state.Replace(next.state.Nodes)
 		tree.files, tree.counts, tree.snapshot = next.files, next.counts, next.snapshot
+	}
+	path := state.Selected[id]
+	selected := ""
+	if path != "" {
+		if _, ok := tree.files[overviewFileIDPrefix+path]; ok {
+			selected = overviewFileIDPrefix + path
+		} else if _, ok := tree.counts[overviewDirIDPrefix+path]; ok {
+			selected = overviewDirIDPrefix + path
+		}
+	}
+	if tree.state.Selected != selected {
+		tree.state.SetSelected(selected)
 	}
 	// Extend the trailing edge by FileTree's outer row inset so host-trailing
 	// shares the section right edge with list rows and header actions.

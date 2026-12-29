@@ -563,3 +563,30 @@ func TestOverviewVisibilityDoesNotReplayExpandedGroups(t *testing.T) {
 		}
 	}
 }
+
+func TestOverviewFileSelectionFromHost(t *testing.T) {
+	open := true
+	state := threadpanel.OverviewState{
+		Open:     map[string]*bool{"files": &open},
+		Selected: map[string]string{"files": "src/a.go"},
+	}
+	d := threadpanel.OverviewData{CommittedFiles: []threadpanel.GitCommitFile{
+		{Path: "src/a.go", Added: 3, Deleted: 1},
+		{Path: "src/b.go", Added: 3, Deleted: 1},
+	}}
+	tt := panelTester(t, func() {
+		threadpanel.Overview(&state, ui.NewSignal(&d), threadpanel.OverviewOptions{OnSelectFile: func(string) { t.Error("echoed host selection") }})
+	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	for _, name := range []string{"a.go", "b.go"} {
+		if name == "b.go" {
+			state.Selected["files"] = "src/b.go"
+			state.Refresh()
+		}
+		tt.Frame()
+		row, ok := tt.AccessByRole(ui.RoleTreeItem, name+" · +3 −1")
+		if !ok || !row.Selected || state.Selected["files"] != "src/"+name {
+			t.Errorf("host selection for %s: row=%v selected=%v state=%q", name, ok, row.Selected, state.Selected["files"])
+		}
+	}
+}
