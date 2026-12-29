@@ -768,7 +768,7 @@ func TestPendingTextMotionGetters(t *testing.T) {
 		title  string
 		amount float64
 	}
-	for _, kind := range []string{"blur", "key", "numeric", "value", "apply", "swap"} {
+	for _, kind := range []string{"blur", "reveal", "key", "numeric", "value", "apply", "swap"} {
 		t.Run(kind, func(t *testing.T) {
 			var src *ui.AsyncSource[*record]
 			h := testkit.New(t, func() {
@@ -777,24 +777,43 @@ func TestPendingTextMotionGetters(t *testing.T) {
 				title := func() string { return data.Get().title }
 				amount := func() float64 { return data.Get().amount }
 				switch kind {
-				case "blur":
-					motion.BlurOutUp(title, motion.BlurOutUpOptions{})
+				case "blur", "reveal":
+					motion.BlurOutUp(title, motion.BlurOutUpOptions{RevealOnMount: kind == "reveal"})
 				case "key":
 					motion.BlurOutUp("42", motion.BlurOutUpOptions{Key: func() any { return amount() }})
 				case "numeric":
-					motion.NumericText(title, 42.0, motion.NumericOptions{})
+					motion.NumericText(title, 42.0, motion.NumericOptions{AnimateFormatChanges: true})
 				case "value":
-					motion.NumericText("42", amount, motion.NumericOptions{})
+					motion.NumericText(title, amount, motion.NumericOptions{})
 				case "apply":
-					motion.ApplyNumeric(ui.Text("42"), amount, motion.NumericOptions{})
+					motion.ApplyNumeric(ui.Text(title), amount, motion.NumericOptions{})
 				case "swap":
 					motion.TextSwap(title, motion.TextSwapOptions{})
 				}
 			})
 			src.Resolve(&record{"42", 42})
 			h.Frame()
+			if kind == "reveal" {
+				if !h.Animating() {
+					t.Fatal("missing initial reveal")
+				}
+				h.SettleMotion(time.Second)
+			}
 			if !h.HasText("42") || h.Animating() {
 				t.Fatal("expected settled text after first result")
+			}
+			src.Resolve(&record{"43", 43})
+			h.Frame()
+			if !h.Animating() {
+				t.Fatal("second result did not animate")
+			}
+			h.SettleMotion(time.Second)
+			want := "43"
+			if kind == "key" {
+				want = "42"
+			}
+			if !h.HasText(want) {
+				t.Fatalf("missing final text %q", want)
 			}
 		})
 	}
