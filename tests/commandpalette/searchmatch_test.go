@@ -1,6 +1,7 @@
 package commandpalette_test
 
 import (
+	"bytes"
 	"testing"
 
 	st "github.com/egoist/mygo/style"
@@ -133,5 +134,34 @@ func TestPaletteHanGapRanking(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("新建文件夹") {
 		t.Fatal("short query should stay literal")
+	}
+}
+
+func TestPaletteHanGapHighlights(t *testing.T) {
+	const label = "新建文件夹"
+	state := commandpalette.NewState()
+	state.Open.Set(true)
+	tt := tester(t, func() {
+		commandpalette.Palette(state, []commandpalette.Item{{ID: "create", Label: label}}, commandpalette.Options{})
+	}, 720, 600, true)
+	rendered := func(query string) []byte {
+		t.Helper()
+		state.Query.Set(query)
+		tt.Frame()
+		box, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing label for %q", query)
+		}
+		img := tt.Image()
+		var pixels []byte
+		for y := int(box.Y); y < int(box.Y+box.H); y++ {
+			pixels = append(pixels, img.Pix[img.PixOffset(int(box.X), y):img.PixOffset(int(box.X+box.W), y)]...)
+		}
+		return pixels
+	}
+	plain := rendered("")
+	split := rendered("新 文件夹")
+	if bytes.Equal(plain, split) || !bytes.Equal(split, rendered("新文件夹")) {
+		t.Fatal("expected the same two highlighted spans with or without a space")
 	}
 }
