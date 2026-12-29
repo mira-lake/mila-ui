@@ -1,9 +1,12 @@
 package filter_test
 
 import (
+	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -355,5 +358,225 @@ func TestFilterPendingConditions(t *testing.T) {
 	click(t, h.Tester, ui.RoleButton, "Add filter")
 	if !st.Open() {
 		t.Fatal("empty conditions did not enable Add")
+	}
+}
+
+func TestClickMenuForwardRetainsTarget(t *testing.T) {
+	for _, input := range []string{"click", "repeat"} {
+		t.Run(input, func(t *testing.T) {
+			var st filter.State
+			fs := fields()
+			h := testkit.New(t, func() {
+				filter.Editor(&st, []filter.Condition(nil), fs, filter.Options{OnChange: func([]filter.Condition) {}})
+			}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			click(t, h.Tester, ui.RoleButton, "Add filter")
+			h.Key(0, ui.KeyHome)
+			fs[0].ID = "replacement"
+			if input == "click" {
+				click(t, h.Tester, ui.RoleMenuItem, "Project")
+			} else {
+				h.KeyPress(0, ui.KeyRight)
+				absent(t, h.Tester, ui.RoleButton, "Back to fields")
+				h.KeyRepeat(0, ui.KeyRight)
+				h.KeyRelease(0, ui.KeyRight)
+			}
+			absent(t, h.Tester, ui.RoleButton, "Back to fields")
+			h.Key(0, ui.KeyHome)
+			h.Key(0, ui.KeyRight)
+			access(t, h.Tester, ui.RoleButton, "Back to fields")
+		})
+	}
+}
+
+func TestFilterFocusOwnership(t *testing.T) {
+	for _, scenario := range []string{"clear", "dismiss", "remove", "flush", "back", "branch", "option"} {
+		t.Run(scenario, func(t *testing.T) {
+			var st filter.State
+			var outside ui.Element
+			cs := ui.NewSignalFunc(projectConditions(), nil)
+			fs := fields()
+			data := ui.NewSignalFunc(fs, nil)
+			style, role := filter.ClickMenu, ui.RoleButton
+			if scenario == "branch" || scenario == "option" {
+				style, role = filter.CascadingMenu, ui.RoleMenuButton
+			}
+			h := testkit.New(t, func() {
+				filter.Editor(&st, cs, data, filter.Options{MenuStyle: style, OnChange: func(next []filter.Condition) {
+					if scenario == "flush" {
+						outside.Focus()
+						cs.Set(next)
+						ui.Flush()
+						return
+					}
+					cs.Set(next)
+					outside.Focus()
+				}})
+				outside = ui.Button("Outside")
+				ui.Shortcut(0, ui.KeyF4, func() { cs.Set(nil); st.Dismiss() })
+			}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			want := "Outside"
+			switch scenario {
+			case "clear", "remove", "flush":
+				if scenario != "clear" {
+					cs.Set(append(projectConditions(), filter.Condition{ID: "status", Field: "status", Operator: "in", Values: []string{"running"}}))
+					h.Frame()
+				}
+				h.Key(0, ui.KeyTab)
+				if scenario == "clear" {
+					want = "Add filter"
+					h.Key(0, ui.KeyF4)
+				} else {
+					h.Key(0, ui.KeyEnter)
+				}
+			default:
+				click(t, h.Tester, role, "Add filter")
+				h.Key(0, ui.KeyHome)
+				if scenario == "option" || scenario == "back" {
+					h.Key(0, ui.KeyRight)
+				}
+				h.MustFocus("Outside")
+				switch scenario {
+				case "dismiss":
+					st.Dismiss()
+				case "option":
+					fs[0].Options[0].Disabled = true
+					data.Set(fs)
+				default:
+					data.Set(fs[1:])
+				}
+			}
+			h.Frame()
+			if !h.Focused(want) {
+				t.Fatalf("expected focus on %s", want)
+			}
+		})
+	}
+}
+
+func TestCascadeOrderTracksReorder(t *testing.T) {
+	var st filter.State
+	fs := fields()
+	data := ui.NewSignalFunc(fs, nil)
+	h := testkit.New(t, func() {
+		filter.Editor(&st, []filter.Condition(nil), data, filter.Options{MenuStyle: filter.CascadingMenu, OnChange: func([]filter.Condition) {}})
+	}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleMenuButton, "Add filter")
+	h.Key(0, ui.KeyHome)
+	fs[1], fs[2] = fs[2], fs[1]
+	data.Set(fs)
+	h.Frame()
+	h.Key(0, ui.KeyDown)
+	if !h.Focused("Unread") {
+		t.Fatal("Down followed old order")
+	}
+	h.Key(0, ui.KeyHome)
+	h.Key(0, ui.KeyRight)
+	fs[0].Options[1], fs[0].Options[2] = fs[0].Options[2], fs[0].Options[1]
+	data.Set(fs)
+	h.Frame()
+	h.Key(0, ui.KeyDown)
+	if !h.Focused(fs[0].Options[1].Label) {
+		t.Fatal("Down followed old option order")
+	}
+}
+
+func TestFilterFieldsAfterLocale(t *testing.T) {
+	var st filter.State
+	fs := fields()
+	h := testkit.New(t, func() {
+		filter.Editor(&st, []filter.Condition(nil), fs, filter.Options{OnChange: func([]filter.Condition) {}})
+	}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	fs[0].Options[0].Label = "Revised"
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	h.Key(0, ui.KeyHome)
+	h.Key(0, ui.KeyEnter)
+	access(t, h.Tester, ui.RoleMenuItemRadio, "Revised")
+	h.SetLocale("zh-Hans")
+	h.Frame()
+	access(t, h.Tester, ui.RoleMenuItemRadio, "Revised")
+}
+
+func TestFilterConditionsWhileReloading(t *testing.T) {
+	for _, mode := range []string{"pending", "retry", "switch", "key"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var st filter.State
+				var begin, finish func()
+				calls := 0
+				opts := filter.Options{OnChange: func([]filter.Condition) { calls++ }}
+				h := testkit.New(t, func() {
+					ui.Shortcut(0, ui.KeyF5, func() { begin() })
+					if mode == "key" {
+						key := ui.NewSignal(false)
+						ready := make(chan struct{})
+						async := ui.NewAsync(key.Get, func(ctx context.Context, wait bool) ([]filter.Condition, error) {
+							if wait {
+								select {
+								case <-ready:
+								case <-ctx.Done():
+									return nil, ctx.Err()
+								}
+							}
+							return projectConditions(), nil
+						})
+						begin = func() { key.Set(true) }
+						finish = func() { close(ready) }
+						filter.Editor(&st, async, fields(), opts)
+						return
+					}
+					first, source := ui.NewAsyncSource[[]filter.Condition]()
+					source.Resolve(projectConditions())
+					if mode == "switch" {
+						second, next := ui.NewAsyncSource[[]filter.Condition]()
+						current := ui.NewSignal(first)
+						begin = func() { current.Set(second) }
+						finish = func() { next.Resolve(projectConditions()) }
+						filter.Editor(&st, func() []filter.Condition { return current.Get().Get() }, fields(), opts)
+						return
+					}
+					begin = func() {
+						if mode == "retry" {
+							source.Reject(errors.New("offline"))
+						}
+						source.SetPending()
+					}
+					finish = func() { source.Resolve(projectConditions()) }
+					filter.Editor(&st, first, fields(), opts)
+				}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				synctest.Wait()
+				h.Frame()
+				const remove = "Remove Project: Atlas"
+				access(t, h.Tester, ui.RoleButton, remove)
+				h.Key(0, ui.KeyF5)
+				h.Frame()
+				for _, name := range []string{remove, "Clear all", "Add filter"} {
+					if !access(t, h.Tester, ui.RoleButton, name).Disabled {
+						t.Errorf("%s enabled during reload", name)
+					}
+					click(t, h.Tester, ui.RoleButton, name)
+					if calls != 0 || st.Open() {
+						t.Errorf("%s emitted=%d open=%t", name, calls, st.Open())
+						calls = 0
+					}
+				}
+				finish()
+				synctest.Wait()
+				h.Frame()
+				for _, name := range []string{remove, "Clear all", "Add filter"} {
+					if access(t, h.Tester, ui.RoleButton, name).Disabled {
+						t.Errorf("%s did not recover", name)
+					}
+				}
+				click(t, h.Tester, ui.RoleButton, remove)
+				if calls != 1 {
+					t.Fatal("fresh removal lost")
+				}
+			})
+		})
 	}
 }

@@ -230,9 +230,7 @@ func renderFilterChips(env *filterEnv) {
 					Variant: button.Quiet,
 					Size:    button.Mini,
 				}).Description(chipDescription).Style(s.NoShrink(true))
-				if !env.canChange() {
-					removeBtn.Disabled(true)
-				}
+				removeBtn.Disabled(func() bool { return !env.canChange() || env.condsPending.Get() })
 
 				env.registerRemoveButton(key, removeBtn)
 				ui.OnCleanup(func() {

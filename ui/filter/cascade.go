@@ -210,6 +210,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 				return curFieldIDs
 			}
 
+			refreshMenuOrder(m, fieldIDs)
 			focusNearestField := func(preferredIdx int) {
 				if !panelAlive || !panel.Valid() || !env.alive || !env.openSig.Peek() {
 					return
@@ -277,7 +278,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					if !panelAlive || !panel.Valid() || !env.alive || !env.openSig.Peek() {
 						return
 					}
-					if focusedBranchID != fieldID {
+					if focusedBranchID != fieldID || (!env.menuHasFocus() && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin))) {
 						return
 					}
 					focusedBranchID = ""
@@ -458,8 +459,12 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							return curOptionIDs
 						}
 
+						refreshMenuOrder(sub, optionIDs)
 						recoverSubmenuFocus := func(preferredIdx int) {
 							if !subAlive || !child.Valid() || !env.alive || !env.openSig.Peek() {
+								return
+							}
+							if !ui.Untrack(child.FocusWithin) && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
 								return
 							}
 							snap := peekSubSnap()
@@ -470,7 +475,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 									return
 								}
 								c.Post(func() {
-									if !subAlive || !child.Valid() || !env.alive || !env.openSig.Peek() || ui.Untrack(child.FocusWithin) {
+									if !subAlive || !child.Valid() || !env.alive || !env.openSig.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
 										return
 									}
 									if el, ok := optEls[targetID]; ok && el.Valid() {
@@ -777,5 +782,18 @@ func (g *cascadeKBRevealGuard) watchItem(item ui.Element) {
 				item.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
 			}
 		}
+	})
+}
+
+// Native menu traversal re-sorts on registration. Keyed rows survive a
+// pure reorder, so register a hidden item to invalidate the old order.
+func refreshMenuOrder(parts *ui.MenuParts, ids func() []string) {
+	initial := true
+	ui.Dynamic(func() {
+		_ = ids()
+		if !initial {
+			parts.Item().Disabled(true).Hidden(true).AccessHidden(true)
+		}
+		initial = false
 	})
 }

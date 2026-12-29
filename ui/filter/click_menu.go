@@ -247,6 +247,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 								return
 							}
 							env.s.core.Back()
+							env.s.core.FocusList = env.menuHasFocus()
 							env.bumpMenu()
 						})
 					})
@@ -491,6 +492,22 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					}
 				}
 
+				refreshLiveIfStale := func() {
+					liveConds := readers.UntrackValue(env.readConditions)
+					liveFields := readers.UntrackValue(env.readFields)
+					if stageMatchesLive(rowsSnap, itemsSig.Peek(), liveFields, liveConds) {
+						return
+					}
+					var nextItems *clickSnapshot
+					rowsSnap, nextItems = computeRowsFrom(liveFields, liveConds)
+					if lastID, ok := clickRowIDFromKey(lastActiveKey); ok {
+						if idx := filtercore.IndexByEnabledID(rowsSnap, lastID); idx >= 0 {
+							*activePtr = idx
+						}
+					}
+					itemsSig.Set(nextItems)
+				}
+
 				chooseIndex := func(idx int) {
 					if !stageAlive || env.isDisabledNow() {
 						return
@@ -592,6 +609,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							if rowBlocked() || it.data.Disabled {
 								return
 							}
+							refreshLiveIfStale()
 							idx := filtercore.IndexByEnabledID(rowsSnap, rowID)
 							if idx < 0 {
 								return
@@ -676,7 +694,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						initData = true
 						return
 					}
-					nextRows, nextItems := computeRowsFrom(env.fieldsSnap, env.condsSnap)
+					nextRows, nextItems := computeRowsFrom(readers.UntrackValue(env.readFields), readers.UntrackValue(env.readConditions))
 					rowsSnap = nextRows
 					// Preserve active option by immutable ID across reorders.
 					// When rows shrink past *activePtr, leave *activePtr out of
@@ -696,35 +714,29 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					syncActive(*activePtr, false)
 				})
 
-				refreshLiveIfStale := func() {
-					liveConds := readers.UntrackValue(env.readConditions)
-					liveFields := readers.UntrackValue(env.readFields)
-					if stageMatchesLive(rowsSnap, itemsSig.Peek(), liveFields, liveConds) {
-						return
-					}
-					var nextItems *clickSnapshot
-					rowsSnap, nextItems = computeRowsFrom(liveFields, liveConds)
-					if lastID, ok := clickRowIDFromKey(lastActiveKey); ok {
-						if idx := filtercore.IndexByEnabledID(rowsSnap, lastID); idx >= 0 {
-							*activePtr = idx
-						}
-					}
-					itemsSig.Set(nextItems)
-				}
-
 				// Handle keyboard navigation directly before ListElement's own OnKey.
 				list.OnKey(func(ev ui.KeyEvent) bool {
 					if !stageAlive || env.isDisabledNow() {
 						return false
 					}
-					if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
+					into, back := ui.KeyRight, ui.KeyLeft
+					if env.rtl.Peek() {
+						into, back = back, into
+					}
+					if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace || ev.Key == into) {
+						if ev.Key == into && stageField != "" {
+							return true
+						}
 						if ev.Repeat || lastActiveKey == "" {
 							return true
 						}
 						target := lastActiveKey
 						refreshLiveIfStale()
-						if i := *activePtr; i >= 0 && i < len(rowsSnap) && itemsSig.Peek().ids[i] == target {
+						if i := *activePtr; i >= 0 && i < len(rowsSnap) && itemsSig.Peek().ids[i] == target && !rowsSnap[i].Disabled {
 							chooseIndex(i)
+						} else {
+							filtercore.ReconcileActive(rowsSnap, activePtr)
+							syncActive(*activePtr, true)
 						}
 						return true
 					}
@@ -751,11 +763,6 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						syncActive(*activePtr, true)
 						return true
 					}
-					rtl := env.rtl.Peek()
-					into, back := ui.KeyRight, ui.KeyLeft
-					if rtl {
-						into, back = back, into
-					}
 					action := filtercore.NavNone
 					switch ev.Key {
 					case ui.KeyDown:
@@ -766,8 +773,6 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						action = filtercore.NavHome
 					case ui.KeyEnd:
 						action = filtercore.NavEnd
-					case into:
-						action = filtercore.NavForward
 					case back:
 						action = filtercore.NavBackward
 					default:
@@ -778,9 +783,6 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					previousStage := env.s.core.Stage
 					res := env.s.core.HandleMenuNav(rowsSnap, action)
 					switch res {
-					case filtercore.NavChooseField:
-						chooseIndex(*activePtr)
-						return true
 					case filtercore.NavReturnEarly:
 						// Back from values to fields or dismiss.
 						if !env.s.core.Open {

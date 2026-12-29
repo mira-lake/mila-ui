@@ -102,7 +102,7 @@ type filterEnv struct {
 	dataVer           *ui.Signal[uint64]
 
 	readConditions func() []Condition
-	condsPending   bool
+	condsPending   *ui.Signal[bool]
 	readFields     func() []Field
 	labels         Labels
 	onChange       func([]Condition)
@@ -183,11 +183,23 @@ func repeatActivation(k ui.KeyEvent) bool {
 
 func (env *filterEnv) isAddDisabled() bool {
 	_ = env.dataVer.Get()
-	return env.isDisabled() || env.condsPending || len(env.fieldsSnap) == 0
+	return env.isDisabled() || env.condsPending.Get() || len(env.fieldsSnap) == 0
 }
 
 func (env *filterEnv) isAddDisabledNow() bool {
-	return env.isDisabledNow() || env.condsPending || len(env.fieldsSnap) == 0
+	return env.isDisabledNow() || !env.conditionsReady() || len(env.fieldsSnap) == 0
+}
+
+// A host write can precede the watch that updates the disabled controls.
+func (env *filterEnv) conditionsReady() bool {
+	ready := false
+	pending := ui.Untrack(func() bool {
+		return ui.IsPending(func() {
+			env.readConditions()
+			ready = true
+		})
+	})
+	return ready && !pending
 }
 
 func (env *filterEnv) canChange() bool {
@@ -216,18 +228,59 @@ func (env *filterEnv) unregisterRemoveButton(key filtercore.ConditionKey, el ui.
 }
 
 func (env *filterEnv) handleDismiss() {
+	if !env.conditionsReady() {
+		return
+	}
+	env.syncConditions(readers.UntrackValue(env.readConditions))
+}
+
+func (env *filterEnv) syncConditions(nextConds []Condition) {
+	cc := conditionCatalog(nextConds)
+	conditionsEdited, sourceChanged := env.s.core.Sync("", env.s.dismissGen, &cc)
+	snapChanged := !conditionsEqual(env.condsSnap, nextConds)
+	if !conditionsEdited && !sourceChanged && !snapChanged {
+		return
+	}
+
 	wasOpen := env.openSig.Peek()
-	liveConds := readers.UntrackValue(env.readConditions)
-	cc := conditionCatalog(liveConds)
-	env.s.core.Sync("", env.s.dismissGen, &cc)
-	env.s.core.FocusRemove = filtercore.ConditionKey{}
-	if !conditionsEqual(env.condsSnap, liveConds) {
-		env.condsSnap = cloneConditions(liveConds)
-		env.bumpData()
+	wasFocusInRoot := ui.Untrack(env.root.FocusWithin)
+	addEl := env.addSlot.Peek()
+	wasAddFocused := addEl.Valid() && ui.Untrack(addEl.Focused)
+	wasClearFocused := env.clearBtn.Valid() && ui.Untrack(env.clearBtn.Focused)
+	var focusedRemoveKey filtercore.ConditionKey
+	for k, btn := range env.removeBtns {
+		if btn.Valid() && ui.Untrack(btn.Focused) {
+			focusedRemoveKey = k
+			break
+		}
 	}
+
+	env.condsSnap = cloneConditions(nextConds)
+
 	if wasOpen {
-		env.closeMenu(true, !env.isAddDisabledNow() && env.gate.Peek().CanAct())
+		env.closeMenu(true, env.menuHasFocus())
 	}
+
+	env.bumpData()
+
+	if env.s.core.FocusRemove != (filtercore.ConditionKey{}) {
+		env.restoreRemoveFocus()
+		return
+	}
+	// If external clear removed the focused Clear all / Remove button,
+	// restore focus to the Add trigger without stealing external focus.
+	lostFocusedControl := (wasClearFocused && len(env.condsSnap) == 0) ||
+		(focusedRemoveKey != (filtercore.ConditionKey{}) && !hasConditionKey(env.condsSnap, focusedRemoveKey)) ||
+		(wasFocusInRoot && !wasAddFocused && !ui.Untrack(env.root.FocusWithin))
+	if snapChanged && lostFocusedControl && !env.focusElsewhere() && !env.isAddDisabledNow() && env.gate.Peek().CanAct() {
+		if curAdd := env.addSlot.Peek(); curAdd.Valid() {
+			curAdd.Focus()
+		}
+	}
+}
+
+func (env *filterEnv) focusElsewhere() bool {
+	return !ui.Untrack(env.root.FocusWithin) && (env.c.FocusInOverlay() || ui.Untrack(env.c.Root().FocusWithin))
 }
 
 func (env *filterEnv) menuHasFocus() bool {
@@ -302,14 +355,10 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 	if !env.sourceMatches(stamp) {
 		return
 	}
-	if env.condsPending || env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), !env.gate.Peek().CanAct()) {
+	if !env.conditionsReady() || env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), !env.gate.Peek().CanAct()) {
 		return
 	}
-	addFocusable := false
-	if !env.isAddDisabledNow() && env.gate.Peek().CanAct() {
-		addEl := env.addSlot.Peek()
-		addFocusable = addEl.Valid()
-	}
+	addFocusable := len(env.fieldsSnap) != 0 && env.addSlot.Peek().Valid()
 	env.resetMenuSession()
 	env.suppressExitSig.Set(false)
 	focusAddNow := env.s.core.CommitEmit(announcement, focusRemove, addFocusable)
@@ -323,17 +372,23 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 		}
 	}
 	env.onChange(next)
-	// After synchronous host adoption, apply FocusRemove if the surviving
-	// neighbor remove button is mounted; otherwise fall back to Add trigger.
-	if env.alive && !env.isDisabledNow() && env.gate.Peek().CanAct() {
-		if env.s.core.FocusRemove != (filtercore.ConditionKey{}) {
-			if btn, ok := env.removeBtns[env.s.core.FocusRemove]; ok && btn.Valid() {
-				btn.Focus()
-			} else if addEl := env.addSlot.Peek(); addEl.Valid() && !env.isAddDisabledNow() {
-				addEl.Focus()
-			}
-			env.s.core.FocusRemove = filtercore.ConditionKey{}
-		}
+	if env.alive && env.s.core.FocusRemove != (filtercore.ConditionKey{}) {
+		env.restoreRemoveFocus()
+	}
+}
+
+// A host can flush the update before OnChange returns. Consume the request
+// once, and respect focus the host moved while adopting the new conditions.
+func (env *filterEnv) restoreRemoveFocus() {
+	key := env.s.core.FocusRemove
+	env.s.core.FocusRemove = filtercore.ConditionKey{}
+	if env.focusElsewhere() || env.isDisabledNow() || !env.gate.Peek().CanAct() || !env.conditionsReady() {
+		return
+	}
+	if btn := env.removeBtns[key]; btn.Valid() {
+		btn.Focus()
+	} else if add := env.addSlot.Peek(); add.Valid() && len(env.fieldsSnap) != 0 {
+		add.Focus()
 	}
 }
 
@@ -415,7 +470,7 @@ func mountEditor(
 		menuVer:         ui.NewSignal[uint64](0).OwnedWrite(),
 		dataVer:         ui.NewSignal[uint64](0).OwnedWrite(),
 		readConditions:  readConds,
-		condsPending:    condsDyn,
+		condsPending:    ui.NewSignal(condsDyn).OwnedWrite(),
 		readFields:      readFields,
 		labels:          o.Labels,
 		onChange:        o.OnChange,
@@ -600,71 +655,15 @@ func mountEditor(
 	if condsDyn {
 		var nextConds []Condition
 		readers.Watch(func() bool {
-			nextConds = readConds()
+			// A replacement Async without a value suspends the read before
+			// apply runs. A refresh instead returns the old value as pending.
+			pending := true
+			defer func() { env.condsPending.Set(pending) }()
+			pending = ui.IsPending(func() { nextConds = readConds() })
 			return false
 		}, func() {
-			if !env.alive {
-				return
-			}
-			// A pending Async suspends this watch. Its first value can itself be nil.
-			first := env.condsPending
-			env.condsPending = false
-			cc := conditionCatalog(nextConds)
-			conditionsEdited, sourceChanged := env.s.core.Sync("", env.s.dismissGen, &cc)
-			snapChanged := !conditionsEqual(env.condsSnap, nextConds)
-			if !conditionsEdited && !sourceChanged && !snapChanged {
-				if first {
-					env.bumpData()
-				}
-				return
-			}
-
-			wasOpen := env.openSig.Peek()
-			wasFocusInRoot := ui.Untrack(root.FocusWithin)
-			addEl := env.addSlot.Peek()
-			wasAddFocused := addEl.Valid() && ui.Untrack(addEl.Focused)
-			wasClearFocused := env.clearBtn.Valid() && ui.Untrack(env.clearBtn.Focused)
-			var focusedRemoveKey filtercore.ConditionKey
-			for k, btn := range env.removeBtns {
-				if btn.Valid() && ui.Untrack(btn.Focused) {
-					focusedRemoveKey = k
-					break
-				}
-			}
-
-			env.condsSnap = cloneConditions(nextConds)
-
-			if wasOpen {
-				env.closeMenu(true, sourceChanged || env.menuHasFocus())
-			}
-
-			env.bumpData()
-
-			// Focus recovery after chips/Clear update synchronously above.
-			addDisabled := env.isAddDisabledNow()
-			hidden := !env.gate.Peek().CanAct()
-			if sourceChanged || addDisabled || hidden {
-				env.s.core.FocusRemove = filtercore.ConditionKey{}
-				return
-			}
-			if env.s.core.FocusRemove != (filtercore.ConditionKey{}) {
-				if btn, ok := env.removeBtns[env.s.core.FocusRemove]; ok && btn.Valid() {
-					btn.Focus()
-				} else if curAdd := env.addSlot.Peek(); curAdd.Valid() {
-					curAdd.Focus()
-				}
-				env.s.core.FocusRemove = filtercore.ConditionKey{}
-				return
-			}
-			// If external clear removed the focused Clear all / Remove button,
-			// restore focus to the Add trigger without stealing external focus.
-			lostFocusedControl := (wasClearFocused && len(env.condsSnap) == 0) ||
-				(focusedRemoveKey != (filtercore.ConditionKey{}) && !hasConditionKey(env.condsSnap, focusedRemoveKey)) ||
-				(wasFocusInRoot && !wasAddFocused && !ui.Untrack(root.FocusWithin))
-			if conditionsEdited && lostFocusedControl {
-				if curAdd := env.addSlot.Peek(); curAdd.Valid() {
-					curAdd.Focus()
-				}
+			if env.alive && !env.condsPending.Peek() {
+				env.syncConditions(nextConds)
 			}
 		})
 	}
@@ -754,7 +753,7 @@ func mountEditor(
 				addLabelFn := func() string { return env.label(env.labels.Add, "filterAddCondition") }
 				addNoFields := func() bool {
 					_ = env.dataVer.Get()
-					return env.condsPending || len(env.fieldsSnap) == 0
+					return env.condsPending.Get() || len(env.fieldsSnap) == 0
 				}
 				addDisabledMemo := ui.NewMemo(func() bool { return env.isAddDisabled() })
 
@@ -874,9 +873,7 @@ func mountEditor(
 						return s.Of(attrs...)
 					}),
 				)
-				if !env.canChange() {
-					clearBtn.Disabled(true)
-				}
+				clearBtn.Disabled(func() bool { return !env.canChange() || env.condsPending.Get() })
 				env.clearBtn = clearBtn
 				ui.OnCleanup(func() {
 					if env.clearBtn == clearBtn {
