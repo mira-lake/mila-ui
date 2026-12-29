@@ -176,6 +176,12 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 				s.setCaretToEnd(next)
 			}
 		}
+		// A first read has no listing to merge into. Let the field request
+		// a fresh one instead of accepting a snapshot from before creation.
+		if owner != nil && !owner.dir.RetainedListing && owner.dir.InFlightCovers(outcome.ParentPath, outcome.Style, false) {
+			owner.invalidateLoad()
+			owner.changed()
+		}
 		if owner != nil && (owner.dir.Status == pathcore.LoadReady || owner.dir.RetainedListing) && pathcore.EqualPath(owner.dir.LoadedDir, outcome.ParentPath, outcome.Style) {
 			owner.mergeCreatedEntry(entry, outcome.Style)
 			owner.changed()
