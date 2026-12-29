@@ -39,6 +39,7 @@ type view struct {
 	displayDirty      func() bool
 	flushMetrics      func()
 	pendingChange     *string
+	runningHistory    bool
 	finishRich        func(commit bool)
 
 	pill, toggle ui.Element
@@ -389,6 +390,8 @@ func (v *view) sourceBody() {
 	}
 	guard.WatchComposition(st, v.body, func() { pending = true }, finish)
 	lastBuf := st.Buffer
+	// Start with the current document, including edits made between mounts.
+	v.lastSourceVersion = lastBuf.Version()
 	ui.OnCleanup(func() {
 		// Switching modes can unmount this observer before the posted
 		// confirmation. A replacement document has its own buffer.
@@ -406,7 +409,7 @@ func (v *view) sourceBody() {
 		curVer := st.Version()
 		prevBuf := lastBuf
 		lastBuf = curBuf
-		if v.State.view != v || v.Mode() != ModeSource || curVer == v.lastSourceVersion {
+		if v.State.view != v || v.Mode() != ModeSource || v.runningHistory || curVer == v.lastSourceVersion {
 			return
 		}
 		pending = false

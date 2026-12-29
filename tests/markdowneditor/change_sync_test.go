@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -177,5 +178,55 @@ func TestSourceHostResetRefreshesBindings(t *testing.T) {
 	tt.Frame()
 	if calls != 1 || observed != "" || words != 0 || dirty || state.Markdown() != "" {
 		t.Fatalf("calls %d observed %q words %d dirty %v text %q", calls, observed, words, dirty, state.Markdown())
+	}
+}
+
+func TestSourceHostHistoryAndRemount(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMode(markdowneditor.ModeSource)
+	state.SetMarkdown("abc")
+	state.SourceState().Insert("X")
+	visible := ui.NewSignal(true)
+	var changes []string
+	tt := testkit.New(t, func() {
+		ui.Show(visible.Get, func() {
+			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: prop.Str("Draft"), OnChange: func(text string) { changes = append(changes, text) }})
+		})
+	}, testkit.WithSize(940, 500)).Tester
+	tt.SetLocale("en")
+	tt.Frame()
+	check := func(stage, want string) {
+		t.Helper()
+		tt.Frame()
+		if got := state.Markdown(); got != want {
+			t.Errorf("%s left %q, want %q", stage, got, want)
+		}
+		if len(changes) != 0 {
+			t.Errorf("%s notified %q", stage, changes)
+			changes = nil
+		}
+	}
+	check("mount", "Xabc")
+	state.Undo()
+	check("undo", "abc")
+	state.Redo()
+	check("redo", "Xabc")
+	visible.Set(false)
+	tt.Frame()
+	state.SourceState().Insert("Y")
+	visible.Set(true)
+	check("remount", "XYabc")
+	focus(t, tt, "Draft")
+	tt.Type("Z")
+	tt.Frame()
+	if len(changes) != 1 || changes[0] != "XYZabc" {
+		t.Fatalf("typing notified %q", changes)
+	}
+	if err := tt.Click("Undo"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(changes) != 2 || changes[1] != state.Markdown() {
+		t.Fatalf("toolbar undo notified %q", changes)
 	}
 }

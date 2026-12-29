@@ -384,6 +384,11 @@ func (s *State) sourceHistory(cmd editor.Command) {
 	}
 	readOnly := st.ReadOnly
 	st.ReadOnly = false
+	// Outside a UI event the version watcher can run inside Run.
+	if v := s.view; v != nil && !v.runningHistory {
+		v.runningHistory = true
+		defer func() { v.runningHistory = false }()
+	}
 	changed := st.Run(cmd)
 	if readOnly {
 		st.ReadOnly = true
