@@ -77,9 +77,14 @@ type markdownReaderDemo struct {
 }
 
 func newMarkdownReaderDemo(i int) *markdownReaderDemo {
+	// Only the typography specimens expose an explicit size control.
+	body := ""
+	if i == 8 || i == 16 {
+		body = strconv.Itoa(int(theme.TokensFor(nil).Typography.ReadingSize))
+	}
 	d := &markdownReaderDemo{
 		locale: "zh-Hans",
-		Style:  ui.NewSignal("mila"), Mode: ui.NewSignal("auto"), Body: ui.NewSignal(strconv.Itoa(int(theme.TokensFor(nil).Typography.ReadingSize))),
+		Style:  ui.NewSignal("mila"), Mode: ui.NewSignal("auto"), Body: ui.NewSignal(body),
 		Choice: ui.NewSignal("emphasis"), Reveal: ui.NewSignal("word"), Feedback: ui.NewSignal(""), FocusMode: ui.NewSignal("conversation"),
 		TableWidth: ui.NewSignal("narrow"),
 		Raw:        ui.NewSignal(false), FocusRail: ui.NewSignal(i == 17), ReduceMotion: ui.NewSignal(false),

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/messagenav"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
@@ -244,7 +245,7 @@ func conversationMessage(b conversationBlock) ui.Element {
 		} else {
 			speechbubble.Bubble(speechbubble.Options{Text: prop.Str(b.entry.Label), Metadata: prop.Str(b.entry.Meta), MaxWidth: 460})
 		}
-		ui.Text(b.response).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(14), style.LineHeight(1.7)).Selectable()
+		ui.Text(b.response).Style(style.Width(style.Fill), style.MinWidth(0), theme.TextRoleStyle(theme.TextReading)).Selectable()
 	})
 	return row
 }

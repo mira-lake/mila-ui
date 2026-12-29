@@ -1549,3 +1549,25 @@ func TestMarkdownStreamMessageFocusRing(t *testing.T) {
 		}
 	}
 }
+
+func TestConversationReadingSize(t *testing.T) {
+	t.Run("stream", func(t *testing.T) {
+		d := newMarkdownReaderDemo(12)
+		if size := d.resolvedBodySize(); size != 0 {
+			t.Fatalf("stream overrides the theme with %v DIP", size)
+		}
+	})
+	t.Run("reply", func(t *testing.T) {
+		opts := ui.NewSignal(theme.AppearanceOptions{})
+		b := conversationBlocks("en")[0]
+		b.response = "Reply"
+		tt := newGalleryTester(t, func() { theme.AdoptOptions(opts); conversationMessage(b) }, 700, 400)
+		before, ok := tt.Find(b.response)
+		opts.Set(theme.AppearanceOptions{Typography: theme.TypographyOptions{ReadingSize: 24}})
+		tt.Frame()
+		after, found := tt.Find(b.response)
+		if !ok || !found || after.H <= before.H {
+			t.Fatalf("reply height %v to %v", before, after)
+		}
+	})
+}
