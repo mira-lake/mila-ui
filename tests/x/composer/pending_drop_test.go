@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"bytes"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -192,9 +193,20 @@ func checkPendingDrop(t *testing.T, standalone bool, steps []string) {
 		}
 		rows := files.Summaries()
 		valid := len(rows) == 0 && name == "" || len(rows) == 1 && rows[0].Name == name
-		if !pending && name != "" && files.HasItem("new") {
-			b, ok := files.ItemData("new")
-			valid = valid && ok && string(b) == name
+		if valid && !pending && name != "" {
+			wantData := []byte(name)
+			if filepath.Ext(name) == ".png" {
+				wantData = tinyTestPNG(t)
+			}
+			b, ok := files.ItemData(rows[0].ID)
+			if !ok && rows[0].Path != "" {
+				var err error
+				b, err = os.ReadFile(rows[0].Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			valid = bytes.Equal(b, wantData)
 		}
 		if !valid || files.PendingAsync() || st.Text != text || !slices.Equal(got, want) {
 			t.Fatalf("standalone=%t steps=%v text=%q rows=%v events=%q, want %q %q %q", standalone, steps, st.Text, rows, got, text, name, want)
