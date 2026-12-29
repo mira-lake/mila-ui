@@ -44,14 +44,19 @@ func (s *elasticCommitState) abort(cancel func()) (restored bool, restoredVal fl
 		return false, 0
 	}
 	sig := s.sig
-	restore, changed := s.core.Abort(sig.Peek())
+	before := sig.Peek()
+	restore, changed := s.core.Abort(before)
 	s.sig = nil
 	if changed {
 		sig.Set(restore)
+		actual := sig.Peek()
+		if slidercore.SameFloat(before, actual) {
+			return false, actual
+		}
 		if cancel != nil {
 			cancel()
 		}
-		return true, restore
+		return true, actual
 	}
 	return false, 0
 }

@@ -389,12 +389,12 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				clampedLow, clampedHigh := slidercore.NormalizeRange(curLow, curHigh, minVal, maxVal)
 				if !watchInitialized {
 					if !slidercore.SameFloat(clampedLow, curLow) {
-						curLow = clampedLow
 						lowSig.Set(clampedLow)
+						curLow = lowSig.Peek()
 					}
 					if !slidercore.SameFloat(clampedHigh, curHigh) {
-						curHigh = clampedHigh
 						highSig.Set(clampedHigh)
+						curHigh = highSig.Peek()
 					}
 				} else if !slidercore.SameFloat(clampedLow, curLow) || !slidercore.SameFloat(clampedHigh, curHigh) {
 					normPostGen++

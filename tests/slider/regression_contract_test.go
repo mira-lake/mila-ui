@@ -921,3 +921,55 @@ func TestDragAcrossCoalescedWrite(t *testing.T) {
 		})
 	}
 }
+
+func TestElasticDragAfterCoalescedCancel(t *testing.T) {
+	value := ui.NewSignalFunc(20., func(a, b float64) bool { return int(a) == int(b) })
+	var control ui.Element
+	commits, cancels := 0, 0
+	h := testkit.New(t, func() {
+		control = slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{OnCommit: func() { commits++ }, OnCancel: func() { cancels++ }})
+	}, testkit.WithSize(500, 150))
+	r := control.Bounds()
+	p := ui.Point{X: r.X + r.W*0.204, Y: r.Center().Y}
+	h.Press(r.Center(), 0)
+	h.MoveTo(p)
+	before := value.Peek()
+	if before <= 20 || before >= 21 {
+		t.Fatalf("preview=%g", before)
+	}
+	h.Key(0, ui.KeyEscape)
+	h.Release(p)
+	if cancels != 0 || commits != 0 || value.Peek() != before {
+		t.Errorf("after escape value=%g cancels=%d commits=%d", value.Peek(), cancels, commits)
+	}
+	h.Press(p, 0)
+	p.X = r.X + r.W*0.6
+	h.MoveTo(p)
+	h.Release(p)
+	if value.Peek() < 59 || commits != 1 {
+		t.Fatalf("next drag value=%g commits=%d", value.Peek(), commits)
+	}
+}
+
+func TestRangeDragAfterCoalescedClamp(t *testing.T) {
+	for _, endpoint := range []string{"low", "high"} {
+		t.Run(endpoint, func(t *testing.T) {
+			eq := func(a, b float64) bool { return int(a) == int(b) }
+			low, high := ui.NewSignalFunc(-0.4, eq), ui.NewSignalFunc(100.4, eq)
+			var control ui.Element
+			h := testkit.New(t, func() { control = slider.RangeSlider(low, high, 0, 100, slider.Options{}) }, testkit.WithSize(420, 150))
+			r := control.Bounds()
+			p := r.Center()
+			p.X = r.X + 1
+			if endpoint == "high" {
+				p.X = r.X + r.W - 1
+			}
+			h.Press(p, 0)
+			h.MoveTo(r.Center())
+			h.Release(r.Center())
+			if endpoint == "low" && low.Peek() < 49 || endpoint == "high" && high.Peek() > 51 {
+				t.Fatalf("drag stopped at %g, %g", low.Peek(), high.Peek())
+			}
+		})
+	}
+}
