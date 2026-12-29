@@ -109,6 +109,55 @@ class WasmBuildTest(unittest.TestCase):
         ):
             self.assertIsNone(wasm_build.compress_brotli(payload, quality=11))
 
+        fake_node_result = subprocess.CompletedProcess(["node"], 0, stdout=b"node-br", stderr=b"")
+        with (
+            patch.dict(sys.modules, {"brotli": None}),
+            patch.object(wasm_build.shutil, "which", side_effect=lambda name: "/usr/bin/node" if name == "node" else None),
+            patch.object(wasm_build.subprocess, "run", return_value=fake_node_result) as run_mock,
+        ):
+            self.assertEqual(wasm_build.brotli_backend(), "node")
+            self.assertEqual(wasm_build.compress_brotli(payload, quality=9), b"node-br")
+            run_mock.assert_called_once()
+            self.assertEqual(run_mock.call_args.args[0][0], "/usr/bin/node")
+            self.assertEqual(run_mock.call_args.args[0][3], "9")
+
+    def test_decompress_brotli_round_trip_and_backends(self):
+        payload = b"mila-ui-brotli-round-trip" * 24
+        compressed = wasm_build.compress_brotli(payload, quality=6)
+        if compressed is not None:
+            self.assertEqual(wasm_build.decompress_brotli(compressed), payload)
+
+        with patch.dict(sys.modules, {"brotli": None}), patch.object(wasm_build.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "no Brotli decompressor"):
+                wasm_build.decompress_brotli(b"br")
+
+        cli_ok = subprocess.CompletedProcess(["brotli"], 0, stdout=payload, stderr=b"")
+        with (
+            patch.dict(sys.modules, {"brotli": None}),
+            patch.object(wasm_build.shutil, "which", return_value="/usr/bin/brotli"),
+            patch.object(wasm_build.subprocess, "run", return_value=cli_ok) as run_mock,
+        ):
+            self.assertEqual(wasm_build.decompress_brotli(b"br"), payload)
+            self.assertEqual(run_mock.call_args.args[0], ["/usr/bin/brotli", "-d", "-c"])
+
+        cli_fail = subprocess.CompletedProcess(["brotli"], 1, stdout=b"", stderr=b"corrupt")
+        with (
+            patch.dict(sys.modules, {"brotli": None}),
+            patch.object(wasm_build.shutil, "which", return_value="/usr/bin/brotli"),
+            patch.object(wasm_build.subprocess, "run", return_value=cli_fail),
+            self.assertRaisesRegex(RuntimeError, "corrupt"),
+        ):
+            wasm_build.decompress_brotli(b"bad")
+
+        node_ok = subprocess.CompletedProcess(["node"], 0, stdout=payload, stderr=b"")
+        with (
+            patch.dict(sys.modules, {"brotli": None}),
+            patch.object(wasm_build.shutil, "which", side_effect=lambda name: "/usr/bin/node" if name == "node" else None),
+            patch.object(wasm_build.subprocess, "run", return_value=node_ok) as run_mock,
+        ):
+            self.assertEqual(wasm_build.decompress_brotli(b"br"), payload)
+            self.assertEqual(run_mock.call_args.args[0][0], "/usr/bin/node")
+
     def test_build_wasm_invokes_runner_and_checks_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "app.wasm"

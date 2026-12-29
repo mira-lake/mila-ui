@@ -15,18 +15,19 @@ const modulePath = "github.com/mira-lake/mila-ui"
 func main() {
 	rootFlag := flag.String("root", "", "path to a Mila UI checkout")
 	generate := flag.Bool("generate-skill-index", false, "print the generated Skill catalog index")
+	exportWebCatalog := flag.Bool("export-web-catalog", false, "print the live component catalog as JSON for web publishing")
 	flag.Parse()
-	if flag.NArg() != 0 {
+	if flag.NArg() != 0 || (*generate && *exportWebCatalog) {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := run(*rootFlag, *generate); err != nil {
+	if err := run(*rootFlag, *generate, *exportWebCatalog); err != nil {
 		fmt.Fprintln(os.Stderr, "mila-ui-mcp:", err)
 		os.Exit(1)
 	}
 }
 
-func run(explicitRoot string, generate bool) error {
+func run(explicitRoot string, generateSkillIndex, exportWebCatalog bool) error {
 	cwd, _ := os.Getwd()
 	executable, _ := os.Executable()
 	rootPath, err := findRoot(explicitRoot, cwd, executable)
@@ -39,8 +40,11 @@ func run(explicitRoot string, generate bool) error {
 	}
 	defer root.Close()
 	source := openRootSource(root)
-	if generate {
+	if generateSkillIndex {
 		return writeSkillIndex(os.Stdout, source)
+	}
+	if exportWebCatalog {
+		return writeWebCatalog(os.Stdout, source)
 	}
 	return serve(os.Stdin, os.Stdout, source)
 }

@@ -136,7 +136,7 @@ def compress_gzip(data, level=GZIP_BUDGET_LEVEL):
 
 
 def brotli_backend():
-    """Return 'python', 'cli', or None describing available Brotli support."""
+    """Return 'python', 'cli', 'node', or None describing available Brotli support."""
     try:
         import brotli  # noqa: F401
         return "python"
@@ -144,7 +144,27 @@ def brotli_backend():
         pass
     if shutil.which("brotli"):
         return "cli"
+    if shutil.which("node"):
+        return "node"
     return None
+
+
+_NODE_BROTLI_SCRIPT = (
+    "const fs=require('fs'),zlib=require('zlib');"
+    "const q=Number(process.argv[1]);"
+    "const input=fs.readFileSync(0);"
+    "const out=zlib.brotliCompressSync(input,{params:{"
+    "[zlib.constants.BROTLI_PARAM_QUALITY]:q,"
+    "[zlib.constants.BROTLI_PARAM_SIZE_HINT]:input.length"
+    "}});"
+    "fs.writeFileSync(1,out);"
+)
+
+
+_NODE_BROTLI_DECOMPRESS_SCRIPT = (
+    "const fs=require('fs'),zlib=require('zlib');"
+    "fs.writeFileSync(1,zlib.brotliDecompressSync(fs.readFileSync(0)));"
+)
 
 
 def compress_brotli(data, quality=BROTLI_DEFAULT_QUALITY):
@@ -156,19 +176,39 @@ def compress_brotli(data, quality=BROTLI_DEFAULT_QUALITY):
     except Exception:
         pass
     cli = shutil.which("brotli")
-    if not cli:
+    if cli:
+        try:
+            result = subprocess.run([cli, "-q", str(quality), "-c"], input=data, capture_output=True, check=True)
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        return result.stdout if result.returncode == 0 else None
+    node = shutil.which("node")
+    if not node:
         return None
     try:
-        result = subprocess.run(
-            [cli, "-q", str(quality), "-c"],
-            input=data,
-            capture_output=True,
-            check=True,
-        )
+        result = subprocess.run([node, "-e", _NODE_BROTLI_SCRIPT, str(quality)], input=data, capture_output=True, check=True)
     except (OSError, subprocess.CalledProcessError):
         return None
+    return result.stdout if result.returncode == 0 else None
+
+
+def decompress_brotli(data):
+    """Decompress Brotli bytes using the available backend."""
+    try:
+        import brotli
+
+        return brotli.decompress(data)
+    except ImportError:
+        pass
+    cmd = ([shutil.which("brotli"), "-d", "-c"] if shutil.which("brotli")
+           else [shutil.which("node"), "-e", _NODE_BROTLI_DECOMPRESS_SCRIPT] if shutil.which("node")
+           else None)
+    if not cmd:
+        raise RuntimeError("no Brotli decompressor available")
+    result = subprocess.run(cmd, input=data, capture_output=True, check=False)
     if result.returncode != 0:
-        return None
+        detail = result.stderr.decode("utf-8", errors="replace").strip() or f"exit {result.returncode}"
+        raise RuntimeError(f"Brotli decompression failed: {detail}")
     return result.stdout
 
 
