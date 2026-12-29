@@ -137,15 +137,15 @@ func TestQuestionDraftDuringComposition(t *testing.T) {
 				locked.Set(false)
 			}
 			h.Frame()
-			if got := st[0].Answer(0); got != want {
-				t.Fatalf("answer = %q, want %q", got, want)
+			if got, visible := st[0].Answer(0), h.MustAccessByRole(ui.RoleTextField, "Notes").Value; got != want || visible != want {
+				t.Fatalf("answer=%q editor=%q, want %q", got, visible, want)
 			}
 			focus()
 			h.Key(ui.Ctrl, ui.KeyA)
 			h.Compose("ni", 2)
 			h.Type("你")
-			if got := st[0].Answer(0); got != "你" || st[1].Answer(0) != "" {
-				t.Fatalf("answers after commit = %q, %q", got, st[1].Answer(0))
+			if got, visible := st[0].Answer(0), h.MustAccessByRole(ui.RoleTextField, "Notes").Value; got != "你" || visible != got || st[1].Answer(0) != "" {
+				t.Fatalf("answers after commit = %q, %q, editor=%q", got, st[1].Answer(0), visible)
 			}
 		})
 	}
