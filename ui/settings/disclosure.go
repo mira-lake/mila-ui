@@ -74,7 +74,7 @@ func bindActionRing(el ui.Element, tokens ui.Reader[*theme.Tokens], offset func(
 	})
 }
 
-func renderDisclosureRow(surface SectionSurface, nested bool, expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element {
+func renderDisclosureRow(surface SectionSurface, nested bool, tone func() Tone, expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element {
 	c := ui.Current()
 	cWeak := weak.Make(c)
 
@@ -102,7 +102,7 @@ func renderDisclosureRow(surface SectionSurface, nested bool, expanded *ui.Signa
 		headerStyle := s.Background(s.Color{})
 		if surface == SurfaceGrouped {
 			headerStyle = s.Of(headerStyle, s.Dynamic(func() s.Attr {
-				return groupedRowHover(tokens.Get(), hostDisabled.Get())
+				return groupedRowHover(tokens.Get(), hostDisabled.Get(), readTone(tone))
 			}))
 		}
 		header := ui.Column().

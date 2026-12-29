@@ -54,15 +54,15 @@ type TintRowOptions struct {
 // TintRow renders a standalone semantic color concentration setting row bound
 // to tint. Retain one zero-initialized SliderEdit per row and window.
 func TintRow(edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRowOptions) ui.Element {
-	return renderTintRow(SurfaceGrouped, false, edit, tint, o)
+	return renderTintRow(SurfaceGrouped, false, nil, edit, tint, o)
 }
 
 // TintRow adds a standardized semantic color concentration setting row inside
 // the section. Retain one zero-initialized SliderEdit per row and window.
 func (sc *Scope) TintRow(edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRowOptions) ui.Element {
-	surface, nested := sc.resolve()
+	surface, nested, tone := sc.resolve()
 	return sc.wrapItem(func() {
-		renderTintRow(surface, nested, edit, tint, o)
+		renderTintRow(surface, nested, tone, edit, tint, o)
 	})
 }
 
@@ -86,7 +86,7 @@ func (s *SliderEdit) syncTint(sig *ui.Signal[theme.Tint], val theme.Tint, inheri
 	}
 }
 
-func renderTintRow(surface SectionSurface, nested bool, edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRowOptions) ui.Element {
+func renderTintRow(surface SectionSurface, nested bool, tone func() Tone, edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRowOptions) ui.Element {
 	if tint == nil {
 		return ui.Element{}
 	}
@@ -168,7 +168,7 @@ func renderTintRow(surface SectionSurface, nested bool, edit *SliderEdit, tint *
 		return i18nui.TextFor(loc, "settingsTintDefault", map[string]any{"pct": midPct})
 	}
 
-	return renderStackedRowWithControl(surface, nested, StackedRowOptions{
+	return renderStackedRowWithControl(surface, nested, tone, StackedRowOptions{
 		Title:       titleMemo.Get,
 		Description: o.Description,
 		Leading:     o.Leading,

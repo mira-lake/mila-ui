@@ -1417,3 +1417,21 @@ func BenchmarkPlainSettingsRows(b *testing.B) {
 		h.Close()
 	}
 }
+
+func TestDangerRowHoverRetainsTone(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		h := testkit.New(t, func() {
+			settings.Section(settings.SectionOptions{Title: prop.Str("Danger"), Tone: func() settings.Tone { return settings.ToneDanger }}, func(sc *settings.Scope) {
+				sc.Row(settings.RowOptions{Title: prop.Str("Erase")}, nil)
+			})
+		}, testkit.WithMode(mode), testkit.WithSize(420, 200))
+		sec := h.MustAccessByRole(ui.RoleGroup, "Danger").Bounds
+		p := ui.Point{X: sec.X + sec.W - 14, Y: sec.Y + sec.H - 15}
+		h.MoveTo(p)
+		h.Advance(time.Second)
+		px := h.Image().RGBAAt(int(p.X), int(p.Y))
+		if px.R <= px.G+5 {
+			t.Fatalf("danger hover lost red tone in %v: %v", mode, px)
+		}
+	}
+}

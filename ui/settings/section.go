@@ -74,6 +74,7 @@ type SectionOptions struct {
 // bookkeeping.
 type Scope struct {
 	surface SectionSurface
+	tone    *ui.Memo[Tone]
 	nested  bool
 	count   int
 }
@@ -216,6 +217,9 @@ func renderSectionFrame(tokens ui.Reader[*theme.Tokens], o SectionOptions, body 
 		o.Surface = SurfaceFlat
 	}
 	scope := &Scope{surface: o.Surface}
+	if o.Tone != nil {
+		scope.tone = ui.NewMemo(o.Tone)
+	}
 	var surfaceStyle s.Attr
 	if o.Surface == SurfaceGrouped {
 		surfaceStyle = s.Dynamic(func() s.Attr {
@@ -284,41 +288,44 @@ func (sc *Scope) wrapItem(render func()) ui.Element {
 	})
 }
 
-func (sc *Scope) resolve() (SectionSurface, bool) {
+func (sc *Scope) resolve() (SectionSurface, bool, func() Tone) {
 	if sc == nil {
-		return SurfaceGrouped, false
+		return SurfaceGrouped, false, nil
 	}
-	return sc.surface, sc.nested
+	if sc.tone == nil {
+		return sc.surface, sc.nested, nil
+	}
+	return sc.surface, sc.nested, sc.tone.Get
 }
 
 // Row adds a standard label-and-control setting row inside the section.
 func (sc *Scope) Row(o RowOptions, control func()) ui.Element {
-	surface, nested := sc.resolve()
+	surface, nested, tone := sc.resolve()
 	return sc.wrapItem(func() {
-		renderRow(surface, nested, o, control)
+		renderRow(surface, nested, tone, o, control)
 	})
 }
 
 // StackedRow adds a header-over-control setting row inside the section, suited
 // for sliders, radio card grids, multi-line fields, or swatch matrices.
 func (sc *Scope) StackedRow(o StackedRowOptions, control func()) ui.Element {
-	surface, nested := sc.resolve()
+	surface, nested, tone := sc.resolve()
 	return sc.wrapItem(func() {
-		renderStackedRow(surface, nested, o, control)
+		renderStackedRow(surface, nested, tone, o, control)
 	})
 }
 
 // DisclosureRow adds a progressive-disclosure row inside the section.
 func (sc *Scope) DisclosureRow(expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element {
-	surface, nested := sc.resolve()
+	surface, nested, tone := sc.resolve()
 	return sc.wrapItem(func() {
-		renderDisclosureRow(surface, nested, expanded, o, content)
+		renderDisclosureRow(surface, nested, tone, expanded, o, content)
 	})
 }
 
 // Block adds a custom full-width content slot inside the section.
 func (sc *Scope) Block(o BlockOptions, content func()) ui.Element {
-	surface, nested := sc.resolve()
+	surface, nested, _ := sc.resolve()
 	return sc.wrapItem(func() {
 		renderBlock(surface, nested, o, content)
 	})

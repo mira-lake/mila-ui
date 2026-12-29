@@ -114,17 +114,17 @@ type BlockOptions struct {
 
 // Row renders a standalone horizontal setting row using grouped padding.
 func Row(o RowOptions, control func()) ui.Element {
-	return renderRow(SurfaceGrouped, false, o, control)
+	return renderRow(SurfaceGrouped, false, nil, o, control)
 }
 
 // StackedRow renders a standalone header-over-control setting row.
 func StackedRow(o StackedRowOptions, control func()) ui.Element {
-	return renderStackedRow(SurfaceGrouped, false, o, control)
+	return renderStackedRow(SurfaceGrouped, false, nil, o, control)
 }
 
 // DisclosureRow renders a standalone collapsible setting row.
 func DisclosureRow(expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element {
-	return renderDisclosureRow(SurfaceGrouped, false, expanded, o, content)
+	return renderDisclosureRow(SurfaceGrouped, false, nil, expanded, o, content)
 }
 
 // Block renders a standalone full-width custom settings block.
@@ -146,21 +146,25 @@ func rowPadding(surface SectionSurface, nested bool) (v, start, end float32) {
 	return 14, 18, 18
 }
 
-func groupedRowHover(tok *theme.Tokens, disabled bool) s.Attr {
+func groupedRowHover(tok *theme.Tokens, disabled bool, tone Tone) s.Attr {
 	if disabled {
 		return s.Attr{}
 	}
-	return s.Of(s.Hover(s.Background(tok.Surface.Hover)), s.Disabled(s.Background(s.Color{})))
+	hover := tok.Surface.Hover
+	if tone == ToneDanger {
+		hover = tok.Status.Danger.SurfaceHover
+	}
+	return s.Of(s.Hover(s.Background(hover)), s.Disabled(s.Background(s.Color{})))
 }
 
-func rowSurfaceStyle(surface SectionSurface, nested bool, tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled) s.Attr {
+func rowSurfaceStyle(surface SectionSurface, nested bool, tone func() Tone, tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled) s.Attr {
 	v, start, end := rowPadding(surface, nested)
 	base := s.Of(s.PaddingY(v), s.PaddingStart(start), s.PaddingEnd(end), s.Background(s.Color{}))
 	if surface != SurfaceGrouped || nested {
 		return base
 	}
 	return s.Of(base, s.Dynamic(func() s.Attr {
-		return groupedRowHover(tokens.Get(), hostDisabled.Get())
+		return groupedRowHover(tokens.Get(), hostDisabled.Get(), readTone(tone))
 	}))
 }
 
@@ -240,7 +244,7 @@ func attachModifiedGutter(
 	})
 }
 
-func renderRow(surface SectionSurface, nested bool, o RowOptions, control func()) ui.Element {
+func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptions, control func()) ui.Element {
 	c := ui.Current()
 	cWeak := weak.Make(c)
 
@@ -268,7 +272,7 @@ func renderRow(surface SectionSurface, nested bool, o RowOptions, control func()
 	if surface == SurfaceGrouped && !nested {
 		root.Group()
 	}
-	root.Style(rowSurfaceStyle(surface, nested, tokens, hostDisabled))
+	root.Style(rowSurfaceStyle(surface, nested, tone, tokens, hostDisabled))
 
 	if !nested {
 		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
@@ -348,8 +352,8 @@ func renderRowDescription(tokens ui.Reader[*theme.Tokens], hostDisabled *setting
 	)
 }
 
-func renderStackedRow(surface SectionSurface, nested bool, o StackedRowOptions, control func()) ui.Element {
-	return renderStackedRowWithControl(surface, nested, o, func(ui.Reader[*theme.Tokens], *settingsDisabled) {
+func renderStackedRow(surface SectionSurface, nested bool, tone func() Tone, o StackedRowOptions, control func()) ui.Element {
+	return renderStackedRowWithControl(surface, nested, tone, o, func(ui.Reader[*theme.Tokens], *settingsDisabled) {
 		if control != nil {
 			control()
 		}
@@ -359,6 +363,7 @@ func renderStackedRow(surface SectionSurface, nested bool, o StackedRowOptions, 
 func renderStackedRowWithControl(
 	surface SectionSurface,
 	nested bool,
+	tone func() Tone,
 	o StackedRowOptions,
 	control func(tokens ui.Reader[*theme.Tokens], disabled *settingsDisabled),
 ) ui.Element {
@@ -377,7 +382,7 @@ func renderStackedRowWithControl(
 	if surface == SurfaceGrouped && !nested {
 		root.Group()
 	}
-	root.Style(rowSurfaceStyle(surface, nested, tokens, hostDisabled))
+	root.Style(rowSurfaceStyle(surface, nested, tone, tokens, hostDisabled))
 
 	if !nested {
 		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
