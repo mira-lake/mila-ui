@@ -93,9 +93,12 @@ type SubNavOptions struct {
 	// ViewportHeight or FillHeight. Leaving Scroll nil allocates per-mount state
 	// that resets to top when switching tabs.
 	Scroll *ui.ScrollState
-	// OnChange fires after a user selection updates activeID. To wait for
-	// confirmation, restore the prior ID in this callback or a synchronous
-	// watch, then set the requested ID once approved.
+	// OnChange fires after a user selection updates activeID. To keep the
+	// current panel while waiting for approval, restore the prior ID before
+	// returning and before calling ui.Flush. Restoring it after a flush
+	// rebuilds the original panel. Watches in child components or on deeply
+	// derived values may run too late to preserve local state.
+	// Set the requested ID once approved.
 	OnChange func(id string)
 }
 
@@ -202,23 +205,14 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 	tokens := paintutil.ObserveTheme(root)
 	hostDisabled := observeHostDisabled(root)
 
-	// Run the request in one reactive pass. A callback can veto the
-	// selection or load a shared editor without flushing the old page.
-	requested := ui.NewSignalFunc("", nil)
-	ui.WatchFunc(requested.Get, func(id, _ string) {
-		if id == "" {
-			return
+	request := func(id string) bool {
+		if activeSig.Peek() == id {
+			return true
 		}
 		activeSig.Set(id)
 		if o.OnChange != nil {
 			o.OnChange(id)
 		}
-	}, nil)
-	request := func(id string) bool {
-		if activeSig.Peek() == id {
-			return true
-		}
-		requested.Set(id)
 		return !hostDisabled.syncNow()
 	}
 
