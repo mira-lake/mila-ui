@@ -1,0 +1,60 @@
+package composer_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/x/composer"
+)
+
+func TestUploadDuringPress(t *testing.T) {
+	for _, label := range []string{"Send", "Enter · Save", "Esc · Cancel", "Next message", "Previous message"} {
+		t.Run(label, func(t *testing.T) {
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			st := composer.NewState()
+			st.ReplaceDraft("main")
+			var attempt dropzone.UploadAttempt
+			sent := 0
+			h := attachHarness(t, st, composer.Options{SubmitShortcut: composer.SubmitEnter, Orchestration: composer.OrchestrationOptions{Enabled: true}, OnSubmit: func(composer.SubmitEvent) { sent++ }, Attachments: composer.AttachmentOptions{Files: files, Dropzone: dropzone.Options{OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() { attempt = a; return nil }}}})
+			if label != "Send" {
+				a, b := st.EnqueueBlock("one", nil, nil), st.EnqueueBlock("two", nil, nil)
+				if !st.MergeBlocks(b.ID, a.ID) || !st.CheckoutBlock(a.ID) {
+					t.Fatal("checkout failed")
+				}
+				h.Frame()
+				if label == "Previous message" {
+					click(t, h, "Next message")
+				}
+			}
+			files.AddCandidates([]dropzone.Candidate{{Name: "a.txt", Size: 1}})
+			h.Frame()
+			at := h.MustAccessByRole(ui.RoleButton, label).Bounds.Center()
+			h.Press(at, 0)
+			if !attempt.SetProgress(42) {
+				t.Fatal("upload missing")
+			}
+			h.Frame()
+			h.Release(at)
+			switch label {
+			case "Send":
+				if sent != 1 {
+					t.Fatal("send lost")
+				}
+			case "Next message":
+				if st.Text != "two" {
+					t.Fatalf("next lost: %q", st.Text)
+				}
+			case "Previous message":
+				if st.Text != "one" {
+					t.Fatalf("previous lost: %q", st.Text)
+				}
+			default:
+				if st.HasActiveCheckout() {
+					t.Fatal("checkout still active")
+				}
+			}
+		})
+	}
+}

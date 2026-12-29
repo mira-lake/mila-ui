@@ -515,10 +515,10 @@ type sendFace struct {
 
 func (st *State) captureDraft(files *dropzone.State) func(*dropzone.State) bool {
 	text, revision := st.Text, st.ed.draftRevision
-	version := files.Version()
+	selection := captureCheckoutSelection(files)
 	cards, pastes := st.IncludedDraftAttachments(), st.PastedSnippets()
 	return func(live *dropzone.State) bool {
-		return st.Text == text && st.ed.draftRevision == revision && live == files && files.Version() == version &&
+		return st.Text == text && st.ed.draftRevision == revision && live == files && selection.matches(files) &&
 			slices.Equal(pastes, st.att.pastedSnippets) && slices.Equal(cards, st.IncludedDraftAttachments())
 	}
 }
