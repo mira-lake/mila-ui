@@ -169,7 +169,9 @@ func TestExplicitRichReplacementQueue(t *testing.T) {
 	w.expectWrites(t, 2, "2", "hello")
 }
 
-func TestCloseDuringCaretPreedit(t *testing.T) {
+func TestCloseDuringCaretPreedit(t *testing.T)     { testCloseDuringPreedit(t, false) }
+func TestCloseDuringSelectionPreedit(t *testing.T) { testCloseDuringPreedit(t, true) }
+func testCloseDuringPreedit(t *testing.T, selectAll bool) {
 	var state filepanel.State
 	doc := &filepanel.Document{Path: "rich.md", Content: "A"}
 	data := ui.NewSignal(&filepanel.Data{Document: doc})
@@ -194,6 +196,9 @@ func TestCloseDuringCaretPreedit(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("B")
 	tt.Frame()
+	if selectAll {
+		tt.Key(ui.Cmd, ui.KeyA)
+	}
 	tt.Compose("pin", 3)
 	tt.Frame()
 	if draft != "B" || !state.Markdown.Composing() {

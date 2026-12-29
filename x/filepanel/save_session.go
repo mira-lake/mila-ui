@@ -20,7 +20,7 @@ type saveSession struct {
 	keepHistory bool
 	autoEnabled bool
 	richReceipt *string
-	hostDraft   func() string // Last immutable snapshot delivered to the host.
+	hostDraft   func() string // Last shared draft, whether imported or reported.
 }
 
 type markdownDraft struct {
@@ -274,6 +274,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	defer p.cancelAutoSave()
 	s.settleRich()
 	q.autoEnabled = false
+	hadReceipt := q.richReceipt != nil
 	q.richReceipt = nil
 	if q.reload {
 		// A superseded editor must never become a parked draft.
@@ -289,15 +290,14 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	if q.key.kind == KindMarkdown {
 		before := s.richSelection(&s.Markdown)
 		provisional := before != nil || s.composing()
-		// Virtual preedit at the caret leaves the reported draft unchanged.
-		replaceSelection := before != nil && readers.UntrackValue(func() string { return s.Markdown.Markdown() }) != *before
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
 		s.discardPreedit()
 		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
 		if q.keepHistory && !provisional {
 			q.markdown.resume = readers.UntrackValue(codechrome.SavedMarkdown(&s.Markdown).Park)
 		}
-		if replaceSelection && p.onSaved != nil {
+		// Only a receipt can have exposed the provisional selection deletion.
+		if hadReceipt && p.onSaved != nil {
 			if q.dirty() {
 				p.notify(q, a.reader(KindMarkdown))
 			} else if q.hostDraft != nil {
