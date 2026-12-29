@@ -332,9 +332,11 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	s.settleRich()
 	q.autoEnabled = false
 	q.richReceipt = nil
+	before := s.richSelection(&s.Markdown)
+	provisional := before != nil || s.composing()
+	s.leaveEditor(q, s.codeHandle, &s.Markdown)
 	if q.reload {
 		// A superseded editor must never become a parked draft.
-		s.discardPreedit(q)
 		if q.flight == nil {
 			p.retire(q)
 		} else {
@@ -344,17 +346,16 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		return
 	}
 	if q.key.kind == KindMarkdown {
-		before := s.richSelection(&s.Markdown)
-		provisional := before != nil || s.composing()
-		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
-		s.discardPreedit(q)
-		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
+		text := readers.UntrackValue(s.Markdown.Markdown)
+		if before != nil {
+			text = *before
+		}
+		q.markdown = &markdownDraft{text: text, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
 		if q.keepHistory && !provisional {
 			q.markdown.forcedSource = s.reveal.forcedMarkdown
 			q.markdown.resume = readers.UntrackValue(codechrome.SavedMarkdown(&s.Markdown).Park)
 		}
 	} else if s.hasCodeSynced && s.Code.Buffer != nil {
-		s.discardPreedit(q)
 		q.buffer = s.Code.Buffer
 	}
 	p.queue, q.editor = nil, nil

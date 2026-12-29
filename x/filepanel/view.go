@@ -136,9 +136,7 @@ func (s *ViewState) editorChanged() {
 
 // releaseView cancels work belonging to the old host without saving the draft.
 func (s *ViewState) releaseView() {
-	s.richBefore = nil
-	retireEditor(s.codeHandle)
-	s.Markdown.Dismiss()
+	s.leaveEditor(s.save.queue, s.codeHandle, &s.Markdown)
 	s.ImageViewer.Dismiss()
 	s.cancelAutoSave()
 	s.reveal.clearHighlight()
@@ -172,7 +170,6 @@ func (s *ViewState) unmount(retain bool) {
 				preVer = preBuf.Version()
 			}
 		}
-		s.discardPreedit(s.save.queue)
 	}
 	usePreCompose := func(buf *editor.Buffer, saved *retainedCodePosition) bool {
 		if !hadCompose || !saved.pending || buf == nil || saved.buf != preBuf {

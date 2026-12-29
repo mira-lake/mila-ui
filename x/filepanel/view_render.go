@@ -732,8 +732,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	if !ready {
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
 		state.waitForDocument()
-		retireEditor(state.codeHandle)
-		state.Markdown.Dismiss()
+		state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
 		if state.previewKey.active {
 			state.ImageViewer.Dismiss()
 			state.previewKey = fileViewPreviewKey{}
@@ -814,8 +813,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	}
 	if !showCode {
 		state.reveal.clearHighlight()
-		state.discardPreedit(state.save.queue)
-		retireEditor(state.codeHandle)
+		state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
 		if !doc.display(kind).SupportsDualPreviewSource() || !doc.hasDraft() {
 			if reload && state.Code.Buffer != nil {
 				state.Code.Buffer = nil
@@ -829,7 +827,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	if state.Code.Buffer == nil || reload {
 		state.retainedCode = retainedCodePosition{}
 		state.restoreGen++
-		retireEditor(state.codeHandle)
+		state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
 		state.Code.Buffer = doc.newCodeBuffer(state.save.queue)
 		state.draft = key
 		state.editorChanged()

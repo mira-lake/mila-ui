@@ -426,7 +426,7 @@ func (s *State) discardSessions() {
 
 func (s *State) releasePanel() {
 	s.rootGeneration++
-	s.discardPreedit(s.save.queue)
+	s.leaveEditor(s.save.queue, s.codeHandle, &s.Markdown)
 	s.save.clearEffects()
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
@@ -438,9 +438,7 @@ func (s *State) releasePanel() {
 	s.directories = nil
 	s.syncedChangedCount = 0
 	s.syncedTreeVisited = nil
-	retireEditor(s.codeHandle)
 	s.codeHandle = ui.Element{}
-	s.Markdown.Dismiss()
 	s.ImageViewer.Dismiss()
 	s.previewKey = filesPreviewKey{}
 	s.narrowTreeView = false

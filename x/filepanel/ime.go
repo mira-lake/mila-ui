@@ -199,7 +199,10 @@ func (e *fileEdits) watchCode(st *editor.State, handle ui.Element, readOnly func
 	}, changed)
 }
 
-func retireEditor(el ui.Element) {
+// Unmark before blur can commit provisional text to the shared buffer.
+func (e *fileEdits) leaveEditor(q *saveSession, el ui.Element, md *markdowneditor.State) {
+	e.discardPreedit(q)
+	md.Dismiss()
 	if el.Valid() && ui.Untrack(el.FocusWithin) {
 		el.IgnoreInput(true)
 		el.IgnoreInput(false)

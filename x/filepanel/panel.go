@@ -454,8 +454,8 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				return (mode << 1) | dirBit
 			}, func(packed, _ int) {
 				// A tree swap can replace the source editor without changing documents.
-				if state.composing() {
-					state.discardPreedit(state.save.queue)
+				if state.inputPending() {
+					state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
 					state.Refresh()
 				}
 				bodyKey.Set(packed)
@@ -722,15 +722,15 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 	state.documentRoot = data.RootPath
 	autoSave := !unavailable && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil
-	// Finish any native shortcut before the outgoing editor loses its
-	// draft callback. A selection under composition is settled by leave.
-	if state.hasMDSynced && state.outgoingWritable && !state.inputPending() &&
-		(!data.Document.ready() || data.Document.Path != state.mdSyncedKey.path) {
-		state.Markdown.Dismiss()
-	}
-	if q := state.save.queue; q != nil && (data.Document == nil || data.Document.Path != q.key.path) {
-		q.keepHistory = slices.Contains(data.OpenFiles, q.key.path)
-		state.leave(autoSave && state.outgoingWritable, o.OnSave)
+	if q := state.save.queue; q != nil {
+		d := data.Document
+		switch {
+		case d == nil || d.Path != q.key.path:
+			q.keepHistory = slices.Contains(data.OpenFiles, q.key.path)
+			state.leave(autoSave && state.outgoingWritable, o.OnSave)
+		case !d.ready() || q.key.kind != resolveDocumentKind(d):
+			state.leaveEditor(q, state.codeHandle, &state.Markdown)
+		}
 	}
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
 	data.Document = state.reconcileSave(data.Document)
@@ -761,15 +761,10 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	if doc == nil || state.lastDocPath != doc.Path || state.syncedRootPath != data.RootPath {
 		state.pathMenuOpen = false
 	}
-	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || state.lastDocPath != doc.Path || kind != KindMarkdown {
-		state.Markdown.Dismiss()
-	}
 	showCode := doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs))
-	if !showCode && state.hasCodeSynced {
-		state.discardPreedit(state.save.queue)
-	}
-	if !showCode || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision || state.codeSyncedKey.kind != kind {
-		retireEditor(state.codeHandle)
+	if doc.ready() && state.lastDocPath == doc.Path && (state.hasCodeSynced && (!showCode || state.codeSyncedKey.revision != doc.Revision) ||
+		state.hasMDSynced && state.mdSyncedKey.revision != doc.Revision) {
+		state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
 	}
 	syncFilesDocument(state, data.RootPath, doc, kind, showCode)
 	readOnly := readOnlyOpt || (data.Document != nil && data.Document.ReadOnly)
