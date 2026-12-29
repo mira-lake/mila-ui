@@ -321,12 +321,27 @@ func (item *railItem) selectPool(pinned, browsing, delay bool) {
 	if result.OpenChanged {
 		r.notify(cur)
 	}
-	if (!result.Switched && !pending) || st.peek() != &next || !item.owns() {
+	if (!result.Switched && !pending) || r.o.OnRefresh == nil {
+		return
+	}
+	p := sn.pools[row.Index]
+	if result.OpenChanged && r.o.OnOpenChange != nil {
+		// Allow the host's visibility and disabled bindings to settle first.
+		r.c.Post(func() { item.refreshSelection(&next, p, delay) })
+		return
+	}
+	item.refreshSelection(&next, p, delay)
+}
+
+func (item *railItem) refreshSelection(next *selection, p Pool, delay bool) {
+	r := item.rail
+	st := r.state
+	if st.peek() != next || !item.owns() {
 		return
 	}
 	// Preserve the clicked readings, but never refresh a different account.
-	p, current := sn.pools[row.Index], item.pool.Peek()
-	if r.o.OnRefresh == nil || p.Refreshing || current.Refreshing || current.Account != p.Account {
+	current := item.pool.Peek()
+	if p.Refreshing || current.Refreshing || current.Account != p.Account {
 		return
 	}
 	if delay {

@@ -563,3 +563,33 @@ func TestRailCloseRestoresFocus(t *testing.T) {
 		t.Fatalf("close did not restore focus, open=%q", state.OpenID())
 	}
 }
+
+func TestRailHostChangeDuringOpen(t *testing.T) {
+	for _, change := range []string{"disable", "unmount"} {
+		t.Run(change, func(t *testing.T) {
+			visible := ui.NewSignal(true)
+			disabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Show(visible, func() {
+					quotapool.Rail(nil, []quotapool.Pool{{ID: "first", Label: "First"}}, quotapool.RailOptions{
+						OnOpenChange: func(id string, _ bool) {
+							if id == "" {
+								return
+							}
+							if change == "disable" {
+								disabled.Set(true)
+							} else {
+								visible.Set(false)
+							}
+						},
+						OnRefresh: func(quotapool.Pool) { t.Error("refresh reached a retired rail") },
+					}).Disabled(disabled)
+				})
+			}, testkit.WithSize(680, 500))
+			h.MustClick("First")
+			if visible.Peek() && !disabled.Peek() {
+				t.Fatal("open callback did not run")
+			}
+		})
+	}
+}
