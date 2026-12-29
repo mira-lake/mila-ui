@@ -255,9 +255,17 @@ func (p *popup) mountFooter() {
 		})
 		ui.Text(reading).Role(ui.RoleStatus).Tooltip(reading).Style(p.captionStyle(), s.SingleLine(true), s.MinWidth(0), s.Grow(1))
 		if o.Clearable {
-			ui.Show(func() bool { return p.value.Get() != "" }, func() {
+			var clearButton ui.Element
+			hasValue := ui.NewMemo(func() bool { return p.value.Get() != "" })
+			ui.Watch(hasValue.Get, func(present, _ bool) {
+				if !present && clearButton.Valid() && clearButton.Focused() {
+					p.search.Focus()
+				}
+			})
+			ui.Show(hasValue, func() {
 				clear := labelProp(o.ClearLabel, "iconPickerClear")
 				b := button.Button(clear, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
+				clearButton = b
 				p.bindButton(b, &p.revision, func() { p.confirm("") })
 			})
 		}
