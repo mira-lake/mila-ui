@@ -771,3 +771,21 @@ func TestFileTreeMoveFeedback(t *testing.T) {
 		tt.Close()
 	}
 }
+
+func TestFileTreeDraftErrorExpiresOnEdit(t *testing.T) {
+	d := newFileTreeDemo(5)
+	tt := newGalleryTester(t, func() { renderFileTree(5, d) }, 500, 500)
+	mustClick(t, tt, "theme.go")
+	tt.Key(0, ui.KeyF2)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type(d.Tree.Nodes[0].Children[1].Name)
+	tt.Key(0, ui.KeyEnter)
+	msg := fileTreeCopy("zh-Hans", "ErrorDuplicateName")
+	if !tt.HasText(msg) {
+		t.Fatal("missing collision feedback")
+	}
+	tt.Type("2")
+	if tt.HasText(msg) {
+		t.Fatal("new draft retained collision feedback")
+	}
+}

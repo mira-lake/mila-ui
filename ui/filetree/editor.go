@@ -135,9 +135,14 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		rt.bindTextEdits(inputEl, draftSig, &model.Name, func() bool {
 			return isCurrent() && rt.canWrite()
 		}, func(name string) {
+			if model.Name == name {
+				return
+			}
 			model.Name = name
-			if model.invalidName {
+			if model.errorAtDraft {
 				model.invalidName = false
+				model.errorAtDraft = false
+				model.errorText = ""
 				st.bumpRev()
 			}
 		})
