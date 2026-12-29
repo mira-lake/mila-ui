@@ -772,6 +772,8 @@ func attachLocationReveal(
 		}
 		target.ScrollIntoView(ui.ScrollIntoViewOptions{})
 	}
+	// A second reveal on focus would scroll the quote over the comment.
+	focus := ui.FocusOptions{PreventScroll: revealCard != nil}
 	tryReveal := func(initialMount bool) {
 		if !alive || !target.Valid() || !st.core.MatchesLocation(noteID, source) {
 			return
@@ -780,11 +782,11 @@ func attachLocationReveal(
 			if initialMount {
 				// On fresh mount (for example when Reader remounts after being hidden),
 				// AutoFocus executes during beforeLayout in the same frame if visible.
-				target.AutoFocus()
+				target.AutoFocus(focus)
 			}
 			if target.Bounds().H > 0 {
 				reveal()
-				target.Focus()
+				target.Focus(focus)
 				if ui.Untrack(target.Focused) {
 					pending := st.core.BeginLocationPlacement()
 					if st.core.MarkLocationPlaced(pending) {
@@ -853,7 +855,7 @@ func attachLocationReveal(
 			}
 			if st.core.ConsumeLocationIfPlaced(noteID, source, true) {
 				reveal()
-				target.Focus()
+				target.Focus(focus)
 			}
 		})
 	})

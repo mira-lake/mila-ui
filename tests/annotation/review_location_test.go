@@ -96,25 +96,36 @@ func TestReviewMarkerRepeat(t *testing.T) {
 }
 
 func TestLocateTallComment(t *testing.T) {
-	d, err := annotation.NewDocument("doc", "r", []annotation.Paragraph{{ID: "p", Spans: []ui.Span{{Text: "example"}}}})
+	text := strings.Repeat("example ", 120)
+	d, err := annotation.NewDocument("doc", "r", []annotation.Paragraph{{ID: "p", Spans: []ui.Span{{Text: text}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var st annotation.State
 	st.Reset(d)
-	if _, err := st.Add(selected("p", 0, 2), strings.Repeat("body\n", 25)); err != nil {
+	if _, err := st.Add(selected("p", 0, len(text)-1), strings.Repeat("body\n", 25)); err != nil {
 		t.Fatal(err)
 	}
+	var scroll ui.Element
+	height := ui.NewSignal(float32(1500))
 	tt := testkit.New(t, func() {
-		ui.ScrollView().Style(s.Width(480), s.Height(120)).Children(func() {
+		scroll = ui.ScrollView().Style(s.Width(480), s.Height(height.Get)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill)).Children(func() {
 				annotation.Reader(&st, d, annotation.ReaderOptions{})
 				annotation.Review(&st, d, annotation.ReviewOptions{})
 			})
 		})
-	}, testkit.WithSize(500, 180))
+	}, testkit.WithSize(500, 1600))
 	tt.SetLocale("en")
 	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("Show full quote"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	height.Set(120)
+	tt.Frame()
+	scroll.ScrollTo(0, 0)
 	tt.Frame()
 	if err := tt.Click("Open annotation 1"); err != nil {
 		t.Fatal(err)
@@ -122,7 +133,9 @@ func TestLocateTallComment(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	body, ok := tt.AccessByRole(ui.RoleButton, "Annotation 1")
-	if !ok || body.Offscreen || body.Bounds.H < 60 {
-		t.Fatalf("tall comment clipped: %v", body.Bounds)
+	view := scroll.Bounds()
+	visible := min(body.Bounds.Y+body.Bounds.H, view.Y+view.H) - max(body.Bounds.Y, view.Y)
+	if !ok || body.Offscreen || visible < 60 {
+		t.Fatalf("tall comment clipped: %v in %v", body.Bounds, view)
 	}
 }
