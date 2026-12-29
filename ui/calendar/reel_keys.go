@@ -174,21 +174,18 @@ func bindReelDrumTypeahead(
 				},
 			}
 			draft := sn.state.core.Draft
-			preserveOrigin := spec.Kind == calendarcore.ReelColRelativeDay ||
-				spec.Kind == calendarcore.ReelColMonth ||
-				spec.Kind == calendarcore.ReelColYear
-			if preserveOrigin {
-				draft = col.TypeaheadDraft(draft)
+			origin := draft
+			if spec.Kind < calendarcore.ReelColHour {
+				origin = col.TypeaheadDraft(draft)
+				if spec.Kind != calendarcore.ReelColCalendarDay {
+					draft = origin
+				}
 			}
 			if matched, ok := calendarcore.MatchTypeahead(spec, string(col.TypeBuf), draft, sn.domain, labels); ok {
 				col.Shown = motion.anim.Peek()
 				anchor := sn.state.core.InputAnchor(idx, sn.domain, spec)
 				slot := calendarcore.NearestReelSlot(anchor, matched, spec)
-				if spec.Kind == calendarcore.ReelColMonth || spec.Kind == calendarcore.ReelColYear {
-					sn.state.core.ApplySlotFrom(idx, sn.specs, slot, draft, sn.domain)
-				} else {
-					sn.state.core.ApplySlot(idx, sn.specs, slot, true, sn.domain)
-				}
+				sn.state.core.ApplySlotFrom(idx, sn.specs, slot, origin, sn.domain)
 				sn.state.bump()
 			}
 		}

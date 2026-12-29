@@ -80,7 +80,7 @@ func TestReelZoneTransitions(t *testing.T) {
 		if !SameDate(start, s.Draft) || s.Draft.Hour() != 23 {
 			t.Errorf("backward hour = %v", s.Draft)
 		}
-		if got, _, _ := p.candidateForSlot(start, cols[0], 0); !SameDate(got, start) {
+		if got, _, _ := p.candidateForSlot(start, start, cols[0], 0); !SameDate(got, start) {
 			t.Errorf("midnight slot = %v", got)
 		}
 	})

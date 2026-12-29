@@ -228,7 +228,7 @@ func (p ReelDomain) IndexFor(draft time.Time, kind ReelColKind) int {
 // candidateForSlot builds the unvalidated candidate moment after moving column
 // sp to rawSlot, returning the candidate, clamped raw slot index, and whether
 // the slot mapped to an existing local civil instant.
-func (p ReelDomain) candidateForSlot(draft time.Time, sp ReelColSpec, rawSlot int) (candidate time.Time, clampedRaw int, ok bool) {
+func (p ReelDomain) candidateForSlot(draft, clock time.Time, sp ReelColSpec, rawSlot int) (candidate time.Time, clampedRaw int, ok bool) {
 	var discrete int
 	if sp.Cyclic {
 		discrete = ModFloor(rawSlot, sp.Count)
@@ -242,7 +242,7 @@ func (p ReelDomain) candidateForSlot(draft time.Time, sp ReelColSpec, rawSlot in
 
 	loc := draft.Location()
 	yr, mo, dy := draft.Date()
-	hr, mn := draft.Hour(), draft.Minute()
+	hr, mn := clock.Hour(), clock.Minute()
 
 	switch sp.Kind {
 	case ReelColRelativeDay:
@@ -268,14 +268,14 @@ func (p ReelDomain) candidateForSlot(draft time.Time, sp ReelColSpec, rawSlot in
 		hr = discrete*12 + (hr % 12)
 	}
 
-	if cand, valid := wallSlot(yr, mo, dy, hr, mn, loc, draft); valid {
+	if cand, valid := wallSlot(yr, mo, dy, hr, mn, loc, clock); valid {
 		return cand, clampedRaw, true
 	}
 	// Date edits may land on a day with a missing hour. Keep that day
 	// when possible. Direct clock edits into a gap leave the draft intact.
 	if sp.Kind < ReelColHour {
 		if day, exists := civilDateExact(yr, mo, dy, loc); exists {
-			if cand, valid := momentOnCivilDay(day, draft, hr, mn, NormalizeMinuteStep(p.MinuteStep), loc); valid {
+			if cand, valid := momentOnCivilDay(day, clock, hr, mn, NormalizeMinuteStep(p.MinuteStep), loc); valid {
 				return cand, clampedRaw, true
 			}
 		}
@@ -300,7 +300,7 @@ func (p ReelDomain) StepSlot(draft time.Time, sp ReelColSpec, current, delta int
 			if !sp.Cyclic {
 				target = max(0, min(target, sp.Count-1))
 			}
-			cand, _, valid := p.candidateForSlot(draft, sp, target)
+			cand, _, valid := p.candidateForSlot(draft, draft, sp, target)
 			if valid && p.IndexFor(cand, sp.Kind) == ModFloor(target, sp.Count) {
 				return target, true
 			}

@@ -520,7 +520,7 @@ func (s *ReelState) ApplySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 	if !snapActive && s.Cols[colIdx].Dragging {
 		base = s.DragOriginDraft
 	}
-	s.applySlot(colIdx, specs, rawSlot, snapActive, p, base, nil)
+	s.applySlot(colIdx, specs, rawSlot, snapActive, p, base, base, nil)
 }
 
 // ApplySlotFrom applies rawSlot to column colIdx starting from base instead of
@@ -533,7 +533,13 @@ func (s *ReelState) ApplySlotFrom(colIdx int, specs []ReelColSpec, rawSlot int, 
 	if base.IsZero() {
 		base = s.Draft
 	}
-	s.applySlot(colIdx, specs, rawSlot, true, p, base, nil)
+	// A prefix can resolve into a different month or a missing hour.
+	// Match the visible month but keep the clock from before typing.
+	date := base
+	if specs[colIdx].Kind == ReelColCalendarDay {
+		date = s.Draft
+	}
+	s.applySlot(colIdx, specs, rawSlot, true, p, date, base, nil)
 }
 
 // ReleaseDrag snaps a drag or fling from the same draft used by its previews.
@@ -542,7 +548,7 @@ func (s *ReelState) ReleaseDrag(colIdx int, specs []ReelColSpec, slot int, p Ree
 		return
 	}
 	s.Cols[colIdx].Dragging = false
-	s.applySlot(colIdx, specs, slot, true, p, s.DragOriginDraft, nil)
+	s.applySlot(colIdx, specs, slot, true, p, s.DragOriginDraft, s.DragOriginDraft, nil)
 }
 
 // PreviewSlot uses a dependency-tracked resolver for dynamic constraints.
@@ -551,10 +557,10 @@ func (s *ReelState) PreviewSlot(colIdx int, specs []ReelColSpec, slot int, p Ree
 	if colIdx < 0 || colIdx >= len(specs) || colIdx >= MaxReelColumns || !s.Cols[colIdx].Dragging {
 		return
 	}
-	s.applySlot(colIdx, specs, slot, false, p, s.DragOriginDraft, resolve)
+	s.applySlot(colIdx, specs, slot, false, p, s.DragOriginDraft, s.DragOriginDraft, resolve)
 }
 
-func (s *ReelState) applySlot(colIdx int, specs []ReelColSpec, rawSlot int, snapActive bool, p ReelDomain, base time.Time, resolve func(time.Time) (time.Time, bool)) {
+func (s *ReelState) applySlot(colIdx int, specs []ReelColSpec, rawSlot int, snapActive bool, p ReelDomain, base, clock time.Time, resolve func(time.Time) (time.Time, bool)) {
 	sp := specs[colIdx]
 	col := &s.Cols[colIdx]
 	if !snapActive {
@@ -565,7 +571,7 @@ func (s *ReelState) applySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 		col.LastDragRawSlot = rawSlot
 		col.LastDragConsGen = s.ConstraintGen
 	}
-	candidate, clampedRaw, ok := p.candidateForSlot(base, sp, rawSlot)
+	candidate, clampedRaw, ok := p.candidateForSlot(base, clock, sp, rawSlot)
 	resolved := s.Draft
 	if ok && !SameWallMoment(candidate, s.Draft) {
 		if resolve == nil {

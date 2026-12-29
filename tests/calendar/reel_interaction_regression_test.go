@@ -1299,3 +1299,24 @@ func TestDateReelCenterPressAcrossSnapBackSettleStillAnnounces(t *testing.T) {
 		t.Fatal("holding center across snap-back settle dropped pending accessibility announcement")
 	}
 }
+
+func TestDateReelDayTypeaheadAcrossMissingHour(t *testing.T) {
+	loc, err := time.LoadLocation("Australia/Sydney")
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := time.Date(2022, 10, 1, 2, 30, 0, 0, loc)
+	for _, layout := range []calendar.DateReelLayout{calendar.DateReelCalendar, calendar.DateReelRelative} {
+		var state calendar.DateReelState
+		h := testkit.New(t, func() {
+			calendar.DateReel(&state, ui.NewSignal(initial), calendar.DateReelOptions{Layout: layout, Clock: calendar.DateReelClock24, Today: constTime(initial)})
+		}, testkit.WithSize(520, 540), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		calClick(t, h.Tester, "Day")
+		h.Type("2")
+		h.Type("0")
+		if got := state.Draft(); !got.Equal(initial.AddDate(0, 0, 19)) {
+			t.Errorf("layout %v: October 20 draft = %v, want 02:30", layout, got)
+		}
+	}
+}
