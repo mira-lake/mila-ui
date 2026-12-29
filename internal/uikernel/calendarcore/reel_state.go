@@ -565,7 +565,7 @@ func (s *ReelState) ApplySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 	if !snapActive && s.Cols[colIdx].Dragging {
 		base = s.DragOriginDraft
 	}
-	s.applySlot(colIdx, specs, rawSlot, snapActive, p, base, base, nil)
+	s.applySlot(colIdx, specs, rawSlot, snapActive, p, base, base)
 }
 
 // ApplySlotFrom applies rawSlot using the draft from the start of typeahead.
@@ -582,7 +582,7 @@ func (s *ReelState) ApplySlotFrom(colIdx int, specs []ReelColSpec, rawSlot int, 
 	if specs[colIdx].Kind == ReelColCalendarDay {
 		date = s.Draft
 	}
-	s.applySlot(colIdx, specs, rawSlot, true, p, date, base, nil)
+	s.applySlot(colIdx, specs, rawSlot, true, p, date, base)
 }
 
 // ReleaseDrag snaps a drag or fling from the same draft used by its previews.
@@ -591,19 +591,10 @@ func (s *ReelState) ReleaseDrag(colIdx int, specs []ReelColSpec, slot int, p Ree
 		return
 	}
 	s.Cols[colIdx].Dragging = false
-	s.applySlot(colIdx, specs, slot, true, p, s.DragOriginDraft, s.DragOriginDraft, nil)
+	s.applySlot(colIdx, specs, slot, true, p, s.DragOriginDraft, s.DragOriginDraft)
 }
 
-// PreviewSlot uses a dependency-tracked resolver for dynamic constraints.
-// Releases and discrete edits always resolve directly against the live domain.
-func (s *ReelState) PreviewSlot(colIdx int, specs []ReelColSpec, slot int, p ReelDomain, resolve func(time.Time) (time.Time, bool)) {
-	if colIdx < 0 || colIdx >= len(specs) || colIdx >= MaxReelColumns || !s.Cols[colIdx].Dragging {
-		return
-	}
-	s.applySlot(colIdx, specs, slot, false, p, s.DragOriginDraft, s.DragOriginDraft, resolve)
-}
-
-func (s *ReelState) applySlot(colIdx int, specs []ReelColSpec, rawSlot int, snapActive bool, p ReelDomain, base, clock time.Time, resolve func(time.Time) (time.Time, bool)) {
+func (s *ReelState) applySlot(colIdx int, specs []ReelColSpec, rawSlot int, snapActive bool, p ReelDomain, base, clock time.Time) {
 	sp := specs[colIdx]
 	col := &s.Cols[colIdx]
 	if !snapActive {
@@ -617,10 +608,7 @@ func (s *ReelState) applySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 	candidate, clampedRaw, ok := p.candidateForSlot(base, clock, sp, rawSlot)
 	resolved := s.Draft
 	if ok && !SameWallMoment(candidate, s.Draft) {
-		if resolve == nil {
-			resolve = p.Resolve
-		}
-		if next, resolvedOK := resolve(candidate); resolvedOK {
+		if next, resolvedOK := p.Resolve(candidate); resolvedOK {
 			resolved = next
 		}
 	}

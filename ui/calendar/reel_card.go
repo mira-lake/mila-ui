@@ -89,7 +89,6 @@ type reelCardCtrl struct {
 	dragAborters    map[string]func() bool
 	dragRetirers    map[string]func()
 	snapMemo        ui.Reader[*reelCardSnap]
-	resolvePreview  func(time.Time) (time.Time, bool)
 }
 
 func (ctrl *reelCardCtrl) abortAllDrags() {
@@ -338,7 +337,6 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 			}
 			return -1
 		}
-		consChanged := state.core.ConstraintGen != cs.gen
 		state.core.ConstraintGen = cs.gen
 		valid := false
 		if popupLive == nil || ui.Untrack(popupLive) {
@@ -356,7 +354,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		copy(specs, specsSlice)
 
 		// DisabledDate may depend on signals read only for the held slot.
-		if (consChanged || cons.DisabledDate != nil) && !unavailable && !readOnly {
+		if !unavailable && !readOnly {
 			for i := range specs {
 				if i >= calendarcore.MaxReelColumns {
 					break
@@ -411,27 +409,6 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 			accent:        accent,
 		}
 	}, nil)
-
-	// A predicate may read signals only for the day under the pointer.
-	// Track the actual search, including all rejected intermediate days.
-	if o.Layout != DateReelTime && o.Constraints != nil {
-		candidate := ui.NewSignal(time.Time{}).OwnedWrite()
-		resolved := ui.NewMemo(func() time.Time {
-			sn := ctrl.snapMemo.Get()
-			if sn == nil {
-				return time.Time{}
-			}
-			if next, ok := sn.domain.Resolve(candidate.Get()); ok {
-				return next
-			}
-			return time.Time{}
-		})
-		ctrl.resolvePreview = func(t time.Time) (time.Time, bool) {
-			candidate.Set(t)
-			next := resolved.Peek()
-			return next, !next.IsZero()
-		}
-	}
 
 	ctrl.labelMemo = ui.NewMemo(func() string {
 		if l := prop.ReadText(o.Label); l != "" {

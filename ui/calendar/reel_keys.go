@@ -358,14 +358,11 @@ func bindReelDrumPointer(
 				col.SyncDragBase(motion.anim.Peek())
 			}
 			dy := tracker.push(c.Now(), ly)
-			prevDraft := sn.state.core.Draft
-			trackSlot := false
-			if rawSlot, apply := col.UpdateDrag(dy, sn.rowH); apply {
+			rawSlot, apply := col.UpdateDrag(dy, sn.rowH)
+			if apply {
 				ctrl.lastEdited = colKey
-				trackSlot = sn.domain.Constraints.DisabledDate != nil && (!col.HasDragRawSlot || col.LastDragRawSlot != rawSlot)
-				sn.state.core.PreviewSlot(idx, sn.specs, rawSlot, sn.domain, ctrl.resolvePreview)
 			}
-			if trackSlot || !calendarcore.SameWallMoment(prevDraft, sn.state.core.Draft) {
+			if apply && (!col.HasDragRawSlot || col.LastDragRawSlot != rawSlot) {
 				sn.state.bump()
 			} else if col.DragMoved {
 				motion.sync(col, sn.domain, spec, sn.state.core.Draft, sn.reduced, false)
