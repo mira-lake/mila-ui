@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -89,6 +90,11 @@ func renderFilesTreePane(
 				Label:       searchLabel,
 				Placeholder: searchLabel,
 				Size:        button.Small,
+			}).OnTextKey(func(k ui.TextKey) bool {
+				if k.Mods != 0 || k.Key != ui.KeyDown && k.Key != ui.KeyEnter {
+					return false
+				}
+				return filetreecore.EnterResults(&state.Tree, k.Key == ui.KeyEnter)
 			}).Key("files-search").Style(s.Width(s.Fill), s.MinWidth(0)).Ref(&state.searchHandle)
 			searchEl.OnFocus(func(focused bool) { idle.Set(!focused) })
 		}).Style(s.Width(s.Fill), s.MinWidth(0))

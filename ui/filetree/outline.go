@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -117,6 +118,8 @@ func (rt *treeRuntime) mountTreeElement() {
 		},
 	)
 	rt.tr = tr
+	st := rt.st
+	filetreecore.BindSearch(&st.resultTarget, func(submit bool) bool { return st.enterResults(submit) })
 
 	// The owner may outlive the native list. Snapshot its committed range
 	// even when scrolling only repositions already painted rows, and sync
@@ -888,4 +891,42 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 			}
 		}
 	}
+}
+
+// Descend through matching ancestors, which are visible for context but
+// should not receive Enter instead of the matching file.
+func (st *State) enterResults(submit bool) bool {
+	m := st.prepare()
+	if m.query == "" {
+		return false
+	}
+	var first string
+	m.Visible(&m.open, func(key string) bool {
+		if n := m.node(key); n != nil && !n.Directory {
+			if first == "" {
+				first = key
+				return submit
+			}
+			first = ""
+			return false
+		}
+		return true
+	})
+	if first == "" {
+		return false
+	}
+	for _, rt := range m.views {
+		if rt.tr == nil || !rt.tr.Valid() || !rt.canActFor(st, m) {
+			continue
+		}
+		if submit {
+			rt.submitRow(st, m, first, true)
+		} else {
+			st.SetSelected(m.keys.item(first).ID)
+			rt.reconcileScrollAndSelection(st, m)
+			rt.tr.Focus()
+		}
+		return true
+	}
+	return false
 }

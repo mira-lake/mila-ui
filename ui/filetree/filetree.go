@@ -4,6 +4,7 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 )
 
 // FileNode is a caller-owned file or directory snapshot. IDs are stable within
@@ -87,6 +88,7 @@ type FileSubscription struct {
 // source's roots. All methods are nil-safe and window-free safe. Snapshot
 // nesting beyond 256 levels is pruned at depth 256.
 type State struct {
+	resultTarget
 	// Ref is the default file source applied to root nodes without an explicit FileNode.Ref.
 	Ref FileRef
 	// CWD is the host-supplied current working directory path.
@@ -586,3 +588,5 @@ func (s *State) CancelReads() {
 		s.Invalidate()
 	}
 }
+
+type resultTarget = filetreecore.SearchTarget

@@ -919,3 +919,27 @@ func TestFilesPanelHeaderPathClickCopyNotifiesOnlyOnSuccess(t *testing.T) {
 		t.Fatalf("clipboard = %q, want /workspace/demo/docs/guide.md", got)
 	}
 }
+
+func TestFileSearchEnter(t *testing.T) {
+	for _, down := range []bool{false, true} {
+		var st filepanel.State
+		selected := ""
+		node := &filetree.FileNode{ID: "m", Name: "matrix.md", Path: "docs/matrix.md"}
+		data := filepanel.Data{Tree: []*filetree.FileNode{{ID: "docs", Name: "docs", Path: "docs", Directory: true, Loaded: true, Expanded: true, Children: []*filetree.FileNode{node}}}}
+		tt := newFilesTester(t, &st, &data, &filepanel.Options{OnSelectFile: func(p string) { selected = p }}, theme.AppearanceLight, 900, 540, "en")
+		if err := tt.Click("Search files"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("matr")
+		tt.Frame()
+		if down {
+			tt.Key(0, ui.KeyDown)
+			tt.Frame()
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if selected != node.Path {
+			t.Errorf("down %v: selected %q", down, selected)
+		}
+	}
+}
