@@ -292,3 +292,62 @@ func TestFileCursorOnlyMoveSurvivesInvalidate(t *testing.T) {
 		t.Fatalf("opened %q instead of cursor row", opened)
 	}
 }
+
+func TestPendingSelectionStaysWithSource(t *testing.T) {
+	for _, mode := range []string{"Reveal", "SetSelected"} {
+		t.Run(mode, func(t *testing.T) {
+			st := filetree.State{Ref: filetree.FileRef{Source: "A"}, Nodes: []*filetree.FileNode{
+				{ID: "old", Name: "old.go", Path: "/old.go"},
+				{ID: "n", Name: "next.go", Path: "/next.go"},
+			}}
+			var opened string
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{
+					OnActivate: func(i filetree.Item, permanent bool) {
+						if permanent {
+							opened = i.Ref.Path
+						}
+					},
+				})
+			}, testkit.WithSize(500, 400))
+
+			h.MustClick("old.go")
+			if st.Selected != "old" {
+				t.Fatal("missing initial cursor")
+			}
+
+			ui.NewStore(struct{}{}).Update(func(*struct{}) {
+				if mode == "SetSelected" {
+					st.SetSelected("n")
+				} else if !st.Reveal(st.Item(st.Nodes[1])) {
+					t.Fatal("Reveal failed")
+				}
+				st.Ref.Source = "B"
+				st.Replace([]*filetree.FileNode{
+					{ID: "n", Name: "new.go", Path: "/new.go"},
+				})
+			})
+
+			h.Frame()
+			h.Key(0, ui.KeyEnter)
+
+			if st.Selected != "" || len(st.Selection()) != 0 || opened != "" {
+				t.Fatalf("cursor=%q selection=%v opened=%q",
+					st.Selected, st.Selection(), opened)
+			}
+		})
+	}
+}
+
+func TestInitialSelectionAfterModelRead(t *testing.T) {
+	n := &filetree.FileNode{ID: "a", Name: "a", Path: "/a", Directory: true}
+	st := filetree.State{Nodes: []*filetree.FileNode{n}}
+	if !st.IsDirectory(st.Item(n)) {
+		t.Fatal("missing directory")
+	}
+	st.Selected = n.ID
+	testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{}) }).Frame()
+	if got := st.Selection(); len(got) != 1 || got[0] != st.Item(n) {
+		t.Fatalf("selection=%v", got)
+	}
+}

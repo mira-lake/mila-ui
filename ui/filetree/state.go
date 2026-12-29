@@ -121,6 +121,7 @@ type fileTreeModel struct {
 	open            stringSet
 	chosen          stringSet
 	cursor          string
+	mounted         bool
 	pendingSelect   bool
 	reveal          Item
 	scrollRevealKey string
@@ -170,6 +171,11 @@ func (m *fileTreeModel) nodeForItem(item Item) *FileNode {
 }
 
 func (m *fileTreeModel) attachView(rt *treeRuntime) {
+	if !m.mounted {
+		// A model read can precede initialization of State.Selected.
+		m.mounted = true
+		m.pendingSelect = m.pendingSelect || rt.st.Selected != ""
+	}
 	rt.resumeTopKey = ""
 	rt.visibleFirst, rt.visibleLast, rt.visibleTopKey = 0, 0, ""
 	rt.scrollRequested = false
@@ -371,7 +377,7 @@ func (s *State) model() *fileTreeModel {
 	}
 	ref := s.observeRef()
 	if s.view == nil || s.view.ref != ref {
-		if s.view != nil && !s.view.pendingSelect && fileTreeSource(ref) != fileTreeSource(s.view.ref) {
+		if s.view != nil && fileTreeSource(ref) != fileTreeSource(s.view.ref) {
 			s.Selected = ""
 		}
 		s.nextModelID++
