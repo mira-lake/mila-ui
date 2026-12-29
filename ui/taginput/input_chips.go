@@ -145,9 +145,12 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 	// Native blur commits the preedit before release. Leave focus with the
 	// composing client and transfer it only for ordinary presses.
 	chip.KeepFocus().OnHover(hovered.Set).OnPress(func(down bool) {
+		if down && composing() {
+			return
+		}
 		pressed.Set(down)
-		if down && !composing() && !chip.Focused() {
-			chip.Focus()
+		if down && !chip.Focused() {
+			chip.Focus(ui.FocusOptions{NoRing: true})
 		}
 	})
 	chip.OnFocus(func(focused bool) {
