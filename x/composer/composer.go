@@ -153,7 +153,8 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 	if !state.syncActionDraft(text, files) {
 		return true
 	}
-	if syncing || state.Text != text {
+	syncing = syncing || state.Text != text
+	if syncing {
 		// Removing a stale anchor may synchronously change host validation.
 		if !b.current() {
 			return false
@@ -164,9 +165,13 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 		}
 		text = state.Text
 	}
+	backing := files
+	if checkout {
+		backing = state.draftFiles()
+	}
 	for _, ref := range state.ed.refs {
-		if ref.Trigger == composercore.TriggerAttachment && !state.hasBackingAnchorTarget(files, ref.ID, anchorFromRef(ref).Category) {
-			return false
+		if ref.Trigger == composercore.TriggerAttachment && !state.hasBackingAnchorTarget(backing, ref.ID, anchorFromRef(ref).Category) {
+			return syncing
 		}
 	}
 	if checkout {
@@ -202,7 +207,7 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 	}
 	b.stopGuard.clear()
 	if pointer {
-		b.stopGuard.slot = state.editorSlotKey()
+		b.stopGuard.slot = state.DraftSlotIndex()
 		b.stopGuard.until = b.ctx.Now().Add(pointerStopWindow)
 	}
 	b.sendRevision.Set(b.sendRevision.Peek() + 1)
@@ -219,6 +224,10 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 		attachmentData:   readData,
 	})
 	state.orch.orchUserEnqueue = false
+	// A submit callback can deliberately move focus out of the editor.
+	if b.current() && b.editor != nil && !b.editor.Focused() {
+		state.ed.pendingFocusEditor = false
+	}
 	if !b.current() {
 		return false
 	}

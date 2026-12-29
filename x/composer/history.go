@@ -86,12 +86,14 @@ func (s *State) trimHistoryData() {
 	left := budget
 	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
 		h := &s.ed.refArchive[i].materials
-		for _, file := range h.files {
-			left -= len(file.Entry.Data)
-		}
-		if left < 0 {
-			h.files = nil
-		}
+		h.files = slices.DeleteFunc(h.files, func(file dropzonecore.HistoryItem) bool {
+			n := len(file.Entry.Data)
+			if n > left {
+				return true
+			}
+			left -= n
+			return false
+		})
 	}
 }
 
@@ -268,16 +270,25 @@ func (s *State) restoreArchivedRefsIfMatched() {
 	}
 }
 
+func (s *State) retireReferencedDraft() {
+	if len(s.ed.refs) > 0 || len(s.ed.refArchive) > 0 || len(s.att.pastedSnippets) > 0 || len(s.att.draftAttachments) > 0 || s.draftFiles().Len() > 0 {
+		s.retireMaterialHistory()
+	}
+}
+
+func (s *State) releaseFileHistory() {
+	for i := range s.ed.refArchive {
+		s.ed.refArchive[i].materials.files = nil
+	}
+}
+
 // Retire the native snapshots too. Replacing only the display signal would
 // allow undo in the next draft to bring back text without its materials.
 func (s *State) retireMaterialHistory() {
-	if len(s.ed.refArchive) == 0 && len(s.att.attachmentAnchors) == 0 {
-		return
-	}
 	s.ed.refArchive = nil
 	s.ed.pendingHistory = false
 	if s.ed.editorHandle.Valid() {
-		s.ed.pendingFocusEditor = s.ed.editorHandle.Focused()
+		s.ed.pendingFocusEditor = s.ed.pendingFocusEditor || s.ed.editorHandle.Focused()
 		s.tray.draftBox.editorEpoch++
 	}
 }

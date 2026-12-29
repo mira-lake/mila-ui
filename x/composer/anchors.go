@@ -473,10 +473,11 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 // the host. Retire only the anchors that belonged to the previous selection.
 func (s *State) pruneHiddenFileAnchors() {
 	files := s.tray.draftBox.fileSource.Value()
-	if files == nil || len(s.att.knownFileIDs) == 0 {
-		return
-	}
-	if !s.currentFileSelection(files) {
+	if !s.currentFileSelection(files) || files.Closed() {
+		s.releaseFileHistory()
+		if len(s.att.knownFileIDs) == 0 {
+			return
+		}
 		s.pruneFileAnchors(nil, true)
 		s.att.knownFileIDs = nil
 		return

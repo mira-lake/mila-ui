@@ -64,6 +64,7 @@ func (s *State) ReplaceDraft(text string) {
 		return
 	}
 	defer s.Refresh()
+	s.retireReferencedDraft()
 	s.replaceDraft(text, nil)
 }
 
@@ -78,6 +79,7 @@ func (s *State) ReplaceDraftWithReferences(text string, refs []Reference) {
 		return
 	}
 	defer s.Refresh()
+	s.retireReferencedDraft()
 	s.replaceDraft(text, restoreTrackedReferences(text, refs))
 }
 

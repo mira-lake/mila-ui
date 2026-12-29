@@ -713,6 +713,7 @@ func (s *State) ClearAttachments(files *dropzone.State) {
 	if s == nil || s.closed {
 		return
 	}
+	s.retireMaterialHistory()
 	s.clearAttachmentsNoRefresh(files)
 	s.Refresh()
 }

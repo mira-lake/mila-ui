@@ -192,9 +192,7 @@ func (s *State) bindFileSelection(files *dropzone.State) {
 		if len(s.att.knownFileIDs) > 0 {
 			s.pruneFileAnchors(nil, true)
 		}
-		for i := range s.ed.refArchive {
-			s.ed.refArchive[i].materials.files = nil
-		}
+		s.releaseFileHistory()
 		s.att.knownFileIDs = nil
 		s.att.knownFilesSynced = false
 	}
