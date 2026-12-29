@@ -185,12 +185,12 @@ func TestResolveCallFrame(t *testing.T) {
 	}
 
 	busyOutline := ResolveCallFrame(CallFrameInput{Busy: true})
-	if !busyOutline.ShowActivityOutline || busyOutline.Edge != BorderSubtle {
+	if !busyOutline.ShowActivityOutline || !busyOutline.ShowRunningFrame || busyOutline.Edge != BorderSubtle {
 		t.Fatalf("busy collapsed should show activity outline: %+v", busyOutline)
 	}
 	busySuppressed := ResolveCallFrame(CallFrameInput{Busy: true, ActivityMarkerOnly: true})
-	if busySuppressed.ShowActivityOutline {
-		t.Fatalf("ActivityMarkerOnly should suppress activity outline: %+v", busySuppressed)
+	if busySuppressed.ShowActivityOutline || !busySuppressed.ShowRunningFrame {
+		t.Fatalf("ActivityMarkerOnly should suppress only the outline: %+v", busySuppressed)
 	}
 }
 
@@ -403,5 +403,16 @@ func TestSuppressedBusyStatusLabel(t *testing.T) {
 				t.Fatalf("want unknown label %v with busy indicator hidden: %+v", tc.wantUnknown, h)
 			}
 		})
+	}
+}
+
+func TestRunningFrameExclusions(t *testing.T) {
+	for _, in := range []CallFrameInput{
+		{Busy: true, Attention: true}, {Busy: true, AttentionFrame: true}, {Busy: true, SoftAttention: true},
+		{Busy: true, RetryField: true}, {Busy: true, CompactionField: true}, {Busy: true, RecapBeam: true},
+	} {
+		if ResolveCallFrame(in).ShowRunningFrame {
+			t.Errorf("unexpected running frame for %+v", in)
+		}
 	}
 }

@@ -32,7 +32,7 @@ Tool calls, translated reasoning, execution groups, and conversation recaps.
 ## Key Contracts & Pitfalls
 
 - Share `NameWidth` (default 92 DIP) to align sibling summaries. Narrow rows shrink the summary, then drop padding or show only the icon before clipping `Status`. `CompactStatus` shortens the badge but keeps full hover and accessible text.
-- `Busy` lightly tints rows (brighter borders on OLED). Failure and waiting take priority. `Attention` uses a warning frame. `SoftAttention` keeps a neutral frame and amber dot.
+- `Busy` lightly tints rows (brighter borders on OLED). Pending calls defer `Failed` colors. `Attention` uses a warning frame. `SoftAttention` keeps a neutral frame and amber dot.
 - Pass `GroupOptions.FollowingText` when assistant prose arrives after the stage, `Reading` to protect an expanded child from auto-collapse, and `RevealIDs` to admit attention-requesting rows through active filters.
 - Hover or focus the header or button to reveal `TrailingAction` in place. Removing a focused summary or trailing action returns focus to the disclosure when present. Only `Actions` keeps a quiet row framed. Leading icon hover animation runs only on interactive or running cards. Collapsed `Group` headers prioritize failure > running > completed. Use `icons.ShieldBan`, `CircleSlash`, `CircleSlash2`, or `CirclePause` in `StatusIcon` for denied or paused outcomes.
 - `GroupFilterPriority` ranks urgent categories first (`Pending` > `Failed` > `Running` > `Completed`) so completed filters fold into the overflow menu before pending/failed ones.

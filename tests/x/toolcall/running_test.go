@@ -43,9 +43,9 @@ func checkRunningRowFrame(t *testing.T, mode theme.AppearanceMode, style toolcal
 	}
 	idle, edge := sample(20), sample(8)
 	busy.Set(true)
-	running := sample(20)
+	running, runningEdge := sample(20), sample(8)
 	if mode == theme.AppearanceBlack {
-		active := sample(8)
+		active := runningEdge
 		if running != idle || active.R <= edge.R || active.R >= tok.Border.FrameFocus.R || active.R != active.G || active.G != active.B {
 			t.Errorf("black row face %v -> %v, edge %v -> %v", idle, running, edge, active)
 		}
@@ -60,16 +60,18 @@ func checkRunningRowFrame(t *testing.T, mode theme.AppearanceMode, style toolcal
 	done.Set(false)
 	busy.Set(true)
 	failed.Set(true)
-	overlap := sample(20)
+	if face, border := sample(20), sample(8); face != running || border != runningEdge {
+		t.Errorf("pending failure changed running face/edge to %v/%v, want %v/%v", face, border, running, runningEdge)
+	}
 	busy.Set(false)
 	failure := sample(20)
-	if overlap != failure {
-		t.Errorf("busy failure %v, want %v", overlap, failure)
+	if sample(8) == runningEdge || failure != tok.RestingSurface(theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)) {
+		t.Error("failure did not take over the frame after running stopped")
 	}
 	failed.Set(false)
 	busy.Set(true)
 	waiting.Set(true)
-	overlap = sample(20)
+	overlap := sample(20)
 	busy.Set(false)
 	warning := sample(20)
 	if overlap != warning {
@@ -129,4 +131,51 @@ func TestRunningRowAccentAndPress(t *testing.T) {
 	if !open.Peek() {
 		t.Error("running row did not expand")
 	}
+}
+
+type rowPaint struct{ face, edge s.Color }
+
+func readRowPaint(h *testkit.Harness) rowPaint {
+	h.Frame()
+	im := h.Image()
+	face, edge := im.RGBAAt(210, 20), im.RGBAAt(210, 8)
+	return rowPaint{s.RGB(face.R, face.G, face.B), s.RGB(edge.R, edge.G, edge.B)}
+}
+
+func TestRunningSpecialFields(t *testing.T) {
+	for name, o := range map[string]toolcall.Options{
+		"retry":      {RetryField: prop.True},
+		"compaction": {CompactionField: prop.True},
+		"recap":      {RecapBeam: prop.True},
+		"soft":       {SoftAttention: prop.True},
+	} {
+		t.Run(name, func(t *testing.T) {
+			failed := ui.NewSignal(false)
+			o.Name, o.Busy, o.Failed = prop.Str("Run"), prop.True, failed.Get
+			h := testkit.NewCanvas(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() { toolcall.ToolCall(nil, o) })
+			}, testkit.WithMode(theme.AppearanceDark), testkit.WithSize(420, 90), testkit.WithReduceMotion(true))
+			before := readRowPaint(h)
+			failed.Set(true)
+			if got := readRowPaint(h); got != before {
+				t.Errorf("pending failure changed field paint from %v to %v", before, got)
+			}
+		})
+	}
+}
+
+func TestRunningNonDisclosurePress(t *testing.T) {
+	h := testkit.NewCanvas(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() {
+			toolcall.ToolCall(nil, toolcall.Options{Name: prop.Str("Run"), Busy: prop.True})
+		})
+	}, testkit.WithMode(theme.AppearanceDark), testkit.WithSize(420, 90), testkit.WithReduceMotion(true))
+	rest := readRowPaint(h)
+	p := ui.Point{X: 210, Y: 20}
+	h.MoveTo(p)
+	h.Press(p, 0)
+	if got := readRowPaint(h); got != rest {
+		t.Errorf("non-disclosure press changed paint from %v to %v", rest, got)
+	}
+	h.Release(p)
 }

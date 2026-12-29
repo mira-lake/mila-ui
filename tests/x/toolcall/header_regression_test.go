@@ -182,7 +182,7 @@ func TestDisclosureOutsideClip(t *testing.T) {
 }
 
 func TestPendingStatusTakesPrecedenceOverFailure(t *testing.T) {
-	for _, kind := range []string{"attention", "soft", "busy-frame"} {
+	for _, kind := range []string{"attention", "soft", "busy", "busy-frame"} {
 		t.Run(kind, func(t *testing.T) {
 			failed := ui.NewSignal(false)
 			h := testkit.New(t, func() {
@@ -191,7 +191,7 @@ func TestPendingStatusTakesPrecedenceOverFailure(t *testing.T) {
 					Icon: icons.Terminal(), StatusIcon: icons.Clock,
 					Failed: failed.Get, Attention: prop.Flag(kind == "attention"),
 					SoftAttention:  prop.Flag(kind == "soft"),
-					Busy:           prop.Flag(kind == "busy-frame"),
+					Busy:           prop.Flag(kind == "busy" || kind == "busy-frame"),
 					AttentionFrame: prop.Flag(kind == "busy-frame"),
 				})
 			}, testkit.WithSize(440, 100), testkit.WithReduceMotion(true))

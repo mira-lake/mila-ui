@@ -334,7 +334,6 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 	c := ui.Current()
 	alive := true
 
-	failed := o.Failed
 	o.Failed = failureFlag(o.Failed, o.Busy, o.Attention, o.SoftAttention)
 	hasDetail := o.Detail != nil
 	hasActions := o.Actions != nil
@@ -368,13 +367,9 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 		}
 	})
 
-	type rowFrame struct {
-		cardcore.CallFramePlan
-		running bool
-	}
-	framePlanMemo := ui.NewMemo(func() rowFrame {
+	framePlanMemo := ui.NewMemo(func() cardcore.CallFramePlan {
 		tok := tokens.Get()
-		in := cardcore.CallFrameInput{
+		return cardcore.ResolveCallFrame(cardcore.CallFrameInput{
 			Style:              cardcore.CallStyle(o.Style),
 			Busy:               prop.ReadBool(o.Busy),
 			SoftAttention:      prop.ReadBool(o.SoftAttention),
@@ -391,21 +386,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 			Hovered:            rootHovered.Get(),
 			Disabled:           hostDisabled.Get(),
 			StrokeElevation:    tok.Traits.StrokeElevation,
-		}
-		value := rowFrame{CallFramePlan: cardcore.ResolveCallFrame(in)}
-		if !in.Busy || in.SoftAttention || value.Fill == cardcore.SurfaceWarning {
-			return value
-		}
-		// Failure can arrive before Busy clears. Keep the pending marker and
-		// outline during that handoff, but show the failure face immediately.
-		if prop.ReadBool(failed) {
-			value.Fill = cardcore.SurfaceDanger
-			value.CompositeOverBase = in.ShowingDetail
-			value.CompositeOverCanvas = !in.ShowingDetail
-		} else {
-			value.running = !in.RetryField && !in.CompactionField && !in.RecapBeam
-		}
-		return value
+		})
 	})
 
 	root.Style(s.Dynamic(func() s.Attr {
@@ -444,7 +425,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 				attrs = append(attrs, s.Shadow(s.BoxShadow{}))
 			}
 		}
-		if fp.running {
+		if fp.ShowRunningFrame {
 			attrs = append(attrs, tok.RunningFrameStyle(fill))
 		}
 		return s.Of(attrs...)
