@@ -57,27 +57,15 @@ func (in catalogInputs) build() (componentCatalog, error) {
 	if err != nil {
 		return componentCatalog{}, err
 	}
-	g, err := in.parseGallery(packages)
-	if err != nil {
-		return componentCatalog{}, err
-	}
 	asset := in.examples.decode()
-	registrations, err := g.registrations()
-	if err != nil {
-		return componentCatalog{}, err
-	}
-	modules, err := g.navigation(registrations, packages, asset)
-	if err != nil {
-		return componentCatalog{}, err
-	}
-	aliases, err := g.discoveryAliases()
+	modules, aliases, err := in.galleryData(packages, asset)
 	if err != nil {
 		return componentCatalog{}, err
 	}
 	catalog := componentCatalog{
 		modules: modules, packages: packages, aliases: aliases, assetStatus: asset.status,
 		guides: buildGuideCatalog(in.guides, modules),
-		byCode: make(map[string]form, len(registrations)),
+		byCode: make(map[string]form),
 	}
 	for _, module := range modules {
 		for _, entry := range module.forms {
@@ -85,6 +73,26 @@ func (in catalogInputs) build() (componentCatalog, error) {
 		}
 	}
 	return catalog, nil
+}
+
+func (in catalogInputs) galleryData(packages publicPackages, asset galleryExamples) ([]catalogModule, map[string][]string, error) {
+	if in.snapshot != nil {
+		return decodeGallerySnapshot(in.snapshot, packages, asset)
+	}
+	g, err := in.parseGallery(packages)
+	if err != nil {
+		return nil, nil, err
+	}
+	registrations, err := g.registrations()
+	if err != nil {
+		return nil, nil, err
+	}
+	modules, err := g.navigation(registrations, packages, asset)
+	if err != nil {
+		return nil, nil, err
+	}
+	aliases, err := g.discoveryAliases()
+	return modules, aliases, err
 }
 
 func (g *gallerySource) registrations() (map[string]bindings, error) {

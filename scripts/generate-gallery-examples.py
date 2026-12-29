@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate compiled Gallery examples and record default English Gallery usage."""
+"""Generate compiled Gallery examples and export MCP examples and Gallery metadata."""
 
 import argparse
 import os
@@ -15,6 +15,7 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     env = dict(os.environ, CGO_ENABLED="0")
+    env.pop("MILA_GALLERY_SNAPSHOT_OUT", None)
 
     gen_command = [
         sys.executable, "scripts/build_job.py", "--",
@@ -44,7 +45,19 @@ def main():
                 return 1
         else:
             output.replace(asset)
-    return 0
+
+        snapshot = asset.with_name("gallery-snapshot.json")
+        command = [
+            sys.executable, "scripts/build_job.py", "--",
+            "go", "test", "-count=1", "-run", "^TestGallerySnapshot$", "./cmd/mila-ui-mcp",
+        ]
+        if not args.check:
+            output = Path(directory) / snapshot.name
+            env["MILA_GALLERY_SNAPSHOT_OUT"] = str(output)
+        result = subprocess.run(command, cwd=root, env=env, check=False)
+        if not result.returncode and not args.check:
+            output.replace(snapshot)
+        return result.returncode
 
 
 if __name__ == "__main__":

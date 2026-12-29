@@ -149,6 +149,9 @@ def run_quick_isolated(args):
         isolated_env = dict(os.environ, GOWORK='off')
         subprocess.run(['go', 'build', '-o', os.devnull, *targets], cwd=root, env=isolated_env, check=True)
         subprocess.run(['go', 'vet', *targets], cwd=root, env=isolated_env, check=True)
+    if command[:2] == ['go', 'build']:
+        subprocess.run(['go', 'test', '-count=1', '-run', '^TestGallerySnapshot$', './cmd/mila-ui-mcp'],
+                       cwd=root, check=True)
     os.execvp(command[0], command)
 
 

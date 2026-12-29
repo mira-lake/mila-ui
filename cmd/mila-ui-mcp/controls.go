@@ -251,7 +251,7 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 		calls = append(calls, used...)
 		roots = append(roots, direct...)
 	}
-	if len(f.examples) == 0 || len(calls) == 0 && f.assetStatus == "unreadable" {
+	if g != nil && (len(f.examples) == 0 || len(calls) == 0 && f.assetStatus == "unreadable") {
 		calls = g.renderCalls(row, packages)
 	}
 	rendered, controls := map[string]bool{}, map[string]bool{}

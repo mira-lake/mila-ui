@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"hash"
 	"io"
 	"io/fs"
@@ -18,6 +19,7 @@ type catalogInputs struct {
 	packages []goPackageFiles
 	gallery  goPackageFiles
 	zh, en   []byte
+	snapshot []byte
 	examples exampleAsset
 	guides   []guideSourceFile
 }
@@ -239,17 +241,26 @@ func (s *inputScanner) scanCode() (catalogInputs, catalogVersion, error) {
 	s.addByte(0)
 
 	galleryEntries, err := fs.ReadDir(s.source, "internal/gallery")
-	if err != nil {
-		return in, version, err
-	}
-	if in.gallery, err = scanPackage("internal/gallery", galleryEntries); err != nil {
-		return in, version, err
-	}
-	if in.zh, err = s.addFile("internal/gallery/locales/zh-Hans.json", nil); err != nil {
-		return in, version, err
-	}
-	if in.en, err = s.addFile("internal/gallery/locales/en.json", nil); err != nil {
-		return in, version, err
+	if errors.Is(err, fs.ErrNotExist) {
+		// The Gallery is a nested module and is omitted from module zips.
+		s.addString(gallerySnapshotPath)
+		in.snapshot, err = s.addFile(gallerySnapshotPath, nil)
+		if err != nil {
+			return in, version, fmt.Errorf("read %s: %w; use --root with a full checkout", gallerySnapshotPath, err)
+		}
+	} else {
+		if err != nil {
+			return in, version, err
+		}
+		if in.gallery, err = scanPackage("internal/gallery", galleryEntries); err != nil {
+			return in, version, err
+		}
+		if in.zh, err = s.addFile("internal/gallery/locales/zh-Hans.json", nil); err != nil {
+			return in, version, err
+		}
+		if in.en, err = s.addFile("internal/gallery/locales/en.json", nil); err != nil {
+			return in, version, err
+		}
 	}
 	if s.stamp != nil {
 		err := s.stamp.record(s.source, galleryExamplesPath, nil)

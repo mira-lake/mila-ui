@@ -35,6 +35,9 @@ class ExampleScriptsTest(unittest.TestCase):
                     self.assertIn('--check', command)
                     self.assertEqual(set(directory.iterdir()), before[0])
                     return subprocess.CompletedProcess(command, gen_status)
+                if './cmd/mila-ui-mcp' in command:
+                    self.assertNotIn('MILA_GALLERY_SNAPSHOT_OUT', env)
+                    return subprocess.CompletedProcess(command, 0)
                 output = Path(env['MILA_GALLERY_EXAMPLES_OUT'])
                 self.assertEqual(output.parent.parent, scratch)
                 self.assertEqual(set(directory.iterdir()), before[0])
@@ -49,7 +52,7 @@ class ExampleScriptsTest(unittest.TestCase):
                     with self.subTest(status=status):
                         calls.clear()
                         self.assertEqual(main(), status)
-                        self.assertEqual(len(calls), 2)
+                        self.assertEqual(len(calls), 2 if status else 3)
                         self.assertIn('./internal/tools/genexamples', calls[0])
                         self.assertIn('^TestGenerateGalleryExamples$', calls[1])
                         self.assertEqual((set(directory.iterdir()), directory.stat().st_mtime_ns), before)
@@ -77,14 +80,20 @@ class ExampleScriptsTest(unittest.TestCase):
                 if 'genexamples' in ' '.join(command):
                     self.assertNotIn('--check', command)
                     return subprocess.CompletedProcess(command, 0)
-                Path(env['MILA_GALLERY_EXAMPLES_OUT']).write_bytes(b'fresh')
+                if './cmd/mila-ui-mcp' in command:
+                    self.assertEqual(asset.read_bytes(), b'fresh')
+                    Path(env['MILA_GALLERY_SNAPSHOT_OUT']).write_bytes(b'metadata')
+                else:
+                    Path(env['MILA_GALLERY_EXAMPLES_OUT']).write_bytes(b'fresh')
                 return subprocess.CompletedProcess(command, 0)
 
             with (patch.dict(main.__globals__, __file__=str(root/'scripts/generate-gallery-examples.py')),
                   patch.object(sys, 'argv', ['generate-gallery-examples.py']),
                   patch.object(subprocess, 'run', side_effect=generate)):
                 self.assertEqual(main(), 0)
-            self.assertEqual(len(calls), 2)
+            self.assertEqual(len(calls), 3)
+            self.assertIn('^TestGallerySnapshot$', calls[2])
+            self.assertEqual((directory/'gallery-snapshot.json').read_bytes(), b'metadata')
             self.assertIn('./internal/tools/genexamples', calls[0])
             self.assertIn('^TestGenerateGalleryExamples$', calls[1])
             self.assertEqual(asset.read_bytes(), b'fresh')
