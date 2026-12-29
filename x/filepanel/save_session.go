@@ -209,7 +209,7 @@ func (p *savePipeline) retire(q *saveSession) {
 	if p.paths[q.key.path] == q {
 		delete(p.paths, q.key.path)
 	}
-	q.flight = nil
+	q.flight, q.conflict, q.richReceipt = nil, nil, nil
 	q.buffer, q.markdown, q.editor = nil, nil, nil
 }
 
@@ -224,7 +224,7 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 	if q == nil {
 		p.discard(key.path, allEffects)
 		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}}
-		if release != nil {
+		if release != nil && (doc.Draft == nil || *doc.Draft == release()) {
 			q.hostDraft = release
 			p.notify(q, nil)
 		}

@@ -175,7 +175,9 @@ func (p *savePipeline) notify(q *saveSession, read func() string) {
 	if p.onSaved == nil {
 		// Only outstanding writes can settle between mounts. Retired
 		// sessions have already released their editors and snapshots.
-		if p.gate == nil && q.hostDraft != nil && read == nil && (q.reload || !q.dirty()) {
+		if p.gate != nil && read == nil {
+			q.hostDraft = nil
+		} else if p.gate == nil && q.hostDraft != nil && read == nil && (q.reload || !q.dirty()) {
 			p.releases = append(p.releases, draftRelease{q, q.hostDraft})
 			q.hostDraft = nil
 		}
