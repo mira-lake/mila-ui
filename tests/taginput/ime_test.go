@@ -483,3 +483,21 @@ func TestHostAddsDuplicateDuringCompletion(t *testing.T) {
 	f.Key(0, ui.KeyEnter)
 	f.check(t, "alph", 0, "alpha", " ALPH ")
 }
+
+func TestOtherChipPressDuringComposition(t *testing.T) {
+	for _, chip := range []bool{false, true} {
+		f := newIMEField(t, taginput.Options{})
+		f.values.Set([]string{"alpha", "beta"})
+		f.Frame()
+		if chip {
+			f.Key(0, ui.KeyBackspace)
+		}
+		f.Compose("ni", 2)
+		f.ClickAt(f.MustAccessByRole(ui.RoleButton, "Remove alpha").Bounds.Center())
+		if f.changes != 0 {
+			t.Errorf("chip=%t: removed during composition", chip)
+		} else if f.draft() != "" || (chip && !f.Focused("Remove beta")) || (!chip && !f.Focused("Tags")) {
+			t.Errorf("chip=%t: composition interrupted, draft=%q", chip, f.draft())
+		}
+	}
+}

@@ -122,18 +122,26 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 		ime.endChip(id)
 	})
 
+	composing := func() bool { return ime.chipMarked || kb.composing() }
 	var blurGen uint64
 	blocked := mount.GuardTargetRelease(chip, func() func() bool {
-		if !edits.canEdit() || ime.chipComposing(id) {
+		if !edits.canEdit() || composing() {
 			return func() bool { return false }
 		}
 		startBlur := blurGen
 		startCompose := ime.chipComposeGen
 		return func() bool {
-			return edits.canEdit() && !ime.chipComposing(id) && blurGen == startBlur && ime.chipComposeGen == startCompose
+			return edits.canEdit() && !composing() && blurGen == startBlur && ime.chipComposeGen == startCompose
 		}
 	})
-	chip.OnHover(hovered.Set).OnPress(pressed.Set)
+	// Native blur commits the preedit before release. Leave focus with the
+	// composing client and transfer it only for ordinary presses.
+	chip.KeepFocus().OnHover(hovered.Set).OnPress(func(down bool) {
+		pressed.Set(down)
+		if down && !composing() && !chip.Focused() {
+			chip.Focus()
+		}
+	})
 	chip.OnFocus(func(focused bool) {
 		if !focused {
 			blurGen++
@@ -142,7 +150,7 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 	})
 
 	remove := func() {
-		if !edits.canEdit() || !acceptsText(c, chip) || ime.chipComposing(id) {
+		if !edits.canEdit() || !acceptsText(c, chip) || composing() {
 			return
 		}
 		kb.focusEditor()
