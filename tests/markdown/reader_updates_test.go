@@ -472,3 +472,20 @@ func TestTaskReleaseAfterDocumentChange(t *testing.T) {
 		t.Errorf("fresh click: %d task callbacks", calls)
 	}
 }
+
+func TestClosingFindReturnsFocusToReader(t *testing.T) {
+	var st markdown.State
+	h := testkit.New(t, func() { markdown.Reader(&st, "hello", markdown.ReaderOptions{Find: true, Height: 160}) })
+	h.SetLocale("en")
+	h.Frame()
+	st.SetFindOpen(true)
+	h.SettleFrames(3)
+	if !h.Focused("Find text") {
+		t.Fatal("missing find focus")
+	}
+	st.SetFindOpen(false)
+	h.SettleFrames(3)
+	if !st.View().FocusWithin() {
+		t.Error("closing find lost focus")
+	}
+}

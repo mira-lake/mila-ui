@@ -359,6 +359,14 @@ func (m *readerBodyMount) buildScopedTree() ui.Element {
 
 func (m *readerBodyMount) buildFindBarSlot() {
 	find := m.find
+	// Observe the close before the dynamic slot removes the focused field.
+	readers.WatchBool(find.st.findOpenSignal().Get, func(open, wasOpen bool) {
+		if wasOpen && !open && find.isCurrentOwner() && find.bar.Valid() && ui.Untrack(find.bar.FocusWithin) && find.canFocus() {
+			if root, _ := m.currentView(); root.Valid() {
+				root.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		}
+	})
 	ui.DynamicOn(func() uint64 { return find.barKey() }, func(session uint64) {
 		if session == 0 {
 			find.field = nil
