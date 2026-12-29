@@ -32,17 +32,6 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 	if restore.scroll != state.Scroll || state.pendingLatest {
 		restore = sessionPlace{}
 	}
-	if restore.scroll != nil {
-		scroll := restore.scroll
-		ui.Watch(func() bool {
-			_, _, explicit := scroll.Target()
-			return explicit
-		}, func(explicit, _ bool) {
-			if explicit {
-				restore = sessionPlace{}
-			}
-		})
-	}
 	// A pending reveal can request new rows during an exit animation,
 	// after the list source and the column's layout bindings are gone.
 	retired := false
@@ -85,30 +74,71 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 	var pendingKey int
 	var footer bool
 	var appliedHeight float32
-	place := func(index int, height float32) {
-		pending, appliedHeight = index, height
-		jump.index = -1
+	cancel := func() {
+		restore = sessionPlace{}
+		pending, jump.index = -1, -1
+	}
+	// A native row request cannot be withdrawn before its first layout.
+	// Keep it here until the frame that will actually place it.
+	scroll := state.Scroll
+	type target struct {
+		x, y   float32
+		active bool
+	}
+	readTarget := func() target {
+		x, y, active := scroll.Target()
+		return target{x, y, active}
+	}
+	var earlier target
+	var placed bool
+	place := ui.OnFrame(func(ui.Frame) bool {
+		if pending < 0 || retired || earlier.active {
+			return false
+		}
+		placed = true
+		appliedHeight = list.Bounds().H
 		switch {
 		case footer:
-			list.ScrollTo(index, style.End)
-		case index > 0 && hasCompanion:
-			if height > 0 {
-				jump.index, jump.key, jump.placed = index, pendingKey, false
-				list.Reveal(index, -min(lane.top, height/2), height)
-			}
+			list.ScrollTo(pending, style.End)
+		case pending > 0 && hasCompanion && appliedHeight > 0:
+			jump.index, jump.key, jump.placed = pending, pendingKey, false
+			list.Reveal(pending, -min(lane.top, appliedHeight/2), appliedHeight)
 		default:
-			list.ScrollTo(index, style.Start)
+			list.ScrollTo(pending, style.Start)
 		}
-	}
+		return false
+	})
+	place.Stop()
+	ui.Watch(readTarget, func(now, _ target) {
+		if now.active {
+			if now != earlier {
+				cancel()
+			}
+		} else if pending >= 0 && earlier.active {
+			earlier = target{}
+			place.Start()
+		}
+	})
 	// Only read a live source in a binding. It can be suspended when
 	// an asynchronous page is unavailable during a frame callback.
 	placedItems := source.Static
+	var empty bool
 	if source.Live != nil {
 		readers.WatchFunc(read, func(items, _ []T) {
 			placedItems = items
-			if pending >= 0 {
-				if index := resolve(items, pending, pendingKey); index != pending {
-					place(index, list.Bounds().H)
+			if len(items) == 0 {
+				// The native list keeps its last anchor key even across an
+				// empty layout. A refilled transcript starts afresh.
+				empty = true
+				list.KeepOffset(true)
+				cancel()
+				state.listPlace = sessionPlace{}
+			} else if pending >= 0 {
+				if index := resolve(items, pending, pendingKey); index < 0 {
+					cancel()
+				} else if index != pending {
+					pending, placed = index, false
+					place.Start()
 				}
 			}
 		}, nil)
@@ -122,9 +152,17 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 			return
 		}
 		items := placedItems
+		if empty && len(items) > 0 {
+			empty = false
+			list.KeepOffset(false)
+		}
 		if pending >= 0 {
+			if !placed {
+				return
+			}
 			if !footer && hasCompanion && pending > 0 && h != appliedHeight {
-				place(pending, h)
+				placed = false
+				place.Start()
 				return
 			}
 			pending = -1
@@ -160,9 +198,10 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 		})
 	}
 	return &sessionList{
-		track: list.Element,
-		atEnd: list.AtEnd,
-		hold:  list.HoldPlace,
+		track:  list.Element,
+		cancel: cancel,
+		atEnd:  list.AtEnd,
+		hold:   list.HoldPlace,
 		restore: func(at sessionPlace) {
 			if index := resolve(placedItems, at.index, at.key); index >= 0 {
 				list.Reveal(index, at.offset, list.Bounds().H)
@@ -170,13 +209,11 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 		},
 		scrollBy: list.ScrollBy,
 		follow: func(latest bool) {
-			if latest {
-				restore = sessionPlace{}
-			}
-			pending = -1
-			jump.index = -1
 			list.FollowEnd()
-			if !latest {
+			if latest {
+				cancel()
+				list.ScrollToEnd()
+			} else {
 				list.HoldPlace()
 			}
 		},
@@ -185,9 +222,10 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 			if index < 0 || index >= len(items) {
 				return false
 			}
-			restore = sessionPlace{}
-			pendingKey, footer = key(items[index]), end
-			place(index, list.Bounds().H)
+			cancel()
+			earlier = ui.Untrack(readTarget)
+			pending, pendingKey, footer, placed = index, key(items[index]), end, false
+			place.Start()
 			return true
 		},
 	}
@@ -254,6 +292,7 @@ func (s *State) ScrollToRowEnd(index int) bool {
 // Separate the typed item source from the canvas's per-mount commands.
 type sessionList struct {
 	track    ui.Element
+	cancel   func()
 	atEnd    func() bool
 	hold     func()
 	restore  func(sessionPlace)

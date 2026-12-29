@@ -76,6 +76,9 @@ func (s *State) FollowLatest() {
 	if !s.pendingLatest {
 		if s.list != nil {
 			s.list.follow(true)
+			if _, _, pending := s.mountedScroll.Target(); !pending {
+				return
+			}
 		} else {
 			s.track.FollowEnd()
 		}
@@ -289,6 +292,9 @@ func sessionCanvas(state *State, o Options, makeList func(sessionColumn) *sessio
 						// float32's single-DIP precision. Apply just those wheel
 						// steps to the row anchor. Keep the list's key handler.
 						host.OnScroll(func(ev ui.ScrollEvent) bool {
+							if ev.DY != 0 {
+								list.cancel()
+							}
 							return !ev.Precise && ev.DY != 0 && ui.Untrack(scroll.Y) >= 1<<24 && list.scrollBy(ev.DY)
 						})
 						away = func(tolerance float32) bool { return scroll.MaxY() > tolerance && !list.atEnd() }
@@ -402,6 +408,7 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 	if s.list != nil && s.track.Valid() {
 		s.listAway = !ui.Untrack(s.list.atEnd)
 	}
+	scroll := panelchrome.ScrollState(&s.Scroll)
 	var scrollEl ui.Element
 	s.list = nil
 	if makeList != nil {
@@ -411,7 +418,6 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 		s.listPlace = sessionPlace{}
 		scrollEl = ui.ScrollView()
 	}
-	scroll := panelchrome.ScrollState(&s.Scroll)
 	s.mountedScroll = scroll
 	s.holdSelection(scrollEl, scroll)
 	scrollEl.Key("session-canvas-scroll").TrackScroll(scroll).Ref(&s.track).

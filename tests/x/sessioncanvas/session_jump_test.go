@@ -250,10 +250,82 @@ func TestSessionListHistoryBeforeLayout(t *testing.T) {
 			}
 			items.Set(append([]int{-3, -2, -1}, data...))
 			shown.Set(true)
-			frames()
+			tt.Frame()
+			if mode == "return" {
+				// TrackScroll applies the old numeric row on the first frame.
+				if old, ok := tt.Find("Prompt 46"); !ok || !almostEqual(old.Y-state.ScrollBounds().Y, want, 1) {
+					t.Errorf("first frame did not restore the numeric row: %v", old)
+				}
+				tt.Frame()
+			}
 			b, ok := tt.Find("Prompt 49")
 			if got := b.Y - state.ScrollBounds().Y; !ok || !almostEqual(got, want, 1) {
 				t.Fatalf("row 49 mounted=%t at %.1f, want %.1f", ok, got, want)
+			}
+		})
+	}
+}
+
+func TestSessionListPendingNavigation(t *testing.T) {
+	for _, action := range []string{"latest first", "latest last", "external first", "external last", "wheel", "removed", "empty", "refill"} {
+		t.Run(action, func(t *testing.T) {
+			v := newJumpView(t, 49)
+			v.check(t, 49, 56)
+			s := &v.state
+			data := v.items.Peek()
+			if action == "refill" {
+				v.items.Set(nil)
+				v.Frame()
+				v.visible.Set(false)
+				v.Advance(time.Second)
+				v.items.Set(append([]int{-2, -1}, data...))
+				v.visible.Set(true)
+				for range 4 {
+					v.Frame()
+				}
+				if s.Scroll.Y() != 0 {
+					t.Fatalf("restored stale row after empty list: %v", s.Scroll.Y())
+				}
+				return
+			}
+			if action == "latest first" {
+				s.FollowLatest()
+			}
+			if action == "external first" {
+				s.Scroll.ScrollTo(0, 0)
+			}
+			s.ScrollToRow(75)
+			switch action {
+			case "latest first", "external first":
+				v.check(t, 75, 56)
+				return
+			case "latest last":
+				s.FollowLatest()
+			case "external last":
+				s.Scroll.ScrollTo(0, 0)
+				v.Resize(1160, 540)
+			case "wheel":
+				v.Scroll(s.ScrollBounds().Center(), 0, 80)
+				v.check(t, 49, -24)
+				return
+			case "removed":
+				v.items.Set(slices.Delete(slices.Clone(data), 75, 76))
+				v.check(t, 49, 56)
+				return
+			case "empty":
+				v.items.Set(nil)
+				v.Frame()
+				v.items.Set(data)
+			}
+			for range 4 {
+				v.Frame()
+			}
+			if action == "latest last" {
+				if !s.AtEnd() {
+					t.Fatal("newer follow lost")
+				}
+			} else if s.Scroll.Y() != 0 {
+				t.Fatalf("newer position lost: %v", s.Scroll.Y())
 			}
 		})
 	}
