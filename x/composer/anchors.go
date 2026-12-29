@@ -467,6 +467,20 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 	return !s.closed && rev == s.ed.draftRevision
 }
 
+// Disabled file input hides the payload from SubmitEvent. Preserve the draft
+// until the file is available again or the user removes its inline reference.
+func (s *State) hasHiddenFileAnchor(enabled bool) bool {
+	if enabled {
+		return false
+	}
+	for _, ref := range s.ed.refs {
+		if ref.Trigger == composercore.TriggerAttachment && ref.Category != "paste" && s.draftCardIndex(ref.ID) < 0 && s.draftFiles().HasItem(ref.ID) {
+			return true
+		}
+	}
+	return false
+}
+
 // syncActionDraft reconciles the live edit before sampling references or attachments.
 // A synchronous removal callback can replace the draft and take over the action.
 func (s *State) syncActionDraft(text string, files *dropzone.State) bool {
@@ -670,6 +684,10 @@ func removeBackingAttachmentsForDroppedAnchors(
 ) bool {
 	if state == nil || len(dropped) == 0 {
 		return true
+	}
+	// Hidden files still belong to their draft when the user edits its anchors.
+	if files == nil {
+		files = state.draftFiles()
 	}
 	// An ID only identifies a file within its original selection.
 	if !state.currentFileSelection(files) || state.HasActiveCheckout() && !state.checkoutFilesAvailable() {

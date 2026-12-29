@@ -3,6 +3,8 @@ package composer_test
 import (
 	"testing"
 
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
@@ -38,6 +40,50 @@ func TestInsertOverPaste(t *testing.T) {
 	}
 }
 
+func TestDisabledInlineFileSubmission(t *testing.T) {
+	f := newCompletionInputTest(t)
+	enabled := ui.NewSignal(true)
+	files := dropzone.NewState()
+	defer files.Close()
+	f.opts.Attachments = composer.AttachmentOptions{Files: files, Enabled: enabled.Get, InlineAnchors: prop.True}
+	var sent []composer.SubmitEvent
+	f.onSubmit = func(ev composer.SubmitEvent) { sent = append(sent, ev) }
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	files.Replace([]dropzone.Item{{ID: "x", Name: "x.txt"}})
+	f.Frame()
+	f.state.InsertAttachmentAnchor("x", "file", "", "[X]", "", 0, 0)
+	f.Frame()
+	enabled.Set(false)
+	f.Frame()
+	if !f.MustAccessByRole(ui.RoleButton, "Send").Disabled {
+		t.Error("send enabled with a hidden inline file")
+	}
+	f.Key(ui.Cmd, ui.KeyEnter)
+	if len(sent) != 0 {
+		t.Error("sent an anchor without its file")
+		sent = nil
+	}
+	enabled.Set(true)
+	f.Frame()
+	f.Key(ui.Cmd, ui.KeyEnter)
+	if len(sent) != 1 || len(sent[0].Attachments) != 1 || len(sent[0].References) != 1 {
+		t.Fatal("file not restored")
+	}
+	enabled.Set(false)
+	f.Frame()
+	f.Key(ui.Cmd, ui.KeyA)
+	f.Type("text only")
+	f.Frame()
+	if files.Len() != 0 || f.MustAccessByRole(ui.RoleButton, "Send").Disabled {
+		t.Errorf("removed anchor left %d files or blocked send", files.Len())
+	}
+	f.Key(ui.Cmd, ui.KeyEnter)
+	if len(sent) != 2 || sent[1].Text != "text only" {
+		t.Fatal("could not send after removing anchor")
+	}
+}
+
 func TestCloseDuringSourceChange(t *testing.T) {
 	f := newCompletionInputTest(t)
 	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "x.txt"}})
@@ -53,5 +99,38 @@ func TestCloseDuringSourceChange(t *testing.T) {
 	f.remount()
 	if !closed {
 		t.Fatal("missing change notification")
+	}
+}
+
+func TestDisabledPastedImage(t *testing.T) {
+	f := newCompletionInputTest(t)
+	enabled := ui.NewSignal(true)
+	f.opts.Attachments = composer.AttachmentOptions{Enabled: enabled.Get, InlineAnchors: prop.True}
+	var sent []composer.SubmitEvent
+	f.onSubmit = func(ev composer.SubmitEvent) { sent = append(sent, ev); f.state.ClearDraft() }
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, tinyTestPNG(t)))))
+	f.Key(ui.Cmd, ui.KeyV)
+	f.state.FlushAttachments()
+	f.Frame()
+	f.Frame()
+	if len(f.state.References()) != 1 {
+		t.Fatal("missing image anchor")
+	}
+	enabled.Set(false)
+	f.Frame()
+	if !f.MustAccessByRole(ui.RoleButton, "Send").Disabled {
+		t.Error("send enabled")
+	}
+	f.Key(ui.Cmd, ui.KeyEnter)
+	if len(sent) != 0 || len(f.state.References()) != 1 {
+		t.Fatal("lost draft with hidden image")
+	}
+	enabled.Set(true)
+	f.Frame()
+	f.Key(ui.Cmd, ui.KeyEnter)
+	if len(sent) != 1 || len(sent[0].Attachments) != 1 || !sent[0].Attachments[0].HasData {
+		t.Fatal("missing submitted image data")
 	}
 }

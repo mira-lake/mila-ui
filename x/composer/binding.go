@@ -502,6 +502,7 @@ func (b *composerBinding) publishFrame(f *composerFrame) {
 	}
 	st.ed.interceptAction = false
 	st.ed.keyTextPending = false
+	f.o.submitDisabled = o.submitDisabled || st.hasHiddenFileAnchor(o.attEnabled)
 	f.empty = st.draftEmpty(st.Text, o.hasAttachments, f.files)
 	f.preparing = composerAttachmentsPreparing(o, f.files)
 	if o.status != StatusStreaming || o.stopDisabled || !f.empty || f.preparing {

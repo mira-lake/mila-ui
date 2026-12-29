@@ -172,6 +172,9 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 		}
 		return false
 	}
+	if state.hasHiddenFileAnchor(o.attEnabled) {
+		return false
+	}
 	if state.draftEmpty(text, o.hasAttachments, files) && !(o.allowEmptySubmit && o.status != StatusStreaming) {
 		return false
 	}
