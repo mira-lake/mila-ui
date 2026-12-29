@@ -51,23 +51,3 @@ func StopAreaCaretOnCleanup(ta *ui.TextAreaElement) {
 		ta.ReadOnly(true)
 	})
 }
-
-// DisableOnBlur leaves the current keyboard target in place during a refresh.
-// Callers still gate pointer actions while the target is unavailable.
-func DisableOnBlur(el ui.Element, unavailable, refreshing func() bool) {
-	el.AccessDisabled(unavailable).Disabled(func() bool {
-		return unavailable() && !(el.FocusVisible() && refreshing())
-	})
-	el.OnKey(func(k ui.KeyEvent) bool {
-		if k.Mods&^ui.Shift != 0 || !el.Focused() || !ui.Untrack(unavailable) {
-			return false
-		}
-		switch k.Key {
-		case ui.KeyEnter, ui.KeySpace, ui.KeyHome, ui.KeyEnd:
-			return k.Mods == 0
-		case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown:
-			return true
-		}
-		return false
-	})
-}

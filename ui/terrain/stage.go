@@ -34,7 +34,8 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 	}), st.Padding(0), paintutil.ControlRadius(tokens), st.Overflow(st.Clip)).
 		Role(ui.RoleGroup).
 		Label(i18n.Live(c, "terrainStage")).
-		Description(i18n.Live(c, "terrainKeys"))
+		Description(i18n.Live(c, "terrainKeys")).
+		Disabled(ownUnavailable)
 	size := stage.Size()
 	var controls ui.Element
 	var toolbar ui.Rect
@@ -43,9 +44,6 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		return *alive && stage.Valid() && shown.Peek() && !unavailablePeek() && c.WindowActive().Peek()
 	}
 	m.bindInput(stage, s, o, ready, reduced)
-	mount.DisableOnBlur(stage, ownUnavailable, func() bool {
-		return prop.ReadBool(o.Loading) && prop.ReadText(o.Error) == "" && !c.WindowHidden().Get()
-	})
 	visible := false
 	still := func() bool {
 		if shown.Get() {

@@ -14,7 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -302,9 +301,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 				)
 			}))
 		if ctrl.ownDisabledMemo != nil {
-			mount.DisableOnBlur(cell, ctrl.ownDisabledMemo.Get, func() bool {
-				return prop.ReadBool(ctrl.o.Loading) && prop.ReadText(ctrl.o.Error) == ""
-			})
+			cell.Disabled(ctrl.ownDisabledMemo)
 		}
 
 		ctrl.cellEls[date] = cell
@@ -340,7 +337,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			pressed = down
 			if down {
 				if primaryPressed {
-					pressRevoked = ctrl.peekOwnDisabled()
+					pressRevoked = false
 					blockClick = false
 				}
 			} else {
@@ -355,7 +352,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			case ui.PointerPress:
 				if ev.Button == 0 {
 					primaryPressed = true
-					pressRevoked = ctrl.peekOwnDisabled()
+					pressRevoked = false
 					releaseEnabled = false
 					blockClick = false
 				}
