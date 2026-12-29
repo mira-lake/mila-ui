@@ -696,6 +696,39 @@ func TestPopoverFlipAfterClick(t *testing.T) {
 	}
 }
 
+func TestFlipFromExternalFocus(t *testing.T) {
+	for _, redirect := range []bool{false, true} {
+		t.Run(fmt.Sprint(redirect), func(t *testing.T) {
+			state := todo.NewState()
+			var ctx *ui.Context
+			var trigger ui.Element
+			h := testkit.New(t, func() {
+				ctx = ui.Current()
+				ui.Column().Style(s.PaddingTop(300)).Children(func() {
+					trigger = todo.Popover(state, []todo.Item{{ID: "a", Title: "First"}}, todo.Options{})
+					ui.Button("Outside")
+				})
+			}, testkit.WithSize(460, 740), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.MustFocus("Outside")
+			state.SetOpen(true)
+			h.Frame()
+			h.MustFocus("Close todos")
+			want := "Close todos"
+			if redirect {
+				ctx.Post(func() { trigger.Focus() })
+				want = "Todos"
+			}
+			h.Resize(460, 460)
+			h.Frame()
+			h.Frame()
+			if !h.Focused(want) {
+				t.Errorf("want focus on %q, outside=%t", want, h.Focused("Outside"))
+			}
+		})
+	}
+}
+
 func TestOpenSignalReleasesWindow(t *testing.T) {
 	var context weak.Pointer[ui.Context]
 	var open *ui.Signal[bool]

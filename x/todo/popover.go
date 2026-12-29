@@ -266,6 +266,10 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 			return int(layoutMemo.Get().placement)
 		}, func(pl int) {
 			restoreClose := refocus
+			if restoreClose {
+				// Keep the outgoing layer from returning focus to its opener.
+				mount.Blur(closeBtn)
+			}
 			// The outgoing popover clears the shared anchor after its
 			// replacement mounts. Restore its state without adding another binding.
 			mount.ScheduleAction(func() { trigger.Expanded(openSig.Peek()) })
@@ -298,7 +302,7 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 					if !btn.Valid() || !openSig.Peek() || !available() {
 						return
 					}
-					if !c.FocusInOverlay() && (!c.Root().FocusWithin() || trigger.Focused()) {
+					if !c.FocusInOverlay() && !c.Root().FocusWithin() {
 						btn.Focus(ui.FocusOptions{PreventScroll: true})
 					}
 				})
