@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -244,10 +245,14 @@ type readerMountKey struct {
 	frontmatterBuilt bool
 }
 
-func joinSelectedTexts(parts []ui.SelectedText) string {
-	if len(parts) == 0 {
-		return ""
+func (v *readerViewState) joinSelectedTexts(parts []ui.SelectedText) string {
+	if v.flow != nil {
+		text, _ := nativemd.CopyData(parts).Read(transfer.Text)
+		return string(text)
 	}
+	// A single native view owns its own copy handler. Its fence body can
+	// span several selected text nodes, each ending before a line break.
+	var previous ui.Element
 	var b strings.Builder
 	for _, pt := range parts {
 		runes := []rune(pt.Text)
@@ -256,9 +261,23 @@ func joinSelectedTexts(parts []ui.SelectedText) string {
 		if hi <= lo {
 			continue
 		}
-		if b.Len() > 0 {
-			b.WriteString("\n\n")
+		var body ui.Element
+		if len(parts) > 1 {
+			y := pt.Element.LayoutBounds().Center().Y
+			for el := range v.codeBodies {
+				if r := el.LayoutBounds(); y >= r.Y && y < r.Y+r.H {
+					body = el
+					break
+				}
+			}
 		}
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+			if body == (ui.Element{}) || body != previous {
+				b.WriteByte('\n')
+			}
+		}
+		previous = body
 		b.WriteString(string(runes[lo:hi]))
 	}
 	return b.String()

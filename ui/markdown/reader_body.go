@@ -142,6 +142,7 @@ type readerBodyMount struct {
 	hostInactive      *ui.Memo[bool]
 	find              *mountedFind
 
+	tablePending    *ui.Signal[bool]
 	themeEpoch      *ui.Signal[uint64]
 	revealStopEpoch *ui.Signal[uint64]
 
@@ -157,6 +158,7 @@ type readerViewState struct {
 	updateReveal func()
 	flow         *flowWindow
 	selection    string
+	codeBodies   map[ui.Element]struct{}
 	dragging     bool
 	restoreFocus bool
 	taskRelease  uint64
@@ -245,6 +247,7 @@ func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMo
 	}
 
 	return &readerBodyMount{
+		tablePending:      ui.NewSignal(false),
 		d:                 d,
 		gate:              gate,
 		guards:            guards,
@@ -303,7 +306,7 @@ func (m *readerBodyMount) captureRetainedSelection() {
 		return
 	}
 	if parts := selectedTexts(root); len(parts) > 0 {
-		if txt := joinSelectedTexts(parts); txt != "" {
+		if txt := m.view.joinSelectedTexts(parts); txt != "" {
 			m.view.selection = txt
 		}
 	}
@@ -456,6 +459,32 @@ func (m *readerBodyMount) watchRevealStop() {
 	})
 }
 
+func (m *readerBodyMount) watchTableFit(root ui.Element) {
+	ui.Watch(func() bool {
+		if !m.tablePending.Get() || !m.gate.alive {
+			return false
+		}
+		return m.mountedTheme.TableMaxColumn == m.d.st.effectiveTheme.TableMaxColumn ||
+			!root.Selecting() && (!root.FocusWithin() ||
+				len(root.SelectedTexts()) == 0 && (root.Focused() || m.d.c.FocusSelectsText()))
+	}, func(ready, _ bool) {
+		if !ready {
+			return
+		}
+		// A press can briefly clear focus before its text takes it.
+		mount.ScheduleAction(func() {
+			if !m.gate.alive {
+				return
+			}
+			m.tablePending.Set(false)
+			if m.mountedTheme.TableMaxColumn != m.d.st.effectiveTheme.TableMaxColumn {
+				m.view.restoreFocus = ui.Untrack(root.FocusWithin)
+				m.themeEpoch.Set(m.themeEpoch.Peek() + 1)
+			}
+		})
+	})
+}
+
 func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff, prev readerThemeSnapshot) {
 	c, st := m.d.c, m.d.st
 	readDisplaySource := m.readDisplaySource
@@ -465,20 +494,6 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff, pr
 	// A pending source can suspend the watch until the first document
 	// arrives. Compare it with what the native view actually mounted.
 	var snap readerThemeSnapshot
-	tablePending := ui.NewSignal(false)
-	ui.Watch(func() bool {
-		if !tablePending.Get() || !m.gate.alive {
-			return false
-		}
-		root, _ := m.currentView()
-		return !root.Selecting() && len(root.SelectedTexts()) == 0 &&
-			(!root.FocusWithin() || root.Focused() || c.FocusSelectsText())
-	}, func(ready, _ bool) {
-		if ready && m.gate.alive {
-			tablePending.Set(false)
-			m.themeEpoch.Set(m.themeEpoch.Peek() + 1)
-		}
-	})
 	readers.Watch(func() bool {
 		vp := resolveTableViewport(c, m.d.width.Get(), m.d.boundedH > 0, m.readFocusRail(), overflow.Get())
 		vp.hostWidth = normFloat32(vp.hostWidth)
@@ -511,13 +526,13 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff, pr
 		}
 		st.fitTables(snap.pres, snap.displaySrc, snap.viewport)
 		if m.hasMountedTheme && !sameNativeMarkdownTheme(st.effectiveTheme, m.mountedTheme) {
-			tablePending.Set(false)
+			m.tablePending.Set(false)
 			m.captureRetainedSelection()
 			m.themeEpoch.Set(m.themeEpoch.Peek() + 1)
 		} else {
 			// A width-only rebuild would discard the live selection owner,
 			// its native copy separators and the focused fence control.
-			tablePending.Set(m.hasMountedTheme && st.needsTableLayout(m.mountedTheme.TableMaxColumn, snap.pres.customMax))
+			m.tablePending.Set(m.hasMountedTheme && st.needsTableLayout(m.mountedTheme.TableMaxColumn, snap.pres.customMax))
 		}
 		if snap.source != prev.source {
 			m.handleSourceChange(snap.source, prev.source)

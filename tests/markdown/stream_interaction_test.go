@@ -5,25 +5,37 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestReaderTableFitWaitsForInteraction(t *testing.T) {
 	first := strings.Repeat("line\n", 31) + "value_32"
 	code := first + "\nvalue_33\n"
-	source := "```\n" + code + "```\n\n| Name | Value |\n| --- | --- |\n| First | Last |\n"
-	for _, mode := range []string{"drag", "copy", "focus"} {
+	const lastCell = "Detailed review checklist for every column boundary"
+	source := "```\n" + code + "```\n\n| Name | Value |\n| --- | --- |\n| A very long first column with text that must wrap | " + lastCell + " |\n"
+	for _, mode := range []string{"drag", "copy", "focus", "blur", "theme"} {
 		t.Run(mode, func(t *testing.T) {
 			var st markdown.State
 			stream := ui.NewSignal(true)
+			var other ui.Element
 			h := testkit.New(t, func() {
+				other = ui.Text("Other").TabStop(true)
 				markdown.Reader(&st, source, markdown.ReaderOptions{HideHeader: true, CopyCode: true, Streaming: stream.Get})
-			}, testkit.WithSize(680, 1200))
+			}, testkit.WithSize(470, 1400))
 			h.SetLocale("en")
 			h.SetReduceMotion(true)
 			h.SettleFrames(4)
 			v := ui.Untrack(st.View)
+			cellLeft := func() float32 {
+				b := h.MustAccessByRole(ui.RoleCell, lastCell).Bounds
+				return b.X
+			}
+			if cellLeft() <= 280 {
+				t.Fatalf("stream already fits: %v", cellLeft())
+			}
 			finish := func() { stream.Set(false); h.SettleFrames(4) }
 			if mode == "focus" {
 				for range 6 {
@@ -67,15 +79,61 @@ func TestReaderTableFitWaitsForInteraction(t *testing.T) {
 				}
 			}
 			check()
+			if mode == "theme" {
+				h.SetMode(theme.AppearanceDark)
+				h.SettleFrames(4)
+				check()
+				return
+			}
+			if mode == "blur" {
+				finish()
+				other.Focus()
+				h.SettleFrames(4)
+				if !other.Focused() || cellLeft() > 280 {
+					t.Fatalf("after blur: focus=%t cell edge=%v", other.Focused(), cellLeft())
+				}
+				return
+			}
 			if mode == "copy" {
 				finish()
 				check()
 			}
 			h.ClickAt(start)
 			h.SettleFrames(4)
-			if ui.Untrack(st.View) == v {
-				t.Fatal("table layout did not resume")
+			if cellLeft() > 280 {
+				t.Errorf("column still starts at %v", cellLeft())
+			}
+			h.Key(ui.Cmd, ui.KeyA)
+			h.Key(ui.Cmd, ui.KeyC)
+			if !strings.Contains(h.Clipboard(), lastCell) {
+				t.Fatalf("reader lost keyboard selection after fitting: focus=%t", st.View().Element.FocusWithin())
 			}
 		})
+	}
+}
+
+func TestReaderPendingFitConsumedByRefresh(t *testing.T) {
+	var st markdown.State
+	stream := ui.NewSignal(true)
+	builds := 0
+	st.Native.CodeBlock = func(b *nativemd.CodeBlockView) {
+		builds++
+		b.Body()
+	}
+	h := testkit.New(t, func() {
+		markdown.Reader(&st, "~~~\ncode\n~~~\n\n| Column | Value |\n| --- | --- |\n| First | Last |", markdown.ReaderOptions{HideHeader: true, Streaming: stream.Get})
+	}, testkit.WithSize(420, 500), testkit.WithReduceMotion(true))
+	h.SettleFrames(4)
+	h.ClickAt(h.MustFind("code").Center())
+	h.Key(ui.Cmd, ui.KeyA)
+	stream.Set(false)
+	h.SettleFrames(3)
+	before := builds
+	st.Refresh()
+	h.SettleFrames(4)
+	h.ClickAt(h.MustFind("code").Center())
+	h.SettleFrames(4)
+	if builds != before+1 {
+		t.Errorf("refresh built the same table %d times", builds-before)
 	}
 }

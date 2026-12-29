@@ -114,6 +114,7 @@ func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[renderedSource], vi
 
 func (m *readerBodyMount) bindViewInput(root ui.Element) {
 	view := m.view
+	m.watchTableFit(root)
 	drag := mount.SelectionDrag()
 	ui.Watch(func() bool {
 		return m.winActive.Get() && root.Selecting() && root.FocusWithin() && len(root.SelectedTexts()) != 0
@@ -405,6 +406,13 @@ func (m *readerBodyMount) buildDefaultCodeFence(viewOpts *nativemd.Options, b *n
 		ui.DynamicOn(wrapSig.Get, func(wrap bool) {
 			viewOpts.WrapCode = wrap
 			bodyEl := b.Body()
+			if m.view.flow == nil {
+				if m.view.codeBodies == nil {
+					m.view.codeBodies = make(map[ui.Element]struct{})
+				}
+				m.view.codeBodies[bodyEl] = struct{}{}
+				ui.OnCleanup(func() { delete(m.view.codeBodies, bodyEl) })
+			}
 			if m.gate.alive && m.d.o.Find {
 				st.find.registerCodeBody(b.SourceLine, bodyEl)
 			}
