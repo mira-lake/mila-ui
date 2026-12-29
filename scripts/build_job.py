@@ -159,6 +159,31 @@ def configure_concurrency(env, cpu_count=None):
     return env
 
 
+def _ancestor_holds_lock(lock):
+    """Only diagnose recursion when Linux reports a matching exclusive flock."""
+    try:
+        stat = os.fstat(lock.fileno())
+        key = f'{os.major(stat.st_dev):02x}:{os.minor(stat.st_dev):02x}:{stat.st_ino}'
+        with open('/proc/locks') as locks:
+            for line in locks:
+                fields = line.split()
+                if fields[1:4] != ['FLOCK', 'ADVISORY', 'WRITE'] or fields[5] != key:
+                    continue
+                owner = int(fields[4])
+                # Use the PID namespace of this procfs mount throughout.
+                pid = int(os.readlink('/proc/self'))
+                while pid > 0:
+                    if pid == owner:
+                        return True
+                    fields = Path(f'/proc/{pid}/stat').read_bytes().rsplit(b') ', 1)[1].split()
+                    pid = int(fields[1])
+                break
+    except (OSError, ValueError, IndexError):
+        # Restricted procfs or a process that exited during inspection.
+        pass
+    return False
+
+
 class BuildJob:
     """Own temporary work while leasing an independent persistent Go cache."""
     def __init__(self, root=None, cache_root=None):
@@ -175,8 +200,11 @@ class BuildJob:
         if self.root.is_symlink() or self.root.stat().st_uid != os.getuid():
             raise RuntimeError('Build root must be an owned real directory')
         self.lock = (self.root/'active.lock').open('a+')
-        fcntl.flock(self.lock, fcntl.LOCK_EX)
         try:
+            if _ancestor_holds_lock(self.lock):
+                raise RuntimeError('Build lock held by this process or an ancestor. '
+                                   'Preserve the active build job environment.')
+            fcntl.flock(self.lock, fcntl.LOCK_EX)
             for old in self.root.glob('job-*'):
                 if old.is_symlink() or not old.is_dir():
                     continue

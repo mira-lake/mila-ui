@@ -121,6 +121,16 @@ class BuildJobTest(unittest.TestCase):
             from build_cache import prune_cache
             self.assertEqual(prune_cache()['removed_files'], 0)
 
+    @unittest.skipUnless(os.access('/proc/locks', os.R_OK), 'requires Linux lock records')
+    def test_nested_job_with_lost_environment_rejects_ancestor_lock(self):
+        with tempfile.TemporaryDirectory() as tmp, BuildJob(tmp) as job:
+            env = dict(job.env, MILA_BUILD_ROOT=tmp)
+            env.pop('MILA_BUILD_JOB')
+            result = subprocess.run([sys.executable, str(SCRIPT), '--', sys.executable, '-c', 'pass'],
+                                    env=env, capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('ancestor', result.stderr)
+
     def test_nested_job_rejects_changed_cache_environment(self):
         with tempfile.TemporaryDirectory() as tmp:
             with BuildJob(tmp) as job:

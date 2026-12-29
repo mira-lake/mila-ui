@@ -1,4 +1,5 @@
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from functools import cache
 import gzip
 import hashlib
 import importlib.util
@@ -10,12 +11,14 @@ import shutil
 import ssl
 import tempfile
 import subprocess
+import sys
 import unittest
 import urllib.error
 from test_worktree import Repository
 from unittest.mock import call, patch
 
 import web_catalog
+from build_job import BuildJob
 
 spec = importlib.util.spec_from_file_location('publisher', Path(__file__).with_name('publish-web.py'))
 publisher = importlib.util.module_from_spec(spec)
@@ -23,8 +26,6 @@ spec.loader.exec_module(publisher)
 _REAL_SUBPROCESS_RUN = subprocess.run
 _REAL_COMPRESS_BROTLI = publisher.compress_brotli
 _REAL_DECOMPRESS_BROTLI = publisher.decompress_brotli
-_REAL_LOAD_CATALOG = web_catalog.load_catalog
-_CACHED_CATALOG = None
 
 # Minimal valid WebAssembly module exporting answer() -> i32 (42), plus a 32-byte
 # pseudo-random custom section so both gzip-9 and Brotli exceed 10 bytes and split
@@ -49,12 +50,20 @@ def _real_decompress_brotli(data):
         return _REAL_DECOMPRESS_BROTLI(data)
 
 
-def _cached_real_catalog(source_root, *, env=None):
-    global _CACHED_CATALOG
-    if _CACHED_CATALOG is None:
-        with patch.object(subprocess, 'run', _REAL_SUBPROCESS_RUN):
-            _CACHED_CATALOG = _REAL_LOAD_CATALOG(publisher.ROOT)
-    return _CACHED_CATALOG
+@cache
+def _real_catalog():
+    return web_catalog.load_catalog(publisher.ROOT)
+
+
+@contextmanager
+def _publish_job(root):
+    # Join the caller's job before replacing its environment. The fixture
+    # never calls BuildJob.run, so it cannot own nested compiler commands.
+    catalog = _real_catalog()
+    with (BuildJob(root/'scratch', root/'cache-store') as job,
+          patch.dict(os.environ, job.env),
+          patch.object(web_catalog, 'load_catalog', return_value=catalog)):
+        yield job
 
 
 class WasmModulePathTest(unittest.TestCase):
@@ -382,7 +391,6 @@ class PayloadLifecycleTest(unittest.TestCase):
             self.assertEqual(sum(call.args[0].endswith('/upload') for call in requests.call_args_list), 1)
 
     def test_publication_and_guard_failures(self):
-        from build_job import BuildJob
         cases = ('main', 'preview', 'compile-error', 'main-advanced', 'custom-production',
                  'production-changed')
         for case in cases:
@@ -442,14 +450,12 @@ class PayloadLifecycleTest(unittest.TestCase):
                 def source_context(project):
                     return nullcontext((publisher.ROOT, verify(), False))
 
-                with (BuildJob(root/'scratch', root/'cache') as job,
-                      patch.dict(os.environ, job.env),
+                with (_publish_job(root) as job,
                       patch.object(publisher.sys, 'argv', argv),
                       patch.object(publisher.subprocess, 'run', side_effect=build),
                       patch.object(publisher.subprocess, 'check_output', side_effect=output),
                       patch.object(publisher, 'compress_brotli', side_effect=_real_compress_brotli),
                       patch.object(publisher, 'decompress_brotli', side_effect=_real_decompress_brotli),
-                      patch.object(web_catalog, 'load_catalog', side_effect=_cached_real_catalog),
                       patch.object(publisher, 'verify_main_source', side_effect=verify),
                       patch.object(publisher, 'main_build', side_effect=source_context),
                       patch.object(publisher, 'api', side_effect=api),
@@ -571,9 +577,29 @@ class TypefaceAssetsTest(unittest.TestCase):
                 self.assertEqual(len(data), face['bytes'])
 
 
+class PublishBuildJobTest(unittest.TestCase):
+    def test_preview_inside_build_job(self):
+        # Start with a cold Python catalog cache, without another Go compilation.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            go = root/'go'
+            go.write_text("""#!/bin/sh
+echo '{"groups":[],"modules":[],"packages":[]}'
+""")
+            go.chmod(0o755)
+            env = dict(os.environ, PATH=tmp+os.pathsep+os.environ['PATH'],
+                       MILA_BUILD_ROOT=str(root/'scratch'), MILA_GO_CACHE_ROOT=str(root/'cache'))
+            env.pop('MILA_BUILD_JOB', None)
+            result = subprocess.run(
+                ['timeout', '10', sys.executable, 'build_job.py', '--', sys.executable,
+                 '-m', 'unittest', 'test_publish_web.LocalPreviewTest.'
+                 'test_empty_home_builds_without_configuration_or_credentials'],
+                cwd=Path(__file__).resolve().parent, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
 class LocalPreviewTest(unittest.TestCase):
     def build_local_preview(self, root, custom_output=False, previous_build=0):
-        from build_job import BuildJob
         goroot = root/'go'
         (goroot/'lib/wasm').mkdir(parents=True, exist_ok=True)
         (goroot/'lib/wasm/wasm_exec.js').write_text('runtime')
@@ -618,7 +644,14 @@ class LocalPreviewTest(unittest.TestCase):
                 self.assertEqual(args[0], 'python3')
                 checks.append(Path(args[1]).relative_to(cwd).as_posix())
 
-        with BuildJob(root/'scratch', root/'cache-store') as job, patch.dict(os.environ, job.env), patch.object(publisher.Path, 'home', return_value=root), patch.object(publisher.sys, 'argv', argv), patch.object(publisher.subprocess, 'run', side_effect=build), patch.object(publisher.subprocess, 'check_output', side_effect=output), patch.object(publisher, 'compress_brotli', side_effect=_real_compress_brotli), patch.object(publisher, 'decompress_brotli', side_effect=_real_decompress_brotli), patch.object(web_catalog, 'load_catalog', side_effect=_cached_real_catalog), patch.object(publisher, 'api', side_effect=AssertionError('local build attempted publication')):
+        with (_publish_job(root),
+              patch.object(publisher.Path, 'home', return_value=root),
+              patch.object(publisher.sys, 'argv', argv),
+              patch.object(publisher.subprocess, 'run', side_effect=build),
+              patch.object(publisher.subprocess, 'check_output', side_effect=output),
+              patch.object(publisher, 'compress_brotli', side_effect=_real_compress_brotli),
+              patch.object(publisher, 'decompress_brotli', side_effect=_real_decompress_brotli),
+              patch.object(publisher, 'api', side_effect=AssertionError('local build attempted publication'))):
             publisher.main()
         self.assertEqual(checks, ['scripts/check-sdk.py', 'scripts/check-locales.py'])
         return output_root/f'build-{previous_build+1}'
@@ -776,7 +809,6 @@ class LocalPreviewTest(unittest.TestCase):
                 publisher.verify_wasm_assets(public, gz_paths, expected_sha, 'gzip')
 
     def test_brotli_metadata_and_delivery_headers(self):
-        from build_job import BuildJob
         real_br = _real_compress_brotli(_MINIMAL_WASM)
         self.assertIsNotNone(real_br)
         self.assertGreater(len(real_br), 10)
@@ -806,13 +838,11 @@ class LocalPreviewTest(unittest.TestCase):
                     if '-o' in args:
                         Path(args[args.index('-o')+1]).write_bytes(_MINIMAL_WASM)
 
-                with (BuildJob(root/'scratch', root/'cache') as job,
-                      patch.dict(os.environ, job.env),
+                with (_publish_job(root),
                       patch.object(publisher, 'PAGE_ASSET_LIMIT', limit),
                       patch.object(publisher.sys, 'argv', argv),
                       patch.object(publisher.subprocess, 'run', side_effect=build),
                       patch.object(publisher.subprocess, 'check_output', side_effect=output),
-                      patch.object(web_catalog, 'load_catalog', side_effect=_cached_real_catalog),
                       patch.object(publisher, 'compress_brotli', return_value=br_payload) as mock_br,
                       patch.object(publisher, 'decompress_brotli', side_effect=_real_decompress_brotli)):
                     publisher.main()
@@ -862,7 +892,6 @@ class LocalPreviewTest(unittest.TestCase):
 
     def test_version_confirmation_retries_transient_socket_and_http_errors(self):
         import http.client
-        from build_job import BuildJob
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             goroot = root/'goroot'
@@ -910,14 +939,12 @@ class LocalPreviewTest(unittest.TestCase):
                     raise http.client.IncompleteRead(b'partial')
                 return True
 
-            with (BuildJob(root/'scratch', root/'cache') as job,
-                  patch.dict(os.environ, job.env),
+            with (_publish_job(root),
                   patch.object(publisher.sys, 'argv', ['publish-web.py', '--config', str(config)]),
                   patch.object(publisher.subprocess, 'run', side_effect=build),
                   patch.object(publisher.subprocess, 'check_output', side_effect=output),
                   patch.object(publisher, 'compress_brotli', side_effect=_real_compress_brotli),
                   patch.object(publisher, 'decompress_brotli', side_effect=_real_decompress_brotli),
-                  patch.object(web_catalog, 'load_catalog', side_effect=_cached_real_catalog),
                   patch.object(publisher, 'api', side_effect=api),
                   patch.object(publisher, 'confirms_version', side_effect=flaky_confirm),
                   patch.object(publisher.time, 'sleep'),
