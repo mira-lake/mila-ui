@@ -284,6 +284,7 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 		}))
 	v.bindAvailability(frame)
 
+	lastBuffer := st.Buffer
 	type cfgSnap struct {
 		app *appearance
 		rev uint64
@@ -305,6 +306,10 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 			st.Font.Family = next.app.font
 			v.installedFont = next.app.font
 		}
+		if v.line != nil && st.Buffer != lastBuffer && ui.Untrack(v.input.FocusWithin) {
+			v.restoreLostFocus(v.input)
+		}
+		lastBuffer = st.Buffer
 		st.Theme = next.app.syntax
 		st.ReadOnly = next.ro
 		st.Refresh()

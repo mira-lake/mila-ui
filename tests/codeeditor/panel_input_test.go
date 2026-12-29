@@ -178,3 +178,56 @@ func TestFindBarReplaceToggleFocusAndTabOrder(t *testing.T) {
 		t.Fatalf("typing after re-expanding Replace did not overwrite selected Unicode text: %+v", replace)
 	}
 }
+
+func TestEditorPanelFocusAfterUpdate(t *testing.T) {
+	for _, panel := range []string{"find", "outside", "line"} {
+		t.Run(panel, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer("text")}
+			ro := ui.NewSignal(false)
+			rev := ui.NewSignal(uint64(0))
+			var input ui.Element
+			h := testkit.New(t, func() {
+				input = codeeditor.CodeEditor(&st, codeeditor.Options{ReadOnly: ro.Get, Revision: rev.Get, Controls: true})
+			}, testkit.WithSize(720, 480))
+			h.SetLocale("en")
+			h.Frame()
+			input.Focus()
+			if panel != "line" {
+				h.Key(ui.Cmd, ui.KeyH)
+				h.Type("query")
+				h.Key(ui.Shift, ui.KeyLeft)
+				before := h.MustAccessByRole(ui.RoleTextField, "Find text")
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Replacement text") {
+					t.Fatal("missing replacement focus")
+				}
+				if panel == "outside" {
+					input.Focus()
+				}
+				ro.Set(true)
+				h.SettleFrames(3)
+				if panel == "outside" {
+					if !input.Focused() {
+						t.Error("read-only change stole document focus")
+					}
+					return
+				}
+				after := h.MustAccessByRole(ui.RoleTextField, "Find text")
+				if !after.Focused || after.Value != before.Value || after.SelStart != before.SelStart || after.SelEnd != before.SelEnd {
+					t.Errorf("read-only change: focused=%t, query=%q, selection=%d..%d, want %q %d..%d", after.Focused, after.Value, after.SelStart, after.SelEnd, before.Value, before.SelStart, before.SelEnd)
+				}
+			} else {
+				h.Key(ui.Cmd, ui.KeyG)
+				if _, ok := h.AccessByRole(ui.RoleDialog, "Go to line"); !ok {
+					t.Fatal("missing line panel")
+				}
+				st.Buffer = editor.NewBuffer("new")
+				rev.Set(1)
+				h.SettleFrames(3)
+				if !st.Focused() {
+					t.Error("buffer change lost document focus")
+				}
+			}
+		})
+	}
+}

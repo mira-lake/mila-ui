@@ -303,7 +303,7 @@ func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWid
 
 // EditorFindBar also notifies the editor of explicit match navigation,
 // including a step back to the only match.
-func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32], step func()) {
+func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32], step func()) *ui.TextInputElement {
 	c := ui.Current()
 	winSize := c.Size()
 	var widthReader ui.Reader[float32]
@@ -353,7 +353,7 @@ func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidt
 			bar.Style(s.Top(a.top), s.InsetEnd(a.end), s.Width(a.width), s.MaxWidth(a.width))
 		}, func(a, b anchor) bool { return a == b })
 	}
-	p.buildFindBar(panel, f, findLayout{}, step)
+	return p.buildFindBar(panel, f, findLayout{}, step)
 }
 
 // DockedFindBar renders the shared find controls as a full-width strip docked
@@ -460,7 +460,7 @@ func (l findLayout) rowStyle(floating, docked s.Attr) s.Attr {
 	})
 }
 
-func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout findLayout, step func()) ui.Element {
+func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout findLayout, step func()) *ui.TextInputElement {
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	alive := true
@@ -653,7 +653,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 			})
 		}
 	})
-	return queryEl.Element
+	return queryEl
 }
 
 // findSurface applies the shared compact native find panel appearance.

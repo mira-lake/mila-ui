@@ -60,16 +60,23 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 		// Keep the native fields and their editing history for the same
 		// document. Read-only changes alter the available panel fields.
 		var (
-			lastBuf *editor.Buffer
-			lastRO  bool
-			hasKey  bool
-			keyGen  uint64
+			lastBuf    *editor.Buffer
+			lastRO     bool
+			hasKey     bool
+			keyGen     uint64
+			query      *ui.TextInputElement
+			restore    bool
+			start, end int
 		)
 		ui.OnCleanup(func() { lastBuf = nil })
 		mount.KeyedUint64(func() uint64 {
 			buf := v.source().buffer
 			ro := v.readOnly()
 			if !hasKey || buf != lastBuf || ro != lastRO {
+				restore = query != nil && query.Valid() && buf == lastBuf && ui.Untrack(bar.FocusWithin)
+				if restore {
+					start, end = query.TextSelection()
+				}
 				hasKey = true
 				lastBuf = buf
 				lastRO = ro
@@ -77,7 +84,11 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 			}
 			return keyGen
 		}, func(uint64) {
-			panels.EditorFindBar(bar, f, width, func() { v.findRequested = true })
+			query = panels.EditorFindBar(bar, f, width, func() { v.findRequested = true })
+			if restore {
+				query.SetTextSelection(start, end)
+				v.restoreLostFocus(query.Element)
+			}
 			v.revealFindMatch(bar, f, dock)
 		})
 	}
@@ -529,4 +540,13 @@ func (v *view) syncSharedPeers(buf *editor.Buffer, ver uint64) {
 		other.syncedVer = ver
 		other.st.Refresh()
 	}
+}
+
+// The host may have moved focus while replacing or disabling a control.
+func (v *view) restoreLostFocus(target ui.Element) {
+	v.c.Post(func() {
+		if target.Valid() && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusInOverlay() {
+			target.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	})
 }
