@@ -267,3 +267,26 @@ func TestSetFileViewedPreservesHostViewedOtherSide(t *testing.T) {
 		}
 	})
 }
+
+func TestReviewFollowsUniqueStagingMove(t *testing.T) {
+	var tr ChangesReviewTracker
+	var viewed map[string]string
+	var expanded map[string]bool
+	f := ChangeFileMeta{Path: "a", Revision: "r1", NewText: "reviewed"}
+	syncReviewFiles(&tr, viewed, &expanded, f)
+	tr.SetFileViewed(&viewed, f.Path, f.Revision, false, true)
+	for _, stage := range []bool{true, false} {
+		f.Staged = stage
+		syncReviewFiles(&tr, viewed, &expanded, f)
+		if !tr.IsFileViewed(viewed, f.Path, f.Revision, stage) {
+			t.Errorf("lost mark after staged=%v", stage)
+		}
+	}
+	f.Staged = true
+	f.Revision = "r2"
+	f.NewText = "new"
+	syncReviewFiles(&tr, viewed, &expanded, f)
+	if tr.IsFileViewed(viewed, f.Path, f.Revision, true) {
+		t.Error("inherited mark after edit")
+	}
+}

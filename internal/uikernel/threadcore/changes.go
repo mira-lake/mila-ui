@@ -152,7 +152,7 @@ type ChangeFileMeta struct {
 // large-file threshold caches for ChangesState. Its zero value is ready to use.
 type ChangesReviewTracker struct {
 	viewedEntries         map[string]viewedPath
-	lastSeenRev           map[ChangeEntryKey]string
+	lastSeen              map[ChangeEntryKey]reviewContent
 	autoCollapsedByViewed map[ChangeEntryKey]bool
 	expandedStaged        map[string]bool
 	largeCache            map[ChangeEntryKey]changeLargeCacheEntry
@@ -163,6 +163,10 @@ type ChangesReviewTracker struct {
 type viewedPath struct {
 	host            string
 	regular, staged viewedMark
+}
+
+type reviewContent struct {
+	revision, oldText, newText string
 }
 
 type viewedMark struct {
@@ -206,10 +210,10 @@ func (t *ChangesReviewTracker) SetViewed(revisions *map[string]string, path, rev
 				t.IsFileViewed(*revisions, path, revision, true)) {
 				return
 			}
-			a, regular := t.lastSeenRev[ChangeEntryKey{Path: path}]
-			b, staged := t.lastSeenRev[ChangeEntryKey{Path: path, Staged: true}]
-			if regular && staged && a != b && (a == revision || b == revision) {
-				t.SetFileViewed(revisions, path, revision, b == revision, true)
+			a, regular := t.lastSeen[ChangeEntryKey{Path: path}]
+			b, staged := t.lastSeen[ChangeEntryKey{Path: path, Staged: true}]
+			if regular && staged && a.revision != b.revision && (a.revision == revision || b.revision == revision) {
+				t.SetFileViewed(revisions, path, revision, b.revision == revision, true)
 				return
 			}
 		}
@@ -254,8 +258,8 @@ func (t *ChangesReviewTracker) SetFileViewed(revisions *map[string]string, path,
 	if v.host != prevHost {
 		v = viewedPath{}
 		if prevHost != "" {
-			if otherRev, ok := t.lastSeenRev[ChangeEntryKey{Path: path, Staged: !staged}]; ok && RevisionToken(otherRev) == prevHost {
-				*v.side(!staged) = viewedMark{revision: otherRev, set: true}
+			if otherRev, ok := t.lastSeen[ChangeEntryKey{Path: path, Staged: !staged}]; ok && RevisionToken(otherRev.revision) == prevHost {
+				*v.side(!staged) = viewedMark{revision: otherRev.revision, set: true}
 			}
 		}
 	}
@@ -336,8 +340,8 @@ func (t *ChangesReviewTracker) SetEntryExpanded(expanded *map[string]bool, key C
 	}
 	raw := key
 	if t != nil && !key.Staged {
-		_, regular := t.lastSeenRev[key]
-		_, staged := t.lastSeenRev[ChangeEntryKey{Path: key.Path, Staged: true}]
+		_, regular := t.lastSeen[key]
+		_, staged := t.lastSeen[ChangeEntryKey{Path: key.Path, Staged: true}]
 		raw.Staged = staged && !regular
 		if regular && staged && expanded != nil {
 			t.pinStaged(*expanded, key.Path)
@@ -450,8 +454,8 @@ func (t *ChangesReviewTracker) SyncRevisions(
 	if t == nil || count == 0 {
 		return
 	}
-	if t.lastSeenRev == nil {
-		t.lastSeenRev = make(map[ChangeEntryKey]string, count)
+	if t.lastSeen == nil {
+		t.lastSeen = make(map[ChangeEntryKey]reviewContent, count)
 	}
 	for i := range count {
 		f := metaAt(i)
@@ -467,9 +471,28 @@ func (t *ChangesReviewTracker) SyncRevisions(
 				delete(t.expandedStaged, f.Path)
 			}
 		}
-		if prev, ok := t.lastSeenRev[key]; ok && prev != f.Revision {
+		content := reviewContent{f.Revision, f.OldText, f.NewText}
+		prev, seen := t.lastSeen[key]
+		if !seen && allowStaging && !duplicate {
+			// A move has one side before and after. Never inherit a sibling's
+			// mark when a pair splits or merges, even for equal revisions.
+			from := ChangeEntryKey{Path: f.Path, Staged: !f.Staged}
+			if old, ok := t.lastSeen[from]; ok && old == content {
+				if marks, ok := t.viewedEntries[f.Path]; ok && marks.host == viewedRevisions[f.Path] {
+					*marks.side(f.Staged) = *marks.side(from.Staged)
+					*marks.side(from.Staged) = viewedMark{}
+					t.viewedEntries[f.Path] = marks
+				}
+				if t.autoCollapsedByViewed[from] {
+					t.autoCollapsedByViewed[key] = true
+					delete(t.autoCollapsedByViewed, from)
+				}
+				delete(t.lastSeen, from)
+			}
+		}
+		if seen && prev.revision != f.Revision {
 			wasAuto := t.autoCollapsedByViewed[key]
-			wasViewed := t.WasEntryViewedForToken(viewedRevisions, f.Path, f.Staged, RevisionToken(prev))
+			wasViewed := t.WasEntryViewedForToken(viewedRevisions, f.Path, f.Staged, RevisionToken(prev.revision))
 			delete(t.autoCollapsedByViewed, key)
 			baseName := f.BaseName
 			if baseName == "" {
@@ -484,7 +507,7 @@ func (t *ChangesReviewTracker) SyncRevisions(
 				t.writeExpansion(expanded, display, true)
 			}
 		}
-		t.lastSeenRev[key] = f.Revision
+		t.lastSeen[key] = content
 	}
 }
 
@@ -495,7 +518,7 @@ func (t *ChangesReviewTracker) PruneStale(liveDisplayKeys, liveEntryKeys map[Cha
 		return
 	}
 	if len(liveDisplayKeys) == 0 && len(liveEntryKeys) == 0 {
-		clear(t.lastSeenRev)
+		clear(t.lastSeen)
 		clear(t.autoCollapsedByViewed)
 		clear(t.largeCache)
 		clear(t.expandedStaged)
@@ -513,9 +536,9 @@ func (t *ChangesReviewTracker) PruneStale(liveDisplayKeys, liveEntryKeys map[Cha
 			t.viewedEntries[path] = v
 		}
 	}
-	for k := range t.lastSeenRev {
+	for k := range t.lastSeen {
 		if !liveEntryKeys[k] {
-			delete(t.lastSeenRev, k)
+			delete(t.lastSeen, k)
 		}
 	}
 	for k := range t.autoCollapsedByViewed {
