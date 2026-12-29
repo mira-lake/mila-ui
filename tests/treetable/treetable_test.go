@@ -670,3 +670,28 @@ func TestRecursiveLoadStopsAtReplacement(t *testing.T) {
 		t.Fatalf("loads=%v b expanded=%v", loads, st.IsExpanded("b"))
 	}
 }
+
+func TestDoubleClickActivatesOnlyOnce(t *testing.T) {
+	st, err := treetable.NewState([]treetable.Row{{ID: "leaf", Label: "Leaf"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	hits := 0
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil, treetable.Options{
+			ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
+			OnActivate: func(string) { hits++ },
+		}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
+	r, ok := h.Find("Leaf")
+	if !ok {
+		t.Fatal("missing leaf")
+	}
+	for clicks := 1; clicks <= 3; clicks++ {
+		h.ClickCount(r.Center(), clicks)
+	}
+	if hits != 1 {
+		t.Fatalf("triple click activated %d times", hits)
+	}
+}

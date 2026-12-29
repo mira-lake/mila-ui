@@ -228,7 +228,7 @@ func attachRowClick(
 		}
 		switch expandMode {
 		case ExpandOnChevronOrDoubleClick:
-			if clicks >= 2 {
+			if clicks == 2 {
 				submitKey(key)
 			}
 		default:
