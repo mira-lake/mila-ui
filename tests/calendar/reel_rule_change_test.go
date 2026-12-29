@@ -107,3 +107,29 @@ func TestReelEscapeAfterRuleChange(t *testing.T) {
 			restored, val.Peek(), calls, want)
 	}
 }
+
+func TestReelTypeaheadAfterRuleChange(t *testing.T) {
+	old, next := reelRules(t, true), reelRules(t, false)
+	val := ui.NewSignal(time.Date(2024, 6, 15, 10, 0, 0, 0, old))
+	var st calendar.DateReelState
+	h := testkit.New(t, func() {
+		calendar.DateReel(&st, val, calendar.DateReelOptions{
+			Layout: calendar.DateReelCalendar, Clock: calendar.DateReelClock24, Today: val.Get,
+		})
+	}, testkit.WithSize(540, 520), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustFocus("Year")
+	h.Key(0, ui.KeyDown)
+	h.Type("202")
+	if d := st.Draft(); d.Year() != 2020 || d.Hour() != 10 {
+		t.Fatalf("preview=%v", d)
+	}
+	val.Set(val.Peek().In(next))
+	h.Frame()
+	h.Type("5")
+	h.Key(0, ui.KeyEnter)
+	if d := val.Peek(); d != time.Date(2025, 6, 15, 10, 0, 0, 0, next) {
+		t.Fatalf("committed %v", d)
+	}
+}
