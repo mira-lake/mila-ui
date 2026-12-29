@@ -667,3 +667,25 @@ func TestCapacityPopoverCompactActionUsesAvailableSpaceWithoutBreakingNarrow(t *
 		}
 	})
 }
+
+func TestCapacityDetailsKeepFooterVisible(t *testing.T) {
+	v := contextTestSnapshot()
+	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		v.Categories = append(v.Categories, contextmeter.ContextCategory{ID: id, Name: id, Value: contextmeter.ContextAmount{Known: true, Amount: 20}})
+	}
+	st := contextmeter.NewContextCapacityState(v)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Justify(s.End)).Children(func() {
+			contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{Compact: true, Placement: surface.PlacementAboveEnd, OnCompact: func() {}})
+		})
+	}, testkit.WithSize(420, 365), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Context capacity 46.4%")
+	h.MustClick("Details")
+	h.Advance(time.Second)
+	popup := h.MustAccessByRole(ui.RolePopup, "").Bounds
+	action := h.MustAccessByRole(ui.RoleButton, "Compact context").Bounds
+	if action.Y+action.H > popup.Y+popup.H {
+		t.Fatalf("action %v outside popup %v", action, popup)
+	}
+}

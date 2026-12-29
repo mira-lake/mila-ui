@@ -268,6 +268,7 @@ func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Elem
 				surface.PopoverWith(triggerBtn, popoverOpenSig, surface.PopoverOptions{
 					Placement: o.Placement,
 					Width:     contextCapacityPopoverWidth,
+					NoScroll:  true,
 					Padding:   14,
 					Gap:       10,
 					Configure: func(panel ui.Element) {
@@ -722,7 +723,7 @@ func (pv *capacityPopoverView) mountDetailRows(inputs ui.Reader[*ContextSnapshot
 			return &out
 		}, sameCapacityDetailRows)
 
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1), s.PaddingEnd(theme.SpaceTight), s.Gap(2)).Scrollbars(true).Children(func() {
 			metertrack.ForRows(func() []string { return rows.Get().keys }, func(k string) {
 				entry := readers.MemoFunc(func() *capacityDetailRow {
 					r := rows.Get().byKey[k]
