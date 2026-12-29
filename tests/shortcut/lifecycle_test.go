@@ -981,3 +981,16 @@ func TestConflictBannerCrossWindowAndHostFocusPreservation(t *testing.T) {
 		}
 	})
 }
+
+func TestStandaloneRecorderKeyboardActivation(t *testing.T) {
+	var st shortcut.RecorderState
+	h := testkit.New(t, func() {
+		shortcut.Recorder(ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK)), &st, shortcut.RecorderOptions{Label: prop.Str("Palette"), Platform: shortcut.PlatformStandard})
+	})
+	h.SetLocale("en")
+	h.MustFocus("Palette: Control + K")
+	h.Key(0, ui.KeyEnter)
+	if !st.Recording() {
+		t.Fatal("Enter did not start recording")
+	}
+}

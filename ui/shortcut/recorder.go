@@ -543,6 +543,14 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 	outer.OnKey(func(ev ui.KeyEvent) bool { return st.handleOuterKey(ev) })
 
 	renderRecorderView(st)
+	if panel := shortcutcore.PanelFor(targetState); panel.Enabled {
+		panel.Trigger = st.trigger
+		ui.OnCleanup(func() {
+			if panel.Trigger == st.trigger {
+				panel.Trigger = ui.Element{}
+			}
+		})
+	}
 
 	// Reconcile immediately after mount in case state.Start() was called before
 	// mount; validate post-Frame-1 layout visibility for initially hidden routes.

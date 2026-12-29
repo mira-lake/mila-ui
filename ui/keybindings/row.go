@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -255,6 +256,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 	})
 	hasConflict := ui.NewMemo(func() bool { return rec.state.HasConflict() })
 
+	var clearFocus mount.HandoffOnRemoval
 	renderAction := func(label prop.Text, icon *ui.SVG, size float32, reason shortcut.ChangeReason) {
 		btn := button.Button(label, button.Options{
 			Icon: func() *ui.SVG { return icon },
@@ -269,6 +271,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			s.Height(size),
 			kbMutedActionStyle(),
 		)
+		if reason == shortcut.ChangeCleared {
+			clearFocus.Watch(btn)
+		}
 		bindPanelAction(btn, env, chordReadOnlyMemo.Peek, func() func() bool {
 			prev := currentItem()
 			return func() bool {
@@ -350,6 +355,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			})).Children(renderWhenSelect)
 			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.End), s.ColumnStart(2), s.RowStart(1), s.Gap(4)).Children(func() {
 				shortcut.Recorder(rec.chordSig, &rec.state, recOpts).Disabled(chordReadOnlyMemo.Get).Style(s.NoShrink(true))
+				clearFocus.Bind(policy.Trigger)
 				ui.Show(func() bool { return !env.isNarrow.Get() }, func() {
 					renderSlots(26, resetLabel, i18n.Live(c, "shortcutClear"), func() bool { return rowHovered.Get() || row.FocusWithin() })
 				})

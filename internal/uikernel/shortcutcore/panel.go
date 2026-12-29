@@ -2,15 +2,16 @@ package shortcutcore
 
 // PanelLink lets the settings panel configure a recorder without adding
 // panel-specific options to standalone recorders.
-type PanelLink struct{ panel Panel }
+type PanelLink[T any] struct{ panel Panel[T] }
 
-func (l *PanelLink) bindingPanel() *Panel { return &l.panel }
+func (l *PanelLink[T]) bindingPanel() *Panel[T] { return &l.panel }
 
 // PanelFor returns the panel configuration attached to a recorder.
-func PanelFor(r interface{ bindingPanel() *Panel }) *Panel { return r.bindingPanel() }
+func PanelFor[T any](r interface{ bindingPanel() *Panel[T] }) *Panel[T] { return r.bindingPanel() }
 
 // Panel connects a settings row to its recorder's conflict policy and reset flow.
-type Panel struct {
+type Panel[T any] struct {
+	Trigger           T
 	Enabled, Transfer bool
 	RequestReset      func(RowReset)
 }

@@ -5,7 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 )
 
-type panelLink = shortcutcore.PanelLink
+type panelLink = shortcutcore.PanelLink[ui.Element]
 
 // Binding describes a caller-owned shortcut entry for scope-aware conflict checks.
 type Binding struct {
