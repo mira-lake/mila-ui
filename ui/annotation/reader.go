@@ -228,11 +228,50 @@ func sourcesReady(read func() bool) bool {
 	return ready && !pending
 }
 
-func (r *readerMount) sourceReady() bool {
-	return r.alive && sourcesReady(func() bool {
-		doc := r.docMemo.Get()
-		return doc.valid() && r.st.core.SameDocument(doc.coreDoc()) && !prop.ReadBool(r.readOnly)
+// Probe the live sources together. Sibling watchers may still hold the
+// previous permission when a shared source starts refreshing.
+func (r *readerMount) draftAccess() (ready, pending bool) {
+	current, complete, locked := true, false, false
+	pending = ui.Untrack(func() bool {
+		return ui.IsPending(func() {
+			doc := r.docMemo.Get()
+			current = doc.valid() && r.st.core.SameDocument(doc.coreDoc())
+			locked = prop.ReadBool(r.readOnly)
+			complete = true
+		})
 	})
+	pending = pending || !complete
+	return current && !locked && !pending, current && pending
+}
+
+func (r *readerMount) sourceReady() bool {
+	if !r.alive {
+		return false
+	}
+	ready, _ := r.draftAccess()
+	return ready
+}
+
+// A first load suspends the watcher itself. Retire the old permission
+// unless a successful read has already superseded it.
+func pendingProbe(c *ui.Context, apply func(bool)) func(func()) bool {
+	var suspended bool
+	ui.OnCleanup(func() { suspended = false })
+	return func(read func()) bool {
+		suspended = true
+		defer func() {
+			if suspended {
+				c.Post(func() {
+					if suspended {
+						apply(true)
+					}
+				})
+			}
+		}()
+		pending := ui.IsPending(read)
+		suspended = false
+		return pending
+	}
 }
 
 func (r *readerMount) availableNow() bool {
@@ -487,8 +526,14 @@ func (r *readerMount) mount() {
 	// bound a previously unbound State or adopted a replacement snapshot,
 	// notify already-mounted subscribers (such as Review) via Post.
 	seededDoc := r.docMemo.Peek()
-	if !seededDoc.valid() && st.readers == nil {
-		st.core.ClearFocusInput()
+	if st.readers == nil && st.core.HasOpenSelection() {
+		// Let siblings mounted in this pass claim the initial focus request.
+		gen := st.draftGen
+		r.c.Post(func() {
+			if st.draftGen == gen && st.draftOwner.Peek() == 0 && (!seededDoc.valid() || !r.pending.Peek()) {
+				st.core.ClearFocusInput()
+			}
+		})
 	}
 	if st.syncReaderDocument(seededDoc) {
 		r.c.Post(func() {
@@ -561,6 +606,9 @@ func (r *readerMount) mount() {
 	})
 
 	refresh := func(pending bool) {
+		if st.draftOwner.Peek() == 0 && r.c.FocusTakesText() {
+			st.core.ClearFocusInput()
+		}
 		r.pending.Set(pending)
 		if pending || !r.availableNow() {
 			r.clearPending()
@@ -568,28 +616,14 @@ func (r *readerMount) mount() {
 		}
 		st.chooseDraftOwner(st.draftOwner.Peek())
 	}
-	var suspended bool
+	probe := pendingProbe(r.c, refresh)
 	readers.WatchFunc(func() bool {
 		_ = r.versionSig.Get()
 		_ = r.gate.Get()
-		// A first load suspends the watcher itself. Retire the old
-		// permission unless a successful read has already superseded it.
-		suspended = true
-		defer func() {
-			if suspended {
-				r.c.Post(func() {
-					if r.alive && suspended {
-						refresh(true)
-					}
-				})
-			}
-		}()
-		pending := ui.IsPending(func() {
+		return probe(func() {
 			r.docMemo.Get()
 			prop.ReadBool(r.readOnly)
 		})
-		suspended = false
-		return pending
 	}, func(pending, _ bool) { refresh(pending) }, nil)
 
 	ui.Show(r.hasDocMemo, func() { r.renderContent() })
@@ -754,6 +788,17 @@ func (r *readerMount) renderContent() {
 	})
 
 	if !r.embedded {
+		readers.WatchSeeded(false, func() bool {
+			_ = r.versionSig.Get()
+			_ = paragraphs.Get()
+			entry := r.pickDraftAnchorEntry()
+			return entry.inView != nil && entry.inView.Get()
+		}, func(bool, bool) {
+			if r.alive {
+				st := r.st
+				st.chooseDraftOwner(st.draftOwner.Peek())
+			}
+		})
 		// Floating selection popover anchored to the shaped draft span.
 		activeDraftAnchor := readers.Func[ui.Element](func() ui.Element {
 			_ = r.versionSig.Get()

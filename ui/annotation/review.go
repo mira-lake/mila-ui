@@ -299,8 +299,17 @@ func (rv *reviewMount) mount() {
 		_ = rv.messageVerSig.Get()
 		return st.core.HasSubmittableFeedback(st.message)
 	})
+	pending := ui.NewSignal(true).OwnedWrite()
+	probe := pendingProbe(c, pending.Set)
+	readers.WatchFunc(func() bool {
+		return probe(func() {
+			rv.docMemo.Get()
+			prop.ReadBool(rv.readOnly)
+			prop.ReadBool(rv.busy)
+		})
+	}, func(waiting, _ bool) { pending.Set(waiting) }, nil)
 	submitDisMemo := ui.NewMemo(func() bool {
-		return rv.onSubmit == nil || !rv.validMemo.Get() || !eligibleMemo.Get()
+		return pending.Get() || rv.onSubmit == nil || !rv.validMemo.Get() || !eligibleMemo.Get()
 	})
 	ui.Show(rv.notReadOnlyMemo, func() {
 		submitBtn := button.Button(i18n.Live(c, "annotationSubmit"), button.Options{

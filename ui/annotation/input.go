@@ -215,7 +215,7 @@ func renderSelectionInput(r *readerMount) {
 	})
 
 	draftEmpty := ui.NewMemo(func() bool {
-		return strings.TrimSpace(draftSig.Get()) == ""
+		return r.pending.Get() || strings.TrimSpace(draftSig.Get()) == ""
 	})
 
 	ui.Row().
@@ -228,7 +228,7 @@ func renderSelectionInput(r *readerMount) {
 					Variant: button.Quiet,
 				},
 				Icon: icons.X,
-			}).Key("cancel")
+			}).Disabled(r.pending.Get).Key("cancel")
 			attachDraftGuardedClick(cancelBtn, avail, currentDraftGen, cancel)
 
 			addBtn := button.Button(i18n.Live(c, "annotationAdd"), button.Options{

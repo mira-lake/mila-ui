@@ -808,7 +808,7 @@ func (s *State) chooseDraftOwner(preferred uint64) {
 	if s.draftOwner == nil {
 		return
 	}
-	var owner, pending uint64
+	var owner, offscreen, pending uint64
 	if s.core.HasOpenSelection() {
 		for r := s.readers; r != nil; r = r.nextReader {
 			gate := r.gate.Peek()
@@ -819,14 +819,24 @@ func (s *State) chooseDraftOwner(preferred uint64) {
 			if !r.alive || !gate.CanAnimate() {
 				continue
 			}
-			if r.sourceReady() {
+			ready, waiting := r.draftAccess()
+			if ready {
+				if entry := r.pickDraftAnchorEntry(); entry.inView != nil && !entry.inView.Peek() {
+					if offscreen != preferred || preferred == 0 {
+						offscreen = r.mountID
+					}
+					continue
+				}
 				owner = r.mountID
 				if owner == preferred {
 					break
 				}
-			} else if r.mountID == s.draftOwner.Peek() && r.pending.Peek() {
+			} else if r.mountID == s.draftOwner.Peek() && waiting {
 				pending = r.mountID
 			}
+		}
+		if owner == 0 {
+			owner = offscreen
 		}
 		if owner == 0 {
 			if s.draftOwner.Peek() != 0 {

@@ -1,6 +1,7 @@
 package annotation_test
 
 import (
+	"fmt"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -315,6 +316,9 @@ func TestFeedbackWaitsForSources(t *testing.T) {
 			tt.Frame()
 			pending.Set(true)
 			tt.Frame()
+			if !tt.MustAccessByRole(ui.RoleButton, "Submit feedback").Disabled {
+				t.Error("pending submit enabled")
+			}
 			if err := tt.Click("Submit feedback"); err != nil {
 				t.Fatal(err)
 			}
@@ -327,5 +331,153 @@ func TestFeedbackWaitsForSources(t *testing.T) {
 				t.Fatalf("submit after recovery: sent=%d err=%v", sent, err)
 			}
 		})
+	}
+}
+
+func TestPendingDraftDocument(t *testing.T) {
+	d := document(t, "v1")
+	next, err := annotation.NewDocument("document", "v2", []annotation.Paragraph{{ID: "first", Spans: []ui.Span{{Text: "Changed"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := ui.NewSignal(d)
+	var st annotation.State
+	var src *ui.AsyncSource[bool]
+	tt := testkit.New(t, func() {
+		a, source := ui.NewAsyncSource[bool]()
+		src = source
+		source.Resolve(false)
+		annotation.Reader(&st, doc.Get, annotation.ReaderOptions{Embedded: true, ReadOnly: a.Get})
+	}, testkit.WithSize(480, 560))
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := st.Select(d, selected("first", 0, 4)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Type("private")
+	src.SetPending()
+	tt.Frame()
+	for _, name := range []string{"Cancel", "Add annotation"} {
+		if !tt.MustAccessByRole(ui.RoleButton, name).Disabled {
+			t.Errorf("%s enabled", name)
+		}
+	}
+	doc.Set(next)
+	tt.Frame()
+	if _, ok := tt.AccessNamed("Annotation comment"); ok || st.Draft() != "private" {
+		t.Errorf("mismatched editor visible=%t draft=%q", ok, st.Draft())
+	}
+}
+
+func TestPreselectedDraftFocus(t *testing.T) {
+	for _, mode := range []string{"locked", "suspended sibling"} {
+		t.Run(mode, func(t *testing.T) {
+			d := document(t, "v1")
+			var st annotation.State
+			if err := st.Select(d, selected("first", 0, 4)); err != nil {
+				t.Fatal(err)
+			}
+			locked := ui.NewSignal(mode == "locked")
+			search := ui.NewSignal("")
+			tt := testkit.New(t, func() {
+				ui.TextInput(search).Label("Search")
+				if mode == "suspended sibling" {
+					a, _ := ui.NewAsyncSource[*annotation.Document]()
+					annotation.Reader(&st, a.Get, annotation.ReaderOptions{Embedded: true})
+				}
+				annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true, ReadOnly: locked.Get})
+			}, testkit.WithSize(480, 560))
+			tt.SetLocale("en")
+			tt.SettleFrames(2)
+			if mode == "locked" {
+				if err := tt.Focus("Search"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Type("a")
+				locked.Set(false)
+				tt.Frame()
+				tt.Type("b")
+				if search.Peek() != "ab" {
+					t.Errorf("search=%q draft=%q", search.Peek(), st.Draft())
+				}
+			} else if !tt.Focused("Annotation comment") {
+				t.Error("ready sibling missed focus")
+			}
+		})
+	}
+}
+
+func TestSharedDraftPendingOwner(t *testing.T) {
+	d := document(t, "v1")
+	var st annotation.State
+	var src *ui.AsyncSource[bool]
+	tt := testkit.New(t, func() {
+		a, source := ui.NewAsyncSource[bool]()
+		src = source
+		source.Resolve(false)
+		ui.Row().Style(s.Size(s.Fill)).Children(func() {
+			for range 2 {
+				ui.Column().Style(s.Width(400)).Children(func() { annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true, ReadOnly: a.Get}) })
+			}
+		})
+	}, testkit.WithSize(850, 560))
+	tt.SetLocale("en")
+	tt.Frame()
+	r, ok := tt.Find("Same text.")
+	if !ok {
+		t.Fatal("missing text")
+	}
+	r.X += 400
+	tt.Press(ui.Point{X: r.X + 1, Y: r.Center().Y}, 0)
+	tt.MoveTo(r.Center())
+	tt.Release(r.Center())
+	tt.Frame()
+	tt.Type("abc")
+	if st.Draft() != "abc" {
+		t.Fatal("missing draft")
+	}
+	src.SetPending()
+	tt.Frame()
+	if n, ok := tt.AccessNamed("Annotation comment"); !ok || n.Bounds.X < 400 || !n.ReadOnly {
+		t.Error("pending draft lost its owner")
+	}
+	src.Resolve(false)
+	tt.Frame()
+	tt.Type("d")
+	if st.Draft() != "abcd" {
+		t.Errorf("resumed draft=%q", st.Draft())
+	}
+}
+
+func TestSharedDraftVisibleAnchor(t *testing.T) {
+	paras := make([]annotation.Paragraph, 20)
+	for i := range paras {
+		paras[i] = annotation.Paragraph{ID: fmt.Sprint(i), Spans: []ui.Span{{Text: "Select this passage."}}}
+	}
+	d, err := annotation.NewDocument("doc", "v1", paras)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st annotation.State
+	right := ui.NewScrollState()
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Size(s.Fill)).Children(func() {
+			for _, scroll := range []*ui.ScrollState{ui.NewScrollState(), right} {
+				ui.ScrollView().Style(s.Size(420, 300)).TrackScroll(scroll).Children(func() { annotation.Reader(&st, d, annotation.ReaderOptions{}) })
+			}
+		})
+	}, testkit.WithSize(900, 560), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.SettleFrames(2)
+	right.ScrollTo(0, right.MaxY())
+	tt.SettleFrames(2)
+	if err := st.Select(d, selected("18", 0, 6)); err != nil {
+		t.Fatal(err)
+	}
+	tt.SettleFrames(3)
+	tt.Type("abc")
+	if n, ok := tt.AccessNamed("Annotation comment"); !ok || n.Bounds.Center().X < 420 || st.Draft() != "abc" {
+		t.Errorf("editor visible=%t x=%v draft=%q", ok, n.Bounds.X, st.Draft())
 	}
 }
