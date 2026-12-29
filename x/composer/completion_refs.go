@@ -321,7 +321,7 @@ func applyShortRefMode(state *State, shortMode bool, selStart, selEnd int) bool 
 	state.ed.lastText = newText
 	state.ed.refs = newRefs
 	state.invalidateDisplaySync()
-	state.setPendingSelection(newSelStart, newSelEnd)
+	state.restoreSelection(state.nativeSelection(newSelStart, newSelEnd))
 	return true
 }
 

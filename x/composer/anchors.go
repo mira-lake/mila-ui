@@ -546,10 +546,6 @@ func (s *State) syncActionDraft(text string, files *dropzone.State) bool {
 	if s.HasActiveCheckout() && !s.checkoutFilesAvailable() {
 		return false
 	}
-	if s.mountedOptions == nil && text != s.ed.lastText {
-		// A detached replacement has no native selection to follow the new text.
-		s.setPendingCaret(utf8.RuneCountInString(text))
-	}
 	s.Text = text
 	if text != s.ed.lastText && !reconcileTextAndPruneDroppedAnchors(s, files, s.att.onAttachmentsChange, -1, false) {
 		return false

@@ -107,7 +107,6 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	}
 	// If the caller mutated state.Text directly, canonical text wins.
 	if state.Text != state.ed.lastText {
-		state.ed.hasPendingSel = false
 		if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, -1, false) {
 			state.invalidateDisplaySync()
 			return
@@ -147,7 +146,9 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 		if !state.restoreMaterials(materials, files, o, dropped...) {
 			return
 		}
-		// Rewriting a restored native snapshot would discard its redo stack.
+		// Observers can read the selection before the next frame. Refresh
+		// its map without rewriting the native snapshot or losing redo.
+		syncDisplayProjection(state, o)
 		state.notifyCurrentTextChange(prevText)
 		return
 	}
@@ -512,7 +513,10 @@ func (s *State) draftSelection() composercore.DraftSelection {
 	if s.Text != s.ed.lastText || !s.ed.hasPendingSel && s.ed.pillProj.Canonical != s.Text {
 		return composercore.DraftSelection{}
 	}
-	start, end := s.TextSelection()
+	return s.nativeSelection(s.TextSelection())
+}
+
+func (s *State) nativeSelection(start, end int) composercore.DraftSelection {
 	// Native bounds cannot describe the holes in a visual selection.
 	// Restoring them as a single range could delete unselected text.
 	if start != end {
@@ -678,7 +682,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyV || ev.Key == ui.KeyInsert || ev.Key == ui.KeyEnter)
 		publish := state.ed.keyTextPending || state.ed.hasPendingSel
 		if state.Text != state.ed.lastText {
-			state.ed.hasPendingSel = false
 			publish = incoming
 		}
 		if edit && publish && editor.Focused() {

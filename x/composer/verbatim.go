@@ -97,7 +97,7 @@ func (s *State) WrapSelectionVerbatim() {
 	}
 	if !ok {
 		s.ed.pendingFocusEditor = true
-		s.setPendingSelection(lo, hi)
+		s.restoreSelection(s.nativeSelection(lo, hi))
 		s.Refresh()
 		return
 	}

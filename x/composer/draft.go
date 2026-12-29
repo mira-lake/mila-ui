@@ -133,6 +133,13 @@ func (s *State) reconciledRefs(caretRune int) []composercore.TrackedRef {
 
 func (s *State) reconcileRefsWithCaret(caretRune int) {
 	if s != nil {
+		// A host rewrite invalidates both the live range and a range
+		// waiting to be applied by a replacement editor.
+		if caretRune < 0 && s.Text != s.ed.lastText {
+			s.ed.hasPendingSel = false
+			s.ed.lastSelStart = utf8.RuneCountInString(s.Text)
+			s.ed.lastSelEnd = s.ed.lastSelStart
+		}
 		s.ed.refs = s.reconciledRefs(caretRune)
 		s.ed.lastText = s.Text
 		s.ed.cachedMetaValid = false

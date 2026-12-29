@@ -1,9 +1,11 @@
 package composer_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
 
@@ -91,5 +93,70 @@ func TestReferenceDraftFirstLabel(t *testing.T) {
 	f.Frame()
 	if f.state.Text != "@alice [Log]" || len(f.state.References()) != 2 {
 		t.Fatalf("redo=%q refs=%v", f.state.Text, f.state.References())
+	}
+}
+
+func TestVisualSelectionAfterProjectionChange(t *testing.T) {
+	for _, mode := range []string{"shorten", "wrap"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			full := ui.NewSignal(true)
+			f.opts.Completion.DisableShortRefs = full.Get
+			f.opts.VerbatimWrap = prop.True
+			f.remount()
+			steps := 4
+			if mode == "wrap" {
+				f.state.ReplaceDraft("abc אבג [[x]]")
+			} else {
+				const token = "@dir/file.go"
+				f.state.ReplaceDraftWithReferences("abc אבג def "+token, []composer.Reference{{ID: "file", Trigger: composer.TriggerMention, Token: token, FullToken: token, RuneStart: 12, RuneEnd: 24}})
+				steps = 3
+			}
+			f.Frame()
+			f.MustFocus("Message composer")
+			f.editor.SetTextSelection(6, 6)
+			for range steps {
+				f.Key(ui.Shift, ui.KeyRight)
+			}
+			if mode == "wrap" {
+				f.state.WrapSelectionVerbatim()
+			} else {
+				full.Set(false)
+			}
+			f.Frame()
+			a, b := f.state.TextSelection()
+			f.Type("Z")
+			if a != b || !strings.Contains(f.state.Text, "אבג") || !strings.Contains(f.state.Text, "Z") || mode == "shorten" && !strings.HasSuffix(f.state.Text, "@file.go") {
+				t.Fatalf("selection=%d..%d text=%q", a, b, f.state.Text)
+			}
+		})
+	}
+}
+func TestUndoPillPublishesSelectionBeforeSlotSwitch(t *testing.T) {
+	f := newCompletionInputTest(t)
+	const text = "hi @alice world"
+	st := &f.state
+	st.ReplaceDraftWithReferences(text, []composer.Reference{{ID: "u", Trigger: composer.TriggerMention, Token: "@alice", RuneStart: 3, RuneEnd: 9}})
+	var a, b int
+	f.opts.OnTextChange = func(v string) {
+		if v == text {
+			a, b = st.TextSelection()
+			if !st.SelectDraftSlot(1) {
+				t.Fatal("leave")
+			}
+		}
+	}
+	f.remount()
+	f.MustFocus("Message composer")
+	f.editor.SetTextSelection(3, 11)
+	f.Key(0, ui.KeyBackspace)
+	f.Key(ui.Cmd, ui.KeyZ)
+	f.Frame()
+	if !st.SelectDraftSlot(0) {
+		t.Fatalf("undo did not switch slots: %q", st.Text)
+	}
+	f.Frame()
+	if x, y := st.TextSelection(); a != 3 || b != 9 || x != 3 || y != 9 {
+		t.Fatalf("callback=%d..%d restored=%d..%d", a, b, x, y)
 	}
 }

@@ -695,14 +695,7 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	return true
 }
 
-func (s *State) setPendingCaret(pos int) {
-	if s == nil {
-		return
-	}
-	s.ed.pendingSelStart = pos
-	s.ed.pendingSelEnd = pos
-	s.ed.hasPendingSel = true
-}
+func (s *State) setPendingCaret(pos int) { s.setPendingSelection(pos, pos) }
 
 func (s *State) setPendingSelection(start, end int) {
 	if s == nil {

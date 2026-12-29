@@ -185,3 +185,52 @@ func TestHostEditMatchesWholeFileNames(t *testing.T) {
 		})
 	}
 }
+
+func TestHostRewriteDiscardsPendingSelection(t *testing.T) {
+	for _, mode := range []string{"queue", "slot", "pill"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			st := &f.state
+			if mode == "pill" {
+				st.ReplaceDraftWithReferences("hi @alice", []composer.Reference{{Trigger: composer.TriggerMention, ID: "user", Token: "@alice", RuneStart: 3, RuneEnd: 9}})
+			} else {
+				st.ReplaceDraft("first task\nnext")
+			}
+			f.Frame()
+			f.MustFocus("Message composer")
+			if mode == "pill" {
+				f.Key(ui.Cmd, ui.KeyEnd)
+			} else {
+				f.editor.SetTextSelection(0, 10)
+			}
+			f.batch(func() {
+				if mode == "pill" {
+					f.Key(0, ui.KeyBackspace)
+				} else if !st.SelectDraftSlot(1) || !st.SelectDraftSlot(0) {
+					t.Fatal("prepare")
+				}
+				if a, b := st.TextSelection(); a == b {
+					t.Fatalf("expected selection, got %d", a)
+				}
+				st.Text = "next"
+				st.Refresh()
+				if mode == "queue" {
+					if !st.CheckoutBlock(st.EnqueueBlock("edit", nil, nil).ID) {
+						t.Fatal("checkout")
+					}
+				} else if !st.SelectDraftSlot(1) {
+					t.Fatal("leave")
+				}
+			})
+			if mode == "queue" && !st.CancelCheckout() || mode != "queue" && !st.SelectDraftSlot(0) {
+				t.Fatal("return")
+			}
+			f.Frame()
+			f.MustFocus("Message composer")
+			f.Type("!")
+			if st.Text != "next!" {
+				t.Fatalf("after typing %q", st.Text)
+			}
+		})
+	}
+}
