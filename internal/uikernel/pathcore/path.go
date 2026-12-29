@@ -38,11 +38,11 @@ type InputParts struct {
 
 // DetectStyle infers StyleWindows or StylePOSIX from one or more path hints.
 // Windows paths are detected by drive prefixes (such as "C:\" or "D:/"),
-// UNC prefixes ("\\server\share"), or backslash separators.
+// UNC prefixes ("\\server\share"), or backslash separators outside POSIX roots.
 func DetectStyle(hints ...string) Style {
 	for _, raw := range hints {
 		s := strings.TrimSpace(raw)
-		if s == "" {
+		if s == "" || strings.HasPrefix(s, "/") || strings.HasPrefix(s, "~/") {
 			continue
 		}
 		if HasWindowsDrive(s) || hasUNCPrefix(s) || strings.ContainsRune(s, '\\') {
