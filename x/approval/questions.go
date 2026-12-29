@@ -61,7 +61,14 @@ func (a *answer) restoreChecks(raw string) {
 	if !malformed && len(labels) == 0 {
 		raw = ""
 	}
-	a.text.Set(raw)
+	if a.text.Peek() != raw {
+		if a.unmatched == nil {
+			// On first mount only, publish an empty prefill before actions
+			// read it, preserving subscriptions established before the card.
+			a.text.OwnedWrite()
+		}
+		a.text.Set(raw)
+	}
 	counts := make(map[string]int, len(labels))
 	if !malformed {
 		for _, label := range labels {

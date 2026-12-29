@@ -46,7 +46,6 @@ func Card(state *State, options Options) ui.Element {
 				a.options = q.Options
 				a.checked = make([]*ui.Signal[bool], len(q.Options))
 				a.other = q.Other
-				a.text.OwnedWrite()
 				a.restoreChecks(a.text.Peek())
 			}
 		}

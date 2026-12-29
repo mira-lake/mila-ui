@@ -1255,3 +1255,52 @@ func TestRestoredEmptyMultiSelect(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyMultiSelectRestorationScope(t *testing.T) {
+	var st approval.State
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Questions"),
+			Questions: []approval.Question{
+				{Header: "Targets", MultiSelect: true, Other: true, Options: []approval.Option{{Label: "Build"}}},
+				{Header: "Mode", Options: []approval.Option{{Label: "Normal"}}},
+				{Header: "Notes"},
+			},
+		})
+	}, testkit.WithSize(580, 800), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	for _, raw := range []string{"[]", "null"} {
+		st.SetOpen(false)
+		h.Frame()
+		st.SetAnswer(0, `["Build","Custom"]`)
+		st.SetAnswer(0, raw)
+		if st.Answer(0) != "" {
+			t.Errorf("collapsed replacement=%q", st.Answer(0))
+		}
+		st.SetOpen(true)
+		st.SetAnswer(0, `["Custom"]`)
+		h.Frame()
+		if h.MustAccessByRole(ui.RoleTextField, "Custom answer").Value != "Custom" {
+			t.Fatal("custom answer missing")
+		}
+		st.SetAnswer(0, raw)
+		h.Frame()
+		if st.Answer(0) != "" || h.MustAccessByRole(ui.RoleCheckBox, "Other").Checked || h.HasText("Custom") {
+			t.Fatal("custom answer survived clear")
+		}
+		if _, ok := h.AccessByRole(ui.RoleTextField, "Custom answer"); ok {
+			t.Error("editor still visible")
+		}
+		h.MustClick("Other")
+		if h.MustAccessByRole(ui.RoleTextField, "Custom answer").Value != "" {
+			t.Error("custom draft survived clear")
+		}
+		for _, index := range []int{1, 2} {
+			st.SetAnswer(index, raw)
+			if st.Answer(index) != raw {
+				t.Errorf("answer %d lost literal %q", index, raw)
+			}
+		}
+	}
+}
