@@ -293,7 +293,7 @@ func TestBrowserAlternatingFilterSelectionFavoritesAndHidden(t *testing.T) {
 	}
 
 	step(func() { tt.Key(0, ui.KeyBackspace) })
-	if !tt.HasText("alpha") || state.SelectedPath() != "/projects/dir-900" {
+	if !tt.HasText("alpha") || state.SelectedPath() != dir {
 		t.Fatalf("after clear: hasAlpha=%t selected=%q", tt.HasText("alpha"), state.SelectedPath())
 	}
 

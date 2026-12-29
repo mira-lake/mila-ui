@@ -135,8 +135,7 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 	// 1. Keep manual selection if still present and selectable.
 	// 2. When filtering with a non-empty query, auto-highlight the top selectable match
 	//    so Tab drills into it and Enter confirms it immediately.
-	// 3. Clearing a filter keeps its visual highlight for keyboard
-	//    continuation, but only a manual choice can override the directory.
+	// 3. Clearing the filter also clears its automatic choice.
 	resolveActive := func() int {
 		if state.activeRowKey != "" && rows == state.activeListing {
 			if _, idx, ok := rows.itemByKey(state.activeRowKey); ok && rows.items[idx].Selectable {
@@ -148,7 +147,7 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 	activeIdx := -1
 	if state.dir.Status == pathcore.LoadLoading && state.dir.RetainedListing && state.activeRowManual {
 		// Revalidate the previous selection when the refreshed listing is ready.
-	} else if idx := resolveActive(); (state.activeRowManual || parts.Query == "") && idx >= 0 {
+	} else if idx := resolveActive(); state.activeRowManual && idx >= 0 {
 		activeIdx = idx
 		state.activeRowPath = rows.itemAt(idx).Entry.Path
 		state.activeRowKey = rows.rowKeys[idx]
@@ -176,8 +175,6 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 	if isInlineInput && state.popupDismissed && state.dismissedText == state.inputText {
 		// A dismissed suggestion cannot override the path still in the editor.
 		targetIdx = state.findSelectableItemByPath(rows, parts.FullTarget, style)
-	} else if parts.Query == "" && !state.activeRowManual {
-		targetIdx = -1
 	}
 	target := resolveTarget(state, o, style, parts, rows, targetIdx)
 	return pickerSession{

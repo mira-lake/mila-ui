@@ -108,6 +108,12 @@ func TestPathPickerFreshHighlightAndPaste(t *testing.T) {
 			f := newCompositionField(t, mode)
 			f.Key(ui.Cmd, ui.KeyA)
 			f.Type("~/workspaces/")
+			// Start from a manual selection after clearing the automatic match.
+			f.Key(0, ui.KeyDown)
+			f.Key(0, ui.KeyDown)
+			if got := f.state.SelectedPath(); got != "~/workspaces/backend-api" {
+				t.Fatalf("initial highlight %q", got)
+			}
 			f.batch(func() { f.Key(0, ui.KeyDown) }, func() { f.Type(">") })
 			if got := f.state.CurrentPath(); got != "~/workspaces/empty-sandbox" {
 				t.Fatalf("same-batch highlight opened %q", got)

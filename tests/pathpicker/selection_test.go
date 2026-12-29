@@ -352,10 +352,13 @@ func TestClearingAutomaticFilterRestoresDirectoryTarget(t *testing.T) {
 	}, 780, 540)
 	focusOmnibar(t, tt)
 	tt.Type("c")
+	if row, ok := tt.AccessByRole(ui.RoleListItem, "child"); !ok || !row.Selected || st.SelectedPath() != "/work/child" {
+		t.Fatal("missing automatic match")
+	}
 	tt.Key(0, ui.KeyBackspace)
 	tt.Frame()
-	if st.SelectedPath() != "/work/child" {
-		t.Fatal("lost the last highlight")
+	if row, ok := tt.AccessByRole(ui.RoleListItem, "child"); !ok || row.Selected || st.SelectedPath() != "/work" {
+		t.Fatalf("stale highlight %q", st.SelectedPath())
 	}
 	tt.Key(0, ui.KeyEnter)
 	if got != "/work" {
