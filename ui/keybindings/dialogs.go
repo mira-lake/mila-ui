@@ -199,7 +199,6 @@ func renderAddDialog(env *panelEnv, st *State) {
 						HideActionButtons: true,
 						ConflictFunc: func(ch shortcut.Chord, _, scope string) *shortcut.Conflict {
 							displayed = env.meta.Get().bindingIndex.Conflicts(ch, "", scope)
-							policy.Multiple = len(displayed) > 1
 							banner = conflictBanner(displayed)
 							return banner
 						},

@@ -2,6 +2,7 @@ package shortcut
 
 import (
 	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -965,7 +966,7 @@ func (state *RecorderState) pendingText(c *ui.Context, conf shortcutcore.Conflic
 		key = "shortcutTransfer"
 	}
 	switch {
-	case policy.Multiple:
+	case strings.HasPrefix(conf.ID, `["`):
 		key += "Many"
 	case conf.Label == "":
 		key += "Unnamed"

@@ -6,9 +6,11 @@ type PanelLink struct{ panel Panel }
 
 func (l *PanelLink) bindingPanel() *Panel { return &l.panel }
 
+// PanelFor returns the panel configuration attached to a recorder.
 func PanelFor(r interface{ bindingPanel() *Panel }) *Panel { return r.bindingPanel() }
 
+// Panel connects a settings row to its recorder's conflict policy and reset flow.
 type Panel struct {
-	Enabled, Transfer, Multiple bool
-	RequestReset                func(scope string, confirm func(Conflict))
+	Enabled, Transfer bool
+	RequestReset      func(scope string, confirm func(Conflict))
 }

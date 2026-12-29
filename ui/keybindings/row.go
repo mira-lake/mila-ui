@@ -57,7 +57,6 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 	policy.Enabled, policy.Transfer = true, env.o.ReplaceOnConflict
 	lookup := func(ch shortcut.Chord, id, when string) *shortcut.Conflict {
 		conflicts := env.meta.Get().bindingIndex.Conflicts(ch, id, when)
-		policy.Multiple = len(conflicts) > 1
 		return conflictBanner(conflicts)
 	}
 

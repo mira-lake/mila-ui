@@ -197,6 +197,7 @@ func (s *RecorderState) Reset() {
 		return
 	}
 	s.Cancel()
+	s.panelLink = panelLink{}
 	s.handoff = nil
 	if s.mount != nil {
 		if owner := s.mount.owner; owner != nil {

@@ -66,6 +66,9 @@ func TestAddConfirmationRequiresVisibleConflicts(t *testing.T) {
 	if !strings.Contains(c.Label, h.items[0].Title) || !strings.Contains(c.Label, h.items[1].Title) {
 		t.Fatal(c)
 	}
+	if !strings.Contains(strings.Join(tt.Texts(), " "), c.Label) {
+		t.Errorf("confirmation omitted %q", c.Label)
+	}
 	clickControl(t, tt, ui.RoleButton, "Transfer")
 	if !h.state.SubmitAdd(h.data(), h.options()) || !h.lastAddReq.ConfirmedConflict {
 		t.Fatal("displayed conflicts not confirmed")
@@ -502,6 +505,25 @@ func TestRowResetChecksDefaultPairAndHostResponse(t *testing.T) {
 	}
 }
 
+func TestPanelRecorderResetClearsPolicy(t *testing.T) {
+	h := newTestHost()
+	tt := panelHarness(t, h)
+	rec := h.state.Recorder(h.items[0].ID)
+	tt.Close()
+	rec.Reset()
+	value := ui.NewSignal(shortcut.Chord{})
+	standalone := testkit.New(t, func() {
+		shortcut.Recorder(value, rec, shortcut.RecorderOptions{ConflictFunc: func(shortcut.Chord, string, string) *shortcut.Conflict {
+			return &shortcut.Conflict{ID: "other", Label: "Other"}
+		}})
+	})
+	standalone.SetLocale("en")
+	standalone.MustClick("Record shortcut")
+	standalone.Key(ui.Cmd, ui.KeyK)
+	standalone.SettleFrames(3)
+	standalone.MustAccessByRole(ui.RoleButton, "Use anyway")
+}
+
 func TestRowConfirmationReportsRealBinding(t *testing.T) {
 	h := newTestHost()
 	h.items[0].Chord = shortcut.Chord{}
@@ -514,7 +536,7 @@ func TestRowConfirmationReportsRealBinding(t *testing.T) {
 	tt := testkit.New(t, func() { keybindings.Panel(&h.state, h.dataSig, opts) }, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	clickControl(t, tt, ui.RoleButton, "Reset shortcut")
-	if !tt.HasText("The other actions will lose this shortcut.") {
+	if !strings.Contains(strings.Join(tt.Texts(), " "), "2 · Toggle Diff (!terminalFocus), Editor: Find (editorFocus)") {
 		t.Errorf("missing multiple owners in %v", tt.Texts())
 	}
 	clickControl(t, tt, ui.RoleButton, "Transfer")
