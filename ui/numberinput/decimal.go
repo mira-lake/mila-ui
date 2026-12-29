@@ -207,7 +207,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				keys.OnShortcut(ed.Element, 0, ui.KeyUp, func() { stepBy(1, ed.Element) })
 				keys.OnShortcut(ed.Element, 0, ui.KeyDown, func() { stepBy(-1, ed.Element) })
 
-				watchNumericDraft(ed, b.draft, core, func(draft string) {
+				applyDraft := func(draft string) {
 					if !b.alive || disabled.Peek() {
 						return
 					}
@@ -217,7 +217,8 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					} else {
 						b.publish()
 					}
-				})
+				}
+				watchNumericDraft(ed, b.draft, &core.Draft, applyDraft)
 
 				wasFocused := false
 				ui.Watch(ed.Element.Focused, func(now, _ bool) {
@@ -225,8 +226,11 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 						return
 					}
 					if wasFocused && !now && !disabled.Peek() {
-						core.Draft = b.draft.Peek()
-						if core.NormalizeDecimalOnBlur() {
+						// Blur commits any remaining native preedit before focus changes.
+						if draft := b.draft.Peek(); draft != core.Draft {
+							applyDraft(draft)
+						}
+						if b.alive && core.NormalizeDecimalOnBlur() {
 							b.publish()
 						}
 					}

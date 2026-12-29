@@ -225,3 +225,38 @@ func TestNumberArrowAfterTabGoesToHost(t *testing.T) {
 		t.Fatalf("stepper focused=%v, host calls=%d, value=%q", f.Focused("Decrease"), calls, value.Peek())
 	}
 }
+
+func TestAutoValueCompositionReplacement(t *testing.T) {
+	value := ui.NewSignal("custom")
+	var changes []string
+	f := newCompositionTest(t, "Branch", func() {
+		numberinput.AutoValue(value, numberinput.AutoValueOptions{Label: prop.Str("Branch"), AutoValue: prop.Str("auto"), OnChange: func(v string) { changes = append(changes, v) }})
+	})
+	f.Key(ui.Ctrl, ui.KeyA)
+	f.Compose("ni", 2)
+	if value.Peek() != "custom" || len(changes) != 0 {
+		t.Fatalf("preedit value=%q changes=%q", value.Peek(), changes)
+	}
+	f.Type("你")
+	if value.Peek() != "你" || !slices.Equal(changes, []string{"你"}) {
+		t.Fatalf("committed value=%q changes=%q", value.Peek(), changes)
+	}
+}
+
+func TestDecimalInputCompositionBlur(t *testing.T) {
+	value := ui.NewSignal("1")
+	var changes []string
+	f := newCompositionTest(t, "Amount", func() {
+		numberinput.DecimalInput(value, numberinput.DecimalInputOptions{Label: prop.Str("Amount"), OnChange: func(v string) { changes = append(changes, v) }})
+		ui.Button("Other")
+	})
+	f.ClickAt(f.MustAccessByRole(ui.RoleTextField, "Amount").Bounds.Center())
+	f.Key(0, ui.KeyEnd)
+	f.Compose("2", 1)
+	if err := f.Click("Other"); err != nil {
+		t.Fatal(err)
+	}
+	if value.Peek() != "12" || !slices.Equal(changes, []string{"12"}) {
+		t.Fatalf("blur value=%q changes=%q", value.Peek(), changes)
+	}
+}

@@ -78,31 +78,16 @@ func (a *autoCtrl) mountEditor(state inputframe.FieldState) {
 				}
 			})
 
-			syncDraft := func() {
+			// Replacing a selection removes it before the native editor marks
+			// the preedit. Only publish after both operations have settled.
+			watchNumericDraft(ed, a.draft, &a.core.Draft, func(draft string) {
 				if escaped || !a.liveActive() || !mount.FocusedEnabled(ed.Element, a.disabled) {
 					return
 				}
-				a.core.Draft = a.draft.Peek()
+				a.core.Draft = draft
 				next, changed, ok := a.core.ApplyDraftChange(a.value.Peek(), gen)
 				if ok {
 					a.applyEffective(next, changed)
-				}
-			}
-			inOnChange := false
-			ed.Element.OnChange(func() {
-				inOnChange = true
-				syncDraft()
-				inOnChange = false
-			})
-			// Forward signal updates from native undo/redo that bypass OnChange.
-			undoInit := false
-			ui.Watch(a.draft.Get, func(next, _ string) {
-				if !undoInit {
-					undoInit = true
-					return
-				}
-				if !inOnChange && !escaped && next != a.core.Draft {
-					syncDraft()
 				}
 			})
 
