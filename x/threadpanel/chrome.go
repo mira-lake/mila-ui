@@ -68,7 +68,7 @@ func panelTextLive(key string, args map[string]any) prop.Text {
 	return panelchrome.TextLive(key, args)
 }
 
-func renderDrillBackBar(title prop.Text, onBack func()) {
+func renderDrillBackBar(title prop.Text, takeFocus bool, onBack func()) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	backLabel := i18n.Live(c, "threadPanelBack")
@@ -97,6 +97,9 @@ func renderDrillBackBar(title prop.Text, onBack func()) {
 			},
 		}).Key("drill-back").Tooltip(backLabel)
 		bindPanelClick(btn, onBack)
+		if takeFocus {
+			focusWhenMounted(btn)
+		}
 		ui.Text(propTextOr(title, "")).Style(
 			paintutil.PrimaryBody(tokens),
 			s.FontWeight(600),

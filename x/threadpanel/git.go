@@ -107,7 +107,12 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 				state.actionMenu.Dismiss()
 				renderDrillBackBar(
 					i18n.Live(c, "threadPanelGitCommitDetail"),
-					func() { state.DetailOpen = false; state.Refresh() },
+					ui.Untrack(state.viewportHandle.FocusWithin),
+					func() {
+						state.DetailOpen = false
+						state.List.Focus()
+						state.Refresh()
+					},
 				)
 				renderDetail(false)
 				return

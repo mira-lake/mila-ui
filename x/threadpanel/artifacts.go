@@ -118,12 +118,13 @@ func ArtifactsPanel(state *ArtifactsState, data *ui.Signal[*ArtifactsData], o Ar
 
 	root := panelFrame().Role(ui.RoleRegion).Label(propTextOrI18n(c, o.Label, "threadPanelArtifactsTitle"))
 	return root.Children(func() {
+		var narrowList ui.Element
 		// Layout mode: 0 = narrow list, 1 = narrow detail, 2 = wide split.
 		mount.KeyedInt(func() int { return snapshot.Get().mode }, func(mode int) {
 			switch mode {
 			case 1:
 				ui.Column().Key("narrow-preview").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-					renderArtifactsPreviewPane(state, snapshot, false, o)
+					renderArtifactsPreviewPane(state, snapshot, false, ui.Untrack(narrowList.FocusWithin), o)
 				})
 			case 2:
 				ui.Row().Key("wide-split").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
@@ -132,11 +133,11 @@ func ArtifactsPanel(state *ArtifactsState, data *ui.Signal[*ArtifactsData], o Ar
 						renderArtifactsListPane(state, snapshot, true, o)
 					})
 					ui.Column().Key("preview-column").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-						renderArtifactsPreviewPane(state, snapshot, true, o)
+						renderArtifactsPreviewPane(state, snapshot, true, false, o)
 					})
 				})
 			default:
-				ui.Column().Key("narrow-list").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+				ui.Column().Ref(&narrowList).Key("narrow-list").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 					renderArtifactsListPane(state, snapshot, false, o)
 				})
 			}
@@ -483,7 +484,7 @@ func sameArtifactsPreviewSnap(a, b *artifactsPreviewSnap) bool {
 	return sameArtifactsPreviewHeader(a, b) && sameArtifactsPreviewBody(a, b) && sameTimeWithLocation(a.now, b.now)
 }
 
-func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifactsSnapshot], wide bool, o ArtifactsOptions) {
+func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifactsSnapshot], wide, takeFocus bool, o ArtifactsOptions) {
 	c := ui.Current()
 	previewSnap := ui.NewMemoFunc(func() *artifactsPreviewSnap {
 		d := snapshot.Get()
@@ -537,7 +538,8 @@ func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifa
 	readNow := func() time.Time { return previewSnap.Get().now }
 	ui.Show(hasSelected, func() {
 		if !wide {
-			renderDrillBackBar(i18n.Live(c, "threadPanelArtifactsTitle"), func() {
+			renderDrillBackBar(i18n.Live(c, "threadPanelArtifactsTitle"), takeFocus, func() {
+				state.List.Focus()
 				state.DetailOpen = false
 				state.Refresh()
 			})
