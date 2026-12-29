@@ -261,7 +261,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			if live := current(); live != nil && live.Dropzone.OnChange != nil {
 				live.Dropzone.OnChange(items)
 			}
-			if live := current(); live != nil && live.OnAttachmentsChange != nil {
+			if live := current(); live != nil && live.OnAttachmentsChange != nil && !(transfer && state.att.switchingSlot) {
 				live.OnAttachmentsChange()
 			}
 		}
@@ -558,10 +558,12 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			state.editAttachment(item.ID, "")
 			delete(state.att.knownFileIDs, item.ID)
 			schedulePostRemoveFocus(state, chipOrder, chipIndex)
-			text, rev, changes := state.Text, state.ed.draftRevision, state.changes
+			text, rev := state.Text, state.ed.draftRevision
 			files.Remove(item.ID)
-			if !state.closed && state.changes == changes && state.Text == text && state.ed.draftRevision == rev {
-				notifyTextChange(prevText, state, o.OnTextChange)
+			// The attachment callback can remount the same draft. Deliver the
+			// edit through its current observer, never the retired binding.
+			if live := state.mountedOptions; live != nil && !state.closed && state.draftFiles() == files && state.Text == text && state.ed.draftRevision == rev {
+				notifyTextChange(prevText, state, live.OnTextChange)
 			}
 		}
 	}

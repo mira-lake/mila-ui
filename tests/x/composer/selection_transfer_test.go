@@ -2,6 +2,7 @@ package composer_test
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/transfer"
@@ -112,5 +113,59 @@ func TestCheckoutResumesOwnedSelection(t *testing.T) {
 				t.Fatalf("checkout stuck at %q with %v", st.Text, files.Summaries())
 			}
 		})
+	}
+}
+
+func TestSlotAttachmentNotification(t *testing.T) {
+	for _, mode := range []string{"file", "paste", "card"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			st := &f.state
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			var slots []int
+			f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files, OnAttachmentsChange: func() { slots = append(slots, st.DraftSlotIndex()) }}
+			f.remount()
+			switch mode {
+			case "file":
+				files.Replace([]dropzone.Item{{ID: "a", Name: "a.txt"}})
+			case "paste":
+				st.AddPastedSnippet("payload")
+			case "card":
+				st.AddDraftAttachment(composer.QueuedAttachment{ID: "card", Name: "card"})
+			}
+			f.Frame()
+			slots = nil
+			if !st.SelectDraftSlot(1) || !st.SelectDraftSlot(0) {
+				t.Fatal("switch failed")
+			}
+			if !slices.Equal(slots, []int{1, 0}) {
+				t.Fatalf("notified slots %v", slots)
+			}
+		})
+	}
+}
+
+func TestAttachmentAutosaveOnRemount(t *testing.T) {
+	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "x.txt"}})
+	t.Cleanup(files.Close)
+	f := newCompletionInputTest(t)
+	f.state.ReplaceDraft("hello")
+	f.state.InsertAttachmentAnchor("x", "file", "", "[x]", "", 5, 5)
+	var edits []string
+	f.opts.OnTextChange = func(v string) { edits = append(edits, v) }
+	f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, InlineAnchors: prop.True, Files: files, OnAttachmentsChange: func() {
+		if files.Len() == 0 {
+			f.structID.Set(f.structID.Peek() + 1)
+			ui.Flush()
+		}
+	}}
+	f.remount()
+	edits = nil
+	f.MustFocus("Remove x.txt")
+	f.Key(0, ui.KeyEnter)
+	f.Frame()
+	if files.Len() != 0 || f.state.Text != "hello" || !slices.Equal(edits, []string{"hello"}) {
+		t.Fatalf("files %d text %q edits %q", files.Len(), f.state.Text, edits)
 	}
 }

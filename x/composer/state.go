@@ -268,6 +268,7 @@ type attachmentState struct {
 	detachedRules        dropzone.Rules
 	transferring         *dropzone.State
 	transferVersion      uint64
+	switchingSlot        bool
 	onAttachmentsChange  func()
 	pastedSnippets       []PastedSnippet
 	nextSnippetID        uint64

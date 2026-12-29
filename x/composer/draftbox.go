@@ -1,6 +1,8 @@
 package composer
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -299,7 +301,11 @@ func (s *State) SelectDraftSlot(index int) bool {
 	}
 
 	cur := s.tray.draftBox.active
+	// Dropzone still publishes each transfer to its own observers. Composer
+	// reports the combined change once both sides of the switch have settled.
+	s.att.switchingSlot = true
 	curFileStash, ok := s.stashActiveFiles(files, false)
+	s.att.switchingSlot = false
 	if !ok {
 		return false
 	}
@@ -344,6 +350,10 @@ func (s *State) SelectDraftSlot(index int) bool {
 	}
 
 	next := s.tray.draftBox.slots[index]
+	attachmentsChanged := curFileStash.stashID != 0 || next.fileStash.stashID != 0 ||
+		!slices.Equal(s.att.draftAttachments, next.draftAttachments) ||
+		!slices.Equal(s.att.pastedSnippets, next.pastedSnippets) ||
+		!maps.Equal(s.att.draftExcludedIDs, next.draftExcludedIDs)
 	s.tray.draftBox.slots[index] = draftSlotRecord{}
 
 	s.tray.draftBox.active = index
@@ -371,7 +381,12 @@ func (s *State) SelectDraftSlot(index int) bool {
 	s.tray.dockScopeOpen = false
 
 	epoch := box.editorEpoch
+	s.att.switchingSlot = true
 	s.restoreStashedFiles(files, next.fileStash, nil)
+	s.att.switchingSlot = false
+	if attachmentsChanged && !s.closed && box.editorEpoch == epoch && s.att.onAttachmentsChange != nil {
+		s.att.onAttachmentsChange()
+	}
 	if s.closed || box.editorEpoch != epoch {
 		return false
 	}
