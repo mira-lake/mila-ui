@@ -39,30 +39,47 @@ func TestConflictTabConfirmsRecording(t *testing.T) {
 				h.SetLocale("en")
 				h.SettleFrames(2)
 
-				h.MustFocus("Alpha: " + a.Spoken(sc.PlatformAuto))
-				h.Key(0, ui.KeyEnter)
+				trigger := "Alpha: " + a.Spoken(sc.PlatformAuto)
+				rec := st.Recorder("a")
+				openPrompt := func() {
+					t.Helper()
+					h.MustFocus(trigger)
+					h.Key(0, ui.KeyEnter)
+					h.Frame()
+					h.Key(ui.Cmd, ui.KeyD)
+					h.SettleFrames(3)
+					h.Key(0, ui.KeyTab)
+					h.SettleFrames(2)
+					if !rec.HasConflict() || !h.Focused("Share") {
+						t.Fatal("Tab did not reach the conflict prompt")
+					}
+				}
+				openPrompt()
+				h.Key(ui.Shift, ui.KeyTab)
 				h.Frame()
-				h.Key(ui.Cmd, ui.KeyD)
-				h.SettleFrames(3)
-
-				if !st.Recorder("a").HasConflict() {
-					t.Fatal("missing prompt")
+				if !rec.HasConflict() || !h.Focused(trigger) {
+					t.Fatal("Shift+Tab did not return to the recorder with the prompt open")
+				}
+				h.Key(0, ui.KeyTab)
+				h.Frame()
+				h.Key(0, ui.KeyEscape)
+				h.SettleFrames(2)
+				if rec.HasConflict() || !h.Focused(trigger) || calls != 0 {
+					t.Fatal("Escape did not cancel and restore recorder focus")
+				}
+				if key == ui.KeyK {
+					h.Key(0, ui.KeyTab)
+					h.Frame()
+					if !h.Focused("Clear shortcut") {
+						t.Fatal("clear not restored to tab order")
+					}
 				}
 
-				h.Key(0, ui.KeyTab)
-				h.SettleFrames(2)
-				pending := st.Recorder("a").HasConflict()
-				rowAction := h.Focused("Clear shortcut") || h.Focused("Reset shortcut") || h.Focused("Reset modified")
-
+				openPrompt()
 				h.Key(0, ui.KeyEnter)
 				h.SettleFrames(3)
-
-				if !pending || calls != 1 ||
-					reason != sc.ChangeUseAnyway || saved != b {
-					t.Fatalf(
-						"pending=%v rowActionFocused=%v calls=%d cleared=%v zero=%v",
-						pending, rowAction, calls, reason == sc.ChangeCleared, saved.IsZero(),
-					)
+				if calls != 1 || reason != sc.ChangeUseAnyway || saved != b {
+					t.Fatalf("calls=%d reason=%v saved=%v", calls, reason, saved)
 				}
 
 				h.Key(0, ui.KeyTab)

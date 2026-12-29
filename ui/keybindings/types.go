@@ -235,15 +235,17 @@ type Options struct {
 	ScopesOverlap func(a, b string) bool
 	// OnChordChange runs when a row chord is recorded, confirmed over a conflict,
 	// cleared, or reset. When nil, recorders, clear actions and row resets are
-	// read-only. On reset, detail.Scope is the target scope. A confirmed conflict
-	// triggers ChangeUseAnyway even when the chord is already the default.
+	// read-only. On reset, detail.Scope is the target scope. A confirmed
+	// conflict that still applies triggers ChangeUseAnyway even when the
+	// chord is already the default.
 	// The panel displays edits until the next Data snapshot. Republish
 	// current data on rejection to restore the previous chord and scope.
 	OnChordChange func(id string, detail shortcut.ChangeDetail)
 	// OnScopeChange runs for scope edits that introduce no new overlap.
 	// Republish current data on rejection to restore the previous scope.
-	// A row reset sends a changed scope first, immediately followed by
-	// OnChordChange if the chord changes or a conflict was confirmed. The old
+	// A row reset sends a changed scope first and rechecks conflicts after
+	// the callback. A new conflict requires confirmation. OnChordChange runs
+	// if the chord changes or a confirmed conflict still applies. The old
 	// chord may briefly overlap another binding. Resolve conflicts only in
 	// OnChordChange, never by clearing bindings here. Both edits may be
 	// published together. When nil, a reset restores only the chord in the

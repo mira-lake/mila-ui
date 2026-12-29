@@ -66,7 +66,10 @@ func TestTransferAfterResetBeforePublication(t *testing.T) {
 }
 
 func TestResetRechecksScopePublication(t *testing.T) {
-	for _, mode := range []string{"reject", "rewrite", "replace owner", "replace chord"} {
+	for _, mode := range []string{
+		"reject", "rewrite", "replace owner", "replace chord",
+		"conflict gone", "scope only conflict gone", "scope only new conflict", "unnamed conflict",
+	} {
 		t.Run(mode, func(t *testing.T) {
 			var st kb.State
 			d := sc.NewChord(ui.Cmd, ui.KeyD)
@@ -75,36 +78,67 @@ func TestResetRechecksScopePublication(t *testing.T) {
 				{ID: "b", Title: "Beta", Scope: "editor", DefaultScope: "editor", Chord: d, Default: d},
 				{ID: "c", Title: "Gamma", Scope: "terminal", DefaultScope: "terminal", Chord: d, Default: d},
 			}
-			data := ui.NewSignalFunc(kb.Data{Items: slices.Clone(items)}, nil)
-			calls := 0
-			o := kb.Options{ReplaceOnConflict: true, OnScopeChange: func(_, scope string) {
-				items[0].Scope = scope
-				switch mode {
-				case "reject":
-					items[0].Scope = "terminal"
-				case "rewrite":
-					items[0].Scope = "other"
-				case "replace owner":
-					items[1].Scope, items[2].Scope = "terminal", "editor"
-				case "replace chord":
-					items[0].Chord = sc.NewChord(ui.Cmd, ui.KeyU)
-				}
-				data.Set(kb.Data{Items: slices.Clone(items)})
-			}, OnChordChange: func(_ string, c sc.ChangeDetail) { calls++ }}
-			h := draftPanel(t, &st, data, o, 1000)
-			clickControl(t, h, ui.RoleButton, "Reset binding")
-			clickControl(t, h, ui.RoleButton, "Transfer")
-			h.SettleFrames(3)
-			if calls != 0 {
-				t.Fatal("stale confirmation committed")
+			switch mode {
+			case "scope only new conflict":
+				items[0].Chord = d
+				items[1].Chord = sc.Chord{}
+				items[2].Scope = "other"
+			case "scope only conflict gone":
+				items[0].Chord = d
+			case "unnamed conflict":
+				items[1] = kb.Item{Chord: d, Default: d}
 			}
-			if mode == "replace owner" {
-				if c, ok := st.Recorder("a").Conflict(); !ok || c.ID != "c" {
-					t.Fatalf("replacement prompt = %+v", c)
+			data := ui.NewSignalFunc(kb.Data{Items: slices.Clone(items)}, nil)
+			var edits []sc.ChangeDetail
+			o := kb.Options{
+				ReplaceOnConflict: true,
+				OnScopeChange: func(_, scope string) {
+					items[0].Scope = scope
+					switch mode {
+					case "reject":
+						items[0].Scope = "terminal"
+					case "rewrite":
+						items[0].Scope = "other"
+					case "replace owner":
+						items[1].Scope, items[2].Scope = "terminal", "editor"
+					case "replace chord":
+						items[0].Chord = sc.NewChord(ui.Cmd, ui.KeyU)
+					case "conflict gone", "scope only conflict gone":
+						items[1].Chord = sc.Chord{}
+					case "scope only new conflict":
+						items[2].Scope = "editor"
+					}
+					data.Set(kb.Data{Items: slices.Clone(items)})
+				},
+				OnChordChange: func(_ string, c sc.ChangeDetail) { edits = append(edits, c) },
+			}
+			h := draftPanel(t, &st, data, o, 1000)
+			r := st.Recorder("a")
+			clickControl(t, h, ui.RoleButton, "Reset binding")
+			if mode != "scope only new conflict" {
+				clickControl(t, h, ui.RoleButton, "Transfer")
+			}
+			h.SettleFrames(3)
+			switch mode {
+			case "conflict gone":
+				if len(edits) != 1 || edits[0].Reason != sc.ChangeReset || edits[0].Conflict != nil || edits[0].Current != d || r.HasConflict() {
+					t.Fatalf("expected an ordinary chord reset, got %+v", edits)
+				}
+			case "unnamed conflict":
+				if len(edits) != 1 || edits[0].Reason != sc.ChangeUseAnyway || edits[0].Conflict == nil || r.HasConflict() {
+					t.Fatalf("expected one confirmed transfer, got %+v", edits)
+				}
+			case "replace owner", "scope only new conflict":
+				if c, ok := r.Conflict(); !ok || c.ID != "c" || len(edits) != 0 {
+					t.Fatalf("replacement prompt = %+v, edits = %+v", c, edits)
 				}
 				clickControl(t, h, ui.RoleButton, "Transfer")
-				if calls != 1 {
-					t.Fatal("fresh confirmation ignored")
+				if len(edits) != 1 || edits[0].Reason != sc.ChangeUseAnyway || edits[0].Conflict == nil || edits[0].Conflict.ID != "c" {
+					t.Fatalf("expected transfer from c, got %+v", edits)
+				}
+			default:
+				if len(edits) != 0 || r.HasConflict() {
+					t.Fatalf("unexpected chord edits or pending conflict: %+v", edits)
 				}
 			}
 		})
@@ -156,8 +190,27 @@ func TestPendingRowEdits(t *testing.T) {
 	}
 	data := ui.NewSignalFunc(snapshot(), nil)
 	var confirmed string
-	o := kb.Options{ReplaceOnConflict: true, OnScopeChange: func(_, scope string) { row.Scope = scope },
+	host := rand.New(rand.NewPCG(13, 31))
+	var rejected bool
+	reject := func() bool {
+		if host.IntN(4) != 0 {
+			return false
+		}
+		rejected = true
+		data.Set(snapshot())
+		return true
+	}
+	o := kb.Options{
+		ReplaceOnConflict: true,
+		OnScopeChange: func(_, scope string) {
+			if !reject() {
+				row.Scope = scope
+			}
+		},
 		OnChordChange: func(_ string, c sc.ChangeDetail) {
+			if rejected {
+				t.Fatal("changed chord after rejected scope")
+			}
 			if c.Current == d {
 				owner := "b"
 				if row.Scope == "editor" {
@@ -170,11 +223,16 @@ func TestPendingRowEdits(t *testing.T) {
 			if c.Scope != row.Scope || c.Previous != row.Chord {
 				t.Fatalf("edit %+v on %+v", c, row)
 			}
-			row.Chord = c.Current
-		}}
+			if !reject() {
+				row.Chord = c.Current
+			}
+		},
+	}
 	h := draftPanel(t, &st, data, o, 500)
 	r := st.Recorder("a")
+	keyboard := false
 	for range 72 {
+		rejected = false
 		switch rng.IntN(7) {
 		case 0, 1:
 			before := row
@@ -188,9 +246,16 @@ func TestPendingRowEdits(t *testing.T) {
 			}
 			tab := rng.IntN(2) == 0
 			cancel := rng.IntN(3) == 0
-			if tab && cancel {
+			if !cancel {
+				keyboard = !keyboard
+				tab = keyboard
+			}
+			if tab {
 				h.Key(0, ui.KeyTab)
 				h.Frame()
+				if !r.HasConflict() || !h.Focused("Transfer") {
+					t.Fatal("Tab left the conflict prompt")
+				}
 			}
 			if cancel {
 				r.Cancel()
@@ -200,13 +265,24 @@ func TestPendingRowEdits(t *testing.T) {
 				}
 			} else {
 				confirmed = c.ID
-				clickControl(t, h, ui.RoleButton, "Transfer")
-				if row.Chord != d {
-					t.Fatal("confirmation failed")
+				if tab {
+					h.Key(0, ui.KeyEnter)
+					h.SettleFrames(2)
+				} else {
+					clickControl(t, h, ui.RoleButton, "Transfer")
 				}
 				confirmed = ""
-				row = initial
-				data.Set(snapshot())
+				if rejected {
+					if row.Chord != before.Chord || row.Scope != before.Scope {
+						t.Fatal("rejected transfer changed the binding")
+					}
+				} else {
+					if row.Chord != d {
+						t.Fatal("confirmation failed")
+					}
+					row = initial
+					data.Set(snapshot())
+				}
 			}
 		case 2:
 			if row.IsModified() {
@@ -217,14 +293,18 @@ func TestPendingRowEdits(t *testing.T) {
 				clickControl(t, h, ui.RoleButton, "Clear shortcut")
 			}
 		case 4:
+			before := row.Scope
 			scope := "terminal"
-			if row.Scope == "terminal" {
+			if before == "terminal" {
 				scope = "editor"
 			}
 			clickControl(t, h, ui.RolePopUpButton, "Alpha When")
 			clickControl(t, h, ui.RoleListItem, scope)
+			if rejected {
+				scope = before
+			}
 			if row.Scope != scope {
-				t.Fatal("scope edit ignored")
+				t.Fatalf("scope %q, want %q", row.Scope, scope)
 			}
 		case 5:
 			row = initial

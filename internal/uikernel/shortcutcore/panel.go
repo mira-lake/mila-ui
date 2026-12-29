@@ -20,5 +20,5 @@ type Panel[T any] struct {
 type RowReset struct {
 	Scope   string
 	Valid   func() bool
-	Confirm func(Conflict)
+	Confirm func(confirmed Conflict, hasConflict bool)
 }

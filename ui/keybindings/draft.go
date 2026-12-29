@@ -36,10 +36,18 @@ func (env *panelEnv) changeChord(it Item, detail shortcut.ChangeDetail) bool {
 	if detail.Reason == shortcut.ChangeUseAnyway || detail.Reason == shortcut.ChangeReset {
 		conflicts := env.meta.Peek().bindingIndex.Conflicts(detail.Current, it.ID, it.Scope)
 		current := conflictBanner(conflicts)
-		if (current == nil) != (detail.Conflict == nil) || current != nil && *current != *detail.Conflict {
+		switch {
+		case current == nil && detail.Reason == shortcut.ChangeReset:
+			// A scope publication can remove the conflict or introduce one
+			// even when the chord was already at its default.
+			if it.Chord.Equal(detail.Current) {
+				return true
+			}
+			detail.Conflict = nil
+		case current == nil || detail.Conflict == nil || *current != *detail.Conflict:
 			return false
-		}
-		if current != nil {
+		default:
+			detail.Reason = shortcut.ChangeUseAnyway
 			// The aggregate identifies the prompt, but the host expects a binding ID.
 			detail.Conflict = &conflicts[0]
 			if env.o.ReplaceOnConflict {
@@ -67,7 +75,7 @@ func (env *panelEnv) requestRowReset(policy *shortcutcore.Panel[ui.Element], ent
 	policy.RequestReset(shortcutcore.RowReset{
 		Scope: target,
 		Valid: func() bool { return matches(entry.Get()) },
-		Confirm: func(confirmed shortcutcore.Conflict) {
+		Confirm: func(confirmed shortcutcore.Conflict, hasConflict bool) {
 			if env.disabledNow() || !matches(entry.Peek()) {
 				return
 			}
@@ -80,11 +88,8 @@ func (env *panelEnv) requestRowReset(policy *shortcutcore.Panel[ui.Element], ent
 				}
 			}
 			detail := shortcut.ChangeDetail{ID: it.ID, Scope: target, Previous: it.Chord, Current: it.Default, Reason: shortcut.ChangeReset}
-			if confirmed != (shortcutcore.Conflict{}) {
-				detail.Reason = shortcut.ChangeUseAnyway
+			if hasConflict {
 				detail.Conflict = &shortcut.Conflict{ID: confirmed.ID, Label: confirmed.Label, Scope: confirmed.Scope}
-			} else if it.Chord.Equal(it.Default) {
-				return
 			}
 			if !env.changeChord(it, detail) {
 				// Let the recorder bind the published scope before asking again.
