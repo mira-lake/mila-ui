@@ -288,7 +288,7 @@ func (p *panel) resetAll() {
 	}
 	if o.OnThemeChange != nil && p.enabled() {
 		p.applyTheme(func(t *theme.AppearanceOptions) {
-			resetThemeSectionFields(t)
+			p.resetThemeSectionFields(t)
 			t.Typography = theme.TypographyOptions{}
 		})
 	}

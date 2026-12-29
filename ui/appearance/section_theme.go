@@ -65,12 +65,14 @@ func (m messages) codeStyleOptions() []picker.SelectOption {
 	return out
 }
 
-func resetThemeSectionFields(t *theme.AppearanceOptions) {
+func (p *panel) resetThemeSectionFields(t *theme.AppearanceOptions) {
 	t.Mode = theme.AppearanceDark
 	t.LightPreset = theme.PresetMoon
 	t.DarkPreset = theme.PresetMoon
 	t.Accent = s.Color{}
-	t.Tint = theme.Tint{}
+	if p.opts.OnTintCommit == nil {
+		t.Tint = theme.Tint{}
+	}
 	t.Radius = theme.RadiusCompact
 	t.PanelMaterial = theme.PanelSolid
 	t.HighContrast = false
@@ -85,7 +87,7 @@ func (p *panel) themeSection() {
 			o.OnTintCommit(theme.Tint{})
 		}
 		p.resetCodeStyle()
-		p.updateTheme(resetThemeSectionFields)
+		p.updateTheme(func(t *theme.AppearanceOptions) { p.resetThemeSectionFields(t) })
 	}, func(sc *settings.Scope) {
 		sc.Block(settings.BlockOptions{}, func() {
 			v := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions { return p.value.Get().Theme })
