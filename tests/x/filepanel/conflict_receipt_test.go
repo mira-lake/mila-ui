@@ -43,6 +43,8 @@ func TestConflictAfterReattach(t *testing.T) {
 				w.save()
 				w.leaveDocument()
 				doc := &filepanel.Document{Path: path, Revision: "3", Content: "R", Draft: new(w.draft())}
+				// Reattaching already persisted bytes adopts the snapshot before
+				// the late receipt arrives. The receipt must not revive the draft.
 				if tc.name == "echo" {
 					doc.Content = "B"
 				}

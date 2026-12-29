@@ -1,5 +1,7 @@
 package filepanel
 
+import "github.com/mira-lake/mila-ui/internal/uishared/readers"
+
 // The host may switch files, reset the panel, or complete another write
 // synchronously. State changes take effect immediately. Only the outermost
 // transition calls the host, in order, including work appended by callbacks.
@@ -8,7 +10,7 @@ type saveEffect struct {
 	session *saveSession
 	id      uint64
 	send    func(SaveRequest, func(string, error))
-	read    func() string
+	draft   *draftSnapshot
 	change  func(string, string)
 	text    string
 }
@@ -106,7 +108,7 @@ func (p *savePipeline) run(e saveEffect) {
 	owned := p.owns(q)
 	if !owned {
 		// A clean departed document still owes the host a reader release.
-		if e.kind != refreshPanel && (e.kind != reportDraft || e.read != nil) {
+		if e.kind != refreshPanel && (e.kind != reportDraft || e.draft != nil) {
 			return
 		}
 	}
@@ -117,7 +119,7 @@ func (p *savePipeline) run(e saveEffect) {
 	if p.source != nil {
 		var valid bool
 		doc, valid = p.source(q.key)
-		if !valid && !(doc != nil && e.kind == reportDraft && e.read == nil) {
+		if !valid && !(doc != nil && e.kind == reportDraft && e.draft == nil) {
 			if e.kind == sendWrite {
 				p.invalidate(q, doc)
 			}
@@ -148,13 +150,13 @@ func (p *savePipeline) run(e saveEffect) {
 		}
 		p.dispatch(q, f, e.send)
 	case reportDraft:
-		if p.onSaved != nil && (!q.reload || e.read == nil) {
+		if p.onSaved != nil && (!q.reload || e.draft == nil) {
 			if q.reload {
 				// observe may have queued the same release while checking this one.
 				p.discard(q.key.path, reportDraft)
 			}
-			q.hostDraft = e.read
-			p.onSaved(q.key.path, e.read)
+			q.hostDraft = e.draft
+			p.onSaved(q.key.path, e.draft.reader())
 		}
 	case reportChange:
 		if !q.reload {
@@ -171,20 +173,79 @@ func (p *savePipeline) refresh(q *saveSession) {
 	p.enqueue(e)
 }
 
-func (p *savePipeline) notify(q *saveSession, read func() string) {
-	if p.onSaved == nil {
-		// Only outstanding writes can settle between mounts. Retired
-		// sessions have already released their editors and snapshots.
-		if p.gate != nil && read == nil {
-			q.hostDraft = nil
-		} else if p.gate == nil && q.hostDraft != nil && read == nil && (q.reload || !q.dirty()) {
-			p.releases = append(p.releases, draftRelease{q, q.hostDraft})
-			q.hostDraft = nil
-		}
+// A draft belongs to the host until the committed editor and storage agree.
+// During replacement only the old reader can be withdrawn. A different
+// draft in the publication already belongs to the replacement.
+func (p *savePipeline) settle(q *saveSession, replacement *Document, confirmed *saveAttempt) {
+	if q == nil {
 		return
 	}
+	var next *draftSnapshot
+	if replacement != nil {
+		if replacement.Draft != nil && q.hostDraft != nil && *replacement.Draft != q.hostDraft.text() {
+			q.hostDraft = nil
+		}
+	} else {
+		if q.reload || !q.hasDocument() {
+			return
+		}
+		pending := q.editor != nil && (q.composing() || q.editor.edits.composing())
+		if pending && confirmed == nil {
+			return
+		}
+		if !pending && q.flight == nil && !q.waitingExplicit && q.conflicted() {
+			matched := p.resolveMatchingEdit(q)
+			if !p.owns(q) || q.reload {
+				return
+			}
+			if p.queue == q && (matched || !q.dirty()) {
+				p.refresh(q)
+			}
+		}
+		dirty := q.dirty()
+		var a saveAttempt
+		if confirmed != nil || !p.view && p.onSaved != nil && (dirty || q.flight != nil) {
+			a = readers.UntrackValue(func() saveAttempt { return q.capture() })
+			if q.richReceipt != nil {
+				a.markdown = readers.UntrackValue(func() string { return q.editor.md.Markdown() })
+			}
+			if pending {
+				dirty = !a.same(q.key.kind, confirmed)
+			}
+		}
+		if confirmed != nil && !dirty {
+			q.resumeAutoSave()
+			if p.queue == q {
+				p.cancelAutoSave()
+			}
+		}
+		if p.view {
+			return
+		}
+		if dirty || q.pendingOverwrite() {
+			if p.onSaved == nil {
+				return
+			}
+			next = &draftSnapshot{saveAttempt: a, revision: q.base}
+			if q.key.kind == KindMarkdown {
+				next.saved = q.savedMarkdown()
+			}
+		}
+	}
 	p.discard(q.key.path, reportDraft)
-	p.enqueue(saveEffect{kind: reportDraft, session: q, read: read})
+	// A code write can advance the saved bytes even in unversioned storage.
+	rebased := next != nil && confirmed != nil && confirmed.source != nil
+	if !rebased && next.sameDraft(q.hostDraft, q.key.kind) {
+		return
+	}
+	if p.onSaved == nil {
+		if p.gate == nil {
+			p.releases = append(p.releases, draftRelease{q, q.hostDraft.reader()})
+		}
+		q.hostDraft = nil
+		return
+	}
+	p.enqueue(saveEffect{kind: reportDraft, session: q, draft: next})
 }
 
 func (p *savePipeline) change(q *saveSession, fn func(string, string), text string) {
@@ -222,7 +283,7 @@ func (p *savePipeline) releaseDrafts(doc *Document) *Document {
 			}
 			next.Draft = nil
 		}
-		p.notify(release.session, nil)
+		p.enqueue(saveEffect{kind: reportDraft, session: release.session})
 	}
 	p.releases = pending
 	return doc
@@ -237,12 +298,15 @@ func (p *savePipeline) importDraft(doc *Document) *Document {
 	}
 	draft := *doc.Draft
 	for _, e := range p.effects {
-		if e.kind == reportDraft && e.session == q && e.read == nil && q.hostDraft != nil && q.hostDraft() == draft {
+		if e.kind == reportDraft && e.session == q && e.draft == nil && q.hostDraft != nil && q.hostDraft.text() == draft {
 			clean := *doc
 			clean.Draft = nil
 			return &clean
 		}
 	}
-	q.hostDraft = func() string { return draft }
+	q.hostDraft = &draftSnapshot{saveAttempt: saveAttempt{markdown: draft}, revision: q.base}
+	if q.key.kind == KindMarkdown {
+		q.hostDraft.saved = doc.Content
+	}
 	return doc
 }

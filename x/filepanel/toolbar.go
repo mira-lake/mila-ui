@@ -470,7 +470,7 @@ func renderFilesMarkdownRow2Actions(
 	notifyMDChange := func() {
 		state.save.begin()
 		defer state.save.end()
-		if state.composing() {
+		if state.inputPending() {
 			return
 		}
 		if state.PreviewPath == docPath {
@@ -481,9 +481,7 @@ func renderFilesMarkdownRow2Actions(
 		if prefs.AutoSave && o.OnSave != nil {
 			state.scheduleAutoSave(prefs.AutoSave, docPath, KindMarkdown, dirty, readOnly)
 		}
-		if o.OnChange != nil || o.OnDraftChange != nil {
-			o.reportEdit(&state.save, docPath, dirty, state.Markdown.Markdown(), nil)
-		}
+		o.reportEdit(&state.save, docPath, true, state.Markdown.Markdown(), nil)
 	}
 
 	undoLabel := i18n.TextFor(locale, "markdownEditorUndo", nil)

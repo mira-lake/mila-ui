@@ -147,34 +147,16 @@ func resolveFilesViewerWidth(state *State) float32 {
 
 // Capture the edit before invoking either callback. A host may replace
 // the active document synchronously. Code snapshots share unchanged text.
-func (o *Options) reportEdit(p *savePipeline, path string, dirty bool, text string, buf *editor.Buffer) {
+func (o *Options) reportEdit(p *savePipeline, path string, edited bool, text string, buf *editor.Buffer) {
 	q := p.queue
 	if q == nil || q.key.path != path || q.reload {
 		return
 	}
-	if o.OnChange != nil && buf != nil {
-		text = snapshotText(buf.Snapshot())
-	}
-	if q.conflicted() && q.flight == nil {
-		if p.resolveMatchingEdit(q) {
-			dirty = false
+	p.settle(q, nil, nil)
+	if edited && o.OnChange != nil && p.queue == q && !q.reload {
+		if buf != nil {
+			text = snapshotText(buf.Snapshot())
 		}
-		if !dirty {
-			p.refresh(q)
-		}
-	}
-	if o.OnDraftChange != nil {
-		var read func() string
-		if dirty || q.pendingOverwrite() {
-			if buf != nil && o.OnChange == nil {
-				read = saveAttempt{code: buf.Snapshot()}.reader(KindCode)
-			} else {
-				read = func() string { return text }
-			}
-		}
-		p.notify(q, read)
-	}
-	if o.OnChange != nil {
 		p.change(q, o.OnChange, text)
 	}
 }
@@ -210,9 +192,7 @@ func renderFilesMarkdownViewer(
 		if prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
 			state.scheduleAutoSave(prefs.AutoSave, docPath, KindMarkdown, dirty, ro)
 		}
-		if edited {
-			o.reportEdit(&state.save, docPath, dirty, md, nil)
-		}
+		o.reportEdit(&state.save, docPath, edited, md, nil)
 	}
 	onChange := func(md string) {
 		if state.sourceConfirmed(&state.Markdown) {
@@ -246,10 +226,10 @@ func renderFilesMarkdownViewer(
 		OnChange:    onChange,
 		OnSave:      onSave,
 	}).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(func() s.Length { return s.Px(readH()) })).Key("file-md")
-	state.watchRichComposition(&state.Markdown, handle, changed)
+	state.watchRichComposition(&state.Markdown, handle, &state.save, changed)
 	state.watchComposition(state.Markdown.SourceState(), handle, func() { state.save.pauseAutoSave() }, func(edited bool) {
 		changed(readers.UntrackValue(func() string { return state.Markdown.Markdown() }), edited)
-		if state.reveal.pending(snapReader.Peek().data.Document) {
+		if state.reveal.needsSync(snapReader.Peek().data.Document) {
 			state.Refresh()
 		}
 	})
@@ -352,11 +332,9 @@ func renderFilesCodeViewer(
 				if prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
 					state.scheduleAutoSave(prefs.AutoSave, docPath, kind, dirty, ro)
 				}
-				if edited {
-					o.reportEdit(&state.save, docPath, dirty, "", buf)
-				}
+				o.reportEdit(&state.save, docPath, edited, "", buf)
 			}
-			if state.reveal.pending(snapReader.Peek().data.Document) {
+			if state.reveal.needsSync(snapReader.Peek().data.Document) {
 				state.Refresh()
 			}
 		})

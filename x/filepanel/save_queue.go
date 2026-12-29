@@ -78,6 +78,11 @@ func (a *saveAttempt) same(kind Kind, b *saveAttempt) bool {
 	return true
 }
 
+func (a *saveAttempt) matchesText(kind Kind, text string) bool {
+	// Snapshots count one byte for each line break, including CRLF.
+	return (kind == KindMarkdown || a.code.Len() == len(text)-strings.Count(text, "\r\n")) && a.text(kind) == text
+}
+
 func (a *saveAttempt) text(kind Kind) string {
 	if kind == KindMarkdown {
 		return a.markdown
@@ -102,6 +107,7 @@ type saveFlight struct {
 	latest              *Document
 	queued              saveIntent
 	pendingConfirmation bool
+	codeModified        bool
 	interrupted         bool
 	detached            bool
 	moved               bool
@@ -203,7 +209,7 @@ func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 			q.base, q.conflict = base, doc
 			return
 		}
-		if q.hostDraft != nil && *doc.Draft == q.hostDraft() && q.unsettled() {
+		if q.hostDraft != nil && *doc.Draft == q.hostDraft.text() && q.unsettled() {
 			keepDirty = true
 			if p.queue == q {
 				p.cancelAutoSave()
@@ -213,9 +219,11 @@ func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 	if keepDirty {
 		// A save requested after this conflict can resolve it. A request
 		// queued before the conflict must not write subsequent edits.
-		if f := q.flight; f != nil && (q.conflict == nil || q.conflict.Revision != doc.Revision) {
-			f.interrupted = true
-			f.queued = noSave
+		if q.conflict == nil || q.conflict.Revision != doc.Revision {
+			if f := q.flight; f != nil {
+				f.interrupted = true
+				f.queued = noSave
+			}
 			q.waitingExplicit = false
 		}
 		q.conflict = doc
@@ -227,13 +235,7 @@ func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 func (p *savePipeline) adopt(q *saveSession, doc *Document) {
 	q.adopt(doc)
 	p.discard(q.key.path, reportChange)
-	// A different draft on the replacement already belongs to the host.
-	if q.hostDraft != nil && (doc.Draft == nil || *doc.Draft == q.hostDraft()) {
-		p.notify(q, nil)
-	} else {
-		q.hostDraft = nil
-		p.discard(q.key.path, reportDraft)
-	}
+	p.settle(q, doc, nil)
 }
 
 func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) {
@@ -300,7 +302,7 @@ func (p *savePipeline) resumeExplicit(doc *Document) {
 		return
 	}
 	q.waitingExplicit = false
-	if !q.paused() && (q.flight != nil || q.dirty()) {
+	if !q.failed && (q.flight != nil || q.dirty()) {
 		if send := p.followUp(doc, explicitSave); send != nil {
 			p.submit(q.key, explicitSave, send)
 		}
@@ -335,7 +337,7 @@ func (p *savePipeline) edited() {
 		// attempt belonged to an earlier one.
 		q.flight.detached = false
 	}
-	if p.view && p.resolveMatchingEdit(q) || q.resumeAutoSave() {
+	if q.resumeAutoSave() {
 		p.refresh(q)
 	}
 }
@@ -343,16 +345,8 @@ func (p *savePipeline) edited() {
 // The existing editor already holds the published bytes. Confirm them
 // in place so the next edit, even in this event, uses the published base.
 func (p *savePipeline) resolveMatchingEdit(q *saveSession) bool {
-	if !q.conflicted() || q.flight != nil || !q.hasDocument() || q.editor != nil && q.composing() {
-		return false
-	}
-	content := q.conflict.Content
 	a := readers.UntrackValue(func() saveAttempt { return q.capture() })
-	// Code snapshots count one byte for every line break, including CRLF.
-	if q.key.kind != KindMarkdown && a.code.Len() != len(content)-strings.Count(content, "\r\n") {
-		return false
-	}
-	if a.text(q.key.kind) != content {
+	if !a.matchesText(q.key.kind, q.conflict.Content) {
 		return false
 	}
 	q.base, q.conflict = q.conflict.Revision, nil
@@ -401,7 +395,8 @@ func (p *savePipeline) owns(q *saveSession) bool {
 
 func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveRequest, func(string, error))) {
 	p.nextID++
-	q.flight = &saveFlight{id: p.nextID, base: q.base, saveAttempt: a}
+	q.flight = &saveFlight{id: p.nextID, base: q.base, saveAttempt: a,
+		codeModified: a.source != nil && a.source.Modified()}
 	q.remember(q.base)
 	if q.resumeAutoSave() {
 		p.refresh(q)
@@ -414,10 +409,10 @@ func (p *savePipeline) invalidate(q *saveSession, doc *Document) {
 		p.retireViewSave()
 		q.failed = !q.conflicted()
 	} else {
-		p.retire(q)
-		if doc != nil && q.hostDraft != nil && (doc.Draft == nil || *doc.Draft == q.hostDraft()) {
-			p.notify(q, nil)
+		if doc != nil {
+			p.settle(q, doc, nil)
 		}
+		p.retire(q)
 	}
 	p.refresh(nil)
 }
@@ -465,9 +460,6 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 
 func (p *savePipeline) finish(q *saveSession, revision string, err error, send saveHandler, loading bool) {
 	f := q.flight
-	// Undo already handed the host the previous baseline. A successful
-	// write changes its saved status without changing the reader.
-	undo := err == nil && q.hostDraft != nil && !q.dirty() && q.pendingOverwrite()
 	q.flight = nil
 	// Revision identifiers have no ordering. Only an exact echo can
 	// confirm a publication that interrupted this attempt.
@@ -485,11 +477,6 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		q.remember(q.base)
 		q.conflict = nil
 		owner, base := q.editor, q.base
-		// A dirty observer may switch tabs before finish returns. Queue the
-		// release now so a newer draft can replace it or Reset can cancel it.
-		if !undo && owner != nil && q.hostDraft != nil && p.onSaved != nil {
-			p.notify(q, nil)
-		}
 		readers.Untrack(func() { q.markSaved(&f.saveAttempt) })
 		// A dirty observer can reset or replace the document synchronously.
 		if !p.owns(q) || q.editor != owner || q.base != base || q.flight != nil || q.reload {
@@ -499,7 +486,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 			baseline := codechrome.SavedMarkdown(q.editor.md)
 			p.mdReceipt = baseline.Confirmations().Peek()
 			if baseline.Text != f.markdown {
-				p.applyMarkdownConfirmation(q, readers.UntrackValue(func() saveAttempt { return q.capture() }))
+				p.settle(q, nil, &saveAttempt{markdown: baseline.Text})
 				return
 			}
 		}
@@ -507,10 +494,14 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		q.remember(revision)
 	}
 	active := p.queue == q
-	dirty := q.dirty()
+	var confirmed *saveAttempt
+	if ok && (q.key.kind == KindMarkdown || f.codeModified || q.base != f.base) {
+		confirmed = &f.saveAttempt
+	}
 	p.publish(q, f.latest, p.view && q.unsettled())
-	var draft func() string
-	if !q.reload && q.hasDocument() && (f.queued != noSave || current && err != nil || ok && p.onSaved != nil) {
+	// A publication deferred until this receipt is not a user edit.
+	settle := q.conflict == nil || q.conflict == conflict
+	if !q.reload && q.hasDocument() && (f.queued != noSave || current && err != nil) {
 		a := readers.UntrackValue(func() saveAttempt { return q.capture() })
 		same := current && a.same(q.key.kind, &f.saveAttempt)
 		if same && err != nil {
@@ -522,14 +513,10 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		// Success supersedes a peer receipt. On failure, reconcile the
 		// latest committed draft before retrying any queued write.
 		if current && err != nil && f.pendingConfirmation {
-			dirty = p.applyMarkdownConfirmation(q, a)
-			if !dirty {
+			confirmed = &saveAttempt{markdown: q.savedMarkdown()}
+			if a.markdown == confirmed.markdown {
 				f.queued = noSave
 			}
-		} else if current && err != nil && q.hostDraft != nil && !q.unsettled() {
-			// The failed write left storage unchanged. A queued retry
-			// below can only submit the same committed text.
-			p.notify(q, nil)
 		}
 		canFollow := !q.paused() || interrupted && q.conflict == conflict && f.queued == explicitSave
 		if !same && f.queued == explicitSave && canFollow && loading {
@@ -539,29 +526,28 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 			if active {
 				p.cancelAutoSave()
 			}
+			if !ok && !q.conflicted() {
+				// Release a restored baseline before a retry can reenter the host.
+				p.settle(q, nil, confirmed)
+				settle = false
+			}
 			p.start(q, a, send)
 		}
-		// The mounted rich editor exposes the selection deletion to draft
-		// observers. A queued write above still needs the pre-composition text.
-		if ok && active && q.key.kind == KindMarkdown && p.onSaved != nil && q.editor.edits.richSelection(q.editor.md) != nil {
-			before := q.editor.edits.richBefore
-			a.markdown = readers.UntrackValue(func() string { return q.editor.md.Markdown() })
-			if a.markdown != *before {
-				q.richReceipt = before
-			}
-			same = a.markdown == f.markdown
-		}
-		if ok && !same && p.onSaved != nil {
-			draft = a.reader(q.key.kind)
+	}
+	if ok && active && q.key.kind == KindMarkdown && p.onSaved != nil {
+		// A pending replacement has already removed the rich selection.
+		if before := q.editor.edits.richSelection(q.editor.md); before != nil && *before != readers.UntrackValue(func() string { return q.editor.md.Markdown() }) {
+			q.richReceipt = before
 		}
 	}
-	// A publication deferred until this receipt is not a user edit.
-	if conflict != nil && q.conflict == conflict && q.flight == nil && !q.waitingExplicit && p.resolveMatchingEdit(q) {
-		dirty, draft = false, nil
-		if !p.view && !ok {
-			p.notify(q, nil)
+	p.refresh(q)
+	if settle {
+		p.settle(q, nil, confirmed)
+		if !p.owns(q) {
+			return
 		}
 	}
+	dirty := q.dirty()
 	if p.view && f.detached && !p.activeTarget() {
 		if ok {
 			q.retainDraft(&f.saveAttempt)
@@ -573,10 +559,6 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		p.releaseClean(q)
 	} else if active && !q.reload && !q.paused() && q.flight == nil && dirty && !f.detached && q.autoEnabled && !p.activeTarget() {
 		p.target = q.key
-	}
-	p.refresh(q)
-	if ok && !q.reload && (!undo || q.richReceipt != nil) {
-		p.notify(q, draft)
 	}
 }
 

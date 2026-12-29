@@ -88,56 +88,6 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		clear(st.tabMenuOpen)
 		codechrome.ReleaseDetachedMark(&st.Code)
 	})
-	// Rich text can unmark before it applies the committed text in the
-	// same event. Wait for that edit before switching to the source.
-	if data != nil {
-		readers.WatchBool(func() bool {
-			d := panelchrome.ReadPtr(data)
-			if d == nil || d.Document == nil {
-				return false
-			}
-			if resolveDocumentKind(d.Document) == KindMarkdown {
-				return state.Markdown.Composing()
-			}
-			return state.Code.Composing()
-		}, func(active, prev bool) {
-			if prev && !active {
-				// A save during replacement may have reported the provisional
-				// deletion. A read-only rollback has no user edit to correct it.
-				p := &state.save
-				q := p.queue
-				if q == nil {
-					return
-				}
-				key := q.key
-				if q.richReceipt != nil {
-					before := q.richReceipt
-					q.richReceipt = nil
-					if !q.reload && q.key.kind == KindMarkdown && state.Markdown.Markdown() == *before {
-						p.begin()
-						p.applyMarkdownConfirmation(q, saveAttempt{markdown: *before})
-						p.end()
-					}
-				}
-				c.Post(func() {
-					d := panelchrome.PeekPtr(data)
-					if owner.Owner() != state || q != p.queue || key != q.key || q.reload || state.inputPending() ||
-						d == nil || !d.Document.ready() || !key.matchesDocument(d.Document) || key.revision != d.Document.Revision {
-						return
-					}
-					p.begin()
-					defer p.end()
-					if q.flight == nil && !q.unsettled() && !q.conflicted() && q.hostDraft != nil {
-						p.notify(q, nil)
-					}
-					if q.conflicted() || p.activeTarget() || state.reveal.needsSync(d.Document) {
-						p.refresh(q)
-					}
-				})
-			}
-		})
-	}
-
 	panelLabel := panelchrome.PropTextOrI18n(c, o.Label, "threadPanelFilesTitle")
 	root := panelchrome.PanelFrame().Ref(&state.rootHandle).
 		Style(s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).

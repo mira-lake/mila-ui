@@ -351,8 +351,9 @@ type Options struct {
 	// Panel serializes save and draft callbacks. Pending notifications for
 	// one path may coalesce. Reset and root changes cancel old notifications.
 	// Keep the latest reader per path to restore work with Document.Draft.
-	// Undo during a write immediately reports the restored text. Keep that
-	// reader if the write succeeds. A nil reader releases the draft when
+	// Undo during a write immediately reports the restored text. When the
+	// saved baseline changes, Panel may report the same text again. Replace
+	// the previous reader as usual. A nil reader releases the draft when
 	// committed text matches storage and no different write is in flight,
 	// or when a new revision or document kind replaces the draft.
 	// Release the reader on nil or close.

@@ -20,7 +20,7 @@ type saveSession struct {
 	keepHistory bool
 	autoEnabled bool
 	richReceipt *string
-	hostDraft   func() string // Last shared draft, whether imported or reported.
+	hostDraft   *draftSnapshot // Last shared draft, whether imported or reported.
 }
 
 type markdownDraft struct {
@@ -38,13 +38,43 @@ func (q *saveSession) capture() saveAttempt {
 	return q.editor.capture(q.key.kind)
 }
 
-func (a saveAttempt) reader(kind Kind) func() string {
-	if kind == KindMarkdown {
+// Markdown peer confirmations may advance the saved bytes without
+// changing the revision the host assigned to this editor.
+type draftSnapshot struct {
+	saveAttempt
+	revision, saved string
+}
+
+func (a *draftSnapshot) text() string {
+	if a.source == nil {
+		return a.markdown
+	}
+	return snapshotText(a.code)
+}
+
+func (a *draftSnapshot) reader() func() string {
+	if a == nil {
+		return nil
+	}
+	if a.source == nil {
 		text := a.markdown
 		return func() string { return text }
 	}
 	snap := a.code
 	return func() string { return snapshotText(snap) }
+}
+
+func (a *draftSnapshot) sameDraft(b *draftSnapshot, kind Kind) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if a.revision != b.revision || a.saved != b.saved {
+		return false
+	}
+	if b.source == nil {
+		return a.matchesText(kind, b.markdown)
+	}
+	return a.same(kind, &b.saveAttempt)
 }
 
 func (q *saveSession) dirty() bool {
@@ -114,7 +144,8 @@ func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func
 		defer p.end()
 		committed := q.capture()
 		manual := q.failed || q.autoStopped
-		dirty := p.applyMarkdownConfirmation(q, committed)
+		p.settle(q, nil, &saveAttempt{markdown: baseline.Text})
+		dirty := committed.markdown != baseline.Text
 		if !dirty {
 			if manual || q.conflicted() && !inputPending() {
 				p.refresh(q)
@@ -126,30 +157,11 @@ func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func
 	})
 }
 
-// applyMarkdownConfirmation reports whether the committed text is still dirty.
-// A receipt can outlive the active tab, so use the parked baseline when present.
-func (p *savePipeline) applyMarkdownConfirmation(q *saveSession, committed saveAttempt) bool {
-	var saved string
+func (q *saveSession) savedMarkdown() string {
 	if q.markdown != nil {
-		saved = q.markdown.saved
-	} else {
-		saved = codechrome.SavedMarkdown(q.editor.md).Text
+		return q.markdown.saved
 	}
-	dirty := committed.markdown != saved
-	if !dirty {
-		q.resumeAutoSave()
-		if p.queue == q {
-			p.cancelAutoSave()
-		}
-	}
-	if !p.view {
-		var read func() string
-		if dirty {
-			read = committed.reader(KindMarkdown)
-		}
-		p.notify(q, read)
-	}
-	return dirty
+	return codechrome.SavedMarkdown(q.editor.md).Text
 }
 
 // A successful receipt can precede the host snapshot by several tab
@@ -168,6 +180,11 @@ func (q *saveSession) hasHistory() bool {
 }
 
 func (p *savePipeline) releaseClean(q *saveSession) {
+	if q.conflicted() {
+		// An undone conflict has no history or saved baseline to restore.
+		p.retire(q)
+		return
+	}
 	if !q.reload && q.keepHistory && q.hasHistory() {
 		return
 	}
@@ -221,18 +238,14 @@ func (p *savePipeline) retire(q *saveSession) {
 
 func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 	q := p.paths[key.path]
-	var release func() string
-	if q != nil && q.key.kind != key.kind {
-		release = q.hostDraft
-		p.retire(q)
-		q = nil
-	}
-	if q == nil {
+	if q == nil || q.key.kind != key.kind {
 		p.discard(key.path, allEffects)
+		old := q
 		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}}
-		if release != nil && (doc.Draft == nil || *doc.Draft == release()) {
-			q.hostDraft = release
-			p.notify(q, nil)
+		if old != nil {
+			q.hostDraft = old.hostDraft
+			p.settle(q, doc, nil)
+			p.retire(old)
 		}
 		if !p.view {
 			if p.paths == nil {
@@ -280,7 +293,6 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	defer p.cancelAutoSave()
 	s.settleRich()
 	q.autoEnabled = false
-	hadReceipt := q.richReceipt != nil
 	q.richReceipt = nil
 	if q.reload {
 		// A superseded editor must never become a parked draft.
@@ -302,19 +314,12 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		if q.keepHistory && !provisional {
 			q.markdown.resume = readers.UntrackValue(codechrome.SavedMarkdown(&s.Markdown).Park)
 		}
-		// Only a receipt can have exposed the provisional selection deletion.
-		if hadReceipt && p.onSaved != nil {
-			if q.dirty() || q.pendingOverwrite() {
-				p.notify(q, a.reader(KindMarkdown))
-			} else if q.hostDraft != nil {
-				p.notify(q, nil)
-			}
-		}
 	} else if s.hasCodeSynced && s.Code.Buffer != nil {
 		s.discardPreedit()
 		q.buffer = s.Code.Buffer
 	}
 	p.queue, q.editor = nil, nil
+	p.settle(q, nil, nil)
 	if f := q.flight; f != nil {
 		if !s.outgoingWritable {
 			f.queued = noSave

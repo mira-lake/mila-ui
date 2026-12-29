@@ -116,6 +116,9 @@ func TestPeerConfirmationReentrant(t *testing.T) {
 			state.Markdown.MarkSavedAs("B")
 			tt.Frame()
 			wantText, wantDrafts := "C", []string{"a.md=B"}
+			if action == "switch" {
+				wantDrafts = append(wantDrafts, "a.md=<nil>")
+			}
 			if action == "confirm" {
 				wantText = "B"
 				wantDrafts = append(wantDrafts, "a.md=B")

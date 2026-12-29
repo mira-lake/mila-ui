@@ -83,9 +83,7 @@ func renderFileViewMarkdown(
 				state.save.edited()
 			}
 			dirty := syncMarkdownBaseline(&state.Markdown)
-			if !dirty && state.save.queue.conflicted() {
-				state.Refresh()
-			}
+			state.save.settle(state.save.queue, nil, nil)
 			if !ro && o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, dirty, edited)
 			}
@@ -138,7 +136,7 @@ func renderFileViewMarkdown(
 			},
 			OnSave: saveMD,
 		}).Key("file-view-md").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(fullH))
-		state.watchRichComposition(&state.Markdown, handle, changed)
+		state.watchRichComposition(&state.Markdown, handle, &state.save, changed)
 		state.watchComposition(state.Markdown.SourceState(), handle, func() {
 			if o.RetainOnUnmount {
 				state.preComposeMDSource = captureCodePosition(state.Markdown.SourceState(), retainedCodePosition{})
@@ -147,7 +145,7 @@ func renderFileViewMarkdown(
 		}, func(edited bool) {
 			state.preComposeMDSource = retainedCodePosition{}
 			changed(readers.UntrackValue(func() string { return state.Markdown.Markdown() }), edited)
-			if state.reveal.pending(panelchrome.PeekPtr(docSig)) {
+			if state.reveal.needsSync(panelchrome.PeekPtr(docSig)) {
 				state.Refresh()
 			}
 		})
@@ -624,14 +622,12 @@ func renderFileViewCodeEditor(
 			if o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, buf.Modified(), edited)
 			}
-			if state.save.queue.conflicted() && !buf.Modified() {
-				state.Refresh()
-			}
+			state.save.settle(state.save.queue, nil, nil)
 			if edited && o.OnChange != nil {
 				state.save.change(state.save.queue, o.OnChange, snapshotText(buf.Snapshot()))
 			}
 		}
-		if state.reveal.pending(panelchrome.PeekPtr(docSig)) {
+		if state.reveal.needsSync(panelchrome.PeekPtr(docSig)) {
 			state.Refresh()
 		}
 	})

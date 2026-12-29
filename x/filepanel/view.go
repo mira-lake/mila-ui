@@ -722,35 +722,6 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		return d, state.scopeKey == scope && state.documentRoot == readers.PeekText(rootPath) && (d == nil || key.matchesDocument(d))
 	})
 	state.save.watchMarkdown(&state.Markdown, func() bool { return state.inputPending() })
-	// Observe a mark while a revision or save is waiting. The input method
-	// can clear its mark just before delivering committed text in the same
-	// event. Let the editor finish that edit before retrying the revision.
-	readers.WatchBool(func() bool {
-		d := readDoc()
-		if d == nil || state.draft.path != d.Path {
-			return false
-		}
-
-		if !state.save.queue.conflicted() && state.draft.revision == d.Revision && !state.save.activeTarget() && !state.reveal.needsSync(d) {
-			return false
-		}
-		if state.draft.kind == KindMarkdown {
-			return state.Markdown.Composing()
-		}
-		return state.Code.Composing()
-	}, func(active, prev bool) {
-		if !active && prev {
-			c.Post(func() {
-				if owner.Owner() == state {
-					d := panelchrome.PeekPtr(doc)
-					if state.save.activeTarget() || !state.HasUnsavedChanges() ||
-						state.reveal.needsSync(d) || d.ready() && state.draft.revision != d.Revision {
-						state.Refresh()
-					}
-				}
-			})
-		}
-	})
 	// Reset can run from OnChange without a new host snapshot. Rebind
 	// after the event so closing the tab in the same turn stays final.
 	generation := state.documentGeneration()

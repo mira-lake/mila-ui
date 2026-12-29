@@ -222,12 +222,12 @@ func TestSharedUndoDuringWrite(t *testing.T) {
 					}
 					h.settle(view, action != "failure")
 					if !view && action != "edit" {
-						releases := 0
+						reports, releases := 2, 0
 						if action == "failure" {
-							releases = 1
+							reports, releases = 1, 1
 						}
-						if h.reports != 1 || h.releases != releases {
-							t.Errorf("undo and receipt delivered %d drafts and %d releases, want one draft and %d releases", h.reports, h.releases, releases)
+						if h.reports != reports || h.releases != releases {
+							t.Errorf("undo and receipt delivered %d drafts and %d releases, want %d drafts and %d releases", h.reports, h.releases, reports, releases)
 						}
 					}
 					if action == "failure" {

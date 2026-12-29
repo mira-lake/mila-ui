@@ -29,7 +29,7 @@ func (e *fileEdits) settleRich() {
 
 // Rich preedit is virtual, but its first event can delete a selection.
 // Keep the committed text available to a receipt or a departing tab.
-func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element, changed func(string, bool)) {
+func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element, p *savePipeline, changed func(string, bool)) {
 	c := ui.Current()
 	mount.ObserveInput(handle, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputCompose && ev.Text == "" && e.richBefore != nil {
@@ -75,10 +75,27 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 	})
 	readers.WatchBool(func() bool {
 		return md.Mode() == markdowneditor.ModeRich && md.Composing()
-	}, func(active, _ bool) {
-		if !active {
-			e.richBefore = nil
+	}, func(active, was bool) {
+		if !was || active {
+			return
 		}
+		e.richBefore = nil
+		q := p.queue
+		if q == nil {
+			return
+		}
+		q.richReceipt = nil
+		key, doc := q.key, md.Document()
+		// Unmark can precede a committed rich edit in the same event.
+		c.Post(func() {
+			if !handle.Valid() || p.queue != q || q.key != key || q.reload || md.Document() != doc || md.Composing() {
+				return
+			}
+			p.begin()
+			defer p.end()
+			p.settle(q, nil, nil)
+			p.refresh(q)
+		})
 	})
 	ui.OnCleanup(func() { e.settleRich(); e.richBefore = nil })
 }
