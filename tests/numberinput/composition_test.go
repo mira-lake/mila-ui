@@ -260,3 +260,15 @@ func TestDecimalInputCompositionBlur(t *testing.T) {
 		t.Fatalf("blur value=%q changes=%q", value.Peek(), changes)
 	}
 }
+
+func TestDecimalHostRejection(t *testing.T) {
+	v := ui.NewSignal("5")
+	f := newCompositionTest(t, "Amount", func() {
+		numberinput.DecimalInput(v, numberinput.DecimalInputOptions{Label: prop.Str("Amount"), OnChange: func(string) { v.Set("5") }})
+	})
+	f.ClickAt(f.MustAccessByRole(ui.RoleTextField, "Amount").Bounds.Center())
+	f.Key(0, ui.KeyUp)
+	if got := f.MustAccessByRole(ui.RoleTextField, "Amount").Value; got != "5" {
+		t.Fatalf("after rejection: %q", got)
+	}
+}

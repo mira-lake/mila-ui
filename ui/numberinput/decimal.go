@@ -84,19 +84,13 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			return !disabled.Get() && field.FocusWithin()
 		})
 
-		syncInit := false
-		readers.WatchString(b.sig.Get, func(next, _ string) {
-			if !b.alive {
-				return
-			}
-			if !syncInit {
-				syncInit = true
-				return
-			}
-			if core.RefreshHost(next) {
+		// The host can reject a step by restoring the previous value in
+		// the same batch. RefreshHost compares against the proposed value.
+		readers.WatchFunc(b.sig.Get, func(next, _ string) {
+			if b.alive && core.RefreshHost(next) {
 				b.publish()
 			}
-		})
+		}, nil)
 
 		// Resting border stays tok.Border.Control; while focused the single-ring
 		// focus border takes tok.Focus.Ring (or tok.Focus.InvalidRing when invalid).
