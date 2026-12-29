@@ -85,6 +85,7 @@ func TestRichCompositionFollowsDocumentAndClient(t *testing.T) {
 				}
 				if action == "client-update" {
 					tt.TextInputState().Client.SetMarkedText(nil, "nin", ui.TextInputRange{Start: 3, End: 3})
+					tt.Frame()
 				}
 				client.SetTextSelection(ui.TextInputRange{})
 			case "rebuild":

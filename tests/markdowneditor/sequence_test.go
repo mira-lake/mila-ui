@@ -103,7 +103,7 @@ func TestMarkdownEditSequence(t *testing.T) {
 }
 
 func TestRichCompositionSequence(t *testing.T) {
-	for _, end := range []string{"empty", "blur", "mode", "selection", "dismiss", "load", "readonly", "unmount", "unmark", "same", "partial"} {
+	for _, end := range []string{"empty", "blur", "mode", "selection", "host selection", "dismiss", "load", "readonly", "unmount", "unmark", "same", "partial"} {
 		t.Run(end, func(t *testing.T) {
 			r := rand.New(rand.NewPCG(121, 8))
 			var st markdowneditor.State
@@ -153,6 +153,12 @@ func TestRichCompositionSequence(t *testing.T) {
 					st.SetMode(markdowneditor.ModeSource)
 				case "selection":
 					c.(ui.TextInputSelectionSetter).SetTextSelection(ui.TextInputRange{})
+				case "host selection":
+					doc.SetSelection(0, 0)
+					want = "abcdef"[:start]
+					if _, marked := c.MarkedRange(); marked || st.Composing() {
+						t.Fatalf("host selection: native=%t composing=%t", marked, st.Composing())
+					}
 				case "unmark", "same":
 					c.UnmarkText()
 				case "partial":

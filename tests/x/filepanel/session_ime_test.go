@@ -1,6 +1,7 @@
 package filepanel_test
 
 import (
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -310,6 +311,57 @@ func TestRichUndoCompositionKeepsDraft(t *testing.T) {
 		if st.Markdown.Markdown() != "Xabc" || !st.HasUnsavedChanges(doc.Path) || dot == auto ||
 			!slices.Equal(changes, want) || !slices.Equal(drafts, want) || !slices.Equal(writes, saved) {
 			t.Fatalf("auto=%t dot=%t text=%q changes=%q drafts=%q writes=%q", auto, dot, st.Markdown.Markdown(), changes, drafts, writes)
+		}
+	}
+}
+
+func TestRichClauseDepartureSequence(t *testing.T) {
+	r := rand.New(rand.NewPCG(83, 7))
+	for _, step := range r.Perm(8) {
+		var st filepanel.State
+		doc := &filepanel.Document{Path: "rich.md", Content: "abc"}
+		data := ui.NewSignal(&filepanel.Data{Document: doc, OpenFiles: []string{doc.Path, "next.go"}})
+		var changes, drafts, writes []string
+		tt := panelTester(t, func() {
+			filepanel.Panel(&st, data, filepanel.Options{
+				Prefs:    &filepanel.Prefs{TreeClosed: true, AutoSave: true},
+				OnChange: func(_, md string) { changes = append(changes, md) },
+				OnDraftChange: func(_ string, read func() string) {
+					if read != nil {
+						drafts = append(drafts, read())
+					}
+				},
+				OnSave: func(req filepanel.SaveRequest, _ func(string, error)) { writes = append(writes, req.Content) },
+			})
+		}, 760, 560)
+		tt.Frame()
+		clickEditorBody(t, tt, doc.Path)
+		end := step % 2
+		st.Markdown.Document().SetSelection(0, end)
+		c := tt.TextInputState().Client
+		check := func(want bool) {
+			t.Helper()
+			_, marked := c.MarkedRange()
+			if marked != want || marked != st.Markdown.Composing() || marked && len(changes)+len(drafts)+len(writes) != 0 {
+				t.Fatalf("step %d: marked=%t composing=%t changes=%q drafts=%q writes=%q", step, marked, st.Markdown.Composing(), changes, drafts, writes)
+			}
+		}
+		c.SetMarkedText(nil, "哈哈", ui.TextInputRange{Start: 2, End: 2})
+		check(true)
+		c.SetMarkedText(&ui.TextInputRange{Start: 1, End: 2}, "哈", ui.TextInputRange{Start: 1, End: 1})
+		tt.Advance(time.Second)
+		check(true)
+		var want []string
+		if step%4 >= 2 {
+			c.UnmarkText()
+			check(false)
+			want = []string{"哈哈" + doc.Content[end:]}
+		}
+		data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "next.go"}})
+		tt.Frame()
+		tt.Advance(time.Second)
+		if !slices.Equal(changes, want) || !slices.Equal(drafts, want) || !slices.Equal(writes, want) {
+			t.Fatalf("step %d: changes=%q drafts=%q writes=%q want=%q", step, changes, drafts, writes, want)
 		}
 	}
 }

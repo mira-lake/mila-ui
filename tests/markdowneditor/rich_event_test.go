@@ -1,6 +1,7 @@
 package markdowneditor_test
 
 import (
+	"math/rand/v2"
 	"slices"
 	"testing"
 
@@ -93,6 +94,123 @@ func TestRichEditsBeforeBatchEnds(t *testing.T) {
 			tt.Frame()
 			if st.Composing() || !slices.Equal(changes, want) || st.Markdown() != want[len(want)-1] {
 				t.Fatalf("composition=%t text=%q changes=%q want=%q", st.Composing(), st.Markdown(), changes, want)
+			}
+		})
+	}
+}
+
+func TestRichMarkedRangeSequence(t *testing.T) {
+	caret := ui.TextInputRange{Start: 1, End: 1}
+	for _, tc := range []struct {
+		name, raw    string
+		at           int
+		first        string
+		span         ui.TextInputRange
+		next, commit string
+	}{
+		{"repeat", "abc", 0, "哈哈", ui.TextInputRange{Start: 1, End: 2}, "哈", "哈哈abc"},
+		{"suffix", "abc", 0, "pin", ui.TextInputRange{End: 1}, "in", "ininabc"},
+		{"middle", "abc", 0, "pin", ui.TextInputRange{End: 1}, "q", "qinabc"},
+		{"disjoint", "abc def", 3, "X", ui.TextInputRange{Start: 5, End: 8}, "X", "abcX X"},
+		{"explicit", "abc", 0, "", ui.TextInputRange{Start: 2, End: 2}, "x", "abxc"},
+		{"newlines", "abc", 0, "", ui.TextInputRange{}, "a\r\nb", "a\n\nbabc"},
+		{"table", "| A | B |\n| --- | --- |\n| C | D |", 0, "", ui.TextInputRange{}, "a\nb", "| a<br>bA | B |\n| --- | --- |\n| C | D |"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var st markdowneditor.State
+			var changes []string
+			tt := mountEditor(t, theme.AppearanceLight, &st, markdowneditor.Options{OnChange: func(md string) {
+				if st.Composing() {
+					t.Fatalf("reported preedit %q", md)
+				}
+				changes = append(changes, md)
+			}}, 940, 500)
+			r := rand.New(rand.NewPCG(38, 4))
+			for _, step := range r.Perm(9) {
+				st.SetMarkdown(tc.raw)
+				st.Document().SetSelection(tc.at, tc.at)
+				tt.Frame()
+				focus(t, tt, "Markdown editor")
+				changes = nil
+				c := tt.TextInputState().Client
+				check := func(want bool) {
+					t.Helper()
+					_, marked := c.MarkedRange()
+					if marked != want || marked != st.Composing() || marked && len(changes) != 0 {
+						t.Fatalf("step %d: marked=%t composing=%t changes=%q text=%q", step, marked, st.Composing(), changes, st.Markdown())
+					}
+				}
+				if tc.first != "" {
+					c.SetMarkedText(nil, tc.first, caret)
+					check(true)
+				}
+				c.SetMarkedText(&tc.span, tc.next, caret)
+				check(true)
+				if tc.first == "" && tc.span.Start == tc.at {
+					tt.Frame()
+					check(true)
+				}
+				var want []string
+				text := tc.commit
+				switch step % 3 {
+				case 0:
+					text = tc.raw
+				case 1:
+					c.UnmarkText()
+					check(false)
+				case 2:
+					c.(ui.TextInputSelectionSetter).SetTextSelection(ui.TextInputRange{})
+					check(false)
+				}
+				if step%3 != 0 {
+					want = []string{text}
+				}
+				st.Dismiss()
+				tt.Frame()
+				if st.Composing() || !slices.Equal(changes, want) || st.Markdown() != text {
+					t.Fatalf("step %d: text=%q changes=%q want %q", step, st.Markdown(), changes, want)
+				}
+			}
+		})
+	}
+}
+
+func TestRichSelectionCommitBeforeNextInput(t *testing.T) {
+	for _, action := range []string{"key", "click", "blur"} {
+		t.Run(action, func(t *testing.T) {
+			var st markdowneditor.State
+			st.SetMarkdown("abc")
+			var changes []string
+			var outside ui.Element
+			tt := mountEditor(t, theme.AppearanceLight, &st, markdowneditor.Options{
+				LeadingActions: func() { outside = ui.Button("Outside") },
+				OnChange:       func(md string) { changes = append(changes, md) },
+			}, 940, 500)
+			focus(t, tt, "Markdown editor")
+			field := access(t, tt, "Markdown editor")
+			c := tt.TextInputState().Client
+			c.SetMarkedText(nil, "a\r\nb", ui.TextInputRange{Start: 1, End: 1})
+			c.(ui.TextInputSelectionSetter).SetTextSelection(ui.TextInputRange{})
+			if _, marked := c.MarkedRange(); marked {
+				t.Fatal("native selection did not commit")
+			}
+			const want = "a\n\nbabc"
+			switch action {
+			case "key":
+				tt.KeyPress(0, ui.KeyLeft)
+				tt.KeyRelease(0, ui.KeyLeft)
+			case "click":
+				tt.ClickAt(field.Bounds.Center())
+			case "blur":
+				outside.Focus()
+			}
+			tt.Frame()
+			if st.Composing() || st.Markdown() != want || !slices.Equal(changes, []string{want}) {
+				t.Fatalf("composing=%t text=%q changes=%q", st.Composing(), st.Markdown(), changes)
+			}
+			st.Dismiss()
+			if st.Markdown() != want || !st.CanUndo() {
+				t.Fatalf("lost commit or history: %q", st.Markdown())
 			}
 		})
 	}
