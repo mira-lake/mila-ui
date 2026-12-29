@@ -637,3 +637,36 @@ func clickTreeRow(t *testing.T, tt *ui.Tester, label string) {
 	}
 	tt.ClickAt(ui.Point{X: x, Y: r.Y + r.H/2})
 }
+
+func TestRecursiveLoadStopsAtReplacement(t *testing.T) {
+	b := treetable.Row{ID: "b", Label: "B", HasChildren: true}
+	st, err := treetable.NewState([]treetable.Row{{ID: "parent", Label: "Parent", Children: []treetable.Row{{ID: "a", Label: "A", HasChildren: true}, b}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	var loads []string
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil, treetable.Options{
+			ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
+			OnLoad: func(req treetable.Request) {
+				loads = append(loads, req.ID)
+				if req.ID == "a" {
+					if err := st.ReplaceRows([]treetable.Row{b}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			},
+		}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
+	clickTreeRow(t, h.Tester, "Parent")
+	mod := ui.Shift
+	if runtime.GOOS == "darwin" {
+		mod = ui.Alt
+	}
+	h.Key(mod, ui.KeyRight)
+	h.Frame()
+	if !reflect.DeepEqual(loads, []string{"a"}) || st.IsExpanded("b") {
+		t.Fatalf("loads=%v b expanded=%v", loads, st.IsExpanded("b"))
+	}
+}

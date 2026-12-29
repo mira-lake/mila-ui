@@ -349,10 +349,12 @@ func buildTreeTable(
 	}
 
 	walkEnabledBranches := func(rootID string, preorder, postorder func(id string, node *treetablecore.Node) bool) {
+		snapshot := st.snapshotSeq
 		var walk func(id string)
 		walk = func(id string) {
+			// A synchronous load can move the remaining children to a new tree.
 			node := st.tree.Node(id)
-			if node == nil || node.Disabled || !st.tree.Branch(id) {
+			if !alive || st.tree.Closed() || st.snapshotSeq != snapshot || node == nil || node.Disabled || !st.tree.Branch(id) {
 				return
 			}
 			if preorder != nil && !preorder(id, node) {
