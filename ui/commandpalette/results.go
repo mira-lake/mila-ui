@@ -147,17 +147,17 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 	editor.Controls(list.Element)
 
 	type locSnap struct {
-		id    string
-		row   int
-		scope string
+		id           string
+		row          int
+		scope, query string
 	}
 	readers.WatchAny(func() any {
 		p, id := results.Get(), active.Get()
-		return locSnap{id: id, row: p.byID[id], scope: p.scope}
+		return locSnap{id: id, row: p.byID[id], scope: p.scope, query: p.query}
 	}, func(nextRaw, prevRaw any) {
 		cur := nextRaw.(locSnap)
 		prev, exists := prevRaw.(locSnap)
-		if exists && cur.scope != prev.scope {
+		if exists && (cur.scope != prev.scope || cur.query != prev.query) {
 			list.ScrollTo(0, s.Start)
 		}
 		if cur.id != "" && (prev.id != "" || cur.row > 1) {

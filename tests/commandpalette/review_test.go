@@ -419,3 +419,22 @@ func TestPaletteInvalidIDs(t *testing.T) {
 		t.Fatalf("invalid item shadowed the available command: chosen=%q open=%t", chosen, s.Open.Peek())
 	}
 }
+
+func TestQueryRevealsActiveResult(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	items := make([]commandpalette.Item, 100)
+	for i := range items {
+		items[i] = commandpalette.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Command %d", i)}
+	}
+	tt := tester(t, func() { commandpalette.Palette(s, items, commandpalette.Options{}) }, 600, 420, true)
+	pt := optionPoint(t, tt, "Command 1")
+	tt.Scroll(pt, 0, 1500)
+	tt.Frame()
+	if row, ok := tt.AccessByRole(ui.RoleListItem, "Command 0"); ok && !row.Offscreen {
+		t.Fatal("did not scroll away")
+	}
+	tt.Type("command")
+	tt.Frame()
+	optionPoint(t, tt, "Command 0")
+}
