@@ -125,3 +125,24 @@ func TestSearchButtonRetiresDisabledPress(t *testing.T) {
 		t.Fatalf("fresh search: calls=%d query=%q", calls, state.RanQuery())
 	}
 }
+
+func TestSearchPressAcrossHiddenPanel(t *testing.T) {
+	var state searchresults.State
+	hidden := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		searchresults.Panel(&state, searchresults.Options{
+			Width:    800,
+			OnSearch: func(searchresults.Request) { t.Error("stale search") },
+		}).Hidden(hidden)
+	}, testkit.WithSize(820, 420))
+	h.SetLocale("en")
+	h.MustClick("Search files")
+	h.Type("word")
+	at := h.MustAccessByRole(ui.RoleButton, "Search").Bounds.Center()
+	h.Press(at, 0)
+	hidden.Set(true)
+	h.Frame()
+	hidden.Set(false)
+	h.Frame()
+	h.Release(at)
+}

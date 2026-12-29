@@ -75,7 +75,7 @@ type panelView struct {
 	gate                          *overlay.AvailabilityGate
 	effDis                        ui.Reader[bool]
 	disProbe                      ui.Element
-	disFlips                      uint64
+	availabilityRev               uint64
 	text                          func(string) string
 	list, right, backButton, root ui.Element
 	readers                       map[*Document]ui.Element
@@ -158,7 +158,7 @@ func Panel(st *State, o Options) ui.Element {
 		effDis:   paintutil.EffectiveDisabled(root),
 		disProbe: paintutil.DisabledProbe(root),
 	}
-	readers.WatchBool(v.effDis.Get, func(_, _ bool) { v.disFlips++ })
+
 	v.batch = ui.NewMemo(func() uint64 { st.track(); return st.batch })
 	v.selSerial = ui.NewMemo(func() uint64 { st.track(); st.query.Get(); return st.selection().serial })
 	v.selDoc = ui.NewMemo(func() *Document { st.track(); st.query.Get(); return st.selection().hit.document })
@@ -188,6 +188,7 @@ func Panel(st *State, o Options) ui.Element {
 		paintutil.PanelRadius(v.tokens),
 	)
 	v.gate = overlay.TrackAvailability(root, v.effDis, nil)
+	readers.WatchBool(func() bool { return v.gate.Get().CanAct() }, func(_, _ bool) { v.availabilityRev++ })
 	root.Children(func() {
 		v.searchBar()
 		v.watchNavigation()

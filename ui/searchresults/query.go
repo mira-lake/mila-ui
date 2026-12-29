@@ -175,7 +175,7 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 			if ev.Key == ui.KeySpace && !ev.Repeat && ui.Untrack(el.Focused) {
 				spaceDown = true
 				spaceActive = !unavailable()
-				spaceFlips = v.disFlips
+				spaceFlips = v.availabilityRev
 				spaceSerial = target().serial
 			}
 		case ui.InputKeyUp:
@@ -185,7 +185,7 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 					ok := spaceActive &&
 						!unavailable() &&
 						spaceSerial == target().serial &&
-						spaceFlips == v.disFlips &&
+						spaceFlips == v.availabilityRev &&
 						ui.Untrack(el.Focused)
 					if !ok {
 						rejectRelease()
@@ -209,7 +209,7 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 			if ev.Button == 0 {
 				ptrActive = !unavailable()
 				ptrFocused = ui.Untrack(el.Focused)
-				ptrFlips = v.disFlips
+				ptrFlips = v.availabilityRev
 				ptrSerial = target().serial
 			}
 		case ui.PointerRelease:
@@ -220,7 +220,7 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 				ok := ptrActive && ptrReleased &&
 					!unavailable() &&
 					ptrSerial == target().serial &&
-					ptrFlips == v.disFlips &&
+					ptrFlips == v.availabilityRev &&
 					(!ptrFocused || ui.Untrack(el.Focused))
 				if !ok {
 					rejectRelease()
