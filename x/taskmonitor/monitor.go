@@ -198,7 +198,13 @@ func (m *monitor) popupHeader(st *State, trigger ui.Element, desc func() string,
 				m.OnExpandAll()
 			})
 		}
-		m.focusFallback = add(func() string { return m.closeLabel() }, icons.X(), func() { st.Dismiss(); trigger.Focus() })
+		closeButton := add(func() string { return m.closeLabel() }, icons.X(), func() { st.Dismiss(); trigger.Focus() })
+		m.focusFallback = closeButton
+		ui.OnCleanup(func() {
+			if m.focusFallback == closeButton {
+				m.focusFallback = ui.Element{}
+			}
+		})
 	})
 }
 

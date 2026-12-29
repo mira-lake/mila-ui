@@ -274,6 +274,8 @@ func (m *monitor) trackActionFocus(buttons []ui.Element, i int, b ui.Element, av
 	if buttons != nil {
 		buttons[i] = b
 	}
+	// A popup can close and reopen before the posted focus update runs.
+	fallback := m.focusFallback
 	c := ui.Current()
 	focused := false
 	b.OnFocus(func(on bool) { focused = on })
@@ -286,7 +288,7 @@ func (m *monitor) trackActionFocus(buttons []ui.Element, i int, b ui.Element, av
 		}
 		// Wait for replacements to mount and respect any host focus change.
 		c.Post(func() {
-			if !m.focusFallback.Valid() || !available() || c.FocusInOverlay() || c.Root().FocusWithin() {
+			if !fallback.Valid() || !available() || c.FocusInOverlay() || c.Root().FocusWithin() {
 				return
 			}
 			for _, other := range buttons {
@@ -295,7 +297,7 @@ func (m *monitor) trackActionFocus(buttons []ui.Element, i int, b ui.Element, av
 					return
 				}
 			}
-			m.focusFallback.Focus()
+			fallback.Focus()
 		})
 	})
 }

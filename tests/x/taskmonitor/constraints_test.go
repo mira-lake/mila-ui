@@ -272,3 +272,34 @@ func TestMonitorFocusAfterActionRemoval(t *testing.T) {
 		})
 	}
 }
+
+func TestPopoverReopenDoesNotInheritActionFocus(t *testing.T) {
+	var st taskmonitor.State
+	reopened := false
+	tasks := []taskmonitor.Task{{ID: "job", Title: "Build", CanStop: true}, {ID: "done", Title: "Test", Status: taskmonitor.TaskCompleted}}
+	h := testkit.New(t, func() {
+		taskmonitor.Popover(&st, tasks, taskmonitor.Options{Title: prop.Str("Jobs"), OnStop: func(string) {}, OnClearFinished: func() {
+			st.Dismiss()
+			ui.Flush()
+			st.SetOpen(true)
+			reopened = true
+		}})
+	}, testkit.WithSize(500, 440), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	st.SetOpen(true)
+	h.Frame()
+	h.Frame()
+	if h.Focused("Close background tasks") {
+		t.Fatal("initial open focused close")
+	}
+	h.MustFocus("Clear finished")
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	h.Frame()
+	if !reopened || !st.Open() {
+		t.Fatal("popover did not reopen")
+	}
+	if h.Focused("Close background tasks") {
+		t.Fatal("the old action moved focus into the reopened popover")
+	}
+}
