@@ -32,6 +32,13 @@ func TestReaderLinkPaint(t *testing.T) {
 			if mode == theme.AppearanceDark && (ratio < 4.5 || ratio >= body) {
 				t.Fatalf("dark link contrast %.2f, body %.2f", ratio, body)
 			}
+			line := ink
+			if mode == theme.AppearanceBlack {
+				line = tok.Border.FrameFocus
+				if ratio := theme.ContrastRatio(line, tok.Surface.Canvas); ratio < 2.5 || ratio > 3.5 {
+					t.Fatalf("resting underline contrast = %.2f", ratio)
+				}
+			}
 			for _, label := range []string{"Example", "[1]"} {
 				r := h.MustAccessByRole(ui.RoleLink, label).Bounds
 				check := func(hover bool) {
@@ -42,12 +49,16 @@ func TestReaderLinkPaint(t *testing.T) {
 					// An underline covers the width of the run in one scanline.
 					lines := 0
 					for y := r.Y; y < r.Y+r.H; y++ {
-						if float32(h.CountColorIn(ui.Rect{X: r.X, Y: float32(int(y)), W: r.W, H: 1}, ink, 35)) >= .85*r.W {
+						if float32(h.CountColorIn(ui.Rect{X: r.X, Y: float32(int(y)), W: r.W, H: 1}, line, 12)) >= .85*r.W {
 							lines++
 						}
 					}
-					if want := hover || mode == theme.AppearanceBlack; (lines == 1) != want || lines > 1 {
-						t.Errorf("%q hover=%v: %d underline rows, want underline=%v", label, hover, lines, want)
+					want := 0
+					if hover || mode == theme.AppearanceBlack {
+						want = 1
+					}
+					if lines != want {
+						t.Errorf("%q hover=%v: %d underline rows, want %d", label, hover, lines, want)
 					}
 				}
 				check(false)
@@ -127,6 +138,32 @@ func TestReaderLinkStreamAccent(t *testing.T) {
 			if h.CountColorIn(r, ink, 22) < 3 {
 				t.Errorf("%q did not follow inline ink %v", label, ink)
 			}
+		}
+	}
+}
+
+func TestReaderLinkDecorationSwitch(t *testing.T) {
+	opts := theme.AppearanceOptions{Mode: theme.AppearanceDark}
+	custom := &nativemd.Theme{Link: s.RGB(204, 127, 94), LinkUnderline: true}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			markdown.Reader(nil, "[Embedded](target) and ~~removed~~", markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
+			markdown.Reader(nil, "[Custom](target)", markdown.ReaderOptions{HideHeader: true, Theme: custom})
+		})
+	}, testkit.WithAppearanceOptions(opts), testkit.WithSize(320, 180))
+	h.Frame()
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceBlack, theme.AppearanceLight, theme.AppearanceBlack, theme.AppearanceDark} {
+		opts.Mode = mode
+		h.SetAppearanceOptions(opts)
+		line := theme.Resolve(theme.AppearanceBlack, false).Border.FrameFocus
+		r := h.MustAccessByRole(ui.RoleLink, "Embedded").Bounds
+		got := h.CountColorIn(r, line, 2)
+		if (got >= int(r.W)-2) != (mode == theme.AppearanceBlack) {
+			t.Errorf("%s: embedded link has %d gray pixels for width %g", mode, got, r.W)
+		}
+		r = h.MustAccessByRole(ui.RoleLink, "Custom").Bounds
+		if h.CountColorIn(r, custom.Link, 2) < int(r.W)-2 {
+			t.Errorf("%s: custom underline did not retain host ink", mode)
 		}
 	}
 }
