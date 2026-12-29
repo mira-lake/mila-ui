@@ -485,11 +485,18 @@ func (v *view) slashPanel(anchor ui.Element) {
 					).AccessHidden(true)
 				},
 			}).Style(s.Width(s.Fill), s.Justify(s.Start)).KeepFocus()
-			b.OnPointerMove(func(_, _ float32) {
-				if index, ok := items.Peek().index[key]; ok {
+			selectItem := func() {
+				if index, ok := items.Peek().index[key]; ok && v.slash.Peek() && v.available() {
 					v.slashIndex.Set(index)
 				}
+			}
+			// Scrolling can move another row under a stationary pointer.
+			b.OnHover(func(in bool) {
+				if in {
+					selectItem()
+				}
 			})
+			b.OnPointerMove(func(_, _ float32) { selectItem() })
 			bindAction(v, b, func() { v.applySlash(cmd) })
 		})
 	})

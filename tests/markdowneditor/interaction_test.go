@@ -380,3 +380,44 @@ func TestReadOnlyUnsaved(t *testing.T) {
 		t.Fatalf("status %v", tt.Texts())
 	}
 }
+
+func TestSlashWheelSelection(t *testing.T) {
+	for _, keyboard := range []bool{false, true} {
+		var s markdowneditor.State
+		s.SetMarkdown(strings.Repeat("line\n\n", 16) + "end")
+		tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft")}, 940, 290)
+		focus(t, tt, "Draft")
+		tt.Key(ui.Cmd, ui.KeyEnd)
+		tt.Key(0, ui.KeyEnter)
+		tt.Type("/")
+		settleFrames(tt, 8)
+		menu, ok := tt.AccessByRole(ui.RoleMenu, "Insert block")
+		if !ok {
+			t.Fatalf("no menu in %v", tt.Texts())
+		}
+		point := menu.Bounds.Center()
+		tt.Scroll(point, 0, 350)
+		settleFrames(tt, 8)
+		code := access(t, tt, "Code block").Bounds.Center()
+		tt.Scroll(point, 0, -350)
+		settleFrames(tt, 8)
+		tt.MoveTo(code)
+		tt.Frame()
+		tt.Scroll(code, 0, 350)
+		settleFrames(tt, 8)
+		if got := access(t, tt, "Code block").Bounds.Center(); got != code {
+			t.Fatalf("code moved from %v to %v", code, got)
+		}
+		want := "```"
+		if keyboard {
+			tt.Key(0, ui.KeyUp)
+			settleFrames(tt, 4)
+			want = "> "
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Type("x")
+		if !strings.Contains(s.Markdown(), want) {
+			t.Errorf("menu %v, pointer %v, keyboard %t: %q", menu.Bounds, code, keyboard, s.Markdown())
+		}
+	}
+}
