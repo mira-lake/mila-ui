@@ -356,3 +356,37 @@ func TestResetFollowUp(t *testing.T) {
 		})
 	}
 }
+
+func TestFilteredResetFocus(t *testing.T) {
+	var st kb.State
+	k, u := sc.NewChord(ui.Cmd, ui.KeyK), sc.NewChord(ui.Cmd, ui.KeyU)
+	st.SetQuery(k.String())
+	src := ui.NewSignalFunc(kb.Data{Items: []kb.Item{
+		{ID: "a", Title: "Alpha", Chord: k, Default: u},
+	}}, nil)
+	var panel ui.Element
+	var edits []sc.ChangeDetail
+	h := testkit.New(t, func() {
+		panel = kb.Panel(&st, src, kb.Options{
+			OnChordChange: func(_ string, d sc.ChangeDetail) {
+				edits = append(edits, d)
+			},
+		})
+	}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	h.MustFocus("Alpha: " + k.Spoken(sc.PlatformAuto))
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+	if !h.Focused("Reset shortcut") || !panel.FocusWithin() {
+		t.Fatal("reset not focused")
+	}
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(4)
+	if len(edits) != 1 || edits[0].Current != u {
+		t.Fatalf("edits=%+v", edits)
+	}
+	if !panel.FocusWithin() {
+		t.Fatal("lost focus after reset")
+	}
+}

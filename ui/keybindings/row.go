@@ -150,6 +150,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 		}),
 	)
 
+	// An edit can remove the entire focused row from the filtered results.
+	(&mount.HandoffOnRemoval{Target: st.searchEl}).WatchWithin(row)
+
 	renderTitleContent := func() {
 		ui.Text(func() string { return entryMemo.Get().item.Title }).Style(
 			s.MinWidth(0),
