@@ -119,6 +119,7 @@ type viewer struct {
 	avail          *overlay.AvailabilityGate
 	installedFont  string
 	installed      bool
+	resetOther     bool
 	config         *ui.Signal[*viewConfig]
 	cfgGen         uint64
 	paneGen        uint64
@@ -182,6 +183,14 @@ func (v *viewer) snapshot() viewConfig {
 
 func (v *viewer) publish() { v.changes.Set(v.changes.Peek() + 1) }
 
+// SetScrollY affects only the current layout. Clear the other position
+// when that layout is next used, without changing the host's layout.
+func (v *viewer) resetComparison() {
+	v.d.SetSelectedLines(editor.DiffLineRange{}, false)
+	v.d.SetScrollY(0)
+	v.resetOther = true
+}
+
 func (v *viewer) configure(next viewConfig, refresh bool) {
 	d := v.d
 	if next.old == nil {
@@ -209,12 +218,17 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 				v.stage.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 			v.composing = false
-			d.SetSelectedLines(editor.DiffLineRange{}, false)
-			d.SetScrollY(0)
+			v.resetComparison()
 		}
-	} else if prev.old != nil && (prev.ignoreWhitespace != next.ignoreWhitespace || prev.comparesEditable() != next.comparesEditable()) {
-		v.splitWord.Reset()
-		v.scope.Reset()
+	} else {
+		if prev.layout != next.layout && v.resetOther {
+			d.SetScrollY(0)
+			v.resetOther = false
+		}
+		if prev.ignoreWhitespace != next.ignoreWhitespace || prev.comparesEditable() != next.comparesEditable() {
+			v.splitWord.Reset()
+			v.scope.Reset()
+		}
 	}
 	if prev.old == nil || prev.panes != next.panes {
 		v.paneGen++

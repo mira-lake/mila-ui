@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDiffViewerStatisticsFollowBufferIdentityAndVersion(t *testing.T) {
@@ -296,18 +297,44 @@ func TestDiffViewerReplacementWhileUnmounted(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer(source), New: editor.NewBuffer(source + "first"), ExpandUnchanged: true, LineSelection: true}
 	rev := ui.NewSignal(uint64(0))
 	show := ui.NewSignal(true)
+	var ctx *ui.Context
 	tt := tester(t, func() {
+		ctx = ui.Current()
+		ctx.SetTheme(theme.Theme(false))
 		ui.Show(show.Get, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Height: 180}) })
 	}, 500, 320)
 	d.SetScrollY(450)
 	d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 24, End: 24}, true)
 	tt.Frame()
+	check := func(step string, y float64) {
+		t.Helper()
+		rev.Set(rev.Peek() + 1)
+		tt.Frame()
+		if sel, ok := d.SelectedLines(); !ok || sel.Start != 24 || d.ScrollY() != y {
+			t.Errorf("%s: selection %+v scroll %g, want %g", step, sel, d.ScrollY(), y)
+		}
+	}
+	ctx.SetTheme(theme.Theme(true))
+	check("theme", 450)
+	d.Wrap = true
+	check("wrap", 450)
+	d.Layout = editor.DiffUnified
+	rev.Set(rev.Peek() + 1)
+	tt.Frame()
+	d.SetScrollY(260)
+	check("unified", 260)
+	d.Layout = editor.DiffSplit
+	check("split", 450)
+	d.Layout = editor.DiffUnified
+	check("unified again", 260)
+	d.Layout = editor.DiffSplit
+	check("split again", 450)
 	for _, replace := range []bool{false, true} {
 		show.Set(false)
 		tt.Frame()
 		if replace {
 			d.New = editor.NewBuffer(source + "second")
-			rev.Set(1)
+			rev.Set(rev.Peek() + 1)
 		}
 		show.Set(true)
 		tt.Frame()
@@ -318,5 +345,118 @@ func TestDiffViewerReplacementWhileUnmounted(t *testing.T) {
 		if !replace && (!ok || sel.Start != 24 || d.ScrollY() != 450) {
 			t.Fatalf("unchanged remount selection %+v, scroll %g", sel, d.ScrollY())
 		}
+	}
+}
+
+func TestDiffViewerLayoutAfterReplacement(t *testing.T) {
+	for _, initial := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
+		for _, remount := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%v/remount=%t", initial, remount), func(t *testing.T) {
+				source := strings.Repeat("line\n", 100)
+				d := editor.DiffState{Old: editor.NewBuffer(source), New: editor.NewBuffer(source + "one"), ExpandUnchanged: true}
+				layout := ui.NewSignal(initial)
+				rev := ui.NewSignal(uint64(0))
+				show := ui.NewSignal(true)
+				tt := tester(t, func() {
+					ui.Show(show.Get, func() {
+						diffviewer.DiffViewer(&d, diffviewer.Options{Layout: layout.Get, Revision: rev.Get, Height: 180})
+					})
+				}, 500, 320)
+				d.SetScrollY(450)
+				tt.Frame()
+				if d.ScrollY() != 450 {
+					t.Fatal("setup failed")
+				}
+				other := editor.DiffUnified
+				if initial == editor.DiffUnified {
+					other = editor.DiffSplit
+				}
+				layout.Set(other)
+				tt.Frame()
+				if remount {
+					show.Set(false)
+					tt.Frame()
+				}
+				d.Old = editor.NewBuffer(source + "two")
+				rev.Set(1)
+				show.Set(true)
+				tt.Frame()
+				layout.Set(initial)
+				tt.Frame()
+				if y := d.ScrollY(); y != 0 {
+					t.Errorf("replacement inherited scroll %g", y)
+				}
+			})
+		}
+	}
+}
+
+func TestDiffViewerIndependentWindows(t *testing.T) {
+	mount := func(d *editor.DiffState, show *ui.Signal[bool]) *ui.Tester {
+		return tester(t, func() {
+			ui.Show(show.Get, func() { diffviewer.DiffViewer(d, diffviewer.Options{Height: 160, Controls: true}) })
+		}, 710, 360)
+	}
+	makeState := func() *editor.DiffState {
+		source := strings.Repeat("line\n", 100)
+		return &editor.DiffState{Old: editor.NewBuffer(source), New: editor.NewBuffer(source + "B"), LineSelection: true, ExpandUnchanged: true}
+	}
+	a, b := makeState(), makeState()
+	showA, showB := ui.NewSignal(true), ui.NewSignal(true)
+	wa, wb := mount(a, showA), mount(b, showB)
+	sel := editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1}
+	a.SetSelectedLines(sel, true)
+	b.SetSelectedLines(sel, true)
+	a.SetScrollY(450)
+	b.SetScrollY(250)
+	wa.Frame()
+	wb.Frame()
+	if a.ScrollY() != 450 || b.ScrollY() != 250 {
+		t.Fatal("failed to scroll both windows")
+	}
+	showA.Set(false)
+	wa.Frame()
+	a.Old = editor.NewBuffer(strings.Repeat("line\n", 100) + "C")
+	showA.Set(true)
+	wa.Frame()
+	wb.Frame()
+	if _, ok := a.SelectedLines(); ok || a.ScrollY() != 0 {
+		t.Error("first window retained the old comparison position")
+	}
+	if got, ok := b.SelectedLines(); !ok || got != sel || b.ScrollY() != 250 {
+		t.Error("second window lost its comparison position")
+	}
+}
+
+func TestDiffViewerMountBeforePreviousCleanup(t *testing.T) {
+	d := &editor.DiffState{Old: editor.NewBuffer("A"), New: editor.NewBuffer("B"), LineSelection: true}
+	first, second := ui.NewSignal(true), ui.NewSignal(false)
+	tt := tester(t, func() {
+		ui.Column().Children(func() {
+			mount := func() { diffviewer.DiffViewer(d, diffviewer.Options{Height: 160, Controls: true}) }
+			ui.Show(first.Get, mount)
+			ui.Show(second.Get, mount)
+		})
+	}, 710, 620)
+	d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1}, true)
+	d.New = editor.NewBuffer("D")
+	second.Set(true)
+	tt.Frame()
+	if _, ok := d.SelectedLines(); ok {
+		t.Error("stale selection")
+	}
+	first.Set(false)
+	tt.Frame()
+	if d.RenderFindBar == nil {
+		t.Fatal("late cleanup removed replacement")
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click("Find in code"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !d.BarOpen() {
+		t.Error("replacement find bar not functional")
 	}
 }

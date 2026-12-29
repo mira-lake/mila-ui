@@ -100,14 +100,17 @@ func (v *viewer) togglePanel(cmd editor.Command) {
 	}
 }
 
-// While detached, a retained viewport only needs the identities of its
-// buffers. Neither the comparison nor the buffers should stay alive for it.
+// The detached viewport must not keep the comparison or its buffers alive.
 type viewerMount struct {
-	active   *viewer
-	old, new weak.Pointer[editor.Buffer]
-	cleanup  runtime.Cleanup
+	active     *viewer
+	old, new   weak.Pointer[editor.Buffer]
+	cleanup    runtime.Cleanup
+	layout     editor.DiffLayout
+	resetOther bool
 }
 
+// MyGo runs every window's UI on the main thread. Only the cleanup
+// callback runs concurrently, and it touches the map but no entry fields.
 var (
 	mountedMu sync.Mutex
 	mounted   = make(map[weak.Pointer[editor.DiffState]]*viewerMount)
@@ -142,8 +145,13 @@ func (v *viewer) claim() *viewerMount {
 	if retained {
 		m.cleanup.Stop()
 		if m.old != weak.Make(d.Old) || m.new != weak.Make(d.New) {
-			d.SetSelectedLines(editor.DiffLineRange{}, false)
-			d.SetScrollY(0)
+			v.resetComparison()
+		} else if m.resetOther {
+			if d.Layout == m.layout {
+				v.resetOther = true
+			} else {
+				d.SetScrollY(0)
+			}
 		}
 	}
 	m.active = v
@@ -155,12 +163,14 @@ func (v *viewer) detach(m *viewerMount) {
 	v.installed = false
 	m.active = nil
 	key := weak.Make(v.d)
-	if _, selected := v.d.SelectedLines(); v.preview != nil || !selected && v.d.ScrollY() == 0 {
+	// The inactive layout may still be scrolled when this one is at the top.
+	if v.preview != nil {
 		forgetMount(key)
 		return
 	}
 	cfg := v.config.Peek()
 	m.old, m.new = weak.Make(cfg.old), weak.Make(cfg.new)
+	m.layout, m.resetOther = cfg.layout, v.resetOther
 	m.cleanup = runtime.AddCleanup(v.d, forgetMount, key)
 }
 
