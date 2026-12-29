@@ -503,3 +503,19 @@ func TestSliderCallerOwnedDisabledPreserved(t *testing.T) {
 			vPrec.Peek(), lo.Peek(), hi.Peek(), vElast.Peek())
 	}
 }
+
+func TestSliderLocalDirection(t *testing.T) {
+	v := ui.NewSignal(50.0)
+	h := testkit.New(t, func() {
+		slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("Volume"), Step: 10}).Direction(ui.RightToLeft)
+	})
+	x, y := sliderPoint(sliderAccess(t, h, ui.RoleSlider, "Volume"), 0.9)
+	clickXY(h, x, y)
+	if v.Peek() != 10 {
+		t.Errorf("right-edge click = %g, want 10", v.Peek())
+	}
+	h.Key(0, ui.KeyLeft)
+	if v.Peek() != 20 {
+		t.Errorf("Left arrow = %g, want 20", v.Peek())
+	}
+}

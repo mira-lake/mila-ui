@@ -283,7 +283,7 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 		if g.flushDisabled() {
 			return false
 		}
-		if (k.Key == ui.KeyLeft || k.Key == ui.KeyRight) && mount.Direction(ctx, group) == ui.RightToLeft {
+		if (k.Key == ui.KeyLeft || k.Key == ui.KeyRight) && mount.PeekDirection(ctx, group) == ui.RightToLeft {
 			step = -step
 		}
 		idx := read()

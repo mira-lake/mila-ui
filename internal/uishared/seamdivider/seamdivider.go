@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -178,20 +179,14 @@ func Render(opts Options) ui.Reader[bool] {
 	if readSpec == nil {
 		readSpec = func() Spec { return Spec{} }
 	}
+	rail := ui.Box()
 	var handle ui.Element
 	var curSpec Spec
 	specVer := readers.VersionMemo(func() bool {
 		curSpec = readSpec()
-		// Resolve logical motion in the handle's subtree. Keep the sign in
-		// the same snapshot as the target for both tracked and event reads.
-		if !curSpec.Physical {
-			dir := c.Direction()
-			if handle.Valid() {
-				handle.Children(func() { dir = ui.Untrack(c.Direction) })
-			}
-			if dir == ui.RightToLeft {
-				curSpec.Sign = -curSpec.Sign
-			}
+		// The rail reads its position before its handle is mounted.
+		if !curSpec.Physical && mount.Direction(c, rail) == ui.RightToLeft {
+			curSpec.Sign = -curSpec.Sign
 		}
 		return true
 	})
@@ -250,7 +245,6 @@ func Render(opts Options) ui.Reader[bool] {
 		}
 	}
 
-	rail := ui.Box()
 	if opts.Key != "" {
 		rail.Key(opts.Key)
 	}

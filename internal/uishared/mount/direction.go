@@ -5,32 +5,46 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-// Direction tracks the window direction and resolves a local override on el.
-// Children enters an untracked construction scope, so read the window first.
+// Direction tracks the element's direction in a binding, watch or memo.
 func Direction(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() { dir = ui.Untrack(c.Direction) })
+	return readDirection(el, c.Direction)
+}
+
+// PeekDirection samples direction once during setup, input or drawing.
+func PeekDirection(c *ui.Context, el ui.Element) ui.Direction {
+	// Children enters a new construction scope, so untrack inside it.
+	return readDirection(el, func() ui.Direction { return ui.Untrack(c.Direction) })
+}
+
+func readDirection(el ui.Element, read func() ui.Direction) ui.Direction {
+	if !el.Valid() {
+		return read()
 	}
+	var dir ui.Direction
+	el.Children(func() { dir = read() })
 	return dir
+}
+
+func watchDirection(c *ui.Context, el ui.Element, apply func(ui.Direction)) {
+	readers.WatchInt(func() int {
+		return int(Direction(c, el))
+	}, func(next, _ int) { apply(ui.Direction(next)) })
 }
 
 // WatchDirection provides the element's direction to bindings and painters.
 func WatchDirection(c *ui.Context, el ui.Element) ui.Reader[ui.Direction] {
-	read := func() ui.Direction { return Direction(c, el) }
-	dir := ui.NewSignal(ui.Untrack(read)).OwnedWrite()
-	readers.WatchInt(func() int { return int(read()) }, func(next, _ int) { dir.Set(ui.Direction(next)) })
+	dir := ui.NewSignal(ui.LeftToRight).OwnedWrite()
+	watchDirection(c, el, dir.Set)
 	return dir
 }
 
 // WatchRTL publishes the effective direction before notifying listeners.
 // The initial sample seeds the signal without reporting a change.
 func WatchRTL(c *ui.Context, el ui.Element, changed ...func(bool)) *ui.Signal[bool] {
-	read := func() ui.Direction { return Direction(c, el) }
-	rtl := ui.NewSignal(ui.Untrack(read) == ui.RightToLeft).OwnedWrite()
+	rtl := ui.NewSignal(false).OwnedWrite()
 	ready := false
-	readers.WatchInt(func() int { return int(read()) }, func(next, _ int) {
-		value := ui.Direction(next) == ui.RightToLeft
+	watchDirection(c, el, func(next ui.Direction) {
+		value := next == ui.RightToLeft
 		rtl.Set(value)
 		if ready {
 			for _, notify := range changed {

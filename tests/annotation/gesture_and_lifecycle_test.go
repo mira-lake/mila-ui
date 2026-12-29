@@ -1456,3 +1456,37 @@ func copyRectPixels(img *image.RGBA, r ui.Rect) []byte {
 	}
 	return out
 }
+
+func TestReaderLocalDirectionHighlight(t *testing.T) {
+	d, err := annotation.NewDocument("short", "v1", []annotation.Paragraph{
+		{ID: "first", Spans: []ui.Span{{Text: "Alpha beta"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st annotation.State
+	st.Reset(d)
+	if _, err := st.Add(selected("first", 0, 10), "Note"); err != nil {
+		t.Fatal(err)
+	}
+	locates := 0
+	h := testkit.New(t, func() {
+		annotation.Reader(&st, d, annotation.ReaderOptions{
+			Embedded: true,
+			OnLocate: func(annotation.Note) { locates++ },
+		}).Direction(ui.RightToLeft)
+	}, testkit.WithSize(520, 480))
+	r, ok := h.Find("Alpha beta")
+	if !ok {
+		t.Fatal("missing paragraph")
+	}
+	h.ClickAt(ui.Point{X: r.X + 4, Y: r.Center().Y})
+	if locates != 0 {
+		t.Error("blank space activated the note")
+	}
+	locates = 0
+	h.ClickAt(ui.Point{X: r.X + r.W - 4, Y: r.Center().Y})
+	if locates != 1 {
+		t.Errorf("highlight clicks = %d, want 1", locates)
+	}
+}

@@ -156,7 +156,7 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		if ev.Mods != ui.Alt || o.OnReorder == nil {
 			return false
 		}
-		rtlNow := ui.Untrack(func() ui.Direction { return mount.Direction(c, grid.Element) }) == ui.RightToLeft
+		rtlNow := mount.PeekDirection(c, grid.Element) == ui.RightToLeft
 		step := 1
 		switch ev.Key {
 		case ui.KeyUp:

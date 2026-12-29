@@ -177,9 +177,7 @@ func (d *gridDragState) currentDirection() ui.Direction {
 	if !d.alive || d.c == nil || d.grid == nil || !d.grid.Valid() {
 		return ui.LeftToRight
 	}
-	return ui.Untrack(func() ui.Direction {
-		return mount.Direction(d.c, d.grid.Element)
-	})
+	return mount.PeekDirection(d.c, d.grid.Element)
 }
 
 func (d *gridDragState) syncDirection() ui.Direction {

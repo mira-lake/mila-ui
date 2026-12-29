@@ -357,3 +357,32 @@ func TestSeamDividerDirectionFixedSubtreeVsInheritedWindowToggle(t *testing.T) {
 		})
 	}
 }
+
+func TestDividerTracksLocalDirectionAfterMount(t *testing.T) {
+	d := newDivider(t, false)
+	for _, dir := range []ui.Direction{ui.RightToLeft, ui.LeftToRight} {
+		d.rail.Direction(dir)
+		d.Frame()
+		sign := float32(1)
+		if dir == ui.RightToLeft {
+			sign = -1
+		}
+		if err := d.Focus("Divider"); err != nil {
+			t.Fatal(err)
+		}
+		before := d.width.Peek()
+		d.Key(0, ui.KeyRight)
+		if got := d.width.Peek() - before; got != sign*10 {
+			t.Fatalf("%v right arrow delta = %g, want %g", dir, got, sign*10)
+		}
+		before = d.width.Peek()
+		pt := d.rail.Bounds().Center()
+		d.Press(pt, 0)
+		pt.X += 30
+		d.MoveTo(pt)
+		d.Release(pt)
+		if got := d.width.Peek() - before; got != sign*30 {
+			t.Fatalf("%v drag delta = %g, want %g", dir, got, sign*30)
+		}
+	}
+}

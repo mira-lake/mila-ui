@@ -133,7 +133,7 @@ var peerComposition = map[string]map[string]bool{
 	},
 	"internal/uishared/paintutil":     {"internal/uishared/themerecipe": true, "internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/readers":       {"ui/prop": true},
-	"internal/uishared/seamdivider":   {"internal/uishared/themerecipe": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true}, // Theme recipes for pane strokes.
+	"internal/uishared/seamdivider":   {"internal/uishared/mount": true, "internal/uishared/themerecipe": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true}, // Theme recipes for pane strokes. Track direction on the mounted rail.
 	"internal/uishared/searchmatch":   {"ui/theme": true},
 	"internal/uishared/spinnerpaint":  {"internal/uishared/paintutil": true},
 	"ui/icons":                        {"internal/uishared/readers": true, "ui/motion": true, "internal/uishared/paintutil": true, "ui/theme": true},

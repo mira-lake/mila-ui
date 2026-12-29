@@ -107,7 +107,7 @@ func (g *rowActions) resumeReverse() {
 
 func (g *rowActions) sortItems() {
 	if len(g.items) > 1 {
-		rtl := mount.Direction(ui.Current(), g.row) == ui.RightToLeft
+		rtl := mount.PeekDirection(ui.Current(), g.row) == ui.RightToLeft
 		slices.SortStableFunc(g.items, func(a, b *rowAction) int {
 			d := cmp.Compare(a.el.LayoutBounds().X, b.el.LayoutBounds().X)
 			if rtl {

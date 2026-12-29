@@ -326,7 +326,7 @@ func (b *menuBarState) mountTriggerPopup(
 			}
 			into, out := ui.KeyRight, ui.KeyLeft
 			c := b.c.Value()
-			if c != nil && mount.Direction(c, panel) == ui.RightToLeft {
+			if c != nil && mount.PeekDirection(c, panel) == ui.RightToLeft {
 				into, out = out, into
 			}
 			switch k.Key {

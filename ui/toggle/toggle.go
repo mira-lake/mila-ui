@@ -550,7 +550,7 @@ func (g *switchGesture) layoutChanged() bool {
 	if g.widthMemo.Peek() != g.dragStartWidth {
 		return true
 	}
-	if mount.Direction(g.c, g.e) != g.dragStartDir {
+	if mount.PeekDirection(g.c, g.e) != g.dragStartDir {
 		return true
 	}
 	return rectShifted(g.pressStartBounds, g.trackBounds())
@@ -681,7 +681,7 @@ func (g *switchGesture) onPointerPress(ev ui.PointerEvent) {
 	g.dragStartWindowX = ev.Window.X
 	g.dragStartWindowY = ev.Window.Y
 	g.dragStartWidth = g.widthMemo.Peek()
-	g.dragStartDir = mount.Direction(g.c, g.e)
+	g.dragStartDir = mount.PeekDirection(g.c, g.e)
 	g.pressStartBounds = g.trackBounds()
 	xx, xy, yx, yy, ok := sampleLocalBasis(g.e, ev.Window.X, ev.Window.Y)
 	g.dragInvXX, g.dragInvXY, g.dragInvYX, g.dragInvYY = xx, xy, yx, yy

@@ -241,7 +241,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 		*core.trackEl = track
 
 		c := ui.Current()
-		isRTL = ui.Untrack(func() bool { return mount.Direction(c, track) == ui.RightToLeft })
+		isRTL = mount.PeekDirection(c, track) == ui.RightToLeft
 		readers.WatchInt(func() int { return int(mount.Direction(c, track)) }, func(next, _ int) {
 			isRTL = ui.Direction(next) == ui.RightToLeft
 		})
