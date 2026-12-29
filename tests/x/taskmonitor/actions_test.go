@@ -541,3 +541,44 @@ func TestTaskDismissReplacementClick(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskActionAfterPostedChange(t *testing.T) {
+	for _, action := range []string{"Stop", "Dismiss"} {
+		t.Run(action, func(t *testing.T) {
+			h := &taskActionHost{rawTasks: []taskmonitor.Task{{ID: "a", Title: "A"}, {ID: "b", Title: "B"}}}
+			var calls []string
+			remove := func(id string) {
+				calls = append(calls, id)
+				next := h.tasks.Peek()[1:]
+				ui.Current().Post(func() { h.tasks.Set(next) })
+			}
+			h.OnStop, h.OnDismiss = remove, remove
+			for i := range h.rawTasks {
+				task := &h.rawTasks[i]
+				if action == "Stop" {
+					task.Status = taskmonitor.TaskRunning
+					task.CanStop = true
+				} else {
+					task.Status = taskmonitor.TaskCompleted
+					task.CanDismiss = true
+				}
+			}
+			tt := h.mount(t, taskSurfaces[0])
+			b, ok := tt.AccessByRole(ui.RoleButton, action+" task: A")
+			if !ok {
+				t.Fatal("missing first action")
+			}
+			p := b.Bounds.Center()
+			tt.MoveTo(p)
+			tt.ClickAt(p)
+			tt.Advance(60 * time.Millisecond)
+			if next, ok := tt.AccessByRole(ui.RoleButton, action+" task: B"); !ok || !next.Bounds.Contains(p) {
+				t.Fatal("next action did not replace the first")
+			}
+			tt.ClickCount(p, 2)
+			if !slices.Equal(calls, []string{"a"}) {
+				t.Fatalf("calls=%v", calls)
+			}
+		})
+	}
+}

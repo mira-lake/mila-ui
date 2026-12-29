@@ -1016,9 +1016,10 @@ func TestRemovalClickIdentityAndLifetime(t *testing.T) {
 			case "stale":
 				tt.Advance(501 * time.Millisecond)
 			case "rejected":
+				if len(f.values) != 2 || f.values[0].ID != original.ID {
+					t.Fatal("rejected request changed the target")
+				}
 				f.adopt = true
-				f.values = f.values[1:]
-				f.publish()
 			case "same target":
 				f.values = []enveditor.Variable{original}
 				f.publish()
@@ -1032,9 +1033,38 @@ func TestRemovalClickIdentityAndLifetime(t *testing.T) {
 			} else {
 				tt.ClickCount(p, 2)
 			}
+			if tc == "rejected" && (len(f.values) != 1 || f.values[0].ID != "b") {
+				t.Fatalf("retry did not remove the original target: %v", f.values)
+			}
 			if f.changes != want {
 				t.Fatalf("changes=%d want %d", f.changes, want)
 			}
 		})
+	}
+}
+
+func TestRemovalClickAfterPostedChange(t *testing.T) {
+	f, tt := setup(t)
+	f.onChange = func(next []enveditor.Variable) {
+		f.changes++
+		ui.Current().Post(func() {
+			f.values = next
+			f.publish()
+		})
+	}
+	b, ok := tt.AccessByRole(ui.RoleButton, "Remove: Variable name 1")
+	if !ok {
+		t.Fatal("missing remove")
+	}
+	p := b.Bounds.Center()
+	tt.ClickAt(p)
+	tt.Frame()
+	if len(f.values) != 1 || f.values[0].ID != "b" {
+		t.Fatalf("posted removal left %v", f.values)
+	}
+	tt.ClickCount(p, 2)
+	tt.Frame()
+	if f.changes != 1 || len(f.values) != 1 {
+		t.Fatalf("requests=%d remaining=%v", f.changes, f.values)
 	}
 }

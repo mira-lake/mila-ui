@@ -284,3 +284,30 @@ func TestDuplicateSupersedesEmptyResults(t *testing.T) {
 		t.Fatalf("feedback: %v", f.Texts())
 	}
 }
+
+func TestChipRemovalAfterPostedChange(t *testing.T) {
+	var state taginput.State
+	original := []string{"alpha", "bravo"}
+	values := ui.NewSignalFunc(original, slices.Equal)
+	requests := 0
+	h := testkit.New(t, func() {
+		taginput.Input(&state, values, taginput.Options{Label: prop.Str("Tags"), OnChange: func(next []string) {
+			requests++
+			// Keep the committed tags visible until the host publishes its snapshot.
+			values.Set(original)
+			ui.Current().Post(func() { values.Set(next) })
+		}})
+	}, testkit.WithSize(420, 240))
+	h.SetLocale("en")
+	p := h.MustAccessByRole(ui.RoleButton, "Remove alpha").Bounds.Center()
+	h.ClickAt(p)
+	h.Frame()
+	if !h.MustAccessByRole(ui.RoleButton, "Remove bravo").Bounds.Contains(p) {
+		t.Fatal("next chip did not replace the first")
+	}
+	h.ClickCount(p, 2)
+	h.Frame()
+	if requests != 1 || !slices.Equal(values.Peek(), []string{"bravo"}) {
+		t.Fatalf("requests=%d remaining=%v", requests, values.Peek())
+	}
+}

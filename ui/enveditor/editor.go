@@ -511,7 +511,8 @@ func (e *editor) row(r *rowState) {
 				n, at := coreVariablesAt(e.peekValues())
 				if next, ok := e.state.store.ProposeRemove(n, at, r.id); ok {
 					e.emit(fromCoreVariables(next))
-					return e.rows[r.id] == nil
+					// The host may publish the removal on a later frame.
+					return true
 				}
 				return false
 			}))
