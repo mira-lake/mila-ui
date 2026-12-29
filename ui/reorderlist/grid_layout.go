@@ -15,7 +15,8 @@ import (
 // measureGrid linearly derives grid column count and row/column strides from
 // full mounted rows. When mounted cells do not expose a complete row (or all
 // items on a single row), it stops without guessing and returns false.
-func (d *gridDragState) measureGrid(pos map[string]int, totalItems int) bool {
+func (d *gridDragState) measureGrid(pos map[string]int, items []GridItem) bool {
+	totalItems := len(items)
 	if d.grid == nil || !d.grid.Valid() || totalItems <= 0 {
 		return false
 	}
@@ -155,6 +156,14 @@ func (d *gridDragState) measureGrid(pos map[string]int, totalItems int) bool {
 	}
 	row0Y := minCell.r.Y - float32(aRow)*strideY
 
+	// A cell in the second visible row also tracks row spacing changes
+	// without rescanning the mounted cells on every frame.
+	sample := minCell
+	if hasNextRow {
+		sample = nextRowFirst
+	}
+	d.layoutCell = d.mounted[items[sample.idx].ID].el
+	d.lastCellLB = d.layoutCell.LayoutBounds()
 	d.cols = cols
 	d.cellW = cellW
 	d.cellH = cellH

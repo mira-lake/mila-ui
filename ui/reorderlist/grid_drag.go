@@ -93,6 +93,8 @@ type gridDragState struct {
 	suppressClickID  string
 
 	lastGridLB       ui.Rect
+	layoutCell       ui.Element
+	lastCellLB       ui.Rect
 	lastGridShown    ui.Rect
 	lastWinSize      ui.Size
 	lastDir          ui.Direction
@@ -380,7 +382,10 @@ func (d *gridDragState) mountOverlay() {
 			shown := d.grid.Element.Shown()
 			winSz := d.c.Size().Peek()
 			curDir := d.currentDirection()
-			if gridLB != d.lastGridLB || shown != d.lastGridShown || winSz != d.lastWinSize || curDir != d.lastDir {
+			lx, ly, ok := d.grid.Element.WindowToLocal(d.lastWinPt.X, d.lastWinPt.Y)
+			projectionChanged := ok != d.hasLocalPt || ok && (lx != d.lastLocalPt.X || ly != d.lastLocalPt.Y)
+			if gridLB != d.lastGridLB || shown != d.lastGridShown || winSz != d.lastWinSize || curDir != d.lastDir ||
+				projectionChanged || d.layoutCell.LayoutBounds() != d.lastCellLB {
 				d.refreshDragTarget(d.lastWinPt, false)
 			}
 		})
@@ -679,6 +684,7 @@ func (d *gridDragState) cancel(keepSuppress bool) {
 func (d *gridDragState) finishVisuals(snap bool) {
 	d.stopAutoScroll()
 	d.lifted = false
+	d.layoutCell = ui.Element{}
 	d.validDrop = false
 	d.hasLocalPt = false
 	d.poseSynced = false
@@ -756,7 +762,7 @@ func (d *gridDragState) refreshDragTarget(winPt ui.Point, forRelease bool) bool 
 		return false
 	}
 	pos := d.positions()
-	if !d.measureGrid(pos, len(items)) {
+	if !d.measureGrid(pos, items) {
 		d.invalidateCandidate()
 		return false
 	}
