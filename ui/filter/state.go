@@ -222,6 +222,20 @@ func cloneFields(src []Field) []Field {
 	return out
 }
 
+func (env *filterEnv) watchRestoreAddFocus() {
+	ui.Effect(func() {
+		add := env.addSlot.Get()
+		if env.c.Root().FocusWithin() && (!add.Valid() || !add.Focused()) && env.restoreAddFocus {
+			env.restoreAddFocus = false
+		}
+	})
+	ui.AfterFrame(func() {
+		if env.restoreAddFocus && env.c.FocusInOverlay() {
+			env.restoreAddFocus = false
+		}
+	})
+}
+
 func (env *filterEnv) maybeRestoreAddFocus() {
 	if !env.alive || !env.restoreAddFocus || env.fieldsPending.Peek() || env.condsPending.Peek() {
 		return
@@ -230,7 +244,8 @@ func (env *filterEnv) maybeRestoreAddFocus() {
 	stamp := env.restoreAddStamp
 	env.c.Post(func() {
 		if !env.alive || stamp != [2]uint64{env.s.dismissGen, env.menuSessionGen} || env.openSig.Peek() ||
-			env.focusElsewhere() || env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
+			ui.Untrack(env.c.Root().FocusWithin) || env.c.FocusInOverlay() ||
+			env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
 			return
 		}
 		if addEl := env.addSlot.Peek(); addEl.Valid() {

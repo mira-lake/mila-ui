@@ -665,6 +665,10 @@ func mountEditor(
 		})
 	}
 
+	if fieldsDyn || condsDyn {
+		env.watchRestoreAddFocus()
+	}
+
 	// Render chips + trailing action buttons (Add trigger + optional Clear all).
 	root.Children(func() {
 		renderFilterChips(env)

@@ -3,6 +3,7 @@ package filter_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -189,8 +190,112 @@ func TestUnavailableChoiceUsesCustomInvalidPrefix(t *testing.T) {
 			if !strings.Contains(a.Description, prefix.Peek()) {
 				t.Errorf("missing host prefix in %q", a.Description)
 			}
+			// Hover the chip text just left of the remove button to verify the Tooltip too.
+			h.MoveTo(ui.Point{X: a.Bounds.X - 16, Y: a.Bounds.Y + a.Bounds.H/2})
+			h.Advance(time.Second)
+			if !h.HasText(prefix.Peek()) {
+				t.Errorf("missing host prefix %q in tooltip", prefix.Peek())
+			}
 			return
 		}
 	}
 	t.Fatal("missing remove button")
+}
+
+func TestFilterPendingFieldsDoesNotStealMovedFocus(t *testing.T) {
+	for _, target := range []string{"clear-all", "remove-chip", "outside-then-blur", "overlay", "overlay-then-close"} {
+		t.Run(target, func(t *testing.T) {
+			var st filter.State
+			var outside, overlayBtn ui.Element
+			overlayOpen := ui.NewSignal(false)
+			fs := []filter.Field{{
+				ID: "f", Label: "Status", Kind: filter.Choice,
+				Operators: []filter.Operator{{ID: "eq"}},
+				Options:   []filter.Option{{ID: "a", Label: "Alpha"}},
+			}}
+			var src *ui.AsyncSource[[]filter.Field]
+			v := ui.NewSignalFunc([]filter.Condition{{
+				ID: "c", Field: "f", Operator: "eq", Values: []string{"a"},
+			}}, nil)
+
+			h := testkit.New(t, func() {
+				data, writer := ui.NewAsyncSource[[]filter.Field]()
+				src = writer
+				src.Resolve(fs)
+				ui.Column().Children(func() {
+					filter.Editor(&st, v, data, filter.Options{
+						OnChange: func(next []filter.Condition) { v.Set(next) },
+					})
+					outside = ui.Button("Outside")
+					ui.Show(overlayOpen, func() {
+						ui.Overlay(func() {
+							overlayBtn = ui.Button("Overlay action")
+						})
+					})
+				})
+			}, testkit.WithSize(960, 540), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+
+			h.MustFocus("Add filter")
+			src.SetPending()
+			h.Frame()
+
+			switch target {
+			case "clear-all":
+				h.MustFocus("Clear all")
+			case "remove-chip":
+				var rem string
+				for _, a := range h.AccessAll() {
+					if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Remove Status:") {
+						rem = a.Name
+						break
+					}
+				}
+				if rem == "" {
+					t.Fatal("missing remove button")
+				}
+				h.MustFocus(rem)
+			case "outside-then-blur":
+				outside.Focus()
+				h.Frame()
+				outside.IgnoreInput(true)
+				outside.IgnoreInput(false)
+				h.Frame()
+			case "overlay":
+				overlayOpen.Set(true)
+				h.Frame()
+				overlayBtn.Focus()
+				h.Frame()
+			case "overlay-then-close":
+				overlayOpen.Set(true)
+				h.Frame()
+				overlayBtn.Focus()
+				h.Frame()
+				overlayOpen.Set(false)
+				h.Frame()
+			}
+
+			src.Resolve(fs)
+			h.SettleFrames(3)
+
+			switch target {
+			case "clear-all":
+				if !h.Focused("Clear all") {
+					t.Fatal("fields resolve stole focus from Clear all")
+				}
+			case "remove-chip":
+				if h.Focused("Add filter") {
+					t.Fatal("fields resolve stole focus from Remove button")
+				}
+			case "outside-then-blur", "overlay-then-close":
+				if h.Focused("Add filter") {
+					t.Fatalf("fields resolve restored focus after %s", target)
+				}
+			case "overlay":
+				if !h.Focused("Overlay action") {
+					t.Fatal("fields resolve stole focus from overlay")
+				}
+			}
+		})
+	}
 }
