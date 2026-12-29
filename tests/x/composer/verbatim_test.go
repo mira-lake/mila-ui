@@ -610,3 +610,25 @@ func TestVerbatimHistoryAcrossProseEdits(t *testing.T) {
 		t.Fatalf("redo %q", f.state.Text)
 	}
 }
+
+func TestDockReferenceHistory(t *testing.T) {
+	f := newCompletionInputTest(t)
+	f.opts.Dock.ShowReferences = prop.True
+	changes := 0
+	f.opts.OnTextChange = func(string) { changes++ }
+	f.state.ReplaceDraftWithReferences("say @abc now", []composer.Reference{{ID: "abc", Trigger: composer.TriggerMention, Token: "@abc", RuneStart: 4, RuneEnd: 8}})
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.Key(ui.Cmd, ui.KeyEnd)
+	f.Type("!!")
+	f.Frame()
+	changes = 0
+	click(t, f.Harness, "Remove abc")
+	if f.state.Text != "say now!!" || changes != 1 {
+		t.Fatalf("after remove %q, changes %d", f.state.Text, changes)
+	}
+	f.Key(ui.Cmd, ui.KeyZ)
+	if f.state.Text != "say @abc now!!" || len(f.state.References()) != 1 {
+		t.Fatalf("after undo %q, refs %+v", f.state.Text, f.state.References())
+	}
+}

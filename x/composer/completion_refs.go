@@ -249,8 +249,9 @@ func handleAtomicRefDeleteKey(
 	return true
 }
 
-func removeTrackedReferenceAt(state *State, idx int) {
-	if state == nil || idx < 0 || idx >= len(state.ed.refs) {
+func (b *composerBinding) removeTrackedReferenceAt(idx int, o resolvedOptions) {
+	state := b.state
+	if b.editor == nil || !b.editor.Valid() || !b.enabled() || idx < 0 || idx >= len(state.ed.refs) {
 		return
 	}
 	target := state.ed.refs[idx]
@@ -263,9 +264,9 @@ func removeTrackedReferenceAt(state *State, idx int) {
 		return
 	}
 	start, end := referenceDeleteRange(state.Text, target)
-	state.archiveRefsSnapshot(state.Text, state.ed.pillProj.Display, state.ed.refs, false)
-	state.deleteRange(start, end, utf8.RuneCountInString(state.Text[:start]))
-	state.invalidateDisplaySync()
+	// The dock notifies the host after the linked card and editor agree.
+	o.OnTextChange = nil
+	deleteCanonicalRange(b.editor, state, state.draftFiles(), o, start, end, utf8.RuneCountInString(state.Text[:start]))
 }
 
 func referenceDeleteRange(text string, target composercore.TrackedRef) (int, int) {

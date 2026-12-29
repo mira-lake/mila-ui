@@ -27,7 +27,8 @@ import (
 
 const compactDockChipHeight float32 = 24
 
-func renderCompactToolbarDock(state *State, files *dropzone.State, rows []dropzone.ItemSummary, viewer *imageviewer.State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], dir ui.Reader[ui.Direction], tok theme.Tokens, palette composerPalette, armedRefIdx int, preparing bool) {
+func (b *composerBinding) renderCompactToolbarDock(files *dropzone.State, rows []dropzone.ItemSummary, viewer *imageviewer.State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], dir ui.Reader[ui.Direction], tok theme.Tokens, palette composerPalette, armedRefIdx int, preparing bool) {
+	state := b.state
 	if !state.tray.dockDefaultApplied {
 		state.tray.dockDefaultApplied = true
 		if o.Dock.DefaultCollapsed {
@@ -127,7 +128,7 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, rows []dropzo
 				}
 				for _, att := range state.att.draftAttachments {
 					if att.Kind == "image" {
-						trackChip(renderDockDraftAttachment(state, files, viewer, att, previews[att.ID], o, tok, palette))
+						trackChip(b.renderDockDraftAttachment(files, viewer, att, previews[att.ID], o, tok, palette))
 					}
 				}
 				for i, item := range documents {
@@ -135,7 +136,7 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, rows []dropzo
 				}
 				for _, att := range state.att.draftAttachments {
 					if att.Kind != "image" && att.Kind != "ref" {
-						trackChip(renderDockDraftAttachment(state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
+						trackChip(b.renderDockDraftAttachment(files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
 					}
 				}
 				if preparing {
@@ -149,12 +150,12 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, rows []dropzo
 						if ref.Trigger == composercore.TriggerAttachment {
 							continue
 						}
-						trackChip(renderDockReference(state, ref, i, armedRefIdx == i, o, tok, palette))
+						trackChip(b.renderDockReference(ref, i, armedRefIdx == i, o, tok, palette))
 					}
 				}
 				for _, att := range state.att.draftAttachments {
 					if att.Kind == "ref" {
-						trackChip(renderDockDraftAttachment(state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
+						trackChip(b.renderDockDraftAttachment(files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
 					}
 				}
 			})
@@ -538,7 +539,8 @@ func renderDockIconButton(tok theme.Tokens, label prop.Text, icon *ui.SVG, color
 	return b
 }
 
-func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imageviewer.State, att QueuedAttachment, preview dropzone.ItemSummary, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
+func (b *composerBinding) renderDockDraftAttachment(files *dropzone.State, viewer *imageviewer.State, att QueuedAttachment, preview dropzone.ItemSummary, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
+	state := b.state
 	tip := att.Name
 	if att.Subtitle != "" {
 		tip += " · " + att.Subtitle
@@ -592,8 +594,7 @@ func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imag
 			}
 			if att.Kind == "ref" {
 				if idx := linkedDraftReferenceIndex(state.ed.refs, att); idx >= 0 {
-					removeTrackedReferenceAt(state, idx)
-					shrinkShortRefsIfNeeded(state, o.Options, state.ed.pendingSelStart, state.ed.pendingSelEnd)
+					b.removeTrackedReferenceAt(idx, o)
 					state.ed.editorHandle.Focus()
 				}
 			}
@@ -623,7 +624,8 @@ func linkedDraftReferenceIndex(refs []composercore.TrackedRef, att QueuedAttachm
 	return match
 }
 
-func renderDockReference(state *State, ref composercore.TrackedRef, idx int, armed bool, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
+func (b *composerBinding) renderDockReference(ref composercore.TrackedRef, idx int, armed bool, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
+	state := b.state
 	tone := referenceTone(ref.Trigger, ref.Category, palette)
 	if armed {
 		tone = tok.Status.Danger
@@ -659,8 +661,7 @@ func renderDockReference(state *State, ref composercore.TrackedRef, idx int, arm
 				return
 			}
 			prevText := state.Text
-			removeTrackedReferenceAt(state, idx)
-			shrinkShortRefsIfNeeded(state, o.Options, state.ed.pendingSelStart, state.ed.pendingSelEnd)
+			b.removeTrackedReferenceAt(idx, o)
 			state.ed.editorHandle.Focus()
 			notifyTextChange(prevText, state, o.OnTextChange)
 		}
@@ -881,7 +882,7 @@ func (b *composerBinding) dock() {
 	ui.Dynamic(func() {
 		key.Get()
 		f := b.frame.Peek()
-		renderCompactToolbarDock(st, f.files, rows, f.viewer, f.o, b.gate.Tokens, b.gate.Dir, *f.tok, f.palette, f.armed, f.preparing)
+		b.renderCompactToolbarDock(f.files, rows, f.viewer, f.o, b.gate.Tokens, b.gate.Dir, *f.tok, f.palette, f.armed, f.preparing)
 	})
 }
 
