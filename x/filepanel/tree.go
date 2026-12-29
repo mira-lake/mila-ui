@@ -29,13 +29,12 @@ func syncFilesTreeState(state *State, prefs *Prefs, data Data, isNarrowSwap bool
 	var activeItem filetree.Item
 	if node := lookupFilesTreeNode(state, activePath); node != nil {
 		activeItem = state.Tree.Item(node)
-		if isNarrowSwap {
-			state.Tree.Selected = ""
-		} else {
-			state.Tree.Selected = node.ID
-		}
-	} else {
-		state.Tree.Selected = ""
+	}
+	// Refreshing the same document must leave the user's cursor and range alone.
+	if isNarrowSwap || activePath == "" {
+		state.Tree.SetSelected("")
+	} else if ui.Untrack(func() filetree.Item { return state.Tree.Active() }) != activeItem {
+		state.Tree.SetSelected(activeItem.ID)
 	}
 	state.Tree.SetCompact(true)
 	state.Tree.SetActive(activeItem)
