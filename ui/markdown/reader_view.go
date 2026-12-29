@@ -137,7 +137,7 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
-				pointer = m.guards.sourceStamp()
+				pointer = m.guards.actionStamp()
 			}
 		case ui.InputPointerUp:
 			if ev.Button == 0 {
@@ -145,7 +145,7 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 			}
 		case ui.InputKeyDown:
 			if ev.Key == ui.KeySpace && !ev.Repeat {
-				space = m.guards.sourceStamp()
+				space = m.guards.actionStamp()
 			}
 		case ui.InputKeyUp:
 			if ev.Key == ui.KeySpace {
@@ -166,7 +166,7 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 	if task := viewOpts.OnTask; task != nil {
 		viewOpts.OnTask = func(line int, checked bool) {
 			stamp := m.view.taskRelease
-			if !m.d.dis.sync() && m.gate.alive && (stamp == 0 || stamp == m.guards.sourceStamp()) {
+			if !m.d.dis.sync() && m.gate.alive && (stamp == 0 || stamp == m.guards.actionStamp()) {
 				task(st.sourceLine(line), checked)
 			}
 		}

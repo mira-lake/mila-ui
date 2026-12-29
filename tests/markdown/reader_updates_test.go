@@ -550,3 +550,39 @@ func TestReaderNestedAnchorRequest(t *testing.T) {
 		t.Errorf("nested request was lost: %v of %v", y, st.Scroll().MaxY())
 	}
 }
+
+func TestTaskReleaseDuringStreaming(t *testing.T) {
+	for _, mode := range []string{"pointer", "space"} {
+		t.Run(mode, func(t *testing.T) {
+			var st markdown.State
+			src := ui.NewSignal("intro\n\n- [ ] first\n\n")
+			calls := 0
+			st.Native.OnTask = func(int, bool) { calls++ }
+			h := testkit.New(t, func() {
+				markdown.Reader(&st, src, markdown.ReaderOptions{Streaming: func() bool { return true }})
+			}, testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+			for _, text := range []string{src.Peek() + "more", "other\n\n- [ ] first\n\nmore"} {
+				p := h.MustAccessByRole(ui.RoleCheckBox, "first").Bounds.Center()
+				if mode == "pointer" {
+					h.Press(p, 0)
+				} else {
+					if err := h.Focus("first"); err != nil {
+						t.Fatal(err)
+					}
+					h.KeyPress(0, ui.KeySpace)
+				}
+				src.Set(text)
+				h.SettleFrames(2)
+				if mode == "pointer" {
+					h.Release(p)
+				} else {
+					h.KeyRelease(0, ui.KeySpace)
+				}
+				if calls != 1 {
+					t.Fatalf("after %q: got %d callbacks, want one for the append only", text, calls)
+				}
+			}
+		})
+	}
+}
