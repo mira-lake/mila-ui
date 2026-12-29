@@ -73,13 +73,13 @@ func TestCompletionSessionHover(t *testing.T) {
 	r := f.editor.Bounds()
 	f.MoveTo(ui.Point{X: r.X + 3, Y: r.Y + 10})
 	f.Frame()
-	if _, ok := f.AccessNamed("Alpha · source: Alpha"); !ok {
+	if _, ok := f.AccessByRole(ui.RoleTooltip, "Alpha"); !ok {
 		t.Fatal("no tooltip")
 	}
 	f.state.ReplaceDraftWithReferences("prefix prefix prefix @x ", []composer.Reference{sessionRef("Beta", 21)})
 	f.Frame()
 	f.Frame()
-	if _, ok := f.AccessNamed("Beta · source: Beta"); ok {
+	if _, ok := f.AccessByRole(ui.RoleTooltip, "Beta"); ok {
 		t.Error("hover moved to another target")
 	}
 }
@@ -166,4 +166,19 @@ func TestCompletionSessionDragReadOnly(t *testing.T) {
 	if _, ok := h.Find(label); ok || st.Text != "" {
 		t.Errorf("prompt=%t text=%q", ok, st.Text)
 	}
+}
+
+func TestAnchorTip(t *testing.T) {
+	f := newCompletionInputTest(t)
+	insertFileAndPaste(t, f)
+	f.remount()
+	r, _ := f.Find("Message composer")
+	for x := r.X + 4; x < r.X+52; x += 8 {
+		f.MoveTo(ui.Point{X: x, Y: r.Y + 10})
+		f.Frame()
+		if _, ok := f.AccessByRole(ui.RoleTooltip, "[File] · notes.txt"); ok {
+			return
+		}
+	}
+	t.Fatalf("missing file hint: %q", f.Texts())
 }

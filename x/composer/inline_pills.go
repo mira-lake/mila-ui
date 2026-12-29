@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -734,7 +735,7 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 		spanIdx := state.ed.inlinePills.hoveredSpan
 		var tip string
 		if idx >= 0 && idx < len(state.ed.refs) {
-			tip = inlinePillTooltipText(state.ed.refs[idx])
+			tip = state.inlinePillTooltipText(state.ed.refs[idx])
 		} else if spanIdx >= 0 && spanIdx < len(state.ed.pillProj.Spans) &&
 			state.ed.pillProj.Spans[spanIdx].Kind == composercore.TriggerVerbatim {
 			tip = i18n.TextFor(i18n.ResolveLocaleIn(c), "composerKeepVerbatimDesc", nil)
@@ -768,7 +769,28 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 	}
 }
 
-func inlinePillTooltipText(ref composercore.TrackedRef) string {
+func (s *State) inlinePillTooltipText(ref composercore.TrackedRef) string {
+	if ref.Trigger == composercore.TriggerAttachment {
+		if anchorFromRef(ref).Category == "paste" {
+			for _, sn := range s.att.pastedSnippets {
+				if sn.ID == ref.ID {
+					return attachmentTip(ref.Token, sn.Preview)
+				}
+			}
+		} else {
+			var tip string
+			s.draftFiles().ForEach(func(item dropzone.ItemSummary) bool {
+				if item.ID != ref.ID {
+					return true
+				}
+				tip = fileTip(ref.Token, item)
+				return false
+			})
+			if tip != "" {
+				return tip
+			}
+		}
+	}
 	tip := formatReferenceTooltip(ref)
 	if tip == "" || tip == ref.Token {
 		return ""

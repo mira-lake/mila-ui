@@ -148,11 +148,7 @@ func renderPastedSnippetChip(
 	chipTip := sn.Preview
 	if anchor := state.att.attachmentAnchors[sn.ID]; anchor.Badge != "" {
 		chipText = anchor.Badge + " · " + lineStr + "L"
-		if chipTip != "" {
-			chipTip = anchor.Token + " · " + chipTip
-		} else {
-			chipTip = anchor.Token
-		}
+		chipTip = attachmentTip(anchor.Token, sn.Preview)
 	}
 	open := ui.NewSignal(isOpen)
 	spec := dockChip{

@@ -1,7 +1,6 @@
 package composer
 
 import (
-	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -331,8 +330,8 @@ func applyShortRefMode(state *State, shortMode bool, selStart, selEnd int) bool 
 func formatReferenceTooltip(ref composercore.TrackedRef) string {
 	full := composercore.CanonicalFullToken(ref)
 	shortened := full != "" && full != ref.Token
-	parts := make([]string, 0, 3+len(ref.Meta))
-	if shortened {
+	parts := make([]string, 0, 3)
+	if shortened || ref.Trigger == composercore.TriggerMention && ref.Meta["path"] != "" && ref.Meta["item_id"] != "" {
 		if ref.Trigger == composercore.TriggerMention {
 			full = strings.TrimPrefix(full, "@")
 		}
@@ -347,23 +346,6 @@ func formatReferenceTooltip(ref composercore.TrackedRef) string {
 	}
 	if ref.Variant != "" && (!shortened || !strings.HasSuffix(full, "("+ref.Variant+")")) {
 		parts = append(parts, ref.Variant)
-	}
-	if len(ref.Meta) > 0 {
-		keys := make([]string, 0, len(ref.Meta))
-		for k := range ref.Meta {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			v := strings.TrimSpace(ref.Meta[k])
-			if v == "" {
-				continue
-			}
-			if shortened && k == "path" && strings.TrimRight(v, "/\\") == strings.TrimRight(full, "/\\") {
-				continue
-			}
-			parts = append(parts, k+": "+v)
-		}
 	}
 	if len(parts) == 0 {
 		return ref.Token

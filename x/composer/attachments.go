@@ -462,21 +462,35 @@ func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewe
 	})
 }
 
+func attachmentTip(token, label string) string {
+	if token == "" {
+		return label
+	}
+	if label == "" {
+		return token
+	}
+	return token + " · " + label
+}
+
+func fileTip(token string, item dropzone.ItemSummary) string {
+	tip := attachmentTip(token, item.Name)
+	if item.Size > 0 {
+		tip += " · " + dropzone.FormatFileSize(item.Size)
+	}
+	return tip
+}
+
 func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.State, progress ui.Reader[map[string]float32], item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
 	chipText := item.Name
-	chipTip := item.Name
-	if anchor := state.att.attachmentAnchors[item.ID]; anchor.Badge != "" {
+	anchor := state.att.attachmentAnchors[item.ID]
+	if anchor.Badge != "" {
 		if image {
 			chipText = anchor.Badge
 		} else {
 			chipText = anchor.Badge + " · " + item.Name
 		}
-		chipTip = anchor.Token + " · " + item.Name
 	}
-	if item.Size > 0 {
-		chipTip += " · " + dropzone.FormatFileSize(item.Size)
-	}
-	spec := dockChip{text: chipText, tooltip: readers.Fixed(chipTip)}
+	spec := dockChip{text: chipText, tooltip: readers.Fixed(fileTip(anchor.Token, item))}
 	if armed {
 		spec.bg = tok.Status.Danger.Surface
 		spec.border = tok.Status.Danger.Border
