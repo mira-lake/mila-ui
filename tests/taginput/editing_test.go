@@ -256,3 +256,22 @@ func TestSuggestionsTypingAvoidsPerCandidateLabelBindingChurn(t *testing.T) {
 		t.Fatalf("unchanged candidates triggered O(N) binding churn on typing: n=10=%d n=1000=%d", b10, b1000)
 	}
 }
+
+func TestChipRemovalDoesNotFollowNextChip(t *testing.T) {
+	for _, move := range []bool{false, true} {
+		f := newIMEField(t, taginput.Options{})
+		f.values.Set([]string{"alpha", "bravo"})
+		f.Frame()
+		p := f.MustAccessByRole(ui.RoleButton, "Remove alpha").Bounds.Center()
+		f.ClickAt(p)
+		if move {
+			p.X++
+		}
+		f.ClickCount(p, 2)
+		if move {
+			f.check(t, "", 2)
+		} else {
+			f.check(t, "", 1, "bravo")
+		}
+	}
+}

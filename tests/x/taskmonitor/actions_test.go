@@ -457,3 +457,31 @@ func TestKeyboardTaskActionChecksCurrentTask(t *testing.T) {
 		})
 	}
 }
+
+func TestStopDoesNotFollowNextTask(t *testing.T) {
+	h := &taskActionHost{rawTasks: []taskmonitor.Task{{ID: "a", Title: "Build", Status: taskmonitor.TaskRunning, CanStop: true}, {ID: "b", Title: "Lint", Status: taskmonitor.TaskRunning, CanStop: true}}}
+	var calls []string
+	h.OnStop = func(id string) {
+		calls = append(calls, id)
+		next := slices.Clone(h.tasks.Peek())
+		next[0].Status = taskmonitor.TaskCompleted
+		next[0], next[1] = next[1], next[0]
+		h.tasks.Set(next)
+	}
+	tt := h.mount(t, taskSurfaces[1])
+	b, ok := tt.AccessByRole(ui.RoleButton, "Stop task: Build")
+	if !ok {
+		t.Fatal("missing stop")
+	}
+	p := b.Bounds.Center()
+	tt.MoveTo(p)
+	tt.ClickAt(p)
+	tt.Advance(50 * time.Millisecond)
+	if next, ok := tt.AccessByRole(ui.RoleButton, "Stop task: Lint"); !ok || next.Bounds.Center() != p {
+		t.Fatalf("second target did not move under pointer: %v, %v", p, next.Bounds)
+	}
+	tt.ClickCount(p, 2)
+	if !slices.Equal(calls, []string{"a"}) {
+		t.Fatalf("stopped %v", calls)
+	}
+}

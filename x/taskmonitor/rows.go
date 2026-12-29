@@ -120,6 +120,7 @@ func (m *monitor) list(pop bool, available func() bool) {
 	}
 	list.Children(func() {
 		var data taskList
+		var stops mount.RowClicks
 		version := readers.VersionMemo(func() bool { return data.update(m.tasks()) })
 		order := readers.MemoFunc(func() []string { version.Get(); return data.order }, slices.Equal[[]string])
 		ui.Show(func() bool { return len(order.Get()) == 0 }, func() {
@@ -133,12 +134,12 @@ func (m *monitor) list(pop bool, available func() bool) {
 				}
 				return &rowData{}
 			}, func(a, b *rowData) bool { return a == b || *a == *b })
-			m.row(row, pop, available)
+			m.row(row, pop, available, &stops)
 		})
 	})
 }
 
-func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool) {
+func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool, stops *mount.RowClicks) {
 	task := func() Task { return data.Get().task }
 	label := func() string {
 		t := task()
@@ -221,13 +222,13 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool)
 			}
 			enabled := func(a taskAction) bool { return a.callback(task(), m.Options) != nil }
 			ui.Show(func() bool { return enabled(openTask) || enabled(stopTask) || enabled(dismissTask) }, func() {
-				m.rowActions(row, hover, pop, target, task, enabled, available, &buttons)
+				m.rowActions(row, hover, pop, target, task, enabled, available, &buttons, stops)
 			})
 		})
 	})
 }
 
-func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, target taskActionTarget, task func() Task, enabled func(taskAction) bool, available func() bool, buttons *[3]ui.Element) {
+func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, target taskActionTarget, task func() Task, enabled func(taskAction) bool, available func() bool, buttons *[3]ui.Element, stops *mount.RowClicks) {
 	const fadeW = 14
 	rtl := rightToLeft(row)
 	actions := ui.Row().Style(s.Position(s.Absolute), s.InsetEnd(0), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Gap(2), s.PaddingStart(fadeW), s.PaddingEnd(4), theme.Style(func(t *theme.Tokens) s.Attr {
@@ -253,14 +254,18 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 			ui.Show(func() bool { return enabled(a) }, func() {
 				b := button.IconButton(func() string { return m.actionLabel(a, task().Title) }, icon, m.small()).Style(s.Size(22))
 				m.trackActionFocus(buttons[:], i, b, available)
-				m.click(b, available, func() {
+				click := func() {
 					current, ok := target.lookup(readers.UntrackValue(m.rawTasks))
 					if ok {
 						if fn := a.callback(current, m.Options); fn != nil {
 							fn(current.ID)
 						}
 					}
-				})
+				}
+				if a == stopTask {
+					click = stops.Guard(b, click)
+				}
+				m.click(b, available, click)
 			})
 		}
 		add(0, openTask, icons.ExternalLink())

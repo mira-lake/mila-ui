@@ -893,3 +893,21 @@ func TestRemoveWithHostClear(t *testing.T) {
 		t.Fatal("missing fallback focus")
 	}
 }
+
+func TestRemoveDoesNotFollowNextVariable(t *testing.T) {
+	f, tt := setup(t)
+	b, ok := tt.AccessByRole(ui.RoleButton, "Remove: Variable name 1")
+	if !ok {
+		t.Fatal("missing remove")
+	}
+	p := b.Bounds.Center()
+	tt.ClickAt(p)
+	tt.ClickCount(p, 2)
+	if len(f.values) != 1 || f.values[0].ID != "b" {
+		t.Fatalf("remaining: %v", f.values)
+	}
+	tt.ClickAt(p)
+	if len(f.values) != 0 {
+		t.Fatal("independent click ignored")
+	}
+}

@@ -40,7 +40,8 @@ type Options struct {
 }
 
 type editor struct {
-	ctx weak.Pointer[ui.Context]
+	removals mount.RowClicks
+	ctx      weak.Pointer[ui.Context]
 	Options
 	state                  *State
 	values                 func() []Variable
@@ -503,12 +504,12 @@ func (e *editor) row(r *rowState) {
 				icons.Trash2(),
 				button.Style{Variant: button.Quiet, Size: button.Small},
 			).Disabled(func() bool { return e.blocked() })
-			e.bindAction(remove, func() {
+			e.bindAction(remove, e.removals.Guard(remove, func() {
 				n, at := coreVariablesAt(e.peekValues())
 				if next, ok := e.state.store.ProposeRemove(n, at, r.id); ok {
 					e.emit(fromCoreVariables(next))
 				}
-			})
+			}))
 		})
 		ui.Show(func() bool { return r.issue.Get() != "" }, func() {
 			ui.Text(problem).Style(paintutil.DangerCaption(e.tokens)).Role(ui.RoleAlert)
