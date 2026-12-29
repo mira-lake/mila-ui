@@ -123,7 +123,11 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 	gate := overlay.TrackAvailability(root, nil, nil)
 	tokens := paintutil.ObserveTheme(root)
 	rootDis := paintutil.DisabledProbe(root)
-	isDisabledNow := func() bool { return paintutil.DisabledNow(root, rootDis) }
+	collapsed := func() bool {
+		d := view.dims.Get()
+		return d != nil && d.height <= 0
+	}
+	isDisabledNow := func() bool { return ui.Untrack(collapsed) || paintutil.DisabledNow(root, rootDis) }
 	rtlReader := mount.WatchRTL(c, root)
 	visibility := ui.NewMemo(func() railVisibility {
 		paused := railPaused(gate.Get())
@@ -268,7 +272,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 			})
 		})
 
-		list.Style(s.Height(s.Fill))
+		list.Style(s.Height(s.Fill)).Disabled(collapsed)
 		// OnPointer reports moves only during a press. Track free movement
 		// once in viewport coordinates so rows can scroll under a still pointer.
 		list.OnPointerMove(func(_, y float32) {

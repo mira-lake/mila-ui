@@ -438,3 +438,37 @@ func BenchmarkRailSourceAndHover(b *testing.B) {
 		}
 	}
 }
+
+func TestCollapsedRailCannotNavigate(t *testing.T) {
+	height := ui.NewSignal(float32(100))
+	jumps := 0
+	var state messagenav.State
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.Button("Before")
+			messagenav.Rail(&state, railTurns(3), messagenav.Options{
+				AvailableHeight: height.Get, OnNavigate: func(string) { jumps++ },
+			})
+			ui.Button("After")
+		})
+	}, testkit.WithSize(400, 280), testkit.WithReduceMotion(true))
+	h.MustClick("Turn 0")
+	height.Set(1)
+	h.Frame()
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if jumps != 1 {
+		t.Errorf("hidden rail navigated %d times", jumps-1)
+	}
+	h.MustFocus("Before")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
+		t.Error("hidden rail still takes Tab focus")
+	}
+	height.Set(100)
+	h.Frame()
+	h.MustClick("Turn 1")
+	if jumps != 2 {
+		t.Error("unexpected navigation count after restoring height")
+	}
+}
