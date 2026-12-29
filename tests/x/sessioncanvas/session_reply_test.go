@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sessioncanvas"
@@ -445,5 +446,51 @@ func checkReadingIdle(t *testing.T, tt *ui.Tester) {
 	}
 	if requested != 0 {
 		t.Errorf("idle track requested %d of 8 frames", requested)
+	}
+}
+
+func TestSelectionScrollsAtTopEdge(t *testing.T) {
+	var state sessioncanvas.State
+	state.FollowLatest()
+
+	source := ui.NewSignal("FIRST LINE\n\nEARLY PARAGRAPH\n\n" +
+		strings.Repeat("paragraph\n\n", 24) +
+		"select this phrase\n\nlast line")
+
+	h := testkit.New(t, func() {
+		sessioncanvas.Canvas(&state, sessioncanvas.Options{
+			Body: func() {
+				sessioncanvas.Reply(nil, source, sessioncanvas.ReplyOptions{
+					Streaming: func() bool { return true },
+				})
+			},
+		})
+	}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
+
+	h.SettleFrames(6)
+	b := h.MustFind("select this phrase")
+	start := state.Scroll.Y()
+	if start < 50 || !state.AtEnd() {
+		t.Fatalf("setup Y=%v", start)
+	}
+
+	p := b.Center()
+	h.Press(p, 0)
+	p.X -= 25
+	h.MoveTo(p)
+	h.SettleFrames(2)
+
+	p.Y = state.ScrollBounds().Y + 1
+	h.MoveTo(p)
+	h.SettleFrames(100)
+	h.Release(p)
+	h.Key(ui.Cmd, ui.KeyC)
+
+	t.Logf("Y %.3f -> %.3f, bytes=%d",
+		start, state.Scroll.Y(), len(h.Clipboard()))
+
+	if state.Scroll.Y() >= start ||
+		!strings.Contains(h.Clipboard(), "EARLY PARAGRAPH") {
+		t.Fatal("top-edge drag did not reach the early paragraph")
 	}
 }
