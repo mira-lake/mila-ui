@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
@@ -184,6 +185,20 @@ func mountSubmenu(sub *ui.MenuParts, parent ui.Element, restoreParent func(), di
 			c.Post(restoreParent)
 		}
 	})
+	sub.Trigger.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || !sub.Trigger.Shown().Empty() {
+			return false
+		}
+		into := ui.KeyRight
+		if mount.PeekDirection(c, parent) == ui.RightToLeft {
+			into = ui.KeyLeft
+		}
+		if k.Key != into && k.Key != ui.KeyEnter && k.Key != ui.KeySpace {
+			return false
+		}
+		sub.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+		return true
+	})
 	shown := sub.Trigger.InView(ui.InViewOptions{})
 	sub.Popup(func(panel ui.Element) {
 		ui.Watch(shown.Get, func(in, was bool) {
@@ -206,7 +221,9 @@ func mountSubmenu(sub *ui.MenuParts, parent ui.Element, restoreParent func(), di
 		// A live update can retire several levels together. Try each
 		// opener and its panel until a surviving ancestor takes focus.
 		restore := func() {
-			restorePanelFocus(c, sub.Trigger)
+			if !sub.Trigger.Shown().Empty() {
+				restorePanelFocus(c, sub.Trigger)
+			}
 			restoreParent()
 		}
 		ui.OnCleanup(func() {

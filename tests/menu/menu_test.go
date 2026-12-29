@@ -704,16 +704,19 @@ func TestMenuOverflowReleaseAfterCaptureLoss(t *testing.T) {
 }
 
 func TestMenuRefreshViewport(t *testing.T) {
-	for _, mode := range []string{"move", "browse", "replace", "branch", "hover", "dismiss", "repeat"} {
+	for _, mode := range []string{"move", "browse", "replace", "branch", "hover", "dismiss", "repeat", "deep", "right", "enter"} {
 		t.Run(mode, func(t *testing.T) {
 			open := ui.NewSignal(false)
 			items := make([]menu.Entry, 40)
 			for i := range items {
 				items[i] = menu.Entry{ID: fmt.Sprint(i), Label: fmt.Sprintf("Cmd%d", i)}
 			}
-			branch := mode == "branch" || mode == "repeat"
-			if branch {
+			branch := mode == "branch" || mode == "repeat" || mode == "deep"
+			if branch || mode == "enter" || mode == "right" {
 				items[1].Children = []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job"}}}}
+				if mode == "deep" {
+					items[1].Children = []menu.MenuGroup{{Items: []menu.Entry{{ID: "sub", Label: "Sub", Children: items[1].Children}}}}
+				}
 			}
 			data := ui.NewSignalFunc([]menu.MenuGroup{{Items: items}}, nil)
 			chosen := ""
@@ -727,8 +730,34 @@ func TestMenuRefreshViewport(t *testing.T) {
 			if !row().Focused || row().Offscreen {
 				t.Fatal("no initial focus")
 			}
+			if mode == "right" || mode == "enter" {
+				b := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
+				tt.Scroll(ui.Point{X: b.X + 2, Y: b.Center().Y}, 0, 600)
+				tt.Frame()
+				if !row().Focused || !row().Offscreen {
+					t.Fatal("opener did not scroll away with focus")
+				}
+				key := ui.KeyRight
+				if mode == "enter" {
+					key = ui.KeyEnter
+				}
+				tt.Key(0, key)
+				if row().Offscreen {
+					t.Fatalf("opener remained offscreen, child=%t", tt.HasText("Job"))
+				}
+				if !tt.HasText("Job") {
+					tt.Key(0, key)
+				}
+				if !tt.Focused("Job") {
+					t.Fatal("cannot reopen child")
+				}
+				return
+			}
 			if branch {
 				tt.Key(0, ui.KeyRight)
+				if mode == "deep" {
+					tt.Key(0, ui.KeyRight)
+				}
 				if !tt.Focused("Job") {
 					t.Fatal("missing child")
 				}
@@ -776,12 +805,17 @@ func TestMenuRefreshViewport(t *testing.T) {
 				if chosen != "" {
 					t.Fatalf("committed hidden replacement %q", chosen)
 				}
-			case "branch":
-				if row().Offscreen {
-					tt.Key(0, ui.KeyEnter)
-					if chosen == "job" || tt.HasText("Job") {
-						t.Fatalf("orphaned submenu, committed %q", chosen)
-					}
+			case "branch", "deep":
+				tt.Frame()
+				if !row().Offscreen {
+					t.Fatal("focus restoration pulled opener into view")
+				}
+				if tt.HasText("Job") || tt.HasText("Sub") || !menuAccess(t, tt, ui.RoleMenu, "Actions").Focused {
+					t.Fatal("branch still active or parent not focused")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if chosen != "" || tt.HasText("Job") {
+					t.Fatalf("orphaned submenu committed %q", chosen)
 				}
 			case "hover":
 				if !menuAccess(t, tt, ui.RoleMenuItem, "Cmd2").Offscreen {

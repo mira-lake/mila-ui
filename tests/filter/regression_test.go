@@ -1032,8 +1032,9 @@ func TestLabelsInvalidOverridesDiagnosticPrefix(t *testing.T) {
 
 func TestFilterRefreshViewport(t *testing.T) {
 	for _, style := range []filter.MenuStyle{filter.ClickMenu, filter.CascadingMenu} {
-		for _, mode := range []string{"move", "browse", "disable", "delete", "branch", "hover", "replace", "field", "escape"} {
-			if (mode == "branch" || mode == "field" || mode == "escape") && style != filter.CascadingMenu {
+		for _, mode := range []string{"move", "browse", "disable", "delete", "branch", "hover", "replace", "field", "escape", "right", "enter"} {
+			scrollField := mode == "field" || mode == "right" || mode == "enter"
+			if (mode == "branch" || scrollField || mode == "escape") && style != filter.CascadingMenu {
 				continue
 			}
 			t.Run(strconv.Itoa(int(style))+"/"+mode, func(t *testing.T) {
@@ -1043,7 +1044,7 @@ func TestFilterRefreshViewport(t *testing.T) {
 					opts[i] = filter.Option{ID: strconv.Itoa(i), Label: "Choice " + strconv.Itoa(i)}
 				}
 				fs[0].Options = opts
-				if mode == "branch" || mode == "field" {
+				if mode == "branch" || scrollField {
 					for i := range 40 {
 						f := fs[0]
 						f.ID = strconv.Itoa(i)
@@ -1064,12 +1065,32 @@ func TestFilterRefreshViewport(t *testing.T) {
 				}
 				click(t, h.Tester, role, "Add filter")
 				h.Key(0, ui.KeyHome)
-				if mode == "field" {
+				if scrollField {
 					b := access(t, h.Tester, ui.RoleMenu, "Add filter").Bounds
 					h.Scroll(ui.Point{X: b.X + 2, Y: b.Center().Y}, 0, 600)
 					h.Frame()
 					if !access(t, h.Tester, ui.RoleMenuItem, fs[0].Label).Offscreen {
 						t.Fatal("field did not scroll away")
+					}
+					if mode != "field" {
+						if !access(t, h.Tester, ui.RoleMenuItem, fs[0].Label).Focused {
+							t.Fatal("missing focus on scrolled field")
+						}
+						key := ui.KeyRight
+						if mode == "enter" {
+							key = ui.KeyEnter
+						}
+						h.Key(0, key)
+						if access(t, h.Tester, ui.RoleMenuItem, fs[0].Label).Offscreen {
+							t.Fatalf("field offscreen, child=%t", h.HasText("Choice 0"))
+						}
+						if !h.HasText("Choice 0") {
+							h.Key(0, key)
+						}
+						if !h.HasText("Choice 0") {
+							t.Fatal("cannot reopen submenu")
+						}
+						return
 					}
 					data.Set(fs[1:])
 					h.Frame()
@@ -1134,14 +1155,16 @@ func TestFilterRefreshViewport(t *testing.T) {
 				h.Frame()
 				switch mode {
 				case "branch":
-					if !visible("Choice 1") {
-						return
+					h.Frame()
+					if !access(t, h.Tester, ui.RoleMenuItem, fs[40].Label).Offscreen {
+						t.Fatal("field did not move out of view")
 					}
-					if access(t, h.Tester, ui.RoleMenuItem, fs[40].Label).Offscreen {
-						h.Key(0, ui.KeyEnter)
-						if len(got) > 0 {
-							t.Fatal("orphaned branch submitted")
-						}
+					if h.HasText("Choice 1") || !access(t, h.Tester, ui.RoleMenu, "Add filter").Focused {
+						t.Fatal("child still open or parent not focused")
+					}
+					h.Key(0, ui.KeyEnter)
+					if len(got) > 0 {
+						t.Fatal("orphaned branch submitted")
 					}
 				case "move":
 					if !visible("Choice 1") {
