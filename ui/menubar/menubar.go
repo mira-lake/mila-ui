@@ -136,16 +136,12 @@ type menuBarState struct {
 	hoverSwitchGen uint64
 }
 
-func (b *menuBarState) syncMounted() bool {
+func (b *menuBarState) blockedSync() bool {
 	if !b.alive || !b.bar.Valid() {
-		return false
+		return true
 	}
 	ui.Flush()
-	return b.bar.Valid() && b.disProbe.Valid()
-}
-
-func (b *menuBarState) blockedSync() bool {
-	return !b.syncMounted() || paintutil.DisabledNow(b.bar, b.disProbe)
+	return !b.bar.Valid() || !b.disProbe.Valid() || paintutil.DisabledNow(b.bar, b.disProbe)
 }
 
 func (b *menuBarState) syncUnavailable() bool {

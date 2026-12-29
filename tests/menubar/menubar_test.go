@@ -878,3 +878,34 @@ func TestMenuBarActionReopensSameMenu(t *testing.T) {
 		t.Fatalf("open in callback %q, final %q", seen, open.Peek())
 	}
 }
+
+func TestMenuBarActionUnmount(t *testing.T) {
+	for _, mode := range []string{"check", "close"} {
+		t.Run(mode, func(t *testing.T) {
+			open, visible := ui.NewSignal(""), ui.NewSignal(true)
+			calls := 0
+			h := testkit.New(t, func() {
+				ui.Show(visible, func() {
+					menus := barMenus(visible)
+					menubar.MenuBar(open, menus, menubar.Options{OnAction: func(string) { calls++ }})
+				})
+				if mode == "close" {
+					ui.Watch(open.Get, func(id, prev string) {
+						if id == "" && prev != "" {
+							visible.Set(false)
+						}
+					})
+				}
+			})
+			h.MustClick("Edit")
+			if mode == "close" {
+				h.MustClick("Copy")
+			} else {
+				h.MustClick("Show toolbar")
+			}
+			if visible.Peek() || calls != 1 {
+				t.Fatalf("visible=%v calls=%d", visible.Peek(), calls)
+			}
+		})
+	}
+}

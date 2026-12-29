@@ -224,15 +224,16 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 		}
 	})
 
-	b.mountTriggerPopup(parts, readMenu, menuID, readMenuLabel)
+	b.mountTriggerPopup(entry, readMenu, menuID, readMenuLabel)
 }
 
 func (b *menuBarState) mountTriggerPopup(
-	parts *ui.MenuParts,
+	entry *triggerEntry,
 	readMenu *ui.Memo[*MenuBarMenu],
 	menuID string,
 	readMenuLabel func() string,
 ) {
+	parts := entry.parts
 	var pendingIntoGen uint64
 	stepPeer := func(step int) bool {
 		sn := b.snapMemo.Peek()
@@ -274,8 +275,16 @@ func (b *menuBarState) mountTriggerPopup(
 			// The popup checks its anchor and entry before toggling Checked.
 			// The toggle itself may disable this menu. Publish the native
 			// close before a callback can request the same menu again.
-			if b.syncMounted() && b.gate.Peek().CanAct() && b.opts.OnAction != nil {
-				b.opts.OnAction(id)
+			if !b.alive || !b.gate.Peek().CanAct() || b.opts.OnAction == nil {
+				return
+			}
+			closed := !entry.openSig.Peek() && b.openID.Peek() == menuID
+			if closed {
+				b.retireOpen()
+			}
+			b.opts.OnAction(id)
+			if closed && entry.valid() && b.openID.Peek() == menuID {
+				entry.openSig.Set(true)
 			}
 		},
 	}
