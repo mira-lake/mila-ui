@@ -619,6 +619,20 @@ func renderSegmentedMenuOption(
 			Icon: icons.ChevronDown,
 		})
 		parts.Trigger.DimDisabled(false)
+		// Native activation runs on the focused button after key handlers.
+		// Let the trigger open on the first enabled item, including on Space release.
+		radio.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods != 0 || k.Key != ui.KeySpace && k.Key != ui.KeyEnter {
+				return false
+			}
+			if mount.RepeatActivation(k) {
+				return true
+			}
+			if ctx.selection.peek() == id && !menuOpen.Peek() && !unavailable.Peek() {
+				parts.Trigger.Focus(ui.FocusOptions{FocusVisible: true})
+			}
+			return false
+		})
 		bindInsetFocusRing(parts.Trigger, ctx.tokens, ctx.tokStamp)
 
 		parts.Trigger.Style(s.Dynamic(func() s.Attr {
