@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -132,6 +130,13 @@ func (s *State) hasFileStashFor(files *dropzone.State) bool {
 	return false
 }
 
+// A host may configure uploads while the composer is visible. Once
+// hidden, a successor configuration owns any newly admitted batches.
+func (s *State) hostOwnsHiddenFiles(files *dropzone.State) bool {
+	return s.orch.activeFiles == files && s.mountedOptions != nil &&
+		!readers.PeekBool(s.mountedOptions.Attachments.Enabled) && dropzonecore.ActiveDraft(files) != s.att.draftDone
+}
+
 // A stash belongs to its container, but does not grant access to a
 // replacement selection the host installed while attachments were hidden.
 func (s *State) currentFileSelection(files *dropzone.State) bool {
@@ -141,8 +146,13 @@ func (s *State) currentFileSelection(files *dropzone.State) bool {
 	}
 	// An admitted single-file batch can advance the epoch while hidden,
 	// including just before an action and before the next frame.
-	if sel := s.orch.detachedSelection; sel != nil && files == s.orch.checkoutFileStash.files && s.orch.activeFiles == nil {
-		return sel.matches(s, files)
+	if files == s.orch.checkoutFileStash.files {
+		if s.hostOwnsHiddenFiles(files) {
+			return false
+		}
+		if sel := s.orch.detachedSelection; sel != nil {
+			return sel.matches(s, files)
+		}
 	}
 	return box.fileEpoch == files.Epoch()
 }
@@ -151,7 +161,7 @@ func (s *State) currentFileSelection(files *dropzone.State) bool {
 func (s *State) checkoutDelivery(files *dropzone.State) bool {
 	box := &s.tray.draftBox
 	return files != nil && files == s.orch.checkoutFileStash.files && box.fileSource.Value() == files &&
-		s.orch.detachedSelection == nil && dropzonecore.PreparedFrom(files, box.fileEpoch)
+		s.orch.detachedSelection == nil && dropzonecore.ActiveDraft(files) == s.att.draftDone && dropzonecore.PreparedFrom(files, box.fileEpoch)
 }
 
 func (s *State) ownsDisabledFiles(files, prevActive *dropzone.State, wasDetached bool) bool {
@@ -171,7 +181,11 @@ func (s *State) draftFiles() *dropzone.State {
 	// Enabled can change before the next binding pass. A hidden external
 	// source must still own the current selection at the point of use.
 	files := s.orch.mountedFiles
-	if s.currentFileSelection(files) || files != nil && files == s.orch.activeFiles && (readers.PeekBool(s.mountedOptions.Attachments.Enabled) || s.checkoutDelivery(files)) {
+	if s.currentFileSelection(files) {
+		return files
+	}
+	if files != nil && files == s.orch.activeFiles &&
+		(readers.PeekBool(s.mountedOptions.Attachments.Enabled) || s.checkoutDelivery(files)) {
 		return files
 	}
 	return nil
@@ -366,12 +380,12 @@ func normalizeCheckoutCards(cards []composercore.QueuedAttachment) []composercor
 }
 
 // Adding and removing individual files leaves the selection epoch intact.
-// Upload progress and validation feedback leave both epoch and IDs intact.
+// Upload progress and validation feedback leave both epoch and admission numbers intact.
 type checkoutSelection struct {
 	pending       bool
 	inputRevision uint64
 	epoch         uint64
-	ids           []string
+	lastAdmission uint64
 }
 
 func (sel *checkoutSelection) matches(s *State, files *dropzone.State) bool {
@@ -380,18 +394,12 @@ func (sel *checkoutSelection) matches(s *State, files *dropzone.State) bool {
 	if sel.pending && sel.inputRevision == dropzonecore.SelectionInputRevision(files) {
 		return true
 	}
-	if s.pendingFiles(files) || files.Epoch() != sel.epoch || files.Len() != len(sel.ids) {
+	if s.pendingFiles(files) || files.Epoch() != sel.epoch {
 		return false
 	}
-	i := 0
-	files.ForEach(func(item dropzone.ItemSummary) bool {
-		if item.ID != sel.ids[i] {
-			return false
-		}
-		i++
-		return true
-	})
-	return i == len(sel.ids)
+	// Deletions keep the remaining rows in the checkout. An addition
+	// while detached belongs to the host until it is removed.
+	return latestAdmission(files) <= sel.lastAdmission
 }
 
 func (s *State) bindCheckoutFiles(files *dropzone.State) {
@@ -407,33 +415,12 @@ func (s *State) bindCheckoutFiles(files *dropzone.State) {
 	}
 }
 
-func (b *composerBinding) trackCheckoutSource() {
-	files := b.o.Attachments.Files
-	if files == nil {
-		return
-	}
-	orch := &b.state.orch
-	ui.OnCleanup(func() {
-		if orch.checkoutFileStash.files != files || orch.detachedSelection != nil {
-			return
-		}
-		// A successor can mount before its predecessor retires.
-		if live := b.state.mountedOptions; live != nil && live != &b.o && live.Attachments.Files == files {
-			return
-		}
-		orch.detachedSelection = b.state.captureCheckoutSelection(files)
-	})
-}
-
 func (s *State) captureCheckoutSelection(files *dropzone.State) *checkoutSelection {
 	sel := &checkoutSelection{epoch: files.Epoch(), pending: s.pendingFiles(files)}
 	if sel.pending {
 		sel.inputRevision = dropzonecore.SelectionInputRevision(files)
 	}
-	files.ForEach(func(item dropzone.ItemSummary) bool {
-		sel.ids = append(sel.ids, item.ID)
-		return true
-	})
+	sel.lastAdmission = latestAdmission(files)
 	return sel
 }
 
@@ -458,7 +445,6 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 	s.invalidateAttachmentViewer()
 	refs := composercore.ValidateRefs(snap.Text, snap.References)
 	s.replaceDraft(snap.Text, refs)
-	s.restoreSelection(snap.Selection)
 	for id := range s.att.attachmentAnchors {
 		s.observeAttachmentID(id)
 	}
@@ -514,13 +500,14 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 			// The source destroyed its stash. Only cards and pastes still
 			// belong to this draft, even if another source reuses a file ID.
 			s.att.pendingFileAnchors = nil
-			if editAttachmentAnchors(s, func(id string) bool {
+			if rewriteAnchors(s, func(id string) bool {
 				return s.draftCardIndex(id) < 0 && !s.hasBackingAnchorTarget(nil, id, "paste")
-			}, "") {
+			}, "", &snap.Selection) {
 				reconcileAttachmentAnchorsFromRefs(s)
 			}
 		}
 	}
+	s.restoreSelection(snap.Selection)
 	if len(s.orch.checkoutFiles) > 0 {
 		// Replace publishes once before callbacks, which can replace the
 		// selection again even with the same file IDs.

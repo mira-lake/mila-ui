@@ -60,6 +60,7 @@ type State struct {
 	// Background file/image preparation queue draining onto the UI thread.
 	actionRevision   uint64
 	inputRevision    uint64
+	lastAdmission    uint64
 	preparationInput uint64
 	preparationEpoch uint64
 	asyncDraining    bool // UI-thread only, including calls from host callbacks.

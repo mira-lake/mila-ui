@@ -276,6 +276,9 @@ func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]
 		// replacement supersedes all preparation already queued by the view.
 		s.cancelPreparation()
 	}
+	for i := range added {
+		s.admit(&added[i])
+	}
 	oldCancels, epoch := s.core.CommitAdded(added, single, func(old dropzonecore.Entry) {
 		s.removeThumbnail(entryPreview(old.Preview))
 	})

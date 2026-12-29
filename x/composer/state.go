@@ -292,7 +292,7 @@ type attachmentState struct {
 	viewerEpoch          uint64
 	attachmentAnchors    map[string]attachmentAnchor
 	knownFileIDs         map[string]struct{}
-	presentedFileIDs     map[string]struct{}
+	fileBaseline         uint64
 	knownFilesSynced     bool
 	pendingFileAnchors   []*pendingFileAnchor
 	pendingTextAnchors   []pendingTextAnchor

@@ -102,7 +102,7 @@ func (a *attachmentState) close() {
 	a.nextSnippetID = 0
 	a.attachmentAnchors = nil
 	a.knownFileIDs = nil
-	a.presentedFileIDs = nil
+	a.fileBaseline = 0
 	a.knownFilesSynced = false
 	a.pendingFileAnchors = nil
 	a.pendingTextAnchors = nil
@@ -163,7 +163,6 @@ func (s *State) detachMount() {
 	if s == nil {
 		return
 	}
-	s.mountedOptions = nil
 	s.ed.applyLineBounds = nil
 	s.ed.hasLineBounds = false
 	s.ed.minLines = 0
@@ -172,6 +171,7 @@ func (s *State) detachMount() {
 		s.tray.draftBox.detachedFiles = files.Len() > 0
 	}
 	s.releaseFileSource()
+	s.mountedOptions = nil
 	s.orch.mountedFiles = nil
 	s.ed.editorLines = ui.TextLines{}
 	s.retireTransientUI()

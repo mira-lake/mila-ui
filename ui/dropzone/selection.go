@@ -2,6 +2,11 @@ package dropzone
 
 import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 
+func (s *State) admit(entry *dropzonecore.Entry) {
+	s.lastAdmission++
+	entry.Added = s.lastAdmission
+}
+
 func (s *State) setNormalizedItems(incoming []Item) {
 	previousThumbs := s.thumbs
 	s.thumbs = thumbnailSelection{}
@@ -36,5 +41,6 @@ func (s *State) appendRestoredItem(item Item, previousThumbs thumbnailSelection,
 	if owner != nil {
 		s.adoptThumbnail(preview, owner)
 	}
+	s.admit(&entry)
 	s.core.AppendLive(entry)
 }

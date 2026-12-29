@@ -25,6 +25,7 @@ func parseAutoID(id string) (uint64, bool) {
 
 // Entry represents one selected file occurrence with an opaque UI preview attachment.
 type Entry struct {
+	Added      uint64 `json:"-"` // Admission order within one source, retained across transfers.
 	ID         string
 	Name       string
 	Size       int64

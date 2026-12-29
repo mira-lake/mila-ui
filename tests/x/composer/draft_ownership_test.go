@@ -6,9 +6,161 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
+
+func TestCheckoutRejectsHostBatch(t *testing.T) {
+	for _, mode := range []string{"single", "multiple"} {
+		t.Run(mode, func(t *testing.T) {
+			single := mode == "single"
+			s := composer.NewState()
+			f := dropzone.NewStateWithItems([]dropzone.Item{
+				{ID: "home", Name: "home.txt"},
+			})
+			t.Cleanup(f.Close)
+			t.Cleanup(s.Close)
+
+			enabled := ui.NewSignal(true)
+
+			image := tinyTestPNG(t)
+			h := testkit.NewToolbar(t, 720, 440, false, func() {
+				composer.Composer(s, composer.Options{
+					Attachments: composer.AttachmentOptions{
+						Enabled: enabled.Get,
+						Files:   f,
+						Dropzone: dropzone.Options{
+							SingleFile: func() bool { return single },
+						},
+					},
+				})
+
+				ui.Text("switch").Label("switch").OnClick(func() {
+					enabled.Set(false)
+					f.Configure(dropzone.Rules{
+						SingleFile: single,
+						Accept:     ".png",
+					})
+
+					if !f.EnqueuePNGBytes(
+						ui.Current(), "host.png", image,
+						dropzone.BatchOptions{},
+					) {
+						t.Error("enqueue failed")
+						return
+					}
+					f.FlushAsync()
+				})
+			})
+
+			s.ReplaceDraft("home")
+			if !s.CheckoutBlock(s.EnqueueBlock("edit", nil, nil).ID) {
+				t.Fatal("checkout")
+			}
+			h.Frame()
+
+			h.ClickAt(h.MustFind("switch").Center())
+			h.Frame()
+
+			if f.Len() != 1 || f.Items()[0].Name != "host.png" {
+				t.Fatal("host delivery missing")
+			}
+
+			saved := s.CommitCheckout()
+			atts := s.OrchestrationBlocks()[0].Messages[0].Attachments
+
+			if saved || len(atts) != 0 ||
+				f.Len() != 1 || f.Items()[0].Name != "host.png" {
+				t.Fatalf("saved=%t queued=%v live=%v",
+					saved, atts, f.Summaries())
+			}
+		})
+	}
+}
+
+func TestHiddenCheckoutRemoval(t *testing.T) {
+	s := composer.NewState()
+	f := dropzone.NewStateWithItems([]dropzone.Item{
+		{ID: "home", Name: "home.txt"},
+	})
+	t.Cleanup(f.Close)
+	t.Cleanup(s.Close)
+
+	enabled := ui.NewSignal(true)
+	var edits []string
+	changes := 0
+
+	h := testkit.NewToolbar(t, 720, 440, false, func() {
+		composer.Composer(s, composer.Options{
+			Attachments: composer.AttachmentOptions{
+				Enabled:       enabled.Get,
+				Files:         f,
+				InlineAnchors: prop.True,
+			},
+			OnTextChange: func(v string) {
+				edits = append(edits, v)
+			},
+			Orchestration: composer.OrchestrationOptions{
+				Enabled: true,
+				OnChange: func() {
+					changes++
+				},
+			},
+		})
+	})
+
+	s.ReplaceDraft("home")
+	if !s.CheckoutBlock(s.EnqueueBlock("edit", nil, nil).ID) {
+		t.Fatal("checkout")
+	}
+
+	f.Replace([]dropzone.Item{
+		{ID: "a", Name: "a.txt"},
+		{ID: "b", Name: "b.txt"},
+	})
+	h.Frame()
+
+	if !s.InsertAttachmentAnchor(
+		"b", "file", "b.txt", "[b]", "", -1, -1,
+	) {
+		t.Fatal("anchor")
+	}
+	h.Frame()
+
+	want := s.Text
+	edits = nil
+
+	enabled.Set(false)
+	h.Frame()
+
+	if !f.Remove("a") {
+		t.Fatal("remove")
+	}
+	h.Frame()
+
+	enabled.Set(true)
+	h.Frame()
+
+	if !f.HasItem("b") || s.Text != want ||
+		len(s.References()) != 1 || len(edits) != 0 {
+		t.Errorf("want %q got %q refs=%d edits=%q b=%t",
+			want, s.Text, len(s.References()), edits,
+			f.HasItem("b"))
+	}
+
+	changes = 0
+	h.MustFocus("Message composer")
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+
+	if changes != 1 || s.HasActiveCheckout() ||
+		s.Text != "home" || !f.HasItem("home") {
+		t.Errorf("active=%v text=%q changes=%d home=%v",
+			s.HasActiveCheckout(), s.Text, changes,
+			f.HasItem("home"))
+	}
+}
 
 func TestUndoDraftBoundary(t *testing.T) {
 	f := newCompletionInputTest(t)
