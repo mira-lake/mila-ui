@@ -593,3 +593,51 @@ func TestRailHostChangeDuringOpen(t *testing.T) {
 		})
 	}
 }
+
+func TestRailHoverHandoffWhileInactive(t *testing.T) {
+	pools := []quotapool.Pool{{ID: "a", Label: "Aurora"}, {ID: "b", Label: "Beacon"}, {ID: "c", Label: "Canyon"}}
+	f := newRailFixture(t, pools...)
+	f.click(t, "Aurora")
+	hoverButton(t, f.tt, "Beacon")
+	// Cross the debounce deadline on the last frame, before the layout retry.
+	f.tt.Advance(116 * time.Millisecond)
+	f.checkRefreshes(t, pools[0])
+	f.tt.SetWindowActive(false)
+	hoverButton(t, f.tt, "Canyon")
+	f.tt.Advance(time.Second)
+	f.tt.SetWindowActive(true)
+	f.tt.Advance(time.Second)
+	f.checkRefreshes(t, pools[2])
+}
+
+func TestRailAliasChangesOnActivation(t *testing.T) {
+	first := quotapool.Pool{ID: "group", Label: "First"}
+	target := quotapool.Pool{Label: "Second", Primary: 24}
+	var st quotapool.RailState
+	var refreshed []quotapool.Pool
+	reserve := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		active := ui.Current().WindowActive()
+		quotapool.Rail(&st, func() []quotapool.Pool {
+			pools := []quotapool.Pool{first, target}
+			if id := reserve.Get(); id != "" && active.Get() {
+				pools = append(pools, quotapool.Pool{ID: id, Label: "New"})
+			}
+			return pools
+		}, quotapool.RailOptions{OnRefresh: func(p quotapool.Pool) { refreshed = append(refreshed, p) }})
+	}, testkit.WithSize(680, 500), testkit.WithReduceMotion(true))
+	h.MustClick("First")
+	hoverButton(t, h, "Second")
+	alias := st.OpenID()
+	h.SetWindowActive(false)
+	reserve.Set(alias)
+	h.Advance(time.Second)
+	h.SetWindowActive(true)
+	h.Advance(time.Second)
+	if st.OpenID() != alias+"#1" {
+		t.Fatalf("alias %q was not reserved: %q", alias, st.OpenID())
+	}
+	if !reflect.DeepEqual(refreshed, []quotapool.Pool{first, target}) {
+		t.Fatalf("refreshes after alias change: %v", refreshed)
+	}
+}

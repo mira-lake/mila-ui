@@ -197,8 +197,7 @@ func (r *rail) watch() {
 		} else if !active {
 			r.dwell.Reset()
 			r.pauseRefresh()
-		} else if !prevActive && r.pendingItem != nil {
-			r.pendingItem.stepRefresh()
+			core.PendingRefresh.WaitingForLayout = false
 		}
 		if disabled || still || res.Retired || cur.key.Present || genChanged {
 			r.exiting = false
@@ -219,6 +218,21 @@ func (r *rail) watch() {
 		prevInit = true
 		prevGen = inSel.generation
 		prevFlags = flags
+		if active && !prevActive && r.pendingItem != nil {
+			// Let the queued hover handoff and any alias update settle before refreshing.
+			pending := r.pendingItem
+			r.c.Post(func() {
+				if !r.alive || r.pendingItem != pending || !r.canHover() {
+					return
+				}
+				if r.hovered != nil && r.hovered != pending {
+					r.stopRefresh()
+					return
+				}
+
+				pending.stepRefresh()
+			})
+		}
 	})
 
 	// A new selection gets a full grace period even when both previews
@@ -377,7 +391,11 @@ func (item *railItem) refresh() {
 
 func (item *railItem) stepRefresh() {
 	r := item.rail
-	if !item.owns() || !r.canHover() {
+	if !item.owns() {
+		r.stopRefresh()
+		return
+	}
+	if !r.canHover() {
 		return
 	}
 	st := r.state
@@ -461,6 +479,9 @@ func (item *railItem) bind(face ui.Element, visible ui.Reader[bool], pressed *ui
 		}
 	})
 	ui.OnCleanup(func() {
+		if r.pendingItem == item {
+			r.stopRefresh()
+		}
 		if r.hovered == item {
 			r.hovered = nil
 			r.dwell.Reset()
