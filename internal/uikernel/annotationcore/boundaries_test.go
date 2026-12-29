@@ -240,3 +240,20 @@ func TestDocumentChecksRemainingSizeFirst(t *testing.T) {
 		t.Errorf("size check error = %v", err)
 	}
 }
+
+func TestSelectingAnotherNoteRetiresLocation(t *testing.T) {
+	var s State
+	s.Reset(formattedDoc(t, 3, 1))
+	a := addRange(t, &s, "p", 0, 1)
+	s.LocateSource(a)
+	old := s.BeginLocationPlacement()
+	b := addRange(t, &s, "p", 1, 2)
+	if s.MarkLocationPlaced(old) {
+		t.Error("adding a note kept old location")
+	}
+	s.LocateSource(a)
+	s.MarkLocationPlaced(s.BeginLocationPlacement())
+	if !s.BeginEditing(b) || s.ConsumeLocationIfPlaced(a, true, true) {
+		t.Error("editing another note kept old location")
+	}
+}

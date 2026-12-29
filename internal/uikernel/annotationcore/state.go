@@ -277,7 +277,7 @@ func (s *State) add(r Range, comment string) (*NoteRecord, error) {
 	s.notes = append(s.notes, nil)
 	copy(s.notes[insertAt+1:], s.notes[insertAt:])
 	s.notes[insertAt] = rec
-	s.selected = note.ID
+	s.selectNote(note.ID)
 	return rec, nil
 }
 
@@ -366,13 +366,20 @@ func (s *State) EditingID() uint64 {
 	return s.editing
 }
 
+func (s *State) selectNote(id uint64) {
+	if s.location.ID != id {
+		s.location = LocationRequest{}
+	}
+	s.selected = id
+}
+
 // BeginEditing enters inline editing for note id and selects it when present.
 func (s *State) BeginEditing(id uint64) bool {
 	if s.note(id) == nil {
 		return false
 	}
 	s.editing = id
-	s.selected = id
+	s.selectNote(id)
 	return true
 }
 
