@@ -747,3 +747,54 @@ func TestOpenSignalReleasesWindow(t *testing.T) {
 	}
 	runtime.KeepAlive(open)
 }
+
+func TestFlipFocus(t *testing.T) {
+	for _, name := range []string{"escape", "enter", "dismiss", "inactive"} {
+		t.Run(name, func(t *testing.T) {
+			st := todo.NewState()
+			var trigger ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.PaddingTop(300)).Children(func() {
+					ui.Button("Before")
+					trigger = todo.Popover(st, []todo.Item{{ID: "1", Title: "Task"}}, todo.Options{})
+					ui.Button("After")
+				})
+			}, testkit.WithSize(460, 740), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.MustFocus("Todos")
+			h.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Close todos") {
+				t.Fatal("close button did not receive focus")
+			}
+			if name == "inactive" {
+				h.SetWindowActive(false)
+			}
+			h.Resize(460, 460)
+			h.SettleFrames(2)
+			if !st.IsOpen() || h.MustAccessByRole(ui.RolePopup, "Todos").Bounds.Y >= 300 {
+				t.Fatal("panel did not flip")
+			}
+			if name == "inactive" {
+				h.SetWindowActive(true)
+				h.Frame()
+			}
+			switch name {
+			case "escape":
+				h.Key(0, ui.KeyEscape)
+			case "dismiss":
+				st.Dismiss()
+			default:
+				h.Key(0, ui.KeyEnter)
+			}
+			h.Frame()
+			if st.IsOpen() || !trigger.FocusVisible() {
+				t.Errorf("open=%t trigger focused=%t visible=%t", st.IsOpen(), trigger.Focused(), trigger.FocusVisible())
+			}
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("After") {
+				t.Error("Tab missed After")
+			}
+		})
+	}
+}
