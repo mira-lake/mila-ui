@@ -17,7 +17,7 @@ Both editors call `OnSave(req filepanel.SaveRequest, complete func(revision stri
 
 One `State` or `ViewState` instance allows one outstanding write per document. Coordinate other instances and direct writes to the same file in the host. Further save requests during that write coalesce into a single follow-up. After completion the editor sends the latest changed draft against the confirmed version unless a conflict prevents it. Returning to the submitted text avoids a duplicate write.
 
-When you switch files, `Panel` keeps each dirty or saving document in `State` until it is clean and idle. Returning to a retained code file restores the same buffer and undo history. Markdown restores committed text without undo history. After leaving a file, only enabled auto-save can send a follow-up while the panel is visible, enabled, and writable. In manual mode the draft waits for you to return and save it.
+When you switch files, `Panel` keeps each dirty or saving document in `State` until it is clean and idle. Keep the path in `Data.OpenFiles` to retain undo history for open code and Markdown tabs. A manual save queued during a write survives switching files and turning off auto-save. Automatic follow-ups require a visible, enabled, writable panel with auto-save on. In manual mode, edits without a queued save wait until you return and save.
 
 There is no per-path discard method. If you clear the host draft and close a dirty tab, `Panel` retains its buffer and `State.HasUnsavedChanges(path)` still returns true until the file reopens with the saved content, a fresh `Revision` and nil `Draft`. To discard all sessions immediately, call `State.Reset()`.
 
