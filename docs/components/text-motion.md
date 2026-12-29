@@ -129,11 +129,12 @@ Composite controls such as [Tool call](tool-call.md) can gate a transition
 with `motion.NewTextSwap`. Create the controller on a persistent owner outside
 `ui.Show` so it can track the label while hidden. `Suppress` advances the baseline
 without starting a swap. `AllowEnterFromHidden` fades the label in when shown.
-The controller cleans up when its owner unmounts.
+Keep the owner in view with a nonzero size while the label is hidden so the
+first reveal can animate. The controller cleans up when its owner unmounts.
 
 ```go
 func renderOwnerScopedSwap(label *ui.Signal[string], show, suppress *ui.Signal[bool]) {
-	owner := ui.Row().Style(s.Align(s.Center))
+	owner := ui.Row().Style(s.Width(s.Fill), s.MinHeight(24), s.Align(s.Center))
 	ctrl := motion.NewTextSwap(owner, label, motion.TextSwapStepOptions{
 		Color:                theme.Color(primaryText),
 		Visible:              show.Get,
