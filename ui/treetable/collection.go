@@ -169,13 +169,15 @@ func mountCollectionView(
 
 	var userBatchExit bool
 	if o.BatchMode != nil && st != nil {
-		readers.WatchBool(o.BatchMode.Get, func(active, prev bool) {
+		// A host may veto the exit in the same batch. Consume the request
+		// even when the final mode matches the previous value.
+		readers.WatchFunc(o.BatchMode.Get, func(active, prev bool) {
+			notify := userBatchExit
+			userBatchExit = false
 			if prev && !active {
-				notify := userBatchExit
-				userBatchExit = false
 				clearSelection(notify)
 			}
-		})
+		}, nil)
 	}
 
 	var returnFocus ui.Element
@@ -282,8 +284,6 @@ func mountCollectionView(
 							if !next {
 								userBatchExit = true
 								o.BatchMode.Set(false)
-								ui.Flush()
-								userBatchExit = false
 								return
 							}
 							o.BatchMode.Set(true)
@@ -478,7 +478,7 @@ type bulkTarget struct {
 
 func (p *bulkSelectionPress) observe(bar ui.Element, st *State) {
 	c := ui.Current()
-	readers.WatchUint64(st.trackChecks, func(_, _ uint64) {
+	readers.WatchUint64(st.checkSignal().Get, func(_, _ uint64) {
 		for _, target := range []*bulkTarget{p.pointer, p.space} {
 			if target != nil && !target.changed && !slices.Equal(target.ids, st.CheckedLeafIDs()) {
 				target.changed = true
