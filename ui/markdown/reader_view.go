@@ -209,7 +209,7 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 	if lookup := viewOpts.AnchorBlock; lookup != nil {
 		gate := m.gate
 		viewOpts.AnchorBlock = func(doc *parser.Document, name string) int {
-			if !gate.alive {
+			if !gate.alive || name == "" {
 				return -1
 			}
 			return lookup(doc, name)
@@ -232,13 +232,17 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 			links.OnOpen(dest)
 			return true
 		}
+		local := strings.HasPrefix(dest, "#")
 		if fn := st.Native.OnLink; fn != nil {
 			v, rev, doc := st.viewSignal().Peek(), st.anchorRev, m.gate.docRev
-			if fn(dest) || m.d.dis.sync() || !m.gate.alive || st.viewSignal().Peek() != v || st.anchorRev != rev || m.gate.docRev != doc {
+			if fn(dest) || m.d.dis.sync() || !m.gate.alive {
+				return true
+			}
+			if local && (st.viewSignal().Peek() != v || st.anchorRev != rev || m.gate.docRev != doc) {
 				return true
 			}
 		}
-		if strings.HasPrefix(dest, "#") && st.viewSignal().Peek() != nil {
+		if local && st.viewSignal().Peek() != nil {
 			st.ScrollToAnchor(dest)
 			return true
 		}

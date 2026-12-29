@@ -361,8 +361,8 @@ func (st *State) Revealed() bool {
 // identified by name (with or without leading "#"). Returns false if unmounted
 // or if no matching anchor exists in the current document.
 //
-// While Streaming is active, an unmatched anchor is retried only as the same
-// document appends content; replacing the document, finishing the final reveal,
+// While streaming or revealing text, an unmatched anchor is retried only
+// within the same document; replacing the document, finishing the final reveal,
 // pausing, hiding, or scrolling manually cancels any pending retry so an old
 // anchor cannot jump a later document.
 func (st *State) ScrollToAnchor(name string) bool {
@@ -375,15 +375,14 @@ func (st *State) ScrollToAnchor(name string) bool {
 	}
 	st.stopHeadingJump()
 	st.clearPendingAnchor()
-	trimmed := strings.TrimPrefix(name, "#")
-	if trimmed == "" {
+	if name == "" || name == "#" {
 		v.ScrollToAnchor("")
 		return false
 	}
 	rev := st.anchorRev
-	found := st.tryAnchor(v, trimmed)
-	if !found && rev == st.anchorRev && st.viewSignal().Peek() == v && st.streamingActive {
-		st.pendingAnchor = trimmed
+	found := st.tryAnchor(v, name)
+	if !found && rev == st.anchorRev && st.viewSignal().Peek() == v && (st.streamingActive || !v.Revealed().Peek()) {
+		st.pendingAnchor = name
 	}
 	return found
 }
