@@ -902,6 +902,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	})
 
 	suppressPillHover = b.pills(wrap, editor, lines)
+	state.applyPendingSelection(editor)
 	if fn := b.o.OnEditor; fn != nil {
 		fn(editor)
 	}
