@@ -266,10 +266,7 @@ func (v *viewer) visibleFindBand(f *editor.FindBar, matcher *findMatcher, total,
 			break
 		}
 		snapshot := buf.Snapshot()
-		matcher.extra = ""
-		if lang := buf.Language(); lang != nil {
-			matcher.extra = lang.WordChars
-		}
+		matcher.extra = wordChars(buf)
 		count := snapshot.LineCount()
 		i := sort.Search(count, func(i int) bool { return d.LineTop(side, i) >= start })
 		for i < count && seen < total {

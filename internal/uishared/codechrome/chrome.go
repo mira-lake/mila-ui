@@ -370,9 +370,9 @@ func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Eleme
 
 // DiffFindBar keeps the native bar's keyboard and replacement bindings
 // in a strip spanning both sides of a comparison.
-func DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool) ui.Element {
+func DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool, relayout func()) ui.Element {
 	panel := findStrip(false, docked)
-	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{docked: docked}, nil)
+	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{docked: docked, relayout: relayout}, nil)
 	if refocus {
 		field.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
@@ -444,8 +444,9 @@ func (p PanelRenderer) findOptionToggle(c *ui.Context, tokens ui.Reader[*theme.T
 }
 
 type findLayout struct {
-	reader bool
-	docked func() bool
+	reader   bool
+	docked   func() bool
+	relayout func()
 }
 
 func (l findLayout) rowStyle(floating, docked s.Attr) s.Attr {
@@ -472,6 +473,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 	hub := overlay.NewInputHub()
 	var queryEl *ui.TextInputElement
 	var replaceEl *ui.TextInputElement
+	var retireMark bool
 	var queryKeys *overlay.PreeditTracker
 
 	previous, next := f.Previous, f.Next
@@ -569,12 +571,25 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 				queryEl = panelField(f.Query(), "codeBlockQuery")
 				queryEl.Element.Style(s.Grow(1))
 				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
-				// A native read-only change can collapse Replace without rebuilding the panel.
-				ui.Show(func() bool {
-					f.Replacing().Get()
-					return f.CanReplace()
-				}, func() {
-					replaceMode := QuietTool(i18n.Live(c, "codeEditorReplace"), icons.Replace())
+				// State.Refresh can change permissions without publishing text,
+				// selection or replacement mode.
+				canReplace := ui.NewSignal(f.CanReplace())
+				var replaceMode ui.Element
+				ui.AfterFrame(func() {
+					allowed := f.CanReplace()
+					if allowed == canReplace.Peek() {
+						return
+					}
+					if !allowed && replaceMode.Valid() && replaceMode.Focused() {
+						queryEl.Element.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+					canReplace.Set(allowed)
+					if layout.relayout != nil {
+						layout.relayout()
+					}
+				})
+				ui.Show(canReplace, func() {
+					replaceMode = QuietTool(i18n.Live(c, "codeEditorReplace"), icons.Replace())
 					replaceMode.Checked(f.Replacing()).Expanded(f.Replacing())
 					StyleActiveToolWhen(replaceMode, f.Replacing(), .12)
 					p.action(replaceMode, func() {
@@ -624,7 +639,12 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 					replaceButton("codeEditorReplaceAll", f.ReplaceAll)
 				})
 			}
-			ui.Show(f.Replacing(), func() {
+			ui.Show(func() bool {
+				open := f.Replacing().Get()
+				// Check before the replacement input is removed and loses its mark.
+				retireMark = !open && replaceEl != nil && ui.Untrack(replaceEl.Composing)
+				return open
+			}, func() {
 				if layout.docked != nil {
 					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4),
 						layout.rowStyle(s.Direction(s.Vertical), s.Of(s.Wrap(true), s.Align(s.Center)))).Children(replacement)
@@ -644,7 +664,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 		}
 		if prev && !replacing {
 			c.Post(func() {
-				if alive && !winHidden.Peek() && queryEl != nil && queryEl.Valid() && !f.Replacing().Peek() {
+				if alive && !retireMark && !winHidden.Peek() && queryEl != nil && queryEl.Valid() && !f.Replacing().Peek() {
 					if panel.Valid() && (panel.FocusWithin() || (!c.Root().FocusWithin() && !c.FocusInOverlay())) {
 						queryEl.Element.Focus(ui.FocusOptions{PreventScroll: true})
 					}

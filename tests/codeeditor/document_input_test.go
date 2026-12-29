@@ -7,10 +7,11 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestFileReadDuringFocusTransfer(t *testing.T) {
-	for _, action := range []string{"read", "discard", "close", "edit"} {
+	for _, action := range []string{"read", "discard", "close", "edit", "same", "failed", "cancel", "discard-failed", "save-failed"} {
 		t.Run(action, func(t *testing.T) {
 			d := fileTestDocument("abc")
 			defer d.Close()
@@ -23,6 +24,20 @@ func TestFileReadDuringFocusTransfer(t *testing.T) {
 						return
 					}
 					switch action {
+					case "same":
+						d.ApplyRead(d.BeginRead(), d.Disk)
+					case "failed", "discard-failed":
+						d.ApplyRead(d.BeginRead(), codeeditor.FileSnapshot{Ref: d.Ref, State: codeeditor.FileReadFailed, Detail: "read failed"})
+					case "save-failed":
+						d.Editor.Insert("!")
+						req, ok := d.BeginSave()
+						if !ok || !d.ApplySave(req, codeeditor.FileSaveReply{State: status.SaveFailed, Detail: "save error"}) {
+							t.Fatal("save failed to start")
+						}
+						d.Editor.Run(editor.Undo)
+					case "cancel":
+						d.BeginRead()
+						d.CancelRead()
 					case "close":
 						d.Close()
 					case "edit":
@@ -43,7 +58,7 @@ func TestFileReadDuringFocusTransfer(t *testing.T) {
 			}
 			old := d.Disk
 			old.Version, old.Text = "v2", "old"
-			if action == "discard" {
+			if action == "discard" || action == "discard-failed" {
 				d.Conflict = &old
 				d.Discard()
 			} else {
@@ -51,6 +66,12 @@ func TestFileReadDuringFocusTransfer(t *testing.T) {
 			}
 			if rev == 0 {
 				t.Fatal("focus callback did not run")
+			}
+			if (action == "failed" || action == "discard-failed") && d.ReadError != "read failed" {
+				t.Error("lost newer read failure")
+			}
+			if action == "save-failed" && (d.Feedback != status.SaveFailed || d.Detail != "save error") {
+				t.Error("lost newer save failure")
 			}
 			if action == "edit" {
 				if d.Conflict == nil || d.Conflict.Version != "v2" || !d.Dirty() {
@@ -217,5 +238,159 @@ func TestFileWriteReasonRefresh(t *testing.T) {
 	d.Refresh()
 	if d.ReadOnlyText("en") != "Host restriction" {
 		t.Fatal("host override lost")
+	}
+}
+
+func TestFileCustomReasonMatchesPermissionMessage(t *testing.T) {
+	d := fileTestDocument("abc")
+	defer d.Close()
+	rw := d.Disk
+	ro := rw
+	ro.Writable = false
+	d.ApplyRead(d.BeginRead(), ro)
+	reason := d.ReadOnlyReason
+	d.ApplyRead(d.BeginRead(), rw)
+	if reason == "" {
+		t.Fatal("expected native reason")
+	}
+
+	d.Editor.Insert("!")
+	d.ReadOnlyReason = reason
+	d.Refresh()
+	if d.Editable() {
+		t.Fatal("host lock failed")
+	}
+
+	d.Disk.Writable = false
+	d.Refresh()
+	d.Disk.Writable = true
+	d.Refresh()
+	_, ok := d.BeginSave()
+	if d.Editable() || d.ReadOnlyReason != reason || ok {
+		t.Fatalf("reason=%q want=%q editable=%t save=%t",
+			d.ReadOnlyReason, reason, d.Editable(), ok)
+	}
+}
+
+func TestFileReadAcrossDisplayRefresh(t *testing.T) {
+	for _, discard := range []bool{false, true} {
+		d := fileTestDocument("abc")
+		defer d.Close()
+		var input ui.Element
+		blurs := 0
+		h := testkit.New(t, func() {
+			input = codeeditor.CodeEditor(&d.Editor, codeeditor.Options{Revision: d.Revision})
+			input.OnFocus(func(in bool) {
+				if !in {
+					blurs++
+					d.Mode = "Preview"
+					d.Refresh()
+				}
+			})
+		})
+		input.Focus()
+		d.Editor.Select(1, 2)
+		h.Compose("b", 1)
+		if !d.Editor.Composing() || d.Protected() {
+			t.Fatal("need clean preedit")
+		}
+
+		s := d.Disk
+		s.Version, s.Text = "v2", "external"
+		var ok bool
+		if discard {
+			d.Conflict = &s
+			d.Refresh()
+			ok = d.Discard()
+		} else {
+			ok = d.ApplyRead(d.BeginRead(), s)
+		}
+
+		if !ok || blurs != 1 || d.Disk.Version != "v2" ||
+			d.Editor.Buffer.String() != s.Text {
+			t.Errorf("discard=%t blurs=%d ok=%t disk=%s text=%q",
+				discard, blurs, ok,
+				d.Disk.Version, d.Editor.Buffer.String())
+		}
+	}
+}
+
+func TestFileReadAfterBatchedBufferSwap(t *testing.T) {
+	for _, refocus := range []bool{false, true} {
+		d := fileTestDocument("abc")
+		defer d.Close()
+		var input ui.Element
+		var c *ui.Context
+		h := testkit.New(t, func() {
+			c = ui.Current()
+			input = codeeditor.CodeEditor(&d.Editor, codeeditor.Options{Revision: d.Revision})
+		})
+		input.Focus()
+		d.Editor.Select(1, 2)
+		h.Compose("b", 1)
+		if !d.Editor.Composing() {
+			t.Fatal("no preedit")
+		}
+
+		var ok bool
+		s := d.Disk
+		s.Version, s.Text = "v2", "next"
+		read := d.BeginRead()
+		c.Post(func() {
+			d.Editor.Buffer = editor.NewBuffer("abc")
+			d.Refresh()
+			ok = d.ApplyRead(read, s)
+			if input.Focused() {
+				t.Error("old input retained focus")
+			}
+			if refocus {
+				input.Focus()
+				if !d.Discard() || !input.Focused() {
+					t.Error("stale composition blurred a new input session")
+				}
+			}
+		})
+		h.Frame()
+		if !refocus {
+			h.Type("北")
+		}
+		if !ok || input.Focused() != refocus || d.Editor.Buffer.String() != "next" {
+			t.Fatalf("ok=%t focused=%t text=%q",
+				ok, input.Focused(), d.Editor.Buffer.String())
+		}
+	}
+}
+
+func TestFileUnchangedReadKeepsPeerComposition(t *testing.T) {
+	d := fileTestDocument("abc")
+	defer d.Close()
+	peer := editor.State{Buffer: d.Editor.Buffer}
+	var input ui.Element
+	blurs := 0
+	h := testkit.New(t, func() {
+		input = codeeditor.CodeEditor(&peer, codeeditor.Options{Revision: d.Revision})
+		input.OnFocus(func(in bool) {
+			if !in {
+				blurs++
+			}
+		})
+	})
+	input.Focus()
+	peer.Select(1, 2)
+	h.Compose("b", 1)
+	if !peer.Composing() || d.Protected() {
+		t.Fatal("need clean preedit")
+	}
+
+	if !d.ApplyRead(d.BeginRead(), d.Disk) {
+		t.Fatal("read rejected")
+	}
+	h.Frame()
+	composing := peer.Composing()
+	h.Type("北")
+	if blurs != 0 || !composing ||
+		d.Editor.Buffer.String() != "a北c" {
+		t.Fatalf("blurs=%d composing=%t text=%q",
+			blurs, composing, d.Editor.Buffer.String())
 	}
 }

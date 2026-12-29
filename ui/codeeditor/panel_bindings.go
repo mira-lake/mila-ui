@@ -34,7 +34,24 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 	mounted[st] = v
 	size := frame.Size()
 	width := ui.NewMemo(func() float32 { return size.Get().Width })
-	panels := codechrome.PanelRenderer{Generation: func() uint64 {
+	// A late IME commit follows focus on some platforms. Do not transfer
+	// a composing panel field to an input in another document.
+	track := func(field *ui.TextInputElement) {
+		clear := func() {
+			if v.panelMark == field {
+				v.panelMark = nil
+			}
+		}
+		ui.OnCleanup(clear)
+		readers.WatchBool(field.Composing, func(active, _ bool) {
+			if active {
+				v.panelMark = field
+			} else {
+				clear()
+			}
+		})
+	}
+	panels := codechrome.PanelRenderer{TrackField: track, Generation: func() uint64 {
 		// A release can arrive inside a host update before the owner
 		// watcher has advanced the generation.
 		ui.Flush()
@@ -57,12 +74,9 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 			find(bar, f)
 			return
 		}
-		// Keep the native fields and their editing history for the same
-		// document. Read-only changes alter the available panel fields.
+		// Permission changes leave the query and its edit history intact.
 		var (
 			lastBuf    *editor.Buffer
-			lastRO     bool
-			hasKey     bool
 			keyGen     uint64
 			query      *ui.TextInputElement
 			restore    bool
@@ -71,15 +85,12 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 		ui.OnCleanup(func() { lastBuf = nil })
 		mount.KeyedUint64(func() uint64 {
 			buf := v.source().buffer
-			ro := v.readOnly()
-			if !hasKey || buf != lastBuf || ro != lastRO {
-				restore = query != nil && query.Valid() && ui.Untrack(bar.FocusWithin)
+			if buf != lastBuf {
+				restore = v.panelMark == nil && query != nil && query.Valid() && ui.Untrack(bar.FocusWithin)
 				if restore {
 					start, end = query.TextSelection()
 				}
-				hasKey = true
 				lastBuf = buf
-				lastRO = ro
 				keyGen++
 			}
 			return keyGen
@@ -457,11 +468,16 @@ func (v *view) bindPanelKeys() {
 // After replacing the document, keep the old input session unfocused
 // so a late commit cannot be inserted as fresh typing.
 func (v *view) endComposition(restoreFocus bool) {
-	if !ui.Untrack(v.st.Composing) || !v.root.Valid() || !ui.Untrack(v.input.Focused) {
+	// Reading the new buffer can clear the native mark before the
+	// composition watcher releases the old input session.
+	swapped := v.beforeBuffer != nil && v.beforeBuffer != v.st.Buffer
+	if (!swapped && !ui.Untrack(v.st.Composing)) || !ui.Untrack(v.input.Focused) {
 		return
 	}
-	v.root.IgnoreInput(true)
-	v.root.IgnoreInput(false)
+	if swapped {
+		v.clearMarkSnapshot()
+	}
+	mount.Blur(v.root)
 	if restoreFocus && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusTakesText() {
 		v.input.Focus(ui.FocusOptions{PreventScroll: true})
 	}
@@ -544,9 +560,11 @@ func (v *view) syncSharedPeers(buf *editor.Buffer, ver uint64) {
 
 // The host may have moved focus while replacing or disabling a control.
 func (v *view) restoreLostFocus(target ui.Element) {
-	v.c.Post(func() {
-		if target.Valid() && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusInOverlay() {
-			target.Focus(ui.FocusOptions{PreventScroll: true})
-		}
-	})
+	v.c.Post(func() { v.focusIfVacant(target) })
+}
+
+func (v *view) focusIfVacant(target ui.Element) {
+	if target.Valid() && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusInOverlay() {
+		target.Focus(ui.FocusOptions{PreventScroll: true})
+	}
 }

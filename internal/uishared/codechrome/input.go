@@ -71,6 +71,9 @@ func (renderer PanelRenderer) bindPanelInput(
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	p := overlay.TrackPreedit(field, hub)
+	if renderer.TrackField != nil {
+		renderer.TrackField(field)
+	}
 	field.OnTextKey(func(k ui.TextKey) bool {
 		if winHidden.Peek() || k.Key == ui.KeyEnter && renderer.generation() == 0 {
 			return true

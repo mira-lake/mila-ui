@@ -460,3 +460,191 @@ func TestDiffViewerMountBeforePreviousCleanup(t *testing.T) {
 		t.Error("replacement find bar not functional")
 	}
 }
+
+func TestLayoutCallbackRevealsHunk(t *testing.T) {
+	for _, mode := range []string{"controlled", "uncontrolled", "programmatic", "offline", "offline-scrolled", "offline-layout", "offline-scroll", "reverse", "reverse-scroll"} {
+		t.Run(mode, func(t *testing.T) { checkLayoutNavigation(t, mode) })
+	}
+}
+
+func checkLayoutNavigation(t *testing.T, mode string) {
+	src := strings.Repeat("same\n", 70)
+	d := editor.DiffState{
+		Old:             editor.NewBuffer(src + "old"),
+		New:             editor.NewBuffer(src + "new"),
+		ExpandUnchanged: true,
+		Editable:        true,
+	}
+	rev := ui.NewSignal(uint64(0))
+	calls := 0
+	show := ui.NewSignal(true)
+	layout := ui.NewSignal(editor.DiffSplit)
+	var getLayout func() editor.DiffLayout
+	if mode == "controlled" {
+		getLayout = layout.Get
+	}
+	tt := tester(t, func() {
+		ui.Show(show.Get, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{
+				Layout:   getLayout,
+				Height:   180,
+				Controls: true,
+				Revision: rev.Get,
+				OnLayoutChange: func(l editor.DiffLayout) {
+					calls++
+					if mode == "controlled" {
+						layout.Set(l)
+						d.Layout = l
+					}
+					if l != editor.DiffUnified || d.Layout != l {
+						t.Fatal("layout not committed")
+					}
+
+					d.GoToHunk(0)
+				},
+			})
+		})
+	}, 700, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+	if mode == "offline-scrolled" || strings.HasPrefix(mode, "reverse") {
+		d.SetScrollY(300)
+		tt.Frame()
+	}
+	if strings.HasPrefix(mode, "reverse") {
+		d.Layout = editor.DiffUnified
+		rev.Set(1)
+		tt.Frame()
+	}
+	if strings.HasPrefix(mode, "offline") {
+		show.Set(false)
+		tt.Frame()
+	}
+	d.Old = editor.NewBuffer(src + "other")
+	rev.Set(2)
+	tt.Frame()
+	switch mode {
+	case "controlled", "uncontrolled":
+		if err := tt.Click("Unified view"); err != nil {
+			t.Fatal(err)
+		}
+		if calls != 1 {
+			t.Fatal("missing layout callback")
+		}
+	case "programmatic":
+		d.Layout = editor.DiffUnified
+		d.GoToHunk(0)
+		rev.Set(3)
+	case "reverse", "reverse-scroll":
+		d.Layout = editor.DiffSplit
+		if mode == "reverse" {
+			d.GoToHunk(0)
+		} else {
+			d.SetScrollY(500)
+		}
+		rev.Set(3)
+	default:
+		if mode == "offline-layout" || mode == "offline-scroll" {
+			d.Layout = editor.DiffUnified
+		}
+		if mode == "offline-scroll" {
+			d.SetScrollY(500)
+		} else {
+			d.GoToHunk(0)
+		}
+		show.Set(true)
+	}
+	tt.Frame()
+	if strings.HasSuffix(mode, "-scroll") {
+		if d.ScrollY() != 500 {
+			t.Fatalf("lost scroll: %g", d.ScrollY())
+		}
+		return
+	}
+	line := d.CursorPos().Line
+	y, h := d.ScrollY(), d.ViewportHeight()
+	top := d.LineTop(editor.DiffNew, 70)
+	t.Logf("calls=%d line=%d top=%g viewport=[%g,%g)",
+		calls, line, top, y, y+h)
+	if line != 70 || top < y || top >= y+h {
+		t.Fatal("layout jump lost")
+	}
+}
+
+func TestSelectionMadeBetweenViewerMounts(t *testing.T) {
+	mode := ui.NewSignal(0)
+	d := editor.DiffState{
+		Old:             editor.NewBuffer("a\nb\nc"),
+		New:             editor.NewBuffer("a\nx\nc"),
+		LineSelection:   true,
+		ExpandUnchanged: true,
+	}
+
+	var events []editor.DiffLineRange
+	d.OnLineSelection = func(r editor.DiffLineRange) {
+		events = append(events, r)
+	}
+	escaped := 0
+	tt := tester(t, func() {
+		ui.Column().Style(st.Width(st.Fill)).OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape {
+				escaped++
+				return true
+			}
+			return false
+		}).Children(func() {
+			ui.DynamicOn(mode.Get, func(m int) {
+				switch m {
+				case 0:
+					diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180})
+				case 2:
+					editor.DiffView(&d).Style(
+						st.Width(st.Fill),
+						st.Height(180),
+					)
+				}
+			})
+		})
+	}, 720, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+	mode.Set(1)
+	tt.Frame()
+	d.New = editor.NewBuffer("a\nnew\nc")
+	mode.Set(2)
+	tt.Frame()
+	p, ok := tt.AccessByRole(ui.RoleTextField, "New text")
+	if !ok {
+		t.Fatal("no pane")
+	}
+	tt.ClickAt(ui.Point{
+		X: p.Bounds.X + 18,
+		Y: p.Bounds.Y + float32(d.LineTop(editor.DiffNew, 1)) + 8,
+	})
+	want := editor.DiffLineRange{
+		Side: editor.DiffNew, Start: 1, End: 1,
+	}
+	if r, ok := d.SelectedLines(); !ok || r != want ||
+		len(events) != 1 || events[0] != want {
+		t.Fatalf("setup %v %v %v", r, ok, events)
+	}
+
+	mode.Set(1)
+	tt.Frame()
+	mode.Set(0)
+	tt.Frame()
+	if r, ok := d.SelectedLines(); !ok || r != want {
+		t.Errorf("selection=%v %v events=%v", r, ok, events)
+	}
+
+	if err := tt.Focus("New text"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	t.Logf("events=%v outer=%d", events, escaped)
+	if len(events) != 2 ||
+		events[1] != (editor.DiffLineRange{}) ||
+		escaped != 0 {
+		t.Error("first Escape did not clear the selected line")
+	}
+}

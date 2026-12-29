@@ -333,20 +333,35 @@ func TestFloatingDiffPanelCancelsHunkPress(t *testing.T) {
 }
 
 func TestFindLargePeerRegexReturnsAfterResize(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) { checkPeerResize(t, false) })
+	synctest.Test(t, func(t *testing.T) { checkPeerResize(t, "resize") })
 }
 
 func TestFindLargePeerRegexHonorsManualScroll(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) { checkPeerResize(t, true) })
+	synctest.Test(t, func(t *testing.T) { checkPeerResize(t, "scroll") })
 }
 
-func checkPeerResize(t *testing.T, scroll bool) {
+func TestPeerRevealAcrossFlagRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { checkPeerResize(t, "flags") })
+}
+
+func TestPeerRevealAfterGeometryChange(t *testing.T) {
+	for _, action := range []string{"wrap", "fit"} {
+		t.Run(action, func(t *testing.T) { synctest.Test(t, func(t *testing.T) { checkPeerResize(t, action) }) })
+	}
+}
+
+func checkPeerResize(t *testing.T, action string) {
+	rev := ui.NewSignal(uint64(0))
 	d := editor.DiffState{
 		Old:    editor.NewBuffer(strings.Repeat("old\n", 9) + "needle\n" + strings.Repeat("old\n", 500)),
 		New:    editor.NewBuffer(strings.Repeat("new\n", 510)),
 		Layout: editor.DiffSplit, Editable: true, ExpandUnchanged: true, NoCaretFind: true,
 	}
-	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 241}) }, 640, 420)
+	var ctx *ui.Context
+	tt := tester(t, func() {
+		ctx = ui.Current()
+		diffviewer.DiffViewer(&d, diffviewer.Options{Height: 241, Revision: rev.Get})
+	}, 640, 420)
 	tt.SetLocale("en")
 	tt.Frame()
 	focusNativeCode(t, tt, "New text")
@@ -371,12 +386,29 @@ func checkPeerResize(t *testing.T, scroll bool) {
 	if d.ViewportHeight() >= height || d.ScrollY() != before {
 		t.Fatalf("resize did not yield before peer search: height %g, scroll %g", d.ViewportHeight(), d.ScrollY())
 	}
-	if scroll {
+	if action == "scroll" {
 		d.SetScrollY(80)
+	} else if action == "wrap" || action == "fit" {
+		d.Wrap = action == "wrap"
+		d.FitContent = action == "fit"
+		rev.Set(1)
+		ui.Flush()
+	} else if action == "flags" {
+		d.Flagged = []editor.DiffFlag{{Side: editor.DiffNew, First: 40, Last: 40}}
+		rev.Set(1)
+		ui.Flush()
 	}
 	synctest.Wait()
+	var pending float64
+	ctx.Post(func() { pending = d.ScrollY() })
 	tt.Frame()
-	if scroll {
+	if action == "wrap" || action == "fit" {
+		if pending != before || d.ScrollY() != before {
+			t.Fatalf("reveal used old geometry: scroll %g before layout, %g after", pending, d.ScrollY())
+		}
+		return
+	}
+	if action == "scroll" {
 		if d.ScrollY() != 80 {
 			t.Fatalf("late match moved manual scroll to %g", d.ScrollY())
 		}

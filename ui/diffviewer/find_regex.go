@@ -21,10 +21,17 @@ type peerSearch struct {
 	slot   chan struct{}
 }
 
+func wordChars(buf *editor.Buffer) string {
+	if lang := buf.Language(); lang != nil {
+		return lang.WordChars
+	}
+	return ""
+}
+
 func (s *peerSearch) start(v *viewer, f *editor.FindBar, matcher findMatcher, current int, reveal func(editor.DiffSide, int)) {
 	d := v.d
 	inSelection, regex := f.InSelection().Peek(), f.Regexp().Peek()
-	generation, expansion := v.cfgGen, v.expansion.Peek()
+	cfg, expansion := v.config.Peek(), v.expansion.Peek()
 	var panes [2]findPane
 	var bytes int
 	for i, buf := range []*editor.Buffer{d.Old, d.New} {
@@ -34,9 +41,7 @@ func (s *peerSearch) start(v *viewer, f *editor.FindBar, matcher findMatcher, cu
 		}
 		pane := &panes[i]
 		pane.buffer, pane.text = buf, buf.Snapshot()
-		if lang := buf.Language(); lang != nil {
-			pane.extra = lang.WordChars
-		}
+		pane.extra = wordChars(buf)
 		side := editor.DiffSide(i)
 		count := pane.text.LineCount()
 		for line := 0; line < count; {
@@ -107,13 +112,17 @@ func (s *peerSearch) start(v *viewer, f *editor.FindBar, matcher findMatcher, cu
 			}
 			cancel()
 			s.cancel = nil
-			if line < 0 || generation != v.cfgGen || expansion != v.expansion.Peek() ||
+			now := v.config.Peek()
+			if line < 0 || cfg.paneGen != now.paneGen || expansion != v.expansion.Peek() ||
+				cfg.wrap != now.wrap || cfg.fit != now.fit ||
+				cfg.expanded != now.expanded || cfg.ignoreWhitespace != now.ignoreWhitespace || cfg.comparesEditable() != now.comparesEditable() ||
 				inSelection != f.InSelection().Peek() || matcher.whole != f.WholeWord().Peek() ||
 				matcher.caseSens != f.CaseSensitive().Peek() || regex != f.Regexp().Peek() {
 				return
 			}
 			for i, buf := range []*editor.Buffer{d.Old, d.New} {
-				if p := &panes[i]; p.buffer != nil && (buf != p.buffer || buf.Version() != p.text.Version()) {
+				if p := &panes[i]; p.buffer != nil && (buf != p.buffer || buf.Version() != p.text.Version() ||
+					matcher.whole && wordChars(buf) != p.extra) {
 					return
 				}
 			}

@@ -126,7 +126,7 @@ func TestCompositionGuardDiscardSyncAndReset(t *testing.T) {
 	}
 	show.Set(false)
 	tt.Frame()
-	guard.DiscardComposition(nil)
+	guard.DiscardComposition(nil, nil)
 	if guard.Active() {
 		t.Fatal("DiscardComposition left active mark")
 	}
@@ -173,7 +173,7 @@ func TestDiscardCompositionOnlyUndoesThePendingEdit(t *testing.T) {
 		if undone && (!buffer.Undo() || !buffer.CanRedo()) {
 			t.Fatal("missing composition redo step")
 		}
-		state.DiscardComposition(nil)
+		state.DiscardComposition(nil, nil)
 		if state.marked != nil || state.lastVer != buffer.Version() || buffer.String() != "kept" {
 			t.Fatalf("step=%s, text=%q, version=%d, marked=%v", step, buffer.String(), state.lastVer, state.marked != nil)
 		}
@@ -458,7 +458,7 @@ func TestCompositionGuardClearAndDiscardFlushDeferredLocale(t *testing.T) {
 			}
 
 			if mode == "discard" {
-				guard.DiscardComposition(nil)
+				guard.DiscardComposition(nil, nil)
 			} else {
 				guard.ClearComposition()
 			}
@@ -532,10 +532,10 @@ func TestDiscardInterleavedEdit(t *testing.T) {
 				want = "!axc"
 			case "ending":
 				st.Select(0, 0)
-				guard.DiscardComposition(nil)
+				guard.DiscardComposition(nil, nil)
 				want = "axc"
 			case "reenter":
-				guard.DiscardComposition(func(b *editor.Buffer) { b.Undo(); appendText() })
+				guard.DiscardComposition(func(b *editor.Buffer) { b.Undo(); appendText() }, nil)
 			}
 			tt.Frame()
 			tt.Frame()

@@ -183,12 +183,22 @@ func (v *viewer) snapshot() viewConfig {
 
 func (v *viewer) publish() { v.changes.Set(v.changes.Peek() + 1) }
 
-// SetScrollY affects only the current layout. Clear the other position
-// when that layout is next used, without changing the host's layout.
+// Split scrolling leaves the unified line anchor intact. Unified
+// scrolling leaves the split offset intact.
 func (v *viewer) resetComparison() {
 	v.d.SetSelectedLines(editor.DiffLineRange{}, false)
 	v.d.SetScrollY(0)
 	v.resetOther = true
+}
+
+func (v *viewer) enterLayout() {
+	if v.resetOther {
+		v.resetOther = false
+		// Resetting the scroll also cancels a pending GoToHunk.
+		if v.d.ScrollY() == 0 && v.d.Cursor() == 0 {
+			v.d.SetScrollY(0)
+		}
+	}
 }
 
 func (v *viewer) configure(next viewConfig, refresh bool) {
@@ -221,9 +231,8 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 			v.resetComparison()
 		}
 	} else {
-		if prev.layout != next.layout && v.resetOther {
-			d.SetScrollY(0)
-			v.resetOther = false
+		if prev.layout != next.layout {
+			v.enterLayout()
 		}
 		if prev.ignoreWhitespace != next.ignoreWhitespace || prev.comparesEditable() != next.comparesEditable() {
 			v.splitWord.Reset()

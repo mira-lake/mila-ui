@@ -10,6 +10,8 @@ import (
 // zero while unavailable. The zero value renders a stable document.
 type PanelRenderer struct {
 	Generation func() uint64
+	// TrackField registers each mounted panel input for composition tracking.
+	TrackField func(*ui.TextInputElement)
 }
 
 func (p PanelRenderer) generation() uint64 {

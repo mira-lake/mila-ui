@@ -95,6 +95,7 @@ type view struct {
 	completion      *editor.CompletionMenu
 	requested       source
 	syncedVer       uint64
+	panelMark       *ui.TextInputElement
 	beforeBuffer    *editor.Buffer
 	beforeMark      editor.Snapshot
 }
@@ -150,7 +151,11 @@ func bufferComposing(st *editor.State) bool {
 	return false
 }
 
-func (v *view) saveDisabled() bool     { return bufferComposing(v.st) || prop.ReadBool(v.o.SaveDisabled) }
+func (v *view) saveDisabled() bool {
+	v.version.Get()
+	return bufferComposing(v.st) || prop.ReadBool(v.o.SaveDisabled)
+}
+
 func (v *view) text(key string) string { return i18n.TextFor(i18n.ResolveLocaleIn(v.c), key, nil) }
 
 func (v *view) title() string {
@@ -306,7 +311,7 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 			st.Font.Family = next.app.font
 			v.installedFont = next.app.font
 		}
-		if v.line != nil && st.Buffer != lastBuffer && ui.Untrack(v.input.FocusWithin) {
+		if v.line != nil && v.panelMark == nil && st.Buffer != lastBuffer && ui.Untrack(v.input.FocusWithin) {
 			v.restoreLostFocus(v.input)
 		}
 		lastBuffer = st.Buffer

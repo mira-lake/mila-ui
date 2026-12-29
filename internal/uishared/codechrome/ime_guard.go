@@ -155,22 +155,41 @@ func (g *CompositionGuard) DeferredLocale(c *ui.Context) *ui.Signal[string] {
 // OnEdit can run on another goroutine. Only retain the native update's
 // changed range until the corresponding input event has settled.
 type compositionUpdate struct {
+	before editor.Snapshot
+	text   string
+	delta  int
 	change atomic.Pointer[editor.Change]
 	off    func()
 }
 
 func (m *editorComposition) beginUpdate(input string) *compositionUpdate {
 	text := strings.ReplaceAll(strings.ReplaceAll(input, "\r\n", "\n"), "\r", "\n")
-	update := &compositionUpdate{}
+	update := &compositionUpdate{before: m.buffer.Snapshot(), text: text}
+	// When edit delivery is queued, count the bytes the native editor
+	// would replace at the current selections or existing marks.
+	start, end, marked := m.state.MarkedRange()
+	for _, sel := range m.state.Selections() {
+		if !marked {
+			start, end = sel.Start(), sel.End()
+		}
+		update.delta += len(text) - (end - start)
+	}
 	update.off = m.buffer.OnEdit(func(old, next editor.Snapshot, changes []editor.Change) {
+		if old.Version() != update.before.Version() {
+			return
+		}
 		for _, c := range changes {
 			if c.NewEnd-c.NewStart != len(text) || next.Slice(c.NewStart, c.NewEnd) != text ||
 				c.OldEnd-c.OldStart == len(text) && old.Slice(c.OldStart, c.OldEnd) == text {
-				return
+				changes = nil
+				break
 			}
 		}
 		if len(changes) > 0 {
 			update.change.Store(&changes[0])
+		} else {
+			// No text changed, or the edit was rejected. Only nil means pending.
+			update.change.Store(&editor.Change{})
 		}
 	})
 	m.pending = update
@@ -185,17 +204,33 @@ func (m *editorComposition) settle() {
 		return
 	}
 	m.pending = nil
-	c := update.change.Load()
-	if c == nil || m.buffer.Version() != m.version+1 {
+	next := m.buffer.Snapshot()
+	if update.before.Version() != m.version || next.Version() != m.version+1 {
 		return
 	}
 	// With multiple carets the newest mark can already contain the
 	// candidate while another selection is still replaced.
 	start, end, ok := m.state.MarkedRange()
-	if !ok || end-start != c.NewEnd-c.NewStart {
+	if !ok || end-start != len(update.text) {
 		return
 	}
-	if start != c.NewStart {
+	c := update.change.Load()
+	if c == nil {
+		// A no-op mark must not claim an unrelated host edit, even if
+		// repeated text makes several replacement ranges look equivalent.
+		if next.Len()-update.before.Len() != update.delta || next.Slice(start, end) != update.text {
+			return
+		}
+		offset := m.state.Selection().Head - start
+		if update.delta == 0 && !slices.ContainsFunc(m.state.Selections(), func(sel editor.Selection) bool {
+			i := sel.Head - offset
+			return i >= 0 && i+len(update.text) <= next.Len() && update.before.Slice(i, i+len(update.text)) != update.text
+		}) {
+			return
+		}
+	} else if c.NewEnd == c.NewStart {
+		return
+	} else if start != c.NewStart {
 		offset := m.state.Selection().Head - start
 		if !slices.ContainsFunc(m.state.Selections(), func(sel editor.Selection) bool {
 			return sel.Head-offset == c.NewStart
@@ -207,9 +242,10 @@ func (m *editorComposition) settle() {
 }
 
 // DiscardComposition clears the mark and undoes an isolated preedit.
-// An owner with its own version tracking can supply its undo operation.
-func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
-	g.discardComposition(undo, nil, true)
+// Owners tracking history can supply both operations to keep a restored
+// transaction in sync with the editor.
+func (g *CompositionGuard) DiscardComposition(undo, redo func(*editor.Buffer)) {
+	g.discardComposition(undo, redo, true)
 }
 
 func (g *CompositionGuard) discardComposition(undo, redo func(*editor.Buffer), silent bool) {
@@ -224,11 +260,9 @@ func (g *CompositionGuard) discardComposition(undo, redo func(*editor.Buffer), s
 	// Never reconstruct ranges across host edits or change their history.
 	var selections []editor.Selection
 	if !m.ending && m.version != m.before.Version() && m.version == b.Version() && !b.CanRedo() {
-		// EndGroup is invisible to edit listeners. Only a multi-update
-		// mark can span steps and require restoring the last one.
-		if m.version > m.before.Version()+1 {
-			selections = ui.Untrack(m.state.Selections)
-		}
+		// A host transaction can include even a single preedit. Accept
+		// the undo only if it restores the snapshot from before the mark.
+		selections = ui.Untrack(m.state.Selections)
 		if undo != nil {
 			undo(b)
 		} else {
@@ -245,6 +279,7 @@ func (g *CompositionGuard) discardComposition(undo, redo func(*editor.Buffer), s
 		if g.marked == m && m.state.Buffer == b {
 			m.state.SetSelections(selections...)
 		}
+		textChanged = m.textChanged()
 	}
 	if g.marked != m {
 		return

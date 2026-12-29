@@ -364,3 +364,241 @@ func TestEditorToolDisabledAfterActivation(t *testing.T) {
 		})
 	}
 }
+
+func TestSaveAfterLeavingSharedBuffer(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("abc")}
+	peer := editor.State{Buffer: st.Buffer}
+	rev := ui.NewSignal(uint64(0))
+	var input ui.Element
+	saves := 0
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			codeeditor.CodeEditor(&st, codeeditor.Options{
+				Height:   130,
+				Revision: rev.Get,
+				OnSave:   func() { saves++ },
+			})
+			input = codeeditor.CodeEditor(&peer, codeeditor.Options{
+				Height: 130,
+			})
+		})
+	}, testkit.WithSize(760, 520))
+	h.SetLocale("en")
+	h.Frame()
+	input.Focus()
+	peer.Select(1, 2)
+	h.Compose("x", 1)
+	h.Frame()
+	v := st.Version()
+	st.Buffer = editor.NewBuffer("new")
+	st.Buffer.Set("new!")
+	rev.Set(1)
+	h.SettleFrames(3)
+	if !peer.Composing() || st.Version() != v ||
+		!st.Buffer.Modified() {
+		t.Fatal("missing precondition")
+	}
+
+	dis := h.MustAccessByRole(ui.RoleButton, "Save edited text").Disabled
+	err := h.Click("Save edited text")
+	if dis || saves != 1 {
+		t.Fatalf("disabled=%t saves=%d click=%v",
+			dis, saves, err)
+	}
+}
+
+func TestSaveRespectsPostedBlur(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("abc")}
+	st.Insert("!")
+	locked := ui.NewSignal(false)
+	saves, focus, blur := 0, 0, 0
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		input := codeeditor.CodeEditor(&st, codeeditor.Options{
+			SaveDisabled: locked.Get,
+			OnSave: func() {
+				saves++
+				locked.Set(true)
+				c.Post(func() {
+					blur++
+					c.Blur()
+				})
+			},
+		})
+		input.OnFocus(func(in bool) {
+			if in {
+				focus++
+			}
+		})
+	})
+	h.SetLocale("en")
+	h.Frame()
+	if err := h.Focus("Save edited text"); err != nil {
+		t.Fatal(err)
+	}
+
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(2)
+	if blur != 1 || saves != 1 || focus != 0 || st.Focused() {
+		t.Fatalf("blur=%d saves=%d focus=%d focused=%t",
+			blur, saves, focus, st.Focused())
+	}
+}
+
+func TestPanelCompositionAcrossBufferSwap(t *testing.T) {
+	for _, line := range []bool{true, false} {
+		st := editor.State{Buffer: editor.NewBuffer("one\ntwo")}
+		rev := ui.NewSignal(uint64(0))
+		var input ui.Element
+		h := testkit.New(t, func() {
+			input = codeeditor.CodeEditor(&st, codeeditor.Options{Revision: rev.Get})
+		}, testkit.WithSize(720, 480))
+		h.SetLocale("en")
+		h.Frame()
+		input.Focus()
+		if line {
+			h.Key(ui.Cmd, ui.KeyG)
+			if _, ok := h.AccessByRole(ui.RoleDialog, "Go to line"); !ok {
+				t.Fatal("no line panel")
+			}
+		} else {
+			h.Key(ui.Cmd, ui.KeyH)
+			h.Type("query")
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Replacement text") {
+				t.Fatal("no replacement focus")
+			}
+		}
+
+		h.Compose("2", 1)
+		c := h.TextInputState().Client
+		if c == nil || st.Focused() {
+			t.Fatal("no panel input")
+		}
+		if _, ok := c.MarkedRange(); !ok {
+			t.Fatal("no preedit")
+		}
+
+		st.Buffer = editor.NewBuffer("next")
+		rev.Set(1)
+		st.Select(0, 4)
+		st.Refresh()
+		h.Frame()
+		if line && (st.Selection().Start() != 0 ||
+			st.Selection().End() != 4) {
+			t.Fatal("selection not restored")
+		}
+
+		// Late IME commit from the previous panel input arrives after swap.
+		h.Type("2")
+		if got := st.Buffer.String(); got != "next" {
+			t.Errorf("line=%t document=%q", line, got)
+		}
+
+		if !line {
+			got := h.MustAccessByRole(ui.RoleTextField, "Find text").Value
+			if got != "query" {
+				t.Errorf("query=%q", got)
+			}
+		}
+	}
+}
+
+func TestReplaceToggleAfterWriteAccessReturns(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("abc")}
+	var el ui.Element
+	h := testkit.New(t, func() {
+		el = codeeditor.CodeEditor(&st, codeeditor.Options{})
+	}, testkit.WithSize(720, 480))
+	h.SetLocale("en")
+	h.Frame()
+	el.Focus()
+	h.Key(ui.Cmd, ui.KeyH)
+	h.MustAccessByRole(ui.RoleTextField, "Replacement text")
+	h.MustAccessByRole(ui.RoleButton, "Find and replace")
+	st.ReadOnly = true
+	st.Refresh()
+	h.SettleFrames(3)
+	if _, ok := h.AccessByRole(ui.RoleTextField, "Replacement text"); ok {
+		t.Fatal("replacement still open")
+	}
+
+	st.ReadOnly = false
+	st.Refresh()
+	h.SettleFrames(4)
+	h.MustAccessByRole(ui.RoleTextField, "Find text")
+	if _, ok := h.AccessByRole(ui.RoleButton, "Find and replace"); !ok {
+		t.Fatal("replace toggle missing after write permission returns")
+	}
+	if err := h.Click("Find and replace"); err != nil {
+		t.Fatal(err)
+	}
+	h.MustAccessByRole(ui.RoleTextField, "Replacement text")
+}
+
+func TestAsyncSaveDisableRespectsBlur(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("")}
+	st.Insert("x")
+	locked := ui.NewSignal(false)
+	var c *ui.Context
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		codeeditor.CodeEditor(&st, codeeditor.Options{OnSave: func() {}, SaveDisabled: locked.Get})
+	})
+	h.SetLocale("en")
+	h.Frame()
+	h.MustFocus("Save edited text")
+	locked.Set(true)
+	c.Post(c.Blur)
+	h.SettleFrames(3)
+	if st.Focused() {
+		t.Fatal("editor stole focus after posted blur")
+	}
+}
+
+func TestFindReadOnlyFocus(t *testing.T) {
+	for _, mode := range []string{"toggle", "option", "native"} {
+		t.Run(mode, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer("abc")}
+			var el ui.Element
+			ro := ui.NewSignal(false)
+			var opts codeeditor.Options
+			if mode == "option" {
+				opts.ReadOnly = ro.Get
+			}
+			h := testkit.New(t, func() { el = codeeditor.CodeEditor(&st, opts) }, testkit.WithSize(720, 480))
+			h.SetLocale("en")
+			h.Frame()
+			el.Focus()
+			if mode == "toggle" {
+				h.Key(ui.Cmd, ui.KeyF)
+				h.MustFocus("Find and replace")
+			} else {
+				h.Key(ui.Cmd, ui.KeyH)
+				h.Type("query")
+				h.Key(0, ui.KeyTab)
+				h.Compose("ni", 2)
+				if !h.Focused("Replacement text") {
+					t.Fatal("missing replacement focus")
+				}
+			}
+			if mode == "option" {
+				ro.Set(true)
+			} else {
+				st.ReadOnly = true
+				st.Refresh()
+			}
+			h.SettleFrames(3)
+			if mode == "toggle" {
+				if !h.Focused("Find text") {
+					t.Fatal("lost focus when replace toggle disappeared")
+				}
+				return
+			}
+			h.Type("你")
+			if got := h.MustAccessByRole(ui.RoleTextField, "Find text").Value; got != "query" {
+				t.Fatalf("late commit changed query to %q", got)
+			}
+		})
+	}
+}

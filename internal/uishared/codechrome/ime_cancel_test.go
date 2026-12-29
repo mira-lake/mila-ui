@@ -145,7 +145,7 @@ func TestCancelNativeMark(t *testing.T) {
 				t.Fatal("inactive mark")
 			}
 			if tc.action == "detach" {
-				g.DiscardComposition(nil)
+				g.DiscardComposition(nil, nil)
 				if len(changes) != 0 {
 					t.Fatalf("detached notifications %q", changes)
 				}
@@ -292,7 +292,7 @@ func BenchmarkDiscardPreedit200KB(b *testing.B) {
 		m.version = buf.Version()
 		g.marked = m
 		b.StartTimer()
-		g.DiscardComposition(nil)
+		g.DiscardComposition(nil, nil)
 	}
 }
 
@@ -322,11 +322,105 @@ func TestReadOnlyCompletesUnchangedMark(t *testing.T) {
 				ro.Set(true)
 				want = []bool{false}
 			} else {
-				guard.DiscardComposition(nil)
+				guard.DiscardComposition(nil, nil)
 			}
 			w.Frame()
 			if guard.Active() || st.Composing() || st.Buffer.String() != "abc" || !slices.Equal(edits, want) {
 				t.Fatalf("buffer %q, callbacks %v, want %v", st.Buffer.String(), edits, want)
+			}
+		})
+	}
+}
+
+func TestDiscardWithOwnerHistory(t *testing.T) {
+	b := editor.NewBuffer("abc")
+	st := editor.State{Buffer: b}
+	m := &editorComposition{buffer: b, state: &st}
+	b.Transact(func() {
+		b.Edit(editor.Edit{Start: 3, End: 3, Text: "!"})
+		m.before = b.Snapshot()
+		b.Edit(editor.Edit{Text: "ni"})
+	})
+	m.version = b.Version()
+	g := CompositionGuard{marked: m}
+	var version uint64
+	g.DiscardComposition(func(b *editor.Buffer) {
+		b.Undo()
+		version = b.Version()
+	}, func(b *editor.Buffer) {
+		b.Redo()
+		version = b.Version()
+	})
+	if version != b.Version() || b.String() != "niabc!" {
+		t.Fatalf("owner at %d, buffer at %d: %q", version, b.Version(), b.String())
+	}
+}
+
+func TestCancelPreeditWithConcurrentHostChange(t *testing.T) {
+	for _, mode := range []string{"rejected", "queued", "multi", "multi-equal"} {
+		t.Run(mode, func(t *testing.T) {
+			b := editor.NewBuffer("aaaa")
+			if mode == "multi-equal" {
+				b = editor.NewBuffer("baaa")
+			}
+			st := editor.State{Buffer: b}
+			var g CompositionGuard
+			var el ui.Element
+			ro := ui.NewSignal(false)
+			tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+				el = editor.View(&st).Style(s.Size(s.Fill))
+				g.WatchReadOnly(&st, ro.Get)
+				g.WatchCode(&st, el, nil, nil)
+				mount.ObserveInput(el, func(ev ui.InputEvent) {
+					if ev.Kind != ui.InputCompose {
+						return
+					}
+					switch mode {
+					case "rejected":
+						b.Edit(editor.Edit{Start: 3, End: 4, Text: "aa"})
+					case "queued":
+						b.Edit(editor.Edit{Start: 4, End: 4, Text: "a"})
+					}
+				})
+			})
+			tt.Frame()
+			el.Focus()
+			if mode != "rejected" {
+				busy, resume, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+				first := b.Version() + 1
+				defer b.OnEdit(func(_, snap editor.Snapshot, _ []editor.Change) {
+					if snap.Version() == first {
+						close(busy)
+						<-resume
+					}
+				})()
+				go func() { b.Edit(editor.Edit{Start: 4, End: 4, Text: "!"}); close(done) }()
+				<-busy
+				defer func() { close(resume); <-done }()
+				st.Refresh()
+			}
+			st.Select(0, 1)
+			input, want := "a", "aaaaa"
+			if mode == "queued" {
+				want = "aaaaa!"
+			}
+			if mode == "multi" {
+				st.SetSelections(editor.Selection{Head: 1}, editor.Selection{Anchor: 2, Head: 3})
+				input, want = "ni", "aaaa!"
+			} else if mode == "multi-equal" {
+				st.SetSelections(editor.Selection{Head: 1}, editor.Selection{Anchor: 2, Head: 3})
+				want = "baaa!"
+			}
+			tt.Frame()
+			tt.Compose(input, len(input))
+			tt.Frame()
+			if !st.Composing() {
+				t.Fatal("missing mark")
+			}
+			ro.Set(true)
+			tt.Frame()
+			if got := b.String(); got != want {
+				t.Fatalf("got %q want %q", got, want)
 			}
 		})
 	}

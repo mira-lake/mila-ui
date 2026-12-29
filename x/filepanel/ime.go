@@ -120,7 +120,7 @@ func (e *fileEdits) discardPreedit(q *saveSession) {
 		return
 	}
 	if q == nil || q.editor == nil {
-		e.ime.DiscardComposition(nil)
+		e.ime.DiscardComposition(nil, nil)
 		return
 	}
 	ed := q.editor
@@ -136,6 +136,12 @@ func (e *fileEdits) discardPreedit(q *saveSession) {
 			readers.Untrack(func() { ed.md.Undo() })
 		} else {
 			b.Undo()
+		}
+	}, func(b *editor.Buffer) {
+		if source && buf == b {
+			readers.Untrack(func() { ed.md.Redo() })
+		} else {
+			b.Redo()
 		}
 	})
 	if source {
