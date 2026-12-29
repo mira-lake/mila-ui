@@ -327,3 +327,28 @@ func TestIdleTargetsIgnoreUnrelatedKeys(t *testing.T) {
 		t.Fatalf("unrelated key ran %d bindings", n)
 	}
 }
+
+func TestClosedTracksDisposal(t *testing.T) {
+	var st *dropzone.State
+	if st.Closed() {
+		t.Fatal("nil state reports closed")
+	}
+	st = dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "x.txt"}})
+	defer st.Close()
+	var observed []bool
+	h := testkit.New(t, func() { ui.Effect(func() { observed = append(observed, st.Closed()) }) })
+	h.Frame()
+	if len(observed) == 0 || observed[0] {
+		t.Fatal("initial state closed")
+	}
+	st.Clear()
+	h.Frame()
+	if st.Closed() {
+		t.Fatal("clear disposed state")
+	}
+	st.Close()
+	h.Frame()
+	if !st.Closed() || !observed[len(observed)-1] {
+		t.Fatalf("close not published: %v", observed)
+	}
+}
