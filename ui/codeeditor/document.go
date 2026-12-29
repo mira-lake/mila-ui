@@ -408,13 +408,7 @@ func (d *FileDocument) endInput() bool {
 	return true
 }
 
-func (d *FileDocument) adopt(s FileSnapshot) {
-	if v := mounted[&d.Editor]; v != nil {
-		v.closeCompletion()
-	} else if d.Editor.Buffer != nil {
-		codechrome.ReleaseDetachedMark(&d.Editor)
-		d.Editor.ShowCompletions(0, nil)
-	}
+func (d *FileDocument) adopt(s FileSnapshot, discard bool) {
 	d.detailMessage.set(&d.Detail, "", "")
 	// A refresh of our just-confirmed single-line text has no line ending
 	// to observe. Keep the convention used for that version's write.
@@ -425,12 +419,19 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 	d.setDisk(s)
 	d.ReadError = ""
 	normalized := fileLineEndings.Replace(s.Text)
-	if !codechrome.BufferTextEquals(d.Editor.Buffer, normalized) {
+	reload := !codechrome.BufferTextEquals(d.Editor.Buffer, normalized)
+	if discard || reload {
+		if mounted[&d.Editor] == nil && d.Editor.Buffer != nil {
+			codechrome.ReleaseDetachedMark(&d.Editor)
+			d.Editor.ShowCompletions(0, nil)
+		}
 		for st, v := range mounted {
-			if st != &d.Editor && st.Buffer == d.Editor.Buffer {
+			if st.Buffer == d.Editor.Buffer {
 				v.closeCompletion()
 			}
 		}
+	}
+	if reload {
 		d.Editor.Buffer.Reset(s.Text)
 	}
 	if !codechrome.BufferTextEquals(d.Code.Buffer, normalized) {
@@ -483,7 +484,7 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 		d.Refresh()
 		return true
 	}
-	d.adopt(s)
+	d.adopt(s, false)
 	d.Refresh()
 	return true
 }
@@ -590,7 +591,7 @@ func (d *FileDocument) Discard() bool {
 	if !d.endInput() || d.Editor.Buffer.Version() != version {
 		return false
 	}
-	d.adopt(s)
+	d.adopt(s, true)
 	d.Refresh()
 	return true
 }

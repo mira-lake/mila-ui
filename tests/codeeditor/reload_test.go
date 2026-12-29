@@ -89,35 +89,39 @@ func checkDiscardAfterComposingUnmount(t *testing.T, peer bool) {
 }
 
 func TestFileReadCancelsQueuedPeerCompletion(t *testing.T) {
-	for _, text := range []string{"te", "other file"} {
-		t.Run(text, func(t *testing.T) {
-			d := fileTestDocument("te")
-			defer d.Close()
-			peer := editor.State{Buffer: d.Editor.Buffer}
-			var input ui.Element
-			var c *ui.Context
-			h := testkit.New(t, func() {
-				c = ui.Current()
-				input = codeeditor.CodeEditor(&peer, codeeditor.Options{Revision: d.Revision})
-			})
-			input.Focus()
-			h.Key(0, ui.KeyEnd)
-			read, s := d.BeginRead(), d.Disk
-			s.Text = text
-			c.Post(func() {
-				peer.ShowCompletions(0, []editor.Completion{{Label: "testOutput"}})
-			})
-			c.Post(func() {
-				if !d.ApplyRead(read, s) {
-					t.Error("read rejected")
+	for i, name := range []string{"owner", "peer", "another peer"} {
+		for _, text := range []string{"te", "other file"} {
+			t.Run(name+"/"+text, func(t *testing.T) {
+				d := fileTestDocument("te")
+				defer d.Close()
+				states := []*editor.State{&d.Editor, {Buffer: d.Editor.Buffer}, {Buffer: d.Editor.Buffer}}
+				var inputs []ui.Element
+				var c *ui.Context
+				h := testkit.New(t, func() {
+					c = ui.Current()
+					ui.Column().Children(func() {
+						for _, st := range states {
+							inputs = append(inputs, codeeditor.CodeEditor(st, codeeditor.Options{Height: 120, Revision: d.Revision}))
+						}
+					})
+				}, testkit.WithSize(900, 720))
+				inputs[i].Focus()
+				h.Key(0, ui.KeyEnd)
+				read, s := d.BeginRead(), d.Disk
+				s.Text = text
+				c.Post(func() { states[i].ShowCompletions(0, []editor.Completion{{Label: "testOutput"}}) })
+				c.Post(func() {
+					if !d.ApplyRead(read, s) {
+						t.Error("read rejected")
+					}
+				})
+				h.Frame()
+				h.Frame()
+				h.Key(0, ui.KeyTab)
+				if got := d.Editor.Buffer.String(); (got == "testOutput") != (text == "te") {
+					t.Fatalf("unexpected completion after reading %q: %q", text, got)
 				}
 			})
-			h.Frame()
-			h.Frame()
-			h.Key(0, ui.KeyTab)
-			if got := peer.Buffer.String(); (got == "testOutput") != (text == "te") {
-				t.Fatalf("unexpected completion after reading %q: %q", text, got)
-			}
-		})
+		}
 	}
 }
