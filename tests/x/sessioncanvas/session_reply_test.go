@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -129,5 +130,153 @@ func TestSessionReplyFollowAndReturn(t *testing.T) {
 	frames()
 	if scroll.Y() != scroll.MaxY() {
 		t.Fatalf("lost latest after remount: %v/%v", scroll.Y(), scroll.MaxY())
+	}
+}
+
+func TestSessionReplyDragHoldsReadingPosition(t *testing.T) {
+	for _, kind := range []string{"canvas", "list", "canvas reveal", "list reveal"} {
+		t.Run(kind, func(t *testing.T) {
+			var canvas sessioncanvas.State
+			source := ui.NewSignal(strings.Repeat("paragraph\n\n", 50) + "select this phrase\n\nlast line\n\n")
+			body := func() {
+				sessioncanvas.Reply(nil, source, sessioncanvas.ReplyOptions{Streaming: func() bool { return true }})
+			}
+			tt := panelTester(t, func() {
+				if strings.HasPrefix(kind, "list") {
+					sessioncanvas.ListCanvas(&canvas, []int{1}, func(n int) int { return n }, func(int) { body() }, sessioncanvas.Options{})
+				} else {
+					sessioncanvas.Canvas(&canvas, sessioncanvas.Options{Body: body})
+				}
+			}, 640, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: !strings.HasSuffix(kind, "reveal")}})
+			frames := func() {
+				for range 3 {
+					tt.Frame()
+				}
+			}
+			tt.Advance(3 * time.Second)
+			canvas.FollowLatest()
+			frames()
+			y := canvas.Scroll.Y()
+			b, ok := tt.Find("select this phrase")
+			if !ok || !canvas.AtEnd() || y <= 0 {
+				t.Fatal("missing text at end")
+			}
+			p := ui.Point{X: b.X + 1, Y: b.Center().Y}
+			tt.Press(p, 0)
+			p.X += 40
+			tt.MoveTo(p)
+			frames()
+			source.Set(source.Peek() + strings.Repeat("more\n\n", 5))
+			for i := range 40 {
+				tt.Frame()
+				if got := canvas.Scroll.Y(); got != y {
+					t.Fatalf("frame %d moved from %v to %v", i, y, got)
+				}
+			}
+			p.X += 10
+			tt.MoveTo(p)
+			tt.Release(p)
+			frames()
+			tt.Key(ui.Cmd, ui.KeyC)
+			if got := tt.Clipboard(); got == "" || !strings.HasPrefix("select this phrase", got) {
+				t.Errorf("drag copied %q", got)
+			}
+			source.Set(source.Peek() + "another\n\n")
+			frames()
+			if canvas.Scroll.Y() != y || canvas.Scroll.MaxY() <= y {
+				t.Fatal("reading position lost after release")
+			}
+		})
+	}
+}
+
+func TestSessionReplyDragOwnership(t *testing.T) {
+	for _, end := range []string{"outside", "unmount", "switch", "blur", "click"} {
+		t.Run(end, func(t *testing.T) {
+			var a, b sessioncanvas.State
+			shown, mounted := ui.NewSignal(true), ui.NewSignal(true)
+			prefix := strings.Repeat("line\n\n", 20)
+			source := ui.NewSignal("")
+			tt := panelTester(t, func() {
+				sibling := func(state *sessioncanvas.State, label string) {
+					ui.Column().Style(s.Width(380), s.Height(s.Fill)).Children(func() {
+						ui.Show(func() bool { return shown.Get() || state == &b }, func() {
+							sessioncanvas.Canvas(state, sessioncanvas.Options{Body: func() {
+								ui.Show(func() bool { return mounted.Get() || state == &b }, func() {
+									read := func() string { return prefix + label + "\n\nlast\n\n" + source.Get() }
+									sessioncanvas.Reply(nil, read, sessioncanvas.ReplyOptions{Streaming: func() bool { return true }})
+								})
+							}})
+						})
+					})
+				}
+				ui.Row().Style(s.Size(s.Fill)).Children(func() {
+					sibling(&a, "First reader")
+					sibling(&b, "Second reader")
+				})
+			}, 760, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			frames := func() {
+				for range 3 {
+					tt.Frame()
+				}
+			}
+			frames()
+			a.FollowLatest()
+			b.FollowLatest()
+			frames()
+			rect, ok := tt.Find("First reader")
+			if !ok || !a.AtEnd() || !b.AtEnd() {
+				t.Fatal("not at end")
+			}
+			p := ui.Point{X: rect.X + 2, Y: rect.Center().Y}
+			tt.Press(p, 0)
+			if end != "click" {
+				p.X += 34
+				tt.MoveTo(p)
+			}
+			frames()
+			switch end {
+			case "outside":
+				before := a.Scroll.Y()
+				source.Set(source.Peek() + "line\n\n")
+				frames()
+				if a.Scroll.Y() != before || !b.AtEnd() {
+					t.Fatal("drag did not stay local")
+				}
+				tt.Release(b.ScrollBounds().Center())
+				frames()
+				if a.Scroll.Y() != before {
+					t.Fatal("release outside the track moved the reading position")
+				}
+				tt.Scroll(a.ScrollBounds().Center(), 0, 300)
+			case "unmount":
+				mounted.Set(false)
+				frames()
+				tt.Release(p)
+				mounted.Set(true)
+			case "switch":
+				shown.Set(false)
+				frames()
+				tt.Release(p)
+				shown.Set(true)
+			case "blur":
+				tt.SetFocused(false)
+				tt.SetFocused(true)
+			case "click":
+				source.Set(source.Peek() + "line\n\n")
+				frames()
+				if !a.AtEnd() {
+					t.Fatal("simple press suspended follow")
+				}
+				tt.Release(p)
+			}
+			frames()
+			y := a.Scroll.Y()
+			source.Set(source.Peek() + "line\n\n")
+			frames()
+			if !a.AtEnd() || a.Scroll.Y() <= y || !b.AtEnd() {
+				t.Fatalf("follow did not resume: %v -> %v of %v", y, a.Scroll.Y(), a.Scroll.MaxY())
+			}
+		})
 	}
 }

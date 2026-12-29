@@ -13,6 +13,7 @@ import (
 )
 
 type windowOwners struct {
+	selection      *selectionDrag
 	byType         map[reflect.Type]map[any]*rawBinding
 	inputObservers map[ui.Element]*observerChain
 	pressObservers map[ui.Element]*observerChain
@@ -84,7 +85,7 @@ func getOrCreateWindowOwnersLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *
 }
 
 func (wo *windowOwners) empty() bool {
-	return len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 && len(wo.releaseLeaves) == 0
+	return wo.selection == nil && len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 && len(wo.releaseLeaves) == 0
 }
 
 func pruneWindowOwnersLocked(wp weak.Pointer[ui.Context], wo *windowOwners) runtime.Cleanup {

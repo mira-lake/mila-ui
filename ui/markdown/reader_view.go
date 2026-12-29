@@ -114,6 +114,23 @@ func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[renderedSource], vi
 
 func (m *readerBodyMount) bindViewInput(root ui.Element) {
 	view := m.view
+	drag := mount.SelectionDrag()
+	ui.Watch(func() bool {
+		return m.winActive.Get() && root.Selecting() && root.FocusWithin() && len(root.SelectedTexts()) != 0
+	}, func(active, _ bool) {
+		if active {
+			if m.d.sourceDyn {
+				ui.Watch(m.readCurrentSource, func(_, _ string) { drag.Set(root) })
+			} else {
+				drag.Set(root)
+			}
+			ui.OnCleanup(func() {
+				if drag.Peek() == root {
+					drag.Set(ui.Element{})
+				}
+			})
+		}
+	})
 	if view.restoreFocus && !m.winHidden.Peek() {
 		view.restoreFocus = false
 		if m.gate.alive && !m.d.dis.sync() {

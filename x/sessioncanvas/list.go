@@ -162,6 +162,7 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 	return &sessionList{
 		track:    list.Element,
 		atEnd:    list.AtEnd,
+		hold:     list.HoldPlace,
 		scrollBy: list.ScrollBy,
 		follow: func(latest bool) {
 			if latest {
@@ -249,6 +250,7 @@ func (s *State) ScrollToRowEnd(index int) bool {
 type sessionList struct {
 	track    ui.Element
 	atEnd    func() bool
+	hold     func()
 	scrollBy func(float32) bool
 	follow   func(latest bool)
 	jump     func(index int, footer bool) bool

@@ -413,6 +413,7 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 	}
 	scroll := panelchrome.ScrollState(&s.Scroll)
 	s.mountedScroll = scroll
+	s.holdSelection(scrollEl, scroll)
 	scrollEl.Key("session-canvas-scroll").TrackScroll(scroll).Ref(&s.track).
 		Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 		ScrollbarInsets(style.Pad(4, 0, 4, 0))
@@ -444,4 +445,30 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 		}
 	})
 	return scrollEl, scroll
+}
+
+// The selected text has focus in both the reader and its enclosing track.
+// Ignore drags in sibling canvases and let manual scrolling take over.
+func (s *State) holdSelection(track ui.Element, scroll *ui.ScrollState) {
+	drag := mount.SelectionDrag()
+	list := s.list
+	ui.WatchFunc(func() bool {
+		root := drag.Get()
+		return root.Valid() && root.FocusWithin() && track.FocusWithin()
+	}, func(active, _ bool) {
+		if !active || !s.follow || !s.AtEnd() {
+			return
+		}
+		y := ui.Untrack(scroll.Y)
+		if list != nil {
+			list.hold()
+		} else {
+			scroll.ScrollTo(0, y)
+		}
+		ui.Watch(scroll.MaxY, func(next, prev float32) {
+			if prev == y && next > y && s.track == track && s.AtEnd() {
+				scroll.ScrollTo(0, y)
+			}
+		})
+	}, nil)
 }
