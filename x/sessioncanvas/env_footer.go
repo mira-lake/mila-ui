@@ -3,8 +3,6 @@ package sessioncanvas
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -96,10 +94,11 @@ func EnvFooter(o EnvFooterOptions) ui.Element {
 			if o.OnHide != nil {
 				ui.Show(func() bool { return !empty.Get() }, func() {
 					hideLabel := panelchrome.PropTextOr(o.HideLabel, "Hide environment bar")
-					btn := panelchrome.BindClick(button.IconButton(hideLabel, icons.EyeOff(), button.Style{
+					btn := button.IconButton(hideLabel, icons.EyeOff(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Compact,
-					}).Key("hide").Tooltip(hideLabel), o.OnHide)
+					}).Key("hide").Tooltip(hideLabel)
+					button.BindClick(btn, nil, o.OnHide)
 					btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 						hot := s.TextColor(tok.Text.Primary)
 						return s.Of(s.TextColor(tok.Text.Muted), s.Hover(hot), s.FocusVisible(hot))
@@ -131,9 +130,6 @@ func EnvRestoreButton(o EnvRestoreOptions) ui.Element {
 		hot := s.TextColor(tok.Text.Primary)
 		return s.Of(s.TextColor(tok.Text.Muted), s.Hover(hot), s.FocusVisible(hot))
 	}))
-	if o.OnRestore != nil {
-		gate := overlay.TrackAvailability(btn, nil, nil)
-		mount.BindRootGuardedClick(btn, func() bool { return !gate.Peek().Hidden }, o.OnRestore)
-	}
+	button.BindClick(btn, nil, o.OnRestore)
 	return btn
 }

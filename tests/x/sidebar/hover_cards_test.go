@@ -595,3 +595,30 @@ func TestSidebarHoverCardZeroPlacementDefaultsToEndStart(t *testing.T) {
 		t.Fatalf("out-of-range placement bounds %+v != explicit EndStart bounds %+v", invalidBounds, endStartBounds)
 	}
 }
+
+func TestSessionHoverCardFamilyPressLosesFocus(t *testing.T) {
+	clicks := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			sidebar.SessionHoverCardContent(sidebar.SessionHoverCardOptions{
+				Title: prop.Str("Build"), FamilyWorkers: prop.IntVal(2),
+				OnOpenFamily: func() { clicks++ }, OpenFamilyLabel: prop.Str("See team"),
+			})
+			ui.Button("Next")
+		})
+	}, testkit.WithSize(400, 420)).Tester
+	tt.Frame()
+	action, ok := tt.AccessByRole(ui.RoleButton, "See team")
+	if !ok {
+		t.Fatal("missing family button")
+	}
+	tt.Press(action.Bounds.Center(), 0)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Next") {
+		t.Fatal("Tab did not transfer focus")
+	}
+	tt.Release(action.Bounds.Center())
+	if clicks != 0 {
+		t.Fatal("opened family after focus moved")
+	}
+}

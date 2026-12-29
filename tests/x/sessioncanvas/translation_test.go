@@ -263,3 +263,47 @@ func BenchmarkReplyTranslationReadiness(b *testing.B) {
 	}
 	b.ReportMetric(float64(reads)/float64(b.N), "reads/op")
 }
+
+func TestTranslationToggleCancelsStalePress(t *testing.T) {
+	for _, mode := range []string{"space", "pointer", "blur"} {
+		t.Run(mode, func(t *testing.T) {
+			view := ui.NewSignal(sessioncanvas.TranslationViewTranslated)
+			changes := 0
+			tt := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					sessioncanvas.TranslationToggle(sessioncanvas.TranslationToggleOptions{
+						View: view.Get, OnChange: func(sessioncanvas.TranslationView) { changes++ },
+					}).Label("translate")
+					ui.Button("Next")
+				})
+			}).Tester
+			tt.Frame()
+			p, ok := tt.Find("translate")
+			if !ok {
+				t.Fatal("missing toggle")
+			}
+			if mode == "space" {
+				if err := tt.Focus("translate"); err != nil {
+					t.Fatal(err)
+				}
+				tt.KeyPress(0, ui.KeySpace)
+			} else {
+				tt.Press(p.Center(), 0)
+			}
+			if mode == "blur" {
+				tt.Key(0, ui.KeyTab)
+			} else {
+				view.Set(sessioncanvas.TranslationViewOriginal)
+			}
+			tt.Frame()
+			if mode == "space" {
+				tt.KeyRelease(0, ui.KeySpace)
+			} else {
+				tt.Release(p.Center())
+			}
+			if changes != 0 {
+				t.Fatal("stale translation request")
+			}
+		})
+	}
+}

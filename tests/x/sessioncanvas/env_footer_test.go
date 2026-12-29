@@ -96,3 +96,34 @@ func TestEnvFooterLongNodeKeepsHideButtonInBounds(t *testing.T) {
 		t.Fatal("expected OnHide to fire")
 	}
 }
+
+func TestSessionActionsCancelOnFocusLoss(t *testing.T) {
+	for _, label := range []string{"Hide", "Restore", "Worker", "Open panel"} {
+		t.Run(label, func(t *testing.T) {
+			clicks := 0
+			run := func() { clicks++ }
+			tt := panelTester(t, func() {
+				ui.Column().Children(func() {
+					sessioncanvas.EnvFooter(sessioncanvas.EnvFooterOptions{Node: prop.Str("local"), HideLabel: prop.Str("Hide"), OnHide: run})
+					sessioncanvas.EnvRestoreButton(sessioncanvas.EnvRestoreOptions{Label: prop.Str("Restore"), OnRestore: run})
+					sessioncanvas.CompanionCollabCard(ui.NewSignal(true), []sessioncanvas.WorkerItem{{ID: "w", Title: "Worker", OnClick: run}}, sessioncanvas.CompanionCollabCardOptions{OnOpenPanel: run, Labels: sessioncanvas.CompanionCollabCardLabels{OpenPanel: prop.Str("Open panel")}})
+					ui.Button("Next")
+				})
+			}, 480, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+			b, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok {
+				t.Fatalf("missing %s button", label)
+			}
+			tt.Press(b.Bounds.Center(), 0)
+			tt.Key(0, ui.KeyTab)
+			if tt.Focused(label) {
+				t.Fatal("Tab did not move focus")
+			}
+			tt.Release(b.Bounds.Center())
+			if clicks != 0 {
+				t.Fatal("action fired after focus moved")
+			}
+		})
+	}
+}

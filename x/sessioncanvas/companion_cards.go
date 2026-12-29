@@ -365,10 +365,11 @@ func companionCollabCard(
 	if o.OnOpenPanel != nil {
 		onOpen := o.OnOpenPanel
 		actions = func() {
-			b := panelchrome.BindClick(button.IconButton(openPanelText, icons.ArrowUpRight(), button.Style{
+			b := button.IconButton(openPanelText, icons.ArrowUpRight(), button.Style{
 				Variant: button.Quiet,
 				Size:    button.Compact,
-			}).Key("companion-collab-open").Tooltip(openPanelText), onOpen)
+			}).Key("companion-collab-open").Tooltip(openPanelText)
+			button.BindClick(b, nil, onOpen)
 			b.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 				return style.Of(
 					style.TextColor(tok.Text.Faint),
@@ -520,7 +521,7 @@ func companionCollabCard(
 				},
 			}).Key(keyutil.SafeKey("companion-worker-", rowKey)).Style(style.Width(style.Fill), style.Padding(0, theme.SpaceMicro))
 
-			panelchrome.BindClick(rowBtn, func() {
+			button.BindClick(rowBtn, nil, func() {
 				worker := peekEntry().worker
 				switch {
 				case worker.OnClick != nil:

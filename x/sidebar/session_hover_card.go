@@ -402,7 +402,7 @@ func mountSessionWorkers(tokens ui.Reader[*theme.Tokens], rtl ui.Reader[bool], o
 		inlineText := func() s.Color { return tokens.Get().Action.InlineText }
 		captionSize := func() float32 { return tokens.Get().Typography.Caption }
 		mutedInk := func() s.Color { return tokens.Get().Text.Muted }
-		button.Button(actionLabel, button.Options{
+		action := button.Button(actionLabel, button.Options{
 			Style: button.Style{
 				Variant: button.Quiet,
 				Size:    button.Small,
@@ -420,7 +420,8 @@ func mountSessionWorkers(tokens ui.Reader[*theme.Tokens], rtl ui.Reader[bool], o
 				}
 				ui.Icon(chevronIcon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(mutedInk)).AccessHidden(true)
 			},
-		}).Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center)).OnClick(func() {
+		}).Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center))
+		button.BindClick(action, nil, func() {
 			if o.Scope != nil {
 				o.Scope.Dismiss()
 			}

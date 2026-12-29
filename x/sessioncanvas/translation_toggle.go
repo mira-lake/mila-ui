@@ -5,8 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -145,7 +145,11 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 		)
 	}))
 
-	panelchrome.BindClick(btn, func() {
+	generation := mount.OwnerGeneration(isTranslated)
+	button.BindClick(btn, func() func() bool {
+		start, translated := generation(), isTranslated()
+		return func() bool { return start == generation() && translated == isTranslated() }
+	}, func() {
 		if o.OnChange == nil {
 			return
 		}
