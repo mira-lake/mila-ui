@@ -148,6 +148,8 @@ func walkDraft(t *testing.T, path string, pair bool, trace *[]string, r *rand.Ra
 					} else {
 						op = pick("ok", "fail")
 					}
+				} else if pending == nil && want == disk && !pair && !conflict && disk != "P" {
+					op = pick("return", "replacement")
 				} else {
 					op = "return"
 				}
@@ -161,6 +163,9 @@ func walkDraft(t *testing.T, path string, pair bool, trace *[]string, r *rand.Ra
 				op = pick("body", "mode")
 			case mark && want == "A" && !view:
 				op = pick("ro", "cancel", "commit", "away", "close", "detach")
+				if op == "away" && want == disk {
+					*trace = append(*trace, "away", "return", "try-redo")
+				}
 			case mark:
 				op = pick("ro", "cancel", "commit")
 			case pending != nil && pending.Content != want:
@@ -179,6 +184,14 @@ func walkDraft(t *testing.T, path string, pair bool, trace *[]string, r *rand.Ra
 				}
 			case pending != nil:
 				op = pick("fail", "ok", "empty", "unchanged")
+				if !conflict && !pair && want != disk && i < 8 && r.IntN(6) == 0 {
+					op = "reset"
+					if view && root.Peek() == "first" && want != "C" && disk != "R" && r.IntN(2) == 0 {
+						*trace = append(*trace, "move", "external", "C", "save", "drain-old")
+						op = "move"
+					}
+					break
+				}
 				if i < 9 && !conflict {
 					if undoable {
 						op = pick(op, "undo", "C", "fail", "undo", "C")
@@ -192,6 +205,9 @@ func walkDraft(t *testing.T, path string, pair bool, trace *[]string, r *rand.Ra
 				op = "tick"
 			case conflict:
 				op = pick("tick", "tick", "save", "R", "R", "C")
+				if !view && r.IntN(4) == 0 {
+					op = "remount"
+				}
 			case failed:
 				op = pick("C", "B", "save", "external")
 				if op == want || op == disk {
@@ -220,7 +236,7 @@ func walkDraft(t *testing.T, path string, pair bool, trace *[]string, r *rand.Ra
 					op = "tick"
 				}
 			}
-			if op != "idle" {
+			if op != "idle" && i == len(*trace) {
 				*trace = append(*trace, op)
 			}
 		}
