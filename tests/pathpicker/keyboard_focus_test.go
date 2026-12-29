@@ -105,3 +105,62 @@ func TestRemovedFileReturnsFocusToEditor(t *testing.T) {
 		t.Fatal("editor lost focus after file disappeared")
 	}
 }
+
+func TestRetryCreateFromNameField(t *testing.T) {
+	for _, mode := range []string{"sync", "async", "host focus"} {
+		t.Run(mode, func(t *testing.T) {
+			st := loadedWork(t)
+			var request pathpicker.CreateRequest
+			var other ui.Element
+			reject := func() {
+				if !st.ApplyCreateResult(pathpicker.CreateResult{RequestID: request.RequestID, ErrorMessage: "try again"}) {
+					t.Fatal(request)
+				}
+			}
+			h := newEnTester(t, func() {
+				ui.Column().Children(func() {
+					other = ui.Button("Other")
+					pathpicker.Browser(st, pathpicker.Options{OnCreateDirectory: func(r pathpicker.CreateRequest) {
+						request = r
+						if r.Name == "new" {
+							if mode == "sync" {
+								reject()
+							}
+							if mode == "host focus" {
+								other.Focus()
+							}
+						} else {
+							st.ApplyCreateResult(pathpicker.CreateResult{RequestID: r.RequestID, CreatedPath: r.FullPath})
+						}
+					}})
+				})
+			}, 800, 600)
+			if err := h.Click("New Folder"); err != nil {
+				t.Fatal(err)
+			}
+			h.Type("new")
+			h.Key(0, ui.KeyEnter)
+			if mode != "sync" {
+				reject()
+			}
+			h.Frame()
+			if !h.HasText("try again") {
+				t.Fatal("missing creation error")
+			}
+			if mode == "host focus" {
+				if !h.Focused("Other") {
+					t.Fatal("host lost focus")
+				}
+				return
+			}
+			if ed, _ := h.AccessByRole(ui.RoleTextField, "New Folder"); !ed.Focused {
+				t.Error("name field lost focus")
+			}
+			h.Type("er")
+			h.Key(0, ui.KeyEnter)
+			if ed, _ := h.AccessByRole(ui.RoleComboBox, ""); !ed.Focused || request.Name != "newer" {
+				t.Fatalf("retry=%q editor focused=%v", request.Name, ed.Focused)
+			}
+		})
+	}
+}

@@ -36,6 +36,7 @@ func renderInlineCreateRow(h *binding) {
 		return ""
 	})
 	pending := func() bool { h.view.Get(); return state.create.Pending }
+	var submitted bool
 	submit := func() {
 		v := h.view.Peek()
 		if !h.canCreate() || !state.create.Open {
@@ -47,6 +48,7 @@ func renderInlineCreateRow(h *binding) {
 		} else {
 			state.createProblem = pathcore.NameOK
 			h.focus()
+			submitted = true
 			state.submitCreate(state.currentDir, draft.Peek(), "", v.sess.style, h.opts.OnCreateDirectory)
 		}
 		state.changed()
@@ -74,6 +76,14 @@ func renderInlineCreateRow(h *binding) {
 			})
 			ed.Disabled(pending)
 			ed.AutoFocus()
+			ui.Watch(h.view.Get, func(*view, *view) {
+				if submitted && !state.create.Pending {
+					submitted = false
+					if state.create.Error != "" && h.editor != nil && h.editor.Focused() {
+						ed.Focus()
+					}
+				}
+			})
 			h.keys(ed, func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape && k.Mods == 0 {
 					if state.helpOpen {
