@@ -48,13 +48,14 @@ func handleTextKey(
 			return true
 		}
 		if state.HasActiveCheckout() && !o.disabled && !o.readOnly {
+			state.tray.lastEscapeStopAt = time.Time{}
 			if state.CancelCheckout() {
 				commitCanonicalKeyText(k, state, o)
 				if o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
 				}
-				return true
 			}
+			return true
 		}
 		if !o.disabled && !o.readOnly && liveCanonicalKeyText(k, state) == state.Text {
 			effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
