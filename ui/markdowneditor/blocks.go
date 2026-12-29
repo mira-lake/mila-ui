@@ -22,6 +22,10 @@ func sameParagraph(a, b richtext.Paragraph) bool {
 }
 
 func (s *State) exportBlocks(text richtext.Text) string {
+	// Splicing an empty paragraph into the snapshot would retain its terminator.
+	if text.Len() == 0 {
+		return text.Markdown()
+	}
 	raw := s.richSnapshotRaw[len(s.frontmatter):]
 	// Keep a second parse off the synchronous typing path for large files.
 	const maxCheckedSize = 64 << 10
