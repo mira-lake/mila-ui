@@ -280,7 +280,7 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 		host.syncProbe = ui.Element{}
 	})
 
-	buildPopupInternal(c, m, source, o, popupNavigation{isButton: true, drag: menuDrag(trigger)}, hover, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
+	buildPopupInternal(c, m, source, o, popupNavigation{isButton: true}, hover, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
 
 	// MenuButton owns its anchor watcher. Identity triggers are bare MenuBase
 	// triggers, so only they need a watcher here.

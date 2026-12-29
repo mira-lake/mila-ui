@@ -12,7 +12,7 @@ import (
 
 // desired distinguishes session writes from native transitions.
 type actionAnchor struct {
-	drag           *bool
+	drag           *overlay.MenuDrag
 	open           *ui.Signal[bool]
 	byKey          *ui.Signal[bool]
 	desired        bool
@@ -48,6 +48,7 @@ func (a *actionAnchor) showPopup(st *ActionMenuState, intent func() *ui.Signal[b
 				st.bump()
 			}
 			if open {
+				ui.OnCleanup(func() { a.drag.Cancel() })
 				mount()
 			}
 		}, nil)
@@ -113,7 +114,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	sess.button = a
 	m := ui.MenuBase(a.open)
 	trigger := m.Trigger.OnKey(repeatActivation)
-	a.drag = menuDrag(trigger)
+	a.drag = overlay.BindMenuDrag(trigger, true)
 	sess.buttonFocus = func() {
 		if trigger.Valid() {
 			trigger.Focus()
@@ -223,7 +224,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	}
 	sess.context = gen
 	pointer := ui.ContextMenuBase(catcher, gen.open)
-	gen.drag = menuDrag(catcher)
+	gen.drag = overlay.BindMenuDrag(catcher, false)
 	// A right click can follow a synchronous reopen from OnDismiss. The
 	// menu is then already open, but its source has changed.
 	catcher.OnMenuPress(func(ui.Point) { gen.byKey.Set(false) })

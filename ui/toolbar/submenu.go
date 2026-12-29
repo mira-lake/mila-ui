@@ -221,6 +221,7 @@ func buildItemPopup(
 	tokens ui.Reader[*theme.Tokens],
 	available func() bool,
 	panels *overlay.AttachedPanels,
+	drag *overlay.MenuDrag,
 ) {
 	var (
 		proj           toolbarcore.SubmenuActionProjection
@@ -336,6 +337,7 @@ func buildItemPopup(
 		explicitMenuW := toolbarcore.SanitizePositiveWidth(menuWidth)
 
 		overlay.WithSubmenuSource[menu.MenuGroup](parts.Trigger, rootSourceProxy, func() {
+			overlay.SubmenuSourceFor[menu.MenuGroup](parts.Trigger).Drag = drag
 			menu.BuildPopupNavigation(parts, projectedGroups, menu.Options{
 				Label:     func() string { return readItem().Label },
 				Placement: placement,

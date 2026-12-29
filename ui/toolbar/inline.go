@@ -197,7 +197,7 @@ func (m *toolbarMount) mountInlineSubmenu(
 			}
 			return !itemMeta(m.layoutMemo.Peek().node(nodeKey).item).Unavailable()
 		},
-		nil,
+		nil, overlay.BindMenuDrag(parts.Trigger, true),
 	)
 	return elem
 }

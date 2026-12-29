@@ -1,12 +1,16 @@
 package menu_test
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/menubar"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
 func TestMenuDragReleaseAfterReopen(t *testing.T) {
@@ -110,5 +114,113 @@ func TestMenuDragReleaseAfterReopen(t *testing.T) {
 				t.Fatal("fresh drag did not select the item")
 			}
 		})
+	}
+}
+
+func TestPopupDragOwnership(t *testing.T) {
+	for _, kind := range []string{"popup", "nested", "bar", "inline", "overflow", "folded"} {
+		for _, reopen := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/%t", kind, reopen), func(t *testing.T) {
+				open := ui.NewSignal(false)
+				var calls []string
+				run := func(id string) { calls = append(calls, id) }
+				leaf := []menu.MenuGroup{{Items: []menu.Entry{{ID: "copy", Label: "Copy"}}}}
+				trigger := "Actions"
+				h := testkit.New(t, func() {
+					switch kind {
+					case "bar":
+						menubar.MenuBar(ui.NewSignal(""), []menubar.MenuBarMenu{{ID: "actions", Label: trigger, Groups: leaf}}, menubar.Options{OnAction: run})
+					case "inline", "overflow", "folded":
+						width := float32(400)
+						item := toolbar.Item{ID: "tools", Label: "Tools", Children: leaf}
+						if kind == "inline" {
+							trigger = "Tools"
+						} else {
+							width = 40
+						}
+						if kind == "overflow" {
+							item = toolbar.Item{ID: "copy", Label: "Copy"}
+						}
+						toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{item}}}, toolbar.Options{Width: width, MoreLabel: prop.Str("Actions"), OnAction: run})
+					case "nested":
+						menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "tools", Label: "Tools", Children: leaf}}}}, menu.Options{Label: prop.Str(trigger), OnAction: run})
+					case "popup":
+						parts := ui.MenuBase(open)
+						parts.Trigger.Label(trigger).Children(func() { ui.Text(trigger) })
+						menu.BuildPopup(parts, leaf, menu.Options{OnAction: run}, true)
+					}
+				}, testkit.WithSize(850, 450), testkit.WithReduceMotion(true))
+				h.Press(h.MustFind(trigger).Center(), 0)
+				if kind == "nested" || kind == "folded" {
+					h.MoveTo(h.MustFind("Tools").Center())
+					h.Advance(time.Second)
+				}
+				h.MoveTo(h.MustFind("Copy").Center())
+				if reopen {
+					h.Key(0, ui.KeyEscape)
+					h.SettleFrames(2)
+					if h.HasText("Copy") {
+						t.Fatal("did not close")
+					}
+					if kind == "nested" || kind == "folded" {
+						h.Key(0, ui.KeyRight)
+					} else {
+						h.Key(0, ui.KeyDown)
+					}
+					h.SettleFrames(2)
+				}
+				h.Release(h.MustFind("Copy").Center())
+				if reopen && (len(calls) != 0 || !h.HasText("Copy")) || !reopen && len(calls) != 1 {
+					t.Fatalf("actions %v, visible=%v", calls, h.HasText("Copy"))
+				}
+			})
+		}
+	}
+}
+
+func TestPopupSeparateTaps(t *testing.T) {
+	for _, finger := range []bool{false, true} {
+		t.Run(fmt.Sprintf("finger=%t", finger), func(t *testing.T) {
+			calls := 0
+			h := testkit.New(t, func() {
+				menu.DropdownMenu(ui.NewSignal(false), []menu.MenuGroup{{Items: []menu.Entry{{ID: "save", Label: "Save"}}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(string) { calls++ }})
+			}, testkit.WithReduceMotion(true))
+			for _, name := range []string{"Actions", "Save"} {
+				pt := h.MustFind(name).Center()
+				if finger {
+					h.FingerDown(pt)
+					h.FingerUp(pt)
+				} else {
+					h.Press(pt, 0)
+					h.Release(pt)
+				}
+			}
+			if calls != 1 {
+				t.Fatalf("got %d actions", calls)
+			}
+		})
+	}
+}
+
+func TestActionDragInsideContextRow(t *testing.T) {
+	calls := 0
+	h := testkit.New(t, func() {
+		row := ui.ButtonBase().Label("Object")
+		row.Children(func() {
+			ui.Text("Object")
+			menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{
+				TriggerLabel: prop.Str("Actions"),
+				Actions: func() []menu.ActionItem {
+					return []menu.ActionItem{{ID: "copy", Label: "Copy", OnInvoke: func(string) { calls++ }}}
+				},
+			}, row)
+		})
+	}, testkit.WithReduceMotion(true))
+	h.Press(h.MustFind("Actions").Center(), 0)
+	pt := h.MustFind("Copy").Center()
+	h.MoveTo(pt)
+	h.Release(pt)
+	if calls != 1 {
+		t.Fatal("drag from embedded trigger did not select")
 	}
 }

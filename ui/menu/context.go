@@ -105,7 +105,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 	}
 
 	pointer := ui.ContextMenuBase(catcher, popupOpen)
-	drag := menuDrag(catcher)
+	drag := overlay.BindMenuDrag(catcher, false)
 	byKey := ui.NewSignal(false).OwnedWrite()
 	// A right click can follow a synchronous reopen from OnDismiss. The
 	// menu is then already open, but its source has changed.

@@ -335,3 +335,27 @@ func TestActionMenuPlacementTracksWrappedReason(t *testing.T) {
 	h.SettleFrames(2)
 	checkActionPlacement(t, h.Tester, ui.SideBottom)
 }
+
+func TestActionMenuDragAcrossPlacement(t *testing.T) {
+	title := ui.NewSignal("")
+	calls := 0
+	items := placementActions(9)
+	items[0].OnInvoke = func(string) { calls++ }
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(370, 0, 0, 480), s.Align(s.Start)).Children(func() {
+			menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Title: title.Get, Actions: func() []menu.ActionItem { return items }}, ui.Element{})
+		})
+	}, testkit.WithSize(1200, 780), testkit.WithReduceMotion(true))
+	h.Press(h.MustFind("Actions").Center(), 0)
+	h.Frame()
+	checkActionPlacement(t, h.Tester, ui.SideBottom)
+	title.Set("Available commands")
+	h.SettleFrames(2)
+	checkActionPlacement(t, h.Tester, ui.SideRight)
+	pt := h.MustFind("Command 1").Center()
+	h.MoveTo(pt)
+	h.Release(pt)
+	if calls != 1 {
+		t.Fatal("lost drag")
+	}
+}

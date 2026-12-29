@@ -99,7 +99,7 @@ func (p *actionPopup) mount(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader
 		panel.FocusRing(false)
 		placement.panel = panel
 		root.rootPanel = panel
-		root.press.begin(anchor.drag)
+		root.press.drag = anchor.drag
 		root.panel(m, panel, p.session.openActions, nil, pl.Side)
 	}, pl)
 }
@@ -219,6 +219,9 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	var firstFocus *initialMenuFocus
 	if root && o.focusFirst {
 		firstFocus = startMenuFocus(panel)
+	}
+	if !root {
+		o.press.drag.Panel(panel)
 	}
 	guard := attachKBRevealGuard(panel, m)
 	o.rows(m, panel, guard, holdHub, tokens, actions, layout, prefix, firstFocus)

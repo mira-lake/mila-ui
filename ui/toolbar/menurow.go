@@ -297,7 +297,7 @@ func (m *overflowMenu) row(
 					recoverAfterBlur()
 				}
 			})
-			buildItemPopup(m.c.Value(), m.mt, subParts, nil, readEntry, m.menuWidth, m.menuMaxHeight, m.onAction, panelTokens, canChoose, &target.panels)
+			buildItemPopup(m.c.Value(), m.mt, subParts, nil, readEntry, m.menuWidth, m.menuMaxHeight, m.onAction, panelTokens, canChoose, &target.panels, m.drag)
 		}
 	})
 }
