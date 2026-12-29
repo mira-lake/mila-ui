@@ -467,7 +467,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				// Track active row by identity across reorders/refreshes.
 				lastActiveKey := activeKey
 				pointerActive := false
-				var replacement string
+				unseen := false
 
 				ui.Show(func() bool { return len(ids()) == 0 }, func() {
 					ui.Text(func() string {
@@ -492,6 +492,22 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				}
 
 				var list *ui.ListElement[string, string]
+				revealIfUnseen := func() bool {
+					if !unseen || list == nil || !list.Valid() || *activePtr < 0 || *activePtr >= len(rowsSnap) {
+						return false
+					}
+					first, end := list.Visible()
+					if *activePtr >= first && *activePtr < end {
+						unseen = false
+						return false
+					}
+					align := s.Start
+					if *activePtr >= end {
+						align = s.End
+					}
+					list.ScrollTo(*activePtr, align)
+					return true
+				}
 
 				syncActive := func(idx int, scroll bool) {
 					*activePtr = idx
@@ -499,7 +515,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						lastActiveKey = clickRowKeyFor(rowsSnap[idx].ID)
 						activeKeySig.Set(lastActiveKey)
 						if scroll {
-							replacement = ""
+							unseen = false
 							pointerActive = false
 						}
 						if scroll && list != nil && list.Valid() {
@@ -621,7 +637,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							if !it.data.Disabled && env.s.core.TrackPointer(b.X+x, b.Y+y, true) {
 								if idx := filtercore.IndexByEnabledID(rowsSnap, rowID); idx >= 0 && *activePtr != idx {
 									pointerActive = true
-									replacement = ""
+									unseen = false
 									syncActive(idx, false)
 								}
 							}
@@ -683,7 +699,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						if key != lastActiveKey {
 							// Native type-ahead moved the selection independently of syncActive.
 							pointerActive = false
-							replacement = ""
+							unseen = false
 						}
 						*activePtr = idx
 						lastActiveKey = key
@@ -706,7 +722,14 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				}
 				// Several data updates may arrive before Visible reflects ScrollTo.
 				pendingReveal := false
-				ui.AfterFrame(func() { pendingReveal = false })
+				ui.AfterFrame(func() {
+					pendingReveal = false
+					if unseen && list != nil && list.Valid() {
+						if first, end := list.Visible(); *activePtr >= first && *activePtr < end {
+							unseen = false
+						}
+					}
+				})
 				initData := false
 				readers.WatchAny(func() any {
 					return menuRefreshKey{
@@ -745,8 +768,8 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					previous := lastActiveKey
 					pendingReveal = reveal
 					syncActive(*activePtr, reveal)
-					if lastActiveKey != previous {
-						replacement = lastActiveKey
+					if lastActiveKey != previous && lastActiveKey != "" {
+						unseen = true
 					}
 				})
 
@@ -766,10 +789,8 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						if ev.Repeat || lastActiveKey == "" {
 							return true
 						}
-						if replacement == lastActiveKey {
-							if first, end := list.Visible(); *activePtr < first || *activePtr >= end {
-								return true
-							}
+						if revealIfUnseen() {
+							return true
 						}
 						target := lastActiveKey
 						refreshLiveIfStale()
@@ -788,6 +809,9 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					}
 					if ev.Mods != 0 {
 						return false
+					}
+					if (ev.Key == ui.KeyDown || ev.Key == ui.KeyUp) && revealIfUnseen() {
+						return true
 					}
 					if ev.Key == ui.KeyPageDown || ev.Key == ui.KeyPageUp {
 						refreshLiveIfStale()

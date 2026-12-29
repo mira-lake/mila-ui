@@ -1,6 +1,7 @@
 package filter_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -294,6 +295,103 @@ func TestFilterPendingFieldsDoesNotStealMovedFocus(t *testing.T) {
 			case "overlay":
 				if !h.Focused("Overlay action") {
 					t.Fatal("fields resolve stole focus from overlay")
+				}
+			}
+		})
+	}
+}
+
+func TestClickMenuOffscreenReplacementRevealsOnKey(t *testing.T) {
+	for _, mode := range []string{"enter", "down", "up"} {
+		t.Run(mode, func(t *testing.T) {
+			var st filter.State
+			opts := make([]filter.Option, 24)
+			for i := range opts {
+				opts[i] = filter.Option{
+					ID:    fmt.Sprint(i),
+					Label: fmt.Sprintf("Choice %d", i),
+				}
+			}
+			fs := []filter.Field{{
+				ID: "f", Label: "Status", Kind: filter.Choice,
+				Operators: []filter.Operator{{ID: "eq"}},
+				Options:   opts,
+			}}
+			fieldsSig := ui.NewSignalFunc(fs, nil)
+			v := ui.NewSignalFunc([]filter.Condition(nil), nil)
+			calls := 0
+
+			h := testkit.New(t, func() {
+				filter.Editor(&st, v, fieldsSig, filter.Options{
+					MenuStyle: filter.ClickMenu,
+					OnChange: func(next []filter.Condition) {
+						calls++
+						v.Set(next)
+					},
+				})
+			}, testkit.WithSize(960, 520), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+
+			h.MustFocus("Add filter")
+			h.Key(0, ui.KeyDown)
+			h.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeyDown)
+			h.SettleFrames(2)
+
+			c1 := h.MustAccessByRole(ui.RoleMenuItemRadio, "Choice 1")
+			pt := ui.Point{X: c1.Bounds.X + c1.Bounds.W/2, Y: c1.Bounds.Y + c1.Bounds.H/2}
+			h.Scroll(pt, 0, 1200)
+			h.Frame()
+			if r, ok := h.AccessByRole(ui.RoleMenuItemRadio, "Choice 0"); ok && !r.Offscreen {
+				t.Fatal("expected Choice 0 offscreen")
+			}
+
+			nextOpts := append([]filter.Option(nil), opts...)
+			nextOpts[1].Disabled = true
+			nextFields := []filter.Field{{
+				ID: "f", Label: "Status", Kind: filter.Choice,
+				Operators: []filter.Operator{{ID: "eq"}},
+				Options:   nextOpts,
+			}}
+			fieldsSig.Set(nextFields)
+			h.Frame()
+
+			switch mode {
+			case "enter":
+				h.Key(0, ui.KeyEnter)
+				h.Frame()
+				if calls != 0 {
+					t.Fatalf("first Enter submitted offscreen replacement: calls=%d", calls)
+				}
+				r, ok := h.AccessByRole(ui.RoleMenuItemRadio, "Choice 0")
+				if !ok || r.Offscreen {
+					t.Fatalf("first Enter did not reveal Choice 0: present=%v offscreen=%v", ok, r.Offscreen)
+				}
+				h.Key(0, ui.KeyEnter)
+				if calls != 1 || len(v.Peek()) != 1 || v.Peek()[0].Values[0] != "0" {
+					t.Fatalf("second Enter did not commit Choice 0: calls=%d got=%+v", calls, v.Peek())
+				}
+			case "down":
+				h.Key(0, ui.KeyDown)
+				h.Frame()
+				r, ok := h.AccessByRole(ui.RoleMenuItemRadio, "Choice 0")
+				if !ok || r.Offscreen {
+					t.Fatalf("first Down did not reveal Choice 0: present=%v offscreen=%v", ok, r.Offscreen)
+				}
+				h.Key(0, ui.KeyEnter)
+				if calls != 1 || len(v.Peek()) != 1 || v.Peek()[0].Values[0] != "0" {
+					t.Fatalf("first Down skipped Choice 0: calls=%d got=%+v", calls, v.Peek())
+				}
+			case "up":
+				h.Key(0, ui.KeyUp)
+				h.Frame()
+				r, ok := h.AccessByRole(ui.RoleMenuItemRadio, "Choice 0")
+				if !ok || r.Offscreen {
+					t.Fatalf("first Up did not reveal Choice 0: present=%v offscreen=%v", ok, r.Offscreen)
+				}
+				h.Key(0, ui.KeyEnter)
+				if calls != 1 || len(v.Peek()) != 1 || v.Peek()[0].Values[0] != "0" {
+					t.Fatalf("first Up skipped Choice 0: calls=%d got=%+v", calls, v.Peek())
 				}
 			}
 		})
