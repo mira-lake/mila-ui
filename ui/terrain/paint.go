@@ -133,20 +133,27 @@ type terrainTickCache struct {
 	entries [15]terrainTickEntry
 }
 
-func (tc *terrainTickCache) layoutFor(p *ui.Painter, key terrainTickStyleKey, slot int, text string) *ui.TextLayout {
+func (tc *terrainTickCache) layoutFor(c *ui.Context, key terrainTickStyleKey, slot int, text string) *ui.TextLayout {
 	if tc.style != key {
 		tc.style = key
 		tc.attr = mygostyle.Of(mygostyle.Font(key.font), mygostyle.FontSize(key.size))
 		tc.entries = [15]terrainTickEntry{}
 	}
 	if tc.entries[slot].layout == nil || tc.entries[slot].text != text {
-		tc.entries[slot].layout = p.ShapeText(text, tc.attr, 0)
+		if key.rtl {
+			// ShapeText has no paragraph direction for neutral day and hour labels.
+			params := c.ShapeText("", tc.attr, 0).Params
+			params.Text, params.RTL = text, true
+			tc.entries[slot].layout = c.TextSystem().Layout(params)
+		} else {
+			tc.entries[slot].layout = c.ShapeText(text, tc.attr, 0)
+		}
 		tc.entries[slot].text = text
 	}
 	return tc.entries[slot].layout
 }
 
-func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool, style terrainPaintStyle) {
+func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable, rtl bool, style terrainPaintStyle) {
 	var font string
 	if nt := p.Theme(); nt != nil {
 		font = nt.Font
@@ -242,7 +249,7 @@ func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainSta
 		font:  font,
 		size:  style.caption,
 		scale: p.Scale(),
-		rtl:   ui.Untrack(c.Direction) == ui.RightToLeft,
+		rtl:   rtl,
 	}
 	if sys := c.TextSystem(); sys != nil {
 		tickKey.hasSys = true
@@ -257,7 +264,7 @@ func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainSta
 			// Cropped ticks can land on any shade of the value scale.
 			p.Fill(ui.Rect{X: x - 2, Y: y, W: tick.Box.W + 4, H: tick.Box.H}, style.tickFill, style.tickRadius)
 		}
-		p.Text(m.tickCache.layoutFor(p, tickKey, slot, tick.Text), x, y, style.tick)
+		p.Text(m.tickCache.layoutFor(c, tickKey, slot, tick.Text), x, y, style.tick)
 	}
 	for i, tick := range annotations.Days {
 		drawTick(i, tick)

@@ -51,6 +51,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		}
 		return effDisabled.Get() || ownUnavailable() || !c.WindowActive().Get() || reduced.Get() || visible && !shown.Get()
 	}
+	rtl := mount.WatchRTL(c, stage)
 	wave := ui.NewSignal(uint64(0)).OwnedWrite()
 	var (
 		accelerated bool
@@ -166,7 +167,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		unit := prop.ReadText(o.Unit)
 		sampledUnit = unit
 		_ = c.Locale()
-		_ = c.Direction()
+		_ = rtl.Get()
 		tok := tokens.Get()
 		z := size.Get()
 		snap := still()
@@ -233,7 +234,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 			a = m.annotations.layout(c, tok, s, o, m.scene(r.W, r.H, p.Now(), snap), m.annotationCell(off), sampledUnit, style.controls)
 		}
-		p.Clip(r, style.controlRadius, func() { paintTerrain(c, p, r, s, m, a, snap, off, style) })
+		p.Clip(r, style.controlRadius, func() { paintTerrain(c, p, r, s, m, a, snap, off, rtl.Peek(), style) })
 	})
 	stage.Children(func() {
 		ui.Row().Ref(&controls).Style(st.Position(st.Absolute), st.InsetEnd(4), st.Top(4), st.Gap(2)).Children(func() {
