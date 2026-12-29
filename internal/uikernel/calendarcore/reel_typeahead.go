@@ -91,8 +91,7 @@ func matchNumericTypeahead(sp ReelColSpec, query string, n int, draft time.Time,
 	case ReelColRelativeDay:
 		// Match day-of-month near current draft first.
 		curIdx := p.IndexFor(draft, ReelColRelativeDay)
-		for dist := 0; dist < min(sp.Count, 40); dist++ {
-			cand := (curIdx + dist) % sp.Count
+		for cand := curIdx; cand < min(sp.Count, curIdx+40); cand++ {
 			d, exists := p.relativeDayDate(cand)
 			if exists && d.Day() == n && DayAllowed(d, p.MinDay, p.MaxDay, p.Constraints) {
 				return cand, true

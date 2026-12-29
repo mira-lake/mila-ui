@@ -557,3 +557,12 @@ func TestMatchTypeaheadRelativeDaySkipsMissingCivilDay(t *testing.T) {
 		t.Fatalf("MatchTypeahead(\"thu\") = slot %d (%v, exists=%v), want slot for 2012-01-05", idx, got, exists)
 	}
 }
+
+func TestRelativeDayTypeaheadStopsAtUpperBound(t *testing.T) {
+	end := utcDay(2026, 12, 31)
+	p := NewReelDomain(end, reelRelative, Constraints{Min: utcDay(2025, 1, 1), Max: end}, true, false, 5)
+	cols, _ := p.Columns()
+	if i, ok := MatchTypeahead(cols[0], "1", end, p, ReelTypeaheadLabels{}); ok {
+		t.Fatalf("wrapped to slot %d", i)
+	}
+}
