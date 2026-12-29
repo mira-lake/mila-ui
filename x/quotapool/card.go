@@ -313,8 +313,12 @@ func (card *detail) closeButton() {
 	btn := button.IconButton(label, icons.X(),
 		button.Style{Variant: button.Quiet, Size: button.Small}).Key("quotapool-card-close")
 	card.tooltip(btn, label)
-	bindAction(btn, func() cardAction { return card.owner() }, func() bool { return card.available() }, func(bool) {
+	bindAction(btn, func() cardAction { return card.owner() }, func() bool { return card.available() }, func(pointer bool) {
 		if card.onClose != nil && (card.showCloseLive == nil || ui.Untrack(card.showCloseLive)) {
+			if !pointer && card.item != nil {
+				card.item.escape()
+				return
+			}
 			card.onClose()
 		}
 	})

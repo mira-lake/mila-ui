@@ -547,3 +547,19 @@ func TestRailRefreshAfterOpenChange(t *testing.T) {
 		f.checkRefreshes(t)
 	}
 }
+
+func TestRailCloseRestoresFocus(t *testing.T) {
+	var state quotapool.RailState
+	h := testkit.New(t, func() {
+		quotapool.Rail(&state, []quotapool.Pool{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, quotapool.RailOptions{})
+	}, testkit.WithSize(680, 500), testkit.WithReduceMotion(false))
+	h.SetLocale("en")
+	h.MustClick("Second")
+	h.Advance(time.Second)
+	h.MustFocus("Close quota details")
+	h.Key(0, ui.KeyEnter)
+	h.Advance(time.Second)
+	if state.OpenID() != "" || !h.Focused("Second") {
+		t.Fatalf("close did not restore focus, open=%q", state.OpenID())
+	}
+}
