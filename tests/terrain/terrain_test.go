@@ -606,3 +606,25 @@ func TestActivityTerrainPaletteAcrossAppearances(t *testing.T) {
 		})
 	}
 }
+
+func TestActivityTerrainResetButtonKeyboard(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		s := terrainFixture(t)
+		tt := newReducedPlotTester(t, func() {
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{})
+		}, 800, 600)
+		tt.SetLocale("en")
+		s.SetSelected("hour-37")
+		tt.Frame()
+		for i := 0; i < 12 && !tt.Focused("Reset view"); i++ {
+			tt.Key(0, ui.KeyTab)
+		}
+		if !tt.Focused("Reset view") || s.Selected == "" {
+			t.Fatal("expected a focused reset button with an active selection")
+		}
+		tt.Key(0, key)
+		if s.Selected != "" {
+			t.Errorf("reset with %v retained selection %q", key, s.Selected)
+		}
+	}
+}

@@ -131,3 +131,26 @@ func TestTerrainScopedPalette(t *testing.T) {
 		}
 	}
 }
+
+func TestActivityTerrainZoomButtonKeyboard(t *testing.T) {
+	s := terrainFixture(t)
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{})
+	}, 800, 600)
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, tc := range []struct {
+		label string
+		key   ui.Key
+	}{{"Zoom in", ui.KeyEnter}, {"Zoom out", ui.KeySpace}} {
+		if err := tt.Focus(tc.label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		before := bytes.Clone(tt.Image().Pix)
+		tt.Key(0, tc.key)
+		if bytes.Equal(before, tt.Image().Pix) {
+			t.Errorf("%q did not change the terrain", tc.label)
+		}
+	}
+}

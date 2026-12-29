@@ -144,52 +144,20 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 		m.refresh()
 		return true
 	})
-	shortcut := func(mod ui.Modifiers, key ui.Key, fn func()) {
-		stage.OnShortcut(mod, key, func() {
-			if ready() && stage.Focused() {
-				m.cancelDrag()
-				fn()
-				m.refresh()
-			}
-		})
+	beginNavigation := func() {
+		m.cancelDrag()
+		m.keyboard, m.hovering = true, false
 	}
-	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd} {
-		shortcut(0, key, func() {
-			m.keyboard = true
-			m.hovering = false
-			if m.Highlight < 0 && m.Fly >= 0 {
-				m.Highlight = m.Fly
-			}
-			if m.Highlight < 0 {
-				m.Highlight = 0
-				if key == ui.KeyEnd {
-					m.Highlight = 23
-				}
-				return
-			}
-			day, hour := m.Highlight/24, m.Highlight%24
-			switch key {
-			case ui.KeyLeft:
-				hour = max(0, hour-1)
-			case ui.KeyRight:
-				hour = min(23, hour+1)
-			case ui.KeyUp:
-				day = max(0, day-1)
-			case ui.KeyDown:
-				day = min(6, day+1)
-			case ui.KeyHome:
-				hour = 0
-			case ui.KeyEnd:
-				hour = 23
-			}
-			m.Highlight = day*24 + hour
-		})
-	}
-	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown} {
-		shortcut(ui.Shift, key, func() {
-			m.keyboard = true
-			m.hovering = false
-			switch key {
+	stage.OnKey(func(ev ui.KeyEvent) bool {
+		if !stage.Focused() || !ready() || (ev.Mods != 0 && ev.Mods != ui.Shift) {
+			return false
+		}
+		switch {
+		case ev.Key == ui.KeyEqual:
+			m.cancelDrag()
+			m.Target.Zoom = min(3, m.Target.Zoom*1.2)
+		case ev.Mods == ui.Shift:
+			switch ev.Key {
 			case ui.KeyLeft:
 				m.orbit(s, .15, 0)
 			case ui.KeyRight:
@@ -198,18 +166,55 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 				m.orbit(s, 0, .1)
 			case ui.KeyDown:
 				m.orbit(s, 0, -.1)
+			default:
+				return false
 			}
-		})
-	}
-	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
-		shortcut(0, key, func() {
-			m.keyboard = true
-			m.hovering = false
-			m.activate(s, m.annotationCell(false), o)
-		})
-	}
-	shortcut(0, ui.KeyEqual, func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })
-	shortcut(ui.Shift, ui.KeyEqual, func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })
-	shortcut(0, ui.KeyMinus, func() { m.Target.Zoom = max(.7, m.Target.Zoom/1.2) })
+			beginNavigation()
+		case ev.Key == ui.KeyMinus:
+			m.cancelDrag()
+			m.Target.Zoom = max(.7, m.Target.Zoom/1.2)
+		default:
+			switch ev.Key {
+			case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
+				beginNavigation()
+				m.moveHighlight(ev.Key)
+			case ui.KeyEnter, ui.KeySpace:
+				beginNavigation()
+				m.activate(s, m.annotationCell(false), o)
+			default:
+				return false
+			}
+		}
+		m.refresh()
+		return true
+	})
+}
 
+func (m *terrainMotion) moveHighlight(key ui.Key) {
+	if m.Highlight < 0 && m.Fly >= 0 {
+		m.Highlight = m.Fly
+	}
+	if m.Highlight < 0 {
+		m.Highlight = 0
+		if key == ui.KeyEnd {
+			m.Highlight = 23
+		}
+		return
+	}
+	day, hour := m.Highlight/24, m.Highlight%24
+	switch key {
+	case ui.KeyLeft:
+		hour = max(0, hour-1)
+	case ui.KeyRight:
+		hour = min(23, hour+1)
+	case ui.KeyUp:
+		day = max(0, day-1)
+	case ui.KeyDown:
+		day = min(6, day+1)
+	case ui.KeyHome:
+		hour = 0
+	case ui.KeyEnd:
+		hour = 23
+	}
+	m.Highlight = day*24 + hour
 }
