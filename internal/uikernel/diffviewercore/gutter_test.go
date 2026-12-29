@@ -179,6 +179,11 @@ func TestProjectGutterBands(t *testing.T) {
 	if len(uBands) < 1 || uBands[0].Rect.H != 40 {
 		t.Fatalf("wrapped unified band with annotation should clamp to 40, got %+v", uBands)
 	}
+	native := func(Side, int, float32) int { return 0 }
+	uBands = ProjectGutterBands(uBands, uParams, hunks[:1], ann, uLineTop, native)
+	if len(uBands) < 2 || uBands[0].Rect.H != 40 || uBands[1].Rect.H != 60 {
+		t.Fatalf("native heights with and without annotations: %+v", uBands)
+	}
 }
 
 func TestEmptyOldFillerAndStripes(t *testing.T) {

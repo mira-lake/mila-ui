@@ -17,10 +17,14 @@ func TestLongGutterLineResizeAllocations(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Box().Style(style.Size(100)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			width := float32(100)
+			var rows int
 			allocs := testing.AllocsPerRun(3, func() {
 				width++
-				cache.wrappedRows(p, buf, 0, style.FontSize(14), width, 16)
+				rows = cache.wrappedRows(p, buf, 0, style.FontSize(14), width, 16)
 			})
+			if rows != 0 {
+				t.Errorf("long line requested %d rows instead of native height", rows)
+			}
 			if allocs > 4 {
 				t.Errorf("reshaping long gutter line on resize: %g allocations", allocs)
 			}
