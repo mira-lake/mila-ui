@@ -20,15 +20,21 @@ func TestHiddenReplacementRetiresPendingDrop(t *testing.T) {
 	checkPendingDrop(t, false, []string{"hide", "replace"})
 }
 
+func TestHiddenSingleFileReplacement(t *testing.T) {
+	for _, op := range []string{"add", "enqueue", "png", "path", "close"} {
+		t.Run(op, func(t *testing.T) { checkPendingDrop(t, false, []string{"hide", op, "show"}) })
+	}
+}
+
 func TestPendingDropSequences(t *testing.T) {
 	const count = 48
 	for seed := range count {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			standalone := seed%2 == 0
 			r := rand.New(rand.NewPCG(532, uint64(seed)))
-			choices := []string{"hide", "show", "hide", "show", "replace", "clear", "draft"}
+			choices := []string{"hide", "show", "hide", "show", "replace", "clear", "add", "enqueue", "png", "path", "close", "draft"}
 			if standalone {
-				choices = choices[:6]
+				choices = choices[:len(choices)-1]
 			}
 			var steps []string
 			for range 1 + r.IntN(8) {
@@ -97,6 +103,9 @@ func checkPendingDrop(t *testing.T, standalone bool, steps []string) {
 		pending := true
 		name := ""
 		for i, op := range steps {
+			if files.Closed() {
+				break
+			}
 			switch op {
 			case "hide", "show":
 				show(op == "show")
@@ -105,6 +114,51 @@ func checkPendingDrop(t *testing.T, standalone bool, steps []string) {
 				text = fmt.Sprintf("draft%d", i)
 				st.ReplaceDraft(text)
 				h.Frame()
+			case "close":
+				pending = false
+				files.Close()
+				name = ""
+			case "add", "png", "path", "enqueue":
+				if op == "enqueue" {
+					// A hidden draft cannot drain, so the newer host selection lands first.
+					if !standalone {
+						show(false)
+					}
+					probe.releaseWorker()
+					files.FlushAsync()
+					if standalone && pending && enabled.Peek() {
+						want = append(want, "files old.png")
+					}
+					for _, prefix := range []string{"first", "second"} {
+						name = fmt.Sprintf("%s%d.png", prefix, i)
+						if !files.EnqueuePNGBytes(nil, name, tinyTestPNG(t), dropzone.BatchOptions{}) {
+							t.Fatal("enqueue")
+						}
+						if enabled.Peek() {
+							want = append(want, "files "+name)
+						}
+					}
+					files.FlushAsync()
+				} else {
+					name = fmt.Sprintf("new%d.txt", i)
+					switch op {
+					case "png":
+						name = fmt.Sprintf("new%d.png", i)
+						files.AddPNGBytes(name, tinyTestPNG(t))
+					case "add":
+						files.AddCandidates([]dropzone.Candidate{{Name: name, Data: []byte(name)}})
+					case "path":
+						next := filepath.Join(filepath.Dir(path), name)
+						if err := os.WriteFile(next, []byte(name), 0600); err != nil {
+							t.Fatal(err)
+						}
+						files.AddPaths([]string{next})
+					}
+					if enabled.Peek() {
+						want = append(want, "files "+name)
+					}
+				}
+				pending = false
 			case "replace", "clear":
 				pending = false
 				name = ""
@@ -138,7 +192,7 @@ func checkPendingDrop(t *testing.T, standalone bool, steps []string) {
 		}
 		rows := files.Summaries()
 		valid := len(rows) == 0 && name == "" || len(rows) == 1 && rows[0].Name == name
-		if !pending && name != "" {
+		if !pending && name != "" && files.HasItem("new") {
 			b, ok := files.ItemData("new")
 			valid = valid && ok && string(b) == name
 		}

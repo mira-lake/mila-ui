@@ -221,7 +221,7 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o Batch
 	s.inputRevision++
 	s.preparationInput, s.preparationEpoch = s.inputRevision, s.core.Epoch()
 	s.asyncMu.Lock()
-	batch := &asyncPreparedBatch{cancel: make(chan struct{}), lease: lease, options: o, previewID: previewID}
+	batch := &asyncPreparedBatch{order: s.inputRevision, cancel: make(chan struct{}), lease: lease, options: o, previewID: previewID}
 	if o.Done == s.draft {
 		batch.draft = o.Done
 	}
@@ -250,6 +250,7 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o Batch
 }
 
 type asyncPreparedBatch struct {
+	order      uint64
 	draft      <-chan struct{}
 	cancel     chan struct{}
 	previewID  string
@@ -382,7 +383,7 @@ func (s *State) drainAsync() bool {
 		var added []dropzonecore.Entry
 		epoch := s.core.Epoch()
 		if len(batch.candidates) > 0 {
-			added, epoch = s.commitCandidates(batch.candidates, nil)
+			added, epoch = s.commitCandidates(batch.candidates, nil, batch.order)
 			applied = true
 		} else if batch.errorKey != "" {
 			s.setBuiltinError(batch.errorKey, nil)

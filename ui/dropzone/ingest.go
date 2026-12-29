@@ -58,7 +58,7 @@ func (s *State) AddCandidates(incoming []Candidate) []Item {
 	}
 	offered := make(map[*ui.Bitmap]*candidatePreparation)
 	batch := s.stageCandidates(incoming, offered)
-	added, _ := s.commitCandidates(batch, offered)
+	added, _ := s.commitCandidates(batch, offered, 0)
 	if len(added) == 0 {
 		return nil
 	}
@@ -159,7 +159,7 @@ func (s *State) stageCandidates(incoming []Candidate, offered map[*ui.Bitmap]*ca
 
 // Queued batches own their data and previews. Only public candidates
 // need staging to isolate caller edits and track replaced thumbnails.
-func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]*candidatePreparation) ([]dropzonecore.Entry, uint64) {
+func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]*candidatePreparation, order uint64) ([]dropzonecore.Entry, uint64) {
 	single := s.rules.SingleFile
 	upload := s.rules.OnUpload
 	admitter := s.batchAdmitter()
@@ -270,11 +270,12 @@ func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]
 
 	if offered != nil {
 		s.inputRevision++
+		order = s.inputRevision
 	}
-	if single && offered != nil {
-		// Ordered preparation may still contain newer selections. An imperative
-		// replacement supersedes all preparation already queued by the view.
-		s.cancelPreparation()
+	if single {
+		// A parked draft can be overtaken by a later input. Supersede
+		// earlier batches only after the replacement passes validation.
+		s.discardBatches(func(b *asyncPreparedBatch) bool { return b.order < order })
 	}
 	for i := range added {
 		s.admit(&added[i])
