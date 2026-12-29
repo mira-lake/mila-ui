@@ -405,18 +405,26 @@ func TestEmbeddedPresetRepeatCannotAccept(t *testing.T) {
 }
 
 func TestStopRespectsHostFocus(t *testing.T) {
-	for _, how := range []string{"host", "cancel", "request"} {
+	for _, how := range []string{"host", "cancel", "request", "request stop", "posted stop", "posted resolve"} {
 		t.Run(how, func(t *testing.T) {
 			var s inlineedit.State
 			selectText(t, &s, "Old", 0, 3)
 			resolve(t, &s, begin(t, &s), "")
 			var host ui.Element
+			var c *ui.Context
+			var request inlineedit.Request
 			h := testkit.New(t, func() {
+				c = ui.Current()
 				host = ui.TextInput(ui.NewSignal("")).Label("Host")
 				inlineedit.View(&s, "Old", inlineedit.Options{
 					Embedded: true,
 					OnRequest: func(r inlineedit.Request) {
-						if how == "request" {
+						request = r
+						switch how {
+						case "request stop":
+							s.Stop()
+							host.Focus()
+						case "request":
 							resolve(t, &s, r, "")
 							host.Focus()
 						}
@@ -434,6 +442,15 @@ func TestStopRespectsHostFocus(t *testing.T) {
 				s.Stop()
 			case "cancel":
 				h.MustClick("Stop")
+			case "posted stop", "posted resolve":
+				c.Post(func() {
+					if how == "posted stop" {
+						s.Stop()
+					} else {
+						resolve(t, &s, request, "")
+					}
+					host.Focus()
+				})
 			}
 			h.SettleFrames(2)
 			if !h.Focused("Host") {

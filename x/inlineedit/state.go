@@ -223,7 +223,6 @@ func (s *State) Begin() (Request, error) {
 	s.attempt++
 	r := Request{ID: s.serial, Text: s.selected, Instruction: s.instruction().Peek(), Selection: s.selection, Attempt: s.attempt, owner: s}
 	s.pending, s.phase, s.preview, s.problem = r, Generating, nil, ""
-	s.focusBar = s.focusBar || s.view != nil && s.view.panel.Valid() && ui.Untrack(s.view.panel.FocusWithin)
 	s.notify()
 	return r, nil
 }
@@ -290,7 +289,6 @@ func (s *State) Resolve(r Request, comparison *textdiff.Comparison) error {
 	s.proposal, s.preview, s.pending, s.phase = comparison, nil, Request{}, Review
 	s.readRevision = false
 	s.cancelJob = nil
-	s.focusBar = s.focusBar || s.view != nil && s.view.panel.Valid() && ui.Untrack(s.view.panel.FocusWithin)
 	s.notify()
 	return nil
 }
@@ -303,7 +301,6 @@ func (s *State) Fail(r Request, message string) bool {
 	}
 	s.preview, s.pending, s.phase, s.problem = nil, Request{}, Failed, message
 	s.cancelJob = nil
-	s.focusBar = s.focusBar || s.view != nil && s.view.panel.Valid() && ui.Untrack(s.view.panel.FocusWithin)
 	s.notify()
 	return true
 }
@@ -322,7 +319,6 @@ func (s *State) Stop() (Request, bool) {
 	if s.proposal != nil {
 		s.phase = Review
 	}
-	s.focusBar = s.view != nil && s.view.panel.Valid() && ui.Untrack(s.view.panel.FocusWithin)
 	s.notify()
 	return r, true
 }

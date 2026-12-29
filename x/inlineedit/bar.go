@@ -120,10 +120,16 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 			v.state.revision().Get()
 			return v.state.interactionKey()
 		}
-		// Stop the native caret while the field still belongs to the panel,
-		// before a phase change replaces its controls.
+		// Sample focus just before replacing the controls. The host can move
+		// it later in the same event that changed the phase.
 		ui.Watch(key, func(_, _ uint64) {
-			if active != nil && active.target != v.state.interaction() && active.field != nil && active.field.Valid() {
+			if active == nil || active.target == v.state.interaction() {
+				return
+			}
+			if v.state.phase != Idle && panel.FocusWithin() {
+				v.state.focusBar = true
+			}
+			if active.field != nil && active.field.Valid() {
 				active.field.ReadOnly(true)
 			}
 		})
