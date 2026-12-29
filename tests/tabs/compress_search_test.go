@@ -1453,3 +1453,52 @@ func TestSearchOpenSubmitSkipsRecent(t *testing.T) {
 		t.Fatalf("selection %q recent reads %d", selected.Peek(), calls)
 	}
 }
+
+func TestSearchRestoreCallbackClearedDuringSubmit(t *testing.T) {
+	opts := &tabs.TabSearchOptions{Label: prop.Str("Search tabs"), OnRestoreClosed: func(string) { t.Fatal("called stale restore") }}
+	clear := false
+	opts.RecentlyClosed = func() []tabs.TabSearchEntry {
+		if clear {
+			opts.OnRestoreClosed = nil
+		}
+		return []tabs.TabSearchEntry{{ID: "closed", Label: "Archived Doc"}}
+	}
+	h := testkit.New(t, func() { tabs.Tabs(ui.NewSignal("a"), gestureItems(), tabs.Options{Search: opts}) }, testkit.WithSize(600, 420), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Advance(time.Second)
+	h.MustClick("Search tabs")
+	h.Frame()
+	h.Type("Archived")
+	h.Frame()
+	clear = true
+	h.Key(0, ui.KeyEnter)
+	if opts.OnRestoreClosed != nil {
+		t.Fatal("submit did not read recent entries")
+	}
+}
+
+func TestSearchPendingRecentDoesNotSubmitHiddenResult(t *testing.T) {
+	selected := ui.NewSignal("a")
+	var src *ui.AsyncSource[[]tabs.TabSearchEntry]
+	h := testkit.New(t, func() {
+		recent, s := ui.NewAsyncSource[[]tabs.TabSearchEntry]()
+		src = s
+		tabs.Tabs(selected, gestureItems(), tabs.Options{Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs"), RecentlyClosed: recent.Get, OnRestoreClosed: func(string) {}}})
+	}, testkit.WithSize(600, 420), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Advance(time.Second)
+	h.MustClick("Search tabs")
+	h.Frame()
+	h.Type("Bravo")
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	if selected.Peek() != "a" {
+		t.Fatal("submitted a hidden result")
+	}
+	src.Resolve(nil)
+	h.SettleFrames(2)
+	h.Key(0, ui.KeyEnter)
+	if selected.Peek() != "b" {
+		t.Fatal("visible result was not submitted")
+	}
+}

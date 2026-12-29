@@ -294,9 +294,13 @@ func (h *tabSearchHost) submit(st *tabsState) {
 		return
 	}
 	recent := readers.UntrackValue(func() []TabSearchEntry { return resolveSearchRecent(st.searchOpts) })
-	kind, id = tabscore.ResolveSearchSubmit(&h.core, nil, recentEntryList(recent), st.isDisabledPeek(), true)
+	if !st.alive || st.searchOpts == nil {
+		return
+	}
+	restore := st.searchOpts.OnRestoreClosed
+	h.syncCoreOpenQuery()
+	kind, id = tabscore.ResolveSearchSubmit(&h.core, nil, recentEntryList(recent), st.isDisabledPeek(), restore != nil)
 	if kind == tabscore.SearchSubmitRecent {
-		restore := st.searchOpts.OnRestoreClosed
 		h.close(st, false)
 		restore(id)
 	}
@@ -546,7 +550,9 @@ func mountTabSearchPopover(st *tabsState) {
 								if (preedit != nil && preedit.Marked()) || (ed.Valid() && ui.Untrack(ed.Composing)) {
 									return
 								}
-								st.search.submit(st)
+								if filteredMemo.Peek() != nil {
+									st.search.submit(st)
+								}
 							})
 							if st.search.core.ConsumeJustOpened() {
 								ed.Focus(ui.FocusOptions{PreventScroll: true})

@@ -224,6 +224,7 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 		case ui.InputPointerUp:
 			if ev.Button == 0 {
 				if pressGen != row.pressGen {
+					reject()
 					pointer, primary, released, canceled = false, false, false, false
 					return
 				}
@@ -261,6 +262,7 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 			case ui.PointerRelease:
 				if ev.Button == 0 {
 					if pressGen != row.pressGen {
+						reject()
 						pointer, primary, released, canceled = false, false, false, false
 						return
 					}
@@ -286,6 +288,7 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 				focused = ui.Untrack(tab.Focused)
 			} else {
 				if pressGen != row.pressGen {
+					reject()
 					pointer, primary, released, canceled = false, false, false, false
 					return
 				}

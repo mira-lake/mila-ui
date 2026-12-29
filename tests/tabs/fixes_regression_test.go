@@ -1766,3 +1766,35 @@ func shiftedRectPixelDiff(a *image.RGBA, ra ui.Rect, b *image.RGBA, rb ui.Rect) 
 	}
 	return diff
 }
+
+func TestTabPressInterruptedOnBlankSpace(t *testing.T) {
+	for _, mode := range []string{"static", "reorder"} {
+		t.Run(mode, func(t *testing.T) {
+			selected := ui.NewSignal("a")
+			opts := tabs.Options{Variant: tabs.Deck}
+			if mode == "reorder" {
+				opts.OnReorder = func(string, int) {}
+			}
+			h := testkit.New(t, func() { tabs.Tabs(selected, gestureItems(), opts) }, testkit.WithSize(640, 240), testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+			x, y, _ := tabCenter(t, h, "Bravo")
+			blank := pt(580, 200)
+			h.PressButton(pt(x, y), 0, 1)
+			if mode == "reorder" {
+				h.MoveTo(pt(x+20, y))
+			}
+			h.PressButton(blank, 2, 1)
+			h.Frame()
+			h.MoveTo(pt(x, y))
+			h.ReleaseButton(pt(x, y), 0)
+			h.ReleaseButton(pt(x, y), 2)
+			if selected.Peek() != "a" {
+				t.Fatal("interrupted press selected tab")
+			}
+			h.MustClick("Bravo")
+			if selected.Peek() != "b" {
+				t.Fatal("fresh click blocked")
+			}
+		})
+	}
+}
