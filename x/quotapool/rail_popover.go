@@ -113,10 +113,9 @@ func (item *railItem) escape() {
 	if r.hovered != nil {
 		r.state.core.SuppressHover = r.hovered.key
 	}
+	// The host may choose another target in OnOpenChange.
+	item.face.Focus(ui.FocusOptions{PreventScroll: true})
 	r.dismiss(true)
-	if item.available() && r.state.peek().id == "" {
-		item.face.Focus(ui.FocusOptions{PreventScroll: true})
-	}
 }
 
 func (item *railItem) mountPanel(panel ui.Element, layout metercore.PopoverLayout) {
