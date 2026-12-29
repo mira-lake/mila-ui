@@ -152,7 +152,7 @@ func swatchesStrip(
 				}
 				store.applyFocusIfAdopted(peekSwatches(), drag, editableFn, canMutateFn)
 				c.Post(func() {
-					if !alive || store.pendingFocus == nil {
+					if !alive || store.pendingFocus != f {
 						return
 					}
 					store.applyFocusIfAdopted(peekSwatches(), drag, editableFn, canMutateFn)
