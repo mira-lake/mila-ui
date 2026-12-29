@@ -434,7 +434,6 @@ func (s *State) releasePanel() {
 	s.rootGeneration++
 	s.discardPreedit()
 	s.save.clearEffects()
-	s.save.lastAutoSave = false
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
 	s.pendingPreview = ""
@@ -494,6 +493,7 @@ func (s *State) detach() {
 	s.save.begin()
 	defer s.save.end()
 	s.releasePanel()
+	s.save.lastAutoSave = false
 	// A receipt can still confirm the submitted text, but the old host
 	// must not receive another write after unmount.
 	for _, q := range s.save.paths {
