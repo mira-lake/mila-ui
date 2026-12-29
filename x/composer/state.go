@@ -265,6 +265,8 @@ type completionState struct {
 }
 
 type attachmentState struct {
+	editSequence         uint64
+	editStart, editEnd   int
 	detachedRules        dropzone.Rules
 	transferring         *dropzone.State
 	transferVersion      uint64

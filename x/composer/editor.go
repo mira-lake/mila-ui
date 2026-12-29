@@ -118,6 +118,11 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 		return
 	}
 	rawDisplay := state.ed.editorText
+	state.att.editSequence++
+	state.att.editStart, state.att.editEnd = -1, -1
+	if before.known {
+		state.att.editStart, state.att.editEnd = state.ed.pillProj.DisplaySelectionToCanon(before.start, before.end)
+	}
 	state.ed.lastEditorText = rawDisplay
 	prevText := state.Text
 	beforeRefs := state.ed.refs

@@ -21,9 +21,10 @@ type attachmentAnchor struct {
 }
 
 type pendingFileAnchor struct {
-	startRune   int
-	endRune     int
-	textAtPaste string
+	startRune    int
+	endRune      int
+	textAtPaste  string
+	editSequence uint64
 }
 
 type pendingTextAnchor struct {
@@ -36,6 +37,7 @@ type pendingTextAnchor struct {
 	startRune    int
 	endRune      int
 	textAtPaste  string
+	editSequence uint64
 }
 
 // AnchorToken returns the inline draft anchor token (for example "[截图1]" or
@@ -231,9 +233,10 @@ func queuePendingFileAnchor(state *State, selStart, selEnd int) {
 		return
 	}
 	state.att.pendingFileAnchors = append(state.att.pendingFileAnchors, pendingFileAnchor{
-		startRune:   selStart,
-		endRune:     selEnd,
-		textAtPaste: state.Text,
+		startRune:    selStart,
+		endRune:      selEnd,
+		textAtPaste:  state.Text,
+		editSequence: state.att.editSequence,
 	})
 }
 
@@ -257,12 +260,13 @@ func queuePendingTextAnchor(state *State, id, category, label string, selStart, 
 		return
 	}
 	state.att.pendingTextAnchors = append(state.att.pendingTextAnchors, pendingTextAnchor{
-		id:          id,
-		category:    category,
-		label:       label,
-		startRune:   selStart,
-		endRune:     selEnd,
-		textAtPaste: state.Text,
+		id:           id,
+		category:     category,
+		label:        label,
+		startRune:    selStart,
+		endRune:      selEnd,
+		textAtPaste:  state.Text,
+		editSequence: state.att.editSequence,
 	})
 }
 
@@ -390,14 +394,29 @@ func fileAnchorRequest(item dropzone.ItemSummary, req pendingFileAnchor, files *
 	if item.Category == dropzone.CategoryImage || item.Thumbnail != nil {
 		category = "image"
 	}
-	return pendingTextAnchor{id: item.ID, label: item.Name, category: category, startRune: req.startRune, endRune: req.endRune, textAtPaste: req.textAtPaste, fileEpoch: files.Epoch(), fileSource: weak.Make(files)}
+	return pendingTextAnchor{
+		id: item.ID, label: item.Name, category: category,
+		startRune: req.startRune, endRune: req.endRune,
+		textAtPaste: req.textAtPaste, editSequence: req.editSequence,
+		fileEpoch: files.Epoch(), fileSource: weak.Make(files),
+	}
 }
 
 // Keep a captured range on an unchanged flank. If edits overlap it,
 // insert at the caret without replacing a later selection.
 func (p pendingTextAnchor) placement(s *State) (int, int) {
-	if p.textAtPaste == s.Text {
+	caret := func() (int, int) {
+		_, at := s.TextSelection()
+		return at, at
+	}
+	selected := p.startRune != p.endRune
+	if p.textAtPaste == s.Text && (!selected || p.editSequence == s.att.editSequence) {
 		return p.startRune, p.endRune
+	}
+	// Equal flanks alone cannot distinguish surviving text from a
+	// replacement with the same prefix. Require a known disjoint input.
+	if selected && (s.att.editSequence != p.editSequence+1 || s.att.editStart < 0) {
+		return caret()
 	}
 	old, next := []rune(p.textAtPaste), []rune(s.Text)
 	limit := min(len(old), len(next))
@@ -410,16 +429,15 @@ func (p pendingTextAnchor) placement(s *State) (int, int) {
 		suffix++
 	}
 	if prefix+suffix <= limit {
-		if prefix > 0 && prefix >= p.endRune {
+		if prefix > 0 && prefix >= p.endRune && (!selected || s.att.editStart >= p.endRune) {
 			return p.startRune, p.endRune
 		}
-		if suffix > 0 && len(old)-suffix <= p.startRune {
+		if suffix > 0 && len(old)-suffix <= p.startRune && (!selected || s.att.editEnd <= p.startRune) {
 			delta := len(next) - len(old)
 			return p.startRune + delta, p.endRune + delta
 		}
 	}
-	_, at := s.TextSelection()
-	return at, at
+	return caret()
 }
 
 func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, files *dropzone.State, o resolvedOptions) bool {
@@ -429,7 +447,7 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 		batch := queued[:0]
 		for len(queued) > 0 {
 			req := queued[0]
-			if req.startRune != first.startRune || req.endRune != first.endRune || req.textAtPaste != first.textAtPaste {
+			if req.startRune != first.startRune || req.endRune != first.endRune || req.textAtPaste != first.textAtPaste || req.editSequence != first.editSequence {
 				break
 			}
 			queued = queued[1:]

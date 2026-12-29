@@ -639,7 +639,7 @@ func strokeRoundedDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, width fl
 // addition cannot consume this placement while preparation is in flight.
 func (b *composerBinding) attachmentBatch(files *dropzone.State, start, end int) dropzone.BatchOptions {
 	st := b.state
-	req := pendingFileAnchor{startRune: start, endRune: end, textAtPaste: st.Text}
+	req := pendingFileAnchor{startRune: start, endRune: end, textAtPaste: st.Text, editSequence: st.att.editSequence}
 	rev := st.ed.draftRevision
 	current := func() bool {
 		return b.enabled() && !readers.PeekBool(b.o.ReadOnly) && readers.PeekBool(b.o.Attachments.Enabled) &&
