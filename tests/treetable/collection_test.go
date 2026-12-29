@@ -598,3 +598,39 @@ func TestBulkSelectionKeepsButtonFocus(t *testing.T) {
 		t.Fatal("fresh activation lost")
 	}
 }
+
+func TestBatchExitVetoDoesNotArmNextExit(t *testing.T) {
+	st, err := treetable.NewState([]treetable.Row{{ID: "a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	st.SetAllChecked(true)
+	calls := 0
+	batch := ui.NewSignal(true)
+	veto := true
+	h := testkit.New(t, func() {
+		ui.Watch(batch.Get, func(active, _ bool) {
+			if !active && veto {
+				batch.Set(true)
+			}
+		})
+		treetable.CollectionView(st, []ui.TableColumn{{ID: "name"}}, nil, treetable.CollectionOptions{
+			BatchMode: batch, BatchExitLabel: prop.Str("Done"),
+			Tree: treetable.Options{OnSelectionChange: func() { calls++ }},
+		})
+	}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
+	h.MustClick("Done")
+	h.Frame()
+	if !batch.Peek() {
+		t.Fatal("veto failed")
+	}
+	calls = 0
+	veto = false
+	st.SetChecked("a", true)
+	batch.Set(false)
+	h.Frame()
+	if calls != 0 {
+		t.Fatalf("programmatic exit notified %d times", calls)
+	}
+}

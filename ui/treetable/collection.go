@@ -282,6 +282,8 @@ func mountCollectionView(
 							if !next {
 								userBatchExit = true
 								o.BatchMode.Set(false)
+								ui.Flush()
+								userBatchExit = false
 								return
 							}
 							o.BatchMode.Set(true)
