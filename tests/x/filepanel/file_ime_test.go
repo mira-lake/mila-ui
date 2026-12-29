@@ -345,9 +345,9 @@ func TestFilesMarkdownSourceRetiresPendingCallback(t *testing.T) {
 	prefs := &filepanel.Prefs{TreeClosed: true, AutoSave: true}
 	var edits, saves []string
 	opts := filepanel.Options{Width: 800, Prefs: prefs,
-		OnChange: func(_, text string) { edits = append(edits, text) },
+		OnChange: func(path, text string) { edits = append(edits, path+"="+text) },
 		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
-			saves = append(saves, req.Content)
+			saves = append(saves, req.Path+"="+req.Content)
 		},
 	}
 	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 800, 560, "en")
@@ -362,14 +362,14 @@ func TestFilesMarkdownSourceRetiresPendingCallback(t *testing.T) {
 	state.Refresh()
 	tt.Frame()
 	tt.Advance(time.Second)
-	if state.Markdown.Markdown() != "replacement" || len(edits) != 0 || len(saves) != 0 {
+	if state.Markdown.Markdown() != "replacement" || !slices.Equal(edits, []string{"doc.md=x"}) || !slices.Equal(saves, []string{"doc.md=x"}) {
 		t.Fatalf("retired edit reached another file: changes %q, saves %q", edits, saves)
 	}
 	clickEditorBody(t, tt, "next.md")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("new")
 	tt.Advance(time.Second)
-	if !slices.Equal(edits, []string{"new"}) || !slices.Equal(saves, []string{"new"}) {
+	if !slices.Equal(edits, []string{"doc.md=x", "next.md=new"}) || !slices.Equal(saves, []string{"doc.md=x", "next.md=new"}) {
 		t.Fatalf("replacement edits=%q saves=%q", edits, saves)
 	}
 }

@@ -2,10 +2,41 @@ package filepanel_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/x/filepanel"
 )
+
+func TestSourceCommitBeforeDeparture(t *testing.T) {
+	w := mountSession(t, "doc.md", true, 760)
+	w.Key(ui.Cmd, ui.KeyA)
+	w.Compose("final", 5)
+	w.Frame()
+	w.TextInputState().Client.UnmarkText()
+	w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "other.go", Revision: "1"}})
+	w.Frame()
+	w.selectDocument(w.doc.Peek())
+	if got := w.panel.Markdown.Markdown(); got != "final" {
+		t.Fatalf("parked %q", got)
+	}
+	w.expectWrites(t, 1, "1", "final")
+}
+
+func TestSourceReplacementDuringMark(t *testing.T) {
+	w := mountSession(t, "doc.md", true, 760)
+	w.Compose("pin", 3)
+	w.Frame()
+	w.panel.Markdown.SetMarkdown("new")
+	w.Frame()
+	clickEditorBody(t, w.Tester, "doc.md")
+	w.replace("edited")
+	w.Advance(time.Second)
+	w.expectWrites(t, 1, "1", "edited")
+	if w.draft == nil || w.draft() != "edited" {
+		t.Fatal("replacement retained stale draft")
+	}
+}
 
 func TestResetDuringSaveConfirmation(t *testing.T) {
 	var state filepanel.ViewState

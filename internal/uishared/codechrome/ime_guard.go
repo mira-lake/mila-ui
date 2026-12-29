@@ -48,13 +48,22 @@ type editorComposition struct {
 
 // Active reports whether an IME composition is currently active on the watched editor.
 func (g *CompositionGuard) Active() bool {
-	return g != nil && g.marked != nil
+	return g != nil && g.marked != nil && (g.marked.state == nil || g.marked.state.Buffer == g.marked.buffer)
 }
 
 // BeforeComposition returns the committed source snapshot while the live
 // buffer contains provisional input.
 func (g *CompositionGuard) BeforeComposition() (editor.Snapshot, bool) {
 	if !g.Active() {
+		return editor.Snapshot{}, false
+	}
+	return g.marked.before, true
+}
+
+// ProvisionalSnapshot excludes a native commit whose notification is still
+// queued. The original remains available to change observers until delivery.
+func (g *CompositionGuard) ProvisionalSnapshot() (editor.Snapshot, bool) {
+	if !g.Active() || g.marked.ending && !ui.Untrack(g.marked.state.Composing) {
 		return editor.Snapshot{}, false
 	}
 	return g.marked.before, true
@@ -269,6 +278,10 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 			if m.buffer.Version() == m.version+1 {
 				m.version++
 			}
+		}
+		if was && !marked && id == g.watchID && g.marked != nil && g.marked.buffer != st.Buffer {
+			g.ClearComposition()
+			return
 		}
 		if was && !marked {
 			end()
