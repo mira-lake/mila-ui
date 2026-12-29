@@ -27,10 +27,13 @@ func changesHeaderBg(tok *theme.Tokens) s.Color {
 }
 
 type changeStreamItem struct {
-	file    File
-	fileKey threadcore.ChangeEntryKey
-	notes   []indexedReviewNote
-	isFirst bool
+	root         string
+	scope        Scope
+	allowStaging bool
+	file         File
+	fileKey      threadcore.ChangeEntryKey
+	notes        []indexedReviewNote
+	isFirst      bool
 }
 
 type changesStreamModel struct {
@@ -240,6 +243,8 @@ func renderChangeFileSection(
 	entryData := ui.NewMemoFunc(func() *changeStreamItem {
 		m := model.Get()
 		if item, ok := m.entries[elemKey]; ok {
+			data := m.snap.data
+			item.root, item.scope, item.allowStaging = data.RootPath, data.Scope, data.AllowStaging
 			return &item
 		}
 		return nil
@@ -247,7 +252,8 @@ func renderChangeFileSection(
 		if a == nil || b == nil {
 			return a == b
 		}
-		return a.file == b.file && a.fileKey == b.fileKey && a.isFirst == b.isFirst && slices.Equal(a.notes, b.notes)
+		return a.root == b.root && a.scope == b.scope && a.allowStaging == b.allowStaging &&
+			a.file == b.file && a.fileKey == b.fileKey && a.isFirst == b.isFirst && slices.Equal(a.notes, b.notes)
 	})
 
 	initItem := entryData.Peek()
@@ -280,18 +286,7 @@ func renderChangeFileSection(
 	})
 
 	sec.Children(func() {
-		// A retained path can point at a different project or revision.
-		mount.KeyedAny(func() any {
-			if item := entryData.Get(); item != nil {
-				return sourceOf(model.Get().snap.data, item.file)
-			}
-			return reviewSource{}
-		}, func(value any) {
-			source := value.(reviewSource)
-			if source.path != "" {
-				renderStickyFileHeader(state, model, entryData, statsColWidth, o, fileKey, expandedMemo, source)
-			}
-		})
+		renderStickyFileHeader(state, model, entryData, statsColWidth, o, fileKey, expandedMemo)
 
 		ui.Show(expandedMemo, func() {
 			bodyKind := ui.NewMemo(func() int {
@@ -476,7 +471,6 @@ func renderStickyFileHeader(
 	o Options,
 	fileKey threadcore.ChangeEntryKey,
 	expandedMemo ui.Reader[bool],
-	source reviewSource,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -522,12 +516,14 @@ func renderStickyFileHeader(
 		}
 		return panelchrome.TextIn(c, "threadPanelChangesMarkViewed", nil)
 	}
+	var source reviewSource
+	var version, menuVersion uint64
 	current := func() bool {
 		return source.matches(derefChangesData(panelchrome.PeekPtr(state.source)))
 	}
 	toggleViewed := func() {
 		cur := entryData.Peek()
-		if cur == nil || !current() {
+		if cur == nil {
 			return
 		}
 		defer state.Refresh()
@@ -566,6 +562,35 @@ func renderStickyFileHeader(
 	over := panelchrome.HoverOf(headerRow)
 	fileMenuOpen := ui.NewSignal(false)
 	contextOpen := ui.NewSignal(false)
+	// Keep the row mounted, but retire actions targeting an earlier source.
+	readers.WatchSnapshot(func() reviewSource {
+		if item := entryData.Get(); item != nil {
+			return sourceOf(model.Peek().snap.data, item.file)
+		}
+		return reviewSource{}
+	}, func(next, _ reviewSource) {
+		source = next
+		version++
+		fileMenuOpen.Set(false)
+		contextOpen.Set(false)
+	})
+	readers.WatchBool(func() bool { return fileMenuOpen.Get() || contextOpen.Get() }, func(open, _ bool) {
+		if open {
+			menuVersion = version
+		}
+	})
+	bindAction := func(btn ui.Element, action func()) {
+		blocked := mount.GuardTargetRelease(btn, func() func() bool {
+			pressed := version
+			return func() bool { return pressed == version }
+		})
+		btn.OnClick(func() {
+			ui.Flush()
+			if !blocked() && !c.WindowHidden().Peek() && current() {
+				action()
+			}
+		})
+	}
 	rowActionsRevealed := func() bool {
 		return over.Get() || headerRow.FocusWithin() || fileMenuOpen.Get() || contextOpen.Get()
 	}
@@ -582,7 +607,7 @@ func renderStickyFileHeader(
 	fileMenuAction := func(id string) {
 		m := model.Peek()
 		cur := entryData.Peek()
-		if m == nil || cur == nil || !current() {
+		if m == nil || cur == nil || menuVersion != version || !current() {
 			return
 		}
 		allowRevert := m.snap.activeScope == ScopeUncommitted
@@ -632,7 +657,8 @@ func renderStickyFileHeader(
 							m, cur := model.Get(), entryData.Get()
 							return cur != nil && state.selected(cur.file, m.snap.data.AllowStaging)
 						}, func(isSelectedFile bool) {
-							panelchrome.RenderPromoteTabIconButton("open-file", func() string { return openTip() + ": " + filePath }, openTip, isSelectedFile, func() {
+							btn := panelchrome.RenderPromoteTabIconButton("open-file", func() string { return openTip() + ": " + filePath }, openTip, isSelectedFile, nil)
+							bindAction(btn, func() {
 								onOpen(filePath)
 							})
 						})
@@ -652,7 +678,7 @@ func renderStickyFileHeader(
 			})
 
 			mount.KeyedBool(viewedMemo.Get, func(viewed bool) {
-				renderChangeViewedButton(filePath, viewedTip, viewed, toggleViewed)
+				bindAction(renderChangeViewedButton(filePath, viewedTip, viewed), toggleViewed)
 			})
 		})
 	})

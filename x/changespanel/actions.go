@@ -100,8 +100,7 @@ func renderChangeViewedButton(
 	filePath string,
 	viewedTip prop.Text,
 	viewed bool,
-	onToggle func(),
-) {
+) ui.Element {
 	iconSize := button.Compact.IconSize()
 	btnLabel := func() string { return prop.ReadText(viewedTip) + ": " + filePath }
 	onSig := ui.NewSignal(viewed).OwnedWrite()
@@ -144,14 +143,11 @@ func renderChangeViewedButton(
 		}
 	}
 
-	btn := panelchrome.BindClick(
-		button.ToggleButton(onSig, btnLabel, opts).
-			Key("viewed").
-			KeepFocus().
-			Style(s.NoShrink(true)).
-			Tooltip(viewedTip),
-		onToggle,
-	)
+	btn := button.ToggleButton(onSig, btnLabel, opts).
+		Key("viewed").
+		KeepFocus().
+		Style(s.NoShrink(true)).
+		Tooltip(viewedTip)
 	if !viewed {
 		btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 			hot := s.TextColor(tok.Text.Primary)
@@ -162,7 +158,7 @@ func renderChangeViewedButton(
 				s.Disabled(s.TextColor(tok.Disabled.Icon)),
 			)
 		}))
-		return
+		return btn
 	}
 	btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 		return s.Of(
@@ -170,6 +166,7 @@ func renderChangeViewedButton(
 			s.Radius(tok.Radius.Small),
 		)
 	}))
+	return btn
 }
 
 func buildChangeFileMenu(

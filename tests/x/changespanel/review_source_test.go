@@ -455,6 +455,31 @@ func TestFileActionsStayOnOriginalSource(t *testing.T) {
 			if calls != 0 {
 				t.Fatal("action crossed source boundary")
 			}
+			if tt.HasText("Revert file") {
+				t.Fatal("stale menu still open")
+			}
+			if action == "viewed" {
+				clickCenter(t, tt, ui.RoleToggleButton, "Mark as viewed: a")
+			} else {
+				header, ok := tt.AccessByRole(ui.RoleButton, "a")
+				if !ok {
+					t.Fatal("missing refreshed header")
+				}
+				if action == "context" {
+					tt.RightClickAt(header.Bounds.Center())
+					tt.Frame()
+				} else {
+					tt.MoveTo(header.Bounds.Center())
+					tt.Frame()
+					clickCenter(t, tt, ui.RoleMenuButton, "File actions: a")
+				}
+				if err := tt.Click("Revert file"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if calls != 1 {
+				t.Fatalf("fresh action calls=%d", calls)
+			}
 		})
 	}
 }
@@ -544,6 +569,60 @@ func TestReviewSendOwnsStagingFlag(t *testing.T) {
 	clickCenter(t, tt, ui.RoleButton, "Send to chat (1)")
 	if !staged {
 		t.Fatal("callback modified original staging flag")
+	}
+}
+
+func TestFileHeaderRefreshPreservesInteraction(t *testing.T) {
+	for _, mode := range []string{"focus", "hover", "open"} {
+		t.Run(mode, func(t *testing.T) {
+			var st changespanel.State
+			calls := 0
+			d := changespanel.Data{Files: []changespanel.File{{Path: "a", NewText: "one"}}}
+			tt, src := reviewPanel(t, &st, &d, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{OnOpenFileInTab: func(string) { calls++ }})
+			header, ok := tt.AccessByRole(ui.RoleButton, "a")
+			if !ok {
+				t.Fatal("missing header")
+			}
+			tt.MoveTo(header.Bounds.Center())
+			tt.Frame()
+			if mode == "focus" {
+				if err := tt.Focus("a"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			open, ok := tt.AccessByRole(ui.RoleButton, "Open in main tab: a")
+			if !ok {
+				t.Fatal("missing open button")
+			}
+			p := open.Bounds.Center()
+			if mode == "open" {
+				tt.Press(p, 0)
+			}
+			src.Set(&changespanel.Data{Files: []changespanel.File{{Path: "a", NewText: "two"}}})
+			if mode == "open" {
+				tt.Release(p)
+			}
+			tt.Frame()
+			next, ok := tt.AccessByRole(ui.RoleButton, "a")
+			if !ok || next.ID != header.ID {
+				t.Error("header was replaced")
+			}
+			if mode == "focus" && !next.Focused {
+				t.Error("lost keyboard focus")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Open in main tab: a"); !ok {
+				t.Error("lost hover")
+			}
+			if calls != 0 {
+				t.Error("opened replacement")
+			}
+			if mode == "open" {
+				clickCenter(t, tt, ui.RoleButton, "Open in main tab: a")
+				if calls != 1 {
+					t.Fatalf("fresh open calls=%d", calls)
+				}
+			}
+		})
 	}
 }
 
