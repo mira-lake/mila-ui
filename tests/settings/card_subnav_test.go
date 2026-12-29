@@ -490,27 +490,37 @@ func TestCardSubNavAutoPreservesFocusAndLocalStateAcrossResize(t *testing.T) {
 }
 
 func TestCardSelectionUsesFinalHostState(t *testing.T) {
-	for _, final := range []string{"A", "B", "C"} {
-		active := ui.NewSignal("A")
-		ready := false
-		mounts := 0
-		h := testkit.New(t, func() {
-			settings.SubNavLayout(active, []settings.SubNavItem{{ID: "A", Label: "A"}, {ID: "B", Label: "B"}, {ID: "C", Label: "C"}}, settings.SubNavOptions{Style: settings.SubNavStyleCard, OnChange: func(string) { ui.Flush(); active.Set(final); ready = true }}, func(id string) {
-				mounts++
-				if id != active.Peek() || id != "A" && !ready {
-					t.Errorf("built %s before decision, host=%s", id, active.Peek())
-				}
-				ui.Text("Body " + id)
-			})
-		}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
-		h.SettleFrames(2)
-		clickNode(t, h, ui.RoleTab, "B")
-		h.SettleFrames(3)
-		if final == "A" && mounts != 1 {
-			t.Errorf("rejected change remounted body %d times", mounts)
-		}
-		if !ready || !h.HasText("Body "+final) || !h.MustAccessByRole(ui.RoleTab, final).Selected {
-			t.Errorf("final %s: %v", final, h.Texts())
+	for _, style := range []settings.SubNavStyle{settings.SubNavStyleDefault, settings.SubNavStyleCard} {
+		for _, final := range []string{"A", "B", "C"} {
+			active := ui.NewSignal("A")
+			ready := false
+			mounts := 0
+			h := testkit.New(t, func() {
+				items := []settings.SubNavItem{{ID: "A", Label: "A"}, {ID: "B", Label: "B"}, {ID: "C", Label: "C"}}
+				settings.SubNavLayout(active, items, settings.SubNavOptions{
+					Style: style,
+					OnChange: func(string) {
+						ui.Flush()
+						active.Set(final)
+						ready = true
+					},
+				}, func(id string) {
+					mounts++
+					if id != active.Peek() || id != "A" && !ready {
+						t.Errorf("built %s before decision, host=%s", id, active.Peek())
+					}
+					ui.Text("Body " + id)
+				})
+			}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
+			h.SettleFrames(2)
+			clickNode(t, h, ui.RoleTab, "B")
+			h.SettleFrames(3)
+			if final == "A" && mounts != 1 {
+				t.Errorf("rejected change remounted body %d times", mounts)
+			}
+			if !ready || !h.HasText("Body "+final) || !h.MustAccessByRole(ui.RoleTab, final).Selected {
+				t.Errorf("final %s: %v", final, h.Texts())
+			}
 		}
 	}
 }

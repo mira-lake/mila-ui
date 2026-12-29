@@ -261,6 +261,8 @@ type subNavMount struct {
 	direction       ui.Reader[ui.Direction]
 	reduced         ui.Reader[bool]
 	activeSig       *ui.Signal[string]
+	selecting       bool
+	panelID         *ui.Signal[string]
 	snapMemo        *ui.Memo[*subNavItemSnap]
 	resolvedIDMemo  *ui.Memo[string]
 	panelLabel      func() string
@@ -368,14 +370,20 @@ func (m *subNavMount) selectByID(nextID string) {
 		return
 	}
 	if m.activeSig.Peek() != nextID {
+		m.selecting = true
 		m.activeSig.Set(nextID)
 		if m.o.OnChange != nil {
 			m.o.OnChange(nextID)
 		}
+		m.selecting = false
+		if !m.alive {
+			return
+		}
 	}
 	// Resolve again in case OnChange disabled or reordered items synchronously.
 	targetID := m.resolvedIDMemo.Peek()
-	if !m.alive || targetID == "" {
+	m.panelID.Set(targetID)
+	if targetID == "" || !m.listEl.FocusWithin() {
 		return
 	}
 	if tab, ok := m.tabEls[targetID]; ok && tab.Valid() {
@@ -387,6 +395,13 @@ func (m *subNavMount) selectByID(nextID string) {
 }
 
 func renderDefaultSubNav(c *ui.Context, m *subNavMount) {
+	// A host may flush tentative changes before rejecting the selection.
+	m.panelID = ui.NewSignal(m.resolvedIDMemo.Peek()).OwnedWrite()
+	readers.WatchString(m.resolvedIDMemo.Get, func(id, _ string) {
+		if !m.selecting {
+			m.panelID.Set(id)
+		}
+	})
 	rootSize := m.root.Size()
 	winSize := c.Size()
 	m.effectiveWidthMemo = ui.NewMemo(func() float32 {
@@ -661,7 +676,7 @@ func handleSubNavKey(m *subNavMount, k ui.KeyEvent) bool {
 func mountSubNavPanel(m *subNavMount) {
 	// Panel mounts per active ID so inactive tabs automatically drop dead
 	// ARIA Controls links, while resizing across SubNavAuto keeps the panel alive.
-	mount.KeyedString(m.resolvedIDMemo.Get, func(id string) {
+	mount.KeyedString(m.panelID.Get, func(id string) {
 		panel := buildSubNavPanel(m)
 		panel.Label(m.panelLabel)
 		m.panelEl = panel

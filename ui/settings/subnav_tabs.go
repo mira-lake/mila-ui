@@ -134,7 +134,7 @@ func bindSubNavWatchers(m *subNavMount, rootSize ui.Reader[ui.Size]) {
 	// disable/removal, reset unmanaged panel scroll, link ARIA Controls, animate pill.
 	lastTabID := m.resolvedIDMemo.Peek()
 	selInit := false
-	ui.Watch(m.resolvedIDMemo.Get, func(nextID, _ string) {
+	ui.Watch(m.panelID.Get, func(nextID, _ string) {
 		if !selInit {
 			selInit = true
 			if nextID != "" {

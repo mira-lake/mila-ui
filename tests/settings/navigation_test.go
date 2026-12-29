@@ -645,3 +645,18 @@ func BenchmarkSubNavUpdates(b *testing.B) {
 		})
 	}
 }
+
+func TestSubNavRespectsHostFocus(t *testing.T) {
+	var external ui.Element
+	h := testkit.New(t, func() {
+		external = ui.Button("External")
+		items := []settings.SubNavItem{{ID: "A", Label: "A"}, {ID: "B", Label: "B"}}
+		settings.SubNavLayout(ui.NewSignal("A"), items, settings.SubNavOptions{
+			OnChange: func(string) { external.Focus() },
+		}, func(id string) { ui.Text(id) })
+	}, testkit.WithSize(500, 400))
+	clickNode(t, h, ui.RoleTab, "B")
+	if !h.Focused("External") {
+		t.Fatal("selection stole host focus")
+	}
+}
