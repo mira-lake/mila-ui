@@ -62,7 +62,7 @@ func panelField(value *ui.Signal[string], labelKey string) *ui.TextInputElement 
 // bindPanelInput tracks IME preedit, suppresses panel actions while hidden or
 // composing, routes Escape to close, and invokes bind to attach native editor
 // submit behavior onto field.
-func bindPanelInput(
+func (renderer PanelRenderer) bindPanelInput(
 	field *ui.TextInputElement,
 	hub *overlay.InputHub,
 	bind func(*ui.TextInputElement) *ui.TextInputElement,
@@ -72,7 +72,7 @@ func bindPanelInput(
 	winHidden := c.WindowHidden()
 	p := overlay.TrackPreedit(field, hub)
 	field.OnTextKey(func(k ui.TextKey) bool {
-		if winHidden.Peek() {
+		if winHidden.Peek() || k.Key == ui.KeyEnter && renderer.generation() == 0 {
 			return true
 		}
 		switch k.Key {

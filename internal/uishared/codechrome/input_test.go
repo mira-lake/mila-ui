@@ -77,7 +77,7 @@ func TestPanelInputAvailability(t *testing.T) {
 						hub.Wrap(func() {
 							in := ui.TextInputBase(value)
 							in.Element.Label("Query")
-							bindPanelInput(in, hub, func(f *ui.TextInputElement) *ui.TextInputElement {
+							PanelRenderer{}.bindPanelInput(in, hub, func(f *ui.TextInputElement) *ui.TextInputElement {
 								return f.OnSubmit(func() { submits++ })
 							}, func() { closes++ })
 						})

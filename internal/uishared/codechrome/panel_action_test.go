@@ -207,3 +207,39 @@ func TestPanelActionGuardsTargetAndPreservesObserver(t *testing.T) {
 		t.Errorf("fresh Space: clicks=%d", clicks)
 	}
 }
+
+func TestUnavailableReplacementSubmit(t *testing.T) {
+	gen := uint64(1)
+	panel := PanelRenderer{Generation: func() uint64 { return gen }}
+	st := editor.State{Buffer: editor.NewBuffer("cat"), RenderFindBar: func(bar ui.Element, f *editor.FindBar) { panel.OverlayFindBar(bar, f, nil) }}
+	tt := newChromeTester(t, 720, 480, theme.AppearanceLight, func() { editor.View(&st).Style(s.Size(s.Fill)) })
+	tt.SetLocale("en")
+	st.Run(editor.FindReplace)
+	tt.Frame()
+	tt.Type("cat")
+	mustClick(t, tt, "Replacement text")
+	tt.Type("dog")
+	st.Select(0, 3)
+	gen = 0
+	tt.Key(0, ui.KeyEnter)
+	if got := st.Buffer.String(); got != "cat" {
+		t.Fatalf("unavailable replacement %q", got)
+	}
+	gen = 1
+	tt.Key(0, ui.KeyEnter)
+	if got := st.Buffer.String(); got != "dog" {
+		t.Fatalf("replacement %q", got)
+	}
+}
+
+func TestZeroPanelBindings(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("text")}
+	tt := newChromeTester(t, 480, 240, theme.AppearanceLight, func() {
+		_, p := ViewWithPanels(nil)
+		p.Bind(&st, ui.Button("Find"), ui.Button("Replace"), ui.Button("Line"))
+	})
+	tt.Frame()
+	for _, name := range []string{"Find", "Replace", "Line"} {
+		mustClick(t, tt, name)
+	}
+}

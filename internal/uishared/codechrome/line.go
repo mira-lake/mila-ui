@@ -56,7 +56,7 @@ func (p PanelRenderer) GoToLineWithReveal(bar ui.Element, g *editor.GoToLineBar,
 					digits := max(5, len(strconv.Itoa(g.LineCount())))
 					return float32(digits+2) * tokens.Get().Typography.Label
 				}))
-				bindPanelInput(field, hub, g.Input, g.Close)
+				p.bindPanelInput(field, hub, g.Input, g.Close)
 				if reveal != nil {
 					field.OnSubmit(func() {
 						target, ok := g.Target()
@@ -132,7 +132,7 @@ func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 					)
 				}),
 			)
-			bindPanelInput(field, hub, g.Input, g.Close)
+			PanelRenderer{}.bindPanelInput(field, hub, g.Input, g.Close)
 			ui.Text(func() string {
 				_ = g.Range().Get()
 				_ = g.Status().Get()

@@ -242,7 +242,7 @@ func ViewWithPanels(st *editor.State) (ui.Element, *PanelParts) {
 // Bind synchronizes toolbar buttons with the active native find, replace, and
 // go-to-line panels.
 func (p *PanelParts) Bind(st *editor.State, find, replace, line ui.Element) {
-	if p == nil || st == nil {
+	if p == nil || !p.alive || st == nil {
 		return
 	}
 	bindTool := func(btn ui.Element, active ui.Reader[bool], onClick func()) {
@@ -251,7 +251,11 @@ func (p *PanelParts) Bind(st *editor.State, find, replace, line ui.Element) {
 		}
 		btn.Checked(active.Get).Expanded(active.Get)
 		StyleActiveToolWhen(btn, active.Get, .1)
-		btn.OnClick(onClick)
+		btn.OnClick(func() {
+			if p.alive {
+				onClick()
+			}
+		})
 	}
 	bindTool(find, p.FindOpen(), func() {
 		if f := p.findSig.Peek(); f != nil {
@@ -543,7 +547,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 			hub.Wrap(func() {
 				queryEl = panelField(f.Query(), "codeBlockQuery")
 				queryEl.Element.Style(s.Basis(96), s.Grow(100), s.Shrink(1), s.MinWidth(0))
-				queryKeys = bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
+				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
 				ui.Row().Style(
 					s.Basis(294), s.Grow(1), s.Shrink(1), s.MinWidth(0),
 					s.Wrap(true), s.GapY(4), s.GapX(4), s.Align(s.Center),
@@ -564,7 +568,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 			ui.Row().Style(row, s.Gap(4), s.Align(s.Center)).Children(func() {
 				queryEl = panelField(f.Query(), "codeBlockQuery")
 				queryEl.Element.Style(s.Grow(1))
-				queryKeys = bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
+				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
 				if f.CanReplace() {
 					replaceMode := QuietTool(i18n.Live(c, "codeEditorReplace"), icons.Replace())
 					replaceMode.Checked(f.Replacing()).Expanded(f.Replacing())
@@ -591,7 +595,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 					}
 				})
 				el.Element.Style(layout.rowStyle(s.Width(s.Fill), s.Of(s.Basis(96), s.Grow(1), s.Shrink(1))))
-				replaceKeys := bindPanelInput(el, hub, f.ReplacementInput, f.Close)
+				replaceKeys := p.bindPanelInput(el, hub, f.ReplacementInput, f.Close)
 
 				if queryKeys != nil && queryEl != nil {
 					queryKeys.OnShortcut(queryEl.Element, 0, ui.KeyTab, func() {
