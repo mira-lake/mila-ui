@@ -196,6 +196,9 @@ func (d *projectNavigationForm) render(compact bool) {
 				for _, step := range []int{1, -1} {
 					for j := i + step; j >= 0 && j < len(project.Children); j += step {
 						other := project.Children[j].ID
+						if strings.HasPrefix(other, "project-more:") {
+							continue
+						}
 						if target := rows[other]; target.Valid() && !d.Archived[other] {
 							target.Focus(ui.FocusOptions{FocusVisible: true})
 							return
@@ -433,7 +436,7 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 				if d.Archives[id] != st || !st.Complete(ticket, nil) {
 					return
 				}
-				if action.FocusVisible() {
+				if action.FocusVisible() || row.FocusVisible() {
 					focusNeighbor(id)
 				}
 				d.Archived[id] = true

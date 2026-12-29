@@ -740,3 +740,41 @@ func TestProjectNavigationPointerUndoRestoresStatus(t *testing.T) {
 		t.Fatal("undo left an action over the status dot")
 	}
 }
+
+func TestProjectNavigationArchiveFocusBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		index int
+		back  bool
+		want  string
+	}{
+		{"last before more", 4, false, "conversation-tests"},
+		{"return to row", 1, true, "conversation-notes"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newProjectNavigationForm()
+			d.Nodes[0].Children = d.Nodes[0].Children[:6]
+			tt := newGalleryTester(t, func() { d.render(false) }, 352, 540, reducedMotionTesterOptions)
+			id := d.Nodes[0].Children[tc.index].ID
+			if err := tt.Focus(d.ItemLabels[id]); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			if tc.back {
+				tt.Key(ui.Shift, ui.KeyTab)
+				if !tt.Focused(d.ItemLabels[id]) {
+					t.Fatal("did not return to row")
+				}
+			}
+			tt.Advance(2500 * time.Millisecond)
+			tt.Advance(600 * time.Millisecond)
+			if !d.Archived[id] {
+				t.Fatal("not archived")
+			}
+			if !tt.Focused(d.ItemLabels[tc.want]) {
+				t.Fatalf("focus did not move to %s", tc.want)
+			}
+		})
+	}
+}
