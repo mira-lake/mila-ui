@@ -855,3 +855,49 @@ func TestAsyncBlurAvailabilityAtReadiness(t *testing.T) {
 		}
 	}
 }
+
+func TestCopyWithPendingKey(t *testing.T) {
+	var src *ui.AsyncSource[int]
+
+	h := testkit.New(t, func() {
+		key, supply := ui.NewAsyncSource[int]()
+		src = supply
+
+		ui.Column().Selectable().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Padding(16),
+			s.Gap(8),
+		).Children(func() {
+			motion.TextSwap("Header", motion.TextSwapOptions{})
+
+			motion.BlurOutUp(
+				"Summary",
+				motion.BlurOutUpOptions{
+					Key: func() any { return key.Get() },
+				},
+			)
+		})
+	}, testkit.WithSize(320, 120))
+
+	h.MustClick("Header")
+	h.Command("selectAll")
+
+	check := func(stage string) {
+		h.Command("copy")
+		if got := h.Clipboard(); got != "Header\nSummary" {
+			t.Errorf("%s copy=%q", stage, got)
+		}
+	}
+
+	check("pending")
+	h.SetClipboard("")
+
+	src.Resolve(1)
+	h.Frame()
+
+	if !h.HasText("Summary") {
+		t.Fatal("missing resolved title")
+	}
+	check("resolved")
+}
