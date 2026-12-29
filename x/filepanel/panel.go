@@ -455,6 +455,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				// A tree swap can replace the source editor without changing documents.
 				if state.composing() {
 					state.discardPreedit()
+					state.Refresh()
 				}
 				bodyKey.Set(packed)
 			})

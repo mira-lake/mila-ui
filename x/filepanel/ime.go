@@ -14,8 +14,16 @@ import (
 type fileEdits struct {
 	ime              codechrome.CompositionGuard
 	richBefore       *string
+	pendingRich      func()
 	confirmed        weak.Pointer[editor.Buffer]
 	confirmedVersion uint64
+}
+
+func (e *fileEdits) settleRich() {
+	if finish := e.pendingRich; finish != nil {
+		e.pendingRich = nil
+		finish()
+	}
 }
 
 // Rich preedit is virtual, but its first event can delete a selection.
@@ -28,13 +36,16 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 			// A following commit owns the notification if it advances the document.
 			before, doc := e.richBefore, md.Document()
 			version := doc.Version()
-			c.Post(func() {
-				if handle.Valid() && md.Mode() == markdowneditor.ModeRich && md.Document() == doc && doc.Version() == version && !md.Composing() {
+			e.pendingRich = func() {
+				if md.Document() == doc && doc.Version() == version && !md.Composing() {
 					if text := md.Markdown(); text != *before {
 						changed(text, true)
 					}
 				}
-			})
+			}
+			c.Post(e.settleRich)
+		} else if ev.Kind == ui.InputText {
+			e.pendingRich = nil
 		}
 		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose && ev.Text == "" {
 			e.richBefore = nil
@@ -43,6 +54,7 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 		if ev.Kind != ui.InputCompose || md.Mode() != markdowneditor.ModeRich || md.Composing() {
 			return
 		}
+		e.settleRich()
 		e.richBefore = nil
 		// The observer covers the toolbar as well as the editor. Only
 		// an editable text client with keyboard focus can start a mark.
@@ -67,7 +79,7 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 			e.richBefore = nil
 		}
 	})
-	ui.OnCleanup(func() { e.richBefore = nil })
+	ui.OnCleanup(func() { e.settleRich(); e.richBefore = nil })
 }
 
 // Receipts and departures can run before the composition watcher settles.
@@ -85,7 +97,7 @@ func (e *fileEdits) composing() bool {
 }
 
 func (e *fileEdits) clearComposition() {
-	e.richBefore = nil
+	e.richBefore, e.pendingRich = nil, nil
 	e.ime.ClearComposition()
 }
 

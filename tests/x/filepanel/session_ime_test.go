@@ -10,34 +10,103 @@ import (
 )
 
 func TestRichCancelEdit(t *testing.T) {
-	var state filepanel.State
-	doc := &filepanel.Document{Path: "rich.md", Content: "hello"}
-	var changes, drafts, saves []string
-	tt := panelTester(t, func() {
-		filepanel.Panel(&state, ui.NewSignal(&filepanel.Data{Document: doc}), filepanel.Options{
-			Prefs:    &filepanel.Prefs{TreeClosed: true, AutoSave: true},
-			OnChange: func(_, s string) { changes = append(changes, s) },
-			OnDraftChange: func(_ string, read func() string) {
-				if read != nil {
-					drafts = append(drafts, read())
+	for _, mode := range []string{"plain", "source", "again", "detach", "leave", "external"} {
+		t.Run(mode, func(t *testing.T) {
+			var state filepanel.State
+			var ctx *ui.Context
+			doc := &filepanel.Document{Path: "rich.md", Content: "hello"}
+			data := ui.NewSignal(&filepanel.Data{Document: doc})
+			visible := ui.NewSignal(true)
+			var changes, drafts, saves []string
+			tt := panelTester(t, func() {
+				ctx = ui.Current()
+				ui.Show(visible.Get, func() {
+					filepanel.Panel(&state, data, filepanel.Options{
+						Prefs:    &filepanel.Prefs{TreeClosed: true, AutoSave: true},
+						OnChange: func(path, s string) { changes = append(changes, path+"="+s) },
+						OnDraftChange: func(path string, read func() string) {
+							if read != nil {
+								drafts = append(drafts, path+"="+read())
+							}
+						},
+						OnSave: func(r filepanel.SaveRequest, _ func(string, error)) { saves = append(saves, r.Path+"="+r.Content) },
+					})
+				})
+			}, 760, 560)
+			tt.Frame()
+			clickEditorBody(t, tt, doc.Path)
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Compose("pin", 3)
+			client := tt.TextInputState().Client
+			ctx.Post(func() {
+				switch mode {
+				case "source":
+					state.Markdown.SetMode(markdowneditor.ModeSource)
+				case "again":
+					client.SetMarkedText(nil, "ni", ui.TextInputRange{Start: 2, End: 2})
+				case "detach":
+					visible.Set(false)
+				case "leave":
+					data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "other.md", Content: "other"}})
+				case "external":
+					data.Set(&filepanel.Data{Document: &filepanel.Document{Path: doc.Path, Revision: "2", Content: "external"}})
 				}
-			},
-			OnSave: func(r filepanel.SaveRequest, _ func(string, error)) { saves = append(saves, r.Content) },
+			})
+			tt.Compose("", 0)
+			tt.Frame()
+			if mode == "again" {
+				tt.Compose("", 0)
+			}
+			tt.Advance(time.Second)
+			if mode == "external" {
+				if state.Markdown.Markdown() != "external" || len(changes)+len(drafts)+len(saves) != 0 {
+					t.Fatalf("external replacement: %q %q %q", changes, drafts, saves)
+				}
+				return
+			}
+			if mode == "leave" && state.Markdown.Markdown() != "other" {
+				t.Fatal("changed the next document")
+			}
+			if mode != "leave" && mode != "detach" && state.Markdown.Markdown() != "" {
+				t.Fatalf("selection was not deleted: %q", state.Markdown.Markdown())
+			}
+			want := doc.Path + "="
+			saved := len(saves) == 1 && saves[0] == want
+			if mode == "detach" {
+				saved = len(saves) == 0
+			}
+			if len(changes) != 1 || changes[0] != want || len(drafts) != 1 || drafts[0] != want || !saved {
+				t.Fatalf("changes %q drafts %q saves %q", changes, drafts, saves)
+			}
 		})
-	}, 760, 560)
-	tt.Frame()
-	clickEditorBody(t, tt, doc.Path)
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Compose("pin", 3)
-	tt.Compose("", 0)
-	tt.Frame()
-	tt.Advance(time.Second)
-	text := state.Markdown.Markdown()
-	if text == doc.Content && len(changes)+len(drafts)+len(saves) == 0 {
-		return
 	}
-	if len(changes) != 1 || changes[0] != text || len(drafts) != 1 || drafts[0] != text || len(saves) != 1 || saves[0] != text {
-		t.Fatalf("final %q changes %q drafts %q saves %q", text, changes, drafts, saves)
+}
+
+func TestDirtySourceMarkBodyChange(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		for _, mode := range []string{"side", "narrow"} {
+			t.Run(path+"/"+mode, func(t *testing.T) {
+				width := float32(760)
+				if mode == "narrow" {
+					width = 380
+				}
+				w := mountSession(t, path, true, width)
+				w.Compose("pin", 3)
+				if mode == "narrow" {
+					w.Key(ui.Cmd|ui.Shift, ui.KeyY)
+					w.Frame()
+					if _, ok := w.AccessByRole(ui.RoleTextField, path); ok {
+						t.Fatal("tree did not replace editor")
+					}
+				} else {
+					w.prefs.TreePosition = filepanel.TreeLeft
+					w.panel.Refresh()
+				}
+				w.Frame()
+				w.Advance(time.Second)
+				w.expectWrites(t, 1, "1", "B")
+			})
+		}
 	}
 }
 

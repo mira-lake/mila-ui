@@ -197,6 +197,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	p.begin()
 	defer p.end()
 	q := p.queue
+	s.settleRich()
 	p.cancelAutoSave()
 	q.autoEnabled = false
 	if q.reload {
