@@ -28,11 +28,13 @@ func (st *State) collapseCJKSoftBreaks(source string, cacheRaw bool) string {
 	}
 	doc := st.parsePrefix(slot, source)
 	var cuts []byteSpan
+	hasDefinitions := strings.Contains(source, "]:")
 	for i := range doc.Len() {
 		if doc.Block(i).Kind != parser.Paragraph {
 			continue
 		}
 		inlines := doc.Inlines(i)
+		cursor, inLabel := doc.Block(i).Start, false
 		for k := range inlines {
 			if inlines[k].Kind != parser.SoftBreak {
 				continue
@@ -40,6 +42,23 @@ func (st *State) collapseCJKSoftBreaks(source string, cacheRaw bool) string {
 			start, end := inlines[k].Start, inlines[k].End
 			if start <= 0 || end <= start || end >= len(source) {
 				continue
+			}
+			// Even an unresolved label can become a reference when joined.
+			// Preserve whitespace between unescaped label delimiters.
+			if hasDefinitions {
+				for ; cursor < start; cursor++ {
+					switch source[cursor] {
+					case '\\':
+						cursor++
+					case '[':
+						inLabel = true
+					case ']':
+						inLabel = false
+					}
+				}
+				if inLabel {
+					continue
+				}
 			}
 			if !isSoftBreakSlice(source[start:end]) {
 				continue
