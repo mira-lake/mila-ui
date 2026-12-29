@@ -762,3 +762,40 @@ func TestAsyncNumericText(t *testing.T) {
 		t.Fatal("first numeric label did not settle immediately")
 	}
 }
+
+func TestPendingTextMotionGetters(t *testing.T) {
+	type record struct {
+		title  string
+		amount float64
+	}
+	for _, kind := range []string{"blur", "key", "numeric", "value", "apply", "swap"} {
+		t.Run(kind, func(t *testing.T) {
+			var src *ui.AsyncSource[*record]
+			h := testkit.New(t, func() {
+				data, supply := ui.NewAsyncSource[*record]()
+				src = supply
+				title := func() string { return data.Get().title }
+				amount := func() float64 { return data.Get().amount }
+				switch kind {
+				case "blur":
+					motion.BlurOutUp(title, motion.BlurOutUpOptions{})
+				case "key":
+					motion.BlurOutUp("42", motion.BlurOutUpOptions{Key: func() any { return amount() }})
+				case "numeric":
+					motion.NumericText(title, 42.0, motion.NumericOptions{})
+				case "value":
+					motion.NumericText("42", amount, motion.NumericOptions{})
+				case "apply":
+					motion.ApplyNumeric(ui.Text("42"), amount, motion.NumericOptions{})
+				case "swap":
+					motion.TextSwap(title, motion.TextSwapOptions{})
+				}
+			})
+			src.Resolve(&record{"42", 42})
+			h.Frame()
+			if !h.HasText("42") || h.Animating() {
+				t.Fatal("expected settled text after first result")
+			}
+		})
+	}
+}

@@ -254,11 +254,10 @@ func (ctrl *TextSwapController) commitSnap(bumpGhost bool) {
 // at most one outgoing ghost. Use WatchDisabled for a separate owner subtree
 // or Cancel for synchronous gating before the next paint.
 func NewTextSwap[S ui.StringValue](owner ui.Element, text S, o TextSwapStepOptions) *TextSwapController {
-	readText, _, initText := readers.String(text)
-	return newTextSwap(owner, readText, initText, o)
+	return newTextSwap(owner, readers.StringGetter(text), o)
 }
 
-func newTextSwap(owner ui.Element, readText func() string, initText string, o TextSwapStepOptions) *TextSwapController {
+func newTextSwap(owner ui.Element, readText func() string, o TextSwapStepOptions) *TextSwapController {
 	c := ui.Current()
 	readColor := func() s.Color {
 		if o.Color != nil {
@@ -290,24 +289,17 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	var initColor s.Color
-	var initVis bool
-	readers.Untrack(func() { initColor, initVis = readColor(), readVisible(initText) })
-
 	ctrl := &TextSwapController{
 		c:           c,
 		alive:       true,
 		direction:   o.Direction,
 		shift:       sh,
 		progress:    ui.NewAnimated(1, anim),
-		textSig:     ui.NewSignal(initText).OwnedWrite(),
-		colorSig:    ui.NewSignal(initColor).OwnedWrite(),
+		textSig:     ui.NewSignal("").OwnedWrite(),
+		colorSig:    ui.NewSignal(s.Color{}).OwnedWrite(),
 		rollingSig:  ui.NewSignal(false).OwnedWrite(),
 		ghostGen:    ui.NewSignal[uint64](0).OwnedWrite(),
 		disableTick: ui.NewSignal(0).OwnedWrite(),
-		lastText:    initText,
-		lastColor:   initColor,
-		lastVisible: initVis,
 	}
 	ctrl.snap = textSwapSnap{
 		shift: ctrl.computeShift(""),
@@ -334,7 +326,7 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 			unavailable: readCancel() || reduced.Get() || !inView.Get() || winHidden.Get() || !winActive.Get(),
 			disTick:     ctrl.disableTick.Get(),
 		}
-	}, func(nextRaw, _ any) {
+	}, func(nextRaw, prev any) {
 		if !ctrl.alive {
 			return
 		}
@@ -360,7 +352,7 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 		}
 
 		started := false
-		if !sup {
+		if prev != nil && !sup {
 			if ctrl.lastVisible && curText != ctrl.lastText && ctrl.lastText != "" && curText != "" {
 				nextEnter := textSwapPose{}
 				nextExit := textSwapPose{alpha: 1}
@@ -441,8 +433,7 @@ func (ctrl *TextSwapController) Render(o TextSwapOptions) ui.Element {
 // motion, disabled ancestors, hidden or inactive windows, and offscreen
 // instances swap immediately with zero pending frames.
 func TextSwap[S ui.StringValue](text S, o TextSwapOptions) ui.Element {
-	read, _, initial := readers.String(text)
-	return mountTextSwap(read, initial, o)
+	return mountTextSwap(readers.StringGetter(text), o)
 }
 
 func textSwapWrapper(hidden bool) ui.Element {
@@ -457,9 +448,9 @@ func textSwapWrapper(hidden bool) ui.Element {
 	return wrap
 }
 
-func mountTextSwap(read func() string, initial string, o TextSwapOptions) ui.Element {
+func mountTextSwap(read func() string, o TextSwapOptions) ui.Element {
 	wrap := textSwapWrapper(o.AccessHidden)
-	ctrl := newTextSwap(wrap, read, initial, TextSwapStepOptions{
+	ctrl := newTextSwap(wrap, read, TextSwapStepOptions{
 		Direction: o.Direction,
 		Duration:  o.Duration,
 		Shift:     o.Shift,

@@ -308,18 +308,16 @@ func blurSegmentEase(elapsed time.Duration, order int, step, dur time.Duration) 
 // immediately with zero pending frames.
 func BlurOutUp[S ui.StringValue](text S, o BlurOutUpOptions) ui.Element {
 	c := ui.Current()
-	readText, _, initText := readers.String(text)
-	return mountBlurOutUp(c, o, readText, initText)
+	return mountBlurOutUp(c, o, readers.StringGetter(text))
 }
 
-func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, initText string) ui.Element {
+func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string) ui.Element {
 	dur := blurDuration(o)
 	stagger := blurStagger(o)
 	dist := blurDistance(o)
 	sigma := blurSigma(o)
 	wholeSpec := ui.Animation{Duration: dur, Ease: EaseOutExpo}
 
-	readKey, keyDyn, initKey := replayKeySource(o.Key)
 	reduced := Reduced()
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
@@ -327,9 +325,8 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 	host := ui.Box().Style(s.MinWidth(0))
 	inView := host.InView(ui.InViewOptions{})
 	disabledSig := ui.NewSignal(false).OwnedWrite()
-	initUnavail := reduced.Peek() || winHidden.Peek() || !winActive.Peek()
-	pendingMount := ui.NewSignal(o.RevealOnMount && !initUnavail && initText != "").OwnedWrite()
-	textSig := ui.NewSignal(initText).OwnedWrite()
+	pendingMount := ui.NewSignal(false).OwnedWrite()
+	textSig := ui.NewSignal("").OwnedWrite()
 
 	var planMemo *ui.Memo[*blurPlan]
 	var progress *ui.Animated
@@ -465,8 +462,8 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 		progress.Animate(1, ui.Animation{Duration: planMemo.Peek().totalDur, Ease: ui.Linear})
 	}
 
-	lastText := initText
-	lastKey := initKey
+	var lastText string
+	var lastKey any
 
 	type blurWatchSnap struct {
 		text        string
@@ -476,9 +473,9 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 	}
 	readers.WatchAny(func() any {
 		curText := readText()
-		curKey := initKey
-		if keyDyn {
-			curKey = readKey()
+		var curKey any
+		if o.Key != nil {
+			curKey = normalizeReplayKey(o.Key())
 		}
 		return blurWatchSnap{
 			text:        curText,

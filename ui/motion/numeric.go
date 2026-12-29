@@ -132,20 +132,17 @@ type numericRollFrame struct {
 func NumericText[S ui.StringValue, V ui.FloatValue](text S, value V, o NumericOptions) ui.Element {
 	c := ui.Current()
 	anim := numericAnimation(o)
-	readText, _, initText := readers.String(text)
-	readVal, _, initVal := floatSource(value)
-	return mountNumericText(c, o, anim, readText, initText, readVal, initVal)
+	readVal, _ := readers.MemoFloat64(value)
+	return mountNumericText(c, o, anim, readers.StringGetter(text), readVal)
 }
 
-func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readText func() string, initText string, readVal func() float64, initVal float64) ui.Element {
+func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readText func() string, readVal func() float64) ui.Element {
 	instantAnim := anim.Duration < 0
 	reduced := Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	initFinite := finiteFloat64(initVal)
-
-	rollSig := ui.NewSignal(numericRollFrame{newText: initText}).OwnedWrite()
+	rollSig := ui.NewSignal(numericRollFrame{}).OwnedWrite()
 	animSpec := anim
 	if instantAnim {
 		animSpec = SpringNumericDefault
@@ -274,9 +271,9 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 		).PassThrough(true).IgnoreInput(true).Unselectable().AccessHidden(true)
 	})
 
-	lastText := initText
-	lastVal := initVal
-	valid := initFinite
+	var lastText string
+	var lastVal float64
+	var valid bool
 
 	settleImmediate := func(txt string) {
 		stopRollLoop()
@@ -431,7 +428,7 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 	}
 
 	c := ui.Current()
-	readVal, valDyn, initVal := floatSource(value)
+	readVal, _ := readers.MemoFloat64(value)
 	reduced := Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -464,10 +461,7 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 		available bool
 	}
 	readers.WatchAny(func() any {
-		v := initVal
-		if valDyn {
-			v = readVal()
-		}
+		v := readVal()
 		if !finiteFloat64(v) || reduced.Get() || winHidden.Get() || !winActive.Get() {
 			return applyNumericSnap{}
 		}

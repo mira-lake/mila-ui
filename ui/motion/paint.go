@@ -40,10 +40,6 @@ func intersectRect(a, b ui.Rect) ui.Rect {
 
 func constZeroColor() s.Color { return s.Color{} }
 
-func floatSource(v any) (read func() float64, dynamic bool, initial float64) {
-	return readers.Float64(v)
-}
-
 func colorSource(v any) (read func() s.Color, dynamic bool, initial s.Color) {
 	switch x := v.(type) {
 	case s.Color:
@@ -87,13 +83,4 @@ func mountDisabledProbe(host ui.Element, onSample func(disabled bool)) {
 			onSample(p.Disabled())
 		}
 	})
-}
-
-func replayKeySource(key func() any) (read func() any, dynamic bool, initial any) {
-	if key == nil {
-		return nil, false, nil
-	}
-	fn := func() any { return normalizeReplayKey(key()) }
-	readers.Untrack(func() { initial = fn() })
-	return fn, true, initial
 }
