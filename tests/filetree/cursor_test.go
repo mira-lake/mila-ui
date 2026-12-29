@@ -346,7 +346,14 @@ func TestInitialSelectionAfterModelRead(t *testing.T) {
 		t.Fatal("missing directory")
 	}
 	st.Selected = n.ID
-	testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{}) }).Frame()
+	var seen []filetree.Item
+	testkit.New(t, func() {
+		ui.Effect(func() { seen = st.Selection() })
+		filetree.FileTree(&st, filetree.Options{})
+	}).Frame()
+	if !slices.Equal(seen, st.Selection()) {
+		t.Errorf("observer saw %v, selection=%v", seen, st.Selection())
+	}
 	if got := st.Selection(); len(got) != 1 || got[0] != st.Item(n) {
 		t.Fatalf("selection=%v", got)
 	}

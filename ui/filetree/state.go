@@ -174,7 +174,10 @@ func (m *fileTreeModel) attachView(rt *treeRuntime) {
 	if !m.mounted {
 		// A model read can precede initialization of State.Selected.
 		m.mounted = true
-		m.pendingSelect = m.pendingSelect || rt.st.Selected != ""
+		if !m.pendingSelect && rt.st.Selected != "" {
+			m.pendingSelect = true
+			rt.st.bumpRev()
+		}
 	}
 	rt.resumeTopKey = ""
 	rt.visibleFirst, rt.visibleLast, rt.visibleTopKey = 0, 0, ""
