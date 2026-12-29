@@ -141,7 +141,15 @@ func mountNavigation(
 				return false
 			}
 			itemsRev++
-			itemsVal = buildItems(raw, itemsRev)
+			next := buildItems(raw, itemsRev)
+			// A new directory may reuse the active ID at the same position.
+			// Renames and appends preserve the existing navigation targets.
+			prefix := next.keys[:min(len(itemsVal.keys), len(next.keys))]
+			if st.mountGen == myMountGen && !slices.Equal(itemsVal.keys, prefix) {
+				st.lastActive = activeRow{}
+				st.manualUntil = time.Time{}
+			}
+			itemsVal = next
 			hasItems = true
 			return true
 		})

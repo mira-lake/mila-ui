@@ -191,6 +191,14 @@ func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool,
 		})
 		readers.WatchFunc(func() *readerHandoff {
 			h := resume.Get()
+			if h != nil && h.successor == nil {
+				if !inView.Get() {
+					h.visible = inView
+				} else if h.waiting() && st.activeCleanup == nil {
+					return h
+				}
+				return nil
+			}
 			if h.waiting() && h.visible.Get() && !h.successor.Get() {
 				return h
 			}

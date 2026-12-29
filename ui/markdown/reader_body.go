@@ -49,7 +49,10 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 		if stopReveal {
 			m.revealStopEpoch.Set(m.revealStopEpoch.Peek() + 1)
 		}
-		if next != nil {
+		if next == nil && scoped.Valid() {
+			// Wait for an actual exit before accepting a same-key revival.
+			resume.Set(&readerHandoff{})
+		} else if next != nil {
 			next.visible = scoped.InView(ui.InViewOptions{})
 			resume.Set(next)
 		}
@@ -86,6 +89,21 @@ type readerOwnerGate struct {
 	mountGen  uint64
 	sourceRev uint64
 	docRev    uint64
+}
+
+// Exit animations can outlive the host row. Freeze its last values before
+// any memo or native binding can reevaluate a detached getter.
+func freezeReaderValue[T any](g *readerOwnerGate, read func() T) func() T {
+	if read == nil {
+		return nil
+	}
+	var last T
+	return func() T {
+		if g.alive {
+			last = read()
+		}
+		return last
+	}
 }
 
 func (g *readerOwnerGate) stamp(rev uint64) uint64 {
@@ -176,7 +194,7 @@ func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMo
 	winActive := c.WindowActive()
 	guards := newReaderActionGuards(gate, d.dis, d.availability)
 
-	readStreaming := func() bool { return gate.alive && prop.ReadBool(o.Streaming) }
+	readStreaming := freezeReaderValue(gate, func() bool { return prop.ReadBool(o.Streaming) })
 	readPaused := func() bool { return !gate.alive || prop.ReadBool(o.Paused) }
 	readFocusRail := func() bool { return gate.alive && st.effectiveFocusRail(o.FocusRail) }
 
@@ -184,9 +202,10 @@ func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMo
 	initPres := presMemo.Peek()
 	st.seedPresentation(initPres)
 
+	o.Title, o.Label = freezeReaderValue(gate, o.Title), freezeReaderValue(gate, o.Label)
 	readCurrentSource := d.readSource
 	if d.sourceDyn {
-		readCurrentSource = ui.NewMemo(d.readSource).Get
+		readCurrentSource = ui.NewMemo(freezeReaderValue(gate, d.readSource)).Get
 	}
 	initSource := ui.Untrack(readCurrentSource)
 	// Keep the last rendered source local to exiting frames so a detached
@@ -463,7 +482,7 @@ func (m *readerBodyMount) watchRevealStop() {
 			st.clearPendingAnchor()
 		}
 		if next != 0 {
-			if _, v := m.currentView(); v != nil && v.Revealed() != nil && !v.Revealed().Peek() {
+			if _, v := m.currentView(); v != nil && revealing(v) {
 				m.captureRetainedSelection()
 				m.revealStopEpoch.Set(m.revealStopEpoch.Peek() + 1)
 			}
@@ -490,7 +509,7 @@ func (m *readerBodyMount) watchTableFit(root ui.Element) {
 			}
 			m.tablePending.Set(false)
 			if m.mountedTheme.TableMaxColumn != m.d.st.effectiveTheme.TableMaxColumn {
-				m.view.restoreFocus = ui.Untrack(root.FocusWithin)
+				m.captureRetainedSelection()
 				m.themeEpoch.Set(m.themeEpoch.Peek() + 1)
 			}
 		})
@@ -602,7 +621,7 @@ func (m *readerBodyMount) retryAnchor() {
 			st.clearPendingAnchor()
 			return
 		}
-		if !st.streamingActive && v.Revealed().Peek() {
+		if !st.streamingActive && !revealing(v) {
 			st.clearPendingAnchor()
 		}
 	})

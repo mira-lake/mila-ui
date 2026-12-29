@@ -3,6 +3,7 @@ package markdown_test
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -336,6 +337,67 @@ func TestReaderFlowStopsReveal(t *testing.T) {
 			h.Key(ui.Cmd, ui.KeyC)
 			if selected == "" || h.Clipboard() != selected {
 				t.Fatalf("lost selection %q, got %q", selected, h.Clipboard())
+			}
+		})
+	}
+}
+
+func TestReaderFlowMenu(t *testing.T) {
+	old, next := flowSample(48), "New document.\n\n"+flowSample(50)
+	for _, op := range []string{"live", "append", "disable", "replace", "unmount"} {
+		t.Run(op, func(t *testing.T) {
+			src := ui.NewSignal(old)
+			show, off := ui.NewSignal(true), ui.NewSignal(false)
+			var flow markdown.FlowLayout
+			var root ui.Element
+			h := testkit.New(t, func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Show(show.Get, func() {
+						root = markdown.Reader(nil, src, markdown.ReaderOptions{
+							HideHeader: true, Flow: &flow,
+						}).Disabled(off.Get)
+					})
+				})
+			}, testkit.WithSize(740, 620), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(4)
+			r, ok := h.Find("Section 001")
+			if !ok || h.HasText("Section 024") {
+				t.Fatal("expected windowed Flow")
+			}
+			h.SetClipboard("keep")
+			h.RightClickAt(r.Center())
+			const item = "Copy as Markdown"
+			if !slices.Contains(h.Menu(), item) {
+				t.Fatal("menu missing")
+			}
+			want := "keep"
+			switch op {
+			case "live":
+				want = old
+			case "append":
+				want = old + "Tail.\n"
+				src.Set(want)
+			case "disable":
+				off.Set(true)
+			case "replace":
+				src.Set(next)
+			case "unmount":
+				show.Set(false)
+			}
+			h.SettleFrames(3)
+			if op == "unmount" && root.Valid() {
+				t.Fatal("reader still mounted")
+			}
+			if op == "replace" && !h.HasText("New document.") {
+				t.Fatal("replacement not shown")
+			}
+			if err := h.ChooseMenuItem(item); err != nil && want != "keep" {
+				t.Fatal(err)
+			}
+			if got := h.Clipboard(); got != want {
+				t.Errorf("clipboard=%d bytes, old=%t new=%t, want %d bytes",
+					len(got), got == old, got == next, len(want))
 			}
 		})
 	}

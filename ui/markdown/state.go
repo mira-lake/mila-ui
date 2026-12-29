@@ -84,6 +84,7 @@ type State struct {
 
 	rawSource            string
 	parsed, beforeBreaks *parser.Document
+	joinProbe            *parser.Document
 	displayExt           parser.Extensions
 	preserveBreaks       bool
 	displaySource        string
@@ -113,12 +114,13 @@ func (st *State) renderSource(source string) string {
 		return st.displaySource
 	}
 	if !strings.HasPrefix(source, st.rawSource) {
-		st.parsed, st.beforeBreaks = nil, nil
+		st.parsed, st.beforeBreaks, st.joinProbe = nil, nil, nil
+		st.joinedLines = nil
 	}
 	st.rawSource = source
 	st.revealWhole = false
 	guarded := st.guardDepth(source)
-	st.joinedLines = nil
+	st.joinedLines = st.joinedLines[:0]
 	st.displaySource = guarded
 	if !st.preserveBreaks {
 		if joined := st.collapseCJKSoftBreaks(guarded, guarded == source); joined != guarded {
@@ -146,7 +148,7 @@ func (st *State) document(source string) *parser.Document {
 
 func (st *State) parsePrefix(slot **parser.Document, source string) *parser.Document {
 	ext := st.extensions()
-	if *slot == nil || (*slot).Extensions() != ext || !strings.HasPrefix(source, (*slot).Source()) {
+	if *slot == nil || (*slot).Extensions() != ext {
 		*slot = parser.New(ext)
 	}
 	(*slot).Set(source)
@@ -357,12 +359,16 @@ func (st *State) Revealed() bool {
 	return false
 }
 
+func revealing(v *nativemd.ViewElement) bool {
+	return v.Revealed() != nil && !v.Revealed().Peek()
+}
+
 // ScrollToAnchor scrolls the mounted reader to the heading or AnchorBlock
 // identified by name (with or without leading "#"). Returns false if unmounted
 // or if no matching anchor exists in the current document.
 //
-// While Streaming is active, an unmatched anchor is retried only as the same
-// document appends content; replacing the document, finishing the final reveal,
+// While streaming or revealing text, an unmatched anchor is retried only
+// within the same document; replacing the document, finishing the final reveal,
 // pausing, hiding, or scrolling manually cancels any pending retry so an old
 // anchor cannot jump a later document.
 func (st *State) ScrollToAnchor(name string) bool {
@@ -375,15 +381,14 @@ func (st *State) ScrollToAnchor(name string) bool {
 	}
 	st.stopHeadingJump()
 	st.clearPendingAnchor()
-	trimmed := strings.TrimPrefix(name, "#")
-	if trimmed == "" {
+	if name == "" || name == "#" {
 		v.ScrollToAnchor("")
 		return false
 	}
 	rev := st.anchorRev
-	found := st.tryAnchor(v, trimmed)
-	if !found && rev == st.anchorRev && st.viewSignal().Peek() == v && st.streamingActive {
-		st.pendingAnchor = trimmed
+	found := st.tryAnchor(v, name)
+	if !found && rev == st.anchorRev && st.viewSignal().Peek() == v && (st.streamingActive || revealing(v)) {
+		st.pendingAnchor = name
 	}
 	return found
 }
@@ -628,7 +633,7 @@ func (st *State) retire() {
 	st.focusRail.retire(st.focusBlockSig, st.focusRangeSig)
 	st.find.retire(st)
 	st.tableFit = tableFitState{}
-	st.parsed, st.beforeBreaks = nil, nil
+	st.parsed, st.beforeBreaks, st.joinProbe = nil, nil, nil
 	st.rawSource = ""
 	st.displaySource = ""
 	st.joinedLines = nil

@@ -543,3 +543,77 @@ func TestResetKeepsFocusedChapterVisible(t *testing.T) {
 		t.Fatal("reset scrolled away from the focused chapter")
 	}
 }
+
+func TestReaderResetDocument(t *testing.T) {
+	doc := func(name string) []tableofcontents.Item {
+		items := chapters(name)
+		items[19].ID = "summary"
+		return items
+	}
+	for _, order := range []string{"reset", "reading first", "items first"} {
+		t.Run(order, func(t *testing.T) {
+			reading := ui.NewSignal(tableofcontents.Reading{Y: 1900, Max: 1900, Height: 100})
+			var state tableofcontents.State
+			var selected []string
+			items := ui.NewSignalFunc(doc("A"), slices.Equal)
+			h := testkit.New(t, func() {
+
+				tableofcontents.Navigation(&state, items.Get, reading.Get, tableofcontents.Options{
+					Height:     112,
+					OnNavigate: func(id string) { selected = append(selected, id) },
+				})
+			}, testkit.WithSize(280, 250), testkit.WithReduceMotion(true))
+
+			last := directoryButton(t, h, "A 19")
+			if last.Offscreen {
+				t.Fatal("first document did not reveal last heading")
+			}
+			h.MustClick("A 19")
+			selected = nil
+			h.Scroll(testkit.AccessCenter(last), 0, -1000)
+			if order == "items first" {
+				h.SettleFrames(3)
+			} else {
+				h.Advance(3 * time.Second)
+			}
+			last = directoryButton(t, h, "A 19")
+			if !last.Offscreen || !last.Focused {
+				t.Fatal("expected focus on the scrolled-out heading")
+			}
+
+			if order == "items first" {
+				items.Set(doc("B"))
+				h.SettleFrames(2)
+			}
+			state.Reset()
+			if order == "reading first" {
+				reading.Set(tableofcontents.Reading{Y: 1900, Max: 1950, Height: 100})
+				h.SettleFrames(2)
+			}
+			items.Set(doc("B"))
+			h.SettleFrames(4)
+			next := directoryButton(t, h, "B 19")
+			h.Key(0, ui.KeyEnter)
+			if !slices.Equal(selected, []string{"summary"}) || next.Current != ui.CurrentLocation || !next.Focused || next.Offscreen {
+				t.Fatalf("current=%v focused=%v offscreen=%v onNavigate=%v", next.Current, next.Focused, next.Offscreen, selected)
+			}
+		})
+	}
+}
+
+func TestResetBeforeAppend(t *testing.T) {
+	var state tableofcontents.State
+	items := ui.NewSignalFunc(chapters("Chapter"), slices.Equal)
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, items.Get, tableofcontents.Reading{Max: 1900}, tableofcontents.Options{Height: 112})
+	}, testkit.WithSize(250, 220), testkit.WithReduceMotion(true))
+	h.MustFocus("Chapter 00")
+	h.Key(0, ui.KeyEnd)
+	state.Reset()
+	h.SettleFrames(4)
+	items.Set(append(items.Peek(), tableofcontents.Item{ID: "tail", Label: "Tail", Level: 1, Position: 2000}))
+	h.SettleFrames(4)
+	if row := directoryButton(t, h, "Chapter 19"); !row.Focused || row.Offscreen {
+		t.Fatal("append displaced keyboard focus")
+	}
+}
