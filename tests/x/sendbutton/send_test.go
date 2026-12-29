@@ -925,3 +925,23 @@ func TestSendButtonTargetCheckChangesActionThroughWatch(t *testing.T) {
 		}
 	}
 }
+
+func TestSendKeyboardPendingDisable(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		disabled := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			sendbutton.Button(sendbutton.Options{
+				Labels: sendLabels(),
+				OnSend: func() { t.Errorf("sent after %v disabled the button", key) },
+			}).Disabled(disabled).OnKey(func(ui.KeyEvent) bool {
+				disabled.Set(true)
+				return false
+			})
+		})
+		h.MustFocus("Send message")
+		h.Key(0, key)
+		if !disabled.Peek() {
+			t.Fatal("key handler did not run")
+		}
+	}
+}

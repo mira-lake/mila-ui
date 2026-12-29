@@ -284,7 +284,8 @@ func Button(o Options) ui.Element {
 		if ev.Mods != 0 || (ev.Key != ui.KeyEnter && ev.Key != ui.KeySpace) {
 			return false
 		}
-		if !ev.Repeat {
+		// Earlier handlers may have queued a disable, focus change, or unmount.
+		if !ev.Repeat && mount.FocusedEnabled(b, effDis) {
 			if valid := capture(); valid() {
 				dispatchAction(peekAction())
 			}
