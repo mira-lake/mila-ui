@@ -276,15 +276,11 @@ func (v *view) history(redo bool) {
 	if !v.available() || v.readOnlyPeek() || v.link.Peek() {
 		return
 	}
-	switch {
-	case redo && v.CanRedo():
+	if redo {
 		v.Redo()
-	case !redo && v.CanUndo():
+	} else {
 		v.Undo()
-	default:
-		return
 	}
-	v.changed()
 }
 
 func (v *view) key(k ui.KeyEvent) bool {

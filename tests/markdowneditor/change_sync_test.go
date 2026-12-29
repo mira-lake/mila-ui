@@ -181,7 +181,7 @@ func TestSourceHostResetRefreshesBindings(t *testing.T) {
 	}
 }
 
-func TestSourceHostHistoryAndRemount(t *testing.T) {
+func TestSourceChangesAcrossMounts(t *testing.T) {
 	var state markdowneditor.State
 	state.SetMode(markdowneditor.ModeSource)
 	state.SetMarkdown("abc")
@@ -207,10 +207,6 @@ func TestSourceHostHistoryAndRemount(t *testing.T) {
 		}
 	}
 	check("mount", "Xabc")
-	state.Undo()
-	check("undo", "abc")
-	state.Redo()
-	check("redo", "Xabc")
 	visible.Set(false)
 	tt.Frame()
 	state.SourceState().Insert("Y")
@@ -228,5 +224,48 @@ func TestSourceHostHistoryAndRemount(t *testing.T) {
 	tt.Frame()
 	if len(changes) != 2 || changes[1] != state.Markdown() {
 		t.Fatalf("toolbar undo notified %q", changes)
+	}
+}
+
+func TestHostHistoryPublishesDraft(t *testing.T) {
+	for _, mode := range []markdowneditor.Mode{markdowneditor.ModeRich, markdowneditor.ModeSource} {
+		t.Run(string(mode), func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMode(mode)
+			state.SetMarkdown("abc")
+			draft := "abc"
+			calls := 0
+			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{
+				Label:    prop.Str("Draft"),
+				OnChange: func(md string) { draft = md; calls++ },
+			}, 940, 500)
+			check := func(action, want string, count int) {
+				t.Helper()
+				tt.Frame()
+				if got := state.Markdown(); got != want || draft != got || calls != count {
+					t.Errorf("%s: text %q, draft %q, calls %d, want %q and %d calls", action, got, draft, calls, want, count)
+				}
+				calls = 0
+			}
+			state.Undo()
+			check("empty undo", "abc", 0)
+			focus(t, tt, "Draft")
+			tt.Type("X")
+			check("typing", "Xabc", 1)
+			state.Undo()
+			check("host undo", "abc", 1)
+			state.Redo()
+			check("host redo", "Xabc", 1)
+			state.Redo()
+			check("empty redo", "Xabc", 0)
+			if err := tt.Click("Undo"); err != nil {
+				t.Fatal(err)
+			}
+			check("toolbar undo", "abc", 1)
+			if err := tt.Click("Redo"); err != nil {
+				t.Fatal(err)
+			}
+			check("toolbar redo", "Xabc", 1)
+		})
 	}
 }

@@ -27,7 +27,7 @@ Hybrid Markdown editor with MyGo `github.com/egoist/mygo/ui/richtext` and `ui/co
 - There is no `Close()`. Call `markdowneditor.State.Dismiss()` to close overlays and release focus. It is nil-safe and idempotent. Unmounting also cleans up automatically.
 - Load content with `State.SetMarkdown(raw)` outside rendering (replaces the document and releases focus) or `State.RestoreDraft(saved, draft)` for unsaved baselines. Zero-value `State` starts empty in `ModeRich`.
 - Check `State.Composing()` before replacing or saving, even when `State.Dirty()` is false. `Options.OnChange` may include preedit or omit a replaced selection. Rich reconfiguration can commit preedit. Unmount discards it silently.
-- Hosts own persistence and `Options.OnLink`. Mounted source edits through `State.SourceState()` may trigger `Options.OnChange`. `State.Undo()` and `State.Redo()` do not.
+- Hosts own persistence and `Options.OnLink`. Mounted source edits through `State.SourceState()` may trigger `Options.OnChange`. While mounted, each successful `State.Undo()` or `State.Redo()` notifies once.
 - Save and Cmd+S/Ctrl+S require writable, dirty text outside composition. Call `State.MarkSaved()` on synchronous success. For async saves capture `confirm := state.SaveConfirmation()` in `Options.OnSave`, then call `confirm()` on success on the UI thread. Later edits stay dirty. Duplicate and stale receipts are ignored.
 - For a peer save, call `State.MarkSavedAs(saved)` on the UI thread with the persisted Markdown. It supersedes prior receipts without disturbing edits, history, focus or composition. The host orders receipts and resolves conflicts.
 

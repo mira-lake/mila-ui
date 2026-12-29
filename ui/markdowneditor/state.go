@@ -376,11 +376,11 @@ func (s *State) CanRedo() bool {
 
 // ReadOnly limits interactive commands. Host history operations still use
 // the native command path so they restore all selections with the edit.
-func (s *State) sourceHistory(cmd editor.Command) {
+func (s *State) sourceHistory(cmd editor.Command) bool {
 	s.flushPendingDocInSource()
 	st := &s.sourceState
 	if !s.sourceLoaded || st.Buffer == nil {
-		return
+		return false
 	}
 	readOnly := st.ReadOnly
 	st.ReadOnly = false
@@ -398,33 +398,38 @@ func (s *State) sourceHistory(cmd editor.Command) {
 		s.lastSourceVersion = st.Buffer.Version()
 		s.publish()
 	}
+	return changed
 }
 
 // Undo reverts the last undo step in the active mode, even in a read-only view.
-func (s *State) Undo() {
-	if s == nil {
-		return
-	}
-	if s.Mode() == ModeSource {
-		s.sourceHistory(editor.Undo)
-		return
-	}
-	if s.richLoaded && s.doc != nil && s.doc.CanUndo() {
-		s.doc.Undo()
-	}
-}
+// A mounted editor reports a successful undo through OnChange.
+func (s *State) Undo() { s.applyHistory(editor.Undo) }
 
 // Redo reapplies the last undone step in the active mode, even in a read-only view.
-func (s *State) Redo() {
+// A mounted editor reports a successful redo through OnChange.
+func (s *State) Redo() { s.applyHistory(editor.Redo) }
+
+func (s *State) applyHistory(cmd editor.Command) {
 	if s == nil {
 		return
 	}
-	if s.Mode() == ModeSource {
-		s.sourceHistory(editor.Redo)
+	v, generation := s.view, s.generation
+	switch {
+	case s.Mode() == ModeSource:
+		if !s.sourceHistory(cmd) {
+			return
+		}
+	case !s.richLoaded || s.doc == nil:
+		return
+	case cmd == editor.Undo && s.doc.CanUndo():
+		s.doc.Undo()
+	case cmd == editor.Redo && s.doc.CanRedo():
+		s.doc.Redo()
+	default:
 		return
 	}
-	if s.richLoaded && s.doc != nil && s.doc.CanRedo() {
-		s.doc.Redo()
+	if v != nil && s.generation == generation {
+		v.changed()
 	}
 }
 

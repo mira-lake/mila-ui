@@ -131,7 +131,8 @@ type Options struct {
 	AutoSave prop.Bool
 	// OnChange runs after user edits in either ModeRich or ModeSource with the
 	// current serialized Markdown string. Direct edits to the mounted native
-	// source buffer can also notify. State.Undo and State.Redo do not.
+	// source buffer can also notify. Each successful State.Undo or
+	// State.Redo on a mounted editor reports the resulting Markdown once.
 	// During composition this can include preedit text or omit a replaced
 	// selection. Check State.Composing before persisting changes. A rich
 	// editor configuration change can commit preedit and post a final
