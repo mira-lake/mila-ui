@@ -368,7 +368,7 @@ func (p *savePipeline) invalidate(q *saveSession, doc *Document) {
 		q.failed = !q.conflicted()
 	} else {
 		p.retire(q)
-		if doc != nil && q.hostDraft != nil {
+		if doc != nil && q.hostDraft != nil && (doc.Draft == nil || *doc.Draft == q.hostDraft()) {
 			p.notify(q, nil)
 		}
 	}
