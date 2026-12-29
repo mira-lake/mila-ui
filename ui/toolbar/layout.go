@@ -56,22 +56,25 @@ type layoutSnapshot struct {
 // toolbar, mount new items before its first expanded layout. Retire the
 // estimate even when the measured width stays zero and Size never changes.
 func (m *toolbarMount) bindFirstContentFrame() {
-	pending := ui.NewSignal(false).OwnedWrite()
-	m.firstContent = pending
-	ui.Watch(func() bool {
+	populated := ui.NewMemo(func() bool {
 		for _, group := range m.readGroups() {
 			if len(group.Items) != 0 {
 				return true
 			}
 		}
 		return false
-	}, func(populated, _ bool) {
-		pending.Set(populated && m.rootSize.Peek().Width <= 0 && !m.availability.Peek().BeforeLayout)
 	})
-	ui.Watch(pending.Get, func(active, _ bool) {
-		if active {
-			ui.AfterFrame(func() { pending.Set(false) })
+	measured := ui.NewSignal(false).OwnedWrite()
+	// More can be requested in the same batch, before a watcher sees the items.
+	m.firstContent = ui.NewMemo(func() bool {
+		return populated.Get() && !measured.Get()
+	})
+	ui.Watch(populated.Get, func(hasItems, _ bool) {
+		if !hasItems {
+			measured.Set(false)
+			return
 		}
+		ui.AfterFrame(func() { measured.Set(populated.Peek()) })
 	})
 }
 

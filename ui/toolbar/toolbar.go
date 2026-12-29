@@ -561,7 +561,16 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 
 func (m *toolbarMount) bindDismissWatch() {
 	readers.WatchBool(func() bool {
-		return m.moreSig.Get() && (!m.layoutMemo.Get().hasMore || m.effDisabled.Get())
+		if !m.moreSig.Get() {
+			return false
+		}
+		// A window-width estimate cannot rule out overflow in a narrow parent.
+		if readers.Flag(m.firstContent) {
+			// The previous empty frame can also report the toolbar out of view.
+			return m.barDisabled.Get()
+		}
+		measured := toolbarcore.SanitizePositiveWidth(m.opts.Width) > 0 || !m.availability.Get().BeforeLayout
+		return m.effDisabled.Get() || (measured && !m.layoutMemo.Get().hasMore)
 	}, func(dismiss, _ bool) {
 		if dismiss && m.alive && (!m.layoutMemo.Peek().hasMore || m.syncUnavailable()) {
 			m.moreSig.Set(false)

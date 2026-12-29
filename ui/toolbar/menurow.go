@@ -85,6 +85,20 @@ func (m *overflowMenu) row(
 			return readSpec().Disabled
 		})
 		target.row, target.disabled = row, isDis
+		// Disabling an open branch can strand focus on either side of the popup.
+		recoverAfterBlur := func() {
+			c := ui.Current()
+			c.Post(func() {
+				if row.Valid() && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin) {
+					target.recoverFocus()
+				}
+			})
+		}
+		row.OnFocus(func(in bool) {
+			if !in && isDis.Peek() {
+				recoverAfterBlur()
+			}
+		})
 		row.Disabled(isDis.Get)
 		row.Busy(func() bool { return readEntry().Busy })
 		if keepOpen {
@@ -263,8 +277,9 @@ func (m *overflowMenu) row(
 
 		if subParts != nil {
 			ui.Watch(isDis.Get, func(dis, _ bool) {
-				if dis {
+				if dis && target.subOpen {
 					subParts.Close()
+					recoverAfterBlur()
 				}
 			})
 			buildItemPopup(m.c.Value(), m.mt, subParts, nil, readEntry, m.menuWidth, m.menuMaxHeight, m.onAction, panelTokens, canChoose, func(open bool) {

@@ -368,7 +368,7 @@ func buildOverflowPopup(
 				}
 			}
 			return keys
-		}, func(add func(string, string) *menuTarget) {
+		}, func(add func(string) *menuTarget) {
 			for _, group := range readers.UntrackValue(readSnap).foldedGroups {
 				gKey := group.key
 				readGroup := func() foldedGroupSnap { return readSnap().foldedGroupByKey[gKey] }
@@ -389,7 +389,7 @@ func buildOverflowPopup(
 							}
 							return Item{Disabled: true}
 						}
-						m.row(parts, panelTokens, readItem, func() bool { return readGroup().leadSlot }, add(gKey, iKey))
+						m.row(parts, panelTokens, readItem, func() bool { return readGroup().leadSlot }, add(iKey))
 					}
 				})
 			}

@@ -8,21 +8,43 @@ import (
 )
 
 type menuTarget struct {
-	group, item string
-	row         ui.Element
-	disabled    ui.Reader[bool]
-	subOpen     bool
+	item         string
+	recoverFocus func()
+	row          ui.Element
+	disabled     ui.Reader[bool]
+	subOpen      bool
 }
 
 // MenuParts registers traversal order as rows mount. Rebuild only for
 // structural edits, retaining focus by identity, the nearest enabled row,
 // or the menu panel when no enabled row survives.
-func mountMenuLevel(c *ui.Context, panel ui.Element, order func() []string, build func(add func(string, string) *menuTarget)) {
+func mountMenuLevel(c *ui.Context, panel ui.Element, order func() []string, build func(add func(string) *menuTarget)) {
 	var keys []string
 	var rows []*menuTarget
 	var focus *menuTarget
 	var index, generation int
 	var focusPanel, fromSubmenu bool
+	restoreRow := func(item string, index int) {
+		var best ui.Element
+		distance := len(rows) + index + 1
+		for i, r := range rows {
+			if !r.row.Valid() || r.disabled.Peek() {
+				continue
+			}
+			if r.item == item {
+				best = r.row
+				break
+			}
+			if d := max(i-index, index-i); d < distance {
+				best, distance = r.row, d
+			}
+		}
+		if best.Valid() {
+			best.Focus()
+		} else if panel.Valid() {
+			panel.Focus()
+		}
+	}
 	mount.KeyedInt(func() int {
 		next := order()
 		if !slices.Equal(keys, next) {
@@ -52,37 +74,24 @@ func mountMenuLevel(c *ui.Context, panel ui.Element, order func() []string, buil
 		return generation
 	}, func(_ int) {
 		rows = nil
-		build(func(group, item string) *menuTarget {
-			target := &menuTarget{group: group, item: item}
+		build(func(item string) *menuTarget {
+			pos := len(rows)
+			target := &menuTarget{item: item, recoverFocus: func() { restoreRow(item, pos) }}
 			rows = append(rows, target)
 			return target
 		})
 		if focus == nil && !focusPanel {
 			return
 		}
-		var best *menuTarget
-		if focus != nil {
-			for i, r := range rows {
-				if !r.row.Valid() || r.disabled.Peek() {
-					continue
-				}
-				if r.item == focus.item && r.group == focus.group {
-					best = r
-					break
-				}
-				if best == nil || i <= index {
-					best = r
-				}
-			}
-		}
+		previous, pos := focus, index
 		restoreSub := fromSubmenu
 		focus = nil
 		focusPanel = false
 		fromSubmenu = false
 
 		restore := func() {
-			if best != nil && best.row.Valid() && !best.disabled.Peek() {
-				best.row.Focus()
+			if previous != nil {
+				restoreRow(previous.item, pos)
 			} else if panel.Valid() {
 				panel.Focus()
 			}

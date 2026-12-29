@@ -1457,6 +1457,73 @@ func TestToolbarCanceledReleaseKeepsMenuFocus(t *testing.T) {
 	}
 }
 
+func TestToolbarMoreFocusAfterUpdate(t *testing.T) {
+	for _, mode := range []string{"busy", "move", "remove"} {
+		t.Run(mode, func(t *testing.T) {
+			a := toolbar.Item{ID: "a", Label: "A"}
+			b := toolbar.Item{ID: "b", Label: "B"}
+			c := toolbar.Item{ID: "c", Label: "C"}
+			d := toolbar.Item{ID: "d", Label: "D"}
+			groups := ui.NewSignalFunc([]toolbar.Group{{ID: "one", Items: []toolbar.Item{a, b, c}}, {ID: "two", Items: []toolbar.Item{d}}}, nil)
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(nil, groups, toolbar.Options{Width: 36, MoreLabel: prop.Str("More"), OnAction: func(string) {}})
+			}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeyDown)
+			if !h.Focused("B") {
+				t.Fatal("B not focused")
+			}
+			want := "A"
+			switch mode {
+			case "busy":
+				b.Busy = true
+				groups.Set([]toolbar.Group{{ID: "one", Items: []toolbar.Item{a, b, c}}, {ID: "two", Items: []toolbar.Item{d}}})
+			case "move":
+				want = "B"
+				groups.Set([]toolbar.Group{{ID: "one", Items: []toolbar.Item{a, c}}, {ID: "two", Items: []toolbar.Item{d, b}}})
+			case "remove":
+				h.Key(0, ui.KeyDown)
+				want = "E"
+				b.Disabled = true
+				d.Disabled = true
+				groups.Set([]toolbar.Group{{ID: "one", Items: []toolbar.Item{a, b}}, {ID: "two", Items: []toolbar.Item{d, {ID: "e", Label: "E"}}}})
+			}
+			h.Frame()
+			if !h.Focused(want) {
+				t.Fatalf("expected focus on %s", want)
+			}
+		})
+	}
+}
+
+func TestToolbarUnavailableOpenBranch(t *testing.T) {
+	for _, busy := range []bool{true, false} {
+		t.Run(fmt.Sprintf("busy=%t", busy), func(t *testing.T) {
+			unavailable := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(nil, func() []toolbar.Group {
+					return []toolbar.Group{{Items: []toolbar.Item{
+						{ID: "tools", Label: "Tools", Busy: busy && unavailable.Get(), Disabled: !busy && unavailable.Get(), Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job"}}}}},
+						{ID: "other", Label: "Other"},
+					}}}
+				}, toolbar.Options{Width: 36, MoreLabel: prop.Str("More"), OnAction: func(string) {}})
+			}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeyRight)
+			if !h.Focused("Job") {
+				t.Fatal("child not focused")
+			}
+			unavailable.Set(true)
+			h.Frame()
+			if !h.Focused("Other") {
+				t.Fatal("More lost keyboard focus")
+			}
+		})
+	}
+}
+
 func TestToolbarReopenBranchBeforeReleaseCleanup(t *testing.T) {
 	var post func(func())
 	h := testkit.New(t, func() {

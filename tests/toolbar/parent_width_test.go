@@ -345,3 +345,46 @@ func TestToolbarImplicitWidthUsesLayoutBeforeAncestorScale(t *testing.T) {
 		}
 	}
 }
+
+func TestMoreOpenBeforeFirstMeasurement(t *testing.T) {
+	var st toolbar.State
+	st.SetMoreOpen(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(86)).Children(func() {
+			toolbar.Toolbar(&st, []toolbar.Group{{Items: []toolbar.Item{{ID: "first", Label: "First action"}, {ID: "second", Label: "Second action"}}}}, toolbar.Options{MoreLabel: prop.Str("More")})
+		})
+	}, testkit.WithSize(800, 340), testkit.WithReduceMotion(true))
+	h.Frame()
+	mustAccess(t, h.Tester, ui.RoleMenuButton, "More")
+	if !st.IsMoreOpen() {
+		t.Fatal("initial open lost")
+	}
+}
+
+func TestMoreOpenWithFirstContent(t *testing.T) {
+	for _, width := range []float32{0, 86} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			var st toolbar.State
+			groups := ui.NewSignalFunc([]toolbar.Group(nil), nil)
+			size := ui.NewSignal(width)
+			h := testkit.New(t, func() {
+				ui.Shortcut(0, ui.KeyF5, func() {
+					size.Set(86)
+					groups.Set([]toolbar.Group{{Items: []toolbar.Item{{ID: "first", Label: "First action"}, {ID: "second", Label: "Second action"}}}})
+					st.SetMoreOpen(true)
+				})
+				ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(size.Get()) })).Children(func() {
+					toolbar.Toolbar(&st, groups, toolbar.Options{MoreLabel: prop.Str("More")})
+				})
+			}, testkit.WithSize(800, 340), testkit.WithReduceMotion(true))
+			h.Frame()
+			h.Key(0, ui.KeyF5)
+			h.Frame()
+			mustAccess(t, h.Tester, ui.RoleMenuButton, "More")
+			if !st.IsMoreOpen() {
+				t.Fatal("open request lost when first content arrived")
+			}
+			mustAccess(t, h.Tester, ui.RoleMenuItem, "Second action")
+		})
+	}
+}
