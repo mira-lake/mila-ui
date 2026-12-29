@@ -14,18 +14,32 @@ import (
 )
 
 type paletteDialog struct {
-	rtl         ui.Reader[bool]
-	editor      ui.Element
-	results     ui.Reader[*projection]
-	active      ui.Reader[string]
-	reveal      ui.Reader[uint64]
-	tok         ui.Reader[*theme.Tokens]
-	activeGate  *overlay.AvailabilityGate
-	replacement bool
-	generation  uint64 // A callback can reopen the dialog before a held press ends.
+	rtl        ui.Reader[bool]
+	editor     ui.Element
+	results    ui.Reader[*projection]
+	active     ui.Reader[string]
+	tok        ui.Reader[*theme.Tokens]
+	activeRow  ui.Element
+	unseen     bool // Current highlight has not yet been confirmed visible after a refresh.
+	reveal     func()
+	generation uint64 // A callback can reopen the dialog before a held press ends.
 }
 
-func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) *overlay.AvailabilityGate {
+func (d *paletteDialog) activeVisible() bool {
+	return d.activeRow.Valid() && !d.activeRow.Shown().Empty()
+}
+
+func (d *paletteDialog) revealIfUnseen() bool {
+	if !d.unseen || d.activeVisible() {
+		return false
+	}
+	if d.reveal != nil {
+		d.reveal()
+	}
+	return true
+}
+
+func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 	c := ui.Current()
 	alive := mount.Alive()
 	gate := overlay.TrackAvailability(el, nil, nil)
@@ -105,7 +119,6 @@ func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) *
 			action()
 		}
 	})
-	return gate
 }
 
 func (d *paletteDialog) renderResults(readGeo func() geometry, title func() string, choose func(string)) {
@@ -150,116 +163,86 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 	}))
 	editor.Controls(list.Element)
 
-	// Visible still describes the previous layout until ScrollTo runs.
-	pendingReveal := false
-	clearReplacement := false
-	ui.AfterFrame(func() {
-		pendingReveal = false
-		if clearReplacement && d.activeGate != nil && d.activeGate.Peek().InView {
-			d.replacement = false
-			clearReplacement = false
+	scroll := ui.NewScrollState()
+	list.Element.TrackScroll(scroll)
+	scrollEdge := func(at, first, end int) {
+		var align s.Alignment
+		if at < first {
+			align = s.Start
+		} else if at >= end {
+			align = s.End
+		}
+		list.ScrollTo(at, align)
+	}
+	revealActive := func() {
+		if at, ok := results.Peek().byID[active.Peek()]; ok {
+			first, end := list.Visible()
+			scrollEdge(at, first, end)
+		}
+	}
+	d.reveal = revealActive
+	ui.OnCleanup(func() { d.reveal, d.unseen = nil, false })
+
+	// follow keeps a visible highlight in view after layout or editor focus return.
+	follow, synced := false, false
+	ui.Watch(scroll.Y, func(cur, prev float32) {
+		if synced && cur != prev {
+			follow = false
 		}
 	})
-	var deferredReveal bool
-	var deferredFirst, deferredEnd int
-	alignFor := func(at, first, end int) s.Alignment {
-		if at < first {
-			return s.Start
+	ui.AfterFrame(func() {
+		if d.activeVisible() {
+			d.unseen, follow = false, false
+		} else if follow && ui.Untrack(editor.Focused) {
+			follow = false
+			revealActive()
+		} else if follow && !synced {
+			c.Post(func() { synced = true })
 		}
-		if at >= end {
-			return s.End
-		}
-		return 0
-	}
+	})
 	readers.WatchBool(editor.Focused, func(focused, _ bool) {
-		if !focused || !deferredReveal {
-			return
-		}
-		deferredReveal = false
-		first, end := list.Visible()
-		if first != deferredFirst || end != deferredEnd {
-			return
-		}
-		p := results.Peek()
-		if at, ok := p.byID[active.Peek()]; ok {
-			if d.replacement {
-				clearReplacement = true
-			}
-			pendingReveal = true
-			list.ScrollTo(at, alignFor(at, first, end))
+		if focused && follow {
+			follow = false
+			revealActive()
 		}
 	})
 	type location struct {
 		projection *projection
 		id         string
-		reveal     uint64
 	}
 	readers.WatchAny(func() any {
-		return location{results.Get(), active.Get(), d.reveal.Get()}
+		return location{results.Get(), active.Get()}
 	}, func(next, previous any) {
 		cur := next.(location)
 		prev, _ := previous.(location)
 		p, old := cur.projection, prev.projection
-		var align s.Alignment
-		if cur.reveal != prev.reveal {
-			deferredReveal = false
-			if d.replacement {
-				clearReplacement = true
-			}
-			if at, ok := p.byID[cur.id]; ok {
-				first, end := list.Visible()
-				pendingReveal = true
-				list.ScrollTo(at, alignFor(at, first, end))
-			}
-			return
-		}
-		if old != nil && old != p {
-			clearReplacement = false
-		}
 		if old != nil && (p.scope != old.scope || p.query != old.query) {
-			deferredReveal = false
+			follow, synced, d.unseen = false, false, false
 			list.ScrollTo(0, s.Start)
 		} else if old != nil && old != p && prev.id != "" {
+			first, end := list.Visible()
 			oldAt, okOld := old.byID[prev.id]
 			newAt, okNew := p.byID[cur.id]
-			if cur.id == prev.id && okOld && okNew && oldAt == newAt && !prefixLayoutChanged(old, p, newAt) {
+			if !okNew || !(follow || okOld && oldAt >= first && oldAt < end) {
 				return
 			}
-			// A refresh may change heights even when the row index is stable.
-			// Preserve the viewport if the user has scrolled past the highlight.
-			first, end := list.Visible()
-			if !pendingReveal && (oldAt < first || oldAt >= end) {
-				return
-			}
+			follow, synced, d.unseen = true, false, true
 			if !ui.Untrack(editor.Focused) {
-				deferredReveal = true
-				deferredFirst, deferredEnd = first, end
 				return
 			}
-			// A retained row can still report its old position until layout.
-			// Use the nearest edge when its new index is outside the viewport.
-			align = alignFor(newAt, first, end)
+			// A partially clipped same-row refresh waits for AfterFrame so unchanged layout never shifts rows.
+			if cur.id == prev.id && oldAt == newAt && (!d.activeRow.Valid() || d.activeRow.Shown().H < d.activeRow.Bounds().H-0.5) {
+				return
+			}
+			scrollEdge(newAt, first, end)
+			return
+		} else if old == p && cur.id != prev.id {
+			follow, synced, d.unseen = false, false, false
 		}
-		if at := p.byID[cur.id]; cur.id != "" && (prev.id != "" || at > 1) {
-			deferredReveal = false
-			pendingReveal = true
-			list.ScrollTo(at, align)
+		if at, ok := p.byID[cur.id]; ok && cur.id != "" && (prev.id != "" || at > 1) {
+			list.ScrollTo(at, 0)
 		}
 	})
-}
-
-func prefixLayoutChanged(old, cur *projection, upto int) bool {
-	if len(old.rows) <= upto || len(cur.rows) <= upto {
-		return true
-	}
-	iconsChanged := old.hasIcons != cur.hasIcons
-	for i := 0; i <= upto; i++ {
-		a, b := old.rows[i], cur.rows[i]
-		if a.heading != b.heading || a.layoutHash != b.layoutHash || (b.layoutHash != 0 && iconsChanged) {
-			return true
-		}
-	}
-	return false
 }
 
 // A change to any row measurement input invalidates both actual heights
@@ -339,13 +322,18 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	row := ui.ButtonBase().Role(ui.RoleOption).Label(func() string { return item().Label }).Description(func() string { return item().Detail }).
 		AccessSelected(selected.Get).TabStop(false).KeepFocus().Disabled(func() bool { return item().Disabled }).
 		OnHover(hover.Set)
-	gate := d.bind(row, func() { choose(id) }, press.Set)
+	d.bind(row, func() { choose(id) }, press.Set)
 	readers.WatchBool(selected.Get, func(on, _ bool) {
 		if on {
 			editor.ActiveDescendant(row)
-			d.activeGate = gate
-		} else if d.activeGate == gate {
-			d.activeGate = nil
+			d.activeRow = row
+		} else if d.activeRow == row {
+			d.activeRow = ui.Element{}
+		}
+	})
+	ui.OnCleanup(func() {
+		if d.activeRow == row {
+			d.activeRow = ui.Element{}
 		}
 	})
 	rowSurface := func() theme.RowSurface {
