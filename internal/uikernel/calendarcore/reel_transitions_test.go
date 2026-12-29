@@ -591,3 +591,39 @@ func TestReelClampRetainsRepeatedHour(t *testing.T) {
 		t.Errorf("blocked draft = %v, %t, want %v", got, ok, second)
 	}
 }
+
+func TestReelGestureLocationReload(t *testing.T) {
+	ny := reelZone(t, "America/New_York")
+	second := time.Date(2026, 11, 1, 6, 30, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name     string
+		from, to *time.Location
+		keep     bool
+	}{
+		{"repeated hour", ny, reelZone(t, ny.String()), true},
+		{"fixed", time.FixedZone("East", 3600), time.FixedZone("East", 3600), true},
+		{"different name", time.FixedZone("East", 3600), time.FixedZone("West", 3600), false},
+		{"different rules", ny, time.FixedZone(ny.String(), -5*3600), false},
+		{"UTC", time.UTC, time.UTC, true},
+		{"local", time.Local, time.Local, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s ReelState
+			at := second.In(tc.from)
+			p := NewReelDomain(at, ReelTime, Constraints{}, true, false, 5)
+			s.Update(time.Time{}, at, p, false, false, false, nil)
+			s.BeginDrag(1, 0, p)
+			c := &s.Cols[1]
+			c.Shown, c.ForceJump = 1.25, false
+			c.TypeBuf = []rune("2")
+			c.typeOrigin = at
+			s.Update(time.Time{}, second.In(tc.to), p, false, false, false, nil)
+			if s.Draft.Location() != tc.to || !s.Draft.Equal(second) || c.Dragging != tc.keep || (len(c.TypeBuf) > 0) != tc.keep {
+				t.Fatalf("draft=%v dragging=%t typed=%q", s.Draft, c.Dragging, string(c.TypeBuf))
+			}
+			if tc.keep && (c.Shown != 1.25 || c.ForceJump || c.typeOrigin.Location() != tc.to || s.DragOriginDraft.Location() != tc.to) {
+				t.Fatal("reload reset motion or kept stale input origins")
+			}
+		})
+	}
+}

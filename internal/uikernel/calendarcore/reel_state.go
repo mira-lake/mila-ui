@@ -2,6 +2,7 @@ package calendarcore
 
 import (
 	"math"
+	"reflect"
 	"time"
 	"unicode"
 
@@ -323,6 +324,20 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 		loc = now.Location()
 	}
 	zoneChanged := s.Initialized && loc != s.Draft.Location()
+	// Reloading a location can allocate a fresh copy. Names and current
+	// offsets alone cannot distinguish transition rules on other dates.
+	if zoneChanged && reflect.DeepEqual(loc, s.Draft.Location()) {
+		zoneChanged = false
+		s.Draft = s.Draft.In(loc)
+		if !s.DragOriginDraft.IsZero() {
+			s.DragOriginDraft = s.DragOriginDraft.In(loc)
+		}
+		for i := range s.Cols {
+			if origin := s.Cols[i].typeOrigin; !origin.IsZero() {
+				s.Cols[i].typeOrigin = origin.In(loc)
+			}
+		}
+	}
 	restored := (unavailable || readOnly || layoutChanged || zoneChanged) && s.RestoreDrag()
 	direct := !s.Initialized || reduced || boundsChanged || restored || zoneChanged
 	switch {
