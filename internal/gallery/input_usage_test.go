@@ -239,8 +239,9 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			Archived map[string]bool
 			ShowAll map[string]bool
 			Labels map[string]string
-			Scroll *ui.ScrollState
-			ArchiveReflowUntil time.Time
+			scroll *ui.ScrollState
+			pending map[string]uint64
+			changed *ui.Signal[bool]
 		}
 		selectedID, lastAction := ui.NewSignal("conversation-spacing"), ""
 		homeCalls := 0
@@ -356,6 +357,10 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 	})
 	t.Run("stepper", func(t *testing.T) {
 		var model stepper.State
+		if err := model.Replace([]stepper.StepItem{
+			{ID: "verify", Title: "Verification", State: status.Running},
+			{ID: "pay", Title: "Pay", State: status.Pending},
+		}, "verify"); err != nil { t.Fatal(err) }
 		tt := ui.NewTester(func() {
 ` + compiledExample("Stepper-01") + `
 		}, 720, 240)

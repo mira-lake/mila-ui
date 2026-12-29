@@ -2,9 +2,7 @@
 package stepperexamples
 
 import (
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/stepper"
 )
 
@@ -12,17 +10,8 @@ import (
 //
 //mila:example Stepper-01
 func Stepper01(model *stepper.State) {
-	// Retain model (*stepper.State) with the owning task group or window; initialize once.
-	if len(model.StepItems()) == 0 {
-		_ = model.Replace([]stepper.StepItem{
-			{ID: "login", Title: "Login", State: status.Done},
-			{ID: "verify", Title: "Verification", State: status.Running},
-			{ID: "pay", Title: "Pay", State: status.Pending},
-			{ID: "done", Title: "Done", State: status.Pending},
-		}, "verify")
-	}
-
-	// Bind to subsequent updates of the same model.
+	// Initialize the host plan once with model.Replace(steps, currentID).
+	// An empty plan is a valid update.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:   prop.Str("Process steps"),
 		Current: model.Current,
@@ -39,17 +28,8 @@ func Stepper01(model *stepper.State) {
 //
 //mila:example Stepper-02
 func Stepper02(model *stepper.State) {
-	// Retain model (*stepper.State) with the owning task group or window; initialize once.
-	if len(model.StepItems()) == 0 {
-		_ = model.Replace([]stepper.StepItem{
-			{ID: "login", Title: "Login", State: status.Done, Icon: icons.UserRound()},
-			{ID: "verify", Title: "Verification", State: status.Done, Icon: icons.Shield()},
-			{ID: "pay", Title: "Pay", State: status.Running, Icon: icons.CreditCard()},
-			{ID: "done", Title: "Done", State: status.Pending, Icon: icons.Smile()},
-		}, "pay")
-	}
-
-	// Bind to subsequent updates of the same model.
+	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Give each step an icon, e.g. {ID: "login", Title: "Login", Icon: icons.UserRound()}.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:   prop.Str("Process steps"),
 		Current: model.Current,
@@ -61,17 +41,8 @@ func Stepper02(model *stepper.State) {
 //
 //mila:example Stepper-03
 func Stepper03(model *stepper.State) {
-	// Retain model (*stepper.State) with the owning task group or window; initialize once.
-	if len(model.StepItems()) == 0 {
-		_ = model.Replace([]stepper.StepItem{
-			{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-			{ID: "verify", Title: "Verification", Detail: "Verify identity and the original request.", State: status.Running},
-			{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-			{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-		}, "verify")
-	}
-
-	// Bind to subsequent updates of the same model.
+	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Supply StepItem.Detail for descriptions.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:       prop.Str("Process steps"),
 		Current:     model.Current,
@@ -84,17 +55,8 @@ func Stepper03(model *stepper.State) {
 //
 //mila:example Stepper-04
 func Stepper04(model *stepper.State) {
-	// Retain model (*stepper.State) with the owning task group or window; initialize once.
-	if len(model.StepItems()) == 0 {
-		_ = model.Replace([]stepper.StepItem{
-			{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-			{ID: "verify", Title: "Verification", Detail: "Verify identity and the original request.", State: status.Running},
-			{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-			{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-		}, "verify")
-	}
-
-	// Bind to subsequent updates of the same model.
+	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Supply StepItem.Detail for descriptions.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:    prop.Str("Process steps"),
 		Current:  model.Current,
@@ -107,17 +69,8 @@ func Stepper04(model *stepper.State) {
 //
 //mila:example Stepper-05
 func Stepper05(model *stepper.State) {
-	// Retain model (*stepper.State) with the owning task group or window; initialize once.
-	if len(model.StepItems()) == 0 {
-		_ = model.Replace([]stepper.StepItem{
-			{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-			{ID: "verify", Title: "Verification", Detail: "Verification failed. Confirm to retry.", State: status.Failed},
-			{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-			{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-		}, "verify")
-	}
-
-	// Bind to subsequent updates of the same model.
+	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Report status.Failed on the failed step and retain its ID as current.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:   prop.Str("Process steps"),
 		Current: model.Current,
@@ -129,17 +82,8 @@ func Stepper05(model *stepper.State) {
 //
 //mila:example Stepper-06
 func Stepper06(model *stepper.State, inspectOriginalStep func(string)) {
-	// Retain model (*stepper.State) with the owning task group or window; initialize once.
-	if len(model.StepItems()) == 0 {
-		_ = model.Replace([]stepper.StepItem{
-			{ID: "login", Title: "Login", State: status.Done},
-			{ID: "verify", Title: "Verification", State: status.Running},
-			{ID: "pay", Title: "Pay", State: status.Pending},
-			{ID: "done", Title: "Done", State: status.Pending, Disabled: true},
-		}, "verify")
-	}
-
-	// Bind to subsequent updates of the same model.
+	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Set Disabled on steps that cannot be inspected.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:    prop.Str("Process steps"),
 		Current:  model.Current,
@@ -152,17 +96,8 @@ func Stepper06(model *stepper.State, inspectOriginalStep func(string)) {
 //
 //mila:example Stepper-07
 func Stepper07(model *stepper.State) {
-	// Retain model (*stepper.State) with the owning task group or window; initialize once.
-	if len(model.StepItems()) == 0 {
-		_ = model.Replace([]stepper.StepItem{
-			{ID: "login", Title: "Login", State: status.Done},
-			{ID: "verify", Title: "Verification", State: status.Done},
-			{ID: "pay", Title: "Pay", State: status.Running},
-			{ID: "done", Title: "Done", State: status.Pending},
-		}, "pay")
-	}
-
-	// Bind to subsequent updates of the same model.
+	// Initialize the host plan once with model.Replace(steps, currentID).
+	// An empty plan is a valid update.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:   prop.Str("Process steps"),
 		Current: model.Current,
