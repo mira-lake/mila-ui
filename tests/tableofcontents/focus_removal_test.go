@@ -82,3 +82,41 @@ func TestNavigationFocusSurvivesHeadingReplacement(t *testing.T) {
 		t.Fatal("replacement stole outside focus")
 	}
 }
+
+func TestDirectoryReplacementIgnoresHeldEnter(t *testing.T) {
+	items := ui.NewSignalFunc([]toc.Item{{ID: "a", Label: "One"}}, nil)
+	calls := 0
+	h := navigationFocusRig(t, func() {
+		toc.Navigation(nil, items, toc.Reading{}, toc.Options{OnNavigate: func(string) { calls++ }})
+	})
+	h.Key(0, ui.KeyTab)
+	items.Set([]toc.Item{{ID: "b", Label: "Two"}})
+	h.SettleFrames(4)
+	h.KeyRepeat(0, ui.KeyEnter)
+	if calls != 0 {
+		t.Error("inherited Enter navigated")
+	}
+	if !directoryButton(t, h, "Two").Focused {
+		t.Error("replacement not focused")
+	}
+	h.Key(0, ui.KeyEnter)
+	if calls != 1 {
+		t.Fatalf("fresh Enter calls=%d", calls)
+	}
+}
+
+func TestDirectoryClickDuringOtherHeadingUpdate(t *testing.T) {
+	items := ui.NewSignalFunc([]toc.Item{{ID: "a", Label: "One"}, {ID: "b", Label: "Two"}}, nil)
+	var dest string
+	h := navigationFocusRig(t, func() {
+		toc.Navigation(nil, items, toc.Reading{}, toc.Options{OnNavigate: func(id string) { dest = id }})
+	})
+	p := directoryButton(t, h, "One").Bounds.Center()
+	h.Press(p, 0)
+	items.Set([]toc.Item{{ID: "a", Label: "One"}, {ID: "b", Label: "Updated"}})
+	h.Frame()
+	h.Release(p)
+	if dest != "a" {
+		t.Fatalf("navigated to %q", dest)
+	}
+}

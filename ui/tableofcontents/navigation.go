@@ -760,6 +760,7 @@ func mountNavigation(
 							row, _ := st.rowSlots.Get(keys[min(position, len(keys)-1)])
 							return []ui.Element{row}
 						}}
+						mount.IgnoreInheritedRepeat(b)
 						handoff.Watch(b)
 					})
 					return

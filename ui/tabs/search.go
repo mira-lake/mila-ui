@@ -542,7 +542,7 @@ func mountTabSearchPopover(st *tabsState) {
 							})
 							ed.Disabled(func() bool { return st.isDisabled() })
 							st.search.inputEl = ed
-							handoff.Target = ed.Element
+							handoff.Bind(ed.Element)
 							ui.OnCleanup(func() {
 								if st.search.inputEl == ed {
 									st.search.inputEl = nil
@@ -735,6 +735,8 @@ func mountTabSearchPopover(st *tabsState) {
 							s.Padding(0, theme.SpaceInline),
 						).Expanded(st.search.recentExpSig)
 
+						reveal.Track(toggleBtn)
+						handoff.Watch(toggleBtn)
 						st.bindButtonClick(toggleBtn, func() bool { return st.isDisabledPeek() }, func() {
 							st.search.core.ToggleRecentExpanded()
 							st.search.recentExpSig.Set(st.search.core.RecentExpanded())
