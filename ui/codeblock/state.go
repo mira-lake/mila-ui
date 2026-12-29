@@ -383,14 +383,22 @@ func (st *State) setSource(source string, detectPrefix, notify bool) codeblockco
 			desired[i].Head = prefixBytes + st.rawOffset(desired[i].Head)
 		}
 	}
+	// Buffer listeners may synchronously replace this source again. Publish
+	// the new offsets before notifying them and let the last update finish.
+	previousLen := len(st.source)
+	st.source = source
+	st.revision++
+	revision := st.revision
 	prefixLines := 0
-	if kind != codeblockcore.SourceAppended || !st.appendLF(source[len(st.source):]) {
+	if kind != codeblockcore.SourceAppended || !st.appendLF(source[previousLen:], previousLen) {
 		prefixLines = st.resetSource(source, prefixBytes)
 		st.sourceBuffer = weak.Make(st.view.Buffer)
 	}
-	st.source, st.ready = source, true
+	if st.revision != revision {
+		return kind
+	}
+	st.ready = true
 	st.bufferVersion = st.view.Buffer.Version()
-	st.revision++
 	switch kind {
 	case codeblockcore.SourceUnrelated:
 		if st.pendingScrollLine > 0 {
@@ -434,7 +442,7 @@ func (st *State) setSource(source string, detectPrefix, notify bool) codeblockco
 
 // The native buffer normalizes CR and inherits the preceding line ending
 // on append. Limit tail edits to complete UTF-8 in LF-only snapshots.
-func (st *State) appendLF(tail string) bool {
+func (st *State) appendLF(tail string, end int) bool {
 	b := st.view.Buffer
 	if b == nil || b != st.sourceBuffer.Value() || b.Version() != st.bufferVersion ||
 		b.Modified() || b.CanUndo() || b.CanRedo() || b.LineEnding() != "\n" {
@@ -444,11 +452,10 @@ func (st *State) appendLF(tail string) bool {
 	if !ok {
 		return false
 	}
-	end := len(st.source)
+	st.lines += addedLines
 	// The buffer can retain this edit long after the next snapshot arrives.
 	b.EditRemote(editor.Edit{Start: end, End: end, Text: strings.Clone(tail)})
 	b.MarkSaved()
-	st.lines += addedLines
 	return true
 }
 

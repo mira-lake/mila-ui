@@ -433,3 +433,27 @@ func TestCodeBlockSourceChangeLocateRetentionAndClearing(t *testing.T) {
 		})
 	}
 }
+
+func TestSetSourceFromBufferListener(t *testing.T) {
+	for _, next := range []string{"AB", "replacement"} {
+		t.Run(next, func(t *testing.T) {
+			var st codeblock.State
+			st.SetSource("A")
+			b := st.Editor().Buffer
+			off := b.OnEdit(func(_, after editor.Snapshot, _ []editor.Change) {
+				if after.String() == next {
+					st.SetSource("AC\n")
+				}
+			})
+			defer off()
+			st.SetSource(next)
+			if st.Source() != "AC\n" || b.String() != st.Source() {
+				t.Errorf("source %q, buffer %q", st.Source(), b.String())
+			}
+			st.SetSource("ABC")
+			if b.String() != "ABC" {
+				t.Fatalf("buffer after next update %q", b.String())
+			}
+		})
+	}
+}
