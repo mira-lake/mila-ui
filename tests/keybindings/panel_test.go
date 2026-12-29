@@ -1172,3 +1172,70 @@ func TestResetAllReleaseAfterReplacement(t *testing.T) {
 		})
 	}
 }
+
+func TestAddActionsStayWithPressedDraft(t *testing.T) {
+	for _, label := range []string{"Add keybinding", "Cancel", "Clear shortcut"} {
+		t.Run(label, func(t *testing.T) {
+			host := newTestHost()
+			st := &host.state
+			h := panelHarness(t, host)
+			st.OpenAddDialog("nav", "Always")
+			st.SetAddTitle("First")
+			st.SetAddChord(shortcut.NewChord(ui.Ctrl, ui.Key9))
+			h.SettleFrames(2)
+			p := h.MustAccessByRole(ui.RoleButton, label).Bounds.Center()
+			h.Press(p, 0)
+			if label != "Clear shortcut" {
+				st.OpenAddDialog("nav", "Always")
+				st.SetAddTitle("Second")
+			}
+			next := shortcut.NewChord(ui.Ctrl, ui.Key8)
+			st.SetAddChord(next)
+			h.Frame()
+			h.Release(p)
+			h.Frame()
+			if host.addCalls != 0 || !st.AddOpen() || st.AddChord() != next {
+				t.Fatalf("calls %d, open %v, chord %v", host.addCalls, st.AddOpen(), st.AddChord())
+			}
+		})
+	}
+}
+
+func TestSubmitAddPreservesNextDraft(t *testing.T) {
+	for _, err := range []error{nil, errors.New("failed")} {
+		host := newTestHost()
+		st := &host.state
+		st.OpenAddDialog("nav", "Always")
+		st.SetAddTitle("First")
+		o := host.options()
+		o.OnAdd = func(keybindings.AddRequest) error {
+			st.Reset()
+			st.SetQuery("Next")
+			st.OpenAddDialog("nav", "Always")
+			st.SetAddTitle("Second")
+			return err
+		}
+		if st.SubmitAdd(host.data(), o) != (err == nil) || !st.AddOpen() || st.Query() != "Next" || st.AddError() != "" {
+			t.Errorf("open %v, query %q, error %q", st.AddOpen(), st.Query(), st.AddError())
+		}
+	}
+}
+
+func TestSubmitAddOncePerCallback(t *testing.T) {
+	host := newTestHost()
+	st := &host.state
+	st.OpenAddDialog("nav", "Always")
+	st.SetAddTitle("First")
+	o := host.options()
+	calls := 0
+	o.OnAdd = func(keybindings.AddRequest) error {
+		calls++
+		if calls == 1 {
+			st.SubmitAdd(host.data(), o)
+		}
+		return nil
+	}
+	if !st.SubmitAdd(host.data(), o) || calls != 1 {
+		t.Errorf("calls %d", calls)
+	}
+}

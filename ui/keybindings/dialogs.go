@@ -34,6 +34,10 @@ func renderDialogField(tokens ui.Reader[*theme.Tokens], label prop.Text, body fu
 
 func renderAddDialog(env *panelEnv, st *State) {
 	c := env.c
+	captureDraft := func() func() bool {
+		before := st.draft(*env.data.Peek())
+		return func() bool { return before == st.draft(*env.data.Peek()) }
+	}
 	dialogDisabled := func() bool {
 		return env.effDisabled.Get() || env.disabledNow()
 	}
@@ -226,7 +230,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 							s.Height(26),
 							kbMutedActionStyle(),
 						)
-						bindButtonClick(clearBtn, env, nil, func() {
+						bindPanelAction(clearBtn, env, nil, captureDraft, func() {
 							st.AddRecorder.Cancel()
 							st.AddRecorder.DismissNotice()
 							st.SetAddChord(shortcut.Chord{})
@@ -255,7 +259,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 				Variant: button.Quiet,
 			},
 		}).Disabled(env.effDisabled.Get)
-		bindButtonClick(cancelBtn, env, nil, func() {
+		bindPanelAction(cancelBtn, env, nil, captureDraft, func() {
 			st.AddRecorder.Cancel()
 			st.SetAddOpen(false)
 		})
@@ -268,7 +272,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 				Variant: button.Primary,
 			},
 		}).Disabled(saveDisabledMemo.Get).KeepFocus()
-		bindButtonClick(saveBtn, env, saveDisabledMemo.Peek, func() {
+		bindPanelAction(saveBtn, env, saveDisabledMemo.Peek, captureDraft, func() {
 			st.submitAddIn(c, *env.data.Peek(), env.o)
 		})
 	}, st.AddScroll())

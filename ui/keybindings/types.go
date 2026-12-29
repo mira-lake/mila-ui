@@ -267,6 +267,8 @@ type State struct {
 
 	query              *ui.Signal[string]
 	addOpen            *ui.Signal[bool]
+	addGeneration      uint64
+	submittingAdd      bool
 	addTitle           *ui.Signal[string]
 	addGroup           *ui.Signal[string]
 	addScope           *ui.Signal[string]
@@ -687,6 +689,7 @@ func (s *State) Reset() {
 	if s == nil {
 		return
 	}
+	s.addGeneration++
 	s.CancelAll()
 	s.clearAddConfirmation()
 	s.grouped.Clear()
@@ -727,6 +730,7 @@ func (s *State) OpenAddDialog(defaultGroup, defaultScope string) {
 		return
 	}
 	s.ensureSignals()
+	s.addGeneration++
 	s.AddRecorder.Cancel()
 	s.AddRecorder.DismissNotice()
 	s.addTitle.Set("")
@@ -751,6 +755,24 @@ func (s *State) OpenJSONDialog() {
 	s.jsonOpen.Set(true)
 }
 
+type addDraft struct {
+	generation          uint64
+	open                bool
+	title, group, scope string
+	chord               shortcut.Chord
+}
+
+func (s *State) draft(data Data) addDraft {
+	return addDraft{
+		generation: s.addGeneration,
+		open:       s.addOpen.Peek(),
+		title:      s.addTitle.Peek(),
+		group:      effectiveAddGroup(s.addGroup.Peek(), data.Groups),
+		scope:      s.draftScope(data.Scopes),
+		chord:      s.addChord.Peek(),
+	}
+}
+
 // SubmitAdd validates the Add keybinding dialog draft and invokes o.OnAdd on success.
 // It returns false immediately when s is nil or o.OnAdd is nil, and returns true when
 // the custom binding was accepted and the dialog closed. Safe to call outside an active window.
@@ -762,12 +784,13 @@ func (s *State) SubmitAdd(data Data, o Options) bool {
 }
 
 func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
-	if s == nil || o.OnAdd == nil {
+	if s == nil || o.OnAdd == nil || s.submittingAdd {
 		return false
 	}
 	s.ensureSignals()
 	locale := i18n.ResolveLocaleIn(c)
-	title := strings.TrimSpace(s.addTitle.Peek())
+	draft := s.draft(data)
+	title := strings.TrimSpace(draft.title)
 	if title == "" {
 		s.setValidation(locale, "keybindingsAddErrorTitleRequired", "")
 		return false
@@ -776,9 +799,7 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 		s.addConflictBlocked.Set(true)
 		return false
 	}
-	group := effectiveAddGroup(s.addGroup.Peek(), data.Groups)
-	scope := s.draftScope(data.Scopes)
-	chord := s.addChord.Peek()
+	scope, chord := draft.scope, draft.chord
 	currentConflicts := FindConflicts(data.Items, "", scope, chord, o.ScopesOverlap)
 	confirmed := false
 	if len(currentConflicts) > 0 {
@@ -790,13 +811,20 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 		}
 		confirmed = true
 	}
-	if err := o.OnAdd(AddRequest{
+	s.submittingAdd = true
+	defer func() { s.submittingAdd = false }()
+	err := o.OnAdd(AddRequest{
 		Title:             title,
-		Group:             group,
+		Group:             draft.group,
 		Scope:             scope,
 		Chord:             chord,
 		ConfirmedConflict: confirmed,
-	}); err != nil {
+	})
+	// The host may already have opened a new draft in the callback.
+	if s.draft(data) != draft {
+		return err == nil
+	}
+	if err != nil {
 		s.SetAddError(err.Error())
 		return false
 	}
