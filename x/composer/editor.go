@@ -7,7 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/go-text/typesetting/segmenter"
+	"golang.org/x/text/unicode/bidi"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -250,6 +250,11 @@ func syncDisplayProjection(state *State, o resolvedOptions) composercore.PillPro
 	return proj
 }
 
+func (s *State) projectPills(text string, refs []composercore.TrackedRef, o resolvedOptions) composercore.PillProjection {
+	spans := composercore.ComputeHighlightsWithOptions(text, refs, commandHighlightLookup(o.compItems, s.ed.selectedCommand), o.verbatimWrap)
+	return composercore.ProjectInlinePills(text, spans)
+}
+
 func displayProjection(state *State, o resolvedOptions) composercore.PillProjection {
 	key := pillProjCacheKey{
 		text:            state.Text,
@@ -260,13 +265,7 @@ func displayProjection(state *State, o resolvedOptions) composercore.PillProject
 	if state.ed.pillProjValid && state.ed.pillProjKey == key {
 		return state.ed.pillProj
 	}
-	var spans []composercore.HighlightSpan
-	if o.verbatimWrap {
-		spans = composercore.ComputeHighlightsWithOptions(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand), true)
-	} else {
-		spans = composercore.ComputeHighlights(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand))
-	}
-	proj := composercore.ProjectInlinePills(state.Text, spans)
+	proj := state.projectPills(state.Text, state.ed.refs, o)
 	state.ed.pillProj = proj
 	state.ed.pillProjKey = key
 	state.ed.pillProjValid = true
@@ -479,11 +478,6 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 			editor.SetTextSelection(start, end)
 		}
 	}
-	if start == end || !state.ed.visualStep && state.ed.selecting {
-		state.ed.selectionGap = false
-	} else if state.ed.visualStep && state.ed.selecting {
-		state.ed.selectionGap = state.ed.selectionGap || state.ed.skippedCluster(start, end)
-	}
 	state.ed.selecting = false
 	state.ed.lastDispCaret = end
 	start, end = proj.DisplaySelectionToCanon(min(start, end), max(start, end))
@@ -500,32 +494,6 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	return f.focused || chooser
 }
 
-// TextSelection exposes the bounds of a visual selection. A single
-// horizontal arrow that spans more than one cluster skipped unselected
-// text. Those bounds cannot safely be replayed as a logical selection.
-func (e *editorState) skippedCluster(start, end int) bool {
-	a, z := e.selectionStart, e.selectionEnd
-	if a == start {
-		a, z = z, end
-	} else if z == end {
-		z = start
-	} else {
-		return true
-	}
-	if a > z {
-		a, z = z, a
-	}
-	if z-a < 2 {
-		return false
-	}
-	var seg segmenter.Segmenter
-	if seg.InitWithString(e.pillProj.SliceCanonical(a, z)) != nil {
-		return true
-	}
-	it := seg.GraphemeIterator()
-	return it.Next() && it.Next()
-}
-
 func (s *State) preserveSelection() {
 	if !s.closed && s.ed.readSelection != nil && s.Text == s.ed.lastText {
 		s.restoreSelection(s.draftSelection())
@@ -534,8 +502,16 @@ func (s *State) preserveSelection() {
 
 func (s *State) draftSelection() composercore.DraftSelection {
 	start, end := s.TextSelection()
-	if !s.ed.hasPendingSel && s.ed.selectionGap {
-		start = end
+	// Native bounds cannot describe the holes in a visual selection.
+	// Restoring them as a single range could delete unselected text.
+	if start != end {
+		for _, r := range s.Text {
+			prop, _ := bidi.LookupRune(r)
+			if prop.Class() == bidi.R || prop.Class() == bidi.AL {
+				start = end
+				break
+			}
+		}
 	}
 	return composercore.DraftSelection{Start: start, End: end, Known: true}
 }
@@ -564,7 +540,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	// A host may replace the draft and insert a label before the next
 	// frame. Seed the incoming native undo stack with that draft's prose.
 	if state.ed.pendingHistory && len(state.ed.refArchive) > 0 {
-		initial = state.ed.refArchive[len(state.ed.refArchive)-1].display
+		entry := &state.ed.refArchive[len(state.ed.refArchive)-1]
+		// A same-batch replacement has not yet projected its references.
+		entry.display = state.projectPills(entry.text, entry.refs, b.frame.Peek().o).Display
+		initial = entry.display
 	}
 	display := ui.NewSignal(initial)
 	lo, hi := b.liveLineBounds()
@@ -597,7 +576,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		old.ReadOnly(true)
 	}
 	b.editor = editor
-	state.ed.selectionGap = false
 	b.display = display
 	b.nativeText = display.Peek()
 	applyLines := func(minL, maxL int) {
@@ -825,7 +803,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		case ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd, ui.KeyDown, ui.KeyUp, ui.KeyPageDown, ui.KeyPageUp:
 			if k.Mods&ui.Shift != 0 {
 				state.ed.selecting = true
-				state.ed.visualStep = k.Mods == ui.Shift && (k.Key == ui.KeyLeft || k.Key == ui.KeyRight)
 				state.ed.selectionStart, state.ed.selectionEnd = editor.TextSelection()
 			}
 		}

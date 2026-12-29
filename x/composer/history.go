@@ -363,6 +363,5 @@ func (s *State) retireMaterialHistory() {
 		s.preserveSelection()
 		s.ed.keyTextPending = true
 		s.ed.historyEpoch++
-		s.ed.historyKey = ""
 	}
 }

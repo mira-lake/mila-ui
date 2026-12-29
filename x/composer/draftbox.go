@@ -127,10 +127,7 @@ type draftBoxState struct {
 }
 
 func (s *State) editorSlotKey() string {
-	if s.ed.historyKey == "" {
-		s.ed.historyKey = "editor-slot-" + strconv.Itoa(s.tray.draftBox.active) + "-" + strconv.FormatUint(s.ed.historyEpoch, 10)
-	}
-	return s.ed.historyKey
+	return "editor-slot-" + strconv.Itoa(s.tray.draftBox.active) + "-" + strconv.FormatUint(s.ed.historyEpoch, 10)
 }
 
 func resolveDraftBoxSlots(opts DraftBoxOptions) int {
