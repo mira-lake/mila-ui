@@ -50,12 +50,11 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 		}
 		terms = unique
 	}
-	var qualifier string
+	var qualifiers []string
 	if len(terms) > 1 {
 		for _, term := range terms {
 			if catalog.packages.exists(term) {
-				qualifier = term
-				break
+				qualifiers = append(qualifiers, term)
 			}
 		}
 	}
@@ -74,19 +73,19 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 			columns := searchFields{
 				fields: f.searchCols, aliases: catalog.aliases[f.Code],
 				symbols: catalog.packages.byPath[f.Package].symbols, examples: f.examples,
-				qualifier: qualifier, usedPackages: f.usedPackages,
+				qualifiers: qualifiers, primary: f.Package, usedPackages: f.usedPackages,
 			}
-			if qualifier != "" && qualifier != f.Package {
+			if len(qualifiers) > 0 && !slices.Contains(qualifiers, f.Package) {
 				columns.symbols = nil
 			}
 			if len(references) == 0 {
 				columns.guide = catalog.guides.bySlug[f.Guide].searchText
 			}
 			score := columns.relevance(query, aliasPhrase, terms, counts)
-			// Keep copyable calls ahead of indirect uses in a bounded package search.
+			// Rank type references and source-only calls between copyable calls and guide mentions.
 			if packageQuery && score > 0 && f.Package != query && slices.Contains(f.usedPackages, query) &&
 				!slices.ContainsFunc(f.examples, func(ex usageExample) bool { return ex.callsPackage(query) }) {
-				score = 1
+				score = 10
 			}
 			if score > 0 {
 				matches = append(matches, match{score, f})
@@ -131,13 +130,14 @@ type searchFields struct {
 	guide           string
 	symbols         map[string]string
 	examples        []usageExample
-	qualifier       string
+	qualifiers      []string
+	primary         string
 	usedPackages    []string
 }
 
 func (c searchFields) termScore(term string) int {
 	// For a package-qualified capability, a composition is as relevant as a primary form.
-	if term == c.qualifier && slices.Contains(c.usedPackages, term) {
+	if slices.Contains(c.qualifiers, term) && slices.Contains(c.usedPackages, term) {
 		return 100 - 6*8 // Same weight as the package column.
 	}
 	for i, field := range c.fields {
@@ -153,12 +153,25 @@ func (c searchFields) termScore(term string) int {
 
 func (c searchFields) capabilityScore(term string) int {
 	// Prefer forms that actually use a public symbol over its package siblings.
+	used := 0
 	for _, ex := range c.examples {
 		for pkg, symbols := range ex.symbols {
-			if (c.qualifier == "" || c.qualifier == pkg) && slices.Contains(symbols, term) {
+			if !slices.Contains(symbols, term) {
+				continue
+			}
+			if len(c.qualifiers) > 0 {
+				if slices.Contains(c.qualifiers, pkg) {
+					return 16
+				}
+			} else if pkg == c.primary {
 				return 16
+			} else {
+				used = 12
 			}
 		}
+	}
+	if used != 0 {
+		return used
 	}
 	if c.symbols[term] != "" {
 		return 4

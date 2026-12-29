@@ -199,3 +199,49 @@ func TestSearchRepeatedTermWeight(t *testing.T) {
 		t.Errorf("wrong weighted order: %v", hits)
 	}
 }
+
+func TestPackageUsageBeforeMentions(t *testing.T) {
+	c := sharedCheckoutCatalog(t)
+	for _, tc := range []struct{ pkg, used, mentioned string }{
+		{"ui/menu", "MenuBar-01", "Toolbar-01"},
+		{"x/session", "Sidebar-11", "ThreadPanel-01"},
+		{"ui/hovercard", "Sidebar-11", "WorkspaceTree-01"},
+		{"ui/settings", "FileTree-01", "Switch-01"},
+		{"ui/segmented", "ToolCall-05", "Tabs-01"},
+		{"ui/diffviewer", "TurnChanges-01", "ChangesPanel-01"},
+	} {
+		hits := c.search(searchArguments{Query: tc.pkg, Limit: 50})
+		rank := func(code string) int { return slices.IndexFunc(hits, func(f form) bool { return f.Code == code }) }
+		i, j := rank(tc.used), rank(tc.mentioned)
+		if i < 0 || j >= 0 && i >= j {
+			t.Errorf("%s: %s at %d, %s at %d", tc.pkg, tc.used, i, tc.mentioned, j)
+		}
+	}
+}
+
+func TestCombinationSearchPackageOrder(t *testing.T) {
+	c := sharedCheckoutCatalog(t)
+	for _, tc := range []struct{ a, b, symbol, code string }{
+		{"x/composer", "x/modelpicker", "OnToggleFavorite", "Composer-04"},
+		{"x/sidebar", "ui/hovercard", "SlowOpenDelay", "Sidebar-11"},
+		{"ui/keybindings", "ui/shortcut", "PlatformAuto", "Keybindings-01"},
+	} {
+		for _, prefix := range []string{tc.a + " " + tc.b, tc.b + " " + tc.a} {
+			query := prefix + " " + tc.symbol
+			hits := c.search(searchArguments{Query: query, Limit: 1})
+			if len(hits) == 0 || hits[0].Code != tc.code {
+				t.Errorf("%s did not select %s", query, tc.code)
+			}
+		}
+	}
+}
+
+func TestSearchPrimaryCapability(t *testing.T) {
+	c := sharedCheckoutCatalog(t)
+	for _, query := range []string{"recorder Quiet", "录音 Quiet"} {
+		hits := c.search(searchArguments{Query: query, Limit: 1})
+		if len(hits) == 0 || hits[0].Code != "Recorder-03" {
+			t.Errorf("%s did not select Recorder-03", query)
+		}
+	}
+}
