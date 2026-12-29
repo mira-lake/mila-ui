@@ -231,10 +231,11 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				pressLocalX = lx
 				pressedSig.Set(true)
 			}
-			res := drag.Update(slidercore.RangeDragInput{
+			in := slidercore.RangeDragInput{
 				Hit: dragHit, LocalX: lx, DragDX: lx - pressLocalX, Width: w, Inset: inset, RTL: rtlReader.Peek(),
 				Low: lowSig.Peek(), High: highSig.Peek(), MinVal: minVal, MaxVal: maxVal, Step: o.Step,
-			})
+			}
+			res := drag.Update(in)
 			// While an adjacent pair waits for direction, let the focused thumb
 			// own both the pressed state and the bubble.
 			if !res.Applied && res.Low != res.High {
@@ -248,6 +249,12 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			}
 			if res.Applied {
 				focusThumb(res.ActiveKnob)
+				// Focus can commit an editor's draft. Keep the grabbed thumb
+				// but recompute its bounds against the committed pair.
+				if !slidercore.SameFloat(in.Low, lowSig.Peek()) || !slidercore.SameFloat(in.High, highSig.Peek()) {
+					in.Low, in.High = lowSig.Peek(), highSig.Peek()
+					res = drag.Update(in)
+				}
 				if res.Changed {
 					applyPair(res.Low, res.High)
 				}
