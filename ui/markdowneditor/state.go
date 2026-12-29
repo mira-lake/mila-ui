@@ -579,8 +579,8 @@ func (s *State) Frontmatter() string {
 // Dismiss closes open toolbar overflow and inline dropdown menus, the link
 // URL popover, and the slash-command popover, and releases editing focus.
 // It cancels rich composition and restores the previous selection and text
-// unless the host edited the document. Restoring replaced text clears rich
-// undo and redo history. Host edits retain their selection and history.
+// unless the host edited the document. Independent undo steps survive
+// cancellation. A replacement joined to a previous commit resets history.
 // Dismiss is idempotent and safe on a nil or zero-value receiver.
 func (s *State) Dismiss() {
 	if s == nil {

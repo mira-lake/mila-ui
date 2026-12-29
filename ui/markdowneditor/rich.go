@@ -265,10 +265,8 @@ func (v *view) mountRich(cfg richConfig) {
 		}
 		pending = false
 		if doc.Version() == markedVer {
-			// A replacement can join a previous commit and erase redo.
-			// Only reload if it changed text, since SetText clears history.
 			if !doc.Text().Same(originalText) {
-				doc.SetText(originalText)
+				discardReplacement(doc, originalText, anchor, caret)
 			}
 			doc.SetSelection(anchor, caret)
 		} else {
@@ -435,4 +433,31 @@ func (v *view) edit(fn func(*richtext.Document)) {
 	if v.doc == doc && doc.Version() != before {
 		v.changed()
 	}
+}
+
+// Reapply the last independent step to clear provisional redo.
+func discardReplacement(doc *richtext.Document, original richtext.Text, anchor, caret int) {
+	doc.Undo()
+	if !doc.Text().Same(original) || !doc.CanUndo() {
+		doc.SetText(original)
+		return
+	}
+	name := doc.UndoName()
+	doc.Undo()
+	doc.Edit(func(e *richtext.Edit) {
+		e.Name(name)
+		e.Replace(0, e.Text().Len(), original)
+		// Replacement inherits paragraph identities at the splice.
+		start := 0
+		restore := func(p *richtext.ParagraphStyle) {
+			*p = original.ParagraphStyleAt(start)
+			_, end := original.ParagraphRange(start)
+			start = end + 1
+		}
+		e.FormatParagraphs(0, original.Len(), restore)
+		if start == original.Len() {
+			e.FormatParagraphs(start, start, restore)
+		}
+		e.Select(anchor, caret)
+	})
 }
