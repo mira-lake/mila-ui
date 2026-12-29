@@ -159,8 +159,9 @@ var (
 // caller-localized via prop.Text (for example prop.Str or a signal getter).
 // Disable the card via native Element.Disabled on the returned element or an
 // ancestor, and control reduced motion via theme.WithReducedMotion or motion.Adopt.
-// Busy enables a small activity marker; Attention tints a blocking pending
-// decision with warning emphasis; SoftAttention marks a deferrable or optional
+// Busy adds a quiet accent wash or a brighter stroke and a small activity marker.
+// Attention tints a blocking decision with warning emphasis.
+// SoftAttention marks a deferrable or optional
 // pending decision with neutral card framing, a quiet neutral status pill, and
 // a subdued amber indicator dot. Succeeded presents a settled result with a
 // quiet gray session dot. Status supplies its accessible description and hover
@@ -333,6 +334,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 	c := ui.Current()
 	alive := true
 
+	failed := o.Failed
 	o.Failed = failureFlag(o.Failed, o.Busy, o.Attention, o.SoftAttention)
 	hasDetail := o.Detail != nil
 	hasActions := o.Actions != nil
@@ -366,9 +368,13 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 		}
 	})
 
-	framePlanMemo := ui.NewMemoFunc(func() *cardcore.CallFramePlan {
+	type rowFrame struct {
+		cardcore.CallFramePlan
+		running bool
+	}
+	framePlanMemo := ui.NewMemo(func() rowFrame {
 		tok := tokens.Get()
-		value := cardcore.ResolveCallFrame(cardcore.CallFrameInput{
+		in := cardcore.CallFrameInput{
 			Style:              cardcore.CallStyle(o.Style),
 			Busy:               prop.ReadBool(o.Busy),
 			SoftAttention:      prop.ReadBool(o.SoftAttention),
@@ -385,13 +391,26 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 			Hovered:            rootHovered.Get(),
 			Disabled:           hostDisabled.Get(),
 			StrokeElevation:    tok.Traits.StrokeElevation,
-		})
-		return &value
-	}, func(a, b *cardcore.CallFramePlan) bool { return *a == *b })
+		}
+		value := rowFrame{CallFramePlan: cardcore.ResolveCallFrame(in)}
+		if !in.Busy || in.SoftAttention || value.Fill == cardcore.SurfaceWarning {
+			return value
+		}
+		// Failure can arrive before Busy clears. Keep the pending marker and
+		// outline during that handoff, but show the failure face immediately.
+		if prop.ReadBool(failed) {
+			value.Fill = cardcore.SurfaceDanger
+			value.CompositeOverBase = in.ShowingDetail
+			value.CompositeOverCanvas = !in.ShowingDetail
+		} else {
+			value.running = !in.RetryField && !in.CompactionField && !in.RecapBeam
+		}
+		return value
+	})
 
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		fp := callFramePlanOf(framePlanMemo)
+		fp := framePlanMemo.Get()
 		fill := resolveCallSurfaceColor(*tok, fp.Fill)
 		edge := resolveCallBorderColor(*tok, fp.Edge)
 		switch {
@@ -425,11 +444,14 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 				attrs = append(attrs, s.Shadow(s.BoxShadow{}))
 			}
 		}
+		if fp.running {
+			attrs = append(attrs, tok.RunningFrameStyle(fill))
+		}
 		return s.Of(attrs...)
 	}))
 
 	showOutlineMemo := ui.NewMemo(func() bool {
-		return callFramePlanOf(framePlanMemo).ShowActivityOutline
+		return framePlanMemo.Get().ShowActivityOutline
 	})
 	mountToolCallActivityOutline(root, showOutlineMemo, false, env)
 
@@ -480,7 +502,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 						return s.Of(s.BorderWidth(0), s.Padding(0), s.Background(s.Transparent), s.Radius(0))
 					}
 					tok := tokens.Get()
-					fp := callFramePlanOf(framePlanMemo)
+					fp := framePlanMemo.Get()
 					divider := resolveCallBorderColor(*tok, fp.Divider)
 					radAttr := s.Radius(0)
 					if !hasActions {
@@ -572,7 +594,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 					tok := tokens.Get()
 					innerR := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
 					if showingDetail.Get() {
-						fp := callFramePlanOf(framePlanMemo)
+						fp := framePlanMemo.Get()
 						divider := resolveCallBorderColor(*tok, fp.Divider)
 						return s.Of(
 							s.Radius(0, 0, innerR, innerR),

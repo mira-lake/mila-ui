@@ -13,10 +13,9 @@ import (
 )
 
 var (
-	zeroHeaderState   cardcore.HeaderState
-	zeroHeaderColors  toolHeaderColors
-	zeroRowPlan       cardcore.RowPlan
-	zeroCallFramePlan cardcore.CallFramePlan
+	zeroHeaderState  cardcore.HeaderState
+	zeroHeaderColors toolHeaderColors
+	zeroRowPlan      cardcore.RowPlan
 )
 
 func headerStateOf(r ui.Reader[*cardcore.HeaderState]) *cardcore.HeaderState {
@@ -38,13 +37,6 @@ func rowPlanOf(r ui.Reader[*cardcore.RowPlan]) *cardcore.RowPlan {
 		return v
 	}
 	return &zeroRowPlan
-}
-
-func callFramePlanOf(r ui.Reader[*cardcore.CallFramePlan]) *cardcore.CallFramePlan {
-	if v := r.Get(); v != nil {
-		return v
-	}
-	return &zeroCallFramePlan
 }
 
 type toolCallHeaderParams struct {
