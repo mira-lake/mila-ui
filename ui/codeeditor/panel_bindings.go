@@ -15,6 +15,10 @@ import (
 // Like editor.State, this registry belongs to the UI thread.
 var mounted = make(map[*editor.State]*view)
 
+// An existing view cannot subscribe to a peer that mounts later.
+// Only a composing peer joining or leaving affects the shared save gate.
+var peerMarks ui.Signal[struct{}]
+
 func (v *view) clearMarkSnapshot() {
 	v.beforeBuffer = nil
 	v.beforeMark = editor.Snapshot{}
@@ -133,6 +137,9 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 		}
 		delete(mounted, st)
 		v.clearMarkSnapshot()
+		if ui.Untrack(st.Composing) {
+			peerMarks.OwnedWrite().Notify()
+		}
 		v.restorePanelKeys()
 		v.input = ui.Element{}
 		v.disabledNow = nil
@@ -298,7 +305,9 @@ func (v *view) bindInput(root ui.Element) {
 	// the input is re-enabled before the next layout.
 	root.OnFocusLeave(func() { v.generation++ })
 	ui.Watch(v.st.Composing, func(active, _ bool) {
-		if !active {
+		if active {
+			peerMarks.Notify()
+		} else {
 			v.clearMarkSnapshot()
 		}
 	})

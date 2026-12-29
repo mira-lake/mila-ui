@@ -313,6 +313,7 @@ func (d *FileDocument) Protected() bool {
 // replaced was dirty. Compare against the current baseline, since a save
 // can finish while the input method is open.
 func (d *FileDocument) composingDraft() bool {
+	peerMarks.Get()
 	for st, v := range mounted {
 		if st.Buffer != d.Editor.Buffer || !st.Composing() {
 			continue

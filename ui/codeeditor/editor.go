@@ -138,6 +138,7 @@ func (v *view) readOnly() bool {
 }
 
 func bufferComposing(st *editor.State) bool {
+	peerMarks.Get()
 	if st.Composing() {
 		return true
 	}

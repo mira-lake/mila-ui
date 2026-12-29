@@ -156,6 +156,48 @@ func TestPeerCompositionDiscard(t *testing.T) {
 	}
 }
 
+func TestPeerCompositionMount(t *testing.T) {
+	for _, mode := range []string{"attach", "detach"} {
+		t.Run(mode, func(t *testing.T) {
+			d := fileTestDocument("abc")
+			defer d.Close()
+			d.Editor.Insert("!")
+			peer := editor.State{Buffer: d.Editor.Buffer}
+			var input ui.Element
+			visible := ui.NewSignal(mode == "detach")
+			tt := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					codeeditor.CodeEditor(&d.Editor, codeeditor.Options{Height: 130, OnSave: func() {}})
+					ui.Show(visible.Get, func() { input = codeeditor.CodeEditor(&peer, codeeditor.Options{Height: 130}) })
+				})
+			}, testkit.WithSize(760, 520))
+			tt.SetLocale("en")
+			tt.Frame()
+			assertButtonDisabled(t, tt, "Save edited text", false)
+			visible.Set(true)
+			tt.Frame()
+			input.Focus()
+			peer.Select(0, 1)
+			if mode == "attach" {
+				tt.Compose(d.Editor.Buffer.String()[:1], 1)
+			} else {
+				tt.Compose("x", 1)
+			}
+			tt.Frame()
+			if !peer.Composing() {
+				t.Fatal("missing composition")
+			}
+			if mode == "attach" {
+				assertButtonDisabled(t, tt, "Save edited text", true)
+				return
+			}
+			visible.Set(false)
+			tt.Frame()
+			assertButtonDisabled(t, tt, "Save edited text", false)
+		})
+	}
+}
+
 func TestFileWriteReasonRefresh(t *testing.T) {
 	d := fileTestDocument("abc")
 	defer d.Close()
