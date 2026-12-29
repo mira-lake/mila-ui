@@ -73,3 +73,32 @@ func TestReviewPostedPlacementChecksRequestIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestRetiredReaderCannotCollectDraft(t *testing.T) {
+	ui.TakeTurn(t)
+	doc, err := NewDocument("doc", "v1", []Paragraph{{ID: "p", Spans: []ui.Span{{Text: "Selected"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st State
+	if err := st.Select(doc, Range{Start: Position{Paragraph: "p"}, End: Position{Paragraph: "p", Offset: 4}}); err != nil {
+		t.Fatal(err)
+	}
+	st.SetDraft("draft")
+	h := ui.NewTester(func() {
+		Reader(&st, doc, ReaderOptions{Embedded: true})
+		// Keep this button mounted across the handoff to exercise its own guard.
+		renderSelectionInput(st.readers)
+	}, 480, 800)
+	defer h.Close()
+	h.SetLocale("en")
+	h.Frame()
+	st.draftOwner.Set(0)
+	h.Frame()
+	if err := h.Click("Add annotation"); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Notes()) != 0 || st.Draft() != "draft" {
+		t.Fatal("former owner collected the draft")
+	}
+}

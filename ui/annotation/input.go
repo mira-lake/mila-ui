@@ -241,7 +241,7 @@ func renderSelectionInput(r *readerMount) {
 
 			// A press during composition must not submit the committed text on release.
 			attachDraftGuardedClick(addBtn.KeepFocus(), func() bool {
-				return curPreedit != nil && !curPreedit.Marked() && r.availableNow()
+				return curPreedit != nil && !curPreedit.Marked() && avail()
 			}, currentDraftGen, collect)
 		})
 }
