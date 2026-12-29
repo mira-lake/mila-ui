@@ -990,3 +990,51 @@ func TestClippedKeyDescriptionOnlyReportsErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestRemovalClickIdentityAndLifetime(t *testing.T) {
+	for _, tc := range []string{"replacement", "stale", "rejected", "same target", "held first press", "keyboard"} {
+		t.Run(tc, func(t *testing.T) {
+			f, tt := setup(t)
+			btn, _ := tt.AccessByRole(ui.RoleButton, "Remove: Variable name 1")
+			p := btn.Bounds.Center()
+			original := f.values[0]
+			if tc == "replacement" {
+				f.transform = func([]enveditor.Variable) []enveditor.Variable {
+					return []enveditor.Variable{{ID: "fresh", Key: "NEW"}}
+				}
+			}
+			f.adopt = tc != "rejected"
+			tt.PressButton(p, 0, 1)
+			if tc == "held first press" {
+				tt.Advance(time.Second)
+			}
+			tt.ReleaseButton(p, 0)
+			want := 2
+			switch tc {
+			case "replacement", "held first press":
+				want = 1
+			case "stale":
+				tt.Advance(501 * time.Millisecond)
+			case "rejected":
+				f.adopt = true
+				f.values = f.values[1:]
+				f.publish()
+			case "same target":
+				f.values = []enveditor.Variable{original}
+				f.publish()
+			}
+			tt.Frame()
+			if tc == "keyboard" {
+				if err := tt.Focus("Remove: Variable name 1"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(0, ui.KeyEnter)
+			} else {
+				tt.ClickCount(p, 2)
+			}
+			if f.changes != want {
+				t.Fatalf("changes=%d want %d", f.changes, want)
+			}
+		})
+	}
+}

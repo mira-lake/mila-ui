@@ -41,7 +41,7 @@ type Options struct {
 }
 
 type editor struct {
-	removals mount.RowClicks
+	removals mount.RowClicks[string]
 	ctx      weak.Pointer[ui.Context]
 	Options
 	state                  *State
@@ -507,11 +507,13 @@ func (e *editor) row(r *rowState) {
 				icons.Trash2(),
 				button.Style{Variant: button.Quiet, Size: button.Small},
 			).Disabled(func() bool { return e.blocked() })
-			e.bindAction(remove, e.removals.Guard(remove, func() {
+			e.bindAction(remove, e.removals.Guard(remove, r.id, func() bool {
 				n, at := coreVariablesAt(e.peekValues())
 				if next, ok := e.state.store.ProposeRemove(n, at, r.id); ok {
 					e.emit(fromCoreVariables(next))
+					return e.rows[r.id] == nil
 				}
+				return false
 			}))
 		})
 		ui.Show(func() bool { return r.issue.Get() != "" }, func() {

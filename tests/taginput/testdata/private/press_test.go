@@ -17,7 +17,7 @@ func TestChipPointerFocusAndComposition(t *testing.T) {
 			kb.input = ui.TextInputBase(ui.NewSignal(""))
 			kb.input.Label("Editor")
 			chip = ui.Button("Remove")
-			kb.bindChip(tagKey{ID: "alpha"}, chip, &tagEdits{canEdit: func() bool { return true }}, ui.NewSignal(false), pressed, new(mount.RowClicks))
+			kb.bindChip(tagKey{ID: "alpha"}, chip, &tagEdits{canEdit: func() bool { return true }}, ui.NewSignal(false), pressed, new(mount.RowClicks[tagKey]))
 		})
 	}, 420, 240)
 	defer h.Close()

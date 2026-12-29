@@ -17,7 +17,7 @@ var chipColorTransition = &ui.Transition{
 
 func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens], readOnly, editable, reduced ui.Reader[bool]) {
 	c := ui.Current()
-	var removals mount.RowClicks
+	var removals mount.RowClicks[tagKey]
 	chips := tagKeys(edits.values)
 	duplicate := ui.NewSelector(edits.duplicate)
 	// Transfer focus before the keyed list detaches the current chip.
@@ -119,7 +119,7 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 	})
 }
 
-func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, hovered, pressed *ui.Signal[bool], removals *mount.RowClicks) {
+func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, hovered, pressed *ui.Signal[bool], removals *mount.RowClicks[tagKey]) {
 	c := ui.Current()
 	id := chip.ID()
 	ime := kb.ime
@@ -164,14 +164,14 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 		}
 	})
 
-	remove := func() {
+	remove := func() bool {
 		if !edits.canEdit() || !acceptsText(c, chip) || composing() {
-			return
+			return false
 		}
 		kb.focusEditor()
-		edits.remove(key)
+		return edits.remove(key)
 	}
-	clickRemove := removals.Guard(chip, remove)
+	clickRemove := removals.Guard(chip, key, remove)
 	chip.OnClick(func() {
 		if !blocked() && chip.Valid() && edits.canEdit() {
 			clickRemove()
@@ -179,7 +179,7 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 	})
 	client := kb.textClient(chip, edits)
 	chip.OnKey(func(k ui.KeyEvent) bool {
-		return kb.chipKey(k, edits, key, id, client, remove)
+		return kb.chipKey(k, edits, key, id, client, func() { remove() })
 	})
 	chip.TextClient(client)
 }

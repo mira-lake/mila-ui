@@ -258,19 +258,18 @@ func TestSuggestionsTypingAvoidsPerCandidateLabelBindingChurn(t *testing.T) {
 }
 
 func TestChipRemovalDoesNotFollowNextChip(t *testing.T) {
-	for _, move := range []bool{false, true} {
+	for _, move := range []float32{0, 1, 12} {
 		f := newIMEField(t, taginput.Options{})
 		f.values.Set([]string{"alpha", "bravo"})
 		f.Frame()
 		p := f.MustAccessByRole(ui.RoleButton, "Remove alpha").Bounds.Center()
 		f.ClickAt(p)
-		if move {
-			p.X++
-		}
-		f.ClickCount(p, 2)
-		if move {
+		p.X += move
+		if move > 5 {
+			f.ClickAt(p)
 			f.check(t, "", 2)
 		} else {
+			f.ClickCount(p, 2)
 			f.check(t, "", 1, "bravo")
 		}
 	}

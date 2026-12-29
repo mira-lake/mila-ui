@@ -86,13 +86,14 @@ func (e *tagEdits) locate(key tagKey) ([]string, int) {
 	return cur, key.index(cur)
 }
 
-func (e *tagEdits) remove(key tagKey) {
+func (e *tagEdits) remove(key tagKey) bool {
 	cur, idx := e.locate(key)
 	if idx < 0 {
-		return
+		return false
 	}
 	next := slices.Delete(slices.Clone(cur), idx, idx+1)
 	e.publish(next, false)
+	return true
 }
 
 func (e *tagEdits) commit(draft string, allowNew bool) {

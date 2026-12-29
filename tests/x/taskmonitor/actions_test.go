@@ -500,3 +500,44 @@ func TestUnknownStatusClearsAction(t *testing.T) {
 		t.Fatalf("status %v overlaps action %v", r, b.Bounds)
 	}
 }
+
+func TestTaskDismissReplacementClick(t *testing.T) {
+	for _, stop := range []bool{true, false} {
+		h := &taskActionHost{rawTasks: []taskmonitor.Task{
+			{ID: "a", Title: "A", Status: taskmonitor.TaskCompleted, CanDismiss: true},
+			{ID: "b", Title: "B", Status: taskmonitor.TaskCompleted, CanDismiss: true},
+		}}
+		label := "Dismiss task: A"
+		if stop {
+			h.rawTasks[0].Status = taskmonitor.TaskRunning
+			h.rawTasks[0].CanStop = true
+			label = "Stop task: A"
+		}
+		var calls []string
+		h.OnStop = func(id string) {
+			calls = append(calls, "stop/"+id)
+			next := slices.Clone(h.tasks.Peek())
+			next[0].Status = taskmonitor.TaskCompleted
+			h.tasks.Set(next)
+		}
+		h.OnDismiss = func(id string) { calls = append(calls, "dismiss/"+id); h.tasks.Set(h.tasks.Peek()[1:]) }
+		tt := h.mount(t, taskSurfaces[0])
+		b, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok {
+			t.Fatal(label)
+		}
+		p := b.Bounds.Center()
+		tt.MoveTo(p)
+		tt.ClickAt(p)
+		tt.Advance(60 * time.Millisecond)
+		tt.ClickCount(p, 2)
+		if len(calls) != 1 {
+			t.Errorf("first action %s triggered %v", label, calls)
+			continue
+		}
+		tt.ClickAt(p)
+		if len(calls) != 2 {
+			t.Error("independent click was swallowed")
+		}
+	}
+}
