@@ -150,3 +150,40 @@ func TestQuestionDraftDuringComposition(t *testing.T) {
 		})
 	}
 }
+
+func TestConfirmKeySwitchesRequest(t *testing.T) {
+	var st [2]approval.State
+	id := ui.NewSignal(0)
+	fired, current := -1, -1
+
+	h := testkit.New(t, func() {
+		ui.DynamicOn(id.Get, func(i int) {
+			approval.Card(&st[i], approval.Options{
+				Name:    prop.Str("Review"),
+				Command: &approval.Command{Text: "pwd"},
+				OnConfirmKey: func(e ui.KeyEvent) bool {
+					id.Set(1)
+					return e.Mods == ui.Ctrl
+				},
+				Actions: []approval.Action{{
+					Key: "ok", Label: "Approve",
+					OnClick: func() {
+						fired, current = i, id.Peek()
+					},
+				}},
+			})
+		})
+	}, testkit.WithReduceMotion(true))
+
+	h.MustFocus("Approve")
+	h.Key(ui.Ctrl, ui.KeyEnter)
+
+	if fired != -1 {
+		t.Fatalf("current=%d fired=%d", current, fired)
+	}
+	h.MustFocus("Approve")
+	h.Key(ui.Ctrl, ui.KeyEnter)
+	if fired != 1 {
+		t.Fatalf("next confirm fired for %d", fired)
+	}
+}
