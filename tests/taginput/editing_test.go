@@ -275,3 +275,13 @@ func TestChipRemovalDoesNotFollowNextChip(t *testing.T) {
 		}
 	}
 }
+
+func TestDuplicateSupersedesEmptyResults(t *testing.T) {
+	f := newIMEField(t, taginput.Options{Suggestions: func() []string { return []string{"alpha"} }})
+	f.values.Set([]string{"alpha"})
+	f.Type("alpha")
+	f.Key(0, ui.KeyEnter)
+	if !f.HasText("alpha is already added.") || f.HasText("No matching options") {
+		t.Fatalf("feedback: %v", f.Texts())
+	}
+}

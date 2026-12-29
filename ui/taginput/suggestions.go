@@ -161,7 +161,12 @@ func wireSuggestionPopup(
 	})
 	ui.Effect(func() {
 		if cb.open.Get() && edits.completion.Get() {
-			syncHighlight(keys.Get())
+			rows := keys.Get()
+			if len(rows) == 0 && edits.duplicate.Get() != "" {
+				cb.close()
+				return
+			}
+			syncHighlight(rows)
 		}
 	})
 	chooseRow := func(key string) {
