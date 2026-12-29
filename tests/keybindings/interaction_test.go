@@ -62,12 +62,12 @@ func TestAddConfirmationRequiresVisibleConflicts(t *testing.T) {
 	if !h.state.AddRecorder.HasConflict() {
 		t.Fatal("updated confirmation missing")
 	}
-	c, _ := h.state.AddRecorder.Conflict()
-	if !strings.Contains(c.Label, h.items[0].Title) || !strings.Contains(c.Label, h.items[1].Title) {
-		t.Fatal(c)
+	first := h.items[0]
+	if c, ok := h.state.AddRecorder.Conflict(); !ok || c.ID != first.ID || c.Scope != first.Scope || c.Label != first.Title {
+		t.Errorf("first conflict = %+v", c)
 	}
-	if !strings.Contains(strings.Join(tt.Texts(), " "), c.Label) {
-		t.Errorf("confirmation omitted %q", c.Label)
+	if !strings.Contains(strings.Join(tt.Texts(), " "), "2 · Command Palette, Toggle Diff (!terminalFocus)") {
+		t.Errorf("missing owners in confirmation: %v", tt.Texts())
 	}
 	clickControl(t, tt, ui.RoleButton, "Transfer")
 	if !h.state.SubmitAdd(h.data(), h.options()) || !h.lastAddReq.ConfirmedConflict {
@@ -743,5 +743,37 @@ func TestConflictRefreshPreservesExternalFocus(t *testing.T) {
 		t.Fatalf("focus stolen, Keep current=%v pending=%v",
 			h.Focused("Keep current"),
 			st.Recorder("a").HasConflict())
+	}
+}
+
+func TestPendingConflictIdentity(t *testing.T) {
+	var st keybindings.State
+	k := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	u := shortcut.NewChord(ui.Ctrl, ui.KeyU)
+	data := keybindings.Data{Items: []keybindings.Item{
+		{ID: "A", Title: "Action", Chord: k, Default: k},
+		{ID: "B", Title: "Build", Scope: "edit", Chord: u, Custom: true},
+		{ID: "C", Title: "Copy", Scope: "term", Chord: u, Custom: true},
+	}}
+	var got *shortcut.Conflict
+	h := testkit.NewDeferred(t, func() {
+		keybindings.Panel(&st, data, keybindings.Options{
+			OnChordChange: func(_ string, d shortcut.ChangeDetail) {
+				got = d.Conflict
+			},
+		})
+	}, 1000, 800, testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+	h.MustClick("Action: " + k.Spoken(shortcut.PlatformAuto))
+	h.Key(ui.Ctrl, ui.KeyU)
+	h.SettleFrames(3)
+	pending, ok := st.Recorder("A").Conflict()
+	if !ok {
+		t.Fatal("missing conflict")
+	}
+	h.MustClick("Share")
+	h.SettleFrames(3)
+	if got == nil || *got != (shortcut.Conflict{ID: "B", Scope: "edit", Label: "Build"}) || pending != *got {
+		t.Fatalf("pending=%+v callback=%+v", pending, got)
 	}
 }

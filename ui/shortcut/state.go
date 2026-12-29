@@ -303,6 +303,9 @@ func (s *RecorderState) Conflict() (Conflict, bool) {
 	if !ok {
 		return Conflict{}, false
 	}
+	if shortcutcore.PanelFor(s).Enabled && s.pendingUI != nil {
+		return fromCoreConflict(s.pendingUI.first), true
+	}
 	return fromCoreConflict(p.Conflict), true
 }
 

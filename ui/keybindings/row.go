@@ -53,7 +53,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 	policy.Enabled, policy.Transfer = true, env.o.ReplaceOnConflict
 	lookup := func(ch shortcut.Chord, id, when string) *shortcut.Conflict {
 		conflicts := env.meta.Get().bindingIndex.Conflicts(ch, id, when)
-		return conflictBanner(conflicts)
+		return panelConflict(policy, conflicts)
 	}
 
 	handleChordChange := func(detail shortcut.ChangeDetail) {

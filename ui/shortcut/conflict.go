@@ -152,6 +152,7 @@ type bannerRegistration struct {
 // pendingConflictUI attaches UI-only owner context and host lookup callbacks to
 // the active conflict generation held in RecorderState.core.
 type pendingConflictUI struct {
+	first                 shortcutcore.Conflict
 	reset                 *shortcutcore.RowReset
 	gen                   uint64
 	confirmingGen         uint64
@@ -316,6 +317,7 @@ func (st *recorderController) showConflict(lookup conflictLookup, previous, cand
 	state := st.mountedState
 	gen := state.core.EnterPendingConflict(st.boundID, st.boundScope, toCoreChord(previous), toCoreChord(candidate), conflict)
 	state.pendingUI = &pendingConflictUI{
+		first:       shortcutcore.PanelFor(state).First,
 		reset:       reset,
 		gen:         gen,
 		value:       st.mountedValue,
@@ -363,6 +365,7 @@ func (s *RecorderState) applyPendingState(c *ui.Context, gen uint64, res shortcu
 			s.pendingUI.hadFocusBeforeReplace = hadFocus
 			s.pendingUI.replacingFocus = hadFocus
 			s.pendingUI.gen = next.Gen
+			s.pendingUI.first = shortcutcore.PanelFor(s).First
 		}
 		s.bump()
 		if c != nil {
