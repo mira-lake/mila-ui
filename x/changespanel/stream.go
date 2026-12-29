@@ -455,7 +455,6 @@ func renderChangeFileSection(
 						state.cancelJump()
 					})
 				}
-				schedulePendingScroll()
 				readers.WatchUint64(func() uint64 { return state.updates.Changes() }, func(_, _ uint64) {
 					schedulePendingScroll()
 				})

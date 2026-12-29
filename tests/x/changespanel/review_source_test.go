@@ -546,3 +546,17 @@ func TestReviewSendOwnsStagingFlag(t *testing.T) {
 		t.Fatal("callback modified original staging flag")
 	}
 }
+
+func TestReviewWrappedFirstJump(t *testing.T) {
+	st := changespanel.State{NotesOpen: true, ShowFullFile: map[string]bool{"a": true}}
+	d := changespanel.Data{Files: []changespanel.File{{Path: "a", NewText: strings.Repeat(strings.Repeat("word ", 60)+"\n", 109) + "destination\nmore"}}, Notes: []changespanel.ReviewNote{{ID: "one", Path: "a", Line: 110, Body: "note"}}}
+	tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{WrapLines: true}, changespanel.Options{})
+	clickCenter(t, tt, ui.RoleButton, "a:110")
+	for range 6 {
+		tt.Frame()
+	}
+	row, ok := tt.AccessNamed("destination")
+	if !ok || row.Bounds.Y < 0 || row.Bounds.Y > 500 || row.Bounds.H <= 0 {
+		t.Fatalf("destination bounds=%v scroll=%v", row.Bounds, st.Scroll.Y())
+	}
+}
