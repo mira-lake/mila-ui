@@ -98,43 +98,26 @@ type conflictLookup struct {
 	scopesOverlap func(scopeA, scopeB string) bool
 }
 
-func (l conflictLookup) resolve(candidate Chord, track bool) (shortcutcore.Conflict, bool) {
+func (l conflictLookup) resolve(candidate Chord) (shortcutcore.Conflict, bool) {
 	cand := toCoreChord(candidate).Normalized()
 	if cand.IsZero() {
 		return shortcutcore.Conflict{}, false
 	}
 	if l.conflictFunc != nil {
-		var conf *Conflict
-		if track {
-			conf = l.conflictFunc(fromCoreChord(cand), l.bindingID, l.scope)
-		} else {
-			readers.Untrack(func() {
-				conf = l.conflictFunc(fromCoreChord(cand), l.bindingID, l.scope)
-			})
-		}
+		conf := l.conflictFunc(fromCoreChord(cand), l.bindingID, l.scope)
 		if conf == nil {
 			return shortcutcore.Conflict{}, false
 		}
 		return toCoreConflict(*conf), true
 	}
 	if l.bindingIndex != nil {
-		var idx *BindingIndex
-		if track {
-			idx = l.bindingIndex()
-		} else {
-			readers.Untrack(func() { idx = l.bindingIndex() })
-		}
+		idx := l.bindingIndex()
 		if idx != nil && idx.core != nil {
 			return idx.core.FirstConflict(cand, l.bindingID, l.scope)
 		}
 	}
 	if l.bindings != nil {
-		var bs []Binding
-		if track {
-			bs = l.bindings()
-		} else {
-			readers.Untrack(func() { bs = l.bindings() })
-		}
+		bs := l.bindings()
 		for _, b := range bs {
 			if conf, ok := shortcutcore.MatchBindingConflict(cand, l.bindingID, l.scope, toCoreBinding(b), l.scopesOverlap); ok {
 				return conf, true
@@ -227,19 +210,39 @@ func (s *RecorderState) inConfirmationFlow(ctx *ui.Context) bool {
 	return s.anyBannerFocusWithin(ctx)
 }
 
-// Resolve after earlier host posts. A lookup may itself disable the recorder,
-// so let its writes settle before the caller validates and applies the result.
-func (l conflictLookup) resolvePosted(c *ui.Context, candidate Chord, current func() bool, apply func(shortcutcore.Conflict, bool)) {
+// An untracked async read alone returns the zero value before loading.
+// A suspended probe stops before setting ready.
+func (l conflictLookup) resolveNow(candidate Chord) (conflict shortcutcore.Conflict, found, ready bool) {
+	// Host conflict callbacks can write signals and must run outside a probe.
+	if l.conflictFunc != nil {
+		readers.Untrack(func() { conflict, found = l.resolve(candidate) })
+		return conflict, found, true
+	}
+	pending := ui.Untrack(func() bool {
+		return ui.IsPending(func() {
+			conflict, found = l.resolve(candidate)
+			ready = true
+		})
+	})
+	return conflict, found, ready && !pending
+}
+
+// Read after earlier host posts and apply in the same turn so another post
+// cannot change the binding between confirmation and delivery.
+func (l conflictLookup) resolvePosted(c *ui.Context, candidate Chord, state *RecorderState, current func() bool, apply func(shortcutcore.Conflict, bool)) {
 	c.Post(func() {
 		if !current() {
 			return
 		}
-		conflict, found := l.resolve(candidate, false)
-		c.Post(func() {
-			if current() {
-				apply(conflict, found)
-			}
-		})
+		conflict, found, ready := l.resolveNow(candidate)
+		if !current() {
+			return
+		}
+		if !ready {
+			state.Cancel()
+			return
+		}
+		apply(conflict, found)
 	})
 }
 
@@ -260,17 +263,18 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 	}
 	identity, rev := st.identityGen, state.generation
 	valid := func() bool {
+		focused := mount.FocusedEnabled(st.trigger, st.effDisabled)
 		if state.generation != rev || !state.recordingPeek() {
 			return false
 		}
 		if !st.alive || st.mountedState != state || st.identityGen != identity || !st.identityMatchesLive() ||
-			!st.isInteractive() || previous != boundChord(valSig) || !ui.Untrack(st.outer.FocusWithin) {
+			!st.isInteractive() || previous != boundChord(valSig) || !focused {
 			state.Cancel()
 			return false
 		}
 		return true
 	}
-	lookup.resolvePosted(st.c, candidate, valid, func(conflict shortcutcore.Conflict, hasConflict bool) {
+	lookup.resolvePosted(st.c, candidate, state, valid, func(conflict shortcutcore.Conflict, hasConflict bool) {
 		if !hasConflict || previous == candidate {
 			st.commit(candidate, ChangeRecorded, nil, false)
 			return
@@ -291,7 +295,10 @@ func (state *RecorderState) requestReset(reset shortcutcore.RowReset) {
 	lookup := st.snapshotLookup()
 	lookup.scope = reset.Scope
 	st.trigger.Focus()
-	conflict, found := lookup.resolve(candidate, false)
+	conflict, found, ready := lookup.resolveNow(candidate)
+	if !ready {
+		return
+	}
 	if !found {
 		reset.Confirm(conflict, found)
 		return
@@ -368,7 +375,10 @@ func (s *RecorderState) refreshPending(c *ui.Context) {
 	}
 	gen := pending.Gen
 	pui := s.pendingUI
-	current, hasCurrent := pui.lookup.resolve(fromCoreChord(pending.Candidate), false)
+	current, hasCurrent, ready := pui.lookup.resolveNow(fromCoreChord(pending.Candidate))
+	if !ready {
+		return
+	}
 	res, next := s.core.RefreshPending(gen, toCoreChord(boundChord(pui.value)), current, hasCurrent)
 	s.applyPendingState(c, gen, res, next)
 }
@@ -391,7 +401,7 @@ func (s *RecorderState) sampleConflict(lookup conflictLookup) conflictSample {
 	if reset := sample.owner.reset; reset != nil && !reset.Valid() {
 		return sample
 	}
-	sample.current, sample.found = lookup.resolve(fromCoreChord(p.Candidate), true)
+	sample.current, sample.found = lookup.resolve(fromCoreChord(p.Candidate))
 	return sample
 }
 
@@ -425,7 +435,7 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 		return
 	}
 	pui.confirmingGen = gen
-	pui.lookup.resolvePosted(c, fromCoreChord(pending.Candidate), func() bool {
+	pui.lookup.resolvePosted(c, fromCoreChord(pending.Candidate), s, func() bool {
 		if s.pendingUI != pui || !s.hasPendingGen(gen) {
 			return false
 		}
@@ -809,7 +819,12 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 				useBlocked := bindActionGuard(useBtn, env.isDisabledNow, env.identityKey)
 				useBtn.OnClick(func() {
 					if !useBlocked() && canActFor(gen) {
-						state.confirmPending(c, gen, o, canActFor)
+						// An accessibility action can activate without first taking focus.
+						hadFocus := ui.Untrack(useBtn.Focused)
+						state.confirmPending(c, gen, o, func(gen uint64) bool {
+							focused := mount.FocusedEnabled(useBtn, nil)
+							return (!hadFocus || focused) && canActFor(gen)
+						})
 					}
 				})
 
