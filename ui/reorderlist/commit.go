@@ -126,6 +126,8 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 		}
 	}
 	needsRefresh := st.drag.TryDeliverCommit(p, available, valid, canMove, func(m reordercore.Move) {
+		// Reveal with an empty ID explicitly cancels scrolling.
+		ctrl.deliveryRevealSeq = st.revealSeq
 		snap.onReorder(fromCoreMove(m))
 	})
 	if !needsRefresh {
@@ -184,7 +186,7 @@ func (ctrl *listController) reconcileAfterDelivery() {
 			st.focus.PendingFocusID = res.FocusID
 			ctrl.pendingFocusIsRestore = true
 		}
-		if res.Reveal && st.focus.RevealID == "" {
+		if res.Reveal && st.focus.RevealID == "" && ctrl.deliveryRevealSeq == st.revealSeq {
 			st.focus.RevealID = res.FocusID
 		}
 		if res.Outcome == reordercore.ReconcileAccepted {

@@ -341,6 +341,7 @@ type listController struct {
 	pendingRevealRec      *rowRecord
 	pendingRevealScroll   *ui.ScrollState
 	pendingRevealSeq      uint64
+	deliveryRevealSeq     uint64
 	revealWaited          bool
 	pendingFocusIsRestore bool
 	pendingCommit         *reordercore.MoveCommit

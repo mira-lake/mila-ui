@@ -2559,3 +2559,29 @@ func TestListKeyboardCommitRespectsHostRequests(t *testing.T) {
 		t.Errorf("explicit reveal lost: last row %v", last)
 	}
 }
+
+func TestListKeyboardCommitCanCancelReveal(t *testing.T) {
+	var state reorderlist.State
+	rows := make([]reorderlist.Item, 10)
+	for i := range rows {
+		id := fmt.Sprintf("Row %d", i)
+		rows[i] = reorderlist.Item{ID: id, Title: id}
+	}
+	items := ui.NewSignalFunc(rows, nil)
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{Height: 200, OnReorder: func(m reorderlist.Move) {
+			items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+			state.Reveal("")
+		}})
+	}, testkit.WithSize(420, 360), testkit.WithReduceMotion(true))
+	state.FocusHandle("Row 0")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnd)
+	tt.Advance(800 * time.Millisecond)
+	if items.Peek()[9].ID != "Row 0" {
+		t.Fatal("keyboard move failed")
+	}
+	if row, ok := tt.Find("Row 0"); !ok || row.Y < 200 {
+		t.Fatalf("automatic reveal overrode cancellation: %v", row)
+	}
+}
