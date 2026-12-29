@@ -110,6 +110,9 @@ func bindResetAll(btn ui.Element, env *panelEnv, st *State, returnFocus *ui.Elem
 		before := env.meta.Peek()
 		return func() bool { return sameResetTargets(before, env.meta.Peek()) }
 	}, func() {
+		if env.o.OnResetAll == nil {
+			return
+		}
 		st.CancelAll()
 		env.o.OnResetAll()
 		if returnFocus.Valid() {

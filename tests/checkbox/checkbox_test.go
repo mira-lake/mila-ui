@@ -976,3 +976,37 @@ func TestGroupRetainsStaticChildren(t *testing.T) {
 		t.Fatalf("selected original %v, replacement %v", a.Peek(), b.Peek())
 	}
 }
+
+func TestGroupReleaseWithRepeatedIDs(t *testing.T) {
+	for _, change := range []string{"reorder", "duplicate first", "duplicate last"} {
+		t.Run(change, func(t *testing.T) {
+			a, b := ui.NewSignal(false), ui.NewSignal(false)
+			first := checkbox.Item{ID: "a", Label: prop.Str("Alpha"), Checked: a}
+			last := checkbox.Item{ID: "a", Label: prop.Str("Beta"), Checked: b}
+			next := []checkbox.Item{last, first}
+			if change == "duplicate first" {
+				last.ID = "b"
+				next = []checkbox.Item{first, first}
+			} else if change == "duplicate last" {
+				next = []checkbox.Item{last, last}
+			}
+			items := ui.NewSignalFunc([]checkbox.Item{first, last}, nil)
+			calls := 0
+			h := testkit.New(t, func() {
+				checkbox.Group(items, checkbox.CheckboxGroupOptions{Label: prop.Str("All"), OnChange: func() { calls++ }})
+			})
+			p := h.MustAccessByRole(ui.RoleCheckBox, "All").Bounds.Center()
+			h.Press(p, 0)
+			items.Set(next)
+			h.Frame()
+			h.Release(p)
+			if change == "reorder" {
+				if !a.Peek() || !b.Peek() || calls != 1 {
+					t.Fatalf("reordered targets got %v %v, calls %d", a.Peek(), b.Peek(), calls)
+				}
+			} else if a.Peek() || b.Peek() || calls != 0 {
+				t.Fatalf("changed targets got %v %v, calls %d", a.Peek(), b.Peek(), calls)
+			}
+		})
+	}
+}

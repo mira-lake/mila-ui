@@ -41,7 +41,7 @@ func TestStepActivationWithPendingLock(t *testing.T) {
 }
 
 func TestStepActivationAfterHostChange(t *testing.T) {
-	for _, change := range []string{"unmount", "disable"} {
+	for _, change := range []string{"unmount", "disable", "hide", "ignore"} {
 		t.Run(change, func(t *testing.T) {
 			var c *ui.Context
 			locked, shown, off := ui.NewSignal(false), ui.NewSignal(true), ui.NewSignal(false)
@@ -55,7 +55,16 @@ func TestStepActivationAfterHostChange(t *testing.T) {
 						off.Set(v)
 					}
 				})
-				ui.Column().Disabled(off).Children(func() {
+				host := ui.Column()
+				switch change {
+				case "hide":
+					host.Hidden(off)
+				case "ignore":
+					host.IgnoreInput(off)
+				default:
+					host.Disabled(off)
+				}
+				host.Children(func() {
 					ui.Show(shown, func() {
 						stepper.Stepper([]stepper.StepItem{{ID: "a", Title: "Alpha"}}, stepper.Options{OnSelect: func(string) { calls++ }})
 					})

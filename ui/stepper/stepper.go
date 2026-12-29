@@ -789,8 +789,9 @@ func stepAction(env *stepperEnv, b ui.Element, entryMemo *stepBinding, isCurrent
 
 	probe := paintutil.DisabledProbe(b)
 	mount.BindFocusedClick(b, nil, func() {
+		wasFocused := ui.Untrack(b.Focused)
 		ui.Flush()
-		if mount.DisabledSync(b, probe) {
+		if mount.DisabledSync(b, probe) || wasFocused && !ui.Untrack(b.Focused) {
 			return
 		}
 		item := entryMemo.peek().item

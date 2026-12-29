@@ -84,14 +84,15 @@ func sameTargets(a, b []groupLeaf) bool {
 	if slices.Equal(a, b) {
 		return true
 	}
-	byPath := make(map[string]*ui.Signal[bool], len(a))
+	counts := make(map[groupLeaf]int, len(a))
 	for _, leaf := range a {
-		byPath[leaf.path] = leaf.signal
+		counts[leaf]++
 	}
 	for _, leaf := range b {
-		if byPath[leaf.path] != leaf.signal {
+		if counts[leaf] == 0 {
 			return false
 		}
+		counts[leaf]--
 	}
 	return true
 }

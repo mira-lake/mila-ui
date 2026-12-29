@@ -111,7 +111,7 @@ func mountCard(g *choiceface.CardGroup, item *choiceface.Card, reduced ui.Reader
 		}
 		return choiceinput.Checkbox(checked, readers.Pair[bool]{
 			Read:   blocked.Get,
-			Sample: func() bool { return reject() || blocked.Peek() },
+			Sample: func() bool { return reject != nil && reject() || blocked.Peek() },
 		})
 	})
 	if !writable {

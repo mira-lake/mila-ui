@@ -513,7 +513,7 @@ func (g *switchGesture) bind() {
 		case ui.PointerMove:
 			g.onPointerMove(ev)
 		case ui.PointerRelease:
-			g.onPointerRelease(ev, rejectRelease())
+			g.onPointerRelease(ev, ev.Button == 0 && rejectRelease())
 		case ui.PointerCancel:
 			g.onPointerCancel()
 		}
