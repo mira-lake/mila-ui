@@ -170,10 +170,10 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	layoutSize := ui.NewSignal(winSize.Peek()).OwnedWrite()
 	ui.AfterFrame(func() { layoutSize.Set(winSize.Peek()) })
 
-	hadFocus := false
+	var focusAnchor ui.Element
 	readers.WatchBool(open.Get, func(on, _ bool) {
 		if !on {
-			hadFocus = false
+			focusAnchor = ui.Element{}
 		}
 	})
 	first, preopen := true, open.Peek()
@@ -225,9 +225,11 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 		presence := overlay.NewPresence(open, available, o.OnDismiss)
 		// Decide before PopoverBase builds a new panel and runs AutoFocus.
 		readers.WatchBool(presence.Signal().Get, func(show, _ bool) {
-			if show && hadFocus {
-				hadFocus = false
-				if !el.FocusWithin() && (c.Root().FocusWithin() || c.FocusInOverlay()) {
+			if show && focusAnchor != (ui.Element{}) {
+				// Rebinding a focused panel can return focus to its old trigger.
+				restored := focusAnchor.Valid() && focusAnchor.Focused()
+				focusAnchor = ui.Element{}
+				if !restored && !el.FocusWithin() && (c.Root().FocusWithin() || c.FocusInOverlay()) {
 					presence.RequestDismiss()
 				}
 			}
@@ -238,12 +240,12 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 			// clear native focus before the panel's cleanup runs.
 			readers.WatchBool(panel.FocusWithin, func(inside, _ bool) {
 				if inside {
-					hadFocus = true
+					focusAnchor = el
 				}
 			})
 			panel.OnFocusLeave(func() {
 				if c.Root().FocusWithin() || c.FocusInOverlay() {
-					hadFocus = false
+					focusAnchor = ui.Element{}
 				}
 			})
 			guardInput(panel, blocked, func() bool {

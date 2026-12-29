@@ -189,3 +189,31 @@ func checkPopoverResume(t *testing.T, cause, action string) {
 		t.Errorf("Enter sent=%v want %s", sent, submit)
 	}
 }
+
+func TestPopoverRebindFromFocusedContent(t *testing.T) {
+	open := ui.NewSignal(false)
+	anchor := ui.NewSignal(ui.Element{}).OwnedWrite()
+	dismiss, builds := 0, 0
+	h := testkit.New(t, func() {
+		first := ui.Button("First").OnClick(func() { open.Set(true) })
+		second := ui.Button("Second")
+		anchor.Set(first)
+		surface.PopoverWith(ui.Element{}, open, surface.PopoverOptions{
+			AnchorReader: anchor, OnDismiss: func() { dismiss++ },
+		}, func() {
+			builds++
+			ui.Button("Next").AutoFocus().OnClick(func() { anchor.Set(second) })
+		})
+	})
+	h.SettleFrames(3)
+	h.MustClick("First")
+	h.SettleFrames(3)
+	if !h.Focused("Next") {
+		t.Fatal("missing initial focus")
+	}
+	h.MustClick("Next")
+	h.SettleFrames(5)
+	if !open.Peek() || dismiss != 0 || builds != 2 || !h.Focused("Next") {
+		t.Fatalf("open=%v dismiss=%d builds=%d firstFocused=%t", open.Peek(), dismiss, builds, h.Focused("First"))
+	}
+}
