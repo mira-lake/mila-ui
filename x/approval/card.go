@@ -84,6 +84,7 @@ func Card(state *State, options Options) ui.Element {
 
 	hasPayload := options.Command != nil || len(options.Files) > 0 || len(options.Questions) > 0
 	readOnly := approvalRestriction(options.ReadOnly)
+	scope := actionScope(c, options, readOnly)
 	isFailed := func() bool { return prop.ReadBool(options.Failed) }
 	isSucceeded := func() bool { return prop.ReadBool(options.Succeeded) }
 	missingDetail := func() bool { return prop.ReadBool(options.MissingDetail) || !hasPayload }
@@ -149,29 +150,37 @@ func Card(state *State, options Options) ui.Element {
 		actions := options.Actions
 		confirmKey := options.OnConfirmKey
 		heading.Actions = func() {
-			button.ActionGroup().
-				Role(ui.RoleGroup).
-				Label(func() string { return copyActionsLabel(c) }).
-				Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Justify(s.End),
-				).
-				Children(func() {
-					seen := make(keyutil.Occurrences, len(actions))
-					for i, act := range actions {
-						rawKey := act.Key
-						if rawKey == "" {
-							rawKey = "idx-" + strconv.Itoa(i)
-						}
-						occ := seen.Next(rawKey)
-						actionKey := occ.Label("act-")
-						if occ.Index == 0 && isExplicitActionKey(act.Key) {
-							actionKey = act.Key
-						}
-						mountActionButton(act, actionKey, readOnly, confirmKey, ime, blocked)
-					}
+			if scope != nil {
+				ui.Show(func() bool { return scope() != "" }, func() {
+					ui.Text(scope).Key("approval-scope").AccessHidden(true).Style(
+						s.Basis(s.MaxContent), s.Grow(1), s.MinWidth(0),
+						s.AlignSelf(s.Center), paintutil.SecondaryLabel(tokens),
+					)
 				})
+			}
+			group := button.ActionGroup().Role(ui.RoleGroup).
+				Label(func() string { return copyActionsLabel(c) }).
+				Style(s.MinWidth(0), s.Justify(s.End))
+			if scope != nil {
+				group.Description(scope)
+			} else {
+				group.Style(s.Width(s.Fill))
+			}
+			group.Children(func() {
+				seen := make(keyutil.Occurrences, len(actions))
+				for i, act := range actions {
+					rawKey := act.Key
+					if rawKey == "" {
+						rawKey = "idx-" + strconv.Itoa(i)
+					}
+					occ := seen.Next(rawKey)
+					actionKey := occ.Label("act-")
+					if occ.Index == 0 && isExplicitActionKey(act.Key) {
+						actionKey = act.Key
+					}
+					mountActionButton(act, actionKey, readOnly, confirmKey, ime, blocked)
+				}
+			})
 		}
 	}
 
@@ -198,6 +207,32 @@ func Card(state *State, options Options) ui.Element {
 	})
 
 	return root
+}
+
+func actionScope(c *ui.Context, o Options, readOnly func() bool) prop.Text {
+	if len(o.Actions) == 0 {
+		return nil
+	}
+	if o.Scope != nil {
+		return approvalSample(o.Scope, "")
+	}
+	count := len(o.Files)
+	if count < 2 || o.Command != nil || len(o.Questions) != 0 {
+		return nil
+	}
+	// Only the scope should disappear while detail readers are unavailable.
+	// The original bindings retain their values and report errors to the host.
+	warning, missing := o.Warning, o.MissingDetail
+	text := func() string {
+		if readOnly() || prop.ReadBool(missing) || prop.ReadText(warning) != "" {
+			return ""
+		}
+		return copyActionScope(c, count)
+	}
+	if warning == nil && missing == nil {
+		return ui.NewMemo(text).Get
+	}
+	return approvalSample(text, "")
 }
 
 func resolveCardIcon(o Options) *ui.SVG {
@@ -334,41 +369,51 @@ func isExplicitActionKey(key string) bool {
 	return true
 }
 
-// A failed or suspended sample must revoke even a previously granted decision.
-func approvalRestriction(read prop.Bool) func() bool {
-	if read == nil {
-		return readers.False
-	}
+// A suspended read can retain its previous value. Revoke it until the
+// source resolves, including when the new source has never produced a value.
+func approvalSample[T comparable](read func() T, fallback T) func() T {
 	c := ui.Current()
 	alive := mount.Alive()
-	blocked := ui.NewSignal(true).OwnedWrite()
-	restriction := ui.NewMemo(read)
+	sample := ui.NewSignal(fallback).OwnedWrite()
+	value := ui.NewMemo(read)
 	var suspended bool
 	ui.Errored(func(err error, _ func()) {
 		if p, ok := err.(*ui.PanicError); ok {
 			panic(p.Value)
 		}
-		blocked.Set(true)
+		sample.Set(fallback)
 	}, func() {
-		readers.WatchFunc(func() bool {
+		readers.WatchFunc(func() T {
 			suspended = true
 			defer func() {
 				if suspended {
 					c.Post(func() {
 						if *alive && suspended {
-							blocked.Set(true)
+							sample.Set(fallback)
 						}
 					})
 				}
 			}()
-			var deny bool
-			pending := ui.IsPending(func() { deny = restriction.Get() })
+			var next T
+			pending := ui.IsPending(func() { next = value.Get() })
 			suspended = false
-			return deny || pending
-		}, func(deny, _ bool) { blocked.Set(deny) }, nil)
+			if pending {
+				return fallback
+			}
+			return next
+		}, func(next, _ T) { sample.Set(next) }, nil)
 	})
+	return sample.Get
+}
+
+// A failed or suspended sample must revoke even a previously granted decision.
+func approvalRestriction(read prop.Bool) func() bool {
+	if read == nil {
+		return readers.False
+	}
+	blocked := approvalSample(read, true)
 	return func() bool {
-		if blocked.Get() {
+		if blocked() {
 			return true
 		}
 		// Event handlers can run before the watch has applied a source change.

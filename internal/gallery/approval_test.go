@@ -404,7 +404,7 @@ func TestApprovalFileScopeAndPreview(t *testing.T) {
 		}
 	}
 	checkHeader("2 files", "Needs approval")
-	if !tt.HasExactText("In Source, you can view or copy the full proposed file. Your decision covers both files. No files are written.") {
+	if !tt.HasExactText("In Source, you can view or copy the full proposed file. No files are written.") {
 		t.Error("missing proposal source explanation")
 	}
 	mustClick(t, tt, "Source")
@@ -418,6 +418,9 @@ func TestApprovalFileScopeAndPreview(t *testing.T) {
 		t.Fatalf("first patch = %q", got)
 	}
 	mustClick(t, tt, "2 files PDF → Markdown Needs approval")
+	if !tt.HasExactText("Applies to all 2 files") {
+		t.Error("collapsed proposal lost decision scope")
+	}
 	if tt.HasExactText("#1 / 2") {
 		t.Fatal("proposal did not collapse")
 	}

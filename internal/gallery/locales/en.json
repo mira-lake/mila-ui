@@ -8619,7 +8619,7 @@
   "requestReviewQuestionsTitle": "Choose a format and enter a title",
   "requestReviewQuestionsPurpose": "Choose an export format and enter a report title. Answers stay local.",
   "requestReviewCommandNote": "This example records your choice locally. No command runs.",
-  "requestReviewScope": "In Source, you can view or copy the full proposed file. Your decision covers both files. No files are written.",
+  "requestReviewScope": "In Source, you can view or copy the full proposed file. No files are written.",
   "requestReviewFiles": "{count} files",
   "requestReviewFilesPending": "Pending",
   "requestReviewProposal": "PDF → Markdown",

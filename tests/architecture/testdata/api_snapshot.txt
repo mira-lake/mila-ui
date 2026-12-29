@@ -7702,6 +7702,7 @@ pkg x/approval
     field Questions []Question
     field CodeStyle codeblock.CodeStyle
     field Actions []Action
+    field Scope prop.Text
     field OnConfirmKey func(ui.KeyEvent) bool
   type Question struct
     field Header string

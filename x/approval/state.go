@@ -163,6 +163,14 @@ type Options struct {
 	// Actions supplies the exact ordered decision buttons rendered in the card footer.
 	// When empty, no action footer is rendered.
 	Actions []Action
+	// Scope describes the decision beside the actions, even when collapsed.
+	// By default, editable file-only requests with multiple files and no
+	// warning or missing detail show the total file count. If any action
+	// grants wider access (such as a whole session or directory), the host
+	// must supply accurate text or return "" to hide the description.
+	// Use func() string { return "" } to hide it. prop.Str("") returns nil
+	// and selects the default.
+	Scope prop.Text
 	// OnConfirmKey reports whether a focused action button may activate on ev.
 	// Bare Enter (Mods == 0), Space, Escape, key auto-repeat, and events during
 	// active IME composition are always rejected regardless of OnConfirmKey.

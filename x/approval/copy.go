@@ -21,6 +21,10 @@ func copyFileCount(c *ui.Context, n int) string {
 	return i18n.TextFor(i18n.ResolveLocaleIn(c), key, map[string]any{"count": n})
 }
 
+func copyActionScope(c *ui.Context, count int) string {
+	return i18n.TextFor(i18n.ResolveLocaleIn(c), "approvalActionScope", map[string]any{"count": count})
+}
+
 func copyFilesRegionLabel(c *ui.Context) string {
 	return sharedText(c, "approvalFilesRegionLabel")
 }
