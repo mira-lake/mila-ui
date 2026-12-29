@@ -3,6 +3,7 @@ package composer
 import (
 	"hash/fnv"
 	"math"
+	"slices"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -40,7 +41,6 @@ func (s *State) invalidateDisplaySync() {
 	s.ed.inlinePills.rendered = nil
 	s.ed.highlightRangesValid = false
 	s.ed.highlightRanges = nil
-	s.ed.cachedMetaValid = false
 	s.ed.lastDispCaret = -1
 }
 
@@ -141,6 +141,26 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	if restored {
 		if prevText != state.Text || prevDisplay != rawDisplay {
 			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs, !before.redo, materials.labelOnlyIDs...)
+			if card := materials.card; card != nil {
+				a := card.value
+				i := state.draftCardIndex(a.ID)
+				switch {
+				case !before.redo && i < 0:
+					state.observeAttachmentID(a.ID)
+					state.tray.draftBox.cardRevision++
+					state.att.draftAttachments = slices.Insert(state.att.draftAttachments, min(card.index, len(state.att.draftAttachments)), a)
+					if card.excluded {
+						state.toggleDraftCard(a.ID)
+					}
+				case before.redo && i >= 0 && state.att.draftAttachments[i].Kind == a.Kind && state.att.draftAttachments[i].Name == a.Name:
+					card = &cardUndo{state.att.draftAttachments[i], i, state.att.draftExcludedIDs[a.ID]}
+					state.removeDraftAttachment(a.ID)
+				default:
+					card = nil
+				}
+				materials.card = card
+				state.ed.refArchive[len(state.ed.refArchive)-1].materials.card = card
+			}
 		}
 		dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs)
 		if !state.restoreMaterials(materials, files, o, dropped...) {
@@ -425,12 +445,7 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	}
 	b.nativeText = state.ed.editorText
 	b.display.Set(b.nativeText)
-	if state.ed.pendingFocusEditor {
-		state.ed.pendingFocusEditor = false
-		if !o.disabled {
-			editor.Focus()
-		}
-	}
+	b.focusPendingEditor(editor)
 	start, end := editor.TextSelection()
 	proj := state.ed.pillProj
 	if state.ed.hasPendingSel {
@@ -516,7 +531,7 @@ func (s *State) draftSelection() composercore.DraftSelection {
 func (s *State) nativeSelection(start, end int) composercore.DraftSelection {
 	// Native bounds cannot describe the holes in a visual selection.
 	// Restoring them as a single range could delete unselected text.
-	if start != end && selectedTrackedRefIndex(s.ed.refs, start, end) < 0 {
+	if start != end && selectedTrackedRefIndex(s.ed.refs, start, end) < 0 && selectedVerbatimSpanIndex(s.ed.pillProj.Spans, start, end) < 0 {
 		for _, r := range s.Text {
 			prop, _ := bidi.LookupRune(r)
 			if prop.Class() == bidi.R || prop.Class() == bidi.AL {
@@ -557,7 +572,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		entry.display = state.projectPills(entry.text, entry.refs, b.frame.Peek().o).Display
 		initial = entry.display
 	}
-	display := ui.NewSignal(initial)
+	display := ui.NewSignal(initial).OwnedWrite()
 	lo, hi := b.liveLineBounds()
 	labelProp := b.o.Label
 	placeholderProp := b.o.Placeholder
@@ -589,6 +604,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	}
 	b.editor = editor
 	b.display = display
+	if state.ed.pendingHistory {
+		state.ed.pendingHistory = false
+		editor.ReplaceText(0, math.MaxInt, state.ed.editorText)
+	}
 	b.nativeText = display.Peek()
 	applyLines := func(minL, maxL int) {
 		if editor.Valid() && b.editor == editor {
@@ -596,10 +615,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 	}
 	state.ed.applyLineBounds = applyLines
-	if state.ed.pendingFocusEditor && !b.gate.Blocked() {
-		state.ed.pendingFocusEditor = false
-		editor.Focus()
-	}
 	ui.Watch(display.Get, func(value, _ string) {
 		if editor.Valid() && b.editor == editor && value != b.nativeText && b.current() {
 			state.Refresh()
@@ -733,11 +748,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			state.Refresh()
 		}
 		if ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand {
-			state.Refresh()
-		}
-	})
-	editor.OnFocus(func(bool) {
-		if b.current() && editor == b.editor {
 			state.Refresh()
 		}
 	})
@@ -947,11 +957,28 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	if fn := b.o.OnEditor; fn != nil {
 		fn(editor)
 	}
+	b.focusPendingEditor(editor)
+	editor.OnFocus(func(bool) {
+		if b.current() && editor == b.editor {
+			state.Refresh()
+		}
+	})
 	svc.Post(func() {
 		if editor.Valid() && b.current() {
 			state.Refresh()
 		}
 	})
+}
+
+// Check ownership after host callbacks, including those installing the editor.
+func (b *composerBinding) focusPendingEditor(editor *ui.TextAreaElement) {
+	if !b.state.ed.pendingFocusEditor || !b.current() || b.editor != editor || !editor.Valid() {
+		return
+	}
+	b.state.ed.pendingFocusEditor = false
+	if !b.gate.Blocked() && (ui.Untrack(b.gate.Host.FocusWithin) || !b.ctx.FocusInOverlay() && !ui.Untrack(b.ctx.Root().FocusWithin)) {
+		editor.Focus()
+	}
 }
 
 func (b *composerBinding) cut(editor *ui.TextAreaElement, lo, hi int) {

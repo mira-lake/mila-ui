@@ -180,3 +180,26 @@ func TestArmedReferenceInMixedDirectionDraft(t *testing.T) {
 		t.Fatalf("lost armed reference: %d..%d", a, b)
 	}
 }
+
+func TestCompletionSelectionBeforeQueuedPaste(t *testing.T) {
+	f := newCompletionInputTest(t)
+	f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, InlineAnchors: prop.True}
+	a, b := -1, -1
+	f.onSelect = func(composer.Reference) { a, b = f.state.TextSelection() }
+	f.remount()
+	f.MustFocus("Message composer")
+	f.state.ReplaceDraft("@a")
+	f.Frame()
+	f.Key(0, ui.KeyEnter)
+	x, y := f.state.TextSelection()
+	if f.state.Text != "@alpha.go " || a != 10 || b != 10 || x != 10 || y != 10 {
+		t.Errorf("text=%q OnSelect=%d,%d after=%d,%d", f.state.Text, a, b, x, y)
+	}
+	sn := f.state.AddPastedSnippet("payload")
+	f.state.QueueAttachmentAnchor(sn.ID, "paste", "payload")
+	f.Frame()
+	f.Frame()
+	if len(f.state.References()) != 2 {
+		t.Fatalf("text=%q refs=%v", f.state.Text, f.state.References())
+	}
+}

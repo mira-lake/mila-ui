@@ -17,7 +17,7 @@ const (
 	maxPreparationBytes = 64 << 20
 )
 
-// Admission covers waiting and running jobs across all instances.
+// Admission covers waiting, running and ready jobs across all instances.
 // Reserve before copying input or starting a goroutine. The byte budget covers
 // input, encoded previews, estimated decoded pixels and RGBA conversions.
 // Decoder scratch space and the host's selection are separate.
@@ -321,8 +321,9 @@ func (s *State) finishAsyncBatch(c *ui.Context, batch *asyncPreparedBatch, prepa
 	if current && !batchCanceled(batch.options.Done) {
 		batch.candidates = prepared
 		batch.errorKey = errorKey
-		// The draft now owns the result, even if delivery is paused.
-		batch.lease.Release()
+		if batch.draft != nil && batch.draft != s.draft {
+			batch.lease.Release()
+		}
 		batch.ready = true
 	} else {
 		// A locally canceled batch can release its reservation without
@@ -374,6 +375,7 @@ func (s *State) drainAsync() bool {
 		}
 		s.asyncMu.Unlock()
 
+		batch.lease.Release()
 		if !batch.options.current() || batch.lease.Canceled() {
 			releasePreparedCandidates(batch.candidates)
 			continue

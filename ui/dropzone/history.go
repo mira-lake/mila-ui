@@ -34,7 +34,7 @@ func (s *State) applyHistoryItems(owner any, remove []string, items []dropzoneco
 		}
 	}
 	admission := s.batchAdmitter()
-	var retry []string
+	var retry []func()
 	changed := len(removed) > 0
 	for _, item := range items {
 		e := &item.Entry
@@ -46,17 +46,18 @@ func (s *State) applyHistoryItems(owner any, remove []string, items []dropzoneco
 		if decision != dropzonecore.AdmitOK || info.TooLarge || info.Unreadable {
 			continue
 		}
-		if e.Status == dropzonecore.StatusUploading {
+		if e.Status == dropzonecore.StatusUploading && upload == nil {
 			e.Progress = 0
-			if upload != nil {
-				retry = append(retry, e.ID)
-			} else {
-				e.Status, e.Retryable = dropzonecore.StatusFailed, true
-				e.ErrorKey = "dropzoneFailedDefault"
-			}
+			e.Status, e.Retryable = dropzonecore.StatusFailed, true
+			e.ErrorKey = "dropzoneFailedDefault"
 		}
 		s.translateRow(e)
 		s.core.InsertHistoryItem(item)
+		// Retire the archived token before observers can inspect or stash the row.
+		if e.Status == dropzonecore.StatusUploading {
+			snapshot, token, _ := s.core.StartUpload(epoch, e.ID)
+			retry = append(retry, func() { s.dispatchUpload(snapshot, token, upload) })
+		}
 		s.owner = owner
 		s.inputRevision++
 		changed = true
@@ -80,11 +81,8 @@ func (s *State) applyHistoryItems(owner any, remove []string, items []dropzoneco
 				onRemove(itemFromEntry(e.Clone()))
 			}
 		}
-		for _, id := range retry {
-			if s.core.Closed() || s.core.Epoch() != epoch {
-				return
-			}
-			s.beginUpload(epoch, id, upload, false)
+		for _, start := range retry {
+			start()
 		}
 	}
 }
@@ -99,7 +97,7 @@ func (s *State) prepareHistoryPreview(e dropzonecore.Entry) {
 		return
 	}
 	plan := pathPreparation{lease: lease}
-	s.startPreparation(ui.Current(), lease, BatchOptions{}, e.ID, func() ([]Candidate, string) {
+	s.startPreparation(ui.Current(), lease, BatchOptions{Done: s.draft}, e.ID, func() ([]Candidate, string) {
 		var bmp *ui.Bitmap
 		if len(e.Data) > 0 {
 			bmp = plan.decodeBytes(e.Data)

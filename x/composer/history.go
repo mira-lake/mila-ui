@@ -26,7 +26,14 @@ type snippetUndo struct {
 	value PastedSnippet
 }
 
+type cardUndo struct {
+	value    QueuedAttachment
+	index    int
+	excluded bool
+}
+
 type materialHistory struct {
+	card     *cardUndo
 	source   weak.Pointer[dropzone.State]
 	hadFiles bool
 	epoch    uint64
@@ -139,7 +146,7 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 	}
 	current := s.currentFileSelection(files) && (!s.HasActiveCheckout() || s.checkoutFilesAvailable())
 	same := current && h.sameSource(files)
-	changed := false
+	changed := h.card != nil
 	var remove []string
 	for _, ref := range dropped {
 		delete(s.att.attachmentAnchors, ref.ID)
@@ -299,7 +306,6 @@ func (s *State) restoreArchivedDisplaySnapshot(rawDisplay string, redo bool) (ma
 		s.ed.refs = entry.refs
 		ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
 		s.ed.pillProjValid = false
-		s.ed.cachedMetaValid = false
 		return entry.materials, true
 	}
 	return materialHistory{}, false
@@ -329,7 +335,6 @@ func (s *State) restoreArchivedRefsIfMatched() {
 		if len(validated) > len(s.ed.refs) {
 			s.ed.refs = validated
 			ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
-			s.ed.cachedMetaValid = false
 		}
 		return
 	}
@@ -338,6 +343,7 @@ func (s *State) restoreArchivedRefsIfMatched() {
 // Unlabeled files never entered the native text buffer. Clearing them
 // must leave the current caret and prose undo stack alone.
 func (s *State) clearAttachmentHistory() {
+	s.clearCardHistory()
 	hasLabel := func(ref composercore.TrackedRef) bool { return ref.Trigger == composercore.TriggerAttachment }
 	if slices.ContainsFunc(s.ed.refs, hasLabel) {
 		s.retireMaterialHistory()
@@ -348,6 +354,12 @@ func (s *State) clearAttachmentHistory() {
 			s.retireMaterialHistory()
 			return
 		}
+	}
+}
+
+func (s *State) clearCardHistory() {
+	for i := range s.ed.refArchive {
+		s.ed.refArchive[i].materials.card = nil
 	}
 }
 

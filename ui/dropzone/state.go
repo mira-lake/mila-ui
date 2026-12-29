@@ -132,12 +132,23 @@ func (s *State) Configure(rules Rules) {
 	if s == nil || s.core.Closed() {
 		return
 	}
+	// Explicit host takeover ends delivery to the bound draft.
+	if s.draft != nil {
+		s.discardDraft(s.draft)
+		s.bindDraft(nil, nil)
+	}
+	s.configure(rules)
+}
+
+func (s *State) configure(rules Rules) {
+	if s == nil || s.core.Closed() {
+		return
+	}
 	previous := s.effectiveLocale()
 	if old := s.rules; old.Accept != rules.Accept || old.MaxFiles != rules.MaxFiles || old.MaxSize != rules.MaxSize || old.SingleFile != rules.SingleFile || old.Locale != rules.Locale {
 		s.actionRevision++
 	}
 	s.rules = rules
-	s.draft, s.actor = nil, nil
 	if s.effectiveLocale() != previous {
 		changed := s.translateRows()
 		if s.bannerKey != "" && s.core.Error() != "" {
@@ -359,6 +370,7 @@ func (s *State) detachItem(id string) (dropzonecore.Entry, func(), bool) {
 		return removed, nil, false
 	}
 	s.inputRevision++
+	s.discardBatches(func(batch *asyncPreparedBatch) bool { return batch.previewID == id })
 	if s.focusedID != id || !ui.Untrack(s.focusedAction.Focused) {
 		s.core.TakePendingFocus()
 	}
@@ -425,7 +437,7 @@ func (s *State) Close() {
 	s.thumbs.retire(nil)
 	s.core.ClearItems()
 	s.rules = Rules{}
-	s.draft, s.actor = nil, nil
+	s.bindDraft(nil, nil)
 	dropzonecore.CancelUploads(s.core.DetachUploads())
 	s.discardAllStashed()
 	s.bump()

@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -169,15 +170,15 @@ func (s *State) pendingFiles(files *dropzone.State) bool {
 	return files != nil && dropzonecore.DraftPending(files, s.att.draftDone)
 }
 
-func (s *State) bindPreparation(files *dropzone.State) {
+func (s *State) bindPreparation(files *dropzone.State, rules *dropzone.Rules) {
 	// Text replacement retires preparation without transferring selected files.
 	owner := weak.Make(s)
-	dropzonecore.BindDraft(files, s.att.draftDone, func() (any, bool) {
+	dropzonecore.BindDraft(files, rules, s.att.draftDone, func() (any, bool) {
 		if s.mountedOptions == nil || !readers.PeekBool(s.mountedOptions.Attachments.Enabled) {
 			return nil, false
 		}
 		return owner, s.acceptsInsertion()
-	})
+	}, false)
 }
 
 func (s *State) retirePreparation() {
@@ -190,7 +191,7 @@ func (s *State) retirePreparation() {
 		if files := s.tray.draftBox.fileSource.Value(); files != nil {
 			dropzonecore.DiscardDraft(files, done)
 			if dropzonecore.ActiveDraft(files) == done {
-				s.bindPreparation(files)
+				s.bindPreparation(files, nil)
 			}
 		}
 	}
@@ -205,7 +206,12 @@ func (s *State) releaseFileSource() {
 	if bound {
 		// Keep the caller's files and live attempts. A late receipt can still
 		// finish on its own state, without notifying the retired composer.
-		old.Configure(s.att.detachedRules)
+		// Hidden drafts still need their source to restore a parked selection.
+		parked := s.HasActiveCheckout() || slices.ContainsFunc(s.tray.draftBox.slots, func(slot draftSlotRecord) bool {
+			return slot.fileStash.files == old && slot.fileStash.stashID != 0
+		})
+		release := (s.closed || !parked) && s.ownsSelection(old)
+		dropzonecore.BindDraft(old, &s.att.detachedRules, nil, nil, release)
 	}
 	s.orch.activeFiles = nil
 	s.att.onAttachmentsChange = nil
@@ -215,6 +221,10 @@ func (s *State) releaseFileSource() {
 // A dropzone ID is local to its selection. A weak identity survives
 // unmount without retaining a caller-owned container or its callbacks.
 func (s *State) bindFileSelection(files *dropzone.State) {
+	s.bindFileSelectionAt(files, nil)
+}
+
+func (s *State) bindFileSelectionAt(files *dropzone.State, selection *composercore.DraftSelection) {
 	box := &s.tray.draftBox
 	box.detachedFiles = false
 	epoch := files.Epoch()
@@ -239,7 +249,7 @@ func (s *State) bindFileSelection(files *dropzone.State) {
 			s.att.pendingFileAnchors = nil
 		}
 		if len(s.att.knownFileIDs) > 0 {
-			s.pruneFileAnchors(nil, true)
+			s.pruneFileAnchors(nil, true, selection)
 		}
 		s.releaseFileHistory()
 		s.att.knownFileIDs = nil
@@ -279,9 +289,6 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	if frame := b.frame.Peek(); frame != nil && frame.files == files && dropzonecore.ActiveDraft(files) != state.att.draftDone {
 		return
 	}
-	if state.HasActiveCheckout() && state.orch.checkoutFileStash.files == nil && state.ownsSelection(files) {
-		state.orch.checkoutFileStash.files = files
-	}
 	prevText := state.Text
 	state.bindFileSelection(files)
 	prunedBeforeDrain := state.Text != prevText
@@ -316,11 +323,13 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			}
 		}
 	}
-	files.Configure(rules)
 	if state.att.draftDone == nil {
 		state.att.draftDone = make(chan struct{})
 	}
-	state.bindPreparation(files)
+	state.bindPreparation(files, &rules)
+	if state.HasActiveCheckout() && state.orch.checkoutFileStash.files == nil && state.ownsSelection(files) {
+		state.orch.checkoutFileStash.files = files
+	}
 	if prunedBeforeDrain && b.current() && !state.closed {
 		state.notifyCurrentTextChange(prevText)
 	}

@@ -10,16 +10,20 @@ import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 // release owned previews. StashSelection returns 0 for an empty live selection
 // or a nil or closed State.
 func (s *State) StashSelection() uint64 {
-	return s.stashSelection(s.activeOwner())
+	return s.stashSelection(s.activeOwner(), false)
 }
 
-func (s *State) stashSelection(owner any) uint64 {
+func (s *State) stashSelection(owner any, transfer bool) uint64 {
 	if s == nil || s.core.Closed() {
 		return 0
 	}
-	s.owner = owner
 	hasLiveAux := s.thumbs.owned > 0
-	if s.core.Len() == 0 && !hasLiveAux && !s.core.HasActiveUploads() {
+	empty := s.core.Len() == 0 && !hasLiveAux && !s.core.HasActiveUploads()
+	// A draft switch transfers even an empty selection. An empty host stash is a no-op.
+	if transfer || !empty {
+		s.owner = owner
+	}
+	if empty {
 		return 0
 	}
 	s.cancelPreparation()

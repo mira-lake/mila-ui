@@ -105,10 +105,8 @@ func (s *State) setEditorDraftKnown(text string, refs []composercore.TrackedRef,
 	s.invalidateDisplaySync()
 	s.ed.keyTextPending = true
 	s.ed.shortRefSyncNeeded = hasFullTokens
-	s.ed.cachedMetaValid = true
-	s.ed.cachedMetaRefLen = len(refs)
+	s.ed.cachedMetaText = text
 	s.ed.cachedRuneLen = runeLen
-	s.ed.cachedFullTokens = hasFullTokens
 	s.setPendingCaret(runeLen)
 }
 
@@ -142,7 +140,6 @@ func (s *State) reconcileRefsWithCaret(caretRune int) {
 		}
 		s.ed.refs = s.reconciledRefs(caretRune)
 		s.ed.lastText = s.Text
-		s.ed.cachedMetaValid = false
 	}
 }
 
@@ -386,6 +383,7 @@ func (s *State) ClearDraftAttachments() {
 	if s == nil || s.closed {
 		return
 	}
+	s.clearCardHistory()
 	if s.clearDraftAttachmentsNoRefresh() {
 		s.Refresh()
 	}

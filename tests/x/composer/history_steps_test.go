@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
 
@@ -388,5 +389,27 @@ func TestHistorySwapHostReplacement(t *testing.T) {
 	f.Frame()
 	if f.state.Text != "new draft" || len(f.state.PastedSnippets()) != 0 || !files.HasItem("a") {
 		t.Fatalf("host draft %q snippets %d files %+v", f.state.Text, len(f.state.PastedSnippets()), files.Summaries())
+	}
+}
+
+func TestReplaceLabelBeforeRebind(t *testing.T) {
+	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "a", Name: "a.txt"}})
+	t.Cleanup(files.Close)
+	f := newCompletionInputTest(t)
+	f.opts.Attachments = composer.AttachmentOptions{Files: files, Enabled: prop.True, InlineAnchors: prop.True}
+	f.state.ReplaceDraft("hello")
+	f.state.InsertAttachmentAnchor("a", "file", "a.txt", "[A]", "", 0, 0)
+	f.remount()
+	if f.state.Text != "[A]hello" {
+		t.Fatal(f.state.Text)
+	}
+	f.batch(func() {
+		files.Replace([]dropzone.Item{{ID: "b", Name: "b.txt"}})
+		if !f.state.InsertAttachmentAnchor("b", "file", "b.txt", "[B]", "", 0, 3) {
+			t.Error("insert")
+		}
+	})
+	if f.state.Text != "[B]hello" {
+		t.Fatal(f.state.Text)
 	}
 }

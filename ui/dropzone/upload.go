@@ -100,11 +100,15 @@ func (s *State) beginUpload(epoch uint64, id string, upload UploadHandler, notif
 	if !ok {
 		return
 	}
-	attempt := UploadAttempt{state: s, token: token}
 	if notifyStart {
 		s.bumpRow(id)
 		s.notifyChange()
 	}
+	s.dispatchUpload(snapshot, token, upload)
+}
+
+func (s *State) dispatchUpload(snapshot dropzonecore.Entry, token dropzonecore.AttemptToken, upload UploadHandler) {
+	attempt := UploadAttempt{state: s, token: token}
 	// The host may detach the row before returning its cancel callback.
 	// Terminal receipts remove this marker before notifying the host.
 	canceled := false

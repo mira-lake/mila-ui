@@ -304,23 +304,13 @@ func (s *State) SelectDraftSlot(index int) bool {
 		s.tray.draftBox.slots = grown
 	}
 
-	var curRuneLen int
-	var curHasFull bool
-	if s.ed.cachedMetaValid && s.ed.lastText == s.Text && s.ed.cachedMetaRefLen == len(s.ed.refs) {
-		curRuneLen = s.ed.cachedRuneLen
-		curHasFull = s.ed.cachedFullTokens
-	} else {
-		curRuneLen = utf8.RuneCountInString(s.Text)
-		curHasFull = hasCanonicalFullTokens(s.ed.refs)
-	}
-
 	s.tray.draftBox.slots[cur].fileStash.discard()
 	s.tray.draftBox.slots[cur] = draftSlotRecord{
 		selection:          s.draftSelection(),
 		text:               s.Text,
 		hasText:            strings.TrimSpace(s.Text) != "",
-		runeLen:            curRuneLen,
-		hasFullTokenRefs:   curHasFull,
+		runeLen:            s.draftRuneLen(),
+		hasFullTokenRefs:   hasCanonicalFullTokens(s.ed.refs),
 		metaValid:          true,
 		refs:               s.ed.refs,
 		draftAttachments:   s.att.draftAttachments,
@@ -547,9 +537,9 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o resolvedOpti
 	if !o.DraftBox.HidePreview {
 		state.triggerDraftPreview(now)
 	}
-	if o.DraftBox.OnSlotChange != nil {
+	if live := state.mountedOptions; live != nil && live.DraftBox.OnSlotChange != nil {
 		epoch := state.tray.draftBox.editorEpoch
-		o.DraftBox.OnSlotChange(state.tray.draftBox.active)
+		live.DraftBox.OnSlotChange(state.tray.draftBox.active)
 		if state.closed || state.tray.draftBox.editorEpoch != epoch {
 			return true
 		}

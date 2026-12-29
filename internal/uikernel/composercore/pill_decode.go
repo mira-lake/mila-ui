@@ -309,6 +309,11 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 				}
 			}
 		}
+		// A wrapper already matched by exact lookup cannot also belong to
+		// a later label whose delimiters happened to align with it.
+		if searchFrom > start && (newLeft >= 0 && newLeft < searchFrom || newRight >= 0 && newRight < searchFrom) {
+			return -1, -1
+		}
 		return newLeft, newRight
 	}
 	for i, sp := range p.Spans {
@@ -335,6 +340,11 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 					}
 					l, r := alignedEdges(next.PillDisplayRuneStart, next.PillDisplayRuneEnd-1)
 					if l >= 0 && r >= 0 {
+						// Shared delimiters alone cannot reserve another label's intact wrapper.
+						if r-l+1 == len(pill) && runesEqual(pill, newRunes[l:r+1]) &&
+							!runesEqual(pill, oldRunes[next.PillDisplayRuneStart:next.PillDisplayRuneEnd]) {
+							continue
+						}
 						limit = min(limit, l)
 						break
 					}

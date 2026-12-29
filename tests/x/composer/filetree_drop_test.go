@@ -537,3 +537,91 @@ func TestDropEdges(t *testing.T) {
 		})
 	}
 }
+
+func dragToEditor(t *testing.T, st *composer.State, o composer.Options, point func(*testkit.Harness, ui.Rect) ui.Point) {
+	t.Helper()
+	t.Cleanup(st.Close)
+	tree := filetree.State{Nodes: []*filetree.FileNode{{ID: "f", Name: "main.go", Path: "main.go"}}}
+	h := testkit.NewToolbar(t, 720, 360, false, func() {
+		ui.Row().Style(s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(200)).Children(func() {
+				filetree.FileTree(&tree, filetree.Options{Height: 180, ReadOnly: prop.True, AllowExternalDrag: prop.True})
+			})
+			ui.Column().Style(s.Grow(1)).Children(func() { composer.Composer(st, o) })
+		})
+	})
+	box := h.MustFind("Message composer")
+	at := box.Center()
+	if point != nil {
+		at = point(h, box)
+	}
+	dragFileRow(h, h.MustFind("main.go"), ui.Rect{X: at.X, Y: at.Y})
+	h.Frame()
+}
+
+func TestDropAtEditorFontSize(t *testing.T) {
+	st := composer.NewState()
+	const text = "abcdefghijklmno"
+	st.ReplaceDraft(text)
+	var ed *ui.TextAreaElement
+	click := -1
+	dragToEditor(t, st, composer.Options{OnEditor: func(e *ui.TextAreaElement) { ed = e; e.Style(s.FontSize(30)) }}, func(h *testkit.Harness, _ ui.Rect) ui.Point {
+		b := ed.Bounds()
+		p := ui.Point{X: b.X + 66, Y: b.Y + 10}
+		h.ClickAt(p)
+		click, _ = st.TextSelection()
+		return p
+	})
+	if click <= 0 || click >= len(text) || st.Text != text[:click]+" @main.go "+text[click:] {
+		t.Fatalf("click=%d draft=%q", click, st.Text)
+	}
+}
+
+func TestDropFocusChangesSlot(t *testing.T) {
+	st := composer.NewState()
+	st.SelectDraftSlot(1)
+	st.ReplaceDraft("saved")
+	st.SelectDraftSlot(0)
+	st.ReplaceDraft("hello world")
+	var ed *ui.TextAreaElement
+	switched := false
+	dragToEditor(t, st, composer.Options{OnEditor: func(e *ui.TextAreaElement) {
+		ed = e
+		e.OnFocus(func(in bool) {
+			if in && !switched && st.DraftSlotIndex() == 0 {
+				switched = true
+				st.SelectDraftSlot(1)
+			}
+		})
+	}}, func(_ *testkit.Harness, _ ui.Rect) ui.Point {
+		ed.SetTextSelection(0, 0)
+		if a, z := st.TextSelection(); a != 0 || z != 0 {
+			t.Fatalf("initial selection=%d..%d", a, z)
+		}
+		b := ed.Bounds()
+		return ui.Point{X: b.X + 20, Y: b.Y + 10}
+	})
+	if st.DraftSlotIndex() != 1 || st.Text != "saved" || len(st.References()) != 0 {
+		t.Fatalf("slot=%d text=%q", st.DraftSlotIndex(), st.Text)
+	}
+	if !st.SelectDraftSlot(0) || st.Text != "hello world" {
+		t.Fatal("return to original slot")
+	}
+	if a, b := st.TextSelection(); a != 0 || b != 0 {
+		t.Fatalf("selection=%d..%d", a, b)
+	}
+}
+
+func TestDropFocusChangesText(t *testing.T) {
+	st := composer.NewState()
+	dragToEditor(t, st, composer.Options{OnEditor: func(e *ui.TextAreaElement) {
+		e.OnFocus(func(in bool) {
+			if in {
+				st.Text = "new"
+			}
+		})
+	}}, nil)
+	if st.Text != "new" || len(st.References()) != 0 {
+		t.Fatalf("draft=%q", st.Text)
+	}
+}

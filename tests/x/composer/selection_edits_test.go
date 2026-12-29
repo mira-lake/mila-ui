@@ -2,10 +2,13 @@ package composer_test
 
 import (
 	"math"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
@@ -100,5 +103,94 @@ func TestDuplicatePillAuthoredSpaces(t *testing.T) {
 	f.Frame()
 	if f.state.Text != "Please keep [[name]] there" || changed != f.state.Text {
 		t.Fatalf("text %q callback %q", f.state.Text, changed)
+	}
+}
+
+func TestVerbatimSelectionInMixedDraft(t *testing.T) {
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+
+	st.ReplaceDraft("שלום\nProtect [[data]]")
+
+	h := testkit.NewToolbar(t, 780, 480, false, func() {
+		composer.Composer(st, composer.Options{
+			VerbatimWrap: prop.True,
+		})
+	})
+
+	h.MustFocus("Message composer")
+	h.Key(ui.Cmd, ui.KeyEnd)
+	h.Key(0, ui.KeyBackspace)
+
+	a, b := st.TextSelection()
+	if a != 13 || b != 21 {
+		t.Fatal(a, b)
+	}
+
+	h.Key(ui.Alt, ui.KeyDown)
+	h.Frame()
+
+	if st.DraftSlotIndex() != 1 {
+		t.Fatal("switch")
+	}
+
+	h.Key(ui.Alt, ui.KeyUp)
+	h.Frame()
+
+	c, d := st.TextSelection()
+	h.Type("X")
+
+	if c != a || d != b || st.Text != "שלום\nProtect X" {
+		t.Fatalf("selection=%d..%d text=%q", c, d, st.Text)
+	}
+}
+
+func TestVerbatimWrapperBeforeDeletedLine(t *testing.T) {
+	for _, tc := range []struct{ draft, suffix, want string }{
+		{"v[[1]]\n[[2]] end", "", "[[1]] v[[1]]"},
+		{"[[1]]\nv[[2]] end", "", "[[1]] [[1]]"},
+		{"v[[1]]\n[[2]]x", " y", "[[1]] v[[1]] y"},
+	} {
+		t.Run(tc.draft, func(t *testing.T) {
+			s := composer.NewState()
+			t.Cleanup(s.Close)
+			s.ReplaceDraft(tc.draft)
+
+			var changed []string
+			h := testkit.NewToolbar(t, 800, 480, false, func() {
+				composer.Composer(s, composer.Options{
+					VerbatimWrap: prop.True,
+					OnTextChange: func(text string) {
+						changed = append(changed, text)
+					},
+					OnEditor: func(ed *ui.TextAreaElement) {
+						ed.OnTextKey(func(k ui.TextKey) bool {
+							if k.Key != ui.KeyK || k.Mods != ui.Ctrl {
+								return false
+							}
+
+							text := k.Text()
+							first, _, _ := strings.Cut(text, "\n")
+							ed.ReplaceText(
+								0,
+								utf8.RuneCountInString(text),
+								"[[1]] "+first+tc.suffix,
+							)
+							return true
+						})
+					},
+				})
+			})
+
+			h.MustFocus("Message composer")
+			h.Key(ui.Ctrl, ui.KeyK)
+
+			want := tc.want
+			if s.Text != want ||
+				len(changed) != 1 ||
+				changed[0] != want {
+				t.Fatalf("draft %q, changes %q", s.Text, changed)
+			}
+		})
 	}
 }

@@ -4,7 +4,7 @@ import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 
 func init() {
 	dropzonecore.StashDraftFiles = func(source, owner any) uint64 {
-		return source.(*State).stashSelection(owner)
+		return source.(*State).stashSelection(owner, true)
 	}
 	dropzonecore.RestoreDraftStash = func(source, owner any, id uint64) bool {
 		return source.(*State).restoreSelection(id, owner)
@@ -17,9 +17,17 @@ func init() {
 		s.observe()
 		return s.owner == owner
 	}
-	dropzonecore.BindDraft = func(source any, done <-chan struct{}, actor func() (any, bool)) {
+	dropzonecore.BindDraft = func(source, rules any, done <-chan struct{}, actor func() (any, bool), releaseEmpty bool) {
 		s := source.(*State)
-		s.draft, s.actor = done, actor
+		if r, _ := rules.(*Rules); r != nil {
+			s.configure(*r)
+		}
+		if actor != nil && s.owner == nil {
+			s.owner, _ = actor()
+		} else if releaseEmpty && s.core.Len() == 0 {
+			s.owner = nil
+		}
+		s.bindDraft(done, actor)
 	}
 	dropzonecore.ActiveDraft = func(source any) <-chan struct{} { return source.(*State).draft }
 	dropzonecore.ActionRevision = func(source any) uint64 { return source.(*State).actionRevision }
@@ -27,8 +35,26 @@ func init() {
 		return source.(*State).pending(done, done == nil)
 	}
 	dropzonecore.DiscardDraft = func(source any, done <-chan struct{}) {
-		source.(*State).discardBatches(func(batch *asyncPreparedBatch) bool { return batch.draft == done })
+		source.(*State).discardDraft(done)
 	}
+}
+
+func (s *State) discardDraft(done <-chan struct{}) {
+	s.discardBatches(func(batch *asyncPreparedBatch) bool { return batch.draft == done })
+}
+
+func (s *State) bindDraft(done <-chan struct{}, actor func() (any, bool)) {
+	s.asyncMu.Lock()
+	defer s.asyncMu.Unlock()
+	if s.draft != nil && s.draft != done {
+		// Parked results belong to the detached draft, outside the live queue.
+		for _, batch := range s.asyncBatches {
+			if batch.ready && batch.draft == s.draft {
+				batch.lease.Release()
+			}
+		}
+	}
+	s.draft, s.actor = done, actor
 }
 
 func (s *State) activeOwner() any {
@@ -70,6 +96,7 @@ func (s *State) discardBatches(discard func(*asyncPreparedBatch) bool) {
 		close(batch.cancel)
 		if batch.ready {
 			releasePreparedCandidates(batch.candidates)
+			batch.lease.Release()
 		}
 	}
 	clear(s.asyncBatches[len(kept):])

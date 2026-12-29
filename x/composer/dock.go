@@ -588,12 +588,16 @@ func (b *composerBinding) renderDockDraftAttachment(files *dropzone.State, viewe
 		spec.removeLabel = composerText("composerAttachmentRemove", map[string]any{"name": att.Name})
 		spec.remove = func(bool) bool {
 			prevText := state.Text
+			card := cardUndo{att, state.draftCardIndex(att.ID), state.att.draftExcludedIDs[att.ID]}
 			if !state.removeDraftAttachment(att.ID) {
 				return false
 			}
 			if att.Kind == "ref" {
 				if idx := linkedDraftReferenceIndex(state.ed.refs, att); idx >= 0 {
 					b.removeTrackedReferenceAt(idx)
+					if history := state.ed.refArchive; len(history) > 0 && prevText != state.Text && history[len(history)-1].text == prevText {
+						history[len(history)-1].materials.card = &card
+					}
 					state.ed.editorHandle.Focus()
 				}
 			}
@@ -912,6 +916,10 @@ func (state *State) finishDockEdit(button ui.Element, returnToEditor bool) {
 		state.ed.pendingFocusID = ""
 		state.ed.pendingFocusEditor = false
 	} else if returnToEditor {
+		// A closing preview button still holds overlay focus until unmount.
+		if button != state.ed.editorHandle {
+			mount.Blur(button)
+		}
 		state.ed.pendingFocusID = ""
 		state.ed.pendingFocusEditor = true
 	}
