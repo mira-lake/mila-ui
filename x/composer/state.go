@@ -739,13 +739,18 @@ func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
 		s.att.nextImageAnchorSeq = 0
 		s.att.nextFileAnchorSeq = 0
 		s.att.nextPasteAnchorSeq = 0
-		if s.att.internalFiles != nil && s.att.internalFiles != files {
-			s.att.internalFiles.Clear()
+		if internal := s.att.internalFiles; internal != files && hasAttachmentWork(internal) {
+			internal.Clear()
 		}
 	}
-	if files != nil {
+	if hasAttachmentWork(files) {
 		s.transferFileSelection(files, func() { files.Clear() })
 	}
+}
+
+// Clearing an empty selection would notify the same change observer again.
+func hasAttachmentWork(files *dropzone.State) bool {
+	return files != nil && (files.Len() != 0 || files.PendingAsync() || files.Error() != "")
 }
 
 func (s *State) resetCompletionPopup() {

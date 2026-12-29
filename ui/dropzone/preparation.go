@@ -269,7 +269,7 @@ func (s *State) DrainAsync() bool {
 	return s.drainAsync()
 }
 
-// PendingAsync reports whether background file or image preparation work is in flight
+// PendingAsync reports whether current file or image preparation work is in flight
 // or waiting to be drained onto the UI thread. Automatic batches apply in input order.
 func (s *State) PendingAsync() bool {
 	if s == nil {
@@ -277,7 +277,9 @@ func (s *State) PendingAsync() bool {
 	}
 	s.asyncMu.Lock()
 	defer s.asyncMu.Unlock()
-	return s.asyncInFlight > 0 || len(s.asyncBatches) > 0
+	// Superseded workers still count toward FlushAsync until they release
+	// resources, but cannot deliver anything to the current selection.
+	return len(s.asyncBatches) > 0
 }
 
 // FlushAsync waits for any in-flight background file or image preparation jobs
