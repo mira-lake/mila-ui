@@ -289,7 +289,7 @@ type attachmentState struct {
 	attachmentAnchors    map[string]attachmentAnchor
 	knownFileIDs         map[string]struct{}
 	knownFilesSynced     bool
-	pendingFileAnchors   []pendingFileAnchor
+	pendingFileAnchors   []*pendingFileAnchor
 	pendingTextAnchors   []pendingTextAnchor
 	nextImageAnchorSeq   int
 	nextFileAnchorSeq    int
@@ -320,7 +320,7 @@ type orchestrationState struct {
 	checkoutFiles       []QueuedAttachment
 	checkoutFileVersion uint64
 	detachedSelection   *checkoutSelection
-	checkoutPendingFile []pendingFileAnchor
+	checkoutPendingFile []*pendingFileAnchor
 	checkoutPendingText []pendingTextAnchor
 	orchMoreOpen        bool
 	orchSelectedIDs     map[string]bool

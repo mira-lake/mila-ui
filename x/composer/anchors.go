@@ -34,10 +34,7 @@ type pendingTextAnchor struct {
 	id           string
 	category     string
 	label        string
-	startRune    int
-	endRune      int
-	textAtPaste  string
-	editSequence uint64
+	pendingFileAnchor
 }
 
 // AnchorToken returns the inline draft anchor token (for example "[截图1]" or
@@ -228,18 +225,6 @@ func (s *State) bindAnchor(req pendingTextAnchor) attachmentAnchor {
 	return a
 }
 
-func queuePendingFileAnchor(state *State, selStart, selEnd int) {
-	if state == nil {
-		return
-	}
-	state.att.pendingFileAnchors = append(state.att.pendingFileAnchors, pendingFileAnchor{
-		startRune:    selStart,
-		endRune:      selEnd,
-		textAtPaste:  state.Text,
-		editSequence: state.att.editSequence,
-	})
-}
-
 func (s *State) hasBackingAnchorTarget(files *dropzone.State, id, category string) bool {
 	if s == nil || id == "" {
 		return false
@@ -260,13 +245,10 @@ func queuePendingTextAnchor(state *State, id, category, label string, selStart, 
 		return
 	}
 	state.att.pendingTextAnchors = append(state.att.pendingTextAnchors, pendingTextAnchor{
-		id:           id,
-		category:     category,
-		label:        label,
-		startRune:    selStart,
-		endRune:      selEnd,
-		textAtPaste:  state.Text,
-		editSequence: state.att.editSequence,
+		id:                id,
+		category:          category,
+		label:             label,
+		pendingFileAnchor: pendingFileAnchor{startRune: selStart, endRune: selEnd, textAtPaste: state.Text, editSequence: state.att.editSequence},
 	})
 }
 
@@ -296,64 +278,35 @@ func syncInlineAttachmentAnchors(
 	if files == nil {
 		return
 	}
-	fileCount := files.Len()
+	// Only the originating batch callback can place an inline file.
+	// An unrelated file addition may arrive while a paste is preparing.
+	if len(state.att.pendingFileAnchors) > 0 && !files.PendingAsync() {
+		state.att.pendingFileAnchors = nil
+	}
 	if !state.att.knownFilesSynced {
 		state.att.knownFilesSynced = true
-		if fileCount > 0 && len(state.att.pendingFileAnchors) == 0 {
-			state.att.knownFileIDs = fileIDs(files)
-		}
-		if len(state.att.pendingFileAnchors) == 0 {
-			return
-		}
-	}
-	if fileCount == 0 && len(state.att.knownFileIDs) == 0 && len(state.att.pendingFileAnchors) == 0 {
+		state.att.knownFileIDs = fileIDs(files)
 		return
 	}
-
-	var added []dropzone.ItemSummary
+	if files.Len() == 0 && len(state.att.knownFileIDs) == 0 {
+		return
+	}
 	seenKnown := 0
 	files.ForEach(func(item dropzone.ItemSummary) bool {
 		if _, known := state.att.knownFileIDs[item.ID]; known {
 			seenKnown++
-		} else {
-			added = append(added, item)
 		}
 		return true
 	})
-
-	// Fast steady-state path: no files added or removed -> zero map allocations.
-	if len(added) == 0 && seenKnown == len(state.att.knownFileIDs) {
-		if !files.PendingAsync() && len(state.att.pendingFileAnchors) > 0 {
-			state.att.pendingFileAnchors = nil
-		}
+	if seenKnown == files.Len() && seenKnown == len(state.att.knownFileIDs) {
 		return
 	}
-
-	// Files changed: rebuild known set and prune any anchors whose backing file vanished.
 	current := fileIDs(files)
-	// An external file action can win the race with the dock's remove
-	// button. Publish any pruned text together with this batch's insertions.
 	prev := state.Text
 	if seenKnown < len(state.att.knownFileIDs) {
 		state.pruneFileAnchors(current, false)
 	}
 	state.att.knownFileIDs = current
-
-	if len(added) > 0 && o.attInlineAnchors && len(state.att.pendingFileAnchors) > 0 {
-		req := state.att.pendingFileAnchors[0]
-		state.att.pendingFileAnchors = state.att.pendingFileAnchors[1:]
-		batch := make([]pendingTextAnchor, 0, len(added))
-		for _, item := range added {
-			batch = append(batch, fileAnchorRequest(item, req, files))
-		}
-		state.applyPendingAnchors(prev, batch, files, o)
-		return
-	}
-	if !files.PendingAsync() && len(added) == 0 && len(state.att.pendingFileAnchors) > 0 {
-		// Drop stale pending paste anchors if preparation produced no new items
-		// (for example rejected MIME/size or canceled paste).
-		state.att.pendingFileAnchors = nil
-	}
 	notifyTextChange(prev, state, o.OnTextChange)
 }
 
@@ -396,9 +349,8 @@ func fileAnchorRequest(item dropzone.ItemSummary, req pendingFileAnchor, files *
 	}
 	return pendingTextAnchor{
 		id: item.ID, label: item.Name, category: category,
-		startRune: req.startRune, endRune: req.endRune,
-		textAtPaste: req.textAtPaste, editSequence: req.editSequence,
-		fileEpoch: files.Epoch(), fileSource: weak.Make(files),
+		pendingFileAnchor: req,
+		fileEpoch:         files.Epoch(), fileSource: weak.Make(files),
 	}
 }
 
@@ -447,7 +399,7 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 		batch := queued[:0]
 		for len(queued) > 0 {
 			req := queued[0]
-			if req.startRune != first.startRune || req.endRune != first.endRune || req.textAtPaste != first.textAtPaste || req.editSequence != first.editSequence {
+			if req.pendingFileAnchor != first.pendingFileAnchor {
 				break
 			}
 			queued = queued[1:]
@@ -466,23 +418,28 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 		before, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
 		dropped := s.insertAnchors(batch, start, end)
 		s.recordMaterialEdit(before, display, refs)
-		// Later batches may have been delivered against the same text
-		// before the editor observed this insertion. Move disjoint ranges
-		// by this edit only, preserving the original drop order.
-		if len(queued) > 0 {
+		// Apply the same shift to delivered batches and to selections
+		// still waiting for their files.
+		if len(queued) > 0 || len(s.att.pendingFileAnchors) > 0 {
 			delta := utf8.RuneCountInString(s.Text) - utf8.RuneCountInString(before)
-			for i := range queued {
-				req := &queued[i]
+			shift := func(req *pendingFileAnchor) {
 				if req.textAtPaste != before {
-					continue
+					return
 				}
 				if req.startRune >= end {
 					req.startRune += delta
 					req.endRune += delta
 				} else if req.endRune > start {
-					req.id = ""
+					// A prior paste already consumed this selection.
+					req.startRune, req.endRune = end+delta, end+delta
 				}
 				req.textAtPaste = s.Text
+			}
+			for i := range queued {
+				shift(&queued[i].pendingFileAnchor)
+			}
+			for _, req := range s.att.pendingFileAnchors {
+				shift(req)
 			}
 		}
 		if !removeBackingAttachmentsForDroppedAnchors(s, files, o.Attachments.OnAttachmentsChange, dropped) {

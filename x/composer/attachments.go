@@ -640,7 +640,7 @@ func strokeRoundedDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, width fl
 
 // Each asynchronous input owns its original selection. An unrelated file
 // addition cannot consume this placement while preparation is in flight.
-func (b *composerBinding) attachmentBatch(files *dropzone.State, start, end int) dropzone.BatchOptions {
+func (b *composerBinding) enqueueAttachments(files *dropzone.State, start, end int, enqueue func(dropzone.BatchOptions) bool) {
 	st := b.state
 	req := pendingFileAnchor{startRune: start, endRune: end, textAtPaste: st.Text, editSequence: st.att.editSequence}
 	rev := st.ed.draftRevision
@@ -651,6 +651,10 @@ func (b *composerBinding) attachmentBatch(files *dropzone.State, start, end int)
 	o := dropzone.BatchOptions{Valid: current}
 	if readers.PeekBool(b.o.Attachments.InlineAnchors) {
 		o.OnApplied = func(rows []dropzone.ItemSummary) {
+			// Delivery is ordered. Any earlier batches without a receipt were canceled.
+			if i := slices.Index(st.att.pendingFileAnchors, &req); i >= 0 {
+				st.att.pendingFileAnchors = slices.Delete(st.att.pendingFileAnchors, 0, i+1)
+			}
 			if len(rows) == 0 || !current() || !readers.PeekBool(b.o.Attachments.InlineAnchors) {
 				return
 			}
@@ -666,14 +670,21 @@ func (b *composerBinding) attachmentBatch(files *dropzone.State, start, end int)
 			}
 		}
 	}
-	return o
+	if enqueue(o) && o.OnApplied != nil {
+		st.att.pendingFileAnchors = append(st.att.pendingFileAnchors, &req)
+	}
 }
 
 func (b *composerBinding) pasteAttachments(c *ui.Context, files *dropzone.State, start, end int) bool {
 	if files == nil || !files.HasClipboardAttachment(c, false) {
 		return false
 	}
-	return files.PasteClipboard(c, false, b.attachmentBatch(files, start, end)) != dropzone.PasteNone
+	var result dropzone.PasteOutcome
+	b.enqueueAttachments(files, start, end, func(o dropzone.BatchOptions) bool {
+		result = files.PasteClipboard(c, false, o)
+		return result == dropzone.PasteAdmitted
+	})
+	return result != dropzone.PasteNone
 }
 
 func handleDrops(card ui.Element, b *composerBinding, over *ui.Signal[bool]) {
@@ -697,7 +708,9 @@ func handleDrops(card ui.Element, b *composerBinding, over *ui.Signal[bool]) {
 			return
 		}
 		start, end := st.TextSelection()
-		files.EnqueuePaths(c, paths, b.attachmentBatch(files, start, end))
+		b.enqueueAttachments(files, start, end, func(o dropzone.BatchOptions) bool {
+			return files.EnqueuePaths(c, paths, o)
+		})
 	})
 
 	pasteHeld := ui.NewSignal(false).OwnedWrite()

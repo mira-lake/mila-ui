@@ -105,7 +105,7 @@ type draftSlotRecord struct {
 	nextPasteAnchorSeq int
 	fileStash          draftFileStash
 	pendingTextAnchors []pendingTextAnchor
-	pendingFileAnchors []pendingFileAnchor
+	pendingFileAnchors []*pendingFileAnchor
 }
 
 func (r draftSlotRecord) attachmentCount() int {
