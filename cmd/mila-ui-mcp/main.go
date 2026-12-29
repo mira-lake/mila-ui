@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -103,31 +104,66 @@ func checkoutRoot(dir string) string {
 	return ""
 }
 
+// GOFLAGS allows quotes around a whole flag, including a path with spaces.
+var goFlagWords = regexp.MustCompile(`'[^']*'|"[^"]*"|\S+`)
+
+func projectModfile(cwd string) string {
+	flags := os.Getenv("GOFLAGS")
+	if flags == "" {
+		// go env -w settings apply even when the environment variable is empty.
+		cmd := exec.Command("go", "env", "GOFLAGS")
+		cmd.Dir = cwd
+		cmd.Env = append(cmd.Environ(), "GOTOOLCHAIN=local")
+		out, _ := cmd.Output()
+		flags = string(out)
+	}
+	var file string
+	for _, word := range goFlagWords.FindAllString(flags, -1) {
+		name, value, ok := strings.Cut(strings.Trim(word, "'\""), "=")
+		if ok && (name == "-modfile" || name == "--modfile") {
+			file = value
+		}
+	}
+	return file
+}
+
 func projectModule(cwd string) (string, string, error) {
 	// Vendor omits guides and Gallery assets. Ask Go for the full module.
 	// With lookups disabled, -u suppresses go.work.sum writes even in a
 	// workspace, where -mod=readonly alone still allows them.
-	cmd := exec.Command("go", "list", "-m", "-mod=readonly", "-u", "-json", modulePath)
+	args := []string{"list", "-m", "-mod=readonly", "-u", "-e", "-json"}
+	if file := projectModfile(cwd); file != "" {
+		args = append(args, "-modfile="+file)
+	}
+	cmd := exec.Command("go", append(args, modulePath)...)
 	cmd.Dir = cwd
-	cmd.Env = append(cmd.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "GOSUMDB=off")
+	// A blank word also masks GOFLAGS persisted by go env -w.
+	cmd.Env = append(cmd.Environ(), "GOFLAGS= ", "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "GOSUMDB=off")
 	out, err := cmd.Output()
 	if err != nil {
-		// A missing project or dependency allows a checkout fallback.
-		// A broken project graph must not silently select another version.
 		if exit, ok := err.(*exec.ExitError); ok {
 			msg := strings.TrimSpace(string(exit.Stderr))
-			if !strings.Contains(msg, "go.mod file not found") && !strings.Contains(msg, "not a known dependency") {
+			if !strings.Contains(msg, "go.mod file not found") {
 				return "", "", fmt.Errorf("go list: %s; use --root to select a checkout", msg)
 			}
 		}
 		return "", "", nil
 	}
+	// With -e an unrelated, incomplete graph can yield no record. A
+	// declared but uncached dependency still has a selected version.
+	if len(out) == 0 {
+		return "", "", nil
+	}
 	var mod struct {
 		Dir, Version string
 		Replace      *struct{ Version string }
+		Error        *struct{ Err string }
 	}
 	if err := json.Unmarshal(out, &mod); err != nil {
 		return "", "", fmt.Errorf("go list: %w", err)
+	}
+	if mod.Error != nil && mod.Version == "" && mod.Replace == nil {
+		return "", "", nil
 	}
 	if mod.Dir == "" {
 		return "", "", fmt.Errorf("run go mod download %s or pass --root pointing to a Mila UI checkout", modulePath)

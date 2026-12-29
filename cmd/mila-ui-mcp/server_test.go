@@ -727,12 +727,70 @@ func TestProjectModuleFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("GOFLAGS", "-modfile=go.dev.mod")
+	t.Setenv("GOFLAGS", "-e -modfile=go.dev.mod -f={{.Path}}")
 	if root, _, err := findRoot("", dir, ""); err != nil || root != filepath.Join(dir, "dev") {
 		t.Errorf("selected %q, err %v", root, err)
 	}
 	t.Setenv("GOFLAGS", "-modfile=missing.mod")
 	if root, _, err := findRoot("", dir, filepath.Join(dir, "stable", "mila-ui-mcp")); err == nil {
 		t.Errorf("ignored missing modfile and selected %q", root)
+	}
+}
+
+func TestOfflineProjectSelection(t *testing.T) {
+	dir := t.TempDir()
+	checkout := filepath.Join(dir, "checkout")
+	app := filepath.Join(dir, "app")
+	for _, p := range []string{checkout, app} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(checkout, "go.mod"), "module "+modulePath+"\n\ngo 1.24\n")
+	t.Setenv("GOMODCACHE", filepath.Join(dir, "cache"))
+	t.Setenv("GOWORK", "off")
+	t.Setenv("GOFLAGS", "")
+	exe := filepath.Join(checkout, "mila-ui-mcp")
+	for _, mode := range []string{"unrelated", "unrelated-work", "flags", "work", "missing", "local-work", "vendor"} {
+		t.Run(mode, func(t *testing.T) {
+			dep := modulePath
+			switch mode {
+			case "flags":
+				t.Setenv("GOFLAGS", "-f={{.Path}} -versions -e")
+				fallthrough
+			case "unrelated", "unrelated-work":
+				dep = "example.org/other"
+			case "vendor":
+				if err := os.MkdirAll(filepath.Join(app, "vendor", modulePath, "ui/button"), 0700); err != nil {
+					t.Fatal(err)
+				}
+				write(filepath.Join(app, "vendor/modules.txt"), "# "+modulePath+" v0.1.0\n## explicit; go 1.24\n"+modulePath+"/ui/button\n")
+				t.Setenv("GOFLAGS", "-mod=vendor")
+			}
+			write(filepath.Join(app, "go.mod"), "module example.org/app\n\ngo 1.24\nrequire "+dep+" v0.1.0\n")
+			if strings.HasSuffix(mode, "work") {
+				work := filepath.Join(dir, "go.work")
+				data := "go 1.24\nuse ./app\n"
+				if mode == "local-work" {
+					data += "use ./checkout\n"
+				}
+				write(work, data)
+				t.Setenv("GOWORK", work)
+			}
+			got, _, err := findRoot("", app, exe)
+			if dep != modulePath || mode == "local-work" {
+				if err != nil || got != checkout {
+					t.Fatalf("checkout %q, err %v", got, err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "go mod download "+modulePath) || !strings.Contains(err.Error(), "--root") || strings.Contains(err.Error(), "GOPROXY") {
+				t.Fatalf("root %q, missing download instructions: %v", got, err)
+			}
+		})
 	}
 }
