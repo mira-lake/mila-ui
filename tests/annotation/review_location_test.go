@@ -11,7 +11,7 @@ import (
 )
 
 func TestReviewMarkerRepeat(t *testing.T) {
-	for _, method := range []string{"repeat", "move", "keyboard", "touch", "scroll", "focus"} {
+	for _, method := range []string{"repeat", "move", "keyboard", "touch", "scroll", "focus", "manual", "drag", "parent", "keyboard-marker", "reset", "key", "nearby"} {
 		t.Run(method, func(t *testing.T) {
 			d, err := annotation.NewDocument("doc", "r", []annotation.Paragraph{{ID: "p", Spans: []ui.Span{{Text: "example"}}}})
 			if err != nil {
@@ -25,9 +25,11 @@ func TestReviewMarkerRepeat(t *testing.T) {
 				}
 			}
 			height := ui.NewSignal(float32(640))
+			var scroller ui.Element
+			var moves int
 			tt := testkit.New(t, func() {
-				ui.ScrollView().Style(s.Width(760), s.Height(height.Get)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				scroller = ui.ScrollView().Style(s.Width(760), s.Height(height.Get)).Children(func() {
+					ui.Column().OnPointerMove(func(x, y float32) { moves++ }).Style(s.Width(s.Fill)).Children(func() {
 						annotation.Reader(&st, d, annotation.ReaderOptions{}).Style(s.Width(s.Fill))
 						annotation.Review(&st, d, annotation.ReviewOptions{})
 					})
@@ -50,11 +52,37 @@ func TestReviewMarkerRepeat(t *testing.T) {
 			if !ok {
 				t.Fatal("missing card")
 			}
-			height.Set(card.Bounds.Y + card.Bounds.H - (remove.Y - marker.Y))
+			if method == "parent" {
+				tt.MoveTo(ui.Point{X: 100, Y: remove.Y})
+				if moves == 0 {
+					t.Fatal("review intercepted parent movement")
+				}
+				return
+			}
+			targetHeight := card.Bounds.Y + card.Bounds.H - (remove.Y - marker.Y)
+			if method != "manual" {
+				height.Set(targetHeight)
+			}
 			tt.Frame()
-			tt.ClickAt(marker)
+			if method == "keyboard-marker" {
+				if err := tt.Focus("Open annotation 4"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(0, ui.KeyEnter)
+			} else {
+				tt.ClickAt(marker)
+			}
 			tt.Frame()
 			tt.Frame()
+			if method == "manual" {
+				if !bounds("Open annotation 4").Contains(marker) {
+					t.Fatal("unexpected auto-scroll")
+				}
+				height.Set(targetHeight)
+				tt.Frame()
+				scroller.ScrollTo(0, remove.Y-marker.Y)
+				tt.Frame()
+			}
 			if !bounds("Remove annotation").Contains(marker) {
 				t.Fatalf("expected overlap at %v, remove %v", marker, bounds("Remove annotation"))
 			}
@@ -65,7 +93,31 @@ func TestReviewMarkerRepeat(t *testing.T) {
 				if len(st.Notes()) != 4 {
 					t.Fatal("repeating the marker click removed a comment")
 				}
-				return
+				tt.ClickAt(marker)
+			case "manual", "keyboard-marker":
+				tt.ClickAt(marker)
+			case "key":
+				tt.Key(0, ui.KeyLeft)
+				tt.ClickAt(marker)
+			case "nearby":
+				tt.MoveTo(ui.Point{X: marker.X - 6, Y: marker.Y})
+				tt.ClickAt(marker)
+			case "reset":
+				st.Reset(d)
+				for i := range 4 {
+					if _, err := st.Add(selected("p", i, i+1), "body"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				tt.Frame()
+				tt.ClickAt(bounds("Remove annotation").Center())
+			case "drag":
+				tt.Press(marker, 0)
+				outside := ui.Point{X: 775, Y: 660}
+				tt.MoveTo(outside)
+				tt.Release(outside)
+				tt.Frame()
+				tt.ClickAt(marker)
 			case "move":
 				tt.MoveTo(ui.Point{X: 100, Y: marker.Y})
 				tt.ClickAt(marker)

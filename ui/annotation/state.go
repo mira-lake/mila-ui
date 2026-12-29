@@ -495,6 +495,7 @@ func (s *State) Reset(d *Document) {
 	s.noteIndex = nil
 	s.noteIndexReady = false
 	s.noteListVer++
+	s.markerClick = markerClick{}
 	s.doc = d
 	s.draft = ""
 	s.message = ""

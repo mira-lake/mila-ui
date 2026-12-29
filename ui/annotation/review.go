@@ -100,7 +100,6 @@ type reviewMount struct {
 	onSubmit    func(Feedback)
 	onLocate    func(Note)
 
-	repeatPress     bool
 	alive           bool
 	mountID         uint64
 	versionSig      *ui.Signal[uint64]
@@ -426,6 +425,9 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 
 	var readOnlyBody ui.Element
 	revealCard := func() {
+		if m := &st.markerClick; m.noteID == noteID {
+			m.bounds, m.revealing = rv.root.Bounds(), true
+		}
 		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		// In a short viewport the quote may occupy the entire visible card.
 		body := readingSlot.Element()
@@ -555,6 +557,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 						}
 					}
 				})
+				mount.ObserveInput(quoteBtn, func(ui.InputEvent) { st.markerClick = markerClick{} })
 				quoteBtn.OnFocus(func(on bool) {
 					if !on && st.markerClick.noteID == noteID {
 						st.markerClick = markerClick{}
@@ -613,12 +616,11 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 					Size:    button.Small,
 					Variant: button.Quiet,
 				}).Key("remove")
+				repeat := rv.guardRemove(removeBtn)
 				attachGuardedClick(removeBtn, func() bool {
-					return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly)
+					return !repeat() && alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly)
 				}, func() {
-					if !rv.repeatPress {
-						st.Remove(noteID)
-					}
+					st.Remove(noteID)
 				})
 			})
 		})

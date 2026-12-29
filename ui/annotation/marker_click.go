@@ -8,41 +8,60 @@ import (
 )
 
 type markerClick struct {
-	marker ui.Element
-	point  ui.Point
-	noteID uint64
+	point     ui.Point
+	noteID    uint64
+	bounds    ui.Rect
+	revealing bool
 }
 
 func (m markerClick) near(x, y float32) bool {
 	return math.Hypot(float64(m.point.X-x), float64(m.point.Y-y)) <= 2
 }
 
-// A marker reveal can scroll a remove button under a stationary mouse.
-// Capture the next press before focus moves from the quote to the button.
+// Only the reveal frame may move a remove button beneath the mouse.
+// Later scrolls and layout changes end the guard without taking scroll input.
 func (rv *reviewMount) guardMarkerRepeat() {
-	st, root := rv.st, rv.root
-	clearClick := func() { st.markerClick = markerClick{} }
-	root.OnHover(func(in bool) {
+	st := rv.st
+	ui.AfterFrame(func() {
+		m := &st.markerClick
+		if m.noteID == 0 {
+			return
+		}
+		now := rv.root.Bounds()
+		if m.revealing && now.Y != m.bounds.Y {
+			m.bounds, m.revealing = now, false
+		} else if m.revealing || now != m.bounds {
+			*m = markerClick{}
+		}
+	})
+}
+
+func (rv *reviewMount) guardRemove(btn ui.Element) func() bool {
+	st := rv.st
+	btn.OnHover(func(in bool) {
 		if !in {
-			clearClick()
+			st.markerClick = markerClick{}
 		}
 	})
-	root.OnPointerMove(func(x, y float32) {
-		if st.markerClick.noteID != 0 && !st.markerClick.near(root.LocalToWindow(x, y)) {
-			clearClick()
+	btn.OnPointerMove(func(x, y float32) {
+		if !st.markerClick.near(btn.LocalToWindow(x, y)) {
+			st.markerClick = markerClick{}
 		}
 	})
-	root.OnScroll(func(ui.ScrollEvent) bool { clearClick(); return false })
-	mount.ObserveInput(root, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerUp {
-			if rv.repeatPress {
-				rv.c.Post(func() { rv.repeatPress = false })
-			}
+	// The shared press guard snapshots availability before focus moves.
+	// Reject just this press, even when its release lands outside the review.
+	repeat := false
+	mount.ObserveInput(btn, func(ev ui.InputEvent) {
+		if ev.Kind != ui.InputPointerDown {
 			return
 		}
 		m := st.markerClick
-		clearClick()
-		rv.repeatPress = ev.Kind == ui.InputPointerDown && ev.Button == 0 && ev.Pointer == ui.PointerMouse &&
-			m.marker.Valid() && m.near(root.LocalToWindow(ev.X, ev.Y)) && !m.marker.Bounds().Contains(m.point)
+		st.markerClick = markerClick{}
+		repeat = ev.Pointer == ui.PointerMouse && ev.Button == 0 && m.noteID != 0 && !m.revealing &&
+			m.bounds == rv.root.Bounds() && m.near(btn.LocalToWindow(ev.X, ev.Y))
+		if repeat {
+			rv.c.Post(func() { repeat = false })
+		}
 	})
+	return func() bool { return repeat }
 }
