@@ -1178,3 +1178,136 @@ func BenchmarkMenuHoldUpdates(b *testing.B) {
 		})
 	}
 }
+
+func TestActionMenuPressSession(t *testing.T) {
+	for _, context := range []bool{false, true} {
+		for _, hold := range []time.Duration{0, time.Second} {
+			for _, dismiss := range []bool{true, false} {
+				t.Run(fmt.Sprintf("context=%t/hold=%s/dismiss=%t", context, hold, dismiss), func(t *testing.T) {
+					state := menu.NewActionMenuState()
+					open := state.Open
+					if context {
+						open = state.ContextOpen
+					}
+					calls := 0
+					reopen := ui.NewSignal(false)
+					h := testkit.New(t, func() {
+						target := ui.Button("Target")
+						menu.ActionMenu(state, menu.ActionMenuOptions{ObjectID: prop.Str("row"), TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{{ID: "delete", Label: "Delete", HoldDuration: hold, OnInvoke: func(string) { calls++ }}}
+						}}, target)
+						ui.Watch(reopen.Get, func(now, _ bool) {
+							if !now {
+								return
+							}
+							if dismiss {
+								state.Dismiss()
+							} else {
+								open.Set(false)
+							}
+							open.Set(true)
+						})
+					}, testkit.WithSize(480, 340), testkit.WithReduceMotion(true))
+					open.Set(true)
+					h.Frame()
+					pt := menuAccess(t, h.Tester, ui.RoleMenuItem, "Delete").Bounds.Center()
+					h.Press(pt, 0)
+					reopen.Set(true)
+					h.Frame()
+					h.Advance(time.Second)
+					h.Release(pt)
+					if calls != 0 || !open.Peek() {
+						t.Fatalf("old press calls=%d open=%t", calls, open.Peek())
+					}
+					pt = menuAccess(t, h.Tester, ui.RoleMenuItem, "Delete").Bounds.Center()
+					h.Press(pt, 0)
+					h.Advance(time.Second)
+					h.Release(pt)
+					if calls != 1 {
+						t.Fatalf("fresh press calls=%d", calls)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestActionMenuCompetingRelease(t *testing.T) {
+	var state menu.ActionMenuState
+	calls := 0
+	h := testkit.New(t, func() {
+		menu.ActionMenu(&state, menu.ActionMenuOptions{ObjectID: prop.Str("row"), TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+			return []menu.ActionItem{{ID: "delete", Label: "Delete", HoldDuration: time.Second, OnInvoke: func(string) { calls++ }}}
+		}}, ui.Element{})
+	}, testkit.WithSize(480, 340), testkit.WithReduceMotion(true))
+	menuClick(t, h.Tester, "Actions")
+	pt := menuAccess(t, h.Tester, ui.RoleMenuItem, "Delete").Bounds.Center()
+	h.PressButton(pt, 2, 1)
+	h.Press(pt, 0)
+	h.ReleaseButton(pt, 2)
+	h.Release(pt)
+	h.Advance(time.Second)
+	if calls != 0 {
+		t.Fatal("short press completed hold")
+	}
+	h.Press(pt, 0)
+	h.Advance(time.Second)
+	h.Release(pt)
+	if calls != 1 {
+		t.Fatal("fresh hold failed")
+	}
+}
+
+func TestActionMenuReopenResetsIntent(t *testing.T) {
+	for _, context := range []bool{false, true} {
+		for _, dispatch := range []bool{false, true} {
+			t.Run(fmt.Sprintf("context=%t/dispatch=%t", context, dispatch), func(t *testing.T) {
+				st := menu.NewActionMenuState()
+				open := st.Open
+				if context {
+					open = st.ContextOpen
+				}
+				reopen := ui.NewSignal(false)
+				calls := 0
+				h := testkit.New(t, func() {
+					target := ui.Button("Target")
+					menu.ActionMenu(st, menu.ActionMenuOptions{
+						ObjectID: prop.Str("row"), TriggerLabel: prop.Str("Actions"),
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) { calls++ }}}
+						},
+					}, target)
+					ui.Watch(reopen.Get, func(now, _ bool) {
+						if now {
+							open.Set(false)
+							open.Set(true)
+						}
+					})
+				}, testkit.WithSize(480, 340), testkit.WithReduceMotion(true))
+				open.Set(true)
+				h.Frame()
+				h.MustClick("Delete")
+				if st.ArmedID() != "delete" {
+					t.Fatal("action did not arm")
+				}
+				if dispatch {
+					h.Advance(time.Second)
+					h.MustClick("Confirm delete")
+					if st.DispatchedID() != "delete" || calls != 1 {
+						t.Fatal("action did not dispatch")
+					}
+				}
+				reopen.Set(true)
+				h.Frame()
+				if !open.Peek() || st.ArmedID() != "" || st.DispatchedID() != "" {
+					t.Fatalf("reopened=%t armed=%q dispatched=%q", open.Peek(), st.ArmedID(), st.DispatchedID())
+				}
+				before := calls
+				h.MustClick("Delete")
+				if calls != before || st.ArmedID() != "delete" {
+					t.Fatal("fresh confirmation missing")
+				}
+			})
+		}
+	}
+}

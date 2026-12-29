@@ -483,13 +483,12 @@ func bindHoldMenuItem(
 				}
 			}
 		case ui.PointerRelease, ui.PointerCancel:
-			if ev.Kind == ui.PointerCancel || ev.Button == 0 {
-				binding.pointerDown = false
-				if binding.pointer && !binding.start.IsZero() {
-					binding.cancelHold()
-				}
-				binding.rearmIfReleased()
+			// Releasing any button ends native capture, even with primary held.
+			binding.pointerDown = false
+			if binding.pointer && !binding.start.IsZero() {
+				binding.cancelHold()
 			}
+			binding.rearmIfReleased()
 		}
 	})
 

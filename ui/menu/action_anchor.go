@@ -36,9 +36,16 @@ func (a *actionAnchor) set(open bool) {
 
 // Keep the host scope while open, but retire the old popup and its input
 // even if a close and synchronous reopen leave Show seeing the same true.
-func (a *actionAnchor) showPopup(mount func()) {
+func (a *actionAnchor) showPopup(st *ActionMenuState, intent *ui.Signal[bool], mount func()) {
 	ui.Show(a.open, func() {
-		readers.WatchFunc(a.open.Get, func(open, _ bool) {
+		// The host can close and reopen in one batch without changing a.open.
+		readers.WatchFunc(func() bool { return a.open.Get() && intent.Get() }, func(open, prev bool) {
+			// A second true in this scope is a new session that ReconcileOpen
+			// could not distinguish from the previous one.
+			if open && prev {
+				st.core.Close(nil, nil)
+				st.bump()
+			}
 			if open {
 				mount()
 			}
@@ -160,7 +167,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	a.watchNative(sess, func() bool { return sess.alive }, func(st *ActionMenuState) *ui.Signal[bool] {
 		return st.Open
 	}, onDismiss)
-	a.showPopup(func() {
+	a.showPopup(sess.st, sess.st.Open, func() {
 		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate(host.tokens), func(pl ui.Placement, placement *actionPlacement) {
 			popup.mount(m, a, dir, pl, placement, false)
 		})
@@ -216,7 +223,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	// A right click can follow a synchronous reopen from OnDismiss. The
 	// menu is then already open, but its source has changed.
 	catcher.OnMenuPress(func(ui.Point) { gen.byKey.Set(false) })
-	gen.showPopup(func() {
+	gen.showPopup(sess.st, sess.st.ContextOpen, func() {
 		ui.Watch(gen.byKey.Get, func(keyboard, _ bool) {
 			parts := pointer
 			if keyboard {
