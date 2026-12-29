@@ -717,3 +717,35 @@ func TestReviewWrappedFirstJump(t *testing.T) {
 		t.Fatalf("destination bounds=%v scroll=%v", row.Bounds, st.Scroll.Y())
 	}
 }
+
+func TestReviewQuickJumpLiveUpdate(t *testing.T) {
+	for _, mode := range []string{"revision", "removed"} {
+		t.Run(mode, func(t *testing.T) {
+			var st changespanel.State
+			files := []changespanel.File{{Path: "a.go"}, {Path: "b.go"}, {Path: "c.go"}}
+			var jumped string
+			tt, src := reviewPanel(t, &st, &changespanel.Data{Files: files}, &changespanel.Prefs{}, changespanel.Options{OnSelectFile: func(path string) { jumped = path }})
+			clickCenter(t, tt, ui.RoleButton, "Jump to file")
+			for _, key := range []ui.Key{ui.KeyTab, ui.KeyDown, ui.KeyDown} {
+				tt.Key(0, key)
+				tt.Frame()
+			}
+			next := append([]changespanel.File(nil), files...)
+			next[0].Revision = "new"
+			want := "c.go"
+			if mode == "removed" {
+				next = next[:2]
+				want = ""
+			}
+			src.Set(&changespanel.Data{Files: next})
+			if mode == "removed" {
+				tt.Frame()
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if jumped != want {
+				t.Fatalf("jumped to %q, want %q", jumped, want)
+			}
+		})
+	}
+}

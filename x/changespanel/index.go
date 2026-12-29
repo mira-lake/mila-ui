@@ -64,48 +64,50 @@ func renderChangesJumpPopover(
 			state.jumpJustOpened = false
 		}
 
-		var jumpRev uint64
-		ui.DynamicOn(func() uint64 {
-			_ = query.Get()
+		type jumpResults struct {
+			snap  *changesViewSnap
+			query string
+			items []list.Item
+			files map[string]File
+		}
+		results := ui.NewMemo(func() *jumpResults {
 			_ = c.Locale()
-			_ = snapReader.Get()
-			jumpRev++
-			return jumpRev
-		}, func(uint64) {
-			snap := snapReader.Peek()
-			data := snap.data
-			dupPaths := snap.dupPaths
-			q := query.Peek()
-			matches := filterChangeFiles(data.Files, prefs.HideTests, q, state.draft)
-			items, fileByID, _ := indexItems(state, matches, data.AllowStaging, dupPaths)
-
-			jumpTo := func(id string) {
-				if file, ok := fileByID[id]; ok {
-					defer state.Refresh()
-					jumpOpen.Set(false)
-					state.jumpOpen = false
-					jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, o.OnSelectFile)
-				}
-			}
-
-			if _, ok := fileByID[state.jumpSelectedID]; !ok {
-				state.jumpSelectedID = ""
-				if len(items) > 0 {
-					state.jumpSelectedID = items[0].ID
-				}
-			}
-			selected := panelchrome.FieldString(&state.jumpSelectedID)
-			submit = func() { jumpTo(selected.Peek()) }
-			listEl := list.List(&state.jumpList, items, list.Options{
-				Label:         panelchrome.TextLive("threadPanelChangesJumpToFile", nil),
-				SelectedID:    selected.Get,
-				EmptyMessage:  panelchrome.TextLive("threadPanelChangesEmpty", nil),
-				TrailingWidth: changesJumpStatsSlotWidth,
-				OnSelect:      selected.Set,
-				OnActivate:    jumpTo,
-			}).Key("jump-list")
-			listEl.Style(s.MaxHeight(changesJumpListMaxHeight))
+			snap := snapReader.Get()
+			q := query.Get()
+			matches := filterChangeFiles(snap.data.Files, prefs.HideTests, q, state.draft)
+			items, files, _ := indexItems(state, matches, snap.data.AllowStaging, snap.dupPaths)
+			return &jumpResults{snap, q, items, files}
 		})
+		selected := panelchrome.FieldString(&state.jumpSelectedID)
+		ui.Watch(results.Get, func(next, prev *jumpResults) {
+			if _, ok := next.files[selected.Peek()]; ok {
+				return
+			}
+			// Only opening or editing the query may choose a new default.
+			id := ""
+			if (prev == nil || prev.query != next.query) && len(next.items) > 0 {
+				id = next.items[0].ID
+			}
+			selected.Set(id)
+		})
+		jumpTo := func(id string) {
+			res := results.Peek()
+			if file, ok := res.files[id]; ok {
+				defer state.Refresh()
+				jumpOpen.Set(false)
+				state.jumpOpen = false
+				jumpToChangeFile(state, prefs, file, res.snap.data.AllowStaging, res.snap.dupPaths, o.OnSelectFile)
+			}
+		}
+		submit = func() { jumpTo(selected.Peek()) }
+		list.List(&state.jumpList, func() []list.Item { return results.Get().items }, list.Options{
+			Label:         panelchrome.TextLive("threadPanelChangesJumpToFile", nil),
+			SelectedID:    selected.Get,
+			EmptyMessage:  panelchrome.TextLive("threadPanelChangesEmpty", nil),
+			TrailingWidth: changesJumpStatsSlotWidth,
+			OnSelect:      selected.Set,
+			OnActivate:    jumpTo,
+		}).Key("jump-list").Style(s.MaxHeight(changesJumpListMaxHeight))
 	})
 }
 
