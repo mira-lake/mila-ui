@@ -1,6 +1,7 @@
 package filepanel_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -208,5 +209,107 @@ func testCloseDuringPreedit(t *testing.T, selectAll bool) {
 	tt.Frame()
 	if !closed || draft != "" {
 		t.Fatalf("closed %v, draft %q", closed, draft)
+	}
+}
+
+func TestRichDeletionBeforePostedChange(t *testing.T) {
+	for _, action := range []string{"switch", "close", "shortcut", "receipt"} {
+		t.Run(action, func(t *testing.T) {
+			var st filepanel.State
+			doc := &filepanel.Document{Path: "rich.md", Revision: "1", Content: "abc"}
+			data := ui.NewSignal(&filepanel.Data{Document: doc, OpenFiles: []string{doc.Path, "next.go"}})
+			var changes, drafts, writes []string
+			var reply func(string, error)
+			tt := panelTester(t, func() {
+				filepanel.Panel(&st, data, filepanel.Options{
+					Prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: true},
+					OnCloseFile: func(string) {
+						if len(changes) != 1 || changes[0] != "bc" {
+							t.Errorf("close saw %q", changes)
+						}
+						data.Set(&filepanel.Data{})
+					},
+					OnChange: func(_, md string) { changes = append(changes, md) },
+					OnDraftChange: func(_ string, read func() string) {
+						if read != nil {
+							drafts = append(drafts, read())
+						}
+					},
+					OnSave: func(req filepanel.SaveRequest, done func(string, error)) {
+						writes = append(writes, req.Content)
+						reply = done
+					},
+				})
+			}, 760, 560)
+			tt.Frame()
+			clickEditorBody(t, tt, doc.Path)
+			if action == "receipt" {
+				st.Markdown.Document().SetSelection(0, 0)
+				tt.Type("x")
+				tt.Advance(time.Second)
+				if reply == nil {
+					t.Fatal("missing write")
+				}
+				changes, drafts, writes = nil, nil, nil
+			}
+			d := st.Markdown.Document()
+			d.SetSelection(0, d.Text().Len()-2)
+			tt.Compose("pin", 3)
+			tt.TextInputState().Client.SetMarkedText(nil, "", ui.TextInputRange{})
+			switch action {
+			case "switch":
+				data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "next.go"}})
+			case "close":
+				data.Set(&filepanel.Data{})
+			case "shortcut":
+				tt.Key(ui.Cmd, ui.KeyW)
+			case "receipt":
+				reply("2", nil)
+			}
+			tt.Frame()
+			tt.Advance(time.Second)
+			if len(changes) != 1 || changes[0] != "bc" || len(drafts) != 1 || drafts[0] != "bc" || len(writes) != 1 || writes[0] != "bc" {
+				t.Fatalf("changes=%q drafts=%q writes=%q", changes, drafts, writes)
+			}
+		})
+	}
+}
+
+func TestRichUndoCompositionKeepsDraft(t *testing.T) {
+	for _, auto := range []bool{false, true} {
+		var st filepanel.State
+		doc := &filepanel.Document{Path: "rich.md", Content: "abc"}
+		var changes, drafts, writes []string
+		tt := panelTester(t, func() {
+			filepanel.Panel(&st, ui.NewSignal(&filepanel.Data{Document: doc, OpenFiles: []string{doc.Path}}), filepanel.Options{
+				Prefs:    &filepanel.Prefs{TreeClosed: true, AutoSave: auto},
+				OnChange: func(_, s string) { changes = append(changes, s) },
+				OnDraftChange: func(_ string, read func() string) {
+					if read != nil {
+						drafts = append(drafts, read())
+					}
+				},
+				OnSave: func(req filepanel.SaveRequest, _ func(string, error)) { writes = append(writes, req.Content) },
+			})
+		}, 760, 560)
+		tt.SetLocale("en")
+		tt.Frame()
+		clickEditorBody(t, tt, doc.Path)
+		st.Markdown.Document().SetSelection(0, 0)
+		tt.Type("X")
+		tt.Compose("ni", 2)
+		tt.Key(ui.Cmd, ui.KeyZ)
+		tt.Frame()
+		tt.Advance(time.Second)
+		_, dot := tt.Find("Unsaved changes")
+		want := []string{"Xabc"}
+		var saved []string
+		if auto {
+			saved = want
+		}
+		if st.Markdown.Markdown() != "Xabc" || !st.HasUnsavedChanges(doc.Path) || dot == auto ||
+			!slices.Equal(changes, want) || !slices.Equal(drafts, want) || !slices.Equal(writes, saved) {
+			t.Fatalf("auto=%t dot=%t text=%q changes=%q drafts=%q writes=%q", auto, dot, st.Markdown.Markdown(), changes, drafts, writes)
+		}
 	}
 }

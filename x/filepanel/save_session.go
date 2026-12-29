@@ -329,7 +329,6 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	q := p.queue
 	// Settling a native commit can rearm the outgoing timer.
 	defer p.cancelAutoSave()
-	s.settleRich()
 	q.autoEnabled = false
 	q.richReceipt = nil
 	if q.reload {

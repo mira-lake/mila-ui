@@ -15,39 +15,15 @@ type fileEdits struct {
 	codeBeforeDirty  bool
 	ime              codechrome.CompositionGuard
 	richBefore       *string
-	pendingRich      func()
 	confirmed        weak.Pointer[editor.Buffer]
 	confirmedVersion uint64
 }
 
-func (e *fileEdits) settleRich() {
-	if finish := e.pendingRich; finish != nil {
-		e.pendingRich = nil
-		finish()
-	}
-}
-
 // Rich preedit is virtual, but its first event can delete a selection.
 // Keep the committed text available to a receipt or a departing tab.
-func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element, p *savePipeline, changed func(string, bool)) {
+func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element, p *savePipeline) {
 	c := ui.Current()
 	mount.ObserveInput(handle, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputCompose && ev.Text == "" && e.richBefore != nil {
-			// Cancellation can leave a deletion without a final edit event.
-			// A following commit owns the notification if it advances the document.
-			before, doc := e.richBefore, md.Document()
-			version := doc.Version()
-			e.pendingRich = func() {
-				if md.Document() == doc && doc.Version() == version && !md.Composing() {
-					if text := md.Markdown(); text != *before {
-						changed(text, true)
-					}
-				}
-			}
-			c.Post(func() { e.settleRich() })
-		} else if ev.Kind == ui.InputText {
-			e.pendingRich = nil
-		}
 		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose && ev.Text == "" {
 			e.richBefore = nil
 			return
@@ -55,7 +31,6 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 		if ev.Kind != ui.InputCompose || md.Mode() != markdowneditor.ModeRich || md.Composing() {
 			return
 		}
-		e.settleRich()
 		e.richBefore = nil
 		// The observer covers the toolbar as well as the editor. Only
 		// an editable text client with keyboard focus can start a mark.
@@ -97,7 +72,7 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 			p.refresh(q)
 		})
 	})
-	ui.OnCleanup(func() { e.settleRich(); e.richBefore = nil })
+	ui.OnCleanup(func() { e.richBefore = nil })
 }
 
 // Receipts and departures can run before the composition watcher settles.
@@ -115,7 +90,7 @@ func (e *fileEdits) composing() bool {
 }
 
 func (e *fileEdits) clearComposition() {
-	e.richBefore, e.pendingRich = nil, nil
+	e.richBefore = nil
 	e.ime.ClearComposition()
 }
 
