@@ -229,6 +229,7 @@ func renderGoal(state *State, o Options, status Status, tokens ui.Reader[*theme.
 		return
 	}
 
+	mount.IgnoreInheritedRepeat(trigger)
 	mount.BindGuardedClick(trigger, enabled, func() {
 		state.open.Set(!state.open.Peek())
 	})

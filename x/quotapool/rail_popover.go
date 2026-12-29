@@ -113,8 +113,11 @@ func (item *railItem) escape() {
 	if r.hovered != nil {
 		r.state.core.SuppressHover = r.hovered.key
 	}
+	// Escape can also close a hover preview with no keyboard focus.
+	unfocused := func() bool { return !r.c.FocusInOverlay() && !ui.Untrack(r.c.Root().FocusWithin) }
+	preview := unfocused()
 	r.dismiss(true)
-	if item.available() && r.state.peek().id == "" {
+	if r.state.peek().id == "" && item.available() && (ui.Untrack(item.panel.FocusWithin) || preview && unfocused()) {
 		item.face.Focus(ui.FocusOptions{PreventScroll: true})
 	}
 }

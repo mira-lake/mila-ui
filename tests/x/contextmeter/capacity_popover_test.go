@@ -1,6 +1,7 @@
 package contextmeter_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -750,5 +751,82 @@ func TestCapacityCompactWithUnknownWindow(t *testing.T) {
 	h.Frame()
 	if calls != 1 || st.Open() {
 		t.Fatalf("compact calls = %d, open = %v", calls, st.Open())
+	}
+}
+
+func TestCapacityTabShowsReadableRow(t *testing.T) {
+	for _, height := range []float32{245, 270} {
+		t.Run(fmt.Sprint(height), func(t *testing.T) {
+			tok := *theme.ResolveOptions(theme.AppearanceOptions{}, false)
+			if height > 245 {
+				tok.Typography.Caption = 24
+			}
+			amount := contextmeter.ContextAmount{Known: true, Amount: 15}
+			st := contextmeter.NewContextCapacityState(contextmeter.ContextSnapshot{
+				Ref:  contextmeter.ContextRef{Program: "p", Session: "s", Window: "w", Snapshot: "1", Source: "native"},
+				Used: amount, Readable: true, CategoriesComparable: true,
+				Categories: []contextmeter.ContextCategory{{ID: "tools", Name: "Tools", Readable: true, Value: amount}},
+			})
+			st.SetExpanded(true)
+			var reads []string
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Justify(s.End)).Children(func() {
+					theme.WithTokens(ui.NewSignal(&tok), func() {
+						contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{
+							Compact: true, Placement: surface.PlacementAboveEnd, OnCompact: func() {},
+							Read: func(r contextmeter.ContextRead) { reads = append(reads, r.Category) },
+						})
+					})
+				})
+			}, testkit.WithSize(270, height), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
+			h.Advance(time.Second)
+			h.Key(0, ui.KeyTab)
+			h.Advance(time.Second)
+			row := h.MustAccessByRole(ui.RoleButton, "Tools, 15")
+			if !row.Focused {
+				t.Fatal("Tab missed Tools")
+			}
+			h.Key(0, ui.KeyEnter)
+			if !slices.Equal(reads, []string{"tools"}) {
+				t.Fatalf("reads=%v", reads)
+			}
+			if row.Bounds.Empty() || row.Bounds.H < row.UnclippedBounds.H {
+				t.Fatalf("window=%g focused Tools height=%g of %g", height, row.Bounds.H, row.UnclippedBounds.H)
+			}
+		})
+	}
+}
+
+func TestCapacityFooterFromFirstFrame(t *testing.T) {
+	v := contextTestSnapshot()
+	for i := range 20 {
+		id := string(rune('a' + i))
+		v.Categories = append(v.Categories, contextmeter.ContextCategory{ID: id, Name: id, Value: contextmeter.ContextAmount{Known: true, Amount: 20}})
+	}
+	st := contextmeter.NewContextCapacityState(v)
+	st.SetExpanded(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Justify(s.End)).Children(func() {
+			contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{Compact: true, Placement: surface.PlacementAboveEnd, OnCompact: func() {}})
+		})
+	}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	st.SetOpen(true)
+	var firstY float32
+	for i := range 4 {
+		h.Frame()
+		action := h.MustAccessByRole(ui.RoleButton, "Compact context")
+		if i == 0 {
+			firstY = action.Bounds.Y
+		} else if action.Bounds.Y != firstY {
+			t.Errorf("frame %d: footer moved from %g to %g", i, firstY, action.Bounds.Y)
+		}
+		if action.Bounds.Empty() || action.Bounds != action.UnclippedBounds {
+			t.Errorf("frame %d: clipped footer %v of %v", i, action.Bounds, action.UnclippedBounds)
+		}
 	}
 }

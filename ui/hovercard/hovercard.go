@@ -291,6 +291,7 @@ type cardController struct {
 
 	scroll *ui.ScrollState
 
+	closing       bool
 	opening       bool
 	openSig       *ui.Signal[bool]
 	exitingSig    *ui.Signal[bool]
@@ -518,6 +519,7 @@ func (st *cardController) dismiss(instantExit bool) {
 	st.dismissed = true
 	st.dismissedFocus = focusVis || (st.openedByFocus && focused)
 	st.close(true, instantExit)
+	focusVis, focused = st.anchorFocus()
 	dismissHeldByFocus := focusVis || (st.dismissedFocus && focused)
 	if !st.rawAnchorHovered() && !dismissHeldByFocus && !st.anchorPressed {
 		st.dismissed = false
@@ -526,7 +528,7 @@ func (st *cardController) dismiss(instantExit bool) {
 
 func (st *cardController) tryOpen(byFocus bool) {
 	c := st.cWeak.Value()
-	if c == nil || !st.alive || st.opening || st.openSig.Peek() || st.dismissed {
+	if c == nil || !st.alive || st.opening || st.closing || st.openSig.Peek() || st.dismissed {
 		return
 	}
 	if !st.avail.Peek().CanAct() || st.effectiveDisabled() {
@@ -826,11 +828,14 @@ func (st *cardController) mount() {
 			}
 			st.pendingGen++
 			st.hoverDwell.Reset()
-			// Restore focus while the card still owns it so dismissal suppresses reentry.
-			if st.scopeCB.panelFocused() && st.anchor.Valid() {
+			// Let the host read child input before focus leave clears it.
+			st.closing = true
+			defer func() { st.closing = false }()
+			st.dismiss(true)
+			if st.alive && st.panelFocused() && !st.effectiveDisabled() {
+				st.focusSuppressed = true
 				st.anchor.Focus()
 			}
-			st.dismiss(true)
 		},
 		onCancelPending: func() {
 			if !st.alive {

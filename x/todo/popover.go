@@ -259,6 +259,12 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 	}
 	var closeBtn ui.Element
 	var refocus bool
+	replacement := ui.NewSignal(ui.Element{}).OwnedWrite()
+	ui.Watch(replacement.Get, func(btn, _ ui.Element) {
+		if openSig.Peek() && btn.Valid() && trigger.Focused() {
+			btn.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	})
 	paintutil.InertOwner().Disabled(effDis.Get).Children(func() {
 		// Placement is fixed at mount. Sample focus before replacing the panel.
 		mount.KeyedInt(func() int {
@@ -267,8 +273,8 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 		}, func(pl int) {
 			restoreClose := refocus
 			if restoreClose {
-				// Keep the outgoing layer from returning focus to its opener.
-				mount.Blur(closeBtn)
+				// The replacement layer records its return target at mount.
+				restoreTriggerFocus()
 			}
 			// The outgoing popover clears the shared anchor after its
 			// replacement mounts. Restore its state without adding another binding.
@@ -282,12 +288,18 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 				Label:     titleMemo.Get,
 				Configure: func(panel ui.Element) {
 					panel.Style(s.Gap(0))
-					panel.OverlayShortcut(0, ui.KeyEscape, func() {
+					dismiss := func() bool {
 						if !alive || !openSig.Peek() {
-							return
+							return false
 						}
 						openSig.Set(false)
 						restoreTriggerFocus()
+						return true
+					}
+					panel.OverlayShortcut(0, ui.KeyEscape, func() { dismiss() })
+					// A keyboard-visible close button can have its own tooltip.
+					panel.OnKey(func(k ui.KeyEvent) bool {
+						return k.Mods == 0 && k.Key == ui.KeyEscape && dismiss()
 					})
 				},
 			}, func() {
@@ -297,15 +309,7 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 					return
 				}
 				restoreClose = false
-				// A host focus request during the same resize takes precedence.
-				c.Post(func() {
-					if !btn.Valid() || !openSig.Peek() || !available() {
-						return
-					}
-					if !c.FocusInOverlay() && !c.Root().FocusWithin() {
-						btn.Focus(ui.FocusOptions{PreventScroll: true})
-					}
-				})
+				replacement.Set(btn)
 			})
 		})
 	})

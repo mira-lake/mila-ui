@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
@@ -109,6 +110,17 @@ func (s *Scope) Dismiss() {
 	if s == nil {
 		return
 	}
+	// Window handlers already batch writes. For direct calls, Store.Update
+	// keeps child layers mounted through the close notification.
+	if mount.CurrentOrNil() == nil {
+		var batch ui.Store[struct{}]
+		batch.Update(func(*struct{}) { s.dismiss() })
+		return
+	}
+	s.dismiss()
+}
+
+func (s *Scope) dismiss() {
 	s.closeEpoch++
 	activeCB := s.activeCB
 	pendingCB := s.pendingCB

@@ -96,7 +96,7 @@ func TestLongElapsedLeavesTitleVisible(t *testing.T) {
 
 func TestPanelLosingFocusedAction(t *testing.T) {
 	for _, tc := range []struct{ name, want string }{
-		{"completed", "Jobs"}, {"removed", "Jobs"}, {"sibling", "View output: Build"}, {"replacement", "Dismiss task: Build"}, {"external", "After"},
+		{"completed", "Jobs"}, {"delayed", "Jobs"}, {"removed", "Jobs"}, {"sibling", "View output: Build"}, {"replacement", "Dismiss task: Build"}, {"external", "After"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var st taskmonitor.State
@@ -111,6 +111,13 @@ func TestPanelLosingFocusedAction(t *testing.T) {
 			}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.MustFocus("Stop task: Build")
+			if tc.name == "delayed" {
+				h.Key(0, ui.KeyEnter)
+				h.SettleFrames(2)
+				if !h.Focused("Stop task: Build") {
+					t.Fatal("action lost focus before removal")
+				}
+			}
 			if tc.name == "external" {
 				h.MustFocus("After")
 			}

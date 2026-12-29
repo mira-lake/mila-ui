@@ -202,10 +202,20 @@ func TestGoalKeyboardCancelRestoresFocus(t *testing.T) {
 	}, 640, 480)
 	tt.MustClick("Goal")
 	tt.MustFocus("Cancel goal")
-	tt.Key(0, ui.KeyEnter)
+	tt.KeyPress(0, ui.KeyEnter)
 	tt.Frame()
 	if state.Open || status.Peek() != goal.Stopped || !tt.Focused("Goal") {
 		t.Fatal("cancel did not return focus to the stopped goal")
+	}
+	tt.KeyRepeat(0, ui.KeyEnter)
+	tt.KeyRelease(0, ui.KeyEnter)
+	tt.SettleFrames(3)
+	if state.Open {
+		t.Fatal("held Enter reopened the stopped goal")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !state.Open {
+		t.Fatal("fresh Enter did not open the stopped goal")
 	}
 }
 

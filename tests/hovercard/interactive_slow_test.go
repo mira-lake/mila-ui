@@ -465,3 +465,101 @@ func TestInteractiveCardAttachedTipRelease(t *testing.T) {
 		})
 	}
 }
+
+func TestDismissSearchSnapshot(t *testing.T) {
+	for _, mode := range []string{"shortcut", "direct", "disabled", "restore"} {
+		t.Run(mode, func(t *testing.T) {
+			disabled := ui.NewSignal(false)
+			var scope hovercard.Scope
+			var next ui.Element
+			query, value := ui.NewSignal(""), ui.NewSignal("")
+			var saved []string
+			var returns int
+			h := testkit.New(t, func() {
+				ui.Shortcut(0, ui.KeyF4, scope.Dismiss)
+				ui.Column().Style(s.Padding(24), s.Align(s.Start)).Children(func() {
+					anchor := ui.Button("Show").OnFocus(func(on bool) {
+						if on {
+							returns++
+						}
+					})
+					hovercard.HoverCard(anchor, hovercard.Options{
+						Scope: &scope, Interactive: true, OpenDelay: -1, Disabled: disabled.Get,
+						OnOpenChange: func(on bool) {
+							if !on {
+								saved = append(saved, query.Peek())
+								switch mode {
+								case "disabled":
+									disabled.Set(true)
+								case "shortcut", "direct":
+									next.Focus()
+								}
+							}
+						},
+					}, func() {
+						picker.Select(value, []picker.SelectOption{{ID: "a", Label: "Alpha"}}, picker.SelectOptions{
+							Label: prop.Str("Model"), PopupSearch: true, Query: query, SearchPlaceholder: prop.Str("Find"),
+						})
+					})
+					next = ui.Button("Next")
+				})
+			}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
+			moveToHoverTrigger(t, h, "Show")
+			h.Advance(time.Second)
+			h.ClickAt(h.MustAccessByRole(ui.RolePopUpButton, "Model").Bounds.Center())
+			h.SettleFrames(2)
+			h.Type("Al")
+			if query.Peek() != "Al" {
+				t.Fatal("query not updated")
+			}
+			wantReturns := returns
+			if mode == "direct" || mode == "restore" {
+				scope.Dismiss()
+			} else {
+				h.Key(0, ui.KeyF4)
+			}
+			h.SettleFrames(2)
+			if mode == "restore" {
+				wantReturns++
+			}
+			if scope.Open() || next.Focused() != (mode == "shortcut" || mode == "direct") || h.Focused("Show") != (mode == "restore") || len(saved) != 1 || saved[0] != "Al" || returns != wantReturns {
+				t.Fatalf("open=%v next=%v saved=%q returns=%d want=%d", scope.Open(), next.Focused(), saved, returns, wantReturns)
+			}
+		})
+	}
+}
+
+func TestDismissWhileReturningToAnchor(t *testing.T) {
+	for _, mode := range []string{"direct", "host"} {
+		t.Run(mode, func(t *testing.T) {
+			var scope hovercard.Scope
+			h := testkit.New(t, func() {
+				ui.Shortcut(0, ui.KeyF4, scope.Dismiss)
+				ui.Column().Style(s.Padding(24)).Children(func() {
+					anchor := ui.Button("Show")
+					hovercard.HoverCard(anchor, hovercard.Options{
+						Scope: &scope, Interactive: true,
+						OnOpenChange: func(on bool) {
+							if !on && mode == "host" {
+								anchor.Focus()
+							}
+						},
+					}, func() { ui.Button("Inspect") })
+				})
+			}, testkit.WithSize(680, 420), testkit.WithReduceMotion(true))
+			h.Key(0, ui.KeyTab)
+			h.MustFocus("Inspect")
+			if mode == "direct" {
+				scope.Dismiss()
+			} else {
+				h.Key(0, ui.KeyF4)
+			}
+			h.SetWindowActive(false)
+			h.SetWindowActive(true)
+			h.SettleFrames(3)
+			if scope.Open() || !h.Focused("Show") {
+				t.Errorf("open=%t anchor focused=%t", scope.Open(), h.Focused("Show"))
+			}
+		})
+	}
+}

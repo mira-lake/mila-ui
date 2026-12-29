@@ -33,6 +33,7 @@ type rail struct {
 	leave                         *overlay.LeaveGrace
 	cancelRefresh                 func()
 	pendingItem                   *railItem
+	pendingAccount                string
 	alive, queued, exiting        bool
 }
 
@@ -294,6 +295,7 @@ func (r *rail) pauseRefresh() {
 func (r *rail) stopRefresh() {
 	r.pauseRefresh()
 	r.pendingItem = nil
+	r.pendingAccount = ""
 	r.state.core.PendingRefresh = metercore.RailRefresh{}
 }
 
@@ -304,9 +306,8 @@ func (r *rail) dismiss(fade bool) {
 	}
 	r.resetTimers()
 	r.exiting = fade && !r.still.Peek() && r.available()
-	if !r.exiting {
-		r.show(metercore.RailSource{})
-	}
+	// Let the selection watcher hand off footer focus after the host
+	// has had a chance to reopen this pool or select another one.
 	r.state.core.CommitOpen(&cur.id, &cur.pinned, nil, false, false)
 	cur.key = metercore.RailSource{}
 	r.state.selection.Set(&cur)
@@ -371,6 +372,7 @@ func (item *railItem) refreshSelection(next *selection, p Pool, delay bool) {
 	}
 	if delay {
 		r.pendingItem = item
+		r.pendingAccount = p.Account
 		st.core.PendingRefresh = metercore.RailRefresh{Key: item.key, At: r.c.Now().Add(hoverRefreshDelay)}
 		item.stepRefresh()
 	} else {
@@ -391,7 +393,7 @@ func (item *railItem) refresh() {
 
 func (item *railItem) stepRefresh() {
 	r := item.rail
-	if !item.owns() {
+	if !item.owns() || item.pool.Peek().Account != r.pendingAccount {
 		r.stopRefresh()
 		return
 	}

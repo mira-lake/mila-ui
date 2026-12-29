@@ -641,3 +641,112 @@ func TestRailAliasChangesOnActivation(t *testing.T) {
 		t.Fatalf("refreshes after alias change: %v", refreshed)
 	}
 }
+
+func TestRailResumeOwner(t *testing.T) {
+	first := quotapool.Pool{ID: "a", Label: "First", Account: "one"}
+	second := quotapool.Pool{ID: "b", Label: "Second", Account: "two"}
+	f := newRailFixture(t, first, second)
+	f.click(t, "First")
+	hoverButton(t, f.tt, "Second")
+	f.tt.Advance(45 * time.Millisecond)
+	f.enterCard(t, "Second")
+	f.checkRefreshes(t, first)
+	f.tt.SetWindowActive(false)
+	f.tt.Advance(time.Second)
+	second.Account = "three"
+	f.data.Set([]quotapool.Pool{first, second})
+	f.tt.Advance(time.Second)
+	f.checkRefreshes(t)
+	f.tt.SetWindowActive(true)
+	f.tt.Advance(time.Second)
+	f.checkRefreshes(t)
+}
+
+func TestRailCloseHostFocus(t *testing.T) {
+	var st quotapool.RailState
+	var next ui.Element
+	var clicks int
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Size(s.Fill)).Children(func() {
+			quotapool.Rail(&st, []quotapool.Pool{{ID: "a", Label: "First"}}, quotapool.RailOptions{
+				OnOpenChange: func(id string, _ bool) {
+					if id == "" {
+						next.Focus()
+					}
+				},
+			})
+			next = ui.Button("Continue").OnClick(func() { clicks++ })
+		})
+	}, testkit.WithSize(680, 500))
+	h.SetLocale("en")
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.Advance(time.Second)
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Close quota details") {
+		t.Fatal("close button not focused")
+	}
+	h.Key(0, ui.KeyEnter)
+	h.Advance(time.Second)
+	if !next.Focused() {
+		t.Errorf("Continue not focused, First=%v", h.Focused("First"))
+	}
+	h.Key(0, ui.KeyEnter)
+	if clicks != 1 || st.OpenID() != "" {
+		t.Fatalf("clicks=%d open=%q", clicks, st.OpenID())
+	}
+}
+
+func TestRailFooterDismissal(t *testing.T) {
+	for _, next := range []string{"", "a", "b", "blur"} {
+		t.Run("open="+next, func(t *testing.T) {
+			var st quotapool.RailState
+			var saved string
+			draft := ui.NewSignal("")
+			h := testkit.New(t, func() {
+				c := ui.Current()
+				quotapool.Rail(&st, []quotapool.Pool{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, quotapool.RailOptions{
+					RenderCardFooter: func(ui.Reader[quotapool.Pool]) {
+						ui.TextInput(draft).Label("Note").Style(s.Width(s.Fill)).OnFocus(func(on bool) {
+							if !on {
+								draft.Set("")
+							}
+						})
+					},
+					OnOpenChange: func(id string, _ bool) {
+						if id != "" {
+							return
+						}
+						saved = draft.Peek()
+						switch next {
+						case "blur":
+							c.Blur()
+						case "a", "b":
+							st.Open(next)
+						}
+					},
+				})
+			}, testkit.WithSize(680, 500), testkit.WithReduceMotion(true))
+			h.MustClick("First")
+			h.MustClick("Note")
+			h.Type("draft")
+			h.Key(0, ui.KeyEscape)
+			h.SettleFrames(2)
+			if saved != "draft" {
+				t.Errorf("snapshot before blur = %q", saved)
+			}
+			if h.Focused("First") != (next == "") {
+				t.Errorf("first focused=%t after host selected %q", h.Focused("First"), next)
+			}
+			if next == "a" && !h.Focused("Note") {
+				t.Error("reopening lost footer focus")
+			}
+			if next == "b" && !h.MustAccessByRole(ui.RoleDialog, "Second").Focused {
+				t.Error("new pool did not receive footer focus")
+			}
+			if (next == "a" || next == "b") && st.OpenID() != next {
+				t.Errorf("host selection lost: %q", st.OpenID())
+			}
+		})
+	}
+}
