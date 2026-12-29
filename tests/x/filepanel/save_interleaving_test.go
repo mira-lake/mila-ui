@@ -106,3 +106,19 @@ func TestResetDuringSaveConfirmation(t *testing.T) {
 		t.Fatal("reset not observed")
 	}
 }
+
+func TestCommittedDepartureAutoSave(t *testing.T) {
+	for _, path := range []string{"doc.md", "doc.go"} {
+		t.Run(path, func(t *testing.T) {
+			w := mountSession(t, path, true, 760)
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Compose("final", 5)
+			w.Frame()
+			w.TextInputState().Client.UnmarkText()
+			w.selectDocument(&filepanel.Document{Path: "other.go", Revision: "4", Content: "disk", Draft: new("pending")})
+			w.expectWrites(t, 1, "1", "final")
+			w.Advance(time.Second)
+			w.expectWrites(t, 2, "4", "pending")
+		})
+	}
+}
