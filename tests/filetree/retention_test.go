@@ -332,3 +332,65 @@ func TestFileTreeReadCannotTurnReplacementFileIntoDirectory(t *testing.T) {
 		t.Fatalf("replacement file inherited directory state: %+v", file)
 	}
 }
+
+func TestReplaceMovesCachedChildToRoot(t *testing.T) {
+	st := outlineTestTree()
+	old := st.Nodes[0]
+	moved := *old.Children[0]
+	next := &filetree.FileNode{ID: old.ID, Path: old.Path, Directory: true}
+	st.Replace([]*filetree.FileNode{next, &moved})
+	_ = st.Selection()
+	if len(old.Children) != 2 || len(next.Children) != 1 || next.Children[0] != old.Children[1] {
+		t.Fatal("retention changed the old snapshot or kept the moved child")
+	}
+}
+
+func TestReplaceMovesChildToPartialDirectory(t *testing.T) {
+	st := outlineTestTree()
+	old := st.Nodes[0]
+	moved := *old.Children[0]
+	next := &filetree.FileNode{ID: old.ID, Path: old.Path, Directory: true, Children: old.Children[1:]}
+	dest := &filetree.FileNode{ID: "partial", Directory: true, Partial: true, Children: []*filetree.FileNode{&moved}}
+	st.Replace([]*filetree.FileNode{next, dest})
+	_ = st.Selection()
+	if len(next.Children) != 1 || next.Children[0] != old.Children[1] || len(dest.Children) != 1 || dest.Children[0] != &moved {
+		t.Fatal("lost retained sibling or moved child")
+	}
+}
+
+func BenchmarkRetainPlaceholders(b *testing.B) {
+	old := make([]*filetree.FileNode, 50)
+	for i := range old {
+		dir := &filetree.FileNode{ID: fmt.Sprint(i), Directory: true, Loaded: true}
+		for j := range 100 {
+			dir.Children = append(dir.Children, &filetree.FileNode{ID: fmt.Sprintf("%d/%d", i, j)})
+		}
+		old[i] = dir
+	}
+	for _, tc := range []struct {
+		name  string
+		moved *filetree.FileNode
+	}{
+		{"unchanged", nil},
+		{"move-first", old[0].Children[0]},
+		{"move-last", old[49].Children[99]},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			size := len(old)
+			if tc.moved != nil {
+				size++
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				next := make([]*filetree.FileNode, size)
+				for i, dir := range old {
+					next[i] = &filetree.FileNode{ID: dir.ID, Directory: true}
+				}
+				if tc.moved != nil {
+					next[len(old)] = &filetree.FileNode{ID: tc.moved.ID}
+				}
+				filetree.RetainFileNodes(old, next)
+			}
+		})
+	}
+}
