@@ -112,8 +112,7 @@ func (e *fileEdits) beforeComposition() (editor.Snapshot, bool) {
 	return e.ime.ProvisionalSnapshot()
 }
 
-// Undo leaves provisional text on the native redo stack. Replace only
-// this editor's buffer so other readers keep their history and listeners.
+// Undo leaves provisional text on the native redo stack.
 func (e *fileEdits) discardPreedit(q *saveSession) {
 	e.richBefore = nil
 	if !e.composing() {
@@ -142,6 +141,15 @@ func (e *fileEdits) discardPreedit(q *saveSession) {
 		syncMarkdownBaseline(ed.md)
 	}
 	if !provisional || buf == nil || before.Version() == buf.Version() || !buf.CanRedo() {
+		return
+	}
+	// Reapply the last committed step to retire provisional redo without
+	// collapsing earlier undo steps. There is no separate redo reset.
+	if buf.Undo() {
+		name := buf.RedoName()
+		buf.EditWithLineEndings(editor.Edit{End: buf.Len(), Text: snapshotText(before)})
+		buf.NameStep(name)
+		e.ime.SyncBuffer(buf)
 		return
 	}
 	if source && ed.md.SourceState().Buffer == buf {

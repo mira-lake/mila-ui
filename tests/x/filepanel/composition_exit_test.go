@@ -106,3 +106,51 @@ func TestCompositionExitPreservesSharedHistory(t *testing.T) {
 		t.Fatalf("shared undo returned %q", got)
 	}
 }
+
+func TestCommittedHistoryAfterCompositionExit(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		for _, surface := range []string{"panel", "view"} {
+			t.Run(surface+"/"+path, func(t *testing.T) {
+				view := surface == "view"
+				w := openDraftWindow(t, view, false, path, "A")
+				w.Key(ui.Cmd, ui.KeyEnd)
+				w.Type("B")
+				w.Frame()
+				w.Key(ui.Cmd, ui.KeyHome)
+				w.Type("C")
+				w.Frame()
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Compose("pin", 3)
+				w.Frame()
+				if view {
+					w.visible.Set(false)
+					w.Frame()
+					w.visible.Set(true)
+					w.Frame()
+				} else {
+					w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "other.go"}, OpenFiles: []string{path, "other.go"}})
+					w.Frame()
+					w.data.Set(&filepanel.Data{Document: w.doc.Peek(), OpenFiles: []string{path, "other.go"}})
+					w.Frame()
+				}
+				clickEditorBody(t, w.Tester, path)
+				for _, step := range []struct {
+					mods ui.Modifiers
+					want string
+				}{{ui.Cmd | ui.Shift, "CAB"}, {ui.Cmd, "AB"}, {ui.Cmd, "A"}, {ui.Cmd | ui.Shift, "AB"}, {ui.Cmd | ui.Shift, "CAB"}, {ui.Cmd | ui.Shift, "CAB"}} {
+					w.Key(step.mods, ui.KeyZ)
+					w.Frame()
+					var text string
+					if view {
+						text = fileViewText(&w.view, path)
+					} else {
+						text = w.panelText(path)
+					}
+					if text != step.want {
+						t.Fatalf("history got %q, want %q", text, step.want)
+					}
+				}
+			})
+		}
+	}
+}
