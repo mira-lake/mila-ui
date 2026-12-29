@@ -23,6 +23,7 @@ func (s *State) park() codechrome.ResumeMarkdown {
 		s.Dismiss()
 		s.generation++
 		s.documentModel = model
+		s.revealCaret = true
 		s.sourceState.Buffer = source.buf
 		s.reportValid, s.countsValid = false, false
 		s.reportBuf, s.countsBuf = nil, nil

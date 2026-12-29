@@ -719,13 +719,14 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.PreviewPath = ""
 	}
 	state.documentRoot = data.RootPath
-	state.save.syncHistory(data.OpenFiles)
 	autoSave := !unavailable && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil
 	if q := state.save.queue; q != nil && (data.Document == nil || data.Document.Path != q.key.path) {
+		q.keepHistory = slices.Contains(data.OpenFiles, q.key.path)
 		state.leave(autoSave && state.outgoingWritable, o.OnSave)
 	}
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
 	state.reconcileSave(data.Document)
+	state.save.syncHistory(data.OpenFiles)
 	q := state.save.queue
 	for _, retired := range state.save.releases {
 		state.save.notify(retired, nil)
@@ -733,6 +734,11 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	state.save.releases = nil
 	doc := data.Document
 	kind := resolveDocumentKind(doc)
+	// Resetting a forced source view can reparse the previous rich document.
+	// Detach it first so that the parked history remains at its saved version.
+	if state.reveal.forcedMarkdown && (doc == nil || doc.Path != state.reveal.path) {
+		readers.Untrack(func() { state.Markdown.SetMarkdown("") })
+	}
 	state.reveal.syncDocument(data.RootPath, doc, &state.Markdown)
 	if state.reveal.pending(doc) {
 		// A composition on the outgoing document ends in syncFilesDocument.
