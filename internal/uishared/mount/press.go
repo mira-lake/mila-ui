@@ -116,8 +116,9 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 				g.pending = press{}
 			}
 			if !nowFocused || !prevFocused {
-				// Acquiring focus while Space is already held is not a press.
-				g.space = press{}
+				// A new binding can inherit a held key on a focused button.
+				// Reject its release without capturing the replacement target.
+				g.space = press{started: nowFocused && nowSpace}
 			} else if nowSpace && !prevSpace {
 				g.space = begin()
 				g.space.focused = true
