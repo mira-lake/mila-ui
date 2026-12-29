@@ -34,10 +34,10 @@ import (
 //
 // In reactive item lists, switching a row with the same ID between Content and
 // plain Value—or replacing Content with a different function—updates the value
-// slot automatically. When replacing a closure created by the same factory
-// function with different captured state or behavior, set a distinct
-// ContentKey to remount that value slot while preserving sibling rows and
-// keeping reorder focus intact when ContentKey stays unchanged.
+// slot automatically. Change ContentKey when a closure from the same factory
+// captures a different target or when binding the same method to a different
+// receiver. This remounts only that value slot. Keep ContentKey stable across
+// reorders to preserve focus.
 type DescriptionItem struct {
 	// ID is a stable, non-empty, unique identifier within reactive item lists (optional for static lists).
 	ID string
