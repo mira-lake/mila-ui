@@ -1114,3 +1114,36 @@ func TestCompareLateAncestorDisableMidAnimationSettlesCleanly(t *testing.T) {
 		h.Frame()
 	})
 }
+
+func TestCompareReducedMotionKeepsFlickTarget(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		pos := ui.NewSignal(0.5)
+		var commits []float64
+		changes := 0
+		h := testkit.New(t, func() {
+			compare.Compare(pos, compare.Options{
+				OnChange: func() { changes++ },
+				OnCommit: func() { commits = append(commits, pos.Peek()) },
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 120, 220)))
+			}, nil).Style(s.Size(400, 200))
+		}, testkit.WithSize(400, 200), testkit.WithReduceMotion(reduced))
+		h.Press(pt(200, 100), 0)
+		h.Advance(10 * time.Millisecond)
+		h.MoveTo(pt(240, 100))
+		h.Advance(10 * time.Millisecond)
+		h.MoveTo(pt(280, 100))
+		h.Release(pt(280, 100))
+		if len(commits) != 1 || commits[0] != 1 || pos.Peek() != 1 {
+			t.Fatalf("reduced=%t: commits=%v position=%v, want one commit at 1", reduced, commits, pos.Peek())
+		}
+		if changes != 3 {
+			t.Fatalf("reduced=%t: got %d changes, want two moves and one flick", reduced, changes)
+		}
+		if reduced {
+			if got := h.Image().RGBAAt(390, 40); !colorNear(got, color.RGBA{20, 120, 220, 255}, 4) || h.Animating() || h.FrameRequested() {
+				t.Fatalf("reduced flick did not settle on release: pixel=%v animating=%v pending=%v", got, h.Animating(), h.FrameRequested())
+			}
+		}
+	}
+}

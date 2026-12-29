@@ -138,6 +138,7 @@ A `Wipe` pane getter can read a pending `ui.Async`. The first resolved pane repl
 - **Disabled and reduced motion**: Chaining `.Disabled(...)`, disabled ancestors,
   hidden routes, and hidden windows interrupt drags as described above. Both
   `Compare` and `Wipe` honor reduced motion (`theme.WithReducedMotion`,
-  `motion.Adopt`, and the system preference).
+  `motion.Adopt`, and the system preference). A flick commits the same edge
+  under reduced motion and reaches it immediately.
 
 [Implementation](../../ui/compare)

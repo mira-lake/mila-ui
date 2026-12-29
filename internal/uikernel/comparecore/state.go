@@ -516,7 +516,7 @@ func (s *State) ResolvePointer(in PointerStepInput) Edit {
 
 		if wasMoved {
 			sameLayout := widthValid && in.Width == dragWidth && in.RTL == dragRTL
-			if in.DragEnded && !in.DisableFlick && !in.Reduced && sameLayout && abs32(vx) >= flickMinSpeedDIP {
+			if in.DragEnded && !in.DisableFlick && sameLayout && abs32(vx) >= flickMinSpeedDIP {
 				vPos64 := float64(vx) / float64(in.Width)
 				if in.RTL {
 					vPos64 = -vPos64
@@ -538,7 +538,7 @@ func (s *State) ResolvePointer(in PointerStepInput) Edit {
 						Origin:     rawOrigin,
 						FireChange: changed,
 						FireCommit: committed,
-						immediate:  false,
+						immediate:  in.Reduced,
 						motion:     MotionFlick,
 						flickVel:   vel,
 						hasFlickV:  dist > settledEpsilon,
