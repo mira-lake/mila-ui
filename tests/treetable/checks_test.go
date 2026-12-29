@@ -209,3 +209,39 @@ func TestTreeTableReenabledRowsKeepTheirChecks(t *testing.T) {
 		})
 	}
 }
+
+func TestTreeTableNewLeavesFollowNearestExistingBranch(t *testing.T) {
+	for _, method := range []string{"ReplaceRows", "ReceiveChildren"} {
+		t.Run(method, func(t *testing.T) {
+			rows := []treetable.Row{{ID: "parent", Children: []treetable.Row{
+				{ID: "a"}, {ID: "sub", Disabled: true, HasChildren: true},
+			}}}
+			s, err := treetable.NewState(rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(s.Close)
+			s.SetChecked("a", true)
+			rows[0].Children = []treetable.Row{
+				{ID: "a"},
+				{ID: "sub", Children: []treetable.Row{{ID: "restored"}}},
+				{ID: "fresh", Children: []treetable.Row{{ID: "added"}}},
+			}
+			if method == "ReceiveChildren" {
+				req, ok := s.RequestChildren("parent")
+				if !ok {
+					t.Fatal("reload failed")
+				}
+				err = s.ReceiveChildren(req, rows[0].Children, nil)
+			} else {
+				err = s.ReplaceRows(rows)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := s.CheckedLeafIDs(); !slices.Equal(got, []string{"a", "added"}) {
+				t.Errorf("checked leaves = %v", got)
+			}
+		})
+	}
+}

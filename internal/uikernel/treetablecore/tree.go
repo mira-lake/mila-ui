@@ -405,10 +405,8 @@ func indexRows(t *Tree, src RowSource, parent *Node, inheritCheck bool, nodes ma
 		nodes[row.ID] = n
 		if childSrc != nil && childSrc.Len() > 0 {
 			childInherit := inheritCheck
-			if !childInherit {
-				if old := t.nodes[row.ID]; old != nil && old.Check == CheckOn {
-					childInherit = true
-				}
+			if old := t.nodes[row.ID]; old != nil {
+				childInherit = old.Check == CheckOn
 			}
 			children, err := indexRows(t, childSrc, n, childInherit, nodes, reserved)
 			if err != nil {
