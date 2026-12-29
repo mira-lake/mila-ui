@@ -426,3 +426,33 @@ func TestConsumePendingFocusRestoreRefusesExternalFocusOverlayAndInactiveWindow(
 			ui.Untrack(otherBtn.Focused), ui.Untrack(recA.gripEl.Focused))
 	}
 }
+
+func TestRebuildRetiresListAnimations(t *testing.T) {
+	ui.TakeTurn(t)
+	var state State
+	compact := ui.NewSignal(false)
+	entries := ui.NewSignalFunc([]Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}, nil)
+	tt := ui.NewTester(func() {
+		theme.WithAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}), func() {
+			ui.DynamicOn(compact.Get, func(value bool) {
+				List(&state, entries, Options{Compact: value, OnReorder: func(m Move) {
+					entries.Set(MoveSlice(entries.Peek(), m.From, m.To))
+				}})
+			})
+		})
+	}, 360, 320)
+	defer tt.Close()
+	tt.Frame()
+	state.FocusHandle("a")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if entries.Peek()[1].ID != "a" || len(state.drag.Settles) == 0 {
+		t.Fatal("move did not start settling")
+	}
+	compact.Set(true)
+	tt.Advance(time.Second)
+	if state.drag.DropGlowID != "" || len(state.drag.Settles) != 0 {
+		t.Fatalf("replacement retained glow=%q settles=%v", state.drag.DropGlowID, state.drag.Settles)
+	}
+}

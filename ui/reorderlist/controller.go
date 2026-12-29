@@ -15,11 +15,11 @@ func (ctrl *listController) hookStateCancel(st *State) {
 	}
 	if previous := st.owner; previous != nil && previous != ctrl {
 		// Cancel keeps a held press reserved until release. A replacement
-		// controller cannot receive the old capture's release.
+		// controller inherits neither the capture nor the settle timers.
 		st.Cancel()
 		previous.alive = false
 		previous.ptr.reset()
-		st.drag.ResetActive()
+		st.drag.ResetAll()
 	}
 	st.owner = ctrl
 	st.onCancel = func() {
