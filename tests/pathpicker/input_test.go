@@ -189,3 +189,37 @@ func TestPathInputDisablingDropsUnpublishedEdit(t *testing.T) {
 		t.Fatalf("disabled edit changed binding to %q", value)
 	}
 }
+
+func TestDismissedCompletionCommitsCurrentDirectory(t *testing.T) {
+	st := pathpicker.NewState("/work")
+	defer st.Close()
+	st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/work", Status: pathpicker.LoadReady, Entries: []pathpicker.Entry{{Name: "child", IsDir: true}}})
+	value := ui.NewSignal("/work/")
+	var got string
+	h := newEnTester(t, func() {
+		pathpicker.PathInput(value, st, pathpicker.InputOptions{Options: pathpicker.Options{OnConfirm: func(e pathpicker.ConfirmEvent) { got = e.Path }}})
+	}, 780, 540)
+	focusOmnibar(t, h)
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEscape)
+	h.Key(0, ui.KeyEnter)
+	if got != "/work" {
+		t.Fatalf("confirmed %q, want /work", got)
+	}
+}
+
+func TestEmptyInputCannotCreateMissingBase(t *testing.T) {
+	st := pathpicker.NewState("/missing")
+	defer st.Close()
+	st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/missing", Status: pathpicker.LoadNotFound})
+	value := ui.NewSignal("")
+	h := newEnTester(t, func() {
+		pathpicker.PathInput(value, st, pathpicker.InputOptions{Options: pathpicker.Options{
+			CreatePolicy: pathpicker.CreateAuto,
+			OnConfirm:    func(e pathpicker.ConfirmEvent) { t.Errorf("empty input confirmed %+v", e) },
+		}})
+	}, 780, 540)
+	focusOmnibar(t, h)
+	h.Key(0, ui.KeyEscape)
+	h.Key(0, ui.KeyEnter)
+}

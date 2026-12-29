@@ -173,7 +173,10 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 	}
 
 	targetIdx := activeIdx
-	if parts.Query == "" && !state.activeRowManual {
+	if isInlineInput && state.popupDismissed && state.dismissedText == state.inputText {
+		// A dismissed suggestion cannot override the path still in the editor.
+		targetIdx = state.findSelectableItemByPath(rows, parts.FullTarget, style)
+	} else if parts.Query == "" && !state.activeRowManual {
 		targetIdx = -1
 	}
 	target := resolveTarget(state, o, style, parts, rows, targetIdx)
@@ -202,6 +205,10 @@ func resolveTarget(
 		CreatePolicy: o.CreatePolicy.toCore(),
 		Style:        style,
 		Parts:        parts,
+	}
+	if state.inputText == "" {
+		// The fallback browsing directory is not a typed creation request.
+		in.CreatePolicy = pathcore.CreateForbidden
 	}
 	if activeIdx >= 0 && activeIdx < len(rows.items) {
 		it := rows.itemAt(activeIdx)
