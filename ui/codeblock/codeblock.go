@@ -407,7 +407,11 @@ func mountBlockBody(d blockBodyDeps) {
 					showLatest:     showLatestMemo,
 					effectiveDis:   d.effectiveDisabled,
 					isDisNow:       d.isDisabledNow,
-					onJumpLatest: func() {
+					readerFocused:  func() bool { return viewEl.FocusWithin() },
+					onJumpLatest: func(restore bool) {
+						if restore {
+							viewEl.Focus()
+						}
 						end := st.view.Buffer.Len()
 						st.view.Select(end, end)
 						st.scrollToEnd()

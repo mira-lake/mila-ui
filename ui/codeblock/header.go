@@ -104,7 +104,8 @@ type headerDeps struct {
 	showLatest     *ui.Memo[bool]
 	effectiveDis   *ui.Memo[bool]
 	isDisNow       func() bool
-	onJumpLatest   func()
+	onJumpLatest   func(bool)
+	readerFocused  func() bool
 }
 
 func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool) {
@@ -292,7 +293,8 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 				latestLabel := func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockLatest", nil)
 				}
-				b := actionTool("latest", latestLabel, icons.ArrowDownToLine(), nil, hd.onJumpLatest)
+				b := actionTool("latest", latestLabel, icons.ArrowDownToLine(), nil, nil)
+				bindToolClick(b, hd.isDisNow, func() { hd.onJumpLatest(b.Focused()) })
 				b.Tooltip(latestLabel)
 			})
 
@@ -359,6 +361,9 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 				}).Key("collapse").KeepFocus()
 				applyQuietTint(b, nil)
 				bindToolClick(b, hd.isDisNow, func() {
+					if !st.collapsed && hd.readerFocused() {
+						b.Focus()
+					}
 					st.SetCollapsed(!st.collapsed)
 				})
 			}

@@ -769,3 +769,28 @@ func TestCodeBlockCompactCollapsibleHeaderShowsTruncatedTooltip(t *testing.T) {
 		t.Fatal("compact collapsible disclosure button failed to toggle collapse")
 	}
 }
+
+func TestCodeBlockHeaderFocusTransfer(t *testing.T) {
+	var st codeblock.State
+	h := testkit.New(t, func() {
+		codeblock.CodeBlock(&st, strings.Repeat("line\n", 100), codeblock.Options{
+			Label: prop.Str("Output"), Controls: true, Collapsible: true,
+			FollowOutput: prop.True, Height: 160,
+		})
+	}, testkit.WithSize(540, 340))
+	h.SetLocale("en")
+	h.MustFocus("Output")
+	h.MustClick("Collapse code")
+	if !h.Focused("Expand code") {
+		t.Error("collapse lost editor focus")
+	}
+	h.MustClick("Expand code")
+	st.Editor().SetScrollY(30)
+	h.SettleFrames(3)
+	h.MustFocus("Latest output")
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	if !h.Focused("Output") {
+		t.Error("jump lost toolbar focus")
+	}
+}
