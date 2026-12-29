@@ -195,7 +195,13 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 			if a.Hidden || a.Disabled || anchorSrc.Get() != el || mount.DisabledSync(el, probe) {
 				return false
 			}
-			return layout.Ready().Get() && a.InView || preopen && initial && a.BeforeLayout
+			if !layout.Ready().Get() || !a.InView {
+				return preopen && initial && a.BeforeLayout
+			}
+			// A zero-height panel can still take focus and dispatch keys.
+			sz := winSize.Get()
+			edge := popoverMargin(sz.Width, sz.Height)
+			return popoverRoom(sz.Height, layout.Bounds().Get(), o.Placement, o.MaxHeight, edge) > 0
 		}
 		presence := overlay.NewPresence(open, available, o.OnDismiss)
 		el.Expanded(presence.Signal())

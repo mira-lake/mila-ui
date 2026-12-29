@@ -822,3 +822,35 @@ func TestPopoverWithNoScrollAndAutoWidth(t *testing.T) {
 		}
 	})
 }
+
+func TestPopoverSuspendsInputWithoutRoom(t *testing.T) {
+	open := ui.NewSignal(false)
+	draft := ui.NewSignal("")
+	invoked := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			anchor := ui.Button("Details").Style(s.Height(216)).OnClick(func() { open.Set(true) })
+			surface.Popover(anchor, open, func() {
+				ui.TextInput(draft).Label("Draft").AutoFocus()
+				ui.Button("Apply").OnClick(func() { invoked++ })
+			})
+		})
+	}, testkit.WithSize(360, 540), testkit.WithReduceMotion(true))
+	tt.MustClick("Details")
+	if !tt.Focused("Draft") {
+		t.Fatal("draft did not take focus")
+	}
+	tt.Resize(360, 240)
+	tt.SettleFrames(2)
+	tt.Type("xyz")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if draft.Peek() != "" || invoked != 0 {
+		t.Fatalf("invisible popover accepted draft=%q actions=%d", draft.Peek(), invoked)
+	}
+	tt.Resize(360, 540)
+	tt.SettleFrames(2)
+	if !open.Peek() || !tt.Focused("Draft") {
+		t.Fatal("popover did not resume")
+	}
+}
