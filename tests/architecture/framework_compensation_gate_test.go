@@ -74,6 +74,9 @@ func TestFrameworkCompensationGates(t *testing.T) {
 	t.Run(ruleEventHandlerFlush, func(t *testing.T) {
 		// Mount must settle nested release batches before checking the
 		// target and settle writes from a successful check before dispatch.
+		// Send button target callbacks can queue an action change. Its
+		// keyboard path bypasses native clicks, so the captured generation
+		// needs one flush before committing either action.
 		checkCountRatchet(t, ruleEventHandlerFlush, flushCounts, flushDetails)
 	})
 	t.Run(ruleAtomicIdentityCounter, func(t *testing.T) {

@@ -146,6 +146,7 @@
         "ui/toolbar": 1,
         "x/inlineedit": 1,
         "x/machineview": 1,
+        "x/sendbutton": 1,
         "x/taskcard": 1,
         "x/taskmonitor": 1,
         "x/threadpanel": 2,

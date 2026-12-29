@@ -865,3 +865,63 @@ func TestSendButtonPointerDuringSpace(t *testing.T) {
 		t.Fatalf("overlapping activations captures=%d sends=%d", captures, sends)
 	}
 }
+
+func TestSendButtonTargetCheckChangesActionThroughWatch(t *testing.T) {
+	for _, path := range []string{"pointer", "enter", "space"} {
+		for _, effect := range []string{"action", "disable", "unmount", "capture"} {
+			t.Run(path+"/"+effect, func(t *testing.T) {
+				status := ui.NewSignal(sendbutton.Idle)
+				checked := ui.NewSignal(false)
+				show := ui.NewSignal(true)
+				disabled := ui.NewSignal(false)
+				checks, sends, stops := 0, 0, 0
+				check := func() bool {
+					checks++
+					checked.Set(true)
+					return true
+				}
+				h := testkit.New(t, func() {
+					ui.Watch(checked.Get, func(next, _ bool) {
+						if !next {
+							return
+						}
+						switch effect {
+						case "disable":
+							disabled.Set(true)
+						case "unmount":
+							show.Set(false)
+						default:
+							status.Set(sendbutton.Streaming)
+						}
+					})
+					ui.Show(show, func() {
+						sendbutton.Button(sendbutton.Options{
+							Labels: sendLabels(), Status: status.Get,
+							CaptureTarget: func() func() bool {
+								if effect == "capture" {
+									check()
+									return nil
+								}
+								return check
+							},
+							OnSend: func() { sends++ },
+							OnStop: func() { stops++ },
+						}).Disabled(disabled)
+					})
+				})
+				h.MustFocus("Send message")
+				switch path {
+				case "pointer":
+					h.MustClick("Send message")
+				case "enter":
+					h.Key(0, ui.KeyEnter)
+				case "space":
+					h.Key(0, ui.KeySpace)
+				}
+				if checks != 1 || sends != 0 || stops != 0 {
+					t.Fatalf("checks=%d sends=%d stops=%d", checks, sends, stops)
+				}
+			})
+		}
+	}
+}

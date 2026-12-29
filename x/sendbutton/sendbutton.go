@@ -254,7 +254,16 @@ func Button(o Options) ui.Element {
 			if generation != at || peekAction() != armed {
 				return false
 			}
-			return current == nil || (current() && generation == at && peekAction() == armed)
+			if o.CaptureTarget == nil {
+				return true
+			}
+			if current != nil && !current() {
+				return false
+			}
+			// Both capturing and checking the destination can queue a change
+			// from Send to Stop. Resolve it while the armed action is in scope.
+			ui.Flush()
+			return generation == at && peekAction() == armed
 		}
 	}
 	// BindClick observes Space as well as pointer presses. OnKey owns Space,
