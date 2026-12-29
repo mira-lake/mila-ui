@@ -135,13 +135,14 @@ func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Eleme
 	if state == nil || value == nil {
 		return ui.Element{}
 	}
-	return calendarView(state, value.Get, o, false, func(next CalendarValue, _ time.Time) bool {
+	root, _ := calendarView(state, value.Get, o, false, func(next CalendarValue, _ time.Time) bool {
 		value.Set(next)
 		if o.OnChange != nil {
 			o.OnChange(cloneCalendarValue(next))
 		}
 		return true
 	})
+	return root
 }
 
 type calendarHeaderSlots struct{ previous, next, title handlepool.Slot }
@@ -205,7 +206,7 @@ func calendarView(
 	o Options,
 	stickyHeader bool,
 	onPick func(CalendarValue, time.Time) bool,
-) ui.Element {
+) (ui.Element, ui.Reader[calendarcore.PreviewState]) {
 	c := ui.Current()
 	ctx := weak.Make(c)
 	alive := mount.Alive()
@@ -398,7 +399,7 @@ func calendarView(
 	})
 
 	bindCalendarFocus(state, gridMemo, calMemo, &readOnlyEpoch, &daySlots, &unitSlots)
-	return root
+	return root, previewMemo
 }
 
 func buildCalendarGridMemo(

@@ -550,11 +550,13 @@ func dateField(
 				mountDateRangePresets(state, presetsSource, panelLayoutMemo, cfg, edit)
 			}
 
+			var preview ui.Reader[calendarcore.PreviewState]
 			ui.ScrollView().
 				BaseStyle(dateCalendarScrollBase).
 				KeepScrollbars(true).
 				Children(func() {
-					cal := calendarView(&state.calendar, resolveDraft, Options{
+					var cal ui.Element
+					cal, preview = calendarView(&state.calendar, resolveDraft, Options{
 						Mode:         cfg.mode,
 						Constraints:  cfg.constraints,
 						Today:        cfg.today,
@@ -588,7 +590,7 @@ func dateField(
 				})
 
 			if cfg.confirm {
-				mountDateFieldFooter(ctx, trig.tokens, state, panelLayoutMemo, cfg, sameSession, edit, resolveDraft, peekResolvedDraft, commitClose)
+				mountDateFieldFooter(ctx, trig.tokens, state, preview, panelLayoutMemo, cfg, sameSession, edit, resolveDraft, peekResolvedDraft, commitClose)
 			}
 		})
 	}, ui.Placement{
@@ -782,6 +784,7 @@ func mountDateFieldFooter(
 	ctx weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
 	state *DateFieldState,
+	preview ui.Reader[calendarcore.PreviewState],
 	panelLayoutMemo ui.Reader[datePanelLayoutSnap],
 	cfg dateFieldConfig,
 	sameSession func() bool,
@@ -793,6 +796,9 @@ func mountDateFieldFooter(
 	summaryMemo := ui.NewMemo(func() string {
 		if cfg.mode != Range {
 			return ""
+		}
+		if span := preview.Get(); span.PreviewSpan {
+			return formatDateRangeDisplay(ctx.Value(), fromCoreRange(span.Range))
 		}
 		return formatDateRangeDisplay(ctx.Value(), state.draftGet().DateRange)
 	})

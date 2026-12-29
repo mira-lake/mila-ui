@@ -377,3 +377,23 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 		})
 	})
 }
+
+func TestDateRangeFooterTracksReversePreview(t *testing.T) {
+	var state calendar.DateFieldState
+	value := ui.NewSignal(calendar.DateRange{})
+	tt := testkit.New(t, func() {
+		calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{Label: prop.Str("Period"), Today: constTime(calDay(2026, 11, 12)), Months: 2})
+	}, testkit.WithSize(1200, 800))
+	tt.SetLocale("en")
+	calClick(t, tt.Tester, "Period")
+	calClick(t, tt.Tester, "December 10, 2026")
+	p, ok := tt.Find("December 8, 2026")
+	if !ok {
+		t.Fatal("missing preview target")
+	}
+	tt.MoveTo(p.Center())
+	tt.Frame()
+	if !tt.HasText("12/8/2026 – 12/10/2026") {
+		t.Fatal(tt.Texts())
+	}
+}
