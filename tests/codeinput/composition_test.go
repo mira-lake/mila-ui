@@ -327,6 +327,48 @@ func TestPasteOverPreeditUndo(t *testing.T) {
 	}
 }
 
+func TestPasteOverLastPreeditKeepsSelection(t *testing.T) {
+	for _, paste := range []string{"8", "5678"} {
+		t.Run(paste, func(t *testing.T) {
+			st := codeinput.NewState(4)
+			st.SetCells([]string{"1", "2", "3", "4"})
+			h := newCompositionTest(t, "Code, digit 4", func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+			h.Compose("9", 1)
+			h.SetClipboard(paste)
+			h.Key(ui.Ctrl, ui.KeyV)
+			if state := h.TextInputState(); state.Start != 0 || state.End != 1 {
+				t.Errorf("selection = %d..%d", state.Start, state.End)
+			}
+			if !h.TextInputState().NoInputMethod {
+				t.Error("input method did not pause")
+			}
+			if st.Cell(3) != "8" || !h.Focused("Code, digit 4") {
+				t.Fatal(st.Cells())
+			}
+			h.Key(0, ui.KeyBackspace)
+			if st.Cell(3) != "" {
+				t.Fatalf("Backspace left %q", st.Cell(3))
+			}
+			h.Command("undo")
+			if st.Cell(3) != "8" {
+				t.Fatal(st.Cells())
+			}
+			h.Command("undo")
+			if st.Cell(3) != "4" {
+				t.Fatal(st.Cells())
+			}
+			h.Command("redo")
+			if st.Cell(3) != "8" {
+				t.Fatal(st.Cells())
+			}
+			h.SettleFrames(3)
+			if h.TextInputState().NoInputMethod {
+				t.Fatal("input method did not resume")
+			}
+		})
+	}
+}
+
 func TestTouchSubmitIncludesPreedit(t *testing.T) {
 	st := codeinput.NewState(4)
 	st.SetCells([]string{"1", "", "3", "4"})

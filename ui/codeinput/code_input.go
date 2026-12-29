@@ -142,18 +142,27 @@ func (cs *codeSession) distribute(text string, at int, cellIn *ui.TextInputEleme
 	}
 	// Moving focus or reselecting the last slot commits native preedit.
 	// A valid paste replaces it before either can overwrite the pasted digit.
-	if ui.Untrack(cellIn.Composing) {
+	if overlay.CancelPreedit(cs.c, cellIn, cs.readOnly) {
 		if draft.Peek() == "" && before != "" {
 			// The preedit already deleted the selection in its own undo step.
-			cellIn.InputMethod(false).InputMethod(true)
 			draft.Set(cells[at])
-			cs.st.SetCell(at, cells[at])
+			cs.st.bumpCellVer(at)
 		} else {
 			cellIn.ReplaceText(0, math.MaxInt, cells[at])
 		}
 	}
 	cs.st.writeCells(cells)
-	cs.focusAndSelect(target, reselect)
+	if reselect {
+		// The draft binding writes the native text at the end of this event.
+		version := cs.st.getCellVer(at)
+		cs.c.Post(func() {
+			if cellIn.Valid() && cellIn.Focused() && cs.st.getCellVer(at) == version && !cellIn.Composing() {
+				cellIn.SetTextSelection(0, math.MaxInt)
+			}
+		})
+		return
+	}
+	cs.focusAndSelect(target, false)
 }
 
 func (cs *codeSession) mountCell(i int) {
