@@ -100,6 +100,7 @@ type reviewMount struct {
 	onSubmit    func(Feedback)
 	onLocate    func(Note)
 
+	repeatPress     bool
 	alive           bool
 	mountID         uint64
 	versionSig      *ui.Signal[uint64]
@@ -119,6 +120,7 @@ func (rv *reviewMount) mount() {
 	c := rv.c
 	st := rv.st
 	rv.alive = true
+	rv.guardMarkerRepeat()
 
 	rv.versionSig = st.versionSignal()
 	rv.locSeqSig = st.locSeqSignal()
@@ -553,6 +555,11 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 						}
 					}
 				})
+				quoteBtn.OnFocus(func(on bool) {
+					if !on && st.markerClick.noteID == noteID {
+						st.markerClick = markerClick{}
+					}
+				})
 				attachLocationReveal(c, st, quoteBtn, revealCard, noteID, false, rv.locSeqSig, rv.gate, func() bool { return rv.disabledNow() }, rv.validMemo)
 			})
 
@@ -609,7 +616,9 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 				attachGuardedClick(removeBtn, func() bool {
 					return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly)
 				}, func() {
-					st.Remove(noteID)
+					if !rv.repeatPress {
+						st.Remove(noteID)
+					}
 				})
 			})
 		})

@@ -692,9 +692,23 @@ func mountParagraphMarker(r *readerMount, noteID uint64) {
 			r.focusedMarker = ui.Element{}
 		}
 	})
+	var mouse markerClick
+	marker.OnPointer(func(ev ui.PointerEvent) {
+		mouse = markerClick{}
+		if ev.Kind == ui.PointerRelease && ev.Pointer == ui.PointerMouse && ev.Button == 0 {
+			mouse = markerClick{marker: marker, point: ev.Window, noteID: noteID}
+		}
+	})
+	ui.OnCleanup(func() {
+		if st.markerClick.marker == marker {
+			st.markerClick = markerClick{}
+		}
+	})
 	attachGuardedClick(marker, func() bool {
 		return r.gate.Peek().CanAct() && !r.disabledNow() && r.currentMemo.Peek()
 	}, func() {
+		st.markerClick = mouse
+		mouse = markerClick{}
 		if st.LocateNote(noteID) {
 			if r.onLocate != nil {
 				if live, ok := st.core.NoteByID(noteID); ok {

@@ -82,6 +82,7 @@ type State struct {
 	noticeVisCount    int
 	draftOwner        *ui.Signal[uint64]
 	popoverDismissGen uint64
+	markerClick       markerClick
 	clickMount        uint64
 	clickPara         string
 
