@@ -694,3 +694,28 @@ func TestRecorderRepeatAfterInterruption(t *testing.T) {
 		})
 	}
 }
+
+func TestCaptureDismissActiveNotice(t *testing.T) {
+	var state shortcut.RecorderState
+	var c *ui.Context
+	value := ui.NewSignal(shortcut.Chord{})
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		shortcut.Recorder(value, &state, shortcut.RecorderOptions{Platform: shortcut.PlatformStandard, Bindings: func() []shortcut.Binding { return nil }})
+	})
+	state.Start()
+	h.Frame()
+	h.Key(0, ui.KeyF11)
+	state.Start()
+	h.Frame()
+	c.Post(func() {
+		if state.Notice() != shortcut.NoticeReservedBrowser {
+			t.Errorf("missing reserved notice: %v", state.Notice())
+		}
+		state.DismissNotice()
+	})
+	h.Key(ui.Ctrl, ui.KeyK)
+	if value.Peek() != shortcut.NewChord(ui.Ctrl, ui.KeyK) || state.Notice() != shortcut.NoticeNone {
+		t.Fatalf("value=%v notice=%v", value.Peek(), state.Notice())
+	}
+}
