@@ -74,7 +74,8 @@ func TestHistoryRelease(t *testing.T) {
 	defer files.Close()
 	s := NewState()
 	defer s.Close()
-	tt := ui.NewTester(func() { Composer(s, Options{Attachments: AttachmentOptions{Enabled: prop.True, Files: files}}) }, 640, 320)
+	enabled := ui.NewSignal(true)
+	tt := ui.NewTester(func() { Composer(s, Options{Attachments: AttachmentOptions{Enabled: enabled.Get, Files: files}}) }, 640, 320)
 	defer tt.Close()
 	tt.Frame()
 	for _, op := range []string{"hidden", "clear", "replace"} {
@@ -82,8 +83,10 @@ func TestHistoryRelease(t *testing.T) {
 		s.ed.refArchive = []refArchiveEntry{{materials: materialHistory{files: []dropzonecore.HistoryItem{{Entry: dropzonecore.Entry{Data: []byte("held")}}}}}}
 		switch op {
 		case "hidden":
+			enabled.Set(false)
+			tt.Frame()
 			files.Clear()
-			s.pruneHiddenFileAnchors()
+			tt.Frame()
 		case "clear":
 			s.ClearAttachments(files)
 		case "replace":
