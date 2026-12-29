@@ -420,3 +420,70 @@ func TestActionSelectionUnmountsTrigger(t *testing.T) {
 		t.Fatal("restoring trigger focus reverted selection")
 	}
 }
+
+func TestClusterFocusWhenActionDisabled(t *testing.T) {
+	for _, mode := range []string{"enabled", "external", "self", "all"} {
+		t.Run(mode, func(t *testing.T) {
+			open, busy := ui.NewSignal(false), ui.NewSignal(false)
+			x := 40
+			var c *ui.Context
+
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				ui.Shortcut(0, ui.KeyRight, func() { x++ })
+
+				ui.Box().Style(s.Padding(80)).Children(func() {
+					actioncluster.Cluster(open, func() []actioncluster.Item {
+						return []actioncluster.Item{
+							{
+								ID:       "sync",
+								Label:    "Sync",
+								KeepOpen: true,
+								Disabled: busy.Get(),
+								OnAction: func() { busy.Set(true) },
+							},
+							{
+								ID:       "history",
+								Label:    "History",
+								Disabled: mode == "all" && busy.Get(),
+							},
+						}
+					}, actioncluster.Options{
+						Layout: actioncluster.LayoutLineRight,
+					})
+				})
+			}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
+
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyDown)
+
+			if !h.Focused("Sync") || !c.FocusInOverlay() {
+				t.Fatal("Sync not focused")
+			}
+
+			switch mode {
+			case "external", "all":
+				busy.Set(true)
+				h.Frame()
+			case "self":
+				h.Key(0, ui.KeyEnter)
+			}
+
+			disabled := h.MustAccessNamed("Sync").Disabled
+			if !open.Peek() || disabled != (mode != "enabled") || x != 40 {
+				t.Fatal("bad setup")
+			}
+
+			inside := c.FocusInOverlay()
+			h.Key(0, ui.KeyRight)
+			history := h.Focused("History")
+
+			if !inside || x != 40 || mode != "all" && !history {
+				t.Fatalf(
+					"open=%t disabled=%t overlay=%t history=%t x=%d",
+					open.Peek(), disabled, inside, history, x,
+				)
+			}
+		})
+	}
+}

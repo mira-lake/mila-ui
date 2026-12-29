@@ -294,7 +294,7 @@ func (ctrl *clusterControl) focusFallbackInsideOverlay(items []resolvedItem, pla
 func (ctrl *clusterControl) transferFocusBeforeOverflow(placed int) {
 	items := ctrl.items.Peek().items
 	focusedIdx := ctrl.focusedItemIndex()
-	if focusedIdx < 0 || focusedIdx < placed {
+	if focusedIdx < 0 || focusedIdx < placed && !items[focusedIdx].item.Disabled {
 		return
 	}
 	ctrl.focusFallbackInsideOverlay(items, placed)

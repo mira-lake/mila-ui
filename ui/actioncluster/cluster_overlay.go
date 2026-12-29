@@ -27,16 +27,15 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 			scope.Children(func() {
 				shortcutHost := mountShortcutHost(scope)
 				ctrl.mountCloseButton(tr.animating, look, layout)
-				// Transfer focus away from any item that is about to unmount
-				// under viewport overflow before per-item Show branches retire it.
-				readers.WatchInt(func() int {
+				// A row can become disabled without changing the visible count.
+				readers.WatchFunc(func() int {
 					_ = ctrl.items.Get()
 					return layout.snap.Get().placedCount()
 				}, func(placed, _ int) {
 					if ctrl.alive && ctrl.open.Peek() {
 						ctrl.transferFocusBeforeOverflow(placed)
 					}
-				})
+				}, nil)
 				forKeys(layout.placedIDs, func(key string) {
 					ctrl.mountItem(key, tr, look, layout)
 				})
