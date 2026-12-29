@@ -8,7 +8,7 @@ scripts/check.sh quick -count=1 ./tests/button
 python3 scripts/check-doc-examples.py official
 ```
 
-Build jobs isolate temporary outputs and reuse the [Go action cache](build-cache.md). The [pre-push verifier](../../CONTRIBUTING.md#before-a-github-push) checks the outgoing revision against the [pinned SDK](../architecture/sdk-enhancements.md#build-a-consumer-app).
+Build jobs isolate temporary outputs and reuse the [Go action cache](build-cache.md). The [pre-push verifier](maintaining.md#before-a-github-push) checks the outgoing revision against the [pinned SDK](../architecture/sdk-enhancements.md#build-a-consumer-app); see [maintainer workflows](maintaining.md) for task worktrees, Git hooks, and Web preview publishing.
 
 ## Platform and tool matrix
 
