@@ -111,13 +111,14 @@ func (m *Model) View() {
   the confirmed moment equals the previous committed value. Confirming while a
   spring is still in motion commits the exact snapped target (`Draft()`), never a
   stale mid-flight slot.
-- **Reset and dismissal** — Explicit `Reset` or `Cancel` restores the draft from
-  the committed moment or its fallback and invokes `OnCancel` when provided.
-  In `DateReelPicker`, Cancel, Escape and outside clicks close the popover
-  without adopting the draft, stop motion and return focus to the trigger.
-  Escape, outside clicks and `SetOpen(false)` leave the last edited moment
-  available through `Draft()`. Reopening always seeds the draft from the
-  bound signal. Use `Open()` in a binding to follow visibility.
+- **Reset and dismissal** — Inline `DateReel` retains edits across remounts with
+  the same state and value signal. Reset restores the committed moment or its
+  fallback and calls `OnCancel` when supplied.
+  In `DateReelPicker`, Cancel, Escape, outside clicks and `SetOpen(false)`
+  close without committing. `Draft()` keeps the last edit until reopening
+  seeds a new draft from the bound signal. Cancel and Escape return focus to
+  the trigger. An outside press can move focus to its target. Track visibility
+  with `Open()`.
 - **Clearing** — `Clearable` shows a clear button for a non-zero moment. A
   disabled picker hides the button and a read-only picker disables it.
   Clearing sets the signal to `time.Time{}` and calls `OnChange(time.Time{})`.
