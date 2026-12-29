@@ -22,6 +22,7 @@ func (s *State) interactionKey() uint64 {
 type controls struct {
 	*documentView
 	target           interaction
+	content          ui.Element
 	repeated, orphan bool
 	field            *ui.TextInputElement
 }

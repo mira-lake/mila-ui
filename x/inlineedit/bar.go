@@ -59,6 +59,7 @@ func (v *documentView) bar() {
 
 func (v *documentView) bindPanel(panel ui.Element, above bool) {
 	v.panel = panel
+	v.presetHeight = 0
 	c := ui.Current()
 	panel.Style(st.Dynamic(func() st.Attr {
 		if v.reduced.Get() {
@@ -97,7 +98,8 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 			active.orphan = false
 		case ui.InputPointerDown:
 			primary = ev.Button == 0
-			active.repeated = false
+			// Wrapped review actions can still occupy a former preset's row.
+			active.repeated = v.presetHeight > 0 && ev.Clicks > 1
 			active.orphan = !primary
 		case ui.InputPointerUp:
 			active.orphan = ev.Button != 0 || ev.Canceled || !primary
@@ -147,7 +149,10 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 					active = nil
 				}
 			})
-			ui.Column().Style(full, st.Gap(8)).
+			if target.phase == Prompt || target.phase == Failed {
+				v.presetHeight = 0
+			}
+			a.content = ui.Column().Style(full, st.Gap(8), st.MinHeight(v.presetHeight)).
 				OnKey(func(k ui.KeyEvent) bool { return a.key(k) }).
 				Children(func() { a.render() })
 		})
@@ -295,6 +300,10 @@ func (a *controls) prompt() {
 			a.click(b, func() {
 				items := a.presets()
 				if p.index < len(items) && items[p.index] == p.Preset {
+					// Keep host actions below the whole wrapped prompt through review.
+					if a.Embedded {
+						a.presetHeight = a.content.LayoutBounds().H
+					}
 					a.submit(p.Instruction)
 				}
 			})
