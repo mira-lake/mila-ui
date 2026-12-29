@@ -236,6 +236,11 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		state.invalidateAttachmentViewer()
 		state.att.dragActive = false
 		state.ed.pendingFocusID = ""
+		if !o.attEnabled {
+			prev := state.Text
+			state.pruneHiddenFileAnchors()
+			notifyTextChange(prev, state, o.OnTextChange)
+		}
 		return
 	}
 	state.bindCheckoutFiles(files)

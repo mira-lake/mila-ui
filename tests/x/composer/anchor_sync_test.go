@@ -162,6 +162,52 @@ func TestHiddenFileChangeNotification(t *testing.T) {
 	}
 }
 
+func TestHiddenFileSourceChanges(t *testing.T) {
+	for _, mode := range []string{"remove", "clear", "omit", "batch"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "x.txt"}})
+			defer files.Close()
+			enabled := ui.NewSignal(true)
+			f.opts.Attachments = composer.AttachmentOptions{Files: files, Enabled: enabled.Get, InlineAnchors: prop.True}
+			f.state.ReplaceDraft("body")
+			f.state.InsertAttachmentAnchor("x", "file", "", "[X]", "", 0, 0)
+			var sent []composer.SubmitEvent
+			f.onSubmit = func(ev composer.SubmitEvent) { sent = append(sent, ev) }
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			if mode == "batch" {
+				f.batch(func() { enabled.Set(false); files.Clear() }, func() { f.Key(ui.Cmd, ui.KeyEnter) })
+			} else {
+				enabled.Set(false)
+				f.Frame()
+				switch mode {
+				case "remove":
+					files.Remove("x")
+				case "clear":
+					files.Clear()
+				case "omit":
+					f.opts.Attachments.Files = nil
+					f.remount()
+					click(t, f.Harness, "Message composer")
+				}
+				f.Frame()
+				if mode != "omit" && f.MustAccessByRole(ui.RoleButton, "Send").Disabled {
+					t.Error("send still disabled after file removal")
+				}
+				f.Key(ui.Cmd, ui.KeyEnter)
+			}
+			if mode == "omit" {
+				if len(sent) != 0 || !files.HasItem("x") {
+					t.Fatal("sent or lost temporarily unbound file")
+				}
+			} else if len(sent) != 1 || sent[0].Text != "body" || len(sent[0].References) != 0 {
+				t.Fatalf("submission %+v", sent)
+			}
+		})
+	}
+}
+
 func TestCloseDuringAnchorReconciliation(t *testing.T) {
 	f := newCompletionInputTest(t)
 	st := &f.state

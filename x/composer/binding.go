@@ -405,6 +405,8 @@ func (b *composerBinding) observe() {
 		if files != nil {
 			rules = attachmentRules(o.Attachments.Dropzone)
 			files.Epoch()
+		} else if !attEnabled {
+			st.tray.draftBox.fileSource.Value().Epoch()
 		}
 		c.Locale()
 		return &composerFrame{

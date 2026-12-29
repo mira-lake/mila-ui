@@ -152,7 +152,7 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 	if !state.syncActionDraft(text, files) {
 		return true
 	}
-	if syncing {
+	if syncing || state.Text != text {
 		// Removing a stale anchor may synchronously change host validation.
 		if !b.current() {
 			return false

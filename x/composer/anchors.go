@@ -468,14 +468,42 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 	return !s.closed && rev == s.ed.draftRevision
 }
 
+// Hidden sources can lose files, but a replacement selection belongs to
+// the host. Retire only the anchors that belonged to the previous selection.
+func (s *State) pruneHiddenFileAnchors() {
+	files := s.tray.draftBox.fileSource.Value()
+	if files == nil || len(s.att.knownFileIDs) == 0 {
+		return
+	}
+	if !s.currentFileSelection(files) {
+		s.pruneFileAnchors(nil, true)
+		s.att.knownFileIDs = nil
+		return
+	}
+	for id := range s.att.knownFileIDs {
+		if !files.HasItem(id) {
+			current := fileIDs(files)
+			s.pruneFileAnchors(current, false)
+			for known := range s.att.knownFileIDs {
+				if _, ok := current[known]; !ok {
+					delete(s.att.knownFileIDs, known)
+				}
+			}
+			return
+		}
+	}
+}
+
 // Disabled file input hides the payload from SubmitEvent. Preserve the draft
 // until the file is available again or the user removes its inline reference.
 func (s *State) hasHiddenFileAnchor(enabled bool) bool {
 	if enabled {
 		return false
 	}
+	files := s.draftFiles()
 	for _, ref := range s.ed.refs {
-		if ref.Trigger == composercore.TriggerAttachment && ref.Category != "paste" && s.draftCardIndex(ref.ID) < 0 && s.draftFiles().HasItem(ref.ID) {
+		_, known := s.att.knownFileIDs[ref.ID]
+		if ref.Trigger == composercore.TriggerAttachment && anchorFromRef(ref).Category != "paste" && s.draftCardIndex(ref.ID) < 0 && (known || files.HasItem(ref.ID)) {
 			return true
 		}
 	}
@@ -493,13 +521,15 @@ func (s *State) syncActionDraft(text string, files *dropzone.State) bool {
 		return false
 	}
 	// A host can replace the selection and take a snapshot before the next frame.
-	if files != nil && !s.currentFileSelection(files) {
+	if s.mountedOptions != nil && !readers.PeekBool(s.mountedOptions.Attachments.Enabled) {
+		s.pruneHiddenFileAnchors()
+	} else if files != nil && !s.currentFileSelection(files) {
 		s.bindFileSelection(files)
-		if s.mountedOptions != nil && s.Text != text {
-			next, revision := s.Text, s.ed.draftRevision
-			notifyTextChange(text, s, s.mountedOptions.OnTextChange)
-			return !s.closed && s.ed.draftRevision == revision && s.Text == next && s.currentFileSelection(files)
-		}
+	}
+	if s.mountedOptions != nil && s.Text != text {
+		next, revision := s.Text, s.ed.draftRevision
+		notifyTextChange(text, s, s.mountedOptions.OnTextChange)
+		return !s.closed && s.ed.draftRevision == revision && s.Text == next && (files == nil || s.currentFileSelection(files))
 	}
 	return true
 }

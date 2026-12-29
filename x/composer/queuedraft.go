@@ -139,6 +139,10 @@ func (s *State) currentFileSelection(files *dropzone.State) bool {
 }
 
 func (s *State) ownsDisabledFiles(files, prevActive *dropzone.State, wasDetached bool) bool {
+	// A stash can publish its temporary empty selection before returning its ID.
+	if files != nil && files == s.att.transferring {
+		return true
+	}
 	return s.currentFileSelection(files) && (s.hasFileStashFor(files) ||
 		(prevActive == files || s.orch.mountedFiles == files || wasDetached) && (files.Len() > 0 || files.PendingAsync()))
 }
