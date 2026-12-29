@@ -559,3 +559,61 @@ func TestAnchorSelectionByKeyboard(t *testing.T) {
 		t.Fatalf("selected %d..%d", a, b)
 	}
 }
+
+func TestSelectionEdges(t *testing.T) {
+	for _, op := range []string{"cross", "reverse", "vertical", "page down", "page up"} {
+		t.Run(op, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			text := "abcdefgh\nx\nabcdefgh\nabc @x word"
+			if strings.HasPrefix(op, "page") {
+				text = "12345\n12345\n12345\n12345\n12345\n12345\n12345\n12345\n@x end"
+				if op == "page up" {
+					text = "@x end\n" + strings.Repeat("12345\n", 8) + "12345"
+				}
+			}
+			i := strings.Index(text, "@x")
+			f.state.ReplaceDraftWithReferences(text, []composer.Reference{sessionRef("X", i)})
+			f.Frame()
+			f.MustFocus("Message composer")
+			check := func(lo, hi int) {
+				t.Helper()
+				if a, b := f.state.TextSelection(); a != lo || b != hi {
+					t.Fatalf("selection %d..%d want %d..%d", a, b, lo, hi)
+				}
+			}
+			switch op {
+			case "cross":
+				f.editor.SetTextSelection(2, 2)
+				f.Key(ui.Shift, ui.KeyRight)
+				f.Key(ui.Shift, ui.KeyHome)
+				f.Key(ui.Shift, ui.KeyRight)
+				check(1, 2)
+			case "reverse":
+				f.editor.SetTextSelection(i+9, i+4)
+				f.Frame()
+				f.Key(ui.Shift, ui.KeyLeft)
+				check(i, i+7)
+				f.Key(ui.Shift, ui.KeyRight)
+				check(i+2, i+7)
+			case "vertical":
+				f.editor.SetTextSelection(5, 5)
+				f.Key(ui.Shift, ui.KeyDown)
+				f.Key(ui.Shift, ui.KeyDown)
+				check(5, 16)
+			default:
+				at, key := 2, ui.KeyPageDown
+				if op == "page up" {
+					at, key = len(text)-1, ui.KeyPageUp
+				}
+				f.editor.SetTextSelection(at, at)
+				for range 10 {
+					f.Key(ui.Shift, key)
+					a, b := f.state.TextSelection()
+					if a == i+1 || b == i+1 {
+						t.Fatalf("split %d..%d", a, b)
+					}
+				}
+			}
+		})
+	}
+}

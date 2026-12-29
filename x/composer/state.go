@@ -188,26 +188,27 @@ type DockOptions struct {
 }
 
 type editorState struct {
-	draftRevision                                     uint64 // Advances on draft replacement, including same-text replacements.
-	keyGen                                            uint64 // Generation of the State mounted at this Composer root.
-	editorHandle                                      ui.Element
-	readSelection                                     func() (int, int)
-	editorLines                                       ui.TextLines
-	editorText                                        string
-	lastEditorText                                    string
-	lastText                                          string
-	pillProj                                          composercore.PillProjection
-	pillProjKey                                       pillProjCacheKey
-	pillProjValid                                     bool
-	pillProjRevision                                  uint64
-	highlightRangesRev                                uint64
-	highlightRangesPal                                composerPalette
-	highlightRangesValid                              bool
-	highlightRanges                                   []ui.TextRange
-	wasComposing                                      bool
-	lastDispCaret                                     int
-	keyTextPending, interceptAction, reverseSelection bool
-	selecting                                         bool
+	draftRevision                   uint64 // Advances on draft replacement, including same-text replacements.
+	keyGen                          uint64 // Generation of the State mounted at this Composer root.
+	editorHandle                    ui.Element
+	readSelection                   func() (int, int)
+	editorLines                     ui.TextLines
+	editorText                      string
+	lastEditorText                  string
+	lastText                        string
+	pillProj                        composercore.PillProjection
+	pillProjKey                     pillProjCacheKey
+	pillProjValid                   bool
+	pillProjRevision                uint64
+	highlightRangesRev              uint64
+	highlightRangesPal              composerPalette
+	highlightRangesValid            bool
+	highlightRanges                 []ui.TextRange
+	wasComposing                    bool
+	lastDispCaret                   int
+	keyTextPending, interceptAction bool
+	selectionStart, selectionEnd    int
+	selecting                       bool
 
 	pendingHistory       bool
 	refArchive           []refArchiveEntry

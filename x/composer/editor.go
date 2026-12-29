@@ -445,34 +445,39 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 		}
 		state.ed.hasPendingSel = false
 	} else if !editor.Composing() && proj.HasPads {
-		if state.ed.reverseSelection && start != end {
-			start, end = end, start
-		}
-		if proj.IsSyntheticStop(end) {
+		lo, hi := start, end
+		if state.ed.selecting && lo != hi {
+			// TextSelection sorts the endpoints. The one that did not move
+			// is the anchor, including after the caret crosses it.
+			oldLo, oldHi := state.ed.selectionStart, state.ed.selectionEnd
+			prior := oldHi
+			if hi == oldHi || hi == oldLo {
+				start, end = hi, lo
+			}
+			if start == oldHi {
+				prior = oldLo
+			}
+			end = proj.StepOverSyntheticStop(end, end-prior)
+			a, z := proj.DisplayToCanon(start), proj.DisplayToCanon(end)
+			for _, ref := range state.ed.refs {
+				a = snapRefEdge(ref, a, a < z)
+				z = snapRefEdge(ref, z, end < prior)
+			}
+			start, end = proj.CanonSelectionToDisplay(a, z, state.ed.refs)
+		} else if lo == hi && proj.IsSyntheticStop(end) {
 			dir := end - state.ed.lastDispCaret
 			if dir > 1 || dir < -1 || state.ed.lastDispCaret < 0 {
 				dir = 0
 			}
-			same := start == end
 			end = proj.StepOverSyntheticStop(end, dir)
-			if same {
-				start = end
-			}
-			editor.SetTextSelection(start, end)
+			start = end
 		}
-		if state.ed.selecting && start != end {
-			a, z := proj.DisplayToCanon(start), proj.DisplayToCanon(end)
-			prior := proj.DisplayToCanon(state.ed.lastDispCaret)
-			for _, ref := range state.ed.refs {
-				a = snapRefEdge(ref, a, a < z)
-				z = snapRefEdge(ref, z, z < prior)
-			}
-			start, end = proj.CanonSelectionToDisplay(a, z, state.ed.refs)
+		// Writing an unchanged selection resets the native vertical goal.
+		if min(start, end) != lo || max(start, end) != hi {
 			editor.SetTextSelection(start, end)
 		}
 	}
 	state.ed.selecting = false
-	state.ed.reverseSelection = start > end
 	state.ed.lastDispCaret = end
 	start, end = proj.DisplaySelectionToCanon(min(start, end), max(start, end))
 	state.ed.lastSelStart, state.ed.lastSelEnd = start, end
@@ -730,11 +735,12 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			commitCanonicalKeyText(k, state, o)
 			return true
 		}
-		state.ed.selecting = k.Mods&ui.Shift != 0 && (k.Key == ui.KeyLeft || k.Key == ui.KeyRight || k.Key == ui.KeyHome || k.Key == ui.KeyEnd || k.Key == ui.KeyDown || k.Key == ui.KeyUp)
-		if state.ed.selecting {
-			lo, hi := editor.TextSelection()
-			if lo == hi {
-				state.ed.reverseSelection = k.Key == ui.KeyLeft || k.Key == ui.KeyHome || k.Key == ui.KeyUp
+		state.ed.selecting = false
+		switch k.Key {
+		case ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd, ui.KeyDown, ui.KeyUp, ui.KeyPageDown, ui.KeyPageUp:
+			if k.Mods&ui.Shift != 0 {
+				state.ed.selecting = true
+				state.ed.selectionStart, state.ed.selectionEnd = editor.TextSelection()
 			}
 		}
 		now := svc.Now()
