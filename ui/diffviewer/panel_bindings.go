@@ -1,7 +1,10 @@
 package diffviewer
 
 import (
+	"runtime"
 	"slices"
+	"sync"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -23,7 +26,7 @@ type panelRenderers struct {
 // still owned by that viewer, leaving later host replacements intact.
 func hostRenderers(d *editor.DiffState) panelRenderers {
 	r := panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator, d.RenderAnnotation}
-	if v := mounted[d]; v != nil {
+	if v := mountedViewer(d); v != nil {
 		p := &v.panels
 		if codechrome.SameFunc(r.find, p.installed.find) {
 			r.find = p.host.find
@@ -97,12 +100,72 @@ func (v *viewer) togglePanel(cmd editor.Command) {
 	}
 }
 
-// Dynamic replacement can mount a new view before retiring the previous
-// one. Release its hooks before capturing the host callbacks again.
-var mounted = make(map[*editor.DiffState]*viewer)
+// While detached, a retained viewport only needs the identities of its
+// buffers. Neither the comparison nor the buffers should stay alive for it.
+type viewerMount struct {
+	active   *viewer
+	old, new weak.Pointer[editor.Buffer]
+	cleanup  runtime.Cleanup
+}
+
+var (
+	mountedMu sync.Mutex
+	mounted   = make(map[weak.Pointer[editor.DiffState]]*viewerMount)
+)
+
+func mountedViewer(d *editor.DiffState) *viewer {
+	mountedMu.Lock()
+	defer mountedMu.Unlock()
+	if m := mounted[weak.Make(d)]; m != nil {
+		return m.active
+	}
+	return nil
+}
+
+func forgetMount(key weak.Pointer[editor.DiffState]) {
+	mountedMu.Lock()
+	delete(mounted, key)
+	mountedMu.Unlock()
+}
+
+func (v *viewer) claim() *viewerMount {
+	d := v.d
+	key := weak.Make(d)
+	mountedMu.Lock()
+	m := mounted[key]
+	retained := m != nil
+	if !retained {
+		m = &viewerMount{}
+		mounted[key] = m
+	}
+	mountedMu.Unlock()
+	if retained {
+		m.cleanup.Stop()
+		if m.old != weak.Make(d.Old) || m.new != weak.Make(d.New) {
+			d.SetSelectedLines(editor.DiffLineRange{}, false)
+			d.SetScrollY(0)
+		}
+	}
+	m.active = v
+	v.installed = true
+	return m
+}
+
+func (v *viewer) detach(m *viewerMount) {
+	v.installed = false
+	m.active = nil
+	key := weak.Make(v.d)
+	if _, selected := v.d.SelectedLines(); v.preview != nil || !selected && v.d.ScrollY() == 0 {
+		forgetMount(key)
+		return
+	}
+	cfg := v.config.Peek()
+	m.old, m.new = weak.Make(cfg.old), weak.Make(cfg.new)
+	m.cleanup = runtime.AddCleanup(v.d, forgetMount, key)
+}
 
 func (v *viewer) syncFont(themeFont string) {
-	if mounted[v.d] != v {
+	if !v.installed {
 		return
 	}
 	if v.d.Font.Family == "" || (v.installedFont != "" && v.d.Font.Family == v.installedFont) {
@@ -115,11 +178,11 @@ func (v *viewer) syncFont(themeFont string) {
 
 func (v *viewer) install() {
 	d := v.d
-	if old := mounted[d]; old != nil {
+	if old := mountedViewer(d); old != nil {
 		old.release()
 	}
 	v.panels.host = hostRenderers(d)
-	mounted[d] = v
+	owner := v.claim()
 	hostTheme := d.Theme
 	installedTheme := hostTheme
 	hunk := d.RenderHunkActions
@@ -174,13 +237,13 @@ func (v *viewer) install() {
 	v.panels.installed = panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator, d.RenderAnnotation}
 	installedHunk := d.RenderHunkActions
 	v.release = func() {
-		if mounted[d] != v {
+		if !v.installed {
 			return
 		}
 		r := hostRenderers(d)
 		d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator = r.find, r.line, r.separator
 		d.RenderAnnotation = r.annotation
-		delete(mounted, d)
+		v.detach(owner)
 		// Preserve the resolved default for callers that started without a
 		// theme. Restore an explicit host palette only while we own the slot.
 		if hostTheme != nil && d.Theme == installedTheme {
@@ -196,7 +259,7 @@ func (v *viewer) install() {
 	}
 	ui.OnCleanup(func() { v.release() })
 	ui.Watch(v.app.Get, func(a, prev *appearance) {
-		if mounted[d] != v {
+		if !v.installed {
 			return
 		}
 		v.syncFont(a.font)
@@ -263,7 +326,7 @@ func (v *viewer) bindPanels(input ui.Element, size ui.Reader[ui.Size]) {
 	p := &v.panels
 	input.Style(s.PaddingTop(p.findInset))
 	ui.AfterFrame(func() {
-		if !input.Valid() || mounted[v.d] != v {
+		if !input.Valid() || !v.installed {
 			return
 		}
 		if v.o.ShowScopeContext {

@@ -20,7 +20,7 @@ func TestPendingObservationRetiresHunkBar(t *testing.T) {
 	}
 	tt.ClickAt(ui.Point{X: pane.Bounds.X + 80, Y: pane.Bounds.Y + 12})
 	tt.Frame()
-	v := mounted[&d]
+	v := mountedViewer(&d)
 	if v.hunk.observed == nil || v.hunk.target.Peek() == nil {
 		t.Fatal("missing current action")
 	}
@@ -38,7 +38,7 @@ func TestCurrentHunkDoesNotSubscribe(t *testing.T) {
 	checks := 0
 	tt := ui.NewTester(func() {
 		DiffViewer(&d, Options{Height: 180})
-		v := mounted[&d]
+		v := mountedViewer(&d)
 		action := &editor.DiffHunkActions{Hunk: d.Hunks()[0]}
 		ui.Effect(func() {
 			checks++

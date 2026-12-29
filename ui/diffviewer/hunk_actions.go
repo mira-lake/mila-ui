@@ -152,7 +152,7 @@ func (v *viewer) hunkBar() {
 		d := v.d
 		// An ancestor's exit transition can still paint this stage after
 		// cleanup has released the comparison and disposed its memos.
-		if mounted[d] != v {
+		if !v.installed {
 			return
 		}
 		blocked := p.Disabled() || !v.avail.Peek().CanAnimate()
@@ -186,7 +186,7 @@ func (v *viewer) hunkBar() {
 		h.pending = true
 		v.c.Post(func() {
 			h.pending = false
-			if !v.stage.Valid() || mounted[d] != v {
+			if !v.stage.Valid() || !v.installed {
 				return
 			}
 			if v.observed.Peek().comparing && !d.Comparing() {

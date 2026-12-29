@@ -156,7 +156,7 @@ func (v *viewer) keepFindLine(strip ui.Element, f *editor.FindBar) {
 	}
 	ui.OnCleanup(stop)
 	ui.AfterFrame(func() {
-		if !strip.Valid() || v.panels.stripID != strip.ID() || mounted[d] != v {
+		if !strip.Valid() || v.panels.stripID != strip.ID() || !v.installed {
 			return
 		}
 		if search.cancel != nil && (d.FitContent || scroll != d.ScrollY() || height != d.ViewportHeight() ||

@@ -290,3 +290,33 @@ func TestDiffViewerReplacementResetsScrollAndLineSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestDiffViewerReplacementWhileUnmounted(t *testing.T) {
+	source := strings.Repeat("unchanged line\n", 100)
+	d := editor.DiffState{Old: editor.NewBuffer(source), New: editor.NewBuffer(source + "first"), ExpandUnchanged: true, LineSelection: true}
+	rev := ui.NewSignal(uint64(0))
+	show := ui.NewSignal(true)
+	tt := tester(t, func() {
+		ui.Show(show.Get, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Height: 180}) })
+	}, 500, 320)
+	d.SetScrollY(450)
+	d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 24, End: 24}, true)
+	tt.Frame()
+	for _, replace := range []bool{false, true} {
+		show.Set(false)
+		tt.Frame()
+		if replace {
+			d.New = editor.NewBuffer(source + "second")
+			rev.Set(1)
+		}
+		show.Set(true)
+		tt.Frame()
+		sel, ok := d.SelectedLines()
+		if replace && (ok || d.ScrollY() != 0) {
+			t.Errorf("replacement retained selection %+v and scroll %g", sel, d.ScrollY())
+		}
+		if !replace && (!ok || sel.Start != 24 || d.ScrollY() != 450) {
+			t.Fatalf("unchanged remount selection %+v, scroll %g", sel, d.ScrollY())
+		}
+	}
+}

@@ -118,6 +118,7 @@ type viewer struct {
 	dis            *disabledTracker
 	avail          *overlay.AvailabilityGate
 	installedFont  string
+	installed      bool
 	config         *ui.Signal[*viewConfig]
 	cfgGen         uint64
 	paneGen        uint64

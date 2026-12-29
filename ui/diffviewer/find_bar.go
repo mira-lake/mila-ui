@@ -25,7 +25,7 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 		p := &v.panels
 		p.stripID = strip.ID()
 		permissionChanged := func() bool {
-			return strip.Valid() && p.stripID == strip.ID() && mounted[v.d] == v && canReplace != f.CanReplace()
+			return strip.Valid() && p.stripID == strip.ID() && v.installed && canReplace != f.CanReplace()
 		}
 		ui.AfterFrame(func() {
 			if !permissionChanged() {
@@ -64,7 +64,7 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 			}
 			return layout{width: w, height: size.Get().Height}
 		}, func(next, prev layout) {
-			if p.stripID != strip.ID() || mounted[v.d] != v {
+			if p.stripID != strip.ID() || !v.installed {
 				return
 			}
 			if next.fit {

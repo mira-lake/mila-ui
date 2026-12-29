@@ -167,7 +167,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 	}, func(_, _ uint64) { input.Repaint() })
 	input.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		// Exit frames can outlive the caches and the state may be remounted.
-		if mounted[s] != local {
+		if !local.installed {
 			return
 		}
 		face := p.Theme()

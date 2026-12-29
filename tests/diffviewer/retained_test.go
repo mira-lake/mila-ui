@@ -548,3 +548,19 @@ func TestHunkDraftSurvivesWrap(t *testing.T) {
 		t.Fatalf("wrap=%v, note present=%v, text=%q, renders=%d", d.Wrap, ok, note.Value, renders)
 	}
 }
+
+func TestDiffUnmountReleasesSelectedComparison(t *testing.T) {
+	var state weak.Pointer[editor.DiffState]
+	var old, next weak.Pointer[editor.Buffer]
+	t.Run("mount", func(t *testing.T) {
+		d := &editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), LineSelection: true}
+		tester(t, func() { diffviewer.DiffViewer(d, diffviewer.Options{Height: 180}) }, 650, 350)
+		d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1}, true)
+		state, old, next = weak.Make(d), weak.Make(d.Old), weak.Make(d.New)
+	})
+	runtime.GC()
+	runtime.GC()
+	if state.Value() != nil || old.Value() != nil || next.Value() != nil {
+		t.Fatal("unmounted selection retained comparison or buffers")
+	}
+}

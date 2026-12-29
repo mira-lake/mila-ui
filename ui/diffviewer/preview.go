@@ -120,7 +120,7 @@ func previewPart[T any](p *readOnlyPreview, read *func(ui.Element, *T), gen *uin
 }
 
 func (p *readOnlyPreview) mountPart(gen *uint64, fill bool, render func(*viewer, ui.Element)) {
-	v := mounted[&p.diff]
+	v := mountedViewer(&p.diff)
 	if v == nil {
 		return
 	}
@@ -187,7 +187,7 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	// Leave the resolved font family in place on unrelated revisions.
 	font := src.Font
 	if font.Family == "" {
-		if v := mounted[dst]; v != nil {
+		if v := mountedViewer(dst); v != nil {
 			font.Family = v.app.Peek().font
 		}
 	}
