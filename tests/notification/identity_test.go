@@ -414,3 +414,24 @@ func TestNotificationCanceledPressDoesNotSwallowNextDirectActivation(t *testing.
 		})
 	}
 }
+
+func TestNotificationFocusFollowsInPlaceUpdate(t *testing.T) {
+	var st notification.State
+	h := testkit.New(t, func() { notification.Viewport(&st, notification.ViewportOptions{}) }, testkit.WithReduceMotion(true))
+	next := notification.Notice{ID: "next", Title: "Second", Action: "Open", Duration: -1}
+	st.Show(notification.Notice{
+		ID: "first", Title: "First", Action: "Reply", Duration: -1,
+		OnClose: func() {
+			next.Title = "Updated"
+			st.Show(next)
+		},
+	})
+	st.Show(next)
+	h.Frame()
+	h.MustFocus("Reply")
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(3)
+	if !h.Focused("Open") || !h.HasText("Updated") {
+		t.Fatal("updated notice lost handoff")
+	}
+}

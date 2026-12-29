@@ -467,6 +467,10 @@ func (st *State) Show(n Notice) string {
 			hadActionFocus := st.keyboardFocusedID == existing.id && existing.isActionFocused()
 			existing.stopTimer()
 			existing.gen++
+			if st.focusNext == existing.id {
+				st.focusGen = existing.gen
+				st.scheduleFocusNext()
+			}
 			existing.life = life
 			existing.left = life
 			existing.at = now
