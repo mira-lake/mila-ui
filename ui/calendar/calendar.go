@@ -255,6 +255,7 @@ func calendarView(
 	var unitSlots [calendarcore.MaxUnitCells]handlepool.Slot
 	var body ui.Element
 	ui.OnCleanup(func() {
+		state.nav.DismissDraft()
 		for i := range daySlots {
 			daySlots[i].Release()
 		}
