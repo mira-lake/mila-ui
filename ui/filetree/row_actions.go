@@ -137,17 +137,34 @@ func (rt *treeRuntime) mountRowActions(key string, row *mountedRow, inView ui.Re
 		return id, true
 	}, func(uint64) {
 		item := rt.boundModel.keys.item(key)
-		cell := rt.trackHoverPlacement(key)
-		ov := ui.Row().Role(ui.RoleNone).Style(s.Position(s.Absolute), s.Top(0), s.Height(rt.rowHeight), s.Align(s.Center), s.Dynamic(func() s.Attr {
-			cell.rev.Get()
-			return s.InsetEnd(cell.val.insetEnd)
-		}))
+		// Keep the button inside the row even if the trailing slots
+		// leave less room than its natural width.
+		host := ui.Row().PassThrough(true)
+		var ov ui.Element
 		var ok bool
-		ov.Children(func() { ok = ui.Untrack(func() bool { return rt.o.HoverTrailing(item) }) })
+		host.Children(func() {
+			ov = ui.Row().Role(ui.RoleNone).Style(s.MarginStart(s.AutoMargin), s.NoShrink(true), s.Align(s.Center))
+			ov.Children(func() { ok = ui.Untrack(func() bool { return rt.o.HoverTrailing(item) }) })
+		})
 		if !ok {
-			ov.Hidden(true)
+			host.Hidden(true)
 			return
 		}
+		host.Style(
+			s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.InsetStart(0),
+			s.InsetEnd(func() float32 {
+				rt.viewTick.Get()
+				inset := rt.hoverEndInset()
+				if fixed := row.protected; fixed.Valid() {
+					w := fixed.Size().Get().Width
+					if w == 0 {
+						w, _ = fixed.MeasureWithin(1e30, 1e30)
+					}
+					inset += w
+				}
+				return inset
+			}),
+		)
 		rt.bindHoverAction(key, ov)
 	})
 }
