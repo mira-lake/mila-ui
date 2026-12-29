@@ -206,7 +206,8 @@ func TestHostRewriteDiscardsPendingSelection(t *testing.T) {
 			f.batch(func() {
 				if mode == "pill" {
 					f.Key(0, ui.KeyBackspace)
-				} else if !st.SelectDraftSlot(1) || !st.SelectDraftSlot(0) {
+				}
+				if !st.SelectDraftSlot(1) || !st.SelectDraftSlot(0) {
 					t.Fatal("prepare")
 				}
 				if a, b := st.TextSelection(); a == b {

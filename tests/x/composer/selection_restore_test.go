@@ -160,3 +160,23 @@ func TestUndoPillPublishesSelectionBeforeSlotSwitch(t *testing.T) {
 		t.Fatalf("callback=%d..%d restored=%d..%d", a, b, x, y)
 	}
 }
+
+func TestArmedReferenceInMixedDirectionDraft(t *testing.T) {
+	f := newCompletionInputTest(t)
+	f.state.ReplaceDraftWithReferences("אבג hi @alice", []composer.Reference{{ID: "u", Trigger: composer.TriggerMention, Token: "@alice", RuneStart: 7, RuneEnd: 13}})
+	f.Frame()
+	f.MustFocus("Message composer")
+	f.Key(ui.Cmd, ui.KeyEnd)
+	f.Key(0, ui.KeyBackspace)
+	f.Frame()
+	if a, b := f.state.TextSelection(); a != 7 || b != 13 {
+		t.Fatalf("not armed: %d..%d", a, b)
+	}
+	if !f.state.SelectDraftSlot(1) || !f.state.SelectDraftSlot(0) {
+		t.Fatal("switch")
+	}
+	f.Frame()
+	if a, b := f.state.TextSelection(); a != 7 || b != 13 {
+		t.Fatalf("lost armed reference: %d..%d", a, b)
+	}
+}

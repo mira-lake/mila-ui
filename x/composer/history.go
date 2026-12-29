@@ -192,6 +192,9 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 	if invalid != nil {
 		editAttachmentAnchors(s, func(id string) bool { return invalid[id] }, "")
 	}
+	// Observers can read the selection before the next frame. Refresh
+	// its map without rewriting the native snapshot or losing redo.
+	syncDisplayProjection(s, o)
 	text := s.Text
 	live := func() bool { return !s.closed && s.ed.draftRevision == rev && s.Text == text }
 	if publish != nil {
