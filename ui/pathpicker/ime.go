@@ -135,7 +135,7 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 		return h.allowed() && visible.Peek() && !readers.PeekBool(h.opts.ReadOnly)
 	}
 	ed.OnKey(func(k ui.KeyEvent) bool {
-		if !h.allowed() || !visible.Peek() {
+		if !h.allowed() || !visible.Peek() || (k.Key == ui.KeyEnter && k.Repeat) {
 			return true
 		}
 		if readers.PeekBool(h.opts.ReadOnly) {
