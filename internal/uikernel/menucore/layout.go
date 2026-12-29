@@ -336,7 +336,7 @@ type widthScan struct {
 	leading, hasPlain, hasPlainCommand bool
 	capW, w, plain                     float32
 	prefix, command, plainCommand      float32
-	measured                           map[widthKey]struct{}
+	measured                           map[widthKey]uint8
 }
 
 // Promoted rows can widen both columns for earlier rows. Only commands
@@ -387,8 +387,14 @@ func (s *widthScan) descendants(g GroupList, category string) {
 		return
 	}
 	view := widthKey{key, category}
-	if _, ok := s.measured[view]; ok {
-		return
+	if key.head != nil {
+		if s.measured[view] >= maxSharedVisits {
+			return
+		}
+		if s.measured == nil {
+			s.measured = make(map[widthKey]uint8)
+		}
+		s.measured[view]++
 	}
 	cycles := s.cycles
 	s.pushActiveKey(key)
@@ -424,10 +430,7 @@ func (s *widthScan) descendants(g GroupList, category string) {
 		}
 	}
 	if key.head != nil && cycles == s.cycles {
-		if s.measured == nil {
-			s.measured = make(map[widthKey]struct{})
-		}
-		s.measured[view] = struct{}{}
+		s.measured[view] = maxSharedVisits
 	}
 }
 

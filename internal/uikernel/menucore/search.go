@@ -64,10 +64,14 @@ type SearchScratch struct {
 	deepSteps []PathStep
 	pathStack []PathStep
 	activeLevels
-	misses        map[listKey]struct{}
+	visits        map[listKey]uint8
 	groupTrackers []OccurrenceTracker
 	itemTrackers  []OccurrenceTracker
 }
+
+// Shared subtrees can have exponentially many paths. Limit repeated
+// expansion per subtree without truncating deep or wide unique branches.
+const maxSharedVisits = 64
 
 type activeLevels struct {
 	activePath []listKey
@@ -77,12 +81,12 @@ type activeLevels struct {
 	cycles int
 }
 
-// Miss keys point into the host tree and belong only to one traversal.
-func (s *SearchScratch) clearMisses() {
-	if len(s.misses) > maxSearchScratchCap {
-		s.misses = nil
+// Visit keys point into the host tree and belong only to one traversal.
+func (s *SearchScratch) clearVisits() {
+	if len(s.visits) > maxSearchScratchCap {
+		s.visits = nil
 	} else {
-		clear(s.misses)
+		clear(s.visits)
 	}
 }
 
@@ -250,8 +254,8 @@ func (s *activeLevels) popActiveKey(key listKey) {
 // for cyclic trees that assign new indices on each visit. Without a usable
 // key, only cycles repeating a level index can be detected. Return static
 // only if the entire subtree is determined by the level key and count.
-// Static subtrees without matches can be skipped on sibling paths. The returned
-// read-only view is valid until the next FilterGroups or Reset on scratch.
+// Static subtrees are expanded at most 64 times, or once for a path-independent
+// miss. The returned view is read-only until the next FilterGroups or Reset.
 func FilterGroups(
 	scratch *SearchScratch,
 	query string,
@@ -281,7 +285,7 @@ func FilterGroups(
 	if len(q) > 256 || !kernelbase.IsASCII(q) {
 		search.compiled = kernelbase.CompileLowerQuery(q)
 	}
-	defer scratch.clearMisses()
+	defer scratch.clearVisits()
 	search.collect(0, rootGroups, "", false, 0, 0)
 	// Resolve Deep slice views after scratch.deepSteps has finished growing so
 	// recursive appends cannot invalidate earlier slice headers.
@@ -330,10 +334,14 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 		s.cycles++
 		return
 	}
-	if static {
-		if _, ok := s.misses[key]; ok {
+	if static && depth > 0 {
+		if s.visits[key] >= maxSharedVisits {
 			return
 		}
+		if s.visits == nil {
+			s.visits = make(map[listKey]uint8)
+		}
+		s.visits[key]++
 	}
 	before, cycles := len(s.items), s.cycles
 	s.pushActiveKey(key)
@@ -392,10 +400,7 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 		}
 	}
 	if static && depth > 0 && s.cycles == cycles && len(s.items) == before {
-		if s.misses == nil {
-			s.misses = make(map[listKey]struct{})
-		}
-		s.misses[key] = struct{}{}
+		s.visits[key] = maxSharedVisits
 	}
 }
 
