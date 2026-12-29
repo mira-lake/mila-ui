@@ -695,3 +695,61 @@ func TestOverviewSamePathDirectoryAndFileSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestOverviewDirectoryRemovedLeavesPlainFileUnselected(t *testing.T) {
+	for _, section := range []string{"files", "uncommitted"} {
+		t.Run(section, func(t *testing.T) {
+			open := true
+			st := threadpanel.OverviewState{Open: map[string]*bool{section: &open}}
+			files := []threadpanel.GitCommitFile{
+				{Path: "docs", Deleted: 12},
+				{Path: "docs/start.md", Added: 5},
+			}
+			d := threadpanel.OverviewData{CommittedFiles: files}
+			if section == "uncommitted" {
+				d.CommittedFiles, d.UncommittedFiles = nil, files
+			}
+			src := ui.NewSignal(&d)
+			tt := panelTester(t, func() {
+				threadpanel.Overview(&st, src, threadpanel.OverviewOptions{})
+			}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+
+			row := func(name string) ui.AccessInfo {
+				t.Helper()
+				r, ok := tt.AccessByRole(ui.RoleTreeItem, name)
+				if !ok {
+					t.Fatalf("missing %s", name)
+				}
+				return r
+			}
+			const dir, file = "docs · 1", "docs · +0 −12"
+
+			b := row(dir).Bounds
+			tt.ClickAt(ui.Point{X: b.X + 48, Y: b.Center().Y})
+			tt.Frame()
+			if !row(dir).Selected || st.Selected[section] != "docs" {
+				t.Fatalf("dir not selected: dir=%v state=%q", row(dir).Selected, st.Selected[section])
+			}
+
+			// Remove the only child file so directory "docs" disappears and only plain file "docs" remains.
+			next := threadpanel.OverviewData{}
+			if section == "uncommitted" {
+				next.UncommittedFiles = files[:1]
+			} else {
+				next.CommittedFiles = files[:1]
+			}
+			src.Set(&next)
+			tt.Frame()
+			if row(file).Selected || st.Selected[section] != "" {
+				t.Fatalf("removed directory left stale selection or selected file: file=%v state=%q", row(file).Selected, st.Selected[section])
+			}
+			st.Refresh()
+			tt.Frame()
+			if row(file).Selected || st.Selected[section] != "" {
+				t.Fatalf("refresh after removed directory selected file: file=%v state=%q", row(file).Selected, st.Selected[section])
+			}
+		})
+	}
+}

@@ -273,8 +273,8 @@ func (tree *overviewFileTree) selectedPath() string {
 	if file, ok := tree.files[tree.state.Selected]; ok {
 		return file.Path
 	}
-	if dirPath, ok := strings.CutPrefix(tree.state.Selected, overviewDirIDPrefix); ok {
-		return dirPath
+	if _, ok := tree.counts[tree.state.Selected]; ok {
+		return strings.TrimPrefix(tree.state.Selected, overviewDirIDPrefix)
 	}
 	return ""
 }
@@ -285,6 +285,9 @@ func (tree *overviewFileTree) syncSelection(state *OverviewState, id string) {
 		tree.setSelectedPath(want)
 	}
 	got := tree.selectedPath()
+	if got == "" && tree.state.Selected != "" {
+		tree.state.SetSelected("")
+	}
 	tree.synced = true
 	tree.syncedPath = got
 	state.selectItem(id, got)
