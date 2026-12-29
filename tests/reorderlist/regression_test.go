@@ -2504,3 +2504,27 @@ func TestListRebuildDuringDragReleasesState(t *testing.T) {
 		t.Fatalf("moves after rebuild = %+v", moves)
 	}
 }
+
+func TestListTranslationBeforeLiftDoesNotDrag(t *testing.T) {
+	var state reorderlist.State
+	top := ui.NewSignal[float32](48)
+	moves := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.PaddingTop(top)).Children(func() {
+			reorderlist.List(&state, []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}, reorderlist.Options{OnReorder: func(reorderlist.Move) { moves++ }})
+		})
+	}, testkit.WithSize(420, 360), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	top.Set(0)
+	tt.Frame()
+	end := ui.Point{X: x + 1, Y: y}
+	tt.MoveTo(end)
+	lifted := state.Dragging()
+	tt.Release(end)
+	tt.Advance(200 * time.Millisecond)
+	if lifted || moves != 0 {
+		t.Fatalf("layout shift lifted=%v moves=%d", lifted, moves)
+	}
+}

@@ -168,8 +168,11 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 			return
 		}
 		lx, ly, inWin := ctrl.projectWindowPoint(ev.Window)
-		dx := lx - ctrl.ptr.lastLocalX
-		dy := ly - ctrl.ptr.lastLocalY
+		// Compare both samples in the current transform so layout motion
+		// cannot lift a stationary press.
+		prevX, prevY, _ := ctrl.projectWindowPoint(ctrl.ptr.lastWinPt)
+		dx := lx - prevX
+		dy := ly - prevY
 		now := c.Now()
 		dt := now.Sub(ctrl.ptr.lastMoveTime)
 		if dt > 0 && dt <= motion.DragVelocityWindow {
