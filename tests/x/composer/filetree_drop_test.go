@@ -582,14 +582,46 @@ func TestDropFocusChangesSlot(t *testing.T) {
 	st.SelectDraftSlot(1)
 	st.ReplaceDraft("saved")
 	st.SelectDraftSlot(0)
+	st.ReplaceDraft("hello world")
+	var ed *ui.TextAreaElement
+	switched := false
 	dragToEditor(t, st, composer.Options{OnEditor: func(e *ui.TextAreaElement) {
+		ed = e
 		e.OnFocus(func(in bool) {
-			if in && st.DraftSlotIndex() == 0 {
+			if in && !switched && st.DraftSlotIndex() == 0 {
+				switched = true
 				st.SelectDraftSlot(1)
 			}
 		})
-	}}, nil)
+	}}, func(_ *testkit.Harness, _ ui.Rect) ui.Point {
+		ed.SetTextSelection(0, 0)
+		if a, z := st.TextSelection(); a != 0 || z != 0 {
+			t.Fatalf("initial selection=%d..%d", a, z)
+		}
+		b := ed.Bounds()
+		return ui.Point{X: b.X + 20, Y: b.Y + 10}
+	})
 	if st.DraftSlotIndex() != 1 || st.Text != "saved" || len(st.References()) != 0 {
 		t.Fatalf("slot=%d text=%q", st.DraftSlotIndex(), st.Text)
+	}
+	if !st.SelectDraftSlot(0) || st.Text != "hello world" {
+		t.Fatal("return to original slot")
+	}
+	if a, b := st.TextSelection(); a != 0 || b != 0 {
+		t.Fatalf("selection=%d..%d", a, b)
+	}
+}
+
+func TestDropFocusChangesText(t *testing.T) {
+	st := composer.NewState()
+	dragToEditor(t, st, composer.Options{OnEditor: func(e *ui.TextAreaElement) {
+		e.OnFocus(func(in bool) {
+			if in {
+				st.Text = "new"
+			}
+		})
+	}}, nil)
+	if st.Text != "new" || len(st.References()) != 0 {
+		t.Fatalf("draft=%q", st.Text)
 	}
 }

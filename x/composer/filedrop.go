@@ -27,20 +27,19 @@ func handleTreeDrop(card ui.Element, b *composerBinding, canEdit func() bool) {
 		if !canEdit() || !dropped.IsValid() {
 			return
 		}
+		at, hasCaret := b.dropCaret(point)
+		editorFocused := state.ed.editorHandle.Focused()
+		prevText, revision := state.Text, state.ed.draftRevision
+		state.ed.editorHandle.Focus()
+		if !canEdit() || revision != state.ed.draftRevision || state.Text != prevText {
+			return
+		}
 		o := b.o
 		files := resolveAttachmentFiles(state, o.Attachments, readers.PeekBool(o.Attachments.Enabled))
-		editorFocused := state.ed.editorHandle.Focused()
-		if at, ok := b.dropCaret(point); ok {
+		if hasCaret {
 			state.setPendingCaret(at)
 			editorFocused = true
 		}
-		// Give the drop target focus before any host callback can redirect it.
-		revision := state.ed.draftRevision
-		state.ed.editorHandle.Focus()
-		if !canEdit() || revision != state.ed.draftRevision {
-			return
-		}
-		prevText := state.Text
 		inserted, changed := state.insertDraggedFileReferences(dropped.Items, files, o, editorFocused, o.Completion.OnSelect != nil)
 		if changed {
 			state.clearDraftPreviewImmediate()
