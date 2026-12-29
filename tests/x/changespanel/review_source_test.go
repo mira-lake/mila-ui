@@ -459,6 +459,37 @@ func TestFileActionsStayOnOriginalSource(t *testing.T) {
 	}
 }
 
+func TestDraftRetainsOriginalLine(t *testing.T) {
+	var st changespanel.State
+	d := changespanel.Data{Files: []changespanel.File{{Path: "a", NewText: "one\ntwo"}}}
+	st.ExpandAll(d.Files)
+	var added changespanel.ReviewNote
+	tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{OnAddNote: func(n changespanel.ReviewNote) { added = n }})
+	open := func(line int) {
+		row, ok := tt.AccessNamed([]string{"one", "two"}[line])
+		if !ok {
+			t.Fatal("missing line")
+		}
+		tt.ClickAt(ui.Point{X: row.Bounds.X - 12, Y: row.Bounds.Center().Y})
+		tt.Frame()
+		clickCenter(t, tt, ui.RoleButton, "Add note")
+		for range 3 {
+			tt.Frame()
+		}
+	}
+	open(0)
+	open(1)
+	tt.Type("keep")
+	open(0)
+	if field, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); !ok || field.Value != "keep" || !field.Focused {
+		t.Fatalf("draft value=%q focused=%t", field.Value, field.Focused)
+	}
+	clickCenter(t, tt, ui.RoleButton, "Add to queue")
+	if added.Line != 2 || added.Body != "keep" {
+		t.Fatalf("submitted %+v", added)
+	}
+}
+
 func TestShortDiffTabShowsLastLine(t *testing.T) {
 	var st changespanel.DiffViewState
 	f := ui.NewSignal(&changespanel.File{Path: "a", NewText: strings.Repeat("one\n", 60) + "last"})

@@ -27,8 +27,24 @@ import (
 
 func openInlineDraft(state *State, source reviewSource, fileKey threadcore.ChangeEntryKey, side editor.DiffSide, start, end int) {
 	lo, hi := threadcore.NormalizeLineRange(start, end)
-	if d := state.draft; d != nil && (d.stale || (d.reviewSource == source && d.side == side && d.start == lo && d.end == hi)) {
-		return
+	if d := state.draft; d != nil {
+		if d.stale {
+			return
+		}
+		if d.text != "" || (d.reviewSource == source && d.side == side && d.start == lo && d.end == hi) {
+			if input := state.draftInputHandle; input.Valid() {
+				input.Focus()
+				input.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
+			} else {
+				d.focusPending = true
+				state.setEntryExpanded(d.fileKey, true, false)
+				state.pendingJumpKey = d.fileKey
+				state.pendingScrollFileKey = d.fileKey
+				state.pendingScrollLine = d.end + 1
+				state.pendingScrollOld = d.side == editor.DiffOld
+			}
+			return
+		}
 	}
 	state.draft = &inlineDraft{
 		reviewSource: source,
