@@ -38,17 +38,22 @@ func (vc *viewerController) zoomForOpening(gen uint64, cmd imagecore.Command) {
 }
 
 func (vc *viewerController) dismissOpening(gen uint64) {
-	vc.runForOpening(gen, func() {
-		// The dialog remembers its original opener; the live occurrence may have
-		// changed. Focus the live replacement trigger before closing so
-		// DialogBase preserves it (and falls back to its original opener if
-		// trigger is missing, hidden, or disabled).
-		vc.wantModalOpen = false
-		if trigger := vc.state.item.Trigger; trigger != nil {
-			trigger.focusLive()
-		}
+	vc.runForOpening(gen, func() { vc.returnFocusAndDismiss(gen) })
+}
+
+func (vc *viewerController) returnFocusAndDismiss(gen uint64) {
+	// The dialog remembers its original opener; the live occurrence may have
+	// changed. Focus the live replacement trigger before closing so
+	// DialogBase preserves it (and falls back to its original opener if
+	// trigger is missing, hidden, or disabled).
+	vc.wantModalOpen = false
+	if trigger := vc.state.item.Trigger; trigger != nil {
+		trigger.focusLive()
+	}
+	// Returning focus can synchronously open a different image.
+	if vc.state.core.IsCurrent(gen) {
 		vc.state.Dismiss()
-	})
+	}
 }
 
 func (vc *viewerController) allowViewerShortcuts() bool {

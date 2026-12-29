@@ -583,11 +583,7 @@ func Viewer(state *State, o Options) ui.Element {
 			vc.modalOpenSig.Set(true)
 			return
 		}
-		vc.wantModalOpen = false
-		if trigger := vc.state.item.Trigger; trigger != nil {
-			trigger.focusLive()
-		}
-		vc.state.Dismiss()
+		vc.returnFocusAndDismiss(vc.state.core.Request().Generation)
 	})
 
 	return owner

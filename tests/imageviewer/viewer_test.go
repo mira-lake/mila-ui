@@ -1168,3 +1168,26 @@ func TestThumbnailNonFiniteDimensionsUseDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestDismissPreservesReentrantOpening(t *testing.T) {
+	var state imageviewer.State
+	var trigger imageviewer.Trigger
+	var next imageviewer.Request
+	second := imageviewer.Item{Origin: imageviewer.Origin{Item: "second"}, Image: solidBitmap(72, 48)}
+	h := testkit.New(t, func() {
+		trigger.Bind(ui.Button("Open").OnFocus(func(on bool) {
+			if on && state.IsOpen() {
+				next = state.Open(second)
+			}
+		}))
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	state.Open(imageviewer.Item{Origin: imageviewer.Origin{Item: "first"}, Trigger: &trigger, Image: solidBitmap(80, 60)})
+	h.SettleFrames(3)
+	h.MustClick("Close image viewer")
+	h.SettleFrames(3)
+	if next.Generation == 0 || !state.Apply(next, second) {
+		t.Fatalf("replacement %v lost, current=%v", next, state.Request())
+	}
+}
