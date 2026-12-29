@@ -128,7 +128,9 @@ type ReviewNote struct {
 	OldSide bool
 	// Staged optionally restricts inline note placement and jump navigation to
 	// the staged (true) or unstaged (false) entry when Data.AllowStaging
-	// is true. A nil pointer preserves backwards-compatible path-only matching.
+	// is true. An anchored note follows an unchanged file moving between
+	// staging groups when the path is unique on both snapshots.
+	// A nil pointer preserves backwards-compatible path-only matching.
 	Staged *bool
 	// Revision is the File.Revision at annotation time. Panel supplies it on
 	// add and send. For host notes an empty value uses the first observed

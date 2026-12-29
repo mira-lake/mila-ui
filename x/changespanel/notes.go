@@ -5,7 +5,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -104,172 +103,6 @@ func renderStaleDraft(state *State, d *inlineDraft) {
 			})
 		},
 	}).Style(s.Width(s.Fill), s.NoShrink(true))
-}
-
-type indexedReviewNote struct {
-	Index int
-	Note  ReviewNote
-}
-
-func indexReviewNotesByFileKey(files []File, notes []ReviewNote, allowStaging bool, dupPaths map[string]bool) map[threadcore.ChangeEntryKey][]indexedReviewNote {
-	raw := threadcore.IndexReviewNoteIndicesByKey(
-		len(files),
-		len(notes),
-		allowStaging,
-		dupPaths,
-		func(i int) (string, bool) { return files[i].Path, files[i].Staged },
-		func(i int) (string, *bool) { return notes[i].Path, notes[i].Staged },
-	)
-	if len(raw) == 0 {
-		return nil
-	}
-	out := make(map[threadcore.ChangeEntryKey][]indexedReviewNote, len(raw))
-	for k, idxs := range raw {
-		list := make([]indexedReviewNote, len(idxs))
-		for i, idx := range idxs {
-			list[i] = indexedReviewNote{Index: idx, Note: notes[idx]}
-		}
-		out[k] = list
-	}
-	return out
-}
-
-type noteAnchors map[ReviewNote][]noteAnchor
-
-type noteAnchor struct {
-	reviewSource
-	duplicate bool
-	snippet   string
-}
-
-// Compare the original buffers, never the whitespace-normalized display.
-func (a noteAnchor) matchesNote(n ReviewNote, current reviewSource, duplicate bool) bool {
-	if n.Revision != "" && n.Revision != a.revision {
-		return false
-	}
-	if !duplicate && !a.duplicate && current.hasStaged {
-		current.staged = a.staged
-	}
-	if current.oldText != "" || current.newText != "" {
-		current.revision = a.revision
-	}
-	return a.reviewSource == current
-}
-
-func (anchors noteAnchors) matches(n ReviewNote, current reviewSource, duplicate bool) bool {
-	for _, anchor := range anchors[noteIdentity(n)] {
-		if anchor.matchesNote(n, current, duplicate) {
-			return true
-		}
-	}
-	return false
-}
-
-func (anchors noteAnchors) complete(n ReviewNote) ReviewNote {
-	for _, a := range anchors[noteIdentity(n)] {
-		if n.Revision != "" && n.Revision != a.revision {
-			continue
-		}
-		if n.Revision == "" {
-			n.Revision = a.revision
-		}
-		if n.Snippet == "" {
-			n.Snippet = a.snippet
-		}
-		break
-	}
-	return n
-}
-
-func (source reviewSource) excerpt(n ReviewNote) string {
-	if n.Line <= 0 {
-		return ""
-	}
-	text := source.newText
-	if n.OldSide {
-		text = source.oldText
-	}
-	for line := 1; line < n.Line; line++ {
-		_, rest, ok := strings.Cut(text, "\n")
-		if !ok {
-			return ""
-		}
-		text = rest
-	}
-	const limit = 4096
-	if len(text) > limit {
-		end := limit
-		for end > 0 && !utf8.RuneStart(text[end]) {
-			end--
-		}
-		text = text[:end]
-	}
-	remaining := max(n.Line, n.EndLine) - n.Line
-	for i, c := range text {
-		if c == '\n' {
-			if remaining == 0 {
-				return strings.Clone(text[:i])
-			}
-			remaining--
-		}
-	}
-	return strings.Clone(text)
-}
-
-// A note supplied in successive snapshots stays anchored to its first
-// source until removed. A path-only note can initially cover both sides.
-func (s *State) syncNoteSources(data Data, dupPaths map[string]bool) map[threadcore.ChangeEntryKey][]indexedReviewNote {
-	indexed := indexReviewNotesByFileKey(data.Files, data.Notes, data.AllowStaging, dupPaths)
-	if len(data.Notes) == 0 {
-		delete(s.noteSources, data.Scope)
-		return nil
-	}
-	if s.noteSources == nil {
-		s.noteSources = make(map[Scope]noteAnchors)
-	}
-	previous := s.noteSources[data.Scope]
-	next := make(noteAnchors)
-	for _, note := range data.Notes {
-		key := noteIdentity(note)
-		if sources := previous[key]; sources != nil {
-			next[key] = sources
-		}
-	}
-	for _, file := range data.Files {
-		key := changeFileKey(file, data.AllowStaging, dupPaths)
-		items := indexed[key]
-		if len(items) == 0 {
-			continue
-		}
-		source := sourceOf(data, file)
-		keep := items[:0]
-		for _, item := range items {
-			id := noteIdentity(item.Note)
-			if prev := previous[id]; prev != nil {
-				if !previous.matches(item.Note, source, dupPaths[file.Path]) {
-					continue
-				}
-			} else {
-				if item.Note.Revision != "" && item.Note.Revision != source.revision {
-					continue
-				}
-				a := noteAnchor{reviewSource: source, duplicate: dupPaths[file.Path], snippet: source.excerpt(item.Note)}
-				next[id] = append(next[id], a)
-			}
-			keep = append(keep, item)
-		}
-		indexed[key] = keep
-	}
-	s.noteSources[data.Scope] = next
-	return indexed
-}
-
-func noteIdentity(n ReviewNote) ReviewNote {
-	if n.ID != "" {
-		return ReviewNote{ID: n.ID}
-	}
-	n.Staged = nil
-	return n
 }
 
 func buildDraftNote(d *inlineDraft, body string) ReviewNote {
@@ -818,7 +651,7 @@ func renderChangesNotesTray(
 							data := traySnap.Peek().data
 							notes := slices.Clone(data.Notes)
 							for i, note := range notes {
-								notes[i] = state.noteSources[data.Scope].complete(note)
+								notes[i] = state.noteSources[data.Scope].complete(data.RootPath, note)
 								if note.Staged != nil {
 									staged := *note.Staged
 									notes[i].Staged = &staged
@@ -890,7 +723,7 @@ func renderChangesNotesTray(
 								}
 								row.Children(func() {
 									loc := formatNoteLocation(current)
-									stale := !currentNotes[idx] && (current.Revision != "" || len(state.noteSources[data.Scope][noteIdentity(current)]) > 0)
+									stale := !currentNotes[idx] && (current.Revision != "" || len(state.noteSources[data.Scope][noteIdentity(data.RootPath, current)]) > 0)
 									ui.Row().Key("row-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 										if loc != "" {
 											panelchrome.BindClick(button.Button(loc, button.Options{
@@ -961,23 +794,15 @@ func jumpToReviewNote(state *State, prefs *Prefs, data Data, dupPaths map[string
 	if note.Path == "" {
 		return
 	}
-	var file File
-	var ok bool
+	side, prefer := state.selectedStaged, state.hasSelectedStaged
 	if data.AllowStaging && note.Staged != nil {
-		for _, f := range data.Files {
-			if f.Path == note.Path && f.Staged == *note.Staged {
-				file = f
-				ok = true
-				break
-			}
-		}
-	} else {
-		file, ok = findChangeFile(data.Files, note.Path, state.selectedStaged, state.hasSelectedStaged)
+		side, prefer = *note.Staged, true
 	}
+	file, ok := findChangeFile(data.Files, note.Path, side, prefer)
 	if !ok || (prefs != nil && prefs.HideTests && file.IsTest) {
 		return
 	}
-	if !state.noteSources[data.Scope].matches(note, sourceOf(data, file), dupPaths[file.Path]) {
+	if !state.noteSources[data.Scope].matches(noteIdentity(data.RootPath, note), sourceOf(data, file).origin(dupPaths[file.Path])) {
 		return
 	}
 	jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, onSelect)

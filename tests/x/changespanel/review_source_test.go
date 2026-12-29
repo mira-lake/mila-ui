@@ -340,8 +340,8 @@ func TestReviewSavedAnchor(t *testing.T) {
 			note.Line = line
 			src.Set(&changespanel.Data{Files: []changespanel.File{f}, Notes: []changespanel.ReviewNote{note}})
 			tt.Frame()
-			if tt.HasText("keep") {
-				t.Fatal("old annotation on new text")
+			if tt.HasText("keep") != (line == 2) {
+				t.Fatal("only a replacement anchor should appear on new text")
 			}
 		})
 	}
