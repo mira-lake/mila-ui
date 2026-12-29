@@ -41,3 +41,23 @@ func TestSegmentedKeyboardMenuFirstEnabled(t *testing.T) {
 		t.Fatalf("open=%t changes=%v", open.Peek(), changes)
 	}
 }
+
+func TestSegmentedNavigationFromMenuTrigger(t *testing.T) {
+	selected, open := ui.NewSignal("chat"), ui.NewSignal(false)
+	var changes []string
+	h := menuKeyboardScene(t, selected, open, &changes)
+	h.MustClick("Mode")
+	h.MustClick("Shell")
+	if open.Peek() || !h.Focused("Mode") {
+		t.Fatal("menu did not return focus to trigger")
+	}
+	h.Key(0, ui.KeyHome)
+	if !h.Focused("Chat") || selected.Peek() != "chat" || !slices.Equal(changes, []string{"shell", "chat"}) {
+		t.Fatalf("Home: selected=%q changes=%v", selected.Peek(), changes)
+	}
+	h.MustFocus("Mode")
+	h.Key(0, ui.KeyEnd)
+	if !h.Focused("Terminal") || selected.Peek() != "terminal" || !slices.Equal(changes, []string{"shell", "chat", "terminal"}) {
+		t.Fatalf("End: selected=%q changes=%v", selected.Peek(), changes)
+	}
+}
