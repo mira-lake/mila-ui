@@ -580,3 +580,41 @@ func TestFilterConditionsWhileReloading(t *testing.T) {
 		})
 	}
 }
+
+func TestFilterPendingFieldsCannotReopen(t *testing.T) {
+	for _, style := range []filter.MenuStyle{filter.ClickMenu, filter.CascadingMenu} {
+		var st filter.State
+		var replace, resolve func()
+		h := testkit.New(t, func() {
+			first, source := ui.NewAsyncSource[[]filter.Field]()
+			source.Resolve(fields())
+			second, next := ui.NewAsyncSource[[]filter.Field]()
+			current := ui.NewSignal(first)
+			replace = func() { st.Dismiss(); current.Set(second) }
+			resolve = func() { next.Resolve(fields()) }
+			filter.Editor(&st, []filter.Condition(nil), func() []filter.Field { return current.Get().Get() }, filter.Options{MenuStyle: style, OnChange: func([]filter.Condition) { t.Error("stale selection") }})
+		}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		role := ui.RoleButton
+		if style == filter.CascadingMenu {
+			role = ui.RoleMenuButton
+		}
+		click(t, h.Tester, role, "Add filter")
+		replace()
+		h.Frame()
+		click(t, h.Tester, role, "Add filter")
+		if st.Open() {
+			h.Key(0, ui.KeyHome)
+			h.Key(0, ui.KeyRight)
+			h.Key(0, ui.KeyEnter)
+			t.Errorf("style %d reopened stale fields", style)
+			st.Dismiss()
+		}
+		resolve()
+		h.Frame()
+		click(t, h.Tester, role, "Add filter")
+		if !st.Open() {
+			t.Errorf("style %d did not recover", style)
+		}
+	}
+}

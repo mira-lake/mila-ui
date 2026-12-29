@@ -104,6 +104,7 @@ type filterEnv struct {
 	readConditions func() []Condition
 	condsPending   *ui.Signal[bool]
 	readFields     func() []Field
+	fieldsPending  *ui.Signal[bool]
 	labels         Labels
 	onChange       func([]Condition)
 	rootSize       ui.Reader[ui.Size]
@@ -184,23 +185,43 @@ func repeatActivation(k ui.KeyEvent) bool {
 
 func (env *filterEnv) isAddDisabled() bool {
 	_ = env.dataVer.Get()
-	return env.isDisabled() || env.condsPending.Get() || len(env.fieldsSnap) == 0
+	return env.isDisabled() || env.condsPending.Get() || env.fieldsPending.Get() || len(env.fieldsSnap) == 0
 }
 
 func (env *filterEnv) isAddDisabledNow() bool {
-	return env.isDisabledNow() || !env.conditionsReady() || len(env.fieldsSnap) == 0
+	return env.isDisabledNow() || !env.conditionsReady() || !sourceReady(env.readFields) || len(env.fieldsSnap) == 0
 }
 
 // A host write can precede the watch that updates the disabled controls.
 func (env *filterEnv) conditionsReady() bool {
+	return sourceReady(env.readConditions)
+}
+
+func sourceReady[T any](read func() []T) bool {
 	ready := false
 	pending := ui.Untrack(func() bool {
 		return ui.IsPending(func() {
-			env.readConditions()
+			read()
 			ready = true
 		})
 	})
 	return ready && !pending
+}
+
+// A first load suspends the watcher before apply. A refresh returns
+// the last snapshot while reporting a pending update.
+func watchSource[T any](read func() []T, loading *ui.Signal[bool], apply func([]T)) {
+	var next []T
+	readers.Watch(func() bool {
+		pending := true
+		defer func() { loading.Set(pending) }()
+		pending = ui.IsPending(func() { next = read() })
+		return false
+	}, func() {
+		if !loading.Peek() {
+			apply(next)
+		}
+	})
 }
 
 func (env *filterEnv) canChange() bool {
@@ -394,7 +415,7 @@ func (env *filterEnv) restoreRemoveFocus() {
 }
 
 func (env *filterEnv) chooseValueByID(fieldID, optionID string, stamp sourceStamp) {
-	if !env.gate.Peek().CanAct() || !env.sourceMatches(stamp) {
+	if !env.gate.Peek().CanAct() || !env.sourceMatches(stamp) || !sourceReady(env.readFields) {
 		return
 	}
 	liveConds := conditionCatalog(readers.UntrackValue(env.readConditions))
@@ -473,6 +494,7 @@ func mountEditor(
 		readConditions:  readConds,
 		condsPending:    ui.NewSignal(condsDyn).OwnedWrite(),
 		readFields:      readFields,
+		fieldsPending:   ui.NewSignal(fieldsDyn).OwnedWrite(),
 		labels:          o.Labels,
 		onChange:        o.OnChange,
 		condsSnap:       cloneConditions(initConds),
@@ -636,11 +658,7 @@ func mountEditor(
 	// Synchronize reactive host fields independently so condition edits never
 	// clone fields or trigger redundant menu/chip rebuilds.
 	if fieldsDyn {
-		var nextFields []Field
-		readers.Watch(func() bool {
-			nextFields = readFields()
-			return false
-		}, func() {
+		watchSource(readFields, env.fieldsPending, func(nextFields []Field) {
 			if !env.alive {
 				return
 			}
@@ -656,16 +674,8 @@ func mountEditor(
 	// Synchronize reactive host conditions independently so equal snapshots do
 	// not clone conditions, touch fields, or bump dataVer.
 	if condsDyn {
-		var nextConds []Condition
-		readers.Watch(func() bool {
-			// A replacement Async without a value suspends the read before
-			// apply runs. A refresh instead returns the old value as pending.
-			pending := true
-			defer func() { env.condsPending.Set(pending) }()
-			pending = ui.IsPending(func() { nextConds = readConds() })
-			return false
-		}, func() {
-			if env.alive && !env.condsPending.Peek() {
+		watchSource(readConds, env.condsPending, func(nextConds []Condition) {
+			if env.alive {
 				env.syncConditions(nextConds)
 			}
 		})
@@ -756,7 +766,7 @@ func mountEditor(
 				addLabelFn := func() string { return env.label(env.labels.Add, "filterAddCondition") }
 				addNoFields := func() bool {
 					_ = env.dataVer.Get()
-					return env.condsPending.Get() || len(env.fieldsSnap) == 0
+					return env.condsPending.Get() || env.fieldsPending.Get() || len(env.fieldsSnap) == 0
 				}
 				addDisabledMemo := ui.NewMemo(func() bool { return env.isAddDisabled() })
 
