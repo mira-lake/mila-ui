@@ -684,8 +684,43 @@ func TestCapacityDetailsKeepFooterVisible(t *testing.T) {
 	h.MustClick("Details")
 	h.Advance(time.Second)
 	popup := h.MustAccessByRole(ui.RolePopup, "").Bounds
-	action := h.MustAccessByRole(ui.RoleButton, "Compact context").Bounds
-	if action.Y+action.H > popup.Y+popup.H {
-		t.Fatalf("action %v outside popup %v", action, popup)
+	action := h.MustAccessByRole(ui.RoleButton, "Compact context")
+	if action.Bounds.Empty() || action.Bounds != action.UnclippedBounds {
+		t.Fatalf("clipped action %v vs %v", action.Bounds, action.UnclippedBounds)
+	}
+	before := h.MustFind("a")
+	h.Scroll(popup.Center(), 0, 120)
+	h.Advance(time.Second)
+	after := h.MustFind("a")
+	if after.Y >= before.Y || h.MustAccessByRole(ui.RoleButton, "Compact context").Bounds != action.Bounds {
+		t.Fatalf("details %v -> %v, footer %v", before, after, action.Bounds)
+	}
+}
+
+func TestShortCapacityScrollsToFooter(t *testing.T) {
+	for _, expanded := range []bool{false, true} {
+		st := contextmeter.NewContextCapacityState(contextTestSnapshot())
+		st.SetExpanded(expanded)
+		pressed := false
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Justify(s.End)).Children(func() {
+				contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{Compact: true, Placement: surface.PlacementAboveEnd, OnCompact: func() { pressed = true }})
+			})
+		}, testkit.WithSize(420, 145), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.MustClick("Context capacity 46.4%")
+		h.Advance(time.Second)
+		popup := h.MustAccessByRole(ui.RolePopup, "").Bounds
+		h.Scroll(popup.Center(), 0, 1000)
+		h.Advance(time.Second)
+		action := h.MustAccessByRole(ui.RoleButton, "Compact context")
+		if action.Bounds.Empty() || action.Bounds != action.UnclippedBounds {
+			t.Errorf("expanded=%v action %v clipped from %v in %v", expanded, action.Bounds, action.UnclippedBounds, popup)
+			continue
+		}
+		h.ClickAt(action.Bounds.Center())
+		if !pressed {
+			t.Errorf("expanded=%v could not compact", expanded)
+		}
 	}
 }

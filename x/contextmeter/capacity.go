@@ -272,6 +272,15 @@ func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Elem
 					Padding:   14,
 					Gap:       10,
 					Configure: func(panel ui.Element) {
+						// Keep the footer pinned only when the header, wrapped actions
+						// and at least one detail row can share the available height.
+						size := panel.Size()
+						panel.Style(s.Overflow(func() s.OverflowMode {
+							if size.Get().Height < 200 {
+								return s.Scroll
+							}
+							return s.Clip
+						}))
 						// Capture-phase cross-tree verification: reject floating popover input
 						// synchronously if the anchor/host became disabled with zero intermediate frames.
 						mount.ObserveInput(panel, func(ev ui.InputEvent) {
@@ -723,7 +732,7 @@ func (pv *capacityPopoverView) mountDetailRows(inputs ui.Reader[*ContextSnapshot
 			return &out
 		}, sameCapacityDetailRows)
 
-		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1), s.PaddingEnd(theme.SpaceTight), s.Gap(2)).Scrollbars(true).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1), s.PaddingEnd(theme.SpaceTight), s.Gap(2)).Children(func() {
 			metertrack.ForRows(func() []string { return rows.Get().keys }, func(k string) {
 				entry := readers.MemoFunc(func() *capacityDetailRow {
 					r := rows.Get().byKey[k]
