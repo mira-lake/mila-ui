@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/transfer"
@@ -85,5 +86,19 @@ func TestVisualSelectionWithDistantPill(t *testing.T) {
 				t.Fatalf("clipboard %q text %q", f.Clipboard(), f.state.Text)
 			}
 		})
+	}
+}
+
+func TestDuplicatePillAuthoredSpaces(t *testing.T) {
+	f := newCompletionInputTest(t)
+	f.opts.VerbatimWrap = prop.True
+	var changed string
+	f.opts.OnTextChange = func(text string) { changed = text }
+	f.state.ReplaceDraft("Hello[[name]]! Please keep [[name]] here")
+	f.remount()
+	f.editor.ReplaceText(0, math.MaxInt, "Please keep \u00a0[[name]]\u00a0 there")
+	f.Frame()
+	if f.state.Text != "Please keep [[name]] there" || changed != f.state.Text {
+		t.Fatalf("text %q callback %q", f.state.Text, changed)
 	}
 }

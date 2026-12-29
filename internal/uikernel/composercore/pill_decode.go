@@ -274,8 +274,8 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 			mask[i-start] = true
 		}
 	}
-	searchFrom := start
-	for _, sp := range p.Spans {
+	searchFrom, nextSpan := start, 0
+	for i, sp := range p.Spans {
 		left, right := sp.PillDisplayRuneStart, sp.PillDisplayRuneEnd-1
 		if !sp.Padded || right < start || left >= oldEnd {
 			continue
@@ -320,7 +320,23 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 				wrappers = indexWrappers(newMid, start)
 			}
 			pill := oldRunes[left : right+1]
-			if idx := wrappers.find(newRunes[:newEnd], pill, searchFrom, &exactBudget); idx >= 0 {
+			// A later aligned pill owns its wrapper and its outer spaces.
+			// Keep the lookahead monotonic across consecutive deleted pills.
+			limit := newEnd
+			if match != nil {
+				for nextSpan = max(nextSpan, i+1); nextSpan < len(p.Spans); nextSpan++ {
+					next := p.Spans[nextSpan]
+					if !next.Padded {
+						continue
+					}
+					first := match(next.PillDisplayRuneStart + 1)
+					if first > 0 && newRunes[first-1] == PillInnerPad {
+						limit = min(limit, first-1)
+						break
+					}
+				}
+			}
+			if idx := wrappers.find(newRunes[:limit], pill, searchFrom, &exactBudget); idx >= 0 {
 				newLeft = idx
 				newRight = newLeft + len(pill) - 1
 			}
