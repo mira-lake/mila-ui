@@ -222,6 +222,15 @@ func (d *RangeDrag) Update(in RangeDragInput) RangeDragResult {
 			d.knob = RangeSelectThumb(xVal, low, high)
 		}
 		d.pending = low == high
+		// A tie between adjacent stops cannot move inward without collapsing
+		// the range. Wait for the same directional step as overlapping thumbs.
+		if hit < 0 && low < high && in.Step > 0 {
+			if n, exact := gridIndex(high, low, in.Step); exact && n == 1 {
+				lowX := ThumbCenterX(0, in.Width, in.Inset, VisualFraction(low, minVal, maxVal, in.RTL))
+				highX := ThumbCenterX(0, in.Width, in.Inset, VisualFraction(high, minVal, maxVal, in.RTL))
+				d.pending = in.LocalX == (lowX+highX)/2
+			}
+		}
 		d.overlapGrab = d.pending && hit >= 0
 		d.startValue = low
 	}
