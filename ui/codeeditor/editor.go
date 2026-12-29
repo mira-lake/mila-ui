@@ -95,6 +95,8 @@ type view struct {
 	completion      *editor.CompletionMenu
 	requested       source
 	syncedVer       uint64
+	beforeBuffer    *editor.Buffer
+	beforeMark      editor.Snapshot
 }
 
 type owner struct {
@@ -135,7 +137,19 @@ func (v *view) readOnly() bool {
 	return prop.BoolOr(v.o.ReadOnly, v.st.ReadOnly)
 }
 
-func (v *view) saveDisabled() bool     { return v.st.Composing() || prop.ReadBool(v.o.SaveDisabled) }
+func bufferComposing(st *editor.State) bool {
+	if st.Composing() {
+		return true
+	}
+	for other := range mounted {
+		if other != st && other.Buffer == st.Buffer && other.Composing() {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *view) saveDisabled() bool     { return bufferComposing(v.st) || prop.ReadBool(v.o.SaveDisabled) }
 func (v *view) text(key string) string { return i18n.TextFor(i18n.ResolveLocaleIn(v.c), key, nil) }
 
 func (v *view) title() string {

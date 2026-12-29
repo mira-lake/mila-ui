@@ -291,8 +291,18 @@ func (v *view) bindInput(root ui.Element) {
 	// Losing focus while a tool is held invalidates the press, even if
 	// the input is re-enabled before the next layout.
 	root.OnFocusLeave(func() { v.generation++ })
+	ui.Watch(v.st.Composing, func(active, _ bool) {
+		if !active {
+			v.beforeBuffer = nil
+			v.beforeMark = editor.Snapshot{}
+		}
+	})
 	var pending bool
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputCompose && ev.Text != "" && v.st.Focused() && !v.st.ReadOnly && !v.st.Composing() {
+			v.beforeBuffer = v.st.Buffer
+			v.beforeMark = v.st.Buffer.Snapshot()
+		}
 		if v.completion != nil && !v.completionValid() {
 			v.closeCompletion()
 		}

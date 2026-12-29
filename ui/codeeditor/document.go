@@ -294,7 +294,22 @@ func (d *FileDocument) dirtyNow() bool {
 // Protected reports whether a local draft, active save or unknown save outcome
 // prevents a read from automatically replacing the editor buffer.
 func (d *FileDocument) Protected() bool {
-	return d.Dirty() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown
+	return d.Dirty() || d.composingDraft() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown
+}
+
+// Provisional text can match the baseline even when the selection it
+// replaced was dirty. Compare against the current baseline, since a save
+// can finish while the input method is open.
+func (d *FileDocument) composingDraft() bool {
+	for st, v := range mounted {
+		if st.Buffer != d.Editor.Buffer || !st.Composing() {
+			continue
+		}
+		if st != &d.Editor || v.beforeBuffer != st.Buffer || !codechrome.SnapshotTextEquals(v.beforeMark, d.baseline) {
+			return true
+		}
+	}
+	return false
 }
 
 // Editable reports whether the adopted file is complete, writable UTF-8 text
@@ -355,9 +370,16 @@ func (d *FileDocument) setDisk(s FileSnapshot) {
 	d.Code.Buffer.SetLanguage(lang)
 }
 
-func (d *FileDocument) adopt(s FileSnapshot) {
+func (d *FileDocument) adopt(s FileSnapshot) bool {
 	if v := mounted[&d.Editor]; v != nil {
+		// Ending input can synchronously blur the view and run host callbacks.
+		rev, read := d.revision.Peek(), d.read
+		buf, code := d.Editor.Buffer, d.Code.Buffer
+		version := buf.Version()
 		v.endComposition(false)
+		if d.closed || d.revision.Peek() != rev || d.read != read || d.Editor.Buffer != buf || d.Code.Buffer != code || buf.Version() != version {
+			return false
+		}
 		v.closeCompletion()
 	} else if d.Editor.Buffer != nil {
 		d.Editor.ShowCompletions(0, nil)
@@ -382,6 +404,7 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 	d.baseline = normalized
 	d.Feedback = status.Unchanged
 	d.Conflict = nil
+	return true
 }
 
 // ApplyRead rejects late identities; failed refresh keeps the prior disk and draft.
@@ -391,29 +414,35 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 		return false
 	}
 	d.read = FileRead{}
-	defer d.Refresh()
+
 	if s.State == FileReadFailed {
 		d.ReadError = s.Detail
 		if d.Disk.State == FileWaiting {
 			d.Disk = s
 		}
+		d.Refresh()
 		return true
 	}
-	d.ReadError = ""
-	if d.dirtyNow() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown {
+	if ui.Untrack(func() bool { return d.Protected() }) {
+		d.ReadError = ""
 		if s.Version == d.Disk.Version && s.Text == d.Disk.Text && s.State == d.Disk.State {
 			d.setDisk(s)
 			if d.Conflict != nil {
 				d.Conflict = nil
 				d.detailMessage.set(&d.Detail, "", "")
 			}
+			d.Refresh()
 			return true
 		}
 		d.Conflict = &s
 		d.detailMessage.set(&d.Detail, docConflict, "")
+		d.Refresh()
 		return true
 	}
-	d.adopt(s)
+	if !d.adopt(s) {
+		return false
+	}
+	d.Refresh()
 	return true
 }
 
@@ -423,7 +452,7 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 // The host owns I/O; later typing stays local.
 // Submitted bytes preserve the adopted file's CRLF convention when present.
 func (d *FileDocument) BeginSave() (FileSave, bool) {
-	if !d.editableNow() || ui.Untrack(d.Editor.Composing) || !d.dirtyNow() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown || d.Conflict != nil {
+	if !d.editableNow() || ui.Untrack(func() bool { return bufferComposing(&d.Editor) }) || !d.dirtyNow() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown || d.Conflict != nil {
 		return FileSave{}, false
 	}
 	text := d.Editor.Buffer.String()
@@ -512,7 +541,9 @@ func (d *FileDocument) Discard() bool {
 	if d.Conflict != nil {
 		s = *d.Conflict
 	}
-	d.adopt(s)
+	if !d.adopt(s) {
+		return false
+	}
 	d.Refresh()
 	return true
 }
