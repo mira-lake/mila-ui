@@ -20,9 +20,22 @@ type fileEdits struct {
 
 // Rich preedit is virtual, but its first event can delete a selection.
 // Keep the committed text available to a receipt or a departing tab.
-func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element) {
+func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element, changed func(string, bool)) {
 	c := ui.Current()
 	mount.ObserveInput(handle, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputCompose && ev.Text == "" && e.richBefore != nil {
+			// Cancellation can leave a deletion without a final edit event.
+			// A following commit owns the notification if it advances the document.
+			before, doc := e.richBefore, md.Document()
+			version := doc.Version()
+			c.Post(func() {
+				if handle.Valid() && md.Mode() == markdowneditor.ModeRich && md.Document() == doc && doc.Version() == version && !md.Composing() {
+					if text := md.Markdown(); text != *before {
+						changed(text, true)
+					}
+				}
+			})
+		}
 		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose && ev.Text == "" {
 			e.richBefore = nil
 			return
@@ -36,10 +49,7 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 		if !c.WindowActive().Peek() || c.WindowHidden().Peek() || !c.FocusTakesText() {
 			return
 		}
-		a, b := md.Document().Selection()
-		if a == b {
-			return
-		}
+		// An input method can replace an explicit range even at a caret.
 		text := md.Markdown()
 		e.richBefore = &text
 		// Capture precedes the editor's decision. Revoke a rejected

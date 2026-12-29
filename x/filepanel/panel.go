@@ -446,14 +446,22 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		stage := ui.Box().Key("body-stage").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
 		dir := mount.WatchDirection(c, stage)
 		stage.Children(func() {
-			mount.KeyedInt(func() int {
+			bodyKey := ui.NewSignal(0).OwnedWrite()
+			readers.WatchInt(func() int {
 				mode := snapMemo.Get().bodyMode
 				dirBit := 0
 				if dir.Get() == ui.RightToLeft {
 					dirBit = 1
 				}
 				return (mode << 1) | dirBit
-			}, func(packed int) {
+			}, func(packed, _ int) {
+				// A tree swap can replace the source editor without changing documents.
+				if state.composing() {
+					state.discardPreedit()
+				}
+				bodyKey.Set(packed)
+			})
+			mount.KeyedInt(bodyKey.Get, func(packed int) {
 				bodyMode := packed >> 1
 				parentDir := ui.LeftToRight
 				if packed&1 != 0 {

@@ -136,7 +136,7 @@ func renderFileViewMarkdown(
 			},
 			OnSave: saveMD,
 		}).Key("file-view-md").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(fullH))
-		state.watchRichComposition(&state.Markdown, handle)
+		state.watchRichComposition(&state.Markdown, handle, changed)
 		state.watchComposition(state.Markdown.SourceState(), handle, func() {
 			if o.RetainOnUnmount {
 				state.preComposeMDSource = captureCodePosition(state.Markdown.SourceState(), retainedCodePosition{})

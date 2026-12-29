@@ -237,7 +237,7 @@ func renderFilesMarkdownViewer(
 		OnChange:    onChange,
 		OnSave:      onSave,
 	}).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(func() s.Length { return s.Px(readH()) })).Key("file-md")
-	state.watchRichComposition(&state.Markdown, handle)
+	state.watchRichComposition(&state.Markdown, handle, changed)
 	state.watchComposition(state.Markdown.SourceState(), handle, func() { state.cancelAutoSave() }, func(edited bool) {
 		changed(readers.UntrackValue(func() string { return state.Markdown.Markdown() }), edited)
 		if state.reveal.pending(snapReader.Peek().data.Document) {
