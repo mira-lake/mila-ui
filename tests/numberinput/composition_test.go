@@ -272,3 +272,30 @@ func TestDecimalHostRejection(t *testing.T) {
 		t.Fatalf("after rejection: %q", got)
 	}
 }
+
+func TestNumberSubmitValidation(t *testing.T) {
+	for _, tc := range []struct {
+		start, draft, want string
+		mods               ui.Modifiers
+	}{
+		{"5", "6", "6", ui.Shift}, {"5", "x", "", ui.Shift}, {"broken", "", "", 0},
+	} {
+		t.Run(tc.start+tc.draft, func(t *testing.T) {
+			v := ui.NewSignal(tc.start)
+			var submitted string
+			f := newCompositionTest(t, "Count", func() {
+				numberinput.NumberInput(v, numberinput.NumberOptions{Label: prop.Str("Count")}).OnSubmit(func() { submitted = v.Peek() })
+			})
+			if tc.draft == "" {
+				f.Key(0, ui.KeyEscape)
+			} else {
+				f.Key(ui.Ctrl, ui.KeyA)
+				f.Type(tc.draft)
+			}
+			f.Key(tc.mods, ui.KeyEnter)
+			if submitted != tc.want {
+				t.Fatalf("submitted %q, want %q", submitted, tc.want)
+			}
+		})
+	}
+}

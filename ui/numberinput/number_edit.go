@@ -150,7 +150,7 @@ func (a *numberActions) bindEditor(
 	}
 
 	enterCommitted := false
-	// Suppress IME candidate keys on the editor and commit unmodified Enter
+	// Suppress IME candidate keys on the editor and commit Enter (including Shift+Enter)
 	// before native OnSubmit runs, blocking OnSubmit on invalid drafts while
 	// letting valid commits run caller OnSubmit with the committed signal value.
 	ed.Element.OnKey(func(ev ui.KeyEvent) bool {
@@ -164,9 +164,10 @@ func (a *numberActions) bindEditor(
 			}
 			return false
 		}
-		if ev.Key == ui.KeyEnter && ev.Mods == 0 {
+		if ev.Key == ui.KeyEnter && ev.Mods&^ui.Shift == 0 {
+			// Restoring an invalid host ends editing but leaves the editor focused.
 			if !a.active() || !b.core.Editing() || !mount.FocusedEnabled(ed.Element, a.disabled) {
-				return false
+				return b.core.Fault() != inputcore.FaultNone
 			}
 			endEdit(true)
 			enterCommitted = true
