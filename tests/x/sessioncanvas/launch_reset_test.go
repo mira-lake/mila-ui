@@ -42,3 +42,36 @@ func TestLaunchResetWhileIdle(t *testing.T) {
 		})
 	}
 }
+
+func TestLaunchResetDuringBatchedSwitch(t *testing.T) {
+	for _, initial := range []bool{true, false} {
+		var state sessioncanvas.LaunchState
+		active := ui.NewSignal(initial)
+		ended := 0
+		tt := panelTester(t, func() {
+			ui.Column().Children(func() {
+				ui.Button("Switch").OnClick(func() {
+					active.Set(!initial)
+					state.Reset()
+					active.Set(initial)
+				})
+				sessioncanvas.LaunchCanvas(&state, sessioncanvas.LaunchCanvasOptions{
+					Active:          active.Get,
+					Title:           func() { ui.Text("Start") },
+					SessionView:     func() { ui.Text("Session") },
+					OnTransitionEnd: func() { ended++ },
+				})
+			})
+		}, 560, 360, ui.TesterOptions{})
+		tt.Frame()
+		clickNamed(t, tt, "Switch")
+		tt.Advance(time.Second)
+		want := 0
+		if initial {
+			want = 1
+		}
+		if tt.HasText("Start") == initial || tt.HasText("Session") != initial || ended != want {
+			t.Errorf("active=%v start=%v session=%v ended=%d", initial, tt.HasText("Start"), tt.HasText("Session"), ended)
+		}
+	}
+}

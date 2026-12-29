@@ -216,7 +216,10 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 		return true
 	})
 	loop.Stop()
+	resetSeq := ui.NewSignal(0)
 	state.reset = func() {
+		// Active can change back to its previous value before the batch ends.
+		resetSeq.Set(resetSeq.Peek() + 1)
 		loop.Stop()
 		pending = false
 		wasActive = active.Peek()
@@ -238,7 +241,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 		launchBitInView    = 1 << 5
 	)
 	readers.WatchInt(func() int {
-		bits := 0
+		bits := resetSeq.Get() << 6
 		if active.Get() {
 			bits |= launchBitActive
 		}
