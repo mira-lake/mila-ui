@@ -641,3 +641,16 @@ func TestRecorderExitInput(t *testing.T) {
 		})
 	}
 }
+
+func TestRecorderOnlyTabStop(t *testing.T) {
+	for _, mods := range []ui.Modifiers{0, ui.Shift} {
+		var state shortcut.RecorderState
+		h := testkit.New(t, func() { shortcut.Recorder(ui.NewSignal(shortcut.Chord{}), &state, shortcut.RecorderOptions{}) })
+		state.Start()
+		h.Frame()
+		h.Key(mods, ui.KeyTab)
+		if state.Recording() {
+			t.Errorf("Tab with mods %v left capture active", mods)
+		}
+	}
+}

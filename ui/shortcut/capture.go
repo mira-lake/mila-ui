@@ -85,6 +85,8 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 	}
 	if state.recordingPeek() {
 		if ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
+			// Focus can wrap to this trigger when it is the only tab stop.
+			state.Cancel()
 			return false
 		}
 		accept := func(ch shortcutcore.Chord) { st.acceptCapturedChord(ch) }
