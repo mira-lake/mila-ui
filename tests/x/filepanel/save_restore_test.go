@@ -148,3 +148,26 @@ func TestQueuedSaveOnReattach(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadingRemountKeepsUndo(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := mountPanelDocument(t, &filepanel.Document{Path: path, Revision: "1", Content: "A", Draft: new("B")}, false, 760)
+			w.replace("A")
+			w.visible.Set(false)
+			w.Frame()
+			w.selectDocument(&filepanel.Document{Path: path, Loading: true})
+			w.visible.Set(true)
+			w.Frame()
+			w.selectDocument(w.doc.Peek())
+			if got := w.panelText(path); got != "A" {
+				t.Fatalf("before undo %q", got)
+			}
+			clickEditorBody(t, w.Tester, path)
+			w.Key(ui.Cmd, ui.KeyZ)
+			if w.panelText(path) != "B" {
+				t.Fatalf("after undo %q", w.panelText(path))
+			}
+		})
+	}
+}

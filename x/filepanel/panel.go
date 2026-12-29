@@ -726,7 +726,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
 	state.reconcileSave(data.Document)
-	state.save.syncHistory(data.OpenFiles)
+	state.save.syncHistory(resolveOpenFiles(data))
 	q := state.save.queue
 	data.Document = state.save.releaseDrafts(data.Document)
 	doc := data.Document
