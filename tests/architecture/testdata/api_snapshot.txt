@@ -5791,6 +5791,7 @@ pkg ui/searchresults
     method (*State) Apply(request Request, batch Batch) bool
     method (*State) Begin(query string) Request
     method (*State) FocusQuery()
+    method (*State) FocusResults()
     method (*State) Loading() bool
     method (*State) Query() string
     method (*State) RanQuery() string

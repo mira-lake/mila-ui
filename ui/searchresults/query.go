@@ -67,10 +67,6 @@ func (v *panelView) searchBar() {
 				st.input = ui.Element{}
 			}
 		})
-		if st.focusQuery {
-			field.AutoFocus()
-			st.focusQuery = false
-		}
 		keys := overlay.TrackPreedit(field, hub)
 		// Undo and redo can publish text without a native change notice.
 		ui.Watch(st.query.Get, func(_, _ string) { st.edited() })

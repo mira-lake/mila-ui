@@ -38,8 +38,8 @@ func TestSearchResultsHostFlow(t *testing.T) {
 		t.Fatal("open did not adopt original object and location")
 	}
 	mustClick(t, tt, "← Search results")
-	if !tt.Focused("Search files") {
-		t.Fatal("return did not restore search input focus")
+	if !tt.Focused("Text matches") {
+		t.Fatal("return did not restore list focus")
 	}
 	mustClick(t, tt, "Search and commands…")
 	if !tt.Focused("Command palette") {
@@ -345,4 +345,28 @@ func renderSearchResults(d *searchResultsDemo, width float32, reduced bool) {
 		policy = ui.NewSignal(true)
 	}
 	renderSearchResultsWithStyle(d, width, policy, codeblock.CodeStyleAuto, nil)
+}
+
+func TestSearchResultsSourceReturnAdvances(t *testing.T) {
+	for _, narrow := range []bool{false, true} {
+		d := newSearchResultsDemo()
+		d.Narrow.Set(narrow)
+		tt := newGalleryTester(t, func() { renderSearchResults(d, 900, true) }, 920, 650)
+		tt.SetLocale("en")
+		tt.Frame()
+		rows := d.Search.Results()
+		mustClick(t, tt, "Search files")
+		tt.Key(0, ui.KeyDown)
+		if narrow {
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+		}
+		mustClick(t, tt, "Open source ↗")
+		mustClick(t, tt, "← Search results")
+		tt.Key(0, ui.KeyDown)
+		if got, ok := d.Search.Selected(); !ok || got.ID() != rows[1].ID() {
+			t.Errorf("narrow=%t: first Down after return selected %q", narrow, got.ID())
+		}
+		tt.Close()
+	}
 }

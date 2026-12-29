@@ -164,6 +164,9 @@ func Panel(st *State, o Options) ui.Element {
 	v.selDoc = ui.NewMemo(func() *Document { st.track(); st.query.Get(); return st.selection().hit.document })
 
 	ui.OnCleanup(func() {
+		if st.panel == v {
+			st.panel = nil
+		}
 		v.list = ui.Element{}
 		v.right = ui.Element{}
 		v.backButton = ui.Element{}
@@ -234,6 +237,15 @@ func Panel(st *State, o Options) ui.Element {
 		})
 		v.hints()
 	})
+	st.panel = v
+	if target := st.pendingFocus; target != focusNone {
+		st.pendingFocus = focusNone
+		if target == focusResults && ui.Untrack(func() bool { return st.canFocusResults(false) }) {
+			v.list.AutoFocus()
+		} else {
+			st.input.AutoFocus()
+		}
+	}
 	return root
 }
 

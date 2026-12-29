@@ -80,9 +80,14 @@ func (v *panelView) back() {
 	if !v.available() {
 		return
 	}
+	v.focusList(true)
+}
+
+// Local navigation can browse partial batches as they arrive.
+func (v *panelView) focusList(allowLoading bool) {
 	v.preview.Set(false)
 	ui.Flush()
-	if _, ok := v.state.Selected(); ok {
+	if v.state.canFocusResults(allowLoading) {
 		v.list.Focus()
 	} else {
 		v.state.input.Focus()

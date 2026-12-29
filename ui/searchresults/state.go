@@ -31,6 +31,14 @@ type Batch struct {
 	Error string
 }
 
+type focusTarget uint8
+
+const (
+	focusNone focusTarget = iota
+	focusQuery
+	focusResults
+)
+
 // State retains one window's editable query, accepted batch and selection.
 // Use a separate State for each panel. The zero value is ready for use.
 // Hiding a panel retains its owner; call Reset to clear the active request and
@@ -54,7 +62,8 @@ type State struct {
 	searchGen, hitGen       uint64
 	inputEpoch              uint64 // Invalidates held submit and retry gestures, even before the first search.
 	input                   ui.Element
-	focusQuery              bool
+	panel                   *panelView
+	pendingFocus            focusTarget
 }
 
 func (s *State) init() {
@@ -318,7 +327,7 @@ func (s *State) Reset() {
 		s.results == nil && s.keyStrs == nil && s.hitGens == nil &&
 		s.byID == nil && s.byKey == nil && s.byDocument == nil &&
 		s.selected == -1 &&
-		!s.loading && !s.complete && !s.focusQuery &&
+		!s.loading && !s.complete && s.pendingFocus == focusNone &&
 		s.failure == "" && s.ran == "" {
 		return
 	}
@@ -328,7 +337,7 @@ func (s *State) Reset() {
 	s.results, s.keyStrs, s.hitGens, s.byID, s.byKey = nil, nil, nil, nil, nil
 	s.byDocument = nil
 	s.selected = -1
-	s.loading, s.complete, s.focusQuery = false, false, false
+	s.loading, s.complete, s.pendingFocus = false, false, focusNone
 	s.failure, s.ran = "", ""
 	s.serial++
 	s.batch++
@@ -338,10 +347,31 @@ func (s *State) Reset() {
 // FocusQuery focuses the native query field after a workspace handoff.
 // A request made before mount is applied when the field is created.
 func (s *State) FocusQuery() {
+	s.focus(focusQuery)
+}
+
+// FocusResults returns to the list without changing the selected hit, leaving
+// the preview on narrow panels. Empty, loading and edited searches focus the
+// query instead. Before mount, only the last FocusQuery or FocusResults request
+// takes effect, once on mount. Reset cancels a pending request.
+func (s *State) FocusResults() {
+	s.focus(focusResults)
+}
+
+func (s *State) focus(target focusTarget) {
 	ui.Flush()
-	if s.input.Valid() {
-		s.input.Focus()
-	} else {
-		s.focusQuery = true
+	if s.panel == nil {
+		s.pendingFocus = target
+		return
 	}
+	if target == focusResults {
+		s.panel.focusList(false)
+	} else {
+		s.input.Focus()
+	}
+}
+
+func (s *State) canFocusResults(allowLoading bool) bool {
+	_, ok := s.Selected()
+	return ok && (allowLoading || !s.loading)
 }

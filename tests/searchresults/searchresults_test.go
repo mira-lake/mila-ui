@@ -1253,3 +1253,44 @@ func TestFocusHintsAndWidening(t *testing.T) {
 		t.Error("incorrect query actions")
 	}
 }
+
+func TestFocusResultsRequests(t *testing.T) {
+	rows := hits(t, searchresults.NewDocument("doc", "1", "file", "file", "hit hit hit"), "hit")
+	for _, mode := range []string{"results", "query", "reset", "empty", "edited", "loading"} {
+		t.Run(mode, func(t *testing.T) {
+			var st searchresults.State
+			st.Apply(st.Begin("hit"), searchresults.Batch{Results: rows, Complete: mode != "loading"})
+			st.Select(rows[1].ID())
+			st.FocusQuery()
+			st.FocusResults()
+			switch mode {
+			case "query":
+				st.FocusQuery()
+			case "reset":
+				st.Reset()
+			case "empty":
+				st.Apply(st.Begin("absent"), searchresults.Batch{Complete: true})
+			case "edited":
+				st.SetQuery("changed")
+			}
+			h := testkit.New(t, func() { searchresults.Panel(&st, searchresults.Options{}) }, testkit.WithSize(900, 560))
+			h.SetLocale("en")
+			h.Frame()
+			if mode == "results" {
+				if !h.Focused("Text matches") {
+					t.Fatal("pending list focus was lost")
+				}
+				h.Key(0, ui.KeyDown)
+				if r, ok := st.Selected(); !ok || r.ID() != rows[2].ID() {
+					t.Fatal("lost selection on focus")
+				}
+			} else if mode == "reset" {
+				if h.Focused("Text matches") || h.Focused("Search files") {
+					t.Fatal("reset retained pending focus")
+				}
+			} else if !h.Focused("Search files") {
+				t.Fatal("expected query focus")
+			}
+		})
+	}
+}

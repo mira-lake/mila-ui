@@ -351,7 +351,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 			r := d.reader(doc)
 			ui.Column().Key("destination").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
 				ui.Row().Key("source-tools").Style(style.Width(style.Fill), style.Height(36), style.Gap(8), style.Align(style.Center)).Children(func() {
-					button.Button(label("Return"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { d.Opened.Set(nil); d.Search.FocusQuery() })
+					button.Button(label("Return"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { d.Opened.Set(nil); d.Search.FocusResults() })
 					ui.Box().Style(style.Width(1), style.Height(14), style.NoShrink(true), theme.Style(func(t *theme.Tokens) style.Attr {
 						if t.Mode == theme.AppearanceBlack {
 							return style.Background(style.Palette.Border)
