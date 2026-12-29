@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -93,6 +94,11 @@ func Ring(o RingOptions) ui.Element {
 	}
 
 	if interactive {
+		generation := mount.OwnerGeneration(func() bool { return avail.Get().CanAct() })
+		blocked := mount.GuardPassiveRelease(root, func() func() bool {
+			start := generation()
+			return func() bool { return start == generation() }
+		})
 		root.OnPress(func(down bool) {
 			pressed = down
 			if canvas.Valid() {
@@ -100,7 +106,8 @@ func Ring(o RingOptions) ui.Element {
 			}
 		})
 		root.OnClick(func() {
-			if !alive || !avail.Peek().CanAct() {
+			a := avail.Peek()
+			if !alive || blocked() || root.Shown().Empty() || a.Disabled || a.Inactive || a.Hidden {
 				return
 			}
 			o.OnClick()

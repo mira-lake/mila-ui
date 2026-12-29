@@ -24,8 +24,13 @@ const passiveClick clickMode = rootClick + 1
 // GuardPassiveRelease guards a native control without installing OnPointer,
 // which would take vertical drags away from the surrounding scroll view.
 // It uses the control's input observer and consumes a rejected click once.
-func GuardPassiveRelease(btn ui.Element) func() bool {
-	guard := newPressGuard(btn, passiveClick, nil, nil)
+// An optional capture snapshots the target on pointer or Space press.
+func GuardPassiveRelease(btn ui.Element, capture ...func() func() bool) func() bool {
+	var snapshot func() func() bool
+	if len(capture) > 0 {
+		snapshot = capture[0]
+	}
+	guard := newPressGuard(btn, passiveClick, snapshot, nil)
 	return func() bool { return guard.consumeBlocked() }
 }
 
@@ -56,6 +61,50 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 			p.valid = ui.Untrack(capture)
 		}
 		return p
+	}
+	if capture != nil || unavailable != nil {
+		// Pointer and Space share one native pressed bit. A second press
+		// may have no OnPress edge, so follow keys while focused instead.
+		g.spaceHeld = func() bool { return c.KeyDown(ui.KeySpace) }
+		ui.Untrack(c.KeysDown)
+		const (
+			keyFocused = 1 << iota
+			keySpace
+		)
+		readers.WatchFunc(func() int {
+			if !btn.Focused() {
+				return 0
+			}
+			if g.spaceHeld() {
+				return keyFocused | keySpace
+			}
+			return keyFocused
+		}, func(now, prev int) {
+			nowFocused, prevFocused := now&keyFocused != 0, prev&keyFocused != 0
+			nowSpace, prevSpace := now&keySpace != 0, prev&keySpace != 0
+			// A release listener can move focus before the native click.
+			if nowFocused && prevFocused {
+				g.pending = press{}
+			}
+			if !nowFocused || !prevFocused {
+				// A new binding can inherit a held key on a focused button.
+				// Reject its release without capturing the replacement target.
+				g.space = press{started: nowFocused && nowSpace}
+			} else if nowSpace && !prevSpace {
+				g.space = begin()
+				g.space.focused = true
+			} else if !nowSpace && prevSpace {
+				// Native activation follows key-up synchronously. If OnKey
+				// consumed Space there is no click to consume the snapshot.
+				c.Post(func() {
+					if g.alive && g.space.started && !ui.Untrack(g.spaceHeld) {
+						g.space = press{}
+					}
+				})
+			} else if !nowSpace {
+				g.space = press{}
+			}
+		}, nil)
 	}
 	if mode == passiveClick {
 		g.observePassive(c, begin)
@@ -90,49 +139,6 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 				g.pointer.active = false
 			}
 		})
-	}
-	if capture != nil || unavailable != nil {
-		// Pointer and Space share one native pressed bit. A second press
-		// may have no OnPress edge, so follow keys while focused instead.
-		g.spaceHeld = func() bool { return c.KeyDown(ui.KeySpace) }
-		ui.Untrack(c.KeysDown)
-		const (
-			keyFocused = 1 << iota
-			keySpace
-		)
-		readers.WatchFunc(func() int {
-			if !btn.Focused() {
-				return 0
-			}
-			if g.spaceHeld() {
-				return keyFocused | keySpace
-			}
-			return keyFocused
-		}, func(now, prev int) {
-			nowFocused, prevFocused := now&keyFocused != 0, prev&keyFocused != 0
-			nowSpace, prevSpace := now&keySpace != 0, prev&keySpace != 0
-			// A release listener can move focus before the native click.
-			if nowFocused && prevFocused {
-				g.pending = press{}
-			}
-			if !nowFocused || !prevFocused {
-				// Acquiring focus while Space is already held is not a press.
-				g.space = press{}
-			} else if nowSpace && !prevSpace {
-				g.space = begin()
-				g.space.focused = true
-			} else if !nowSpace && prevSpace {
-				// Native activation follows key-up synchronously. If OnKey
-				// consumed Space there is no click to consume the snapshot.
-				c.Post(func() {
-					if g.alive && g.space.started && !ui.Untrack(g.spaceHeld) {
-						g.space = press{}
-					}
-				})
-			} else if !nowSpace {
-				g.space = press{}
-			}
-		}, nil)
 	}
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		if !g.alive {

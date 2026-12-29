@@ -135,7 +135,7 @@ func Center(state *State, o Options) ui.Element {
 		if !state.Open.Peek() {
 			return false
 		}
-		if tr.disabled() || !visible.Peek() {
+		if tr.disabled() || tr.anchor.Shown().Empty() {
 			state.Open.Set(false)
 			return false
 		}
@@ -204,7 +204,7 @@ func (v *inbox) render(panelSize ui.Reader[ui.Size]) {
 			return
 		}
 		v.reveal = nil
-		v.scroll.ScrollTo(0, 0)
+		v.viewport.ScrollTo(0, 0)
 	})
 	// A centered anchor can leave much less room than the window height.
 	short := ui.NewMemo(func() bool {
@@ -252,7 +252,7 @@ func (v *inbox) render(panelSize ui.Reader[ui.Size]) {
 			})
 			closeBtn := button.IconButton(func() string { return l.Get().close }, icons.X(), v.quiet()).
 				Style(s.Size(26), paintutil.ControlRadius(v.tokens), paintutil.MutedText(v.tokens))
-			bindActivate(closeBtn, nil, v.live, func() { st.Open.Set(false); v.anchor.Focus() })
+			bindActivate(closeBtn, false, nil, v.live, func() { st.Open.Set(false); v.anchor.Focus() })
 		})
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(s.MinWidth(126), s.Shrink(1), s.Padding(2), s.Gap(2), paintutil.Inset(v.tokens)).Children(func() {
@@ -334,7 +334,7 @@ func (v *inbox) batch(clear bool, short func() bool) {
 			return ""
 		})
 	}
-	bindActivate(b, nil, v.live, func() {
+	bindActivate(b, false, nil, v.live, func() {
 		if !disabled() {
 			v.opts.OnIntent(Intent{IDs: slices.Clone(ids()), Read: !clear, Remove: clear})
 		}
@@ -378,10 +378,10 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 		}
 		return s.Radius(t.Radius.Control)
 	})).AccessSelected(selected)
-	bindActivate(b, nil, v.live, func() {
+	bindActivate(b, false, nil, v.live, func() {
 		v.reveal = nil
 		st.UnreadOnly.Set(unread)
-		v.scroll.ScrollTo(0, 0)
+		v.viewport.ScrollTo(0, 0)
 	})
 	return b
 }

@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -168,7 +169,7 @@ func renderBellTrigger(readCount func() int, o BellButtonOptions, open *ui.Signa
 		icon = ui.Box().Style(s.Size(m.iconSize), s.NoShrink(true)).AccessHidden(true)
 		renderMotion(icon, m, count.Get, o.Variant, t, active, reduce, inView, unavailable, open != nil)
 	})
-	cancel := bindActivate(anchor, nil, func() bool { return !unavailable() && inView.Peek() }, func() {
+	cancel := bindActivate(anchor, false, nil, func() bool { return !unavailable() && !anchor.Shown().Empty() }, func() {
 		if o.OnClick != nil {
 			o.OnClick()
 		}
@@ -186,11 +187,12 @@ func renderBellTrigger(readCount func() int, o BellButtonOptions, open *ui.Signa
 // Each button owns a generation shared by concurrent pointer and Space
 // presses. Retire both before invoking a callback that may replace the data.
 // A directional action also tracks changes to the fact it was based on.
-func bindActivate(el ui.Element, revision func() uint64, available func() bool, action func()) func() {
+func bindActivate(el ui.Element, inScroll bool, revision func() uint64, available func() bool, action func()) func() {
 	var generation uint64
 	cancel := func() { generation++ }
 	// Focus may move into the anchored panel without leaving its scope.
-	readers.WatchBool(el.Focused, func(now, before bool) {
+	inView := el.InView(ui.InViewOptions{})
+	readers.WatchBool(func() bool { return el.Focused() && inView.Get() }, func(now, before bool) {
 		if before && !now {
 			cancel()
 		}
@@ -198,15 +200,22 @@ func bindActivate(el ui.Element, revision func() uint64, available func() bool, 
 	el.OnKey(func(k ui.KeyEvent) bool {
 		return k.Mods == 0 && k.Repeat && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace)
 	})
-	button.BindClick(el, func() func() bool {
+	capture := func() func() bool {
 		pressed := generation
 		var version uint64
 		if revision != nil {
 			version = revision()
 		}
 		return func() bool { return generation == pressed && (revision == nil || version == revision()) }
-	}, func() {
-		if available() {
+	}
+	var blocked func() bool
+	if inScroll {
+		blocked = mount.GuardPassiveRelease(el, capture)
+	} else {
+		blocked = mount.GuardTargetRelease(el, capture)
+	}
+	el.OnClick(func() {
+		if !blocked() && available() {
 			cancel()
 			action()
 		}

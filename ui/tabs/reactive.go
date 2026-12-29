@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 var disabledLayoutStyle = s.Of(
@@ -185,8 +186,12 @@ func (st *tabsState) bindButtonClick(btn ui.Element, disabled func() bool, onCli
 	if !btn.Valid() || onClick == nil {
 		return
 	}
-	mount.BindGuardedClick(btn, func() bool {
-		return st.alive && btn.Valid() && !st.dis.syncNow() && (disabled == nil || !disabled())
+	shown := btn.InView(ui.InViewOptions{})
+	mount.BindAvailableRootClick(btn, readers.Pair[bool]{
+		Read: func() bool { return !shown.Get() || st.c.WindowHidden().Get() },
+		Sample: func() bool {
+			return !st.alive || btn.Shown().Empty() || st.c.WindowHidden().Peek() || st.dis.syncNow() || (disabled != nil && disabled())
+		},
 	}, onClick)
 }
 

@@ -66,6 +66,7 @@ type SwitchOptions struct {
 }
 
 type switchCore struct {
+	gesture           *switchGesture
 	el                ui.Element
 	tokens            ui.Reader[*theme.Tokens]
 	hasSignal         bool
@@ -285,6 +286,7 @@ func buildSwitchCore(on *ui.Signal[bool], o SwitchOptions, mode switchMode) *swi
 	}
 
 	return &switchCore{
+		gesture:           gesture,
 		el:                e,
 		tokens:            tokens,
 		hasSignal:         on != nil,
@@ -378,11 +380,6 @@ func (g *switchGesture) bind() {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			g.selfPressEvent = true
-			g.c.Post(func() {
-				if *g.alive {
-					g.selfPressEvent = false
-				}
-			})
 			g.clearSuppressedClick()
 			g.pointer = g.snapshot()
 			g.phase = gestureObserved
@@ -671,6 +668,8 @@ func (g *switchGesture) onPointerPress(ev ui.PointerEvent) {
 		return
 	}
 	if g.phase != gestureObserved {
+		// Hit slop reaches the switch directly, bypassing its observer leaf.
+		g.selfPressEvent = true
 		g.clearSuppressedClick()
 		g.pointer = g.snapshot()
 	}

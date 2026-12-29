@@ -65,6 +65,7 @@ func styleMenuButton(
 		cfg.SkipFocusRing = true
 		cfg.OverrideFace = buttonface.DisabledFaceOverride(face.IconOnly)
 	} else {
+		c := ui.Current()
 		effDis := buttonface.ObserveDisabled(p.Trigger)
 		probe := paintutil.DisabledProbe(p.Trigger)
 		// Layout changes wake the watcher. A fresh press can arrive before
@@ -78,15 +79,21 @@ func styleMenuButton(
 			Sample: func() bool { return readers.PeekBool(face.Busy) || disabled() },
 		}
 		ui.Show(open, func() {
+			// A native item can be chosen before disabled layout catches up.
+			recheck := func() {
+				if unavailable.Peek() {
+					open.Set(false)
+				}
+			}
+			probe.OnPressOutside(recheck)
+			readers.Watch(func() bool {
+				_ = c.KeysDown()
+				return false
+			}, recheck)
 			overlay.WatchAnchorWith(p.Trigger, overlay.WatchAnchorOptions{
 				Open:     open,
 				Disabled: unavailable,
 			})
-		})
-		readers.WatchBool(func() bool { return open.Get() && unavailable.Get() }, func(closeMenu, _ bool) {
-			if closeMenu {
-				open.Set(false)
-			}
 		})
 		cfg.ForcePressed = open
 	}
