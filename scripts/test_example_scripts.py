@@ -167,3 +167,62 @@ class ExampleScriptsTest(unittest.TestCase):
                 main()
             self.assertIn(' '.join(args), str(error.exception))
             self.assertIn('usage: check-doc-examples.py [official]', str(error.exception))
+
+    def test_doc_examples_static_checks_catch_missing_imports_and_stale_contracts(self):
+        ns = runpy.run_path(str(SCRIPTS/'check-doc-examples.py'))
+        check_static = ns['check_static_docs']
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for directory in (
+                'ui/menu',
+                'ui/markdown',
+                'x/sendbutton',
+                'x/session',
+                'docs/components',
+                '.agents/skills/mila-ui/references/components',
+            ):
+                (root/directory).mkdir(parents=True)
+            (root/'ui/menu/menu.go').write_text(
+                'package menu\n'
+                'type ActionItem struct {\n\tIcon *int\n}\n'
+                'type Options struct {\n\tFooter func() []int\n}\n'
+            )
+            (root/'ui/markdown/reader.go').write_text('package markdown\nfunc Reader() {}\n')
+            (root/'x/sendbutton/sendbutton.go').write_text(
+                'package sendbutton\nfunc Button() {}\n'
+            )
+            (root/'x/session/session.go').write_text(
+                'package session\n'
+                'type StatusOptions struct {\n\tUnread prop.Bool\n}\n'
+            )
+            (root/'docs/components/menu.md').write_text(
+                '```go\nimport (\n\t"github.com/mira-lake/mila-ui/ui/menu"\n)\n```\n'
+                '```go\nsendbutton.Button()\n_ = menu.ActionItem{LeadingIcon: nil}\n_ = menu.Options{Footer: []int{}}\n```\n'
+                'Use `ActionItem.LeadingIcon` and `Footer: []int`.\n'
+                '[Implementation](../../ui/menu)\n'
+            )
+            (root/'docs/components/session-status.md').write_text(
+                'Set `Unread: true`.\n'
+                '[Implementation](../../x/session)\n'
+            )
+            (root/'.agents/skills/mila-ui/references/components/speech-bubble.md').write_text(
+                '---\npackages: ["x/session"]\n---\n'
+                'Use `ui/markdown` (`MarkdownReader`).\n'
+                'Accepts `ui.StringValue`: static `string`, `func() string`, or `ui.Reader[string]`.\n'
+            )
+
+            errors = check_static(root)
+            joined = '\n'.join(errors)
+            self.assertIn('without importing package sendbutton', joined)
+            self.assertIn('unknown field `LeadingIcon` in `menu.ActionItem`', joined)
+            self.assertIn('`menu.Options.Footer` assigns static value', joined)
+            self.assertIn('ActionItem.LeadingIcon', joined)
+            self.assertIn('Footer: []int', joined)
+            self.assertIn('Unread: true', joined)
+            self.assertIn('MarkdownReader', joined)
+            self.assertIn('ui.Reader[string] does not satisfy ui.StringValue', joined)
+
+    def test_doc_examples_static_checks_pass_on_repository(self):
+        ns = runpy.run_path(str(SCRIPTS/'check-doc-examples.py'))
+        errors = ns['check_static_docs'](SCRIPTS.parent)
+        self.assertEqual(errors, [])
