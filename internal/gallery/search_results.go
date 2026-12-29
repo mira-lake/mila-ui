@@ -202,6 +202,9 @@ func (d *searchResultsDemo) reader(doc *searchresults.Document) *searchResultsRe
 	state.ReadOnly = true
 	state.SoftWrap = true
 	state.NoFolding = true
+	// Leave room to align the context above a hit even near the end.
+	state.NoScrollPastEnd = false
+	state.NoStickyScroll = true
 	source := newNativeCodeEditor(doc.Text(), language)
 	source.Buffer = state.Buffer
 	source.ReadOnly = true
@@ -323,6 +326,10 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 							reader := d.reader(p.Document)
 							p.OnReveal(func(result searchresults.Result) {
 								m := result.Match()
+								line, _ := result.Position()
+								// Establish the context before Select fits any wrapped match.
+								const contextLines = 3
+								reader.State.ScrollTo(max(0, line-1-contextLines))
 								reader.State.Select(m.Start, m.End)
 								reader.State.Refresh()
 							})

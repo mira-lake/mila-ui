@@ -370,3 +370,18 @@ func TestSearchResultsSourceReturnAdvances(t *testing.T) {
 		tt.Close()
 	}
 }
+
+func TestSearchPreviewUsesHitContext(t *testing.T) {
+	d := newSearchResultsDemo()
+	tt := newGalleryTester(t, func() { renderSearchResults(d, 900, true) }, 920, 650)
+	tt.Frame()
+	doc := d.Documents[0]
+	reader := d.reader(doc)
+	first, _ := reader.State.VisibleLines()
+	if y, top := reader.State.ScrollY(), reader.State.LineTop(first); y != top {
+		t.Errorf("clipped first line %d: scroll %v, line top %v", first, y, top)
+	}
+	if !reader.State.NoStickyScroll || reader.Source.NoStickyScroll {
+		t.Fatal("only the compact preview should omit pinned headers")
+	}
+}
