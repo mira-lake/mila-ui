@@ -267,8 +267,8 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 		}, func(pl int) {
 			restoreClose := refocus
 			// The outgoing popover clears the shared anchor after its
-			// replacement mounts. Restore the binding once cleanup finishes.
-			mount.ScheduleAction(func() { trigger.Expanded(openSig.Get) })
+			// replacement mounts. Restore its state without adding another binding.
+			mount.ScheduleAction(func() { trigger.Expanded(openSig.Peek()) })
 			surface.PopoverWith(trigger, openSig, surface.PopoverOptions{
 				Placement: surface.Placement(pl),
 				Width:     388,

@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -692,4 +694,23 @@ func TestPopoverFlipAfterClick(t *testing.T) {
 	if !trigger.Expanded || !h.Focused("Close todos") {
 		t.Fatalf("expanded=%t close focused=%t", trigger.Expanded, h.Focused("Close todos"))
 	}
+}
+
+func TestOpenSignalReleasesWindow(t *testing.T) {
+	var context weak.Pointer[ui.Context]
+	var open *ui.Signal[bool]
+	t.Run("mount", func(t *testing.T) {
+		open = ui.NewSignal(false)
+		testkit.New(t, func() {
+			context = weak.Make(ui.Current())
+			todo.Popover(&todo.State{Open: open}, []todo.Item{{ID: "a", Title: "First"}}, todo.Options{})
+		}, testkit.WithSize(460, 740))
+	})
+	for range 3 {
+		runtime.GC()
+	}
+	if context.Value() != nil {
+		t.Error("open signal retained the closed window")
+	}
+	runtime.KeepAlive(open)
 }
