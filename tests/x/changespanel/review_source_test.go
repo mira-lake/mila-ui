@@ -26,7 +26,7 @@ func reviewPanel(t testing.TB, state *changespanel.State, data *changespanel.Dat
 func TestReviewSourceChanges(t *testing.T) {
 	for _, action := range []string{"selection", "draft"} {
 		for _, change := range []string{
-			"revision", "text", "unversioned", "scope", "staging", "eviction", "removed",
+			"revision", "revision-text", "text", "unversioned", "scope", "staging", "eviction", "removed",
 			"RootPath", "OldPath", "Kind", "AllowStaging", "OldText",
 		} {
 			t.Run(action+"/"+change, func(t *testing.T) {
@@ -77,6 +77,8 @@ func TestReviewSourceChanges(t *testing.T) {
 					next.AllowStaging = false
 				case "OldText":
 					f.OldText = "new"
+				case "revision-text":
+					f.Revision, f.NewText = "two", "two"
 				case "revision":
 					f.Revision = "two"
 				case "text":
@@ -111,6 +113,10 @@ func TestReviewSourceChanges(t *testing.T) {
 				if change == "removed" {
 					updated.Files = nil
 				}
+				if action == "draft" && change == "revision" {
+					tt.Compose("zhong", 5)
+					tt.Frame()
+				}
 				src.Set(&updated)
 				if press != (ui.Point{}) {
 					tt.Release(press)
@@ -122,6 +128,15 @@ func TestReviewSourceChanges(t *testing.T) {
 					t.Error("selection survived source replacement")
 				}
 				if action == "draft" {
+					if change == "revision" {
+						tt.Key(ui.Ctrl, ui.KeyEnter)
+						tt.Compose("", 0)
+						tt.Frame()
+						if field, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); !ok || !field.Focused || field.Value != "original draft" {
+							t.Fatal("lost draft during composition")
+						}
+						return
+					}
 					clickCenter(t, tt, ui.RoleButton, "Copy")
 					if got := tt.Clipboard(); got != "original draft" {
 						t.Errorf("draft copy = %q", got)

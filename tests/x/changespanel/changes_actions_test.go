@@ -41,7 +41,39 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 		}
 	}
 
-	t.Run("revision-bump-clears-draft", func(t *testing.T) {
+	for _, action := range []string{"Add to queue", "Send now"} {
+		t.Run(action, func(t *testing.T) {
+			f := changespanel.File{Path: "a", Revision: "one", OldText: "before", NewText: "line\nafter"}
+			data := changespanel.Data{Files: []changespanel.File{f}}
+			var state changespanel.State
+			state.ExpandAll(data.Files)
+			var got changespanel.ReviewNote
+			submit := func(n changespanel.ReviewNote) { got = n }
+			opts := changespanel.Options{Width: 760, OnAddNote: submit, OnSendNoteNow: submit}
+			tt := newChangesTester(t, &state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+			openDraftWithText(t, tt, "after", "keep")
+			tt.Key(0, ui.KeyLeft)
+			tt.Frame()
+			before, _ := tt.AccessByRole(ui.RoleTextField, "Add note")
+			scroll := state.Scroll.Y()
+			data.Files[0].Revision = "two"
+			state.Refresh()
+			for range 3 {
+				tt.Frame()
+			}
+			after, ok := tt.AccessByRole(ui.RoleTextField, "Add note")
+			if !ok || !after.Focused || before.ID != after.ID || before.Bounds != after.Bounds || state.Scroll.Y() != scroll {
+				t.Fatalf("active editor before %v after %v scroll %v -> %v", before, after, scroll, state.Scroll.Y())
+			}
+			tt.Type("!")
+			tt.Frame()
+			clickCenter(t, tt, ui.RoleButton, action)
+			if got.Revision != "two" || got.Body != "kee!p" || got.Line != 2 || got.Snippet != "after" {
+				t.Fatalf("submitted %+v", got)
+			}
+		})
+	}
+	t.Run("replaced-content-invalidates-draft", func(t *testing.T) {
 		data := changespanel.Data{
 			Scope: changespanel.ScopeUncommitted,
 			Files: []changespanel.File{{
@@ -60,11 +92,12 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 		openDraftWithText(t, tt, "var v = 2", "stale draft")
 
 		data.Files[0].Revision = "rev-2"
+		data.Files[0].NewText = "package a\nvar v = 3\n"
 
 		state.Refresh()
 		tt.Frame()
 		if tt.HasText("Add to queue") || tt.HasText("stale draft") {
-			t.Fatal("revision bump must clear inline draft immediately")
+			t.Fatal("content replacement must clear inline draft immediately")
 		}
 		if len(added) != 0 {
 			t.Fatalf("unexpected submitted notes: %+v", added)

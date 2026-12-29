@@ -73,7 +73,11 @@ func validateInlineDraft(state *State, data Data, dupPaths map[string]bool) {
 	if d == nil || d.stale {
 		return
 	}
-	if d.matches(data) {
+	file, ok := findChangeFile(data.Files, d.path, d.staged, d.hasStaged)
+	current := sourceOf(data, file)
+	if ok && current.sameBuffers(d.reviewSource) &&
+		(current.revision == d.revision || current.oldText != "" || current.newText != "") {
+		d.revision = current.revision
 		d.fileKey = threadcore.ChangeEntryKeyOf(d.path, d.staged, data.AllowStaging, dupPaths)
 		return
 	}
@@ -512,7 +516,7 @@ func configureDiffAnnotations(
 			buf = entry.state.Old
 		}
 		if buf != nil && buf.Len() > 0 && buf.LineCount() > 0 {
-			draftKey = fmt.Sprintf("draft:%s:%d:%d:%d", file.Revision, d.side, d.start, d.end)
+			draftKey = fmt.Sprintf("draft:%d:%d:%d", d.side, d.start, d.end)
 			anns = append(anns, editor.DiffAnnotation{
 				Side:   d.side,
 				Line:   clampAnnotationLine(buf, d.end),

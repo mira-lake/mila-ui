@@ -435,15 +435,19 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file File, source reviewSource,
 	wrapLines := prefs != nil && prefs.WrapLines
 	changed := false
 	key := makeChangesDiffKey(file, ignoreWS)
-	replace := !entry.synced || entry.source.reviewTarget != source.reviewTarget || entry.diffKey.ContentChanged(key)
+	// A revision invalidates selections, but resetting identical buffers
+	// would remount the draft editor and interrupt composition.
+	replace := !entry.synced || !entry.source.sameBuffers(source)
+	if replace || entry.source.revision != source.revision {
+		entry.source = source
+		entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
+	}
 	if replace || entry.diffKey.IgnoreWhitespace != ignoreWS {
 		oldSrc := file.OldText
 		if ignoreWS {
 			oldSrc, _ = textdiffcore.AlignIgnoreWhitespace(oldSrc, file.NewText)
 		}
 		if replace {
-			entry.source = source
-			entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 			panelchrome.SyncReadOnlyDiffBuffers(&entry.state, file.Path, file.Language, oldSrc, file.NewText)
 		} else {
 			// Alignment preserves line numbers. Keep the native viewer and its selection.

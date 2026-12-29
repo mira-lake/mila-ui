@@ -260,6 +260,10 @@ func sourceOf(data Data, file File) reviewSource {
 	}
 }
 
+func (source reviewSource) sameBuffers(other reviewSource) bool {
+	return source.reviewTarget == other.reviewTarget && source.oldText == other.oldText && source.newText == other.newText
+}
+
 func (source reviewSource) matches(data Data) bool {
 	if data.Scope == "" {
 		data.Scope = changesActiveScope(data)
