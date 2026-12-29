@@ -157,6 +157,7 @@ func (g *CompositionGuard) DeferredLocale(c *ui.Context) *ui.Signal[string] {
 type compositionUpdate struct {
 	before editor.Snapshot
 	text   string
+	delta  int
 	change atomic.Pointer[editor.Change]
 	off    func()
 }
@@ -164,15 +165,31 @@ type compositionUpdate struct {
 func (m *editorComposition) beginUpdate(input string) *compositionUpdate {
 	text := strings.ReplaceAll(strings.ReplaceAll(input, "\r\n", "\n"), "\r", "\n")
 	update := &compositionUpdate{before: m.buffer.Snapshot(), text: text}
+	// When edit delivery is queued, count the bytes the native editor
+	// would replace at the current selections or existing marks.
+	start, end, marked := m.state.MarkedRange()
+	for _, sel := range m.state.Selections() {
+		if !marked {
+			start, end = sel.Start(), sel.End()
+		}
+		update.delta += len(text) - (end - start)
+	}
 	update.off = m.buffer.OnEdit(func(old, next editor.Snapshot, changes []editor.Change) {
+		if old.Version() != update.before.Version() {
+			return
+		}
 		for _, c := range changes {
 			if c.NewEnd-c.NewStart != len(text) || next.Slice(c.NewStart, c.NewEnd) != text ||
 				c.OldEnd-c.OldStart == len(text) && old.Slice(c.OldStart, c.OldEnd) == text {
-				return
+				changes = nil
+				break
 			}
 		}
 		if len(changes) > 0 {
 			update.change.Store(&changes[0])
+		} else {
+			// No text changed, or the edit was rejected. Only nil means pending.
+			update.change.Store(&editor.Change{})
 		}
 	})
 	m.pending = update
@@ -188,7 +205,7 @@ func (m *editorComposition) settle() {
 	}
 	m.pending = nil
 	next := m.buffer.Snapshot()
-	if next.Version() != m.version+1 {
+	if update.before.Version() != m.version || next.Version() != m.version+1 {
 		return
 	}
 	// With multiple carets the newest mark can already contain the
@@ -199,19 +216,21 @@ func (m *editorComposition) settle() {
 	}
 	c := update.change.Load()
 	if c == nil {
-		// OnEdit can still be queued behind another listener. For a single
-		// mark its old extent follows directly from the change in length.
-		old := update.before
-		oldEnd := end + old.Len() - next.Len()
-		if len(m.state.Selections()) != 1 || oldEnd < start || oldEnd > old.Len() ||
-			next.Slice(start, end) != update.text || oldEnd == end && old.Slice(start, oldEnd) == update.text ||
-			!equalRange(next, 0, start, old, 0) || !equalRange(next, end, next.Len(), old, oldEnd) {
+		// A no-op mark must not claim an unrelated host edit, even if
+		// repeated text makes several replacement ranges look equivalent.
+		if next.Len()-update.before.Len() != update.delta || next.Slice(start, end) != update.text {
 			return
 		}
-		m.version++
+		offset := m.state.Selection().Head - start
+		if update.delta == 0 && !slices.ContainsFunc(m.state.Selections(), func(sel editor.Selection) bool {
+			i := sel.Head - offset
+			return i >= 0 && i+len(update.text) <= next.Len() && update.before.Slice(i, i+len(update.text)) != update.text
+		}) {
+			return
+		}
+	} else if c.NewEnd == c.NewStart {
 		return
-	}
-	if start != c.NewStart {
+	} else if start != c.NewStart {
 		offset := m.state.Selection().Head - start
 		if !slices.ContainsFunc(m.state.Selections(), func(sel editor.Selection) bool {
 			return sel.Head-offset == c.NewStart

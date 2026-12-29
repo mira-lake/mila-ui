@@ -355,3 +355,73 @@ func TestDiscardWithOwnerHistory(t *testing.T) {
 		t.Fatalf("owner at %d, buffer at %d: %q", version, b.Version(), b.String())
 	}
 }
+
+func TestCancelPreeditWithConcurrentHostChange(t *testing.T) {
+	for _, mode := range []string{"rejected", "queued", "multi", "multi-equal"} {
+		t.Run(mode, func(t *testing.T) {
+			b := editor.NewBuffer("aaaa")
+			if mode == "multi-equal" {
+				b = editor.NewBuffer("baaa")
+			}
+			st := editor.State{Buffer: b}
+			var g CompositionGuard
+			var el ui.Element
+			ro := ui.NewSignal(false)
+			tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+				el = editor.View(&st).Style(s.Size(s.Fill))
+				g.WatchReadOnly(&st, ro.Get)
+				g.WatchCode(&st, el, nil, nil)
+				mount.ObserveInput(el, func(ev ui.InputEvent) {
+					if ev.Kind != ui.InputCompose {
+						return
+					}
+					switch mode {
+					case "rejected":
+						b.Edit(editor.Edit{Start: 3, End: 4, Text: "aa"})
+					case "queued":
+						b.Edit(editor.Edit{Start: 4, End: 4, Text: "a"})
+					}
+				})
+			})
+			tt.Frame()
+			el.Focus()
+			if mode != "rejected" {
+				busy, resume, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+				first := b.Version() + 1
+				defer b.OnEdit(func(_, snap editor.Snapshot, _ []editor.Change) {
+					if snap.Version() == first {
+						close(busy)
+						<-resume
+					}
+				})()
+				go func() { b.Edit(editor.Edit{Start: 4, End: 4, Text: "!"}); close(done) }()
+				<-busy
+				defer func() { close(resume); <-done }()
+				st.Refresh()
+			}
+			st.Select(0, 1)
+			input, want := "a", "aaaaa"
+			if mode == "queued" {
+				want = "aaaaa!"
+			}
+			if mode == "multi" {
+				st.SetSelections(editor.Selection{Head: 1}, editor.Selection{Anchor: 2, Head: 3})
+				input, want = "ni", "aaaa!"
+			} else if mode == "multi-equal" {
+				st.SetSelections(editor.Selection{Head: 1}, editor.Selection{Anchor: 2, Head: 3})
+				want = "baaa!"
+			}
+			tt.Frame()
+			tt.Compose(input, len(input))
+			tt.Frame()
+			if !st.Composing() {
+				t.Fatal("missing mark")
+			}
+			ro.Set(true)
+			tt.Frame()
+			if got := b.String(); got != want {
+				t.Fatalf("got %q want %q", got, want)
+			}
+		})
+	}
+}
