@@ -10,7 +10,7 @@ func (rt *treeRuntime) bindHoverAction(key string, ov ui.Element) {
 	// Record active hover-action overlay so the row fades Modified/ContainsChanges/Status.
 	rt.nextHoverInst++
 	ovInstID := rt.nextHoverInst
-	rt.hoverActionSet[key] = ovInstID
+	rt.hoverActionSet[key] = ov
 	rt.hoverActionVer.Set(rt.hoverActionVer.Peek() + 1)
 	ov.OnClick(func() {})
 	ovHovered := false
@@ -55,7 +55,7 @@ func (rt *treeRuntime) bindHoverAction(key string, ov ui.Element) {
 
 	ui.OnCleanup(func() {
 		ovHovered = false
-		if rt.hoverActionSet[key] == ovInstID {
+		if rt.hoverActionSet[key] == ov {
 			delete(rt.hoverActionSet, key)
 			rt.hoverActionVer.Set(rt.hoverActionVer.Peek() + 1)
 		}
@@ -115,9 +115,16 @@ func (rt *treeRuntime) mountRowActions(key string, row *mountedRow, inView ui.Re
 		}
 		show := row.el.FocusWithin() || (rt.tr != nil && rt.tr.Focused() && rt.cursorSig.Get() == key) ||
 			rt.hoveredRowSig.Get() == key || rt.hoverOverlayHoverSig.Get() == key
-		// A text-only trailing slot offers no Tab stop to reveal its row.
-		if !show && rt.tr != nil && rt.tr.FocusWithin() && rt.c.KeyDown(ui.KeyTab) && rt.c.Modifiers() == 0 {
-			show = rt.cursorSig.Get() == key
+		// An earlier action can take focus before Tab reaches the cursor.
+		// A text-only trailing slot cannot reveal that row on its own.
+		if !show && rt.cursorSig.Get() == key && rt.tr != nil && rt.tr.FocusWithin() {
+			rt.hoverActionVer.Get()
+			for k, panel := range rt.hoverActionSet {
+				if before := rt.mountedRows[k]; before != nil && before.row.Index() < row.row.Index() && panel.FocusWithin() {
+					show = true
+					break
+				}
+			}
 		}
 		if !show && rt.reverseRow.Get() != key {
 			return 0, false

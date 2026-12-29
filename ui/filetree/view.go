@@ -195,7 +195,7 @@ type treeRuntime struct {
 	hoverOverlayInst      uint64
 	hoverOverlayFocusInst uint64
 	nextHoverInst         uint64
-	hoverActionSet        map[string]uint64
+	hoverActionSet        map[string]ui.Element
 	hoverActionVer        *ui.Signal[uint64]
 	hoverOverlays         map[string]*hoverPlacementCell
 
@@ -398,7 +398,7 @@ func FileTree(st *State, o Options) ui.Element {
 		hoveredRowSig:        ui.NewSignal("").OwnedWrite(),
 		hoverOverlayHoverSig: ui.NewSignal("").OwnedWrite(),
 		hoverOverlayFocusSig: ui.NewSignal("").OwnedWrite(),
-		hoverActionSet:       make(map[string]uint64),
+		hoverActionSet:       make(map[string]ui.Element),
 		hoverActionVer:       ui.NewSignal[uint64](0).OwnedWrite(),
 		dragActiveSig:        ui.NewSignal(false).OwnedWrite(),
 		pathDropPoint:        ui.NewSignal[*ui.Point](nil).OwnedWrite(),

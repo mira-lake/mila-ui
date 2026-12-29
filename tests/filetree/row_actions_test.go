@@ -113,6 +113,7 @@ func TestCursorActionsRemainTabbable(t *testing.T) {
 	}
 
 	var hit string
+	cursorMounts := 0
 
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
@@ -123,6 +124,9 @@ func TestCursorActionsRemainTabbable(t *testing.T) {
 				ui.Text("meta")
 			},
 			HoverTrailing: func(i filetree.Item) bool {
+				if i.ID == "b" {
+					cursorMounts++
+				}
 				ui.Button("More " + i.ID).
 					OnClick(func() { hit = i.ID })
 				return true
@@ -141,6 +145,9 @@ func TestCursorActionsRemainTabbable(t *testing.T) {
 
 	for range 3 {
 		h.Key(0, ui.KeyTab)
+		if h.Focused("More a") && !h.HasText("More b") {
+			t.Fatal("cursor action disappeared on Tab release")
+		}
 		if h.Focused("More b") {
 			h.Key(0, ui.KeyEnter)
 			break
@@ -150,7 +157,7 @@ func TestCursorActionsRemainTabbable(t *testing.T) {
 		}
 	}
 
-	if hit != "b" {
-		t.Fatalf("expected cursor action, got %q", hit)
+	if hit != "b" || cursorMounts != 1 {
+		t.Fatalf("hit=%q cursor action mounts=%d", hit, cursorMounts)
 	}
 }
