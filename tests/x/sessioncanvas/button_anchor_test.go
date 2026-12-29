@@ -64,3 +64,40 @@ func TestButtonActivationKeepsReadingAnchor(t *testing.T) {
 			calls, ok, before.Y, after.Y, tt.Focused("Expand"))
 	}
 }
+
+func TestRowButtonPageCancelsPendingJump(t *testing.T) {
+	for _, mode := range []string{"row", "latest"} {
+		t.Run(mode, func(t *testing.T) {
+			var st sessioncanvas.State
+			items := make([]int, 100)
+			for i := range items {
+				items[i] = i
+			}
+			tt := panelTester(t, func() {
+				sessioncanvas.ListCanvas(&st, items, func(n int) int { return n }, func(n int) {
+					if n == 1 {
+						ui.Button("Expand")
+					} else {
+						ui.Textf("Row %d", n).Style(s.Height(200))
+					}
+				}, sessioncanvas.Options{})
+			}, 800, 600)
+			tt.Frame()
+			if err := tt.Focus("Expand"); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "latest" {
+				st.FollowLatest()
+			} else if !st.ScrollToRow(75) {
+				t.Fatal("jump failed")
+			}
+			tt.Key(0, ui.KeyPageDown)
+			for range 4 {
+				tt.Frame()
+			}
+			if y := st.Scroll.Y(); y <= 0 || y > 1000 {
+				t.Errorf("page lost to jump: %v", y)
+			}
+		})
+	}
+}
