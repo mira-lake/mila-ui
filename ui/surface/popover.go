@@ -203,10 +203,11 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 			if !layout.Ready().Get() || !a.InView {
 				return preopen && initial && a.BeforeLayout
 			}
-			// A panel containing only its border can still dispatch keys.
+			// The viewport must leave space inside the border. A caller
+			// may cap height separately and manage it in Configure.
 			sz, bounds := layoutSize.Get(), layout.Bounds().Get()
 			edge := popoverMargin(sz.Width, sz.Height)
-			room := popoverRoom(sz.Height, bounds, o.Placement, o.MaxHeight, edge)
+			room := popoverRoom(sz.Height, bounds, o.Placement, 0, edge)
 			width, maxWidth, auto := popoverSizing(sz.Width, bounds, o, edge)
 			if auto {
 				width = maxWidth
