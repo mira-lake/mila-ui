@@ -27,6 +27,8 @@ import (
 type changesViewSnap struct {
 	data                        Data
 	activeScope                 Scope
+	identities                  []threadcore.ChangeFileIdentity
+	idByKey                     map[threadcore.ChangeEntryKey]threadcore.ChangeFileIdentity
 	notesByKey                  map[threadcore.ChangeEntryKey][]indexedReviewNote
 	dupPaths                    map[string]bool
 	reviewedCount, visibleCount int
@@ -134,6 +136,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		}
 
 		dupPaths := duplicateStagedPaths(d.Files, d.AllowStaging)
+		identities, idByKey := buildChangeIdentities(d, dupPaths)
 		// A unique path follows moves between staging groups. If both versions
 		// are present, the last explicit selection still identifies the side.
 		if d.AllowStaging && state.hasSelectedStaged && !dupPaths[state.SelectedPath] {
@@ -141,8 +144,8 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				state.selectedStaged = file.Staged
 			}
 		}
-		validateInlineDraft(state, d, dupPaths)
-		state.syncRevisions(d.Files, d.AllowStaging, dupPaths)
+		validateInlineDraft(state, d, identities, dupPaths)
+		state.syncRevisions(d, identities, dupPaths)
 
 		indexOnLeft := prefs.EffectiveIndexPosition() == IndexLeft
 		bodyMode := 1
@@ -156,7 +159,9 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		return &changesViewSnap{
 			data:          d,
 			activeScope:   activeScope,
-			notesByKey:    state.syncNoteSources(d, dupPaths),
+			identities:    identities,
+			idByKey:       idByKey,
+			notesByKey:    state.syncNoteSources(d, identities, dupPaths),
 			dupPaths:      dupPaths,
 			reviewedCount: state.ReviewedCount(visible),
 			visibleCount:  len(visible),
@@ -882,12 +887,18 @@ func changesScopeLabel(c *ui.Context, scope Scope) string {
 	}
 }
 
+func isHiddenTestFile(file File, hideTests bool, draft *inlineDraft) bool {
+	if !hideTests || !file.IsTest {
+		return false
+	}
+	// Reveal only the requested draft without changing the saved preference.
+	return !(draft != nil && draft.reveal && !draft.stale && draft.Path == file.Path && draft.Staged == (draft.AllowStaging && file.Staged))
+}
+
 func filterChangeFiles(files []File, hideTests bool, query string, draft *inlineDraft) []File {
 	indices, all := threadcore.FilterChangeFileIndices(len(files), hideTests, query, func(i int) (string, bool) {
 		file := files[i]
-		// Reveal only the requested draft without changing the saved preference.
-		reveal := draft != nil && draft.reveal && !draft.stale && draft.path == file.Path && draft.staged == file.Staged
-		return file.Path, file.IsTest && !reveal
+		return file.Path, isHiddenTestFile(file, hideTests, draft)
 	})
 	if all {
 		return files
@@ -952,13 +963,14 @@ func findChangeFile(files []File, targetPath string, preferStaged, hasPrefer boo
 func (s *State) cancelJump() {
 	s.pendingJumpKey = threadcore.ChangeEntryKey{}
 	s.pendingScrollFileKey = threadcore.ChangeEntryKey{}
+	s.pendingScrollSource = threadcore.ChangeFileIdentity{}
 	s.pendingScrollLine = 0
 	s.pendingScrollOld = false
 }
 
 func jumpToChangeFile(state *State, prefs *Prefs, file File, allowStaging bool, dupPaths map[string]bool, onSelect func(string)) {
 	state.cancelJump()
-	if file.Path == "" || (prefs != nil && prefs.HideTests && file.IsTest) {
+	if file.Path == "" || isHiddenTestFile(file, prefs != nil && prefs.HideTests, state.draft) {
 		return
 	}
 	fileKey := changeFileKey(file, allowStaging, dupPaths)

@@ -25,26 +25,30 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func openInlineDraft(state *State, prefs *Prefs, source reviewSource, fileKey threadcore.ChangeEntryKey, side editor.DiffSide, start, end int) {
+func openInlineDraft(state *State, prefs *Prefs, source threadcore.ChangeFileIdentity, oldText, newText string, fileKey threadcore.ChangeEntryKey, side editor.DiffSide, start, end int) {
 	lo, hi := threadcore.NormalizeLineRange(start, end)
 	if d := state.draft; d != nil {
 		if d.stale {
 			return
 		}
-		if d.text != "" || (d.reviewSource == source && d.side == side && d.start == lo && d.end == hi) {
+		if strings.TrimSpace(d.text) != "" || (d.ChangeFileIdentity == source && d.side == side && d.start == lo && d.end == hi) {
 			if input := state.draftInputHandle; input.Valid() {
 				input.Focus()
 				input.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
 			} else {
 				data := derefChangesData(panelchrome.PeekPtr(state.source))
-				file, ok := findChangeFile(data.Files, d.path, d.staged, d.hasStaged)
+				file, ok := findChangeFile(data.Files, d.Path, d.Staged, d.AllowStaging)
 				if !ok {
 					return
 				}
 				d.focusPending = true
 				d.reveal = true
+				if !state.ShowFullFile[d.Path] && d.fullContext {
+					d.revealContext = true
+				}
 				state.revealChangeFile(prefs, file, d.fileKey)
 				state.pendingScrollFileKey = d.fileKey
+				state.pendingScrollSource = d.ChangeFileIdentity
 				state.pendingScrollLine = d.end + 1
 				state.pendingScrollOld = d.side == editor.DiffOld
 			}
@@ -52,13 +56,15 @@ func openInlineDraft(state *State, prefs *Prefs, source reviewSource, fileKey th
 		}
 	}
 	state.draft = &inlineDraft{
-		reviewSource: source,
-		fileKey:      fileKey,
-		side:         side,
-		start:        lo,
-		end:          hi,
-		focusPending: true,
-		fullContext:  state.ShowFullFile[source.path],
+		ChangeFileIdentity: source,
+		oldText:            oldText,
+		newText:            newText,
+		fileKey:            fileKey,
+		side:               side,
+		start:              lo,
+		end:                hi,
+		focusPending:       true,
+		fullContext:        state.ShowFullFile[source.Path],
 	}
 }
 
@@ -67,22 +73,22 @@ func clearInlineDraft(state *State) {
 	state.draftInputHandle = ui.Element{}
 }
 
-func validateInlineDraft(state *State, data Data, dupPaths map[string]bool) {
+func validateInlineDraft(state *State, data Data, identities []threadcore.ChangeFileIdentity, dupPaths map[string]bool) {
 	d := state.draft
 	if d == nil || d.stale {
 		return
 	}
-	file, ok := findChangeFile(data.Files, d.path, d.staged, d.hasStaged)
-	current := sourceOf(data, file)
-	if ok && current.sameBuffers(d.reviewSource) &&
-		(current.revision == d.revision || current.oldText != "" || current.newText != "") {
-		d.revision = current.revision
-		d.fileKey = threadcore.ChangeEntryKeyOf(d.path, d.staged, data.AllowStaging, dupPaths)
+	idx := threadcore.FindChangeFileIndex(len(data.Files), d.Path, d.Staged, d.AllowStaging, func(i int) (string, bool) {
+		return data.Files[i].Path, data.Files[i].Staged
+	})
+	if idx >= 0 && d.SameContent(identities[idx], false, false) {
+		d.Revision = identities[idx].Revision
+		d.fileKey = threadcore.ChangeEntryKeyOf(d.Path, d.Staged, data.AllowStaging, dupPaths)
 		return
 	}
 	d.stale = true
 	d.oldText, d.newText = "", ""
-	if d.text == "" {
+	if strings.TrimSpace(d.text) == "" {
 		clearInlineDraft(state)
 	}
 }
@@ -107,20 +113,20 @@ func renderStaleDraft(state *State, d *inlineDraft) {
 
 func buildDraftNote(d *inlineDraft, body string) ReviewNote {
 	note := ReviewNote{
-		Path:    d.path,
+		Path:    d.Path,
 		Line:    d.start + 1,
 		OldSide: d.side == editor.DiffOld,
 		Body:    body,
 	}
-	if d.hasStaged {
-		staged := d.staged
+	if d.AllowStaging {
+		staged := d.Staged
 		note.Staged = &staged
 	}
 	if d.end > d.start {
 		note.EndLine = d.end + 1
 	}
-	note.Revision = d.revision
-	note.Snippet = d.excerpt(note)
+	note.Revision = d.Revision
+	note.Snippet = excerptLines(d.oldText, d.newText, note)
 	return note
 }
 
@@ -170,6 +176,7 @@ func renderLineSelectionBar(
 	model ui.Reader[*changesStreamModel],
 	o Options,
 	file File,
+	source threadcore.ChangeFileIdentity,
 	fileKey threadcore.ChangeEntryKey,
 	entry *changeDiffEntry,
 	sel editor.DiffLineRange,
@@ -177,10 +184,9 @@ func renderLineSelectionBar(
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	lo, hi := threadcore.NormalizeLineRange(sel.Start, sel.End)
-	source := sourceOf(model.Peek().snap.data, file)
 	current := func() bool {
 		r, ok := entry.state.SelectedLines()
-		return ok && r == sel && entry.source == source && state.diffEntries[fileKey] == entry && source.matches(derefChangesData(panelchrome.PeekPtr(state.source)))
+		return ok && r == sel && entry.source == source && state.diffEntries[fileKey] == entry && fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), source)
 	}
 	rangeLabel := formatLineRangeLabelLive(c, sel.Side, lo+1, hi+1)
 
@@ -258,7 +264,7 @@ func renderLineSelectionBar(
 					return
 				}
 				defer state.Refresh()
-				openInlineDraft(state, o.Prefs, source, fileKey, sel.Side, lo, hi)
+				openInlineDraft(state, o.Prefs, source, file.OldText, file.NewText, fileKey, sel.Side, lo, hi)
 				entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 			})
 		}
@@ -289,6 +295,7 @@ func configureDiffAnnotations(
 	data Data,
 	o Options,
 	file File,
+	source threadcore.ChangeFileIdentity,
 	fileKey threadcore.ChangeEntryKey,
 	entry *changeDiffEntry,
 	fileNotes []indexedReviewNote,
@@ -304,13 +311,12 @@ func configureDiffAnnotations(
 			})
 			btn.Role(ui.RoleButton)
 		}
-		source := sourceOf(data, file)
 		entry.state.OnGutterButton = func(r editor.DiffLineRange) {
-			if entry.source != source || state.diffEntries[fileKey] != entry || !source.matches(derefChangesData(panelchrome.PeekPtr(state.source))) {
+			if entry.source != source || state.diffEntries[fileKey] != entry || !fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), source) {
 				return
 			}
 			defer state.Refresh()
-			openInlineDraft(state, o.Prefs, source, fileKey, r.Side, r.Start, r.End)
+			openInlineDraft(state, o.Prefs, source, file.OldText, file.NewText, fileKey, r.Side, r.Start, r.End)
 		}
 	} else {
 		entry.state.OnGutterButton = nil
@@ -320,6 +326,7 @@ func configureDiffAnnotations(
 	var anns []editor.DiffAnnotation
 	var savedByKey map[string]savedAnnotation
 	seen := make(keyutil.Occurrences)
+	origin := source.ChangeFileOrigin
 	for _, item := range fileNotes {
 		note := item.Note
 		if note.Line <= 0 {
@@ -335,12 +342,17 @@ func configureDiffAnnotations(
 			continue
 		}
 		anchorLine := note.Line - 1
+		endLine := 0
 		if note.EndLine > note.Line {
 			anchorLine = note.EndLine - 1
+			endLine = note.EndLine
 		}
 		// MyGo retains the mounted card and its actions for the life of the key.
-		identity := keyutil.HashKey(fmt.Sprintf("note-%d-%d-%d-", side, note.Line, note.EndLine),
-			file.Revision, note.Revision, note.ID, note.Body)
+		noteRev := state.noteSources[data.Scope].complete(data.RootPath, note).Revision
+		identity := keyutil.HashKey(
+			fmt.Sprintf("note-%d-%d-%d-%d-%t-%t-", side, note.Line, endLine, origin.Kind, origin.AllowStaging, origin.Staged),
+			origin.RootPath, string(origin.Scope), origin.OldPath, file.Revision, noteRev, note.ID, note.Body,
+		)
 		key := fmt.Sprintf("%s-%d", identity, seen.Next(identity).Index)
 		if savedByKey == nil {
 			savedByKey = make(map[string]savedAnnotation)
@@ -360,7 +372,7 @@ func configureDiffAnnotations(
 
 	draftKey := ""
 	d := state.draft
-	hasDraft := canComment && d != nil && !d.stale && d.fileKey == fileKey && d.reviewSource == entry.source
+	hasDraft := canComment && d != nil && !d.stale && d.fileKey == fileKey && d.ChangeFileIdentity == entry.source
 	if hasDraft {
 		buf := entry.state.New
 		if d.side == editor.DiffOld {
@@ -395,10 +407,11 @@ func configureDiffAnnotations(
 		if saved, ok := entry.savedNotes[k]; ok {
 			var remove func()
 			if o.OnDeleteNote != nil && saved.note.ID != "" {
+				mountedSource := entry.source
 				remove = func() {
 					// The previous card can still receive input until the next layout.
 					current, ok := entry.savedNotes[k]
-					if ok && entry.source.matches(derefChangesData(panelchrome.PeekPtr(state.source))) {
+					if ok && entry.source == mountedSource && fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), mountedSource) {
 						o.OnDeleteNote(current.note.ID)
 					}
 				}
@@ -473,7 +486,7 @@ func renderInlineDraftCard(state *State, o Options) {
 	emptyDraft := func() bool { return strings.TrimSpace(draft.Get()) == "" }
 
 	submit := func(send func(ReviewNote)) {
-		if send == nil || state.draft != d || d.stale || !d.matches(derefChangesData(panelchrome.PeekPtr(state.source))) {
+		if send == nil || state.draft != d || d.stale || !fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), d.ChangeFileIdentity) {
 			return
 		}
 		body := strings.TrimSpace(draft.Peek())
@@ -624,7 +637,7 @@ func renderChangesNotesTray(
 				step := func(delta int) {
 					defer state.Refresh()
 					snap := traySnap.Peek()
-					stepReviewNote(state, prefs, snap.data, snap.dupPaths, delta, o.OnSelectFile)
+					stepReviewNote(state, prefs, snap, delta, o.OnSelectFile)
 				}
 				title := panelchrome.TextLive("threadPanelChangesNotes", map[string]any{"count": total})
 				copyLabel := i18n.Live(c, "threadPanelChangesCopyNotes")
@@ -711,7 +724,6 @@ func renderChangesNotesTray(
 					).Children(func() {
 					ui.DynamicOn(traySnap.Get, func(snap *changesViewSnap) {
 						data := snap.data
-						dupPaths := snap.dupPaths
 						total := len(data.Notes)
 						if total == 0 {
 							return
@@ -760,7 +772,7 @@ func renderChangesNotesTray(
 								}
 								row.Children(func() {
 									loc := formatNoteLocation(current)
-									stale := !currentNotes[idx] && (current.Revision != "" || len(state.noteSources[data.Scope][noteIdentity(data.RootPath, current)]) > 0)
+									stale := !currentNotes[idx] && (current.Revision != "" || (current.Line > 0 && current.Snippet != "") || len(state.noteSources[data.Scope][noteIdentity(data.RootPath, current)]) > 0)
 									ui.Row().Key("row-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 										if loc != "" {
 											panelchrome.BindClick(button.Button(loc, button.Options{
@@ -771,7 +783,7 @@ func renderChangesNotesTray(
 												},
 											}).Key("jump").Disabled(stale).Style(s.Padding(0, theme.SpaceHairline), panelchrome.MonoFont(tokens)), func() {
 												defer state.Refresh()
-												jumpToReviewNote(state, prefs, data, dupPaths, idx, o.OnSelectFile)
+												jumpToReviewNote(state, prefs, snap, idx, o.OnSelectFile)
 											})
 										}
 										ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
@@ -810,17 +822,18 @@ func clampNoteIndex(index, total int) int {
 	return threadcore.ClampNoteIndex(index, total)
 }
 
-func stepReviewNote(state *State, prefs *Prefs, data Data, dupPaths map[string]bool, delta int, onSelect func(string)) {
-	total := len(data.Notes)
+func stepReviewNote(state *State, prefs *Prefs, snap *changesViewSnap, delta int, onSelect func(string)) {
+	total := len(snap.data.Notes)
 	if total <= 1 {
 		return
 	}
 	next := threadcore.StepNoteIndex(state.ActiveNoteIndex, total, delta)
-	jumpToReviewNote(state, prefs, data, dupPaths, next, onSelect)
+	jumpToReviewNote(state, prefs, snap, next, onSelect)
 }
 
-func jumpToReviewNote(state *State, prefs *Prefs, data Data, dupPaths map[string]bool, index int, onSelect func(string)) {
+func jumpToReviewNote(state *State, prefs *Prefs, snap *changesViewSnap, index int, onSelect func(string)) {
 	state.cancelJump()
+	data, dupPaths := snap.data, snap.dupPaths
 	total := len(data.Notes)
 	if total == 0 {
 		return
@@ -835,16 +848,28 @@ func jumpToReviewNote(state *State, prefs *Prefs, data Data, dupPaths map[string
 	if data.AllowStaging && note.Staged != nil {
 		side, prefer = *note.Staged, true
 	}
-	file, ok := findChangeFile(data.Files, note.Path, side, prefer)
-	if !ok || (prefs != nil && prefs.HideTests && file.IsTest) {
-		return
+	anchors := state.noteSources[data.Scope][noteIdentity(data.RootPath, note)]
+	var file File
+	var fileID threadcore.ChangeFileIdentity
+	ok := false
+	for i, candidate := range data.Files {
+		if _, _, matched := matchNoteFile(data, candidate, snap.identities[i], dupPaths[candidate.Path], note, anchors); !matched {
+			continue
+		}
+		if !ok || (prefer && candidate.Staged == side) {
+			file, fileID, ok = candidate, snap.identities[i], true
+			if prefer && candidate.Staged == side {
+				break
+			}
+		}
 	}
-	if !state.noteSources[data.Scope].matches(noteIdentity(data.RootPath, note), sourceOf(data, file).origin(dupPaths[file.Path])) {
+	if !ok || isHiddenTestFile(file, prefs != nil && prefs.HideTests, state.draft) {
 		return
 	}
 	jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, onSelect)
 	if note.Line > 0 {
 		state.pendingScrollFileKey = changeFileKey(file, data.AllowStaging, dupPaths)
+		state.pendingScrollSource = fileID
 		state.pendingScrollLine = note.Line
 		state.pendingScrollOld = note.OldSide
 	}

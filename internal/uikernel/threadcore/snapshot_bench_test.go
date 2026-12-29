@@ -13,11 +13,6 @@ func BenchmarkSnapshots(b *testing.B) {
 		ids[i] = strconv.Itoa(i)
 	}
 	idAt := func(i int) string { return ids[i] }
-	b.Run("Notes", func(b *testing.B) {
-		for b.Loop() {
-			IndexReviewNoteIndicesByKey(len(ids), 1, true, nil, func(i int) (string, bool) { return ids[i], false }, func(int) (string, *bool) { return "0", nil })
-		}
-	})
 	b.Run("Artifacts", func(b *testing.B) {
 		for b.Loop() {
 			PrepareArtifacts(1000, idAt, func(int) time.Time { return time.Time{} })
@@ -135,11 +130,6 @@ func TestSnapshotAllocations(t *testing.T) {
 	ids := make([]string, 1000)
 	for i := range ids {
 		ids[i] = strconv.Itoa(i)
-	}
-	if got := testing.AllocsPerRun(3, func() {
-		IndexReviewNoteIndicesByKey(len(ids), 1, true, nil, func(i int) (string, bool) { return ids[i], false }, func(int) (string, *bool) { return "0", nil })
-	}); got > 50 {
-		t.Errorf("sparse note allocations %v", got)
 	}
 	p := CompanionPrefs{Order: ids[:100]}
 	if got := testing.AllocsPerRun(3, func() { OrderCompanionItemIndices(&p, 100, func(i int) string { return ids[i] }) }); got != 0 {

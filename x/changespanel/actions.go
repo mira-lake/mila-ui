@@ -430,17 +430,20 @@ func measureChangesStatsColumnWidth(c *ui.Context, state *State, tok theme.Token
 	return float32(math.Ceil(float64(maxW)))
 }
 
-func syncChangeDiffEntry(entry *changeDiffEntry, file File, source reviewSource, large bool, layout editor.DiffLayout, state *State, prefs *Prefs) (float32, bool) {
+func syncChangeDiffEntry(entry *changeDiffEntry, file File, source threadcore.ChangeFileIdentity, large bool, layout editor.DiffLayout, state *State, prefs *Prefs) (float32, bool) {
 	ignoreWS := prefs != nil && prefs.IgnoreWhitespace
 	wrapLines := prefs != nil && prefs.WrapLines
 	changed := false
 	key := makeChangesDiffKey(file, ignoreWS)
 	// A revision invalidates selections, but resetting identical buffers
 	// would remount the draft editor and interrupt composition.
-	replace := !entry.synced || !entry.source.sameBuffers(source)
+	replace := !entry.synced || !entry.source.SameContent(source, false, false)
 	if replace || entry.diffKey.ContentChanged(key) {
 		entry.source = source
 		entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
+		if state.pendingScrollLine > 0 && state.pendingScrollFileKey == entry.key && !state.pendingScrollSource.SameContent(source, false, false) {
+			state.cancelJump()
+		}
 	}
 	if replace || entry.diffKey.IgnoreWhitespace != ignoreWS {
 		oldSrc := file.OldText
@@ -480,7 +483,7 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file File, source reviewSource,
 
 	wantContext := 0
 	d := state.draft
-	if state.ShowFullFile[file.Path] || (d != nil && d.reveal && d.fullContext && !d.stale && d.reviewSource == source) {
+	if state.ShowFullFile[file.Path] || (d != nil && d.revealContext && !d.stale && d.ChangeFileIdentity == source) {
 		wantContext = max(entry.state.Old.LineCount(), entry.state.New.LineCount()) + 1
 	}
 	if entry.state.ContextLines != wantContext {

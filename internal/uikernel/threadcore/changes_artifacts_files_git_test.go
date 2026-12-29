@@ -135,13 +135,13 @@ func TestChangesReviewTrackerRevisionsViewedAndPoolEviction(t *testing.T) {
 
 	// Sync initial revisions, then advance staged revision -> staged copy auto-re-expands while unstaged stays collapsed.
 	metaAt := func(i int) ChangeFileMeta { return files[i] }
-	tracker.SyncRevisions(viewedRevs, &expanded, len(files), true, dups, metaAt)
+	tracker.SyncRevisions(viewedRevs, &expanded, len(files), true, dups, metaAt, nil)
 	files[0].Revision = "rs2"
 	files[2].Revision = "rsum2" // noise file should NOT auto-expand
 	files[3].Revision = "rbig2" // large file should NOT auto-expand
 	tracker.SetFileViewed(&viewedRevs, "go.sum", "rsum1", false, true)
 	tracker.SetFileViewed(&viewedRevs, "big.go", "rbig1", false, true)
-	tracker.SyncRevisions(viewedRevs, &expanded, len(files), true, dups, metaAt)
+	tracker.SyncRevisions(viewedRevs, &expanded, len(files), true, dups, metaAt, nil)
 
 	if !tracker.ResolveEntryExpanded(expanded, stagedKey) {
 		t.Fatal("staged entry should auto-re-expand on revision change")
@@ -462,14 +462,7 @@ func TestChangesScopesFilteringNoiseAndNotes(t *testing.T) {
 	if formatted != wantFormatted {
 		t.Fatalf("FormatReviewNotes = %q, want %q", formatted, wantFormatted)
 	}
-	dups := DuplicateStagedPaths(len(deduped), true, dedupKeyAt)
-	indexed := IndexReviewNoteIndicesByKey(len(deduped), len(notes), true, dups, dedupKeyAt, func(i int) (string, *bool) {
-		return notes[i].path, notes[i].staged
-	})
-	if len(indexed[ChangeEntryKey{Path: "pkg/a.go", Staged: true}]) != 2 ||
-		len(indexed[ChangeEntryKey{Path: "pkg/a.go", Staged: false}]) != 1 {
-		t.Fatalf("IndexReviewNoteIndicesByKey mismatch: %+v", indexed)
-	}
+	_ = DuplicateStagedPaths(len(deduped), true, dedupKeyAt)
 }
 
 func TestArtifactsResolutionDedupSortingFilteringAndTruncation(t *testing.T) {

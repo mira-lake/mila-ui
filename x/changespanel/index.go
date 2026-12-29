@@ -80,16 +80,24 @@ func renderChangesJumpPopover(
 		})
 		selected := panelchrome.FieldString(&state.jumpSelectedID)
 		ui.Watch(results.Get, func(next, prev *jumpResults) {
-			if _, ok := next.files[selected.Peek()]; ok {
-				return
+			if id := selected.Peek(); id != "" {
+				if _, ok := next.files[id]; ok {
+					if prev != nil && prev.query != next.query {
+						state.jumpList.Reveal(id)
+					}
+					return
+				}
 			}
 			// A removed selection must not silently retarget Enter to a different file.
 			id := ""
 			if len(next.items) > 0 && (prev == nil || prev.query != next.query ||
-				(len(prev.items) == 0 && strings.TrimSpace(next.query) != "" && searchEl.Focused())) {
+				(len(prev.items) == 0 && searchEl.Focused())) {
 				id = next.items[0].ID
 			}
 			selected.Set(id)
+			if id != "" {
+				state.jumpList.Reveal(id)
+			}
 		})
 		jumpTo := func(id string) {
 			res := results.Peek()
@@ -211,7 +219,7 @@ func renderChangesIndexPane(
 						}
 					} else {
 						if state.stagedTree.initialized && len(state.stagedTree.snapshot) > 0 {
-							state.stagedTree.sync("staged", nil, "")
+							state.stagedTree.sync("staged", nil, false, "")
 						}
 						if len(normalFiles) > 0 {
 							renderIndexCollection(state, prefs, data, o, "unstaged", i18n.TextFor(bs.locale, "threadPanelChangesIndexLabel", nil),
@@ -224,7 +232,7 @@ func renderChangesIndexPane(
 						renderIndexGroup(state, prefs, data, o, "noise", noiseTitle,
 							&state.NoiseGroupOpen, noiseFiles, &state.noiseTree, &state.noiseList, dupPaths, true)
 					} else if state.noiseTree.initialized && len(state.noiseTree.snapshot) > 0 {
-						state.noiseTree.sync("noise", nil, "")
+						state.noiseTree.sync("noise", nil, false, "")
 					}
 				})
 			})
@@ -310,8 +318,8 @@ func (s *State) selected(f File, staging bool) bool {
 	return s.SelectedPath == f.Path && (!staging || !s.hasSelectedStaged || f.Staged == s.selectedStaged)
 }
 
-func indexID(file File) string {
-	return threadcore.ChangeFileElementKey(threadcore.ChangeEntryKey{Path: file.Path, Staged: file.Staged})
+func indexID(file File, allowStaging bool) string {
+	return threadcore.ChangeFileElementKey(threadcore.ChangeEntryKey{Path: file.Path, Staged: allowStaging && file.Staged})
 }
 
 func renderIndexTree(
@@ -325,11 +333,11 @@ func renderIndexTree(
 	dupPaths map[string]bool,
 ) {
 	tokens := theme.TokensOf()
-	tree.sync(groupID, files, ui.Untrack(ui.Current().Locale))
+	tree.sync(groupID, files, data.AllowStaging, ui.Untrack(ui.Current().Locale))
 	var activeItem filetree.Item
 	for _, file := range files {
 		if state.selected(file, data.AllowStaging) {
-			id := indexID(file)
+			id := indexID(file, data.AllowStaging)
 			activeItem = filetree.Item{Ref: filetree.FileRef{Source: "changes", Window: groupID, Path: file.Path}, ID: id}
 		}
 	}
@@ -364,7 +372,7 @@ func renderIndexTree(
 		},
 		Trailing: func(item filetree.Item) {
 			if file, ok := tree.files[item.ID]; ok {
-				renderIndexTrailing(file, state.isFileViewed(file))
+				renderIndexTrailing(file, state.isFileViewed(file, data.AllowStaging))
 				return
 			}
 			if count, ok := tree.counts[item.ID]; ok {
@@ -383,7 +391,7 @@ func indexItems(state *State, files []File, staging bool, duplicates map[string]
 		if file.Path == "" {
 			continue
 		}
-		id := indexID(file)
+		id := indexID(file, staging)
 		fileByID[id] = file
 		if state.selected(file, staging) {
 			selectedID = id
@@ -395,7 +403,7 @@ func indexItems(state *State, files []File, staging bool, duplicates map[string]
 		if duplicates[file.Path] {
 			name = sideLabel(name, file.Staged, locale)
 		}
-		viewed := state.isFileViewed(file)
+		viewed := state.isFileViewed(file, staging)
 		items = append(items, list.Item{
 			ID: id, Title: name, Context: dir,
 			Leading:  func() { icons.DrawFileType(file.Path, theme.IconSmall, theme.Tint{}) },
@@ -444,9 +452,9 @@ func renderIndexFlatList(
 	})
 }
 
-func (t *changesFileTree) sync(groupID string, files []File, locale string) {
+func (t *changesFileTree) sync(groupID string, files []File, allowStaging bool, locale string) {
 	var duplicates map[string]bool
-	if groupID == "noise" {
+	if groupID == "noise" && allowStaging {
 		duplicates = duplicateStagedPaths(files, true)
 	}
 	if len(duplicates) == 0 {
@@ -454,7 +462,7 @@ func (t *changesFileTree) sync(groupID string, files []File, locale string) {
 	}
 	sigAt := func(i int) threadcore.ChangesTreeSig {
 		f := files[i]
-		return threadcore.ChangesTreeSig{Path: indexID(f), Kind: threadcore.ChangeFileKind(f.Kind), Added: f.Added, Deleted: f.Deleted}
+		return threadcore.ChangesTreeSig{Path: indexID(f, allowStaging), Kind: threadcore.ChangeFileKind(f.Kind), Added: f.Added, Deleted: f.Deleted}
 	}
 	same := t.initialized && t.locale == locale && threadcore.ChangesFilesMatchSnapshot(t.snapshot, len(files), sigAt)
 	if !same {
@@ -473,7 +481,7 @@ func (t *changesFileTree) sync(groupID string, files []File, locale string) {
 	if same {
 		return
 	}
-	nodes, counts := buildChangesTreeNodes(files, duplicates, locale)
+	nodes, counts := buildChangesTreeNodes(files, allowStaging, duplicates, locale)
 	t.counts = counts
 	if !t.initialized {
 		t.initialized = true
@@ -486,7 +494,7 @@ func (t *changesFileTree) sync(groupID string, files []File, locale string) {
 	t.state.Replace(nodes)
 }
 
-func buildChangesTreeNodes(files []File, duplicates map[string]bool, locale string) ([]*filetree.FileNode, map[string]int) {
+func buildChangesTreeNodes(files []File, allowStaging bool, duplicates map[string]bool, locale string) ([]*filetree.FileNode, map[string]int) {
 	var roots []*filetree.FileNode
 	directories := make(map[string]*filetree.FileNode)
 	counts := make(map[string]int)
@@ -535,7 +543,7 @@ func buildChangesTreeNodes(files []File, duplicates map[string]bool, locale stri
 			statusLabel = "bin"
 		}
 		node := &filetree.FileNode{
-			ID:          indexID(file),
+			ID:          indexID(file, allowStaging),
 			Name:        name,
 			Path:        file.Path,
 			StatusLabel: statusLabel,

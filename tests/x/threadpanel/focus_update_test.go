@@ -165,3 +165,108 @@ func TestGitBackBelowFold(t *testing.T) {
 		t.Error("commits stole the draft cursor")
 	}
 }
+
+func TestPanelDrillIgnoresInheritedEnterRepeat(t *testing.T) {
+	for _, kind := range []string{"git", "artifacts"} {
+		for _, dir := range []string{"back", "forward"} {
+			t.Run(kind+"/"+dir, func(t *testing.T) {
+				back := dir == "back"
+				g := threadpanel.GitState{DetailOpen: back, SelectedSHA: "abc"}
+				a := threadpanel.ArtifactsState{DetailOpen: back, SelectedID: "abc"}
+				open := &g.DetailOpen
+				tt := panelTester(t, func() {
+					if kind == "git" {
+						d := threadpanel.GitData{Commits: []threadpanel.GitCommit{{SHA: "abc", Subject: "Fix"}}}
+						threadpanel.GitPanel(&g, ui.NewSignal(&d), threadpanel.GitOptions{Width: 340})
+					} else {
+						d := threadpanel.ArtifactsData{Items: []threadpanel.Artifact{{ID: "abc", Title: "Fix"}}}
+						threadpanel.ArtifactsPanel(&a, ui.NewSignal(&d), threadpanel.ArtifactsOptions{Width: 340})
+						open = &a.DetailOpen
+					}
+				}, 340, 640, ui.TesterOptions{})
+				tt.SetLocale("en")
+				tt.Frame()
+				if back {
+					if err := tt.Focus("Back"); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					row, ok := tt.AccessByRole(ui.RoleListItem, "Fix")
+					if !ok {
+						t.Fatal("missing row")
+					}
+					tt.ClickAt(ui.Point{X: row.Bounds.X + 4, Y: row.Bounds.Center().Y})
+				}
+				tt.KeyPress(0, ui.KeyEnter)
+				tt.Frame()
+				if *open == back {
+					t.Fatal("first Enter failed")
+				}
+				tt.KeyRepeat(0, ui.KeyEnter)
+				tt.KeyRelease(0, ui.KeyEnter)
+				if *open == back {
+					t.Fatal("inherited Enter repeat reversed navigation")
+				}
+				// A fresh Enter press must still work after the held key is released.
+				tt.Key(0, ui.KeyEnter)
+				tt.Frame()
+				if *open != back {
+					t.Fatal("fresh Enter press failed after repeat")
+				}
+			})
+		}
+	}
+}
+
+func TestPanelDrillBackRespectsHostFocus(t *testing.T) {
+	for _, kind := range []string{"git", "artifacts"} {
+		t.Run(kind, func(t *testing.T) {
+			draft := ui.NewSignal("")
+			got := 0
+			tt := panelTester(t, func() {
+				c := ui.Current()
+				input := ui.TextInput(draft).Label("Draft")
+				input.OnFocus(func(on bool) {
+					if on {
+						got++
+					}
+				})
+				var p ui.Element
+				var open *bool
+				if kind == "git" {
+					d := threadpanel.GitData{Commits: []threadpanel.GitCommit{{SHA: "abc", Subject: "Fix"}}}
+					s := &threadpanel.GitState{DetailOpen: true, SelectedSHA: "abc"}
+					p = threadpanel.GitPanel(s, ui.NewSignal(&d), threadpanel.GitOptions{Width: 340})
+					open = &s.DetailOpen
+				} else {
+					d := threadpanel.ArtifactsData{Items: []threadpanel.Artifact{{ID: "doc", Title: "Doc"}}}
+					s := &threadpanel.ArtifactsState{DetailOpen: true, SelectedID: "doc"}
+					p = threadpanel.ArtifactsPanel(s, ui.NewSignal(&d), threadpanel.ArtifactsOptions{Width: 340})
+					open = &s.DetailOpen
+				}
+				ui.Watch(p.FocusWithin, func(in, was bool) {
+					if was && !in && !*open {
+						c.Post(func() { input.Focus() })
+					}
+				})
+			}, 340, 640, ui.TesterOptions{})
+			tt.SetLocale("en")
+			tt.Frame()
+			if err := tt.Focus("Back"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			listFocus := false
+			for _, v := range tt.AccessAll() {
+				if v.Focused && (v.Role == ui.RoleList || v.Role == ui.RoleListItem) {
+					listFocus = true
+				}
+			}
+			tt.Type("x")
+			if got != 1 || !tt.Focused("Draft") || draft.Peek() != "x" {
+				t.Fatalf("focus gains=%d focused=%v draft=%q list=%v", got, tt.Focused("Draft"), draft.Peek(), listFocus)
+			}
+		})
+	}
+}

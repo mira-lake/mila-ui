@@ -354,7 +354,8 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 		ui.ScrollView().Key("list-scroll").TrackScroll(scrollState(&state.ListScroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro)).Children(func() {
 				mount.KeyedInt(trailingWidth, func(tw int) {
-					list.List(&state.List, func() []list.Item { return listSnap.Get().items }, list.Options{
+					var ignoreRepeat func() bool
+					listEl := list.List(&state.List, func() []list.Item { return listSnap.Get().items }, list.Options{
 						Label: i18n.Live(c, "threadPanelArtifactsTitle"),
 						SelectedID: func() string {
 							if _, ok := snapshot.Get().byID[state.SelectedID]; ok {
@@ -371,10 +372,14 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 							selectArtifact(id, false)
 						},
 						OnActivate: func(id string) {
+							if ignoreRepeat != nil && ignoreRepeat() {
+								return
+							}
 							defer state.Refresh()
 							selectArtifact(id, !wide)
 						},
 					}).Key("artifacts-list")
+					ignoreRepeat = trackInheritedEnterRepeat(listEl)
 				})
 			})
 		})
@@ -390,20 +395,6 @@ func renderVersionBadge(verTag string) {
 		Size:       badge.Small,
 		Decorative: true,
 	}).Key("ver-badge").Style(s.NoShrink(true))
-}
-
-func listTrailingWidth(hasMultiVersion, hasTimestamps bool, measuredTimeWidth float32) float32 {
-	timeSlot := max(float32(48), measuredTimeWidth)
-	switch {
-	case hasMultiVersion && hasTimestamps:
-		return max(float32(88), 36+timeSlot)
-	case hasTimestamps:
-		return max(float32(58), timeSlot+10)
-	case hasMultiVersion:
-		return 36
-	default:
-		return 0
-	}
 }
 
 type artifactsPreviewSnap struct {

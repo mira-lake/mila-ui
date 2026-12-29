@@ -917,9 +917,10 @@ func renderOverviewFiles(state *OverviewState, id, sectionTitle string, unavaila
 		tree.state.Replace(next.state.Nodes)
 		tree.files, tree.counts, tree.snapshot = next.files, next.counts, next.snapshot
 	}
+	tree.syncSelection(state, id)
 	// A click updates the tree without changing the section snapshot.
 	readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
-		tree.setSelectedPath(state.Selected[id])
+		tree.syncSelection(state, id)
 	})
 	// Extend the trailing edge by FileTree's outer row inset so host-trailing
 	// shares the section right edge with list rows and header actions.
@@ -940,9 +941,13 @@ func renderOverviewFiles(state *OverviewState, id, sectionTitle string, unavaila
 			OnSelection: func(items []filetree.Item) {
 				if len(items) == 1 {
 					state.selectItem(id, items[0].Ref.Path)
+					tree.syncedPath = items[0].Ref.Path
 					if file, ok := tree.files[items[0].ID]; ok && o.OnSelectFile != nil {
 						o.OnSelectFile(file.Path)
 					}
+				} else if len(items) == 0 {
+					state.selectItem(id, "")
+					tree.syncedPath = ""
 				}
 			},
 			TrailingWidth: overviewFileStatsWidth + overviewRowActionGap + overviewRowActionWidth,
@@ -978,13 +983,5 @@ func renderOverviewFiles(state *OverviewState, id, sectionTitle string, unavaila
 			state.FilesExpanded[id] = true
 			state.userToggled[id] = true
 		})
-	}
-	// Replace can clear a removed cursor without an input-driven OnSelection.
-	if file, ok := tree.files[tree.state.Selected]; ok {
-		state.selectItem(id, file.Path)
-	} else if dirPath, ok := strings.CutPrefix(tree.state.Selected, overviewDirIDPrefix); ok {
-		state.selectItem(id, dirPath)
-	} else {
-		state.selectItem(id, "")
 	}
 }

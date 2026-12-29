@@ -1,7 +1,7 @@
 package changespanel
 
 import (
-	"crypto/sha256"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -11,37 +11,6 @@ import (
 type indexedReviewNote struct {
 	Index int
 	Note  ReviewNote
-}
-
-func indexReviewNotesByFileKey(data Data, dupPaths map[string]bool, previous noteAnchors) map[threadcore.ChangeEntryKey][]indexedReviewNote {
-	files, notes := data.Files, data.Notes
-	raw := threadcore.IndexReviewNoteIndicesByKey(
-		len(files),
-		len(notes),
-		data.AllowStaging,
-		dupPaths,
-		func(i int) (string, bool) { return files[i].Path, files[i].Staged },
-		func(i int) (string, *bool) {
-			n := notes[i]
-			// Only an existing anchor can follow a file across staging groups.
-			if !dupPaths[n.Path] && previous[noteIdentity(data.RootPath, n)] != nil {
-				return n.Path, nil
-			}
-			return n.Path, n.Staged
-		},
-	)
-	if len(raw) == 0 {
-		return nil
-	}
-	out := make(map[threadcore.ChangeEntryKey][]indexedReviewNote, len(raw))
-	for k, idxs := range raw {
-		list := make([]indexedReviewNote, len(idxs))
-		for i, idx := range idxs {
-			list[i] = indexedReviewNote{Index: idx, Note: notes[idx]}
-		}
-		out[k] = list
-	}
-	return out
 }
 
 type noteKey struct {
@@ -58,6 +27,11 @@ func noteIdentity(root string, n ReviewNote) noteKey {
 		key.staged, key.hasStaged = *n.Staged, true
 		n.Staged = nil
 	}
+	if n.Line <= 0 {
+		n.Line, n.EndLine = 0, 0
+	} else if n.EndLine <= n.Line {
+		n.EndLine = 0
+	}
 	if n.ID != "" {
 		n.Body = ""
 	}
@@ -68,60 +42,130 @@ func noteIdentity(root string, n ReviewNote) noteKey {
 
 type noteAnchors map[noteKey][]noteAnchor
 
-type noteOrigin struct {
-	reviewTarget
-	revision           string
-	oldSum, newSum     [sha256.Size]byte
-	duplicate, hasText bool
-}
-
+// noteAnchor keeps the original send metadata (origin, snippet) alongside the
+// latest verified staging side (currentStaged, duplicate) after unique-path moves.
 type noteAnchor struct {
-	noteOrigin
-	snippet string
+	origin        threadcore.ChangeFileIdentity
+	currentStaged bool
+	duplicate     bool
+	snippet       string
+	hasSideText   bool
 }
 
-// Suspended scopes must not keep entire source buffers alive.
-func (source reviewSource) origin(duplicate bool) noteOrigin {
-	return noteOrigin{
-		reviewTarget: source.reviewTarget, revision: source.revision, duplicate: duplicate,
-		oldSum: sha256.Sum256([]byte(source.oldText)), newSum: sha256.Sum256([]byte(source.newText)),
-		hasText: source.oldText != "" || source.newText != "",
-	}
+func (a noteAnchor) currentIdentity() threadcore.ChangeFileIdentity {
+	id := a.origin
+	id.Staged = a.origin.AllowStaging && a.currentStaged
+	return id
 }
 
-func (anchors noteAnchors) matches(key noteKey, current noteOrigin) bool {
-	for _, a := range anchors[key] {
-		target := current.reviewTarget
-		if !current.duplicate && !a.duplicate && target.hasStaged {
-			target.staged = a.staged
-		}
-		if target == a.reviewTarget && current.oldSum == a.oldSum && current.newSum == a.newSum &&
-			(current.revision == a.revision || current.hasText) {
-			return true
-		}
+func hasExcerptSide(id threadcore.ChangeFileIdentity, oldSide bool) bool {
+	if oldSide {
+		return id.HasOldText
 	}
-	return false
+	return id.HasNewText
+}
+
+func anchorMatchesNote(a noteAnchor, n ReviewNote) bool {
+	if n.Revision != "" && a.origin.Revision != n.Revision {
+		return false
+	}
+	if n.Line > 0 && n.Snippet != "" {
+		return a.hasSideText && a.snippet == n.Snippet
+	}
+	return true
+}
+
+// matchNoteFile is the single candidate rule shared across initial anchoring,
+// anchor reuse, inline placement, and jump navigation.
+func matchNoteFile(
+	data Data,
+	file File,
+	id threadcore.ChangeFileIdentity,
+	dup bool,
+	n ReviewNote,
+	prev []noteAnchor,
+) (int, noteAnchor, bool) {
+	if file.Path != n.Path {
+		return -1, noteAnchor{}, false
+	}
+	if len(prev) > 0 {
+		for i, a := range prev {
+			if !anchorMatchesNote(a, n) {
+				continue
+			}
+			if a.currentIdentity().SameContent(id, !dup && !a.duplicate, false) {
+				updated := a
+				updated.currentStaged = id.Staged
+				updated.duplicate = dup
+				return i, updated, true
+			}
+		}
+		return -1, noteAnchor{}, false
+	}
+	if data.AllowStaging && n.Staged != nil && id.Staged != *n.Staged {
+		return -1, noteAnchor{}, false
+	}
+	if n.Revision != "" && id.Revision != n.Revision {
+		return -1, noteAnchor{}, false
+	}
+	hasSide := hasExcerptSide(id, n.OldSide)
+	excerpt := excerptLines(file.OldText, file.NewText, n)
+	if n.Line > 0 && n.Snippet != "" && (!hasSide || excerpt != n.Snippet) {
+		return -1, noteAnchor{}, false
+	}
+	return -1, noteAnchor{
+		origin:        id,
+		currentStaged: id.Staged,
+		duplicate:     dup,
+		snippet:       excerpt,
+		hasSideText:   hasSide,
+	}, true
 }
 
 func (anchors noteAnchors) complete(root string, n ReviewNote) ReviewNote {
-	if sources := anchors[noteIdentity(root, n)]; len(sources) > 0 {
-		if n.Revision == "" {
-			n.Revision = sources[0].revision
+	sources := anchors[noteIdentity(root, n)]
+	if len(sources) == 0 {
+		return n
+	}
+	var rev, snip string
+	revSet, revSame := false, true
+	snipSet, snipSame := false, true
+	matched := 0
+	for _, a := range sources {
+		if !anchorMatchesNote(a, n) {
+			continue
 		}
-		if n.Snippet == "" {
-			n.Snippet = sources[0].snippet
+		matched++
+		if !revSet {
+			rev, revSet = a.origin.Revision, true
+		} else if rev != a.origin.Revision {
+			revSame = false
 		}
+		if !snipSet {
+			snip, snipSet = a.snippet, true
+		} else if snip != a.snippet {
+			snipSame = false
+		}
+	}
+	if matched == 0 {
+		return n
+	}
+	if n.Revision == "" && revSame {
+		n.Revision = rev
+	}
+	if n.Snippet == "" && snipSame {
+		n.Snippet = snip
 	}
 	return n
 }
 
-func (source reviewSource) excerpt(n ReviewNote) string {
+func excerptLines(oldText, newText string, n ReviewNote) string {
 	if n.Line <= 0 {
 		return ""
 	}
-	text := source.newText
+	text := newText
 	if n.OldSide {
-		text = source.oldText
+		text = oldText
 	}
 	const limit = 4096
 	var snippet strings.Builder
@@ -161,7 +205,11 @@ func (source reviewSource) excerpt(n ReviewNote) string {
 
 // A note supplied in successive snapshots stays anchored to its first
 // source until removed. A path-only note can initially cover both sides.
-func (s *State) syncNoteSources(data Data, dupPaths map[string]bool) map[threadcore.ChangeEntryKey][]indexedReviewNote {
+func (s *State) syncNoteSources(
+	data Data,
+	identities []threadcore.ChangeFileIdentity,
+	dupPaths map[string]bool,
+) map[threadcore.ChangeEntryKey][]indexedReviewNote {
 	if len(data.Notes) == 0 {
 		delete(s.noteSources, data.Scope)
 		return nil
@@ -170,39 +218,46 @@ func (s *State) syncNoteSources(data Data, dupPaths map[string]bool) map[threadc
 		s.noteSources = make(map[Scope]noteAnchors)
 	}
 	previous := s.noteSources[data.Scope]
-	indexed := indexReviewNotesByFileKey(data, dupPaths, previous)
-	next := make(noteAnchors)
+	next := make(noteAnchors, len(data.Notes))
 	for _, note := range data.Notes {
 		key := noteIdentity(data.RootPath, note)
-		if sources := previous[key]; sources != nil {
-			next[key] = sources
+		if sources := previous[key]; sources != nil && next[key] == nil {
+			next[key] = slices.Clone(sources)
 		}
 	}
-	for _, file := range data.Files {
-		key := changeFileKey(file, data.AllowStaging, dupPaths)
-		items := indexed[key]
-		if len(items) == 0 {
+	byPath := make(map[string][]int, len(data.Files))
+	for i, file := range data.Files {
+		if file.Path != "" {
+			byPath[file.Path] = append(byPath[file.Path], i)
+		}
+	}
+	var indexed map[threadcore.ChangeEntryKey][]indexedReviewNote
+	for idx, note := range data.Notes {
+		candidates := byPath[note.Path]
+		if len(candidates) == 0 {
 			continue
 		}
-		source := sourceOf(data, file)
-		origin := source.origin(dupPaths[file.Path])
-		keep := items[:0]
-		for _, item := range items {
-			id := noteIdentity(data.RootPath, item.Note)
-			if prev := previous[id]; prev != nil {
-				if !previous.matches(id, origin) {
-					continue
-				}
-			} else {
-				if item.Note.Revision != "" && item.Note.Revision != source.revision {
-					continue
-				}
-				a := noteAnchor{noteOrigin: origin, snippet: source.excerpt(item.Note)}
-				next[id] = append(next[id], a)
+		key := noteIdentity(data.RootPath, note)
+		prev := previous[key]
+		for _, fi := range candidates {
+			file := data.Files[fi]
+			ai, anchor, matched := matchNoteFile(data, file, identities[fi], dupPaths[file.Path], note, prev)
+			if !matched {
+				continue
 			}
-			keep = append(keep, item)
+			if prev != nil {
+				if ai >= 0 && ai < len(next[key]) {
+					next[key][ai] = anchor
+				}
+			} else if !slices.Contains(next[key], anchor) {
+				next[key] = append(next[key], anchor)
+			}
+			if indexed == nil {
+				indexed = make(map[threadcore.ChangeEntryKey][]indexedReviewNote)
+			}
+			fk := changeFileKey(file, data.AllowStaging, dupPaths)
+			indexed[fk] = append(indexed[fk], indexedReviewNote{Index: idx, Note: note})
 		}
-		indexed[key] = keep
 	}
 	s.noteSources[data.Scope] = next
 	return indexed

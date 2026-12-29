@@ -385,63 +385,6 @@ func FormatReviewNotes(count int, partsAt func(int) (filePath string, line, endL
 	return b.String()
 }
 
-// IndexReviewNoteIndicesByKey maps each active file's ChangeEntryKey to the
-// ordered note indices targeting that file (respecting optional Staged
-// filtering when allowStaging is enabled).
-func IndexReviewNoteIndicesByKey(
-	fileCount, noteCount int,
-	allowStaging bool,
-	dupPaths map[string]bool,
-	fileKeyAt func(int) (filePath string, staged bool),
-	noteTargetAt func(int) (filePath string, staged *bool),
-) map[ChangeEntryKey][]int {
-	if noteCount <= 0 || fileCount <= 0 || fileKeyAt == nil || noteTargetAt == nil {
-		return nil
-	}
-	// Keep one bit per raw side. A filtered snapshot can still use a
-	// staged display key inherited from the unfiltered file list.
-	const regular, staged = 1, 2
-	byPath := make(map[string]uint8, fileCount)
-	for i := range fileCount {
-		path, side := fileKeyAt(i)
-		if path == "" {
-			continue
-		}
-		if side && allowStaging {
-			byPath[path] |= staged
-		} else {
-			byPath[path] |= regular
-		}
-	}
-	var out map[ChangeEntryKey][]int
-	for i := range noteCount {
-		path, side := noteTargetAt(i)
-		mask := byPath[path]
-		if allowStaging && side != nil {
-			if *side {
-				mask &= staged
-			} else {
-				mask &= regular
-			}
-		}
-		if mask == 0 {
-			continue
-		}
-		if out == nil {
-			out = make(map[ChangeEntryKey][]int)
-		}
-		key := ChangeEntryKey{Path: path}
-		if mask&regular != 0 {
-			out[key] = append(out[key], i)
-		}
-		if mask&staged != 0 {
-			key.Staged = dupPaths[path]
-			out[key] = append(out[key], i)
-		}
-	}
-	return out
-}
-
 // DiffStatsExtremes captures the widest representative added/deleted/binary
 // stats rows across a list of changed files so UI callers can measure a uniform
 // right-aligned stats column width in O(1) text measurements.

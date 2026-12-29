@@ -140,3 +140,37 @@ func TestInlineNoteJumpStopsAfterFirstScroll(t *testing.T) {
 		t.Fatalf("jump resumed after scrolling: %v -> %v", start, got)
 	}
 }
+
+func TestInlineNoteJumpCancelsOnFileReplacement(t *testing.T) {
+	file := func(v string) changespanel.File {
+		a, b := makeNumberedLines(v, 520, 2)
+		return changespanel.File{Path: "a", Revision: v, OldText: a, NewText: b}
+	}
+	d := changespanel.Data{
+		Files: []changespanel.File{file("original")},
+		Notes: []changespanel.ReviewNote{{ID: "q", Path: "a", Line: 250, Body: "note"}},
+	}
+	st := changespanel.State{
+		NotesOpen:    true,
+		ShowFullFile: map[string]bool{"a": true},
+	}
+	st.ExpandAll(d.Files)
+	tt, src := reviewPanel(t, &st, &d, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{})
+	r, ok := tt.AccessByRole(ui.RoleButton, "a:250")
+	if !ok || r.Disabled {
+		t.Fatal("missing jump button")
+	}
+	tt.ClickAt(r.Bounds.Center())
+	if st.SelectedPath != "a" {
+		t.Fatal("jump not accepted")
+	}
+	src.Set(&changespanel.Data{Files: []changespanel.File{file("replacement")}})
+	for range 5 {
+		tt.Frame()
+	}
+	top := hasAccessContaining(tt, "replacement shared line 001")
+	deep := hasAccessContaining(tt, "replacement shared line 250")
+	if !top || deep {
+		t.Fatalf("stale jump scrolled replacement buffer: line1=%v line250=%v", top, deep)
+	}
+}

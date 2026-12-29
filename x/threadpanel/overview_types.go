@@ -1,6 +1,7 @@
 package threadpanel
 
 import (
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -258,12 +259,38 @@ type OverviewOptions struct {
 }
 
 type overviewFileTree struct {
-	rootPath string
-	gen      uint64
-	state    filetree.State
-	files    map[string]GitCommitFile
-	counts   map[string]int
-	snapshot []GitCommitFile
+	rootPath   string
+	gen        uint64
+	state      filetree.State
+	files      map[string]GitCommitFile
+	counts     map[string]int
+	snapshot   []GitCommitFile
+	synced     bool
+	syncedPath string
+}
+
+func (tree *overviewFileTree) selectedPath() string {
+	if file, ok := tree.files[tree.state.Selected]; ok {
+		return file.Path
+	}
+	if _, ok := tree.counts[tree.state.Selected]; ok {
+		return strings.TrimPrefix(tree.state.Selected, overviewDirIDPrefix)
+	}
+	return ""
+}
+
+func (tree *overviewFileTree) syncSelection(state *OverviewState, id string) {
+	want := state.Selected[id]
+	if !tree.synced || want != tree.syncedPath {
+		tree.setSelectedPath(want)
+	}
+	got := tree.selectedPath()
+	if got == "" && tree.state.Selected != "" {
+		tree.state.SetSelected("")
+	}
+	tree.synced = true
+	tree.syncedPath = got
+	state.selectItem(id, got)
 }
 
 func (tree *overviewFileTree) setSelectedPath(path string) {

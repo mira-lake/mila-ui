@@ -243,7 +243,7 @@ func TestChangesTrackerQueryAndPoolEvictionEdges(t *testing.T) {
 	if nilTracker.ResolveEntryExpanded(expanded, ChangeEntryKey{Path: ""}) {
 		t.Fatal("empty path ResolveEntryExpanded should be false")
 	}
-	nilTracker.SyncRevisions(viewed, &expanded, 0, true, nil, nil)
+	nilTracker.SyncRevisions(viewed, &expanded, 0, true, nil, nil, nil)
 	nilTracker.PruneStale(nil, nil)
 
 	// Staged vs unstaged duplicate viewed isolation and restoration on unmark.
@@ -275,9 +275,9 @@ func TestChangesTrackerQueryAndPoolEvictionEdges(t *testing.T) {
 		{Path: "pkg/app.go", Revision: "r1", OldText: "a", NewText: "b"},
 	}
 	tr.SetFileViewed(&viewed, "pkg/app.go", "r1", false, true)
-	tr.SyncRevisions(viewed, &expanded, len(files), false, nil, func(i int) ChangeFileMeta { return files[i] })
+	tr.SyncRevisions(viewed, &expanded, len(files), false, nil, func(i int) ChangeFileMeta { return files[i] }, nil)
 	files[1].Revision = "r2"
-	tr.SyncRevisions(viewed, &expanded, len(files), false, nil, func(i int) ChangeFileMeta { return files[i] })
+	tr.SyncRevisions(viewed, &expanded, len(files), false, nil, func(i int) ChangeFileMeta { return files[i] }, nil)
 	if !expanded["pkg/app.go"] {
 		t.Fatal("revision bump on viewed non-large non-noise file should auto-expand")
 	}

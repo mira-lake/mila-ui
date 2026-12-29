@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -69,11 +70,49 @@ func panelTextLive(key string, args map[string]any) prop.Text {
 }
 
 func scheduleDrillFocus(c *ui.Context, ready func() bool, focus func()) {
-	mount.ScheduleAction(func() {
-		if ready() && !c.FocusInOverlay() && !c.Root().FocusWithin() {
-			focus()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	c.Post(func() {
+		if !alive {
+			return
+		}
+		// Yield one Post turn so host FocusWithin watchers can claim focus first.
+		c.Post(func() {
+			if alive && ready() && !c.WindowHidden().Peek() && !c.FocusInOverlay() && !c.Root().FocusWithin() {
+				focus()
+			}
+		})
+	})
+}
+
+// trackInheritedEnterRepeat reports whether the current list activation came
+// from a held Enter repeat that started before listEl gained focus.
+func trackInheritedEnterRepeat(listEl ui.Element) func() bool {
+	ignore := true
+	repeated := false
+	readers.WatchBool(listEl.FocusWithin, func(in, _ bool) {
+		ignore = in
+		repeated = false
+	})
+	mount.ObserveInput(listEl, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputKeyDown:
+			if ev.Key == ui.KeyEnter {
+				repeated = ignore && ev.Repeat
+				if !ev.Repeat {
+					ignore = false
+				}
+			}
+		case ui.InputKeyUp:
+			if ev.Key == ui.KeyEnter {
+				ignore = false
+				repeated = false
+			}
+		case ui.InputPointerDown:
+			repeated = false
 		}
 	})
+	return func() bool { return repeated }
 }
 
 func renderDrillBackBar(title prop.Text, takeFocus bool, onBack func()) {
@@ -104,6 +143,7 @@ func renderDrillBackBar(title prop.Text, takeFocus bool, onBack func()) {
 				return icons.ArrowLeft()
 			},
 		}).Key("drill-back").Tooltip(backLabel)
+		mount.IgnoreInheritedRepeat(btn)
 		bindPanelClick(btn, onBack)
 		if takeFocus {
 			scheduleDrillFocus(c, btn.Valid, func() { btn.Focus(ui.FocusOptions{PreventScroll: true}) })

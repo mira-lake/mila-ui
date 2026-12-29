@@ -94,6 +94,7 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 	}
 
 	renderNarrowChildren := func() {
+		var returnToList bool
 		mount.KeyedBool(func() bool {
 			d := readData()
 			if !state.DetailOpen {
@@ -103,14 +104,16 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 			}
 			return selection.resolve(state, d) != nil
 		}, func(inDetail bool) {
+			restore := returnToList
+			returnToList = false
 			if inDetail {
 				state.actionMenu.Dismiss()
 				renderDrillBackBar(
 					i18n.Live(c, "threadPanelGitCommitDetail"),
 					ui.Untrack(state.viewportHandle.FocusWithin),
 					func() {
+						returnToList = true
 						state.DetailOpen = false
-						state.List.Focus()
 						state.Refresh()
 					},
 				)
@@ -118,6 +121,9 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 				return
 			}
 			renderGitMasterScroll(state, data, o, false)
+			if restore {
+				scheduleDrillFocus(c, func() bool { return len(peekData().Commits) > 0 }, func() { state.List.Focus() })
+			}
 		})
 	}
 
@@ -593,7 +599,8 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], now func() tim
 						onSelectCommit(sha)
 					}
 				}
-				list.List(&state.List, items, list.Options{
+				var ignoreRepeat func() bool
+				listEl := list.List(&state.List, items, list.Options{
 					Label:      commitsTitle,
 					SelectedID: selected.Get,
 					Timeline:   true,
@@ -610,12 +617,18 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], now func() tim
 					ActionsWidth:  actionsWidth,
 					RevealActions: true,
 					OnSelect:      func(id string) { selectCommit(id, false) },
-					OnActivate:    func(id string) { selectCommit(id, true) },
+					OnActivate: func(id string) {
+						if ignoreRepeat != nil && ignoreRepeat() {
+							return
+						}
+						selectCommit(id, true)
+					},
 					OnExpandedChange: func(expanded bool) {
 						state.CommitsExpanded = expanded
 						state.Refresh()
 					},
 				}).Key("commits")
+				ignoreRepeat = trackInheritedEnterRepeat(listEl)
 			})
 		})
 }
