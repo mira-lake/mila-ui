@@ -859,3 +859,22 @@ func TestMenuBarSecondaryCaptureDoesNotToggleCheck(t *testing.T) {
 		t.Fatal("secondary capture toggled check")
 	}
 }
+
+func TestMenuBarActionReopensSameMenu(t *testing.T) {
+	open := ui.NewSignal("")
+	var seen []string
+	h := testkit.New(t, func() {
+		menubar.MenuBar(open, barMenus(ui.NewSignal(false)), menubar.Options{
+			OnAction: func(id string) {
+				seen = append(seen, open.Peek())
+				open.Set("edit")
+			},
+		})
+	}, testkit.WithSize(500, 400))
+	h.MustClick("Edit")
+	h.MustClick("Copy")
+	h.SettleFrames(3)
+	if len(seen) != 1 || seen[0] != "" || open.Peek() != "edit" || !h.HasText("Copy") {
+		t.Fatalf("open in callback %q, final %q", seen, open.Peek())
+	}
+}

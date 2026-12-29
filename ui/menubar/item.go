@@ -272,8 +272,9 @@ func (b *menuBarState) mountTriggerPopup(
 				return
 			}
 			// The popup checks its anchor and entry before toggling Checked.
-			// The toggle itself may disable this menu.
-			if b.alive && b.gate.Peek().CanAct() && b.opts.OnAction != nil {
+			// The toggle itself may disable this menu. Publish the native
+			// close before a callback can request the same menu again.
+			if b.syncMounted() && b.gate.Peek().CanAct() && b.opts.OnAction != nil {
 				b.opts.OnAction(id)
 			}
 		},
