@@ -321,6 +321,7 @@ func (s *State) navigateTo(norm string, style pathcore.Style, load func(LoadRequ
 	s.style = style
 	s.currentDir = norm
 	s.relativeBaseDir = ""
+	s.forgetJump()
 	s.resetSelection()
 	s.invalidateCreate(true)
 	if bound {
