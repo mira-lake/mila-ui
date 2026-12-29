@@ -209,19 +209,32 @@ func TestDismissedCompletionCommitsCurrentDirectory(t *testing.T) {
 }
 
 func TestEmptyInputCannotCreateMissingBase(t *testing.T) {
-	st := pathpicker.NewState("/missing")
-	defer st.Close()
-	st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/missing", Status: pathpicker.LoadNotFound})
-	value := ui.NewSignal("")
-	h := newEnTester(t, func() {
-		pathpicker.PathInput(value, st, pathpicker.InputOptions{Options: pathpicker.Options{
-			CreatePolicy: pathpicker.CreateAuto,
-			OnConfirm:    func(e pathpicker.ConfirmEvent) { t.Errorf("empty input confirmed %+v", e) },
-		}})
-	}, 780, 540)
-	focusOmnibar(t, h)
-	h.Key(0, ui.KeyEscape)
-	h.Key(0, ui.KeyEnter)
+	for name, text := range map[string]string{"empty": "", "space": " ", "ideographic space": "\u3000"} {
+		t.Run(name, func(t *testing.T) {
+			st := pathpicker.NewState("/missing")
+			defer st.Close()
+			st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/missing", Status: pathpicker.LoadNotFound})
+			value := ui.NewSignal("")
+			h := newEnTester(t, func() {
+				pathpicker.PathInput(value, st, pathpicker.InputOptions{Options: pathpicker.Options{
+					CreatePolicy: pathpicker.CreateAuto,
+					OnConfirm:    func(e pathpicker.ConfirmEvent) { t.Errorf("empty input confirmed %+v", e) },
+				}})
+			}, 780, 540)
+			focusOmnibar(t, h)
+			if text != "" {
+				h.Type(text)
+			}
+			if value.Peek() != text {
+				t.Fatalf("editor published %q, want %q", value.Peek(), text)
+			}
+			h.Key(0, ui.KeyEscape)
+			if field, ok := h.AccessByRole(ui.RoleComboBox, ""); !ok || field.Invalid || h.HasText("Create") {
+				t.Errorf("blank path shows a missing or creatable target: %v", h.Texts())
+			}
+			h.Key(0, ui.KeyEnter)
+		})
+	}
 }
 
 func TestDialogKeepsPreloadedDirectoryFailure(t *testing.T) {

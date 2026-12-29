@@ -9,11 +9,11 @@ import (
 )
 
 func (v *view) pathMissing() bool {
-	return v.sess.buildText != "" && v.sess.target.NotFound
+	return v.sess.target.NotFound && strings.TrimSpace(v.sess.buildText) != ""
 }
 
 func (v *view) willCreate() bool {
-	return v.sess.buildText != "" && v.sess.target.WillCreate
+	return v.sess.target.WillCreate
 }
 
 func relativeBaseFor(path string, style pathcore.Style) string {
@@ -206,7 +206,7 @@ func resolveTarget(
 		Style:        style,
 		Parts:        parts,
 	}
-	if state.inputText == "" {
+	if strings.TrimSpace(state.inputText) == "" {
 		// The fallback browsing directory is not a typed creation request.
 		in.CreatePolicy = pathcore.CreateForbidden
 	}
