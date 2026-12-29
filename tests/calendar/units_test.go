@@ -286,8 +286,9 @@ func TestCalendarDayPressAcrossPageRoundTrip(t *testing.T) {
 	may := calDay(2026, time.May, 1)
 	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: may, End: may}})
 	var state calendar.State
+	changes := 0
 	h := testkit.New(t, func() {
-		calendar.Calendar(&state, val, calendar.Options{Today: constTime(may), OnChange: func(v calendar.CalendarValue) { t.Errorf("stale press selected %v", v.Start) }})
+		calendar.Calendar(&state, val, calendar.Options{Today: constTime(may), OnChange: func(calendar.CalendarValue) { changes++ }})
 	}, testkit.WithSize(360, 400))
 	h.SetLocale("en")
 	p := h.MustAccessByRole(ui.RoleButton, "May 15, 2026").Bounds.Center()
@@ -297,4 +298,11 @@ func TestCalendarDayPressAcrossPageRoundTrip(t *testing.T) {
 	h.Key(0, ui.KeyPageUp)
 	h.MustAccessByRole(ui.RoleButton, "May 15, 2026")
 	h.Release(p)
+	if changes != 0 || !val.Peek().Start.Equal(may) {
+		t.Fatalf("stale press committed: changes=%d start=%v", changes, val.Peek().Start)
+	}
+	h.ClickAt(p)
+	if changes != 1 || !val.Peek().Start.Equal(calDay(2026, time.May, 15)) {
+		t.Fatalf("fresh click: changes=%d start=%v", changes, val.Peek().Start)
+	}
 }

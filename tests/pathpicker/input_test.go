@@ -251,5 +251,8 @@ func TestDialogKeepsPreloadedDirectoryFailure(t *testing.T) {
 	st.OpenDialog()
 	h.Frame()
 	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, ""); !ok || !h.HasText("Path does not exist") {
+		t.Fatalf("missing directory dialog not shown: %v", h.Texts())
+	}
 	h.Key(0, ui.KeyEnter)
 }

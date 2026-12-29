@@ -587,5 +587,11 @@ func TestBrowserPressAcrossEntryKindChange(t *testing.T) {
 	load(false)
 	h.Frame()
 	h.ReleaseButton(p, 0)
+	if got := st.SelectedPath(); got != "/work" {
+		t.Errorf("stale release selected %q", got)
+	}
 	browserPress(h, p, 2)
+	if got := st.SelectedPath(); got != "/work/item" {
+		t.Errorf("fresh click selected %q, want /work/item", got)
+	}
 }
