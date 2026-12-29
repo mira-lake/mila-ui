@@ -79,3 +79,65 @@ func TestTaskCardBlocksClicksWhileWindowHidden(t *testing.T) {
 		}
 	})
 }
+
+func TestTaskIntentAcrossWindowHide(t *testing.T) {
+	count := 0
+	h := testkit.New(t, func() {
+		taskcard.Card(taskcard.NewState(), taskcard.Options{
+			Attempt: taskcard.Attempt{TaskID: "task", ID: "attempt", Title: "Start job", Target: "Worker", Instruction: "Apply changes"},
+			Actions: taskcard.Actions{Details: prop.Str("Details"), OnIntent: func(taskcard.Intent) { count++ }},
+		})
+	}, testkit.WithSize(440, 200))
+	p := h.MustAccessByRole(ui.RoleButton, "Details").Bounds.Center()
+	h.Press(p, 0)
+	h.SetWindowHidden(true)
+	h.Frame()
+	h.SetWindowHidden(false)
+	h.Frame()
+	h.Release(p)
+	if count != 0 {
+		t.Fatal("released a stale intent after the window was restored")
+	}
+	h.MustClick("Details")
+	if count != 1 {
+		t.Fatal("fresh click did not deliver intent")
+	}
+}
+
+func TestTaskCopyAcrossWindowHide(t *testing.T) {
+	h := testkit.New(t, func() {
+		taskcard.Card(nil, taskcard.Options{Attempt: taskcard.Attempt{Title: "Job", Instruction: "Apply changes"}, Labels: taskcard.Labels{Copy: prop.Str("Copy task")}})
+	}, testkit.WithSize(440, 240))
+	h.MustFocus("Copy task")
+	h.SetClipboard("previous")
+	h.SetWindowHidden(true)
+	h.Key(0, ui.KeyEnter)
+	if h.Clipboard() != "previous" {
+		t.Fatal("copied while hidden")
+	}
+}
+
+func TestTaskToolSessionAcrossWindowHide(t *testing.T) {
+	count := 0
+	h := testkit.New(t, func() {
+		taskcard.Card(taskcard.NewState(), taskcard.Options{
+			ToolName: prop.Str("Dispatch"),
+			Attempt:  taskcard.Attempt{TaskID: "task", ID: "attempt", TargetID: "session", Title: "Job", Target: "Worker", Instruction: "Apply changes"},
+			Actions:  taskcard.Actions{Session: prop.Str("Open session"), OnIntent: func(taskcard.Intent) { count++ }},
+		})
+	}, testkit.WithSize(440, 200), testkit.WithReduceMotion(true))
+	p := h.MustAccessByRole(ui.RoleButton, "Open session").Bounds.Center()
+	h.Press(p, 0)
+	h.SetWindowHidden(true)
+	h.Frame()
+	h.SetWindowHidden(false)
+	h.Frame()
+	h.Release(p)
+	if count != 0 {
+		t.Fatal("opened session after the window was restored")
+	}
+	h.MustClick("Open session")
+	if count != 1 {
+		t.Fatal("fresh click did not open session")
+	}
+}

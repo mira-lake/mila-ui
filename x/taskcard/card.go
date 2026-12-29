@@ -588,7 +588,7 @@ func mountCopyButton(instruction string, readLabel func() string) {
 	button.CopyButton(readLabel, instruction, button.CopyButtonOptions{
 		RetainFocus: true,
 		Style:       style,
-	})
+	}).Disabled(windowUnavailable())
 }
 
 func mountPlainSessionAction(
@@ -670,9 +670,8 @@ func bindIntentClick(
 	label prop.Text,
 	host *cardHost,
 ) {
-	blocked := mount.GuardSelfRelease(b)
-	b.OnClick(func() {
-		if blocked() || host.blocked() || readers.PeekText(label) == "" {
+	mount.BindAvailableClick(b, func() bool { return host.unavailable() }, func() {
+		if host.blocked() || readers.PeekText(label) == "" {
 			return
 		}
 		onIntent(Intent{TaskID: att.TaskID, AttemptID: att.ID, Kind: kind})

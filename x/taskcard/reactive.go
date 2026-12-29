@@ -53,8 +53,17 @@ func (h *cardHost) disabledNow() bool {
 	return h.syncDisabled()
 }
 
+func (h *cardHost) unavailable() bool {
+	a := h.gate.Get()
+	return a.Disabled || a.Hidden || a.Inactive
+}
+
 func (h *cardHost) blocked() bool {
-	return h.disabledNow() || h.gate.Peek().Hidden
+	if h.disabledNow() {
+		return true
+	}
+	a := h.gate.Peek()
+	return a.Hidden || a.Inactive
 }
 
 func bindTokenRepaint(el ui.Element, alive *bool, tokens ui.Reader[*theme.Tokens]) {
@@ -68,4 +77,10 @@ func bindTokenRepaint(el ui.Element, alive *bool, tokens ui.Reader[*theme.Tokens
 		initialized = true
 	})
 	ui.OnCleanup(func() { el = ui.Element{} })
+}
+
+func windowUnavailable() func() bool {
+	c := ui.Current()
+	hidden, active := c.WindowHidden(), c.WindowActive()
+	return func() bool { return hidden.Get() || !active.Get() }
 }
