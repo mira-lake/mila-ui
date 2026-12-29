@@ -538,18 +538,19 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 			targetState.handoff = nil
 		}
 		st.localMount.detach()
+		if panel := shortcutcore.PanelFor(targetState); panel.Trigger == st.trigger {
+			panel.Trigger = ui.Element{}
+			if next := targetState.mount; next != nil {
+				panel.Trigger = next.owner.trigger
+			}
+		}
 	})
 
 	outer.OnKey(func(ev ui.KeyEvent) bool { return st.handleOuterKey(ev) })
 
 	renderRecorderView(st)
-	if panel := shortcutcore.PanelFor(targetState); panel.Enabled {
+	if panel := shortcutcore.PanelFor(targetState); panel.Enabled && !st.duplicateMount {
 		panel.Trigger = st.trigger
-		ui.OnCleanup(func() {
-			if panel.Trigger == st.trigger {
-				panel.Trigger = ui.Element{}
-			}
-		})
 	}
 
 	// Reconcile immediately after mount in case state.Start() was called before

@@ -27,7 +27,18 @@ func TestRowActionReturnsToIdleRecorder(t *testing.T) {
 				h.SettleFrames(2)
 				h.MustFocus(label)
 				h.KeyPress(0, key)
+				if key == ui.KeySpace {
+					if label == "Clear shortcut" {
+						host.items[0].Chord = shortcut.Chord{}
+					} else {
+						host.items[0].Chord = host.items[0].Default
+					}
+					host.sync()
+				}
 				h.SettleFrames(3)
+				if _, ok := h.AccessByRole(ui.RoleButton, label); ok {
+					t.Fatalf("%s remained mounted before repeat", label)
+				}
 				h.KeyRepeat(0, key)
 				h.KeyRelease(0, key)
 				h.SettleFrames(4)
@@ -86,5 +97,20 @@ func TestClearShortcutClickRespectsHostFocus(t *testing.T) {
 				t.Fatal("expected focus on recorder")
 			}
 		})
+	}
+}
+
+func TestExternalResetReturnsToRecorder(t *testing.T) {
+	host := newTestHost()
+	host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+	host.sync()
+	h := panelHarness(t, host)
+	h.MustFocus("Reset shortcut")
+	host.items[0].Chord = host.items[0].Default
+	host.sync()
+	h.SettleFrames(4)
+	rec, ok := findRolePrefix(h, ui.RoleButton, "Command Palette:")
+	if !ok || !rec.Focused {
+		t.Fatal("external reset lost recorder focus")
 	}
 }
