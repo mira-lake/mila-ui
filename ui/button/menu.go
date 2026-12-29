@@ -73,23 +73,27 @@ func styleMenuButton(
 		disabled := func() bool { return mount.DisabledSync(p.Trigger, probe) }
 		unavailable := readers.Pair[bool]{
 			Read: func() bool {
-				// A key may choose a native item before disabled layout catches up.
-				_ = c.KeysDown()
 				_ = effDis.Get()
 				return prop.ReadBool(face.Busy) || disabled()
 			},
 			Sample: func() bool { return readers.PeekBool(face.Busy) || disabled() },
 		}
 		ui.Show(open, func() {
+			// A native item can be chosen before disabled layout catches up.
+			recheck := func() {
+				if unavailable.Peek() {
+					open.Set(false)
+				}
+			}
+			probe.OnPressOutside(recheck)
+			readers.Watch(func() bool {
+				_ = c.KeysDown()
+				return false
+			}, recheck)
 			overlay.WatchAnchorWith(p.Trigger, overlay.WatchAnchorOptions{
 				Open:     open,
 				Disabled: unavailable,
 			})
-		})
-		readers.WatchBool(func() bool { return open.Get() && unavailable.Get() }, func(closeMenu, _ bool) {
-			if closeMenu {
-				open.Set(false)
-			}
 		})
 		cfg.ForcePressed = open
 	}
