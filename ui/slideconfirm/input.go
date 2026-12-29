@@ -12,11 +12,11 @@ import (
 )
 
 type slideState struct {
-	draggingSig            *ui.Signal[bool]
-	dragProgressSig        *ui.Signal[float32]
-	grabStart              ui.Point
-	grabProgress, grabSpan float32
-	returnProgress         *ui.Signal[float32]
+	draggingSig, draggedSig *ui.Signal[bool]
+	dragProgressSig         *ui.Signal[float32]
+	grabStart               ui.Point
+	grabProgress, grabSpan  float32
+	returnProgress          *ui.Signal[float32]
 
 	keyModeSig     *ui.Signal[bool]
 	keyProgressSig *ui.Signal[float32]
@@ -31,6 +31,7 @@ type slideState struct {
 func newSlideState(initPos float32) *slideState {
 	return &slideState{
 		draggingSig:     ui.NewSignal(false).OwnedWrite(),
+		draggedSig:      ui.NewSignal(false).OwnedWrite(),
 		dragProgressSig: ui.NewSignal(float32(0)).OwnedWrite(),
 		returnProgress:  ui.NewSignal(float32(0)).OwnedWrite(),
 		keyModeSig:      ui.NewSignal(false).OwnedWrite(),
@@ -45,6 +46,7 @@ func newSlideState(initPos float32) *slideState {
 
 func (st *slideState) cancelGesture() {
 	st.draggingSig.Set(false)
+	st.draggedSig.Set(false)
 	st.dragProgressSig.Set(0)
 	st.keyModeSig.Set(false)
 	st.keyProgressSig.Set(0)
@@ -213,7 +215,20 @@ func (ctrl *slideController) attachInput() {
 		}
 		return true
 	})
+	// A border or hit slop can receive a release outside the grip layer.
+	// Its synchronous native click is never an accessibility action.
+	physical := false
+	ctrl.track.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerRelease {
+			physical = true
+			ctrl.c.Post(func() { physical = false })
+		}
+	})
 	ctrl.track.OnClick(func() {
+		if physical {
+			physical = false
+			return
+		}
 		if !st.draggingSig.Peek() && ctrl.available() {
 			activate()
 		}
@@ -284,13 +299,17 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 		start = r.W - start
 	}
 	travel := x - start
+	if travel >= slideDragSlop {
+		st.draggedSig.Set(true)
+	}
 	progress := min(max(st.grabProgress+travel/span, 0), 1)
 	if ev.Kind == ui.PointerMove {
 		st.dragProgressSig.Set(progress)
 		return
 	}
+	dragged := st.draggedSig.Peek()
 	st.cancelGesture()
-	if progress >= ctrl.threshold && travel >= slideDragSlop {
+	if progress >= ctrl.threshold && dragged {
 		ctrl.scheduleConfirm(progress)
 	} else if progress > .02 && progress < ctrl.threshold {
 		st.returnProgress.Set(progress)

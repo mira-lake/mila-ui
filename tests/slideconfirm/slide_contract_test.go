@@ -297,3 +297,57 @@ func TestSlideConfirmLockedAboveAction(t *testing.T) {
 		t.Fatal("locked slider blocked a press outside its bounds")
 	}
 }
+
+func TestArmedSliderPhysicalTap(t *testing.T) {
+	for _, offset := range []float32{-4, 2} {
+		done := ui.NewSignal(false)
+		var track ui.Element
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(16)).Children(func() {
+				track = slideconfirm.Confirm(done, "Deploy", slideconfirm.Options{}).Style(s.BorderWidth(4), s.HitSlop(8))
+			})
+		}, testkit.WithSize(400, 120))
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyEnd)
+		r := track.Bounds()
+		p := ui.Point{X: r.X + offset, Y: r.Center().Y}
+		h.ClickAt(p)
+		if done.Peek() {
+			t.Errorf("click at offset %v confirmed", offset)
+			continue
+		}
+		h.Key(0, ui.KeyEnd)
+		h.FingerDown(p)
+		h.FingerUp(p)
+		if done.Peek() {
+			t.Errorf("tap at offset %v confirmed", offset)
+		}
+	}
+}
+
+func TestSlideReleaseMatchesPrompt(t *testing.T) {
+	for _, retreat := range []bool{false, true} {
+		done := ui.NewSignal(false)
+		var track ui.Element
+		h := testkit.New(t, func() {
+			track = slideconfirm.Confirm(done, "Deploy", slideconfirm.Options{Threshold: .76, ArmedLabel: prop.Str("Release")})
+		}, testkit.WithSize(400, 120), testkit.WithReduceMotion(true))
+		h.Key(0, ui.KeyTab)
+		for range 3 {
+			h.Key(0, ui.KeyRight)
+		}
+		p := track.Bounds().Center()
+		p.X += 68
+		h.Press(p, 0)
+		if retreat {
+			h.MoveTo(ui.Point{X: p.X + 18, Y: p.Y})
+		}
+		p.X += 3
+		h.MoveTo(p)
+		armed := h.HasText("Release")
+		h.Release(p)
+		if armed != retreat || done.Peek() != armed {
+			t.Errorf("retreat=%t prompt=%t confirmed=%t", retreat, armed, done.Peek())
+		}
+	}
+}

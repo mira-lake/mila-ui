@@ -22,9 +22,9 @@ func (ctrl *slideController) nudge() {
 func (ctrl *slideController) attachMotionWatch() {
 	st := ctrl.st
 	type slideMotionState struct {
-		done, busy, disabled, hidden, reduced, rtl        bool
-		dragging, keyMode, hovered, focused, focusVisible bool
-		dragProgress, keyProgress                         float32
+		done, busy, disabled, hidden, reduced, rtl                 bool
+		dragging, dragged, keyMode, hovered, focused, focusVisible bool
+		dragProgress, keyProgress                                  float32
 	}
 	readers.WatchAny(func() any {
 		return slideMotionState{
@@ -35,6 +35,7 @@ func (ctrl *slideController) attachMotionWatch() {
 			hidden:       ctrl.winHidden.Get() || !ctrl.winActive.Get() || !ctrl.inView.Get(),
 			rtl:          ctrl.rtlReader.Get(),
 			dragging:     st.draggingSig.Get(),
+			dragged:      st.draggedSig.Get(),
 			dragProgress: st.dragProgressSig.Get(),
 			keyMode:      st.keyModeSig.Get(),
 			keyProgress:  st.keyProgressSig.Get(),
@@ -68,7 +69,7 @@ func (ctrl *slideController) attachMotionWatch() {
 		case next.keyMode:
 			raw = next.keyProgress
 		}
-		armed := raw >= ctrl.threshold
+		armed := raw >= ctrl.threshold && (!next.dragging || next.dragged)
 		st.armedSig.Set(armed)
 		position, detent, heat := raw, float32(0), float32(0)
 		if armed || next.done || next.busy {
