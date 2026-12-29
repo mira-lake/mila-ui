@@ -107,12 +107,13 @@ func fromCoreNotice(n shortcutcore.Notice) RecorderNotice {
 // reactively when read inside MyGo reactive scopes (memos, watches, ui.Show)
 // and may also be queried directly in handlers and tests.
 type RecorderState struct {
-	core      shortcutcore.Recorder
-	pendingUI *pendingConflictUI
-	mount     *recorderMount
-	handoff   *recorderController
-	rev       *ui.Signal[uint64]
-	modRev    *ui.Signal[uint64]
+	core       shortcutcore.Recorder
+	pendingUI  *pendingConflictUI
+	mount      *recorderMount
+	handoff    *recorderController
+	generation uint64
+	rev        *ui.Signal[uint64]
+	modRev     *ui.Signal[uint64]
 }
 
 type recorderMount struct {
@@ -138,6 +139,12 @@ func (s *RecorderState) bump() {
 	if s == nil {
 		return
 	}
+	s.generation++
+	s.refresh()
+}
+
+// Notice changes repaint the recorder without retiring a captured chord.
+func (s *RecorderState) refresh() {
 	r := s.ensureRev()
 	r.Set(r.Peek() + 1)
 }
@@ -315,6 +322,8 @@ func (s *RecorderState) DismissNotice() {
 	if s == nil {
 		return
 	}
-	s.core.DismissNotice()
-	s.bump()
+	if s.core.Notice() != shortcutcore.NoticeNone {
+		s.core.DismissNotice()
+		s.refresh()
+	}
 }

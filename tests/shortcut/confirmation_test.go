@@ -295,7 +295,7 @@ func TestConflictReplacementWhileConfirmButtonFocused(t *testing.T) {
 
 func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 	testConflictLayouts(t, func(t *testing.T, footer bool) {
-		for _, change := range []string{"conflict", "value", "cancel", "restart during lookup", "id", "scope", "disable"} {
+		for _, change := range []string{"conflict", "posted conflict", "value", "cancel", "restart during lookup", "id", "scope", "disable"} {
 			t.Run(change, func(t *testing.T) {
 				initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
 				cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
@@ -305,6 +305,7 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 				restart := false
 				id, scope, disabled := ui.NewSignal("open"), ui.NewSignal("editor"), ui.NewSignal(false)
 				var during func()
+				var c *ui.Context
 				var changes []shortcut.ChangeDetail
 				opts := shortcut.RecorderOptions{
 					BindingID: id.Get, Scope: scope.Get,
@@ -324,6 +325,7 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 					OnChange: func(d shortcut.ChangeDetail) { changes = append(changes, d) },
 				}
 				h := testkit.New(t, func() {
+					c = ui.Current()
 					ui.Column().Style(s.Width(600)).Children(func() {
 						shortcut.Recorder(val, &state, opts).Disabled(disabled).Key("recorder")
 						if footer {
@@ -341,6 +343,8 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 				p := pt(btn.Bounds.X+8, btn.Bounds.Y+8)
 				h.Press(p, 0)
 				switch change {
+				case "posted conflict":
+					c.Post(func() { other.ID = "print.selection" })
 				case "conflict":
 					other.ID = "print.selection"
 				case "value":
@@ -365,7 +369,7 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 					t.Fatalf("recording after lookup = %t, want %t", state.Recording(), restart)
 				}
 				got, pending := state.Conflict()
-				if pending != (change == "conflict") || pending && got != other {
+				if pending != (change == "conflict" || change == "posted conflict") || pending && got != other {
 					t.Fatalf("after release: pending=%v conflict=%+v", pending, got)
 				}
 				if pending {

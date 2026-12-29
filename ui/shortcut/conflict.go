@@ -224,6 +224,22 @@ func (s *RecorderState) inConfirmationFlow(ctx *ui.Context) bool {
 	return s.anyBannerFocusWithin(ctx)
 }
 
+// Resolve after earlier host posts. A lookup may itself disable the recorder,
+// so let its writes settle before the caller validates and applies the result.
+func (l conflictLookup) resolvePosted(c *ui.Context, candidate Chord, current func() bool, apply func(shortcutcore.Conflict, bool)) {
+	c.Post(func() {
+		if !current() {
+			return
+		}
+		conflict, found := l.resolve(candidate, false)
+		c.Post(func() {
+			if current() {
+				apply(conflict, found)
+			}
+		})
+	})
+}
+
 func (st *recorderController) recordCandidate(candidate Chord) {
 	state := st.mountedState
 	if state == nil || !st.alive || st.duplicateMount {
@@ -236,9 +252,8 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 		st.commit(candidate, ChangeRecorded, nil, false)
 		return
 	}
-	rev, identity := state.ensureRev().Peek(), st.identityGen
-	conflict, hasConflict := lookup.resolve(candidate, false)
-	if !st.alive || st.mountedState != state || state.ensureRev().Peek() != rev || !state.core.CanCompleteCapture() {
+	identity := st.identityGen
+	if !state.core.CanCompleteCapture() {
 		return
 	}
 	// End capture in the key handler. Cancel also drains the remaining
@@ -247,30 +262,26 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 	if !st.identityMatchesLive() || previous != boundChord(valSig) {
 		return
 	}
-	settleRev := rev + 1
+	settleRev := state.generation
 	st.settlingRev = settleRev
 	valid := func() bool {
-		return st.alive && st.mountedState == state && state.ensureRev().Peek() == settleRev &&
-			st.identityGen == identity && st.identityMatchesLive() && st.isInteractive() && previous == boundChord(valSig)
-	}
-	// Wait for disabled bindings and earlier host posts. Read local
-	// snapshots again without invoking a custom conflict callback twice.
-	st.c.Post(func() {
 		if st.settlingRev != settleRev {
-			return
+			return false
 		}
+		if !st.alive || st.mountedState != state || state.generation != settleRev ||
+			st.identityGen != identity || !st.identityMatchesLive() || !st.isInteractive() || previous != boundChord(valSig) {
+			st.settlingRev = 0
+			return false
+		}
+		return true
+	}
+	lookup.resolvePosted(st.c, candidate, valid, func(conflict shortcutcore.Conflict, hasConflict bool) {
 		st.settlingRev = 0
-		if !valid() {
-			return
-		}
-		if lookup.conflictFunc == nil {
-			conflict, hasConflict = lookup.resolve(candidate, false)
-			if !valid() {
-				return
-			}
-		}
 		if !hasConflict || previous == candidate {
 			st.commit(candidate, ChangeRecorded, nil, false)
+			return
+		}
+		if !ui.Untrack(st.outer.FocusWithin) {
 			return
 		}
 		gen := state.core.EnterPendingConflict(lookup.bindingID, lookup.scope, toCoreChord(previous), toCoreChord(candidate), conflict)
@@ -380,13 +391,9 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 		return
 	}
 	pui.confirmingGen = gen
-	current, hasCurrent := pui.lookup.resolve(fromCoreChord(pending.Candidate), false)
-	// A host lookup can change a Disabled binding. Let the event's
-	// reactive writes settle before rechecking the live owner and banner.
-	c.Post(func() {
-		if s.pendingUI != pui || !s.hasPendingGen(gen) {
-			return
-		}
+	pui.lookup.resolvePosted(c, fromCoreChord(pending.Candidate), func() bool {
+		return s.pendingUI == pui && s.hasPendingGen(gen)
+	}, func(current shortcutcore.Conflict, hasCurrent bool) {
 		if !valid(gen) {
 			s.discardPending(gen)
 			return

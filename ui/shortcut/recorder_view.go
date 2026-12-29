@@ -210,8 +210,7 @@ func renderRecorderView(st *recorderController) {
 					s.Width(actionSize),
 					s.Height(actionSize),
 				).
-				Tooltip(cancelLabel).
-				KeepFocus()
+				Tooltip(cancelLabel).TabStop(false).KeepFocus()
 
 			blocked := bindActionGuard(btn, isDisabledNow, identityKey)
 			btn.OnClick(func() {
@@ -390,8 +389,11 @@ func renderRecorderView(st *recorderController) {
 				if trigger.Valid() {
 					trigger.Repaint()
 				}
-				if !in && st.alive && !st.duplicateMount && st.mountedState != nil && st.mountedState.recordingPeek() {
-					st.mountedState.Cancel()
+				if !in {
+					st.handledKey = ui.KeyUnknown
+					if st.alive && !st.duplicateMount && st.mountedState != nil && st.mountedState.recordingPeek() {
+						st.mountedState.Cancel()
+					}
 				}
 			})
 			trigger.OnClick(func() {

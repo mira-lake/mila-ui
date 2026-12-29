@@ -10,6 +10,9 @@ func (st *recorderController) observeInput(ev ui.InputEvent) {
 	if !st.alive || st.duplicateMount {
 		return
 	}
+	if ev.Kind == ui.InputKeyUp && ev.Key == st.handledKey {
+		st.handledKey = ui.KeyUnknown
+	}
 	if !st.identityMatchesLive() {
 		return
 	}
@@ -77,6 +80,9 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 		return false
 	}
 
+	if !state.recordingPeek() && ev.Repeat && ev.Key != ui.KeyUnknown && ev.Key == st.handledKey {
+		return true
+	}
 	if state.recordingPeek() {
 		if ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
 			return false
@@ -99,6 +105,7 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 		}
 		named := toCoreChord(NewChord(ev.Mods, ev.Key))
 		if named.Key != shortcutcore.KeyUnknown {
+			st.handledKey = ev.Key
 			state.core.DeliverPresses(named, ev.Repeat, accept)
 		}
 		return true
@@ -106,7 +113,7 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 
 	// A trailing deletion in the same batch must not clear the old value
 	// while a captured chord is waiting for its host checks.
-	if st.settlingRev != 0 && st.settlingRev == state.ensureRev().Peek() {
+	if st.settlingRev != 0 && st.settlingRev == state.generation {
 		return false
 	}
 
@@ -116,6 +123,7 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 	}
 	if ev.Mods == 0 && !ev.Repeat && (ev.Key == ui.KeyBackspace || ev.Key == ui.KeyDelete) {
 		if st.o.Clearable && !boundChord(st.mountedValue).IsZero() && st.trigger.Valid() && ui.Untrack(st.trigger.Focused) {
+			st.handledKey = ev.Key
 			st.commit(Chord{}, ChangeCleared, nil, false)
 			return true
 		}

@@ -246,6 +246,7 @@ type recorderController struct {
 	trigger     ui.Element
 	identityGen uint64
 	settlingRev uint64
+	handledKey  ui.Key
 
 	winHidden   ui.Reader[bool]
 	winActive   ui.Reader[bool]
@@ -344,7 +345,7 @@ func (st *recorderController) reconcileFocusAndCapture(sample *conflictSample) {
 	prevNotice := state.noticePeek()
 	state.core.SyncReservedNotice(toCoreChord(cur), toCorePlatform(st.o.Platform), hostEnv(), st.o.SuppressReservedWarning)
 	if state.noticePeek() != prevNotice {
-		state.bump()
+		state.refresh()
 	}
 	unavailable := st.isUnavailable()
 	interactive := !unavailable && st.winActive.Peek()

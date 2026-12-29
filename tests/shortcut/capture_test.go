@@ -495,7 +495,7 @@ func TestRecorderKeepFocusChecksAncestorOnRelease(t *testing.T) {
 }
 
 func TestCaptureSettlesBeforePostedChanges(t *testing.T) {
-	for _, action := range []string{"blur", "bindings", "index", "restart", "rebind", "cancel"} {
+	for _, action := range []string{"blur", "bindings", "index", "restart", "rebind", "cancel", "custom", "dismiss", "blur conflict"} {
 		t.Run(action, func(t *testing.T) {
 			initial := shortcut.NewChord(ui.Ctrl, ui.KeyB)
 			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyK)
@@ -508,6 +508,14 @@ func TestCaptureSettlesBeforePostedChanges(t *testing.T) {
 			h := testkit.New(t, func() {
 				c = ui.Current()
 				o := shortcut.RecorderOptions{BindingID: id.Get, Bindings: bindings.Get}
+				if action == "custom" {
+					o.ConflictFunc = func(shortcut.Chord, string, string) *shortcut.Conflict {
+						if len(bindings.Peek()) > 0 {
+							return &shortcut.Conflict{ID: "other"}
+						}
+						return nil
+					}
+				}
 				if action == "index" {
 					o.BindingIndex = func() *shortcut.BindingIndex { return shortcut.IndexBindings(bindings.Get(), nil) }
 				}
@@ -523,7 +531,12 @@ func TestCaptureSettlesBeforePostedChanges(t *testing.T) {
 				switch action {
 				case "blur":
 					other.Focus()
-				case "bindings", "index":
+				case "dismiss":
+					state.DismissNotice()
+				case "blur conflict":
+					bindings.Set([]shortcut.Binding{{ID: "other", Chord: candidate}})
+					other.Focus()
+				case "bindings", "index", "custom":
 					bindings.Set([]shortcut.Binding{{ID: "other", Chord: candidate}})
 				case "restart":
 					state.Start()
@@ -535,10 +548,10 @@ func TestCaptureSettlesBeforePostedChanges(t *testing.T) {
 			})
 			h.Key(candidate.Modifiers, candidate.Key)
 			want := initial
-			if action == "blur" {
+			if action == "blur" || action == "dismiss" {
 				want = candidate
 			}
-			pending := action == "bindings" || action == "index"
+			pending := action == "bindings" || action == "index" || action == "custom"
 			if value.Peek() != want || state.HasConflict() != pending || state.Recording() != (action == "restart") {
 				t.Fatalf("value=%v conflict=%v recording=%v", value.Peek(), state.HasConflict(), state.Recording())
 			}
@@ -581,5 +594,50 @@ func TestAsyncGlobalScopePendingStart(t *testing.T) {
 	h.Key(ui.Ctrl, ui.KeyK)
 	if value.Peek() != shortcut.NewChord(ui.Ctrl, ui.KeyK) {
 		t.Fatal("global scope did not resume pending capture")
+	}
+}
+
+func TestRecorderExitInput(t *testing.T) {
+	for _, action := range []string{"tab", "repeat", "enter"} {
+		t.Run(action, func(t *testing.T) {
+			var state shortcut.RecorderState
+			value := ui.NewSignal(shortcut.Chord{})
+			calls := 0
+			var after ui.Element
+			h := testkit.New(t, func() {
+				ui.Shortcut(ui.Ctrl, ui.KeyW, func() { calls++ })
+				shortcut.Recorder(value, &state, shortcut.RecorderOptions{AllowSingleKey: true})
+				after = ui.Button("Next")
+			}, testkit.WithReduceMotion(true))
+			state.Start()
+			h.Frame()
+			switch action {
+			case "tab":
+				h.Key(0, ui.KeyTab)
+				if !after.Focused() {
+					t.Error("Tab lost focus")
+				}
+			default:
+				chord := shortcut.NewChord(ui.Ctrl, ui.KeyW)
+				if action == "enter" {
+					chord = shortcut.NewChord(0, ui.KeyEnter)
+				}
+				h.KeyPress(chord.Modifiers, chord.Key)
+				h.KeyRepeat(chord.Modifiers, chord.Key)
+				h.KeyRelease(chord.Modifiers, chord.Key)
+				if value.Peek() != chord || calls != 0 {
+					t.Errorf("value=%v host calls=%d", value.Peek(), calls)
+				}
+				if action == "repeat" {
+					h.Key(chord.Modifiers, chord.Key)
+					if calls != 1 {
+						t.Fatal("fresh shortcut did not reach host")
+					}
+				}
+			}
+			if state.Recording() {
+				t.Error("still recording")
+			}
+		})
 	}
 }

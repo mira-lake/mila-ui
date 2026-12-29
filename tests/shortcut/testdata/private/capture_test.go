@@ -57,10 +57,10 @@ func TestConfirmOncePerGeneration(t *testing.T) {
 	for range 2 {
 		state.confirmPending(p.ownerCtx, p.gen, RecorderOptions{}, func(uint64) bool { return true })
 	}
+	tt.Frame()
 	if calls != before+1 {
 		t.Errorf("confirmation lookups = %d, want 1", calls-before)
 	}
-	tt.Frame()
 	if value.Peek() != NewChord(ui.Ctrl, ui.KeyK) {
 		t.Fatal("confirmation did not commit")
 	}
