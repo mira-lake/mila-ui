@@ -52,6 +52,7 @@ func renderFilesTreePane(
 	searchLabel := i18n.Live(c, "threadPanelFilesSearch")
 	filterLabel := i18n.Live(c, "threadPanelFilesFilterLabel")
 
+	var tree ui.Element
 	filterSig := ui.NewSignal(filesFilterModeAll)
 	readers.WatchBool(func() bool {
 		_ = snapReader.Get()
@@ -85,15 +86,16 @@ func renderFilesTreePane(
 		var searchEl ui.Element
 		idle := ui.NewSignal(true)
 		theme.WithReducedMotion(idle, func() {
-			searchEl = input.SearchInput(query, input.SearchOptions{
+			field := input.SearchInput(query, input.SearchOptions{
 				Label:       searchLabel,
 				Placeholder: searchLabel,
 				Size:        button.Small,
-			}).OnTextKey(func(k ui.TextKey) bool {
-				if k.Mods != 0 || k.Key != ui.KeyDown && k.Key != ui.KeyEnter {
+			})
+			searchEl = field.OnKey(func(k ui.KeyEvent) bool {
+				if k.Mods != 0 || k.Key != ui.KeyDown && k.Key != ui.KeyEnter || !field.Focused() || field.Composing() {
 					return false
 				}
-				return filetreecore.EnterResults(&state.Tree, k.Key == ui.KeyEnter)
+				return filetreecore.EnterResults(&state.Tree, tree.ID(), k.Key == ui.KeyEnter, k.Repeat)
 			}).Key("files-search").Style(s.Width(s.Fill), s.MinWidth(0)).Ref(&state.searchHandle)
 			searchEl.OnFocus(func(focused bool) { idle.Set(!focused) })
 		}).Style(s.Width(s.Fill), s.MinWidth(0))
@@ -181,7 +183,7 @@ func renderFilesTreePane(
 			}
 		}
 
-		filetree.FileTree(&state.Tree, filetree.Options{
+		tree = filetree.FileTree(&state.Tree, filetree.Options{
 			Label:         i18n.Live(c, "threadPanelFilesTreeLabel"),
 			RootPath:      func() string { return snapReader.Get().data.RootPath },
 			Frameless:     true,
