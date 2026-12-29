@@ -315,3 +315,28 @@ func TestAutoValueRefocusBeforeBlurCommit(t *testing.T) {
 		t.Fatalf("after refocus: %q", v.Peek())
 	}
 }
+
+func TestDecimalDisableDuringComposition(t *testing.T) {
+	for _, text := range []string{"2", "x"} {
+		t.Run(text, func(t *testing.T) {
+			v, disabled := ui.NewSignal("1"), ui.NewSignal(false)
+			calls := 0
+			f := newCompositionTest(t, "Amount", func() {
+				numberinput.DecimalInput(v, numberinput.DecimalInputOptions{
+					Label: prop.Str("Amount"), OnChange: func(string) { calls++ },
+				}).Disabled(disabled)
+			})
+			f.ClickAt(f.MustAccessByRole(ui.RoleTextField, "Amount").Bounds.Center())
+			f.Key(0, ui.KeyEnd)
+			f.Compose(text, 1)
+			disabled.Set(true)
+			f.Frame()
+			disabled.Set(false)
+			f.Frame()
+			field := f.MustAccessByRole(ui.RoleTextField, "Amount")
+			if calls != 0 || v.Peek() != "1" || field.Value != "1" || field.Invalid {
+				t.Fatalf("after disable: calls=%d host=%q text=%q invalid=%t", calls, v.Peek(), field.Value, field.Invalid)
+			}
+		})
+	}
+}

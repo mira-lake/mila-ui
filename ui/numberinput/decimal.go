@@ -77,7 +77,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 		field = ui.Row().BaseStyle(decimalFieldBase).DimDisabled(false)
 		inputframe.BindTextLabel(field, o.Label)
 		tokens := paintutil.ObserveTheme(field)
-		disabled := paintutil.EffectiveDisabled(field)
+		disabled, disabledNow := mount.ObserveHostDisabled(field)
 
 		invalidMemo, faultMsgMemo := numberFeedback(c, core, b.revision)
 		focusWithinMemo := ui.NewMemo(func() bool {
@@ -151,7 +151,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 		}
 
 		stepBy := func(direction int64, focusedText ui.Element) {
-			if !b.alive || disabled.Peek() {
+			if !b.alive || disabledNow() {
 				return
 			}
 			if focusedText.Valid() {
@@ -202,7 +202,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				keys.OnShortcut(ed.Element, 0, ui.KeyDown, func() { stepBy(-1, ed.Element) })
 
 				applyDraft := func(draft string) {
-					if !b.alive || disabled.Peek() {
+					if !b.alive || disabledNow() {
 						return
 					}
 					core.Draft = draft
@@ -214,21 +214,25 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				}
 				watchNumericDraft(ed, b.draft, &core.Draft, applyDraft)
 
-				wasFocused := false
-				ui.Watch(ed.Element.Focused, func(now, _ bool) {
-					if !b.alive {
+				ui.Watch(ed.Element.Focused, func(now, wasFocused bool) {
+					if !b.alive || now || !wasFocused {
 						return
 					}
-					if wasFocused && !now && !disabled.Peek() {
-						// Blur commits any remaining native preedit before focus changes.
-						if draft := b.draft.Peek(); draft != core.Draft {
-							applyDraft(draft)
-						}
-						if b.alive && core.NormalizeDecimalOnBlur() {
+					// Disabling also ends native composition. Restore the last
+					// accepted draft without publishing the preedit to the host.
+					draft := b.draft.Peek()
+					if disabledNow() {
+						if draft != core.Draft {
 							b.publish()
 						}
+						return
 					}
-					wasFocused = now
+					if draft != core.Draft {
+						applyDraft(draft)
+					}
+					if b.alive && core.NormalizeDecimalOnBlur() {
+						b.publish()
+					}
 				})
 			})
 			activeEd = ed
