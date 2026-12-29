@@ -125,7 +125,8 @@ func newToolHeaderActions(o *Options) *toolHeaderActions {
 }
 
 func (a *toolHeaderActions) bindButton(
-	el ui.Element, env toolCallActivityEnv, focused *ui.Signal[bool], readAction func() func(),
+	el ui.Element, env toolCallActivityEnv, focused *ui.Signal[bool],
+	state ui.Reader[*cardcore.HeaderState], label func() string, readAction func() func(),
 ) *ui.Signal[bool] {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -149,10 +150,20 @@ func (a *toolHeaderActions) bindButton(
 		readers.Untrack(func() { action = readAction() })
 		return action
 	}
-	mount.BindAvailableClick(el, func() bool {
-		return env.gate.Get().Hidden || env.syncDisabled()
-	}, func() {
-		if !alive {
+	// A stable action may publish a new callback with fresh payload.
+	type identity struct {
+		summary, label string
+		hidden         bool
+	}
+	generation := mount.OwnerGeneration(func() identity {
+		return identity{headerStateOf(state).Summary, label(), env.gate.Get().Hidden}
+	})
+	blocked := mount.GuardTargetRelease(el, func() func() bool {
+		rev := generation()
+		return func() bool { return generation() == rev }
+	})
+	el.OnClick(func() {
+		if blocked() || !alive || env.gate.Peek().Hidden || env.syncDisabled() {
 			return
 		}
 		if fn := actionNow(); fn != nil {
@@ -185,7 +196,7 @@ func (a *toolHeaderActions) mountSummaryLink(state ui.Reader[*cardcore.HeaderSta
 			tokens.Get().ConfigureFocusRing(btn, false).FocusRingOffset(1)
 		}
 	})
-	btnHovered := a.bindButton(btn, env, nil, func() func() {
+	btnHovered := a.bindButton(btn, env, nil, state, labelMemo.Get, func() func() {
 		if !headerStateOf(state).InteractiveSummary {
 			return nil
 		}
@@ -260,7 +271,7 @@ func (a *toolHeaderActions) mountTrailing(
 		Progress: true,
 	})
 	actFocused := ui.NewSignal(false).OwnedWrite()
-	actHovered := a.bindButton(act, env, actFocused, func() func() {
+	actHovered := a.bindButton(act, env, actFocused, state, labelFn, func() func() {
 		if !headerStateOf(state).HasTrailing {
 			return nil
 		}
