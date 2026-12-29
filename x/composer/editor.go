@@ -89,6 +89,13 @@ func notifyTextChange(prev string, state *State, onTextChange func(string)) {
 	}
 }
 
+// Attachment callbacks may synchronously mount another observer for the same draft.
+func (s *State) notifyCurrentTextChange(prev string) {
+	if live := s.mountedOptions; live != nil && !s.closed {
+		notifyTextChange(prev, s, live.OnTextChange)
+	}
+}
+
 type editorSelection struct {
 	start, end    int
 	known         bool
@@ -146,9 +153,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 			return
 		}
 		// Rewriting a restored native snapshot would discard its redo stack.
-		if o.OnTextChange != nil && state.Text != prevText {
-			o.OnTextChange(state.Text)
-		}
+		state.notifyCurrentTextChange(prevText)
 		return
 	}
 	var decoded string
@@ -175,15 +180,15 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 		}
 	}
 	revision, text, changes := state.ed.draftRevision, state.Text, state.changes
-	if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, caretStart, before.history && !before.redo) {
-		if state.closed || changes != state.changes {
-			return
+	reconciled := reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, caretStart, before.history && !before.redo)
+	if !reconciled || changes != state.changes {
+		if !state.closed && changes == state.changes {
+			state.ed.interceptAction = true
+			state.ed.keyTextPending = true
+			state.invalidateDisplaySync()
 		}
-		state.ed.interceptAction = true
-		state.ed.keyTextPending = true
-		state.invalidateDisplaySync()
-		if revision == state.ed.draftRevision && text == state.Text && o.OnTextChange != nil && state.Text != prevText {
-			o.OnTextChange(state.Text)
+		if revision == state.ed.draftRevision && text == state.Text {
+			state.notifyCurrentTextChange(prevText)
 		}
 		return
 	}
@@ -205,9 +210,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 			state.setPendingCaret(caretStart)
 		}
 	}
-	if o.OnTextChange != nil && state.Text != prevText {
-		o.OnTextChange(state.Text)
-	}
+	state.notifyCurrentTextChange(prevText)
 }
 
 func (s *State) archiveChangedPills(prev, next composercore.PillProjection, refs []composercore.TrackedRef, redo bool) {

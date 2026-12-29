@@ -132,7 +132,7 @@ func (h materialHistory) sameSource(files *dropzone.State) bool {
 // The editor has already restored the text. Restore missing rows on their
 // original selection only, then strip any tokens that cannot be backed.
 func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o resolvedOptions, dropped ...composercore.TrackedRef) bool {
-	rev, changes := s.ed.draftRevision, s.changes
+	rev := s.ed.draftRevision
 	enabled := files != nil
 	if !enabled {
 		files = s.draftFiles()
@@ -193,7 +193,7 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 		editAttachmentAnchors(s, func(id string) bool { return invalid[id] }, "")
 	}
 	text := s.Text
-	live := func() bool { return !s.closed && s.ed.draftRevision == rev && s.Text == text && s.changes == changes }
+	live := func() bool { return !s.closed && s.ed.draftRevision == rev && s.Text == text }
 	if publish != nil {
 		publish()
 		changed = !enabled

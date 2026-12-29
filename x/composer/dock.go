@@ -891,8 +891,8 @@ func (s *State) notifyAttachmentEdit(prev string, changed func()) {
 	if changed != nil {
 		changed()
 	}
-	if live := s.mountedOptions; live != nil && !s.closed && s.Text == text && s.ed.draftRevision == rev {
-		notifyTextChange(prev, s, live.OnTextChange)
+	if s.Text == text && s.ed.draftRevision == rev {
+		s.notifyCurrentTextChange(prev)
 	}
 }
 
