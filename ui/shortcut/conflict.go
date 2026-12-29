@@ -229,7 +229,7 @@ func (l conflictLookup) resolveNow(candidate Chord) (conflict shortcutcore.Confl
 
 // Read after earlier host posts and apply in the same turn so another post
 // cannot change the binding between confirmation and delivery.
-func (l conflictLookup) resolvePosted(c *ui.Context, candidate Chord, state *RecorderState, current func() bool, apply func(shortcutcore.Conflict, bool)) {
+func (l conflictLookup) resolvePosted(c *ui.Context, candidate Chord, current func() bool, apply func(shortcutcore.Conflict, bool, bool)) {
 	c.Post(func() {
 		if !current() {
 			return
@@ -238,11 +238,7 @@ func (l conflictLookup) resolvePosted(c *ui.Context, candidate Chord, state *Rec
 		if !current() {
 			return
 		}
-		if !ready {
-			state.Cancel()
-			return
-		}
-		apply(conflict, found)
+		apply(conflict, found, ready)
 	})
 }
 
@@ -274,7 +270,11 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 		}
 		return true
 	}
-	lookup.resolvePosted(st.c, candidate, state, valid, func(conflict shortcutcore.Conflict, hasConflict bool) {
+	lookup.resolvePosted(st.c, candidate, valid, func(conflict shortcutcore.Conflict, hasConflict, ready bool) {
+		if !ready {
+			state.core.EndCheck()
+			return
+		}
 		if !hasConflict || previous == candidate {
 			st.commit(candidate, ChangeRecorded, nil, false)
 			return
@@ -294,11 +294,11 @@ func (state *RecorderState) requestReset(reset shortcutcore.RowReset) {
 	candidate := readResetChord(st.o.ResetValue)
 	lookup := st.snapshotLookup()
 	lookup.scope = reset.Scope
-	st.trigger.Focus()
 	conflict, found, ready := lookup.resolveNow(candidate)
 	if !ready {
 		return
 	}
+	st.trigger.Focus()
 	if !found {
 		reset.Confirm(conflict, found)
 		return
@@ -401,6 +401,9 @@ func (s *RecorderState) sampleConflict(lookup conflictLookup) conflictSample {
 	if reset := sample.owner.reset; reset != nil && !reset.Valid() {
 		return sample
 	}
+	if lookup.conflictFunc == nil {
+		defer ignoreUnavailableBindings()
+	}
 	sample.current, sample.found = lookup.resolve(fromCoreChord(p.Candidate))
 	return sample
 }
@@ -435,7 +438,7 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 		return
 	}
 	pui.confirmingGen = gen
-	pui.lookup.resolvePosted(c, fromCoreChord(pending.Candidate), s, func() bool {
+	pui.lookup.resolvePosted(c, fromCoreChord(pending.Candidate), func() bool {
 		if s.pendingUI != pui || !s.hasPendingGen(gen) {
 			return false
 		}
@@ -444,7 +447,11 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 			return false
 		}
 		return true
-	}, func(current shortcutcore.Conflict, hasCurrent bool) {
+	}, func(current shortcutcore.Conflict, hasCurrent, ready bool) {
+		if !ready {
+			pui.confirmingGen = 0
+			return
+		}
 		res, next := s.core.ConfirmPending(gen, toCoreChord(boundChord(pui.value)), current, hasCurrent)
 		switch res {
 		case shortcutcore.PendingCanceled, shortcutcore.PendingReplaced:
@@ -882,6 +889,7 @@ func appendActiveConflicts(dst []shortcutcore.Conflict, current Chord, bindingID
 		// Respect custom host conflict rules instead of contradicting them with Bindings.
 		return dst
 	}
+	defer ignoreUnavailableBindings()
 	if idx := readBindingIndexPtr(o.BindingIndex); idx != nil && idx.core != nil {
 		return idx.core.AppendConflicts(dst, cand, bindingID, scope)
 	}

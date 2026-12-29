@@ -96,6 +96,7 @@ the standard scale's bottom lip.
   - Holding modifiers (`Ctrl`, `Shift`, `Alt`, `Super`) previews live depressed modifier keycaps.
   - Escape, focus loss (including Tab or Shift+Tab), disabling, hiding or
     unmounting the row cancels capture and clears pending focus requests.
+    Pressing outside the recorder also cancels capture, even if the target keeps focus.
     The committed chord stays intact. Wrap the recorder in `ui.DynamicOn` to
     switch value or state owners. A pending capture cannot write into the replacement.
   - When `Clearable` is true, pressing `Backspace` / `Delete` while armed or clicking the clear icon clears the committed binding directly (`ChangeCleared`).
@@ -120,7 +121,10 @@ the standard scale's bottom lip.
   `ScopesCollide` trims scope strings, compares them without regard to case, and
   treats empty, `always`, `global`, and `*` as global scopes. Set `ScopesOverlap`
   to customize overlap while keeping built-in chord matching against `Bindings`.
-  Set `ConflictFunc` to check a candidate during capture and confirmation.
+  If the binding source is loading or has failed, the recorder keeps the current
+  capture or confirmation open. Retry the chord or confirmation once the source is ready.
+  A row reset leaves the value and focus unchanged until then.
+- `ConflictFunc` runs synchronously, so the host must ensure its data is ready.
   Pair it with `ActiveConflicts` (`func() []Conflict`) to drive idle badges
   using the same rules.
 - When a recorded chord collides with another binding in an overlapping scope,

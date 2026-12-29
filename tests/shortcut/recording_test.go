@@ -1,6 +1,7 @@
 package shortcut_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -9,35 +10,97 @@ import (
 )
 
 func TestRecordingRequiresReadyBindings(t *testing.T) {
-	var state shortcut.RecorderState
-	var src *ui.AsyncSource[[]shortcut.Binding]
-	initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-	value := ui.NewSignal(initial)
-	changes := 0
-	h := testkit.New(t, func() {
-		bindings, supply := ui.NewAsyncSource[[]shortcut.Binding]()
-		src = supply
-		shortcut.Recorder(value, &state, shortcut.RecorderOptions{
-			Bindings: bindings.Get,
-			OnChange: func(shortcut.ChangeDetail) { changes++ },
+	for _, tc := range []struct {
+		name                   string
+		confirm, ready, escape bool
+	}{
+		{name: "record"},
+		{name: "confirm", confirm: true},
+		{name: "escape", escape: true},
+		{name: "ready record", ready: true},
+		{name: "ready confirm", ready: true, confirm: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state shortcut.RecorderState
+			var src *ui.AsyncSource[[]shortcut.Binding]
+			initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			next := shortcut.NewChord(ui.Ctrl, ui.KeyJ)
+			value := ui.NewSignal(initial)
+			var changes []shortcut.ChangeDetail
+			h := testkit.New(t, func() {
+				bindings, supply := ui.NewAsyncSource[[]shortcut.Binding]()
+				src = supply
+				shortcut.Recorder(value, &state, shortcut.RecorderOptions{
+					Bindings: bindings.Get,
+					OnChange: func(d shortcut.ChangeDetail) { changes = append(changes, d) },
+				})
+			}, testkit.WithSize(480, 240))
+			h.SetLocale("en")
+			ready := func() {
+				var bs []shortcut.Binding
+				if tc.confirm || !tc.ready {
+					bs = []shortcut.Binding{{ID: "other", Label: "Other", Chord: next}}
+				}
+				src.Resolve(bs)
+				h.Frame()
+			}
+			if tc.ready || tc.confirm {
+				ready()
+			}
+			state.Start()
+			h.Frame()
+			if !state.Recording() {
+				t.Fatal("expected recording to start")
+			}
+			press := func() { h.Key(ui.Ctrl, ui.KeyJ) }
+			if tc.confirm {
+				press()
+				h.MustFocus("Use anyway")
+				press = func() { h.Key(0, ui.KeyEnter) }
+			}
+			if !tc.ready {
+				src.SetPending()
+				for _, failed := range []bool{false, true} {
+					if failed {
+						src.Reject(errors.New("unavailable"))
+					}
+					h.Frame()
+					press()
+					if len(changes) != 0 || value.Peek() != initial {
+						t.Fatalf("unavailable bindings wrote %v, changes=%v", value.Peek(), changes)
+					}
+					if tc.confirm {
+						if !state.HasConflict() || !h.Focused("Use anyway") {
+							t.Fatalf("confirmation lost after failed=%t", failed)
+						}
+					} else if !state.Recording() {
+						t.Fatalf("capture ended after failed=%t", failed)
+					}
+				}
+				if tc.escape {
+					h.Key(0, ui.KeyEscape)
+					if state.Recording() || len(changes) != 0 {
+						t.Fatal("Escape did not cancel capture")
+					}
+					return
+				}
+				ready()
+				if !tc.confirm {
+					press()
+					if conflict, ok := state.Conflict(); !ok || conflict.ID != "other" || len(changes) != 0 {
+						t.Fatalf("retry conflict=%v changes=%v", conflict, changes)
+					}
+					return
+				}
+			}
+			press()
+			if len(changes) != 1 || value.Peek() != next || state.Recording() || state.HasConflict() {
+				t.Fatalf("value=%v changes=%v", value.Peek(), changes)
+			}
+			if tc.confirm && (changes[0].Conflict == nil || changes[0].Conflict.ID != "other" || changes[0].Reason != shortcut.ChangeUseAnyway) {
+				t.Fatalf("confirmation=%+v", changes[0])
+			}
 		})
-	})
-	state.Start()
-	h.Frame()
-	if !state.Recording() {
-		t.Fatal("expected recording to start")
-	}
-	h.Key(ui.Ctrl, ui.KeyJ)
-	src.Resolve([]shortcut.Binding{{ID: "other", Chord: shortcut.NewChord(ui.Ctrl, ui.KeyJ)}})
-	h.Frame()
-	if changes != 0 || value.Peek() != initial {
-		t.Fatalf("pending lookup wrote %v, changes=%d", value.Peek(), changes)
-	}
-	state.Start()
-	h.Frame()
-	h.Key(ui.Ctrl, ui.KeyJ)
-	if conflict, ok := state.Conflict(); !ok || conflict.ID != "other" {
-		t.Fatalf("resolved conflict=%v", conflict)
 	}
 }
 
