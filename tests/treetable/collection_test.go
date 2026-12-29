@@ -634,3 +634,38 @@ func TestBatchExitVetoDoesNotArmNextExit(t *testing.T) {
 		t.Fatalf("programmatic exit notified %d times", calls)
 	}
 }
+
+func TestBatchExitUnmountClearsSelection(t *testing.T) {
+	st, err := treetable.NewState([]treetable.Row{{ID: "a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	st.SetChecked("a", true)
+	mode := ui.NewSignal(true)
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Show(mode.Get, func() {
+			treetable.CollectionView(st, []ui.TableColumn{{ID: "name"}},
+				nil,
+				treetable.CollectionOptions{
+					BatchMode:      mode,
+					BatchExitLabel: prop.Str("Done"),
+					Tree: treetable.Options{
+						OnSelectionChange: func() {
+							calls++
+							if mode.Peek() || st.CheckedLeafCount() != 0 {
+								t.Error("exit callback saw stale state")
+							}
+						},
+					},
+				},
+			)
+		})
+	}, testkit.WithSize(800, 400), testkit.WithReduceMotion(true))
+	h.MustClick("Done")
+	h.SettleFrames(3)
+	if mode.Peek() || st.CheckedLeafCount() != 0 || calls != 1 {
+		t.Fatalf("mode=%v checked=%v changes=%d", mode.Peek(), st.CheckedLeafIDs(), calls)
+	}
+}
