@@ -28,6 +28,8 @@ Mount `surface.Drawer` once and **keep it mounted while closed**. Pass a
 `*ui.Signal[bool]` for visibility. Create the draft signal and scroll state
 outside the body so both survive dismissal. The drawer builds its body and
 actions when the panel mounts and keeps them through the exit animation.
+`Configure` runs once per panel mount. Reopening during exit reuses that
+panel and its bindings.
 Supply `nil` actions for reading without a footer. Put `AutoFocus` on the
 intended initial field or action.
 

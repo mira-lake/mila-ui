@@ -55,7 +55,8 @@ type DrawerOptions struct {
 	Scrim DrawerScrim
 	// Width sets the drawer width in DIP when positive; zero defaults to 460 DIP (fills viewport below 720 DIP).
 	Width float32
-	// Configure optionally customizes the mounted drawer dialog element at each opening.
+	// Configure runs once per panel mount. Reopening during exit reuses the panel.
+	// Bind properties that should change while the panel remains mounted.
 	Configure func(panel ui.Element)
 	// OnDismiss runs after user-initiated dismissal (close button, Escape, or backdrop press) sets open to false.
 	OnDismiss func()

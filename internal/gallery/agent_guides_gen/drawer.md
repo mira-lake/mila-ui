@@ -24,6 +24,7 @@ Full-height window-edge modal slide-over sheet (`Drawer`) with header close butt
 
 - Bind each drawer to its own stable `open` (`*ui.Signal[bool]`), draft signals, and optional `*ui.ScrollState` on the host model; passing nil `open` renders nothing safely, and swapping the signal via `ui.DynamicOn` resets motion cleanly without mutating either signal.
 - No public `Close()` method exists on `ui/surface`; native `ui.DialogBase` owns modal focus trapping, top-layer dismissal, and returning focus to the opener after the 300 ms exit spring finishes.
+- `DrawerOptions.Configure` runs once per panel mount. Reopening during exit reuses the panel.
 - `body` and `actions` build when the panel mounts—remaining alive through the exit transition—and must never retain `ui.Element` values across unmounts.
 
 ## Key Contracts & Pitfalls

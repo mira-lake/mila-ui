@@ -18,10 +18,14 @@ import (
 func TestDrawerPresentationAndRetainedDraft(t *testing.T) {
 	open := ui.NewSignal(false)
 	draft := ui.NewSignal("")
+	configured := 0
 	scroll := ui.NewScrollState()
 	tt := testkit.New(t, func() {
 		ui.Button("Open").OnClick(func() { open.Set(true) })
-		surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Preferences")}, func() {
+		surface.Drawer(open, surface.DrawerOptions{
+			Title:     prop.Str("Preferences"),
+			Configure: func(ui.Element) { configured++ },
+		}, func() {
 			ui.TextInput(draft).Label("Name").AutoFocus()
 		}, func() {
 			ui.Button("Done").OnClick(func() { open.Set(false) })
@@ -48,6 +52,9 @@ func TestDrawerPresentationAndRetainedDraft(t *testing.T) {
 	open.Set(true)
 	tt.Frame()
 	tt.SettleMotion(2 * time.Second)
+	if configured != 1 {
+		t.Fatalf("Configure called %d times across exit reversal, want 1", configured)
+	}
 	if draft.Peek() != "Retained draft" {
 		t.Fatal("draft lost during reversal")
 	}
