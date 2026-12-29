@@ -514,3 +514,24 @@ func TestBulkActionRequiresOriginalSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestBatchExitPreservesCallbackSelection(t *testing.T) {
+	st, err := treetable.NewState([]treetable.Row{{ID: "a", Children: []treetable.Row{}}, {ID: "b", Children: []treetable.Row{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	st.SetChecked("a", true)
+	batch := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		treetable.CollectionView(st, []ui.TableColumn{{ID: "name"}}, nil, treetable.CollectionOptions{
+			BatchMode: batch,
+			Tree:      treetable.Options{OnSelectionChange: func() { st.SetChecked("b", true) }},
+		})
+	}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
+	h.MustClick("完成")
+	h.Frame()
+	if ids := st.CheckedLeafIDs(); len(ids) != 1 || ids[0] != "b" {
+		t.Fatalf("callback selection = %v", ids)
+	}
+}

@@ -172,7 +172,9 @@ func mountCollectionView(
 	if o.BatchMode != nil && st != nil {
 		readers.WatchBool(o.BatchMode.Get, func(active, prev bool) {
 			if prev && !active {
-				clearSelection(userBatchExit)
+				notify := userBatchExit
+				userBatchExit = false
+				clearSelection(notify)
 			}
 		})
 	}
@@ -281,8 +283,6 @@ func mountCollectionView(
 							if !next {
 								userBatchExit = true
 								o.BatchMode.Set(false)
-								clearSelection(true)
-								userBatchExit = false
 								return
 							}
 							o.BatchMode.Set(true)
