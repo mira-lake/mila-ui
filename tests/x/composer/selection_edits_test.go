@@ -146,43 +146,51 @@ func TestVerbatimSelectionInMixedDraft(t *testing.T) {
 }
 
 func TestVerbatimWrapperBeforeDeletedLine(t *testing.T) {
-	s := composer.NewState()
-	t.Cleanup(s.Close)
-	s.ReplaceDraft("v[[1]]\n[[2]] end")
+	for _, tc := range []struct{ draft, suffix, want string }{
+		{"v[[1]]\n[[2]] end", "", "[[1]] v[[1]]"},
+		{"[[1]]\nv[[2]] end", "", "[[1]] [[1]]"},
+		{"v[[1]]\n[[2]]x", " y", "[[1]] v[[1]] y"},
+	} {
+		t.Run(tc.draft, func(t *testing.T) {
+			s := composer.NewState()
+			t.Cleanup(s.Close)
+			s.ReplaceDraft(tc.draft)
 
-	var changed []string
-	h := testkit.NewToolbar(t, 800, 480, false, func() {
-		composer.Composer(s, composer.Options{
-			VerbatimWrap: prop.True,
-			OnTextChange: func(text string) {
-				changed = append(changed, text)
-			},
-			OnEditor: func(ed *ui.TextAreaElement) {
-				ed.OnTextKey(func(k ui.TextKey) bool {
-					if k.Key != ui.KeyK || k.Mods != ui.Ctrl {
-						return false
-					}
+			var changed []string
+			h := testkit.NewToolbar(t, 800, 480, false, func() {
+				composer.Composer(s, composer.Options{
+					VerbatimWrap: prop.True,
+					OnTextChange: func(text string) {
+						changed = append(changed, text)
+					},
+					OnEditor: func(ed *ui.TextAreaElement) {
+						ed.OnTextKey(func(k ui.TextKey) bool {
+							if k.Key != ui.KeyK || k.Mods != ui.Ctrl {
+								return false
+							}
 
-					text := k.Text()
-					first, _, _ := strings.Cut(text, "\n")
-					ed.ReplaceText(
-						0,
-						utf8.RuneCountInString(text),
-						"[[1]] "+first,
-					)
-					return true
+							text := k.Text()
+							first, _, _ := strings.Cut(text, "\n")
+							ed.ReplaceText(
+								0,
+								utf8.RuneCountInString(text),
+								"[[1]] "+first+tc.suffix,
+							)
+							return true
+						})
+					},
 				})
-			},
+			})
+
+			h.MustFocus("Message composer")
+			h.Key(ui.Ctrl, ui.KeyK)
+
+			want := tc.want
+			if s.Text != want ||
+				len(changed) != 1 ||
+				changed[0] != want {
+				t.Fatalf("draft %q, changes %q", s.Text, changed)
+			}
 		})
-	})
-
-	h.MustFocus("Message composer")
-	h.Key(ui.Ctrl, ui.KeyK)
-
-	const want = "[[1]] v[[1]]"
-	if s.Text != want ||
-		len(changed) != 1 ||
-		changed[0] != want {
-		t.Fatalf("draft %q, changes %q", s.Text, changed)
 	}
 }
