@@ -5,6 +5,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -109,5 +111,25 @@ func TestSnippetPreviewEqualsFoldedFirstLine(t *testing.T) {
 				s.RemovePastedSnippet(sn.ID)
 			}
 		}
+	}
+}
+
+func TestEditorFileChangeUndo(t *testing.T) {
+	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "x.txt"}})
+	t.Cleanup(files.Close)
+	f := newCompletionInputTest(t)
+	f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files, InlineAnchors: prop.True}
+	openDraftTrigger(t, f, "@")
+	f.Key(0, ui.KeyEnter)
+	if len(f.state.References()) != 1 {
+		t.Fatal("no completion")
+	}
+	f.Key(ui.Cmd, ui.KeyA)
+	f.Key(0, ui.KeyBackspace)
+	files.Clear()
+	f.Frame()
+	f.Key(ui.Cmd, ui.KeyZ)
+	if f.state.Text != "@alpha.go " || len(f.state.References()) != 1 {
+		t.Fatalf("undo %q %v", f.state.Text, f.state.References())
 	}
 }

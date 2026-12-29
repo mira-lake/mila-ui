@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+	"weak"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -28,7 +29,7 @@ type pendingFileAnchor struct {
 type pendingTextAnchor struct {
 	token, badge string
 	fileEpoch    uint64
-	fromFile     bool
+	fileSource   weak.Pointer[dropzone.State]
 	id           string
 	category     string
 	label        string
@@ -337,7 +338,7 @@ func syncInlineAttachmentAnchors(
 		state.att.pendingFileAnchors = state.att.pendingFileAnchors[1:]
 		batch := make([]pendingTextAnchor, 0, len(added))
 		for _, item := range added {
-			batch = append(batch, fileAnchorRequest(item, req, files.Epoch()))
+			batch = append(batch, fileAnchorRequest(item, req, files))
 		}
 		state.applyPendingAnchors(prev, batch, files, o)
 		return
@@ -366,12 +367,26 @@ func (s *State) pruneFileAnchors(current map[string]struct{}, retiring bool) {
 	}
 }
 
-func fileAnchorRequest(item dropzone.ItemSummary, req pendingFileAnchor, epoch uint64) pendingTextAnchor {
+func fileAnchorRequest(item dropzone.ItemSummary, req pendingFileAnchor, files *dropzone.State) pendingTextAnchor {
 	category := "file"
 	if item.Category == dropzone.CategoryImage || item.Thumbnail != nil {
 		category = "image"
 	}
-	return pendingTextAnchor{id: item.ID, label: item.Name, category: category, startRune: req.startRune, endRune: req.endRune, textAtPaste: req.textAtPaste, fileEpoch: epoch, fromFile: true}
+	return pendingTextAnchor{id: item.ID, label: item.Name, category: category, startRune: req.startRune, endRune: req.endRune, textAtPaste: req.textAtPaste, fileEpoch: files.Epoch(), fileSource: weak.Make(files)}
+}
+
+// Keep a captured range on an unchanged flank. If edits overlap it,
+// insert at the caret without replacing a later selection.
+func (p pendingTextAnchor) placement(s *State) (int, int) {
+	if p.textAtPaste == s.Text || strings.HasPrefix(s.Text, p.textAtPaste[:runeByteOffset(p.textAtPaste, p.endRune)]) {
+		return p.startRune, p.endRune
+	}
+	if strings.HasSuffix(s.Text, p.textAtPaste[runeByteOffset(p.textAtPaste, p.startRune):]) {
+		delta := utf8.RuneCountInString(s.Text) - utf8.RuneCountInString(p.textAtPaste)
+		return p.startRune + delta, p.endRune + delta
+	}
+	_, at := s.TextSelection()
+	return at, at
 }
 
 func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, files *dropzone.State, o resolvedOptions) bool {
@@ -385,20 +400,18 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 				break
 			}
 			queued = queued[1:]
-			if req.fromFile && req.fileEpoch != files.Epoch() {
-				continue
-			}
-			if s.hasBackingAnchorTarget(files, req.id, req.category) {
+			if req.fileSource != (weak.Pointer[dropzone.State]{}) {
+				if req.fileSource == weak.Make(files) && req.fileEpoch == files.Epoch() && files.HasItem(req.id) {
+					batch = append(batch, req)
+				}
+			} else if s.hasBackingAnchorTarget(files, req.id, req.category) {
 				batch = append(batch, req)
 			}
 		}
 		if len(batch) == 0 {
 			continue
 		}
-		start, end := first.startRune, first.endRune
-		if s.Text != first.textAtPaste {
-			start, end = s.TextSelection()
-		}
+		start, end := first.placement(s)
 		before := s.Text
 		dropped := s.insertAnchors(batch, start, end)
 		// Later batches may have been delivered against the same text

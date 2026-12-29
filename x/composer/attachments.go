@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -165,6 +166,17 @@ func (s *State) bindFileSelection(files *dropzone.State) {
 	}
 	source := weak.Make(files)
 	if box.fileSource != (weak.Pointer[dropzone.State]{}) && (box.fileSource != source || s.att.knownFilesSynced) {
+		if box.fileSource != source {
+			pending := s.att.pendingTextAnchors
+			kept := pending[:0]
+			for _, req := range pending {
+				if req.fileSource != box.fileSource {
+					kept = append(kept, req)
+				}
+			}
+			clear(pending[len(kept):])
+			s.att.pendingTextAnchors = kept
+		}
 		if box.fileSource != source || !s.att.detachedRules.SingleFile {
 			s.att.pendingFileAnchors = nil
 		}
@@ -172,7 +184,17 @@ func (s *State) bindFileSelection(files *dropzone.State) {
 			s.pruneFileAnchors(nil, true)
 		}
 		if box.fileSource != source || len(s.att.knownFileIDs) > 0 {
-			s.ed.refArchive = nil
+			for i := range s.ed.refArchive {
+				entry := &s.ed.refArchive[i]
+				kept := entry.refs[:0]
+				for _, ref := range entry.refs {
+					if ref.Trigger != composercore.TriggerAttachment || ref.Category == "paste" || s.draftCardIndex(ref.ID) >= 0 {
+						kept = append(kept, ref)
+					}
+				}
+				clear(entry.refs[len(kept):])
+				entry.refs = kept
+			}
 		}
 		s.att.knownFileIDs = nil
 		s.att.knownFilesSynced = false
@@ -463,6 +485,11 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 		iconColor = palette.mention.Text
 	}
 	mutable := !o.disabled && !o.readOnly
+	epoch := files.Epoch()
+	current := func() bool {
+		return state.orch.activeFiles == files && files.Epoch() == epoch && files.HasItem(item.ID) &&
+			state.acceptsInsertion() && readers.PeekBool(o.Attachments.Enabled)
+	}
 	switch item.Status {
 	case dropzone.StatusUploading:
 		spec.status = fmt.Sprintf("%d%%", int(math.Round(float64(max(0, min(100, item.Progress))))))
@@ -479,7 +506,11 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 		spec.tooltip = composerDetail(spec.tooltip, reason)
 		if mutable && item.Retryable && o.Attachments.Dropzone.OnUpload != nil {
 			spec.retryLabel = composerText("composerAttachmentRetry", map[string]any{"name": item.Name})
-			spec.retry = func() { files.Retry(item.ID) }
+			spec.retry = func() {
+				if current() {
+					files.Retry(item.ID)
+				}
+			}
 		}
 	}
 	imageInk := tok.Action.InlineText
@@ -498,6 +529,9 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 	if mutable {
 		spec.removeLabel = composerText("composerAttachmentRemove", map[string]any{"name": item.Name})
 		spec.remove = func() {
+			if !current() {
+				return
+			}
 			prevText := state.Text
 			if state.att.viewerFiles == files && state.att.viewerRequest.Origin.Item == item.ID {
 				state.invalidateAttachmentViewer()
@@ -505,9 +539,9 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			removeAttachmentAnchorsForID(state, item.ID)
 			delete(state.att.knownFileIDs, item.ID)
 			schedulePostRemoveFocus(state, chipOrder, chipIndex)
-			text, rev, epoch := state.Text, state.ed.draftRevision, files.Epoch()
+			text, rev, changes := state.Text, state.ed.draftRevision, state.changes
 			files.Remove(item.ID)
-			if state.orch.activeFiles == files && files.Epoch() == epoch && state.Text == text && state.ed.draftRevision == rev {
+			if !state.closed && state.changes == changes && state.Text == text && state.ed.draftRevision == rev {
 				notifyTextChange(prevText, state, o.OnTextChange)
 			}
 		}
@@ -596,11 +630,10 @@ func (b *composerBinding) attachmentBatch(files *dropzone.State, start, end int)
 			if len(rows) == 0 || !current() || !readers.PeekBool(b.o.Attachments.InlineAnchors) {
 				return
 			}
-			epoch := files.Epoch()
 			before := len(st.att.pendingTextAnchors)
 			for _, item := range rows {
 				if files.HasItem(item.ID) {
-					st.att.pendingTextAnchors = append(st.att.pendingTextAnchors, fileAnchorRequest(item, req, epoch))
+					st.att.pendingTextAnchors = append(st.att.pendingTextAnchors, fileAnchorRequest(item, req, files))
 				}
 			}
 			// Publish placements together after all ready batches drain.
