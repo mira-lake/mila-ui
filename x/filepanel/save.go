@@ -175,10 +175,11 @@ func syncMarkdownBaseline(md *markdowneditor.State) bool {
 }
 
 // HasUnsavedChanges reports whether the retained editor for path has a local
-// edit, an active composition or a different write in flight. Check before
-// replacing a document from outside Panel, including while the panel is
-// unmounted. Closing a tab
-// after discarding the host draft leaves a dirty buffer here. This method
+// edit, an active composition or a different write in flight. Undo during
+// a write keeps this true and reports the restored text via OnDraftChange.
+// Provisional input alone does not create a draft. Check before replacing
+// a document from outside Panel, including while the panel is unmounted.
+// Closing a tab after discarding the host draft leaves a dirty buffer here. This method
 // still returns true until the file reopens with a fresh Revision and nil
 // Draft, or Reset clears all sessions. There is no per-path discard method.
 func (s *State) HasUnsavedChanges(path string) bool {
@@ -250,7 +251,7 @@ func (s *State) scheduleAutoSave(autoSave bool, docPath string, kind Kind, dirty
 	if key.path != docPath || key.kind != kind {
 		return
 	}
-	s.save.updateAutoSave(ui.Current(), key, autoSave && !readOnly && dirty, true, s.inputPending())
+	s.save.updateAutoSave(ui.Current(), key, autoSave && !readOnly && dirty && !s.save.queue.conflicted(), true, s.inputPending())
 }
 
 func (s *ViewState) ownsDocument(o *ViewOptions, key docSyncKey) bool {

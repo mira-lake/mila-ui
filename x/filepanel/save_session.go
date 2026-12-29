@@ -321,7 +321,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	}
 	if !q.dirty() {
 		p.releaseClean(q)
-	} else if flush && q.key.path != "" && !q.failed {
+	} else if flush && q.key.path != "" && !q.paused() {
 		p.start(q, q.capture(), send)
 	}
 }

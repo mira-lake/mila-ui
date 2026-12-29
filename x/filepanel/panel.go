@@ -737,7 +737,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.leave(autoSave && state.outgoingWritable, o.OnSave)
 	}
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
-	state.reconcileSave(data.Document)
+	data.Document = state.reconcileSave(data.Document)
 	state.save.syncHistory(resolveOpenFiles(data))
 	q := state.save.queue
 	data.Document = state.save.releaseDrafts(data.Document)
@@ -804,7 +804,14 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 }
 
-func (s *State) reconcileSave(doc *Document) {
+func (s *State) reconcileSave(doc *Document) *Document {
+	// Undoing the local edits also withdraws the draft in the last
+	// published snapshot, even before the host updates that snapshot.
+	if q := s.save.queue; q.conflicted() && q.flight == nil && doc.ready() && doc.Revision == q.conflict.Revision && !q.dirty() {
+		next := *doc
+		next.Draft = nil
+		doc = &next
+	}
 	synced := &s.codeSyncedKey
 	if s.hasMDSynced {
 		synced = &s.mdSyncedKey
@@ -812,6 +819,7 @@ func (s *State) reconcileSave(doc *Document) {
 	if s.save.reconcile(doc, synced, false, s.saveEditor()) {
 		s.loadGen++
 	}
+	return doc
 }
 
 // Track the commands exposed by the header independently of the editing

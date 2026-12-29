@@ -111,6 +111,8 @@ type Document struct {
 	// Draft optionally restores unsaved editor text against Content, including
 	// an empty draft. Supply an immutable value. It is read only when loading
 	// a document, never to replace live edits or acknowledge a save.
+	// On a fresh revision, nil discards a Panel draft. Repeating the same
+	// unsaved draft preserves its original save base and pauses auto-save.
 	Draft *string
 	// Language optionally names the syntax language for CodeEditor; when empty,
 	// language is inferred from Path.
@@ -343,12 +345,15 @@ type Options struct {
 	OnOpenInTab func(path string)
 	// OnChange reports user edits to Markdown or Code documents with the current text.
 	OnChange func(path, content string)
-	// OnDraftChange reports the latest draft after edits and successful saves.
+	// OnDraftChange reports the latest draft after edits and save results.
 	// Panel serializes save and draft callbacks. Pending notifications for
 	// one path may coalesce. Reset and root changes cancel old notifications.
 	// Keep the latest reader per path to restore work with Document.Draft.
-	// A nil reader releases the draft when committed text matches storage
-	// or an external revision replaces it. Release the reader on nil or close.
+	// Undo during a write immediately reports the restored text. Keep that
+	// reader if the write succeeds. A nil reader releases the draft when
+	// committed text matches storage and no different write is in flight,
+	// or when a new revision or document kind replaces the draft.
+	// Release the reader on nil or close.
 	// Leave OnChange unset to avoid copying the entire code buffer on each edit.
 	OnDraftChange func(path string, read func() string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
@@ -365,7 +370,9 @@ type Options struct {
 	// for rollbacks. Do not use content hashes.
 	// A queued explicit save survives tab switches and disabling auto-save.
 	// Automatic follow-ups require a visible, writable panel with auto-save
-	// enabled. An external revision reloads the Panel document.
+	// enabled. If an external revision carries the same unsaved Draft,
+	// Panel pauses auto-save and uses the original base for explicit saves
+	// until a save succeeds or the local changes are undone.
 	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnReadDir forwards lazy directory expansion requests from the embedded FileTree.
 	OnReadDir func(filetree.FileTreeRead)
@@ -699,7 +706,7 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 					}
 				})
 			} else {
-				q.importDraft(doc).loadMarkdown(&state.Markdown)
+				state.save.importDraft(doc).loadMarkdown(&state.Markdown)
 			}
 			state.mdSyncedKey = key
 			state.hasMDSynced = true
@@ -764,7 +771,7 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	if q := state.save.queue; q != nil && q.buffer != nil {
 		buf, q.buffer = q.buffer, nil
 	} else {
-		buf = q.importDraft(doc).newCodeBuffer()
+		buf = state.save.importDraft(doc).newCodeBuffer()
 	}
 	state.Code.Buffer = buf
 	state.codeSyncedKey = key

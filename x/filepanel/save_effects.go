@@ -226,17 +226,20 @@ func (p *savePipeline) releaseDrafts(doc *Document) *Document {
 	return doc
 }
 
-// Imported drafts and readers sent to the host share one lifetime.
-// An external load may precede delivery of the old reader's release.
-func (q *saveSession) importDraft(doc *Document) *Document {
-	if q == nil || doc.Draft == nil {
+// A release queued during reconciliation runs after the load. Until
+// then only that specific reader is stale, even if the text repeats.
+func (p *savePipeline) importDraft(doc *Document) *Document {
+	q := p.queue
+	if q == nil || !doc.hasDraft() {
 		return doc
 	}
 	draft := *doc.Draft
-	if q.hostDraft != nil && q.hostDraft() == draft {
-		clean := *doc
-		clean.Draft = nil
-		return &clean
+	for _, e := range p.effects {
+		if e.kind == reportDraft && e.session == q && e.read == nil && q.hostDraft != nil && q.hostDraft() == draft {
+			clean := *doc
+			clean.Draft = nil
+			return &clean
+		}
 	}
 	q.hostDraft = func() string { return draft }
 	return doc

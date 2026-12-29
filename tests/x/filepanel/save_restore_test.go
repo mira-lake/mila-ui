@@ -62,6 +62,13 @@ func TestHostDraftRelease(t *testing.T) {
 					w.Frame()
 				}
 				w.Advance(time.Second)
+				if mode == "external" || mode == "reported" {
+					if len(w.requests) != 0 || released != 0 || w.panelText(path) != "B" || !w.panel.HasUnsavedChanges(path) {
+						t.Fatalf("retained text %q releases %d writes %+v", w.panelText(path), released, w.requests)
+					}
+					w.selectDocument(&filepanel.Document{Path: path, Revision: "4", Content: "R"})
+					w.Advance(time.Second)
+				}
 				wantWrites := 0
 				if mode == "detached" {
 					wantWrites = 1

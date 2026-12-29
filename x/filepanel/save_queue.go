@@ -190,6 +190,14 @@ func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 	if !q.external(doc) {
 		return
 	}
+	// A host can carry the same draft across a storage change. Preserve
+	// its original base so an explicit save can detect the conflict.
+	if !p.view && doc.hasDraft() && q.hostDraft != nil && *doc.Draft == q.hostDraft() && q.dirty() {
+		keepDirty = true
+		if p.queue == q {
+			p.cancelAutoSave()
+		}
+	}
 	if keepDirty {
 		q.conflict = doc
 		return
@@ -204,6 +212,7 @@ func (p *savePipeline) adopt(q *saveSession, doc *Document) {
 	if q.hostDraft != nil && (doc.Draft == nil || *doc.Draft == q.hostDraft()) {
 		p.notify(q, nil)
 	} else {
+		q.hostDraft = nil
 		p.discard(q.key.path, reportDraft)
 	}
 }
@@ -245,7 +254,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		return true
 	}
 	p.observe(q, doc, dirty)
-	if q.flight == nil && q.conflict != nil && !dirty {
+	if q.flight == nil && q.conflict != nil && !dirty && (p.view || !q.dirty()) {
 		// Undo resolved a conflict. Even a previously seen revision can
 		// now be the document the host wants to display.
 		p.adopt(q, doc)
