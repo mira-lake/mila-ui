@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 type animatedAction struct {
@@ -131,13 +132,24 @@ func (rt *animatedTagsRuntime) change(next []string, focus string) {
 	}
 }
 
+func (rt *animatedTagsRuntime) clearDisabled(p *animatedPartition) bool {
+	return p.selected == 0 || rt.opts.OnClear == nil && !p.hasRemovableSelected
+}
+
 // Before Show or For retires a focused action, keep focus inside the
 // control until the replacement buttons mount. Host focus changes win.
 func (rt *animatedTagsRuntime) keepFocus(p *animatedPartition) {
-	if p.firstEnabled == "" || !rt.body.FocusWithin() || rt.body.Focused() {
+	if rt.body.Focused() {
+		// Cancel the handoff even if the catalog reloads before Post runs.
+		if p.firstEnabled == "" {
+			mount.Blur(rt.body)
+		}
 		return
 	}
-	retiring := p.selected == 0 // Clear disappears with the last selection.
+	if p.firstEnabled == "" || !rt.body.FocusWithin() {
+		return
+	}
+	retiring := rt.clearDisabled(p)
 	for id, btn := range rt.buttons {
 		if btn.Focused() {
 			item, ok := p.entry(id)
@@ -150,8 +162,14 @@ func (rt *animatedTagsRuntime) keepFocus(p *animatedPartition) {
 	}
 	rt.body.Focus(ui.FocusOptions{PreventScroll: true})
 	rt.c.Post(func() {
-		if rt.alive && rt.body.Focused() && !rt.blocked() {
+		if !rt.alive || !rt.body.Focused() {
+			return
+		}
+		if !rt.blocked() {
 			rt.buttons[rt.part.Peek().firstEnabled].Focus()
+		}
+		if rt.body.Focused() {
+			mount.Blur(rt.body)
 		}
 	})
 }

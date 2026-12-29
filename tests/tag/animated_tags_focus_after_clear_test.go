@@ -76,3 +76,66 @@ func TestAnimatedTagsFocusAfterClear(t *testing.T) {
 		})
 	}
 }
+
+func TestAnimatedTagsClearDisabled(t *testing.T) {
+	sel := ui.NewSignalFunc([]string{"search"}, slices.Equal)
+	items := ui.NewSignalFunc(sampleAnimatedItems()[:2], slices.Equal)
+	h := testkit.New(t, func() {
+		tag.AnimatedTags(sel, items, tag.AnimatedTagsOptions{ShowClear: true})
+	})
+	h.SetLocale("en")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Clear") {
+		t.Fatal("missing Clear focus")
+	}
+	next := sampleAnimatedItems()[:2]
+	next[0].Disabled = true
+	items.Set(next)
+	h.SettleFrames(3)
+	h.MustAccessNamed("Clear")
+	if !h.Focused("Add Terminal") {
+		t.Fatal("disabled Clear did not hand focus to Terminal")
+	}
+}
+
+func TestAnimatedTagsInterruptedFocus(t *testing.T) {
+	for _, mode := range []string{"empty", "disabled", "restored", "host"} {
+		t.Run(mode, func(t *testing.T) {
+			sel := ui.NewSignalFunc([]string{"search"}, slices.Equal)
+			items := ui.NewSignalFunc(sampleAnimatedItems()[:1], slices.Equal)
+			var root, host ui.Element
+			h := testkit.New(t, func() {
+				root = tag.AnimatedTags(sel, items, tag.AnimatedTagsOptions{})
+				host = ui.Button("After")
+			})
+			h.SetLocale("en")
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Remove Code Search") {
+				t.Fatal("missing initial focus")
+			}
+			items.Set(sampleAnimatedItems()[1:2])
+			ui.Flush()
+			switch mode {
+			case "empty", "restored":
+				items.Set(nil)
+				if mode == "restored" {
+					ui.Flush()
+					items.Set(sampleAnimatedItems())
+				}
+			case "disabled":
+				items.Set([]tag.AnimatedItem{{ID: "terminal", Label: "Terminal", Disabled: true}})
+			case "host":
+				host.Focus()
+			}
+			h.SettleFrames(3)
+			if root.FocusWithin() {
+				t.Error("focus stayed in the control")
+			}
+			items.Set(sampleAnimatedItems())
+			h.SettleFrames(3)
+			if root.FocusWithin() || mode == "host" && !h.Focused("After") {
+				t.Error("catalog refresh took focus")
+			}
+		})
+	}
+}
