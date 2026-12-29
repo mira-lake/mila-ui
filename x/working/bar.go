@@ -232,10 +232,11 @@ func renderWorkingBar(obs *ui.Memo[*BarData], o BarOptions) {
 	}
 	root := ui.Row().Style(s.Size(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7), pad)
 	trailingWidth := ui.NewSignal(float32(0))
-	room := barRoom(root, o, trailingWidth)
+	size := root.Size()
+	room := barRoom(size, o, trailingWidth)
 	// Drop decoration before fixed controls crowd out the status.
 	tight := ui.NewMemo(func() bool {
-		if o.Minimal || o.Trailing == nil {
+		if o.Minimal || o.Trailing == nil || size.Get().Width <= 0 {
 			return false
 		}
 		available := room.Get()
@@ -284,8 +285,7 @@ type barFit struct {
 	detailWidth, budget float32
 }
 
-func barRoom(root ui.Element, o BarOptions, trailingWidth ui.Reader[float32]) ui.Reader[float32] {
-	size := root.Size()
+func barRoom(size ui.Reader[ui.Size], o BarOptions, trailingWidth ui.Reader[float32]) ui.Reader[float32] {
 	return ui.NewMemo(func() float32 {
 		// Compression depends only on fixed slots, so wording changes
 		// cannot move the Details button.

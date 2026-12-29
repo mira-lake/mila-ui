@@ -82,3 +82,23 @@ func TestFailedStatusWithTrailingActions(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkingBarInitialSpacing(t *testing.T) {
+	var positions []float32
+	h := testkit.New(t, func() {
+		working.Bar(barData(working.BarData{Visible: true, Status: "Ready"}), working.BarOptions{Trailing: func() {
+			el := ui.Button("Task")
+			size := el.Size()
+			ui.Watch(size.Get, func(sz, _ ui.Size) {
+				if sz.Width > 0 {
+					positions = append(positions, el.LayoutBounds().X)
+				}
+			})
+			ui.AfterFrame(func() { positions = append(positions, el.LayoutBounds().X) })
+		}})
+	}, testkit.WithSize(600, 100))
+	h.SettleFrames(4)
+	if len(positions) < 2 || positions[0] != positions[len(positions)-1] {
+		t.Errorf("trailing positions = %v", positions)
+	}
+}
