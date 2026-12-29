@@ -397,3 +397,49 @@ func TestClearAllFocusDoesNotStealAcrossExternalFocusHideOrLateDisable(t *testin
 		})
 	}
 }
+
+func TestRemoveEnterRepeatAfterFocusTransfer(t *testing.T) {
+	for _, style := range []filter.MenuStyle{filter.ClickMenu, filter.CascadingMenu} {
+		var state filter.State
+		values := ui.NewSignalFunc([]filter.Condition{
+			{ID: "a", Field: "project", Operator: "eq", Values: []string{"p1"}},
+			{ID: "b", Field: "status", Operator: "in", Values: []string{"running"}},
+		}, nil)
+		h := testkit.New(t, func() {
+			filter.Editor(&state, values, fields(), filter.Options{MenuStyle: style, OnChange: func(v []filter.Condition) { values.Set(v) }})
+		}, testkit.WithSize(960, 480), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Key(0, ui.KeyTab)
+		for _, want := range []int{1, 0} {
+			h.KeyPress(0, ui.KeyEnter)
+			if len(values.Peek()) != want {
+				t.Fatalf("fresh Enter conditions=%v", values.Peek())
+			}
+			h.KeyRepeat(0, ui.KeyEnter)
+			h.KeyRelease(0, ui.KeyEnter)
+			if len(values.Peek()) != want || state.Open() {
+				t.Fatalf("repeat conditions=%v open=%t", values.Peek(), state.Open())
+			}
+		}
+	}
+}
+func TestCascadeOpeningKeyDoesNotChoose(t *testing.T) {
+	var st filter.State
+	calls := 0
+	h := testkit.New(t, func() {
+		filter.Editor(&st, []filter.Condition(nil), fields(), filter.Options{MenuStyle: filter.CascadingMenu, OnChange: func([]filter.Condition) { calls++ }})
+	}, testkit.WithSize(960, 540), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleMenuButton, "Add filter")
+	h.Key(0, ui.KeyHome)
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if calls != 0 {
+		t.Fatal("repeat selected an option")
+	}
+	h.Key(0, ui.KeyEnter)
+	if calls != 1 {
+		t.Fatal("fresh Enter failed")
+	}
+}

@@ -239,6 +239,7 @@ func renderFilterChips(env *filterEnv) {
 					env.unregisterRemoveButton(key, removeBtn)
 				})
 
+				removeBtn.OnKey(repeatActivation)
 				releaseBlocked := mount.GuardTargetRelease(removeBtn, func() func() bool {
 					stamp := env.captureSource()
 					cur := readers.UntrackValue(env.readConditions)

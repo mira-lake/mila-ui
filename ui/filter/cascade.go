@@ -720,6 +720,9 @@ func attachCascadeKBRevealGuard(panel ui.Element) *cascadeKBRevealGuard {
 	})
 	panel.OnPointerMove(func(_, _ float32) { reset() })
 	panel.OnKey(func(k ui.KeyEvent) bool {
+		if repeatActivation(k) {
+			return true
+		}
 		g.kbTarget = ui.Element{}
 		switch k.Key {
 		case ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown:

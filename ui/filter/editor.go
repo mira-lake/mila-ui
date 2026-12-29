@@ -102,6 +102,7 @@ type filterEnv struct {
 	dataVer           *ui.Signal[uint64]
 
 	readConditions func() []Condition
+	condsPending   bool
 	readFields     func() []Field
 	labels         Labels
 	onChange       func([]Condition)
@@ -176,13 +177,17 @@ func (env *filterEnv) isDisabledNow() bool {
 	return !env.root.Valid() || paintutil.DisabledNow(env.root, env.rootSentinel)
 }
 
+func repeatActivation(k ui.KeyEvent) bool {
+	return k.Repeat && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace)
+}
+
 func (env *filterEnv) isAddDisabled() bool {
 	_ = env.dataVer.Get()
-	return env.isDisabled() || len(env.fieldsSnap) == 0
+	return env.isDisabled() || env.condsPending || len(env.fieldsSnap) == 0
 }
 
 func (env *filterEnv) isAddDisabledNow() bool {
-	return env.isDisabledNow() || len(env.fieldsSnap) == 0
+	return env.isDisabledNow() || env.condsPending || len(env.fieldsSnap) == 0
 }
 
 func (env *filterEnv) canChange() bool {
@@ -297,7 +302,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 	if !env.sourceMatches(stamp) {
 		return
 	}
-	if env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), !env.gate.Peek().CanAct()) {
+	if env.condsPending || env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), !env.gate.Peek().CanAct()) {
 		return
 	}
 	addFocusable := false
@@ -410,6 +415,7 @@ func mountEditor(
 		menuVer:         ui.NewSignal[uint64](0).OwnedWrite(),
 		dataVer:         ui.NewSignal[uint64](0).OwnedWrite(),
 		readConditions:  readConds,
+		condsPending:    condsDyn,
 		readFields:      readFields,
 		labels:          o.Labels,
 		onChange:        o.OnChange,
@@ -600,10 +606,16 @@ func mountEditor(
 			if !env.alive {
 				return
 			}
+			// A pending Async suspends this watch. Its first value can itself be nil.
+			first := env.condsPending
+			env.condsPending = false
 			cc := conditionCatalog(nextConds)
 			conditionsEdited, sourceChanged := env.s.core.Sync("", env.s.dismissGen, &cc)
 			snapChanged := !conditionsEqual(env.condsSnap, nextConds)
 			if !conditionsEdited && !sourceChanged && !snapChanged {
+				if first {
+					env.bumpData()
+				}
 				return
 			}
 
@@ -687,6 +699,7 @@ func mountEditor(
 
 		actions.Children(func() {
 			addStyleFn := func(add ui.Element) {
+				add.OnKey(repeatActivation)
 				add.Style(
 					s.Height(filterControlHeight),
 					s.Padding(0, 10),
@@ -741,7 +754,7 @@ func mountEditor(
 				addLabelFn := func() string { return env.label(env.labels.Add, "filterAddCondition") }
 				addNoFields := func() bool {
 					_ = env.dataVer.Get()
-					return len(env.fieldsSnap) == 0
+					return env.condsPending || len(env.fieldsSnap) == 0
 				}
 				addDisabledMemo := ui.NewMemo(func() bool { return env.isAddDisabled() })
 
@@ -801,7 +814,7 @@ func mountEditor(
 					return func() bool { return env.sourceMatches(stamp) }
 				})
 				add.OnClick(func() {
-					if addBlocked() || len(env.fieldsSnap) == 0 || !env.gate.Peek().CanAct() {
+					if addBlocked() || env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
 						return
 					}
 					if env.openSig.Peek() {
@@ -811,7 +824,7 @@ func mountEditor(
 					}
 				})
 				add.OnKey(func(ev ui.KeyEvent) bool {
-					if ev.Mods != 0 || !ui.Untrack(add.Focused) || len(env.fieldsSnap) == 0 || !env.gate.Peek().CanAct() {
+					if ev.Mods != 0 || !ui.Untrack(add.Focused) || env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
 						return false
 					}
 					switch ev.Key {
@@ -871,6 +884,7 @@ func mountEditor(
 					}
 				})
 
+				clearBtn.OnKey(repeatActivation)
 				clearBlocked := mount.GuardTargetRelease(clearBtn, func() func() bool { return env.captureConditions() })
 				clearBtn.OnClick(func() {
 					if clearBlocked() || !env.canChange() {

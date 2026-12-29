@@ -334,3 +334,26 @@ func TestExitingChipRetainsSummary(t *testing.T) {
 		t.Errorf("text edges before %d during exit %d", before, after)
 	}
 }
+
+func TestFilterPendingConditions(t *testing.T) {
+	var st filter.State
+	var source *ui.AsyncSource[[]filter.Condition]
+	h := testkit.New(t, func() {
+		c, s := ui.NewAsyncSource[[]filter.Condition]()
+		source = s
+		filter.Editor(&st, c, fields(), filter.Options{OnChange: func([]filter.Condition) { t.Fatal("submitted before first conditions") }})
+	}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	if st.Open() {
+		h.Key(0, ui.KeyEnter)
+		h.Key(0, ui.KeyEnter)
+		t.Fatal("opened before conditions loaded")
+	}
+	source.Resolve(nil)
+	h.Frame()
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	if !st.Open() {
+		t.Fatal("empty conditions did not enable Add")
+	}
+}
