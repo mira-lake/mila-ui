@@ -1150,3 +1150,57 @@ func TestAnchorReopensWhileUnhiding(t *testing.T) {
 		t.Error("reopen was discarded before layout")
 	}
 }
+
+func TestWatchAnchorDiscardReopensDisabledAnchor(t *testing.T) {
+	ui.TakeTurn(t)
+	open, blocked := ui.NewSignal(true), ui.NewSignal(false)
+	calls := 0
+	var guard func() bool
+	tt := ui.NewTester(func() {
+		guard = WatchAnchorWith(ui.Box().Style(s.Size(32)), WatchAnchorOptions{Open: open, Disabled: blocked, Discard: func() {
+			calls++
+			if calls < 4 {
+				open.Set(true)
+			}
+		}})
+	}, 120, 120)
+	defer tt.Close()
+	for want := 1; want <= 2; want++ {
+		blocked.Set(true)
+		tt.Frame()
+		if calls != want || open.Peek() || guard() {
+			t.Fatalf("disabled anchor: discards=%d want %d open=%v", calls, want, open.Peek())
+		}
+		blocked.Set(false)
+		open.Set(true)
+		tt.Frame()
+		if !guard() {
+			t.Fatal("recovered anchor unavailable")
+		}
+	}
+}
+
+func TestWatchAnchorCleanupPreservesReplacement(t *testing.T) {
+	ui.TakeTurn(t)
+	shown, open := ui.NewSignal(true), ui.NewSignal(true)
+	source := ui.NewSignal(ui.Element{})
+	var replacement ui.Element
+	var c *ui.Context
+	calls := 0
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		ui.Column().Children(func() {
+			replacement = ui.Box().Style(s.Size(32))
+			ui.Show(shown.Get, func() {
+				source.Set(ui.Box().Style(s.Size(32)))
+				WatchAnchorWith(ui.Element{}, WatchAnchorOptions{Source: source, Open: open, Discard: func() { calls++ }})
+			})
+		})
+	}, 120, 120)
+	defer tt.Close()
+	c.Post(func() { shown.Set(false); source.Set(replacement) })
+	tt.Frame()
+	if !open.Peek() || calls != 0 {
+		t.Fatalf("replacement open=%v discards=%d", open.Peek(), calls)
+	}
+}

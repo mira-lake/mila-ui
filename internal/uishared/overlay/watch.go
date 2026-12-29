@@ -71,7 +71,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 	})
 	w.loop.Stop()
 	ui.OnCleanup(func() {
-		if el := w.gate.el; el != (ui.Element{}) && !el.Valid() {
+		if el := w.gate.el; el != (ui.Element{}) && !el.Valid() && (!w.dynamic || w.opts.Source.Peek() == el) {
 			w.retire()
 		}
 		w.disposed = true
@@ -123,6 +123,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		}
 		g := &w.gate
 		if g.el != w.next {
+			w.reopened = false
 			w.stop()
 			w.seenInView = false
 			g.shown = w.nextShown
@@ -130,6 +131,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		}
 		w.seenValid = w.seenValid || g.el.Valid()
 		if !w.open {
+			w.reopened = false
 			w.seenInView = false
 			w.stop()
 			return
@@ -149,6 +151,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			return
 		}
 		if w.inView {
+			w.reopened = false
 			w.stop()
 			return
 		}
@@ -172,7 +175,7 @@ type anchorWatch struct {
 	loop                                *ui.FrameLoop
 	dynamic, open, inView, blocked      bool
 	waiting, stepped, retired, disposed bool
-	seenValid, seenInView               bool
+	seenValid, seenInView, reopened     bool
 }
 
 func (w *anchorWatch) isOpen() bool {
@@ -195,8 +198,11 @@ func (w *anchorWatch) retire() {
 	if w.opts.Open != nil {
 		w.opts.Open.Set(false)
 	}
-	if w.opts.Discard != nil {
+	// A synchronous reopen wakes the watch again after this callback.
+	// Close an unavailable anchor again without repeating its notification.
+	if !w.reopened && w.opts.Discard != nil {
 		w.opts.Discard()
+		w.reopened = w.opts.Open != nil && w.opts.Open.Peek()
 	}
 	// A bound signal can reopen in the same batch. Only an unbound watch
 	// retires for good.
