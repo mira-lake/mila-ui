@@ -200,3 +200,27 @@ func (m solidMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float3
 func rgbaOf(c s.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }
+
+func TestRunningFrameStyleNil(t *testing.T) {
+	defer func() {
+		if v := recover(); v != nil {
+			t.Errorf("nil tokens panicked: %v", v)
+		}
+	}()
+	if (*theme.Tokens)(nil).RunningFrameStyle(s.Transparent) != (s.Attr{}) {
+		t.Error("nil tokens applied a running frame")
+	}
+}
+
+func TestRunningFrameStylePreservesOLEDGeometry(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceBlack, false)
+	face := tok.Selection.Surface
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(60), s.Background(face), tok.RunningFrameStyle(face))
+	}, testkit.WithSize(60, 60), testkit.WithMode(theme.AppearanceBlack))
+	for _, y := range []int{0, 30} {
+		if got := h.Image().RGBAAt(30, y); got != testkit.ColorFromStyle(face) {
+			t.Errorf("row without a border changed at y=%d: %v", y, got)
+		}
+	}
+}

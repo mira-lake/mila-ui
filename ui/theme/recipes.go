@@ -108,9 +108,13 @@ func (tok *Tokens) restingSurface(fill s.Color) s.Color {
 }
 
 // RunningFrameStyle adds a quiet accent wash to a row's resting fill.
-// Transparent rows let the host surface show through. Stroke elevation
-// keeps the face black and lifts the perimeter below the focus tier.
+// Transparent rows let the host surface show through. On pure black it
+// only changes the color of an existing border, leaving the background
+// and border width untouched. Nil tokens set no attributes.
 func (tok *Tokens) RunningFrameStyle(fill s.Color) s.Attr {
+	if tok == nil {
+		return s.Attr{}
+	}
 	if tok.appearanceTraits().StrokeElevation {
 		return s.BorderColor(tok.Border.Subtle.Mix(tok.Border.FrameFocus, .5))
 	}
