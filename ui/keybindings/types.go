@@ -234,12 +234,19 @@ type Options struct {
 	// simultaneously. Defaults to shortcut.ScopesCollide when nil.
 	ScopesOverlap func(a, b string) bool
 	// OnChordChange runs when a row chord is recorded, confirmed over a conflict,
-	// cleared, or reset. When nil, row shortcut recorders and touch clear/reset
-	// actions are rendered read-only. The next Data snapshot is authoritative
+	// cleared, or reset. When nil, recorders, clear actions and row resets are
+	// read-only. On reset, detail.Scope is the target scope. A confirmed conflict
+	// triggers ChangeUseAnyway even when the chord is already the default.
+	// The next Data snapshot is authoritative
 	// for both chord and scope, even if the host rejects an edit.
 	OnChordChange func(id string, detail shortcut.ChangeDetail)
-	// OnScopeChange runs when a row "When" scope changes without creating a new overlap.
-	// When nil, row scope selectors are disabled.
+	// OnScopeChange runs for scope edits that introduce no new overlap.
+	// A row reset sends a changed scope first, immediately followed by
+	// OnChordChange if the chord changes or a conflict was confirmed. The old
+	// chord may briefly overlap another binding. Resolve conflicts only in
+	// OnChordChange, never by clearing bindings here. Both edits may be
+	// published together. When nil, a reset restores only the chord in the
+	// current scope and row scope selectors are disabled.
 	OnScopeChange func(id, scope string)
 	// OnConflict runs when a scope edit is rejected due to overlap.
 	OnConflict func(itemID string, conflict Item)

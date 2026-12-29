@@ -820,3 +820,23 @@ func (it *keybindingItem) isModified() bool {
 	}
 	return !it.Chord.Equal(it.Default) || it.Scope != it.DefaultScope
 }
+
+func TestKeybindingsResetUsesTargetScope(t *testing.T) {
+	d := newKeybindingsDemo()
+	defer d.Panel.Reset()
+	item := keybindingByID(t, d, "editor.find")
+	item.Scope = "Always"
+	item.Chord = shortcut.Chord{}
+	other := keybindingByID(t, d, "chat.find")
+	d.Panel.SetQuery("Editor: Find")
+	tt := newGalleryTester(t, func() { renderKeybindingsSettings(d) }, 1100, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Reset binding")
+	if item.Scope != item.DefaultScope || item.Chord != item.Default {
+		t.Fatal("incomplete reset")
+	}
+	if other.Chord != other.Default {
+		t.Fatal("reset unbound a shortcut outside the target scope")
+	}
+}

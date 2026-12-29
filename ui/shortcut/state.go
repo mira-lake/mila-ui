@@ -60,7 +60,8 @@ func toCoreChangeReason(r ChangeReason) shortcutcore.ChangeReason {
 type ChangeDetail struct {
 	// ID is the BindingID of the recorder that changed.
 	ID string
-	// Scope is the effective Scope of the recorder at the time of change.
+	// Scope is the target scope of the change, including any scope restored
+	// by the same row reset.
 	Scope string
 	// Previous is the normalized chord before the change.
 	Previous Chord

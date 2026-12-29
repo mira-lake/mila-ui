@@ -152,7 +152,7 @@ type bannerRegistration struct {
 // pendingConflictUI attaches UI-only owner context and host lookup callbacks to
 // the active conflict generation held in RecorderState.core.
 type pendingConflictUI struct {
-	confirmReset          func(shortcutcore.Conflict)
+	reset                 *shortcutcore.RowReset
 	gen                   uint64
 	confirmingGen         uint64
 	value                 *ui.Signal[Chord]
@@ -290,7 +290,7 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 	})
 }
 
-func (state *RecorderState) requestReset(scope string, confirm func(shortcutcore.Conflict)) {
+func (state *RecorderState) requestReset(reset shortcutcore.RowReset) {
 	if state.mount == nil {
 		return
 	}
@@ -300,29 +300,29 @@ func (state *RecorderState) requestReset(scope string, confirm func(shortcutcore
 	}
 	candidate := readResetChord(st.o.ResetValue)
 	lookup := st.snapshotLookup()
-	lookup.scope = scope
+	lookup.scope = reset.Scope
+	st.trigger.Focus()
 	conflict, found := lookup.resolve(candidate, false)
 	if !found {
-		confirm(shortcutcore.Conflict{})
+		reset.Confirm(shortcutcore.Conflict{})
 		return
 	}
-	st.trigger.Focus()
-	st.showConflict(lookup, boundChord(st.mountedValue), candidate, conflict, confirm)
+	st.showConflict(lookup, boundChord(st.mountedValue), candidate, conflict, &reset)
 }
 
-func (st *recorderController) showConflict(lookup conflictLookup, previous, candidate Chord, conflict shortcutcore.Conflict, confirm func(shortcutcore.Conflict)) {
+func (st *recorderController) showConflict(lookup conflictLookup, previous, candidate Chord, conflict shortcutcore.Conflict, reset *shortcutcore.RowReset) {
 	state := st.mountedState
 	gen := state.core.EnterPendingConflict(st.boundID, st.boundScope, toCoreChord(previous), toCoreChord(candidate), conflict)
 	state.pendingUI = &pendingConflictUI{
-		confirmReset: confirm,
-		gen:          gen,
-		value:        st.mountedValue,
-		lookup:       lookup,
-		platform:     st.o.Platform,
-		suppressRes:  st.o.SuppressReservedWarning,
-		onChange:     st.o.OnChange,
-		ownerCtx:     st.c,
-		ownerCtrl:    st,
+		reset:       reset,
+		gen:         gen,
+		value:       st.mountedValue,
+		lookup:      lookup,
+		platform:    st.o.Platform,
+		suppressRes: st.o.SuppressReservedWarning,
+		onChange:    st.o.OnChange,
+		ownerCtx:    st.c,
+		ownerCtrl:   st,
 	}
 	state.bump()
 	st.c.Announce(state.pendingText(st.c, conflict))
@@ -397,6 +397,9 @@ func (s *RecorderState) sampleConflict(lookup conflictLookup) conflictSample {
 		return conflictSample{}
 	}
 	sample := conflictSample{owner: s.pendingUI, gen: p.Gen}
+	if reset := sample.owner.reset; reset != nil && !reset.Valid() {
+		return sample
+	}
 	sample.current, sample.found = lookup.resolve(fromCoreChord(p.Candidate), true)
 	return sample
 }
@@ -407,6 +410,18 @@ func (s *RecorderState) applySample(c *ui.Context, sample conflictSample) {
 	}
 	res, next := s.core.RefreshPending(sample.gen, toCoreChord(boundChord(sample.owner.value)), sample.current, sample.found)
 	s.applyPendingState(c, sample.gen, res, next)
+}
+
+func (s *RecorderState) finishPrompt(c *ui.Context) {
+	pui := s.pendingUI
+	if pui == nil || pui.ownerCtx != c {
+		s.Cancel()
+		return
+	}
+	s.cancelRestoreFocus()
+	if pui.ownerCtrl != nil {
+		pui.ownerCtrl.applyPendingFocus()
+	}
 }
 
 func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts RecorderOptions, valid func(uint64) bool) {
@@ -434,9 +449,9 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 		case shortcutcore.PendingCanceled, shortcutcore.PendingReplaced:
 			s.applyPendingState(c, gen, res, next)
 		case shortcutcore.PendingConfirmRecorded, shortcutcore.PendingConfirmUseAnyway:
-			if pui.confirmReset != nil {
-				s.cancelRestoreFocus()
-				pui.confirmReset(current)
+			if pui.reset != nil {
+				s.finishPrompt(c)
+				pui.reset.Confirm(current)
 				return
 			}
 			plat := fallbackOpts.Platform
@@ -818,15 +833,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 				keepBlocked := bindActionGuard(keepBtn, env.isDisabledNow, env.identityKey)
 				keepBtn.OnClick(func() {
 					if !keepBlocked() && canActFor(gen) {
-						pui := state.pendingUI
-						if pui != nil && pui.ownerCtx == c {
-							state.cancelRestoreFocus()
-							if pui.ownerCtrl != nil {
-								pui.ownerCtrl.applyPendingFocus()
-							}
-						} else {
-							state.Cancel()
-						}
+						state.finishPrompt(c)
 					}
 				})
 			})

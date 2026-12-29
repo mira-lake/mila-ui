@@ -12,5 +12,12 @@ func PanelFor(r interface{ bindingPanel() *Panel }) *Panel { return r.bindingPan
 // Panel connects a settings row to its recorder's conflict policy and reset flow.
 type Panel struct {
 	Enabled, Transfer bool
-	RequestReset      func(scope string, confirm func(Conflict))
+	RequestReset      func(RowReset)
+}
+
+// RowReset describes the target of a reset while its confirmation is open.
+type RowReset struct {
+	Scope   string
+	Valid   func() bool
+	Confirm func(Conflict)
 }

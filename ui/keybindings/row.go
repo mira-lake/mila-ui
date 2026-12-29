@@ -244,8 +244,8 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 
 	showReset := ui.NewMemo(func() bool {
 		it := entryMemo.Get().item
-		scopeChanged := scope.Get() != it.DefaultScope
-		return !it.Custom && (!scopeChanged || !scopeDisabledMemo.Get()) && (scopeChanged || !rec.chordSig.Get().Equal(it.Default))
+		scopeChanged := !scopeDisabledMemo.Get() && scope.Get() != it.DefaultScope
+		return !it.Custom && (scopeChanged || !rec.chordSig.Get().Equal(it.Default))
 	})
 	showClear := ui.NewMemo(func() bool {
 		return !rec.chordSig.Get().IsZero()
@@ -285,11 +285,22 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 				if !showReset.Peek() || policy.RequestReset == nil {
 					return
 				}
-				policy.RequestReset(it.DefaultScope, func(confirmed shortcutcore.Conflict) {
-					if !sameReset(it, currentItem()) || !showReset.Peek() || env.disabledNow() {
-						return
-					}
-					applyRowReset(env, it, confirmed, entryMemo.Peek, handleChordChange)
+				target := it.DefaultScope
+				if env.o.OnScopeChange == nil {
+					target = it.Scope
+				}
+				policy.RequestReset(shortcutcore.RowReset{
+					Scope: target,
+					Valid: func() bool {
+						row := entryMemo.Get()
+						return !row.invalid && !row.item.Custom && row.item.Default.Equal(it.Default) && row.item.DefaultScope == it.DefaultScope
+					},
+					Confirm: func(confirmed shortcutcore.Conflict) {
+						if !sameReset(it, currentItem()) || !showReset.Peek() || env.disabledNow() {
+							return
+						}
+						applyRowReset(env, it, target, confirmed, rec.chordSig)
+					},
 				})
 				return
 			}
@@ -298,7 +309,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 	}
 
 	resetLabel := func() string {
-		if scope.Get() != entryMemo.Get().item.DefaultScope {
+		if !scopeDisabledMemo.Get() && scope.Get() != entryMemo.Get().item.DefaultScope {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutResetBinding", nil)
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutReset", nil)
@@ -369,27 +380,23 @@ func sameReset(a, b Item) bool {
 	return a.ID == b.ID && a.Scope == b.Scope && a.Chord.Equal(b.Chord) && a.DefaultScope == b.DefaultScope && a.Default.Equal(b.Default) && !b.Custom
 }
 
-func applyRowReset(env *panelEnv, it Item, confirmed shortcutcore.Conflict, read func() *rowEntry, change func(shortcut.ChangeDetail)) {
-	// Publish the scope first so a host resolving the chord sees its final scope.
-	// Continue only if the host accepted exactly the requested edit.
-	if it.Scope != it.DefaultScope {
-		env.o.OnScopeChange(it.ID, it.DefaultScope)
-		it.Scope = it.DefaultScope
-		live := read()
-		if env.disabledNow() || live.invalid || !sameReset(it, *live.item) {
-			return
-		}
-	}
-	current := conflictBanner(env.meta.Peek().bindingIndex.Conflicts(it.Default, it.ID, it.DefaultScope))
-	detail := shortcut.ChangeDetail{ID: it.ID, Scope: it.DefaultScope, Previous: it.Chord, Current: it.Default, Reason: shortcut.ChangeReset}
+func applyRowReset(env *panelEnv, it Item, target string, confirmed shortcutcore.Conflict, chord *ui.Signal[shortcut.Chord]) {
+	index := env.meta.Peek().bindingIndex
+	current := conflictBanner(index.Conflicts(it.Default, it.ID, target))
+	detail := shortcut.ChangeDetail{ID: it.ID, Scope: target, Previous: it.Chord, Current: it.Default, Reason: shortcut.ChangeReset}
 	if current != nil {
 		if current.ID != confirmed.ID || current.Scope != confirmed.Scope || current.Label != confirmed.Label {
 			return
 		}
 		detail.Reason = shortcut.ChangeUseAnyway
-		detail.Conflict = current
-	} else if it.Chord.Equal(it.Default) {
-		return
+		detail.Conflict = index.FirstConflict(it.Default, it.ID, target)
 	}
-	change(detail)
+	// Hosts may publish both edits together after the callbacks return.
+	if it.Scope != target {
+		env.o.OnScopeChange(it.ID, target)
+	}
+	if current != nil || !it.Chord.Equal(it.Default) {
+		chord.Set(it.Default)
+		env.o.OnChordChange(it.ID, detail)
+	}
 }

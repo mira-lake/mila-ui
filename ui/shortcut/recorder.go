@@ -312,7 +312,7 @@ func (st *recorderController) isInteractive() bool {
 
 func (st *recorderController) snapshotLookup() conflictLookup {
 	scope := st.boundScope
-	if p := st.mountedState.pendingUI; p != nil && p.confirmReset != nil {
+	if p := st.mountedState.pendingUI; p != nil && p.reset != nil {
 		scope = p.lookup.scope
 	}
 	return conflictLookup{
@@ -472,7 +472,7 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		targetState = &st.defaultState
 	}
 	if panel := shortcutcore.PanelFor(targetState); panel.Enabled {
-		panel.RequestReset = func(scope string, confirm func(shortcutcore.Conflict)) { targetState.requestReset(scope, confirm) }
+		panel.RequestReset = func(reset shortcutcore.RowReset) { targetState.requestReset(reset) }
 	}
 	st.boundID, st.boundScope = st.liveIdentity()
 	if targetState.mount == nil {

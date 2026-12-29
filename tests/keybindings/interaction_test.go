@@ -476,31 +476,184 @@ func TestRowResetScopeOnly(t *testing.T) {
 	}
 }
 
-func TestRowResetChecksDefaultPairAndHostResponse(t *testing.T) {
-	for _, reject := range []bool{false, true} {
+func TestRowResetHostOrder(t *testing.T) {
+	for _, mode := range []string{"direct", "next frame", "row scope", "detail scope"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newTestHost()
+			it := &h.items[2]
+			it.Scope, it.Chord = "Always", shortcut.Chord{}
+			h.items[1].Chord = it.Default
+			transfer := mode == "row scope" || mode == "detail scope"
+			h.replaceSig.Set(transfer)
+			h.sync()
+			opts := h.options()
+			var calls string
+			publish := func() {
+				if mode != "next frame" {
+					h.sync()
+				}
+			}
+			opts.OnScopeChange = func(id, scope string) {
+				calls += "scope"
+				h.items[h.indexOf(id)].Scope = scope
+				publish()
+			}
+			opts.OnChordChange = func(id string, d shortcut.ChangeDetail) {
+				calls += "chord"
+				if d.Scope != it.DefaultScope || d.Current != it.Default || d.Reason != shortcut.ChangeUseAnyway || d.Conflict == nil || d.Conflict.ID != h.items[1].ID {
+					t.Errorf("wrong reset detail %+v", d)
+				}
+				if transfer {
+					scope := d.Scope
+					if mode == "row scope" {
+						scope = h.items[h.indexOf(id)].Scope
+					}
+					for i, other := range h.items {
+						if other.ID != id && other.Chord == d.Current && testScopesOverlap(scope, other.Scope) {
+							h.items[i].Chord = shortcut.Chord{}
+						}
+					}
+				}
+				h.items[h.indexOf(id)].Chord = d.Current
+				publish()
+			}
+			tt := resetHarness(t, h, opts)
+			clickControl(t, tt, ui.RoleButton, "Reset binding")
+			if calls != "" {
+				t.Fatal("edited before confirmation")
+			}
+			action := "Share"
+			if transfer {
+				action = "Transfer"
+			}
+			clickControl(t, tt, ui.RoleButton, action)
+			tt.Frame()
+			if mode == "next frame" {
+				h.sync()
+				tt.Frame()
+			}
+			if calls != "scopechord" || it.IsModified() || h.items[3].Chord != it.Default || h.items[1].Chord.IsZero() != transfer {
+				t.Fatalf("calls %q, items %v", calls, h.items)
+			}
+		})
+	}
+}
+
+func resetHarness(t *testing.T, h *testHost, opts keybindings.Options) *testkit.Harness {
+	t.Helper()
+	tt := testkit.New(t, func() { keybindings.Panel(&h.state, h.dataSig, opts) }, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.SettleFrames(2)
+	return tt
+}
+
+func TestRowResetCallbackAvailability(t *testing.T) {
+	h := newTestHost()
+	h.items[0].Scope = "terminalFocus"
+	h.items[0].Chord = shortcut.Chord{}
+	h.items[1].Chord = h.items[0].Default
+	h.items[1].Default = h.items[1].Chord
+	h.sync()
+	opts := h.options()
+	opts.OnScopeChange = nil
+	tt := resetHarness(t, h, opts)
+	clickControl(t, tt, ui.RoleButton, "Reset shortcut")
+	if h.items[0].Chord != h.items[0].Default || h.items[0].Scope != "terminalFocus" || h.items[1].Chord.IsZero() {
+		t.Fatal("chord-only reset changed scope or unrelated binding")
+	}
+}
+
+func TestScopeEditorCannotResetReadOnlyBinding(t *testing.T) {
+	h := newTestHost()
+	h.items[0].Scope = "terminalFocus"
+	h.sync()
+	opts := h.options()
+	opts.OnChordChange = nil
+	tt := resetHarness(t, h, opts)
+	for _, label := range []string{"Reset shortcut", "Reset binding"} {
+		if _, ok := tt.AccessByRole(ui.RoleButton, label); ok {
+			t.Errorf("unexpected %q without a chord callback", label)
+		}
+	}
+}
+
+func TestRowResetScopeConflict(t *testing.T) {
+	for _, conflict := range []bool{true, false} {
 		h := newTestHost()
 		h.items[0].Scope = "terminalFocus"
-		h.items[0].Chord = shortcut.Chord{}
-		h.items[1].Chord = h.items[0].Default
+		if conflict {
+			h.items[1].Chord = h.items[0].Default
+		}
 		h.sync()
 		opts := h.options()
-		if reject {
-			opts.OnScopeChange = func(string, string) { h.sync() }
-		}
-		tt := testkit.New(t, func() { keybindings.Panel(&h.state, h.dataSig, opts) }, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
-		tt.SetLocale("en")
-		clickControl(t, tt, ui.RoleButton, "Reset binding")
-		if h.items[0].Scope != "terminalFocus" || !h.items[0].Chord.IsZero() {
-			t.Fatal("partial reset before confirmation")
-		}
-		clickControl(t, tt, ui.RoleButton, "Transfer")
-		tt.SettleFrames(3)
-		if reject {
-			if h.items[0].Scope != "terminalFocus" || !h.items[0].Chord.IsZero() || h.items[1].Chord.IsZero() {
-				t.Fatal("continued after host rejected scope")
+		change := opts.OnChordChange
+		opts.OnChordChange = func(id string, d shortcut.ChangeDetail) {
+			if !conflict || d.Reason != shortcut.ChangeUseAnyway || d.Conflict == nil {
+				t.Errorf("unexpected chord change %+v", d)
 			}
-		} else if h.items[0].IsModified() || !h.items[1].Chord.IsZero() {
-			t.Fatalf("incomplete reset: %v", h.items)
+			change(id, d)
+		}
+		tt := resetHarness(t, h, opts)
+		clickControl(t, tt, ui.RoleButton, "Reset binding")
+		if conflict {
+			clickControl(t, tt, ui.RoleButton, "Transfer")
+		}
+		if h.items[0].IsModified() || h.items[1].Chord.IsZero() != conflict {
+			t.Fatal("wrong scope-only reset")
+		}
+	}
+}
+
+func TestRowResetTargetChangeCancels(t *testing.T) {
+	for _, field := range []string{"default", "scope", "custom"} {
+		t.Run(field, func(t *testing.T) {
+			h := newTestHost()
+			h.items[0].Chord = shortcut.Chord{}
+			h.items[1].Chord = h.items[0].Default
+			h.sync()
+			tt := panelHarness(t, h)
+			clickControl(t, tt, ui.RoleButton, "Reset shortcut")
+			rec := h.state.Recorder(h.items[0].ID)
+			if !rec.HasConflict() {
+				t.Fatal("missing initial conflict")
+			}
+			switch field {
+			case "default":
+				h.items[0].Default = shortcut.NewChord(ui.Cmd, ui.KeyL)
+			case "scope":
+				h.items[0].DefaultScope = "diffFocus"
+			case "custom":
+				h.items[0].Custom = true
+			}
+			h.sync()
+			tt.SettleFrames(3)
+			if rec.HasConflict() || tt.HasText("Transfer") {
+				t.Fatal("stale reset prompt")
+			}
+		})
+	}
+}
+
+func TestRowResetKeyboardFocus(t *testing.T) {
+	for _, confirm := range []bool{false, true} {
+		h := newTestHost()
+		h.items[0].Chord = shortcut.Chord{}
+		if confirm {
+			h.items[1].Chord = h.items[0].Default
+		}
+		h.sync()
+		tt := panelHarness(t, h)
+		tt.MustFocus("Reset shortcut")
+		tt.Key(0, ui.KeyEnter)
+		tt.SettleFrames(3)
+		if confirm {
+			tt.MustFocus("Transfer")
+			tt.Key(0, ui.KeyEnter)
+			tt.SettleFrames(3)
+		}
+		label := "Command Palette: " + h.items[0].Default.Spoken(shortcut.PlatformAuto)
+		if h.items[0].IsModified() || !tt.Focused(label) {
+			t.Errorf("confirm=%v: expected focus on %q", confirm, label)
 		}
 	}
 }
