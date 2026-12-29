@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	s "github.com/egoist/mygo/style"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -94,20 +95,101 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 						for _, planAmt := range planAmounts {
 							got := resolveUsageBorderSpec(tok, pal, st.style, tc.tier, tc.depleted, planAmt, inter.hovered, inter.focused, inter.disabled)
 
+							if isFocus {
+								if tc.tier == usageUnknown {
+									want := usageSpec{TrackColor: tok.Focus.Ring, TrackWidth: focusW}
+									if got != want {
+										t.Fatalf("%s/%s/%s/plan=%.1f: got %+v, want %+v", inter.name, tc.name, st.name, planAmt, got, want)
+									}
+									if app.highContrast {
+										if cr := theme.ContrastRatio(got.TrackColor, tok.Surface.Canvas); cr < theme.ContrastNonText {
+											t.Fatalf("%s/%s: HC unknown focus track contrast %.2f < 3.0", inter.name, tc.name, cr)
+										}
+									}
+									continue
+								}
+								if tc.depleted {
+									wantTrack := themerecipe.FocusedPerimeterTrack(&tok, tok.Focus.Ring, pal.surface, true, app.highContrast)
+									want := usageSpec{
+										TrackColor:  wantTrack,
+										TrackWidth:  focusW,
+										ActiveColor: tok.Focus.Ring,
+										ActiveWidth: focusW,
+									}
+									if got != want {
+										t.Fatalf("%s/%s/%s/plan=%.1f: got %+v, want %+v", inter.name, tc.name, st.name, planAmt, got, want)
+									}
+									if app.highContrast {
+										if cr := theme.ContrastRatio(got.TrackColor, tok.Surface.Canvas); cr < theme.ContrastNonText {
+											t.Fatalf("%s/%s: HC depleted track contrast vs canvas %.2f < 3.0", inter.name, tc.name, cr)
+										}
+										if cr := theme.ContrastRatio(got.TrackColor, pal.surface); cr < theme.ContrastNonText {
+											t.Fatalf("%s/%s: HC depleted track contrast vs surface %.2f < 3.0", inter.name, tc.name, cr)
+										}
+									}
+									continue
+								}
+
+								var wantActive s.Color
+								if st.style == UsageBorderSemantic {
+									tone := tok.Status.Success
+									switch tc.tier {
+									case usageWarn:
+										tone = tok.Status.Warning
+									case usageDanger:
+										tone = tok.Status.Danger
+									}
+									if app.stroked || app.highContrast {
+										wantActive = tone.Text
+									} else {
+										wantActive = tone.Mark
+									}
+								} else {
+									wantActive = tok.Focus.Ring
+								}
+								if planAmt > 0 {
+									planArc := pal.plan.Mark
+									if app.stroked || app.highContrast {
+										planArc = pal.plan.Text
+									}
+									if planAmt < 1 {
+										wantActive = wantActive.MixOklab(planArc, planAmt)
+									} else {
+										wantActive = planArc
+									}
+								}
+								monochrome := st.style != UsageBorderSemantic && planAmt == 0
+								wantTrack := themerecipe.FocusedPerimeterTrack(&tok, wantActive, pal.surface, monochrome, app.highContrast)
+								want := usageSpec{
+									TrackColor:  wantTrack,
+									TrackWidth:  focusW,
+									ActiveColor: wantActive,
+									ActiveWidth: focusW,
+								}
+								if got != want {
+									t.Fatalf("%s/%s/%s/plan=%.1f: got %+v, want %+v", inter.name, tc.name, st.name, planAmt, got, want)
+								}
+								if app.highContrast {
+									for label, col := range map[string]s.Color{"track": got.TrackColor, "active": got.ActiveColor} {
+										if cr := theme.ContrastRatio(col, tok.Surface.Canvas); cr < theme.ContrastNonText {
+											t.Fatalf("%s/%s/%s/plan=%.1f: HC %s contrast vs canvas %.2f < 3.0", inter.name, tc.name, st.name, planAmt, label, cr)
+										}
+										if cr := theme.ContrastRatio(col, pal.surface); cr < theme.ContrastNonText {
+											t.Fatalf("%s/%s/%s/plan=%.1f: HC %s contrast vs surface %.2f < 3.0", inter.name, tc.name, st.name, planAmt, label, cr)
+										}
+									}
+								}
+								continue
+							}
+
 							var wantTrack s.Color
 							wantTrackW := theme.BorderWidthBase
 							if tc.tier == usageUnknown {
 								switch {
-								case app.stroked && isFocus && app.highContrast:
-									wantTrack, wantTrackW = tok.Text.Primary, focusW
-								case app.stroked && isFocus:
-									wantTrack, wantTrackW = tok.Border.Strong, focusW
 								case app.stroked && isHover:
 									wantTrack = tok.Border.Subtle
 								case app.stroked:
 									wantTrack = tok.Border.Hairline
-								case isFocus:
-									wantTrack, wantTrackW = tok.Border.Control, focusW
 								case isHover:
 									wantTrack = tok.Border.Control
 								default:
@@ -121,41 +203,18 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 							}
 
 							switch {
-							case app.stroked && isFocus && tc.depleted && app.highContrast:
-								wantTrack, wantTrackW = tok.Text.Primary, focusW
-							case app.stroked && isFocus && tc.depleted:
-								wantTrack, wantTrackW = tok.Border.Strong, focusW
-							case app.stroked && isFocus && app.highContrast:
-								wantTrack = tok.Border.Strong
-							case app.stroked && isFocus:
-								wantTrack = tok.Border.Control
 							case app.stroked && isHover && app.highContrast:
 								wantTrack = tok.Border.Strong
-							case app.stroked && isHover:
-								wantTrack = tok.Border.Control
 							case app.stroked:
 								wantTrack = tok.Border.Control
-							case app.darkCanvas && isFocus && tc.depleted:
-								wantTrack, wantTrackW = tok.Border.Control, focusW
-							case app.darkCanvas && isFocus:
-								wantTrack = tok.Border.Strong
 							case app.darkCanvas && isHover:
 								wantTrack = tok.Border.Strong
 							case app.darkCanvas:
 								wantTrack = tok.Border.Control
-							case isFocus && tc.depleted:
-								wantTrack, wantTrackW = tok.Border.Control, focusW
-							case isFocus:
-								wantTrack = tok.Border.Base
 							case isHover:
 								wantTrack = tok.Border.Subtle
 							default:
 								wantTrack = tok.Border.Hairline
-							}
-
-							wantActiveW := theme.BorderWidthBase
-							if isFocus {
-								wantActiveW = focusW
 							}
 
 							var wantActive s.Color
@@ -168,13 +227,9 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 									tone = tok.Status.Danger
 								}
 								switch {
-								case app.stroked && isFocus:
-									wantActive = tone.Text
 								case app.stroked && isHover:
 									wantActive = tone.Mark.Mix(tok.Text.Primary, 0.14)
 								case app.stroked:
-									wantActive = tone.Mark
-								case isFocus:
 									wantActive = tone.Mark
 								case isHover:
 									wantActive = tone.Border.Mix(tone.Mark, 0.85)
@@ -186,8 +241,6 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 									wantTrack = tok.Border.Control
 								}
 								switch {
-								case isFocus:
-									wantActive = tok.Text.Primary
 								case app.darkCanvas && isHover:
 									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.92)
 								case app.darkCanvas:
@@ -201,9 +254,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 
 							if planAmt > 0 {
 								planArc := pal.plan.Border
-								if isFocus {
-									planArc = pal.plan.Mark
-								} else if isHover {
+								if isHover {
 									planArc = pal.plan.Border.Mix(pal.plan.Mark, 0.65)
 								}
 								if planAmt < 1 {
@@ -217,7 +268,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 								TrackColor:  wantTrack,
 								TrackWidth:  wantTrackW,
 								ActiveColor: wantActive,
-								ActiveWidth: wantActiveW,
+								ActiveWidth: theme.BorderWidthBase,
 							}
 							if got != want {
 								t.Fatalf("%s/%s/%s/plan=%.1f: got %+v, want %+v", inter.name, tc.name, st.name, planAmt, got, want)

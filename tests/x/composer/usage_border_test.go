@@ -135,15 +135,34 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			}
 			hoverRows := countVisibleEdgeRows(tt.Image(), tok.Surface.Canvas, int(card.X+card.W/2), botY-3, botY+1, 1.35)
 
-			// Focus lifts further above Hover without filling the depleted top-left gap.
+			// Focus switches the full perimeter to the theme focus color: remaining
+			// arc in Focus.Ring and depleted gap in its subdued shade.
 			click(t, tt, "Message composer")
 			tt.Frame()
 			focusGapCR, focusGapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, gapX0, topY-1, gapX1, topY+2)
 			focusLitCR, focusLitPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, litX0, botY-2, litX1, botY+1)
-			checkContrast("focus", focusLitPx, focusGapPx)
-			if focusLitCR <= hoverLitCR {
-				t.Fatalf("focused lit edge contrast %.2f (%v) did not lift above hover %.2f (%v)",
-					focusLitCR, focusLitPx, hoverLitCR, hoverLitPx)
+			if absDiffU8(focusLitPx.R, tok.Focus.Ring.R) > 3 || absDiffU8(focusLitPx.G, tok.Focus.Ring.G) > 3 || absDiffU8(focusLitPx.B, tok.Focus.Ring.B) > 3 {
+				t.Fatalf("focused lit edge %v did not match Focus.Ring %v", focusLitPx, tok.Focus.Ring)
+			}
+			if tc.mode == theme.AppearanceBlack {
+				// Pure black uses monochrome bright white and dimmer gray-white,
+				// both lifting cleanly above resting monochrome luminance.
+				if focusLitCR <= hoverLitCR {
+					t.Fatalf("OLED focused lit edge contrast %.2f (%v) did not lift above hover %.2f (%v)",
+						focusLitCR, focusLitPx, hoverLitCR, hoverLitPx)
+				}
+				if focusGapCR <= restGapCR*1.25 {
+					t.Fatalf("OLED focused depleted track contrast %.2f (%v) did not brighten above rest %.2f (%v)",
+						focusGapCR, focusGapPx, restGapCR, restGapPx)
+				}
+				if absDiffU8(focusGapPx.R, focusGapPx.B) > 2 || absDiffU8(focusLitPx.R, focusLitPx.B) > 2 {
+					t.Fatalf("OLED focused border tinted away from monochrome: lit=%v track=%v", focusLitPx, focusGapPx)
+				}
+			} else {
+				checkContrast("focus", focusLitPx, focusGapPx)
+				if int(focusGapPx.B) <= int(focusGapPx.R)+15 {
+					t.Fatalf("focused depleted gap %v did not adopt the focus hue", focusGapPx)
+				}
 			}
 			if focusLitCR <= focusGapCR*1.15 {
 				t.Fatalf("focus filled depleted gap: focusLitCR=%.2f (%v) vs focusGapCR=%.2f (%v)",
@@ -156,23 +175,26 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 				}
 			}
 
-			// At 100%, the full perimeter closes cleanly across the top-left gap.
+			// At 100%, the full perimeter closes cleanly across the top-left gap in Focus.Ring.
 			remaining.Set(100)
 			tt.Frame()
 			fullTopCR, fullTopPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, gapX0, topY-1, gapX1, topY+2)
-			if fullTopCR < focusLitCR*0.85 {
-				t.Fatalf("at 100%%, top-left segment %.2f (%v) did not close to lit edge %.2f (%v)",
-					fullTopCR, fullTopPx, focusLitCR, focusLitPx)
+			if fullTopCR < focusLitCR*0.85 || absDiffU8(fullTopPx.R, tok.Focus.Ring.R) > 3 || absDiffU8(fullTopPx.G, tok.Focus.Ring.G) > 3 || absDiffU8(fullTopPx.B, tok.Focus.Ring.B) > 3 {
+				t.Fatalf("at 100%%, top-left segment %.2f (%v) did not close to Focus.Ring %.2f (%v)",
+					fullTopCR, fullTopPx, focusLitCR, tok.Focus.Ring)
 			}
 
-			// At 0% while focused, the quiet track lifts cleanly above canvas without looking full-lit.
+			// At 0% while focused, the full perimeter renders the subdued focus track without looking full-lit.
 			remaining.Set(0)
 			tt.Frame()
 			emptyFocusCR, emptyFocusPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, litX0, botY-2, litX1, botY+1)
 			if emptyFocusCR <= 1.05 {
 				t.Fatalf("at 0%% focused, track was invisible against canvas: cr=%.2f (%v)", emptyFocusCR, emptyFocusPx)
 			}
-			if !tc.highContrast && emptyFocusCR >= focusLitCR*0.92 {
+			if absDiffU8(emptyFocusPx.R, focusGapPx.R) > 3 || absDiffU8(emptyFocusPx.G, focusGapPx.G) > 3 || absDiffU8(emptyFocusPx.B, focusGapPx.B) > 3 {
+				t.Fatalf("at 0%% focused, track %v did not match subdued focus track %v", emptyFocusPx, focusGapPx)
+			}
+			if emptyFocusCR >= focusLitCR*0.92 {
 				t.Fatalf("at 0%% focused, track %.2f (%v) stayed as bright as lit arc %.2f (%v)",
 					emptyFocusCR, emptyFocusPx, focusLitCR, focusLitPx)
 			}
@@ -261,7 +283,8 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 		t.Fatalf("custom DangerAt=30 at 25%% expected red pixel, got %v", customRed)
 	}
 
-	// 0% exhausted (even when focused) must stay on the quiet neutral track and never flash full-perimeter red.
+	// 0% exhausted while focused never flashes full-perimeter red; it renders
+	// the subdued focus track matching monochrome 0%.
 	click(t, tt, "Message composer")
 	remaining.Set(0)
 	tt.Frame()
@@ -271,6 +294,9 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 	}
 	if int(emptyPx.R)-int(emptyPx.G) > 15 || int(emptyPx.R)-int(emptyPx.B) > 15 {
 		t.Fatalf("0%% focused semantic track unexpectedly flashed full-perimeter red: %v", emptyPx)
+	}
+	if int(emptyPx.B) <= int(emptyPx.R)+15 {
+		t.Fatalf("0%% focused semantic track %v did not adopt the subdued focus hue", emptyPx)
 	}
 }
 

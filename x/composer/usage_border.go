@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -17,9 +18,10 @@ import (
 type UsageBorderStyle uint8
 
 const (
-	// UsageBorderMonochrome (default) renders a quiet neutral stroke whose arc
-	// length traces remaining quota without chromatic tinting. Its resting
-	// gray stays below the keyboard focus ring.
+	// UsageBorderMonochrome (default) renders a quiet neutral stroke at rest
+	// whose arc length traces remaining quota without chromatic tinting. When
+	// focused, the full perimeter shifts to the theme's focus ring color (a
+	// bright remaining segment paired with a subdued used track).
 	UsageBorderMonochrome UsageBorderStyle = iota
 	// UsageBorderSemantic colors the remaining arc green above WarnAt, amber at
 	// or below WarnAt, and red at or below DangerAt.
@@ -48,11 +50,18 @@ const (
 // border. When Enabled is true and Unknown is false, Remaining (0..100, clamped)
 // keeps that fraction of the card perimeter lit while opening the depleted gap
 // clockwise from the top-left corner tangent; 100 closes the full perimeter and
-// 0 leaves only the quiet base track. When Unknown is true or Remaining is
-// non-finite, the card renders a quiet full neutral track instead of an empty
-// or tinted border. WarnAt and DangerAt apply only to UsageBorderSemantic,
-// falling back to DefaultUsageWarnAt (25) and DefaultUsageDangerAt (10) when
-// <= 0, > 100, or non-finite, with DangerAt clamped to at most WarnAt.
+// 0 leaves only the quiet base track. When focused, the full perimeter uses a
+// uniform focus stroke width: UsageBorderMonochrome shifts both segments to the
+// theme focus color (bright remaining arc, subdued used track; monochrome white
+// and gray-white in pure black), UsageBorderSemantic and PlanTint keep their
+// chromatic hue with a matching subdued used track while Remaining > 0, Unknown
+// renders the full perimeter in the focus color, and 0% renders the full
+// perimeter in the subdued focus track without flashing red or green. When
+// Unknown is true or Remaining is non-finite while unfocused, the card renders
+// a quiet full neutral track instead of an empty or tinted border. WarnAt and
+// DangerAt apply only to UsageBorderSemantic, falling back to
+// DefaultUsageWarnAt (25) and DefaultUsageDangerAt (10) when <= 0, > 100, or
+// non-finite, with DangerAt clamped to at most WarnAt.
 type UsageBorderOptions struct {
 	// Enabled turns the composer card's outer perimeter into a remaining-usage progress border.
 	Enabled bool
@@ -80,62 +89,32 @@ func readUsageBorder(u UsageBorderOptions) (float64, bool) {
 
 func resolveUsageTrack(
 	tok theme.Tokens,
-	unknown, depleted, isHover, isFocus bool,
-	focusWidth float32,
+	unknown, isHover, stroked, hc bool,
 ) (s.Color, float32) {
-	stroked := tok.Traits.StrokeElevation
-	hc := tok.HighContrast
 	if unknown {
 		if stroked {
-			switch {
-			case isFocus:
-				if hc {
-					return tok.Text.Primary, focusWidth
-				}
-				return tok.Border.Strong, focusWidth
-			case isHover:
+			if isHover {
 				return tok.Border.Subtle, theme.BorderWidthBase
-			default:
-				return tok.Border.Hairline, theme.BorderWidthBase
 			}
+			return tok.Border.Hairline, theme.BorderWidthBase
 		}
-		switch {
-		case isFocus:
-			return tok.Border.Control, focusWidth
-		case isHover:
+		if isHover {
 			return tok.Border.Control, theme.BorderWidthBase
-		default:
-			return tok.Border.Base, theme.BorderWidthBase
 		}
+		return tok.Border.Base, theme.BorderWidthBase
 	}
 
 	if stroked || theme.RelativeLuminance(tok.Surface.Canvas) < 0.5 {
-		if isFocus && depleted {
-			if stroked && hc {
-				return tok.Text.Primary, focusWidth
-			}
-			if stroked {
-				return tok.Border.Strong, focusWidth
-			}
-			return tok.Border.Control, focusWidth
-		}
-		if (isFocus || isHover) && (!stroked || hc) {
+		if isHover && (!stroked || hc) {
 			return tok.Border.Strong, theme.BorderWidthBase
 		}
 		return tok.Border.Control, theme.BorderWidthBase
 	}
 
-	switch {
-	case isFocus:
-		if depleted {
-			return tok.Border.Control, focusWidth
-		}
-		return tok.Border.Base, theme.BorderWidthBase
-	case isHover:
+	if isHover {
 		return tok.Border.Subtle, theme.BorderWidthBase
-	default:
-		return tok.Border.Hairline, theme.BorderWidthBase
 	}
+	return tok.Border.Hairline, theme.BorderWidthBase
 }
 
 func resolveUsageBorderSpec(
@@ -151,13 +130,73 @@ func resolveUsageBorderSpec(
 	isHover := active && hovered
 	isFocus := active && focused
 
-	focusWidth := usageBorderFocusedStroke
-	if tok.HighContrast {
-		focusWidth = max(focusWidth, compactFocusWidth(tok))
+	hc := tok.HighContrast
+	stroked := tok.Traits.StrokeElevation
+	unknown := tier == usageUnknown
+
+	if isFocus {
+		focusWidth := usageBorderFocusedStroke
+		if hc {
+			focusWidth = max(focusWidth, compactFocusWidth(tok))
+		}
+		if unknown {
+			return usageSpec{
+				TrackColor: tok.Focus.Ring,
+				TrackWidth: focusWidth,
+			}
+		}
+		if depleted {
+			// Keep exhausted quota quiet instead of flashing semantic red or
+			// Plan green while still signaling active focus around the full ring.
+			return usageSpec{
+				TrackColor:  themerecipe.FocusedPerimeterTrack(&tok, tok.Focus.Ring, palette.surface, true, hc),
+				TrackWidth:  focusWidth,
+				ActiveColor: tok.Focus.Ring,
+				ActiveWidth: focusWidth,
+			}
+		}
+
+		var activeColor s.Color
+		switch style {
+		case UsageBorderSemantic:
+			tone := tok.Status.Success
+			switch tier {
+			case usageWarn:
+				tone = tok.Status.Warning
+			case usageDanger:
+				tone = tok.Status.Danger
+			}
+			if stroked || hc {
+				activeColor = tone.Text
+			} else {
+				activeColor = tone.Mark
+			}
+		default:
+			activeColor = tok.Focus.Ring
+		}
+		// An explicit Plan tint owns the arc color in every style; the arc length
+		// still traces remaining quota.
+		if planTintAmount > 0 {
+			planArc := palette.plan.Mark
+			if stroked || hc {
+				planArc = palette.plan.Text
+			}
+			if planTintAmount < 1 {
+				activeColor = activeColor.MixOklab(planArc, planTintAmount)
+			} else {
+				activeColor = planArc
+			}
+		}
+		monochrome := style != UsageBorderSemantic && planTintAmount == 0
+		return usageSpec{
+			TrackColor:  themerecipe.FocusedPerimeterTrack(&tok, activeColor, palette.surface, monochrome, hc),
+			TrackWidth:  focusWidth,
+			ActiveColor: activeColor,
+			ActiveWidth: focusWidth,
+		}
 	}
 
-	unknown := tier == usageUnknown
-	track, trackWidth := resolveUsageTrack(tok, unknown, depleted, isHover, isFocus, focusWidth)
+	track, trackWidth := resolveUsageTrack(tok, unknown, isHover, stroked, hc)
 	if unknown {
 		return usageSpec{
 			TrackColor: track,
@@ -165,13 +204,7 @@ func resolveUsageBorderSpec(
 		}
 	}
 
-	activeWidth := theme.BorderWidthBase
-	if isFocus {
-		activeWidth = focusWidth
-	}
-
 	var activeColor s.Color
-	stroked := tok.Traits.StrokeElevation
 	darkCanvas := stroked || theme.RelativeLuminance(tok.Surface.Canvas) < 0.5
 	switch style {
 	case UsageBorderSemantic:
@@ -185,21 +218,15 @@ func resolveUsageBorderSpec(
 			tone = tok.Status.Danger
 		}
 		if stroked {
-			switch {
-			case isFocus:
-				activeColor = tone.Text
-			case isHover:
+			if isHover {
 				activeColor = tone.Mark.Mix(tok.Text.Primary, 0.14)
-			default:
+			} else {
 				activeColor = tone.Mark
 			}
 		} else {
-			switch {
-			case isFocus:
-				activeColor = tone.Mark
-			case isHover:
+			if isHover {
 				activeColor = tone.Border.Mix(tone.Mark, 0.85)
-			default:
+			} else {
 				activeColor = tone.Border.Mix(tone.Mark, 0.68)
 			}
 		}
@@ -209,8 +236,6 @@ func resolveUsageBorderSpec(
 			track = tok.Border.Control
 		}
 		switch {
-		case isFocus:
-			activeColor = tok.Text.Primary
 		case darkCanvas && isHover:
 			activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.92)
 		case darkCanvas:
@@ -225,10 +250,7 @@ func resolveUsageBorderSpec(
 	// still traces remaining quota.
 	if planTintAmount > 0 {
 		planArc := palette.plan.Border
-		switch {
-		case isFocus:
-			planArc = palette.plan.Mark
-		case isHover:
+		if isHover {
 			planArc = palette.plan.Border.Mix(palette.plan.Mark, 0.65)
 		}
 		if planTintAmount < 1 {
@@ -242,7 +264,7 @@ func resolveUsageBorderSpec(
 		TrackColor:  track,
 		TrackWidth:  trackWidth,
 		ActiveColor: activeColor,
-		ActiveWidth: activeWidth,
+		ActiveWidth: theme.BorderWidthBase,
 	}
 }
 
@@ -325,7 +347,8 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 			progress.firstPaint = false
 		}
 		known := tier != usageUnknown
-		spec := resolveUsageBorderSpec(*tok, f.palette, u.Style, tier, known && v <= 0, resolvePlanTintAmount(f.plan, f.o.planTint), hover.Peek() && !p.Disabled(), f.focused, p.Disabled())
+		disabled := p.Disabled() || f.o.disabled
+		spec := resolveUsageBorderSpec(*tok, f.palette, u.Style, tier, known && v <= 0, resolvePlanTintAmount(f.plan, f.o.planTint), hover.Peek() && !disabled, f.focused, disabled)
 		if theme.RelativeLuminance(tok.Surface.Canvas) < 0.5 {
 			x0, y0 := float32(math.Round(float64(r.X))), float32(math.Round(float64(r.Y)))
 			r = ui.Rect{X: x0, Y: y0, W: float32(math.Round(float64(r.X+r.W))) - x0, H: float32(math.Round(float64(r.Y+r.H))) - y0}
