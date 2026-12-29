@@ -337,6 +337,9 @@ func TestUndoCommitCanFocusNextField(t *testing.T) {
 	}
 }
 
+// Once layout confirms both deadlines, only disabling, removing or
+// withdrawing the second action cancels it. Hiding or scrolling it away
+// during the first commit does not undo an action that already expired.
 func TestUndoSameFrameCommits(t *testing.T) {
 	for _, change := range []string{"disable", "remove"} {
 		t.Run(change, func(t *testing.T) {
