@@ -680,3 +680,57 @@ func TestHoldButtonDisableMidHoldResetsVisualAndRetractState(t *testing.T) {
 		t.Fatalf("retract animation was suppressed after canceled confirm turn: changing frames=%d", retractSteps)
 	}
 }
+
+func TestHoldButtonInterruptedGesture(t *testing.T) {
+	for _, mode := range []string{"escape", "capture", "focus", "key focus"} {
+		t.Run(mode, func(t *testing.T) {
+			var b, other ui.Element
+			var c *ui.Context
+			shown := ui.NewSignal(false)
+			calls, presses := 0, 0
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				ui.Row().Style(s.Gap(10)).Children(func() {
+					b = holdbutton.Button(ui.NewSignal(false), "Hold", holdbutton.Options{Duration: 400 * time.Millisecond, OnConfirm: func() { calls++ }})
+					b.ObserveInput(func(ui.InputEvent) {}).OnPressOutside(func() {})
+					other = ui.Button("Other")
+					ui.Show(shown, func() {
+						ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).KeepFocus().OnPointer(func(ev ui.PointerEvent) {
+							if ev.Kind == ui.PointerPress {
+								presses++
+							}
+						})
+					})
+				})
+			}, testkit.WithSize(320, 100))
+			p := h.MustFind("Hold").Center()
+			if mode == "key focus" {
+				h.MustFocus("Hold")
+				h.KeyPress(0, ui.KeySpace)
+			} else {
+				h.Press(p, 0)
+			}
+			h.Advance(100 * time.Millisecond)
+			switch mode {
+			case "escape":
+				h.Key(0, ui.KeyEscape)
+			case "capture":
+				shown.Set(true)
+				h.Frame()
+				h.PressButton(p, 1, 1)
+				h.ReleaseButton(p, 1)
+				h.ReleaseButton(p, 0)
+				if presses != 1 || !h.Focused("Hold") {
+					t.Fatal("capture did not transfer with focus retained")
+				}
+			default:
+				c.Post(func() { other.Focus(); b.Focus() })
+				h.Frame()
+			}
+			h.Advance(500 * time.Millisecond)
+			if calls != 0 {
+				t.Fatal("interrupted hold confirmed")
+			}
+		})
+	}
+}

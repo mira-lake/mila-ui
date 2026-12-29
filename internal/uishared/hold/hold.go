@@ -13,6 +13,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -623,6 +624,10 @@ func (h *Binding) handleKey(ev ui.KeyEvent) bool {
 	if h.unmounted {
 		return false
 	}
+	// A caller can replace the native input observer.
+	if !h.menuKeys && ev.Key == ui.KeyEscape && !h.startSig.Peek().IsZero() {
+		h.interrupt()
+	}
 	if ev.Mods != 0 || (ev.Key != ui.KeySpace && ev.Key != ui.KeyEnter) {
 		return false
 	}
@@ -783,11 +788,29 @@ func Bind(b ui.Element, opts Options) *Binding {
 		h.rearmIfReleased()
 	})
 
+	if !h.menuKeys {
+		b.OnFocus(func(focused bool) {
+			if !focused && !h.unmounted && !h.startSig.Peek().IsZero() {
+				h.interrupt()
+			}
+		})
+	}
+	// A press on a descendant can take capture without notifying the old
+	// target. Every subsequent press is outside this non-interactive leaf.
+	guard, _ := paintutil.PassiveCanvas(b, s.Of(s.Position(s.Absolute), s.Size(0)))
 	// Keep the reactive paint listener scoped to an actual gesture. A
 	// disabled transition after release must not wake an idle button.
 	ui.Watch(func() bool { return !startSig.Get().IsZero() }, func(holding, _ bool) {
 		if !holding {
 			return
+		}
+		if h.pointer {
+			guard.OnPressOutside(func() {
+				if h.pointerDown && !h.unmounted {
+					h.pointerDown = false
+					h.interrupt()
+				}
+			})
 		}
 		ui.Watch(trackHold(), func(ok, _ bool) {
 			if !ok && !h.startSig.Peek().IsZero() {
