@@ -92,3 +92,98 @@ func TestRejectedCompositionDoesNotBlockApproval(t *testing.T) {
 		}
 	}
 }
+
+func TestQuestionDraftDuringComposition(t *testing.T) {
+	for _, change := range []string{"replace", "switch", "disable"} {
+		t.Run(change, func(t *testing.T) {
+			var st [2]approval.State
+			var c *ui.Context
+			id, locked := ui.NewSignal(0), ui.NewSignal(false)
+			for i := range st {
+				st[i].SetOpen(true)
+			}
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				ui.DynamicOn(id.Get, func(i int) {
+					approval.Card(&st[i], approval.Options{
+						Name:      prop.Str("Review"),
+						Questions: []approval.Question{{Header: "Notes"}},
+					}).Disabled(locked.Get)
+				})
+			}, testkit.WithReduceMotion(true))
+			focus := func() { h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Notes"))) }
+			focus()
+			h.Type("draft")
+			if change == "switch" {
+				h.Key(ui.Ctrl, ui.KeyA)
+			}
+			h.TextInputState().Client.SetMarkedText(nil, "ni", ui.TextInputRange{Start: 2, End: 2})
+			h.Frame()
+			want := "draft"
+			switch change {
+			case "switch":
+				id.Set(1)
+				h.Frame()
+				id.Set(0)
+			default:
+				c.Post(func() {
+					if change == "replace" {
+						want = "approved"
+						st[0].SetAnswer(0, want)
+					}
+					locked.Set(true)
+				})
+				h.Frame()
+				locked.Set(false)
+			}
+			h.Frame()
+			if got, visible := st[0].Answer(0), h.MustAccessByRole(ui.RoleTextField, "Notes").Value; got != want || visible != want {
+				t.Fatalf("answer=%q editor=%q, want %q", got, visible, want)
+			}
+			focus()
+			h.Key(ui.Ctrl, ui.KeyA)
+			h.Compose("ni", 2)
+			h.Type("你")
+			if got, visible := st[0].Answer(0), h.MustAccessByRole(ui.RoleTextField, "Notes").Value; got != "你" || visible != got || st[1].Answer(0) != "" {
+				t.Fatalf("answers after commit = %q, %q, editor=%q", got, st[1].Answer(0), visible)
+			}
+		})
+	}
+}
+
+func TestConfirmKeySwitchesRequest(t *testing.T) {
+	var st [2]approval.State
+	id := ui.NewSignal(0)
+	fired, current := -1, -1
+
+	h := testkit.New(t, func() {
+		ui.DynamicOn(id.Get, func(i int) {
+			approval.Card(&st[i], approval.Options{
+				Name:    prop.Str("Review"),
+				Command: &approval.Command{Text: "pwd"},
+				OnConfirmKey: func(e ui.KeyEvent) bool {
+					id.Set(1)
+					return e.Mods == ui.Ctrl
+				},
+				Actions: []approval.Action{{
+					Key: "ok", Label: "Approve",
+					OnClick: func() {
+						fired, current = i, id.Peek()
+					},
+				}},
+			})
+		})
+	}, testkit.WithReduceMotion(true))
+
+	h.MustFocus("Approve")
+	h.Key(ui.Ctrl, ui.KeyEnter)
+
+	if fired != -1 {
+		t.Fatalf("current=%d fired=%d", current, fired)
+	}
+	h.MustFocus("Approve")
+	h.Key(ui.Ctrl, ui.KeyEnter)
+	if fired != 1 {
+		t.Fatalf("next confirm fired for %d", fired)
+	}
+}
