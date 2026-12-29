@@ -1114,3 +1114,20 @@ func BenchmarkToolbarLargeSubmenuOpen(b *testing.B) {
 		})
 	}
 }
+
+func TestPointerReleaseKeepsKeyboardSubmenu(t *testing.T) {
+	groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "task", Label: "Task"}}}}}}}}
+	h := testkit.New(t, func() { toolbar.Toolbar(nil, groups, toolbar.Options{Width: 36, OnAction: func(string) {}}) }, testkit.WithSize(600, 350), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	p := h.MustAccessByRole(ui.RoleMenuItem, "Tools").Bounds.Center()
+	h.Press(p, 0)
+	h.Key(0, ui.KeyRight)
+	if !h.Focused("Task") {
+		t.Fatal("keyboard did not open submenu")
+	}
+	h.Release(p)
+	if !h.Focused("Task") {
+		t.Fatal("release dismissed keyboard submenu")
+	}
+}

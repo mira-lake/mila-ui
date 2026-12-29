@@ -44,6 +44,7 @@ type rowPress struct {
 	menu     *overflowMenu
 	disabled ui.Reader[bool]
 	branch   *ui.MenuParts
+	target   *menuTarget
 }
 
 // Independent holds feed one synchronous native click. The zero target
@@ -145,13 +146,14 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 		suspended = true
 		generation++
 		gen := generation
+		closeBranch := !leaf && !row.target.subOpen
 		elem.OnClick(nil)
 		c.Post(func() {
 			if !suspended || generation != gen || !elem.Valid() {
 				return
 			}
 			// Hover can open a branch after the release handler returns.
-			if !leaf {
+			if closeBranch {
 				row.branch.Close()
 			}
 			restore()
@@ -247,11 +249,11 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 				lost := row != nil && row.menu.activePress != pressed
 				if awaitingRelease || lost || !state.pointer.valid || !available() || state.pointer != snapshot() {
 					state.pointer = itemTarget{}
-					if row != nil && elem.Bounds().Contains(ev.Window) {
+					if row != nil {
 						suspend()
 					}
 				}
-				if leaf && (row == nil || state.pointer.valid) {
+				if leaf {
 					state.prepare(c, state.pointer)
 				}
 			}

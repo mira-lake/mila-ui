@@ -1547,3 +1547,23 @@ func TestToolbarReopenBranchBeforeReleaseCleanup(t *testing.T) {
 		t.Fatal("old release closed new submenu")
 	}
 }
+
+func TestOverflowSwitchReleaseOnOverhangingContent(t *testing.T) {
+	old, next := ui.NewSignal(false), ui.NewSignal(false)
+	binding := ui.NewSignal(old)
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(nil, func() []toolbar.Group {
+			return []toolbar.Group{{Items: []toolbar.Item{{ID: "sync", Label: "Sync", Icon: icons.Play(), Checked: binding.Get(), Switch: true}}}}
+		}, toolbar.Options{Width: 36, MenuWidth: 80, OnAction: func(string) { t.Error("stale switch activated") }})
+	}, testkit.WithSize(500, 300), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	r := h.MustAccessByRole(ui.RoleMenuItemCheckBox, "Sync").Bounds
+	h.Press(r.Center(), 0)
+	binding.Set(next)
+	h.Frame()
+	h.Release(ui.Point{X: r.X + r.W + 2, Y: r.Center().Y})
+	if next.Peek() {
+		t.Fatal("release toggled replacement binding")
+	}
+}

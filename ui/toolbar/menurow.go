@@ -272,7 +272,7 @@ func (m *overflowMenu) row(
 		}
 		checkable := kind == toolbarcore.RowCheck
 		bindItemClick(m.c.Value(), row, readEntry, m.onAction, canChoose, pressedSig, checkable, &rowPress{
-			menu: m, disabled: isDis, branch: subParts,
+			menu: m, disabled: isDis, branch: subParts, target: target,
 		})
 
 		if subParts != nil {
