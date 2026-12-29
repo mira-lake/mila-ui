@@ -305,6 +305,14 @@ func TestFocusRailContainerSkipsUntrackedRows(t *testing.T) {
 		t.Fatalf("expected untracked tool row above first tracked block, got top=%g", first.Top)
 	}
 
+	// The anchor is inside the untracked tool row between the first two messages.
+	rail.Scroll().ScrollTo(0, 126)
+	h.Frame()
+	h.Frame()
+	if gap, ok := untrack2(rail.ActiveBlock); !ok || gap.Index != 0 {
+		t.Fatalf("tool row changed active message: %+v ok=%v", gap, ok)
+	}
+
 	rail.Scroll().ScrollTo(0, ui.Untrack(rail.Scroll().MaxY))
 	h.Frame()
 	h.Frame()
