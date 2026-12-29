@@ -66,7 +66,6 @@ func Card(state *State, options Options) ui.Element {
 		return a.Hidden || a.Inactive || a.Disabled
 	}, func(inactive, _ bool) {
 		if inactive {
-			ime.owner = nil
 			ime.primary = false
 		}
 	})

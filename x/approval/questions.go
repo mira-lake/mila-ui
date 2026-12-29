@@ -40,6 +40,7 @@ func parseQuestionOptionID(id string, count int) (int, bool) {
 // text holds the public answer. Multi-select keeps its editable Other draft
 // separate from the encoded labels, even while the checkbox is off.
 type answer struct {
+	editor         *ui.TextAreaElement
 	text, selected *ui.Signal[string]
 	checked        []*ui.Signal[bool]
 	otherChecked   *ui.Signal[bool]
@@ -272,6 +273,12 @@ func mountQuestionItem(
 		a := st.answer(index)
 		input := func(value *ui.Signal[string], key string, label func() string) {
 			editor := textarea.TextArea(value, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
+			a.editor = editor
+			ui.OnCleanup(func() {
+				if a.editor == editor {
+					a.editor = nil
+				}
+			})
 			finish := func() {
 				if ime.owner == editor {
 					ime.owner = nil

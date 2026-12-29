@@ -384,3 +384,42 @@ func TestApprovalWaitsForRestrictions(t *testing.T) {
 		})
 	}
 }
+
+func TestApprovalHiddenComposition(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	hits := 0
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name:      prop.Str("Review"),
+			Questions: []approval.Question{{Header: "Reason"}},
+			Actions:   []approval.Action{{Label: "Approve", OnClick: func() { hits++ }}},
+		})
+	}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Reason")))
+	h.Compose("ni", 2)
+	h.SetWindowHidden(true)
+	h.Frame()
+	h.SetWindowHidden(false)
+	h.Frame()
+	h.MustClick("Approve")
+	if hits != 0 {
+		t.Fatalf("approved composition %q", st.Answer(0))
+	}
+}
+
+func TestExplicitResetCancelsPreedit(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{Name: prop.Str("Review"), Questions: []approval.Question{{Header: "Reason"}, {Header: "Other"}}})
+	}, testkit.WithSize(520, 560), testkit.WithReduceMotion(true))
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Reason")))
+	h.Compose("ni", 2)
+	st.SetAnswer(0, "")
+	h.Frame()
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Other")))
+	if got := st.Answer(0); got != "" {
+		t.Fatalf("stale preedit overwrote reset: %q", got)
+	}
+}

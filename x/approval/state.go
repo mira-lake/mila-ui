@@ -266,6 +266,10 @@ func (st *State) SetAnswer(index int, value string) {
 		return
 	}
 	a := st.answer(index)
+	// A same-value write leaves preedit intact, ready to commit on blur.
+	if ed := a.editor; ed != nil && ui.Untrack(ed.Composing) {
+		ed.InputMethod(false).InputMethod(true)
+	}
 	a.text.Set(value)
 	if a.checked != nil {
 		a.restoreChecks()
