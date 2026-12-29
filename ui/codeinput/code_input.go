@@ -540,6 +540,10 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 			mode = inputcore.CodeEditReplace
 		}
 		schedule(typing)
+		// Touch dispatches the click before transferring focus.
+		if preedit && !typing && !ui.Untrack(cellIn.Composing) && ui.Untrack(cellIn.Element.Focused) {
+			finish(pending)
+		}
 		typing = false
 	})
 	// A host watcher can change accepted again before this sync runs.

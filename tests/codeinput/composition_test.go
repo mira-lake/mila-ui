@@ -326,3 +326,22 @@ func TestPasteOverPreeditUndo(t *testing.T) {
 		t.Fatalf("redo = %q", st.Value())
 	}
 }
+
+func TestTouchSubmitIncludesPreedit(t *testing.T) {
+	st := codeinput.NewState(4)
+	st.SetCells([]string{"1", "", "3", "4"})
+	visible := ui.NewSignal(true)
+	var submitted string
+	h := newCompositionTest(t, "Code, digit 2", func() {
+		ui.Show(visible.Get, func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+		ui.Button("Submit").OnClick(func() { submitted = st.Value(); visible.Set(false) })
+	})
+	h.Compose("8", 1)
+	r := h.MustAccessByRole(ui.RoleButton, "Submit").Bounds
+	p := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	h.FingerDown(p)
+	h.FingerUp(p)
+	if visible.Peek() || submitted != "1834" {
+		t.Fatalf("visible=%v submitted=%q", visible.Peek(), submitted)
+	}
+}
