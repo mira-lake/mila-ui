@@ -227,6 +227,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		state.ed.pendingFocusID = ""
 		return
 	}
+	state.bindCheckoutFiles(files)
 	prevText := state.Text
 	state.bindFileSelection(files)
 	prunedBeforeDrain := state.Text != prevText
@@ -249,10 +250,8 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			return live
 		}
 		rules.OnChange = func(items []dropzone.ItemSummary) {
-			// Capture the empty selection before host validation can change
-			// either its feedback or its ownership.
-			if state.att.stashing == files {
-				state.att.stashing = nil
+			if state.att.transferring == files {
+				state.att.transferring = nil
 				state.tray.draftBox.fileEpoch = files.Epoch()
 			}
 			if live := current(); live != nil && live.Dropzone.OnChange != nil {

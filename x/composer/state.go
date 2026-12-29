@@ -262,7 +262,7 @@ type completionState struct {
 
 type attachmentState struct {
 	detachedRules        dropzone.Rules
-	stashing             *dropzone.State
+	transferring         *dropzone.State
 	onAttachmentsChange  func()
 	pastedSnippets       []PastedSnippet
 	nextSnippetID        uint64
@@ -734,9 +734,7 @@ func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
 		}
 	}
 	if files != nil {
-		version := files.Version()
-		files.Clear()
-		s.adoptFileSelection(files, version)
+		s.transferFileSelection(files, files.Clear)
 	}
 }
 

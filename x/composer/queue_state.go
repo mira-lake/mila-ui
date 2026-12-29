@@ -337,10 +337,7 @@ func (s *State) CommitCheckout() bool {
 		return false
 	}
 	s.tray.draftBox.editorEpoch++
-	s.restoreDraftAfterCheckout(restored)
-	s.ed.pendingFocusEditor = true
-	s.queueChanged()
-	return true
+	return s.finishCheckout(restored)
 }
 
 // CancelCheckout discards edits to the checked-out block, restores the original
@@ -355,7 +352,14 @@ func (s *State) CancelCheckout() bool {
 		return false
 	}
 	s.tray.draftBox.editorEpoch++
+	return s.finishCheckout(restored)
+}
+
+func (s *State) finishCheckout(restored *composercore.DraftSnapshot) bool {
 	s.restoreDraftAfterCheckout(restored)
+	if s.closed {
+		return false
+	}
 	s.ed.pendingFocusEditor = true
 	s.queueChanged()
 	return true

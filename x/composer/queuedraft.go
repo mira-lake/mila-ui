@@ -157,16 +157,24 @@ func (s *State) draftFiles() *dropzone.State {
 	return nil
 }
 
-// A transfer publishes once. A subsequent change in its callback belongs
-// to the host, so only adopt the epoch of our own publication.
-func (s *State) adoptFileSelection(files *dropzone.State, version uint64) bool {
-	if files.Version() != version+1 {
-		return false
+// Observe the transfer before host callbacks can change the selection or
+// publish validation feedback. Detached sources have no change callback.
+func (s *State) transferFileSelection(files *dropzone.State, transfer func()) {
+	version := files.Version()
+	s.att.transferring = files
+	transfer()
+	if s.att.transferring == files {
+		s.att.transferring = nil
+		if files.Version() == version+1 && s.tray.draftBox.fileSource.Value() == files {
+			s.tray.draftBox.fileEpoch = files.Epoch()
+		}
 	}
-	if s.tray.draftBox.fileSource.Value() == files {
-		s.tray.draftBox.fileEpoch = files.Epoch()
-	}
-	return true
+}
+
+func (s *State) restoreFileSelection(stash draftFileStash) bool {
+	var restored bool
+	s.transferFileSelection(stash.files, func() { restored = stash.files.RestoreSelection(stash.stashID) })
+	return restored
 }
 
 func (s *State) abortStashedSelection(
@@ -186,10 +194,7 @@ func (s *State) abortStashedSelection(
 		s.att.attachmentResetEpoch == expectedAttReset &&
 		s.draftFiles() == files &&
 		files.Len() == 0 && !files.PendingAsync()
-	version := files.Version()
-	if canRollback && files.RestoreSelection(stash.stashID) {
-		s.adoptFileSelection(files, version)
-	} else {
+	if !canRollback || !s.restoreFileSelection(stash) {
 		stash.discard()
 	}
 }
@@ -202,17 +207,14 @@ func (s *State) stashActiveFiles(files *dropzone.State, expectedCheckout bool) (
 	rev := s.ed.draftRevision
 	attReset := s.att.attachmentResetEpoch
 	stash := draftFileStash{files: files}
-	version := files.Version()
 	// StashSelection can publish the empty selection synchronously. Its
 	// files moved with the draft, so no anchor has been deleted.
 	if files.Len() > 0 {
 		s.att.knownFileIDs = nil
 		s.att.knownFilesSynced = false
 	}
-	s.att.stashing = files
-	stash.stashID = files.StashSelection()
-	s.att.stashing = nil
-	if stash.stashID != 0 && !s.currentFileSelection(files) && !s.adoptFileSelection(files, version) {
+	s.transferFileSelection(files, func() { stash.stashID = files.StashSelection() })
+	if stash.stashID != 0 && !s.currentFileSelection(files) {
 		stash.discard()
 		return draftFileStash{}, false
 	}
@@ -227,15 +229,12 @@ func (s *State) stashActiveFiles(files *dropzone.State, expectedCheckout bool) (
 
 func (s *State) restoreStashedFiles(files *dropzone.State, fileStash draftFileStash, fallback []dropzone.Item) {
 	if files != nil {
-		version := files.Version()
-		if fileStash.stashID != 0 && fileStash.files == files && files.RestoreSelection(fileStash.stashID) {
-			s.adoptFileSelection(files, version)
+		if fileStash.stashID != 0 && fileStash.files == files && s.restoreFileSelection(fileStash) {
 			return
 		}
 		fileStash.discard()
 		if len(fallback) != 0 || files.Len() != 0 || files.PendingAsync() {
-			files.Replace(fallback)
-			s.adoptFileSelection(files, version)
+			s.transferFileSelection(files, func() { files.Replace(fallback) })
 		}
 		return
 	}
@@ -335,7 +334,7 @@ type checkoutSelection struct {
 }
 
 func (sel *checkoutSelection) matches(files *dropzone.State) bool {
-	if files.Epoch() != sel.epoch || files.Len() != len(sel.ids) {
+	if files.PendingAsync() || files.Epoch() != sel.epoch || files.Len() != len(sel.ids) {
 		return false
 	}
 	i := 0
@@ -349,19 +348,25 @@ func (sel *checkoutSelection) matches(files *dropzone.State) bool {
 	return i == len(sel.ids)
 }
 
+func (s *State) bindCheckoutFiles(files *dropzone.State) {
+	if !s.HasActiveCheckout() {
+		return
+	}
+	orch := &s.orch
+	if orch.checkoutFileStash.files == nil && files.Len() == 0 && !files.PendingAsync() {
+		orch.checkoutFileStash.files = files
+	}
+	if orch.checkoutFileStash.files == files && orch.detachedSelection != nil && orch.detachedSelection.matches(files) {
+		orch.detachedSelection = nil
+	}
+}
+
 func (b *composerBinding) trackCheckoutSource() {
 	files := b.o.Attachments.Files
 	if files == nil {
 		return
 	}
 	orch := &b.state.orch
-	if orch.checkoutFileStash.files == files && orch.detachedSelection != nil {
-		readers.Untrack(func() {
-			if orch.detachedSelection.matches(files) {
-				orch.detachedSelection = nil
-			}
-		})
-	}
 	ui.OnCleanup(func() {
 		if orch.checkoutFileStash.files != files || orch.detachedSelection != nil {
 			return
@@ -383,7 +388,7 @@ func (s *State) checkoutFilesAvailable() bool {
 	owner := s.orch.checkoutFileStash.files
 	live := s.draftFiles()
 	if owner == nil {
-		return live == s.att.internalFiles || live.Len() == 0 && !live.PendingAsync()
+		return live == nil || live == s.att.internalFiles
 	}
 	return owner == live && s.orch.detachedSelection == nil
 }
