@@ -204,27 +204,28 @@ func renderTable(d *tableDemo, compact bool) {
 		})
 
 		if d.Managed {
-			ui.Show(func() bool { return d.Sort.Get().Column != "" }, func() {
-				ui.Text(func() string {
-					locale := c.Locale()
-					order := d.Sort.Get()
-					label := order.Column
-					for _, col := range tableCatalogColumns(locale) {
-						if col.ID == order.Column {
-							label = col.Title
-						}
+			ui.Text(func() string {
+				locale := c.Locale()
+				order := d.Sort.Get()
+				if order.Column == "" {
+					return " "
+				}
+				label := order.Column
+				for _, col := range tableCatalogColumns(locale) {
+					if col.ID == order.Column {
+						label = col.Title
 					}
-					direction := "Ascending"
-					if order.Descending {
-						direction = "Descending"
-					}
-					if d.Hidden.Has(order.Column) {
-						label += tableCopy(locale, "Hidden")
-					}
+				}
+				direction := "Ascending"
+				if order.Descending {
+					direction = "Descending"
+				}
+				if d.Hidden.Has(order.Column) {
+					label += tableCopy(locale, "Hidden")
+				}
 
-					return tableCopy(locale, "SortedBy", map[string]any{"column": label, "direction": tableCopy(locale, direction)})
-				}).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
-			})
+				return tableCopy(locale, "SortedBy", map[string]any{"column": label, "direction": tableCopy(locale, direction)})
+			}).Style(paintutil.CaptionSize(tok), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus).AccessHidden(func() bool { return d.Sort.Get().Column == "" })
 		}
 		build := func(locale string, columns []ui.TableColumn) {
 			headerCell := func(cell ui.Element, col int) {

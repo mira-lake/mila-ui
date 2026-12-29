@@ -20,7 +20,11 @@ func TestTableColumnsMenuMappingSortSelectionAndDefaults(t *testing.T) {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() { renderTable(d, false) })
 	}, 1100, 560)
 	mustClick(t, tt, "选择 Aurora redesign")
+	before, _ := tt.AccessByRole(ui.RoleColumnHeader, "评分")
 	mustClick(t, tt, "评分")
+	if after, ok := tt.AccessByRole(ui.RoleColumnHeader, "评分"); !ok || before.Bounds.Y != after.Bounds.Y {
+		t.Fatalf("first sort moved the header from %v to %v", before.Bounds, after.Bounds)
+	}
 	mustClick(t, tt, "列")
 	if a, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "行选择"); !ok || !a.Disabled || !a.Checked {
 		t.Fatalf("required check item: %+v", a)
