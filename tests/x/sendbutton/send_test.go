@@ -969,3 +969,56 @@ func TestSendKeyboardQueuedDestination(t *testing.T) {
 		}
 	}
 }
+
+func TestSendTargetCheckMovesFocus(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		move := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			other := ui.Button("Other")
+			ui.Watch(move.Get, func(next, _ bool) {
+				if next {
+					other.Focus()
+				}
+			})
+			sendbutton.Button(sendbutton.Options{
+				Labels: sendLabels(),
+				CaptureTarget: func() func() bool {
+					return func() bool {
+						move.Set(true)
+						return true
+					}
+				},
+				OnSend: func() { t.Errorf("%v sent after losing focus", key) },
+			})
+		})
+		h.MustFocus("Send message")
+		h.Key(0, key)
+		if !h.Focused("Other") {
+			t.Fatal("target check did not move focus")
+		}
+	}
+}
+
+func TestSendPointerQueuedDestination(t *testing.T) {
+	switchThread := ui.NewSignal(false)
+	thread := "first"
+	h := testkit.New(t, func() {
+		ui.Watch(switchThread.Get, func(next, _ bool) {
+			if next {
+				thread = "second"
+			}
+		})
+		sendbutton.Button(sendbutton.Options{Labels: sendLabels(), CaptureTarget: func() func() bool {
+			original := thread
+			return func() bool { return thread == original }
+		}, OnSend: func() { t.Errorf("sent to %s", thread) }}).OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerRelease {
+				switchThread.Set(true)
+			}
+		})
+	})
+	h.MustClick("Send message")
+	if thread != "second" {
+		t.Fatal("thread did not switch")
+	}
+}

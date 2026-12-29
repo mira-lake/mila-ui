@@ -241,7 +241,7 @@ func Button(o Options) ui.Element {
 		return int(readAction())
 	}, func(_, _ int) { generation++ })
 
-	capture := func() func() bool {
+	capture := func(keyboard bool) func() bool {
 		armed, at := peekAction(), generation
 		if armed == sendNoAction {
 			return readers.False
@@ -250,20 +250,14 @@ func Button(o Options) ui.Element {
 		if o.CaptureTarget != nil {
 			current = o.CaptureTarget()
 		}
-		return func() bool {
-			if generation != at || peekAction() != armed {
-				return false
-			}
-			if o.CaptureTarget == nil {
-				return true
-			}
-			if current != nil && !current() {
-				return false
-			}
-			// Both capturing and checking the destination can queue a change
-			// from Send to Stop. Resolve it while the armed action is in scope.
+		// Capture and validation can each queue a change of action. Settle
+		// pending destination changes before reading the captured target.
+		stable := func() bool {
 			ui.Flush()
-			return generation == at && peekAction() == armed
+			return generation == at && peekAction() == armed && (!keyboard || ui.Untrack(b.Focused))
+		}
+		return func() bool {
+			return stable() && (current == nil || current() && stable())
 		}
 	}
 	// BindClick observes Space as well as pointer presses. OnKey owns Space,
@@ -278,7 +272,7 @@ func Button(o Options) ui.Element {
 		if !pointer && c.KeyDown(ui.KeySpace) {
 			return readers.False
 		}
-		return capture()
+		return capture(false)
 	}, func() { dispatchAction(peekAction()) })
 	b.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods != 0 || (ev.Key != ui.KeyEnter && ev.Key != ui.KeySpace) {
@@ -286,9 +280,7 @@ func Button(o Options) ui.Element {
 		}
 		// Earlier handlers may have queued a disable, focus change, or unmount.
 		if !ev.Repeat && mount.FocusedEnabled(b, effDis) {
-			// Capturing the thread can queue a change without changing the
-			// action. Resolve it before checking the captured destination.
-			if valid := capture(); mount.FocusedEnabled(b, effDis) && valid() {
+			if valid := capture(true); valid() {
 				dispatchAction(peekAction())
 			}
 		}
