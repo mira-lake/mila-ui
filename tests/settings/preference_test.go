@@ -287,3 +287,22 @@ func TestRefreshAfterConfirmation(t *testing.T) {
 		t.Fatalf("version=%d state=%v detail=%q stored=%t", f.Version, f.State, f.Detail, f.Stored)
 	}
 }
+
+func TestRefreshConfirmedSecretDraft(t *testing.T) {
+	for _, edit := range []input.SecretEdit{{Clear: true}, {NewValue: "replacement"}} {
+		f := settings.PreferenceField[any]{Value: input.SecretEdit{Clear: true}}
+		req := f.Begin("save")
+		if !f.Receive(req.PreferenceRequest, status.Confirmed, "saved", "") {
+			t.Fatal("rejected confirmation")
+		}
+		f.Refresh()
+		if f.State != status.Confirmed || f.Version != req.Version || f.Detail != "saved" || f.Stored != nil {
+			t.Errorf("unchanged state=%v version=%d detail=%q", f.State, f.Version, f.Detail)
+		}
+		f.Value = edit
+		f.Refresh()
+		if f.State != status.Unsaved || f.Version != req.Version+1 || f.Detail != "" {
+			t.Errorf("edited state=%v version=%d detail=%q", f.State, f.Version, f.Detail)
+		}
+	}
+}

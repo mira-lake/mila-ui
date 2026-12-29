@@ -73,6 +73,7 @@ type PreferenceField[T comparable] struct {
 	Applied        string
 	saves          statuscore.Saves
 	pendingValue   T
+	confirmedDraft *T
 	earlierReceipt *preferenceReceipt
 	rev            *ui.Signal[uint64]
 	revNum         uint64
@@ -134,7 +135,11 @@ func (f *PreferenceField[T]) Refresh() {
 		return
 	}
 	f.checkDraft()
-	if f.State == status.Confirmed && f.StoredKnown && !readers.Same(f.Value, f.Stored) {
+	baseline := f.Stored
+	if f.confirmedDraft != nil {
+		baseline = *f.confirmedDraft
+	}
+	if f.State == status.Confirmed && f.StoredKnown && !readers.Same(f.Value, baseline) {
 		if f.Version == f.StoredVersion {
 			f.Version++
 		}
@@ -216,6 +221,12 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state status.SaveState
 		default:
 			f.Stored, _ = receipt.Value.(T)
 		}
+		if receipt.Current {
+			// Compare against the draft left after redaction, which can differ
+			// from the stored representation for an interface-valued field.
+			draft := f.Value
+			f.confirmedDraft = &draft
+		}
 	}
 	if f.State == status.Unsaved {
 		f.Detail = i18n.TextFor("", "preferenceEarlierReceipt", nil)
@@ -256,6 +267,7 @@ func (f *PreferenceField[T]) Close() {
 	}
 	wasClosed := f.saves.Closed()
 	f.saves.Close()
+	f.confirmedDraft = nil
 	var zero T
 	f.pendingValue = zero
 	switch any(f.Value).(type) {
