@@ -155,15 +155,14 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 		activeSig = ui.NewSignal("")
 	}
 
-	// Keep the current page mounted while the host processes the request.
-	// Both OnChange and its watchers may flush before rejecting a change.
-	heldID := ui.NewSignal("").OwnedWrite()
+	// Resolve the selection before publishing the panel key. A host
+	// watching a derived selection can still veto it in this pass.
+	resolvedIndex := ui.NewMemo(func() int {
+		return resolveSubNavIndex(activeSig.Get(), snapMemo.Get().items)
+	})
 	resolvedIDMemo := ui.NewMemo(func() string {
-		if id := heldID.Get(); id != "" {
-			return id
-		}
-		items := snapMemo.Get().items
-		if idx := resolveSubNavIndex(activeSig.Get(), items); idx >= 0 {
+		if idx := resolvedIndex.Get(); idx >= 0 {
+			items := snapMemo.Get().items
 			return items[idx].ID
 		}
 		return ""
@@ -175,7 +174,7 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 	// Seed empty activeID signal with first enabled item without overwriting
 	// an explicit missing/disabled caller ID (fallback display semantics).
 	readers.WatchString(func() string {
-		if activeSig.Get() == "" && heldID.Get() == "" {
+		if activeSig.Get() == "" {
 			return resolvedIDMemo.Get()
 		}
 		return ""
@@ -203,18 +202,23 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 	tokens := paintutil.ObserveTheme(root)
 	hostDisabled := observeHostDisabled(root)
 
-	request := func(id string) bool {
-		if activeSig.Peek() == id {
-			return true
+	// Run the request in one reactive pass. A callback can veto the
+	// selection or load a shared editor without flushing the old page.
+	requested := ui.NewSignalFunc("", nil)
+	ui.WatchFunc(requested.Get, func(id, _ string) {
+		if id == "" {
+			return
 		}
-		heldID.Set(resolvedIDMemo.Peek())
-		defer heldID.Set("")
 		activeSig.Set(id)
 		if o.OnChange != nil {
 			o.OnChange(id)
 		}
-		// Apply host watchers before releasing the page. A callback may
-		// disable or unmount the navigation before focus can follow.
+	}, nil)
+	request := func(id string) bool {
+		if activeSig.Peek() == id {
+			return true
+		}
+		requested.Set(id)
 		return !hostDisabled.syncNow()
 	}
 
