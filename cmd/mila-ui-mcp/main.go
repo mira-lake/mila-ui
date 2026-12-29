@@ -109,9 +109,17 @@ func projectModule(cwd string) (string, string, error) {
 	// workspace, where -mod=readonly alone still allows them.
 	cmd := exec.Command("go", "list", "-m", "-mod=readonly", "-u", "-json", modulePath)
 	cmd.Dir = cwd
-	cmd.Env = append(cmd.Environ(), "GOFLAGS=", "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "GOSUMDB=off")
+	cmd.Env = append(cmd.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "GOSUMDB=off")
 	out, err := cmd.Output()
 	if err != nil {
+		// A missing project or dependency allows a checkout fallback.
+		// A broken project graph must not silently select another version.
+		if exit, ok := err.(*exec.ExitError); ok {
+			msg := strings.TrimSpace(string(exit.Stderr))
+			if !strings.Contains(msg, "go.mod file not found") && !strings.Contains(msg, "not a known dependency") {
+				return "", "", fmt.Errorf("go list: %s; use --root to select a checkout", msg)
+			}
+		}
 		return "", "", nil
 	}
 	var mod struct {

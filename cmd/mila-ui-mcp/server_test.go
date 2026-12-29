@@ -706,3 +706,33 @@ func faces() *face {switch theme {case classic: log(&extra); if dark{return &nig
 		t.Errorf("faces: %v", got)
 	}
 }
+
+func TestProjectModuleFile(t *testing.T) {
+	t.Setenv("GOWORK", "off")
+	dir := t.TempDir()
+	for _, name := range []string{"stable", "dev"} {
+		root := filepath.Join(dir, name)
+		if err := os.Mkdir(root, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module "+modulePath+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		file := "go.mod"
+		if name == "dev" {
+			file = "go.dev.mod"
+		}
+		mod := "module example.org/app\n\nrequire " + modulePath + " v0.1.0\nreplace " + modulePath + " => ./" + name + "\n"
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(mod), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("GOFLAGS", "-modfile=go.dev.mod")
+	if root, _, err := findRoot("", dir, ""); err != nil || root != filepath.Join(dir, "dev") {
+		t.Errorf("selected %q, err %v", root, err)
+	}
+	t.Setenv("GOFLAGS", "-modfile=missing.mod")
+	if root, _, err := findRoot("", dir, filepath.Join(dir, "stable", "mila-ui-mcp")); err == nil {
+		t.Errorf("ignored missing modfile and selected %q", root)
+	}
+}
