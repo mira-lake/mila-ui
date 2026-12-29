@@ -190,7 +190,7 @@ func (st *tabsState) bindButtonClick(btn ui.Element, disabled func() bool, onCli
 	mount.BindAvailableRootClick(btn, readers.Pair[bool]{
 		Read: func() bool { return !shown.Get() || st.c.WindowHidden().Get() },
 		Sample: func() bool {
-			return !st.alive || !shown.Peek() || st.c.WindowHidden().Peek() || st.dis.syncNow() || (disabled != nil && disabled())
+			return !st.alive || btn.Shown().Empty() || st.c.WindowHidden().Peek() || st.dis.syncNow() || (disabled != nil && disabled())
 		},
 	}, onClick)
 }

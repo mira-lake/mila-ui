@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -93,26 +94,20 @@ func Ring(o RingOptions) ui.Element {
 	}
 
 	if interactive {
-		var interrupted bool
-		ui.Watch(func() bool { return avail.Get().CanAct() }, func(ok, _ bool) {
-			if !ok && pressed {
-				interrupted = true
-			}
+		generation := mount.OwnerGeneration(func() bool { return avail.Get().CanAct() })
+		blocked := mount.GuardPassiveRelease(root, func() func() bool {
+			start := generation()
+			return func() bool { return start == generation() }
 		})
 		root.OnPress(func(down bool) {
 			pressed = down
-			if down {
-				interrupted = false
-			} else if interrupted {
-				// Native click follows release synchronously. Enter has no press edge.
-				c.Post(func() { interrupted = false })
-			}
 			if canvas.Valid() {
 				canvas.Repaint()
 			}
 		})
 		root.OnClick(func() {
-			if !alive || interrupted || !avail.Peek().CanAct() {
+			a := avail.Peek()
+			if !alive || blocked() || root.Shown().Empty() || a.Disabled || a.Inactive || a.Hidden {
 				return
 			}
 			o.OnClick()
