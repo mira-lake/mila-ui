@@ -84,11 +84,12 @@ func (v *workspaceView) finishDrag(outcome sidebarcore.PostCommitOutcome) {
 			continue
 		}
 		i := d.slotIndex(row)
-		if i < 0 || i >= d.slots.Len() {
+		// A refresh can move a participant past the last captured slot.
+		if i < 0 {
 			continue
 		}
 		row.lifted.Set(false)
-		if reduced {
+		if reduced || i >= d.slots.Len() {
 			row.offset.Jump(0)
 			continue
 		}

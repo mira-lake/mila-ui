@@ -185,6 +185,10 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 	r.data = readers.MemoFunc(func() *workspaceData { return r.read() }, func(a, b *workspaceData) bool { return a == b })
 	v.rows[id] = r
 	ui.OnCleanup(func() {
+		// A replacement can already own this ID when the old capture retires.
+		if r.primary && v.drag.id == id {
+			v.cancelDrag(false)
+		}
 		if v.rows[id] == r {
 			delete(v.rows, id)
 		}

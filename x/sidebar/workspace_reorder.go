@@ -188,7 +188,7 @@ func (v *workspaceView) bindDrag() {
 				v.tree.Repaint()
 				return
 			}
-			if !v.validDrag() {
+			if !v.validDrag() || d.pending && !d.sameLayout(d.src.projects, v.o.ShowWorktrees) {
 				v.cancelDrag(false)
 				return
 			}
