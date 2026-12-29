@@ -905,11 +905,12 @@ func buildTreeTable(
 		}
 	})
 
-	// Handle tree keyboard navigation and checkbox shortcuts when focus sits
-	// directly on the list element, leaving embedded controls undisturbed.
 	tbl.Rows.OnKey(func(ev ui.KeyEvent) bool {
-		if !ui.Untrack(tbl.Rows.Focused) || st.tree.Closed() {
+		if st.tree.Closed() {
 			return false
+		}
+		if !ui.Untrack(tbl.Rows.Focused) {
+			return routeRowNavigation(c, tbl.Rows.Element, ev)
 		}
 		cur := st.currentKeyPeek()
 		if cur != "" && st.visibleKeyFor(cur) != cur {

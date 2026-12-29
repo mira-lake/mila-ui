@@ -395,3 +395,21 @@ func mountRowCheckbox(
 		}
 	})
 }
+
+// The native list handles navigation after this handler. Move focus with
+// its cursor so Space cannot act on an offscreen row control.
+func routeRowNavigation(c *ui.Context, rows ui.Element, ev ui.KeyEvent) bool {
+	if c.FocusTakesText() || !listNavigationKey(ev) {
+		return false
+	}
+	rows.Focus(ui.FocusOptions{PreventScroll: true})
+	return !ui.Untrack(rows.Focused)
+}
+
+func listNavigationKey(ev ui.KeyEvent) bool {
+	switch ev.Key {
+	case ui.KeyHome, ui.KeyEnd, ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown:
+		return ev.Mods == 0
+	}
+	return ev.Mods&^ui.Shift == 0 && (ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ || ev.Key >= ui.Key0 && ev.Key <= ui.Key9)
+}

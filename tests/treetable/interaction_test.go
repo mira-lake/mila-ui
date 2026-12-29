@@ -1523,3 +1523,38 @@ func TestTreeTableStateDifferentialRandomized(t *testing.T) {
 			receiveOKHits, mixedBatchHits, noticesVerified, reentrantHits, remountIndent)
 	}
 }
+
+func TestTreeTableNavigationFromRowControl(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnd, ui.KeyZ} {
+		t.Run(fmt.Sprint(key), func(t *testing.T) {
+			rows := make([]treetable.Row, 120)
+			for i := range rows {
+				rows[i] = treetable.Row{ID: fmt.Sprint(i), Label: fmt.Sprintf("Node %d", i)}
+			}
+			rows[len(rows)-1].Label = "Zulu"
+			st, err := treetable.NewState(rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(st.Close)
+			h := testkit.New(t, func() {
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 250}}, nil, treetable.Options{Selectable: prop.True}).Style(s.Size(s.Fill))
+			}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			if err := h.Focus("Select Node 0"); err != nil {
+				t.Fatal(err)
+			}
+
+			h.Key(0, key)
+			h.SettleFrames(3)
+			if st.CurrentID() != "119" {
+				t.Fatalf("current row = %q, want 119", st.CurrentID())
+			}
+			h.Key(0, ui.KeySpace)
+			if !slices.Equal(st.CheckedLeafIDs(), []string{"119"}) {
+				t.Errorf("checked %v", st.CheckedLeafIDs())
+			}
+		})
+	}
+}
