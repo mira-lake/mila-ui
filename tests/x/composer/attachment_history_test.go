@@ -308,3 +308,47 @@ func TestTextUndoAfterFileEdit(t *testing.T) {
 		})
 	}
 }
+
+func TestLinkedCardAfterChange(t *testing.T) {
+	for _, op := range []string{"clear", "clear cards", "redo"} {
+		t.Run(op, func(t *testing.T) {
+			st := composer.NewState()
+			st.ReplaceDraftWithReferences("#model body", []composer.Reference{{ID: "m", Trigger: composer.TriggerEntity, Token: "#model", RuneEnd: 6}})
+			if op == "redo" {
+				st.AddDraftAttachment(composer.QueuedAttachment{ID: "a", Name: "first"})
+			}
+			st.AddDraftAttachment(composer.QueuedAttachment{ID: "m", Kind: "ref", Name: "#model"})
+			if op == "redo" {
+				st.AddDraftAttachment(composer.QueuedAttachment{ID: "c", Name: "last"})
+			}
+			h := attachHarness(t, st, composer.Options{})
+			h.MustClick("Remove #model")
+			h.MustFocus("Message composer")
+			switch op {
+			case "clear":
+				st.ClearAttachments(nil)
+			case "clear cards":
+				st.ClearDraftAttachments()
+			case "redo":
+				h.Key(ui.Cmd, ui.KeyZ)
+				st.ToggleDraftAttachmentIncluded("m")
+				st.RemoveDraftAttachment("a")
+				h.Frame()
+				h.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+				if len(st.DraftAttachments()) != 1 {
+					t.Fatal("missing redo")
+				}
+			}
+			h.Frame()
+			h.Key(ui.Cmd, ui.KeyZ)
+			cards := st.DraftAttachments()
+			if op == "redo" {
+				if len(cards) != 2 || cards[0].ID != "m" || st.IsDraftAttachmentIncluded("m") {
+					t.Fatalf("cards=%v included=%v", cards, st.IsDraftAttachmentIncluded("m"))
+				}
+			} else if len(cards) != 0 {
+				t.Fatalf("restored cleared cards %v", cards)
+			}
+		})
+	}
+}

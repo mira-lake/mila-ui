@@ -386,6 +386,7 @@ func (s *State) ClearDraftAttachments() {
 	if s == nil || s.closed {
 		return
 	}
+	s.clearCardHistory()
 	if s.clearDraftAttachmentsNoRefresh() {
 		s.Refresh()
 	}

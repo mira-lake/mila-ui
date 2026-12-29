@@ -147,11 +147,14 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 				i := state.draftCardIndex(a.ID)
 				switch {
 				case !before.redo && i < 0:
+					state.observeAttachmentID(a.ID)
+					state.tray.draftBox.cardRevision++
 					state.att.draftAttachments = slices.Insert(state.att.draftAttachments, min(card.index, len(state.att.draftAttachments)), a)
 					if card.excluded {
 						state.toggleDraftCard(a.ID)
 					}
 				case before.redo && i >= 0 && state.att.draftAttachments[i].Kind == a.Kind && state.att.draftAttachments[i].Name == a.Name:
+					card = &cardUndo{state.att.draftAttachments[i], i, state.att.draftExcludedIDs[a.ID]}
 					state.removeDraftAttachment(a.ID)
 				default:
 					card = nil
