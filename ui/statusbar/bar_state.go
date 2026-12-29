@@ -356,9 +356,11 @@ func (w *barWindowTooltipState) registerLegend(insp *Inspection, root ui.Element
 		w.legends[insp] = group
 	}
 	group[root] = table
+	ownerID := root.ID()
 	c := ui.Current()
 	w.legendRev.Set(w.legendRev.Peek() + 1)
 	ui.OnCleanup(func() {
+		insp.releaseOwner(ownerID)
 		delete(group, root)
 		if len(group) == 0 {
 			delete(w.legends, insp)

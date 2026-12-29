@@ -101,6 +101,8 @@ func mountBarLegendWithTable(c *ui.Context, o LegendOptions, tableFor func(ui.Re
 	var group barLegendGroup
 	if o.Inspection != nil {
 		group = barWindowTooltipFor(c).registerLegend(insp, root, tableMemo)
+	} else {
+		ui.OnCleanup(func() { insp.releaseOwner(ownerID) })
 	}
 
 	var (
@@ -124,11 +126,6 @@ func mountBarLegendWithTable(c *ui.Context, o LegendOptions, tableFor func(ui.Re
 			insp.setLegendHover(ownerID, hoveredID)
 			insp.setLegendFocus(ownerID, focusedID)
 		}
-	})
-
-	ui.OnCleanup(func() {
-
-		insp.releaseOwner(ownerID)
 	})
 
 	// Scope Escape strictly to this legend root and only while a legend
