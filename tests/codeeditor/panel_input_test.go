@@ -465,3 +465,41 @@ func TestSaveAfterLeavingSharedBuffer(t *testing.T) {
 			dis, saves, err)
 	}
 }
+
+func TestSaveRespectsPostedBlur(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("abc")}
+	st.Insert("!")
+	locked := ui.NewSignal(false)
+	saves, focus, blur := 0, 0, 0
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		input := codeeditor.CodeEditor(&st, codeeditor.Options{
+			SaveDisabled: locked.Get,
+			OnSave: func() {
+				saves++
+				locked.Set(true)
+				c.Post(func() {
+					blur++
+					c.Blur()
+				})
+			},
+		})
+		input.OnFocus(func(in bool) {
+			if in {
+				focus++
+			}
+		})
+	})
+	h.SetLocale("en")
+	h.Frame()
+	if err := h.Focus("Save edited text"); err != nil {
+		t.Fatal(err)
+	}
+
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(2)
+	if blur != 1 || saves != 1 || focus != 0 || st.Focused() {
+		t.Fatalf("blur=%d saves=%d focus=%d focused=%t",
+			blur, saves, focus, st.Focused())
+	}
+}

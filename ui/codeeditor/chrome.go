@@ -71,9 +71,21 @@ func (v *view) allowTool(b ui.Element) func() bool {
 func (v *view) tool(labelKey string, glyph *ui.SVG, disabled func() bool, run func()) ui.Element {
 	b := codechrome.QuietTool(i18n.Live(v.c, labelKey), glyph)
 	if disabled != nil {
-		readers.WatchBool(ui.NewMemo(disabled).Get, func(dis bool, _ bool) {
+		blocked := ui.NewMemo(disabled)
+		readers.WatchBool(blocked.Get, func(dis bool, _ bool) {
 			if dis && ui.Untrack(b.Focused) {
-				v.restoreLostFocus(v.input)
+				// Let the host's posted focus change run before disabling
+				// the tool removes the evidence of who owned focus.
+				v.c.Post(func() {
+					if !b.Valid() || !blocked.Peek() {
+						return
+					}
+					if b.Focused() {
+						v.restoreLostFocus(v.input)
+					}
+					b.Disabled(true)
+				})
+				return
 			}
 			b.Disabled(dis)
 		})
