@@ -128,6 +128,28 @@ type saveQueue struct {
 	conflict        *Document
 	reload, failed  bool
 	waitingExplicit bool
+	autoStopped     bool
+}
+
+// A retained view must wait for a new edit or save request. A detached
+// write can leave the draft clean, so settle it before offering manual save.
+func (q *saveSession) retainDraft(saved *saveAttempt) {
+	switch {
+	case q.flight != nil:
+		q.autoStopped = false
+	case saved != nil && q.composing():
+		// A replacement can make a clean editor look dirty during preedit.
+		committed := readers.UntrackValue(func() saveAttempt { return q.capture() })
+		q.autoStopped = !saved.same(q.key.kind, &committed)
+	default:
+		q.autoStopped = q.dirty()
+	}
+}
+
+func (q *saveSession) resumeAutoSave() bool {
+	changed := q.failed || q.autoStopped
+	q.failed, q.autoStopped = false, false
+	return changed
 }
 
 func (q *saveSession) conflicted() bool { return q != nil && q.conflict != nil }
@@ -154,7 +176,8 @@ func (q *saveSession) adopt(doc *Document) {
 	// A watcher can publish an earlier save even after a newer external load.
 	q.base, q.conflict = doc.Revision, nil
 	q.buffer, q.markdown, q.richReceipt = nil, nil, nil
-	q.reload, q.failed, q.autoEnabled = true, false, false
+	q.reload, q.autoEnabled = true, false
+	q.resumeAutoSave()
 	q.waitingExplicit = false
 	// Keep the outstanding write for serialization, but only a new
 	// request may save edits to the replacement.
@@ -284,8 +307,7 @@ func (p *savePipeline) edited() {
 		// attempt belonged to an earlier one.
 		q.flight.detached = false
 	}
-	if q.failed {
-		q.failed = false
+	if q.resumeAutoSave() {
 		p.refresh(q)
 	}
 }
@@ -325,8 +347,7 @@ func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveReques
 	p.nextID++
 	q.flight = &saveFlight{id: p.nextID, base: q.base, saveAttempt: a}
 	q.remember(q.base)
-	if q.failed {
-		q.failed = false
+	if q.resumeAutoSave() {
 		p.refresh(q)
 	}
 	p.enqueue(saveEffect{kind: sendWrite, session: q, id: p.nextID, send: send})
@@ -463,6 +484,13 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		}
 		if ok && !same && p.onSaved != nil {
 			draft = a.reader(q.key.kind)
+		}
+	}
+	if p.view && f.detached && !p.activeTarget() {
+		if ok {
+			q.retainDraft(&f.saveAttempt)
+		} else {
+			q.retainDraft(nil)
 		}
 	}
 	if !active && q.flight == nil && (!dirty || q.reload) {

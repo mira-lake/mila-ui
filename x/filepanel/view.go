@@ -210,6 +210,7 @@ func (s *ViewState) unmount(retain bool) {
 	// the next host.
 	if q := s.save.queue; q != nil {
 		q.endMount()
+		q.retainDraft(nil)
 		q.autoEnabled = true
 	}
 	if s.draft.kind == KindMarkdown {
@@ -683,9 +684,8 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	readAutoSaveActive := func() bool {
 		d := readDoc()
 		state.documentGeneration().Get()
-		// A retained draft has no timer after remount until another edit.
 		q := state.save.queue
-		return prefs.AutoSave && q != nil && !q.paused() && (q.flight != nil || state.save.activeTarget()) &&
+		return prefs.AutoSave && q != nil && !q.paused() && !q.autoStopped &&
 			readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
 	}
 

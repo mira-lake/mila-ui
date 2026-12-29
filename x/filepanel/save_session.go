@@ -107,13 +107,13 @@ func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func
 		p.begin()
 		defer p.end()
 		committed := q.capture()
-		failed := q.failed
+		manual := q.failed || q.autoStopped
 		dirty := p.applyMarkdownConfirmation(q, committed)
 		if !dirty {
-			if failed || p.view && q.conflicted() && !inputPending() {
+			if manual || p.view && q.conflicted() && !inputPending() {
 				p.refresh(q)
 			}
-		} else if !q.paused() && q.autoEnabled && !p.activeTarget() {
+		} else if !q.paused() && !q.autoStopped && q.autoEnabled && !p.activeTarget() {
 			p.target = q.key
 			p.refresh(q)
 		}
@@ -131,7 +131,7 @@ func (p *savePipeline) applyMarkdownConfirmation(q *saveSession, committed saveA
 	}
 	dirty := committed.markdown != saved
 	if !dirty {
-		q.failed = false
+		q.resumeAutoSave()
 		if p.queue == q {
 			p.cancelAutoSave()
 		}

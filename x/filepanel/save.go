@@ -264,12 +264,7 @@ func (s *ViewState) inputPending() bool {
 
 func (s *ViewState) saveDocument(o *ViewOptions, key docSyncKey) {
 	if (key.kind == KindMarkdown || s.Code.Buffer != nil) && !s.inputPending() && s.ownsDocument(o, key) {
-		q := s.save.queue
-		idle := q != nil && q.autoEnabled && !q.paused() && q.flight == nil && !s.save.activeTarget()
 		s.save.submit(key, explicitSave, o.OnSave)
-		if idle && s.save.queue == q && q.flight != nil {
-			s.Refresh()
-		}
 	}
 }
 
@@ -297,10 +292,11 @@ func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) 
 	}
 	turnedOn := enabled && !q.autoEnabled
 	q.autoEnabled = enabled
-	if turnedOn {
-		q.failed = false
+	pending := s.inputPending()
+	if turnedOn || !dirty && !pending {
+		q.resumeAutoSave()
 	}
-	return s.save.updateAutoSave(ui.Current(), key, dirty && enabled && !q.failed, turnedOn, s.inputPending() || !canSave)
+	return s.save.updateAutoSave(ui.Current(), key, dirty && enabled && !q.failed && !q.autoStopped, turnedOn, pending || !canSave)
 }
 
 func (s *ViewState) updateAutoSave(key docSyncKey, dirty, request bool) {
@@ -308,9 +304,5 @@ func (s *ViewState) updateAutoSave(key docSyncKey, dirty, request bool) {
 		s.save.cancelAutoSave()
 		return
 	}
-	active := s.save.activeTarget()
 	s.save.updateAutoSave(ui.Current(), key, dirty, request, s.inputPending())
-	if !active && s.save.activeTarget() {
-		s.Refresh()
-	}
 }

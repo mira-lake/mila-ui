@@ -282,7 +282,7 @@ func TestSaveRetryRestoresAutoSaveDisplay(t *testing.T) {
 
 func TestRetainedAutoSaveControls(t *testing.T) {
 	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
-		for _, action := range []string{"save", "edit"} {
+		for _, action := range []string{"save", "edit", "late", "retry"} {
 			t.Run(path+"/"+action, func(t *testing.T) {
 				w := newDraftWindow(t, true, true, path)
 				w.Advance(time.Second)
@@ -290,9 +290,15 @@ func TestRetainedAutoSaveControls(t *testing.T) {
 				w.replace("BC")
 				w.visible.Set(false)
 				w.Frame()
-				w.replies[0]("2", nil)
+				if action != "late" {
+					w.replies[0]("2", nil)
+				}
 				w.visible.Set(true)
 				w.Frame()
+				if action == "late" {
+					w.replies[0]("2", nil)
+					w.Frame()
+				}
 				w.Advance(time.Second)
 				w.expectWrites(t, 1, "1", "B")
 				check := func(want bool) {
@@ -305,7 +311,7 @@ func TestRetainedAutoSaveControls(t *testing.T) {
 				}
 				check(true)
 				want := "BC"
-				if action == "save" {
+				if action != "edit" {
 					if err := w.Click("Save"); err != nil {
 						t.Fatal(err)
 					}
@@ -318,7 +324,57 @@ func TestRetainedAutoSaveControls(t *testing.T) {
 				check(false)
 				w.Advance(time.Second)
 				w.expectWrites(t, 2, "2", want)
+				if action == "retry" {
+					w.replies[1]("", context.Canceled)
+					w.Frame()
+					check(true)
+					if err := w.Click("Save"); err != nil {
+						t.Fatal(err)
+					}
+					w.Frame()
+					check(false)
+					w.expectWrites(t, 3, "2", want)
+				}
 			})
 		}
+	}
+}
+
+func TestAutoSavePreeditControls(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := openDraftWindow(t, true, true, path, "A")
+			for i, text := range []string{"B", "C", "D"} {
+				if text == "D" {
+					w.visible.Set(false)
+					w.Frame()
+					w.visible.Set(true)
+					w.Frame()
+					clickEditorBody(t, w.Tester, path)
+				}
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Compose("ni", 2)
+				w.Frame()
+				if text == "D" {
+					w.replies[i-1]("C", nil)
+					w.Frame()
+				}
+				_, dot := w.Find("Unsaved changes")
+				_, button := w.AccessByRole(ui.RoleButton, "Save")
+				if dot || button {
+					t.Errorf("preedit before %s: dot=%v save=%v", text, dot, button)
+				}
+				w.Type(text)
+				w.Frame()
+				w.Advance(time.Second)
+				if len(w.replies) != i+1 {
+					t.Fatalf("expected save of %q, got %v", text, w.requests)
+				}
+				if text != "C" {
+					w.replies[i](text, nil)
+				}
+				w.Frame()
+			}
+		})
 	}
 }
