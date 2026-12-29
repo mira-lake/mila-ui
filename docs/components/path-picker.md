@@ -160,6 +160,8 @@ keyed by the owner's state pointer. Keep each pointer stable for its owner's lif
 package pathpickerinputexample
 
 import (
+	"path"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -169,11 +171,15 @@ type FormModel struct {
 	Workspace *ui.Signal[string]
 	Adopted   *ui.Signal[string]
 	State     pathpicker.State
-	Created   []pathpicker.Entry
+	Created   map[string][]pathpicker.Entry
 }
 
 func NewFormModel() *FormModel {
-	return &FormModel{Workspace: ui.NewSignal(""), Adopted: ui.NewSignal("")}
+	return &FormModel{
+		Workspace: ui.NewSignal(""),
+		Adopted:   ui.NewSignal(""),
+		Created:   map[string][]pathpicker.Entry{},
+	}
 }
 
 func (m *FormModel) Close() {
@@ -181,6 +187,11 @@ func (m *FormModel) Close() {
 }
 
 func (m *FormModel) View() {
+	entriesFor := func(dir string) []pathpicker.Entry {
+		return append([]pathpicker.Entry{
+			{Name: "mila-ui", IsDir: true, GitBranch: "main"},
+		}, m.Created[dir]...)
+	}
 	pathpicker.PathInput(m.Workspace, &m.State, pathpicker.InputOptions{
 		Label: prop.Str("Workspace directory"),
 		Options: pathpicker.Options{
@@ -188,19 +199,16 @@ func (m *FormModel) View() {
 			HomePath:     prop.Str("~"),
 			PathStyle:    pathpicker.PathStylePOSIX,
 			OnLoadDirectory: func(req pathpicker.LoadRequest) {
-				entries := append([]pathpicker.Entry{
-					{Name: "mila-ui", IsDir: true, GitBranch: "main"},
-				}, m.Created...)
 				m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
 					RequestID: req.RequestID,
 					Path:      req.Path,
 					Status:    pathpicker.LoadReady,
-					Entries:   entries,
+					Entries:   entriesFor(req.Path),
 				})
 			},
 			OnCreateDirectory: func(req pathpicker.CreateRequest) {
 				entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
-				m.Created = append(m.Created, entry)
+				m.Created[req.ParentPath] = append(m.Created[req.ParentPath], entry)
 				m.State.ApplyCreateResult(pathpicker.CreateResult{
 					RequestID:   req.RequestID,
 					ParentPath:  req.ParentPath,
@@ -211,7 +219,13 @@ func (m *FormModel) View() {
 			OnConfirm: func(ev pathpicker.ConfirmEvent) {
 				if ev.WillCreate {
 					// Create ev.Path before adopting it; fall back on error.
-					m.Created = append(m.Created, pathpicker.Entry{Name: ev.Name, Path: ev.Path, IsDir: true})
+					parent := path.Dir(ev.Path)
+					m.Created[parent] = append(m.Created[parent], pathpicker.Entry{Name: ev.Name, Path: ev.Path, IsDir: true})
+					m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
+						Path:    parent,
+						Status:  pathpicker.LoadReady,
+						Entries: entriesFor(parent),
+					})
 				}
 				m.Adopted.Set(ev.Path)
 			},
