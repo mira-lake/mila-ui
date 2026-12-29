@@ -60,7 +60,7 @@ var openCheckout = sync.OnceValues(func() (checkoutFS, error) {
 	if err != nil {
 		return checkoutFS{}, err
 	}
-	dir, err := findRoot("", cwd, "")
+	dir, _, err := findRoot("", cwd, "")
 	return checkoutFS{os.DirFS(dir)}, err
 })
 
@@ -113,7 +113,7 @@ func TestStdioProtocol(t *testing.T) {
 		`{"jsonrpc":"2.0","method":"tools/call","params":{"name":"get_component_example","arguments":{"target":"Button-01"}},"id":8}`,
 	}, "\n")
 	var out bytes.Buffer
-	if err := serve(strings.NewReader(input), &out, checkout(t)); err != nil {
+	if err := serve(strings.NewReader(input), &out, checkout(t), "dev"); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
@@ -147,7 +147,7 @@ func TestStdioProtocol(t *testing.T) {
 		switch ids[i] {
 		case `"init"`, "7":
 			if !strings.Contains(string(rpc.Result), `"protocolVersion":"2024-11-05"`) ||
-				!strings.Contains(string(rpc.Result), `"version":"1.1.2"`) ||
+				!strings.Contains(string(rpc.Result), `"version":"dev"`) ||
 				!strings.Contains(string(rpc.Result), `"tools":{}`) {
 				t.Errorf("bad initialization: %s", rpc.Result)
 			}
@@ -599,6 +599,7 @@ func TestThemeContractCoversAllUIThemeExports(t *testing.T) {
 }
 
 func TestFindRoot(t *testing.T) {
+	t.Setenv("GOWORK", "off")
 	dir := t.TempDir()
 	root := filepath.Join(dir, "checkout")
 	nested := filepath.Join(root, "cmd", "mila-ui-mcp")
@@ -613,12 +614,12 @@ func TestFindRoot(t *testing.T) {
 		{"", nested, ""},
 		{"", dir, filepath.Join(nested, "mila-ui-mcp")},
 	} {
-		got, err := findRoot(tc.explicit, tc.cwd, tc.executable)
-		if err != nil || got != root {
+		got, version, err := findRoot(tc.explicit, tc.cwd, tc.executable)
+		if err != nil || got != root || version != "dev" {
 			t.Errorf("findRoot(%+v) = %q, %v, want %s", tc, got, err, root)
 		}
 	}
-	if _, err := findRoot("", dir, ""); err == nil || !strings.Contains(err.Error(), "--root") {
+	if _, _, err := findRoot("", dir, ""); err == nil || !strings.Contains(err.Error(), "--root") {
 		t.Errorf("invalid root yielded %v", err)
 	}
 }
@@ -672,7 +673,7 @@ func TestStdioOversizedLines(t *testing.T) {
 		{strings.Repeat("x", 2<<20), 1},
 	} {
 		var out bytes.Buffer
-		if err := serve(strings.NewReader(tc.input), &out, nil); err != nil {
+		if err := serve(strings.NewReader(tc.input), &out, nil, "dev"); err != nil {
 			t.Fatal(err)
 		}
 		if bytes.Count(out.Bytes(), []byte("\n")) != tc.replies || strings.HasSuffix(tc.input, ping) != strings.Contains(out.String(), `"id":3`) || strings.HasPrefix(tc.input, "x") != strings.Contains(out.String(), `"code":-32700`) {

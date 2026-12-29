@@ -16,7 +16,7 @@ func openBenchCheckout(b *testing.B) fs.FS {
 	if err != nil {
 		b.Fatal(err)
 	}
-	dir, err := findRoot("", cwd, "")
+	dir, _, err := findRoot("", cwd, "")
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func BenchmarkCatalogValidation(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	dir, err := findRoot("", cwd, "")
+	dir, _, err := findRoot("", cwd, "")
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -67,12 +67,13 @@ func objectSchema(properties map[string]any, required ...string) map[string]any 
 }
 
 type server struct {
+	version string
 	source  fs.FS
 	catalog catalogCache
 }
 
-func serve(in io.Reader, out io.Writer, source fs.FS) error {
-	s := server{source: source}
+func serve(in io.Reader, out io.Writer, source fs.FS, version string) error {
+	s := server{source: source, version: version}
 	reader := bufio.NewReaderSize(in, 1<<20)
 	encoder := json.NewEncoder(out)
 	encoder.SetEscapeHTML(false)
@@ -159,7 +160,8 @@ func (s *server) dispatch(req request) (any, *rpcError) {
 		return map[string]any{
 			"protocolVersion": protocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]string{"name": "mila-ui-mcp", "version": "1.1.2"},
+			"instructions":    "These tools describe Mila UI " + s.version + ". Mention this version when explaining version-specific usage.",
+			"serverInfo":      map[string]string{"name": "mila-ui-mcp", "version": s.version},
 		}, nil
 	case "ping", "tools/list":
 		var params struct{}

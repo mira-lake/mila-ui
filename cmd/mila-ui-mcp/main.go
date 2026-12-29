@@ -2,10 +2,12 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -30,7 +32,7 @@ func main() {
 func run(explicitRoot string, generateSkillIndex, exportWebCatalog bool) error {
 	cwd, _ := os.Getwd()
 	executable, _ := os.Executable()
-	rootPath, err := findRoot(explicitRoot, cwd, executable)
+	rootPath, version, err := findRoot(explicitRoot, cwd, executable)
 	if err != nil {
 		return err
 	}
@@ -46,7 +48,7 @@ func run(explicitRoot string, generateSkillIndex, exportWebCatalog bool) error {
 	if exportWebCatalog {
 		return writeWebCatalog(os.Stdout, source)
 	}
-	return serve(os.Stdin, os.Stdout, source)
+	return serve(os.Stdin, os.Stdout, source, version)
 }
 
 // Keep reads confined to the root and allow streaming validation.
@@ -58,37 +60,77 @@ func openRootSource(root *os.Root) fs.FS {
 	return rootSource{root.FS().(fs.StatFS)}
 }
 
-func findRoot(explicit, cwd, executable string) (string, error) {
+func findRoot(explicit, cwd, executable string) (string, string, error) {
 	if explicit != "" {
 		root, err := filepath.Abs(explicit)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if !isModuleRoot(root) {
-			return "", fmt.Errorf("%q is not a %s module root", root, modulePath)
+			return "", "", fmt.Errorf("%q is not a %s module root", root, modulePath)
 		}
-		return root, nil
+		return root, "dev", nil
 	}
-	if resolved, err := filepath.EvalSymlinks(executable); err == nil {
-		executable = resolved
+	if root := checkoutRoot(cwd); root != "" {
+		return root, "dev", nil
 	}
-	starts := []string{cwd}
+	// A project pin takes precedence over the checkout that houses a binary.
+	if dir, version, err := projectModule(cwd); err != nil || dir != "" {
+		return dir, version, err
+	}
 	if executable != "" {
-		starts = append(starts, filepath.Dir(executable))
-	}
-	for _, dir := range starts {
-		for dir != "" {
-			if isModuleRoot(dir) {
-				return dir, nil
-			}
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				break
-			}
-			dir = parent
+		if resolved, err := filepath.EvalSymlinks(executable); err == nil {
+			executable = resolved
+		}
+		if root := checkoutRoot(filepath.Dir(executable)); root != "" {
+			return root, "dev", nil
 		}
 	}
-	return "", fmt.Errorf("cannot find the %s module root from cwd or executable; pass --root", modulePath)
+	return "", "", fmt.Errorf("run from a Go project with %s downloaded or pass --root pointing to a Mila UI checkout", modulePath)
+}
+
+func checkoutRoot(dir string) string {
+	for dir != "" {
+		if isModuleRoot(dir) {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return ""
+}
+
+func projectModule(cwd string) (string, string, error) {
+	// Vendor omits guides and Gallery assets. Ask Go for the full module.
+	// With lookups disabled, -u suppresses go.work.sum writes even in a
+	// workspace, where -mod=readonly alone still allows them.
+	cmd := exec.Command("go", "list", "-m", "-mod=readonly", "-u", "-json", modulePath)
+	cmd.Dir = cwd
+	cmd.Env = append(cmd.Environ(), "GOFLAGS=", "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "GOSUMDB=off")
+	out, err := cmd.Output()
+	if err != nil {
+		return "", "", nil
+	}
+	var mod struct {
+		Dir, Version string
+		Replace      *struct{ Version string }
+	}
+	if err := json.Unmarshal(out, &mod); err != nil {
+		return "", "", fmt.Errorf("go list: %w", err)
+	}
+	if mod.Dir == "" {
+		return "", "", fmt.Errorf("run go mod download %s or pass --root pointing to a Mila UI checkout", modulePath)
+	}
+	if mod.Replace != nil {
+		mod.Version = mod.Replace.Version
+	}
+	if mod.Version == "" {
+		mod.Version = "dev"
+	}
+	return mod.Dir, mod.Version, nil
 }
 
 func isModuleRoot(dir string) bool {

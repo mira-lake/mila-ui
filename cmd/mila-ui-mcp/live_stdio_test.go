@@ -18,7 +18,7 @@ func startCatalogClient(t *testing.T, source fs.FS) func(string, string) toolRes
 	recv, out := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := serve(in, out, source)
+		err := serve(in, out, source, "dev")
 		in.CloseWithError(err)
 		out.CloseWithError(err)
 		done <- err
