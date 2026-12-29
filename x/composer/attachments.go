@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -153,8 +154,21 @@ func attachmentRules(o dropzone.Options) dropzone.Rules {
 	return r
 }
 
+func (s *State) retirePreparation() {
+	if done := s.att.draftDone; done != nil {
+		close(done)
+		s.att.draftDone = make(chan struct{})
+		if files := s.tray.draftBox.fileSource.Value(); files != nil {
+			dropzonecore.DiscardDraft(files, done)
+			if dropzonecore.ActiveDraft(files) == done {
+				dropzonecore.BindDraft(files, s.att.draftDone)
+			}
+		}
+	}
+}
+
 func (s *State) releaseFileSource() {
-	if old := s.orch.activeFiles; old != nil {
+	if old := s.orch.activeFiles; old != nil && s.att.draftDone != nil && s.att.draftDone == dropzonecore.ActiveDraft(old) {
 		// Keep the caller's files and live attempts. A late receipt can still
 		// finish on its own state, without notifying the retired composer.
 		old.Configure(s.att.detachedRules)
@@ -176,6 +190,7 @@ func (s *State) bindFileSelection(files *dropzone.State) {
 	source := weak.Make(files)
 	if box.fileSource != (weak.Pointer[dropzone.State]{}) && (box.fileSource != source || s.att.knownFilesSynced) {
 		if box.fileSource != source {
+			s.retirePreparation()
 			pending := s.att.pendingTextAnchors
 			kept := pending[:0]
 			for _, req := range pending {
@@ -239,6 +254,10 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		}
 		return
 	}
+	// A newer mount may already own this source during an exit animation.
+	if owner := dropzonecore.ActiveDraft(files); prevActive == files && owner != nil && owner != state.att.draftDone {
+		return
+	}
 	state.bindCheckoutFiles(files)
 	prevText := state.Text
 	state.bindFileSelection(files)
@@ -276,6 +295,10 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		}
 	}
 	files.Configure(rules)
+	if state.att.draftDone == nil {
+		state.att.draftDone = make(chan struct{})
+	}
+	dropzonecore.BindDraft(files, state.att.draftDone)
 	if prunedBeforeDrain && b.current() && !state.closed {
 		notifyTextChange(prevText, state, o.OnTextChange)
 	}
@@ -643,19 +666,18 @@ func strokeRoundedDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, width fl
 func (b *composerBinding) enqueueAttachments(files *dropzone.State, start, end int, enqueue func(dropzone.BatchOptions) bool) {
 	st := b.state
 	req := pendingFileAnchor{startRune: start, endRune: end, textAtPaste: st.Text, editSequence: st.att.editSequence}
-	rev := st.ed.draftRevision
+	done := st.att.draftDone
 	current := func() bool {
-		return b.enabled() && !readers.PeekBool(b.o.ReadOnly) && readers.PeekBool(b.o.Attachments.Enabled) &&
-			st.ed.draftRevision == rev && st.orch.activeFiles == files
+		return done != nil && st.att.draftDone == done && !st.closed && st.orch.activeFiles == files && done == dropzonecore.ActiveDraft(files)
 	}
-	o := dropzone.BatchOptions{Valid: current}
+	o := dropzone.BatchOptions{Done: done, Valid: current}
 	if readers.PeekBool(b.o.Attachments.InlineAnchors) {
 		o.OnApplied = func(rows []dropzone.ItemSummary) {
 			// Delivery is ordered. Any earlier batches without a receipt were canceled.
 			if i := slices.Index(st.att.pendingFileAnchors, &req); i >= 0 {
 				st.att.pendingFileAnchors = slices.Delete(st.att.pendingFileAnchors, 0, i+1)
 			}
-			if len(rows) == 0 || !current() || !readers.PeekBool(b.o.Attachments.InlineAnchors) {
+			if len(rows) == 0 || !current() || st.mountedOptions == nil || !readers.PeekBool(st.mountedOptions.Attachments.InlineAnchors) {
 				return
 			}
 			before := len(st.att.pendingTextAnchors)

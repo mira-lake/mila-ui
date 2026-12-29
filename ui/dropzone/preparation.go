@@ -230,7 +230,7 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o Batch
 		s.asyncCancel = make(chan struct{})
 	}
 	lease.SetCancel(s.asyncCancel)
-	batch := &asyncPreparedBatch{lease: lease, options: o, previewID: previewID}
+	batch := &asyncPreparedBatch{draft: o.Done != nil && o.Done == s.draft, lease: lease, options: o, previewID: previewID}
 	s.asyncBatches = append(s.asyncBatches, batch)
 	s.asyncInFlight++
 	_ = s.condLocked()
@@ -255,6 +255,7 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o Batch
 }
 
 type asyncPreparedBatch struct {
+	draft      bool
 	previewID  string
 	options    BatchOptions
 	candidates []Candidate
@@ -269,7 +270,7 @@ func (s *State) DrainAsync() bool {
 	return s.drainAsync()
 }
 
-// PendingAsync reports whether current file or image preparation work is in flight
+// PendingAsync reports whether background file or image preparation work is in flight
 // or waiting to be drained onto the UI thread. Automatic batches apply in input order.
 func (s *State) PendingAsync() bool {
 	if s == nil {
@@ -279,7 +280,10 @@ func (s *State) PendingAsync() bool {
 	defer s.asyncMu.Unlock()
 	// Superseded workers still count toward FlushAsync until they release
 	// resources, but cannot deliver anything to the current selection.
-	return len(s.asyncBatches) > 0
+	if s.draft != nil {
+		return s.nextBatch() >= 0
+	}
+	return s.asyncInFlight > 0 || len(s.asyncBatches) > 0
 }
 
 // FlushAsync waits for any in-flight background file or image preparation jobs
@@ -361,13 +365,13 @@ func (s *State) drainAsync() bool {
 	applied := false
 	for {
 		s.asyncMu.Lock()
-		if len(s.asyncBatches) == 0 || !s.asyncBatches[0].ready {
+		i := s.nextBatch()
+		if i < 0 || !s.asyncBatches[i].ready {
 			s.asyncMu.Unlock()
 			return applied
 		}
-		batch := s.asyncBatches[0]
-		s.asyncBatches[0] = nil
-		s.asyncBatches = s.asyncBatches[1:]
+		batch := s.asyncBatches[i]
+		s.asyncBatches = slices.Delete(s.asyncBatches, i, i+1)
 		if len(s.asyncBatches) == 0 {
 			s.asyncBatches = nil
 		}

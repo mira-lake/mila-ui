@@ -268,6 +268,7 @@ type attachmentState struct {
 	editSequence         uint64
 	editStart, editEnd   int
 	detachedRules        dropzone.Rules
+	draftDone            chan struct{}
 	transferring         *dropzone.State
 	transferInput        uint64
 	switchingSlot        bool

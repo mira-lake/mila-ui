@@ -45,6 +45,7 @@ type State struct {
 	core          dropzonecore.Store
 	thumbs        thumbnailSelection
 	rules         Rules
+	draft         <-chan struct{}
 	focusedAction ui.Element
 	focusedID     string
 	focusedRetry  bool
@@ -127,6 +128,7 @@ func (s *State) Configure(rules Rules) {
 	}
 	previous := s.effectiveLocale()
 	s.rules = rules
+	s.draft = nil
 	if s.effectiveLocale() != previous {
 		changed := s.translateRows()
 		if s.bannerKey != "" && s.core.Error() != "" {

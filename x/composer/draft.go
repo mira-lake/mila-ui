@@ -99,6 +99,7 @@ func (s *State) setEditorDraft(text string, refs []composercore.TrackedRef) {
 }
 
 func (s *State) setEditorDraftKnown(text string, refs []composercore.TrackedRef, runeLen int, hasFullTokens bool) {
+	s.retirePreparation()
 	s.ed.draftRevision++
 	s.Text = text
 	s.ed.lastText = text

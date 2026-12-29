@@ -200,6 +200,7 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
+	s.retirePreparation()
 	s.detachMount()
 	s.tray.close()
 	s.orch.close()
