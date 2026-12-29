@@ -27,15 +27,22 @@ GALLERY_RELEVANT_FILES = frozenset({
     'scripts/shard_test_exec.py',
 })
 QUICK_VALUE_FLAGS = {
-    'buildmode', 'buildvcs', 'compiler', 'count', 'covermode', 'coverpkg', 'cpu',
+    'buildmode', 'compiler', 'count', 'covermode', 'coverpkg', 'cpu',
     'gccgoflags', 'gcflags', 'installsuffix', 'ldflags', 'mod', 'modfile', 'o',
     'outputdir', 'overlay', 'p', 'parallel', 'pgo', 'pkgdir', 'tags', 'timeout',
     'toolexec', 'vet',
 }
 QUICK_BOOL_FLAGS = {
-    'a', 'asan', 'cover', 'failfast', 'fullpath', 'linkshared', 'modcacherw',
-    'msan', 'race', 'short', 'trimpath', 'v', 'work', 'x',
+    'a', 'asan', 'buildvcs', 'cover', 'failfast', 'fullpath', 'linkshared',
+    'modcacherw', 'msan', 'race', 'short', 'trimpath', 'v', 'work', 'x',
 }
+GO_TEST_VALUE_FLAGS = QUICK_VALUE_FLAGS | {
+    'asmflags', 'bench', 'benchtime', 'blockprofile', 'blockprofilerate',
+    'coverprofile', 'cpuprofile', 'exec', 'fuzz', 'fuzzcachedir',
+    'fuzzminimizetime', 'fuzztime', 'list', 'memprofile', 'memprofilerate',
+    'mutexprofile', 'mutexprofilefraction', 'run', 'shuffle', 'skip', 'trace',
+}
+GO_TEST_BOOL_FLAGS = QUICK_BOOL_FLAGS | {'benchmem', 'c', 'i', 'json', 'n', 'paniconexit0'}
 
 
 def git(*args, **kwargs):
@@ -79,6 +86,72 @@ def quick_gallery_index(args):
     return package
 
 
+def quick_package_args(args):
+    """Extract the contiguous package list before trailing flags, or None if unsure."""
+    packages = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg in ('--', '-args', '--args'):
+            break
+        if arg.startswith('-'):
+            if packages:
+                break
+            name, equals, _ = arg.lstrip('-').partition('=')
+            name = name.removeprefix('test.')
+            if equals or name in GO_TEST_BOOL_FLAGS:
+                index += 1
+            elif name in GO_TEST_VALUE_FLAGS:
+                index += 2
+            else:
+                return None
+            continue
+        packages.append(arg)
+        index += 1
+    return packages
+
+
+def _has_overlay_flag(args):
+    for arg in args:
+        if arg in ('--', '-args', '--args') or not arg.startswith('-'):
+            break
+        if arg.lstrip('-').partition('=')[0] == 'overlay':
+            return True
+    return False
+
+
+def quick_root_targets(root, packages, env=None):
+    """Resolve root-module dependencies for packages via workspace go list."""
+    if not packages:
+        return ['./...']
+    fmt = '{{if and .Module (not .ForTest)}}{{.Module.Dir}}\t{{.ImportPath}}{{end}}'
+    out = subprocess.check_output(
+        ['go', 'list', '-deps', '-test', '-f', fmt, *packages],
+        cwd=root, env=env, text=True,
+    )
+    resolved_root = root.resolve()
+    targets = []
+    for line in out.splitlines():
+        if not line:
+            continue
+        mod_dir, import_path = line.split('\t', 1)
+        if Path(mod_dir).resolve() == resolved_root and not import_path.endswith('.test'):
+            targets.append(import_path)
+    return list(dict.fromkeys(targets))
+
+
+def run_quick_isolated(args):
+    sep = args.index('--')
+    packages, command = args[:sep], args[sep + 1:]
+    root = Path.cwd().resolve()
+    targets = quick_root_targets(root, packages)
+    if targets:
+        isolated_env = dict(os.environ, GOWORK='off')
+        subprocess.run(['go', 'build', '-o', os.devnull, *targets], cwd=root, env=isolated_env, check=True)
+        subprocess.run(['go', 'vet', *targets], cwd=root, env=isolated_env, check=True)
+    os.execvp(command[0], command)
+
+
 def quick(args):
     root = Path(git('rev-parse', '--show-toplevel'))
     base = subprocess.run(['git', 'merge-base', 'HEAD', 'refs/remotes/origin/main'],
@@ -89,17 +162,20 @@ def quick(args):
     if gallery is not None and (root/'scripts/shard_test_exec.py').is_file():
         # Go treats the unprefixed spelling as a standard-library import.
         args = ['-exec', GALLERY_EXEC, *args[:gallery], './internal/gallery', *args[gallery+1:]]
-    command = ['go', 'test', '-count=1', *args] if args else ['go', 'build', './cmd/gallery', './examples/...']
-    # A caller-supplied overlay describes its own set of sources.
-    if (any(arg in ('./...', './ui', './x') or arg.startswith(('./ui/', './x/')) for arg in args)
-            and not any(arg.lstrip('-').partition('=')[0] == 'overlay' for arg in args)):
+    if not args:
+        command = ['go', 'build', './cmd/gallery', './examples/...']
+    elif _has_overlay_flag(args):
+        # A caller-supplied overlay describes its own set of sources.
+        command = ['go', 'test', '-count=1', *args]
+    else:
         command = [sys.executable, 'scripts/private_tests.py', '-count=1', *args]
     env = dict(build_env(), CGO_ENABLED='0')
     if (root/'go.work').is_file():
-        # Check the library in isolation before running checkout-only packages.
+        # Check the affected root-module packages in isolation before running checkout-only packages.
         env['GOWORK'] = str(root/'go.work')
-        command = ['bash', '-ec', 'GOWORK=off go build ./...\nGOWORK=off go vet ./...\nexec "$@"',
-                   'quick', *command]
+        packages = quick_package_args(args) if args else None
+        isolated = [sys.executable, 'scripts/verify.py', '--quick-isolated', *(packages or ())]
+        command = [*isolated, '--', *command]
     if 'MILA_BUILD_ROOT' not in env:
         # The per-worktree Git directory survives branch switches and linked worktree moves.
         git_dir = Path(git('rev-parse', '--absolute-git-dir', cwd=root)).resolve()
@@ -363,6 +439,8 @@ def verify(commits, *, full=False, bases=None):
 def main(args):
     if args[:1] == ['--quick']:
         quick(args[1:])
+    elif args[:1] == ['--quick-isolated']:
+        run_quick_isolated(args[1:])
     elif args == ['--check-head']:
         verify([git('rev-parse', '--verify', 'HEAD^{commit}')], full=False)
     elif args == ['--check-head', '--full']:

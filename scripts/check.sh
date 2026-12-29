@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PYTHONDONTWRITEBYTECODE=1
+mode=""
+skip_visual=0
 case "${1:-quick}" in
   quick)
     if (( $# )); then shift; fi
@@ -15,18 +17,28 @@ case "${1:-quick}" in
     [[ $# == 1 ]] || exit 2
     exec python3 scripts/verify.py --check-head --full
     ;;
-  fast|official)
+  fast)
     [[ $# == 1 ]] || exit 2
-    mode=$1
+    mode=fast
+    ;;
+  official)
+    if [[ $# == 2 && "$2" == --no-visual ]]; then
+      skip_visual=1
+    elif [[ $# != 1 ]]; then
+      printf 'Unsupported check arguments for official: %s\n' "${*:2}" >&2
+      echo 'usage: scripts/check.sh [quick [go test arguments]|pre-push|full|fast|official [--no-visual]]' >&2
+      exit 2
+    fi
+    mode=official
     ;;
   *)
     printf 'Unsupported check mode: %s\n' "$1" >&2
-    echo 'usage: scripts/check.sh [quick [go test arguments]|pre-push|full|fast|official]' >&2
+    echo 'usage: scripts/check.sh [quick [go test arguments]|pre-push|full|fast|official [--no-visual]]' >&2
     exit 2
     ;;
 esac
 if ! python3 scripts/build_job.py --is-active; then
-  exec python3 scripts/build_job.py -- bash scripts/check.sh "$mode"
+  exec python3 scripts/build_job.py -- bash scripts/check.sh "$@"
 fi
 export CGO_ENABLED=0
 export GOWORK="$PWD/go.work"
@@ -100,10 +112,11 @@ while IFS= read -r pkg; do
         uncached_pkgs+=("$pkg")
       fi
       ;;
-    # Visual regression baselines run only in official mode (skipped in fast/pre-push).
+    # Visual regression baselines run only in local official mode
+    # (skipped in fast/pre-push and explicit official --no-visual).
     */tests/visual)
       has_visual=1
-      if [[ "$mode" != fast ]]; then
+      if [[ "$mode" != fast && "$skip_visual" != 1 ]]; then
         uncached_pkgs+=("$pkg")
       fi
       ;;

@@ -739,31 +739,45 @@ fi
             "import json, os, sys\nfrom pathlib import Path\n"
             "Path(os.environ['TRACE']).write_text(json.dumps(sys.argv[1:]))\n")
         (r.primary/'go.work').write_text('go 1.27.3\nuse .\n')
-        for args, command in (([], ['go', 'build', './cmd/gallery', './examples/...']),
-                              (['quick', './tests/button'], ['go', 'test', '-count=1', './tests/button']),
-                              (['quick', './tests/x/session'], ['go', 'test', '-count=1', './tests/x/session']),
-                              (['quick', './ui/...'], [sys.executable, 'scripts/private_tests.py', '-count=1', './ui/...']),
-                              (['quick', './x'], [sys.executable, 'scripts/private_tests.py', '-count=1', './x']),
-                              (['quick', './x/...'], [sys.executable, 'scripts/private_tests.py', '-count=1', './x/...']),
-                              (['quick', './x/session'], [sys.executable, 'scripts/private_tests.py', '-count=1', './x/session']),
-                              (['quick', '-overlay=source.json', './ui/button'],
-                               ['go', 'test', '-count=1', '-overlay=source.json', './ui/button']),
-                              (['quick', '-overlay=source.json', './x/session'],
-                               ['go', 'test', '-count=1', '-overlay=source.json', './x/session']),
-                              (['quick', './internal/gallery'],
-                               ['go', 'test', '-count=1', '-exec', verify.GALLERY_EXEC, './internal/gallery']),
-                              (['quick', '-timeout', '3m', 'internal/gallery', '-v'],
-                               ['go', 'test', '-count=1', '-exec', verify.GALLERY_EXEC,
-                                '-timeout', '3m', './internal/gallery', '-v']),
-                              (['quick', '-run', '^TestOne$', './internal/gallery'],
-                               ['go', 'test', '-count=1', '-run', '^TestOne$', './internal/gallery'])):
-            checked = subprocess.run([str(local/'check.sh'), *args], cwd=r.primary, env=self.env,
-                                     capture_output=True, text=True)
-            self.assertEqual(checked.returncode, 0, checked.stderr)
-            self.assertEqual(json.loads(self.trace.read_text()), [
-                '--', 'bash', '-ec', 'GOWORK=off go build ./...\nGOWORK=off go vet ./...\nexec "$@"',
-                'quick', *command,
-            ])
+        for args, isolated_pkgs, command in (
+            ([], [], ['go', 'build', './cmd/gallery', './examples/...']),
+            (['quick', './tests/button'], ['./tests/button'],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', './tests/button']),
+            (['quick', '-run', '^TestClick$', './tests/button'], ['./tests/button'],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', '-run', '^TestClick$', './tests/button']),
+            (['quick', './tests/button', '--', 'fixture'], ['./tests/button'],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', './tests/button', '--', 'fixture']),
+            (['quick', './tests/button', '-run', 'TestClick', './tests/menu'], ['./tests/button'],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', './tests/button', '-run', 'TestClick', './tests/menu']),
+            (['quick', '-buildvcs', './tests/button', './tests/menu'], ['./tests/button', './tests/menu'],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', '-buildvcs', './tests/button', './tests/menu']),
+            (['quick', '-unknownflag', './tests/button'], [],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', '-unknownflag', './tests/button']),
+            (['quick', './ui/...'], ['./ui/...'],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', './ui/...']),
+            (['quick', 'github.com/mira-lake/mila-ui/ui/dropzone'], ['github.com/mira-lake/mila-ui/ui/dropzone'],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', 'github.com/mira-lake/mila-ui/ui/dropzone']),
+            (['quick', '-overlay=source.json', './ui/button'], ['./ui/button'],
+             ['go', 'test', '-count=1', '-overlay=source.json', './ui/button']),
+            (['quick', '-overlay=source.json', './x/session'], ['./x/session'],
+             ['go', 'test', '-count=1', '-overlay=source.json', './x/session']),
+            (['quick', './internal/gallery'], ['./internal/gallery'],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', '-exec', verify.GALLERY_EXEC, './internal/gallery']),
+            (['quick', '-timeout', '3m', 'internal/gallery', '-v'], ['./internal/gallery'],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', '-exec', verify.GALLERY_EXEC,
+              '-timeout', '3m', './internal/gallery', '-v']),
+            (['quick', '-run', '^TestOne$', './internal/gallery'], ['./internal/gallery'],
+             [sys.executable, 'scripts/private_tests.py', '-count=1', '-run', '^TestOne$', './internal/gallery']),
+        ):
+            with self.subTest(args=args):
+                checked = subprocess.run([str(local/'check.sh'), *args], cwd=r.primary, env=self.env,
+                                         capture_output=True, text=True)
+                self.assertEqual(checked.returncode, 0, checked.stderr)
+                expected = [
+                    '--', sys.executable, 'scripts/verify.py', '--quick-isolated',
+                    *isolated_pkgs, '--', *command,
+                ]
+                self.assertEqual(json.loads(self.trace.read_text()), expected)
         self.assertFalse((r.primary/'.git/mila-checks').exists())
 
     def test_quick_disallows_shards_with_selection_or_custom_execution(self):
@@ -1090,3 +1104,160 @@ esac
             res = subprocess.run(['bash', str(scripts/'check.sh'), 'fast'], env=env, capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             self.assertFalse(trace.exists(), f'fast mode must not invoke go test for sole visual package: {trace.read_text() if trace.exists() else ""}')
+            res_nv = subprocess.run(['bash', str(scripts/'check.sh'), 'official', '--no-visual'], env=env, capture_output=True, text=True)
+            self.assertEqual(res_nv.returncode, 0, res_nv.stdout + res_nv.stderr)
+            self.assertFalse(trace.exists(), f'official --no-visual must not invoke go test for sole visual package: {trace.read_text() if trace.exists() else ""}')
+
+    def test_check_sh_official_no_visual_skips_only_visual_baselines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script, commands = CheckOutputTest._stage_official_toolchain(root)
+            workspace = root.resolve()/'go.work'
+            workspace.write_text('go 1.27.3\nuse .\n')
+            trace, shared, steps = root/'trace', root/'shared', root/'steps'
+            for name in ('bash', 'dirname', 'mktemp', 'rm', 'find'):
+                (commands/name).symlink_to(shutil.which(name))
+            (commands/'node').touch(mode=0o755)
+            env = dict(os.environ, TMPDIR=str(root), TRACE=str(trace),
+                       SHARED=str(shared), STEPS=str(steps), CI='true',
+                       REAL_PYTHON=sys.executable,
+                       PATH=str(commands))
+            env.pop('GOFLAGS', None)
+            res = subprocess.run(['bash', str(script), 'official', '--no-visual'], env=env,
+                                 capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            trace_lines = trace.read_text().splitlines()
+            self.assertNotIn('tests/visual', trace.read_text())
+            self.assertIn('<example.org/ui/tests/markdown><example.org/ui/tests/architecture><example.org/ui/cmd/mila-ui-mcp><example.org/ui/cmd/gallery>', trace_lines[0])
+            self.assertIn('<-exec><' + verify.GALLERY_EXEC + '><./internal/gallery>', trace_lines[-1])
+            self.assertIn('scripts/check-doc-examples.py official', shared.read_text().splitlines())
+            self.assertIn('wasm-test|', steps.read_text())
+
+            for bad_args in (['official', '--unknown'], ['fast', '--no-visual']):
+                with self.subTest(bad_args=bad_args):
+                    rejected = subprocess.run(['bash', str(script), *bad_args], env=env,
+                                              capture_output=True, text=True)
+                    self.assertEqual(rejected.returncode, 2)
+
+
+class QuickRealWorkspaceTest(unittest.TestCase):
+    def _stage_workspace(self, root, *, shared_vet_bug=False):
+        scripts = root/'scripts'
+        scripts.mkdir(parents=True)
+        for name in ('check.sh', 'verify.py', 'private_tests.py', 'shard_test_exec.py'):
+            shutil.copy2(SCRIPTS/name, scripts/name)
+        (scripts/'build_job.py').write_text(
+            "import os, sys\n"
+            "args = sys.argv[1:]\n"
+            "if args[:1] == ['--']:\n"
+            "    args = args[1:]\n"
+            "os.execvp(args[0], args)\n"
+        )
+        (root/'go.work').write_text('go 1.27.3\n\nuse (\n\t.\n\t./tests\n)\n')
+        (root/'go.mod').write_text('module example.com/lib\n\ngo 1.27.3\n')
+        (root/'internal/shared').mkdir(parents=True)
+        fmt_call = 'fmt.Sprintf("%d", "wrong")' if shared_vet_bug else 'fmt.Sprintf("%s", "ok")'
+        (root/'internal/shared/shared.go').write_text(
+            f'package shared\n\nimport "fmt"\n\nfunc Label() string {{ return {fmt_call} }}\n'
+        )
+        (root/'ui/button').mkdir(parents=True)
+        (root/'ui/button/doc.go').write_text(
+            'package button\n\nimport "example.com/lib/internal/shared"\n\nfunc Label() string { return shared.Label() }\n'
+        )
+        (root/'ui/menu').mkdir(parents=True)
+        (root/'ui/menu/doc.go').write_text('package menu\n\nfunc Name() string { return "menu" }\n')
+        (root/'ui/dropzone').mkdir(parents=True)
+        (root/'ui/dropzone/doc.go').write_text('package dropzone\n\nfunc helper() string { return "dz" }\n')
+        (root/'cmd/tool').mkdir(parents=True)
+        (root/'cmd/tool/main.go').write_text('package main\n\nfunc main() {}\n')
+        (root/'tests').mkdir(parents=True)
+        (root/'tests/go.mod').write_text(
+            'module example.com/lib/tests\n\ngo 1.27.3\n\nrequire example.com/lib v0.0.0\n'
+        )
+        (root/'tests/button').mkdir(parents=True)
+        (root/'tests/button/button_test.go').write_text(
+            'package button_test\n\nimport (\n\t"testing"\n\t"example.com/lib/ui/button"\n)\n\n'
+            'func TestButtonClick(t *testing.T) { _ = button.Label() }\n'
+        )
+        (root/'tests/menu').mkdir(parents=True)
+        (root/'tests/menu/menu_test.go').write_text(
+            'package menu_test\n\nimport (\n\t"testing"\n\t"example.com/lib/ui/menu"\n)\n\n'
+            'func TestMenuOpen(t *testing.T) { _ = menu.Name() }\n'
+        )
+        (root/'tests/dropzone/testdata/private').mkdir(parents=True)
+        (root/'tests/dropzone/testdata/private/priv_test.go').write_text(
+            'package dropzone\n\nimport "testing"\n\n'
+            'func TestPrivateInvariant(t *testing.T) { if helper() != "dz" { t.Fatal("bad") } }\n'
+        )
+        subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+        subprocess.run(['git', 'config', 'user.name', 'Test'], cwd=root, check=True)
+        subprocess.run(['git', 'config', 'user.email', 'test@example.com'], cwd=root, check=True)
+        subprocess.run(['git', 'add', '-A'], cwd=root, check=True)
+        subprocess.run(['git', 'commit', '-q', '-m', 'seed'], cwd=root, check=True)
+
+    def test_quick_vets_real_shared_dependencies_and_leaves_no_main_binary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._stage_workspace(root, shared_vet_bug=True)
+            res = subprocess.run(['bash', 'scripts/check.sh', 'quick', './tests/button'],
+                                 cwd=root, capture_output=True, text=True)
+            self.assertNotEqual(res.returncode, 0,
+                                f'quick must catch vet error in shared dependency:\n{res.stdout}\n{res.stderr}')
+            self.assertIn('format %d has arg', res.stdout + res.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._stage_workspace(root, shared_vet_bug=False)
+            res = subprocess.run(['bash', 'scripts/check.sh', 'quick', './cmd/tool'],
+                                 cwd=root, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertFalse((root/'tool').exists(), 'quick must not leave a compiled main binary at repo root')
+
+    def test_quick_package_boundary_and_private_test_parity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._stage_workspace(root, shared_vet_bug=False)
+            cases = (
+                (
+                    ['quick', '-v', './tests/button', '--', 'fixture'],
+                    ['./tests/button'],
+                    ['=== RUN   TestButtonClick'],
+                    ['=== RUN   TestMenuOpen'],
+                ),
+                (
+                    ['quick', '-v', './tests/button', '-run', 'TestButtonClick', './tests/menu'],
+                    ['./tests/button'],
+                    ['=== RUN   TestButtonClick'],
+                    ['=== RUN   TestMenuOpen'],
+                ),
+                (
+                    ['quick', '-v', '-buildvcs', './tests/button', './tests/menu'],
+                    ['./tests/button', './tests/menu'],
+                    ['=== RUN   TestButtonClick', '=== RUN   TestMenuOpen'],
+                    [],
+                ),
+                (
+                    ['quick', '-v', './ui/dropzone'],
+                    ['./ui/dropzone'],
+                    ['=== RUN   TestPrivateInvariant'],
+                    [],
+                ),
+                (
+                    ['quick', '-v', 'example.com/lib/ui/dropzone'],
+                    ['example.com/lib/ui/dropzone'],
+                    ['=== RUN   TestPrivateInvariant'],
+                    [],
+                ),
+            )
+            for argv, expected_pkgs, must_run, must_not_run in cases:
+                with self.subTest(argv=argv):
+                    self.assertEqual(verify.quick_package_args(argv[1:]), expected_pkgs)
+                    res = subprocess.run(['bash', 'scripts/check.sh', *argv],
+                                         cwd=root, capture_output=True, text=True)
+                    self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                    out = res.stdout + res.stderr
+                    for needle in must_run:
+                        self.assertIn(needle, out)
+                    for needle in must_not_run:
+                        self.assertNotIn(needle, out)
+            self.assertIsNone(verify.quick_package_args(['-unknownflag', './tests/button']))
