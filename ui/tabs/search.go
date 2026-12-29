@@ -515,6 +515,7 @@ func mountTabSearchPopover(st *tabsState) {
 				}
 			}, searchFilteredEqual)
 			var reveal mount.FocusReveal
+			handoff := mount.HandoffOnRemoval{PreventScroll: true}
 			readers.WatchChange(func() any { return filteredMemo.Get() }, func() { reveal.Refresh() })
 
 			if st.itemsDyn {
@@ -541,6 +542,7 @@ func mountTabSearchPopover(st *tabsState) {
 							})
 							ed.Disabled(func() bool { return st.isDisabled() })
 							st.search.inputEl = ed
+							handoff.Target = ed.Element
 							ui.OnCleanup(func() {
 								if st.search.inputEl == ed {
 									st.search.inputEl = nil
@@ -613,9 +615,6 @@ func mountTabSearchPopover(st *tabsState) {
 				// Open tabs section.
 				openIDs := readers.MemoFunc(func() []string {
 					rows := filteredMemo.Get().openRows
-					if len(rows) == 0 {
-						return nil
-					}
 					ids := make([]string, len(rows))
 					for i, it := range rows {
 						ids[i] = it.ID
@@ -654,7 +653,7 @@ func mountTabSearchPopover(st *tabsState) {
 
 						ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
 							ui.For(openIDs.Get, func(id string) string { return id }, func(id string) {
-								renderTabSearchOpenRow(st, &reveal, filteredMemo, id)
+								renderTabSearchOpenRow(st, &reveal, &handoff, filteredMemo, id)
 							})
 						})
 					})
@@ -671,9 +670,6 @@ func mountTabSearchPopover(st *tabsState) {
 				// Recently closed section.
 				recentKeys := readers.MemoFunc(func() []string {
 					rows := filteredMemo.Get().recentRows
-					if len(rows) == 0 {
-						return nil
-					}
 					keys := make([]string, len(rows))
 					for i, r := range rows {
 						keys[i] = r.key
@@ -747,7 +743,7 @@ func mountTabSearchPopover(st *tabsState) {
 						ui.Show(st.search.recentExpSig, func() {
 							ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
 								ui.For(recentKeys.Get, func(k string) string { return k }, func(rowKey string) {
-									renderTabSearchRecentRow(st, &reveal, filteredMemo, rowKey)
+									renderTabSearchRecentRow(st, &reveal, &handoff, filteredMemo, rowKey)
 								})
 							})
 						})
@@ -772,7 +768,7 @@ func (s *searchFilteredSnap) recentEntry(key string) (TabSearchEntry, bool) {
 	return TabSearchEntry{}, false
 }
 
-func renderTabSearchOpenRow(st *tabsState, reveal *mount.FocusReveal, filteredMemo ui.Reader[*searchFilteredSnap], id string) {
+func renderTabSearchOpenRow(st *tabsState, reveal *mount.FocusReveal, handoff *mount.HandoffOnRemoval, filteredMemo ui.Reader[*searchFilteredSnap], id string) {
 	itemMemo := ui.NewMemoFunc(func() *Item {
 		it, _ := filteredMemo.Get().openItem(id)
 		return &it
@@ -876,6 +872,7 @@ func renderTabSearchOpenRow(st *tabsState, reveal *mount.FocusReveal, filteredMe
 		})
 
 		reveal.Track(rowBtn)
+		handoff.Watch(rowBtn)
 		st.bindButtonClick(rowBtn, func() bool { return isDisMemo.Peek() }, func() {
 			focusVis := rowBtn.Valid() && ui.Untrack(rowBtn.FocusVisible)
 			st.search.selectOpen(st, id, focusVis)
@@ -892,6 +889,7 @@ func renderTabSearchOpenRow(st *tabsState, reveal *mount.FocusReveal, filteredMe
 				Size:    button.Compact,
 			}).Disabled(isDisMemo.Get).KeepFocus()
 			reveal.Track(closeBtn)
+			handoff.Watch(closeBtn)
 			st.bindButtonClick(closeBtn, func() bool { return isDisMemo.Peek() }, func() {
 				refocus := (closeBtn.Valid() && ui.Untrack(closeBtn.Focused)) ||
 					(rowBtn.Valid() && ui.Untrack(rowBtn.Focused))
@@ -901,7 +899,7 @@ func renderTabSearchOpenRow(st *tabsState, reveal *mount.FocusReveal, filteredMe
 	})
 }
 
-func renderTabSearchRecentRow(st *tabsState, reveal *mount.FocusReveal, filteredMemo ui.Reader[*searchFilteredSnap], rowKey string) {
+func renderTabSearchRecentRow(st *tabsState, reveal *mount.FocusReveal, handoff *mount.HandoffOnRemoval, filteredMemo ui.Reader[*searchFilteredSnap], rowKey string) {
 	entryMemo := ui.NewMemoFunc(func() *TabSearchEntry {
 		e, _ := filteredMemo.Get().recentEntry(rowKey)
 		return &e
@@ -966,6 +964,7 @@ func renderTabSearchRecentRow(st *tabsState, reveal *mount.FocusReveal, filtered
 	})
 
 	reveal.Track(rowBtn)
+	handoff.Watch(rowBtn)
 	st.bindButtonClick(rowBtn, func() bool { return isDisMemo.Peek() }, func() {
 		st.search.restoreRecent(st, entryMemo.Peek().ID)
 	})
