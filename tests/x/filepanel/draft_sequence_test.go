@@ -49,6 +49,7 @@ func walkDraft(t *testing.T, path string, pair bool, trace *[]string, r *rand.Ra
 	}
 	w.data = ui.NewSignal(&filepanel.Data{Document: document()})
 	w.doc = ui.NewSignal(document())
+	root := ui.NewSignal("first")
 	peer := func() {
 		if pair {
 			w.view.Reset()
@@ -80,7 +81,7 @@ func walkDraft(t *testing.T, path string, pair bool, trace *[]string, r *rand.Ra
 	}
 	w.Tester = panelTester(t, func() {
 		if view {
-			filepanel.View(&w.view, w.doc, filepanel.ViewOptions{ReadOnly: ro.Get, Prefs: w.prefs, OnSave: save})
+			filepanel.View(&w.view, w.doc, filepanel.ViewOptions{ScopeKey: "workspace", RootPath: root.Get, ReadOnly: ro.Get, Prefs: w.prefs, OnSave: save})
 			return
 		}
 		ui.Row().Style(s.Size(s.Fill)).Children(func() {
@@ -233,6 +234,47 @@ func walkDraft(t *testing.T, path string, pair bool, trace *[]string, r *rand.Ra
 		case "ro", "rw":
 			mark = false
 			ro.Set(op == "ro")
+		case "remount":
+			// Leave the published snapshot untouched, even if the host reader changed.
+			w.visible.Set(false)
+			w.Frame()
+			w.visible.Set(true)
+		case "replacement":
+			want = "P"
+			drafts[path] = func() string { return "P" }
+			peer()
+			active = true
+			show(document(), true)
+		case "try-redo":
+			focus()
+			w.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+		case "move":
+			root.Set("second")
+		case "drain-old":
+			pending = nil
+			manual = true
+			complete("old", nil)
+			manual = false
+			if pending == nil {
+				return i + 1, "lost manual save after move"
+			}
+		case "reset":
+			d := document()
+			d.Draft = new(want)
+			show(d, true)
+			if view {
+				w.view.Reset()
+			} else {
+				w.panel.Reset()
+			}
+			w.Frame()
+			w.Advance(time.Second)
+			if problem != "" {
+				return i + 1, problem
+			}
+			pending = nil
+			complete("", context.Canceled)
+			failed = true
 		case "peer":
 			for _, field := range w.AccessAll() {
 				if field.Name == path && field.Bounds.H > 40 && field.Bounds.X >= 760 {
@@ -505,6 +547,27 @@ func TestDraftSequences(t *testing.T) {
 						}
 						t.Fatalf("seed %d: %s: %s", seed, shortDraftFailure(t, path, pair, steps[:n], why), why)
 					}
+				}
+			})
+		}
+	}
+}
+
+// Start random walks at ownership transitions that require several
+// consecutive actions. Each prefix is replayable by the same model.
+func TestDraftTransitionSequences(t *testing.T) {
+	const seed = 4481
+	r := rand.New(rand.NewPCG(seed, 1))
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		for _, prefix := range []string{
+			"B external C remount", "B save ok away replacement",
+			"B save ok close replacement", "mark away return try-redo",
+			"view B save move external C save drain-old", "B save reset", "view B save reset",
+		} {
+			t.Run(path+"/"+prefix, func(t *testing.T) {
+				steps := strings.Fields(prefix)
+				if n, why := walkDraft(t, path, false, &steps, r); n != 0 {
+					t.Fatalf("seed %d: %s: %s", seed, strings.Join(steps[:min(n, len(steps))], " "), why)
 				}
 			})
 		}
