@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -231,25 +232,30 @@ func TestToolbarOverflowPressReplacement(t *testing.T) {
 }
 
 func TestOverflowRowHintContrast(t *testing.T) {
-	st := toolbar.NewState()
-	item := toolbar.Item{ID: "format", Label: "Format", Shortcut: &menu.MenuShortcut{Hint: "Ctrl+M"}}
-	h := testkit.New(t, func() {
-		toolbar.Toolbar(st, []toolbar.Group{{Items: []toolbar.Item{item}}}, toolbar.Options{
-			Width: 36, MoreLabel: prop.Str("More"), OnAction: func(string) {},
+	for _, tc := range testkit.DarkMenuAppearances() {
+		t.Run(tc.Name, func(t *testing.T) {
+			st := toolbar.NewState()
+			item := toolbar.Item{ID: "format", Label: "Format", Variant: toolbar.VariantFilter, Badge: &badge.Item{Text: "8888"}, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+M"}}
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(st, []toolbar.Group{{Items: []toolbar.Item{item}}}, toolbar.Options{
+					Width: 36, MoreLabel: prop.Str("More"), OnAction: func(string) {},
+				})
+			}, testkit.WithSize(600, 360), testkit.WithAppearanceOptions(tc.Opts), testkit.WithReduceMotion(true))
+			mustClick(t, h.Tester, "More")
+			row := mustAccess(t, h.Tester, ui.RoleMenuItem, "Format 8888").Bounds
+			h.MoveTo(row.Center())
+			for _, pressed := range []bool{false, true} {
+				if pressed {
+					h.Press(row.Center(), 0)
+				}
+				bg := h.Image().RGBAAt(int(row.X+6), int(row.Center().Y))
+				if want := h.Tokens().Peek().MenuRowSurface(false, true, pressed); !testkit.ColorNear(bg, want) {
+					t.Errorf("pressed=%v: got %v, want %v", pressed, bg, want)
+				}
+				h.AssertTextContrast("8888", bg, theme.ContrastNormalText)
+				h.AssertTextContrast("Ctrl+M", bg, theme.ContrastNormalText)
+			}
+			h.CancelPress()
 		})
-	}, testkit.WithSize(600, 360), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
-	mustClick(t, h.Tester, "More")
-	row := mustAccess(t, h.Tester, ui.RoleMenuItem, "Format").Bounds
-	h.MoveTo(row.Center())
-	for _, pressed := range []bool{false, true} {
-		if pressed {
-			h.Press(row.Center(), 0)
-		}
-		bg := h.Image().RGBAAt(int(row.X+6), int(row.Center().Y))
-		if want := h.Tokens().Peek().MenuRowSurface(false, true, pressed); !testkit.ColorNear(bg, want) {
-			t.Errorf("pressed=%v: got %v, want %v", pressed, bg, want)
-		}
-		h.AssertTextContrast("Ctrl+M", bg, theme.ContrastNormalText)
 	}
-	h.CancelPress()
 }

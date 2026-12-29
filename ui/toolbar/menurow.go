@@ -205,7 +205,7 @@ func (m *overflowMenu) row(
 				}, isDis.Get)
 			})
 			ui.Show(hasFilterVal, func() {
-				filterCounter(func() string { return readEntry().filterValue() }, isDis.Get, panelTokens)
+				filterCounter(func() string { return readEntry().filterValue() }, isDis.Get, panelTokens, secondaryMemo)
 			})
 			ui.Show(func() bool { return !hasFilterVal.Get() && readSpec().ShowTrailingBadge }, func() {
 				mountToolbarBadge(func() badge.Item {

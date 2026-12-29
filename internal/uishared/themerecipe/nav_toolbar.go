@@ -140,7 +140,8 @@ func ToolbarOverflowRow(tok *theme.Tokens, pal toolbarcore.OverflowFacePalette, 
 	secondary, cutout = menuColor(res.Secondary), menuColor(res.Cutout)
 	if tok != nil && in.Highlighted && !in.Disabled && !res.ApplyBackground &&
 		tok.MenuRowSurface(false, true, in.Pressed) != tok.InteractiveSurface(false, true, in.Pressed) {
-		secondary = FitInk(secondary, cutout, theme.ContrastNormalText, fg)
+		// Small counter digits have partially covered strokes even at their darkest pixel.
+		secondary = FitInk(secondary, cutout, theme.ContrastNormalText+0.25, fg)
 	}
 	return s.Of(attrs[:na]...), secondary, menuColor(res.Mark), cutout
 }

@@ -305,7 +305,7 @@ func renderInlineItemBody(
 			}, readDisabled)
 		})
 		ui.Show(hasFilterVal, func() {
-			filterCounter(filterValMemo.Get, readDisabled, tokens)
+			filterCounter(filterValMemo.Get, readDisabled, tokens, nil)
 		})
 		ui.Show(func() bool {
 			if hasFilterVal.Get() {
