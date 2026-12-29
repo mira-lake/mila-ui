@@ -312,27 +312,25 @@ func TestNavigatorPreservesHostFocusOnNavigateAndLatest(t *testing.T) {
 			},
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		run := func(t *testing.T, flush bool) {
 			var state messagenav.NavigatorState
 			var target ui.Element
+			moveFocus := func() {
+				if tc.moveFocus {
+					target.Focus()
+				}
+				if flush {
+					ui.Flush()
+				}
+			}
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(24)).Children(func() {
 					messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
 						Options: messagenav.Options{
-							Label: prop.Str("Turns"),
-							OnNavigate: func(string) {
-								if tc.moveFocus {
-									target.Focus()
-									ui.Flush()
-								}
-							},
+							Label:      prop.Str("Turns"),
+							OnNavigate: func(string) { moveFocus() },
 						},
-						OnLatest: func() {
-							if tc.moveFocus {
-								target.Focus()
-								ui.Flush()
-							}
-						},
+						OnLatest: moveFocus,
 					})
 					target = ui.Button("Reader target").Style(s.MarginStart(420))
 				})
@@ -355,7 +353,9 @@ func TestNavigatorPreservesHostFocusOnNavigateAndLatest(t *testing.T) {
 					t.Fatal("trigger did not regain focus when host did not move focus")
 				}
 			}
-		})
+		}
+		t.Run(tc.name, func(t *testing.T) { run(t, false) })
+		t.Run(tc.name+"-flush", func(t *testing.T) { run(t, true) })
 	}
 }
 
