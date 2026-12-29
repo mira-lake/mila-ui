@@ -178,12 +178,14 @@ func (ctrl *listController) reconcileAfterDelivery() {
 	switch res.Outcome {
 	case reordercore.ReconcileDeclined, reordercore.ReconcileAccepted:
 		ctrl.clearLandingWell()
-		if res.FocusID != "" {
+		// The host may have requested a different grip or scroll target
+		// while accepting the move.
+		if res.FocusID != "" && st.focus.PendingFocusID == "" {
 			st.focus.PendingFocusID = res.FocusID
 			ctrl.pendingFocusIsRestore = true
-			if res.Reveal {
-				st.focus.RevealID = res.FocusID
-			}
+		}
+		if res.Reveal && st.focus.RevealID == "" {
+			st.focus.RevealID = res.FocusID
 		}
 		if res.Outcome == reordercore.ReconcileAccepted {
 			position, total := res.MovedTo+1, len(snap.items)

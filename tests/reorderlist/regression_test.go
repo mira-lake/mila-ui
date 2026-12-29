@@ -2528,3 +2528,34 @@ func TestListTranslationBeforeLiftDoesNotDrag(t *testing.T) {
 		t.Fatalf("layout shift lifted=%v moves=%d", lifted, moves)
 	}
 }
+
+func TestListKeyboardCommitRespectsHostRequests(t *testing.T) {
+	var state reorderlist.State
+	rows := make([]reorderlist.Item, 12)
+	for i := range rows {
+		id := fmt.Sprintf("Row %d", i)
+		rows[i] = reorderlist.Item{ID: id, Title: id}
+	}
+	items := ui.NewSignalFunc(rows, nil)
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{Height: 144, OnReorder: func(m reorderlist.Move) {
+			items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+			state.FocusHandle("Row 2")
+			state.Reveal("Row 11")
+		}})
+	}, testkit.WithSize(420, 360), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	state.FocusHandle("Row 0")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Advance(250 * time.Millisecond)
+	if items.Peek()[1].ID != "Row 0" {
+		t.Fatal("keyboard move failed")
+	}
+	if !tt.Focused("Row 2, item 3 of 12") {
+		t.Error("explicit focus request lost")
+	}
+	if last, ok := tt.Find("Row 11"); !ok || last.Y >= 144 {
+		t.Errorf("explicit reveal lost: last row %v", last)
+	}
+}
