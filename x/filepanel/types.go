@@ -705,8 +705,11 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 				draft := q.markdown
 				q.markdown = nil
 				readers.Untrack(func() {
+					restoreRich := draft.forcedSource && state.Markdown.Mode() == markdowneditor.ModeRich
 					if draft.resume == nil || !draft.resume(draft.saved) {
 						state.Markdown.RestoreDraft(draft.saved, draft.text)
+					} else if restoreRich {
+						state.Markdown.SetMode(markdowneditor.ModeRich)
 					}
 				})
 			} else {
@@ -753,11 +756,14 @@ func (doc *Document) loadMarkdown(state *markdowneditor.State) {
 
 func (doc *Document) newCodeBuffer() *editor.Buffer {
 	buf := editor.NewBuffer(doc.Content)
+	doc.applyCodeDraft(buf)
+	return buf
+}
+
+func (doc *Document) applyCodeDraft(buf *editor.Buffer) {
 	if doc.hasDraft() {
 		buf.EditWithLineEndings(editor.Edit{End: buf.Len(), Text: *doc.Draft})
 	}
-
-	return buf
 }
 
 func (doc *Document) syncLanguage(st *editor.State) {
@@ -775,7 +781,12 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	if q := state.save.queue; q != nil && q.buffer != nil {
 		buf, q.buffer = q.buffer, nil
 	} else {
-		buf = state.save.importDraft(doc).newCodeBuffer()
+		doc = state.save.importDraft(doc)
+		buf = editor.NewBuffer(doc.Content)
+		if q != nil {
+			q.codeBase = buf.Snapshot()
+		}
+		doc.applyCodeDraft(buf)
 	}
 	state.Code.Buffer = buf
 	state.codeSyncedKey = key

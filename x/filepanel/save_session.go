@@ -16,6 +16,7 @@ type saveSession struct {
 	saveQueue
 	editor      *saveEditor
 	buffer      *editor.Buffer
+	codeBase    editor.Snapshot
 	markdown    *markdownDraft
 	keepHistory bool
 	autoEnabled bool
@@ -27,8 +28,9 @@ type saveSession struct {
 }
 
 type markdownDraft struct {
-	text, saved string
-	resume      codechrome.ResumeMarkdown
+	text, saved  string
+	resume       codechrome.ResumeMarkdown
+	forcedSource bool
 }
 
 func (q *saveSession) capture() saveAttempt {
@@ -122,6 +124,7 @@ func (q *saveSession) confirm(changed bool, markdown string) {
 func (q *saveSession) markSaved(a *saveAttempt, changed bool) {
 	q.confirm(changed, a.markdown)
 	if q.key.kind != KindMarkdown {
+		q.codeBase = a.code
 		a.source.MarkSavedAt(a.code)
 		if q.editor != nil && q.editor.edits.composing() {
 			committed := q.capture()
@@ -234,6 +237,7 @@ func (p *savePipeline) restoreConfirmed(q *saveSession) {
 			q.markdown = &markdownDraft{text: saved.text, saved: saved.text}
 		} else {
 			q.buffer = editor.NewBuffer(saved.text)
+			q.codeBase = q.buffer.Snapshot()
 		}
 		return
 	}
@@ -250,6 +254,8 @@ func (p *savePipeline) retire(q *saveSession) {
 	q.flight, q.conflict, q.richReceipt = nil, nil, nil
 	q.buffer, q.markdown, q.editor = nil, nil, nil
 	q.mdBase = ""
+	q.codeBase = editor.Snapshot{}
+	q.withdrawn = nil
 }
 
 func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
@@ -325,11 +331,23 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		s.discardPreedit()
 		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
 		if q.keepHistory && !provisional {
+			q.markdown.forcedSource = s.reveal.forcedMarkdown
 			q.markdown.resume = readers.UntrackValue(codechrome.SavedMarkdown(&s.Markdown).Park)
 		}
 	} else if s.hasCodeSynced && s.Code.Buffer != nil {
+		before, provisional := s.beforeComposition()
 		s.discardPreedit()
 		q.buffer = s.Code.Buffer
+		if provisional && q.buffer.CanRedo() {
+			// Undoing a mark leaves it on the native redo stack. Rebuild
+			// only this buffer from the confirmed and committed snapshots.
+			committed := snapshotText(before)
+			saved := snapshotText(q.codeBase)
+			q.buffer.Reset(saved)
+			if committed != saved {
+				q.buffer.EditWithLineEndings(editor.Edit{End: q.buffer.Len(), Text: committed})
+			}
+		}
 	}
 	p.queue, q.editor = nil, nil
 	p.settle(q, nil, nil)
