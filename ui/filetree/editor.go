@@ -65,6 +65,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		return !model.canRequest(action, target)
 	}
 
+	var row ui.Element
 	var inputEl *ui.TextInputElement
 	commit := func() {
 		if !isCurrent() {
@@ -89,7 +90,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			model.pendingEditGen = editGen
 			// Confirm becomes disabled while pending. Keep keyboard focus on
 			// the read-only draft until the host accepts or rejects it.
-			if rt.editorFocusWithin.Peek() && !inputEl.Focused() {
+			if row.Valid() && ui.Untrack(row.FocusWithin) && inputEl != nil && inputEl.Valid() && !ui.Untrack(inputEl.Focused) {
 				inputEl.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 			rt.o.OnAction(q)
@@ -110,13 +111,23 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		}
 	}
 
-	var row ui.Element
 	var preedit *overlay.PreeditTracker
 
 	row = ui.Row().
 		Style(s.Grow(1), s.MinWidth(0), s.Gap(4), s.Align(s.Center))
 	edInView := row.InView(ui.InViewOptions{})
-	row.Disabled(func() bool { return rt.offscreenOrHidden() || !edInView.Get() }).DimDisabled(false)
+	// InView starts false until the first layout. Keep the initial paint enabled.
+	laidOut := ui.NewSignal(false).OwnedWrite()
+	ui.AfterFrame(func() {
+		if !laidOut.Peek() {
+			laidOut.Set(true)
+		}
+	})
+	row.Disabled(func() bool {
+		// Subscribe before the focus watcher so re-entry enables the input first.
+		visible := edInView.Get()
+		return rt.offscreenOrHidden() || (!visible && laidOut.Get())
+	}).DimDisabled(false)
 
 	row.Children(func() {
 		hub := overlay.NewInputHub()
@@ -129,7 +140,11 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		}).Style(s.Grow(1), s.MinWidth(0))
 
 		preedit = overlay.TrackPreedit(inputEl, hub)
+		var repeatingEnter bool
 		hub.Observe(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputKeyDown {
+				repeatingEnter = ev.Key == ui.KeyEnter && ev.Repeat
+			}
 			if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 				if m := rt.boundModel; m != nil {
 					m.dirPress = nil
@@ -153,6 +168,9 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		})
 
 		inputEl.OnTextKey(func(k ui.TextKey) bool {
+			if k.Key == ui.KeyEnter && repeatingEnter {
+				return true
+			}
 			if (k.Key == ui.KeyEnter || k.Key == ui.KeyEscape) && preedit.Composing(k) {
 				return true
 			}
@@ -280,7 +298,7 @@ func bindNameAction(b ui.Element, model *fileTreeModel, row ui.Element, preedit 
 		if k.Mods != 0 || k.Key != ui.KeyEnter || !isCurrent() {
 			return false
 		}
-		if !preedit.Marked() {
+		if !k.Repeat && !preedit.Marked() {
 			action()
 		}
 		return true

@@ -118,7 +118,7 @@ func (rt *treeRuntime) mountHeader() {
 			createAction := func(act FileTreeAction) func() {
 				return func() {
 					if rt.canWrite() {
-						rt.st.Edit(rt.createParent(), act)
+						rt.st.edit(rt.createParent(), act, rt)
 					}
 				}
 			}

@@ -484,3 +484,39 @@ func TestFileTreePendingRenameAcrossUnmount(t *testing.T) {
 		t.Fatalf("restored draft = %q", got)
 	}
 }
+
+func TestRenameRejectsRepeatedEnter(t *testing.T) {
+	for _, from := range []string{"Name", "Confirm"} {
+		t.Run(from, func(t *testing.T) {
+			st := outlineTestTree()
+			calls := 0
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{HideHeader: true, OnAction: func(q filetree.FileTreeActionRequest) {
+					calls++
+					st.ResolveAction(q, "Conflict")
+				}})
+			}, testkit.WithSize(500, 400))
+			h.SetLocale("en")
+			clickControl(t, h, "one.go")
+			h.Key(0, ui.KeyF2)
+			h.Frame()
+			h.Type("draft")
+			if from == "Confirm" {
+				h.Key(0, ui.KeyTab)
+			}
+			if !h.Focused(from) {
+				t.Fatalf("missing focus on %s", from)
+			}
+			h.KeyPress(0, ui.KeyEnter)
+			h.KeyRepeat(0, ui.KeyEnter)
+			h.KeyRelease(0, ui.KeyEnter)
+			if calls != 1 {
+				t.Errorf("held Enter submitted %d times", calls)
+			}
+			h.Key(0, ui.KeyEnter)
+			if calls != 2 {
+				t.Errorf("after retry got %d submissions", calls)
+			}
+		})
+	}
+}

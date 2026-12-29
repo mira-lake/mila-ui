@@ -391,3 +391,100 @@ func TestRenameFocusStaysWithInitiatingTree(t *testing.T) {
 		t.Fatalf("rename submitted by tree %d, want second tree", submitted)
 	}
 }
+
+func TestRenameFocusHandoffBeforeLayout(t *testing.T) {
+	for _, mode := range []string{"disabled", "hidden", "unmounted"} {
+		for _, outside := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/outside=%v", mode, outside), func(t *testing.T) {
+				st := sharedOutline()
+				route := newTreeRoute(mode, false)
+
+				var armed bool
+				h := testkit.New(t, func() {
+					tree := func() {
+						filetree.FileTree(st, filetree.Options{HideHeader: true, Height: 180, OnAction: func(filetree.FileTreeActionRequest) {}})
+					}
+					tree()
+					route.build(tree)
+					other := ui.Button("Outside")
+					ui.WatchFunc(st.SelectedValue, func(_, _ string) {
+						if armed {
+							armed = false
+							route.away.Set(true)
+							if outside {
+								other.Focus()
+							}
+						}
+					}, nil)
+				}, testkit.WithSize(420, 560))
+				h.SetLocale("en")
+				h.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyHome)
+				armed = true
+				h.Key(0, ui.KeyF2)
+				h.SettleFrames(3)
+				if armed || !h.HasText("Name") {
+					t.Fatal("draft not retained across handoff")
+				}
+				if outside {
+					if !h.Focused("Outside") {
+						t.Error("handoff took focus from host")
+					}
+				} else if !h.Focused("Name") {
+					t.Error("remaining editor missed focus handoff")
+				}
+				h.MustFocus("Outside")
+				st.Invalidate()
+				h.SettleFrames(2)
+				if !h.Focused("Outside") {
+					t.Error("refresh stole focus after handoff")
+				}
+			})
+		}
+	}
+}
+
+func TestCreateFocusStaysWithInitiatingTree(t *testing.T) {
+	for _, label := range []string{"New file", "New folder"} {
+		for _, menu := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/menu=%v", label, menu), func(t *testing.T) {
+				st := outlineTestTree()
+				st.Selected = "src"
+				submitted := -1
+				h := testkit.New(t, func() {
+					for i := range 2 {
+						filetree.FileTree(&st, filetree.Options{Height: 240, OnAction: func(filetree.FileTreeActionRequest) { submitted = i }})
+					}
+				}, testkit.WithSize(600, 560))
+				h.SetLocale("en")
+				trigger := label
+				if menu {
+					trigger = "File actions"
+				}
+				var buttons []ui.Rect
+				for _, a := range h.AccessAll() {
+					if a.Name == trigger {
+						buttons = append(buttons, a.Bounds)
+					}
+				}
+				if len(buttons) != 2 {
+					t.Fatalf("found %d triggers for %s", len(buttons), trigger)
+				}
+				h.ClickAt(buttons[1].Center())
+				if menu {
+					h.ClickAt(h.MustAccessByRole(ui.RoleMenuItem, label).Bounds.Center())
+				}
+				h.SettleFrames(2)
+				if !h.Focused("Name") {
+					t.Fatal("draft did not take focus")
+				}
+				h.Type("created")
+				h.Key(0, ui.KeyEnter)
+				if submitted != 1 {
+					t.Fatalf("created by tree %d, want second tree", submitted)
+				}
+			})
+		}
+	}
+}

@@ -208,7 +208,7 @@ func (m *fileTreeModel) detachView(rt *treeRuntime) {
 	}
 	m.releaseGesture(rt)
 	rt.clearHover()
-	if rt.editable && m.discardOrphanDraft(rt) {
+	if (rt.editable || m.focusView == rt) && m.discardOrphanDraft(rt) {
 		rt.st.bumpRev()
 	}
 
@@ -313,8 +313,14 @@ func (m *fileTreeModel) suspend(rt *treeRuntime, keepRename bool) bool {
 // A sibling can take over the draft only while it can edit. A newly mounted
 // editor checks its own availability after its first layout.
 func (m *fileTreeModel) discardOrphanDraft(leaving *treeRuntime) bool {
-	if m.focusView == leaving {
+	handoff := m.focusEdit && m.focusView == leaving
+	if handoff {
 		m.focusView = nil
+		// Losing the opener can clear focus. A deliberate move elsewhere
+		// supersedes the pending request, including on later refreshes.
+		if !ui.Untrack(leaving.root.FocusWithin) && (leaving.c.FocusInOverlay() || ui.Untrack(leaving.c.Root().FocusWithin)) {
+			m.focusEdit = false
+		}
 	}
 	// A submitted draft belongs to the request until its result arrives.
 	if m.Edit == (Item{}) || (m.pending != nil && m.pendingEditGen == m.editGen) {
@@ -322,7 +328,7 @@ func (m *fileTreeModel) discardOrphanDraft(leaving *treeRuntime) bool {
 	}
 	for _, v := range m.views {
 		if v != leaving && v.alive && v.canWrite() && (v.availableMemo.Peek() || v.cancelFirstLayout != nil) {
-			return false
+			return handoff && m.focusEdit
 		}
 	}
 	m.clearEdit()

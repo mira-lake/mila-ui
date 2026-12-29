@@ -200,7 +200,7 @@ func (rt *treeRuntime) applyMenuActionForSnapshot(snap menuOpenSnapshot, action 
 	if FileTreeAction(action) != FileTreeDelete {
 		if FileTreeAction(action) == FileTreeNewFile || FileTreeAction(action) == FileTreeNewDirectory {
 			if createTarget, ok := m.resolveCreateTarget(snap); ok {
-				s.Edit(createTarget, FileTreeAction(action))
+				s.edit(createTarget, FileTreeAction(action), rt)
 			}
 			return
 		}
