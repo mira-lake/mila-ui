@@ -179,6 +179,8 @@ func (ctrl *clusterControl) dismiss(returnFocus bool) {
 	owned := returnFocus && ctrl.ownsFocus()
 	ctrl.st.leaveGrace.Reset()
 	ctrl.setHoverOwner(false)
+	// A callback may reopen synchronously without an intervening layout.
+	ctrl.st.openGen++
 	ctrl.open.Set(false)
 	ctrl.restoreFocus(owned)
 }
@@ -415,6 +417,7 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 	if !it.KeepOpen {
 		ctrl.armHoverSuppress()
 		ctrl.dismiss(false)
+		opening = ctrl.st.openGen
 	}
 	if ctrl.onSelect != nil {
 		ctrl.onSelect(it.ID)

@@ -3,6 +3,7 @@ package actioncluster
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -72,8 +73,16 @@ func (ctrl *clusterControl) mountItem(key string, tr *clusterTransition, look *c
 		ctrl.st.setItemHovered(key, in)
 		ctrl.syncHoverLeave()
 	})
-	activate := func() { ctrl.activateItemByKey(key) }
-	bindOverlayClick(btn, pressed, activate)
+	mount.ObservePress(btn, pressed.Set)
+	blocked := mount.GuardTargetRelease(btn, func() func() bool {
+		opening := ctrl.st.openGen
+		return func() bool { return ctrl.st.openGen == opening }
+	})
+	btn.OnClick(func() {
+		if !blocked() {
+			ctrl.activateItemByKey(key)
+		}
+	})
 
 	ctrl.mountItemFace(c, btn, peek, read, hovered, pressed, tr, look, layout)
 }
