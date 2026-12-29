@@ -219,3 +219,34 @@ func TestFileWriteReasonRefresh(t *testing.T) {
 		t.Fatal("host override lost")
 	}
 }
+
+func TestFileCustomReasonMatchesPermissionMessage(t *testing.T) {
+	d := fileTestDocument("abc")
+	defer d.Close()
+	rw := d.Disk
+	ro := rw
+	ro.Writable = false
+	d.ApplyRead(d.BeginRead(), ro)
+	reason := d.ReadOnlyReason
+	d.ApplyRead(d.BeginRead(), rw)
+	if reason == "" {
+		t.Fatal("expected native reason")
+	}
+
+	d.Editor.Insert("!")
+	d.ReadOnlyReason = reason
+	d.Refresh()
+	if d.Editable() {
+		t.Fatal("host lock failed")
+	}
+
+	d.Disk.Writable = false
+	d.Refresh()
+	d.Disk.Writable = true
+	d.Refresh()
+	_, ok := d.BeginSave()
+	if d.Editable() || d.ReadOnlyReason != reason || ok {
+		t.Fatalf("reason=%q want=%q editable=%t save=%t",
+			d.ReadOnlyReason, reason, d.Editable(), ok)
+	}
+}

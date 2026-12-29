@@ -253,6 +253,8 @@ func (d *FileDocument) Refresh() {
 		custom := override != "" && override != d.reasonMessage.original
 		d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(d.Disk), "")
 		if custom {
+			// Even identical text belongs to the host until it clears the restriction.
+			d.reasonMessage.original = ""
 			d.ReadOnlyReason = override
 		}
 	}
