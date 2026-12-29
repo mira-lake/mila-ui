@@ -1237,3 +1237,76 @@ func TestClearEqualWindowReplacement(t *testing.T) {
 		t.Error("clearing left a stale semantic subscription")
 	}
 }
+
+func TestNilThemeStyle(t *testing.T) {
+	testkit.New(t, func() { ui.Text("sample").Style(theme.Style(nil)) })
+}
+
+func TestNilThemeColor(t *testing.T) {
+	if got := theme.Color(nil)(); got != (s.Color{}) {
+		t.Fatalf("nil callback set color %v", got)
+	}
+	testkit.New(t, func() { ui.Text("sample").Style(s.TextColor(theme.Color(nil))) })
+}
+
+func TestAdoptedMemoRecipeUpdate(t *testing.T) {
+	fill := ui.NewSignal(s.RGB(255, 0, 0))
+	h := testkit.New(t, func() {
+		theme.AdoptTokens(ui.NewMemo(func() *theme.Tokens {
+			tok := *theme.Resolve(theme.AppearanceLight, false)
+			tok.Recipes.SurfaceCanvas = s.Background(fill.Get())
+			return &tok
+		}))
+		ui.Box().Style(s.Size(s.Fill), theme.Style(func(tok *theme.Tokens) s.Attr {
+			return tok.Recipes.SurfaceCanvas
+		}))
+	}, testkit.WithoutTheme(), testkit.WithSize(80, 80))
+	for _, color := range []s.Color{fill.Peek(), s.RGB(0, 0, 255)} {
+		fill.Set(color)
+		h.Frame()
+		if got := h.Image().RGBAAt(40, 40); got != rgbaOf(color) {
+			t.Fatalf("canvas = %v, want %v", got, color)
+		}
+	}
+}
+
+func TestAdoptOnClick(t *testing.T) {
+	mode := ui.NewSignal(theme.AppearanceDark)
+	var root ui.Reader[*theme.Tokens]
+	h := testkit.New(t, func() {
+		theme.AdoptTokens(ui.NewSignal(theme.Resolve(theme.AppearanceLight, false)))
+		root = theme.TokensOf()
+		ui.Button("Switch").OnClick(func() { theme.Adopt(mode) })
+	}, testkit.WithoutTheme())
+	h.MustClick("Switch")
+	h.Frame()
+	if root.Peek().Surface.Canvas != theme.Resolve(theme.AppearanceDark, false).Surface.Canvas {
+		t.Fatal("click did not switch the window theme")
+	}
+}
+
+func TestAdoptedMemoPendingRefresh(t *testing.T) {
+	var src *ui.AsyncSource[*theme.Tokens]
+	var pending bool
+	h := testkit.New(t, func() {
+		input, source := ui.NewAsyncSource[*theme.Tokens]()
+		src = source
+		theme.AdoptTokens(ui.NewMemo(input.Get))
+		ui.Column().Children(func() {
+			root := theme.TokensOf()
+			ui.Watch(func() bool { return ui.IsPending(func() { _ = root.Get() }) }, func(v, _ bool) { pending = v })
+		})
+	}, testkit.WithoutTheme())
+	src.Resolve(theme.Resolve(theme.AppearanceLight, false))
+	h.Frame()
+	src.SetPending()
+	h.Frame()
+	if !pending {
+		t.Fatal("child did not see the pending refresh")
+	}
+	src.Resolve(theme.Resolve(theme.AppearanceDark, false))
+	h.Frame()
+	if pending {
+		t.Fatal("child still pending after refresh")
+	}
+}

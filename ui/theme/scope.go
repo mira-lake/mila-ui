@@ -293,6 +293,9 @@ func ResolveOptions(opts AppearanceOptions, reduceTransparency bool) *Tokens {
 // accessibility preferences (HighContrast and ReduceTransparency). It sets the
 // native 20-color theme synchronously on mount via ui.Untrack so Frame 1
 // renders without flash, and keeps it synchronized on subsequent updates.
+// A memo providing mode must not read this window's root TokensOf reader.
+// To derive a subtree theme, capture the enclosing TokensOf reader first
+// and pass a memo based on it to WithTokens.
 func Adopt(mode ui.Reader[AppearanceMode]) *ui.Memo[*Tokens] {
 	c := ui.Current()
 	nilMode := readers.IsNil(mode)
@@ -358,6 +361,9 @@ func mountAppearance(app any) *ui.Memo[*Tokens] {
 // Replacing the native palette with an equal copy preserves this reader's
 // semantic colors. A window may follow another window's root reader. An
 // adoption that would close a cycle leaves the existing binding intact.
+// A memo providing tokens must not read this window's root TokensOf reader,
+// even conditionally. For a derived subtree, capture the enclosing TokensOf
+// reader before calling WithTokens and use it in the subtree's memo.
 func AdoptTokens(tokens ui.Reader[*Tokens]) {
 	adoptTokens(tokens, true)
 }
@@ -818,6 +824,9 @@ func TokensOf() ui.Reader[*Tokens] {
 // reactive s.Dynamic attribute. Prefer returning precompiled tok.Recipes.*
 // bundles so MyGo interns each style once across all instances.
 func Style(fn func(*Tokens) s.Attr) s.Attr {
+	if fn == nil {
+		return s.Attr{}
+	}
 	return styleFrom(TokensOf(), fn)
 }
 
@@ -831,6 +840,9 @@ func styleFrom(tok ui.Reader[*Tokens], fn func(*Tokens) s.Attr) s.Attr {
 // single-property color bindings such as s.Background(theme.Color(...)) or
 // s.TextColor(theme.Color(...)).
 func Color(fn func(*Tokens) s.Color) func() s.Color {
+	if fn == nil {
+		return func() s.Color { return s.Color{} }
+	}
 	tok := TokensOf()
 	return func() s.Color {
 		return fn(tok.Get())
