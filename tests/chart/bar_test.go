@@ -891,6 +891,55 @@ func TestDenseBarsRemainVisible(t *testing.T) {
 		if ink < 10000 {
 			t.Errorf("horizontal=%v: only %d bar pixels", horizontal, ink)
 		}
+		state.Inspect("0")
+		tt.Frame()
+		first, ok := tt.AccessNamed("0, Usage: -10")
+		if !ok {
+			t.Fatal("missing first bar")
+		}
+		point := first.Bounds.Center()
+		c := tt.Image().RGBAAt(int(point.X), int(point.Y))
+		if c.R < 240 || c.B < 240 || c.G > 20 {
+			t.Errorf("horizontal=%v: selected bar covered at %v: %v", horizontal, point, c)
+		}
+		state.Inspect("")
 		tt.Close()
+	}
+}
+
+func TestDenseGroupedBarsKeepLegendHighlight(t *testing.T) {
+	const n = 1000
+	data := chart.BarChartSnapshot{
+		Categories: make([]chart.BarChartCategory, n),
+		Series: []chart.BarChartSeries{
+			{ID: "a", Label: "First", Color: style.RGB(255, 0, 255), Values: make([]float64, n)},
+			{ID: "b", Label: "Second", Color: style.RGB(0, 255, 0), Values: make([]float64, n)},
+		},
+	}
+	for i := range n {
+		id := fmt.Sprint(i)
+		data.Categories[i] = chart.BarChartCategory{ID: id, Label: id}
+		data.Series[0].Values[i], data.Series[1].Values[i] = 10, 10
+	}
+	var state chart.BarChartState
+	if err := state.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{Mode: chart.BarGrouped, HideValueAxis: true})
+	}, 508, 400)
+	legend, ok := tt.AccessByRole(ui.RoleToggleButton, "First")
+	if !ok {
+		t.Fatal("missing legend")
+	}
+	tt.MoveTo(legend.Bounds.Center())
+	tt.Frame()
+	first, ok := tt.AccessNamed("0, First: 10")
+	if !ok {
+		t.Fatal("missing bar")
+	}
+	p := first.Bounds.Center()
+	if c := tt.Image().RGBAAt(int(p.X), int(p.Y)); c.R < 240 || c.B < 240 || c.G > 20 {
+		t.Errorf("highlighted series covered at %v: %v", p, c)
 	}
 }

@@ -341,8 +341,7 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 		negInk = paintutil.Color(p.Theme(), o.NegativeColor)
 	}
 	scale := p.Scale()
-	for i := range m.items {
-		v := m.items[i]
+	draw := func(v *barMark) {
 		x, y := v.at(q)
 		box := ui.Rect{X: chart.X(r, min(x.Lo, x.Hi)), Y: chart.Y(r, max(y.Lo, y.Hi)), W: r.W * (max(x.Lo, x.Hi) - min(x.Lo, x.Hi)), H: r.H * (max(y.Lo, y.Hi) - min(y.Lo, y.Hi))}
 		// Rasterization rounds both edges independently. Keep a subpixel
@@ -368,8 +367,8 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 				box.H = size
 			}
 			if v.target {
-				scale := max(float32(1), p.Scale())
-				snap := func(x float32) float32 { return float32(math.Round(float64(x*scale))) / scale }
+				snapScale := max(float32(1), scale)
+				snap := func(x float32) float32 { return float32(math.Round(float64(x*snapScale))) / snapScale }
 				if v.horizontal {
 					box.X = snap(box.X)
 					box.W = snap(size)
@@ -378,7 +377,7 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 					box.H = snap(size)
 				}
 				p.Fill(box, t.Chart.Threshold, snap(size)/2)
-				continue
+				return
 			}
 			// A zero on the plot boundary must keep its full hairline inside the clip.
 			if v.horizontal {
@@ -400,7 +399,7 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 		color = themerecipe.ChartBarFill(t, color, dimSeries, selected >= 0 && selected != v.index)
 		if v.zero {
 			p.Fill(box, color, theme.RadiusPill)
-			continue
+			return
 		}
 		var radii [4]float32
 		mask := v.corners
@@ -410,6 +409,39 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 			}
 		}
 		p.FillRadii(box, radii, color)
+	}
+
+	// When multiple bars share a device pixel, paint the dimmed bars
+	// first. Leave target indicators above both groups.
+	layered := false
+	if selected >= 0 || highlight != "" {
+		extent := r.W
+		if o.Horizontal {
+			extent = r.H
+		}
+		span := m.band.Band(0)
+		if o.Mode == BarGrouped {
+			span = chartcore.GroupedCategorySpan(span, 0, s.VisibleCount())
+		}
+		layered = (span.Hi-span.Lo)*extent*scale < 1
+	}
+	dimmed := func(v *barMark) bool {
+		return !v.target && (selected >= 0 && selected != v.index ||
+			highlight != "" && !v.zero && seriesList[v.series].ID != highlight)
+	}
+	if layered {
+		for i := range m.items {
+			v := &m.items[i]
+			if dimmed(v) {
+				draw(v)
+			}
+		}
+	}
+	for i := range m.items {
+		v := &m.items[i]
+		if !layered || !dimmed(v) {
+			draw(v)
+		}
 	}
 }
 
