@@ -12,7 +12,10 @@ import (
 )
 
 func TestSwipeDismiss(t *testing.T) {
-	for _, mode := range []string{"delete", "title", "longSwipe", "tallTitle"} {
+	for _, mode := range []string{
+		"delete", "title", "longSwipe", "tallTitle", "tap",
+		"titleHorizontal", "deleteHorizontal", "titleDiagonal", "deleteDiagonal",
+	} {
 		t.Run(mode, func(t *testing.T) {
 			st := nc.NewState()
 			items := unreadSnapshot(26)
@@ -50,12 +53,28 @@ func TestSwipeDismiss(t *testing.T) {
 			if !b.Expanded || b.Offscreen || len(ids) != 0 {
 				t.Fatal("tap failed")
 			}
-			if mode == "delete" || mode == "longSwipe" {
+			if strings.HasPrefix(mode, "delete") || mode == "longSwipe" || mode == "tap" {
 				b = btn("Delete")
 			}
 
 			p = b.Bounds.Center()
-			p.Y += 9
+			if mode == "tap" {
+				h.FingerDown(p)
+				h.FingerUp(p)
+				if len(ids) != 1 || ids[0] != items[2].ID {
+					t.Errorf("tap removed %v", ids)
+				}
+				return
+			}
+			dx, dy := float32(0), float32(-4.5)
+			if strings.HasSuffix(mode, "Horizontal") {
+				dx, dy = 4.5, 0
+			}
+			if strings.HasSuffix(mode, "Diagonal") {
+				dx, dy = 4.5, -1.5
+			}
+			p.X -= 2 * dx
+			p.Y -= 2 * dy
 			y := btn(items[1].Title).UnclippedBounds.Y
 			n := 4
 			if mode == "longSwipe" {
@@ -64,16 +83,17 @@ func TestSwipeDismiss(t *testing.T) {
 
 			h.FingerDown(p)
 			for range n {
-				p.Y -= 4.5
+				p.X += dx
+				p.Y += dy
 				h.FingerMove(p)
 			}
-			dy := y - btn(items[1].Title).UnclippedBounds.Y
+			scroll := y - btn(items[1].Title).UnclippedBounds.Y
 			h.FingerUp(p)
 			h.Advance(time.Second)
 
 			after := btn(title)
-			if len(ids) > 0 || !after.Expanded || dy < 1 {
-				t.Errorf("scroll=%g removed=%v expanded=%t", dy, ids, after.Expanded)
+			if len(ids) > 0 || !after.Expanded || dx == 0 && scroll < 1 {
+				t.Errorf("scroll=%g removed=%v expanded=%t", scroll, ids, after.Expanded)
 			}
 		})
 	}

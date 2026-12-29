@@ -11,7 +11,7 @@ import (
 )
 
 func TestOffscreenEnter(t *testing.T) {
-	for _, mode := range []string{"reorder", "filter"} {
+	for _, mode := range []string{"reorder", "filter", "immediateFilter", "tab"} {
 		t.Run(mode, func(t *testing.T) {
 			st := nc.NewState()
 			items := unreadSnapshot(26)
@@ -30,9 +30,11 @@ func TestOffscreenEnter(t *testing.T) {
 					},
 				})
 			}, testkit.WithSize(360, 420))
-			h.Advance(time.Second)
+			if mode == "reorder" || mode == "filter" {
+				h.Advance(time.Second)
+			}
 			target := items[0]
-			if mode == "filter" {
+			if mode != "reorder" {
 				target = items[len(items)-1]
 			}
 			for i := 0; i < 90 && !h.Focused(target.Title); i++ {
@@ -43,7 +45,13 @@ func TestOffscreenEnter(t *testing.T) {
 			}
 			h.Key(0, ui.KeyTab)
 			h.Key(0, ui.KeyTab)
-			h.Advance(time.Second)
+			if mode == "tab" {
+				h.Key(0, ui.KeyEnter)
+				if len(removed) != 1 || removed[0] != target.ID {
+					t.Errorf("Tab then Enter removed %v", removed)
+				}
+				return
+			}
 			if a := h.MustAccessByRole(ui.RoleButton, "Delete"); !a.Focused || a.Offscreen {
 				t.Fatal("delete button not focused in view")
 			}
@@ -54,7 +62,9 @@ func TestOffscreenEnter(t *testing.T) {
 			} else {
 				st.SetUnreadOnly(true)
 			}
-			h.Advance(time.Second)
+			if mode != "immediateFilter" {
+				h.Advance(time.Second)
+			}
 			h.Key(0, ui.KeyEnter)
 			if len(removed) != 0 {
 				t.Fatalf("Enter removed %v after %s", removed, mode)

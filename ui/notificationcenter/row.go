@@ -113,8 +113,8 @@ func (v *inbox) renderRow(r *rowState, enter bool) {
 				}
 				return rowDescription(unread, it)
 			}).Expanded(r.expanded)
-			row.disclosure = b.DragAxis(s.Horizontal)
-			bindActivate(b, nil, available, func() {
+			row.disclosure = b
+			bindActivate(b, true, nil, available, func() {
 				expand := !r.expanded.Peek()
 				v.reveal = nil
 				r.expanded.Set(expand)
@@ -141,10 +141,8 @@ func (v *inbox) renderRow(r *rowState, enter bool) {
 				})).DimDisabled(false)
 			visible := overlay.ApplyActionReveal(root, toolbar, overlay.ActionRevealOptions{HoveredReader: hover, ReduceMotion: true})
 			toolbar.AccessHidden(func() bool { return !visible.Get() })
-			// A retained row can keep focus after a reorder scrolls its actions out of view.
-			inView := toolbar.InView(ui.InViewOptions{})
 			toolbar.Children(func() {
-				v.renderActions(r, row, func() bool { return visible.Peek() && inView.Peek() && available() })
+				v.renderActions(r, row, func() bool { return visible.Peek() && available() })
 			})
 		})
 		ui.Show(func() bool { return item().Detail != "" }, func() { v.renderDetail(r, item) })
@@ -198,10 +196,12 @@ func (v *inbox) renderHeader(item func() *Item, expanded ui.Reader[bool]) {
 
 func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) {
 	item := row.item.Get
+	// A retained row can keep focus after its actions scroll out of view.
+	canAct := func(b ui.Element) func() bool { return func() bool { return !b.Shown().Empty() && available() } }
 	icon := func(label func() string, glyph func() *ui.SVG, disabled func() bool) ui.Element {
 		face := v.quiet()
 		face.IconOnly = true
-		return button.Button(label, button.Options{Style: face, Icon: glyph}).DragAxis(s.Horizontal).Disabled(disabled).Style(s.Size(24), s.Padding(0), theme.Style(func(t *theme.Tokens) s.Attr {
+		return button.Button(label, button.Options{Style: face, Icon: glyph}).Disabled(disabled).Style(s.Size(24), s.Padding(0), theme.Style(func(t *theme.Tokens) s.Attr {
 			return s.Of(s.Radius(t.Radius.Control), s.TextColor(t.Text.Muted),
 				s.Hover(s.TextColor(t.Text.Primary)), s.Focused(s.TextColor(t.Text.Primary)), s.Disabled(s.TextColor(t.Disabled.Icon)))
 		}))
@@ -213,15 +213,15 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 		}
 		return v.labels.Get().markRead
 	}, func() *ui.SVG { return readIcon(item().Read) }, noIntent)
-	bindActivate(mark, func() uint64 {
+	bindActivate(mark, true, func() uint64 {
 		return v.state.snapshot.Peek().rows[r.id].readRevision
-	}, available, func() {
+	}, canAct(mark), func() {
 		if current, ok := v.state.visible(r); ok && !noIntent() {
 			v.opts.OnIntent(Intent{IDs: []string{r.id}, Read: !current.Read})
 		}
 	})
 	dismiss := icon(func() string { return v.labels.Get().dismiss }, icons.X, noIntent)
-	bindActivate(dismiss, nil, available, func() {
+	bindActivate(dismiss, true, nil, canAct(dismiss), func() {
 		if !noIntent() {
 			v.opts.OnIntent(Intent{IDs: []string{r.id}, Remove: true})
 		}
@@ -232,7 +232,7 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 		}
 		return v.labels.Get().view
 	}, icons.ArrowUpRight, func() bool { return v.opts.OnAction == nil || item().Action == "" })
-	bindActivate(row.view, nil, available, func() {
+	bindActivate(row.view, true, nil, canAct(row.view), func() {
 		if it, ok := v.state.visible(r); ok && it.Action != "" && v.opts.OnAction != nil {
 			v.opts.OnAction(r.id)
 		}

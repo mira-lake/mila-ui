@@ -24,8 +24,13 @@ const passiveClick clickMode = rootClick + 1
 // GuardPassiveRelease guards a native control without installing OnPointer,
 // which would take vertical drags away from the surrounding scroll view.
 // It uses the control's input observer and consumes a rejected click once.
-func GuardPassiveRelease(btn ui.Element) func() bool {
-	guard := newPressGuard(btn, passiveClick, nil, nil)
+// An optional capture snapshots the target on pointer or Space press.
+func GuardPassiveRelease(btn ui.Element, capture ...func() func() bool) func() bool {
+	var snapshot func() func() bool
+	if len(capture) > 0 {
+		snapshot = capture[0]
+	}
+	guard := newPressGuard(btn, passiveClick, snapshot, nil)
 	return func() bool { return guard.consumeBlocked() }
 }
 
@@ -56,40 +61,6 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 			p.valid = ui.Untrack(capture)
 		}
 		return p
-	}
-	if mode == passiveClick {
-		g.observePassive(c, begin)
-		return g
-	}
-	observe := func(ev ui.InputEvent) {
-		if ev.Button != 0 {
-			return
-		}
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			g.pointer = begin()
-			g.pointer.observed = true
-		case ui.InputPointerUp:
-			g.pointer.released = !ev.Canceled
-			g.pointer.canceled = ev.Canceled
-		}
-	}
-	if mode == childClick || mode == childFocusClick {
-		// Leave the native observer slot free. Keep the leaf in normal
-		// stacking order so controls mounted on top still receive capture.
-		leaf, _ = observeReleaseLeaf(c, btn, func(host ui.Element) (ui.Element, bool) {
-			return paintutil.PassiveLeaf(host, childObserverStyle)
-		}, observe)
-	} else {
-		leaf, _ = observeReleaseWithLeaf(btn, observe)
-	}
-	if mode == focusClick || mode == childFocusClick {
-		// Focus can leave and return within one update batch.
-		btn.OnFocus(func(focused bool) {
-			if !focused && g.pointer.focused {
-				g.pointer.active = false
-			}
-		})
 	}
 	if capture != nil || unavailable != nil {
 		// Pointer and Space share one native pressed bit. A second press
@@ -134,6 +105,40 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 				g.space = press{}
 			}
 		}, nil)
+	}
+	if mode == passiveClick {
+		g.observePassive(c, begin)
+		return g
+	}
+	observe := func(ev ui.InputEvent) {
+		if ev.Button != 0 {
+			return
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			g.pointer = begin()
+			g.pointer.observed = true
+		case ui.InputPointerUp:
+			g.pointer.released = !ev.Canceled
+			g.pointer.canceled = ev.Canceled
+		}
+	}
+	if mode == childClick || mode == childFocusClick {
+		// Leave the native observer slot free. Keep the leaf in normal
+		// stacking order so controls mounted on top still receive capture.
+		leaf, _ = observeReleaseLeaf(c, btn, func(host ui.Element) (ui.Element, bool) {
+			return paintutil.PassiveLeaf(host, childObserverStyle)
+		}, observe)
+	} else {
+		leaf, _ = observeReleaseWithLeaf(btn, observe)
+	}
+	if mode == focusClick || mode == childFocusClick {
+		// Focus can leave and return within one update batch.
+		btn.OnFocus(func(focused bool) {
+			if !focused && g.pointer.focused {
+				g.pointer.active = false
+			}
+		})
 	}
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		if !g.alive {
