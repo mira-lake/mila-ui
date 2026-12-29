@@ -123,7 +123,7 @@ func (st *cardController) wireInput(c *ui.Context, anchor ui.Element) {
 	// Cleanup releases scope ownership, pending dwell, element/context handles,
 	// and fires OnOpenChange(false) when the trigger unmounts while open.
 	ui.OnCleanup(func() {
-		wasOpen := st.openSig.Peek()
+		wasOpen := st.opening || st.openSig.Peek()
 		onOpenChange := st.opts.OnOpenChange
 		warmWin := resolveDuration(st.opts.WarmWindow, DefaultWarmWindow)
 		scope := st.scope
@@ -441,7 +441,7 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 			}
 			hadFocus := st.opts.Interactive && ui.Untrack(panel.FocusWithin)
 			st.dismiss(false)
-			if hadFocus && anchor.Valid() && !st.effectiveDisabled() {
+			if hadFocus && st.alive && anchor.Valid() && !st.effectiveDisabled() {
 				st.focusSuppressed = true
 				st.suppressNextFocusPreview = true
 				if c := st.cWeak.Value(); c != nil {

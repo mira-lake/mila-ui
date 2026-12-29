@@ -184,3 +184,48 @@ func TestHoverCardRemountKeepsHostKeyOrder(t *testing.T) {
 		t.Fatalf("unexpected key order after remount: %v", order)
 	}
 }
+
+func TestHoverCardUnmountInCallback(t *testing.T) {
+	for _, phase := range []string{"open", "escape"} {
+		t.Run(phase, func(t *testing.T) {
+			show := ui.NewSignal(true)
+			var events []bool
+			var retired bool
+			var inner ui.Element
+			h := testkit.New(t, func() {
+				anchor := ui.Button("Anchor")
+				ui.Show(show, func() {
+					hovercard.HoverCard(anchor, hovercard.Options{OpenDelay: time.Millisecond, Interactive: true,
+						Disabled: func() bool {
+							if retired {
+								t.Error("read disabled after unmount")
+							}
+							return false
+						},
+						OnOpenChange: func(open bool) {
+							if retired {
+								t.Error("notification after unmount")
+							}
+							events = append(events, open)
+							if open == (phase == "open") {
+								show.Set(false)
+								ui.Flush()
+								retired = true
+							}
+						},
+					}, func() { inner = ui.Button("Inside") })
+				})
+			}, testkit.WithSize(540, 360))
+			moveToHoverTrigger(t, h, "Anchor")
+			h.Advance(time.Second)
+			if phase == "escape" {
+				inner.Focus()
+				h.Frame()
+				h.Key(0, ui.KeyEscape)
+			}
+			if !retired || !slices.Equal(events, []bool{true, false}) {
+				t.Fatalf("retired %t, events %v", retired, events)
+			}
+		})
+	}
+}

@@ -291,6 +291,7 @@ type cardController struct {
 
 	scroll *ui.ScrollState
 
+	opening       bool
 	openSig       *ui.Signal[bool]
 	exitingSig    *ui.Signal[bool]
 	mountedPanel  ui.Element
@@ -515,7 +516,7 @@ func (st *cardController) dismiss(instantExit bool) {
 
 func (st *cardController) tryOpen(byFocus bool) {
 	c := st.cWeak.Value()
-	if c == nil || !st.alive || st.openSig.Peek() || st.dismissed {
+	if c == nil || !st.alive || st.opening || st.openSig.Peek() || st.dismissed {
 		return
 	}
 	if !st.avail.Peek().CanAct() || st.effectiveDisabled() {
@@ -574,10 +575,15 @@ func (st *cardController) tryOpen(byFocus bool) {
 	// Notify OnOpenChange(true) before mounting content so calling Scope.Dismiss
 	// inside OnOpenChange aborts synchronously without building content.
 	if st.opts.OnOpenChange != nil {
+		st.opening = true
 		st.opts.OnOpenChange(true)
+		st.opening = false
+		if !st.alive {
+			return
+		}
 	}
 	lost := owner != nil && !owner.owns(st.token)
-	if lost || !st.alive || !st.avail.Peek().CanAct() || st.effectiveDisabled() {
+	if lost || !st.avail.Peek().CanAct() || st.effectiveDisabled() {
 		st.openedByFocus = false
 		if lost {
 			st.dismissed = true
