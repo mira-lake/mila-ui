@@ -200,7 +200,10 @@ func (s *State) Open(item Item) Request {
 	}
 	req := s.core.Open(toCoreOrigin(item.Origin))
 	s.item = item
-	s.focus = &focusReturn{trigger: item.Trigger}
+	if s.focus == nil {
+		s.focus = &focusReturn{}
+	}
+	s.focus.trigger = item.Trigger
 	s.committedW, s.committedH = ui.ImageSize(item.Image)
 	s.contentRev++
 	s.bumpAll()
