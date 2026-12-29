@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -166,7 +167,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		if live.index != nil {
 			// Revalidate against the latest query without resampling the
 			// index or resolving entries before the target.
-			if cur := project.Peek(); cur != nil && cur.rows != nil {
+			if cur := project.Peek(); cur != nil && cur.rows != nil && (!o.Search || cur.query == kernelbase.NormalizeQuery(querySig.Peek())) {
 				return cur.rows, live.excludeReverted
 			}
 			return &entrySnapshot{}, live.excludeReverted
