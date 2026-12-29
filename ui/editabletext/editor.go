@@ -769,7 +769,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 		}
 		if st.editing {
 			// Scrolling can clip a live editor without moving focus.
-			if nextInView || (st.sawFocus && nextFocusWithin) {
+			if nextInView || (sawInView && st.sawFocus && nextFocusWithin) {
 				stopHiddenCheck()
 			} else if sawInView || c.Now() != mountTime {
 				stopHiddenCheck()

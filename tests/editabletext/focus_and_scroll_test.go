@@ -128,6 +128,7 @@ func TestEditableTextOffscreenMountRetiresAfterSameTurnWatchRerun(t *testing.T) 
 		t.Fatal("ReplaceDraft rejected matching source ID")
 	}
 	h.Frame()
+	src.Notify()
 	h.Frame()
 	if state.Editing() {
 		t.Fatal("offscreen-mounted editing EditableText escaped first-frame retirement after same-turn Watch rerun")
