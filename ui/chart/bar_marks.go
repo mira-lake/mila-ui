@@ -2,6 +2,7 @@ package chart
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -353,7 +354,7 @@ func (m *barMarks) draw(positions *barPositions, p *ui.Painter, r ui.Rect, q flo
 	scale := p.Scale()
 	draw := func(v *barMark) {
 		box := v.box(r, q, scale)
-		if len(positions.moving) > 0 && !v.target && !v.zero && !v.hairline {
+		if len(positions.moving) > 0 && !v.target && !v.hairline {
 			positions.hits = append(positions.hits, paintedBar{box, v.index})
 		}
 		if v.target || v.hairline && ((v.horizontal && box.W < 1) || (!v.horizontal && box.H < 1)) {
@@ -450,11 +451,12 @@ func (m *barMarks) draw(positions *barPositions, p *ui.Painter, r ui.Rect, q flo
 // Retain the last painted category positions independently of the model pool.
 // Only reorders and changes in category count require a linear hit test.
 type barPositions struct {
-	layout uint64
-	moving []float32
-	plot   ui.Rect
-	scale  float32
-	hits   []paintedBar
+	layout    uint64
+	moving    []float32
+	plot      ui.Rect
+	scale     float32
+	unordered bool
+	hits      []paintedBar
 }
 
 type paintedBar struct {
@@ -498,4 +500,5 @@ func (b *barPositions) sample(m *barMarks, q float32, layout uint64, plot ui.Rec
 			b.moving[i] = m.bandAt(i, q).Mid()
 		}
 	}
+	b.unordered = !slices.IsSorted(b.moving)
 }

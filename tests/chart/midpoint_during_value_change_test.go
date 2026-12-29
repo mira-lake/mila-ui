@@ -29,9 +29,16 @@ func TestChartMidpointDuringValueChange(t *testing.T) {
 				width = 300
 				inspected = sp.InspectedID
 			}
-			replace := func(y float64) {
+			replace := func(y float64, extra bool) {
 				var err error
-				if kind == "sparkbar" {
+				if extra && kind == "sparkbar" {
+					err = sp.Replace(chart.SparklineSnapshot{Points: []chart.SparklinePoint{{ID: "l", Value: 1}, {ID: "a", Value: y}, {ID: "b", Value: 2}, {ID: "r", Value: 1}}})
+				} else if extra {
+					err = s.Replace(chart.LineChartSnapshot{
+						Points: []chart.LineChartPoint{{ID: "l"}, {ID: "x", X: 4}, {ID: "a", X: 9}, {ID: "b", X: 29}, {ID: "z", X: 34}, {ID: "r", X: 38}},
+						Series: []chart.LineChartSeries{{ID: "s", Values: []float64{1, 1, y, 2, 1, 1}}},
+					})
+				} else if kind == "sparkbar" {
 					err = sp.Replace(chart.SparklineSnapshot{Points: []chart.SparklinePoint{{ID: "a", Value: y}, {ID: "b", Value: 2}}})
 				} else {
 					err = s.Replace(chart.LineChartSnapshot{
@@ -43,7 +50,7 @@ func TestChartMidpointDuringValueChange(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			replace(1)
+			replace(1, false)
 			h := testkit.New(t, func() {
 				switch kind {
 				case "line":
@@ -63,7 +70,7 @@ func TestChartMidpointDuringValueChange(t *testing.T) {
 			p := ui.Point{X: bounds.Center().X, Y: 80}
 			h.MoveTo(p)
 			first := inspected()
-			replace(3)
+			replace(3, false)
 			h.Frame()
 			started := h.Now()
 			h.Advance(19 * time.Millisecond)
@@ -82,6 +89,20 @@ func TestChartMidpointDuringValueChange(t *testing.T) {
 			click()
 			if first != "a" || before != "a" || len(got) != 2 || got[0] != "a" || got[1] != "a" {
 				t.Fatalf("p=%v elapsed=%v hover=%q before=%q activated=%q want [a a]", p, elapsed, first, before, got)
+			}
+			for _, extra := range []bool{true, false} {
+				replace(3, extra)
+				h.Frame()
+				// Let the entering bars pass the existing points first.
+				h.Advance(120 * time.Millisecond)
+				got = nil
+				h.Press(p, 0)
+				down := inspected()
+				h.Advance(time.Second)
+				h.Release(p)
+				if down != "a" || len(got) != 1 || got[0] != "a" {
+					t.Fatalf("extra=%t pressed=%q activated=%v", extra, down, got)
+				}
 			}
 		})
 	}

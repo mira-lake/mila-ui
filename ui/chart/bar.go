@@ -564,7 +564,7 @@ func (state *BarChartState) bindBarInput(area ui.Element, disabled ui.Reader[boo
 			markHit = positions.markHit(e.x, e.y)
 		}
 		res := chartcore.StepBarSelection(&st, s.SelectedIndex(), centers, func(i int) string { return s.Points()[i].ID }, chartcore.BarSelectInput{
-			MarkHit: markHit, Unordered: len(positions.moving) != 0, CategoriesRev: state.layoutRevision(), Horizontal: o.Horizontal, Interactive: !e.off, Over: e.over, Moved: e.moved, Held: e.held, Pressed: e.press, PressedInside: e.over, Clicked: e.click, LocalX: e.x, LocalY: e.y, BoundsW: e.w, BoundsH: e.h, Key: e.key, Activatable: o.OnActivate != nil,
+			MarkHit: markHit, Unordered: positions.unordered, CategoriesRev: state.layoutRevision(), Horizontal: o.Horizontal, Interactive: !e.off, Over: e.over, Moved: e.moved, Held: e.held, Pressed: e.press, PressedInside: e.over, Clicked: e.click, LocalX: e.x, LocalY: e.y, BoundsW: e.w, BoundsH: e.h, Key: e.key, Activatable: o.OnActivate != nil,
 		})
 		s.SetSelectedIndex(res.Selected)
 		*ptrPos = barPointerPos{owned: res.PointerOwned, x: e.x, y: e.y}
