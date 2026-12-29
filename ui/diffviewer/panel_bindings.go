@@ -107,6 +107,7 @@ type viewerMount struct {
 	cleanup    runtime.Cleanup
 	layout     editor.DiffLayout
 	resetOther bool
+	cursor     int
 	selection  editor.DiffLineRange
 	selected   bool
 	scroll     float64
@@ -153,15 +154,14 @@ func (v *viewer) claim() *viewerMount {
 			if r, ok := d.SelectedLines(); ok && m.selected && r == m.selection {
 				d.SetSelectedLines(editor.DiffLineRange{}, false)
 			}
-			if d.Layout != m.layout || d.ScrollY() == m.scroll {
+			if y := d.ScrollY(); y != 0 && y == m.scroll && d.Cursor() == m.cursor {
 				d.SetScrollY(0)
 			}
 			v.resetOther = true
-		} else if m.resetOther {
-			if d.Layout == m.layout {
-				v.resetOther = true
-			} else {
-				d.SetScrollY(0)
+		} else {
+			v.resetOther = m.resetOther
+			if d.Layout != m.layout {
+				v.enterLayout()
 			}
 		}
 	}
@@ -183,7 +183,7 @@ func (v *viewer) detach(m *viewerMount) {
 	m.old, m.new = weak.Make(cfg.old), weak.Make(cfg.new)
 	m.layout, m.resetOther = cfg.layout, v.resetOther
 	m.selection, m.selected = v.d.SelectedLines()
-	m.scroll = v.d.ScrollY()
+	m.scroll, m.cursor = v.d.ScrollY(), v.d.Cursor()
 	m.cleanup = runtime.AddCleanup(v.d, forgetMount, key)
 }
 
