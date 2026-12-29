@@ -225,6 +225,7 @@ type State struct {
 	hasLastWide          bool
 	narrowTreeView       bool
 	narrowTreeJustOpened bool
+	treeWasSwap          bool
 	wasEmptyDoc          bool
 	hasWasEmptyDoc       bool
 	treeFocusPending     bool
@@ -462,6 +463,7 @@ func (s *State) releasePanel() {
 	s.Markdown.Dismiss()
 	s.ImageViewer.Dismiss()
 	s.previewKey = filesPreviewKey{}
+	s.treeWasSwap = false
 	s.narrowTreeView = false
 	s.narrowTreeJustOpened = false
 	s.treeFocusPending = false

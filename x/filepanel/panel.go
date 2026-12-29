@@ -225,6 +225,9 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			state.pathMenuOpen = false
 		}
 
+		if !narrowTreeSwap {
+			state.treeWasSwap = false
+		}
 		if treeVisible && (prior == nil || !prior.treeVisible || prior.narrowTreeSwap != narrowTreeSwap) {
 			syncFilesTreeState(state, prefs, d, narrowTreeSwap)
 		}
@@ -455,6 +458,19 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				if bodyMode == 0 {
 					inlineTree := ui.Column().Key("tree-inline").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
 					bindTreeInView(inlineTree)
+					// Enter can replace the entire tree. Keep keyboard shortcuts local
+					// unless the host has already chosen a new focus target.
+					mount.ObserveInput(inlineTree, func(ev ui.InputEvent) {
+						if ev.Kind != ui.InputKeyDown || ev.Key != ui.KeyEnter || ev.Mods != 0 {
+							return
+						}
+						gen := state.rootGeneration
+						c.Post(func() {
+							if !inlineTree.Valid() && root.Valid() && gen == state.rootGeneration && !c.Root().FocusWithin() && !c.FocusInOverlay() {
+								state.treeToggleHandle.Focus(ui.FocusOptions{PreventScroll: true})
+							}
+						})
+					})
 					inlineTree.Children(func() {
 						renderFilesTreePane(state, prefs, snapMemo, o, currentRoot)
 					})
