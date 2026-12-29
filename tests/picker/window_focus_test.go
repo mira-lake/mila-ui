@@ -182,3 +182,32 @@ func TestRejectedInlineClickKeepsTagFocus(t *testing.T) {
 		t.Errorf("rejected click changed selection or focus, selected=%v", ids.Peek())
 	}
 }
+
+func TestTreeFocusAcrossConsecutiveUpdates(t *testing.T) {
+	for _, multi := range []bool{false, true} {
+		for _, n := range []int{128, 129} {
+			t.Run("multi="+strconv.FormatBool(multi)+"/rows="+strconv.Itoa(n), func(t *testing.T) {
+				nodes := ui.NewSignalFunc(windowTreeNodes(n), nil)
+				opts := picker.TreeSelectOptions{Label: prop.Str("Choices")}
+				h := testkit.New(t, func() {
+					if multi {
+						picker.TreeMultiSelect(ui.NewSignalFunc([]string(nil), nil), nil, nodes, picker.TreeMultiSelectOptions{TreeSelectOptions: opts})
+					} else {
+						picker.TreeSelect(ui.NewSignal(""), nil, nodes, opts)
+					}
+				}, testkit.WithSize(360, 400))
+				pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choices")
+				h.SettleFrames(3)
+				h.Key(0, ui.KeyDown)
+				h.SettleFrames(3)
+				treeFocused(t, h.Tester, "Row 1")
+				nodes.Set(windowTreeNodes(257 - n))
+				next := windowTreeNodes(257 - n)
+				next[0].Label = "Updated"
+				nodes.Set(next)
+				h.SettleFrames(4)
+				treeFocused(t, h.Tester, "Row 1")
+			})
+		}
+	}
+}

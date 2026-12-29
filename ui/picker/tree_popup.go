@@ -684,15 +684,9 @@ func mountTreeSelect(
 						}
 						focusRow(target, keyHighlightSig.Peek())
 					}
-					if replaced {
-						// A kept row first acquires its element during list layout.
-						cancelFocusLayout = mount.AfterFirstLayout(func() {
-							cancelFocusLayout = nil
-							restoreFocus()
-						})
-					} else {
-						c.Post(restoreFocus)
-					}
+					// The snapshot watch can rerun before layout. Let focusRow
+					// wait for a virtual row outside this watch's lifetime.
+					c.Post(restoreFocus)
 				})
 
 				readShowStatus := func() bool {
