@@ -261,13 +261,16 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 	slices.Sort(roots)
 	roots = slices.Compact(roots)
 	family, _, _ := strings.Cut(f.Code, "-")
+	// A family can span packages. Prefer a unique example control when
+	// the family package supplies none of the rendered controls.
+	familyPkg := packages.familyPackage(family)
 	switch {
-	case packages.familyPackage(family) != "":
-		f.Package = packages.familyPackage(family)
+	case len(f.examples) > 0 && len(rendered) == 1 && !rendered[familyPkg]:
+		f.Package = sortedKeys(rendered)[0]
+	case familyPkg != "":
+		f.Package = familyPkg
 	case len(roots) == 1:
 		f.Package = roots[0]
-	case len(f.examples) > 0 && len(rendered) == 1:
-		f.Package = sortedKeys(rendered)[0]
 	}
 	f.DocPath = f.SourcePath
 	if f.Package != "" {

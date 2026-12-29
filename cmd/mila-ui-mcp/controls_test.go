@@ -338,3 +338,12 @@ func TestExampleSymbolVariants(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderedPackageOverridesUnusedFamily(t *testing.T) {
+	packages := checkoutPackages(t, "ui/button", "ui/holdbutton")
+	f := form{Code: "Button-10"}
+	f.readUsage(nil, nil, packages, galleryExamples{forms: map[string][]string{f.Code: {`holdbutton.Button(confirmed, "Archive", holdbutton.Options{Style: button.Style{}})`}}})
+	if f.Package != "ui/holdbutton" || f.DocPath != "ui/holdbutton/doc.go" {
+		t.Fatalf("package %q doc %q controls %v", f.Package, f.DocPath, f.Controls)
+	}
+}
