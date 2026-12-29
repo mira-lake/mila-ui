@@ -101,7 +101,7 @@ func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[renderedSource], vi
 			}
 		})
 	}
-	if m.d.o.Find && !m.d.o.HideHeader && m.d.o.Streaming != nil {
+	if m.d.o.Find && !m.d.o.HideHeader && m.d.o.Streaming != nil && !viewOpts.ShareSelection {
 		// Give Tab a position to resume from without adding a normal stop.
 		v.Element.Focusable().TabStop(false).FocusRing(false)
 		mount.IgnoreInheritedRepeat(v.Element)

@@ -506,7 +506,7 @@ func (m *readerBodyMount) watchTableFit(root ui.Element) {
 			}
 			m.tablePending.Set(false)
 			if m.mountedTheme.TableMaxColumn != m.d.st.effectiveTheme.TableMaxColumn {
-				m.view.restoreFocus = ui.Untrack(root.FocusWithin)
+				m.captureRetainedSelection()
 				m.themeEpoch.Set(m.themeEpoch.Peek() + 1)
 			}
 		})
