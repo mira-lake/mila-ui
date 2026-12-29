@@ -136,6 +136,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		ReduceTransparency: reduceTransparency,
 		ReduceMotion:       o.ReduceMotion,
 		hasAccentSeed:      true,
+		customAccent:       customAccent || o.Accent.A != 0,
 		accentSeed:         t.Accent,
 		Surface:            surface,
 		Border:             border,

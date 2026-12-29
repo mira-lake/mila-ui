@@ -43,6 +43,8 @@ type findColorPair struct {
 // Anchor, AnchorBlock, LoadImage, CodeBlock, Code, Math, InlineMath, HTML,
 // Block, Reveal, Extensions, ShareSelection) remain on Native. Reader
 // manages Native.Theme and synchronizes Native.WrapCode with WrapCode.
+// Custom blocks inherit the reading surface's decoration color on OLED.
+// Set style.DecorationColor on embedded text to use a different line color.
 type State struct {
 	// Native retains host Markdown callbacks and parser/reveal configuration.
 	Native nativemd.Options

@@ -128,6 +128,7 @@ func buildLinkStyle(tok *theme.Tokens, muted, underline, emptyURL bool) s.Attr {
 				s.TextColor(tok.Disabled.Text),
 				s.Cursor(s.CursorDefault),
 				s.Underline(true),
+				s.DecorationColor(tok.Disabled.Text),
 			)
 		}
 		return s.Of(
@@ -136,25 +137,22 @@ func buildLinkStyle(tok *theme.Tokens, muted, underline, emptyURL bool) s.Attr {
 		)
 	}
 	base, hover := linkInk(tok, muted)
-	disabledAttr := s.Disabled(
-		s.TextColor(tok.Disabled.Text),
-		s.Cursor(s.CursorDefault),
-		s.Underline(underline),
-	)
+	hoverStyle := s.Hover(s.TextColor(hover), s.Underline(true), s.DecorationColor(hover))
 	if underline {
 		return s.Of(
 			s.TextColor(base),
 			s.Underline(true),
-			s.Hover(s.TextColor(hover), s.Underline(true)),
-			s.Pressed(s.TextColor(hover)),
-			disabledAttr,
+			s.DecorationColor(base),
+			hoverStyle,
+			s.Pressed(s.TextColor(hover), s.DecorationColor(hover)),
+			s.Disabled(s.TextColor(tok.Disabled.Text), s.Cursor(s.CursorDefault), s.Underline(true), s.DecorationColor(tok.Disabled.Text)),
 		)
 	}
 	return s.Of(
 		s.TextColor(base),
-		s.Hover(s.TextColor(hover), s.Underline(true)),
+		hoverStyle,
 		s.Pressed(s.TextColor(hover)),
-		disabledAttr,
+		s.Disabled(s.TextColor(tok.Disabled.Text), s.Cursor(s.CursorDefault), s.Underline(false)),
 	)
 }
 

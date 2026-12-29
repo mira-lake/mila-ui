@@ -14,6 +14,7 @@ import (
 
 type markdownStyleKey struct {
 	options             theme.AppearanceOptions
+	link, underline     s.Color
 	overlay             s.Color
 	canvas              ui.Theme
 	codeFace            ui.Theme
@@ -33,6 +34,7 @@ type resolvedReaderPresentation struct {
 	tok        *theme.Tokens
 	theme      *nativemd.Theme
 	body       float32
+	underline  s.Color
 	customMax  bool
 	colorMode  codeblock.CodeColorMode
 	findColors findColorPair
@@ -132,14 +134,20 @@ func (st *State) resolvePresentation(
 		key.hasCustom = true
 	}
 
+	// A named code palette can have a different accent from the reading surface.
+	page, canvas := parentTok, parent
+	if parent.Dark != codeFace.Dark {
+		page = theme.ResolveOptions(app.Options, false)
+		canvas = page.Native
+	}
+	if !key.custom.Link.IsSet() {
+		key.link, key.underline = page.ReadingLink()
+	}
+
 	if st.theme != nil && key == st.key && st.local.Theme != nil {
 		return st.cachedPresentation(st.local.TokensPtr())
 	}
 
-	canvas := parent
-	if parent.Dark != codeFace.Dark {
-		canvas = theme.NewAppearance(app.Options).Theme
-	}
 	face := codeblock.ApplyFace(canvas, codeblock.CodeStyleMila, codeFace.Dark)
 	face.Background = canvas.Background
 	face.Font, face.FontSize, face.Radius, face.Spacing = codeFace.Font, codeFace.FontSize, codeFace.Radius, codeFace.Spacing
@@ -186,6 +194,11 @@ func (st *State) resolvePresentation(
 		}
 	}
 
+	if !key.custom.Link.IsSet() {
+		th.Link = key.link
+		th.LinkUnderline = th.LinkUnderline || key.underline.IsSet()
+	}
+
 	st.key = key
 	st.theme = th
 	return st.cachedPresentation(tok)
@@ -198,6 +211,7 @@ func (st *State) cachedPresentation(tok *theme.Tokens) resolvedReaderPresentatio
 		tok:        tok,
 		theme:      st.theme,
 		body:       st.key.body,
+		underline:  st.key.underline,
 		customMax:  st.key.hasCustom && st.key.custom.TableMaxColumn > 0,
 		colorMode:  st.key.colorMode,
 		findColors: findColorsFor(tok),

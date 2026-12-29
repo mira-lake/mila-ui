@@ -77,6 +77,26 @@ func (tok *Tokens) FilledSurface() s.Color {
 	}
 }
 
+// ReadingLink returns concrete text and persistent underline colors for prose.
+// An unset underline leaves decoration to hover. A nil receiver returns two
+// unset colors.
+func (tok *Tokens) ReadingLink() (ink, underline s.Color) {
+	if tok == nil {
+		return s.Color{}, s.Color{}
+	}
+	ink = tok.Action.Primary
+	if tok.Mode == AppearanceDark || tok.customAccent {
+		ink = tok.Action.InlineText
+	}
+	if tok.Mode == AppearanceBlack {
+		underline = tok.Border.FrameFocus
+		if tok.HighContrast {
+			underline = tok.Border.Hairline
+		}
+	}
+	return ink, underline
+}
+
 // HighlightOutline returns the ring ink and whether to stroke a highlighted
 // choice. Draw only when draw is true, even for transparent or symbolic ink.
 // A nil receiver returns the unset color and false.
