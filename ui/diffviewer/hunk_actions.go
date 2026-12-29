@@ -96,7 +96,11 @@ func (v *viewer) hunkBar() {
 	// A comparison can stay editable through the original pane while
 	// the permissions of an action on the new pane change.
 	readers.WatchChange(func() any {
-		return [2]uint64{v.observed.Get().gen, v.config.Get().gen}
+		cfg := v.config.Get()
+		return struct {
+			comparison, panes, revision uint64
+			editable, original          bool
+		}{v.observed.Get().gen, cfg.paneGen, cfg.revision, cfg.editable, cfg.original}
 	}, func() { h.clear() })
 	mount.Keyed(h.target.Get, func(a *editor.DiffHunkActions) {
 		if a == nil {

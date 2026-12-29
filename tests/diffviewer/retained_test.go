@@ -525,3 +525,27 @@ func TestPendingHunkRelease(t *testing.T) {
 		})
 	}
 }
+
+func TestHunkDraftSurvivesWrap(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), HunkActions: true}
+	var draft *ui.Signal[string]
+	d.RenderHunkActions = func(bar ui.Element, _ *editor.DiffHunkActions) {
+		draft = ui.NewSignal("")
+		bar.Children(func() { ui.TextInput(draft).Label("Note") })
+	}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 180}) }, 800, 340)
+	tt.SetLocale("en")
+	focusNativeCode(t, tt, "New text")
+	tt.Frame()
+	if draft == nil {
+		t.Fatal("missing note")
+	}
+	draft.Set("review")
+	if err := tt.Click("Soft wrap"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if draft.Peek() != "review" {
+		t.Fatal("wrap discarded note")
+	}
+}
