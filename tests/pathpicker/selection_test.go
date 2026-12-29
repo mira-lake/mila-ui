@@ -362,3 +362,30 @@ func TestClearingAutomaticFilterRestoresDirectoryTarget(t *testing.T) {
 		t.Fatalf("confirmed %q after clearing the filter", got)
 	}
 }
+
+func TestPendingPathLabel(t *testing.T) {
+	for _, kind := range []string{"input", "browser", "dialog"} {
+		t.Run(kind, func(t *testing.T) {
+			st := loadedWork(t)
+			var source *ui.AsyncSource[string]
+			tt := newEnTester(t, func() {
+				label, supply := ui.NewAsyncSource[string]()
+				source = supply
+				opts := pathpicker.Options{Title: label.Get}
+				switch kind {
+				case "input":
+					pathpicker.PathInput(ui.NewSignal("/work/"), st, pathpicker.InputOptions{Label: label.Get})
+				case "browser":
+					pathpicker.Browser(st, opts)
+				case "dialog":
+					pathpicker.PathPickerDialog(ui.NewSignal(true), st, pathpicker.DialogOptions{Options: opts})
+				}
+			}, 780, 540)
+			source.Resolve("Choose path")
+			tt.Frame()
+			if _, ok := tt.AccessNamed("Choose path"); !ok && !tt.HasText("Choose path") {
+				t.Fatal("missing resolved label")
+			}
+		})
+	}
+}

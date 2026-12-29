@@ -150,7 +150,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 		reduced:   reduced,
 		alive:     true,
 		text:      ui.NewSignal(state.inputText),
-		view:      ui.NewSignal[*view](nil),
+		view:      ui.NewSignal(&view{disabled: true, sess: pickerSession{activeIdx: -1, listing: &emptyListing}}),
 		help:      ui.NewSignal(false),
 		popup:     ui.NewSignal(false),
 		browse:    ui.NewSignal(false),
