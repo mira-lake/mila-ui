@@ -54,6 +54,7 @@ type panels struct {
 	epoch           *ui.Signal[uint64]
 	findInset       *ui.Signal[float32]
 	stripID         uint64
+	resetScope      bool
 	separators      map[*editor.DiffSeparator]ui.Element
 	placedOrigin    float64
 	jump            *lineJump
@@ -158,6 +159,7 @@ func (v *viewer) claim() *viewerMount {
 				d.SetScrollY(0)
 			}
 			v.resetOther = true
+			v.panels.resetScope = true
 		} else {
 			v.resetOther = m.resetOther
 			if d.Layout != m.layout {
@@ -351,6 +353,14 @@ func (v *viewer) bindPanels(input ui.Element, size ui.Reader[ui.Size]) {
 	ui.AfterFrame(func() {
 		if !input.Valid() || !v.installed {
 			return
+		}
+		// Pane replacement rebuilds the bar but retains the native options.
+		// A closed bar may not return until the user starts another search.
+		if p.resetScope && len(p.find.Peek()) != 0 {
+			p.resetScope = false
+			for _, f := range p.find.Peek() {
+				f.InSelection().Set(false)
+			}
 		}
 		if v.o.ShowScopeContext {
 			v.scope.BeginFrame()

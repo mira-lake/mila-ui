@@ -189,6 +189,7 @@ func (v *viewer) resetComparison() {
 	v.d.SetSelectedLines(editor.DiffLineRange{}, false)
 	v.d.SetScrollY(0)
 	v.resetOther = true
+	v.panels.resetScope = true
 }
 
 func (v *viewer) enterLayout() {
