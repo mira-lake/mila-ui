@@ -10,7 +10,8 @@ func (st *recorderController) observeInput(ev ui.InputEvent) {
 	if !st.alive || st.duplicateMount {
 		return
 	}
-	if ev.Kind == ui.InputKeyUp && ev.Key == st.handledKey {
+	// A release outside the active window may never reach the recorder.
+	if ev.Key == st.handledKey && (ev.Kind == ui.InputKeyUp || ev.Kind == ui.InputKeyDown && !ev.Repeat) {
 		st.handledKey = ui.KeyUnknown
 	}
 	if !st.identityMatchesLive() {

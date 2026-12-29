@@ -654,3 +654,43 @@ func TestRecorderOnlyTabStop(t *testing.T) {
 		}
 	}
 }
+
+func TestRecorderRepeatAfterInterruption(t *testing.T) {
+	for _, mode := range []string{"inactive", "disabled", "release"} {
+		t.Run(mode, func(t *testing.T) {
+			var state shortcut.RecorderState
+			calls := 0
+			disabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Shortcut(ui.Ctrl, ui.KeyW, func() { calls++ })
+				shortcut.Recorder(ui.NewSignal(shortcut.Chord{}), &state, shortcut.RecorderOptions{Label: prop.Str("Close"), Platform: shortcut.PlatformStandard}).Disabled(disabled)
+			})
+			h.SetLocale("en")
+			state.Start()
+			h.Frame()
+			h.KeyPress(ui.Ctrl, ui.KeyW)
+			if mode == "inactive" {
+				h.SetWindowActive(false)
+			} else if mode == "disabled" {
+				disabled.Set(true)
+				h.Frame()
+			}
+			if mode != "inactive" {
+				h.KeyRelease(ui.Ctrl, ui.KeyW)
+			}
+			if mode == "inactive" {
+				h.SetWindowActive(true)
+			} else if mode == "disabled" {
+				disabled.Set(false)
+				h.Frame()
+			}
+			h.MustFocus("Close: Control + W")
+			h.KeyPress(ui.Ctrl, ui.KeyW)
+			h.KeyRepeat(ui.Ctrl, ui.KeyW)
+			h.KeyRelease(ui.Ctrl, ui.KeyW)
+			if calls != 2 {
+				t.Fatalf("host calls=%d, want 2", calls)
+			}
+		})
+	}
+}
