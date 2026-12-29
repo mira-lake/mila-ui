@@ -290,7 +290,6 @@ type attachmentState struct {
 	viewerEpoch          uint64
 	attachmentAnchors    map[string]attachmentAnchor
 	knownFileIDs         map[string]struct{}
-	fileBaseline         uint64
 	knownFilesSynced     bool
 	pendingFileAnchors   []*pendingFileAnchor
 	pendingTextAnchors   []pendingTextAnchor
@@ -322,7 +321,6 @@ type orchestrationState struct {
 	checkoutFileStash   draftFileStash
 	checkoutFiles       []QueuedAttachment
 	checkoutFileVersion uint64
-	detachedSelection   *checkoutSelection
 	checkoutPendingFile []*pendingFileAnchor
 	checkoutPendingText []pendingTextAnchor
 	orchMoreOpen        bool

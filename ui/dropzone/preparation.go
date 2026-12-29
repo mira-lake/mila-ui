@@ -220,8 +220,9 @@ func (o BatchOptions) current() bool {
 func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o BatchOptions, previewID string, prepare func() ([]Candidate, string)) {
 	s.inputRevision++
 	s.preparationInput, s.preparationEpoch = s.inputRevision, s.core.Epoch()
+	draftOwner := s.activeOwner()
 	s.asyncMu.Lock()
-	batch := &asyncPreparedBatch{order: s.inputRevision, cancel: make(chan struct{}), lease: lease, options: o, previewID: previewID}
+	batch := &asyncPreparedBatch{order: s.inputRevision, draftOwner: draftOwner, cancel: make(chan struct{}), lease: lease, options: o, previewID: previewID}
 	if o.Done == s.draft {
 		batch.draft = o.Done
 	}
@@ -250,6 +251,7 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o Batch
 }
 
 type asyncPreparedBatch struct {
+	draftOwner any
 	order      uint64
 	draft      <-chan struct{}
 	cancel     chan struct{}
@@ -354,10 +356,7 @@ func (s *State) drainAsync() bool {
 
 	applied := false
 	for {
-		draft := s.draft
-		if s.draftEnabled != nil && !s.draftEnabled() {
-			draft = nil
-		}
+		draft := s.activeDraft()
 		s.asyncMu.Lock()
 		i := s.nextBatch(draft)
 		if i < 0 || !s.asyncBatches[i].ready {
@@ -383,7 +382,7 @@ func (s *State) drainAsync() bool {
 		var added []dropzonecore.Entry
 		epoch := s.core.Epoch()
 		if len(batch.candidates) > 0 {
-			added, epoch = s.commitCandidates(batch.candidates, nil, batch.order)
+			added, epoch = s.commitCandidates(batch.candidates, nil, batch)
 			applied = true
 		} else if batch.errorKey != "" {
 			s.setBuiltinError(batch.errorKey, nil)

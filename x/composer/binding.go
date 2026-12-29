@@ -353,7 +353,6 @@ func Composer(state *State, o Options) ui.Element {
 		st.preserveSelection()
 		st.changes = changes
 		st.mountedOptions = &b.o
-		b.observeFileAdmissions()
 		st.queueChanges = ui.NewSignal(uint64(0))
 		st.deferAnchors = func() {
 			if !b.current() || b.holdAnchors {

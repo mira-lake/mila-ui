@@ -3,6 +3,30 @@ package dropzone
 import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 
 func init() {
+	dropzonecore.BindSelectionOwner = func(source, owner any) {
+		source.(*State).draftOwner = owner
+	}
+	dropzonecore.RestoreDraftFiles = func(source, items, owner any) {
+		source.(*State).replace(items.([]Item), owner)
+	}
+	dropzonecore.DraftOwnsSelection = func(source, owner any) bool {
+		s := source.(*State)
+		items := s.core.LiveItems()
+		for i := range items {
+			if items[i].DraftOwner != owner {
+				return false
+			}
+		}
+		// Canceling a checkout must not discard a host batch still decoding.
+		s.asyncMu.Lock()
+		defer s.asyncMu.Unlock()
+		for _, b := range s.asyncBatches {
+			if b.draftOwner != owner && !batchCanceled(b.options.Done) {
+				return false
+			}
+		}
+		return true
+	}
 	dropzonecore.BindDraft = func(source any, done <-chan struct{}, enabled func() bool) {
 		s := source.(*State)
 		s.draft, s.draftEnabled = done, enabled
@@ -16,6 +40,20 @@ func init() {
 	dropzonecore.DiscardDraft = func(source any, done <-chan struct{}) {
 		source.(*State).discardBatches(func(batch *asyncPreparedBatch) bool { return batch.draft == done })
 	}
+}
+
+func (s *State) activeOwner() any {
+	if s == nil || s.activeDraft() == nil {
+		return nil
+	}
+	return s.draftOwner
+}
+
+func (s *State) activeDraft() <-chan struct{} {
+	if s.draftEnabled != nil && !s.draftEnabled() {
+		return nil
+	}
+	return s.draft
 }
 
 // A detached draft still owns its batches. Standalone input belongs to

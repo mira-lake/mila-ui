@@ -417,7 +417,6 @@ func (s *State) ClearAllDraftSlots() {
 		s.orch.checkoutFileStash = draftFileStash{files: checkoutStash.files}
 	} else {
 		s.orch.checkoutFileStash = draftFileStash{}
-		s.orch.detachedSelection = nil
 	}
 	s.orch.checkoutFiles = nil
 	slots := s.tray.draftBox.slots

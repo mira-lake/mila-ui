@@ -47,6 +47,7 @@ type State struct {
 	rules         Rules
 	draft         <-chan struct{}
 	draftEnabled  func() bool
+	draftOwner    any
 	configVersion uint64
 	focusedAction ui.Element
 	focusedID     string
@@ -60,7 +61,6 @@ type State struct {
 	// Background file/image preparation queue draining onto the UI thread.
 	actionRevision   uint64
 	inputRevision    uint64
-	lastAdmission    uint64
 	preparationInput uint64
 	preparationEpoch uint64
 	asyncDraining    bool // UI-thread only, including calls from host callbacks.
@@ -124,7 +124,7 @@ func NewState() *State {
 // Interrupted uploads become retryable failures, as in Replace.
 func NewStateWithItems(initial []Item) *State {
 	s := NewState()
-	s.setNormalizedItems(initial)
+	s.setNormalizedItems(initial, nil)
 	return s
 }
 
@@ -141,7 +141,7 @@ func (s *State) Configure(rules Rules) {
 	}
 	s.rules = rules
 	s.configVersion++
-	s.draft, s.draftEnabled = nil, nil
+	s.draft, s.draftEnabled, s.draftOwner = nil, nil, nil
 	if s.effectiveLocale() != previous {
 		changed := s.translateRows()
 		if s.bannerKey != "" && s.core.Error() != "" {
@@ -379,13 +379,17 @@ func (s *State) detachItem(id string) (dropzonecore.Entry, func(), bool) {
 // have no active attempt after replacement and become retryable failures.
 // Use StashSelection and RestoreSelection to preserve active attempts.
 func (s *State) Replace(items []Item) {
+	s.replace(items, s.activeOwner())
+}
+
+func (s *State) replace(items []Item, draftOwner any) {
 	if s == nil || s.core.Closed() {
 		return
 	}
 	oldCancels, finish := s.core.BeginReplace()
 	defer finish()
 	s.retireSelection()
-	s.setNormalizedItems(items)
+	s.setNormalizedItems(items, draftOwner)
 	s.bump()
 	dropzonecore.CancelUploads(oldCancels)
 	s.notifyChange()
@@ -421,7 +425,7 @@ func (s *State) Close() {
 	s.thumbs.retire(nil)
 	s.core.ClearItems()
 	s.rules = Rules{}
-	s.draft, s.draftEnabled = nil, nil
+	s.draft, s.draftEnabled, s.draftOwner = nil, nil, nil
 	dropzonecore.CancelUploads(s.core.DetachUploads())
 	s.discardAllStashed()
 	s.bump()

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"slices"
 	"strconv"
+	"weak"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
@@ -130,11 +131,11 @@ func (s *State) hasFileStashFor(files *dropzone.State) bool {
 	return false
 }
 
-// A host may configure uploads while the composer is visible. Once
-// hidden, a successor configuration owns any newly admitted batches.
-func (s *State) hostOwnsHiddenFiles(files *dropzone.State) bool {
-	return s.orch.activeFiles == files && s.mountedOptions != nil &&
-		!readers.PeekBool(s.mountedOptions.Attachments.Enabled) && dropzonecore.ActiveDraft(files) != s.att.draftDone
+// An empty replacement has no rows to identify its owner. An earlier
+// single-file delivery can also advance the epoch before its row is removed.
+func (s *State) detachedCheckoutSelection(files *dropzone.State) bool {
+	epoch := s.tray.draftBox.fileEpoch
+	return epoch == files.Epoch() || files.Len() > 0 || dropzonecore.PreparedFrom(files, epoch)
 }
 
 // A stash belongs to its container, but does not grant access to a
@@ -144,29 +145,16 @@ func (s *State) currentFileSelection(files *dropzone.State) bool {
 	if files == nil || box.fileSource.Value() != files {
 		return false
 	}
-	// An admitted single-file batch can advance the epoch while hidden,
-	// including just before an action and before the next frame.
-	if files == s.orch.checkoutFileStash.files {
-		if s.hostOwnsHiddenFiles(files) {
-			return false
-		}
-		if sel := s.orch.detachedSelection; sel != nil {
-			return sel.matches(s, files)
-		}
+	if files == s.orch.checkoutFileStash.files &&
+		(files != s.orch.activeFiles || s.mountedOptions != nil && !readers.PeekBool(s.mountedOptions.Attachments.Enabled)) {
+		return s.detachedCheckoutSelection(files) && dropzonecore.DraftOwnsSelection(files, weak.Make(s))
 	}
 	return box.fileEpoch == files.Epoch()
 }
 
-// The input and its delivery can both precede the first disabled frame.
-func (s *State) checkoutDelivery(files *dropzone.State) bool {
-	box := &s.tray.draftBox
-	return files != nil && files == s.orch.checkoutFileStash.files && box.fileSource.Value() == files &&
-		s.orch.detachedSelection == nil && dropzonecore.ActiveDraft(files) == s.att.draftDone && dropzonecore.PreparedFrom(files, box.fileEpoch)
-}
-
 func (s *State) ownsDisabledFiles(files, prevActive *dropzone.State, wasDetached bool) bool {
 	// A stash can publish its temporary empty selection before returning its ID.
-	if s.transferringSelection(files) || files == prevActive && s.checkoutDelivery(files) {
+	if s.transferringSelection(files) {
 		return true
 	}
 	return s.currentFileSelection(files) && (s.hasFileStashFor(files) ||
@@ -185,7 +173,7 @@ func (s *State) draftFiles() *dropzone.State {
 		return files
 	}
 	if files != nil && files == s.orch.activeFiles &&
-		(readers.PeekBool(s.mountedOptions.Attachments.Enabled) || s.checkoutDelivery(files)) {
+		readers.PeekBool(s.mountedOptions.Attachments.Enabled) {
 		return files
 	}
 	return nil
@@ -213,9 +201,6 @@ func (s *State) transferFileSelection(files *dropzone.State, transfer func()) {
 // A second replacement can arrive before the first frame of a restored draft.
 func (s *State) adoptTransferredSelection(files *dropzone.State) {
 	s.tray.draftBox.fileEpoch = files.Epoch()
-	if s.orch.checkoutFileStash.files == files && s.orch.detachedSelection != nil && s.orch.activeFiles == nil {
-		s.orch.detachedSelection = s.captureCheckoutSelection(files)
-	}
 	if files.Len() > 0 && len(s.att.pendingFileAnchors) == 0 {
 		s.att.knownFileIDs = fileIDs(files)
 		s.att.knownFilesSynced = true
@@ -286,7 +271,7 @@ func (s *State) restoreStashedFiles(files *dropzone.State, fileStash draftFileSt
 		}
 		fileStash.discard()
 		if len(fallback) != 0 || files.Len() != 0 || s.pendingFiles(files) {
-			s.transferFileSelection(files, func() { files.Replace(fallback) })
+			s.transferFileSelection(files, func() { dropzonecore.RestoreDraftFiles(files, fallback, weak.Make(s)) })
 		}
 		return
 	}
@@ -379,29 +364,6 @@ func normalizeCheckoutCards(cards []composercore.QueuedAttachment) []composercor
 	return out
 }
 
-// Adding and removing individual files leaves the selection epoch intact.
-// Upload progress and validation feedback leave both epoch and admission numbers intact.
-type checkoutSelection struct {
-	pending       bool
-	inputRevision uint64
-	epoch         uint64
-	lastAdmission uint64
-}
-
-func (sel *checkoutSelection) matches(s *State, files *dropzone.State) bool {
-	// Delivery may replace the selection in single-file mode. Only batches
-	// admitted before detachment are part of this checkout.
-	if sel.pending && sel.inputRevision == dropzonecore.SelectionInputRevision(files) {
-		return true
-	}
-	if s.pendingFiles(files) || files.Epoch() != sel.epoch {
-		return false
-	}
-	// Deletions keep the remaining rows in the checkout. An addition
-	// while detached belongs to the host until it is removed.
-	return latestAdmission(files) <= sel.lastAdmission
-}
-
 func (s *State) bindCheckoutFiles(files *dropzone.State) {
 	if !s.HasActiveCheckout() {
 		return
@@ -410,18 +372,6 @@ func (s *State) bindCheckoutFiles(files *dropzone.State) {
 	if orch.checkoutFileStash.files == nil && files.Len() == 0 && !s.pendingFiles(files) {
 		orch.checkoutFileStash.files = files
 	}
-	if orch.checkoutFileStash.files == files && orch.detachedSelection != nil && orch.detachedSelection.matches(s, files) {
-		orch.detachedSelection = nil
-	}
-}
-
-func (s *State) captureCheckoutSelection(files *dropzone.State) *checkoutSelection {
-	sel := &checkoutSelection{epoch: files.Epoch(), pending: s.pendingFiles(files)}
-	if sel.pending {
-		sel.inputRevision = dropzonecore.SelectionInputRevision(files)
-	}
-	sel.lastAdmission = latestAdmission(files)
-	return sel
 }
 
 func (s *State) checkoutFilesAvailable() bool {
@@ -430,9 +380,7 @@ func (s *State) checkoutFilesAvailable() bool {
 	if owner == nil {
 		return live == nil || live == s.att.internalFiles
 	}
-	// draftFiles checked the snapshot for a hidden source. A visible
-	// source is usable only after bindCheckoutFiles accepted the rebind.
-	return owner == live && !owner.Closed() && (s.orch.detachedSelection == nil || s.orch.activeFiles == nil)
+	return owner == live && !owner.Closed() && dropzonecore.DraftOwnsSelection(owner, weak.Make(s))
 }
 
 // Closing the owner destroys its selection and stashes. The queue entry
@@ -523,7 +471,6 @@ func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
 	if files := fileStash.files; files != nil && files == s.draftFiles() && s.tray.draftBox.fileSource.Value() == files {
 		s.tray.draftBox.fileEpoch = files.Epoch()
 	}
-	s.orch.detachedSelection = nil
 	s.orch.checkoutFileStash = draftFileStash{}
 	if stashed == nil {
 		stashed = &composercore.DraftSnapshot{}

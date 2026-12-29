@@ -102,7 +102,6 @@ func (a *attachmentState) close() {
 	a.nextSnippetID = 0
 	a.attachmentAnchors = nil
 	a.knownFileIDs = nil
-	a.fileBaseline = 0
 	a.knownFilesSynced = false
 	a.pendingFileAnchors = nil
 	a.pendingTextAnchors = nil

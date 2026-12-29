@@ -9,10 +9,10 @@ import (
 )
 
 func TestAttachmentAdmission(t *testing.T) {
-	for _, op := range []string{"enable", "show", "slot", "replace", "queue", "reuse"} {
+	for _, op := range []string{"enable", "show", "slot", "remount slot", "enable replace", "replace", "queue", "reuse"} {
 		t.Run(op, func(t *testing.T) {
 			f, files := draftWithSelectedFile(t)
-			shown := ui.NewSignal(op != "enable" && op != "show")
+			shown := ui.NewSignal(op != "enable" && op != "show" && op != "enable replace")
 			f.opts.Attachments.Enabled = shown.Get
 			removed := 0
 			f.opts.Attachments.Dropzone.OnRemove = func(dropzone.Item) { removed++ }
@@ -27,23 +27,25 @@ func TestAttachmentAdmission(t *testing.T) {
 			f.MustFocus("Message composer")
 			replace := func() { files.Replace([]dropzone.Item{{ID: id, Name: "note.txt"}}) }
 			insert := func() { f.state.InsertAttachmentAnchor(id, "file", "note.txt", "[N]", "", -1, -1) }
-			keep := false
+
 			switch op {
 			case "show":
-				keep = true
 				replace()
 				f.batch(func() { shown.Set(true); ui.Flush(); queue() })
 			case "enable":
-				keep = true
 				f.batch(func() { shown.Set(true); queue() })
-			case "slot":
-				keep = true
+			case "enable replace":
+				f.batch(func() { shown.Set(true); replace(); queue() })
+			case "slot", "remount slot":
 				id = "b"
 				f.state.SelectDraftSlot(1)
 				f.state.ReplaceDraft("other")
 				replace()
 				f.Frame()
 				f.state.SelectDraftSlot(0)
+				if op == "remount slot" {
+					f.remount()
+				}
 				f.Frame()
 				f.MustFocus("Message composer")
 				f.Key(ui.Alt, ui.KeyDown)
@@ -66,7 +68,7 @@ func TestAttachmentAdmission(t *testing.T) {
 			f.MustFocus("Message composer")
 			f.Key(ui.Cmd, ui.KeyZ)
 			f.Frame()
-			if files.HasItem(id) != keep || len(f.state.References()) != 0 || (removed == 0) != keep {
+			if !files.HasItem(id) || len(f.state.References()) != 0 || removed != 0 {
 				t.Fatalf("undo %q files=%v removed=%d", f.state.Text, files.Summaries(), removed)
 			}
 		})

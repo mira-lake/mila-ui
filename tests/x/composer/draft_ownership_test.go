@@ -293,3 +293,102 @@ func TestVisualSelectionAcrossCheckout(t *testing.T) {
 			start, end, a, z, h.Clipboard(), s.Text)
 	}
 }
+
+func TestCheckoutFileAdmission(t *testing.T) {
+	for _, mode := range []string{"host", "async host", "save", "cancel", "queue label"} {
+		t.Run(mode, func(t *testing.T) {
+			f, files := draftWithSelectedFile(t)
+			shown := ui.NewSignal(true)
+			f.opts.Attachments.Enabled = shown.Get
+			f.remount()
+			st := &f.state
+			if mode == "queue label" {
+				id := st.EnqueueSubmission(composer.SubmitEvent{Text: "edit", Attachments: []dropzone.ItemSummary{{ID: "y", Name: "y.txt"}}}).ID
+				f.batch(func() {
+					if !st.CheckoutBlock(id) {
+						t.Fatal("checkout")
+					}
+					st.QueueAttachmentAnchor("y", "file", "y.txt")
+				})
+				f.Frame()
+				f.Frame()
+				f.MustFocus("Message composer")
+				if len(st.References()) != 1 {
+					t.Fatalf("missing label %q", st.Text)
+				}
+				f.Key(ui.Cmd, ui.KeyZ)
+				f.Frame()
+				if !files.HasItem("y") || st.Text != "edit" {
+					t.Fatalf("undo=%q files=%v", st.Text, files.Summaries())
+				}
+				return
+			}
+			if !st.CheckoutBlock(st.EnqueueBlock("edit", nil, nil).ID) {
+				t.Fatal("checkout")
+			}
+			f.Frame()
+			host := strings.Contains(mode, "host")
+			f.batch(func() {
+				if host {
+					shown.Set(false)
+				}
+				if mode == "async host" {
+					if !files.EnqueuePNGBytes(nil, "host.png", tinyTestPNG(t), dropzone.BatchOptions{}) {
+						t.Fatal("enqueue")
+					}
+					files.FlushAsync()
+				} else {
+					files.AddCandidates([]dropzone.Candidate{{Name: "edit.txt", Data: []byte("data")}})
+				}
+				if !host {
+					shown.Set(false)
+					files.Configure(dropzone.Rules{})
+				}
+			})
+			if host {
+				if st.CommitCheckout() || st.CancelCheckout() || files.Len() != 1 || files.HasItem("x") || len(st.OrchestrationBlocks()[0].Messages[0].Attachments) != 0 {
+					t.Fatalf("host lost %v", files.Summaries())
+				}
+			} else {
+				shown.Set(true)
+				f.Frame()
+				var ok bool
+				if mode == "cancel" {
+					ok = st.CancelCheckout()
+				} else {
+					ok = st.CommitCheckout()
+				}
+				if !ok || !files.HasItem("x") || mode == "save" && len(st.OrchestrationBlocks()[0].Messages[0].Attachments) != 1 {
+					t.Fatalf("ok=%t files=%v", ok, files.Summaries())
+				}
+			}
+		})
+	}
+}
+
+func TestCheckoutRejectsFilesFromAnotherDraft(t *testing.T) {
+	files := dropzone.NewState()
+	t.Cleanup(files.Close)
+	a, b := composer.NewState(), composer.NewState()
+	t.Cleanup(a.Close)
+	t.Cleanup(b.Close)
+	active := ui.NewSignal(a)
+	h := testkit.NewDeferred(t, func() {
+		ui.DynamicOn(active.Get, func(s *composer.State) {
+			composer.Composer(s, composer.Options{Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files}})
+		})
+	}, 640, 360)
+	h.Frame()
+	if !a.CheckoutBlock(a.EnqueueBlock("edit", nil, nil).ID) {
+		t.Fatal("checkout")
+	}
+	h.Frame()
+	active.Set(b)
+	h.Frame()
+	files.AddCandidates([]dropzone.Candidate{{Name: "other.txt", Data: []byte("other")}})
+	active.Set(a)
+	h.Frame()
+	if a.CommitCheckout() || a.CancelCheckout() || files.Len() != 1 {
+		t.Fatal("checkout adopted a file from another draft")
+	}
+}

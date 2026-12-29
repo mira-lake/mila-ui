@@ -72,8 +72,10 @@ func resolveAttachmentFiles(state *State, opts AttachmentOptions, enabled bool) 
 		if source == nil {
 			source = state.att.internalFiles
 		}
-		if owner := state.orch.checkoutFileStash.files; owner != nil && owner != source {
-			return nil
+		if owner := state.orch.checkoutFileStash.files; owner != nil {
+			if owner != source || owner != state.orch.activeFiles && !state.detachedCheckoutSelection(owner) {
+				return nil
+			}
 		}
 	}
 	if opts.Files != nil {
@@ -167,6 +169,8 @@ func (s *State) pendingFiles(files *dropzone.State) bool {
 }
 
 func (s *State) bindPreparation(files *dropzone.State) {
+	// Text replacement retires preparation without transferring selected files.
+	dropzonecore.BindSelectionOwner(files, weak.Make(s))
 	dropzonecore.BindDraft(files, s.att.draftDone, func() bool {
 		return s.mountedOptions != nil && s.acceptsInsertion() && readers.PeekBool(s.mountedOptions.Attachments.Enabled)
 	})
@@ -195,15 +199,6 @@ func (s *State) releaseFileSource() bool {
 		return false
 	}
 	bound := s.att.draftDone != nil && s.att.draftDone == dropzonecore.ActiveDraft(old)
-	if old == s.orch.checkoutFileStash.files && s.orch.detachedSelection == nil {
-		// Configure transfers the binding immediately, even before the
-		// first hidden frame. Never adopt input from the successor.
-		if !s.hostOwnsHiddenFiles(old) {
-			s.orch.detachedSelection = s.captureCheckoutSelection(old)
-		} else {
-			s.orch.detachedSelection = &checkoutSelection{epoch: s.tray.draftBox.fileEpoch, lastAdmission: s.att.fileBaseline}
-		}
-	}
 	if bound {
 		// Keep the caller's files and live attempts. A late receipt can still
 		// finish on its own state, without notifying the retired composer.
@@ -252,53 +247,6 @@ func (s *State) bindFileSelection(files *dropzone.State) {
 	box.fileSource, box.fileEpoch = source, epoch
 }
 
-// A file and a label inserted together form one undo step. Admission
-// numbers travel with the rows, even through stash and history restores.
-func (b *composerBinding) observeFileAdmissions() {
-	st := b.state
-	st.att.fileBaseline = 0
-	type view struct {
-		files *dropzone.State
-		slot  uint64
-	}
-	ui.Watch(func() view {
-		if f := b.frame.Get(); f != nil {
-			return view{f.files, st.tray.draftBox.editorEpoch}
-		}
-		return view{}
-	}, func(v, _ view) {
-		if !b.current() || v.files == nil {
-			return
-		}
-		// Every row in an incoming view predates its first label. While it
-		// stays visible, only completed frames advance the baseline.
-		var seen uint64
-		advance := func() {
-			if !b.current() {
-				return
-			}
-			seen = v.files.Version()
-			st.att.fileBaseline = max(st.att.fileBaseline, latestAdmission(v.files))
-		}
-		advance()
-		ui.AfterFrame(func() {
-			if b.current() && seen != v.files.Version() {
-				advance()
-			}
-		})
-	})
-}
-
-func latestAdmission(files *dropzone.State) uint64 {
-	var newest uint64
-	files.ForEach(func(file dropzone.ItemSummary) bool {
-		item, _ := dropzonecore.CaptureHistoryItem(files, file.ID)
-		newest = max(newest, item.Entry.Added)
-		return true
-	})
-	return newest
-}
-
 func (b *composerBinding) syncAttachments(f *composerFrame) {
 	c := ui.Current()
 	state, o, files, viewer := b.state, f.o, f.files, f.viewer
@@ -306,7 +254,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		state.att.dragActive, state.att.fileRefDragActive = false, false
 	}
 	prevActive := state.orch.activeFiles
-	// Check admission while the outgoing binding still owns its source.
+	// Read the current binding before release can detach the selection.
 	keepHidden := files == nil && state.ownsDisabledFiles(o.Attachments.Files, prevActive, state.tray.draftBox.detachedFiles)
 	if state.orch.activeFiles != files {
 		if state.releaseFileSource() && b.fileConfig != 0 {

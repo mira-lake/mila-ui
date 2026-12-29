@@ -9,7 +9,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
-	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -31,7 +30,6 @@ type pendingFileAnchor struct {
 
 type pendingTextAnchor struct {
 	token, badge string
-	labelOnly    bool
 	fileEpoch    uint64
 	fileSource   weak.Pointer[dropzone.State]
 	id           string
@@ -66,6 +64,7 @@ func (s *State) acceptsInsertion() bool {
 // "[截图1]" / "[Image 1]" or "[粘贴1]" / "[Paste 1]") for attachment or snippet
 // id to be inserted at the last caret position on the next update when
 // AttachmentOptions.InlineAnchors is enabled. Use category "image", "file", or "paste".
+// Undoing or redoing a file label leaves the selected files unchanged.
 func (s *State) QueueAttachmentAnchor(id, category, label string) {
 	if !s.acceptsInsertion() || id == "" {
 		return
@@ -86,15 +85,19 @@ func (s *State) QueueAttachmentAnchor(id, category, label string) {
 // tracks it as an atomic TriggerAttachment reference, and binds badge metadata
 // for the attachment dock. Use category "image", "file", or "paste". An empty
 // category defaults to "file".
+// Undoing or redoing a file label leaves the selected files unchanged.
 func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string, selStart, selEnd int) bool {
 	if !s.acceptsInsertion() || id == "" || token == "" {
 		return false
 	}
-	labelOnly := category != "paste" && s.existingFile(id)
+	// Replace can reuse a file ID before the next binding pass.
+	if files := s.orch.activeFiles; category != "paste" && files != nil && !s.currentFileSelection(files) {
+		s.bindFileSelection(files)
+	}
 	text, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
 	dropped := s.insertAnchors([]pendingTextAnchor{{id: id, category: category, label: label, token: token, badge: badge}}, selStart, selEnd)
 	var labels []string
-	if labelOnly {
+	if category != "paste" {
 		labels = append(labels, id)
 	}
 	for _, ref := range dropped {
@@ -253,28 +256,11 @@ func (s *State) hasBackingAnchorTarget(files *dropzone.State, id, category strin
 	return files.HasItem(id) || s.draftCardIndex(id) >= 0
 }
 
-// Bind the new selection before recording a label, even when Replace
-// and insertion are batched and reuse the previous file ID.
-func (s *State) existingFile(id string) bool {
-	files := s.orch.activeFiles
-	if files == nil {
-		return true
-	}
-	if !s.currentFileSelection(files) {
-		s.bindFileSelection(files)
-	}
-	item, ok := dropzonecore.CaptureHistoryItem(files, id)
-	return ok && item.Entry.Added <= s.att.fileBaseline
-}
-
 func queuePendingTextAnchor(state *State, id, category, label string, selStart, selEnd int) {
 	if state == nil || id == "" {
 		return
 	}
-	// A deferred insertion may run after a frame has observed new deliveries.
-	known := category != "paste" && state.existingFile(id)
 	state.att.pendingTextAnchors = append(state.att.pendingTextAnchors, pendingTextAnchor{
-		labelOnly:         known,
 		id:                id,
 		category:          category,
 		label:             label,
@@ -448,10 +434,9 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 		start, end := first.placement(s)
 		before, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
 		dropped := s.insertAnchors(batch, start, end)
-		replaced = replaced || len(dropped) > 0
 		var labels []string
 		for _, req := range batch {
-			if req.labelOnly {
+			if req.fileSource == (weak.Pointer[dropzone.State]{}) && req.category != "paste" {
 				labels = append(labels, req.id)
 			}
 		}
@@ -467,6 +452,7 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 			}
 			dropped = kept
 		}
+		replaced = replaced || len(dropped) > 0
 		s.recordMaterialEdit(before, display, refs, labels...)
 		// Apply the same shift to delivered batches and to selections
 		// still waiting for their files.

@@ -385,10 +385,6 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 			}
 			f.Key(ui.Cmd, ui.KeyZ)
 			d.text = prev
-			if op == "replace-file" {
-				d.files = nil
-				observe(d)
-			}
 			changed(d)
 		}
 		check(d)

@@ -23,9 +23,16 @@ func parseAutoID(id string) (uint64, bool) {
 	return n, true
 }
 
+// Dropzone installs these operations to transfer drafts without exposing their ownership.
+var (
+	BindSelectionOwner func(source, owner any)
+	DraftOwnsSelection func(source, owner any) bool
+	RestoreDraftFiles  func(source, items, owner any)
+)
+
 // Entry represents one selected file occurrence with an opaque UI preview attachment.
 type Entry struct {
-	Added      uint64 `json:"-"` // Admission order within one source, retained across transfers.
+	DraftOwner any `json:"-"` // Transfers and history restores preserve the original owner.
 	ID         string
 	Name       string
 	Size       int64
