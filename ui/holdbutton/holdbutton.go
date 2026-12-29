@@ -136,6 +136,14 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	})
 
 	var canvas ui.Element
+	b.Children(func() {
+		canvas = ui.Box().
+			Style(paintutil.UnderlayStyle).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+	})
 	repaintCanvas := func() {
 		if canvas.Valid() {
 			canvas.Repaint()
@@ -159,9 +167,10 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 
 	var firedThisTurn bool
 	binding := hold.Bind(b, hold.Options{
-		Duration: readDuration,
-		Disabled: schedDis,
-		CanAct:   func() bool { return gate.Peek().CanAct() },
+		PressGuard: canvas,
+		Duration:   readDuration,
+		Disabled:   schedDis,
+		CanAct:     func() bool { return gate.Peek().CanAct() },
 		TrackHold: func() func() bool {
 			env := overlay.TrackAvailability(b, effDis, nil)
 			return func() bool {
@@ -241,15 +250,6 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		Style: face,
 		Icon:  readIcon,
 	}, nil, nil)
-
-	b.Children(func() {
-		canvas = ui.Box().
-			Style(paintutil.UnderlayStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
 
 	paintutil.RepaintOnWindowState(canvas)
 

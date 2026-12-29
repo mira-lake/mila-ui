@@ -13,7 +13,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -232,6 +231,8 @@ func scaleAlpha(c s.Color, factor float32) s.Color {
 
 // Options configures a mounted hold-to-confirm gesture binding.
 type Options struct {
+	// PressGuard is a non-interactive leaf outside the hit path of every press.
+	PressGuard ui.Element
 	// KeyboardTarget optionally specifies the element that owns keyboard focus
 	// while the hold item is active (for example, a menu panel). When zero,
 	// keyboard input binds to the target element itself.
@@ -795,17 +796,15 @@ func Bind(b ui.Element, opts Options) *Binding {
 			}
 		})
 	}
-	// A press on a descendant can take capture without notifying the old
-	// target. Every subsequent press is outside this non-interactive leaf.
-	guard, _ := paintutil.PassiveCanvas(b, s.Of(s.Position(s.Absolute), s.Size(0)))
 	// Keep the reactive paint listener scoped to an actual gesture. A
 	// disabled transition after release must not wake an idle button.
 	ui.Watch(func() bool { return !startSig.Get().IsZero() }, func(holding, _ bool) {
 		if !holding {
 			return
 		}
-		if h.pointer {
-			guard.OnPressOutside(func() {
+		// A descendant can take capture without notifying the old target.
+		if h.pointer && opts.PressGuard.Valid() {
+			opts.PressGuard.OnPressOutside(func() {
 				if h.pointerDown && !h.unmounted {
 					h.pointerDown = false
 					h.interrupt()
