@@ -129,14 +129,13 @@ func (v *viewer) hunkBar() {
 			// controls directly to the current parent. A buffer edit can
 			// precede its native notification. Retire the whole group before
 			// an input reaches an action bound to an obsolete hunk index.
-			oldVersion, newVersion := v.d.Old.Version(), v.d.New.Version()
 			var auxiliary bool
 			mount.ObserveInput(bar, func(ev ui.InputEvent) {
 				if ev.Kind == ui.InputPointerDown {
 					auxiliary = ev.Button != 0
 				}
 				stolen := ev.Kind == ui.InputPointerUp && ev.Button == 0 && auxiliary
-				if stolen || !v.live() || !v.d.HunkActions || v.d.Old.Version() != oldVersion || v.d.New.Version() != newVersion {
+				if stolen || !v.live() || h.target.Peek() != a || !v.currentHunk(a) {
 					h.clear()
 				}
 			})
@@ -205,6 +204,18 @@ func (h *hunkOverlay) clear() {
 	h.target.Set(nil)
 }
 
+// While comparing, native slots describe the previous result shifted by
+// edits. The final result can reuse its indices without a buffer edit.
+func (v *viewer) currentHunk(a *editor.DiffHunkActions) bool {
+	d, ob := v.d, v.observed.Peek()
+	if !d.HunkActions || ob.comparing || ob.old != d.Old || ob.new != d.New ||
+		ob.oldVersion != d.Old.Version() || ob.newVersion != d.New.Version() || d.Comparing() {
+		return false
+	}
+	stats := v.statsNow()
+	return a.Index >= 0 && a.Index < len(stats.Hunks) && stats.Hunks[a.Index] == toCoreHunk(a.Hunk)
+}
+
 func (v *viewer) syncBar() {
 	h, d := &v.hunk, v.d
 	blocked := !v.live() || !v.avail.Peek().CanAct()
@@ -214,6 +225,10 @@ func (v *viewer) syncBar() {
 	var idx int
 	var hk diffviewercore.Hunk
 	if a != nil {
+		if !v.currentHunk(a) {
+			h.clear()
+			return
+		}
 		idx, hk = a.Index, toCoreHunk(a.Hunk)
 	}
 	result := h.state.Sync(d.HunkActions, blocked, true,
@@ -249,8 +264,7 @@ func (v *viewer) defaultHunk(bar ui.Element, a *editor.DiffHunkActions) {
 			b := button.Button(label(item.text), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
 				Style(s.Height(20), s.Padding(0, 6), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Micro) })).KeepFocus().Tooltip(label(item.hint))
 			bindAction(b, v.dis, func() any { return v.config.Peek() }, func() {
-				d, h := v.d, &v.hunk
-				if !v.live() || h.target.Peek() != a || !d.HunkActions || h.state.OldVer != d.Old.Version() || h.state.NewVer != d.New.Version() {
+				if !v.live() || v.hunk.target.Peek() != a || !v.currentHunk(a) {
 					return
 				}
 				item.run()

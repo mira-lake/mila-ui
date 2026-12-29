@@ -2,6 +2,7 @@ package diffviewer_test
 
 import (
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 	"weak"
@@ -479,6 +480,47 @@ func TestDiffBodyCompositionEndsOnReplacement(t *testing.T) {
 			tt.Type("late")
 			if got := (*side).String(); got != "replacement" {
 				t.Fatalf("commit crossed documents: %q", got)
+			}
+		})
+	}
+}
+
+func TestPendingHunkRelease(t *testing.T) {
+	for _, label := range []string{"Revert", "Revert change"} {
+		t.Run(label, func(t *testing.T) {
+			tail := strings.Repeat("unchanged\n", 130000)
+			d := editor.DiffState{
+				Old:         editor.NewBuffer("old0\ns1\ns2\ns3\ns4\nold5\n" + tail),
+				New:         editor.NewBuffer("new0\ns1\ns2\ns3\ns4\nnew5\n" + tail),
+				HunkActions: true, ExpandUnchanged: true,
+			}
+			if label == "Revert change" {
+				d.RenderHunkActions = editor.DefaultHunkActions
+			}
+			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 200}) }, 760, 340)
+			tt.SetLocale("en")
+			settled := func() bool { return !d.Comparing() }
+			testkit.WaitUntil(t, nil, 10*time.Second, settled)
+			tt.Frame()
+			focusNativeCode(t, tt, "New text")
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok || len(d.Hunks()) != 2 {
+				t.Fatal("missing initial actions")
+			}
+			d.Old.Edit(editor.Edit{End: 4, Text: "new0"})
+			d.Refresh()
+			tt.Frame()
+			tt.Frame()
+			// Finish comparison without painting between the press and release.
+			if bar, ok := tt.AccessByRole(ui.RoleButton, label); ok && d.Comparing() {
+				pt := bar.Bounds.Center()
+				tt.Press(pt, 0)
+				testkit.WaitUntil(t, nil, 10*time.Second, settled)
+				tt.Release(pt)
+			}
+			testkit.WaitUntil(t, nil, 10*time.Second, settled)
+			if hunks := d.Hunks(); len(hunks) != 1 || hunks[0].NewStart != 5 || d.New.Snapshot().Line(5) != "new5" {
+				t.Fatalf("release changed the remaining hunk: %v", hunks)
 			}
 		})
 	}
