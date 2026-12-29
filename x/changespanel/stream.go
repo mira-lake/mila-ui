@@ -425,7 +425,7 @@ func renderChangeFileSection(
 					if state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey {
 						return
 					}
-					mount.ScheduleAction(func() {
+					mount.AfterFirstLayout(func() {
 						if !alive || entry.uiOwner != owner || state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey || entry.state.Comparing() {
 							return
 						}

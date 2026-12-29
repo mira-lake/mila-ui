@@ -282,10 +282,20 @@ func BenchmarkReviewUpdate(b *testing.B) {
 }
 
 func TestReviewOuterScroll(t *testing.T) {
+	testReviewOuterScroll(t, true)
+}
+
+func TestReviewCollapsedOuterScroll(t *testing.T) {
+	testReviewOuterScroll(t, false)
+}
+
+func testReviewOuterScroll(t *testing.T, expanded bool) {
 	const path = "a"
 	d := changespanel.Data{Files: []changespanel.File{{Path: path, NewText: strings.Repeat("a\n", 120)}}, Notes: []changespanel.ReviewNote{{ID: "one", Path: path, Line: 110, Body: "note"}}}
 	st := changespanel.State{NotesOpen: true, ShowFullFile: map[string]bool{path: true}}
-	st.ExpandAll(d.Files)
+	if expanded {
+		st.ExpandAll(d.Files)
+	}
 	tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{}, changespanel.Options{})
 	clickCenter(t, tt, ui.RoleButton, "a:110")
 	for range 4 {
