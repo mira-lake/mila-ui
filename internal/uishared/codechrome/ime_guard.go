@@ -48,7 +48,7 @@ type editorComposition struct {
 
 // Active reports whether an IME composition is currently active on the watched editor.
 func (g *CompositionGuard) Active() bool {
-	return g != nil && g.marked != nil && (g.marked.state == nil || g.marked.state.Buffer == g.marked.buffer)
+	return g != nil && g.marked != nil && g.marked.state.Buffer == g.marked.buffer
 }
 
 // BeforeComposition returns the committed source snapshot while the live
@@ -128,14 +128,14 @@ func (g *CompositionGuard) DeferredLocale(c *ui.Context) *ui.Signal[string] {
 	alive := true
 	readers.WatchString(func() string { return c.Locale() }, func(next, _ string) {
 		pending = next
-		if alive && g.marked == nil && applied.Peek() != next {
+		if alive && !g.Active() && applied.Peek() != next {
 			applied.Set(next)
 		}
 	})
 	g.composeEndGen++
 	gen := g.composeEndGen
 	g.onCompositionEnd = func() {
-		if alive && g.marked == nil && applied.Peek() != pending {
+		if alive && !g.Active() && applied.Peek() != pending {
 			applied.Set(pending)
 		}
 	}
@@ -152,6 +152,7 @@ func (g *CompositionGuard) DeferredLocale(c *ui.Context) *ui.Signal[string] {
 // An owner with its own version tracking can supply its undo operation.
 func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
 	if !g.Active() {
+		g.ClearComposition()
 		return
 	}
 	m := g.marked
@@ -173,7 +174,7 @@ func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
 	if g.marked != m {
 		return
 	}
-	if m.state != nil && m.state.Buffer == b {
+	if m.state.Buffer == b {
 		ReleaseDetachedMark(m.state)
 	}
 	if g.marked == m {
@@ -243,16 +244,27 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 			retireEditorHandle(handle)
 		}
 	})
+	// A buffer replacement can happen before a posted commit or without
+	// an observable composing transition. Only the current owner may retire it.
+	current := func(m *editorComposition) bool {
+		if !alive || id != g.watchID || owner.Owner() != g || m == nil || g.marked != m {
+			return false
+		}
+		if st.Buffer != m.buffer {
+			g.ClearComposition()
+			return false
+		}
+		return true
+	}
 	var queued *editorComposition
 	finish := func(m *editorComposition) {
-		if !alive || id != g.watchID || owner.Owner() != g || g.marked != m || st.Buffer != m.buffer {
-			return
+		if current(m) {
+			g.finish(m, false)
 		}
-		g.finish(m, false)
 	}
 	end := func() {
 		m := g.marked
-		if !alive || m == nil || m.buffer != st.Buffer || id != g.watchID || owner.Owner() != g || queued == m {
+		if !current(m) || queued == m {
 			return
 		}
 		m.ending = true
@@ -264,7 +276,7 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 			}
 		})
 	}
-	if m := g.marked; m != nil && m.ending {
+	if m := g.marked; current(m) && m.ending {
 		end()
 	}
 	handle.OnFocusLeave(end)
@@ -273,15 +285,15 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 	readers.WatchFunc(st.Composing, func(marked, was bool) {
 		// Only a native update that actually advanced the buffer can
 		// account for a version. A same-text mark earns no undo step.
-		if m := g.marked; marked && id == g.watchID && m != nil && m.pending {
+		m := g.marked
+		if !current(m) {
+			return
+		}
+		if marked && m.pending {
 			m.pending = false
 			if m.buffer.Version() == m.version+1 {
 				m.version++
 			}
-		}
-		if was && !marked && id == g.watchID && g.marked != nil && g.marked.buffer != st.Buffer {
-			g.ClearComposition()
-			return
 		}
 		if was && !marked {
 			end()
@@ -316,7 +328,7 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 			if onStart != nil {
 				onStart()
 			}
-			if !alive || id != g.watchID || g.marked != m || st.Buffer != m.buffer {
+			if !current(m) {
 				return
 			}
 			if st.ReadOnly || !st.Focused() {
@@ -343,7 +355,7 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 			}
 		}
 		c.Post(func() {
-			if alive && id == g.watchID && g.marked == m {
+			if current(m) {
 				m.pending = false
 				if !m.ending && !st.Composing() {
 					end()
@@ -362,7 +374,7 @@ func (g *CompositionGuard) WatchCode(st *editor.State, handle ui.Element, onComp
 	buf := st.Buffer
 	var id uint64
 	publish := func(edited bool) {
-		if id != g.watchID || st.Buffer != buf || g.marked != nil {
+		if id != g.watchID || st.Buffer != buf || g.Active() {
 			return
 		}
 		g.SyncBuffer(buf)

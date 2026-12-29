@@ -144,7 +144,7 @@ func TestCompositionGuardDiscardSyncAndReset(t *testing.T) {
 	}
 
 	// ClearComposition and Reset(nil) handle active/nil states cleanly.
-	guard.marked = &editorComposition{buffer: buf, before: buf.Snapshot()}
+	guard.marked = &editorComposition{state: &st, buffer: buf, before: buf.Snapshot()}
 	guard.ClearComposition()
 	if guard.Active() {
 		t.Fatal("ClearComposition did not clear mark")
@@ -161,7 +161,7 @@ func TestDiscardCompositionOnlyUndoesThePendingEdit(t *testing.T) {
 		buffer := editor.NewBuffer("")
 		buffer.Set("kept")
 		before := buffer.Snapshot()
-		mark := &editorComposition{buffer: buffer, before: before}
+		mark := &editorComposition{state: &editor.State{Buffer: buffer}, buffer: buffer, before: before}
 		buffer.Edit(editor.Edit{Start: 4, End: 4, Text: "文"})
 		if step == "updated" {
 			buffer.EditJoined(editor.Edit{Start: 4, End: 7, Text: "字"})
@@ -257,7 +257,7 @@ func TestCompositionEndComparesEqualLengthSnapshots(t *testing.T) {
 			buf.Undo()
 		}
 		st := editor.State{Buffer: buf}
-		g := CompositionGuard{marked: &editorComposition{buffer: buf, before: before, ending: true}}
+		g := CompositionGuard{marked: &editorComposition{state: &st, buffer: buf, before: before, ending: true}}
 		called := false
 		var start, end runtime.MemStats
 		tt := ui.NewTester(func() {
@@ -340,10 +340,12 @@ func TestCompositionGuardOnStartReentrancy(t *testing.T) {
 		st := editor.State{Buffer: orig}
 		var guard CompositionGuard
 		guard.Reset(orig)
+		var started *editorComposition
 		var editorEl ui.Element
 		tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
 			editorEl = editor.View(&st).Style(s.Size(s.Fill))
 			guard.WatchComposition(&st, editorEl, func() {
+				started = guard.marked
 				st.Buffer = other
 			}, nil)
 		})
@@ -352,11 +354,11 @@ func TestCompositionGuardOnStartReentrancy(t *testing.T) {
 		tt.Frame()
 		tt.Compose("n", 1)
 		tt.Frame()
-		if guard.marked == nil || guard.marked.buffer != orig {
-			t.Fatalf("marked = %+v, want orig buffer", guard.marked)
+		if started == nil || started.buffer != orig || guard.marked != nil {
+			t.Fatalf("started = %+v, retained = %+v", started, guard.marked)
 		}
-		if guard.marked.before.Version() != origVer {
-			t.Fatalf("cross-buffer version writeback: got %d, want orig version %d (other=%d)", guard.marked.before.Version(), origVer, other.Version())
+		if started.before.Version() != origVer {
+			t.Fatalf("cross-buffer version writeback: got %d, want orig version %d (other=%d)", started.before.Version(), origVer, other.Version())
 		}
 	})
 
@@ -365,10 +367,12 @@ func TestCompositionGuardOnStartReentrancy(t *testing.T) {
 		st := editor.State{Buffer: orig}
 		var guard CompositionGuard
 		guard.Reset(orig)
+		var started *editorComposition
 		var editorEl ui.Element
 		tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
 			editorEl = editor.View(&st).Style(s.Size(s.Fill))
 			guard.WatchComposition(&st, editorEl, func() {
+				started = guard.marked
 				st.Buffer = nil
 			}, nil)
 		})
@@ -377,8 +381,8 @@ func TestCompositionGuardOnStartReentrancy(t *testing.T) {
 		tt.Frame()
 		tt.Compose("n", 1)
 		tt.Frame()
-		if guard.marked == nil || guard.marked.buffer != orig {
-			t.Fatalf("marked = %+v, want orig buffer", guard.marked)
+		if started == nil || started.buffer != orig || guard.marked != nil {
+			t.Fatalf("started = %+v, retained = %+v", started, guard.marked)
 		}
 	})
 }
@@ -618,5 +622,64 @@ func TestGuardNativeCompositionContinuity(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMarkReplacementResumesLocaleAndEdits(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("one")}
+	var guard CompositionGuard
+	guard.Reset(st.Buffer)
+	show := ui.NewSignal(true)
+	var input ui.Element
+	var locale *ui.Signal[string]
+	var latest string
+	tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+		locale = guard.DeferredLocale(ui.Current())
+		ui.Show(show.Get, func() {
+			input = ui.Untrack(func() ui.Element {
+				return editor.View(&st).Style(s.Size(s.Fill))
+			})
+			guard.WatchCode(&st, input, nil, func(buf *editor.Buffer, edited bool) {
+				if edited {
+					latest = buf.String()
+				}
+			})
+		})
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+	input.Focus()
+	tt.Compose("x", 1)
+	tt.Frame()
+	if !st.Composing() {
+		t.Fatal("missing mark")
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if locale.Peek() != "en" || !guard.Active() {
+		t.Fatal("locale not deferred")
+	}
+	tt.TextInputState().Client.UnmarkText()
+	st.Buffer = editor.NewBuffer("two")
+	st.Refresh()
+	tt.Frame()
+	if locale.Peek() != "zh-Hans" {
+		t.Errorf("deferred locale %q", locale.Peek())
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if guard.marked != nil || locale.Peek() != "en" {
+		t.Errorf("retained=%t locale=%s", guard.marked != nil, locale.Peek())
+	}
+	show.Set(false)
+	tt.Frame()
+	show.Set(true)
+	tt.Frame()
+	input.Focus()
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("three")
+	tt.Frame()
+	if latest != "three" {
+		t.Errorf("last edit %q", latest)
 	}
 }
