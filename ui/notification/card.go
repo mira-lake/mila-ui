@@ -593,7 +593,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 				s.Bottom(0),
 				s.Height(2.5),
 			)
-		attachNotificationCountdown(c, bar, clock, cardSeq, tokens, vp.reduced, vp.availability)
+		attachNotificationCountdown(c, bar, clock, cardSeq, tokens, vp.reduced, vp.rtl, vp.availability)
 	}
 
 	return root
@@ -721,7 +721,7 @@ func notificationSurfaceMaterial(tok *theme.Tokens, face cardFace) ui.Material {
 	return tok.FloatingMaterial()
 }
 
-func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, cardSeq uint64, tokens ui.Reader[*theme.Tokens], reduced ui.Reader[bool], availability *overlay.AvailabilityGate) {
+func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, cardSeq uint64, tokens ui.Reader[*theme.Tokens], reduced, rtl ui.Reader[bool], availability *overlay.AvailabilityGate) {
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	var cancelRepaint func()
 	var dueAt time.Time
@@ -764,7 +764,7 @@ func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificat
 		if available.Hidden {
 			bits |= 1 << 1
 		}
-		if c.Direction() == ui.RightToLeft {
+		if rtl.Get() {
 			bits |= 1 << 2
 		}
 		if reduced.Get() {
@@ -815,7 +815,7 @@ func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificat
 		p.Fill(track, trackColor, 0)
 		fill := track
 		fill.W *= max(0, min(1, float32(remaining)/float32(clock.life)))
-		if ui.Untrack(func() bool { return c.Direction() == ui.RightToLeft }) {
+		if rtl.Peek() {
 			fill.X += track.W - fill.W
 		}
 		p.Fill(fill, fillColor, 0)

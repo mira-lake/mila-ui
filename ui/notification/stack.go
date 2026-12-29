@@ -125,6 +125,7 @@ type pendingTuckedAnnounce struct {
 }
 
 type viewportController struct {
+	rtl                      ui.Reader[bool]
 	c                        *ui.Context
 	viewportEl               ui.Element
 	tokens                   ui.Reader[*theme.Tokens]
@@ -676,6 +677,8 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 	winSize := c.Size()
 	margin := sanitizeInsets(o.Margin)
 
+	// Native toasts live in a window layer with no link to the mounting subtree.
+	direction := mount.WatchDirection(c, paintutil.InertOwner())
 	vp := &viewportController{
 		c:            c,
 		tokens:       tokens,
@@ -703,6 +706,9 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 	ui.ToastViewportBase(func(v ui.Element) {
 		viewportEl = v
 		vp.viewportEl = v
+		mount.MirrorDirection(v, direction)
+		// A direction set on the returned viewport also applies to its cards.
+		vp.rtl = ui.NewMemo(func() bool { return mount.Direction(c, v) == ui.RightToLeft })
 		vp.availability = overlay.TrackAvailability(v, nil, nil)
 		if st != nil {
 			st.stopUnmountedHiddenWatch()
@@ -795,7 +801,7 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 			sz := winSize.Get()
 			bottom := vp.placement == BottomEnd
 			red := reduced.Get()
-			rtl := c.Direction() == ui.RightToLeft
+			rtl := vp.rtl.Get()
 			cards := vp.cardsSig.Get()
 			n := len(cards)
 			exp := vp.expanded.Get()
