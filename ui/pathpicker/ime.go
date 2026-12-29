@@ -184,11 +184,13 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 		}
 	})
 	ed.OnChange(func() {
+		undoing := undo
+		undo = false
 		direct := src.ConsumeDirectChar()
 		if available() {
 			// Native undo restores text only. Restore its relative anchor
 			// before the session checks which directory owns the read.
-			if undo && ed == h.editor && h.state.inputText == h.undoJump && h.text.Peek() == h.undoText {
+			if undoing && ed == h.editor && h.state.inputText == h.undoJump && h.text.Peek() == h.undoText {
 				h.state.relativeBaseDir = h.undoBase
 			}
 			edit(direct)

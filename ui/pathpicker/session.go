@@ -53,6 +53,10 @@ func (sess *pickerSession) resolveEditorEdit(ed *ui.TextInputElement, h *binding
 			}
 		}
 	}
+	// Replacing a relative edit with an absolute path also changes its base.
+	if state.relativeBaseDir != "" && pathcore.IsAbsolute(state.inputText, sess.style) {
+		h.undoText, h.undoBase, h.undoJump = sess.buildText, state.relativeBaseDir, state.inputText
+	}
 	state.resolveLiteralEdit(inline)
 }
 
