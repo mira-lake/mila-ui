@@ -114,8 +114,6 @@ change the window theme.
   services count as affected and contribute `statusbar.Unknown` to
   `WorstStatus`. `Summarize` and `RollupMachine` use the current
   window's locale when available and the library default outside a window.
-  `SummarizeIn` and `RollupMachineIn` accept an explicit window context as
-  their first argument. Pass nil there for the default locale.
 - **Expanded detail rows**: Expanding a machine hides the collapsed rollup bar
   to avoid duplication and reveals indented full-width service rows with each
   service's own `statusbar.Bar`, role, and uptime readout.

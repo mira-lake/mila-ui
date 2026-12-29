@@ -257,8 +257,8 @@ binding to follow committed layout. Call `FocusRailState.Reset()` to stop animat
 ## Measured heading navigation
 
 Enable `TrackHeadings` to connect the reader to a
-[table of contents](table-of-contents.md). `HeadingTrackingAvailable()` returns
-true. In a reactive binding, `reader.Headings()` provides a detached snapshot
+[table of contents](table-of-contents.md). In a reactive binding,
+`reader.Headings()` provides a detached snapshot
 of committed layout and updates when measurements change. The snapshot can be
 empty after a source change. A host block renderer that handles a heading or
 replaces its container omits that heading from the outline. The remaining
@@ -272,8 +272,8 @@ offsets clamp to zero.
 
 ## Find in document
 
-Enable `ReaderOptions.Find` on a complete document. `FindAvailable()`
-returns true. Streaming, paused, hidden or disabled readers do not enable find.
+Enable `ReaderOptions.Find` on a complete document.
+Streaming, paused, hidden or disabled readers do not enable find.
 Keep the reader mounted when updating the same document's source. A disabled
 reader retains its find button. Streaming and pause changes leave custom
 header actions mounted. If find closes automatically while another control

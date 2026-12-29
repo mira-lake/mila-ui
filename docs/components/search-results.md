@@ -32,8 +32,8 @@ post the result with `Context.Post` or `Window.Update`. The host supplies its
 own worker, index, network access and cancellation.
 The token rejects another instance, superseded search,
 edited input, completed request or retired owner. Repeated submissions create
-fresh tokens. Hiding retains the state; permanent removal must call `Close` and
-cancel host work. A new lifetime must use `Begin` before accepting responses.
+fresh tokens. Hiding retains the state. On permanent removal, call
+`State.Reset()` and cancel host work. A new lifetime must use `Begin` before accepting responses.
 
 Partial batches replace the prior partial set; `Complete` finishes acceptance.
 Errors discard supplied rows and end that request. A retry action uses the same

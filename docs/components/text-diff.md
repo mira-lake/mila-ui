@@ -74,7 +74,7 @@ fine detail. Other comparisons use `go-diff` v1.4.0 without a clock-dependent
 timeout. No semantic cleanup runs against the encoded Unicode token IDs.
 
 The example returns a view for one prepared snapshot. For changing inputs,
-create `current := ui.NewSignal(comparison)`, pass `current` as
+create `current := ui.NewSignal(comparison)`, pass `current.Get` as
 the `comparison` argument to `textdiff.View` and call `current.Set(next)` when a new comparison
 is ready. For large comparisons, capture
 `c := ui.Current()` before starting a worker. Compute off the UI thread and
