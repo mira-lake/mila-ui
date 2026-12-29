@@ -427,11 +427,13 @@ func (v *view) status() {
 			}
 			return v.text("ModeRich")
 		}).Style(s.SingleLine(true))
+		ui.Show(func() bool { return v.readOnly() }, func() {
+			ui.Text("·").AccessHidden(true)
+			ui.Text(v.label("ReadOnly")).Style(s.SingleLine(true))
+		})
 		ui.DynamicOn(func() string {
 			switch {
-			case v.readOnly():
-				return "ReadOnly"
-			case v.autoSave():
+			case !v.readOnly() && v.autoSave():
 				return "AutoSave"
 			case v.displayDirty():
 				return "Unsaved"

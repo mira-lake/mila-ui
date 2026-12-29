@@ -371,3 +371,12 @@ func TestSlashHoverEnter(t *testing.T) {
 		t.Fatalf("hovered code block, got %q", s.Markdown())
 	}
 }
+
+func TestReadOnlyUnsaved(t *testing.T) {
+	var s markdowneditor.State
+	s.RestoreDraft("a", "b")
+	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{ReadOnly: func() bool { return true }}, 940, 500)
+	if !tt.HasText("Unsaved") || !tt.HasText("Read-only") {
+		t.Fatalf("status %v", tt.Texts())
+	}
+}
