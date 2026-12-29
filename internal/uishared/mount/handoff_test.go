@@ -195,7 +195,7 @@ func TestHandoffBindRejectsInheritedRepeat(t *testing.T) {
 }
 
 func TestFixedHandoffRespectsFocusOwner(t *testing.T) {
-	for _, mode := range []string{"host", "inactive", "overlay"} {
+	for _, mode := range []string{"host", "cleanup", "inactive", "overlay"} {
 		t.Run(mode, func(t *testing.T) {
 			visible, dialog := ui.NewSignal(true), ui.NewSignal(false)
 			var source, host, other ui.Element
@@ -217,6 +217,10 @@ func TestFixedHandoffRespectsFocusOwner(t *testing.T) {
 						visible.Set(false)
 					})
 					h.Watch(source)
+					if mode == "cleanup" {
+						// The source is retired before the host takes focus.
+						ui.OnCleanup(func() { host.Focus() })
+					}
 				})
 				ui.DialogBase(dialog, func(_, panel ui.Element) { other = ui.Button("Other") })
 			})
@@ -230,7 +234,7 @@ func TestFixedHandoffRespectsFocusOwner(t *testing.T) {
 			}
 			tt.Frame()
 			tt.Frame()
-			if source.Valid() || received || mode == "host" && !host.Focused() || mode == "overlay" && !other.Focused() {
+			if source.Valid() || received || (mode == "host" || mode == "cleanup") && !host.Focused() || mode == "overlay" && !other.Focused() {
 				t.Fatalf("source valid=%t target received focus=%t host=%t overlay=%t", source.Valid(), received, host.Focused(), other.Focused())
 			}
 		})

@@ -6,7 +6,8 @@ import "github.com/egoist/mygo/ui"
 // Bind the destination in its own scope and Watch each disappearing control
 // in the scope that removes it.
 type HandoffOnRemoval struct {
-	// Target is the current default destination.
+	// Target takes focus during cleanup and must stay mounted throughout
+	// the update that removes the source.
 	Target        ui.Element
 	PreventScroll bool
 	// Candidates resolves dynamic destinations after replacements mount.
