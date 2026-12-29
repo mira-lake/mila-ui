@@ -161,7 +161,7 @@ func clearTargetGeneration(rt *animatedTagsRuntime) func() uint64 {
 
 func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 	clearDisabled := ui.NewMemo(func() bool {
-		return rt.opts.OnClear == nil && !rt.part.Get().hasRemovableSelected
+		return rt.clearDisabled(rt.part.Get())
 	})
 	btn := button.Button(rt.labels.clearLabel, button.Options{
 		Icon: icons.RotateCcw,
@@ -177,7 +177,7 @@ func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 		)
 	}))
 	bindAnimatedAction(rt, btn, clearTargetGeneration(rt), func(pointer bool) {
-		if clearDisabled.Peek() || !rt.opts.ShowClear || rt.part.Peek().selected == 0 {
+		if clearDisabled.Peek() {
 			return
 		}
 		if rt.opts.OnClear != nil {
@@ -187,16 +187,10 @@ func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 		p := rt.part.Peek()
 		cur := rt.selected.Peek()
 		next := make([]string, 0, len(cur))
-		changed := false
 		for _, id := range cur {
 			if it, ok := p.entry(id); !ok || it.item.Disabled {
 				next = append(next, id)
-			} else {
-				changed = true
 			}
-		}
-		if !changed {
-			return
 		}
 		focus := p.firstEnabled
 		if pointer && !btn.Focused() {

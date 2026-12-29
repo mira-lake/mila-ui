@@ -23,6 +23,7 @@ import (
 type imeTracker struct {
 	owner   *ui.TextAreaElement
 	primary bool
+	blocked func(keyboard bool) bool
 }
 
 // Card renders an outlined desktop approval or question card built on
@@ -66,13 +67,13 @@ func Card(state *State, options Options) ui.Element {
 	)
 	tokens := paintutil.ObserveTheme(root)
 	gate := overlay.TrackAvailability(root, nil, nil)
-	probe := paintutil.DisabledProbe(root)
+	_, disabledNow := mount.ObserveHostDisabled(root)
 	blocked := func(keyboard bool) bool {
 		a := gate.Peek()
 		// A pointer press may itself activate the window.
-		return !*alive || a.Hidden || a.Disabled || (keyboard && a.Inactive) || mount.DisabledSync(root, probe)
+		return !*alive || a.Hidden || disabledNow() || (keyboard && a.Inactive)
 	}
-	ime := &imeTracker{}
+	ime := &imeTracker{blocked: blocked}
 	readers.WatchBool(func() bool {
 		a := gate.Get()
 		return a.Hidden || a.Inactive || a.Disabled
@@ -178,7 +179,7 @@ func Card(state *State, options Options) ui.Element {
 					if occ.Index == 0 && isExplicitActionKey(act.Key) {
 						actionKey = act.Key
 					}
-					mountActionButton(act, actionKey, readOnly, confirmKey, ime, blocked)
+					mountActionButton(act, actionKey, readOnly, confirmKey, ime)
 				}
 			})
 		}
@@ -423,7 +424,7 @@ func approvalRestriction(read prop.Bool) func() bool {
 	}
 }
 
-func mountActionButton(act Action, key string, readOnly func() bool, confirmKey func(ui.KeyEvent) bool, ime *imeTracker, unavailable func(keyboard bool) bool) {
+func mountActionButton(act Action, key string, readOnly func() bool, confirmKey func(ui.KeyEvent) bool, ime *imeTracker) {
 	variant := button.Neutral
 	if act.Primary {
 		variant = button.Primary
@@ -432,7 +433,7 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 	}
 	restricted := approvalRestriction(act.Disabled)
 	disabled := func() bool { return act.OnClick == nil || readOnly() || restricted() }
-	enabled := func(keyboard bool) bool { return !unavailable(keyboard) && ime.owner == nil && !ui.Untrack(disabled) }
+	enabled := func(keyboard bool) bool { return !ime.blocked(keyboard) && ime.owner == nil && !ui.Untrack(disabled) }
 	b := button.Button(act.Label, button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).Key(key).Disabled(disabled)
 	// Only a primary press on this button can arm the following click.
 	// A native keyboard activation must never reuse a previous pointer press.
@@ -478,7 +479,8 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 			if confirmKey == nil || !confirmKey(ev) {
 				return false
 			}
-			if !ev.Repeat && enabled(true) && b.Valid() && ui.Untrack(b.Focused) {
+			// Apply any request switch from the host before checking the original button.
+			if !ev.Repeat && mount.FocusedEnabled(b, nil) && enabled(true) {
 				act.OnClick()
 			}
 			return true

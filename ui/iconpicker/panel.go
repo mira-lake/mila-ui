@@ -258,6 +258,13 @@ func (p *popup) mountFooter() {
 			ui.Show(func() bool { return p.value.Get() != "" }, func() {
 				clear := labelProp(o.ClearLabel, "iconPickerClear")
 				b := button.Button(clear, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
+				handoff := mount.HandoffOnRemoval{Candidates: func() []ui.Element {
+					if !p.act() {
+						return nil
+					}
+					return []ui.Element{p.search.Element}
+				}}
+				handoff.Watch(b)
 				p.bindButton(b, &p.revision, func() { p.confirm("") })
 			})
 		}

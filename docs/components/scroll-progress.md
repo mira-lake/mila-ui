@@ -34,6 +34,7 @@ package scrollprogressexample
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/scrollprogress"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -48,6 +49,7 @@ func NewReaderModel() *ReaderModel {
 }
 
 func (m *ReaderModel) View() {
+	reduced := motion.Reduced()
 	scrollprogress.Scroll(m.Scroll, scrollprogress.ScrollOptions{
 		HideScrollbar: true,
 		Bar: scrollprogress.BarOptions{
@@ -58,6 +60,10 @@ func (m *ReaderModel) View() {
 		Ring: scrollprogress.RingOptions{
 			Label: prop.Str("Back to top"),
 			OnClick: func() {
+				if reduced.Peek() {
+					m.Scroll.ScrollTo(0, 0)
+					return
+				}
 				m.Scroll.ScrollTo(0, 0, ui.Smooth)
 			},
 		},

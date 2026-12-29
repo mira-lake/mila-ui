@@ -30,6 +30,7 @@ func MessageNavigation01(model *Model, locateOriginalAnchor func(string), refres
 			ActiveID:   model.ReadingAnchor.Get,
 			OnNavigate: locateOriginalAnchor,
 		},
+		Prefs:      model.Prefs,
 		TotalTurns: func() int { return len(anchors) },
 		SavedTurns: func() int { return len(anchors) },
 		OnRefresh:  refreshIndex,

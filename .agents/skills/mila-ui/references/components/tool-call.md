@@ -23,21 +23,20 @@ Tool calls, translated reasoning, execution groups, and conversation recaps.
 
 ## State, Identity & Host Ownership
 
-- Key `ui.For` or `ui.List` by invocation/stage ID. Keep state per item. `Element.Key` is for automation and targeting.
-- Caller owns `expanded` (`*ui.Signal[bool]`), `*toolcall.RecapState`, and `*toolcall.GroupState` (one per stage). Both `RecapState` and `GroupState` work at zero value or via constructors; `toolcall.Group(nil, o)` and `toolcall.Recap(nil, o)` return a zero `ui.Element{}`. Wrap in `ui.DynamicOn` when swapping state owners or structural options (`Style`, `IconTone`, `IconTint`, `NameWidth`, or `Detail` presence on `Recap`) while mounted.
-- Live fields on `toolcall.Options` (`Name`, `Summary`, `Status`, `Elapsed`, `CompactStatus`, `ExpandedSummary`, `OpenSummaryLabel` as `prop.Text`; `Busy`, `Attention`, `SoftAttention`, `Failed`, `Succeeded`, `HideStatusText`, `BusyIconAccent`, `AttentionFrame`, `ActivityMarkerOnly`, `CompactionField`, `RecapBeam`, `RetryField` as `prop.Bool`; `StatusIcon`, `StatusColor`, `IconColor`, `DiffStats`, `TrailingAction` as getters) and `toolcall.GroupOptions` (`FailureText`, `FilterLabel`, `MoreLabel` as `prop.Text`; `FollowingText`, `Reading`, `Reveal` as `prop.Bool`; `RevealIDs`, `Filters` as getters) update in place without remounting. Disable via `Element.Disabled`; control reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
-- `x/toolcall` has no public `Close()`. `GroupState.Dismiss()` closes the category overflow menu and preserves disclosure and filter state for reuse.
-- If a card switches files, set a stable `OpenSummaryLabel` per file.
-- The host runs tools, handles decisions in `Actions`, opens files in `OnOpenSummary`, and filters rows via `GroupState.Includes(id, category)`.
+- Key `ui.For` or `ui.List` by stable invocation/stage ID; keep disclosure and state on each item (`Element.Key` is only for automation/targeting).
+- Caller owns `expanded` (`*ui.Signal[bool]`), `*toolcall.RecapState`, and `*toolcall.GroupState` (valid at zero value or via constructors; `nil` state returns a zero `ui.Element{}`). Wrap in `ui.DynamicOn` to swap state owners or structural options (`Style`, `IconTone`, `IconTint`, `NameWidth`, or `Recap` `Detail` presence).
+- Live fields on `toolcall.Options` (`Name`, `Summary`, `Status`, `Elapsed`, `CompactStatus`, `ExpandedSummary`, `OpenSummaryLabel` as `prop.Text`; `Busy`, `Attention`, `SoftAttention`, `Failed`, `Succeeded`, `HideStatusText`, `BusyIconAccent`, `AttentionFrame`, `ActivityMarkerOnly`, `CompactionField`, `RecapBeam`, `RetryField` as `prop.Bool`; `StatusIcon`, `StatusColor`, `IconColor`, `DiffStats`, `TrailingAction` as getters) and `toolcall.GroupOptions` (`FailureText`, `FilterLabel`, `MoreLabel` as `prop.Text`; `FollowingText`, `Reading`, `Reveal` as `prop.Bool`; `RevealIDs`, `Filters` as getters) update in place. Disable via `Element.Disabled`; control reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
+- No public `Close()` exists on `x/toolcall`. `GroupState.Dismiss()` closes the category overflow menu while keeping disclosure and filter state.
+- Host owns tool execution, `Actions` decisions, `OnOpenSummary` navigation, and row filtering via `GroupState.Includes(id, category)`. If a card switches files, give each file a stable `OpenSummaryLabel`. Without it, switching targets during a press opens the new target on release.
 
 ## Key Contracts & Pitfalls
 
-- Share `NameWidth` (default 92 DIP) to align sibling summaries. Narrow rows shrink the summary, then drop padding or show only the icon before clipping `Status`. `CompactStatus` shortens the badge but keeps full hover and accessible text.
-- `Busy` lightly tints rows (brighter borders on OLED). Pending calls defer `Failed` colors. `Attention` uses a warning frame. `SoftAttention` keeps a neutral frame and amber dot.
-- Pass `GroupOptions.FollowingText` when assistant prose arrives after the stage, `Reading` to protect an expanded child from auto-collapse, and `RevealIDs` to admit attention-requesting rows through active filters.
-- Hover or focus the header or button to reveal `TrailingAction` in place. Removing a focused summary or trailing action returns focus to the disclosure when present. Only `Actions` keeps a quiet row framed. Leading icon hover animation runs only on interactive or running cards. Collapsed `Group` headers prioritize failure > running > completed. Use `icons.ShieldBan`, `CircleSlash`, `CircleSlash2`, or `CirclePause` in `StatusIcon` for denied or paused outcomes.
-- `GroupFilterPriority` ranks urgent categories first (`Pending` > `Failed` > `Running` > `Completed`) so completed filters fold into the overflow menu before pending/failed ones.
-- Bind `toolcall.Options.IconColor` to a getter for live tints (nil or transparent uses tone/state colors); or set `Options.IconTone`/`IconTint` or call `toolcall.IconTint(tok, tone, tint)` (`nil` uses window/default tokens).
+- Share `NameWidth` (default 92 DIP) to align sibling summaries. Narrow rows shrink summary, drop padding, or show only the icon before clipping `Status`. `CompactStatus` shortens the badge while keeping full hover/accessible text.
+- `Busy` lightly tints rows; pending calls defer `Failed` colors. `Attention` uses a warning frame; `SoftAttention` uses a neutral frame and amber dot.
+- Pass `GroupOptions.FollowingText` when prose arrives after the stage, `Reading` to protect an expanded child from auto-collapse, and `RevealIDs` to admit attention rows through active filters.
+- Hover or focus reveals `TrailingAction` in place. A pending press is canceled if the action disappears or its label, icon, or visibility changes. Removing a focused summary or trailing action returns focus to the disclosure. Only `Actions` keeps a quiet row framed. Leading icon hover animation runs only on interactive or running cards. Collapsed `Group` headers prioritize failure > running > completed. Use `icons.ShieldBan`, `CircleSlash`, `CircleSlash2`, or `CirclePause` in `StatusIcon` for denied/paused outcomes.
+- `GroupFilterPriority` ranks `Pending` > `Failed` > `Running` > `Completed` so completed filters fold into overflow first.
+- Bind `toolcall.Options.IconColor` to a getter for live tints (nil/transparent uses tone/state colors), or set `Options.IconTone`/`IconTint` or call `toolcall.IconTint(tok, tone, tint)`.
 
 ## Related & Next Hop
 

@@ -93,3 +93,14 @@ func (h *HandoffOnRemoval) onRemoval(focused *bool) {
 		})
 	})
 }
+
+// RepeatEnter leaves Space available for typing or scrolling.
+func RepeatEnter(k ui.KeyEvent) bool {
+	return k.Repeat && k.Mods == 0 && k.Key == ui.KeyEnter
+}
+
+// RepeatActivation consumes held keys on one-shot buttons whose action
+// can change without a focus change. Leave repeating navigation alone.
+func RepeatActivation(k ui.KeyEvent) bool {
+	return k.Repeat && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace)
+}

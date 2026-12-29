@@ -49,4 +49,22 @@ func TestTableOfContentsExamplesSmoke(t *testing.T) {
 	if model.Reader.Scroll().Y() <= 0 {
 		t.Fatal("clicking Section 12 did not scroll the reader")
 	}
+
+	t.Run("narrow container stacks TOC above article", func(t *testing.T) {
+		var narrowModel tableofcontentsexamples.Model
+		defer narrowModel.Close()
+		narrow := ui.NewTester(func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(200)).Children(func() {
+				tableofcontentsexamples.TableOfContents01(&narrowModel, article)
+			})
+		}, 200, 640)
+		defer narrow.Close()
+		narrow.SetLocale("en")
+		narrow.Frame()
+		narrow.Frame()
+		if w := narrowModel.Reader.View().Shown().W; w <= 0 {
+			t.Fatalf("narrow container collapsed article width to %v", w)
+		}
+	})
 }

@@ -1,6 +1,7 @@
 package taginput
 
 import (
+	"strings"
 	"unicode"
 
 	"github.com/egoist/mygo/ui"
@@ -32,9 +33,9 @@ func (kb *tagKeyboard) observeEditor(hub *overlay.InputHub, cb *suggestionBox) {
 		case ui.InputText:
 			// Native replacement announces an empty preedit before the
 			// committed text, while the editor still has the mark.
-			ime.preeditComma = kb.composing() ||
-				ime.editorCandidate == confirmedByEnter ||
-				(ime.editorCandidate == awaitingText && ev.Text != ",")
+			ime.insertedComma = strings.HasSuffix(ev.Text, ",") && !kb.composing() &&
+				ime.editorCandidate != confirmedByEnter &&
+				(ime.editorCandidate != awaitingText || ev.Text == ",")
 			ime.editorMarked = false
 			ime.editorCandidate = noCandidate
 			ime.editorClearGen++
@@ -43,6 +44,7 @@ func (kb *tagKeyboard) observeEditor(hub *overlay.InputHub, cb *suggestionBox) {
 				kb.chipDelete = 0
 			}
 		case ui.InputKeyDown, ui.InputCommand:
+			ime.insertedComma = false
 			if !kb.composing() {
 				ime.editorCandidate = noCandidate
 			}

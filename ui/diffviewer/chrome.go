@@ -99,12 +99,15 @@ func (v *viewer) navigation() diffviewercore.HunkNav {
 	return diffviewercore.ComputeHunkNav(true, stats.Comparing, stats.Count, current, inside)
 }
 
+func (v *viewer) revisionPeek() uint64 {
+	if v.o.Revision != nil {
+		return ui.Untrack(v.o.Revision)
+	}
+	return 0
+}
+
 func (v *viewer) live() bool {
 	cfg := v.config.Peek()
-	var rev uint64
-	if v.o.Revision != nil {
-		rev = ui.Untrack(v.o.Revision)
-	}
 	layout := v.d.Layout
 	if v.o.Layout != nil {
 		layout = ui.Untrack(v.o.Layout)
@@ -114,7 +117,7 @@ func (v *viewer) live() bool {
 		editable = ui.Untrack(v.o.Editable)
 	}
 	return v.installed && !v.dis.now() && !v.avail.Peek().Hidden &&
-		cfg.revision == rev &&
+		cfg.revision == v.revisionPeek() &&
 		cfg.old == v.d.Old && cfg.new == v.d.New &&
 		cfg.layout == layout && cfg.editable == editable
 }

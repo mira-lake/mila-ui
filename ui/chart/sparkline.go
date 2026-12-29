@@ -282,11 +282,11 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 				if isInvalid {
 					return nil
 				}
-				if pointer && o.Kind == SparklineBar && paint.movingBars {
+				if pointer && o.Kind == SparklineBar && len(paint.core.Samples.Xs) == len(xs) {
 					return paint.core.Samples.Xs
 				}
 				return xs
-			}, &paint.movingBars, reading)
+			}, &paint.unorderedBars, reading)
 		}
 		if !o.Inline {
 			area.Style(style.Justify(style.Center), style.Align(style.Center)).Children(func() {
@@ -497,7 +497,7 @@ func sparklineRenderReadout(s *SparklineState, cfg func() chartcore.SparklineRea
 	})
 }
 
-func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, off ui.Reader[bool], layout *uint64, currentXs func(bool) []float32, moving *bool, reading func() string) {
+func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, off ui.Reader[bool], layout *uint64, currentXs func(bool) []float32, unordered *bool, reading func() string) {
 	st := chartcore.NewSparklineSelectState()
 	in := plotInput{
 		owner: s, paintedLayout: layout, pointer: &st.PlotPointer, updates: &s.updates, disabled: off, spark: true,
@@ -528,7 +528,7 @@ func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, 
 				return ""
 			}
 			res := chartcore.StepSparklineSelection(&st, s.core.SelectedIndex(), activeXs, idAt, chartcore.SparklineSelectInput{
-				Unordered: *moving, Interactive: !e.off && !off.Peek(), Disabled: off.Peek(), FocusLeft: e.blur, Over: e.over, Moved: e.moved, Pressed: e.held, IsTouch: e.touch, PressCanceled: e.cancel, Clicked: e.click, LocalX: e.x, BoundsW: e.w, BoundsH: e.h, Kind: chartcore.SparklineKind(o.Kind), Inline: o.Inline, Key: e.key, KeyActivation: e.enter, Activatable: o.OnActivate != nil,
+				Unordered: *unordered, Interactive: !e.off && !off.Peek(), Disabled: off.Peek(), FocusLeft: e.blur, Over: e.over, Moved: e.moved, Pressed: e.held, IsTouch: e.touch, PressCanceled: e.cancel, Clicked: e.click, LocalX: e.x, BoundsW: e.w, BoundsH: e.h, Kind: chartcore.SparklineKind(o.Kind), Inline: o.Inline, Key: e.key, KeyActivation: e.enter, Activatable: o.OnActivate != nil,
 			})
 			s.core.SetSelectedIndex(res.Selected)
 			return res.Activated, res.Announce

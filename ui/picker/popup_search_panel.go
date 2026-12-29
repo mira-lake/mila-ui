@@ -199,7 +199,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 						})
 
 						searchIn.Element.OnKey(func(k ui.KeyEvent) bool {
-							return k.Key == ui.KeyEscape && k.Mods == 0 && (keys.Marked() || k.Repeat)
+							return mount.RepeatEnter(k) || k.Key == ui.KeyEscape && k.Mods == 0 && (keys.Marked() || k.Repeat)
 						})
 
 						stepNav := func(action pickercore.NavAction) {

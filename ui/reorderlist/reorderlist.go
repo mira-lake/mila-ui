@@ -140,7 +140,7 @@ type Options struct {
 	OnSelect func(id string)
 	// CanMove optionally validates whether a candidate Move is permitted during
 	// drag preview and keyboard navigation. Returning false blocks landing on
-	// that slot without mutating host state.
+	// that slot without mutating host state. Keep it lightweight and side-effect free.
 	CanMove func(Move) bool
 	// OnReorder fires once on a valid drop or keyboard move with the requested Move.
 	OnReorder func(Move)
@@ -745,16 +745,24 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		})
 	})
 
-	// Central reactive watch synchronizing items/groups, selection, layout width,
-	// availability, and host-driven FLIP transitions.
-	var (
-		pendingSnap listSnapshot
-		hasPending  bool
-		syncGen     uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	// Selection and rows can suspend independently. Neither may delay
+	// cancellation when the list leaves view or the window is hidden.
+	if o.SelectedID != nil {
+		readers.WatchSeeded(ctrl.curSelectedID, readers.Memo(o.SelectedID).Get, func(_, _ string) {
+			ctrl.refreshSnapshot()
+		})
+	}
+	if ctrl.snap.sourceGen != 0 {
+		var pendingSnap listSnapshot
+		readers.WatchSeeded(ctrl.snap.sourceGen, func() uint64 {
+			pendingSnap = ctrl.buildSource(st)
+			return pendingSnap.sourceGen
+		}, func(_, _ uint64) {
+			ctrl.refreshSnapshotWith(&pendingSnap)
+		})
+	}
+	readers.Watch(func() bool {
 		_ = st.rev.Get()
-		_ = prop.ReadText(o.SelectedID)
 		_ = baseReduced.Get()
 		_ = ctrl.effDis.Get()
 		_ = ctrl.rootInView.Get()
@@ -762,19 +770,8 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		_ = ctrl.winHidden.Get()
 		_ = ctrl.winActive.Get()
 		_ = ctrl.winSize.Get()
-		pendingSnap = ctrl.buildSource(st)
-		hasPending = true
-		syncGen++
-		return syncGen
-	}, func(_, _ uint64) {
-		if !hasPending {
-			return
-		}
-		snap := pendingSnap
-		pendingSnap = listSnapshot{}
-		hasPending = false
-		ctrl.refreshSnapshotWith(&snap)
-	})
+		return false
+	}, func() { ctrl.refreshSnapshot() })
 
 	// Record resting order once layout commits row bounds so subsequent host
 	// permutations can compute exact FLIP residuals. Also re-project any active

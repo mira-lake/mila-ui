@@ -48,6 +48,7 @@ ui.Show(hasObservation, func() {
 		return working.BarData{
 			Visible:         true,
 			Status:          status.Get(),
+			Disconnected:    !connected.Get(),
 			AnimateActivity: running.Get() && connected.Get() && active.Get(),
 		}
 	}, working.BarOptions{})
@@ -93,6 +94,7 @@ working.Bar(func() working.BarData {
 		Visible:         true,
 		Status:          "Thinking",
 		OrbPhase:        working.OrbThinking,
+		Disconnected:    !connected.Get(),
 		AnimateActivity: running.Get() && connected.Get(),
 	}
 }, working.BarOptions{
@@ -171,6 +173,8 @@ the component does not generate elapsed time, token counts, percentages or speed
 
 With nil `IDs`, WorkingBar selects `elapsed`, `total`, `speed` in order.
 RoundMetrics selects `model`, `thinking`, `elapsed`, `total`, `speed`, `hit`.
+Standalone `working.MetricStrip` applies no default IDs—pass explicit
+`MetricStripOptions.IDs` (for example `[]string{working.MetricIDElapsed, working.MetricIDTotal, working.MetricIDSpeed}`), because a nil or empty slice renders empty.
 `OnSettings(ref, location)` receives the snapshot reference and either `"working"` (WorkingBar) or `"round"` (RoundMetrics).
 Details headings format explicit positive integer `MetricsRef.Round` ordinals as numbered rounds and fall back to the localized current-turn label (`This turn`) for opaque, blank, or overlong identifiers while keeping exact `MetricsRef` matching, terminal gating, and `OnSettings` identity unchanged.
 

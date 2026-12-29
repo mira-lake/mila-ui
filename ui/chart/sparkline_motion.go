@@ -14,8 +14,8 @@ const (
 )
 
 type sparklinePaint struct {
-	core       chartcore.SparklineMotionState
-	movingBars bool
+	core          chartcore.SparklineMotionState
+	unorderedBars bool
 
 	fadePath     ui.Path
 	fadeAreaPath ui.Path

@@ -34,7 +34,12 @@ func (h *binding) applyJump(dir string, baseStyle pathcore.Style, keyboard bool)
 	if norm == "" {
 		return false
 	}
+	before := state.lastInputText
+	editing := keyboard || state.inputText != before
 	state.navigateTo(norm, style, h.opts.OnLoadDirectory, false)
+	if editing && base != "" {
+		h.undoText, h.undoBase, h.undoJump = before, base, state.inputText
+	}
 	// Tab and Backspace are separate undo steps. A typed delimiter
 	// belongs to the edit that inserted it.
 	if keyboard && h.editor != nil && h.editable() {
@@ -100,7 +105,7 @@ func (sess *pickerSession) handleTextKey(
 			}
 			return false
 		}
-		if state.create.Open {
+		if state.create.Open && (h.open == nil || !state.create.Pending) {
 			state.CancelCreateFolder()
 			return true
 		}

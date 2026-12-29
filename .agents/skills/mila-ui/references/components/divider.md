@@ -16,7 +16,7 @@ Quiet horizontal and vertical section breaks supporting hairline rules, double-l
 
 - Import `github.com/mira-lake/mila-ui/ui/divider`.
 - Primary call: `divider.Divider(o)` with `divider.Options` (`Variant`, `Align`, `Orientation`, `Hairline`, `Length`, `Decorative`, `Inset`, `Text prop.Text`, `Content`, `Actions`), `divider.Variant` (`divider.Single`, `divider.Double`, `divider.Filled`), and `divider.Alignment` (`divider.Center`, `divider.Start`, `divider.End`).
-- Bind reactive `Options.Text` via `prop.Text` (such as `prop.Str("Label")` or a `func() string` getter) to update labels in place without remounting `Content` or `Actions` slots; wrap structural `Variant`/`Align` switches in `ui.DynamicOn`.
+- Bind reactive `Options.Text` via `prop.Text` (such as `prop.Str("Label")` or a `func() string` getter) to update labels in place without remounting `Content` or `Actions` slots; wrap structural `Variant`/`Align` switches in `ui.DynamicOn`, and defer `Align` swaps between `Start` and `End` while focus is inside a divider with both `Content` and `Actions` controls so focus does not jump to the other slot.
 - Forms: `Divider-01..06` (single line, double line, filled strip, divider with controls, event divider, inset action divider).
 
 ## State, Identity & Host Ownership

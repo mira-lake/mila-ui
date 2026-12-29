@@ -241,7 +241,9 @@ func TestModelPanelKeyboardFavoriteActivationAndDuplicateSourceCue(t *testing.T)
 			// Next Tab focuses the star button itself; Enter toggles favorite via keyboard.
 			tt.Key(0, ui.KeyTab)
 			tt.Frame()
-			tt.Key(0, ui.KeyEnter)
+			tt.KeyPress(0, ui.KeyEnter)
+			tt.KeyRepeat(0, ui.KeyEnter)
+			tt.KeyRelease(0, ui.KeyEnter)
 			tt.Frame()
 			reachedStar = true
 			break

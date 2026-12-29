@@ -12,12 +12,12 @@ import (
 // Model holds host-owned state for icon picker examples.
 type Model struct {
 	Picker  iconpicker.State
-	Catalog *iconpicker.Catalog
+	Catalog *ui.Signal[*iconpicker.Catalog]
 	Icon    *ui.Signal[string]
 }
 
 // LocalizedCatalog builds a reusable icon catalog with localized category labels.
-// Call once per locale outside View and store the result on Model.Catalog.
+// Call once per locale outside View and publish the result with model.Catalog.Set.
 func LocalizedCatalog(labels map[string]string) *iconpicker.Catalog {
 	base := iconpicker.DefaultCatalog()
 	cats := base.Categories()
@@ -37,9 +37,9 @@ func LocalizedCatalog(labels map[string]string) *iconpicker.Catalog {
 //
 //mila:example IconPicker-01
 func IconPicker01(model *Model) {
-	// Initialize model.Icon with ui.NewSignal("folder") and retain model.Catalog
-	// (built once outside View via iconpicker.DefaultCatalog() / iconpicker.NewCatalog)
-	// on the owning model; call model.Picker.Dismiss() to close the popover.
+	// Initialize model.Icon with ui.NewSignal("folder") and model.Catalog with
+	// ui.NewSignal(catalog) outside View; publish catalog replacements with
+	// model.Catalog.Set and call model.Picker.Dismiss() to close the popover.
 	glyph := ui.NewMemo(func() *ui.SVG {
 		icon, _ := icons.ByName(model.Icon.Get())
 		return icon
@@ -47,7 +47,7 @@ func IconPicker01(model *Model) {
 	ui.Icon(glyph).Hidden(func() bool { return glyph.Get() == nil }).Style(style.Size(28, 28))
 	iconpicker.Picker(model.Icon, &model.Picker, iconpicker.Options{
 		Label:     prop.Str("Project icon"),
-		Catalog:   func() *iconpicker.Catalog { return model.Catalog },
+		Catalog:   model.Catalog.Get,
 		Clearable: true,
 	})
 }

@@ -84,6 +84,7 @@ func (m *Model) View() {
 		Options: pathpicker.Options{
 			ContextSubtitle: prop.Str("Remote · ~/workspaces"),
 			HomePath:        prop.Str("~"),
+			PathStyle:       pathpicker.PathStylePOSIX,
 			CreatePolicy:    pathpicker.CreateExplicit,
 			OnLoadDirectory: func(r pathpicker.LoadRequest) {
 				go func() {
@@ -159,6 +160,8 @@ keyed by the owner's state pointer. Keep each pointer stable for its owner's lif
 package pathpickerinputexample
 
 import (
+	"path"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -166,11 +169,17 @@ import (
 
 type FormModel struct {
 	Workspace *ui.Signal[string]
+	Adopted   *ui.Signal[string]
 	State     pathpicker.State
+	Created   map[string][]pathpicker.Entry
 }
 
 func NewFormModel() *FormModel {
-	return &FormModel{Workspace: ui.NewSignal("")}
+	return &FormModel{
+		Workspace: ui.NewSignal(""),
+		Adopted:   ui.NewSignal(""),
+		Created:   map[string][]pathpicker.Entry{},
+	}
 }
 
 func (m *FormModel) Close() {
@@ -178,20 +187,47 @@ func (m *FormModel) Close() {
 }
 
 func (m *FormModel) View() {
+	entriesFor := func(dir string) []pathpicker.Entry {
+		return append([]pathpicker.Entry{
+			{Name: "mila-ui", IsDir: true, GitBranch: "main"},
+		}, m.Created[dir]...)
+	}
 	pathpicker.PathInput(m.Workspace, &m.State, pathpicker.InputOptions{
 		Label: prop.Str("Workspace directory"),
 		Options: pathpicker.Options{
 			CreatePolicy: pathpicker.CreateAuto,
 			HomePath:     prop.Str("~"),
+			PathStyle:    pathpicker.PathStylePOSIX,
 			OnLoadDirectory: func(req pathpicker.LoadRequest) {
 				m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
 					RequestID: req.RequestID,
 					Path:      req.Path,
 					Status:    pathpicker.LoadReady,
-					Entries: []pathpicker.Entry{
-						{Name: "mila-ui", IsDir: true, GitBranch: "main"},
-					},
+					Entries:   entriesFor(req.Path),
 				})
+			},
+			OnCreateDirectory: func(req pathpicker.CreateRequest) {
+				entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
+				m.Created[req.ParentPath] = append(m.Created[req.ParentPath], entry)
+				m.State.ApplyCreateResult(pathpicker.CreateResult{
+					RequestID:   req.RequestID,
+					ParentPath:  req.ParentPath,
+					CreatedPath: req.FullPath,
+					Entry:       &entry,
+				})
+			},
+			OnConfirm: func(ev pathpicker.ConfirmEvent) {
+				if ev.WillCreate {
+					// Create ev.Path before adopting it; fall back on error.
+					parent := path.Dir(ev.Path)
+					m.Created[parent] = append(m.Created[parent], pathpicker.Entry{Name: ev.Name, Path: ev.Path, IsDir: true})
+					m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
+						Path:    parent,
+						Status:  pathpicker.LoadReady,
+						Entries: entriesFor(parent),
+					})
+				}
+				m.Adopted.Set(ev.Path)
 			},
 		},
 	})
@@ -230,14 +266,18 @@ func (m *FormModel) View() {
 
 In `Browser` and the standalone dialog, a single click selects a row.
 Releasing the second click on the same selected row enters a directory or
-confirms a selectable file. The action buttons keep their space as selection
-changes, and the branch badge gains color on selection.
+confirms a selectable file. In `PathInput`'s completion popover under default
+`ModeDirectory`, a single click on a directory row confirms and closes the
+popover immediately (do not double-click); use `Tab`, typing `/`, or the row's
+folder chevron to drill down while keeping completion open. The action buttons
+keep their space as selection changes, and the branch badge gains color on
+selection.
 
 The omnibar and `PathInput` support these gestures.
 
 - `←` / `→` are never intercepted and remain dedicated to native text caret movement.
 - `↑` / `↓` move highlight across selectable entries, skipping muted context files.
-- `Tab`, typing `/`, clicking a row's folder chevron, or double-clicking a directory row drills into that directory while keeping browsing or completion open.
+- `Tab`, typing `/`, or clicking a row's folder chevron drills into a directory while keeping browsing or completion open (in `Browser` and dialogs, double-clicking a directory row also drills into it).
 - `Backspace` at the end of the input when the active filter segment is empty steps smoothly up to the parent directory.
 - `Enter` confirms the highlighted item (or the current directory when no child is highlighted in `ModeDirectory`; in `ModeFile`, pressing `Enter` on a highlighted folder drills into it).
 - `F1` toggles contextual keyboard help.

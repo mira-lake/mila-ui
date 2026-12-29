@@ -155,6 +155,7 @@ func unknownDocumentSymbolsWithIndex(filename, text string, exports map[string]m
 	}
 	text = references.String()
 	errs := unknownSkillSymbols(filename, text, exports)
+	errs = append(errs, checkComponentDocGoTypes(filename, prose, pageImports, idx)...)
 	seen := map[string]bool{}
 	for _, m := range documentMemberReference.FindAllStringSubmatch(text, -1) {
 		name, chain := m[1], strings.Split(m[2], ".")
@@ -193,6 +194,49 @@ func unknownDocumentSymbolsWithIndex(filename, text string, exports map[string]m
 		}
 	}
 	return errs
+}
+
+func checkComponentDocGoTypes(filename, prose string, pageImports documentImports, idx *publicUITypeIndex) []string {
+	if idx == nil || !strings.HasPrefix(filename, "docs/components/") {
+		return nil
+	}
+	sc := &symbolChecker{idx: idx, claimedByName: map[string][]*types.Package{}, seenErr: map[string]bool{}}
+	for alias, impPath := range pageImports.paths {
+		if rel, ok := strings.CutPrefix(impPath, modulePath+"/"); ok && idx.byPath[rel] != nil {
+			sc.claimedByName[alias] = append(sc.claimedByName[alias], idx.byPath[rel])
+		} else if ext := idx.externalPkgs[path.Base(impPath)]; ext != nil && alias != path.Base(impPath) {
+			sc.claimedByName[alias] = append(sc.claimedByName[alias], ext)
+		}
+	}
+	knownPkg := func(n string) bool {
+		return len(sc.claimedByName[n]) > 0 || len(idx.byName[n]) == 1 || idx.externalPkgs[n] != nil
+	}
+	for _, sp := range extractInlineCodeSpanLocs(prose) {
+		span := strings.TrimSpace(sp.text)
+		if isNonGoCodeSpan(span) || strings.Contains(span, "*") {
+			continue
+		}
+		expr, err := parser.ParseExpr(normalizePlaceholderDots(span))
+		if err != nil {
+			continue
+		}
+		switch e := ast.Unparen(expr).(type) {
+		case *ast.SelectorExpr:
+			if id, chain := documentSelector(e); id != nil && len(chain) > 0 && !ast.IsExported(id.Name) && knownPkg(id.Name) {
+				sc.validateExpr(span, e)
+			}
+		case *ast.CompositeLit:
+			if sel, ok := ast.Unparen(e.Type).(*ast.SelectorExpr); ok {
+				if id, chain := documentSelector(sel); id != nil && id.Obj == nil && len(chain) == 1 && knownPkg(id.Name) {
+					sc.validateExpr(span, e)
+				}
+			}
+		}
+	}
+	for i, msg := range sc.errs {
+		sc.errs[i] = filename + ": " + msg
+	}
+	return sc.errs
 }
 
 // Unwrap method expressions such as (*pkg.State).Close. A local receiver
@@ -563,5 +607,73 @@ func Dot(o Options) {}
 	xBad := "```go\nimport sess \"github.com/mira-lake/mila-ui/x/session\"\nvar _ = sess.Options.Missing\nvar _ = sess.MissingFunc\n```\n"
 	if got := unknownDocumentSymbolsWithIndex("x.md", xBad, xExports, xIdx); len(got) != 2 {
 		t.Fatalf("expected 2 bad x/session doc errors, got %d: %v", len(got), got)
+	}
+}
+
+func TestComponentDocGoTypesChecks(t *testing.T) {
+	exports := loadPublicUIExports(t)
+	idx := loadPublicUITypeIndex(t)
+
+	valid := "For `ui/menu` (press `Escape` to close), do not pass `Footer: []menu.MenuFooterAction{}` directly.\n" +
+		"A `ui.StringValue` cannot accept an arbitrary `ui.Reader[string]` directly.\n" +
+		"Use `menu.Entry` and `menu.ActionItem.Icon`.\n" +
+		"```go\nimport \"github.com/mira-lake/mila-ui/ui/menu\"\n```\n" +
+		"```go\nvar entry menu.Entry\n_ = menu.ActionItem{ID: \"x\", Icon: nil}\n_ = entry\n```\n"
+	if got := unknownDocumentSymbolsWithIndex("docs/components/menu.md", valid, exports, idx); len(got) != 0 {
+		t.Fatalf("valid component doc rejected: %v", got)
+	}
+
+	fset := token.NewFileSet()
+	src := "package sample\ntype (\n\tRowOptions struct{ Title string }\n)\n"
+	file, err := parser.ParseFile(fset, "sample.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := (&types.Config{}).Check(modulePath+"/ui/sample", fset, []*ast.File{file}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sampleExports := map[string]map[string]bool{"sample": {"RowOptions": true}}
+	sampleIdx := &publicUITypeIndex{
+		byPath: map[string]*types.Package{"ui/sample": pkg},
+		byName: map[string][]string{"sample": {"ui/sample"}},
+	}
+	grouped := "Use `sample.RowOptions`, `sample.RowOptions.Title`, and `sample.RowOptions{Title: \"ok\"}`.\n"
+	if got := unknownDocumentSymbolsWithIndex("docs/components/sample.md", grouped, sampleExports, sampleIdx); len(got) != 0 {
+		t.Fatalf("grouped type declaration rejected: %v", got)
+	}
+
+	for _, tc := range []struct {
+		name string
+		doc  string
+		want string
+	}{
+		{
+			name: "stale struct field in inline code span",
+			doc:  "Pass `menu.ActionItem{LeadingIcon: nil}`.\n",
+			want: "LeadingIcon",
+		},
+		{
+			name: "stale qualified type member in prose",
+			doc:  "Use `menu.ActionItem.LeadingIcon`.\n",
+			want: "LeadingIcon",
+		},
+		{
+			name: "nonexistent symbol in external ui package",
+			doc:  "Use `ui.NoSuchWidget`.\n",
+			want: "NoSuchWidget",
+		},
+		{
+			name: "nonexistent symbol in public package",
+			doc:  "Use `markdown.MarkdownReader`.\n",
+			want: "MarkdownReader",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := unknownDocumentSymbolsWithIndex("docs/components/menu.md", tc.doc, exports, idx)
+			if len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), tc.want) {
+				t.Fatalf("expected error mentioning %q, got %v", tc.want, got)
+			}
+		})
 	}
 }

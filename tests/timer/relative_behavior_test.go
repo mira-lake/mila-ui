@@ -443,3 +443,76 @@ func TestRelativeTimeCopySubSecondSwapCancelsAndEquivalentReemitStillCopies(t *t
 	}
 	_ = wantDate
 }
+
+func TestRelativeTimeCopyTargetChanges(t *testing.T) {
+	base := time.Date(2023, 11, 14, 22, 13, 20, 0, time.UTC)
+	stamp := ui.NewSignal(base)
+	submit := 0
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyEnter, func() { submit++ })
+		ui.Column().Children(func() {
+			timer.RelativeTime(stamp.Get, func() time.Time { return base.Add(time.Hour) }, timer.RelativeTimeOptions{Label: prop.Str("Event")})
+			ui.Button("Next").OnClick(func() {})
+		})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Copy full date") {
+		t.Fatal("expected focus on Copy full date")
+	}
+
+	h.KeyPress(0, ui.KeyEnter)
+	h.Advance(100 * time.Millisecond)
+	before := h.Clipboard()
+	if before == "" {
+		t.Fatal("initial Enter did not copy date")
+	}
+	stamp.Set(base.Add(8 * time.Second))
+	h.Advance(400 * time.Millisecond)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if h.Clipboard() != before {
+		t.Errorf("held Enter overwrote clipboard: %q -> %q", before, h.Clipboard())
+	}
+
+	stamp.Set(time.Time{})
+	h.Advance(200 * time.Millisecond)
+	if !h.Focused("Event") {
+		t.Error("trigger did not receive focus")
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Next") {
+		t.Fatal("disabled copy trapped Tab")
+	}
+	h.Key(ui.Shift, ui.KeyTab)
+	if !h.Focused("Event") {
+		t.Fatal("Shift+Tab skipped the trigger")
+	}
+	h.Key(0, ui.KeyEnter)
+	if submit != 0 {
+		t.Fatal("window took Enter after copy was disabled")
+	}
+}
+
+func TestUnavailableCopyRespectsHostFocus(t *testing.T) {
+	stamp := ui.NewSignal(time.Unix(1, 0))
+	var after ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			timer.RelativeTime(stamp.Get, stamp.Get, timer.RelativeTimeOptions{Label: prop.Str("Event")})
+			after = ui.Button("After")
+		})
+	}, testkit.WithSize(480, 360))
+	h.SetLocale("en")
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.MustFocus("Copy full date")
+	after.Focus()
+	stamp.Set(time.Time{})
+	h.Frame()
+	if !h.Focused("After") {
+		t.Fatal("copy handoff stole host focus")
+	}
+}

@@ -193,7 +193,7 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 	// Track held keys before any button can receive a Space press.
 	ui.Untrack(c.KeysDown)
 	ui.OnCleanup(func() { rt.alive = false })
-	ui.AfterFrame(func() { rt.finishReflow() })
+	rt.watchReflow()
 	// PointerEvent restarts the click count when a different button
 	// moves under the pointer. Capture the system count before retargeting.
 	mount.ObserveInput(body, func(ev ui.InputEvent) {
@@ -205,6 +205,7 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 		}
 	})
 	body.OnFocusLeave(func() { rt.removedBy = ui.KeyUnknown })
+	ui.Watch(part.Get, func(p, _ *animatedPartition) { rt.keepFocus(p) })
 	rt.snapExits()
 	body.Children(func() {
 		renderAnimatedSelectedHeader(rt)

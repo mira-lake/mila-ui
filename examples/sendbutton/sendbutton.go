@@ -37,9 +37,9 @@ func SendButton01(model *Model, startRequest, cancelRequest, send, stop func()) 
 		}).Key("send-interactive")
 	})
 
-	// Shape and size options
+	// Shape and size options sharing the host request status
 	sendbutton.Button(sendbutton.Options{
-		Status: func() sendbutton.Status { return sendbutton.Idle },
+		Status: model.Status.Get,
 		Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
 		Size:   button.Large,     // Small, Medium or Large
 		Shape:  sendbutton.Round, // or sendbutton.Square

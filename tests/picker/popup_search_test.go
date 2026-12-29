@@ -221,7 +221,9 @@ func TestMultiSelectPopupSearchKeepsPopupOpenAndToggles(t *testing.T) {
 		t.Fatal("MultiSelect PopupSearch lost search focus after pointer toggle")
 	}
 	h.Type("v3")
-	h.Key(0, ui.KeyEnter)
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
 	if !slices.Equal(ids.Peek(), []string{"alpha", "beta", "gamma"}) || query.Peek() != "" || changes != 2 {
 		t.Fatalf("keyboard confirm in MultiSelect PopupSearch failed: ids=%v query=%q changes=%d", ids.Peek(), query.Peek(), changes)
 	}
@@ -854,5 +856,26 @@ func TestSearchEscapeOwnership(t *testing.T) {
 				t.Fatal("new press did not reach host")
 			}
 		})
+	}
+}
+
+func TestOpeningPopupSearchDoesNotConfirmFirstResult(t *testing.T) {
+	value := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		picker.Select(value, []picker.SelectOption{{ID: "a", Label: "Alpha"}}, picker.SelectOptions{
+			Label: prop.Str("Choice"), Query: ui.NewSignal(""),
+			PopupSearch: true, SearchPlaceholder: prop.Str("Filter"),
+		})
+	})
+	h.Key(0, ui.KeyTab)
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if !h.Focused("Filter") || value.Peek() != "" {
+		t.Fatalf("opening confirmed %q", value.Peek())
+	}
+	h.Key(0, ui.KeyEnter)
+	if value.Peek() != "a" {
+		t.Fatal("fresh Enter did not confirm")
 	}
 }

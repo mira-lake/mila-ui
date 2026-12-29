@@ -83,6 +83,9 @@ func TestTimerInteractiveExamplesSmoke(t *testing.T) {
 		if !ok || a.Value != "00:00" {
 			t.Fatalf("countdown did not finish cleanly: ok=%v node=%+v", ok, a)
 		}
+		if got := model.Clock.Peek(); got.Phase != timer.Finished || got.Elapsed != 15*time.Second {
+			t.Fatalf("host clock after finish = %+v, want Finished with 15s elapsed", got)
+		}
 	})
 
 	t.Run("Timer-07", func(t *testing.T) {

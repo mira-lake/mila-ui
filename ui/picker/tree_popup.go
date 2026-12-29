@@ -425,7 +425,7 @@ func mountTreeSelect(
 				}
 				closePopup(false)
 			})
-			trigger.OnShortcut(0, ui.KeyDown, func() { openPopup(true) })
+			trigger.OnKey(mount.RepeatActivation).OnShortcut(0, ui.KeyDown, func() { openPopup(true) })
 			trigger.OnShortcut(0, ui.KeyUp, func() { openPopup(true) })
 
 			var hideClearTab ui.Reader[bool]
@@ -720,6 +720,9 @@ func mountTreeSelect(
 					}
 
 					treeRoot.OnKey(func(k ui.KeyEvent) bool {
+						if mount.RepeatActivation(k) {
+							return true
+						}
 						switch k.Key {
 						case ui.KeyUp, ui.KeyDown, ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd, ui.KeyEnter, ui.KeySpace:
 						default:

@@ -130,6 +130,7 @@ period := ui.NewSignal(calendar.DateRange{})
 calendar.DateRangePicker(&rangeField, period, calendar.DateRangePickerOptions{
 	Label: prop.Str("Period"), Clearable: true,
 	Months: 2,
+	Today:  func() time.Time { return today },
 	Presets: func() []calendar.DateRangePreset {
 		return []calendar.DateRangePreset{
 			{ID: "last7", Label: "Last 7 days", Range: calendar.DateRange{

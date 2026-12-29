@@ -169,8 +169,9 @@ func (rt *treeRuntime) mountTreeElement() {
 		// Moving the keyboard cursor alone does not fire a selection change.
 		readers.WatchString(rt.cursorSig.Get, func(key, _ string) {
 			m := rt.boundModel
-			if !rt.syncingTree && ui.Untrack(tr.Focused) && rt.canActFor(rt.st, m) && m.node(key) != nil {
-				m.cursor = key
+			if !rt.syncingTree && ui.Untrack(tr.Focused) && rt.canActFor(rt.st, m) && m.cursor != key && m.node(key) != nil {
+				rt.st.setCursor(m, key)
+				rt.st.bumpRev()
 			}
 		})
 	}
@@ -218,10 +219,7 @@ func (rt *treeRuntime) mountTreeElement() {
 			}
 			return
 		}
-		item := m.keys.item(key)
-		m.cursor = key
-		st.Selected = item.ID
-		m.pendingSelect, m.reveal = false, Item{}
+		st.setCursor(m, key)
 		if rt.o.Multiple {
 			m.chosen.CopyFromReactive(rt.chosenSet)
 		} else {
@@ -323,14 +321,18 @@ func (rt *treeRuntime) mountTreeElement() {
 	})
 }
 
+func (st *State) setCursor(m *fileTreeModel, key string) {
+	m.cursor = key
+	st.Selected = m.keys.item(key).ID
+	m.pendingSelect, m.reveal = false, Item{}
+}
+
 func (rt *treeRuntime) selectRow(st *State, m *fileTreeModel, key string) {
 	item := m.keys.item(key)
 	if st.Selected == item.ID && !m.pendingSelect && m.cursor == key && m.chosen.Len() == 1 && m.chosen.Has(key) {
 		return
 	}
-	st.Selected = item.ID
-	m.pendingSelect, m.reveal = false, Item{}
-	m.cursor = key
+	st.setCursor(m, key)
 	m.chosen.Clear()
 	m.chosen.Add(key)
 	rt.syncingTree = true

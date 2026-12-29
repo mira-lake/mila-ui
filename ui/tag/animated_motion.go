@@ -5,7 +5,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -112,23 +111,35 @@ func (rt *animatedTagsRuntime) rowOffset(y float32, selected bool) float32 {
 	return y - (h.Y + h.H)
 }
 
-// The first layout puts each button at its destination while its spring
-// still shows the old position. Check affected buttons once.
-func (rt *animatedTagsRuntime) finishReflow() {
-	if len(rt.reflows) == 0 {
-		return
-	}
-	if rt.alive && !rt.readReduced() {
+// Layout has already moved when the flow reports its new width. Keep
+// the previous row offsets so local and window resizes use the same rule.
+func (rt *animatedTagsRuntime) watchReflow() {
+	var width float32
+	var part *animatedPartition
+	var tokens *theme.Tokens
+	ui.AfterFrame(func() {
+		w := rt.flow.LayoutBounds().W
+		p, t := rt.part.Peek(), rt.tokens.Peek()
+		if w == width && p == part && t == tokens {
+			return
+		}
+		width, part, tokens = w, p, t
+		reduced := rt.readReduced()
 		for btn, move := range rt.reflows {
-			if b := btn.LayoutBounds(); !b.Empty() {
-				dy := rt.rowOffset(b.Y, move.selected) - move.from
-				if dy > animatedTagHeight/2 || dy < -animatedTagHeight/2 {
-					softenTransfer(move.soft)
-				}
+			b := btn.LayoutBounds()
+			if b.Empty() {
+				continue
+			}
+			y := rt.rowOffset(b.Y, move.selected)
+			if dy := y - move.from; !reduced && move.from != 0 && (dy > animatedTagHeight/2 || dy < -animatedTagHeight/2) {
+				softenTransfer(move.soft)
+			}
+			if move.from != y {
+				move.from = y
+				rt.reflows[btn] = move
 			}
 		}
-	}
-	clear(rt.reflows)
+	})
 }
 
 func softenTransfer(soft *ui.Animated) {
@@ -140,51 +151,16 @@ func softenTransfer(soft *ui.Animated) {
 	})
 }
 
-func animateTransfer(rt *animatedTagsRuntime, btn ui.Element, id string) {
-	type slot struct {
-		index             int
-		catalog           *animatedCatalog
-		width             float32
-		tokens            *theme.Tokens
-		selected, reduced bool
-	}
-	size := rt.c.Size()
+func animateTransfer(rt *animatedTagsRuntime, btn ui.Element, selected func() bool) {
 	soft := ui.NewAnimated(0, ui.Animation{})
-	var current, pending slot
-	readers.Watch(func() bool {
-		p := rt.part.Get()
-		entry, ok := p.entry(id)
-		index := entry.index
-		if !entry.selected {
-			index -= p.selected + 1
-		}
-		if !ok || rt.readReduced() {
-			pending = slot{reduced: true}
-		} else {
-			pending = slot{index: index, selected: entry.selected, catalog: p.animatedCatalog, width: size.Get().Width, tokens: rt.tokens.Get()}
-		}
-		return current == pending
-	}, func() {
-		next, prev := pending, current
-		current = next
-		if next.reduced || prev.reduced {
-			delete(rt.reflows, btn)
-			soft.Jump(0)
-			return
-		}
-		from := btn.LayoutBounds()
-		if from.Empty() {
-			return
-		}
-		if next.selected != prev.selected {
-			delete(rt.reflows, btn)
+	if rt.reflows == nil {
+		rt.reflows = make(map[ui.Element]animatedReflow)
+	}
+	ui.Watch(selected, func(selected, _ bool) {
+		if _, ok := rt.reflows[btn]; ok && !rt.readReduced() {
 			softenTransfer(soft)
-		} else {
-			if rt.reflows == nil {
-				rt.reflows = make(map[ui.Element]animatedReflow)
-			}
-			rt.reflows[btn] = animatedReflow{soft, next.selected, rt.rowOffset(from.Y, next.selected)}
 		}
+		rt.reflows[btn] = animatedReflow{soft: soft, selected: selected}
 	})
 	btn.Style(
 		ui.LivePose(func() s.Transform { return s.Transform{Scale: 1 - .04*soft.Get()} }),
@@ -234,6 +210,7 @@ func (rt *animatedTagsRuntime) snapExits() {
 		p := rt.part.Peek()
 		var extra []string
 		for id, btn := range rt.buttons {
+			rt.reflows[btn].soft.Jump(0)
 			if _, present := p.byID[id]; !present && btn.Valid() {
 				extra = append(extra, id)
 			}

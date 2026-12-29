@@ -121,8 +121,11 @@ the caller composes it inside the action slot.
 Decorative gaps and insets can compress when the row runs out of room.
 `Actions` sits opposite the label: at the reading end for Start, at the reading
 start for End. Center places it after the trailing rule and centers the label
-in the remaining space. Changing alignment keeps the keyed content/action
-slots, including native focus. Action content keeps its intrinsic width;
+in the remaining space. Switching `Align` between `Start` and `End` swaps the
+order of `Content` and `Actions`, so avoid rebuilding a focused multi-action
+divider with `ui.DynamicOn` while focus is inside it (defer the alignment
+switch until focus leaves) to keep keyboard focus from moving to the other
+action. Action content keeps its intrinsic width;
 callers size it to fit the available host width and give it a meaningful name.
 
 ## Appearance and composition
@@ -144,7 +147,8 @@ callers size it to fit the available host width and give it a meaningful name.
   fit the available width; allow text to shrink or controls to wrap as needed.
   The caller owns data, child state and action execution. Bind `Text` (`prop.Text`)
   for a changing label without a custom `Content` slot, and wrap structural
-  `Variant` or `Align` switches in `ui.DynamicOn`.
+  `Variant` or `Align` switches in `ui.DynamicOn` (deferring `Align` switches
+  while focus is inside a divider with interactive `Content` and `Actions`).
 - Set `Orientation: ui.Vertical` for a plain 1 DIP vertical rule. It ignores
   text and slots. `Length` fixes a plain rule's span, and `Decorative: true`
   hides it from assistive technology.

@@ -9,7 +9,7 @@ Softly elevated message container (`Bubble`) with configurable alignment, whole-
 ## Use / Do Not Use
 
 - Use `speechbubble.Bubble` and `speechbubble.Attachment` for user messages, queued prompts, or structured message rows with shared text-plus-attachment disclosure.
-- Use `ui/markdown` (`MarkdownReader`) directly on the conversation canvas for ordinary assistant responses without bubble chrome.
+- Use `markdown.Reader` (`ui/markdown`) directly on the conversation canvas for ordinary assistant responses without bubble chrome.
 - Do not expect `speechbubble.Bubble` to render Markdown from `Options.Text`; `Text` is literal plain text—pass rich content via `Options.Content`.
 - Do not rely on `x/speechbubble` to store conversation history, upload files, or open full-screen media; compose `ui/imageviewer` and uploads in the host.
 
@@ -22,7 +22,7 @@ Softly elevated message container (`Bubble`) with configurable alignment, whole-
 
 ## State, Identity & Host Ownership
 
-- For reorderable conversations or attachment lists, key `ui.For` with stable message/attachment IDs (or chain `.Key(...)` on `Bubble`/`Attachment`) and pass reactive getters on `Options` and `AttachmentOptions` (`Text`, `Metadata`, `Queued`, `Name`, `Image`, `Unavailable`) so rows stay mounted and preserve disclosure.
+- For reorderable conversations or attachment lists, key `ui.For` with stable message/attachment IDs (`.Key(...)` alone is only for automation targeting and does not preserve local disclosure state on rebuild) and pass reactive getters on `Options` and `AttachmentOptions` (`Text`, `Metadata`, `Queued`, `Name`, `Image`, `Unavailable`) so rows stay mounted and preserve disclosure.
 - `Options.Expanded` (`*ui.Signal[bool]`) optionally binds disclosure state to caller-owned per-message storage; leave `nil` to retain element-local disclosure state, and use `ui.DynamicOn` if switching the bound signal owner.
 - No public `Close()` method exists on `x/speechbubble`; disclosure animations and state clean up automatically on unmount.
 - The host owns message storage, copy actions, attachment decoding/opening (`AttachmentOptions.OnOpen`), and inline tag clicks (`Options.OnInlineTagClick`).

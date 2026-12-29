@@ -97,6 +97,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 		sizeAttr = s.FontSize(o.FontSize)
 	}
 	bodyTextStyle := s.Of(
+		s.NoWrap(false),
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.NoShrink(true),

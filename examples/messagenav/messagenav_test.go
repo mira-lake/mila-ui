@@ -46,11 +46,20 @@ func TestMessageNavExamplesSmoke(t *testing.T) {
 		if err := tt.Click("Open turn directory"); err != nil {
 			t.Fatalf("open directory: %v", err)
 		}
+		if err := tt.Click("Pin directory"); err != nil {
+			t.Fatalf("pin directory: %v", err)
+		}
+		if err := tt.Click("Include reverted history"); err != nil {
+			t.Fatalf("toggle reverted history: %v", err)
+		}
 		if err := tt.Click("Return to latest"); err != nil {
 			t.Fatalf("return to latest: %v", err)
 		}
 		if latest != 1 {
 			t.Fatalf("latest = %d, want 1", latest)
+		}
+		if prefs := model.Prefs.Peek(); !prefs.Pinned || !prefs.IncludeReverted {
+			t.Fatalf("MessageNav-01 did not update host Prefs: %+v", prefs)
 		}
 	})
 

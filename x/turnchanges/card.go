@@ -241,7 +241,7 @@ func bindAction[T comparable](b ui.Element, dis *disabledTracker, owner func() T
 			run()
 		}
 	}
-	b.OnClick(act).OnShortcut(0, ui.KeyEnter, act)
+	b.OnClick(act).OnShortcut(0, ui.KeyEnter, act).OnKey(mount.RepeatActivation)
 }
 
 func resolveTotal(files []FileChange, override *diffviewer.DiffCounts) (diffviewer.DiffCounts, bool) {
