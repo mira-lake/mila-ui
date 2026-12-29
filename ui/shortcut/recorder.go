@@ -59,6 +59,7 @@ type RecorderOptions struct {
 	// while displaying a pending conflict, and again when confirming it. When ConflictFunc
 	// is set, persistent idle conflict badges are driven by ActiveConflicts rather than
 	// BindingIndex or Bindings so confirmation and idle indicators obey the same rule.
+	// The host must ensure all data used by this synchronous callback is ready.
 	ConflictFunc func(candidate Chord, selfID, selfScope string) *Conflict
 	// ActiveConflicts supplies persistent overlapping bindings to indicate while the recorder
 	// is idle. Hosts using custom ConflictFunc rules pass current conflicts here; when nil and
@@ -97,6 +98,14 @@ func readResetChord(fn func() Chord) Chord {
 		return Chord{}
 	}
 	return fn()
+}
+
+// Keep the subscription from a tracked binding read. Let MyGo distinguish
+// an unavailable async source from a host panic without reading it twice.
+func ignoreUnavailableBindings() {
+	if r := recover(); r != nil {
+		readers.Untrack(func() { ui.IsPending(func() { panic(r) }) })
+	}
 }
 
 func readBindingIndexPtr(fn func() *BindingIndex) *BindingIndex {
@@ -424,6 +433,7 @@ func (st *recorderController) commit(next Chord, reason ChangeReason, conflict *
 }
 
 // Recorder renders a focusable shortcut recorder control and returns its outer group element.
+// Recorder uses OnKey and OnPressOutside on the returned element for capture.
 // Keep value and state in caller-owned storage across frames; a nil state uses
 // component-local fallback state scoped to the mounted recorder.
 func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) ui.Element {

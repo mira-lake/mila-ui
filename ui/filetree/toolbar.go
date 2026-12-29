@@ -1,6 +1,8 @@
 package filetree
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -130,6 +132,19 @@ func (rt *treeRuntime) mountHeader() {
 			makeBtn("Refresh", icons.RefreshCw(), nil, func() bool { return rt.st.Refreshing() }, func() Item { return Item{Ref: rt.st.fileRefreshRef()} }, func() { rt.triggerRefresh() })
 		}
 
+		changeSelection := func(action func()) func() {
+			return func() {
+				if rt.o.OnSelection == nil {
+					action()
+					return
+				}
+				before := rt.st.Selection()
+				action()
+				if after := rt.st.Selection(); !slices.Equal(before, after) {
+					rt.o.OnSelection(after)
+				}
+			}
+		}
 		makeBtn("Reveal", icons.LocateFixed(), func() bool {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
@@ -138,13 +153,13 @@ func (rt *treeRuntime) mountHeader() {
 			}
 			ak, ok := m.keys.lookup(rt.st.Active())
 			return !ok || !m.Revealable(ak)
-		}, nil, func() Item { return rt.st.active }, func() { rt.st.Reveal(rt.st.active) })
+		}, nil, func() Item { return rt.st.active }, changeSelection(func() { rt.st.Reveal(rt.st.active) }))
 
 		makeBtn("CollapseAll", icons.ListCollapse(), func() bool {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
 			return m == nil || len(m.Roots) == 0
-		}, nil, nil, func() { rt.st.CollapseAll() })
+		}, nil, nil, changeSelection(func() { rt.st.CollapseAll() }))
 
 		// Keep the menu trigger on the exact same 24x24 centerline as the other
 		// toolbar buttons and row accessories.

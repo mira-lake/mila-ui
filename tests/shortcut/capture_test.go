@@ -238,11 +238,12 @@ func TestRecorderAfterNativeDragEscape(t *testing.T) {
 					ui.Box().Style(s.Size(100, 50)).Label("Drag").OnHover(func(bool) {}).KeepFocus().Drag("item")
 				})
 			}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
-			state.Start()
 			h.Frame()
 			r := h.MustFind("Drag")
 			h.Press(pt(r.X+10, r.Y+10), 0)
 			h.MoveTo(pt(r.X+70, r.Y+10))
+			state.Start()
+			h.Frame()
 			mods := ui.Modifiers(0)
 			if key == "shift-raw" || key == "shift-ime" {
 				mods = ui.Shift

@@ -116,7 +116,9 @@ disclosure to the arrow and keyboard `←`/`→` commands.
 
 Use the arrow keys, Home, End or typeahead to navigate. Enter or double-click
 activates files. `Multiple` enables Ctrl/Command and Shift selection.
-`OnSelection` and `Selection()` provide detached original items in source order. `Selected` holds a single cursor ID. Use
+`OnSelection` and `Selection()` provide detached original items in source order.
+`Selected` and `SelectedValue()` track the keyboard cursor. It can move without
+changing the selected items. Use `Selection()` for multi-select actions. Use
 `Reveal(filetree.Item)` to disambiguate sources and paths. Selecting a file
 with the pointer or keyboard calls `OnActivate(item, false)` for preview.
 Native submission calls `OnActivate(item, true)` to commit or pin. Both paths
