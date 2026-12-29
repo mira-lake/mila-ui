@@ -340,7 +340,7 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 			// occurrence of a repeated hour. Rebuild only when wall fields differ.
 			projected := s.Draft.In(loc)
 			if !SameWallMoment(projected, s.Draft) {
-				if wall, ok := momentOnCivilDay(s.Draft, s.Draft.Hour(), s.Draft.Minute(), p.MinuteStep, loc); ok {
+				if wall, ok := momentOnCivilDay(s.Draft, s.Draft, s.Draft.Hour(), s.Draft.Minute(), p.MinuteStep, loc); ok {
 					projected = wall
 				}
 			}

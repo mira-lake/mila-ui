@@ -136,7 +136,7 @@ func wallSlot(y int, mo time.Month, d, h, m int, loc *time.Location, preferred t
 	return cand, true
 }
 
-func momentOnCivilDay(day time.Time, hr, mn, step int, loc *time.Location) (time.Time, bool) {
+func momentOnCivilDay(day, preferred time.Time, hr, mn, step int, loc *time.Location) (time.Time, bool) {
 	if day.IsZero() {
 		return time.Time{}, false
 	}
@@ -148,7 +148,7 @@ func momentOnCivilDay(day time.Time, hr, mn, step int, loc *time.Location) (time
 	}
 	y, mo, dd := day.Date()
 	wantDate := DateNumber(day)
-	if cand, ok := wallSlot(y, mo, dd, hr, mn, loc, day); ok {
+	if cand, ok := wallSlot(y, mo, dd, hr, mn, loc, preferred); ok {
 		return cand, true
 	}
 	startMin := hr*60 + mn
@@ -182,7 +182,7 @@ func SnapMomentToStep(t time.Time, step int) time.Time {
 	if snapped == totalMin {
 		return t.Add(-time.Duration(t.Second())*time.Second - time.Duration(t.Nanosecond()))
 	}
-	if cand, ok := momentOnCivilDay(t, snapped/60, snapped%60, step, t.Location()); ok {
+	if cand, ok := momentOnCivilDay(t, t, snapped/60, snapped%60, step, t.Location()); ok {
 		return cand
 	}
 	return time.Date(t.Year(), t.Month(), t.Day(), snapped/60, snapped%60, 0, 0, t.Location())
@@ -263,7 +263,7 @@ func clampMomentToValidDay(candidate, minDay, maxDay time.Time, cons Constraints
 		if SameDate(day, candidate) && day.Location() == loc {
 			return candidate, true
 		}
-		cand, ok := momentOnCivilDay(day, hr, mn, step, loc)
+		cand, ok := momentOnCivilDay(day, candidate, hr, mn, step, loc)
 		if !ok || !DayAllowed(cand, minDay, maxDay, cons) {
 			return time.Time{}, false
 		}
@@ -285,7 +285,7 @@ func clampMomentToValidDay(candidate, minDay, maxDay time.Time, cons Constraints
 			}
 		}
 	}
-	if cand, ok := momentOnCivilDay(d, hr, mn, step, loc); ok {
+	if cand, ok := momentOnCivilDay(d, candidate, hr, mn, step, loc); ok {
 		return cand, false
 	}
 	return time.Date(d.Year(), d.Month(), d.Day(), hr, mn, 0, 0, loc), false
@@ -298,7 +298,7 @@ func ReelPresetTarget(presetTime, now, draft time.Time, layout ReelLayout, minut
 	step := NormalizeMinuteStep(minuteStep)
 	if layout == ReelTime {
 		snapped := NearestMinuteSlot(presetTime.Hour()*60+presetTime.Minute(), step, 24*60/step) * step
-		if cand, ok := momentOnCivilDay(draft, snapped/60, snapped%60, step, draft.Location()); ok {
+		if cand, ok := momentOnCivilDay(draft, draft, snapped/60, snapped%60, step, draft.Location()); ok {
 			return cand
 		}
 		return SnapMomentToStep(draft, step)

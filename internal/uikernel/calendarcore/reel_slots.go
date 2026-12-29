@@ -275,7 +275,7 @@ func (p ReelDomain) candidateForSlot(draft time.Time, sp ReelColSpec, rawSlot in
 	// when possible. Direct clock edits into a gap leave the draft intact.
 	if sp.Kind < ReelColHour {
 		if day, exists := civilDateExact(yr, mo, dy, loc); exists {
-			if cand, valid := momentOnCivilDay(day, hr, mn, NormalizeMinuteStep(p.MinuteStep), loc); valid {
+			if cand, valid := momentOnCivilDay(day, draft, hr, mn, NormalizeMinuteStep(p.MinuteStep), loc); valid {
 				return cand, clampedRaw, true
 			}
 		}

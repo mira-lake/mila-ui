@@ -578,3 +578,16 @@ func TestReelEmptyBindingTracksReferenceLocation(t *testing.T) {
 		}
 	}
 }
+
+func TestReelClampRetainsRepeatedHour(t *testing.T) {
+	ny := reelZone(t, "America/New_York")
+	second := time.Date(2026, 11, 1, 6, 30, 0, 0, time.UTC).In(ny)
+	p := NewReelDomain(second, reelRelative, Constraints{Max: second}, true, false, 5)
+	if got, ok := p.Resolve(second.AddDate(0, 0, 1)); !ok || !got.Equal(second) {
+		t.Errorf("clamp = %v, %t, want %v", got, ok, second)
+	}
+	p.Constraints.DisabledDate = func(time.Time) bool { return true }
+	if got, ok := p.Resolve(second); ok || !got.Equal(second) {
+		t.Errorf("blocked draft = %v, %t, want %v", got, ok, second)
+	}
+}
