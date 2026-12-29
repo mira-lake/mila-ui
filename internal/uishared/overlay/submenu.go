@@ -13,8 +13,9 @@ import (
 type SubmenuSource[G any] func(group, row int) ([]G, SubmenuSource[G])
 
 type submenuSlot[G any] struct {
-	Source  SubmenuSource[G]
-	Measure func(groups []G) (width, prefix float32)
+	Source     SubmenuSource[G]
+	Measure    func(groups []G) (width, prefix float32)
+	ReadTarget func(entryID string) any
 }
 
 type submenuEntry struct {
@@ -74,13 +75,19 @@ func SubmenuSourceFor[G any](trigger ui.Element) *submenuSlot[G] {
 // restores the previous slot value before returning. An optional measure
 // supplies the natural panel width and aligned prefix column in DIP.
 func WithSubmenuSource[G any](trigger ui.Element, source SubmenuSource[G], fn func(), measure ...func([]G) (width, prefix float32)) {
+	WithSubmenuSourceAndTarget(trigger, source, nil, fn, measure...)
+}
+
+// WithSubmenuSourceAndTarget also supplies a reactive, comparable target for
+// submenu actions whose destination can change while their row ID stays fixed.
+func WithSubmenuSourceAndTarget[G any](trigger ui.Element, source SubmenuSource[G], readTarget func(entryID string) any, fn func(), measure ...func([]G) (width, prefix float32)) {
 	if fn == nil {
 		return
 	}
 	slot, release := acquireSubmenu[G](trigger)
 	defer release()
 	prev := *slot
-	*slot = submenuSlot[G]{Source: source}
+	*slot = submenuSlot[G]{Source: source, ReadTarget: readTarget}
 	if len(measure) != 0 {
 		slot.Measure = measure[0]
 	}

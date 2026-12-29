@@ -817,6 +817,8 @@ func buildPopupInternal(
 							press.bind(item, pressedSig, isDisabled, click)
 							if env.rootSource != nil && sl.kind == menucore.KindCheck {
 								press.watchTarget(pressedSig, func() any { return data().entry.Checked })
+							} else if !root && sl.kind == menucore.KindAction && slot.ReadTarget != nil {
+								press.watchTarget(pressedSig, func() any { return slot.ReadTarget(data().entry.ID) })
 							}
 							return item
 						})

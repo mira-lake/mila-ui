@@ -1065,3 +1065,67 @@ func TestBreadcrumbDeepSubmenuBranchSwitchReleasesTruncatedCache(t *testing.T) {
 		t.Fatal("truncated deep submenu digest strongly retained leaf-only SVG after branch switch")
 	}
 }
+
+func TestSubmenuReleaseAfterURLChange(t *testing.T) {
+	for _, gesture := range []string{"pointer", "space", "folded"} {
+		t.Run(gesture, func(t *testing.T) {
+			router := ui.NewRouter("/start")
+			router.Transition = ui.PageNone
+			url := ui.NewSignal("/old")
+			trigger := "Docs"
+			if gesture == "folded" {
+				trigger = "More ancestors"
+			}
+			h := testkit.New(t, func() {
+				breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+					branch := breadcrumb.Item{ID: "branch", Label: "Branch", Children: []breadcrumb.Item{
+						{ID: "leaf", Label: "Leaf", URL: url.Get()},
+					}}
+					current := breadcrumb.Item{ID: "cur", Label: "Current"}
+					if gesture == "folded" {
+						return []breadcrumb.Item{{ID: "root", Label: "Root"}, branch, {ID: "other", Label: "Other", URL: "/other"}, current}
+					}
+					return []breadcrumb.Item{{ID: "docs", Label: "Docs", Children: []breadcrumb.Item{branch}}, current}
+				}, breadcrumb.Options{Router: router, MaxItems: 3})
+			}, testkit.WithSize(560, 280), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.ClickAt(h.MustAccessByRole(ui.RoleMenuButton, trigger).Bounds.Center())
+			h.Frame()
+			h.MoveTo(h.MustAccessByRole(ui.RoleMenuItem, "Branch").Bounds.Center())
+			h.Advance(250 * time.Millisecond)
+			p := h.MustAccessByRole(ui.RoleMenuItem, "Leaf").Bounds.Center()
+			if gesture == "space" {
+				h.MustFocus("Leaf")
+				h.KeyPress(0, ui.KeySpace)
+			} else {
+				h.Press(p, 0)
+			}
+			url.Set("/new")
+			h.Frame()
+			if !h.Focused("Leaf") {
+				t.Fatal("changing the URL moved focus")
+			}
+			if gesture == "space" {
+				h.KeyRelease(0, ui.KeySpace)
+			} else {
+				h.Release(p)
+			}
+			h.Frame()
+			if router.Location() != "/start" {
+				t.Fatalf("stale press routed to %s", router.Location())
+			}
+			if !h.Focused("Leaf") {
+				t.Fatal("canceling the press moved focus")
+			}
+			if gesture == "folded" {
+				h.ClickAt(p)
+			} else {
+				h.Key(0, ui.KeyEnter)
+			}
+			h.Frame()
+			if router.Location() != "/new" {
+				t.Fatalf("fresh activation routed to %s", router.Location())
+			}
+		})
+	}
+}

@@ -175,8 +175,30 @@ func breadcrumbMenuSlot(
 		return projectBranch(parent.Children, baseDis || parent.Disabled, prefix, rootAnc, openSig, &branchCache)
 	}
 
+	resolve := func(encodedPath string) (string, []destStep) {
+		ve := readEntry.Peek()
+		if ve.item.Disabled {
+			return "", nil
+		}
+		steps, ok := decodeDestPath(encodedPath)
+		if !ok {
+			return "", nil
+		}
+		target, ok := resolveBreadcrumbDestinationSteps(ve.item.Children, steps)
+		if !ok {
+			return "", nil
+		}
+		return target, steps
+	}
+	// Submenus live in separate overlays, outside the root panel's input observer.
+	readTarget := func(encodedPath string) any {
+		_ = menuDataVer.Get()
+		target, _ := resolve(encodedPath)
+		return target
+	}
+
 	var pending *menuPressState
-	overlay.WithSubmenuSource(parts.Trigger, rootSubmenu, func() {
+	overlay.WithSubmenuSourceAndTarget(parts.Trigger, rootSubmenu, readTarget, func() {
 		menupkg.BuildPopupNavigation(parts, rootGroups, menupkg.Options{
 			Label: readItemLabel,
 			Width: 240,
@@ -189,16 +211,8 @@ func breadcrumbMenuSlot(
 				if !*alive || winHidden.Peek() || isRootDisabledSync() {
 					return
 				}
-				ve := readEntry.Peek()
-				if ve.item.Disabled {
-					return
-				}
-				steps, ok := decodeDestPath(encodedPath)
-				if !ok {
-					return
-				}
-				target, ok := resolveBreadcrumbDestinationSteps(ve.item.Children, steps)
-				if !ok || target == "" {
+				target, steps := resolve(encodedPath)
+				if target == "" {
 					return
 				}
 				if press != nil && !press.keyboard && len(steps) == 1 {
