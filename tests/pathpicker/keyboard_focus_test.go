@@ -47,3 +47,61 @@ func TestHeldEnterConfirmsOnce(t *testing.T) {
 		t.Fatalf("fresh Enter confirmed %q", got)
 	}
 }
+
+func TestRefreshKeepsKeyboardFocus(t *testing.T) {
+	h, ready, saves := keyboardBrowser(t, nil)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	ready()
+	ed, _ := h.AccessByRole(ui.RoleComboBox, "")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if !ed.Focused || *saves != 0 {
+		t.Fatalf("editor focused=%t saves=%d", ed.Focused, *saves)
+	}
+}
+
+func TestCreateKeepsKeyboardFocus(t *testing.T) {
+	st := pathpicker.NewState("/")
+	defer st.Close()
+	var req pathpicker.CreateRequest
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{
+			OnLoadDirectory: func(r pathpicker.LoadRequest) {
+				st.ApplyDirectoryResult(pathpicker.DirectoryResult{RequestID: r.RequestID, Status: pathpicker.LoadReady})
+			},
+			OnCreateDirectory: func(r pathpicker.CreateRequest) { req = r },
+		})
+	}, 800, 600)
+	if err := h.Click("New Folder"); err != nil {
+		t.Fatal(err)
+	}
+	h.Type("new")
+	h.Key(0, ui.KeyEnter)
+	if req.RequestID == 0 || !st.ApplyCreateResult(pathpicker.CreateResult{RequestID: req.RequestID, CreatedPath: req.FullPath}) {
+		t.Fatal(req)
+	}
+	h.Frame()
+	if ed, _ := h.AccessByRole(ui.RoleComboBox, ""); !ed.Focused {
+		t.Fatal("editor lost focus after creation")
+	}
+}
+
+func TestRemovedFileReturnsFocusToEditor(t *testing.T) {
+	st := pathpicker.NewState("/")
+	defer st.Close()
+	st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/", Status: pathpicker.LoadReady, Entries: []pathpicker.Entry{{Name: "file"}}})
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{Mode: pathpicker.ModeFile, ConfirmLabel: func() string { return "Choose" }})
+	}, 800, 600)
+	focusOmnibar(t, h)
+	h.Key(0, ui.KeyDown)
+	if err := h.Focus("Choose"); err != nil || !h.Focused("Choose") {
+		t.Fatalf("focus confirmation: %v", err)
+	}
+	st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/", Status: pathpicker.LoadReady})
+	h.Frame()
+	if ed, _ := h.AccessByRole(ui.RoleComboBox, ""); !ed.Focused {
+		t.Fatal("editor lost focus after file disappeared")
+	}
+}

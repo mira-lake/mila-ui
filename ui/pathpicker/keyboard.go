@@ -100,7 +100,7 @@ func (sess *pickerSession) handleTextKey(
 			}
 			return false
 		}
-		if state.create.Open {
+		if state.create.Open && (h.open == nil || !state.create.Pending) {
 			state.CancelCreateFolder()
 			return true
 		}

@@ -46,6 +46,7 @@ func renderInlineCreateRow(h *binding) {
 			state.createProblem = p
 		} else {
 			state.createProblem = pathcore.NameOK
+			h.focus()
 			state.submitCreate(state.currentDir, draft.Peek(), "", v.sess.style, h.opts.OnCreateDirectory)
 		}
 		state.changed()

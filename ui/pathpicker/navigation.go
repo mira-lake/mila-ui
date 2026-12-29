@@ -440,6 +440,7 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 			}, func() {
 				v := h.view.Peek()
 				needHidden := pathcore.ShouldRevealHidden(state.showHidden, v.sess.parts.Query)
+				h.focus()
 				state.requestDirectory(v.sess.parts.Dir, v.sess.style, needHidden, true, o.OnLoadDirectory)
 			})
 		}

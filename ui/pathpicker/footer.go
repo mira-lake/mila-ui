@@ -159,6 +159,10 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 							return themerecipe.ConfirmActionStyle(tokens.Get(), willCreate, ctaDisabled.Get())
 						}),
 					)
+					if h.editor != nil {
+						handoff := mount.HandoffOnRemoval{Target: h.editor.Element}
+						handoff.Watch(confirmBtn)
+					}
 					h.click(confirmBtn, func() {
 						if canConfirm && h.state.canActivate() {
 							confirmItem(h, v.style, v.target.Path, v.target.IsDir, willCreate, false)
