@@ -300,6 +300,7 @@ func (p *savePipeline) importDraft(doc *Document) *Document {
 			return &clean
 		}
 	}
+	p.consumeDraft(doc)
 	q.hostDraft = &draftSnapshot{saveAttempt: saveAttempt{markdown: draft}, baseline: q.baseline}
 	return doc
 }

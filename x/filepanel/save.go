@@ -65,12 +65,25 @@ type savePipeline struct {
 	releases  []draftRelease
 }
 
-// Draft identity outlives a retired tab, but must not keep its text alive.
+// A host can echo committed text with or without a draft listener.
+// Compare only after the incoming file owns the editor.
 func (p *savePipeline) observeDraft(doc *Document) {
 	if doc.Draft == nil {
 		delete(p.draftIDs, doc.Path)
 		return
 	}
+	q := p.queue
+	if p.draftIDs[doc.Path].Value() == doc.Draft || !q.hasDocument() {
+		return
+	}
+	committed := ui.Untrack(func() saveAttempt { return q.capture() })
+	if committed.matchesText(q.key.kind, *doc.Draft) {
+		p.consumeDraft(doc)
+	}
+}
+
+// Draft identity outlives a retired tab, but must not keep its text alive.
+func (p *savePipeline) consumeDraft(doc *Document) {
 	if p.draftIDs == nil {
 		p.draftIDs = make(map[string]weak.Pointer[string])
 	}
@@ -307,12 +320,13 @@ func (s *ViewState) cancelAutoSave() {
 	s.save.cancelAutoSave()
 }
 
-func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) bool {
+func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave bool) bool {
 	q := s.save.queue
 	if q == nil || s.draft != key || q.conflicted() {
 		s.save.cancelAutoSave()
 		return false
 	}
+	dirty := q.editorDirty()
 	turnedOn := enabled && !q.autoEnabled
 	q.autoEnabled = enabled
 	pending := s.inputPending()

@@ -87,3 +87,56 @@ func TestDiscardedCodePreeditPreservesPendingWrite(t *testing.T) {
 		t.Fatalf("expected one release, got %d changes", changes)
 	}
 }
+
+func TestPreeditMatchingBaselineKeepsAutoSave(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := mountSession(t, path, true, 760)
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Compose("A", 1)
+			w.Frame()
+			w.panel.Refresh()
+			w.Frame()
+			if !w.panel.Code.Composing() && !w.panel.Markdown.Composing() || len(w.requests) != 0 {
+				t.Fatal("expected active preedit before first save")
+			}
+			w.leaveDocument()
+			w.expectWrites(t, 1, "1", "B")
+		})
+	}
+}
+
+func TestAutoSaveAfterUndoingBaselinePreedit(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		for _, surface := range []string{"view", "panel"} {
+			t.Run(surface+"/"+path, func(t *testing.T) {
+				w := openFileInput(t, surface == "view", path, "A", true)
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Type("B")
+				w.Frame()
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Compose("A", 1)
+				w.Frame()
+				if surface == "view" {
+					w.view.Refresh()
+				} else {
+					w.panel.Refresh()
+				}
+				w.Advance(time.Second)
+				if !w.source.Composing() || w.source.Buffer.String() != "A" {
+					t.Fatal("missing baseline preedit")
+				}
+				w.expect(t, []string{"B"}, nil)
+				w.Key(ui.Cmd, ui.KeyZ)
+				w.Frame()
+				if w.source.Composing() || w.source.Buffer.String() != "B" {
+					t.Fatal("undo did not restore the committed text")
+				}
+				w.Advance(700 * time.Millisecond)
+				w.expect(t, []string{"B"}, nil)
+				w.Advance(100 * time.Millisecond)
+				w.expect(t, []string{"B"}, []string{"B"})
+			})
+		}
+	}
+}

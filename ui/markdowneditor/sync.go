@@ -117,6 +117,7 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 		}
 	}
 	s.richSnapshotRaw = snapshotRaw
+	s.richHasBareCR = strings.Count(snapshotRaw, "\r") != strings.Count(snapshotRaw, "\r\n")
 	s.richEnding = ""
 	s.original = nil
 	s.serialized = nil
@@ -328,6 +329,11 @@ func (s *State) flushPendingDocInSource() {
 	// Line-ending conversion applies to every undo step, including the
 	// original snapshot. It does not supersede pending document edits.
 	if key != s.syncedSource {
+		// Bare CR can become a Markdown boundary, including the end of
+		// frontmatter. Let Document reparse unless a rich edit owns the text.
+		if version == s.syncedRichVer && s.richEnding == "" && s.richHasBareCR {
+			return
+		}
 		s.richEnding = key.ending
 		s.cachedRichVer = 0
 		s.syncedSource = key
@@ -403,7 +409,7 @@ func (s *State) ensureCounts() {
 // the rich document. Inside the replaced span, keep the relative offset.
 func remapSelection(old, next richtext.Text, anchor, caret int) (int, int) {
 	before, after := old.String(), next.String()
-	full := after
+	original, full := before, after
 	prefix := 0
 	for len(before) > 0 && len(after) > 0 {
 		a, n := utf8.DecodeRuneInString(before)
@@ -447,7 +453,8 @@ func remapSelection(old, next richtext.Text, anchor, caret int) (int, int) {
 		return a, b
 	}
 	i := strings.Index(full, selected)
-	if i < 0 || i != strings.LastIndex(full, selected) {
+	if i < 0 || i != strings.LastIndex(full, selected) ||
+		strings.Index(original, selected) != strings.LastIndex(original, selected) {
 		return b, b
 	}
 	start := utf8.RuneCountInString(full[:i])
