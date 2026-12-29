@@ -788,6 +788,22 @@ func (r *readerMount) renderContent() {
 	})
 
 	if !r.embedded {
+		// The idle anchor sits at the paragraph start. Expire a new request
+		// only after layout has placed the anchor on the selected text.
+		st := r.st
+		var checked uint64
+		ui.AfterFrame(func() {
+			if checked == st.draftGen || st.draftOwner.Peek() != r.mountID {
+				return
+			}
+			checked = st.draftGen
+			if !r.anchorVisible(false) {
+				st.chooseDraftOwner(r.mountID)
+				if st.draftOwner.Peek() == r.mountID {
+					st.core.ClearFocusInput()
+				}
+			}
+		})
 		readers.WatchSeeded(false, func() bool {
 			_ = r.versionSig.Get()
 			_ = paragraphs.Get()
@@ -795,7 +811,6 @@ func (r *readerMount) renderContent() {
 			return entry.inView != nil && entry.inView.Get()
 		}, func(bool, bool) {
 			if r.alive {
-				st := r.st
 				st.chooseDraftOwner(st.draftOwner.Peek())
 			}
 		})

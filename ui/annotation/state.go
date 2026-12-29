@@ -845,7 +845,7 @@ func (s *State) chooseDraftOwner(preferred uint64) {
 	}
 	var owner *readerMount
 	var offscreen, pending uint64
-	var deferred, ownerWaited bool
+	var deferred, ownerWaited, stillWaiting bool
 	for r := s.readers; r != nil; r = r.nextReader {
 		gate := r.gate.Peek()
 		// An initially suspended document has no content to lay out yet.
@@ -857,7 +857,6 @@ func (s *State) chooseDraftOwner(preferred uint64) {
 		if !r.alive || !gate.CanAnimate() {
 			if waitingFocus {
 				r.waitFocusGen = 0
-				s.core.ClearFocusInput()
 			}
 			continue
 		}
@@ -865,9 +864,8 @@ func (s *State) chooseDraftOwner(preferred uint64) {
 		visible := r.anchorVisible(gate.BeforeLayout)
 		if waitingFocus && (!visible || !waiting) {
 			r.waitFocusGen = 0
-			if !visible || !ready {
-				s.core.ClearFocusInput()
-			}
+		} else if waitingFocus {
+			stillWaiting = true
 		}
 		switch {
 		case ready && visible:
@@ -891,7 +889,7 @@ func (s *State) chooseDraftOwner(preferred uint64) {
 		s.draftOwner.Set(owner.mountID)
 		return
 	}
-	if s.draftOwner.Peek() != 0 || offscreen != 0 {
+	if (deferred && !stillWaiting) || (s.draftOwner.Peek() != 0 && offscreen == 0) {
 		s.core.ClearFocusInput()
 	}
 	if pending != 0 {
@@ -916,6 +914,8 @@ func (s *State) unmountReader(r *readerMount) {
 	if s == nil {
 		return
 	}
+	// Include the departing reader when expiring the last waiter.
+	s.chooseDraftOwner(s.draftOwner.Peek())
 	for pp := &s.readers; *pp != nil; pp = &(*pp).nextReader {
 		if *pp == r {
 			*pp = r.nextReader
@@ -923,11 +923,7 @@ func (s *State) unmountReader(r *readerMount) {
 			break
 		}
 	}
-	if r.waitFocusGen == s.draftGen {
-		s.core.ClearFocusInput()
-	}
 	s.clearClick(r.mountID)
-	s.chooseDraftOwner(s.draftOwner.Peek())
 	if s.readers == nil {
 		s.core.UnmountReader()
 		s.bumpVersion()
