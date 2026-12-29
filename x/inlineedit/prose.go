@@ -144,16 +144,18 @@ func (p *rangeLayout) Place(w, h float32) {
 	if p.selection.Valid() {
 		// Visibility and cancellation still follow only the selected run.
 		p.selection.Place(x, y, anchorW, anchorH)
+		// Subscribe even when no text follows the selection: scrolling can
+		// leave neither side of a long passage room for the bar.
+		shown := p.layer.Shown()
 		top := p.layer.Bounds().Y + y
-		if top < promptRoom && p.c.Size().Peek().Height-top-anchorH < promptRoom {
+		if top < minBarRoom && p.c.Size().Peek().Height-top-anchorH < minBarRoom {
 			// When neither side fits, attach to the first visible line.
 			// Keep the full selection for visibility and retirement.
-			shown := p.layer.Shown()
 			bottom := y + anchorH
 			y = max(y, shown.Y)
 			anchorH = max(1, min(bottom-y, p.cache.caretH))
 		} else {
-			anchorH += p.followingHeight(y, anchorH, h)
+			anchorH += p.followingHeight(y, anchorH, h, shown)
 		}
 	}
 	p.anchor.Place(x, y, anchorW, anchorH)
@@ -173,13 +175,11 @@ func (p *rangeLayout) Place(w, h float32) {
 }
 
 // Reserve the next few lines only when the bar still fits on one side.
-func (p *rangeLayout) followingHeight(y, height, bodyHeight float32) float32 {
+func (p *rangeLayout) followingHeight(y, height, bodyHeight float32, shown ui.Rect) float32 {
 	extra := min(bodyHeight-y-height, 5*p.cache.fontSize*p.cache.lineHeight)
 	if extra <= 0 {
 		return 0
 	}
-	// Shown schedules placement again as the passage scrolls.
-	shown := p.layer.Shown()
 	extra = min(extra, max(0, shown.Y+shown.H-y-height))
 	top := p.layer.Bounds().Y + y
 	if top >= promptRoom {

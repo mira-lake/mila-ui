@@ -478,3 +478,49 @@ func TestTallSelectionKeepsReviewVisible(t *testing.T) {
 		t.Fatalf("invisible review action %v, focused %v", b.Bounds, b.Focused)
 	}
 }
+
+func TestReviewFollowsScrolledTailSelection(t *testing.T) {
+	prefix := strings.Repeat("Before\n", 12)
+	doc := prefix + strings.Repeat("Line\n", 39) + "Last"
+	var s inlineedit.State
+	selectText(t, &s, doc, len(prefix), len(doc))
+	resolve(t, &s, begin(t, &s), "New")
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(st.Size(st.Fill)).TrackScroll(scroll).Children(func() {
+			inlineedit.View(&s, doc, inlineedit.Options{OnAccept: func(inlineedit.Change) {}}).Style(st.Shrink(0))
+		})
+	}, testkit.WithSize(600, 440), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	for _, offset := range []float32{0, 360, 600, 0} {
+		scroll.ScrollTo(0, offset)
+		h.SettleFrames(3)
+		b := h.MustAccessNamed("Accept")
+		panel := h.MustAccessByRole(ui.RolePopup, "").Bounds
+		if b.Bounds.Empty() || b.Offscreen || panel.Empty() {
+			t.Errorf("offset %v: action %v, panel %v", offset, b.Bounds, panel)
+		}
+	}
+}
+
+func TestReviewClearsShortMultilineSelection(t *testing.T) {
+	const doc = "One\nTwo\nThree"
+	var s inlineedit.State
+	selectText(t, &s, doc, 0, len(doc))
+	resolve(t, &s, begin(t, &s), "New")
+	h := testkit.New(t, func() {
+		ui.Column().Style(st.PaddingTop(180), st.Width(550)).Children(func() {
+			inlineedit.View(&s, doc, inlineedit.Options{OnAccept: func(inlineedit.Change) {}})
+		})
+	}, testkit.WithSize(600, 440), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	body, ok := h.Find(doc + "New")
+	panel := h.MustAccessByRole(ui.RolePopup, "").Bounds
+	if !ok || body.Empty() {
+		t.Fatal("missing review passage")
+	}
+	if !panel.Intersect(body).Empty() {
+		t.Errorf("panel %v covers passage %v", panel, body)
+	}
+}

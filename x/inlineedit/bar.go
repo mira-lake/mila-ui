@@ -24,6 +24,8 @@ import (
 const (
 	// Outside the scroll area, leave room for popover chrome and window edges.
 	panelClearance = 54
+	// The bar can scroll once there is space for two rows of controls.
+	minBarRoom = panelClearance + 2*theme.ControlHeightSmall
 	// Header, input, two rows of presets, gaps and scroll padding.
 	promptRoom = panelClearance + 3*theme.ControlHeightSmall + theme.ControlHeightMedium +
 		2*theme.SpaceTight + 3*theme.SpaceMicro
