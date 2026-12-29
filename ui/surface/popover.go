@@ -163,6 +163,11 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	// presentation gate checks ownerDis only while the popup is requested.
 	layout := overlay.WatchAnchorLayoutWith(anchorSrc, readers.FlagOf(nil))
 
+	// Window size changes before the anchor has its new bounds. Use
+	// dimensions from the same layout when deciding whether to unmount.
+	layoutSize := ui.NewSignal(winSize.Peek()).OwnedWrite()
+	ui.AfterFrame(func() { layoutSize.Set(winSize.Peek()) })
+
 	first, preopen := true, open.Peek()
 	mountPopover := func(el ui.Element) {
 		initial := first
@@ -198,10 +203,15 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 			if !layout.Ready().Get() || !a.InView {
 				return preopen && initial && a.BeforeLayout
 			}
-			// A zero-height panel can still take focus and dispatch keys.
-			sz := winSize.Get()
+			// A panel containing only its border can still dispatch keys.
+			sz, bounds := layoutSize.Get(), layout.Bounds().Get()
 			edge := popoverMargin(sz.Width, sz.Height)
-			return popoverRoom(sz.Height, layout.Bounds().Get(), o.Placement, o.MaxHeight, edge) > 0
+			room := popoverRoom(sz.Height, bounds, o.Placement, o.MaxHeight, edge)
+			width, maxWidth, auto := popoverSizing(sz.Width, bounds, o, edge)
+			if auto {
+				width = maxWidth
+			}
+			return room > 2*popoverBorder && width > 2*popoverBorder
 		}
 		presence := overlay.NewPresence(open, available, o.OnDismiss)
 		el.Expanded(presence.Signal())

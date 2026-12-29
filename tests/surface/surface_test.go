@@ -824,33 +824,63 @@ func TestPopoverWithNoScrollAndAutoWidth(t *testing.T) {
 }
 
 func TestPopoverSuspendsInputWithoutRoom(t *testing.T) {
+	for _, size := range []ui.Size{{Width: 360, Height: 240}, {Width: 360, Height: 254}, {Width: 360, Height: 256}, {Width: 4, Height: 540}} {
+		t.Run(fmt.Sprintf("%gx%g", size.Width, size.Height), func(t *testing.T) {
+			open := ui.NewSignal(false)
+			draft := ui.NewSignal("")
+			invoked := 0
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					anchor := ui.Button("Details").Style(s.Height(216)).OnClick(func() { open.Set(true) })
+					surface.Popover(anchor, open, func() {
+						ui.TextInput(draft).Label("Draft").AutoFocus()
+						ui.Button("Apply").OnClick(func() { invoked++ })
+					})
+				})
+			}, testkit.WithSize(360, 540), testkit.WithReduceMotion(true))
+			tt.MustClick("Details")
+			if !tt.Focused("Draft") {
+				t.Fatal("draft did not take focus")
+			}
+			tt.Resize(size.Width, size.Height)
+			tt.SettleFrames(2)
+			tt.Type("xyz")
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			if draft.Peek() != "" || invoked != 0 {
+				t.Fatalf("invisible popover accepted draft=%q actions=%d", draft.Peek(), invoked)
+			}
+			tt.Resize(360, 540)
+			tt.SettleFrames(2)
+			if !open.Peek() || !tt.Focused("Draft") {
+				t.Fatal("popover did not resume")
+			}
+		})
+	}
+}
+
+func TestPopoverResizeKeepsResponsiveAnchorMounted(t *testing.T) {
 	open := ui.NewSignal(false)
-	draft := ui.NewSignal("")
-	invoked := 0
+	builds := 0
+	var draft *ui.Signal[string]
 	tt := testkit.New(t, func() {
-		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			anchor := ui.Button("Details").Style(s.Height(216)).OnClick(func() { open.Set(true) })
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Align(s.Start)).Children(func() {
+			anchor := ui.Button("Details").Style(s.Height(s.Percent(50))).OnClick(func() { open.Set(true) })
 			surface.Popover(anchor, open, func() {
+				builds++
+				draft = ui.NewSignal("")
 				ui.TextInput(draft).Label("Draft").AutoFocus()
-				ui.Button("Apply").OnClick(func() { invoked++ })
 			})
 		})
-	}, testkit.WithSize(360, 540), testkit.WithReduceMotion(true))
+	}, testkit.WithSize(360, 540))
 	tt.MustClick("Details")
-	if !tt.Focused("Draft") {
-		t.Fatal("draft did not take focus")
+	tt.Type("abc")
+	if builds != 1 {
+		t.Fatalf("initial panel builds=%d", builds)
 	}
-	tt.Resize(360, 240)
-	tt.SettleFrames(2)
-	tt.Type("xyz")
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
-	if draft.Peek() != "" || invoked != 0 {
-		t.Fatalf("invisible popover accepted draft=%q actions=%d", draft.Peek(), invoked)
-	}
-	tt.Resize(360, 540)
-	tt.SettleFrames(2)
-	if !open.Peek() || !tt.Focused("Draft") {
-		t.Fatal("popover did not resume")
+	tt.Resize(360, 280)
+	tt.SettleFrames(3)
+	if builds != 1 || draft.Peek() != "abc" || !tt.Focused("Draft") {
+		t.Fatalf("resizing rebuilt the panel: builds=%d focused=%v", builds, tt.Focused("Draft"))
 	}
 }
