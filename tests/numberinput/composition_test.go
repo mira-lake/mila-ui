@@ -376,3 +376,37 @@ func TestNumberClampAfterEscape(t *testing.T) {
 		t.Fatalf("value=%q submitted=%q", value.Peek(), submitted)
 	}
 }
+
+func TestNumberInputShiftEnterOverride(t *testing.T) {
+	for _, draft := range []string{"6", "x"} {
+		t.Run(draft, func(t *testing.T) {
+			v := ui.NewSignal("5")
+			var handled bool
+			changes, submits := 0, 0
+			h := testkit.New(t, func() {
+				numberinput.NumberInput(v, numberinput.NumberOptions{
+					Label:    prop.Str("Qty"),
+					OnChange: func(string) { changes++ },
+				}).OnSubmit(func() { submits++ }).Element.OnKey(func(k ui.KeyEvent) bool {
+					if k.Key != ui.KeyEnter || k.Mods != ui.Shift {
+						return false
+					}
+					handled = true
+					return true
+				})
+			})
+			h.MustClick("Qty")
+			h.Key(ui.Cmd, ui.KeyA)
+			h.Type(draft)
+			h.Key(ui.Shift, ui.KeyEnter)
+			h.Key(0, ui.KeyEnd)
+			h.Type("7")
+			got := h.MustAccessByRole(ui.RoleTextField, "Qty").Value
+			if !handled || changes != 0 || submits != 0 ||
+				v.Peek() != "5" || got != draft+"7" {
+				t.Fatalf("handled=%t changes=%d submits=%d host=%q text=%q",
+					handled, changes, submits, v.Peek(), got)
+			}
+		})
+	}
+}
