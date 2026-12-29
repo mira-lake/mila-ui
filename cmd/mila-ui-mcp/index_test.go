@@ -66,3 +66,13 @@ func TestIndexSummaryWithoutWordBreaks(t *testing.T) {
 		}
 	}
 }
+
+func TestIndexDistinctPlatformTypes(t *testing.T) {
+	api := packageAPI{Types: []declaration{{Name: "Options"}, {Name: "Options"}}}
+	for _, name := range strings.Fields("A B C D E F G") {
+		api.Functions = append(api.Functions, declaration{Name: name})
+	}
+	if got := indexAPI(api, publicPackage{}); strings.Count(got, "Options") != 1 || !strings.Contains(got, "`G`") {
+		t.Errorf("selected API %s", got)
+	}
+}

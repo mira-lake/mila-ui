@@ -138,6 +138,10 @@ func indexAPI(api packageAPI, pkg publicPackage) string {
 		}
 	}
 	for _, d := range api.Types {
+		if seen[d.Name] {
+			continue
+		}
+		seen[d.Name] = true
 		switch {
 		case hasName(d.Name, "Options", "State", "Style", "Tokens"):
 			primary = append(primary, d.Name)
