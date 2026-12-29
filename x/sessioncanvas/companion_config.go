@@ -43,14 +43,14 @@ func renderCompanionConfigPopover(
 		Width:     overlayW,
 		NoPadding: true,
 		Label:     settingsTitle,
-		Configure: func(p ui.Element) { p.TabStop(true).FocusRing(false).AutoFocus() },
+		Configure: func(p ui.Element) { state.configPanel = p.TabStop(true).FocusRing(false).AutoFocus() },
 		OnDismiss: func() {
-			if state.configOpenedBySettings {
-				if state.settingsHandle.Valid() {
+			if state.configPanel.FocusWithin() {
+				if state.configOpenedBySettings {
 					state.settingsHandle.Focus()
+				} else {
+					state.anchorHandle.Focus()
 				}
-			} else if state.anchorHandle.Valid() {
-				state.anchorHandle.Focus()
 			}
 			state.configOpenedBySettings = false
 			state.reorder.Cancel()

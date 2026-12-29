@@ -176,16 +176,17 @@ type CompanionState struct {
 	// ConfigOpen reports whether the companion settings popover is open.
 	ConfigOpen bool
 
-	reorder                reorderlist.State
-	dockedScroll           *ui.ScrollState
-	overlayScroll          *ui.ScrollState
-	anchorHandle           ui.Element
-	settingsHandle         ui.Element
-	configOpenedBySettings bool
-	fallbackPrefs          CompanionPrefs
-	cancelFocus            func()
-	lastWidthCanDockSet    bool
-	lastWidthCanDock       bool
+	reorder                   reorderlist.State
+	dockedScroll              *ui.ScrollState
+	overlayScroll             *ui.ScrollState
+	anchorHandle              ui.Element
+	configPanel, previewPanel ui.Element
+	settingsHandle            ui.Element
+	configOpenedBySettings    bool
+	fallbackPrefs             CompanionPrefs
+	cancelFocus               func()
+	lastWidthCanDockSet       bool
+	lastWidthCanDock          bool
 }
 
 // Refresh publishes direct edits to retained companion fields. Call Refresh on
@@ -505,23 +506,27 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 			openOverlay = false
 		}
 		restore := state.lastWidthCanDockSet && state.lastWidthCanDock != wDock && (openOverlay || openConfig) || cDock && openOverlay
-		settings := openConfig && state.configOpenedBySettings
+		target, panel := state.anchorHandle, state.previewPanel
+		if openConfig {
+			panel = state.configPanel
+			if state.configOpenedBySettings {
+				target = state.settingsHandle
+			}
+		}
+		returnFocus := restore && !isHidden && (panel.FocusWithin() || target.Focused())
 		if restore || isHidden {
 			config.Set(false)
 			peek.Set(false)
 			state.clearTransient()
 		}
-		if restore && !isHidden {
+		if returnFocus {
 			state.cancelFocus = mount.ScheduleAction(func() {
 				state.cancelFocus = nil
 				if gate.Peek().Hidden || state.ConfigOpen || state.OverlayOpen {
 					return
 				}
-				target := state.anchorHandle
-				if settings {
-					target = state.settingsHandle
-				}
-				if target.Valid() {
+				// Another control may have taken focus while the panel closed.
+				if target.Valid() && (panel.FocusWithin() || !c.FocusInOverlay() && !c.Root().FocusWithin()) {
 					target.Focus()
 				}
 			})
@@ -840,9 +845,9 @@ func renderCompanionAnchorAndPopovers(
 			NoPadding: true,
 			NoScroll:  true,
 			Label:     panelchrome.PropTextOr(labels.Panel, "Companion panel"),
-			Configure: func(p ui.Element) { p.TabStop(true).FocusRing(false).AutoFocus() },
+			Configure: func(p ui.Element) { state.previewPanel = p.TabStop(true).FocusRing(false).AutoFocus() },
 			OnDismiss: func() {
-				if state.anchorHandle.Valid() {
+				if state.previewPanel.FocusWithin() {
 					state.anchorHandle.Focus()
 				}
 			},

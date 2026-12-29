@@ -179,3 +179,40 @@ func TestCompanionHeldAction(t *testing.T) {
 		}
 	}
 }
+
+func TestCompanionDismissKeepsExternalFocus(t *testing.T) {
+	for _, label := range []string{"Open companion panel overlay", "Companion panel settings"} {
+		for _, closeBy := range []string{"escape", "dock"} {
+			t.Run(label+"/"+closeBy, func(t *testing.T) {
+				var st sessioncanvas.CompanionState
+				width := ui.NewSignal(float32(600))
+				tt := panelTester(t, func() {
+					ui.Box().Style(s.Size(s.Fill)).Children(func() {
+						button.Button("Other", button.Options{})
+						sessioncanvas.CompanionPane(&st, sessioncanvas.CompanionOptions{AvailableWidth: width.Get, Cards: companionTestCards(func() { ui.Text("Content") })})
+					})
+				}, 1060, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.Frame()
+				clickNamed(t, tt, label)
+				tt.Frame()
+				if !st.ConfigOpen && !st.OverlayOpen {
+					t.Fatal("popover did not open")
+				}
+				if err := tt.Focus("Other"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				if closeBy == "escape" {
+					tt.Key(0, ui.KeyEscape)
+				} else {
+					width.Set(1000)
+				}
+				tt.Frame()
+				tt.Frame()
+				if st.ConfigOpen || st.OverlayOpen || !tt.Focused("Other") {
+					t.Fatal("dismissal lost external focus or kept popover open")
+				}
+			})
+		}
+	}
+}
