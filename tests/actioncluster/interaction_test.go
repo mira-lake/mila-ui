@@ -487,3 +487,80 @@ func TestClusterFocusWhenActionDisabled(t *testing.T) {
 		})
 	}
 }
+
+func TestHoverSelectionDoesNotReactivateOldRow(t *testing.T) {
+	active, open := ui.NewSignal(""), ui.NewSignal(false)
+	var trace []string
+
+	h := testkit.New(t, func() {
+		ui.Row().Style(
+			s.Size(s.Fill),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+		).Children(func() {
+			ui.Button("File A").OnFocus(func(in bool) {
+				if in {
+					active.Set("A")
+					trace = append(trace, "focus-A")
+				}
+			})
+
+			actioncluster.Cluster(open, []actioncluster.Item{{
+				ID:    "B",
+				Label: "Open B",
+				OnAction: func() {
+					trace = append(trace, "action-"+active.Peek())
+				},
+			}}, actioncluster.Options{
+				Label:     prop.Str("Actions"),
+				HoverOpen: true,
+				OnSelect: func(id string) {
+					if open.Peek() {
+						t.Error("still open in OnSelect")
+					}
+					active.Set(id)
+					trace = append(trace, "select-"+id)
+				},
+			})
+
+			ui.Button("Next")
+		})
+	}, testkit.WithSize(480, 360),
+		testkit.WithReduceMotion(true))
+
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("File A") || active.Peek() != "A" {
+		t.Fatal("initial focus")
+	}
+
+	h.MoveTo(h.MustFind("Actions").Center())
+	h.Advance(time.Second)
+	if !open.Peek() {
+		t.Fatal("hover did not open")
+	}
+
+	p := h.MustFind("Open B").Center()
+	h.MoveTo(p)
+	h.Press(p, 0)
+	h.Advance(100 * time.Millisecond)
+	h.Release(p)
+	h.Advance(time.Second)
+
+	if active.Peek() != "B" || !h.Focused("Actions") ||
+		len(trace) != 3 ||
+		trace[1] != "select-B" ||
+		trace[2] != "action-B" {
+		t.Fatalf(
+			"active=%s focusA=%t trigger=%t trace=%v",
+			active.Peek(),
+			h.Focused("File A"),
+			h.Focused("Actions"),
+			trace,
+		)
+	}
+
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Next") {
+		t.Fatal("Tab missed Next")
+	}
+}

@@ -162,7 +162,7 @@ func (ctrl *clusterControl) restoreFocus(owned bool) {
 	// A callback may flush the close, disposing the focused item, or it
 	// may have deliberately handed focus to another control.
 	c := ui.Current()
-	if !ctrl.ownsFocus() && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
+	if !ctrl.ownsFocus() && !ui.Untrack(ctrl.anchor.focusProbe.Focused) && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
 		return
 	}
 	ctrl.anchor.trigger.TabStop(true)
@@ -423,6 +423,11 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 	}
 	// Let a selection change retire the old trigger before focusing it.
 	if owned && ctrl.alive && !ctrl.open.Peek() {
+		// Leave the overlay before native dismissal can refocus an
+		// unrelated return target. The trigger may still unmount.
+		if ctrl.focusedButton().Valid() {
+			ctrl.anchor.focusProbe.Focus(ui.FocusOptions{PreventScroll: true})
+		}
 		ui.Current().Post(func() {
 			if ctrl.st.openGen == opening {
 				ctrl.restoreFocus(owned)
