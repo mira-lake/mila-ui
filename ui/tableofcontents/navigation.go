@@ -27,7 +27,6 @@ type State struct {
 	manualUntil   time.Time
 	viewportSize  ui.Size
 	revealPending bool
-	resetPending  bool
 	glide         scrollGlide
 	onScroll      func(y, maxY, vpH float32)
 	mountGen      uint64
@@ -44,7 +43,6 @@ func (st *State) Reset() {
 	st.stopGlide()
 	// Keep the mounted geometry baseline so the next frame does not
 	// mistake the same heading for a navigation request.
-	st.resetPending = true
 	st.manualUntil = time.Time{}
 	st.revealPending = false
 }
@@ -143,7 +141,15 @@ func mountNavigation(
 				return false
 			}
 			itemsRev++
-			itemsVal = buildItems(raw, itemsRev)
+			next := buildItems(raw, itemsRev)
+			// A new directory may reuse the active ID at the same position.
+			// Renames and appends preserve the existing navigation targets.
+			prefix := next.keys[:min(len(itemsVal.keys), len(next.keys))]
+			if st.mountGen == myMountGen && !slices.Equal(itemsVal.keys, prefix) {
+				st.lastActive = activeRow{}
+				st.manualUntil = time.Time{}
+			}
+			itemsVal = next
 			hasItems = true
 			return true
 		})
@@ -406,11 +412,6 @@ func mountNavigation(
 
 				snapChanged := first || old.itemsRev != cur.itemsRev || old.reading != cur.reading
 				if snapChanged {
-					// A replacement can reuse the same heading ID and geometry.
-					if st.resetPending && old.itemsRev != cur.itemsRev {
-						st.lastActive = activeRow{}
-					}
-					st.resetPending = false
 					column.Repaint()
 				}
 
