@@ -620,3 +620,29 @@ func TestKeepOpenFooterRequiresFreshPress(t *testing.T) {
 		t.Fatalf("one press activated footer %d times", clicks)
 	}
 }
+
+func TestFooterLinkLeavesHeldSpaceToScroll(t *testing.T) {
+	scroll := ui.NewScrollState()
+	h := newEnTester(t, func() {
+		ui.ScrollView().Style(s.Size(s.Fill)).TrackScroll(scroll).Children(func() {
+			helptip.RenderContent(helptip.Options{Title: prop.Str("Help"), Footer: &helptip.Action{Label: "Guide", URL: "https://example.com/guide"}})
+			ui.Box().Style(s.Height(1500), s.NoShrink(true))
+		})
+	}, 520, 420, testkit.WithReduceMotion(true))
+	h.MustFocus("Guide")
+	h.KeyPress(0, ui.KeySpace)
+	h.Advance(time.Second)
+	first := scroll.Y()
+	h.KeyRepeat(0, ui.KeySpace)
+	h.KeyRelease(0, ui.KeySpace)
+	h.Advance(time.Second)
+	if first <= 0 || scroll.Y() <= first {
+		t.Fatalf("held Space scrolled to %v then %v", first, scroll.Y())
+	}
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if len(h.OpenedURLs()) != 1 {
+		t.Fatalf("one Enter opened %v", h.OpenedURLs())
+	}
+}

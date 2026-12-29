@@ -483,7 +483,7 @@ func renderFooterAction(
 		})
 
 		targetURL := act.URL
-		bindFooterClick(linkEl, act.KeepOpen, beginClose, capturePress, commitAvailable, func() {
+		bindFooterClick(linkEl.OnKey(mount.RepeatEnter), act.KeepOpen, beginClose, capturePress, commitAvailable, func() {
 			c.OpenURL(targetURL)
 		})
 		return linkEl
@@ -509,7 +509,7 @@ func renderFooterAction(
 		s.TextColor(func() s.Color { return tokens.Get().Selection.Mark }),
 	)
 
-	bindFooterClick(btn, act.KeepOpen, beginClose, capturePress, commitAvailable, act.OnClick)
+	bindFooterClick(btn.OnKey(mount.RepeatActivation), act.KeepOpen, beginClose, capturePress, commitAvailable, act.OnClick)
 	return btn
 }
 
@@ -522,7 +522,7 @@ func bindFooterClick(
 	action func(),
 ) {
 	blocked := mount.GuardTargetRelease(el, capturePress)
-	el.OnKey(mount.RepeatActivation).OnClick(func() {
+	el.OnClick(func() {
 		if blocked() || (commitAvailable != nil && !commitAvailable()) {
 			return
 		}
