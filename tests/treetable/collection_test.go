@@ -461,3 +461,56 @@ func TestCollectionViewBatchExitClearNotificationAndFocusReturn(t *testing.T) {
 		}
 	})
 }
+
+func TestBulkActionRequiresOriginalSelection(t *testing.T) {
+	for _, kind := range []string{"pointer", "space"} {
+		t.Run(kind, func(t *testing.T) {
+			rows := func(id string) []treetable.Row {
+				return []treetable.Row{{ID: "root", Children: []treetable.Row{{ID: id, Children: []treetable.Row{}}}}}
+			}
+			st, err := treetable.NewState(rows("a"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			st.SetChecked("root", true)
+			hits := 0
+			h := testkit.New(t, func() {
+				treetable.CollectionView(st, []ui.TableColumn{{ID: "name"}}, nil, treetable.CollectionOptions{
+					Tree: treetable.Options{Selectable: prop.True},
+					BulkActions: func() []selectionbar.Action {
+						return []selectionbar.Action{{ID: "remove", Label: "Remove", OnClick: func() { hits++ }}}
+					},
+				})
+			}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
+			p := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Remove"))
+			if kind == "pointer" {
+				h.Press(p, 0)
+			} else {
+				if err := h.Focus("Remove"); err != nil {
+					t.Fatal(err)
+				}
+				h.KeyPress(0, ui.KeySpace)
+			}
+			if err := st.ReplaceRows(rows("b")); err != nil {
+				t.Fatal(err)
+			}
+			h.Frame()
+			if ids := st.CheckedLeafIDs(); len(ids) != 1 || ids[0] != "b" {
+				t.Fatalf("checked %v", ids)
+			}
+			if kind == "pointer" {
+				h.Release(p)
+			} else {
+				h.KeyRelease(0, ui.KeySpace)
+			}
+			if hits != 0 {
+				t.Fatal("activated on replacement selection")
+			}
+			h.MustClick("Remove")
+			if hits != 1 {
+				t.Fatalf("fresh click count = %d", hits)
+			}
+		})
+	}
+}

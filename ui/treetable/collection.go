@@ -1,6 +1,9 @@
 package treetable
 
 import (
+	"slices"
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -341,11 +344,27 @@ func mountCollectionView(
 						readers.WatchInt(checkedCount, func(next, _ int) {
 							countSig.Set(next)
 						})
+						var selected []string
+						selectionVersion := readers.VersionMemo(func() bool {
+							var next []string
+							if st.CheckedLeafCount() > 0 {
+								next = st.CheckedLeafIDs()
+							}
+							if slices.Equal(selected, next) {
+								return false
+							}
+							selected = next
+							return true
+						})
 						actionsFn := func() []selectionbar.Action {
+							// A bulk action targets one selection. The bar rechecks
+							// the action ID on release, even for equal counts.
+							revision := strconv.FormatUint(selectionVersion.Get(), 36) + ":"
 							src := o.BulkActions()
 							blocked := effDis.Get() || closedSig.Get()
 							guarded := make([]selectionbar.Action, len(src))
 							for i, act := range src {
+								act.ID = revision + act.ID
 								if blocked {
 									act.Disabled = true
 									act.OnClick = nil
