@@ -959,3 +959,151 @@ func TestKeepFocusToolbarNoLayoutDoubleFlushDisableRejectsRelease(t *testing.T) 
 		t.Fatalf("fresh Undo click did not undo: md=%q", state.Markdown())
 	}
 }
+
+func TestSourceWriteAfterRichEdit(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMode(markdowneditor.ModeSource)
+	state.SetMarkdown("abc")
+	state.Document().InsertText("x")
+	state.SourceState().Insert("y")
+	state.SetMode(markdowneditor.ModeRich)
+	checkBaseline(t, &state, "yxabc", true)
+}
+
+func TestDocumentInterruptedTwice(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("abc")
+	doc := state.Document()
+	state.SetMode(markdowneditor.ModeSource)
+	state.SourceState().Insert("X")
+	edits := 0
+	version := doc.Version()
+	testkit.New(t, func() {
+		ui.Watch(doc.Version, func(next, prev uint64) {
+			if next > version && edits < 2 {
+				edits++
+				state.SourceState().Insert("y")
+			}
+		})
+	})
+	current := state.Document()
+	if got := current.Text().PlainText(); got != "Xyyabc" {
+		t.Errorf("returned %q after %d edits", got, edits)
+	}
+	current.InsertText("Z")
+	checkBaseline(t, &state, "ZXyyabc", true)
+}
+
+func TestReentrantRichUndoRestoresSource(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("__bold__")
+	doc := state.Document()
+	version := doc.Version()
+	state.SetMode(markdowneditor.ModeSource)
+	state.SourceState().Insert("X ")
+	state.MarkSaved()
+	testkit.New(t, func() {
+		ui.Watch(doc.Version, func(next, _ uint64) {
+			if next == version+1 {
+				doc.InsertText("Y")
+			}
+		})
+	})
+	current := state.Document()
+	if !current.CanUndo() {
+		t.Fatal("missing edit")
+	}
+	current.Undo()
+	checkBaseline(t, &state, "X __bold__", false)
+}
+
+func TestDocumentSyncPublishesLatestSource(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("abc")
+	doc := state.Document()
+	doc.InsertText("123")
+	state.SetMode(markdowneditor.ModeSource)
+	src := state.SourceState()
+	src.Select(0, 0)
+	version := doc.Version()
+	edits := 0
+	var observed string
+	wrote := false
+	testkit.New(t, func() {
+		ui.Watch(doc.Version, func(next, _ uint64) {
+			if next > version && edits < 2 {
+				edits++
+				state.SourceState().Insert("y")
+			}
+		})
+		ui.Watch(doc.Version, func(_, _ uint64) { observed = doc.Text().PlainText() })
+		ui.WatchFunc(state.Mode, func(_, _ markdowneditor.Mode) {
+			if edits == 2 && !wrote {
+				wrote = true
+				state.SourceState().Insert("W")
+			}
+		}, nil)
+	})
+	src.Insert("X")
+	current := state.Document()
+	if current != doc || current.Version() <= version || observed != "XyyW123abc" || current.Text().PlainText() != observed {
+		t.Errorf("same=%v observed=%q returned=%q revision write=%v", current == doc, observed, current.Text().PlainText(), wrote)
+	}
+	current.InsertText("Z")
+	checkBaseline(t, &state, "ZXyyW123abc", true)
+}
+
+func TestModeSwitchFinishesReentrantEdit(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("abc")
+	doc := state.Document()
+	version := doc.Version()
+	state.SetMode(markdowneditor.ModeSource)
+	state.SourceState().Insert("X")
+	testkit.New(t, func() {
+		ui.Watch(doc.Version, func(next, _ uint64) {
+			if next == version+1 {
+				doc.InsertText("Y")
+			}
+		})
+	})
+	state.SetMode(markdowneditor.ModeRich)
+	if state.Mode() != markdowneditor.ModeRich || state.Markdown() != "XabcY" {
+		t.Fatalf("mode %s text %q", state.Mode(), state.Markdown())
+	}
+}
+
+func TestDocumentSyncBoundsPersistentWriter(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("abc")
+	doc := state.Document()
+	version := doc.Version()
+	state.SetMode(markdowneditor.ModeSource)
+	state.SourceState().Insert("X")
+	edits := 0
+	testkit.New(t, func() {
+		ui.Watch(doc.Version, func(next, _ uint64) {
+			if next > version {
+				edits++
+				if edits > 4 {
+					t.Fatal("document sync did not converge")
+				}
+				state.SourceState().Insert("y")
+			}
+		})
+		wrote := false
+		ui.WatchFunc(state.Mode, func(_, _ markdowneditor.Mode) {
+			if edits >= 2 && !wrote {
+				wrote = true
+				state.SourceState().Insert("W")
+			}
+		}, nil)
+	})
+	current := state.Document()
+	before := state.Markdown()
+	if edits == 0 || current.Text().PlainText() != before {
+		t.Fatalf("returned %q source %q after %d edits", current.Text().PlainText(), before, edits)
+	}
+	current.InsertText("Z")
+	checkBaseline(t, &state, "Z"+before, true)
+}

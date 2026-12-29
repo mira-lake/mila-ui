@@ -1,6 +1,7 @@
 package markdowneditor
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -94,7 +95,11 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 	if !current() {
 		return false
 	}
-	parsed := richtext.ParseMarkdown(body)
+	// Give the undo baseline the exact identity SetText will store, even
+	// when a synchronous listener edits the document before SetText returns.
+	initial := richtext.NewDocument(richtext.ParseMarkdown(body))
+	initial.IdentifyParagraphs(func() string { return ids.next() })
+	parsed := ui.Untrack(initial.Text)
 	wantVer := doc.Version() + 1
 	doc.SetText(parsed)
 	if !current() {
@@ -227,20 +232,40 @@ func richLineEndings(raw, out string) string {
 		next[len(next)-1] = old[len(old)-1]
 		old, next = old[:len(old)-1], next[:len(next)-1]
 	}
-	// Match repeated lines in occurrence order between the unchanged
-	// edges. Each original terminator can be reused at most once.
-	if len(next) > 0 {
-		endings := make(map[string][]string)
-		for _, line := range old {
-			key := strings.TrimSuffix(line, "\r")
-			endings[key] = append(endings[key], line)
+	// Reserve unchanged positions when the line count is stable. Otherwise
+	// use the native line diff so repeated lines move with their neighbors.
+	var matches []int
+	if len(old) != len(next) && len(old) > 0 && len(next) > 0 {
+		diff := editor.DiffState{
+			Old: editor.NewBuffer(strings.Join(old, "\n") + "\n"),
+			New: editor.NewBuffer(strings.Join(next, "\n") + "\n"),
 		}
-		for i, line := range next {
-			if matches := endings[line]; len(matches) > 0 {
-				next[i], endings[line] = matches[0], matches[1:]
-			} else if crlf > total-crlf {
-				next[i] += "\r"
+		// One-based indices distinguish an unmatched row from a blank one.
+		matches = make([]int, len(next))
+		i, j := 0, 0
+		for _, h := range ui.Untrack(diff.Hunks) {
+			// After deletions, two copies of a run can match equally well.
+			// Prefer the copy still at its original distance from the end.
+			at := i + len(next) - len(old)
+			n := h.NewStart - j
+			if len(old) > len(next) && at > j && at+n <= h.NewEnd && slices.Equal(next[j:h.NewStart], next[at:at+n]) {
+				j = at
 			}
+			for k := range n {
+				matches[j+k] = i + k + 1
+			}
+			i, j = h.OldEnd, h.NewEnd
+		}
+	}
+	for i, line := range next {
+		pos := i
+		if matches != nil {
+			pos = matches[i] - 1
+		}
+		if pos >= 0 && pos < len(old) && strings.TrimSuffix(old[pos], "\r") == line {
+			next[i] = old[pos]
+		} else if crlf > total-crlf {
+			next[i] += "\r"
 		}
 	}
 	return strings.Join(updated, "\n")

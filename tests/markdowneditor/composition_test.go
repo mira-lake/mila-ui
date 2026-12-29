@@ -194,7 +194,11 @@ func TestRichSyncInterruptedByLoad(t *testing.T) {
 				state.SetMode(markdowneditor.ModeRich)
 			}
 			got := state.Document().Text().PlainText()
-			if got != tc.want || state.Markdown() != tc.want || state.Dirty() != (tc.want != "new") || state.Mode() != markdowneditor.ModeSource {
+			mode := markdowneditor.ModeSource
+			if tc.name == "source" || tc.name == "rich" {
+				mode = markdowneditor.ModeRich
+			}
+			if got != tc.want || state.Markdown() != tc.want || state.Dirty() != (tc.want != "new") || state.Mode() != mode {
 				t.Fatalf("mode=%v text=%q markdown=%q dirty=%v", state.Mode(), got, state.Markdown(), state.Dirty())
 			}
 		})

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 )
 
@@ -215,13 +216,13 @@ func (s *State) SetMode(mode Mode) {
 			s.doc = richtext.NewDocument(richtext.Text{})
 		}
 	} else {
-		s.flushPendingDocInSource()
-		cur := s.sourceMarkdown()
-		if !s.syncRich(cur) {
+		generation := s.generation
+		s.Document()
+		if generation != s.generation || s.mode != ModeSource {
 			return
 		}
 		s.sourceSnapshotBuf = s.sourceState.Buffer
-		s.sourceSnapshotRaw = cur
+		s.sourceSnapshotRaw = s.sourceMarkdown()
 		s.sourceSnapshotVer = s.sourceState.Buffer.Version()
 		s.lastSourceVersion = s.sourceSnapshotVer
 	}
@@ -460,15 +461,25 @@ func (s *State) Document() *richtext.Document {
 	if s == nil {
 		return nil
 	}
-	// A load callback can replace the document during parsing. Align
-	// its successor once before handing it to the caller.
-	for range 2 {
+	// Keep observers attached through two interruptions. Publish before
+	// reparsing so revision listeners' writes join the same snapshot.
+	const retries = 2
+	for attempt := 0; attempt <= retries+1; attempt++ {
+		if attempt >= retries {
+			s.publish()
+		}
 		if s.observe() != ModeSource {
 			break
 		}
 		buf := s.sourceState.Buffer
-		if s.richLoaded && s.doc != nil && buf == s.syncedSourceBuf && buf.Version() == s.syncedSourceVer {
+		if s.richLoaded && buf == s.syncedSourceBuf && buf.Version() == s.syncedSourceVer {
 			break
+		}
+		// A listener may edit the source on every parse. Finish on an
+		// unobserved document in that case so the caller can edit it.
+		if attempt > retries {
+			s.doc = richtext.NewDocument(richtext.Text{})
+			s.richLoaded = false
 		}
 		if s.syncRich(s.sourceMarkdown()) {
 			break
@@ -485,6 +496,7 @@ func (s *State) SourceState() *editor.State {
 	if s == nil {
 		return nil
 	}
+	readers.Untrack(func() { s.flushPendingDocInSource() })
 	s.ensureSourcePrefs()
 	return &s.sourceState
 }

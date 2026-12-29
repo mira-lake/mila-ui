@@ -42,3 +42,42 @@ func TestRichInsertParagraphLineEndings(t *testing.T) {
 	s.Document().InsertText("intro\n")
 	checkBaseline(t, &s, header+"intro\r\n\r\n"+body, true)
 }
+
+func TestDuplicateLineKeepsEnding(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("one\nsame\r\nend\n")
+	doc := state.Document()
+	doc.SetSelection(0, 3)
+	doc.InsertText("same")
+	doc.SetSelection(10, 13)
+	doc.InsertText("END")
+	checkBaseline(t, &state, "same\nsame\r\nEND\n", true)
+}
+
+func TestShiftedRepeatedLineEndings(t *testing.T) {
+	type edit struct {
+		start, end int
+		text       string
+	}
+	for _, tc := range []struct {
+		name, before, after string
+		edits               []edit
+	}{
+		{"append", "one\nsame\r\nend\n", "same\nsame\r\nend\n\nnew\n", []edit{{0, 3, "same"}, {13, 13, "\nnew"}}},
+		{"delete", "top\none\nsame\r\nend\n", "same\nsame\r\nEND\n", []edit{{0, 4, ""}, {0, 3, "same"}, {10, 13, "END"}}},
+		{"insert", "dup\nmid\ndup\r\nend\n", "dup\n\ndup\nmid\ndup\r\nEND\n", []edit{{12, 15, "END"}, {0, 0, "dup\n"}}},
+		{"insert-blank", "a\r\n\r\nb\r\n\r\nc\n", "a\r\n\r\nx\r\n\r\nb\r\n\r\nC\r\n", []edit{{4, 5, "C"}, {1, 1, "\nx"}}},
+		{"blank", "a\n\nb\r\n\r\nc\n", "a\n\nx\n\nb\r\n\r\nC\n", []edit{{4, 5, "C"}, {1, 1, "\nx"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var st markdowneditor.State
+			st.SetMarkdown(tc.before)
+			doc := st.Document()
+			for _, e := range tc.edits {
+				doc.SetSelection(e.start, e.end)
+				doc.InsertText(e.text)
+			}
+			checkBaseline(t, &st, tc.after, true)
+		})
+	}
+}
