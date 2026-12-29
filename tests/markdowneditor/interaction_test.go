@@ -180,7 +180,7 @@ func TestSlashKeyboardDispatch(t *testing.T) {
 		if query != "zzz" {
 			tt.Key(0, ui.KeyEnter)
 			tt.Type("x")
-			if !strings.Contains(s.Markdown(), "1. x") {
+			if s.Markdown() != "first\n\n1. xsecond" {
 				t.Errorf("ordered result %q", s.Markdown())
 			}
 		} else {

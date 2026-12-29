@@ -92,6 +92,23 @@ func TestOldDocumentReleasesState(t *testing.T) {
 	runtime.KeepAlive(doc)
 }
 
+func TestReplacedSourceRejectsStaleRichEdits(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMode(markdowneditor.ModeSource)
+	s.SetMarkdown("first")
+	old := s.Document()
+	src := s.SourceState()
+	next := editor.NewBuffer("second")
+	if src.Buffer.Version() != next.Version() {
+		t.Fatal("fixture requires equal buffer versions")
+	}
+	src.Buffer = next
+	old.InsertText("stale")
+	if got := s.Markdown(); got != "second" {
+		t.Fatalf("replacement overwritten: %q", got)
+	}
+}
+
 func TestSourceMetricsFollowBufferIdentity(t *testing.T) {
 	var s markdowneditor.State
 	s.SetMode(markdowneditor.ModeSource)

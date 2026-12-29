@@ -222,8 +222,9 @@ func TestRichEditingPreservesFrontmatterAndFenceLanguages(t *testing.T) {
 }
 
 func TestModeSwitchSyncDirtySaveAndShortcuts(t *testing.T) {
+	const header = "---\ntitle: Draft\n---\n"
 	var state markdowneditor.State
-	state.SetMarkdown("Hello world\n")
+	state.SetMarkdown(header + "Hello world\n")
 
 	var saved []string
 	var changes []string
@@ -263,7 +264,7 @@ func TestModeSwitchSyncDirtySaveAndShortcuts(t *testing.T) {
 
 	// Trigger save via Cmd+S.
 	tt.Key(ui.Cmd, ui.KeyS)
-	if len(saved) != 1 || !strings.Contains(saved[0], "**Hello** world") {
+	if len(saved) != 1 || saved[0] != header+"**Hello** world\n" {
 		t.Fatalf("Cmd+S did not fire OnSave with latest markdown: %v", saved)
 	}
 	state.MarkSaved()
