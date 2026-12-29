@@ -113,7 +113,7 @@ func (v *inbox) renderRow(r *rowState, enter bool) {
 				}
 				return rowDescription(unread, it)
 			}).Expanded(r.expanded)
-			row.disclosure = b
+			row.disclosure = b.DragAxis(s.Horizontal)
 			bindActivate(b, nil, available, func() {
 				expand := !r.expanded.Peek()
 				v.reveal = nil
@@ -197,7 +197,7 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 	icon := func(label func() string, glyph func() *ui.SVG, disabled func() bool) ui.Element {
 		face := v.quiet()
 		face.IconOnly = true
-		return button.Button(label, button.Options{Style: face, Icon: glyph}).Disabled(disabled).Style(s.Size(24), s.Padding(0), theme.Style(func(t *theme.Tokens) s.Attr {
+		return button.Button(label, button.Options{Style: face, Icon: glyph}).DragAxis(s.Horizontal).Disabled(disabled).Style(s.Size(24), s.Padding(0), theme.Style(func(t *theme.Tokens) s.Attr {
 			return s.Of(s.Radius(t.Radius.Control), s.TextColor(t.Text.Muted),
 				s.Hover(s.TextColor(t.Text.Primary)), s.Focused(s.TextColor(t.Text.Primary)), s.Disabled(s.TextColor(t.Disabled.Icon)))
 		}))
