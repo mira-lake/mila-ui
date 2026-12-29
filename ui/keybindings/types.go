@@ -774,8 +774,9 @@ func (s *State) draft(data Data) addDraft {
 }
 
 // SubmitAdd validates the Add keybinding dialog draft and invokes o.OnAdd on success.
-// It returns false immediately when s is nil or o.OnAdd is nil, and returns true when
-// the custom binding was accepted and the dialog closed. Safe to call outside an active window.
+// It returns true if OnAdd accepted the binding. The dialog closes unless OnAdd
+// replaced or edited the draft. A nil state, nil callback or reentrant submission
+// returns false. Safe to call outside an active window.
 func (s *State) SubmitAdd(data Data, o Options) bool {
 	if s == nil {
 		return false
