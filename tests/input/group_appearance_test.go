@@ -114,6 +114,9 @@ func TestGroupLiveAppearance(t *testing.T) {
 	}
 	change(input.Underlined)
 	h.Type("你")
+	if got := phone.Peek(); got != "123你" {
+		t.Fatalf("committed text = %q", got)
+	}
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("Secret") {
 		t.Fatal("tab skipped password")
