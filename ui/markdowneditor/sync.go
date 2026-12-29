@@ -117,7 +117,8 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 		}
 	}
 	s.richSnapshotRaw = snapshotRaw
-	s.blocks = nil
+	s.original = nil
+	s.serialized = nil
 	s.cachedRichVer = 0
 	s.cachedRichMD = ""
 	s.richLoaded = true

@@ -37,7 +37,8 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.richSnapshotText = richtext.Text{}
 	s.richSnapshotRaw = ""
 	s.revealCaret = false
-	s.blocks = nil
+	s.original = nil
+	s.serialized = nil
 	s.sourceSnapshotRaw = ""
 	s.sourceSnapshot = sourceKey{}
 	s.raw = raw

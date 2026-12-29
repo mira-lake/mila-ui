@@ -206,7 +206,8 @@ type documentModel struct {
 	revealCaret      bool
 	richSnapshotRaw  string
 	richSnapshotText richtext.Text
-	blocks           []sourceBlock
+	original         []richtext.Paragraph
+	serialized       map[string]serializedPart
 	syncedRichVer    uint64
 	cachedRichVer    uint64
 	cachedRichMD     string
