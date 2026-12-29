@@ -283,3 +283,129 @@ func TestWorkspaceDisclosureAcrossBadgeEdge(t *testing.T) {
 		t.Fatalf("moving from %v to %v across %v toggled %d times", from, to, badge, toggles)
 	}
 }
+
+func TestWorkspaceStaticOverlayAllowsPointer(t *testing.T) {
+	data := []sidebar.WorkspaceProject{{
+		ID: "p", Label: "Project", Expanded: true,
+		Sessions: []sidebar.WorkspaceSession{
+			{ID: "a", Title: "One"},
+			{ID: "b", Title: "Two"},
+		},
+	}}
+	selects, moves, toggles := 0, 0, 0
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(280), s.Height(240)).Children(func() {
+			sidebar.WorkspaceTree(nil, data, sidebar.WorkspaceTreeOptions{
+				OnSelectSession:  func(string, string, string) { selects++ },
+				OnReorderSession: func(string, string, string, int) { moves++ },
+				OnProjectToggle:  func(string, bool) { toggles++ },
+			}).Style(s.Width(280), s.Height(240))
+			// Static decoration without input handlers.
+			ui.Box().Style(
+				s.Position(s.Absolute),
+				s.Insets(0),
+				s.Background(s.Color{A: 10}),
+			).AccessHidden(true)
+		})
+	}, testkit.WithSize(320, 280), testkit.WithReduceMotion(true))
+	a := h.MustFind("One").Center()
+	b := h.MustFind("Two").Center()
+	h.ClickAt(a)
+	if !h.Focused("One") {
+		t.Fatal("row missed focus")
+	}
+	h.Press(a, 0)
+	h.MoveTo(b)
+	h.Release(b)
+	h.Frame()
+	h.ClickAt(h.MustFind("Project").Center())
+	if selects != 1 || moves != 1 || toggles != 1 || data[0].Expanded {
+		t.Fatalf("select=%d move=%d toggle=%d expanded=%t",
+			selects, moves, toggles, data[0].Expanded)
+	}
+}
+
+func TestWorkspaceDoubleClickAcrossTailGap(t *testing.T) {
+	data := []sidebar.WorkspaceProject{{
+		ID: "p", Label: "Project", Expanded: true,
+		Worktrees: []sidebar.WorkspaceWorktree{{
+			ID: "w", Branch: "main",
+			Sessions: []sidebar.WorkspaceSession{
+				{ID: "s", Title: "One"},
+			},
+		}},
+	}}
+	var row, a, b ui.Element
+	toggles, actions, opens := 0, 0, 0
+	h := testkit.New(t, func() {
+		sidebar.WorkspaceTree(nil, data, sidebar.WorkspaceTreeOptions{
+			ShowWorktrees:    true,
+			OnWorktreeToggle: func(string, string, bool) { toggles++ },
+			OnSelectWorktree: func(string, string) { opens++ },
+			OnWorktreeTail: func(_ sidebar.WorkspaceProject, _ sidebar.WorkspaceWorktree, r ui.Element) {
+				row = r
+				a = sidebar.RowAction(r, "New", icons.Plus()).OnClick(func() { actions++ })
+				b = sidebar.RowAction(r, "More", icons.Plus()).OnClick(func() { actions++ })
+			},
+		}).Style(s.Width(280), s.Height(240))
+	}, testkit.WithSize(320, 280), testkit.WithReduceMotion(true))
+	h.MoveTo(row.Bounds().Center())
+	h.Frame()
+	// Release between the actions.
+	x := (a.Bounds().X + a.Bounds().W + b.Bounds().X) / 2
+	start := ui.Point{X: x, Y: row.Bounds().Y}
+	end := ui.Point{X: x, Y: start.Y + 3}
+	h.Press(start, 0)
+	h.MoveTo(end)
+	h.Release(end)
+	first := toggles
+	// Second click of a double click.
+	h.PressButton(end, 0, 2)
+	h.Release(end)
+	expanded := data[0].Worktrees[0].Expanded
+	if first != 1 || toggles != 2 || opens != 1 || actions != 0 || expanded {
+		t.Fatalf("first=%d total=%d open=%d action=%d expanded=%t", first, toggles, opens, actions, expanded)
+	}
+}
+
+func TestWorkspaceOverlayClickAfterTailPress(t *testing.T) {
+	for _, end := range []string{"outside", "cancel"} {
+		t.Run(end, func(t *testing.T) {
+			data := []sidebar.WorkspaceProject{{
+				ID: "p", Label: "Project", Expanded: true,
+				Sessions: []sidebar.WorkspaceSession{{ID: "s", Title: "Session"}},
+			}}
+			var tail ui.Element
+			clicks := 0
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Width(280), s.Height(240)).Children(func() {
+					sidebar.WorkspaceTree(nil, data, sidebar.WorkspaceTreeOptions{
+						OnProjectTail: func(_ sidebar.WorkspaceProject, row ui.Element) {
+							tail = sidebar.RowAction(row, "New", icons.Plus()).OnClick(func() { t.Fatal("unexpected tail click") })
+						},
+						OnSelectSession: func(string, string, string) { clicks++ },
+					}).Style(s.Width(280), s.Height(240))
+					ui.Box().Style(s.Position(s.Absolute), s.Insets(0, 90, 0, 0), s.Background(s.Color{A: 10})).AccessHidden(true)
+				})
+			}, testkit.WithSize(340, 280), testkit.WithReduceMotion(true))
+			h.Frame()
+			h.MoveTo(tail.Bounds().Center())
+			h.Frame()
+			h.Press(tail.Bounds().Center(), 0)
+			if !tail.Focused() {
+				t.Fatal("tail did not receive press")
+			}
+			if end == "outside" {
+				out := ui.Point{X: 320, Y: 100}
+				h.MoveTo(out)
+				h.Release(out)
+			} else {
+				h.CancelPress()
+			}
+			h.ClickAt(h.MustFind("Session").Center())
+			if clicks != 1 {
+				t.Fatalf("session clicks = %d", clicks)
+			}
+		})
+	}
+}

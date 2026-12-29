@@ -1598,3 +1598,138 @@ func TestTreeTableRowTextKeepsNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestRowShortcutPreservesFocus(t *testing.T) {
+	for _, kind := range []string{"checkbox", "text"} {
+		t.Run(kind, func(t *testing.T) {
+			st, err := treetable.NewState([]treetable.Row{{ID: "Alpha"}, {ID: "Beta"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(st.Close)
+			calls := 0
+			var field ui.Element
+			h := testkit.New(t, func() {
+				ui.Shortcut(0, ui.KeyB, func() { calls++ })
+				ui.Shortcut(ui.Shift, ui.Key1, func() { calls++ })
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Width: 260}},
+					func(id string, _ int) {
+						if id == "Beta" && kind == "text" {
+							field = ui.Text(id).Selectable()
+						} else {
+							ui.Text(id)
+						}
+					},
+					treetable.Options{Selectable: prop.True},
+				).Style(s.Size(s.Fill))
+			}, testkit.WithSize(400, 260), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			h.MustClick("Alpha")
+			if kind == "checkbox" {
+				for i := 0; i < 6 && !h.Focused("Select Beta"); i++ {
+					h.Key(0, ui.KeyTab)
+				}
+				if !h.Focused("Select Beta") {
+					t.Fatal("Tab missed Beta checkbox")
+				}
+			} else {
+				field.Focus()
+				if !field.Focused() {
+					t.Fatal("text missed focus")
+				}
+			}
+			if st.CurrentID() != "Alpha" {
+				t.Fatalf("initial row %q", st.CurrentID())
+			}
+			h.Key(0, ui.KeyB)
+			h.Key(ui.Shift, ui.Key1)
+			if calls != 2 || st.CurrentID() != "Alpha" || kind == "text" && !field.Focused() {
+				t.Errorf("calls=%d current=%q", calls, st.CurrentID())
+			}
+			if kind == "checkbox" {
+				focused := h.Focused("Select Beta")
+				h.Key(0, ui.KeySpace)
+				if !focused || st.CheckState("Beta") != ui.CheckOn || st.CheckState("Alpha") != ui.CheckOff {
+					t.Errorf("Beta focus=%t checked=%v", focused, st.CheckedLeafIDs())
+				}
+			}
+		})
+	}
+}
+
+func TestRowNavigationIgnoresHeldActivation(t *testing.T) {
+	for name, key := range map[string]ui.Key{
+		"Enter": ui.KeyEnter,
+		"Space": ui.KeySpace,
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, err := treetable.NewState([]treetable.Row{{ID: "Alpha"}, {ID: "Beta"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(st.Close)
+			var activated []string
+			changes := 0
+			h := testkit.New(t, func() {
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Width: 260}},
+					func(id string, _ int) {
+						ui.Text(id)
+						ui.Button("Action " + id).OnClick(func() {})
+					},
+					treetable.Options{
+						Selectable: prop.True,
+						ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
+						OnActivate: func(id string) {
+							activated = append(activated, id)
+						},
+						OnSelectionChange: func() { changes++ },
+					},
+				).Style(s.Size(s.Fill))
+			}, testkit.WithSize(400, 260), testkit.WithReduceMotion(true))
+			h.MustClick("Alpha")
+			h.MustFocus("Action Alpha")
+			h.KeyPress(0, key)
+			h.Key(0, ui.KeyDown)
+			if st.CurrentID() != "Beta" || len(activated) != 0 || changes != 0 {
+				t.Fatal("expected navigation only")
+			}
+			h.KeyRepeat(0, key)
+			h.KeyRelease(0, key)
+			if len(activated) != 0 || changes != 0 || st.CheckedLeafCount() != 0 {
+				t.Fatalf("activated=%v changes=%d checked=%v", activated, changes, st.CheckedLeafIDs())
+			}
+			h.Key(0, key)
+			if key == ui.KeyEnter && !slices.Equal(activated, []string{"Beta"}) || key == ui.KeySpace && (changes != 1 || st.CheckState("Beta") != ui.CheckOn) {
+				t.Fatal("fresh activation lost")
+			}
+		})
+	}
+}
+
+func TestRowTextIgnoresTypeAheadSpace(t *testing.T) {
+	st, err := treetable.NewState([]treetable.Row{{ID: "Alpha"}, {ID: "B Item"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	var field ui.Element
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Width: 240}}, func(id string, _ int) {
+			if id == "Alpha" {
+				field = ui.Text(id).Selectable()
+			} else {
+				ui.Text(id)
+			}
+		}, treetable.Options{}).Style(s.Size(s.Fill))
+	}, testkit.WithSize(360, 220))
+	h.Frame()
+	field.Focus()
+	before := st.CurrentID()
+	for _, k := range []ui.Key{ui.KeyB, ui.KeySpace} {
+		h.Key(0, k)
+		if !field.Focused() || st.CurrentID() != before {
+			t.Fatalf("after %v: focused=%t current=%q, want %q", k, field.Focused(), st.CurrentID(), before)
+		}
+	}
+}

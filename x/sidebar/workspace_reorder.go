@@ -147,9 +147,12 @@ func (v *workspaceView) bindDrag() {
 			}
 		}
 	})
+	// OnPressInside runs after the row receives PointerPress, within
+	// the same event. A decoration can own the hit while the row captures.
+	v.scroller.OnPressInside(func() { v.awaitingRelease = true })
 	mount.ObserveInput(v.scroller, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerUp && ev.Button == 0 {
-			v.releaseObserved = !ev.Canceled
+			v.awaitingRelease = ev.Canceled
 		}
 		if ev.Kind == ui.InputPointerDown && ev.Button != 0 {
 			v.cancelDrag(false)

@@ -169,6 +169,12 @@ func mountCollectionView(
 
 	var userBatchExit bool
 	if o.BatchMode != nil && st != nil {
+		// The host can remove the view on exit before its watcher runs.
+		ui.OnCleanup(func() {
+			if userBatchExit && !o.BatchMode.Peek() {
+				clearSelection(true)
+			}
+		})
 		// A host may veto the exit in the same batch. Consume the request
 		// even when the final mode matches the previous value.
 		readers.WatchFunc(o.BatchMode.Get, func(active, prev bool) {

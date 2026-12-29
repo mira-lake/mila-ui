@@ -398,3 +398,26 @@ func TestExpandedStackFollowsOnlyIdleTail(t *testing.T) {
 		})
 	}
 }
+
+func TestExpandedStackFollowsConsecutiveFrames(t *testing.T) {
+	var state notification.State
+	h := testkit.New(t, func() {
+		notification.Viewport(&state, notification.ViewportOptions{})
+	}, testkit.WithSize(640, 220), testkit.WithReduceMotion(true))
+	var height float32
+	for i, title := range []string{"First", "Second", "Third", "Fourth"} {
+		state.Show(notification.Notice{Title: title, Description: "Processing files", Duration: -1, Action: "Review", OnAction: func() {}})
+		h.Frame()
+		card := h.MustAccessByRole(ui.RoleStatus, title)
+		if i == 0 {
+			height = card.Bounds.H
+		}
+		if card.Offscreen || card.Bounds.Empty() || card.Bounds.H != height {
+			t.Errorf("%s on arrival: bounds=%v, full height=%g", title, card.Bounds, height)
+		}
+	}
+	h.SettleFrames(3)
+	if card := h.MustAccessByRole(ui.RoleStatus, "Fourth"); card.Offscreen || card.Bounds.H != height {
+		t.Errorf("latest card after settling: bounds=%v, full height=%g", card.Bounds, height)
+	}
+}

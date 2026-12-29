@@ -400,7 +400,7 @@ type workspaceView struct {
 	lastIndex           int
 	mode                *ui.Signal[workspaceSpotlightMode]
 	drag                workspaceDrag
-	releaseObserved     bool
+	awaitingRelease     bool
 	sweep               paintutil.RevealSweep
 	sweepID             sidebarcore.NodeID
 	sweepStart          bool

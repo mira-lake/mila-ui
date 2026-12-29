@@ -376,6 +376,7 @@ func (r *workspaceRow) bindInput() {
 			return
 		}
 		if ev.Kind == ui.PointerCancel {
+			v.awaitingRelease = false
 			r.primary = false
 			pointerClick = false
 			r.cancelled = false
@@ -399,7 +400,7 @@ func (r *workspaceRow) bindInput() {
 		case ui.PointerPress:
 			releaseSeq++
 			r.primary = true
-			v.releaseObserved = false
+			v.awaitingRelease = false
 			pointerClick = false
 			d := r.data.Peek()
 			if id.Kind == sidebarcore.NodeWorktree && ev.Clicks == 2 && !toggled.IsZero() && ui.Current().Now().Sub(toggled) <= overlay.HoldConfirmDuration {
@@ -426,7 +427,7 @@ func (r *workspaceRow) bindInput() {
 			}
 			r.primary = false
 			pointerClick = true
-			if !v.releaseObserved && v.releaseInsideViewport(ev.Window) {
+			if v.awaitingRelease && v.releaseInsideViewport(ev.Window) {
 				v.cancelDrag(false)
 				r.cancelled = true
 			}
@@ -506,7 +507,7 @@ func (r *workspaceRow) peekSummary() bool {
 func (r *workspaceRow) tail(build func()) ui.Element {
 	overlay.ShareRowHover(r.el, r.hover)
 	hidden := func() bool { return r.tailHidden() }
-	return ui.Row().Style(s.Height(workspaceTailSlotWidth), s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.Opacity(func() float32 {
+	return ui.Row().HitTest(paintutil.NoHit).Style(s.Height(workspaceTailSlotWidth), s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.Opacity(func() float32 {
 		if hidden() {
 			return 0
 		}

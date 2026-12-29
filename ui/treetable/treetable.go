@@ -668,7 +668,7 @@ func buildTreeTable(
 	tbl.Rows.KeepOffset(true)
 	tbl.KeepScrollbars(true)
 	tbl.Rows.Select(cursorSig)
-	tbl.RowLabel(func(tok string) string {
+	routeRowKey := bindRowNavigation(c, tbl.Rows, cursorSig, func(tok string) string {
 		key := treetablecore.StripTokenPrefix(tok)
 		n := st.tree.Node(treetablecore.KeyRowID(key))
 		if n == nil {
@@ -898,7 +898,7 @@ func buildTreeTable(
 			return false
 		}
 		if !ui.Untrack(tbl.Rows.Focused) {
-			return routeRowNavigation(c, tbl.Rows.Element, ev)
+			return routeRowKey(ev)
 		}
 		cur := st.currentKeyPeek()
 		if cur != "" && st.visibleKeyFor(cur) != cur {
@@ -986,6 +986,8 @@ func buildTreeTable(
 
 	if focusTarget != nil {
 		focusTarget.Bind(tbl.Rows.Element)
+	} else {
+		mount.IgnoreInheritedRepeat(tbl.Rows.Element)
 	}
 	return tbl.Element
 }
