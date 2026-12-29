@@ -3,6 +3,7 @@ package filetree
 import (
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -325,7 +326,7 @@ func (rt *treeRuntime) recheckActiveDragHover() {
 	rt.scheduleHoverExpand(s, m, key, payload, valid)
 }
 
-func (rt *treeRuntime) handleDrop(key string, payload filedrag.Payload) {
+func (rt *treeRuntime) handleDrop(key string, payload filedrag.Payload, at ui.Point) {
 	s, m := rt.st, rt.boundModel
 	rt.clearDropHover()
 	if !rt.canMoveFor(s, m) {
@@ -342,6 +343,8 @@ func (rt *treeRuntime) handleDrop(key string, payload filedrag.Payload) {
 			return
 		}
 		if q, ok := s.Request(FileTreeMove, target, items, ""); ok {
+			// Revealing moved entries can put a new row under a stationary pointer.
+			rt.pathDropPoint.Set(&at)
 			rt.o.OnAction(q)
 		}
 	}

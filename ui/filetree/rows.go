@@ -447,7 +447,15 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			return s.CursorDefault
 		}),
 	)
-	content.Tooltip(func() string {
+	// Tooltip lookup precedes OnPointerMove, so a fresh row must opt back in on entry.
+	content.OnHover(func(in bool) {
+		if at := rt.pathDropPoint.Peek(); in && at != nil && !content.Bounds().Contains(*at) {
+			rt.pathDropPoint.Set(nil)
+		}
+	}).Tooltip(func() string {
+		if rt.pathDropPoint.Get() != nil && !content.FocusVisible() {
+			return ""
+		}
 		if rt.dragActiveSig.Get() || rt.dragOverKeySig.Get() != "" {
 			return ""
 		}
@@ -472,11 +480,11 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			return
 		}
 		rt.handleDragOver(key, payload, over)
-	}).OnDrop(func(payload filedrag.Payload, _ ui.Point) {
+	}).OnDrop(func(payload filedrag.Payload, at ui.Point) {
 		if !rowAlive || !rt.alive {
 			return
 		}
-		rt.handleDrop(key, payload)
+		rt.handleDrop(key, payload, at)
 	})
 
 	supportingInk := func() s.Color {

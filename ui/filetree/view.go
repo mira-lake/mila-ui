@@ -208,6 +208,7 @@ type treeRuntime struct {
 	rejectNextTreeChange bool
 
 	dragActiveSig    *ui.Signal[bool]
+	pathDropPoint    *ui.Signal[*ui.Point]
 	dragOverKeySig   *ui.Signal[string]
 	dragOverValidSig *ui.Signal[bool]
 	dragOverPayload  *filedrag.Payload
@@ -399,6 +400,7 @@ func FileTree(st *State, o Options) ui.Element {
 		hoverActionSet:       make(map[string]uint64),
 		hoverActionVer:       ui.NewSignal[uint64](0).OwnedWrite(),
 		dragActiveSig:        ui.NewSignal(false).OwnedWrite(),
+		pathDropPoint:        ui.NewSignal[*ui.Point](nil).OwnedWrite(),
 		dragOverKeySig:       ui.NewSignal("").OwnedWrite(),
 		dragOverValidSig:     ui.NewSignal(false).OwnedWrite(),
 		editorFocusWithin:    ui.NewSignal(false).OwnedWrite(),
@@ -581,6 +583,7 @@ func FileTree(st *State, o Options) ui.Element {
 			rt.clearDropHover()
 			rt.blurOwnedInputs()
 			rt.dragActiveSig.Set(false)
+			rt.pathDropPoint.Set(nil)
 			rt.hoveredRowInst = 0
 			rt.hoveredRowSig.Set("")
 			rt.hoverOverlayInst = 0

@@ -380,3 +380,72 @@ func TestDragCopyClearsDestinationRow(t *testing.T) {
 		}
 	}
 }
+
+func TestDropDoesNotHoverReplacementRow(t *testing.T) {
+	for _, mode := range []string{"immediate", "delayed", "collapsed"} {
+		t.Run(mode, func(t *testing.T) {
+			delayed := mode == "delayed"
+			var request filetree.FileTreeActionRequest
+			st := outlineTestTree()
+			src, docs := st.Nodes[0], st.Nodes[1]
+			docs.Expanded = mode != "collapsed"
+			escapes := 0
+			complete := func() {
+				moved := src.Children[0]
+				moved.Path = "/docs/one.go"
+				src.Children = src.Children[1:]
+				docs.Children = []*filetree.FileNode{moved}
+				st.Invalidate()
+				st.ResolveAction(request, "")
+				if mode != "collapsed" {
+					st.Locate(st.Item(moved), false)
+				}
+			}
+			h := testkit.New(t, func() {
+				ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
+				filetree.FileTree(&st, filetree.Options{Height: 240, OnAction: func(q filetree.FileTreeActionRequest) {
+					request = q
+					if !delayed {
+						complete()
+					}
+				}})
+			}, testkit.WithSize(500, 320))
+			to := dragFileOver(h, "docs")
+			to.X = 200
+			h.MoveTo(to)
+			if mode != "collapsed" {
+				h.Advance(time.Second)
+			}
+			h.Release(to)
+			if request.Request == 0 {
+				t.Fatal("missing move request")
+			}
+			if delayed {
+				h.Advance(time.Second)
+				complete()
+			}
+			h.Advance(time.Second)
+			if mode == "collapsed" {
+				if h.HasText("one.go") {
+					t.Fatal("destination expanded before the drop")
+				}
+			} else {
+				if box := h.MustFind("one.go"); to.Y < box.Y || to.Y >= box.Y+box.H {
+					t.Fatalf("expected moved row at pointer %v, got %v", to, box)
+				}
+			}
+			if h.HasText("/docs/one.go") {
+				t.Error("drop started a new tooltip under a stationary pointer")
+			}
+			h.Key(0, ui.KeyEscape)
+			if escapes != 1 {
+				t.Error("replacement row consumed Escape")
+			}
+			h.MoveTo(h.MustFind("two.go").Center())
+			h.Advance(time.Second)
+			if !h.HasText("/src/two.go") {
+				t.Fatal("path did not return on fresh hover")
+			}
+		})
+	}
+}
