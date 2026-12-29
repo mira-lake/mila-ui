@@ -1162,8 +1162,10 @@ func TestPanelSnapObserverClosesPanel(t *testing.T) {
 	var ctrl *motion.PanelRevealController
 	h := testkit.New(t, func() {
 		ctrl = motion.NewPanelReveal(ui.Box().Style(s.Size(40)), open, motion.PanelRevealStepOptions{})
+		closeOnce := true
 		ui.Watch(ctrl.Frame().Get, func(next, _ motion.PanelRevealFrame) {
-			if next.Progress == 1 {
+			if closeOnce && next.Progress == 1 {
+				closeOnce = false
 				open.Set(false)
 			}
 		})
@@ -1175,8 +1177,44 @@ func TestPanelSnapObserverClosesPanel(t *testing.T) {
 		t.Fatal("expected opening motion")
 	}
 	ctrl.Snap()
+	h.Advance(32 * time.Millisecond)
+	if f := ctrl.Frame().Peek(); !f.Active || f.Open || f.Progress <= 0 || f.Progress >= 1 {
+		t.Errorf("observer close did not animate: %+v", f)
+	}
 	testkit.Settle(t, h, 90)
 	if f := ctrl.Frame().Peek(); open.Peek() || f.Open || f.Progress != 0 {
 		t.Fatalf("lost observer close: %+v", f)
 	}
+	open.Set(true)
+	h.Advance(32 * time.Millisecond)
+	if f := ctrl.Frame().Peek(); !f.Active || !f.Open || f.Progress <= 0 || f.Progress >= 1 {
+		t.Errorf("reopen did not animate: %+v", f)
+	}
+}
+
+func TestPanelSnapObserverUnmountsPanel(t *testing.T) {
+	shown, open := ui.NewSignal(true), ui.NewSignal(true)
+	var ctrl *motion.PanelRevealController
+	var host ui.Element
+	h := testkit.New(t, func() {
+		ui.Show(shown, func() {
+			host = ui.Box().Style(s.Size(40))
+			ctrl = motion.NewPanelReveal(host, open, motion.PanelRevealStepOptions{})
+			ui.Watch(ctrl.Frame().Get, func(next, _ motion.PanelRevealFrame) {
+				if !next.Visible {
+					shown.Set(false)
+				}
+			})
+		})
+	})
+	open.Set(false)
+	h.Advance(32 * time.Millisecond)
+	if !ctrl.Frame().Peek().Active {
+		t.Fatal("expected closing motion")
+	}
+	ctrl.Snap()
+	if host.Valid() || shown.Peek() {
+		t.Fatal("settled observer did not unmount panel")
+	}
+	testkit.Settle(t, h, 90)
 }

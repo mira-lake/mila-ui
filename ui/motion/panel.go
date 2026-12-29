@@ -309,11 +309,9 @@ func (ctrl *PanelRevealController) Snap() {
 	changed := ctrl.lastOpen != open
 	ctrl.active = false
 	ctrl.lastOpen = open
-	// Jump may synchronously publish a frame and let its observer toggle again.
-	ctrl.phase = panelPhase{open: open, edge: ctrl.edge}
 	ctrl.progress.Jump(target)
-	ctrl.phaseVer.Set(ctrl.phaseVer.Peek() + 1)
-	if changed {
+	ctrl.setPhase(panelPhase{open: open, edge: ctrl.edge})
+	if changed && ctrl.alive {
 		// The host can restore the previous input in this same event.
 		ctrl.reconcileTick.Set(ctrl.reconcileTick.Peek() + 1)
 	}
@@ -509,13 +507,19 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 		readOpen:      readOpen,
 	}
 
+	var lastProgress float32
 	ctrl.frame = ui.NewMemo(func() PanelRevealFrame {
 		_ = ctrl.phaseVer.Get()
 		ph := ctrl.phase
 		if !ph.active {
 			return computePanelFrame(ph, 0, 0)
 		}
-		return computePanelFrame(ph, ctrl.progress.Get(), maxBlur)
+		// Jump publishes its value before stopping the animation. Keep the
+		// last frame until Snap publishes its phase so observers can restart it.
+		if ctrl.active {
+			lastProgress = ctrl.progress.Get()
+		}
+		return computePanelFrame(ph, lastProgress, maxBlur)
 	})
 	ctrl.closing = ui.NewMemo(func() bool {
 		return ctrl.frame.Get().Closing
