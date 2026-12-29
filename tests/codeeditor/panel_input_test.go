@@ -261,7 +261,11 @@ func TestEditorDisabledToolReturnsKeyboardFocus(t *testing.T) {
 			h.SettleFrames(3)
 			assertButtonDisabled(t, h, name, true)
 			if !st.Focused() {
-				t.Error("disabled tool lost keyboard focus")
+				t.Fatal("disabled tool lost keyboard focus")
+			}
+			h.Key(ui.Cmd, ui.KeyF)
+			if !h.Focused("Find text") {
+				t.Error("find shortcut did not reach the document")
 			}
 		})
 	}
@@ -313,6 +317,49 @@ func TestFindCollapseLeavesDocumentFocused(t *testing.T) {
 			}
 			if _, ok := h.AccessByRole(ui.RoleButton, "Find and replace"); ok {
 				t.Error("read-only panel retained replace toggle")
+			}
+		})
+	}
+}
+
+func TestEditorToolDisabledAfterActivation(t *testing.T) {
+	for _, name := range []string{"Save edited text", "Undo edit", "Find and replace"} {
+		t.Run(name, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer("text")}
+			ro := ui.NewSignal(false)
+			rev := ui.NewSignal(uint64(0))
+			saving := false
+			var input ui.Element
+			h := testkit.New(t, func() {
+				input = codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, Revision: rev.Get, ReadOnly: ro.Get, OnSave: func() { saving = true }})
+			}, testkit.WithSize(720, 480))
+			h.SetLocale("en")
+			h.Frame()
+			input.Focus()
+			h.Type("x")
+			h.Frame()
+			if err := h.Focus(name); err != nil {
+				t.Fatal(err)
+			}
+			if name == "Save edited text" {
+				h.Key(0, ui.KeyEnter)
+				h.Frame()
+				if !saving || !h.Focused(name) {
+					t.Fatal("save was not pending with button focused")
+				}
+				st.Buffer.MarkSaved()
+				rev.Set(1)
+			} else {
+				ro.Set(true)
+			}
+			h.SettleFrames(3)
+			assertButtonDisabled(t, h, name, true)
+			if !st.Focused() {
+				t.Fatal("disabled tool lost keyboard focus")
+			}
+			h.Key(ui.Cmd, ui.KeyF)
+			if !h.Focused("Find text") {
+				t.Error("find shortcut did not reach the document")
 			}
 		})
 	}

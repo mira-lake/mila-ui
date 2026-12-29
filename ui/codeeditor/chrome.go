@@ -71,16 +71,17 @@ func (v *view) allowTool(b ui.Element) func() bool {
 func (v *view) tool(labelKey string, glyph *ui.SVG, disabled func() bool, run func()) ui.Element {
 	b := codechrome.QuietTool(i18n.Live(v.c, labelKey), glyph)
 	if disabled != nil {
-		b.Disabled(disabled)
+		readers.WatchBool(ui.NewMemo(disabled).Get, func(dis bool, _ bool) {
+			if dis && ui.Untrack(b.Focused) {
+				v.restoreLostFocus(v.input)
+			}
+			b.Disabled(dis)
+		})
 	}
 	allow := v.allowTool(b)
 	return b.OnClick(func() {
 		if allow() && (disabled == nil || !ui.Untrack(disabled)) {
-			focused := disabled != nil && b.Focused()
 			run()
-			if focused && b.Valid() && ui.Untrack(disabled) {
-				v.restoreLostFocus(v.input)
-			}
 		}
 	})
 }
