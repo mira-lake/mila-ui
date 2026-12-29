@@ -194,7 +194,6 @@ func (v *viewer) resetComparison() {
 	v.d.SetSelectedLines(editor.DiffLineRange{}, false)
 	v.d.SetScrollY(0)
 	v.resetOther = true
-	v.panels.resetScope = true
 }
 
 func (v *viewer) enterLayout() {
@@ -234,6 +233,7 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 				v.stage.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 			v.composing = false
+			v.panels.resetScope = v.panels.resetScope || prev.new != next.new
 			v.resetComparison()
 		}
 	} else {

@@ -159,7 +159,7 @@ func (v *viewer) claim() *viewerMount {
 				d.SetScrollY(0)
 			}
 			v.resetOther = true
-			v.panels.resetScope = true
+			v.panels.resetScope = m.new != weak.Make(d.New)
 		} else {
 			v.resetOther = m.resetOther
 			if d.Layout != m.layout {
@@ -211,7 +211,17 @@ func (v *viewer) install() {
 	hostTheme := d.Theme
 	installedTheme := hostTheme
 	hunk := d.RenderHunkActions
+	// A split view builds both bars before it mirrors the search. Let
+	// every bar in that batch drop its old scope before the host runs.
+	ui.Effect(func() {
+		if len(v.panels.find.Get()) != 0 {
+			v.panels.resetScope = false
+		}
+	})
 	d.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
+		if v.panels.resetScope {
+			f.InSelection().Set(false)
+		}
 		register(v.panels.find, f)
 		v.independentInput(bar)
 		if find := v.panels.host.find; find != nil {
@@ -353,14 +363,6 @@ func (v *viewer) bindPanels(input ui.Element, size ui.Reader[ui.Size]) {
 	ui.AfterFrame(func() {
 		if !input.Valid() || !v.installed {
 			return
-		}
-		// Pane replacement rebuilds the bar but retains the native options.
-		// A closed bar may not return until the user starts another search.
-		if p.resetScope && len(p.find.Peek()) != 0 {
-			p.resetScope = false
-			for _, f := range p.find.Peek() {
-				f.InSelection().Set(false)
-			}
 		}
 		if v.o.ShowScopeContext {
 			v.scope.BeginFrame()
