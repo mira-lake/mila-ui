@@ -200,6 +200,7 @@ func TitleBar(o TitleBarOptions) ui.Element {
 				)
 			})
 			if o.Leading != nil {
+				hidden := func() bool { return !planMemo.Get().ShowLeading }
 				ui.Row().Key("titlebar-leading").Style(
 					s.Height(s.Fill), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center),
 					s.Dynamic(func() s.Attr {
@@ -209,7 +210,7 @@ func TitleBar(o TitleBarOptions) ui.Element {
 						}
 						return s.Padding(0, theme.SpaceTight)
 					}),
-				).Hidden(func() bool { return !planMemo.Get().ShowLeading }).Children(o.Leading)
+				).Hidden(hidden).IgnoreInput(hidden).AccessHidden(hidden).Children(o.Leading)
 			}
 
 			center := ui.Row().Key("titlebar-center").Style(

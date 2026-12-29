@@ -47,3 +47,33 @@ func TestLeadingDraft(t *testing.T) {
 		t.Errorf("undo left %q", value.Peek())
 	}
 }
+
+func TestHiddenLeadingShortcut(t *testing.T) {
+	hidden := ui.NewSignal(true)
+	calls := 0
+	var center ui.Element
+	h := testkit.New(t, func() {
+		split.TitleBar(split.TitleBarOptions{
+			Chrome: split.ChromeWindows, RailWidth: 180, HideLeading: hidden.Get,
+			Leading: func() {
+				ui.Shortcut(ui.Ctrl, ui.KeyK, func() { calls++ })
+				ui.Button("Leading")
+			},
+			Center: func() { ui.Button("Center").Ref(&center) },
+		})
+	})
+	for i, hide := range []bool{true, false, true, false} {
+		hidden.Set(hide)
+		h.Frame()
+		if hide {
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Center") || center.Bounds().X+center.Bounds().W/2 != 400 {
+				t.Errorf("hidden leading affects tab order or layout: %v", center.Bounds())
+			}
+		}
+		h.Key(ui.Ctrl, ui.KeyK)
+		if calls != (i+1)/2 {
+			t.Errorf("step %d, hidden=%v: shortcut calls=%d", i, hide, calls)
+		}
+	}
+}
