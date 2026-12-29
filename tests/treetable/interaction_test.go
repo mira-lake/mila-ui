@@ -1657,3 +1657,52 @@ func TestRowShortcutPreservesFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestRowNavigationIgnoresHeldActivation(t *testing.T) {
+	for name, key := range map[string]ui.Key{
+		"Enter": ui.KeyEnter,
+		"Space": ui.KeySpace,
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, err := treetable.NewState([]treetable.Row{{ID: "Alpha"}, {ID: "Beta"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(st.Close)
+			var activated []string
+			changes := 0
+			h := testkit.New(t, func() {
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Width: 260}},
+					func(id string, _ int) {
+						ui.Text(id)
+						ui.Button("Action " + id).OnClick(func() {})
+					},
+					treetable.Options{
+						Selectable: prop.True,
+						ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
+						OnActivate: func(id string) {
+							activated = append(activated, id)
+						},
+						OnSelectionChange: func() { changes++ },
+					},
+				).Style(s.Size(s.Fill))
+			}, testkit.WithSize(400, 260), testkit.WithReduceMotion(true))
+			h.MustClick("Alpha")
+			h.MustFocus("Action Alpha")
+			h.KeyPress(0, key)
+			h.Key(0, ui.KeyDown)
+			if st.CurrentID() != "Beta" || len(activated) != 0 || changes != 0 {
+				t.Fatal("expected navigation only")
+			}
+			h.KeyRepeat(0, key)
+			h.KeyRelease(0, key)
+			if len(activated) != 0 || changes != 0 || st.CheckedLeafCount() != 0 {
+				t.Fatalf("activated=%v changes=%d checked=%v", activated, changes, st.CheckedLeafIDs())
+			}
+			h.Key(0, key)
+			if key == ui.KeyEnter && !slices.Equal(activated, []string{"Beta"}) || key == ui.KeySpace && (changes != 1 || st.CheckState("Beta") != ui.CheckOn) {
+				t.Fatal("fresh activation lost")
+			}
+		})
+	}
+}

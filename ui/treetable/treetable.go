@@ -986,6 +986,8 @@ func buildTreeTable(
 
 	if focusTarget != nil {
 		focusTarget.Bind(tbl.Rows.Element)
+	} else {
+		mount.IgnoreInheritedRepeat(tbl.Rows.Element)
 	}
 	return tbl.Element
 }
