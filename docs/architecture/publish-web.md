@@ -27,31 +27,69 @@ at `~/.config/mila-ui-preview.json` is also honored. Build-only never reads
 publishing credentials or calls the deployment API. An explicitly requested
 configuration must exist and contain valid JSON.
 
-Each output contains a static `index.html`, hashed Wasm/runtime assets and
-`version.json`. Serve the entire `public/` directory over HTTP so the page can
-fetch the assets. The builder verifies the [pinned MyGo SDK](sdk-enhancements.md)
-before building the Gallery.
+Each output contains a static `index.html`, a zero-JavaScript `catalog.html`
+component directory, `llms.txt`, hashed Wasm/runtime assets and `version.json`.
+Serve the entire `public/` directory over HTTP so the page can fetch the assets.
+The builder verifies the [pinned MyGo SDK](sdk-enhancements.md) and locale
+catalogs before building the Gallery.
 
-The page starts downloading Wasm alongside font loading. When the compressed
-module exceeds the 25 MiB limit for a single Pages asset, the builder splits
-the gzip stream across hashed `.wasm.part` files. Keep these files together
-and serve their stored bytes unchanged. The page requests them in order and
-streams the output of one gzip decoder to the WebAssembly compiler.
-`download_bytes` in `version.json` is the combined compressed size.
-Go runs once the program and font decision are both ready. Program fetch,
+The page starts downloading Wasm alongside font loading. When Brotli compression
+is available, the builder writes a pre-compressed `.wasm.br` asset alongside the
+gzip fallback (pass `--no-brotli` to publish gzip only). For a single-file
+`.wasm.br` asset within the 25 MiB Pages asset limit, `_headers` serves it with
+`Content-Type: application/wasm`, `Content-Encoding: br`, `Vary: Accept-Encoding`,
+and `Cache-Control: public, max-age=31536000, immutable, no-transform` so
+browsers decode it natively while streaming into
+`WebAssembly.instantiateStreaming`. If a server or proxy does not return
+`Content-Encoding: br`, the loader aborts the request on headers and either
+uses `DecompressionStream('brotli')` when supported for raw `.br` bytes or
+falls back to `.wasm.gz` with `DecompressionStream('gzip')`. When a compressed
+stream exceeds the 25 MiB limit for a single Pages asset, the builder splits it
+across hashed `.wasm.part` files. Keep these files together and serve their
+stored bytes unchanged; the loader requests them in order through one stream
+decoder. On the build host, the publisher decompresses each written gzip and
+Brotli asset stream to verify its SHA-256 matches `wasm_sha256` before
+publishing. Progress figures reflect the selected transport: HTTP-decoded
+`.wasm.br` reports decoded completion percentage alongside the compressed
+package size (without estimating wire bytes), whereas client-decoded streams
+count exact received bytes. `download_bytes` in `version.json` records the
+primary wire size. Transfers share a 30-second inactivity timeout across
+connection and chunk reads that resets on every received chunk, so slow links
+keep running while stalled connections fail to the reload prompt. Go runs once
+the program and startup font decision are both ready. Program fetch,
 decompression, compilation or startup errors show a reload prompt, including
 while fonts are still loading.
 
 ## Interface Fonts
 
 Every build packages the complete licensed Geist and Noto Sans SC resources.
-The host uses all three faces by default and adopts them before running Go.
+By default, startup waits only for the primary Geist faces (regular and italic)
+and registers Noto Sans SC lazily with a CJK `unicode-range` so English sessions
+do not block on or download the CJK font until Chinese text is rendered or the
+user switches language. The 30-second startup deadline applies only to faces
+that block startup; background CJK loading has no timeout deletion and retries
+on later Chinese switches if a network failure occurs. When Noto Sans SC
+finishes loading, the host dispatches `mila:typeface-change` and the Gallery
+updates the active host typeface stack (including user-selected UI fonts while
+preserving any in-flight tint preview) in place without rebuilding page state.
+`?font-cjk=block` waits for all three faces before running Go.
 `?font=system` bypasses font downloads for diagnostics.
 A failed load selects system fonts before the first layout. The 30-second font
 deadline covers face loading and browser font-set readiness. A timeout clears
 any registered candidate faces and selects system fonts before startup.
 `?font=geist&font-fail=1` deliberately exercises the missing-font fallback.
 Sources and licenses are in the [font asset record](../../licenses/interface-fonts/README.md).
+
+## Static Catalog and Discovery
+
+Every build exports the live component catalog from Go via
+`cmd/mila-ui-mcp --export-web-catalog` (sharing the same catalog reader and
+package summary format as `scripts/generate-skill-index.py`) and renders
+`catalog.html` and `llms.txt` in `scripts/web_catalog.py`, rather than
+maintaining a separate manual list. `index.html` includes canonical,
+description, Open Graph, and Twitter text metadata without a build number in
+`<title>`, and exposes links to `catalog.html` and `llms.txt` inside
+`<noscript>` for crawlers and browsers without JavaScript.
 
 For an isolated deployment, set `branch` and `public_url` to a preview branch
 in a separate local configuration with its own receipt output. The default

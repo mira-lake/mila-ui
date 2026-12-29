@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@@PAGE_TITLE@@</title>
+<meta name="description" content="@@META_DESCRIPTION@@">
+<link rel="canonical" href="@@CANONICAL_URL@@">
+<link rel="alternate" type="text/plain" title="Mila UI LLM Index" href="llms.txt">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mila UI">
+<meta property="og:title" content="@@PAGE_TITLE@@">
+<meta property="og:description" content="@@META_DESCRIPTION@@">
+<meta property="og:url" content="@@CANONICAL_URL@@">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="@@PAGE_TITLE@@">
+<meta name="twitter:description" content="@@META_DESCRIPTION@@">
+<style>
+:root{color-scheme:light dark;--bg:#f7f5f2;--card:#ffffff;--border:#e5e1d8;--ink:#1c1b19;--muted:#6e6a62;--track:#ebe7df;--accent:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1b1b1f;--border:#2b2b31;--ink:#ececef;--muted:#9898a2;--track:#27272d;--accent:#60a5fa}}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);transition:opacity .18s ease}
+.loader-card{width:min(360px,calc(100vw - 40px));padding:22px 24px;border-radius:14px;background:var(--card);border:1px solid var(--border);box-shadow:0 8px 30px rgba(0,0,0,.06)}
+.loader-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px}
+.loader-title{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.loader-ver{font:12px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted)}
+.loader-track{height:4px;border-radius:999px;background:var(--track);overflow:hidden}
+.loader-fill{height:100%;width:0%;border-radius:999px;background:var(--accent);transition:width .12s linear}
+.loader-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;font-size:12px;color:var(--muted)}
+#loading-metric{font-variant-numeric:tabular-nums;white-space:nowrap}
+#typeface-status{margin-top:8px;font-size:12px;color:var(--muted);opacity:.85}
+#error{padding:24px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.noscript-card{max-width:640px;margin:48px auto;padding:24px 28px;border-radius:14px;background:var(--card);border:1px solid var(--border)}
+.noscript-card h1{margin:0 0 10px;font-size:22px;line-height:1.3}
+.noscript-card p{margin:0 0 14px;color:var(--muted)}
+.noscript-links{display:flex;flex-wrap:wrap;gap:14px}
+.noscript-links a{color:var(--accent);text-decoration:none}
+.noscript-links a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<div id="loading" role="status" aria-live="polite"><div class="loader-card"><div class="loader-head"><span class="loader-title">Mila UI</span><span class="loader-ver">@@VERSION@@</span></div><div class="loader-track"><div id="progress-fill" class="loader-fill"></div></div><div class="loader-meta"><span id="loading-stage">Downloading component gallery…</span><span id="loading-metric"></span></div><div id="typeface-status">Fonts: checking local system…</div></div></div>
+<noscript><style>#loading{display:none}</style><main class="noscript-card"><h1>@@PAGE_TITLE@@</h1><p>@@META_DESCRIPTION@@</p><p>The interactive gallery requires JavaScript and WebAssembly. Browse the plain-text component directory below:</p><nav class="noscript-links" aria-label="Plain-text directory"><a href="catalog.html">Component Catalog (HTML)</a><a href="llms.txt">llms.txt (AI &amp; LLM Index)</a><a href="https://github.com/mira-lake/mila-ui">GitHub Repository</a></nav></main></noscript>
+<script src="@@RUNTIME_ASSET@@"></script>
+<script src="@@TYPEFACE_ASSET@@"></script>
+<script>
+(async () => {
+  window.milaPreview = @@PREVIEW_CONFIG@@;
+  function detectLocale() {
+    const langParam = new URLSearchParams(location.search).get('lang');
+    if (langParam) return langParam;
+    try {
+      const saved = typeof localStorage !== 'undefined' && localStorage.getItem?.('mygo:locale');
+      if (saved) return saved;
+    } catch {}
+    if (typeof navigator !== 'undefined') {
+      if (Array.isArray(navigator.languages) && navigator.languages[0]) return navigator.languages[0];
+      if (typeof navigator.language === 'string') return navigator.language;
+    }
+    return '';
+  }
+  const isZh = detectLocale().trim().toLowerCase().startsWith('zh');
+  if (document.documentElement) document.documentElement.lang = isZh ? 'zh-CN' : 'en';
+  const copy = isZh ? {
+    downloading: '正在下载组件展厅…',
+    decoding: '正在下载并解码…',
+    compiling: '正在编译组件模块…',
+    starting: '正在启动渲染引擎…',
+    entering: '正在进入组件展厅…',
+    loadFailed: '组件载入失败：',
+    timedOut: '下载超时：长时间未收到数据。',
+    earlyExit: '渲染引擎在展厅就绪前退出。',
+    errorHeader: '组件展厅暂时未能载入，请刷新重试。\n',
+  } : {
+    downloading: 'Downloading component gallery…',
+    decoding: 'Downloading & decoding…',
+    compiling: 'Compiling WebAssembly module…',
+    starting: 'Starting rendering engine…',
+    entering: 'Opening component gallery…',
+    loadFailed: 'Failed to load gallery asset: ',
+    timedOut: 'Download timed out waiting for data.',
+    earlyExit: 'Rendering engine exited before the gallery became ready.',
+    errorHeader: 'The component gallery could not load. Please refresh and try again.\n',
+  };
+  const IDLE_TIMEOUT_MS = 30000;
+  const wasmRawBytes = @@WASM_RAW_BYTES@@;
+  const storedBytes = @@WASM_GZIP_BYTES@@;
+  const wasmPaths = @@WASM_PATHS@@;
+  const brotliBytes = @@WASM_BROTLI_BYTES@@;
+  const brotliPaths = @@WASM_BROTLI_PATHS@@;
+  const fillEl = document.getElementById('progress-fill');
+  const stageEl = document.getElementById('loading-stage');
+  const metricEl = document.getElementById('loading-metric');
+  if (stageEl) stageEl.textContent = copy.downloading;
+  const formatMB = bytes => (bytes / 1048576).toFixed(1);
+  const setProgress = (stage, pct, metric) => {
+    if (stageEl && stageEl.textContent !== stage) stageEl.textContent = stage;
+    const width = pct === null ? '35%' : pct.toFixed(0) + '%';
+    if (fillEl && fillEl.style.width !== width) fillEl.style.width = width;
+    if (metricEl && metric !== undefined && metricEl.textContent !== metric) metricEl.textContent = metric;
+  };
+  const cleanupLoading = () => document.getElementById('loading')?.remove?.();
+  let observer, ready = false, observing = true;
+  const stopWatching = () => {
+    if (!observing) return;
+    observing = false;
+    observer?.disconnect();
+    delete window.milaBootReady;
+  };
+  const checkReady = () => {
+    if (!observing) return;
+    const win = document.querySelector('.mygo-window');
+    if (!win || win.style.display === 'none') return;
+    ready = true;
+    stopWatching();
+    const finishBoot = () => {
+      cleanupLoading();
+      window.scheduleMilaCJKTypeface?.();
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(finishBoot);
+    else finishBoot();
+  };
+  window.milaBootReady = checkReady;
+
+  function supportsDecompression(format) {
+    if (typeof DecompressionStream !== 'function') return false;
+    try {
+      new DecompressionStream(format);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function hasEncodingToken(headerValue, token) {
+    return typeof headerValue === 'string' && headerValue.toLowerCase().split(',').some(part => part.trim() === token);
+  }
+
+  function createIdleWatch(abort) {
+    let timer = null, timedOut = false;
+    return {
+      arm() {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          timedOut = true;
+          abort.abort(new Error(copy.timedOut));
+        }, IDLE_TIMEOUT_MS);
+      },
+      disarm() { clearTimeout(timer); timer = null; },
+      get timedOut() { return timedOut; },
+    };
+  }
+
+  function discardResponse(abort, idle, response) {
+    idle.disarm();
+    abort.abort();
+    response?.body?.cancel?.().catch?.(() => {});
+  }
+
+  function guardedStream(firstBody, paths, nextIndex, abort, idle) {
+    let next = nextIndex;
+    let reader = firstBody.getReader();
+    idle.arm();
+    async function fetchNext() {
+      idle.arm();
+      const response = await fetch(paths[next++], {signal: abort.signal});
+      if (!response.ok || !response.body) {
+        discardResponse(abort, idle, response);
+        throw new Error(copy.loadFailed + response.status);
+      }
+      idle.arm();
+      return response.body.getReader();
+    }
+    return new ReadableStream({
+      async pull(controller) {
+        try {
+          for (;;) {
+            const result = await reader.read();
+            if (abort.signal.aborted) return idle.disarm();
+            if (!result.done) {
+              if (result.value?.byteLength > 0) idle.arm();
+              return controller.enqueue(result.value);
+            }
+            reader.releaseLock();
+            if (next >= paths.length) {
+              idle.disarm();
+              return controller.close();
+            }
+            reader = await fetchNext();
+          }
+        } catch (error) {
+          idle.disarm();
+          throw idle.timedOut ? new Error(copy.timedOut) : error;
+        }
+      },
+      cancel() {
+        idle.disarm();
+        abort.abort();
+        reader.cancel?.().catch?.(() => {});
+      },
+    });
+  }
+
+  async function downloadParts(paths) {
+    const abort = new AbortController();
+    const idle = createIdleWatch(abort);
+    idle.arm();
+    let response;
+    try {
+      response = await fetch(paths[0], {signal: abort.signal});
+    } catch (error) {
+      idle.disarm();
+      throw idle.timedOut ? new Error(copy.timedOut) : error;
+    }
+    if (!response.ok || !response.body) {
+      discardResponse(abort, idle, response);
+      throw new Error(copy.loadFailed + response.status);
+    }
+    return guardedStream(response.body, paths, 1, abort, idle);
+  }
+
+  async function openWasmStream() {
+    const canStreamBrotli = supportsDecompression('brotli');
+    if (brotliPaths.length === 1) {
+      const abort = new AbortController();
+      const idle = createIdleWatch(abort);
+      let response;
+      try {
+        idle.arm();
+        response = await fetch(brotliPaths[0], {signal: abort.signal});
+        if (response.ok && response.body) {
+          const encoding = response.headers?.get?.('content-encoding') || '';
+          const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
+          const isHttpBr = hasEncodingToken(encoding, 'br');
+          const isWasmType = contentType.includes('application/wasm');
+          if (isHttpBr && isWasmType) {
+            return {
+              body: guardedStream(response.body, brotliPaths, 1, abort, idle),
+              decoder: null,
+              expectedStreamBytes: wasmRawBytes,
+              displayTotalBytes: brotliBytes,
+              transport: 'http-br',
+            };
+          }
+          if (!isHttpBr && !isWasmType && canStreamBrotli) {
+            return {
+              body: guardedStream(response.body, brotliPaths, 1, abort, idle),
+              decoder: 'brotli',
+              expectedStreamBytes: brotliBytes,
+              displayTotalBytes: brotliBytes,
+              transport: 'stream-br',
+            };
+          }
+        }
+        discardResponse(abort, idle, response);
+      } catch {
+        const timedOut = idle.timedOut;
+        discardResponse(abort, idle, response);
+        if (timedOut) throw new Error(copy.timedOut);
+      }
+    } else if (brotliPaths.length > 1 && canStreamBrotli) {
+      return {
+        body: await downloadParts(brotliPaths),
+        decoder: 'brotli',
+        expectedStreamBytes: brotliBytes,
+        displayTotalBytes: brotliBytes,
+        transport: 'stream-br',
+      };
+    }
+    return {
+      body: await downloadParts(wasmPaths),
+      decoder: 'gzip',
+      expectedStreamBytes: storedBytes,
+      displayTotalBytes: storedBytes,
+      transport: 'stream-gzip',
+    };
+  }
+
+  async function instantiateGallery(imports) {
+    const opened = await openWasmStream();
+    window.milaPreview.wasmEncoding = opened.transport;
+    let streamBody = opened.body;
+    const expected = opened.expectedStreamBytes;
+    const displayTotal = opened.displayTotalBytes;
+    const httpDecoded = opened.decoder === null;
+    if (streamBody && typeof TransformStream === 'function' && typeof streamBody.pipeThrough === 'function') {
+      let loaded = 0;
+      const stage = httpDecoded ? copy.decoding : copy.downloading;
+      const initMetric = httpDecoded
+        ? (displayTotal > 0 ? (expected > 0 ? `0% · ${formatMB(displayTotal)} MB` : `${formatMB(displayTotal)} MB`) : '')
+        : (displayTotal > 0 ? `0.0 / ${formatMB(displayTotal)} MB` : '0.0 MB');
+      setProgress(stage, expected > 0 && displayTotal > 0 ? 0 : null, initMetric);
+      streamBody = streamBody.pipeThrough(new TransformStream({
+        transform(chunk, controller) {
+          loaded += chunk.byteLength;
+          const valid = expected > 0 && displayTotal > 0 && loaded <= expected;
+          const pct = valid ? Math.min(99, Math.round(loaded / expected * 100)) : null;
+          const metric = httpDecoded
+            ? (pct === null ? (displayTotal > 0 ? `${formatMB(displayTotal)} MB` : '') : `${pct}% · ${formatMB(displayTotal)} MB`)
+            : (pct === null ? `${formatMB(loaded)} MB` : `${formatMB(loaded)} / ${formatMB(displayTotal)} MB · ${pct}%`);
+          setProgress(stage, pct, metric);
+          controller.enqueue(chunk);
+        },
+        flush() {
+          const complete = expected > 0 && displayTotal > 0 && loaded === expected;
+          const metric = httpDecoded
+            ? (displayTotal > 0 ? (complete ? `100% · ${formatMB(displayTotal)} MB` : `${formatMB(displayTotal)} MB`) : '')
+            : (formatMB(loaded) + (complete ? ' MB · 100%' : ' MB'));
+          setProgress(copy.compiling, complete ? 100 : null, metric);
+        },
+      }));
+    }
+    const wasmStream = opened.decoder ? streamBody.pipeThrough(new DecompressionStream(opened.decoder)) : streamBody;
+    const source = new Response(wasmStream, {headers: {'Content-Type': 'application/wasm'}});
+    const compiled = await WebAssembly.instantiateStreaming(source, imports);
+    setProgress(copy.starting, 100);
+    return compiled;
+  }
+  try {
+    if (typeof MutationObserver === 'function') {
+      observer = new MutationObserver(checkReady);
+      observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
+    }
+    const go = new Go();
+    const [app] = await Promise.all([
+      instantiateGallery(go.importObject),
+      window.prepareMilaTypeface?.(),
+    ]);
+    setProgress(copy.entering, 100);
+    await go.run(app.instance);
+    checkReady();
+    if (!ready) throw new Error(copy.earlyExit);
+  } catch (error) {
+    stopWatching();
+    const message = document.createElement('div');
+    message.id = 'error';
+    message.textContent = copy.errorHeader + error;
+    document.body.replaceChildren(message);
+  }
+})();
+</script>
+</body>
+</html>

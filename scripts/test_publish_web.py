@@ -15,9 +15,46 @@ import urllib.error
 from test_worktree import Repository
 from unittest.mock import call, patch
 
+import web_catalog
+
 spec = importlib.util.spec_from_file_location('publisher', Path(__file__).with_name('publish-web.py'))
 publisher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
+_REAL_SUBPROCESS_RUN = subprocess.run
+_REAL_COMPRESS_BROTLI = publisher.compress_brotli
+_REAL_DECOMPRESS_BROTLI = publisher.decompress_brotli
+_REAL_LOAD_CATALOG = web_catalog.load_catalog
+_CACHED_CATALOG = None
+
+# Minimal valid WebAssembly module exporting answer() -> i32 (42), plus a 32-byte
+# pseudo-random custom section so both gzip-9 and Brotli exceed 10 bytes and split
+# under PAGE_ASSET_LIMIT = 10 tests.
+_MINIMAL_WASM = (
+    b'\x00asm\x01\x00\x00\x00'
+    b'\x01\x05\x01\x60\x00\x01\x7f'
+    b'\x03\x02\x01\x00'
+    b'\x07\x0a\x01\x06answer\x00\x00'
+    b'\x0a\x06\x01\x04\x00\x41\x2a\x0b'
+    b'\x00\x22\x01p' + bytes((i * 73 + 19) & 0xff for i in range(32))
+)
+
+
+def _real_compress_brotli(data, quality=publisher.BROTLI_PUBLISH_QUALITY):
+    with patch.object(subprocess, 'run', _REAL_SUBPROCESS_RUN):
+        return _REAL_COMPRESS_BROTLI(data, quality=quality)
+
+
+def _real_decompress_brotli(data):
+    with patch.object(subprocess, 'run', _REAL_SUBPROCESS_RUN):
+        return _REAL_DECOMPRESS_BROTLI(data)
+
+
+def _cached_real_catalog(source_root, *, env=None):
+    global _CACHED_CATALOG
+    if _CACHED_CATALOG is None:
+        with patch.object(subprocess, 'run', _REAL_SUBPROCESS_RUN):
+            _CACHED_CATALOG = _REAL_LOAD_CATALOG(publisher.ROOT)
+    return _CACHED_CATALOG
 
 
 class WasmModulePathTest(unittest.TestCase):
@@ -90,7 +127,11 @@ class PagesDeploymentTest(unittest.TestCase):
 
     def test_bounded_polling_and_latest_receipt(self):
         success = {'id': 'fixture', 'url': 'https://fixed.example', 'latest_stage': {'status': 'success'}}
-        for case in ('recover', '408', '429', 'permanent', 'failed', 'unconfirmed', 'replace-fails'):
+        cases = (
+            'recover', '404-8000009-recover', '404-8000009-exhausted', '404-other',
+            '408', '429', 'permanent', 'failed', 'unconfirmed', 'replace-fails',
+        )
+        for case in cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 output = Path(tmp)
                 public, record = output/'public', output/'record'
@@ -103,9 +144,10 @@ class PagesDeploymentTest(unittest.TestCase):
                 info = dict(commit='sha', version='build-1', working_tree_dirty=False)
                 target = '/projects/example'
                 polls = 0
+                deploy_posts = 0
 
                 def api(path, *_args, **_options):
-                    nonlocal polls
+                    nonlocal polls, deploy_posts
                     if path == target+'/upload-token':
                         return {'jwt': 'upload'}
                     if path == '/pages/assets/check-missing':
@@ -115,12 +157,19 @@ class PagesDeploymentTest(unittest.TestCase):
                     if path == target:
                         return {'production_branch': 'main'}
                     if path == target+'/deployments':
+                        deploy_posts += 1
                         return {'id': 'fixture'}
                     self.assertEqual(path, target+'/deployments/fixture')
                     polls += 1
                     if case == 'recover' and polls <= 3:
                         raise [ConnectionResetError(), publisher.PagesHTTPError(408, []),
                                publisher.PagesHTTPError(429, [])][polls-1]
+                    if case == '404-8000009-recover' and polls <= 2:
+                        raise publisher.PagesHTTPError(404, [publisher.DEPLOY_NOT_FOUND_CODE])
+                    if case == '404-8000009-exhausted':
+                        raise publisher.PagesHTTPError(404, [publisher.DEPLOY_NOT_FOUND_CODE])
+                    if case == '404-other':
+                        raise publisher.PagesHTTPError(404, [9999999])
                     if case in ('408', '429', 'permanent'):
                         raise publisher.PagesHTTPError(401 if case == 'permanent' else int(case), [])
                     if case == 'failed':
@@ -138,21 +187,32 @@ class PagesDeploymentTest(unittest.TestCase):
                     return original_replace(path, destination)
 
                 original_replace = Path.replace
+                stdout_buf = io.StringIO()
                 with (patch.object(publisher, 'api', side_effect=api),
                       patch.object(publisher.time, 'sleep') as sleep,
                       patch.object(publisher, 'confirms_version', side_effect=confirm),
-                      patch.object(Path, 'replace', replace)):
+                      patch.object(Path, 'replace', replace),
+                      patch('sys.stdout', stdout_buf)):
                     args = (dict(output=output, project='example'), False,
                             (target, 'token', 'main', 'trial'), public, record, info)
-                    if case == 'recover':
+                    if case in ('recover', '404-8000009-recover'):
                         publisher._upload_and_deploy(*args)
                     else:
                         with self.assertRaises(OSError if case == 'replace-fails' else RuntimeError):
                             publisher._upload_and_deploy(*args)
-                self.assertEqual(polls, {'recover': 4, '408': 15, '429': 15}.get(case, 1))
+                self.assertEqual(deploy_posts, 1)
+                self.assertIn('Deployment: fixture', stdout_buf.getvalue())
+                expected_polls = {
+                    'recover': 4,
+                    '404-8000009-recover': 3,
+                    '404-8000009-exhausted': publisher.DEPLOY_NOT_FOUND_RETRIES + 1,
+                    '408': 15,
+                    '429': 15,
+                }.get(case, 1)
+                self.assertEqual(polls, expected_polls)
                 self.assertEqual(sleep.call_count, 15 if case == 'unconfirmed' else polls-1)
                 self.assertEqual(list(output.glob('.latest-*')), [])
-                if case == 'recover':
+                if case in ('recover', '404-8000009-recover'):
                     self.assertNotEqual(latest.stat().st_ino, inode)
                     self.assertEqual(latest.read_bytes(), (record/'deployment.json').read_bytes())
                 else:
@@ -355,7 +415,7 @@ class PayloadLifecycleTest(unittest.TestCase):
 
                 def build(args, **_):
                     if '-o' in args:
-                        Path(args[args.index('-o')+1]).write_bytes(b'wasm')
+                        Path(args[args.index('-o')+1]).write_bytes(_MINIMAL_WASM)
                         if case == 'compile-error':
                             raise subprocess.CalledProcessError(1, args)
 
@@ -387,6 +447,9 @@ class PayloadLifecycleTest(unittest.TestCase):
                       patch.object(publisher.sys, 'argv', argv),
                       patch.object(publisher.subprocess, 'run', side_effect=build),
                       patch.object(publisher.subprocess, 'check_output', side_effect=output),
+                      patch.object(publisher, 'compress_brotli', side_effect=_real_compress_brotli),
+                      patch.object(publisher, 'decompress_brotli', side_effect=_real_decompress_brotli),
+                      patch.object(web_catalog, 'load_catalog', side_effect=_cached_real_catalog),
                       patch.object(publisher, 'verify_main_source', side_effect=verify),
                       patch.object(publisher, 'main_build', side_effect=source_context),
                       patch.object(publisher, 'api', side_effect=api),
@@ -403,6 +466,7 @@ class PayloadLifecycleTest(unittest.TestCase):
                 self.assertFalse(scratch.exists())
                 self.assertFalse(list(records.rglob('*.wasm')))
                 self.assertFalse(list(records.rglob('*.gz')))
+                self.assertFalse(list(records.rglob('*.br')))
                 published = case in ('main', 'preview')
                 self.assertEqual(any(p.endswith('/deployments') for p in requests), published)
                 receipt = records/'build-1/deployment.json'
@@ -549,12 +613,12 @@ class LocalPreviewTest(unittest.TestCase):
                 self.assertIn('-gcflags=github.com/mira-lake/mila-ui/...=-l', args)
                 self.assertEqual((env['GOOS'], env['GOARCH'], env['CGO_ENABLED']), ('js', 'wasm', '0'))
                 wasm_env.update(env)
-                Path(args[args.index('-o')+1]).write_bytes(b'wasm')
+                Path(args[args.index('-o')+1]).write_bytes(_MINIMAL_WASM)
             else:
                 self.assertEqual(args[0], 'python3')
                 checks.append(Path(args[1]).relative_to(cwd).as_posix())
 
-        with BuildJob(root/'scratch', root/'cache-store') as job, patch.dict(os.environ, job.env), patch.object(publisher.Path, 'home', return_value=root), patch.object(publisher.sys, 'argv', argv), patch.object(publisher.subprocess, 'run', side_effect=build), patch.object(publisher.subprocess, 'check_output', side_effect=output), patch.object(publisher, 'api', side_effect=AssertionError('local build attempted publication')):
+        with BuildJob(root/'scratch', root/'cache-store') as job, patch.dict(os.environ, job.env), patch.object(publisher.Path, 'home', return_value=root), patch.object(publisher.sys, 'argv', argv), patch.object(publisher.subprocess, 'run', side_effect=build), patch.object(publisher.subprocess, 'check_output', side_effect=output), patch.object(publisher, 'compress_brotli', side_effect=_real_compress_brotli), patch.object(publisher, 'decompress_brotli', side_effect=_real_decompress_brotli), patch.object(web_catalog, 'load_catalog', side_effect=_cached_real_catalog), patch.object(publisher, 'api', side_effect=AssertionError('local build attempted publication')):
             publisher.main()
         self.assertEqual(checks, ['scripts/check-sdk.py', 'scripts/check-locales.py'])
         return output_root/f'build-{previous_build+1}'
@@ -605,8 +669,21 @@ class LocalPreviewTest(unittest.TestCase):
                 metadata.append(info)
                 self.assertEqual(info['version'], build)
                 html = (public/'index.html').read_text()
-                self.assertIn(f'<title>Mila UI · {build}</title>', html)
+                self.assertIn('<title>Mila UI — Interactive Component Gallery</title>', html)
+                self.assertNotIn(f'<title>Mila UI · {build}</title>', html)
+                self.assertIn(f'<span class="loader-ver">{build}</span>', html)
                 self.assertIn(f'window.milaPreview = {{"version": "{build}", "commit": "source-sha"}};', html)
+                self.assertIn('<link rel="canonical" href="https://ui.withmila.dev/">', html)
+                self.assertIn('<meta name="description" content="', html)
+                self.assertIn('<meta property="og:title" content="Mila UI — Interactive Component Gallery">', html)
+                self.assertIn('<meta name="twitter:card" content="summary">', html)
+                self.assertNotIn('og:image', html)
+                self.assertNotIn('twitter:image', html)
+                self.assertIn('<noscript>', html)
+                self.assertIn('href="catalog.html"', html)
+                self.assertIn('href="llms.txt"', html)
+                self.assertTrue((public/'catalog.html').is_file())
+                self.assertTrue((public/'llms.txt').is_file())
             self.assertEqual(metadata[0]['wasm_sha256'], metadata[1]['wasm_sha256'])
 
     def test_wasm_stream_respects_the_asset_limit_including_exact_multiples(self):
@@ -650,6 +727,12 @@ class LocalPreviewTest(unittest.TestCase):
                 self.assertNotIn('font-trial', (public/'index.html').read_text())
                 self.assertTrue((public/'fonts.json').is_file())
                 self.assertEqual(json.loads((public/'version.json').read_text())['interface_font'], 'geist-noto-sc')
+                self.assertTrue((public/'catalog.html').is_file())
+                self.assertTrue((public/'llms.txt').is_file())
+                headers_txt = (public/'_headers').read_text()
+                self.assertIn('/catalog\n  Cache-Control: no-cache', headers_txt)
+                self.assertIn('/catalog.html\n  Cache-Control: no-cache', headers_txt)
+                self.assertIn('/llms.txt\n  Cache-Control: no-cache', headers_txt)
                 self.assertEqual(len(list((public/'assets').glob('*.wasm.gz'))), 1)
                 runtime = 'wasm_exec.' + hashlib.sha256(b'runtime').hexdigest()[:12] + '.js'
                 self.assertEqual((public/'assets'/runtime).read_bytes(), b'runtime')
@@ -668,17 +751,49 @@ class LocalPreviewTest(unittest.TestCase):
                                         capture_output=True, text=True, timeout=15)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_brotli_metadata_and_optional_sidecar_assets(self):
+    def test_verify_wasm_assets_detects_corruption(self):
+        with tempfile.TemporaryDirectory() as temp:
+            public = Path(temp)
+            assets = public/'assets'
+            assets.mkdir()
+            expected_sha = hashlib.sha256(_MINIMAL_WASM).hexdigest()
+            gz_bytes = gzip.compress(_MINIMAL_WASM, compresslevel=9, mtime=0)
+            br_bytes = _real_compress_brotli(_MINIMAL_WASM)
+            self.assertIsNotNone(br_bytes)
+            with patch.object(publisher, 'PAGE_ASSET_LIMIT', 10):
+                gz_paths = publisher.write_wasm_assets(assets, gz_bytes)
+                br_paths = publisher.write_wasm_assets(assets, br_bytes, single_suffix='br')
+                self.assertGreater(len(gz_paths), 1)
+                self.assertGreater(len(br_paths), 1)
+            publisher.verify_wasm_assets(public, gz_paths, expected_sha, 'gzip')
+            publisher.verify_wasm_assets(public, br_paths, expected_sha, 'brotli')
+            with self.assertRaisesRegex(RuntimeError, 'checksum mismatch'):
+                publisher.verify_wasm_assets(public, gz_paths, '0' * 64, 'gzip')
+            with self.assertRaisesRegex(RuntimeError, 'checksum mismatch'):
+                publisher.verify_wasm_assets(public, br_paths, '0' * 64, 'brotli')
+            (public/gz_paths[0]).write_bytes(b'not-gzip!!')
+            with self.assertRaises((OSError, gzip.BadGzipFile)):
+                publisher.verify_wasm_assets(public, gz_paths, expected_sha, 'gzip')
+
+    def test_brotli_metadata_and_delivery_headers(self):
         from build_job import BuildJob
-        for write_br, br_payload in ((False, None), (False, b'br-bytes'), (True, b'br-bytes')):
-            with self.subTest(write_br=write_br, has_br=br_payload is not None), tempfile.TemporaryDirectory() as temp:
+        real_br = _real_compress_brotli(_MINIMAL_WASM)
+        self.assertIsNotNone(real_br)
+        self.assertGreater(len(real_br), 10)
+        cases = (
+            ('default-with-br', [], real_br, publisher.PAGE_ASSET_LIMIT, True),
+            ('explicit-write-br', ['--write-brotli'], real_br, publisher.PAGE_ASSET_LIMIT, True),
+            ('default-no-backend', [], None, publisher.PAGE_ASSET_LIMIT, True),
+            ('no-brotli-flag', ['--no-brotli'], real_br, publisher.PAGE_ASSET_LIMIT, False),
+            ('split-br-no-http-header', [], real_br, 10, True),
+        )
+        for label, extra_argv, br_payload, limit, expect_called in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 goroot = root/'go'
                 (goroot/'lib/wasm').mkdir(parents=True)
                 (goroot/'lib/wasm/wasm_exec.js').write_text('runtime')
-                argv = ['publish-web.py', '--build-only', '--output', str(root/'out')]
-                if write_br:
-                    argv.append('--write-brotli')
+                argv = ['publish-web.py', '--build-only', '--output', str(root/'out'), *extra_argv]
 
                 def output(args, **_):
                     if args[:2] == ['git', 'rev-parse']:
@@ -689,36 +804,52 @@ class LocalPreviewTest(unittest.TestCase):
 
                 def build(args, **_):
                     if '-o' in args:
-                        Path(args[args.index('-o')+1]).write_bytes(b'wasm-payload')
+                        Path(args[args.index('-o')+1]).write_bytes(_MINIMAL_WASM)
 
                 with (BuildJob(root/'scratch', root/'cache') as job,
                       patch.dict(os.environ, job.env),
+                      patch.object(publisher, 'PAGE_ASSET_LIMIT', limit),
                       patch.object(publisher.sys, 'argv', argv),
                       patch.object(publisher.subprocess, 'run', side_effect=build),
                       patch.object(publisher.subprocess, 'check_output', side_effect=output),
-                      patch.object(publisher, 'compress_brotli', return_value=br_payload) as mock_br):
+                      patch.object(web_catalog, 'load_catalog', side_effect=_cached_real_catalog),
+                      patch.object(publisher, 'compress_brotli', return_value=br_payload) as mock_br,
+                      patch.object(publisher, 'decompress_brotli', side_effect=_real_decompress_brotli)):
                     publisher.main()
-                if write_br:
-                    mock_br.assert_called_once()
+                if expect_called:
+                    mock_br.assert_called_once_with(_MINIMAL_WASM, quality=publisher.BROTLI_PUBLISH_QUALITY)
                 else:
                     mock_br.assert_not_called()
                 public = root/'out/build-1/public'
                 info = json.loads((public/'version.json').read_text())
+                headers_txt = (public/'_headers').read_text()
+                gzip9_len = len(gzip.compress(_MINIMAL_WASM, compresslevel=9, mtime=0))
                 self.assertEqual(info['wasm_build_mode'], 'selective')
-                self.assertEqual(info['wasm_gzip6_bytes'], len(gzip.compress(b'wasm-payload', compresslevel=6, mtime=0)))
-                expected_br = len(br_payload) if (write_br and br_payload is not None) else None
+                self.assertEqual(info['wasm_gzip6_bytes'], len(gzip.compress(_MINIMAL_WASM, compresslevel=6, mtime=0)))
+                self.assertEqual(info['wasm_gzip9_bytes'], gzip9_len)
+                has_br = expect_called and br_payload is not None
+                expected_br = len(br_payload) if has_br else None
                 self.assertEqual(info['wasm_brotli_bytes'], expected_br)
-                br_files = list((public/'assets').glob('*.wasm.br'))
-                if write_br and br_payload is not None:
-                    self.assertEqual(len(br_files), 1)
-                    self.assertEqual(br_files[0].read_bytes(), br_payload)
-                    self.assertEqual(info['wasm_brotli_paths'], ['assets/' + br_files[0].name])
-                    assets, manifest = publisher.page_assets(public)
-                    key = manifest['/assets/' + br_files[0].name]
-                    self.assertEqual(assets[key].mime, 'application/octet-stream')
+                if has_br:
+                    br_paths = info['wasm_brotli_paths']
+                    self.assertEqual(b''.join((public/p).read_bytes() for p in br_paths), br_payload)
+                    single_br = len(br_paths) == 1
+                    self.assertEqual(info['download_bytes'], len(br_payload) if single_br else gzip9_len)
+                    if single_br:
+                        self.assertIn('/assets/*.wasm.br\n', headers_txt)
+                        self.assertIn('  Content-Encoding: br\n', headers_txt)
+                        self.assertIn('  Content-Type: application/wasm\n', headers_txt)
+                        assets, manifest = publisher.page_assets(public)
+                        key = manifest['/' + br_paths[0]]
+                        self.assertEqual(assets[key].mime, 'application/octet-stream')
+                    else:
+                        self.assertGreater(len(br_paths), 1)
+                        self.assertNotIn('/assets/*.wasm.br', headers_txt)
                 else:
-                    self.assertEqual(br_files, [])
+                    self.assertEqual(list((public/'assets').glob('*.wasm.br')), [])
                     self.assertNotIn('wasm_brotli_paths', info)
+                    self.assertEqual(info['download_bytes'], gzip9_len)
+                    self.assertNotIn('/assets/*.wasm.br', headers_txt)
 
     def test_unconfigured_publication_fails_before_compilation(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(publisher.Path, 'home', return_value=Path(temp)), patch.object(publisher.sys, 'argv', ['publish-web.py']), patch.object(publisher.subprocess, 'run') as build, patch.object(publisher, 'api') as api, patch('sys.stderr', new_callable=io.StringIO) as errors:
@@ -760,7 +891,7 @@ class LocalPreviewTest(unittest.TestCase):
 
             def build(args, **_):
                 if '-o' in args:
-                    Path(args[args.index('-o')+1]).write_bytes(b'wasm')
+                    Path(args[args.index('-o')+1]).write_bytes(_MINIMAL_WASM)
 
             def api(path, *args, **_):
                 if path.endswith('/projects/example'):
@@ -784,6 +915,9 @@ class LocalPreviewTest(unittest.TestCase):
                   patch.object(publisher.sys, 'argv', ['publish-web.py', '--config', str(config)]),
                   patch.object(publisher.subprocess, 'run', side_effect=build),
                   patch.object(publisher.subprocess, 'check_output', side_effect=output),
+                  patch.object(publisher, 'compress_brotli', side_effect=_real_compress_brotli),
+                  patch.object(publisher, 'decompress_brotli', side_effect=_real_decompress_brotli),
+                  patch.object(web_catalog, 'load_catalog', side_effect=_cached_real_catalog),
                   patch.object(publisher, 'api', side_effect=api),
                   patch.object(publisher, 'confirms_version', side_effect=flaky_confirm),
                   patch.object(publisher.time, 'sleep'),

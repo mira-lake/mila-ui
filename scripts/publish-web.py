@@ -5,7 +5,9 @@ import base64
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import fcntl
+import gzip
 import hashlib
+import html as html_lib
 import http.client
 import json
 import mimetypes
@@ -28,20 +30,27 @@ from wasm_build import (
     check_wasm_module_paths,
     compress_brotli,
     compress_gzip,
+    decompress_brotli,
     validate_goflags,
     wasm_build_env,
 )
+from web_catalog import DEFAULT_SITE_URL, write_catalog_artifacts
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE_ASSET_LIMIT = 25 * 1024 * 1024
 UPLOAD_BATCH_BYTES = 8 * 1024 * 1024
 UPLOAD_RETRY_DELAYS = (1, 2, 4)
+DEPLOY_NOT_FOUND_CODE = 8000009
+DEPLOY_NOT_FOUND_RETRIES = 5
+BROTLI_PUBLISH_QUALITY = 9
+PAGE_TITLE = 'Mila UI — Interactive Component Gallery'
 
 
 class PagesHTTPError(RuntimeError):
     def __init__(self, status, codes):
         super().__init__(f'Cloudflare HTTP {status}, codes={codes}')
         self.status = status
+        self.codes = list(codes)
 
 
 def next_build_number(output_root):
@@ -171,8 +180,11 @@ def main():
     parser.add_argument('--output', type=Path, help='preview records/output directory')
     parser.add_argument('--wasm-mode', choices=('selective', 'default'), default='selective',
                         help='Wasm compilation inlining mode (default: selective)')
-    parser.add_argument('--write-brotli', action='store_true',
-                        help='write pre-compressed .wasm.br sidecar assets when Brotli is available')
+    brotli_group = parser.add_mutually_exclusive_group()
+    brotli_group.add_argument('--write-brotli', dest='write_brotli', action='store_true', default=True,
+                              help='write pre-compressed .wasm.br assets when Brotli is available (default)')
+    brotli_group.add_argument('--no-brotli', dest='write_brotli', action='store_false',
+                              help='skip Brotli compression and publish gzip assets only')
     args = parser.parse_args()
     config_path = args.config or Path.home()/'.config/mila-ui-preview.json'
     config = {}
@@ -237,7 +249,7 @@ def pages_destination(config, publish_main):
 
 
 def build_and_publish(config, build_only, publish_main, source, commit, dirty, *,
-                      wasm_mode='selective', write_brotli=False):
+                      wasm_mode='selective', write_brotli=True):
     destination = None if build_only else pages_destination(config, publish_main)
     public, record, info = _stage_public_site(
         config, build_only, source, commit, dirty,
@@ -263,8 +275,93 @@ def write_wasm_assets(assets, compressed, single_suffix='gz'):
     return paths
 
 
+def verify_wasm_assets(public, paths, expected_sha256, encoding):
+    """Decompress written Wasm asset(s) on the build host and verify SHA-256."""
+    stored = b''.join((public / rel).read_bytes() for rel in paths)
+    if encoding == 'gzip':
+        decoded = gzip.decompress(stored)
+    elif encoding == 'brotli':
+        decoded = decompress_brotli(stored)
+    else:
+        raise ValueError(f'unsupported encoding: {encoding!r}')
+    actual = hashlib.sha256(decoded).hexdigest()
+    if actual != expected_sha256:
+        raise RuntimeError(f'Written {encoding} Wasm checksum mismatch: got {actual}, want {expected_sha256}')
+
+
+def render_index_html(
+    *,
+    source_root,
+    version,
+    commit,
+    runtime_name,
+    typeface_name,
+    wasm_raw_bytes,
+    gzip_bytes,
+    wasm_paths,
+    brotli_bytes,
+    brotli_paths,
+    catalog_counts,
+    canonical_url,
+):
+    template = (source_root / 'scripts/web_index.html').read_text(encoding='utf-8')
+    description = (
+        f"Interactive MyGo and WebAssembly component gallery for Mila UI. "
+        f"Browse {catalog_counts['forms']} forms across {catalog_counts['modules']} modules "
+        f"and {catalog_counts['packages']} Go packages (ui/* and x/*) in the browser."
+    )
+    boot_config = json.dumps({'version': version, 'commit': commit}).replace('<', r'\u003c')
+    replacements = {
+        '@@PAGE_TITLE@@': html_lib.escape(PAGE_TITLE, quote=True),
+        '@@META_DESCRIPTION@@': html_lib.escape(description, quote=True),
+        '@@CANONICAL_URL@@': html_lib.escape(canonical_url, quote=True),
+        '@@VERSION@@': html_lib.escape(version, quote=True),
+        '@@RUNTIME_ASSET@@': html_lib.escape('assets/' + runtime_name, quote=True),
+        '@@TYPEFACE_ASSET@@': html_lib.escape('assets/' + typeface_name, quote=True),
+        '@@PREVIEW_CONFIG@@': boot_config,
+        '@@WASM_RAW_BYTES@@': str(wasm_raw_bytes),
+        '@@WASM_GZIP_BYTES@@': str(gzip_bytes),
+        '@@WASM_PATHS@@': json.dumps(wasm_paths),
+        '@@WASM_BROTLI_BYTES@@': str(brotli_bytes),
+        '@@WASM_BROTLI_PATHS@@': json.dumps(brotli_paths or []),
+    }
+    rendered = template
+    for key, value in replacements.items():
+        rendered = rendered.replace(key, value)
+    return rendered
+
+
+def render_pages_headers(has_single_brotli):
+    lines = [
+        '/',
+        '  Cache-Control: no-cache',
+        '/index.html',
+        '  Cache-Control: no-cache',
+        '/catalog',
+        '  Cache-Control: no-cache',
+        '/catalog.html',
+        '  Cache-Control: no-cache',
+        '/llms.txt',
+        '  Cache-Control: no-cache',
+        '/version.json',
+        '  Cache-Control: no-store',
+        '/assets/*',
+        '  Cache-Control: public, max-age=31536000, immutable',
+    ]
+    if has_single_brotli:
+        lines.extend([
+            '/assets/*.wasm.br',
+            '  ! Cache-Control',
+            '  Cache-Control: public, max-age=31536000, immutable, no-transform',
+            '  Content-Type: application/wasm',
+            '  Content-Encoding: br',
+            '  Vary: Accept-Encoding',
+        ])
+    return '\n'.join(lines) + '\n'
+
+
 def _stage_public_site(config, build_only, source, commit, dirty, *,
-                       wasm_mode='selective', write_brotli=False):
+                       wasm_mode='selective', write_brotli=True):
     env = dict(os.environ, GOWORK=str(source.resolve()/'go.work'))
     if config.get('go_binary'):
         env['PATH'] = str(Path(config['go_binary']).parent) + os.pathsep + env.get('PATH', '')
@@ -294,195 +391,66 @@ def _stage_public_site(config, build_only, source, commit, dirty, *,
         mode=wasm_mode,
         runner=subprocess.run,
     )
+    wasm_sha256 = hashlib.sha256(wasm).hexdigest()
     gzip6 = compress_gzip(wasm, level=6)
     compressed = compress_gzip(wasm, level=9)
-    brotli_data = compress_brotli(wasm) if write_brotli else None
+    brotli_data = compress_brotli(wasm, quality=BROTLI_PUBLISH_QUALITY) if write_brotli else None
     wasm_paths = write_wasm_assets(assets, compressed)
+    verify_wasm_assets(public, wasm_paths, wasm_sha256, 'gzip')
     brotli_paths = None
     if write_brotli and brotli_data is not None:
         brotli_paths = write_wasm_assets(assets, brotli_data, single_suffix='br')
+        verify_wasm_assets(public, brotli_paths, wasm_sha256, 'brotli')
     goroot = Path(subprocess.check_output(['go', 'env', 'GOROOT'], cwd=source, env=build_env, text=True).strip())
     runtime = (goroot/'lib/wasm/wasm_exec.js').read_bytes()
     runtime_name = 'wasm_exec.' + hashlib.sha256(runtime).hexdigest()[:12] + '.js'
     (assets/runtime_name).write_bytes(runtime)
     typeface_name = copy_typeface_assets(public, source)
-    html = r'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mila UI · VERSION</title><style>
-:root{color-scheme:light dark;--bg:#f7f5f2;--card:#ffffff;--border:#e5e1d8;--ink:#1c1b19;--muted:#6e6a62;--track:#ebe7df;--accent:#2563eb}
-@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1b1b1f;--border:#2b2b31;--ink:#ececef;--muted:#9898a2;--track:#27272d;--accent:#60a5fa}}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
-#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);transition:opacity .18s ease}
-.loader-card{width:min(360px,calc(100vw - 40px));padding:22px 24px;border-radius:14px;background:var(--card);border:1px solid var(--border);box-shadow:0 8px 30px rgba(0,0,0,.06)}
-.loader-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px}
-.loader-title{font-size:15px;font-weight:600;letter-spacing:-.01em}
-.loader-ver{font:12px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted)}
-.loader-track{height:4px;border-radius:999px;background:var(--track);overflow:hidden}
-.loader-fill{height:100%;width:0%;border-radius:999px;background:var(--accent);transition:width .12s linear}
-.loader-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;font-size:12px;color:var(--muted)}
-#loading-metric{font-variant-numeric:tabular-nums;white-space:nowrap}
-#typeface-status{margin-top:8px;font-size:12px;color:var(--muted);opacity:.85}
-#error{padding:24px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-</style><body><div id="loading" role="status" aria-live="polite"><div class="loader-card"><div class="loader-head"><span class="loader-title">Mila UI</span><span class="loader-ver">VERSION</span></div><div class="loader-track"><div id="progress-fill" class="loader-fill"></div></div><div class="loader-meta"><span id="loading-stage">Downloading component gallery…</span><span id="loading-metric">0.0 / WASM_MB MB</span></div><div id="typeface-status">Fonts: checking local system…</div></div></div><script src="assets/RUNTIME"></script><script src="assets/TYPEFACE"></script><script>
-(async () => {
-  window.milaPreview = PREVIEW_CONFIG;
-  const langParam = new URLSearchParams(location.search).get('lang');
-  const navLang = typeof navigator !== 'undefined' && typeof navigator.language === 'string' ? navigator.language : '';
-  const isZh = (langParam || navLang).toLowerCase().startsWith('zh');
-  if (document.documentElement) document.documentElement.lang = isZh ? 'zh-CN' : 'en';
-  const copy = isZh ? {
-    downloading: '正在下载组件展厅…',
-    compiling: '正在编译组件模块…',
-    starting: '正在启动渲染引擎…',
-    entering: '正在进入组件展厅…',
-    loadFailed: '组件载入失败：',
-    earlyExit: '渲染引擎在展厅就绪前退出。',
-    errorHeader: '组件展厅暂时未能载入，请刷新重试。\n',
-  } : {
-    downloading: 'Downloading component gallery…',
-    compiling: 'Compiling WebAssembly module…',
-    starting: 'Starting rendering engine…',
-    entering: 'Opening component gallery…',
-    loadFailed: 'Failed to load gallery asset: ',
-    earlyExit: 'Rendering engine exited before the gallery became ready.',
-    errorHeader: 'The component gallery could not load. Please refresh and try again.\n',
-  };
-  const storedBytes = WASM_BYTES;
-  const fillEl = document.getElementById('progress-fill');
-  const stageEl = document.getElementById('loading-stage');
-  const metricEl = document.getElementById('loading-metric');
-  if (stageEl) stageEl.textContent = copy.downloading;
-  const formatMB = bytes => (bytes / 1048576).toFixed(1);
-  const setProgress = (stage, pct, metric) => {
-    if (stageEl && stageEl.textContent !== stage) stageEl.textContent = stage;
-    const width = pct === null ? '35%' : pct.toFixed(0) + '%';
-    if (fillEl && fillEl.style.width !== width) fillEl.style.width = width;
-    if (metricEl && metric !== undefined && metricEl.textContent !== metric) metricEl.textContent = metric;
-  };
-  const cleanupLoading = () => {
-    const el = document.getElementById('loading');
-    if (el && typeof el.remove === 'function') el.remove();
-  };
-  let observer, ready = false, observing = true;
-  const stopWatching = () => {
-    if (!observing) return;
-    observing = false;
-    observer?.disconnect();
-    delete window.milaBootReady;
-  };
-  const checkReady = () => {
-    if (!observing) return;
-    const win = document.querySelector('.mygo-window');
-    if (!win || win.style.display === 'none') return;
-    ready = true;
-    stopWatching();
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(cleanupLoading);
-    else cleanupLoading();
-  };
-  window.milaBootReady = checkReady;
-  const wasmPaths = WASM_PATHS;
-  async function downloadWasm() {
-    const abort = new AbortController();
-    let next = 0;
-    async function fetchPart() {
-      const response = await fetch(wasmPaths[next++], {signal: abort.signal});
-      if (!response.ok || !response.body) throw new Error(copy.loadFailed + response.status);
-      return response.body;
-    }
-    const first = await fetchPart();
-    if (wasmPaths.length === 1) return first;
-
-    // Keep a single gzip decoder and respect backpressure across asset boundaries.
-    let reader = first.getReader();
-    return new ReadableStream({
-      async pull(controller) {
-        for (;;) {
-          const {done, value} = await reader.read();
-          if (!done) return controller.enqueue(value);
-          reader.releaseLock();
-          if (next === wasmPaths.length) return controller.close();
-          reader = (await fetchPart()).getReader();
-        }
-      },
-      cancel() { abort.abort(); },
-    });
-  }
-  async function instantiateGallery(imports) {
-    let streamBody = await downloadWasm();
-    if (streamBody && typeof TransformStream === 'function' && typeof streamBody.pipeThrough === 'function') {
-      let loaded = 0;
-      setProgress(copy.downloading, storedBytes > 0 ? 0 : null,
-                  storedBytes > 0 ? '0.0 / ' + formatMB(storedBytes) + ' MB' : '0.0 MB');
-      streamBody = streamBody.pipeThrough(new TransformStream({
-        transform(chunk, controller) {
-          loaded += chunk.byteLength;
-          const pct = storedBytes > 0 && loaded <= storedBytes ? Math.min(99, Math.round(loaded / storedBytes * 100)) : null;
-          const metric = pct === null ? `${formatMB(loaded)} MB` : `${formatMB(loaded)} / ${formatMB(storedBytes)} MB · ${pct}%`;
-          setProgress(copy.downloading, pct, metric);
-          controller.enqueue(chunk);
-        },
-        flush() {
-          const complete = storedBytes > 0 && loaded === storedBytes;
-          setProgress(copy.compiling, complete ? 100 : null,
-                      formatMB(loaded) + (complete ? ' MB · 100%' : ' MB'));
-        },
-      }));
-    }
-    // Decode the stored gzip stream independently of HTTP transport compression.
-    const source = new Response(streamBody.pipeThrough(new DecompressionStream('gzip')),
-                                {headers: {'Content-Type': 'application/wasm'}});
-    const compiled = await WebAssembly.instantiateStreaming(source, imports);
-    setProgress(copy.starting, 100);
-    return compiled;
-  }
-  try {
-    if (typeof MutationObserver === 'function') {
-      observer = new MutationObserver(checkReady);
-      observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
-    }
-    const go = new Go();
-    const [app] = await Promise.all([
-      instantiateGallery(go.importObject),
-      window.prepareMilaTypeface?.(),
-    ]);
-    setProgress(copy.entering, 100);
-    await go.run(app.instance);
-    checkReady();
-    if (!ready) throw new Error(copy.earlyExit);
-  } catch (error) {
-    stopWatching();
-    const message = document.createElement('div');
-    message.id = 'error';
-    message.textContent = copy.errorHeader + error;
-    document.body.replaceChildren(message);
-  }
-})();
-</script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('TYPEFACE', typeface_name).replace('WASM_BYTES', str(len(compressed))).replace('WASM_MB', f'{len(compressed)/1048576:.1f}').replace('WASM_PATHS', json.dumps(wasm_paths))
-    boot_config = json.dumps({'version': version, 'commit': commit}).replace('<', r'\u003c')
-    html = html.replace('PREVIEW_CONFIG', boot_config)
-    (public/'index.html').write_text(html)
+    canonical_url = (config.get('main_url') or DEFAULT_SITE_URL).rstrip('/') + '/'
+    catalog_counts = write_catalog_artifacts(public, source, site_url=canonical_url, env=env)
+    html = render_index_html(
+        source_root=source,
+        version=version,
+        commit=commit,
+        runtime_name=runtime_name,
+        typeface_name=typeface_name,
+        wasm_raw_bytes=len(wasm),
+        gzip_bytes=len(compressed),
+        wasm_paths=wasm_paths,
+        brotli_bytes=len(brotli_data) if brotli_data is not None else 0,
+        brotli_paths=brotli_paths,
+        catalog_counts=catalog_counts,
+        canonical_url=canonical_url,
+    )
+    (public/'index.html').write_text(html, encoding='utf-8')
+    has_single_brotli = bool(brotli_paths and len(brotli_paths) == 1)
+    primary_download_bytes = len(brotli_data) if has_single_brotli else len(compressed)
     info = {
         'version': version,
         'build_number': build_number,
         'commit': commit,
         'built_at': now.isoformat(),
         'scope': 'components-only',
-        'wasm_sha256': hashlib.sha256(wasm).hexdigest(),
+        'wasm_sha256': wasm_sha256,
         'wasm_bytes': len(wasm),
         'wasm_gzip6_bytes': len(gzip6),
+        'wasm_gzip9_bytes': len(compressed),
         'wasm_brotli_bytes': len(brotli_data) if brotli_data is not None else None,
         'wasm_build_mode': wasm_mode,
-        'download_bytes': len(compressed),
+        'download_bytes': primary_download_bytes,
         'working_tree_dirty': dirty,
         'interface_font': 'geist-noto-sc',
+        'catalog': catalog_counts,
     }
     if brotli_paths is not None:
         info['wasm_brotli_paths'] = brotli_paths
     (public/'version.json').write_text(json.dumps(info, indent=2)+'\n')
     if not build_only:
         (record/'version.json').write_text(json.dumps(info, indent=2)+'\n')
-    (public/'_headers').write_text('/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/version.json\n  Cache-Control: no-store\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n')
+    (public/'_headers').write_text(render_pages_headers(has_single_brotli))
     (record/'README.md').write_text('Mila UI preview '+version+'. Source and version metadata are persistent. Published payload/compiler scratch are reclaimed by the owning build job; deployment.json retains the immutable URL and hashes. Explicit --build-only output is retained as a requested local artifact.\n')
     brotli_note = f'; {len(brotli_data)} brotli bytes' if brotli_data is not None else ''
-    print('Built:', len(wasm), 'Wasm bytes;', len(gzip6), 'gzip-6 bytes;', len(compressed), 'download bytes' + brotli_note, flush=True)
+    print('Built:', len(wasm), 'Wasm bytes;', len(gzip6), 'gzip-6 bytes;', len(compressed), 'gzip-9 bytes' + brotli_note, flush=True)
     return public, record, info
 
 
@@ -606,14 +574,22 @@ def _upload_and_deploy(config, publish_main, destination, public, record, info):
     if publish_main:
         verify_main_source(commit)
     deployment = api(target+'/deployments', token, 'POST', b''.join(parts), 'multipart/form-data; boundary='+boundary)
-    deployment_path = target+'/deployments/'+deployment['id']
+    deployment_id = deployment['id']
+    print('Deployment:', deployment_id, flush=True)
+    deployment_path = target+'/deployments/'+deployment_id
     status = None
+    not_found_retries = 0
     for attempt in range(15):
         if attempt:
             time.sleep(1)
         try:
             deployment = api(deployment_path, token)
         except (RuntimeError, OSError, http.client.IncompleteRead) as error:
+            if (isinstance(error, PagesHTTPError) and error.status == 404
+                    and DEPLOY_NOT_FOUND_CODE in error.codes
+                    and not_found_retries < DEPLOY_NOT_FOUND_RETRIES and attempt < 14):
+                not_found_retries += 1
+                continue
             if attempt == 14 or not is_transient_pages_error(error):
                 raise
             continue
