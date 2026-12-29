@@ -136,3 +136,67 @@ func TestFloatRevealDisabledBeforeRelease(t *testing.T) {
 		t.Fatal("revealed disabled password")
 	}
 }
+
+func TestPasswordHeldEnter(t *testing.T) {
+	visible := ui.NewSignal(true)
+	value := ui.NewSignal("secret")
+
+	h := testkit.New(t, func() {
+		floatinput.Input(value, floatinput.Options{
+			Label:    prop.Str("Secret"),
+			Password: true,
+			Reveal:   visible,
+		})
+	})
+
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	h.KeyPress(0, ui.KeyEnter)
+	if visible.Peek() {
+		t.Fatal("hide failed on initial Enter")
+	}
+
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if visible.Peek() {
+		t.Fatal("held Enter repeat revealed password again")
+	}
+	h.Key(0, ui.KeyEnter)
+	if !visible.Peek() {
+		t.Fatal("fresh Enter did not reveal password")
+	}
+}
+
+func TestPasswordHostHideDuringPress(t *testing.T) {
+	r := ui.NewSignal(true)
+	v := ui.NewSignal("pass")
+
+	h := testkit.New(t, func() {
+		floatinput.Input(v, floatinput.Options{
+			Password: true,
+			Reveal:   r,
+		})
+	}, testkit.WithSize(360, 140))
+
+	h.SetLocale("en")
+	p := h.MustAccessByRole(
+		ui.RoleButton, "Hide password",
+	).Bounds.Center()
+
+	h.Press(p, 0)
+	r.Set(false)
+	h.Frame()
+	h.Release(p)
+
+	if r.Peek() {
+		t.Fatal("Hide revealed the password")
+	}
+	h.ClickAt(p)
+	if !r.Peek() {
+		t.Fatal("fresh click did not reveal password")
+	}
+	h.ClickAt(p)
+	if r.Peek() {
+		t.Fatal("second click did not hide password")
+	}
+}
