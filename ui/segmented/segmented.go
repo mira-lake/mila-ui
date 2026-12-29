@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -72,8 +71,9 @@ type Options struct {
 	Vertical bool
 	// Round shapes the outer track and active thumb as full capsules.
 	Round bool
-	// Recessed darkens the surface beneath the track. Enable it on cards
-	// that match the default track color.
+	// Recessed darkens the track on cards that share its default Surface.Base
+	// color. Leave it off on Surface.Canvas and flat settings rows. Pure black
+	// keeps the default track and interaction colors.
 	Recessed bool
 	// IconOnly hides visible labels on segments that supply an Icon, keeping Label for accessibility and tooltip.
 	IconOnly bool
@@ -428,12 +428,14 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		thumbCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			radius := innerRadiusFor(tok, o.Size, o.Round)
-			trackBg := p.Theme().Resolve(tok.Surface.Base)
+			var trackBg s.Color
 			if o.Recessed {
 				// Resolve both layers in the same paint pass, including native theme changes.
 				var wash s.Color
-				wash, trackBg = themerecipe.SegmentedRecess(tok, trackBg)
+				wash, trackBg, _, _, _ = tok.SegmentedRecess()
 				p.Fill(r, wash, theme.OuterRadius(radius, theme.SpaceMicro))
+			} else {
+				trackBg = p.Theme().Resolve(tok.Surface.Base)
 			}
 			stillNow := stillReader.Peek()
 			motionState.paintThumb(p, r, tok, trackBg, selection.peek(), radius, stillNow, thumbDimmed.Peek())
