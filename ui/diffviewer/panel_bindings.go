@@ -120,6 +120,7 @@ func (v *viewer) install() {
 	hunk := d.RenderHunkActions
 	d.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
 		register(v.panels.find, f)
+		v.independentInput(bar)
 		if find := v.panels.host.find; find != nil {
 			find(bar, f)
 			return
@@ -128,6 +129,7 @@ func (v *viewer) install() {
 	}
 	d.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
 		register(v.panels.line, g)
+		v.independentInput(bar)
 		if line := v.panels.host.line; line != nil {
 			line(bar, g)
 			return
@@ -155,20 +157,8 @@ func (v *viewer) install() {
 	}
 	if render := v.panels.host.annotation; render != nil {
 		d.RenderAnnotation = func(a editor.DiffAnnotation) {
-			// The native diff hosts annotations inside the editor subtree.
-			// Their text clients own independent compositions. Focus can
-			// leave and return between two presented frames.
-			slot := ui.Box().Style(s.Size(s.Fill)).OnFocusLeave(func() { v.composing = false })
-			mount.ObserveInput(slot, func(ev ui.InputEvent) {
-				if ev.Kind == ui.InputCompose {
-					v.composing = false
-				}
-			})
-			ui.Watch(slot.FocusWithin, func(in, _ bool) {
-				if in {
-					v.composing = false
-				}
-			})
+			slot := ui.Box().Style(s.Size(s.Fill))
+			v.independentInput(slot)
 			slot.Children(func() { render(a) })
 		}
 	}
@@ -231,11 +221,33 @@ func (v *viewer) panel(bar ui.Element, key string, build func()) {
 	})
 }
 
-// Focus can move to the divider or a tool inside the same native view
-// without a focus-leave event or an empty composition.
+// Panels and annotations share the native input subtree but own their
+// compositions. Focus can leave and return between presented frames.
+func (v *viewer) independentInput(slot ui.Element) {
+	slot.OnFocusLeave(func() { v.composing = false })
+	mount.ObserveInput(slot, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputCompose {
+			v.composing = false
+		}
+	})
+	ui.Watch(slot.FocusWithin, func(in, _ bool) {
+		if in {
+			v.composing = false
+		}
+	})
+}
+
+// The divider and the other pane can take focus without leaving the view.
 func (v *viewer) checkComposition() {
-	if v.composing && (!v.d.Editable || v.d.ActiveSide() != editor.DiffNew ||
-		v.d.BarOpen() || !v.c.FocusTakesText()) {
+	if !v.composing {
+		return
+	}
+	d := v.d
+	editable := d.Editable
+	if v.composeSide == editor.DiffOld {
+		editable = d.Layout == editor.DiffSplit && d.EditableOriginal
+	}
+	if !editable || d.ActiveSide() != v.composeSide || !v.c.FocusTakesText() {
 		v.composing = false
 	}
 }
@@ -288,6 +300,7 @@ func (v *viewer) bindPanels(input ui.Element, size ui.Reader[ui.Size]) {
 	mount.ObserveInput(input, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputCompose:
+			v.composeSide = v.d.ActiveSide()
 			v.composing = ev.Text != ""
 			v.checkComposition()
 		case ui.InputText:

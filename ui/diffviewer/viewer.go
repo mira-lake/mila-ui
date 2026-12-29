@@ -138,6 +138,7 @@ type viewer struct {
 	nav            *ui.Signal[*diffviewercore.HunkNav]
 	panels         panels
 	composing      bool
+	composeSide    editor.DiffSide
 	hunk           hunkOverlay
 	release        func()
 }

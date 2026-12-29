@@ -442,3 +442,44 @@ func TestCustomNativeHunkControlsRetirePress(t *testing.T) {
 		})
 	}
 }
+
+func TestDiffBodyCompositionEndsOnReplacement(t *testing.T) {
+	for _, tc := range []struct {
+		pane string
+		find bool
+	}{{"Old text", false}, {"Old text", true}, {"New text", true}} {
+		name := tc.pane
+		if tc.find {
+			name += " with find"
+		}
+		t.Run(name, func(t *testing.T) {
+			rev := ui.NewSignal(uint64(0))
+			d := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("new"), EditableOriginal: true, Editable: tc.pane == "New text"}
+			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 210, Revision: rev.Get}) }, 720, 340)
+			tt.SetLocale("en")
+			focusNativeCode(t, tt, tc.pane)
+			if tc.find {
+				tt.Key(ui.Cmd, ui.KeyF)
+				tt.Frame()
+				focusNativeCode(t, tt, tc.pane)
+			}
+			side := &d.Old
+			if tc.pane == "New text" {
+				side = &d.New
+			}
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Compose("候", 1)
+			tt.Frame()
+			if (*side).String() != "候" || d.BarOpen() != tc.find {
+				t.Fatalf("preedit %q, panel open %v", (*side).String(), d.BarOpen())
+			}
+			*side = editor.NewBuffer("replacement")
+			rev.Set(1)
+			tt.Frame()
+			tt.Type("late")
+			if got := (*side).String(); got != "replacement" {
+				t.Fatalf("commit crossed documents: %q", got)
+			}
+		})
+	}
+}
