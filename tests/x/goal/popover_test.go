@@ -208,3 +208,27 @@ func TestGoalKeyboardCancelRestoresFocus(t *testing.T) {
 		t.Fatal("cancel did not return focus to the stopped goal")
 	}
 }
+
+func TestGoalPendingMemoCannotCancel(t *testing.T) {
+	var state goal.State
+	var replace func()
+	calls := 0
+	h := testkit.NewDeferred(t, func() {
+		first, source := ui.NewAsyncSource[goal.Status]()
+		source.Resolve(goal.Active)
+		second, _ := ui.NewAsyncSource[goal.Status]()
+		current := ui.NewSignal(first)
+		replace = func() { current.Set(second) }
+		status := ui.NewMemo(func() goal.Status { return current.Get().Get() })
+		goal.Popover(&state, goal.Options{Status: status.Get, OnCancel: func() { calls++ }})
+	}, 640, 480)
+	h.MustClick("Goal")
+	replace()
+	h.Frame()
+	if _, ok := h.AccessNamed("Cancel goal"); ok {
+		h.MustClick("Cancel goal")
+	}
+	if calls != 0 {
+		t.Fatal("cancelled previous goal")
+	}
+}

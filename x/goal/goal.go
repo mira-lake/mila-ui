@@ -158,7 +158,14 @@ func Popover(state *State, o Options) ui.Element {
 				return
 			}
 			renderGoal(state, o, st, gate.Tokens, func() bool {
-				return state.open == open && ui.Untrack(func() Status { return readGoalStatus(o.Status) }) == st && !gate.InputBlocked()
+				if state.open != open || gate.InputBlocked() {
+					return false
+				}
+				matches := false
+				pending := ui.Untrack(func() bool {
+					return ui.IsPending(func() { matches = readGoalStatus(o.Status) == st })
+				})
+				return matches && !pending
 			})
 		})
 	})
