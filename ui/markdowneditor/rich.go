@@ -205,6 +205,15 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 	}).Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).FocusRing(false).
 		Label(func() string { return v.editorLabel("Label") })
 	v.input = el
+	if v.revealCaret {
+		v.revealCaret = false
+		readers.Untrack(func() {
+			_, caret := doc.Selection()
+			if caret > 0 {
+				doc.ScrollToParagraph(doc.Text().Slice(0, caret).ParagraphCount()-1, 0)
+			}
+		})
+	}
 	clearMark()
 	// A mark can replace a selection in the same input event. Once the
 	// event settles, any further document or selection change ends that

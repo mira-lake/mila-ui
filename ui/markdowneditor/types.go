@@ -167,6 +167,7 @@ type State struct {
 	richSnapshotRaw       string
 	richSnapshotText      richtext.Text
 	blocks                []sourceBlock
+	revealCaret           bool
 	syncedRichVer         uint64
 	cachedRichVer         uint64
 	cachedRichMD          string

@@ -36,6 +36,7 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.doc = richtext.NewDocument(richtext.Text{})
 	s.richSnapshotText = richtext.Text{}
 	s.richSnapshotRaw = ""
+	s.revealCaret = false
 	s.blocks = nil
 	s.sourceSnapshotRaw = ""
 	s.sourceSnapshot = sourceKey{}
@@ -220,6 +221,7 @@ func (s *State) SetMode(mode Mode) {
 		if generation != s.generation || s.mode != ModeSource {
 			return
 		}
+		s.revealCaret = true
 		s.sourceSnapshotRaw = s.sourceMarkdown()
 		s.sourceSnapshot = sourceIdentity(s.sourceState.Buffer)
 		s.lastSourceVersion = s.sourceSnapshot.version

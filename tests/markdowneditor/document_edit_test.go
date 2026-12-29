@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestUntouchedMarkdownBlocks(t *testing.T) {
@@ -27,6 +28,38 @@ func TestUntouchedMarkdownBlocks(t *testing.T) {
 		if want, got := "A"+strings.Replace(raw, "Last", "LastB", 1), s.Markdown(); got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
+	}
+}
+
+func TestRichCaretAfterSourceChange(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMarkdown("# First\n\nsecond")
+	d := s.Document()
+	d.SetSelection(12, 12)
+	d.InsertText("!")
+	s.SetMode(markdowneditor.ModeSource)
+	s.SourceState().Select(2, 2)
+	s.SourceState().Insert("XY")
+	s.SetMode(markdowneditor.ModeRich)
+	if a, b := s.Document().Selection(); a != 15 || b != 15 {
+		t.Fatalf("selection %d..%d", a, b)
+	}
+}
+
+func TestRichCaretVisibleAfterSourceChange(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMarkdown(strings.Repeat("line\n\n", 50) + "end")
+	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{}, 900, 440)
+	doc := s.Document()
+	end := doc.Text().Len()
+	doc.SetSelection(end, end)
+	s.SetMode(markdowneditor.ModeSource)
+	tt.Frame()
+	s.SourceState().Insert("xy")
+	s.SetMode(markdowneditor.ModeRich)
+	settleFrames(tt, 8)
+	if _, ok := s.Document().CaretRect(); !ok {
+		t.Fatal("restored caret outside the viewport")
 	}
 }
 

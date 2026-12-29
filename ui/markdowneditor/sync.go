@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -97,13 +98,20 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 	initial := richtext.NewDocument(richtext.ParseMarkdown(body))
 	initial.IdentifyParagraphs(func() string { return ids.next() })
 	parsed := ui.Untrack(initial.Text)
+	var anchor, caret int
+	if doc.Version() == s.syncedRichVer {
+		anchor, caret = doc.Selection()
+	}
+	if anchor != 0 || caret != 0 {
+		anchor, caret = remapSelection(doc.Text().String(), parsed.String(), anchor, caret)
+	}
 	wantVer := doc.Version() + 1
 	doc.SetText(parsed)
 	if !current() {
 		return false
 	}
 	if doc.Version() == wantVer {
-		doc.SetSelection(0, 0)
+		doc.SetSelection(anchor, caret)
 		if !current() {
 			return false
 		}
@@ -356,4 +364,42 @@ func (s *State) ensureCounts() {
 	s.countsMode = mode
 	s.countsVersion = ver
 	s.countsBuf = s.sourceState.Buffer
+}
+
+// Keep selection endpoints in unchanged text when a source edit shifts
+// the rich document. Inside the replaced span, keep the relative offset.
+func remapSelection(before, after string, anchor, caret int) (int, int) {
+	prefix := 0
+	for len(before) > 0 && len(after) > 0 {
+		a, n := utf8.DecodeRuneInString(before)
+		b, m := utf8.DecodeRuneInString(after)
+		if a != b {
+			break
+		}
+		prefix++
+		before, after = before[n:], after[m:]
+	}
+	oldEnd := prefix + utf8.RuneCountInString(before)
+	newEnd := prefix + utf8.RuneCountInString(after)
+	delta := newEnd - oldEnd
+	for len(before) > 0 && len(after) > 0 {
+		a, n := utf8.DecodeLastRuneInString(before)
+		b, m := utf8.DecodeLastRuneInString(after)
+		if a != b {
+			break
+		}
+		oldEnd--
+		newEnd--
+		before, after = before[:len(before)-n], after[:len(after)-m]
+	}
+	move := func(pos int) int {
+		if pos <= prefix {
+			return pos
+		}
+		if pos >= oldEnd {
+			return pos + delta
+		}
+		return min(pos, newEnd)
+	}
+	return move(anchor), move(caret)
 }
