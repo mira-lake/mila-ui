@@ -366,28 +366,21 @@ func BarMarkCorners(mode BarMode, horizontal, segmented bool, value float64, ser
 	return BarCornerMask{}
 }
 
-// BarPointerCoords converts plot-local pointer coordinates into normalized
-// (category, value) fractions for vertical or horizontal bar charts.
-func BarPointerCoords(ptrX, ptrY, boundsW, boundsH float32, horizontal bool) (ptrCat, ptrVal float32) {
-	if boundsW <= 0 || boundsH <= 0 {
-		return -1, -1
-	}
+// BarMarkBox projects the current spans into the device-aligned rectangle
+// used for both painting and pointer inspection.
+func BarMarkBox(r Rect, x, y Span, horizontal bool, scale float32) Rect {
+	box := Rect{X: PlotX(r, min(x.Lo, x.Hi)), Y: PlotY(r, max(y.Lo, y.Hi)), W: r.W * (max(x.Lo, x.Hi) - min(x.Lo, x.Hi)), H: r.H * (max(y.Lo, y.Hi) - min(y.Lo, y.Hi))}
+	// Rasterization rounds both edges independently. Keep a subpixel
+	// category in the pixel containing its center, even on a dense grid.
+	start, span := &box.X, &box.W
 	if horizontal {
-		return ptrY / boundsH, ptrX / boundsW
+		start, span = &box.Y, &box.H
 	}
-	return ptrX / boundsW, 1 - ptrY/boundsH
-}
-
-// HitTestBarMark reports whether normalized pointer coordinates fall inside one bar mark.
-func HitTestBarMark(ptrCat, ptrVal float32, category, numeric Span, isZeroHairline bool) bool {
-	if isZeroHairline {
-		return false
+	if *span > 0 && *span*scale < 1 {
+		*start = float32(math.Floor(float64((*start+*span/2)*scale))) / scale
+		*span = 1 / scale
 	}
-	catLo, catHi := min(category.Lo, category.Hi), max(category.Lo, category.Hi)
-	valLo, valHi := min(numeric.Lo, numeric.Hi), max(numeric.Lo, numeric.Hi)
-	return valHi > valLo &&
-		ptrCat >= catLo && ptrCat <= catHi &&
-		ptrVal >= valLo && ptrVal <= valHi
+	return box
 }
 
 // BarHighlightBand computes the subtle selection backdrop rectangle behind one category.

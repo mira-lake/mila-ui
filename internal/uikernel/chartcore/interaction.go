@@ -186,6 +186,7 @@ func (p *PlotPointer) release(hit string, activatable bool) string {
 
 // TrendSelectInput collects frame input events for line and area inspection.
 type TrendSelectInput struct {
+	MarkHit       int // One-based painted category, or zero for nearest-point selection.
 	Unordered     bool
 	Interactive   bool
 	Over          bool
@@ -249,7 +250,10 @@ func StepTrendSelection(
 	pressed := in.Pressed && in.PressedInside && allowPress
 	hit := -1
 	if allowPress && in.Over && in.Width > 0 && (in.Moved || pressed || clicked) {
-		hit = nearestPainted(xs, in.LocalX/in.Width, in.Unordered)
+		hit = in.MarkHit - 1
+		if hit < 0 || hit >= n {
+			hit = nearestPainted(xs, in.LocalX/in.Width, in.Unordered)
+		}
 	}
 	switch {
 	case keyboard:
@@ -283,6 +287,7 @@ type BarSelectState struct {
 
 // BarSelectInput collects frame input events for bar category inspection.
 type BarSelectInput struct {
+	MarkHit       int // One-based painted category, or zero for nearest-point selection.
 	Unordered     bool
 	Rebound       bool
 	CategoriesRev uint64
@@ -333,7 +338,7 @@ func StepBarSelection(
 	}
 	allowed := in.Interactive && !st.Canceled
 	res := StepTrendSelection(&st.PlotPointer, selected, positions, idAt, TrendSelectInput{
-		Interactive: in.Interactive, Unordered: in.Unordered, Over: in.Over, Moved: in.Moved,
+		MarkHit: in.MarkHit, Interactive: in.Interactive, Unordered: in.Unordered, Over: in.Over, Moved: in.Moved,
 		Held: in.Held, Pressed: in.Pressed, PressedInside: in.PressedInside, Clicked: in.Clicked,
 		LocalX: pos, Width: extent, Key: in.Key, Activatable: in.Activatable,
 	})

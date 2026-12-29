@@ -2,6 +2,7 @@ package chart
 
 import (
 	"math"
+	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -40,8 +41,8 @@ func (m *sparklinePaint) draw(p *ui.Painter, guard *plotMotion, r ui.Rect, o Spa
 	}
 	p.Clip(r, 0, func() {
 		if o.Kind == SparklineBar {
-			m.movingBars = dq < 1 && !m.core.Enter
 			m.drawBars(p, r, o, primary, negColor, selected, dq, colors)
+			m.unorderedBars = dq < 1 && !m.core.Enter && !slices.IsSorted(m.core.Samples.Xs)
 		} else {
 			m.drawLine(p, r, o, curve, primary, lineWash, selected, hasDiverging, dq, cq, colors)
 		}

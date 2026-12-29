@@ -679,7 +679,6 @@ func renderSegmentedMenuOption(
 		geom := ctx.slotStyle(opt, st, tok, minW)
 		return s.Of(
 			geom,
-			s.Overflow(s.Clip),
 			s.Align(s.Stretch),
 			s.Gap(0),
 			s.Background(s.Transparent),
@@ -706,6 +705,7 @@ func (ctx *optionContext) slotStyle(opt SegmentOption, st *segmentedMeasureStyle
 		flexAttr = s.NoShrink(true)
 	}
 	return s.Of(
+		s.Overflow(s.Clip),
 		s.MaxWidth(s.Percent(100)),
 		s.MinHeight(o.Size.Height()),
 		s.Radius(radius),

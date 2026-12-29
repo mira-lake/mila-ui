@@ -101,6 +101,8 @@ func mountBarLegendWithTable(c *ui.Context, o LegendOptions, tableFor func(ui.Re
 	var group barLegendGroup
 	if o.Inspection != nil {
 		group = barWindowTooltipFor(c).registerLegend(insp, root, tableMemo)
+	} else {
+		ui.OnCleanup(func() { insp.releaseOwner(ownerID) })
 	}
 
 	var (
@@ -109,13 +111,8 @@ func mountBarLegendWithTable(c *ui.Context, o LegendOptions, tableFor func(ui.Re
 	)
 
 	ui.Watch(tableMemo.Get, func(table, previous *barStatusTable) {
-		if previous == nil && group != nil && insp.pinOwner == 0 && insp.pinnedPeek() != "" {
-			// A retained pin may belong to a sibling mounted later in this pass.
-			c.Post(func() {
-				if root.Valid() && group[root] != nil {
-					insp.reconcile(ownerID, tableMemo.Peek().index, group)
-				}
-			})
+		if previous == nil && group != nil {
+			group.reconcileLater(c, insp)
 			return
 		}
 		insp.reconcile(ownerID, table.index, group)
@@ -129,11 +126,6 @@ func mountBarLegendWithTable(c *ui.Context, o LegendOptions, tableFor func(ui.Re
 			insp.setLegendHover(ownerID, hoveredID)
 			insp.setLegendFocus(ownerID, focusedID)
 		}
-	})
-
-	ui.OnCleanup(func() {
-
-		insp.releaseOwner(ownerID)
 	})
 
 	// Scope Escape strictly to this legend root and only while a legend

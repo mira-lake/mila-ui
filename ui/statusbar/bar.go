@@ -277,16 +277,15 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		}
 
 		hoverIdx := -1
-		if avail && ptrOver && !hoverSuspended {
+		if avail && ptrOver {
 			hoverIdx = geom.At(ptrPos.X, ptrPos.Y)
 		}
 
-		if dismissed >= 0 {
-			if dismissed == hoverIdx {
-				hoverIdx = -1
-			} else if avail {
-				dismissedHover.Set(-1)
-			}
+		if dismissed >= 0 && dismissed != hoverIdx && avail {
+			dismissedHover.Set(-1)
+		}
+		if hoverSuspended || dismissed == hoverIdx {
+			hoverIdx = -1
 		}
 
 		focusIdx := -1
