@@ -206,8 +206,11 @@ func (s *State) releaseFileSource() {
 	if bound {
 		// Keep the caller's files and live attempts. A late receipt can still
 		// finish on its own state, without notifying the retired composer.
-		// An active checkout still needs to detect host takeover while hidden.
-		release := (s.closed || !s.HasActiveCheckout()) && s.ownsSelection(old)
+		// Hidden drafts still need their source to restore a parked selection.
+		parked := s.HasActiveCheckout() || slices.ContainsFunc(s.tray.draftBox.slots, func(slot draftSlotRecord) bool {
+			return slot.fileStash.files == old && slot.fileStash.stashID != 0
+		})
+		release := (s.closed || !parked) && s.ownsSelection(old)
 		dropzonecore.BindDraft(old, &s.att.detachedRules, nil, nil, release)
 	}
 	s.orch.activeFiles = nil
