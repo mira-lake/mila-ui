@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -91,12 +92,17 @@ func (m *message) composite(custom func()) {
 		})
 
 		cropped := ui.NewMemo(func() bool { return geometry.Get().overflow && (!m.expanded.Get() || !anim.Settled()) })
+		probe := paintutil.DisabledProbe(content)
 		ui.Watch(cropped.Get, func(inert, _ bool) {
-			if inert && toggle.Valid() && content.Valid() && content.FocusWithin() {
+			if !inert {
+				return
+			}
+			if toggle.Valid() && content.Valid() && content.FocusWithin() {
 				toggle.Focus()
 			}
+			mount.CancelPress(content, probe)
 		})
-		content.IgnoreInput(cropped.Get).AccessHidden(cropped.Get).DimDisabled(false).Disabled(cropped.Get)
+		content.IgnoreInput(cropped.Get).AccessHidden(cropped.Get)
 		if custom == nil {
 			root.Label(func() string {
 				if cropped.Get() {

@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
@@ -115,5 +116,29 @@ func TestContentReleaseAfterCollapse(t *testing.T) {
 	h.Release(p)
 	if calls != 0 {
 		t.Fatal("collapsed content received stale click")
+	}
+}
+
+func TestPreviewRetainsButtonColor(t *testing.T) {
+	expanded := ui.NewSignal(true)
+	var run ui.Element
+	h := testkit.New(t, func() {
+		speechbubble.Bubble(speechbubble.Options{PreviewLines: 3, Expanded: expanded, Content: func() {
+			run = button.Button("Run", button.Options{Style: button.Style{Variant: button.Primary}}).Style(s.Size(120, 32))
+			ui.Box().Style(s.Size(100, 150))
+		}})
+	}, testkit.WithMode(theme.AppearanceLight), testkit.WithSize(400, 420), testkit.WithReduceMotion(false))
+	h.Advance(time.Second)
+	x, y := int(run.Bounds().X)+10, int(run.Bounds().Y)+12
+	want := h.Image().RGBAAt(x, y)
+	expanded.Set(false)
+	h.Advance(time.Second)
+	if got := h.Image().RGBAAt(x, y); got != want {
+		t.Errorf("preview button color %v, want %v", got, want)
+	}
+	expanded.Set(true)
+	h.SettleFrames(2)
+	if got := h.Image().RGBAAt(x, y); got != want {
+		t.Errorf("expanding button color %v, want %v", got, want)
 	}
 }

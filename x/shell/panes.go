@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
@@ -211,7 +212,13 @@ func renderWorkbenchSidePane(
 					return s.Of(s.Width(s.Fill), s.Height(s.Fill))
 				}),
 			)
-		ctrl.ApplyContent(layer).DimDisabled(false).Disabled(func() bool { return !ctrl.Frame().Get().Open })
+		ctrl.ApplyContent(layer)
+		probe := paintutil.DisabledProbe(layer)
+		readers.WatchBool(func() bool { return ctrl.Frame().Get().Open }, func(open, wasOpen bool) {
+			if wasOpen && !open {
+				mount.CancelPress(layer, probe)
+			}
+		})
 
 		layer.Children(func() {
 			content := ui.Column().

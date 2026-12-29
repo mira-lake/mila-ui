@@ -7,6 +7,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/shell"
 )
 
@@ -282,5 +284,30 @@ func TestPaneReleaseAfterReopen(t *testing.T) {
 				t.Fatal("fresh click did not reach reopened pane")
 			}
 		})
+	}
+}
+
+func TestClosingPaneRetainsButtonTint(t *testing.T) {
+	closed := ui.NewSignal(false)
+	var run ui.Element
+	h := testkit.New(t, func() {
+		shell.Layout(shell.Options{Width: 960, NavigationClosed: closed.Get}, shell.Slots{Navigation: func() {
+			run = button.Button("Run", button.Options{Style: button.Style{Variant: button.Primary}}).Style(s.Size(120, 32))
+		}}).Style(s.Height(400))
+	}, testkit.WithMode(theme.AppearanceLight), testkit.WithSize(960, 400), testkit.WithReduceMotion(false))
+	h.SettleFrames(20)
+	r := run.Bounds()
+	closed.Set(true)
+	h.Frame()
+	img := h.Image()
+	tint := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			pixel := img.RGBAAt(x, y)
+			tint += int(pixel.B) - int(pixel.R)
+		}
+	}
+	if tint <= 0 {
+		t.Errorf("closing pane lost primary tint: %d in %v, now %v", tint, r, run.Bounds())
 	}
 }

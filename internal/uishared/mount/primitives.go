@@ -16,6 +16,14 @@ var busyShieldStyle = s.Of(
 	s.ZIndex(100),
 )
 
+// CancelPress uses a disabled probe to preserve an existing lockout.
+// IgnoreInput alone leaves native capture active until release.
+func CancelPress(el, probe ui.Element) {
+	if el.Valid() && probe.Valid() && !paintutil.DisabledNow(el, probe) {
+		el.Disabled(true).Disabled(false)
+	}
+}
+
 // BindLockout wires lockout and optional busy accessibility semantics onto el
 // without installing a reactive el.Disabled binding. locked controls the input
 // shield, focus removal, TabStop suppression, key suppression, and release
@@ -59,12 +67,7 @@ func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key)
 		}
 		// A popup may have consumed the press without a release or cancel.
 		pointerPressed.Set(false)
-		if !paintutil.DisabledNow(el, disSentinel) {
-			// Disabled synchronously cancels native capture. Restore the
-			// enabled state in this turn, before the caller's reactive
-			// bindings run. IgnoreInput alone would still allow a click.
-			el.Disabled(true).Disabled(false)
-		}
+		CancelPress(el, disSentinel)
 	}
 	el.OnPointer(func(ev ui.PointerEvent) {
 		if !*alive {
