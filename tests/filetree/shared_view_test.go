@@ -316,7 +316,7 @@ func TestOffscreenRenameSkipsTab(t *testing.T) {
 		ui.Button("After")
 	}, testkit.WithSize(340, 240), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
-	h.ClickAt(ui.Point{X: 100, Y: 14})
+	h.ClickAt(h.MustAccessByRole(ui.RoleTreeItem, st.Nodes[0].Name).Bounds.Center())
 	h.Key(0, ui.KeyF2)
 	h.Frame()
 	if !h.Focused("Name") {
@@ -343,7 +343,7 @@ func TestScrolledRenameReleasesInput(t *testing.T) {
 		filetree.FileTree(st, filetree.Options{HideHeader: true, Height: 180, OnAction: func(q filetree.FileTreeActionRequest) { name = q.Name }})
 	}, testkit.WithSize(340, 240), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
-	h.ClickAt(ui.Point{X: 100, Y: 14})
+	h.ClickAt(h.MustAccessByRole(ui.RoleTreeItem, st.Nodes[0].Name).Bounds.Center())
 	h.Key(0, ui.KeyF2)
 	h.Frame()
 	if !h.Focused("Name") {
@@ -380,7 +380,9 @@ func TestRenameFocusStaysWithInitiatingTree(t *testing.T) {
 			filetree.FileTree(st, filetree.Options{HideHeader: true, Height: 180, OnAction: func(filetree.FileTreeActionRequest) { submitted = i }})
 		}
 	}, testkit.WithSize(340, 420))
-	h.ClickAt(ui.Point{X: 100, Y: 195})
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyHome)
 	h.Key(0, ui.KeyF2)
 	h.Frame()
 	h.Type("draft")
