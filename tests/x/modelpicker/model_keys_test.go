@@ -52,6 +52,12 @@ func TestSearchRowNavigationMovesFocus(t *testing.T) {
 	})
 	h.keys(ui.KeyTab, ui.KeyEnter, ui.KeyTab, ui.KeyEnter)
 	h.Type("m")
+	h.keys(ui.KeyDown, ui.KeyUp)
+	h.Type("0")
+	if s.Query != "m0" {
+		t.Fatalf("navigation left search: %q", s.Query)
+	}
+	h.Key(0, ui.KeyBackspace)
 	h.keys(ui.KeyTab, ui.KeyTab)
 	row := func(v string) ui.AccessInfo {
 		return h.MustAccessByRole(ui.RoleListItem, v)

@@ -121,7 +121,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 			highlight.Set(id)
 			if btn := buttons[id]; btn.Valid() {
 				if rail.FocusWithin() && !eb.ctx.FocusTakesText() {
-					btn.Focus(ui.FocusOptions{FocusVisible: true})
+					btn.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
 				}
 				// An embedded panel can itself be clipped by the page.
 				btn.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: eb.picker})
@@ -225,7 +225,7 @@ func renderExecutionSearch(eb *execBinding, placeholder func() string, submit fu
 		if eb.o.OnSearchInput != nil {
 			eb.o.OnSearchInput(inp)
 		}
-		inp.OnKey(func(k ui.KeyEvent) bool { return k.Key == ui.KeyEnter && mount.RepeatActivation(k) })
+		inp.OnKey(mount.RepeatEnter)
 		inp.OnTextKey(func(k ui.TextKey) bool {
 			return k.Key == ui.KeyEnter && keys.Composing(k)
 		}).OnSubmit(func() {
@@ -621,6 +621,9 @@ func renderExecutionModelList(
 							toggle()
 						}
 					}).OnKey(func(k ui.KeyEvent) bool {
+						if mount.RepeatActivation(k) {
+							return true
+						}
 						if k.Key == ui.KeyEnter && k.Mods == 0 {
 							toggle()
 							return true
