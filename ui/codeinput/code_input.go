@@ -127,7 +127,7 @@ func (cs *codeSession) focusAndSelect(target int, reselect bool) {
 	}
 }
 
-func (cs *codeSession) distribute(text string, at int, cellIn *ui.TextInputElement) {
+func (cs *codeSession) distribute(text string, at int, cellIn *ui.TextInputElement, draft *ui.Signal[string]) {
 	if !*cs.alive || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() {
 		return
 	}
@@ -135,6 +135,7 @@ func (cs *codeSession) distribute(text string, at int, cellIn *ui.TextInputEleme
 	if at >= len(cells) {
 		return
 	}
+	before := cells[at]
 	target, reselect := inputcore.PasteCode(cells, text, at, cs.focusedIdx, cs.coreOpts)
 	if target < 0 {
 		return
@@ -142,7 +143,14 @@ func (cs *codeSession) distribute(text string, at int, cellIn *ui.TextInputEleme
 	// Moving focus or reselecting the last slot commits native preedit.
 	// A valid paste replaces it before either can overwrite the pasted digit.
 	if ui.Untrack(cellIn.Composing) {
-		cellIn.ReplaceText(0, math.MaxInt, cells[at])
+		if draft.Peek() == "" && before != "" {
+			// The preedit already deleted the selection in its own undo step.
+			cellIn.InputMethod(false).InputMethod(true)
+			draft.Set(cells[at])
+			cs.st.SetCell(at, cells[at])
+		} else {
+			cellIn.ReplaceText(0, math.MaxInt, cells[at])
+		}
 	}
 	cs.st.writeCells(cells)
 	cs.focusAndSelect(target, reselect)
@@ -288,7 +296,7 @@ func (cs *codeSession) bindCellEvents(i int, draft *ui.Signal[string], cellIn *u
 		if !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
 			return true
 		}
-		cs.distribute(text, i, cellIn)
+		cs.distribute(text, i, cellIn, draft)
 		return true
 	})
 

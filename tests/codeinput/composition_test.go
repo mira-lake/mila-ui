@@ -300,3 +300,29 @@ func TestCompositionCompletionFocusOrder(t *testing.T) {
 			st.Value(), h.Focused("Submit"), log)
 	}
 }
+
+func TestPasteOverPreeditUndo(t *testing.T) {
+	st := codeinput.NewState(4)
+	st.SetCells([]string{"1", "2", "3", "4"})
+	h := testkit.New(t, func() {
+		codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")})
+	})
+	h.SetLocale("en")
+	h.MustClick("Code, digit 2")
+	h.Compose("8", 1)
+	h.SetClipboard("8")
+	h.Key(ui.Ctrl, ui.KeyV)
+	h.SettleFrames(2)
+	if st.Value() != "1834" {
+		t.Fatal(st.Cells())
+	}
+	h.MustClick("Code, digit 2")
+	h.Key(ui.Ctrl, ui.KeyZ)
+	if st.Value() != "1234" {
+		t.Fatalf("undo = %q", st.Value())
+	}
+	h.Command("redo")
+	if st.Value() != "1834" {
+		t.Fatalf("redo = %q", st.Value())
+	}
+}
