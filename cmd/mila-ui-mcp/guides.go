@@ -45,7 +45,7 @@ type guideCatalog struct {
 	byPackage       map[string][]string
 	formsByGuide    map[string][]string
 	errorsByPackage map[string]error
-	readFailed      bool
+	readErr         error
 }
 
 func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCatalog {
@@ -78,7 +78,9 @@ func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCa
 		var body string
 		canonical := catalogref.CanonicalPackagesFor(slug)
 		err := file.err
-		catalog.readFailed = catalog.readFailed || err != nil
+		if catalog.readErr == nil {
+			catalog.readErr = err
+		}
 		if err == nil {
 			if canonical != nil {
 				meta, body, err = catalogref.ParseRegisteredGuide(slug, file.data)

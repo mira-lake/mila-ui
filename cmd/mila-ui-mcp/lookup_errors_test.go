@@ -71,3 +71,12 @@ func TestPackageProbeFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillIndexRejectsUnreadableGuide(t *testing.T) {
+	source := &catalogTestFS{MapFS: sampleCatalog(), reads: map[string]int{}, blocked: componentGuidesDir + "/sample.md"}
+	var out strings.Builder
+	err := writeSkillIndex(&out, source)
+	if err == nil || !strings.Contains(err.Error(), "sample.md") || !strings.Contains(err.Error(), fs.ErrPermission.Error()) || out.Len() != 0 {
+		t.Errorf("index wrote %d bytes with error %v", out.Len(), err)
+	}
+}

@@ -520,3 +520,46 @@ func TestCatalogScanSkipsIconSVGDirectoriesAndSingleCodeScanOnMiss(t *testing.T)
 		}
 	})
 }
+
+type transientGuideFS struct {
+	fs.StatFS
+	blocked bool
+}
+
+func (f *transientGuideFS) Open(name string) (fs.File, error) {
+	if f.blocked && name == componentGuidesDir+"/sample.md" {
+		return nil, fs.ErrPermission
+	}
+	return f.StatFS.Open(name)
+}
+
+func TestGuideDiskStampRetry(t *testing.T) {
+	disk, _ := openFixtureRoot(t, sampleCatalog())
+	fault := &transientGuideFS{StatFS: disk.(fs.StatFS), blocked: true}
+	source := rootSource{fault}
+	now := time.Now().Add(time.Minute)
+	var snapshot catalogSnapshot
+	snapshot.scan(source, now)
+	if !snapshot.guides.valid {
+		t.Skip("filesystem lacks a reliable change time")
+	}
+	var cache catalogCache
+	first, err := cache.readAt(source, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.guide("sample"); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("guide error %v", err)
+	}
+	if cache.verified.guides.valid {
+		t.Error("cached a read failure as a valid disk stamp")
+	}
+	fault.blocked = false
+	next, err := cache.readAt(source, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := next.guide("sample"); err != nil {
+		t.Errorf("retry failed: %v", err)
+	}
+}

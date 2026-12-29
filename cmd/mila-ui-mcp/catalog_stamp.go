@@ -118,7 +118,7 @@ func (c *catalogCache) readAt(source fs.FS, now time.Time) (*componentCatalog, e
 		c.scratch.code.valid = false
 	}
 	// Retry transient guide read failures even when metadata is unchanged.
-	if c.catalog.guides.readFailed {
+	if c.catalog.guides.readErr != nil {
 		c.scratch.guides.valid = false
 	}
 	c.verified, c.scratch = c.scratch, c.verified
