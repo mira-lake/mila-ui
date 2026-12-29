@@ -127,6 +127,9 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		d := view.dims.Get()
 		return d != nil && d.height <= 0
 	}
+	// An unresolved height still allows keyboard inspection.
+	hideRows := ui.NewSignal(false).OwnedWrite()
+	readers.WatchBool(collapsed, func(hidden, _ bool) { hideRows.Set(hidden) })
 	isDisabledNow := func() bool { return ui.Untrack(collapsed) || paintutil.DisabledNow(root, rootDis) }
 	rtlReader := mount.WatchRTL(c, root)
 	visibility := ui.NewMemo(func() railVisibility {
@@ -253,7 +256,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 	var anchor ui.Element
 	root.Children(func() {
 		anchor = preview.mountAnchor()
-		list = selection.list(view.scroll, readLabel, func(entry Entry, k uint64) {
+		list = selection.list(view.scroll, readLabel, hideRows.Get, func(entry Entry, k uint64) {
 			id := entry.ID
 			key := makeRowKey(id)
 			b := mountRailButton(entry, view, activeSel, pendingSel).Key(key.String())
@@ -273,7 +276,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		})
 
 		list.Style(s.Height(s.Fill)).Disabled(func() bool {
-			return collapsed() && !list.Focused()
+			return hideRows.Get() && !list.Focused()
 		})
 		// OnPointer reports moves only during a press. Track free movement
 		// once in viewport coordinates so rows can scroll under a still pointer.

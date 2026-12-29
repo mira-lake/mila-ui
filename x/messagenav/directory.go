@@ -387,7 +387,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		})
 
 		// Virtualized entry list.
-		list = selection.list(viewport, readLabel, func(e Entry, key uint64) {
+		list = selection.list(viewport, readLabel, nil, func(e Entry, key uint64) {
 			entryID := e.ID
 			isCurrent := func() bool {
 				return activeSel != nil && entryID != "" && activeSel.Is(entryID)

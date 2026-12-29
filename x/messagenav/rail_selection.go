@@ -157,7 +157,7 @@ func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, ste
 	}
 
 	list.OnKey(func(ev ui.KeyEvent) bool {
-		if !list.Valid() {
+		if !list.Valid() || ev.Mods != 0 {
 			return false
 		}
 		switch ev.Key {
@@ -168,7 +168,7 @@ func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, ste
 			}
 			restoreKeyboardFocus()
 		}
-		if ev.Mods == 0 && ev.Key == ui.KeyEscape && !isDisabledNow() {
+		if ev.Key == ui.KeyEscape && !isDisabledNow() {
 			return escape()
 		}
 		return false
@@ -183,12 +183,13 @@ func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, ste
 	})
 
 	r.watchKeys(list, func() {
+		if isDisabledNow() {
+			return
+		}
 		r.cursor.Set(r.core.Cursor)
 		restoreKeyboardFocus()
 		r.keyboard.Set(true)
-		if !isDisabledNow() {
-			r.chooseCursor()
-		}
+		r.chooseCursor()
 		stepPreview()
 	})
 
