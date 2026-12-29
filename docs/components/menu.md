@@ -101,7 +101,11 @@ columns while centering vertically inside centered rows; position the
 composition with its parent row/layout. `Trigger` accepts the existing public
 `button.Options`.
 
-`Hover: true` adds 160 ms pointer entry and 150 ms leave grace. Moving into the
+`menu.BuildPopup` and `menu.BuildPopupNavigation` build popup content only.
+The caller controls the trigger and dismissal. These builders ignore
+`Options.Hover` and `Options.OnDismiss`.
+
+On `menu.DropdownMenu`, `Hover: true` adds 160 ms pointer entry and 150 ms leave grace. Moving into the
 menu or any submenu retains it. Navigation and typeahead, including Page Up
 and Page Down, take over from hover auto-close.
 Escape, click dismissal and disabled changes do not immediately reopen it under

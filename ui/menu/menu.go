@@ -154,7 +154,7 @@ type MenuGroup struct {
 // OnAction observes the updated Checked value; do not toggle it again.
 // Width zero fits short vertical menus to content; rich or side-opening menus
 // start at 280 DIP. MaxHeight defaults to 360; both respect the current window.
-// Hover adds delayed pointer entry/leave while retaining native click/keys.
+// For DropdownMenu, Hover adds delayed pointer entry/leave while retaining native click/keys.
 // Title/Detail optionally identify the original target, without selecting it.
 type Options struct {
 	// Label sets the visible label and accessible name of the menu trigger and popup.
@@ -179,11 +179,11 @@ type Options struct {
 	Width float32
 	// MaxHeight caps popup scroll height in DIP when positive and finite. Other values default to 360 DIP clamped to viewport.
 	MaxHeight float32
-	// Hover enables delayed pointer open and leave-grace closing alongside click and keyboard access.
+	// Hover enables delayed pointer open and leave-grace closing for DropdownMenu.
 	Hover bool
 	// TrailingIconMode configures how Entry.TrailingIcon renders at rest and on highlight.
 	TrailingIconMode TrailingIconMode
-	// OnDismiss runs when user interaction dismisses an open popup (Escape, Tab,
+	// OnDismiss runs when user interaction dismisses DropdownMenu (Escape, Tab,
 	// outside press, or hover leave-grace). Programmatic open.Set(false),
 	// unavailability retirement, and leaf item activation do not invoke OnDismiss.
 	OnDismiss func()
@@ -331,6 +331,8 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 }
 
 // BuildPopup builds grouped menu content in the native menu popup.
+// The caller owns trigger behavior and dismissal. BuildPopup and
+// BuildPopupNavigation ignore Options.Hover and Options.OnDismiss.
 // When isButton is true, it places the popup relative to m.Trigger using the
 // configured placement with a 4 DIP offset and 12 DIP edge margin.
 func BuildPopup[V ui.ListValue[MenuGroup]](m *ui.MenuParts, groups V, o Options, isButton bool) {
@@ -338,7 +340,8 @@ func BuildPopup[V ui.ListValue[MenuGroup]](m *ui.MenuParts, groups V, o Options,
 }
 
 // BuildPopupNavigation builds the popup as BuildPopup does, invoking navigate
-// once when the root panel mounts. The callback receives the mounted root panel
+// once when the root panel mounts. Options.Hover and Options.OnDismiss are ignored.
+// The callback receives the mounted root panel
 // and a reserved boolean parameter (always false, kept for signature compatibility).
 func BuildPopupNavigation[V ui.ListValue[MenuGroup]](m *ui.MenuParts, groups V, o Options, isButton bool, navigate func(ui.Element, bool)) {
 	mountPopup(m, readers.SplitList[MenuGroup](groups), o, isButton, navigate)
