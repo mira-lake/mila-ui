@@ -33,10 +33,22 @@ func (cfg listConfig) gestureIDs(state *State) []string {
 	return state.identity.ItemIDs
 }
 
+// A release can flush policy changes or synthesize a final move before
+// another frame is shown. Only a different slot can escape a displayed veto.
+type dropPreview struct {
+	slot    int
+	blocked bool
+}
+
+func (p dropPreview) allows(slot int) bool {
+	return !p.blocked || p.slot != slot
+}
+
 // pointerInputState tracks the currently captured pointer press for one active
 // grip or row-body drag surface, translating MyGo 1.0 OnPointer events into
 // pure reordercore.SourceSample values in list-local unscaled DIP coordinates.
 type pointerInputState struct {
+	presented      dropPreview
 	active         bool
 	canceled       bool
 	itemID         string
@@ -205,6 +217,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 		if !ctrl.ptr.active || ctrl.ptr.itemID != itemID || ctrl.ptr.fromSurface != fromSurface {
 			return
 		}
+		preview := ctrl.ptr.presented
 		wasCanceled := ctrl.ptr.canceled
 		ui.Flush()
 		if !ctrl.ptr.active {
@@ -212,7 +225,6 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 		}
 		wasCanceled = wasCanceled || ctrl.ptr.canceled
 		lx, ly, inWin := ctrl.projectWindowPoint(ev.Window)
-		atPreview := ly == ctrl.ptr.lastLocalY
 		ctrl.ptr.lastWinPt = ev.Window
 		ctrl.ptr.lastLocalX = lx
 		ctrl.ptr.lastLocalY = ly
@@ -251,10 +263,10 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 			return
 		}
 		sample := reordercore.SourceSample{
-			EndVelY:   endVelY,
-			Ended:     true,
-			AtPreview: atPreview,
-			Clicked:   insideSource,
+			EndVelY:     endVelY,
+			Ended:       true,
+			SysCanceled: !preview.allows(st.drag.ToIndex),
+			Clicked:     insideSource,
 		}
 		ctrl.runPointerStep(idx, fromSurface, sample, false)
 		ctrl.ptr.reset()
@@ -448,6 +460,7 @@ func (ctrl *listController) checkActiveDragGeometry() {
 	if !ctrl.alive || st == nil || !st.drag.Dragging() || !ctrl.ptr.active || ctrl.ptr.canceled || !ctrl.listEl.Valid() {
 		return
 	}
+	ctrl.ptr.presented = dropPreview{slot: st.drag.DisallowedSlot, blocked: st.drag.DisallowedTarget}
 	lx, ly, inWin := ctrl.projectWindowPoint(ctrl.ptr.lastWinPt)
 	if lx != ctrl.ptr.lastLocalX || ly != ctrl.ptr.lastLocalY || inWin != ctrl.ptr.rootHasPointer {
 		ctrl.reprojectActiveDrag()

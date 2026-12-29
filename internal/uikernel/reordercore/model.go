@@ -146,7 +146,6 @@ type SourceSample struct {
 	Pressed     bool
 	SysCanceled bool
 	Ended       bool
-	AtPreview   bool // Release at the last projected pointer position.
 	Clicked     bool
 }
 

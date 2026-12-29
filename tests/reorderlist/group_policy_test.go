@@ -11,6 +11,12 @@ import (
 )
 
 func TestGroupsStationaryDragTracksIncomingPolicy(t *testing.T) {
+	for _, phase := range []string{"same frame", "after preview"} {
+		t.Run(phase, func(t *testing.T) { testGroupPolicyRelease(t, phase == "same frame") })
+	}
+}
+
+func testGroupPolicyRelease(t *testing.T, immediate bool) {
 	var st reorderlist.State
 	var moves []reorderlist.GroupMove
 	groups := ui.NewSignalFunc([]reorderlist.Group{
@@ -49,6 +55,14 @@ func TestGroupsStationaryDragTracksIncomingPolicy(t *testing.T) {
 	next := slices.Clone(groups.Peek())
 	next[1].RejectIncoming = false
 	groups.Set(next)
+	if immediate {
+		h.Release(p)
+		h.Advance(time.Second)
+		if len(moves) != 0 {
+			t.Fatalf("committed blocked group preview: %+v", moves)
+		}
+		return
+	}
 	h.Advance(time.Second)
 	if !st.Dragging() {
 		t.Fatal("lost drag")
