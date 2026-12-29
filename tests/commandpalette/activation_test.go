@@ -327,3 +327,38 @@ func TestPalettePendingKeys(t *testing.T) {
 		t.Fatal("resolved command did not activate")
 	}
 }
+
+func TestFocusedResultEnterFollowsHighlight(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	var calls []string
+	h := testkit.NewCanvas(t, func() {
+		commandpalette.Palette(s, []commandpalette.Item{
+			{ID: "alpha", Label: "Alpha"}, {ID: "beta", Label: "Beta"}, {ID: "gamma", Label: "Gamma"},
+		}, commandpalette.Options{OnChoose: func(id string) {
+			calls = append(calls, id)
+			s.Open.Set(true)
+		}})
+	}, testkit.WithSize(700, 520))
+	h.SettleFrames(3)
+	h.MustFocus("Alpha")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyDown)
+	if !h.MustAccessByRole(ui.RoleListItem, "Gamma").Selected {
+		t.Fatal("expected Gamma to be highlighted")
+	}
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if len(calls) != 1 || calls[0] != "gamma" {
+		t.Fatalf("chosen=%v", calls)
+	}
+
+	h.MustFocus("Alpha")
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if len(calls) != 2 || calls[1] != "alpha" {
+		t.Fatalf("held Enter on reopened result chose %v", calls)
+	}
+}
