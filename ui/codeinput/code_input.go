@@ -364,9 +364,8 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 	// A host write, including an equal one, supersedes both normalization
 	// and focus advance. A new preedit keeps focus until its own commit.
 	var advance func()
-	commit := func(cells []string, res inputcore.CodeChangeResult) {
+	afterCommit := func(res inputcore.CodeChangeResult) {
 		session := editSession
-		cs.st.writeCells(cells)
 		if !advanceOnCommit || res.FocusTarget < 0 {
 			return
 		}
@@ -425,17 +424,36 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 		// wait for that effect before notifying host observers, which may
 		// immediately start a new edit or composition.
 		if draft.Peek() != cells[i] {
-			publish = func() {
-				if cs.st.getCellVer(i) == ver {
-					commit(cells, res)
-				} else {
-					syncDraft(accepted.Peek())
+			// Blur handlers can edit other slots before the draft effect.
+			// Publish only changes that the host has not superseded.
+			type change struct {
+				index   int
+				version uint64
+				value   string
+			}
+			var changes []change
+			for j, value := range cells {
+				if value != cs.st.cells[j].Peek() {
+					changes = append(changes, change{j, cs.st.getCellVer(j), value})
 				}
+			}
+			publish = func() {
+				if cs.st.getCellVer(i) != ver {
+					syncDraft(accepted.Peek())
+					return
+				}
+				for _, edit := range changes {
+					if cs.st.getCellVer(edit.index) == edit.version {
+						cs.st.SetCell(edit.index, edit.value)
+					}
+				}
+				afterCommit(res)
 			}
 			syncDraft(cells[i])
 		} else {
 			synced = cells[i]
-			commit(cells, res)
+			cs.st.writeCells(cells)
+			afterCommit(res)
 		}
 	}
 	schedule := func(fromText bool) {

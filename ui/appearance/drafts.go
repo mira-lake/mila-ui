@@ -378,17 +378,32 @@ func (d *readingSizeDraft) mountSlider(title func() string) {
 			OnCommit: func() { d.commitEdit(sig, isActive) },
 			OnCancel: func() { d.cancelEdit(isActive) },
 		})
+		c := ui.Current()
 		el.OnPointer(func(ev ui.PointerEvent) {
 			if !isActive() {
 				return
 			}
-			switch ev.Kind {
-			case ui.PointerPress:
-				d.dragging = ev.Button == 0 && d.p.enabled()
-			case ui.PointerRelease, ui.PointerCancel:
-				if ev.Kind == ui.PointerCancel || ev.Button == 0 {
-					d.dragging = false
+			switch {
+			case ev.Kind == ui.PointerPress && ev.Button == 0:
+				if d.p.enabled() {
+					if d.editing {
+						d.commitEdit(sig, isActive)
+					}
+					d.dragging = true
 				}
+			case ev.Kind == ui.PointerCancel, ev.Kind == ui.PointerRelease && ev.Button == 0,
+				ev.Kind == ui.PointerPress && ev.Button != 0:
+				if !d.dragging {
+					return
+				}
+				d.dragging = false
+				// At the origin the slider skips both callbacks. Let it finish
+				// first, then retry the rollback if the host kept a preview.
+				c.Post(func() {
+					if !d.dragging && d.editing {
+						d.cancelEdit(isActive)
+					}
+				})
 			}
 		})
 	})

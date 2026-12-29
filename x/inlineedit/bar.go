@@ -21,7 +21,18 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Keep host actions in place through the default 500 ms
+// double-click window. Slow reviews can use their natural height.
+const presetDoubleClick = time.Second / 2
+
+type presetReservation struct {
+	request uint64
+	height  float32
+	clicked time.Time
+}
+
 const (
+	controlGap = 8
 	// Outside the scroll area, leave room for popover chrome and window edges.
 	panelClearance = 54
 	// The bar can scroll once there is space for two rows of controls.
@@ -59,6 +70,7 @@ func (v *documentView) bar() {
 
 func (v *documentView) bindPanel(panel ui.Element, above bool) {
 	v.panel = panel
+	v.preset = presetReservation{}
 	c := ui.Current()
 	panel.Style(st.Dynamic(func() st.Attr {
 		if v.reduced.Get() {
@@ -81,7 +93,7 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 			v.panel = ui.Element{}
 		}
 	})
-	var active *controls
+	var active, first *controls
 	var primary bool
 	mount.ObserveInput(panel, func(ev ui.InputEvent) {
 		if active == nil {
@@ -93,15 +105,25 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 		}
 		switch ev.Kind {
 		case ui.InputKeyDown:
+			active.pointer = false
 			active.repeated = ev.Repeat
 			active.orphan = false
-		case ui.InputPointerDown:
-			primary = ev.Button == 0
+		case ui.InputKeyUp:
 			active.repeated = false
-			active.orphan = !primary
+		case ui.InputPointerDown:
+			if ev.Clicks <= 1 {
+				first = active
+			}
+			primary = ev.Button == 0
+			active.pointer, active.repeated, active.orphan = false, false, false
 		case ui.InputPointerUp:
-			active.orphan = ev.Button != 0 || ev.Canceled || !primary
+			a := active
+			a.orphan = ev.Button != 0 || ev.Canceled || !primary || first != a
+			a.pointer = !a.orphan
 			primary = false
+			// Native clicks follow release synchronously. A later accessibility
+			// action must not inherit the pointer's source or rejection.
+			c.Post(func() { a.pointer, a.orphan = false, false })
 		}
 	})
 	if !v.Embedded {
@@ -143,11 +165,18 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 			a := &controls{documentView: v, target: target}
 			active = a
 			ui.OnCleanup(func() {
+				if first == a {
+					first = nil
+				}
 				if active == a {
 					active = nil
 				}
 			})
-			ui.Column().Style(full, st.Gap(8)).
+			fastReview := target.phase == Review && c.Now().Sub(v.preset.clicked) < presetDoubleClick
+			if v.preset.request != target.serial || !(target.phase == Generating || fastReview) {
+				v.preset = presetReservation{}
+			}
+			ui.Column().Style(full, st.Gap(controlGap), st.MinHeight(v.preset.height)).
 				OnKey(func(k ui.KeyEvent) bool { return a.key(k) }).
 				Children(func() { a.render() })
 		})
@@ -237,24 +266,25 @@ func (p option) String() string {
 
 func (a *controls) prompt() {
 	s := a.state
-	ui.Row().Style(full, st.Align(st.Center), st.Gap(8)).Children(func() {
+	header := ui.Row().Style(full, st.Align(st.Center), st.Gap(8)).Children(func() {
 		ui.Icon(icons.Sparkles()).Style(st.Width(16), st.Height(16), st.TextColor(func() st.Color { return a.tokens.Get().Action.InlineText }))
 		ui.Text(a.label(a.Labels.Ask, "Ask")).Style(st.FontWeight(st.Semibold), st.Grow(1))
 		closeBtn := button.IconButton(a.label(a.Labels.Close, "Close"), icons.X(), a.quiet())
 		a.click(closeBtn, func() { a.dismiss(false) })
 	})
+	var alert ui.Element
 	if s.phase == Failed {
 		msg := a.label(a.Labels.Failure, "Failure")
 		if s.problem != "" {
 			problem := s.problem
 			msg = func() string { return problem }
 		}
-		ui.Text(msg).Style(paintutil.LabelSize(a.tokens), paintutil.DangerText(a.tokens)).Role(ui.RoleAlert)
+		alert = ui.Text(msg).Style(paintutil.LabelSize(a.tokens), paintutil.DangerText(a.tokens)).Role(ui.RoleAlert)
 	}
 	draft := s.instruction()
 	var submit func(string)
 	if a.OnRequest != nil {
-		submit = func(text string) { a.submit(text) }
+		submit = func(text string) { a.submit(text, 0) }
 	}
 	a.field = input.ActionInput(draft, input.ActionInputOptions{
 		Input:  input.Options{Label: a.label(a.Labels.Instruction, "Instruction"), Placeholder: a.label(a.Labels.Placeholder, "Placeholder")},
@@ -284,7 +314,8 @@ func (a *controls) prompt() {
 		}
 		return out
 	}, nil)
-	a.presetRow(func() bool { return len(presets.Get().keys) != 0 }, func() {
+	var row ui.Element
+	row = a.presetRow(func() bool { return len(presets.Get().keys) != 0 }, func() {
 		mount.ForStrings(func() []string { return presets.Get().keys }, func(k string) {
 			p := presets.Peek().byKey[k]
 			b := button.Button(p.Label, button.Options{Style: button.Style{Size: button.Small}})
@@ -295,7 +326,17 @@ func (a *controls) prompt() {
 			a.click(b, func() {
 				items := a.presets()
 				if p.index < len(items) && items[p.index] == p.Preset {
-					a.submit(p.Instruction)
+					var height float32
+					if a.Embedded && a.pointer {
+						// Exclude any previous proposal below the presets and
+						// the failure message between the header and input.
+						r := row.LayoutBounds()
+						height = r.Y + r.H - header.LayoutBounds().Y
+						if alert.Valid() {
+							height -= alert.LayoutBounds().H + controlGap
+						}
+					}
+					a.submit(p.Instruction, height)
 				}
 			})
 		})
@@ -306,17 +347,16 @@ func fitAction(b ui.Element, percent float32) {
 	b.Style(st.MinWidth(0), st.MaxWidth(st.Percent(percent))).TooltipTruncated()
 }
 
-func (a *controls) presetRow(hasPresets func() bool, content func()) {
+func (a *controls) presetRow(hasPresets func() bool, content func()) ui.Element {
 	if a.OnAccept == nil {
-		ui.Row().Style(full, st.Wrap(true), st.Gap(4)).Children(content)
-		return
+		return ui.Row().Style(full, st.Wrap(true), st.Gap(4)).Children(content)
 	}
 	// Reserve the wider of the two possible review actions so neither can
 	// replace a preset under the pointer. Both sides keep room at narrow widths.
 	c := ui.Current()
 	accept := a.label(a.Labels.Accept, "Accept")
 	remove := a.label(a.Labels.Accept, "DeleteSelection")
-	ui.Row().Style(full).Children(func() {
+	return ui.Row().Style(full).Children(func() {
 		ui.Row().Style(st.Width(0), st.Grow(1), st.Wrap(true), st.Gap(4)).Children(content)
 		ui.Spacer().Style(st.Grow(0), st.NoShrink(true), st.MaxWidth(st.Percent(50)), st.Width(func() float32 {
 			if !hasPresets() {
@@ -382,7 +422,7 @@ func (a *controls) review(unchanged bool) {
 		if a.OnRequest == nil {
 			retry.Disabled(true)
 		}
-		a.click(retry, func() { a.submit(a.state.instruction().Peek()) })
+		a.click(retry, func() { a.submit(a.state.instruction().Peek(), 0) })
 		if unchanged && a.OnRequest != nil {
 			a.focus(retry)
 		}

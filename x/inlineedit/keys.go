@@ -70,7 +70,7 @@ func (a *controls) composing() bool {
 func (a *controls) instructionKey(k ui.KeyEvent) bool {
 	if k.Key == ui.KeyEnter && k.Mods == 0 {
 		if !k.Repeat && !a.composing() {
-			a.submit(a.state.instruction().Peek())
+			a.submit(a.state.instruction().Peek(), 0)
 		}
 		return true
 	}

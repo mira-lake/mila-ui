@@ -22,6 +22,7 @@ func (s *State) interactionKey() uint64 {
 type controls struct {
 	*documentView
 	target           interaction
+	pointer          bool
 	repeated, orphan bool
 	field            *ui.TextInputElement
 }
@@ -36,7 +37,7 @@ func (a *controls) click(b ui.Element, fn func()) {
 
 func ignoreCancellation(Request) {}
 
-func (a *controls) submit(instruction string) {
+func (a *controls) submit(instruction string, presetHeight float32) {
 	fn := a.OnRequest
 	if !a.live() || fn == nil || strings.TrimSpace(instruction) == "" {
 		return
@@ -47,6 +48,9 @@ func (a *controls) submit(instruction string) {
 		return
 	}
 	if r, err := s.Begin(); err == nil {
+		if presetHeight > 0 {
+			a.preset = presetReservation{request: r.ID, height: presetHeight, clicked: ui.Current().Now()}
+		}
 		s.cancelJob = a.OnCancel
 		if s.cancelJob == nil {
 			s.cancelJob = ignoreCancellation
