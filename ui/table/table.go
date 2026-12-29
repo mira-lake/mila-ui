@@ -221,6 +221,7 @@ func equalTableLayout(a, b ui.TableLayout) bool {
 }
 
 func prepareTable(columns []ui.TableColumn, o Options) *tablePresentation {
+	columns = slices.Clone(columns)
 	p := &tablePresentation{}
 	if o.Layout != nil {
 		initial := tablecolumns.CloneLayout(o.Layout.Peek())
