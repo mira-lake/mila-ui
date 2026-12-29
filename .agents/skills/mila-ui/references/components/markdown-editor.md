@@ -24,7 +24,7 @@ Hybrid Markdown editor with MyGo `github.com/egoist/mygo/ui/richtext` and `ui/co
 ## State, Identity & Host Ownership
 
 - Retain one `*markdowneditor.State` per document and window (never copy after first use). Chain `.Key(...)` in lists, wrap structural chrome toggles (`Frameless`, `HideToolbar`, `HideStatus`, `MaxWidth`, `CompactModeToggle`, `HideSaveWhenClean`) or state switches in `ui.DynamicOn` (calling `State.Dismiss()` before switching states to close overlays and release focus), and update syntax styling live via `State.SetCodeStyle` / `State.SetColorMode`.
-- There is no `Close()`. Call `markdowneditor.State.Dismiss()` to close overlays and release focus. It is nil-safe and idempotent. Unmounting also cleans up automatically.
+- No `Close()`. `State.Dismiss()` is nil-safe and idempotent. It closes overlays and releases focus, as does unmounting.
 - Load content with `State.SetMarkdown(raw)` outside rendering (replaces the document and releases focus) or `State.RestoreDraft(saved, draft)` for unsaved baselines. Zero-value `State` starts empty in `ModeRich`.
 - Check `State.Composing()` before replacing or saving, even when `State.Dirty()` is false. `Options.OnChange` may include preedit or omit a replaced selection. Rich reconfiguration can commit preedit. Unmount discards it silently.
 - Hosts own persistence and `Options.OnLink`. Mounted source edits through `State.SourceState()` may trigger `Options.OnChange`. While mounted, each successful `State.Undo()` or `State.Redo()` notifies once.
@@ -38,7 +38,7 @@ Hybrid Markdown editor with MyGo `github.com/egoist/mygo/ui/richtext` and `ui/co
 - Below 420 DIPs Format and the mode switch use icons. `Options.CompactModeToggle` forces the icon switch. `Options.Leading` adds file identity. `Options.AutoSave` replaces manual Save with a status indicator.
 - `Options.HideToolbar` hides the header. `State.SetFormattingOpen(true)` still opens the floating rich toolbar. Escape collapses it when no popover is open.
 - In source mode, editing through `State.Document()` resets source history only when the serialized Markdown changes. Hosts can call `State.Undo()` and `State.Redo()` even with a read-only view.
-- **Source preferences & overlays**: `State.SourceState()` returns the `*editor.State` for `ModeSource` (`SoftWrap: true` initialized once, surviving mode switches and `SetMarkdown`). Lossy blocks show a dismissible `ModeRich` notice; `Cmd+K`/`Ctrl+K` opens the link popover; `/` opens the 8-command block menu at the caret. `Height` defaults to `420`, `MaxWidth` to `720` (`< 0` full width), and `Frameless: true` omits outer chrome.
+- `State.SourceState()` returns the `ModeSource` `*editor.State`. `SoftWrap` starts true and survives mode switches and `SetMarkdown`. Lossy blocks show a dismissible `ModeRich` notice. `Cmd+K`/`Ctrl+K` opens the link popover. In rich mode, clicking blank space to dismiss it restores typing focus unless another control takes focus. `/` opens the 8-command block menu at the caret. `Height` defaults to `420`, `MaxWidth` to `720` (`< 0` full width), and `Frameless: true` omits outer chrome.
 
 ## Related & Next Hop
 

@@ -31,10 +31,10 @@ Tool calls, translated reasoning, execution groups, and conversation recaps.
 
 ## Key Contracts & Pitfalls
 
-- Set `NameWidth` consistently across sibling `ToolCall` rows (default 92 DIP) to align summaries; narrow rows compress summary first, then drop `NameWidth` padding or fall back to icon-only before truncating `Status` (`CompactStatus` provides a shorter narrow badge while keeping full `Status` on hover/a11y).
+- Share `NameWidth` (default 92 DIP) to align sibling summaries. Narrow rows shrink the summary, then drop padding or show only the icon before clipping `Status`. `CompactStatus` shortens the badge but keeps full hover and accessible text.
 - `Attention` uses warning framing. `SoftAttention` keeps neutral framing with a quiet pill and amber dot. Pending calls defer `Failed` colors. Warning and failure override icon tints.
 - Pass `GroupOptions.FollowingText` when assistant prose arrives after the stage, `Reading` to protect an expanded child from auto-collapse, and `RevealIDs` to admit attention-requesting rows through active filters.
-- Hover or focus the header/trailing button to reveal `TrailingAction` without layout shift. Only `Actions` keeps a quiet row framed. Leading icon hover animation runs only on interactive or running cards. Collapsed `Group` headers prioritize failure > running > completed. Use `icons.ShieldBan`, `CircleSlash`, `CircleSlash2`, or `CirclePause` in `StatusIcon` for denied or paused outcomes.
+- Hover or focus the header or button to reveal `TrailingAction` in place. Removing a focused summary or trailing action returns focus to the disclosure when present. Only `Actions` keeps a quiet row framed. Leading icon hover animation runs only on interactive or running cards. Collapsed `Group` headers prioritize failure > running > completed. Use `icons.ShieldBan`, `CircleSlash`, `CircleSlash2`, or `CirclePause` in `StatusIcon` for denied or paused outcomes.
 - `GroupFilterPriority` ranks urgent categories first (`Pending` > `Failed` > `Running` > `Completed`) so completed filters fold into the overflow menu before pending/failed ones.
 - Bind `toolcall.Options.IconColor` to a getter for live tints (nil or transparent uses tone/state colors); or set `Options.IconTone`/`IconTint` or call `toolcall.IconTint(tok, tone, tint)` (`nil` uses window/default tokens).
 

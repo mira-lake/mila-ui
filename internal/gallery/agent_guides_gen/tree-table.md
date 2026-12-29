@@ -25,7 +25,7 @@ Hierarchical data table (`treetable.TreeTable`) built on `table.Table` with sibl
 
 - Retain one `*treetable.State` per instance and window (mutated only on the UI thread); passing `nil` `st` returns an empty `ui.Element{}` from `TreeTable` (whereas `CollectionView` keeps its outer chrome and renders the empty state). Use `ui.DynamicOn` to swap `State` owners cleanly, and control reduced motion via `theme.WithReducedMotion`.
 - Call `State.Close()` (for example via `ui.OnCleanup(model.Close)`) when retiring the tree table to permanently disable interaction and new child requests, reject late `ReceiveChildren` replies (`ErrStaleRequest`), and close interaction while leaving existing rows readable (post-close `ReplaceRows` returns `ErrClosed`).
-- The host owns business cell data, async child loading (`OnLoad`), and job cancellation.
+- The host owns cell data, async loading (`OnLoad`), and job cancellation. Rows regain focus when the focused bulk bar disappears unless the host intervenes.
 
 ## Key Contracts & Pitfalls
 

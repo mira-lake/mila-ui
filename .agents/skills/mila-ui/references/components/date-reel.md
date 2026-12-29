@@ -23,7 +23,7 @@ Cylindrical scroll-wheel date-and-time or time-only drum picker (`DateReel`) and
 ## State, Identity & Host Ownership
 
 - Retain one `*calendar.DateReelState` per inline `DateReel` and one `*calendar.DateReelFieldState` per `DateReelPicker` on the window model; never share across instances or windows. A `nil` `state` uses component-local fallback state scoped to the mount; use a stable `.Key(...)` on the returned element when switching or listing distinct pickers.
-- Inline `DateReel` preserves the draft across remounts with the same state and signal. Reset restores the bound value or fallback. A picker discards its popup draft on unavailability, unmount or rebinding.
+- Inline `DateReel` preserves the draft across remounts with the same state and signal. Reset restores the bound value or fallback. When the focused Reset button disappears, focus returns to the last edited column if available, otherwise to another available column. A picker discards its popup draft on unavailability, unmount or rebinding.
 - The host owns the `*ui.Signal[time.Time]`, `Presets`, `Today` seed location, and `DateReelOptions.OnConfirm` / `DateReelPickerOptions.OnChange` side effects (the bound signal is updated before `OnConfirm`/`OnChange`, even on same-value confirmation).
 
 ## Key Contracts & Pitfalls

@@ -24,13 +24,13 @@ Composable settings page architecture providing reading-width pages, headers, se
 ## State, Identity & Host Ownership
 
 - Retain host signals (`*ui.Signal[bool]` for `PinnedStage`/`DisclosureRow`, `*ui.Signal[string]` for `SubNavLayout`, `*ui.Signal[theme.Tint]` for `TintRow`, `*ui.Signal[float64]` for `SliderEdit.ElasticSlider`), optional `*ui.ScrollState`, and `*settings.SliderEdit` (read `Preview`/`PreviewTint`, commit on signal, call `ResetDraft()` to drop drags) outside views. Chain `.Key(...)` on dynamic sections or rows.
-- Retain one `*settings.PreferenceField[bool]` per setting and window. Never rebind mid-save. Call `PreferenceField.Refresh()` after direct edits. This marks edits to confirmed values unsaved. Deliver `settings.PreferenceRequest` receipts to `PreferenceField.Receive` on `Window.Update`. Reconcile unknown results in `OnCheck` without replaying writes.
+- Retain one `*settings.PreferenceField[bool]` per setting and window. Never rebind mid-save. Call `PreferenceField.Refresh()` to mark direct edits to confirmed values unsaved. Deliver `settings.PreferenceRequest` receipts to `PreferenceField.Receive` on `Window.Update`. Reconcile unknown results in `OnCheck` without replaying writes.
 - Call `settings.PreferenceField.Close()` on permanent owner or window disposal to reject late receipts and clear pending work (temporary hiding keeps it open). No `Close()` exists on other `ui/settings` types.
 
 ## Key Contracts & Pitfalls
 
-- `SectionOptions.Surface` defaults to `settings.SurfaceGrouped` (rounded card with 1px hairlines); use `settings.SurfaceFlat` inside framed surfaces to avoid nested cards. Supply `PageHeaderOptions.BackLabel` and `OnBack` on drill-down pages.
-- Truthy `RowOptions.Modified` or positive `SectionOptions.ModifiedCount` reveals inline/header reset when `OnReset` is set (or an accent dot when nil). `TintRowOptions.OnCancel` reports aborted tint drags.
+- `SectionOptions.Surface` defaults to `settings.SurfaceGrouped` (rounded card with 1px hairlines); use `settings.SurfaceFlat` inside framed surfaces to avoid nested cards. Set `PageHeaderOptions.BackLabel` and `OnBack` on subpages.
+- Active `RowOptions.Modified` or positive `SectionOptions.ModifiedCount` shows Reset with `OnReset`, a dot otherwise. When a focused Reset disappears, focus returns to the disclosure or tint slider. `TintRowOptions.OnCancel` reports aborted tint drags.
 - `PinnedStage` hides its pin toggle unless `ViewportHeight > 0` or `FillHeight: true`; pass a per-page `*ui.ScrollState` to restore scroll across tab switches.
 - `SubNavOptions.Orientation` defaults to `settings.SubNavAuto` (`VerticalBreakpoint` default `720` DIP). `SubNavOptions.Style: settings.SubNavStyleCard` pairs a horizontal `tabs.Plucked` header and panel in one card (`SubNavAuto` stays horizontal; explicit `SubNavVertical` renders a rail; pair with `SurfaceFlat`), capping to `ViewportHeight` / available height with an edge-flush scrollbar.
 - On `settings.AutoSaveSwitch`, unloaded (`Known: false`) or `nil` fields show unknown status without fabricating Off, and `SaveUnknown` locks writes until `OnCheck` reconciles the original request.
