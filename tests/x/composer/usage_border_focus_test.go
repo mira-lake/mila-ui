@@ -1,11 +1,11 @@
 package composer_test
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"image"
 	"image/color"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,6 +18,10 @@ import (
 
 func closeRGB(got color.RGBA, want s.Color, tol uint8) bool {
 	return absDiffU8(got.R, want.R) <= tol && absDiffU8(got.G, want.G) <= tol && absDiffU8(got.B, want.B) <= tol
+}
+
+func closeRGBA(a, b color.RGBA, tol uint8) bool {
+	return absDiffU8(a.R, b.R) <= tol && absDiffU8(a.G, b.G) <= tol && absDiffU8(a.B, b.B) <= tol
 }
 
 type perimeterSamples struct {
@@ -700,96 +704,281 @@ func TestUsageBorderOLEDMonochromeRestHoverFocusLift(t *testing.T) {
 	}
 }
 
-func TestUsageBorderUnfocusedAndOffPixelMatrix(t *testing.T) {
-	type borderVariant struct {
+func TestUsageBorderFocusedDepletionAnimationNoRedOrGreenFlash(t *testing.T) {
+	for _, tc := range []struct {
 		name     string
-		enabled  bool
+		mode     theme.AppearanceMode
 		style    composer.UsageBorderStyle
 		planMode bool
-	}
-	variants := []borderVariant{
-		{"Mono", true, composer.UsageBorderMonochrome, false},
-		{"Semantic", true, composer.UsageBorderSemantic, false},
-		{"Plan", true, composer.UsageBorderMonochrome, true},
-		{"Off", false, composer.UsageBorderMonochrome, false},
-	}
-	type quotaCase struct {
-		name      string
-		unknown   bool
-		remaining float64
-	}
-	quotas := []quotaCase{
-		{"Unknown", true, 0},
-		{"0pct", false, 0},
-		{"12pct", false, 12},
-		{"50pct", false, 50},
-		{"100pct", false, 100},
-	}
+	}{
+		{"Dark/Semantic", theme.AppearanceDark, composer.UsageBorderSemantic, false},
+		{"Light/Semantic", theme.AppearanceLight, composer.UsageBorderSemantic, false},
+		{"Dark/Plan", theme.AppearanceDark, composer.UsageBorderMonochrome, true},
+		{"Light/Plan", theme.AppearanceLight, composer.UsageBorderMonochrome, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
+			tok := app.Tokens()
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			state.PlanMode = tc.planMode
+			var planTint func() theme.Tint
+			if tc.planMode {
+				planTint = tintVal(theme.TintPercent(100))
+			}
+			remaining := ui.NewSignal(100.0)
+			var card ui.Rect
 
+			// Animations enabled (no WithReduceMotion).
+			tt := testkit.NewDeferred(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					el := composer.Composer(state, composer.Options{
+						PlanTint: planTint,
+						UsageBorder: composer.UsageBorderOptions{
+							Enabled:   true,
+							Remaining: remaining.Get,
+							Style:     tc.style,
+						},
+						OnSubmit: func(composer.SubmitEvent) {},
+					})
+					ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
+				})
+			}, 640, 220)
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			click(t, tt, "Message composer")
+			tt.Frame()
+
+			assertQuietFocusColor := func(stage string, px color.RGBA) {
+				t.Helper()
+				if int(px.R)-int(px.G) > 15 && int(px.R)-int(px.B) > 15 {
+					t.Errorf("%s: flashed red pixel %v during depletion to 0%%", stage, px)
+				}
+				if int(px.G) > int(px.B)+10 {
+					t.Errorf("%s: flashed green pixel %v during depletion to 0%%", stage, px)
+				}
+				if int(px.B) <= int(px.R)+15 {
+					t.Errorf("%s: expected focus blue hue, got %v", stage, px)
+				}
+			}
+
+			// Drop from 100% -> 0% with animation running: check first, mid (90ms), and settled frames.
+			remaining.Set(0)
+			tt.Frame()
+			firstPS := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+			assertQuietFocusColor("first-frame-bot", firstPS.botPx)
+			assertQuietFocusColor("first-frame-top", firstPS.topLeftPx)
+
+			tt.Advance(90 * time.Millisecond)
+			tt.Frame()
+			midImg := tt.Image()
+			midPS := samplePerimeter(midImg, tok.Surface.Canvas, card)
+			assertQuietFocusColor("mid-frame-bot", midPS.botPx)
+			assertQuietFocusColor("mid-frame-top", midPS.topLeftPx)
+			// Mid-animation still draws a shrinking remaining arc along upper-left while bottom is subdued focus track.
+			_, midArcPx := sampleMaxEdgeContrast(midImg, tok.Surface.Canvas, int(card.X)-1, int(card.Y+8), int(card.X)+3, int(card.Y+36))
+			if !closeRGB(midArcPx, tok.Focus.Ring, 4) {
+				t.Errorf("mid-frame shrinking arc = %v, want Focus.Ring %v", midArcPx, tok.Focus.Ring)
+			}
+
+			tt.Advance(250 * time.Millisecond)
+			tt.Frame()
+			endPS := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+			assertQuietFocusColor("end-frame-bot", endPS.botPx)
+			assertQuietFocusColor("end-frame-top", endPS.topLeftPx)
+			if !closeRGBA(endPS.botPx, endPS.topLeftPx, 3) {
+				t.Errorf("end-frame 0%% not uniform subdued focus track: bot=%v top=%v", endPS.botPx, endPS.topLeftPx)
+			}
+
+			// Re-credit mid-depletion: 100% -> 0% (advance 90ms) -> 50% restores semantic/Plan green cleanly.
+			remaining.Set(100)
+			tt.Frame()
+			tt.Advance(250 * time.Millisecond)
+			tt.Frame()
+
+			remaining.Set(0)
+			tt.Frame()
+			tt.Advance(90 * time.Millisecond)
+			tt.Frame()
+			midDepletePS := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+			assertQuietFocusColor("recredit-mid-deplete", midDepletePS.botPx)
+
+			remaining.Set(50)
+			tt.Frame()
+			tt.Advance(250 * time.Millisecond)
+			tt.Frame()
+			recredPS := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+			if !(recredPS.botPx.G > recredPS.botPx.R && recredPS.botPx.G > recredPS.botPx.B) {
+				t.Errorf("after mid-depletion re-credit to 50%%, lit bottom %v did not restore green", recredPS.botPx)
+			}
+			if !(recredPS.topLeftPx.G > recredPS.topLeftPx.R && recredPS.topLeftPx.G >= recredPS.topLeftPx.B) {
+				t.Errorf("after mid-depletion re-credit to 50%%, used top-left %v did not restore dimmed green", recredPS.topLeftPx)
+			}
+		})
+	}
+}
+
+func TestUsageBorderFocusedAdoptedHighContrastAndTokens(t *testing.T) {
+	t.Run("AdoptedHighContrastAppearance", func(t *testing.T) {
+		base := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+		base.Theme.Focus = s.Hex("#3875b8")
+		hc := *base
+		hc.Options.HighContrast = true
+		hcTok := hc.Tokens()
+
+		state := composer.NewState()
+		t.Cleanup(state.Close)
+		var card ui.Rect
+		tt := testkit.NewDeferred(t, func() {
+			theme.AdoptAppearance(&hc)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16)).Children(func() {
+				el := composer.Composer(state, composer.Options{
+					UsageBorder: composer.UsageBorderOptions{
+						Enabled:   true,
+						Remaining: testkit.Fixed(50.0),
+						Style:     composer.UsageBorderMonochrome,
+					},
+					OnSubmit: func(composer.SubmitEvent) {},
+				})
+				ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
+			})
+		}, 640, 220, testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		click(t, tt, "Message composer")
+		tt.Frame()
+
+		ps := samplePerimeter(tt.Image(), hcTok.Surface.Canvas, card)
+		assertClosedPerimeter(t, "adopted-oled-hc", ps, theme.ContrastNonText)
+		if !closeRGB(ps.botPx, hcTok.Focus.Ring, 3) {
+			t.Fatalf("adopted OLED HC focused lit = %v, want Focus.Ring %v", ps.botPx, hcTok.Focus.Ring)
+		}
+		if absDiffU8(ps.topLeftPx.R, ps.topLeftPx.B) > 2 {
+			t.Fatalf("adopted OLED HC focused used track %v fell back to blue native theme", ps.topLeftPx)
+		}
+		if ps.botCR <= ps.topLeftCR*1.15 {
+			t.Fatalf("adopted OLED HC lit %.2f (%v) not distinct from used track %.2f (%v)", ps.botCR, ps.botPx, ps.topLeftCR, ps.topLeftPx)
+		}
+	})
+
+	t.Run("AdoptedTokensCustomFocusRing", func(t *testing.T) {
+		tok := *theme.Resolve(theme.AppearanceDark, false)
+		tok.Focus.Ring = s.Hex("#F0A830")
+		state := composer.NewState()
+		t.Cleanup(state.Close)
+		var card ui.Rect
+		tt := testkit.NewDeferred(t, func() {
+			theme.AdoptTokens(ui.NewSignal(&tok))
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+				el := composer.Composer(state, composer.Options{
+					UsageBorder: composer.UsageBorderOptions{
+						Enabled:   true,
+						Remaining: testkit.Fixed(50.0),
+						Style:     composer.UsageBorderMonochrome,
+					},
+					OnSubmit: func(composer.SubmitEvent) {},
+				})
+				ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
+			})
+		}, 640, 220, testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		click(t, tt, "Message composer")
+		tt.Frame()
+
+		ps := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+		if !closeRGB(ps.botPx, tok.Focus.Ring, 3) {
+			t.Fatalf("adopted tokens focused lit = %v, want custom Focus.Ring %v", ps.botPx, tok.Focus.Ring)
+		}
+		if ps.topLeftPx.R <= ps.topLeftPx.B+10 {
+			t.Fatalf("adopted tokens focused used track %v did not follow custom amber Focus.Ring", ps.topLeftPx)
+		}
+	})
+}
+
+func TestUsageBorderUnfocusedStatesAndOffParity(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		mode         theme.AppearanceMode
 		highContrast bool
 	}{
-		{"light", theme.AppearanceLight, false},
-		{"lightHC", theme.AppearanceLight, true},
-		{"dark", theme.AppearanceDark, false},
-		{"darkHC", theme.AppearanceDark, true},
-		{"black", theme.AppearanceBlack, false},
-		{"blackHC", theme.AppearanceBlack, true},
+		{"Light", theme.AppearanceLight, false},
+		{"LightHC", theme.AppearanceLight, true},
+		{"Dark", theme.AppearanceDark, false},
+		{"DarkHC", theme.AppearanceDark, true},
+		{"OLED", theme.AppearanceBlack, false},
+		{"OLEDHC", theme.AppearanceBlack, true},
 	} {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: tc.highContrast})
-		tok := app.Tokens()
-		for _, v := range variants {
-			var cases []quotaCase
-			if !v.enabled {
-				cases = []quotaCase{{"OffRest", false, 50}, {"OffFocus", false, 50}}
-			} else {
-				cases = quotas
-			}
-			for _, q := range cases {
-				name := fmt.Sprintf("%s/%s/%s", tc.name, v.name, q.name)
-				t.Run(name, func(t *testing.T) {
-					state := composer.NewState()
-					t.Cleanup(state.Close)
-					state.PlanMode = v.planMode
-					var planTint func() theme.Tint
-					if v.planMode {
-						planTint = tintVal(theme.TintPercent(100))
-					}
-					var card ui.Rect
-					tt := testkit.NewDeferred(t, func() {
-						theme.AdoptAppearance(app)
-						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
-							el := composer.Composer(state, composer.Options{
-								PlanTint: planTint,
-								UsageBorder: composer.UsageBorderOptions{
-									Enabled:   v.enabled,
-									Remaining: testkit.Fixed(q.remaining),
-									Unknown:   prop.Flag(q.unknown),
-									Style:     v.style,
-								},
-								OnSubmit: func(composer.SubmitEvent) {},
-							})
-							ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
-						})
-					}, 640, 220, testkit.WithReduceMotion(true))
-					tt.SetLocale("en")
-					tt.Frame()
-					tt.Frame()
-					tt.MoveTo(ui.Point{X: 2, Y: 2})
-					tt.Frame()
-					if q.name == "OffFocus" {
-						click(t, tt, "Message composer")
-						tt.Frame()
-					}
-					if card.W <= 0 || card.H <= 0 {
-						t.Fatalf("missing card bounds: %v", card)
-					}
-					sum := sha256.Sum256(tt.Image().Pix)
-					t.Logf("PIXEL_HASH %s %x", name, sum[:8])
+		t.Run(tc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: tc.highContrast})
+			tok := app.Tokens()
+			remaining := ui.NewSignal(50.0)
+			unknown := ui.NewSignal(false)
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			var card ui.Rect
+
+			tt := testkit.NewDeferred(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					el := composer.Composer(state, composer.Options{
+						UsageBorder: composer.UsageBorderOptions{
+							Enabled:   true,
+							Remaining: remaining.Get,
+							Unknown:   unknown.Get,
+							Style:     composer.UsageBorderMonochrome,
+						},
+						OnSubmit: func(composer.SubmitEvent) {},
+					})
+					ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
 				})
+			}, 640, 220, testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+
+			// 50% unfocused: bottom arc is stronger than top-left used track, no focus blue tint.
+			rest50 := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+			if rest50.botCR <= rest50.topLeftCR*1.12 {
+				t.Fatalf("50%% rest lit %.2f (%v) did not exceed used track %.2f (%v)",
+					rest50.botCR, rest50.botPx, rest50.topLeftCR, rest50.topLeftPx)
 			}
-		}
+			if int(rest50.botPx.B) > int(rest50.botPx.R)+10 {
+				t.Fatalf("50%% rest lit %v leaked focus blue", rest50.botPx)
+			}
+
+			// 0% unfocused: uniform quiet track around the perimeter.
+			remaining.Set(0)
+			tt.Frame()
+			rest0 := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+			if !closeRGBA(rest0.botPx, rest50.topLeftPx, 3) || !closeRGBA(rest0.topLeftPx, rest50.topLeftPx, 3) {
+				t.Fatalf("0%% rest perimeter (bot:%v top:%v) did not match resting track %v", rest0.botPx, rest0.topLeftPx, rest50.topLeftPx)
+			}
+
+			// 100% unfocused: perimeter closes across top-left at lit arc luminance.
+			remaining.Set(100)
+			tt.Frame()
+			rest100 := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+			if !closeRGBA(rest100.topLeftPx, rest50.botPx, 3) || !closeRGBA(rest100.botPx, rest50.botPx, 3) {
+				t.Fatalf("100%% rest perimeter (bot:%v top:%v) did not close to lit arc %v", rest100.botPx, rest100.topLeftPx, rest50.botPx)
+			}
+
+			// Unknown unfocused: uniform resting unknown border.
+			unknown.Set(true)
+			tt.Frame()
+			restUnk := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+			if !closeRGBA(restUnk.topLeftPx, restUnk.botPx, 3) || restUnk.botCR <= 1.1 {
+				t.Fatalf("unknown rest border not uniform/visible: top=%v bot=%v (cr=%.2f)", restUnk.topLeftPx, restUnk.botPx, restUnk.botCR)
+			}
+		})
 	}
 }

@@ -12,7 +12,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 	// Pin standard OLED unknown-static border to #3D3D3D (tok.Border.Hairline).
 	oledTok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
 	oledPal := resolveComposerPalette(oledTok, false, theme.Tint{}, theme.Tint{})
-	oledUnknown := resolveUsageBorderSpec(oledTok, oledPal, UsageBorderMonochrome, usageUnknown, false, 0, false, false, false)
+	oledUnknown := resolveUsageBorderSpec(&oledTok, oledPal, UsageBorderMonochrome, usageUnknown, false, 0, false, false, false)
 	if want := s.Hex("#3D3D3D"); oledUnknown.TrackColor != want || oledUnknown.TrackColor != oledTok.Border.Hairline {
 		t.Fatalf("OLED unknown-static track = %v, want #3D3D3D (%v)", oledUnknown.TrackColor, want)
 	}
@@ -93,7 +93,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 					for _, st := range styles {
 						for _, planAmt := range planAmounts {
 							pal := resolveComposerPalette(tok, planAmt > 0, theme.TintPercent(planAmt*100), theme.Tint{})
-							got := resolveUsageBorderSpec(tok, pal, st.style, tc.tier, tc.depleted, planAmt, inter.hovered, inter.focused, inter.disabled)
+							got := resolveUsageBorderSpec(&tok, pal, st.style, tc.tier, tc.depleted, planAmt, inter.hovered, inter.focused, inter.disabled)
 
 							if isFocus {
 								if tc.tier == usageUnknown {

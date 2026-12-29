@@ -67,7 +67,7 @@ type UsageBorderOptions struct {
 	Enabled bool
 	// Remaining supplies the remaining quota percentage on a 0..100 scale (clamped).
 	Remaining prop.Float64
-	// Unknown marks Remaining as unavailable so the perimeter renders a quiet neutral track instead of an empty arc.
+	// Unknown marks Remaining as unavailable.
 	Unknown prop.Bool
 	// Style selects neutral monochrome or semantic warning/danger arc coloring.
 	Style UsageBorderStyle
@@ -87,7 +87,7 @@ func readUsageBorder(u UsageBorderOptions) (float64, bool) {
 	return u.Remaining(), false
 }
 
-func semanticUsageTone(tok theme.Tokens, tier usageTier) theme.Tone {
+func semanticUsageTone(tok *theme.Tokens, tier usageTier) theme.Tone {
 	switch tier {
 	case usageWarn:
 		return tok.Status.Warning
@@ -99,7 +99,7 @@ func semanticUsageTone(tok theme.Tokens, tier usageTier) theme.Tone {
 }
 
 func resolveUsageTrack(
-	tok theme.Tokens,
+	tok *theme.Tokens,
 	unknown, isHover, stroked, darkElevated bool,
 ) s.Color {
 	switch {
@@ -121,7 +121,7 @@ func resolveUsageTrack(
 }
 
 func resolveUsageBorderSpec(
-	tok theme.Tokens,
+	tok *theme.Tokens,
 	palette composerPalette,
 	style UsageBorderStyle,
 	tier usageTier,
@@ -140,7 +140,7 @@ func resolveUsageBorderSpec(
 	if isFocus {
 		focusWidth := usageBorderFocusedStroke
 		if hc {
-			focusWidth = max(focusWidth, compactFocusWidth(tok))
+			focusWidth = max(focusWidth, compactFocusWidth(*tok))
 		}
 		if unknown {
 			return usageSpec{
@@ -152,7 +152,7 @@ func resolveUsageBorderSpec(
 			// Keep exhausted quota quiet instead of flashing semantic red or
 			// Plan green while still signaling active focus around the full ring.
 			return usageSpec{
-				TrackColor:  themerecipe.FocusedPerimeterTrack(&tok, tok.Focus.Ring, palette.surface),
+				TrackColor:  themerecipe.FocusedPerimeterTrack(tok, tok.Focus.Ring, palette.surface),
 				TrackWidth:  focusWidth,
 				ActiveColor: tok.Focus.Ring,
 				ActiveWidth: focusWidth,
@@ -185,7 +185,7 @@ func resolveUsageBorderSpec(
 			}
 		}
 		return usageSpec{
-			TrackColor:  themerecipe.FocusedPerimeterTrack(&tok, activeColor, palette.surface),
+			TrackColor:  themerecipe.FocusedPerimeterTrack(tok, activeColor, palette.surface),
 			TrackWidth:  focusWidth,
 			ActiveColor: activeColor,
 			ActiveWidth: focusWidth,
@@ -327,7 +327,7 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		if !u.Enabled || r.W <= 2 || r.H <= 2 || !paintutil.VisibleOverlap(r, p.Visible()) || f.state.att.dragActive || f.state.att.fileRefDragActive {
 			return
 		}
-		tok := composerTokens(p)
+		tok := composerTokens(p, f.tok)
 
 		v, moving := progress.value(p.Now())
 		if moving {
@@ -342,7 +342,9 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		}
 		known := tier != usageUnknown
 		disabled := p.Disabled() || f.o.disabled
-		spec := resolveUsageBorderSpec(*tok, f.palette, u.Style, tier, known && v <= 0, resolvePlanTintAmount(f.plan, f.o.planTint), hover.Peek() && !disabled, f.focused, disabled)
+		// Judge depletion from the target quota so animated transitions to 0%
+		// never flash semantic red or Plan green while v shrinks the arc length.
+		spec := resolveUsageBorderSpec(tok, f.palette, u.Style, tier, known && progress.target <= 0, resolvePlanTintAmount(f.plan, f.o.planTint), hover.Peek(), f.focused, disabled)
 		if theme.RelativeLuminance(tok.Surface.Canvas) < 0.5 {
 			x0, y0 := float32(math.Round(float64(r.X))), float32(math.Round(float64(r.Y)))
 			r = ui.Rect{X: x0, Y: y0, W: float32(math.Round(float64(r.X+r.W))) - x0, H: float32(math.Round(float64(r.Y+r.H))) - y0}
