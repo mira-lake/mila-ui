@@ -149,6 +149,13 @@ func SwitchRow(on *ui.Signal[bool], o SwitchRowOptions) ui.Element {
 					}),
 				)
 				e.LabelledBy(titleEl)
+				titleEl.OnPress(func(down bool) {
+					// LabelledBy forwards a click even if input was suppressed before release.
+					if g := core.gesture; !down && g != nil && g.phase == gestureObserved {
+						g.reset()
+						g.suppressClickOnce()
+					}
+				})
 
 				if o.Description != nil {
 					hasDesc := ui.NewMemo(func() bool { return o.Description() != "" })

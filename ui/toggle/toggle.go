@@ -66,6 +66,7 @@ type SwitchOptions struct {
 }
 
 type switchCore struct {
+	gesture           *switchGesture
 	el                ui.Element
 	tokens            ui.Reader[*theme.Tokens]
 	hasSignal         bool
@@ -285,6 +286,7 @@ func buildSwitchCore(on *ui.Signal[bool], o SwitchOptions, mode switchMode) *swi
 	}
 
 	return &switchCore{
+		gesture:           gesture,
 		el:                e,
 		tokens:            tokens,
 		hasSignal:         on != nil,
@@ -300,11 +302,6 @@ func buildSwitchCore(on *ui.Signal[bool], o SwitchOptions, mode switchMode) *swi
 		o:                 o,
 	}
 }
-
-var switchPressWatchStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Size(0),
-)
 
 type switchGesturePhase uint8
 
@@ -371,7 +368,9 @@ func (g *switchGesture) bind() {
 	// Capture the bound value and its change generation at InputPointerDown,
 	// before focus shifts (which can commit edits on blur) or host-chained
 	// OnPointer press handlers run.
-	mount.ObserveRelease(g.e, func(ev ui.InputEvent) {
+	var released bool
+	dragOffset := ui.NewSignal(ui.Point{}).OwnedWrite()
+	observe := func(ev ui.InputEvent) {
 		if !*g.alive || ev.Button != 0 {
 			return
 		}
@@ -387,6 +386,7 @@ func (g *switchGesture) bind() {
 			g.pointer = g.snapshot()
 			g.phase = gestureObserved
 		case ui.InputPointerUp:
+			released = !ev.Canceled
 			// LabelledBy forwards clicks without root pointer events.
 			if g.phase == gestureObserved {
 				g.reset()
@@ -395,7 +395,8 @@ func (g *switchGesture) bind() {
 				}
 			}
 		}
-	})
+	}
+	mount.ObserveRelease(g.e, observe)
 
 	// Track focused Space presses independently from pointer state so host value
 	// or availability changes while Space is held cancel activation on release.
@@ -437,7 +438,14 @@ func (g *switchGesture) bind() {
 	// Detect cross-control capture theft (for example, pressing a middle or
 	// secondary button on a sibling while dragging this switch) without touching
 	// the returned root element's OnPressOutside slot.
-	if pressWatch, ok := paintutil.PassiveLeaf(g.e, switchPressWatchStyle); ok {
+	if pressWatch, ok := paintutil.PassiveLeaf(g.e, paintutil.CanvasStyle); ok {
+		// Touch and KeepFocus drags can retain capture without focus.
+		// Follow the pointer so a missing release still signals lost input.
+		pressWatch.Style(s.Dynamic(func() s.Attr {
+			p := dragOffset.Get()
+			return s.Translate(p.X, p.Y)
+		})).HitTest(func(_, _ float32, _ ui.Rect) bool { return g.phase == gestureDragging && !ui.Untrack(g.e.Focused) })
+		mount.ObserveInput(pressWatch, observe)
 		pressWatch.OnPressOutside(func() {
 			if !*g.alive {
 				return
@@ -509,11 +517,17 @@ func (g *switchGesture) bind() {
 	g.e.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			released = false
 			g.onPointerPress(ev)
 		case ui.PointerMove:
 			g.onPointerMove(ev)
+			if g.phase == gestureDragging && !ui.Untrack(g.e.Focused) {
+				r := g.e.LayoutBounds()
+				dragOffset.Set(ui.Point{X: ev.X - r.W/2, Y: ev.Y - r.H/2})
+			}
 		case ui.PointerRelease:
-			g.onPointerRelease(ev, ev.Button == 0 && rejectRelease())
+			rejected := ev.Button == 0 && rejectRelease()
+			g.onPointerRelease(ev, rejected || (!released && !ui.Untrack(g.e.Focused)))
 		case ui.PointerCancel:
 			g.onPointerCancel()
 		}
