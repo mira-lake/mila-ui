@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -215,6 +216,10 @@ func (s *State) releaseFileSource() {
 // A dropzone ID is local to its selection. A weak identity survives
 // unmount without retaining a caller-owned container or its callbacks.
 func (s *State) bindFileSelection(files *dropzone.State) {
+	s.bindFileSelectionAt(files, nil)
+}
+
+func (s *State) bindFileSelectionAt(files *dropzone.State, selection *composercore.DraftSelection) {
 	box := &s.tray.draftBox
 	box.detachedFiles = false
 	epoch := files.Epoch()
@@ -239,7 +244,7 @@ func (s *State) bindFileSelection(files *dropzone.State) {
 			s.att.pendingFileAnchors = nil
 		}
 		if len(s.att.knownFileIDs) > 0 {
-			s.pruneFileAnchors(nil, true)
+			s.pruneFileAnchors(nil, true, selection)
 		}
 		s.releaseFileHistory()
 		s.att.knownFileIDs = nil

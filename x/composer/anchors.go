@@ -92,7 +92,9 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	}
 	// Replace can reuse a file ID before the next binding pass.
 	if files := s.orch.activeFiles; category != "paste" && files != nil && !s.currentFileSelection(files) {
-		s.bindFileSelection(files)
+		selection := composercore.DraftSelection{Start: selStart, End: selEnd}
+		s.bindFileSelectionAt(files, &selection)
+		selStart, selEnd = selection.Start, selection.End
 	}
 	text, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
 	dropped := s.insertAnchors([]pendingTextAnchor{{id: id, category: category, label: label, token: token, badge: badge}}, selStart, selEnd)
@@ -320,7 +322,7 @@ func syncInlineAttachmentAnchors(
 	current := fileIDs(files)
 	prev := state.Text
 	if seenKnown < len(state.att.knownFileIDs) {
-		state.pruneFileAnchors(current, false)
+		state.pruneFileAnchors(current, false, nil)
 	}
 	state.att.knownFileIDs = current
 	state.notifyCurrentTextChange(prev)
@@ -339,7 +341,7 @@ func fileIDs(files *dropzone.State) map[string]struct{} {
 }
 
 // Retiring a source also cancels pending anchors for its known files.
-func (s *State) pruneFileAnchors(current map[string]struct{}, retiring bool) {
+func (s *State) pruneFileAnchors(current map[string]struct{}, retiring bool, selection *composercore.DraftSelection) {
 	removed := func(id string) bool {
 		_, known := s.att.knownFileIDs[id]
 		_, present := current[id]
@@ -348,7 +350,7 @@ func (s *State) pruneFileAnchors(current map[string]struct{}, retiring bool) {
 	}
 	// A host removal bypasses the editor. Older native prose steps can
 	// still contain the retired selection's padded labels.
-	if editAttachmentAnchors(s, removed, "") {
+	if rewriteAnchors(s, removed, "", selection) {
 		s.retireMaterialHistory()
 	}
 	for id := range s.att.knownFileIDs {
@@ -506,14 +508,14 @@ func (s *State) pruneHiddenFileAnchors() {
 		if len(s.att.knownFileIDs) == 0 {
 			return
 		}
-		s.pruneFileAnchors(nil, true)
+		s.pruneFileAnchors(nil, true, nil)
 		s.att.knownFileIDs = nil
 		return
 	}
 	for id := range s.att.knownFileIDs {
 		if !files.HasItem(id) {
 			current := fileIDs(files)
-			s.pruneFileAnchors(current, false)
+			s.pruneFileAnchors(current, false, nil)
 			for known := range s.att.knownFileIDs {
 				if _, ok := current[known]; !ok {
 					delete(s.att.knownFileIDs, known)
