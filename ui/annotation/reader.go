@@ -175,7 +175,6 @@ type readerMount struct {
 	conflictMemo      *ui.Memo[bool]
 	isDiffViewMemo    *ui.Memo[bool]
 	pending           *ui.Signal[bool]
-	waitFocusGen      uint64
 	hasOpenSelMemo    *ui.Memo[bool]
 	releasePending    bool
 	releasePostGen    uint64
@@ -193,6 +192,7 @@ type readerMount struct {
 	pendingClickNotes []uint64
 	readerIDs         map[uint64]string
 	draftAnchors      map[int]draftAnchorEntry
+	fullyVisible      ui.Reader[bool]
 }
 
 func (r *readerMount) disabledNow() bool {
@@ -788,20 +788,17 @@ func (r *readerMount) renderContent() {
 	})
 
 	if !r.embedded {
-		// The idle anchor sits at the paragraph start. Expire a new request
-		// only after layout has placed the anchor on the selected text.
 		st := r.st
-		var checked uint64
-		ui.AfterFrame(func() {
-			if checked == st.draftGen || st.draftOwner.Peek() != r.mountID {
-				return
-			}
-			checked = st.draftGen
-			if !r.anchorVisible(false) {
-				st.chooseDraftOwner(r.mountID)
-				if st.draftOwner.Peek() == r.mountID {
-					st.core.ClearFocusInput()
-				}
+		r.fullyVisible = scope.InView(ui.InViewOptions{Amount: 1})
+		// The old anchor may still point at the paragraph start or a prior selection.
+		readers.WatchUint64(r.draftGenSig.Get, func(gen, _ uint64) {
+			if st.core.HasOpenSelection() && st.placedDraft != gen {
+				overlay.AfterLayout(r.c, func() {
+					if st.draftGen == gen && st.placedDraft != gen {
+						st.placedDraft = gen
+						st.chooseDraftOwner(st.draftOwner.Peek())
+					}
+				})
 			}
 		})
 		readers.WatchSeeded(false, func() bool {
