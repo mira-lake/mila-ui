@@ -144,6 +144,7 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
+	s.mounted = nil
 	s.retire()
 	defer s.changed()
 	s.popupDismissed = false

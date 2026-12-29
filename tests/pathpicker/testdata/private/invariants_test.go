@@ -216,3 +216,18 @@ func BenchmarkPlacesSelectionMovement(b *testing.B) {
 		})
 	}
 }
+
+func TestCloseReleasesMount(t *testing.T) {
+	ui.TakeTurn(t)
+	st := NewState("/work")
+	tt := ui.NewTester(func() { Browser(st, Options{}) }, 780, 540)
+	defer tt.Close()
+	tt.Frame()
+	if st.mounted == nil {
+		t.Fatal("browser did not mount")
+	}
+	st.Close()
+	if st.mounted != nil {
+		t.Error("close retained the browser binding")
+	}
+}
