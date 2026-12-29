@@ -57,15 +57,15 @@ func Working02(hasObservation bool, ref working.MetricsRef, snapshot *ui.Signal[
 	// observations with snapshot.Set on the UI thread while preserving ref.
 	if hasObservation {
 		working.Bar(func() working.BarData {
-			return working.BarData{
-				Snapshot:        snapshot.Get(),
-				Slot:            ref,
-				Visible:         true,
-				Status:          "Working",
-				Execution:       working.ExecutionWorking,
-				Disconnected:    false,
-				AnimateActivity: true,
+			round := snapshot.Get()
+			data := working.BarData{Snapshot: round, Slot: ref, Visible: true}
+			if round.Terminal {
+				data.Status = round.Outcome
+			} else {
+				data.Execution = working.ExecutionWorking
+				data.AnimateActivity = true
 			}
+			return data
 		}, working.BarOptions{
 			Activity: working.ActivityCodex,
 		})

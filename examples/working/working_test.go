@@ -53,6 +53,12 @@ func TestWorkingExamplesSmoke(t *testing.T) {
 		if !tt.HasText("24,800 Token") {
 			t.Fatal("missing round metric reading in details")
 		}
+		tt.Key(0, ui.KeyEscape)
+		snap.Set(workingexamples.SampleRoundMetrics(ref, true, "Completed"))
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleStatus, "Completed"); !ok {
+			t.Fatalf("missing terminal status: %v", tt.Texts())
+		}
 	})
 
 	t.Run("Working-03..10", func(t *testing.T) {
