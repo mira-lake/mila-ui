@@ -65,6 +65,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		return !model.canRequest(action, target)
 	}
 
+	var inputEl *ui.TextInputElement
 	commit := func() {
 		if !isCurrent() {
 			return
@@ -86,6 +87,11 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		}
 		if q, ok := st.Request(action, target, []Item{target}, name); ok {
 			model.pendingEditGen = editGen
+			// Confirm becomes disabled while pending. Keep keyboard focus on
+			// the read-only draft until the host accepts or rejects it.
+			if rt.editorFocusWithin.Peek() && !inputEl.Focused() {
+				inputEl.Focus(ui.FocusOptions{PreventScroll: true})
+			}
 			rt.o.OnAction(q)
 		}
 	}
@@ -105,7 +111,6 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 	}
 
 	var row ui.Element
-	var inputEl *ui.TextInputElement
 	var preedit *overlay.PreeditTracker
 
 	row = ui.Row().

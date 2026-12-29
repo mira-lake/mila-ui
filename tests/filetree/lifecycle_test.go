@@ -386,6 +386,19 @@ func TestFileTreeRenameButtonsAcceptEnter(t *testing.T) {
 			if action == "confirm" && request.Name != "draft.go" {
 				t.Errorf("Enter on Confirm did not submit the name: %+v", request)
 			}
+			if action == "confirm" {
+				h.Frame()
+				if !h.Focused("名称") {
+					t.Error("pending confirmation lost editor focus")
+				}
+				if !st.ResolveAction(request, "name conflict") {
+					t.Fatal("request did not resolve")
+				}
+				h.Frame()
+				if !h.Focused("名称") {
+					t.Error("rejected rename lost editor focus")
+				}
+			}
 			if action == "cancel" && (h.HasText("名称") || request.Request != 0) {
 				t.Error("Enter on Cancel did not discard the draft")
 			}
