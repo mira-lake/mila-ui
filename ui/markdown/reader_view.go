@@ -119,12 +119,14 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 		return m.winActive.Get() && root.Selecting() && root.FocusWithin() && len(root.SelectedTexts()) != 0
 	}, func(active, _ bool) {
 		if active {
+			view.dragging = true
 			if m.d.sourceDyn {
 				ui.Watch(m.readCurrentSource, func(_, _ string) { drag.Set(root) })
 			} else {
 				drag.Set(root)
 			}
 			ui.OnCleanup(func() {
+				view.dragging = false
 				if drag.Peek() == root {
 					drag.Set(ui.Element{})
 				}
@@ -215,7 +217,9 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 	readPaused, winHidden, reducedMotion := m.readPaused, m.winHidden, m.d.reducedMotion
 	var soft nativemd.Reveal
 	updateReveal := func(whole bool) {
-		if whole || ui.Untrack(readPaused) || winHidden.Peek() || reducedMotion.Peek() {
+		// HoldPlace covers one layout. While dragging, show each append
+		// in that layout instead of letting later reveal ticks scroll it.
+		if whole || m.view.dragging || ui.Untrack(readPaused) || winHidden.Peek() || reducedMotion.Peek() {
 			viewOpts.Reveal = &markdownStillReveal
 			return
 		}

@@ -137,24 +137,35 @@ func TestSessionReplyDragHoldsReadingPosition(t *testing.T) {
 	for _, kind := range []string{"canvas", "list", "canvas reveal", "list reveal"} {
 		t.Run(kind, func(t *testing.T) {
 			var canvas sessioncanvas.State
-			source := ui.NewSignal(strings.Repeat("paragraph\n\n", 50) + "select this phrase\n\nlast line\n\n")
+			canvas.FollowLatest()
+			source := ui.NewSignal(strings.Repeat("paragraph\n\n", 20) + "select this phrase\n\nlast line")
 			body := func() {
 				sessioncanvas.Reply(nil, source, sessioncanvas.ReplyOptions{Streaming: func() bool { return true }})
 			}
 			tt := panelTester(t, func() {
+				theme.Adopt(ui.NewSignal(theme.AppearanceLight))
 				if strings.HasPrefix(kind, "list") {
-					sessioncanvas.ListCanvas(&canvas, []int{1}, func(n int) int { return n }, func(int) { body() }, sessioncanvas.Options{})
+					items := make([]int, 60)
+					for i := range items {
+						items[i] = i
+					}
+					sessioncanvas.ListCanvas(&canvas, items, func(n int) int { return n }, func(n int) {
+						if n == 59 {
+							body()
+						} else {
+							ui.Textf("Prompt %d", n).Style(s.Height(110))
+						}
+					}, sessioncanvas.Options{BodyPaddingTop: 56, Companion: sessioncanvas.CompanionOptions{Cards: companionTestCards(func() { ui.Text("Card") })}})
 				} else {
 					sessioncanvas.Canvas(&canvas, sessioncanvas.Options{Body: body})
 				}
-			}, 640, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: !strings.HasSuffix(kind, "reveal")}})
+			}, 820, 491, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: !strings.HasSuffix(kind, "reveal")}})
 			frames := func() {
 				for range 3 {
 					tt.Frame()
 				}
 			}
 			tt.Advance(3 * time.Second)
-			canvas.FollowLatest()
 			frames()
 			y := canvas.Scroll.Y()
 			b, ok := tt.Find("select this phrase")
@@ -166,11 +177,11 @@ func TestSessionReplyDragHoldsReadingPosition(t *testing.T) {
 			p.X += 40
 			tt.MoveTo(p)
 			frames()
-			source.Set(source.Peek() + strings.Repeat("more\n\n", 5))
+			source.Set(source.Peek() + " continues on the same line\n\n" + strings.Repeat("new line\n\n", 5))
 			for i := range 40 {
 				tt.Frame()
-				if got := canvas.Scroll.Y(); got != y {
-					t.Fatalf("frame %d moved from %v to %v", i, y, got)
+				if got, ok := tt.Find("select this phrase"); !ok || !almostEqual(got.Y, b.Y, 1) {
+					t.Fatalf("frame %d moved text from %v to %v (scroll %v -> %v)", i, b.Y, got.Y, y, canvas.Scroll.Y())
 				}
 			}
 			p.X += 10
@@ -183,7 +194,7 @@ func TestSessionReplyDragHoldsReadingPosition(t *testing.T) {
 			}
 			source.Set(source.Peek() + "another\n\n")
 			frames()
-			if canvas.Scroll.Y() != y || canvas.Scroll.MaxY() <= y {
+			if got, ok := tt.Find("select this phrase"); !ok || !almostEqual(got.Y, b.Y, 1) || canvas.AtEnd() {
 				t.Fatal("reading position lost after release")
 			}
 		})

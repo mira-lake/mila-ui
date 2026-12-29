@@ -157,6 +157,7 @@ type readerViewState struct {
 	updateReveal func()
 	flow         *flowWindow
 	selection    string
+	dragging     bool
 	restoreFocus bool
 	taskRelease  uint64
 }

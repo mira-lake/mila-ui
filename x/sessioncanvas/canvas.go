@@ -459,15 +459,22 @@ func (s *State) holdSelection(track ui.Element, scroll *ui.ScrollState) {
 		if !active || !s.follow || !s.AtEnd() {
 			return
 		}
-		y := ui.Untrack(scroll.Y)
+		y, at := ui.Untrack(scroll.Y), s.listPlace
 		if list != nil {
 			list.hold()
 		} else {
 			scroll.ScrollTo(0, y)
 		}
+		// An earlier reveal or a different message can still grow later.
+		// Estimated list offsets cannot identify the text under the pointer.
 		ui.Watch(scroll.MaxY, func(next, prev float32) {
-			if prev == y && next > y && s.track == track && s.AtEnd() {
+			if prev != y || next <= y || s.track != track || !s.AtEnd() {
+				return
+			}
+			if list == nil {
 				scroll.ScrollTo(0, y)
+			} else if at.scroll == scroll {
+				list.restore(at)
 			}
 		})
 	}, nil)
