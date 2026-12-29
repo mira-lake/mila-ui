@@ -295,3 +295,39 @@ func BenchmarkDiscardPreedit200KB(b *testing.B) {
 		g.DiscardComposition(nil)
 	}
 }
+
+func TestReadOnlyCompletesUnchangedMark(t *testing.T) {
+	for _, action := range []string{"read-only", "discard"} {
+		t.Run(action, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer("abc")}
+			ro := ui.NewSignal(false)
+			var guard CompositionGuard
+			guard.Reset(st.Buffer)
+			var el ui.Element
+			var edits []bool
+			w := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+				el = editor.View(&st).Style(s.Size(s.Fill))
+				guard.WatchReadOnly(&st, ro.Get)
+				guard.WatchCode(&st, el, nil, func(_ *editor.Buffer, edited bool) { edits = append(edits, edited) })
+			})
+			w.Frame()
+			el.Focus()
+			w.Compose("wen", 3)
+			w.Frame()
+			if !guard.Active() {
+				t.Fatal("missing mark")
+			}
+			var want []bool
+			if action == "read-only" {
+				ro.Set(true)
+				want = []bool{false}
+			} else {
+				guard.DiscardComposition(nil)
+			}
+			w.Frame()
+			if guard.Active() || st.Composing() || st.Buffer.String() != "abc" || !slices.Equal(edits, want) {
+				t.Fatalf("buffer %q, callbacks %v, want %v", st.Buffer.String(), edits, want)
+			}
+		})
+	}
+}

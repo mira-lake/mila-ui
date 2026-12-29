@@ -209,10 +209,10 @@ func (m *editorComposition) settle() {
 // DiscardComposition clears the mark and undoes an isolated preedit.
 // An owner with its own version tracking can supply its undo operation.
 func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
-	g.discardComposition(undo, nil)
+	g.discardComposition(undo, nil, true)
 }
 
-func (g *CompositionGuard) discardComposition(undo, redo func(*editor.Buffer)) {
+func (g *CompositionGuard) discardComposition(undo, redo func(*editor.Buffer), silent bool) {
 	if !g.Active() {
 		g.ClearComposition()
 		return
@@ -253,14 +253,14 @@ func (g *CompositionGuard) discardComposition(undo, redo func(*editor.Buffer)) {
 		ReleaseDetachedMark(m.state)
 	}
 	if g.marked == m {
-		g.finish(m, true, textChanged)
+		g.finish(m, silent, textChanged)
 	}
 }
 
-func (g *CompositionGuard) finish(m *editorComposition, discard, textChanged bool) {
+func (g *CompositionGuard) finish(m *editorComposition, silent, textChanged bool) {
 	g.marked = nil
 	edited := textChanged || m.endingsChanged()
-	if discard && !edited {
+	if silent && !edited {
 		if g.lastBuf == m.buffer {
 			g.lastVer = m.buffer.Version()
 		}
@@ -274,7 +274,8 @@ func (g *CompositionGuard) finish(m *editorComposition, discard, textChanged boo
 }
 
 // WatchReadOnly cancels an active mark when the editor stops accepting
-// input. Undo through the live editor to restore all selections.
+// input. Undo through the live editor to restore all selections. The
+// mounted owner still needs the end notification to settle pending work.
 func (g *CompositionGuard) WatchReadOnly(st *editor.State, readOnly func() bool) {
 	g.readOnlyID++
 	id := g.readOnlyID
@@ -289,7 +290,7 @@ func (g *CompositionGuard) WatchReadOnly(st *editor.State, readOnly func() bool)
 			st.ReadOnly = was
 			st.Refresh()
 		}
-		g.discardComposition(func(*editor.Buffer) { run(editor.Undo) }, func(*editor.Buffer) { run(editor.Redo) })
+		g.discardComposition(func(*editor.Buffer) { run(editor.Undo) }, func(*editor.Buffer) { run(editor.Redo) }, false)
 	})
 }
 
