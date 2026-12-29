@@ -391,20 +391,18 @@ func (s *State) TextSelection() (start, end int) {
 	if s == nil {
 		return 0, 0
 	}
-	if s.ed.hasPendingSel {
-		if s.ed.pendingSelStart <= s.ed.pendingSelEnd {
-			return s.ed.pendingSelStart, s.ed.pendingSelEnd
-		}
-		return s.ed.pendingSelEnd, s.ed.pendingSelStart
+	switch {
+	case s.ed.hasPendingSel:
+		start, end = s.ed.pendingSelStart, s.ed.pendingSelEnd
+	case s.ed.readSelection != nil:
+		start, end = s.ed.readSelection()
+	default:
+		start, end = s.ed.lastSelStart, s.ed.lastSelEnd
 	}
-	if s.ed.readSelection != nil {
-		a, b := s.ed.readSelection()
-		if a <= b {
-			return a, b
-		}
-		return b, a
+	if s.Text != s.ed.lastText {
+		return clampRuneSelection(utf8.RuneCountInString(s.Text), start, end)
 	}
-	return s.ed.lastSelStart, s.ed.lastSelEnd
+	return min(start, end), max(start, end)
 }
 
 // AttachmentData returns a cloned copy of the in-memory bytes stored for the

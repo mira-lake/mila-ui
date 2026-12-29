@@ -129,3 +129,13 @@ func TestHeldSubmitKey(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectionAfterShorteningDraft(t *testing.T) {
+	st := composer.NewState()
+	defer st.Close()
+	st.ReplaceDraft("long")
+	st.Text = "短"
+	if a, b := st.TextSelection(); a != 1 || b != 1 {
+		t.Fatalf("selection %d:%d outside edited draft", a, b)
+	}
+}
