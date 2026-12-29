@@ -172,14 +172,17 @@ func TickCount(minVal, maxVal, step float64) int {
 // gridIndex keeps integer stop numbers in float64 so dense scales cannot
 // overflow a machine int. Subtraction may lose precision on offset scales.
 func gridIndex(v, origin, step float64) (float64, bool) {
-	q := (v - origin) / step
+	span := v - origin
+	q := span / step
 	n := math.Round(q)
 	if !IsFinite64(q) || n == 0 {
 		return n, v == origin
 	}
-	// Rounding the step and dividing by it both contribute error in stop units.
-	ulp := math.Abs(math.Nextafter(n, 0) - n)
-	return n, math.Abs(q-n) <= 2*ulp || gridValue(origin, n, step) == v
+	// Both endpoints and the step may have rounded independently. Convert
+	// their error scale to stop units without admitting a half step.
+	magnitude := max(math.Abs(origin), math.Abs(v), math.Abs(span))
+	tolerance := min(0.125, math.Ldexp(magnitude, -51)/step)
+	return n, math.Abs(q-n) <= tolerance || gridValue(origin, n, step) == v
 }
 
 // SnapValue clamps v to [minVal, maxVal] and, when step > 0, quantizes it to

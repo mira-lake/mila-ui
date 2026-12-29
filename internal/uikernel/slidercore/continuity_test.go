@@ -134,3 +134,25 @@ func TestGridIndexDivisionRounding(t *testing.T) {
 		}
 	}
 }
+
+func TestOffsetGridDivision(t *testing.T) {
+	for _, tc := range []struct{ start, end, step float64 }{
+		{10.1, 10.8, (10.8 - 10.1) / 3},
+		{10.1, 10.8, 0.7 / 100},
+		{1.1, 1.4, (1.4 - 1.1) / 7},
+		{100.1, 100.2, (100.2 - 100.1) / 3},
+	} {
+		if ValidateScale(tc.start, tc.end, tc.step) != ScaleOK {
+			t.Errorf("rejected offset scale %+v", tc)
+		}
+		if got, ok := ParseNumber(FormatNumber(tc.end), tc.start, tc.end, tc.step); !ok || got != tc.end {
+			t.Errorf("endpoint %g parsed as %g, %v", tc.end, got, ok)
+		}
+	}
+}
+
+func TestDenseGridRejectsHalfStep(t *testing.T) {
+	if _, ok := ParseNumber("1200000000000000.5", 0, 2e15, 1); ok {
+		t.Fatal("accepted a half step")
+	}
+}
