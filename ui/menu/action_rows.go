@@ -180,6 +180,7 @@ func (o *actionOpening) completeHold(path menucore.ActionPath, objectID string, 
 	session.closePopups()
 	st.bump()
 	live.OnInvoke(objectID)
+	session.afterCallback()
 }
 
 func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPath, disabled ui.Reader[bool], sl rowSlot, pressed *ui.Signal[bool]) {
@@ -251,6 +252,7 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 				panel.Focus()
 			}
 			live.OnInvoke(sl.objectID)
+			session.afterCallback()
 		}
 	})
 }

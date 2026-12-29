@@ -666,3 +666,76 @@ func TestActionMenuResetInCallback(t *testing.T) {
 		})
 	}
 }
+
+func TestActionMenuResetWithoutUnmount(t *testing.T) {
+	for _, mode := range []string{"dismiss", "invoke", "confirm"} {
+		for _, kind := range []string{"zero", "replace"} {
+			for _, source := range []string{"button", "context"} {
+				t.Run(mode+"/"+kind+"/"+source, func(t *testing.T) {
+					var st menu.ActionMenuState
+					var events []string
+					reset := func(event string) {
+						events = append(events, event)
+						if len(events) == 1 {
+							st = menu.ActionMenuState{}
+							if kind == "replace" {
+								st = *menu.NewActionMenuState()
+							}
+						}
+					}
+					h := testkit.New(t, func() {
+						target := ui.Button("Row")
+						menu.ActionMenu(&st, menu.ActionMenuOptions{
+							TriggerLabel: prop.Str("Actions"), OnDismiss: func() { reset("dismiss") },
+							Actions: func() []menu.ActionItem {
+								return []menu.ActionItem{
+									{ID: "done", Label: "Done", OnInvoke: func(string) { reset("invoke") }},
+									{ID: "remove", Label: "Remove", ConfirmLabel: "Confirm", OnInvoke: func(string) { reset("confirm") }},
+								}
+							},
+						}, target)
+					}, testkit.WithSize(600, 400))
+					open := func() {
+						t.Helper()
+						if source == "button" {
+							h.MustClick("Actions")
+						} else if err := h.RightClick("Row"); err != nil {
+							t.Fatal(err)
+						}
+						h.Frame()
+						if !h.HasText("Done") || st.IsOpen() != (source == "button") || st.IsContextOpen() != (source == "context") {
+							t.Fatalf("failed to open after %v", events)
+						}
+					}
+					closed := func() {
+						t.Helper()
+						h.Frame()
+						if h.HasText("Done") || st.IsOpen() || st.IsContextOpen() {
+							t.Fatalf("still open after %v", events)
+						}
+					}
+					open()
+					switch mode {
+					case "dismiss":
+						h.Key(0, ui.KeyEscape)
+					case "invoke":
+						h.MustClick("Done")
+					case "confirm":
+						h.MustClick("Remove")
+						h.MustClick("Confirm")
+					}
+					closed()
+					open()
+					h.MustClick("Done")
+					closed()
+					open()
+					h.Key(0, ui.KeyEscape)
+					closed()
+					if !slices.Equal(events, []string{mode, "invoke", "dismiss"}) {
+						t.Fatalf("events %v", events)
+					}
+				})
+			}
+		}
+	}
+}

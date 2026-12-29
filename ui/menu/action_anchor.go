@@ -36,10 +36,10 @@ func (a *actionAnchor) set(open bool) {
 
 // Keep the host scope while open, but retire the old popup and its input
 // even if a close and synchronous reopen leave Show seeing the same true.
-func (a *actionAnchor) showPopup(st *ActionMenuState, intent *ui.Signal[bool], mount func()) {
+func (a *actionAnchor) showPopup(st *ActionMenuState, intent func() *ui.Signal[bool], mount func()) {
 	ui.Show(a.open, func() {
 		// The host can close and reopen in one batch without changing a.open.
-		readers.WatchFunc(func() bool { return a.open.Get() && intent.Get() }, func(open, prev bool) {
+		readers.WatchFunc(func() bool { return a.open.Get() && intent().Get() }, func(open, prev bool) {
 			// A second true in this scope is a new session that ReconcileOpen
 			// could not distinguish from the previous one.
 			if open && prev {
@@ -56,7 +56,7 @@ func (a *actionAnchor) showPopup(st *ActionMenuState, intent *ui.Signal[bool], m
 func (a *actionAnchor) watchNative(
 	sess *actionSession,
 	current func() bool,
-	intent *ui.Signal[bool],
+	intent func() *ui.Signal[bool],
 	onDismiss func(),
 ) {
 	ui.Watch(a.open.Get, func(open, prev bool) {
@@ -72,14 +72,14 @@ func (a *actionAnchor) watchNative(
 		a.set(open)
 		// An action already published its close before invoking the host.
 		if wasAction {
-			if wasKey && intent.Peek() && a.available() {
+			if wasKey && intent().Peek() && a.available() {
 				a.byKey.Set(true)
 			}
 			sess.syncIntent()
 			return
 		}
-		if intent.Peek() != open {
-			intent.Set(open)
+		if intent().Peek() != open {
+			intent().Set(open)
 		}
 		sess.syncIntent()
 		if open {
@@ -87,9 +87,10 @@ func (a *actionAnchor) watchNative(
 		}
 		if onDismiss != nil && a.available() {
 			onDismiss()
+			sess.afterCallback()
 		}
 		// The callback can reopen synchronously.
-		if current() && intent.Peek() && a.available() {
+		if current() && intent().Peek() && a.available() {
 			if wasKey && a.byKey != nil {
 				a.byKey.Set(true)
 			}
@@ -164,8 +165,9 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	}
 
 	// Publish Open before the popup reads the list for keyboard focus.
-	a.watchNative(sess, func() bool { return sess.current() }, sess.st.Open, onDismiss)
-	a.showPopup(sess.st, sess.st.Open, func() {
+	intent := func() *ui.Signal[bool] { return sess.st.Open }
+	a.watchNative(sess, func() bool { return sess.current() }, intent, onDismiss)
+	a.showPopup(sess.st, intent, func() {
 		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate(host.tokens), func(pl ui.Placement, placement *actionPlacement) {
 			popup.mount(m, a, dir, pl, placement, false)
 		})
@@ -211,7 +213,8 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	}
 
 	// Publish ContextOpen before the popup reads lazily supplied actions.
-	gen.watchNative(sess, current, sess.st.ContextOpen, onDismiss)
+	intent := func() *ui.Signal[bool] { return sess.st.ContextOpen }
+	gen.watchNative(sess, current, intent, onDismiss)
 	catcher, ok := tryMountDisposableCatcher(target, gen.unavailable)
 	if !ok {
 		return
@@ -221,7 +224,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	// A right click can follow a synchronous reopen from OnDismiss. The
 	// menu is then already open, but its source has changed.
 	catcher.OnMenuPress(func(ui.Point) { gen.byKey.Set(false) })
-	gen.showPopup(sess.st, sess.st.ContextOpen, func() {
+	gen.showPopup(sess.st, intent, func() {
 		ui.Watch(gen.byKey.Get, func(keyboard, _ bool) {
 			parts := pointer
 			if keyboard {

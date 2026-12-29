@@ -274,12 +274,14 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 		disabled: o.Disabled,
 		hidden:   ui.Current().WindowHidden(),
 		owner:    st.rev,
+		binding:  ui.NewSignal(false).OwnedWrite(),
 	}
 	// Both entry points share one list per notification, including in-place
 	// edits. Click and hold handlers still sample the live source at dispatch.
 	var items []ActionItem
 	itemsRev := readers.VersionMemo(func() bool {
-		if !s.current() {
+		_ = s.binding.Get()
+		if s.owner == nil || st.rev == nil {
 			items = nil
 			return false
 		}
@@ -309,9 +311,10 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 	var prevObject string
 	var hadObject bool
 	reconcile := func() {
-		if !s.current() {
+		if s.owner == nil || st.rev == nil {
 			return
 		}
+		s.owner = st.rev
 		id := ui.Untrack(s.objectID)
 		objectChanged := hadObject && prevObject != id
 		prevObject, hadObject = id, true
@@ -359,6 +362,7 @@ type actionSession struct {
 	hidden      ui.Reader[bool]
 
 	owner                         *ui.Signal[uint64]
+	binding                       *ui.Signal[bool]
 	button                        *actionAnchor
 	buttonFocus                   func()
 	context                       *actionAnchor
@@ -368,6 +372,18 @@ type actionSession struct {
 // A host callback can reset an enclosing form in place, reusing st's address.
 func (s *actionSession) current() bool {
 	return s.owner != nil && s.owner == s.st.rev
+}
+
+// Rebind through the row watcher so an unmount in the same callback
+// cannot dismiss the replacement before the row has adopted it.
+func (s *actionSession) afterCallback() {
+	if s.owner == nil || s.current() {
+		return
+	}
+	s.closePopups()
+	s.buttonWasOpen, s.contextWasOpen = false, false
+	s.st.ensureSignals()
+	s.binding.Notify()
 }
 
 func (s *actionSession) unavailable() bool {
