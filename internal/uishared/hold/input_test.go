@@ -893,3 +893,24 @@ func TestDisabledHoldSettles(t *testing.T) {
 	}
 	internaltest.AssertClean(t, tt)
 }
+
+func TestActiveOverridesFocus(t *testing.T) {
+	ui.TakeTurn(t)
+	var other ui.Element
+	active := ui.NewSignal(true)
+	calls := 0
+	tt := ui.NewTester(func() {
+		ui.Row().Children(func() {
+			b := ui.ButtonBase().Style(s.Size(80, 40))
+			Bind(b, Options{Active: active.Get, Duration: func() time.Duration { return time.Second }, OnConfirm: func() { calls++ }})
+			other = ui.Button("Other")
+		})
+	}, 200, 60)
+	defer tt.Close()
+	tt.Press(ui.Point{X: 20, Y: 20}, 0)
+	other.Focus()
+	tt.Advance(time.Second)
+	if calls != 1 {
+		t.Fatalf("eligible hold confirmed %d times", calls)
+	}
+}

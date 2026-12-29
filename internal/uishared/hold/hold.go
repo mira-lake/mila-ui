@@ -789,7 +789,7 @@ func Bind(b ui.Element, opts Options) *Binding {
 		h.rearmIfReleased()
 	})
 
-	if !h.menuKeys {
+	if !h.menuKeys && opts.Active == nil {
 		b.OnFocus(func(focused bool) {
 			if !focused && !h.unmounted && !h.startSig.Peek().IsZero() {
 				h.interrupt()
