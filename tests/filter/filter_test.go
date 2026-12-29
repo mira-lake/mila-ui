@@ -913,7 +913,7 @@ func TestRemoveFocusAcrossFieldRefresh(t *testing.T) {
 	fs[0].Options[0].Disabled = true
 	fsSig.Set(fs)
 	h.Frame()
-	if !h.Focused("Remove Project: Atlas") {
+	if !h.Focused("Remove Project: Atlas · Value unavailable") {
 		t.Fatal("gaining an attention icon lost remove focus")
 	}
 	fs[0].Options[0].Disabled = false

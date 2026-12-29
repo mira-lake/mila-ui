@@ -115,10 +115,10 @@ func TestUnavailableValuePresentationPreservesHostCondition(t *testing.T) {
 			fs[0].Options = fs[0].Options[1:]
 			fsSig.Set(fs)
 			h.Frame()
-			access(t, h.Tester, ui.RoleText, "Project · "+test.unavailable)
-			remove := access(t, h.Tester, ui.RoleButton, "Remove item Project: "+test.unavailable)
-			if !strings.Contains(remove.Description, "p1") {
-				t.Fatal("unavailable ID lost from accessible diagnostics")
+			access(t, h.Tester, ui.RoleText, "Project · Atlas · "+test.unavailable)
+			remove := access(t, h.Tester, ui.RoleButton, "Remove item Project: Atlas · "+test.unavailable)
+			if strings.Contains(remove.Description, "p1") {
+				t.Fatal("unavailable ID exposed in accessible diagnostics")
 			}
 			cur := values.Peek()
 			if changes != 0 || cur[0].ID != "kept" || cur[0].Values[0] != "p1" || len(filter.Validate(fs, cur)) != 1 {
@@ -435,5 +435,19 @@ func TestAddPositionAndCurrentChoice(t *testing.T) {
 	h.Frame()
 	if values.Peek()[0].Values[0] != "7d" {
 		t.Fatal("Enter replaced current value")
+	}
+}
+
+func TestUnavailableChoiceDoesNotBorrowAnotherLabel(t *testing.T) {
+	var state filter.State
+	values := ui.NewSignalFunc([]filter.Condition{{ID: "kept", Field: "project", Operator: "eq", Values: []string{"p1"}}}, nil)
+	h := testkit.New(t, func() { filter.Editor(&state, values, fields(), filter.Options{OnChange: values.Set}) }, testkit.WithSize(720, 360))
+	h.SetLocale("en")
+	access(t, h.Tester, ui.RoleButton, "Remove Project: Atlas")
+	values.Set([]filter.Condition{{ID: "kept", Field: "project", Operator: "eq", Values: []string{"retired"}}})
+	h.Frame()
+	remove := access(t, h.Tester, ui.RoleButton, "Remove Project: Value unavailable")
+	if strings.Contains(remove.Description, "retired") || strings.Contains(remove.Description, "Atlas") {
+		t.Fatal(remove.Description)
 	}
 }
