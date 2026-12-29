@@ -158,6 +158,7 @@ type readerViewState struct {
 	flow         *flowWindow
 	selection    string
 	restoreFocus bool
+	taskRelease  uint64
 }
 
 func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMount, readerThemeSnapshot) {

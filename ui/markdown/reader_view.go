@@ -121,9 +121,38 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 			root.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	}
+	// Native task rows can survive a source replacement. Record each press
+	// on the view because the native checkbox owns its click handler.
+	tasks := m.d.st.Native.OnTask != nil
+	var pointer, space uint64
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
 			view.selection = ""
+		}
+		if !tasks {
+			return
+		}
+		view.taskRelease = 0
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 {
+				pointer = m.guards.sourceStamp()
+			}
+		case ui.InputPointerUp:
+			if ev.Button == 0 {
+				view.taskRelease, pointer = pointer, 0
+			}
+		case ui.InputKeyDown:
+			if ev.Key == ui.KeySpace && !ev.Repeat {
+				space = m.guards.sourceStamp()
+			}
+		case ui.InputKeyUp:
+			if ev.Key == ui.KeySpace {
+				view.taskRelease, space = space, 0
+			}
+		}
+		if view.taskRelease != 0 {
+			m.d.c.Post(func() { view.taskRelease = 0 })
 		}
 	})
 }
@@ -135,7 +164,8 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 	links := m.bindFileLinks(viewOpts)
 	if task := viewOpts.OnTask; task != nil {
 		viewOpts.OnTask = func(line int, checked bool) {
-			if m.gate.alive && !m.d.dis.sync() {
+			stamp := m.view.taskRelease
+			if !m.d.dis.sync() && m.gate.alive && (stamp == 0 || stamp == m.guards.sourceStamp()) {
 				task(st.sourceLine(line), checked)
 			}
 		}

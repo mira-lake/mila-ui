@@ -451,3 +451,24 @@ func TestTaskSourceLineAfterSoftBreaks(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskReleaseAfterDocumentChange(t *testing.T) {
+	var st markdown.State
+	src := ui.NewSignal("- [ ] first\n")
+	calls := 0
+	st.Native.OnTask = func(int, bool) { calls++ }
+	h := testkit.New(t, func() { markdown.Reader(&st, src, markdown.ReaderOptions{}) })
+	h.SettleFrames(3)
+	p := h.MustAccessByRole(ui.RoleCheckBox, "first").Bounds.Center()
+	h.Press(p, 0)
+	src.Set("- [ ] other\n")
+	h.SettleFrames(2)
+	h.Release(p)
+	if calls != 0 {
+		t.Error("release toggled a task in another document")
+	}
+	h.ClickAt(h.MustAccessByRole(ui.RoleCheckBox, "other").Bounds.Center())
+	if calls != 1 {
+		t.Errorf("fresh click: %d task callbacks", calls)
+	}
+}
