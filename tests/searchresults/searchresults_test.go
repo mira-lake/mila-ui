@@ -177,6 +177,7 @@ func TestNativeSelectionRevealScrollAndIntents(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
 		searchresults.Panel(&s, searchresults.Options{OnSearch: func(r searchresults.Request) { searches++ }, OnOpen: func(r searchresults.Result) { opens++ }, Preview: func(p searchresults.Preview) ui.Element {
+			p.OnReveal(nil)
 			p.OnReveal(func(r searchresults.Result) {
 				m := r.Match()
 				reader.Select(m.Start, m.End)

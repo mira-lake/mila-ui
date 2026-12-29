@@ -34,6 +34,9 @@ type Preview struct {
 // of the same hit. Returning to a hidden reader preserves manual selection
 // and scrolling. Use Result.Match for full-source byte offsets.
 func (p Preview) OnReveal(fn func(Result)) {
+	if fn == nil {
+		return
+	}
 	st := p.state
 	ui.Watch(p.Reveal, func(serial, _ uint64) {
 		if serial == 0 || serial == st.revealed {
