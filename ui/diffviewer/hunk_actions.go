@@ -41,6 +41,16 @@ type barSample struct {
 	top, bottom, scroll, viewport  float64
 }
 
+// A focused action stays with the change in the counter even when the
+// native editor still reports the hunk under a stationary pointer.
+func (v *viewer) actionIndex(pointer int) int {
+	h := &v.hunk
+	if h.render == nil && h.bar.Valid() && h.bar.FocusWithin() {
+		return v.navigation().Current
+	}
+	return pointer
+}
+
 func (v *viewer) sampleBar(blocked bool) barSample {
 	h, d := &v.hunk, v.d
 	a := h.observed
@@ -51,6 +61,9 @@ func (v *viewer) sampleBar(blocked bool) barSample {
 	hk := h.state.Hunk
 	if a != nil {
 		hk = toCoreHunk(a.Hunk)
+	}
+	if i := v.actionIndex(-1); i >= 0 && i < len(v.stats.Hunks) {
+		hk = v.stats.Hunks[i]
 	}
 	if d.Connectors && d.Layout == editor.DiffSplit {
 		// A trailing deletion points below the last displayed row, even
@@ -262,16 +275,24 @@ func (v *viewer) defaultHunk(bar ui.Element, a *editor.DiffHunkActions) {
 	bar.Children(func() {
 		for _, item := range []struct {
 			text, hint string
-			run        func()
-		}{{"diffRevert", "diffRevertHint", a.Revert}, {"diffKeep", "diffKeepHint", a.Keep}} {
+			run        func(int)
+		}{{"diffRevert", "diffRevertHint", v.d.Revert}, {"diffKeep", "diffKeepHint", v.d.Accept}} {
 			b := button.Button(label(item.text), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
 				Style(s.Height(20), s.Padding(0, 6), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Micro) })).KeepFocus().Tooltip(label(item.hint))
-			bindAction(b, v.dis, func() any { return v.config.Peek() }, func() {
+			bindAction(b, v.dis, func() any {
+				return struct {
+					config *viewConfig
+					index  int
+				}{v.config.Peek(), v.actionIndex(a.Index)}
+			}, func() {
 				if !v.live() || v.hunk.target.Peek() != a || !v.currentHunk(a) {
 					return
 				}
-				item.run()
+				if i := v.actionIndex(a.Index); i >= 0 {
+					item.run(i)
+				}
 			})
+			b.OnKey(mount.RepeatActivation)
 		}
 	})
 }
