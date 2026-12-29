@@ -1,0 +1,131 @@
+package changespanel_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/x/changespanel"
+)
+
+func TestInlineNoteReusedIDAcrossRevisions(t *testing.T) {
+	snapshot := func(rev, body string, line int) *changespanel.Data {
+		return &changespanel.Data{
+			Files: []changespanel.File{{Path: "a", Revision: rev, NewText: "one\ntwo"}},
+			Notes: []changespanel.ReviewNote{{ID: "n", Path: "a", Line: line, Body: body}},
+		}
+	}
+	src := ui.NewSignal(snapshot("r1", "obsolete", 1))
+	var state changespanel.State
+	state.ExpandAll(src.Peek().Files)
+	var deleted []string
+	tt := panelTester(t, func() {
+		changespanel.Panel(&state, src, changespanel.Options{OnDeleteNote: func(id string) {
+			deleted = append(deleted, src.Peek().Files[0].Revision+"/"+id)
+		}})
+	}, 800, 600)
+	tt.SetLocale("en")
+	for range 3 {
+		tt.Frame()
+	}
+	if !tt.HasExactText("obsolete") {
+		t.Fatal("missing original note")
+	}
+	src.Set(snapshot("r2", "replacement", 2))
+	for range 4 {
+		tt.Frame()
+	}
+	if tt.HasExactText("obsolete") {
+		if err := tt.Click("Delete note"); err != nil {
+			t.Fatal(err)
+		}
+		t.Fatalf("obsolete card after revision change, host received deletes %v", deleted)
+	}
+	if !tt.HasExactText("replacement") {
+		t.Fatal("missing replacement card")
+	}
+	// Even identical content may belong to a different snapshot.
+	del, ok := tt.Find("Delete note")
+	if !ok {
+		t.Fatal("missing delete action")
+	}
+	tt.Press(del.Center(), 0)
+	src.Set(snapshot("r3", "replacement", 2))
+	for range 4 {
+		tt.Frame()
+	}
+	tt.Release(del.Center())
+	if len(deleted) != 0 {
+		t.Fatalf("press crossed revisions, host received deletes %v", deleted)
+	}
+	if err := tt.Click("Delete note"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(deleted) != 1 || deleted[0] != "r3/n" {
+		t.Fatalf("host received deletes %v, want [r3/n]", deleted)
+	}
+}
+
+func TestInlineDeleteBeforeLayout(t *testing.T) {
+	for _, input := range []string{"pointer", "space", "enter"} {
+		for _, change := range []string{"revision", "body", "removed", "refresh"} {
+			t.Run(input+"/"+change, func(t *testing.T) {
+				snapshot := func() *changespanel.Data {
+					return &changespanel.Data{
+						Files: []changespanel.File{{Path: "a", Revision: "r1", NewText: "one"}},
+						Notes: []changespanel.ReviewNote{{Path: "a", Line: 1, ID: "n", Body: "original"}},
+					}
+				}
+				d := snapshot()
+				var state changespanel.State
+				state.ExpandAll(d.Files)
+				var deleted []string
+				var src *ui.Signal[*changespanel.Data]
+				tt, src := reviewPanel(t, &state, d, &changespanel.Prefs{}, changespanel.Options{OnDeleteNote: func(id string) {
+					deleted = append(deleted, src.Peek().Files[0].Revision+"/"+id)
+				}})
+				const label = "Delete note"
+				button, ok := tt.Find(label)
+				if !ok {
+					t.Fatal("missing delete button")
+				}
+				if input == "pointer" {
+					tt.Press(button.Center(), 0)
+				} else {
+					if err := tt.Focus(label); err != nil {
+						t.Fatal(err)
+					}
+					if input == "space" {
+						tt.KeyPress(0, ui.KeySpace)
+					}
+				}
+				next := snapshot()
+				switch change {
+				case "revision":
+					next.Files[0].Revision = "r2"
+				case "body":
+					next.Notes[0].Body = "replacement"
+				case "removed":
+					next.Notes = nil
+				}
+				src.Set(next)
+				// Deliver the activation before the editor lays out the new snapshot.
+				switch input {
+				case "pointer":
+					tt.Release(button.Center())
+				case "space":
+					tt.KeyRelease(0, ui.KeySpace)
+				case "enter":
+					tt.Key(0, ui.KeyEnter)
+				}
+				if change == "refresh" {
+					if len(deleted) != 1 || deleted[0] != "r1/n" {
+						t.Fatalf("host received %v, want [r1/n]", deleted)
+					}
+				} else if len(deleted) > 0 {
+					t.Fatalf("stale delete reached host: %v", deleted)
+				}
+			})
+		}
+	}
+}

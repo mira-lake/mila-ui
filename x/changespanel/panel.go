@@ -205,6 +205,11 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		snap.diffLayout = resolveChangesDiffLayout(snap.streamWidth, prefs.EffectiveSplitMode())
 		return &snap
 	})
+	mount.ObserveInput(root, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputPointerDown {
+			state.cancelJump()
+		}
+	})
 	root.OnKey(func(k ui.KeyEvent) bool {
 		if k.Key != ui.KeyP || (k.Mods != ui.Cmd && (ui.Ctrl == ui.Cmd || k.Mods != ui.Ctrl)) {
 			return false
@@ -292,6 +297,10 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				ui.Show(hasFiltered, func() {
 					stream := ui.ScrollView().Key("stream-scroll").TrackScroll(panelchrome.ScrollState(&state.Scroll)).
 						Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0))
+					stream.OnScroll(func(ui.ScrollEvent) bool {
+						state.cancelJump()
+						return false
+					})
 					stream.Children(func() {
 						renderChangesStream(state, prefs, content, filtered, split, streamWidth, stream, o)
 					})

@@ -340,9 +340,26 @@ func renderChangeFileSection(
 				}
 
 				diffRev := ui.NewSignal(uint64(0)).OwnedWrite()
+				// The viewer refreshes the native diff and its wrapped gutter on revision.
+				pendingMeasure := false
+				refreshDiff := func() {
+					pendingMeasure = false
+					diffRev.Set(diffRev.Peek() + 1)
+				}
+				measured := func() {
+					if pendingMeasure {
+						return
+					}
+					pendingMeasure = true
+					c.Post(func() {
+						if pendingMeasure && alive && entry.uiOwner == owner {
+							refreshDiff()
+						}
+					})
+				}
 				syncEntry := func(m *changesStreamModel, item *changeStreamItem) (float32, bool) {
 					h, diffChanged := syncChangeDiffEntry(entry, item.file, sourceOf(m.snap.data, item.file), bk == 3, diffLayout(m.split.Peek()), state, prefs)
-					annChanged := configureDiffAnnotations(state, m.snap.data, o, item.file, item.fileKey, entry, item.notes)
+					annChanged := configureDiffAnnotations(state, m.snap.data, o, item.file, item.fileKey, entry, item.notes, measured)
 					return h, diffChanged || annChanged
 				}
 				initModel := model.Peek()
@@ -391,8 +408,7 @@ func renderChangeFileSection(
 					}
 					if changed {
 						scheduleFitRefresh()
-						entry.state.Refresh()
-						diffRev.Set(diffRev.Peek() + 1)
+						refreshDiff()
 					}
 				})
 				if bk == 2 {
@@ -427,40 +443,56 @@ func renderChangeFileSection(
 					})
 				})
 
-				schedulePendingScroll := func() {
-					if state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey {
-						return
-					}
-					mount.AfterFirstLayout(func() {
-						if !alive || entry.uiOwner != owner || state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey || entry.state.Comparing() {
-							return
-						}
-						side := editor.DiffNew
-						if state.pendingScrollOld {
-							side = editor.DiffOld
-						}
-						top := entry.state.LineTop(side, state.pendingScrollLine-1)
-						if top >= 0 {
-							if entry.state.FitContent {
-								viewport.ScrollTo(0, state.Scroll.Y()+diffEl.Bounds().Y-viewport.Bounds().Y+float32(top)-changesFileHeaderHeight)
-							} else {
-								entry.state.SetScrollY(top)
-							}
-						}
-						state.cancelJump()
-					})
-				}
-				readers.WatchUint64(func() uint64 { return state.updates.Changes() }, func(_, _ uint64) {
-					schedulePendingScroll()
-				})
-				readers.WatchBool(entry.state.Comparing, func(comparing, prev bool) {
-					if prev && !comparing {
-						schedulePendingScroll()
+				readers.WatchChange(func() any {
+					return struct {
+						revision  uint64
+						comparing bool
+					}{state.updates.Changes(), entry.state.Comparing()}
+				}, func() {
+					if state.pendingScrollLine > 0 && state.pendingScrollFileKey == fileKey && !entry.state.Comparing() {
+						state.followNoteLine(entry, viewport, diffEl, diffRev)
 					}
 				})
 			})
 		})
 	})
+}
+
+// The native scroller anchors a line across block measurements. With FitContent
+// the outer stream owns scrolling, so follow the destination until a layout
+// leaves both its position and the annotation revision unchanged.
+func (state *State) followNoteLine(entry *changeDiffEntry, viewport, diff ui.Element, revision ui.Reader[uint64]) {
+	d := &entry.state
+	start := d.ScrollY()
+	var previous float32 = -1
+	var rev uint64
+	var align, cancel func()
+	align = func() {
+		if state.pendingScrollLine <= 0 || state.pendingScrollFileKey != entry.key || d.Comparing() {
+			return
+		}
+		side := editor.DiffNew
+		if state.pendingScrollOld {
+			side = editor.DiffOld
+		}
+		top := d.LineTop(side, state.pendingScrollLine-1)
+		if top >= 0 && d.FitContent {
+			y := state.Scroll.Y() + diff.Bounds().Y - viewport.Bounds().Y + float32(top) - changesFileHeaderHeight
+			y = min(max(y, 0), state.Scroll.MaxY())
+			if y != previous || rev != revision.Peek() {
+				previous, rev = y, revision.Peek()
+				viewport.ScrollTo(0, y)
+				cancel = mount.AfterFirstLayout(align)
+				return
+			}
+		} else if top >= 0 && d.ScrollY() == start {
+			d.SetScrollY(top)
+		}
+		state.cancelJump()
+	}
+	cancel = mount.AfterFirstLayout(align)
+	// Later confirmations are scheduled from a callback outside this watch.
+	ui.OnCleanup(func() { cancel() })
 }
 
 func renderStickyFileHeader(
