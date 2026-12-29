@@ -32,8 +32,10 @@ type State struct {
 	mountGen      uint64
 }
 
-// Reset clears navigation history and stops scrolling without detaching
-// mounted rows. It is safe on a nil receiver and idempotent.
+// Reset stops scrolling and clears pending reveals and manual scroll history.
+// It retains mounted rows and the active row's geometry so an unchanged
+// heading does not trigger a new reveal. It is safe on a nil receiver and
+// idempotent.
 func (st *State) Reset() {
 	if st == nil {
 		return
