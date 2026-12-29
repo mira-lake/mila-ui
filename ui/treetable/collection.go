@@ -280,7 +280,10 @@ func mountCollectionView(
 							}
 							return o.BatchDisabled != nil && o.BatchDisabled() && !readBatchActive()
 						})
-						blockedBatchClick := mount.GuardSelfRelease(batchBtn)
+						blockedBatchClick := mount.GuardTargetRelease(batchBtn, func() func() bool {
+							active, rev := o.BatchMode.Peek(), st.checkSeq
+							return func() bool { return active == o.BatchMode.Peek() && rev == st.checkSeq }
+						})
 						batchBtn.OnClick(func() {
 							if blockedBatchClick() || isDisabledNow() {
 								return
@@ -388,7 +391,7 @@ func mountCollectionView(
 							Floating:    true,
 							ReturnFocus: &bulkFocus.Target,
 							OnClear: func() {
-								if isDisabledNow() {
+								if isDisabledNow() || !press.valid(st) {
 									return
 								}
 								clearSelection(true)

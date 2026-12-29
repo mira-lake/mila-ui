@@ -196,9 +196,16 @@ func mountDisclosureChevron(
 		paintutil.PaintDisclosureChevron(p, r, amount, rtl, ink)
 	})
 
-	bindTreeActivation(arrow, syncRev, isDisabledNow, nil, func(_ int, mods ui.Modifiers) {
+	blocked := mount.GuardTargetRelease(arrow, func() func() bool {
+		rev := syncRev()
+		return func() bool { return rev == syncRev() }
+	})
+	arrow.OnClick(func() {
+		if blocked() || isDisabledNow() {
+			return
+		}
 		if n := st.tree.Node(rowID); n != nil && !n.Disabled {
-			expandBranch(key, !st.isExpandedPeek(rowID), mods&treeAllMod() != 0)
+			expandBranch(key, !st.isExpandedPeek(rowID), c.Modifiers()&treeAllMod() != 0)
 		}
 	})
 	return arrow
@@ -215,7 +222,7 @@ func attachRowClick(
 ) {
 	rowID := treetablecore.KeyRowID(key)
 	isNotice := treetablecore.IsNoticeKey(key)
-	bindTreeActivation(body, syncRev, isDisabledNow, func() { st.setCursor(key) }, func(clicks int, _ ui.Modifiers) {
+	activate := func(clicks int) {
 		n := st.tree.Node(rowID)
 		if n == nil || n.Disabled {
 			return
@@ -236,38 +243,32 @@ func attachRowClick(
 				submitKey(key)
 			}
 		}
-	})
-}
+	}
 
-// Row bodies require a pointer press. A disclosure also accepts keyboard activation.
-func bindTreeActivation(el ui.Element, syncRev func() uint64, disabled func() bool, selectRow func(), activate func(int, ui.Modifiers)) {
 	c := ui.Current()
 	alive := mount.Alive()
 	var (
 		clicks         int
-		mods           ui.Modifiers
 		held           bool
 		pressSync      uint64
 		seq            uint64
 		enabledRelease bool
 	)
-	mount.ObserveInput(el, func(ev ui.InputEvent) {
+	mount.ObserveInput(body, func(ev ui.InputEvent) {
 		if ev.Button == 0 && ev.Kind == ui.InputPointerUp && !ev.Canceled {
 			enabledRelease = true
 		}
 	})
-	el.OnPointer(func(ev ui.PointerEvent) {
+	body.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			seq++
 			enabledRelease = false
-			held = ev.Button == 0 && !disabled()
+			held = ev.Button == 0 && !isDisabledNow()
 			if held {
-				clicks, mods = ev.Clicks, ev.Mods
+				clicks = ev.Clicks
 				pressSync = syncRev()
-				if selectRow != nil {
-					selectRow()
-				}
+				st.setCursor(key)
 			}
 		case ui.PointerRelease:
 			if ev.Button != 0 {
@@ -286,22 +287,13 @@ func bindTreeActivation(el ui.Element, syncRev func() uint64, disabled func() bo
 			enabledRelease = false
 		}
 	})
-	el.OnClick(func() {
+	body.OnClick(func() {
 		pointer := held
 		released := enabledRelease
 		held = false
 		enabledRelease = false
-		if disabled() {
-			return
-		}
-		if pointer {
-			if released && pressSync == syncRev() {
-				activate(clicks, mods)
-			}
-			return
-		}
-		if selectRow == nil {
-			activate(0, 0)
+		if pointer && released && !isDisabledNow() && pressSync == syncRev() {
+			activate(clicks)
 		}
 	})
 }
@@ -381,7 +373,10 @@ func mountRowCheckbox(
 	}).Disabled(func() bool {
 		return !canSelectMemo.Get()
 	})
-	blocked := mount.GuardSelfRelease(cb)
+	blocked := mount.GuardTargetRelease(cb, func() func() bool {
+		rev := st.checkSeq
+		return func() bool { return rev == st.checkSeq }
+	})
 	cb.OnClick(func() {
 		if blocked() || !canSelectMemo.Peek() || st.tree.Closed() {
 			return
