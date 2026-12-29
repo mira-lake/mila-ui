@@ -306,9 +306,8 @@ func (r *rail) dismiss(fade bool) {
 	}
 	r.resetTimers()
 	r.exiting = fade && !r.still.Peek() && r.available()
-	if !r.exiting {
-		r.show(metercore.RailSource{})
-	}
+	// Let the selection watcher hand off footer focus after the host
+	// has had a chance to reopen this pool or select another one.
 	r.state.core.CommitOpen(&cur.id, &cur.pinned, nil, false, false)
 	cur.key = metercore.RailSource{}
 	r.state.selection.Set(&cur)

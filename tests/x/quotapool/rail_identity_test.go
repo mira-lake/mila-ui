@@ -696,3 +696,57 @@ func TestRailCloseHostFocus(t *testing.T) {
 		t.Fatalf("clicks=%d open=%q", clicks, st.OpenID())
 	}
 }
+
+func TestRailFooterDismissal(t *testing.T) {
+	for _, next := range []string{"", "a", "b", "blur"} {
+		t.Run("open="+next, func(t *testing.T) {
+			var st quotapool.RailState
+			var saved string
+			draft := ui.NewSignal("")
+			h := testkit.New(t, func() {
+				c := ui.Current()
+				quotapool.Rail(&st, []quotapool.Pool{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, quotapool.RailOptions{
+					RenderCardFooter: func(ui.Reader[quotapool.Pool]) {
+						ui.TextInput(draft).Label("Note").Style(s.Width(s.Fill)).OnFocus(func(on bool) {
+							if !on {
+								draft.Set("")
+							}
+						})
+					},
+					OnOpenChange: func(id string, _ bool) {
+						if id != "" {
+							return
+						}
+						saved = draft.Peek()
+						switch next {
+						case "blur":
+							c.Blur()
+						case "a", "b":
+							st.Open(next)
+						}
+					},
+				})
+			}, testkit.WithSize(680, 500), testkit.WithReduceMotion(true))
+			h.MustClick("First")
+			h.MustClick("Note")
+			h.Type("draft")
+			h.Key(0, ui.KeyEscape)
+			h.SettleFrames(2)
+			if saved != "draft" {
+				t.Errorf("snapshot before blur = %q", saved)
+			}
+			if h.Focused("First") != (next == "") {
+				t.Errorf("first focused=%t after host selected %q", h.Focused("First"), next)
+			}
+			if next == "a" && !h.Focused("Note") {
+				t.Error("reopening lost footer focus")
+			}
+			if next == "b" && !h.MustAccessByRole(ui.RoleDialog, "Second").Focused {
+				t.Error("new pool did not receive footer focus")
+			}
+			if (next == "a" || next == "b") && st.OpenID() != next {
+				t.Errorf("host selection lost: %q", st.OpenID())
+			}
+		})
+	}
+}

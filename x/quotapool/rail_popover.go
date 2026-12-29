@@ -113,9 +113,13 @@ func (item *railItem) escape() {
 	if r.hovered != nil {
 		r.state.core.SuppressHover = r.hovered.key
 	}
-	// The host may choose another target in OnOpenChange.
-	item.face.Focus(ui.FocusOptions{PreventScroll: true})
+	// Escape can also close a hover preview with no keyboard focus.
+	unfocused := func() bool { return !r.c.FocusInOverlay() && !ui.Untrack(r.c.Root().FocusWithin) }
+	preview := unfocused()
 	r.dismiss(true)
+	if r.state.peek().id == "" && item.available() && (ui.Untrack(item.panel.FocusWithin) || preview && unfocused()) {
+		item.face.Focus(ui.FocusOptions{PreventScroll: true})
+	}
 }
 
 func (item *railItem) mountPanel(panel ui.Element, layout metercore.PopoverLayout) {
