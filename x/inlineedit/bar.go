@@ -299,7 +299,7 @@ func fitAction(b ui.Element, percent float32) {
 }
 
 func (a *controls) presetRow(hasPresets func() bool, content func()) {
-	if a.Embedded || a.OnAccept == nil {
+	if a.OnAccept == nil {
 		ui.Row().Style(full, st.Wrap(true), st.Gap(4)).Children(content)
 		return
 	}
@@ -389,11 +389,7 @@ func (a *controls) review(unchanged bool) {
 			action = "DeleteSelection"
 		}
 		accept := button.Button(a.label(a.Labels.Accept, action), button.Options{Style: acceptStyle, Icon: icons.Check})
-		if a.Embedded {
-			fitAction(accept, 100)
-		} else {
-			fitAction(accept, 50)
-		}
+		fitAction(accept, 50)
 		if a.OnAccept == nil {
 			accept.Disabled(true)
 		}

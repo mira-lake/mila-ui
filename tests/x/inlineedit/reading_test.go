@@ -381,3 +381,25 @@ func TestRTLDeletionPreviewTracksCaret(t *testing.T) {
 		t.Fatalf("RTL deletion moved caret edge from %g to %g", before, after)
 	}
 }
+
+func TestEmbeddedPresetRepeatCannotAccept(t *testing.T) {
+	var s inlineedit.State
+	selectText(t, &s, "Old", 0, 3)
+	h := testkit.New(t, func() {
+		ui.Column().Style(st.Width(380)).Children(func() {
+			inlineedit.View(&s, "Old", inlineedit.Options{
+				Embedded:  true,
+				OnRequest: func(r inlineedit.Request) { resolve(t, &s, r, "") },
+				OnAccept:  func(inlineedit.Change) { t.Error("repeat click accepted deletion") },
+			})
+		})
+	}, testkit.WithSize(620, 680), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	preset := h.MustAccessNamed("More formal").Bounds
+	h.ClickAt(preset.Center())
+	h.SettleFrames(2)
+	if b := h.MustAccessNamed("Delete selection").Bounds; !b.Intersect(preset).Empty() {
+		t.Errorf("delete %v overlaps preset %v", b, preset)
+	}
+	h.ClickAt(preset.Center())
+}
