@@ -34,7 +34,7 @@ func bindTriggerClick(target ui.Element, a *clusterAnchor, click func()) {
 	}, click)
 }
 
-// bindOverlayClick guards overlay item, close-button, and backdrop clicks
+// bindOverlayClick guards close-button and backdrop clicks
 // through mount.BindGuardedClick while forwarding visual press state.
 func bindOverlayClick(target ui.Element, pressed *ui.Signal[bool], click func()) {
 	if pressed != nil {

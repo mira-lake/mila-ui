@@ -66,6 +66,7 @@ func styleMenuButton(
 		cfg.OverrideFace = buttonface.DisabledFaceOverride(face.IconOnly)
 	} else {
 		c := ui.Current()
+		p.Trigger.OnKey(mount.RepeatActivation)
 		effDis := buttonface.ObserveDisabled(p.Trigger)
 		probe := paintutil.DisabledProbe(p.Trigger)
 		// Layout changes wake the watcher. A fresh press can arrive before
