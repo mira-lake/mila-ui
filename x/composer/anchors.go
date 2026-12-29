@@ -713,6 +713,9 @@ func removeBackingAttachmentsForDroppedAnchors(
 			pasteChanged = true
 		}
 	}
+	// File observers may disable attachments from inside the notification.
+	forwardsChanges := files != nil && files == state.orch.activeFiles &&
+		state.mountedOptions != nil && readers.PeekBool(state.mountedOptions.Attachments.Enabled)
 	// Remove snippets before files so synchronous file observers see the updated draft.
 	for _, id := range fileIDs {
 		if state.att.viewerFiles == files && state.att.viewerRequest.Origin.Item == id {
@@ -726,8 +729,7 @@ func removeBackingAttachmentsForDroppedAnchors(
 			fileChanged = true
 		}
 	}
-	// A successful file removal has already notified the attachment observer.
-	if pasteChanged && !fileChanged && onChange != nil {
+	if (pasteChanged || fileChanged) && !(fileChanged && forwardsChanges) && onChange != nil {
 		onChange()
 		return stillCurrent()
 	}

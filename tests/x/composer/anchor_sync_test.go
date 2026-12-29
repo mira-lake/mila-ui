@@ -135,6 +135,33 @@ func TestDisabledPastedImage(t *testing.T) {
 	}
 }
 
+func TestHiddenFileChangeNotification(t *testing.T) {
+	for _, paste := range []bool{false, true} {
+		f := newCompletionInputTest(t)
+		files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "x.txt"}})
+		t.Cleanup(files.Close)
+		enabled := ui.NewSignal(true)
+		changes := 0
+		f.opts.Attachments = composer.AttachmentOptions{Files: files, Enabled: enabled.Get, InlineAnchors: prop.True, OnAttachmentsChange: func() { changes++ }}
+		f.state.InsertAttachmentAnchor("x", "file", "", "[X]", "", 0, 0)
+		if paste {
+			sn := f.state.AddPastedSnippet("payload")
+			f.state.InsertAttachmentAnchor(sn.ID, "paste", "", "[P]", "", -1, -1)
+		}
+		f.remount()
+		enabled.Set(false)
+		f.Frame()
+		changes = 0
+		click(t, f.Harness, "Message composer")
+		f.Key(ui.Cmd, ui.KeyA)
+		f.Type("body")
+		f.Frame()
+		if changes != 1 || files.Len() != 0 || len(f.state.PastedSnippets()) != 0 {
+			t.Errorf("paste=%v: changes=%d, files=%d, snippets=%d", paste, changes, files.Len(), len(f.state.PastedSnippets()))
+		}
+	}
+}
+
 func TestCloseDuringAnchorReconciliation(t *testing.T) {
 	f := newCompletionInputTest(t)
 	st := &f.state
@@ -148,5 +175,26 @@ func TestCloseDuringAnchorReconciliation(t *testing.T) {
 	f.remount()
 	if closedSlots == 0 || len(st.DraftSlotSummaries(0)) != closedSlots {
 		t.Fatalf("slot count at close %d, after frame %d", closedSlots, len(st.DraftSlotSummaries(0)))
+	}
+}
+
+func TestFileRemovalDisablesAttachments(t *testing.T) {
+	f := newCompletionInputTest(t)
+	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "x.txt"}})
+	t.Cleanup(files.Close)
+	enabled := ui.NewSignal(true)
+	changes := 0
+	f.opts.Attachments = composer.AttachmentOptions{
+		Files: files, Enabled: enabled.Get, InlineAnchors: prop.True,
+		OnAttachmentsChange: func() { changes++; enabled.Set(false) },
+	}
+	f.state.InsertAttachmentAnchor("x", "file", "", "[X]", "", 0, 0)
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.Key(ui.Cmd, ui.KeyA)
+	f.Type("body")
+	f.Frame()
+	if changes != 1 {
+		t.Fatalf("got %d notifications for one change", changes)
 	}
 }

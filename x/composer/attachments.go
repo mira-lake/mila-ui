@@ -231,6 +231,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	} else {
 		state.orch.mountedFiles = nil
 	}
+	state.att.onAttachmentsChange = o.Attachments.OnAttachmentsChange
 	if files == nil {
 		state.invalidateAttachmentViewer()
 		state.att.dragActive = false
@@ -241,7 +242,6 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	prevText := state.Text
 	state.bindFileSelection(files)
 	prunedBeforeDrain := state.Text != prevText
-	state.att.onAttachmentsChange = o.Attachments.OnAttachmentsChange
 	state.att.detachedRules = f.rules
 	dz := o.Attachments.Dropzone
 	rules := f.rules
