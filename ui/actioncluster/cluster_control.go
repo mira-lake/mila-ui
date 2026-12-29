@@ -156,7 +156,13 @@ func (ctrl *clusterControl) ownsFocus() bool {
 }
 
 func (ctrl *clusterControl) restoreFocus(owned bool) {
-	if !owned || !ctrl.alive || ctrl.open.Peek() || ctrl.triggerDisabled() {
+	if !owned || !ctrl.alive || ctrl.open.Peek() {
+		return
+	}
+	if ctrl.triggerDisabled() {
+		if ui.Untrack(ctrl.anchor.focusProbe.Focused) {
+			ui.Current().Blur()
+		}
 		return
 	}
 	// A callback may flush the close, disposing the focused item, or it
@@ -166,7 +172,7 @@ func (ctrl *clusterControl) restoreFocus(owned bool) {
 		return
 	}
 	ctrl.anchor.trigger.TabStop(true)
-	ctrl.anchor.trigger.Focus()
+	ctrl.anchor.trigger.Focus(ui.FocusOptions{PreventScroll: true})
 }
 
 func (ctrl *clusterControl) dismiss(returnFocus bool) {
@@ -428,7 +434,7 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 		if ctrl.focusedButton().Valid() {
 			ctrl.anchor.focusProbe.Focus(ui.FocusOptions{PreventScroll: true})
 		}
-		ui.Current().Post(func() {
+		overlay.AfterLayout(ui.Current(), func() {
 			if ctrl.st.openGen == opening {
 				ctrl.restoreFocus(owned)
 			}

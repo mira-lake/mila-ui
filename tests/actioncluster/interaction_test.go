@@ -422,145 +422,180 @@ func TestActionSelectionUnmountsTrigger(t *testing.T) {
 }
 
 func TestClusterFocusWhenActionDisabled(t *testing.T) {
-	for _, mode := range []string{"enabled", "external", "self", "all"} {
-		t.Run(mode, func(t *testing.T) {
-			open, busy := ui.NewSignal(false), ui.NewSignal(false)
-			x := 40
-			var c *ui.Context
+	for _, reduced := range []bool{true, false} {
+		for _, mode := range []string{"enabled", "external", "self", "all"} {
+			t.Run(fmt.Sprintf("%s/reduced=%t", mode, reduced), func(t *testing.T) {
+				open, busy := ui.NewSignal(false), ui.NewSignal(false)
+				x := 40
+				var c *ui.Context
 
-			h := testkit.New(t, func() {
-				c = ui.Current()
-				ui.Shortcut(0, ui.KeyRight, func() { x++ })
+				h := testkit.New(t, func() {
+					c = ui.Current()
+					ui.Shortcut(0, ui.KeyRight, func() { x++ })
 
-				ui.Box().Style(s.Padding(80)).Children(func() {
-					actioncluster.Cluster(open, func() []actioncluster.Item {
-						return []actioncluster.Item{
-							{
-								ID:       "sync",
-								Label:    "Sync",
-								KeepOpen: true,
-								Disabled: busy.Get(),
-								OnAction: func() { busy.Set(true) },
-							},
-							{
-								ID:       "history",
-								Label:    "History",
-								Disabled: mode == "all" && busy.Get(),
-							},
-						}
-					}, actioncluster.Options{
-						Layout: actioncluster.LayoutLineRight,
+					ui.Box().Style(s.Padding(80)).Children(func() {
+						actioncluster.Cluster(open, func() []actioncluster.Item {
+							return []actioncluster.Item{
+								{
+									ID:       "sync",
+									Label:    "Sync",
+									KeepOpen: true,
+									Disabled: busy.Get(),
+									OnAction: func() { busy.Set(true) },
+								},
+								{
+									ID:       "history",
+									Label:    "History",
+									Disabled: mode == "all" && busy.Get(),
+								},
+							}
+						}, actioncluster.Options{
+							Layout: actioncluster.LayoutLineRight,
+						})
 					})
-				})
-			}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
+				}, testkit.WithSize(640, 320), testkit.WithReduceMotion(reduced))
 
-			h.Key(0, ui.KeyTab)
-			h.Key(0, ui.KeyDown)
+				h.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyDown)
 
-			if !h.Focused("Sync") || !c.FocusInOverlay() {
-				t.Fatal("Sync not focused")
-			}
+				if !h.Focused("Sync") || !c.FocusInOverlay() {
+					t.Fatal("Sync not focused")
+				}
 
-			switch mode {
-			case "external", "all":
-				busy.Set(true)
-				h.Frame()
-			case "self":
-				h.Key(0, ui.KeyEnter)
-			}
+				switch mode {
+				case "external", "all":
+					busy.Set(true)
+					h.Frame()
+				case "self":
+					h.Key(0, ui.KeyEnter)
+				}
 
-			disabled := h.MustAccessNamed("Sync").Disabled
-			if !open.Peek() || disabled != (mode != "enabled") || x != 40 {
-				t.Fatal("bad setup")
-			}
+				disabled := h.MustAccessNamed("Sync").Disabled
+				if !open.Peek() || disabled != (mode != "enabled") || x != 40 {
+					t.Fatal("bad setup")
+				}
 
-			inside := c.FocusInOverlay()
-			h.Key(0, ui.KeyRight)
-			history := h.Focused("History")
+				if disabled && (h.Focused("Sync") || mode != "all" && !h.Focused("History")) {
+					t.Fatal("focus did not leave the disabled row")
+				}
+				inside := c.FocusInOverlay()
+				h.Key(0, ui.KeyRight)
+				history := h.Focused("History")
 
-			if !inside || x != 40 || mode != "all" && !history {
-				t.Fatalf(
-					"open=%t disabled=%t overlay=%t history=%t x=%d",
-					open.Peek(), disabled, inside, history, x,
-				)
-			}
-		})
+				if !inside || x != 40 || mode != "all" && !history {
+					t.Fatalf(
+						"open=%t disabled=%t overlay=%t history=%t x=%d",
+						open.Peek(), disabled, inside, history, x,
+					)
+				}
+			})
+		}
+	}
+
+}
+func TestHoverSelectionDoesNotReactivateOldRow(t *testing.T) {
+	for _, reduced := range []bool{true, false} {
+		for _, keyboard := range []bool{false, true} {
+			t.Run(fmt.Sprintf("reduced=%t/keyboard=%t", reduced, keyboard), func(t *testing.T) {
+				active, open := ui.NewSignal(""), ui.NewSignal(false)
+				var trace []string
+
+				h := testkit.New(t, func() {
+					ui.Row().Style(
+						s.Size(s.Fill),
+						s.Align(s.Center),
+						s.Justify(s.Center),
+					).Children(func() {
+						ui.Button("File A").OnFocus(func(in bool) {
+							if in {
+								active.Set("A")
+								trace = append(trace, "focus-A")
+							}
+						})
+
+						actioncluster.Cluster(open, []actioncluster.Item{{
+							ID:    "B",
+							Label: "Open B",
+							OnAction: func() {
+								trace = append(trace, "action-"+active.Peek())
+							},
+						}}, actioncluster.Options{
+							Label:     prop.Str("Actions"),
+							HoverOpen: true,
+							OnSelect: func(id string) {
+								if open.Peek() {
+									t.Error("still open in OnSelect")
+								}
+								active.Set(id)
+								trace = append(trace, "select-"+id)
+							},
+						})
+
+						ui.Button("Next")
+					})
+				}, testkit.WithSize(480, 360),
+					testkit.WithReduceMotion(reduced))
+
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("File A") || active.Peek() != "A" {
+					t.Fatal("initial focus")
+				}
+
+				h.MoveTo(h.MustFind("Actions").Center())
+				h.Advance(time.Second)
+				if !open.Peek() {
+					t.Fatal("hover did not open")
+				}
+
+				if keyboard {
+					h.MustFocus("Open B")
+					h.Key(0, ui.KeyEnter)
+				} else {
+					p := h.MustFind("Open B").Center()
+					h.MoveTo(p)
+					h.Press(p, 0)
+					h.Advance(100 * time.Millisecond)
+					h.Release(p)
+				}
+				h.Advance(time.Second)
+
+				if active.Peek() != "B" || !h.Focused("Actions") ||
+					len(trace) != 3 ||
+					trace[1] != "select-B" ||
+					trace[2] != "action-B" {
+					t.Fatalf(
+						"active=%s focusA=%t trigger=%t trace=%v",
+						active.Peek(),
+						h.Focused("File A"),
+						h.Focused("Actions"),
+						trace,
+					)
+				}
+
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Next") {
+					t.Fatal("Tab missed Next")
+				}
+			})
+		}
 	}
 }
 
-func TestHoverSelectionDoesNotReactivateOldRow(t *testing.T) {
-	active, open := ui.NewSignal(""), ui.NewSignal(false)
-	var trace []string
-
+func TestClusterScrolledAwayAfterSelection(t *testing.T) {
+	scroll := ui.NewScrollState()
+	var c *ui.Context
 	h := testkit.New(t, func() {
-		ui.Row().Style(
-			s.Size(s.Fill),
-			s.Align(s.Center),
-			s.Justify(s.Center),
-		).Children(func() {
-			ui.Button("File A").OnFocus(func(in bool) {
-				if in {
-					active.Set("A")
-					trace = append(trace, "focus-A")
-				}
+		c = ui.Current()
+		ui.ScrollView().Style(s.Size(s.Fill)).TrackScroll(scroll).Children(func() {
+			ui.Column().Style(s.Height(1400), s.Padding(120)).Children(func() {
+				actioncluster.Cluster(ui.NewSignal(true), []actioncluster.Item{{ID: "go", Label: "Go", OnAction: func() { scroll.ScrollTo(0, 800) }}}, actioncluster.Options{Label: prop.Str("Actions")})
 			})
-
-			actioncluster.Cluster(open, []actioncluster.Item{{
-				ID:    "B",
-				Label: "Open B",
-				OnAction: func() {
-					trace = append(trace, "action-"+active.Peek())
-				},
-			}}, actioncluster.Options{
-				Label:     prop.Str("Actions"),
-				HoverOpen: true,
-				OnSelect: func(id string) {
-					if open.Peek() {
-						t.Error("still open in OnSelect")
-					}
-					active.Set(id)
-					trace = append(trace, "select-"+id)
-				},
-			})
-
-			ui.Button("Next")
 		})
-	}, testkit.WithSize(480, 360),
-		testkit.WithReduceMotion(true))
-
-	h.Key(0, ui.KeyTab)
-	if !h.Focused("File A") || active.Peek() != "A" {
-		t.Fatal("initial focus")
-	}
-
-	h.MoveTo(h.MustFind("Actions").Center())
-	h.Advance(time.Second)
-	if !open.Peek() {
-		t.Fatal("hover did not open")
-	}
-
-	p := h.MustFind("Open B").Center()
-	h.MoveTo(p)
-	h.Press(p, 0)
-	h.Advance(100 * time.Millisecond)
-	h.Release(p)
-	h.Advance(time.Second)
-
-	if active.Peek() != "B" || !h.Focused("Actions") ||
-		len(trace) != 3 ||
-		trace[1] != "select-B" ||
-		trace[2] != "action-B" {
-		t.Fatalf(
-			"active=%s focusA=%t trigger=%t trace=%v",
-			active.Peek(),
-			h.Focused("File A"),
-			h.Focused("Actions"),
-			trace,
-		)
-	}
-
-	h.Key(0, ui.KeyTab)
-	if !h.Focused("Next") {
-		t.Fatal("Tab missed Next")
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+	h.MustFocus("Go")
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(4)
+	if scroll.Y() < 600 || c.Root().FocusWithin() {
+		t.Fatalf("scroll=%v root focus=%t trigger focus=%t", scroll.Y(), c.Root().FocusWithin(), h.Focused("Actions"))
 	}
 }
