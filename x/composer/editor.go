@@ -536,6 +536,17 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	return f.focused || chooser
 }
 
+func (state *State) applyPendingSelection(editor *ui.TextAreaElement) {
+	if state.ed.hasPendingSel {
+		count := utf8.RuneCountInString(state.Text)
+		s0, s1 := state.ed.pillProj.CanonSelectionToDisplay(min(max(0, state.ed.pendingSelStart), count), min(max(0, state.ed.pendingSelEnd), count), state.ed.refs)
+		editor.SetTextSelection(s0, s1)
+		if a, z := editor.TextSelection(); a == min(s0, s1) && z == max(s0, s1) {
+			state.ed.hasPendingSel = false
+		}
+	}
+}
+
 func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() bool) {
 	state := b.state
 	view := func() *composerFrame { return b.frame.Get() }
@@ -634,13 +645,14 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		// before publishing the replacement to the native buffer.
 		edit := ev.Kind == ui.InputText || ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand ||
 			(ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp) && !state.ed.interceptAction
-		if edit && (state.ed.keyTextPending || state.ed.hasPendingSel) && editor.Focused() {
+		if edit && (state.ed.keyTextPending || state.ed.hasPendingSel || state.Text != state.ed.lastText) && editor.Focused() {
 			if !b.inputEnabled() {
 				return
 			}
 			if editor != b.editor {
 				if b.current() && b.editor != nil {
 					b.editor.Focus()
+					state.applyPendingSelection(b.editor)
 				}
 				return
 			}
@@ -717,7 +729,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			start, end = -1, -1
 		}
 		syncCanonicalEdit(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o, selection, start, end)
-		if !b.current() {
+		if !live() {
 			return
 		}
 		if (!state.ed.pillProjValid || state.ed.editorText != b.nativeText || state.ed.pillProj.Display != b.nativeText) && editor.Valid() {
@@ -727,14 +739,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				display.Set(b.nativeText)
 				state.ed.keyTextPending = true
 			}
-			if state.ed.hasPendingSel {
-				count := utf8.RuneCountInString(state.Text)
-				s0, s1 := proj.CanonSelectionToDisplay(min(max(0, state.ed.pendingSelStart), count), min(max(0, state.ed.pendingSelEnd), count), state.ed.refs)
-				editor.SetTextSelection(s0, s1)
-				if a, z := editor.TextSelection(); a == min(s0, s1) && z == max(s0, s1) {
-					state.ed.hasPendingSel = false
-				}
-			}
+			state.applyPendingSelection(editor)
 		}
 		state.Refresh()
 	})

@@ -67,3 +67,45 @@ func TestDraftInputBeforePublication(t *testing.T) {
 		})
 	}
 }
+
+func TestDraftInputAfterHostEdit(t *testing.T) {
+	for _, tc := range []struct{ mode, want string }{{"direct", "newX"}, {"clear", "X"}, {"switch", "hi[[X]]"}} {
+		t.Run(tc.mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			f.opts.VerbatimWrap = prop.True
+			f.state.SelectDraftSlot(1)
+			f.state.ReplaceDraft("hi")
+			f.state.SelectDraftSlot(0)
+			f.state.ReplaceDraft("0123456789")
+			var changes []string
+			f.opts.OnTextChange = func(v string) {
+				changes = append(changes, v)
+				if len(changes) != 1 {
+					return
+				}
+				switch tc.mode {
+				case "clear":
+					f.state.Text = ""
+					f.state.Refresh()
+				case "switch":
+					f.state.SelectDraftSlot(1)
+					f.state.WrapSelectionVerbatim()
+				}
+			}
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			f.Key(ui.Cmd, ui.KeyEnd)
+			f.batch(func() {
+				if tc.mode == "direct" {
+					f.state.Text = "new"
+					f.state.Refresh()
+				} else {
+					f.Type("a")
+				}
+			}, func() { f.Type("X") })
+			if f.state.Text != tc.want || len(changes) == 0 || changes[len(changes)-1] != tc.want {
+				t.Fatalf("draft %q changes %q, want %q", f.state.Text, changes, tc.want)
+			}
+		})
+	}
+}
