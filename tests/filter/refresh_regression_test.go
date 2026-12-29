@@ -1,6 +1,7 @@
 package filter_test
 
 import (
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -150,4 +151,46 @@ func TestFilterRefreshInOnChangeRestoresAddFocus(t *testing.T) {
 			t.Fatal("refresh stole host-assigned focus")
 		}
 	})
+}
+
+func TestUnavailableChoiceUsesCustomInvalidPrefix(t *testing.T) {
+	var st filter.State
+	fs := []filter.Field{{
+		ID: "f", Label: "Status", Kind: filter.Choice,
+		Operators: []filter.Operator{{ID: "eq"}},
+		Options:   []filter.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}},
+	}}
+	data := ui.NewSignalFunc(fs, nil)
+	v := []filter.Condition{{
+		ID: "c", Field: "f", Operator: "eq", Values: []string{"a"},
+	}}
+	prefix := ui.NewSignal("Check filter")
+
+	h := testkit.New(t, func() {
+		filter.Editor(&st, v, data, filter.Options{
+			Labels: filter.Labels{Invalid: prefix.Get},
+			OnChange: func([]filter.Condition) {
+				t.Fatal("unexpected change")
+			},
+		})
+	}, testkit.WithSize(900, 450), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+
+	fs[0].Options = []filter.Option{{ID: "b", Label: "Beta"}}
+	data.Set(fs)
+	h.Frame()
+
+	prefix.Set("Review selection")
+	h.Frame()
+
+	for _, a := range h.AccessAll() {
+		if a.Role == ui.RoleButton &&
+			strings.HasPrefix(a.Name, "Remove Status:") {
+			if !strings.Contains(a.Description, prefix.Peek()) {
+				t.Errorf("missing host prefix in %q", a.Description)
+			}
+			return
+		}
+	}
+	t.Fatal("missing remove button")
 }

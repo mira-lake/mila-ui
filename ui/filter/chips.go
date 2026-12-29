@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -129,7 +130,13 @@ func renderFilterChips(env *filterEnv) {
 			chipDescription := func() string {
 				cd := readChip()
 				desc := cd.FieldLabel + " · " + cd.DisplaySummary
-				if cd.Issue != nil && cd.Issue != filtercore.IssueUnavailableValue {
+				if cd.Issue == filtercore.IssueUnavailableValue {
+					// DisplaySummary already carries the localized unavailable status;
+					// still read an explicit host prefix reactively without duplicating it.
+					if prefix := prop.ReadText(env.labels.Invalid); prefix != "" && prefix != localizedIssue(env.locale(), cd.Issue) {
+						desc = prefix + ": " + desc
+					}
+				} else if cd.Issue != nil {
 					prefix := env.label(env.labels.Invalid, "filterNeedsAttention")
 					issue := localizedIssue(env.locale(), cd.Issue)
 					if prefix != "" && prefix != issue {
