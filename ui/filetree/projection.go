@@ -143,9 +143,9 @@ func (s *State) rebuildIndex(m *fileTreeModel, previous string, safeRoots []*Fil
 	if next != "" {
 		return next
 	}
-	if previous != "" && s.Selected == m.selected && m.reveal == (Item{}) {
+	if previous != "" && !m.pendingSelect {
 		m.cursor = ""
-		s.Selected, m.selected = "", ""
+		s.Selected = ""
 	}
 	return previous
 }
@@ -165,13 +165,12 @@ func (s *State) projectRows(m *fileTreeModel, query string, safeRoots []*FileNod
 }
 
 func (s *State) restoreSelection(m *fileTreeModel, previous string) {
-	if previous == "" || s.Selected != m.selected || m.reveal != (Item{}) {
+	if previous == "" || m.pendingSelect {
 		return
 	}
 	m.restoreKey = m.Restore(previous, &m.chosen, &m.open)
 	if m.restoreKey != previous {
-		id := m.keys.item(m.restoreKey).ID
-		s.Selected, m.selected = id, id
+		s.Selected = m.keys.item(m.restoreKey).ID
 	}
 	if m.restoreKey == "" {
 		// A filtered cursor can be outside the native multiple selection.
@@ -241,6 +240,18 @@ func (s *State) prepareView() (locatedKey string, didLocate bool, highlight bool
 		m.activeDir = ""
 	}
 	return locatedKey, didLocate, highlight
+}
+
+// Resolve without moving the native cursor until the view synchronizes.
+func (m *fileTreeModel) resolveSelection(id string) (string, int) {
+	if m.reveal == (Item{}) {
+		return m.findVisible("", id)
+	}
+	key, ok := m.keys.lookup(m.reveal)
+	if !ok {
+		return "", -1
+	}
+	return m.findVisible(m.Aliases[key], "")
 }
 
 // findVisible stops at the first matching row without materializing the outline.

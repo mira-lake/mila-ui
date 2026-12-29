@@ -180,19 +180,20 @@ func (s *State) SetSelected(id string) {
 	if s == nil {
 		return
 	}
-	if m := s.view; m != nil && m.reveal != (Item{}) {
-		m.reveal = Item{}
-	} else if s.Selected == id {
-		if m == nil || id == "" || m.selected != id {
+	m := s.model()
+	if s.Selected == id && m.reveal == (Item{}) {
+		if m.pendingSelect || (id == "" && m.chosen.Len() == 0 && m.projectedCursor() == "") {
 			return
 		}
-		if key := m.projectedCursor(); m.keys.item(key).ID == id && m.chosen.Has(key) {
-			return
+		if id != "" && m.chosen.Len() == 1 {
+			if key, _ := m.resolveSelection(id); key == m.projectedCursor() && m.chosen.Has(key) {
+				return
+			}
 		}
-		// Toggling a multiple choice off leaves the cursor on that row.
-		m.selected = ""
 	}
 	s.Selected = id
+	m.pendingSelect = true
+	m.reveal = Item{}
 	s.bumpRev()
 }
 

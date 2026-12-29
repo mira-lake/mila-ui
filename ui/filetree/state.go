@@ -121,7 +121,7 @@ type fileTreeModel struct {
 	open            stringSet
 	chosen          stringSet
 	cursor          string
-	selected        string
+	pendingSelect   bool
 	reveal          Item
 	scrollRevealKey string
 	restoreKey      string
@@ -361,14 +361,15 @@ func (s *State) model() *fileTreeModel {
 	}
 	ref := s.observeRef()
 	if s.view == nil || s.view.ref != ref {
-		if s.view != nil && s.Selected == s.view.selected && fileTreeSource(ref) != fileTreeSource(s.view.ref) {
+		if s.view != nil && !s.view.pendingSelect && fileTreeSource(ref) != fileTreeSource(s.view.ref) {
 			s.Selected = ""
 		}
 		s.nextModelID++
 		m := &fileTreeModel{
-			instanceID: s.nextModelID,
-			ref:        ref,
-			dirty:      true,
+			instanceID:    s.nextModelID,
+			ref:           ref,
+			dirty:         true,
+			pendingSelect: s.Selected != "",
 		}
 		m.keys.init(ref)
 		m.Tree = filetreecore.New(m)
@@ -400,6 +401,7 @@ func (s *State) Reveal(item Item) bool {
 	}
 	s.Query, s.Selected = "", item.ID
 	m.reveal = item
+	m.pendingSelect = true
 	m.projectionDirty = true
 	s.bumpRev()
 	return true
@@ -415,8 +417,8 @@ func (s *State) Selection() []Item {
 	s.trackRev()
 	m := s.prepare()
 	// An observer can run before the tree has applied the requested cursor.
-	if s.Selected != m.selected && m.reveal == (Item{}) {
-		if key, i := m.findVisible("", s.Selected); i >= 0 {
+	if m.pendingSelect {
+		if key, i := m.resolveSelection(s.Selected); i >= 0 {
 			return []Item{m.keys.item(key)}
 		}
 		return nil
@@ -596,8 +598,9 @@ func (s *State) CollapseAll() {
 		m.reveal = item
 	} else {
 		s.Selected = ""
+		m.reveal = Item{}
 	}
-	m.selected = ""
+	m.pendingSelect = key != ""
 	s.Query = ""
 	m.projectionDirty = true
 	s.bumpRev()

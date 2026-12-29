@@ -167,3 +167,64 @@ func TestFileTreeSetSelectedPublishesChoice(t *testing.T) {
 		t.Fatalf("observer saw %v, selection = %v", seen, st.Selection())
 	}
 }
+
+func TestPendingFileSelection(t *testing.T) {
+	for _, mode := range []string{"narrow", "switch-back", "override-reveal", "clear-hidden", "reveal", "same-id-reveal"} {
+		t.Run(mode, func(t *testing.T) {
+			st := outlineTestTree()
+			if mode == "same-id-reveal" {
+				node := st.Nodes[0].Children[1]
+				node.ID = "one"
+				node.Ref.Source = "mounted"
+			}
+			one, two := st.Item(st.Nodes[0].Children[0]), st.Item(st.Nodes[0].Children[1])
+			var seen []filetree.Item
+			h := testkit.New(t, func() {
+				ui.Effect(func() { seen = st.Selection() })
+				filetree.FileTree(&st, filetree.Options{Multiple: true})
+			}, testkit.WithSize(500, 400))
+			h.MustClick("one.go")
+			want := []filetree.Item{one}
+			switch mode {
+			case "narrow":
+				h.Key(ui.Shift, ui.KeyDown)
+				if st.Selected != "two" || len(st.Selection()) != 2 {
+					t.Fatal("expected two choices with cursor on two.go")
+				}
+				st.SetSelected("two")
+				want = []filetree.Item{two}
+			case "switch-back", "override-reveal":
+				r, _ := h.Find("one.go")
+				clickAtWith(h, ui.Ctrl, r.X+r.W/2, r.Y+r.H/2)
+				if len(st.Selection()) != 0 {
+					t.Fatal("selection was not toggled off")
+				}
+				runInBatch(func() {
+					if mode == "switch-back" {
+						st.SetSelected("two")
+					} else if !st.Reveal(two) {
+						t.Error("reveal failed")
+					}
+					st.SetSelected("one")
+				})
+			case "clear-hidden":
+				st.SetQuery("two.go")
+				h.Frame()
+				if st.Selected != "" || !slices.Equal(st.Selection(), want) {
+					t.Fatal("filter did not retain hidden choice")
+				}
+				st.SetSelected("")
+				want = nil
+			case "reveal", "same-id-reveal":
+				if !st.Reveal(two) {
+					t.Fatal("reveal failed")
+				}
+				want = []filetree.Item{two}
+			}
+			h.Frame()
+			if got := st.Selection(); !slices.Equal(got, want) || !slices.Equal(seen, want) {
+				t.Fatalf("selection %v, observed %v, want %v", got, seen, want)
+			}
+		})
+	}
+}

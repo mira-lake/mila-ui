@@ -210,7 +210,8 @@ func (rt *treeRuntime) mountTreeElement() {
 		}
 		item := m.keys.item(key)
 		m.cursor = key
-		st.Selected, m.selected = item.ID, item.ID
+		st.Selected = item.ID
+		m.pendingSelect, m.reveal = false, Item{}
 		if rt.o.Multiple {
 			m.chosen.CopyFromReactive(rt.chosenSet)
 		} else {
@@ -311,7 +312,8 @@ func (rt *treeRuntime) mountTreeElement() {
 
 func (rt *treeRuntime) selectRow(st *State, m *fileTreeModel, key string) {
 	item := m.keys.item(key)
-	st.Selected, m.selected = item.ID, item.ID
+	st.Selected = item.ID
+	m.pendingSelect, m.reveal = false, Item{}
 	m.cursor = key
 	m.chosen.Clear()
 	m.chosen.Add(key)
@@ -339,7 +341,7 @@ func (rt *treeRuntime) submitRow(st *State, m *fileTreeModel, key string, enter 
 			return
 		}
 		item := m.keys.item(key)
-		if st.Selected != item.ID || m.selected != item.ID || m.chosen.Len() != 1 || !m.chosen.Has(key) {
+		if st.Selected != item.ID || m.pendingSelect || m.chosen.Len() != 1 || !m.chosen.Has(key) {
 			rt.selectRow(st, m, key)
 			if rt.o.OnSelection != nil {
 				rt.o.OnSelection(st.Selection())
@@ -825,7 +827,7 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 
 	// Initial selection is reconciled before TreeBase exists. Defer the
 	// scroll until mount, giving explicit navigation priority over resuming.
-	if m.scrollRevealKey != "" || rt.pendingScrollKey != "" || m.reveal != (Item{}) || st.Selected != m.selected {
+	if m.scrollRevealKey != "" || rt.pendingScrollKey != "" || m.pendingSelect {
 		rt.scrollRequested = true
 		rt.resumeTopKey = ""
 	} else if rt.resumeTopKey != "" && tr != nil && tr.Valid() {
@@ -844,20 +846,10 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 		m.restoreKey = ""
 	}
 
-	if st.Selected != m.selected || m.reveal != (Item{}) {
+	if m.pendingSelect {
 		m.cursor = ""
 		m.chosen.Clear()
-		var target string
-		if m.reveal != (Item{}) {
-			if rk, ok := m.keys.lookup(m.reveal); ok {
-				target = m.Aliases[rk]
-			}
-		}
-		id := st.Selected
-		if m.reveal != (Item{}) {
-			id = ""
-		}
-		if chosenKey, i := m.findVisible(target, id); i >= 0 {
+		if chosenKey, i := m.resolveSelection(st.Selected); i >= 0 {
 			m.cursor = chosenKey
 			m.chosen.Add(chosenKey)
 			if tr != nil && tr.Valid() {
@@ -872,7 +864,7 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 			}
 		}
 		st.Selected = m.keys.item(m.cursor).ID
-		m.selected, m.reveal = st.Selected, Item{}
+		m.pendingSelect, m.reveal = false, Item{}
 	}
 
 	scrollTarget := rt.pendingScrollKey
@@ -933,7 +925,6 @@ func (st *State) enterResults(owner *treeRuntime, submit bool) bool {
 		if submit {
 			rt.submitRow(st, m, first, true)
 		} else {
-			m.reveal = Item{}
 			rt.selectRow(st, m, first)
 			rt.tr.ScrollTo(index, 0)
 			rt.tr.Focus()
