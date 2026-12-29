@@ -208,6 +208,10 @@ func buildCalendarHeader(
 					Size:    button.Small,
 				},
 			}).Disabled(headingDisabled)
+			header := gridMemo.Peek().header
+			if index == 0 {
+				header.collapse.Bind(heading)
+			}
 			styleCalendarHeaderText(heading, tokens, headingDisabled,
 				s.Shrink(1),
 				s.MinWidth(0),
