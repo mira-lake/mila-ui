@@ -169,3 +169,46 @@ func TestWorkspaceDragSiblingCollapseBeforeDelivery(t *testing.T) {
 		t.Fatalf("pending collapse=%v moves=%d", arm, moves)
 	}
 }
+
+func TestWorkspaceDropAtViewportEdge(t *testing.T) {
+	for _, tc := range []struct {
+		name, from string
+		height, y  float32
+		ignored    bool
+		want       int
+	}{
+		{"footer", "Alpha One", 240, 225, false, 2},
+		{"header", "Feat Two", 240, 15, false, 0},
+		{"blank", "Alpha One", 520, 460, false, 2},
+		{"ignored-blank", "Alpha One", 520, 460, true, -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ignored := ui.NewSignal(false)
+			scroll := ui.NewScrollState()
+			to := -1
+			bar := func() { ui.Box().Style(s.Height(30), s.Width(s.Fill)) }
+			tt := testkit.New(t, func() {
+				sidebar.WorkspaceTree(nil, reorderSampleProjects()[:1], sidebar.WorkspaceTreeOptions{
+					Scroll: scroll, ShowWorktrees: true, Header: bar, Footer: bar,
+					OnReorderSession: func(_, _, _ string, index int) { to = index },
+				}).IgnoreInput(ignored).Style(s.Width(280), s.Height(tc.height))
+			}, testkit.WithSize(320, 560), testkit.WithReduceMotion(true)).Tester
+			tt.Frame()
+			if tc.name == "header" {
+				scroll.ScrollTo(0, scroll.MaxY())
+				tt.Frame()
+			}
+			from := treeItemBoundsByPrefix(t, tt, tc.from).Center()
+			end := ui.Point{X: from.X, Y: tc.y}
+			tt.Press(from, 0)
+			tt.MoveTo(end)
+			ignored.Set(tc.ignored)
+			tt.Frame()
+			tt.Release(end)
+			tt.Frame()
+			if to != tc.want {
+				t.Fatalf("drop from %v to %v requested index %d, want %d", from, end, to, tc.want)
+			}
+		})
+	}
+}

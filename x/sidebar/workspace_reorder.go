@@ -147,7 +147,7 @@ func (v *workspaceView) bindDrag() {
 			}
 		}
 	})
-	mount.ObserveInput(v.tree, func(ev ui.InputEvent) {
+	mount.ObserveInput(v.scroller, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerUp && ev.Button == 0 {
 			v.releaseObserved = !ev.Canceled
 		}
@@ -356,11 +356,11 @@ func (v *workspaceView) updateRows() {
 	}
 }
 
-// A captured pointer can finish beyond the tree, but an in-tree release
-// must also reach the input observer when the host allows interaction.
-func (v *workspaceView) releaseInsideTree(p ui.Point) bool {
-	x, y, ok := v.tree.WindowToLocal(p.X, p.Y)
-	b := v.tree.LayoutBounds()
+// Capture extends beyond the viewport. Only releases inside the scroller
+// (including its empty space) should reach its input observer.
+func (v *workspaceView) releaseInsideViewport(p ui.Point) bool {
+	x, y, ok := v.scroller.WindowToLocal(p.X, p.Y)
+	b := v.scroller.LayoutBounds()
 	return ok && x >= 0 && x < b.W && y >= 0 && y < b.H
 }
 

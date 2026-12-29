@@ -421,7 +421,7 @@ func (r *workspaceRow) bindInput() {
 			}
 			r.primary = false
 			pointerClick = true
-			if !v.releaseObserved && v.releaseInsideTree(ev.Window) {
+			if !v.releaseObserved && v.releaseInsideViewport(ev.Window) {
 				v.cancelDrag(false)
 				r.cancelled = true
 			}
