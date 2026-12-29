@@ -2,6 +2,7 @@ package sidebar_test
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -536,6 +537,47 @@ func TestWorktreeMenuPrimarySyncCommand(t *testing.T) {
 				}
 			}
 			t.Fatal("missing sync action")
+		})
+	}
+}
+
+func TestWorktreeRefreshViewport(t *testing.T) {
+	for _, mode := range []string{"move", "browse"} {
+		t.Run(mode, func(t *testing.T) {
+			var state menu.ActionMenuState
+			apps := make([]sidebar.WorktreeExternalApp, 40)
+			for i := range apps {
+				apps[i] = sidebar.WorktreeExternalApp{ID: strconv.Itoa(i), Label: "App " + strconv.Itoa(i)}
+			}
+			data := ui.NewSignalFunc(apps, nil)
+			tt := testkit.New(t, func() {
+				sidebar.WorktreeActionMenu(&state, sidebar.WorktreeMenuOptions{ObjectID: "wt", Branch: prop.Str("main"), MaxHeight: 240, ExternalApps: data.Get, OnOpenExternal: func(string, string) {}}, ui.Element{})
+			}, testkit.WithSize(940, 550), testkit.WithReduceMotion(true)).Tester
+			tt.SetLocale("en")
+			if err := tt.Click("Worktree actions · main"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyHome)
+			for range 4 {
+				tt.Key(0, ui.KeyDown)
+			}
+			tt.Key(0, ui.KeyRight)
+			tt.Key(0, ui.KeyDown)
+			row, ok := tt.AccessByRole(ui.RoleMenuItem, "App 1")
+			if !ok || !row.Focused || row.Offscreen {
+				t.Fatalf("missing initial focus %v", tt.Texts())
+			}
+			if mode == "browse" {
+				tt.Scroll(row.Bounds.Center(), 0, 650)
+				tt.Frame()
+			}
+			apps[1], apps[39] = apps[39], apps[1]
+			data.Set(apps)
+			tt.Frame()
+			row, ok = tt.AccessByRole(ui.RoleMenuItem, "App 1")
+			if !ok || row.Offscreen != (mode == "browse") {
+				t.Fatalf("present=%v offscreen=%v", ok, row.Offscreen)
+			}
 		})
 	}
 }

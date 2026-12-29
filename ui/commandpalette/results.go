@@ -19,10 +19,11 @@ type paletteDialog struct {
 	results    ui.Reader[*projection]
 	active     ui.Reader[string]
 	tok        ui.Reader[*theme.Tokens]
+	activeGate *overlay.AvailabilityGate
 	generation uint64 // A callback can reopen the dialog before a held press ends.
 }
 
-func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
+func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) *overlay.AvailabilityGate {
 	c := ui.Current()
 	alive := mount.Alive()
 	gate := overlay.TrackAvailability(el, nil, nil)
@@ -102,6 +103,7 @@ func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 			action()
 		}
 	})
+	return gate
 }
 
 func (d *paletteDialog) renderResults(readGeo func() geometry, title func() string, choose func(string)) {
@@ -146,22 +148,28 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 	}))
 	editor.Controls(list.Element)
 
-	type locSnap struct {
-		id           string
-		row          int
-		scope, query string
+	type location struct {
+		projection *projection
+		id         string
 	}
 	readers.WatchAny(func() any {
-		p, id := results.Get(), active.Get()
-		return locSnap{id: id, row: p.byID[id], scope: p.scope, query: p.query}
-	}, func(nextRaw, prevRaw any) {
-		cur := nextRaw.(locSnap)
-		prev, exists := prevRaw.(locSnap)
-		if exists && (cur.scope != prev.scope || cur.query != prev.query) {
+		return location{results.Get(), active.Get()}
+	}, func(next, previous any) {
+		cur := next.(location)
+		prev, _ := previous.(location)
+		p, old := cur.projection, prev.projection
+		if old != nil && (p.scope != old.scope || p.query != old.query) {
 			list.ScrollTo(0, s.Start)
+		} else if old != nil && old != p && prev.id != "" {
+			// A refresh may change heights even when the row index is stable.
+			// Preserve the viewport if the user has scrolled past the highlight.
+			first, end := list.Visible()
+			if at := old.byID[prev.id]; !ui.Untrack(editor.Focused) || at < first || at >= end {
+				return
+			}
 		}
-		if cur.id != "" && (prev.id != "" || cur.row > 1) {
-			list.ScrollTo(cur.row, 0)
+		if at := p.byID[cur.id]; cur.id != "" && (prev.id != "" || at > 1) {
+			list.ScrollTo(at, 0)
 		}
 	})
 }
@@ -243,10 +251,13 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	row := ui.ButtonBase().Role(ui.RoleOption).Label(func() string { return item().Label }).Description(func() string { return item().Detail }).
 		AccessSelected(selected.Get).TabStop(false).KeepFocus().Disabled(func() bool { return item().Disabled }).
 		OnHover(hover.Set)
-	d.bind(row, func() { choose(id) }, press.Set)
+	gate := d.bind(row, func() { choose(id) }, press.Set)
 	readers.WatchBool(selected.Get, func(on, _ bool) {
 		if on {
 			editor.ActiveDescendant(row)
+			d.activeGate = gate
+		} else if d.activeGate == gate {
+			d.activeGate = nil
 		}
 	})
 	rowSurface := func() theme.RowSurface {

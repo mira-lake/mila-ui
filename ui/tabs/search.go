@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -513,6 +514,8 @@ func mountTabSearchPopover(st *tabsState) {
 					recentDisabled: dis || !hasRestore,
 				}
 			}, searchFilteredEqual)
+			var reveal mount.FocusReveal
+			readers.WatchChange(func() any { return filteredMemo.Get() }, func() { reveal.Refresh() })
 
 			if st.itemsDyn {
 				readers.WatchUint64(func() uint64 {
@@ -648,7 +651,7 @@ func mountTabSearchPopover(st *tabsState) {
 
 						ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
 							ui.For(openIDs.Get, func(id string) string { return id }, func(id string) {
-								renderTabSearchOpenRow(st, filteredMemo, id)
+								renderTabSearchOpenRow(st, &reveal, filteredMemo, id)
 							})
 						})
 					})
@@ -741,7 +744,7 @@ func mountTabSearchPopover(st *tabsState) {
 						ui.Show(st.search.recentExpSig, func() {
 							ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
 								ui.For(recentKeys.Get, func(k string) string { return k }, func(rowKey string) {
-									renderTabSearchRecentRow(st, filteredMemo, rowKey)
+									renderTabSearchRecentRow(st, &reveal, filteredMemo, rowKey)
 								})
 							})
 						})
@@ -766,7 +769,7 @@ func (s *searchFilteredSnap) recentEntry(key string) (TabSearchEntry, bool) {
 	return TabSearchEntry{}, false
 }
 
-func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFilteredSnap], id string) {
+func renderTabSearchOpenRow(st *tabsState, reveal *mount.FocusReveal, filteredMemo ui.Reader[*searchFilteredSnap], id string) {
 	itemMemo := ui.NewMemoFunc(func() *Item {
 		it, _ := filteredMemo.Get().openItem(id)
 		return &it
@@ -869,6 +872,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 			return tabscore.RowDescription(it.Subtitle, it.Attention)
 		})
 
+		reveal.Track(rowBtn)
 		st.bindButtonClick(rowBtn, func() bool { return isDisMemo.Peek() }, func() {
 			focusVis := rowBtn.Valid() && ui.Untrack(rowBtn.FocusVisible)
 			st.search.selectOpen(st, id, focusVis)
@@ -884,6 +888,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 				Variant: button.Quiet,
 				Size:    button.Compact,
 			}).Disabled(isDisMemo.Get).KeepFocus()
+			reveal.Track(closeBtn)
 			st.bindButtonClick(closeBtn, func() bool { return isDisMemo.Peek() }, func() {
 				refocus := (closeBtn.Valid() && ui.Untrack(closeBtn.Focused)) ||
 					(rowBtn.Valid() && ui.Untrack(rowBtn.Focused))
@@ -893,7 +898,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 	})
 }
 
-func renderTabSearchRecentRow(st *tabsState, filteredMemo ui.Reader[*searchFilteredSnap], rowKey string) {
+func renderTabSearchRecentRow(st *tabsState, reveal *mount.FocusReveal, filteredMemo ui.Reader[*searchFilteredSnap], rowKey string) {
 	entryMemo := ui.NewMemoFunc(func() *TabSearchEntry {
 		e, _ := filteredMemo.Get().recentEntry(rowKey)
 		return &e
@@ -957,6 +962,7 @@ func renderTabSearchRecentRow(st *tabsState, filteredMemo ui.Reader[*searchFilte
 		return entryMemo.Get().Subtitle
 	})
 
+	reveal.Track(rowBtn)
 	st.bindButtonClick(rowBtn, func() bool { return isDisMemo.Peek() }, func() {
 		st.search.restoreRecent(st, entryMemo.Peek().ID)
 	})

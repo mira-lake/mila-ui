@@ -613,6 +613,7 @@ func buildPopupInternal(
 					)
 				})
 
+				readers.WatchChange(func() any { return level.Get() }, func() { kbGuard.reveal.Refresh() })
 				mountRows(kbGuard, func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) ui.Element {
 					group := func() menuGroupData { return level.Get().groups.data[gs] }
 					groupBox := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2))

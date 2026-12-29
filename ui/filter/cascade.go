@@ -210,9 +210,13 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 				return curFieldIDs
 			}
 
-			refreshMenuOrder(m, fieldIDs)
-			focusNearestField := func(preferredIdx int) {
+			refreshMenuOrder(m, fieldIDs, parentKBGuard)
+			focusNearestField := func(preferredIdx int, visible bool) {
 				if !panelAlive || !panel.Valid() || !env.alive || !env.openSig.Peek() {
+					return
+				}
+				if !visible {
+					panel.Focus()
 					return
 				}
 				snap := peekFieldsSnap()
@@ -263,6 +267,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 				}
 
 				var (
+					shown         ui.Reader[bool]
 					lastFieldIdx  = peekFieldRow().row.SourceIndex
 					restoreOptID  string
 					hasRestoreOpt bool
@@ -282,11 +287,12 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 						return
 					}
 					focusedBranchID = ""
-					focusNearestField(lastFieldIdx)
+					focusNearestField(lastFieldIdx, shown.Peek())
 				})
 
 				sub := m.Submenu()
 				parentKBGuard.watchItem(sub.Trigger)
+				shown = sub.Trigger.InView(ui.InViewOptions{})
 				fieldEls[fieldID] = sub.Trigger
 				ui.OnCleanup(func() {
 					if cur, ok := fieldEls[fieldID]; ok && cur == sub.Trigger {
@@ -330,7 +336,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					sub.Close()
 					if focused {
 						focusedBranchID = ""
-						focusNearestField(lastFieldIdx)
+						focusNearestField(lastFieldIdx, shown.Peek())
 					}
 				})
 
@@ -376,6 +382,14 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							activeSub.Close()
 						}
 						activeSub = sub
+						ui.Watch(shown.Get, func(in, was bool) {
+							if was && !in {
+								if child.FocusWithin() {
+									panel.Focus(ui.FocusOptions{PreventScroll: true})
+								}
+								sub.Close()
+							}
+						})
 						env.cascadeChild = child
 
 						stylePanel(child, 220, true)
@@ -459,12 +473,16 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							return curOptionIDs
 						}
 
-						refreshMenuOrder(sub, optionIDs)
-						recoverSubmenuFocus := func(preferredIdx int) {
+						refreshMenuOrder(sub, optionIDs, subKBGuard)
+						recoverSubmenuFocus := func(preferredIdx int, previous ui.Element) {
 							if !subAlive || !child.Valid() || !env.alive || !env.openSig.Peek() {
 								return
 							}
 							if !ui.Untrack(child.FocusWithin) && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
+								return
+							}
+							if subKBGuard.reveal.ScrolledAway(previous) {
+								child.Focus()
 								return
 							}
 							snap := peekSubSnap()
@@ -577,7 +595,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							ui.Watch(optDisabled.Get, func(dis, prev bool) {
 								if dis && !prev && subAlive && (leafFocused || (hasFocusedOpt && lastFocusedOptID == optionID && !ui.Untrack(child.FocusWithin))) {
 									leafFocused = false
-									recoverSubmenuFocus(lastOptIdx)
+									recoverSubmenuFocus(lastOptIdx, leaf)
 								}
 							})
 
@@ -587,7 +605,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 								}
 								if leafFocused && subAlive {
 									leafFocused = false
-									recoverSubmenuFocus(lastOptIdx)
+									recoverSubmenuFocus(lastOptIdx, leaf)
 								}
 							})
 
@@ -638,7 +656,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							if el, ok := optEls[targetID]; ok && el.Valid() {
 								el.Focus(ui.FocusOptions{FocusVisible: true})
 							} else {
-								recoverSubmenuFocus(0)
+								recoverSubmenuFocus(0, ui.Element{})
 							}
 						} else if snap := peekSubSnap(); snap.source.hasSelection {
 							id := snap.source.selectedID
@@ -714,6 +732,7 @@ func directionForRTL(rtl bool) ui.Direction {
 // cascadeKBRevealGuard prevents scroll-induced synthetic rehover under a
 // stationary pointer from stealing focus after a keyboard navigation step.
 type cascadeKBRevealGuard struct {
+	reveal   mount.FocusReveal
 	panel    ui.Element
 	kbTarget ui.Element
 	armed    bool
@@ -760,6 +779,7 @@ func (g *cascadeKBRevealGuard) watchItem(item ui.Element) {
 	if g == nil || !item.Valid() {
 		return
 	}
+	g.reveal.Track(item)
 	alive := true
 	ui.OnCleanup(func() {
 		alive = false
@@ -799,11 +819,12 @@ func (g *cascadeKBRevealGuard) watchItem(item ui.Element) {
 
 // Native menu traversal re-sorts on registration. Keyed rows survive a
 // pure reorder, so register a hidden item to invalidate the old order.
-func refreshMenuOrder(parts *ui.MenuParts, ids func() []string) {
+func refreshMenuOrder(parts *ui.MenuParts, ids func() []string, guard *cascadeKBRevealGuard) {
 	initial := true
 	ui.Dynamic(func() {
 		_ = ids()
 		if !initial {
+			guard.reveal.Refresh()
 			parts.Item().Disabled(true).Hidden(true).AccessHidden(true)
 		}
 		initial = false

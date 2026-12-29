@@ -1029,3 +1029,132 @@ func TestLabelsInvalidOverridesDiagnosticPrefix(t *testing.T) {
 		t.Fatalf("custom Labels.Invalid description = %q, want %q", got, want)
 	}
 }
+
+func TestFilterRefreshViewport(t *testing.T) {
+	for _, style := range []filter.MenuStyle{filter.ClickMenu, filter.CascadingMenu} {
+		for _, mode := range []string{"move", "browse", "disable", "delete", "branch", "hover", "replace", "field"} {
+			if (mode == "branch" || mode == "field") && style != filter.CascadingMenu {
+				continue
+			}
+			t.Run(strconv.Itoa(int(style))+"/"+mode, func(t *testing.T) {
+				fs := fields()[:1]
+				opts := make([]filter.Option, 100)
+				for i := range opts {
+					opts[i] = filter.Option{ID: strconv.Itoa(i), Label: "Choice " + strconv.Itoa(i)}
+				}
+				fs[0].Options = opts
+				if mode == "branch" || mode == "field" {
+					for i := range 40 {
+						f := fs[0]
+						f.ID = strconv.Itoa(i)
+						f.Label = "Field " + f.ID
+						fs = append(fs, f)
+					}
+				}
+				data := ui.NewSignalFunc(fs, nil)
+				var st filter.State
+				var got []filter.Condition
+				h := testkit.New(t, func() {
+					filter.Editor(&st, []filter.Condition(nil), data, filter.Options{MenuStyle: style, OnChange: func(v []filter.Condition) { got = v }})
+				}, testkit.WithSize(960, 520), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				role := ui.RoleButton
+				if style == filter.CascadingMenu {
+					role = ui.RoleMenuButton
+				}
+				click(t, h.Tester, role, "Add filter")
+				h.Key(0, ui.KeyHome)
+				if mode == "field" {
+					b := access(t, h.Tester, ui.RoleMenu, "Add filter").Bounds
+					h.Scroll(ui.Point{X: b.X + 2, Y: b.Center().Y}, 0, 600)
+					h.Frame()
+					if !access(t, h.Tester, ui.RoleMenuItem, fs[0].Label).Offscreen {
+						t.Fatal("field did not scroll away")
+					}
+					data.Set(fs[1:])
+					h.Frame()
+					if !access(t, h.Tester, ui.RoleMenuItem, fs[1].Label).Offscreen {
+						t.Fatal("removal interrupted browsing")
+					}
+					return
+				}
+				h.Key(0, ui.KeyRight)
+				h.Key(0, ui.KeyDown)
+				row := access(t, h.Tester, ui.RoleMenuItemRadio, "Choice 1")
+				visible := func(name string) bool { r, ok := h.AccessByRole(ui.RoleMenuItemRadio, name); return ok && !r.Offscreen }
+				if mode == "browse" || mode == "replace" {
+					pt := row.Bounds.Center()
+					if style == filter.CascadingMenu {
+						pt.X = access(t, h.Tester, ui.RoleMenu, fs[0].Label).Bounds.X + 2
+					}
+					h.Scroll(pt, 0, 900)
+					h.Frame()
+					if visible("Choice 1") {
+						t.Fatal("did not scroll")
+					}
+				}
+				switch mode {
+				case "branch":
+					fs[0], fs[40] = fs[40], fs[0]
+				case "hover":
+					h.MoveTo(access(t, h.Tester, ui.RoleMenuItemRadio, "Choice 2").Bounds.Center())
+					opts[2], opts[99] = opts[99], opts[2]
+				case "replace":
+					opts[1].Disabled = true
+				case "move", "browse":
+					opts[1], opts[99] = opts[99], opts[1]
+				default:
+					h.Key(0, ui.KeyEnd)
+					if !visible("Choice 99") {
+						t.Fatal("End did not reveal last row")
+					}
+					if mode == "delete" {
+						fs[0].Options = opts[:99]
+					} else {
+						opts[99].Disabled = true
+					}
+				}
+				data.Set(fs)
+				h.Frame()
+				switch mode {
+				case "branch":
+					if !visible("Choice 1") {
+						return
+					}
+					if access(t, h.Tester, ui.RoleMenuItem, fs[40].Label).Offscreen {
+						h.Key(0, ui.KeyEnter)
+						if len(got) > 0 {
+							t.Fatal("orphaned branch submitted")
+						}
+					}
+				case "move":
+					if !visible("Choice 1") {
+						t.Fatal("lost highlighted row")
+					}
+				case "hover":
+					if visible("Choice 2") {
+						t.Fatal("followed pointer target")
+					}
+				case "replace":
+					if visible("Choice 0") || visible("Choice 2") {
+						t.Fatal("replacement interrupted browsing")
+					}
+					h.Key(0, ui.KeyEnter)
+					if len(got) != 0 {
+						t.Fatalf("submitted hidden replacement %v", got)
+					}
+				case "browse":
+					if visible("Choice 1") || visible("Choice 0") {
+						t.Fatal("interrupted browsing")
+					}
+				default:
+					firstVisible := visible("Choice 0")
+					h.Key(0, ui.KeyEnter)
+					if !firstVisible && len(got) > 0 && got[0].Values[0] == "0" {
+						t.Fatal("submitted invisible replacement")
+					}
+				}
+			})
+		}
+	}
+}

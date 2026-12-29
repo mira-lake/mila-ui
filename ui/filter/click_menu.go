@@ -461,6 +461,8 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 
 				// Track active row by identity across reorders/refreshes.
 				lastActiveKey := activeKey
+				pointerActive := false
+				var replacement string
 
 				ui.Show(func() bool { return len(ids()) == 0 }, func() {
 					ui.Text(func() string {
@@ -491,6 +493,10 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					if idx >= 0 && idx < len(rowsSnap) && !rowsSnap[idx].Disabled {
 						lastActiveKey = clickRowKeyFor(rowsSnap[idx].ID)
 						activeKeySig.Set(lastActiveKey)
+						if scroll {
+							replacement = ""
+							pointerActive = false
+						}
 						if scroll && list != nil && list.Valid() {
 							list.ScrollTo(idx, 0)
 						}
@@ -609,6 +615,8 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							b := rowEl.Bounds()
 							if !it.data.Disabled && env.s.core.TrackPointer(b.X+x, b.Y+y, true) {
 								if idx := filtercore.IndexByEnabledID(rowsSnap, rowID); idx >= 0 && *activePtr != idx {
+									pointerActive = true
+									replacement = ""
 									syncActive(idx, false)
 								}
 							}
@@ -703,6 +711,8 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						return
 					}
 					nextRows, nextItems := computeRowsFrom(readers.UntrackValue(env.readFields), readers.UntrackValue(env.readConditions))
+					first, end := list.Visible()
+					reveal := !pointerActive && env.openSig.Peek() && ui.Untrack(list.FocusWithin) && *activePtr >= first && *activePtr < end
 					rowsSnap = nextRows
 					// Preserve active option by immutable ID across reorders.
 					// When rows shrink past *activePtr, leave *activePtr out of
@@ -719,7 +729,11 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						filtercore.ReconcileActive(rowsSnap, activePtr)
 					}
 					itemsSig.Set(nextItems)
-					syncActive(*activePtr, false)
+					previous := lastActiveKey
+					syncActive(*activePtr, reveal)
+					if lastActiveKey != previous {
+						replacement = lastActiveKey
+					}
 				})
 
 				// Handle keyboard navigation directly before ListElement's own OnKey.
@@ -737,6 +751,11 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						}
 						if ev.Repeat || lastActiveKey == "" {
 							return true
+						}
+						if replacement == lastActiveKey {
+							if first, end := list.Visible(); *activePtr < first || *activePtr >= end {
+								return true
+							}
 						}
 						target := lastActiveKey
 						refreshLiveIfStale()

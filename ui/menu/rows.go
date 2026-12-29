@@ -89,8 +89,13 @@ func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot)
 			if _, ok := next.slots[key]; ok || !items[key].Focused() {
 				continue
 			}
+			away := guard.reveal.ScrolledAway(items[key])
 			c.Post(func() {
 				if !guard.panel.Valid() || (!guard.panel.Focused() && (c.FocusInOverlay() || c.Root().FocusWithin())) {
+					return
+				}
+				if away {
+					guard.panel.Focus()
 					return
 				}
 				list := rows.Peek().keys
@@ -179,7 +184,16 @@ func mountSubmenu(sub *ui.MenuParts, parent ui.Element, restoreParent func(), di
 			c.Post(restoreParent)
 		}
 	})
+	shown := sub.Trigger.InView(ui.InViewOptions{})
 	sub.Popup(func(panel ui.Element) {
+		ui.Watch(shown.Get, func(in, was bool) {
+			if was && !in {
+				if panel.FocusWithin() {
+					parent.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+				sub.Close()
+			}
+		})
 		panel.FocusRing(false)
 		open.Set(true)
 		// Native hover opens a branch without entering it. When

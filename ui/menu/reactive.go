@@ -266,6 +266,7 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32, anchor
 // pre-paint rehover pass. The guard expires as soon as the frame paints so any
 // subsequent real pointer movement moves focus normally.
 type kbRevealGuard struct {
+	reveal   mount.FocusReveal
 	order    *ui.Signal[int]
 	panel    ui.Element
 	armed    bool
@@ -311,6 +312,7 @@ func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
 		return
 	}
 	c := ui.Current()
+	g.reveal.Track(item)
 	hadFocus := false
 	alive := true
 	ui.OnCleanup(func() {

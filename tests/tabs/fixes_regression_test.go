@@ -1798,3 +1798,42 @@ func TestTabPressInterruptedOnBlankSpace(t *testing.T) {
 		})
 	}
 }
+
+func TestTabSearchRefreshViewport(t *testing.T) {
+	for _, mode := range []string{"move", "browse"} {
+		t.Run(mode, func(t *testing.T) {
+			items := make([]tabs.Item, 40)
+			for i := range items {
+				items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("File %d", i)}
+			}
+			data := ui.NewSignalFunc(items, nil)
+			selected := ui.NewSignal("0")
+			h := testkit.New(t, func() {
+				tabs.Tabs(selected, data.Get, tabs.Options{Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs")}})
+			}, testkit.WithSize(720, 420), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Search tabs"))
+			for range 5 {
+				if h.MustAccessByRole(ui.RoleButton, "File 1").Focused {
+					break
+				}
+				h.Key(0, ui.KeyTab)
+			}
+			row := h.MustAccessByRole(ui.RoleButton, "File 1")
+			if !row.Focused || row.Offscreen {
+				t.Fatal("missing initial focus")
+			}
+			if mode == "browse" {
+				h.Scroll(row.Bounds.Center(), 0, 650)
+				h.Frame()
+			}
+			items[1], items[39] = items[39], items[1]
+			data.Set(items)
+			h.Frame()
+			row = h.MustAccessByRole(ui.RoleButton, "File 1")
+			if row.Offscreen != (mode == "browse") {
+				t.Fatalf("offscreen=%v", row.Offscreen)
+			}
+		})
+	}
+}

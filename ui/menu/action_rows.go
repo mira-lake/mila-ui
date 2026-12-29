@@ -49,6 +49,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 	level := ui.NewMemo(func() *menuRows[ActionItem] {
 		return buildActionLevel(actions(), p.session.objectID(), layout.Get().summary)
 	})
+	readers.WatchChange(func() any { return level.Get() }, func() { guard.reveal.Refresh() })
 	mountRows(guard, func() []rowSlot { return level.Get().order }, func(sl rowSlot) ui.Element {
 		if !sl.key.Valid() {
 			menuSeparator()

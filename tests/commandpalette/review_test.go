@@ -438,3 +438,57 @@ func TestQueryRevealsActiveResult(t *testing.T) {
 	tt.Frame()
 	optionPoint(t, tt, "Command 0")
 }
+
+func TestResultRefreshViewport(t *testing.T) {
+	for _, mode := range []string{"browse", "height", "replace"} {
+		t.Run(mode, func(t *testing.T) {
+			s := commandpalette.NewState()
+			s.Open.Set(true)
+			items := make([]commandpalette.Item, 80)
+			for i := range items {
+				items[i] = commandpalette.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Command %d", i)}
+			}
+			data := ui.NewSignalFunc(items, nil)
+			chosen := ""
+			tt := tester(t, func() {
+				commandpalette.Palette(s, data.Get, commandpalette.Options{OnChoose: func(id string) { chosen = id }})
+			}, 600, 390, true)
+			switch mode {
+			case "browse":
+				tt.Scroll(optionPoint(t, tt, "Command 1"), 0, 1200)
+				tt.Frame()
+				data.Set(append([]commandpalette.Item{{ID: "new", Label: "New"}}, items...))
+				tt.Frame()
+				if row, ok := tt.AccessByRole(ui.RoleListItem, "Command 0"); ok && !row.Offscreen {
+					t.Fatal("interrupted browsing")
+				}
+			case "replace":
+				tt.Scroll(optionPoint(t, tt, "Command 1"), 0, 1200)
+				tt.Frame()
+				data.Set(items[1:])
+				tt.Frame()
+				if row, ok := tt.AccessByRole(ui.RoleListItem, "Command 1"); ok && !row.Offscreen {
+					t.Fatal("replacement interrupted browsing")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if chosen != "" {
+					t.Fatalf("submitted hidden replacement %q", chosen)
+				}
+				tt.Key(0, ui.KeyDown)
+				tt.Key(0, ui.KeyEnter)
+				if chosen != "2" {
+					t.Fatalf("navigation did not resume: %q", chosen)
+				}
+			case "height":
+				for i := range 5 {
+					tt.Key(0, ui.KeyDown)
+					items[i].Detail = "More information"
+				}
+				optionPoint(t, tt, "Command 5")
+				data.Set(items)
+				tt.Frame()
+				optionPoint(t, tt, "Command 5")
+			}
+		})
+	}
+}

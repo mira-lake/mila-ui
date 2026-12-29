@@ -702,3 +702,92 @@ func TestMenuOverflowReleaseAfterCaptureLoss(t *testing.T) {
 		t.Fatal("cancelled release toggled item")
 	}
 }
+
+func TestMenuRefreshViewport(t *testing.T) {
+	for _, mode := range []string{"move", "browse", "replace", "branch", "hover", "dismiss"} {
+		t.Run(mode, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			items := make([]menu.Entry, 40)
+			for i := range items {
+				items[i] = menu.Entry{ID: fmt.Sprint(i), Label: fmt.Sprintf("Cmd%d", i)}
+			}
+			branch := mode == "branch"
+			if branch {
+				items[1].Children = []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job"}}}}
+			}
+			data := ui.NewSignalFunc([]menu.MenuGroup{{Items: items}}, nil)
+			chosen := ""
+			tt := testkit.New(t, func() {
+				menu.DropdownMenu(open, data.Get, menu.Options{Label: prop.Str("Actions"), MaxHeight: 170, OnAction: func(id string) { chosen = id }})
+			}, testkit.WithSize(720, 540), testkit.WithReduceMotion(true)).Tester
+			menuClick(t, tt, "Actions")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyDown)
+			row := func() ui.AccessInfo { return menuAccess(t, tt, ui.RoleMenuItem, "Cmd1") }
+			if !row().Focused || row().Offscreen {
+				t.Fatal("no initial focus")
+			}
+			if branch {
+				tt.Key(0, ui.KeyRight)
+				if !tt.Focused("Job") {
+					t.Fatal("missing child")
+				}
+			}
+			switch mode {
+			case "browse", "replace":
+				b := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
+				tt.Scroll(ui.Point{X: b.X + 2, Y: b.Center().Y}, 0, 600)
+				tt.Frame()
+			case "hover":
+				tt.MoveTo(menuAccess(t, tt, ui.RoleMenuItem, "Cmd2").Bounds.Center())
+			case "dismiss":
+				open.Set(false)
+			}
+			idx := 1
+			if mode == "hover" {
+				idx = 2
+			}
+			if mode == "replace" {
+				items = append(items[:1], items[2:]...)
+			} else {
+				items[idx], items[39] = items[39], items[idx]
+			}
+			data.Set([]menu.MenuGroup{{Items: items}})
+			tt.Frame()
+			switch mode {
+			case "move":
+				if row().Offscreen || !row().Focused {
+					t.Fatal("lost visible focus")
+				}
+			case "replace":
+				tt.Frame()
+				if !menuAccess(t, tt, ui.RoleMenuItem, "Cmd0").Offscreen {
+					t.Fatal("deletion interrupted browsing")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if chosen != "" {
+					t.Fatalf("committed hidden replacement %q", chosen)
+				}
+			case "branch":
+				if row().Offscreen {
+					tt.Key(0, ui.KeyEnter)
+					if chosen == "job" || tt.HasText("Job") {
+						t.Fatalf("orphaned submenu, committed %q", chosen)
+					}
+				}
+			case "hover":
+				if !menuAccess(t, tt, ui.RoleMenuItem, "Cmd2").Offscreen {
+					t.Fatal("followed hover")
+				}
+			case "browse":
+				if !row().Offscreen || !menuAccess(t, tt, ui.RoleMenuItem, "Cmd0").Offscreen {
+					t.Fatal("interrupted browsing")
+				}
+			case "dismiss":
+				if open.Peek() {
+					t.Fatal("reopened")
+				}
+			}
+		})
+	}
+}
