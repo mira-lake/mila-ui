@@ -951,3 +951,36 @@ func TestCardReleaseAfterCaptureSteal(t *testing.T) {
 		t.Fatal("fresh Space did not toggle Beta")
 	}
 }
+
+func TestVerticalPanAcrossTallCard(t *testing.T) {
+	checked := ui.NewSignal(false)
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Size(180, 220)).TrackScroll(scroll).Children(func() {
+			ui.Column().Style(s.Width(180), s.Height(640)).Children(func() {
+				checkboxcard.CheckboxCards([]checkboxcard.Option{{ID: "a", Label: "First", Description: "One\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight\nNine\nTen", Checked: checked}}, checkboxcard.Options{})
+			})
+		})
+	}, testkit.WithSize(240, 300))
+	r := access(t, h, "First").Bounds
+	if r.H < r.W {
+		t.Fatalf("short card %v", r)
+	}
+	p := ui.Point{X: r.Center().X, Y: r.Y + 150}
+	h.FingerDown(p)
+	h.FingerUp(p)
+	if !checked.Peek() {
+		t.Fatal("tap did not toggle the card")
+	}
+	checked.Set(false)
+	h.Frame()
+	h.FingerDown(p)
+	p.Y -= 25
+	h.FingerMove(p)
+	p.Y -= 41
+	h.FingerMove(p)
+	h.FingerUp(p)
+	if checked.Peek() || scroll.Y() <= 0 {
+		t.Fatalf("checked=%v scroll=%v", checked.Peek(), scroll.Y())
+	}
+}
