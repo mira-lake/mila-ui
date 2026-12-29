@@ -263,9 +263,7 @@ func TestProjectNavigationHostRows(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{})
 	model := sidebarexamples.ProjectNavModel{
-		Nodes:        []sidebar.SidebarNode{{ID: "project", Label: "Project", Expanded: true, Children: []sidebar.SidebarNode{{ID: "session", Label: "Notes"}}}},
-		Labels:       map[string]string{"project": "Project", "session": "Notes"},
-		Observations: map[string]sidebar.SessionStatus{"session": {Tone: session.Idle, Unread: true}},
+		Nodes: []sidebar.SidebarNode{{ID: "project", Label: "Project", Expanded: true, Children: []sidebar.SidebarNode{{ID: "session", Label: "Notes"}}}},
 	}
 	defer model.Close()
 	selected := ui.NewSignal("session")
@@ -275,9 +273,17 @@ func TestProjectNavigationHostRows(t *testing.T) {
 	}, 480, 480)
 	defer tt.Close()
 	tt.Frame()
-	if !tt.HasText("Notes") {
-		t.Fatal("missing host session")
+	for _, label := range []string{"Notes", "New conversation · Project", "Archive · Notes"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("missing %q", label)
+		}
 	}
+	for _, row := range tt.AccessAll() {
+		if row.Role == ui.RoleTreeItem && strings.HasPrefix(row.Name, "Notes · ") {
+			return
+		}
+	}
+	t.Error("missing session name on tree item")
 }
 
 func TestProjectNavigationArchiveReceipt(t *testing.T) {

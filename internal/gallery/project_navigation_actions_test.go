@@ -499,9 +499,9 @@ func TestCopiedProjectActions(t *testing.T) {
 				Archived map[string]bool
 				ShowAll map[string]bool
 				Labels map[string]string
-				scroll *ui.ScrollState
-				pending map[string]uint64
-				changed *ui.Signal[bool]
+				Scroll *ui.ScrollState
+				Pending map[string]uint64
+				Changed *ui.Signal[bool]
 			}
 			const id = "conversation-review"
 			selectedID := ui.NewSignal(id)

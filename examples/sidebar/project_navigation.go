@@ -29,22 +29,22 @@ type ProjectNavModel struct {
 	Archived     map[string]bool
 	ShowAll      map[string]bool
 	Labels       map[string]string
-	scroll       *ui.ScrollState
-	pending      map[string]uint64
-	changed      *ui.Signal[bool]
+	Scroll       *ui.ScrollState
+	Pending      map[string]uint64
+	Changed      *ui.Signal[bool]
 }
 
 // Invalidate refreshes the mounted rows after host edits such as a read receipt.
 // Call it on the owning UI thread after updating Observations.
 func (m *ProjectNavModel) Invalidate() {
-	if m.changed != nil {
-		m.changed.Notify()
+	if m.Changed != nil {
+		m.Changed.Notify()
 	}
 }
 
 // Close releases retained undo and context menu states held by the model.
 func (m *ProjectNavModel) Close() {
-	clear(m.pending)
+	clear(m.Pending)
 	for _, st := range m.Archives {
 		st.Reset()
 	}
@@ -67,10 +67,15 @@ func ProjectNavigation01(
 	requestArchive func(id string, ticket uint64, complete func(error)),
 	requestHome func(),
 ) {
-	// Retain model (and selectedID) with this original window; initialize model.Nodes
-	// once so Expanded values persist when the pane reopens. Call model.Close() when
-	// permanently retiring the owning window, not on temporary hide.
-	if model.Nodes == nil {
+	// Keep model (*sidebarexamples.ProjectNavModel from examples/sidebar)
+	// and selectedID (*ui.Signal[string]) on the owning window.
+	// Supply Nodes once. Observations and Labels are optional status and name overrides.
+	// After applying a read receipt on the UI thread, call model.Invalidate()
+	// to run model.Changed.Notify().
+	// On permanent window close, model.Close() must clear(model.Pending), reset each
+	// Archives state and dismiss each RowMenus state.
+	sample := model.Nodes == nil
+	if sample {
 		model.Nodes = []sidebar.SidebarNode{
 			{ID: "project-studio", Label: "studio-app", Expanded: true, Children: []sidebar.SidebarNode{
 				{ID: "conversation-spacing", Label: "Sidebar spacing and hierarchy", Icon: brands.Must("openai")},
@@ -95,18 +100,16 @@ func ProjectNavigation01(
 			"conversation-docs":        {Tone: session.Waiting, Unread: true},
 			"conversation-performance": {Tone: session.Running, Unread: false},
 		}
-		model.Labels = map[string]string{
-			"conversation-docs":        "Organize component documentation",
-			"conversation-guide":       "Usage guide",
-			"conversation-notes":       "Design notes and decisions",
-			"conversation-performance": "Scrolling and performance review",
-			"conversation-release":     "Release planning and acceptance",
-			"conversation-review":      "Review component interactions",
-			"conversation-spacing":     "Sidebar spacing and hierarchy",
-			"conversation-tests":       "Review long conversation titles, narrow sidebar truncation, and archive action alignment",
-			"project-docs":             "docs-site",
-			"project-studio":           "studio-app",
+	}
+	labels := make(map[string]string)
+	for _, project := range model.Nodes {
+		labels[project.ID] = project.Label
+		for _, child := range project.Children {
+			labels[child.ID] = child.Label
 		}
+	}
+	if sample {
+		model.Labels = labels
 	}
 
 	if model.RowMenus == nil {
@@ -121,13 +124,16 @@ func ProjectNavigation01(
 	if model.ShowAll == nil {
 		model.ShowAll = make(map[string]bool)
 	}
-	if model.changed == nil {
-		model.changed = ui.NewSignal(false)
-		model.pending = make(map[string]uint64)
-		model.scroll = ui.NewScrollState()
+	if model.Changed == nil {
+		model.Changed = ui.NewSignal(false)
 	}
-	// Call model.Invalidate() after applying an asynchronous read receipt.
-	changed := model.changed
+	if model.Pending == nil {
+		model.Pending = make(map[string]uint64)
+	}
+	if model.Scroll == nil {
+		model.Scroll = ui.NewScrollState()
+	}
+	changed := model.Changed
 	// Requests belong to this model, even while individual rows are folded.
 	// Each ID belongs to its project and original list. Deleting a sibling
 	// shifts rows within one backing array. Replacing the list changes that array.
@@ -144,7 +150,7 @@ func ProjectNavigation01(
 		}
 		return sessionSource{}
 	}
-	pending := model.pending
+	pending := model.Pending
 	// Deliver the receipt on the UI thread. Only the latest request may apply.
 	submitArchive := func(id string, ticket uint64, state *undobutton.State) {
 		source := sourceFor(id)
@@ -283,7 +289,7 @@ func ProjectNavigation01(
 		ContentPadding:   [4]float32{18, 16, 18, 16},
 		GuideRowHeight:   34,
 		GuideGroupGap:    6,
-		Scroll:           model.scroll,
+		Scroll:           model.Scroll,
 
 		OnSelect: navigateOriginalDestination,
 		OnToggle: func(string, bool) { changed.Notify() },
@@ -340,6 +346,9 @@ func ProjectNavigation01(
 			return
 		}
 		label := model.Labels[id]
+		if label == "" {
+			label = labels[id]
+		}
 		archived := func() bool { changed.Get(); return model.Archived[id] }
 		conversation := !slices.ContainsFunc(model.Nodes, func(n sidebar.SidebarNode) bool { return n.ID == id })
 		primary := "New conversation"
