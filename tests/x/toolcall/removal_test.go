@@ -1,0 +1,46 @@
+package toolcall_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
+)
+
+func TestRemovedActionReturnsToDisclosure(t *testing.T) {
+	for _, label := range []string{"Open diff", "Open file"} {
+		t.Run(label, func(t *testing.T) {
+			act := ui.NewSignal(&toolcall.Action{Icon: icons.FileDiff(), Label: "Open diff", OnClick: func() {}})
+			summary := ui.NewSignal("file.go")
+			h := testkit.New(t, func() {
+				toolcall.ToolCall(ui.NewSignal(false), toolcall.Options{
+					Detail:           func() { ui.Text("Detail") },
+					Style:            toolcall.Outlined,
+					Name:             prop.Str("Edit"),
+					Summary:          summary.Get,
+					OpenSummaryLabel: prop.Str("Open file"),
+					OnOpenSummary:    func() {},
+					Icon:             icons.FilePenLine(),
+					Succeeded:        prop.True,
+					TrailingAction:   act.Get,
+				})
+			}, testkit.WithSize(640, 360), testkit.WithReduceMotion(true))
+			h.MustFocus(label)
+			if label == "Open diff" {
+				act.Set(nil)
+			} else {
+				summary.Set("")
+			}
+			h.SettleFrames(4)
+			for _, a := range h.AccessAll() {
+				if a.Role == ui.RoleDisclosure && a.Focused {
+					return
+				}
+			}
+			t.Fatal("expected focus on disclosure")
+		})
+	}
+}

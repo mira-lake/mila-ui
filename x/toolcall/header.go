@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -80,6 +81,8 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 	hovered, rowHovered := bindToolHeaderHover(box, head, &alive, split, p.hasFilters, state, env.disabled)
 	if canDisclose {
 		p.bindDisclosure(box, head, env)
+		actions.disclosure = new(mount.HandoffOnRemoval)
+		actions.disclosure.Bind(head)
 	}
 
 	statusLabel := receipt.bindLabel(head, p.c, state, o.Name, o.Elapsed)

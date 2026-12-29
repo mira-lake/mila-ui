@@ -212,12 +212,9 @@ func mountTreeTable(
 	source *columnSource,
 	cell func(id string, col int),
 	o Options,
-	focusTarget *ui.Element,
+	focusTarget *mount.HandoffOnRemoval,
 ) ui.Element {
 	if st == nil || st.tree.Closed() {
-		if focusTarget != nil {
-			*focusTarget = ui.Element{}
-		}
 		return ui.Element{}
 	}
 	// Keep the publicly returned root free of internal Disabled bindings so a
@@ -255,7 +252,7 @@ func buildTreeTable(
 	effDis ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 	reducedReader ui.Reader[bool],
-	focusTarget *ui.Element,
+	focusTarget *mount.HandoffOnRemoval,
 ) ui.Element {
 	c := ui.Current()
 	showSelectable := func(build func()) {
@@ -666,15 +663,6 @@ func buildTreeTable(
 			return maxTreeDepthForInnerWidth(colW-2*treeCellPadXDIP, arrowW, prop.ReadBool(o.Selectable))
 		})
 	}
-	if focusTarget != nil {
-		rowsEl := tbl.Rows.Element
-		*focusTarget = rowsEl
-		ui.OnCleanup(func() {
-			if *focusTarget == rowsEl {
-				*focusTarget = ui.Element{}
-			}
-		})
-	}
 	tbl.Element.Role(ui.RoleTreeGrid)
 	tbl.RowHeight(treeRowHeightDIP)
 	tbl.Rows.KeepOffset(true)
@@ -996,5 +984,8 @@ func buildTreeTable(
 		return false
 	})
 
+	if focusTarget != nil {
+		focusTarget.Bind(tbl.Rows.Element)
+	}
 	return tbl.Element
 }

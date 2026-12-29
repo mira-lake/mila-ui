@@ -316,15 +316,11 @@ func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
 	}
 	c := ui.Current()
 	g.reveal.Track(item)
-	hadFocus := false
+	handoff := mount.HandoffOnRemoval{Target: g.panel}
+	handoff.Watch(item)
 	alive := true
 	ui.OnCleanup(func() {
 		alive = false
-		// A whole Show branch can disappear before mountRows sees the
-		// removal. Let any replacement row or host focus settle first.
-		if hadFocus {
-			c.Post(func() { restorePanelFocus(c, g.panel) })
-		}
 		if g.kbTarget == item {
 			g.kbTarget = ui.Element{}
 		}
@@ -342,8 +338,7 @@ func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
 		if !alive {
 			return
 		}
-		hadFocus = cur&1 != 0
-		if prev&1 != 0 && !hadFocus && disabled != nil && disabled.Peek() {
+		if prev&1 != 0 && cur&1 == 0 && disabled != nil && disabled.Peek() {
 			c.Post(func() { restorePanelFocus(c, g.panel) })
 		}
 		if cur == 3 && g.armed {

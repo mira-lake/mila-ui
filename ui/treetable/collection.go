@@ -180,7 +180,10 @@ func mountCollectionView(
 		}, nil)
 	}
 
-	var returnFocus ui.Element
+	var bulkFocus *mount.HandoffOnRemoval
+	if o.BulkActions != nil {
+		bulkFocus = new(mount.HandoffOnRemoval)
+	}
 
 	root.Children(func() {
 		colStyle := []s.Attr{
@@ -310,13 +313,12 @@ func mountCollectionView(
 						treeOpts.Borderless = true
 						treeOpts.HideSortColumnSurface = true
 					}
-					el := mountTreeTable(st, cols, cell, treeOpts, &returnFocus)
+					el := mountTreeTable(st, cols, cell, treeOpts, bulkFocus)
 					if el.Valid() {
 						el.Style(s.Size(s.Fill, s.Fill), s.MinHeight(0))
 					}
 				}
 				mountEmpty := func() {
-					returnFocus = ui.Element{}
 					renderCollectionEmpty(tokens, o, isDisabledNow)
 				}
 
@@ -378,7 +380,7 @@ func mountCollectionView(
 							Noun:        o.BulkNoun,
 							NounPlural:  o.BulkNounPlural,
 							Floating:    true,
-							ReturnFocus: &returnFocus,
+							ReturnFocus: &bulkFocus.Target,
 							OnClear: func() {
 								if isDisabledNow() {
 									return
@@ -394,6 +396,7 @@ func mountCollectionView(
 							s.Align(s.Center),
 						).PassThrough(true).Children(func() {
 							bar := selectionbar.Bar(countSig, actionsFn, barOpts).Disabled(closedSig.Get)
+							bulkFocus.WatchWithin(bar)
 							press.observe(bar, st)
 						})
 					}

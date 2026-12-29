@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -71,6 +72,15 @@ func (m *readerBodyMount) buildHeader() {
 					i18n.Live(c, "markdownFind"),
 					icons.Search(),
 				).Checked(open).Expanded(open)
+				handoff := mount.HandoffOnRemoval{Candidates: func() []ui.Element {
+					if m.find.canFocus() && ui.Untrack(m.readStreaming) {
+						if v := st.viewSignal().Peek(); v != nil {
+							return []ui.Element{v.Element}
+						}
+					}
+					return nil
+				}}
+				handoff.Watch(findBtn)
 				codechrome.StyleActiveToolWhen(findBtn, open, 0.1)
 				bindGuardedClick(findBtn, m.guards.isInactiveNow, m.guards.actionStamp, func() { m.find.toggle() })
 			})

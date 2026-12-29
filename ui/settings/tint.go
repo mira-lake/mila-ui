@@ -168,6 +168,7 @@ func renderTintRow(surface SectionSurface, nested bool, tone func() Tone, edit *
 		return i18nui.TextFor(loc, "settingsTintDefault", map[string]any{"pct": midPct})
 	}
 
+	var handoff mount.HandoffOnRemoval
 	return renderStackedRowWithControl(surface, nested, tone, StackedRowOptions{
 		Title:       titleMemo.Get,
 		Description: o.Description,
@@ -176,9 +177,9 @@ func renderTintRow(surface SectionSurface, nested bool, tone func() Tone, edit *
 		Modified:    modified,
 		ResetLabel:  o.ResetLabel,
 		OnReset:     onReset,
-	}, func(rowTokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled) {
+	}, &handoff, func(rowTokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled) {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false).Children(func() {
-			activeEdit.mountSlider(0, 100, slider.ElasticSliderOptions{
+			activeEdit.mountSlider(0, 100, &handoff, slider.ElasticSliderOptions{
 				Label:    titleMemo.Get,
 				Step:     step,
 				Slim:     true,

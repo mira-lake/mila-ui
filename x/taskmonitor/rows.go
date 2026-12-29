@@ -301,33 +301,22 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 func (m *monitor) trackActionFocus(buttons []ui.Element, i int, b ui.Element, available func() bool) {
 	if buttons != nil {
 		buttons[i] = b
+		ui.OnCleanup(func() {
+			if buttons[i] == b {
+				buttons[i] = ui.Element{}
+			}
+		})
 	}
 	// A popup can close and reopen before the posted focus update runs.
-	fallback := m.focusFallback
-	c := ui.Current()
-	focused := false
-	b.OnFocus(func(on bool) { focused = on })
-	ui.OnCleanup(func() {
-		if buttons != nil && buttons[i] == b {
-			buttons[i] = ui.Element{}
+	fallback := m.focusFallback.Target
+	handoff := mount.HandoffOnRemoval{Candidates: func() []ui.Element {
+		if !fallback.Valid() || !available() {
+			return nil
 		}
-		if !focused {
-			return
-		}
-		// Wait for replacements to mount and respect any host focus change.
-		c.Post(func() {
-			if !fallback.Valid() || !available() || c.FocusInOverlay() || c.Root().FocusWithin() {
-				return
-			}
-			for _, other := range buttons {
-				if other.Valid() {
-					other.Focus()
-					return
-				}
-			}
-			fallback.Focus()
-		})
-	})
+		return append(buttons, fallback)
+	}}
+	handoff.Bind(b)
+	handoff.Watch(b)
 }
 
 func (m *monitor) spinner() {

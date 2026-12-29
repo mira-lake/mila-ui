@@ -98,7 +98,8 @@ func mountToolHeaderStatusSlot(
 		if splitLayer {
 			slot.HitTest(paintutil.NoHit)
 		}
-		slot.IgnoreInput(func() bool { return splitLayer && !headerStateOf(hsMemo).HasTrailing })
+		// The mark already ignores input. Disabling its parent before Show
+		// removes the button would blur it before focus can be handed off.
 		slot.AccessHidden(func() bool { return !headerStateOf(hsMemo).HasTrailing })
 	} else {
 		slot.IgnoreInput(splitLayer).AccessHidden(true)

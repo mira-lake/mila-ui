@@ -98,6 +98,7 @@ func bindToolHeaderHover(
 }
 
 type toolHeaderActions struct {
+	disclosure      *mount.HandoffOnRemoval
 	openSummary     func()
 	summaryLabel    prop.Text
 	canHaveTrailing bool
@@ -128,6 +129,9 @@ func (a *toolHeaderActions) bindButton(
 ) *ui.Signal[bool] {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
+	if a.disclosure != nil {
+		a.disclosure.Watch(el)
+	}
 	hovered := ui.NewSignal(false).OwnedWrite()
 	el.OnHover(func(in bool) {
 		if alive {

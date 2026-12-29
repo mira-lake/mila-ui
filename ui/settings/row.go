@@ -353,7 +353,7 @@ func renderRowDescription(tokens ui.Reader[*theme.Tokens], hostDisabled *setting
 }
 
 func renderStackedRow(surface SectionSurface, nested bool, tone func() Tone, o StackedRowOptions, control func()) ui.Element {
-	return renderStackedRowWithControl(surface, nested, tone, o, func(ui.Reader[*theme.Tokens], *settingsDisabled) {
+	return renderStackedRowWithControl(surface, nested, tone, o, nil, func(ui.Reader[*theme.Tokens], *settingsDisabled) {
 		if control != nil {
 			control()
 		}
@@ -365,6 +365,7 @@ func renderStackedRowWithControl(
 	nested bool,
 	tone func() Tone,
 	o StackedRowOptions,
+	handoff *mount.HandoffOnRemoval,
 	control func(tokens ui.Reader[*theme.Tokens], disabled *settingsDisabled),
 ) ui.Element {
 	c := ui.Current()
@@ -435,6 +436,7 @@ func renderStackedRowWithControl(
 							modified:     o.Modified,
 							resetLabel:   o.ResetLabel,
 							onReset:      o.OnReset,
+							handoff:      handoff,
 							rowActive:    rowActive,
 							nested:       nested,
 						})
@@ -552,6 +554,7 @@ type titleLineConfig struct {
 	onReset          func()
 	rowActive        func() bool
 	reserveResetOnly bool
+	handoff          *mount.HandoffOnRemoval
 	nested           bool
 }
 
@@ -598,7 +601,7 @@ func renderTitleLine(cfg titleLineConfig) {
 				if cfg.reserveResetOnly {
 					renderInlineResetSpacer(cfg.cWeak, cfg.tokens, cfg.onReset)
 				} else {
-					renderInlineReset(cfg.cWeak, cfg.tokens, cfg.hostDisabled, cfg.title, cfg.resetLabel, cfg.onReset, cfg.rowActive)
+					renderInlineReset(cfg.cWeak, cfg.tokens, cfg.hostDisabled, cfg.title, cfg.resetLabel, cfg.onReset, cfg.rowActive, cfg.handoff)
 				}
 			})
 		}
@@ -699,6 +702,7 @@ func renderOverlayResetLine(
 	onReset func(),
 	rowActive func() bool,
 	nested bool,
+	handoff *mount.HandoffOnRemoval,
 ) {
 	ui.Row().PassThrough(true).Style(
 		s.Width(s.Fill),
@@ -724,7 +728,7 @@ func renderOverlayResetLine(
 					)
 			})
 		}
-		renderInlineReset(cWeak, tokens, hostDisabled, title, resetLabel, onReset, rowActive)
+		renderInlineReset(cWeak, tokens, hostDisabled, title, resetLabel, onReset, rowActive, handoff)
 	})
 }
 
@@ -760,12 +764,16 @@ func renderInlineReset(
 	resetLabel prop.Text,
 	onReset func(),
 	rowActive func() bool,
+	handoff *mount.HandoffOnRemoval,
 ) {
 	if onReset == nil {
 		renderModifiedDot(cWeak, tokens, hostDisabled, title)
 		return
 	}
-	renderInlineResetButton(cWeak, tokens, title, resetLabel, onReset, rowActive)
+	btn := renderInlineResetButton(cWeak, tokens, title, resetLabel, onReset, rowActive)
+	if handoff != nil {
+		handoff.Watch(btn)
+	}
 }
 
 func renderModifiedDot(
@@ -804,7 +812,7 @@ func renderInlineResetButton(
 	resetLabel prop.Text,
 	onReset func(),
 	rowActive func() bool,
-) {
+) ui.Element {
 	tipFn := func() string {
 		if l := prop.ReadText(resetLabel); l != "" {
 			return l
@@ -842,4 +850,5 @@ func renderInlineResetButton(
 		}
 		onReset()
 	})
+	return btn
 }

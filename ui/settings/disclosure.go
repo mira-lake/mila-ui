@@ -131,7 +131,7 @@ func renderDisclosureRow(surface SectionSurface, nested bool, tone func() Tone, 
 		header.Children(func() {
 			trigger, leadingSize = renderDisclosureTrigger(dl, openSig)
 			if o.Modified != nil {
-				renderDisclosureOverlayReset(dl, leadingSize)
+				renderDisclosureOverlayReset(dl, leadingSize, trigger)
 			}
 		})
 
@@ -412,7 +412,11 @@ func renderDisclosureTrigger(dl disclosureLayout, openSig *ui.Signal[bool]) (ui.
 	return trigger, leadingSize
 }
 
-func renderDisclosureOverlayReset(dl disclosureLayout, leadingSize ui.Reader[ui.Size]) {
+func renderDisclosureOverlayReset(dl disclosureLayout, leadingSize ui.Reader[ui.Size], trigger ui.Element) {
+	var handoff mount.HandoffOnRemoval
+	if dl.o.OnReset != nil {
+		handoff.Bind(trigger)
+	}
 	// Sibling overlay (mounted only when Modified): places the interactive
 	// inline reset button at the exact title-adjacent coordinate without
 	// nesting interactive controls inside trigger, keeping trigger 1st and
@@ -455,7 +459,7 @@ func renderDisclosureOverlayReset(dl disclosureLayout, leadingSize ui.Reader[ui.
 							s.Height(func() s.Length { return s.Px(leadingSize.Get().Height) }),
 						)
 				}
-				renderOverlayResetLine(dl.cWeak, dl.tokens, dl.hostDisabled, dl.o.Title, dl.o.ResetLabel, dl.o.OnReset, dl.rowActive, dl.nested)
+				renderOverlayResetLine(dl.cWeak, dl.tokens, dl.hostDisabled, dl.o.Title, dl.o.ResetLabel, dl.o.OnReset, dl.rowActive, dl.nested, &handoff)
 			})
 			dl.renderTrailing(true)
 		})

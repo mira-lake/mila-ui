@@ -120,6 +120,7 @@ func (e *SliderEdit) applyExternalDraft(val float64) {
 
 func (e *SliderEdit) mountSlider(
 	lo, hi float64,
+	handoff *mount.HandoffOnRemoval,
 	o slider.ElasticSliderOptions,
 	onCommit func(dv float64),
 	canSettle func() bool,
@@ -182,6 +183,9 @@ func (e *SliderEdit) mountSlider(
 			}
 		}
 		el := slider.ElasticSlider(sliderDraft, lo, hi, instOpts)
+		if handoff != nil {
+			handoff.Bind(el)
+		}
 		mount.ObserveInput(el, func(ev ui.InputEvent) {
 			if !isActive() || ev.Button != 0 {
 				return
@@ -224,7 +228,7 @@ func (e *SliderEdit) ElasticSlider(value *ui.Signal[float64], lo, hi float64, o 
 
 	host := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
 	host.Children(func() {
-		e.mountSlider(lo, hi, o, func(dv float64) {
+		e.mountSlider(lo, hi, nil, o, func(dv float64) {
 			e.base = dv
 			e.draft.Set(dv)
 			value.Set(dv)

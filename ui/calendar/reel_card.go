@@ -83,6 +83,8 @@ type reelCardCtrl struct {
 	presetsSource   *ui.Memo[*[]DateReelPreset]
 	footerTextCache textmeasure.Table
 	colSlots        handlepool.Slots[string]
+	lastEdited      string
+	resetFocus      mount.HandoffOnRemoval
 	motions         map[string]*reelColumnMotion
 	dragAborters    map[string]func() bool
 	dragRetirers    map[string]func()

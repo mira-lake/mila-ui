@@ -23,7 +23,7 @@ type monitor struct {
 	title         ui.Reader[string]
 	tokens        ui.Reader[*theme.Tokens]
 	reduced       ui.Reader[bool]
-	focusFallback ui.Element
+	focusFallback mount.HandoffOnRemoval
 
 	visibleFailures *ui.Signal[int]
 }

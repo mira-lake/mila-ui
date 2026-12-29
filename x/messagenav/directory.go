@@ -129,6 +129,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 
 	var list *entryList
 	var editorEl ui.Element
+	var clearFocus mount.HandoffOnRemoval
 	alive := true
 
 	heightAttr := s.Height(messagenavcore.DefaultHeight(o.Height))
@@ -259,6 +260,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 					Icon:        icons.Search,
 				})
 				editorEl = editor.Element
+				clearFocus.Bind(editorEl)
 				if cfg.onEditorMount != nil {
 					cfg.onEditorMount(editor)
 				}
@@ -368,6 +370,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 							Size:    button.Small,
 						},
 					}).Style(s.AlignSelf(s.Start))
+					clearFocus.Watch(clearBtn)
 					if cfg.clearRef != nil {
 						clearBtn.Ref(cfg.clearRef)
 					}

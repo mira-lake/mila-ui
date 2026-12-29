@@ -186,9 +186,10 @@ func mountWorkspaceSectionBar(state *WorkspaceFilterState, readProjects func() [
 
 	root.Children(func() {
 		var trigger ui.Element
-		mountWorkspaceSectionHeader(state, prefs, readProjects, o, tok, reduced, rtl, active, title.Get, collapsedCount.Get, notify, &trigger)
+		var filterFocus mount.HandoffOnRemoval
+		mountWorkspaceSectionHeader(state, prefs, readProjects, o, tok, reduced, rtl, active, title.Get, collapsedCount.Get, notify, &trigger, &filterFocus)
 		mountWorkspaceSectionSearch(state, o, &trigger)
-		mountWorkspaceSectionFilterBanner(state, prefs, o, tok, active, notify)
+		mountWorkspaceSectionFilterBanner(state, prefs, o, tok, active, notify, &filterFocus)
 	})
 	return root
 }
@@ -206,6 +207,7 @@ func mountWorkspaceSectionHeader(
 	collapsedCount func() int,
 	notify func(),
 	trigger *ui.Element,
+	filterFocus *mount.HandoffOnRemoval,
 ) {
 	row := ui.Box().Key("ws-bar-header").Style(s.Columns(s.Repeat(1, s.Fr(1))), s.Width(s.Fill), s.MinWidth(0), s.Height(30), paintutil.ControlRadius(tok))
 	hovered := ui.NewSignal(false).OwnedWrite()
@@ -353,6 +355,7 @@ func mountWorkspaceSectionHeader(
 					Trigger:  button.Options{Icon: icons.ListFilter, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Selected: viewActive.Get}},
 					OnAction: func(id string) { handleWorkspaceViewMenuAction(prefs, id, o, notify) },
 				})
+				filterFocus.Bind(menuBtn)
 				viewCtx := weak.Make(ui.Current())
 				menuBtn.Tooltip(func() string {
 					if n := active.Get(); n > 0 {
@@ -424,6 +427,7 @@ func mountWorkspaceSectionFilterBanner(
 	tok ui.Reader[*theme.Tokens],
 	active *ui.Memo[int],
 	notify func(),
+	filterFocus *mount.HandoffOnRemoval,
 ) {
 	c := ui.Current()
 	ui.Show(func() bool { return active.Get() > 0 }, func() {
@@ -437,6 +441,7 @@ func mountWorkspaceSectionFilterBanner(
 			Actions: func() {
 				ui.Spacer().Style(s.MinWidth(0))
 				clearBtn := button.Button(localized("workspaceNavClearFilter"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini}}).Style(s.Padding(0, theme.SpaceMicro), paintutil.MicroSize(tok))
+				filterFocus.Watch(clearBtn)
 				mount.BindGuardedClick(clearBtn, nil, func() {
 					state.ClearSearch()
 					prefs.ClearFilters()

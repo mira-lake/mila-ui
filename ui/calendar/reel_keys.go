@@ -185,6 +185,7 @@ func bindReelDrumTypeahead(
 				col.Shown = motion.anim.Peek()
 				anchor := sn.state.core.InputAnchor(idx, sn.domain, spec)
 				slot := calendarcore.NearestReelSlot(anchor, matched, spec)
+				ctrl.lastEdited = colKey
 				sn.state.core.ApplySlotFrom(idx, sn.specs, slot, origin, sn.domain)
 				sn.state.bump()
 			}
@@ -235,6 +236,7 @@ func bindReelDrumKeys(
 		case ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown:
 			if !sn.readOnly {
 				delta := calendarcore.ReelKeyDelta(spec.PageStep, ev.Key == ui.KeyPageUp || ev.Key == ui.KeyPageDown, ev.Key == ui.KeyUp || ev.Key == ui.KeyPageUp)
+				ctrl.lastEdited = colKey
 				sn.state.core.StepColumn(idx, sn.specs, delta, sn.domain)
 				sn.state.bump()
 			}
@@ -243,6 +245,7 @@ func bindReelDrumKeys(
 				col.ClearTypeahead()
 				anchor := sn.state.core.InputAnchor(idx, sn.domain, spec)
 				slot := calendarcore.HomeEndSlot(spec, sn.state.core.Draft, anchor, ev.Key == ui.KeyEnd)
+				ctrl.lastEdited = colKey
 				sn.state.core.ApplySlot(idx, sn.specs, slot, true, sn.domain)
 				sn.state.bump()
 			}
@@ -282,6 +285,7 @@ func bindReelDrumScroll(
 		// Keep vertical wheel input within the reel, including in read-only mode.
 		steps, consumed := col.AccumulateWheel(ev.DY, ev.Precise, sn.readOnly, c.Now(), window, sn.rowH)
 		if steps != 0 {
+			ctrl.lastEdited = colKey
 			sn.state.core.StepColumn(idx, sn.specs, steps, sn.domain)
 			sn.state.bump()
 		}
@@ -356,6 +360,7 @@ func bindReelDrumPointer(
 			dy := tracker.push(c.Now(), ly)
 			prevDraft := sn.state.core.Draft
 			if rawSlot, apply := col.UpdateDrag(dy, sn.rowH); apply {
+				ctrl.lastEdited = colKey
 				sn.state.core.PreviewSlot(idx, sn.specs, rawSlot, sn.domain, ctrl.resolvePreview)
 			}
 			if !calendarcore.SameWallMoment(prevDraft, sn.state.core.Draft) {
@@ -385,6 +390,7 @@ func bindReelDrumPointer(
 				inX := math.Abs(float64(lx-pressX)) <= float64(calendarcore.ReelDragThreshold)
 				if !tapOutOfRange && inDrum && inX && col.ShouldTapRelease(ly) {
 					if slot, tapOK := calendarcore.TapReelSlot(motion.anim.Peek(), sn.radius, sn.rowH, ly-sn.stageH/2, spec); tapOK {
+						ctrl.lastEdited = colKey
 						sn.state.core.ApplySlot(idx, sn.specs, slot, true, sn.domain)
 						sn.state.bump()
 						return
@@ -403,6 +409,7 @@ func bindReelDrumPointer(
 			prevDraft := sn.state.core.Draft
 			vy, ended := tracker.velocity(c.Now())
 			slot := col.ComputeFlingTarget(vy, sn.rowH, ended, sn.reduced, ui.Project)
+			ctrl.lastEdited = colKey
 			sn.state.core.ReleaseDrag(idx, sn.specs, slot, sn.domain)
 			if !calendarcore.SameWallMoment(prevDraft, sn.state.core.Draft) {
 				sn.state.bump()

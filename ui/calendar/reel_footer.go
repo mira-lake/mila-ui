@@ -258,6 +258,18 @@ func (ctrl *reelCardCtrl) renderFooter() {
 	}
 
 	renderActions := func() {
+		if !inPopover {
+			ctrl.resetFocus.Candidates = func() []ui.Element {
+				if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() || readers.PeekBool(ctrl.readOnlyProp) {
+					return nil
+				}
+				drum, ok := ctrl.colSlots.Get(ctrl.lastEdited)
+				if !ok {
+					return nil
+				}
+				return []ui.Element{drum}
+			}
+		}
 		showResetMemo := ui.NewMemo(func() bool { return footerMemo.Get().showReset })
 		row := ui.Row().Style(s.Dynamic(func() s.Attr {
 			base := s.Of(s.NoShrink(true), s.Gap(8), s.Align(s.Center))
@@ -281,6 +293,9 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					sn := ctrl.snapMemo.Get()
 					return sn == nil || sn.disabled || (!inPopover && sn.readOnly)
 				})
+				if !inPopover {
+					ctrl.resetFocus.Watch(cancelBtn)
+				}
 				cancelBtn.Style(s.Dynamic(func() s.Attr {
 					if footerMemo.Get().stretch && !inPopover {
 						return s.Height(36)

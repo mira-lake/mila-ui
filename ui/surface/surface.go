@@ -94,6 +94,7 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 	tokens := paintutil.ObserveTheme(row)
 	row.Style(paintutil.BorderBase(tokens))
 
+	var titleFocus mount.HandoffOnRemoval
 	row.Children(func() {
 		ui.Show(func() bool { return prop.ReadText(o.Title) != "" }, func() {
 			show := ui.NewSignal(false)
@@ -107,6 +108,9 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 				},
 			}).Style(s.Grow(1), s.MinWidth(0), s.Height(32), s.Padding(0), s.Justify(s.Start)).
 				HasPopup(ui.PopupDialog).Expanded(show)
+			if o.OnExpand != nil {
+				titleFocus.Watch(titleBtn)
+			}
 			bindAction(titleBtn, func() { show.Set(!show.Peek()) })
 			PopoverWith(titleBtn, show, PopoverOptions{Role: ui.RoleDialog, Label: o.Title}, func() {
 				mount.Text(o.Title).Selectable()
@@ -147,6 +151,7 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 			} else {
 				b = button.IconButton(expandLabel, icons.Maximize2(), button.Style{Variant: button.Quiet, Size: button.Small})
 			}
+			titleFocus.Bind(b)
 			bindAction(b.Description(expandLabel), o.OnExpand)
 			applyNarrow(b)
 		}

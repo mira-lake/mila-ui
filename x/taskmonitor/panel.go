@@ -39,7 +39,7 @@ func mountPanel(state *State, split readers.List[Task], o Options) ui.Element {
 	current := func() bool { return !blocked() }
 	available := func() bool { return current() && st.expanded.Peek() }
 	var trigger ui.Element
-	ui.OnCleanup(func() { m.focusFallback = ui.Element{} })
+
 	root.Children(func() {
 		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(0), s.Align(s.Center))
 		if o.Flat {
@@ -48,7 +48,7 @@ func mountPanel(state *State, split readers.List[Task], o Options) ui.Element {
 		header.Children(func() {
 			trigger = ui.CollapsibleBase(st.expanded).Trigger.Label(m.title.Get)
 			m.click(trigger, current, func() { st.SetExpanded(!st.expanded.Peek()) })
-			m.focusFallback = trigger
+			m.focusFallback.Bind(trigger)
 			m.header(trigger, st)
 			ui.Show(st.expanded, func() {
 				label := func() string {
