@@ -295,7 +295,7 @@ func TestConflictReplacementWhileConfirmButtonFocused(t *testing.T) {
 
 func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 	testConflictLayouts(t, func(t *testing.T, footer bool) {
-		for _, change := range []string{"conflict", "posted conflict", "value", "cancel", "restart during lookup", "id", "scope", "disable"} {
+		for _, change := range []string{"conflict", "posted conflict", "posted disable", "value", "cancel", "restart during lookup", "id", "scope", "disable"} {
 			t.Run(change, func(t *testing.T) {
 				initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
 				cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
@@ -343,6 +343,8 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 				p := pt(btn.Bounds.X+8, btn.Bounds.Y+8)
 				h.Press(p, 0)
 				switch change {
+				case "posted disable":
+					c.Post(func() { disabled.Set(true); during = func() { t.Error("lookup after disable") } })
 				case "posted conflict":
 					c.Post(func() { other.ID = "print.selection" })
 				case "conflict":

@@ -392,12 +392,15 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 	}
 	pui.confirmingGen = gen
 	pui.lookup.resolvePosted(c, fromCoreChord(pending.Candidate), func() bool {
-		return s.pendingUI == pui && s.hasPendingGen(gen)
-	}, func(current shortcutcore.Conflict, hasCurrent bool) {
+		if s.pendingUI != pui || !s.hasPendingGen(gen) {
+			return false
+		}
 		if !valid(gen) {
 			s.discardPending(gen)
-			return
+			return false
 		}
+		return true
+	}, func(current shortcutcore.Conflict, hasCurrent bool) {
 		res, next := s.core.ConfirmPending(gen, toCoreChord(boundChord(pui.value)), current, hasCurrent)
 		switch res {
 		case shortcutcore.PendingCanceled, shortcutcore.PendingReplaced:
