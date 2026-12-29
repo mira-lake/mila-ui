@@ -160,3 +160,35 @@ func TestRangeSliderOverlapContinuousGrab(t *testing.T) {
 		t.Fatalf("new gesture did not select high on release: %g–%g, %d callbacks", low.Peek(), high.Peek(), changes)
 	}
 }
+
+func TestCloseThumbCentersKeepTheirValue(t *testing.T) {
+	low, high := ui.NewSignal(50.0), ui.NewSignal(52.0)
+	h := testkit.New(t, func() { slider.RangeSlider(low, high, 0, 100, slider.Options{Label: prop.Str("Budget"), Step: 1}) }, testkit.WithSize(300, 100))
+	h.SetLocale("en")
+	h.MustFocus("Budget minimum")
+	h.ClickAt(sliderAccess(t, h, ui.RoleSlider, "Budget minimum").Bounds.Center())
+	if high.Peek() != 52 || low.Peek() != 50 {
+		t.Fatalf("click changed range to %g..%g", low.Peek(), high.Peek())
+	}
+}
+
+func TestRangeNormalizedOverlapTap(t *testing.T) {
+	for _, pair := range [][2]float64{{math.NaN(), 0}, {-10, -5}} {
+		t.Run(fmt.Sprint(pair), func(t *testing.T) {
+			low, high := ui.NewSignal(0.0), ui.NewSignal(0.0)
+			h := testkit.New(t, func() {
+				slider.RangeSlider(low, high, 0, 100, slider.Options{Label: prop.Str("Budget"), Step: 1})
+			}, testkit.WithSize(300, 100))
+			h.SetLocale("en")
+			p := sliderAccess(t, h, ui.RoleSlider, "Budget minimum").Bounds.Center()
+			p.X += 8
+			low.Set(pair[0])
+			high.Set(pair[1])
+			h.ClickAt(p)
+			h.SettleFrames(3)
+			if high.Peek() != 0 || (low.Peek() != 0 && !math.IsNaN(low.Peek())) {
+				t.Fatalf("stationary tap moved endpoints to %g, %g", low.Peek(), high.Peek())
+			}
+		})
+	}
+}

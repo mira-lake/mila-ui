@@ -180,7 +180,12 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 					return
 				}
 				drag.Reset()
+				// When both hit boxes cover the press, let the track choose
+				// the nearer thumb. Equal endpoints still need a relative grab.
 				dragHit = hit
+				if low, high := slidercore.NormalizeRange(lowSig.Peek(), highSig.Peek(), minVal, maxVal); hit >= 0 && low != high {
+					dragHit = -1
+				}
 				markSelfPress()
 				activeDrag = true
 			case ui.PointerMove:
@@ -198,6 +203,9 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				return
 			default:
 				return
+			}
+			if activeDrag && !press && hasLastOwnPair && (!slidercore.SameFloat(lowSig.Peek(), lastOwnLow) || !slidercore.SameFloat(highSig.Peek(), lastOwnHigh)) {
+				retireDrag()
 			}
 			if !activeDrag || drag.KeyClaimed() {
 				return

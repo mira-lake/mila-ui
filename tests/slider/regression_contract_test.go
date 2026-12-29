@@ -690,3 +690,64 @@ func TestSlidersScaleRemountMidDragRetiresGestureAndBubble(t *testing.T) {
 		})
 	}
 }
+
+func TestHostCorrectsSliderOnRelease(t *testing.T) {
+	for _, kind := range []string{"single", "range", "elastic"} {
+		t.Run(kind, func(t *testing.T) {
+			value := ui.NewSignal(20.0)
+			high := ui.NewSignal(90.0)
+			commits := 0
+			var control ui.Element
+			h := testkit.New(t, func() {
+				switch kind {
+				case "single":
+					control = slider.Slider(value, 0, 100, slider.Options{})
+				case "range":
+					control = slider.RangeSlider(value, high, 0, 100, slider.Options{})
+				case "elastic":
+					control = slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{OnCommit: func() { commits++ }})
+				}
+				control.OnPointer(func(ev ui.PointerEvent) {
+					if ev.Kind == ui.PointerRelease {
+						value.Set(10)
+					}
+				})
+			}, testkit.WithSize(380, 160))
+			b := control.LayoutBounds()
+			h.ClickAt(ui.Point{X: b.X + b.W*.4, Y: b.Center().Y})
+			if value.Peek() != 10 || commits != 0 {
+				t.Fatalf("host correction lost: value=%g commits=%d", value.Peek(), commits)
+			}
+		})
+	}
+}
+
+func TestElasticEscapeAfterTextFocusLeaves(t *testing.T) {
+	value := ui.NewSignal(20.0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.TextInput(ui.NewSignal("")).Label("Editor")
+			ui.Button("Other")
+			slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Level"), OnCommit: func() { t.Error("unexpected commit") }}).KeepFocus()
+		})
+	}, testkit.WithSize(360, 200))
+	h.MustFocus("Editor")
+	p := h.MustFind("Level").Center()
+	h.Press(p, 0)
+	h.MustFocus("Other")
+	h.Key(0, ui.KeyEscape)
+	h.Release(p)
+	if value.Peek() != 20 {
+		t.Fatalf("escape left value at %g", value.Peek())
+	}
+}
+
+func TestSliderEndRepairsOutOfRangeValue(t *testing.T) {
+	value := ui.NewSignal(150.0)
+	h := testkit.New(t, func() { slider.Slider(value, 0, 100, slider.Options{Label: prop.Str("Level")}) })
+	h.MustFocus("Level")
+	h.Key(0, ui.KeyEnd)
+	if value.Peek() != 100 {
+		t.Fatalf("End left %g", value.Peek())
+	}
+}

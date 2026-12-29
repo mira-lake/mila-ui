@@ -54,7 +54,7 @@ func singleApplyKey(cur, minVal, maxVal, step float64, action slidercore.KeyActi
 		return cur, false
 	}
 	next := slidercore.SnapValue(target, minVal, maxVal, step)
-	if !math.IsNaN(original) && slidercore.SameFloat(next, cur) {
+	if slidercore.SameFloat(next, original) {
 		return original, false
 	}
 	return next, true

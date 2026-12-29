@@ -97,7 +97,14 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	// Conditional window Escape shortcut active only while dragging with
 	// non-text focus (such as a KeepFocus drag when a button holds focus).
 	el.Children(func() {
-		ui.Show(escapeScopeSig, func() {
+		ui.Show(func() bool {
+			if !escapeScopeSig.Get() {
+				return false
+			}
+			// Recheck the current editor before shortcut matching.
+			_ = c.KeysDown()
+			return !c.FocusTakesText()
+		}, func() {
 			ui.Shortcut(0, ui.KeyEscape, func() {
 				if activeDrag && !c.FocusTakesText() {
 					retireDrag(true)
@@ -321,6 +328,9 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		}
 	})
 	el.OnPointer(func(ev ui.PointerEvent) {
+		if activeDrag && hasLastOwnWrite && !slidercore.SameFloat(valSig.Peek(), lastOwnWrite) {
+			retireDrag(true)
+		}
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button != 0 {
@@ -334,7 +344,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			}
 			markSelfPress()
 			activeDrag = true
-			escapeScopeSig.Set(!c.FocusTakesText())
+			escapeScopeSig.Set(true)
 			if o.OnCommit != nil {
 				commitState.begin(valSig, valSig.Peek())
 			} else {

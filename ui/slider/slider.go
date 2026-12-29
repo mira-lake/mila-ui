@@ -169,7 +169,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 
 		applyPointer := func(ev ui.PointerEvent) {
 			w, inset := control.LayoutBounds().W, curInset()
-			if w <= 2*inset {
+			if w <= 2*inset || (ev.Kind != ui.PointerPress && hasLastOwnWrite && !slidercore.SameFloat(valSig.Peek(), lastOwnWrite)) {
 				retireDrag()
 				return
 			}
