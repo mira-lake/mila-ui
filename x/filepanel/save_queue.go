@@ -189,12 +189,12 @@ func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 		}
 		if q.hostDraft != nil && *doc.Draft == q.hostDraft.text() && q.unsettled() {
 			keepDirty = true
-			if p.queue == q {
-				p.cancelAutoSave()
-			}
 		}
 	}
 	if keepDirty {
+		if p.queue == q {
+			p.cancelAutoSave()
+		}
 		// A save requested after this conflict can resolve it. A request
 		// queued before the conflict must not write subsequent edits.
 		if q.conflict == nil || q.conflict.Revision != doc.Revision {

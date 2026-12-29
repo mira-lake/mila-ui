@@ -339,7 +339,6 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	// Settling a native commit can rearm the outgoing timer.
 	defer p.cancelAutoSave()
 	s.settleRich()
-	q.autoEnabled = false
 	q.richReceipt = nil
 	before := s.richSelection(&s.Markdown)
 	provisional := before != nil || s.composing()
@@ -367,6 +366,13 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	} else if s.hasCodeSynced && s.Code.Buffer != nil {
 		q.buffer = s.Code.Buffer
 	}
+	// A same-batch keystroke can precede its change notification.
+	manual := false
+	if flush && p.needsManualSave(q) {
+		a := draftSnapshot{saveAttempt: q.capture(), baseline: q.baseline}
+		manual = a.sameDraft(q.hostDraft, q.key.kind)
+	}
+	q.autoEnabled = q.autoEnabled && manual
 	p.queue, q.editor = nil, nil
 	p.settle(q, nil, nil)
 	if f := q.flight; f != nil {
@@ -381,7 +387,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	}
 	if !q.dirty() {
 		p.releaseClean(q)
-	} else if flush && q.key.path != "" && !q.paused() {
+	} else if flush && !manual && q.key.path != "" && !q.paused() {
 		p.start(q, q.capture(), send)
 	}
 }

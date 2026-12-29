@@ -783,13 +783,14 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.PreviewPath = ""
 	}
 
-	if q == nil {
+	if q == nil || !doc.ready() {
+		state.save.pauseAutoSave()
 		return
 	}
 	if !prefs.AutoSave {
 		q.failed = false
 	}
-	enabled := autoSave && !readOnly && doc.ready()
+	enabled := autoSave && !readOnly
 	// A workspace replacement is not a request to save its restored draft.
 	request := enabled && !rootChanged && !rebind && !q.autoEnabled && dirtyNow && !state.save.activeTarget() && !state.draftSubmitted()
 	q.autoEnabled = enabled
