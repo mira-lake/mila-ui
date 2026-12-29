@@ -91,14 +91,14 @@ type readerOwnerGate struct {
 	docRev    uint64
 }
 
-// Exit animations can outlive the host row. Freeze its last text before
+// Exit animations can outlive the host row. Freeze its last values before
 // any memo or native binding can reevaluate a detached getter.
-func (g *readerOwnerGate) text(read func() string) func() string {
+func freezeReaderValue[T any](g *readerOwnerGate, read func() T) func() T {
 	if read == nil {
 		return nil
 	}
-	var last string
-	return func() string {
+	var last T
+	return func() T {
 		if g.alive {
 			last = read()
 		}
@@ -194,7 +194,7 @@ func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMo
 	winActive := c.WindowActive()
 	guards := newReaderActionGuards(gate, d.dis, d.availability)
 
-	readStreaming := func() bool { return gate.alive && prop.ReadBool(o.Streaming) }
+	readStreaming := freezeReaderValue(gate, func() bool { return prop.ReadBool(o.Streaming) })
 	readPaused := func() bool { return !gate.alive || prop.ReadBool(o.Paused) }
 	readFocusRail := func() bool { return gate.alive && st.effectiveFocusRail(o.FocusRail) }
 
@@ -202,10 +202,10 @@ func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMo
 	initPres := presMemo.Peek()
 	st.seedPresentation(initPres)
 
-	o.Title, o.Label = gate.text(o.Title), gate.text(o.Label)
+	o.Title, o.Label = freezeReaderValue(gate, o.Title), freezeReaderValue(gate, o.Label)
 	readCurrentSource := d.readSource
 	if d.sourceDyn {
-		readCurrentSource = ui.NewMemo(gate.text(d.readSource)).Get
+		readCurrentSource = ui.NewMemo(freezeReaderValue(gate, d.readSource)).Get
 	}
 	initSource := ui.Untrack(readCurrentSource)
 	// Keep the last rendered source local to exiting frames so a detached

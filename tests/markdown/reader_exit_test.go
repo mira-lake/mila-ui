@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	native "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdown"
@@ -107,6 +108,66 @@ func TestReaderExitRead(t *testing.T) {
 			h.SettleFrames(2)
 			if reads != [4]int{} {
 				t.Errorf("detached reads [source title anchor block]=%v", reads)
+			}
+		})
+	}
+}
+
+func TestReaderExitResolvers(t *testing.T) {
+	for _, name := range []string{"color", "resolve", "code", "file", "icon", "math"} {
+		t.Run(name, func(t *testing.T) {
+			var st markdown.State
+			docs := ui.NewSignalFunc([]string{"first"}, slices.Equal)
+			show, stream := ui.NewSignal(true), ui.NewSignal(true)
+			calls := 0
+			read := func() string { calls++; return docs.Get()[0] }
+			obj := func(string, float32) (native.InlineObject, bool) { read(); return native.InlineObject{}, false }
+			opt := markdown.ReaderOptions{Streaming: stream.Get}
+			switch name {
+			case "color":
+				st.Native.LinkColor = func(string) (native.Color, bool) { read(); return s.Palette.Text, true }
+			case "resolve":
+				st.Native.Resolve = func(parser.Inline) (string, bool) { return read(), true }
+			case "code":
+				st.Native.CodeLink = func(string) (string, bool) { return read(), true }
+			case "file":
+				opt.FileLinks = &markdown.FileLinks{
+					FileLabel:  func(string) string { return read() },
+					CodeTarget: func(string) string { return read() },
+					OnOpen:     func(string) {},
+				}
+			case "icon":
+				st.Native.LinkIcon = obj
+			case "math":
+				st.Native.InlineMath = obj
+			}
+			h := testkit.New(t, func() {
+				ui.For(func() []int {
+					if show.Get() {
+						return []int{0}
+					}
+					return nil
+				}, func(i int) int { return i }, func(int) {
+					el := markdown.Reader(&st, "[target](/a) @user `code` \\(x+y\\).", opt)
+					el.Style(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 250 * time.Millisecond}, Opacity: true}), s.Exit(s.Opacity(0)))
+				})
+			}, testkit.WithSize(480, 320), testkit.WithReduceMotion(false))
+			h.Advance(time.Second)
+			h.SettleFrames(4)
+			if calls == 0 || !st.Revealed() {
+				t.Fatal("callback not exercised or reveal unfinished")
+			}
+			v := st.View()
+			st.Reset()
+			show.Set(false)
+			h.SettleFrames(2)
+			h.AssertBudget("frozen exit", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				docs.Set(nil)
+				stream.Set(false)
+				h.SettleFrames(3)
+			})
+			if !v.Valid() {
+				t.Fatal("not exiting")
 			}
 		})
 	}

@@ -205,7 +205,7 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 	st := m.d.st
 	viewOpts := cloneNativeOptions(&st.Native)
 	viewOpts.Theme = &st.effectiveTheme
-	viewOpts.Anchor = m.gate.text(viewOpts.Anchor)
+	viewOpts.Anchor = freezeReaderValue(m.gate, viewOpts.Anchor)
 	if lookup := viewOpts.AnchorBlock; lookup != nil {
 		gate := m.gate
 		viewOpts.AnchorBlock = func(doc *parser.Document, name string) int {
@@ -216,6 +216,11 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 		}
 	}
 	links := m.bindFileLinks(viewOpts)
+	viewOpts.LinkColor = freezeResolver(m.gate, viewOpts.LinkColor)
+	viewOpts.Resolve = freezeResolver(m.gate, viewOpts.Resolve)
+	viewOpts.CodeLink = freezeResolver(m.gate, viewOpts.CodeLink)
+	viewOpts.LinkIcon = m.gate.inlineObject(viewOpts.LinkIcon)
+	viewOpts.InlineMath = m.gate.inlineObject(viewOpts.InlineMath)
 	if task := viewOpts.OnTask; task != nil {
 		viewOpts.OnTask = func(line int, checked bool) {
 			stamp := m.view.taskRelease
@@ -267,6 +272,45 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 	return viewOpts, updateReveal
 }
 
+// Native rechecks every resolved link on signal changes. Preserve each
+// answer through exit so this last check cannot invalidate the paragraph.
+func freezeResolver[K comparable, V any](gate *readerOwnerGate, read func(K) (V, bool)) func(K) (V, bool) {
+	if read == nil {
+		return nil
+	}
+	last := make(map[K]V)
+	var rev uint64
+	return func(key K) (V, bool) {
+		if !gate.alive {
+			v, ok := last[key]
+			return v, ok
+		}
+		if rev != gate.sourceRev {
+			clear(last)
+			rev = gate.sourceRev
+		}
+		v, ok := read(key)
+		if ok {
+			last[key] = v
+		} else {
+			delete(last, key)
+		}
+		return v, ok
+	}
+}
+
+func (g *readerOwnerGate) inlineObject(read func(string, float32) (nativemd.InlineObject, bool)) func(string, float32) (nativemd.InlineObject, bool) {
+	if read == nil {
+		return nil
+	}
+	return func(text string, size float32) (nativemd.InlineObject, bool) {
+		if !g.alive {
+			return nativemd.InlineObject{}, false
+		}
+		return read(text, size)
+	}
+}
+
 func (m *readerBodyMount) bindFileLinks(o *nativemd.Options) *FileLinks {
 	links := m.d.o.FileLinks
 	if links == nil || links.FileLabel == nil || links.OnOpen == nil {
@@ -299,6 +343,9 @@ func (m *readerBodyMount) bindFileLinks(o *nativemd.Options) *FileLinks {
 		return nativemd.Color{}, false
 	}
 	o.Preview = func(dest string) func(ui.Element) {
+		if !m.gate.alive {
+			return nil
+		}
 		if path := links.FileLabel(dest); path != "" {
 			return func(tip ui.Element) {
 				tip.Label(path).Style(s.Dynamic(func() s.Attr { return m.presMemo.Get().tok.Recipes.LabelTip }))
