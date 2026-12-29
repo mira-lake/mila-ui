@@ -38,3 +38,32 @@ func TestClusterHeldKeyAfterRemoval(t *testing.T) {
 		}
 	}
 }
+
+func TestClusterHeldEnterAfterFocusReturns(t *testing.T) {
+	open := ui.NewSignal(false)
+	var trigger ui.Element
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			trigger = actioncluster.Cluster(open, []actioncluster.Item{
+				{ID: "save", Label: "Save", OnAction: func() { calls++ }},
+			}, actioncluster.Options{})
+		})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyDown)
+	h.KeyPress(0, ui.KeyEnter)
+	if calls != 1 || open.Peek() || !trigger.Focused() {
+		t.Fatalf("first Enter: calls=%d open=%t focused=%t", calls, open.Peek(), trigger.Focused())
+	}
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if open.Peek() || !trigger.Focused() || calls != 1 {
+		t.Fatalf("held Enter: calls=%d open=%t focused=%t", calls, open.Peek(), trigger.Focused())
+	}
+	h.Key(0, ui.KeyEnter)
+	if !open.Peek() || calls != 1 {
+		t.Fatalf("fresh Enter: open=%t calls=%d", open.Peek(), calls)
+	}
+}
