@@ -1,6 +1,7 @@
 package annotation_test
 
 import (
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -91,5 +92,37 @@ func TestReviewMarkerRepeat(t *testing.T) {
 				t.Fatal("deliberate removal was blocked")
 			}
 		})
+	}
+}
+
+func TestLocateTallComment(t *testing.T) {
+	d, err := annotation.NewDocument("doc", "r", []annotation.Paragraph{{ID: "p", Spans: []ui.Span{{Text: "example"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st annotation.State
+	st.Reset(d)
+	if _, err := st.Add(selected("p", 0, 2), strings.Repeat("body\n", 25)); err != nil {
+		t.Fatal(err)
+	}
+	tt := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(480), s.Height(120)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				annotation.Reader(&st, d, annotation.ReaderOptions{})
+				annotation.Review(&st, d, annotation.ReviewOptions{})
+			})
+		})
+	}, testkit.WithSize(500, 180))
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("Open annotation 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	body, ok := tt.AccessByRole(ui.RoleButton, "Annotation 1")
+	if !ok || body.Offscreen || body.Bounds.H < 60 {
+		t.Fatalf("tall comment clipped: %v", body.Bounds)
 	}
 }
