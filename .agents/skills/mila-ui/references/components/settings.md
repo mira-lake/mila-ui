@@ -24,7 +24,7 @@ Composable settings page architecture providing reading-width pages, headers, se
 ## State, Identity & Host Ownership
 
 - Retain host signals (`*ui.Signal[bool]` for `PinnedStage`/`DisclosureRow`, `*ui.Signal[string]` for `SubNavLayout`, `*ui.Signal[theme.Tint]` for `TintRow`, `*ui.Signal[float64]` for `SliderEdit.ElasticSlider`), optional `*ui.ScrollState`, and `*settings.SliderEdit` (read `Preview`/`PreviewTint`, commit on signal, call `ResetDraft()` to drop drags) outside views. Chain `.Key(...)` on dynamic sections or rows.
-- For `settings.AutoSaveSwitch`, retain `*settings.PreferenceField[bool]` once per setting and window (never rebind in-flight); call `settings.PreferenceField.Refresh()` after direct field edits, deliver detached `settings.PreferenceRequest` receipts to `settings.PreferenceField.Receive` on `Window.Update`, and reconcile unknown results in `OnCheck` without replaying writes.
+- Retain one `*settings.PreferenceField[bool]` per setting and window. Never rebind mid-save. Call `PreferenceField.Refresh()` after direct edits. This marks edits to confirmed values unsaved. Deliver `settings.PreferenceRequest` receipts to `PreferenceField.Receive` on `Window.Update`. Reconcile unknown results in `OnCheck` without replaying writes.
 - Call `settings.PreferenceField.Close()` on permanent owner or window disposal to reject late receipts and clear pending work (temporary hiding keeps it open). No `Close()` exists on other `ui/settings` types.
 
 ## Key Contracts & Pitfalls

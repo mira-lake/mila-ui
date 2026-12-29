@@ -32,6 +32,7 @@ Version-bound rich-paragraph reading and annotation collection paired with an ed
 
 - `annotation.NewDocument` requires non-empty `id` and `revision` and 1–512 paragraphs bounded to 256 KiB; `Position.Offset` counts rendered runes per paragraph, never Markdown bytes or surrogate code-unit offsets.
 - Passing a changed `*annotation.Document` keeps prior notes readable on their original `State`, surfaces a source-change notice (with a `Compare changes` diff toggle aligned by `Paragraph.ID` in `Reader`), and disables new selection capture, source location, and submission (`annotation.ErrDocumentChanged`) while the source differs. Returning to the original document restores the draft and enables these actions. Use `State.Reset` only to clear the notes and inputs and start fresh.
+- Readers sharing a state use one draft editor, preferring a visible selection in an editable reader. Only its current owner can add the annotation.
 - `State.Feedback` rejects empty submissions and changed documents while leaving edits intact; clear notes only after a confirmed host receipt.
 - `State.Update` allows temporarily blank comments while editing, which are omitted from `State.Feedback` until filled; chain native `.Disabled(...)` on the returned `ui.Element` (or an ancestor) to block interaction cleanly, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 
