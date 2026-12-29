@@ -1502,3 +1502,29 @@ func TestSearchPendingRecentDoesNotSubmitHiddenResult(t *testing.T) {
 		t.Fatal("visible result was not submitted")
 	}
 }
+
+func TestTabSearchStaysClosedAfterScrollingAway(t *testing.T) {
+	outer := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Size(s.Fill, s.Fill)).TrackScroll(outer).Children(func() {
+			tabs.Tabs(ui.NewSignal("a"), []tabs.Item{{ID: "a", Label: "Alpha", Content: func() {
+				ui.Column().Style(s.Height(900), s.Justify(s.End)).Children(func() { ui.Button("Other") })
+			}}, {ID: "b", Label: "Beta"}}, tabs.Options{Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs")}})
+		})
+	}, testkit.WithSize(520, 300), testkit.WithReduceMotion(true))
+	h.SettleFrames(3)
+	clickAccess(h, h.MustAccessByRole(ui.RoleButton, "Search tabs"))
+	h.SettleFrames(2)
+	h.MustAccessByRole(ui.RoleDialog, "Search tabs")
+	outer.ScrollTo(0, 700)
+	h.SettleFrames(3)
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search tabs"); ok {
+		t.Fatal("offscreen search still visible")
+	}
+	h.MustFocus("Other")
+	outer.ScrollTo(0, 0)
+	h.SettleFrames(3)
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search tabs"); ok || !h.Focused("Other") {
+		t.Fatalf("search reopened=%v, outside focus=%v", ok, h.Focused("Other"))
+	}
+}

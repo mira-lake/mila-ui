@@ -349,6 +349,12 @@ func renderTabSearchTrigger(st *tabsState) {
 	st.searchTriggerEl = btn
 	st.search.triggerInView = btn.InView(ui.InViewOptions{})
 	st.search.triggerSig.Set(btn)
+	// A suspended popover would autofocus again when the strip returns.
+	readers.WatchBool(st.search.triggerInView.Get, func(visible, _ bool) {
+		if !visible && st.searchTriggerEl == btn && st.search.openSig.Peek() {
+			st.search.reset()
+		}
+	})
 	ui.OnCleanup(func() {
 		if st.searchTriggerEl == btn {
 			st.searchTriggerEl = ui.Element{}
