@@ -87,3 +87,37 @@ func checkDiscardAfterComposingUnmount(t *testing.T, peer bool) {
 		t.Fatalf("input after discard = %q, want %q", got, want)
 	}
 }
+
+func TestFileReadCancelsQueuedPeerCompletion(t *testing.T) {
+	for _, text := range []string{"te", "other file"} {
+		t.Run(text, func(t *testing.T) {
+			d := fileTestDocument("te")
+			defer d.Close()
+			peer := editor.State{Buffer: d.Editor.Buffer}
+			var input ui.Element
+			var c *ui.Context
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				input = codeeditor.CodeEditor(&peer, codeeditor.Options{Revision: d.Revision})
+			})
+			input.Focus()
+			h.Key(0, ui.KeyEnd)
+			read, s := d.BeginRead(), d.Disk
+			s.Text = text
+			c.Post(func() {
+				peer.ShowCompletions(0, []editor.Completion{{Label: "testOutput"}})
+			})
+			c.Post(func() {
+				if !d.ApplyRead(read, s) {
+					t.Error("read rejected")
+				}
+			})
+			h.Frame()
+			h.Frame()
+			h.Key(0, ui.KeyTab)
+			if got := peer.Buffer.String(); (got == "testOutput") != (text == "te") {
+				t.Fatalf("unexpected completion after reading %q: %q", text, got)
+			}
+		})
+	}
+}

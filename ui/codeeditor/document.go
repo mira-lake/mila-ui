@@ -426,6 +426,11 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 	d.ReadError = ""
 	normalized := fileLineEndings.Replace(s.Text)
 	if !codechrome.BufferTextEquals(d.Editor.Buffer, normalized) {
+		for st, v := range mounted {
+			if st != &d.Editor && st.Buffer == d.Editor.Buffer {
+				v.closeCompletion()
+			}
+		}
 		d.Editor.Buffer.Reset(s.Text)
 	}
 	if !codechrome.BufferTextEquals(d.Code.Buffer, normalized) {
