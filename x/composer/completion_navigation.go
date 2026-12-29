@@ -342,6 +342,11 @@ func selectCompletionCategory(state *State, session completionSession, catID str
 	state.comp.scrollToActive = true
 }
 
+func (s *State) setCompletionText(text string) {
+	s.Text, s.ed.lastText = text, text
+	s.ed.cachedMetaValid = false
+}
+
 func stripCategoryPrefix(state *State, session completionSession, setText func(string)) {
 	text, trig := state.Text, session.trigger
 	prefix, query, ok := strings.Cut(trig.RawQuery, ":")
@@ -352,10 +357,9 @@ func stripCategoryPrefix(state *State, session completionSession, setText func(s
 	// The shorthand ends just after its ASCII colon.
 	start := trig.ByteStart + utf8.RuneLen(trig.Rune)
 	end := start + len(prefix) + 1
-	state.Text = text[:start] + text[end:]
+	state.setCompletionText(text[:start] + text[end:])
 	caret := trig.RuneStart + 1 + utf8.RuneCountInString(query)
 	state.ed.refs = composercore.ReconcileRefsAfterEdit(text, state.Text, caret, state.ed.refs)
-	state.ed.lastText = state.Text
 	state.setPendingCaret(caret)
 	if setText != nil {
 		setText(state.Text)
@@ -403,8 +407,7 @@ func replaceMentionPath(state *State, trig composercore.ActiveTrigger, currentTe
 	newCaret := trig.RuneStart + utf8.RuneCountInString(prefix)
 
 	prevText := state.Text
-	state.Text = nextText
-	state.ed.lastText = nextText
+	state.setCompletionText(nextText)
 	state.ed.refs = composercore.ValidateRefs(nextText,
 		shiftRefsForCompletion(state.ed.refs, trig.ByteStart, replaceEnd, len(nextText)-len(currentText)))
 	if setText != nil {
@@ -487,8 +490,7 @@ func applyCompletionSelection(
 		}
 		prevText := state.Text
 		newCaret := utf8.RuneCountInString(currentText[:byteStart])
-		state.Text = newText
-		state.ed.lastText = newText
+		state.setCompletionText(newText)
 		state.ed.refs = composercore.ReconcileRefsAfterEdit(currentText, newText, newCaret, state.ed.refs)
 		state.ed.selectedCommand = nil
 		state.resetCompletionPopup()
@@ -536,8 +538,7 @@ func applyCompletionSelection(
 	}
 
 	prevText, prevRefs := state.Text, state.ed.refs
-	state.Text = newText
-	state.ed.lastText = newText
+	state.setCompletionText(newText)
 	state.ed.refs = validated
 	if setText == nil && insertedIdx >= 0 {
 		state.recordMaterialEdit(prevText, state.ed.pillProj.Display, prevRefs)
