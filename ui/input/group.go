@@ -6,7 +6,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -182,11 +181,90 @@ func Group[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segments V) 
 	return mountInputGroup(groupLabelFor(label), readers.ListOf[InputSegment](segments))
 }
 
+// Wait for disabled bindings and keyed replacements to settle. A host focus
+// change takes priority, and an exiting owner must not read disposed memos.
+func afterInputFocusLoss() func(func()) {
+	c := ui.Current()
+	alive := mount.Alive()
+	return func(restore func()) {
+		c.Post(func() {
+			if *alive && !c.WindowHidden().Peek() && !c.Root().FocusWithin() && !c.FocusInOverlay() {
+				restore()
+			}
+		})
+	}
+}
+
+type segmentTarget struct {
+	box, editor ui.Element
+	disabled    ui.Reader[bool]
+}
+
+func (t segmentTarget) focused() bool {
+	return t.box.Valid() && ui.Untrack(t.box.FocusWithin)
+}
+
+func (t segmentTarget) focus() bool {
+	if !t.editor.Valid() || (t.disabled != nil && t.disabled.Peek()) {
+		return false
+	}
+	// Native focus rejects hidden and exiting ancestors without installing a relay.
+	t.editor.Focus(ui.FocusOptions{PreventScroll: true})
+	return ui.Untrack(t.editor.Focused)
+}
+
 func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.Element {
 	root := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Role(ui.RoleGroup)
 	label.bindLabel(root)
+	afterLoss := afterInputFocusLoss()
+	var current func() *preparedSegments
+	targets := make(map[string]segmentTarget)
+	restore := func(k string, index int) {
+		afterLoss(func() {
+			list := current()
+			next := min(index, len(list.keys))
+			prev := next - 1
+			if i, ok := list.keyIndex[k]; ok {
+				if targets[k].focus() {
+					return
+				}
+				next, prev = i+1, i-1
+			}
+			for ; next < len(list.keys) || prev >= 0; next, prev = next+1, prev-1 {
+				if next < len(list.keys) && targets[list.keys[next]].focus() {
+					return
+				}
+				if prev >= 0 && targets[list.keys[prev]].focus() {
+					return
+				}
+			}
+		})
+	}
+	bind := func(k string, box, ed ui.Element, disabled ui.Reader[bool]) {
+		target := segmentTarget{box, ed, disabled}
+		targets[k] = target
+		ui.OnCleanup(func() {
+			if targets[k].editor == ed {
+				delete(targets, k)
+			}
+		})
+		if disabled != nil {
+			readers.WatchBool(disabled.Get, func(dis, _ bool) {
+				if dis && target.focused() {
+					restore(k, current().keyIndex[k])
+					// The reveal button follows the painted editor state one frame later.
+					if !ui.Untrack(ed.Focused) {
+						mount.Blur(box)
+					}
+				}
+				ed.Disabled(dis)
+			})
+		}
+	}
 	if segments.Live == nil {
 		initList := segments.Static
+		list := prepareSegments(initList)
+		current = func() *preparedSegments { return list }
 		root.Children(func() {
 			total := len(initList)
 			for i, seg := range initList {
@@ -197,9 +275,11 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 				} else {
 					cell.Style(s.Grow(1))
 				}
+				var disabled ui.Reader[bool]
 				if seg.Disabled != nil {
 					// Sample once for preedit cancellation, native Disabled and stacking.
-					seg.Disabled = ui.NewMemo(seg.Disabled).Get
+					disabled = ui.NewMemo(seg.Disabled)
+					seg.Disabled = disabled.Get
 				}
 				var edDis ui.Reader[bool]
 				cell.Children(func() {
@@ -212,9 +292,7 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 							edDis = ctx.Disabled
 						},
 					})
-					if seg.Disabled != nil {
-						ed.Element.Disabled(seg.Disabled)
-					}
+					bind(list.keys[i], cell, ed.Element, disabled)
 					bindSegmentRef(seg.Ref, ed)
 				})
 				if seg.Options.Appearance != Borderless {
@@ -249,37 +327,15 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 		keysVer.Get()
 		return cachedKeys
 	}
-	c := ui.Current()
-	winHidden := c.WindowHidden()
-	var editors handlepool.Slots[string]
-	// Wait until keyed rows have settled. A host focus change takes priority.
-	restore := func(k string, index int) {
-		c.Post(func() {
-			if !root.Valid() || winHidden.Peek() || c.Root().FocusWithin() || c.FocusInOverlay() {
-				return
-			}
-			list := entries.Peek()
-			if i, ok := list.keyIndex[k]; ok {
-				index = i
-			} else {
-				index = min(index, len(list.keys))
-			}
-			for distance := 0; distance < len(list.keys); distance++ {
-				for _, i := range []int{index + distance, index - 1 - distance} {
-					if i >= 0 && i < len(list.keys) && editors.Focus(list.keys[i]) {
-						return
-					}
-				}
-			}
-		})
-	}
+	current = entries.Peek
+	winHidden := ui.Current().WindowHidden()
 	// Observe removals before For disposes the focused editor.
 	var prior []string
 	readers.WatchUint64(keysVer.Get, func(_, _ uint64) {
 		next := entries.Peek()
 		if ui.Untrack(root.FocusWithin) {
 			for i, k := range prior {
-				if next.lookup(k) == nil && editors.Focused(k) {
+				if next.lookup(k) == nil && targets[k].focused() {
 					restore(k, i)
 					break
 				}
@@ -370,7 +426,7 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 					return
 				}
 				if curEd != nil && curEd.Valid() {
-					if ui.Untrack(curEd.Focused) {
+					if targets[k].focused() {
 						restore(k, entryMemo.Peek().index)
 					}
 					curEd.InputMethod(false)
@@ -449,13 +505,7 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 								curEd = nil
 							}
 						})
-						editors.Bind(k, ed.Element)
-						readers.WatchBool(disabledMemo.Get, func(dis, _ bool) {
-							if dis && ui.Untrack(ed.Focused) {
-								restore(k, entryMemo.Peek().index)
-							}
-							ed.Element.Disabled(dis)
-						})
+						bind(k, box, ed.Element, disabledMemo)
 						syncRef(seg.Ref, ed.Element)
 					})
 				})
@@ -714,9 +764,14 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 			choiceDis = ui.NewMemo(func() bool {
 				return nilSelected || ctx.Disabled.Get() || ctx.ReadOnly.Get()
 			})
+			afterLoss := afterInputFocusLoss()
 			readers.WatchBool(choiceDis.Get, func(dis, _ bool) {
-				if dis && ui.Untrack(choice.Focused) && !ctx.Disabled.Peek() && ctx.ReadOnly.Peek() {
-					ctx.editor.Focus(ui.FocusOptions{PreventScroll: true})
+				if dis && ui.Untrack(choice.Focused) && ctx.ReadOnly.Peek() {
+					afterLoss(func() {
+						if !ctx.disabledNow() && ctx.ReadOnly.Peek() {
+							ctx.editor.Focus(ui.FocusOptions{PreventScroll: true})
+						}
+					})
 				}
 				choice.Disabled(dis)
 			})

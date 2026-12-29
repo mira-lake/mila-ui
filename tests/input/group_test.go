@@ -2,7 +2,9 @@ package input_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -196,5 +198,99 @@ func TestSelectInputReadOnlyFocus(t *testing.T) {
 	h.SettleFrames(3)
 	if !h.Focused("Value") {
 		t.Error("read-only transition lost focus")
+	}
+}
+
+func TestGroupSegmentFocusOrder(t *testing.T) {
+	for _, mode := range []string{"static", "disable", "remove", "static-reveal", "disable-reveal", "remove-reveal", "rebuild-reveal"} {
+		t.Run(mode, func(t *testing.T) {
+			disabled := ui.NewSignal(false)
+			items := []input.InputSegment{
+				{ID: "a", Options: input.Options{Label: prop.Str("First")}},
+				{ID: "b", Options: input.Options{Label: prop.Str("Middle")}, Disabled: disabled.Get},
+				{ID: "c", Options: input.Options{Label: prop.Str("Last")}},
+			}
+			focus := "Middle"
+			if strings.HasSuffix(mode, "-reveal") {
+				items[1].Options.Password = true
+				items[1].Options.Reveal = ui.NewSignal(false)
+				focus = "Show password"
+			}
+			rows := ui.NewSignalFunc(items, nil)
+			h := testkit.New(t, func() {
+				if strings.HasPrefix(mode, "static") {
+					input.Group("Contact", items)
+				} else {
+					input.Group("Contact", rows)
+				}
+			}, testkit.WithSize(460, 120))
+			h.SetLocale("en")
+			h.MustFocus(focus)
+			want := "Last"
+			switch {
+			case strings.HasPrefix(mode, "remove"):
+				rows.Set([]input.InputSegment{items[0], items[2]})
+			case mode == "rebuild-reveal":
+				next := slices.Clone(items)
+				next[1].Options.Password = false
+				rows.Set(next)
+				want = "Middle"
+			default:
+				disabled.Set(true)
+			}
+			h.SettleFrames(3)
+			if !h.Focused(want) {
+				t.Errorf("expected focus on %s, first focused=%t", want, h.Focused("First"))
+			}
+		})
+	}
+}
+
+func TestJoinedInputUnavailableDuringFocusChange(t *testing.T) {
+	for _, kind := range []string{"group", "select"} {
+		for _, mode := range []string{"hidden", "closing", "disabled", "window"} {
+			t.Run(kind+"/"+mode, func(t *testing.T) {
+				change, hidden, disabled, open := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(true)
+				var target ui.Element
+				focused := false
+				h := testkit.New(t, func() {
+					ui.Show(open, func() {
+						ui.Column().Hidden(hidden).Disabled(disabled).Style(s.Width(s.Fill), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.Linear}}), s.Exit(s.Opacity(0))).Children(func() {
+							if kind == "group" {
+								input.Group("Contact", ui.NewSignalFunc([]input.InputSegment{
+									{ID: "a", Disabled: change.Get, Options: input.Options{Label: prop.Str("Kind")}},
+									{ID: "b", Ref: &target, Options: input.Options{Label: prop.Str("Value")}},
+								}, nil))
+							} else {
+								target = input.SelectInput(ui.NewSignal("one"), ui.NewSignal(""), input.SelectInputOptions{
+									SelectLabel: prop.Str("Kind"), Choices: func() []string { return []string{"one", "two"} },
+									Input: input.Options{Label: prop.Str("Value"), ReadOnly: change.Get},
+								}).Element
+							}
+							target.OnFocus(func(on bool) { focused = focused || on })
+						})
+					})
+				}, testkit.WithSize(360, 220))
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Kind") {
+					t.Fatal("missing initial focus")
+				}
+				change.Set(true)
+				switch mode {
+				case "hidden":
+					hidden.Set(true)
+				case "disabled":
+					disabled.Set(true)
+				case "closing":
+					open.Set(false)
+				case "window":
+					h.SetWindowHidden(true)
+				}
+				h.SettleFrames(3)
+				if focused {
+					t.Error("focused an unavailable field")
+				}
+			})
+		}
 	}
 }
