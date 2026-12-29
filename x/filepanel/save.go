@@ -320,12 +320,13 @@ func (s *ViewState) cancelAutoSave() {
 	s.save.cancelAutoSave()
 }
 
-func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) bool {
+func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave bool) bool {
 	q := s.save.queue
 	if q == nil || s.draft != key || q.conflicted() {
 		s.save.cancelAutoSave()
 		return false
 	}
+	dirty := q.editorDirty()
 	turnedOn := enabled && !q.autoEnabled
 	q.autoEnabled = enabled
 	pending := s.inputPending()

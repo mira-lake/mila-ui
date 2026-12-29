@@ -696,11 +696,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		ro := readers.PeekBool(o.ReadOnly) || d.ReadOnly
 		canSave := !ro && o.OnSave != nil
 		key := docSyncKey{path: d.Path, revision: d.Revision, kind: kind}
-		dirty := state.Code.Buffer != nil && state.Code.Buffer.Modified()
-		if kind == KindMarkdown {
-			dirty = ui.Untrack(func() bool { return state.Markdown.Dirty() })
-		}
-		if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) && state.ownsDocument(&o, key) {
+		if state.autoSaveReady(key, prefs.AutoSave, canSave) && state.ownsDocument(&o, key) {
 			state.save.submit(key, automaticSave, o.OnSave)
 		}
 	}

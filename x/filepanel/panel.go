@@ -782,7 +782,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.narrowTreeView, state.narrowTreeJustOpened = false, false
 	}
 
-	dirtyNow := !readOnly && doc.ready() && !doc.Binary && q.editor.available(kind) && ui.Untrack(func() bool { return q.committedDirty() })
+	dirtyNow := !readOnly && doc.ready() && !doc.Binary && q.editorDirty()
 	if dirtyNow && !state.inputPending() && state.PreviewTab && data.Document != nil && state.PreviewPath == data.Document.Path {
 		state.PreviewPath = ""
 	}

@@ -97,6 +97,10 @@ func (q *saveSession) dirty() bool {
 	})
 }
 
+func (q *saveSession) editorDirty() bool {
+	return q.editor.available(q.key.kind) && readers.UntrackValue(func() bool { return q.committedDirty() })
+}
+
 func (q *saveSession) committedDirty() bool {
 	if e := q.editor; e != nil {
 		if q.key.kind == KindMarkdown && e.md.Composing() {

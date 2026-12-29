@@ -105,3 +105,38 @@ func TestPreeditMatchingBaselineKeepsAutoSave(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoSaveAfterUndoingBaselinePreedit(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		for _, surface := range []string{"view", "panel"} {
+			t.Run(surface+"/"+path, func(t *testing.T) {
+				w := openFileInput(t, surface == "view", path, "A", true)
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Type("B")
+				w.Frame()
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Compose("A", 1)
+				w.Frame()
+				if surface == "view" {
+					w.view.Refresh()
+				} else {
+					w.panel.Refresh()
+				}
+				w.Advance(time.Second)
+				if !w.source.Composing() || w.source.Buffer.String() != "A" {
+					t.Fatal("missing baseline preedit")
+				}
+				w.expect(t, []string{"B"}, nil)
+				w.Key(ui.Cmd, ui.KeyZ)
+				w.Frame()
+				if w.source.Composing() || w.source.Buffer.String() != "B" {
+					t.Fatal("undo did not restore the committed text")
+				}
+				w.Advance(700 * time.Millisecond)
+				w.expect(t, []string{"B"}, nil)
+				w.Advance(100 * time.Millisecond)
+				w.expect(t, []string{"B"}, []string{"B"})
+			})
+		}
+	}
+}
