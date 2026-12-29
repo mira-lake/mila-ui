@@ -378,14 +378,22 @@ func (st *State) ScrollToAnchor(name string) bool {
 		v.ScrollToAnchor("")
 		return false
 	}
-	if v.ScrollToAnchor(trimmed) {
+	rev := st.anchorRev
+	found := st.tryAnchor(v, trimmed)
+	if !found && rev == st.anchorRev && st.viewSignal().Peek() == v && st.streamingActive {
+		st.pendingAnchor = trimmed
+	}
+	return found
+}
+
+// The reader owns retries. A native miss otherwise survives source replacement.
+// AnchorBlock may synchronously unmount this view or issue a newer request.
+func (st *State) tryAnchor(v *nativemd.ViewElement, name string) bool {
+	if v.ScrollToAnchor(name) {
 		return true
 	}
-	// Clear the native view's internal anchor so an unmatched name cannot
-	// fire unexpectedly when an unrelated document later replaces the source.
-	v.ScrollToAnchor("")
-	if st.streamingActive {
-		st.pendingAnchor = trimmed
+	if st.viewSignal().Peek() == v && v.Valid() {
+		v.ScrollToAnchor("")
 	}
 	return false
 }

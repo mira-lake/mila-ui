@@ -548,11 +548,14 @@ func (m *readerBodyMount) retryAnchor() {
 		if v == nil {
 			return
 		}
-		if v.ScrollToAnchor(st.pendingAnchor) {
+		found := st.tryAnchor(v, st.pendingAnchor)
+		if !m.gate.alive || rev != st.anchorRev || st.viewSignal().Peek() != v {
+			return
+		}
+		if found {
 			st.clearPendingAnchor()
 			return
 		}
-		v.ScrollToAnchor("")
 		if !st.streamingActive && v.Revealed().Peek() {
 			st.clearPendingAnchor()
 		}

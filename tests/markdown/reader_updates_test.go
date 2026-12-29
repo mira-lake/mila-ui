@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -487,5 +488,65 @@ func TestClosingFindReturnsFocusToReader(t *testing.T) {
 	h.SettleFrames(3)
 	if !st.View().FocusWithin() {
 		t.Error("closing find lost focus")
+	}
+}
+
+func TestReaderLocalLinkStaysInDocument(t *testing.T) {
+	for _, unmount := range []bool{false, true} {
+		t.Run(fmt.Sprint("unmount=", unmount), func(t *testing.T) {
+			var st markdown.State
+			src := ui.NewSignal("[Jump](#target)\n")
+			show := ui.NewSignal(true)
+			clicked := false
+			st.Native.OnLink = func(string) bool {
+				clicked = true
+				if unmount {
+					show.Set(false)
+					ui.Flush()
+				}
+				return false
+			}
+			st.Native.AnchorBlock = func(_ *parser.Document, name string) int {
+				if st.View() == nil {
+					t.Error("anchor lookup after unmount")
+				}
+				return -1
+			}
+			h := testkit.New(t, func() { ui.Show(show.Get, func() { markdown.Reader(&st, src, markdown.ReaderOptions{Height: 180}) }) })
+			h.SettleFrames(3)
+			link := h.MustFind("Jump")
+			h.ClickAt(ui.Point{X: link.X + 4, Y: link.Center().Y})
+			if !clicked {
+				t.Fatal("link did not activate")
+			}
+			if !unmount {
+				src.Set(strings.Repeat("Paragraph\n\n", 40) + "## Target\n")
+				h.SettleFrames(5)
+				if y := st.Scroll().Y(); y > 0 {
+					t.Errorf("replacement scrolled to %v", y)
+				}
+			}
+		})
+	}
+}
+
+func TestReaderNestedAnchorRequest(t *testing.T) {
+	var st markdown.State
+	src := ui.NewSignal(strings.Repeat("Paragraph\n\n", 40))
+	st.Native.AnchorBlock = func(_ *parser.Document, name string) int {
+		if name == "first" {
+			st.ScrollToAnchor("second")
+		}
+		return -1
+	}
+	h := testkit.New(t, func() {
+		markdown.Reader(&st, src, markdown.ReaderOptions{Streaming: func() bool { return true }, Height: 180})
+	}, testkit.WithReduceMotion(true))
+	h.SettleFrames(4)
+	st.ScrollToAnchor("first")
+	src.Set(src.Peek() + "## Second\n" + strings.Repeat("after\n\n", 40) + "## First\n")
+	h.SettleFrames(6)
+	if y := st.Scroll().Y(); y <= 0 || y >= st.Scroll().MaxY()*0.8 {
+		t.Errorf("nested request was lost: %v of %v", y, st.Scroll().MaxY())
 	}
 }

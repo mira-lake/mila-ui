@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"math"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -179,7 +180,14 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 			return true
 		}
 		if fn := st.Native.OnLink; fn != nil {
-			return fn(dest)
+			v, rev, doc := st.viewSignal().Peek(), st.anchorRev, m.gate.docRev
+			if fn(dest) || m.d.dis.sync() || !m.gate.alive || st.viewSignal().Peek() != v || st.anchorRev != rev || m.gate.docRev != doc {
+				return true
+			}
+		}
+		if strings.HasPrefix(dest, "#") && st.viewSignal().Peek() != nil {
+			st.ScrollToAnchor(dest)
+			return true
 		}
 		return false
 	}
