@@ -136,15 +136,21 @@ type searchFields struct {
 }
 
 func (c searchFields) termScore(term string) int {
-	if len(c.qualifiers) > 0 {
-		if slices.Contains(c.qualifiers, term) && slices.Contains(c.usedPackages, term) {
-			return 100 - 6*8 // Same weight as the package column.
-		}
-		// Qualified symbols match directly, with primary examples winning ties over compositions.
-		if used := c.exampleScore(term); used != 0 {
-			return 100 + used
-		}
+	if len(c.qualifiers) == 0 {
+		return c.fieldScore(term)
 	}
+	if slices.Contains(c.qualifiers, term) && slices.Contains(c.usedPackages, term) {
+		// A form dedicated to another package is a secondary example.
+		if c.primary == term || c.primary == "" {
+			return 64
+		}
+		return 52
+	}
+	// Symbol use complements the form's name, which distinguishes focused examples.
+	return c.fieldScore(term) + c.exampleScore(term)
+}
+
+func (c searchFields) fieldScore(term string) int {
 	for i, field := range c.fields {
 		if strings.Contains(field, term) {
 			return max(1, 100-i*8)
