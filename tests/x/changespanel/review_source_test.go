@@ -406,3 +406,80 @@ func TestDiffViewLanguageKeepsSelection(t *testing.T) {
 		t.Errorf("selection after language change = %v, %v", got, ok)
 	}
 }
+
+func TestFileActionsStayOnOriginalSource(t *testing.T) {
+	for _, action := range []string{"menu", "context", "viewed"} {
+		t.Run(action, func(t *testing.T) {
+			var st changespanel.State
+			d := changespanel.Data{RootPath: "before", Files: []changespanel.File{{Path: "a", NewText: "one"}}}
+			calls := 0
+			tt, src := reviewPanel(t, &st, &d, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{
+				OnRevertFile:   func(string) { calls++ },
+				OnViewedChange: func(string, string, bool) { calls++ },
+			})
+			target, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as viewed: a")
+			if !ok {
+				t.Fatal("missing viewed button")
+			}
+			p := target.Bounds.Center()
+			if action != "viewed" {
+				if action == "context" {
+					header, ok := tt.AccessByRole(ui.RoleButton, "a")
+					if !ok {
+						t.Fatal("missing file header")
+					}
+					tt.RightClickAt(header.Bounds.Center())
+					tt.Frame()
+				} else {
+					tt.MoveTo(p)
+					tt.Frame()
+					clickCenter(t, tt, ui.RoleMenuButton, "File actions: a")
+				}
+				r, ok := tt.Find("Revert file")
+				if !ok {
+					t.Fatal("missing revert")
+				}
+				p = r.Center()
+			}
+			tt.Press(p, 0)
+			next := d
+			if action == "context" {
+				next.Files = []changespanel.File{{Path: "a", NewText: "two"}}
+			} else {
+				next.RootPath = "after"
+			}
+			src.Set(&next)
+			tt.Frame()
+			tt.Release(p)
+			tt.Frame()
+			if calls != 0 {
+				t.Fatal("action crossed source boundary")
+			}
+		})
+	}
+}
+
+func TestReviewMenuClosesWhenRowLeaves(t *testing.T) {
+	var st changespanel.State
+	d := changespanel.Data{Files: []changespanel.File{{Path: "a", NewText: "one"}}}
+	tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{}, changespanel.Options{OnRevertFile: func(string) {}})
+	target, ok := tt.AccessByRole(ui.RoleButton, "a")
+	if !ok {
+		t.Fatal("missing header")
+	}
+	tt.MoveTo(target.Bounds.Center())
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleMenuButton, "File actions: a")
+	if !tt.HasText("Revert file") {
+		t.Fatal("menu missing")
+	}
+	for _, filter := range []string{"other", ""} {
+		st.FilterQuery = filter
+		st.Refresh()
+		tt.Frame()
+		tt.Frame()
+	}
+	if tt.HasText("Revert file") {
+		t.Fatal("menu reopened")
+	}
+}

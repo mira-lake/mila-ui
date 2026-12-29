@@ -200,8 +200,6 @@ type State struct {
 	hasLastScope         bool
 	scopeMenuOpen        bool
 	optionsMenuOpen      bool
-	fileMenuOpen         map[threadcore.ChangeEntryKey]*bool
-	fileCtxMenuOpen      map[threadcore.ChangeEntryKey]*bool
 	jumpOpen             bool
 	jumpJustOpened       bool
 	jumpQuery            string
@@ -533,32 +531,6 @@ func (s *State) setShowFullFile(path string, full bool) {
 	s.ShowFullFile[path] = true
 }
 
-func (s *State) fileMenuFlag(key threadcore.ChangeEntryKey) *bool {
-	if s.fileMenuOpen == nil {
-		s.fileMenuOpen = make(map[threadcore.ChangeEntryKey]*bool)
-	}
-	flag := s.fileMenuOpen[key]
-	if flag == nil {
-		b := false
-		flag = &b
-		s.fileMenuOpen[key] = flag
-	}
-	return flag
-}
-
-func (s *State) fileCtxMenuFlag(key threadcore.ChangeEntryKey) *bool {
-	if s.fileCtxMenuOpen == nil {
-		s.fileCtxMenuOpen = make(map[threadcore.ChangeEntryKey]*bool)
-	}
-	flag := s.fileCtxMenuOpen[key]
-	if flag == nil {
-		b := false
-		flag = &b
-		s.fileCtxMenuOpen[key] = flag
-	}
-	return flag
-}
-
 func (s *State) isEntryLarge(fileKey threadcore.ChangeEntryKey, file File) bool {
 	if s == nil {
 		return (&threadcore.ChangesReviewTracker{}).IsEntryLarge(fileKey, file.Revision, file.LineCount, file.ByteSize, file.OldText, file.NewText)
@@ -595,8 +567,6 @@ func (s *State) pruneSnapshotState(files []File, allowStaging bool, dupPaths map
 			entry.detachDiffUI(nil)
 		}
 		clear(s.diffEntries)
-		clear(s.fileMenuOpen)
-		clear(s.fileCtxMenuOpen)
 		s.reviewTracker.PruneStale(nil, nil)
 		s.cancelJump()
 		return
@@ -609,16 +579,6 @@ func (s *State) pruneSnapshotState(files []File, allowStaging bool, dupPaths map
 		}
 		liveKeys[changeFileKey(files[i], allowStaging, dupPaths)] = true
 		liveEntryKeys[threadcore.ChangeEntryKey{Path: files[i].Path, Staged: files[i].Staged}] = true
-	}
-	for k := range s.fileMenuOpen {
-		if !liveKeys[k] {
-			delete(s.fileMenuOpen, k)
-		}
-	}
-	for k := range s.fileCtxMenuOpen {
-		if !liveKeys[k] {
-			delete(s.fileCtxMenuOpen, k)
-		}
 	}
 	s.reviewTracker.PruneStale(liveKeys, liveEntryKeys)
 	if (s.pendingJumpKey.Path != "" && !liveKeys[s.pendingJumpKey]) || (s.pendingScrollFileKey.Path != "" && !liveKeys[s.pendingScrollFileKey]) {

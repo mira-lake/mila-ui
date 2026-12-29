@@ -280,7 +280,18 @@ func renderChangeFileSection(
 	})
 
 	sec.Children(func() {
-		renderStickyFileHeader(state, model, entryData, statsColWidth, o, fileKey, expandedMemo)
+		// A retained path can point at a different project or revision.
+		mount.KeyedAny(func() any {
+			if item := entryData.Get(); item != nil {
+				return sourceOf(model.Get().snap.data, item.file)
+			}
+			return reviewSource{}
+		}, func(value any) {
+			source := value.(reviewSource)
+			if source.path != "" {
+				renderStickyFileHeader(state, model, entryData, statsColWidth, o, fileKey, expandedMemo, source)
+			}
+		})
 
 		ui.Show(expandedMemo, func() {
 			bodyKind := ui.NewMemo(func() int {
@@ -466,6 +477,7 @@ func renderStickyFileHeader(
 	o Options,
 	fileKey threadcore.ChangeEntryKey,
 	expandedMemo ui.Reader[bool],
+	source reviewSource,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -511,9 +523,12 @@ func renderStickyFileHeader(
 		}
 		return panelchrome.TextIn(c, "threadPanelChangesMarkViewed", nil)
 	}
+	current := func() bool {
+		return source.matches(derefChangesData(panelchrome.PeekPtr(state.source)))
+	}
 	toggleViewed := func() {
 		cur := entryData.Peek()
-		if cur == nil {
+		if cur == nil || !current() {
 			return
 		}
 		defer state.Refresh()
@@ -528,9 +543,6 @@ func renderStickyFileHeader(
 			o.OnViewedChange(cur.file.Path, cur.file.Revision, next)
 		}
 	}
-
-	fileMenuFlag := state.fileMenuFlag(fileKey)
-	ctxMenuFlag := state.fileCtxMenuFlag(fileKey)
 
 	headerRow := ui.Row().Key("header").Style(
 		s.Position(s.Sticky),
@@ -553,8 +565,8 @@ func renderStickyFileHeader(
 		}),
 	)
 	over := panelchrome.HoverOf(headerRow)
-	fileMenuOpen := panelchrome.FieldBool(fileMenuFlag)
-	contextOpen := panelchrome.FieldBool(ctxMenuFlag)
+	fileMenuOpen := ui.NewSignal(false)
+	contextOpen := ui.NewSignal(false)
 	rowActionsRevealed := func() bool {
 		return over.Get() || headerRow.FocusWithin() || fileMenuOpen.Get() || contextOpen.Get()
 	}
@@ -571,7 +583,7 @@ func renderStickyFileHeader(
 	fileMenuAction := func(id string) {
 		m := model.Peek()
 		cur := entryData.Peek()
-		if m == nil || cur == nil {
+		if m == nil || cur == nil || !current() {
 			return
 		}
 		allowRevert := m.snap.activeScope == ScopeUncommitted
