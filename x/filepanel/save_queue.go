@@ -207,6 +207,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		}
 		p.attach(doc, key, e)
 		p.queue.reload = false
+		p.resumeExplicit(doc)
 		return true
 	}
 	p.observe(q, doc, dirty)
@@ -221,14 +222,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		p.cancelAutoSave()
 		return true
 	}
-	if q.waitingExplicit {
-		q.waitingExplicit = false
-		if !q.paused() && q.dirty() {
-			if send := p.followUp(doc, explicitSave); send != nil {
-				p.submit(key, explicitSave, send)
-			}
-		}
-	}
+	p.resumeExplicit(doc)
 	if p.target.path == key.path && p.target.kind == key.kind {
 		p.target = key
 	}
@@ -236,6 +230,19 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		*synced = key
 	}
 	return false
+}
+
+func (p *savePipeline) resumeExplicit(doc *Document) {
+	q := p.queue
+	if !q.waitingExplicit {
+		return
+	}
+	q.waitingExplicit = false
+	if !q.paused() && q.dirty() {
+		if send := p.followUp(doc, explicitSave); send != nil {
+			p.submit(q.key, explicitSave, send)
+		}
+	}
 }
 
 func (p *savePipeline) retireViewSave() {
@@ -341,7 +348,7 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 			// An unmounted panel can lose its data source before the host
 			// settles a write. Only a mounted root change retires its drafts.
 			if !p.view && p.gate == nil && doc == nil {
-				p.finish(q, revision, err, nil, false)
+				p.finish(q, revision, err, nil, true)
 				return
 			}
 			p.invalidate(q, doc)
@@ -354,8 +361,12 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 		}
 		if f.moved {
 			p.retireViewSave()
-			if f.queued == explicitSave && followUp != nil && !q.paused() && q.dirty() {
-				p.submit(q.key, explicitSave, followUp)
+			if f.queued == explicitSave && !q.paused() && q.dirty() {
+				if doc == nil || doc.Loading {
+					q.waitingExplicit = true
+				} else if followUp != nil {
+					p.submit(q.key, explicitSave, followUp)
+				}
 			}
 			p.refresh(q)
 			return

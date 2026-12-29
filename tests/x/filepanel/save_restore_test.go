@@ -92,3 +92,59 @@ func TestPendingReleaseWaitsForLoad(t *testing.T) {
 		t.Fatal("lost replacement")
 	}
 }
+
+func TestQueuedSaveOnReattach(t *testing.T) {
+	for _, action := range []string{"tab", "remount", "cleared", "move"} {
+		t.Run(action, func(t *testing.T) {
+			const path = "doc.go"
+			if action == "move" {
+				w := newSaveWindow(t, true, false)
+				w.save()
+				w.root.Set("next")
+				w.Frame()
+				w.replace("BC")
+				w.save()
+				w.doc.Set(&filepanel.Document{Path: path, Loading: true})
+				w.Frame()
+				w.replies[0]("ignored", nil)
+				w.publish("1", "B")
+				w.Frame()
+				w.expectWrites(t, 2, "1", "BC")
+				return
+			}
+			w := mountSession(t, path, false, 760)
+			d := &filepanel.Data{RootPath: "ws", Document: w.doc.Peek()}
+			w.data.Set(d)
+			w.Frame()
+			clickEditorBody(t, w.Tester, path)
+			w.replace("B")
+			w.save()
+			w.replace("BC")
+			w.save()
+			if action == "cleared" {
+				w.visible.Set(false)
+				w.Frame()
+				w.data.Set(&filepanel.Data{})
+				w.replies[0]("2", nil)
+			} else {
+				w.data.Set(&filepanel.Data{RootPath: "ws", Document: &filepanel.Document{Path: path, Loading: true}})
+				w.Frame()
+				w.replies[0]("2", nil)
+				if action == "tab" {
+					w.data.Set(&filepanel.Data{RootPath: "ws", Document: &filepanel.Document{Path: "other.go", Content: "other"}})
+				} else {
+					w.visible.Set(false)
+				}
+				w.Frame()
+			}
+			w.data.Set(&filepanel.Data{RootPath: "ws", Document: &filepanel.Document{Path: path, Revision: "2", Content: "B"}})
+			w.visible.Set(true)
+			w.Frame()
+			w.expectWrites(t, 2, "2", "BC")
+			w.replies[1]("3", nil)
+			w.panel.Refresh()
+			w.Frame()
+			w.expectWrites(t, 2, "2", "BC")
+		})
+	}
+}
