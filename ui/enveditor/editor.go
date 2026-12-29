@@ -387,6 +387,10 @@ func (e *editor) emit(next []Variable) {
 		if !e.alive || !e.writable() {
 			return
 		}
+		// The host may have moved focus while accepting the removal.
+		if c := e.ctx.Value(); focus.RemovedID != "" && c != nil && (c.Root().FocusWithin() || c.FocusInOverlay()) {
+			return
+		}
 		if r := e.rows[focus.TargetID]; r != nil && r.field.Valid() {
 			r.field.Focus()
 		} else if focus.RemovedID != "" && e.add.Valid() {

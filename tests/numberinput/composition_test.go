@@ -376,3 +376,90 @@ func TestNumberClampAfterEscape(t *testing.T) {
 		t.Fatalf("value=%q submitted=%q", value.Peek(), submitted)
 	}
 }
+
+func TestNumberInputShiftEnterOverride(t *testing.T) {
+	for _, draft := range []string{"6", "x"} {
+		t.Run(draft, func(t *testing.T) {
+			v := ui.NewSignal("5")
+			var handled bool
+			changes, submits := 0, 0
+			h := testkit.New(t, func() {
+				ed := numberinput.NumberInput(v, numberinput.NumberOptions{
+					Label:    prop.Str("Qty"),
+					OnChange: func(string) { changes++ },
+				}).OnSubmit(func() { submits++ })
+				ed.Element.OnKey(func(k ui.KeyEvent) bool {
+					if ed.Composing() || k.Key != ui.KeyEnter || k.Mods != ui.Shift {
+						return false
+					}
+					handled = true
+					return true
+				})
+			})
+			h.MustClick("Qty")
+			h.Key(ui.Cmd, ui.KeyA)
+			h.Type(draft)
+			h.Key(ui.Shift, ui.KeyEnter)
+			h.Key(0, ui.KeyEnd)
+			h.Type("7")
+			got := h.MustAccessByRole(ui.RoleTextField, "Qty").Value
+			if !handled || changes != 0 || submits != 0 ||
+				v.Peek() != "5" || got != draft+"7" {
+				t.Fatalf("handled=%t changes=%d submits=%d host=%q text=%q",
+					handled, changes, submits, v.Peek(), got)
+			}
+		})
+	}
+}
+
+func TestAutoValueRefocusKeepsComposition(t *testing.T) {
+	v := ui.NewSignal("aa")
+	var changes []string
+	var saved string
+	h := testkit.New(t, func() {
+		numberinput.AutoValue(v, numberinput.AutoValueOptions{
+			Label:    prop.Str("Branch"),
+			OnChange: func(s string) { changes = append(changes, s) },
+		})
+		next := ui.Button("Next")
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() { next.Focus() })
+		ui.Shortcut(ui.Cmd, ui.KeyS, func() { saved = v.Peek() })
+	})
+	h.MustClick("Branch")
+	h.Key(0, ui.KeyEnd)
+	h.Compose("n", 1)
+	h.Key(ui.Cmd, ui.KeyK)
+	if !h.Focused("Next") {
+		t.Fatal("shortcut did not move focus")
+	}
+	h.Key(ui.Shift, ui.KeyTab)
+	h.SettleFrames(3)
+	h.Key(ui.Cmd, ui.KeyS)
+	f := h.MustAccessByRole(ui.RoleTextField, "Branch")
+	if f.Value != "aan" || saved != "aan" || v.Peek() != "aan" ||
+		len(changes) != 1 || changes[0] != "aan" {
+		t.Fatalf("field=%q focused=%t host=%q saved=%q changes=%q",
+			f.Value, f.Focused, v.Peek(), saved, changes)
+	}
+}
+
+func TestNumberRefocusValidatesComposition(t *testing.T) {
+	v := ui.NewSignal("5")
+	h := newCompositionTest(t, "Count", func() {
+		numberinput.NumberInput(v, numberinput.NumberOptions{Label: prop.Str("Count"), Max: "10"})
+		next := ui.Button("Next")
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() { next.Focus() })
+	})
+	h.Key(0, ui.KeyEnd)
+	h.Compose("99", 2)
+	h.Key(ui.Cmd, ui.KeyK)
+	if !h.Focused("Next") {
+		t.Fatal("shortcut did not move focus")
+	}
+	h.MustFocus("Count")
+	h.SettleFrames(3)
+	f := h.MustAccessByRole(ui.RoleTextField, "Count")
+	if !f.Focused || !f.Invalid || f.Value != "599" || v.Peek() != "5" {
+		t.Fatalf("focused=%v invalid=%v value=%q host=%q", f.Focused, f.Invalid, f.Value, v.Peek())
+	}
+}

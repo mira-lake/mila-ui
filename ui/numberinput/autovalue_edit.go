@@ -80,7 +80,7 @@ func (a *autoCtrl) mountEditor(state inputframe.FieldState) {
 
 			// Replacing a selection removes it before the native editor marks
 			// the preedit. Only publish after both operations have settled.
-			watchNumericDraft(ed, a.draft, &a.core.Draft, func(draft string) {
+			watchNumericDraft(ed, a.draft.Get, &a.core.Draft, func(draft string) {
 				if escaped || !a.liveActive() || !mount.FocusedEnabled(ed.Element, a.disabled) {
 					return
 				}

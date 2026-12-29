@@ -152,3 +152,55 @@ func TestDecimalStepAtLimitReplacesDraft(t *testing.T) {
 		})
 	}
 }
+
+func TestDecimalBoundSignal(t *testing.T) {
+	v := ui.NewSignal("10")
+	var calls []string
+	h := testkit.New(t, func() {
+		numberinput.DecimalInput(v, numberinput.DecimalInputOptions{
+			Label: prop.Str("Price"),
+			Max:   "10.00",
+			Step:  "0.01",
+			OnChange: func(s string) {
+				calls = append(calls, s)
+			},
+		}).OnChange(func() {
+			calls = append(calls, "field="+v.Peek())
+		})
+	})
+	h.MustClickRole(ui.RoleTextField, "Price")
+	h.Key(0, ui.KeyUp)
+	if v.Peek() != "10" || len(calls) != 0 {
+		t.Fatalf("host=%q calls=%q", v.Peek(), calls)
+	}
+}
+
+func TestDecimalBoundRedo(t *testing.T) {
+	v := ui.NewSignal("5.00")
+	h := testkit.New(t, func() {
+		numberinput.DecimalInput(v, numberinput.DecimalInputOptions{
+			Label: prop.Str("Price"),
+			Max:   "10.00",
+			Step:  "0.01",
+		})
+	})
+	h.MustClickRole(ui.RoleTextField, "Price")
+	for _, s := range []string{"10", "8"} {
+		h.Key(ui.Cmd, ui.KeyA)
+		h.Type(s)
+	}
+	h.Command("undo")
+	field := func() string {
+		return h.MustAccessByRole(ui.RoleTextField, "Price").Value
+	}
+	if field() != "10" || v.Peek() != "10.00" {
+		t.Fatal("undo setup", field(), v.Peek())
+	}
+	h.Key(0, ui.KeyUp)
+	afterUp := field()
+	h.Command("redo")
+	if afterUp != "10" || field() != "8" || v.Peek() != "8.00" {
+		t.Fatalf("after Up=%q after redo=%q host=%q",
+			afterUp, field(), v.Peek())
+	}
+}

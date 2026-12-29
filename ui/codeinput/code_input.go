@@ -127,7 +127,7 @@ func (cs *codeSession) focusAndSelect(target int, reselect bool) {
 	}
 }
 
-func (cs *codeSession) distribute(text string, at int, cellIn *ui.TextInputElement) {
+func (cs *codeSession) distribute(text string, at int, cellIn *ui.TextInputElement, draft *ui.Signal[string]) {
 	if !*cs.alive || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() {
 		return
 	}
@@ -135,17 +135,34 @@ func (cs *codeSession) distribute(text string, at int, cellIn *ui.TextInputEleme
 	if at >= len(cells) {
 		return
 	}
+	before := cells[at]
 	target, reselect := inputcore.PasteCode(cells, text, at, cs.focusedIdx, cs.coreOpts)
 	if target < 0 {
 		return
 	}
 	// Moving focus or reselecting the last slot commits native preedit.
 	// A valid paste replaces it before either can overwrite the pasted digit.
-	if ui.Untrack(cellIn.Composing) {
-		cellIn.ReplaceText(0, math.MaxInt, cells[at])
+	if overlay.CancelPreedit(cs.c, cellIn, cs.readOnly) {
+		if draft.Peek() == "" && before != "" {
+			// The preedit already deleted the selection in its own undo step.
+			draft.Set(cells[at])
+			cs.st.bumpCellVer(at)
+		} else {
+			cellIn.ReplaceText(0, math.MaxInt, cells[at])
+		}
 	}
 	cs.st.writeCells(cells)
-	cs.focusAndSelect(target, reselect)
+	if reselect {
+		// The draft binding writes the native text at the end of this event.
+		version := cs.st.getCellVer(at)
+		cs.c.Post(func() {
+			if cellIn.Valid() && cellIn.Focused() && cs.st.getCellVer(at) == version && !cellIn.Composing() {
+				cellIn.SetTextSelection(0, math.MaxInt)
+			}
+		})
+		return
+	}
+	cs.focusAndSelect(target, false)
 }
 
 func (cs *codeSession) mountCell(i int) {
@@ -288,7 +305,7 @@ func (cs *codeSession) bindCellEvents(i int, draft *ui.Signal[string], cellIn *u
 		if !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
 			return true
 		}
-		cs.distribute(text, i, cellIn)
+		cs.distribute(text, i, cellIn, draft)
 		return true
 	})
 
@@ -359,7 +376,6 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 	})
 	mode := inputcore.CodeEditReplace
 	var focusSession, editSession uint64
-	cellIn.Element.OnFocusLeave(func() { focusSession++ })
 
 	// A host write, including an equal one, supersedes both normalization
 	// and focus advance. A new preedit keeps focus until its own commit.
@@ -521,13 +537,20 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 			run()
 		}
 	})
+	cellIn.Element.OnFocusLeave(func() {
+		focusSession++
+		// The destination has received focus, but its click has yet to run.
+		if pending != 0 {
+			finish(pending)
+		}
+	})
 	cellIn.OnChange(func() {
 		if !typing && !preedit {
 			mode = inputcore.CodeEditReplace
 		}
 		schedule(typing)
-		if preedit && !typing && !ui.Untrack(cellIn.Composing) {
-			// A submit click can read or unmount the state before the next Post.
+		// Touch dispatches the click before transferring focus.
+		if preedit && !typing && !ui.Untrack(cellIn.Composing) && ui.Untrack(cellIn.Element.Focused) {
 			finish(pending)
 		}
 		typing = false

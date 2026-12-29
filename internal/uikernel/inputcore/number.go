@@ -659,10 +659,13 @@ func (s *NumberState) NormalizeDecimalOnBlur() bool {
 
 // StepDecimal refreshes any host update first, then steps DecimalInput by sign
 // unit(s) from the current valid value (or 0 when none is held), clamping into
-// bounds and replacing Draft with the canonical formatted result.
+// bounds. A blocked step preserves a valid draft and its native history.
 func (s *NumberState) StepDecimal(hostValue string, sign int64) (string, bool) {
 	s.RefreshHost(hostValue)
 	s.retireSession()
 	s.editorGeneration++
+	if s.AtLimit(sign) && s.fault == FaultNone && strings.TrimSpace(s.Draft) != "" {
+		return hostValue, false
+	}
 	return s.addSteps(hostValue, sign, false)
 }

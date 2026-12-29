@@ -294,3 +294,189 @@ func TestJoinedInputUnavailableDuringFocusChange(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupRespectsFocusRedirect(t *testing.T) {
+	off := ui.NewSignal(false)
+	tail, lookup := ui.NewSignal(""), ui.NewSignal("")
+	var b, out ui.Element
+	redirected := false
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			input.Group("G", []input.InputSegment{
+				{ID: "a", Disabled: off.Get, Options: input.Options{Label: prop.Str("A")}},
+				{ID: "b", Ref: &b},
+				{ID: "c", Value: tail},
+			})
+			out = ui.TextInput(lookup).Label("Lookup")
+			b.OnFocus(func(on bool) {
+				if on {
+					out.Focus()
+					redirected = out.Focused()
+				}
+			})
+		})
+	})
+	h.MustFocus("A")
+	off.Set(true)
+	h.Frame()
+	h.Type("7")
+	if tail.Peek() != "" || !redirected || !out.Focused() || lookup.Peek() != "7" {
+		t.Fatalf("redirected=%v focused=%v lookup=%q tail=%q", redirected, out.Focused(), lookup.Peek(), tail.Peek())
+	}
+}
+
+func TestGroupHeldBackspace(t *testing.T) {
+	for _, mode := range []string{"remove", "disable"} {
+		t.Run(mode, func(t *testing.T) {
+			phone, ext := ui.NewSignal("5551234"), ui.NewSignal("12")
+			rows := []input.InputSegment{
+				{ID: "p", Value: phone, Options: input.Options{Label: prop.Str("Phone")}},
+				{ID: "e", Value: ext, Options: input.Options{Label: prop.Str("Ext")}},
+			}
+			h := testkit.New(t, func() {
+				if mode == "disable" {
+					rows[1].Disabled = func() bool {
+						return ext.Get() == ""
+					}
+					input.Group("Contact", rows)
+					return
+				}
+				input.Group("Contact", func() []input.InputSegment {
+					if ext.Get() == "" {
+						return rows[:1]
+					}
+					return rows
+				})
+			})
+			h.MustFocus("Phone")
+			h.Command("selectAll")
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Ext") {
+				t.Fatal("Tab missed Ext")
+			}
+			h.Key(0, ui.KeyEnd)
+			h.KeyPress(0, ui.KeyBackspace)
+			h.KeyRepeat(0, ui.KeyBackspace)
+			moved := h.Focused("Phone")
+			if ext.Peek() != "" || phone.Peek() != "5551234" {
+				t.Fatal("unexpected value before repeat")
+			}
+			h.KeyRepeat(0, ui.KeyBackspace)
+			h.KeyRelease(0, ui.KeyBackspace)
+			if !moved || ext.Peek() != "" || phone.Peek() != "5551234" {
+				t.Fatalf("phoneFocused=%v ext=%q phone=%q", moved, ext.Peek(), phone.Peek())
+			}
+			h.Key(0, ui.KeyBackspace)
+			if phone.Peek() != "" {
+				t.Fatalf("fresh Backspace left %q", phone.Peek())
+			}
+		})
+	}
+}
+
+func TestJoinedInputCancelsDeferredFocus(t *testing.T) {
+	for _, kind := range []string{"group", "select"} {
+		for _, mode := range []string{"blur", "inactive"} {
+			t.Run(kind+"/"+mode, func(t *testing.T) {
+				lock := ui.NewSignal(false)
+				var c *ui.Context
+				var dst ui.Element
+				gains := 0
+				h := testkit.New(t, func() {
+					c = ui.Current()
+					if kind == "group" {
+						input.Group("G", []input.InputSegment{
+							{ID: "a", Disabled: lock.Get, Options: input.Options{Label: prop.Str("Kind")}},
+							{
+								ID: "b", Ref: &dst,
+								Value: ui.NewSignal("draft"),
+							},
+						})
+					} else {
+						dst = input.SelectInput(
+							ui.NewSignal("one"),
+							ui.NewSignal("draft"),
+							input.SelectInputOptions{
+								SelectLabel: prop.Str("Kind"),
+								Choices:     func() []string { return []string{"one", "two"} },
+								Input:       input.Options{ReadOnly: lock.Get},
+							},
+						).Element
+					}
+					dst.OnFocus(func(on bool) {
+						if on {
+							gains++
+						}
+					})
+				})
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Kind") {
+					t.Fatal("initial focus")
+				}
+				lock.Set(true)
+				if mode == "blur" {
+					c.Blur()
+				} else {
+					h.SetWindowActive(false)
+				}
+				h.SettleFrames(2)
+				if gains != 0 || dst.Focused() {
+					t.Fatalf("gains=%d focused=%v", gains, dst.Focused())
+				}
+			})
+		}
+	}
+}
+
+func TestGroupBlurCancelsReplacementFocus(t *testing.T) {
+	for _, mode := range []string{"remove", "rebuild"} {
+		t.Run(mode, func(t *testing.T) {
+			var c *ui.Context
+			rows := ui.NewSignalFunc([]input.InputSegment{
+				{ID: "a", Options: input.Options{Label: prop.Str("First")}},
+				{ID: "b", Options: input.Options{Label: prop.Str("Last")}},
+			}, nil)
+			h := testkit.New(t, func() { c = ui.Current(); input.Group("Group", rows) })
+			h.MustFocus("First")
+			if mode == "remove" {
+				rows.Set(rows.Peek()[1:])
+			} else {
+				next := slices.Clone(rows.Peek())
+				next[0].Options.Password = true
+				rows.Set(next)
+			}
+			c.Blur()
+			h.SettleFrames(3)
+			if c.Root().FocusWithin() {
+				t.Fatalf("first=%v last=%v", h.Focused("First"), h.Focused("Last"))
+			}
+		})
+	}
+}
+
+func TestGroupFocusHandoff(t *testing.T) {
+	for _, blur := range []bool{false, true} {
+		disabled := ui.NewSignal(false)
+		var candidate ui.Element
+		leaves := 0
+		h := testkit.New(t, func() {
+			c := ui.Current()
+			input.Group("Group", []input.InputSegment{
+				{ID: "a", Disabled: disabled.Get, Options: input.Options{Label: prop.Str("First")}},
+				{ID: "b", Ref: &candidate},
+				{ID: "c", Options: input.Options{Label: prop.Str("Last")}},
+			}).OnFocusLeave(func() { leaves++ })
+			candidate.OnFocus(func(on bool) {
+				if on && blur {
+					c.Blur()
+				}
+			})
+		})
+		h.MustFocus("First")
+		disabled.Set(true)
+		h.SettleFrames(2)
+		if blur && h.Focused("Last") || !blur && (leaves != 0 || !candidate.Focused()) {
+			t.Errorf("blur=%v leaves=%d last=%v", blur, leaves, h.Focused("Last"))
+		}
+	}
+}

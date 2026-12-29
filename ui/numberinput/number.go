@@ -126,6 +126,10 @@ func stepButton(direction int64, core *inputcore.NumberState, revision *ui.Signa
 // with localized feedback until corrected, cancelled with Escape, or replaced
 // by stepping. Chaining Disabled on the returned editor disables the entire
 // control (display, steppers, and scrub) and re-enables cleanly.
+//
+// To intercept Enter or Shift+Enter before validation, register ed.Element.OnKey
+// on the returned editor. Return false while ed.Composing() and true for keys
+// you handle. OnTextKey runs after validation.
 func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement {
 	c := ui.Current()
 

@@ -271,3 +271,119 @@ func TestPasteReplacesNumericPreedit(t *testing.T) {
 		})
 	}
 }
+
+func TestCompositionCompletionFocusOrder(t *testing.T) {
+	st := codeinput.NewState(4)
+	st.SetCells([]string{"1", "", "3", "4"})
+	var log []bool
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")})
+			ui.Button("Other").OnFocus(func(in bool) {
+				log = append(log, in)
+			})
+			submit := ui.Button("Submit")
+			ui.Watch(st.Complete, func(full, _ bool) {
+				if full {
+					submit.Focus()
+				}
+			})
+		})
+	})
+	h.SetLocale("en")
+	h.MustClick("Code, digit 2")
+	h.Compose("8", 1)
+	h.MustClick("Other")
+	h.SettleFrames(2)
+	if st.Value() != "1834" || !h.Focused("Submit") || !slices.Equal(log, []bool{true, false}) {
+		t.Fatalf("value=%q submit=%v Other.OnFocus=%v",
+			st.Value(), h.Focused("Submit"), log)
+	}
+}
+
+func TestPasteOverPreeditUndo(t *testing.T) {
+	st := codeinput.NewState(4)
+	st.SetCells([]string{"1", "2", "3", "4"})
+	h := testkit.New(t, func() {
+		codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")})
+	})
+	h.SetLocale("en")
+	h.MustClick("Code, digit 2")
+	h.Compose("8", 1)
+	h.SetClipboard("8")
+	h.Key(ui.Ctrl, ui.KeyV)
+	h.SettleFrames(2)
+	if st.Value() != "1834" {
+		t.Fatal(st.Cells())
+	}
+	h.MustClick("Code, digit 2")
+	h.Key(ui.Ctrl, ui.KeyZ)
+	if st.Value() != "1234" {
+		t.Fatalf("undo = %q", st.Value())
+	}
+	h.Command("redo")
+	if st.Value() != "1834" {
+		t.Fatalf("redo = %q", st.Value())
+	}
+}
+
+func TestPasteOverLastPreeditKeepsSelection(t *testing.T) {
+	for _, paste := range []string{"8", "5678"} {
+		t.Run(paste, func(t *testing.T) {
+			st := codeinput.NewState(4)
+			st.SetCells([]string{"1", "2", "3", "4"})
+			h := newCompositionTest(t, "Code, digit 4", func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+			h.Compose("9", 1)
+			h.SetClipboard(paste)
+			h.Key(ui.Ctrl, ui.KeyV)
+			if state := h.TextInputState(); state.Start != 0 || state.End != 1 {
+				t.Errorf("selection = %d..%d", state.Start, state.End)
+			}
+			if !h.TextInputState().NoInputMethod {
+				t.Error("input method did not pause")
+			}
+			if st.Cell(3) != "8" || !h.Focused("Code, digit 4") {
+				t.Fatal(st.Cells())
+			}
+			h.Key(0, ui.KeyBackspace)
+			if st.Cell(3) != "" {
+				t.Fatalf("Backspace left %q", st.Cell(3))
+			}
+			h.Command("undo")
+			if st.Cell(3) != "8" {
+				t.Fatal(st.Cells())
+			}
+			h.Command("undo")
+			if st.Cell(3) != "4" {
+				t.Fatal(st.Cells())
+			}
+			h.Command("redo")
+			if st.Cell(3) != "8" {
+				t.Fatal(st.Cells())
+			}
+			h.SettleFrames(3)
+			if h.TextInputState().NoInputMethod {
+				t.Fatal("input method did not resume")
+			}
+		})
+	}
+}
+
+func TestTouchSubmitIncludesPreedit(t *testing.T) {
+	st := codeinput.NewState(4)
+	st.SetCells([]string{"1", "", "3", "4"})
+	visible := ui.NewSignal(true)
+	var submitted string
+	h := newCompositionTest(t, "Code, digit 2", func() {
+		ui.Show(visible.Get, func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+		ui.Button("Submit").OnClick(func() { submitted = st.Value(); visible.Set(false) })
+	})
+	h.Compose("8", 1)
+	r := h.MustAccessByRole(ui.RoleButton, "Submit").Bounds
+	p := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	h.FingerDown(p)
+	h.FingerUp(p)
+	if visible.Peek() || submitted != "1834" {
+		t.Fatalf("visible=%v submitted=%q", visible.Peek(), submitted)
+	}
+}
