@@ -396,10 +396,19 @@ func (g *gallerySource) call(name string, args []any, depth int) any {
 		return strings.ReplaceAll(str(0), str(1), str(2))
 	case "strings.Fields":
 		return strings.Fields(str(0))
-	case "strings.HasPrefix":
-		return strings.HasPrefix(str(0), str(1))
-	case "strings.HasSuffix":
-		return strings.HasSuffix(str(0), str(1))
+	case "strings.HasPrefix", "strings.HasSuffix":
+		if len(args) != 2 {
+			return nil
+		}
+		text, knownText := args[0].(string)
+		part, knownPart := args[1].(string)
+		if !knownText || !knownPart {
+			return nil
+		}
+		if name == "strings.HasPrefix" {
+			return strings.HasPrefix(text, part)
+		}
+		return strings.HasSuffix(text, part)
 	case "strconv.Itoa":
 		if len(args) == 1 {
 			if value, ok := args[0].(int); ok {

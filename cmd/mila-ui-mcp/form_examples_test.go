@@ -355,6 +355,9 @@ func TestRenderFactoryBranches(t *testing.T) {
 	for _, tc := range []struct{ name, expr, body string }{
 		{"else if", "factory(1)", `if index==0 {renderOther()} else if index==1 {renderSelected()} else {renderOther()}`},
 		{"runtime choice", "factory(1)", `if active() {renderSelected()} else if index==0 {renderOther()} else {renderSelected()}`},
+		{"runtime prefix", "factory(1)", `if strings.HasPrefix(s.locale, "zh") {renderSelected()}`},
+		{"runtime suffix", "factory(1)", `if strings.HasSuffix("en", s.locale) {return}; renderSelected()`},
+		{"known prefix", "factory(1)", `if strings.HasPrefix("en", "zh") {renderOther()} else {renderSelected()}`},
 		{"else return", "factory(1)", `if index==0 {renderOther()} else {renderSelected(); return}; renderOther()`},
 		{"captured parameter", "outer(1)", `if index==1 {renderSelected()} else {renderOther()}`},
 	} {
