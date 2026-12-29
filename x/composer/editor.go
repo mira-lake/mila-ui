@@ -105,6 +105,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	}
 	// If the caller mutated state.Text directly, canonical text wins.
 	if state.Text != state.ed.lastText {
+		state.ed.hasPendingSel = false
 		if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, -1, false) {
 			state.invalidateDisplaySync()
 			return
@@ -117,12 +118,12 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	if state.ed.editorText == state.ed.lastEditorText {
 		return
 	}
-	rawDisplay := state.ed.editorText
 	state.att.editSequence++
 	state.att.editStart, state.att.editEnd = -1, -1
 	if before.known {
 		state.att.editStart, state.att.editEnd = state.ed.pillProj.DisplaySelectionToCanon(before.start, before.end)
 	}
+	rawDisplay := state.ed.editorText
 	state.ed.lastEditorText = rawDisplay
 	prevText := state.Text
 	beforeRefs := state.ed.refs
@@ -316,13 +317,20 @@ func commitCanonicalKeyText(k ui.TextKey, state *State, o resolvedOptions) {
 	k.SetText(state.ed.editorText)
 }
 
+// TextSelection only bounds a visual selection, which can contain gaps in
+// bidirectional text. Leave its ranges and direction intact in the native editor
+// unless the clipboard would include synthetic padding.
+func selectionHasPads(p composercore.PillProjection, lo, hi int) bool {
+	return p.HasPads && hi-lo != p.DisplayToCanon(hi)-p.DisplayToCanon(lo)
+}
+
 // copyPillSelection writes canonical text so display padding never reaches
 // the clipboard. A cut goes through the editor's undoable replacement path.
 func (b *composerBinding) copyPillSelection(k ui.TextKey, write func(string), editor *ui.TextAreaElement, lo, hi int) bool {
 	proj := b.state.ed.pillProj
 	copyKey := k.Mods == ui.Cmd && k.Key == ui.KeyC || ui.Cmd == ui.Ctrl && k.Mods == ui.Ctrl && k.Key == ui.KeyInsert
 	cutKey := k.Mods == ui.Cmd && k.Key == ui.KeyX || ui.Cmd == ui.Ctrl && k.Mods == ui.Shift && k.Key == ui.KeyDelete
-	if !proj.HasPads || !copyKey && !cutKey || lo >= hi || k.Text() != proj.Display {
+	if !copyKey && !cutKey || lo >= hi || !selectionHasPads(proj, lo, hi) || k.Text() != proj.Display {
 		return false
 	}
 	if cutKey && readers.PeekBool(b.o.ReadOnly) {
@@ -605,7 +613,12 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		// should carry over to a direct replacement by the host.
 		incoming := ev.Kind == ui.InputText || ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand && (ev.Text == "paste" || ev.Text == "pasteAndMatchStyle") ||
 			ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyV || ev.Key == ui.KeyInsert || ev.Key == ui.KeyEnter)
-		if edit && (state.ed.keyTextPending || state.ed.hasPendingSel || incoming && state.Text != state.ed.lastText) && editor.Focused() {
+		publish := state.ed.keyTextPending || state.ed.hasPendingSel
+		if state.Text != state.ed.lastText {
+			state.ed.hasPendingSel = false
+			publish = incoming
+		}
+		if edit && publish && editor.Focused() {
 			if !b.inputEnabled() {
 				return
 			}
@@ -632,7 +645,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				before.history = ev.Text == "undo" || before.redo
 				at, end := editor.TextSelection()
 				editor.ReplaceText(at, at, "")
-				if live() && at < end && state.ed.pillProj.HasPads && (ev.Text == "copy" || ev.Text == "cut") {
+				if live() && at < end && selectionHasPads(state.ed.pillProj, at, end) && (ev.Text == "copy" || ev.Text == "cut") {
 					restoreCopySelection = b.menuClipboard(editor, ev.Text, at, end)
 					if restoreCopySelection != nil {
 						svc.Post(func() {

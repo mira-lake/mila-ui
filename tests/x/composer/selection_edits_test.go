@@ -25,3 +25,65 @@ func TestPendingImageAfterOverwrite(t *testing.T) {
 		t.Fatalf("after delivery %q", f.state.Text)
 	}
 }
+
+func TestPendingSelectionOnHostWrite(t *testing.T) {
+	for _, mode := range []string{"backspace", "cut"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			f.opts.VerbatimWrap = prop.True
+			f.state.ReplaceDraft("[[foo]] x")
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			f.Key(ui.Cmd, ui.KeyEnd)
+			del := func() { f.KeyRepeat(0, ui.KeyBackspace) }
+			f.batch(del, del, del, func() {
+				a, b := f.state.TextSelection()
+				if a != 0 || b != 7 {
+					t.Errorf("pending selection %d..%d text %q", a, b, f.state.Text)
+				}
+				f.state.Text = "newtext"
+				f.state.Refresh()
+			}, func() {
+				if mode == "cut" {
+					f.Command("cut")
+				} else {
+					del()
+				}
+			})
+			if f.state.Text != "newtext" {
+				t.Fatalf("host text %q", f.state.Text)
+			}
+		})
+	}
+}
+
+func TestVisualSelectionWithDistantPill(t *testing.T) {
+	for _, mode := range []string{"cut", "key", "copy"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			f.opts.VerbatimWrap = prop.True
+			f.state.ReplaceDraft("abc אבג def [[x]]")
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			f.editor.SetTextSelection(6, 6)
+			f.Frame()
+			for range 3 {
+				f.Key(ui.Shift, ui.KeyRight)
+			}
+			if mode == "key" {
+				f.Key(ui.Cmd, ui.KeyX)
+			} else {
+				f.Command(mode)
+			}
+			want := "abc גdef [[x]]"
+			if mode == "copy" {
+				f.Type("Z")
+				want = "abc Zגdef [[x]]"
+			}
+			f.Frame()
+			if f.Clipboard() != "אב " || f.state.Text != want {
+				t.Fatalf("clipboard %q text %q", f.Clipboard(), f.state.Text)
+			}
+		})
+	}
+}
