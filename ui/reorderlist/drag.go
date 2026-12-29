@@ -212,6 +212,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 		}
 		wasCanceled = wasCanceled || ctrl.ptr.canceled
 		lx, ly, inWin := ctrl.projectWindowPoint(ev.Window)
+		atPreview := ly == ctrl.ptr.lastLocalY
 		ctrl.ptr.lastWinPt = ev.Window
 		ctrl.ptr.lastLocalX = lx
 		ctrl.ptr.lastLocalY = ly
@@ -250,9 +251,10 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 			return
 		}
 		sample := reordercore.SourceSample{
-			EndVelY: endVelY,
-			Ended:   true,
-			Clicked: insideSource,
+			EndVelY:   endVelY,
+			Ended:     true,
+			AtPreview: atPreview,
+			Clicked:   insideSource,
 		}
 		ctrl.runPointerStep(idx, fromSurface, sample, false)
 		ctrl.ptr.reset()

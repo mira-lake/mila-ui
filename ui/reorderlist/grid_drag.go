@@ -744,6 +744,9 @@ func (d *gridDragState) updateDrag(winPt ui.Point) {
 }
 
 func (d *gridDragState) refreshDragTarget(winPt ui.Point, forRelease bool) bool {
+	if forRelease && winPt == d.lastWinPt {
+		return d.validDrop
+	}
 	d.lastWinPt = winPt
 	if d.pressing && !d.pressEl.Valid() {
 		d.cancel(true)
