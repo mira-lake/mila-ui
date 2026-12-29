@@ -193,3 +193,46 @@ func TestHandoffBindRejectsInheritedRepeat(t *testing.T) {
 		}
 	}
 }
+
+func TestFixedHandoffRespectsFocusOwner(t *testing.T) {
+	for _, mode := range []string{"host", "inactive", "overlay"} {
+		t.Run(mode, func(t *testing.T) {
+			visible, dialog := ui.NewSignal(true), ui.NewSignal(false)
+			var source, host, other ui.Element
+			var received bool
+			tt := newTester(t, func() {
+				host = ui.Button("Host")
+				target := ui.Button("Target").OnFocus(func(on bool) { received = received || on })
+				h := HandoffOnRemoval{Target: target}
+				ui.Show(visible, func() {
+					source = ui.Button("Source").OnClick(func() {
+						switch mode {
+						case "host":
+							host.Focus()
+						case "overlay":
+							dialog.Set(true)
+							ui.Flush()
+							other.Focus()
+						}
+						visible.Set(false)
+					})
+					h.Watch(source)
+				})
+				ui.DialogBase(dialog, func(_, panel ui.Element) { other = ui.Button("Other") })
+			})
+			source.Focus()
+			tt.Frame()
+			if mode == "inactive" {
+				tt.SetWindowActive(false)
+				visible.Set(false)
+			} else {
+				tt.Key(0, ui.KeyEnter)
+			}
+			tt.Frame()
+			tt.Frame()
+			if source.Valid() || received || mode == "host" && !host.Focused() || mode == "overlay" && !other.Focused() {
+				t.Fatalf("source valid=%t target received focus=%t host=%t overlay=%t", source.Valid(), received, host.Focused(), other.Focused())
+			}
+		})
+	}
+}

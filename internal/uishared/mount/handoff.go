@@ -70,15 +70,19 @@ func (h *HandoffOnRemoval) onRemoval(focused *bool) {
 		if !*focused || !active.Peek() || hidden.Peek() {
 			return
 		}
+		// A mounted destination can take focus now, before a host blur or
+		// a request to focus an entering element that is still held back.
+		if h.Candidates == nil {
+			if !occupied() {
+				h.Target.Focus(ui.FocusOptions{PreventScroll: h.PreventScroll})
+			}
+			return
+		}
 		c.Post(func() {
 			if occupied() {
 				return
 			}
-			targets := []ui.Element{h.Target}
-			if h.Candidates != nil {
-				targets = h.Candidates()
-			}
-			for _, target := range targets {
+			for _, target := range h.Candidates() {
 				// Resolving candidates and focusing one can both redirect focus.
 				if occupied() {
 					return
