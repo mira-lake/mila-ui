@@ -1204,3 +1204,26 @@ func TestWatchAnchorCleanupPreservesReplacement(t *testing.T) {
 		t.Fatalf("replacement open=%v discards=%d", open.Peek(), calls)
 	}
 }
+
+func TestWatchAnchorSlotUnmountsWithWatch(t *testing.T) {
+	ui.TakeTurn(t)
+	shown, open := ui.NewSignal(true), ui.NewSignal(true)
+	slot := NewAnchorSlot()
+	calls := 0
+	tt := ui.NewTester(func() {
+		ui.Show(shown, func() {
+			WatchAnchorWith(ui.Element{}, WatchAnchorOptions{Source: slot, Open: open, Discard: func() { calls++ }})
+			slot.Bind(ui.Box().Style(s.Size(32)))
+		})
+	}, 120, 120)
+	defer tt.Close()
+	tt.Frame()
+	if !slot.Peek().Valid() || !open.Peek() {
+		t.Fatal("anchor did not open")
+	}
+	shown.Set(false)
+	tt.Frame()
+	if open.Peek() || calls != 1 {
+		t.Fatalf("unmounted slot open=%v discards=%d", open.Peek(), calls)
+	}
+}

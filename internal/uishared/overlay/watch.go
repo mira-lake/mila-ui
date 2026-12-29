@@ -70,8 +70,13 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		return false
 	})
 	w.loop.Stop()
+	// A slot can clear before its watch unmounts. Only a live replacement
+	// owns the open signal after the original anchor disappears.
+	lostAnchor := func() bool {
+		return !w.dynamic || !w.opts.Source.Peek().Valid()
+	}
 	ui.OnCleanup(func() {
-		if el := w.gate.el; el != (ui.Element{}) && !el.Valid() && (!w.dynamic || w.opts.Source.Peek() == el) {
+		if el := w.gate.el; el != (ui.Element{}) && !el.Valid() && lostAnchor() {
 			w.retire()
 		}
 		w.disposed = true
@@ -84,7 +89,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		el := w.gate.el
 		if el != (ui.Element{}) && !el.Valid() {
 			w.gate.clear()
-			if !w.dynamic || w.opts.Source.Peek() == el {
+			if lostAnchor() {
 				w.retire()
 			}
 		}
