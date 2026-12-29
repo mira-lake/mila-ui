@@ -119,3 +119,73 @@ func checkFrame(t *testing.T, tok *theme.Tokens) {
 		t.Errorf("frame mismatch for %s stroke=%t HC=%t", tok.Mode, tok.Traits.StrokeElevation, tok.HighContrast)
 	}
 }
+
+func TestFieldSurfaceAndControlRecipes(t *testing.T) {
+	var empty *theme.Tokens
+	if got := empty.FieldSurface(); got != (s.Color{}) {
+		t.Fatalf("nil FieldSurface = %v, want zero", got)
+	}
+	var zero theme.Tokens
+	white := s.RGB(255, 255, 255)
+	if got := zero.FieldSurface(); got != white {
+		t.Fatalf("zero-mode FieldSurface = %v, want white %v", got, white)
+	}
+
+	for _, opts := range allPresetCombos() {
+		if opts.HighContrastDiff {
+			continue
+		}
+		tok := theme.ResolveOptions(opts, false)
+		want := tok.Surface.Inset
+		if opts.Mode == theme.AppearanceLight {
+			want = white
+		}
+		if got := tok.FieldSurface(); got != want {
+			t.Errorf("%s FieldSurface = %v, want %v", comboName(opts), got, want)
+		}
+		if opts.Mode == theme.AppearanceLight && tok.Surface.Inset == white {
+			t.Errorf("%s Surface.Inset must remain recessed, not white", comboName(opts))
+		}
+		if ratio := theme.ContrastRatio(tok.Border.Control, tok.FieldSurface()); ratio < theme.ContrastNonText {
+			t.Errorf("%s Border.Control on FieldSurface contrast = %.2f:1 < 3.0:1", comboName(opts), ratio)
+		}
+		if ratio := theme.ContrastRatio(tok.Text.Muted, tok.FieldSurface()); ratio < theme.ContrastNormalText {
+			t.Errorf("%s Text.Muted on FieldSurface contrast = %.2f:1 < 4.5:1", comboName(opts), ratio)
+		}
+		if n := testing.AllocsPerRun(100, func() { _ = tok.FieldSurface() }); n != 0 {
+			t.Errorf("%s FieldSurface allocs = %g", comboName(opts), n)
+		}
+	}
+
+	// FlatRestingSurfaces always collapses FieldSurface to Surface.Canvas.
+	flat := *theme.Resolve(theme.AppearanceLight, false)
+	flat.Traits.FlatRestingSurfaces = true
+	if got := flat.FieldSurface(); got != flat.Surface.Canvas {
+		t.Errorf("flat FieldSurface = %v, want Canvas %v", got, flat.Surface.Canvas)
+	}
+
+	// ControlStyle / Recipes.Control / Recipes.InputSurface paint FieldSurface
+	// while InsetStyle / Recipes.Inset keep Surface.Inset.
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
+				ui.Box().Style(s.Size(80, 24), theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.Inset }))
+				ui.Box().Style(s.Size(80, 24), theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.Control }))
+				ui.Box().Style(s.Size(80, 24), theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.InputSurface }))
+			})
+		}, testkit.WithSize(120, 120), testkit.WithMode(mode))
+		tok := h.Tokens().Peek()
+		img := h.Image()
+		insetPx := testkit.ColorFromStyle(tok.Surface.Inset)
+		fieldPx := testkit.ColorFromStyle(tok.FieldSurface())
+		if got := img.RGBAAt(52, 24); got != insetPx {
+			t.Errorf("%s Recipes.Inset = %v, want Surface.Inset %v", mode, got, insetPx)
+		}
+		if got := img.RGBAAt(52, 56); got != fieldPx {
+			t.Errorf("%s Recipes.Control = %v, want FieldSurface %v", mode, got, fieldPx)
+		}
+		if got := img.RGBAAt(52, 88); got != fieldPx {
+			t.Errorf("%s Recipes.InputSurface = %v, want FieldSurface %v", mode, got, fieldPx)
+		}
+	}
+}

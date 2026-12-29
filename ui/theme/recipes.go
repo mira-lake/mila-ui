@@ -62,6 +62,22 @@ func (tok Tokens) ValueScale() ValueScaleSpec {
 	}
 }
 
+// FieldSurface returns the resting face of an editable input field: pure white
+// in Light appearances, Surface.Inset in Dark, and Surface.Canvas on flat
+// resting surfaces. A nil receiver returns the unset color.
+func (tok *Tokens) FieldSurface() s.Color {
+	switch {
+	case tok == nil:
+		return s.Color{}
+	case tok.Traits.FlatRestingSurfaces:
+		return tok.Surface.Canvas
+	case tok.Mode.normalized() != AppearanceLight:
+		return tok.Surface.Inset
+	default:
+		return rgbFFFFFF
+	}
+}
+
 // FilledSurface returns the idle face of a filled input. Flat surfaces
 // use Hover directly. A nil receiver returns the unset color.
 func (tok *Tokens) FilledSurface() s.Color {
@@ -253,11 +269,11 @@ func (tok Tokens) InsetStyle() s.Attr {
 
 // ControlStyle returns a style.Attr for an interactive input, field, or control
 // container whose border serves as its primary visual boundary. It uses
-// Border.Control (WCAG 1.4.11 >= 3.0:1 against Canvas, Base, and Inset across
-// all appearances).
+// FieldSurface and Border.Control (WCAG 1.4.11 >= 3.0:1 against Canvas, Base,
+// Inset, and FieldSurface across all appearances).
 func (tok Tokens) ControlStyle() s.Attr {
 	return s.Of(
-		s.Background(tok.Surface.Inset),
+		s.Background(tok.FieldSurface()),
 		s.BorderWidth(BorderWidthBase),
 		s.BorderColor(tok.Border.Control),
 		s.Radius(tok.Radius.Control),

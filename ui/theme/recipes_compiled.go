@@ -312,7 +312,7 @@ func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 		Disabled:      tok.DisabledStyle(),
 		MenuItem:      s.Of(menuRow, s.FocusWithin(s.Background(menuHover))),
 		InputSurface: s.Of(
-			s.Background(tok.Surface.Inset),
+			s.Background(tok.FieldSurface()),
 			s.BorderWidth(BorderWidthBase),
 			s.BorderColor(tok.Border.Control),
 			s.TextColor(tok.Text.Primary),

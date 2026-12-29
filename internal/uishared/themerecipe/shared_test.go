@@ -119,6 +119,7 @@ func TestSharedPaintAllocations(t *testing.T) {
 		if n := testing.AllocsPerRun(100, func() {
 			_ = buttonface.ResolveActionFace(tok, buttonface.Quiet, false, true, false, true, false)
 			_ = themerecipe.FilledEdge(tok, false)
+			_ = themerecipe.EditableTriggerSurface(tok, tok.Surface.Base)
 			_ = themerecipe.ComposerFocus(tok)
 			_, _, _ = themerecipe.NavOutline(tok, false, true, false)
 			_ = themerecipe.DangerTileEdge(tok)
@@ -298,5 +299,27 @@ func TestFilterFocusOffset(t *testing.T) {
 		if !ring.NativeRing || ring.Offset != -3 {
 			t.Fatalf("native ring = %+v, want inset native ring", ring)
 		}
+	}
+}
+
+func TestEditableTriggerSurface(t *testing.T) {
+	if got := themerecipe.EditableTriggerSurface(nil, s.RGB(1, 2, 3)); got != (s.Color{}) {
+		t.Fatalf("nil EditableTriggerSurface = %v, want zero", got)
+	}
+	fallback := s.RGB(17, 29, 43)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		tok := theme.Resolve(mode, false)
+		want := tok.FieldSurface()
+		if mode == theme.AppearanceDark {
+			want = fallback
+		}
+		if got := themerecipe.EditableTriggerSurface(tok, fallback); got != want {
+			t.Errorf("%s EditableTriggerSurface = %v, want %v", mode, got, want)
+		}
+	}
+	flatDark := *theme.Resolve(theme.AppearanceDark, false)
+	flatDark.Traits.FlatRestingSurfaces = true
+	if got := themerecipe.EditableTriggerSurface(&flatDark, fallback); got != flatDark.Surface.Canvas {
+		t.Errorf("flat dark EditableTriggerSurface = %v, want Canvas %v", got, flatDark.Surface.Canvas)
 	}
 }
