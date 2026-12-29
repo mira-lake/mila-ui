@@ -108,8 +108,17 @@ func mountBarLegendWithTable(c *ui.Context, o LegendOptions, tableFor func(ui.Re
 		focusedID StatusID
 	)
 
-	ui.Effect(func() {
-		insp.reconcile(ownerID, tableMemo.Get().index, group)
+	ui.Watch(tableMemo.Get, func(table, previous *barStatusTable) {
+		if previous == nil && group != nil && insp.pinOwner == 0 && insp.pinnedPeek() != "" {
+			// A retained pin may belong to a sibling mounted later in this pass.
+			c.Post(func() {
+				if root.Valid() && group[root] != nil {
+					insp.reconcile(ownerID, tableMemo.Peek().index, group)
+				}
+			})
+			return
+		}
+		insp.reconcile(ownerID, table.index, group)
 	})
 
 	ui.Watch(func() bool { return barAvailable(availability.Get()) }, func(avail, _ bool) {

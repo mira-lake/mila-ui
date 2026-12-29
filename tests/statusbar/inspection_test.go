@@ -374,3 +374,32 @@ func TestInspectionSharedKeyboardDismiss(t *testing.T) {
 		t.Fatalf("pointer did not resume inspection: %s", tip.Name)
 	}
 }
+
+func TestInspectionSharedPinAcrossMounts(t *testing.T) {
+	var insp statusbar.Inspection
+	insp.SetPinned("blue")
+	visible := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(visible, func() {
+			statusbar.Legend([]statusbar.Status{{ID: "red", Label: "Red"}}, statusbar.LegendOptions{Inspection: &insp})
+			statusbar.Legend([]statusbar.Status{{ID: "blue", Label: "Blue"}}, statusbar.LegendOptions{Inspection: &insp})
+		})
+	}, testkit.WithSize(320, 120))
+	h.SettleFrames(2)
+	if got := insp.Pinned(); got != "blue" {
+		t.Errorf("lost initial pin: %q", got)
+	}
+	insp.Clear()
+	h.Frame()
+	h.MustClick("Blue")
+	if got := insp.Pinned(); got != "blue" {
+		t.Fatalf("click did not pin Blue: %q", got)
+	}
+	visible.Set(false)
+	h.Frame()
+	visible.Set(true)
+	h.SettleFrames(2)
+	if got := insp.Pinned(); got != "blue" {
+		t.Errorf("lost remounted pin: %q", got)
+	}
+}
