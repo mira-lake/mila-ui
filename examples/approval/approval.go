@@ -131,6 +131,7 @@ func Approval04(state *approval.State, submitted *ui.Signal[bool]) {
 			{Text: "Which export format should the report use?", Options: []approval.Option{{Label: "Markdown"}, {Label: "PDF"}}},
 			{Text: "What title should the report have?"},
 		},
+		OnConfirmKey: func(ev ui.KeyEvent) bool { return ev.Mods == ui.Cmd },
 		Actions: []approval.Action{{Key: "submit", Label: "Submit answers", Primary: true,
 			Disabled: func() bool { return state.Answer(0) == "" || strings.TrimSpace(state.Answer(1)) == "" },
 			OnClick:  func() { submitted.Set(true) },

@@ -519,3 +519,35 @@ func TestApprovalCatalogHeaderWidths(t *testing.T) {
 		})
 	}
 }
+
+func TestApprovalQuestionsSubmitShortcut(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	entry, _ := LookupCatalogCode("Approval-04")
+	tt := newGalleryTester(t, func() { entry.sections(s).Stages[0].Preview(800) }, 800, 820, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+	mustClick(t, tt, "PDF")
+	field, ok := tt.AccessByRole(ui.RoleTextField, "What title should the report have?")
+	if !ok {
+		t.Fatal("missing title input")
+	}
+	tt.ClickAt(field.Bounds.Center())
+	tt.Type("Spring")
+	if err := tt.Focus("Submit answers"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("Submit answers") {
+		t.Fatal("submit not focused")
+	}
+	decision := s.Approvals[approvalQuestions].detail.decision
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeySpace)
+	if decision.Peek() != "" {
+		t.Fatal("bare key submitted answers")
+	}
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	if decision.Peek() != "Answered" {
+		t.Fatal("shortcut did not submit answers")
+	}
+}
