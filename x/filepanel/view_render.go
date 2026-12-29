@@ -74,7 +74,9 @@ func renderFileViewMarkdown(
 			defer state.save.end()
 			state.reveal.syncHighlightBuffer()
 			key := currentKey()
-			if ui.Untrack(readRO) || state.inputPending() || !state.ownsDocument(&o, key) {
+			// A native edit can finish in the same batch that disables input.
+			ro := ui.Untrack(readRO)
+			if ro && state.Markdown.Mode() == markdowneditor.ModeSource || state.inputPending() || !state.ownsDocument(&o, key) {
 				return
 			}
 			if edited {
@@ -84,7 +86,7 @@ func renderFileViewMarkdown(
 			if !dirty && state.save.queue.conflicted() {
 				state.Refresh()
 			}
-			if o.OnSave != nil && prefs.AutoSave {
+			if !ro && o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, dirty, edited)
 			}
 			if edited && o.OnChange != nil {

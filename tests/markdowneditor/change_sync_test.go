@@ -74,6 +74,85 @@ func TestSourceObservesReplacementAfterRetries(t *testing.T) {
 	}
 }
 
+func TestRichInputBeforeNextFrame(t *testing.T) {
+	testRichChangeDelivery(t, false, "mode", "readonly", "blur", "programmatic", "second")
+}
+
+func TestRichEditWithinHostBatch(t *testing.T) {
+	testRichChangeDelivery(t, true, "mode", "programmatic", "second")
+}
+
+func testRichChangeDelivery(t *testing.T, batch bool, actions ...string) {
+	for _, action := range actions {
+		t.Run(action, func(t *testing.T) {
+			var state markdowneditor.State
+			ro := ui.NewSignal(false)
+			var changes []string
+			var c *ui.Context
+			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{
+				Label: prop.Str("Document"), ReadOnly: ro.Get,
+				Leading:  func() { c = ui.Current() },
+				OnChange: func(md string) { changes = append(changes, md) },
+			}, 940, 500)
+			focus(t, tt, "Document")
+			client := tt.TextInputState().Client
+			act := func() {
+				client.ReplaceText(nil, "A")
+				switch action {
+				case "mode":
+					state.SetMode(markdowneditor.ModeSource)
+				case "readonly":
+					ro.Set(true)
+				case "blur":
+					tt.SetWindowActive(false)
+				case "programmatic":
+					state.Document().InsertText("B")
+				case "second":
+					client.ReplaceText(nil, "B")
+				}
+			}
+			if batch {
+				c.Post(act)
+			} else {
+				act()
+			}
+			tt.Frame()
+			want := 1
+			if action == "second" {
+				want = 2
+			}
+			if len(changes) != want || changes[0] != "A" || action == "second" && changes[1] != "AB" {
+				t.Fatalf("notifications %q", changes)
+			}
+		})
+	}
+}
+
+func TestSlashBeforeNextFrame(t *testing.T) {
+	for name, key := range map[string]ui.Key{"enter": ui.KeyEnter, "down": ui.KeyDown, "escape": ui.KeyEscape} {
+		t.Run(name, func(t *testing.T) {
+			var state markdowneditor.State
+			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Document")}, 940, 500)
+			focus(t, tt, "Document")
+			tt.TextInputState().Client.ReplaceText(nil, "/")
+			tt.Key(0, key)
+			if key == ui.KeyEscape {
+				if tt.HasText("Heading 1") {
+					t.Fatal("dismissed menu reopened")
+				}
+				return
+			}
+			if key == ui.KeyDown {
+				tt.Key(0, ui.KeyEnter)
+			}
+			tt.Type("x")
+			if strings.Contains(state.Markdown(), "/") {
+				t.Fatalf("command missed: %q", state.Markdown())
+			}
+		})
+	}
+}
+
 func TestSourceHostResetRefreshesBindings(t *testing.T) {
 	var state markdowneditor.State
 	state.SetMode(markdowneditor.ModeSource)

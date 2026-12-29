@@ -132,11 +132,18 @@ func (v *view) commitBeforeRebuild(doc *richtext.Document) {
 	}
 }
 
+func (v *view) flushChange() {
+	if md := v.pendingChange; md != nil {
+		v.pendingChange = nil
+		v.o.OnChange(*md)
+	}
+}
+
 func (v *view) mountRich(cfg richConfig, committing *bool) {
 	doc := cfg.doc
 	var el ui.Element
 	live := func() bool {
-		return el.Valid() && v.available() && v.input == el && v.doc == doc && v.Mode() == ModeRich
+		return v.available() && el.Valid() && v.input == el && v.doc == doc && v.Mode() == ModeRich
 	}
 	var pressed, hit, open bool
 	mark := v.richComposition()
@@ -152,6 +159,11 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 			mark.Set(false)
 		}
 	}
+	// Native Markdown shortcuts can edit twice in one handler. Keep
+	// the final user snapshot even if the host edits again in this batch.
+	edits := ui.NewSignal(uint64(0))
+	var shortcut bool
+	readers.WatchSeeded(uint64(0), edits.Get, func(_, _ uint64) { v.flushChange() })
 	var pressEpoch uint64
 	el = richtext.EditorBase(doc, richtext.EditorOptions{
 		Font: cfg.family, FontSize: cfg.size, LineHeight: theme.LineHeightReading, Theme: buildRichTheme(cfg.mono),
@@ -161,15 +173,15 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 				markedVer = doc.Version()
 			}
 			if !*committing && el.Valid() {
-				// Native shortcuts can perform another edit before returning.
-				// Let the host edit only the final document of this input event.
-				version := doc.Version()
-				ui.Current().Post(func() {
-					if live() && doc.Version() == version && !v.readOnlyPeek() {
-						v.updateSlash()
-						v.changed()
-					}
-				})
+				v.updateSlash()
+				if shortcut && v.o.OnChange != nil {
+					shortcut = false
+					v.pendingChange = new(v.Markdown())
+					edits.Set(doc.Version())
+				} else {
+					v.pendingChange = nil
+					v.changed()
+				}
 			}
 		},
 		OnLink: func(url string) {
@@ -237,6 +249,7 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 		}
 	}, nil)
 	ui.OnCleanup(func() {
+		v.flushChange()
 		// One composition step can contain several replacements. A native
 		// client can also join it to a previous, already committed step.
 		if v.doc == doc && pending && markedVer > originalVer && doc.Version() == markedVer && !doc.CanRedo() && doc.CanUndo() {
@@ -254,6 +267,14 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 	})
 	el.OnFocusLeave(clearMark)
 	mount.ObserveInput(el, func(ev ui.InputEvent) {
+		v.flushChange()
+		shortcut = false
+		if ev.Kind == ui.InputText {
+			switch ev.Text {
+			case " ", "*", "_", "~", "`":
+				shortcut = true
+			}
+		}
 		switch ev.Kind {
 		case ui.InputCompose, ui.InputText:
 			if ev.Kind == ui.InputCompose && ev.Text != "" && !cfg.readOnly && el.Focused() && live() {

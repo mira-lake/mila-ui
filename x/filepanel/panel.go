@@ -721,6 +721,12 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 	state.documentRoot = data.RootPath
 	autoSave := !unavailable && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil
+	// Finish any native shortcut before the outgoing editor loses its
+	// draft callback. A selection under composition is settled by leave.
+	if state.hasMDSynced && state.outgoingWritable && !state.inputPending() &&
+		(!data.Document.ready() || data.Document.Path != state.mdSyncedKey.path) {
+		state.Markdown.Dismiss()
+	}
 	if q := state.save.queue; q != nil && (data.Document == nil || data.Document.Path != q.key.path) {
 		q.keepHistory = slices.Contains(data.OpenFiles, q.key.path)
 		state.leave(autoSave && state.outgoingWritable, o.OnSave)

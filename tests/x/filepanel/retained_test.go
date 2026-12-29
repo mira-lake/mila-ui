@@ -398,3 +398,72 @@ func TestPanelResetFromChange(t *testing.T) {
 		})
 	}
 }
+
+func TestRichDraftBeforeTabSwitch(t *testing.T) {
+	for _, action := range []string{"switch", "batch", "readonly", "detach", "space", "star", "heading", "star-readonly"} {
+		t.Run(action, func(t *testing.T) {
+			w := mountPanelDocument(t, &filepanel.Document{Path: "rich.md", Content: "A"}, false, 760)
+			w.Key(ui.Cmd, ui.KeyA)
+			client := w.TextInputState().Client
+			if action == "switch" {
+				client.ReplaceText(nil, "B")
+				w.leaveDocument()
+			} else {
+				w.ctx.Post(func() {
+					switch action {
+					case "space":
+						client.ReplaceText(nil, "B")
+						client.ReplaceText(nil, " ")
+					case "star", "star-readonly":
+						client.ReplaceText(nil, "*")
+					case "heading":
+						client.ReplaceText(nil, "#")
+						client.ReplaceText(nil, " ")
+					default:
+						client.ReplaceText(nil, "B")
+					}
+					switch action {
+					case "batch", "space", "star", "heading":
+						w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "other.go"}})
+					case "readonly", "star-readonly":
+						w.ro.Set(true)
+					case "detach":
+						w.visible.Set(false)
+					}
+				})
+				w.Frame()
+			}
+			if w.draft == nil {
+				t.Fatal("left tab without reporting the edit")
+			}
+			got := w.draft()
+			if action != "detach" {
+				w.selectDocument(w.doc.Peek())
+				if text := w.panel.Markdown.Markdown(); got != text {
+					t.Fatalf("reported %q, text %q", got, text)
+				}
+			}
+		})
+	}
+}
+
+func TestViewRichEditBeforeReadOnly(t *testing.T) {
+	var state filepanel.ViewState
+	doc := ui.NewSignal(&filepanel.Document{Path: "rich.md", Content: "A"})
+	ro := ui.NewSignal(false)
+	var c *ui.Context
+	var changes []string
+	tt := panelTester(t, func() {
+		c = ui.Current()
+		filepanel.View(&state, doc, filepanel.ViewOptions{ReadOnly: ro.Get, OnChange: func(_ string, text string) { changes = append(changes, text) }})
+	}, 760, 560)
+	tt.Frame()
+	clickEditorBody(t, tt, "rich.md")
+	tt.Key(ui.Cmd, ui.KeyA)
+	client := tt.TextInputState().Client
+	c.Post(func() { client.ReplaceText(nil, "*"); ro.Set(true) })
+	tt.Frame()
+	if len(changes) != 1 || changes[0] != state.Markdown.Markdown() {
+		t.Fatalf("changes %q, text %q", changes, state.Markdown.Markdown())
+	}
+}

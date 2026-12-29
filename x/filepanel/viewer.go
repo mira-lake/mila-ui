@@ -188,7 +188,8 @@ func renderFilesMarkdownViewer(
 		defer state.save.end()
 		state.reveal.syncHighlightBuffer()
 		ro := snapReader.Peek().readOnly
-		if ro || state.inputPending() || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
+		// A native edit can finish in the same batch that disables input.
+		if ro && state.Markdown.Mode() == markdowneditor.ModeSource || state.inputPending() || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
 			return
 		}
 		dirty := state.syncMarkdownBaseline()
@@ -206,7 +207,7 @@ func renderFilesMarkdownViewer(
 		}
 	}
 	onChange := func(md string) {
-		if snapReader.Peek().readOnly || state.sourceConfirmed(&state.Markdown) {
+		if state.sourceConfirmed(&state.Markdown) {
 			return
 		}
 		changed(md, true)

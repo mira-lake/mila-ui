@@ -38,6 +38,7 @@ type view struct {
 	metrics           *ui.Signal[uint64]
 	displayDirty      func() bool
 	flushMetrics      func()
+	pendingChange     *string
 
 	pill, toggle ui.Element
 	tools        toolbar.State
@@ -227,6 +228,7 @@ func (v *view) dismiss() {
 }
 
 func (v *view) close() {
+	v.flushChange()
 	v.dismiss()
 	if v.body.Valid() && ui.Untrack(v.body.FocusWithin) {
 		v.body.IgnoreInput(true)
