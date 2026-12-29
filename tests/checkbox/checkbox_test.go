@@ -924,3 +924,16 @@ func TestCheckboxGroupDisabledDoesNotDoubleDimUnderNativeTheme(t *testing.T) {
 		t.Fatalf("disabled checkbox group double-dimmed label peak R=%d, want near Disabled.Text R=%d", peak, tok.Disabled.Text.R)
 	}
 }
+
+func TestGroupRetainsStaticChildren(t *testing.T) {
+	a, b := ui.NewSignal(false), ui.NewSignal(false)
+	children := []checkbox.Item{{ID: "a", Label: prop.Str("Alpha"), Checked: a}}
+	h := testkit.New(t, func() {
+		checkbox.Group([]checkbox.Item{{ID: "branch", Label: prop.Str("Branch"), Children: children}}, checkbox.CheckboxGroupOptions{Label: prop.Str("All")})
+	})
+	children[0] = checkbox.Item{ID: "b", Label: prop.Str("Beta"), Checked: b}
+	h.MustClick("All")
+	if !a.Peek() || b.Peek() {
+		t.Fatalf("selected original %v, replacement %v", a.Peek(), b.Peek())
+	}
+}

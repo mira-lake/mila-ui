@@ -1,6 +1,8 @@
 package checkbox
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
@@ -56,7 +58,17 @@ type CheckboxGroupOptions struct {
 // tree with arrow-key navigation. Keep leaf signals and stable item IDs with
 // the caller across reorder, locale, and appearance changes.
 func Group[V ui.ListValue[Item]](items V, o CheckboxGroupOptions) ui.Element {
-	return mountCheckboxGroup(readers.ListOf[Item](items), o)
+	list := readers.SplitList[Item](items)
+	list.Static = cloneItems(list.Static)
+	return mountCheckboxGroup(list, o)
+}
+
+func cloneItems(items []Item) []Item {
+	out := slices.Clone(items)
+	for i := range out {
+		out[i].Children = cloneItems(out[i].Children)
+	}
+	return out
 }
 
 func itemDisabled(item Item, tracked bool) bool {
