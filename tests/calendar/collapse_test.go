@@ -55,7 +55,7 @@ func TestCalendarCollapseKeepsDay(t *testing.T) {
 }
 
 func TestCalendarCollapseKeepsHeaderFocus(t *testing.T) {
-	for _, target := range []string{"December 2026", "Next page", "Today"} {
+	for _, target := range []string{"December 2026", "Previous page", "Next page", "Today"} {
 		t.Run(target, func(t *testing.T) {
 			var state calendar.State
 			value := newCalValue(calendar.CalendarValue{})
@@ -67,11 +67,42 @@ func TestCalendarCollapseKeepsHeaderFocus(t *testing.T) {
 			h.SetLocale("en")
 			h.MustFocus(target)
 			h.Frame()
-			h.Resize(699, 520)
-			h.SettleFrames(2)
-			if !h.Focused("November 2026") {
-				t.Fatalf("lost header focus after removing %s", target)
+			want := target
+			if target == "December 2026" {
+				want = "November 2026"
+			}
+			for _, width := range []int{699, 900} {
+				h.Resize(float32(width), 520)
+				h.SettleFrames(2)
+				if !h.Focused(want) {
+					t.Errorf("resize to %d lost focus on %s", width, want)
+					h.MustFocus(want)
+				}
 			}
 		})
+	}
+}
+
+func TestCalendarRangeAcrossResizeRTL(t *testing.T) {
+	var state calendar.State
+	value := newCalValue(calendar.CalendarValue{})
+	h := testkit.New(t, func() {
+		calendar.Calendar(&state, value, calendar.Options{Mode: calendar.Range, Months: 2, Today: constTime(calDay(2026, 11, 12))})
+	}, testkit.WithSize(900, 520))
+	h.SetLocale("en")
+	h.SetDirection(ui.RightToLeft)
+	h.Frame()
+	h.MustClick("November 30, 2026")
+	h.Key(0, ui.KeyLeft)
+	for _, width := range []int{699, 900} {
+		h.Resize(float32(width), 520)
+		h.SettleFrames(2)
+		if !h.Focused("December 1, 2026") {
+			t.Fatalf("lost focus at width %d", width)
+		}
+	}
+	h.Key(0, ui.KeyEnter)
+	if got := value.Peek(); !got.Start.Equal(calDay(2026, 11, 30)) || !got.End.Equal(calDay(2026, 12, 1)) {
+		t.Fatalf("range = %v", got)
 	}
 }

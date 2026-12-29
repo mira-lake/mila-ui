@@ -146,8 +146,7 @@ func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Eleme
 }
 
 type calendarHeaderSlots struct {
-	previous, next, title handlepool.Slot
-	collapse              mount.HandoffOnRemoval
+	previous, next, today, title handlepool.Slot
 }
 
 type calendarGridSnap struct {
@@ -660,9 +659,6 @@ func mountCalendarMonths(
 				monthIdx := m
 				ui.Column().BaseStyle(calendarMonthColBase).Children(func() {
 					head := ui.Column().BaseStyle(calendarHeaderColBase)
-					if monthIdx == 1 {
-						gridMemo.Peek().header.collapse.WatchWithin(head)
-					}
 					if stickyHeader {
 						head.Style(
 							s.Position(s.Sticky),

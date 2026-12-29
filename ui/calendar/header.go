@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -145,6 +146,16 @@ func setupCalendarTodaySource(
 	return readTodayDay, sampleLiveToday
 }
 
+// Header actions move to the last visible month. The first heading stays
+// mounted when the second heading disappears or an action becomes disabled.
+func (h *calendarHeaderSlots) bindAction(el ui.Element, slot *handlepool.Slot) {
+	slot.Bind(el)
+	handoff := mount.HandoffOnRemoval{Candidates: func() []ui.Element {
+		return []ui.Element{slot.Element(), h.title.Element()}
+	}}
+	handoff.Watch(el)
+}
+
 func buildCalendarHeader(
 	ctx weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
@@ -210,7 +221,9 @@ func buildCalendarHeader(
 			}).Disabled(headingDisabled)
 			header := gridMemo.Peek().header
 			if index == 0 {
-				header.collapse.Bind(heading)
+				header.title.Bind(heading)
+			} else {
+				header.bindAction(heading, nil)
 			}
 			styleCalendarHeaderText(heading, tokens, headingDisabled,
 				s.Shrink(1),
@@ -268,9 +281,9 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 	).Disabled(arrowDis)
 	header := gridMemo.Peek().header
 	if back {
-		header.previous.Bind(arrowBtn)
+		header.bindAction(arrowBtn, &header.previous)
 	} else {
-		header.next.Bind(arrowBtn)
+		header.bindAction(arrowBtn, &header.next)
 	}
 	bindCalendarUnitKeys(arrowBtn, calMemo, -1, anchorPointer)
 	mount.BindGuardedClick(arrowBtn, nil, func() {
@@ -363,6 +376,8 @@ func buildCalendarCurrentAction(
 			},
 		},
 	).Disabled(actionDisabled)
+	header := calMemo.Peek().grid.header
+	header.bindAction(action, &header.today)
 	styleCalendarHeaderText(action, tokens, actionDisabled,
 		paintutil.CaptionSize(tokens),
 		s.Padding(0, theme.SpaceMicro),
