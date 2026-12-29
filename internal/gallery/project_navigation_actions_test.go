@@ -699,3 +699,44 @@ func TestCopiedProjectActions(t *testing.T) {
 `
 	testCopiedUsage(t, source, "TestCopiedProjectActions")
 }
+
+func TestProjectNavigationArchiveKeyboardFocus(t *testing.T) {
+	d := newProjectNavigationForm()
+	tt := newGalleryTester(t, func() { d.render(false) }, 352, 540, reducedMotionTesterOptions)
+	mustClick(t, tt, d.ItemLabels["conversation-notes"])
+	tt.Key(0, ui.KeyUp)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(2500 * time.Millisecond)
+	tt.Advance(600 * time.Millisecond)
+	if !d.Archived["conversation-review"] {
+		t.Fatal("archive was not committed")
+	}
+	tt.Key(0, ui.KeyDown)
+	if !tt.Focused(d.ItemLabels["conversation-tests"]) {
+		t.Fatal("arrow navigation lost after archive")
+	}
+}
+
+func TestProjectNavigationPointerUndoRestoresStatus(t *testing.T) {
+	d := newProjectNavigationForm()
+	tt := newGalleryTester(t, func() { d.render(false) }, 352, 540, reducedMotionTesterOptions)
+	label := d.ItemLabels["conversation-review"]
+	row, ok := tt.Find(label)
+	if !ok {
+		t.Fatal("missing row")
+	}
+	tt.MoveTo(ui.Point{})
+	tt.Advance(time.Second)
+	pixels := func() []byte { return bytes.Clone(galleryRegionPixels(tt, 280, int(row.Y), 345, int(row.Y+row.H))) }
+	before := pixels()
+	tt.MoveTo(row.Center())
+	mustClick(t, tt, projectNavigationText("zh-Hans", "archive")+" · "+label)
+	tt.Advance(time.Second)
+	mustClick(t, tt, projectNavigationText("zh-Hans", "undo")+" · "+label)
+	tt.MoveTo(ui.Point{})
+	tt.Advance(time.Second)
+	if !bytes.Equal(before, pixels()) {
+		t.Fatal("undo left an action over the status dot")
+	}
+}

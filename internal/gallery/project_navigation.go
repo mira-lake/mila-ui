@@ -186,7 +186,34 @@ func (d *projectNavigationForm) render(compact bool) {
 	o.Scroll = d.scroll
 	o.OnSelect = d.openSession
 	o.OnToggle = func(string, bool) { d.changed.Notify() }
+	rows := make(map[string]ui.Element)
+	focusNeighbor := func(id string) {
+		for _, project := range window.Peek().nodes {
+			for i, n := range project.Children {
+				if n.ID != id {
+					continue
+				}
+				for _, step := range []int{1, -1} {
+					for j := i + step; j >= 0 && j < len(project.Children); j += step {
+						other := project.Children[j].ID
+						if target := rows[other]; target.Valid() && !d.Archived[other] {
+							target.Focus(ui.FocusOptions{FocusVisible: true})
+							return
+						}
+					}
+				}
+				rows[project.ID].Focus(ui.FocusOptions{FocusVisible: true})
+				return
+			}
+		}
+	}
 	o.Trailing = func(id string, row ui.Element) {
+		rows[id] = row
+		ui.OnCleanup(func() {
+			if rows[id] == row {
+				delete(rows, id)
+			}
+		})
 		if strings.HasPrefix(id, "project-more:") {
 			label := func() string { return window.Get().badges[id].label }
 			row.Style(style.Margin(4, 0, 6, 0)).Label(label).Tooltip(label)
@@ -201,7 +228,7 @@ func (d *projectNavigationForm) render(compact bool) {
 			})
 			return
 		}
-		d.projectNavigationTrailing(id, row, reduced)
+		d.projectNavigationTrailing(id, row, reduced, focusNeighbor)
 	}
 	pane := sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, o).
 		Disabled(func() bool { d.changed.Get(); return d.Disabled }).
@@ -336,7 +363,7 @@ func (d *projectNavigationForm) openSession(id string) {
 	d.changed.Notify()
 }
 
-func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Element, reduced ui.Reader[bool]) {
+func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Element, reduced ui.Reader[bool], focusNeighbor func(string)) {
 	c := ui.Current()
 	label := func() string { return projectNavigationText(c.Locale(), id) }
 	conversation := !sidebarNodesContainID(d.Nodes, id)
@@ -406,6 +433,9 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 				if d.Archives[id] != st || !st.Complete(ticket, nil) {
 					return
 				}
+				if action.FocusVisible() {
+					focusNeighbor(id)
+				}
 				d.Archived[id] = true
 				if d.Selected == id {
 					d.Selected = ""
@@ -416,6 +446,11 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 			},
 		})
 		action = sidebar.StyleRowAction(row, archive, active).Style(style.Position(style.Absolute), style.Insets(0))
+		ui.Watch(st.Phase, func(now, prev undobutton.Phase) {
+			if prev == undobutton.Pending && now == undobutton.Idle && action.Focused() && !action.FocusVisible() {
+				row.Focus(ui.FocusOptions{NoRing: true, PreventScroll: true})
+			}
+		})
 	})
 	if d.RowMenus[id] == nil {
 		d.RowMenus[id] = new(menu.ActionMenuState)
