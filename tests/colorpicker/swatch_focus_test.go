@@ -213,3 +213,30 @@ func TestSwatchMenuKeepsBackspaceOnPalette(t *testing.T) {
 		})
 	}
 }
+
+func TestSwatchKeyboardRemoveOnly(t *testing.T) {
+	h := newSwatchHost(t, []s.Color{s.Hex("#112233")})
+	tt := h.tt
+	tt.MustFocus("Select swatch #112233")
+	tt.Key(ui.Shift, ui.KeyF10)
+	tt.Key(0, ui.KeyEnd)
+	if !tt.Focused("Remove swatch") {
+		t.Fatal("menu did not focus removal")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.SettleFrames(3)
+	const save = "Save current color"
+	if h.proposals != 1 || len(h.swatches.Peek()) != 0 || !tt.Focused(save) {
+		t.Fatalf("proposals=%d focused=%t", h.proposals, tt.Focused(save))
+	}
+	// Compare the ring with the same control reached by Tab.
+	bounds := tt.MustAccessByRole(ui.RoleButton, save).Bounds
+	ring := ui.Rect{X: bounds.X - 4, Y: bounds.Y - 4, W: bounds.W + 8, H: bounds.H + 8}
+	before := testkit.CropRGBA(tt.Image(), ring)
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	tt.SettleFrames(2)
+	if !tt.Focused(save) || !testkit.ImagesEqual(before, testkit.CropRGBA(tt.Image(), ring)) {
+		t.Fatal("keyboard focus did not match Tab")
+	}
+}
