@@ -202,7 +202,7 @@ func TestReleaseWithoutClickSkipsPredicate(t *testing.T) {
 }
 
 func TestGuardRejectsUnmountDuringValidation(t *testing.T) {
-	for _, via := range []string{"allow", "available", "space", "reject-focus"} {
+	for _, via := range []string{"allow", "available", "allow-hide", "available-hide", "allow-disable", "available-disable", "space", "reject-focus"} {
 		t.Run(via, func(t *testing.T) {
 			shown := ui.NewSignal(true)
 			var btn ui.Element
@@ -220,14 +220,21 @@ func TestGuardRejectsUnmountDuringValidation(t *testing.T) {
 							ui.Flush()
 							return false
 						}
-						shown.Set(false)
-						ui.Flush()
+						switch via {
+						case "allow-disable", "available-disable":
+							btn.Disabled(true)
+						case "allow-hide", "available-hide":
+							shown.Set(false)
+						default:
+							shown.Set(false)
+							ui.Flush()
+						}
 						return true
 					}
 					switch via {
-					case "allow":
+					case "allow", "allow-hide", "allow-disable":
 						BindGuardedClick(btn, check, hit)
-					case "available":
+					case "available", "available-hide", "available-disable":
 						BindAvailableClick(btn, func() bool { return shown.Get() && armed && !check() }, hit)
 					default:
 						blocked := GuardTargetRelease(btn, func() func() bool { return check })
@@ -253,5 +260,30 @@ func TestGuardRejectsUnmountDuringValidation(t *testing.T) {
 				t.Fatalf("hits=%d checks=%d", hits, checks)
 			}
 		})
+	}
+}
+
+func TestGuardCancelsTargetOnFocusRoundTrip(t *testing.T) {
+	var btn, other ui.Element
+	var hits int
+	tt := newTester(t, func() {
+		other = ui.Button("Other")
+		btn = ui.Button("Act")
+		blocked := GuardTargetRelease(btn, func() func() bool { return func() bool { return true } })
+		btn.OnClick(func() {
+			if !blocked() {
+				hits++
+			}
+		})
+	})
+	at := btn.Bounds().Center()
+	tt.Press(at, 0)
+	other.Focus()
+	tt.Frame()
+	btn.Focus()
+	tt.Frame()
+	tt.Release(at)
+	if hits != 0 {
+		t.Fatal("focus round trip restored a canceled press")
 	}
 }

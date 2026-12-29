@@ -30,9 +30,12 @@ const (
 
 // BindGuardedClick guards a child click against secondary-button capture steal,
 // synchronous disable during press focus, and mid-press input suppression.
-// It leaves el.ObserveInput free. Mount nested controls above the observer.
+// It leaves el.ObserveInput free. Mount static content before binding or use
+// IgnoreInput on it so a release over text still reaches the observer.
+// Mount interactive children after binding so they receive their own presses.
 // Hosts placing a sibling PassThrough(false) overlay over el should gate
 // overlay-suppressed input through allow or a shared ancestor observer.
+// Native menu items need KeepOpen so validation precedes menu teardown.
 func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	bindGuardedClick(el, childClick, allow, onClick)
 }
@@ -40,6 +43,7 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 // BindFocusedClick also requires that a button which took focus on press
 // still owns it at release. Passive overlays may own the input observation
 // while the button underneath still owns the native pointer gesture.
+// Native menu items need KeepOpen so validation precedes menu teardown.
 func BindFocusedClick(el ui.Element, allow func() bool, onClick func()) {
 	bindGuardedClick(el, focusClick, allow, onClick)
 }
@@ -48,6 +52,7 @@ func BindFocusedClick(el ui.Element, allow func() bool, onClick func()) {
 // passive child input observer so el's own ObserveInput and OnKey slots stay
 // completely free for callers. Do not call on containers holding interactive
 // child controls.
+// Native menu items need KeepOpen so validation precedes menu teardown.
 func BindRootGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	bindGuardedClick(el, rootClick, allow, onClick)
 }
@@ -58,7 +63,7 @@ func bindGuardedClick(el ui.Element, mode clickMode, allow func() bool, onClick 
 	}
 	guard := newPressGuard(el, mode, nil, nil)
 	el.OnClick(func() {
-		if !guard.consumeBlocked() && (allow == nil || allow() && guard.alive) {
+		if !guard.consumeBlocked() && (allow == nil || allow() && guard.afterCheck()) {
 			onClick()
 		}
 	})
@@ -66,12 +71,14 @@ func bindGuardedClick(el ui.Element, mode clickMode, allow func() bool, onClick 
 
 // BindAvailableClick cancels a pending press if the control becomes unavailable
 // while its native Disabled property remains under the caller's control.
+// Native menu items need KeepOpen so validation precedes menu teardown.
 func BindAvailableClick(el ui.Element, unavailable func() bool, onClick func()) {
 	bindAvailableClick(el, focusClick, unavailable, unavailable, onClick)
 }
 
 // BindAvailableRootClick guards a leaf action whose row may move focus
 // during the press. The action must still receive the release.
+// Native menu items need KeepOpen so validation precedes menu teardown.
 func BindAvailableRootClick(el ui.Element, unavailable ui.Reader[bool], onClick func()) {
 	if readers.IsNil(unavailable) {
 		bindGuardedClick(el, rootClick, nil, onClick)
@@ -96,7 +103,7 @@ func bindAvailableClick(el ui.Element, mode clickMode, read, unavailable func() 
 		}
 	})
 	el.OnClick(func() {
-		if !guard.consumeBlocked() && !ui.Untrack(unavailable) && guard.alive {
+		if !guard.consumeBlocked() && !ui.Untrack(unavailable) && guard.afterCheck() {
 			onClick()
 		}
 	})
@@ -122,6 +129,7 @@ func GuardTargetRelease(el ui.Element, capture func() func() bool) func() bool {
 
 // GuardChildTargetRelease guards clicks on a container holding interactive
 // child controls by placing the release observer leaf in normal stacking order.
+// As with BindGuardedClick, mount static content first or use IgnoreInput.
 // Call it before mounting interactive children so nested controls retain
 // release observation while target snapshots and focus checks match
 // GuardTargetRelease.

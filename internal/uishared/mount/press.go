@@ -69,6 +69,14 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 	} else {
 		leaf, _ = observeReleaseWithLeaf(btn, observe)
 	}
+	if mode == focusClick || mode == childFocusClick {
+		// Focus can leave and return within one update batch.
+		btn.OnFocus(func(focused bool) {
+			if !focused && g.pointer.focused {
+				g.pointer.active = false
+			}
+		})
+	}
 	if capture != nil || unavailable != nil {
 		// Pointer and Space share one native pressed bit. A second press
 		// may have no OnPress edge, so follow keys while focused instead.
@@ -165,6 +173,13 @@ func (g *pressGuard) enabled() bool {
 	return !DisabledSync(g.btn, g.probe) && (g.unavailable == nil || !ui.Untrack(g.unavailable))
 }
 
+// Permission and target checks can enqueue writes that retire or disable
+// the control. Apply them without invoking the callback a second time.
+func (g *pressGuard) afterCheck() bool {
+	ui.Flush()
+	return g.alive && !DisabledSync(g.btn, g.probe)
+}
+
 func (g *pressGuard) finish(c *ui.Context, p press) {
 	if g.space.started && !ui.Untrack(g.spaceHeld) {
 		g.space = press{}
@@ -194,16 +209,8 @@ func (g *pressGuard) consumeBlocked() bool {
 	if !g.alive || (p.started && !p.active) {
 		return true
 	}
-	if p.valid != nil {
-		if !ui.Untrack(p.valid) {
-			return true
-		}
-		// A target check can enqueue writes that unmount or disable the
-		// control after the native click has already passed its own checks.
-		ui.Flush()
-		if !g.alive || !g.enabled() {
-			return true
-		}
+	if p.valid != nil && (!ui.Untrack(p.valid) || !g.afterCheck()) {
+		return true
 	}
 	return p.focused && !ui.Untrack(g.btn.Focused)
 }

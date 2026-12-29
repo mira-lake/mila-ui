@@ -410,3 +410,25 @@ func TestCancelledSwatchDragDoesNotSwallowNextKeyboardActivation(t *testing.T) {
 		})
 	}
 }
+
+func TestSwatchKeyboardMenuReturnsFocus(t *testing.T) {
+	r, g, b := s.Hex("#FF0000"), s.Hex("#00FF00"), s.Hex("#0000FF")
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		h := newSwatchHost(t, []s.Color{r, g, b})
+		const name = "Select swatch #00FF00"
+		h.tt.MustFocus(name)
+		h.tt.Key(ui.Shift, ui.KeyF10)
+		h.tt.Key(0, ui.KeyHome)
+		if !h.tt.Focused("Move earlier") {
+			t.Fatal("Home did not focus first menu item")
+		}
+		h.tt.Key(0, key)
+		h.tt.SettleFrames(3)
+		if h.proposals != 1 || !slices.Equal(h.swatches.Peek(), []s.Color{g, r, b}) {
+			t.Errorf("%v: proposals=%d order=%v", key, h.proposals, h.swatches.Peek())
+		}
+		if _, ok := h.tt.AccessByRole(ui.RoleMenuItem, "Move earlier"); ok || !h.tt.Focused(name) {
+			t.Errorf("%v: menu did not close and return focus", key)
+		}
+	}
+}
