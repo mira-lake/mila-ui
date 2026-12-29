@@ -65,3 +65,40 @@ func TestCodeBlockCopyReceiptRespectsNewFocus(t *testing.T) {
 		t.Fatalf("copy receipt lost feedback or reclaimed focus: %v", h.Texts())
 	}
 }
+
+func TestCodeBlockCopyHeldAcrossReplacement(t *testing.T) {
+	for _, input := range []string{"pointer", "space"} {
+		t.Run(input, func(t *testing.T) {
+			source := ui.NewSignal("first")
+			h := testkit.New(t, func() {
+				codeblock.CodeBlock(nil, source, codeblock.Options{Copy: true})
+			})
+			h.SetLocale("en")
+			h.Frame()
+			h.SetClipboard("previous")
+			const label = "Copy original source"
+			p := h.MustAccessByRole(ui.RoleButton, label).Bounds.Center()
+			if input == "space" {
+				h.MustFocus(label)
+				h.KeyPress(0, ui.KeySpace)
+			} else {
+				h.Press(p, 0)
+			}
+			source.Set("second")
+			h.Frame()
+			if input == "space" {
+				h.KeyRelease(0, ui.KeySpace)
+			} else {
+				h.Release(p)
+			}
+			h.Frame()
+			if got := h.Clipboard(); got != "previous" {
+				t.Fatalf("copied replacement %q", got)
+			}
+			h.MustClick(label)
+			if got := h.Clipboard(); got != "second" {
+				t.Fatalf("fresh copy got %q", got)
+			}
+		})
+	}
+}

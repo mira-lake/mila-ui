@@ -74,9 +74,12 @@ func buildCodeBlockCopyTool(
 		IconOnly: true,
 	}
 	b := button.Button(label.Get, button.Options{Style: bStyle, Icon: glyph.Get}).KeepFocus()
-	var allow func() bool
-	if isDisabled != nil {
-		allow = func() bool { return !isDisabled() }
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		rev := sourceRev.Peek()
+		return func() bool { return sourceRev.Peek() == rev }
+	})
+	allow := func() bool {
+		return !blocked() && (isDisabled == nil || !isDisabled())
 	}
 	receipt := clipboard.Bind(b, text, clipboard.Options[uint64]{
 		Source:   sourceRev,
