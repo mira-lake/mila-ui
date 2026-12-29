@@ -162,7 +162,7 @@ func TestFileConfigurationTakeover(t *testing.T) {
 }
 
 func TestRetiredPreparationAllowsSubmit(t *testing.T) {
-	for _, op := range []string{"configure", "redo"} {
+	for _, op := range []string{"configure", "redo", "replace draft", "configure preview"} {
 		t.Run(op, func(t *testing.T) {
 			p := blockLocalComposerCancelPreparation(t)
 			files := dropzone.NewState()
@@ -171,6 +171,7 @@ func TestRetiredPreparationAllowsSubmit(t *testing.T) {
 			st.ReplaceDraft("hello")
 			sent := 0
 			h := attachHarness(t, st, composer.Options{Attachments: composer.AttachmentOptions{Files: files}, OnSubmit: func(composer.SubmitEvent) { sent++ }})
+			wantFiles, wantText := 0, "hello"
 			data := []byte("mila-cmp-cancel")
 			if op == "configure" {
 				path := filepath.Join(t.TempDir(), "old.png")
@@ -193,12 +194,22 @@ func TestRetiredPreparationAllowsSubmit(t *testing.T) {
 				if files.Len() != 1 || !files.PendingAsync() {
 					t.Fatal("missing preview")
 				}
-				h.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+				switch op {
+				case "redo":
+					h.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+				case "replace draft":
+					st.ReplaceDraft("hello")
+					wantFiles = 1
+				case "configure preview":
+					wantText = "hello[Pic]"
+					files.Configure(dropzone.Rules{Accept: ".png"})
+					wantFiles = 1
+				}
 			}
 			h.Frame()
 			h.MustFocus("Message composer")
 			h.Key(ui.Cmd, ui.KeyEnter)
-			if sent != 1 || files.PendingAsync() || files.Len() != 0 || st.Text != "hello" {
+			if sent != 1 || files.PendingAsync() || files.Len() != wantFiles || st.Text != wantText {
 				t.Fatalf("sent=%d pending=%v files=%v text=%q", sent, files.PendingAsync(), files.Summaries(), st.Text)
 			}
 		})

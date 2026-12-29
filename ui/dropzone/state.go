@@ -134,7 +134,7 @@ func (s *State) Configure(rules Rules) {
 	}
 	// Explicit host takeover ends delivery to the bound draft.
 	if s.draft != nil {
-		dropzonecore.DiscardDraft(s, s.draft)
+		s.discardDraft(s.draft)
 		s.bindDraft(nil, nil)
 	}
 	s.configure(rules)

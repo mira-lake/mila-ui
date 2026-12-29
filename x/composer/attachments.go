@@ -178,7 +178,7 @@ func (s *State) bindPreparation(files *dropzone.State, rules *dropzone.Rules) {
 			return nil, false
 		}
 		return owner, s.acceptsInsertion()
-	})
+	}, false)
 }
 
 func (s *State) retirePreparation() {
@@ -206,7 +206,9 @@ func (s *State) releaseFileSource() {
 	if bound {
 		// Keep the caller's files and live attempts. A late receipt can still
 		// finish on its own state, without notifying the retired composer.
-		dropzonecore.BindDraft(old, &s.att.detachedRules, nil, nil)
+		// An active checkout still needs to detect host takeover while hidden.
+		release := (s.closed || !s.HasActiveCheckout()) && s.ownsSelection(old)
+		dropzonecore.BindDraft(old, &s.att.detachedRules, nil, nil, release)
 	}
 	s.orch.activeFiles = nil
 	s.att.onAttachmentsChange = nil

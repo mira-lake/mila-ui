@@ -346,37 +346,54 @@ func TestCheckoutVisibleReplacementWhileReadOnly(t *testing.T) {
 }
 
 func TestHiddenSlotStashesInitialFiles(t *testing.T) {
-	f, files, shown := initialSelection(t)
-	changes := 0
-	var sent composer.SubmitEvent
-	f.opts.Attachments.OnAttachmentsChange = func() { changes++ }
-	f.onSubmit = func(e composer.SubmitEvent) { sent = e }
-	f.remount()
-	shown.Set(false)
-	f.Frame()
-	if !f.state.SelectDraftSlot(1) {
-		t.Fatal("switch")
-	}
-	shown.Set(true)
-	f.Frame()
-	f.MustFocus("Message composer")
-	f.Type("B")
-	f.Key(ui.Cmd, ui.KeyEnter)
-	if changes != 1 || sent.Text != "B" || len(sent.Attachments) != 0 {
-		t.Fatalf("changes=%d sent=%+v", changes, sent)
-	}
-	if !f.state.SelectDraftSlot(0) || !files.HasItem("a") {
-		t.Fatal("missing original attachment")
+	for _, op := range []string{"initial", "replace"} {
+		t.Run(op, func(t *testing.T) {
+			f, files, shown := initialSelection(t)
+			if op == "replace" {
+				files.Replace(files.Items())
+			}
+			changes := 0
+			var sent composer.SubmitEvent
+			f.opts.Attachments.OnAttachmentsChange = func() { changes++ }
+			f.onSubmit = func(e composer.SubmitEvent) { sent = e }
+			f.remount()
+			shown.Set(false)
+			f.Frame()
+			if !f.state.SelectDraftSlot(1) {
+				t.Fatal("switch")
+			}
+			shown.Set(true)
+			f.Frame()
+			f.MustFocus("Message composer")
+			f.Type("B")
+			f.Key(ui.Cmd, ui.KeyEnter)
+			if changes != 1 || sent.Text != "B" || len(sent.Attachments) != 0 {
+				t.Fatalf("changes=%d sent=%+v", changes, sent)
+			}
+			if !f.state.SelectDraftSlot(0) || !files.HasItem("a") {
+				t.Fatal("missing original attachment")
+			}
+		})
 	}
 }
 
 func TestCheckoutLosesLateFileSource(t *testing.T) {
-	for _, op := range []string{"clear", "replace"} {
+	for _, op := range []string{"clear", "replace", "reused", "cleared"} {
 		t.Run(op, func(t *testing.T) {
 			f := newCompletionInputTest(t)
 			shown := ui.NewSignal(false)
 			files := dropzone.NewState()
 			t.Cleanup(files.Close)
+			if op == "reused" {
+				a := newCompletionInputTest(t)
+				a.opts.Attachments = composer.AttachmentOptions{Files: files, Enabled: prop.True}
+				a.remount()
+				a.opts.Attachments = composer.AttachmentOptions{}
+				a.remount()
+			}
+			if op == "cleared" {
+				files.Clear()
+			}
 			f.opts.Attachments = composer.AttachmentOptions{Files: files, Enabled: shown.Get}
 			f.remount()
 			if !f.state.CheckoutBlock(f.state.EnqueueBlock("original", nil, nil).ID) {

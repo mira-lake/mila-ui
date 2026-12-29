@@ -17,14 +17,15 @@ func init() {
 		s.observe()
 		return s.owner == owner
 	}
-	dropzonecore.BindDraft = func(source, rules any, done <-chan struct{}, actor func() (any, bool)) {
+	dropzonecore.BindDraft = func(source, rules any, done <-chan struct{}, actor func() (any, bool), releaseEmpty bool) {
 		s := source.(*State)
 		if r, _ := rules.(*Rules); r != nil {
 			s.configure(*r)
 		}
-		// Only the initial selection has no admitting action of its own.
-		if actor != nil && s.owner == nil && s.inputRevision == 0 {
+		if actor != nil && s.owner == nil {
 			s.owner, _ = actor()
+		} else if releaseEmpty && s.core.Len() == 0 {
+			s.owner = nil
 		}
 		s.bindDraft(done, actor)
 	}
@@ -34,8 +35,12 @@ func init() {
 		return source.(*State).pending(done, done == nil)
 	}
 	dropzonecore.DiscardDraft = func(source any, done <-chan struct{}) {
-		source.(*State).discardBatches(func(batch *asyncPreparedBatch) bool { return batch.draft == done })
+		source.(*State).discardDraft(done)
 	}
+}
+
+func (s *State) discardDraft(done <-chan struct{}) {
+	s.discardBatches(func(batch *asyncPreparedBatch) bool { return batch.draft == done })
 }
 
 func (s *State) bindDraft(done <-chan struct{}, actor func() (any, bool)) {

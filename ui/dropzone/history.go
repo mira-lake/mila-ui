@@ -97,7 +97,7 @@ func (s *State) prepareHistoryPreview(e dropzonecore.Entry) {
 		return
 	}
 	plan := pathPreparation{lease: lease}
-	s.startPreparation(ui.Current(), lease, BatchOptions{}, e.ID, func() ([]Candidate, string) {
+	s.startPreparation(ui.Current(), lease, BatchOptions{Done: s.draft}, e.ID, func() ([]Candidate, string) {
 		var bmp *ui.Bitmap
 		if len(e.Data) > 0 {
 			bmp = plan.decodeBytes(e.Data)
