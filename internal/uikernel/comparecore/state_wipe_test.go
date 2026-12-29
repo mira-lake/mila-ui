@@ -193,9 +193,11 @@ func TestStatePointerFlickCancelClickAndDoubleClick(t *testing.T) {
 	pos = dragEdit.NextPos
 	st.ApplyEdit(dragEdit)
 	st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerUp, X: 280})
-	flickEdit := st.ResolvePointer(comparecore.PointerStepInput{
+	release := comparecore.PointerStepInput{
 		RawPos: pos, Current: pos, Width: 400, DragVX: 1200, DragEnded: true, SpringDuration: testSpringDur,
-	})
+	}
+	reduced := st
+	flickEdit := st.ResolvePointer(release)
 	if !flickEdit.Pending || !flickEdit.WriteValue || flickEdit.NextPos != 1 || !flickEdit.FireChange || !flickEdit.FireCommit {
 		t.Fatalf("LTR flick right edit = %+v", flickEdit)
 	}
@@ -208,6 +210,14 @@ func TestStatePointerFlickCancelClickAndDoubleClick(t *testing.T) {
 	mp2 := st.PlanMotion(1, false)
 	if mp2.UseFlickVel {
 		t.Fatalf("flick velocity should only be emitted once, got %+v", mp2)
+	}
+
+	// A callback can turn reduced motion off between release and planning.
+	release.Reduced = true
+	instant := reduced.ResolvePointer(release)
+	reduced.ApplyEdit(instant)
+	if plan := reduced.PlanMotion(instant.NextPos, false); !plan.Jump || plan.Target != 1 {
+		t.Fatalf("reduced flick plan = %+v, want an immediate jump to 1", plan)
 	}
 
 	// 2. RTL flick leftward reveals Before (target 1.0) and flick back to drag origin

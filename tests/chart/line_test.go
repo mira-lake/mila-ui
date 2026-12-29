@@ -545,6 +545,9 @@ func TestLineChartRemovalDuringInspection(t *testing.T) {
 				if err := state.Replace(chart.LineChartSnapshot{}); err != nil {
 					t.Fatal(err)
 				}
+				if got := state.InspectedID(); got != "" {
+					t.Fatalf("inspected ID immediately after replacement = %q, want empty", got)
+				}
 			}
 		}})
 	}, 640, 450)

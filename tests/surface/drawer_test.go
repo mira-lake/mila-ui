@@ -67,6 +67,11 @@ func TestDrawerPresentationAndRetainedDraft(t *testing.T) {
 	if !tt.Focused("Open") {
 		t.Fatal("focus did not return")
 	}
+	tt.MustClick("Open")
+	tt.SettleMotion(2 * time.Second)
+	if configured != 2 {
+		t.Fatalf("Configure called %d times after remount, want 2", configured)
+	}
 }
 
 func TestDrawerEdgesAndFixedRegions(t *testing.T) {

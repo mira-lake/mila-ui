@@ -82,7 +82,7 @@ and shorten long text with an ellipsis. Tall readings scroll within the plot,
 and its accessible value gives the full reading. `OnInspect` reports a
 changed original point ID (empty clears). If `Replace` removes the inspected
 point inside `OnInspect`, read `InspectedID()` after the replacement to refresh
-external details. The chart skips the nested clear callback.
+external details. The chart skips the follow-up clear callback for that replacement.
 `OnActivate` reports a primary click
 or Enter on the inspected point. Holding Enter activates once. With no point
 under inspection, Enter passes to the host. The host decides whether to open

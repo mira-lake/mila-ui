@@ -1122,6 +1122,7 @@ func TestCompareReducedMotionKeepsFlickTarget(t *testing.T) {
 		changes := 0
 		h := testkit.New(t, func() {
 			compare.Compare(pos, compare.Options{
+				Label:    prop.Str("Flick compare"),
 				OnChange: func() { changes++ },
 				OnCommit: func() { commits = append(commits, pos.Peek()) },
 			}, func() {
@@ -1140,10 +1141,17 @@ func TestCompareReducedMotionKeepsFlickTarget(t *testing.T) {
 		if changes != 3 {
 			t.Fatalf("reduced=%t: got %d changes, want two moves and one flick", reduced, changes)
 		}
-		if reduced {
-			if got := h.Image().RGBAAt(390, 40); !colorNear(got, color.RGBA{20, 120, 220, 255}, 4) || h.Animating() || h.FrameRequested() {
-				t.Fatalf("reduced flick did not settle on release: pixel=%v animating=%v pending=%v", got, h.Animating(), h.FrameRequested())
+		if rail := h.MustAccessByRole(ui.RoleSlider, "Flick compare"); rail.Now != 100 || rail.Value != "100%" {
+			t.Fatalf("reduced=%t: slider on release reads %v (%q), want 100%%", reduced, rail.Now, rail.Value)
+		}
+		if !reduced {
+			if !h.Animating() {
+				t.Fatal("flick did not animate on release")
 			}
+			h.SettleMotion(2 * time.Second)
+		}
+		if got := h.Image().RGBAAt(390, 40); !colorNear(got, color.RGBA{20, 120, 220, 255}, 4) || h.Animating() || h.FrameRequested() {
+			t.Fatalf("reduced=%t: flick did not settle at the edge: pixel=%v animating=%v pending=%v", reduced, got, h.Animating(), h.FrameRequested())
 		}
 	}
 }
