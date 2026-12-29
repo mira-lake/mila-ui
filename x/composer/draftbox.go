@@ -90,6 +90,7 @@ func (k editorSlotKey) key() string {
 }
 
 type draftSlotRecord struct {
+	selection          composercore.DraftSelection
 	text               string
 	hasText            bool
 	runeLen            int
@@ -331,6 +332,7 @@ func (s *State) SelectDraftSlot(index int) bool {
 
 	s.tray.draftBox.slots[cur].fileStash.discard()
 	s.tray.draftBox.slots[cur] = draftSlotRecord{
+		selection:          s.draftSelection(),
 		text:               s.Text,
 		hasText:            strings.TrimSpace(s.Text) != "",
 		runeLen:            curRuneLen,
@@ -364,6 +366,7 @@ func (s *State) SelectDraftSlot(index int) bool {
 		nextHasFull = hasCanonicalFullTokens(next.refs)
 	}
 	s.setEditorDraftKnown(next.text, next.refs, nextRuneLen, nextHasFull)
+	s.restoreSelection(next.selection)
 	s.ed.selectedCommand = nil
 	s.comp.resetPopup()
 	s.att.attachmentAnchors = next.attachmentAnchors

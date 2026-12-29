@@ -106,8 +106,15 @@ type TurnBlock struct {
 	Batch    *BatchProgress
 }
 
+// DraftSelection stores canonical rune offsets independently of editor padding.
+type DraftSelection struct {
+	Start, End int
+	Known      bool
+}
+
 // DraftSnapshot holds the text, references, and attachments in the editor.
 type DraftSnapshot struct {
+	Selection             DraftSelection
 	Text                  string
 	References            []TrackedRef
 	Attachments           []QueuedAttachment

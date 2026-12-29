@@ -492,6 +492,23 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	return f.focused || chooser
 }
 
+func (s *State) preserveSelection() {
+	if !s.closed && s.ed.readSelection != nil && s.Text == s.ed.lastText {
+		s.setPendingSelection(s.TextSelection())
+	}
+}
+
+func (s *State) draftSelection() composercore.DraftSelection {
+	start, end := s.TextSelection()
+	return composercore.DraftSelection{Start: start, End: end, Known: true}
+}
+
+func (s *State) restoreSelection(sel composercore.DraftSelection) {
+	if sel.Known {
+		s.setPendingSelection(sel.Start, sel.End)
+	}
+}
+
 func (state *State) applyPendingSelection(editor *ui.TextAreaElement) {
 	if state.ed.hasPendingSel {
 		s0, s1 := state.ed.pillProj.CanonSelectionToDisplay(state.ed.pendingSelStart, state.ed.pendingSelEnd, state.ed.refs)
@@ -557,7 +574,9 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	})
 	state.ed.editorHandle = editor.Element
 	state.ed.readSelection = func() (int, int) {
-		if !editor.Valid() || b.editor != editor {
+		// The native range is still readable during cleanup after the element
+		// stops accepting input. Programmatic selection changes emit no signal.
+		if b.editor != editor {
 			return state.ed.lastSelStart, state.ed.lastSelEnd
 		}
 		a, z := editor.TextSelection()
@@ -578,6 +597,9 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		editor.OnTextKey(nil)
 		if b.editor == editor {
 			if state.ed.editorHandle == editor.Element {
+				if slot == state.editorSlotKey() {
+					state.preserveSelection()
+				}
 				state.ed.applyLineBounds = nil
 				state.ed.readSelection = nil
 			}

@@ -334,6 +334,7 @@ func Composer(state *State, o Options) ui.Element {
 			if st.changes != changes {
 				return
 			}
+			st.preserveSelection()
 			st.canInteract = nil
 			st.deferAnchors = nil
 			st.changes = nil
@@ -346,6 +347,8 @@ func Composer(state *State, o Options) ui.Element {
 			}
 		})
 
+		// A replacement can mount before the old editor runs cleanup.
+		st.preserveSelection()
 		st.changes = changes
 		st.mountedOptions = &b.o
 		st.queueChanges = ui.NewSignal(uint64(0))

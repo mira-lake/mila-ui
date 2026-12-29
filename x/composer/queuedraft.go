@@ -321,7 +321,8 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 		attachments = append(attachments, queuedPaste(paste))
 	}
 	return composercore.DraftSnapshot{
-		Text: s.Text, References: composercore.CloneTrackedRefs(s.ed.refs),
+		Selection: s.draftSelection(),
+		Text:      s.Text, References: composercore.CloneTrackedRefs(s.ed.refs),
 		Attachments: toCoreAttachments(attachments), ExcludedAttachmentIDs: excluded,
 	}, fileStash, true
 }
@@ -457,6 +458,7 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 	s.invalidateAttachmentViewer()
 	refs := composercore.ValidateRefs(snap.Text, snap.References)
 	s.replaceDraft(snap.Text, refs)
+	s.restoreSelection(snap.Selection)
 	for id := range s.att.attachmentAnchors {
 		s.observeAttachmentID(id)
 	}
