@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestAutoDrive(t *testing.T) {
@@ -135,5 +136,104 @@ func TestPreloadedPOSIX(t *testing.T) {
 				t.Errorf("expected existing child, got %+v", got)
 			}
 		})
+	}
+}
+
+func TestAutoStyleNavigation(t *testing.T) {
+	for _, tc := range []struct{ name, start, target, home, shortcut, want string }{
+		{"relative", `C:\work`, "sub", `C:\Users`, "", "sub"},
+		{"nested", `C:\work`, "sub/dir", "", "", `sub\dir`},
+		{"shortcut", `C:\work`, "sub/dir", "", `D:\other`, `sub\dir`},
+		{"root", `C:\work`, "/tmp/new", `C:\Users`, "", "/tmp/new"},
+		{"home", `C:\work`, "~/new", "", `D:\other`, "~/new"},
+		{"initial", "sub", "", `C:\Users`, "", "sub"},
+		{"initialNested", "sub/dir", "", "", `D:\other`, `sub\dir`},
+		{"initialRoot", "/work", "", `C:\Users`, "", "/work"},
+		{"initialHome", "", "", "/home", `C:\other`, "/home"},
+		{"initialDrive", "C:/temp", "", "/home", "", `C:\temp`},
+		{"neutralAfterRoot", "/work", "sub/dir", `C:\Users`, "", "sub/dir"},
+	} {
+		methods := []string{"SetPath", "Navigate"}
+		if tc.target == "" {
+			methods = []string{"mount"}
+		}
+		for _, method := range methods {
+			t.Run(tc.name+"/"+method, func(t *testing.T) {
+				st := pathpicker.NewState(tc.start)
+				defer st.Close()
+				var loads []string
+				var events []pathpicker.ConfirmEvent
+				o := pathpicker.Options{HomePath: prop.Str(tc.home), OnLoadDirectory: func(r pathpicker.LoadRequest) {
+					loads = append(loads, r.Path)
+					if !st.ApplyDirectoryResult(pathpicker.DirectoryResult{RequestID: r.RequestID, Path: r.Path, Status: pathpicker.LoadReady}) {
+						t.Fatalf("rejected %q", r.Path)
+					}
+				}, OnConfirm: func(e pathpicker.ConfirmEvent) { events = append(events, e) }}
+				if tc.shortcut != "" {
+					o.Shortcuts = func() []pathpicker.Place { return []pathpicker.Place{{Path: tc.shortcut}} }
+				}
+				h := testkit.NewDeferred(t, func() { pathpicker.Browser(st, o) }, 900, 680)
+				if method != "mount" {
+					loads = nil
+					if method == "Navigate" {
+						st.Navigate(tc.target, o.OnLoadDirectory)
+					} else {
+						st.SetPath(tc.target)
+					}
+				}
+				h.Frame()
+				h.MustClickRole(ui.RoleComboBox, "")
+				h.Key(0, ui.KeyEnter)
+				h.Frame()
+				if !slices.Equal(loads, []string{tc.want}) || st.CurrentPath() != tc.want || len(events) != 1 || events[0].Path != tc.want || !events[0].IsDir {
+					t.Errorf("want %q: loads=%q current=%q confirmed=%+v", tc.want, loads, st.CurrentPath(), events)
+				}
+			})
+		}
+	}
+}
+
+func TestAutoStylePlaceJump(t *testing.T) {
+	for _, source := range []string{"favorite", "recent"} {
+		for _, surface := range []string{"browser", "input"} {
+			t.Run(source+"/"+surface, func(t *testing.T) {
+				st := pathpicker.NewState("/work")
+				defer st.Close()
+				var loads []string
+				var got []pathpicker.ConfirmEvent
+				places := func() []pathpicker.Place { return []pathpicker.Place{{Label: "Target", Path: "C:/temp"}} }
+				o := pathpicker.Options{OnLoadDirectory: func(r pathpicker.LoadRequest) {
+					loads = append(loads, r.Path)
+					st.ApplyDirectoryResult(pathpicker.DirectoryResult{RequestID: r.RequestID, Path: r.Path, Status: pathpicker.LoadReady})
+				}, OnConfirm: func(e pathpicker.ConfirmEvent) { got = append(got, e) }}
+				if source == "favorite" {
+					o.Favorites = places
+				} else {
+					o.Recent = places
+				}
+				value := ui.NewSignal("")
+				h := testkit.NewDeferred(t, func() {
+					if surface == "browser" {
+						pathpicker.Browser(st, o)
+					} else {
+						pathpicker.PathInput(value, st, pathpicker.InputOptions{Options: o})
+					}
+				}, 900, 680)
+				if surface == "input" {
+					h.MustClickRole(ui.RoleComboBox, "")
+					h.Frame()
+				}
+				loads = nil
+				h.MustClickRole(ui.RoleButton, "Target")
+				h.Frame()
+				current, requested := st.CurrentPath(), slices.Clone(loads)
+				h.Key(0, ui.KeyEnter)
+				h.Frame()
+				const want = `C:\temp`
+				if !slices.Equal(requested, []string{want}) || current != want || len(got) != 1 || got[0].Path != want {
+					t.Errorf("loads=%q current=%q confirmed=%+v", requested, current, got)
+				}
+			})
+		}
 	}
 }
