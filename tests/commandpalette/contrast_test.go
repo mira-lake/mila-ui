@@ -57,3 +57,27 @@ func allPresetAppearances() []theme.AppearanceOptions {
 	}
 	return options
 }
+
+func TestPaletteHoverKeepsSecondaryKeycapMuted(t *testing.T) {
+	state := commandpalette.NewState()
+	state.Open.Set(true)
+	h := testkit.New(t, func() {
+		commandpalette.Palette(state, []commandpalette.Item{{ID: "a", Label: "Alpha", Shortcut: []string{"A"}}, {ID: "b", Label: "Beta", Shortcut: []string{"B"}}}, commandpalette.Options{})
+	}, testkit.WithSize(600, 400), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}), testkit.WithReduceMotion(true))
+	cap := h.MustFind("B")
+	sample := func() uint8 {
+		img := h.Image()
+		var peak uint8
+		for y := int(cap.Y); y < int(cap.Y+cap.H); y++ {
+			for x := int(cap.X); x < int(cap.X+cap.W); x++ {
+				peak = max(peak, img.RGBAAt(x, y).R)
+			}
+		}
+		return peak
+	}
+	before := sample()
+	h.MoveTo(ui.Point{X: cap.X, Y: cap.Y + cap.H/2})
+	if after := sample(); after > before+40 {
+		t.Fatalf("hover inverted unselected shortcut: %d to %d", before, after)
+	}
+}
