@@ -165,18 +165,14 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 			root.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	}
-	// Native task rows can survive a source replacement. Record each press
-	// on the view because the native checkbox owns its click handler.
-	tasks := m.d.st.Native.OnTask != nil
+	// Native links and task rows can survive a source replacement.
+	// Their click handlers belong to the native view.
 	var pointer, space uint64
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
 			view.selection = ""
 		}
-		if !tasks {
-			return
-		}
-		view.taskRelease = 0
+		view.actionRelease = 0
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
@@ -184,7 +180,7 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 			}
 		case ui.InputPointerUp:
 			if ev.Button == 0 {
-				view.taskRelease, pointer = pointer, 0
+				view.actionRelease, pointer = pointer, 0
 			}
 		case ui.InputKeyDown:
 			if ev.Key == ui.KeySpace && !ev.Repeat {
@@ -192,11 +188,11 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 			}
 		case ui.InputKeyUp:
 			if ev.Key == ui.KeySpace {
-				view.taskRelease, space = space, 0
+				view.actionRelease, space = space, 0
 			}
 		}
-		if view.taskRelease != 0 {
-			m.d.c.Post(func() { view.taskRelease = 0 })
+		if view.actionRelease != 0 {
+			m.d.c.Post(func() { view.actionRelease = 0 })
 		}
 	})
 }
@@ -221,16 +217,19 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 	viewOpts.CodeLink = freezeResolver(m.gate, viewOpts.CodeLink)
 	viewOpts.LinkIcon = m.gate.inlineObject(viewOpts.LinkIcon)
 	viewOpts.InlineMath = m.gate.inlineObject(viewOpts.InlineMath)
+	canActivate := func() bool {
+		stamp := m.view.actionRelease
+		return !m.d.dis.sync() && m.gate.alive && (stamp == 0 || stamp == m.guards.actionStamp())
+	}
 	if task := viewOpts.OnTask; task != nil {
 		viewOpts.OnTask = func(line int, checked bool) {
-			stamp := m.view.taskRelease
-			if !m.d.dis.sync() && m.gate.alive && (stamp == 0 || stamp == m.guards.actionStamp()) {
+			if canActivate() {
 				task(st.sourceLine(line), checked)
 			}
 		}
 	}
 	viewOpts.OnLink = func(dest string) bool {
-		if m.d.dis.sync() || !m.gate.alive {
+		if !canActivate() {
 			return true
 		}
 		if links != nil && links.FileLabel(dest) != "" {
