@@ -43,8 +43,7 @@ func commitItem(id string, sig *ui.Signal[bool], inline ui.Element, onClick func
 type rowPress struct {
 	menu     *overflowMenu
 	disabled ui.Reader[bool]
-	suppress *ui.Signal[bool]
-	branch   bool
+	branch   *ui.MenuParts
 }
 
 // Independent holds feed one synchronous native click. The zero target
@@ -96,7 +95,7 @@ func (s *activation) key(c *ui.Context, ev ui.InputEvent, snapshot func() itemTa
 func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onAction func(string), available func() bool, pressed *ui.Signal[bool], toggle bool, row *rowPress) {
 	var state activation
 	var captured, awaitingRelease bool
-	leaf := row == nil || !row.branch
+	leaf := row == nil || row.branch == nil
 	snapshot := func() itemTarget { return targetOf(readers.UntrackValue(readItem)) }
 	stopPointer := func() {
 		state.pointer = itemTarget{}
@@ -124,10 +123,55 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 			return sig
 		}, cancel)
 	}
+	var spaceHeld bool
 	elem.OnFocus(func(in bool) {
 		if !in {
+			spaceHeld = false
 			cancel()
 		}
+	})
+	// Native selection runs before OnClick. A later input can reopen the
+	// branch before the posted cleanup of the rejected release runs.
+	var click func()
+	var suspended bool
+	var generation uint64
+	restore := func() {
+		if suspended && elem.Valid() {
+			suspended = false
+			elem.OnClick(click)
+		}
+	}
+	suspend := func() {
+		suspended = true
+		generation++
+		gen := generation
+		elem.OnClick(nil)
+		c.Post(func() {
+			if !suspended || generation != gen || !elem.Valid() {
+				return
+			}
+			// Hover can open a branch after the release handler returns.
+			if !leaf {
+				row.branch.Close()
+			}
+			restore()
+		})
+	}
+	elem.OnKey(func(k ui.KeyEvent) bool {
+		restore()
+		if row != nil && k.Mods == 0 && k.Key == ui.KeySpace && !k.Repeat {
+			spaceHeld = true
+		}
+		if !k.Repeat || k.Mods != 0 {
+			return false
+		}
+		switch k.Key {
+		case ui.KeyEnter:
+			return !leaf || !state.enter.valid || state.enter != snapshot()
+		case ui.KeySpace:
+			return !leaf || !state.space.valid || state.space != snapshot()
+		}
+		return false
 	})
 	mount.ObserveInput(elem, func(ev ui.InputEvent) {
 		switch ev.Kind {
@@ -142,9 +186,22 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 				awaitingRelease = false
 			}
 		case ui.InputKeyDown, ui.InputKeyUp:
-			if leaf {
-				state.key(c, ev, snapshot)
+			if !leaf {
+				return
 			}
+			if row != nil && ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace {
+				// Only a hold that survived focus changes can click on release.
+				held := spaceHeld
+				spaceHeld = false
+				if !held || !state.space.valid || state.space != snapshot() {
+					state.space = itemTarget{}
+					if held {
+						suspend()
+					}
+					return
+				}
+			}
+			state.key(c, ev, snapshot)
 		}
 	})
 	if row != nil {
@@ -163,6 +220,7 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 	elem.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			restore()
 			if row != nil && row.menu.activePress != nil {
 				row.menu.activePress.Set(false)
 				row.menu.activePress = nil
@@ -189,16 +247,11 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 				lost := row != nil && row.menu.activePress != pressed
 				if awaitingRelease || lost || !state.pointer.valid || !available() || state.pointer != snapshot() {
 					state.pointer = itemTarget{}
-					if row != nil {
-						row.suppress.Set(true)
-						c.Post(func() {
-							if elem.Valid() {
-								row.suppress.Set(false)
-							}
-						})
+					if row != nil && elem.Bounds().Contains(ev.Window) {
+						suspend()
 					}
 				}
-				if leaf {
+				if leaf && (row == nil || state.pointer.valid) {
 					state.prepare(c, state.pointer)
 				}
 			}
@@ -207,9 +260,10 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 		}
 	})
 	if !leaf {
+		click = func() {}
 		return
 	}
-	elem.OnClick(func() {
+	click = func() {
 		t := state.pending
 		state.pending = nil
 		if t == nil {
@@ -238,5 +292,6 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 			inline = elem
 		}
 		commitItem(it.ID, t.checked, inline, it.OnClick, onAction)
-	})
+	}
+	elem.OnClick(click)
 }

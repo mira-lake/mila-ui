@@ -632,3 +632,49 @@ func TestDropdownMenuReduceMotionPreservesCustomIconOnly(t *testing.T) {
 		t.Fatal("ReduceMotion branch altered custom IconOnly DropdownMenu trigger icon while open")
 	}
 }
+
+func TestMenuEnterOwnership(t *testing.T) {
+	for _, kind := range []string{"keep open", "dropdown", "action"} {
+		t.Run(kind, func(t *testing.T) {
+			st := menu.NewActionMenuState()
+			calls := 0
+			run := func(string) { calls++ }
+			keep := kind == "keep open"
+			h := testkit.New(t, func() {
+				if kind == "action" {
+					menu.ActionMenu(st, menu.ActionMenuOptions{
+						ObjectID: prop.Str("row"), TriggerLabel: prop.Str("Actions"),
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{{ID: "run", Label: "Run", OnInvoke: run}}
+						},
+					}, ui.Element{})
+					return
+				}
+				menu.DropdownMenu(st.Open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "run", Label: "Run", KeepOpen: keep}}}}, menu.Options{Label: prop.Str("Actions"), OnAction: run})
+			}, testkit.WithSize(480, 340), testkit.WithReduceMotion(true))
+			h.MustFocus("Actions")
+			h.Key(0, ui.KeyEnter)
+			h.MustFocus("Run")
+			h.KeyPress(0, ui.KeyEnter)
+			if keep {
+				h.KeyRepeat(0, ui.KeyEnter)
+				h.KeyRelease(0, ui.KeyEnter)
+			} else if !h.Focused("Actions") {
+				t.Fatal("trigger did not regain focus")
+			}
+			want := 1
+			if keep {
+				want++
+			}
+			h.KeyRepeat(0, ui.KeyEnter)
+			h.KeyRelease(0, ui.KeyEnter)
+			if calls != want || st.IsOpen() != keep {
+				t.Fatalf("repeat calls=%d open=%t", calls, st.IsOpen())
+			}
+			h.Key(0, ui.KeyEnter)
+			if !st.IsOpen() || (keep && calls != want+1) {
+				t.Fatal("fresh Enter lost")
+			}
+		})
+	}
+}

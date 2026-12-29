@@ -85,8 +85,7 @@ func (m *overflowMenu) row(
 			return readSpec().Disabled
 		})
 		target.row, target.disabled = row, isDis
-		suppressRelease := ui.NewSignal(false).OwnedWrite()
-		row.Disabled(func() bool { return isDis.Get() || suppressRelease.Get() })
+		row.Disabled(isDis.Get)
 		row.Busy(func() bool { return readEntry().Busy })
 		if keepOpen {
 			row.KeepOpen()
@@ -259,7 +258,7 @@ func (m *overflowMenu) row(
 		}
 		checkable := kind == toolbarcore.RowCheck
 		bindItemClick(m.c.Value(), row, readEntry, m.onAction, canChoose, pressedSig, checkable, &rowPress{
-			menu: m, disabled: isDis, suppress: suppressRelease, branch: subParts != nil,
+			menu: m, disabled: isDis, branch: subParts,
 		})
 
 		if subParts != nil {

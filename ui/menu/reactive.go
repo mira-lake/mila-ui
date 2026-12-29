@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -358,10 +359,16 @@ func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
 // entryPress shares the current press across the menu and its submenus.
 // A competing press can transfer capture without canceling the old row.
 type entryPress struct {
-	active *ui.Signal[bool]
+	active, enter, space, held *ui.Signal[bool]
 }
 
 func (p *entryPress) cancel(pressed *ui.Signal[bool]) {
+	if p.enter == pressed {
+		p.enter = nil
+	}
+	if p.space == pressed {
+		p.space = nil
+	}
 	if p.active == pressed {
 		p.active = nil
 		pressed.Set(false)
@@ -382,11 +389,13 @@ func (p *entryPress) watchTarget(pressed *ui.Signal[bool], read func() any) {
 
 func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], disabled ui.Reader[bool], click func()) {
 	c := ui.Current()
-	ui.OnCleanup(func() {
-		if p.active == pressed {
-			p.active = nil
+	blur := func() {
+		if p.held == pressed {
+			p.held = nil
 		}
-	})
+		p.cancel(pressed)
+	}
+	ui.OnCleanup(blur)
 	if disabled != nil {
 		ui.Watch(func() bool { return pressed.Get() && disabled.Get() }, func(off, _ bool) {
 			if off {
@@ -401,10 +410,54 @@ func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], disabled ui
 			item.OnClick(click)
 		}
 	}
+	suspend := func() {
+		// Native selection closes the popup before running OnClick.
+		suspended = true
+		item.OnClick(nil)
+		c.Post(restore)
+	}
 	item.OnClick(click)
+	item.OnFocus(func(in bool) {
+		if !in {
+			blur()
+		}
+	})
+	mount.ObserveInput(item, func(ev ui.InputEvent) {
+		if ev.Kind != ui.InputKeyUp {
+			return
+		}
+		switch ev.Key {
+		case ui.KeyEnter:
+			if p.enter == pressed {
+				p.enter = nil
+			}
+		case ui.KeySpace:
+			// Blur ends the native hold. Rebinding cancels only our target.
+			if p.held == pressed {
+				if p.space != pressed {
+					suspend()
+				}
+				p.space, p.held = nil, nil
+			}
+		}
+	})
 	// The next input may arrive before a posted restoration runs.
-	item.OnKey(func(ui.KeyEvent) bool {
+	item.OnKey(func(k ui.KeyEvent) bool {
 		restore()
+		if k.Mods == 0 {
+			switch k.Key {
+			case ui.KeyEnter:
+				if k.Repeat {
+					return p.enter != pressed
+				}
+				p.enter = pressed
+			case ui.KeySpace:
+				if k.Repeat {
+					return p.space != pressed
+				}
+				p.space, p.held = pressed, pressed
+			}
+		}
 		return false
 	})
 	item.OnPointer(func(ev ui.PointerEvent) {
@@ -428,12 +481,8 @@ func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], disabled ui
 				p.active = nil
 				pressed.Set(false)
 			}
-			if ev.Kind == ui.PointerRelease && ev.Button == 0 && !matched {
-				// Native selection closes the popup before running OnClick.
-				// Remove the click for this release so neither step runs.
-				suspended = true
-				item.OnClick(nil)
-				c.Post(restore)
+			if ev.Kind == ui.PointerRelease && ev.Button == 0 && !matched && item.Bounds().Contains(ev.Window) {
+				suspend()
 			}
 		}
 	})

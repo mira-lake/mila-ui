@@ -435,3 +435,29 @@ func TestActionMenuConfirmationEligibility(t *testing.T) {
 		t.Fatal("new opening retained old confirmation")
 	}
 }
+
+func TestMenuGroupSpaceTarget(t *testing.T) {
+	label := ui.NewSignal("Reset")
+	got := ""
+	h := testkit.New(t, func() {
+		menu.DropdownMenu(ui.NewSignal(true), func() []menu.MenuGroup {
+			name := label.Get()
+			return []menu.MenuGroup{{ID: "group", Label: "Group", ActionLabel: name, OnAction: func() { got = name }, Items: []menu.Entry{{ID: "other", Label: "Other"}}}}
+		}, menu.Options{Label: prop.Str("Actions")})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyHome)
+	if !h.Focused("Reset") {
+		t.Fatal("group action not focused")
+	}
+	h.KeyPress(0, ui.KeySpace)
+	label.Set("Clear")
+	h.Frame()
+	h.KeyRelease(0, ui.KeySpace)
+	if got != "" {
+		t.Fatalf("released on %q", got)
+	}
+	h.Key(0, ui.KeySpace)
+	if got != "Clear" {
+		t.Fatal("fresh Space failed")
+	}
+}

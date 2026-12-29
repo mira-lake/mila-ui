@@ -14,17 +14,14 @@ func TestBranchRowSkipsKeyMachineAndPrepare(t *testing.T) {
 	ui.TakeTurn(t)
 	var menu overflowMenu
 	disabled := ui.NewSignal(false)
-	suppress := ui.NewSignal(false)
 	pressed := ui.NewSignal(false)
 	reads := 0
-	var suppressSeen []bool
+	var clicks int
+	var branch ui.Element
 	var keyPosted, releasePosted bool
 	var tt *ui.Tester
 
 	tt = ui.NewTester(func() {
-		ui.Watch(suppress.Get, func(on, _ bool) {
-			suppressSeen = append(suppressSeen, on)
-		})
 		ui.Watch(pressed.Get, func(down, prev bool) {
 			if prev && !down && tt != nil {
 				releasePosted = tt.FrameRequested()
@@ -32,7 +29,8 @@ func TestBranchRowSkipsKeyMachineAndPrepare(t *testing.T) {
 		})
 		ui.Row().Style(s.Padding(12), s.Gap(8)).Children(func() {
 			ui.Button("Other").Style(s.Width(80), s.Height(34))
-			row := ui.Box().Focusable().Style(s.Width(120), s.Height(34)).Label("Branch")
+			row := ui.Box().Focusable().Style(s.Width(120), s.Height(34)).Label("Branch").OnClick(func() { clicks++ })
+			branch = row
 			row.OnKey(func(ui.KeyEvent) bool {
 				if tt != nil && tt.FrameRequested() {
 					keyPosted = true
@@ -45,8 +43,7 @@ func TestBranchRowSkipsKeyMachineAndPrepare(t *testing.T) {
 			}, nil, func() bool { return !disabled.Peek() }, pressed, false, &rowPress{
 				menu:     &menu,
 				disabled: disabled,
-				suppress: suppress,
-				branch:   true,
+				branch:   &ui.MenuParts{},
 			})
 		})
 	}, 320, 120)
@@ -74,8 +71,8 @@ func TestBranchRowSkipsKeyMachineAndPrepare(t *testing.T) {
 	pt := branchInfo.Bounds.Center()
 
 	// Valid pointer press and release should keep press tracking without scheduling prepare cleanup.
-	suppressSeen = nil
 	releasePosted = false
+	clicks = 0
 	tt.Press(pt, 0)
 	if !pressed.Peek() || menu.activePress != pressed {
 		t.Fatalf("branch press not armed: pressed=%v active=%v", pressed.Peek(), menu.activePress == pressed)
@@ -87,12 +84,11 @@ func TestBranchRowSkipsKeyMachineAndPrepare(t *testing.T) {
 	if releasePosted {
 		t.Fatal("valid branch release scheduled consumerless prepare cleanup")
 	}
-	if suppress.Peek() || len(suppressSeen) != 0 {
-		t.Fatalf("valid branch release unexpectedly suppressed: suppress=%v seen=%v", suppress.Peek(), suppressSeen)
+	if clicks != 1 {
+		t.Fatalf("valid branch clicks=%d", clicks)
 	}
 
 	// Blur during pointer press cancels active press and suppresses release.
-	suppressSeen = nil
 	tt.Press(pt, 0)
 	if !pressed.Peek() || menu.activePress != pressed {
 		t.Fatal("branch press before blur not armed")
@@ -104,12 +100,12 @@ func TestBranchRowSkipsKeyMachineAndPrepare(t *testing.T) {
 		t.Fatalf("blur did not cancel branch press: pressed=%v active=%v", pressed.Peek(), menu.activePress != nil)
 	}
 	tt.Release(pt)
-	if !slices.Contains(suppressSeen, true) || suppress.Peek() {
-		t.Fatalf("blur invalid release suppression failed: seen=%v final=%v", suppressSeen, suppress.Peek())
+	if clicks != 1 {
+		t.Fatalf("blur invalid release clicks=%d", clicks)
 	}
 
-	// Disabling during pointer press cancels active press and suppresses release.
-	suppressSeen = nil
+	// Reinstall the probe after the native branch handler was restored.
+	branch.OnClick(func() { clicks++ })
 	tt.Press(pt, 0)
 	if !pressed.Peek() || menu.activePress != pressed {
 		t.Fatal("branch press before disable not armed")
@@ -120,8 +116,8 @@ func TestBranchRowSkipsKeyMachineAndPrepare(t *testing.T) {
 		t.Fatalf("disable did not cancel branch press: pressed=%v active=%v", pressed.Peek(), menu.activePress != nil)
 	}
 	tt.Release(pt)
-	if !slices.Contains(suppressSeen, true) || suppress.Peek() {
-		t.Fatalf("disabled invalid release suppression failed: seen=%v final=%v", suppressSeen, suppress.Peek())
+	if clicks != 1 {
+		t.Fatalf("disabled invalid release clicks=%d", clicks)
 	}
 }
 
@@ -136,7 +132,6 @@ func TestClicklessSpaceReleaseAllowsFollowUpActivations(t *testing.T) {
 					sigB := ui.NewSignal(false)
 					currentSig := ui.NewSignal(sigA)
 					disabled := ui.NewSignal(false)
-					suppress := ui.NewSignal(false)
 					pressed := ui.NewSignal(false)
 					var menu overflowMenu
 					var calls []string
@@ -155,7 +150,7 @@ func TestClicklessSpaceReleaseAllowsFollowUpActivations(t *testing.T) {
 							})
 							var rp *rowPress
 							if placement == "overflow" {
-								rp = &rowPress{menu: &menu, disabled: disabled, suppress: suppress}
+								rp = &rowPress{menu: &menu, disabled: disabled}
 							}
 							bindItemClick(c, elem, func() Item {
 								it := Item{
@@ -222,5 +217,39 @@ func TestClicklessSpaceReleaseAllowsFollowUpActivations(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestDirectActivationOnUnownedSpaceUp(t *testing.T) {
+	ui.TakeTurn(t)
+	var menu overflowMenu
+	var post func(func())
+	var calls int
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		post = c.Post
+		ui.Row().Style(s.Padding(12), s.Gap(8)).Children(func() {
+			label := ui.Text("Direct").Style(s.Width(100), s.Height(34))
+			elem := ui.ButtonBase().Role(ui.RoleSwitch).Style(s.Width(100), s.Height(34)).LabelledBy(label)
+			bindItemClick(c, elem, func() Item {
+				return Item{ID: "sync", Label: "Sync", OnClick: func() { calls++ }}
+			}, nil, func() bool { return true }, ui.NewSignal(false), false, &rowPress{
+				menu: &menu, disabled: ui.NewSignal(false),
+			})
+		})
+	}, 320, 120)
+	defer tt.Close()
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.KeyPress(ui.Shift, ui.KeySpace)
+	pt, ok := tt.Find("Direct")
+	if !ok {
+		t.Fatal("missing label")
+	}
+	// A label activates its switch directly, before any posted click restoration.
+	post(func() { tt.ClickAt(pt.Center()) })
+	tt.KeyRelease(ui.Shift, ui.KeySpace)
+	if calls != 1 {
+		t.Fatalf("direct calls=%d", calls)
 	}
 }

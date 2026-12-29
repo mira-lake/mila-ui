@@ -1339,3 +1339,144 @@ func TestToolbarEnterRepeatRetainsTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestToolbarOpeningKeyDoesNotChoose(t *testing.T) {
+	for _, width := range []float32{260, 36} {
+		for _, branch := range []bool{true, false} {
+			if !branch && width == 260 {
+				continue
+			}
+			t.Run(fmt.Sprintf("%g/branch=%t", width, branch), func(t *testing.T) {
+				var st toolbar.State
+				var calls []string
+				item := toolbar.Item{ID: "run", Label: "Run"}
+				if branch {
+					item.Children = []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job"}}}}
+				}
+				h := testkit.New(t, func() {
+					toolbar.Toolbar(&st, []toolbar.Group{{Items: []toolbar.Item{item}}}, toolbar.Options{Width: width, MoreLabel: prop.Str("More"), OnAction: func(id string) { calls = append(calls, id) }})
+				}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+				h.Key(0, ui.KeyTab)
+				if width == 36 && branch {
+					h.Key(0, ui.KeyEnter)
+				}
+				h.KeyPress(0, ui.KeyEnter)
+				label := "Run"
+				if branch {
+					label = "Job"
+				}
+				mustAccess(t, h.Tester, ui.RoleMenuItem, label)
+				h.KeyRepeat(0, ui.KeyEnter)
+				h.KeyRelease(0, ui.KeyEnter)
+				if len(calls) != 0 || !h.Focused(label) {
+					t.Fatalf("repeat calls=%v, focused=%t", calls, h.Focused(label))
+				}
+				h.Key(0, ui.KeyEnter)
+				if len(calls) != 1 {
+					t.Fatalf("fresh Enter calls=%v", calls)
+				}
+			})
+		}
+	}
+}
+
+func TestToolbarSubmenuLeafDisabledOnClose(t *testing.T) {
+	var st toolbar.State
+	disabled := ui.NewSignal(false)
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Watch(st.IsMoreOpen, func(open, prev bool) {
+			if !open && prev {
+				disabled.Set(true)
+			}
+		})
+		toolbar.Toolbar(&st, func() []toolbar.Group {
+			return []toolbar.Group{{Items: []toolbar.Item{{ID: "run", Label: "Run", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job", Disabled: disabled.Get()}}}}}}}}
+		}, toolbar.Options{Width: 36, MoreLabel: prop.Str("More"), OnAction: func(string) { calls++ }})
+	}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
+	mustAccess(t, h.Tester, ui.RoleMenuItem, "Job")
+	h.Key(0, ui.KeyEnter)
+	if !disabled.Peek() || calls != 0 {
+		t.Fatalf("disabled=%t calls=%d", disabled.Peek(), calls)
+	}
+}
+
+func TestToolbarSubmenuPressLosesFocus(t *testing.T) {
+	calls := 0
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "run", Label: "Run", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job"}, {ID: "task", Label: "Task"}}}}}}}}, toolbar.Options{Width: 260, OnAction: func(string) { calls++ }})
+	}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+	h.MustClick("Run")
+	pt := mustAccess(t, h.Tester, ui.RoleMenuItem, "Job").Bounds.Center()
+	h.Press(pt, 0)
+	h.Key(0, ui.KeyDown)
+	if !h.Focused("Task") {
+		t.Fatal("focus did not move")
+	}
+	h.Release(pt)
+	if calls != 0 {
+		t.Fatal("unfocused command ran")
+	}
+}
+
+func TestToolbarCanceledReleaseKeepsMenuFocus(t *testing.T) {
+	for _, space := range []bool{true, false} {
+		t.Run(fmt.Sprintf("space=%t", space), func(t *testing.T) {
+			var st toolbar.State
+			current := ui.NewSignal(ui.NewSignal(false))
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(&st, func() []toolbar.Group {
+					return []toolbar.Group{{Items: []toolbar.Item{{ID: "sync", Label: "Sync", Checked: current.Get()}, {ID: "run", Label: "Run"}}}}
+				}, toolbar.Options{Width: 36, MoreLabel: prop.Str("More")})
+			}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
+			if space {
+				h.KeyPress(0, ui.KeySpace)
+				current.Set(ui.NewSignal(false))
+				h.Frame()
+				h.KeyRelease(0, ui.KeySpace)
+			} else {
+				pt := mustAccess(t, h.Tester, ui.RoleMenuItemCheckBox, "Sync").Bounds.Center()
+				h.Press(pt, 0)
+				out := ui.Point{X: 470, Y: 300}
+				h.MoveTo(out)
+				h.Release(out)
+			}
+			if !st.IsMoreOpen() || !h.Focused("Sync") {
+				t.Fatalf("open=%t focused=%t", st.IsMoreOpen(), h.Focused("Sync"))
+			}
+			h.Key(0, ui.KeyDown)
+			if !h.Focused("Run") {
+				t.Fatal("navigation lost")
+			}
+		})
+	}
+}
+
+func TestToolbarReopenBranchBeforeReleaseCleanup(t *testing.T) {
+	var post func(func())
+	h := testkit.New(t, func() {
+		post = ui.Current().Post
+		toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
+			{ID: "tools", Label: "Tools", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job"}}}}},
+			{ID: "other", Label: "Other"},
+		}}}, toolbar.Options{Width: 36, MoreLabel: prop.Str("More"), OnAction: func(string) {}})
+	}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	pt := h.MustFind("Tools").Center()
+	h.Press(pt, 0)
+	h.MustFocus("Other")
+	post(func() {
+		h.ClickAt(pt)
+	})
+	h.Release(pt)
+	h.Frame()
+	if !h.Focused("Job") {
+		t.Fatal("old release closed new submenu")
+	}
+}

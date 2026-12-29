@@ -258,8 +258,10 @@ func buildItemPopup(
 		var level func(groups []menu.MenuGroup, levelID uint64, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain, searchable bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup], bool)
 		level = func(groups []menu.MenuGroup, levelID uint64, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain, searchable bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup], bool) {
 			curLvl := &menuGroupLevel{groups: groups}
+			// Even the first level crosses a native close before dispatch, so
+			// every leaf needs its path and binding preserved for validation.
 			projectedLvl, branches, levelCloned := toolbarcore.ProjectSubmenuLevel(
-				&proj, levelID, rootLvl, curLvl, prefix, levelID != 0, hasDispatch, available,
+				&proj, levelID, rootLvl, curLvl, prefix, true, hasDispatch, available,
 			)
 			projected := projectedLvl.(*menuGroupLevel).groups
 			if levelCloned {

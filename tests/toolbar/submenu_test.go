@@ -1068,3 +1068,49 @@ func TestToolbarSearchMeasuresDescendants(t *testing.T) {
 		t.Fatalf("search width short=%g long=%g", short, long)
 	}
 }
+
+func TestToolbarSubmenuRepeatAfterRebind(t *testing.T) {
+	old, next := ui.NewSignal(false), ui.NewSignal(false)
+	items := []menu.Entry{{ID: "flag", Label: "Flag", Checked: old, KeepOpen: true}}
+	groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+	tt, update, calls := openUpdatingMenu(t, groups, 420)
+	tt.Key(0, ui.KeyHome)
+	tt.KeyPress(0, ui.KeyEnter)
+	if !old.Peek() {
+		t.Fatal("initial Enter failed")
+	}
+	items[0].Checked = next
+	update()
+	tt.KeyRepeat(0, ui.KeyEnter)
+	tt.KeyRelease(0, ui.KeyEnter)
+	if next.Peek() || len(*calls) != 1 {
+		t.Fatalf("replacement activated, calls=%v", *calls)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !next.Peek() {
+		t.Fatal("fresh Enter failed")
+	}
+}
+
+func BenchmarkToolbarLargeSubmenuOpen(b *testing.B) {
+	for _, count := range []int{100, 500, 1000} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			entries := make([]menu.Entry, count)
+			for i := range entries {
+				label := fmt.Sprintf("Action %d", i)
+				entries[i] = menu.Entry{ID: label, Label: label}
+			}
+			groups := []toolbar.Group{{Items: []toolbar.Item{{ID: "tools", Label: "Tools", Children: []menu.MenuGroup{{Items: entries}}}}}}
+			h := testkit.New(b, func() {
+				toolbar.Toolbar(nil, groups, toolbar.Options{Width: 36, OnAction: func(string) {}})
+			}, testkit.WithSize(850, 450), testkit.WithReduceMotion(true))
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
+			b.ReportAllocs()
+			for b.Loop() {
+				h.Key(0, ui.KeyRight)
+				h.Key(0, ui.KeyLeft)
+			}
+		})
+	}
+}

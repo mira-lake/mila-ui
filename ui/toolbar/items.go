@@ -163,6 +163,9 @@ func guardMenuTrigger(trig ui.Element, canOpen func() bool, block func()) {
 		}
 	})
 	trig.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods == 0 && k.Repeat && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) {
+			return true
+		}
 		return k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace || k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !canOpen()
 	})
 	trig.OnPointer(func(ev ui.PointerEvent) {

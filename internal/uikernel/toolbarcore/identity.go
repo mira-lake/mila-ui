@@ -505,12 +505,13 @@ func canDispatchGroupAction(ancestorDisabled, hasActionLabel, hasOnAction bool) 
 // leaves inside any cloned level carry immutable MenuPaths so clearing or
 // mutating sibling groups is rejected on dispatch. Unmodified levels share
 // the original slices with zero clones and zero entry value copies.
+// projectLeaves forces path validation even for plain named commands.
 func ProjectSubmenuLevel(
 	proj *SubmenuActionProjection,
 	levelID uint64,
 	rootGroups, groups SubmenuLevel,
 	prefix MenuPath,
-	ancestorCloned, hasDispatch bool,
+	projectLeaves, hasDispatch bool,
 	available func() bool,
 ) (projected SubmenuLevel, branches BranchStepTable, levelCloned bool) {
 	if proj == nil || groups == nil {
@@ -533,7 +534,7 @@ func ProjectSubmenuLevel(
 				continue
 			}
 			hasLeaves = true
-			if !leafNeedsProjection {
+			if !projectLeaves && !leafNeedsProjection {
 				binding, _ := groups.EntryTarget(gi, i)
 				id := groups.EntryID(gi, i)
 				if binding != nil || id == "" || strings.HasPrefix(id, "\x00") || (!groups.EntryDisabled(gi, i) && !hasDispatch) {
@@ -542,7 +543,7 @@ func ProjectSubmenuLevel(
 			}
 		}
 	}
-	levelNeedsClone := hasGroupAction || (!ancestorCloned && hasBranches) || (hasLeaves && (ancestorCloned || hasBranches || leafNeedsProjection))
+	levelNeedsClone := hasGroupAction || (levelID == 0 && hasBranches) || (hasLeaves && (projectLeaves || hasBranches || leafNeedsProjection))
 	if !levelNeedsClone && !hasBranches {
 		if len(proj.levels) > 0 {
 			proj.pruneLevelContents(levelID)

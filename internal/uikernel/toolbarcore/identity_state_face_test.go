@@ -745,3 +745,13 @@ func TestIdentityAndStateHotPathsZeroAllocs(t *testing.T) {
 		t.Fatalf("State hot path allocated %.2f allocs/op, want 0", allocs)
 	}
 }
+
+func TestProjectedBranchRootOwnsCoordinates(t *testing.T) {
+	var proj SubmenuActionProjection
+	root := &testMenuLevel{groups: []testMenuGroup{{items: []testMenuEntry{{id: "tools", children: []testMenuGroup{{id: "child"}}}}}}}
+	level, _, _ := ProjectSubmenuLevel(&proj, 0, root, root, MenuPath{}, true, true, nil)
+	root.groups[0].items[0].id = "replacement"
+	if level.EntryID(0, 0) != "tools" {
+		t.Fatal("host edit changed projected branch coordinates")
+	}
+}
