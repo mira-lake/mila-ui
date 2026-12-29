@@ -114,9 +114,9 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 	var preedit *overlay.PreeditTracker
 
 	row = ui.Row().
-		Style(s.Grow(1), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).
-		Disabled(func() bool { return rt.offscreenOrHidden() }).
-		DimDisabled(false)
+		Style(s.Grow(1), s.MinWidth(0), s.Gap(4), s.Align(s.Center))
+	edInView := row.InView(ui.InViewOptions{})
+	row.Disabled(func() bool { return rt.offscreenOrHidden() || !edInView.Get() }).DimDisabled(false)
 
 	row.Children(func() {
 		hub := overlay.NewInputHub()
@@ -200,7 +200,6 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 
 	// Track editor focus within and visibility so focus lands once visible and
 	// returns cleanly to the tree when the draft ends.
-	edInView := row.InView(ui.InViewOptions{})
 	ui.Watch(func() bool {
 		return row.FocusWithin()
 	}, func(foc, _ bool) {

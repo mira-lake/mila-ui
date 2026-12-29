@@ -308,3 +308,66 @@ func TestSharedDraftUndoWithDisabledSibling(t *testing.T) {
 		t.Fatalf("undo submitted %q", renamed)
 	}
 }
+
+func TestOffscreenRenameSkipsTab(t *testing.T) {
+	st := sharedOutline()
+	h := testkit.New(t, func() {
+		filetree.FileTree(st, filetree.Options{HideHeader: true, Height: 180, OnAction: func(filetree.FileTreeActionRequest) { t.Error("submitted invisible draft") }})
+		ui.Button("After")
+	}, testkit.WithSize(340, 240), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.ClickAt(ui.Point{X: 100, Y: 14})
+	h.Key(0, ui.KeyF2)
+	h.Frame()
+	if !h.Focused("Name") {
+		t.Fatal("missing editor focus")
+	}
+	h.Key(ui.Shift, ui.KeyTab)
+	h.Key(0, ui.KeyEnd)
+	h.Advance(time.Second)
+	if firstOutlineFile(t, h, 0) == st.Nodes[0].Name {
+		t.Fatal("row did not scroll away")
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
+		t.Errorf("Tab missed After, focused Name=%v", h.Focused("Name"))
+	}
+	h.Type("unseen")
+	h.Key(0, ui.KeyEnter)
+}
+
+func TestScrolledRenameReleasesInput(t *testing.T) {
+	st := sharedOutline()
+	var name string
+	h := testkit.New(t, func() {
+		filetree.FileTree(st, filetree.Options{HideHeader: true, Height: 180, OnAction: func(q filetree.FileTreeActionRequest) { name = q.Name }})
+	}, testkit.WithSize(340, 240), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.ClickAt(ui.Point{X: 100, Y: 14})
+	h.Key(0, ui.KeyF2)
+	h.Frame()
+	if !h.Focused("Name") {
+		t.Fatal("missing editor focus")
+	}
+	h.Type("draft")
+	h.Scroll(ui.Point{X: 120, Y: 120}, 0, 620)
+	h.Advance(time.Second)
+	if firstOutlineFile(t, h, 0) == st.Nodes[0].Name {
+		t.Fatal("row did not scroll away")
+	}
+	if h.Focused("Name") {
+		t.Error("hidden editor retained focus")
+	}
+	h.Type("unseen")
+	h.Key(0, ui.KeyEnter)
+	if name != "" {
+		t.Fatalf("submitted hidden name %q", name)
+	}
+	h.Scroll(ui.Point{X: 120, Y: 120}, 0, -620)
+	h.Advance(time.Second)
+	h.MustFocus("Name")
+	h.Key(0, ui.KeyEnter)
+	if name != "draft.txt" {
+		t.Fatalf("submitted restored name %q", name)
+	}
+}
