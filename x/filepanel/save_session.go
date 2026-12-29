@@ -298,7 +298,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		}
 		// Only a receipt can have exposed the provisional selection deletion.
 		if hadReceipt && p.onSaved != nil {
-			if q.dirty() {
+			if q.dirty() || q.pendingOverwrite() {
 				p.notify(q, a.reader(KindMarkdown))
 			} else if q.hostDraft != nil {
 				p.notify(q, nil)

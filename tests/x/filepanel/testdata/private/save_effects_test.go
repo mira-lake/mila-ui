@@ -182,10 +182,25 @@ func TestFailedFollowupReattachesCleanSession(t *testing.T) {
 	w.onSend = func() { w.reopen("1", "A"); w.replies[1]("", context.Canceled) }
 	w.replies[0]("", context.Canceled)
 	w.Frame()
-	w.check(t, "draft B", "save B@1", "draft nil", "save A@1")
+	w.check(t, "draft B", "save B@1", "draft A", "draft nil", "save A@1")
 	if w.state.save.queue != q || !q.failed || q.flight != nil || w.state.Code.Buffer.String() != "A" || w.state.HasUnsavedChanges("doc.go") {
 		t.Fatal("outer failure retired the reattached session")
 	}
+}
+
+func TestFailedWriteKeepsEditedFollowup(t *testing.T) {
+	w := openEffectPanel(t, true)
+	w.Key(ui.Cmd, ui.KeyZ)
+	w.Key(ui.Cmd, ui.KeyA)
+	w.Type("C")
+	w.Frame()
+	w.away()
+	w.replies[0]("", context.Canceled)
+	w.Frame()
+	w.check(t, "draft B", "save B@1", "draft A", "draft C", "save C@1")
+	w.replies[1]("2", nil)
+	w.Frame()
+	w.check(t, "draft B", "save B@1", "draft A", "draft C", "save C@1", "draft nil")
 }
 
 func TestDueSaveReportsDraftInOrder(t *testing.T) {

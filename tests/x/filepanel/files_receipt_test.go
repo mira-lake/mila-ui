@@ -193,8 +193,8 @@ func checkDraftAfterSave(t *testing.T, mode, scenario string) {
 		retained, saved = "B", "BC"
 	} else {
 		tt.Key(ui.Cmd, ui.KeyZ)
-		if saves != 1 || draft != nil {
-			t.Fatal("returning to the initial text should clear the draft")
+		if saves != 1 || draft == nil || draft() != initial || !state.HasUnsavedChanges(path) {
+			t.Fatal("undo must retain the initial text while the write is pending")
 		}
 	}
 	if scenario == "composing" {

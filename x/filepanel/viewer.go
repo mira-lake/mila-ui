@@ -157,7 +157,7 @@ func (o *Options) reportEdit(p *savePipeline, path string, dirty bool, text stri
 	}
 	if o.OnDraftChange != nil {
 		var read func() string
-		if dirty {
+		if dirty || q.pendingOverwrite() {
 			if buf != nil && o.OnChange == nil {
 				read = saveAttempt{code: buf.Snapshot()}.reader(KindCode)
 			} else {

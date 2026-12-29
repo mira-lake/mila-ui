@@ -409,6 +409,9 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 
 func (p *savePipeline) finish(q *saveSession, revision string, err error, send saveHandler, loading bool) {
 	f := q.flight
+	// Undo already handed the host the previous baseline. A successful
+	// write changes its saved status without changing the reader.
+	undo := err == nil && q.hostDraft != nil && !q.dirty() && q.pendingOverwrite()
 	q.flight = nil
 	current := !q.reload && q.base == f.base
 	ok := err == nil && current
@@ -423,7 +426,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		owner, base := q.editor, q.base
 		// A dirty observer may switch tabs before finish returns. Queue the
 		// release now so a newer draft can replace it or Reset can cancel it.
-		if owner != nil && q.hostDraft != nil && p.onSaved != nil {
+		if !undo && owner != nil && q.hostDraft != nil && p.onSaved != nil {
 			p.notify(q, nil)
 		}
 		readers.Untrack(func() { q.markSaved(&f.saveAttempt) })
@@ -462,6 +465,10 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 			if !dirty {
 				f.queued = noSave
 			}
+		} else if current && err != nil && !dirty && q.hostDraft != nil {
+			// The failed write left storage unchanged. A queued retry
+			// below can only submit the same committed text.
+			p.notify(q, nil)
 		}
 		if !same && f.queued == explicitSave && !q.paused() && loading {
 			q.waitingExplicit = true
@@ -499,7 +506,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		p.target = q.key
 	}
 	p.refresh(q)
-	if ok {
+	if ok && !q.reload && (!undo || q.richReceipt != nil) {
 		p.notify(q, draft)
 	}
 }
