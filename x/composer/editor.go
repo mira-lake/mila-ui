@@ -53,7 +53,7 @@ func (s *State) invalidateDisplaySync() {
 }
 
 func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.TrackedRef, redo bool) {
-	if s == nil || text == "" || len(refs) == 0 {
+	if s == nil || text == "" || len(refs) == 0 && (display == "" || display == text) {
 		return
 	}
 	if display == "" {
@@ -240,7 +240,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 		state.clearRedoRefArchive()
 	}
 	if before.history && state.restoreArchivedDisplaySnapshot(rawDisplay, before.redo) {
-		if len(beforeRefs) > 0 && (prevText != state.Text || prevDisplay != rawDisplay) {
+		if prevText != state.Text || prevDisplay != rawDisplay {
 			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs, !before.redo)
 		}
 		if dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs); len(dropped) > 0 {
@@ -263,6 +263,10 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 			o.OnTextChange(state.Text)
 		}
 		return
+	}
+	// A verbatim wrapper has display padding but no tracked reference.
+	if o.verbatimWrap && len(beforeRefs) == 0 && state.ed.pillProj.HasPads && len(rawDisplay) < len(prevDisplay) {
+		state.archiveRefsSnapshot(prevText, prevDisplay, nil, before.history && !before.redo)
 	}
 	var decoded string
 	var caretStart int
@@ -404,6 +408,28 @@ func (b *composerBinding) copyPillSelection(k ui.TextKey, write func(string), ed
 		b.cut(editor, lo, hi)
 	}
 	return true
+}
+
+// A system command continues to the native editor after observation. Leave
+// no selected display padding for it to write over the canonical clipboard,
+// and restore a copied selection before the next input or posted callback.
+func (b *composerBinding) menuClipboard(editor *ui.TextAreaElement, command string, lo, hi int) func() {
+	st := b.state
+	if command == "copy" || !readers.PeekBool(b.o.ReadOnly) {
+		b.ctx.WriteClipboard(st.ed.pillProj.SliceCanonical(lo, hi))
+		if command == "cut" {
+			st.dismissDraftPreview()
+			b.cut(editor, lo, hi)
+			return nil
+		}
+	}
+	editor.SetTextSelection(lo, lo)
+	text, rev := st.Text, st.ed.draftRevision
+	return func() {
+		if b.current() && b.editor == editor && st.Text == text && st.ed.draftRevision == rev {
+			editor.SetTextSelection(lo, hi)
+		}
+	}
 }
 
 // readEditor reconciles host replacements, native edits and inline projections
@@ -594,13 +620,21 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	var pending folderEdit
 	var repeated bool
 	var suppressPillHover func()
+	var restoreCopySelection func()
 	hub := overlay.NewInputHub()
 	mount.ObserveInput(wrap, func(ev ui.InputEvent) { hub.Dispatch(ev) })
 	// Native commands cancel our preedit even when compose and command
 	// arrive before a frame can publish the intermediate marked range.
 	source := overlay.TrackEditSourceOn(editor.Element, hub, func(ev ui.InputEvent, _ bool, direct bool) {
-		// Publish replacements before the native editor edits its buffer.
-		if (state.ed.keyTextPending || state.ed.hasPendingSel) && editor.Focused() {
+		if restoreCopySelection != nil {
+			restoreCopySelection()
+			restoreCopySelection = nil
+		}
+		// Let a reentrant attachment callback intercept its pending action
+		// before publishing the replacement to the native buffer.
+		edit := ev.Kind == ui.InputText || ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand ||
+			(ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp) && !state.ed.interceptAction
+		if edit && (state.ed.keyTextPending || state.ed.hasPendingSel) && editor.Focused() {
 			if !b.inputEnabled() {
 				return
 			}
@@ -624,8 +658,19 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			if ev.Kind == ui.InputCommand {
 				before.redo = ev.Text == "redo"
 				before.history = ev.Text == "undo" || before.redo
-				at, _ := editor.TextSelection()
+				at, end := editor.TextSelection()
 				editor.ReplaceText(at, at, "")
+				if live() && at < end && state.ed.pillProj.HasPads && (ev.Text == "copy" || ev.Text == "cut") {
+					restoreCopySelection = b.menuClipboard(editor, ev.Text, at, end)
+					if restoreCopySelection != nil {
+						svc.Post(func() {
+							if restoreCopySelection != nil {
+								restoreCopySelection()
+								restoreCopySelection = nil
+							}
+						})
+					}
+				}
 			}
 			pending = folderEdit{}
 		case ui.InputKeyDown:
@@ -761,10 +806,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if handleAtomicRefDeleteKey(k, state, files, o, start, end) {
 			return true
 		}
-		if handleAtomicVerbatimDeleteKey(k, state, files, o, start, end) {
+		if handleAtomicVerbatimDeleteKey(k, editor, state, files, o, start, end) {
 			return true
 		}
-		if handleSyntheticOuterPadDeleteKey(k, state, files, o, lo, hi, start, end) {
+		if handleSyntheticOuterPadDeleteKey(k, editor, state, files, o, lo, hi, start, end) {
 			return true
 		}
 		handled := handleTextKey(k, repeated, now, state, o, files, start, end, submitText)

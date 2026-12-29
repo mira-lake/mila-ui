@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -195,6 +196,7 @@ func selectedVerbatimSpanIndex(spans []composercore.ProjectedSpan, selStart, sel
 
 func handleAtomicVerbatimDeleteKey(
 	k ui.TextKey,
+	editor *ui.TextAreaElement,
 	state *State,
 	files *dropzone.State,
 	o resolvedOptions,
@@ -225,7 +227,7 @@ func handleAtomicVerbatimDeleteKey(
 			return false
 		}
 		sp := spans[idx]
-		deleteCanonicalRange(k, state, files, o, sp.ByteStart, sp.ByteEnd, sp.RuneStart)
+		deleteCanonicalRange(editor, state, files, o, sp.ByteStart, sp.ByteEnd, sp.RuneStart)
 		return true
 	}
 	for _, sp := range spans {
@@ -245,6 +247,7 @@ func handleAtomicVerbatimDeleteKey(
 // character rather than being absorbed by a synthetic outer separator space.
 func handleSyntheticOuterPadDeleteKey(
 	k ui.TextKey,
+	editor *ui.TextAreaElement,
 	state *State,
 	files *dropzone.State,
 	o resolvedOptions,
@@ -311,7 +314,7 @@ func handleSyntheticOuterPadDeleteKey(
 			return false
 		}
 		cluster := it.Grapheme()
-		deleteCanonicalRange(k, state, files, o, effByte, effByte+cluster.LengthInBytes, effStart)
+		deleteCanonicalRange(editor, state, files, o, effByte, effByte+cluster.LengthInBytes, effStart)
 		return true
 	case ui.KeyBackspace:
 		minByte := 0
@@ -348,13 +351,13 @@ func handleSyntheticOuterPadDeleteKey(
 			return false
 		}
 		delStart := minByte + last.OffsetInBytes
-		deleteCanonicalRange(k, state, files, o, delStart, delStart+last.LengthInBytes, effStart-len(last.Text))
+		deleteCanonicalRange(editor, state, files, o, delStart, delStart+last.LengthInBytes, effStart-len(last.Text))
 		return true
 	}
 	return false
 }
 
-func deleteCanonicalRange(k ui.TextKey, state *State, files *dropzone.State, o resolvedOptions, start, end, caret int) {
+func deleteCanonicalRange(editor *ui.TextAreaElement, state *State, files *dropzone.State, o resolvedOptions, start, end, caret int) {
 	prev := state.Text
 	before := state.ed.refs
 	next := prev[:start] + prev[end:]
@@ -373,6 +376,9 @@ func deleteCanonicalRange(k ui.TextKey, state *State, files *dropzone.State, o r
 		}
 	}
 	state.dismissDraftPreview()
-	commitCanonicalKeyText(k, state, o)
+	state.clearRedoRefArchive()
+	state.archiveRefsSnapshot(prev, state.ed.pillProj.Display, before, false)
+	proj := syncDisplayProjection(state, o)
+	editor.ReplaceText(0, math.MaxInt, proj.Display)
 	notifyTextChange(prev, state, o.OnTextChange)
 }
