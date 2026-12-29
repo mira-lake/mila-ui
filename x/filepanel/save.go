@@ -66,10 +66,17 @@ type savePipeline struct {
 }
 
 // Draft identity outlives a retired tab, but must not keep its text alive.
-func (p *savePipeline) observeDraft(doc *Document) {
+func (p *savePipeline) observeDraft(doc *Document, load bool) {
 	if doc.Draft == nil {
 		delete(p.draftIDs, doc.Path)
 		return
+	}
+	// Without a load, only an echo of our shared draft is already consumed.
+	if !load {
+		shared := p.queue.hostDraft
+		if shared == nil || p.draftIDs[doc.Path].Value() == doc.Draft || shared.text() != *doc.Draft {
+			return
+		}
 	}
 	if p.draftIDs == nil {
 		p.draftIDs = make(map[string]weak.Pointer[string])

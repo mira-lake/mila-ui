@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/x/filepanel"
 )
 
@@ -90,6 +91,33 @@ func TestPeerAfterReopeningConfirmedFile(t *testing.T) {
 			if !slices.Equal(*events, []string{"release", "B", "release"}) {
 				t.Fatalf("draft notices %v", *events)
 			}
+		})
+	}
+}
+
+func TestLateDraftOnTabReturn(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		t.Run(path, func(t *testing.T) {
+			d := filepanel.Document{Path: path, Revision: "1", Content: "A"}
+			w := mountPanelDocument(t, &d, false, 760)
+			show := func(doc *filepanel.Document) {
+				w.data.Set(&filepanel.Data{Document: doc, OpenFiles: []string{path, "other.go"}})
+				w.Frame()
+			}
+			restored := d
+			restored.Draft = new("A recovered")
+			w.draft = func() string { return *restored.Draft }
+			show(&restored)
+			show(&filepanel.Document{Path: "other.go"})
+			show(&restored)
+			w.expectDraft(t, path, "A recovered", true)
+			clickEditorBody(t, w.Tester, path)
+			w.Key(ui.Cmd, ui.KeyEnd)
+			w.Type("X")
+			w.Frame()
+			w.expectDraft(t, path, "A recoveredX", true)
+			w.save()
+			w.expectWrites(t, 1, "1", "A recoveredX")
 		})
 	}
 }
