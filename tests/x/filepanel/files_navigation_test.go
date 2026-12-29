@@ -943,3 +943,47 @@ func TestFileSearchEnter(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchRevisitsSelectedRow(t *testing.T) {
+	var st filepanel.State
+	var selected string
+	data := filepanel.Data{}
+	for i := range 80 {
+		name := fmt.Sprintf("file%02d.go", i)
+		data.Tree = append(data.Tree, &filetree.FileNode{ID: name, Name: name, Path: name})
+	}
+	tt := newFilesTester(t, &st, &data, &filepanel.Options{OnSelectFile: func(p string) { selected = p }}, theme.AppearanceLight, 900, 540, "en")
+	if err := tt.Click("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("file")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if st.Tree.Selected != "file00.go" {
+		t.Fatalf("initial selection %q", st.Tree.Selected)
+	}
+	if err := tt.Click("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "file00.go")
+	if !ok {
+		t.Fatal("missing initial row")
+	}
+	visible := func() bool {
+		row, ok := tt.AccessByRole(ui.RoleTreeItem, "file00.go")
+		return ok && !row.Offscreen && !row.Bounds.Empty()
+	}
+	tt.Scroll(row.Bounds.Center(), 0, 1200)
+	tt.Advance(time.Second)
+	if visible() {
+		t.Fatal("initial scroll did not move the outline")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !visible() || selected != "file01.go" {
+		t.Errorf("first result visible %t, opened %q", visible(), selected)
+	}
+}

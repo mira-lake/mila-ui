@@ -401,3 +401,43 @@ func TestHoverRestartsAfterHostPermissionReturns(t *testing.T) {
 		t.Fatalf("hover stayed on the directory after permission returned: reads=%d, expanded=%t", reads, st.Nodes[1].Expanded)
 	}
 }
+
+func TestSearchResultKeys(t *testing.T) {
+	for _, mode := range []string{"enter", "down", "next", "selected"} {
+		t.Run(mode, func(t *testing.T) {
+			st := outlineTestTree()
+			if mode == "selected" {
+				st.Selected = "one"
+			}
+			var opened string
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{Search: true, Height: 240, OnActivate: func(i filetree.Item, permanent bool) {
+					if permanent {
+						opened = i.Ref.Path
+					}
+				}})
+			}, testkit.WithSize(500, 430))
+			h.SetLocale("en")
+			clickControl(t, h, "Search loaded names or paths")
+			if mode == "enter" {
+				h.Type("one")
+			} else {
+				h.Type(".go")
+			}
+			h.Frame()
+			if mode != "enter" {
+				h.Key(0, ui.KeyDown)
+			}
+			want := "/src/one.go"
+			if mode == "next" {
+				h.Key(0, ui.KeyDown)
+				want = "/src/two.go"
+			}
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if opened != want {
+				t.Fatalf("opened %q, want %q", opened, want)
+			}
+		})
+	}
+}

@@ -119,7 +119,7 @@ func (rt *treeRuntime) mountTreeElement() {
 	)
 	rt.tr = tr
 	st := rt.st
-	filetreecore.BindSearch(&st.resultTarget, func(submit bool) bool { return st.enterResults(submit) })
+	filetreecore.BindSearch(&st.resultTarget, func(submit bool) bool { return st.enterResults(nil, submit) })
 
 	// The owner may outlive the native list. Snapshot its committed range
 	// even when scrolling only repositions already painted rows, and sync
@@ -308,6 +308,19 @@ func (rt *treeRuntime) mountTreeElement() {
 	})
 }
 
+func (rt *treeRuntime) selectRow(st *State, m *fileTreeModel, key string) {
+	item := m.keys.item(key)
+	st.Selected, m.selected = item.ID, item.ID
+	m.cursor = key
+	m.chosen.Clear()
+	m.chosen.Add(key)
+	rt.syncingTree = true
+	rt.cursorSig.Set(key)
+	syncReactiveSet(rt.chosenSet, &m.chosen)
+	rt.syncingTree = false
+	st.bumpRev()
+}
+
 func (rt *treeRuntime) submitRow(st *State, m *fileTreeModel, key string, enter bool) {
 	if !rt.canActFor(st, m) {
 		return
@@ -326,15 +339,7 @@ func (rt *treeRuntime) submitRow(st *State, m *fileTreeModel, key string, enter 
 		}
 		item := m.keys.item(key)
 		if st.Selected != item.ID || m.selected != item.ID || m.chosen.Len() != 1 || !m.chosen.Has(key) {
-			st.Selected, m.selected = item.ID, item.ID
-			m.cursor = key
-			m.chosen.Clear()
-			m.chosen.Add(key)
-			rt.syncingTree = true
-			rt.cursorSig.Set(key)
-			syncReactiveSet(rt.chosenSet, &m.chosen)
-			rt.syncingTree = false
-			st.bumpRev()
+			rt.selectRow(st, m, key)
 			if rt.o.OnSelection != nil {
 				rt.o.OnSelection(st.Selection())
 			}
@@ -895,13 +900,15 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 
 // Descend through matching ancestors, which are visible for context but
 // should not receive Enter instead of the matching file.
-func (st *State) enterResults(submit bool) bool {
+func (st *State) enterResults(owner *treeRuntime, submit bool) bool {
 	m := st.prepare()
 	if m.query == "" {
 		return false
 	}
 	var first string
+	index := -1
 	m.Visible(&m.open, func(key string) bool {
+		index++
 		if n := m.node(key); n != nil && !n.Directory {
 			if first == "" {
 				first = key
@@ -916,14 +923,18 @@ func (st *State) enterResults(submit bool) bool {
 		return false
 	}
 	for _, rt := range m.views {
+		if owner != nil && owner != rt {
+			continue
+		}
 		if rt.tr == nil || !rt.tr.Valid() || !rt.canActFor(st, m) {
 			continue
 		}
 		if submit {
 			rt.submitRow(st, m, first, true)
 		} else {
-			st.SetSelected(m.keys.item(first).ID)
-			rt.reconcileScrollAndSelection(st, m)
+			m.reveal = Item{}
+			rt.selectRow(st, m, first)
+			rt.tr.ScrollTo(index, 0)
 			rt.tr.Focus()
 		}
 		return true
