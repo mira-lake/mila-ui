@@ -32,10 +32,8 @@ func SendButton01(model *Model, startRequest, cancelRequest, send, stop func()) 
 				model.Status.Set(sendbutton.Submitting)
 				startRequest() // the host owns the request
 			},
-			OnStop: func() {
-				cancelRequest()
-				model.Status.Set(sendbutton.Idle) // after the real cancellation receipt
-			},
+			// Set model.Status to Idle on the UI thread when cancellation is confirmed.
+			OnStop: cancelRequest,
 		}).Key("send-interactive")
 	})
 

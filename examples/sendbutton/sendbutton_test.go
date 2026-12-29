@@ -46,8 +46,13 @@ func TestSendButton01Smoke(t *testing.T) {
 	if err := tt.Click("Stop"); err != nil {
 		t.Fatalf("click Stop: %v", err)
 	}
-	if canceled != 1 || model.Status.Peek() != sendbutton.Idle {
+	if canceled != 1 || model.Status.Peek() == sendbutton.Idle {
 		t.Fatalf("after stop: canceled=%d status=%v", canceled, model.Status.Peek())
+	}
+	model.Status.Set(sendbutton.Idle)
+	tt.Frame()
+	if err := tt.Click("Send"); err != nil || started != 2 {
+		t.Fatalf("send after receipt: started=%d err=%v", started, err)
 	}
 	if sent != 0 {
 		t.Fatalf("unexpected secondary send count %d", sent)
