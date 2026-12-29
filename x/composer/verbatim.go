@@ -8,6 +8,7 @@ import (
 	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -55,7 +56,7 @@ func ExtractVerbatimSpans(text string) (string, []VerbatimSpan) {
 // selected text or inserting an empty "[[]]" verbatim protection block. Hosts
 // can include it in ToolbarOptions.Actions whenever input translation is active.
 func KeepVerbatimAction(group string) ToolbarAction {
-	c := ui.Current()
+	c := mount.CurrentOrNil()
 	locale := i18n.ResolveLocaleIn(c)
 	return ToolbarAction{
 		ID:           "keep-verbatim",

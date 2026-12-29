@@ -11,6 +11,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
@@ -560,6 +561,6 @@ func DraftBoxShortcutRows(opts DraftBoxOptions) []ShortcutRow {
 	keys := prev.Format(shortcut.PlatformAuto) + " / " + next.Format(shortcut.PlatformAuto)
 	return []ShortcutRow{{
 		Keys:   keys,
-		Action: i18n.Text("composerShortcutDraftSlots", nil),
+		Action: i18n.TextFor(i18n.ResolveLocaleIn(mount.CurrentOrNil()), "composerShortcutDraftSlots", nil),
 	}}
 }
