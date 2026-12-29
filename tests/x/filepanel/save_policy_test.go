@@ -386,3 +386,26 @@ func TestPendingPreviewSave(t *testing.T) {
 	w.replies[0]("2", nil)
 	w.expectWrites(t, 2, "2", "BC")
 }
+
+func TestDetachedMarkdownPeerRelease(t *testing.T) {
+	w := openSession(t, "rich.md", false)
+	w.panel.Markdown.MarkSavedAs("B")
+	w.Frame()
+	if w.draft == nil {
+		t.Fatal("missing pending draft")
+	}
+	notices := 0
+	w.onDraft = func() { notices++ }
+	w.visible.Set(false)
+	w.Frame()
+	w.replies[0]("", context.Canceled)
+	w.Frame()
+	if notices != 0 || w.panel.HasUnsavedChanges("rich.md") {
+		t.Fatal("did not settle")
+	}
+	w.visible.Set(true)
+	w.Frame()
+	if notices != 1 || w.draft != nil {
+		t.Fatalf("releases %d, reader retained %v", notices, w.draft != nil)
+	}
+}

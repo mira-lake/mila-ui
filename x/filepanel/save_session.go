@@ -125,7 +125,7 @@ func (p *savePipeline) applyMarkdownConfirmation(q *saveSession, committed saveA
 			p.cancelAutoSave()
 		}
 	}
-	if !p.view && p.onSaved != nil {
+	if !p.view {
 		var read func() string
 		if dirty {
 			read = committed.reader(KindMarkdown)
