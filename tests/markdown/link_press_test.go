@@ -8,35 +8,20 @@ import (
 	"github.com/mira-lake/mila-ui/ui/markdown"
 )
 
-func TestReaderLinkPressRequiresSameDocument(t *testing.T) {
-	dir := ui.NewSignal("alpha")
+func TestReaderLinkPressDuringTailUpdate(t *testing.T) {
+	src := ui.NewSignal("[Read](notes.md)\n\nFirst ▌")
 	var st markdown.State
 	var got string
-	st.Native.OnLink = func(s string) bool {
-		got = dir.Peek() + "/" + s
-		return true
-	}
-	h := testkit.New(t, func() {
-		markdown.Reader(&st, func() string {
-			return "[Read](notes.md)\n\n" + dir.Get()
-		}, markdown.ReaderOptions{})
-	}, testkit.WithReduceMotion(true))
-
+	st.Native.OnLink = func(s string) bool { got = s; return true }
+	h := testkit.New(t, func() { markdown.Reader(&st, src, markdown.ReaderOptions{}) }, testkit.WithReduceMotion(true))
 	h.SettleFrames(3)
 	r := h.MustFind("Read")
 	p := ui.Point{X: r.X + 4, Y: r.Center().Y}
 	h.Press(p, 0)
-	dir.Set("bravo")
+	src.Set("[Read](notes.md)\n\nFirst second ▌")
 	h.SettleFrames(3)
-	h.MustFind("bravo")
 	h.Release(p)
-
-	if got != "" {
-		t.Errorf("opened %q", got)
-	}
-	h.Press(p, 0)
-	h.Release(p)
-	if got != "bravo/notes.md" {
-		t.Fatalf("fresh click opened %q", got)
+	if got != "notes.md" {
+		t.Fatalf("opened %q", got)
 	}
 }

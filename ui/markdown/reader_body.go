@@ -174,12 +174,12 @@ type readerBodyMount struct {
 
 // Native view callbacks share just the state needed across remounts.
 type readerViewState struct {
-	updateReveal  func()
-	flow          *flowWindow
-	selection     string
-	codeBodies    map[ui.Element]struct{}
-	restoreFocus  bool
-	actionRelease uint64
+	updateReveal func()
+	flow         *flowWindow
+	selection    string
+	codeBodies   map[ui.Element]struct{}
+	restoreFocus bool
+	taskRelease  uint64
 }
 
 func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMount, readerThemeSnapshot) {
