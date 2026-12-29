@@ -237,10 +237,11 @@ type Options struct {
 	// cleared, or reset. When nil, recorders, clear actions and row resets are
 	// read-only. On reset, detail.Scope is the target scope. A confirmed conflict
 	// triggers ChangeUseAnyway even when the chord is already the default.
-	// The next Data snapshot is authoritative
-	// for both chord and scope, even if the host rejects an edit.
+	// The panel displays edits until the next Data snapshot. Republish
+	// current data on rejection to restore the previous chord and scope.
 	OnChordChange func(id string, detail shortcut.ChangeDetail)
 	// OnScopeChange runs for scope edits that introduce no new overlap.
+	// Republish current data on rejection to restore the previous scope.
 	// A row reset sends a changed scope first, immediately followed by
 	// OnChordChange if the chord changes or a conflict was confirmed. The old
 	// chord may briefly overlap another binding. Resolve conflicts only in

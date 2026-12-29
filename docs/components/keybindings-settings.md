@@ -37,7 +37,9 @@ when the view owns the state. Passing nil uses panel-local state. Wrap in
 - **Data updates** use snapshots. `Panel` leaves the caller's slices untouched.
   Pass a signal, memo, or `func() keybindings.Data`
   for live data. Publish accepted changes from `OnChordChange`, `OnScopeChange`,
-  `OnAdd` and `OnResetAll`. Omitting the first two makes the corresponding
+  `OnAdd` and `OnResetAll`. The panel displays chord and scope edits until
+  the next snapshot. If you reject either edit, republish the current data
+  so the row returns to its previous values. Omitting the first two makes the corresponding
   edits read-only. Omitting `OnAdd` hides the Add action.
 - **Row identity** comes from `Item.ID`. Use a unique, non-empty ID per
   binding. Rows with empty IDs and later occurrences of a duplicate ID are
