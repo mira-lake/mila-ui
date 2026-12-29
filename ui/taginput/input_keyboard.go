@@ -10,11 +10,12 @@ import (
 // tagKeyboard belongs to one mounted field. Each keyed row registers its
 // focus target only for the lifetime of that row.
 type tagKeyboard struct {
-	input *ui.TextInputElement
-	cb    *suggestionBox
-	chips map[tagKey]ui.Element
-	rtl   ui.Reader[bool]
-	ime   *imeTracker
+	input       *ui.TextInputElement
+	cb          *suggestionBox
+	chips       map[tagKey]ui.Element
+	focusedChip string
+	rtl         ui.Reader[bool]
+	ime         *imeTracker
 }
 
 // FocusTakesText sees disabled ancestors even before their next paint.

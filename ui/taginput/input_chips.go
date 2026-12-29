@@ -19,6 +19,14 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 	c := ui.Current()
 	chips := tagKeys(edits.values)
 	duplicate := ui.NewSelector(edits.duplicate)
+	// Transfer focus before the keyed list detaches the current chip.
+	ui.Watch(chips.Get, func(next, _ *chipSnapshot) {
+		if kb.focusedChip != "" {
+			if _, ok := next.byKey[kb.focusedChip]; !ok {
+				kb.focusEditor()
+			}
+		}
+	})
 	mount.ForStrings(func() []string { return chips.Get().keys }, func(k string) {
 		key := chips.Peek().byKey[k]
 		hovered, pressed := ui.NewSignal(false), ui.NewSignal(false)
@@ -143,7 +151,10 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 		}
 	})
 	chip.OnFocus(func(focused bool) {
-		if !focused {
+		if focused {
+			kb.focusedChip = key.String()
+		} else {
+			kb.focusedChip = ""
 			blurGen++
 			ime.endChip(id)
 		}

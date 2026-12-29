@@ -501,3 +501,12 @@ func TestOtherChipPressDuringComposition(t *testing.T) {
 		}
 	}
 }
+
+func TestHostRemovesFocusedChip(t *testing.T) {
+	f := newIMEField(t, taginput.Options{})
+	f.Key(0, ui.KeyBackspace)
+	f.values.Set(nil)
+	f.Frame()
+	f.Type("x")
+	f.check(t, "x", 0)
+}
