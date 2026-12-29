@@ -248,3 +248,32 @@ func TestMarkerSecondClickKeepsNotes(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoveSuccessiveNotes(t *testing.T) {
+	for _, mode := range []string{"direct", "after marker"} {
+		t.Run(mode, func(t *testing.T) {
+			d := document(t, "v1")
+			var st annotation.State
+			st.Reset(d)
+			for i := range 3 {
+				if _, err := st.Add(selected("first", i, i+1), "body"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h := testkit.New(t, func() {
+				annotation.Reader(&st, d, annotation.ReaderOptions{})
+				annotation.Review(&st, d, annotation.ReviewOptions{})
+			}, testkit.WithSize(760, 980), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(2)
+			if mode == "after marker" {
+				h.MustClick("Open annotation 3")
+			}
+			for i := 1; i <= 2; i++ {
+				h.ClickCount(h.MustAccessByRole(ui.RoleButton, "Remove annotation").Bounds.Center(), i)
+				h.Frame()
+			}
+			checkNoteIDs(t, &st, 3)
+		})
+	}
+}

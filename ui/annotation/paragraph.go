@@ -774,7 +774,8 @@ func attachLocationReveal(
 		}
 		target.ScrollIntoView(ui.ScrollIntoViewOptions{})
 	}
-	// A second reveal on focus would scroll the quote over the comment.
+	// Show the comment first, then bring the quote back just far enough
+	// to keep keyboard focus visible in a short viewport.
 	focus := ui.FocusOptions{PreventScroll: revealCard != nil}
 	revealAndFocus := func() {
 		reveal()
