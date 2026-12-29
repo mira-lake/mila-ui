@@ -223,7 +223,6 @@ func renderTable(d *tableDemo, compact bool) {
 				if d.Hidden.Has(order.Column) {
 					label += tableCopy(locale, "Hidden")
 				}
-
 				return tableCopy(locale, "SortedBy", map[string]any{"column": label, "direction": tableCopy(locale, direction)})
 			}).Style(paintutil.CaptionSize(tok), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus).AccessHidden(func() bool { return d.Sort.Get().Column == "" })
 		}
