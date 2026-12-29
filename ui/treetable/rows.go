@@ -402,6 +402,10 @@ func routeRowNavigation(c *ui.Context, rows ui.Element, ev ui.KeyEvent) bool {
 	if c.FocusTakesText() || !listNavigationKey(ev) {
 		return false
 	}
+	if c.FocusSelectsText() {
+		// The list still handles keys that selectable text leaves unconsumed.
+		return true
+	}
 	rows.Focus(ui.FocusOptions{PreventScroll: true})
 	return !ui.Untrack(rows.Focused)
 }

@@ -1558,3 +1558,43 @@ func TestTreeTableNavigationFromRowControl(t *testing.T) {
 		})
 	}
 }
+
+func TestTreeTableRowTextKeepsNavigation(t *testing.T) {
+	for _, kind := range []string{"read-only", "selectable", "editable"} {
+		t.Run(kind, func(t *testing.T) {
+			st, err := treetable.NewState([]treetable.Row{{ID: "Alpha"}, {ID: "Zulu"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(st.Close)
+			var field ui.Element
+			h := testkit.New(t, func() {
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 240}}, func(id string, col int) {
+					if id != "Alpha" {
+						ui.Text(id)
+						return
+					}
+					if kind == "selectable" {
+						field = ui.Text(id).Selectable()
+					} else {
+						input := ui.TextInput(ui.NewSignal(id))
+						input.ReadOnly(kind == "read-only")
+						field = input.Element
+					}
+				}, treetable.Options{}).Style(s.Size(s.Fill))
+			}, testkit.WithSize(360, 220))
+			h.Frame()
+			field.Focus()
+			if !field.Focused() {
+				t.Fatal("text did not take focus")
+			}
+			before := st.CurrentID()
+			for _, key := range []ui.Key{ui.KeyDown, ui.KeyUp, ui.KeyEnd, ui.KeyHome, ui.KeyZ} {
+				h.Key(0, key)
+				if !field.Focused() || st.CurrentID() != before {
+					t.Fatalf("key %v: focus=%t, current=%q, want %q", key, field.Focused(), st.CurrentID(), before)
+				}
+			}
+		})
+	}
+}
