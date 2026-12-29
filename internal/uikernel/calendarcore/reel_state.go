@@ -523,9 +523,9 @@ func (s *ReelState) ApplySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 	s.applySlot(colIdx, specs, rawSlot, snapActive, p, base, base, nil)
 }
 
-// ApplySlotFrom applies rawSlot to column colIdx starting from base instead of
-// the current Draft, so chunked typeahead preserves anchor date fields across
-// intermediate prefix matches.
+// ApplySlotFrom applies rawSlot using the draft from the start of typeahead.
+// ReelColCalendarDay uses the current Draft's visible year and month while
+// keeping the clock and preferred zone offset from base.
 func (s *ReelState) ApplySlotFrom(colIdx int, specs []ReelColSpec, rawSlot int, base time.Time, p ReelDomain) {
 	if colIdx < 0 || colIdx >= len(specs) || colIdx >= MaxReelColumns {
 		return
@@ -533,8 +533,6 @@ func (s *ReelState) ApplySlotFrom(colIdx int, specs []ReelColSpec, rawSlot int, 
 	if base.IsZero() {
 		base = s.Draft
 	}
-	// A prefix can resolve into a different month or a missing hour.
-	// Match the visible month but keep the clock from before typing.
 	date := base
 	if specs[colIdx].Kind == ReelColCalendarDay {
 		date = s.Draft
