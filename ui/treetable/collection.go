@@ -2,7 +2,6 @@ package treetable
 
 import (
 	"slices"
-	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -344,34 +343,19 @@ func mountCollectionView(
 						readers.WatchInt(checkedCount, func(next, _ int) {
 							countSig.Set(next)
 						})
-						var selected []string
-						selectionVersion := readers.VersionMemo(func() bool {
-							var next []string
-							if st.CheckedLeafCount() > 0 {
-								next = st.CheckedLeafIDs()
-							}
-							if slices.Equal(selected, next) {
-								return false
-							}
-							selected = next
-							return true
-						})
+						var press bulkSelectionPress
 						actionsFn := func() []selectionbar.Action {
-							// A bulk action targets one selection. The bar rechecks
-							// the action ID on release, even for equal counts.
-							revision := strconv.FormatUint(selectionVersion.Get(), 36) + ":"
 							src := o.BulkActions()
 							blocked := effDis.Get() || closedSig.Get()
 							guarded := make([]selectionbar.Action, len(src))
 							for i, act := range src {
-								act.ID = revision + act.ID
 								if blocked {
 									act.Disabled = true
 									act.OnClick = nil
 								} else if act.OnClick != nil {
 									orig := act.OnClick
 									act.OnClick = func() {
-										if isDisabledNow() {
+										if isDisabledNow() || !press.valid(st) {
 											return
 										}
 										orig()
@@ -407,7 +391,8 @@ func mountCollectionView(
 							s.Bottom(12),
 							s.Align(s.Center),
 						).PassThrough(true).Children(func() {
-							selectionbar.Bar(countSig, actionsFn, barOpts).Disabled(closedSig.Get)
+							bar := selectionbar.Bar(countSig, actionsFn, barOpts).Disabled(closedSig.Get)
+							press.observe(bar, st)
 						})
 					}
 					ui.Show(func() bool { return len(o.BulkActions()) > 0 }, mountBar)
@@ -476,4 +461,54 @@ func renderCollectionEmpty(
 			})
 		}
 	})
+}
+
+// Keep action IDs stable while a selection changes. Only a held gesture needs
+// a copy of its target, and an unrelated snapshot may keep the same leaves.
+type bulkSelectionPress struct {
+	pointer, space, releasing *bulkTarget
+}
+
+type bulkTarget struct {
+	ids     []string
+	changed bool
+}
+
+func (p *bulkSelectionPress) observe(bar ui.Element, st *State) {
+	c := ui.Current()
+	readers.WatchUint64(st.trackChecks, func(_, _ uint64) {
+		for _, target := range []*bulkTarget{p.pointer, p.space} {
+			if target != nil && !target.changed && !slices.Equal(target.ids, st.CheckedLeafIDs()) {
+				target.changed = true
+				target.ids = nil
+			}
+		}
+	})
+	mount.ObserveInput(bar, func(ev ui.InputEvent) {
+		switch {
+		case ev.Kind == ui.InputPointerDown && ev.Button == 0:
+			p.pointer = &bulkTarget{ids: st.CheckedLeafIDs()}
+		case ev.Kind == ui.InputKeyDown && ev.Key == ui.KeySpace && !ev.Repeat:
+			p.space = &bulkTarget{ids: st.CheckedLeafIDs()}
+		case ev.Kind == ui.InputPointerUp && ev.Button == 0:
+			p.releasing, p.pointer = p.pointer, nil
+		case ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace:
+			p.releasing, p.space = p.space, nil
+		default:
+			return
+		}
+		if target := p.releasing; target != nil {
+			c.Post(func() {
+				if p.releasing == target {
+					p.releasing = nil
+				}
+			})
+		}
+	})
+}
+
+func (p *bulkSelectionPress) valid(st *State) bool {
+	target := p.releasing
+	p.releasing = nil
+	return target == nil || (!target.changed && slices.Equal(target.ids, st.CheckedLeafIDs()))
 }

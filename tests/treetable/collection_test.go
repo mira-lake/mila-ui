@@ -559,3 +559,42 @@ func TestClosedCollectionBlocksActions(t *testing.T) {
 		t.Fatalf("hits=%d query=%q", hits, query.Peek())
 	}
 }
+
+func TestBulkSelectionKeepsButtonFocus(t *testing.T) {
+	st, err := treetable.NewState([]treetable.Row{{ID: "a"}, {ID: "b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	st.SetAllChecked(true)
+	calls := 0
+	h := testkit.New(t, func() {
+		treetable.CollectionView(st, []ui.TableColumn{{ID: "name"}}, nil, treetable.CollectionOptions{
+			Tree: treetable.Options{Selectable: prop.True},
+			BulkActions: func() []selectionbar.Action {
+				return []selectionbar.Action{{ID: "remove", Label: "Remove", OnClick: func() { calls++ }}}
+			},
+		})
+	}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
+	if err := h.Focus("Remove"); err != nil {
+		t.Fatal(err)
+	}
+	st.SetChecked("b", false)
+	h.Frame()
+	if !h.Focused("Remove") {
+		t.Fatal("selection change dropped bulk focus")
+	}
+	h.KeyPress(0, ui.KeySpace)
+	st.SetChecked("b", true)
+	h.Frame()
+	st.SetChecked("b", false)
+	h.Frame()
+	h.KeyRelease(0, ui.KeySpace)
+	if calls != 0 {
+		t.Fatal("space survived an intervening selection")
+	}
+	h.Key(0, ui.KeySpace)
+	if calls != 1 {
+		t.Fatal("fresh activation lost")
+	}
+}
