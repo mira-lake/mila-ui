@@ -590,7 +590,7 @@ func buildPopupInternal(
 				}
 
 				var initial *initialMenuFocus
-				if root && nav.focusFirst {
+				if root && (nav.focusFirst || nav.navigate != nil && ui.Untrack(m.Trigger.FocusVisible)) {
 					initial = startMenuFocus(levelPanel)
 				}
 				showMenuReturnFocus(c, levelPanel, parts.Trigger, m.Trigger)

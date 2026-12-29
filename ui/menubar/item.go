@@ -32,7 +32,7 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 	initOpen := menuID != "" && !b.blockedSync() && b.activeOpenID.Peek() == menuID && !itemDisabled.Peek()
 	itemOpenSig := ui.NewSignal(initOpen).OwnedWrite()
 	parts := ui.MenuBase(itemOpenSig)
-	trigger := parts.Trigger
+	trigger := parts.Trigger.OnKey(mount.RepeatActivation)
 	// A resize or a label edit can clip the native return target.
 	shown := trigger.InView(ui.InViewOptions{Amount: 1})
 	readers.WatchBool(func() bool {
@@ -200,7 +200,7 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 				// Give the first popup a return target before it mounts.
 				// Hidden or inert ancestors can reject this focus.
 				initOpen = false
-				trigger.Focus(ui.FocusOptions{PreventScroll: true})
+				trigger.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
 				if !trigger.Focused() {
 					itemOpenSig.Set(false)
 					return

@@ -75,8 +75,8 @@ func (entry *triggerEntry) valid() bool {
 	return entry != nil && entry.parts != nil && entry.parts.Trigger.Valid()
 }
 
-func (entry *triggerEntry) focusAndReveal() {
-	entry.parts.Trigger.Focus(ui.FocusOptions{PreventScroll: true})
+func (entry *triggerEntry) focusAndReveal(keyboard bool) {
+	entry.parts.Trigger.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: keyboard, NoRing: !keyboard})
 	entry.parts.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
 }
 
@@ -192,7 +192,7 @@ func (b *menuBarState) switchToMenu(targetID string, quiet bool) {
 	}
 	b.keyboardReturn.Set("")
 	b.slots.closeExcept(targetKey)
-	entry.focusAndReveal()
+	entry.focusAndReveal(quiet)
 	if !ui.Untrack(entry.parts.Trigger.Focused) {
 		b.retireOpen()
 		return
@@ -331,7 +331,7 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		changed := b.slots.closeExcept(wantKey)
 		if entry := b.slots[wantKey]; entry.valid() && !entry.openSig.Peek() {
 			b.keyboardReturn.Set("")
-			entry.focusAndReveal()
+			entry.focusAndReveal(false)
 			if ui.Untrack(entry.parts.Trigger.Focused) {
 				entry.openSig.Set(true)
 				changed = true
