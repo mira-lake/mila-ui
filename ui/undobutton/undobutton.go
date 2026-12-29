@@ -285,6 +285,12 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		repaintCanvas()
 	}
 
+	ui.Watch(b.Focused, func(focused, wasFocused bool) {
+		// A disable and re-enable can both precede the next layout.
+		if wasFocused && !focused && m.state == state && state.phasePeek() == Pending && sched.Disabled() {
+			cancelPending(true)
+		}
+	})
 	b.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Key != ui.KeyEscape || ev.Mods != 0 {
 			return false
