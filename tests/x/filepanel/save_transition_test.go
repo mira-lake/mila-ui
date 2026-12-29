@@ -121,3 +121,45 @@ func TestMoveUndoBeforeReceipt(t *testing.T) {
 	w.Frame()
 	w.expectWrites(t, 1, "1", "B")
 }
+
+func TestReopenAfterReset(t *testing.T) {
+	for _, mode := range []string{"panel", "view"} {
+		t.Run(mode, func(t *testing.T) {
+			w := openDraftWindow(t, mode == "view", true, "doc.go", "A")
+			d := &filepanel.Document{Path: "doc.go", Revision: "1", Content: "A", Draft: new("B")}
+			if mode == "view" {
+				w.view.Reset()
+				w.doc.Set(nil)
+				w.Frame()
+				w.doc.Set(d)
+			} else {
+				w.panel.Reset()
+				w.selectDocument(nil)
+				w.selectDocument(d)
+			}
+			w.Frame()
+			w.Advance(time.Second)
+			w.expectWrites(t, 1, "1", "B")
+		})
+	}
+}
+
+func TestResetViewSaveControls(t *testing.T) {
+	w := openFileWindow(t, true, true, &filepanel.Document{Path: "doc.go", Revision: "1", Content: "A", Draft: new("B")})
+	w.replace("C")
+	w.save()
+	w.view.Reset()
+	w.Frame()
+	w.Advance(time.Second)
+	w.expectWrites(t, 1, "1", "C")
+	w.expectSaveControls(t, true, true)
+}
+
+func (w *saveWindow) expectSaveControls(t *testing.T, dirty, manual bool) {
+	t.Helper()
+	_, dot := w.Find("Unsaved changes")
+	_, save := w.AccessByRole(ui.RoleButton, "Save")
+	if w.view.HasUnsavedChanges() != dirty || dot != (dirty && manual) || save != manual {
+		t.Fatalf("dirty=%t dot=%t save=%t, want dirty=%t manual=%t", w.view.HasUnsavedChanges(), dot, save, dirty, manual)
+	}
+}

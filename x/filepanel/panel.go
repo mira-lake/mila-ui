@@ -142,8 +142,13 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		})
 	}
 
+	snapMemo := ui.NewSignal((*filesViewSnap)(nil)).OwnedWrite()
 	buildSnap := func(d Data, roOpt bool, pw float32, hidden, disabled bool, prior *filesViewSnap) *filesViewSnap {
-		prepareFiles(c, state, d, prefs, o, roOpt, hidden || disabled)
+		previous := snapMemo.Peek()
+		// Reset can rebuild the same mounted snapshot without a new
+		// publication. That refresh must not start a second write.
+		rebind := state.save.queue == nil && previous != nil && previous.data.Document == d.Document
+		prepareFiles(c, state, d, prefs, o, roOpt, hidden || disabled, rebind)
 
 		wide := pw >= panelchrome.WideSplitThreshold
 		if d.Document == nil || state.hasLastWide && state.lastWide != wide {
@@ -226,11 +231,8 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			state.pathMenuOpen = false
 		}
 
-		if !narrowTreeSwap {
-			state.treeWasSwap = false
-		}
 		if treeVisible && (prior == nil || !prior.treeVisible || prior.narrowTreeSwap != narrowTreeSwap) {
-			syncFilesTreeState(state, prefs, d, narrowTreeSwap)
+			syncFilesTreeState(state, prefs, d, narrowTreeSwap && (previous == nil || !previous.narrowTreeSwap))
 		}
 		treeEmptyChanged := prefs.FilterChangedOnly && len(state.Tree.Nodes) == 0
 
@@ -265,7 +267,6 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		}
 	}
 
-	snapMemo := ui.NewSignal((*filesViewSnap)(nil)).OwnedWrite()
 	type filesSnapKey struct {
 		d                *Data
 		rev              uint64
@@ -346,8 +347,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		if !treeOpen {
 			return
 		}
-		narrowTreeSwap := !snap.wide && treeOpen
-		syncFilesTreeState(state, prefs, d, narrowTreeSwap)
+		syncFilesTreeState(state, prefs, d, false)
 		node := lookupFilesTreeNode(state, d.Document.Path)
 		if node == nil {
 			return
@@ -708,7 +708,7 @@ func renderFilesHeaderDivider(key string) {
 	}).Key(key).Style(s.Margin(0, theme.SpaceHairline))
 }
 
-func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Options, readOnlyOpt, unavailable bool) {
+func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Options, readOnlyOpt, unavailable, rebind bool) {
 	state.save.begin()
 	defer state.save.end()
 	// A relative path and revision only identify a document within its root.
@@ -793,7 +793,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 	enabled := autoSave && !readOnly && doc.ready()
 	// A workspace replacement is not a request to save its restored draft.
-	request := enabled && !rootChanged && !q.autoEnabled && dirtyNow && !state.save.activeTarget() && !state.draftSubmitted()
+	request := enabled && !rootChanged && !rebind && !q.autoEnabled && dirtyNow && !state.save.activeTarget() && !state.draftSubmitted()
 	q.autoEnabled = enabled
 	if state.save.updateAutoSave(c, q.key, enabled && dirtyNow, request, state.inputPending()) {
 		state.save.submit(q.key, automaticSave, o.OnSave)

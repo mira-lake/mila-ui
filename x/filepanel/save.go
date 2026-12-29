@@ -46,7 +46,6 @@ type savePipeline struct {
 	draining  bool
 	updates   *panelchrome.Updates
 	queue     *saveSession
-	reconnect docSyncKey
 	nextID    uint64
 	mdReceipt uint64
 	paths     map[string]*saveSession
@@ -60,13 +59,6 @@ type savePipeline struct {
 	target    docSyncKey
 	due       time.Time
 	releases  []draftRelease
-}
-
-// Rebinding the same snapshot after Reset does not enable auto-save anew.
-func (p *savePipeline) resetting() {
-	if p.gate != nil && p.queue != nil {
-		p.reconnect = p.queue.key
-	}
 }
 
 func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, view bool, prefs *Prefs, readOnly prop.Bool, send saveHandler, source func(docSyncKey) (*Document, bool)) {
@@ -85,7 +77,6 @@ func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelch
 	ui.OnCleanup(func() {
 		if p.gate == gate {
 			p.gate = nil
-			p.reconnect = docSyncKey{}
 			p.releaseDetached()
 			p.onSaved = nil
 		}

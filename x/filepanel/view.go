@@ -469,7 +469,6 @@ func (s *ViewState) Reset() {
 	if s != nil {
 		s.save.begin()
 		defer s.save.end()
-		s.save.resetting()
 		s.releaseView()
 		s.reveal.reset(&s.Markdown)
 		s.discardDocument()
@@ -733,23 +732,26 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		}
 	})
 	initialized := false
-	readers.WatchChange(func() any {
-		d := panelchrome.ReadPtr(doc)
-		rev := state.updates.Changes()
-		ro := prop.ReadBool(o.ReadOnly)
+	type viewSnapshot struct {
+		d          *Document
+		rev        uint64
+		ro, hidden bool
+		root       string
+	}
+	readers.WatchAny(func() any {
 		a := gate.Get()
-		h := a.Hidden || a.Disabled
-		rp := prop.ReadText(o.RootPath)
-		return struct {
-			d      *Document
-			rev    uint64
-			ro     bool
-			hidden bool
-			root   string
-		}{d, rev, ro, h, rp}
-	}, func() {
-		d := panelchrome.PeekPtr(doc)
+		return viewSnapshot{panelchrome.ReadPtr(doc), state.updates.Changes(), prop.ReadBool(o.ReadOnly), a.Hidden || a.Disabled, prop.ReadText(o.RootPath)}
+	}, func(next, prev any) {
+		current := next.(viewSnapshot)
+		d := current.d
+		previous, ok := prev.(viewSnapshot)
+		rebind := ok && state.save.queue == nil && previous.d == d && previous.root == current.root && d.ready()
 		prepareFileView(state, d, o)
+		if rebind {
+			q := state.save.queue
+			q.autoEnabled = prefs.AutoSave
+			q.retainDraft(nil)
+		}
 		prefsRevSig.Set(state.prefsRev)
 		nextBranch := computeFileViewBranch(state, prefs, d, o)
 		if !initialized || branchSig.Peek() != nextBranch {

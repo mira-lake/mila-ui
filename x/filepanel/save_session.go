@@ -265,8 +265,7 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) *Docu
 	if !existing {
 		p.discard(key.path, allEffects)
 		old := q
-		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}, autoEnabled: p.reconnect == key}
-		p.reconnect = docSyncKey{}
+		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}}
 		if old != nil {
 			q.hostDraft = old.hostDraft
 			p.settle(q, doc, nil)
