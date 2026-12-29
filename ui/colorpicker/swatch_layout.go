@@ -253,6 +253,13 @@ func (s *swatchStore) applyFocusIfAdopted(
 	if f == nil {
 		return
 	}
+	// A callback or a later adoption can hand focus to another control.
+	// An empty window needs a fallback only if the source disappeared.
+	c := ui.Current()
+	if !ui.Untrack(s.row.FocusWithin) && (f.origin.Valid() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
+		s.pendingFocus = nil
+		return
+	}
 	if !slices.Equal(f.order, curSwatches) {
 		return
 	}

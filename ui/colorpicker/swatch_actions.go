@@ -80,9 +80,10 @@ func (key swatchItemKey) index(swatches []s.Color) int {
 }
 
 type swatchFocus struct {
-	order []s.Color // snapshot of proposed caller-owned list
-	index int       // -1 focuses the add button
-	drag  bool
+	origin ui.Element
+	order  []s.Color // snapshot of proposed caller-owned list
+	index  int       // -1 focuses the add button
+	drag   bool
 }
 
 type swatchActionKind uint8
