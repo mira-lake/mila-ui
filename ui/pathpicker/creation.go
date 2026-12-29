@@ -209,6 +209,7 @@ func (s *State) mergeCreatedEntry(entry Entry, style pathcore.Style) {
 		s.invalidateLoad()
 		s.dir.Status = pathcore.LoadReady
 	}
+	s.finishPreload(style)
 	updated := make([]Entry, len(s.entries), len(s.entries)+1)
 	copy(updated, s.entries)
 	if idx := pathcore.FindEqualPathIndex(len(updated), func(i int) string { return updated[i].Path }, entry.Path, style); idx >= 0 {

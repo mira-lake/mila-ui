@@ -24,6 +24,7 @@ var requestSeq atomic.Uint64
 type State struct {
 	currentDir      string
 	initialPath     string
+	preloadPath     string
 	relativeBaseDir string
 	inputText       string
 	lastInputText   string
@@ -74,7 +75,7 @@ type State struct {
 	// A mount may overlap its replacement during DynamicOn. The generation
 	// identifies which cleanup still owns the pending requests.
 	generation uint64
-	mounted    bool
+	mounted    *binding
 	revision   *ui.Signal[uint64]
 	derived    *ui.Signal[uint64]
 	done       chan struct{}
@@ -154,6 +155,7 @@ func (s *State) Close() {
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.dir.Reset()
 	s.initialPath = ""
+	s.preloadPath = ""
 	s.entries = nil
 	s.listing = nil
 	s.rankedVer = 0
@@ -208,19 +210,7 @@ func (s *State) SetShowHidden(show bool) {
 // Absolute bindings keep their current directory and listing.
 // A mounted picker requests missing listings. Ignored on a nil or closed State.
 func (s *State) SetPath(raw string) {
-	if s == nil || s.closed {
-		return
-	}
-	style := pathcore.ResolveStyle(s.style, raw)
-	norm := pathcore.Normalize(raw, style)
-	if norm == "" {
-		return
-	}
-	defer s.changed()
-	if !s.mounted {
-		s.initialPath = raw
-	}
-	s.navigateTo(norm, style, nil, true)
+	s.Navigate(raw, nil)
 }
 
 // A pending request can cover the destination even before the first
@@ -245,13 +235,20 @@ func (s *State) Navigate(dir string, load func(LoadRequest)) {
 	if s == nil || s.closed {
 		return
 	}
-	style := pathcore.ResolveStyle(s.style, dir, s.currentDir)
+	// A new directory replaces the old inference, but not the host's explicit style.
+	requested := pathcore.StyleAuto
+	if s.mounted != nil {
+		requested = s.mounted.opts.PathStyle.toCore()
+	}
+	style := pathcore.ResolveStyle(requested, dir)
 	norm := pathcore.Normalize(dir, style)
 	if norm == "" {
 		return
 	}
 	defer s.changed()
-	s.initialPath = ""
+	if s.mounted == nil {
+		s.initialPath = dir
+	}
 	s.navigateTo(norm, style, load, true)
 }
 
@@ -262,7 +259,6 @@ func (s *State) ensureInitialized(o Options, homePath string, shortcuts []Place,
 		s.initialPath = ""
 		if requested != pathcore.StyleAuto && requested != s.style {
 			s.currentDir = pathcore.Normalize(raw, requested)
-			s.discardOtherDirectory(s.currentDir, requested)
 			if !isInlineInput {
 				s.inputText = pathcore.WithTrailingSep(s.currentDir, requested)
 				s.lastInputText = s.inputText
@@ -279,6 +275,7 @@ func (s *State) ensureInitialized(o Options, homePath string, shortcuts []Place,
 		}
 	}
 	s.style = style
+	s.finishPreload(style)
 
 	if s.currentDir == "" {
 		initial := homePath
@@ -303,9 +300,14 @@ func (s *State) ensureInitialized(o Options, homePath string, shortcuts []Place,
 }
 
 func (s *State) navigateTo(norm string, style pathcore.Style, load func(LoadRequest), programmatic bool) {
-	bound := programmatic && s.mounted && s.inlineMode
-	if bound && pathcore.IsAbsolute(s.externalValue, style) {
-		return
+	bound := programmatic && s.mounted != nil && s.mounted.value != nil
+	var value string
+	if bound {
+		// The host can replace the binding and navigate in one event, before the watcher runs.
+		value = s.mounted.value.Peek()
+		if pathcore.IsAbsolute(value, s.mounted.opts.PathStyle.toCore()) {
+			return
+		}
 	}
 	s.discardOtherDirectory(norm, style)
 	s.style = style
@@ -314,7 +316,7 @@ func (s *State) navigateTo(norm string, style pathcore.Style, load func(LoadRequ
 	s.resetSelection()
 	s.invalidateCreate(true)
 	if bound {
-		s.inputText, s.lastInputText = s.externalValue, s.externalValue
+		s.inputText, s.lastInputText = value, value
 		s.pendingSelSet = false
 	} else {
 		next := pathcore.WithTrailingSep(norm, style)

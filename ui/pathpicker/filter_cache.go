@@ -26,6 +26,7 @@ func describeEntry(e Entry) pathcore.EntryDescriptor {
 }
 
 func (s *State) setEntries(entries []Entry, style pathcore.Style) {
+	s.preloadPath = ""
 	s.entries = entries
 	s.listing = nil
 	s.activeListing = nil
