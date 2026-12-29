@@ -171,7 +171,7 @@ func renderFrozenDraftSection(c *ui.Context, snap exitSnapshot, tokens ui.Reader
 				s.Align(s.Center),
 				s.Overflow(s.Clip),
 				s.Radius(tok.Radius.Control),
-				s.Background(tok.Surface.Inset),
+				s.Background(tok.FieldSurface()),
 				s.BorderWidth(theme.BorderWidthBase),
 				s.BorderColor(draftBorder),
 			).Children(func() {

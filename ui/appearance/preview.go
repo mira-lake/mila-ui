@@ -222,7 +222,7 @@ func (u *controls) sampleReading(v ui.Reader[SettingsValue]) {
 	}).Style(s.Width(s.Fill), s.MinWidth(0))
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Padding(6, 10), s.Gap(8), s.Align(s.Center), s.Justify(s.SpaceBetween),
 		theme.Style(func(t *theme.Tokens) s.Attr {
-			return s.Of(s.Radius(t.Radius.Panel), s.Background(t.Surface.Inset), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(t.Border.Control))
+			return s.Of(s.Radius(t.Radius.Panel), s.Background(t.FieldSurface()), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(t.Border.Control))
 		}),
 	).Children(func() {
 		ui.Text(u.label("appearanceSandboxComposerHint")).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"),
