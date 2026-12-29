@@ -137,3 +137,26 @@ func TestReaderPendingFitConsumedByRefresh(t *testing.T) {
 		t.Errorf("refresh built the same table %d times", builds-before)
 	}
 }
+
+func TestReaderDragKeepsReveal(t *testing.T) {
+	var st markdown.State
+	source := ui.NewSignal("Select this message\n\nLast line")
+	h := testkit.New(t, func() {
+		markdown.Reader(&st, source, markdown.ReaderOptions{HideHeader: true, Streaming: func() bool { return true }})
+	}, testkit.WithSize(500, 600), testkit.WithReduceMotion(false))
+	h.SettleFrames(40)
+	b := h.MustFind("Select this message")
+	p := ui.Point{X: b.X + 1, Y: b.Center().Y}
+	h.Press(p, 0)
+	p.X += 40
+	h.MoveTo(p)
+	if !st.View().Element.Selecting() {
+		t.Fatal("missing drag")
+	}
+	source.Set(source.Peek() + strings.Repeat(" more words", 100))
+	h.Frame()
+	if st.View().Revealed().Peek() {
+		t.Fatal("drag disabled gradual reveal")
+	}
+	h.Release(p)
+}

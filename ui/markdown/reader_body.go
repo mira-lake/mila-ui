@@ -159,7 +159,6 @@ type readerViewState struct {
 	flow         *flowWindow
 	selection    string
 	codeBodies   map[ui.Element]struct{}
-	dragging     bool
 	restoreFocus bool
 	taskRelease  uint64
 }

@@ -34,3 +34,19 @@ func TestSelectionDragLifetime(t *testing.T) {
 		t.Fatal("selection owner survived its last mount")
 	}
 }
+
+func TestSelectionDragWindows(t *testing.T) {
+	ui.TakeTurn(t)
+	var first, second *ui.Signal[ui.Element]
+	var root ui.Element
+	a := ui.NewTester(func() { first = SelectionDrag(); root = ui.Text("First") }, 100, 80)
+	defer a.Close()
+	b := ui.NewTester(func() { second = SelectionDrag() }, 100, 80)
+	defer b.Close()
+	a.Frame()
+	b.Frame()
+	first.Set(root)
+	if !first.Peek().Valid() || second.Peek().Valid() {
+		t.Fatal("selection crossed windows")
+	}
+}

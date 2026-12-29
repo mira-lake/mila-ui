@@ -12,15 +12,14 @@ type selectionDrag struct {
 }
 
 // SelectionDrag shares the active text selection owner across independently
-// mounted rows and their enclosing scroll tracks in one window. Repeating
-// the same root signals that its contents are about to change.
+// mounted rows and their enclosing scroll tracks in one window.
 func SelectionDrag() *ui.Signal[ui.Element] {
 	c := ui.Current()
 	wp := weak.Make(c)
 	windowsMu.Lock()
 	wo := getOrCreateWindowOwnersLocked(c, wp)
 	if wo.selection == nil {
-		wo.selection = &selectionDrag{root: ui.NewSignalFunc(ui.Element{}, nil).OwnedWrite()}
+		wo.selection = &selectionDrag{root: ui.NewSignal(ui.Element{})}
 	}
 	drag := wo.selection
 	drag.users++

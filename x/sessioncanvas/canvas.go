@@ -287,16 +287,9 @@ func sessionCanvas(state *State, o Options, makeList func(sessionColumn) *sessio
 					}
 					scrollEl, scroll := state.mountTrack(lane, makeList)
 					away := func(tolerance float32) bool { return scroll.MaxY()-scroll.Y() > tolerance }
-					if list := state.list; list != nil {
-						// A very tall row can push wheel animation targets past
-						// float32's single-DIP precision. Apply just those wheel
-						// steps to the row anchor. Keep the list's key handler.
-						host.OnScroll(func(ev ui.ScrollEvent) bool {
-							if ev.DY != 0 {
-								list.cancel()
-							}
-							return !ev.Precise && ev.DY != 0 && ui.Untrack(scroll.Y) >= 1<<24 && list.scrollBy(ev.DY)
-						})
+					list := state.list
+					state.bindReadingInput(host, scrollEl, scroll)
+					if list != nil {
 						away = func(tolerance float32) bool { return scroll.MaxY() > tolerance && !list.atEnd() }
 					}
 					if o.BottomDock != nil {
@@ -419,7 +412,6 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 		scrollEl = ui.ScrollView()
 	}
 	s.mountedScroll = scroll
-	s.holdSelection(scrollEl, scroll)
 	scrollEl.Key("session-canvas-scroll").TrackScroll(scroll).Ref(&s.track).
 		Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 		ScrollbarInsets(style.Pad(4, 0, 4, 0))
@@ -453,35 +445,81 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 	return scrollEl, scroll
 }
 
-// The selected text has focus in both the reader and its enclosing track.
-// Ignore drags in sibling canvases and let manual scrolling take over.
-func (s *State) holdSelection(track ui.Element, scroll *ui.ScrollState) {
+func (s *State) bindReadingInput(host, track ui.Element, scroll *ui.ScrollState) {
+	c, list := ui.Current(), s.list
+	unlock := s.holdSelection(track, scroll)
+	takeOver := func() {
+		unlock()
+		if list != nil {
+			list.cancel()
+		}
+	}
+	host.OnScroll(func(ev ui.ScrollEvent) bool {
+		if ev.DY == 0 {
+			return false
+		}
+		takeOver()
+		// A very tall row can push wheel animation targets past
+		// float32's single-DIP precision. Apply just those wheel
+		// steps to the row anchor. Keep the list's key handler.
+		return list != nil && !ev.Precise && ui.Untrack(scroll.Y) >= 1<<24 && list.scrollBy(ev.DY)
+	})
+	// With no focused control, scroll keys go to the track under the pointer.
+	var over bool
+	host.OnHover(func(inside bool) { over = inside })
+	ui.Watch(func() bool {
+		for _, k := range c.KeysDown() {
+			switch k {
+			case ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown, ui.KeyHome, ui.KeyEnd, ui.KeySpace:
+				return true
+			}
+		}
+		return false
+	}, func(down, _ bool) {
+		if down && !c.FocusTakesText() && !c.FocusInOverlay() && (ui.Untrack(track.FocusWithin) || over && !ui.Untrack(c.Root().FocusWithin)) {
+			takeOver()
+		}
+	})
+}
+
+// The native follow policy resumes on every layout that still shows the
+// end. Hold before layout until content grows past the reading position,
+// the drag ends, or the reader takes over.
+func (s *State) holdSelection(track ui.Element, scroll *ui.ScrollState) func() {
 	drag := mount.SelectionDrag()
 	list := s.list
-	ui.WatchFunc(func() bool {
+	var hold *ui.FrameLoop
+	unlock := func() {
+		if hold != nil {
+			hold.Stop()
+			hold = nil
+		}
+	}
+	ui.Watch(func() bool {
 		root := drag.Get()
 		return root.Valid() && root.FocusWithin() && track.FocusWithin()
 	}, func(active, _ bool) {
 		if !active || !s.follow || !s.AtEnd() {
 			return
 		}
-		y, at := ui.Untrack(scroll.Y), s.listPlace
-		if list != nil {
-			list.hold()
-		} else {
-			scroll.ScrollTo(0, y)
-		}
-		// An earlier reveal or a different message can still grow later.
-		// Estimated list offsets cannot identify the text under the pointer.
-		ui.Watch(scroll.MaxY, func(next, prev float32) {
-			if prev != y || next <= y || s.track != track || !s.AtEnd() {
-				return
-			}
-			if list == nil {
+		y := ui.Untrack(scroll.Y)
+		hold = ui.OnFrame(func(ui.Frame) bool {
+			if list != nil {
+				list.hold()
+			} else {
 				scroll.ScrollTo(0, y)
-			} else if at.scroll == scroll {
-				list.restore(at)
+			}
+			return true
+		})
+		ui.OnCleanup(unlock)
+		ui.Watch(func() bool {
+			_, target, explicit := scroll.Target()
+			return !s.AtEnd() || explicit && (list != nil || target != y)
+		}, func(moved, _ bool) {
+			if moved {
+				unlock()
 			}
 		})
-	}, nil)
+	})
+	return unlock
 }

@@ -267,7 +267,7 @@ func TestSessionListHistoryBeforeLayout(t *testing.T) {
 }
 
 func TestSessionListPendingNavigation(t *testing.T) {
-	for _, action := range []string{"latest first", "latest last", "external first", "external last", "wheel", "removed", "empty", "refill"} {
+	for _, action := range []string{"latest first", "latest last", "external first", "external last", "wheel", "keyboard", "removed", "empty", "refill"} {
 		t.Run(action, func(t *testing.T) {
 			v := newJumpView(t, 49)
 			v.check(t, 49, 56)
@@ -294,6 +294,9 @@ func TestSessionListPendingNavigation(t *testing.T) {
 			if action == "external first" {
 				s.Scroll.ScrollTo(0, 0)
 			}
+			if action == "keyboard" {
+				v.MoveTo(s.ScrollBounds().Center())
+			}
 			s.ScrollToRow(75)
 			switch action {
 			case "latest first", "external first":
@@ -304,6 +307,12 @@ func TestSessionListPendingNavigation(t *testing.T) {
 			case "external last":
 				s.Scroll.ScrollTo(0, 0)
 				v.Resize(1160, 540)
+			case "keyboard":
+				v.Key(0, ui.KeyDown)
+				if got := v.top(t, 49); got >= 56 {
+					t.Fatalf("keyboard did not take over %v", got)
+				}
+				return
 			case "wheel":
 				v.Scroll(s.ScrollBounds().Center(), 0, 80)
 				v.check(t, 49, -24)

@@ -202,92 +202,199 @@ func TestSessionReplyDragHoldsReadingPosition(t *testing.T) {
 }
 
 func TestSessionReplyDragOwnership(t *testing.T) {
-	for _, end := range []string{"outside", "unmount", "switch", "blur", "click"} {
-		t.Run(end, func(t *testing.T) {
-			var a, b sessioncanvas.State
-			shown, mounted := ui.NewSignal(true), ui.NewSignal(true)
-			prefix := strings.Repeat("line\n\n", 20)
-			source := ui.NewSignal("")
-			tt := panelTester(t, func() {
-				sibling := func(state *sessioncanvas.State, label string) {
-					ui.Column().Style(s.Width(380), s.Height(s.Fill)).Children(func() {
-						ui.Show(func() bool { return shown.Get() || state == &b }, func() {
-							sessioncanvas.Canvas(state, sessioncanvas.Options{Body: func() {
-								ui.Show(func() bool { return mounted.Get() || state == &b }, func() {
+	for _, list := range []bool{false, true} {
+		for _, end := range []string{"outside", "unmount", "switch", "blur", "click"} {
+			name := end
+			if list {
+				name = "list/" + end
+			}
+			t.Run(name, func(t *testing.T) {
+				var a, b sessioncanvas.State
+				shown, mounted := ui.NewSignal(true), ui.NewSignal(true)
+				prefix := strings.Repeat("line\n\n", 20)
+				source := ui.NewSignal("")
+				tt := panelTester(t, func() {
+					sibling := func(state *sessioncanvas.State, label string) {
+						ui.Column().Style(s.Width(380), s.Height(s.Fill)).Children(func() {
+							ui.Show(func() bool { return shown.Get() || state == &b }, func() {
+								body := func() {
 									read := func() string { return prefix + label + "\n\nlast\n\n" + source.Get() }
 									sessioncanvas.Reply(nil, read, sessioncanvas.ReplyOptions{Streaming: func() bool { return true }})
-								})
-							}})
+								}
+								visible := func() bool { return mounted.Get() || state == &b }
+								if list {
+									sessioncanvas.ListCanvas(state, func() []int {
+										if visible() {
+											return []int{1}
+										}
+										return nil
+									}, func(i int) int { return i }, func(int) { body() }, sessioncanvas.Options{})
+								} else {
+									sessioncanvas.Canvas(state, sessioncanvas.Options{Body: func() { ui.Show(visible, body) }})
+								}
+							})
 						})
+					}
+					ui.Row().Style(s.Size(s.Fill)).Children(func() {
+						sibling(&a, "First reader")
+						sibling(&b, "Second reader")
 					})
+				}, 760, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				frames := func() {
+					for range 3 {
+						tt.Frame()
+					}
 				}
-				ui.Row().Style(s.Size(s.Fill)).Children(func() {
-					sibling(&a, "First reader")
-					sibling(&b, "Second reader")
-				})
-			}, 760, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			frames := func() {
-				for range 3 {
+				frames()
+				a.FollowLatest()
+				b.FollowLatest()
+				frames()
+				rect, ok := tt.Find("First reader")
+				if !ok || !a.AtEnd() || !b.AtEnd() {
+					t.Fatal("not at end")
+				}
+				p := ui.Point{X: rect.X + 2, Y: rect.Center().Y}
+				tt.Press(p, 0)
+				if end != "click" {
+					p.X += 34
+					tt.MoveTo(p)
+				}
+				frames()
+				switch end {
+				case "outside":
+					before := a.Scroll.Y()
+					source.Set(source.Peek() + "line\n\n")
+					frames()
+					if a.Scroll.Y() != before || !b.AtEnd() {
+						t.Fatal("drag did not stay local")
+					}
+					tt.Release(b.ScrollBounds().Center())
+					frames()
+					if a.Scroll.Y() != before {
+						t.Fatal("release outside the track moved the reading position")
+					}
+					tt.Scroll(a.ScrollBounds().Center(), 0, 300)
+				case "unmount":
+					mounted.Set(false)
+					frames()
+					tt.Release(p)
+					mounted.Set(true)
+				case "switch":
+					shown.Set(false)
+					frames()
+					tt.Release(p)
+					shown.Set(true)
+				case "blur":
+					tt.SetFocused(false)
+					tt.SetFocused(true)
+				case "click":
+					source.Set(source.Peek() + "line\n\n")
+					frames()
+					if !a.AtEnd() {
+						t.Fatal("simple press suspended follow")
+					}
+					tt.Release(p)
+				}
+				frames()
+				y := a.Scroll.Y()
+				source.Set(source.Peek() + "line\n\n")
+				frames()
+				if !a.AtEnd() || a.Scroll.Y() <= y || !b.AtEnd() {
+					t.Fatalf("follow did not resume: %v -> %v of %v", y, a.Scroll.Y(), a.Scroll.MaxY())
+				}
+			})
+		}
+	}
+
+}
+
+func TestSessionReplyDragDuringGrowth(t *testing.T) {
+	for _, kind := range []string{"canvas", "list"} {
+		for _, growth := range []string{"sibling", "reveal", "wheel", "external", "keyboard"} {
+			t.Run(kind+"/"+growth, func(t *testing.T) {
+				var canvas sessioncanvas.State
+				canvas.FollowLatest()
+				source := ui.NewSignal("Last line")
+				body := func(i int) {
+					switch i {
+					case 8:
+						sessioncanvas.Reply(nil, "Select this message", sessioncanvas.ReplyOptions{})
+					case 9:
+						sessioncanvas.Reply(nil, source, sessioncanvas.ReplyOptions{Streaming: func() bool { return true }})
+					default:
+						ui.Textf("Prompt %d", i).Style(s.Height(110))
+					}
+				}
+				tt := panelTester(t, func() {
+					theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+					if kind == "list" {
+						sessioncanvas.ListCanvas(&canvas, []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, func(n int) int { return n }, body, sessioncanvas.Options{})
+					} else {
+						sessioncanvas.Canvas(&canvas, sessioncanvas.Options{Body: func() {
+							for i := range 10 {
+								body(i)
+							}
+						}})
+					}
+				}, 820, 491, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: growth != "reveal"}})
+				tt.Advance(time.Second)
+				next := source.Peek() + strings.Repeat(" more", 12) + strings.Repeat("\n\nNext line with several words", 8)
+				if growth == "reveal" {
+					source.Set(next)
+				}
+				tt.Frame()
+				b, ok := tt.Find("Select this message")
+				if !ok || !canvas.AtEnd() || b.Y < 0 {
+					t.Fatalf("missing visible message at end: %v", b)
+				}
+				p := ui.Point{X: b.X + 1, Y: b.Center().Y}
+				tt.Press(p, 0)
+				p.X += 45
+				tt.MoveTo(p)
+				for i := range 3 {
+					if got, ok := tt.Find("Select this message"); !ok || !almostEqual(got.Y, b.Y, 1) {
+						t.Fatalf("reveal frame %d moved selection: %v -> %v", i, b.Y, got.Y)
+					}
 					tt.Frame()
 				}
-			}
-			frames()
-			a.FollowLatest()
-			b.FollowLatest()
-			frames()
-			rect, ok := tt.Find("First reader")
-			if !ok || !a.AtEnd() || !b.AtEnd() {
-				t.Fatal("not at end")
-			}
-			p := ui.Point{X: rect.X + 2, Y: rect.Center().Y}
-			tt.Press(p, 0)
-			if end != "click" {
-				p.X += 34
-				tt.MoveTo(p)
-			}
-			frames()
-			switch end {
-			case "outside":
-				before := a.Scroll.Y()
-				source.Set(source.Peek() + "line\n\n")
-				frames()
-				if a.Scroll.Y() != before || !b.AtEnd() {
-					t.Fatal("drag did not stay local")
+				if growth == "external" || growth == "keyboard" {
+					if growth == "external" {
+						canvas.Scroll.ScrollTo(0, canvas.Scroll.Y()-64)
+					} else {
+						tt.Key(0, ui.KeyUp)
+					}
+					tt.Frame()
+					if canvas.AtEnd() {
+						t.Fatal("scroll did not take over")
+					}
+					tt.Release(p)
+					return
 				}
-				tt.Release(b.ScrollBounds().Center())
-				frames()
-				if a.Scroll.Y() != before {
-					t.Fatal("release outside the track moved the reading position")
+				if growth == "wheel" {
+					tt.Scroll(p, 0, -64)
+					if got, _ := tt.Find("Select this message"); !almostEqual(got.Y, b.Y+64, 1) {
+						t.Fatalf("manual scroll ignored: %v -> %v", b.Y, got.Y)
+					}
+					tt.Scroll(p, 0, 64)
 				}
-				tt.Scroll(a.ScrollBounds().Center(), 0, 300)
-			case "unmount":
-				mounted.Set(false)
-				frames()
-				tt.Release(p)
-				mounted.Set(true)
-			case "switch":
-				shown.Set(false)
-				frames()
-				tt.Release(p)
-				shown.Set(true)
-			case "blur":
-				tt.SetFocused(false)
-				tt.SetFocused(true)
-			case "click":
-				source.Set(source.Peek() + "line\n\n")
-				frames()
-				if !a.AtEnd() {
-					t.Fatal("simple press suspended follow")
+				if growth != "reveal" {
+					source.Set(next)
+				}
+				for i := range 48 {
+					tt.Frame()
+					if got, ok := tt.Find("Select this message"); growth != "wheel" && (!ok || !almostEqual(got.Y, b.Y, 1)) {
+						t.Fatalf("frame %d moved selection: %v -> %v", i, b.Y, got.Y)
+					}
 				}
 				tt.Release(p)
-			}
-			frames()
-			y := a.Scroll.Y()
-			source.Set(source.Peek() + "line\n\n")
-			frames()
-			if !a.AtEnd() || a.Scroll.Y() <= y || !b.AtEnd() {
-				t.Fatalf("follow did not resume: %v -> %v of %v", y, a.Scroll.Y(), a.Scroll.MaxY())
-			}
-		})
+				if growth == "wheel" {
+					if !canvas.AtEnd() {
+						t.Fatal("scrolling to end did not resume follow")
+					}
+				} else if canvas.AtEnd() {
+					t.Fatal("no growth during drag")
+				}
+			})
+		}
 	}
 }
