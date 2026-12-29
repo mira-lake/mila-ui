@@ -100,19 +100,20 @@ func (b *numberBinding) finish(draft string, restoreFocus bool) {
 
 // Native undo and redo update the draft without necessarily sending OnChange.
 // Follow the editor through composition, ignoring drafts already applied by
-// the host, a step, or blur normalization.
+// the host, a step, or blur normalization. Refocus can cancel a pending
+// blur after the native editor has already committed its preedit.
 func watchNumericDraft(ed *ui.TextInputElement, draft *ui.Signal[string], current *string, apply func(string)) {
 	type draftSnap struct {
-		text string
-		comp bool
+		text          string
+		comp, focused bool
 	}
 	var next, prev draftSnap
 	readers.Watch(func() bool {
-		next = draftSnap{text: draft.Get(), comp: ed.Composing()}
+		next = draftSnap{text: draft.Get(), comp: ed.Composing(), focused: ed.Element.Focused()}
 		return next == prev
 	}, func() {
 		prev = next
-		if !next.comp && next.text != *current && ed.Valid() && ui.Untrack(ed.Element.Focused) {
+		if !next.comp && next.text != *current && ed.Valid() && next.focused {
 			apply(next.text)
 		}
 	})

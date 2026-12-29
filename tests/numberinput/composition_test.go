@@ -410,3 +410,34 @@ func TestNumberInputShiftEnterOverride(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoValueRefocusKeepsComposition(t *testing.T) {
+	v := ui.NewSignal("aa")
+	var changes []string
+	var saved string
+	h := testkit.New(t, func() {
+		numberinput.AutoValue(v, numberinput.AutoValueOptions{
+			Label:    prop.Str("Branch"),
+			OnChange: func(s string) { changes = append(changes, s) },
+		})
+		next := ui.Button("Next")
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() { next.Focus() })
+		ui.Shortcut(ui.Cmd, ui.KeyS, func() { saved = v.Peek() })
+	})
+	h.MustClick("Branch")
+	h.Key(0, ui.KeyEnd)
+	h.Compose("n", 1)
+	h.Key(ui.Cmd, ui.KeyK)
+	if !h.Focused("Next") {
+		t.Fatal("shortcut did not move focus")
+	}
+	h.Key(ui.Shift, ui.KeyTab)
+	h.SettleFrames(3)
+	h.Key(ui.Cmd, ui.KeyS)
+	f := h.MustAccessByRole(ui.RoleTextField, "Branch")
+	if f.Value != "aan" || saved != "aan" || v.Peek() != "aan" ||
+		len(changes) != 1 || changes[0] != "aan" {
+		t.Fatalf("field=%q focused=%t host=%q saved=%q changes=%q",
+			f.Value, f.Focused, v.Peek(), saved, changes)
+	}
+}
