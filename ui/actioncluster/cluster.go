@@ -91,14 +91,14 @@ type rawItemsSnap struct {
 
 // Snapshot identity also covers callbacks that change under a stable key.
 // Separates source revisions from viewport capacity changes and detaches from
-// source while the cluster is closed and settled.
+// source while the cluster is closed.
 func newClusterItems(open, active *ui.Signal[bool], source func() []Item, capLimit *ui.Memo[int]) *ui.Memo[*preparedItems] {
 	var nextRev uint64
 	// A first async read can suspend. Publish only completed samples so
 	// the overlay and its dismissal handlers still mount with no items.
 	rawSig := ui.NewSignalFunc(rawItemsSnap{}, func(a, b rawItemsSnap) bool { return a.rev == b.rev }).OwnedWrite()
 	readers.WatchFunc(func() rawItemsSnap {
-		if !open.Get() && !active.Get() {
+		if !open.Get() {
 			return rawItemsSnap{}
 		}
 		nextRev++
@@ -109,7 +109,12 @@ func newClusterItems(open, active *ui.Signal[bool], source func() []Item, capLim
 	var lastRev uint64
 	var lastUsedLen int
 	return ui.NewMemoFunc(func() *preparedItems {
-		if !open.Get() && !active.Get() {
+		if !open.Get() {
+			// Retraction may paint the previous list. A new opening must wait
+			// for its own sample, even if the source suspends.
+			if active.Get() && lastPrepared != nil {
+				return lastPrepared
+			}
 			lastPrepared, lastRev, lastUsedLen = nil, 0, 0
 			return &emptyPreparedItems
 		}

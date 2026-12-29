@@ -362,3 +362,40 @@ func TestKeyboardOpenWaitsForActions(t *testing.T) {
 		})
 	}
 }
+
+func TestReopenWaitsForNewActions(t *testing.T) {
+	open, changed := ui.NewSignal(false), ui.NewSignal(false)
+	var trigger ui.Element
+	var src *ui.AsyncSource[[]actioncluster.Item]
+	h := testkit.New(t, func() {
+		pending, source := ui.NewAsyncSource[[]actioncluster.Item]()
+		src = source
+		ui.Row().Style(fillCenter()).Children(func() {
+			trigger = actioncluster.Cluster(open, func() []actioncluster.Item {
+				if changed.Get() {
+					return pending.Get()
+				}
+				return []actioncluster.Item{{ID: "save", Label: "Save first", OnAction: func() { t.Error("ran previous document action") }}}
+			}, actioncluster.Options{Label: prop.Str("Actions")})
+		})
+	}, testkit.WithSize(480, 360))
+	trigger.Focus()
+	h.Key(0, ui.KeyDown)
+	h.Advance(time.Second)
+	if !h.Focused("Save first") {
+		t.Fatal("first action not focused")
+	}
+	h.Key(0, ui.KeyEscape)
+	changed.Set(true)
+	h.Key(0, ui.KeyDown)
+	h.SettleFrames(2)
+	if h.Focused("Save first") {
+		h.Key(0, ui.KeyEnter)
+		t.Fatal("reopened stale action")
+	}
+	src.Resolve([]actioncluster.Item{{ID: "save", Label: "Save second"}})
+	h.SettleFrames(3)
+	if !h.Focused("Save second") {
+		t.Fatal("new action not focused")
+	}
+}
