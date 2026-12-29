@@ -308,7 +308,7 @@ func TestReelReducedMotionDynamicConstraintPreservesActiveDragAndRollback(t *tes
 	if !apply {
 		t.Fatal("UpdateDrag(-84, 42) did not enter drag")
 	}
-	st.PreviewSlot(0, cols[:n], slot, dom1, nil)
+	st.ApplySlot(0, cols[:n], slot, false, dom1)
 	if DateNumber(st.Draft) != 20260512 {
 		t.Fatalf("preview draft = %v, want 2026-05-12", st.Draft)
 	}
@@ -331,7 +331,7 @@ func TestReelReducedMotionDynamicConstraintPreservesActiveDragAndRollback(t *tes
 	if !apply2 {
 		t.Fatal("continued UpdateDrag failed")
 	}
-	st.PreviewSlot(0, cols[:n], slot2, dom2, nil)
+	st.ApplySlot(0, cols[:n], slot2, false, dom2)
 	if DateNumber(st.Draft) != 20260514 {
 		t.Fatalf("continued drag draft = %v, want 2026-05-14", st.Draft)
 	}
@@ -353,13 +353,13 @@ func TestReelDragAcrossMissingHourAndSkippedDayKeepsLastValidDraft(t *testing.T)
 
 		st.BeginDrag(0, 0, p)
 		st.Cols[0].DragMoved = true
-		st.PreviewSlot(0, cols[:n], 3, p, nil)
+		st.ApplySlot(0, cols[:n], 3, false, p)
 		if st.Draft.Hour() != 3 || st.Draft.Minute() != 30 {
 			t.Fatalf("preview at 03:30 = %v", st.Draft)
 		}
 
 		// Preview onto missing 02:30 must retain 03:30 instead of jumping back to 10:30.
-		st.PreviewSlot(0, cols[:n], 2, p, nil)
+		st.ApplySlot(0, cols[:n], 2, false, p)
 		if st.Draft.Hour() != 3 || st.Draft.Minute() != 30 {
 			t.Fatalf("preview onto missing 02:30 jumped to %v, want 03:30", st.Draft)
 		}
@@ -373,8 +373,8 @@ func TestReelDragAcrossMissingHourAndSkippedDayKeepsLastValidDraft(t *testing.T)
 		// Dragging back onto the valid origin slot must still restore the origin draft.
 		st.BeginDrag(0, 0, p)
 		st.Cols[0].DragMoved = true
-		st.PreviewSlot(0, cols[:n], 5, p, nil)
-		st.PreviewSlot(0, cols[:n], 3, p, nil)
+		st.ApplySlot(0, cols[:n], 5, false, p)
+		st.ApplySlot(0, cols[:n], 3, false, p)
 		if st.Draft.Hour() != 3 {
 			t.Fatalf("returning to valid origin hour = %v, want 03:30", st.Draft)
 		}
@@ -403,11 +403,11 @@ func TestReelDragAcrossMissingHourAndSkippedDayKeepsLastValidDraft(t *testing.T)
 
 				st.BeginDrag(tc.colIdx, 0, p)
 				st.Cols[tc.colIdx].DragMoved = true
-				st.PreviewSlot(tc.colIdx, cols[:n], slot29, p, nil)
+				st.ApplySlot(tc.colIdx, cols[:n], slot29, false, p)
 				if DateNumber(st.Draft) != 20111229 {
 					t.Fatalf("preview Dec 29 = %v", st.Draft)
 				}
-				st.PreviewSlot(tc.colIdx, cols[:n], slot30, p, nil)
+				st.ApplySlot(tc.colIdx, cols[:n], slot30, false, p)
 				if DateNumber(st.Draft) != 20111229 {
 					t.Fatalf("preview skipped Dec 30 jumped to %v, want 2011-12-29", st.Draft)
 				}

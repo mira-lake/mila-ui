@@ -733,7 +733,7 @@ func TestReelWideRangeActiveDragDynamicReclampPreservesCoordinateOrigin(t *testi
 				if !apply || rawSlot != 2048 {
 					t.Fatalf("initial drag = (%d, %v), want (2048, true)", rawSlot, apply)
 				}
-				st.PreviewSlot(0, specs, rawSlot, domOpen, nil)
+				st.ApplySlot(0, specs, rawSlot, false, domOpen)
 				if DateNumber(st.Draft) != DateNumber(day2048) {
 					t.Fatalf("drag preview = %v, want %v", st.Draft, day2048)
 				}
@@ -777,7 +777,7 @@ func TestReelWideRangeActiveDragDynamicReclampPreservesCoordinateOrigin(t *testi
 				if !apply || rawSlot != 2050 {
 					t.Fatalf("continued drag = (%d, %v), want (2050, true)", rawSlot, apply)
 				}
-				st.PreviewSlot(0, specs, rawSlot, domBlocked, nil)
+				st.ApplySlot(0, specs, rawSlot, false, domBlocked)
 				if DateNumber(st.Draft) != DateNumber(day2050) {
 					t.Fatalf("continued drag draft = %v, want %v", st.Draft, day2050)
 				}

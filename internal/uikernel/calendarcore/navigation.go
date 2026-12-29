@@ -117,6 +117,10 @@ func (n *CalendarNav) ConsumeUnitFocus(index int) bool {
 // browsed dates across location-only changes and keeping multi-month windows
 // stable when the new day already falls inside the visible span.
 func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int) {
+	// Keep the cursor's month before the smaller grid clamps offscreen days.
+	if months == 1 && n.windowMonths > 1 && !n.Zoom && SameDate(MonthStart(n.Cursor), ShiftMonth(n.Month, 1)) {
+		n.Month = MonthStart(n.Cursor)
+	}
 	n.windowMonths = max(1, months)
 	if n.Zoom && months <= 1 {
 		n.zoomColumn = 0

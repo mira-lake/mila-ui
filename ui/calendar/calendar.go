@@ -145,7 +145,9 @@ func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Eleme
 	return root
 }
 
-type calendarHeaderSlots struct{ previous, next, title handlepool.Slot }
+type calendarHeaderSlots struct {
+	previous, next, today, title handlepool.Slot
+}
 
 type calendarGridSnap struct {
 	header            *calendarHeaderSlots
@@ -251,6 +253,7 @@ func calendarView(
 	var daySlots [calendarcore.MaxDaySlots]handlepool.Slot
 	var unitSlots [calendarcore.MaxUnitCells]handlepool.Slot
 	var body ui.Element
+	mount.Bind(state, func(st *State) { st.nav.DismissDraft() })
 	ui.OnCleanup(func() {
 		for i := range daySlots {
 			daySlots[i].Release()
