@@ -302,7 +302,8 @@ func mountQuestionItem(
 					}
 				}
 				ui.OnCleanup(finish)
-				editor.Element.Key(key).OnFocusLeave(finish)
+				// Window blur can leave the native preedit intact.
+				editor.Element.Key(key)
 				mount.ObserveInput(editor.Element, func(ev ui.InputEvent) {
 					switch ev.Kind {
 					case ui.InputCompose:
