@@ -73,33 +73,55 @@ func (g *gallerySource) receiverType(expr ast.Expr, depth int) string {
 	return ""
 }
 
-// A factory may select a different renderer for each registration. Only
-// prune branches resolved by captured data, leaving runtime choices intact.
-func (g *gallerySource) renderBlock(block *ast.BlockStmt, env evalScope, walk func(ast.Node, evalScope)) {
-	for _, stmt := range block.List {
-		cond, ok := stmt.(*ast.IfStmt)
-		if !ok || cond.Init != nil {
-			walk(stmt, env)
-			continue
-		}
-		yes, known := g.eval(cond.Cond, env, 0).(bool)
-		if !known {
-			walk(stmt, env)
-			continue
-		}
-		if !yes {
-			if cond.Else != nil {
-				walk(cond.Else, env)
+// Source locations and controls must follow the same branches. Only
+// prune choices resolved by factory data, leaving runtime choices intact.
+func (g *gallerySource) inspectRender(root ast.Node, scope evalScope, visit func(*ast.CallExpr)) {
+	var inspect func(ast.Node) bool
+	// Report whether every reachable path returns.
+	var statement func(ast.Stmt) bool
+	statement = func(stmt ast.Stmt) bool {
+		switch s := stmt.(type) {
+		case nil:
+			return false
+		case *ast.BlockStmt:
+			for _, child := range s.List {
+				if statement(child) {
+					return true
+				}
 			}
-			continue
-		}
-		walk(cond.Body, env)
-		if list := cond.Body.List; len(list) > 0 {
-			if _, returns := list[len(list)-1].(*ast.ReturnStmt); returns {
-				return
+			return false
+		case *ast.IfStmt:
+			if s.Init != nil {
+				break
 			}
+			if yes, known := g.eval(s.Cond, scope, 0).(bool); known {
+				if yes {
+					return statement(s.Body)
+				}
+				return statement(s.Else)
+			}
+			ast.Inspect(s.Cond, inspect)
+			thenReturns := statement(s.Body)
+			elseReturns := statement(s.Else)
+			return thenReturns && elseReturns
 		}
+		ast.Inspect(stmt, inspect)
+		_, returns := stmt.(*ast.ReturnStmt)
+		return returns
 	}
+	inspect = func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.BlockStmt:
+			if scope != nil {
+				statement(x)
+				return false
+			}
+		case *ast.CallExpr:
+			visit(x)
+		}
+		return true
+	}
+	ast.Inspect(root, inspect)
 }
 
 func (g *gallerySource) renderFunction(expr ast.Expr) *ast.FuncDecl {
@@ -111,7 +133,7 @@ func (g *gallerySource) renderFunction(expr ast.Expr) *ast.FuncDecl {
 		return nil
 	}
 	name := fn.Name.Name
-	if strings.HasPrefix(name, "render") || strings.HasPrefix(name, "show") || name == "stages" {
+	if strings.HasPrefix(name, "render") || strings.HasPrefix(name, "show") || strings.HasPrefix(name, "mount") || name == "stages" {
 		return fn
 	}
 	return nil
@@ -129,31 +151,21 @@ func (g *gallerySource) renderCalls(row bindings, packages publicPackages, f *fo
 			return
 		}
 		seen[root] = true
-		ast.Inspect(root, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.BlockStmt:
-				if env == nil {
-					return true
-				}
-				g.renderBlock(x, env, walk)
-				return false
-			case *ast.CallExpr:
-				imports := g.imports[g.fset.File(x.Pos()).Name()]
-				if ctl, ok := packages.publicCall(x, imports, false); ok {
-					calls = append(calls, ctl)
-					return true
-				}
-				if id, ok := x.Fun.(*ast.Ident); ok && env[id.Name] != nil {
-					if lit, ok := (*env[id.Name]).(*ast.FuncLit); ok {
-						f.sources = g.addSource(f.sources, "composition", "", lit)
-						walk(lit, env)
-					}
-				} else if fn := g.renderFunction(x.Fun); fn != nil {
-					f.sources = g.addSource(f.sources, "composition", fn.Name.Name, fn)
-					walk(fn.Body, nil)
-				}
+		g.inspectRender(root, env, func(x *ast.CallExpr) {
+			imports := g.imports[g.fset.File(x.Pos()).Name()]
+			if ctl, ok := packages.publicCall(x, imports, false); ok {
+				calls = append(calls, ctl)
+				return
 			}
-			return true
+			if id, ok := x.Fun.(*ast.Ident); ok && env[id.Name] != nil {
+				if closure, ok := (*env[id.Name]).(renderClosure); ok {
+					f.sources = g.addSource(f.sources, "composition", "", closure.lit)
+					walk(closure.lit, closure.scope)
+				}
+			} else if fn := g.renderFunction(x.Fun); fn != nil {
+				f.sources = g.addSource(f.sources, "composition", fn.Name.Name, fn)
+				walk(fn.Body, nil)
+			}
 		})
 	}
 	for _, field := range []string{"customRender", "render"} {

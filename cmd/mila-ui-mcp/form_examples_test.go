@@ -328,3 +328,67 @@ func TestGallerySourceOnlyControls(t *testing.T) {
 		}
 	}
 }
+
+func TestGalleryMountWrappers(t *testing.T) {
+	c := sharedCheckoutCatalog(t)
+	hits := c.search(searchArguments{Query: "x/toolcall.Group", Limit: 15})
+	if !slices.ContainsFunc(hits, func(f form) bool { return f.Code == "ToolCall-03" }) {
+		t.Error("group search missed the execution group demo")
+	}
+	for _, code := range []string{"ToolCall-03", "ToolCall-06", "ToolCall-07"} {
+		ex, err := c.example(code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(ex.Controls, "x/toolcall.Group") || !slices.Contains(ex.Controls, "x/toolcall.ToolCall") {
+			t.Errorf("%s: %v", code, ex.Controls)
+		}
+		for _, loc := range ex.Sources {
+			if loc.Kind == "composition" && loc.Symbol == "" {
+				t.Errorf("%s repeated inline callback at %v", code, loc)
+			}
+		}
+	}
+}
+
+func TestRenderFactoryBranches(t *testing.T) {
+	for _, tc := range []struct{ name, expr, body string }{
+		{"else if", "factory(1)", `if index==0 {renderOther()} else if index==1 {renderSelected()} else {renderOther()}`},
+		{"runtime choice", "factory(1)", `if active() {renderSelected()} else if index==0 {renderOther()} else {renderSelected()}`},
+		{"else return", "factory(1)", `if index==0 {renderOther()} else {renderSelected(); return}; renderOther()`},
+		{"captured parameter", "outer(1)", `if index==1 {renderSelected()} else {renderOther()}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := sampleCatalog()
+			file := source["internal/gallery/catalog.go"]
+			data := string(file.Data)
+			start, end := strings.Index(data, "{Code:"), strings.Index(data, "\n})")
+			file.Data = []byte(data[:start] + `catalogIdentity("Sample-01","Sample",` + tc.expr + `),` + data[end:] + `
+func renderSelected(){}
+func renderOther(){}
+func factory(index int) CatalogEntry {
+ return CatalogEntry{Name:"Sample",Topic:"sample",Guide:"sample",key:"sample",sourceFile:"catalog.go",customRender:func(){` + tc.body + `}}
+}
+func outer(index int) CatalogEntry {
+ return wrapper(0, func(){` + tc.body + `})
+}
+func wrapper(index int, body func()) CatalogEntry {
+ return CatalogEntry{Name:"Sample",Topic:"sample",Guide:"sample",key:"sample",sourceFile:"catalog.go",customRender:func(){body()}}
+}`)
+			source[galleryExamplesPath].Data = []byte(`{"Sample-01":[]}`)
+			c, err := readCatalog(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var renderers []string
+			for _, loc := range c.byCode["sample-01"].sources {
+				if strings.HasPrefix(loc.Symbol, "render") {
+					renderers = append(renderers, loc.Symbol)
+				}
+			}
+			if !slices.Equal(renderers, []string{"renderSelected"}) {
+				t.Errorf("traced %v", renderers)
+			}
+		})
+	}
+}

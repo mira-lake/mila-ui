@@ -34,6 +34,11 @@ type bindings map[string]any
 // to bind the same name independently.
 type evalScope map[string]*any
 
+type renderClosure struct {
+	lit   *ast.FuncLit
+	scope evalScope
+}
+
 func (in catalogInputs) parseGallery(packages publicPackages) (*gallerySource, error) {
 	fset, files, err := in.gallery.parse(0)
 	if err != nil {
@@ -175,7 +180,7 @@ func (g *gallerySource) eval(node ast.Expr, scope evalScope, depth int) any {
 	eval := func(expr ast.Expr) any { return g.eval(expr, scope, depth+1) }
 	switch node := node.(type) {
 	case *ast.FuncLit:
-		return node
+		return renderClosure{node, maps.Clone(scope)}
 	case *ast.BasicLit:
 		switch node.Kind {
 		case token.STRING:

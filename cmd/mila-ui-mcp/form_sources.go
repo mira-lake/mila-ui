@@ -47,13 +47,14 @@ func (g *gallerySource) formSources(registration ast.Expr, fields bindings) []so
 		if node == nil {
 			continue
 		}
-		ast.Inspect(node, func(node ast.Node) bool {
-			if call, ok := node.(*ast.CallExpr); ok {
-				if fn := g.namedFunction(call.Fun); fn != nil && strings.HasPrefix(fn.Name.Name, "render") {
-					add("composition", fn.Name.Name, fn)
-				}
+		var scope evalScope
+		if node != factory {
+			scope, _ = fields["scope"].(evalScope)
+		}
+		g.inspectRender(node, scope, func(call *ast.CallExpr) {
+			if fn := g.namedFunction(call.Fun); fn != nil && strings.HasPrefix(fn.Name.Name, "render") {
+				add("composition", fn.Name.Name, fn)
 			}
-			return true
 		})
 	}
 	return sources
@@ -67,6 +68,13 @@ func (g *gallerySource) addSource(sources []sourceLocation, kind, symbol string,
 	start := g.fset.PositionFor(node.Pos(), false)
 	end := g.fset.PositionFor(node.End(), false)
 	loc := sourceLocation{kind, start.Filename, start.Line, end.Line, symbol}
+	if kind == "composition" && symbol == "" {
+		for _, src := range sources {
+			if src.Path == loc.Path && src.Line <= loc.Line && src.EndLine >= loc.EndLine {
+				return sources
+			}
+		}
+	}
 	if !slices.Contains(sources, loc) {
 		sources = append(sources, loc)
 	}
