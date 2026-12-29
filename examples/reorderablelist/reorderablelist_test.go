@@ -154,6 +154,11 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 		if fastCount != 1 {
 			t.Fatalf("Fast mode tag count = %d, want 1 (selective)", fastCount)
 		}
+		model.Groups.Set(reorderlist.MoveToGroup(model.Groups.Peek(), "m2", "visible", -1))
+		tt.Frame()
+		if !model.Visible["m2"].Peek() {
+			t.Fatal("external move left Nova switched off")
+		}
 		if err := tt.Click("Show Sol"); err != nil {
 			t.Fatalf("click Show Sol: %v", err)
 		}

@@ -159,15 +159,15 @@ func ReorderableList05(model *VisibilityModel) {
 	// Retain model.List (reorderlist.State), model.Groups (*ui.Signal[[]reorderlist.Group])
 	// with group IDs "visible" and "hidden", model.Visible (map[string]*ui.Signal[bool]),
 	// and model.FastMode (map[string]bool) for models that support Fast mode.
-	syncVisible := func() {
-		for _, group := range model.Groups.Peek() {
+	ui.WatchFunc(model.Groups.Get, func(groups, _ []reorderlist.Group) {
+		for _, group := range groups {
 			for _, item := range group.Items {
 				if sig := model.Visible[item.ID]; sig != nil {
 					sig.Set(group.ID == "visible")
 				}
 			}
 		}
-	}
+	}, nil)
 	groups := func() []reorderlist.Group {
 		src := model.Groups.Get()
 		out := make([]reorderlist.Group, len(src))
@@ -193,7 +193,6 @@ func ReorderableList05(model *VisibilityModel) {
 							target = "visible"
 						}
 						model.Groups.Set(reorderlist.MoveToGroup(model.Groups.Peek(), item.ID, target, -1))
-						syncVisible()
 						model.List.Reveal(item.ID)
 					})
 				}
@@ -208,7 +207,6 @@ func ReorderableList05(model *VisibilityModel) {
 		},
 		OnMove: func(mv reorderlist.GroupMove) {
 			model.Groups.Set(reorderlist.ApplyGroupMove(model.Groups.Peek(), mv))
-			syncVisible()
 		},
 	}).Style(style.MaxWidth(600))
 }
