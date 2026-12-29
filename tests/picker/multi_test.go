@@ -76,7 +76,14 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 					{"outline", x, pickerPixel(edge)},
 					{"fill", x + 2, pickerPixel(fill)},
 				} {
-					if got := img.RGBAAt(pixel.x, y); got != pixel.want {
+					got := img.RGBAAt(pixel.x, y)
+					if pixel.name == "outline" && !checked && tc.mode == theme.AppearanceDark {
+						if ratio := theme.ContrastRatio(s.RGB(got.R, got.G, got.B), face); ratio < theme.ContrastNonText {
+							t.Errorf("outline contrast %.3f", ratio)
+						}
+						continue
+					}
+					if got != pixel.want {
 						t.Errorf("%s %s = %v, want %v", state, pixel.name, got, pixel.want)
 					}
 				}
@@ -143,5 +150,40 @@ func writeMultiSelectEvidence(t *testing.T, img image.Image, name string) {
 	}
 	if closeErr != nil {
 		t.Fatal(closeErr)
+	}
+}
+
+func TestMultiSelectPointerCheckboxContrast(t *testing.T) {
+	for _, tc := range testkit.DarkMenuAppearances() {
+		t.Run(tc.Name, func(t *testing.T) {
+			ids := ui.NewSignalFunc([]string(nil), slices.Equal)
+			h := testkit.New(t, func() {
+				picker.MultiSelect(ids, []picker.SelectOption{{ID: "alpha", Label: "Alpha"}}, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{Label: prop.Str("Choices"), OnChange: func() {}}})
+			}, testkit.WithSize(320, 220), testkit.WithAppearanceOptions(tc.Opts), testkit.WithReduceMotion(true))
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyDown)
+			opt, ok := h.AccessByRole(ui.RoleListItem, "Alpha")
+			if !ok {
+				t.Fatal("missing option")
+			}
+			row := opt.Bounds
+			h.MoveTo(row.Center())
+			for _, pressed := range []bool{false, true} {
+				if pressed {
+					h.Press(row.Center(), 0)
+				}
+				img := h.Image()
+				x, y := int(row.X+12), int(row.Center().Y)
+				bg := img.RGBAAt(x-4, y)
+				if want := h.Tokens().Peek().MenuRowSurface(false, true, pressed); !testkit.ColorNear(bg, want) {
+					t.Errorf("pressed=%t: got %v, want %v", pressed, bg, want)
+				}
+				edge := img.RGBAAt(x, y)
+				if ratio := theme.ContrastRatio(s.RGB(edge.R, edge.G, edge.B), s.RGB(bg.R, bg.G, bg.B)); ratio < theme.ContrastNonText {
+					t.Errorf("press=%t outline %v on %v contrast %.3f", pressed, edge, bg, ratio)
+				}
+			}
+			h.CancelPress()
+		})
 	}
 }

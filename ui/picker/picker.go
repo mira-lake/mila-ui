@@ -718,7 +718,7 @@ func styleSelectOptionRow(
 			prefix()
 		}
 		if multi {
-			mountSelectionMark(visuals, readSelected, readHighlighted, func() bool { return readChoice().Disabled })
+			mountSelectionMark(visuals, readSelected, readHighlighted, pressedSig.Get, func() bool { return readChoice().Disabled })
 		}
 
 		ui.DynamicOn(func() int {

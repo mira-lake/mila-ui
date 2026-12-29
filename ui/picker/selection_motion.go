@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -37,7 +38,7 @@ func newOptionVisuals(tokens ui.Reader[*theme.Tokens], ro *resolvedSelectOpts, d
 	return v
 }
 
-func mountSelectionMark(v optionVisuals, selected, highlighted, disabled func() bool) {
+func mountSelectionMark(v optionVisuals, selected, highlighted, pressed, disabled func() bool) {
 	mark := ui.Box().AccessHidden(true).DimDisabled(false)
 	mark.Style(s.Size(16, 16), s.NoShrink(true), s.BorderWidth(theme.BorderWidthBase), s.Dynamic(func() s.Attr {
 		tok := v.Get()
@@ -47,7 +48,7 @@ func mountSelectionMark(v optionVisuals, selected, highlighted, disabled func() 
 			border = tok.Selection.Border
 			bg, _ = tok.CheckFill()
 		} else if highlighted() && !disabled() {
-			border = tok.Border.Strong
+			border = themerecipe.MenuCheckboxBorder(tok, pressed())
 		}
 		return s.Of(s.Radius(tok.Radius.Small), s.BorderColor(border), s.Background(bg))
 	}))

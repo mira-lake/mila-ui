@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -153,6 +154,8 @@ func renderMenuInlineCheckbox(
 				uncheckedFill, checkedFill = tok.Disabled.Surface, tok.Disabled.Surface
 				uncheckedBorder, hoverBorder, checkedBorder = tok.Disabled.Border, tok.Disabled.Border, tok.Disabled.Border
 				markInk = tok.Disabled.Icon
+			} else if !readers.Flag(checked) && readers.Flag(highlighted) {
+				hoverBorder = themerecipe.MenuCheckboxBorder(tok, readers.Flag(pressed))
 			}
 			var pressGlow, uncheckedPressGlow s.Color
 			if !dis && tok.Shadow.Subtle.Color.A > 0 {

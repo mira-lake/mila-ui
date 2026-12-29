@@ -7,6 +7,15 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// MenuCheckboxBorder fits an unchecked outline to the active floating row.
+func MenuCheckboxBorder(tok *theme.Tokens, pressed bool) s.Color {
+	bg := tok.MenuRowSurface(false, true, pressed)
+	if bg == tok.InteractiveSurface(false, true, pressed) {
+		return tok.Border.Strong
+	}
+	return FitInk(tok.Border.Strong, bg, theme.ContrastNonText, tok.Text.Primary)
+}
+
 func MenuGlyphOpacity(tok *theme.Tokens, highlighted bool) float32 {
 	opacity, draw := menucore.ResolveGlyphHaloOpacity(highlighted, tok.Shadow.Subtle.Color.A == 0, tok.Mode == theme.AppearanceDark)
 	if !draw {
