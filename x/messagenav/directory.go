@@ -59,6 +59,7 @@ type dirMountConfig struct {
 }
 
 type dirResults struct {
+	base     *entrySnapshot
 	rows     *entrySnapshot
 	query    string
 	maxRound int
@@ -96,7 +97,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			if query != "" {
 				snap = view.search(query)
 			}
-			return &dirResults{rows: snap, query: query, maxRound: snap.index.MaxRound}
+			return &dirResults{base: view.index, rows: snap, query: query, maxRound: snap.index.MaxRound}
 		}
 		projection := &st.core.Directory
 		filtered, maxRound := projection.Apply(&view, query, o.Numbered, o.ChaptersOnly)
@@ -167,7 +168,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		if live.index != nil {
 			// Revalidate against the latest query without resampling the
 			// index or resolving entries before the target.
-			if cur := project.Peek(); cur != nil && cur.rows != nil && (!o.Search || cur.query == kernelbase.NormalizeQuery(querySig.Peek())) {
+			if cur := project.Peek(); cur != nil && cur.base == live.index && cur.rows != nil && (!o.Search || cur.query == kernelbase.NormalizeQuery(querySig.Peek())) {
 				return cur.rows, live.excludeReverted
 			}
 			return &entrySnapshot{}, live.excludeReverted

@@ -19,17 +19,25 @@ func TestPendingIndexRejectsOldQuery(t *testing.T) {
 		}
 	}
 	for _, mode := range []string{
-		"enter", "reduced", "down", "row", "host", "ready",
+		"enter", "reduced", "down", "row", "host", "refresh", "ready",
 	} {
 		t.Run(mode, func(t *testing.T) {
 			var st messagenav.NavigatorState
 			var src *ui.AsyncSource[messagenav.EntryIndex]
 			var ids []string
 			requested := false
+			refreshed := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				pending, s := ui.NewAsyncSource[messagenav.EntryIndex]()
 				src = s
 				messagenav.IndexedNavigator(&st, func(q messagenav.IndexQuery) messagenav.EntryIndex {
+					if refreshed.Get() {
+						if q.Round == 1 {
+							requested = true
+							return pending.Get()
+						}
+						return index(20)
+					}
 					switch q.Round {
 					case 1:
 						return index(10)
@@ -52,16 +60,22 @@ func TestPendingIndexRejectsOldQuery(t *testing.T) {
 			if st.Directory.Query() != "#1" || !h.HasText("1 match") {
 				t.Fatal("bad #1 projection")
 			}
-			if mode == "host" {
+			if mode == "refresh" {
+				refreshed.Set(true)
+			} else if mode == "host" {
 				st.Directory.SetQuery("#12")
 			} else {
 				h.Type("2")
 			}
 			h.Frame()
 			field := h.MustAccessByRole(ui.RoleTextField, "Search conversation")
-			if !field.Focused || field.Value != "#12" ||
-				!requested || st.Directory.Query() != "#12" || len(ids) != 0 {
-				t.Fatal("bad #12 setup")
+			want := "#12"
+			if mode == "refresh" {
+				want = "#1"
+			}
+			if !field.Focused || field.Value != want ||
+				!requested || st.Directory.Query() != want || len(ids) != 0 {
+				t.Fatalf("bad setup for query %q", want)
 			}
 			if mode == "ready" {
 				src.Resolve(index(20))
