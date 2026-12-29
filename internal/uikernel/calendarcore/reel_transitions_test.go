@@ -566,3 +566,15 @@ func TestRelativeDayTypeaheadStopsAtUpperBound(t *testing.T) {
 		t.Fatalf("wrapped to slot %d", i)
 	}
 }
+
+func TestReelEmptyBindingTracksReferenceLocation(t *testing.T) {
+	var s ReelState
+	for _, loc := range []*time.Location{time.UTC, reelZone(t, "Pacific/Apia")} {
+		now := time.Date(2011, 12, 29, 11, 30, 0, 0, loc)
+		p := NewReelDomain(now, reelRelative, Constraints{}, true, false, 5)
+		s.Update(time.Time{}, now, p, false, false, true, nil)
+		if s.Draft.Location() != loc || !s.Draft.Equal(now) {
+			t.Errorf("draft = %v, want %v", s.Draft, now)
+		}
+	}
+}

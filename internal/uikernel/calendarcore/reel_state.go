@@ -318,7 +318,11 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 		}
 	}
 	reseeded = !s.Initialized || !SameWallMoment(s.Observed, value)
-	zoneChanged := !value.IsZero() && value.Location() != s.Observed.Location()
+	loc := value.Location()
+	if value.IsZero() {
+		loc = now.Location()
+	}
+	zoneChanged := s.Initialized && loc != s.Draft.Location()
 	restored := (unavailable || readOnly || layoutChanged || zoneChanged) && s.RestoreDrag()
 	direct := !s.Initialized || reduced || boundsChanged || restored || zoneChanged
 	switch {
@@ -334,7 +338,6 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 		if zoneChanged {
 			// Re-project first so reloading equivalent rules preserves the second
 			// occurrence of a repeated hour. Rebuild only when wall fields differ.
-			loc := value.Location()
 			projected := s.Draft.In(loc)
 			if !SameWallMoment(projected, s.Draft) {
 				if wall, ok := momentOnCivilDay(s.Draft, s.Draft.Hour(), s.Draft.Minute(), p.MinuteStep, loc); ok {
