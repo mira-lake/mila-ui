@@ -444,3 +444,30 @@ func TestExternalCreateReceiptKeepsSiblingDraft(t *testing.T) {
 		t.Fatalf("draft=%q", got)
 	}
 }
+
+func TestFileTreePendingRenameAcrossUnmount(t *testing.T) {
+	st := outlineTestTree()
+	show := ui.NewSignal(true)
+	var req filetree.FileTreeActionRequest
+	h := testkit.New(t, func() {
+		ui.Show(show.Get, func() {
+			filetree.FileTree(&st, filetree.Options{OnAction: func(q filetree.FileTreeActionRequest) { req = q }})
+		})
+	}, testkit.WithSize(500, 400))
+	h.MustClick("one.go")
+	h.Key(0, ui.KeyF2)
+	h.Frame()
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("draft.go")
+	h.Key(0, ui.KeyEnter)
+	show.Set(false)
+	h.Frame()
+	if req.Name != "draft.go" || !st.ResolveAction(req, "name conflict") {
+		t.Fatalf("rename not resolved: %+v", req)
+	}
+	show.Set(true)
+	h.Frame()
+	if got := fileTreeDraft(t, h); got != "draft.go" {
+		t.Fatalf("restored draft = %q", got)
+	}
+}

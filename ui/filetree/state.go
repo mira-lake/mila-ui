@@ -312,7 +312,8 @@ func (m *fileTreeModel) suspend(rt *treeRuntime, keepRename bool) bool {
 // A sibling can take over the draft only while it can edit. A newly mounted
 // editor checks its own availability after its first layout.
 func (m *fileTreeModel) discardOrphanDraft(leaving *treeRuntime) bool {
-	if m.Edit == (Item{}) {
+	// A submitted draft belongs to the request until its result arrives.
+	if m.Edit == (Item{}) || (m.pending != nil && m.pendingEditGen == m.editGen) {
 		return false
 	}
 	for _, v := range m.views {
