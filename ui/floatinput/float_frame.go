@@ -10,9 +10,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func floatStyleFrame(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], readMetrics func() *floatMetrics, floating *ui.Memo[bool], fm floatMotion) {
+func floatStyleFrame(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], frameH float32, floating *ui.Memo[bool], fm floatMotion) {
 	aboveZero := ui.NewMemo(func() bool { return fm.lift.Get() > 0 })
-	frameH := ui.Untrack(readMetrics).frameH
 	frame.Style(s.Dynamic(func() s.Attr {
 		f := chrome.Get()
 		raised := f.FocusWithin || (f.Notched && (floating.Get() || aboveZero.Get()))
@@ -62,7 +61,7 @@ func (snap floatPaintSnap) notch(label ui.Element) floatNotchSpec {
 	}
 }
 
-func floatBindPaint(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], readMetrics func() *floatMetrics, lift *ui.Animated, rtl ui.Reader[bool], readLabel prop.Text, label *ui.Element) {
+func floatBindPaint(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], raisedInset float32, lift *ui.Animated, rtl ui.Reader[bool], readLabel prop.Text, label *ui.Element) {
 	canvas, ok := paintutil.PassiveCanvas(frame, paintutil.OverlayStyle)
 	if !ok {
 		return
@@ -76,7 +75,7 @@ func floatBindPaint(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], r
 		if text == "" {
 			return snap
 		}
-		snap.raisedInset = readMetrics().raisedInset
+		snap.raisedInset = raisedInset
 		snap.rtl = rtl.Get()
 		snap.floatProg = lift.Get()
 		// Invalidate both strokes on a rename. Size publishes after the

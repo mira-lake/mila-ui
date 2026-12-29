@@ -31,7 +31,7 @@ func floatConfigureEditor(ed *ui.TextInputElement, o *Options, readOnly, invalid
 	}
 }
 
-func floatStyleEditor(ed *ui.TextInputElement, readMetrics func() *floatMetrics, state inputframe.FieldState, lift *ui.Animated, hasLabel ui.Reader[bool], placeholder prop.Text) {
+func floatStyleEditor(ed *ui.TextInputElement, m *floatMetrics, state inputframe.FieldState, lift *ui.Animated, hasLabel ui.Reader[bool], placeholder prop.Text) {
 	if placeholder != nil {
 		visible := ui.NewMemo(func() bool {
 			if !hasLabel.Get() {
@@ -50,16 +50,16 @@ func floatStyleEditor(ed *ui.TextInputElement, readMetrics func() *floatMetrics,
 	ed.Element.FocusRing(false).DimDisabled(false).Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
-		s.Height(ui.Untrack(readMetrics).innerH),
+		s.Height(m.innerH),
 		paintutil.BodySize(state.Tokens),
 		paintutil.EditorInk(state.Tokens),
 		s.Dynamic(func() s.Attr {
-			m := readMetrics()
+			in := m.insets()
 			var top, bottom float32
 			if hasLabel.Get() {
 				top, bottom = m.editorPadTop, m.editorPadBot
 			}
-			return s.Padding(s.Pad(top, m.trail.EditorPadEnd, bottom, m.padStart).Logical())
+			return s.Padding(s.Pad(top, in.trail.EditorPadEnd, bottom, in.padStart).Logical())
 		}),
 		// Only the placeholder color follows each animation frame.
 		s.Dynamic(func() s.Attr {

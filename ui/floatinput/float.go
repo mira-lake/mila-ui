@@ -141,27 +141,9 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 		hasLabel = readers.FlagOf(nil)
 	}
 
-	if o.EndIcon != nil {
-		o.EndIcon = ui.NewMemo(o.EndIcon).Get
-	}
-	var readMetrics func() *floatMetrics
-	if o.Icon == nil && o.EndIcon == nil {
-		m := floatMeasure(o.Size, app, notched, nil, nil, hasReveal)
-		readMetrics = func() *floatMetrics { return &m }
-	} else {
-		metricsMemo := ui.NewMemoFunc(func() *floatMetrics {
-			var leadSVG, endSVG *ui.SVG
-			if o.Icon != nil {
-				leadSVG = o.Icon()
-			}
-			if o.EndIcon != nil {
-				endSVG = o.EndIcon()
-			}
-			m := floatMeasure(o.Size, app, notched, leadSVG, endSVG, hasReveal)
-			return &m
-		}, func(a, b *floatMetrics) bool { return *a == *b })
-		readMetrics = metricsMemo.Get
-	}
+	o.Icon = resolvedFloatIcon(o.Icon)
+	o.EndIcon = resolvedFloatIcon(o.EndIcon)
+	metrics := floatMeasure(o.Size, app, notched, o.Icon, o.EndIcon, hasReveal)
 
 	prev := floatTarget{floating: value.Peek() != ""}
 	fm := floatStartMotion(prev.floating)
@@ -192,7 +174,7 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 
 			ui.Box().Style(
 				s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip),
-				s.Height(ui.Untrack(readMetrics).innerH),
+				s.Height(metrics.innerH),
 			).Children(func() {
 				editor = ui.TextInputBase(value)
 				inputframe.StopCaretOnCleanup(editor)
@@ -206,16 +188,16 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 					ReadOnly: readOnly, Invalid: invalid,
 				}
 				floatConfigureEditor(editor, &o, readOnly, invalid)
-				floatStyleEditor(editor, readMetrics, state, fm.lift, hasLabel, o.Placeholder)
+				floatStyleEditor(editor, metrics, state, fm.lift, hasLabel, o.Placeholder)
 
 				if !notched && o.Label != nil {
-					labelOverlay := floatLabel{text: o.Label, metrics: readMetrics, rtl: rtl, state: state, motion: fm}
+					labelOverlay := floatLabel{text: o.Label, metrics: metrics, rtl: rtl, state: state, motion: fm}
 					ui.Show(hasLabel.Get, func() { labelOverlay.inside() })
 				}
 			})
 
 			if o.EndIcon != nil || hasReveal {
-				floatTrailing(o.EndIcon, o.Reveal, hasReveal, o.Size, readMetrics, state)
+				floatTrailing(o.EndIcon, o.Reveal, hasReveal, o.Size, metrics, state)
 			}
 		})
 
@@ -226,7 +208,7 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 			}
 			return state.Frame(frame, notched, custom)
 		})
-		floatBindPaint(frame, chrome, readMetrics, fm.lift, rtl, o.Label, &notchLabel)
+		floatBindPaint(frame, chrome, metrics.raisedInset, fm.lift, rtl, o.Label, &notchLabel)
 
 		focused := ui.NewMemo(func() bool {
 			return !edDisabled.Get() && editor.Valid() && editor.Element.Focused()
@@ -237,12 +219,12 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 		floating := ui.NewMemo(func() bool { return content.Get() || focused.Get() })
 
 		if notched && o.Label != nil {
-			labelOverlay := floatLabel{text: o.Label, metrics: readMetrics, rtl: rtl, state: state, motion: fm}
+			labelOverlay := floatLabel{text: o.Label, metrics: metrics, rtl: rtl, state: state, motion: fm}
 			frame.Children(func() {
 				ui.Show(hasLabel.Get, func() { labelOverlay.notch(&notchLabel) })
 			})
 		}
-		floatStyleFrame(frame, chrome, readMetrics, floating, fm)
+		floatStyleFrame(frame, chrome, metrics.frameH, floating, fm)
 
 		var next floatTarget
 		readers.Watch(func() bool {

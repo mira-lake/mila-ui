@@ -209,3 +209,70 @@ func TestFloatInputNotchFollowsLiveText(t *testing.T) {
 		})
 	}
 }
+
+func TestFloatInputPendingIcon(t *testing.T) {
+	for _, slot := range []string{"leading", "trailing"} {
+		t.Run(slot, func(t *testing.T) {
+			var src *ui.AsyncSource[*ui.SVG]
+			var editor *ui.TextInputElement
+			h := testkit.New(t, func() {
+				icon, supply := ui.NewAsyncSource[*ui.SVG]()
+				src = supply
+				opts := floatinput.Options{Label: prop.Str("Secret"), Password: true, Reveal: ui.NewSignal(false)}
+				if slot == "leading" {
+					opts.Icon = icon.Get
+				} else {
+					opts.EndIcon = icon.Get
+				}
+				editor = floatinput.Input(nil, opts)
+			}, testkit.WithSize(320, 160))
+			before := editor.Bounds()
+			src.Resolve(icons.Mail())
+			h.Frame()
+			if after := editor.Bounds(); before.H <= 0 || after.H != before.H || after.W >= before.W {
+				t.Fatalf("editor before and after icon resolution: %v -> %v", before, after)
+			}
+		})
+	}
+}
+
+func TestFloatInputPendingIconPaint(t *testing.T) {
+	for _, style := range []floatinput.Style{floatinput.Notch, floatinput.Inside} {
+		for _, trailing := range []bool{false, true} {
+			field := func(pending bool) *testkit.Harness {
+				return testkit.New(t, func() {
+					icon, _ := ui.NewAsyncSource[*ui.SVG]()
+					opts := floatinput.Options{Label: prop.Str("Secret"), Style: style, Password: true, Reveal: ui.NewSignal(false)}
+					if trailing {
+						opts.Icon = icons.Mail
+						if pending {
+							opts.EndIcon = icon.Get
+						}
+					} else {
+						opts.EndIcon = icons.Mail
+						if pending {
+							opts.Icon = icon.Get
+						}
+					}
+					ui.Column().Style(s.Padding(24)).Children(func() { floatinput.Input(ui.NewSignal(""), opts) })
+				}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
+			}
+			want, got := field(false), field(true)
+			check := func(phase string) {
+				if diff := testkit.DiffPixels(want.Image(), got.Image()); diff != 0 {
+					t.Errorf("style=%v trailing=%t %s differs by %d pixels", style, trailing, phase, diff)
+				}
+			}
+			check("resting border and label")
+			for _, h := range []*testkit.Harness{want, got} {
+				if err := h.Click("Secret"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check("focus ring and raised label")
+			want.Type("abc")
+			got.Type("abc")
+			check("editor padding")
+		}
+	}
+}

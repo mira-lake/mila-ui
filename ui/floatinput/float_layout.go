@@ -28,20 +28,21 @@ type floatMetrics struct {
 	innerH       float32
 	editorPadTop float32
 	editorPadBot float32
-	padStart     float32
 	labelY       float32
 	raisedInset  float32
-	restStart    float32
-	restEnd      float32
-	trail        inputcore.FloatTrailingLayout
+	insets       func() *floatInsets
+	revealSide   float32
 }
 
-func floatMeasure(size theme.ControlSize, app inputframe.Appearance, notched bool, leading, end *ui.SVG, reveal bool) floatMetrics {
-	m := floatMetrics{
-		frameH:   size.Height(),
-		padStart: inputcore.FloatHorizontalPad,
-		trail:    inputcore.ComputeFloatTrailingLayout(size.Height(), size.IconSize(), theme.SpaceInline, end != nil, reveal),
-	}
+type floatInsets struct {
+	padStart  float32
+	restStart float32
+	restEnd   float32
+	trail     inputcore.FloatTrailingLayout
+}
+
+func floatMeasure(size theme.ControlSize, app inputframe.Appearance, notched bool, leading, end func() *ui.SVG, reveal bool) *floatMetrics {
+	m := &floatMetrics{frameH: size.Height()}
 	if notched {
 		m.labelY = inputcore.FloatNotchOffsetY(size.Height(), theme.BorderWidthBase, size == theme.ControlSmall, app == inputframe.Underlined)
 	} else {
@@ -62,18 +63,34 @@ func floatMeasure(size theme.ControlSize, app inputframe.Appearance, notched boo
 		side = theme.BorderWidthBase
 	}
 	m.raisedInset = side + inputcore.FloatHorizontalPad
-	m.restStart = m.raisedInset
-	if leading != nil {
-		m.padStart = 0
-		m.restStart += size.IconSize() + inputcore.FloatIconGap
+	trailing := func(hasIcon bool) inputcore.FloatTrailingLayout {
+		return inputcore.ComputeFloatTrailingLayout(size.Height(), size.IconSize(), theme.SpaceInline, hasIcon, reveal)
 	}
-	m.restEnd = side + m.trail.TotalEndInset
+	base := floatInsets{padStart: inputcore.FloatHorizontalPad, restStart: m.raisedInset, trail: trailing(false)}
+	base.restEnd = side + base.trail.TotalEndInset
+	m.revealSide = base.trail.RevealSide
+	if leading == nil && end == nil {
+		m.insets = func() *floatInsets { return &base }
+	} else {
+		m.insets = ui.NewMemoFunc(func() *floatInsets {
+			in := base
+			if leading != nil && leading() != nil {
+				in.padStart = 0
+				in.restStart += size.IconSize() + inputcore.FloatIconGap
+			}
+			if end != nil && end() != nil {
+				in.trail = trailing(true)
+				in.restEnd = side + in.trail.TotalEndInset
+			}
+			return &in
+		}, func(a, b *floatInsets) bool { return *a == *b }).Get
+	}
 	return m
 }
 
 type floatLabel struct {
 	text    prop.Text
-	metrics func() *floatMetrics
+	metrics *floatMetrics
 	rtl     ui.Reader[bool]
 	state   inputframe.FieldState
 	motion  floatMotion
@@ -81,10 +98,10 @@ type floatLabel struct {
 
 func (l floatLabel) inside() {
 	l.overlay(func() s.Attr {
-		m := l.metrics()
-		return s.Of(s.InsetStart(m.padStart), s.InsetEnd(m.trail.EditorPadEnd))
+		in := l.metrics.insets()
+		return s.Of(s.InsetStart(in.padStart), s.InsetEnd(in.trail.EditorPadEnd))
 	}, func() inputcore.FloatLabelTransform {
-		return inputcore.ComputeFloatInsideLabelTransform(l.motion.lift.Get(), l.metrics().labelY, l.rtl.Get())
+		return inputcore.ComputeFloatInsideLabelTransform(l.motion.lift.Get(), l.metrics.labelY, l.rtl.Get())
 	})
 }
 
@@ -93,17 +110,17 @@ func (l floatLabel) notch(current *ui.Element) {
 	// cleared the icons. Only crossing the endpoint changes layout.
 	raised := ui.NewMemo(func() bool { return l.motion.lift.Get() >= 1 })
 	label := l.overlay(func() s.Attr {
-		m := l.metrics()
-		end := m.raisedInset
+		end := l.metrics.raisedInset
 		if !raised.Get() {
-			shift := m.restStart - m.raisedInset
-			end = max(float32(0), m.restEnd+shift)
+			in := l.metrics.insets()
+			shift := in.restStart - l.metrics.raisedInset
+			end = max(float32(0), in.restEnd+shift)
 		}
-		return s.Of(s.InsetStart(m.raisedInset), s.InsetEnd(end))
+		return s.Of(s.InsetStart(l.metrics.raisedInset), s.InsetEnd(end))
 	}, func() inputcore.FloatLabelTransform {
-		m := l.metrics()
+		in := l.metrics.insets()
 		return inputcore.ComputeFloatNotchLabelTransform(
-			l.motion.lift.Get(), m.labelY, m.raisedInset, m.raisedInset, m.restStart, m.restEnd, l.rtl.Get(),
+			l.motion.lift.Get(), l.metrics.labelY, l.metrics.raisedInset, l.metrics.raisedInset, in.restStart, in.restEnd, l.rtl.Get(),
 		)
 	})
 	*current = label

@@ -9,6 +9,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Each slot starts empty so a pending icon cannot suspend the other
+// slot or the field's layout and paint bindings.
+func resolvedFloatIcon(read func() *ui.SVG) func() *ui.SVG {
+	if read == nil {
+		return nil
+	}
+	icon := ui.NewSignal[*ui.SVG](nil).OwnedWrite()
+	ui.Watch(ui.NewMemo(read).Get, func(next, _ *ui.SVG) { icon.Set(next) })
+	return icon.Get
+}
+
 func floatLeading(icon func() *ui.SVG, size theme.ControlSize, state inputframe.FieldState, focus *ui.Animated) {
 	if icon == nil {
 		return
@@ -50,13 +61,13 @@ func floatTrailingIcon(icon func() *ui.SVG, size theme.ControlSize, state inputf
 	)
 }
 
-func floatTrailing(end func() *ui.SVG, reveal *ui.Signal[bool], hasReveal bool, size theme.ControlSize, readMetrics func() *floatMetrics, state inputframe.FieldState) {
+func floatTrailing(end func() *ui.SVG, reveal *ui.Signal[bool], hasReveal bool, size theme.ControlSize, m *floatMetrics, state inputframe.FieldState) {
 	build := func() {
 		ui.Row().Style(
 			s.NoShrink(true),
 			s.Align(s.Center),
 			s.Dynamic(func() s.Attr {
-				trail := readMetrics().trail
+				trail := m.insets().trail
 				return s.Of(
 					s.Padding(s.Pad(0, trail.RowPadEnd, 0, trail.RowPadStart).Logical()),
 					s.Gap(trail.Gap),
@@ -71,7 +82,6 @@ func floatTrailing(end func() *ui.SVG, reveal *ui.Signal[bool], hasReveal bool, 
 				ui.Show(func() bool { return end() != nil }, func() { floatTrailingIcon(end, size, state) })
 			}
 
-			side := ui.Untrack(readMetrics).trail.RevealSide
 			inputframe.BindReveal(reveal, state.Disabled, func(label func() string, icon func() *ui.SVG) ui.Element {
 				return button.Button(label, button.Options{
 					Icon: icon,
@@ -82,8 +92,8 @@ func floatTrailing(end func() *ui.SVG, reveal *ui.Signal[bool], hasReveal bool, 
 					},
 				})
 			}).Style(
-				s.Width(side),
-				s.Height(side),
+				s.Width(m.revealSide),
+				s.Height(m.revealSide),
 				s.BorderWidth(0),
 				s.BorderColor(s.Transparent),
 				s.Radius(func() float32 {
