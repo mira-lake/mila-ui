@@ -383,7 +383,7 @@ func (s *State) Replace(items []Item) {
 	}
 	oldCancels, finish := s.core.BeginReplace()
 	defer finish()
-	s.cancelPreparation()
+	s.retireSelection()
 	s.setNormalizedItems(items)
 	s.bump()
 	dropzonecore.CancelUploads(oldCancels)
@@ -416,7 +416,7 @@ func (s *State) Close() {
 	if s == nil || !s.core.MarkClosed() {
 		return
 	}
-	s.cancelPreparation()
+	s.retireSelection()
 	s.thumbs.retire(nil)
 	s.core.ClearItems()
 	s.rules = Rules{}

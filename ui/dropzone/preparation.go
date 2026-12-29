@@ -297,10 +297,19 @@ func (s *State) condLocked() *sync.Cond {
 	return s.asyncCond
 }
 
+// The queue holds all batches admitted to this live selection, including
+// results parked for a detached draft. Replacement retires the entire queue
+// before any callback can enqueue work for the new selection.
+func (s *State) retireSelection() {
+	s.inputRevision++
+	s.discardBatches(func(*asyncPreparedBatch) bool { return true })
+}
+
+// Temporary selection transfers leave other drafts parked.
 func (s *State) cancelPreparation() {
 	s.inputRevision++
 	s.discardBatches(func(batch *asyncPreparedBatch) bool {
-		return s.core.Closed() || batch.draft == nil || batch.draft == s.draft
+		return batch.draft == nil || batch.draft == s.draft
 	})
 }
 

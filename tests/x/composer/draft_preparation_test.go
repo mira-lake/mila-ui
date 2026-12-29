@@ -124,9 +124,9 @@ func TestDraftPreparationOwnership(t *testing.T) {
 				old.Set(true)
 				h.Frame()
 				h.Frame()
-				if op == "close" {
-					if len(uploads) != 0 || files.PendingAsync() {
-						t.Error("closed source resumed")
+				if op == "close" || op == "replace" || op == "clear" || op == "clear ready" {
+					if len(uploads) != 0 || files.PendingAsync() || files.Len() != 0 || len(a.References()) != 0 {
+						t.Error("superseded selection resumed")
 					}
 					return
 				}
