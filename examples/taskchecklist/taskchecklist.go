@@ -88,11 +88,13 @@ func TaskChecklist02(model *PlanModel, taskGroupWindowKey string, inspectOrigina
 		out := make([]checklist.Item, len(steps))
 		for i, step := range steps {
 			out[i] = checklist.Item{
-				ID:          step.ID,
-				Title:       step.Title,
-				Detail:      step.Detail,
-				State:       step.State,
-				ActionLabel: "View",
+				ID:     step.ID,
+				Title:  step.Title,
+				Detail: step.Detail,
+				State:  step.State,
+			}
+			if !step.Disabled {
+				out[i].ActionLabel = "View"
 			}
 		}
 		return out

@@ -175,7 +175,10 @@ checklist.Checklist(func() []checklist.Item {
 	for i, step := range steps {
 		items[i] = checklist.Item{
 			ID: step.ID, Title: step.Title, Detail: step.Detail,
-			State: step.State, ActionLabel: "View",
+			State: step.State,
+		}
+		if !step.Disabled {
+			items[i].ActionLabel = "View"
 		}
 	}
 	return items

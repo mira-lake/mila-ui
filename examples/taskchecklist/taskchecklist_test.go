@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	taskchecklistexamples "github.com/mira-lake/mila-ui/examples/taskchecklist"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/stepper"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -59,6 +60,13 @@ func TestTaskChecklistExamplesSmoke(t *testing.T) {
 		}
 		if inspected != "build" {
 			t.Fatalf("inspected = %q, want build", inspected)
+		}
+		if err := model.Plan.Replace([]stepper.StepItem{{ID: "build", Title: "Build changes", Disabled: true}}, ""); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if _, ok := tt.AccessNamed("View: Build changes"); ok {
+			t.Fatal("disabled step still has an action")
 		}
 	})
 }
