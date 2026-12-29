@@ -163,18 +163,44 @@ func (n *comboNav) step(dir int) {
 // watchEnabled reconciles the active highlight whenever the filtered enabled
 // IDs change while the popup is open.
 func (n *comboNav) watchEnabled() {
-	var shownQuery pickercore.Query
+	var (
+		shownQuery       pickercore.Query
+		suspendedID      string
+		suspendedVisible bool
+		pendingReveal    string
+	)
+	ui.AfterFrame(func() {
+		if n.cancelScroll == nil {
+			pendingReveal = ""
+		}
+	})
 	ui.Watch(n.filtered.Get, func(next, prev *popupSnapshot) {
 		if !n.alive || !n.openSig.Peek() {
 			shownQuery = pickercore.Query{}
+			suspendedID = ""
+			suspendedVisible = false
+			pendingReveal = ""
 			return
 		}
 		enabled := next.enabledIDs
 		cur := n.activeID.Peek()
 		if next.suppressed {
-			// Keep the navigation target until the catalog is available again.
+			// Suspend the highlight while candidates are hidden so Enter cannot
+			// confirm a stale option before filtered results recover.
+			if cur != "" {
+				suspendedID = cur
+				el := n.rowEls[cur]
+				suspendedVisible = pendingReveal == cur || (el.Valid() && !el.Shown().Empty())
+				n.activeID.Set("")
+			}
 			return
 		}
+		restoring := prev != nil && prev.suppressed
+		wasVisible := false
+		if restoring && cur == "" && suspendedID != "" {
+			cur, wasVisible = suspendedID, suspendedVisible
+		}
+		suspendedID, suspendedVisible = "", false
 		// Status changes can hide several edits before results return.
 		changed := prev == nil || !next.query.Equal(shownQuery)
 		shownQuery = next.query
@@ -188,13 +214,27 @@ func (n *comboNav) watchEnabled() {
 		resultsChanged := prev == nil || !slices.Equal(enabled, prev.enabledIDs)
 		if editing && resultsChanged && (!valid || changed) {
 			n.activeID.Set(enabled[0])
+			if restoring && n.vscroll != nil {
+				n.vscroll.force = true
+			}
+			pendingReveal = enabled[0]
 			n.requestScroll(enabled[0])
 		} else if !valid {
 			n.activeID.Set("")
-		} else if prev != nil && !prev.suppressed {
+		} else if restoring {
+			n.activeID.Set(cur)
+			if wasVisible {
+				if n.vscroll != nil {
+					n.vscroll.force = true
+				}
+				pendingReveal = cur
+				n.requestScroll(cur)
+			}
+		} else if prev != nil {
 			before, _ := prev.rowIndex(cur)
 			after, _ := next.rowIndex(cur)
 			if el := n.rowEls[cur]; before != after && el.Valid() && !el.Shown().Empty() {
+				pendingReveal = cur
 				n.requestScroll(cur)
 			}
 		}
@@ -246,12 +286,14 @@ func (n *comboNav) bindKeys(onEscape func(), onConfirm func(string)) {
 				return false
 			}
 			id := n.activeID.Peek()
-			if id == "" && n.filterActive.Peek() && n.filtered != nil {
-				if enabled := n.filtered.Peek().enabledIDs; len(enabled) > 0 {
-					id = enabled[0]
-				}
+			var snap *popupSnapshot
+			if n.filtered != nil {
+				snap = n.filtered.Peek()
 			}
-			if id != "" {
+			if id == "" && n.filterActive.Peek() && snap != nil && !snap.suppressed && len(snap.enabledIDs) > 0 {
+				id = snap.enabledIDs[0]
+			}
+			if id != "" && (snap == nil || !snap.suppressed && snap.enabledIndex(id) >= 0) {
 				onConfirm(id)
 			}
 			return true

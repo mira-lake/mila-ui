@@ -62,6 +62,7 @@ type multiScrollHandoff struct {
 type popupScroll struct {
 	req    *ui.Signal[popupScrollReq]
 	active bool
+	force  bool
 }
 
 func newPopupScroll() *popupScroll {
@@ -82,6 +83,7 @@ func (m *popupScroll) reset() {
 		return
 	}
 	m.active = false
+	m.force = false
 	m.req.Set(popupScrollReq{})
 }
 
@@ -558,8 +560,9 @@ func mountMultiVirtualList(
 	})
 
 	var lastSeq uint64
-	drop := sess.dropHandoff
+	drop := sess.dropHandoff || vscroll.force
 	sess.dropHandoff = false
+	vscroll.force = false
 	curQuery := ui.Untrack(h.readSnap).query
 	sameQuery := !restoring || (!drop && (!sess.handoff.hasQuery || sess.handoff.query.Equal(curQuery)))
 	if restoring && sameQuery {

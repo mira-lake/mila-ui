@@ -656,6 +656,9 @@ func selectCombo(
 
 					sv := ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(maxHeightMemo.Get))
 					if kind == popupContentEager {
+						if nav.vscroll != nil {
+							nav.vscroll.force = false
+						}
 						sess.bindEager(sv, filteredMemo.Peek().query)
 					}
 					sv.Children(func() {
