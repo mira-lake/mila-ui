@@ -179,9 +179,10 @@ func renderFilesMarkdownViewer(
 		state.reveal.syncHighlightBuffer()
 		ro := snapReader.Peek().readOnly
 		// A native edit can finish in the same batch that disables input.
-		if ro && state.Markdown.Mode() == markdowneditor.ModeSource || state.inputPending() || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
+		if state.inputPending() || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
 			return
 		}
+		edited = edited && (!ro || state.Markdown.Mode() == markdowneditor.ModeRich)
 		dirty := state.syncMarkdownBaseline()
 		if edited {
 			state.save.edited()
@@ -189,7 +190,7 @@ func renderFilesMarkdownViewer(
 		if edited && state.PreviewPath == docPath {
 			state.PreviewPath = ""
 		}
-		if prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
+		if !ro && prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
 			state.scheduleAutoSave(prefs.AutoSave, docPath, KindMarkdown, dirty, ro)
 		}
 		o.reportEdit(&state.save, docPath, edited, md, nil)
@@ -322,18 +323,17 @@ func renderFilesCodeViewer(
 			state.reveal.syncHighlightBuffer()
 			dirty := state.codeDirty()
 			ro := snapReader.Peek().readOnly
-			if !ro {
-				if edited {
-					state.save.edited()
-				}
-				if edited && state.PreviewPath == docPath {
-					state.PreviewPath = ""
-				}
-				if prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
-					state.scheduleAutoSave(prefs.AutoSave, docPath, kind, dirty, ro)
-				}
-				o.reportEdit(&state.save, docPath, edited, "", buf)
+			edited = edited && !ro
+			if edited {
+				state.save.edited()
 			}
+			if edited && state.PreviewPath == docPath {
+				state.PreviewPath = ""
+			}
+			if !ro && prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
+				state.scheduleAutoSave(prefs.AutoSave, docPath, kind, dirty, ro)
+			}
+			o.reportEdit(&state.save, docPath, edited, "", buf)
 			if state.reveal.needsSync(snapReader.Peek().data.Document) {
 				state.Refresh()
 			}

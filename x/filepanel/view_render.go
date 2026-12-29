@@ -76,17 +76,18 @@ func renderFileViewMarkdown(
 			key := currentKey()
 			// A native edit can finish in the same batch that disables input.
 			ro := ui.Untrack(readRO)
-			if ro && state.Markdown.Mode() == markdowneditor.ModeSource || state.inputPending() || !state.ownsDocument(&o, key) {
+			if state.inputPending() || !state.ownsDocument(&o, key) {
 				return
 			}
+			edited = edited && (!ro || state.Markdown.Mode() == markdowneditor.ModeRich)
 			if edited {
 				state.save.edited()
 			}
 			dirty := syncMarkdownBaseline(&state.Markdown)
-			state.save.settle(state.save.queue, nil, nil)
 			if !ro && o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, dirty, edited)
 			}
+			state.save.settle(state.save.queue, nil, nil)
 			if edited && o.OnChange != nil {
 				state.save.change(state.save.queue, o.OnChange, md)
 			}
@@ -615,11 +616,13 @@ func renderFileViewCodeEditor(
 		state.preComposeCode = retainedCodePosition{}
 		state.reveal.syncHighlightBuffer()
 		key := currentKey()
-		if !ui.Untrack(readRO) && !state.composing() && state.ownsDocument(&o, key) {
+		ro := ui.Untrack(readRO)
+		if !state.composing() && state.ownsDocument(&o, key) {
+			edited = edited && !ro
 			if edited {
 				state.save.edited()
 			}
-			if o.OnSave != nil && prefs.AutoSave {
+			if !ro && o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, buf.Modified(), edited)
 			}
 			state.save.settle(state.save.queue, nil, nil)

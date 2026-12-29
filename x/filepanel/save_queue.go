@@ -352,7 +352,7 @@ func (p *savePipeline) resolveMatchingEdit(q *saveSession) bool {
 	q.base, q.conflict = q.conflict.Revision, nil
 	q.remember(q.base)
 	q.resumeAutoSave()
-	readers.Untrack(func() { q.markSaved(&a) })
+	readers.Untrack(func() { q.markSaved(&a, true) })
 	if p.queue == q {
 		p.cancelAutoSave()
 		if q.key.kind == KindMarkdown {
@@ -477,7 +477,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		q.remember(q.base)
 		q.conflict = nil
 		owner, base := q.editor, q.base
-		readers.Untrack(func() { q.markSaved(&f.saveAttempt) })
+		readers.Untrack(func() { q.markSaved(&f.saveAttempt, f.codeModified || q.base != f.base) })
 		// A dirty observer can reset or replace the document synchronously.
 		if !p.owns(q) || q.editor != owner || q.base != base || q.flight != nil || q.reload {
 			return
@@ -486,6 +486,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 			baseline := codechrome.SavedMarkdown(q.editor.md)
 			p.mdReceipt = baseline.Confirmations().Peek()
 			if baseline.Text != f.markdown {
+				q.confirm(false, baseline.Text)
 				p.settle(q, nil, &saveAttempt{markdown: baseline.Text})
 				return
 			}
@@ -495,12 +496,11 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 	}
 	active := p.queue == q
 	var confirmed *saveAttempt
-	if ok && (q.key.kind == KindMarkdown || f.codeModified || q.base != f.base) {
+	if ok {
 		confirmed = &f.saveAttempt
 	}
 	p.publish(q, f.latest, p.view && q.unsettled())
-	// A publication deferred until this receipt is not a user edit.
-	settle := q.conflict == nil || q.conflict == conflict
+	var retry *saveAttempt
 	if !q.reload && q.hasDocument() && (f.queued != noSave || current && err != nil) {
 		a := readers.UntrackValue(func() saveAttempt { return q.capture() })
 		same := current && a.same(q.key.kind, &f.saveAttempt)
@@ -514,6 +514,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		// latest committed draft before retrying any queued write.
 		if current && err != nil && f.pendingConfirmation {
 			confirmed = &saveAttempt{markdown: q.savedMarkdown()}
+			q.confirm(false, confirmed.markdown)
 			if a.markdown == confirmed.markdown {
 				f.queued = noSave
 			}
@@ -527,11 +528,11 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 				p.cancelAutoSave()
 			}
 			if !ok && !q.conflicted() {
-				// Release a restored baseline before a retry can reenter the host.
-				p.settle(q, nil, confirmed)
-				settle = false
+				retry = &a
+			} else {
+				// Reserve the follow-up now. Dispatch waits for settlement.
+				p.start(q, a, send)
 			}
-			p.start(q, a, send)
 		}
 	}
 	if ok && active && q.key.kind == KindMarkdown && p.onSaved != nil {
@@ -541,11 +542,13 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		}
 	}
 	p.refresh(q)
-	if settle {
-		p.settle(q, nil, confirmed)
-		if !p.owns(q) {
-			return
-		}
+	p.settleDraft(q, nil, confirmed, conflict)
+	if !p.owns(q) {
+		return
+	}
+	if retry != nil {
+		// Release a restored baseline before a retry can reenter the host.
+		p.start(q, *retry, send)
 	}
 	dirty := q.dirty()
 	if p.view && f.detached && !p.activeTarget() {

@@ -18,16 +18,30 @@ import (
 // The storage model owns the disk version and the expected committed bytes.
 // Reopening a file uses only readers actually delivered by the panel.
 func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int, string) {
+	return walkDraft(t, path, pair, &steps, nil)
+}
+
+func walkDraft(t *testing.T, path string, pair bool, trace *[]string, r *rand.Rand) (int, string) {
+	view := len(*trace) > 0 && (*trace)[0] == "view"
+	ro := ui.NewSignal(false)
 	t.Helper()
 	w := &saveWindow{visible: ui.NewSignal(true), prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: true, DisablePreview: true}}
 	if path == "doc.md" {
 		w.panel.Markdown.SetMode(markdowneditor.ModeSource)
 		w.view.Markdown.SetMode(markdowneditor.ModeSource)
 	}
-	disk, rev, want, base := "A", 1, "A", "1"
+	versionless := len(*trace) > 0 && (*trace)[0] == "versionless"
+	rev := 1
+	version := func() string {
+		if versionless && rev == 1 {
+			return ""
+		}
+		return strconv.Itoa(rev)
+	}
+	disk, want, base := "A", "A", version()
 	drafts := map[string]func() string{}
 	document := func() *filepanel.Document {
-		d := &filepanel.Document{Path: path, Revision: strconv.Itoa(rev), Content: disk}
+		d := &filepanel.Document{Path: path, Revision: version(), Content: disk}
 		if read := drafts[path]; read != nil {
 			d.Draft = new(read())
 		}
@@ -43,20 +57,36 @@ func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int
 	}
 	var pending *filepanel.SaveRequest
 	var complete func(string, error)
-	var manual, conflict bool
-	var problem, delayed string
+	var manual, conflict, failed, moved, undoable bool
+	var inline string
+	var problem, delayed, prior string
 	var reports int
 	save := func(r filepanel.SaveRequest, done func(string, error)) {
 		if pending != nil || r.Path != path || r.Revision != base || r.Content != want || conflict && !manual {
 			problem = fmt.Sprintf("unexpected write %+v, want %q@%s, conflict=%t explicit=%t", r, want, base, conflict, manual)
 		}
+		if inline != "" {
+			if inline == "reject" {
+				done("", context.Canceled)
+				failed = true
+			} else {
+				disk = r.Content
+				done("", nil)
+			}
+			inline = ""
+			return
+		}
 		pending, complete = &r, done
 	}
 	w.Tester = panelTester(t, func() {
+		if view {
+			filepanel.View(&w.view, w.doc, filepanel.ViewOptions{ReadOnly: ro.Get, Prefs: w.prefs, OnSave: save})
+			return
+		}
 		ui.Row().Style(s.Size(s.Fill)).Children(func() {
 			ui.Show(w.visible.Get, func() {
 				filepanel.Panel(&w.panel, w.data, filepanel.Options{
-					Width: 760, Prefs: w.prefs, OnSave: save,
+					Width: 760, Prefs: w.prefs, OnSave: save, ReadOnly: ro.Get,
 					OnDraftChange: func(p string, read func() string) {
 						if read != nil {
 							reports++
@@ -73,7 +103,7 @@ func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int
 					filepanel.View(&w.view, w.doc, filepanel.ViewOptions{OnSave: save, OnChange: func(p, text string) {
 						drafts[p] = func() string { return text }
 						rev++
-						base = strconv.Itoa(rev)
+						base = version()
 						w.data.Set(&filepanel.Data{Document: document()})
 					}})
 				})
@@ -84,6 +114,11 @@ func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int
 	w.Frame()
 	active, mark := true, false
 	show := func(d *filepanel.Document, keep bool) {
+		if view {
+			w.doc.Set(d)
+			w.Frame()
+			return
+		}
 		data := &filepanel.Data{Document: d}
 		if keep {
 			data.OpenFiles = []string{path, "other.go"}
@@ -96,9 +131,108 @@ func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int
 			clickEditorBody(t, w.Tester, path)
 		}
 	}
-	for i, op := range append(steps[:len(steps):len(steps)], "idle") {
+	for i := 0; ; i++ {
+		op := "idle"
+		if i < len(*trace) {
+			op = (*trace)[i]
+		} else if r != nil {
+			pick := func(ops ...string) string { return ops[r.IntN(len(ops))] }
+			switch {
+			case !w.visible.Peek():
+				op = "mount"
+			case !active:
+				if pending != nil && r.IntN(2) == 0 {
+					if delayed != "" {
+						op = "late"
+					} else {
+						op = pick("ok", "fail")
+					}
+				} else {
+					op = "return"
+				}
+			case ro.Peek():
+				op = "rw"
+			case delayed != "":
+				op = "late"
+			case mark && pending != nil:
+				op = "fail"
+			case mark && i > 0 && (*trace)[i-1] == "same":
+				op = pick("body", "mode")
+			case mark && want == "A" && !view:
+				op = pick("ro", "cancel", "commit", "away", "close", "detach")
+			case mark:
+				op = pick("ro", "cancel", "commit")
+			case pending != nil && pending.Content != want:
+				if conflict {
+					op = "fail"
+				} else if view {
+					op = pick("fail", "ok", "unchanged", "supersede")
+				} else {
+					op = pick("empty", "unchanged", "reject", "accept", "supersede", "supersede", "fail")
+					if want == "A" {
+						op = pick(op, "mark", "mark")
+						if i < 7 && (*trace)[i-1] == "undo" && r.IntN(5) == 0 {
+							op = "redo"
+						}
+					}
+				}
+			case pending != nil:
+				op = pick("fail", "ok", "empty", "unchanged")
+				if i < 9 && !conflict {
+					if undoable {
+						op = pick(op, "undo", "C", "fail", "undo", "C")
+					} else if !view && r.IntN(5) == 0 {
+						op = pick("close", "away")
+					}
+				}
+			case i >= 10 && (want == disk || conflict || failed):
+				op = "idle"
+			case i >= 10:
+				op = "tick"
+			case conflict:
+				op = pick("tick", "tick", "save", "R", "R", "C")
+			case failed:
+				op = pick("C", "B", "save", "external")
+				if op == want || op == disk {
+					op = "mark"
+				}
+			case want == disk:
+				op = pick("B", "C", "ro", "mark")
+				if i < 2 {
+					op = "B"
+					if pair && r.IntN(5) == 0 {
+						op = "peer"
+					}
+				}
+				if op == disk {
+					op = "mark"
+				}
+			default:
+				op = pick("tick", "tick", "save", "external", "external", "mark")
+				if !view && r.IntN(6) == 0 {
+					op = pick("discard", "match", "loading")
+				}
+				if !view && path == "doc.md" && op == "mark" && i < 5 && w.panel.Markdown.Mode() == markdowneditor.ModeSource {
+					op = "same"
+				}
+				if i >= 2 && (*trace)[i-2] == "fail" {
+					op = "tick"
+				}
+			}
+			if op != "idle" {
+				*trace = append(*trace, op)
+			}
+		}
+		// Only an uninterrupted first replacement has a known undo target.
+		if op != "tick" && op != "save" && op != "fail" {
+			undoable = op == "B" && want == "A" && disk == "A" && pending == nil
+		}
 		before, rebase := reports, false
 		switch op {
+		case "view", "versionless":
+		case "ro", "rw":
+			mark = false
+			ro.Set(op == "ro")
 		case "peer":
 			for _, field := range w.AccessAll() {
 				if field.Name == path && field.Bounds.H > 40 && field.Bounds.X >= 760 {
@@ -111,6 +245,7 @@ func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int
 			clickEditorBody(t, w.Tester, path)
 		case "B", "C", "R":
 			focus()
+			failed = false
 			want = op
 			w.replace(want)
 		case "undo":
@@ -131,6 +266,7 @@ func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int
 			}
 			mark = true
 		case "commit":
+			failed = false
 			want += "文"
 			mark = false
 			w.Type("文")
@@ -157,59 +293,80 @@ func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int
 			}
 		case "idle":
 			w.Advance(time.Second)
-			if pending != nil || !active || mark || !w.visible.Peek() {
-				return i + 1, "sequence did not settle"
-			}
 		case "tick":
 			w.Advance(time.Second)
-			if !conflict && want != disk && pending == nil {
+			if !failed && !conflict && want != disk && pending == nil {
 				return i + 1, "auto-save stalled"
 			}
-		case "ok", "empty", "unchanged", "fail":
+		case "ok", "empty", "unchanged", "fail", "reject", "accept":
 			if pending == nil {
 				return i + 1, "missing request"
 			}
+			if op == "reject" || op == "accept" {
+				if want == disk {
+					active = false
+					show(&filepanel.Document{Path: "other.go", Content: "other", Revision: "1"}, true)
+				} else {
+					focus()
+					w.save()
+				}
+				inline = op
+			}
 			r, reply := pending, complete
 			pending = nil
-			if op == "fail" || r.Revision != strconv.Itoa(rev) {
+			if op == "fail" || r.Revision != version() {
+				failed = r.Content == want
 				reply("", context.Canceled)
 			} else {
-				rebase = want != r.Content && (disk != r.Content || op == "ok")
+				failed = false
+				rebase = op != "accept" && want != r.Content && (disk != r.Content || op == "ok")
 				disk = r.Content
 				if op == "ok" {
 					rev++
-					base = strconv.Itoa(rev)
+					base = version()
 				}
 				ack := base
 				if op == "empty" {
 					ack = ""
 				}
 				reply(ack, nil)
+				if inline != "" {
+					return i + 1, "missing synchronous follow-up"
+				}
 				if active {
 					show(document(), true)
 				}
 				peer()
 			}
 		case "late":
+			if !moved {
+				base = delayed
+				prior = pending.Content
+				rebase = pending.Content != want
+			}
 			pending = nil
 			complete(delayed, nil)
+			delayed = ""
 		case "external", "supersede", "discard", "match":
 			if op == "supersede" {
+				moved = !active
 				// Storage accepted our request before the external write.
 				// The old receipt is still in transit.
-				if pending == nil || pending.Revision != strconv.Itoa(rev) {
+				if pending == nil || pending.Revision != version() {
 					return i + 1, "missing write before external update"
 				}
 				rev++
-				delayed = strconv.Itoa(rev)
+				delayed = version()
 			}
+			prior = disk
+			dirtyBefore := want != disk || pending != nil
 			rev++
 			disk = "R"
 			if op == "match" {
 				disk = want
 			}
 			d := document()
-			if op == "discard" || d.Draft == nil {
+			if op == "discard" || !dirtyBefore && d.Draft == nil {
 				d.Draft = nil
 				want = disk
 			}
@@ -245,8 +402,14 @@ func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int
 		if problem != "" {
 			return i + 1, problem
 		}
+		if op == "idle" && (pending != nil || !active || mark || !w.visible.Peek()) {
+			return i + 1, "sequence did not settle"
+		}
 		switch op {
-		case "ok", "empty", "unchanged", "fail", "late":
+		case "ok", "empty", "unchanged", "fail", "late", "reject", "accept":
+			if view {
+				break
+			}
 			if rebase && reports-before != 1 || !rebase && reports != before {
 				return i + 1, fmt.Sprintf("receipt reported %d drafts, changed baseline under draft=%t", reports-before, rebase)
 			}
@@ -261,8 +424,20 @@ func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int
 			}
 			continue
 		}
-		if !mark && pending == nil && conflict && (want == "A" || want == disk) {
-			want, base, conflict = disk, strconv.Itoa(rev), false
+		if !mark && pending == nil && conflict && (want == prior || want == disk) {
+			want, base, conflict = disk, version(), false
+		}
+		if view {
+			if !mark {
+				dirty := want != disk || pending != nil && pending.Content != want
+				if got := fileViewText(&w.view, path); got != want || w.view.HasUnsavedChanges() != dirty {
+					return i + 1, fmt.Sprintf("view %q dirty=%t, want %q dirty=%t", got, w.view.HasUnsavedChanges(), want, dirty)
+				}
+			}
+			if op == "idle" {
+				break
+			}
+			continue
 		}
 		read := drafts[path]
 		if !mark && active && w.panelText(path) != want {
@@ -286,61 +461,18 @@ func runDraftSequence(t *testing.T, path string, pair bool, steps []string) (int
 		if dirty != (read != nil) || w.panel.HasUnsavedChanges(path) != dirty {
 			return i + 1, fmt.Sprintf("text %q disk %q host=%t dirty=%t want dirty=%t", want, disk, read != nil, w.panel.HasUnsavedChanges(path), dirty)
 		}
+		if op == "idle" {
+			break
+		}
 	}
 	return 0, ""
-}
-
-func draftSequences(r *rand.Rand, path string, pair bool) []string {
-	pick := func(items ...string) string { return items[r.IntN(len(items))] }
-	edit := pick("B", "B undo redo")
-	save := pick("save", "tick")
-	leave := pick("away return", "close open", "detach mount")
-	confirm := pick("ok", "unchanged", "empty")
-	traces := []string{
-		edit + " " + save + " undo mark " + pick("", "external ") + "fail " + leave + " tick",
-		edit + " " + save + " away external return undo " + pick("away", "close") + " fail open tick",
-		edit + " " + save + " away supersede return undo " + pick("away", "close") + " late open tick",
-		edit + " external save R mark fail cancel C tick ok",
-		edit + " " + save + " undo mark fail " + pick("commit tick ok", "cancel", "cancel C tick ok"),
-		edit + " " + pick("loading ", "") + save + " " + confirm + " C tick ok",
-		edit + " " + pick("discard", "match") + " C tick ok",
-		edit + " " + save + " " + pick("close", "away") + " " + confirm + " return",
-		edit + " " + save + " undo " + confirm + " save ok",
-		edit + " " + save + " C " + pick("fail", "ok") + " save ok",
-	}
-	if path == "doc.md" {
-		traces = append(traces, edit+" save undo same "+pick("external ", "")+"fail "+pick("body", "mode"))
-	}
-	if path == "rich.md" {
-		traces = append(traces, edit+" mode C tick ok")
-	}
-	if pair {
-		traces = append(traces, "peer B "+save+" "+confirm)
-	}
-	// Walk through several saved versions without recreating the editor.
-	for range 2 {
-		var commands []string
-		for _, text := range []string{"B", "C", "B", "C"} {
-			commands = append(commands, text, pick("", "mark commit", "mark cancel", "loading"))
-			switch r.IntN(4) {
-			case 0:
-				commands = append(commands, pick("discard", "match"))
-			case 1:
-				commands = append(commands, "save", pick("close", "away"), "ok", "return")
-			default:
-				commands = append(commands, pick("tick", "save"), pick("empty", "ok", "unchanged"), pick("", "detach mount", "away return"))
-			}
-		}
-		traces = append(traces, strings.Join(commands, " "))
-	}
-	return traces
 }
 
 // Replay shorter prefixes without optional round trips. Keep the same
 // failure so a different missing precondition cannot mask the original.
 func shortDraftFailure(t *testing.T, path string, pair bool, steps []string, why string) string {
 	short := strings.Join(steps, " ")
-	for _, optional := range []string{"undo redo ", "away return ", "close open ", "detach mount ", "mark cancel ", "loading ", "external "} {
+	for _, optional := range []string{"undo redo ", "away return ", "close open ", "detach mount ", "mark cancel ", "loading "} {
 		for strings.Contains(short, optional) {
 			trial := strings.Fields(strings.Replace(short, optional, "", 1))
 			n, problem := runDraftSequence(t, path, pair, trial)
@@ -357,12 +489,21 @@ func TestDraftSequences(t *testing.T) {
 	const seed = 7357
 	r := rand.New(rand.NewPCG(seed, 1))
 	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
-		for _, pair := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/pair=%t", path, pair), func(t *testing.T) {
-				for _, seq := range draftSequences(r, path, pair) {
-					steps := strings.Fields(seq)
-					if n, why := runDraftSequence(t, path, pair, steps); n != 0 {
-						t.Errorf("seed %d: %s: %s", seed, shortDraftFailure(t, path, pair, steps[:min(n, len(steps))], why), why)
+		for _, surface := range []string{"panel", "pair", "view"} {
+			t.Run(path+"/"+surface, func(t *testing.T) {
+				pair := surface == "pair"
+				for n := range 18 {
+					var steps []string
+					if surface == "view" {
+						steps = append(steps, "view")
+					} else if !pair && n%3 == 0 {
+						steps = append(steps, "versionless")
+					}
+					if n, why := walkDraft(t, path, pair, &steps, r); n != 0 {
+						if n > len(steps) {
+							steps = append(steps, "idle")
+						}
+						t.Fatalf("seed %d: %s: %s", seed, shortDraftFailure(t, path, pair, steps[:n], why), why)
 					}
 				}
 			})
@@ -372,6 +513,12 @@ func TestDraftSequences(t *testing.T) {
 
 func TestDraftSettlement(t *testing.T) {
 	for _, tc := range []struct{ name, path, sequence string }{
+		{"rejected", "doc.go", "B save C reject B"},
+		{"no-revision", "doc.go", "versionless B save C reject B"},
+		{"parked", "doc.go", "versionless B save undo reject return"},
+		{"retry", "doc.go", "B tick fail C tick ok"},
+		{"conflict", "doc.md", "B external C tick R C tick ok"},
+		{"inline", "doc.go", "B save C accept"},
 		{"unversioned", "doc.go", "B tick undo unchanged save ok"},
 		{"depart", "doc.go", "B save undo mark fail close external open tick"},
 		{"unmount", "rich.md", "B save undo mark fail detach mount external tick"},

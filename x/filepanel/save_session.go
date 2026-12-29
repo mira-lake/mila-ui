@@ -20,6 +20,8 @@ type saveSession struct {
 	keepHistory bool
 	autoEnabled bool
 	richReceipt *string
+	baseline    uint64
+	mdBase      string
 	hostDraft   *draftSnapshot // Last shared draft, whether imported or reported.
 }
 
@@ -42,7 +44,7 @@ func (q *saveSession) capture() saveAttempt {
 // changing the revision the host assigned to this editor.
 type draftSnapshot struct {
 	saveAttempt
-	revision, saved string
+	baseline uint64
 }
 
 func (a *draftSnapshot) text() string {
@@ -68,7 +70,7 @@ func (a *draftSnapshot) sameDraft(b *draftSnapshot, kind Kind) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	if a.revision != b.revision || a.saved != b.saved {
+	if a.baseline != b.baseline {
 		return false
 	}
 	if b.source == nil {
@@ -106,7 +108,17 @@ func (q *saveSession) composing() bool {
 	})
 }
 
-func (q *saveSession) markSaved(a *saveAttempt) {
+// Even an unversioned write can change the saved bytes. Record the
+// baseline before notifying observers that can synchronously switch files.
+func (q *saveSession) confirm(changed bool, markdown string) {
+	if changed || q.mdBase != markdown {
+		q.baseline++
+		q.mdBase = markdown
+	}
+}
+
+func (q *saveSession) markSaved(a *saveAttempt, changed bool) {
+	q.confirm(changed, a.markdown)
 	if q.key.kind != KindMarkdown {
 		a.source.MarkSavedAt(a.code)
 		if q.editor != nil && q.editor.edits.composing() {
@@ -142,6 +154,7 @@ func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func
 		}
 		p.begin()
 		defer p.end()
+		q.confirm(false, baseline.Text)
 		committed := q.capture()
 		manual := q.failed || q.autoStopped
 		p.settle(q, nil, &saveAttempt{markdown: baseline.Text})
@@ -234,6 +247,7 @@ func (p *savePipeline) retire(q *saveSession) {
 	}
 	q.flight, q.conflict, q.richReceipt = nil, nil, nil
 	q.buffer, q.markdown, q.editor = nil, nil, nil
+	q.mdBase = ""
 }
 
 func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {

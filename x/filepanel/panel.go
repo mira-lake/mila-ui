@@ -98,7 +98,11 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	state.reveal.bindHost(c, theme.TokensOf(), gate)
 	state.save.bindHost(gate, &state.updates, false, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey) (*Document, bool) {
 		d := panelchrome.PeekPtr(data)
-		if d == nil || state.documentRoot != d.RootPath {
+		if d == nil {
+			// Only a reconciled empty snapshot has parked the outgoing file.
+			return nil, state.documentRoot == "" && state.save.queue == nil
+		}
+		if state.documentRoot != d.RootPath {
 			return nil, false
 		}
 		if d.Document == nil || d.Document.Path != key.path {

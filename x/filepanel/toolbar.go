@@ -276,7 +276,7 @@ func renderFilesRow2Header(
 					return
 				}
 				if a.isMarkdown {
-					renderFilesMarkdownRow2Actions(state, prefs, a.docPath, a.locale, o, a.readOnly, a.autoSaveActive, a.compactSwitch, toolsReader, readLoad)
+					renderFilesMarkdownRow2Actions(state, a.locale, o, a.readOnly, a.autoSaveActive, a.compactSwitch, toolsReader, readLoad)
 					return
 				}
 
@@ -451,8 +451,7 @@ func renderFilesFrontmatterTrigger(state *State, tools ui.Reader[*editorTools]) 
 
 func renderFilesMarkdownRow2Actions(
 	state *State,
-	prefs *Prefs,
-	docPath, locale string,
+	locale string,
 	o Options,
 	readOnly, autoSaveActive, compactMode bool,
 	toolsReader ui.Reader[*editorTools],
@@ -467,23 +466,6 @@ func renderFilesMarkdownRow2Actions(
 	canUndo := func() bool { return !readOnly && toolsReader.Get().undo }
 	canRedo := func() bool { return !readOnly && toolsReader.Get().redo }
 
-	notifyMDChange := func() {
-		state.save.begin()
-		defer state.save.end()
-		if state.inputPending() {
-			return
-		}
-		if state.PreviewPath == docPath {
-			state.PreviewPath = ""
-		}
-		dirty := state.syncMarkdownBaseline()
-		state.save.edited()
-		if prefs.AutoSave && o.OnSave != nil {
-			state.scheduleAutoSave(prefs.AutoSave, docPath, KindMarkdown, dirty, readOnly)
-		}
-		o.reportEdit(&state.save, docPath, true, state.Markdown.Markdown(), nil)
-	}
-
 	undoLabel := i18n.TextFor(locale, "markdownEditorUndo", nil)
 	undoTip := undoLabel + " (" + panelchrome.ShortcutHint("⌘Z", "Ctrl+Z") + ")"
 	state.bindEditorAction(button.IconButton(undoLabel, icons.Undo2(), button.Style{
@@ -494,7 +476,6 @@ func renderFilesMarkdownRow2Actions(
 		defer state.Refresh()
 		if !readOnly && ui.Untrack(func() bool { return state.Markdown.CanUndo() }) {
 			state.Markdown.Undo()
-			notifyMDChange()
 		}
 	})
 
@@ -508,7 +489,6 @@ func renderFilesMarkdownRow2Actions(
 		defer state.Refresh()
 		if !readOnly && ui.Untrack(func() bool { return state.Markdown.CanRedo() }) {
 			state.Markdown.Redo()
-			notifyMDChange()
 		}
 	})
 

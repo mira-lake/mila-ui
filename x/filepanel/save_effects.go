@@ -150,6 +150,10 @@ func (p *savePipeline) run(e saveEffect) {
 		}
 		p.dispatch(q, f, e.send)
 	case reportDraft:
+		if e.draft != nil && e.draft.baseline != q.baseline {
+			p.settle(q, nil, nil)
+			return
+		}
 		if p.onSaved != nil && (!q.reload || e.draft == nil) {
 			if q.reload {
 				// observe may have queued the same release while checking this one.
@@ -177,9 +181,12 @@ func (p *savePipeline) refresh(q *saveSession) {
 // During replacement only the old reader can be withdrawn. A different
 // draft in the publication already belongs to the replacement.
 func (p *savePipeline) settle(q *saveSession, replacement *Document, confirmed *saveAttempt) {
-	if q == nil {
-		return
+	if q != nil {
+		p.settleDraft(q, replacement, confirmed, q.conflict)
 	}
+}
+
+func (p *savePipeline) settleDraft(q *saveSession, replacement *Document, confirmed *saveAttempt, prior *Document) {
 	var next *draftSnapshot
 	if replacement != nil {
 		if replacement.Draft != nil && q.hostDraft != nil && *replacement.Draft != q.hostDraft.text() {
@@ -193,7 +200,8 @@ func (p *savePipeline) settle(q *saveSession, replacement *Document, confirmed *
 		if pending && confirmed == nil {
 			return
 		}
-		if !pending && q.flight == nil && !q.waitingExplicit && q.conflicted() {
+		// A publication deferred until this receipt is not a matching edit.
+		if !pending && q.flight == nil && !q.waitingExplicit && q.conflicted() && q.conflict == prior {
 			matched := p.resolveMatchingEdit(q)
 			if !p.owns(q) || q.reload {
 				return
@@ -226,16 +234,11 @@ func (p *savePipeline) settle(q *saveSession, replacement *Document, confirmed *
 			if p.onSaved == nil {
 				return
 			}
-			next = &draftSnapshot{saveAttempt: a, revision: q.base}
-			if q.key.kind == KindMarkdown {
-				next.saved = q.savedMarkdown()
-			}
+			next = &draftSnapshot{saveAttempt: a, baseline: q.baseline}
 		}
 	}
 	p.discard(q.key.path, reportDraft)
-	// A code write can advance the saved bytes even in unversioned storage.
-	rebased := next != nil && confirmed != nil && confirmed.source != nil
-	if !rebased && next.sameDraft(q.hostDraft, q.key.kind) {
+	if next.sameDraft(q.hostDraft, q.key.kind) {
 		return
 	}
 	if p.onSaved == nil {
@@ -293,6 +296,9 @@ func (p *savePipeline) releaseDrafts(doc *Document) *Document {
 // then only that specific reader is stale, even if the text repeats.
 func (p *savePipeline) importDraft(doc *Document) *Document {
 	q := p.queue
+	if q != nil && q.key.kind == KindMarkdown {
+		q.mdBase = doc.Content
+	}
 	if q == nil || !doc.hasDraft() {
 		return doc
 	}
@@ -304,9 +310,6 @@ func (p *savePipeline) importDraft(doc *Document) *Document {
 			return &clean
 		}
 	}
-	q.hostDraft = &draftSnapshot{saveAttempt: saveAttempt{markdown: draft}, revision: q.base}
-	if q.key.kind == KindMarkdown {
-		q.hostDraft.saved = doc.Content
-	}
+	q.hostDraft = &draftSnapshot{saveAttempt: saveAttempt{markdown: draft}, baseline: q.baseline}
 	return doc
 }
