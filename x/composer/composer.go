@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/recorder"
@@ -163,6 +164,11 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 		}
 		text = state.Text
 	}
+	for _, ref := range state.ed.refs {
+		if ref.Trigger == composercore.TriggerAttachment && !state.hasBackingAnchorTarget(files, ref.ID, anchorFromRef(ref).Category) {
+			return false
+		}
+	}
 	if checkout {
 		if state.CommitCheckout() {
 			if o.Orchestration.OnChange != nil {
@@ -200,6 +206,7 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 		b.stopGuard.until = b.ctx.Now().Add(pointerStopWindow)
 	}
 	b.sendRevision.Set(b.sendRevision.Peek() + 1)
+	state.retireMaterialHistory()
 	state.orch.orchUserEnqueue = true
 	o.OnSubmit(SubmitEvent{
 		Text:             text,

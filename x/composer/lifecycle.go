@@ -31,6 +31,7 @@ func (e *editorState) close() {
 	e.highlightRangesValid = false
 	e.highlightRanges = nil
 	e.refArchive = nil
+	e.pendingHistory = false
 	e.hasPendingSel = false
 	e.pendingSelStart = 0
 	e.pendingSelEnd = 0

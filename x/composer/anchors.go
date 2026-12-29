@@ -439,8 +439,9 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 			continue
 		}
 		start, end := first.placement(s)
-		before := s.Text
+		before, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
 		dropped := s.insertAnchors(batch, start, end)
+		s.recordMaterialEdit(before, display, refs)
 		// Later batches may have been delivered against the same text
 		// before the editor observed this insertion. Move disjoint ranges
 		// by this edit only, preserving the original drop order.
@@ -645,12 +646,14 @@ func removeAllAttachmentAnchors(state *State) {
 	}
 }
 
-func removeAttachmentAnchorsForID(state *State, id string) {
-	if state == nil || id == "" {
-		return
+func (s *State) editAttachment(id, replacement string) bool {
+	text, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
+	delete(s.att.attachmentAnchors, id)
+	if !editAttachmentAnchors(s, func(candidate string) bool { return candidate == id }, replacement) {
+		return false
 	}
-	editAttachmentAnchors(state, func(candidate string) bool { return candidate == id }, "")
-	delete(state.att.attachmentAnchors, id)
+	s.recordMaterialEdit(text, display, refs)
+	return true
 }
 
 func hasAttachmentAnchorForID(refs []composercore.TrackedRef, id string) bool {

@@ -48,6 +48,7 @@ func (s *State) ClearDraft() {
 }
 
 func (s *State) clearDraft(files *dropzone.State) {
+	s.retireMaterialHistory()
 	s.replaceDraft("", nil)
 	s.tray.lastEscapeStopAt = time.Time{}
 	s.consumeIncludedDraftAttachmentsNoRefresh()
@@ -101,6 +102,7 @@ func (s *State) setEditorDraftKnown(text string, refs []composercore.TrackedRef,
 	s.ed.lastText = text
 	s.ed.refs = refs
 	s.ed.refArchive = nil
+	s.ed.pendingHistory = false
 	s.invalidateDisplaySync()
 	s.ed.keyTextPending = true
 	s.ed.shortRefSyncNeeded = hasFullTokens

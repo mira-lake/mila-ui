@@ -2,7 +2,7 @@ package composer
 
 import (
 	"hash/fnv"
-	"slices"
+	"math"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -17,15 +17,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 )
-
-const maxRefArchiveEntries = 32
-
-type refArchiveEntry struct {
-	redo    bool
-	text    string
-	display string
-	refs    []composercore.TrackedRef
-}
 
 type pillProjCacheKey struct {
 	text            string
@@ -50,111 +41,6 @@ func (s *State) invalidateDisplaySync() {
 	s.ed.highlightRanges = nil
 	s.ed.cachedMetaValid = false
 	s.ed.lastDispCaret = -1
-}
-
-func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.TrackedRef, redo bool) {
-	if s == nil || text == "" || len(refs) == 0 && (display == "" || display == text) {
-		return
-	}
-	if display == "" {
-		display = text
-	}
-	entry := refArchiveEntry{
-		redo:    redo,
-		text:    text,
-		display: display,
-		refs:    composercore.CloneTrackedRefs(refs),
-	}
-	if len(s.ed.refArchive) >= maxRefArchiveEntries {
-		copy(s.ed.refArchive, s.ed.refArchive[1:])
-		s.ed.refArchive[len(s.ed.refArchive)-1] = entry
-		return
-	}
-	s.ed.refArchive = append(s.ed.refArchive, entry)
-}
-
-// Keep reference history aligned with native redo when an edit replaces the buffer.
-func (s *State) clearRedoRefArchive() {
-	archive := s.ed.refArchive
-	kept := archive[:0]
-	for _, entry := range archive {
-		if !entry.redo {
-			kept = append(kept, entry)
-		}
-	}
-	clear(archive[len(kept):])
-	s.ed.refArchive = kept
-}
-
-func (s *State) archivedAttachmentAnchorRestorable(ref composercore.TrackedRef) bool {
-	if _, ok := s.att.attachmentAnchors[ref.ID]; ok {
-		return true
-	}
-	cat := ref.Category
-	if cat == "" {
-		cat = ref.Meta["anchor_kind"]
-	}
-	return s.hasBackingAnchorTarget(s.draftFiles(), ref.ID, cat)
-}
-
-func (s *State) restoreArchivedDisplaySnapshot(rawDisplay string, redo bool) bool {
-	if s == nil || rawDisplay == "" || len(s.ed.refArchive) == 0 {
-		return false
-	}
-	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
-		entry := s.ed.refArchive[i]
-		if entry.redo != redo || entry.display != rawDisplay {
-			continue
-		}
-		// Consume only the matching side of history. Equal displays can
-		// describe different references on opposite sides of the current edit.
-		s.ed.refArchive = slices.Delete(s.ed.refArchive, i, i+1)
-		candidates := make([]composercore.TrackedRef, 0, len(entry.refs))
-		for _, ref := range entry.refs {
-			if ref.Trigger == composercore.TriggerAttachment && !s.archivedAttachmentAnchorRestorable(ref) {
-				continue
-			}
-			candidates = append(candidates, ref)
-		}
-		s.Text = entry.text
-		s.ed.lastText = entry.text
-		s.ed.refs = composercore.ValidateRefs(s.Text, candidates)
-		ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
-		s.ed.pillProjValid = false
-		s.ed.cachedMetaValid = false
-		return true
-	}
-	return false
-}
-
-func (s *State) restoreArchivedRefsIfMatched() {
-	if s == nil || s.Text == "" || len(s.ed.refArchive) == 0 {
-		return
-	}
-	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
-		entry := s.ed.refArchive[i]
-		if entry.text != s.Text {
-			continue
-		}
-		// Literal text has no provenance. Only reattach backed attachment
-		// anchors, preserving the identities of surviving ordinary references.
-		candidates := s.ed.refs
-		for _, ref := range entry.refs {
-			if ref.Trigger == composercore.TriggerAttachment && s.archivedAttachmentAnchorRestorable(ref) {
-				candidates = append(candidates, ref)
-			}
-		}
-		if len(candidates) == len(s.ed.refs) {
-			return
-		}
-		validated := composercore.ValidateRefs(s.Text, candidates)
-		if len(validated) > len(s.ed.refs) {
-			s.ed.refs = validated
-			ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
-			s.ed.cachedMetaValid = false
-		}
-		return
-	}
 }
 
 func trackedRefsDigest(refs []composercore.TrackedRef) uint64 {
@@ -240,9 +126,17 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	if !before.history {
 		state.clearRedoRefArchive()
 	}
-	if before.history && state.restoreArchivedDisplaySnapshot(rawDisplay, before.redo) {
+	var materials materialHistory
+	var restored bool
+	if before.history {
+		materials, restored = state.restoreArchivedDisplaySnapshot(rawDisplay, before.redo)
+	}
+	if restored {
 		if prevText != state.Text || prevDisplay != rawDisplay {
 			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs, !before.redo)
+		}
+		if !state.restoreMaterials(materials, files, o) {
+			return
 		}
 		if dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs); len(dropped) > 0 {
 			revision, text, changes := state.ed.draftRevision, state.Text, state.changes
@@ -515,6 +409,12 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 		end, _ := editor.TextSelection()
 		editor.ReplaceText(end, end, "")
 	}
+	if state.ed.pendingHistory {
+		state.ed.pendingHistory = false
+		if b.nativeText != state.ed.editorText {
+			editor.ReplaceText(0, math.MaxInt, state.ed.editorText)
+		}
+	}
 	if b.nativeText != state.ed.editorText {
 		state.clearRedoRefArchive()
 	}
@@ -560,6 +460,7 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 			}
 			editor.SetTextSelection(start, end)
 		}
+
 	}
 	state.ed.reverseSelection = start > end
 	state.ed.lastDispCaret = end

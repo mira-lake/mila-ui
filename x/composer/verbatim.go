@@ -377,6 +377,7 @@ func deleteCanonicalRange(editor *ui.TextAreaElement, state *State, files *dropz
 	prevProj := state.ed.pillProj
 	state.deleteRange(start, end, caret)
 	shrinkShortRefsIfNeeded(state, o.Options, caret, caret)
+	state.archiveChangedPills(prevProj, displayProjection(state, o), before, false)
 	if dropped := collectDroppedAttachmentRefs(before, state.ed.refs); len(dropped) > 0 {
 		revision, text, changes := state.ed.draftRevision, state.Text, state.changes
 		removeBackingAttachmentsForDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, dropped)
@@ -387,7 +388,6 @@ func deleteCanonicalRange(editor *ui.TextAreaElement, state *State, files *dropz
 	state.dismissDraftPreview()
 	state.clearRedoRefArchive()
 	proj := syncDisplayProjection(state, o)
-	state.archiveChangedPills(prevProj, proj, before, false)
 	editor.ReplaceText(0, math.MaxInt, proj.Display)
 	notifyTextChange(prev, state, o.OnTextChange)
 }

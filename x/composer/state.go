@@ -208,6 +208,7 @@ type editorState struct {
 	lastDispCaret                                     int
 	keyTextPending, interceptAction, reverseSelection bool
 
+	pendingHistory       bool
 	refArchive           []refArchiveEntry
 	inlinePills          inlinePillState
 	hasPendingSel        bool
@@ -622,11 +623,11 @@ func (s *State) RemovePastedSnippet(id string) bool {
 	}
 	for i := range s.att.pastedSnippets {
 		if s.att.pastedSnippets[i].ID == id {
+			s.editAttachment(id, "")
 			s.att.pastedSnippets = slices.Delete(s.att.pastedSnippets, i, i+1)
 			if s.att.expandedSnippetID == id {
 				s.att.expandedSnippetID = ""
 			}
-			removeAttachmentAnchorsForID(s, id)
 			s.Refresh()
 			return true
 		}
@@ -652,12 +653,12 @@ func (s *State) RestorePastedSnippet(id string) bool {
 		return false
 	}
 	snip := s.att.pastedSnippets[idx]
+	edited := s.editAttachment(id, snip.Text)
 	s.att.pastedSnippets = slices.Delete(s.att.pastedSnippets, idx, idx+1)
 	if s.att.expandedSnippetID == id {
 		s.att.expandedSnippetID = ""
 	}
-	delete(s.att.attachmentAnchors, id)
-	if editAttachmentAnchors(s, func(candidate string) bool { return candidate == id }, snip.Text) {
+	if edited {
 		s.Refresh()
 		return true
 	}

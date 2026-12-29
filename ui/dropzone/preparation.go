@@ -91,7 +91,7 @@ func (s *State) EnqueuePaths(c *ui.Context, paths []string, o BatchOptions) bool
 	}
 	locale := s.effectiveLocale()
 	plan := pathPreparation{lease: lease, done: o.Done, admitter: s.batchAdmitter()}
-	s.startPreparation(c, lease, o, func() ([]Candidate, string) {
+	s.startPreparation(c, lease, o, "", func() ([]Candidate, string) {
 		cands, skippedDirs := preparePathsWithStats(copied, locale, Rules{}, plan)
 		if len(cands) == 0 && skippedDirs > 0 {
 			return cands, "dropzoneFoldersUnsupported"
@@ -120,7 +120,7 @@ func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte, o B
 	copied := bytes.Clone(pngBytes)
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(c, lease, o, func() ([]Candidate, string) {
+	s.startPreparation(c, lease, o, "", func() ([]Candidate, string) {
 		cand, ok, invalid := preparePNGBytes(copiedName, copied, locale, rules, lease, o.Done)
 		if ok {
 			return []Candidate{cand}, ""
@@ -222,13 +222,13 @@ func (o BatchOptions) current() bool {
 	return !batchCanceled(o.Done) && (o.Valid == nil || o.Valid())
 }
 
-func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o BatchOptions, prepare func() ([]Candidate, string)) {
+func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o BatchOptions, previewID string, prepare func() ([]Candidate, string)) {
 	s.asyncMu.Lock()
 	if s.asyncCancel == nil {
 		s.asyncCancel = make(chan struct{})
 	}
 	lease.SetCancel(s.asyncCancel)
-	batch := &asyncPreparedBatch{lease: lease, options: o}
+	batch := &asyncPreparedBatch{lease: lease, options: o, previewID: previewID}
 	s.asyncBatches = append(s.asyncBatches, batch)
 	s.asyncInFlight++
 	_ = s.condLocked()
@@ -253,6 +253,7 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o Batch
 }
 
 type asyncPreparedBatch struct {
+	previewID  string
 	options    BatchOptions
 	candidates []Candidate
 	lease      *preparationLease
@@ -368,6 +369,11 @@ func (s *State) drainAsync() bool {
 		s.asyncMu.Unlock()
 
 		if !batch.options.current() || batch.lease.Canceled() {
+			releasePreparedBatch(batch)
+			continue
+		}
+		if batch.previewID != "" {
+			s.applyHistoryPreview(batch)
 			releasePreparedBatch(batch)
 			continue
 		}

@@ -12,7 +12,6 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -193,18 +192,8 @@ func (s *State) bindFileSelection(files *dropzone.State) {
 		if len(s.att.knownFileIDs) > 0 {
 			s.pruneFileAnchors(nil, true)
 		}
-		if box.fileSource != source || len(s.att.knownFileIDs) > 0 {
-			for i := range s.ed.refArchive {
-				entry := &s.ed.refArchive[i]
-				kept := entry.refs[:0]
-				for _, ref := range entry.refs {
-					if ref.Trigger != composercore.TriggerAttachment || ref.Category == "paste" || s.draftCardIndex(ref.ID) >= 0 {
-						kept = append(kept, ref)
-					}
-				}
-				clear(entry.refs[len(kept):])
-				entry.refs = kept
-			}
+		for i := range s.ed.refArchive {
+			s.ed.refArchive[i].materials.files = nil
 		}
 		s.att.knownFileIDs = nil
 		s.att.knownFilesSynced = false
@@ -552,7 +541,7 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			if state.att.viewerFiles == files && state.att.viewerRequest.Origin.Item == item.ID {
 				state.invalidateAttachmentViewer()
 			}
-			removeAttachmentAnchorsForID(state, item.ID)
+			state.editAttachment(item.ID, "")
 			delete(state.att.knownFileIDs, item.ID)
 			schedulePostRemoveFocus(state, chipOrder, chipIndex)
 			text, rev, changes := state.Text, state.ed.draftRevision, state.changes

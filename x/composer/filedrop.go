@@ -172,7 +172,7 @@ func (s *State) insertDraggedFileReferences(
 		insert.WriteByte(' ')
 	}
 
-	beforeRefs := s.ed.refs
+	beforeRefs, display := s.ed.refs, s.ed.pillProj.Display
 	insertedStr := insert.String()
 	newText := oldText[:bStart] + insertedStr + oldText[bEnd:]
 	s.ed.refs = s.refsAfterReplacement(newText, bStart, bEnd, newTracked)
@@ -202,6 +202,7 @@ func (s *State) insertDraggedFileReferences(
 		}
 	}
 	inserted := toPublicReferences(s.ed.refs[first:last])
+	s.recordMaterialEdit(oldText, display, beforeRefs)
 	s.invalidateDisplaySync()
 	dropped := collectDroppedAttachmentRefs(beforeRefs, s.ed.refs)
 	if len(dropped) > 0 && !removeBackingAttachmentsForDroppedAnchors(s, files, o.Attachments.OnAttachmentsChange, dropped) {

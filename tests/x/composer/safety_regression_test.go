@@ -275,7 +275,12 @@ func TestUndoArchivePrunesAttachmentsAndRedoRestoresReferences(t *testing.T) {
 		pasteID := snips[0].ID
 		beforeChanges := attChanges
 
-		// Undo restores the archived @foo.go snapshot and must prune the pasted snippet.
+		// The paste is a separate step from deleting the mention.
+		tt.Key(ui.Cmd, ui.KeyZ)
+		tt.Frame()
+		if st.Text != "" || len(st.PastedSnippets()) != 0 {
+			t.Fatalf("undo paste = %q, cards %d", st.Text, len(st.PastedSnippets()))
+		}
 		tt.Key(ui.Cmd, ui.KeyZ)
 		tt.Frame()
 		if st.Text != "@foo.go " {
