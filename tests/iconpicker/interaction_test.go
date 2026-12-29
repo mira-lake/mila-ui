@@ -676,7 +676,12 @@ func TestDismissReopenResetsGrid(t *testing.T) {
 	h.Key(0, ui.KeyF5)
 	h.Frame()
 	h.Key(0, ui.KeyEnter)
-	if value.Peek() != "heart" || changes != 0 {
+	if !state.Open.Peek() || value.Peek() != "heart" || changes != 0 {
+		t.Fatalf("search enter: value=%q changes=%d", value.Peek(), changes)
+	}
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if state.Open.Peek() || value.Peek() != "heart" || changes != 0 {
 		t.Fatalf("value=%q changes=%d", value.Peek(), changes)
 	}
 }
