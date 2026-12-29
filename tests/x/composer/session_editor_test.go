@@ -126,47 +126,76 @@ func TestDetachedDraftReplacementSelection(t *testing.T) {
 }
 
 func TestSubmitCheckoutYieldsFocus(t *testing.T) {
-	st := composer.NewState()
-	t.Cleanup(st.Close)
+	for _, op := range []string{"submit", "collapse", "editor", "button"} {
+		t.Run(op, func(t *testing.T) {
+			st := composer.NewState()
+			st.Expanded = op == "collapse"
+			t.Cleanup(st.Close)
 
-	id := st.EnqueueBlock("draft", nil, nil).ID
-	title := ui.NewSignal("")
+			id := st.EnqueueBlock("draft", nil, nil).ID
+			title := ui.NewSignal("")
 
-	h := testkit.NewToolbar(t, 780, 480, false, func() {
-		field := ui.TextInput(title).Label("Title")
+			h := testkit.NewToolbar(t, 780, 480, false, func() {
+				field := ui.TextInput(title).Label("Title")
 
-		composer.Composer(st, composer.Options{
-			Orchestration: composer.OrchestrationOptions{
-				Enabled: true,
-			},
-			OnSubmit: func(e composer.SubmitEvent) {
-				st.ClearDraft()
+				composer.Composer(st, composer.Options{
+					Orchestration: composer.OrchestrationOptions{
+						Enabled: true,
+					},
+					CollapseOnSubmit: true,
+					OnExpandedChange: func(expanded bool) {
+						if !expanded && op == "collapse" {
+							field.Focus()
+						}
+					},
+					OnEditor: func(*ui.TextAreaElement) {
+						if st.HasActiveCheckout() && op == "editor" {
+							field.Focus()
+						}
+					},
+					OnSubmit: func(e composer.SubmitEvent) {
+						st.ClearDraft()
 
-				if !st.CheckoutBlock(id) {
-					t.Fatal("checkout")
-				}
+						if !st.CheckoutBlock(id) {
+							t.Fatal("checkout")
+						}
 
-				field.Focus()
-				if !field.Focused() {
-					t.Fatal("focus")
-				}
-			},
+						if op != "submit" {
+							return
+						}
+						field.Focus()
+						if !field.Focused() {
+							t.Fatal("focus")
+						}
+					},
+				})
+			})
+
+			h.MustFocus("Message composer")
+			h.Type("send")
+			if op == "button" {
+				h.Frame()
+				h.MustFocus("Send")
+				h.Key(0, ui.KeyEnter)
+			} else {
+				h.Key(ui.Cmd, ui.KeyEnter)
+			}
+			h.Frame()
+
+			if !st.HasActiveCheckout() || st.Text != "draft" {
+				t.Fatal("not checked out")
+			}
+
+			h.Type("A")
+
+			wantTitle, wantDraft := "A", "draft"
+			if op == "button" {
+				wantTitle, wantDraft = "", "draftA"
+			}
+			if title.Peek() != wantTitle || st.Text != wantDraft {
+				t.Fatalf("title=%q draft=%q", title.Peek(), st.Text)
+			}
 		})
-	})
-
-	h.MustFocus("Message composer")
-	h.Type("send")
-	h.Key(ui.Cmd, ui.KeyEnter)
-	h.Frame()
-
-	if !st.HasActiveCheckout() || st.Text != "draft" {
-		t.Fatal("not checked out")
-	}
-
-	h.Type("A")
-
-	if title.Peek() != "A" || st.Text != "draft" {
-		t.Fatalf("title=%q draft=%q", title.Peek(), st.Text)
 	}
 }
 

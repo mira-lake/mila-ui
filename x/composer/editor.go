@@ -446,12 +446,7 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	}
 	b.nativeText = state.ed.editorText
 	b.display.Set(b.nativeText)
-	if state.ed.pendingFocusEditor {
-		state.ed.pendingFocusEditor = false
-		if !o.disabled {
-			editor.Focus()
-		}
-	}
+	b.focusPendingEditor(editor)
 	start, end := editor.TextSelection()
 	proj := state.ed.pillProj
 	if state.ed.hasPendingSel {
@@ -963,10 +958,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	if fn := b.o.OnEditor; fn != nil {
 		fn(editor)
 	}
-	if state.ed.pendingFocusEditor && !b.gate.Blocked() {
-		state.ed.pendingFocusEditor = false
-		editor.Focus()
-	}
+	b.focusPendingEditor(editor)
 	editor.OnFocus(func(bool) {
 		if b.current() && editor == b.editor {
 			state.Refresh()
@@ -977,6 +969,17 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			state.Refresh()
 		}
 	})
+}
+
+// Check ownership after host callbacks, including those installing the editor.
+func (b *composerBinding) focusPendingEditor(editor *ui.TextAreaElement) {
+	if !b.state.ed.pendingFocusEditor || !b.current() || b.editor != editor || !editor.Valid() {
+		return
+	}
+	b.state.ed.pendingFocusEditor = false
+	if !b.gate.Blocked() && (ui.Untrack(b.gate.Host.FocusWithin) || !b.ctx.FocusInOverlay() && !ui.Untrack(b.ctx.Root().FocusWithin)) {
+		editor.Focus()
+	}
 }
 
 func (b *composerBinding) cut(editor *ui.TextAreaElement, lo, hi int) {
