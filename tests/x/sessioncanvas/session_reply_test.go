@@ -184,6 +184,7 @@ func TestSessionReplyDragHoldsReadingPosition(t *testing.T) {
 					t.Fatalf("frame %d moved text from %v to %v (scroll %v -> %v)", i, b.Y, got.Y, y, canvas.Scroll.Y())
 				}
 			}
+			checkReadingIdle(t, tt)
 			p.X += 10
 			tt.MoveTo(p)
 			tt.Release(p)
@@ -203,7 +204,7 @@ func TestSessionReplyDragHoldsReadingPosition(t *testing.T) {
 
 func TestSessionReplyDragOwnership(t *testing.T) {
 	for _, list := range []bool{false, true} {
-		for _, end := range []string{"outside", "unmount", "switch", "blur", "click"} {
+		for _, end := range []string{"outside", "unmount", "switch", "blur", "click", "double", "cancel", "release", "scroll", "away"} {
 			name := end
 			if list {
 				name = "list/" + end
@@ -253,14 +254,42 @@ func TestSessionReplyDragOwnership(t *testing.T) {
 				if !ok || !a.AtEnd() || !b.AtEnd() {
 					t.Fatal("not at end")
 				}
+				if end == "away" {
+					tt.Scroll(a.ScrollBounds().Center(), 0, -12)
+					rect, ok = tt.Find("First reader")
+					if !ok || a.AtEnd() {
+						t.Fatal("reader did not leave bottom")
+					}
+				}
 				p := ui.Point{X: rect.X + 2, Y: rect.Center().Y}
-				tt.Press(p, 0)
-				if end != "click" {
+				if end == "double" {
+					tt.PressButton(p, 0, 2)
+				} else {
+					tt.Press(p, 0)
+				}
+				if end != "click" && end != "double" {
 					p.X += 34
 					tt.MoveTo(p)
 				}
 				frames()
+				if end == "double" || end == "click" || end == "away" {
+					checkReadingIdle(t, tt)
+				} else if !tt.FrameRequested() {
+					t.Fatal("drag at end did not hold the track")
+				}
 				switch end {
+				case "away":
+					tt.Release(p)
+					tt.Scroll(a.ScrollBounds().Center(), 0, 12)
+				case "release":
+					tt.Release(p)
+				case "cancel":
+					tt.CancelPress()
+				case "scroll":
+					tt.Scroll(p, 0, -50)
+					checkReadingIdle(t, tt)
+					tt.Release(p)
+					tt.Scroll(p, 0, 50)
 				case "outside":
 					before := a.Scroll.Y()
 					source.Set(source.Peek() + "line\n\n")
@@ -268,6 +297,7 @@ func TestSessionReplyDragOwnership(t *testing.T) {
 					if a.Scroll.Y() != before || !b.AtEnd() {
 						t.Fatal("drag did not stay local")
 					}
+					checkReadingIdle(t, tt)
 					tt.Release(b.ScrollBounds().Center())
 					frames()
 					if a.Scroll.Y() != before {
@@ -276,18 +306,19 @@ func TestSessionReplyDragOwnership(t *testing.T) {
 					tt.Scroll(a.ScrollBounds().Center(), 0, 300)
 				case "unmount":
 					mounted.Set(false)
-					frames()
+					checkReadingIdle(t, tt)
 					tt.Release(p)
 					mounted.Set(true)
 				case "switch":
 					shown.Set(false)
-					frames()
+					checkReadingIdle(t, tt)
 					tt.Release(p)
 					shown.Set(true)
 				case "blur":
 					tt.SetFocused(false)
+					checkReadingIdle(t, tt)
 					tt.SetFocused(true)
-				case "click":
+				case "click", "double":
 					source.Set(source.Peek() + "line\n\n")
 					frames()
 					if !a.AtEnd() {
@@ -295,17 +326,17 @@ func TestSessionReplyDragOwnership(t *testing.T) {
 					}
 					tt.Release(p)
 				}
-				frames()
+				checkReadingIdle(t, tt)
 				y := a.Scroll.Y()
 				source.Set(source.Peek() + "line\n\n")
 				frames()
+				checkReadingIdle(t, tt)
 				if !a.AtEnd() || a.Scroll.Y() <= y || !b.AtEnd() {
 					t.Fatalf("follow did not resume: %v -> %v of %v", y, a.Scroll.Y(), a.Scroll.MaxY())
 				}
 			})
 		}
 	}
-
 }
 
 func TestSessionReplyDragDuringGrowth(t *testing.T) {
@@ -396,5 +427,23 @@ func TestSessionReplyDragDuringGrowth(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func checkReadingIdle(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	tt.Advance(time.Second)
+	for range 3 {
+		tt.Frame()
+	}
+	requested := 0
+	for range 8 {
+		tt.Frame()
+		if tt.FrameRequested() {
+			requested++
+		}
+	}
+	if requested != 0 {
+		t.Errorf("idle track requested %d of 8 frames", requested)
 	}
 }

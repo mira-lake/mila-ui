@@ -116,24 +116,42 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 	view := m.view
 	m.watchTableFit(root)
 	drag := mount.SelectionDrag()
+	var dragging bool
 	ui.Watch(func() bool {
-		return m.winActive.Get() && root.Selecting() && root.FocusWithin() && len(root.SelectedTexts()) != 0
-	}, func(active, _ bool) {
-		if active {
-			drag.Set(root)
-		} else if drag.Peek() == root {
-			drag.Set(ui.Element{})
+		return m.winActive.Get() && root.Selecting() && root.FocusWithin()
+	}, func(pressed, _ bool) {
+		if !pressed {
+			return
 		}
-	})
-	ui.OnCleanup(func() {
-		// A virtual row can be retired from inside layout.
-		if drag.Peek() == root {
+		// A double click already selects a word at press time. Wait for
+		// the pointer to extend the range before suspending follow.
+		initial := selectedTexts(root)
+		ui.Watch(func() bool {
+			if dragging {
+				return true
+			}
+			parts := root.SelectedTexts()
+			return len(parts) > 0 && (len(parts) != len(initial) ||
+				parts[0].Element != initial[0].Element || parts[0].Start != initial[0].Start ||
+				parts[len(parts)-1].End != initial[len(initial)-1].End)
+		}, func(moved, _ bool) {
+			if moved {
+				dragging = true
+				drag.Set(root)
+			}
+		})
+		ui.OnCleanup(func() {
+			if !dragging {
+				return
+			}
+			dragging = false
+			// Row retirement can also release focus inside virtual layout.
 			m.d.c.Post(func() {
-				if drag.Peek() == root {
+				if !dragging && drag.Peek() == root {
 					drag.Set(ui.Element{})
 				}
 			})
-		}
+		})
 	})
 	if view.restoreFocus && !m.winHidden.Peek() {
 		view.restoreFocus = false

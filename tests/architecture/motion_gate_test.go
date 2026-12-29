@@ -153,6 +153,9 @@ var motionOwners = map[string]int{
 	"x/inlineedit/view.go (*documentView).mount OnFrame":                           1,
 	"ui/markdowneditor/overlays.go (*view).overlays OnFrame":                       1,
 
+	// Hold before layout to avoid a visible jump, only until the drag ends or the reader leaves the bottom.
+	"x/sessioncanvas/canvas.go (*State).holdSelection OnFrame": 1,
+
 	// Pre-layout updates while disabled-state probes, scroll or motion run.
 	"ui/chart/motion.go bindTrendMotion OnFrame":                          1,
 	"ui/codeblock/codeblock.go mountBlockBody OnFrame":                    1,

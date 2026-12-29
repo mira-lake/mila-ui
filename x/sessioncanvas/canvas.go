@@ -504,6 +504,11 @@ func (s *State) holdSelection(track ui.Element, scroll *ui.ScrollState) func() {
 		}
 		y := ui.Untrack(scroll.Y)
 		hold = ui.OnFrame(func(ui.Frame) bool {
+			root := drag.Peek()
+			_, target, explicit := scroll.Target()
+			if !root.Valid() || !ui.Untrack(root.Selecting) || !s.AtEnd() || explicit && (list != nil || target != y) {
+				return false
+			}
 			if list != nil {
 				list.hold()
 			} else {
@@ -512,14 +517,6 @@ func (s *State) holdSelection(track ui.Element, scroll *ui.ScrollState) func() {
 			return true
 		})
 		ui.OnCleanup(unlock)
-		ui.Watch(func() bool {
-			_, target, explicit := scroll.Target()
-			return !s.AtEnd() || explicit && (list != nil || target != y)
-		}, func(moved, _ bool) {
-			if moved {
-				unlock()
-			}
-		})
 	})
 	return unlock
 }
