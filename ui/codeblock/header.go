@@ -105,7 +105,7 @@ type headerDeps struct {
 	effectiveDis   *ui.Memo[bool]
 	isDisNow       func() bool
 	onJumpLatest   func(bool)
-	readerFocused  func() bool
+	bodyFocused    func() bool
 }
 
 func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool) {
@@ -143,9 +143,10 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 		}))
 	}
 
+	var collapse ui.Element
 	row.Children(func() {
 		if o.Compact {
-			buildCompactBlockTitle(hd, readTitle)
+			collapse = buildCompactBlockTitle(hd, readTitle)
 		} else if o.Embedded {
 			hasTitle := ui.NewMemo(func() bool { return readTitle() != "" })
 			ui.Show(hasTitle, func() {
@@ -294,7 +295,13 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockLatest", nil)
 				}
 				b := actionTool("latest", latestLabel, icons.ArrowDownToLine(), nil, nil)
-				bindToolClick(b, hd.isDisNow, func() { hd.onJumpLatest(b.Focused()) })
+				bindToolClick(b, hd.isDisNow, func() {
+					focused, collapsed := b.Focused(), hd.collapsed.Peek()
+					if focused && collapsed {
+						collapse.Focus()
+					}
+					hd.onJumpLatest(focused && !collapsed)
+				})
 				b.Tooltip(latestLabel)
 			})
 
@@ -359,9 +366,10 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 						}).Style(s.Width(14), s.Height(14)).AccessHidden(true)
 					},
 				}).Key("collapse").KeepFocus()
+				collapse = b
 				applyQuietTint(b, nil)
 				bindToolClick(b, hd.isDisNow, func() {
-					if !st.collapsed && hd.readerFocused() {
+					if !st.collapsed && (hd.bodyFocused() || find.Focused()) {
 						b.Focus()
 					}
 					st.SetCollapsed(!st.collapsed)
@@ -372,7 +380,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 	return find, allowFind
 }
 
-func buildCompactBlockTitle(hd headerDeps, readTitle func() string) {
+func buildCompactBlockTitle(hd headerDeps, readTitle func() string) ui.Element {
 	st := hd.st
 	if !hd.opts.Collapsible {
 		codechrome.TruncatedText(
@@ -384,7 +392,7 @@ func buildCompactBlockTitle(hd headerDeps, readTitle func() string) {
 				paintutil.MutedText(hd.localTokens),
 			),
 		)
-		return
+		return ui.Element{}
 	}
 	disclosureLabel := func() string {
 		if title := readTitle(); title != "" {
@@ -456,4 +464,5 @@ func buildCompactBlockTitle(hd headerDeps, readTitle func() string) {
 	bindToolClick(b, hd.isDisNow, func() {
 		st.SetCollapsed(!st.collapsed)
 	})
+	return b
 }

@@ -794,3 +794,39 @@ func TestCodeBlockHeaderFocusTransfer(t *testing.T) {
 		t.Error("jump lost toolbar focus")
 	}
 }
+
+func TestCodeBlockCollapseFocus(t *testing.T) {
+	for _, target := range []string{"find bar", "find button", "latest", "compact latest"} {
+		t.Run(target, func(t *testing.T) {
+			var st codeblock.State
+			h := testkit.New(t, func() {
+				codeblock.CodeBlock(&st, strings.Repeat("line\n", 100), codeblock.Options{
+					Label: prop.Str("Output"), Controls: true, Collapsible: true, FollowOutput: prop.True, Height: 240, Compact: target == "compact latest",
+				})
+			}, testkit.WithSize(640, 400))
+			h.SetLocale("en")
+			switch target {
+			case "find bar":
+				h.MustClick("Find in code")
+				h.Frame()
+				if _, ok := findBarPanel(h.Tester); !ok {
+					t.Fatal("missing find bar")
+				}
+			case "find button":
+				h.MustFocus("Find in code")
+			default:
+				st.Editor().SetScrollY(30)
+				h.SettleFrames(3)
+			}
+			h.MustClick("Collapse code")
+			if strings.HasSuffix(target, "latest") {
+				h.MustFocus("Latest output")
+				h.Key(0, ui.KeyEnter)
+				h.Frame()
+			}
+			if !st.Collapsed() || !h.Focused("Expand code") {
+				t.Error("collapsed header lost focus")
+			}
+		})
+	}
+}

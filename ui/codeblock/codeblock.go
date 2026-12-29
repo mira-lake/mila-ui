@@ -382,7 +382,7 @@ func mountBlockBody(d blockBodyDeps) {
 	})
 
 	var (
-		viewEl         ui.Element
+		body, viewEl   ui.Element
 		panels         *codechrome.PanelParts
 		curFindBtn     ui.Element
 		allowFindClick func() bool
@@ -407,7 +407,7 @@ func mountBlockBody(d blockBodyDeps) {
 					showLatest:     showLatestMemo,
 					effectiveDis:   d.effectiveDisabled,
 					isDisNow:       d.isDisabledNow,
-					readerFocused:  func() bool { return viewEl.FocusWithin() },
+					bodyFocused:    func() bool { return body.FocusWithin() },
 					onJumpLatest: func(restore bool) {
 						if restore {
 							viewEl.Focus()
@@ -420,7 +420,7 @@ func mountBlockBody(d blockBodyDeps) {
 				})
 			}
 
-			viewEl, panels = mountBlockViewport(blockViewportDeps{
+			body, viewEl, panels = mountBlockViewport(blockViewportDeps{
 				c:                c,
 				st:               st,
 				opts:             o,
@@ -604,7 +604,7 @@ type blockViewportDeps struct {
 	alive            *bool
 }
 
-func mountBlockViewport(vd blockViewportDeps) (ui.Element, *codechrome.PanelParts) {
+func mountBlockViewport(vd blockViewportDeps) (ui.Element, ui.Element, *codechrome.PanelParts) {
 	c := vd.c
 	st := vd.st
 	o := vd.opts
@@ -779,7 +779,7 @@ func mountBlockViewport(vd blockViewportDeps) (ui.Element, *codechrome.PanelPart
 		}
 		attachGutterHighlightOverlay(c, viewEl, st, panels, vd.paintState, &wrapCache, needsWB, vd.followEnabled, vd.wrappedBottomSig, vd.atEndSig, vd.alive)
 	})
-	return viewEl, panels
+	return body, viewEl, panels
 }
 
 type highlightDriverDeps struct {
