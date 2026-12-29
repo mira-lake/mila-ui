@@ -32,8 +32,8 @@ func TestTextAreaKeepsInsetsClearWhileScrolled(t *testing.T) {
 			if lines.Peek().ScrollY <= 0 {
 				t.Fatal("expected an internally scrolled draft")
 			}
-			inset := tt.Tokens().Peek().Surface.Inset
-			want := color.RGBA{R: inset.R, G: inset.G, B: inset.B, A: 255}
+			face := tt.Tokens().Peek().FieldSurface()
+			want := color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}
 			img := tt.Image()
 			for dy := 1; dy <= 8; dy++ {
 				for x := int(box.X) + 12; x < int(box.X+box.W)-12; x++ {
@@ -491,8 +491,8 @@ func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T)
 	if lines.Peek().ScrollY <= 0 {
 		t.Fatal("wheel did not scroll borderless editor")
 	}
-	inset := tt.Tokens().Peek().Surface.Inset
-	insetRGBA := color.RGBA{R: inset.R, G: inset.G, B: inset.B, A: 255}
+	face := tt.Tokens().Peek().FieldSurface()
+	insetRGBA := color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}
 	img = tt.Image()
 	for x := int(capped.X) + 12; x < int(capped.X+capped.W)-12; x++ {
 		if got := img.RGBAAt(x, int(capped.Y)+2); got == insetRGBA {
@@ -731,7 +731,8 @@ func TestTextAreaControlSmallScrollMaskAndBorderlessFillHeight(t *testing.T) {
 		t.Fatal("SmallScroll did not scroll internally")
 	}
 	img := tt.Image()
-	wantMask := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
+	face := tok.FieldSurface()
+	wantMask := color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}
 	for _, y := range []int{int(scrollBox.Y) + 2, int(scrollBox.Y+scrollBox.H) - 3} {
 		for x := int(scrollBox.X) + 12; x < int(scrollBox.X+scrollBox.W)-24; x += 8 {
 			if got := img.RGBAAt(x, y); got != wantMask {

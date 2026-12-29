@@ -600,11 +600,11 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 		t.Fatal("missing native text field for FloatInside")
 	}
 	inner := ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: field.Bounds.H - 4}
-	restInk, ok := floatInkBounds(h.Image(), inner, tok.Surface.Inset)
+	restInk, ok := floatInkBounds(h.Image(), inner, tok.FieldSurface())
 	if !ok {
 		t.Fatal("resting empty label painted no pixels")
 	}
-	if !areaHasTint(h.Image(), restInk, tok.Text.Muted, tok.Surface.Inset) {
+	if !areaHasTint(h.Image(), restInk, tok.Text.Muted, tok.FieldSurface()) {
 		t.Fatal("resting empty label did not use muted text token")
 	}
 
@@ -616,7 +616,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 	}
 	upperLabelScan := ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y + 2, W: field.Bounds.W - 20, H: 24}
 	h.Advance(80 * time.Millisecond)
-	midInk, ok := floatInkBounds(h.Image(), ui.Rect{X: field.Bounds.X + 14, Y: field.Bounds.Y + 2, W: field.Bounds.W - 28, H: field.Bounds.H - 4}, tok.Surface.Inset)
+	midInk, ok := floatInkBounds(h.Image(), ui.Rect{X: field.Bounds.X + 14, Y: field.Bounds.Y + 2, W: field.Bounds.W - 28, H: field.Bounds.H - 4}, tok.FieldSurface())
 	if !ok {
 		t.Fatal("label missing mid-flight")
 	}
@@ -625,7 +625,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 	}
 
 	h.Advance(260 * time.Millisecond)
-	floatedInk, ok := floatInkBounds(h.Image(), upperLabelScan, tok.Surface.Inset)
+	floatedInk, ok := floatInkBounds(h.Image(), upperLabelScan, tok.FieldSurface())
 	if !ok {
 		t.Fatal("label missing after float settle")
 	}
@@ -635,7 +635,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 	if !(floatedInk.W < restInk.W) {
 		t.Fatalf("floated label did not scale down: rest=%v floated=%v", restInk, floatedInk)
 	}
-	if !areaHasTint(h.Image(), floatedInk, tok.Action.InlineText, tok.Surface.Inset) {
+	if !areaHasTint(h.Image(), floatedInk, tok.Action.InlineText, tok.FieldSurface()) {
 		t.Fatal("focused floated label did not adopt brand text token")
 	}
 
@@ -643,7 +643,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 		t.Fatal(err)
 	}
 	h.SettleMotion(2 * time.Second)
-	returnedInk, ok := floatInkBounds(h.Image(), inner, tok.Surface.Inset)
+	returnedInk, ok := floatInkBounds(h.Image(), inner, tok.FieldSurface())
 	if !ok || absf(returnedInk.Y-restInk.Y) > 1 || absf(returnedInk.W-restInk.W) > 2 {
 		t.Fatalf("empty blur did not return label to rest: rest=%v returned=%v", restInk, returnedInk)
 	}
@@ -667,11 +667,11 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 		t.Fatal(err)
 	}
 	h.SettleMotion(2 * time.Second)
-	populatedLabelInk, ok := floatInkBounds(h.Image(), ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: 18}, tok.Surface.Inset)
+	populatedLabelInk, ok := floatInkBounds(h.Image(), ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: 18}, tok.FieldSurface())
 	if !ok || absf(populatedLabelInk.Y-floatedInk.Y) > 1 {
 		t.Fatalf("populated blur dropped label: floated=%v populated=%v", floatedInk, populatedLabelInk)
 	}
-	if !areaHasTint(h.Image(), populatedLabelInk, tok.Text.Secondary, tok.Surface.Inset) {
+	if !areaHasTint(h.Image(), populatedLabelInk, tok.Text.Secondary, tok.FieldSurface()) {
 		t.Fatal("populated unfocused label did not settle to secondary text token")
 	}
 	h.AssertBudget("settled populated FloatInside idle", testkit.Budget{
@@ -685,7 +685,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 
 	value.Set("")
 	h.SettleMotion(2 * time.Second)
-	clearedInk, ok := floatInkBounds(h.Image(), inner, tok.Surface.Inset)
+	clearedInk, ok := floatInkBounds(h.Image(), inner, tok.FieldSurface())
 	if !ok || absf(clearedInk.Y-restInk.Y) > 1 {
 		t.Fatalf("clearing value did not return label to center: rest=%v cleared=%v", restInk, clearedInk)
 	}
@@ -763,7 +763,7 @@ func TestFloatInputPlaceholderAppearsOnlyWhenFloated(t *testing.T) {
 			}
 			bg := tok.Surface.Canvas
 			if tc.style == floatinput.Inside {
-				bg = tok.Surface.Inset
+				bg = tok.FieldSurface()
 			}
 			if floatDiffPixels(h.Image(), hNoPH.Image(), placeholderBand) == 0 {
 				t.Fatal("placeholder did not appear after floating")
@@ -815,7 +815,7 @@ func TestFloatInputLiveIMEPreeditAndCJKNonOverlap(t *testing.T) {
 			tok := h.Tokens().Peek()
 			bg := tok.Surface.Canvas
 			if tc.style == floatinput.Inside {
-				bg = tok.Surface.Inset
+				bg = tok.FieldSurface()
 			}
 			field, ok := h.AccessByRole(ui.RoleTextField, "项目名称")
 			if !ok {

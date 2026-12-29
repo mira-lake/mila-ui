@@ -91,7 +91,7 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 					info, _ := h.AccessNamed("Draft")
 					r := info.Bounds
 					x, y := int(r.X+r.W/2), int(r.Y)-1
-					backdrop := tok.Surface.Inset
+					backdrop := tok.FieldSurface()
 					if face == input.Filled {
 						switch mode {
 						case theme.AppearanceBlack:

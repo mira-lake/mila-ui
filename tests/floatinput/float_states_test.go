@@ -414,7 +414,7 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 						tok := h.Tokens().Peek()
 						backdrop := tok.Surface.Canvas
 						if style == floatinput.Inside && face == input.Outlined {
-							backdrop = tok.Surface.Inset
+							backdrop = tok.FieldSurface()
 						}
 						if face == input.Filled {
 							backdrop = tok.Surface.Base
@@ -645,7 +645,7 @@ func TestFloatInputLongLabelRTLSizesAndDPIScaling(t *testing.T) {
 			t.Fatal("missing RTL field")
 		}
 		inner := ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: field.Bounds.H - 4}
-		restInk, ok := floatInkBounds(h.Image(), inner, tok.Surface.Inset)
+		restInk, ok := floatInkBounds(h.Image(), inner, tok.FieldSurface())
 		if !ok {
 			t.Fatal("missing RTL resting label ink")
 		}
@@ -657,7 +657,7 @@ func TestFloatInputLongLabelRTLSizesAndDPIScaling(t *testing.T) {
 		}
 		// Allow MyGo's scaleWatch baseline settle to sharpen scaled glyphs.
 		settleRasterScale(t, h)
-		floatedInk, ok := paintedTintBounds(h.Image(), ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: 20}, tok.Action.InlineText, tok.Surface.Inset)
+		floatedInk, ok := paintedTintBounds(h.Image(), ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: 20}, tok.Action.InlineText, tok.FieldSurface())
 		if !ok {
 			t.Fatal("missing floated RTL label ink")
 		}

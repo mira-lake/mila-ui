@@ -75,7 +75,7 @@ func TestInputGroupFocusRingClosedAndSingleSeamAcrossModes(t *testing.T) {
 				tok := h.Tokens().Peek()
 				ringRGBA := testkit.ColorFromStyle(tok.Focus.Ring)
 				borderRGBA := testkit.ColorFromStyle(tok.Border.Control)
-				insetRGBA := testkit.ColorFromStyle(tok.Surface.Inset)
+				insetRGBA := testkit.ColorFromStyle(tok.FieldSurface())
 
 				gb := groupEl.Bounds()
 				seam1X := int(gb.X + 88) // right edge of area / left edge of mid
@@ -265,7 +265,7 @@ func TestInputGroupRTLSeamFocusAtScaleAndHighContrast(t *testing.T) {
 					tok := h.Tokens().Peek()
 					ringRGBA := testkit.ColorFromStyle(tok.Focus.Ring)
 					canvasRGBA := testkit.ColorFromStyle(tok.Surface.Canvas)
-					insetRGBA := testkit.ColorFromStyle(theme.Composite(tok.Surface.Inset, tok.Surface.Canvas))
+					insetRGBA := testkit.ColorFromStyle(theme.Composite(tok.FieldSurface(), tok.Surface.Canvas))
 
 					// In RTL, logical order [Lead, Middle, Tail] lays out physically right-to-left
 					// from the group's right edge: Tail (leftmost), Middle (center), Lead (rightmost).

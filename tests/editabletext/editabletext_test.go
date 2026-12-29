@@ -447,7 +447,7 @@ func TestEditingSurfaceUsesSemanticFocusAndLiveThemeSwitch(t *testing.T) {
 		if got, want := img.RGBAAt(x, y), tok.Focus.Ring; got.R != want.R || got.G != want.G || got.B != want.B {
 			t.Errorf("mode %v, high contrast %t: focus border = %v, want %v", options.Mode, options.HighContrast, got, want)
 		}
-		if got, want := img.RGBAAt(x, y+3), tok.Surface.Inset; got.R != want.R || got.G != want.G || got.B != want.B {
+		if got, want := img.RGBAAt(x, y+3), tok.FieldSurface(); got.R != want.R || got.G != want.G || got.B != want.B {
 			t.Errorf("mode %v, high contrast %t: editor face = %v, want %v", options.Mode, options.HighContrast, got, want)
 		}
 	}

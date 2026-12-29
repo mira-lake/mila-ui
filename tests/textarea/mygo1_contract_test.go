@@ -220,7 +220,8 @@ func TestTextAreaDynamicNativeThemedSubtree(t *testing.T) {
 	box := tt.MustFind("Scoped")
 	midX, midY := int(box.X+box.W-16), int(box.Y+box.H-16)
 	gotLight := tt.Image().RGBAAt(midX, midY)
-	wantLight := color.RGBA{R: lightTok.Surface.Inset.R, G: lightTok.Surface.Inset.G, B: lightTok.Surface.Inset.B, A: 255}
+	lightFace := lightTok.FieldSurface()
+	wantLight := color.RGBA{R: lightFace.R, G: lightFace.G, B: lightFace.B, A: 255}
 	if gotLight != wantLight {
 		t.Fatalf("light themed interior = %v, want %v", gotLight, wantLight)
 	}
@@ -229,7 +230,8 @@ func TestTextAreaDynamicNativeThemedSubtree(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	gotDark := tt.Image().RGBAAt(midX, midY)
-	wantDark := color.RGBA{R: darkTok.Surface.Inset.R, G: darkTok.Surface.Inset.G, B: darkTok.Surface.Inset.B, A: 255}
+	darkFace := darkTok.FieldSurface()
+	wantDark := color.RGBA{R: darkFace.R, G: darkFace.G, B: darkFace.B, A: 255}
 	if gotDark != wantDark {
 		t.Fatalf("dark ui.Themed(signal) interior = %v, want %v", gotDark, wantDark)
 	}

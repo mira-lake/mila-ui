@@ -36,7 +36,9 @@ the owner unmounts, then readers follow the host copy. Calling
 `theme.AdoptTokens(nil)` clears these values even when the window
 already displays the system palette.
 
-Use the current `*theme.Tokens` for stateful paint roles. `FilledSurface()` supplies
+Use the current `*theme.Tokens` for stateful paint roles. `FieldSurface()` supplies
+the resting face of editable outlined inputs (white in Light, `Surface.Inset` in Dark,
+and `Surface.Canvas` on flat surfaces), and `FilledSurface()` supplies
 the idle filled-input face. `HighlightOutline()` returns an ink and a drawing
 decision. Test the decision separately from the ink's alpha, then resolve the
 ink against the painter's theme. For a disabled chart or grid value, apply

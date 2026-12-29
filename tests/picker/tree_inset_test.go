@@ -50,7 +50,8 @@ func TestTreeMultiChipInsetFromFrameAndPopupRowInset(t *testing.T) {
 			gotTopGap := img.RGBAAt(probeX, frameInteriorY)
 			wantSurface := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
 			if mode != theme.AppearanceBlack {
-				wantSurface = color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
+				face := tok.FieldSurface()
+				wantSurface = color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}
 			}
 			if gotTopGap != wantSurface {
 				t.Fatalf("mode=%s top gap between outer frame border and value chip = %v, want frame interior %v (chip collided with frame)", mode, gotTopGap, wantSurface)
@@ -84,7 +85,8 @@ func TestTreeMultiSelectChipUsesLogicalPaddingUnderChainedRTL(t *testing.T) {
 		})
 	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight))
 	tok := h.Tokens().Peek()
-	wantSurface := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
+	face := tok.FieldSurface()
+	wantSurface := color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}
 	h.Frame()
 	h.Frame()
 

@@ -71,7 +71,8 @@ func TestEditableTextPostCommitBlurClearsFocusAndPreservesLeftGutter(t *testing.
 	// Verify the left inner padding gutter stays clean (inset surface, not clipped text at 0px).
 	editorInfo := h.MustAccessByRole(ui.RoleTextField, "Title")
 	er := editorInfo.Bounds
-	inset := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
+	face := tok.FieldSurface()
+	inset := color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}
 	gotLeft := color.RGBAModel.Convert(h.Image().At(int(er.X+2), int(er.Y+er.H/2))).(color.RGBA)
 	if gotLeft != inset {
 		t.Fatalf("left inner gutter pixel at (%d,%d) = %v, want inset %v (text spilled to 0px border)", int(er.X+2), int(er.Y+er.H/2), gotLeft, inset)
