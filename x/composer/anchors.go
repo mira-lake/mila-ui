@@ -412,7 +412,8 @@ func (p pendingTextAnchor) placement(s *State) (int, int) {
 
 func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, files *dropzone.State, o resolvedOptions) bool {
 	rev := s.ed.draftRevision
-	replaced := false
+	var posted string
+	deferred := false
 	for len(queued) > 0 {
 		first := queued[0]
 		batch := queued[:0]
@@ -454,7 +455,16 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 			}
 			dropped = kept
 		}
-		replaced = replaced || len(dropped) > 0
+		// Reserve delivery before observers can post a save. A remount
+		// requested during this flush still chooses the receiving observer.
+		if !deferred && len(dropped) > 0 {
+			deferred = true
+			ui.Current().Post(func() {
+				if posted != "" && s.ed.draftRevision == rev && s.Text == posted {
+					s.notifyCurrentTextChange(prev)
+				}
+			})
+		}
 		s.recordMaterialEdit(before, display, refs, labels...)
 		// Apply the same shift to delivered batches and to selections
 		// still waiting for their files.
@@ -484,15 +494,8 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 			return false
 		}
 	}
-	// Anchor delivery runs inside a reactive flush. A replacement requested
-	// by the attachment observer mounts only after that flush returns.
-	if replaced {
-		text := s.Text
-		ui.Current().Post(func() {
-			if s.ed.draftRevision == rev && s.Text == text {
-				s.notifyCurrentTextChange(prev)
-			}
-		})
+	if deferred {
+		posted = s.Text
 	} else {
 		s.notifyCurrentTextChange(prev)
 	}

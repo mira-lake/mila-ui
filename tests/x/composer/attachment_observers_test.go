@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
@@ -104,5 +105,103 @@ func TestSlotReentryPreservesTransfer(t *testing.T) {
 	st.SelectDraftSlot(1)
 	if len(slots) != 0 || st.DraftSlotIndex() != 2 {
 		t.Fatalf("nested switch notified %v slot %d", slots, st.DraftSlotIndex())
+	}
+}
+
+func TestAttachmentEditBeforePostedSave(t *testing.T) {
+	s := composer.NewState()
+	t.Cleanup(s.Close)
+
+	sn := s.AddPastedSnippet("old")
+	s.InsertAttachmentAnchor(
+		sn.ID, "paste", "old", "[old]", "", 0, 0,
+	)
+
+	var calls []string
+	last := ui.NewSignal(s.Text)
+	var snap string
+
+	h := testkit.NewDeferred(t, func() {
+		c := ui.Current()
+		composer.Composer(s, composer.Options{
+			Attachments: composer.AttachmentOptions{
+				Enabled:            prop.True,
+				InlineAnchors:      prop.True,
+				LongPasteThreshold: 3,
+				OnAttachmentsChange: func() {
+					if len(s.PastedSnippets()) == 1 {
+						calls = append(calls, "replaced")
+						c.Post(func() {
+							snap = last.Peek()
+							calls = append(calls, "save")
+						})
+					}
+				},
+			},
+			OnTextChange: func(text string) {
+				calls = append(calls, "text")
+				last.Set(text)
+			},
+		})
+	}, 640, 360)
+
+	h.Frame()
+	if err := h.Click("Message composer"); err != nil {
+		t.Fatal(err)
+	}
+
+	h.Key(ui.Cmd, ui.KeyA)
+	h.SetClipboard("abcdefghijk")
+	h.Key(ui.Cmd, ui.KeyV)
+	h.Frame()
+
+	if s.Text == "[old]" || snap != s.Text ||
+		!slices.Equal(calls, []string{"replaced", "text", "save"}) {
+		t.Fatalf("got=%q want=%q calls=%v", snap, s.Text, calls)
+	}
+}
+
+func TestSlotObserverAfterRemount(t *testing.T) {
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+	st.ReplaceDraft("zero")
+	st.AddPastedSnippet("payload")
+
+	rev := ui.NewSignal(0)
+	var calls []int
+	at := -1
+	live := -1
+
+	h := testkit.NewToolbar(t, 740, 480, false, func() {
+		ui.DynamicOn(rev.Get, func(i int) {
+			live = i
+
+			composer.Composer(st, composer.Options{
+				Attachments: composer.AttachmentOptions{
+					Enabled: prop.True,
+					OnAttachmentsChange: func() {
+						rev.Set(1)
+						ui.Flush()
+					},
+				},
+				DraftBox: composer.DraftBoxOptions{
+					OnSlotChange: func(index int) {
+						at = live
+						calls = append(calls, i)
+					},
+				},
+			})
+		})
+	})
+
+	h.MustFocus("Message composer")
+	h.Key(ui.Alt, ui.KeyDown)
+	h.Frame()
+
+	if st.DraftSlotIndex() != 1 ||
+		len(calls) != 1 ||
+		calls[0] != at {
+		t.Fatalf("slot=%d live=%d callbacks=%v",
+			st.DraftSlotIndex(), at, calls)
 	}
 }

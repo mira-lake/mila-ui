@@ -547,9 +547,9 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o resolvedOpti
 	if !o.DraftBox.HidePreview {
 		state.triggerDraftPreview(now)
 	}
-	if o.DraftBox.OnSlotChange != nil {
+	if live := state.mountedOptions; live != nil && live.DraftBox.OnSlotChange != nil {
 		epoch := state.tray.draftBox.editorEpoch
-		o.DraftBox.OnSlotChange(state.tray.draftBox.active)
+		live.DraftBox.OnSlotChange(state.tray.draftBox.active)
 		if state.closed || state.tray.draftBox.editorEpoch != epoch {
 			return true
 		}
