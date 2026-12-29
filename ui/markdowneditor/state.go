@@ -69,8 +69,8 @@ func (s *State) loadMarkdown(saved, raw string) {
 	// A baseline change can synchronously wake the paused editor's status.
 	baseline := codechrome.SavedMarkdown(s)
 	if baseline.Park == nil {
-		baseline.Park = s.park
-		baseline.CommitRich = s.commitRich
+		baseline.Park = func() codechrome.ResumeMarkdown { return s.park() }
+		baseline.CommitRich = func() ui.Element { return s.commitRich() }
 	}
 	baseline.Set(saved)
 	s.publish()
