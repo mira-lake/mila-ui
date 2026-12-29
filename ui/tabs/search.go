@@ -561,8 +561,8 @@ func mountTabSearchPopover(st *tabsState) {
 								}
 								// Peek retains the previous rows when a new source suspends.
 								var ready bool
-								pending := ui.IsPending(func() { ready = filteredMemo.Get() != nil })
-								if ready && !pending {
+								ui.IsPending(func() { ready = filteredMemo.Get() != nil })
+								if ready {
 									st.search.submit(st)
 								}
 							})

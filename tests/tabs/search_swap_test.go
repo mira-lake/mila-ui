@@ -17,10 +17,12 @@ func TestSearchSwap(t *testing.T) {
 				swap := ui.NewSignal(phase == "first")
 				selected := ui.NewSignal("a")
 				var calls []string
+				var resolve func()
 
 				h := testkit.New(t, func() {
-					open, _ := ui.NewAsyncSource[[]tabs.Item]()
-					recent, _ := ui.NewAsyncSource[[]tabs.TabSearchEntry]()
+					open, os := ui.NewAsyncSource[[]tabs.Item]()
+					recent, rs := ui.NewAsyncSource[[]tabs.TabSearchEntry]()
+					resolve = func() { os.Resolve(nil); rs.Resolve(nil) }
 
 					items := func() []tabs.Item {
 						if !swap.Get() {
@@ -112,7 +114,34 @@ func TestSearchSwap(t *testing.T) {
 						a, b, empty, calls,
 					)
 				}
+				resolve()
+				h.Frame()
+				h.MustAccessByRole(ui.RoleButton, "Bravo")
+				h.Key(0, ui.KeyEnter)
+				if len(calls) != 1 {
+					t.Errorf("after resolve, calls=%v", calls)
+				}
 			})
 		}
+	}
+}
+
+func TestSearchDuringRefresh(t *testing.T) {
+	selected := ui.NewSignal("a")
+	var src *ui.AsyncSource[[]tabs.TabSearchEntry]
+	h := testkit.New(t, func() {
+		recent, s := ui.NewAsyncSource[[]tabs.TabSearchEntry]()
+		src = s
+		tabs.Tabs(selected, gestureItems(), tabs.Options{Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs"), RecentlyClosed: recent.Get}})
+	}, testkit.WithSize(600, 420), testkit.WithReduceMotion(true))
+	src.Resolve(nil)
+	h.Frame()
+	h.MustClick("Search tabs")
+	h.Type("Bravo")
+	src.SetPending()
+	h.MustAccessByRole(ui.RoleButton, "Bravo")
+	h.Key(0, ui.KeyEnter)
+	if selected.Peek() != "b" {
+		t.Errorf("visible result not selected during refresh: %s", selected.Peek())
 	}
 }
