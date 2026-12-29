@@ -97,6 +97,18 @@ func (q *saveSession) dirty() bool {
 	})
 }
 
+func (q *saveSession) committedDirty() bool {
+	if e := q.editor; e != nil {
+		if q.key.kind == KindMarkdown && e.md.Composing() {
+			return q.capture().markdown != codechrome.SavedMarkdown(e.md).Get()
+		}
+		if q.key.kind != KindMarkdown && e.code.Composing() {
+			return e.edits.codeBeforeDirty
+		}
+	}
+	return q.dirty()
+}
+
 // Rich preedit can leave the saved text untouched. Wait for the
 // composition to settle before retiring a draft or adopting a conflict.
 func (q *saveSession) unsettled() bool {
@@ -157,16 +169,16 @@ func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func
 		}
 		p.begin()
 		defer p.end()
-		q.confirm(false, baseline.Text)
 		committed := q.capture()
-		manual := q.failed || q.autoStopped
+		manual := q.failed || !p.activeTarget() && committed.markdown != q.mdBase
+		q.confirm(false, baseline.Text)
 		p.settle(q, nil, &saveAttempt{markdown: baseline.Text})
 		dirty := committed.markdown != baseline.Text
 		if !dirty {
 			if manual || q.conflicted() && !inputPending() {
 				p.refresh(q)
 			}
-		} else if !q.paused() && !q.autoStopped && q.autoEnabled && !p.activeTarget() {
+		} else if !q.paused() && !manual && q.autoEnabled && !p.activeTarget() {
 			p.target = q.key
 			p.refresh(q)
 		}
@@ -342,7 +354,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		return
 	}
 	if q.key.kind == KindMarkdown {
-		text := readers.UntrackValue(s.Markdown.Markdown)
+		text := readers.UntrackValue(func() string { return s.Markdown.Markdown() })
 		if before != nil {
 			text = *before
 		}

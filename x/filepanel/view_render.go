@@ -696,12 +696,8 @@ func (state *ViewState) moveRoot(rootPath string) {
 			f.queued = noSave
 			state.save.publish(q, f.latest, q.unsettled())
 			f.latest = nil
-		} else if !state.inputPending() {
-			q.retainDraft(nil)
 		}
-		if q.paused() || q.autoStopped {
-			state.editorChanged()
-		}
+		state.save.refresh(q)
 	}
 	state.optionsMenuOpen, state.pathMenuOpen = false, false
 	if state.previewKey.active {
@@ -757,6 +753,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 			state.retainedMDSource = retainedCodePosition{}
 			state.retainedRich = retainedRichPosition{}
 			state.restoreGen++
+			state.save.queue.mdBase = doc.Content
 			doc.loadMarkdown(&state.Markdown)
 			state.draft = key
 			state.editorChanged()

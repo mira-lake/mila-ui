@@ -252,7 +252,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			kind:           kind,
 			readOnlyOpt:    roOpt,
 			readOnly:       readOnly,
-			autoSaveActive: prefs.AutoSave && !state.save.queue.paused() && !readOnly && o.OnSave != nil,
+			autoSaveActive: prefs.AutoSave && !state.save.needsManualSave(state.save.queue) && !readOnly && o.OnSave != nil,
 			panelWidth:     pw,
 			wide:           wide,
 

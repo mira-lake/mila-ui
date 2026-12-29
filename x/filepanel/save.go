@@ -125,6 +125,12 @@ func (p *savePipeline) activeTarget() bool {
 	return p.target.path != ""
 }
 
+// The target survives a pause for composition. A clean editor also keeps
+// its controls hidden while a provisional replacement changes the buffer.
+func (p *savePipeline) needsManualSave(q *saveSession) bool {
+	return q != nil && !q.reload && q.flight == nil && (q != p.queue || !p.activeTarget()) && q.committedDirty()
+}
+
 func (p *savePipeline) arm(c *ui.Context) {
 	p.due = c.Now().Add(filesAutoSaveDelay)
 	p.timer.schedule(c, p)
@@ -262,7 +268,7 @@ func (s *State) cancelAutoSave() {
 	s.save.cancelAutoSave()
 }
 
-func (s *State) scheduleAutoSave(autoSave bool, docPath string, kind Kind, dirty, readOnly bool) {
+func (s *State) scheduleAutoSave(docPath string, kind Kind, dirty, edited bool) {
 	key := s.codeSyncedKey
 	if kind == KindMarkdown {
 		key = s.mdSyncedKey
@@ -270,7 +276,7 @@ func (s *State) scheduleAutoSave(autoSave bool, docPath string, kind Kind, dirty
 	if key.path != docPath || key.kind != kind {
 		return
 	}
-	s.save.updateAutoSave(ui.Current(), key, autoSave && !readOnly && dirty && !s.save.queue.conflicted(), true, s.inputPending())
+	s.save.updateAutoSave(ui.Current(), key, dirty && !s.save.queue.paused(), edited, s.inputPending())
 }
 
 func (s *ViewState) ownsDocument(o *ViewOptions, key docSyncKey) bool {
@@ -314,9 +320,9 @@ func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) 
 	q.autoEnabled = enabled
 	pending := s.inputPending()
 	if turnedOn || !dirty && !pending {
-		q.resumeAutoSave()
+		q.failed = false
 	}
-	return s.save.updateAutoSave(ui.Current(), key, dirty && enabled && !q.failed && !q.autoStopped, turnedOn, pending || !canSave)
+	return s.save.updateAutoSave(ui.Current(), key, dirty && enabled && !q.failed, turnedOn, pending || !canSave)
 }
 
 func (s *ViewState) updateAutoSave(key docSyncKey, dirty, request bool) {

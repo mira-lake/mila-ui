@@ -204,7 +204,6 @@ func (s *ViewState) unmount(retain bool) {
 	// the next host.
 	if q := s.save.queue; q != nil {
 		q.endMount()
-		q.retainDraft(nil)
 		q.autoEnabled = true
 	}
 	if s.draft.kind == KindMarkdown {
@@ -680,8 +679,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	readAutoSaveActive := func() bool {
 		d := readDoc()
 		state.documentGeneration().Get()
-		q := state.save.queue
-		return prefs.AutoSave && q != nil && !q.paused() && !q.autoStopped &&
+		return prefs.AutoSave && !state.save.needsManualSave(state.save.queue) &&
 			readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
 	}
 
@@ -752,9 +750,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		rebind := ok && state.save.queue == nil && previous.d == d && previous.root == current.root && d.ready()
 		prepareFileView(state, d, o)
 		if rebind {
-			q := state.save.queue
-			q.autoEnabled = prefs.AutoSave
-			q.retainDraft(nil)
+			state.save.queue.autoEnabled = prefs.AutoSave
 		}
 		prefsRevSig.Set(state.prefsRev)
 		nextBranch := computeFileViewBranch(state, prefs, d, o)

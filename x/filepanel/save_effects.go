@@ -222,7 +222,7 @@ func (p *savePipeline) settleDraft(q *saveSession, replacement *Document, confir
 			}
 		}
 		if confirmed != nil && !dirty {
-			q.resumeAutoSave()
+			q.failed = false
 			if p.queue == q {
 				p.cancelAutoSave()
 			}
