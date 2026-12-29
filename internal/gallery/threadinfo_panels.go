@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -403,14 +404,24 @@ func (m *threadInfoChangesModel) bumpRevision() {
 	m.Feedback.Set("revision -> " + rev)
 }
 
-func noteOnFile(note changespanel.ReviewNote, file changespanel.File) bool {
-	return note.Path == file.Path && (note.Staged == nil || *note.Staged == file.Staged)
+func (set *threadInfoChangeSet) noteOnFile(note changespanel.ReviewNote, file changespanel.File) bool {
+	if note.Path != file.Path {
+		return false
+	}
+	if note.Staged != nil && *note.Staged != file.Staged {
+		for _, candidate := range set.files {
+			if candidate.Path == file.Path && candidate.Staged == *note.Staged {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (set *threadInfoChangeSet) dropFileNotes(file changespanel.File) {
 	kept := set.notes[:0]
 	for _, note := range set.notes {
-		if noteOnFile(note, file) {
+		if set.noteOnFile(note, file) {
 			continue
 		}
 		kept = append(kept, note)
@@ -429,11 +440,6 @@ func (m *threadInfoChangesModel) setStaged(path string, staged bool) {
 			continue
 		}
 		set.files[i].Staged = staged
-		for i, note := range set.notes {
-			if note.Path == path && note.Staged != nil && *note.Staged == f.Staged {
-				set.notes[i].Staged = &staged
-			}
-		}
 		action := "unstage "
 		if staged {
 			action = "stage "
@@ -628,6 +634,7 @@ func (m *threadInfoChangesModel) discardDialog() func(changespanel.Scope, change
 			open.Set(false)
 		}
 	})
+	locale := ui.Current().Locale
 	description := threadInfoLabel("ChangesDiscardDesc")
 	single, plural := threadInfoLabel("ChangesDiscardNote"), threadInfoLabel("ChangesDiscardNotes")
 	surface.AlertDialog(open, surface.DialogOptions{
@@ -639,7 +646,7 @@ func (m *threadInfoChangesModel) discardDialog() func(changespanel.Scope, change
 			count := 0
 			if set := m.changes[scope]; set != nil {
 				for _, note := range set.notes {
-					if noteOnFile(note, *file) {
+					if set.noteOnFile(note, *file) {
 						count++
 					}
 				}
@@ -651,7 +658,10 @@ func (m *threadInfoChangesModel) discardDialog() func(changespanel.Scope, change
 			if count == 1 {
 				extra = single
 			}
-			return desc + " " + fmt.Sprintf(extra(), count)
+			if !i18n.IsChineseLocale(locale()) {
+				desc += " "
+			}
+			return desc + fmt.Sprintf(extra(), count)
 		},
 		Icon: icons.TriangleAlert(), Width: 420,
 	}, nil, func() {

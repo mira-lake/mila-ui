@@ -1824,7 +1824,8 @@ func TestThreadInfoPendingReview(t *testing.T) {
 	tt, _ := threadInfoStageTester(t, m.detail("en"))
 	set := m.changes[changespanel.ScopeUncommitted]
 	file := set.files[0]
-	m.addNote(changespanel.ReviewNote{Path: file.Path, Body: "keep", Line: 1})
+	m.State.SetExpanded(file.Path, true)
+	m.addNote(changespanel.ReviewNote{Path: file.Path, Body: "keep", Line: 5, Staged: new(file.Staged), Revision: file.Revision})
 	m.addNote(changespanel.ReviewNote{Path: set.files[1].Path, Body: "other", Line: 1})
 	tt.Frame()
 	if err := tt.Hover(file.Path); err != nil {
@@ -1839,7 +1840,52 @@ func TestThreadInfoPendingReview(t *testing.T) {
 	tt.Advance(time.Second)
 	m.bumpRevision()
 	tt.Frame()
-	if len(set.notes) != 2 {
+	if len(set.notes) != 2 || !tt.HasExactText("keep") {
 		t.Error("bumping revision discarded an unsent annotation")
+	}
+	m.setStaged(file.Path, !file.Staged)
+	tt.Frame()
+	if !tt.HasExactText("keep") {
+		t.Fatal("staging after a revision refresh lost the comment")
+	}
+	m.discardFile(set.files[0])
+	if len(set.notes) != 1 || set.notes[0].Body != "other" {
+		t.Fatal("discard did not remove just the moved comment")
+	}
+}
+
+func TestThreadInfoDiscardDescription(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		for count := range 3 {
+			t.Run(fmt.Sprintf("%s/%d", lang, count), func(t *testing.T) {
+				var m threadInfoChangesModel
+				var show func(changespanel.Scope, changespanel.File)
+				tt := newGalleryTester(t, func() { m.init(); show = m.discardDialog() }, 980, 760, ui.TesterOptions{ReduceMotion: true})
+				tt.SetLocale(lang)
+				tt.Frame()
+				scope := changespanel.ScopeUncommitted
+				set := m.changes[scope]
+				file := set.files[0]
+				set.notes = nil
+				for range count {
+					m.addNote(changespanel.ReviewNote{Path: file.Path, Body: "keep"})
+				}
+				show(scope, file)
+				tt.Frame()
+				tt.Frame()
+				want := fmt.Sprintf(threadInfoText(lang, "ChangesDiscardDesc"), file.Path)
+				switch lang {
+				case "en":
+					want += []string{"", " 1 unsent annotation will also be lost.", " 2 unsent annotations will also be lost."}[count]
+				case "zh-Hans":
+					if count > 0 {
+						want += fmt.Sprintf("还会丢失 %d 条未发送的批注。", count)
+					}
+				}
+				if !tt.HasExactText(want) {
+					t.Errorf("want %q, got %v", want, tt.Texts())
+				}
+			})
+		}
 	}
 }
