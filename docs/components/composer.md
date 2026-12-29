@@ -202,12 +202,16 @@ preferences on each mount.
   active model's shortest usable quota window). `100` closes the full perimeter
   and depletes clockwise from the top-left corner while keeping a quiet base
   track underneath; `Unknown` (`prop.Bool`) returning true (or a non-finite `Remaining`) falls back to
-  a full neutral border. `UsageBorderMonochrome` (default) uses quiet neutral
-  strokes, elevating luminance and focus stroke width on hover/focus without
-  filling the depleted gap. `UsageBorderSemantic`
-  colors the arc green above `WarnAt` (default `DefaultUsageWarnAt`, 25), amber
-  at or below `WarnAt`, and red at or below `DangerAt` (default
-  `DefaultUsageDangerAt`, 10).
+  a full neutral border at rest. `UsageBorderMonochrome` (default) uses quiet
+  neutral strokes at rest; when focused, the full perimeter shifts to the theme
+  focus color at a uniform focus width (bright remaining segment, subdued used
+  track; monochrome white and gray-white in pure black; full focus color when
+  unknown; full subdued focus track at `0%`). `UsageBorderSemantic` colors the
+  arc green above `WarnAt` (default `DefaultUsageWarnAt`, 25), amber at or below
+  `WarnAt`, and red at or below `DangerAt` (default `DefaultUsageDangerAt`, 10),
+  keeping that hue with a matching subdued used track when focused above `0%`
+  and falling back to the subdued focus track at `0%` (same for explicit
+  `PlanTint`).
 - **Multi-slot draft box (`Options.DraftBox` / `DraftBoxOptions`)**: enabled by default with 2 cyclic
   slots (up to 32). Switching is blocked during active checkout. Slots are switched via `Alt+Up` / `Alt+Down` (customizable through `PrevShortcut`
   and `NextShortcut`, or disabled by setting `Slots: 1`). `OnSlotChange` (`func(index int)`) runs after a keyboard slot switch with the newly active zero-based slot index. Each slot isolates its

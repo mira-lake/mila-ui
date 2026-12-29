@@ -244,4 +244,9 @@ func animateEntry(from, to float32, animation ui.Animation) *ui.Animated {
 	return v
 }
 
-func composerTokens(p *ui.Painter) *theme.Tokens { return theme.TokensPtrFor(p.Theme()) }
+func composerTokens(p *ui.Painter, base ...*theme.Tokens) *theme.Tokens {
+	if len(base) > 0 && base[0] != nil {
+		return paintutil.PainterTokens(p.Theme(), base[0])
+	}
+	return theme.TokensPtrFor(p.Theme())
+}

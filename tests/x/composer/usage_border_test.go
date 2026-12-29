@@ -118,7 +118,7 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			}
 
 			// On standard OLED pure black, no bright artifact appears in the depleted top-left gap
-			// (resting track matches tok.Border.Control #6B6B6B, well below the lit arc).
+			// (resting track matches tok.Border.Hairline #3D3D3D, well below the lit arc).
 			if tc.mode == theme.AppearanceBlack && !tc.highContrast && restGapPx.R >= 130 {
 				t.Fatalf("OLED depleted top-left gap painted bright corner artifact %v", restGapPx)
 			}
@@ -135,15 +135,36 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			}
 			hoverRows := countVisibleEdgeRows(tt.Image(), tok.Surface.Canvas, int(card.X+card.W/2), botY-3, botY+1, 1.35)
 
-			// Focus lifts further above Hover without filling the depleted top-left gap.
+			// Focus switches the full perimeter to the theme focus color: remaining
+			// arc in Focus.Ring and depleted gap in its subdued shade.
 			click(t, tt, "Message composer")
 			tt.Frame()
 			focusGapCR, focusGapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, gapX0, topY-1, gapX1, topY+2)
 			focusLitCR, focusLitPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, litX0, botY-2, litX1, botY+1)
-			checkContrast("focus", focusLitPx, focusGapPx)
-			if focusLitCR <= hoverLitCR {
-				t.Fatalf("focused lit edge contrast %.2f (%v) did not lift above hover %.2f (%v)",
-					focusLitCR, focusLitPx, hoverLitCR, hoverLitPx)
+			if absDiffU8(focusLitPx.R, tok.Focus.Ring.R) > 3 || absDiffU8(focusLitPx.G, tok.Focus.Ring.G) > 3 || absDiffU8(focusLitPx.B, tok.Focus.Ring.B) > 3 {
+				t.Fatalf("focused lit edge %v did not match Focus.Ring %v", focusLitPx, tok.Focus.Ring)
+			}
+			if tc.mode == theme.AppearanceBlack {
+				// Pure black uses monochrome bright white and dimmer gray-white,
+				// both lifting cleanly above resting monochrome luminance.
+				if focusLitCR <= hoverLitCR {
+					t.Fatalf("OLED focused lit edge contrast %.2f (%v) did not lift above hover %.2f (%v)",
+						focusLitCR, focusLitPx, hoverLitCR, hoverLitPx)
+				}
+				if focusGapCR <= restGapCR*1.25 {
+					t.Fatalf("OLED focused depleted track contrast %.2f (%v) did not brighten above rest %.2f (%v)",
+						focusGapCR, focusGapPx, restGapCR, restGapPx)
+				}
+				if absDiffU8(focusGapPx.R, focusGapPx.B) > 2 || absDiffU8(focusLitPx.R, focusLitPx.B) > 2 {
+					t.Fatalf("OLED focused border tinted away from monochrome: lit=%v track=%v", focusLitPx, focusGapPx)
+				}
+			} else {
+				if ratio := theme.ContrastRatio(s.RGB(focusLitPx.R, focusLitPx.G, focusLitPx.B), s.RGB(focusGapPx.R, focusGapPx.G, focusGapPx.B)); ratio < 2.0 {
+					t.Errorf("focus arc %v vs track %v contrast = %.2f:1, want at least 2.0:1", focusLitPx, focusGapPx, ratio)
+				}
+				if int(focusGapPx.B) <= int(focusGapPx.R)+15 {
+					t.Fatalf("focused depleted gap %v did not adopt the focus hue", focusGapPx)
+				}
 			}
 			if focusLitCR <= focusGapCR*1.15 {
 				t.Fatalf("focus filled depleted gap: focusLitCR=%.2f (%v) vs focusGapCR=%.2f (%v)",
@@ -156,23 +177,26 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 				}
 			}
 
-			// At 100%, the full perimeter closes cleanly across the top-left gap.
+			// At 100%, the full perimeter closes cleanly across the top-left gap in Focus.Ring.
 			remaining.Set(100)
 			tt.Frame()
 			fullTopCR, fullTopPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, gapX0, topY-1, gapX1, topY+2)
-			if fullTopCR < focusLitCR*0.85 {
-				t.Fatalf("at 100%%, top-left segment %.2f (%v) did not close to lit edge %.2f (%v)",
-					fullTopCR, fullTopPx, focusLitCR, focusLitPx)
+			if fullTopCR < focusLitCR*0.85 || absDiffU8(fullTopPx.R, tok.Focus.Ring.R) > 3 || absDiffU8(fullTopPx.G, tok.Focus.Ring.G) > 3 || absDiffU8(fullTopPx.B, tok.Focus.Ring.B) > 3 {
+				t.Fatalf("at 100%%, top-left segment %.2f (%v) did not close to Focus.Ring %.2f (%v)",
+					fullTopCR, fullTopPx, focusLitCR, tok.Focus.Ring)
 			}
 
-			// At 0% while focused, the quiet track lifts cleanly above canvas without looking full-lit.
+			// At 0% while focused, the full perimeter renders the subdued focus track without looking full-lit.
 			remaining.Set(0)
 			tt.Frame()
 			emptyFocusCR, emptyFocusPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, litX0, botY-2, litX1, botY+1)
 			if emptyFocusCR <= 1.05 {
 				t.Fatalf("at 0%% focused, track was invisible against canvas: cr=%.2f (%v)", emptyFocusCR, emptyFocusPx)
 			}
-			if !tc.highContrast && emptyFocusCR >= focusLitCR*0.92 {
+			if absDiffU8(emptyFocusPx.R, focusGapPx.R) > 3 || absDiffU8(emptyFocusPx.G, focusGapPx.G) > 3 || absDiffU8(emptyFocusPx.B, focusGapPx.B) > 3 {
+				t.Fatalf("at 0%% focused, track %v did not match subdued focus track %v", emptyFocusPx, focusGapPx)
+			}
+			if emptyFocusCR >= focusLitCR*0.92 {
 				t.Fatalf("at 0%% focused, track %.2f (%v) stayed as bright as lit arc %.2f (%v)",
 					emptyFocusCR, emptyFocusPx, focusLitCR, focusLitPx)
 			}
@@ -261,7 +285,8 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 		t.Fatalf("custom DangerAt=30 at 25%% expected red pixel, got %v", customRed)
 	}
 
-	// 0% exhausted (even when focused) must stay on the quiet neutral track and never flash full-perimeter red.
+	// 0% exhausted while focused never flashes full-perimeter red; it renders
+	// the subdued focus track matching monochrome 0%.
 	click(t, tt, "Message composer")
 	remaining.Set(0)
 	tt.Frame()
@@ -271,6 +296,9 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 	}
 	if int(emptyPx.R)-int(emptyPx.G) > 15 || int(emptyPx.R)-int(emptyPx.B) > 15 {
 		t.Fatalf("0%% focused semantic track unexpectedly flashed full-perimeter red: %v", emptyPx)
+	}
+	if int(emptyPx.B) <= int(emptyPx.R)+15 {
+		t.Fatalf("0%% focused semantic track %v did not adopt the subdued focus hue", emptyPx)
 	}
 }
 
@@ -598,11 +626,16 @@ func TestUsageBorderMonochromeDarkAndOLEDMatchControlBorderVisibility(t *testing
 			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
 
-			wantControlCR := theme.ContrastRatio(tok.Border.Control, tok.Surface.Canvas)
+			wantTrack := tok.Border.Control
+			if tc.mode == theme.AppearanceBlack {
+				// Standard pure black stays quiet at rest so focusing stands out clearly.
+				wantTrack = tok.Border.Hairline
+			}
+			wantTrackCR := theme.ContrastRatio(wantTrack, tok.Surface.Canvas)
 			gapCR, gapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+28), int(card.Y)-1, int(card.X+92), int(card.Y)+2)
 			litCR, litPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+card.W/2-30), int(card.Y+card.H)-3, int(card.X+card.W/2+30), int(card.Y+card.H))
-			if gapCR < wantControlCR*0.92 {
-				t.Fatalf("%s depleted outer track contrast %.2f (%v) below input Border.Control %.2f", tc.name, gapCR, gapPx, wantControlCR)
+			if gapCR < wantTrackCR*0.92 {
+				t.Fatalf("%s depleted outer track contrast %.2f (%v) below expected track %.2f", tc.name, gapCR, gapPx, wantTrackCR)
 			}
 			if litCR <= gapCR*1.12 {
 				t.Fatalf("%s lit arc contrast %.2f (%v) did not stand above outer track %.2f (%v)", tc.name, litCR, litPx, gapCR, gapPx)
@@ -644,10 +677,14 @@ func TestUsageBorderFractionalCoordsDarkAlignedAndLightUnmodified(t *testing.T) 
 			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
 
-			wantControlCR := theme.ContrastRatio(tok.Border.Control, tok.Surface.Canvas)
+			wantTrack := tok.Border.Control
+			if tc.mode == theme.AppearanceBlack {
+				wantTrack = tok.Border.Hairline
+			}
+			wantTrackCR := theme.ContrastRatio(wantTrack, tok.Surface.Canvas)
 			gapCR, gapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+28), int(card.Y)-1, int(card.X+92), int(card.Y)+2)
-			if gapCR < wantControlCR*0.92 {
-				t.Fatalf("%s fractional-coord depleted track contrast %.2f (%v) below Border.Control %.2f", tc.name, gapCR, gapPx, wantControlCR)
+			if gapCR < wantTrackCR*0.92 {
+				t.Fatalf("%s fractional-coord depleted track contrast %.2f (%v) below expected track %.2f", tc.name, gapCR, gapPx, wantTrackCR)
 			}
 			// Focus the editor so the 1.5-DIP focus arc paints on the exact same snapped outer rect.
 			ed, ok := tt.AccessByRole(ui.RoleTextField, "")
