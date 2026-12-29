@@ -450,3 +450,94 @@ func TestStandaloneCloseShortcutLeavesCompositionToHost(t *testing.T) {
 		})
 	}
 }
+
+func TestSourceCancelComposition(t *testing.T) {
+	for _, action := range []string{"reconversion", "delayed", "transaction"} {
+		t.Run(action, func(t *testing.T) {
+			var s markdowneditor.State
+			s.SetMode(markdowneditor.ModeSource)
+			s.SetMarkdown("abc")
+			ro := ui.NewSignal(false)
+			var final []string
+			h := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{
+				Label: prop.Str("Draft"), ReadOnly: ro.Get, OnChange: func(v string) {
+					if !s.Composing() {
+						final = append(final, v)
+					}
+				},
+			}, 940, 500)
+			focus(t, h, "Draft")
+			st := s.SourceState()
+			b := st.Buffer
+			want := "abc"
+			switch action {
+			case "reconversion":
+				st.Select(1, 2)
+				h.Compose("x", 1)
+				h.Frame()
+				if !s.Composing() || b.String() != "axc" {
+					t.Fatal("first mark")
+				}
+
+				st.Buffer.EndGroup()
+				h.Compose("b", 1)
+				h.Frame()
+				if !s.Composing() || b.String() != "abc" {
+					t.Fatal("second mark")
+				}
+			case "delayed":
+				busy, resume, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+				first := b.Version() + 1
+				defer b.OnEdit(func(_, next editor.Snapshot, _ []editor.Change) {
+					if next.Version() == first {
+						close(busy)
+						<-resume
+					}
+				})()
+				go func() {
+					b.Edit(editor.Edit{Start: 3, End: 3, Text: "!"})
+					close(done)
+				}()
+				<-busy
+				st.Refresh()
+				st.Select(0, 3)
+				h.Frame()
+				h.Compose("ni", 2)
+				h.Frame()
+				close(resume)
+				<-done
+				if !s.Composing() || b.String() != "ni!" {
+					t.Fatal("missing preedit")
+				}
+				want = "abc!"
+			case "transaction":
+				b.Transact(func() {
+					b.Edit(editor.Edit{Start: 3, End: 3, Text: "!"})
+					st.Refresh()
+					st.Select(0, 0)
+					h.Frame()
+					h.Compose("ni", 2)
+					h.Frame()
+				})
+				if !s.Composing() || b.String() != "niabc!" {
+					t.Fatal("missing preedit")
+				}
+				want = "niabc!"
+			}
+			final = nil
+			ro.Set(true)
+			h.Frame()
+			h.Frame()
+			if s.Composing() || s.Markdown() != want || s.Dirty() != (action != "reconversion") {
+				t.Fatalf("text=%q composing=%v dirty=%v", s.Markdown(), s.Composing(), s.Dirty())
+			}
+			if action == "transaction" {
+				if !b.CanUndo() || len(final) != 1 || final[0] != want {
+					t.Fatalf("undo=%v final=%q", b.CanUndo(), final)
+				}
+			} else if len(final) != 0 {
+				t.Fatalf("unexpected changes %q", final)
+			}
+		})
+	}
+}
