@@ -265,6 +265,7 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 				// Track it on the stable slot across both kind and URL changes.
 				var link ui.Element
 				bindLink := func(el ui.Element) {
+					mount.IgnoreInheritedRepeat(el)
 					old := link
 					link = el
 					if old.Valid() && ui.Untrack(old.Focused) && !readEntry.Peek().item.Disabled &&
