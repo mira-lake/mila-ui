@@ -15,10 +15,12 @@ func (b *MarkdownBaseline) savedMarkdown() *markdownText { return &b.saved }
 type ResumeMarkdown func(saved string) bool
 
 type markdownText struct {
-	Park      func() ResumeMarkdown
-	Text      string
-	changed   *ui.Signal[uint64]
-	confirmed *ui.Signal[uint64]
+	Park func() ResumeMarkdown
+	// CommitRich returns the input that lost focus while committing a mark.
+	CommitRich func() ui.Element
+	Text       string
+	changed    *ui.Signal[uint64]
+	confirmed  *ui.Signal[uint64]
 }
 
 // Confirmations counts successful acknowledgments, even for identical text.

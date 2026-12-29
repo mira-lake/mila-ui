@@ -424,3 +424,31 @@ func TestRichCompositionReplacementSilent(t *testing.T) {
 		})
 	}
 }
+
+func TestStandaloneCloseShortcutLeavesCompositionToHost(t *testing.T) {
+	for _, mode := range []markdowneditor.Mode{markdowneditor.ModeRich, markdowneditor.ModeSource} {
+		t.Run(string(mode), func(t *testing.T) {
+			var st markdowneditor.State
+			st.SetMode(mode)
+			st.SetMarkdown("")
+			h := testkit.New(t, func() {
+				markdowneditor.MarkdownEditor(&st, markdowneditor.Options{Label: prop.Str("Draft")})
+			}, testkit.WithSize(940, 500), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			tt.Frame()
+			focus(t, tt, "Draft")
+			tt.Compose("wen", 3)
+			tt.Frame()
+			tt.Key(ui.Cmd, ui.KeyW)
+			tt.Frame()
+			if !st.Composing() || tt.TextInputState().Client == nil {
+				t.Fatal("shortcut interrupted composition")
+			}
+			tt.Type("文")
+			tt.Frame()
+			if st.Markdown() != "文" {
+				t.Fatalf("committed %q", st.Markdown())
+			}
+		})
+	}
+}

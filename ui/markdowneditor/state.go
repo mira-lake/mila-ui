@@ -69,10 +69,30 @@ func (s *State) loadMarkdown(saved, raw string) {
 	// A baseline change can synchronously wake the paused editor's status.
 	baseline := codechrome.SavedMarkdown(s)
 	if baseline.Park == nil {
-		baseline.Park = func() codechrome.ResumeMarkdown { return s.park() }
+		baseline.Park = s.park
+		baseline.CommitRich = s.commitRich
 	}
 	baseline.Set(saved)
 	s.publish()
+}
+
+// Only the native client knows the replacement range. It commits on
+// blur, so let the caller restore focus if the same file is still open.
+func (s *State) commitRich() ui.Element {
+	v := s.view
+	if v == nil || v.finishRich == nil || !v.input.Focused() || s.Mode() != ModeRich || !s.Composing() {
+		return ui.Element{}
+	}
+	input, doc := v.input, s.doc
+	before := doc.Version()
+	v.finishRich(true)
+	if s.view == v && s.doc == doc && doc.Version() != before {
+		v.changed()
+	}
+	if s.view != v || s.doc != doc || v.input != input {
+		return ui.Element{}
+	}
+	return input
 }
 
 // Markdown returns the current Markdown document. Before any edit (or after

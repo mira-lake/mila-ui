@@ -11,6 +11,12 @@ import (
 )
 
 func TestRichCompositionClosePrompt(t *testing.T) {
+	for _, cancel := range []bool{true, false} {
+		testRichCompositionClosePrompt(t, cancel)
+	}
+}
+
+func testRichCompositionClosePrompt(t *testing.T, cancel bool) {
 	var state filepanel.State
 	open := ui.NewSignal(false)
 	doc := &filepanel.Document{Path: "rich.md"}
@@ -49,6 +55,19 @@ func TestRichCompositionClosePrompt(t *testing.T) {
 	committed := state.Markdown.Markdown()
 	if state.Markdown.Composing() || !strings.Contains(committed, "Draft 文") {
 		t.Fatalf("expected focus transfer to commit text, got %q", committed)
+	}
+	if cancel {
+		if btn, ok := tt.AccessByRole(ui.RoleButton, "Cancel"); !ok || !btn.Focused {
+			t.Fatal("missing dialog focus")
+		}
+		clickNamed(t, tt, "Cancel")
+		tt.Frame()
+		tt.Type("X")
+		tt.Frame()
+		if draft != committed+"X" || calls != 2 {
+			t.Fatalf("after cancel %q, %d changes", draft, calls)
+		}
+		return
 	}
 	if err := tt.Click("Save and close"); err != nil {
 		t.Fatal(err)

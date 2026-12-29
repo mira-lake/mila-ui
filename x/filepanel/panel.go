@@ -404,7 +404,17 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			// A keyboard close has no pointer press to commit rich input
 			// before the host decides whether to keep the document.
 			if state.hasMDSynced && state.Markdown.Mode() == markdowneditor.ModeRich && state.Markdown.Composing() {
-				retireEditor(root)
+				gen, key := state.rootGeneration, state.mdSyncedKey
+				input := codechrome.SavedMarkdown(&state.Markdown).CommitRich()
+				current := panelchrome.PeekPtr(data)
+				if owner.Owner() != state || gen != state.rootGeneration ||
+					current == nil || current.RootPath != snap.data.RootPath ||
+					!current.Document.ready() || !key.matchesDocument(current.Document) || current.Document.Revision != key.revision {
+					return true
+				}
+				if input.Valid() && !c.Root().FocusWithin() && !c.FocusInOverlay() {
+					input.Focus(ui.FocusOptions{PreventScroll: true})
+				}
 			}
 			closeFile(state, o, snap.data.Document.Path)
 			return true
