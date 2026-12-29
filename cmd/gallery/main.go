@@ -84,10 +84,12 @@ func main() {
 		configureFilePicker(s, window)
 		closeNavigation := configureNavigation(s, func(fn func()) { window.Update(fn) })
 		closeMotion := configureReducedMotion(s, *reduceMotion, func(fn func()) { window.Update(fn) })
+		closeTypeface := configureTypefaceUpdates(s, func(fn func()) { window.Update(fn) })
 		window.OnClosed(func() {
 			closeLocale()
 			closeNavigation()
 			closeMotion()
+			closeTypeface()
 			s.Close()
 		})
 		signalPreviewReady()

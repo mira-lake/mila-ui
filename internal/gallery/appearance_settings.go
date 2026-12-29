@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,7 +23,7 @@ func (s *State) appearanceSettingsOptions(hidePreview, hideHeader bool) appearan
 		MaxWidth:    780,
 		HidePreview: hidePreview,
 		HideHeader:  hideHeader,
-		HostUIFont:  prop.Str(s.fontFamily),
+		HostUIFont:  func() string { return s.fontFamily },
 		OnThemeChange: func(next theme.AppearanceOptions) {
 			s.AdoptAppearance(theme.NewAppearance(next))
 		},

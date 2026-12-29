@@ -925,6 +925,167 @@ func TestAppearanceSettingsUIFontGeistPreservesCJKFallback(t *testing.T) {
 	}
 }
 
+func TestAppearanceSettingsTypefaceUpdateRewritesRealFontChoicesAndLiveHostFont(t *testing.T) {
+	const lazyHost = "Mila UI Geist, Mila UI Noto Sans SC, system-ui"
+	const fullHost = "Mila UI Geist, Mila UI Noto Sans SC, system-ui, sans-serif"
+
+	openPicker := func(t *testing.T, tt *ui.Tester, s *State) {
+		t.Helper()
+		pickerGrp, ok := tt.AccessByRole(ui.RoleGroup, "Interface font")
+		if !ok {
+			t.Fatal("missing Interface font picker")
+		}
+		if pickerGrp.Bounds.Y > 600 {
+			s.appearanceSettings.PreviewScroll.ScrollTo(0, pickerGrp.Bounds.Y-550)
+			tt.Frame()
+			pickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Interface font")
+		}
+		tt.ClickAt(ui.Point{X: pickerGrp.Bounds.X + pickerGrp.Bounds.W - 14, Y: pickerGrp.Bounds.Y + pickerGrp.Bounds.H/2})
+		tt.Frame()
+	}
+
+	t.Run("InterAndGeistRewriteOnLateTypeface", func(t *testing.T) {
+		for _, tc := range []struct {
+			label string
+			want  string
+		}{
+			{"Inter", "Inter, Mila UI Noto Sans SC, system-ui, sans-serif"},
+			{"Geist", "Geist, " + fullHost},
+		} {
+			t.Run(tc.label, func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.ConfigureTypeface(lazyHost)
+				s.RestoreBrowserLocation("#components/Appearance-02")
+				s.appearanceSettings = *appearance.NewSettingsState()
+				s.appearanceSettings.PreviewPinned.Set(false)
+
+				tt := newGalleryTester(t, s.View, 1180, 3200, ui.TesterOptions{
+					Preferences: ui.Preferences{ReduceMotion: true},
+				})
+				tt.SetLocale("en")
+				tt.Frame()
+
+				openPicker(t, tt, s)
+				clickNodeCenter(t, tt, ui.RoleListItem, tc.label)
+
+				if !s.UpdateTypeface(fullHost) {
+					t.Fatalf("UpdateTypeface skipped real %s stack %q", tc.label, s.currentAppearanceOptions().Typography.UIFont)
+				}
+				tt.Frame()
+				if got := s.currentAppearanceOptions().Typography.UIFont; got != tc.want {
+					t.Fatalf("UIFont after update = %q, want %q", got, tc.want)
+				}
+				if got := s.Appearance.Theme.Font; got != tc.want {
+					t.Fatalf("Theme.Font after update = %q, want %q", got, tc.want)
+				}
+				if !tt.HasText(tc.label) {
+					t.Fatalf("picker lost %s selection after UpdateTypeface", tc.label)
+				}
+			})
+		}
+	})
+
+	t.Run("AlreadyOpenPanelReadsLiveHostUIFont", func(t *testing.T) {
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.ConfigureTypeface(lazyHost)
+		s.RestoreBrowserLocation("#components/Appearance-02")
+		s.appearanceSettings = *appearance.NewSettingsState()
+		s.appearanceSettings.PreviewPinned.Set(false)
+
+		tt := newGalleryTester(t, s.View, 1180, 3200, ui.TesterOptions{
+			Preferences: ui.Preferences{ReduceMotion: true},
+		})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Host font upgrades while Settings panel is already mounted.
+		if !s.UpdateTypeface(fullHost) {
+			t.Fatal("expected UpdateTypeface to update default stack")
+		}
+		tt.Frame()
+
+		openPicker(t, tt, s)
+		clickNodeCenter(t, tt, ui.RoleListItem, "Inter")
+
+		const want = "Inter, Mila UI Noto Sans SC, system-ui, sans-serif"
+		if got := s.currentAppearanceOptions().Typography.UIFont; got != want {
+			t.Fatalf("already-open panel wrote stale UIFont %q, want %q", got, want)
+		}
+	})
+}
+
+func TestAppearanceSettingsTypefaceUpdateDuringTintDragPreservesCancel(t *testing.T) {
+	const lazyHost = "Mila UI Geist, Mila UI Noto Sans SC, system-ui"
+	const fullHost = "Mila UI Geist, Mila UI Noto Sans SC, system-ui, sans-serif"
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.ConfigureTypeface(lazyHost)
+	s.RestoreBrowserLocation("#components/Appearance-02")
+	s.appearanceSettings = *appearance.NewSettingsState()
+	s.appearanceSettings.PreviewPinned.Set(false)
+
+	tt := newGalleryTester(t, s.View, 1180, 3200, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	tintSlider, ok := tt.AccessByRole(ui.RoleSlider, "Interface color tint")
+	if !ok {
+		t.Fatal("missing Interface color tint slider")
+	}
+	ty := tintSlider.Bounds.Y + tintSlider.Bounds.H/2
+	startX := tintSlider.Bounds.X + tintSlider.Bounds.W*0.40
+	dragX := tintSlider.Bounds.X + tintSlider.Bounds.W*0.80
+
+	tt.Press(ui.Point{X: startX, Y: ty}, 0)
+	tt.MoveTo(ui.Point{X: dragX, Y: ty})
+	tt.Frame()
+	if s.appearanceTint.IsSet() {
+		t.Fatalf("drag committed early before typeface arrival: %+v", s.appearanceTint)
+	}
+	if s.Appearance.Tokens().DefaultTint.Percent(theme.DefaultTintAmount) < 70 {
+		t.Fatalf("drag did not preview tint: %v", s.Appearance.Tokens().DefaultTint)
+	}
+
+	beforeTheme := s.Appearance.Theme
+	if !s.UpdateTypeface(fullHost) {
+		t.Fatal("expected UpdateTypeface to succeed during tint drag")
+	}
+	tt.Frame()
+
+	if beforeTheme.Font != lazyHost {
+		t.Fatalf("UpdateTypeface mutated prior theme in place: %q", beforeTheme.Font)
+	}
+	if s.Appearance.Theme.Font != fullHost {
+		t.Fatalf("Theme.Font = %q, want %q", s.Appearance.Theme.Font, fullHost)
+	}
+	if s.appearanceTint.IsSet() {
+		t.Fatalf("typeface arrival committed preview tint: %+v", s.appearanceTint)
+	}
+	if s.Appearance.Tokens().DefaultTint.Percent(theme.DefaultTintAmount) < 70 {
+		t.Fatalf("typeface arrival dropped active tint preview: %v", s.Appearance.Tokens().DefaultTint)
+	}
+
+	// Cancelling the drag must restore the original committed tint (~40%).
+	tt.Key(0, ui.KeyEscape)
+	tt.Release(ui.Point{X: dragX, Y: ty})
+	tt.Frame()
+
+	if s.appearanceTint.IsSet() {
+		t.Fatalf("cancel left committed tint set: %+v", s.appearanceTint)
+	}
+	if got := s.Appearance.Tokens().DefaultTint.Percent(theme.DefaultTintAmount); math.Abs(float64(got-40)) > 6 {
+		t.Fatalf("cancel did not restore original tint: DefaultTint = %.1f%%, want ~40%%", got)
+	}
+}
+
 func TestAppearanceDrawerRetainsScrollAfterWorkbench(t *testing.T) {
 	s := New()
 	s.ComponentsOnly = true
