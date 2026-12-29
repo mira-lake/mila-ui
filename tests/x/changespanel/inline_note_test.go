@@ -65,3 +65,67 @@ func TestInlineNoteReusedIDAcrossRevisions(t *testing.T) {
 		t.Fatalf("host received deletes %v, want [r3/n]", deleted)
 	}
 }
+
+func TestInlineDeleteBeforeLayout(t *testing.T) {
+	for _, input := range []string{"pointer", "space", "enter"} {
+		for _, change := range []string{"revision", "body", "removed", "refresh"} {
+			t.Run(input+"/"+change, func(t *testing.T) {
+				snapshot := func() *changespanel.Data {
+					return &changespanel.Data{
+						Files: []changespanel.File{{Path: "a", Revision: "r1", NewText: "one"}},
+						Notes: []changespanel.ReviewNote{{Path: "a", Line: 1, ID: "n", Body: "original"}},
+					}
+				}
+				d := snapshot()
+				var state changespanel.State
+				state.ExpandAll(d.Files)
+				var deleted []string
+				var src *ui.Signal[*changespanel.Data]
+				tt, src := reviewPanel(t, &state, d, &changespanel.Prefs{}, changespanel.Options{OnDeleteNote: func(id string) {
+					deleted = append(deleted, src.Peek().Files[0].Revision+"/"+id)
+				}})
+				const label = "Delete note"
+				button, ok := tt.Find(label)
+				if !ok {
+					t.Fatal("missing delete button")
+				}
+				if input == "pointer" {
+					tt.Press(button.Center(), 0)
+				} else {
+					if err := tt.Focus(label); err != nil {
+						t.Fatal(err)
+					}
+					if input == "space" {
+						tt.KeyPress(0, ui.KeySpace)
+					}
+				}
+				next := snapshot()
+				switch change {
+				case "revision":
+					next.Files[0].Revision = "r2"
+				case "body":
+					next.Notes[0].Body = "replacement"
+				case "removed":
+					next.Notes = nil
+				}
+				src.Set(next)
+				// Deliver the activation before the editor lays out the new snapshot.
+				switch input {
+				case "pointer":
+					tt.Release(button.Center())
+				case "space":
+					tt.KeyRelease(0, ui.KeySpace)
+				case "enter":
+					tt.Key(0, ui.KeyEnter)
+				}
+				if change == "refresh" {
+					if len(deleted) != 1 || deleted[0] != "r1/n" {
+						t.Fatalf("host received %v, want [r1/n]", deleted)
+					}
+				} else if len(deleted) > 0 {
+					t.Fatalf("stale delete reached host: %v", deleted)
+				}
+			})
+		}
+	}
+}

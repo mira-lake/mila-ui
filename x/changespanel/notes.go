@@ -391,7 +391,17 @@ func configureDiffAnnotations(
 			return
 		}
 		if saved, ok := entry.savedNotes[k]; ok {
-			card := renderInlineSavedNote(saved.note, o.OnDeleteNote)
+			var remove func()
+			if o.OnDeleteNote != nil && saved.note.ID != "" {
+				remove = func() {
+					// The previous card can still receive input until the next layout.
+					current, ok := entry.savedNotes[k]
+					if ok && entry.source.matches(derefChangesData(panelchrome.PeekPtr(state.source))) {
+						o.OnDeleteNote(current.note.ID)
+					}
+				}
+			}
+			card := renderInlineSavedNote(saved.note, remove)
 			var size ui.Size
 			mount.WatchSize(card, &size, func(_, heightChanged bool) {
 				current, ok := entry.savedNotes[k]
@@ -409,7 +419,7 @@ func configureDiffAnnotations(
 	return commentChanged || !sameAnns
 }
 
-func renderInlineSavedNote(note ReviewNote, onDelete func(string)) ui.Element {
+func renderInlineSavedNote(note ReviewNote, onDelete func()) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	side := editor.DiffNew
@@ -436,15 +446,12 @@ func renderInlineSavedNote(note ReviewNote, onDelete func(string)) ui.Element {
 					ui.Text(rangeLabel).Key("note-range").Style(panelchrome.MonoFont(tokens), panelchrome.MutedMicro(tokens), s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true))
 				}
 				ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
-				if onDelete != nil && note.ID != "" {
+				if onDelete != nil {
 					delLabel := i18n.Live(c, "threadPanelChangesDeleteNote")
-					id := note.ID
 					panelchrome.BindClick(button.IconButton(delLabel, icons.Trash2(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Mini,
-					}).Key("note-delete"), func() {
-						onDelete(id)
-					})
+					}).Key("note-delete"), onDelete)
 				}
 			})
 			ui.Text(note.Body).Key("note-body").Style(panelchrome.PrimaryCaption(tokens), s.Width(s.Fill), s.MinWidth(0)).Selectable()
