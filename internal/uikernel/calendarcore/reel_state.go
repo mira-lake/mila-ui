@@ -2,7 +2,6 @@ package calendarcore
 
 import (
 	"math"
-	"reflect"
 	"time"
 	"unicode"
 
@@ -302,6 +301,20 @@ func (s *ReelState) SeedFrom(value, now time.Time, p ReelDomain) bool {
 	return valid
 }
 
+// A fresh location can describe the same interval. Compare the rules
+// around the draft instant, including which side of a repeated hour it is on.
+func sameReelZone(at time.Time, loc *time.Location) bool {
+	if at.Location().String() != loc.String() {
+		return false
+	}
+	next := at.In(loc)
+	name, offset := at.Zone()
+	nextName, nextOffset := next.Zone()
+	start, end := at.ZoneBounds()
+	nextStart, nextEnd := next.ZoneBounds()
+	return name == nextName && offset == nextOffset && start.Equal(nextStart) && end.Equal(nextEnd)
+}
+
 // Update reconciles s with caller value, current domain p, and availability
 // flags. When a layout or bounds reconfiguration occurs, focusedCol (if
 // non-nil) is invoked once before rebinding to capture the focused drum index.
@@ -324,9 +337,7 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 		loc = now.Location()
 	}
 	zoneChanged := s.Initialized && loc != s.Draft.Location()
-	// Reloading a location can allocate a fresh copy. Names and current
-	// offsets alone cannot distinguish transition rules on other dates.
-	if zoneChanged && reflect.DeepEqual(loc, s.Draft.Location()) {
+	if zoneChanged && sameReelZone(s.Draft, loc) {
 		zoneChanged = false
 		s.Draft = s.Draft.In(loc)
 		if !s.DragOriginDraft.IsZero() {

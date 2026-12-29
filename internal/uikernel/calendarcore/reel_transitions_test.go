@@ -605,6 +605,7 @@ func TestReelGestureLocationReload(t *testing.T) {
 		{"different name", time.FixedZone("East", 3600), time.FixedZone("West", 3600), false},
 		{"different rules", ny, time.FixedZone(ny.String(), -5*3600), false},
 		{"UTC", time.UTC, time.UTC, true},
+		{"fixed UTC", time.UTC, time.FixedZone("UTC", 0), true},
 		{"local", time.Local, time.Local, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
