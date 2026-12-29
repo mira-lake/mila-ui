@@ -340,6 +340,7 @@ func TestInspectionSharedKeyboardDismiss(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(20)).Children(func() {
 			statusbar.Bar(sampleBarSegments()[2:3], statusbar.Options{Label: prop.Str("First"), Inspection: &insp})
 			statusbar.Bar(sampleBarSegments()[:1], statusbar.Options{Label: prop.Str("Second"), Inspection: &insp})
+			statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{Inspection: &insp})
 		})
 	}, testkit.WithSize(600, 220), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
@@ -352,6 +353,9 @@ func TestInspectionSharedKeyboardDismiss(t *testing.T) {
 	h.SettleFrames(2)
 	if tip := h.MustAccessByRole(ui.RoleTooltip, ""); !strings.Contains(tip.Name, "10:00") {
 		t.Fatal(tip.Name)
+	}
+	if _, ok := h.AccessByRole(ui.RoleGroup, "First"); !ok {
+		t.Error("previous hover still owns the first bar's accessible segment")
 	}
 	insp.SetPinned(statusbar.Degraded)
 	h.Key(0, ui.KeyEscape)
