@@ -519,6 +519,7 @@ func (st *cardController) dismiss(instantExit bool) {
 	st.dismissed = true
 	st.dismissedFocus = focusVis || (st.openedByFocus && focused)
 	st.close(true, instantExit)
+	focusVis, focused = st.anchorFocus()
 	dismissHeldByFocus := focusVis || (st.dismissedFocus && focused)
 	if !st.rawAnchorHovered() && !dismissHeldByFocus && !st.anchorPressed {
 		st.dismissed = false
@@ -829,9 +830,9 @@ func (st *cardController) mount() {
 			st.hoverDwell.Reset()
 			// Let the host read child input before focus leave clears it.
 			st.closing = true
+			defer func() { st.closing = false }()
 			st.dismiss(true)
-			st.closing = false
-			if st.panelFocused() && st.anchor.Valid() {
+			if st.alive && st.panelFocused() && !st.effectiveDisabled() {
 				st.focusSuppressed = true
 				st.anchor.Focus()
 			}
