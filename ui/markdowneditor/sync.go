@@ -117,6 +117,7 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 		}
 	}
 	s.richSnapshotRaw = snapshotRaw
+	s.richHasBareCR = strings.Count(snapshotRaw, "\r") != strings.Count(snapshotRaw, "\r\n")
 	s.richEnding = ""
 	s.original = nil
 	s.serialized = nil
@@ -330,8 +331,7 @@ func (s *State) flushPendingDocInSource() {
 	if key != s.syncedSource {
 		// Bare CR can become a Markdown boundary, including the end of
 		// frontmatter. Let Document reparse unless a rich edit owns the text.
-		raw := s.richSnapshotRaw
-		if version == s.syncedRichVer && s.richEnding == "" && strings.Count(raw, "\r") != strings.Count(raw, "\r\n") {
+		if version == s.syncedRichVer && s.richEnding == "" && s.richHasBareCR {
 			return
 		}
 		s.richEnding = key.ending
