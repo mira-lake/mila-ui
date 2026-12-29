@@ -1066,4 +1066,45 @@ func TestSelectAllAfterExpiry(t *testing.T) {
 	if !a.Peek() || b.Peek() {
 		t.Fatalf("first=%t expired=%t", a.Peek(), b.Peek())
 	}
+	all := checkboxAccess(t, h, "All")
+	if !all.Checked || all.Mixed || all.Disabled || !checkboxAccess(t, h, "Second").Disabled {
+		t.Errorf("checked=%v mixed=%v disabled=%v expired disabled=%v", all.Checked, all.Mixed, all.Disabled, checkboxAccess(t, h, "Second").Disabled)
+	}
+	h.ClickAt(all.Bounds.Center())
+	if a.Peek() || b.Peek() || checkboxAccess(t, h, "All").Checked {
+		t.Fatal("second click did not clear the selection")
+	}
+}
+
+func TestSelectAllEligibilityChangesWithTime(t *testing.T) {
+	for _, change := range []string{"expires", "unlocks"} {
+		t.Run(change, func(t *testing.T) {
+			locked := change == "unlocks"
+			checked := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				c := ui.Current()
+				deadline := c.Now().Add(time.Second)
+				items := []checkbox.Item{{
+					ID: "branch", Label: prop.Str("Branch"),
+					Children: []checkbox.Item{{
+						ID: "a", Label: prop.Str("First"), Checked: checked,
+						Disabled: func() bool { return c.Now().Before(deadline) == locked },
+					}},
+				}}
+				checkbox.Group(ui.NewSignalFunc(items, nil), checkbox.CheckboxGroupOptions{Label: prop.Str("All")})
+			})
+			all := checkboxAccess(t, h, "All")
+			if all.Disabled != locked {
+				t.Fatal("unexpected initial eligibility")
+			}
+			h.Advance(2 * time.Second)
+			h.ClickAt(all.Bounds.Center())
+			for _, name := range []string{"All", "Branch", "First"} {
+				row := checkboxAccess(t, h, name)
+				if row.Disabled == locked || row.Checked != locked || checked.Peek() != locked {
+					t.Errorf("%s disabled=%v checked=%v value=%v", name, row.Disabled, row.Checked, checked.Peek())
+				}
+			}
+		})
+	}
 }

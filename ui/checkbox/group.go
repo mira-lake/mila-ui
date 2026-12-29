@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -61,7 +62,7 @@ type CheckboxGroupOptions struct {
 func Group[V ui.ListValue[Item]](items V, o CheckboxGroupOptions) ui.Element {
 	list := readers.SplitList[Item](items)
 	list.Static = cloneItems(list.Static)
-	return mountCheckboxGroup(list, o)
+	return mountCheckboxGroup(list, o, nil)
 }
 
 func cloneItems(items []Item) []Item {
@@ -125,17 +126,31 @@ func hasLiveItemDisabled(items []Item) bool {
 	return false
 }
 
-func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions) ui.Element {
+func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions, revision *ui.Signal[uint64]) ui.Element {
 	readItems := list.Getter()
 	itemsDynamic := list.Live != nil || hasLiveItemDisabled(list.Static)
 	var (
 		staticLeaves []groupLeaf
 		leavesMemo   *ui.Memo[[]groupLeaf]
 	)
+	current := func() []groupLeaf { return staticLeaves }
 	if itemsDynamic {
+		if revision == nil {
+			revision = ui.NewSignal(uint64(0)).OwnedWrite()
+		}
+		eligible := func() []groupLeaf { return appendEligibleLeaves(nil, readItems(), "") }
 		leavesMemo = ui.NewMemoFunc(func() []groupLeaf {
-			return appendEligibleLeaves(nil, readItems(), "")
+			revision.Get()
+			return eligible()
 		}, nil)
+		// A time-dependent Disabled predicate can change without notifying
+		// the group. Refresh the whole hierarchy only on an actual mismatch.
+		current = func() []groupLeaf {
+			if !sameTargets(leavesMemo.Peek(), eligible()) {
+				revision.Set(revision.Peek() + 1)
+			}
+			return leavesMemo.Peek()
+		}
 	} else {
 		staticLeaves = appendEligibleLeaves(nil, list.Static, "")
 	}
@@ -177,9 +192,18 @@ func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions) ui.Elem
 		group.Label(o.Label)
 	}
 
+	if leavesMemo != nil {
+		// Disabled rows receive no press. The group still observes a tap
+		// when the first eligible choice has just become available.
+		mount.ObserveInput(group, func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown && ev.Button == 0 && len(leavesMemo.Peek()) == 0 {
+				current()
+			}
+		})
+	}
 	group.Children(func() {
-		mountSelectAllBox(aggregateReader, leavesMemo, staticLeaves, readItems, o)
-		mountGroupChoices(list, o)
+		mountSelectAllBox(aggregateReader, leavesMemo, current, o)
+		mountGroupChoices(list, o, revision)
 	})
 
 	return group
@@ -188,17 +212,9 @@ func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions) ui.Elem
 func mountSelectAllBox(
 	aggregateReader ui.Reader[ui.CheckState],
 	leavesMemo *ui.Memo[[]groupLeaf],
-	staticLeaves []groupLeaf,
-	readItems func() []Item,
+	current func() []groupLeaf,
 	o CheckboxGroupOptions,
 ) {
-	// Disabled can depend on the clock as well as reactive inputs.
-	current := func() []groupLeaf {
-		if leavesMemo == nil {
-			return staticLeaves
-		}
-		return appendEligibleLeaves(nil, readItems(), "")
-	}
 	var targets []groupLeaf
 	var capture func() func() bool
 	if leavesMemo != nil {
@@ -219,7 +235,7 @@ func mountSelectAllBox(
 	}, capture)
 	if leavesMemo != nil {
 		allBox.Disabled(func() bool { return len(leavesMemo.Get()) == 0 })
-	} else if len(staticLeaves) == 0 {
+	} else if len(current()) == 0 {
 		allBox.Disabled(true)
 	}
 	allBox.OnClick(func() {
@@ -231,7 +247,7 @@ func mountSelectAllBox(
 		if len(leaves) == 0 || targets != nil && !sameTargets(targets, leaves) {
 			return
 		}
-		nextChecked := slices.ContainsFunc(leaves, func(l groupLeaf) bool { return !l.signal.Peek() })
+		nextChecked := aggregateReader.Peek() != ui.CheckOn
 		for _, leaf := range leaves {
 			leaf.signal.Set(nextChecked)
 		}
@@ -241,7 +257,7 @@ func mountSelectAllBox(
 	})
 }
 
-func mountGroupChoices(list readers.List[Item], o CheckboxGroupOptions) {
+func mountGroupChoices(list readers.List[Item], o CheckboxGroupOptions, revision *ui.Signal[uint64]) {
 	var choices ui.Element
 	if o.Inline {
 		choices = ui.Row().Style(
@@ -264,23 +280,29 @@ func mountGroupChoices(list readers.List[Item], o CheckboxGroupOptions) {
 
 	choices.Children(func() {
 		if list.Live != nil {
-			mountLiveItems(list.Live, o)
+			mountLiveItems(list.Live, o, revision)
 			return
 		}
 		for _, item := range list.Static {
-			renderStaticItem(item, o)
+			renderStaticItem(item, o, revision)
 		}
 	})
 }
 
-func renderStaticItem(item Item, o CheckboxGroupOptions) {
+func renderStaticItem(item Item, o CheckboxGroupOptions, revision *ui.Signal[uint64]) {
+	if disabled := item.Disabled; disabled != nil {
+		item.Disabled = func() bool {
+			revision.Get()
+			return prop.ReadBool(disabled)
+		}
+	}
 	if len(item.Children) > 0 {
 		el := mountCheckboxGroup(readers.List[Item]{Static: item.Children}, CheckboxGroupOptions{
 			Label:       item.Label,
 			Description: item.Description,
 			Color:       o.Color,
 			OnChange:    o.OnChange,
-		})
+		}, revision)
 		if item.Disabled != nil {
 			el.Disabled(item.Disabled)
 		}
@@ -299,7 +321,7 @@ func renderStaticItem(item Item, o CheckboxGroupOptions) {
 	}
 }
 
-func mountLiveItems(readItems func() []Item, o CheckboxGroupOptions) {
+func mountLiveItems(readItems func() []Item, o CheckboxGroupOptions, revision *ui.Signal[uint64]) {
 	// Index dynamic items by collision-safe sibling key so reorder
 	// and text updates preserve checkbox identity and focus, while
 	// leaf/branch or signal-identity changes rebuild the inner control.
@@ -342,7 +364,10 @@ func mountLiveItems(readItems func() []Item, o CheckboxGroupOptions) {
 			}
 			return readers.Same(a.checked, b.checked)
 		})
-		itemDis := func() bool { return prop.ReadBool(readItem().Disabled) }
+		itemDis := func() bool {
+			revision.Get()
+			return prop.ReadBool(readItem().Disabled)
+		}
 		itemLabel := func() string { return prop.ReadText(readItem().Label) }
 		itemDesc := func() string { return prop.ReadText(readItem().Description) }
 
@@ -359,7 +384,7 @@ func mountLiveItems(readItems func() []Item, o CheckboxGroupOptions) {
 					Description: itemDesc,
 					Color:       o.Color,
 					OnChange:    o.OnChange,
-				})
+				}, revision)
 				el.Disabled(itemDis)
 				return
 			}

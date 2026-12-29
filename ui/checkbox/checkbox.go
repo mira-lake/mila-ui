@@ -273,7 +273,9 @@ func buildCheckbox(
 		return stateReader.Get()
 	}
 
-	isUnavailable := func() bool { return unavailable.Peek() }
+	// The native click and release guard check current enablement. A group
+	// can unlock on this very press, before the painted state catches up.
+	isUnavailable := func() bool { return forceUnavailable || consumeBlocked() }
 	hoverLayer := paintutil.HoverLayer(e, 0, hovered.Set, nil)
 	if forceUnavailable {
 		// A group or caller can replace the row's Disabled binding.
