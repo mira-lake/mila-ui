@@ -3,6 +3,7 @@ package composer_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -76,5 +77,31 @@ func TestAnchorBatchesAcrossFrames(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestImageDeliveryDuringComposition(t *testing.T) {
+	f := newCompletionInputTest(t)
+	f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, InlineAnchors: prop.True}
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, tinyTestPNG(t)))))
+	f.batch(func() { f.Key(ui.Cmd, ui.KeyV) }, func() {
+		f.Compose("ni", 2)
+		if !f.editor.Composing() {
+			t.Error("missing preedit")
+		}
+		f.state.FlushAttachments()
+	})
+	f.Frame()
+	f.Frame()
+	if !f.editor.Composing() {
+		t.Errorf("lost preedit on delivery: %q", f.state.Text)
+	}
+	f.Type("你")
+	f.Frame()
+	f.Frame()
+	if !strings.Contains(f.state.Text, "你") || !strings.Contains(f.state.Text, "[Image 1]") || len(f.state.References()) != 1 {
+		t.Fatalf("commit %q", f.state.Text)
 	}
 }

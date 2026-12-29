@@ -375,7 +375,7 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	if editor != nil && editor.Valid() {
 		state.ed.wasComposing = editor.Composing()
 	}
-	syncInlineAttachmentAnchors(state, files, o, b.holdAnchors, state.ed.lastSelStart, state.ed.lastSelEnd)
+	syncInlineAttachmentAnchors(state, files, o, b.holdAnchors || state.ed.wasComposing, state.ed.lastSelStart, state.ed.lastSelEnd)
 	if !state.ed.shortRefsSeen {
 		state.ed.shortRefsSeen = true
 		state.ed.lastDisableShortRefs = o.disableShortRefs
