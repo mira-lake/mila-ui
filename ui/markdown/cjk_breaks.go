@@ -27,19 +27,28 @@ func (st *State) collapseCJKSoftBreaks(source string, cacheRaw bool) string {
 		slot = &st.parsed
 	}
 	doc := st.parsePrefix(slot, source)
-	var cuts []byteSpan
+	cuts := make([]byteSpan, 0, cap(st.joinedLines))
 	checkLinks := false
 	for i := range doc.Len() {
 		if doc.Block(i).Kind != parser.Paragraph {
 			continue
 		}
 		inlines := doc.Inlines(i)
-		first := len(cuts)
+		// Only a label spanning the break can change its target. An
+		// unresolved opening bracket stays in the parser's text nodes.
+		labelEnd := 0
 		for k := range inlines {
-			if inlines[k].Kind != parser.SoftBreak {
+			in := &inlines[k]
+			if in.Kind != parser.SoftBreak {
+				// Only reference links end in a closing bracket.
+				if (in.Kind == parser.Link || in.Kind == parser.Image) && in.End > 0 && source[in.End-1] == ']' {
+					labelEnd = max(labelEnd, in.Next)
+				} else if in.Kind == parser.Text && strings.Contains(in.Text, "[") {
+					labelEnd = len(inlines)
+				}
 				continue
 			}
-			start, end := inlines[k].Start, inlines[k].End
+			start, end := in.Start, in.End
 			if start <= 0 || end <= start || end >= len(source) {
 				continue
 			}
@@ -58,13 +67,13 @@ func (st *State) collapseCJKSoftBreaks(source string, cacheRaw bool) string {
 				continue
 			}
 			if (isCJKNoSpaceRune(prev) && isCJKNoSpaceRune(next)) || isCJKFullwidthPunct(prev) || isCJKFullwidthPunct(next) {
-				cuts = append(cuts, byteSpan{start: start, end: end, block: i})
+				cut := byteSpan{start: start, end: end, block: -1}
+				if k < labelEnd {
+					cut.block = i
+					checkLinks = true
+				}
+				cuts = append(cuts, cut)
 			}
-		}
-		if len(cuts) > first && !checkLinks {
-			checkLinks = slices.ContainsFunc(inlines, func(in parser.Inline) bool {
-				return in.Kind == parser.Link || in.Kind == parser.Image || in.Kind == parser.Text && strings.Contains(in.Text, "[")
-			})
 		}
 	}
 	joined := joinBreaks(source, cuts)
@@ -77,7 +86,6 @@ func (st *State) collapseCJKSoftBreaks(source string, cacheRaw bool) string {
 	}
 	// Each removed break joins one more source line to this display line.
 	if len(cuts) != 0 {
-		st.joinedLines = make([]int, 0, len(cuts))
 		cursor, line := 0, 1
 		for _, cut := range cuts {
 			part := source[cursor:cut.start]
@@ -107,7 +115,14 @@ func joinBreaks(source string, cuts []byteSpan) string {
 func (st *State) linkSafeBreaks(doc *parser.Document, joined string, cuts []byteSpan) []byteSpan {
 	// A reference definition can turn plain text into a link, or map the
 	// joined label elsewhere. Compare the parsed targets at each join.
-	probe := st.parsePrefix(&st.joinProbe, joined)
+	// Cached inlines retain slices of the source. Append into the parser's
+	// growing buffer so they do not pin a full string for every update.
+	probe := st.joinProbe
+	if probe == nil || probe.Extensions() != doc.Extensions() || !strings.HasPrefix(joined, probe.Source()) {
+		probe = parser.New(doc.Extensions())
+		st.joinProbe = probe
+	}
+	probe.Append(joined[len(probe.Source()):])
 	if probe.Len() != doc.Len() {
 		return nil
 	}
@@ -115,12 +130,12 @@ func (st *State) linkSafeBreaks(doc *parser.Document, joined string, cuts []byte
 	offset, block := 0, -1
 	keep := cuts[:0]
 	for _, cut := range cuts {
-		if block != cut.block {
+		if cut.block >= 0 && block != cut.block {
 			block = cut.block
 			before = linkCursor{in: doc.Inlines(block)}
 			after = linkCursor{in: probe.Inlines(block)}
 		}
-		if before.at(cut.start) == after.at(cut.start-offset) {
+		if cut.block < 0 || before.at(cut.start) == after.at(cut.start-offset) {
 			keep = append(keep, cut)
 		}
 		offset += cut.end - cut.start

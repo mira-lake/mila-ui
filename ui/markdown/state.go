@@ -115,11 +115,12 @@ func (st *State) renderSource(source string) string {
 	}
 	if !strings.HasPrefix(source, st.rawSource) {
 		st.parsed, st.beforeBreaks, st.joinProbe = nil, nil, nil
+		st.joinedLines = nil
 	}
 	st.rawSource = source
 	st.revealWhole = false
 	guarded := st.guardDepth(source)
-	st.joinedLines = nil
+	st.joinedLines = st.joinedLines[:0]
 	st.displaySource = guarded
 	if !st.preserveBreaks {
 		if joined := st.collapseCJKSoftBreaks(guarded, guarded == source); joined != guarded {
