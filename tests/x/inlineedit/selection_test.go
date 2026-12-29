@@ -816,3 +816,30 @@ func TestInlineEditDisabledContract(t *testing.T) {
 		Fires: func() int { return requests },
 	})
 }
+
+func TestVisibleEnglishSelectionInRTL(t *testing.T) {
+	source := strings.Repeat("Selected text ", 8)
+	var state inlineedit.State
+	selectText(t, &state, source, 0, len(source))
+	state.SetInstruction("")
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(st.Size(st.Fill), st.Direction(st.Horizontal), st.Overflow(st.ScrollX)).TrackScroll(scroll).Children(func() {
+			ui.Column().Direction(ui.RightToLeft).Style(st.Width(820), st.Shrink(0)).Children(func() {
+				inlineedit.View(&state, source, inlineedit.Options{OnRequest: func(inlineedit.Request) {}}).Style(st.Width(st.Fill))
+			})
+		})
+	}, testkit.WithSize(470, 400), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustFocus("Rewrite instruction")
+	h.Type("shorten")
+	if state.Instruction() != "shorten" {
+		t.Fatal("instruction not entered")
+	}
+	scroll.ScrollTo(330, 0)
+	h.Frame()
+	if scroll.X() != 330 || state.Phase() != inlineedit.Prompt || state.Instruction() != "shorten" {
+		t.Fatalf("scroll=%g phase=%v instruction=%q", scroll.X(), state.Phase(), state.Instruction())
+	}
+}

@@ -143,7 +143,11 @@ func (p *rangeLayout) Place(w, h float32) {
 	}
 	if p.selection.Valid() {
 		// Visibility and cancellation still follow only the selected run.
-		p.selection.Place(x, y, anchorW, anchorH)
+		if p.cache.part != nil && p.cache.part.selected != "" && r.H > 0 {
+			p.selection.Place(r.X-b.X, r.Y-b.Y, max(1, r.W), r.H)
+		} else {
+			p.selection.Place(x, y, anchorW, anchorH)
+		}
 		// Subscribe even when no text follows the selection: scrolling can
 		// leave neither side of a long passage room for the bar.
 		shown := p.layer.Shown()
