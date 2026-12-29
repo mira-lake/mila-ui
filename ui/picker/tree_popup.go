@@ -662,6 +662,15 @@ func mountTreeSelect(
 					if replaced {
 						prev := prevRaw.(treeFocusSnap)
 						if (len(prev.snap.visibleIDs) > multiVirtualThreshold) == (len(cur.snap.visibleIDs) > multiVirtualThreshold) {
+							if prev.snap != nil && prev.snap.visibleIdx[target] != cur.snap.visibleIdx[target] {
+								if row := rowEls[target]; row.Valid() && ui.Untrack(row.Focused) && ui.Untrack(row.FocusVisible) && !row.Shown().Empty() {
+									if len(cur.snap.visibleIDs) > multiVirtualThreshold {
+										scroll.request(target)
+									} else {
+										row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+									}
+								}
+							}
 							return
 						}
 						if !treeRoot.Valid() || dis.pressedIn() || (ui.Untrack(panel.FocusWithin) && !ui.Untrack(treeRoot.FocusWithin)) {

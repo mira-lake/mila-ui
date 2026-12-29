@@ -3,6 +3,7 @@ package picker_test
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -224,4 +225,58 @@ func TestTreeHostDropsFocusedTagAfterRefresh(t *testing.T) {
 			t.Fatal("expected focus on Beta after host dropped focused tag")
 		}
 	})
+}
+
+func TestTreePromoteSelectionAfterShrink(t *testing.T) {
+	items := make([]picker.TreeSelectNode, 129)
+	for i := range items {
+		id := strconv.Itoa(i)
+		items[i] = picker.TreeSelectNode{
+			ID: id, Label: "Row " + id, Selectable: true,
+		}
+	}
+	nodes := ui.NewSignalFunc(items, nil)
+	ids := ui.NewSignalFunc([]string{}, slices.Equal)
+	changes := 0
+	h := testkit.New(t, func() {
+		picker.TreeMultiSelect(ids, nil, nodes, picker.TreeMultiSelectOptions{
+			TreeSelectOptions: picker.TreeSelectOptions{
+				Label: prop.Str("Choices"),
+				OnChange: func() {
+					changes++
+					if !slices.Equal(ids.Peek(), []string{"127"}) {
+						t.Errorf("OnChange saw %v, want [127]", ids.Peek())
+						return
+					}
+					sorted := slices.Clone(nodes.Peek())
+					sorted[0], sorted[127] = sorted[127], sorted[0]
+					nodes.Set(sorted)
+				},
+			},
+		})
+	}, testkit.WithSize(360, 400), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyDown)
+	h.SettleFrames(3)
+	h.Key(0, ui.KeyEnd)
+	h.SettleFrames(3)
+	h.Key(0, ui.KeyUp)
+	h.SettleFrames(2)
+	if r := h.MustAccessByRole(ui.RoleTreeItem, "Row 127"); !r.Focused || r.Offscreen {
+		t.Fatal("expected Row 127 focused and visible")
+	}
+
+	nodes.Set(items[:128])
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(5)
+	if !slices.Equal(ids.Peek(), []string{"127"}) || changes != 1 {
+		t.Fatalf("ids=%v changes=%d, want [127] and 1",
+			ids.Peek(), changes)
+	}
+	r := h.MustAccessByRole(ui.RoleTreeItem, "Row 127")
+	if !r.Focused || r.Offscreen {
+		t.Fatalf("Row 127 focused=%t offscreen=%t, want true and false",
+			r.Focused, r.Offscreen)
+	}
 }
