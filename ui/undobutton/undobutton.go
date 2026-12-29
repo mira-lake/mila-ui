@@ -342,23 +342,32 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 				cancelPending(true)
 				return
 			}
-			// Offer the ticket once via Scheduler; if disabled right before
-			// dispatch, reset immediately so re-enabling cannot replay it.
-			committed := false
-			sched.Schedule(func() {
+			commit := func() {
 				if !*alive || m.state != state || state.phasePeek() != Pending || state.ticket != ticket {
 					return
 				}
-				if !gate.Peek().CanAct() {
+				if !gate.Peek().CanAct() || sched.Disabled() {
+					cancelPending(true)
 					return
 				}
-				committed = true
 				state.phase = Committing
 				state.publish()
 				o.OnCommit(ticket)
+			}
+			dispatched := false
+			sched.Schedule(func() {
+				dispatched = true
+				// Hiding any ancestor clears focus synchronously. Without focus
+				// we need a fresh layout to distinguish blur from a hidden button.
+				if ui.Untrack(b.Focused) {
+					commit()
+					return
+				}
+				repaintCanvas()
+				overlay.AfterLayout(c, commit)
 			})
 			c.Post(func() {
-				if *alive && !committed && m.state == state && state.phasePeek() == Pending && state.ticket == ticket {
+				if !dispatched && *alive && m.state == state && state.phasePeek() == Pending && state.ticket == ticket {
 					cancelPending(true)
 				}
 			})

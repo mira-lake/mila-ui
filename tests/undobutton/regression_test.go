@@ -235,3 +235,33 @@ func TestUndoButtonPhaseTransitionDuringPressCancelsRelease(t *testing.T) {
 		}
 	})
 }
+
+func TestUndoHiddenBeforeDispatch(t *testing.T) {
+	for _, target := range []string{"button", "parent"} {
+		t.Run(target, func(t *testing.T) {
+			var state undobutton.State
+			var parent, btn ui.Element
+			calls := 0
+			h := testkit.New(t, func() {
+				parent = ui.Column().Children(func() {
+					btn = undobutton.Button(&state, "Archive", undobutton.Options{Duration: 32 * time.Millisecond, OnCommit: func(uint64) { calls++ }})
+				})
+			}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if state.Phase() != undobutton.Pending {
+				t.Fatalf("phase before hiding = %v", state.Phase())
+			}
+			if target == "button" {
+				btn.Hidden(true)
+			} else {
+				parent.Hidden(true)
+			}
+			h.SettleFrames(3)
+			if calls != 0 || state.Phase() != undobutton.Idle {
+				t.Fatalf("hidden commit calls %d, phase %v", calls, state.Phase())
+			}
+		})
+	}
+}
