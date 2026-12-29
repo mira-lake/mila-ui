@@ -18,6 +18,9 @@ func TestResumePendingRelease(t *testing.T) {
 				w.Frame()
 				w.replies[0]("2", nil)
 				d := &filepanel.Document{Path: path, Content: "R", Revision: "3", Draft: &draft}
+				if draft == "C" {
+					d.Content, d.Revision = "B", "2"
+				}
 				w.data.Set(&filepanel.Data{Document: d})
 				w.onDraft = func() {
 					if w.draft == nil {

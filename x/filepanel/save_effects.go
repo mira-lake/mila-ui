@@ -201,6 +201,11 @@ func (p *savePipeline) releaseDrafts(doc *Document) *Document {
 	for _, release := range p.releases {
 		if doc != nil && doc.Path == release.session.key.path && doc.Draft != nil {
 			if *doc.Draft != release.read() {
+				// A replacement draft at the confirmed revision also supersedes
+				// the clean undo history parked by the previous mount.
+				if q := p.queue; q == release.session && doc.Revision == q.base {
+					q.buffer, q.markdown = nil, nil
+				}
 				continue
 			}
 			// The release callback runs after the editor has loaded this snapshot.
