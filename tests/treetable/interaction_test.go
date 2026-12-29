@@ -1706,3 +1706,30 @@ func TestRowNavigationIgnoresHeldActivation(t *testing.T) {
 		})
 	}
 }
+
+func TestRowTextIgnoresTypeAheadSpace(t *testing.T) {
+	st, err := treetable.NewState([]treetable.Row{{ID: "Alpha"}, {ID: "B Item"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	var field ui.Element
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Width: 240}}, func(id string, _ int) {
+			if id == "Alpha" {
+				field = ui.Text(id).Selectable()
+			} else {
+				ui.Text(id)
+			}
+		}, treetable.Options{}).Style(s.Size(s.Fill))
+	}, testkit.WithSize(360, 220))
+	h.Frame()
+	field.Focus()
+	before := st.CurrentID()
+	for _, k := range []ui.Key{ui.KeyB, ui.KeySpace} {
+		h.Key(0, k)
+		if !field.Focused() || st.CurrentID() != before {
+			t.Fatalf("after %v: focused=%t current=%q, want %q", k, field.Focused(), st.CurrentID(), before)
+		}
+	}
+}

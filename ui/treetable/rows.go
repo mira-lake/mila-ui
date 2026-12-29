@@ -414,7 +414,12 @@ func bindRowNavigation(c *ui.Context, rows *ui.ListElement[string, string], curs
 		return label(tok)
 	})
 	return func(ev ui.KeyEvent) bool {
-		if ev.Mods&^ui.Shift == 0 && (ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ || ev.Key >= ui.Key0 && ev.Key <= ui.Key9) {
+		if c.FocusTakesText() {
+			return false
+		}
+		// Space can extend a prefix even though it cannot start one.
+		prefixKey := ev.Key == ui.KeySpace || ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ || ev.Key >= ui.Key0 && ev.Key <= ui.Key9
+		if prefixKey && ev.Mods&^ui.Shift == 0 {
 			selectingText = c.FocusSelectsText()
 			typeAhead.Set(cursor.Peek())
 			return false
@@ -426,7 +431,7 @@ func bindRowNavigation(c *ui.Context, rows *ui.ListElement[string, string], curs
 // The native list handles navigation after this handler. Move focus with
 // its cursor so Space cannot act on an offscreen row control.
 func routeRowNavigation(c *ui.Context, rows ui.Element, ev ui.KeyEvent) bool {
-	if c.FocusTakesText() || !listNavigationKey(ev) {
+	if !listNavigationKey(ev) {
 		return false
 	}
 	if c.FocusSelectsText() {
