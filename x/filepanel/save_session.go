@@ -340,6 +340,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	defer p.cancelAutoSave()
 	q.richReceipt = nil
 	before := s.richSelection(&s.Markdown)
+	provisional := before != nil || s.composing()
 	s.leaveEditor(q, s.codeHandle, &s.Markdown)
 	if q.reload {
 		// A superseded editor must never become a parked draft.
@@ -357,7 +358,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 			text = *before
 		}
 		q.markdown = &markdownDraft{text: text, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
-		if q.keepHistory && before == nil {
+		if q.keepHistory && !provisional {
 			q.markdown.forcedSource = s.reveal.forcedMarkdown
 			q.markdown.resume = readers.UntrackValue(codechrome.SavedMarkdown(&s.Markdown).Park)
 		}
