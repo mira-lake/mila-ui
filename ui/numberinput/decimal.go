@@ -202,8 +202,15 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					if !b.alive || disabledNow() {
 						return
 					}
+					// A focus transfer can flush preedit before the host
+					// watcher observes a replacement in the same batch.
+					host := b.sig.Peek()
+					if core.RefreshHost(host) {
+						b.publish()
+						return
+					}
 					core.Draft = draft
-					if next, changed := core.ApplyDecimalDraft(b.sig.Peek()); changed {
+					if next, changed := core.ApplyDecimalDraft(host); changed {
 						b.apply(next, true)
 					} else {
 						b.publish()
