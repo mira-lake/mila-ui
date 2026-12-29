@@ -492,3 +492,41 @@ func TestCheckoutDetachedDraft(t *testing.T) {
 		t.Fatal("failed to restore after remount")
 	}
 }
+
+func TestCheckoutFileAnchorOwnership(t *testing.T) {
+	for _, mode := range []string{"temporary", "replace"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			files := mountAttachmentFiles(t, f)
+			st := &f.state
+			id := st.EnqueueSubmission(composer.SubmitEvent{Text: "edit", Attachments: []dropzone.ItemSummary{{ID: "x", Name: "x.txt"}}}).ID
+			if !st.CheckoutBlock(id) {
+				t.Fatal("checkout")
+			}
+			st.InsertAttachmentAnchor("x", "file", "", "[X]", "", 0, 0)
+			f.Frame()
+			if mode == "temporary" {
+				other := dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "other.txt"}})
+				defer other.Close()
+				f.opts.Attachments.Files = other
+				f.remount()
+				f.opts.Attachments.Files = files
+				f.remount()
+				if len(st.References()) != 1 || !files.HasItem("x") || !other.HasItem("x") {
+					t.Fatalf("foreign selection changed %q", st.Text)
+				}
+			} else {
+				f.batch(func() {
+					files.Replace([]dropzone.Item{{ID: "x", Name: "new.txt"}})
+					if !st.CommitCheckout() {
+						t.Fatal("commit failed")
+					}
+				})
+				b, ok := st.NextDispatchableBlock()
+				if !ok || b.Messages[0].Text != "edit" || len(b.Messages[0].References) != 0 {
+					t.Fatalf("old file anchor survived replacement: %+v", b)
+				}
+			}
+		})
+	}
+}

@@ -393,3 +393,20 @@ func TestPruneObserverProjectsReplacementBeforeNextSubmitKey(t *testing.T) {
 		t.Fatalf("prune callbacks %d, submitted %q", calls, sent)
 	}
 }
+
+func TestSubmitDisabledDuringPrune(t *testing.T) {
+	f := newCompletionInputTest(t)
+	disabled := ui.NewSignal(false)
+	f.opts.SubmitDisabled = disabled.Get
+	f.opts.Attachments.Enabled = prop.True
+	sn := f.state.AddPastedSnippet("payload")
+	f.state.InsertAttachmentAnchor(sn.ID, "paste", "", "[P]", "", 0, 0)
+	f.opts.Attachments.OnAttachmentsChange = func() { disabled.Set(true) }
+	f.onSubmit = func(composer.SubmitEvent) { t.Error("submitted after validation disabled send") }
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.batch(func() { f.state.Text = "changed" }, func() { f.Key(ui.Cmd, ui.KeyEnter) })
+	if !disabled.Peek() {
+		t.Fatal("missing attachment callback")
+	}
+}

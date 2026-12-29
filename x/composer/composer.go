@@ -141,15 +141,27 @@ func isSubmitKey(k ui.TextKey, shortcut SubmitShortcut) bool {
 // submitComposerText reports whether the live native editor needs the resulting draft.
 func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.State, text string, explicitMode *SendMode, pointer bool) bool {
 	state := b.state
-	if o.disabled || o.readOnly {
-		return false
-	}
 	checkout := state.HasActiveCheckout()
-	if !checkout && (o.submitDisabled || o.status == StatusSubmitting || o.OnSubmit == nil || composerAttachmentsPreparing(o, files)) {
+	blocked := func(o resolvedOptions) bool {
+		return o.disabled || o.readOnly || !checkout && (o.submitDisabled || o.status == StatusSubmitting || o.OnSubmit == nil || composerAttachmentsPreparing(o, files))
+	}
+	if blocked(o) {
 		return false
 	}
+	syncing := text != state.ed.lastText || files != nil && !state.currentFileSelection(files)
 	if !state.syncActionDraft(text, files) {
 		return true
+	}
+	if syncing {
+		// Removing a stale anchor may synchronously change host validation.
+		if !b.current() {
+			return false
+		}
+		o = b.peekOptions()
+		if blocked(o) || checkout != state.HasActiveCheckout() || files != resolveAttachmentFiles(state, o.Attachments, o.attEnabled) {
+			return true
+		}
+		text = state.Text
 	}
 	if checkout {
 		if state.CommitCheckout() {

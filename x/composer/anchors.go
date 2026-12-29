@@ -474,7 +474,19 @@ func (s *State) syncActionDraft(text string, files *dropzone.State) bool {
 		return false
 	}
 	s.Text = text
-	return text == s.ed.lastText || reconcileTextAndPruneDroppedAnchors(s, files, s.att.onAttachmentsChange, -1, false)
+	if text != s.ed.lastText && !reconcileTextAndPruneDroppedAnchors(s, files, s.att.onAttachmentsChange, -1, false) {
+		return false
+	}
+	// A host can replace the selection and take a snapshot before the next frame.
+	if files != nil && !s.currentFileSelection(files) {
+		s.bindFileSelection(files)
+		if s.mountedOptions != nil && s.Text != text {
+			next, revision := s.Text, s.ed.draftRevision
+			notifyTextChange(text, s, s.mountedOptions.OnTextChange)
+			return !s.closed && s.ed.draftRevision == revision && s.Text == next && s.currentFileSelection(files)
+		}
+	}
+	return true
 }
 
 func reconcileTextAndPruneDroppedAnchors(
