@@ -925,6 +925,45 @@ func TestCheckboxGroupDisabledDoesNotDoubleDimUnderNativeTheme(t *testing.T) {
 	}
 }
 
+func TestGroupReleaseAfterReplacement(t *testing.T) {
+	for _, label := range []string{"All", "Branch"} {
+		t.Run(label, func(t *testing.T) {
+			a, b := ui.NewSignal(false), ui.NewSignal(false)
+			tree := func(v *ui.Signal[bool]) []checkbox.Item {
+				return []checkbox.Item{{ID: "branch", Label: prop.Str("Branch"), Children: []checkbox.Item{{ID: "a", Label: prop.Str("Alpha"), Checked: v}}}}
+			}
+			items := ui.NewSignalFunc(tree(a), nil)
+			calls := 0
+			h := testkit.New(t, func() {
+				checkbox.Group(items, checkbox.CheckboxGroupOptions{Label: prop.Str("All"), OnChange: func() { calls++ }})
+			})
+			p := h.MustAccessByRole(ui.RoleCheckBox, label).Bounds.Center()
+			press := func() { h.Press(p, 0) }
+			release := func() { h.Release(p) }
+			if label == "Branch" {
+				h.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyTab)
+				press = func() { h.KeyPress(0, ui.KeySpace) }
+				release = func() { h.KeyRelease(0, ui.KeySpace) }
+			}
+			press()
+			items.Set(tree(b))
+			h.Frame()
+			release()
+			if a.Peek() || b.Peek() || calls != 0 {
+				t.Fatalf("replacement changed selection %v %v, calls %d", a.Peek(), b.Peek(), calls)
+			}
+			press()
+			items.Set(tree(b))
+			h.Frame()
+			release()
+			if !b.Peek() || calls != 1 {
+				t.Fatal("equivalent publication blocked selection")
+			}
+		})
+	}
+}
+
 func TestGroupRetainsStaticChildren(t *testing.T) {
 	a, b := ui.NewSignal(false), ui.NewSignal(false)
 	children := []checkbox.Item{{ID: "a", Label: prop.Str("Alpha"), Checked: a}}

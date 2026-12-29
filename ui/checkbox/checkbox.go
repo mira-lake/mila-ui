@@ -94,10 +94,10 @@ func Checkbox(checked *ui.Signal[bool], o Options) ui.Element {
 // an unavailable, non-focusable unchecked control.
 func TriState(state *ui.Signal[ui.CheckState], o Options) ui.Element {
 	if state == nil {
-		el, _ := buildCheckboxState(nil, true, o)
+		el, _ := buildCheckboxState(nil, true, o, nil)
 		return el
 	}
-	el, _ := buildCheckboxState(state, false, o)
+	el, _ := buildCheckboxState(state, false, o, nil)
 	return el
 }
 
@@ -150,11 +150,11 @@ func buildCheckboxBool(checked ui.Reader[bool], o Options, iconCfg *iconGlyphCon
 		stateReader,
 		!writable,
 		o,
-		iconCfg,
+		iconCfg, nil,
 	)
 }
 
-func buildCheckboxState(state ui.Reader[ui.CheckState], forceUnavailable bool, o Options) (ui.Element, func() bool) {
+func buildCheckboxState(state ui.Reader[ui.CheckState], forceUnavailable bool, o Options, capture func() func() bool) (ui.Element, func() bool) {
 	nilBinding := readers.IsNil(state)
 	unavail := forceUnavailable || nilBinding
 	var stateReader ui.Reader[ui.CheckState]
@@ -171,7 +171,7 @@ func buildCheckboxState(state ui.Reader[ui.CheckState], forceUnavailable bool, o
 		stateReader,
 		unavail,
 		o,
-		nil,
+		nil, capture,
 	)
 }
 
@@ -223,6 +223,7 @@ func buildCheckbox(
 	forceUnavailable bool,
 	o Options,
 	iconCfg *iconGlyphConfig,
+	capture func() func() bool,
 ) (ui.Element, func() bool) {
 	hovered := ui.NewSignal(false).OwnedWrite()
 	pressed := ui.NewSignal(false).OwnedWrite()
@@ -249,7 +250,7 @@ func buildCheckbox(
 		effDis = choiceinput.Static(true)
 	} else {
 		effDis = paintutil.EffectiveDisabled(e)
-		consumeBlocked = mount.GuardSelfRelease(e)
+		consumeBlocked = mount.GuardTargetRelease(e, capture)
 		mount.ObservePress(e, pressed.Set)
 	}
 	e.DimDisabled(false)

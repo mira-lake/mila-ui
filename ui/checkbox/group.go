@@ -2,6 +2,7 @@ package checkbox
 
 import (
 	"slices"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -71,25 +72,41 @@ func cloneItems(items []Item) []Item {
 	return out
 }
 
-func itemDisabled(item Item, tracked bool) bool {
-	if item.Disabled == nil {
-		return false
-	}
-	if tracked {
-		return item.Disabled()
-	}
-	return ui.Untrack(item.Disabled)
+type groupLeaf struct {
+	path   string
+	signal *ui.Signal[bool]
 }
 
-func appendEligibleLeaves(dst []*ui.Signal[bool], items []Item, tracked bool) []*ui.Signal[bool] {
+func sameTargets(a, b []groupLeaf) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	if slices.Equal(a, b) {
+		return true
+	}
+	byPath := make(map[string]*ui.Signal[bool], len(a))
+	for _, leaf := range a {
+		byPath[leaf.path] = leaf.signal
+	}
+	for _, leaf := range b {
+		if byPath[leaf.path] != leaf.signal {
+			return false
+		}
+	}
+	return true
+}
+
+func appendEligibleLeaves(dst []groupLeaf, items []Item, prefix string) []groupLeaf {
 	for _, item := range items {
-		if itemDisabled(item, tracked) {
+		if prop.ReadBool(item.Disabled) {
 			continue
 		}
+		// Length prefixes keep IDs containing separators unambiguous.
+		path := prefix + strconv.Itoa(len(item.ID)) + ":" + item.ID
 		if len(item.Children) > 0 {
-			dst = appendEligibleLeaves(dst, item.Children, tracked)
+			dst = appendEligibleLeaves(dst, item.Children, path)
 		} else if sig, ok := item.Checked.(*ui.Signal[bool]); ok && sig != nil {
-			dst = append(dst, sig)
+			dst = append(dst, groupLeaf{path, sig})
 		}
 	}
 	return dst
@@ -108,31 +125,18 @@ func hasLiveItemDisabled(items []Item) bool {
 }
 
 func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions) ui.Element {
-	liveList := list.Live != nil
-	readItems := func() []Item {
-		if liveList {
-			return list.Live()
-		}
-		return list.Static
-	}
-	peekItems := func() []Item {
-		if liveList {
-			return readers.UntrackValue(list.Live)
-		}
-		return list.Static
-	}
-
-	itemsDynamic := liveList || hasLiveItemDisabled(list.Static)
+	readItems := list.Getter()
+	itemsDynamic := list.Live != nil || hasLiveItemDisabled(list.Static)
 	var (
-		staticLeaves []*ui.Signal[bool]
-		leavesMemo   *ui.Memo[[]*ui.Signal[bool]]
+		staticLeaves []groupLeaf
+		leavesMemo   *ui.Memo[[]groupLeaf]
 	)
 	if itemsDynamic {
-		leavesMemo = ui.NewMemoFunc(func() []*ui.Signal[bool] {
-			return appendEligibleLeaves(nil, readItems(), true)
+		leavesMemo = ui.NewMemoFunc(func() []groupLeaf {
+			return appendEligibleLeaves(nil, readItems(), "")
 		}, nil)
 	} else {
-		staticLeaves = appendEligibleLeaves(nil, list.Static, false)
+		staticLeaves = appendEligibleLeaves(nil, list.Static, "")
 	}
 
 	// Disabling this group gates input without changing its aggregate display.
@@ -147,8 +151,8 @@ func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions) ui.Elem
 				return uint8(ui.CheckOff)
 			}
 			count := 0
-			for _, sig := range leaves {
-				if sig.Get() {
+			for _, leaf := range leaves {
+				if leaf.signal.Get() {
 					count++
 				}
 			}
@@ -173,7 +177,7 @@ func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions) ui.Elem
 	}
 
 	group.Children(func() {
-		mountSelectAllBox(aggregateReader, leavesMemo, staticLeaves, itemsDynamic, peekItems, o)
+		mountSelectAllBox(aggregateReader, leavesMemo, staticLeaves, o)
 		mountGroupChoices(list, o)
 	})
 
@@ -182,18 +186,23 @@ func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions) ui.Elem
 
 func mountSelectAllBox(
 	aggregateReader ui.Reader[ui.CheckState],
-	leavesMemo *ui.Memo[[]*ui.Signal[bool]],
-	staticLeaves []*ui.Signal[bool],
-	itemsDynamic bool,
-	peekItems func() []Item,
+	leavesMemo *ui.Memo[[]groupLeaf],
+	staticLeaves []groupLeaf,
 	o CheckboxGroupOptions,
 ) {
+	var capture func() func() bool
+	if leavesMemo != nil {
+		capture = func() func() bool {
+			targets := leavesMemo.Peek()
+			return func() bool { return sameTargets(targets, leavesMemo.Peek()) }
+		}
+	}
 	allBox, allUnavailable := buildCheckboxState(aggregateReader, false, Options{
 		Label:       o.Label,
 		Description: o.Description,
 		Color:       o.Color,
-	})
-	if itemsDynamic {
+	}, capture)
+	if leavesMemo != nil {
 		allBox.Disabled(func() bool { return len(leavesMemo.Get()) == 0 })
 	} else if len(staticLeaves) == 0 {
 		allBox.Disabled(true)
@@ -202,13 +211,16 @@ func mountSelectAllBox(
 		if allUnavailable() || aggregateReader == nil {
 			return
 		}
-		leaves := appendEligibleLeaves(nil, peekItems(), false)
+		leaves := staticLeaves
+		if leavesMemo != nil {
+			leaves = leavesMemo.Peek()
+		}
 		if len(leaves) == 0 {
 			return
 		}
 		nextChecked := aggregateReader.Peek() != ui.CheckOn
-		for _, sig := range leaves {
-			sig.Set(nextChecked)
+		for _, leaf := range leaves {
+			leaf.signal.Set(nextChecked)
 		}
 		if o.OnChange != nil {
 			o.OnChange()

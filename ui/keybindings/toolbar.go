@@ -82,16 +82,7 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[*fil
 					if narrow {
 						resetBtn.Style(s.Width(28), s.Height(28)).Tooltip(resetLabel)
 					}
-					bindButtonClick(resetBtn, env, nil, func() {
-						if env.o.OnResetAll == nil {
-							return
-						}
-						st.CancelAll()
-						env.o.OnResetAll()
-						if st.searchEl.Valid() {
-							st.searchEl.Focus()
-						}
-					})
+					bindResetAll(resetBtn, env, st, &st.searchEl)
 				})
 			})
 		})

@@ -328,16 +328,7 @@ func renderJSONDialog(env *panelEnv, st *State) {
 					Variant: button.Quiet,
 				},
 			}).Disabled(env.effDisabled.Get)
-			bindButtonClick(resetBtn, env, nil, func() {
-				if env.o.OnResetAll == nil {
-					return
-				}
-				st.CancelAll()
-				env.o.OnResetAll()
-				if st.jsonCloseEl.Valid() {
-					st.jsonCloseEl.Focus()
-				}
-			})
+			bindResetAll(resetBtn, env, st, &st.jsonCloseEl)
 		})
 
 		button.CopyButton(

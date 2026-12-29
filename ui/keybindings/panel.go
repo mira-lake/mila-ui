@@ -79,6 +79,45 @@ func bindButtonClick(btn ui.Element, env *panelEnv, blocked func() bool, run fun
 	bindPanelAction(btn, env, blocked, nil, run)
 }
 
+func sameResetTargets(before, after *dataMeta) bool {
+	if before == after {
+		return true
+	}
+	if before.modifiedCount != after.modifiedCount {
+		return false
+	}
+	for key, row := range before.rows {
+		prev := row.item
+		if !prev.IsModified() {
+			continue
+		}
+		current := after.rows[key]
+		if current == nil {
+			return false
+		}
+		next := current.item
+		if prev.ID != next.ID || prev.Custom != next.Custom ||
+			prev.Scope != next.Scope || prev.DefaultScope != next.DefaultScope ||
+			!prev.Chord.Equal(next.Chord) || !prev.Default.Equal(next.Default) {
+			return false
+		}
+	}
+	return true
+}
+
+func bindResetAll(btn ui.Element, env *panelEnv, st *State, returnFocus *ui.Element) {
+	bindPanelAction(btn, env, nil, func() func() bool {
+		before := env.meta.Peek()
+		return func() bool { return sameResetTargets(before, env.meta.Peek()) }
+	}, func() {
+		st.CancelAll()
+		env.o.OnResetAll()
+		if returnFocus.Valid() {
+			returnFocus.Focus()
+		}
+	})
+}
+
 func bindPanelAction(btn ui.Element, env *panelEnv, blocked func() bool, capture func() func() bool, run func()) {
 	isBlocked := func() bool {
 		if !btn.Valid() || env.disabledNow() {

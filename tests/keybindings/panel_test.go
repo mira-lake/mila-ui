@@ -1139,3 +1139,36 @@ func TestHeaderResetOptionsFormattingAndStaticScopePill(t *testing.T) {
 		t.Fatal("custom Options.FormatJSON output not rendered in JSON dialog")
 	}
 }
+
+func TestResetAllReleaseAfterReplacement(t *testing.T) {
+	for _, entry := range []string{"toolbar", "dialog"} {
+		t.Run(entry, func(t *testing.T) {
+			host := newTestHost()
+			defer host.state.Reset()
+			host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+			host.sync()
+			h := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(2)
+			if entry == "dialog" {
+				clickControl(t, h, ui.RoleButton, "Open keybindings JSON")
+			}
+			p := h.MustAccessByRole(ui.RoleButton, "Reset modified").Bounds.Center()
+			h.Press(p, 0)
+			host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyL)
+			host.sync()
+			h.Frame()
+			h.Release(p)
+			if host.resetAllCalls != 0 {
+				t.Fatal("reset applied to replacement")
+			}
+			h.Press(p, 0)
+			host.sync()
+			h.Frame()
+			h.Release(p)
+			if host.resetAllCalls != 1 {
+				t.Fatal("equivalent publication blocked reset")
+			}
+		})
+	}
+}
