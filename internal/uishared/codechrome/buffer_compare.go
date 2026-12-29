@@ -59,8 +59,12 @@ func SnapshotsEqual(current, before editor.Snapshot) bool {
 	if current.Len() != before.Len() {
 		return false
 	}
-	offset := 0
-	current.Chunks(0, current.Len(), func(chunk string) bool {
+	return equalRange(current, 0, before, 0, current.Len())
+}
+
+func equalRange(current editor.Snapshot, start int, before editor.Snapshot, offset, length int) bool {
+	end := offset + length
+	current.Chunks(start, start+length, func(chunk string) bool {
 		before.Chunks(offset, offset+len(chunk), func(part string) bool {
 			if !strings.HasPrefix(chunk, part) {
 				return false
@@ -71,5 +75,5 @@ func SnapshotsEqual(current, before editor.Snapshot) bool {
 		})
 		return len(chunk) == 0
 	})
-	return offset == current.Len()
+	return offset == end
 }

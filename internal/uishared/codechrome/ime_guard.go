@@ -38,12 +38,13 @@ type CompositionGuard struct {
 // Source editors store provisional text in the live buffer. Snapshot keeps
 // the original text without copying it on every input method update.
 type editorComposition struct {
-	buffer  *editor.Buffer
-	before  editor.Snapshot
-	state   *editor.State
-	version uint64
-	pending bool
-	ending  bool
+	buffer       *editor.Buffer
+	before       editor.Snapshot
+	state        *editor.State
+	version      uint64
+	pending      bool
+	reconversion string
+	ending       bool
 }
 
 // Active reports whether an IME composition is currently active on the watched editor.
@@ -148,6 +149,31 @@ func (g *CompositionGuard) DeferredLocale(c *ui.Context) *ui.Signal[string] {
 	return applied
 }
 
+// A read-only watcher may run before the composition watcher. Settle
+// each native update once, even when cancellation observes it first.
+func (m *editorComposition) settle() {
+	if !m.pending || !ui.Untrack(m.state.Composing) {
+		return
+	}
+	m.pending = false
+	if m.buffer.Version() != m.version+1 {
+		return
+	}
+	if text := m.reconversion; text != "" {
+		// The IME can replace a different range from the selected text.
+		// Only count a change at the actual mark, not an incidental host edit.
+		start, end, ok := m.state.MarkedRange()
+		after := m.buffer.Snapshot()
+		oldEnd := end + m.before.Len() - after.Len()
+		if !ok || oldEnd < start || end-start != len(text) || after.Slice(start, end) != text ||
+			!equalRange(after, 0, m.before, 0, start) ||
+			!equalRange(after, end, m.before, oldEnd, after.Len()-end) {
+			return
+		}
+	}
+	m.version++
+}
+
 // DiscardComposition clears the mark and undoes an isolated preedit.
 // An owner with its own version tracking can supply its undo operation.
 func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
@@ -157,6 +183,7 @@ func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
 	}
 	m := g.marked
 	b := m.buffer
+	m.settle()
 	// Ambiguous cancellation may leave preedit letters in the text.
 	// Never reconstruct ranges across host edits or change their history.
 	if !m.ending && m.version != m.before.Version() && m.version == b.Version() && !b.CanRedo() {
@@ -167,7 +194,9 @@ func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
 		}
 		// Keep the guard active through both steps so observers never
 		// publish a tentative undo of a different history group.
-		if b.CanRedo() && m.edited() {
+		// A line ending conversion also applies to undo history. It
+		// survives a correct undo and still needs to be published.
+		if b.CanRedo() && !SnapshotsEqual(b.Snapshot(), m.before) {
 			b.Redo()
 		}
 	}
@@ -289,11 +318,8 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 		if !current(m) {
 			return
 		}
-		if marked && m.pending {
-			m.pending = false
-			if m.buffer.Version() == m.version+1 {
-				m.version++
-			}
+		if marked {
+			m.settle()
 		}
 		if was && !marked {
 			end()
@@ -337,18 +363,22 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 			}
 		}
 		m := g.marked
+		m.settle()
+		m.reconversion = ""
 		m.pending = m.buffer.Version() == m.version
 		if m.pending && m.version == m.before.Version() {
 			// A reconversion can leave the selection unchanged. Even a
 			// named undo step in that event could belong to the host.
 			text := strings.ReplaceAll(strings.ReplaceAll(ev.Text, "\r\n", "\n"), "\r", "\n")
 			if a, b, ok := st.MarkedRange(); ok {
-				m.pending = m.before.Slice(a, b) != text
+				if m.before.Slice(a, b) == text {
+					m.reconversion = text
+				}
 			} else {
-				m.pending = false
+				m.reconversion = text
 				for _, sel := range st.Selections() {
 					if sel.End()-sel.Start() != len(text) || m.before.Slice(sel.Start(), sel.End()) != text {
-						m.pending = true
+						m.reconversion = ""
 						break
 					}
 				}

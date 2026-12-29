@@ -2,6 +2,7 @@ package codechrome
 
 import (
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -686,5 +687,57 @@ func TestMarkReplacementResumesLocaleAndEdits(t *testing.T) {
 	tt.Frame()
 	if latest != "three" {
 		t.Errorf("last edit %q", latest)
+	}
+}
+
+func TestDiscardNativeReplacement(t *testing.T) {
+	for _, mode := range []string{"limit", "range", "endings"} {
+		t.Run(mode, func(t *testing.T) {
+			source, want := "abc", "abc"
+			if mode == "endings" {
+				source, want = "a\r\nb\r\nc", "a\nb\nc"
+			}
+			b := editor.NewBuffer(source)
+			st := editor.State{Buffer: b}
+			var g CompositionGuard
+			g.Reset(b)
+			var el ui.Element
+			ro := ui.NewSignal(false)
+			var changes []string
+			tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+				el = editor.View(&st).Style(s.Size(s.Fill))
+				g.WatchReadOnly(&st, func() bool { st.Version(); return ro.Get() || mode == "limit" && b.Len() > 3 })
+				g.WatchCode(&st, el, nil, func(b *editor.Buffer, edited bool) {
+					if edited {
+						changes = append(changes, b.String())
+					}
+				})
+			})
+			tt.Frame()
+			el.Focus()
+			st.Select(0, 1)
+			tt.Frame()
+			if mode == "range" {
+				tt.TextInputState().Client.SetMarkedText(&ui.TextInputRange{Start: 1, End: 2}, "a", ui.TextInputRange{Start: 1, End: 1})
+			} else {
+				tt.Compose("ni", 2)
+			}
+			tt.Frame()
+			if mode == "endings" {
+				b.SetLineEnding("\n")
+			}
+			if mode != "limit" {
+				ro.Set(true)
+			}
+			tt.Frame()
+			tt.Frame()
+			var expected []string
+			if mode == "endings" {
+				expected = []string{want}
+			}
+			if b.String() != want || g.Active() || !slices.Equal(changes, expected) {
+				t.Fatalf("buffer %q changes %q active %t", b.String(), changes, g.Active())
+			}
+		})
 	}
 }

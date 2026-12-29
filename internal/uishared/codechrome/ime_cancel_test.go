@@ -134,6 +134,9 @@ func TestCancelNativeMark(t *testing.T) {
 			switch tc.action {
 			case "crlf", "cr", "multi", "redo":
 				want = tc.original
+			case "endings":
+				// Conversion also applies to text restored from undo history.
+				want = "a\nb\nc\n"
 			case "commit":
 				want = tc.original + "你"
 			}
