@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -52,21 +51,14 @@ func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func
 	var spaceCanceled bool
 	var released, doubleTap, local bool
 	var release ui.Point
-	// Blur can commit another selection before PointerPress. A focus
-	// change alone must not cancel an otherwise unchanged tag action.
-	mount.ObserveRelease(btn, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-			primary = generation()
-		}
-	})
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			released, doubleTap = false, false
+			released, doubleTap, primary = false, false, 0
 			if ev.Button != 0 || rt.blocked() {
-				primary = 0
 				return
 			}
+			primary = generation()
 			var press ui.Point
 			press, local = rt.tapPoint(ev.Window)
 			doubleTap = local && rt.repeatTap(btn, press)
