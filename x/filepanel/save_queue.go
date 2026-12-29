@@ -14,7 +14,7 @@ import (
 // other instances and direct writes. Requests during a write coalesce into one
 // follow-up. If the write fails, a different queued draft can still be sent
 // against the unchanged base unless an external revision intervenes.
-// After leaving a Panel document, only auto-save can send a follow-up.
+// An explicit request takes precedence over any queued auto-save.
 // Publish snapshots in order when possible. They may precede or follow complete.
 type SaveRequest struct {
 	// ID increases with each attempt within one State or ViewState, even across Reset.
@@ -90,8 +90,8 @@ type saveIntent uint8
 
 const (
 	noSave saveIntent = iota
-	explicitSave
 	automaticSave
+	explicitSave
 )
 
 type saveFlight struct {
@@ -257,7 +257,7 @@ func (p *savePipeline) submit(key docSyncKey, intent saveIntent, send func(SaveR
 	}
 	p.cancelAutoSave()
 	if f := q.flight; f != nil {
-		f.queued = intent
+		f.queued = max(f.queued, intent)
 		return
 	}
 	a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(key.kind) })
@@ -308,12 +308,9 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 			return
 		}
 		p.observe(q, doc, false)
-		followUp := send
-		if !p.view {
-			followUp = nil
-			if f.queued != noSave && p.followUp != nil {
-				followUp = p.followUp(doc, f.queued)
-			}
+		var followUp saveHandler
+		if f.queued != noSave && p.followUp != nil {
+			followUp = p.followUp(doc, f.queued)
 		}
 		p.finish(q, revision, err, followUp)
 	})

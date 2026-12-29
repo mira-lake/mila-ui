@@ -22,6 +22,8 @@ type saveWindow struct {
 	requests []filepanel.SaveRequest
 	replies  []func(string, error)
 	dirty    bool
+	prefs    *filepanel.Prefs
+	ro       *ui.Signal[bool]
 }
 
 func newSaveWindow(t *testing.T, standalone, auto bool) *saveWindow {
@@ -47,6 +49,7 @@ func openFileWindow(t *testing.T, standalone, auto bool, doc *filepanel.Document
 	}
 	w.data = ui.NewSignal(&filepanel.Data{Document: w.doc.Peek()})
 	prefs := &filepanel.Prefs{TreeClosed: true, AutoSave: auto}
+	w.prefs, w.ro = prefs, ui.NewSignal(false)
 	save := func(req filepanel.SaveRequest, done func(string, error)) {
 		w.requests = append(w.requests, req)
 		w.replies = append(w.replies, done)
@@ -59,7 +62,7 @@ func openFileWindow(t *testing.T, standalone, auto bool, doc *filepanel.Document
 		}
 		ui.Watch(w.view.HasUnsavedChanges, func(dirty, _ bool) { w.dirty = dirty })
 		ui.Show(w.visible.Get, func() {
-			filepanel.View(&w.view, w.doc, filepanel.ViewOptions{RootPath: w.root.Get, ScopeKey: "workspace", RetainOnUnmount: true, Prefs: prefs, OnSave: save})
+			filepanel.View(&w.view, w.doc, filepanel.ViewOptions{RootPath: w.root.Get, ScopeKey: "workspace", RetainOnUnmount: true, ReadOnly: w.ro.Get, Prefs: prefs, OnSave: save})
 		})
 	}, 760, 560)
 	w.SetLocale("en")

@@ -12,42 +12,53 @@ import (
 
 type sessionWindow struct {
 	*saveWindow
-	prefs   *filepanel.Prefs
-	ro      *ui.Signal[bool]
 	draft   func() string
 	onDraft func()
 }
 
 func openSession(t *testing.T, path string, auto bool) *sessionWindow {
 	t.Helper()
+	w := mountSession(t, path, auto, 760)
+	w.save()
+	w.expectWrites(t, 1, "1", "B")
+	return w
+}
+
+func mountSession(t *testing.T, path string, auto bool, width float32) *sessionWindow {
+	t.Helper()
 	doc := &filepanel.Document{Path: path, Revision: "1", Content: "A"}
-	w := &sessionWindow{saveWindow: &saveWindow{doc: ui.NewSignal(doc), data: ui.NewSignal(&filepanel.Data{Document: doc})}, prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: auto, DisablePreview: true}, ro: ui.NewSignal(false)}
+	w := &sessionWindow{saveWindow: &saveWindow{
+		visible: ui.NewSignal(true), doc: ui.NewSignal(doc),
+		data:  ui.NewSignal(&filepanel.Data{Document: doc}),
+		prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: auto, DisablePreview: true},
+		ro:    ui.NewSignal(false),
+	}}
 	if path == "doc.md" {
 		w.panel.Markdown.SetMode(markdowneditor.ModeSource)
 	}
 	w.Tester = panelTester(t, func() {
 		w.ctx = ui.Current()
-		filepanel.Panel(&w.panel, w.data, filepanel.Options{Width: 760, Prefs: w.prefs, ReadOnly: w.ro.Get,
-			OnDraftChange: func(p string, read func() string) {
-				if p == path {
-					w.draft = read
-					if w.onDraft != nil {
-						w.onDraft()
+		ui.Show(w.visible.Get, func() {
+			filepanel.Panel(&w.panel, w.data, filepanel.Options{Width: width, Prefs: w.prefs, ReadOnly: w.ro.Get,
+				OnDraftChange: func(p string, read func() string) {
+					if p == path {
+						w.draft = read
+						if w.onDraft != nil {
+							w.onDraft()
+						}
 					}
-				}
-			},
-			OnSave: func(req filepanel.SaveRequest, done func(string, error)) {
-				w.requests = append(w.requests, req)
-				w.replies = append(w.replies, done)
-			},
+				},
+				OnSave: func(req filepanel.SaveRequest, done func(string, error)) {
+					w.requests = append(w.requests, req)
+					w.replies = append(w.replies, done)
+				},
+			})
 		})
-	}, 760, 560)
+	}, width, 560)
 	w.SetLocale("en")
 	w.Frame()
 	clickEditorBody(t, w.Tester, path)
 	w.replace("B")
-	w.save()
-	w.expectWrites(t, 1, "1", "B")
 	return w
 }
 

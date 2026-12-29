@@ -118,7 +118,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	_, disabledNow := mount.ObserveHostDisabled(root)
 	gate := overlay.TrackAvailability(root, readers.FlagOf(disabledNow), nil)
 	state.reveal.bindHost(c, theme.TokensOf(), gate)
-	state.save.bindHost(gate, &state.updates, false, func(key docSyncKey) (*Document, bool) {
+	state.save.bindHost(gate, &state.updates, false, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey) (*Document, bool) {
 		d := panelchrome.PeekPtr(data)
 		if d == nil || state.documentRoot != d.RootPath {
 			return nil, false
@@ -130,15 +130,6 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	})
 	state.save.watchMarkdown(&state.Markdown, func() bool { return state.inputPending() })
 	state.save.onSaved = o.OnDraftChange
-	state.save.followUp = func(doc *Document, intent saveIntent) saveHandler {
-		if intent == automaticSave && !prefs.AutoSave || readers.PeekBool(o.ReadOnly) || state.save.unavailable() {
-			return nil
-		}
-		if doc != nil && (!doc.ready() || doc.ReadOnly) {
-			return nil
-		}
-		return o.OnSave
-	}
 	ui.OnCleanup(func() {
 		if state.rootHandle == root {
 			state.rootHandle = ui.Element{}

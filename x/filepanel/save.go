@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const filesAutoSaveDelay = 780 * time.Millisecond
@@ -59,21 +60,30 @@ type savePipeline struct {
 	lastAutoSave bool
 }
 
-func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, view bool, source func(docSyncKey) (*Document, bool)) {
+func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, view bool, prefs *Prefs, readOnly prop.Bool, send saveHandler, source func(docSyncKey) (*Document, bool)) {
 	p.updates = updates
 	p.view, p.source = view, source
 	p.gate = gate
+	p.followUp = func(doc *Document, intent saveIntent) saveHandler {
+		if readers.PeekBool(readOnly) || doc != nil && (!doc.ready() || doc.ReadOnly) {
+			return nil
+		}
+		if intent == automaticSave && (p.gate == nil || !prefs.AutoSave || p.unavailable()) {
+			return nil
+		}
+		return send
+	}
 	ui.OnCleanup(func() {
 		if p.gate == gate {
 			p.gate = nil
 			p.releaseDetached()
-			p.onSaved, p.followUp = nil, nil
+			p.onSaved = nil
 		}
 	})
 }
 
 // A retained tab can receive a write result between mounts. Keep only its
-// source check and dirty notification until the last pending request settles.
+// write policy and dirty notification until the last pending request settles.
 func (p *savePipeline) releaseDetached() {
 	if p.gate != nil || p.queue != nil && p.queue.flight != nil {
 		return
@@ -83,7 +93,7 @@ func (p *savePipeline) releaseDetached() {
 			return
 		}
 	}
-	p.source, p.updates = nil, nil
+	p.source, p.updates, p.followUp = nil, nil, nil
 }
 
 func (p *savePipeline) unavailable() bool {

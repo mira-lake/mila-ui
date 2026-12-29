@@ -362,9 +362,9 @@ type Options struct {
 	// usual auto-save delay. Publish snapshots before or after complete.
 	// Recent versions are ignored as echoes. Use fresh identifiers even
 	// for rollbacks. Do not use content hashes.
-	// After a tab switch only enabled auto-save can send a follow-up
-	// while the panel is writable and visible. Otherwise the draft stays
-	// in State. An external revision reloads the Panel document.
+	// A queued explicit save survives tab switches and disabling auto-save.
+	// Automatic follow-ups require a visible, writable panel with auto-save
+	// enabled. An external revision reloads the Panel document.
 	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnReadDir forwards lazy directory expansion requests from the embedded FileTree.
 	OnReadDir func(filetree.FileTreeRead)
@@ -494,10 +494,9 @@ func (s *State) detach() {
 	defer s.save.end()
 	s.releasePanel()
 	s.save.lastAutoSave = false
-	// A receipt can still confirm the submitted text, but the old host
-	// must not receive another write after unmount.
+	// Only explicit requests survive the end of this mount.
 	for _, q := range s.save.paths {
-		if q.flight != nil {
+		if q.flight != nil && q.flight.queued == automaticSave {
 			q.flight.queued = noSave
 		}
 	}

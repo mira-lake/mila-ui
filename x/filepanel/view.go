@@ -701,8 +701,8 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		if kind == KindMarkdown {
 			dirty = ui.Untrack(func() bool { return state.Markdown.Dirty() })
 		}
-		if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) {
-			state.saveDocument(&o, key)
+		if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) && state.ownsDocument(&o, key) {
+			state.save.submit(key, automaticSave, o.OnSave)
 		}
 	}
 
@@ -710,7 +710,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	gate := overlay.TrackAvailability(root, nil, nil)
 	state.reveal.bindHost(c, tokens, gate)
 	rootPath, scope := o.RootPath, o.ScopeKey
-	state.save.bindHost(gate, &state.updates, true, func(key docSyncKey) (*Document, bool) {
+	state.save.bindHost(gate, &state.updates, true, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey) (*Document, bool) {
 		d := panelchrome.PeekPtr(doc)
 		return d, state.scopeKey == scope && state.documentRoot == readers.PeekText(rootPath) && (d == nil || key.matchesDocument(d))
 	})

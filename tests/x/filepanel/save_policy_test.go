@@ -175,3 +175,63 @@ func TestPanelQueuedWriteUsesCurrentMount(t *testing.T) {
 		t.Fatalf("write hosts %v", hosts)
 	}
 }
+
+func TestExplicitSaveKeepsPriority(t *testing.T) {
+	for _, mode := range []string{"timer", "leave", "leave-auto", "unmount"} {
+		t.Run(mode, func(t *testing.T) {
+			w := openSession(t, "doc.go", mode != "leave")
+			w.replace("BC")
+			w.save()
+			w.Type("D")
+			switch mode {
+			case "timer":
+				w.Advance(time.Second)
+			case "unmount":
+				w.visible.Set(false)
+			default:
+				w.leaveDocument()
+			}
+			w.prefs.AutoSave = false
+			w.panel.Refresh()
+			w.Frame()
+			w.replies[0]("2", nil)
+			w.expectWrites(t, 2, "2", "BCD")
+			if w.requests[1].Path != "doc.go" {
+				t.Fatalf("saved %q", w.requests[1].Path)
+			}
+		})
+	}
+}
+
+func TestViewQueuedSavePolicy(t *testing.T) {
+	for _, mode := range []string{"read-only", "hidden", "off", "manual", "unmounted"} {
+		t.Run(mode, func(t *testing.T) {
+			w := newSaveWindow(t, true, true)
+			w.Advance(time.Second)
+			w.expectWrites(t, 1, "1", "B")
+			w.replace("BC")
+			w.Advance(time.Second)
+			switch mode {
+			case "read-only":
+				w.ro.Set(true)
+			case "hidden":
+				w.SetWindowHidden(true)
+			case "unmounted":
+				w.visible.Set(false)
+			default:
+				if mode == "manual" {
+					w.save()
+				}
+				w.prefs.AutoSave = false
+				w.view.Refresh()
+			}
+			w.Frame()
+			w.replies[0]("2", nil)
+			if mode == "manual" {
+				w.expectWrites(t, 2, "2", "BC")
+			} else {
+				w.expectWrites(t, 1, "1", "B")
+			}
+		})
+	}
+}
