@@ -231,3 +231,33 @@ func TestEditorPanelFocusAfterUpdate(t *testing.T) {
 		})
 	}
 }
+
+func TestEditorDisabledToolReturnsKeyboardFocus(t *testing.T) {
+	for _, name := range []string{"Undo edit", "Redo edit", "Save edited text"} {
+		t.Run(name, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer("text")}
+			rev := ui.NewSignal(uint64(0))
+			var input ui.Element
+			h := testkit.New(t, func() {
+				input = codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, Revision: rev.Get, OnSave: func() { st.Buffer.MarkSaved(); rev.Set(1) }})
+			}, testkit.WithSize(720, 480))
+			h.SetLocale("en")
+			h.Frame()
+			input.Focus()
+			h.Type("x")
+			if name == "Redo edit" {
+				h.Key(ui.Cmd, ui.KeyZ)
+			}
+			h.Frame()
+			if err := h.Focus(name); err != nil {
+				t.Fatal(err)
+			}
+			h.Key(0, ui.KeyEnter)
+			h.SettleFrames(3)
+			assertButtonDisabled(t, h, name, true)
+			if !st.Focused() {
+				t.Error("disabled tool lost keyboard focus")
+			}
+		})
+	}
+}

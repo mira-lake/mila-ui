@@ -76,7 +76,11 @@ func (v *view) tool(labelKey string, glyph *ui.SVG, disabled func() bool, run fu
 	allow := v.allowTool(b)
 	return b.OnClick(func() {
 		if allow() && (disabled == nil || !ui.Untrack(disabled)) {
+			focused := disabled != nil && b.Focused()
 			run()
+			if focused && b.Valid() && ui.Untrack(disabled) {
+				v.restoreLostFocus(v.input)
+			}
 		}
 	})
 }
