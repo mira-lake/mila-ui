@@ -480,6 +480,9 @@ func (v *view) endComposition(restoreFocus bool) {
 	if (!swapped && !ui.Untrack(v.st.Composing)) || !ui.Untrack(v.input.Focused) {
 		return
 	}
+	if swapped {
+		v.clearMarkSnapshot()
+	}
 	mount.Blur(v.root)
 	if restoreFocus && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusTakesText() {
 		v.input.Focus(ui.FocusOptions{PreventScroll: true})

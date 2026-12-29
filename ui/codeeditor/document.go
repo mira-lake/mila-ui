@@ -138,6 +138,7 @@ type FileDocument struct {
 	dirty                                                      bool
 	crlf                                                       bool
 	lastLocation                                               FileLocation
+	lifecycle                                                  uint64
 	read                                                       FileRead
 	saving                                                     FileSave
 	closed                                                     bool
@@ -270,6 +271,7 @@ func (d *FileDocument) BeginRead() FileRead {
 	if d.closed || d.Code.Buffer == nil {
 		return FileRead{}
 	}
+	d.lifecycle++
 	d.read = FileRead{Ref: d.Ref, Request: fileRequestID.Add(1)}
 	return d.read
 }
@@ -279,6 +281,7 @@ func (d *FileDocument) CancelRead() {
 	if d == nil || d.closed {
 		return
 	}
+	d.lifecycle++
 	d.read = FileRead{}
 }
 
@@ -390,14 +393,15 @@ func (d *FileDocument) setDisk(s FileSnapshot) {
 // close this document, replace its buffers or begin a newer read.
 func (d *FileDocument) endInput() bool {
 	buf, code := d.Editor.Buffer, d.Code.Buffer
-	disk, conflict, read, saving := d.Disk, d.Conflict, d.read, d.saving
+	// A newer request can finish or be canceled during blur and leave
+	// the same disk contents. Display-only refreshes do not supersede it.
+	lifecycle := d.lifecycle
 	for st, v := range mounted {
 		if st.Buffer != buf {
 			continue
 		}
 		v.endComposition(false)
-		if d.closed || d.Disk != disk || d.Conflict != conflict ||
-			d.read != read || d.saving != saving || d.Editor.Buffer != buf || d.Code.Buffer != code {
+		if d.lifecycle != lifecycle || d.Editor.Buffer != buf || d.Code.Buffer != code {
 			return false
 		}
 	}
@@ -438,6 +442,7 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 	if d.closed || t.Request == 0 || t != d.read || t.Ref != d.Ref || s.Ref != d.Ref {
 		return false
 	}
+	d.lifecycle++
 	d.read = FileRead{}
 
 	if s.State == FileReadFailed {
@@ -486,6 +491,7 @@ func (d *FileDocument) BeginSave() (FileSave, bool) {
 	if !d.editableNow() || ui.Untrack(func() bool { return bufferComposing(&d.Editor) }) || !d.dirtyNow() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown || d.Conflict != nil {
 		return FileSave{}, false
 	}
+	d.lifecycle++
 	text := d.Editor.Buffer.String()
 	if !validFileText(text) {
 		d.Feedback = status.SaveFailed
@@ -517,6 +523,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 	if r.State == status.Confirmed && (r.Version == "" || r.Version == t.Version) {
 		return false
 	}
+	d.lifecycle++
 	defer d.Refresh()
 	d.Feedback = r.State
 	d.detailMessage = documentMessage{}
@@ -568,6 +575,7 @@ func (d *FileDocument) Discard() bool {
 	if d.closed || d.Code.Buffer == nil || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown {
 		return false
 	}
+	d.lifecycle++
 	s := d.Disk
 	if d.Conflict != nil {
 		s = *d.Conflict
@@ -590,6 +598,7 @@ func (d *FileDocument) Close() {
 	if d == nil || d.closed {
 		return
 	}
+	d.lifecycle++
 	d.closed = true
 	d.read = FileRead{}
 	d.saving = FileSave{}
