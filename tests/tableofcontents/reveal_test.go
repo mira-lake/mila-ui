@@ -543,3 +543,43 @@ func TestResetKeepsFocusedChapterVisible(t *testing.T) {
 		t.Fatal("reset scrolled away from the focused chapter")
 	}
 }
+
+func TestReaderResetDocument(t *testing.T) {
+	doc := func(name string) []tableofcontents.Item {
+		items := chapters(name)
+		items[19].ID = "summary"
+		return items
+	}
+	var state tableofcontents.State
+	var selected []string
+	items := ui.NewSignalFunc(doc("A"), slices.Equal)
+	h := testkit.New(t, func() {
+		r := tableofcontents.Reading{Y: 1900, Max: 1900, Height: 100}
+		tableofcontents.Navigation(&state, items.Get, r, tableofcontents.Options{
+			Height:     112,
+			OnNavigate: func(id string) { selected = append(selected, id) },
+		})
+	}, testkit.WithSize(280, 250), testkit.WithReduceMotion(true))
+
+	last := directoryButton(t, h, "A 19")
+	if last.Offscreen {
+		t.Fatal("first document did not reveal last heading")
+	}
+	h.MustClick("A 19")
+	selected = nil
+	h.Scroll(testkit.AccessCenter(last), 0, -1000)
+	h.Advance(3 * time.Second)
+	last = directoryButton(t, h, "A 19")
+	if !last.Offscreen || !last.Focused {
+		t.Fatal("expected focus on the scrolled-out heading")
+	}
+
+	state.Reset()
+	items.Set(doc("B"))
+	h.SettleFrames(4)
+	next := directoryButton(t, h, "B 19")
+	h.Key(0, ui.KeyEnter)
+	if !slices.Equal(selected, []string{"summary"}) || next.Current != ui.CurrentLocation || !next.Focused || next.Offscreen {
+		t.Fatalf("current=%v focused=%v offscreen=%v onNavigate=%v", next.Current, next.Focused, next.Offscreen, selected)
+	}
+}
