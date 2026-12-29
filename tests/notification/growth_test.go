@@ -313,3 +313,26 @@ func TestCollapsibleActionTucked(t *testing.T) {
 		t.Fatal("action dismissed the wrong card")
 	}
 }
+
+func TestExpandedStackRevealsNewNotice(t *testing.T) {
+	for _, placement := range []notification.Placement{notification.TopEnd, notification.BottomEnd} {
+		var state notification.State
+		h := testkit.New(t, func() { notification.Viewport(&state, notification.ViewportOptions{Placement: placement}) }, testkit.WithSize(640, 220))
+		for _, title := range []string{"First", "Second", "Latest"} {
+			n := notification.Notice{Title: title, Description: "Processing files", Duration: -1}
+			if title == "Latest" {
+				n.Duration = 0
+			} else {
+				n.Action = "Review"
+				n.OnAction = func() {}
+			}
+			state.Show(n)
+			h.Frame()
+			h.Advance(500 * time.Millisecond)
+		}
+		a := h.MustAccessByRole(ui.RoleStatus, "Latest")
+		if a.Offscreen || a.Bounds.Y < 0 || a.Bounds.Y+a.Bounds.H > 220 {
+			t.Errorf("placement %d latest bounds=%v", placement, a.Bounds)
+		}
+	}
+}

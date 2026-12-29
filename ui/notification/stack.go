@@ -267,8 +267,8 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 	if vp.firstSeen == nil {
 		vp.firstSeen = make(map[string]uint64, 8)
 	}
-	orderSeq, ok := vp.firstSeen[id]
-	if !ok {
+	orderSeq, seen := vp.firstSeen[id]
+	if !seen {
 		vp.nextSeq++
 		orderSeq = vp.nextSeq
 		vp.firstSeen[id] = orderSeq
@@ -334,6 +334,9 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 		vp.shrinking.Set(false)
 	}
 	vp.cardsSig.Set(cur)
+	if vp.stack == StackExpanded && !seen && len(cur) > 1 {
+		card.root.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+	}
 	return card
 }
 
