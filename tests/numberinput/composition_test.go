@@ -384,11 +384,12 @@ func TestNumberInputShiftEnterOverride(t *testing.T) {
 			var handled bool
 			changes, submits := 0, 0
 			h := testkit.New(t, func() {
-				numberinput.NumberInput(v, numberinput.NumberOptions{
+				ed := numberinput.NumberInput(v, numberinput.NumberOptions{
 					Label:    prop.Str("Qty"),
 					OnChange: func(string) { changes++ },
-				}).OnSubmit(func() { submits++ }).Element.OnKey(func(k ui.KeyEvent) bool {
-					if k.Key != ui.KeyEnter || k.Mods != ui.Shift {
+				}).OnSubmit(func() { submits++ })
+				ed.Element.OnKey(func(k ui.KeyEvent) bool {
+					if ed.Composing() || k.Key != ui.KeyEnter || k.Mods != ui.Shift {
 						return false
 					}
 					handled = true
