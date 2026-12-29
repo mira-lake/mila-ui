@@ -95,12 +95,21 @@ func (m *findMatcher) scan(s *editor.Snapshot, start, end, limit int) (count, of
 		return count < limit
 	}
 	if m.re != nil {
-		for _, loc := range m.re.FindAllStringIndex(s.Slice(start, end), maxFindResults) {
-			if loc[0] != loc[1] && !keep(start+loc[0], start+loc[1]) {
-				return count, start + loc[0]
+		// Empty and non-word matches can precede the requested rank. Grow
+		// the prefix only when filtering actually discarded a candidate.
+		text := s.Slice(start, end)
+		for skip, size := 0, min(limit, maxFindResults); ; {
+			matches := m.re.FindAllStringIndex(text, size)
+			for _, loc := range matches[skip:] {
+				if loc[0] != loc[1] && !keep(start+loc[0], start+loc[1]) {
+					return count, start + loc[0]
+				}
 			}
+			if len(matches) < size || size == maxFindResults {
+				return count, 0
+			}
+			skip, size = size, min(size*2, maxFindResults)
 		}
-		return count, 0
 	}
 	if end-start < len(m.literal) {
 		return 0, 0
@@ -134,9 +143,21 @@ func (v *viewer) keepFindLine(strip ui.Element, f *editor.FindBar) {
 	var start, end float64
 	var inset float32
 	var anchored bool
+	var search peerSearch
+	stop := func() {
+		if search.cancel != nil {
+			search.cancel()
+			search.cancel = nil
+		}
+	}
+	ui.OnCleanup(stop)
 	ui.AfterFrame(func() {
 		if !strip.Valid() || v.panels.stripID != strip.ID() || mounted[d] != v {
 			return
+		}
+		if search.cancel != nil && (d.FitContent || scroll != d.ScrollY() || height != d.ViewportHeight() ||
+			query != f.Query().Peek() || status != f.Status().Peek() || cursor != d.Cursor() || side != d.ActiveSide()) {
+			stop()
 		}
 		if d.FitContent {
 			// The outer scroller owns the view. Its content height is
@@ -167,16 +188,33 @@ func (v *viewer) keepFindLine(strip ui.Element, f *editor.FindBar) {
 		if current < 0 || current >= n {
 			return
 		}
-		var top, bottom float64
+		reveal := func(top, bottom float64) {
+			if bottom > top && top >= y && bottom <= y+previous && bottom > y+height && bottom-top <= height {
+				d.SetScrollY(bottom - height)
+				scroll = d.ScrollY()
+			}
+		}
 		if anchored || d.Layout == editor.DiffUnified {
-			top, bottom = v.rowBand(side, d.CursorPos().Line)
-		} else {
-			top, bottom = v.visibleFindBand(f, q, n, current, start, end)
+			reveal(v.rowBand(side, d.CursorPos().Line))
+			return
 		}
-		if bottom > top && top >= y && bottom <= y+previous && bottom > y+height && bottom-top <= height {
-			d.SetScrollY(bottom - height)
-			scroll = d.ScrollY()
+		var matcher findMatcher
+		if !matcher.prepare(q, f.Regexp().Peek(), f.CaseSensitive().Peek()) {
+			return
 		}
+		matcher.whole = f.WholeWord().Peek()
+		if matcher.re == nil {
+			reveal(v.visibleFindBand(f, &matcher, n, current, start, end))
+			return
+		}
+		stop()
+		search.start(v, f, matcher, current, func(side editor.DiffSide, line int) {
+			if strip.Valid() && v.panels.stripID == strip.ID() && v.live() && !d.Comparing() &&
+				d.ScrollY() == y && d.ViewportHeight() == height && d.Cursor() == pos && d.ActiveSide() == owner &&
+				f.Query().Peek() == q && f.Status().Peek() == s {
+				reveal(v.rowBand(side, line))
+			}
+		})
 	})
 }
 
@@ -208,13 +246,7 @@ func (v *viewer) shownEnd(side editor.DiffSide, i, count int, y float64) int {
 
 // Matches counts the old side first, but exposes no peer selection.
 // For literals keep the possible rows in the original viewport together.
-// Regular expressions require the complete unfolded runs in search order.
-func (v *viewer) visibleFindBand(f *editor.FindBar, query string, total, current int, start, end float64) (float64, float64) {
-	var matcher findMatcher
-	if !matcher.prepare(query, f.Regexp().Peek(), f.CaseSensitive().Peek()) {
-		return 0, 0
-	}
-	matcher.whole = f.WholeWord().Peek()
+func (v *viewer) visibleFindBand(f *editor.FindBar, matcher *findMatcher, total, current int, start, end float64) (float64, float64) {
 	d := v.d
 	type row struct {
 		top, bottom float64
@@ -235,14 +267,10 @@ func (v *viewer) visibleFindBand(f *editor.FindBar, query string, total, current
 			matcher.extra = lang.WordChars
 		}
 		count := snapshot.LineCount()
-		i, limit := 0, min(current+1, seen+maxFindResults)
-		if matcher.re == nil {
-			i = sort.Search(count, func(i int) bool { return d.LineTop(side, i) >= start })
-			limit = total
-		}
-		for i < count && seen < limit {
+		i := sort.Search(count, func(i int) bool { return d.LineTop(side, i) >= start })
+		for i < count && seen < total {
 			y := d.LineTop(side, i)
-			if matcher.re == nil && y >= end {
+			if y >= end {
 				break
 			}
 			next := d.LineTop(side, i+1)
@@ -252,17 +280,9 @@ func (v *viewer) visibleFindBand(f *editor.FindBar, query string, total, current
 			}
 			first := i
 			i++
-			if matcher.re != nil {
-				i = v.shownEnd(side, i, count, next)
-			}
-			// The newline before a fold belongs to the shown run.
 			from, to := snapshot.LineStart(first), snapshot.LineStart(i)
-			n, at := matcher.scan(&snapshot, from, to, limit-seen)
-			if matcher.re != nil {
-				if seen+n > current {
-					return v.rowBand(side, snapshot.LineOf(at))
-				}
-			} else if n > 0 {
+			n, _ := matcher.scan(&snapshot, from, to, total-seen)
+			if n > 0 {
 				_, z := v.rowBand(side, first)
 				rows = append(rows, row{y, z, seen, seen + n - 1})
 			}
