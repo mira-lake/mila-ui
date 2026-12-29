@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -47,7 +48,7 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 
 func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, t *theme.Tokens, drawZero bool, zeroAt float32, crosshairThresholds []trendThreshold) {
 	m.painted = m.core.ToX
-	m.unordered = q < 1 && !m.core.Enter
+	m.unordered = false
 	curve := coreCurve(o.Curve)
 	cr := coreRect(r)
 	paint := func() {
@@ -89,10 +90,11 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 				v.UpdateIsolated()
 			}
 		}
-		if m.unordered {
+		if q < 1 && !m.core.Enter {
 			for _, v := range m.core.Series {
 				if !v.Hidden {
 					m.painted = v.Xs
+					m.unordered = !slices.IsSorted(m.painted)
 					break
 				}
 			}
