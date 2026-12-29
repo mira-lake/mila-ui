@@ -324,3 +324,46 @@ func TestWorkspaceStaticOverlayAllowsPointer(t *testing.T) {
 			selects, moves, toggles, data[0].Expanded)
 	}
 }
+
+func TestWorkspaceDoubleClickAcrossTailGap(t *testing.T) {
+	data := []sidebar.WorkspaceProject{{
+		ID: "p", Label: "Project", Expanded: true,
+		Worktrees: []sidebar.WorkspaceWorktree{{
+			ID: "w", Branch: "main",
+			Sessions: []sidebar.WorkspaceSession{
+				{ID: "s", Title: "One"},
+			},
+		}},
+	}}
+	var row, a, b ui.Element
+	toggles, actions, opens := 0, 0, 0
+	h := testkit.New(t, func() {
+		sidebar.WorkspaceTree(nil, data, sidebar.WorkspaceTreeOptions{
+			ShowWorktrees:    true,
+			OnWorktreeToggle: func(string, string, bool) { toggles++ },
+			OnSelectWorktree: func(string, string) { opens++ },
+			OnWorktreeTail: func(_ sidebar.WorkspaceProject, _ sidebar.WorkspaceWorktree, r ui.Element) {
+				row = r
+				a = sidebar.RowAction(r, "New", icons.Plus()).OnClick(func() { actions++ })
+				b = sidebar.RowAction(r, "More", icons.Plus()).OnClick(func() { actions++ })
+			},
+		}).Style(s.Width(280), s.Height(240))
+	}, testkit.WithSize(320, 280), testkit.WithReduceMotion(true))
+	h.MoveTo(row.Bounds().Center())
+	h.Frame()
+	// Release between the actions.
+	x := (a.Bounds().X + a.Bounds().W + b.Bounds().X) / 2
+	start := ui.Point{X: x, Y: row.Bounds().Y}
+	end := ui.Point{X: x, Y: start.Y + 3}
+	h.Press(start, 0)
+	h.MoveTo(end)
+	h.Release(end)
+	first := toggles
+	// Second click of a double click.
+	h.PressButton(end, 0, 2)
+	h.Release(end)
+	expanded := data[0].Worktrees[0].Expanded
+	if first != 1 || toggles != 2 || opens != 1 || actions != 0 || expanded {
+		t.Fatalf("first=%d total=%d open=%d action=%d expanded=%t", first, toggles, opens, actions, expanded)
+	}
+}

@@ -510,7 +510,7 @@ func (r *workspaceRow) peekSummary() bool {
 func (r *workspaceRow) tail(build func()) ui.Element {
 	overlay.ShareRowHover(r.el, r.hover)
 	hidden := func() bool { return r.tailHidden() }
-	return ui.Row().Style(s.Height(workspaceTailSlotWidth), s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.Opacity(func() float32 {
+	return ui.Row().HitTest(paintutil.NoHit).Style(s.Height(workspaceTailSlotWidth), s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.Opacity(func() float32 {
 		if hidden() {
 			return 0
 		}
