@@ -151,6 +151,14 @@ func wireSuggestionPopup(
 		}
 		cb.start = 0
 	}
+	ui.Watch(func() bool {
+		return selected.Get()[fold(strings.TrimSpace(edits.draft.Get()))]
+	}, func(duplicate, _ bool) {
+		if duplicate && cb.open.Peek() {
+			cb.start = 0
+			cb.activeKey.Set("")
+		}
+	})
 	ui.Effect(func() {
 		if cb.open.Get() && edits.completion.Get() {
 			syncHighlight(keys.Get())

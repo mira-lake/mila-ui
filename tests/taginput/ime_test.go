@@ -474,3 +474,12 @@ func TestTagReadOnlyCancelsComposition(t *testing.T) {
 		}
 	}
 }
+
+func TestHostAddsDuplicateDuringCompletion(t *testing.T) {
+	f := newIMEField(t, taginput.Options{Suggestions: func() []string { return []string{"alphabet"} }})
+	f.Type("alph")
+	f.values.Set([]string{"alpha", " ALPH "})
+	f.Frame()
+	f.Key(0, ui.KeyEnter)
+	f.check(t, "alph", 0, "alpha", " ALPH ")
+}
