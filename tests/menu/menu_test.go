@@ -704,14 +704,14 @@ func TestMenuOverflowReleaseAfterCaptureLoss(t *testing.T) {
 }
 
 func TestMenuRefreshViewport(t *testing.T) {
-	for _, mode := range []string{"move", "browse", "replace", "branch", "hover", "dismiss"} {
+	for _, mode := range []string{"move", "browse", "replace", "branch", "hover", "dismiss", "repeat"} {
 		t.Run(mode, func(t *testing.T) {
 			open := ui.NewSignal(false)
 			items := make([]menu.Entry, 40)
 			for i := range items {
 				items[i] = menu.Entry{ID: fmt.Sprint(i), Label: fmt.Sprintf("Cmd%d", i)}
 			}
-			branch := mode == "branch"
+			branch := mode == "branch" || mode == "repeat"
 			if branch {
 				items[1].Children = []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job"}}}}
 			}
@@ -734,6 +734,13 @@ func TestMenuRefreshViewport(t *testing.T) {
 				}
 			}
 			switch mode {
+			case "repeat":
+				tt.Key(0, ui.KeyEscape)
+				tt.KeyRepeat(0, ui.KeyEscape)
+				if !open.Peek() {
+					t.Fatal("repeat dismissed parent")
+				}
+				return
 			case "browse", "replace":
 				b := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
 				tt.Scroll(ui.Point{X: b.X + 2, Y: b.Center().Y}, 0, 600)

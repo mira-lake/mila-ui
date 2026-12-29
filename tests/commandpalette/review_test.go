@@ -440,7 +440,7 @@ func TestQueryRevealsActiveResult(t *testing.T) {
 }
 
 func TestResultRefreshViewport(t *testing.T) {
-	for _, mode := range []string{"browse", "height", "replace"} {
+	for _, mode := range []string{"browse", "height", "replace", "repeat"} {
 		t.Run(mode, func(t *testing.T) {
 			s := commandpalette.NewState()
 			s.Open.Set(true)
@@ -488,6 +488,11 @@ func TestResultRefreshViewport(t *testing.T) {
 				data.Set(items)
 				tt.Frame()
 				optionPoint(t, tt, "Command 5")
+			case "repeat":
+				tt.KeyRepeat(0, ui.KeyEscape)
+				if !s.Open.Peek() {
+					t.Fatal("repeat dismissed palette")
+				}
 			}
 		})
 	}

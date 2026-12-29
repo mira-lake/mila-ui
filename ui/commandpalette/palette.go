@@ -320,7 +320,12 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		return k.Repeat && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeyTab && o.OnSearch != nil)
 	})
 	editor.OnTextKey(func(k ui.TextKey) bool { return handle(k.Key, k.Mods) })
-	panel.OnKey(func(k ui.KeyEvent) bool { return handle(k.Key, k.Mods) })
+	panel.OnKey(func(k ui.KeyEvent) bool {
+		if k.Repeat && k.Mods == 0 && k.Key == ui.KeyEscape {
+			return true
+		}
+		return handle(k.Key, k.Mods)
+	})
 	ui.Show(func() bool { return len(results.Get().rows) > 0 }, func() {
 		dialog.renderResults(readGeo, title, choose)
 	}, func() {
