@@ -988,3 +988,27 @@ func TestStateCollapseAllDoesNotResurrectRemovedCursor(t *testing.T) {
 		t.Fatalf("CollapseAll retained deleted selection: %v", st.Selection())
 	}
 }
+
+func TestCanceledDraftErrorDoesNotInvalidateNextEdit(t *testing.T) {
+	st := outlineTestTree()
+	reads := 0
+	h := testkit.New(t, func() {
+		ui.Effect(func() { st.Active(); reads++ })
+		filetree.FileTree(&st, filetree.Options{Height: 240, OnAction: func(q filetree.FileTreeActionRequest) { st.ResolveAction(q, "Name taken") }})
+	}, testkit.WithSize(500, 320))
+	h.MustClick("one.go")
+	h.Key(0, ui.KeyF2)
+	h.Type("two")
+	h.Key(0, ui.KeyEnter)
+	if !h.HasText("Name taken") {
+		t.Fatal("expected a failed draft")
+	}
+	h.Key(0, ui.KeyEscape)
+	h.Key(0, ui.KeyF2)
+	h.Frame()
+	before := reads
+	h.Type("renamed")
+	if reads != before {
+		t.Errorf("first edit republished the previous draft error: %d to %d", before, reads)
+	}
+}

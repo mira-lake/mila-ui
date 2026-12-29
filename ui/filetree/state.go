@@ -439,7 +439,7 @@ func (s *State) Edit(item Item, action FileTreeAction) bool {
 	}
 	m.editGen++
 	m.draft = nil
-	m.invalidName = false
+	m.invalidName, m.errorAtDraft = false, false
 	m.Edit, m.editAction, m.Name, m.errorText, m.focusEdit = item, action, "", "", true
 	if action == FileTreeRename {
 		m.Name = m.nodeForItem(item).Name
@@ -468,7 +468,7 @@ func (s *State) CancelEdit() {
 func (m *fileTreeModel) clearEdit() {
 	m.Edit, m.editAction, m.Name, m.focusEdit = Item{}, "", "", false
 	m.draft = nil
-	m.invalidName = false
+	m.invalidName, m.errorAtDraft = false, false
 }
 
 func (m *fileTreeModel) canRequest(action FileTreeAction, target Item) bool {
@@ -506,6 +506,7 @@ func (s *State) Request(action FileTreeAction, target Item, items []Item, name s
 	retained := q
 	retained.Items = copyItems(q.Items)
 	m.pending, m.errorText = &retained, ""
+	m.errorAtDraft = false
 	s.bumpRev()
 	return q, true
 }
