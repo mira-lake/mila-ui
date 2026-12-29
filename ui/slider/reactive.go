@@ -15,8 +15,8 @@ import (
 // A change of track coordinates invalidates the pointer grab. Otherwise a
 // stationary release can write a new value after the host resizes.
 type trackGeometry struct {
-	width, inset float32
-	rtl          bool
+	x, width, inset float32
+	rtl             bool
 }
 
 func (g *trackGeometry) accepts(press bool, next trackGeometry) bool {

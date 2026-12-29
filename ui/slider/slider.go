@@ -169,8 +169,9 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 
 		var pressedTrack trackGeometry
 		applyPointer := func(ev ui.PointerEvent) {
-			w, inset := control.LayoutBounds().W, curInset()
-			track := trackGeometry{w, inset, rtlReader.Peek()}
+			bounds := control.LayoutBounds()
+			w, inset := bounds.W, curInset()
+			track := trackGeometry{bounds.X, w, inset, rtlReader.Peek()}
 			if !pressedTrack.accepts(ev.Kind == ui.PointerPress, track) {
 				retireDrag()
 				return

@@ -211,8 +211,9 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			if !activeDrag || drag.KeyClaimed() {
 				return
 			}
-			w, inset := group.LayoutBounds().W, curInset()
-			track := trackGeometry{w, inset, rtlReader.Peek()}
+			bounds := group.LayoutBounds()
+			w, inset := bounds.W, curInset()
+			track := trackGeometry{bounds.X, w, inset, rtlReader.Peek()}
 			if !pressedTrack.accepts(press, track) {
 				retireDrag()
 				return

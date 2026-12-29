@@ -779,3 +779,25 @@ func TestSliderReleaseAfterTrackResize(t *testing.T) {
 		})
 	}
 }
+
+func TestSliderReleaseAfterTrackMoves(t *testing.T) {
+	value := ui.NewSignal(50.)
+	left := ui.NewSignal(float32(0))
+	var control ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr { return s.Padding(0, 0, 0, left.Get()) })).Children(func() {
+			control = slider.Slider(value, 0, 100, slider.Options{Step: 1}).Style(s.Width(280))
+		})
+	}, testkit.WithSize(480, 120))
+	b := control.LayoutBounds()
+	h.Press(b.Center(), 0)
+	left.Set(80)
+	h.Frame()
+	if next := control.LayoutBounds(); next.X == b.X || next.W != b.W {
+		t.Fatalf("expected a translated track: %v to %v", b, next)
+	}
+	h.Release(b.Center())
+	if value.Peek() != 50 {
+		t.Fatalf("stationary release changed value to %g", value.Peek())
+	}
+}
