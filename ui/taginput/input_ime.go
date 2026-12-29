@@ -38,6 +38,10 @@ func (kb *tagKeyboard) observeEditor(hub *overlay.InputHub, cb *suggestionBox) {
 			ime.editorMarked = false
 			ime.editorCandidate = noCandidate
 			ime.editorClearGen++
+		case ui.InputKeyUp:
+			if ev.Key == kb.chipDelete {
+				kb.chipDelete = 0
+			}
 		case ui.InputKeyDown, ui.InputCommand:
 			if !kb.composing() {
 				ime.editorCandidate = noCandidate

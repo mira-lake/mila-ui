@@ -14,6 +14,7 @@ type tagKeyboard struct {
 	cb          *suggestionBox
 	chips       map[tagKey]ui.Element
 	focusedChip string
+	chipDelete  ui.Key
 	rtl         ui.Reader[bool]
 	ime         *imeTracker
 }
@@ -64,6 +65,12 @@ func (kb *tagKeyboard) composing() bool {
 
 // Handle keys before the suggestion popup and single-line submit handlers.
 func (kb *tagKeyboard) editorKey(k ui.KeyEvent, edits *tagEdits, cb *suggestionBox) bool {
+	// A chip removal moves focus here while its delete key is still held.
+	if !k.Repeat {
+		kb.chipDelete = 0
+	} else if k.Key == kb.chipDelete && kb.chipDelete != 0 {
+		return true
+	}
 	if kb.composing() {
 		switch k.Key {
 		case ui.KeyEnter:
@@ -186,6 +193,7 @@ func (kb *tagKeyboard) chipKey(k ui.KeyEvent, edits *tagEdits, key tagKey, id ui
 	switch k.Key {
 	case ui.KeyBackspace, ui.KeyDelete:
 		if !composing && !k.Repeat {
+			kb.chipDelete = k.Key
 			remove()
 		}
 	case ui.KeyEnter:

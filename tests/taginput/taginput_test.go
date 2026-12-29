@@ -1538,3 +1538,37 @@ func TestHeldBackspaceStopsBeforeTags(t *testing.T) {
 		t.Fatalf("tags=%v calls=%d", values.Peek(), calls)
 	}
 }
+
+func TestHeldChipDeletionStopsBeforeDraft(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyBackspace, ui.KeyDelete} {
+		t.Run(fmt.Sprint(key), func(t *testing.T) {
+			var state taginput.State
+			values := ui.NewSignalFunc([]string{"alpha", "beta"}, slices.Equal)
+			h := testkit.New(t, func() {
+				ui.Column().OnKey(func(k ui.KeyEvent) bool {
+					if k.Repeat && k.Key == key {
+						t.Error("repeat escaped field")
+					}
+					return false
+				}).Children(func() { taginput.Input(&state, values, taginput.Options{Label: prop.Str("Tags")}) })
+			})
+			h.SetLocale("en")
+			h.MustClick("Tags")
+			h.Type("hello")
+			if key == ui.KeyDelete {
+				h.Key(0, ui.KeyHome)
+			}
+			h.MustFocus("Remove beta")
+			h.KeyPress(0, key)
+			h.KeyRepeat(0, key)
+			h.KeyRelease(0, key)
+			if !h.Focused("Tags") || state.Draft.Peek() != "hello" || !slices.Equal(values.Peek(), []string{"alpha"}) {
+				t.Fatalf("draft=%q tags=%v", state.Draft.Peek(), values.Peek())
+			}
+			h.Key(0, key)
+			if len(state.Draft.Peek()) != 4 {
+				t.Fatalf("fresh press ignored: %q", state.Draft.Peek())
+			}
+		})
+	}
+}
