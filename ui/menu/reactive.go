@@ -291,7 +291,7 @@ func attachKBRevealGuard(panel ui.Element, parts *ui.MenuParts) *kbRevealGuard {
 		g.kbTarget = ui.Element{}
 	})
 	panel.OnKey(func(k ui.KeyEvent) bool {
-		if k.Repeat && k.Mods == 0 && k.Key == ui.KeyEscape {
+		if mount.RepeatEscape(k) {
 			return true
 		}
 		g.kbTarget = ui.Element{}

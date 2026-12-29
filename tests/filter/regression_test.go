@@ -1032,8 +1032,8 @@ func TestLabelsInvalidOverridesDiagnosticPrefix(t *testing.T) {
 
 func TestFilterRefreshViewport(t *testing.T) {
 	for _, style := range []filter.MenuStyle{filter.ClickMenu, filter.CascadingMenu} {
-		for _, mode := range []string{"move", "browse", "disable", "delete", "branch", "hover", "replace", "field"} {
-			if (mode == "branch" || mode == "field") && style != filter.CascadingMenu {
+		for _, mode := range []string{"move", "browse", "disable", "delete", "branch", "hover", "replace", "field", "escape"} {
+			if (mode == "branch" || mode == "field" || mode == "escape") && style != filter.CascadingMenu {
 				continue
 			}
 			t.Run(strconv.Itoa(int(style))+"/"+mode, func(t *testing.T) {
@@ -1082,6 +1082,22 @@ func TestFilterRefreshViewport(t *testing.T) {
 				h.Key(0, ui.KeyDown)
 				row := access(t, h.Tester, ui.RoleMenuItemRadio, "Choice 1")
 				visible := func(name string) bool { r, ok := h.AccessByRole(ui.RoleMenuItemRadio, name); return ok && !r.Offscreen }
+				if mode == "escape" {
+					if !visible("Choice 1") {
+						t.Fatal("child not open")
+					}
+					h.KeyPress(0, ui.KeyEscape)
+					h.KeyRepeat(0, ui.KeyEscape)
+					h.KeyRelease(0, ui.KeyEscape)
+					if visible("Choice 1") || !h.HasText(fs[0].Label) {
+						t.Fatal("held Escape did not close just the child")
+					}
+					h.Key(0, ui.KeyEscape)
+					if h.HasText(fs[0].Label) {
+						t.Fatal("second press did not close parent")
+					}
+					return
+				}
 				if mode == "browse" || mode == "replace" {
 					pt := row.Bounds.Center()
 					if style == filter.CascadingMenu {
@@ -1156,5 +1172,48 @@ func TestFilterRefreshViewport(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestFilterEscapeReturnsToHostAfterRelease(t *testing.T) {
+	for _, style := range []filter.MenuStyle{filter.ClickMenu, filter.CascadingMenu} {
+		t.Run(strconv.Itoa(int(style)), func(t *testing.T) {
+			calls := 0
+			var st filter.State
+			h := testkit.New(t, func() {
+				ui.Column().OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEscape {
+						calls++
+						return true
+					}
+					return false
+				}).Children(func() {
+					filter.Editor(&st, []filter.Condition(nil), fields(), filter.Options{MenuStyle: style, OnChange: func([]filter.Condition) {}})
+				})
+			}, testkit.WithSize(960, 520), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			role := ui.RoleButton
+			if style == filter.CascadingMenu {
+				role = ui.RoleMenuButton
+			}
+			click(t, h.Tester, role, "Add filter")
+			h.Key(0, ui.KeyHome)
+			if !h.HasText(fields()[0].Label) {
+				t.Fatal("missing field")
+			}
+			h.KeyPress(0, ui.KeyEscape)
+			if h.HasText(fields()[0].Label) || calls != 0 {
+				t.Fatal("did not close just the menu")
+			}
+			h.KeyRepeat(0, ui.KeyEscape)
+			h.KeyRelease(0, ui.KeyEscape)
+			if calls != 0 {
+				t.Fatal("repeat reached host")
+			}
+			h.Key(0, ui.KeyEscape)
+			if calls != 1 {
+				t.Fatal("fresh press did not reach host")
+			}
+		})
 	}
 }

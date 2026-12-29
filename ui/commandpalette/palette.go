@@ -321,7 +321,7 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 	})
 	editor.OnTextKey(func(k ui.TextKey) bool { return handle(k.Key, k.Mods) })
 	panel.OnKey(func(k ui.KeyEvent) bool {
-		if k.Repeat && k.Mods == 0 && k.Key == ui.KeyEscape {
+		if mount.RepeatEscape(k) {
 			return true
 		}
 		return handle(k.Key, k.Mods)

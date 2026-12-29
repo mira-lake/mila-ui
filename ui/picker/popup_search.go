@@ -31,6 +31,7 @@ type popupSearchCtrl struct {
 	tokens         optionVisuals
 	dirReader      ui.Reader[ui.Direction]
 	frame          ui.Element
+	escape         mount.EscapePress
 	trigger        ui.Element
 	panel          ui.Element
 	searchIn       *ui.TextInputElement
@@ -225,6 +226,7 @@ func selectPopupSearch(
 
 		bindTrigger := func(trigger ui.Element) {
 			st.trigger = trigger
+			st.escape.Bind(trigger)
 			// A replacement trigger must also stay out of the tab order while open.
 			ui.Watch(st.openSig.Get, func(open, _ bool) {
 				if trigger.Valid() {

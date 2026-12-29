@@ -201,7 +201,8 @@ func (n *comboNav) watchEnabled() {
 	})
 }
 
-func (n *comboNav) bindKeys(onConfirm func(string)) {
+func (n *comboNav) bindKeys(onEscape func(), onConfirm func(string)) {
+	var escape mount.EscapePress
 	n.in.Element.OnKey(func(k ui.KeyEvent) bool {
 		if !n.alive || !n.writable || n.dis == nil || n.dis.Peek() {
 			return false
@@ -222,8 +223,18 @@ func (n *comboNav) bindKeys(onConfirm func(string)) {
 			}
 			return true
 		case ui.KeyEscape:
-			// Ordinary Escape belongs to the topmost overlay shortcut.
-			return k.Mods == 0 && (composing || k.Repeat)
+			if k.Mods != 0 {
+				return false
+			}
+			if composing {
+				return true
+			}
+			if n.openSig.Peek() {
+				escape.Take()
+				onEscape()
+				return true
+			}
+			return false
 		case ui.KeyEnter:
 			if k.Mods&^ui.Shift != 0 {
 				return false
@@ -247,6 +258,7 @@ func (n *comboNav) bindKeys(onConfirm func(string)) {
 		}
 		return false
 	})
+	escape.Bind(n.in.Element)
 }
 
 func (n *comboNav) bindActiveDescendant() {

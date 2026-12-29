@@ -534,3 +534,40 @@ func TestToolbarUpdateBranchToAction(t *testing.T) {
 		t.Fatalf("navigation after branch removal: %v", *actions)
 	}
 }
+
+func TestOverflowEscapeRepeat(t *testing.T) {
+	items := []toolbar.Item{{ID: "a", Label: "Tools", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "b", Label: "Job"}}}}}}
+	calls := 0
+	tt := testkit.New(t, func() {
+		ui.Row().OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape {
+				calls++
+				return true
+			}
+			return false
+		}).Children(func() {
+			toolbar.Toolbar(nil, []toolbar.Group{{Items: items}}, toolbar.Options{Width: 40, MoreLabel: prop.Str("More"), OnAction: func(string) {}})
+		})
+	}, testkit.WithSize(850, 450), testkit.WithReduceMotion(true)).Tester
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Job") {
+		t.Fatal("child not focused")
+	}
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
+	if tt.HasText("Job") || !tt.HasText("Tools") {
+		t.Fatal("held Escape did not close just the child")
+	}
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
+	if calls != 0 {
+		t.Fatal("repeat reached host")
+	}
+	if tt.HasText("Tools") {
+		t.Fatal("second press did not close parent")
+	}
+}

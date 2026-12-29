@@ -493,6 +493,11 @@ func TestResultRefreshViewport(t *testing.T) {
 				if !s.Open.Peek() {
 					t.Fatal("repeat dismissed palette")
 				}
+				tt.KeyRelease(0, ui.KeyEscape)
+				tt.Key(0, ui.KeyEscape)
+				if s.Open.Peek() {
+					t.Fatal("new press did not dismiss palette")
+				}
 			}
 		})
 	}

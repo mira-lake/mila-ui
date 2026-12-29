@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -317,6 +318,8 @@ func buildPopupInternal(
 	reduced := motion.Reduced()
 
 	captured := *overlay.SubmenuSourceFor[MenuGroup](m.Trigger)
+	var escape mount.EscapePress
+	escape.Bind(m.Trigger)
 
 	offset := float32(0)
 	if isButton {
@@ -325,6 +328,7 @@ func buildPopupInternal(
 
 	mountPopup := func(place ui.Placement) {
 		m.Popup(func(panel ui.Element) {
+			escape.Panel(panel)
 			readGroups := readers.Replacement(source.Static, source.Live)
 			slot := captured
 			if m.Trigger.Valid() {

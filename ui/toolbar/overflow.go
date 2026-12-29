@@ -328,8 +328,11 @@ func buildOverflowPopup(
 		return i18n.TextFor(i18n.ResolveLocaleIn(m.c.Value()), "toolbarMore", nil)
 	}
 
+	var escape mount.EscapePress
+	escape.Bind(parts.Trigger)
 	parts.Popup(func(panel ui.Element) {
 		mount.MirrorDirection(panel, m.dirReader)
+		escape.Panel(panel)
 
 		panelTokens := paintutil.ObserveTheme(panel)
 		c := m.c.Value()

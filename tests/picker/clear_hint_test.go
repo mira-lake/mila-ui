@@ -57,15 +57,11 @@ func TestSearchableMultiClearHint(t *testing.T) {
 		t.Fatal("editing the query changed the selection")
 	}
 	h.Key(0, ui.KeyEscape)
-	if !h.MustAccessByRole(ui.RoleComboBox, "Items").Expanded {
-		t.Fatal("dismissing the tooltip closed the picker")
-	}
 	h.MoveTo(ui.Point{})
 	h.Frame()
 	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatal("hover tooltip remained after the pointer left")
 	}
-	h.Key(0, ui.KeyEscape)
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("Clear selection") {
 		t.Fatal("Tab did not focus clear")

@@ -528,7 +528,7 @@ func selectCombo(
 					}
 				})
 
-				nav.bindKeys(func(id string) { confirmID(id, ui.Element{}) })
+				nav.bindKeys(closeAndDiscard, func(id string) { confirmID(id, ui.Element{}) })
 			})
 
 			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, nav.openSig, func(wasFocused, focusVis bool) {

@@ -735,8 +735,9 @@ func TestMenuRefreshViewport(t *testing.T) {
 			}
 			switch mode {
 			case "repeat":
-				tt.Key(0, ui.KeyEscape)
+				tt.KeyPress(0, ui.KeyEscape)
 				tt.KeyRepeat(0, ui.KeyEscape)
+				tt.KeyRelease(0, ui.KeyEscape)
 				if !open.Peek() {
 					t.Fatal("repeat dismissed parent")
 				}
@@ -796,5 +797,40 @@ func TestMenuRefreshViewport(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMenuEscapeReturnsToHostAfterRelease(t *testing.T) {
+	open := ui.NewSignal(false)
+	calls := 0
+	tt := testkit.New(t, func() {
+		ui.Row().OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape {
+				calls++
+				return true
+			}
+			return false
+		}).Children(func() {
+			menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "b", Label: "Zero"}, {ID: "a", Label: "One"}}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(string) {}})
+		})
+	}, testkit.WithSize(720, 540), testkit.WithReduceMotion(true)).Tester
+	menuClick(t, tt, "Actions")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDown)
+	if !menuAccess(t, tt, ui.RoleMenuItem, "One").Focused {
+		t.Fatal("menu item not focused")
+	}
+	tt.KeyPress(0, ui.KeyEscape)
+	if open.Peek() || calls != 0 {
+		t.Fatal("first press did not close just the menu")
+	}
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
+	if calls != 0 {
+		t.Fatal("repeat reached host")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if calls != 1 {
+		t.Fatal("new press did not reach host")
 	}
 }

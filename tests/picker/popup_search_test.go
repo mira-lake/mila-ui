@@ -761,17 +761,97 @@ func TestSearchEscapeRespectsTopLayer(t *testing.T) {
 			if !scope.Open() {
 				t.Fatal("missing hint")
 			}
-			h.Key(0, ui.KeyEscape)
+			h.KeyPress(0, ui.KeyEscape)
+			if mode == "inline" {
+				if h.HasText("Alpha") {
+					t.Fatal("inline dropdown remained open")
+				}
+				h.KeyRelease(0, ui.KeyEscape)
+				return
+			}
 			if scope.Open() || query.Peek() != "Al" || !h.HasText("Alpha") {
 				t.Fatalf("hint open=%v query=%q", scope.Open(), query.Peek())
 			}
 			h.KeyRepeat(0, ui.KeyEscape)
+			h.KeyRelease(0, ui.KeyEscape)
 			if !h.HasText("Alpha") {
 				t.Fatal("held Escape closed the picker")
 			}
 			h.Key(0, ui.KeyEscape)
 			if h.HasText("Alpha") {
 				t.Fatal("picker remained open")
+			}
+		})
+	}
+}
+
+func TestSearchEscapeOwnership(t *testing.T) {
+	for _, mode := range []string{"closed", "open", "hint", "popup"} {
+		t.Run(mode, func(t *testing.T) {
+			var scope hovercard.Scope
+			calls := 0
+			q, sel := ui.NewSignal(""), ui.NewSignal("")
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Padding(24), s.Gap(48)).OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEscape {
+						calls++
+						return true
+					}
+					return false
+				}).Children(func() {
+					if mode == "popup" {
+						picker.Select(sel, []picker.SelectOption{{ID: "a", Label: "Alpha"}}, picker.SelectOptions{Label: prop.Str("Model"), PopupSearch: true, Query: q, SearchPlaceholder: prop.Str("Find")})
+						return
+					}
+					picker.SearchSelect(q, sel, []picker.SearchOption{{ID: "a", Label: "Alpha"}}, picker.SearchOptions{Label: prop.Str("Find"), OnSelect: sel.Set})
+					hovercard.HoverCard(ui.Button("Info"), hovercard.Options{Scope: &scope}, func() { ui.Text("Hint") })
+				})
+			}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
+			if mode == "popup" {
+				pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Model")
+			} else {
+				h.MustClick("Find")
+			}
+			h.Type("Al")
+			if !h.HasText("Alpha") {
+				t.Fatal("no candidates")
+			}
+			if mode == "hint" {
+				if err := h.Hover("Info"); err != nil {
+					t.Fatal(err)
+				}
+				h.Advance(time.Second)
+				if !scope.Open() {
+					t.Fatal("hint not open")
+				}
+			}
+			if mode == "closed" {
+				h.Key(0, ui.KeyEnter)
+				if sel.Peek() != "a" || h.HasText("Alpha") {
+					t.Fatal("not selected")
+				}
+				if !h.Focused("Find") {
+					t.Fatal("editor lost focus")
+				}
+			}
+			h.KeyPress(0, ui.KeyEscape)
+			if mode != "closed" && (calls != 0 || h.HasText("Alpha")) {
+				t.Fatal("host intercepted first Escape")
+			}
+			h.KeyRepeat(0, ui.KeyEscape)
+			h.KeyRelease(0, ui.KeyEscape)
+			if mode == "closed" {
+				if calls != 2 {
+					t.Fatalf("closed picker forwarded %d events", calls)
+				}
+				return
+			}
+			if calls != 0 || h.HasText("Alpha") {
+				t.Fatalf("host=%d hint=%t dropdown=%t", calls, scope.Open(), h.HasText("Alpha"))
+			}
+			h.Key(0, ui.KeyEscape)
+			if calls != 1 {
+				t.Fatal("new press did not reach host")
 			}
 		})
 	}

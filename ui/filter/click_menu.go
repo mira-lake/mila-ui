@@ -79,6 +79,8 @@ func packClickPlaceKey(narrow, rtl bool, align s.Alignment) uint64 {
 }
 
 func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
+	var escape mount.EscapePress
+	escape.Bind(add)
 	c := env.c
 	winSize := c.Size()
 
@@ -194,9 +196,10 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				env.closeMenu(false, false)
 			})
 			panel.OverlayShortcut(0, ui.KeyEscape, func() {
-				if !panelAlive || c.FocusTakesText() {
+				if !panelAlive || c.FocusTakesText() || c.ShortcutRepeated() {
 					return
 				}
+				escape.Take()
 				env.dismissToAdd()
 			})
 

@@ -420,6 +420,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				if keys != nil && keys.Marked() {
 					return
 				}
+				st.escape.Take()
 				ret := st.available == nil || st.available()
 				st.closePopup(ret)
 			})
