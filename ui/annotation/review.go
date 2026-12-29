@@ -119,7 +119,8 @@ func (rv *reviewMount) mount() {
 	c := rv.c
 	st := rv.st
 	rv.alive = true
-	rv.guardMarkerRepeat()
+	st.guardMarkerRepeat(rv.c, rv.disSentinel, rv.docMemo)
+	st.watchMarkerScroll(rv.root)
 
 	rv.versionSig = st.versionSignal()
 	rv.locSeqSig = st.locSeqSignal()
@@ -432,19 +433,10 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 			}),
 		)
 
-	// Leave the public root's scroll handler available to the host.
-	card.OnScroll(func(ui.ScrollEvent) bool {
-		st.markerClick = markerClick{}
-		return false
-	})
+	// A host may replace the public root's scroll handler.
+	st.watchMarkerScroll(card)
 	var readOnlyBody ui.Element
 	revealCard := func() {
-		// A card already in view needs no reveal. A later manual scroll
-		// should not inherit a guard, nor should a retry undo one.
-		if m := &st.markerClick; m.noteID == noteID && !m.revealed {
-			shown, box := card.Shown(), card.LayoutBounds()
-			m.revealed = shown.H < box.H || shown.W < box.W
-		}
 		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		// In a short viewport the quote may occupy the entire visible card.
 		body := readingSlot.Element()
@@ -572,12 +564,6 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 								rv.onLocate(fromCoreNote(live))
 							}
 						}
-					}
-				})
-				mount.ObserveInput(quoteBtn, func(ui.InputEvent) { st.markerClick = markerClick{} })
-				quoteBtn.OnFocus(func(on bool) {
-					if on && st.markerClick.noteID != noteID {
-						st.markerClick = markerClick{}
 					}
 				})
 				attachLocationReveal(c, st, quoteBtn, revealCard, noteID, false, rv.locSeqSig, rv.gate, func() bool { return rv.disabledNow() }, rv.validMemo)

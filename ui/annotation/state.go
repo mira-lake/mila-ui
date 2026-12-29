@@ -685,9 +685,7 @@ func (s *State) Remove(id uint64) bool {
 	if !s.core.Remove(id) {
 		return false
 	}
-	if s.markerClick.noteID == id {
-		s.markerClick = markerClick{}
-	}
+	s.markerClick = markerClick{}
 	if u := s.noteUI[id]; u != nil {
 		u.release()
 		delete(s.noteUI, id)

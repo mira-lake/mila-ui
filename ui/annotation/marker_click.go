@@ -1,64 +1,64 @@
 package annotation
 
 import (
+	"weak"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
+// Returning to the same point, even after a remount, may cost one extra
+// click because a change in hover or layout cannot confirm deletion intent.
 type markerClick struct {
-	point          ui.Point
-	noteID, reader uint64
-	revealed       bool
+	window weak.Pointer[ui.Context]
+	point  ui.Point
 }
 
-func (m markerClick) matches(btn ui.Element, x, y float32) bool {
-	// Match in the same coordinate space as input dispatch to avoid a
-	// second rounding step under transformed ancestors.
-	lx, ly, ok := btn.WindowToLocal(m.point.X, m.point.Y)
-	return ok && lx == x && ly == y
+func (s *State) clearMarkerClick() {
+	if s.markerClick.window.Value() == ui.Current() {
+		s.markerClick = markerClick{}
+	}
 }
 
-func (rv *reviewMount) guardMarkerRepeat() {
-	st := rv.st
+func (s *State) watchMarkerScroll(el ui.Element) {
+	el.OnScroll(func(ui.ScrollEvent) bool {
+		s.clearMarkerClick()
+		return false
+	})
+}
+
+func (s *State) guardMarkerRepeat(c *ui.Context, probe ui.Element, doc *ui.Memo[*Document]) {
 	// The zero-size probe sees every press as outside, after the target's
-	// input observer has had a chance to consume the pending click.
-	rv.disSentinel.OnPressOutside(func() { st.markerClick = markerClick{} })
-	keyCount := func() int { return len(rv.c.KeysDown()) }
+	// input observer has had a chance to match the pending click.
+	probe.OnPressOutside(func() { s.clearMarkerClick() })
+	keyCount := func() int { return len(c.KeysDown()) }
 	readers.WatchSeeded(ui.Untrack(keyCount), keyCount, func(now, prev int) {
 		if now > prev {
-			st.markerClick = markerClick{}
+			s.clearMarkerClick()
+		}
+	})
+	ui.Watch(doc.Get, func(next, _ *Document) {
+		if !s.doc.same(next) {
+			s.clearMarkerClick()
 		}
 	})
 }
 
 func (rv *reviewMount) guardRemove(btn ui.Element) func() bool {
-	st := rv.st
-	btn.OnHover(func(in bool) {
-		// Reflow can also end hover without moving the pointer.
-		if !in && st.markerClick.revealed && btn.Bounds().Contains(st.markerClick.point) {
-			st.markerClick = markerClick{}
-		}
-	})
-	btn.OnPointerMove(func(x, y float32) {
-		if m := st.markerClick; m.revealed && !m.matches(btn, x, y) {
-			st.markerClick = markerClick{}
-		}
-	})
-	// The shared press guard snapshots availability before focus moves.
-	// Reject just this press, even when its release lands outside the review.
 	repeat := false
 	mount.ObserveInput(btn, func(ev ui.InputEvent) {
-		if ev.Kind != ui.InputPointerDown {
-			return
-		}
-		m := st.markerClick
-		st.markerClick = markerClick{}
-		repeat = ev.Pointer == ui.PointerMouse && ev.Button == 0 && m.revealed &&
-			m.matches(btn, ev.X, ev.Y) && rv.validMemo.Peek()
-		if repeat {
-			rv.c.Post(func() { repeat = false })
+		repeat = false
+		m := rv.st.markerClick
+		if ev.Kind == ui.InputPointerDown && ev.Pointer == ui.PointerMouse && ev.Button == 0 && m.window.Value() == rv.c {
+			x, y, ok := btn.WindowToLocal(m.point.X, m.point.Y)
+			repeat = ok && x == ev.X && y == ev.Y
 		}
 	})
-	return func() bool { return repeat }
+	// GuardTargetRelease captures the rejection for this press only.
+	return func() bool {
+		block := repeat
+		repeat = false
+		return block
+	}
 }
