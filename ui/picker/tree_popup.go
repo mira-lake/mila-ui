@@ -195,7 +195,7 @@ func mountTreeSelect(
 			}
 		}
 
-		focusRow := func(id string, focusVisible bool) {
+		focusRowWhen := func(id string, focusVisible bool, allowed func() bool) {
 			if id == "" || rowEls == nil {
 				return
 			}
@@ -212,7 +212,7 @@ func mountTreeSelect(
 				cancelFocusLayout = mount.AfterFirstLayout(func() {
 					cancelFocusLayout = nil
 					if alive && panel.Valid() && panelEl == panel && openSig.Peek() && focusGen == gen && activeIDSig.Peek() == id {
-						if row := rowEls[id]; row.Valid() {
+						if row := rowEls[id]; row.Valid() && (allowed == nil || allowed()) {
 							row.Focus(ui.FocusOptions{FocusVisible: focusVisible, NoRing: multi && !focusVisible})
 						}
 					}
@@ -222,6 +222,9 @@ func mountTreeSelect(
 				el.Focus(ui.FocusOptions{FocusVisible: focusVisible, NoRing: multi && !focusVisible})
 				el.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
+		}
+		focusRow := func(id string, focusVisible bool) {
+			focusRowWhen(id, focusVisible, nil)
 		}
 
 		toggleLiveBranch := func(id string, keepFocus, focusVisible bool) {
@@ -672,17 +675,19 @@ func mountTreeSelect(
 					gen := focusGen
 					stopCancel(&cancelFocusLayout)
 					activeIDSig.Set(target)
+					canRestore := func() bool {
+						if multi && tagNav.region.Valid() && ui.Untrack(tagNav.region.FocusWithin) {
+							return false
+						}
+						return !replaced || (!dis.pressedIn() && treeRoot.Valid() && ui.Untrack(treeRoot.Focused))
+					}
 					restoreFocus := func() {
 						if !alive || !panel.Valid() || panelEl != panel || !openSig.Peek() || !focusInitialized || focusGen != gen || activeIDSig.Peek() != target {
 							return
 						}
-						if multi && tagNav.region.Valid() && ui.Untrack(tagNav.region.FocusWithin) {
-							return
+						if canRestore() {
+							focusRowWhen(target, keyHighlightSig.Peek(), canRestore)
 						}
-						if replaced && (dis.pressedIn() || !treeRoot.Valid() || !ui.Untrack(treeRoot.Focused)) {
-							return
-						}
-						focusRow(target, keyHighlightSig.Peek())
 					}
 					// The snapshot watch can rerun before layout. Let focusRow
 					// wait for a virtual row outside this watch's lifetime.

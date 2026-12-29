@@ -211,3 +211,40 @@ func TestTreeFocusAcrossConsecutiveUpdates(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeRefreshRespectsFocusMove(t *testing.T) {
+	for _, mode := range []string{"close", "tag"} {
+		t.Run(mode, func(t *testing.T) {
+			nodes := ui.NewSignalFunc(windowTreeNodes(128), nil)
+			var c *ui.Context
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				picker.TreeMultiSelect(ui.NewSignalFunc([]string{"0"}, nil), nil, nodes, picker.TreeMultiSelectOptions{
+					TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Choices")},
+				})
+			}, testkit.WithSize(360, 400))
+			h.SetLocale("en")
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choices")
+			h.SettleFrames(3)
+			h.Key(0, ui.KeyDown)
+			h.SettleFrames(3)
+			treeFocused(t, h.Tester, "Row 1")
+			nodes.Set(windowTreeNodes(129))
+			nodes.Set(windowTreeNodes(130))
+			ui.Flush()
+			if mode == "close" {
+				h.Key(0, ui.KeyEscape)
+				h.SettleFrames(4)
+				if !h.MustAccessByRole(ui.RolePopUpButton, "Choices").Focused {
+					t.Error("row restore stole trigger focus")
+				}
+			} else {
+				c.Post(func() { h.MustFocus("Remove Row 0") })
+				h.SettleFrames(4)
+				if !h.Focused("Remove Row 0") {
+					t.Error("row restore stole tag focus")
+				}
+			}
+		})
+	}
+}
