@@ -57,3 +57,33 @@ func TestRevealModeEndsWithRestoredTab(t *testing.T) {
 		t.Fatalf("third.md mode=%v", got)
 	}
 }
+
+func TestDiscardedCodePreeditPreservesPendingWrite(t *testing.T) {
+	w := openSession(t, "doc.go", true)
+	w.replace("C")
+	changes := 0
+	w.onDraft = func() { changes++ }
+	w.Key(ui.Cmd, ui.KeyA)
+	w.Compose("pin", 3)
+	w.Frame()
+	w.visible.Set(false)
+	w.Frame()
+	w.replies[0]("2", nil)
+	w.Frame()
+	w.visible.Set(true)
+	w.Frame()
+	clickEditorBody(t, w.Tester, "doc.go")
+	w.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	w.Advance(time.Second)
+	w.expectDraft(t, "doc.go", "C", true)
+	w.expectWrites(t, 2, "2", "C")
+	if changes != 1 {
+		t.Fatalf("expected one rebased draft, got %d changes", changes)
+	}
+	w.replies[1]("3", nil)
+	w.Frame()
+	w.expectDraft(t, "doc.go", "C", false)
+	if changes != 2 {
+		t.Fatalf("expected one release, got %d changes", changes)
+	}
+}

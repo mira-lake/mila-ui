@@ -71,3 +71,35 @@ func TestReplacementDraftAfterConfirmation(t *testing.T) {
 		}
 	}
 }
+
+func TestRemountDuringConflictSave(t *testing.T) {
+	w := mountSession(t, "doc.go", true, 760)
+	w.selectDocument(&filepanel.Document{Path: "doc.go", Revision: "2", Content: "R", Draft: new("B")})
+	clickEditorBody(t, w.Tester, "doc.go")
+	w.replace("C")
+	w.save()
+	w.visible.Set(false)
+	w.Frame()
+	w.visible.Set(true)
+	w.Frame()
+	w.expectDraft(t, "doc.go", "C", true)
+	w.replies[0]("3", nil)
+	w.Advance(time.Second)
+	w.expectWrites(t, 1, "1", "C")
+	w.expectDraft(t, "doc.go", "C", false)
+}
+
+func TestRemountAfterSavingPastImportedDraft(t *testing.T) {
+	w := mountPanelDocument(t, &filepanel.Document{Path: "doc.go", Revision: "1", Content: "A", Draft: new("B")}, true, 760)
+	w.replace("C")
+	w.save()
+	w.replies[0]("2", nil)
+	w.Frame()
+	w.visible.Set(false)
+	w.Frame()
+	w.visible.Set(true)
+	w.Frame()
+	w.Advance(time.Second)
+	w.expectWrites(t, 1, "1", "C")
+	w.expectDraft(t, "doc.go", "C", false)
+}

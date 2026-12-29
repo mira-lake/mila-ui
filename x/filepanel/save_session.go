@@ -23,7 +23,7 @@ type saveSession struct {
 	richReceipt *string
 	baseline    uint64
 	mdBase      string
-	withdrawn   *string        // Published draft still visible after its release.
+	imported    publishedDraft
 	hostDraft   *draftSnapshot // Last shared draft, whether imported or reported.
 }
 
@@ -115,7 +115,6 @@ func (q *saveSession) composing() bool {
 // baseline before notifying observers that can synchronously switch files.
 func (q *saveSession) confirm(changed bool, markdown string) {
 	if changed || q.mdBase != markdown {
-		q.withdrawn = nil
 		q.baseline++
 		q.mdBase = markdown
 	}
@@ -182,12 +181,20 @@ func (q *saveSession) savedMarkdown() string {
 	return codechrome.SavedMarkdown(q.editor.md).Text
 }
 
+// A host snapshot can lag a release. Remember the input on its own
+// revision so a later confirmation cannot turn it into a fresh draft.
+type publishedDraft struct {
+	revision string
+	text     *string
+}
+
 // A successful receipt can precede the host snapshot by several tab
 // switches. Keep the confirmed bytes without retaining an editor or history.
 type confirmedFile struct {
-	key   docSyncKey
-	owned []string
-	text  string
+	key      docSyncKey
+	owned    []string
+	text     string
+	imported publishedDraft
 }
 
 func (q *saveSession) hasHistory() bool {
@@ -214,7 +221,7 @@ func (p *savePipeline) releaseClean(q *saveSession) {
 		key := q.key
 		key.revision = q.base
 		a := q.capture()
-		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind)})
+		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind), q.imported})
 	}
 	p.retire(q)
 }
@@ -233,6 +240,7 @@ func (p *savePipeline) restoreConfirmed(q *saveSession) {
 			return
 		}
 		q.base = saved.key.revision
+		q.imported = saved.imported
 		if q.key.kind == KindMarkdown {
 			q.markdown = &markdownDraft{text: saved.text, saved: saved.text}
 		} else {
@@ -255,7 +263,7 @@ func (p *savePipeline) retire(q *saveSession) {
 	q.buffer, q.markdown, q.editor = nil, nil, nil
 	q.mdBase = ""
 	q.codeBase = editor.Snapshot{}
-	q.withdrawn = nil
+	q.imported = publishedDraft{}
 }
 
 func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
@@ -277,13 +285,17 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 			p.restoreConfirmed(q)
 			p.paths[key.path] = q
 		}
-	} else if q.flight == nil || q.pendingOverwrite() {
-		p.observe(q, doc, false)
 	} else {
-		// A parked submission can already be superseded before its receipt.
-		q.key = key
-		p.publish(q, doc, false)
-		q.flight.latest = nil
+		p.observe(q, doc, false)
+		// Reconsider only a publication deferred by a pending submission.
+		// A newer local edit still needs the receipt before it can be replaced.
+		if f := q.flight; f != nil && f.latest != nil && !q.pendingOverwrite() {
+			p.publish(q, doc, false)
+			f.latest = nil
+		}
+		// A detached receipt can advance the baseline. Reconcile the reader
+		// without treating attachment itself as an edit resolving a conflict.
+		p.settleDraft(q, nil, nil, nil)
 	}
 	q.editor = &e
 	p.queue = q
@@ -342,7 +354,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		before, provisional := s.beforeComposition()
 		s.discardPreedit()
 		q.buffer = s.Code.Buffer
-		if provisional && q.buffer.CanRedo() {
+		if provisional && before.Version() != q.buffer.Version() && q.buffer.CanRedo() {
 			// Undoing a mark leaves it on the native redo stack. Rebuild
 			// only this buffer from the confirmed and committed snapshots.
 			committed := snapshotText(before)

@@ -159,10 +159,6 @@ func (p *savePipeline) run(e saveEffect) {
 				// observe may have queued the same release while checking this one.
 				p.discard(q.key.path, reportDraft)
 			}
-			q.withdrawn = nil
-			if e.draft == nil && doc != nil && doc.Revision == q.base {
-				q.withdrawn = doc.Draft
-			}
 			q.hostDraft = e.draft
 			p.onSaved(q.key.path, e.draft.reader())
 		}
@@ -307,7 +303,7 @@ func (p *savePipeline) importDraft(doc *Document) *Document {
 			return &clean
 		}
 	}
-	q.withdrawn = nil
+	q.imported = publishedDraft{doc.Revision, doc.Draft}
 	q.hostDraft = &draftSnapshot{saveAttempt: saveAttempt{markdown: draft}, baseline: q.baseline}
 	return doc
 }
@@ -320,7 +316,7 @@ func (p *savePipeline) restoreDraft(doc *Document) *Document {
 	if doc.Draft == nil || q.buffer == nil && q.markdown == nil || q.flight != nil || q.dirty() {
 		return doc
 	}
-	if q.withdrawn != nil && *q.withdrawn == *doc.Draft {
+	if q.imported.text != nil && q.imported.revision == doc.Revision && *q.imported.text == *doc.Draft {
 		return doc
 	}
 	a := q.capture()
