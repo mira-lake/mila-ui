@@ -2,24 +2,31 @@ package markdowneditor
 
 import (
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // The native editor retains its text layouts. Keep the colors symbolic
 // and scope the palette to the canvas so appearance changes preserve IME.
-func (v *view) canvasTokens() *theme.Tokens {
-	tok := *v.tokens.Get()
-	th := *tok.Native
-	th.Text, th.TextMuted = tok.Text.Primary, tok.Text.Muted
-	th.Focus, th.Selection = tok.Focus.Ring, tok.Selection.TextSurface
-	th.Accent, th.AccentText = tok.Action.Primary, tok.Action.OnPrimary
-	th.AccentHover = tok.Action.InlineText
-	th.SurfacePressed = tok.Text.Secondary
-	th.Surface = tok.Surface.Well
-	th.BorderStrong = tok.Border.Control
-	tok.Native = &th
-	return &tok
+func (v *view) canvasTokens() ui.Reader[*theme.Tokens] {
+	return ui.NewMemo(func() *theme.Tokens {
+		tok := *v.tokens.Get()
+		if tok.Native == nil {
+			// Re-enter the enclosing WithTokens scope when the memo reruns.
+			v.root.Children(func() { tok.Native = ui.Untrack(v.ctx().Theme) })
+		}
+		th := *tok.Native
+		th.Text, th.TextMuted = tok.Text.Primary, tok.Text.Muted
+		th.Focus, th.Selection = tok.Focus.Ring, tok.Selection.TextSurface
+		th.Accent, th.AccentText = tok.Action.Primary, tok.Action.OnPrimary
+		th.AccentHover = tok.Action.InlineText
+		th.SurfacePressed = tok.Text.Secondary
+		th.Surface = tok.Surface.Well
+		th.BorderStrong = tok.Border.Control
+		tok.Native = &th
+		return &tok
+	})
 }
 
 func buildRichTheme(mono string) *richtext.Theme {

@@ -58,7 +58,7 @@ func (v *view) richBody() {
 		col.Children(func() {
 			canvas := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
 			canvas.Children(func() {
-				theme.WithTokens(readers.MemoFunc(func() *theme.Tokens { return v.canvasTokens() }, func(a, b *theme.Tokens) bool { return a == b }), func() { v.richCanvas() }).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0))
+				theme.WithTokens(v.canvasTokens(), func() { v.richCanvas() }).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0))
 				v.overlays(canvas)
 			})
 		})
