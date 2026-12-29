@@ -403,7 +403,8 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 				}
 				switch st.animMode {
 				case animModeSwap:
-					return s.Transform{Y: st.handoffDY * inv}
+					gap := layoutMemo.Peek().gap
+					return s.Transform{Y: max(-gap, min(st.handoffDY, gap)) * inv}
 				case animModeWarm:
 					return s.Transform{Scale: 1 - 0.015*inv}
 				default:
@@ -419,7 +420,7 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 
 		// While exiting, remove the panel from input and assistive technology
 		// immediately so it never intercepts clicks or exposes stale roles.
-		panel.IgnoreInput(func() bool { return !st.openSig.Get() })
+		panel.IgnoreInput(func() bool { return !st.openSig.Get() || layoutMemo.Get().overlap })
 		panel.AccessHidden(func() bool { return !st.openSig.Get() })
 
 		if st.opts.Interactive {
@@ -550,6 +551,15 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 		mount.KeyedUint64(readAttachRev, func(_ uint64) {
 			k := lastAttach
 			if k.overlap {
+				if !st.openedByFocus || st.opts.Interactive {
+					// A resize can remove the last free side while open.
+					ui.AfterFrame(func() {
+						if st.openSig.Peek() && layoutMemo.Peek().overlap {
+							st.close(true, true)
+						}
+					})
+					return
+				}
 				overlay.Owner(st.token, func(_ ui.Element) {
 					panel := ui.Box().Style(
 						s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
