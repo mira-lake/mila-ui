@@ -948,3 +948,79 @@ func TestActionMenuKeyboardContextReopen(t *testing.T) {
 		}
 	}
 }
+
+func TestActionMenuResetConfirmation(t *testing.T) {
+	for _, when := range []string{"closed", "open", "confirmed", "armed"} {
+		t.Run(when, func(t *testing.T) {
+			open, ctx := ui.NewSignal(false), ui.NewSignal(false)
+			st := menu.ActionMenuState{Open: open, ContextOpen: ctx}
+			reset := func() { st = menu.ActionMenuState{Open: open, ContextOpen: ctx} }
+			refresh := ui.NewSignal(0)
+			calls := 0
+			h := testkit.New(t, func() {
+				menu.ActionMenu(&st, menu.ActionMenuOptions{
+					TriggerLabel: prop.Str("Actions"), CancelLabel: prop.Str("Cancel"),
+					Actions: func() []menu.ActionItem {
+						_ = refresh.Get()
+						return []menu.ActionItem{
+							{ID: "reset", Label: "Reset", ConfirmLabel: "Proceed", OnInvoke: func(string) { reset() }},
+							{ID: "remove", Label: "Remove", ConfirmLabel: "Confirm", OnInvoke: func(string) { calls++ }},
+						}
+					},
+				}, ui.Element{})
+			})
+			if when == "closed" {
+				reset()
+			}
+			h.MustClick("Actions")
+			switch when {
+			case "open":
+				reset()
+			case "armed":
+				h.MustClick("Remove")
+				if !h.HasText("Cancel") {
+					t.Fatal("missing confirmation")
+				}
+				reset()
+				refresh.Set(1)
+				h.SettleFrames(2)
+				if h.HasText("Cancel") || !h.HasText("Remove") {
+					t.Fatal("retained confirmation", h.Texts())
+				}
+			case "confirmed":
+				h.MustClick("Reset")
+				h.MustClick("Proceed")
+			}
+			h.MustClick("Remove")
+			if !h.HasText("Confirm") || !h.HasText("Cancel") {
+				t.Fatal(h.Texts())
+			}
+			h.MustClick("Cancel")
+			if h.HasText("Cancel") || !h.HasText("Remove") || calls != 0 {
+				t.Fatal(h.Texts())
+			}
+			h.MustClick("Remove")
+			h.MustClick("Confirm")
+			if calls != 1 || !h.MustAccessNamed("Remove").Disabled || h.HasText("Cancel") {
+				t.Fatal(calls, h.Texts())
+			}
+		})
+	}
+}
+
+func TestActionMenuClearWhileOpen(t *testing.T) {
+	st := menu.NewActionMenuState()
+	open := st.Open
+	h := testkit.New(t, func() {
+		menu.ActionMenu(st, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+			return []menu.ActionItem{{ID: "run", Label: "Run", OnInvoke: func(string) {}}}
+		}}, ui.Element{})
+	})
+	h.MustClick("Actions")
+	*st = menu.ActionMenuState{}
+	open.Set(false)
+	h.Frame()
+	if h.HasText("Run") {
+		t.Fatal("popup survived reset")
+	}
+}

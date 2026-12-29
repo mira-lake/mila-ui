@@ -59,8 +59,8 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 		action := func() ActionItem { return level.Get().data[sl] }
 		disabled := ui.NewMemo(func() bool {
 			a := action()
-			st := p.session.st
-			return menucore.ActionItemDisabled(actionItemMeta(&a), st.DispatchedID()) || st.core.Dispatched(a.ID)
+			core := p.session.observe()
+			return menucore.ActionItemDisabled(actionItemMeta(&a), core.DispatchedID()) || core.Dispatched(a.ID)
 		})
 
 		item, sub := sl.item(m, disabled)
@@ -125,7 +125,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 
 func (p *actionPopup) entry(a ActionItem, sl rowSlot, layout *actionLevelLayout, disabled bool) *entryRenderSnap {
 	label := a.Label
-	if a.ID != "" && a.HoldDuration <= 0 && p.session.st.ArmedID() == a.ID {
+	if a.ID != "" && a.HoldDuration <= 0 && p.session.observe().ArmedID() == a.ID {
 		label = a.ConfirmLabel
 	}
 	return &entryRenderSnap{

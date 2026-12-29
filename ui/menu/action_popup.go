@@ -66,7 +66,7 @@ func (p *actionPopup) estimate(tokens ui.Reader[*theme.Tokens]) ui.Reader[float3
 		sum := summarizeActionList(list)
 		height := menucore.ActionMenuEstimatedHeight(
 			p.title() != "", p.detail() != "",
-			p.session.st.ArmedID() != "", p.outcome() != "",
+			p.session.observe().ArmedID() != "", p.outcome() != "",
 			sum.SectionMask, sum.ItemCount, sum.ReasonCount,
 		)
 		if sum.ReasonCount == 0 {
@@ -230,7 +230,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 func (o *actionOpening) footer(m *ui.MenuParts, guard *kbRevealGuard, tokens ui.Reader[*theme.Tokens], layout ui.Reader[*actionLevelLayout]) {
 	p := o.popup
 	ui.Show(func() bool {
-		return p.session.st.ArmedID() != ""
+		return p.session.observe().ArmedID() != ""
 	}, func() {
 		item := m.Item().KeepOpen()
 		guard.watchItem(item, nil)

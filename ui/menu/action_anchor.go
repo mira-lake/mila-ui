@@ -167,7 +167,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	}
 
 	// Publish Open before the popup reads the list for keyboard focus.
-	intent := func() *ui.Signal[bool] { return sess.st.Open }
+	intent := func() *ui.Signal[bool] { return sess.boundOpen }
 	a.watchNative(sess, func() bool { return sess.current() }, intent, onDismiss)
 	a.showPopup(sess.st, intent, func() {
 		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate(host.tokens), func(pl ui.Placement, placement *actionPlacement) {
@@ -215,7 +215,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	}
 
 	// Publish ContextOpen before the popup reads lazily supplied actions.
-	intent := func() *ui.Signal[bool] { return sess.st.ContextOpen }
+	intent := func() *ui.Signal[bool] { return sess.boundContext }
 	gen.watchNative(sess, current, intent, onDismiss)
 	catcher, ok := tryMountDisposableCatcher(target, gen.unavailable)
 	if !ok {
