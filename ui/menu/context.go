@@ -105,6 +105,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 	}
 
 	pointer := ui.ContextMenuBase(catcher, popupOpen)
+	drag := overlay.BindMenuDrag(catcher, false)
 	byKey := ui.NewSignal(false).OwnedWrite()
 	// A right click can follow a synchronous reopen from OnDismiss. The
 	// menu is then already open, but its source has changed.
@@ -133,7 +134,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 					return
 				}
 			}
-			buildPopupInternal(c, parts, source, opts, popupNavigation{focusFirst: keyboard}, nil, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
+			buildPopupInternal(c, parts, source, opts, popupNavigation{focusFirst: keyboard, drag: drag}, nil, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
 		})
 
 		overlay.WatchAnchorWith(target, overlay.WatchAnchorOptions{

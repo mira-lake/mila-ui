@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -56,7 +57,11 @@ func (m *overflowMenu) row(
 		return curSpec
 	}
 
+	var restore, hovered, rehover bool
 	mount.KeyedInt(func() int {
+		// Capture focus before replacing just this row and its submenu.
+		restore = target.panels.FocusWithin() || target.row.Valid() && ui.Untrack(target.row.Focused)
+		rehover = hovered && !restore
 		sp := readSpec()
 		k := int(sp.Kind) << 1
 		if sp.KeepOpen {
@@ -100,6 +105,16 @@ func (m *overflowMenu) row(
 			}
 		})
 		row.Disabled(isDis.Get)
+		row.OnHover(func(in bool) { hovered = in })
+		if rehover {
+			// A stationary pointer re-enters a replacement row during layout.
+			resume := func() { row.Disabled(isDis.Peek()) }
+			row.Disabled(true).OnHover(func(bool) { resume() })
+			overlay.AfterLayout(ui.Current(), resume)
+		}
+		if restore {
+			target.recoverFocus()
+		}
 		row.Busy(func() bool { return readEntry().Busy })
 		if keepOpen {
 			row.KeepOpen()
@@ -277,14 +292,12 @@ func (m *overflowMenu) row(
 
 		if subParts != nil {
 			ui.Watch(isDis.Get, func(dis, _ bool) {
-				if dis && target.subOpen {
+				if dis && len(target.panels) > 0 {
 					subParts.Close()
 					recoverAfterBlur()
 				}
 			})
-			buildItemPopup(m.c.Value(), m.mt, subParts, nil, readEntry, m.menuWidth, m.menuMaxHeight, m.onAction, panelTokens, canChoose, func(open bool) {
-				target.subOpen = open
-			})
+			buildItemPopup(m.c.Value(), m.mt, subParts, nil, readEntry, m.menuWidth, m.menuMaxHeight, m.onAction, panelTokens, canChoose, &target.panels, m.drag)
 		}
 	})
 }

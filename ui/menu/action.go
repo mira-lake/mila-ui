@@ -69,6 +69,8 @@ func actionItemMeta(a *ActionItem) menucore.ActionItemMeta {
 // a fresh user intent. Caller outcomes (including unknown) never retry themselves.
 // The zero value is ready to use; NewActionMenuState eagerly initializes Open
 // and ContextOpen signals for callers that read them before mount.
+// When resetting state outside a menu callback, retain both original signals
+// or remount ActionMenu with the replacement state.
 type ActionMenuState struct {
 	// Open tracks whether the trigger-button menu popup is open; initialized lazily on mount if nil.
 	Open *ui.Signal[bool]
@@ -102,10 +104,7 @@ func (st *ActionMenuState) ensureSignals() {
 }
 
 func (st *ActionMenuState) bump() {
-	if st == nil {
-		return
-	}
-	if st.rev != nil {
+	if st != nil && st.rev != nil {
 		st.rev.Set(st.rev.Peek() + 1)
 	}
 }
@@ -157,21 +156,14 @@ func (st *ActionMenuState) Dismiss() {
 	if st == nil {
 		return
 	}
-	op, cop := false, false
-	if st.Open != nil {
-		op = st.Open.Peek()
-	}
-	if st.ContextOpen != nil {
-		cop = st.ContextOpen.Peek()
-	}
 	prevArmed := st.core.ArmedID()
 	prevDisp := st.core.DispatchedID()
-	st.core.Close(&op, &cop)
-	if st.Open != nil && st.Open.Peek() != op {
-		st.Open.Set(op)
+	st.core.Close(nil, nil)
+	if st.Open != nil && st.Open.Peek() {
+		st.Open.Set(false)
 	}
-	if st.ContextOpen != nil && st.ContextOpen.Peek() != cop {
-		st.ContextOpen.Set(cop)
+	if st.ContextOpen != nil && st.ContextOpen.Peek() {
+		st.ContextOpen.Set(false)
 	}
 	if prevArmed != st.core.ArmedID() || prevDisp != st.core.DispatchedID() {
 		st.bump()
@@ -271,17 +263,19 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 			}
 			return o.Actions()
 		},
-		disabled: o.Disabled,
-		hidden:   ui.Current().WindowHidden(),
-		owner:    st.rev,
-		binding:  ui.NewSignal(false).OwnedWrite(),
+		disabled:     o.Disabled,
+		hidden:       ui.Current().WindowHidden(),
+		boundOpen:    st.Open,
+		revision:     st.rev,
+		boundContext: st.ContextOpen,
+		binding:      ui.NewSignal(false).OwnedWrite(),
 	}
 	// Both entry points share one list per notification, including in-place
 	// edits. Click and hold handlers still sample the live source at dispatch.
 	var items []ActionItem
 	itemsRev := readers.VersionMemo(func() bool {
 		_ = s.binding.Get()
-		if s.owner == nil || st.rev == nil {
+		if s.boundOpen == nil || st.Open == nil || st.ContextOpen == nil {
 			items = nil
 			return false
 		}
@@ -301,7 +295,7 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 
 	ui.OnCleanup(func() {
 		owned := s.current()
-		s.owner = nil
+		s.boundOpen, s.boundContext = nil, nil
 		if owned {
 			st.Dismiss()
 		}
@@ -311,10 +305,10 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 	var prevObject string
 	var hadObject bool
 	reconcile := func() {
-		if s.owner == nil || st.rev == nil {
+		if s.boundOpen == nil || st.Open == nil || st.ContextOpen == nil {
 			return
 		}
-		s.owner = st.rev
+		s.boundOpen, s.boundContext = st.Open, st.ContextOpen
 		id := ui.Untrack(s.objectID)
 		objectChanged := hadObject && prevObject != id
 		prevObject, hadObject = id, true
@@ -361,7 +355,8 @@ type actionSession struct {
 	disabled    prop.Bool
 	hidden      ui.Reader[bool]
 
-	owner                         *ui.Signal[uint64]
+	boundOpen, boundContext       *ui.Signal[bool]
+	revision                      *ui.Signal[uint64]
 	binding                       *ui.Signal[bool]
 	button                        *actionAnchor
 	buttonFocus                   func()
@@ -369,20 +364,33 @@ type actionSession struct {
 	buttonWasOpen, contextWasOpen bool
 }
 
-// A host callback can reset an enclosing form in place, reusing st's address.
+// The host may reset its form between reactive reads and the next input.
+func (s *actionSession) observe() *menucore.ActionState {
+	s.revision.Get()
+	return &s.st.core
+}
+
 func (s *actionSession) current() bool {
-	return s.owner != nil && s.owner == s.st.rev
+	if s.boundOpen == nil || s.boundOpen != s.st.Open || s.boundContext != s.st.ContextOpen {
+		return false
+	}
+	// All rows and public readers observe the same revision for this mount.
+	if s.st.rev != s.revision {
+		s.st.rev = s.revision
+		s.st.bump()
+	}
+	return true
 }
 
 // Rebind through the row watcher so an unmount in the same callback
 // cannot dismiss the replacement before the row has adopted it.
 func (s *actionSession) afterCallback() {
-	if s.owner == nil || s.current() {
+	if s.boundOpen == nil || s.current() {
 		return
 	}
+	s.st.ensureSignals()
 	s.closePopups()
 	s.buttonWasOpen, s.contextWasOpen = false, false
-	s.st.ensureSignals()
 	s.binding.Notify()
 }
 

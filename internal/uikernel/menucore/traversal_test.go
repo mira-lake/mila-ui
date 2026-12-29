@@ -182,3 +182,25 @@ func TestWidthScanOnlyPadsMeasuredCommands(t *testing.T) {
 		t.Fatalf("missing slot, got %g", got)
 	}
 }
+
+func TestSharedMenuExpansionLimit(t *testing.T) {
+	const depth = 14
+	tree := sharedMenu(depth)
+	var scratch SearchScratch
+	matches, _ := filterSearchTestTree(&scratch, tree, "a")
+	if len(matches) != 1 || matches[0].Count <= 100 || matches[0].Count > expansionBudget {
+		t.Errorf("unexpected shared matches: %v", matches)
+	}
+	bottom := tree
+	for range depth {
+		bottom = bottom[0].items[0].children
+	}
+	bottom[0].items = append(bottom[0].items, searchTestEntry{meta: SearchEntryMeta{ID: "back", HasChildren: true}, children: tree})
+	_, levels := filterSearchTestTree(&scratch, tree, "absent")
+	if len(levels) > 1+expansionBudget {
+		t.Errorf("visited %d levels on a miss", len(levels))
+	}
+	if n := sharedMenuWidth(tree); n < 1 || n > expansionBudget {
+		t.Errorf("measured shared leaf %d times", n)
+	}
+}

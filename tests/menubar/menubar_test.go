@@ -859,3 +859,53 @@ func TestMenuBarSecondaryCaptureDoesNotToggleCheck(t *testing.T) {
 		t.Fatal("secondary capture toggled check")
 	}
 }
+
+func TestMenuBarActionReopensSameMenu(t *testing.T) {
+	open := ui.NewSignal("")
+	var seen []string
+	h := testkit.New(t, func() {
+		menubar.MenuBar(open, barMenus(ui.NewSignal(false)), menubar.Options{
+			OnAction: func(id string) {
+				seen = append(seen, open.Peek())
+				open.Set("edit")
+			},
+		})
+	}, testkit.WithSize(500, 400))
+	h.MustClick("Edit")
+	h.MustClick("Copy")
+	h.SettleFrames(3)
+	if len(seen) != 1 || seen[0] != "" || open.Peek() != "edit" || !h.HasText("Copy") {
+		t.Fatalf("open in callback %q, final %q", seen, open.Peek())
+	}
+}
+
+func TestMenuBarActionUnmount(t *testing.T) {
+	for _, mode := range []string{"check", "close"} {
+		t.Run(mode, func(t *testing.T) {
+			open, visible := ui.NewSignal(""), ui.NewSignal(true)
+			calls := 0
+			h := testkit.New(t, func() {
+				ui.Show(visible, func() {
+					menus := barMenus(visible)
+					menubar.MenuBar(open, menus, menubar.Options{OnAction: func(string) { calls++ }})
+				})
+				if mode == "close" {
+					ui.Watch(open.Get, func(id, prev string) {
+						if id == "" && prev != "" {
+							visible.Set(false)
+						}
+					})
+				}
+			})
+			h.MustClick("Edit")
+			if mode == "close" {
+				h.MustClick("Copy")
+			} else {
+				h.MustClick("Show toolbar")
+			}
+			if visible.Peek() || calls != 1 {
+				t.Fatalf("visible=%v calls=%d", visible.Peek(), calls)
+			}
+		})
+	}
+}

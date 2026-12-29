@@ -12,6 +12,7 @@ import (
 
 // desired distinguishes session writes from native transitions.
 type actionAnchor struct {
+	drag           *overlay.MenuDrag
 	open           *ui.Signal[bool]
 	byKey          *ui.Signal[bool]
 	desired        bool
@@ -47,6 +48,7 @@ func (a *actionAnchor) showPopup(st *ActionMenuState, intent func() *ui.Signal[b
 				st.bump()
 			}
 			if open {
+				ui.OnCleanup(func() { a.drag.Cancel() })
 				mount()
 			}
 		}, nil)
@@ -112,6 +114,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	sess.button = a
 	m := ui.MenuBase(a.open)
 	trigger := m.Trigger.OnKey(repeatActivation)
+	a.drag = overlay.BindMenuDrag(trigger, true)
 	sess.buttonFocus = func() {
 		if trigger.Valid() {
 			trigger.Focus()
@@ -165,7 +168,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	}
 
 	// Publish Open before the popup reads the list for keyboard focus.
-	intent := func() *ui.Signal[bool] { return sess.st.Open }
+	intent := func() *ui.Signal[bool] { return sess.boundOpen }
 	a.watchNative(sess, func() bool { return sess.current() }, intent, onDismiss)
 	a.showPopup(sess.st, intent, func() {
 		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate(host.tokens), func(pl ui.Placement, placement *actionPlacement) {
@@ -186,7 +189,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	host := observeMenuTarget(target, true)
 	dir := mount.WatchDirection(ui.Current(), target)
 	gen.unavailable = ui.NewMemo(func() bool {
-		return !sess.current() || !alive || !target.Valid() || sess.unavailable() || host.disabled() ||
+		return !alive || !target.Valid() || sess.unavailable() || host.disabled() ||
 			(sess.button != nil && sess.button.unavailable.Get())
 	})
 	gen.available = func() bool {
@@ -213,7 +216,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	}
 
 	// Publish ContextOpen before the popup reads lazily supplied actions.
-	intent := func() *ui.Signal[bool] { return sess.st.ContextOpen }
+	intent := func() *ui.Signal[bool] { return sess.boundContext }
 	gen.watchNative(sess, current, intent, onDismiss)
 	catcher, ok := tryMountDisposableCatcher(target, gen.unavailable)
 	if !ok {
@@ -221,6 +224,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	}
 	sess.context = gen
 	pointer := ui.ContextMenuBase(catcher, gen.open)
+	gen.drag = overlay.BindMenuDrag(catcher, false)
 	// A right click can follow a synchronous reopen from OnDismiss. The
 	// menu is then already open, but its source has changed.
 	catcher.OnMenuPress(func(ui.Point) { gen.byKey.Set(false) })

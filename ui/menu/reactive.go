@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -359,6 +360,7 @@ func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
 // entryPress shares the current press across the menu and its submenus.
 // A competing press can transfer capture without canceling the old row.
 type entryPress struct {
+	drag                       *overlay.MenuDrag
 	active, enter, space, held *ui.Signal[bool]
 }
 
@@ -423,6 +425,9 @@ func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], disabled ui
 		}
 	})
 	mount.ObserveInput(item, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerUp && p.active == nil && p.drag.Reject() {
+			suspend()
+		}
 		if ev.Kind != ui.InputKeyUp {
 			return
 		}

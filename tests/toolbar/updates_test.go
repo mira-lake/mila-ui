@@ -571,3 +571,84 @@ func TestOverflowEscapeRepeat(t *testing.T) {
 		t.Fatal("second press did not close parent")
 	}
 }
+
+func TestToolbarSiblingRoleChange(t *testing.T) {
+	for _, mode := range []string{"submenu", "press"} {
+		t.Run(mode, func(t *testing.T) {
+			items := []toolbar.Item{
+				{ID: "tools", Label: "Tools", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "task", Label: "Task"}}}}},
+				{ID: "save", Label: "Save"},
+				{ID: "other", Label: "Other"},
+			}
+			tt, update, actions := openUpdatingMenu(t, []toolbar.Group{{Items: items}}, 40)
+			want := "task"
+			var pt ui.Point
+			if mode == "submenu" {
+				tt.Key(0, ui.KeyRight)
+				if !tt.Focused("Task") {
+					t.Fatal("missing child focus")
+				}
+			} else {
+				want = "save"
+				tt.Key(0, ui.KeyDown)
+				pt = mustAccess(t, tt, ui.RoleMenuItem, "Save").Bounds.Center()
+				tt.Press(pt, 0)
+			}
+			items[2].Checked = ui.NewSignal(false)
+			update()
+			if mode == "submenu" {
+				if !tt.Focused("Task") {
+					t.Error("lost child focus")
+				}
+				tt.Key(0, ui.KeyEnter)
+			} else {
+				tt.Release(pt)
+			}
+			if len(*actions) != 1 || (*actions)[0] != want {
+				t.Fatalf("actions %v, want %s", *actions, want)
+			}
+		})
+	}
+}
+
+func TestToolbarReplaceUnfocusedBranch(t *testing.T) {
+	for _, focus := range []string{"Editor", "Save", "Hovered"} {
+		t.Run(focus, func(t *testing.T) {
+			branch := ui.NewSignal(true)
+			var editor ui.Element
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(nil, func() []toolbar.Group {
+					tools := toolbar.Item{ID: "tools", Label: "Tools"}
+					if branch.Get() {
+						tools.Children = []menu.MenuGroup{{Items: []menu.Entry{{ID: "task", Label: "Task"}}}}
+					}
+					return []toolbar.Group{{Items: []toolbar.Item{tools, {ID: "save", Label: "Save"}}}}
+				}, toolbar.Options{Width: 40, MoreLabel: prop.Str("More"), OnAction: func(string) {}})
+				editor = ui.TextInput(ui.NewSignal("")).Label("Editor")
+			}, testkit.WithReduceMotion(true))
+			h.MustClick("More")
+			h.MoveTo(h.MustFind("Tools").Center())
+			h.Advance(time.Second)
+			if !h.HasText("Task") {
+				t.Fatal("missing submenu")
+			}
+			if focus == "Editor" {
+				h.MoveTo(h.MustFind("Task").Center())
+			}
+			if focus != "Save" {
+				focus = "Editor"
+				editor.Focus()
+			} else {
+				h.Key(0, ui.KeyDown)
+			}
+			if !h.Focused(focus) || !h.HasText("Task") {
+				t.Fatal("missing focus or submenu", h.Texts())
+			}
+			branch.Set(false)
+			h.SettleFrames(2)
+			if !h.Focused(focus) {
+				t.Fatalf("lost %s focus, tools focused=%v", focus, h.Focused("Tools"))
+			}
+		})
+	}
+}

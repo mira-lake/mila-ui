@@ -739,3 +739,288 @@ func TestActionMenuResetWithoutUnmount(t *testing.T) {
 		}
 	}
 }
+
+func TestActionMenuContextAfterBusyReset(t *testing.T) {
+	open := ui.NewSignal(false)
+	ctx := ui.NewSignal(false)
+	busy := ui.NewSignal(false)
+	st := menu.ActionMenuState{Open: open, ContextOpen: ctx}
+	calls := 0
+
+	h := testkit.New(t, func() {
+		row := ui.Button("Row")
+		menu.ActionMenu(&st, menu.ActionMenuOptions{
+			TriggerLabel: prop.Str("Actions"),
+			Disabled:     busy.Get,
+			Actions: func() []menu.ActionItem {
+				return []menu.ActionItem{{
+					ID: "run", Label: "Run",
+					OnInvoke: func(string) {
+						calls++
+						st = menu.ActionMenuState{Open: open, ContextOpen: ctx}
+						busy.Set(true)
+					},
+				}}
+			},
+		}, row)
+	}, testkit.WithSize(640, 480))
+
+	launch := func() {
+		h.MustFocus("Row")
+		h.Key(ui.Shift, ui.KeyF10)
+		h.Frame()
+	}
+
+	launch()
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+
+	if calls != 1 || !busy.Peek() || ctx.Peek() {
+		t.Fatal("first activation failed")
+	}
+
+	busy.Set(false)
+	h.Frame()
+	launch()
+
+	if !ctx.Peek() || !h.Focused("Run") {
+		t.Errorf("busy=%t ctx=%t visible=%t",
+			busy.Peek(), ctx.Peek(), h.HasText("Run"))
+	}
+
+	h.Key(0, ui.KeyEscape)
+	ctx.Set(true)
+	h.Frame()
+
+	if !ctx.Peek() || !h.HasText("Run") {
+		t.Errorf("programmatic ctx=%t visible=%t",
+			ctx.Peek(), h.HasText("Run"))
+	}
+}
+
+func TestActionMenuExternalFormReset(t *testing.T) {
+	open, ctx := ui.NewSignal(false), ui.NewSignal(false)
+	st := menu.ActionMenuState{Open: open, ContextOpen: ctx}
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Button("Reset").OnClick(func() { st = menu.ActionMenuState{Open: open, ContextOpen: ctx} })
+		ui.Button("Replace").OnClick(func() {
+			st = *menu.NewActionMenuState()
+			st.Open, st.ContextOpen = open, ctx
+		})
+		menu.ActionMenu(&st, menu.ActionMenuOptions{
+			TriggerLabel: prop.Str("Actions"),
+			Actions: func() []menu.ActionItem {
+				return []menu.ActionItem{{ID: "run", Label: "Run", OnInvoke: func(string) { calls++ }}}
+			},
+		}, ui.Button("Row"))
+	})
+	h.MustClick("Reset")
+	h.MustFocus("Actions")
+	h.Key(0, ui.KeyDown)
+	if !open.Peek() || !h.Focused("Run") {
+		t.Error("button did not focus the action after reset")
+	}
+	h.Key(0, ui.KeyEnter)
+	h.MustClick("Replace")
+	h.MustFocus("Row")
+	h.Key(ui.Shift, ui.KeyF10)
+	if !ctx.Peek() || !h.Focused("Run") {
+		t.Error("context menu did not focus the action after replacement")
+	}
+	h.Key(0, ui.KeyEnter)
+	if calls != 2 {
+		t.Fatalf("calls=%d", calls)
+	}
+}
+
+func TestActionMenuConfirmationKeepsEditorFocus(t *testing.T) {
+	open, ctx := ui.NewSignal(false), ui.NewSignal(false)
+	st := menu.ActionMenuState{Open: open, ContextOpen: ctx}
+	draft := ui.NewSignal("")
+	confirmed, deleted := 0, 0
+
+	h := testkit.New(t, func() {
+		editor := ui.TextInput(draft).Label("Editor")
+
+		menu.ActionMenu(&st, menu.ActionMenuOptions{
+			TriggerLabel: prop.Str("Actions"),
+			Actions: func() []menu.ActionItem {
+				return []menu.ActionItem{
+					{
+						ID:           "edit",
+						Label:        "Edit",
+						ConfirmLabel: "Confirm",
+						OnInvoke: func(string) {
+							confirmed++
+							st = menu.ActionMenuState{Open: open, ContextOpen: ctx}
+							editor.Focus()
+							if !editor.Focused() {
+								t.Fatal("focus failed in callback")
+							}
+						},
+					},
+					{
+						ID: "delete", Label: "Delete",
+						OnInvoke: func(string) { deleted++ },
+					},
+				}
+			},
+		}, ui.Element{})
+	}, testkit.WithSize(640, 480))
+
+	h.MustFocus("Actions")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+
+	if confirmed != 1 || !open.Peek() {
+		t.Fatal("confirmation failed")
+	}
+
+	focused := h.Focused("Editor")
+
+	h.KeyPress(0, ui.KeyD)
+	h.Type("d")
+	h.KeyRelease(0, ui.KeyD)
+	h.Key(0, ui.KeyEnter)
+
+	if !focused || draft.Peek() != "d" || deleted != 0 {
+		t.Fatalf("editor=%t draft=%q deleted=%d",
+			focused, draft.Peek(), deleted)
+	}
+}
+
+func TestActionMenuKeyboardContextReopen(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
+		open, ctx := ui.NewSignal(false), ui.NewSignal(false)
+		st := menu.ActionMenuState{Open: open, ContextOpen: ctx}
+		calls, dismissed := 0, 0
+
+		reopen := func() {
+			if ctx.Peek() {
+				t.Fatal("callback saw old open state")
+			}
+			if calls+dismissed == 1 {
+				st = menu.ActionMenuState{Open: open, ContextOpen: ctx}
+				ctx.Set(true)
+			}
+		}
+
+		h := testkit.New(t, func() {
+			row := ui.Button("Row")
+			menu.ActionMenu(&st, menu.ActionMenuOptions{
+				TriggerLabel: prop.Str("Actions"),
+				OnDismiss: func() {
+					dismissed++
+					reopen()
+				},
+				Actions: func() []menu.ActionItem {
+					return []menu.ActionItem{{
+						ID: "run", Label: "Run",
+						OnInvoke: func(string) {
+							calls++
+							reopen()
+						},
+					}}
+				},
+			}, row)
+		}, testkit.WithSize(640, 480))
+
+		h.MustFocus("Row")
+		h.Key(ui.Shift, ui.KeyF10)
+		h.Key(0, key)
+		h.Frame()
+
+		if calls+dismissed != 1 ||
+			(dismissed == 1) != (key == ui.KeyEscape) ||
+			!ctx.Peek() || !h.HasText("Run") {
+			t.Fatalf("key=%v reopen failed", key)
+		}
+
+		focused, before := h.Focused("Run"), calls
+		h.Key(0, ui.KeyEnter)
+
+		if !focused || calls != before+1 {
+			t.Errorf("key=%v focused=%t calls=%d want=%d",
+				key, focused, calls, before+1)
+		}
+	}
+}
+
+func TestActionMenuResetConfirmation(t *testing.T) {
+	for _, when := range []string{"closed", "open", "confirmed", "armed"} {
+		t.Run(when, func(t *testing.T) {
+			open, ctx := ui.NewSignal(false), ui.NewSignal(false)
+			st := menu.ActionMenuState{Open: open, ContextOpen: ctx}
+			reset := func() { st = menu.ActionMenuState{Open: open, ContextOpen: ctx} }
+			refresh := ui.NewSignal(0)
+			calls := 0
+			h := testkit.New(t, func() {
+				menu.ActionMenu(&st, menu.ActionMenuOptions{
+					TriggerLabel: prop.Str("Actions"), CancelLabel: prop.Str("Cancel"),
+					Actions: func() []menu.ActionItem {
+						_ = refresh.Get()
+						return []menu.ActionItem{
+							{ID: "reset", Label: "Reset", ConfirmLabel: "Proceed", OnInvoke: func(string) { reset() }},
+							{ID: "remove", Label: "Remove", ConfirmLabel: "Confirm", OnInvoke: func(string) { calls++ }},
+						}
+					},
+				}, ui.Element{})
+			})
+			if when == "closed" {
+				reset()
+			}
+			h.MustClick("Actions")
+			switch when {
+			case "open":
+				reset()
+			case "armed":
+				h.MustClick("Remove")
+				if !h.HasText("Cancel") {
+					t.Fatal("missing confirmation")
+				}
+				reset()
+				refresh.Set(1)
+				h.SettleFrames(2)
+				if h.HasText("Cancel") || !h.HasText("Remove") {
+					t.Fatal("retained confirmation", h.Texts())
+				}
+			case "confirmed":
+				h.MustClick("Reset")
+				h.MustClick("Proceed")
+			}
+			h.MustClick("Remove")
+			if !h.HasText("Confirm") || !h.HasText("Cancel") {
+				t.Fatal(h.Texts())
+			}
+			h.MustClick("Cancel")
+			if h.HasText("Cancel") || !h.HasText("Remove") || calls != 0 {
+				t.Fatal(h.Texts())
+			}
+			h.MustClick("Remove")
+			h.MustClick("Confirm")
+			if calls != 1 || !h.MustAccessNamed("Remove").Disabled || h.HasText("Cancel") {
+				t.Fatal(calls, h.Texts())
+			}
+		})
+	}
+}
+
+func TestActionMenuClearWhileOpen(t *testing.T) {
+	st := menu.NewActionMenuState()
+	open := st.Open
+	h := testkit.New(t, func() {
+		menu.ActionMenu(st, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+			return []menu.ActionItem{{ID: "run", Label: "Run", OnInvoke: func(string) {}}}
+		}}, ui.Element{})
+	})
+	h.MustClick("Actions")
+	*st = menu.ActionMenuState{}
+	open.Set(false)
+	h.Frame()
+	if h.HasText("Run") {
+		t.Fatal("popup survived reset")
+	}
+}

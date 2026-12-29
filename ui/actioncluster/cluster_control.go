@@ -156,17 +156,23 @@ func (ctrl *clusterControl) ownsFocus() bool {
 }
 
 func (ctrl *clusterControl) restoreFocus(owned bool) {
-	if !owned || !ctrl.alive || ctrl.open.Peek() || ctrl.triggerDisabled() {
+	if !owned || !ctrl.alive || ctrl.open.Peek() {
+		return
+	}
+	if ctrl.triggerDisabled() {
+		if ui.Untrack(ctrl.anchor.focusProbe.Focused) {
+			ui.Current().Blur()
+		}
 		return
 	}
 	// A callback may flush the close, disposing the focused item, or it
 	// may have deliberately handed focus to another control.
 	c := ui.Current()
-	if !ctrl.ownsFocus() && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
+	if !ctrl.ownsFocus() && !ui.Untrack(ctrl.anchor.focusProbe.Focused) && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
 		return
 	}
 	ctrl.anchor.trigger.TabStop(true)
-	ctrl.anchor.trigger.Focus()
+	ctrl.anchor.trigger.Focus(ui.FocusOptions{PreventScroll: true})
 }
 
 func (ctrl *clusterControl) dismiss(returnFocus bool) {
@@ -294,7 +300,7 @@ func (ctrl *clusterControl) focusFallbackInsideOverlay(items []resolvedItem, pla
 func (ctrl *clusterControl) transferFocusBeforeOverflow(placed int) {
 	items := ctrl.items.Peek().items
 	focusedIdx := ctrl.focusedItemIndex()
-	if focusedIdx < 0 || focusedIdx < placed {
+	if focusedIdx < 0 || focusedIdx < placed && !items[focusedIdx].item.Disabled {
 		return
 	}
 	ctrl.focusFallbackInsideOverlay(items, placed)
@@ -423,7 +429,12 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 	}
 	// Let a selection change retire the old trigger before focusing it.
 	if owned && ctrl.alive && !ctrl.open.Peek() {
-		ui.Current().Post(func() {
+		// Leave the overlay before native dismissal can refocus an
+		// unrelated return target. The trigger may still unmount.
+		if ctrl.focusedButton().Valid() {
+			ctrl.anchor.focusProbe.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+		overlay.AfterLayout(ui.Current(), func() {
 			if ctrl.st.openGen == opening {
 				ctrl.restoreFocus(owned)
 			}

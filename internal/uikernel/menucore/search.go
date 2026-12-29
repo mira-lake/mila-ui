@@ -64,12 +64,17 @@ type SearchScratch struct {
 	deepSteps []PathStep
 	pathStack []PathStep
 	activeLevels
-	misses        map[listKey]struct{}
+	misses        map[listKey]bool
 	groupTrackers []OccurrenceTracker
 	itemTrackers  []OccurrenceTracker
 }
 
+// Bound work across all descendant lists and rows, including lazy sources
+// that return fresh slices on every path through a shared submenu.
+const expansionBudget = 1800
+
 type activeLevels struct {
+	remaining  int
 	activePath []listKey
 	activeSet  map[listKey]struct{}
 	activePeak int
@@ -245,8 +250,8 @@ func (s *activeLevels) popActiveKey(key listKey) {
 // FilterGroups recursively filters a submenu tree against query (matching case-
 // insensitively across Label, Value, and Description), promoting matching
 // descendant leaves with their owning category label and ancestor Disabled
-// state. Active-path cycle detection via levelKey allows arbitrary finite
-// acyclic depths and shared DAG subtrees. Supply a stable comparable levelKey
+// state. Descendants share an expansion budget. Active-path cycle detection
+// via levelKey allows shared DAG subtrees. Supply a stable comparable levelKey
 // for cyclic trees that assign new indices on each visit. Without a usable
 // key, only cycles repeating a level index can be detected. Return static
 // only if the entire subtree is determined by the level key and count.
@@ -282,6 +287,7 @@ func FilterGroups(
 		search.compiled = kernelbase.CompileLowerQuery(q)
 	}
 	defer scratch.clearMisses()
+	scratch.remaining = expansionBudget
 	search.collect(0, rootGroups, "", false, 0, 0)
 	// Resolve Deep slice views after scratch.deepSteps has finished growing so
 	// recursive appends cannot invalidate earlier slice headers.
@@ -310,6 +316,7 @@ type menuSearch struct {
 func (s *menuSearch) collect(level, count int, category string, disabled bool, rootGroup, rootItem int) {
 	depth := len(s.pathStack)
 	if depth > 0 {
+		s.remaining--
 		count = s.groupCount(level)
 		if count <= 0 {
 			return
@@ -330,10 +337,8 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 		s.cycles++
 		return
 	}
-	if static {
-		if _, ok := s.misses[key]; ok {
-			return
-		}
+	if static && s.misses[key] {
+		return
 	}
 	before, cycles := len(s.items), s.cycles
 	s.pushActiveKey(key)
@@ -345,6 +350,12 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 		it.Reset()
 		start := len(s.items)
 		for ii := range n {
+			if depth > 0 {
+				if s.remaining <= 0 {
+					return
+				}
+				s.remaining--
+			}
 			meta := s.entryMeta(level, gi, ii)
 			step := PathStep{Group: group, Entry: it.Next(meta.ID)}
 			if depth == 0 {
@@ -368,7 +379,7 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 				}
 				s.items = append(s.items, match)
 			}
-			if !meta.HasChildren || s.childrenOf == nil {
+			if !meta.HasChildren || s.childrenOf == nil || s.remaining <= 0 {
 				continue
 			}
 			child, ok := s.childrenOf(level, gi, ii, step)
@@ -393,9 +404,9 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 	}
 	if static && depth > 0 && s.cycles == cycles && len(s.items) == before {
 		if s.misses == nil {
-			s.misses = make(map[listKey]struct{})
+			s.misses = make(map[listKey]bool)
 		}
-		s.misses[key] = struct{}{}
+		s.misses[key] = true
 	}
 }
 

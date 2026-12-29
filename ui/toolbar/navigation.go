@@ -4,29 +4,23 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
-
-type menuRowKey struct {
-	id       string
-	kind     toolbarcore.InlineItemKind
-	keepOpen bool
-}
 
 type menuTarget struct {
 	item         string
 	recoverFocus func()
 	row          ui.Element
 	disabled     ui.Reader[bool]
-	subOpen      bool
+	panels       overlay.AttachedPanels
 }
 
 // MenuParts registers traversal order as rows mount. Rebuild only for
 // structural edits, retaining focus by identity, the nearest enabled row,
 // or the menu panel when no enabled row survives.
-func mountMenuLevel(c *ui.Context, panel ui.Element, order func() []menuRowKey, build func(add func(string) *menuTarget)) {
-	var keys []menuRowKey
+func mountMenuLevel(c *ui.Context, panel ui.Element, order func() []string, build func(add func(string) *menuTarget)) {
+	var keys []string
 	var rows []*menuTarget
 	var focus *menuTarget
 	var index, generation int
@@ -66,7 +60,7 @@ func mountMenuLevel(c *ui.Context, panel ui.Element, order func() []menuRowKey, 
 			}
 			if focus == nil && c != nil && c.FocusInOverlay() {
 				for i, r := range rows {
-					if r.subOpen {
+					if r.panels.FocusWithin() {
 						focus, index, fromSubmenu = r, i, true
 						break
 					}

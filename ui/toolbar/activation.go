@@ -146,7 +146,7 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 		suspended = true
 		generation++
 		gen := generation
-		closeBranch := !leaf && !row.target.subOpen
+		closeBranch := !leaf && len(row.target.panels) == 0
 		elem.OnClick(nil)
 		c.Post(func() {
 			if !suspended || generation != gen || !elem.Valid() {
@@ -185,6 +185,9 @@ func bindItemClick(c *ui.Context, elem ui.Element, readItem func() Item, onActio
 			}
 		case ui.InputPointerUp:
 			if ev.Button == 0 && !ev.Canceled {
+				if leaf && row != nil && row.menu.activePress == nil && row.menu.drag.Reject() {
+					suspend()
+				}
 				awaitingRelease = false
 			}
 		case ui.InputKeyDown, ui.InputKeyUp:

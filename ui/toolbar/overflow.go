@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -313,6 +314,7 @@ type overflowMenu struct {
 	reduced       ui.Reader[bool]
 	available     func() bool
 	activePress   *ui.Signal[bool]
+	drag          *overlay.MenuDrag
 }
 
 func buildOverflowPopup(
@@ -330,7 +332,9 @@ func buildOverflowPopup(
 
 	var escape mount.EscapePress
 	escape.Bind(parts.Trigger)
+	m.drag = overlay.BindMenuDrag(parts.Trigger, true)
 	parts.Popup(func(panel ui.Element) {
+		m.drag.Panel(panel)
 		mount.MirrorDirection(panel, m.dirReader)
 		escape.Panel(panel)
 
@@ -362,12 +366,12 @@ func buildOverflowPopup(
 			)
 		}))
 
-		mountMenuLevel(c, panel, func() []menuRowKey {
-			var keys []menuRowKey
+		mountMenuLevel(c, panel, func() []string {
+			var keys []string
 			for _, g := range readSnap().foldedGroups {
-				keys = append(keys, menuRowKey{id: g.key})
+				keys = append(keys, g.key)
 				for _, it := range g.items {
-					keys = append(keys, menuRowKey{id: it.key, kind: itemMeta(it.item).InlineKind(), keepOpen: it.item.KeepOpen})
+					keys = append(keys, it.key)
 				}
 			}
 			return keys

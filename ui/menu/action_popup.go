@@ -66,7 +66,7 @@ func (p *actionPopup) estimate(tokens ui.Reader[*theme.Tokens]) ui.Reader[float3
 		sum := summarizeActionList(list)
 		height := menucore.ActionMenuEstimatedHeight(
 			p.title() != "", p.detail() != "",
-			p.session.st.ArmedID() != "", p.outcome() != "",
+			p.session.observe().ArmedID() != "", p.outcome() != "",
 			sum.SectionMask, sum.ItemCount, sum.ReasonCount,
 		)
 		if sum.ReasonCount == 0 {
@@ -99,6 +99,7 @@ func (p *actionPopup) mount(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader
 		panel.FocusRing(false)
 		placement.panel = panel
 		root.rootPanel = panel
+		root.press.drag = anchor.drag
 		root.panel(m, panel, p.session.openActions, nil, pl.Side)
 	}, pl)
 }
@@ -219,6 +220,9 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	if root && o.focusFirst {
 		firstFocus = startMenuFocus(panel)
 	}
+	if !root {
+		o.press.drag.Panel(panel)
+	}
 	guard := attachKBRevealGuard(panel, m)
 	o.rows(m, panel, guard, holdHub, tokens, actions, layout, prefix, firstFocus)
 	if root {
@@ -229,7 +233,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 func (o *actionOpening) footer(m *ui.MenuParts, guard *kbRevealGuard, tokens ui.Reader[*theme.Tokens], layout ui.Reader[*actionLevelLayout]) {
 	p := o.popup
 	ui.Show(func() bool {
-		return p.session.st.ArmedID() != ""
+		return p.session.observe().ArmedID() != ""
 	}, func() {
 		item := m.Item().KeepOpen()
 		guard.watchItem(item, nil)

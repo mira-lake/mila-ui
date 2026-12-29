@@ -231,6 +231,7 @@ func (e *popupLevelEnv) dispatchGroupAction(groupKey menucore.IdentityKey, label
 const menuEdgeMargin = 12
 
 type popupNavigation struct {
+	drag       *overlay.MenuDrag
 	isButton   bool
 	focusFirst bool
 	navigate   func(ui.Element, bool)
@@ -319,6 +320,12 @@ func buildPopupInternal(
 	reduced := motion.Reduced()
 
 	captured := *overlay.SubmenuSourceFor[MenuGroup](m.Trigger)
+	if nav.drag == nil {
+		nav.drag = captured.Drag
+	}
+	if nav.drag == nil {
+		nav.drag = overlay.BindMenuDrag(m.Trigger, isButton)
+	}
 	var escape mount.EscapePress
 	escape.Bind(m.Trigger)
 
@@ -490,7 +497,7 @@ func buildPopupInternal(
 
 			bindPropLabel(panel, o.Label)
 			hover.observePanel(panel)
-			var press entryPress
+			press := entryPress{drag: nav.drag}
 			var rootGuard *kbRevealGuard
 
 			// Sticky header identity or title/detail header.
@@ -539,6 +546,7 @@ func buildPopupInternal(
 				prefixWidth func() float32,
 				prefixSteps []menucore.PathStep,
 			) {
+				nav.drag.Panel(levelPanel)
 				if register != nil {
 					register(levelPanel)
 				}

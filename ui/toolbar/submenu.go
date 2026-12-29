@@ -220,7 +220,8 @@ func buildItemPopup(
 	onAction func(string),
 	tokens ui.Reader[*theme.Tokens],
 	available func() bool,
-	onPanel func(open bool),
+	panels *overlay.AttachedPanels,
+	drag *overlay.MenuDrag,
 ) {
 	var (
 		proj           toolbarcore.SubmenuActionProjection
@@ -336,6 +337,7 @@ func buildItemPopup(
 		explicitMenuW := toolbarcore.SanitizePositiveWidth(menuWidth)
 
 		overlay.WithSubmenuSource[menu.MenuGroup](parts.Trigger, rootSourceProxy, func() {
+			overlay.SubmenuSourceFor[menu.MenuGroup](parts.Trigger).Drag = drag
 			menu.BuildPopupNavigation(parts, projectedGroups, menu.Options{
 				Label:     func() string { return readItem().Label },
 				Placement: placement,
@@ -360,9 +362,6 @@ func buildItemPopup(
 					}
 				},
 			}, true, func(panel ui.Element, _ bool) {
-				if onPanel != nil {
-					onPanel(true)
-				}
 				mount.ObserveInput(panel, func(ev ui.InputEvent) {
 					if !alive {
 						return
@@ -387,9 +386,6 @@ func buildItemPopup(
 					}
 				})
 				ui.OnCleanup(func() {
-					if onPanel != nil {
-						onPanel(false)
-					}
 					secondarySteal = false
 					blockAction = false
 				})
@@ -406,7 +402,7 @@ func buildItemPopup(
 	// A folded command is mounted with More. Its native submenu owns
 	// opening and closing, while inline triggers have an explicit signal.
 	if openSig == nil {
-		mountPopup(menu.After)
+		overlay.WithCardPanels(func(panel ui.Element) { panels.Register(panel) }, func() { mountPopup(menu.After) })
 		return
 	}
 	ui.Watch(openSig.Get, func(open, prev bool) {

@@ -141,10 +141,7 @@ func (b *menuBarState) blockedSync() bool {
 		return true
 	}
 	ui.Flush()
-	if !b.bar.Valid() || !b.disProbe.Valid() {
-		return true
-	}
-	return paintutil.DisabledNow(b.bar, b.disProbe)
+	return !b.bar.Valid() || !b.disProbe.Valid() || paintutil.DisabledNow(b.bar, b.disProbe)
 }
 
 func (b *menuBarState) syncUnavailable() bool {
