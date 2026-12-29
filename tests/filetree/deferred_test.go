@@ -477,6 +477,9 @@ func TestDraftValidationLeavesRequestError(t *testing.T) {
 	}
 
 	h.Frame()
+	if !h.HasText(invalid) || !h.HasText("disk full") || h.MustFind(invalid).Y >= h.MustFind("disk full").Y {
+		t.Errorf("draft validation and unrelated request error must appear separately")
+	}
 	h.MustClick("Name")
 	h.Key(ui.Ctrl, ui.KeyA)
 	h.Type("good")

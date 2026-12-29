@@ -882,7 +882,7 @@ func FileTree(st *State, o Options) ui.Element {
 		draftIssue := ui.NewMemo(func() string {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
-			if m != nil && m.errorAtDraft && createEditor.Get() != 0 {
+			if m != nil && (m.invalidName || m.errorAtDraft) && createEditor.Get() != 0 {
 				return rt.issueText(m)
 			}
 			return ""
@@ -935,22 +935,25 @@ func FileTree(st *State, o Options) ui.Element {
 		})
 
 		// Pending / error status caption.
-		ui.Show(func() bool {
+		status := func() string {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
-			return m != nil && (m.pending != nil || (rt.issueText(m) != "" && draftIssue.Get() == ""))
-		}, func() {
-			ui.Text(func() string {
-				_ = rt.viewTick.Get()
-				m := rt.boundModel
-				if m == nil {
-					return ""
-				}
-				if m.pending != nil {
-					return rt.text("Pending")
-				}
+			if m == nil {
+				return ""
+			}
+			if m.pending != nil {
+				return rt.text("Pending")
+			}
+			if createEditor.Get() == 0 {
 				return rt.issueText(m)
-			}).Style(
+			}
+			if m.errorAtDraft {
+				return ""
+			}
+			return m.errorText
+		}
+		ui.Show(func() bool { return status() != "" }, func() {
+			ui.Text(status).Style(
 				paintutil.CaptionSize(rt.tokensReader),
 				s.TextColor(func() s.Color {
 					_ = rt.viewTick.Get()
