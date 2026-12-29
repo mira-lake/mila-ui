@@ -64,8 +64,11 @@ func (m *readerBodyMount) mountNativeView() {
 	}
 
 	ui.Watch(wrapSig.Get, func(w, _ bool) {
-		viewOpts.WrapCode = w
-		st.Native.WrapCode = w
+		// A host may have configured Native after first reading WrapCode.
+		if w != st.Native.WrapCode {
+			st.SetWrapCode(st.Native.WrapCode)
+		}
+		viewOpts.WrapCode = st.Native.WrapCode
 	})
 
 	streamSrc := ui.NewMemo(func() renderedSource {

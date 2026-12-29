@@ -569,3 +569,28 @@ func TestFocusRailRebuildKeepsNewGeometry(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeWrapBeforeMount(t *testing.T) {
+	var st markdownui.State
+	show := ui.NewSignal(true)
+	_ = st.WrapCode()
+	st.Native.WrapCode = true
+	h := testkit.New(t, func() {
+		ui.Show(show.Get, func() {
+			markdownui.Reader(&st, ui.NewSignal("```\ncode\n```"), markdownui.ReaderOptions{Controls: true})
+		})
+	}, testkit.WithSize(500, 320))
+	h.Frame()
+	if !st.WrapCode() || !st.Native.WrapCode {
+		t.Error("first mount discarded native wrap")
+	}
+	st.SetWrapCode(true)
+	show.Set(false)
+	h.Frame()
+	st.Native.WrapCode = false
+	show.Set(true)
+	h.Frame()
+	if st.WrapCode() || st.Native.WrapCode {
+		t.Error("remount discarded native wrap")
+	}
+}
