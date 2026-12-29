@@ -392,6 +392,10 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 			s.Draft = projected
 			s.DragOriginDraft = time.Time{}
 		}
+		if p.Layout == ReelTime && s.LastLayout != ReelTime && !value.IsZero() {
+			// A hidden date can no longer be edited or checked before confirming.
+			s.Draft = ReelPresetTarget(s.Draft, now, value, p.Layout, p.MinuteStep)
+		}
 		s.Draft, valid = p.Resolve(SnapMomentToStep(s.Draft, p.MinuteStep))
 		s.SyncColumns(p, direct)
 	default:
