@@ -65,9 +65,9 @@ func TestTransferAfterResetBeforePublication(t *testing.T) {
 	}
 }
 
-func TestResetRechecksScopePublication(t *testing.T) {
+func TestResetKeepsConfirmedOwnerAcrossScopePublication(t *testing.T) {
 	for _, mode := range []string{
-		"reject", "rewrite", "replace owner", "replace chord",
+		"reject", "rewrite", "replace owner", "replace chord", "remove", "replace default", "replace default scope",
 		"conflict gone", "scope only conflict gone", "scope only new conflict", "unnamed conflict",
 	} {
 		t.Run(mode, func(t *testing.T) {
@@ -101,6 +101,12 @@ func TestResetRechecksScopePublication(t *testing.T) {
 						items[0].Scope = "other"
 					case "replace owner":
 						items[1].Scope, items[2].Scope = "terminal", "editor"
+					case "remove":
+						items = items[1:]
+					case "replace default":
+						items[0].Default = sc.NewChord(ui.Cmd, ui.KeyU)
+					case "replace default scope":
+						items[0].DefaultScope = "other"
 					case "replace chord":
 						items[0].Chord = sc.NewChord(ui.Cmd, ui.KeyU)
 					case "conflict gone", "scope only conflict gone":
@@ -119,26 +125,26 @@ func TestResetRechecksScopePublication(t *testing.T) {
 				clickControl(t, h, ui.RoleButton, "Transfer")
 			}
 			h.SettleFrames(3)
+			if r.HasConflict() {
+				t.Fatal("scope callback reopened confirmation")
+			}
 			switch mode {
-			case "conflict gone":
-				if len(edits) != 1 || edits[0].Reason != sc.ChangeReset || edits[0].Conflict != nil || edits[0].Current != d || r.HasConflict() {
-					t.Fatalf("expected an ordinary chord reset, got %+v", edits)
-				}
-			case "unnamed conflict":
-				if len(edits) != 1 || edits[0].Reason != sc.ChangeUseAnyway || edits[0].Conflict == nil || r.HasConflict() {
-					t.Fatalf("expected one confirmed transfer, got %+v", edits)
-				}
-			case "replace owner", "scope only new conflict":
-				if c, ok := r.Conflict(); !ok || c.ID != "c" || len(edits) != 0 {
-					t.Fatalf("replacement prompt = %+v, edits = %+v", c, edits)
-				}
-				clickControl(t, h, ui.RoleButton, "Transfer")
-				if len(edits) != 1 || edits[0].Reason != sc.ChangeUseAnyway || edits[0].Conflict == nil || edits[0].Conflict.ID != "c" {
-					t.Fatalf("expected transfer from c, got %+v", edits)
+			case "reject", "rewrite", "remove", "replace default", "replace default scope", "scope only new conflict":
+				if len(edits) != 0 {
+					t.Fatalf("unexpected chord edits: %+v", edits)
 				}
 			default:
-				if len(edits) != 0 || r.HasConflict() {
-					t.Fatalf("unexpected chord edits or pending conflict: %+v", edits)
+				want := sc.Conflict{ID: "b", Scope: "editor", Label: "Beta"}
+				if mode == "unnamed conflict" {
+					want = sc.Conflict{}
+				}
+				if len(edits) != 1 || edits[0].Reason != sc.ChangeUseAnyway || edits[0].Current != d || edits[0].Conflict == nil || *edits[0].Conflict != want {
+					t.Fatalf("expected one transfer from %+v, got %+v", want, edits)
+				}
+			}
+			if mode == "replace owner" || mode == "scope only new conflict" {
+				if _, ok := h.AccessByRole(ui.RoleButton, "Gamma: "+d.Spoken(sc.PlatformAuto)); !ok {
+					t.Fatal("unconfirmed binding was cleared")
 				}
 			}
 		})
@@ -386,13 +392,13 @@ func TestFilteredResetFocus(t *testing.T) {
 	if len(edits) != 1 || edits[0].Current != u {
 		t.Fatalf("edits=%+v", edits)
 	}
-	if !panel.FocusWithin() {
-		t.Fatal("lost focus after reset")
+	if !h.Focused("Search keybindings") {
+		t.Fatal("search did not receive focus after reset")
 	}
 }
 
 func TestResetDoesNotLeaveOverlap(t *testing.T) {
-	for _, mode := range []string{"busy", "escape"} {
+	for _, mode := range []string{"busy", "rename", "rename without overlap", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
 			k, u := sc.NewChord(ui.Cmd, ui.KeyK), sc.NewChord(ui.Cmd, ui.KeyU)
 			rows := []kb.Item{
@@ -407,12 +413,15 @@ func TestResetDoesNotLeaveOverlap(t *testing.T) {
 					Chord: k, Default: k,
 				},
 			}
-			if mode == "escape" {
+			if mode != "busy" {
 				rows = append(rows, kb.Item{
 					ID: "c", Title: "C",
 					Scope: "editor", DefaultScope: "editor",
 					Chord: u, Default: u,
 				})
+			}
+			if mode == "rename without overlap" {
+				rows[1].Chord = sc.Chord{}
 			}
 			snapshot := func() kb.Data {
 				return kb.Data{Items: slices.Clone(rows)}
@@ -430,7 +439,7 @@ func TestResetDoesNotLeaveOverlap(t *testing.T) {
 						}
 						calls += "S"
 						rows[0].Scope = scope
-						if mode == "escape" {
+						if mode != "busy" {
 							rows[2].Title = "Renamed C"
 						}
 						src.Set(snapshot())
@@ -459,28 +468,25 @@ func TestResetDoesNotLeaveOverlap(t *testing.T) {
 			}
 			h.MustFocus("Reset binding")
 			key(ui.KeyEnter)
-			if mode == "busy" {
+			switch mode {
+			case "cancel":
+				key(ui.KeyEscape)
+				if calls != "" || st.Recorder("a").HasConflict() || rows[0].Scope != "terminal" || rows[0].Chord != k {
+					t.Fatalf("cancel changed binding: calls=%s item=%+v", calls, rows[0])
+				}
+				return
+			case "busy":
 				panel.Disabled(false)
 				h.SettleFrames(3)
-			} else {
+			default:
 				h.MustFocus("Transfer")
 				key(ui.KeyEnter)
-				if !st.Recorder("a").HasConflict() {
-					t.Fatal("changed owner was not shown again")
-				}
-				key(ui.KeyEscape)
-				if st.Recorder("a").HasConflict() {
-					t.Fatal("prompt still open")
-				}
 			}
-			a, b := src.Peek().Items[0], src.Peek().Items[1]
-			if a.Scope == b.Scope && a.Chord.Equal(b.Chord) {
-				t.Fatalf("calls=%s, A and B both use %s/%s",
-					calls, a.Scope, a.Chord.String())
+			if calls != "SC" || st.Recorder("a").HasConflict() || rows[0].Scope != "editor" || rows[0].Chord != u {
+				t.Fatalf("incomplete reset, calls=%s item=%+v", calls, rows[0])
 			}
-			if mode == "busy" &&
-				(calls != "SC" || a.Scope != "editor" || !a.Chord.Equal(u)) {
-				t.Fatalf("incomplete reset, calls=%s", calls)
+			if mode != "busy" && !rows[2].Chord.IsZero() {
+				t.Fatal("confirmed binding still overlaps")
 			}
 		})
 	}

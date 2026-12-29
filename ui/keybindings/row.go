@@ -360,5 +360,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 }
 
 func sameReset(a, b Item) bool {
-	return a.ID == b.ID && a.Scope == b.Scope && a.Chord.Equal(b.Chord) && a.DefaultScope == b.DefaultScope && a.Default.Equal(b.Default) && !b.Custom
+	return sameResetTarget(a, b) && a.Chord.Equal(b.Chord)
+}
+
+func sameResetTarget(a, b Item) bool {
+	return a.ID == b.ID && a.Scope == b.Scope && a.DefaultScope == b.DefaultScope && a.Default.Equal(b.Default) && !b.Custom
 }
