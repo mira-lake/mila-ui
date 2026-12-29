@@ -106,39 +106,41 @@ func (rt *treeRuntime) rowHasControls(key string) bool {
 	return rt.o.Read != nil && n != nil && n.Directory && n.Error != "" && !n.Loading
 }
 
-// Native Tab visits an attached layer immediately after its anchor's children.
-// Anchor after the row controls so their own tab stops remain untouched.
+// Mount after permanent controls for Tab order and inside the row for clipping.
 func (rt *treeRuntime) mountRowActions(key string, row *mountedRow, inView ui.Reader[bool]) {
-	var panel ui.Element
 	mount.Session(func() (uint64, bool) {
 		_ = rt.viewTick.Get()
 		if !inView.Get() || !rt.allowHoverTrailingFor(key) || !rt.rowHasControls(key) {
 			return 0, false
 		}
 		show := row.el.FocusWithin() || (rt.tr != nil && rt.tr.Focused() && rt.cursorSig.Get() == key) ||
-			rt.hoveredRowSig.Get() == key || rt.hoverOverlayHoverSig.Get() == key || (panel.Valid() && panel.FocusWithin())
+			rt.hoveredRowSig.Get() == key || rt.hoverOverlayHoverSig.Get() == key
+		// A text-only trailing slot offers no Tab stop to reveal its row.
+		if !show && rt.tr != nil && rt.tr.FocusWithin() && rt.c.KeyDown(ui.KeyTab) && rt.c.Modifiers() == 0 {
+			show = rt.cursorSig.Get() == key
+		}
 		if !show && rt.reverseRow.Get() != key {
 			return 0, false
 		}
-		return rt.modelIDSig.Get(), true
+		// The same item can gain or lose file-only actions in place.
+		id := rt.modelIDSig.Get() << 1
+		if rt.boundModel.node(key).Directory {
+			id |= 1
+		}
+		return id, true
 	}, func(uint64) {
 		item := rt.boundModel.keys.item(key)
 		cell := rt.trackHoverPlacement(key)
-		anchor := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Size(0, 0), s.Dynamic(func() s.Attr {
+		ov := ui.Row().Role(ui.RoleNone).Style(s.Position(s.Absolute), s.Top(0), s.Height(rt.rowHeight), s.Align(s.Center), s.Dynamic(func() s.Attr {
 			cell.rev.Get()
 			return s.InsetEnd(cell.val.insetEnd)
 		}))
-		ui.AttachTo(anchor, ui.Placement{Align: s.End, EdgeMargin: -1}, func(ov ui.Element) {
-			panel = ov
-			ui.OnCleanup(func() { panel = ui.Element{} })
-			ov.Role(ui.RoleNone).Style(s.Direction(s.Horizontal), s.Height(rt.rowHeight), s.Align(s.Center))
-			var ok bool
-			ov.Children(func() { ok = ui.Untrack(func() bool { return rt.o.HoverTrailing(item) }) })
-			if !ok {
-				ov.Hidden(true)
-				return
-			}
-			rt.bindHoverAction(key, ov)
-		})
+		var ok bool
+		ov.Children(func() { ok = ui.Untrack(func() bool { return rt.o.HoverTrailing(item) }) })
+		if !ok {
+			ov.Hidden(true)
+			return
+		}
+		rt.bindHoverAction(key, ov)
 	})
 }
