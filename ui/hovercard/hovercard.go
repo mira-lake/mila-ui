@@ -472,6 +472,10 @@ func (st *cardController) close(clearWarm, instantExit bool) {
 		return
 	}
 
+	// Independent child layers do not inherit the fading panel's input mask.
+	if st.panelFocusSig.Peek() && !ui.Untrack(st.mountedPanel.FocusWithin) {
+		instantExit = true
+	}
 	st.openSig.Set(false)
 	st.panelSig.Set(ui.Element{})
 	st.openedByFocus = false
@@ -794,7 +798,9 @@ func (st *cardController) mount() {
 	st.scopeCB = scopeCallbacks{
 		token: st.token,
 		// A host callback can move focus and dismiss before the panel watcher runs.
-		panelFocused: func() bool { return st.opts.Interactive && ui.Untrack(st.mountedPanel.FocusWithin) },
+		panelFocused: func() bool {
+			return st.opts.Interactive && (ui.Untrack(st.mountedPanel.FocusWithin) || st.panelFocusSig.Peek())
+		},
 		onEvict: func() {
 			if !st.alive {
 				return

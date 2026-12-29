@@ -461,18 +461,26 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 		})
 
 		if st.opts.Interactive {
-			ui.Watch(panel.FocusWithin, func(in, _ bool) {
-				if !st.alive {
+			setFocus := func(in bool) {
+				if !st.alive || st.mountedPanel != panel || !st.openSig.Peek() {
 					return
 				}
 				st.panelFocusSig.Set(in)
 				st.syncEnclosingHold()
 				if in {
 					st.leaveGrace.Reset()
-				} else if st.openSig.Peek() {
+				} else {
 					st.scheduleLeaveGrace()
 				}
+			}
+			// FocusWithin follows physical parents. OnFocusLeave also follows
+			// the anchors of attached pickers and popovers.
+			ui.Watch(panel.FocusWithin, func(in, _ bool) {
+				if in {
+					setFocus(true)
+				}
 			})
+			panel.OnFocusLeave(func() { setFocus(false) })
 		}
 
 		st.mountedPanel = panel

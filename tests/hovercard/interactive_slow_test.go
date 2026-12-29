@@ -7,7 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
@@ -229,5 +231,58 @@ func TestInteractiveDismissRespectsHostFocus(t *testing.T) {
 	h.SettleFrames(3)
 	if !detail.Focused() || scope.Open() {
 		t.Fatal("dismissal displaced the host focus")
+	}
+}
+
+func TestInteractiveCardChildFocus(t *testing.T) {
+	for _, mode := range []string{"select", "tip", "dismiss"} {
+		t.Run(mode, func(t *testing.T) {
+			var scope hovercard.Scope
+			value := ui.NewSignal("")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(24), s.Align(s.Start)).Children(func() {
+					anchor := ui.Button("Details")
+					hovercard.HoverCard(anchor, hovercard.Options{Scope: &scope, Interactive: true, Label: prop.Str("Preview")}, func() {
+						if mode == "tip" {
+							helptip.HelpTip(helptip.Options{Label: prop.Str("Help"), Markdown: prop.Str("Information"), Footer: &helptip.Action{Label: "Inside", OnClick: func() {}}})
+							return
+						}
+						picker.Select(value, []picker.SelectOption{{ID: "a", Label: "Alpha"}}, picker.SelectOptions{Label: prop.Str("Model"), PopupSearch: true, Query: ui.NewSignal(""), SearchPlaceholder: prop.Str("Find")})
+					})
+				})
+			}, testkit.WithSize(800, 600))
+			moveToHoverTrigger(t, h, "Details")
+			h.Advance(time.Second)
+			h.Advance(time.Second)
+			if mode == "tip" {
+				if err := h.Click("Help"); err != nil {
+					t.Fatal(err)
+				}
+				if err := h.Focus("Inside"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				h.ClickAt(h.MustAccessByRole(ui.RolePopUpButton, "Model").Bounds.Center())
+				h.Frame()
+				if !h.Focused("Find") {
+					t.Fatalf("missing search focus %v", h.Texts())
+				}
+			}
+			h.MoveTo(ui.Point{X: 780, Y: 570})
+			if mode == "dismiss" {
+				scope.Dismiss()
+				h.Frame()
+				h.Key(0, ui.KeyEnter)
+				if value.Peek() != "" {
+					t.Fatal("submitted during exit")
+				}
+				return
+			}
+			h.Advance(180 * time.Millisecond)
+			if !scope.Open() {
+				h.Key(0, ui.KeyEnter)
+				t.Fatalf("closed with child focused, committed %q", value.Peek())
+			}
+		})
 	}
 }
