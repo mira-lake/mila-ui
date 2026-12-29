@@ -122,7 +122,7 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 			browseLabel := i18n.Live(c, "pathPickerBrowse")
 			browseDisabled := ui.NewMemo(func() bool {
 				v := h.view.Get()
-				return v.disabled || v.readOnly
+				return v.disabled || v.readOnly || !state.canActivate()
 			})
 			btn := button.Button(browseLabel, button.Options{Icon: icons.FolderOpen, Style: button.Style{
 				Size: button.Compact, Variant: button.Quiet, IconOnly: h.opts.Compact,
