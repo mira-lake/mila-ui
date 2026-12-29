@@ -1257,3 +1257,29 @@ func TestSubmitAddOncePerCallback(t *testing.T) {
 		t.Errorf("calls %d", calls)
 	}
 }
+
+func TestAddActionsCommitComposingTitle(t *testing.T) {
+	for _, label := range []string{"Cancel", "Clear shortcut"} {
+		t.Run(label, func(t *testing.T) {
+			host := newTestHost()
+			h := panelHarness(t, host)
+			st := &host.state
+			st.OpenAddDialog("nav", "Always")
+			st.SetAddChord(shortcut.NewChord(ui.Ctrl, ui.Key9))
+			h.SettleFrames(2)
+			clickControl(t, h, ui.RoleTextField, "Command")
+			h.Compose("zhong", 5)
+			if st.AddTitle() != "" {
+				t.Fatal("preedit already committed")
+			}
+			clickControl(t, h, ui.RoleButton, label)
+			if label == "Cancel" {
+				if st.AddOpen() {
+					t.Error("first click did not cancel")
+				}
+			} else if !st.AddOpen() || !st.AddChord().IsZero() || st.AddTitle() != "zhong" {
+				t.Errorf("open %v, chord %v, title %q", st.AddOpen(), st.AddChord(), st.AddTitle())
+			}
+		})
+	}
+}

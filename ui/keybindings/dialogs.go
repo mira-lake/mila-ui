@@ -34,6 +34,17 @@ func renderDialogField(tokens ui.Reader[*theme.Tokens], label prop.Text, body fu
 
 func renderAddDialog(env *panelEnv, st *State) {
 	c := env.c
+	// Pressing Cancel or Clear can commit a composing title on blur.
+	// Only Save acts on the title itself.
+	captureDialog := func() func() bool {
+		gen := st.addGeneration
+		return func() bool { return st.addOpen.Peek() && gen == st.addGeneration }
+	}
+	captureChord := func() func() bool {
+		sameDialog := captureDialog()
+		chord := st.addChord.Peek()
+		return func() bool { return sameDialog() && chord == st.addChord.Peek() }
+	}
 	captureDraft := func() func() bool {
 		before := st.draft(*env.data.Peek())
 		return func() bool { return before == st.draft(*env.data.Peek()) }
@@ -230,7 +241,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 							s.Height(26),
 							kbMutedActionStyle(),
 						)
-						bindPanelAction(clearBtn, env, nil, captureDraft, func() {
+						bindPanelAction(clearBtn, env, nil, captureChord, func() {
 							st.AddRecorder.Cancel()
 							st.AddRecorder.DismissNotice()
 							st.SetAddChord(shortcut.Chord{})
@@ -259,7 +270,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 				Variant: button.Quiet,
 			},
 		}).Disabled(env.effDisabled.Get)
-		bindPanelAction(cancelBtn, env, nil, captureDraft, func() {
+		bindPanelAction(cancelBtn, env, nil, captureDialog, func() {
 			st.AddRecorder.Cancel()
 			st.SetAddOpen(false)
 		})
