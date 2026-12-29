@@ -294,11 +294,7 @@ func syncInlineAttachmentAnchors(
 	if !state.att.knownFilesSynced {
 		state.att.knownFilesSynced = true
 		if fileCount > 0 && len(state.att.pendingFileAnchors) == 0 {
-			state.att.knownFileIDs = make(map[string]struct{}, fileCount)
-			files.ForEach(func(item dropzone.ItemSummary) bool {
-				state.att.knownFileIDs[item.ID] = struct{}{}
-				return true
-			})
+			state.att.knownFileIDs = fileIDs(files)
 		}
 		if len(state.att.pendingFileAnchors) == 0 {
 			return
@@ -328,14 +324,7 @@ func syncInlineAttachmentAnchors(
 	}
 
 	// Files changed: rebuild known set and prune any anchors whose backing file vanished.
-	var current map[string]struct{}
-	if fileCount > 0 {
-		current = make(map[string]struct{}, fileCount)
-		files.ForEach(func(item dropzone.ItemSummary) bool {
-			current[item.ID] = struct{}{}
-			return true
-		})
-	}
+	current := fileIDs(files)
 	// An external file action can win the race with the dock's remove
 	// button. Publish any pruned text together with this batch's insertions.
 	prev := state.Text
@@ -360,6 +349,18 @@ func syncInlineAttachmentAnchors(
 		state.att.pendingFileAnchors = nil
 	}
 	notifyTextChange(prev, state, o.OnTextChange)
+}
+
+func fileIDs(files *dropzone.State) map[string]struct{} {
+	if files.Len() == 0 {
+		return nil
+	}
+	ids := make(map[string]struct{}, files.Len())
+	files.ForEach(func(item dropzone.ItemSummary) bool {
+		ids[item.ID] = struct{}{}
+		return true
+	})
+	return ids
 }
 
 // Retiring a source also cancels pending anchors for its known files.

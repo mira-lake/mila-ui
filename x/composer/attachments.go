@@ -262,7 +262,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		rules.OnChange = func(items []dropzone.ItemSummary) {
 			if state.att.transferring == files {
 				state.att.transferring = nil
-				state.tray.draftBox.fileEpoch = files.Epoch()
+				state.adoptTransferredSelection(files)
 			}
 			if live := current(); live != nil && live.Dropzone.OnChange != nil {
 				live.Dropzone.OnChange(items)

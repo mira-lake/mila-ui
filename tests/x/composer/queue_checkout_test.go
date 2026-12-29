@@ -595,3 +595,46 @@ func TestCheckoutOwnerRetirement(t *testing.T) {
 		})
 	}
 }
+
+func TestFileReplacementBeforeFirstFrame(t *testing.T) {
+	for _, mode := range []string{"slot", "checkout"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			st := &f.state
+			files := mountAttachmentFiles(t, f)
+			files.Replace([]dropzone.Item{{ID: "x", Name: "old.txt"}})
+			st.ReplaceDraft("body")
+			st.InsertAttachmentAnchor("x", "file", "", "[X]", "", 0, 0)
+			f.Frame()
+			id := st.EnqueueSubmission(composer.SubmitEvent{Text: st.Text, References: st.References(), Attachments: files.Summaries()}).ID
+			f.batch(func() {
+				if mode == "checkout" {
+					if !st.CheckoutBlock(id) {
+						t.Fatal("checkout failed")
+					}
+				} else if !st.SelectDraftSlot(1) || !st.SelectDraftSlot(0) {
+					t.Fatal("switch failed")
+				}
+				if len(st.References()) != 1 {
+					t.Fatal("missing restored anchor")
+				}
+				files.Replace([]dropzone.Item{{ID: "x", Name: "new.txt"}})
+				if mode == "checkout" {
+					if !st.CommitCheckout() {
+						t.Fatal("commit failed")
+					}
+				} else if !st.SelectDraftSlot(1) || !st.SelectDraftSlot(0) {
+					t.Fatal("second switch failed")
+				}
+			})
+			if mode == "checkout" {
+				block, ok := st.NextDispatchableBlock()
+				if !ok || block.Messages[0].Text != "body" || len(block.Messages[0].References) != 0 {
+					t.Fatalf("stale queued anchor: %+v", block)
+				}
+			} else if st.Text != "body" || len(st.References()) != 0 {
+				t.Fatalf("stale slot anchor %q", st.Text)
+			}
+		})
+	}
+}

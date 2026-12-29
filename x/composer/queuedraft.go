@@ -166,8 +166,17 @@ func (s *State) transferFileSelection(files *dropzone.State, transfer func()) {
 	if s.att.transferring == files {
 		s.att.transferring = nil
 		if files.Version() == version+1 && s.tray.draftBox.fileSource.Value() == files {
-			s.tray.draftBox.fileEpoch = files.Epoch()
+			s.adoptTransferredSelection(files)
 		}
+	}
+}
+
+// A second replacement can arrive before the first frame of a restored draft.
+func (s *State) adoptTransferredSelection(files *dropzone.State) {
+	s.tray.draftBox.fileEpoch = files.Epoch()
+	if files.Len() > 0 && len(s.att.pendingFileAnchors) == 0 {
+		s.att.knownFileIDs = fileIDs(files)
+		s.att.knownFilesSynced = true
 	}
 }
 
