@@ -447,8 +447,17 @@ func TestEditingSurfaceUsesSemanticFocusAndLiveThemeSwitch(t *testing.T) {
 		if got, want := img.RGBAAt(x, y), tok.Focus.Ring; got.R != want.R || got.G != want.G || got.B != want.B {
 			t.Errorf("mode %v, high contrast %t: focus border = %v, want %v", options.Mode, options.HighContrast, got, want)
 		}
-		if got, want := img.RGBAAt(x, y+3), tok.FieldSurface(); got.R != want.R || got.G != want.G || got.B != want.B {
-			t.Errorf("mode %v, high contrast %t: editor face = %v, want %v", options.Mode, options.HighContrast, got, want)
+		wantFace := tok.Surface.Inset
+		if options.Mode == theme.AppearanceLight {
+			wantFace = s.RGB(255, 255, 255)
+		} else if options.Mode == theme.AppearanceBlack {
+			wantFace = tok.Surface.Canvas
+		}
+		if got := img.RGBAAt(x, y+3); got.R != wantFace.R || got.G != wantFace.G || got.B != wantFace.B {
+			t.Errorf("mode %v, high contrast %t: editor face = %v, want %v", options.Mode, options.HighContrast, got, wantFace)
+		}
+		if got := img.RGBAAt(int(r.X+2), int(r.Y+r.H/2)); got.R != wantFace.R || got.G != wantFace.G || got.B != wantFace.B {
+			t.Errorf("mode %v, high contrast %t: left inner gutter mask = %v, want %v", options.Mode, options.HighContrast, got, wantFace)
 		}
 	}
 }

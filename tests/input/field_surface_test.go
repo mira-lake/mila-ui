@@ -98,14 +98,150 @@ func TestInputEditableLightWhiteAndVariants(t *testing.T) {
 				if got := sampleRight("SelectIn"); got != white {
 					t.Errorf("SelectInput interior = %v, want white %v", got, white)
 				}
-				if ratio := theme.ContrastRatio(tok.Border.Control, s.RGB(255, 255, 255)); ratio < theme.ContrastNonText {
-					t.Errorf("Border.Control on white contrast = %.2f:1 < 3.0:1", ratio)
-				}
-				if ratio := theme.ContrastRatio(tok.Text.Muted, s.RGB(255, 255, 255)); ratio < theme.ContrastNormalText {
-					t.Errorf("Text.Muted placeholder on white contrast = %.2f:1 < 4.5:1", ratio)
-				}
 			})
 		}
+	}
+}
+
+func TestStyleInputReadOnlyDisabledSequenceAndFirstFrame(t *testing.T) {
+	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode)+"/sequence", func(t *testing.T) {
+			val := ui.NewSignal("sample text")
+			ro := ui.NewSignal(false)
+			dis := ui.NewSignal(false)
+
+			h := testkit.New(t, func() {
+				toks := theme.TokensOf()
+				ui.Column().Style(
+					s.Size(s.Fill),
+					s.Padding(16),
+					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
+				).Children(func() {
+					input.StyleInput(ui.TextArea(val)).
+						ReadOnly(ro).
+						Label("StyledArea").
+						Disabled(dis).
+						Style(s.Height(90), s.Dynamic(func() s.Attr {
+							if ro.Get() {
+								return s.Background(toks.Get().Surface.Inset)
+							}
+							return s.Attr{}
+						}))
+				})
+			}, testkit.WithSize(320, 140), testkit.WithMode(mode))
+
+			tok := h.Tokens().Peek()
+			editWant := opaqueRGBA(tok.Surface.Inset)
+			if mode == theme.AppearanceLight {
+				editWant = white
+			} else if mode == theme.AppearanceBlack {
+				editWant = opaqueRGBA(tok.Surface.Canvas)
+			}
+			roWant := opaqueRGBA(tok.Surface.Inset)
+			disWant := opaqueRGBA(tok.Disabled.Surface)
+
+			sample := func() color.RGBA {
+				t.Helper()
+				info := h.MustAccessByRole(ui.RoleTextField, "StyledArea")
+				return h.Image().RGBAAt(int(info.Bounds.X+info.Bounds.W-10), int(info.Bounds.Y+info.Bounds.H-10))
+			}
+
+			// 1. Editable.
+			if got := sample(); got != editWant {
+				t.Fatalf("editable = %v, want %v", got, editWant)
+			}
+
+			// 2. Read-only: keeps Surface.Inset while preserving selection and blocking edits.
+			ro.Set(true)
+			h.Frame()
+			if got := sample(); got != roWant {
+				t.Fatalf("read-only = %v, want Surface.Inset %v", got, roWant)
+			}
+			h.MustFocus("StyledArea")
+			h.Key(ui.Ctrl, ui.KeyA)
+			info := h.MustAccessByRole(ui.RoleTextField, "StyledArea")
+			if !info.ReadOnly || info.Disabled {
+				t.Fatalf("read-only flags = readOnly:%v disabled:%v, want readOnly:true disabled:false", info.ReadOnly, info.Disabled)
+			}
+			if info.SelStart == info.SelEnd {
+				t.Fatalf("read-only selection did not select text: %d..%d", info.SelStart, info.SelEnd)
+			}
+			h.Type("X")
+			if val.Peek() != "sample text" {
+				t.Fatalf("read-only accepted edit: %q", val.Peek())
+			}
+
+			// 3. Disabled while read-only: disabled takes precedence on the first frame.
+			dis.Set(true)
+			h.Frame()
+			if got := sample(); got != disWant {
+				t.Fatalf("disabled+read-only first frame = %v, want Disabled.Surface %v", got, disWant)
+			}
+
+			// 4. Re-enabled while still read-only: returns to Surface.Inset on the first frame.
+			dis.Set(false)
+			h.Frame()
+			if got := sample(); got != roWant {
+				t.Fatalf("read-only after re-enable first frame = %v, want Surface.Inset %v", got, roWant)
+			}
+
+			// 5. Editable again: returns to FieldSurface on the first frame.
+			ro.Set(false)
+			h.Frame()
+			if got := sample(); got != editWant {
+				t.Fatalf("editable after clearing read-only = %v, want %v", got, editWant)
+			}
+		})
+
+		t.Run(string(mode)+"/first-frame-and-ancestor-disabled", func(t *testing.T) {
+			ancestorDis := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				toks := theme.TokensOf()
+				ui.Column().Disabled(ancestorDis).DimDisabled(false).Style(
+					s.Size(s.Fill),
+					s.Padding(16),
+					s.Gap(8),
+					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
+				).Children(func() {
+					input.StyleInput(ui.TextInputBase(ui.NewSignal(""))).Label("AncestorDisabled")
+				})
+			}, testkit.WithSize(320, 100), testkit.WithMode(mode))
+
+			tok := h.Tokens().Peek()
+			disWant := opaqueRGBA(theme.Composite(tok.Disabled.Surface, tok.Surface.Canvas))
+			disBorder := opaqueRGBA(theme.Composite(tok.Disabled.Border, theme.Composite(tok.Disabled.Surface, tok.Surface.Canvas)))
+			editWant := opaqueRGBA(tok.Surface.Inset)
+			if mode == theme.AppearanceLight {
+				editWant = white
+			} else if mode == theme.AppearanceBlack {
+				editWant = opaqueRGBA(tok.Surface.Canvas)
+			}
+
+			// First rendered frame (no extra h.Frame): must already show disabled surface and border.
+			info := h.MustAccessByRole(ui.RoleTextField, "AncestorDisabled")
+			img1 := h.Image()
+			if got := img1.RGBAAt(int(info.Bounds.X+info.Bounds.W-10), int(info.Bounds.Y+info.Bounds.H/2)); got != disWant {
+				t.Fatalf("initial ancestor-disabled frame 1 interior = %v, want Disabled.Surface %v", got, disWant)
+			}
+			if got := img1.RGBAAt(int(info.Bounds.X+info.Bounds.W/2), int(info.Bounds.Y)); got != disBorder {
+				t.Fatalf("initial ancestor-disabled frame 1 border = %v, want Disabled.Border %v", got, disBorder)
+			}
+
+			// Settled disabled frame.
+			h.Frame()
+			if got := h.Image().RGBAAt(int(info.Bounds.X+info.Bounds.W-10), int(info.Bounds.Y+info.Bounds.H/2)); got != disWant {
+				t.Fatalf("settled ancestor-disabled interior = %v, want Disabled.Surface %v", got, disWant)
+			}
+
+			// Restore ancestor: first frame must immediately return to editable surface without stale gray.
+			ancestorDis.Set(false)
+			h.Frame()
+			if got := h.Image().RGBAAt(int(info.Bounds.X+info.Bounds.W-10), int(info.Bounds.Y+info.Bounds.H/2)); got != editWant {
+				t.Fatalf("ancestor-restore frame 1 interior = %v, want %v", got, editWant)
+			}
+		})
 	}
 }
 

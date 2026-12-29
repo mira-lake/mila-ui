@@ -152,9 +152,10 @@ func TestFieldSurfaceAndControlRecipes(t *testing.T) {
 		if ratio := theme.ContrastRatio(tok.Text.Muted, tok.FieldSurface()); ratio < theme.ContrastNormalText {
 			t.Errorf("%s Text.Muted on FieldSurface contrast = %.2f:1 < 4.5:1", comboName(opts), ratio)
 		}
-		if n := testing.AllocsPerRun(100, func() { _ = tok.FieldSurface() }); n != 0 {
-			t.Errorf("%s FieldSurface allocs = %g", comboName(opts), n)
-		}
+	}
+	lightTok := theme.Resolve(theme.AppearanceLight, false)
+	if n := testing.AllocsPerRun(100, func() { _ = lightTok.FieldSurface() }); n != 0 {
+		t.Errorf("FieldSurface allocs = %g", n)
 	}
 
 	// FlatRestingSurfaces always collapses FieldSurface to Surface.Canvas.

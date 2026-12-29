@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"image/color"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
@@ -979,6 +981,84 @@ func TestInputAppearanceKeepsIndependentStageSettings(t *testing.T) {
 	mustClick(t, tt, galleryText("en", "inputSections04"))
 	if !outlined.Invalid.Peek() || filled.Invalid.Peek() {
 		t.Fatalf("Input-09 stage settings are no longer independent: outlined=%v filled=%v", outlined.Invalid.Peek(), filled.Invalid.Peek())
+	}
+}
+
+func TestInput09MultilineReadOnlyDisabledSurfaceSequence(t *testing.T) {
+	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, ReduceMotion: true}))
+			s.RestoreBrowserLocation("#components/Input-09")
+
+			d := inputExampleState(&s.InputFamily.Examples, "textarea")
+			d.Value.Set("multiline note")
+			tt := newGalleryTester(t, s.View, 1440, 2200)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			tok := theme.Resolve(mode, false)
+			editWant := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
+			if mode == theme.AppearanceLight {
+				editWant = white
+			} else if mode == theme.AppearanceBlack {
+				editWant = color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+			}
+			roWant := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
+			disWant := color.RGBA{R: tok.Disabled.Surface.R, G: tok.Disabled.Surface.G, B: tok.Disabled.Surface.B, A: 255}
+
+			label := galleryText("en", "renderInputExample07")
+			sample := func() color.RGBA {
+				t.Helper()
+				info, ok := tt.AccessByRole(ui.RoleTextField, label)
+				if !ok {
+					t.Fatalf("missing multiline field %q", label)
+				}
+				return tt.Image().RGBAAt(int(info.Bounds.X+info.Bounds.W-12), int(info.Bounds.Y+info.Bounds.H-12))
+			}
+
+			// Editable -> ReadOnly -> Disabled -> ReadOnly -> Editable.
+			if got := sample(); got != editWant {
+				t.Fatalf("%s editable Input-09 textarea = %v, want %v", mode, got, editWant)
+			}
+
+			d.ReadOnly.Set(true)
+			tt.Frame()
+			if got := sample(); got != roWant {
+				t.Fatalf("%s read-only Input-09 textarea = %v, want Surface.Inset %v", mode, got, roWant)
+			}
+			info, _ := tt.AccessByRole(ui.RoleTextField, label)
+			if !info.ReadOnly || info.Disabled {
+				t.Fatalf("%s read-only Input-09 flags = readOnly:%v disabled:%v", mode, info.ReadOnly, info.Disabled)
+			}
+			tt.ClickAt(ui.Point{X: info.Bounds.X + 20, Y: info.Bounds.Y + 20})
+			tt.Key(ui.Ctrl, ui.KeyA)
+			info, _ = tt.AccessByRole(ui.RoleTextField, label)
+			if info.SelStart == info.SelEnd {
+				t.Fatalf("%s read-only Input-09 did not preserve selection: %d..%d", mode, info.SelStart, info.SelEnd)
+			}
+
+			d.Disabled.Set(true)
+			tt.Frame()
+			if got := sample(); got != disWant {
+				t.Fatalf("%s disabled+read-only Input-09 textarea = %v, want Disabled.Surface %v", mode, got, disWant)
+			}
+
+			d.Disabled.Set(false)
+			tt.Frame()
+			if got := sample(); got != roWant {
+				t.Fatalf("%s read-only after re-enable Input-09 textarea = %v, want Surface.Inset %v", mode, got, roWant)
+			}
+
+			d.ReadOnly.Set(false)
+			tt.Frame()
+			if got := sample(); got != editWant {
+				t.Fatalf("%s restored editable Input-09 textarea = %v, want %v", mode, got, editWant)
+			}
+		})
 	}
 }
 

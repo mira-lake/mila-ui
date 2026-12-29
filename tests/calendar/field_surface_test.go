@@ -22,10 +22,13 @@ func TestDateTriggersEditableWhiteAndLockedGrayAcrossModes(t *testing.T) {
 			day := ui.NewSignal(time.Time{})
 			rng := ui.NewSignal(calendar.DateRange{})
 			moment := ui.NewSignal(time.Time{})
+			ancestorDis := ui.NewSignal(false)
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
-					calendar.DatePicker(&editSt, day, calendar.DatePickerOptions{Label: prop.Str("EditDate")})
+					ui.Box().Disabled(ancestorDis).Style(s.Width(s.Fill)).Children(func() {
+						calendar.DatePicker(&editSt, day, calendar.DatePickerOptions{Label: prop.Str("EditDate")})
+					})
 					calendar.DatePicker(&roSt, day, calendar.DatePickerOptions{Label: prop.Str("ReadOnlyDate"), ReadOnly: prop.True})
 					calendar.DatePicker(&disSt, day, calendar.DatePickerOptions{Label: prop.Str("DisabledDate")}).Disabled(true)
 					calendar.DateRangePicker(&rangeSt, rng, calendar.DateRangePickerOptions{Label: prop.Str("RangeDate")})
@@ -38,7 +41,6 @@ func TestDateTriggersEditableWhiteAndLockedGrayAcrossModes(t *testing.T) {
 			h.Frame()
 
 			tok := h.Tokens().Peek()
-			img := h.Image()
 			sec := color.RGBA{R: tok.Action.Secondary.R, G: tok.Action.Secondary.G, B: tok.Action.Secondary.B, A: 255}
 			dis := color.RGBA{R: tok.Disabled.Surface.R, G: tok.Disabled.Surface.G, B: tok.Disabled.Surface.B, A: 255}
 			wantEdit := sec
@@ -49,7 +51,7 @@ func TestDateTriggersEditableWhiteAndLockedGrayAcrossModes(t *testing.T) {
 			sampleInterior := func(name string) color.RGBA {
 				t.Helper()
 				tr := h.MustAccessByRole(ui.RolePopUpButton, name)
-				return img.RGBAAt(int(tr.Bounds.X+tr.Bounds.W-36), int(tr.Bounds.Y+4))
+				return h.Image().RGBAAt(int(tr.Bounds.X+tr.Bounds.W-36), int(tr.Bounds.Y+4))
 			}
 
 			if got := sampleInterior("EditDate"); got != wantEdit {
@@ -68,13 +70,66 @@ func TestDateTriggersEditableWhiteAndLockedGrayAcrossModes(t *testing.T) {
 				t.Errorf("%s disabled DatePicker trigger = %v, want Disabled.Surface %v", mode, got, dis)
 			}
 
-			// Hovering an editable trigger still switches to Action.SecondaryHover.
+			// Hover, press, release (open) + leave, then Escape: verify background and focus return.
 			tr := h.MustAccessByRole(ui.RolePopUpButton, "EditDate")
-			h.MoveTo(ui.Point{X: tr.Bounds.X + tr.Bounds.W/2, Y: tr.Bounds.Y + tr.Bounds.H/2})
+			center := ui.Point{X: tr.Bounds.X + tr.Bounds.W/2, Y: tr.Bounds.Y + tr.Bounds.H/2}
+			outside := ui.Point{X: 4, Y: 4}
+
+			h.MoveTo(center)
 			h.Frame()
 			hoverWant := color.RGBA{R: tok.Action.SecondaryHover.R, G: tok.Action.SecondaryHover.G, B: tok.Action.SecondaryHover.B, A: 255}
-			if got := h.Image().RGBAAt(int(tr.Bounds.X+tr.Bounds.W-36), int(tr.Bounds.Y+4)); got != hoverWant {
+			if got := sampleInterior("EditDate"); got != hoverWant {
 				t.Errorf("%s hovered DatePicker trigger = %v, want SecondaryHover %v", mode, got, hoverWant)
+			}
+
+			h.Press(center, 0)
+			h.Frame()
+			pressWant := color.RGBA{R: tok.Action.SecondaryPressed.R, G: tok.Action.SecondaryPressed.G, B: tok.Action.SecondaryPressed.B, A: 255}
+			if got := sampleInterior("EditDate"); got != pressWant {
+				t.Errorf("%s pressed DatePicker trigger = %v, want SecondaryPressed %v", mode, got, pressWant)
+			}
+
+			h.Release(center)
+			h.MoveTo(outside)
+			h.Frame()
+			if !editSt.Open() {
+				t.Fatalf("%s releasing trigger did not open DatePicker popup", mode)
+			}
+			if got := sampleInterior("EditDate"); got != wantEdit {
+				t.Errorf("%s open DatePicker trigger after pointer leave = %v, want %v", mode, got, wantEdit)
+			}
+
+			h.Key(0, ui.KeyEscape)
+			h.Frame()
+			if editSt.Open() {
+				t.Fatalf("%s Escape did not close DatePicker popup", mode)
+			}
+			if !h.Focused("EditDate") {
+				t.Errorf("%s Escape did not restore focus to DatePicker trigger", mode)
+			}
+			if got := sampleInterior("EditDate"); got != wantEdit {
+				t.Errorf("%s DatePicker trigger after Escape = %v, want %v", mode, got, wantEdit)
+			}
+
+			// Ancestor disable and restore must update on the first frame without stale fill.
+			ancestorDis.Set(true)
+			h.Frame()
+			if got := sampleInterior("EditDate"); got != dis {
+				t.Errorf("%s ancestor-disabled frame 1 DatePicker trigger = %v, want Disabled.Surface %v", mode, got, dis)
+			}
+			h.Frame()
+			if got := sampleInterior("EditDate"); got != dis {
+				t.Errorf("%s ancestor-disabled settled DatePicker trigger = %v, want Disabled.Surface %v", mode, got, dis)
+			}
+
+			ancestorDis.Set(false)
+			h.Frame()
+			if got := sampleInterior("EditDate"); got != wantEdit {
+				t.Errorf("%s ancestor-restore frame 1 DatePicker trigger = %v, want %v", mode, got, wantEdit)
+			}
+			h.Frame()
+			if got := sampleInterior("EditDate"); got != wantEdit {
+				t.Errorf("%s ancestor-restore settled DatePicker trigger = %v, want %v", mode, got, wantEdit)
 			}
 		})
 	}

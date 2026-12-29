@@ -21,17 +21,19 @@ func TestTagInputEditableWhiteAndLockedGrayAcrossModes(t *testing.T) {
 			editVals := ui.NewSignalFunc([]string(nil), slices.Equal)
 			roVals := ui.NewSignalFunc([]string(nil), slices.Equal)
 			disVals := ui.NewSignalFunc([]string(nil), slices.Equal)
+			ancestorDis := ui.NewSignal(false)
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-					taginput.Input(&editSt, editVals, taginput.Options{Label: prop.Str("EditTags")})
+					ui.Box().Disabled(ancestorDis).Style(s.Width(s.Fill)).Children(func() {
+						taginput.Input(&editSt, editVals, taginput.Options{Label: prop.Str("EditTags")})
+					})
 					taginput.Input(&roSt, roVals, taginput.Options{Label: prop.Str("ReadOnlyTags"), ReadOnly: prop.True})
 					taginput.Input(&disSt, disVals, taginput.Options{Label: prop.Str("DisabledTags")}).Disabled(true)
 				})
 			}, testkit.WithSize(320, 260), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 
 			tok := h.Tokens().Peek()
-			img := h.Image()
 			inset := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
 			wantEdit := inset
 			if mode == theme.AppearanceLight {
@@ -41,7 +43,7 @@ func TestTagInputEditableWhiteAndLockedGrayAcrossModes(t *testing.T) {
 			sample := func(label string) color.RGBA {
 				t.Helper()
 				ed := h.MustAccessByRole(ui.RoleTextField, label)
-				return img.RGBAAt(int(ed.Bounds.X+ed.Bounds.W-6), int(ed.Bounds.Y+ed.Bounds.H/2))
+				return h.Image().RGBAAt(int(ed.Bounds.X+ed.Bounds.W-6), int(ed.Bounds.Y+ed.Bounds.H/2))
 			}
 
 			if got := sample("EditTags"); got != wantEdit {
@@ -52,6 +54,27 @@ func TestTagInputEditableWhiteAndLockedGrayAcrossModes(t *testing.T) {
 			}
 			if got := sample("DisabledTags"); got != inset {
 				t.Errorf("%s disabled taginput = %v, want Surface.Inset %v", mode, got, inset)
+			}
+
+			// Ancestor disable and restore must apply on the very first frame without lag.
+			ancestorDis.Set(true)
+			h.Frame()
+			if got := sample("EditTags"); got != inset {
+				t.Errorf("%s ancestor-disabled frame 1 taginput = %v, want Surface.Inset %v", mode, got, inset)
+			}
+			h.Frame()
+			if got := sample("EditTags"); got != inset {
+				t.Errorf("%s ancestor-disabled settled taginput = %v, want Surface.Inset %v", mode, got, inset)
+			}
+
+			ancestorDis.Set(false)
+			h.Frame()
+			if got := sample("EditTags"); got != wantEdit {
+				t.Errorf("%s ancestor-restore frame 1 taginput = %v, want %v", mode, got, wantEdit)
+			}
+			h.Frame()
+			if got := sample("EditTags"); got != wantEdit {
+				t.Errorf("%s ancestor-restore settled taginput = %v, want %v", mode, got, wantEdit)
 			}
 		})
 	}

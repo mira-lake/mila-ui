@@ -68,14 +68,13 @@ func TestEditableTextPostCommitBlurClearsFocusAndPreservesLeftGutter(t *testing.
 		t.Fatal("Enter did not enter edit mode")
 	}
 
-	// Verify the left inner padding gutter stays clean (inset surface, not clipped text at 0px).
+	// Verify the left inner padding gutter stays clean (white field surface in Light, not clipped text at 0px).
 	editorInfo := h.MustAccessByRole(ui.RoleTextField, "Title")
 	er := editorInfo.Bounds
-	face := tok.FieldSurface()
-	inset := color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}
+	wantWhite := color.RGBA{R: 255, G: 255, B: 255, A: 255}
 	gotLeft := color.RGBAModel.Convert(h.Image().At(int(er.X+2), int(er.Y+er.H/2))).(color.RGBA)
-	if gotLeft != inset {
-		t.Fatalf("left inner gutter pixel at (%d,%d) = %v, want inset %v (text spilled to 0px border)", int(er.X+2), int(er.Y+er.H/2), gotLeft, inset)
+	if gotLeft != wantWhite {
+		t.Fatalf("left inner gutter pixel at (%d,%d) = %v, want white %v (text spilled to 0px border)", int(er.X+2), int(er.Y+er.H/2), gotLeft, wantWhite)
 	}
 
 	// Commit with Enter, then Tab away to "Other"; display row must not keep a stale focus ring.

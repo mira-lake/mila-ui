@@ -309,17 +309,22 @@ func TestEditableTriggerSurface(t *testing.T) {
 	fallback := s.RGB(17, 29, 43)
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		tok := theme.Resolve(mode, false)
-		want := tok.FieldSurface()
-		if mode == theme.AppearanceDark {
-			want = fallback
+		want := fallback
+		if mode == theme.AppearanceLight {
+			want = tok.FieldSurface()
 		}
 		if got := themerecipe.EditableTriggerSurface(tok, fallback); got != want {
 			t.Errorf("%s EditableTriggerSurface = %v, want %v", mode, got, want)
 		}
 	}
-	flatDark := *theme.Resolve(theme.AppearanceDark, false)
-	flatDark.Traits.FlatRestingSurfaces = true
-	if got := themerecipe.EditableTriggerSurface(&flatDark, fallback); got != flatDark.Surface.Canvas {
-		t.Errorf("flat dark EditableTriggerSurface = %v, want Canvas %v", got, flatDark.Surface.Canvas)
+	// OLED Pure Black built-in fallbacks remain pure black (#000000) when passed through.
+	for _, hc := range []bool{false, true} {
+		tok := theme.Resolve(theme.AppearanceBlack, hc)
+		if got := themerecipe.EditableTriggerSurface(tok, tok.Surface.Base); got != tok.Surface.Canvas {
+			t.Errorf("black hc=%t Base fallback = %v, want Canvas %v", hc, got, tok.Surface.Canvas)
+		}
+		if got := themerecipe.EditableTriggerSurface(tok, tok.Action.Secondary); got != tok.Surface.Canvas {
+			t.Errorf("black hc=%t Secondary fallback = %v, want Canvas %v", hc, got, tok.Surface.Canvas)
+		}
 	}
 }
