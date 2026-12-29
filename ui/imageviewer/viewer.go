@@ -112,6 +112,7 @@ type viewerController struct {
 
 	layout            imagecore.StageLayout
 	item              Item
+	focus             *focusReturn
 	lastToolbarScale  float32
 	lastToolbarHasImg bool
 
@@ -217,13 +218,14 @@ func (vc *viewerController) setModalOpen(open bool) {
 
 func (vc *viewerController) restoreFocusIfModalFocused() {
 	if vc.modalOpenSig.Peek() && vc.modalPanel.Valid() && ui.Untrack(vc.modalPanel.FocusWithin) {
-		if trig := vc.item.Trigger; trig != nil {
-			trig.focusLive()
+		if vc.focus != nil && vc.focus.trigger != nil {
+			vc.focus.trigger.focusLive()
 		}
 	}
 }
 
 func (vc *viewerController) clearDisplaySnapshot() {
+	vc.focus = nil
 	if vc.item != (Item{}) {
 		vc.item = Item{}
 		vc.itemRev.Set(vc.itemRev.Peek() + 1)
@@ -383,6 +385,7 @@ func (vc *viewerController) sync(env viewerEnvSnap) {
 	prevItem := vc.item
 	vc.layout = layout
 	vc.item = item
+	vc.focus = vc.state.focus
 
 	vc.effectiveReducedSig.Set(step.ReduceMotion)
 	if !stageGeomEqual(prevLayout, layout) {
@@ -505,6 +508,7 @@ func Viewer(state *State, o Options) ui.Element {
 			vc.activeFlight = nil
 		}
 		vc.item = Item{}
+		vc.focus = nil
 		vc.layout = imagecore.StageLayout{}
 		vc.inlineActionsSlot.Release()
 		vc.stackedActionsSlot.Release()

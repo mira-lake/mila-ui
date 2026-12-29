@@ -719,9 +719,10 @@ func TestTypedNilImageSourceUnavailableInThumbnail(t *testing.T) {
 }
 
 func TestProgrammaticDismissRestoresReplacementTriggerFocus(t *testing.T) {
-	for _, method := range []string{"dismiss", "invalidate"} {
+	for _, method := range []string{"dismiss", "invalidate", "apply-dismiss", "apply-invalidate"} {
 		t.Run(method, func(t *testing.T) {
 			var state imageviewer.State
+			var ctx *ui.Context
 			var trigB imageviewer.Trigger
 			originB := imageviewer.Origin{Window: "w", Source: "prog", Item: "B"}
 			itemA := imageviewer.Item{
@@ -736,6 +737,7 @@ func TestProgrammaticDismissRestoresReplacementTriggerFocus(t *testing.T) {
 				Trigger: &trigB,
 			}
 			h := testkit.New(t, func() {
+				ctx = ui.Current()
 				ui.Row().Style(s.Padding(16), s.Gap(16)).Children(func() {
 					imageviewer.Thumbnail(&state, itemA, imageviewer.ThumbnailOptions{}).Key("a")
 					imageviewer.Thumbnail(&state, itemB, imageviewer.ThumbnailOptions{}).Key("b")
@@ -747,12 +749,27 @@ func TestProgrammaticDismissRestoresReplacementTriggerFocus(t *testing.T) {
 			if err := h.Click("Inspect image: Thumb A"); err != nil {
 				t.Fatal(err)
 			}
-			state.Open(itemB)
-			h.Frame()
-			if method == "dismiss" {
-				state.Dismiss()
+			if method == "apply-dismiss" || method == "apply-invalidate" {
+				ctx.Post(func() {
+					item := state.Current()
+					item.Trigger = &trigB
+					if !state.Apply(state.Request(), item) {
+						t.Error("replacement rejected")
+					}
+					if method == "apply-dismiss" {
+						state.Dismiss()
+					} else {
+						state.Invalidate(item.Origin)
+					}
+				})
 			} else {
-				state.Invalidate(originB)
+				state.Open(itemB)
+				h.Frame()
+				if method == "dismiss" {
+					state.Dismiss()
+				} else {
+					state.Invalidate(originB)
+				}
 			}
 			h.Frame()
 			if state.IsOpen() || !h.Focused("Inspect image: Thumb B") {

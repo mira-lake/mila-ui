@@ -119,12 +119,19 @@ func (item Item) stageInput(w, h float32) imagecore.StageInput {
 	}
 }
 
+// The painted opening shares this target with Apply even when dismissal
+// clears the item before the next frame.
+type focusReturn struct {
+	trigger *Trigger
+}
+
 // State owns single-image viewer presentation and viewport state for one
 // window. Retain State on the caller's window model; never store Elements or
 // Contexts in it. Mutate on the UI thread.
 type State struct {
 	core       imagecore.State
 	item       Item
+	focus      *focusReturn
 	committedW float32
 	committedH float32
 	contentRev uint64
@@ -193,6 +200,7 @@ func (s *State) Open(item Item) Request {
 	}
 	req := s.core.Open(toCoreOrigin(item.Origin))
 	s.item = item
+	s.focus = &focusReturn{trigger: item.Trigger}
 	s.committedW, s.committedH = ui.ImageSize(item.Image)
 	s.contentRev++
 	s.bumpAll()
@@ -210,6 +218,7 @@ func (s *State) Dismiss() {
 	wasActive := s.core.IsOpen() || s.core.Request().Origin != (imagecore.Origin{}) || s.item != (Item{})
 	s.core.Dismiss()
 	s.item = Item{}
+	s.focus = nil
 	s.committedW, s.committedH = 0, 0
 	if wasActive {
 		s.bumpAll()
@@ -223,6 +232,7 @@ func (s *State) Invalidate(origin Origin) bool {
 		return false
 	}
 	s.item = Item{}
+	s.focus = nil
 	s.committedW, s.committedH = 0, 0
 	s.bumpAll()
 	return true
@@ -248,6 +258,7 @@ func (s *State) Apply(req Request, item Item) bool {
 		item.Trigger = s.item.Trigger
 	}
 	s.item = item
+	s.focus.trigger = item.Trigger
 	s.committedW, s.committedH = newW, newH
 	s.contentRev++
 	s.bumpAll()
