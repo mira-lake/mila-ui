@@ -660,6 +660,11 @@ func TestMarkReplacementResumesLocaleAndEdits(t *testing.T) {
 		t.Fatal("locale not deferred")
 	}
 	tt.TextInputState().Client.UnmarkText()
+	// Publish the native unmark before replacing the buffer in the same turn.
+	st.Select(0, 0)
+	if guard.marked == nil || !guard.marked.ending {
+		t.Fatal("expected a pending commit")
+	}
 	st.Buffer = editor.NewBuffer("two")
 	st.Refresh()
 	tt.Frame()
