@@ -97,6 +97,7 @@ func (p *actionPopup) mount(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader
 	root := &actionOpening{popup: p, anchor: anchor, dir: dir, placement: placement, focusFirst: focusFirst}
 	m.Popup(func(panel ui.Element) {
 		panel.FocusRing(false)
+		placement.panel = panel
 		root.rootPanel = panel
 		root.panel(m, panel, p.session.openActions, nil, pl.Side)
 	}, pl)

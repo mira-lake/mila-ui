@@ -417,7 +417,7 @@ func renderSubmenuSearchBar(
 	// searchable submenus start ready to type.
 	if autofocus {
 		c.Post(func() {
-			if alive && searchIn != nil && searchIn.Valid() && c.FocusInOverlay() && !c.FocusTakesText() {
+			if alive && searchIn != nil && searchIn.Valid() && (panel.FocusWithin() || opener.Focused()) && !c.FocusTakesText() {
 				searchIn.Focus()
 			}
 		})

@@ -26,6 +26,7 @@ func actionPlacementFor(kind int) ui.Placement {
 }
 
 type actionPlacement struct {
+	panel      ui.Element
 	submenu    ui.Element
 	submenuRev *ui.Signal[uint64]
 	current    int
@@ -87,10 +88,10 @@ func watchActionPlacement(
 		size := trigger.Size()
 		p := &actionPlacement{submenuRev: ui.NewSignal[uint64](0).OwnedWrite()}
 		p.next = ui.NewMemo(func() int {
-			// Replacing the root while a submenu owns focus would tear down
-			// its native keyboard path. Apply the latest side on return.
+			// Remounting pushes a new layer and takes focus. Wait for
+			// submenus to close and any covering dialog to return focus.
 			p.submenuRev.Get()
-			if p.submenu.Valid() {
+			if p.submenu.Valid() || p.panel.Valid() && !p.panel.FocusWithin() {
 				return p.current
 			}
 			_ = room.Get()
@@ -113,7 +114,7 @@ func watchActionPlacement(
 				return
 			}
 			mount(actionPlacementFor(kind), p)
-			if p.restore.Valid() {
+			if p.restore.Valid() && p.panel.FocusWithin() {
 				p.restore.Focus()
 			}
 			p.focused, p.restore = rowSlot{}, ui.Element{}
