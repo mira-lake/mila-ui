@@ -172,11 +172,11 @@ func (s *State) SaveConfirmation() func() {
 	}
 	saved := s.Markdown()
 	s.saveSeq++
-	seq, generation := s.saveSeq, s.generation
+	seq, generation, owner := s.saveSeq, s.generation, s.revisionSignal()
 	return func() {
 		state, snapshot := s, saved
 		s, saved = nil, ""
-		if state == nil || generation != state.generation || seq <= state.confirmedSeq {
+		if state == nil || state.revision != owner || generation != state.generation || seq <= state.confirmedSeq {
 			return
 		}
 		state.confirmSave(snapshot, seq)

@@ -158,3 +158,15 @@ func TestMarkSavedAsWithoutEditor(t *testing.T) {
 		t.Fatal("confirmation after undo lost dirty state or redo")
 	}
 }
+
+func TestConfirmationAfterStateReuse(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("A")
+	confirm := state.SaveConfirmation()
+	state = markdowneditor.State{}
+	state.SetMarkdown("B")
+	confirm()
+	if state.Dirty() {
+		t.Fatal("a retired save changed the replacement baseline")
+	}
+}
