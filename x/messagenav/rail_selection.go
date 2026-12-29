@@ -4,7 +4,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -157,23 +156,19 @@ func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, ste
 		list.Repaint()
 	}
 
-	mount.ObserveInput(list.Element, func(ev ui.InputEvent) {
-		if !list.Valid() || isDisabledNow() {
-			return
-		}
-		if ev.Kind == ui.InputKeyDown {
-			switch ev.Key {
-			case ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown, ui.KeyEnter, ui.KeySpace:
-				restoreKeyboardFocus()
-			}
-		}
-	})
-
 	list.OnKey(func(ev ui.KeyEvent) bool {
-		if !list.Valid() || isDisabledNow() {
+		if !list.Valid() {
 			return false
 		}
-		if ev.Mods == 0 && ev.Key == ui.KeyEscape {
+		switch ev.Key {
+		case ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown, ui.KeyEnter, ui.KeySpace:
+			// A collapsed rail retains focus for Tab, but its native cursor must stay put.
+			if isDisabledNow() {
+				return true
+			}
+			restoreKeyboardFocus()
+		}
+		if ev.Mods == 0 && ev.Key == ui.KeyEscape && !isDisabledNow() {
 			return escape()
 		}
 		return false

@@ -272,7 +272,9 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 			})
 		})
 
-		list.Style(s.Height(s.Fill)).Disabled(collapsed)
+		list.Style(s.Height(s.Fill)).Disabled(func() bool {
+			return collapsed() && !list.Focused()
+		})
 		// OnPointer reports moves only during a press. Track free movement
 		// once in viewport coordinates so rows can scroll under a still pointer.
 		list.OnPointerMove(func(_, y float32) {
