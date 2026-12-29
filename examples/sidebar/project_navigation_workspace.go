@@ -111,7 +111,6 @@ func ProjectNavigation04(
 	attachWorktreeHoverAndMenu func(sidebar.WorkspaceProject, sidebar.WorkspaceWorktree, ui.Element),
 	attachSessionHoverAndMenu func(sidebar.WorkspaceProject, *sidebar.WorkspaceWorktree, sidebar.WorkspaceSession, ui.Element),
 ) {
-	model.Prefs.DisableHoverCard = false
 	if model.Scroll == nil {
 		model.Scroll = ui.NewScrollState()
 	}
@@ -160,6 +159,10 @@ func ProjectNavigation05(
 		model.Scroll = ui.NewScrollState()
 	}
 	showWorktrees := ui.NewSignal(model.Prefs.ShowWorktrees())
+	ui.Watch(func() bool {
+		model.Filter.Track()
+		return model.Prefs.ShowWorktrees()
+	}, func(show, _ bool) { showWorktrees.Set(show) })
 	settings.Page(settings.PageOptions{MaxWidth: 720, Gap: 16}, func() {
 		settings.Section(settings.SectionOptions{
 			Title:       prop.Str("Hierarchy and status dots"),
