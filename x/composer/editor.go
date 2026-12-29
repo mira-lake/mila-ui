@@ -41,7 +41,6 @@ func (s *State) invalidateDisplaySync() {
 	s.ed.inlinePills.rendered = nil
 	s.ed.highlightRangesValid = false
 	s.ed.highlightRanges = nil
-	s.ed.cachedMetaValid = false
 	s.ed.lastDispCaret = -1
 }
 

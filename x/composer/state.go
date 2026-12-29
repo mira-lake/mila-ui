@@ -228,10 +228,8 @@ type editorState struct {
 	shortRefsSeen        bool
 	lastDisableShortRefs bool
 	shortRefSyncNeeded   bool
-	cachedMetaValid      bool
-	cachedMetaRefLen     int
+	cachedMetaText       string
 	cachedRuneLen        int
-	cachedFullTokens     bool
 	refs                 []composercore.TrackedRef
 	selectedCommand      *CompletionItem
 	pendingFocusID       string
@@ -411,11 +409,15 @@ func (s *State) TextSelection() (start, end int) {
 	}
 	// The host may read the selection during reconciliation, before the
 	// native editor receives a shortened draft.
-	total := s.ed.cachedRuneLen
-	if !s.ed.cachedMetaValid || s.Text != s.ed.lastText {
-		total = utf8.RuneCountInString(s.Text)
+	return clampRuneSelection(s.draftRuneLen(), start, end)
+}
+
+func (s *State) draftRuneLen() int {
+	if s.ed.cachedMetaText != s.Text {
+		s.ed.cachedMetaText = s.Text
+		s.ed.cachedRuneLen = utf8.RuneCountInString(s.Text)
 	}
-	return clampRuneSelection(total, start, end)
+	return s.ed.cachedRuneLen
 }
 
 // AttachmentData returns a cloned copy of the in-memory bytes stored for the

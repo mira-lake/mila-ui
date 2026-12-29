@@ -306,7 +306,6 @@ func (s *State) restoreArchivedDisplaySnapshot(rawDisplay string, redo bool) (ma
 		s.ed.refs = entry.refs
 		ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
 		s.ed.pillProjValid = false
-		s.ed.cachedMetaValid = false
 		return entry.materials, true
 	}
 	return materialHistory{}, false
@@ -336,7 +335,6 @@ func (s *State) restoreArchivedRefsIfMatched() {
 		if len(validated) > len(s.ed.refs) {
 			s.ed.refs = validated
 			ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
-			s.ed.cachedMetaValid = false
 		}
 		return
 	}

@@ -105,7 +105,6 @@ func (s *State) WrapSelectionVerbatim() {
 	s.Text = candidate
 	s.ed.lastText = candidate
 	s.ed.refs = refs
-	s.ed.cachedMetaValid = false
 	s.ed.pillProjValid = false
 	s.ed.pendingFocusEditor = true
 	if lo == hi {
@@ -366,7 +365,6 @@ func (state *State) deleteRange(start, end, caret int) {
 	state.ed.refs = state.refsAfterReplacement(next, start, end, nil)
 	state.Text = next
 	state.ed.lastText = state.Text
-	state.ed.cachedMetaValid = false
 	state.ed.pillProjValid = false
 	state.setPendingCaret(caret)
 }

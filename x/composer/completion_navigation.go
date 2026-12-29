@@ -344,7 +344,6 @@ func selectCompletionCategory(state *State, session completionSession, catID str
 
 func (s *State) setCompletionText(text string) {
 	s.Text, s.ed.lastText = text, text
-	s.ed.cachedMetaValid = false
 }
 
 func stripCategoryPrefix(state *State, session completionSession, setText func(string)) {

@@ -40,10 +40,8 @@ func (e *editorState) close() {
 	e.shortRefsSeen = false
 	e.lastDisableShortRefs = false
 	e.shortRefSyncNeeded = false
-	e.cachedMetaValid = false
-	e.cachedMetaRefLen = 0
+	e.cachedMetaText = ""
 	e.cachedRuneLen = 0
-	e.cachedFullTokens = false
 	e.refs = nil
 	e.selectedCommand = nil
 	e.inlinePills = inlinePillState{}
