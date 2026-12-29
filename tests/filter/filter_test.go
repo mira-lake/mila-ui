@@ -1173,3 +1173,30 @@ func TestFilterChipToggleReduceMotionMidRunNoGhostExit(t *testing.T) {
 		t.Fatal("removed chip left an exit ghost under ReduceMotion=true")
 	}
 }
+
+func TestMenuDescribesDuplicateOptions(t *testing.T) {
+	for _, menu := range menuVariants {
+		t.Run(menu.name, func(t *testing.T) {
+			fs := fields()
+			fs[0].Options[0].Hint = "North"
+			fs[0].Options[1].Hint = "South"
+			h := testkit.New(t, func() {
+				filter.Editor(new(filter.State), []filter.Condition(nil), fs, filter.Options{MenuStyle: menu.style, OnChange: func([]filter.Condition) {}})
+			}, testkit.WithSize(900, 600))
+			h.SetLocale("en")
+			click(t, h.Tester, menu.trigger, "Add filter")
+			h.Key(0, ui.KeyHome)
+			h.Key(0, ui.KeyRight)
+			h.Advance(time.Second)
+			var got []string
+			for _, a := range h.AccessAll() {
+				if a.Role == ui.RoleMenuItemRadio && a.Name == "Atlas" {
+					got = append(got, a.Description)
+				}
+			}
+			if !slices.Equal(got, []string{"North", "South"}) {
+				t.Fatalf("Atlas descriptions = %q", got)
+			}
+		})
+	}
+}

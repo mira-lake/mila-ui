@@ -321,7 +321,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 				sub.Trigger.
 					Disabled(itemDisabledMemo.Get).
 					Label(func() string { return readFieldRow().row.Label }).
-					Description(fieldID).
+					Description(func() string { return readFieldRow().hint }).
 					Style(
 						s.Width(s.Fill),
 						s.MinWidth(0),
@@ -575,7 +575,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 									}
 									return r.row.Label
 								}).
-								Description(optionID).
+								Description(func() string { return readOptRow().row.Hint }).
 								Style(
 									s.Width(s.Fill),
 									s.MinWidth(0),

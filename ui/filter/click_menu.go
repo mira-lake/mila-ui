@@ -582,7 +582,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						rowEl := ui.ButtonBase().
 							Role(role).
 							Label(it.data.Label).
-							Description(rowID).
+							Description(it.hint).
 							Disabled(it.data.Disabled).
 							KeepFocus().
 							TabStop(false).
