@@ -58,18 +58,25 @@ func TestSearchSelectStaleHighlightClearedDuringLoading(t *testing.T) {
 }
 
 func TestComboRestoredHighlightVisibleAfterLoading(t *testing.T) {
-	for _, kind := range []string{
-		"SearchSelect", "Select", "MultiSelect",
+	for _, tc := range []struct {
+		kind  string
+		count int
+	}{
+		{"SearchSelect", 30},
+		{"Select", 30},
+		{"MultiSelect", 30},
+		{"MultiSelectVirtual", 160},
 	} {
-		t.Run(kind, func(t *testing.T) {
+		t.Run(tc.kind, func(t *testing.T) {
 			q, value := ui.NewSignal(""), ui.NewSignal("")
 			loading := ui.NewSignal(false)
+			calls := 0
 
 			var rows []picker.SelectOption
 			var search []picker.SearchOption
 
-			for i := range 30 {
-				name := fmt.Sprintf("Item %02d", i)
+			for i := range tc.count {
+				name := fmt.Sprintf("Item %03d", i)
 				rows = append(rows, picker.SelectOption{
 					ID: name, Label: name,
 				})
@@ -83,22 +90,26 @@ func TestComboRestoredHighlightVisibleAfterLoading(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				o := picker.SelectOptions{
-					Label:   prop.Str("Find"),
-					Query:   q,
-					Loading: loading.Get,
+					Label:    prop.Str("Find"),
+					Query:    q,
+					Loading:  loading.Get,
+					OnChange: func() { calls++ },
 				}
 
-				switch kind {
+				switch tc.kind {
 				case "SearchSelect":
 					picker.SearchSelect(q, value, search,
 						picker.SearchOptions{
-							Label:    o.Label,
-							Loading:  loading.Get,
-							OnSelect: value.Set,
+							Label:   o.Label,
+							Loading: loading.Get,
+							OnSelect: func(id string) {
+								calls++
+								value.Set(id)
+							},
 						})
 				case "Select":
 					picker.Select(value, choices, o)
-				case "MultiSelect":
+				case "MultiSelect", "MultiSelectVirtual":
 					picker.MultiSelect(ids, choices,
 						picker.MultiSelectOptions{
 							SelectOptions: o,
@@ -110,10 +121,10 @@ func TestComboRestoredHighlightVisibleAfterLoading(t *testing.T) {
 			h.MustClick("Find")
 			h.Type("Item")
 
-			before := "Item 01"
-			if kind == "SearchSelect" {
+			before := "Item 001"
+			if tc.kind == "SearchSelect" {
 				h.Key(0, ui.KeyUp)
-				before = "Item 29"
+				before = fmt.Sprintf("Item %03d", tc.count-1)
 			} else {
 				h.Key(0, ui.KeyDown)
 			}
@@ -129,9 +140,10 @@ func TestComboRestoredHighlightVisibleAfterLoading(t *testing.T) {
 			loading.Set(true)
 			h.SettleFrames(3)
 
-			if kind != "SearchSelect" {
+			if tc.kind != "SearchSelect" {
 				next := slices.Clone(rows)
-				next[1], next[29] = next[29], next[1]
+				last := len(next) - 1
+				next[1], next[last] = next[last], next[1]
 				choices.Set(next)
 			}
 
@@ -149,16 +161,157 @@ func TestComboRestoredHighlightVisibleAfterLoading(t *testing.T) {
 			h.Key(0, ui.KeyEnter)
 
 			got := value.Peek()
-			if kind == "MultiSelect" && len(ids.Peek()) == 1 {
+			if (tc.kind == "MultiSelect" || tc.kind == "MultiSelectVirtual") && len(ids.Peek()) == 1 {
 				got = ids.Peek()[0]
 			}
 
-			if visible == "" || got != visible {
-				t.Fatalf("visible highlight=%q confirmed=%q",
-					visible, got)
+			if visible != before || got != before || calls != 1 {
+				t.Fatalf("before=%q visible=%q confirmed=%q calls=%d",
+					before, visible, got, calls)
 			}
 		})
 	}
+}
+
+func TestComboLoadingRecoveryTimingAndInterruption(t *testing.T) {
+	t.Run("single-frame-enter-protects-offscreen-restore", func(t *testing.T) {
+		q, value := ui.NewSignal(""), ui.NewSignal("")
+		loading := ui.NewSignal(false)
+		calls := 0
+		search := make([]picker.SearchOption, 30)
+		for i := range search {
+			name := fmt.Sprintf("Item %02d", i)
+			search[i] = picker.SearchOption{ID: name, Label: name}
+		}
+
+		h := testkit.New(t, func() {
+			picker.SearchSelect(q, value, search, picker.SearchOptions{
+				Label:   prop.Str("Find"),
+				Loading: loading.Get,
+				OnSelect: func(id string) {
+					calls++
+					value.Set(id)
+				},
+			})
+		}, testkit.WithSize(460, 400), testkit.WithReduceMotion(true))
+
+		h.MustClick("Find")
+		h.Type("Item")
+		h.Key(0, ui.KeyUp)
+		h.SettleFrames(3)
+		if r := h.MustAccessByRole(ui.RoleListItem, "Item 29"); !r.Focused || r.Offscreen {
+			t.Fatal("expected Item 29 visible before loading")
+		}
+
+		loading.Set(true)
+		h.SettleFrames(2)
+		loading.Set(false)
+		h.Frame()
+
+		r, ok := h.AccessByRole(ui.RoleListItem, "Item 29")
+		if !ok || r.Offscreen {
+			h.Key(0, ui.KeyEnter)
+			if calls != 0 || value.Peek() != "" {
+				t.Fatalf("committed offscreen Item 29 on first frame: calls=%d value=%q", calls, value.Peek())
+			}
+			h.SettleFrames(3)
+			r = h.MustAccessByRole(ui.RoleListItem, "Item 29")
+			if r.Offscreen || !r.Focused {
+				t.Fatalf("Item 29 not revealed: focused=%t offscreen=%t", r.Focused, r.Offscreen)
+			}
+		}
+		h.Key(0, ui.KeyEnter)
+		if calls != 1 || value.Peek() != "Item 29" {
+			t.Fatalf("expected Item 29 confirmed once: calls=%d value=%q", calls, value.Peek())
+		}
+	})
+
+	t.Run("matching-query-during-loading-onkey-enter", func(t *testing.T) {
+		for _, startUp := range []bool{false, true} {
+			q, value := ui.NewSignal(""), ui.NewSignal("a")
+			loading := ui.NewSignal(false)
+			calls := 0
+
+			h := testkit.New(t, func() {
+				in := picker.SearchSelect(q, value, []picker.SearchOption{
+					{ID: "a", Label: "Alpha"},
+					{ID: "b", Label: "Beta"},
+				}, picker.SearchOptions{
+					Label:   prop.Str("Find"),
+					Loading: loading.Get,
+					OnSelect: func(id string) {
+						calls++
+						value.Set(id)
+					},
+				})
+				in.Element.OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEnter {
+						loading.Set(false)
+					}
+					return false
+				})
+			}, testkit.WithSize(460, 400), testkit.WithReduceMotion(true))
+
+			h.MustClick("Find")
+			if startUp {
+				h.Key(0, ui.KeyUp)
+			} else {
+				h.Key(0, ui.KeyDown)
+			}
+			loading.Set(true)
+			h.SettleFrames(2)
+			h.Type("Beta")
+			h.Key(0, ui.KeyEnter)
+
+			if calls != 0 || value.Peek() != "a" {
+				t.Fatalf("startUp=%t committed unseen candidate after OnKey cleared Loading: calls=%d value=%q", startUp, calls, value.Peek())
+			}
+		}
+	})
+
+	t.Run("unrelated-refresh-after-flush-preserves-scroll", func(t *testing.T) {
+		q, value := ui.NewSignal(""), ui.NewSignal("")
+		loading := ui.NewSignal(false)
+		opts := make([]picker.SelectOption, 30)
+		for i := range opts {
+			name := fmt.Sprintf("Item %02d", i)
+			opts[i] = picker.SelectOption{ID: name, Label: name}
+		}
+		choices := ui.NewSignalFunc(opts, nil)
+
+		h := testkit.New(t, func() {
+			picker.Select(value, choices, picker.SelectOptions{
+				Label:   prop.Str("Find"),
+				Query:   q,
+				Loading: loading.Get,
+			})
+		}, testkit.WithSize(460, 400), testkit.WithReduceMotion(true))
+
+		h.MustClick("Find")
+		h.Type("Item")
+		h.Key(0, ui.KeyDown)
+		h.SettleFrames(3)
+
+		loading.Set(true)
+		h.SettleFrames(2)
+
+		next := slices.Clone(opts)
+		next[1], next[29] = next[29], next[1]
+		choices.Set(next)
+		loading.Set(false)
+		ui.Flush()
+
+		// Disable an unrelated row at index 0 before the scroll lands.
+		next2 := slices.Clone(next)
+		next2[0].Disabled = true
+		choices.Set(next2)
+		h.SettleFrames(4)
+
+		r := h.MustAccessByRole(ui.RoleListItem, "Item 01")
+		if !r.Focused || r.Offscreen {
+			t.Fatalf("unrelated refresh canceled pending scroll: focused=%t offscreen=%t", r.Focused, r.Offscreen)
+		}
+	})
 }
 
 func TestTreeHostDropsFocusedTagAfterRefresh(t *testing.T) {
