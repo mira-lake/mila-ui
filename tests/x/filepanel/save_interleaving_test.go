@@ -38,6 +38,23 @@ func TestSourceReplacementDuringMark(t *testing.T) {
 	}
 }
 
+func TestRichDraftAfterReadOnly(t *testing.T) {
+	w := openSession(t, "rich.md", true)
+	w.Key(ui.Cmd, ui.KeyA)
+	w.Compose("pin", 3)
+	w.Frame()
+	if !w.panel.Markdown.Composing() {
+		t.Fatal("missing composition")
+	}
+	w.replies[0]("2", nil)
+	w.Frame()
+	w.ro.Set(true)
+	w.Frame()
+	if w.panel.Markdown.Markdown() != "B" || w.draft != nil {
+		t.Fatalf("restored %q, draft retained %v", w.panel.Markdown.Markdown(), w.draft != nil)
+	}
+}
+
 func TestResetDuringSaveConfirmation(t *testing.T) {
 	var state filepanel.ViewState
 	var receipt func(string, error)

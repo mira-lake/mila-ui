@@ -16,6 +16,7 @@ type saveSession struct {
 	buffer      *editor.Buffer
 	markdown    *markdownDraft
 	autoEnabled bool
+	richReceipt *string
 	hostDraft   bool // The last reader delivered to the host was non-nil.
 }
 
@@ -200,6 +201,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	s.settleRich()
 	p.cancelAutoSave()
 	q.autoEnabled = false
+	q.richReceipt = nil
 	if q.reload {
 		// A superseded editor must never become a parked draft.
 		s.discardPreedit()

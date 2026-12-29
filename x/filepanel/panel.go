@@ -98,6 +98,18 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			return resolveDocumentKind(d.Document) == KindMarkdown && state.Markdown.Composing()
 		}, func(active, prev bool) {
 			if prev && !active {
+				// A save during replacement may have reported the provisional
+				// deletion. A read-only rollback has no user edit to correct it.
+				p := &state.save
+				if q := p.queue; q != nil && q.richReceipt != nil {
+					before := q.richReceipt
+					q.richReceipt = nil
+					if !q.reload && q.key.kind == KindMarkdown && state.Markdown.Markdown() == *before {
+						p.begin()
+						p.applyMarkdownConfirmation(q, saveAttempt{markdown: *before})
+						p.end()
+					}
+				}
 				c.Post(func() {
 					if owner.Owner() != state {
 						return

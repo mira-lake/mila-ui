@@ -386,6 +386,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		// The mounted rich editor exposes the selection deletion to draft
 		// observers. A queued write above still needs the pre-composition text.
 		if ok && active && q.key.kind == KindMarkdown && p.onSaved != nil && q.editor.edits.richSelection(q.editor.md) != nil {
+			q.richReceipt = q.editor.edits.richBefore
 			a.markdown = readers.UntrackValue(func() string { return q.editor.md.Markdown() })
 			same = a.markdown == f.markdown
 		}
