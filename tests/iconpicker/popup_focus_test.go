@@ -55,3 +55,45 @@ func TestUnavailablePopupActionHandsOffFocus(t *testing.T) {
 		t.Fatalf("vanished Clear button dropped focus into window Enter: submit=%d open=%t", submit, st.Open.Peek())
 	}
 }
+
+func TestRemovingClearWhilePopupRetires(t *testing.T) {
+	for _, mode := range []string{"close", "disable", "host focus"} {
+		t.Run(mode, func(t *testing.T) {
+			cat := makeCatalog(t, iconpicker.Entry{Name: "star"})
+			v, st := ui.NewSignal("star"), iconpicker.NewState()
+			var trigger, after ui.Element
+			var ctx *ui.Context
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ctx = ui.Current()
+					trigger = iconpicker.Picker(v, st, iconpicker.Options{
+						Label: prop.Str("Icon"), SearchLabel: prop.Str("Search"),
+						ClearLabel: prop.Str("Clear"), Clearable: true,
+						Catalog: func() *iconpicker.Catalog { return cat },
+					})
+					after = ui.Button("After")
+				})
+			}, testkit.WithSize(480, 480))
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
+			h.MustFocus("Clear")
+			switch mode {
+			case "close":
+				st.Open.Set(false)
+			case "disable":
+				trigger.Disabled(true)
+			case "host focus":
+				after.Focus()
+			}
+			v.Set("")
+			ui.Flush()
+			if ctx.FocusTakesText() {
+				t.Error("search was focused while retiring")
+			}
+			h.Frame()
+			if h.Focused("Search") || st.Open.Peek() || mode == "host focus" && !h.Focused("After") {
+				t.Fatal("retiring popup took focus")
+			}
+		})
+	}
+}

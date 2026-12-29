@@ -450,7 +450,10 @@ func TestRelativeTimeCopyTargetChanges(t *testing.T) {
 	submit := 0
 	h := testkit.New(t, func() {
 		ui.Shortcut(0, ui.KeyEnter, func() { submit++ })
-		timer.RelativeTime(stamp.Get, func() time.Time { return base.Add(time.Hour) }, timer.RelativeTimeOptions{Label: prop.Str("Event")})
+		ui.Column().Children(func() {
+			timer.RelativeTime(stamp.Get, func() time.Time { return base.Add(time.Hour) }, timer.RelativeTimeOptions{Label: prop.Str("Event")})
+			ui.Button("Next").OnClick(func() {})
+		})
 	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Key(0, ui.KeyTab)
@@ -479,8 +482,37 @@ func TestRelativeTimeCopyTargetChanges(t *testing.T) {
 	if !h.Focused("Event") {
 		t.Error("trigger did not receive focus")
 	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Next") {
+		t.Fatal("disabled copy trapped Tab")
+	}
+	h.Key(ui.Shift, ui.KeyTab)
+	if !h.Focused("Event") {
+		t.Fatal("Shift+Tab skipped the trigger")
+	}
 	h.Key(0, ui.KeyEnter)
 	if submit != 0 {
 		t.Fatal("window took Enter after copy was disabled")
+	}
+}
+
+func TestUnavailableCopyRespectsHostFocus(t *testing.T) {
+	stamp := ui.NewSignal(time.Unix(1, 0))
+	var after ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			timer.RelativeTime(stamp.Get, stamp.Get, timer.RelativeTimeOptions{Label: prop.Str("Event")})
+			after = ui.Button("After")
+		})
+	}, testkit.WithSize(480, 360))
+	h.SetLocale("en")
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.MustFocus("Copy full date")
+	after.Focus()
+	stamp.Set(time.Time{})
+	h.Frame()
+	if !h.Focused("After") {
+		t.Fatal("copy handoff stole host focus")
 	}
 }
