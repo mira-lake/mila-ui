@@ -1,0 +1,89 @@
+package markdown_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/markdown"
+)
+
+func TestReaderExitRead(t *testing.T) {
+	for _, phase := range []string{"noExit", "after", "signals", "during", "same"} {
+		t.Run(phase, func(t *testing.T) {
+			var st markdown.State
+			docs := ui.NewSignalFunc([]string{"first document"}, slices.Equal[[]string])
+			show := ui.NewSignal(true)
+			exit := &ui.Transition{Animation: ui.Animation{Duration: 250 * time.Millisecond}, Opacity: true}
+			opt := markdown.ReaderOptions{Height: 170}
+			var reads [4]int
+			if phase == "signals" {
+				opt.CopySource = true
+				opt.Title = func() string { reads[1]++; return docs.Get()[0] }
+				st.Native.Anchor = func() string { reads[2]++; return docs.Get()[0] }
+				st.Native.AnchorBlock = func(*parser.Document, string) int {
+					reads[3]++
+					return -1
+				}
+			}
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.Button("Close").OnClick(func() {
+						st.Reset()
+						if phase == "same" || phase == "noExit" {
+							docs.Set([]string{})
+						} else {
+							show.Set(false)
+						}
+					})
+					ui.For(func() []int {
+						if show.Get() && len(docs.Get()) > 0 {
+							return []int{0}
+						}
+						return nil
+					}, func(i int) int { return i }, func(i int) {
+						el := markdown.Reader(&st, func() string {
+							reads[0]++
+							return docs.Get()[i]
+						}, opt)
+						if phase != "noExit" {
+							el.Style(ui.Animate(exit), s.Exit(s.Opacity(0)))
+						}
+					})
+				})
+			}, testkit.WithSize(480, 320), testkit.WithReduceMotion(false))
+			h.SettleFrames(3)
+			v := st.View()
+			if v == nil || !h.HasText("first document") {
+				t.Fatal("missing document")
+			}
+			h.MustClick("Close")
+			h.SettleFrames(2)
+			if st.View() != nil || v.Element.Valid() != (phase != "noExit") {
+				t.Fatal("unexpected detach or exit state")
+			}
+			if phase == "after" {
+				h.Advance(time.Second)
+				h.SettleFrames(2)
+				if v.Element.Valid() {
+					t.Fatal("exit still running")
+				}
+			}
+			reads = [4]int{}
+			switch phase {
+			case "during", "after":
+				docs.Set([]string{})
+			case "signals":
+				docs.Set([]string{"second document"})
+			}
+			h.SettleFrames(2)
+			if reads != [4]int{} {
+				t.Errorf("detached reads [source title anchor block]=%v", reads)
+			}
+		})
+	}
+}

@@ -205,6 +205,16 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 	st := m.d.st
 	viewOpts := cloneNativeOptions(&st.Native)
 	viewOpts.Theme = &st.effectiveTheme
+	viewOpts.Anchor = m.gate.text(viewOpts.Anchor)
+	if lookup := viewOpts.AnchorBlock; lookup != nil {
+		gate := m.gate
+		viewOpts.AnchorBlock = func(doc *parser.Document, name string) int {
+			if !gate.alive {
+				return -1
+			}
+			return lookup(doc, name)
+		}
+	}
 	links := m.bindFileLinks(viewOpts)
 	if task := viewOpts.OnTask; task != nil {
 		viewOpts.OnTask = func(line int, checked bool) {

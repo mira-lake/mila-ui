@@ -88,6 +88,21 @@ type readerOwnerGate struct {
 	docRev    uint64
 }
 
+// Exit animations can outlive the host row. Freeze its last text before
+// any memo or native binding can reevaluate a detached getter.
+func (g *readerOwnerGate) text(read func() string) func() string {
+	if read == nil {
+		return nil
+	}
+	var last string
+	return func() string {
+		if g.alive {
+			last = read()
+		}
+		return last
+	}
+}
+
 func (g *readerOwnerGate) stamp(rev uint64) uint64 {
 	if !g.alive {
 		return 0
@@ -184,9 +199,10 @@ func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMo
 	initPres := presMemo.Peek()
 	st.seedPresentation(initPres)
 
+	o.Title, o.Label = gate.text(o.Title), gate.text(o.Label)
 	readCurrentSource := d.readSource
 	if d.sourceDyn {
-		readCurrentSource = ui.NewMemo(d.readSource).Get
+		readCurrentSource = ui.NewMemo(gate.text(d.readSource)).Get
 	}
 	initSource := ui.Untrack(readCurrentSource)
 	// Keep the last rendered source local to exiting frames so a detached
