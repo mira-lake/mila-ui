@@ -252,3 +252,30 @@ func TestTagHeldKeys(t *testing.T) {
 		}
 	})
 }
+
+func TestHeldDeleteFollowsTagFocus(t *testing.T) {
+	selected := ui.NewSignalFunc([]string{"search"}, slices.Equal)
+	items := ui.NewSignalFunc(sampleAnimatedItems()[:2], nil)
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyDelete, func() { calls++ })
+		tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{OnChange: func([]string) { items.Set(items.Peek()[1:]) }})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Key(0, ui.KeyTab)
+	h.KeyPress(0, ui.KeyDelete)
+	if !h.Focused("Add Terminal") {
+		t.Fatal("focus did not follow the replacement")
+	}
+	h.KeyRepeat(0, ui.KeyDelete)
+	h.KeyRelease(0, ui.KeyDelete)
+	if calls != 0 {
+		t.Fatalf("host received %d repeats", calls)
+	}
+	h.KeyPress(0, ui.KeyDelete)
+	h.KeyRepeat(0, ui.KeyDelete)
+	h.KeyRelease(0, ui.KeyDelete)
+	if calls != 2 {
+		t.Fatalf("fresh host presses=%d", calls)
+	}
+}

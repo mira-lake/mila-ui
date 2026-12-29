@@ -175,20 +175,18 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 		delete(rt.reflows, btn)
 	})
 	bindAnimatedAction(rt, btn, mount.OwnerGeneration(entryVer.Get), func(pointer bool) { rt.transfer(id, pointer) })
-	var removedBy ui.Key
 	btn.OnKey(func(k ui.KeyEvent) bool {
 		if k.Mods != 0 || (k.Key != ui.KeyDelete && k.Key != ui.KeyBackspace) {
 			return false
 		}
 		if k.Repeat {
-			// The same pill can already be back in the available list.
-			return removedBy == k.Key || peekEntry().selected
+			// Removal can move focus to a different pill.
+			return rt.removedBy == k.Key || peekEntry().selected
 		}
-		removedBy = ui.KeyUnknown
 		if !btn.Valid() || !peekEntry().selected {
 			return false
 		}
-		removedBy = k.Key
+		rt.removedBy = k.Key
 		rt.transfer(id, false)
 		return true
 	})

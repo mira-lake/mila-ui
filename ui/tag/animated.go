@@ -82,6 +82,7 @@ type animatedTagsRuntime struct {
 
 	lastTap    animatedTap
 	multiPress bool
+	removedBy  ui.Key
 
 	selected     *ui.Signal[[]string]
 	readDisabled func() bool
@@ -199,7 +200,11 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 			rt.multiPress = ev.Clicks > 1
 		}
+		if ev.Key == rt.removedBy && (ev.Kind == ui.InputKeyUp || ev.Kind == ui.InputKeyDown && !ev.Repeat) {
+			rt.removedBy = ui.KeyUnknown
+		}
 	})
+	body.OnFocusLeave(func() { rt.removedBy = ui.KeyUnknown })
 	rt.snapExits()
 	body.Children(func() {
 		renderAnimatedSelectedHeader(rt)
