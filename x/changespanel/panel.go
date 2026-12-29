@@ -24,17 +24,17 @@ import (
 )
 
 type changesViewSnap struct {
-	data          Data
-	activeScope   Scope
-	notesByKey    map[threadcore.ChangeEntryKey][]indexedReviewNote
-	dupPaths      map[string]bool
-	reviewedCount int
-	panelWidth    float32
-	streamWidth   float32
-	canDockIndex  bool
-	indexDocked   bool
-	diffLayout    editor.DiffLayout
-	bodyMode      int // 0: empty, 1: index on right, 2: index on left
+	data                        Data
+	activeScope                 Scope
+	notesByKey                  map[threadcore.ChangeEntryKey][]indexedReviewNote
+	dupPaths                    map[string]bool
+	reviewedCount, visibleCount int
+	panelWidth                  float32
+	streamWidth                 float32
+	canDockIndex                bool
+	indexDocked                 bool
+	diffLayout                  editor.DiffLayout
+	bodyMode                    int // 0: empty, 1: index on right, 2: index on left
 }
 
 func derefChangesData(ptr *Data) Data {
@@ -142,12 +142,14 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			bodyMode = 2
 		}
 
+		visible := filterChangeFiles(d.Files, prefs.HideTests, "", state.draft)
 		return &changesViewSnap{
 			data:          d,
 			activeScope:   activeScope,
 			notesByKey:    state.syncNoteSources(d, dupPaths),
 			dupPaths:      dupPaths,
-			reviewedCount: state.ReviewedCount(d.Files),
+			reviewedCount: state.ReviewedCount(visible),
+			visibleCount:  len(visible),
 			bodyMode:      bodyMode,
 		}
 	}
@@ -441,7 +443,7 @@ func renderChangesTopBar(
 	}
 
 	reviewed := ui.NewMemo(func() int { return snapReader.Get().reviewedCount })
-	fileCount := ui.NewMemo(func() int { return len(snapReader.Get().data.Files) })
+	fileCount := ui.NewMemo(func() int { return snapReader.Get().visibleCount })
 	reviewedCompact := ui.NewMemo(func() string {
 		total := fileCount.Get()
 		if total == 0 {
@@ -460,7 +462,18 @@ func renderChangesTopBar(
 			"total":    total,
 		})
 	})
-	reviewedTooltip := reviewedFull.Get
+	reviewedTooltip := func() string {
+		snap := snapReader.Get()
+		hidden := len(snap.data.Files) - snap.visibleCount
+		if hidden == 0 {
+			return reviewedFull.Get()
+		}
+		key := "threadPanelChangesHiddenFiles"
+		if hidden == 1 {
+			key = "threadPanelChangesHiddenFile"
+		}
+		return reviewedFull.Get() + " · " + panelchrome.TextIn(c, key, map[string]any{"count": hidden})
+	}
 	reviewedInk := theme.Color(func(tok *theme.Tokens) style.Color {
 		if total := fileCount.Get(); total > 0 && reviewed.Get() == total {
 			return tok.Status.Success.Text

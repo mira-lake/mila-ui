@@ -3074,6 +3074,22 @@
   "threadPanelChangesScopeTurn": "Current turn",
   "threadPanelChangesScopeCommit": "Selected commit",
   "threadPanelChangesFilter": "Filter files…",
+  "threadPanelChangesHiddenFile": "{count} file hidden",
+  "@threadPanelChangesHiddenFile": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesHiddenFiles": "{count} files hidden",
+  "@threadPanelChangesHiddenFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "threadPanelChangesReviewedCount": "Reviewed {reviewed}/{total}",
   "@threadPanelChangesReviewedCount": {
     "placeholders": {

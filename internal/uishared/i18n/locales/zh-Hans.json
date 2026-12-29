@@ -3203,6 +3203,22 @@
   "threadPanelChangesScopeTurn": "本轮改动",
   "threadPanelChangesScopeCommit": "选中提交",
   "threadPanelChangesFilter": "筛选文件路径…",
+  "threadPanelChangesHiddenFile": "已隐藏 {count} 个文件",
+  "@threadPanelChangesHiddenFile": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesHiddenFiles": "已隐藏 {count} 个文件",
+  "@threadPanelChangesHiddenFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "threadPanelChangesReviewedCount": "已审阅 {reviewed}/{total}",
   "@threadPanelChangesReviewedCount": {
     "placeholders": {
