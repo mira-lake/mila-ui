@@ -546,3 +546,16 @@ func TestInlinePillBatchCopyUndoSlotSyncAndContextMenu(t *testing.T) {
 		t.Fatalf("Close() altered canonical State.Text: %q", f.state.Text)
 	}
 }
+
+func TestAnchorSelectionByKeyboard(t *testing.T) {
+	f := newCompletionInputTest(t)
+	insertFileAndPaste(t, f)
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.Key(ui.Cmd, ui.KeyHome)
+	f.Key(ui.Shift, ui.KeyRight)
+	f.Frame()
+	if a, b := f.state.TextSelection(); a != 0 || b != len("[File]") {
+		t.Fatalf("selected %d..%d", a, b)
+	}
+}

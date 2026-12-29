@@ -352,3 +352,13 @@ func formatReferenceTooltip(ref composercore.TrackedRef) string {
 	}
 	return strings.Join(parts, " · ")
 }
+
+func snapRefEdge(ref composercore.TrackedRef, at int, left bool) int {
+	if at <= ref.RuneStart || at >= ref.RuneEnd {
+		return at
+	}
+	if left {
+		return ref.RuneStart
+	}
+	return ref.RuneEnd
+}

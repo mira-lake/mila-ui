@@ -207,6 +207,7 @@ type editorState struct {
 	wasComposing                                      bool
 	lastDispCaret                                     int
 	keyTextPending, interceptAction, reverseSelection bool
+	selecting                                         bool
 
 	pendingHistory       bool
 	refArchive           []refArchiveEntry
