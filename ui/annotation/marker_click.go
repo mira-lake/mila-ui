@@ -52,7 +52,9 @@ func (rv *reviewMount) guardRemove(btn ui.Element) func() bool {
 		m := rv.st.markerClick
 		if ev.Kind == ui.InputPointerDown && ev.Pointer == ui.PointerMouse && ev.Button == 0 && m.window.Value() == rv.c {
 			x, y, ok := btn.WindowToLocal(m.point.X, m.point.Y)
-			repeat = ok && x == ev.X && y == ev.Y
+			// Native multi-clicks include platform pointer tolerance.
+			// A stationary single press is guarded even after a long pause.
+			repeat = ev.Clicks > 1 || (ok && x == ev.X && y == ev.Y)
 		}
 	})
 	// GuardTargetRelease captures the rejection for this press only.

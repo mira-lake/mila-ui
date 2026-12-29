@@ -774,8 +774,16 @@ func attachLocationReveal(
 		}
 		target.ScrollIntoView(ui.ScrollIntoViewOptions{})
 	}
-	// A second reveal on focus would scroll the quote over the comment.
+	// Show the comment first, then bring the quote back just far enough
+	// to keep keyboard focus visible in a short viewport.
 	focus := ui.FocusOptions{PreventScroll: revealCard != nil}
+	revealAndFocus := func() {
+		reveal()
+		target.Focus(focus)
+		if revealCard != nil && ui.Untrack(target.FocusVisible) {
+			target.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	}
 	tryReveal := func(initialMount bool) {
 		if !alive || !target.Valid() || !st.core.MatchesLocation(noteID, source) {
 			return
@@ -787,8 +795,7 @@ func attachLocationReveal(
 				target.AutoFocus(focus)
 			}
 			if target.Bounds().H > 0 {
-				reveal()
-				target.Focus(focus)
+				revealAndFocus()
 				if ui.Untrack(target.Focused) {
 					pending := st.core.BeginLocationPlacement()
 					if st.core.MarkLocationPlaced(pending) {
@@ -856,8 +863,7 @@ func attachLocationReveal(
 				return
 			}
 			if st.core.ConsumeLocationIfPlaced(noteID, source, true) {
-				reveal()
-				target.Focus(focus)
+				revealAndFocus()
 			}
 		})
 	})

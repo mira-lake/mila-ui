@@ -190,3 +190,35 @@ func TestLocateTallComment(t *testing.T) {
 		t.Fatalf("tall comment clipped: %v in %v", body.Bounds, view)
 	}
 }
+
+func TestKeyboardRevealKeepsFocusVisible(t *testing.T) {
+	d := document(t, "v1")
+	var st annotation.State
+	st.Reset(d)
+	if _, err := st.Add(selected("first", 0, 4), strings.Repeat("comment\n", 22)); err != nil {
+		t.Fatal(err)
+	}
+	located := 0
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Align(s.Start)).Children(func() {
+			ui.Column().Style(s.Width(380)).Children(func() {
+				annotation.Reader(&st, d, annotation.ReaderOptions{})
+			})
+			ui.ScrollView().Style(s.Size(460, 160)).Children(func() {
+				annotation.Review(&st, d, annotation.ReviewOptions{
+					OnLocate: func(annotation.Note) { located++ },
+				})
+			})
+		})
+	}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+	h.MustFocus("Open annotation 1")
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(3)
+	q := h.MustAccessByRole(ui.RoleButton, "Locate source for annotation 1")
+	h.Key(0, ui.KeyEnter)
+	if !q.Focused || q.Offscreen || located != 1 {
+		t.Fatalf("focused=%v offscreen=%v OnLocate=%d", q.Focused, q.Offscreen, located)
+	}
+}

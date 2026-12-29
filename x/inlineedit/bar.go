@@ -328,12 +328,14 @@ func (a *controls) prompt() {
 				if p.index < len(items) && items[p.index] == p.Preset {
 					var height float32
 					if a.Embedded && a.pointer {
-						// Exclude any previous proposal below the presets and
-						// the failure message between the header and input.
+						// Keep host actions below the clicked preset even when
+						// a failure message above it disappears.
 						r := row.LayoutBounds()
-						height = r.Y + r.H - header.LayoutBounds().Y
+						top := header.LayoutBounds().Y
+						height = r.Y + r.H - top
 						if alert.Valid() {
-							height -= alert.LayoutBounds().H + controlGap
+							clicked := b.LayoutBounds()
+							height = max(height-alert.LayoutBounds().H-controlGap, clicked.Y+clicked.H-top)
 						}
 					}
 					a.submit(p.Instruction, height)

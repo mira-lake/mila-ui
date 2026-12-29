@@ -26,7 +26,7 @@ func checkNoteIDs(t *testing.T, st *annotation.State, want ...uint64) {
 func TestMarkerSecondClickKeepsNotes(t *testing.T) {
 	for _, mode := range []string{
 		"offscreen", "hidden", "visible", "previously-visible", "remount", "remount-reader", "hide", "resize",
-		"overlay", "locate", "slow", "triple", "wheel", "reader-wheel", "gap-wheel", "move", "press",
+		"overlay", "locate", "slow", "triple", "drift", "wheel", "reader-wheel", "gap-wheel", "move", "press",
 		"keyboard", "space", "remove-source", "remove-other", "elsewhere", "document", "static-document", "review-document",
 		"other-window", "other-window-press",
 	} {
@@ -125,9 +125,14 @@ func TestMarkerSecondClickKeepsNotes(t *testing.T) {
 				height.Set(last.Y + last.H - delta)
 				h.SettleFrames(2)
 			}
-			if mode == "press" {
+			if mode == "press" || mode == "drift" {
 				h.Press(p, 0)
-				h.Release(ui.Point{X: p.X - 1, Y: p.Y})
+				q := ui.Point{X: p.X - 1, Y: p.Y}
+				h.MoveTo(q)
+				h.Release(q)
+				if mode == "drift" {
+					p = q
+				}
 			} else {
 				h.ClickAt(p)
 			}
@@ -230,7 +235,7 @@ func TestMarkerSecondClickKeepsNotes(t *testing.T) {
 			case "wheel", "reader-wheel", "gap-wheel", "move", "elsewhere", "remove-source", "remove-other", "document", "static-document", "review-document", "other-window":
 				h.ClickAt(p)
 			default:
-				if mode == "triple" {
+				if mode == "triple" || mode == "drift" {
 					h.ClickCount(p, 2)
 				} else {
 					h.ClickAt(p)
@@ -240,6 +245,35 @@ func TestMarkerSecondClickKeepsNotes(t *testing.T) {
 			}
 			h.Frame()
 			checkNoteIDs(t, &st, want...)
+		})
+	}
+}
+
+func TestRemoveSuccessiveNotes(t *testing.T) {
+	for _, mode := range []string{"direct", "after marker"} {
+		t.Run(mode, func(t *testing.T) {
+			d := document(t, "v1")
+			var st annotation.State
+			st.Reset(d)
+			for i := range 3 {
+				if _, err := st.Add(selected("first", i, i+1), "body"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h := testkit.New(t, func() {
+				annotation.Reader(&st, d, annotation.ReaderOptions{})
+				annotation.Review(&st, d, annotation.ReviewOptions{})
+			}, testkit.WithSize(760, 980), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(2)
+			if mode == "after marker" {
+				h.MustClick("Open annotation 3")
+			}
+			for i := 1; i <= 2; i++ {
+				h.ClickCount(h.MustAccessByRole(ui.RoleButton, "Remove annotation").Bounds.Center(), i)
+				h.Frame()
+			}
+			checkNoteIDs(t, &st, 3)
 		})
 	}
 }

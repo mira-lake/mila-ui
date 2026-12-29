@@ -315,6 +315,37 @@ func sameReelZone(at time.Time, loc *time.Location) bool {
 	return name == nextName && offset == nextOffset && start.Equal(nextStart) && end.Equal(nextEnd)
 }
 
+// A preview may cross a rule boundary. A changed drag origin needs rollback,
+// but a typed prefix can continue if its original wall time still exists.
+func (s *ReelState) rebindZone(loc *time.Location) bool {
+	if !sameReelZone(s.Draft, loc) {
+		return false
+	}
+	for i := range s.Cols {
+		col := &s.Cols[i]
+		if col.Dragging && !sameReelZone(s.DragOriginDraft, loc) {
+			return false
+		}
+		if origin := col.typeOrigin; !origin.IsZero() {
+			if sameReelZone(origin, loc) {
+				col.typeOrigin = origin.In(loc)
+			} else {
+				y, m, d := origin.Date()
+				wall, ok := wallSlot(y, m, d, origin.Hour(), origin.Minute(), loc, origin)
+				if !ok {
+					return false
+				}
+				col.typeOrigin = wall
+			}
+		}
+	}
+	s.Draft = s.Draft.In(loc)
+	if !s.DragOriginDraft.IsZero() {
+		s.DragOriginDraft = s.DragOriginDraft.In(loc)
+	}
+	return true
+}
+
 // Update reconciles s with caller value, current domain p, and availability
 // flags. When a layout or bounds reconfiguration occurs, focusedCol (if
 // non-nil) is invoked once before rebinding to capture the focused drum index.
@@ -336,19 +367,7 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 	if value.IsZero() {
 		loc = now.Location()
 	}
-	zoneChanged := s.Initialized && loc != s.Draft.Location()
-	if zoneChanged && sameReelZone(s.Draft, loc) {
-		zoneChanged = false
-		s.Draft = s.Draft.In(loc)
-		if !s.DragOriginDraft.IsZero() {
-			s.DragOriginDraft = s.DragOriginDraft.In(loc)
-		}
-		for i := range s.Cols {
-			if origin := s.Cols[i].typeOrigin; !origin.IsZero() {
-				s.Cols[i].typeOrigin = origin.In(loc)
-			}
-		}
-	}
+	zoneChanged := s.Initialized && loc != s.Draft.Location() && !s.rebindZone(loc)
 	restored := (unavailable || readOnly || layoutChanged || zoneChanged) && s.RestoreDrag()
 	direct := !s.Initialized || reduced || boundsChanged || restored || zoneChanged
 	switch {

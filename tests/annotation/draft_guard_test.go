@@ -670,3 +670,97 @@ func TestRefreshingDraftKeepsVisibleOwner(t *testing.T) {
 		t.Errorf("resumed draft=%q", st.Draft())
 	}
 }
+
+func TestSharedInitialPermissionFocus(t *testing.T) {
+	for _, hide := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unmount=%t", hide), func(t *testing.T) {
+			d := document(t, "v1")
+			var st annotation.State
+			if err := st.Select(d, selected("first", 0, 4)); err != nil {
+				t.Fatal(err)
+			}
+			show := ui.NewSignal(true)
+			var src *ui.AsyncSource[int]
+			h := testkit.New(t, func() {
+				editable, source := ui.NewAsyncSource[int]()
+				src = source
+				ui.Row().Style(s.Size(s.Fill)).Children(func() {
+					for i := range 2 {
+						ui.Column().Style(s.Width(400)).Children(func() {
+							ui.Show(func() bool { return i == 1 || show.Get() }, func() {
+								annotation.Reader(&st, d, annotation.ReaderOptions{
+									Embedded: true, ReadOnly: func() bool { return editable.Get() != i },
+								})
+							})
+						})
+					}
+				})
+			}, testkit.WithSize(860, 550))
+			h.SetLocale("en")
+			h.SettleFrames(2)
+			show.Set(!hide)
+			h.Frame()
+			src.Resolve(1)
+			h.SettleFrames(2)
+			n := h.MustAccessNamed("Annotation comment")
+			h.Type("abc")
+			if n.ReadOnly || n.Bounds.X < 400 || st.Draft() != "abc" {
+				t.Fatalf("right editor x=%v focused=%t draft=%q", n.Bounds.X, n.Focused, st.Draft())
+			}
+		})
+	}
+}
+
+func TestInitialDraftWaiterPriority(t *testing.T) {
+	for _, mode := range []string{"unlock", "resolve", "unmount"} {
+		t.Run(mode, func(t *testing.T) {
+			d := document(t, "v1")
+			var st annotation.State
+			if err := st.Select(d, selected("first", 0, 4)); err != nil {
+				t.Fatal(err)
+			}
+			var left, right *ui.AsyncSource[bool]
+			show := ui.NewSignal(true)
+			locked := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				a, l := ui.NewAsyncSource[bool]()
+				b, r := ui.NewAsyncSource[bool]()
+				left, right = l, r
+				ui.Shortcut(ui.Ctrl, ui.KeyK, func() { right.Resolve(false); locked.Set(false) })
+				ui.Row().Style(s.Size(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(400)).Children(func() {
+						ui.Show(show.Get, func() {
+							read := a.Get
+							if mode == "unlock" {
+								read = locked.Get
+							}
+							annotation.Reader(&st, d, annotation.ReaderOptions{ReadOnly: read})
+						})
+					})
+					ui.Column().Style(s.Width(400)).Children(func() {
+						annotation.Reader(&st, d, annotation.ReaderOptions{ReadOnly: b.Get})
+					})
+				})
+			}, testkit.WithSize(860, 550))
+			h.SetLocale("en")
+			h.SettleFrames(3)
+			if mode == "unlock" {
+				h.Key(ui.Ctrl, ui.KeyK)
+			} else {
+				right.Resolve(false)
+				ui.Flush()
+				if mode == "resolve" {
+					left.Resolve(true)
+				} else {
+					show.Set(false)
+				}
+			}
+			h.SettleFrames(4)
+			n := h.MustAccessNamed("Annotation comment")
+			h.Type("x")
+			if n.Bounds.Center().X < 400 || st.Draft() != "x" {
+				t.Fatalf("editor=%v focused=%t draft=%q", n.Bounds, n.Focused, st.Draft())
+			}
+		})
+	}
+}
