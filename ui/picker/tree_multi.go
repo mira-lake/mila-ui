@@ -48,7 +48,7 @@ func TreeMultiSelect[V ui.ListValue[TreeSelectNode]](
 	if state == nil {
 		state = &TreeSelectState{}
 	}
-	snapMemo, readRaw := newTreeSnapshotMemo(readers.ListOf[TreeSelectNode](nodes))
+	snapMemo, readRaw := newTreeSnapshotMemo(readers.SplitList[TreeSelectNode](nodes))
 	ro := resolveSelectOpts(treeSelectOptsToSelect(o.TreeSelectOptions))
 	return mountTreeSelect(nil, selected, state, snapMemo, readRaw, &ro, o.Cascade, selected != nil)
 }

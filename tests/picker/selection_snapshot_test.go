@@ -188,3 +188,23 @@ func TestMultiSelectCallersPreserveHostSelectionSnapshot(t *testing.T) {
 		}
 	})
 }
+
+func TestStaticTreeCascadeUsesMountedChildren(t *testing.T) {
+	nodes := []picker.TreeSelectNode{{ID: "group", Label: "Group", Children: []picker.TreeSelectNode{{ID: "a", Label: "Alpha", Selectable: true}}}}
+	selected := ui.NewSignalFunc([]string(nil), slices.Equal)
+	var state picker.TreeSelectState
+	state.SetExpanded("group", true)
+	h := testkit.New(t, func() {
+		picker.TreeMultiSelect(selected, &state, nodes, picker.TreeMultiSelectOptions{
+			TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Scope")}, Cascade: true,
+		})
+	}, testkit.WithSize(360, 360))
+	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Scope")
+	h.Frame()
+	h.MustAccessByRole(ui.RoleTreeItem, "Alpha")
+	nodes[0].Children[0].ID = "other"
+	pickerClickRole(t, h.Tester, ui.RoleTreeItem, "Group")
+	if !slices.Equal(selected.Peek(), []string{"a"}) {
+		t.Fatalf("cascade selected %q, want [a]", selected.Peek())
+	}
+}

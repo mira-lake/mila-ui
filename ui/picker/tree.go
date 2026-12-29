@@ -180,7 +180,7 @@ func TreeSelect[V ui.ListValue[TreeSelectNode]](
 	if state == nil {
 		state = &TreeSelectState{}
 	}
-	snapMemo, readRaw := newTreeSnapshotMemo(readers.ListOf[TreeSelectNode](nodes))
+	snapMemo, readRaw := newTreeSnapshotMemo(readers.SplitList[TreeSelectNode](nodes))
 	ro := resolveSelectOpts(treeSelectOptsToSelect(o))
 	return mountTreeSelect(selected, nil, state, snapMemo, readRaw, &ro, false, selected != nil)
 }

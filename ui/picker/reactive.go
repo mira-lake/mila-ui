@@ -525,7 +525,12 @@ type treeSnapshot struct {
 }
 
 func newTreeSnapshotMemo(nodes readers.List[TreeSelectNode]) (*ui.Memo[*treeSnapshot], func() []TreeSelectNode) {
-	readRaw := nodes.Getter()
+	if nodes.Live == nil {
+		// Rendering and cascade actions must share the same mounted subtree.
+		snap := &treeSnapshot{nodes: cloneTreeNodes(nodes.Static), gen: 1}
+		return ui.NewMemo(func() *treeSnapshot { return snap }), func() []TreeSelectNode { return snap.nodes }
+	}
+	readRaw := nodes.Live
 	var gen uint64
 	m := ui.NewMemoFunc(func() *treeSnapshot {
 		raw := readRaw()
