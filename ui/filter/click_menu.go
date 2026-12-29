@@ -441,7 +441,9 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				env.s.core.ApplyPendingReturnField(initRows)
 				env.s.core.ApplyPendingLastItem(initRows)
 				activePtr := env.s.core.ActiveIndexPtr()
-				if stageField != "" {
+				// Seed the committed value only when first entering a field stage;
+				// same-stage re-anchors keep the user's navigated highlight.
+				if stageField != "" && env.s.core.ScrollStage != env.s.core.Stage {
 					for i, row := range initRows {
 						if row.Selected && !row.Disabled {
 							*activePtr = i
