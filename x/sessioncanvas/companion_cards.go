@@ -144,8 +144,13 @@ func EnvironmentCard(expanded *ui.Signal[bool], o EnvironmentCardOptions) ui.Ele
 		cardOpts.Icon = icons.Monitor()
 	}
 
+	// Keep caller IDs independent of built-in fields appearing and disappearing.
+	extra := slices.Clone(o.ExtraItems)
+	for i := range extra {
+		extra[i].ID = "extra:" + extra[i].ID
+	}
 	buildItems := func() []descriptions.DescriptionItem {
-		items := make([]descriptions.DescriptionItem, 0, 5+len(o.ExtraItems))
+		items := make([]descriptions.DescriptionItem, 0, 5+len(extra))
 		if prop.ReadText(o.Environment) != "" {
 			items = append(items, descriptions.DescriptionItem{
 				ID:         "env",
@@ -192,7 +197,7 @@ func EnvironmentCard(expanded *ui.Signal[bool], o EnvironmentCardOptions) ui.Ele
 				},
 			})
 		}
-		items = append(items, o.ExtraItems...)
+		items = append(items, extra...)
 		return items
 	}
 

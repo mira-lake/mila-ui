@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/session"
@@ -104,5 +105,29 @@ func TestCompanionCollabCardAnonymousRemovalCancelsPress(t *testing.T) {
 
 	if clickedA != 0 || clickedB != 0 {
 		t.Fatalf("releasing press after anonymous A removal triggered click: clickedA=%d clickedB=%d", clickedA, clickedB)
+	}
+}
+
+func TestEnvironmentCardRetainsExtraItemAcrossBuiltinChanges(t *testing.T) {
+	node := ui.NewSignal("")
+	var draft *ui.Signal[string]
+	var input ui.Element
+	tt := panelTester(t, func() {
+		sessioncanvas.EnvironmentCard(ui.NewSignal(true), sessioncanvas.EnvironmentCardOptions{
+			Node: node.Get, ExtraItems: []descriptions.DescriptionItem{{ID: "node", Content: func() {
+				draft = ui.NewSignal("")
+				input = ui.TextInput(draft).Label("draft")
+			}}},
+		})
+	}, 420, 320, ui.TesterOptions{})
+	tt.Frame()
+	if err := tt.Focus("draft"); err != nil {
+		t.Fatal(err)
+	}
+	draft.Set("unfinished")
+	node.Set("local")
+	tt.Frame()
+	if draft.Peek() != "unfinished" || !input.Focused() {
+		t.Fatalf("draft=%q focused=%v", draft.Peek(), input.Focused())
 	}
 }
