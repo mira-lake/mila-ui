@@ -94,7 +94,8 @@ func (q *OrchestrationQueue) EnqueueMessageWithPolicy(
 			if msgCopy.ID == "" {
 				msgCopy.ID = q.nextID("qm-", prev.ID)
 			}
-			prev.Messages = append(prev.Messages, msgCopy)
+			// Restored blocks may share adjacent ranges of the same message array.
+			prev.Messages = append(slices.Clip(prev.Messages), msgCopy)
 			return CloneTurnBlock(*prev)
 		}
 	}
@@ -202,7 +203,7 @@ func (q *OrchestrationQueue) Merge(srcID, dstID string) bool {
 		return false
 	}
 	src, dst := q.IndexOf(srcID), q.IndexOf(dstID)
-	q.Blocks[dst].Messages = append(q.Blocks[dst].Messages, q.Blocks[src].Messages...)
+	q.Blocks[dst].Messages = slices.Concat(q.Blocks[dst].Messages, q.Blocks[src].Messages)
 	q.Blocks = slices.Delete(q.Blocks, src, src+1)
 	return true
 }
@@ -216,12 +217,14 @@ func (q *OrchestrationQueue) MergeRange(ids []string) bool {
 		selected[id] = true
 	}
 	var indices []int
+	total := 0
 	for i, block := range q.Blocks {
 		if selected[block.ID] {
 			if block.Kind != TurnBlockMessage || block.IsSystemManaged() || q.IsCheckedOut(block.ID) {
 				return false
 			}
 			indices = append(indices, i)
+			total += len(block.Messages)
 		}
 	}
 	if len(indices) < 2 {
@@ -232,9 +235,11 @@ func (q *OrchestrationQueue) MergeRange(ids []string) bool {
 	if ok, _ := q.CanMerge(first.ID, last.ID); !ok {
 		return false
 	}
-	for _, idx := range indices[1:] {
-		first.Messages = append(first.Messages, q.Blocks[idx].Messages...)
+	messages := make([]QueuedMessage, 0, total)
+	for _, idx := range indices {
+		messages = append(messages, q.Blocks[idx].Messages...)
 	}
+	first.Messages = messages
 	delete(selected, first.ID)
 	q.Blocks = deleteTurnBlocksFunc(q.Blocks, func(block TurnBlock) bool { return selected[block.ID] })
 	return true

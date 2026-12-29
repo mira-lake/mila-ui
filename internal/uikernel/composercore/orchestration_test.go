@@ -773,3 +773,39 @@ func TestSavedCheckoutMessageOwnership(t *testing.T) {
 		t.Fatalf("saved file %q", got)
 	}
 }
+
+func TestMergeSharedMessageStorage(t *testing.T) {
+	for _, op := range []string{"auto", "merge", "range"} {
+		t.Run(op, func(t *testing.T) {
+			messages := []QueuedMessage{{ID: "one"}, {ID: "two"}, {ID: "three"}}
+			q := orchestrationQueue("a", "b", "c")
+			for i := range q.Blocks {
+				q.Blocks[i].Messages = messages[i : i+1]
+			}
+			want := []string{"one", "three", "two"}
+			switch op {
+			case "auto":
+				q.Blocks[0].Source = TurnSourceAgentCallback
+				q.EnqueueMessageWithPolicy(QueuedMessage{ID: "four"}, TurnSourceAgentCallback, QueuePriorityAgentFirst, true)
+				want = []string{"one", "four", "two", "three"}
+			case "merge":
+				if !q.Merge("c", "a") {
+					t.Fatal("merge failed")
+				}
+			case "range":
+				if !q.MergeRange([]string{"c", "a"}) {
+					t.Fatal("merge failed")
+				}
+			}
+			var got []string
+			for block, ok := q.PopNext(); ok; block, ok = q.PopNext() {
+				for _, msg := range block.Messages {
+					got = append(got, msg.ID)
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("dispatched %q, want %q", got, want)
+			}
+		})
+	}
+}
