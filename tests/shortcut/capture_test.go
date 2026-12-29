@@ -525,8 +525,8 @@ func TestCaptureSettlesBeforePostedChanges(t *testing.T) {
 			state.Start()
 			h.Frame()
 			c.Post(func() {
-				if state.Recording() {
-					t.Error("still listening after accepting a chord")
+				if !state.Recording() {
+					t.Error("recording ended before validation")
 				}
 				switch action {
 				case "blur":
@@ -548,7 +548,7 @@ func TestCaptureSettlesBeforePostedChanges(t *testing.T) {
 			})
 			h.Key(candidate.Modifiers, candidate.Key)
 			want := initial
-			if action == "blur" || action == "dismiss" {
+			if action == "dismiss" {
 				want = candidate
 			}
 			pending := action == "bindings" || action == "index" || action == "custom"

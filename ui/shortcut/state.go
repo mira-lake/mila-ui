@@ -215,7 +215,7 @@ func (s *RecorderState) Reset() {
 	}
 }
 
-// Recording reports whether the recorder is actively listening for a shortcut chord.
+// Recording reports whether a recording is active, including conflict lookup.
 func (s *RecorderState) Recording() bool {
 	if s == nil {
 		return false

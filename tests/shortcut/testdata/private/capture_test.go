@@ -65,3 +65,31 @@ func TestConfirmOncePerGeneration(t *testing.T) {
 		t.Fatal("confirmation did not commit")
 	}
 }
+
+func TestCancelButtonDuringLookup(t *testing.T) {
+	ui.TakeTurn(t)
+	var state RecorderState
+	value := ui.NewSignal(Chord{})
+	tt := ui.NewTester(func() {
+		Recorder(value, &state, RecorderOptions{Bindings: func() []Binding { return nil }})
+	}, 480, 200)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("en")
+	state.Start()
+	tt.Frame()
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Cancel recording")
+	if !ok {
+		t.Fatal("missing cancel button")
+	}
+	ctrl := state.mount.owner
+	ctrl.observeInput(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyK, Mods: ui.Ctrl})
+	ctrl.handleTriggerKey(ui.KeyEvent{Key: ui.KeyK, Mods: ui.Ctrl})
+	if !state.Recording() || state.core.CanCompleteCapture() {
+		t.Error("expected a busy recorder")
+	}
+	tt.ClickAt(btn.Bounds.Center())
+	tt.Frame()
+	if state.Recording() || state.HasConflict() || !value.Peek().IsZero() {
+		t.Fatalf("cancel during lookup wrote %v", value.Peek())
+	}
+}

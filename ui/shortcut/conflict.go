@@ -255,38 +255,24 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 		st.commit(candidate, ChangeRecorded, nil, false)
 		return
 	}
-	identity := st.identityGen
-	if !state.core.CanCompleteCapture() {
+	if !state.core.BeginCheck() {
 		return
 	}
-	// Drain trailing presses now, but notify observers only once the
-	// result is known. An idle notification can dismiss the editor.
-	state.core.Cancel()
-	state.generation++
-	settleRev := state.generation
-	st.settlingRev = settleRev
+	identity, rev := st.identityGen, state.generation
 	valid := func() bool {
-		if st.settlingRev != settleRev {
+		if state.generation != rev || !state.recordingPeek() {
 			return false
 		}
-		if !st.alive || st.mountedState != state || state.generation != settleRev ||
-			st.identityGen != identity || !st.identityMatchesLive() || !st.isInteractive() || previous != boundChord(valSig) {
-			st.settlingRev = 0
-			if state.generation == settleRev {
-				state.refresh()
-			}
+		if !st.alive || st.mountedState != state || st.identityGen != identity || !st.identityMatchesLive() ||
+			!st.isInteractive() || previous != boundChord(valSig) || !ui.Untrack(st.outer.FocusWithin) {
+			state.Cancel()
 			return false
 		}
 		return true
 	}
 	lookup.resolvePosted(st.c, candidate, valid, func(conflict shortcutcore.Conflict, hasConflict bool) {
-		st.settlingRev = 0
 		if !hasConflict || previous == candidate {
 			st.commit(candidate, ChangeRecorded, nil, false)
-			return
-		}
-		if !ui.Untrack(st.outer.FocusWithin) {
-			state.refresh()
 			return
 		}
 		st.showConflict(lookup, previous, candidate, conflict, nil)
