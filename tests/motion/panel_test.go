@@ -1138,3 +1138,45 @@ func TestPanelFrameFirstReadDuringCleanup(t *testing.T) {
 		t.Fatal("cleanup did not run")
 	}
 }
+
+func TestPanelSnapThenReopenInClick(t *testing.T) {
+	open := ui.NewSignal(true)
+	var ctrl *motion.PanelRevealController
+	h := testkit.New(t, func() {
+		ctrl = motion.NewPanelReveal(ui.Box().Style(s.Size(40)), open, motion.PanelRevealStepOptions{})
+		ui.Button("Switch").OnClick(func() {
+			open.Set(false)
+			ctrl.Snap()
+			open.Set(true)
+		})
+	})
+	h.MustClick("Switch")
+	testkit.Settle(t, h, 90)
+	if f := ctrl.Frame().Peek(); !f.Open || f.Progress != 1 {
+		t.Fatalf("lost reopen: %+v", f)
+	}
+}
+
+func TestPanelSnapObserverClosesPanel(t *testing.T) {
+	open := ui.NewSignal(false)
+	var ctrl *motion.PanelRevealController
+	h := testkit.New(t, func() {
+		ctrl = motion.NewPanelReveal(ui.Box().Style(s.Size(40)), open, motion.PanelRevealStepOptions{})
+		ui.Watch(ctrl.Frame().Get, func(next, _ motion.PanelRevealFrame) {
+			if next.Progress == 1 {
+				open.Set(false)
+			}
+		})
+	})
+	open.Set(true)
+	h.Frame()
+	h.Advance(32 * time.Millisecond)
+	if !ctrl.Frame().Peek().Active {
+		t.Fatal("expected opening motion")
+	}
+	ctrl.Snap()
+	testkit.Settle(t, h, 90)
+	if f := ctrl.Frame().Peek(); open.Peek() || f.Open || f.Progress != 0 {
+		t.Fatalf("lost observer close: %+v", f)
+	}
+}

@@ -261,15 +261,15 @@ type panelPhase struct {
 // visual pose. Create it inside a mounted view via NewPanelReveal; it cleans up
 // automatically when its owning component unmounts and requires no Close call.
 type PanelRevealController struct {
-	c           *ui.Context
-	alive       bool
-	progress    *ui.Animated
-	phase       panelPhase
-	phaseVer    *ui.Signal[uint64]
-	frame       *ui.Memo[PanelRevealFrame]
-	closing     *ui.Memo[bool]
-	disableTick *ui.Signal[int]
-	disabledSig *ui.Signal[bool]
+	c             *ui.Context
+	alive         bool
+	progress      *ui.Animated
+	phase         panelPhase
+	phaseVer      *ui.Signal[uint64]
+	frame         *ui.Memo[PanelRevealFrame]
+	closing       *ui.Memo[bool]
+	reconcileTick *ui.Signal[int]
+	disabledSig   *ui.Signal[bool]
 
 	hostDisabled  bool
 	active        bool
@@ -306,10 +306,17 @@ func (ctrl *PanelRevealController) Snap() {
 	if open {
 		target = 1
 	}
+	changed := ctrl.lastOpen != open
 	ctrl.active = false
 	ctrl.lastOpen = open
+	// Jump may synchronously publish a frame and let its observer toggle again.
+	ctrl.phase = panelPhase{open: open, edge: ctrl.edge}
 	ctrl.progress.Jump(target)
-	ctrl.setPhase(panelPhase{open: open, active: false, edge: ctrl.edge})
+	ctrl.phaseVer.Set(ctrl.phaseVer.Peek() + 1)
+	if changed {
+		// The host can restore the previous input in this same event.
+		ctrl.reconcileTick.Set(ctrl.reconcileTick.Peek() + 1)
+	}
 }
 
 // WatchDisabled attaches a non-clobbering paint-time disabled observer inside
@@ -335,7 +342,7 @@ func (ctrl *PanelRevealController) WatchDisabled(probe ui.Element) {
 			ctrl.disabledSig.Set(d)
 		}
 		if tick || (!d && changed) {
-			ctrl.disableTick.Set(ctrl.disableTick.Peek() + 1)
+			ctrl.reconcileTick.Set(ctrl.reconcileTick.Peek() + 1)
 		}
 	}
 	mountDisabledProbe(probe, func(d bool) {
@@ -490,16 +497,16 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 	closeDur := panelCloseDuration(o.CloseDuration)
 
 	ctrl := &PanelRevealController{
-		c:           c,
-		alive:       true,
-		progress:    ui.NewAnimated(initTarget, ui.Animation{Duration: openDur, Ease: panelRevealEase}),
-		phase:       panelPhase{open: initOpen, active: false, edge: edge},
-		phaseVer:    ui.NewSignal[uint64](0).OwnedWrite(),
-		disableTick: ui.NewSignal(0).OwnedWrite(),
-		disabledSig: ui.NewSignal(false).OwnedWrite(),
-		lastOpen:    initOpen,
-		edge:        edge,
-		readOpen:    readOpen,
+		c:             c,
+		alive:         true,
+		progress:      ui.NewAnimated(initTarget, ui.Animation{Duration: openDur, Ease: panelRevealEase}),
+		phase:         panelPhase{open: initOpen, active: false, edge: edge},
+		phaseVer:      ui.NewSignal[uint64](0).OwnedWrite(),
+		reconcileTick: ui.NewSignal(0).OwnedWrite(),
+		disabledSig:   ui.NewSignal(false).OwnedWrite(),
+		lastOpen:      initOpen,
+		edge:          edge,
+		readOpen:      readOpen,
 	}
 
 	ctrl.frame = ui.NewMemo(func() PanelRevealFrame {
@@ -537,7 +544,7 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 		if inView.Get() {
 			bits |= 1 << 4
 		}
-		return (uint64(uint32(ctrl.disableTick.Get())) << 8) | bits
+		return (uint64(uint32(ctrl.reconcileTick.Get())) << 8) | bits
 	}, func(next, _ uint64) {
 		if !ctrl.alive {
 			return
