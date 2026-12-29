@@ -363,6 +363,8 @@ func (s *State) retire() {
 }
 
 // Accept prepares the exact selected replacement and clears the interaction.
+// A completed proposal can be accepted in Review or after a failed retry.
+// Editing the instruction suspends acceptance until review resumes.
 // It rejects partial results and a changed source document. The caller applies
 // Change to its original owner; this method performs no persistence or I/O.
 func (s *State) Accept(document string) (Change, error) {

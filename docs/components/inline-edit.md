@@ -70,9 +70,10 @@ then publish `Preview`, `Resolve` or `Fail` on that same owner through
 thread before starting a worker that calls `Post`. Publish only to the original
 document. A nil `OnRequest` disables submitting. A nil `OnAccept` disables acceptance.
 `OnCancel` cancels the exact host request when stopped, discarded or invalidated
-by a source change. Unmounting or switching the state owner discards a pending
-request started by the view and calls the `OnCancel` captured at submission,
-if supplied.
+by a source change. Entering read-only mode stops the current request regardless
+of who started it and invokes `OnCancel` if supplied. Unmounting or switching
+the state owner cancels only view-started requests via the callback captured
+at submission. A host-started request survives unmount.
 Cancel remaining jobs when the host owner is disposed.
 
 ## Selection and exact source
@@ -86,7 +87,8 @@ below with automatic flipping when space runs out (`PlacementAuto`). The
 anchor reserves room for up to five lines of following text. `Embedded`
 places the same controls below the body for constrained hosts. `ReadOnly` renders
 the current body/proposal without editing controls, while retaining native copy
-selection.
+selection. Entering `ReadOnly` stops any running request, including one started
+by the host, and restores the last completed proposal or the current instruction.
 
 `State.Select` also accepts a programmatic `Selection`: a nonempty, half-open rune
 range in the exact source. Ranges are not UTF-8 byte or UTF-16 offsets. The
@@ -148,7 +150,10 @@ The floating bar handles Escape one step at a time: a running request stops;
 otherwise the interaction closes. Clicking outside discards and cancels current
 work. Enter activates the focused action, initially Accept for a changed result
 when acceptance is available and focus follows the request. Ctrl/Super+Enter
-accepts a completed proposal within this control's scope.
+accepts a completed proposal during review, including after a failed retry.
+Returning to instruction editing retains the proposal but requires another
+review before acceptance. The control consumes the shortcut while editing
+without accepting the proposal or forwarding the key to the host.
 Instruction typing uses the existing native composition-aware ActionInput; IME
 Enter is not a submit shortcut. Controls wrap at narrow widths, and floating
 content scrolls within the available viewport.

@@ -24,7 +24,7 @@ Selection-anchored AI rewrite prompt and inline diff review inside selectable pr
 ## State, Identity & Host Ownership
 
 - Retain one `inlineedit.State` per document and window (zero value is ready; never copy after use; pass `nil` for read-only selectable text, or wrap in `ui.DynamicOn` to switch state owners). Chain native `.Disabled(...)` on the returned `ui.Element` to disable interaction, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
-- No public `Close()` method exists on `x/inlineedit`; unmount retires active view-started requests via captured `OnCancel`, and the host must cancel remaining background jobs when disposing the owner.
+- No public `Close()` method exists on `x/inlineedit`; unmount cancels only view-started requests via the captured `OnCancel`. Entering `ReadOnly` stops even a host-started request, invokes `OnCancel` if supplied and returns to the last completed proposal or instruction. Cancel remaining jobs when disposing the owner.
 - Host owns the authoritative document text, AI provider calls (`Options.OnRequest`), cancellation (`Options.OnCancel`), and document writes (`Options.OnAccept` checking `Change.Before` before applying `Change.After`).
 - Publish async worker outcomes back on the original UI thread via `Window.Update` (or `ui.Current().Post` captured on the UI thread) using `State.Preview`, `State.Resolve`, or `State.Fail`.
 
@@ -33,7 +33,7 @@ Selection-anchored AI rewrite prompt and inline diff review inside selectable pr
 - `State.Select` uses half-open rune offsets (`inlineedit.Selection{Start, End}`), rejects documents above 256 KiB or invalid UTF-8, and requires exact source matching rather than substring search.
 - `State.Preview` displays partial results in the bar while keeping the prose reference stable; only `State.Resolve` installs a reviewable inline diff, and `State.Accept` rejects partial previews or changed source documents (`inlineedit.ErrDocumentChanged`).
 - `State.Stop` and `State.Discard` return `(Request, bool)` so the host cancels obsolete provider work; stale replies return `inlineedit.ErrStaleRequest` (or `false` from `State.Fail`).
-- Keyboard selection supports `Ctrl+K` / `Super+K` to open the prompt; `State.EditInstruction` returns to prompt editing without discarding an existing completed proposal. Multi-line selections and wrapped diffs keep the floating bar anchored horizontally to the start of the selection's first line.
+- Keyboard selection supports `Ctrl+K` / `Super+K` to open the prompt; `State.EditInstruction` returns to prompt editing without discarding an existing completed proposal. `Ctrl+Enter` / `Super+Enter` accepts a completed proposal during review (including after a failed retry). While editing instructions, the control consumes the shortcut without accepting or forwarding it. Multi-line selections and wrapped diffs keep the floating bar anchored horizontally to the start of the selection's first line.
 
 ## Related & Next Hop
 

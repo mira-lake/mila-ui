@@ -97,7 +97,9 @@ type Options struct {
 	Placement BarPlacement
 	// Embedded renders the rewrite controls inline in layout flow rather than in a floating popover.
 	Embedded bool
-	// ReadOnly prevents starting or applying inline edits while keeping prose selectable.
+	// ReadOnly keeps prose selectable and prevents starting or applying edits.
+	// It stops even a host-started request and invokes OnCancel if supplied.
+	// Unmounting alone cancels only requests started by the view.
 	ReadOnly prop.Bool
 	// Labels overrides individual localized chrome strings; empty fields fall back to the library catalog.
 	Labels Labels
