@@ -159,7 +159,7 @@ Status text expands naturally to its label width without a fixed 112/180-DIP cap
 ### Metrics ownership and exact values
 
 With no metrics the bar presents its marker, label and any trailing controls. For current-round readings and a fixed detail button, set
-`MetricsOptions.Slot` to `Snapshot.Ref`. Use a distinct `MetricsRef.Window`
+`BarData.Slot` to `Snapshot.Ref`. Use a distinct `MetricsRef.Window`
 for each open window. A mismatch leaves the reserved slot empty. An explicitly empty `IDs` hides summary fields
 while keeping Details for an available snapshot. `DetailIDs` independently
 selects the visible detail rows in caller order. Sections follow the first
