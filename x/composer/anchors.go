@@ -88,7 +88,18 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	if !s.acceptsInsertion() || id == "" || token == "" {
 		return false
 	}
-	s.insertAnchors([]pendingTextAnchor{{id: id, category: category, label: label, token: token, badge: badge}}, selStart, selEnd)
+	dropped := s.insertAnchors([]pendingTextAnchor{{id: id, category: category, label: label, token: token, badge: badge}}, selStart, selEnd)
+	// Rebinding an inline label leaves independently selected files available.
+	// A collapsed paste, however, must not be sent after its last token is replaced.
+	changed := false
+	for _, ref := range dropped {
+		if anchorFromRef(ref).Category == "paste" && s.RemovePastedSnippet(ref.ID) {
+			changed = true
+		}
+	}
+	if changed && s.att.onAttachmentsChange != nil {
+		s.att.onAttachmentsChange()
+	}
 	s.Refresh()
 	return true
 }

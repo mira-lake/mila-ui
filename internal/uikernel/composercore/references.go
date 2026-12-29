@@ -3,6 +3,7 @@ package composercore
 import (
 	"slices"
 	"sort"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -101,7 +102,8 @@ func ValidateRefs(text string, refs []TrackedRef) []TrackedRef {
 // ReconcileRefsAfterEdit reconciles prev against a text transition from oldText
 // to newText using common prefix/suffix edit-range diffing. References strictly
 // before or after the edited span are shifted and validated; references
-// intersecting the edited span are dropped. When an edit is string-ambiguous
+// intersecting the edited span are dropped, except for unique attachment
+// tokens preserved across a host refresh. When an edit is string-ambiguous
 // (for example deleting one of two identical adjacent "#same " tokens),
 // newCaretRune (>= 0) disambiguates the edit position; if edit provenance is
 // unavailable (newCaretRune < 0), ambiguous bindings are dropped rather than
@@ -203,19 +205,36 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 
 	shifted := make([]TrackedRef, 0, len(prev))
 	for _, span := range recordedRefSpans(oldText, prev) {
-		if span.end > beforeLimit {
-			if span.start < afterLimit {
-				continue // Intersects the edited or ambiguous span.
-			}
+		ref := prev[span.index]
+		switch {
+		case span.end <= beforeLimit:
+		case span.start >= afterLimit:
 			span.start += delta
 			span.end += delta
+		default:
+			// A host refresh can change the prose on both sides of an intact anchor.
+			if newCaretRune >= 0 || !resolved || ref.Trigger != TriggerAttachment || uniqueTokenOffset(oldText, ref.Token) != span.start {
+				continue
+			}
+			at := uniqueTokenOffset(newText, ref.Token)
+			if at < 0 {
+				continue
+			}
+			span.start, span.end = at, at+len(ref.Token)
 		}
-		ref := prev[span.index]
 		ref.ByteStart, ref.ByteEnd = span.start, span.end
 		shifted = append(shifted, ref)
 	}
 
 	return ValidateRefs(newText, shifted)
+}
+
+func uniqueTokenOffset(text, token string) int {
+	at := strings.Index(text, token)
+	if at < 0 || token == "" || strings.Contains(text[at+1:], token) {
+		return -1
+	}
+	return at
 }
 
 // refsUnchangedInPrefix reports whether prev is already canonical, sorted,
