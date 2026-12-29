@@ -344,7 +344,12 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		}
 		q.remember(q.base)
 		q.conflict = nil
+		owner := q.editor
 		readers.Untrack(func() { q.markSaved(&f.saveAttempt) })
+		// A dirty observer can reset or replace the document synchronously.
+		if !p.owns(q) || q.editor != owner || q.flight != nil || q.reload {
+			return
+		}
 		if q.key.kind == KindMarkdown && p.queue == q {
 			p.mdReceipt = codechrome.SavedMarkdown(q.editor.md).Confirmations().Peek()
 		}
