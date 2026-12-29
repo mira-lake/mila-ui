@@ -109,6 +109,7 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 		}
 	}
 	s.richSnapshotRaw = snapshotRaw
+	s.blocks = nil
 	s.cachedRichVer = 0
 	s.cachedRichMD = ""
 	s.richLoaded = true
@@ -205,7 +206,7 @@ func (s *State) exportRichMarkdown() string {
 	if s.cachedRichVer == ver && ver != 0 {
 		return s.cachedRichMD
 	}
-	exported := t.Markdown()
+	exported := s.exportBlocks(t)
 	out := mdroundtrip.JoinFrontmatter(s.frontmatter, exported)
 	if s.hadTrailingNewline && out != "" && !strings.HasSuffix(out, "\n") {
 		out += "\n"

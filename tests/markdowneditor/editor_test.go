@@ -722,14 +722,8 @@ func TestIndentedCodeBlocksDoNotStealFenceLanguages(t *testing.T) {
 			e.ReplaceString(0, 0, "Edit ", richtext.Attributes{})
 		})
 		got := state.Markdown()
-		if !strings.Contains(got, "```\nplain before\n```") {
-			t.Fatalf("leading indented block should stay bare fence:\n%s", got)
-		}
-		if !strings.Contains(got, "```go\npackage main\n```") {
-			t.Fatalf("go fence lost its language tag:\n%s", got)
-		}
-		if !strings.Contains(got, "```\nplain after\n```") {
-			t.Fatalf("trailing indented block should stay bare fence:\n%s", got)
+		if got != "Edit "+raw {
+			t.Fatalf("untouched code blocks changed:\n%s", got)
 		}
 	})
 

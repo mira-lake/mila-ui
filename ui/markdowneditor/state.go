@@ -36,6 +36,7 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.doc = richtext.NewDocument(richtext.Text{})
 	s.richSnapshotText = richtext.Text{}
 	s.richSnapshotRaw = ""
+	s.blocks = nil
 	s.sourceSnapshotRaw = ""
 	s.sourceSnapshot = sourceKey{}
 	s.raw = raw
