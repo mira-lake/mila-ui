@@ -901,3 +901,32 @@ func TestCopyWithPendingKey(t *testing.T) {
 	}
 	check("resolved")
 }
+
+func TestBlurPendingKeyShowsRestingTextWithoutMotion(t *testing.T) {
+	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
+		for _, guard := range []string{"reduced", "disabled", "inactive"} {
+			t.Run(modeName(mode)+"/"+guard, func(t *testing.T) {
+				var src *ui.AsyncSource[int]
+				h := testkit.New(t, func() {
+					key, supply := ui.NewAsyncSource[int]()
+					src = supply
+					ui.Column().Disabled(guard == "disabled").Children(func() {
+						motion.BlurOutUp("Summary", motion.BlurOutUpOptions{
+							Mode: mode, RevealOnMount: true, Key: func() any { return key.Get() },
+						})
+					})
+				}, testkit.WithSize(280, 90), testkit.WithReduceMotion(guard == "reduced"))
+				if guard == "inactive" {
+					h.SetWindowActive(false)
+				}
+				h.SettleFrames(3)
+				pending := bytes.Clone(h.Image().Pix)
+				src.Resolve(1)
+				h.SettleFrames(3)
+				if !bytes.Equal(pending, h.Image().Pix) || h.Animating() || !h.HasText("Summary") {
+					t.Fatal("resolving the replay key changed the resting title")
+				}
+			})
+		}
+	}
+}

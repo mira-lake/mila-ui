@@ -328,6 +328,10 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string) u
 	// Text and selection remain live while a replay key is pending.
 	text := ui.NewMemo(readText)
 	pendingMount := ui.NewSignal(o.RevealOnMount).OwnedWrite()
+	motionUnavailable := func() bool {
+		return reduced.Get() || winHidden.Get() || !winActive.Get() || disabledSig.Get()
+	}
+	hideUntilReveal := func() bool { return pendingMount.Get() && !motionUnavailable() }
 
 	var planMemo *ui.Memo[*blurPlan]
 	var progress *ui.Animated
@@ -384,7 +388,7 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string) u
 					return s.Transform{Y: dist * (1 - p)}
 				}),
 				ui.LiveOpacity(func() float32 {
-					if pendingMount.Get() {
+					if hideUntilReveal() {
 						return 0
 					}
 					p := uimath.Clamp01(progress.Get())
@@ -426,7 +430,7 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string) u
 
 		ui.Spans(func() []ui.Span {
 			pl := planMemo.Get()
-			if pendingMount.Get() {
+			if hideUntilReveal() {
 				if pl.text == "" {
 					return nil
 				}
@@ -482,7 +486,7 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string) u
 			text:        curText,
 			key:         curKey,
 			inView:      inView.Get(),
-			unavailable: reduced.Get() || winHidden.Get() || !winActive.Get() || disabledSig.Get(),
+			unavailable: motionUnavailable(),
 		}
 	}, func(nextRaw, prevRaw any) {
 		next := nextRaw.(blurWatchSnap)
