@@ -12,6 +12,7 @@ import (
 
 // desired distinguishes session writes from native transitions.
 type actionAnchor struct {
+	drag           *bool
 	open           *ui.Signal[bool]
 	byKey          *ui.Signal[bool]
 	desired        bool
@@ -112,6 +113,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	sess.button = a
 	m := ui.MenuBase(a.open)
 	trigger := m.Trigger.OnKey(repeatActivation)
+	a.drag = menuDrag(trigger)
 	sess.buttonFocus = func() {
 		if trigger.Valid() {
 			trigger.Focus()
@@ -221,6 +223,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	}
 	sess.context = gen
 	pointer := ui.ContextMenuBase(catcher, gen.open)
+	gen.drag = menuDrag(catcher)
 	// A right click can follow a synchronous reopen from OnDismiss. The
 	// menu is then already open, but its source has changed.
 	catcher.OnMenuPress(func(ui.Point) { gen.byKey.Set(false) })

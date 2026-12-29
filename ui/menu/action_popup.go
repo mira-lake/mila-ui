@@ -99,6 +99,7 @@ func (p *actionPopup) mount(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader
 		panel.FocusRing(false)
 		placement.panel = panel
 		root.rootPanel = panel
+		root.press.begin(anchor.drag)
 		root.panel(m, panel, p.session.openActions, nil, pl.Side)
 	}, pl)
 }

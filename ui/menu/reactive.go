@@ -356,9 +356,26 @@ func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
 	})
 }
 
+// Native drag selection can outlive the popup that took the press.
+// Only the opening created by that press may accept a drag release.
+func menuDrag(trigger ui.Element) *bool {
+	var pending bool
+	mount.ObserveInput(trigger, func(ev ui.InputEvent) {
+		pending = ev.Kind == ui.InputPointerDown
+	})
+	return &pending
+}
+
+func (p *entryPress) begin(drag *bool) {
+	if drag != nil {
+		p.rejectDrag, *drag = !*drag, false
+	}
+}
+
 // entryPress shares the current press across the menu and its submenus.
 // A competing press can transfer capture without canceling the old row.
 type entryPress struct {
+	rejectDrag                 bool
 	active, enter, space, held *ui.Signal[bool]
 }
 
@@ -423,6 +440,9 @@ func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], disabled ui
 		}
 	})
 	mount.ObserveInput(item, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerUp && p.rejectDrag && p.active == nil {
+			suspend()
+		}
 		if ev.Kind != ui.InputKeyUp {
 			return
 		}

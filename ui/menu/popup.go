@@ -231,6 +231,7 @@ func (e *popupLevelEnv) dispatchGroupAction(groupKey menucore.IdentityKey, label
 const menuEdgeMargin = 12
 
 type popupNavigation struct {
+	drag       *bool
 	isButton   bool
 	focusFirst bool
 	navigate   func(ui.Element, bool)
@@ -491,6 +492,7 @@ func buildPopupInternal(
 			bindPropLabel(panel, o.Label)
 			hover.observePanel(panel)
 			var press entryPress
+			press.begin(nav.drag)
 			var rootGuard *kbRevealGuard
 
 			// Sticky header identity or title/detail header.
