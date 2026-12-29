@@ -203,6 +203,7 @@ func selectNative(
 
 		maxHeightMemo := selectPopupMaxHeightMemo(frame, ro, anchorLayout, winSize)
 
+		register := overlay.CardPanelRegistration()
 		ui.Show(openSig, func() {
 			available = overlay.WatchAnchorWith(frame, overlay.WatchAnchorOptions{
 				Open:     openSig,
@@ -214,6 +215,9 @@ func selectNative(
 			ui.OnCleanup(func() { available = nil })
 
 			ui.AttachTo(frame, selectPlacementToUI(ro.placement), func(panel ui.Element) {
+				if register != nil {
+					register(panel)
+				}
 				panelEl = panel
 				rowEls = make(map[string]ui.Element)
 				trackRowTabStop(activeIDSig, rowEls)

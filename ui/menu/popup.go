@@ -291,6 +291,7 @@ func buildPopupInternal(
 	anchorAvail func() bool,
 	onAnchorRetired func(),
 ) {
+	register := overlay.CardPanelRegistration()
 	isButton := nav.isButton
 	o.Width = kernelbase.FiniteOrZero32(o.Width)
 	o.MaxHeight = kernelbase.PosFiniteOrDefault32(o.MaxHeight, 360)
@@ -538,6 +539,9 @@ func buildPopupInternal(
 				prefixWidth func() float32,
 				prefixSteps []menucore.PathStep,
 			) {
+				if register != nil {
+					register(levelPanel)
+				}
 				env := &popupLevelEnv{
 					rootReadGroups:  readGroups,
 					rootLiveGroups:  liveGroups,
