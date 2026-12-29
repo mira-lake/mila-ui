@@ -30,6 +30,7 @@ Experimental continuous multi-file diff review panel and standalone single-file 
 
 - `Panel` starts collapsed and unified. Set `Prefs.SplitMode` to `DiffSplitSideBySide` for split view (needs `>= 520` DIP stream width; falls back temporarily without overwriting `Prefs.SplitMode`).
 - The docked file index appears at `>= 620` DIP, resizes within `[180, min(360, w-220)]`, and resets to `220` on double-click. Narrow panels keep the menu, quick-jump (`Cmd/Ctrl+P`), and shorten reviewed progress to `N/M`.
+- Keep `changespanel.ReviewNote.Revision` and `changespanel.ReviewNote.Snippet` with each queued comment. The panel quotes up to 4096 UTF-8 bytes from the selected side. Missing fields are filled on send from the first matching snapshot when available. Changed content leaves the original note in the tray.
 - `State.IsViewed` binds to `File.Revision` (`"*"` if empty). Populate `Data.RootPath` to enable full copy-path actions.
 - `DiffView` switches between split and unified layouts at `DiffViewOptions.SplitThreshold` (default `720` DIP). Keep `DiffViewOptions.ScopeKey` distinct across scopes for the same path.
 

@@ -7808,6 +7808,8 @@ pkg x/changespanel
     field EndLine int
     field OldSide bool
     field Staged *bool
+    field Revision string
+    field Snippet string
     field Body string
   type Scope string
   type SelectionRef struct

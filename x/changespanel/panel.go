@@ -2,6 +2,7 @@ package changespanel
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -114,6 +115,15 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		activeScope := changesActiveScope(d)
 		d.Scope = activeScope
 		if state.hasLastScope && state.lastScope != activeScope {
+			// Only selectable scopes can still have a suspended review queue.
+			if len(state.noteSources) > 0 {
+				scopes, _ := changesScopeList(d)
+				for scope := range state.noteSources {
+					if !slices.Contains(scopes, scope) {
+						delete(state.noteSources, scope)
+					}
+				}
+			}
 			state.cancelJump()
 			closeQuickJump(state)
 		}

@@ -130,6 +130,15 @@ type ReviewNote struct {
 	// the staged (true) or unstaged (false) entry when Data.AllowStaging
 	// is true. A nil pointer preserves backwards-compatible path-only matching.
 	Staged *bool
+	// Revision is the File.Revision at annotation time. Panel supplies it on
+	// add and send. For host notes an empty value uses the first observed
+	// matching file, which may itself have no revision.
+	Revision string
+	// Snippet quotes the original selected lines on the indicated side.
+	// Panel supplies up to 4096 UTF-8 bytes on add and send. Empty host
+	// values use the first matching snapshot when available. File-level
+	// notes and unavailable or blank selections have no excerpt.
+	Snippet string
 	// Body is the caller-supplied comment text.
 	Body string
 }
@@ -223,7 +232,7 @@ type State struct {
 	pendingScrollLine    int
 	pendingScrollOld     bool
 	source               *ui.Signal[*Data]
-	noteSources          map[ReviewNote][]reviewSource
+	noteSources          map[Scope]noteAnchors
 	draft                *inlineDraft
 	draftInputHandle     ui.Element
 }

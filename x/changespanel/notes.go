@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -129,18 +130,104 @@ func indexReviewNotesByFileKey(files []File, notes []ReviewNote, allowStaging bo
 	return out
 }
 
+type noteAnchors map[ReviewNote][]noteAnchor
+
+type noteAnchor struct {
+	reviewSource
+	duplicate bool
+	snippet   string
+}
+
+// Compare the original buffers, never the whitespace-normalized display.
+func (a noteAnchor) matchesNote(n ReviewNote, current reviewSource, duplicate bool) bool {
+	if n.Revision != "" && n.Revision != a.revision {
+		return false
+	}
+	if !duplicate && !a.duplicate && current.hasStaged {
+		current.staged = a.staged
+	}
+	if current.oldText != "" || current.newText != "" {
+		current.revision = a.revision
+	}
+	return a.reviewSource == current
+}
+
+func (anchors noteAnchors) matches(n ReviewNote, current reviewSource, duplicate bool) bool {
+	for _, anchor := range anchors[noteIdentity(n)] {
+		if anchor.matchesNote(n, current, duplicate) {
+			return true
+		}
+	}
+	return false
+}
+
+func (anchors noteAnchors) complete(n ReviewNote) ReviewNote {
+	for _, a := range anchors[noteIdentity(n)] {
+		if n.Revision != "" && n.Revision != a.revision {
+			continue
+		}
+		if n.Revision == "" {
+			n.Revision = a.revision
+		}
+		if n.Snippet == "" {
+			n.Snippet = a.snippet
+		}
+		break
+	}
+	return n
+}
+
+func (source reviewSource) excerpt(n ReviewNote) string {
+	if n.Line <= 0 {
+		return ""
+	}
+	text := source.newText
+	if n.OldSide {
+		text = source.oldText
+	}
+	for line := 1; line < n.Line; line++ {
+		_, rest, ok := strings.Cut(text, "\n")
+		if !ok {
+			return ""
+		}
+		text = rest
+	}
+	const limit = 4096
+	if len(text) > limit {
+		end := limit
+		for end > 0 && !utf8.RuneStart(text[end]) {
+			end--
+		}
+		text = text[:end]
+	}
+	remaining := max(n.Line, n.EndLine) - n.Line
+	for i, c := range text {
+		if c == '\n' {
+			if remaining == 0 {
+				return strings.Clone(text[:i])
+			}
+			remaining--
+		}
+	}
+	return strings.Clone(text)
+}
+
 // A note supplied in successive snapshots stays anchored to its first
 // source until removed. A path-only note can initially cover both sides.
 func (s *State) syncNoteSources(data Data, dupPaths map[string]bool) map[threadcore.ChangeEntryKey][]indexedReviewNote {
 	indexed := indexReviewNotesByFileKey(data.Files, data.Notes, data.AllowStaging, dupPaths)
 	if len(data.Notes) == 0 {
-		s.noteSources = nil
+		delete(s.noteSources, data.Scope)
 		return nil
 	}
-	next := make(map[ReviewNote][]reviewSource)
+	if s.noteSources == nil {
+		s.noteSources = make(map[Scope]noteAnchors)
+	}
+	previous := s.noteSources[data.Scope]
+	next := make(noteAnchors)
 	for _, note := range data.Notes {
 		key := noteIdentity(note)
-		if sources := s.noteSources[key]; sources != nil {
+		if sources := previous[key]; sources != nil {
 			next[key] = sources
 		}
 	}
@@ -154,18 +241,22 @@ func (s *State) syncNoteSources(data Data, dupPaths map[string]bool) map[threadc
 		keep := items[:0]
 		for _, item := range items {
 			id := noteIdentity(item.Note)
-			if prev := s.noteSources[id]; prev != nil {
-				if !slices.Contains(prev, source) {
+			if prev := previous[id]; prev != nil {
+				if !previous.matches(item.Note, source, dupPaths[file.Path]) {
 					continue
 				}
 			} else {
-				next[id] = append(next[id], source)
+				if item.Note.Revision != "" && item.Note.Revision != source.revision {
+					continue
+				}
+				a := noteAnchor{reviewSource: source, duplicate: dupPaths[file.Path], snippet: source.excerpt(item.Note)}
+				next[id] = append(next[id], a)
 			}
 			keep = append(keep, item)
 		}
 		indexed[key] = keep
 	}
-	s.noteSources = next
+	s.noteSources[data.Scope] = next
 	return indexed
 }
 
@@ -191,6 +282,8 @@ func buildDraftNote(d *inlineDraft, body string) ReviewNote {
 	if d.end > d.start {
 		note.EndLine = d.end + 1
 	}
+	note.Revision = d.revision
+	note.Snippet = d.excerpt(note)
 	return note
 }
 
@@ -718,8 +811,10 @@ func renderChangesNotesTray(
 						},
 					}).Disabled(o.OnSendNotes == nil).Key("send-notes"), func() {
 						if o.OnSendNotes != nil {
-							notes := slices.Clone(traySnap.Peek().data.Notes)
+							data := traySnap.Peek().data
+							notes := slices.Clone(data.Notes)
 							for i, note := range notes {
+								notes[i] = state.noteSources[data.Scope].complete(note)
 								if note.Staged != nil {
 									staged := *note.Staged
 									notes[i].Staged = &staged
@@ -746,6 +841,12 @@ func renderChangesNotesTray(
 						total := len(data.Notes)
 						if total == 0 {
 							return
+						}
+						currentNotes := make(map[int]bool, total)
+						for _, items := range snap.notesByKey {
+							for _, item := range items {
+								currentNotes[item.Index] = true
+							}
 						}
 						activeIdx := clampNoteIndex(state.ActiveNoteIndex, total)
 						ui.Column().Key("notes-items").Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro, theme.SpaceTight), s.Gap(theme.SpaceMicro)).Children(func() {
@@ -785,6 +886,7 @@ func renderChangesNotesTray(
 								}
 								row.Children(func() {
 									loc := formatNoteLocation(current)
+									stale := !currentNotes[idx] && (current.Revision != "" || len(state.noteSources[data.Scope][noteIdentity(current)]) > 0)
 									ui.Row().Key("row-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 										if loc != "" {
 											panelchrome.BindClick(button.Button(loc, button.Options{
@@ -793,7 +895,7 @@ func renderChangesNotesTray(
 													Variant: button.Quiet,
 													Size:    button.Mini,
 												},
-											}).Key("jump").Style(s.Padding(0, theme.SpaceHairline), panelchrome.MonoFont(tokens)), func() {
+											}).Key("jump").Disabled(stale).Style(s.Padding(0, theme.SpaceHairline), panelchrome.MonoFont(tokens)), func() {
 												defer state.Refresh()
 												jumpToReviewNote(state, prefs, data, dupPaths, idx, o.OnSelectFile)
 											})
@@ -810,6 +912,13 @@ func renderChangesNotesTray(
 											})
 										}
 									})
+									if stale {
+										surface.Banner(surface.BannerOptions{
+											Message: i18n.Live(c, "annotationChanged"), Wrap: true, Role: ui.RoleStatus, Actions: func() {
+												button.CopyButton(i18n.Live(c, "copy"), current.Body, button.CopyButtonOptions{Style: button.Style{Size: button.Mini}})
+											},
+										}).Style(s.Width(s.Fill), s.NoShrink(true))
+									}
 									if current.Body != "" {
 										ui.Text(current.Body).Style(panelchrome.PrimaryCaption(tokens), s.Width(s.Fill), s.MinWidth(0))
 									}
@@ -864,7 +973,7 @@ func jumpToReviewNote(state *State, prefs *Prefs, data Data, dupPaths map[string
 	if !ok || (prefs != nil && prefs.HideTests && file.IsTest) {
 		return
 	}
-	if sources := state.noteSources[noteIdentity(note)]; sources != nil && !slices.Contains(sources, sourceOf(data, file)) {
+	if !state.noteSources[data.Scope].matches(note, sourceOf(data, file), dupPaths[file.Path]) {
 		return
 	}
 	jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, onSelect)

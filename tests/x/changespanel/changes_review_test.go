@@ -347,7 +347,7 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyEnter)
 	tt.Frame()
-	if len(addedNotes) != 1 || !addedNotes[0].OldSide || addedNotes[0].Line != 4 || addedNotes[0].Body != "Keep fallback behavior" {
+	if len(addedNotes) != 1 || !addedNotes[0].OldSide || addedNotes[0].Line != 4 || addedNotes[0].Body != "Keep fallback behavior" || addedNotes[0].Revision != "r1" || addedNotes[0].Snippet != "\treturn 1" {
 		t.Fatalf("Ctrl+Enter submitted note = %+v", addedNotes)
 	}
 	// Saved inline note card appears and bottom tray is now visible.
@@ -374,7 +374,7 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 	tt.Type("Send immediately")
 	tt.Frame()
 	clickCenter(t, tt, ui.RoleButton, "Send now")
-	if len(sentNow) != 1 || sentNow[0].Body != "Send immediately" {
+	if len(sentNow) != 1 || sentNow[0].Body != "Send immediately" || sentNow[0].Revision != "r1" || sentNow[0].Snippet != "\treturn 2" {
 		t.Fatalf("OnSendNoteNow = %+v", sentNow)
 	}
 
