@@ -178,7 +178,13 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 			).Children(func() {
 				editor = ui.TextInputBase(value)
 				inputframe.StopCaretOnCleanup(editor)
-				edDisabled = paintutil.EffectiveDisabled(editor.Element)
+				if hasReveal {
+					// The sibling reveal button must see editor lockout before paint.
+					disabled, now := mount.ObserveHostDisabled(editor.Element)
+					edDisabled = readers.Pair[bool]{Read: disabled.Get, Sample: now}
+				} else {
+					edDisabled = paintutil.EffectiveDisabled(editor.Element)
+				}
 				if leadingDis != nil {
 					leadingDis.Bind(edDisabled, &alive)
 				}

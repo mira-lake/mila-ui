@@ -121,3 +121,18 @@ func TestFloatRevealPointerOwnership(t *testing.T) {
 		})
 	}
 }
+
+func TestFloatRevealDisabledBeforeRelease(t *testing.T) {
+	disabled, reveal := ui.NewSignal(false), ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		floatinput.Input(ui.NewSignal("secret"), floatinput.Options{Password: true, Reveal: reveal}).Element.Disabled(disabled)
+	}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	p := h.MustFind("Show password").Center()
+	h.Press(p, 0)
+	disabled.Set(true)
+	h.Release(p)
+	if reveal.Peek() {
+		t.Fatal("revealed disabled password")
+	}
+}
