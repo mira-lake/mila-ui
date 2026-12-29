@@ -359,7 +359,6 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 	})
 	mode := inputcore.CodeEditReplace
 	var focusSession, editSession uint64
-	cellIn.Element.OnFocusLeave(func() { focusSession++ })
 
 	// A host write, including an equal one, supersedes both normalization
 	// and focus advance. A new preedit keeps focus until its own commit.
@@ -521,15 +520,18 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 			run()
 		}
 	})
+	cellIn.Element.OnFocusLeave(func() {
+		focusSession++
+		// The destination has received focus, but its click has yet to run.
+		if pending != 0 {
+			finish(pending)
+		}
+	})
 	cellIn.OnChange(func() {
 		if !typing && !preedit {
 			mode = inputcore.CodeEditReplace
 		}
 		schedule(typing)
-		if preedit && !typing && !ui.Untrack(cellIn.Composing) {
-			// A submit click can read or unmount the state before the next Post.
-			finish(pending)
-		}
 		typing = false
 	})
 	// A host watcher can change accepted again before this sync runs.

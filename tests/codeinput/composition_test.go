@@ -271,3 +271,32 @@ func TestPasteReplacesNumericPreedit(t *testing.T) {
 		})
 	}
 }
+
+func TestCompositionCompletionFocusOrder(t *testing.T) {
+	st := codeinput.NewState(4)
+	st.SetCells([]string{"1", "", "3", "4"})
+	var log []bool
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")})
+			ui.Button("Other").OnFocus(func(in bool) {
+				log = append(log, in)
+			})
+			submit := ui.Button("Submit")
+			ui.Watch(st.Complete, func(full, _ bool) {
+				if full {
+					submit.Focus()
+				}
+			})
+		})
+	})
+	h.SetLocale("en")
+	h.MustClick("Code, digit 2")
+	h.Compose("8", 1)
+	h.MustClick("Other")
+	h.SettleFrames(2)
+	if st.Value() != "1834" || !h.Focused("Submit") || !slices.Equal(log, []bool{true, false}) {
+		t.Fatalf("value=%q submit=%v Other.OnFocus=%v",
+			st.Value(), h.Focused("Submit"), log)
+	}
+}
