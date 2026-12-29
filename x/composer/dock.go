@@ -582,7 +582,7 @@ func (b *composerBinding) renderDockDraftAttachment(files *dropzone.State, viewe
 		spec.bodyAction = func(*imageviewer.Trigger) {
 			if state.acceptsInsertion() {
 				state.toggleDraftCard(att.ID)
-				state.notifyCardEdit(state.Text, o)
+				state.notifyAttachmentEdit(state.Text, o.Attachments.OnAttachmentsChange)
 			}
 		}
 		spec.removeLabel = composerText("composerAttachmentRemove", map[string]any{"name": att.Name})
@@ -597,7 +597,7 @@ func (b *composerBinding) renderDockDraftAttachment(files *dropzone.State, viewe
 					state.ed.editorHandle.Focus()
 				}
 			}
-			state.notifyCardEdit(prevText, o)
+			state.notifyAttachmentEdit(prevText, o.Attachments.OnAttachmentsChange)
 		}
 	}
 	if !o.disabled && viewer != nil && preview.Thumbnail != nil {
@@ -757,7 +757,7 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 					return state.canInteract != nil && state.canInteract() && available()
 				}, func() {
 					state.ToggleDraftAttachmentIncluded(attID)
-					state.notifyCardEdit(state.Text, o)
+					state.notifyAttachmentEdit(state.Text, o.Attachments.OnAttachmentsChange)
 				})
 			}
 
@@ -779,7 +779,7 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 							state.toggleDraftCard(a.ID)
 						}
 					}
-					state.notifyCardEdit(state.Text, o)
+					state.notifyAttachmentEdit(state.Text, o.Attachments.OnAttachmentsChange)
 				})
 
 				done := button.Button(composerText("composerDockDone", nil), button.Options{
@@ -885,14 +885,14 @@ func (b *composerBinding) dock() {
 	})
 }
 
-// Notify only after both the card and its linked text have been updated.
-func (s *State) notifyCardEdit(prev string, o resolvedOptions) {
+// An attachment callback may mount another observer for the same draft.
+func (s *State) notifyAttachmentEdit(prev string, changed func()) {
 	text, rev := s.Text, s.ed.draftRevision
-	if o.Attachments.OnAttachmentsChange != nil {
-		o.Attachments.OnAttachmentsChange()
+	if changed != nil {
+		changed()
 	}
-	if !s.closed && s.Text == text && s.ed.draftRevision == rev {
-		notifyTextChange(prev, s, o.OnTextChange)
+	if live := s.mountedOptions; live != nil && !s.closed && s.Text == text && s.ed.draftRevision == rev {
+		notifyTextChange(prev, s, live.OnTextChange)
 	}
 }
 
