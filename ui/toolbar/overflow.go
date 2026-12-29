@@ -362,12 +362,12 @@ func buildOverflowPopup(
 			)
 		}))
 
-		mountMenuLevel(c, panel, func() []menuRowKey {
-			var keys []menuRowKey
+		mountMenuLevel(c, panel, func() []string {
+			var keys []string
 			for _, g := range readSnap().foldedGroups {
-				keys = append(keys, menuRowKey{id: g.key})
+				keys = append(keys, g.key)
 				for _, it := range g.items {
-					keys = append(keys, menuRowKey{id: it.key, kind: itemMeta(it.item).InlineKind(), keepOpen: it.item.KeepOpen})
+					keys = append(keys, it.key)
 				}
 			}
 			return keys

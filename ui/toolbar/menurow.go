@@ -56,7 +56,10 @@ func (m *overflowMenu) row(
 		return curSpec
 	}
 
+	var restore bool
 	mount.KeyedInt(func() int {
+		// Capture focus before replacing just this row and its submenu.
+		restore = target.subOpen || target.row.Valid() && ui.Untrack(target.row.Focused)
 		sp := readSpec()
 		k := int(sp.Kind) << 1
 		if sp.KeepOpen {
@@ -100,6 +103,9 @@ func (m *overflowMenu) row(
 			}
 		})
 		row.Disabled(isDis.Get)
+		if restore {
+			target.recoverFocus()
+		}
 		row.Busy(func() bool { return readEntry().Busy })
 		if keepOpen {
 			row.KeepOpen()
