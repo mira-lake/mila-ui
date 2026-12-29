@@ -421,5 +421,12 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 		ctrl.st.leaveGrace.Reset()
 		ctrl.armHoverSuppress()
 	}
-	ctrl.restoreFocus(owned)
+	// Let a selection change retire the old trigger before focusing it.
+	if owned && ctrl.alive && !ctrl.open.Peek() {
+		ui.Current().Post(func() {
+			if ctrl.st.openGen == opening {
+				ctrl.restoreFocus(owned)
+			}
+		})
+	}
 }

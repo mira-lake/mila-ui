@@ -399,3 +399,24 @@ func TestReopenWaitsForNewActions(t *testing.T) {
 		t.Fatal("new action not focused")
 	}
 }
+
+func TestActionSelectionUnmountsTrigger(t *testing.T) {
+	selected := ui.NewSignal(true)
+	open := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Row().Style(fillCenter()).Children(func() {
+			ui.Show(selected, func() {
+				actioncluster.Cluster(open, []actioncluster.Item{{ID: "next", Label: "Next", OnAction: func() { selected.Set(false) }}}, actioncluster.Options{Label: prop.Str("Actions")}).OnFocus(func(in bool) {
+					if in {
+						selected.Set(true)
+					}
+				})
+			})
+		})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	h.MustFocus("Next")
+	h.Key(0, ui.KeyEnter)
+	if selected.Peek() {
+		t.Fatal("restoring trigger focus reverted selection")
+	}
+}
