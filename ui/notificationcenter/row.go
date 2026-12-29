@@ -141,7 +141,11 @@ func (v *inbox) renderRow(r *rowState, enter bool) {
 				})).DimDisabled(false)
 			visible := overlay.ApplyActionReveal(root, toolbar, overlay.ActionRevealOptions{HoveredReader: hover, ReduceMotion: true})
 			toolbar.AccessHidden(func() bool { return !visible.Get() })
-			toolbar.Children(func() { v.renderActions(r, row, func() bool { return visible.Peek() && available() }) })
+			// A retained row can keep focus after a reorder scrolls its actions out of view.
+			inView := toolbar.InView(ui.InViewOptions{})
+			toolbar.Children(func() {
+				v.renderActions(r, row, func() bool { return visible.Peek() && inView.Peek() && available() })
+			})
 		})
 		ui.Show(func() bool { return item().Detail != "" }, func() { v.renderDetail(r, item) })
 	})

@@ -190,7 +190,8 @@ func bindActivate(el ui.Element, revision func() uint64, available func() bool, 
 	var generation uint64
 	cancel := func() { generation++ }
 	// Focus may move into the anchored panel without leaving its scope.
-	readers.WatchBool(el.Focused, func(now, before bool) {
+	inView := el.InView(ui.InViewOptions{})
+	readers.WatchBool(func() bool { return el.Focused() && inView.Get() }, func(now, before bool) {
 		if before && !now {
 			cancel()
 		}
