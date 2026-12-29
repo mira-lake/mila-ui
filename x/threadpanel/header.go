@@ -172,13 +172,13 @@ func panelHeader(readActive func() string, list readers.List[PanelTab], o PanelH
 				}
 			})
 		})
-		mountTab := func(tab PanelTab) {
+		mountTab := func(tab PanelTab, label func() string) {
 			key := tab.Key
 			if key == "" {
 				key = tab.ID
 			}
 			tabID := tab.ID
-			btn := button.Button(tab.Label, button.Options{
+			btn := button.Button(label, button.Options{
 				Style: button.Style{
 					Variant:  button.Quiet,
 					Size:     button.Compact,
@@ -186,19 +186,17 @@ func panelHeader(readActive func() string, list readers.List[PanelTab], o PanelH
 				},
 				Content: func() {
 					if tab.Icon == nil {
-						ui.Text(tab.Label).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+						ui.Text(label).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 						return
 					}
 					ui.Icon(tab.Icon).Style(s.Width(iconSz), s.Height(iconSz), s.NoShrink(true)).AccessHidden(true)
-					if tab.Label != "" {
-						ui.Show(showLabels.Get, func() {
-							ui.Text(tab.Label).Style(s.SingleLine(true), s.NoShrink(true))
-						})
-					}
+					ui.Show(func() bool { return showLabels.Get() && label() != "" }, func() {
+						ui.Text(label).Style(s.SingleLine(true), s.NoShrink(true))
+					})
 				},
 			}).Key(threadPanelSafeKey("tab-", key)).Style(s.AlignSelf(s.Center)).Tooltip(func() string {
 				if !showLabels.Get() {
-					return tab.Label
+					return label()
 				}
 				return ""
 			})
@@ -206,7 +204,7 @@ func panelHeader(readActive func() string, list readers.List[PanelTab], o PanelH
 				btn.Style(s.MinWidth(btnH), s.Shrink(1))
 			} else {
 				btn.Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
-					if !showLabels.Get() || tab.Label == "" {
+					if !showLabels.Get() || label() == "" {
 						return s.Of(s.Width(btnH), s.Height(btnH), s.Padding(0), s.Gap(0), s.Justify(s.Center))
 					}
 					pad, gap := buttonface.SizeSpacing(button.Compact, tokens.Get())
@@ -230,17 +228,31 @@ func panelHeader(readActive func() string, list readers.List[PanelTab], o PanelH
 
 		tabsRow.Children(func() {
 			if list.Live != nil {
-				ui.For(list.Live, func(tab PanelTab) string {
-					key := tab.Key
-					if key == "" {
-						key = tab.ID
+				// Keep each button mounted while its localized label changes.
+				type tabSet struct {
+					rows   []PanelTab
+					labels map[string]string
+				}
+				tabs := ui.NewMemo(func() *tabSet {
+					src := list.Live()
+					set := &tabSet{rows: make([]PanelTab, len(src)), labels: make(map[string]string, len(src))}
+					for i, tab := range src {
+						set.labels[tab.ID] = tab.Label
+						tab.Label = ""
+						set.rows[i] = tab
 					}
-					return threadPanelSafeKey("tab-", key)
-				}, mountTab)
+					return set
+				})
+				ui.For(func() []PanelTab { return tabs.Get().rows }, func(tab PanelTab) string {
+					if tab.Key != "" {
+						return tab.Key
+					}
+					return tab.ID
+				}, func(tab PanelTab) { mountTab(tab, func() string { return tabs.Get().labels[tab.ID] }) })
 				return
 			}
 			for _, tab := range list.Static {
-				mountTab(tab)
+				mountTab(tab, prop.Str(tab.Label))
 			}
 		})
 

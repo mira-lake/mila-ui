@@ -8,6 +8,23 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
+func TestPanelHeaderFocusAfterRename(t *testing.T) {
+	tabs := ui.NewSignalFunc(workbenchPanelTabs("en"), nil)
+	tt := panelTester(t, func() {
+		threadpanel.PanelHeader("overview", tabs, threadpanel.PanelHeaderOptions{OnSelect: func(string) {}})
+	}, 600, 100, ui.TesterOptions{})
+	if err := tt.Focus("Files"); err != nil {
+		t.Fatal(err)
+	}
+	next := workbenchPanelTabs("en")
+	next[1].Label = "Documents"
+	tabs.Set(next)
+	tt.Frame()
+	if !tt.Focused("Documents") {
+		t.Fatal("renamed tab lost focus")
+	}
+}
+
 func TestPanelDrillFocus(t *testing.T) {
 	t.Run("git", func(t *testing.T) {
 		var state threadpanel.GitState
