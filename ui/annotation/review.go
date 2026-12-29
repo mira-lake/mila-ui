@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -200,7 +201,15 @@ func (rv *reviewMount) mount() {
 		return len(noteIDsMemo.Get().keys) == 0
 	})
 	countText := func() string {
-		return strconv.Itoa(len(noteIDsMemo.Get().keys))
+		_ = rv.versionSig.Get()
+		_ = rv.commentVerSig.Get()
+		count := 0
+		for _, record := range st.core.NoteRecords() {
+			if strings.TrimSpace(record.Comment) != "" {
+				count++
+			}
+		}
+		return strconv.Itoa(count)
 	}
 	titleText := func() string {
 		if t := prop.ReadText(rv.title); t != "" {
@@ -646,9 +655,15 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 		attachCommentActions(ta, hub, doneBtn, done, done, editAvailable, nil)
 
 		// Reading view shown when not editing this note.
+		commentStyle := s.Dynamic(func() s.Attr {
+			if strings.TrimSpace(commentSig.Get()) == "" {
+				return paintutil.SecondaryBody(rv.tokens)
+			}
+			return paintutil.PrimaryBody(rv.tokens)
+		})
 		displayComment := func() string {
 			txt := commentSig.Get()
-			if txt == "" {
+			if strings.TrimSpace(txt) == "" {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationPlaceholder", nil)
 			}
 			return txt
@@ -666,7 +681,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 				Selectable().
 				Style(
 					s.LineHeight(1.5),
-					paintutil.PrimaryBody(rv.tokens),
+					commentStyle,
 				)
 		})
 
@@ -681,7 +696,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 						s.Width(s.Fill),
 						s.LineHeight(1.5),
 						s.FontWeight(400),
-						paintutil.PrimaryBody(rv.tokens),
+						commentStyle,
 					)
 				},
 			}).
