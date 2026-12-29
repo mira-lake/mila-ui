@@ -134,3 +134,19 @@ func TestDisabledPastedImage(t *testing.T) {
 		t.Fatal("missing submitted image data")
 	}
 }
+
+func TestCloseDuringAnchorReconciliation(t *testing.T) {
+	f := newCompletionInputTest(t)
+	st := &f.state
+	sn := st.AddPastedSnippet("payload")
+	st.InsertAttachmentAnchor(sn.ID, "paste", "", "[P]", "", 0, 0)
+	st.Text = "body"
+	f.opts.DraftBox.Slots = 7
+	f.opts.Attachments.Enabled = prop.True
+	var closedSlots int
+	f.opts.Attachments.OnAttachmentsChange = func() { st.Close(); closedSlots = len(st.DraftSlotSummaries(0)) }
+	f.remount()
+	if closedSlots == 0 || len(st.DraftSlotSummaries(0)) != closedSlots {
+		t.Fatalf("slot count at close %d, after frame %d", closedSlots, len(st.DraftSlotSummaries(0)))
+	}
+}

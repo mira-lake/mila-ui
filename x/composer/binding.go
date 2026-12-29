@@ -474,6 +474,9 @@ func (b *composerBinding) prepareFrame(f *composerFrame) bool {
 		st.ed.editorText = b.nativeText
 	}
 	syncCanonicalFromEditor(st, f.files, o)
+	if !b.current() {
+		return false
+	}
 	if st.ed.selectedCommand != nil {
 		if _, ok := composercore.DetectLeadingCommand(st.Text); !ok {
 			st.ed.selectedCommand = nil
