@@ -67,6 +67,34 @@ func TestNarrowWidth320AndLocale(t *testing.T) {
 	h.MustFind("工作目录")
 }
 
+func TestCommandReviewWithoutConfirmShortcut(t *testing.T) {
+	const command = "git status\nmake deploy"
+	var st approval.State
+	st.SetOpen(true)
+	clicks := 0
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name:    prop.Str("Shell"),
+			Command: &approval.Command{Text: command, CWD: "."},
+			Actions: []approval.Action{{Label: "Allow", Primary: true, OnClick: func() { clicks++ }}},
+		})
+	}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustFocus("Allow")
+	h.Key(ui.Ctrl, ui.KeyEnter)
+	if clicks != 0 {
+		t.Fatal("Ctrl+Enter approved without a configured shortcut")
+	}
+	if got := h.MustAccessByRole(ui.RoleTextField, "").Value; got != command {
+		t.Fatalf("displayed command = %q, want %q", got, command)
+	}
+	h.MustClick("Copy original source · Command")
+	if got := h.Clipboard(); got != command {
+		t.Fatalf("copied command = %q, want %q", got, command)
+	}
+}
+
 func TestActionKeyGuardsFocusAndIME(t *testing.T) {
 	var st approval.State
 	st.SetOpen(true)
@@ -117,6 +145,7 @@ func TestActionKeyGuardsFocusAndIME(t *testing.T) {
 	h.Key(0, ui.KeySpace)
 	h.Key(0, ui.KeyEscape)
 	h.Key(ui.Shift, ui.KeyEnter)
+	h.Key(ui.Ctrl|ui.Shift, ui.KeyEnter)
 	h.KeyRepeat(ui.Ctrl, ui.KeyEnter)
 	if allowClicks != 0 || rejectClicks != 0 {
 		t.Fatalf("blocked keys fired action: allow=%d reject=%d", allowClicks, rejectClicks)
