@@ -328,6 +328,12 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 		return true
 	})
 
+	ui.Watch(wantsPinMemo.Get, func(next, prev bool) {
+		if prev && !next {
+			scrollState.ScrollTo(0, 0)
+		}
+	})
+
 	effectivePinnedMemo := ui.NewMemo(func() bool {
 		if !wantsPinMemo.Get() {
 			return false
@@ -393,9 +399,6 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 					return
 				}
 				next := !pinned.Peek()
-				if !next {
-					scrollState.ScrollTo(0, 0)
-				}
 				pinned.Set(next)
 				if o.OnPinChange != nil {
 					o.OnPinChange(next)

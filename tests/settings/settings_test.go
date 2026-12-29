@@ -1461,3 +1461,22 @@ func TestGroupedRowHoverColors(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalUnpinRevealsPreview(t *testing.T) {
+	pinned := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		settings.PinnedStage(pinned, settings.PinnedStageOptions{Scroll: scroll, ViewportHeight: 360, OnPinChange: func(bool) { t.Error("external change echoed") }}, func() { ui.Text("Preview") }, func() { ui.Box().Style(s.Height(900)) })
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+	scroll.ScrollTo(0, 430)
+	h.Frame()
+	if scroll.Y() == 0 {
+		t.Fatal("body did not scroll")
+	}
+	pinned.Set(false)
+	h.SettleFrames(2)
+	if scroll.Y() != 0 {
+		t.Errorf("unpin scroll=%v", scroll.Y())
+	}
+}
