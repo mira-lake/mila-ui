@@ -1180,6 +1180,7 @@ func TestMenuDescribesDuplicateOptions(t *testing.T) {
 			fs := fields()
 			fs[0].Options[0].Hint = "North"
 			fs[0].Options[1].Hint = "South"
+			fs[0].Options[2].Hint = fs[0].Options[2].Label
 			h := testkit.New(t, func() {
 				filter.Editor(new(filter.State), []filter.Condition(nil), fs, filter.Options{MenuStyle: menu.style, OnChange: func([]filter.Condition) {}})
 			}, testkit.WithSize(900, 600))
@@ -1188,6 +1189,9 @@ func TestMenuDescribesDuplicateOptions(t *testing.T) {
 			h.Key(0, ui.KeyHome)
 			h.Key(0, ui.KeyRight)
 			h.Advance(time.Second)
+			if a := access(t, h.Tester, ui.RoleMenuItemRadio, fs[0].Options[2].Label); a.Description != "" {
+				t.Errorf("repeated label as description: %q", a.Description)
+			}
 			var got []string
 			for _, a := range h.AccessAll() {
 				if a.Role == ui.RoleMenuItemRadio && a.Name == "Atlas" {

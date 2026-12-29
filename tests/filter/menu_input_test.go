@@ -618,3 +618,28 @@ func TestFilterPendingFieldsCannotReopen(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterOpenMenuSuspendsPendingFields(t *testing.T) {
+	for _, menu := range menuVariants {
+		t.Run(menu.name, func(t *testing.T) {
+			var replace func()
+			h := testkit.New(t, func() {
+				first, source := ui.NewAsyncSource[[]filter.Field]()
+				source.Resolve(fields())
+				second, _ := ui.NewAsyncSource[[]filter.Field]()
+				current := ui.NewSignal(first)
+				replace = func() { current.Set(second) }
+				filter.Editor(new(filter.State), []filter.Condition(nil), func() []filter.Field { return current.Get().Get() }, filter.Options{MenuStyle: menu.style, OnChange: func([]filter.Condition) { t.Error("submitted stale option") }})
+			}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			click(t, h.Tester, menu.trigger, "Add filter")
+			h.Key(0, ui.KeyHome)
+			h.Key(0, ui.KeyRight)
+			h.Frame()
+			option := access(t, h.Tester, ui.RoleMenuItemRadio, "Atlas")
+			replace()
+			h.Key(0, ui.KeyEnter)
+			h.ClickAt(option.Bounds.Center())
+		})
+	}
+}

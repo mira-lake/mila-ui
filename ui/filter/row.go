@@ -9,6 +9,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func rowDescription(label, hint string) string {
+	if label == hint {
+		return ""
+	}
+	return hint
+}
+
 // facetRowChildren shares presentation while each native host owns its input.
 func facetRowChildren(
 	tokens ui.Reader[*theme.Tokens],
