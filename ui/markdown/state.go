@@ -358,6 +358,10 @@ func (st *State) Revealed() bool {
 	return false
 }
 
+func revealing(v *nativemd.ViewElement) bool {
+	return v.Revealed() != nil && !v.Revealed().Peek()
+}
+
 // ScrollToAnchor scrolls the mounted reader to the heading or AnchorBlock
 // identified by name (with or without leading "#"). Returns false if unmounted
 // or if no matching anchor exists in the current document.
@@ -382,7 +386,7 @@ func (st *State) ScrollToAnchor(name string) bool {
 	}
 	rev := st.anchorRev
 	found := st.tryAnchor(v, name)
-	if !found && rev == st.anchorRev && st.viewSignal().Peek() == v && (st.streamingActive || !v.Revealed().Peek()) {
+	if !found && rev == st.anchorRev && st.viewSignal().Peek() == v && (st.streamingActive || revealing(v)) {
 		st.pendingAnchor = name
 	}
 	return found

@@ -482,7 +482,7 @@ func (m *readerBodyMount) watchRevealStop() {
 			st.clearPendingAnchor()
 		}
 		if next != 0 {
-			if _, v := m.currentView(); v != nil && v.Revealed() != nil && !v.Revealed().Peek() {
+			if _, v := m.currentView(); v != nil && revealing(v) {
 				m.captureRetainedSelection()
 				m.revealStopEpoch.Set(m.revealStopEpoch.Peek() + 1)
 			}
@@ -621,7 +621,7 @@ func (m *readerBodyMount) retryAnchor() {
 			st.clearPendingAnchor()
 			return
 		}
-		if !st.streamingActive && v.Revealed().Peek() {
+		if !st.streamingActive && !revealing(v) {
 			st.clearPendingAnchor()
 		}
 	})
