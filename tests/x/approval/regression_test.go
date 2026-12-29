@@ -1,6 +1,7 @@
 package approval_test
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"testing"
@@ -430,5 +431,56 @@ func TestExplicitResetCancelsPreedit(t *testing.T) {
 	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Other")))
 	if got := st.Answer(0); got != "" {
 		t.Fatalf("stale preedit overwrote reset: %q", got)
+	}
+}
+
+func TestApprovalRestrictionRevoked(t *testing.T) {
+	for _, kind := range []string{"reject", "switch", "pending"} {
+		t.Run(kind, func(t *testing.T) {
+			var st approval.State
+			st.SetOpen(true)
+			calls := 0
+			var revoke, restore func()
+			h := testkit.New(t, func() {
+				permission, src := ui.NewAsyncSource[bool]()
+				src.Resolve(false)
+				current := ui.NewSignal(permission)
+				next, future := ui.NewAsyncSource[bool]()
+				revoke = func() {
+					switch kind {
+					case "reject":
+						src.Reject(errors.New("permission unavailable"))
+					case "switch":
+						src = future
+						current.Set(next)
+					case "pending":
+						src.SetPending()
+					}
+				}
+				restore = func() { src.Resolve(false) }
+				approval.Card(&st, approval.Options{
+					Name: prop.Str("Review"), ReadOnly: func() bool { return current.Get().Get() },
+					Questions:    []approval.Question{{Header: "Reason"}},
+					Actions:      []approval.Action{{Label: "Approve", OnClick: func() { calls++ }}},
+					OnConfirmKey: func(e ui.KeyEvent) bool { return e.Mods == ui.Ctrl },
+				})
+			}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
+			h.MustClick("Approve")
+			revoke()
+			h.Frame()
+			h.Key(ui.Ctrl, ui.KeyEnter)
+			h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Approve")))
+			h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Reason")))
+			h.Type("blocked")
+			if calls != 1 || st.Answer(0) != "" {
+				t.Errorf("unavailable restriction allowed calls=%d text=%q", calls, st.Answer(0))
+			}
+			restore()
+			h.Frame()
+			h.MustClick("Approve")
+			if calls != 2 {
+				t.Fatalf("calls after recovery=%d", calls)
+			}
+		})
 	}
 }

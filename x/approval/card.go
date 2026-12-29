@@ -322,16 +322,48 @@ func isExplicitActionKey(key string) bool {
 	return true
 }
 
-// A suspended reader has no decision yet. Watch commits only a successful
-// sample, and the direct read still catches changes in the current input batch.
+// A failed or suspended sample must revoke even a previously granted decision.
 func approvalRestriction(read prop.Bool) func() bool {
 	if read == nil {
 		return readers.False
 	}
-	ready := ui.NewSignal(false).OwnedWrite()
+	c := ui.Current()
+	alive := mount.Alive()
+	blocked := ui.NewSignal(true).OwnedWrite()
 	restriction := ui.NewMemo(read)
-	readers.WatchBool(restriction.Get, func(_, _ bool) { ready.Set(true) })
-	return func() bool { return !ready.Get() || read() }
+	var suspended bool
+	ui.Errored(func(err error, _ func()) {
+		if p, ok := err.(*ui.PanicError); ok {
+			panic(p.Value)
+		}
+		blocked.Set(true)
+	}, func() {
+		readers.WatchFunc(func() bool {
+			suspended = true
+			defer func() {
+				if suspended {
+					c.Post(func() {
+						if *alive && suspended {
+							blocked.Set(true)
+						}
+					})
+				}
+			}()
+			var deny bool
+			pending := ui.IsPending(func() { deny = restriction.Get() })
+			suspended = false
+			return deny || pending
+		}, func(deny, _ bool) { blocked.Set(deny) }, nil)
+	})
+	return func() bool {
+		if blocked.Get() {
+			return true
+		}
+		// Event handlers can run before the watch has applied a source change.
+		allowed := false
+		pending := ui.Untrack(func() bool { return ui.IsPending(func() { allowed = !read() }) })
+		return !allowed || pending
+	}
 }
 
 func mountActionButton(act Action, key string, readOnly func() bool, confirmKey func(ui.KeyEvent) bool, ime *imeTracker, unavailable func(keyboard bool) bool) {
