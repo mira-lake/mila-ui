@@ -884,3 +884,12 @@ func TestRemoveCanceledOnFocusLoss(t *testing.T) {
 		t.Fatal("removed after focus moved")
 	}
 }
+
+func TestRemoveWithHostClear(t *testing.T) {
+	f, tt := setup(t)
+	f.transform = func([]enveditor.Variable) []enveditor.Variable { return nil }
+	click(t, tt, "Remove: Variable name 1")
+	if !tt.Focused("Add variable") {
+		t.Fatal("missing fallback focus")
+	}
+}

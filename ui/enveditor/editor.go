@@ -387,7 +387,7 @@ func (e *editor) emit(next []Variable) {
 		}
 		if r := e.rows[focus.TargetID]; r != nil && r.field.Valid() {
 			r.field.Focus()
-		} else if focus.TargetID == "" && e.add.Valid() {
+		} else if focus.RemovedID != "" && e.add.Valid() {
 			e.add.Focus()
 		}
 	}
