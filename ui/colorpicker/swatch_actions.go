@@ -80,10 +80,9 @@ func (key swatchItemKey) index(swatches []s.Color) int {
 }
 
 type swatchFocus struct {
-	origin ui.Element
-	order  []s.Color // snapshot of proposed caller-owned list
-	index  int       // -1 focuses the add button
-	drag   bool
+	kind  swatchActionKind
+	order []s.Color // snapshot of proposed caller-owned list
+	index int       // -1 focuses the add button
 }
 
 type swatchActionKind uint8
@@ -119,7 +118,7 @@ func (a swatchAction) apply(
 		next := append(slices.Clone(swatches), colorSig.Peek())
 		var focus *swatchFocus
 		if len(next) >= limit {
-			focus = &swatchFocus{order: slices.Clone(next), index: len(next) - 1}
+			focus = &swatchFocus{kind: a.kind, order: slices.Clone(next), index: len(next) - 1}
 		}
 		onSwatchesChange(next)
 		return focus
@@ -157,7 +156,7 @@ func (a swatchAction) apply(
 	default:
 		return nil
 	}
-	focus := &swatchFocus{order: slices.Clone(next), index: dst, drag: a.kind == swatchDrop}
+	focus := &swatchFocus{kind: a.kind, order: slices.Clone(next), index: dst}
 	onSwatchesChange(next)
 	return focus
 }

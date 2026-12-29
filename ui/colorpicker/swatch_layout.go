@@ -254,9 +254,9 @@ func (s *swatchStore) applyFocusIfAdopted(
 		return
 	}
 	// A callback or a later adoption can hand focus to another control.
-	// An empty window needs a fallback only if the source disappeared.
 	c := ui.Current()
-	if !ui.Untrack(s.row.FocusWithin) && (f.origin.Valid() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
+	within := ui.Untrack(s.row.FocusWithin)
+	if !within && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
 		s.pendingFocus = nil
 		return
 	}
@@ -264,7 +264,12 @@ func (s *swatchStore) applyFocusIfAdopted(
 		return
 	}
 	s.pendingFocus = nil
-	if f.drag && drag != nil && drag.active && f.index >= 0 && f.index < len(curSwatches) {
+	// A removed tile remains valid while animating out. Only removal
+	// and filling the last slot retire the source of a focus request.
+	if !within && f.kind != swatchRemove && f.kind != swatchAdd {
+		return
+	}
+	if f.kind == swatchDrop && drag != nil && drag.active && f.index >= 0 && f.index < len(curSwatches) {
 		drag.source = swatchKeyAt(curSwatches, f.index)
 		drag.lastTarget = drag.source
 	}
@@ -280,7 +285,7 @@ func (s *swatchStore) applyFocusIfAdopted(
 	if f.index >= 0 && f.index < len(curSwatches) {
 		targetKey := swatchKeyAt(curSwatches, f.index)
 		if btn, ok := s.tileButtons[targetKey]; ok && btn.Valid() {
-			if f.drag && drag != nil && drag.active {
+			if f.kind == swatchDrop && drag != nil && drag.active {
 				s.transferringDragFocus = true
 			}
 			btn.Focus(ui.FocusOptions{PreventScroll: true})

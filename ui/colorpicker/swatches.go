@@ -137,10 +137,6 @@ func swatchesStrip(
 			}
 			refreshSwatches()
 			curSwatches := peekSwatches()
-			origin := store.tileButtons[act.source]
-			if act.kind == swatchAdd {
-				origin = store.addBtnEl
-			}
 			f := act.apply(st, colorSig, curSwatches, maxLimit, nativeTheme(tokens.Peek()), onChange, onSwatchesChange)
 			if !alive {
 				return
@@ -149,7 +145,6 @@ func swatchesStrip(
 				refreshSwatches()
 			}
 			if f != nil {
-				f.origin = origin
 				store.pendingFocus = f
 				ui.Flush()
 				if !alive {

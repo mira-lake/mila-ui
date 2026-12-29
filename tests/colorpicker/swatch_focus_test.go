@@ -3,6 +3,7 @@ package colorpicker_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -103,5 +104,68 @@ func TestSwatchDeletionFocusesNeighbor(t *testing.T) {
 	h.tt.SettleFrames(2)
 	if !h.tt.Focused("Select swatch #112233") {
 		t.Fatal("focus did not move to previous swatch")
+	}
+}
+
+func TestAnimatedSwatchDeletionFocus(t *testing.T) {
+	a, b, c := s.Hex("#112233"), s.Hex("#445566"), s.Hex("#778899")
+	for _, tc := range []struct {
+		name    string
+		initial []s.Color
+		index   int
+		want    string
+	}{
+		{"middle", []s.Color{a, b, c}, 1, "Select swatch #778899"},
+		{"last", []s.Color{a, b}, 1, "Select swatch #112233"},
+		{"only", []s.Color{b}, 0, "Save current color"},
+		{"duplicate", []s.Color{b, b}, 1, "Select swatch #445566"},
+		{"menu", []s.Color{a, b, c}, 1, "Select swatch #778899"},
+		{"posted", []s.Color{a, b, c}, 1, "Select swatch #778899"},
+		{"redirect", []s.Color{a, b, c}, 1, "Name"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			palette := ui.NewSignalFunc(tc.initial, slices.Equal)
+			st := colorpicker.NewState(true, colorpicker.FormatHex)
+			h := testkit.New(t, func() {
+				ctx := ui.Current()
+				ui.Column().Children(func() {
+					field := ui.TextInput(ui.NewSignal("Draft")).Label("Name")
+					colorpicker.ColorPicker(st, ui.NewSignal(a), colorpicker.Options{
+						MaxSwatches: len(tc.initial), Swatches: palette.Get,
+						OnSwatchesChange: func(next []s.Color) {
+							switch tc.name {
+							case "posted", "redirect":
+								ctx.Post(func() {
+									palette.Set(next)
+									if tc.name == "redirect" {
+										field.Focus()
+									}
+								})
+							default:
+								palette.Set(next)
+							}
+						},
+					})
+				})
+			}, testkit.WithSize(440, 660), testkit.WithReduceMotion(false))
+			h.SetLocale("en")
+			h.Advance(time.Second)
+			ordinal := 0
+			if tc.name == "duplicate" {
+				ordinal = 1
+			}
+			pt := swatchCenter(t, h, tc.initial[tc.index], ordinal)
+			if tc.name == "menu" {
+				h.RightClickAt(pt)
+				h.MustClick("Remove swatch")
+			} else {
+				h.ClickAt(pt)
+				h.Key(0, ui.KeyDelete)
+			}
+			h.SettleFrames(2)
+			if len(palette.Peek()) != len(tc.initial)-1 || !h.Focused(tc.want) {
+				t.Fatalf("palette=%v want focus on %q", palette.Peek(), tc.want)
+			}
+		})
 	}
 }
