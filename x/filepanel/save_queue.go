@@ -90,8 +90,8 @@ type saveIntent uint8
 
 const (
 	noSave saveIntent = iota
-	automaticSave
 	explicitSave
+	automaticSave
 )
 
 type saveFlight struct {
@@ -101,6 +101,22 @@ type saveFlight struct {
 	latest              *Document
 	queued              saveIntent
 	pendingConfirmation bool
+	detached            bool
+}
+
+func (f *saveFlight) request(intent saveIntent) {
+	if f.queued != explicitSave {
+		f.queued = intent
+	}
+}
+
+// A late receipt can confirm text and honor an explicit request, but
+// cannot restart a timer belonging to the previous mount.
+func (q *saveSession) endMount() {
+	if f := q.flight; f != nil {
+		f.detached = true
+		f.request(noSave)
+	}
 }
 
 type saveQueue struct {
@@ -231,11 +247,9 @@ func (p *savePipeline) retireViewSave() {
 }
 
 func (p *savePipeline) edited() {
-	if q := p.queue; q != nil {
-		if q.failed {
-			q.failed = false
-			p.refresh(q)
-		}
+	if q := p.queue; q != nil && q.failed {
+		q.failed = false
+		p.refresh(q)
 	}
 }
 
@@ -259,7 +273,7 @@ func (p *savePipeline) submit(key docSyncKey, intent saveIntent, send func(SaveR
 	}
 	p.cancelAutoSave()
 	if f := q.flight; f != nil {
-		f.queued = max(f.queued, intent)
+		f.request(intent)
 		return
 	}
 	a := readers.UntrackValue(func() saveAttempt { return q.capture() })
@@ -376,7 +390,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 	}
 	if !active && q.flight == nil && (!dirty || q.reload) {
 		p.retire(q)
-	} else if active && !q.reload && !q.paused() && q.flight == nil && dirty && q.autoEnabled && !p.activeTarget() {
+	} else if active && !q.reload && !q.paused() && q.flight == nil && dirty && !f.detached && q.autoEnabled && !p.activeTarget() {
 		p.target = q.key
 	}
 	p.refresh(q)

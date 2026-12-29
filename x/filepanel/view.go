@@ -208,6 +208,7 @@ func (s *ViewState) unmount(retain bool) {
 	// Only a new edit or an explicit change to auto-save may arm a timer on
 	// the next host.
 	if q := s.save.queue; q != nil {
+		q.endMount()
 		q.autoEnabled = true
 	}
 	if s.draft.kind == KindMarkdown {

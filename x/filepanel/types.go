@@ -497,11 +497,8 @@ func (s *State) detach() {
 	}
 	s.outgoingWritable, s.hasMDSynced, s.hasCodeSynced = false, false, false
 	s.releasePanel()
-	// Only explicit requests survive the end of this mount.
 	for _, q := range s.save.paths {
-		if q.flight != nil && q.flight.queued == automaticSave {
-			q.flight.queued = noSave
-		}
+		q.endMount()
 	}
 	s.rootHandle = ui.Element{}
 	s.viewerHandle = ui.Element{}

@@ -10,12 +10,21 @@ import (
 )
 
 func TestReopenedQueueChecksSavePolicy(t *testing.T) {
-	for _, mode := range []string{"read-only", "hidden", "manual"} {
+	for _, mode := range []string{"read-only", "hidden", "manual", "leave-read-only", "leave-read-only-explicit"} {
 		t.Run(mode, func(t *testing.T) {
 			w := openSession(t, "doc.go", true)
 			w.replace("BC")
-			w.leaveDocument()
 			d := *w.doc.Peek()
+			leaving := mode == "leave-read-only" || mode == "leave-read-only-explicit"
+			if leaving {
+				if mode == "leave-read-only-explicit" {
+					w.save()
+				}
+				w.Advance(time.Second)
+				d.ReadOnly = true
+				w.selectDocument(&d)
+			}
+			w.leaveDocument()
 			switch mode {
 			case "read-only":
 				d.ReadOnly = true
@@ -24,7 +33,9 @@ func TestReopenedQueueChecksSavePolicy(t *testing.T) {
 			case "manual":
 				w.prefs.AutoSave = false
 			}
-			w.selectDocument(&d)
+			if !leaving {
+				w.selectDocument(&d)
+			}
 			w.replies[0]("2", nil)
 			w.Advance(time.Second)
 			w.expectWrites(t, 1, "1", "B")
@@ -217,7 +228,7 @@ func TestExplicitSaveKeepsPriority(t *testing.T) {
 }
 
 func TestViewQueuedSavePolicy(t *testing.T) {
-	for _, mode := range []string{"read-only", "hidden", "off", "manual", "unmounted"} {
+	for _, mode := range []string{"read-only", "hidden", "off", "manual", "unmounted", "remounted"} {
 		t.Run(mode, func(t *testing.T) {
 			w := newSaveWindow(t, true, true)
 			w.Advance(time.Second)
@@ -229,8 +240,12 @@ func TestViewQueuedSavePolicy(t *testing.T) {
 				w.ro.Set(true)
 			case "hidden":
 				w.SetWindowHidden(true)
-			case "unmounted":
+			case "unmounted", "remounted":
 				w.visible.Set(false)
+				if mode == "remounted" {
+					w.Frame()
+					w.visible.Set(true)
+				}
 			default:
 				if mode == "manual" {
 					w.save()
@@ -240,7 +255,19 @@ func TestViewQueuedSavePolicy(t *testing.T) {
 			}
 			w.Frame()
 			w.replies[0]("2", nil)
-			if mode == "manual" {
+			if mode == "unmounted" || mode == "remounted" {
+				w.visible.Set(true)
+				w.Frame()
+				w.Advance(time.Second)
+				if !w.view.HasUnsavedChanges() {
+					t.Fatal("lost the retained draft")
+				}
+				w.expectWrites(t, 1, "1", "B")
+				clickEditorBody(t, w.Tester, "doc.go")
+				w.replace("next")
+				w.Advance(time.Second)
+				w.expectWrites(t, 2, "2", "next")
+			} else if mode == "manual" {
 				w.expectWrites(t, 2, "2", "BC")
 			} else {
 				w.expectWrites(t, 1, "1", "B")

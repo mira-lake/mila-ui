@@ -138,17 +138,6 @@ func (p *savePipeline) cancelAutoSave() {
 	p.target = docSyncKey{}
 }
 
-// scheduleAutoSave arms a fresh debounced auto-save deadline for key when
-// editing is active, auto-save is enabled, and the document is dirty.
-func (p *savePipeline) scheduleAutoSave(c *ui.Context, key docSyncKey, enabled, canSave, dirty, inputPending bool) {
-	if c == nil || p.gate == nil || p.unavailable() || inputPending || !enabled || !canSave || key.path == "" || !dirty {
-		p.cancelAutoSave()
-		return
-	}
-	p.target = key
-	p.arm(c)
-}
-
 // updateAutoSave advances or pauses the debounced auto-save timer for key.
 // Only an edit or an explicit enable requests a new save; a refresh can resume
 // an existing target or report ready once the delay expires.
@@ -256,7 +245,7 @@ func (s *State) scheduleAutoSave(autoSave bool, docPath string, kind Kind, dirty
 	if key.path != docPath || key.kind != kind {
 		return
 	}
-	s.save.scheduleAutoSave(ui.Current(), key, autoSave, !readOnly, dirty, s.inputPending())
+	s.save.updateAutoSave(ui.Current(), key, autoSave && !readOnly && dirty, true, s.inputPending())
 }
 
 func (s *ViewState) ownsDocument(o *ViewOptions, key docSyncKey) bool {

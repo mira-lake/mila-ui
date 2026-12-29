@@ -228,9 +228,13 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		q.buffer = s.Code.Buffer
 	}
 	p.queue, q.editor = nil, nil
-	if q.flight != nil {
-		if flush && q.hasDocument() && !q.submittedSession() {
-			q.flight.queued = max(q.flight.queued, automaticSave)
+	if f := q.flight; f != nil {
+		if !s.outgoingWritable {
+			f.queued = noSave
+		} else if flush && q.hasDocument() && !q.submittedSession() {
+			f.request(automaticSave)
+		} else {
+			f.request(noSave)
 		}
 		return
 	}
