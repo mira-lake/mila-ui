@@ -390,3 +390,98 @@ func TestFilteredResetFocus(t *testing.T) {
 		t.Fatal("lost focus after reset")
 	}
 }
+
+func TestResetDoesNotLeaveOverlap(t *testing.T) {
+	for _, mode := range []string{"busy", "escape"} {
+		t.Run(mode, func(t *testing.T) {
+			k, u := sc.NewChord(ui.Cmd, ui.KeyK), sc.NewChord(ui.Cmd, ui.KeyU)
+			rows := []kb.Item{
+				{
+					ID: "a", Title: "A",
+					Scope: "terminal", DefaultScope: "editor",
+					Chord: k, Default: u,
+				},
+				{
+					ID: "b", Title: "B",
+					Scope: "editor", DefaultScope: "editor",
+					Chord: k, Default: k,
+				},
+			}
+			if mode == "escape" {
+				rows = append(rows, kb.Item{
+					ID: "c", Title: "C",
+					Scope: "editor", DefaultScope: "editor",
+					Chord: u, Default: u,
+				})
+			}
+			snapshot := func() kb.Data {
+				return kb.Data{Items: slices.Clone(rows)}
+			}
+			src := ui.NewSignalFunc(snapshot(), nil)
+			var st kb.State
+			var panel ui.Element
+			var calls string
+			h := testkit.New(t, func() {
+				panel = kb.Panel(&st, src, kb.Options{
+					ReplaceOnConflict: true,
+					OnScopeChange: func(id, scope string) {
+						if id != "a" {
+							t.Fatal(id)
+						}
+						calls += "S"
+						rows[0].Scope = scope
+						if mode == "escape" {
+							rows[2].Title = "Renamed C"
+						}
+						src.Set(snapshot())
+						if mode == "busy" {
+							panel.Disabled(true)
+						}
+					},
+					OnChordChange: func(id string, d sc.ChangeDetail) {
+						if id != "a" {
+							t.Fatal(id)
+						}
+						calls += "C"
+						rows[0].Chord = d.Current
+						if d.Conflict != nil && d.Conflict.ID == "c" {
+							rows[2].Chord = sc.Chord{}
+						}
+						src.Set(snapshot())
+					},
+				})
+			}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(3)
+			key := func(k ui.Key) {
+				h.Key(0, k)
+				h.SettleFrames(3)
+			}
+			h.MustFocus("Reset binding")
+			key(ui.KeyEnter)
+			if mode == "busy" {
+				panel.Disabled(false)
+				h.SettleFrames(3)
+			} else {
+				h.MustFocus("Transfer")
+				key(ui.KeyEnter)
+				if !st.Recorder("a").HasConflict() {
+					t.Fatal("changed owner was not shown again")
+				}
+				key(ui.KeyEscape)
+				if st.Recorder("a").HasConflict() {
+					t.Fatal("prompt still open")
+				}
+			}
+			a, b := src.Peek().Items[0], src.Peek().Items[1]
+			if a.Scope == b.Scope && a.Chord.Equal(b.Chord) {
+				t.Fatalf("calls=%s, A and B both use %s/%s",
+					calls, a.Scope, a.Chord.String())
+			}
+			if mode == "busy" &&
+				(calls != "SC" || a.Scope != "editor" || !a.Chord.Equal(u)) {
+				t.Fatalf("incomplete reset, calls=%s", calls)
+			}
+		})
+	}
+}

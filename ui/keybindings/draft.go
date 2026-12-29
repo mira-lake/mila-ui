@@ -79,11 +79,12 @@ func (env *panelEnv) requestRowReset(policy *shortcutcore.Panel[ui.Element], ent
 			if env.disabledNow() || !matches(entry.Peek()) {
 				return
 			}
-			if it.Scope != target {
+			original := it.Scope
+			if original != target {
 				env.changeScope(it, target)
 				it.Scope = target
 				// The scope callback can synchronously reject or rewrite the row.
-				if env.disabledNow() || !matches(entry.Peek()) {
+				if !env.root.Valid() || !matches(entry.Peek()) {
 					return
 				}
 			}
@@ -92,6 +93,12 @@ func (env *panelEnv) requestRowReset(policy *shortcutcore.Panel[ui.Element], ent
 				detail.Conflict = &shortcut.Conflict{ID: confirmed.ID, Label: confirmed.Label, Scope: confirmed.Scope}
 			}
 			if !env.changeChord(it, detail) {
+				// A revised prompt can be dismissed. Never leave the old
+				// chord in a scope where it needs a separate confirmation.
+				if original != target && env.meta.Peek().bindingIndex.FirstConflict(it.Chord, it.ID, target) != nil {
+					env.changeScope(it, original)
+					it.Scope = original
+				}
 				// Let the recorder bind the published scope before asking again.
 				env.c.Post(func() {
 					if env.disabledNow() || !policy.Trigger.Valid() || !policy.Trigger.Focused() || !matches(entry.Peek()) {
