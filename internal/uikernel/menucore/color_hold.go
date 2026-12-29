@@ -2,6 +2,26 @@ package menucore
 
 import "github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 
+// Keep the strongest progress wash that leaves the label readable. Allow
+// a small margin for rounding in the renderer when reducing opacity.
+func fitHoldWash(fill, bg, ink colorcore.RGBA8) colorcore.RGBA8 {
+	if ink.A == 0 || rgbaContrastRatio(ink, rgbaComposite(fill, bg)) >= contrastNormalText {
+		return fill
+	}
+	lo, hi := 0, int(fill.A)
+	for hi-lo > 1 {
+		mid := (lo + hi) / 2
+		fill.A = uint8(mid)
+		if rgbaContrastRatio(ink, rgbaComposite(fill, bg)) >= contrastNormalText+0.06 {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	fill.A = uint8(lo)
+	return fill
+}
+
 // HoldPalette extends EntryVisualPalette with the accent, border, and focus
 // colors required for hold-to-confirm progress washes and leading edges.
 type HoldPalette struct {
@@ -101,7 +121,7 @@ func ResolveHoldColors(p *HoldPalette, spec HoldColorSpec, seedFillPressed func(
 		// translucent overlay panels stay >= 4.5:1 AA over arbitrary backdrops
 		// while opaque panels keep the airy translucent danger wash.
 		unfilled := rgbaComposite(resolveDangerRowSurface(&p.EntryVisualPalette), panelBg)
-		fill := p.StatusDangerSurfaceHover
+		fill := fitHoldWash(p.StatusDangerSurfaceHover, unfilled, p.ActionDangerText)
 		filledBg := rgbaComposite(fill, unfilled)
 		edge := p.StatusDangerMark
 		if !validHoldEdge(p.ActionDangerText, unfilled, filledBg, edge) {
@@ -114,7 +134,7 @@ func ResolveHoldColors(p *HoldPalette, spec HoldColorSpec, seedFillPressed func(
 		unfilled = p.SurfacePressed
 	}
 	unfilled = rgbaComposite(unfilled, panelBg)
-	fill := p.SelectionSurfacePressed
+	fill := fitHoldWash(p.SelectionSurfacePressed, unfilled, p.TextPrimary)
 	filledBg := rgbaComposite(fill, unfilled)
 	edge := holdEdgeColor(p, unfilled, filledBg, p.TextPrimary, whitePole, darkPole, extremePole)
 	return HoldColors{Fill: fill, Edge: edge}

@@ -17,9 +17,16 @@ import (
 )
 
 func TestActionMenuHoldEdgeContrast(t *testing.T) {
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		for _, highContrast := range []bool{false, true} {
-			o := theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}
+	cases := testkit.DarkMenuAppearances()
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			cases = append(cases, testkit.AppearanceCase{Name: fmt.Sprintf("%s/contrast=%t", mode, hc), Opts: theme.AppearanceOptions{Mode: mode, HighContrast: hc}})
+		}
+	}
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			o := tc.Opts
+			mode := o.Mode
 			a := theme.NewAppearance(o)
 			tok := a.Tokens()
 			custom := menu.MenuHighlight{
@@ -40,7 +47,7 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 					if pointer {
 						inputName = "pointer"
 					}
-					t.Run(fmt.Sprintf("%s/contrast=%t/%s/%s", mode, highContrast, row.name, inputName), func(t *testing.T) {
+					t.Run(row.name+"/"+inputName, func(t *testing.T) {
 						var state menu.ActionMenuState
 						h := testkit.New(t, func() {
 							menu.ActionMenu(&state, menu.ActionMenuOptions{
@@ -92,7 +99,7 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 							if mode == theme.AppearanceBlack {
 								wantDangerFill = tok.Status.Danger.SurfacePressed
 							}
-							if !testkit.RGBANear(
+							if theme.ContrastRatio(tok.Action.DangerText, wantDangerFill) >= theme.ContrastNormalText && !testkit.RGBANear(
 								color.RGBA{R: filledTop.R, G: filledTop.G, B: filledTop.B, A: 255},
 								color.RGBA{R: wantDangerFill.R, G: wantDangerFill.G, B: wantDangerFill.B, A: 255},
 								1,
@@ -169,7 +176,7 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 					})
 				}
 			}
-		}
+		})
 	}
 }
 
