@@ -64,11 +64,7 @@ func (m *readerBodyMount) mountNativeView() {
 	}
 
 	ui.Watch(wrapSig.Get, func(w, _ bool) {
-		// A host may have configured Native after first reading WrapCode.
-		if w != st.Native.WrapCode {
-			st.SetWrapCode(st.Native.WrapCode)
-		}
-		viewOpts.WrapCode = st.Native.WrapCode
+		viewOpts.WrapCode = w
 	})
 
 	streamSrc := ui.NewMemo(func() renderedSource {
@@ -235,7 +231,6 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 	}
 	m.mountedTheme = st.effectiveTheme
 	m.hasMountedTheme = true
-	viewOpts.WrapCode = st.wrapSignal().Peek()
 
 	readPaused, winHidden, reducedMotion := m.readPaused, m.winHidden, m.d.reducedMotion
 	var soft nativemd.Reveal

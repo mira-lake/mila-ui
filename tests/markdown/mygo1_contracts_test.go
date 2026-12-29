@@ -575,16 +575,39 @@ func TestNativeWrapBeforeMount(t *testing.T) {
 	show := ui.NewSignal(true)
 	_ = st.WrapCode()
 	st.Native.WrapCode = true
+	source := ui.NewSignal("```\n" + strings.Repeat("let x = 123; ", 120) + "\n```")
 	h := testkit.New(t, func() {
 		ui.Show(show.Get, func() {
-			markdownui.Reader(&st, ui.NewSignal("```\ncode\n```"), markdownui.ReaderOptions{Controls: true})
+			markdownui.Reader(&st, source, markdownui.ReaderOptions{Controls: true, Height: 220, Actions: func() {
+				if got := ui.Untrack(st.WrapCode); got != st.Native.WrapCode {
+					t.Errorf("header read wrap %v, native %v", got, st.Native.WrapCode)
+				}
+			}})
 		})
 	}, testkit.WithSize(500, 320))
-	h.Frame()
+	h.SetLocale("en")
+	check := func(want bool) {
+		t.Helper()
+		h.Frame()
+		h.Frame()
+		checked := h.MustAccessByRole(ui.RoleButton, "Wrap code lines").Checked
+		overflow := ui.Untrack(st.Scroll().MaxY)
+		if checked != want || (overflow > 0) != want {
+			t.Errorf("want wrap %v, checked %v, vertical overflow %v", want, checked, overflow)
+		}
+	}
+	check(true)
 	if !st.WrapCode() || !st.Native.WrapCode {
 		t.Error("first mount discarded native wrap")
 	}
+	h.MustClick("Wrap code lines")
+	check(false)
+	show.Set(false)
+	h.Frame()
+	show.Set(true)
+	check(false)
 	st.SetWrapCode(true)
+	check(true)
 	show.Set(false)
 	h.Frame()
 	st.Native.WrapCode = false
@@ -593,4 +616,5 @@ func TestNativeWrapBeforeMount(t *testing.T) {
 	if st.WrapCode() || st.Native.WrapCode {
 		t.Error("remount discarded native wrap")
 	}
+	check(false)
 }

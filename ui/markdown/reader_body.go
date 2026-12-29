@@ -166,6 +166,8 @@ type readerViewState struct {
 func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMount, readerThemeSnapshot) {
 	c, st, o := d.c, d.st, &d.o
 
+	// The host may have configured Native after first reading WrapCode.
+	st.wrapSignal().OwnedWrite().Set(st.Native.WrapCode)
 	_ = st.Scroll()
 	_ = st.viewSignal().OwnedWrite()
 
