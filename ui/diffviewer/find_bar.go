@@ -17,7 +17,14 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 		if bar != slot {
 			slot.Style(s.Width(s.Fill), s.MinWidth(0))
 		}
-		strip := codechrome.DiffFindBar(f, func() bool { return !v.config.Get().fit }, refocus, func() {
+		renderer := codechrome.PanelRenderer{Generation: func() uint64 {
+			ob := v.observed.Peek()
+			if !ob.currentText(v.d) {
+				return 0
+			}
+			return ob.gen
+		}}
+		strip := renderer.DiffFindBar(f, func() bool { return !v.config.Get().fit }, refocus, func() {
 			// The native placer owns the strip's bounds.
 			bar.Relayout()
 			v.d.Refresh()

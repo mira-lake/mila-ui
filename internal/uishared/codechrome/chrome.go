@@ -370,9 +370,9 @@ func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Eleme
 
 // DiffFindBar keeps the native bar's keyboard and replacement bindings
 // in a strip spanning both sides of a comparison.
-func DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool, relayout func()) ui.Element {
+func (p PanelRenderer) DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool, relayout func()) ui.Element {
 	panel := findStrip(false, docked)
-	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{docked: docked, relayout: relayout}, nil)
+	field := p.buildFindBar(panel, f, findLayout{docked: docked, relayout: relayout}, nil)
 	if refocus {
 		field.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}

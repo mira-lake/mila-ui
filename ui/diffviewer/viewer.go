@@ -106,6 +106,11 @@ type observation struct {
 	comparing, editable, empty, ignoreWhitespace bool
 }
 
+func (ob *observation) currentText(d *editor.DiffState) bool {
+	return ob.old == d.Old && ob.new == d.New &&
+		ob.oldVersion == d.Old.Version() && ob.newVersion == d.New.Version()
+}
+
 type viewer struct {
 	c              *ui.Context
 	d              *editor.DiffState

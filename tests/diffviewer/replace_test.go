@@ -76,3 +76,32 @@ func checkFindSelection(t *testing.T, reopen bool) {
 		t.Fatalf("fresh replace lost its query or replacement: %q", got)
 	}
 }
+
+func TestReplacePressExpiresOnTextChange(t *testing.T) {
+	for _, undo := range []bool{false, true} {
+		d := editor.DiffState{
+			Old:      editor.NewBuffer("old"),
+			New:      editor.NewBuffer("cat A"),
+			Editable: true,
+		}
+		if undo {
+			d.New.Edit(editor.Edit{End: 3, Text: "kitten"})
+		}
+		tt := replaceViewer(t, &d, nil, false)
+
+		p := buttonCenter(t, tt, "Replace all")
+		tt.Press(p, 0)
+		if undo {
+			d.New.Undo()
+		} else {
+			d.New.Reset("B cat cat")
+		}
+		tt.Frame()
+		want := d.New.String()
+		tt.Release(p)
+
+		if got := d.New.String(); got != want {
+			t.Errorf("undo=%v: stale press changed %q to %q", undo, want, got)
+		}
+	}
+}
