@@ -17,7 +17,11 @@ import (
 
 func TestMultiSelectDeleteFreezesItemsAcrossCompactAndSelectionChanges(t *testing.T) {
 	for _, entry := range []string{"toolbar", "row", "embedded"} {
-		for _, mutation := range []string{"compact-remap", "selection-shrink", "member-readonly", "member-removed"} {
+		mutations := []string{"compact-remap", "selection-shrink", "member-readonly", "member-removed"}
+		if entry == "row" {
+			mutations = append(mutations, "outside-selection")
+		}
+		for _, mutation := range mutations {
 			t.Run(entry+"/"+mutation, func(t *testing.T) {
 				childB := &filetree.FileNode{
 					ID: "b", Name: "b", Path: "/a/b", Directory: true, Loaded: true, Expanded: false,
@@ -60,7 +64,11 @@ func TestMultiSelectDeleteFreezesItemsAcrossCompactAndSelectionChanges(t *testin
 				case "toolbar":
 					clickControl(t, h, "File actions")
 				case "row":
-					if err := h.RightClick("c.go"); err != nil {
+					target := "c.go"
+					if mutation == "outside-selection" {
+						target = "d.go"
+					}
+					if err := h.RightClick(target); err != nil {
 						t.Fatal(err)
 					}
 				case "embedded":
@@ -110,6 +118,12 @@ func TestMultiSelectDeleteFreezesItemsAcrossCompactAndSelectionChanges(t *testin
 					t.Fatalf("expected 1 delete request after %s, got %+v", mutation, requests)
 				}
 				q := requests[0]
+				if mutation == "outside-selection" {
+					if q.Action != filetree.FileTreeDelete || q.Target.ID != "d" || len(q.Items) != 1 || q.Items[0] != q.Target {
+						t.Fatalf("delete outside selection = %+v", q)
+					}
+					return
+				}
 				if q.Action != filetree.FileTreeDelete || q.Target.ID != "c" ||
 					len(q.Items) != 2 || q.Items[0].ID != "a" || q.Items[1].ID != "c" {
 					t.Fatalf("multi-delete mutated targets after %s: target=%+v items=%+v", mutation, q.Target, q.Items)

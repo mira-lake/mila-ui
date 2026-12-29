@@ -9,6 +9,25 @@ import (
 	"github.com/mira-lake/mila-ui/ui/filetree"
 )
 
+func TestFileTreeSamePathAcrossRoots(t *testing.T) {
+	a := &filetree.FileNode{ID: "readme", Name: "Alpha", Path: "README", Ref: filetree.FileRef{Root: "/alpha"}}
+	b := &filetree.FileNode{ID: "readme", Name: "Beta", Path: "README", Ref: filetree.FileRef{Root: "/beta"}}
+	st := filetree.State{Nodes: []*filetree.FileNode{a, b}}
+	want := []filetree.Item{
+		{ID: "readme", Ref: filetree.FileRef{Root: "/alpha", Path: "README"}},
+		{ID: "readme", Ref: filetree.FileRef{Root: "/beta", Path: "README"}},
+	}
+	if got := st.Item(b); got != want[1] {
+		t.Fatalf("second item = %#v, want %#v", got, want[1])
+	}
+	h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{Multiple: true}) }, testkit.WithSize(440, 320))
+	clickControl(t, h, "Alpha")
+	clickWith(t, h, ui.Cmd, "Beta")
+	if got := st.Selection(); !slices.Equal(got, want) {
+		t.Fatalf("selection = %#v, want %#v", got, want)
+	}
+}
+
 func TestFileTreeSelectionAcrossSourcesFilterAndRemount(t *testing.T) {
 	ten := &filetree.FileNode{ID: "part", Name: "part10.go", Path: "/part.go"}
 	two := &filetree.FileNode{ID: "part", Name: "part2.go", Path: "/part.go", Ref: filetree.FileRef{Source: "mounted"}}
