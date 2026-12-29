@@ -57,3 +57,26 @@ func TestHostNormalizesAnswer(t *testing.T) {
 		})
 	}
 }
+
+func TestEditBeforeReenabledCardPaints(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	locked := ui.NewSignal(false)
+	var c *ui.Context
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		approval.Card(&st, approval.Options{Name: prop.Str("Review"), Questions: []approval.Question{{Header: "Notes"}}}).Disabled(locked.Get)
+	}, testkit.WithReduceMotion(true))
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Notes")))
+	h.Type("base")
+	client := h.TextInputState().Client
+	locked.Set(true)
+	h.Frame()
+	locked.Set(false)
+	// ClickAt drains posted work before its first paint.
+	c.Post(func() { client.ReplaceText(nil, "X") })
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Notes")))
+	if got, visible := st.Answer(0), h.MustAccessByRole(ui.RoleTextField, "Notes").Value; got != "baseX" || visible != got {
+		t.Fatalf("answer=%q editor=%q, want baseX", got, visible)
+	}
+}

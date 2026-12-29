@@ -67,11 +67,11 @@ func Card(state *State, options Options) ui.Element {
 	)
 	tokens := paintutil.ObserveTheme(root)
 	gate := overlay.TrackAvailability(root, nil, nil)
-	probe := paintutil.DisabledProbe(root)
+	_, disabledNow := mount.ObserveHostDisabled(root)
 	blocked := func(keyboard bool) bool {
 		a := gate.Peek()
 		// A pointer press may itself activate the window.
-		return !*alive || a.Hidden || a.Disabled || (keyboard && a.Inactive) || mount.DisabledSync(root, probe)
+		return !*alive || a.Hidden || disabledNow() || (keyboard && a.Inactive)
 	}
 	ime := &imeTracker{blocked: blocked}
 	readers.WatchBool(func() bool {
