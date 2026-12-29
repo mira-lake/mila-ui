@@ -44,6 +44,7 @@ func TestBranchRowSkipsKeyMachineAndPrepare(t *testing.T) {
 				menu:     &menu,
 				disabled: disabled,
 				branch:   &ui.MenuParts{},
+				target:   &menuTarget{},
 			})
 		})
 	}, 320, 120)
