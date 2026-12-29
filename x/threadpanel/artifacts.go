@@ -671,6 +671,9 @@ func renderVersionPicker(state *ArtifactsState, item Artifact, activeID string, 
 				return
 			}
 			setSelectedVersion(state, item, chosen, o.OnSelectVersion)
+			if rev, idx, _, ok := activeRevisionAt(state, item); ok {
+				selection.Set(revisionSelectID(rev, idx))
+			}
 		},
 	}).Key(threadPanelSafeKey("art-ver-", itemID)).Style(s.NoShrink(true))
 }

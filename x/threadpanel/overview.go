@@ -570,6 +570,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 						defer state.Refresh()
 						if o.OnParentChange != nil {
 							o.OnParentChange(state.Parent)
+							choice.Set(state.Parent)
 						}
 					},
 				})
@@ -602,6 +603,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 							defer state.Refresh()
 							if o.OnNotifyChange != nil {
 								o.OnNotifyChange(state.Notify)
+								choice.Set(state.Notify)
 							}
 						},
 					})
@@ -660,6 +662,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 						defer state.Refresh()
 						if o.OnBaseChange != nil {
 							o.OnBaseChange(state.Base)
+							choice.Set(state.Base)
 						}
 					},
 				}).Style(s.Font(monoFont))

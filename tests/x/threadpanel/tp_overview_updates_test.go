@@ -438,3 +438,56 @@ func TestOverviewLiveVersionMapReplacement(t *testing.T) {
 		t.Fatal("stale version after replacement", tt.Texts())
 	}
 }
+
+func TestOverviewRejectedChoicesCanBeRetried(t *testing.T) {
+	for _, name := range []string{"Parent", "Notify parent", "Comparison base"} {
+		t.Run(name, func(t *testing.T) {
+			var state threadpanel.OverviewState
+			choices := []threadpanel.OverviewSelectOption{{ID: "a", Label: "Accepted"}, {ID: "b", Label: "Rejected"}}
+			data := &threadpanel.OverviewData{ParentOptions: choices, NotifyOptions: choices, BaseOptions: choices}
+			calls := 0
+			reject := func(string) { calls++; state.Parent, state.Notify, state.Base = "a", "a", "a"; state.Refresh() }
+			tt := mountedOverview(t, &state, ui.NewSignal(data), threadpanel.OverviewOptions{OnParentChange: reject, OnNotifyChange: reject, OnBaseChange: reject})
+			for range 2 {
+				role := ui.RoleComboBox
+				if name == "Notify parent" {
+					role = ui.RolePopUpButton
+				}
+				trigger, ok := tt.AccessByRole(role, name)
+				if !ok {
+					t.Fatal("missing picker")
+				}
+				tt.ClickAt(trigger.Bounds.Center())
+				tt.Frame()
+				if err := tt.Click("Rejected"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			if calls != 2 {
+				t.Fatalf("callbacks=%d", calls)
+			}
+		})
+	}
+}
+
+func TestArtifactsRejectedVersionCanBeRetried(t *testing.T) {
+	data := sampleArtifactsData()
+	state := &threadpanel.ArtifactsState{SelectedID: "doc-1", SelectedVersions: map[string]string{"doc-1": "2"}}
+	calls := 0
+	opts := threadpanel.ArtifactsOptions{Width: 760, OnSelectVersion: func(id, rev string) { calls++; state.SelectedVersions[id] = "2"; state.Refresh() }}
+	tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 760, 680, "en")
+	for range 2 {
+		if err := tt.Click("Version"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click("v1"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	if calls != 2 {
+		t.Fatalf("callbacks=%d", calls)
+	}
+}
