@@ -751,3 +751,31 @@ func TestSliderEndRepairsOutOfRangeValue(t *testing.T) {
 		t.Fatalf("End left %g", value.Peek())
 	}
 }
+
+func TestSliderReleaseAfterTrackResize(t *testing.T) {
+	for _, kind := range []string{"single", "range"} {
+		t.Run(kind, func(t *testing.T) {
+			value, high := ui.NewSignal(50.), ui.NewSignal(90.)
+			var control ui.Element
+			h := testkit.New(t, func() {
+				o := slider.Options{Step: 1}
+				if kind == "single" {
+					control = slider.Slider(value, 0, 100, o)
+				} else {
+					control = slider.RangeSlider(value, high, 0, 100, o)
+				}
+			}, testkit.WithSize(320, 120))
+			b := control.LayoutBounds()
+			h.Press(b.Center(), 0)
+			h.Resize(480, 120)
+			h.Frame()
+			if control.LayoutBounds().W == b.W {
+				t.Fatal("track width did not change")
+			}
+			h.Release(b.Center())
+			if value.Peek() != 50 || high.Peek() != 90 {
+				t.Fatalf("stationary release changed values to %g, %g", value.Peek(), high.Peek())
+			}
+		})
+	}
+}

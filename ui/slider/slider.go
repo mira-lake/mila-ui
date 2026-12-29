@@ -167,14 +167,20 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			control.Repaint()
 		})
 
+		var pressedTrack trackGeometry
 		applyPointer := func(ev ui.PointerEvent) {
 			w, inset := control.LayoutBounds().W, curInset()
+			track := trackGeometry{w, inset, rtlReader.Peek()}
+			if !pressedTrack.accepts(ev.Kind == ui.PointerPress, track) {
+				retireDrag()
+				return
+			}
 			if w <= 2*inset || (ev.Kind != ui.PointerPress && hasLastOwnWrite && !slidercore.SameFloat(valSig.Peek(), lastOwnWrite)) {
 				retireDrag()
 				return
 			}
 			lx, _, _ := sliderface.PointerLocal(control, ev)
-			applyUserValue(valueAtTrackX(lx, w, inset, rtlReader.Peek(), minVal, maxVal, o.Step))
+			applyUserValue(valueAtTrackX(lx, w, inset, track.rtl, minVal, maxVal, o.Step))
 		}
 		markSelfPress := watchOtherPress(control, func() {
 			if activeDrag {

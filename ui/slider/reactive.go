@@ -12,6 +12,20 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
 )
 
+// A change of track coordinates invalidates the pointer grab. Otherwise a
+// stationary release can write a new value after the host resizes.
+type trackGeometry struct {
+	width, inset float32
+	rtl          bool
+}
+
+func (g *trackGeometry) accepts(press bool, next trackGeometry) bool {
+	if press {
+		*g = next
+	}
+	return *g == next
+}
+
 func isSliderKey(k ui.Key, mods ui.Modifiers) bool {
 	if mods != 0 {
 		return false
