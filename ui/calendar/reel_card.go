@@ -355,7 +355,8 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		specs := make([]calendarcore.ReelColSpec, len(specsSlice))
 		copy(specs, specsSlice)
 
-		if consChanged && !unavailable && !readOnly {
+		// DisabledDate may depend on signals read only for the held slot.
+		if (consChanged || cons.DisabledDate != nil) && !unavailable && !readOnly {
 			for i := range specs {
 				if i >= calendarcore.MaxReelColumns {
 					break
