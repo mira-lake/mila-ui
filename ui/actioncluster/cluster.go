@@ -94,15 +94,16 @@ type rawItemsSnap struct {
 // source while the cluster is closed and settled.
 func newClusterItems(open, active *ui.Signal[bool], source func() []Item, capLimit *ui.Memo[int]) *ui.Memo[*preparedItems] {
 	var nextRev uint64
-	rawMemo := ui.NewMemoFunc(func() rawItemsSnap {
+	// A first async read can suspend. Publish only completed samples so
+	// the overlay and its dismissal handlers still mount with no items.
+	rawSig := ui.NewSignalFunc(rawItemsSnap{}, func(a, b rawItemsSnap) bool { return a.rev == b.rev }).OwnedWrite()
+	readers.WatchFunc(func() rawItemsSnap {
 		if !open.Get() && !active.Get() {
 			return rawItemsSnap{}
 		}
 		nextRev++
 		return rawItemsSnap{items: source(), rev: nextRev}
-	}, func(a, b rawItemsSnap) bool {
-		return a.rev == 0 && b.rev == 0
-	})
+	}, func(next, _ rawItemsSnap) { rawSig.Set(next) }, nil)
 
 	var lastPrepared *preparedItems
 	var lastRev uint64
@@ -112,7 +113,7 @@ func newClusterItems(open, active *ui.Signal[bool], source func() []Item, capLim
 			lastPrepared, lastRev, lastUsedLen = nil, 0, 0
 			return &emptyPreparedItems
 		}
-		snap := rawMemo.Get()
+		snap := rawSig.Get()
 		raw := snap.items
 		if limit := capLimit.Get(); limit > 0 && len(raw) > limit {
 			raw = raw[:limit]
@@ -197,7 +198,6 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition, layout *cluste
 					return
 				}
 				ctrl.resetHover()
-				ctrl.st.returnFocus = false
 				ctrl.st.motion.SnapIDs(false, layout.placedIDsPeek())
 				tr.animating.Set(false)
 				tr.active.Set(false)
@@ -260,7 +260,6 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 	if unavailable {
 		a.pressed.Set(false)
 		st.focusFirst = false
-		st.returnFocus = false
 		if isOpen {
 			ctrl.open.Set(false)
 			isOpen = false
@@ -283,14 +282,8 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 	if a.trigger.Valid() {
 		a.trigger.TabStop(!isOpen)
 	}
-	if !isOpen && !unavailable && ctrl.inKeepOpenCallback && ctrl.focusedButton().Valid() {
-		st.returnFocus = true
-	}
-	if st.returnFocus && !isOpen {
-		st.returnFocus = false
-		if a.trigger.Valid() {
-			a.trigger.Focus()
-		}
+	if !isOpen {
+		st.focusFirst = false
 	}
 
 	canAnimate := avail.CanAnimate() || (avail.Disabled && !disabledNow && (avail.InView || avail.BeforeLayout) && !avail.IgnoreInput && !avail.Hidden && !avail.Inactive)
@@ -320,10 +313,18 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 				return
 			}
 			if st.focusFirst {
-				st.focusFirst = false
-				if idx := ctrl.firstSelectableIndex(ctrl.items.Peek().items); idx >= 0 {
-					ctrl.focusItemAt(idx)
+				// Keep the keyboard request only while the initial list
+				// is pending and focus remains on the trigger or close button.
+				if !ui.Untrack(a.trigger.Focused) && !(ctrl.closeBtn.Valid() && ui.Untrack(ctrl.closeBtn.Focused)) {
+					st.focusFirst = false
 					return
+				}
+				if items := ctrl.items.Peek(); items.sourceRev != 0 {
+					st.focusFirst = false
+					if idx := ctrl.firstSelectableIndex(items.items); idx >= 0 {
+						ctrl.focusItemAt(idx)
+						return
+					}
 				}
 			}
 			// Keep keyboard focus off the AccessHidden underlying trigger once the

@@ -13,19 +13,18 @@ import (
 // One control belongs to one trigger mount. Only the currently open menu
 // contributes focus targets, removed by its row and branch cleanups.
 type clusterControl struct {
-	alive              bool
-	open               *ui.Signal[bool]
-	st                 clusterState
-	anchor             clusterAnchor
-	items              *ui.Memo[*preparedItems]
-	layout             *clusterLayout
-	closeBtn           ui.Element
-	buttons            map[string]ui.Element
-	hoverOpen          bool
-	openedByHover      *ui.Signal[bool]
-	suppressCloseTip   *ui.Signal[bool]
-	inKeepOpenCallback bool
-	onSelect           func(string)
+	alive            bool
+	open             *ui.Signal[bool]
+	st               clusterState
+	anchor           clusterAnchor
+	items            *ui.Memo[*preparedItems]
+	layout           *clusterLayout
+	closeBtn         ui.Element
+	buttons          map[string]ui.Element
+	hoverOpen        bool
+	openedByHover    *ui.Signal[bool]
+	suppressCloseTip *ui.Signal[bool]
+	onSelect         func(string)
 }
 
 func (ctrl *clusterControl) placedCountPeek() int {
@@ -101,7 +100,7 @@ func (ctrl *clusterControl) syncHoverLeave() {
 }
 
 func (ctrl *clusterControl) canDwell() bool {
-	return ctrl.alive && ctrl.hoverEnabledNow() && !ctrl.st.hoverSuppress && !ctrl.open.Peek() && ctrl.st.hostHovered
+	return ctrl.alive && ctrl.hoverEnabledNow() && !ctrl.st.triggerPressed && !ctrl.st.hoverSuppress && !ctrl.open.Peek() && ctrl.st.hostHovered
 }
 
 func (ctrl *clusterControl) hoverTrigger(in bool) {
@@ -152,25 +151,35 @@ func (ctrl *clusterControl) toggle() {
 	ctrl.open.Set(next)
 }
 
+func (ctrl *clusterControl) ownsFocus() bool {
+	return ctrl.anchor.trigger.Valid() && ui.Untrack(ctrl.anchor.trigger.Focused) || ctrl.focusedButton().Valid()
+}
+
+func (ctrl *clusterControl) restoreFocus(owned bool) {
+	if !owned || !ctrl.alive || ctrl.open.Peek() || ctrl.triggerDisabled() {
+		return
+	}
+	// A callback may flush the close, disposing the focused item, or it
+	// may have deliberately handed focus to another control.
+	c := ui.Current()
+	if !ctrl.ownsFocus() && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
+		return
+	}
+	ctrl.anchor.trigger.TabStop(true)
+	ctrl.anchor.trigger.Focus()
+}
+
 func (ctrl *clusterControl) dismiss(returnFocus bool) {
+	owned := returnFocus && ctrl.ownsFocus()
 	ctrl.st.leaveGrace.Reset()
 	ctrl.setHoverOwner(false)
-	if ctrl.open.Peek() {
-		ctrl.open.Set(false)
-	}
-	if returnFocus && ctrl.anchor.trigger.Valid() {
-		ctrl.st.returnFocus = true
-	}
+	ctrl.open.Set(false)
+	ctrl.restoreFocus(owned)
 }
 
 func (ctrl *clusterControl) escape() {
-	ctrl.dismiss(true)
-	ctrl.st.returnFocus = false
 	ctrl.armHoverSuppress()
-	if ctrl.anchor.trigger.Valid() {
-		ctrl.anchor.trigger.TabStop(true)
-		ctrl.anchor.trigger.Focus()
-	}
+	ctrl.dismiss(true)
 }
 
 // Floating actions are outside the trigger's disabled subtree. Check it
@@ -180,7 +189,6 @@ func (ctrl *clusterControl) checkOpenTrigger() bool {
 		return false
 	}
 	if ctrl.triggerDisabled() {
-		ctrl.st.returnFocus = false
 		ctrl.dismiss(false)
 		return false
 	}
@@ -397,21 +405,10 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 		idx >= ctrl.placedCountPeek() || ctrl.buttons[key] != btn || !btn.Valid() {
 		return
 	}
-	focusedBefore := ctrl.focusedButton()
+	owned := ctrl.ownsFocus()
 	if !it.KeepOpen {
-		// A shortcut from outside the menu can leave focus on the trigger.
-		if !focusedBefore.Valid() && ui.Untrack(ctrl.anchor.trigger.Focused) {
-			focusedBefore = ctrl.anchor.trigger
-		}
-		ctrl.setHoverOwner(false)
-		ctrl.st.leaveGrace.Reset()
 		ctrl.armHoverSuppress()
-		// Queue focus before closing. A selection can reopen synchronously.
-		ctrl.st.returnFocus = true
-		ctrl.open.Set(false)
-	} else {
-		ctrl.inKeepOpenCallback = true
-		defer func() { ctrl.inKeepOpenCallback = false }()
+		ctrl.dismiss(false)
 	}
 	if ctrl.onSelect != nil {
 		ctrl.onSelect(it.ID)
@@ -419,14 +416,10 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 	if it.OnAction != nil {
 		it.OnAction()
 	}
-	if ctrl.open.Peek() || (!it.KeepOpen && focusedBefore.Valid() && !ui.Untrack(focusedBefore.Focused)) {
-		ctrl.st.returnFocus = false
-	} else if it.KeepOpen && ctrl.alive && focusedBefore.Valid() && ui.Untrack(focusedBefore.Focused) {
+	if it.KeepOpen && ctrl.alive && !ctrl.open.Peek() {
 		ctrl.setHoverOwner(false)
 		ctrl.st.leaveGrace.Reset()
 		ctrl.armHoverSuppress()
-		if !ctrl.triggerDisabled() && ctrl.anchor.trigger.Valid() {
-			ctrl.st.returnFocus = true
-		}
 	}
+	ctrl.restoreFocus(owned)
 }

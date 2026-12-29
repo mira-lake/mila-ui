@@ -270,6 +270,14 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 		}, look.tipTokens)
 
 		bindTriggerClick(trigger, a, func() { ctrl.toggle() })
+		if ctrl.hoverOpen {
+			trigger.OnPress(func(down bool) {
+				ctrl.st.triggerPressed = down
+				if down {
+					ctrl.st.hoverDwell.Reset()
+				}
+			})
+		}
 		trigger.OnKey(func(k ui.KeyEvent) bool {
 			return ctrl.triggerKey(k)
 		})

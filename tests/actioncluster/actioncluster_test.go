@@ -1582,3 +1582,22 @@ func TestClusterLineUpVerticalArrowsFollowVisualDirection(t *testing.T) {
 		}
 	})
 }
+
+func TestPendingItemsAllowEscape(t *testing.T) {
+	open := ui.NewSignal(false)
+	var trigger ui.Element
+	h := testkit.New(t, func() {
+		items, _ := ui.NewAsyncSource[[]actioncluster.Item]()
+		ui.Box().Style(fillCenter()).Children(func() { trigger = actioncluster.Cluster(open, items, actioncluster.Options{}) })
+	}, testkit.WithSize(460, 360), testkit.WithReduceMotion(true))
+	trigger.Focus()
+	h.Key(0, ui.KeyDown)
+	h.Frame()
+	if !open.Peek() {
+		t.Fatal("trigger did not open")
+	}
+	h.Key(0, ui.KeyEscape)
+	if open.Peek() {
+		t.Fatal("escape did not close")
+	}
+}

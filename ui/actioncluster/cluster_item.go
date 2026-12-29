@@ -45,9 +45,6 @@ func (ctrl *clusterControl) mountItem(key string, tr *clusterTransition, look *c
 			if !ctrl.focusedButton().Valid() {
 				ctrl.focusFallbackInsideOverlay(ctrl.items.Peek().items, layout.snap.Peek().placedCount())
 			}
-		} else if ctrl.inKeepOpenCallback && !ctrl.triggerDisabled() && ctrl.anchor.trigger.Valid() {
-			ctrl.anchor.trigger.TabStop(true)
-			ctrl.anchor.trigger.Focus()
 		}
 	})
 

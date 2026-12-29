@@ -62,7 +62,7 @@ func TestClusterDelayedItemPress(t *testing.T) {
 }
 
 func TestClusterSelectionRespectsCallbackFocus(t *testing.T) {
-	for _, via := range []string{"select", "action", "shortcut", "flush"} {
+	for _, via := range []string{"select", "action", "shortcut", "flush", "focus-then-flush"} {
 		t.Run(via, func(t *testing.T) {
 			open := ui.NewSignal(true)
 			var other ui.Element
@@ -80,6 +80,9 @@ func TestClusterSelectionRespectsCallbackFocus(t *testing.T) {
 								ui.Flush()
 							}
 							other.Focus()
+							if via == "focus-then-flush" {
+								ui.Flush()
+							}
 						}
 					}
 					actioncluster.Cluster(open, []actioncluster.Item{item}, opts)
@@ -207,5 +210,155 @@ func TestClusterStatusFollowsDirection(t *testing.T) {
 		if !ok || dot.Contains(badge.Center()) {
 			t.Errorf("badge at %v, want clear of %v", badge, dot)
 		}
+	}
+}
+
+func TestEscapeKeepsTextFocus(t *testing.T) {
+	for _, hover := range []bool{false, true} {
+		t.Run(fmt.Sprintf("hover=%v", hover), func(t *testing.T) {
+			open := ui.NewSignal(false)
+			draft := ui.NewSignal("")
+			h := testkit.New(t, func() {
+				ui.Column().Style(fillCenter()).Children(func() {
+					ui.TextInput(draft).Label("Draft")
+					actioncluster.Cluster(open, []actioncluster.Item{{ID: "run", Label: "Run"}}, actioncluster.Options{Label: prop.Str("Actions"), HoverOpen: hover})
+				})
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+			h.MustFocus("Draft")
+			if hover {
+				h.MoveTo(h.MustFind("Actions").Center())
+			} else {
+				open.Set(true)
+			}
+			h.Advance(220 * time.Millisecond)
+			if !open.Peek() {
+				t.Fatal("did not open")
+			}
+			h.Key(0, ui.KeyEscape)
+			h.Type("x")
+			if open.Peek() || draft.Peek() != "x" {
+				t.Fatalf("open=%t draft=%q", open.Peek(), draft.Peek())
+			}
+		})
+	}
+}
+
+func TestHeldTriggerPreemptsHover(t *testing.T) {
+	for _, via := range []string{"pointer", "space", "space-first"} {
+		t.Run(via, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Box().Style(fillCenter()).Children(func() {
+					actioncluster.Cluster(open, []actioncluster.Item{{ID: "run", Label: "Run"}}, actioncluster.Options{Label: prop.Str("Actions"), HoverOpen: true})
+				})
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+			h.MustFocus("Actions")
+			p := h.MustAccessByRole(ui.RoleMenuButton, "Actions").Bounds.Center()
+			if via == "space-first" {
+				h.KeyPress(0, ui.KeySpace)
+			}
+			h.MoveTo(p)
+			h.Advance(60 * time.Millisecond)
+			if via == "space" {
+				h.KeyPress(0, ui.KeySpace)
+			} else if via == "pointer" {
+				h.Press(p, 0)
+			}
+			h.Advance(140 * time.Millisecond)
+			if open.Peek() {
+				t.Fatal("opened before release")
+			}
+			if via != "pointer" {
+				h.KeyRelease(0, ui.KeySpace)
+			} else {
+				h.Release(p)
+			}
+			if !open.Peek() {
+				t.Fatal("release did not open")
+			}
+		})
+	}
+}
+
+func TestClusterFlushWithoutFocusTransfer(t *testing.T) {
+	for _, from := range []string{"item", "trigger", "keep"} {
+		t.Run(from, func(t *testing.T) {
+			open := ui.NewSignal(true)
+			var trigger ui.Element
+			calls := 0
+			h := testkit.New(t, func() {
+				ui.Row().Style(fillCenter()).Children(func() {
+					ui.Button("Other")
+					trigger = actioncluster.Cluster(open, []actioncluster.Item{{ID: "run", Label: "Run", Shortcut: "a", KeepOpen: from == "keep", OnAction: func() {
+						calls++
+						if from == "keep" {
+							open.Set(false)
+						}
+						ui.Flush()
+					}}}, actioncluster.Options{Label: prop.Str("Actions")})
+				})
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+			h.Frame()
+			if from == "trigger" {
+				trigger.Focus()
+				h.Key(0, ui.KeyA)
+			} else {
+				h.MustFocus("Run")
+				h.Key(0, ui.KeyEnter)
+			}
+			h.Frame()
+			if calls != 1 || open.Peek() || !trigger.Focused() {
+				t.Fatalf("calls=%d open=%v focus=%v", calls, open.Peek(), trigger.Focused())
+			}
+			h.MustFocus("Other")
+			h.Resize(520, 400)
+			h.SettleFrames(3)
+			if !h.Focused("Other") {
+				t.Fatal("later resize took external focus")
+			}
+		})
+	}
+}
+
+func TestKeyboardOpenWaitsForActions(t *testing.T) {
+	for _, via := range []string{"resolve", "move", "close"} {
+		t.Run(via, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			var src *ui.AsyncSource[[]actioncluster.Item]
+			var trigger ui.Element
+			h := testkit.New(t, func() {
+				items, source := ui.NewAsyncSource[[]actioncluster.Item]()
+				src = source
+				ui.Row().Style(fillCenter()).Children(func() {
+					ui.Button("Other")
+					trigger = actioncluster.Cluster(open, items, actioncluster.Options{Label: prop.Str("Actions")})
+				})
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+			trigger.Focus()
+			h.Key(0, ui.KeyDown)
+			h.SettleFrames(2)
+			switch via {
+			case "move":
+				h.MustFocus("Other")
+			case "close":
+				h.Key(0, ui.KeyEscape)
+			}
+			src.Resolve([]actioncluster.Item{{ID: "off", Label: "Disabled", Disabled: true}, {ID: "run", Label: "Run"}})
+			h.SettleFrames(3)
+			switch via {
+			case "resolve":
+				if !h.Focused("Run") {
+					t.Fatal("first available action did not receive focus")
+				}
+			case "move":
+				if !h.Focused("Other") {
+					t.Fatal("late items took external focus")
+				}
+			case "close":
+				if open.Peek() || !trigger.Focused() {
+					t.Fatal("late items reopened or took focus")
+				}
+			}
+		})
 	}
 }
