@@ -848,7 +848,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		// inner DynamicOn refreshes opaque builder closures on item updates
 		// (preserving focus path across in-place rebuilds via MyGo DynamicOn).
 		ui.Show(func() bool { return readItem().Actions != nil }, func() {
-			actions := bindSlot(ui.Row().
+			actions := bindDimming(ui.Row().
 				Style(
 					s.Shrink(0),
 					s.Justify(s.End),
@@ -860,6 +860,25 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					actRevSig := ui.NewSignal(ui.Untrack(readSlotRev) + 1).OwnedWrite()
 					deferredSig := ui.NewSignal(uint64(0)).OwnedWrite()
 
+					// The old subtree retains the focus path until the list has moved.
+					// Block activation during that interval without moving focus on key down.
+					pending := func() bool { return deferredSig.Get() != 0 }
+					actions.AccessDisabled(pending).OnKey(func(k ui.KeyEvent) bool {
+						return deferredSig.Peek() != 0 && (k.Key == ui.KeySpace || k.Key == ui.KeyEnter)
+					})
+					var pointerDown bool
+					ui.Untrack(c.KeysDown)
+					interrupt := ui.NewSignal(false).OwnedWrite()
+					actions.Disabled(func() bool { return childDisabled() || pending() && interrupt.Get() })
+					mount.ObserveInput(actions, func(ev ui.InputEvent) {
+						switch ev.Kind {
+						case ui.InputPointerDown, ui.InputPointerUp:
+							pointerDown = ev.Kind == ui.InputPointerDown
+							if deferredSig.Peek() != 0 {
+								interrupt.Set(true)
+							}
+						}
+					})
 					id := readers.UntrackValue(readItem).ID
 					focusedAt := -1
 					ui.Watch(actions.FocusWithin, func(focused, _ bool) {
@@ -915,6 +934,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 							moved := pos != focusedAt
 							focusedAt = pos
 							if moved || deferredSig.Peek() != 0 {
+								interrupt.Set(pointerDown || c.KeyDown(ui.KeySpace))
 								deferredSig.Set(next)
 								return
 							}
@@ -938,6 +958,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						}
 					})
 				} else if fn := readers.UntrackValue(readItem).Actions; fn != nil {
+					actions.Disabled(childDisabled)
 					fn()
 				}
 			})

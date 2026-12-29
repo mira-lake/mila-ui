@@ -325,3 +325,61 @@ func TestDisabledRowAfterHostRecovery(t *testing.T) {
 		t.Fatal("disabled action ran during host recovery")
 	}
 }
+
+func TestReorderedActionAfterReplacement(t *testing.T) {
+	for _, gesture := range []string{"space", "enter", "held space", "held pointer", "click"} {
+		t.Run(gesture, func(t *testing.T) {
+			var state list.State
+			acted := 0
+			alpha := func(version int) list.Item {
+				return list.Item{ID: "a", Title: "Alpha", Actions: func() { ui.Button("Run").OnClick(func() { acted = version }) }}
+			}
+			beta := list.Item{ID: "b", Title: "Beta"}
+			items := ui.NewSignalFunc([]list.Item{alpha(1), beta}, nil)
+			h := testkit.New(t, func() {
+				list.List(&state, items, list.Options{ActionsWidth: 100}).Style(s.Width(400))
+			}, testkit.WithSize(420, 120))
+			h.MustClick("Run")
+			if acted != 1 {
+				t.Fatal("initial action failed")
+			}
+			p := h.MustAccessByRole(ui.RoleButton, "Run").Bounds.Center()
+			switch gesture {
+			case "held pointer":
+				h.Press(p, 0)
+			case "held space":
+				h.KeyPress(0, ui.KeySpace)
+			}
+			acted = 0
+			items.Set([]list.Item{beta, alpha(2)})
+			ui.Flush()
+			if !h.MustAccessByRole(ui.RoleButton, "Run").Disabled {
+				t.Error("stale action is accessible")
+			}
+			switch gesture {
+			case "held pointer":
+				h.Release(p)
+			case "held space":
+				h.KeyRelease(0, ui.KeySpace)
+			case "click":
+				h.ClickAt(p)
+			case "enter":
+				h.Key(0, ui.KeyEnter)
+			case "space":
+				h.Key(0, ui.KeySpace)
+			}
+			if acted == 1 {
+				t.Fatal("replaced action ran")
+			}
+			h.SettleFrames(3)
+			if gesture == "space" || gesture == "enter" {
+				h.Key(0, ui.KeySpace)
+			} else {
+				h.MustClick("Run")
+			}
+			if acted != 2 {
+				t.Fatal("replacement did not retain focus")
+			}
+		})
+	}
+}
