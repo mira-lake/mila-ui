@@ -239,6 +239,17 @@ func (s *inlinePillState) ensureLayout(
 	return s.rects
 }
 
+func paragraphSpanRange(spans []composercore.ProjectedSpan, spanCursor, paraByteStart, paraByteEnd int) (int, int) {
+	for spanCursor < len(spans) && spans[spanCursor].PillDisplayByteEnd <= paraByteStart {
+		spanCursor++
+	}
+	firstSpan := spanCursor
+	for spanCursor < len(spans) && spans[spanCursor].PillDisplayByteStart < paraByteEnd {
+		spanCursor++
+	}
+	return firstSpan, spanCursor
+}
+
 func (s *inlinePillState) computeInlinePillRects(
 	dst []inlinePillRect,
 	first, last int,
@@ -265,13 +276,8 @@ func (s *inlinePillState) computeInlinePillRects(
 			paraByteEnd = paraByteStart + relNL
 		}
 
-		for spanCursor < len(spans) && spans[spanCursor].PillDisplayByteEnd <= paraByteStart {
-			spanCursor++
-		}
-		firstSpan := spanCursor
-		for spanCursor < len(spans) && spans[spanCursor].PillDisplayByteStart < paraByteEnd {
-			spanCursor++
-		}
+		var firstSpan int
+		firstSpan, spanCursor = paragraphSpanRange(spans, spanCursor, paraByteStart, paraByteEnd)
 
 		if paraIdx >= first {
 			paraTop := lines.Top(paraIdx)

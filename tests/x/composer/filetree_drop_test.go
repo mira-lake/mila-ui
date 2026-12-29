@@ -466,3 +466,74 @@ func TestFileTreeReleasePosition(t *testing.T) {
 		t.Fatalf("redo %q", state.Text)
 	}
 }
+
+func TestDropEdges(t *testing.T) {
+	for _, op := range []string{"verbatim", "empty", "selection", "pill", "scrolled"} {
+		t.Run(op, func(t *testing.T) {
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			tree := filetree.State{Nodes: []*filetree.FileNode{{ID: "file", Name: "main.go", Path: "src/main.go"}}}
+			var ed *ui.TextAreaElement
+			tt := testkit.NewToolbar(t, 720, 420, false, func() {
+				ui.Row().Style(s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(200)).Children(func() {
+						filetree.FileTree(&tree, filetree.Options{Height: 180, ReadOnly: prop.True, AllowExternalDrag: prop.True})
+					})
+					ui.Column().Style(s.Grow(1)).Children(func() {
+						composer.Composer(state, composer.Options{VerbatimWrap: prop.True, OnEditor: func(e *ui.TextAreaElement) { ed = e }})
+					})
+				})
+			})
+			switch op {
+			case "verbatim":
+				state.ReplaceDraft("[[original]] tail")
+			case "selection":
+				state.ReplaceDraft("abc def")
+			case "pill":
+				state.ReplaceDraftWithReferences("@x tail", []composer.Reference{sessionRef("X", 0)})
+			case "scrolled":
+				state.ReplaceDraft(strings.Repeat("line\n", 36) + "tail")
+			}
+			tt.Frame()
+			tt.MustFocus("Message composer")
+			tt.Key(ui.Cmd, ui.KeyEnd)
+			if op == "selection" {
+				ed.SetTextSelection(4, 7)
+			}
+			tt.Frame()
+			from, _ := tt.Find("main.go")
+			to := ed.Bounds()
+			x := to.X + 16
+			y := to.Y + 9
+			if op == "scrolled" {
+				x = to.X + 1
+				y = to.Y + to.H - 8
+			}
+			dragFileRow(tt, from, ui.Rect{X: x, Y: y})
+			text := state.Text
+			if !strings.Contains(text, "@main.go") {
+				t.Fatalf("no file in %q", text)
+			}
+			switch op {
+			case "verbatim":
+				if !strings.Contains(text, "[[original]]") {
+					t.Fatalf("split verbatim: %q", text)
+				}
+			case "empty":
+				hoverPill(t, tt, ed.Bounds(), ed.Bounds().Y+10, "src/main.go", ui.LeftToRight)
+			case "selection":
+				if text != "abc @main.go " {
+					t.Errorf("selection %q", text)
+				}
+			case "pill":
+				if len(state.References()) != 2 || !strings.Contains(text, "@x") {
+					t.Errorf("split reference %q", text)
+				}
+			case "scrolled":
+				if !strings.HasSuffix(text, "@main.go tail") {
+					t.Errorf("scrolled %q", text)
+				}
+			}
+		})
+	}
+}

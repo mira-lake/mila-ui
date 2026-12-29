@@ -222,7 +222,7 @@ func (s *State) insertDraggedFileReferences(
 func (b *composerBinding) dropCaret(point ui.Point) (int, bool) {
 	s := b.state
 	start, end := s.TextSelection()
-	if start != end || b.editor == nil || !b.editor.Valid() || b.editor.Composing() || !s.ed.pillProjValid {
+	if start != end || b.editor == nil || !b.editor.Valid() || b.editor.Composing() || !s.ed.pillProjValid || s.ed.pillProj.Canonical != s.Text {
 		return 0, false
 	}
 	area := b.editor.Bounds()
@@ -250,11 +250,16 @@ func (b *composerBinding) dropCaret(point ui.Point) (int, bool) {
 		return 0, false
 	}
 	at := utf8.RuneCountInString(proj.Display[:pos])
-	if layout := shapeEditorParagraph(text, pos, proj.Spans, width, font, b.gate.Dir.Peek()); layout != nil {
+	first, last := paragraphSpanRange(proj.Spans, 0, pos, pos+len(text))
+	spans := proj.Spans[first:last]
+	if layout := shapeEditorParagraph(text, pos, spans, width, font, b.gate.Dir.Peek()); layout != nil {
 		at += layout.IndexAt(x, y-lines.Top(para))
 	}
 	at = proj.DisplayToCanon(at)
-	for _, r := range s.ed.refs {
+	for _, r := range spans {
+		if r.RefIndex < 0 && r.Kind != composercore.TriggerVerbatim {
+			continue
+		}
 		if at > r.RuneStart && at < r.RuneEnd {
 			if at-r.RuneStart < r.RuneEnd-at {
 				return r.RuneStart, true
