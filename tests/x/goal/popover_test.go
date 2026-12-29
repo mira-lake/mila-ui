@@ -210,25 +210,48 @@ func TestGoalKeyboardCancelRestoresFocus(t *testing.T) {
 }
 
 func TestGoalPendingMemoCannotCancel(t *testing.T) {
-	var state goal.State
-	var replace func()
-	calls := 0
-	h := testkit.NewDeferred(t, func() {
-		first, source := ui.NewAsyncSource[goal.Status]()
-		source.Resolve(goal.Active)
-		second, _ := ui.NewAsyncSource[goal.Status]()
-		current := ui.NewSignal(first)
-		replace = func() { current.Set(second) }
-		status := ui.NewMemo(func() goal.Status { return current.Get().Get() })
-		goal.Popover(&state, goal.Options{Status: status.Get, OnCancel: func() { calls++ }})
-	}, 640, 480)
-	h.MustClick("Goal")
-	replace()
-	h.Frame()
-	if _, ok := h.AccessNamed("Cancel goal"); ok {
-		h.MustClick("Cancel goal")
-	}
-	if calls != 0 {
-		t.Fatal("cancelled previous goal")
+	for _, action := range []string{"cancel", "escape", "close"} {
+		t.Run(action, func(t *testing.T) {
+			var state goal.State
+			var next *ui.AsyncSource[goal.Status]
+			var replace func()
+			calls := 0
+			h := testkit.NewDeferred(t, func() {
+				first, source := ui.NewAsyncSource[goal.Status]()
+				source.Resolve(goal.Active)
+				second, supply := ui.NewAsyncSource[goal.Status]()
+				next = supply
+				current := ui.NewSignal(first)
+				replace = func() { current.Set(second) }
+				status := ui.NewMemo(func() goal.Status { return current.Get().Get() })
+				goal.Popover(&state, goal.Options{Status: status.Get, OnCancel: func() { calls++ }})
+			}, 640, 480)
+			h.MustClick("Goal")
+			replace()
+			h.Frame()
+			switch action {
+			case "escape":
+				h.Key(0, ui.KeyEscape)
+			case "close":
+				h.MustClick("Close goal panel")
+			case "cancel":
+				h.MustClick("Cancel goal")
+			}
+			if state.Open != (action == "cancel") {
+				t.Fatalf("open=%t during reload", state.Open)
+			}
+			if calls != 0 {
+				t.Fatal("cancelled previous goal")
+			}
+			next.Resolve(goal.Active)
+			h.Frame()
+			if action != "cancel" {
+				h.MustClick("Goal")
+			}
+			h.MustClick("Cancel goal")
+			if calls != 1 || state.Open {
+				t.Fatalf("after reload calls=%d open=%t", calls, state.Open)
+			}
+		})
 	}
 }
