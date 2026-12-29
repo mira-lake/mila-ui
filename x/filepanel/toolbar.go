@@ -32,6 +32,7 @@ import (
 )
 
 type filesRow2ActionsSnap struct {
+	loadGen        uint64
 	docPath        string
 	locale         string
 	isMarkdown     bool
@@ -241,6 +242,7 @@ func renderFilesRow2Header(
 			compactSwitch := threadcore.IsFinitePositive(snap.panelWidth) && snap.panelWidth < filesCompactSwitchW
 			return &filesRow2ActionsSnap{
 				docPath:        doc.Path,
+				loadGen:        state.loadGen,
 				locale:         locale,
 				isMarkdown:     isMarkdown,
 				showDualToggle: showDualToggle,

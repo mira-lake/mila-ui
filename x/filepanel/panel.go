@@ -439,7 +439,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		return owner.Owner() == state && state.save.gate == gate && current != nil && current.RootPath == rootPath
 	}
 	return root.Children(func() {
-		renderFilesRow1Header(state, prefs, snapMemo, panelLabel, toolsMemo, gate, o)
+		renderFilesRow1Header(state, prefs, snapMemo, panelLabel, toolsMemo, gate, o, currentRoot)
 		ui.Show(func() bool { return snapMemo.Get().showRow2 }, func() {
 			renderFilesRow2Header(state, prefs, snapMemo, toolsMemo, gate, o)
 		})
@@ -586,19 +586,19 @@ func computeFilesViewerKey(state *State, prefs *Prefs, rootPath string, doc *Doc
 	previewMode := state.reveal.preview(prefs)
 	switch kind {
 	case KindMarkdown:
-		return fmt.Sprintf("md:%d", state.mdLoadGen)
+		return fmt.Sprintf("md:%d", state.loadGen)
 	case KindImage:
 		if !doc.display(kind).ShowsCodeEditor(previewMode) {
 			return fmt.Sprintf("img:%d:%s\x00%s\x00%s", state.previewGen, rootPath, doc.Path, doc.Revision)
 		}
-		return fmt.Sprintf("code:%d", state.codeLoadGen)
+		return fmt.Sprintf("code:%d", state.loadGen)
 	case KindHTML:
 		if !doc.display(kind).ShowsCodeEditor(previewMode) {
 			return fmt.Sprintf("html:%d:%s\x00%s\x00%s", state.previewGen, rootPath, doc.Path, doc.Revision)
 		}
-		return fmt.Sprintf("code:%d", state.codeLoadGen)
+		return fmt.Sprintf("code:%d", state.loadGen)
 	default:
-		return fmt.Sprintf("code:%d", state.codeLoadGen)
+		return fmt.Sprintf("code:%d", state.loadGen)
 	}
 }
 

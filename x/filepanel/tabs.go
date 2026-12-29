@@ -51,7 +51,7 @@ func closeFile(state *State, o Options, path string) {
 	}
 }
 
-func closeFilesBatch(state *State, o Options, paths []string) {
+func closeFilesBatch(state *State, o Options, paths []string, currentRoot func(string) bool) {
 	defer state.Refresh()
 	if len(paths) == 0 {
 		return
@@ -61,7 +61,11 @@ func closeFilesBatch(state *State, o Options, paths []string) {
 		return
 	}
 	if o.OnCloseFile != nil {
+		root, generation := state.documentRoot, state.rootGeneration
 		for _, p := range paths {
+			if generation != state.rootGeneration || !currentRoot(root) {
+				return
+			}
 			o.OnCloseFile(p)
 		}
 	}
@@ -155,6 +159,7 @@ func renderFilesRow1Header(
 	toolsReader ui.Reader[*editorTools],
 	gate *overlay.AvailabilityGate,
 	o Options,
+	currentRoot func(string) bool,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -309,7 +314,7 @@ func renderFilesRow1Header(
 					})
 					tabsRow.Children(func() {
 						ui.For(visiblePathsMemo.Get, func(p string) string { return p }, func(tabPath string) {
-							renderFilesTabItem(state, o, stripSnap, tabPath, closable, midPress)
+							renderFilesTabItem(state, o, stripSnap, tabPath, closable, midPress, currentRoot)
 						})
 					})
 
@@ -352,6 +357,7 @@ func renderFilesTabItem(
 	tabPath string,
 	closable bool,
 	midPress *tabMiddlePress,
+	currentRoot func(string) bool,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -599,13 +605,13 @@ func renderFilesTabItem(
 						targets = append(targets, p)
 					}
 				}
-				closeFilesBatch(state, o, targets)
+				closeFilesBatch(state, o, targets, currentRoot)
 			case "close-right":
 				if tabIdx >= 0 && tabIdx+1 < len(openFiles) {
-					closeFilesBatch(state, o, slices.Clone(openFiles[tabIdx+1:]))
+					closeFilesBatch(state, o, slices.Clone(openFiles[tabIdx+1:]), currentRoot)
 				}
 			case "close-all":
-				closeFilesBatch(state, o, slices.Clone(openFiles))
+				closeFilesBatch(state, o, slices.Clone(openFiles), currentRoot)
 			case "open-in-tab":
 				if o.OnOpenInTab != nil {
 					o.OnOpenInTab(tabPath)

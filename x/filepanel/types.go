@@ -244,10 +244,9 @@ type State struct {
 	lastDocKind   Kind
 	mdSyncedKey   docSyncKey
 	hasMDSynced   bool
-	mdLoadGen     uint64
 	codeSyncedKey docSyncKey
 	hasCodeSynced bool
-	codeLoadGen   uint64
+	loadGen       uint64
 	codeMounted   bool
 	codeMountGen  uint64
 	fileEdits
@@ -662,7 +661,7 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 			}
 			state.mdSyncedKey = key
 			state.hasMDSynced = true
-			state.mdLoadGen++
+			state.loadGen++
 		}
 		return
 	}
@@ -723,7 +722,7 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	state.Code.Buffer = buf
 	state.codeSyncedKey = key
 	state.hasCodeSynced = true
-	state.codeLoadGen++
+	state.loadGen++
 	state.resetCodeBuffer(buf)
 }
 
