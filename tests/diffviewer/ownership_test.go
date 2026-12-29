@@ -143,6 +143,28 @@ func TestDiffViewerIndependentToolOverlays(t *testing.T) {
 	query("first")
 }
 
+func TestRevertFollowsHoveredHunk(t *testing.T) {
+	const old = "old1\na\nb\nc\nd\nold2"
+	d := editor.DiffState{Old: editor.NewBuffer(old), New: editor.NewBuffer("new1\na\nb\nc\nd\nnew2"), Layout: editor.DiffSplit, HunkActions: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 300}) }, 760, 400)
+	tt.SetLocale("en")
+	tt.Frame()
+	var revert ui.Point
+	for _, name := range []string{"new1", "new2"} {
+		line, ok := tt.AccessByRole(ui.RoleInsertion, name)
+		if !ok {
+			t.Fatalf("missing insertion %q", name)
+		}
+		tt.MoveTo(line.Bounds.Center())
+		tt.Frame()
+		revert = buttonCenter(t, tt, "Revert")
+	}
+	tt.ClickAt(revert)
+	if d.Old.String() != old || d.New.String() != "new1\na\nb\nc\nd\nold2" {
+		t.Fatalf("after second revert: old=%q new=%q", d.Old.String(), d.New.String())
+	}
+}
+
 func TestDiffViewerDefaultHunkActionsMutateOnlyIntendedBuffer(t *testing.T) {
 	for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
 		for _, action := range []string{"还原", "采用"} {

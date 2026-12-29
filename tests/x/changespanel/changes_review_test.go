@@ -178,6 +178,9 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 	if len(staged) != 1 || staged[0] != "ui/app/panel.go" {
 		t.Fatalf("OnStageFile = %v", staged)
 	}
+	state.SelectedPath = "internal/core/engine.go"
+	state.Refresh()
+	tt.Frame()
 	runFileAction("ui/app/panel.go", "Revert file")
 	if len(reverted) != 1 || reverted[0] != "ui/app/panel.go" {
 		t.Fatalf("OnRevertFile = %v", reverted)
@@ -412,8 +415,16 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 	if data.Notes[0].Body == "mutated" {
 		t.Fatal("OnSendNotes must pass a cloned slice")
 	}
-	clickCenter(t, tt, ui.RoleButton, "Delete note")
-	if len(deletedIDs) != 1 || len(data.Notes) != 2 {
+	// The inline annotations also have delete buttons. Target the second tray row.
+	_, noteY := findLineCenterY("ui/app/panel.go:2-3")
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleButton && a.Name == "Delete note" && noteY >= a.Bounds.Y && noteY < a.Bounds.Y+a.Bounds.H {
+			tt.ClickAt(a.Bounds.Center())
+			tt.Frame()
+			break
+		}
+	}
+	if len(deletedIDs) != 1 || deletedIDs[0] != "n2" || len(data.Notes) != 2 {
 		t.Fatalf("delete note failed: deleted=%v remaining=%d", deletedIDs, len(data.Notes))
 	}
 
