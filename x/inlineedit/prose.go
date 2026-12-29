@@ -39,6 +39,7 @@ type rangeCache struct {
 // Runs are part of one native paragraph. Mirror the selected run into an
 // inert layout box so clipping and layer placement follow that range.
 type rangeLayout struct {
+	rtl                ui.Reader[bool]
 	c                  *ui.Context
 	v                  *documentView
 	layer, run, anchor ui.Element
@@ -62,10 +63,7 @@ func (p *rangeLayout) syncCache(w float32) {
 	tok := p.v.tokens.Peek()
 	font := tok.Typography.ReadingFont
 	fontSize, lineHeight := resolveReadingTypography(p.v.FontSize, p.v.LineHeight, tok)
-	rtl := p.c.Direction() == ui.RightToLeft
-	if d != nil {
-		rtl = d.rtl
-	}
+	rtl := p.rtl.Peek()
 	needAnchor := !p.v.Embedded && a != nil && (a.selected != "" || a.reading)
 	needMarkers := d != nil && len(d.markers) > 0
 	if !needAnchor && !needMarkers {
@@ -186,7 +184,6 @@ type inlineDiff struct {
 	markers  []diffspans.Marker
 	style    st.Attr
 	fontSize float32
-	rtl      bool
 }
 
 func (v *documentView) prose(reading st.Attr) *rangeLayout {
@@ -202,6 +199,7 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 		p.selection = ui.Element{}
 	})
 	v.scope = ui.Column().Style(full).Selectable()
+	p.rtl = mount.WatchRTL(c, v.scope)
 	v.scope.Children(func() {
 		tokens := v.tokens
 		part := ui.NewMemoFunc(func() *prosePassage {
@@ -236,7 +234,6 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 			d := builder.build(a.cmp, t, a.before, a.after, a.dim)
 			d.fontSize, _ = resolveReadingTypography(v.FontSize, v.LineHeight, t)
 			d.style = readingStyleAttr(v.FontSize, v.LineHeight, t)
-			d.rtl = c.Direction() == ui.RightToLeft
 			return d
 		})
 		v.body = ui.RichText(func() {
@@ -280,6 +277,7 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 		})
 		ui.Effect(func() {
 			tokens.Get()
+			p.rtl.Get()
 			p.diff.Get()
 			if a := part.Get(); !v.Embedded && (a.selected != "" || a.reading) {
 				c.Size().Get()

@@ -79,7 +79,7 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 		towardStart := ui.NewMemo(func() bool {
 			r := bounds.Get()
 			right := r.X+r.W/2 > c.Size().Get().Width/2
-			return right != (c.Direction() == ui.RightToLeft)
+			return right != (mount.Direction(c, slot) == ui.RightToLeft)
 		})
 		slot.Children(func() {
 			el = button.ExpandingIconButton(label, icons.Languages(), button.Style{

@@ -272,6 +272,7 @@ type totalSummary struct {
 }
 
 type turnCard struct {
+	rtl                        ui.Reader[bool]
 	tokens                     ui.Reader[*theme.Tokens]
 	dis                        *disabledTracker
 	c                          *ui.Context
@@ -396,6 +397,7 @@ func mountCard(state *State, files readers.List[FileChange], o Options) ui.Eleme
 			}
 			return s.Of(base, s.BorderColor(tok.Border.Frame), s.Hover(s.BorderColor(tok.Border.FrameHover)))
 		}))
+	t.rtl = mount.WatchRTL(c, t.root)
 	t.tokens = paintutil.ObserveTheme(t.root)
 	t.dis = trackDisabled(t.root)
 	t.root.Children(func() {
@@ -478,7 +480,7 @@ func (t *turnCard) trigger(name func() string) ui.Element {
 func (t *turnCard) chevron(on func() bool) {
 	ui.Box().Style(s.Size(14), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
 		ui.Icon(func() *ui.SVG {
-			if t.c.Direction() == ui.RightToLeft {
+			if t.rtl.Get() {
 				return icons.ChevronLeft()
 			}
 			return icons.ChevronRight()
@@ -487,7 +489,7 @@ func (t *turnCard) chevron(on func() bool) {
 				if !on() {
 					return 0
 				}
-				if t.c.Direction() == ui.RightToLeft {
+				if t.rtl.Get() {
 					return -90
 				}
 				return 90

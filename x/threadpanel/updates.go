@@ -2,6 +2,7 @@ package threadpanel
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -45,10 +46,6 @@ func (p *panelUpdates) bindString(field *string, changed ...func()) *ui.Signal[s
 		return panelchrome.FieldString(field, changed...)
 	}
 	return p.updates.BindString(field, changed...)
-}
-
-func panelRTL(c *ui.Context) bool {
-	return panelchrome.RTL(c)
 }
 
 func panelFrame() ui.Element { return panelchrome.PanelFrame() }
@@ -107,7 +104,7 @@ func (rows *sessionRows) row(index int, id string, depth int, open *bool, refres
 			return false
 		}
 		back, forward := ui.KeyLeft, ui.KeyRight
-		if panelRTL(c) {
+		if mount.PeekDirection(c, row) == ui.RightToLeft {
 			back, forward = forward, back
 		}
 		from, step := index+1, 1

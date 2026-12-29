@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -62,6 +63,7 @@ type geometry struct {
 }
 
 type panelView struct {
+	rtl                           ui.Reader[bool]
 	state                         *State
 	options                       Options
 	readGeo                       func() geometry
@@ -151,6 +153,7 @@ func Panel(st *State, o Options) ui.Element {
 		readers:  make(map[*Document]ui.Element),
 		text:     func(key string) string { return i18n.TextFor(locale.Get(), "searchResults"+key, nil) },
 		root:     root,
+		rtl:      mount.WatchRTL(c, root),
 		tokens:   paintutil.ObserveTheme(root),
 		effDis:   paintutil.EffectiveDisabled(root),
 		disProbe: paintutil.DisabledProbe(root),
@@ -208,7 +211,7 @@ func Panel(st *State, o Options) ui.Element {
 						return s.Grow(1)
 					}
 					edge := s.BorderWidth(0, 1, 0, 0)
-					if c.Direction() == ui.RightToLeft {
+					if v.rtl.Get() {
 						edge = s.BorderWidth(0, 0, 0, 1)
 					}
 					return s.Of(s.Width(g.width*.40), s.NoShrink(true), edge, s.BorderColor(v.divider()))

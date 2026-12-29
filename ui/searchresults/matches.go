@@ -106,7 +106,6 @@ func (v *panelView) matches() {
 
 func (v *panelView) row(r Result, k hitKey, row ui.ListRow) {
 	st := v.state
-	c := ui.Current()
 	selected := ui.NewMemo(func() bool { return row.Selected() })
 	hover, press := ui.NewSignal(false), ui.NewSignal(false)
 	// The native list owns focus and keyboard selection. A separate face
@@ -133,7 +132,7 @@ func (v *panelView) row(r Result, k hitKey, row ui.ListRow) {
 			return
 		}
 		t := paintutil.PaintTokens(v.tokens.Peek(), p.Theme())
-		paintutil.PaintSelectionMark(p, b, t, c.Direction() == ui.RightToLeft, paintutil.SelectionMark{
+		paintutil.PaintSelectionMark(p, b, t, v.rtl.Peek(), paintutil.SelectionMark{
 			InsetX: 3,
 			InsetY: 12,
 			Width:  2.5,

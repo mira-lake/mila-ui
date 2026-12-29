@@ -146,6 +146,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 		Label(panelchrome.PropTextOr(o.Labels.Control, "Cache policy")).
 		DimDisabled(false)
 
+	direction := mount.WatchRTL(c, root)
 	tokens := paintutil.ObserveTheme(root)
 	gate := overlay.TrackAvailability(root, nil, nil)
 	disabled := ui.NewMemo(func() bool { return gate.Get().Disabled })
@@ -228,7 +229,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 		el.Style(style.Height(innerH), style.Width(w), style.Padding(0), style.BorderWidth(0))
 		el.Style(style.Dynamic(func() style.Attr {
 			tok := tokens.Get()
-			rtl := c.Direction() == ui.RightToLeft
+			rtl := direction.Get()
 			m := readMode()
 			dis := disabled.Get()
 			partOpen := !isToggle && open.Get()

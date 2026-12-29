@@ -256,7 +256,7 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 					liveMemo := ui.NewMemoFunc(func() *collabListLive {
 						f := filterSnap.Get()
 						showTags := showTagsSig.Get()
-						_ = c.Direction()
+						dir := mount.Direction(c, listArea)
 						_ = sectionRev.Get()
 						_ = holdReleaseRev.Get()
 						if o.FitViewport {
@@ -264,10 +264,10 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 							_ = searchOpen.Get()
 						}
 						if f.mode != 0 {
-							return &collabListLive{locale: f.locale, dir: c.Direction()}
+							return &collabListLive{locale: f.locale, dir: dir}
 						}
 						holdActive = state.overList && !gate.Peek().Hidden
-						return buildCollabListLive(c, state, f, showTags, holdActive, o)
+						return buildCollabListLive(dir, state, f, showTags, holdActive, o)
 					}, nil)
 
 					structMemo := ui.NewMemoFunc(func() *collabListStruct {
@@ -517,7 +517,6 @@ func mountCollabRows(read func() []collabRowStructKey, render func([]collabRowSt
 }
 
 func renderCollabChildSessionsSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], reduced ui.Reader[bool], bumpSection func(), o CollaborationOptions) {
-	c := ui.Current()
 	title := panelTextFor(st.locale, "threadPanelCollabSectionChildSessions", nil)
 	ui.Column().Key("section-child-sessions").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
 		renderCollabSectionHeader("child-sessions-header", title, func() int { return liveMemo.Get().childTotal })
@@ -527,7 +526,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 		}
 		tree := ui.Column().Key(treeKey).Role(ui.RoleTree).FocusGroup(ui.Vertical)
 		tree.Label(title).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
-			rtl := panelRTL(c)
+			rtl := st.dir == ui.RightToLeft
 			var rows sessionRows
 			for groupIndex, group := range st.childGroups {
 				open := group.open
@@ -553,6 +552,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 					index:             index,
 					section:           collabSecChildSession,
 					structKey:         group.parent,
+					rtl:               rtl,
 					open:              open,
 					expanded:          expanded,
 					disclosureChanged: changed,
@@ -733,7 +733,6 @@ func applyCollabViewportFit(
 }
 
 func renderCollabCompletedSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], reduced ui.Reader[bool], bumpSection func(), o CollaborationOptions) {
-	c := ui.Current()
 	tokens := theme.TokensOf()
 	open := st.completedOpen
 	if open == nil {
@@ -761,7 +760,7 @@ func renderCollabCompletedSection(state *CollaborationState, st *collabListStruc
 					if expanded.Get() {
 						return icons.ChevronDown()
 					}
-					if panelRTL(c) {
+					if st.dir == ui.RightToLeft {
 						return icons.ChevronLeft()
 					}
 					return icons.ChevronRight()

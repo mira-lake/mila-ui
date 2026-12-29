@@ -294,6 +294,7 @@ func sessionCanvas(state *State, o Options, makeList func(sessionColumn) *sessio
 					if o.BottomDock != nil {
 						showFade := func() bool { return away(2) }
 						fade := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Size(style.Fill), style.ZIndex(2)).IgnoreInput(true).AccessHidden(true)
+						rtl := mount.WatchRTL(c, fade, func(bool) { fade.Repaint() })
 						fadeTokens := paintutil.ObserveTheme(fade)
 						fade.Draw(func(pt *ui.Painter, r ui.Rect) {
 							if !showFade() || r.W <= 0 || r.H <= 0 {
@@ -303,7 +304,7 @@ func sessionCanvas(state *State, o Options, makeList func(sessionColumn) *sessio
 							const scrollbarGutter float32 = 12
 							x := r.X
 							w := r.W - scrollbarGutter
-							if panelchrome.RTL(c) {
+							if rtl.Peek() {
 								x = r.X + scrollbarGutter
 							}
 							if fadeH <= 0 || w <= 0 {

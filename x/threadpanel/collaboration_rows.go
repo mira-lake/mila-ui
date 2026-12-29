@@ -83,6 +83,7 @@ type collabRowStructKey struct {
 }
 
 type collabRowMountSpec struct {
+	rtl               bool
 	rows              *sessionRows
 	index             int
 	section           collabRowSection
@@ -211,7 +212,7 @@ func renderCollabRow(state *CollaborationState, spec collabRowMountSpec, o Colla
 }
 
 func renderCollabRowLeading(state *CollaborationState, spec collabRowMountSpec, hovered ui.Reader[bool]) {
-	renderCollabLeadingSlot(state, spec.locale, spec.structKey.leadingKind, spec.open, spec.expanded, spec.disclosureChanged)
+	renderCollabLeadingSlot(state, spec)
 	readIcon := func() *ui.SVG {
 		lv := spec.readLive()
 		if lv.member.ProviderIcon != nil {
@@ -486,38 +487,37 @@ func wireCollabRowActionFocus(row, actions ui.Element, buttons []ui.Element, rev
 	}
 }
 
-func renderCollabLeadingSlot(state *CollaborationState, locale string, kind collabLeadingKind, open *bool, expanded *ui.Signal[bool], changed func()) {
-	c := ui.Current()
+func renderCollabLeadingSlot(state *CollaborationState, spec collabRowMountSpec) {
 	tokens := theme.TokensOf()
-	switch kind {
+	switch spec.structKey.leadingKind {
 	case collabLeadingNone:
 		return
 	case collabLeadingSpacer:
 		ui.Box().Key("leading-spacer").Style(s.Width(collabLeadingSlotWidth), s.Height(collabRowHeight), s.NoShrink(true)).AccessHidden(true)
 	case collabLeadingDisclosure:
 		arrow := ui.Box().Key("disclosure").Style(s.Width(collabLeadingSlotWidth), s.Height(collabRowHeight), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
-		if open != nil {
+		if open := spec.open; open != nil {
 			isOpen := func() bool {
-				if expanded != nil {
+				if expanded := spec.expanded; expanded != nil {
 					return expanded.Get()
 				}
 				return *open
 			}
 			bindPanelClick(arrow.Style(s.Cursor(s.CursorPointer)).Tooltip(func() string {
 				if isOpen() {
-					return panelTextFor(locale, "threadPanelCollabCollapse", nil)
+					return panelTextFor(spec.locale, "threadPanelCollabCollapse", nil)
 				}
-				return panelTextFor(locale, "threadPanelCollabExpand", nil)
+				return panelTextFor(spec.locale, "threadPanelCollabExpand", nil)
 			}), func() {
 				state.hoverScope.Dismiss()
 				*open = !*open
-				changed()
+				spec.disclosureChanged()
 			}).Children(func() {
 				ui.Icon(func() *ui.SVG {
 					if isOpen() {
 						return icons.ChevronDown()
 					}
-					if panelRTL(c) {
+					if spec.rtl {
 						return icons.ChevronLeft()
 					}
 					return icons.ChevronRight()

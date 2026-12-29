@@ -227,7 +227,7 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 				prepGen.Get()
 				q := query.Get()
 				locale := c.Locale()
-				dir := c.Direction()
+				dir := mount.Direction(c, state.viewportHandle)
 				data := peekData()
 				idx := index()
 				needle := ""
@@ -460,7 +460,7 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 										if isOpen {
 											return icons.ChevronDown()
 										}
-										if c.Direction() == ui.RightToLeft {
+										if st.dir == ui.RightToLeft {
 											return icons.ChevronLeft()
 										}
 										return icons.ChevronRight()

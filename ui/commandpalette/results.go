@@ -14,6 +14,7 @@ import (
 )
 
 type paletteDialog struct {
+	rtl        ui.Reader[bool]
 	editor     ui.Element
 	results    ui.Reader[*projection]
 	active     ui.Reader[string]
@@ -236,7 +237,6 @@ func listHeight(c *ui.Context, t *theme.Tokens, p *projection, g geometry, cache
 
 func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	results, active, editor, tok := d.results, d.active, d.editor, d.tok
-	c := ui.Current()
 	item := func() Item { return results.Get().item(id) }
 	selected := ui.NewMemo(func() bool { return active.Get() == id })
 	hover, press := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
@@ -275,7 +275,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		paintutil.ControlRadius(tok),
 		s.BorderColor(func() s.Color { return rowSurface().Border }),
 	)
-	rtl := ui.NewMemo(func() bool { return c.Direction() == ui.RightToLeft })
+	rtl := d.rtl
 	type optionPaintSnap struct {
 		selected bool
 		rtl      bool

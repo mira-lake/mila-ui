@@ -177,15 +177,16 @@ func metricDetails(anchor ui.Element, open *ui.Signal[bool], src metricsSource, 
 	basisOpen := ui.NewSignal(false)
 	ui.Show(open, func() {
 		surface.PopoverWith(anchor, open, surface.PopoverOptions{MaxHeight: metricsDetailPopoverMaxHeight}, func() {
+			rtl := mount.WatchRTL(c, anchor)
 			// Leave room for the native overlay scrollbar.
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.PaddingEnd(func() float32 {
 				return max(theme.SpaceControl, c.Theme().ScrollbarWidth+theme.SpaceInline)
 			}), s.Gap(theme.SpaceControl)).Children(func() {
 				ui.DynamicOn(func() string { return i18n.ResolveLocaleIn(c) }, func(locale string) {
 					if location == "round" && src.o.DetailIDs == nil {
-						structuredDetails(src, locale, open, basisOpen)
+						structuredDetails(src, locale, open, basisOpen, rtl)
 					} else {
-						groupedDetails(src, locale, basisOpen)
+						groupedDetails(src, locale, basisOpen, rtl)
 					}
 					snapshotMetadata(src, locale)
 					if src.o.OnSettings != nil {
@@ -249,7 +250,7 @@ func observeMetric(read func() Metric) func() Metric {
 	return func() Metric { version.Get(); return current }
 }
 
-func groupedDetails(src metricsSource, locale string, basisOpen *ui.Signal[bool]) {
+func groupedDetails(src metricsSource, locale string, basisOpen *ui.Signal[bool], rtl ui.Reader[bool]) {
 	title := ui.NewMemo(func() string {
 		snap := src.snapshot()
 		return roundHeading(locale, snap.Ref.Round, snap.Outcome)
@@ -311,7 +312,7 @@ func groupedDetails(src metricsSource, locale string, basisOpen *ui.Signal[bool]
 							})
 							ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 								detailValue(read, false, true)
-								metricCallout(read)
+								metricCallout(read, rtl)
 							})
 						}
 					}

@@ -157,7 +157,7 @@ func makeCollabRowStructKey(entry threadcore.CollabEntry, id string, leading col
 }
 
 func buildCollabListLive(
-	c *ui.Context,
+	dir ui.Direction,
 	state *CollaborationState,
 	f *collabFilterSnap,
 	showTags, hovered bool,
@@ -167,7 +167,6 @@ func buildCollabListLive(
 	filtered := f.filtered
 	searching := f.searching
 	showCompleted := f.showCompleted
-	dir := c.Direction()
 
 	held := state.orderHold.Apply(hovered, filtered.CurrentID, filtered.Dispatched)
 	childSessions, subagents := state.planner.SplitDispatched(held)

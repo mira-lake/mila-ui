@@ -189,15 +189,6 @@ func (p *Updates) PaneWidth(width *float32) (*ui.Signal[float32], func(float32))
 	}
 }
 
-// RTL reports whether the current layout direction of c is right-to-left without
-// subscribing to direction signals.
-func RTL(c *ui.Context) bool {
-	if c == nil {
-		return false
-	}
-	return ui.Untrack(func() bool { return c.Direction() == ui.RightToLeft })
-}
-
 // PanelFrame returns a full-size zero-min-size vertical column container.
 func PanelFrame() ui.Element {
 	return ui.Column().Style(s.Size(s.Fill), s.MinWidth(0), s.MinHeight(0))

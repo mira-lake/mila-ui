@@ -390,7 +390,8 @@ func renderGitChangesBridge(state *GitState, count int, added, deleted uint64, l
 	changesLabel := panelTextFor(locale, "threadPanelGitOpenChanges", map[string]any{"count": count})
 	statsWidth := measureDiffStatsWidth(state, tok, added, deleted, 0) + theme.SpaceMicro + theme.IconSmall
 
-	ui.Column().Key("changes-bridge").Style(
+	bridge := ui.Column().Key("changes-bridge")
+	bridge.Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Padding(theme.SpaceInline, theme.SpaceGroup),
@@ -416,7 +417,7 @@ func renderGitChangesBridge(state *GitState, count int, added, deleted uint64, l
 							OmitZero: true,
 						}).Key("changes-stats")
 						ui.Icon(func() *ui.SVG {
-							if c.Direction() == ui.RightToLeft {
+							if mount.Direction(c, bridge) == ui.RightToLeft {
 								return icons.ChevronLeft()
 							}
 							return icons.ChevronRight()

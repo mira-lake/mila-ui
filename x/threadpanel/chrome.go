@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
@@ -71,7 +72,8 @@ func renderDrillBackBar(title prop.Text, onBack func()) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	backLabel := i18n.Live(c, "threadPanelBack")
-	ui.Row().Style(
+	bar := ui.Row()
+	bar.Style(
 		s.Width(s.Fill),
 		s.Height(panelchrome.SubHeaderHeight),
 		s.NoShrink(true),
@@ -88,7 +90,7 @@ func renderDrillBackBar(title prop.Text, onBack func()) {
 				IconOnly: true,
 			},
 			Icon: func() *ui.SVG {
-				if c.Direction() == ui.RightToLeft {
+				if mount.Direction(c, bar) == ui.RightToLeft {
 					return icons.ArrowRight()
 				}
 				return icons.ArrowLeft()
@@ -111,7 +113,7 @@ func applyLeadingPaneDivider(tokens ui.Reader[*theme.Tokens], el ui.Element) ui.
 	return el.Style(
 		seamBorderColor(tokens),
 		s.Dynamic(func() s.Attr {
-			if c.Direction() == ui.RightToLeft {
+			if mount.Direction(c, el) == ui.RightToLeft {
 				return s.BorderWidth(0, 0, 0, theme.BorderWidthBase)
 			}
 			return s.BorderWidth(0, theme.BorderWidthBase, 0, 0)

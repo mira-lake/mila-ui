@@ -13,13 +13,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func metricCallout(read func() Metric) {
-	c := ui.Current()
+func metricCallout(read func() Metric, rtl ui.Reader[bool]) {
 	ui.Show(func() bool { m := read(); return m.effectiveTone() != MetricToneDefault && m.diagnosticNote() != "" }, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(5, 8), theme.Style(func(t *theme.Tokens) s.Attr {
 			p, _ := metricTonePalette(t, read().effectiveTone())
 			border := s.BorderWidth(0, 0, 0, 2)
-			if c.Direction() == ui.RightToLeft {
+			if rtl.Get() {
 				border = s.BorderWidth(0, 2, 0, 0)
 			}
 			return s.Of(s.Radius(t.Radius.Control), s.Background(p.Surface), s.BorderColor(p.Mark), border)
@@ -74,7 +73,7 @@ func detailValue(read func() Metric, indent, grouped bool) {
 	})
 }
 
-func detailRow(read func() Metric, indent bool) {
+func detailRow(read func() Metric, indent bool, rtl ui.Reader[bool]) {
 	hit := readers.UntrackValue(read).ID == MetricIDHit
 	col := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro))
 	if hit {
@@ -108,7 +107,7 @@ func detailRow(read func() Metric, indent bool) {
 			})
 		}
 		detailNotes(read, indent)
-		metricCallout(read)
+		metricCallout(read, rtl)
 	})
 }
 
@@ -122,7 +121,7 @@ func detailNotes(read func() Metric, indent bool) {
 	})
 }
 
-func heroMetric(read func() Metric) {
+func heroMetric(read func() Metric, rtl ui.Reader[bool]) {
 	micro := theme.Style(func(t *theme.Tokens) s.Attr {
 		return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted), s.SingleLine(true))
 	})
@@ -142,7 +141,7 @@ func heroMetric(read func() Metric) {
 		})).Selectable()
 		ui.Show(func() bool { m := read(); return m.Known && m.Unit != "" }, func() { ui.Text(func() string { return read().Unit }).Style(micro) })
 		detailNotes(read, false)
-		metricCallout(read)
+		metricCallout(read, rtl)
 	})
 }
 
@@ -192,7 +191,7 @@ func splitDetails(metrics []Metric) *detailSections {
 	return result
 }
 
-func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Signal[bool]) {
+func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Signal[bool], rtl ui.Reader[bool]) {
 	readMetrics := detailMetrics(src)
 	sections := ui.NewMemo(func() *detailSections { return splitDetails(readMetrics()) })
 	muted := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) })
@@ -235,7 +234,7 @@ func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Sig
 	ui.Show(func() bool { return len(heroes()) != 0 }, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 0), s.BorderWidth(1, 0, 1, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline })), s.Gap(theme.SpaceInline)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl), s.Align(s.Start)).Children(func() {
-				forMetrics(heroes, heroMetric)
+				forMetrics(heroes, func(read func() Metric) { heroMetric(read, rtl) })
 			})
 		})
 	})
@@ -244,11 +243,11 @@ func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Sig
 			ui.Text(i18n.TextFor(locale, "metricsTokenBreakdown", nil)).Style(micro, s.FontWeight(500))
 			forMetrics(func() []string { return sections.Get().tokens }, func(read func() Metric) {
 				id := readers.UntrackValue(read).ID
-				detailRow(read, id == MetricIDRead || id == MetricIDWrite || id == MetricIDReasoning)
+				detailRow(read, id == MetricIDRead || id == MetricIDWrite || id == MetricIDReasoning, rtl)
 			})
 		})
 	})
-	render := func(read func() Metric) { detailRow(read, false) }
+	render := func(read func() Metric) { detailRow(read, false, rtl) }
 	forMetrics(func() []string { return sections.Get().hit }, render)
 	ui.Show(func() bool {
 		snap := src.snapshot()

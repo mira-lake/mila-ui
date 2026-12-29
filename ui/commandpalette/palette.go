@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -247,7 +248,7 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 			editor.ActiveDescendant(ui.Element{})
 		}
 	})
-	dialog := paletteDialog{results: results, active: active, editor: editor.Element, tok: tok}
+	dialog := paletteDialog{rtl: mount.WatchRTL(c, panel), results: results, active: active, editor: editor.Element, tok: tok}
 	dismiss := func(notify func(string), value string) {
 		p.Open.Set(false)
 		notify(value)

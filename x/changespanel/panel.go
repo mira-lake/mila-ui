@@ -231,7 +231,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		mount.KeyedInt(func() int {
 			mode := snapSig.Get().bodyMode
 			dirBit := 0
-			if c.Direction() == ui.RightToLeft {
+			if mount.Direction(c, root) == ui.RightToLeft {
 				dirBit = 1
 			}
 			return (mode << 1) | dirBit
@@ -293,7 +293,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			ui.Box().Key("body-stage").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
 				// Keep the diff stream in the first child slot as the docked index opens or closes.
 				// Row direction places the docked index on the requested physical side while each
-				// pane keeps the window's reading direction.
+				// pane keeps the panel's reading direction.
 				ui.Row().Key("body-row").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Direction(rowDir).Children(func() {
 					ui.Row().Key("stream-column").Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Direction(parentDir).Children(func() {
 						renderStream()
