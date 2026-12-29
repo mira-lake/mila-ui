@@ -166,7 +166,7 @@ func (m *readerBodyMount) mountSections(doc ui.Reader[*flowDocument], source *ui
 	f := &flowWindow{sizes: sizes, mounted: make(map[int]*nativemd.ViewElement), initial: initial}
 	f.el = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Placer(f)
 	mount.BindLabel(f.el, m.d.o.Label)
-	f.bindSelection(m.d.c, source)
+	f.bindSelection(m.d.c, source, m.guards)
 	m.view.flow = f
 	m.bindViewInput(f.el)
 	ui.OnCleanup(func() {

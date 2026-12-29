@@ -279,11 +279,14 @@ func (f *flowWindow) mountAll() {
 	f.setActive(all)
 }
 
-func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[renderedSource]) {
-	copyMarkdown := func() {
-		if f.menuPending {
+func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[renderedSource], guards readerActionGuards) {
+	copyMarkdown := func(stamp uint64) {
+		if f.menuPending && f.el.Valid() {
 			f.menuPending = false
 			f.el.Relayout()
+		}
+		if guards.isInactiveNow() || guards.actionStamp() != stamp || !f.el.Valid() {
+			return
 		}
 		text := source.Peek().text
 		if parts := selectedTexts(f.el); len(parts) > 0 {
@@ -294,14 +297,15 @@ func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[renderedSource
 			transfer.Bytes(transfer.Markdown, []byte(text)),
 		)))
 	}
-	f.el.OnShortcut(ui.Cmd|ui.Shift, ui.KeyC, copyMarkdown)
+	f.el.OnShortcut(ui.Cmd|ui.Shift, ui.KeyC, func() { copyMarkdown(guards.actionStamp()) })
 	f.el.ContextMenu(func(menu *ui.Menu) {
 		// The menu dispatches directly to the native selection owner. Keep
 		// its targets mounted until selection, new input or a viewport move.
 		f.menuPending = true
 		f.el.Relayout()
 		menu.EditItems()
-		menu.Item(fenceCopyText(c, "copyAsMarkdown")).OnClick(copyMarkdown)
+		stamp := guards.actionStamp()
+		menu.Item(fenceCopyText(c, "copyAsMarkdown")).OnClick(func() { copyMarkdown(stamp) })
 	})
 	// Selectable wraps an existing menu to focus the selection owner and
 	// collapse a selection when the pointer is outside it.
