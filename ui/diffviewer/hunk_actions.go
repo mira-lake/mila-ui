@@ -213,10 +213,10 @@ func (h *hunkOverlay) clear() {
 func (v *viewer) currentHunk(a *editor.DiffHunkActions) bool {
 	d, ob := v.d, v.observed.Peek()
 	if !d.HunkActions || ob.comparing || ob.old != d.Old || ob.new != d.New ||
-		ob.oldVersion != d.Old.Version() || ob.newVersion != d.New.Version() || d.Comparing() {
+		ob.oldVersion != d.Old.Version() || ob.newVersion != d.New.Version() || ui.Untrack(d.Comparing) {
 		return false
 	}
-	stats := v.statsNow()
+	stats := readers.UntrackValue(func() diffviewercore.StatsCache { return v.statsNow() })
 	return a.Index >= 0 && a.Index < len(stats.Hunks) && stats.Hunks[a.Index] == toCoreHunk(a.Hunk)
 }
 

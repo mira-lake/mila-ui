@@ -31,3 +31,27 @@ func TestPendingObservationRetiresHunkBar(t *testing.T) {
 		t.Fatal("pending comparison kept stale actions")
 	}
 }
+
+func TestCurrentHunkDoesNotSubscribe(t *testing.T) {
+	ui.TakeTurn(t)
+	d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), HunkActions: true}
+	checks := 0
+	tt := ui.NewTester(func() {
+		DiffViewer(&d, Options{Height: 180})
+		v := mounted[&d]
+		action := &editor.DiffHunkActions{Hunk: d.Hunks()[0]}
+		ui.Effect(func() {
+			checks++
+			if !v.currentHunk(action) && checks == 1 {
+				t.Error("initial hunk rejected")
+			}
+		})
+	}, 760, 340)
+	defer tt.Close()
+	tt.Frame()
+	d.Old.Set("after")
+	tt.Frame()
+	if checks != 1 {
+		t.Fatalf("checking the hunk subscribed to updates: %d calls", checks)
+	}
+}
