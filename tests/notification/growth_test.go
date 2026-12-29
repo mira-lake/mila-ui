@@ -336,3 +336,65 @@ func TestExpandedStackRevealsNewNotice(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandedStackFollowsOnlyIdleTail(t *testing.T) {
+	for _, mode := range []string{"history", "hover", "press", "focus", "remount", "remount midway", "tail", "automatic tail"} {
+		t.Run(mode, func(t *testing.T) {
+			var state notification.State
+			var viewport ui.Element
+			version := ui.NewSignal(0)
+			height := float32(300)
+			switch mode {
+			case "history", "remount", "remount midway", "tail", "automatic tail":
+				height = 220
+			}
+			h := testkit.New(t, func() {
+				ui.DynamicOn(version.Get, func(int) { viewport = notification.Viewport(&state, notification.ViewportOptions{}) })
+			}, testkit.WithSize(640, height), testkit.WithReduceMotion(true))
+			show := func(title string) {
+				state.Show(notification.Notice{Title: title, Description: "Processing files", Action: "Review " + title, OnAction: func() {}, Duration: -1})
+				h.Frame()
+				h.Frame()
+			}
+			show("First")
+			show("Second")
+			first := func() ui.Rect { return h.MustAccessByRole(ui.RoleStatus, "First").Bounds }
+			point := h.MustAccessByRole(ui.RoleButton, "Review First").Bounds.Center()
+			switch mode {
+			case "history", "remount":
+				viewport.ScrollTo(0, 0)
+			case "remount midway":
+				viewport.ScrollTo(0, 25)
+			case "hover":
+				h.MoveTo(point)
+			case "press":
+				h.PressButton(point, 0, 1)
+				h.MoveTo(ui.Point{X: 10, Y: 10})
+			case "focus":
+				h.MustFocus("Review First")
+			case "tail":
+				viewport.ScrollTo(0, 1000)
+			}
+			h.Frame()
+			before := first()
+			if mode == "remount" || mode == "remount midway" {
+				version.Set(1)
+				h.Frame()
+				h.Frame()
+			} else {
+				show("Latest")
+			}
+			if mode == "tail" || mode == "automatic tail" {
+				a := h.MustAccessByRole(ui.RoleStatus, "Latest")
+				if a.Offscreen || a.Bounds.H < 100 {
+					t.Errorf("latest clipped: %v", a.Bounds)
+				}
+			} else if after := first(); after != before || before.Empty() {
+				t.Errorf("%s moved first card from %v to %v", mode, before, after)
+			}
+			if mode == "press" {
+				h.ReleaseButton(point, 0)
+			}
+		})
+	}
+}

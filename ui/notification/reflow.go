@@ -312,3 +312,11 @@ func (vp *viewportController) clearEmptyViewport(next []mountedCard) {
 	}
 	vp.cardsSig.Set(next)
 }
+
+// The native layer rebuilds its existing rows during viewport installation.
+func (vp *viewportController) followingTail() bool {
+	if vp.scroll == nil || installing == vp.c || vp.hoveredSig.Peek() || vp.pressed.Valid() || vp.hasViewportFocus() || vp.state.hasFocus() {
+		return false
+	}
+	return ui.Untrack(func() bool { return vp.scroll.Y() >= vp.scroll.MaxY() })
+}

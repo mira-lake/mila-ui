@@ -128,6 +128,8 @@ type viewportController struct {
 	rtl                      ui.Reader[bool]
 	c                        *ui.Context
 	viewportEl               ui.Element
+	scroll                   *ui.ScrollState
+	pressed                  ui.Element
 	tokens                   ui.Reader[*theme.Tokens]
 	reduced                  ui.Reader[bool]
 	availability             *overlay.AvailabilityGate
@@ -334,8 +336,8 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 		vp.shrinking.Set(false)
 	}
 	vp.cardsSig.Set(cur)
-	if vp.stack == StackExpanded && !seen && len(cur) > 1 {
-		card.root.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+	if !seen && len(cur) > 1 && vp.followingTail() {
+		vp.scroll.ScrollTo(0, math.MaxFloat32)
 	}
 	return card
 }
@@ -709,6 +711,17 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 	ui.ToastViewportBase(func(v ui.Element) {
 		viewportEl = v
 		vp.viewportEl = v
+		if vp.stack == StackExpanded {
+			if st != nil && st.scroll != nil {
+				vp.scroll = st.scroll
+			} else {
+				vp.scroll = ui.NewScrollState()
+				if st != nil {
+					st.scroll = vp.scroll
+				}
+			}
+			v.TrackScroll(vp.scroll)
+		}
 		mount.MirrorDirection(v, direction)
 		// A direction set on the returned viewport also applies to its cards.
 		vp.rtl = ui.NewMemo(func() bool { return mount.Direction(c, v) == ui.RightToLeft })

@@ -69,6 +69,7 @@ type Notice struct {
 type State struct {
 	ctx               weak.Pointer[ui.Context]
 	vp                *viewportController
+	scroll            *ui.ScrollState
 	idPrefix          uint64
 	nextID            uint64
 	nextNativeID      uint64

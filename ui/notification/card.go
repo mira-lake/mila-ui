@@ -612,8 +612,12 @@ func bindManagedNoticeButton(c *ui.Context, vp *viewportController, btn ui.Eleme
 		if ev.Button != 0 && ev.Kind != ui.PointerCancel {
 			return
 		}
+		if (ev.Kind == ui.PointerRelease || ev.Kind == ui.PointerCancel) && vp.pressed == btn {
+			vp.pressed = ui.Element{}
+		}
 		switch ev.Kind {
 		case ui.PointerPress:
+			vp.pressed = btn
 			pointerGen = clock.gen
 			pointerReleasing = false
 			pointerSeq++
