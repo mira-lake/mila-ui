@@ -96,3 +96,25 @@ func TestFileSharedComposition(t *testing.T) {
 		})
 	}
 }
+
+func TestFileWriteReasonRefresh(t *testing.T) {
+	d := fileTestDocument("abc")
+	defer d.Close()
+	d.Disk.Writable = false
+	d.Refresh()
+	if d.ReadOnlyText("en") == "" {
+		t.Error("missing read-only reason")
+	}
+	d.ApplyRead(d.BeginRead(), d.Disk)
+	d.Disk.Writable = true
+	d.Refresh()
+	if !d.Editable() || d.ReadOnlyText("en") != "" {
+		t.Errorf("permission still blocked: %q", d.ReadOnlyText("en"))
+	}
+	d.ReadOnlyReason = "Host restriction"
+	d.Disk.Writable = false
+	d.Refresh()
+	if d.ReadOnlyText("en") != "Host restriction" {
+		t.Fatal("host override lost")
+	}
+}

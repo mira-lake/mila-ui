@@ -131,6 +131,7 @@ type FileDocument struct {
 	// Conflict retains the latest conflicting disk snapshot observed during save or refresh.
 	Conflict                                                   *FileSnapshot
 	modeMessage, reasonMessage, detailMessage, locationMessage documentMessage
+	metadataReason                                             documentKey
 	baseline                                                   string
 	dirtyBuffer                                                *editor.Buffer
 	dirtyVersion                                               uint64
@@ -225,6 +226,7 @@ var fileRequestID atomic.Uint64
 // recreate it while rendering or retarget its Ref to a different file.
 func NewFileDocument(ref filetree.FileRef) *FileDocument {
 	d := &FileDocument{Ref: ref, Disk: FileSnapshot{Ref: ref}, Markdown: markdownpkg.ReadingMarkdown(), revision: ui.NewSignal(uint64(0))}
+	d.metadataReason = fileMetadataReason(d.Disk)
 	d.modeMessage.set(&d.Mode, docReading, "")
 	d.Editor = editor.State{Buffer: editor.NewBuffer(""), KeepScrollbars: true, NoScrollPastEnd: true}
 	d.Code = editor.State{Buffer: editor.NewBuffer(""), ReadOnly: true, KeepScrollbars: true, NoScrollPastEnd: true}
@@ -244,6 +246,16 @@ func (d *FileDocument) Revision() uint64 {
 // Refresh publishes host changes to document fields. Pass Revision as
 // Options.Revision to update an editor bound to this document.
 func (d *FileDocument) Refresh() {
+	// Recheck the file text only when a metadata restriction changes.
+	if reason := fileMetadataReason(d.Disk); reason != d.metadataReason {
+		d.metadataReason = reason
+		override := d.ReadOnlyReason
+		custom := override != "" && override != d.reasonMessage.original
+		d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(d.Disk), "")
+		if custom {
+			d.ReadOnlyReason = override
+		}
+	}
 	if d.revision != nil {
 		d.revision.Set(d.revision.Peek() + 1)
 	}
@@ -364,6 +376,7 @@ func validFileText(text string) bool {
 
 func (d *FileDocument) setDisk(s FileSnapshot) {
 	d.Disk = s
+	d.metadataReason = fileMetadataReason(s)
 	d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(s), "")
 	lang := editor.LanguageNamed(s.Language)
 	d.Editor.Buffer.SetLanguage(lang)
