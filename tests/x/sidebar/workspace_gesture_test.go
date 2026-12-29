@@ -283,3 +283,44 @@ func TestWorkspaceDisclosureAcrossBadgeEdge(t *testing.T) {
 		t.Fatalf("moving from %v to %v across %v toggled %d times", from, to, badge, toggles)
 	}
 }
+
+func TestWorkspaceStaticOverlayAllowsPointer(t *testing.T) {
+	data := []sidebar.WorkspaceProject{{
+		ID: "p", Label: "Project", Expanded: true,
+		Sessions: []sidebar.WorkspaceSession{
+			{ID: "a", Title: "One"},
+			{ID: "b", Title: "Two"},
+		},
+	}}
+	selects, moves, toggles := 0, 0, 0
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(280), s.Height(240)).Children(func() {
+			sidebar.WorkspaceTree(nil, data, sidebar.WorkspaceTreeOptions{
+				OnSelectSession:  func(string, string, string) { selects++ },
+				OnReorderSession: func(string, string, string, int) { moves++ },
+				OnProjectToggle:  func(string, bool) { toggles++ },
+			}).Style(s.Width(280), s.Height(240))
+			// Static decoration without input handlers.
+			ui.Box().Style(
+				s.Position(s.Absolute),
+				s.Insets(0),
+				s.Background(s.Color{A: 10}),
+			).AccessHidden(true)
+		})
+	}, testkit.WithSize(320, 280), testkit.WithReduceMotion(true))
+	a := h.MustFind("One").Center()
+	b := h.MustFind("Two").Center()
+	h.ClickAt(a)
+	if !h.Focused("One") {
+		t.Fatal("row missed focus")
+	}
+	h.Press(a, 0)
+	h.MoveTo(b)
+	h.Release(b)
+	h.Frame()
+	h.ClickAt(h.MustFind("Project").Center())
+	if selects != 1 || moves != 1 || toggles != 1 || data[0].Expanded {
+		t.Fatalf("select=%d move=%d toggle=%d expanded=%t",
+			selects, moves, toggles, data[0].Expanded)
+	}
+}

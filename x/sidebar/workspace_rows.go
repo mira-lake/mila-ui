@@ -376,6 +376,7 @@ func (r *workspaceRow) bindInput() {
 			return
 		}
 		if ev.Kind == ui.PointerCancel {
+			v.awaitingRelease = false
 			r.primary = false
 			pointerClick = false
 			r.cancelled = false
@@ -399,7 +400,6 @@ func (r *workspaceRow) bindInput() {
 		case ui.PointerPress:
 			releaseSeq++
 			r.primary = true
-			v.releaseObserved = false
 			pointerClick = false
 			d := r.data.Peek()
 			if id.Kind == sidebarcore.NodeWorktree && ev.Clicks == 2 && !toggled.IsZero() && ui.Current().Now().Sub(toggled) <= overlay.HoldConfirmDuration {
@@ -426,7 +426,11 @@ func (r *workspaceRow) bindInput() {
 			}
 			r.primary = false
 			pointerClick = true
-			if !v.releaseObserved && v.releaseInsideViewport(ev.Window) {
+			// A static sibling may receive both observations while the
+			// row owns native capture. Only require a matching release.
+			missed := v.awaitingRelease
+			v.awaitingRelease = false
+			if missed && v.releaseInsideViewport(ev.Window) {
 				v.cancelDrag(false)
 				r.cancelled = true
 			}

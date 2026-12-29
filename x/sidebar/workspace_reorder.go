@@ -148,8 +148,11 @@ func (v *workspaceView) bindDrag() {
 		}
 	})
 	mount.ObserveInput(v.scroller, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+			v.awaitingRelease = true
+		}
 		if ev.Kind == ui.InputPointerUp && ev.Button == 0 {
-			v.releaseObserved = !ev.Canceled
+			v.awaitingRelease = ev.Canceled
 		}
 		if ev.Kind == ui.InputPointerDown && ev.Button != 0 {
 			v.cancelDrag(false)
