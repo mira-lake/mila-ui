@@ -360,11 +360,7 @@ func (s *State) clearAttachmentHistory() {
 
 func (s *State) releaseFileHistory() {
 	for i := range s.ed.refArchive {
-		if len(s.ed.refArchive[i].materials.files) > 0 {
-			// A native undo step cannot outlive the files its labels restore.
-			s.retireMaterialHistory()
-			return
-		}
+		s.ed.refArchive[i].materials.files = nil
 	}
 }
 

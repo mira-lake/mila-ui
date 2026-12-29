@@ -14,7 +14,7 @@ func TestMaterialArchiveLifetime(t *testing.T) {
 	s := NewState()
 	defer s.Close()
 	tt := ui.NewTester(func() {
-		Composer(s, Options{Attachments: AttachmentOptions{Enabled: prop.True}, OnSubmit: func(SubmitEvent) {}})
+		Composer(s, Options{Attachments: AttachmentOptions{Enabled: prop.True}, OnSubmit: func(SubmitEvent) { s.ClearDraft() }})
 	}, 640, 320)
 	defer tt.Close()
 	tt.Frame()
@@ -43,7 +43,7 @@ func TestMaterialArchiveLifetime(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyEnter)
 	tt.Frame()
-	check("submission")
+	check("accepted submission")
 	seed()
 	s.Close()
 	check("close")

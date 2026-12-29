@@ -199,7 +199,7 @@ func TestSubmitKeepsWholeHistorySteps(t *testing.T) {
 	undo, n := st.Text, files.Len()
 	h.Key(ui.Cmd|ui.Shift, ui.KeyZ)
 	h.Frame()
-	if sent != "N" || (undo != "N" && (undo != "old [X]" || n != 1)) || st.Text != "N" || files.Len() != 0 {
+	if sent != "N" || undo != "old [X]" || n != 1 || st.Text != "N" || files.Len() != 0 {
 		t.Fatalf("sent=%q undo=%q files=%d redo=%q", sent, undo, n, st.Text)
 	}
 }
@@ -269,6 +269,41 @@ func TestUndoUploadAcrossChange(t *testing.T) {
 			}
 			if armed || len(attempts) != 2 || attempts[0].Active() || !attempts[1].Active() {
 				t.Fatalf("uploads=%d stash=%d", len(attempts), stash)
+			}
+		})
+	}
+}
+
+func TestTextUndoAfterFileEdit(t *testing.T) {
+	for _, op := range []string{"reject", "replace"} {
+		t.Run(op, func(t *testing.T) {
+			files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "x.txt", Data: []byte("x")}})
+			t.Cleanup(files.Close)
+			st := composer.NewState()
+			st.ReplaceDraftWithReferences("old [X]", []composer.Reference{{ID: "x", Trigger: composer.TriggerAttachment, Category: "file", Token: "[X]", RuneStart: 4, RuneEnd: 7}})
+			sent := false
+			h := attachHarness(t, st, composer.Options{Attachments: composer.AttachmentOptions{Files: files}, OnSubmit: func(composer.SubmitEvent) { sent = true }})
+			h.MustClick("Remove x.txt")
+			h.MustFocus("Message composer")
+			before := st.Text
+			h.Type("more")
+			h.Frame()
+			if files.Len() != 0 || st.Text == before {
+				t.Fatal("missing edit")
+			}
+			if op == "reject" {
+				h.Key(ui.Cmd, ui.KeyEnter)
+				if !sent {
+					t.Fatal("no submission")
+				}
+			} else {
+				files.Replace(nil)
+			}
+			h.Frame()
+			h.Key(ui.Cmd, ui.KeyZ)
+			h.Frame()
+			if st.Text != before {
+				t.Fatalf("undo=%q want=%q", st.Text, before)
 			}
 		})
 	}

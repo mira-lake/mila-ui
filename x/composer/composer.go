@@ -213,7 +213,6 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 	}
 	b.sendRevision.Set(b.sendRevision.Peek() + 1)
 	state.retirePreparation()
-	state.releaseFileHistory()
 	state.orch.orchUserEnqueue = true
 	o.OnSubmit(SubmitEvent{
 		Text:             text,
