@@ -392,9 +392,29 @@ func (v *view) linkPanel(anchor ui.Element) {
 		v.edit(func(d *richtext.Document) { d.SetLink(url) })
 	}
 	apply := func() { setLink(strings.TrimSpace(v.linkURL.Peek())) }
+	var pressedInside bool
+	mount.ObserveInput(v.root, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
+			pressedInside = true
+		}
+	})
 	surface.PopoverWith(anchor, v.link, surface.PopoverOptions{
 		Width: 320, Padding: theme.SpaceControl, Gap: theme.SpaceTight, Placement: surface.PlacementBelowStart,
 		Role: ui.RoleDialog, Label: title,
+		OnDismiss: func() {
+			// The outside press assigns focus after closing the popup.
+			c := v.ctx()
+			epoch := v.epoch
+			c.Post(func() {
+				if v.epoch != epoch || v.doc != doc || !v.available() || v.Mode() != ModeRich || v.link.Peek() || v.readOnlyPeek() {
+					return
+				}
+				// Blank editor chrome can focus an enclosing scroll view.
+				if !c.Root().FocusWithin() || pressedInside && !v.root.FocusWithin() && !c.FocusTakesText() && !c.FocusInOverlay() {
+					v.input.Focus()
+				}
+			})
+		},
 		Configure: func(panel ui.Element) {
 			v.panelGuard(panel)
 			panel.OnShortcut(0, ui.KeyEscape, cancel)

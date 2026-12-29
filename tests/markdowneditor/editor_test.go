@@ -1918,3 +1918,56 @@ func TestFloatingFormatBarAlignsWithTriggerSide(t *testing.T) {
 		}
 	})
 }
+
+func TestLinkOutsideFocus(t *testing.T) {
+	var state markdowneditor.State
+	var editor, blank ui.Element
+	state.SetMarkdown("guide")
+	other := ui.NewSignal("")
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			ui.ScrollView().Focusable().Style(s.Width(s.Fill), s.Height(450)).Children(func() {
+				ui.TextInput(other).Label("Outside").Style(s.Height(36))
+				editor = markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Height: 380})
+				ui.Box().Style(s.Width(s.Fill), s.Height(200))
+			})
+			blank = ui.Box().Style(s.Width(s.Fill), s.Height(50))
+		})
+	}, testkit.WithSize(920, 500), testkit.WithReduceMotion(true)).Tester
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, target := range []string{"blank", "header", "field"} {
+		focus(t, tt, "Markdown editor")
+		tt.Key(ui.Ctrl, ui.KeyK)
+		tt.Frame()
+		if !tt.HasText("Insert link") {
+			t.Fatal("link did not open")
+		}
+		switch target {
+		case "field":
+			if err := tt.Click("Outside"); err != nil {
+				t.Fatal(err)
+			}
+		case "blank":
+			tt.ClickAt(blank.Bounds().Center())
+		case "header":
+			header := editor.Bounds()
+			header.H = 36
+			tt.ClickAt(header.Center())
+		}
+		tt.Frame()
+		tt.Frame()
+		if tt.HasText("Insert link") {
+			t.Fatal("link still open")
+		}
+		before := state.Markdown()
+		tt.Type("x")
+		tt.Frame()
+		if target == "field" && (other.Peek() != "x" || before != state.Markdown()) {
+			t.Errorf("outside input received %q", other.Peek())
+		}
+		if target != "field" && state.Markdown() == before {
+			t.Errorf("%s dismissal lost typing focus", target)
+		}
+	}
+}
