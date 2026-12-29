@@ -355,3 +355,19 @@ func TestRichCompositionRebuildNotificationOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestSlashHoverEnter(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMarkdown("")
+	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft")}, 940, 650)
+	focus(t, tt, "Draft")
+	tt.Type("/")
+	settleFrames(tt, 8)
+	tt.MoveTo(access(t, tt, "Code block").Bounds.Center())
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("x")
+	if !strings.Contains(s.Markdown(), "```") {
+		t.Fatalf("hovered code block, got %q", s.Markdown())
+	}
+}

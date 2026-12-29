@@ -485,6 +485,11 @@ func (v *view) slashPanel(anchor ui.Element) {
 					).AccessHidden(true)
 				},
 			}).Style(s.Width(s.Fill), s.Justify(s.Start)).KeepFocus()
+			b.OnPointerMove(func(_, _ float32) {
+				if index, ok := items.Peek().index[key]; ok {
+					v.slashIndex.Set(index)
+				}
+			})
 			bindAction(v, b, func() { v.applySlash(cmd) })
 		})
 	})
