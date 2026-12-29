@@ -65,7 +65,7 @@ func StandaloneFileView(
 	savePrefs func(filepanel.Prefs),
 	saveFile func(req filepanel.SaveRequest, complete func(string, error)),
 ) {
-	ui.OnCleanup(state.Reset)
+	// The tab owner calls state.Reset only when permanently closing the document.
 	filepanel.View(state, doc, filepanel.ViewOptions{
 		RetainOnUnmount: true,
 		Prefs:           prefs,

@@ -56,6 +56,8 @@ func TestFilePanelExamplesSmoke(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var state filepanel.ViewState
+		defer state.Reset()
+		visible := ui.NewSignal(true)
 		var prefs filepanel.Prefs
 		doc := ui.NewSignal(&filepanel.Document{
 			Path:     "main.go",
@@ -65,7 +67,9 @@ func TestFilePanelExamplesSmoke(t *testing.T) {
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Size(style.Fill)).Children(func() {
-				filepanelexamples.StandaloneFileView(&state, &prefs, doc, func(filepanel.Prefs) {}, func(filepanel.SaveRequest, func(string, error)) {})
+				ui.Show(visible.Get, func() {
+					filepanelexamples.StandaloneFileView(&state, &prefs, doc, func(filepanel.Prefs) {}, func(filepanel.SaveRequest, func(string, error)) {})
+				})
 			})
 		}, 760, 520)
 		defer tt.Close()
@@ -74,6 +78,20 @@ func TestFilePanelExamplesSmoke(t *testing.T) {
 
 		if !tt.HasText("main.go") {
 			t.Fatalf("missing file header in filepanel.View: %v", tt.Texts())
+		}
+		header, _ := tt.Find("main.go")
+		tt.ClickAt(ui.Point{X: header.X + header.W/2 + 60, Y: header.Y + header.H + 80})
+		tt.Type("draft")
+		if !state.HasUnsavedChanges() {
+			t.Fatal("edit did not make the file dirty")
+		}
+		draft := state.Code.Buffer.String()
+		visible.Set(false)
+		tt.Frame()
+		visible.Set(true)
+		tt.Frame()
+		if !state.HasUnsavedChanges() || state.Code.Buffer.String() != draft {
+			t.Fatal("lost draft across tab switch")
 		}
 	})
 }
