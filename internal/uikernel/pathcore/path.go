@@ -42,8 +42,8 @@ type InputParts struct {
 func DetectStyle(hints ...string) Style {
 	for _, raw := range hints {
 		s := strings.TrimSpace(raw)
-		if s == "" || strings.HasPrefix(s, "/") || strings.HasPrefix(s, "~/") {
-			continue
+		if strings.HasPrefix(s, "/") || strings.HasPrefix(s, "~/") {
+			return StylePOSIX
 		}
 		if HasWindowsDrive(s) || hasUNCPrefix(s) || strings.ContainsRune(s, '\\') {
 			return StyleWindows

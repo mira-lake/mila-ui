@@ -51,3 +51,15 @@ func TestPathHelpersPOSIXAndWindows(t *testing.T) {
 		}
 	})
 }
+
+func TestJoinPathWithMixedHints(t *testing.T) {
+	for _, root := range []string{"/work", "~/work", "//server/share"} {
+		want := pathpicker.NormalizePath(root, pathpicker.PathStylePOSIX) + `/reports\Q4`
+		if got := pathpicker.JoinPath(root, `reports\Q4`, pathpicker.PathStyleAuto); got != want {
+			t.Errorf("JoinPath=%q want %q", got, want)
+		}
+	}
+	if got := pathpicker.JoinPath("~", `reports\Q4`, pathpicker.PathStyleAuto); got != `~\reports\Q4` {
+		t.Errorf("neutral home=%q", got)
+	}
+}
