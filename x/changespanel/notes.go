@@ -319,6 +319,7 @@ func configureDiffAnnotations(
 
 	var anns []editor.DiffAnnotation
 	var savedByKey map[string]savedAnnotation
+	seen := make(keyutil.Occurrences)
 	for _, item := range fileNotes {
 		note := item.Note
 		if note.Line <= 0 {
@@ -338,8 +339,9 @@ func configureDiffAnnotations(
 			anchorLine = note.EndLine - 1
 		}
 		// MyGo retains the mounted card and its actions for the life of the key.
-		key := keyutil.HashKey(fmt.Sprintf("note-%d-%d-%d-", item.Index, note.Line, note.EndLine),
+		identity := keyutil.HashKey(fmt.Sprintf("note-%d-%d-%d-", side, note.Line, note.EndLine),
 			file.Revision, note.Revision, note.ID, note.Body)
+		key := fmt.Sprintf("%s-%d", identity, seen.Next(identity).Index)
 		if savedByKey == nil {
 			savedByKey = make(map[string]savedAnnotation)
 		}
