@@ -89,7 +89,7 @@ func (s *State) commitRich() ui.Element {
 	if s.view == v && s.doc == doc && doc.Version() != before {
 		v.changed()
 	}
-	if s.view != v || s.doc != doc || v.input != input {
+	if s.view != v || s.doc != doc || v.input != input || s.Mode() != ModeRich {
 		return ui.Element{}
 	}
 	return input
