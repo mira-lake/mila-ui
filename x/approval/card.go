@@ -479,13 +479,9 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 			if confirmKey == nil || !confirmKey(ev) {
 				return false
 			}
-			if !ev.Repeat && enabled(true) {
-				// Apply any request switch from the host before checking the original button.
-				c.Post(func() {
-					if enabled(true) && b.Valid() && ui.Untrack(b.Focused) {
-						act.OnClick()
-					}
-				})
+			// Apply any request switch from the host before checking the original button.
+			if !ev.Repeat && mount.FocusedEnabled(b, nil) && enabled(true) {
+				act.OnClick()
 			}
 			return true
 		}
