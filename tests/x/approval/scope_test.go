@@ -2,6 +2,7 @@ package approval_test
 
 import (
 	"errors"
+	"image/color"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -60,7 +61,14 @@ func TestActionScope(t *testing.T) {
 	check(true)
 	h.SetLocale("zh-Hans")
 	h.Frame()
-	h.MustFind("适用于全部 2 个文件")
+	const zhScope = "适用于全部 2 个文件"
+	h.MustFind(zhScope)
+	if got := h.MustAccessByRole(ui.RoleGroup, "审批操作").Description; got != zhScope {
+		t.Fatalf("localized group description = %q", got)
+	}
+	if _, ok := h.AccessNamed(zhScope); ok {
+		t.Fatal("localized scope exposed as a separate accessible node")
+	}
 }
 
 func TestActionScopeRequests(t *testing.T) {
@@ -98,9 +106,22 @@ func TestActionScopeRequests(t *testing.T) {
 }
 
 func TestActionScopeLayout(t *testing.T) {
-	h := testkit.New(t, func() { approval.Card(&approval.State{}, fileReview()) }, testkit.WithReduceMotion(true))
+	mode := ui.NewSignal("automatic")
+	h := testkit.New(t, func() {
+		ui.DynamicOn(mode.Get, func(kind string) {
+			o := fileReview()
+			switch kind {
+			case "single":
+				o.Files = o.Files[:1]
+			case "empty":
+				o.Scope = func() string { return "" }
+			}
+			approval.Card(&approval.State{}, o)
+		})
+	}, testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		mode.Set("automatic")
 		h.SetDirection(dir)
 		h.Resize(600, 400)
 		h.Frame()
@@ -113,8 +134,20 @@ func TestActionScopeLayout(t *testing.T) {
 		h.Frame()
 		narrow := h.MustFind("Applies to all 2 files")
 		below := h.MustFind("Allow once")
-		if narrow.Y+narrow.H > below.Y || narrow.X < 0 || narrow.X+narrow.W > 245 || below.W != button.W || h.MustFind("Decline").Y != below.Y {
+		decline := h.MustFind("Decline")
+		if dir == ui.RightToLeft && (below.X != narrow.X || decline.X <= below.X) {
+			t.Fatalf("RTL actions not aligned to the left in reverse order: scope=%v decline=%v allow=%v", narrow, decline, below)
+		}
+		if narrow.Y+narrow.H > below.Y || narrow.X < 0 || narrow.X+narrow.W > 245 || below.W != button.W || decline.Y != below.Y {
 			t.Fatalf("narrow scope=%v button=%v, wide=%v", narrow, below, button)
+		}
+		mode.Set("single")
+		h.Frame()
+		allow, reject := h.MustFind("Allow once"), h.MustFind("Decline")
+		mode.Set("empty")
+		h.Frame()
+		if allow != h.MustFind("Allow once") || reject != h.MustFind("Decline") {
+			t.Fatal("an empty scope changed the button positions")
 		}
 	}
 }
@@ -154,6 +187,7 @@ func TestActionScopeUnavailable(t *testing.T) {
 		t.Run(field, func(t *testing.T) {
 			var src *ui.AsyncSource[bool]
 			var changeSource func()
+			failure := errors.New("unavailable")
 			h := testkit.New(t, func() {
 				o := fileReview()
 				var value *ui.Async[bool]
@@ -173,7 +207,14 @@ func TestActionScopeUnavailable(t *testing.T) {
 				case "custom":
 					o.Scope = func() string { read(); return "Applies to all 2 files" }
 				}
-				approval.Card(&approval.State{}, o)
+				ui.Errored(func(err error, _ func()) {
+					if !errors.Is(err, failure) {
+						panic(err)
+					}
+					ui.Text("Review unavailable")
+				}, func() {
+					approval.Card(&approval.State{}, o)
+				})
 			}, testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			check := func(want bool) {
@@ -192,10 +233,102 @@ func TestActionScopeUnavailable(t *testing.T) {
 			check(false)
 			src.Resolve(false)
 			check(true)
-			src.Reject(errors.New("unavailable"))
+			src.Reject(failure)
 			check(false)
 			src.Resolve(false)
 			check(true)
 		})
+	}
+}
+
+func TestActionScopePreservesAsyncDetails(t *testing.T) {
+	const warning = "Check the deployment target"
+	const missing = "Details are unavailable. Verify full scope before deciding."
+	const scope = "Applies to all 2 files"
+	for _, field := range []string{"warning", "missing"} {
+		for _, variant := range []string{"single", "custom", "automatic"} {
+			t.Run(field+"/"+variant, func(t *testing.T) {
+				var st approval.State
+				st.SetOpen(true)
+				var src *ui.AsyncSource[bool]
+				var switchSource func()
+				failure := errors.New("review failed")
+				h := testkit.New(t, func() {
+					value, source := ui.NewAsyncSource[bool]()
+					src = source
+					current := ui.NewSignal(value)
+					next, replacement := ui.NewAsyncSource[bool]()
+					switchSource = func() {
+						src = replacement
+						current.Set(next)
+					}
+					o := fileReview()
+					switch variant {
+					case "single":
+						o.Files = o.Files[:1]
+					case "custom":
+						o.Scope = prop.Str("Entire workspace")
+					}
+					if field == "warning" {
+						o.Warning = func() string {
+							if current.Get().Get() {
+								return warning
+							}
+							return ""
+						}
+					} else {
+						o.MissingDetail = func() bool { return current.Get().Get() }
+					}
+					ui.Errored(func(err error, _ func()) {
+						if !errors.Is(err, failure) {
+							panic(err)
+						}
+						ui.Text("Review unavailable")
+					}, func() { approval.Card(&st, o) })
+				}, testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				check := func(stage string, alert, showScope bool) {
+					t.Helper()
+					h.Frame()
+					if h.HasExactText(warning) != (alert && field == "warning") || h.HasExactText(missing) != (alert && field == "missing") {
+						t.Errorf("%s: unexpected alert, texts=%v", stage, h.Texts())
+					}
+					if h.HasExactText(scope) != (variant == "automatic" && showScope) || h.HasExactText("Entire workspace") != (variant == "custom") {
+						t.Errorf("%s: unexpected scope, texts=%v", stage, h.Texts())
+					}
+					if b, ok := h.AccessByRole(ui.RoleButton, "Allow once"); !ok || b.Disabled {
+						t.Errorf("%s: action unavailable", stage)
+					}
+				}
+				check("initial", false, false)
+				alert := field == "warning"
+				src.Resolve(alert)
+				check("ready", alert, !alert)
+				hdr := h.MustAccessByRole(ui.RoleDisclosure, "").Bounds
+				headerColor := func() color.RGBA { return h.Image().RGBAAt(int(hdr.X+hdr.W/2), int(hdr.Y+hdr.H/2)) }
+				original := headerColor()
+				src.SetPending()
+				check("pending", alert, false)
+				if headerColor() != original {
+					t.Error("pending source changed the header tint")
+				}
+				src.Resolve(alert)
+				check("refreshed", alert, !alert)
+				switchSource()
+				check("switched", alert, false)
+				if headerColor() != original {
+					t.Error("switching sources changed the header tint")
+				}
+				src.Resolve(alert)
+				check("replacement", alert, !alert)
+				src.Reject(failure)
+				h.Frame()
+				if !h.HasExactText("Review unavailable") || h.HasExactText(scope) || h.HasExactText("Allow once") {
+					t.Errorf("host error boundary did not replace card: %v", h.Texts())
+				}
+				src.Resolve(false)
+				check("recovered", false, true)
+			})
+		}
 	}
 }

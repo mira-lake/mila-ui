@@ -84,7 +84,7 @@ func Card(state *State, options Options) ui.Element {
 
 	hasPayload := options.Command != nil || len(options.Files) > 0 || len(options.Questions) > 0
 	readOnly := approvalRestriction(options.ReadOnly)
-	scope := actionScope(c, &options, readOnly)
+	scope := actionScope(c, options, readOnly)
 	isFailed := func() bool { return prop.ReadBool(options.Failed) }
 	isSucceeded := func() bool { return prop.ReadBool(options.Succeeded) }
 	missingDetail := func() bool { return prop.ReadBool(options.MissingDetail) || !hasPayload }
@@ -209,7 +209,7 @@ func Card(state *State, options Options) ui.Element {
 	return root
 }
 
-func actionScope(c *ui.Context, o *Options, readOnly func() bool) prop.Text {
+func actionScope(c *ui.Context, o Options, readOnly func() bool) prop.Text {
 	if len(o.Actions) == 0 {
 		return nil
 	}
@@ -220,27 +220,19 @@ func actionScope(c *ui.Context, o *Options, readOnly func() bool) prop.Text {
 	if count < 2 || o.Command != nil || len(o.Questions) != 0 {
 		return nil
 	}
-	// Share the samples with the detail and header so a failed source
-	// cannot escape the boundary through another binding.
-	type warningSample struct {
-		text  string
-		ready bool
-	}
-	var warning func() warningSample
-	if read := o.Warning; read != nil {
-		warning = approvalSample(func() warningSample { return warningSample{read(), true} }, warningSample{})
-		o.Warning = func() string { return warning().text }
-	}
-	if o.MissingDetail != nil {
-		o.MissingDetail = approvalSample(o.MissingDetail, true)
-	}
-	missing := o.MissingDetail
-	return ui.NewMemo(func() string {
-		if readOnly() || prop.ReadBool(missing) || warning != nil && (!warning().ready || warning().text != "") {
+	// Only the scope should disappear while detail readers are unavailable.
+	// The original bindings retain their values and report errors to the host.
+	warning, missing := o.Warning, o.MissingDetail
+	text := func() string {
+		if readOnly() || prop.ReadBool(missing) || prop.ReadText(warning) != "" {
 			return ""
 		}
 		return copyActionScope(c, count)
-	}).Get
+	}
+	if warning == nil && missing == nil {
+		return ui.NewMemo(text).Get
+	}
+	return approvalSample(text, "")
 }
 
 func resolveCardIcon(o Options) *ui.SVG {
