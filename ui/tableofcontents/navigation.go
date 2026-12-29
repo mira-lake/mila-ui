@@ -18,7 +18,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// State retains directory focus, scrolling and a finite reading animation.
+// State retains mounted row references and navigation state. Unmounting
+// releases the references and leaves the state ready for reuse.
 // Use one state per mounted navigation surface; do not copy it after first use.
 type State struct {
 	rowSlots      handlepool.Slots[string]
@@ -27,18 +28,23 @@ type State struct {
 	viewportSize  ui.Size
 	revealPending bool
 	glide         scrollGlide
-	scroll        *ui.ScrollState
 	onScroll      func(y, maxY, vpH float32)
 	mountGen      uint64
 }
 
-// Reset releases retained row element slots and resets transient navigation
-// and scroll-glide state while keeping the state reusable on subsequent
-// mounts. Safe on a nil receiver and idempotent.
+// Reset clears navigation history and stops scrolling without detaching
+// mounted rows. It is safe on a nil receiver and idempotent.
 func (st *State) Reset() {
 	if st == nil {
 		return
 	}
+	st.stopGlide()
+	st.lastActive = activeRow{}
+	st.manualUntil = time.Time{}
+	st.revealPending = false
+}
+
+func (st *State) unmount() {
 	st.rowSlots.Clear()
 	*st = State{}
 }
@@ -109,7 +115,7 @@ func mountNavigation(
 	if st == nil {
 		st = &State{}
 	}
-	mount.Bind(st, (*State).Reset)
+	mount.Bind(st, (*State).unmount)
 	st.mountGen++
 	myMountGen := st.mountGen
 
@@ -216,10 +222,8 @@ func mountNavigation(
 			paintutil.Caption(tokens),
 		)
 
-		if st.scroll == nil {
-			st.scroll = ui.NewScrollState()
-		}
-		viewport := ui.ScrollView().TrackScroll(st.scroll).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), viewportHeightAttr(o.Height))
+		scroll := ui.NewScrollState()
+		viewport := ui.ScrollView().TrackScroll(scroll).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), viewportHeightAttr(o.Height))
 		vpSize := viewport.Size()
 		type edgeMaskState struct {
 			hasStart, hasEnd bool
@@ -257,7 +261,7 @@ func mountNavigation(
 			}
 		})
 		ui.Effect(func() {
-			applyEdgeMask(st.scroll.Y(), st.scroll.MaxY(), vpSize.Get().Height, tokens.Get().Text.Primary)
+			applyEdgeMask(scroll.Y(), scroll.MaxY(), vpSize.Get().Height, tokens.Get().Text.Primary)
 		})
 		deferredFocus := ui.NewSignal("")
 		viewport.OnScroll(func(ui.ScrollEvent) bool {

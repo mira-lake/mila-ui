@@ -490,3 +490,35 @@ func TestRowReflowAndGrowthDuringSmoothGlideTracksUpdatedTarget(t *testing.T) {
 		}
 	})
 }
+
+func TestMountedResetPreservesKeyboardReveal(t *testing.T) {
+	var state tableofcontents.State
+	items := chapters("Section")
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(mounted.Get, func() {
+			tableofcontents.Navigation(&state, items, tableofcontents.Reading{Max: 1900}, tableofcontents.Options{Height: 112})
+		})
+	}, testkit.WithSize(250, 220), testkit.WithReduceMotion(true))
+	for _, width := range []float32{200, 240} {
+		mounted.Set(true)
+		h.Frame()
+		if err := h.Click(items[0].Label); err != nil {
+			t.Fatal(err)
+		}
+		state.Reset()
+		state.Reset()
+		h.Resize(width, 220)
+		h.Frame()
+		h.Key(0, ui.KeyEnd)
+		label := items[len(items)-1].Label
+		if !h.Focused(label) {
+			t.Error("End did not focus the last row after reset")
+		}
+		if !directoryRowVisible(h, directoryButton(t, h, label)) {
+			t.Fatal("last row not revealed after resize")
+		}
+		mounted.Set(false)
+		h.Frame()
+	}
+}
