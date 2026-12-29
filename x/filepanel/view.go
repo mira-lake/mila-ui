@@ -747,6 +747,17 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 			})
 		}
 	})
+	// Reset can run from OnChange without a new host snapshot. Rebind
+	// after the event so closing the tab in the same turn stays final.
+	readers.WatchUint64(state.documentGeneration().Get, func(gen, _ uint64) {
+		if state.draft.kind == KindAuto {
+			c.Post(func() {
+				if owner.Owner() == state && state.documentGeneration().Peek() == gen && panelchrome.PeekPtr(doc).ready() {
+					state.Refresh()
+				}
+			})
+		}
+	})
 	initialized := false
 	readers.WatchChange(func() any {
 		d := panelchrome.ReadPtr(doc)

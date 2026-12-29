@@ -355,3 +355,31 @@ func TestFileViewRemountedWithSameOwner(t *testing.T) {
 		t.Fatal("remounted owner lost keyboard input")
 	}
 }
+
+func TestViewResetFromChange(t *testing.T) {
+	for _, path := range []string{"doc.go", "rich.md"} {
+		t.Run(path, func(t *testing.T) {
+			var state filepanel.ViewState
+			doc := ui.NewSignal(&filepanel.Document{Path: path, Content: "A"})
+			var changes []string
+			tt := panelTester(t, func() {
+				filepanel.View(&state, doc, filepanel.ViewOptions{OnChange: func(_ string, text string) {
+					changes = append(changes, text)
+					if len(changes) == 1 {
+						state.Reset()
+					}
+				}})
+			}, 760, 560)
+			tt.Frame()
+			for _, text := range []string{"B", "C"} {
+				clickEditorBody(t, tt, path)
+				tt.Key(ui.Cmd, ui.KeyA)
+				tt.Type(text)
+				tt.Frame()
+			}
+			if len(changes) != 2 || changes[1] != "C" || !state.HasUnsavedChanges() {
+				t.Fatalf("edits after reset: %q", changes)
+			}
+		})
+	}
+}
