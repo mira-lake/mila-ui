@@ -218,7 +218,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 						b.publish()
 					}
 				}
-				watchNumericDraft(ed, b.draft, &core.Draft, applyDraft)
+				watchNumericDraft(ed, b.draft.Get, &core.Draft, applyDraft)
 
 				ui.Watch(ed.Element.Focused, func(now, wasFocused bool) {
 					if !b.alive || now || !wasFocused {

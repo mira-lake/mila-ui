@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 func stepIndex(direction int64) int {
@@ -199,23 +198,11 @@ func (a *numberActions) bindEditor(
 
 	// Track user edits (including native undo/redo) via buf.Edits without
 	// claiming caller OnChange on the returned editor.
-	type editSnap struct {
-		ver  uint64
-		comp bool
-	}
-	var next, prev editSnap
-	readers.Watch(func() bool {
-		next = editSnap{ver: buf.Edits(), comp: ed.Composing()}
-		return next == prev
-	}, func() {
-		prev = next
-		if next.comp || !a.active() || !ed.Valid() || !ui.Untrack(ed.Element.Focused) {
+	watchNumericDraft(ed, buf.Edits, lastBufVer, func(version uint64) {
+		if !a.active() {
 			return
 		}
-		if next.ver == *lastBufVer {
-			return
-		}
-		*lastBufVer = next.ver
+		*lastBufVer = version
 		draft := buf.String()
 		if draft == b.core.Draft {
 			return

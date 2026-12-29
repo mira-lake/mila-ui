@@ -441,3 +441,24 @@ func TestAutoValueRefocusKeepsComposition(t *testing.T) {
 			f.Value, f.Focused, v.Peek(), saved, changes)
 	}
 }
+
+func TestNumberRefocusValidatesComposition(t *testing.T) {
+	v := ui.NewSignal("5")
+	h := newCompositionTest(t, "Count", func() {
+		numberinput.NumberInput(v, numberinput.NumberOptions{Label: prop.Str("Count"), Max: "10"})
+		next := ui.Button("Next")
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() { next.Focus() })
+	})
+	h.Key(0, ui.KeyEnd)
+	h.Compose("99", 2)
+	h.Key(ui.Cmd, ui.KeyK)
+	if !h.Focused("Next") {
+		t.Fatal("shortcut did not move focus")
+	}
+	h.MustFocus("Count")
+	h.SettleFrames(3)
+	f := h.MustAccessByRole(ui.RoleTextField, "Count")
+	if !f.Focused || !f.Invalid || f.Value != "599" || v.Peek() != "5" {
+		t.Fatalf("focused=%v invalid=%v value=%q host=%q", f.Focused, f.Invalid, f.Value, v.Peek())
+	}
+}
