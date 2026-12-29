@@ -142,12 +142,14 @@ func TestSlashBeforeNextFrame(t *testing.T) {
 				}
 				return
 			}
+			want := "# x"
 			if key == ui.KeyDown {
 				tt.Key(0, ui.KeyEnter)
+				want = "## x"
 			}
 			tt.Type("x")
-			if strings.Contains(state.Markdown(), "/") {
-				t.Fatalf("command missed: %q", state.Markdown())
+			if got := state.Markdown(); got != want {
+				t.Fatalf("after command %q, want %q", got, want)
 			}
 		})
 	}
