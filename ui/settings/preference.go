@@ -2,6 +2,7 @@ package settings
 
 import (
 	"hash/maphash"
+	"reflect"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
@@ -76,7 +77,6 @@ type PreferenceField[T comparable] struct {
 	saves          statuscore.Saves
 	pendingValue   T
 	pendingSecret  uint64
-	confirmedDraft *T
 	earlierReceipt *preferenceReceipt
 	rev            *ui.Signal[uint64]
 	revNum         uint64
@@ -138,11 +138,12 @@ func (f *PreferenceField[T]) Refresh() {
 		return
 	}
 	f.checkDraft()
-	baseline := f.Stored
-	if f.confirmedDraft != nil {
-		baseline = *f.confirmedDraft
+	baseline := any(f.Stored)
+	// A redacted interface draft keeps its concrete type while storage is nil.
+	if _, ok := any(f.Value).(input.SecretEdit); ok && baseline == nil {
+		baseline = input.SecretEdit{}
 	}
-	if f.State == status.Confirmed && f.StoredKnown && !readers.Same(f.Value, baseline) {
+	if f.State == status.Confirmed && f.StoredKnown && !samePreference(f.Value, baseline) {
 		if f.Version == f.StoredVersion {
 			f.Version++
 		}
@@ -150,6 +151,13 @@ func (f *PreferenceField[T]) Refresh() {
 		f.Detail = ""
 	}
 	f.bump()
+}
+
+func samePreference(value, baseline any) bool {
+	if value != nil && !reflect.ValueOf(value).Comparable() {
+		return reflect.DeepEqual(value, baseline)
+	}
+	return readers.Same(value, baseline)
 }
 
 // A pointer comparison misses in-place edits. Keep only a fingerprint so
@@ -169,7 +177,7 @@ func (f *PreferenceField[T]) checkDraft() {
 	if r := f.saves.Pending(); r.Request == 0 || f.Version != r.Version {
 		return
 	}
-	if !readers.Same(f.Value, f.pendingValue) || secretDraftFingerprint(f.Value) != f.pendingSecret {
+	if !samePreference(f.Value, f.pendingValue) || secretDraftFingerprint(f.Value) != f.pendingSecret {
 		f.Version++
 	}
 }
@@ -240,12 +248,6 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state status.SaveState
 		default:
 			f.Stored, _ = receipt.Value.(T)
 		}
-		if receipt.Current {
-			// Compare against the draft left after redaction, which can differ
-			// from the stored representation for an interface-valued field.
-			draft := f.Value
-			f.confirmedDraft = &draft
-		}
 	}
 	if f.State == status.Unsaved {
 		f.Detail = i18n.TextFor("", "preferenceEarlierReceipt", nil)
@@ -286,7 +288,6 @@ func (f *PreferenceField[T]) Close() {
 	}
 	wasClosed := f.saves.Closed()
 	f.saves.Close()
-	f.confirmedDraft = nil
 	var zero T
 	f.pendingValue = zero
 	f.pendingSecret = 0

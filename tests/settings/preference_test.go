@@ -341,3 +341,33 @@ func TestSecretPointerReconciliation(t *testing.T) {
 		t.Fatal("close retained the draft or accepted a late receipt")
 	}
 }
+
+func TestRefreshSlicePreference(t *testing.T) {
+	v := []string{"en", "zh"}
+	f := settings.PreferenceField[any]{
+		ID:          "languages",
+		Known:       true,
+		Value:       v,
+		Stored:      v,
+		StoredKnown: true,
+		State:       status.Confirmed,
+		Detail:      "saved",
+	}
+	f.ReadOnly = true
+	f.Refresh()
+	if f.State != status.Confirmed ||
+		f.Detail != "saved" ||
+		f.Version != 0 {
+		t.Fatalf("state=%v detail=%q version=%d", f.State, f.Detail, f.Version)
+	}
+	f.ReadOnly = false
+	save := f.Begin("save")
+	if !f.Receive(save.PreferenceRequest, status.Confirmed, "saved", "") {
+		t.Fatal("unchanged slice rejected")
+	}
+	f.Value = []string{"zh"}
+	f.Refresh()
+	if f.State != status.Unsaved || f.Version != 1 {
+		t.Fatal("changed slice still confirmed")
+	}
+}
