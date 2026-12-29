@@ -114,6 +114,7 @@ func (s *peerSearch) start(v *viewer, f *editor.FindBar, matcher findMatcher, cu
 			s.cancel = nil
 			now := v.config.Peek()
 			if line < 0 || cfg.paneGen != now.paneGen || expansion != v.expansion.Peek() ||
+				cfg.wrap != now.wrap || cfg.fit != now.fit ||
 				cfg.expanded != now.expanded || cfg.ignoreWhitespace != now.ignoreWhitespace || cfg.comparesEditable() != now.comparesEditable() ||
 				inSelection != f.InSelection().Peek() || matcher.whole != f.WholeWord().Peek() ||
 				matcher.caseSens != f.CaseSensitive().Peek() || regex != f.Regexp().Peek() {

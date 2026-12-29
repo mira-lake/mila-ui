@@ -343,6 +343,13 @@ func TestFindLargePeerRegexHonorsManualScroll(t *testing.T) {
 func TestPeerRevealAcrossFlagRefresh(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) { checkPeerResize(t, "flags") })
 }
+
+func TestPeerRevealAfterGeometryChange(t *testing.T) {
+	for _, action := range []string{"wrap", "fit"} {
+		t.Run(action, func(t *testing.T) { synctest.Test(t, func(t *testing.T) { checkPeerResize(t, action) }) })
+	}
+}
+
 func checkPeerResize(t *testing.T, action string) {
 	rev := ui.NewSignal(uint64(0))
 	d := editor.DiffState{
@@ -350,7 +357,11 @@ func checkPeerResize(t *testing.T, action string) {
 		New:    editor.NewBuffer(strings.Repeat("new\n", 510)),
 		Layout: editor.DiffSplit, Editable: true, ExpandUnchanged: true, NoCaretFind: true,
 	}
-	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 241, Revision: rev.Get}) }, 640, 420)
+	var ctx *ui.Context
+	tt := tester(t, func() {
+		ctx = ui.Current()
+		diffviewer.DiffViewer(&d, diffviewer.Options{Height: 241, Revision: rev.Get})
+	}, 640, 420)
 	tt.SetLocale("en")
 	tt.Frame()
 	focusNativeCode(t, tt, "New text")
@@ -377,13 +388,26 @@ func checkPeerResize(t *testing.T, action string) {
 	}
 	if action == "scroll" {
 		d.SetScrollY(80)
+	} else if action == "wrap" || action == "fit" {
+		d.Wrap = action == "wrap"
+		d.FitContent = action == "fit"
+		rev.Set(1)
+		ui.Flush()
 	} else if action == "flags" {
 		d.Flagged = []editor.DiffFlag{{Side: editor.DiffNew, First: 40, Last: 40}}
 		rev.Set(1)
 		ui.Flush()
 	}
 	synctest.Wait()
+	var pending float64
+	ctx.Post(func() { pending = d.ScrollY() })
 	tt.Frame()
+	if action == "wrap" || action == "fit" {
+		if pending != before || d.ScrollY() != before {
+			t.Fatalf("reveal used old geometry: scroll %g before layout, %g after", pending, d.ScrollY())
+		}
+		return
+	}
 	if action == "scroll" {
 		if d.ScrollY() != 80 {
 			t.Fatalf("late match moved manual scroll to %g", d.ScrollY())
