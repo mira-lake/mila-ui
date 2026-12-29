@@ -312,7 +312,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	if prevProj.HasPads || !state.ed.hasPendingSel && caretStart >= 0 {
 		nextProj := displayProjection(state, o)
 		// Reconciliation already captured any dropped references.
-		if len(beforeRefs) <= len(state.ed.refs) {
+		if prevProj.HasPads && len(beforeRefs) <= len(state.ed.refs) {
 			state.archiveChangedPills(prevProj, nextProj, beforeRefs, before.history && !before.redo)
 		}
 		if !state.ed.hasPendingSel && caretStart >= 0 && nextProj.Display != rawDisplay {
@@ -529,8 +529,7 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	start, end := editor.TextSelection()
 	proj := state.ed.pillProj
 	if state.ed.hasPendingSel {
-		count := utf8.RuneCountInString(state.Text)
-		start, end = proj.CanonSelectionToDisplay(min(max(0, state.ed.pendingSelStart), count), min(max(0, state.ed.pendingSelEnd), count), state.ed.refs)
+		start, end = proj.CanonSelectionToDisplay(state.ed.pendingSelStart, state.ed.pendingSelEnd, state.ed.refs)
 		lo, hi := start, end
 		selectText := func() { editor.SetTextSelection(lo, hi) }
 		selectText()
@@ -580,8 +579,7 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 
 func (state *State) applyPendingSelection(editor *ui.TextAreaElement) {
 	if state.ed.hasPendingSel {
-		count := utf8.RuneCountInString(state.Text)
-		s0, s1 := state.ed.pillProj.CanonSelectionToDisplay(min(max(0, state.ed.pendingSelStart), count), min(max(0, state.ed.pendingSelEnd), count), state.ed.refs)
+		s0, s1 := state.ed.pillProj.CanonSelectionToDisplay(state.ed.pendingSelStart, state.ed.pendingSelEnd, state.ed.refs)
 		editor.SetTextSelection(s0, s1)
 		if a, z := editor.TextSelection(); a == min(s0, s1) && z == max(s0, s1) {
 			state.ed.hasPendingSel = false
@@ -775,7 +773,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			start, end = -1, -1
 		}
 		syncCanonicalEdit(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o, selection, start, end)
-		if !live() {
+		if !b.current() || editor != b.editor || slot != state.editorSlotKey() {
 			return
 		}
 		if (!state.ed.pillProjValid || state.ed.editorText != b.nativeText || state.ed.pillProj.Display != b.nativeText) && editor.Valid() {

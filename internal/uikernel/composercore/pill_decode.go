@@ -2,6 +2,7 @@ package composercore
 
 import (
 	"slices"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -32,6 +33,15 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 // middle. When the display does not match that single replacement, it falls
 // back to DecodeDisplayEdit.
 func (p PillProjection) DecodeDisplayEditWithSelection(newDisplay string, beforeStart, beforeEnd, newDisplaySelStart, newDisplaySelEnd int) (string, int, int) {
+	// Appending after the last display rune leaves all existing padding
+	// untouched. Only the added text needs a new offset.
+	if p.HasPads && beforeStart == len(p.isPad) && beforeStart == beforeEnd && newDisplaySelStart == newDisplaySelEnd {
+		if tail, ok := strings.CutPrefix(newDisplay, p.Display); ok && utf8.ValidString(tail) && utf8.ValidString(p.Canonical) {
+			if n := utf8.RuneCountInString(tail); newDisplaySelEnd == beforeEnd+n {
+				return p.Canonical + tail, p.canonLen + n, p.canonLen + n
+			}
+		}
+	}
 	return p.decodeDisplayEdit(newDisplay, true, beforeStart, beforeEnd, newDisplaySelStart, newDisplaySelEnd)
 }
 

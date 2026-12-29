@@ -473,3 +473,20 @@ func TestDecodeIntactWrapperAfterMultipleEdits(t *testing.T) {
 		t.Errorf("embedded space: %q at %d", strings.TrimPrefix(got, prefix), at)
 	}
 }
+
+func TestAppendAfterPaddedSpanAllocations(t *testing.T) {
+	text := "[[字]]" + strings.Repeat("x", 50<<10)
+	p := ProjectInlinePills(text, ComputeHighlightsWithOptions(text, nil, nil, true))
+	at := utf8.RuneCountInString(p.Display)
+	const suffix = " 乙\u00a0"
+	next, want := p.Display+suffix, text+suffix
+	end := utf8.RuneCountInString(want)
+	if n := testing.AllocsPerRun(10, func() {
+		got, lo, hi := p.DecodeDisplayEditWithSelection(next, at, at, at+3, at+3)
+		if got != want || lo != end || hi != end {
+			t.Fatalf("appended text length %d selection %d..%d", len(got), lo, hi)
+		}
+	}); n > 1 {
+		t.Fatalf("append allocated %v times, want only the new draft", n)
+	}
+}
