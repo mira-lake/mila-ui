@@ -120,7 +120,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 			state.highlightID = id
 			highlight.Set(id)
 			if btn := buttons[id]; btn.Valid() {
-				if rail.FocusWithin() && !searchExpanded() {
+				if rail.FocusWithin() && !eb.ctx.FocusTakesText() {
 					btn.Focus(ui.FocusOptions{FocusVisible: true})
 				}
 				// An embedded panel can itself be clipped by the page.
