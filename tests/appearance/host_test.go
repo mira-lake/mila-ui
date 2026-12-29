@@ -55,3 +55,26 @@ func TestResetDraftsBetweenMounts(t *testing.T) {
 		t.Fatalf("retained draft %v, want %v", got, initial)
 	}
 }
+
+func TestPreviewToggleRespectsHostFocus(t *testing.T) {
+	st := appearance.NewSettingsState()
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			external := ui.Button("External")
+			appearance.SettingsPanel(st, ui.NewSignal(appearance.SettingsValue{}), appearance.SettingsOptions{ViewportHeight: 460})
+			ui.Watch(st.PreviewExpanded.Get, func(expanded, _ bool) {
+				if expanded {
+					external.Focus()
+				}
+			})
+		})
+	}, testkit.WithSize(720, 560), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustFocus("Show")
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(3)
+	if !st.PreviewExpanded.Peek() || !h.Focused("External") {
+		t.Fatal("preview reclaimed host focus")
+	}
+}

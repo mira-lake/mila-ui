@@ -197,11 +197,11 @@ func (p *panel) stage() {
 			if refocus {
 				if c := p.context(); c != nil {
 					c.Post(func() {
-						if !refocus {
+						if !refocus || curToggle != btn {
 							return
 						}
 						refocus = false
-						if *p.alive && curToggle.Valid() && p.enabled() {
+						if *p.alive && curToggle.Valid() && p.enabled() && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin) {
 							curToggle.Focus()
 						}
 					})
