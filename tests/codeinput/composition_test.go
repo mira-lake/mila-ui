@@ -233,3 +233,41 @@ func TestCompositionBlurKeepsNeighborDigits(t *testing.T) {
 		}
 	}
 }
+
+func TestPasteAfterCompositionBackspace(t *testing.T) {
+	st := codeinput.NewState(6)
+	h := newCompositionTest(t, "Code, digit 1", func() {
+		codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")})
+	})
+	h.Type("4")
+	h.Compose("a", 1)
+	h.Key(0, ui.KeyBackspace)
+	if st.Value() != "4" || !h.Focused("Code, digit 2") {
+		t.Fatalf("composition backspace changed cells or focus: %q", st.Cells())
+	}
+	h.SetClipboard("12-34 56")
+	h.Key(ui.Ctrl, ui.KeyV)
+	if st.Value() != "123456" || !st.Complete() || !h.Focused("Code, digit 6") {
+		t.Fatalf("paste after composition: %q", st.Cells())
+	}
+}
+
+func TestPasteReplacesNumericPreedit(t *testing.T) {
+	for _, tc := range []struct{ label, text, want, focus string }{
+		{"Code, digit 2", "8", "1834", "Code, digit 3"},
+		{"Code, digit 2", "1234", "1234", "Code, digit 4"},
+		{"Code, digit 4", "5678", "5678", "Code, digit 4"},
+	} {
+		t.Run(tc.label+"/"+tc.text, func(t *testing.T) {
+			st := codeinput.NewState(4)
+			st.SetCells([]string{"1", "2", "3", "4"})
+			h := newCompositionTest(t, tc.label, func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+			h.Compose("9", 1)
+			h.SetClipboard(tc.text)
+			h.Key(ui.Ctrl, ui.KeyV)
+			if st.Value() != tc.want || !h.Focused(tc.focus) {
+				t.Fatalf("after paste: %q, want %q with focus on %s", st.Cells(), tc.want, tc.focus)
+			}
+		})
+	}
+}

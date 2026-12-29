@@ -1,6 +1,7 @@
 package codeinput
 
 import (
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -126,17 +127,22 @@ func (cs *codeSession) focusAndSelect(target int, reselect bool) {
 	}
 }
 
-func (cs *codeSession) distribute(text string, at int) {
+func (cs *codeSession) distribute(text string, at int, cellIn *ui.TextInputElement) {
 	if !*cs.alive || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() {
 		return
 	}
 	cells := cs.st.peekCells()
-	if len(cells) == 0 {
+	if at >= len(cells) {
 		return
 	}
 	target, reselect := inputcore.PasteCode(cells, text, at, cs.focusedIdx, cs.coreOpts)
 	if target < 0 {
 		return
+	}
+	// Moving focus or reselecting the last slot commits native preedit.
+	// A valid paste replaces it before either can overwrite the pasted digit.
+	if ui.Untrack(cellIn.Composing) {
+		cellIn.ReplaceText(0, math.MaxInt, cells[at])
 	}
 	cs.st.writeCells(cells)
 	cs.focusAndSelect(target, reselect)
@@ -282,7 +288,7 @@ func (cs *codeSession) bindCellEvents(i int, draft *ui.Signal[string], cellIn *u
 		if !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
 			return true
 		}
-		cs.distribute(text, i)
+		cs.distribute(text, i, cellIn)
 		return true
 	})
 
