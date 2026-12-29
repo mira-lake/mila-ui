@@ -427,11 +427,21 @@ func TestGalleryKeybindingResetResolvesOverlap(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Frame()
 			clickKeybindingsControl(t, tt, ui.RoleButton, "Reset modified")
-			if replace && (!palette.Chord.Equal(palette.Default) || !donor.Chord.IsZero()) {
-				t.Error("restored default did not replace the overlap")
+			if !palette.Chord.IsZero() || !donor.Chord.Equal(palette.Default) {
+				t.Fatal("reset changed a binding before confirmation")
 			}
-			if !replace && (!palette.Chord.IsZero() || !donor.Chord.Equal(palette.Default)) {
-				t.Error("reset created an overlap with replacement disabled")
+			action := "Share"
+			wantDonor := palette.Default
+			if replace {
+				action = "Transfer"
+				wantDonor = shortcut.Chord{}
+			}
+			if !d.Panel.Recorder(palette.ID).HasConflict() || !tt.HasText(action) {
+				t.Fatalf("missing %s confirmation", action)
+			}
+			clickKeybindingsControl(t, tt, ui.RoleButton, action)
+			if !palette.Chord.Equal(palette.Default) || !donor.Chord.Equal(wantDonor) {
+				t.Errorf("after %s: palette=%v donor=%v", action, palette.Chord, donor.Chord)
 			}
 			d.resetAll()
 			data := d.panelData("en")
