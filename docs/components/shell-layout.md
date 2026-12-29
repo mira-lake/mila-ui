@@ -100,8 +100,10 @@ ends that rail's active drag. Widths are window-owned user preferences. The
 layout keeps them through compression, close/reopen, tool selection and
 single-pane presentation. With both side panes visible, `Navigation` reserves
 room for `Tool`'s minimum and divider. Native minimum is 40 DIP with the Mila
-theme. `NavigationRail`, `Navigation`, `Conversation`, and `Tool` keep their
-physical positions in an RTL host. Keep recovery controls in `NavigationRail`
+theme. In an RTL host the physical order from left to right is
+`Tool`, `Conversation`, `Navigation`, `NavigationRail`. Drag the navigation
+divider left to widen navigation and the tool divider right to widen tools.
+Keep recovery controls in `NavigationRail`
 and `ToolSwitch` outside the resizable regions.
 
 The five body slots (`NavigationRail`, `Navigation`, `Conversation`, `Cards`, and
