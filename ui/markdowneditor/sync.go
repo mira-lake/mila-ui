@@ -231,8 +231,17 @@ func (s *State) exportRichMarkdown() string {
 	return out
 }
 
+var lineConverters = map[string]*strings.Replacer{
+	"\n":   strings.NewReplacer("\r\n", "\n", "\r", "\n"),
+	"\r":   strings.NewReplacer("\r\n", "\r", "\n", "\r"),
+	"\r\n": strings.NewReplacer("\r\n", "\r\n", "\r", "\r\n", "\n", "\r\n"),
+}
+
 func convertLineEndings(raw, ending string) string {
-	return strings.NewReplacer("\r\n", ending, "\r", ending, "\n", ending).Replace(raw)
+	if ending == "\n" && !strings.Contains(raw, "\r") {
+		return raw
+	}
+	return lineConverters[ending].Replace(raw)
 }
 
 // Rich text serializes breaks as LF. Retain the snapshot's line endings,

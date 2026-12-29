@@ -2,6 +2,7 @@ package markdowneditor_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
@@ -135,6 +136,7 @@ func TestSourceConversionKeepsPendingRichEdit(t *testing.T) {
 	for _, tc := range []struct{ name, raw, ending, before, after string }{
 		{"crlf", "abc\n", "\r\n", "abc\r\n", "Xabc\r\n"},
 		{"lf", "---\r\na: b\n---\nabc\n", "\n", "---\na: b\n---\nabc\n", "---\na: b\n---\nXabc\n"},
+		{"mixed-no-trailing", "---\na: b\r\n---\nabc", "\r\n", "---\r\na: b\r\n---\r\nabc", "---\r\na: b\r\n---\r\nXabc"},
 		{"cr", "abc\n", "\r", "abc\r", "Xabc\r"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,7 +149,14 @@ func TestSourceConversionKeepsPendingRichEdit(t *testing.T) {
 			if got := state.Markdown(); got != tc.after {
 				t.Fatalf("source = %q, want %q", got, tc.after)
 			}
+			front, _, _ := strings.Cut(tc.before, "abc")
+			if got := state.Frontmatter(); got != front {
+				t.Fatalf("source frontmatter = %q, want %q", got, front)
+			}
 			state.SetMode(markdowneditor.ModeRich)
+			if got := state.Frontmatter(); got != front {
+				t.Fatalf("rich frontmatter = %q, want %q", got, front)
+			}
 			var changes []string
 			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{
 				OnChange: func(md string) { changes = append(changes, md) },
@@ -161,6 +170,9 @@ func TestSourceConversionKeepsPendingRichEdit(t *testing.T) {
 			if !slices.Equal(changes, []string{tc.before, tc.after}) {
 				t.Fatalf("undo and redo reported %q", changes)
 			}
+			state.SetMarkdown("next\n")
+			state.Document().InsertText("Y")
+			checkBaseline(t, &state, "Ynext\n", true)
 		})
 	}
 }
