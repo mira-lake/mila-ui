@@ -682,7 +682,7 @@ func TestHoldButtonDisableMidHoldResetsVisualAndRetractState(t *testing.T) {
 }
 
 func TestHoldButtonInterruptedGesture(t *testing.T) {
-	for _, mode := range []string{"escape", "capture", "focus", "key focus"} {
+	for _, mode := range []string{"escape", "capture", "escape then capture", "focus", "key focus"} {
 		t.Run(mode, func(t *testing.T) {
 			var b, other ui.Element
 			var c *ui.Context
@@ -714,7 +714,10 @@ func TestHoldButtonInterruptedGesture(t *testing.T) {
 			switch mode {
 			case "escape":
 				h.Key(0, ui.KeyEscape)
-			case "capture":
+			case "capture", "escape then capture":
+				if mode == "escape then capture" {
+					h.Key(0, ui.KeyEscape)
+				}
 				shown.Set(true)
 				h.Frame()
 				h.PressButton(p, 1, 1)
@@ -730,6 +733,21 @@ func TestHoldButtonInterruptedGesture(t *testing.T) {
 			h.Advance(500 * time.Millisecond)
 			if calls != 0 {
 				t.Fatal("interrupted hold confirmed")
+			}
+			switch mode {
+			case "key focus":
+				h.KeyRelease(0, ui.KeySpace)
+			case "capture", "escape then capture":
+				shown.Set(false)
+				h.Frame()
+			default:
+				h.Release(p)
+			}
+			h.KeyPress(0, ui.KeySpace)
+			h.Advance(500 * time.Millisecond)
+			h.KeyRelease(0, ui.KeySpace)
+			if calls != 1 {
+				t.Fatalf("fresh keyboard hold confirmed %d times", calls)
 			}
 		})
 	}

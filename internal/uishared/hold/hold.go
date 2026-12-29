@@ -796,20 +796,27 @@ func Bind(b ui.Element, opts Options) *Binding {
 			}
 		})
 	}
+	cancelPointer := func() {
+		if !h.unmounted && (h.pointerDown || (h.pointer && !h.startSig.Peek().IsZero())) {
+			h.pointerDown = false
+			h.interrupt()
+		}
+	}
+	b.OnPressOutside(cancelPointer)
+	// A competing press can take capture even after cancellation, while
+	// release is still required to rearm the next gesture.
+	if opts.PressGuard.Valid() {
+		ui.Watch(func() bool { return !startSig.Get().IsZero() || h.blocked.Get() }, func(pending, _ bool) {
+			if pending && h.pointerDown {
+				opts.PressGuard.OnPressOutside(cancelPointer)
+			}
+		})
+	}
 	// Keep the reactive paint listener scoped to an actual gesture. A
 	// disabled transition after release must not wake an idle button.
 	ui.Watch(func() bool { return !startSig.Get().IsZero() }, func(holding, _ bool) {
 		if !holding {
 			return
-		}
-		// A descendant can take capture without notifying the old target.
-		if h.pointer && opts.PressGuard.Valid() {
-			opts.PressGuard.OnPressOutside(func() {
-				if h.pointerDown && !h.unmounted {
-					h.pointerDown = false
-					h.interrupt()
-				}
-			})
 		}
 		ui.Watch(trackHold(), func(ok, _ bool) {
 			if !ok && !h.startSig.Peek().IsZero() {
@@ -825,16 +832,6 @@ func Bind(b ui.Element, opts Options) *Binding {
 		}
 	})
 
-	b.OnPressOutside(func() {
-		if h.unmounted {
-			return
-		}
-		if h.pointerDown || (h.pointer && !h.startSig.Peek().IsZero()) {
-			h.pointerDown = false
-			h.interrupt()
-		}
-	})
-
 	b.OnPointer(func(ev ui.PointerEvent) {
 		if h.unmounted {
 			return
@@ -842,10 +839,7 @@ func Bind(b ui.Element, opts Options) *Binding {
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button != 0 {
-				if h.pointerDown || (h.pointer && !h.startSig.Peek().IsZero()) {
-					h.pointerDown = false
-					h.interrupt()
-				}
+				cancelPointer()
 				return
 			}
 			h.pointerDown = true
