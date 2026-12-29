@@ -366,7 +366,7 @@ func renderChangeFileSection(
 					}, func(value any) {
 						sel := value.(diffLineSelection)
 						if item := entryData.Peek(); sel.ok && item != nil {
-							renderLineSelectionBar(state, model.Peek().snap.data, o, item.file, item.fileKey, entry, sel.lines)
+							renderLineSelectionBar(state, model, o, item.file, item.fileKey, entry, sel.lines)
 						}
 					})
 				} else {

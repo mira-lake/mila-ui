@@ -749,3 +749,46 @@ func TestReviewQuickJumpLiveUpdate(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewStaleDraftKeepsNewSelection(t *testing.T) {
+	var st changespanel.State
+	f := changespanel.File{Path: "a.txt", Revision: "one", OldText: "old", NewText: "one"}
+	st.SetExpanded(f.Path, true)
+	tt, src := reviewPanel(t, &st, &changespanel.Data{Files: []changespanel.File{f}}, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{OnAddNote: func(changespanel.ReviewNote) {}})
+	selectLine := func(text string) {
+		line, ok := tt.AccessNamed(text)
+		if !ok {
+			t.Fatalf("missing line %q", text)
+		}
+		tt.ClickAt(ui.Point{X: max(float32(4), line.Bounds.X-12), Y: line.Bounds.Center().Y})
+		tt.Frame()
+	}
+	selectLine("one")
+	clickCenter(t, tt, ui.RoleButton, "Add note")
+	tt.Frame()
+	tt.Type("original draft")
+	tt.Frame()
+	f.Revision, f.NewText = "two", "two"
+	src.Set(&changespanel.Data{Files: []changespanel.File{f}})
+	tt.Frame()
+	tt.Frame()
+	selectLine("two")
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Add note")
+	if !ok {
+		t.Fatal("no selection toolbar")
+	}
+	if !btn.Disabled {
+		t.Error("stale draft permits another note")
+	}
+	tt.ClickAt(btn.Bounds.Center())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Add note"); !ok {
+		t.Fatal("lost new selection")
+	}
+
+	clickCenter(t, tt, ui.RoleButton, "Cancel")
+	tt.Frame()
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "Add note"); !ok || btn.Disabled {
+		t.Fatal("selection did not become commentable after discarding the stale draft")
+	}
+}

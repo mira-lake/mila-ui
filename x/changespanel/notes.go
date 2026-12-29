@@ -167,7 +167,7 @@ func clampAnnotationLine(buf *editor.Buffer, line int) int {
 
 func renderLineSelectionBar(
 	state *State,
-	data Data,
+	model ui.Reader[*changesStreamModel],
 	o Options,
 	file File,
 	fileKey threadcore.ChangeEntryKey,
@@ -177,7 +177,7 @@ func renderLineSelectionBar(
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	lo, hi := threadcore.NormalizeLineRange(sel.Start, sel.End)
-	source := sourceOf(data, file)
+	source := sourceOf(model.Peek().snap.data, file)
 	current := func() bool {
 		r, ok := entry.state.SelectedLines()
 		return ok && r == sel && entry.source == source && state.diffEntries[fileKey] == entry && source.matches(derefChangesData(panelchrome.PeekPtr(state.source)))
@@ -242,6 +242,10 @@ func renderLineSelectionBar(
 		}
 
 		if o.OnAddNote != nil || o.OnSendNoteNow != nil {
+			blocked := func() bool {
+				_ = model.Get()
+				return state.draft != nil && state.draft.stale
+			}
 			addNoteLabel := i18n.Live(c, "threadPanelChangesAddNote")
 			panelchrome.BindClick(button.Button(addNoteLabel, button.Options{
 				Icon: icons.MessageSquarePlus,
@@ -249,8 +253,8 @@ func renderLineSelectionBar(
 					Variant: button.Quiet,
 					Size:    button.Mini,
 				},
-			}).Key("sel-add-note"), func() {
-				if !current() {
+			}).Key("sel-add-note").Disabled(blocked), func() {
+				if !current() || ui.Untrack(blocked) {
 					return
 				}
 				defer state.Refresh()
