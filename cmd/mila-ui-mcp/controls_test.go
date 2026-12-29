@@ -300,7 +300,7 @@ func TestGalleryUsage(t *testing.T) {
 			t.Errorf("%s misses %s in first %d", tc.query, tc.code, tc.limit)
 		}
 	}
-	for pkg, code := range map[string]string{"ui/status": "Stepper-01", "x/modelpicker": "Composer-04", "ui/hovercard": "Sidebar-11", "ui/shortcut": "Keybindings-01"} {
+	for pkg, code := range map[string]string{"ui/status": "Checklist-02", "x/modelpicker": "Composer-04", "ui/hovercard": "Sidebar-11", "ui/shortcut": "Keybindings-01"} {
 		ex, err := c.example(pkg)
 		if err != nil || !slices.ContainsFunc(ex.Sources, func(loc sourceLocation) bool { return loc.Symbol == code }) {
 			t.Errorf("%s missing %s: %v %v", pkg, code, ex.Sources, err)
