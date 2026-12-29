@@ -108,58 +108,68 @@ func TestClosedDialogPreservesFollowingSiblingIdentity(t *testing.T) {
 
 func TestPopoverWithUnavailableAnchor(t *testing.T) {
 	for _, name := range []string{"disabled", "removed", "hidden"} {
-		t.Run(name, func(t *testing.T) {
-			open := ui.NewSignal(false)
-			unavailable := ui.NewSignal(false)
-			draft := ui.NewSignal("")
-			anchorSig := ui.NewSignal(ui.Element{}).OwnedWrite()
+		for _, move := range []string{"stay", "tab"} {
+			t.Run(name+"/"+move, func(t *testing.T) {
+				dismiss := 0
+				open := ui.NewSignal(false)
+				unavailable := ui.NewSignal(false)
+				draft := ui.NewSignal("")
+				anchorSig := ui.NewSignal(ui.Element{}).OwnedWrite()
 
-			tt := testkit.New(t, func() {
-				showAnchor := ui.NewMemo(func() bool {
-					return name != "removed" || !unavailable.Get()
-				})
-				ui.Show(showAnchor, func() {
-					anchor := ui.Button("Open").
-						Disabled(func() bool { return name == "disabled" && unavailable.Get() }).
-						Hidden(func() bool { return name == "hidden" && unavailable.Get() }).
-						OnClick(func() { open.Set(true) })
-					anchorSig.Set(anchor)
-					ui.OnCleanup(func() {
-						if anchorSig.Peek() == anchor {
-							anchorSig.Set(ui.Element{})
-						}
+				tt := testkit.New(t, func() {
+					showAnchor := ui.NewMemo(func() bool {
+						return name != "removed" || !unavailable.Get()
 					})
-				})
-				surface.PopoverWith(ui.Element{}, open, surface.PopoverOptions{
-					AnchorReader: anchorSig,
-				}, func() {
-					ui.TextInput(draft).Label("Popup draft").AutoFocus()
-				})
-				ui.Button("Continue")
-			}, testkit.WithSize(600, 400))
+					ui.Show(showAnchor, func() {
+						anchor := ui.Button("Open").
+							Disabled(func() bool { return name == "disabled" && unavailable.Get() }).
+							Hidden(func() bool { return name == "hidden" && unavailable.Get() }).
+							OnClick(func() { open.Set(true) })
+						anchorSig.Set(anchor)
+						ui.OnCleanup(func() {
+							if anchorSig.Peek() == anchor {
+								anchorSig.Set(ui.Element{})
+							}
+						})
+					})
+					surface.PopoverWith(ui.Element{}, open, surface.PopoverOptions{
+						AnchorReader: anchorSig,
+						OnDismiss:    func() { dismiss++ },
+					}, func() {
+						ui.TextInput(draft).Label("Popup draft").AutoFocus()
+					})
+					ui.Button("Continue")
+				}, testkit.WithSize(600, 400))
 
-			if err := tt.Click("Open"); err != nil || !tt.Focused("Popup draft") {
-				t.Fatalf("popover did not take focus: %v", err)
-			}
-			unavailable.Set(true)
-			tt.SettleFrames(2)
-			if tt.HasText("Popup draft") || tt.Focused("Popup draft") {
-				t.Fatal("popover remained interactive after its anchor became unavailable")
-			}
-			tt.Key(0, ui.KeyTab)
-			if !tt.Focused("Continue") {
-				t.Fatal("keyboard did not reach the remaining control")
-			}
-			tt.Key(0, ui.KeyEscape)
-			if !open.Peek() {
-				t.Fatal("unavailable popover still owned Escape")
-			}
-			unavailable.Set(false)
-			tt.SettleFrames(2)
-			if !open.Peek() || !tt.HasText("Popup draft") {
-				t.Fatal("restoring the anchor did not restore the host-controlled popover")
-			}
-		})
+				if err := tt.Click("Open"); err != nil || !tt.Focused("Popup draft") {
+					t.Fatalf("popover did not take focus: %v", err)
+				}
+				unavailable.Set(true)
+				tt.SettleFrames(2)
+				if tt.HasText("Popup draft") || tt.Focused("Popup draft") {
+					t.Fatal("popover remained interactive after its anchor became unavailable")
+				}
+				if move == "tab" {
+					tt.Key(0, ui.KeyTab)
+					if !tt.Focused("Continue") {
+						t.Fatal("keyboard did not reach the remaining control")
+					}
+				}
+				tt.Key(0, ui.KeyEscape)
+				if !open.Peek() || dismiss != 0 {
+					t.Fatal("unavailable popover still owned Escape")
+				}
+				unavailable.Set(false)
+				tt.SettleFrames(2)
+				if move == "tab" {
+					if open.Peek() || dismiss != 1 || !tt.Focused("Continue") || tt.HasText("Popup draft") {
+						t.Fatalf("after move: open=%v dismissed=%d continue=%v", open.Peek(), dismiss, tt.Focused("Continue"))
+					}
+				} else if !open.Peek() || !tt.Focused("Popup draft") || dismiss != 0 {
+					t.Fatal("restoring the anchor did not restore the host-controlled popover")
+				}
+			})
+		}
 	}
 }
 

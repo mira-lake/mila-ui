@@ -117,7 +117,7 @@ type PopoverOptions struct {
 	AnchorReader ui.Reader[ui.Element]
 	// Configure optionally customizes the mounted popover panel element at each opening.
 	Configure func(panel ui.Element)
-	// OnDismiss runs after user-initiated dismissal (Escape or outside press) sets open to false.
+	// OnDismiss runs after dismissal sets open to false.
 	OnDismiss func()
 }
 
@@ -133,6 +133,8 @@ func Popover(anchor ui.Element, open *ui.Signal[bool], body func()) {
 
 // PopoverWith builds interactive content in a native anchored popover
 // configured by o. Passing a nil open signal renders nothing safely.
+// If a focused panel unmounts temporarily and focus is outside the
+// anchor on return, the popover requests dismissal before rebuilding.
 // When the declaration and anchor are in separate subtrees, hiding only
 // the declaration takes effect after layout. To suspend input immediately,
 // disable the declaration's container or close the popover as well.
@@ -168,6 +170,12 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	layoutSize := ui.NewSignal(winSize.Peek()).OwnedWrite()
 	ui.AfterFrame(func() { layoutSize.Set(winSize.Peek()) })
 
+	hadFocus := false
+	readers.WatchBool(open.Get, func(on, _ bool) {
+		if !on {
+			hadFocus = false
+		}
+	})
 	first, preopen := true, open.Peek()
 	mountPopover := func(el ui.Element) {
 		initial := first
@@ -215,8 +223,29 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 			return room > 2*popoverBorder && width > 2*popoverBorder
 		}
 		presence := overlay.NewPresence(open, available, o.OnDismiss)
+		// Decide before PopoverBase builds a new panel and runs AutoFocus.
+		readers.WatchBool(presence.Signal().Get, func(show, _ bool) {
+			if show && hadFocus {
+				hadFocus = false
+				if !el.FocusWithin() && (c.Root().FocusWithin() || c.FocusInOverlay()) {
+					presence.RequestDismiss()
+				}
+			}
+		})
 		el.Expanded(presence.Signal())
 		buildPanel := func(panel ui.Element) {
+			// OnFocusLeave includes attached menus. Hiding the anchor can
+			// clear native focus before the panel's cleanup runs.
+			readers.WatchBool(panel.FocusWithin, func(inside, _ bool) {
+				if inside {
+					hadFocus = true
+				}
+			})
+			panel.OnFocusLeave(func() {
+				if c.Root().FocusWithin() || c.FocusInOverlay() {
+					hadFocus = false
+				}
+			})
 			guardInput(panel, blocked, func() bool {
 				a := gate.Peek()
 				// Like available, keep the panel mounted when the window loses focus.

@@ -82,6 +82,12 @@ through to the target. `surface.Popover` uses native anchor placement and
 bounds its scroll body to the larger available side of the anchor. It reduces
 vertical padding first when the window is short.
 
+If an open popover loses its anchor or has no room for content, its panel
+unmounts. Keep draft text outside the panel. If the panel or its attached
+menu held focus and another control outside the anchor has focus when the
+panel can return, the popover requests dismissal before rebuilding.
+With focus on the anchor or nowhere, the panel reopens normally.
+
 `surface.PopoverWith` accepts `PopoverOptions` for explicit placement
 (`PlacementAuto`, `PlacementBelowStart`, `PlacementBelowEnd`, `PlacementAboveStart`,
 `PlacementAboveEnd`), width resolution (`MatchAnchorWidth` > explicit `Width` >
