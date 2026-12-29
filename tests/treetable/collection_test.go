@@ -669,3 +669,32 @@ func TestBatchExitUnmountClearsSelection(t *testing.T) {
 		t.Fatalf("mode=%v checked=%v changes=%d", mode.Peek(), st.CheckedLeafIDs(), calls)
 	}
 }
+
+func TestCollectionUnmountPreservesBatchSelection(t *testing.T) {
+	st, err := treetable.NewState([]treetable.Row{{ID: "a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	st.SetChecked("a", true)
+	visible, mode := ui.NewSignal(true), ui.NewSignal(true)
+	var view ui.Element
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Show(visible.Get, func() {
+			view = treetable.CollectionView(st, []ui.TableColumn{{ID: "name"}}, nil, treetable.CollectionOptions{
+				BatchMode: mode,
+				Tree:      treetable.Options{OnSelectionChange: func() { calls++ }},
+			})
+		})
+	}, testkit.WithSize(800, 400), testkit.WithReduceMotion(true))
+	h.Frame()
+	if !view.Valid() {
+		t.Fatal("collection did not mount")
+	}
+	visible.Set(false)
+	h.SettleFrames(3)
+	if view.Valid() || !mode.Peek() || st.CheckState("a") != ui.CheckOn || calls != 0 {
+		t.Fatalf("mounted=%t mode=%t checked=%v changes=%d", view.Valid(), mode.Peek(), st.CheckedLeafIDs(), calls)
+	}
+}
