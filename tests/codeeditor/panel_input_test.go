@@ -531,3 +531,23 @@ func TestReplaceToggleAfterWriteAccessReturns(t *testing.T) {
 		t.Fatal("replace toggle missing after write permission returns")
 	}
 }
+
+func TestAsyncSaveDisableRespectsBlur(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("")}
+	st.Insert("x")
+	locked := ui.NewSignal(false)
+	var c *ui.Context
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		codeeditor.CodeEditor(&st, codeeditor.Options{OnSave: func() {}, SaveDisabled: locked.Get})
+	})
+	h.SetLocale("en")
+	h.Frame()
+	h.MustFocus("Save edited text")
+	locked.Set(true)
+	c.Post(c.Blur)
+	h.SettleFrames(3)
+	if st.Focused() {
+		t.Fatal("editor stole focus after posted blur")
+	}
+}

@@ -566,9 +566,11 @@ func (v *view) syncSharedPeers(buf *editor.Buffer, ver uint64) {
 
 // The host may have moved focus while replacing or disabling a control.
 func (v *view) restoreLostFocus(target ui.Element) {
-	v.c.Post(func() {
-		if target.Valid() && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusInOverlay() {
-			target.Focus(ui.FocusOptions{PreventScroll: true})
-		}
-	})
+	v.c.Post(func() { v.focusIfVacant(target) })
+}
+
+func (v *view) focusIfVacant(target ui.Element) {
+	if target.Valid() && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusInOverlay() {
+		target.Focus(ui.FocusOptions{PreventScroll: true})
+	}
 }

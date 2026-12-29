@@ -80,10 +80,11 @@ func (v *view) tool(labelKey string, glyph *ui.SVG, disabled func() bool, run fu
 					if !b.Valid() || !blocked.Peek() {
 						return
 					}
-					if b.Focused() {
-						v.restoreLostFocus(v.input)
-					}
+					focused := b.Focused()
 					b.Disabled(true)
+					if focused {
+						v.focusIfVacant(v.input)
+					}
 				})
 				return
 			}
