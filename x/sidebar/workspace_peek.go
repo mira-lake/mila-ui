@@ -152,6 +152,7 @@ func renderWorkspaceRollupBadges(
 	shells, workers, running int,
 	tint theme.Tint,
 	dimSpotlight bool,
+	pressed ui.Reader[bool],
 	hidden func() bool,
 ) {
 	if shells <= 0 && workers <= 0 && running <= 0 {
@@ -173,7 +174,11 @@ func renderWorkspaceRollupBadges(
 			return 0
 		}
 		return opacity
-	})).IgnoreInput(hidden).Children(func() {
+	})).IgnoreInput(func() bool {
+		// Keep badge tooltips at rest, but let the row observe releases
+		// when a press moves from its padding onto a badge.
+		return hidden() || pressed.Get()
+	}).Children(func() {
 		if shells > 0 {
 			session.ShellBadge(shells, session.ShellBadgeOptions{
 				Max: workspaceBadgeCountMax,

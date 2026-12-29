@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -519,7 +520,7 @@ func (r *workspaceRow) project(init *workspaceData) {
 		}
 		return icons.Folder()
 	}, func(icon *ui.SVG) {
-		ui.Icon(icon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Dynamic(func() s.Attr {
+		ui.Icon(icon).IgnoreInput(true).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Dynamic(func() s.Attr {
 			d, t := r.data.Get(), tok.Get()
 			c := t.Text.Secondary
 			switch {
@@ -533,7 +534,7 @@ func (r *workspaceRow) project(init *workspaceData) {
 			return s.Of(s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Icon)))
 		})).AccessHidden(true)
 	})
-	ui.Text(func() string { return r.data.Get().project.Label }).Style(s.Grow(1), s.MinWidth(0), s.Dynamic(func() s.Attr {
+	ui.Text(func() string { return r.data.Get().project.Label }).IgnoreInput(true).Style(s.Grow(1), s.MinWidth(0), s.Dynamic(func() s.Attr {
 		d, t := r.data.Get(), tok.Get()
 		c, weight := t.Text.Primary, s.Weight(600)
 		monoUnread := !d.disabled && d.unread && r.v.o.StatusDotSaturation == session.DotMonochrome
@@ -571,13 +572,13 @@ func (r *workspaceRow) worktree(init *workspaceData, expandable bool) {
 			return t.Text.Muted
 		})
 	} else {
-		ui.Box().Style(s.Width(12), s.Height(12), s.NoShrink(true)).AccessHidden(true)
+		ui.Box().IgnoreInput(true).Style(s.Width(12), s.Height(12), s.NoShrink(true)).AccessHidden(true)
 	}
 	r.worktreeIdentity()
 	if cb := v.o.OnWorktreeTail; cb != nil {
 		// Give the branch all space left by the wider of the actions and
 		// the summary. Hovering only changes which layer is visible.
-		ui.ZStack().Style(s.NoShrink(true), s.Justify(s.End)).Children(func() {
+		ui.ZStack().HitTest(paintutil.NoHit).Style(s.NoShrink(true), s.Justify(s.End)).Children(func() {
 			r.worktreeSummary()
 			r.tail(func() { cb(init.project, *init.wt, r.el) })
 		})
@@ -604,7 +605,7 @@ func (r *workspaceRow) worktreeSummary() {
 		return b
 	}, func(raw any) {
 		b := raw.(stats)
-		renderWorkspaceRollupBadges(b.shells, b.workers, b.running, o.BadgeTint, b.jump, func() bool {
+		renderWorkspaceRollupBadges(b.shells, b.workers, b.running, o.BadgeTint, b.jump, r.press, func() bool {
 			return o.OnWorktreeTail != nil && r.showTail() && !r.peekSummary()
 		})
 	})
@@ -732,7 +733,7 @@ func (r *workspaceRow) worktreeIdentity() {
 		d := r.data.Get()
 		return d.selected || d.contained || r.hot() || d.mode == workspaceSpotlightWorktree
 	}
-	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
+	ui.Row().IgnoreInput(true).Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
 		ui.Icon(icons.GitBranch()).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.Dynamic(func() s.Attr {
 			d, t := r.data.Get(), tok.Get()
 			var c s.Color

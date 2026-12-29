@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
@@ -210,5 +211,75 @@ func TestWorkspaceDropAtViewportEdge(t *testing.T) {
 				t.Fatalf("drop from %v to %v requested index %d, want %d", from, end, to, tc.want)
 			}
 		})
+	}
+}
+
+func TestWorkspaceDisclosureAcrossLabelEdge(t *testing.T) {
+	for _, label := range []string{"Alpha", "main"} {
+		t.Run(label, func(t *testing.T) {
+			toggles, tails := 0, 0
+			var tail ui.Element
+			data := reorderSampleProjects()
+			data[0].Expanded = label == "main"
+			data[0].Worktrees[0].ActiveShells = 1
+			data[0].Worktrees[0].Sessions[0].Status.Unread = true
+			tt := gestureTree(t, ui.NewSignalFunc(data, nil), sidebar.WorkspaceTreeOptions{
+				OnProjectToggle:  func(string, bool) { toggles++ },
+				OnWorktreeToggle: func(string, string, bool) { toggles++ },
+				OnWorktreeTail: func(_ sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+					if wt.ID == "wt-main" {
+						tail = sidebar.RowAction(row, "New", icons.Plus()).OnClick(func() { tails++ })
+					}
+				},
+			})
+			text, ok := tt.Find(label)
+			if !ok {
+				t.Fatal("missing title")
+			}
+			from := ui.Point{X: text.X + 4, Y: text.Y - 2}
+			to := ui.Point{X: from.X, Y: text.Y + 2}
+			row := treeItemBoundsByPrefix(t, tt, label)
+			if from.Y <= row.Y || to.Y >= row.Y+row.H {
+				t.Fatalf("title=%v row=%v", text, row)
+			}
+			tt.Press(from, 0)
+			tt.MoveTo(to)
+			tt.Release(to)
+			tt.Frame()
+			if toggles != 1 {
+				t.Errorf("moving from %v to %v across %v toggled %d times", from, to, text, toggles)
+			}
+			if label == "main" {
+				tt.MoveTo(tail.Bounds().Center())
+				tt.Frame()
+				tt.ClickAt(tail.Bounds().Center())
+				if tails != 1 || toggles != 1 {
+					t.Errorf("tail clicks=%d toggles=%d", tails, toggles)
+				}
+			}
+		})
+	}
+}
+
+func TestWorkspaceDisclosureAcrossBadgeEdge(t *testing.T) {
+	data := reorderSampleProjects()
+	data[0].Worktrees[0].ActiveShells = 1
+	toggles := 0
+	tt := gestureTree(t, ui.NewSignalFunc(data, nil), sidebar.WorkspaceTreeOptions{
+		OnWorktreeToggle: func(string, string, bool) { toggles++ },
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+	badge, ok := tt.Find("1 active shell")
+	if !ok {
+		t.Fatal("missing badge")
+	}
+	from := ui.Point{X: badge.Center().X, Y: badge.Y - 2}
+	to := ui.Point{X: from.X, Y: badge.Y + 2}
+	tt.Press(from, 0)
+	tt.MoveTo(to)
+	tt.Release(to)
+	if toggles != 1 {
+		t.Fatalf("moving from %v to %v across %v toggled %d times", from, to, badge, toggles)
 	}
 }
