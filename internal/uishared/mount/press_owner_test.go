@@ -287,3 +287,30 @@ func TestGuardCancelsTargetOnFocusRoundTrip(t *testing.T) {
 		t.Fatal("focus round trip restored a canceled press")
 	}
 }
+
+func TestPassiveReleaseResetsOutsidePress(t *testing.T) {
+	var button ui.Element
+	var guard *pressGuard
+	rejected := false
+	tt := newTester(t, func() {
+		button = ui.Button("Act")
+		guard = newPressGuard(button, passiveClick, nil, nil)
+		button.OnClick(func() {
+			rejected = guard.consumeBlocked() && !guard.consumeBlocked()
+		})
+	})
+	p := button.Bounds().Center()
+	tt.Press(p, 0)
+	if !guard.pointer.active {
+		t.Fatal("press did not arm the button")
+	}
+	tt.Release(ui.Point{X: 79, Y: 79})
+	if guard.pointer.started {
+		t.Fatal("outside release left the pointer armed")
+	}
+	tt.PressButton(p, 1, 1)
+	tt.Release(p)
+	if !rejected {
+		t.Fatal("unmatched release must be rejected exactly once")
+	}
+}

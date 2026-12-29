@@ -984,3 +984,40 @@ func TestVerticalPanAcrossTallCard(t *testing.T) {
 		t.Fatalf("checked=%v scroll=%v", checked.Peek(), scroll.Y())
 	}
 }
+
+func TestCardSuppressedRelease(t *testing.T) {
+	for _, mode := range []string{"overlay", "ignore", "disable", "outside"} {
+		t.Run(mode, func(t *testing.T) {
+			checked, suppress := ui.NewSignal(false), ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				host := ui.Column().Style(s.Width(220))
+				host.Disabled(func() bool { return mode == "disable" && suppress.Get() })
+				host.IgnoreInput(func() bool { return mode == "ignore" && suppress.Get() })
+				host.Children(func() {
+					checkboxcard.CheckboxCards([]checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: checked}}, checkboxcard.Options{})
+				})
+				ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).OnClick(func() {}).Hidden(func() bool { return mode != "overlay" || !suppress.Get() })
+			}, testkit.WithSize(440, 220))
+			p := access(t, h, "Alpha").Bounds.Center()
+			h.Press(p, 0)
+			suppress.Set(true)
+			h.Frame()
+			if mode == "outside" {
+				outside := ui.Point{X: 400, Y: 180}
+				h.MoveTo(outside)
+				h.Release(outside)
+			} else {
+				h.Release(p)
+			}
+			if checked.Peek() {
+				t.Fatal("suppressed release toggled the card")
+			}
+			suppress.Set(false)
+			h.Frame()
+			h.ClickAt(p)
+			if !checked.Peek() {
+				t.Fatal("new click was blocked")
+			}
+		})
+	}
+}

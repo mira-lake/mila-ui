@@ -19,6 +19,16 @@ type press struct {
 	valid                                                  func() bool
 }
 
+const passiveClick clickMode = rootClick + 1
+
+// GuardPassiveRelease guards a native control without installing OnPointer,
+// which would take vertical drags away from the surrounding scroll view.
+// It uses the control's input observer and consumes a rejected click once.
+func GuardPassiveRelease(btn ui.Element) func() bool {
+	guard := newPressGuard(btn, passiveClick, nil, nil)
+	return func() bool { return guard.consumeBlocked() }
+}
+
 // Pointer and Space may be held independently. The observer runs before
 // focus changes, which can themselves commit edits and change the target.
 func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, unavailable func() bool) *pressGuard {
@@ -46,6 +56,10 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 			p.valid = ui.Untrack(capture)
 		}
 		return p
+	}
+	if mode == passiveClick {
+		g.observePassive(c, begin)
+		return g
 	}
 	observe := func(ev ui.InputEvent) {
 		if ev.Button != 0 {
@@ -167,6 +181,38 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 		}
 	})
 	return g
+}
+
+func (g *pressGuard) observePassive(c *ui.Context, begin func() press) {
+	ObserveInput(g.btn, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			g.pointer, g.pending = press{}, press{}
+			if ev.Button == 0 {
+				g.pointer = begin()
+			}
+		case ui.InputPointerUp:
+			p := g.pointer
+			g.pointer = press{}
+			p.active = p.active && ev.Button == 0 && !ev.Canceled
+			g.finish(c, p)
+		case ui.InputKeyDown, ui.InputKeyUp:
+			g.pending = press{}
+		}
+	})
+	g.btn.OnFocus(func(in bool) {
+		if !in {
+			g.pointer.active = false
+		}
+	})
+	ObservePress(g.btn, func(down bool) {
+		// Native capture can end outside the control or under an overlay.
+		// In either case the input observer missed the matching release.
+		if !down && g.pointer.started {
+			g.pointer = press{}
+			g.finish(c, press{})
+		}
+	})
 }
 
 func (g *pressGuard) enabled() bool {

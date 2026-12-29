@@ -117,7 +117,7 @@ func mountCard(g *choiceface.CardGroup, item *choiceface.Card, reduced ui.Reader
 	if !writable {
 		card.TabStop(false)
 	} else {
-		reject = guardCardRelease(card)
+		reject = mount.GuardPassiveRelease(card)
 		if onChange != nil {
 			card.OnChange(func() { onChange(item.ID, checked.Peek()) })
 		}
@@ -125,7 +125,7 @@ func mountCard(g *choiceface.CardGroup, item *choiceface.Card, reduced ui.Reader
 
 	hovered := ui.NewSignal(false).OwnedWrite()
 	pressed := ui.NewSignal(false).OwnedWrite()
-	card.OnPress(pressed.Set)
+	mount.ObservePress(card, pressed.Set)
 	progress := selectionProgress(card, readChecked, item.Disabled, reduced)
 	item.Configure(card, progress.Get)
 	stateReader := readers.Func[ui.CheckState](func() ui.CheckState {
@@ -239,31 +239,4 @@ func selectionProgress(card ui.Element, readChecked func() bool, disabled, reduc
 	})
 
 	return progressAnim
-}
-
-// OnPointer would make tall cards claim vertical drags from their scroller.
-// Observe the native checkbox passively so only a matching release can edit.
-func guardCardRelease(card ui.Element) func() bool {
-	c := ui.Current()
-	var primary, blocked bool
-	mount.ObserveInput(card, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			primary, blocked = ev.Button == 0, false
-		case ui.InputPointerUp:
-			blocked = !primary || ev.Button != 0 || ev.Canceled
-			primary = false
-			if blocked {
-				c.Post(func() { blocked = false })
-			}
-		case ui.InputKeyDown, ui.InputKeyUp:
-			blocked = false
-		}
-	})
-	card.OnFocus(func(in bool) {
-		if !in {
-			primary = false
-		}
-	})
-	return func() bool { return blocked }
 }
