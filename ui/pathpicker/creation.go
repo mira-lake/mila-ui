@@ -88,17 +88,16 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 	wasPending := s.create.Pending
 	createInput := s.createInputText
-	var entryName, entryPath string
+	var entry Entry
 	if res.Entry != nil {
-		entryName = res.Entry.Name
-		entryPath = res.Entry.Path
+		entry = *res.Entry
 	}
 	outcome := s.create.ApplyResult(pathcore.CreateResultInput{
 		RequestID:    res.RequestID,
 		ParentPath:   res.ParentPath,
 		CreatedPath:  res.CreatedPath,
-		EntryName:    entryName,
-		EntryPath:    entryPath,
+		EntryName:    entry.Name,
+		EntryPath:    entry.Path,
 		ErrorMessage: res.ErrorMessage,
 	}, &s.dir, s.currentDir, s.style)
 
@@ -111,11 +110,14 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 	if outcome.Kind == pathcore.CreateError {
 		return true
 	}
-	// A successful creation also resolves a missing-directory result in the
-	// bound field, even if the user later cancels the browse dialog.
-	if owner != nil && owner.dir.Status == pathcore.LoadNotFound && pathcore.EqualPath(owner.dir.LoadedDir, outcome.CreatedPath, outcome.Style) {
-		owner.markCreatedDirectory(outcome.CreatedPath, outcome.Style)
-		owner.changed()
+	entry.Name, entry.IsDir = outcome.EntryName, true
+	if entry.Path == "" {
+		entry.Path = outcome.CreatedPath
+	} else {
+		entry.Path = pathcore.Normalize(entry.Path, outcome.Style)
+	}
+	if owner != nil {
+		owner.syncCreation(s, entry, outcome)
 	}
 	switch outcome.Kind {
 	case pathcore.CreateBecameCurrentDir:
@@ -141,22 +143,6 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 		}
 		return true
 	case pathcore.CreateInsertInLoadedDir:
-		var entry Entry
-		if res.Entry != nil {
-			entry = *res.Entry
-		} else {
-			entry = Entry{Name: outcome.EntryName, Path: outcome.CreatedPath, IsDir: true}
-		}
-		if entry.Name == "" {
-			entry.Name = outcome.EntryName
-		}
-		if entry.Path == "" {
-			entry.Path = outcome.CreatedPath
-		} else {
-			entry.Path = pathcore.Normalize(entry.Path, outcome.Style)
-		}
-		entry.IsDir = true
-
 		editedWhilePending := wasPending && s.inputText != createInput
 		if !editedWhilePending {
 			if entry.Hidden || pathcore.IsHiddenName(entry.Name) {
@@ -176,16 +162,6 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 				s.setCaretToEnd(next)
 			}
 		}
-		// A first read has no listing to merge into. Let the field request
-		// a fresh one instead of accepting a snapshot from before creation.
-		if owner != nil && !owner.dir.RetainedListing && owner.dir.InFlightCovers(outcome.ParentPath, outcome.Style, false) {
-			owner.invalidateLoad()
-			owner.changed()
-		}
-		if owner != nil && (owner.dir.Status == pathcore.LoadReady || owner.dir.RetainedListing) && pathcore.EqualPath(owner.dir.LoadedDir, outcome.ParentPath, outcome.Style) {
-			owner.mergeCreatedEntry(entry, outcome.Style)
-			owner.changed()
-		}
 		if !s.closed {
 			s.mergeCreatedEntry(entry, outcome.Style)
 		}
@@ -193,6 +169,34 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 	default:
 		return true
 	}
+}
+
+// A creation survives dismissal of the browse dialog. Retire older reads
+// of the new directory or its parent before publishing the field again.
+func (s *State) syncCreation(draft *State, entry Entry, result pathcore.CreateApplyOutcome) {
+	dir, style := result.ParentPath, result.Style
+	first := !s.dir.RetainedListing && s.dir.ActiveLoadReq != 0
+	missing := s.dir.Status == pathcore.LoadNotFound && pathcore.EqualPath(s.dir.LoadedDir, result.CreatedPath, style)
+	if missing || first && s.dir.InFlightCovers(result.CreatedPath, style, false) {
+		s.markCreatedDirectory(result.CreatedPath, style)
+		s.changed()
+		return
+	}
+	readingParent := first && s.dir.InFlightCovers(dir, style, false)
+	if readingParent {
+		s.invalidateLoad()
+		s.dir.Reset()
+		// Without a loader, the dialog may hold the only usable listing.
+		if s.mounted != nil && s.mounted.opts.OnLoadDirectory == nil {
+			s.seedDirectory(dir, style, draft.snapshot())
+		}
+	}
+	if (s.dir.Status == pathcore.LoadReady || s.dir.RetainedListing) && pathcore.EqualPath(s.dir.LoadedDir, dir, style) {
+		s.mergeCreatedEntry(entry, style)
+	} else if !readingParent {
+		return
+	}
+	s.changed()
 }
 
 // Retire any read started before creation so it cannot restore a stale error.
