@@ -210,7 +210,7 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 	btn.Style(s.Dynamic(func() s.Attr {
 		return animatedPillStyle(rt.tokens.Get(), readEntry(), *palette.Get(), rt.readReduced())
 	}))
-	animateTransfer(rt, btn, id)
+	animateTransfer(rt, btn, selected)
 	// A raw Themed scope can repaint before the scoped token binding
 	// catches up. Resolve a symbolic seed against this paint's palette.
 	var leading, label, mark ui.Element
