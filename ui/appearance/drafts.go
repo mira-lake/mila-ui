@@ -378,16 +378,27 @@ func (d *readingSizeDraft) mountSlider(title func() string) {
 			OnCommit: func() { d.commitEdit(sig, isActive) },
 			OnCancel: func() { d.cancelEdit(isActive) },
 		})
+		c := ui.Current()
 		el.OnPointer(func(ev ui.PointerEvent) {
 			if !isActive() {
 				return
 			}
 			switch ev.Kind {
 			case ui.PointerPress:
-				d.dragging = ev.Button == 0 && d.p.enabled()
+				if ev.Button == 0 && d.p.enabled() {
+					d.commitEdit(sig, isActive)
+					d.dragging = true
+				}
 			case ui.PointerRelease, ui.PointerCancel:
-				if ev.Kind == ui.PointerCancel || ev.Button == 0 {
+				if d.dragging && (ev.Kind == ui.PointerCancel || ev.Button == 0) {
 					d.dragging = false
+					// The slider runs after this handler and skips callbacks
+					// when the thumb returns to its start.
+					c.Post(func() {
+						if !d.dragging && d.editing {
+							d.commitEdit(sig, isActive)
+						}
+					})
 				}
 			}
 		})
