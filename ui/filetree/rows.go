@@ -677,4 +677,8 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			},
 		)
 	})
+
+	if rt.reverseRow != nil {
+		rt.mountRowActions(key, mounted, rowInView)
+	}
 }

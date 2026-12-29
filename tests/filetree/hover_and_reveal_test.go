@@ -924,3 +924,37 @@ func TestHoverTrailingAfterPermanentButton(t *testing.T) {
 		t.Fatal("Tab missed hover button")
 	}
 }
+
+func TestHoverTrailingRowTabOrder(t *testing.T) {
+	st := filetree.State{Selected: "a", Nodes: []*filetree.FileNode{{ID: "a", Name: "a.go", Path: "/a.go"}, {ID: "b", Name: "b.go", Path: "/b.go"}}}
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{HideHeader: true, FitContent: true, Label: prop.Str("Files"),
+			Trailing:      func(item filetree.Item) { ui.Button("Pin " + item.ID) },
+			HoverTrailing: func(item filetree.Item) bool { ui.Button("More " + item.ID); return true },
+		})
+		ui.Button("After")
+	}, testkit.WithSize(340, 180), testkit.WithReduceMotion(true))
+	clickControl(t, h, "Pin b")
+	h.MoveTo(h.MustFind("After").Center())
+	h.Advance(time.Second)
+	if st.Selected != "a" || !h.Focused("Pin b") || !h.HasText("More b") || h.HasText("More a") {
+		t.Error("hover actions did not follow focused button independently of cursor")
+	}
+	h.MustFocus("Files")
+	for _, want := range []string{"Pin a", "More a", "Pin b", "More b", "After"} {
+		h.Key(0, ui.KeyTab)
+		if !h.Focused(want) {
+			t.Fatalf("Tab missed %s", want)
+		}
+	}
+	for _, want := range []string{"More b", "Pin b", "More a", "Pin a", "Files"} {
+		h.KeyPress(ui.Shift, ui.KeyTab)
+		if (want == "More b" || want == "Pin b") && h.HasText("More a") {
+			t.Error("reverse traversal exposed the cursor action on another row")
+		}
+		h.KeyRelease(ui.Shift, ui.KeyTab)
+		if !h.Focused(want) {
+			t.Fatalf("Shift+Tab missed %s", want)
+		}
+	}
+}

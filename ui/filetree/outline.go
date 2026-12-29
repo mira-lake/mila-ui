@@ -81,6 +81,14 @@ func (rt *treeRuntime) mountOutlineHost() {
 			}),
 		)
 
+		if rt.o.HoverTrailing != nil && (rt.o.Trailing != nil || rt.o.Read != nil) {
+			rt.reverseRow = ui.NewSignal("").OwnedWrite()
+			ui.Watch(func() bool { return rt.c.KeyDown(ui.KeyTab) && rt.c.Modifiers() == ui.Shift }, func(down, _ bool) {
+				if down {
+					rt.prepareReverseTab()
+				}
+			})
+		}
 		rt.mountTreeElement()
 
 		// Embedded keyboard actions menu fallback for unchosen or offscreen
@@ -247,6 +255,9 @@ func (rt *treeRuntime) mountTreeElement() {
 			m.releaseGesture(rt)
 			rt.clearDropHover()
 			rt.dragActiveSig.Set(false)
+		}
+		if rt.reverseRow != nil && k.Repeat && k.Key == ui.KeyTab && k.Mods == ui.Shift {
+			rt.prepareReverseTab()
 		}
 		if !ui.Untrack(tr.Focused) {
 			// When a child inside the tree (such as a Trailing button) has focus,
@@ -500,8 +511,23 @@ func (rt *treeRuntime) hoverPlacementFor(key string, endInset float32) hoverPlac
 }
 
 type hoverPlacementCell struct {
-	val hoverPlacement
-	rev *ui.Signal[uint64]
+	panel ui.Element
+	val   hoverPlacement
+	rev   *ui.Signal[uint64]
+}
+
+func (rt *treeRuntime) trackHoverPlacement(key string) *hoverPlacementCell {
+	cell := &hoverPlacementCell{val: rt.hoverPlacementFor(key, rt.hoverEndInset()), rev: ui.NewSignal[uint64](0).OwnedWrite()}
+	if rt.hoverOverlays == nil {
+		rt.hoverOverlays = make(map[string]*hoverPlacementCell)
+	}
+	rt.hoverOverlays[key] = cell
+	ui.OnCleanup(func() {
+		if rt.hoverOverlays[key] == cell {
+			delete(rt.hoverOverlays, key)
+		}
+	})
+	return cell
 }
 
 func (rt *treeRuntime) syncHoverOverlays() {
@@ -533,7 +559,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 			modelID := rt.modelIDSig.Get()
 			clear(hoverRowByID)
 			add := func(k string) {
-				if k == "" || !rt.allowHoverTrailingFor(k) {
+				if k == "" || !rt.allowHoverTrailingFor(k) || rt.rowHasControls(k) {
 					return
 				}
 				id := hoverOverlayKey(modelID, k) + strconv.FormatBool(rt.boundModel.node(k).Directory)
@@ -545,8 +571,16 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 				hoverRowByID[id] = k
 				next = append(next, id)
 			}
-			if (rt.tr != nil && rt.tr.Valid() && rt.tr.FocusWithin()) || hoverLayer.FocusWithin() {
+			if rt.tr != nil && rt.tr.Valid() && rt.tr.Focused() {
 				add(rt.cursorSig.Get())
+			} else if hoverLayer.FocusWithin() {
+				// Focus moves before the per-action watcher publishes the new key.
+				for k, cell := range rt.hoverOverlays {
+					if cell.panel.Valid() && cell.panel.FocusWithin() {
+						add(k)
+						break
+					}
+				}
 			}
 			add(rt.hoveredRowSig.Get())
 			add(rt.hoverOverlayHoverSig.Get())
@@ -559,8 +593,6 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 		}
 		return false
 	})
-
-	endInset := rt.hoverEndInset()
 
 	hoverLayer.Children(func() {
 		mount.ForStrings(func() []string {
@@ -578,14 +610,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 			item := m.keys.item(key)
 			hasAction := false
 
-			placeCell := &hoverPlacementCell{
-				val: rt.hoverPlacementFor(key, endInset),
-				rev: ui.NewSignal[uint64](0).OwnedWrite(),
-			}
-			if rt.hoverOverlays == nil {
-				rt.hoverOverlays = make(map[string]*hoverPlacementCell, 4)
-			}
-			rt.hoverOverlays[key] = placeCell
+			placeCell := rt.trackHoverPlacement(key)
 
 			ov := ui.Row().Style(
 				s.Position(s.Absolute),
@@ -602,6 +627,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 				}),
 			).Role(ui.RoleNone)
 
+			placeCell.panel = ov
 			ov.Children(func() {
 				hasAction = ui.Untrack(func() bool { return rt.o.HoverTrailing(item) })
 			})
@@ -619,70 +645,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer() {
 			}
 			ov.IgnoreInput(ovHidden).AccessHidden(ovHidden).Disabled(ovHidden)
 
-			// Record active hover-action overlay so the row fades Modified/ContainsChanges/Status.
-			rt.nextHoverInst++
-			ovInstID := rt.nextHoverInst
-			rt.hoverActionSet[key] = ovInstID
-			rt.hoverActionVer.Set(rt.hoverActionVer.Peek() + 1)
-			ov.OnClick(func() {})
-			ovHovered := false
-			ov.OnHover(func(in bool) {
-				if !rt.alive {
-					return
-				}
-				ovHovered = in
-				if in {
-					rt.hoverOverlayInst = ovInstID
-					rt.hoverOverlayHoverSig.Set(key)
-				} else {
-					rt.c.Post(func() {
-						if rt.alive && !ovHovered && rt.hoverOverlayInst == ovInstID && rt.hoverOverlayHoverSig.Peek() == key {
-							rt.hoverOverlayInst = 0
-							rt.hoverOverlayHoverSig.Set("")
-						}
-					})
-				}
-			})
-			ov.OnKey(func(k ui.KeyEvent) bool {
-				if k.Mods == 0 && k.Key == ui.KeyEscape && ui.Untrack(ov.FocusWithin) {
-					if rt.tr != nil && rt.tr.Valid() {
-						rt.tr.Focus(ui.FocusOptions{PreventScroll: true})
-					}
-					return true
-				}
-				return false
-			})
-			ui.Watch(ov.FocusWithin, func(foc, _ bool) {
-				if !rt.alive {
-					return
-				}
-				if foc {
-					rt.hoverOverlayFocusInst = ovInstID
-					rt.hoverOverlayFocusSig.Set(key)
-				} else if rt.hoverOverlayFocusInst == ovInstID && rt.hoverOverlayFocusSig.Peek() == key {
-					rt.hoverOverlayFocusInst = 0
-					rt.hoverOverlayFocusSig.Set("")
-				}
-			})
-
-			ui.OnCleanup(func() {
-				ovHovered = false
-				if rt.hoverOverlays[key] == placeCell {
-					delete(rt.hoverOverlays, key)
-				}
-				if rt.hoverActionSet[key] == ovInstID {
-					delete(rt.hoverActionSet, key)
-					rt.hoverActionVer.Set(rt.hoverActionVer.Peek() + 1)
-				}
-				if rt.hoverOverlayInst == ovInstID && rt.hoverOverlayHoverSig.Peek() == key {
-					rt.hoverOverlayInst = 0
-					rt.hoverOverlayHoverSig.Set("")
-				}
-				if rt.hoverOverlayFocusInst == ovInstID && rt.hoverOverlayFocusSig.Peek() == key {
-					rt.hoverOverlayFocusInst = 0
-					rt.hoverOverlayFocusSig.Set("")
-				}
-			})
+			rt.bindHoverAction(key, ov)
 		})
 	})
 }

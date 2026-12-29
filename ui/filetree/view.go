@@ -95,8 +95,8 @@ type Options struct {
 	// TrailingWidth reserves horizontal width in DIPs for the Trailing slot (zero uses 76 DIP).
 	TrailingWidth float32
 	// HoverTrailing optionally builds row-level quick actions revealed on row
-	// hover or while the current row has tree keyboard focus (or focus inside
-	// the action overlay). Return true when content was rendered so modified and
+	// hover, when the tree cursor has keyboard focus, or while focus is in
+	// the row or its actions. Return true when content was rendered so modified and
 	// status accessories fade in place while keeping link, loading, retry, and
 	// read-only indicators visible; return false (for example on directories) to
 	// leave all accessories intact. Excluded for docked rename rows, disabled
@@ -187,6 +187,7 @@ type treeRuntime struct {
 	labelSlotVer     *ui.Signal[uint64]
 	renameHostHeight *ui.Signal[float32]
 
+	reverseRow            *ui.Signal[string]
 	hoveredRowSig         *ui.Signal[string]
 	hoverOverlayHoverSig  *ui.Signal[string]
 	hoverOverlayFocusSig  *ui.Signal[string]
