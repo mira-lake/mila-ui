@@ -540,8 +540,10 @@ type ViewOptions struct {
 	// Recent versions are ignored as echoes. Use fresh identifiers even
 	// for rollbacks. Do not use content hashes.
 	// A dirty View keeps its base and pauses auto-save on external changes.
-	// Save explicitly to resolve a conflict. An unchanged version on that
-	// successful retry adopts the recorded host revision.
+	// Resolve the conflict by saving explicitly, undoing local changes
+	// or editing back to the external content. A matching edit adopts
+	// the external revision in place. A successful explicit retry with
+	// an unchanged version adopts the recorded host revision.
 	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnCopyPath optionally observes clipboard writes from the path Copy menu.
 	OnCopyPath func(value string)

@@ -22,9 +22,15 @@ type sharedFiles struct {
 	drafts            map[string]func() string
 	seq               int
 	reports, releases int
+	afterEdit         func()
 }
 
 func openSharedFiles(t *testing.T, path, base string) *sharedFiles {
+	t.Helper()
+	return openSharedEditors(t, path, base, "")
+}
+
+func openSharedEditors(t *testing.T, path, base, automatic string) *sharedFiles {
 	t.Helper()
 	h := &sharedFiles{saveWindow: &saveWindow{}, path: path, disk: map[string]string{path: base, "b.md": base}, drafts: make(map[string]func() string)}
 	h.data = ui.NewSignal(&filepanel.Data{Document: h.document(path)})
@@ -37,8 +43,11 @@ func openSharedFiles(t *testing.T, path, base string) *sharedFiles {
 		h.requests = append(h.requests, req)
 		h.replies = append(h.replies, done)
 	}
-	prefs := &filepanel.Prefs{TreeClosed: true, DisablePreview: true}
+	prefs := &filepanel.Prefs{TreeClosed: true, DisablePreview: true, AutoSave: automatic == "panel"}
+	viewPrefs := *prefs
+	viewPrefs.AutoSave = automatic == "view"
 	h.Tester = panelTester(t, func() {
+		h.ctx = ui.Current()
 		ui.Row().Style(s.Size(s.Fill)).Children(func() {
 			filepanel.Panel(&h.panel, h.data, filepanel.Options{Width: 760, Prefs: prefs, OnSave: save, OnDraftChange: func(p string, read func() string) {
 				if read == nil {
@@ -47,14 +56,20 @@ func openSharedFiles(t *testing.T, path, base string) *sharedFiles {
 					h.reports++
 				}
 				h.drafts[p] = read
+				if h.afterEdit != nil {
+					h.afterEdit()
+				}
 				if p == path {
 					h.view.Reset()
 					h.doc.Set(h.document(path))
 				}
 			}})
 			ui.Column().Style(s.Width(s.Px(760)), s.Height(s.Fill)).Children(func() {
-				filepanel.View(&h.view, h.doc, filepanel.ViewOptions{Prefs: prefs, OnSave: save, OnChange: func(p, text string) {
+				filepanel.View(&h.view, h.doc, filepanel.ViewOptions{Prefs: &viewPrefs, OnSave: save, OnChange: func(p, text string) {
 					h.drafts[p] = func() string { return text }
+					if h.afterEdit != nil {
+						h.afterEdit()
+					}
 					if h.data.Peek().Document.Path == p {
 						h.data.Set(&filepanel.Data{Document: h.document(p)})
 					}

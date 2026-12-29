@@ -372,7 +372,8 @@ type Options struct {
 	// Automatic follow-ups require a visible, writable panel with auto-save
 	// enabled. If an external revision carries the same unsaved Draft,
 	// Panel pauses auto-save and uses the original base for explicit saves
-	// until a save succeeds or the local changes are undone.
+	// until a save succeeds, local changes are undone, or an edit
+	// matches the external content and adopts its revision in place.
 	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnReadDir forwards lazy directory expansion requests from the embedded FileTree.
 	OnReadDir func(filetree.FileTreeRead)

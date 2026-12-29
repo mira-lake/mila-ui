@@ -63,6 +63,12 @@ func (q *saveSession) dirty() bool {
 	})
 }
 
+// Rich preedit can leave the saved text untouched. Wait for the
+// composition to settle before retiring a draft or adopting a conflict.
+func (q *saveSession) unsettled() bool {
+	return q.dirty() || q.editor != nil && q.composing()
+}
+
 func (q *saveSession) composing() bool {
 	return readers.UntrackValue(func() bool {
 		_, composing := q.editor.status(q.key.kind)
@@ -110,7 +116,7 @@ func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func
 		manual := q.failed || q.autoStopped
 		dirty := p.applyMarkdownConfirmation(q, committed)
 		if !dirty {
-			if manual || p.view && q.conflicted() && !inputPending() {
+			if manual || q.conflicted() && !inputPending() {
 				p.refresh(q)
 			}
 		} else if !q.paused() && !q.autoStopped && q.autoEnabled && !p.activeTarget() {

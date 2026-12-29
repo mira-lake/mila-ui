@@ -2,6 +2,7 @@ package filepanel
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
@@ -101,6 +102,7 @@ type saveFlight struct {
 	latest              *Document
 	queued              saveIntent
 	pendingConfirmation bool
+	interrupted         bool
 	detached            bool
 	moved               bool
 }
@@ -192,13 +194,30 @@ func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 	}
 	// A host can carry the same draft across a storage change. Preserve
 	// its original base so an explicit save can detect the conflict.
-	if !p.view && doc.hasDraft() && q.hostDraft != nil && *doc.Draft == q.hostDraft() && q.dirty() {
-		keepDirty = true
-		if p.queue == q {
-			p.cancelAutoSave()
+	if !p.view && doc.hasDraft() {
+		if q.hostDraft == nil && q.conflicted() && q.conflict.Draft != nil && *doc.Draft == *q.conflict.Draft {
+			// A publication can race the host's withdrawal of a conflicting
+			// draft. Reload its bytes but keep the original write base.
+			base := q.base
+			p.adopt(q, doc)
+			q.base, q.conflict = base, doc
+			return
+		}
+		if q.hostDraft != nil && *doc.Draft == q.hostDraft() && q.unsettled() {
+			keepDirty = true
+			if p.queue == q {
+				p.cancelAutoSave()
+			}
 		}
 	}
 	if keepDirty {
+		// A save requested after this conflict can resolve it. A request
+		// queued before the conflict must not write subsequent edits.
+		if f := q.flight; f != nil && (q.conflict == nil || q.conflict.Revision != doc.Revision) {
+			f.interrupted = true
+			f.queued = noSave
+			q.waitingExplicit = false
+		}
 		q.conflict = doc
 		return
 	}
@@ -254,7 +273,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		return true
 	}
 	p.observe(q, doc, dirty)
-	if q.flight == nil && q.conflict != nil && !dirty && (p.view || !q.dirty()) {
+	if !q.reload && q.flight == nil && q.conflict != nil && !dirty && (p.view || !q.unsettled()) {
 		// Undo resolved a conflict. Even a previously seen revision can
 		// now be the document the host wants to display.
 		p.adopt(q, doc)
@@ -316,9 +335,37 @@ func (p *savePipeline) edited() {
 		// attempt belonged to an earlier one.
 		q.flight.detached = false
 	}
-	if q.resumeAutoSave() {
+	if p.view && p.resolveMatchingEdit(q) || q.resumeAutoSave() {
 		p.refresh(q)
 	}
+}
+
+// The existing editor already holds the published bytes. Confirm them
+// in place so the next edit, even in this event, uses the published base.
+func (p *savePipeline) resolveMatchingEdit(q *saveSession) bool {
+	if !q.conflicted() || q.flight != nil || !q.hasDocument() || q.editor != nil && q.composing() {
+		return false
+	}
+	content := q.conflict.Content
+	a := readers.UntrackValue(func() saveAttempt { return q.capture() })
+	// Code snapshots count one byte for every line break, including CRLF.
+	if q.key.kind != KindMarkdown && a.code.Len() != len(content)-strings.Count(content, "\r\n") {
+		return false
+	}
+	if a.text(q.key.kind) != content {
+		return false
+	}
+	q.base, q.conflict = q.conflict.Revision, nil
+	q.remember(q.base)
+	q.resumeAutoSave()
+	readers.Untrack(func() { q.markSaved(&a) })
+	if p.queue == q {
+		p.cancelAutoSave()
+		if q.key.kind == KindMarkdown {
+			p.mdReceipt = codechrome.SavedMarkdown(q.editor.md).Confirmations().Peek()
+		}
+	}
+	return true
 }
 
 func (e *saveEditor) status(kind Kind) (dirty, composing bool) {
@@ -422,7 +469,12 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 	// write changes its saved status without changing the reader.
 	undo := err == nil && q.hostDraft != nil && !q.dirty() && q.pendingOverwrite()
 	q.flight = nil
-	current := !q.reload && q.base == f.base
+	// Revision identifiers have no ordering. Only an exact echo can
+	// confirm a publication that interrupted this attempt.
+	conflict := q.conflict
+	interrupted := f.interrupted && conflict != nil &&
+		(err != nil || revision == "" || revision != conflict.Revision || f.text(q.key.kind) != conflict.Content)
+	current := !interrupted && !q.reload && q.base == f.base
 	ok := err == nil && current
 	if ok {
 		if revision != "" {
@@ -451,12 +503,12 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 				return
 			}
 		}
-	} else if err == nil && revision != "" {
+	} else if err == nil && revision != "" && (!interrupted || revision != conflict.Revision) {
 		q.remember(revision)
 	}
 	active := p.queue == q
 	dirty := q.dirty()
-	p.publish(q, f.latest, p.view && (dirty || q.composing()))
+	p.publish(q, f.latest, p.view && q.unsettled())
 	var draft func() string
 	if !q.reload && q.hasDocument() && (f.queued != noSave || current && err != nil || ok && p.onSaved != nil) {
 		a := readers.UntrackValue(func() saveAttempt { return q.capture() })
@@ -474,15 +526,16 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 			if !dirty {
 				f.queued = noSave
 			}
-		} else if current && err != nil && !dirty && q.hostDraft != nil {
+		} else if current && err != nil && q.hostDraft != nil && !q.unsettled() {
 			// The failed write left storage unchanged. A queued retry
 			// below can only submit the same committed text.
 			p.notify(q, nil)
 		}
-		if !same && f.queued == explicitSave && !q.paused() && loading {
+		canFollow := !q.paused() || interrupted && q.conflict == conflict && f.queued == explicitSave
+		if !same && f.queued == explicitSave && canFollow && loading {
 			q.waitingExplicit = true
 		}
-		if !same && f.queued != noSave && !q.paused() && send != nil {
+		if !same && f.queued != noSave && canFollow && send != nil {
 			if active {
 				p.cancelAutoSave()
 			}
@@ -500,6 +553,13 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		}
 		if ok && !same && p.onSaved != nil {
 			draft = a.reader(q.key.kind)
+		}
+	}
+	// A publication deferred until this receipt is not a user edit.
+	if conflict != nil && q.conflict == conflict && q.flight == nil && !q.waitingExplicit && p.resolveMatchingEdit(q) {
+		dirty, draft = false, nil
+		if !p.view && !ok {
+			p.notify(q, nil)
 		}
 	}
 	if p.view && f.detached && !p.activeTarget() {

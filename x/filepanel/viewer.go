@@ -156,23 +156,8 @@ func (o *Options) reportEdit(p *savePipeline, path string, dirty bool, text stri
 		text = snapshotText(buf.Snapshot())
 	}
 	if q.conflicted() && q.flight == nil {
-		// A peer may have saved this text while the panel was on
-		// another tab. Returning to it also resolves the conflict.
-		if dirty {
-			content := text
-			if buf != nil && o.OnChange == nil {
-				content = snapshotText(buf.Snapshot())
-			}
-			if content == q.conflict.Content {
-				if buf != nil {
-					buf.MarkSaved()
-				} else {
-					md := q.editor.md
-					md.MarkSavedAs(content)
-					p.mdReceipt = codechrome.SavedMarkdown(md).Confirmations().Peek()
-				}
-				dirty = false
-			}
+		if p.resolveMatchingEdit(q) {
+			dirty = false
 		}
 		if !dirty {
 			p.refresh(q)

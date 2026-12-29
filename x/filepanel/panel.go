@@ -96,13 +96,21 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			if d == nil || d.Document == nil {
 				return false
 			}
-			return resolveDocumentKind(d.Document) == KindMarkdown && state.Markdown.Composing()
+			if resolveDocumentKind(d.Document) == KindMarkdown {
+				return state.Markdown.Composing()
+			}
+			return state.Code.Composing()
 		}, func(active, prev bool) {
 			if prev && !active {
 				// A save during replacement may have reported the provisional
 				// deletion. A read-only rollback has no user edit to correct it.
 				p := &state.save
-				if q := p.queue; q != nil && q.richReceipt != nil {
+				q := p.queue
+				if q == nil {
+					return
+				}
+				key := q.key
+				if q.richReceipt != nil {
 					before := q.richReceipt
 					q.richReceipt = nil
 					if !q.reload && q.key.kind == KindMarkdown && state.Markdown.Markdown() == *before {
@@ -112,11 +120,18 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 					}
 				}
 				c.Post(func() {
-					if owner.Owner() != state {
+					d := panelchrome.PeekPtr(data)
+					if owner.Owner() != state || q != p.queue || key != q.key || q.reload || state.inputPending() ||
+						d == nil || !d.Document.ready() || !key.matchesDocument(d.Document) || key.revision != d.Document.Revision {
 						return
 					}
-					if d := panelchrome.PeekPtr(data); d != nil && (state.save.activeTarget() || state.reveal.needsSync(d.Document)) {
-						state.Refresh()
+					p.begin()
+					defer p.end()
+					if q.flight == nil && !q.unsettled() && !q.conflicted() && q.hostDraft != nil {
+						p.notify(q, nil)
+					}
+					if q.conflicted() || p.activeTarget() || state.reveal.needsSync(d.Document) {
+						p.refresh(q)
 					}
 				})
 			}
@@ -807,7 +822,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 func (s *State) reconcileSave(doc *Document) *Document {
 	// Undoing the local edits also withdraws the draft in the last
 	// published snapshot, even before the host updates that snapshot.
-	if q := s.save.queue; q.conflicted() && q.flight == nil && doc.ready() && doc.Revision == q.conflict.Revision && !q.dirty() {
+	if q := s.save.queue; q.conflicted() && q.flight == nil && doc.ready() && doc.Revision == q.conflict.Revision && !q.unsettled() {
 		next := *doc
 		next.Draft = nil
 		doc = &next
