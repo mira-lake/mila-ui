@@ -1,10 +1,13 @@
 package diffviewer_test
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 )
 
@@ -190,5 +193,85 @@ func TestFindScopeAtBarConstruction(t *testing.T) {
 	tt.Frame()
 	if inherited {
 		t.Fatal("replacement bar built with stale selection scope")
+	}
+}
+
+func TestReplaceImmediatelyAfterHostEdit(t *testing.T) {
+	for _, action := range []string{"undo", "edit"} {
+		t.Run(action, func(t *testing.T) {
+			d := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("cat"), Editable: true}
+			d.New.Edit(editor.Edit{End: 3, Text: "kitten"})
+			tt := replaceViewer(t, &d, nil, false)
+			if action == "undo" {
+				d.New.Undo()
+			} else {
+				d.New.Edit(editor.Edit{End: 6, Text: "cat"})
+			}
+			if err := tt.Click("Replace all"); err != nil {
+				t.Fatal(err)
+			}
+			if got := d.New.String(); got != "dog" {
+				t.Fatalf("fresh click after %s left %q", action, got)
+			}
+		})
+	}
+}
+
+func TestFindOptionSurvivesEditDuringPress(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("cat"), Editable: true}
+	tt := replaceViewer(t, &d, nil, false)
+	p := buttonCenter(t, tt, "Match case")
+	tt.Press(p, 0)
+	d.New.Edit(editor.Edit{Text: "more "})
+	tt.Frame()
+	tt.Release(p)
+	if b, ok := tt.AccessNamed("Match case"); !ok || !b.Checked {
+		t.Fatal("edit canceled the option toggle")
+	}
+}
+
+func TestReplaceAcrossBackgroundComparison(t *testing.T) {
+	for _, action := range []string{"Replace current", "Replace all", "Match case"} {
+		t.Run(action, func(t *testing.T) {
+			// An edit in the first large hunk requires a full comparison.
+			d := editor.DiffState{
+				Old:      editor.NewBuffer(strings.Repeat("old\n", 25000) + strings.Repeat("common\nleft\n", 47500)),
+				New:      editor.NewBuffer(strings.Repeat("cat\n", 30) + strings.Repeat("new\n", 24970) + strings.Repeat("common\nright\n", 47500)),
+				Editable: true,
+			}
+			tt := replaceViewer(t, &d, nil, false)
+			settle := func() {
+				testkit.WaitUntil(t, nil, 10*time.Second, func() bool { return !d.Comparing() })
+				tt.Frame()
+			}
+			settle()
+			replace := func() {
+				if err := tt.Click("Replace current"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			replace()
+			p := buttonCenter(t, tt, action)
+			t.Log("comparing before press", d.Comparing())
+			tt.Press(p, 0)
+			settle()
+			tt.Release(p)
+			if action == "Match case" {
+				if b, ok := tt.AccessNamed(action); !ok || !b.Checked {
+					t.Fatal("comparison canceled the option toggle")
+				}
+				return
+			}
+			want := 30
+			if action == "Replace current" {
+				want = 10
+				for range 8 {
+					replace()
+				}
+			}
+			if got := strings.Count(d.New.String(), "dog"); got != want {
+				t.Fatalf("replaced %d matches, want %d", got, want)
+			}
+		})
 	}
 }

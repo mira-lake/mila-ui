@@ -353,7 +353,7 @@ func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidt
 			bar.Style(s.Top(a.top), s.InsetEnd(a.end), s.Width(a.width), s.MaxWidth(a.width))
 		}, func(a, b anchor) bool { return a == b })
 	}
-	return p.buildFindBar(panel, f, findLayout{}, step)
+	return p.buildFindBar(panel, f, findLayout{}, step, func(b ui.Element, run func()) { p.action(b, run) })
 }
 
 // DockedFindBar renders the shared find controls as a full-width strip docked
@@ -364,15 +364,15 @@ func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Eleme
 		return ui.Element{}
 	}
 	panel := findStrip(topBorder, nil).Role(ui.RoleGroup).Label(i18n.Live(ui.Current(), "codeBlockFind"))
-	p.buildFindBar(panel, f, findLayout{reader: true}, nil)
+	p.buildFindBar(panel, f, findLayout{reader: true}, nil, nil)
 	return panel
 }
 
 // DiffFindBar keeps the native bar's keyboard and replacement bindings
 // in a strip spanning both sides of a comparison.
-func (p PanelRenderer) DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool, relayout func()) ui.Element {
+func DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool, bindReplace func(ui.Element, func()), relayout func()) ui.Element {
 	panel := findStrip(false, docked)
-	field := p.buildFindBar(panel, f, findLayout{docked: docked, relayout: relayout}, nil)
+	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{docked: docked, relayout: relayout}, nil, bindReplace)
 	if refocus {
 		field.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
@@ -461,7 +461,7 @@ func (l findLayout) rowStyle(floating, docked s.Attr) s.Attr {
 	})
 }
 
-func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout findLayout, step func()) *ui.TextInputElement {
+func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout findLayout, step func(), bindReplace func(ui.Element, func())) *ui.TextInputElement {
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	alive := true
@@ -631,7 +631,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 
 				ui.Row().Style(s.Gap(6)).Children(func() {
 					replaceButton := func(key string, action func()) {
-						p.action(buttonpkg.Button(i18n.Live(c, key), buttonpkg.Options{
+						bindReplace(buttonpkg.Button(i18n.Live(c, key), buttonpkg.Options{
 							Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact},
 						}).KeepFocus(), action)
 					}
