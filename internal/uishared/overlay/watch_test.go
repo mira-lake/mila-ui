@@ -1227,3 +1227,49 @@ func TestWatchAnchorSlotUnmountsWithWatch(t *testing.T) {
 		t.Fatalf("unmounted slot open=%v discards=%d", open.Peek(), calls)
 	}
 }
+
+func TestWatchAnchorDiscardFlush(t *testing.T) {
+	for _, removed := range []bool{false, true} {
+		name := "disabled"
+		if removed {
+			name = "removed"
+		}
+		t.Run(name, func(t *testing.T) {
+			ui.TakeTurn(t)
+			open, blocked := ui.NewSignal(true), ui.NewSignal(false)
+			calls := 0
+			var c *ui.Context
+			var el ui.Element
+			var guard func() bool
+			tt := ui.NewTester(func() {
+				c = ui.Current()
+				el = ui.Box().Style(s.Size(32))
+				guard = WatchAnchorWith(el, WatchAnchorOptions{Open: open, Disabled: blocked, Discard: func() {
+					calls++
+					if calls < 4 {
+						open.Set(true)
+						ui.Flush()
+					}
+				}})
+			}, 120, 120)
+			defer tt.Close()
+			if !guard() {
+				t.Fatal("anchor unavailable")
+			}
+			if removed {
+				el.Remove()
+				guard()
+				if open.Peek() {
+					t.Error("removed anchor reopened before the next frame")
+				}
+			} else {
+				c.Post(func() { blocked.Set(true); guard() })
+			}
+			tt.Frame()
+			tt.Frame()
+			if open.Peek() || calls != 1 {
+				t.Fatalf("unavailable anchor open=%v discards=%d", open.Peek(), calls)
+			}
+		})
+	}
+}

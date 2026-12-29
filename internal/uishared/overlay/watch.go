@@ -142,7 +142,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			return
 		}
 		w.seenInView = w.seenInView || w.inView
-		if w.retired {
+		if w.retired && w.opts.Open == nil {
 			return
 		}
 		if !g.el.Valid() {
@@ -195,6 +195,12 @@ func (w *anchorWatch) stop() {
 }
 
 func (w *anchorWatch) retire() {
+	// Discard may flush a reopen before it returns. The watch still
+	// enforces availability, but must not notify the host recursively.
+	if w.retired && w.opts.Open != nil {
+		w.opts.Open.Set(false)
+		return
+	}
 	if !w.isOpen() {
 		return
 	}
@@ -203,11 +209,14 @@ func (w *anchorWatch) retire() {
 	if w.opts.Open != nil {
 		w.opts.Open.Set(false)
 	}
-	// A synchronous reopen wakes the watch again after this callback.
-	// Close an unavailable anchor again without repeating its notification.
+	// Mark the notification before calling out: a nested flush may
+	// already observe a valid replacement and clear the mark.
 	if !w.reopened && w.opts.Discard != nil {
+		w.reopened = w.opts.Open != nil
 		w.opts.Discard()
-		w.reopened = w.opts.Open != nil && w.opts.Open.Peek()
+		if w.opts.Open != nil && !w.opts.Open.Peek() {
+			w.reopened = false
+		}
 	}
 	// A bound signal can reopen in the same batch. Only an unbound watch
 	// retires for good.
