@@ -373,7 +373,7 @@ func (s *State) drainAsync() bool {
 			continue
 		}
 		if batch.previewID != "" {
-			s.applyHistoryPreview(batch)
+			applied = s.applyHistoryPreview(batch) || applied
 			releasePreparedBatch(batch)
 			continue
 		}

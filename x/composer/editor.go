@@ -135,23 +135,9 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 		if prevText != state.Text || prevDisplay != rawDisplay {
 			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs, !before.redo)
 		}
-		if !state.restoreMaterials(materials, files, o) {
+		dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs)
+		if !state.restoreMaterials(materials, files, o, dropped...) {
 			return
-		}
-		if dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs); len(dropped) > 0 {
-			revision, text, changes := state.ed.draftRevision, state.Text, state.changes
-			if !removeBackingAttachmentsForDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, dropped) {
-				if state.closed || changes != state.changes {
-					return
-				}
-				state.ed.interceptAction = true
-				state.ed.keyTextPending = true
-				state.invalidateDisplaySync()
-				if revision == state.ed.draftRevision && text == state.Text && o.OnTextChange != nil && state.Text != prevText {
-					o.OnTextChange(state.Text)
-				}
-				return
-			}
 		}
 		// Rewriting a restored native snapshot would discard its redo stack.
 		if o.OnTextChange != nil && state.Text != prevText {
@@ -697,6 +683,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if (!state.ed.pillProjValid || state.ed.editorText != b.nativeText || state.ed.pillProj.Display != b.nativeText) && editor.Valid() {
 			proj := syncDisplayProjection(state, o)
 			if proj.Display != b.nativeText {
+				state.clearRedoRefArchive()
 				b.nativeText = proj.Display
 				display.Set(b.nativeText)
 				state.ed.keyTextPending = true

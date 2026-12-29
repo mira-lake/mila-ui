@@ -88,7 +88,9 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	if !s.acceptsInsertion() || id == "" || token == "" {
 		return false
 	}
+	text, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
 	dropped := s.insertAnchors([]pendingTextAnchor{{id: id, category: category, label: label, token: token, badge: badge}}, selStart, selEnd)
+	s.recordMaterialEdit(text, display, refs)
 	// Rebinding an inline label leaves independently selected files available.
 	// A collapsed paste, however, must not be sent after its last token is replaced.
 	changed := false

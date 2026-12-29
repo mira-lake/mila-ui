@@ -41,19 +41,33 @@ func (s *State) recordMaterialEdit(text, display string, refs []composercore.Tra
 		return
 	}
 	s.clearRedoRefArchive()
+	// Only one ReplaceText reaches the native editor per frame. Collect
+	// further removals against the original references, in their old order.
+	if s.ed.pendingHistory && len(s.ed.refArchive) > 0 {
+		entry := &s.ed.refArchive[len(s.ed.refArchive)-1]
+		entry.materials.capture(s, entry.refs)
+		s.trimHistoryData()
+		return
+	}
 	s.archiveRefsSnapshot(text, display, refs, false)
 	s.ed.pendingHistory = true
 }
 
-func (s *State) captureMaterials(refs []composercore.TrackedRef) materialHistory {
-	var h materialHistory
+func (h *materialHistory) capture(s *State, refs []composercore.TrackedRef) {
 	files := s.draftFiles()
-	if s.currentFileSelection(files) {
+	if h.source.Value() == nil && s.currentFileSelection(files) {
 		h.source = weak.Make(files)
 		h.epoch = files.Epoch()
 		h.hadFiles = files.Len() > 0
 	}
 	seen := map[string]bool{}
+	oldFiles, oldSnippets := h.files, h.snippets
+	for _, f := range oldFiles {
+		seen[f.Entry.ID] = true
+	}
+	for _, sn := range oldSnippets {
+		seen[sn.value.ID] = true
+	}
 	for _, ref := range collectDroppedAttachmentRefs(refs, s.ed.refs) {
 		if seen[ref.ID] {
 			continue
@@ -62,12 +76,22 @@ func (s *State) captureMaterials(refs []composercore.TrackedRef) materialHistory
 		if anchorFromRef(ref).Category == "paste" {
 			for i, sn := range s.att.pastedSnippets {
 				if sn.ID == ref.ID {
+					for _, old := range oldSnippets {
+						if old.index <= i {
+							i++
+						}
+					}
 					h.snippets = append(h.snippets, snippetUndo{i, sn})
 					break
 				}
 			}
-		} else if files != nil && h.source.Value() == files {
+		} else if h.sameSource(files) {
 			if item, ok := dropzonecore.CaptureHistoryItem(files, ref.ID); ok {
+				for _, old := range oldFiles {
+					if old.Index <= item.Index {
+						item.Index++
+					}
+				}
 				h.files = append(h.files, item)
 			}
 		}
@@ -78,7 +102,6 @@ func (s *State) captureMaterials(refs []composercore.TrackedRef) materialHistory
 	if len(h.snippets) > 1 {
 		sort.Slice(h.snippets, func(i, j int) bool { return h.snippets[i].index < h.snippets[j].index })
 	}
-	return h
 }
 
 func (s *State) trimHistoryData() {
@@ -105,21 +128,33 @@ func (h materialHistory) sameSource(files *dropzone.State) bool {
 
 // The editor has already restored the text. Restore missing rows on their
 // original selection only, then strip any tokens that cannot be backed.
-func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o resolvedOptions) bool {
-	text, rev, changes := s.Text, s.ed.draftRevision, s.changes
-	current := func() bool { return !s.closed && s.Text == text && s.ed.draftRevision == rev && s.changes == changes }
+func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o resolvedOptions, dropped ...composercore.TrackedRef) bool {
+	rev, changes := s.ed.draftRevision, s.changes
+	enabled := files != nil
+	if !enabled {
+		files = s.draftFiles()
+	}
+	current := s.currentFileSelection(files) && (!s.HasActiveCheckout() || s.checkoutFilesAvailable())
+	same := current && h.sameSource(files)
 	changed := false
+	var remove []string
+	for _, ref := range dropped {
+		delete(s.att.attachmentAnchors, ref.ID)
+		if anchorFromRef(ref).Category == "paste" {
+			changed = s.RemovePastedSnippet(ref.ID) || changed
+		} else if same {
+			if s.att.viewerFiles == files && s.att.viewerRequest.Origin.Item == ref.ID {
+				s.invalidateAttachmentViewer()
+			}
+			remove = append(remove, ref.ID)
+		}
+	}
 	for _, sn := range h.snippets {
 		if !s.hasBackingAnchorTarget(files, sn.value.ID, "paste") {
 			s.att.pastedSnippets = slices.Insert(s.att.pastedSnippets, min(sn.index, len(s.att.pastedSnippets)), sn.value)
 			changed = true
 		}
 	}
-	enabled := files != nil
-	if !enabled {
-		files = s.draftFiles()
-	}
-	same := h.sameSource(files) && s.currentFileSelection(files)
 	var invalid map[string]bool
 	for _, item := range h.files {
 		if files.HasItem(item.Entry.ID) {
@@ -129,32 +164,20 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 			invalid[item.Entry.ID] = true
 		}
 	}
-	if enabled && same && len(h.files) > 0 {
-		old := files.Len()
-		dropzonecore.RestoreHistoryItems(files, h.files)
-		if !current() {
-			return false
-		}
-		same = h.sameSource(files)
-		if same {
-			s.att.knownFileIDs = fileIDs(files)
-			if files.Len() > old {
-				changed = false
-			}
-		}
+	var publish func()
+	if !enabled || !same {
+		h.files = nil
 	}
-	if changed && o.Attachments.OnAttachmentsChange != nil {
-		o.Attachments.OnAttachmentsChange()
-		if !current() {
-			return false
-		}
+	if len(remove) > 0 || len(h.files) > 0 {
+		publish = dropzonecore.ApplyHistoryItems(files, remove, h.files)
+		s.att.knownFileIDs = fileIDs(files)
 	}
 	for _, ref := range s.ed.refs {
 		if ref.Trigger != composercore.TriggerAttachment {
 			continue
 		}
 		cat := anchorFromRef(ref).Category
-		lostSource := cat != "paste" && !same && s.draftCardIndex(ref.ID) < 0
+		lostSource := cat != "paste" && h.hadFiles && !same && s.draftCardIndex(ref.ID) < 0
 		if invalid[ref.ID] || lostSource || !s.hasBackingAnchorTarget(files, ref.ID, cat) {
 			if invalid == nil {
 				invalid = make(map[string]bool)
@@ -166,7 +189,16 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 	if invalid != nil {
 		editAttachmentAnchors(s, func(id string) bool { return invalid[id] }, "")
 	}
-	return true
+	text := s.Text
+	live := func() bool { return !s.closed && s.ed.draftRevision == rev && s.Text == text && s.changes == changes }
+	if publish != nil {
+		publish()
+		changed = !enabled
+	}
+	if changed && o.Attachments.OnAttachmentsChange != nil && live() {
+		o.Attachments.OnAttachmentsChange()
+	}
+	return live()
 }
 
 func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.TrackedRef, redo bool) {
@@ -177,12 +209,12 @@ func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.Tr
 		display = text
 	}
 	entry := refArchiveEntry{
-		materials: s.captureMaterials(refs),
-		redo:      redo,
-		text:      text,
-		display:   display,
-		refs:      composercore.CloneTrackedRefs(refs),
+		redo:    redo,
+		text:    text,
+		display: display,
+		refs:    composercore.CloneTrackedRefs(refs),
 	}
+	entry.materials.capture(s, refs)
 	if len(s.ed.refArchive) >= maxRefArchiveEntries {
 		copy(s.ed.refArchive, s.ed.refArchive[1:])
 		s.ed.refArchive[len(s.ed.refArchive)-1] = entry
@@ -219,14 +251,38 @@ func (s *State) archivedAttachmentAnchorRestorable(ref composercore.TrackedRef, 
 	return s.hasBackingAnchorTarget(s.draftFiles(), ref.ID, cat)
 }
 
+// A keyboard completion can replace a selection with an identically
+// spelled reference. A subsequent prose undo still owns the live identity.
+func (entry refArchiveEntry) conflictsWithSurvivors(text string, refs []composercore.TrackedRef) bool {
+	if len(entry.refs) == 0 || len(entry.refs) != len(refs) {
+		return false
+	}
+	kept := composercore.ReconcileRefsAfterEdit(text, entry.text, -1, refs)
+	if len(kept) != len(refs) {
+		return false
+	}
+	for i, r := range kept {
+		old := entry.refs[i]
+		if r.Trigger != composercore.TriggerAttachment && r.Trigger == old.Trigger && r.ByteStart == old.ByteStart && r.Token == old.Token && (r.ID != old.ID || composercore.CanonicalFullToken(r) != composercore.CanonicalFullToken(old)) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *State) restoreArchivedDisplaySnapshot(rawDisplay string, redo bool) (materialHistory, bool) {
 	if s == nil || len(s.ed.refArchive) == 0 {
 		return materialHistory{}, false
 	}
 	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
 		entry := s.ed.refArchive[i]
-		if entry.redo != redo || entry.display != rawDisplay {
+		if entry.redo != redo {
 			continue
+		}
+		// Native typing may coalesce. A prose step must never consume a
+		// deeper edit with the same short label but a different identity.
+		if entry.display != rawDisplay || entry.conflictsWithSurvivors(s.Text, s.ed.refs) {
+			break
 		}
 		// Consume only the matching side of history. Equal displays can
 		// describe different references on opposite sides of the current edit.

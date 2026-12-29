@@ -245,20 +245,25 @@ func (s *State) translateRows() bool {
 	changed := false
 	items := s.core.LiveItems()
 	for i := range items {
-		it := &items[i]
-		if it.ErrorKey == "" {
-			continue
-		}
-		var args map[string]any
-		if it.ErrorKey == "dropzoneTooLarge" {
-			args = map[string]any{"size": FormatFileSize(it.ErrorLimit)}
-		}
-		if text := s.msg(it.ErrorKey, args); text != it.Error {
-			it.Error = text
-			changed = true
-		}
+		changed = s.translateRow(&items[i]) || changed
 	}
 	return changed
+}
+
+func (s *State) translateRow(it *dropzonecore.Entry) bool {
+	if it.ErrorKey == "" {
+		return false
+	}
+	var args map[string]any
+	if it.ErrorKey == "dropzoneTooLarge" {
+		args = map[string]any{"size": FormatFileSize(it.ErrorLimit)}
+	}
+	text := s.msg(it.ErrorKey, args)
+	if text == it.Error {
+		return false
+	}
+	it.Error = text
+	return true
 }
 
 func (s *State) bumpRow(id string) {
@@ -312,16 +317,10 @@ func (s *State) Remove(id string) bool {
 		return false
 	}
 	onRemove := s.rules.OnRemove
-	removed, cancel, ok := s.core.Remove(id)
+	removed, cancel, ok := s.detachItem(id)
 	if !ok {
 		return false
 	}
-	if s.focusedID != id || !ui.Untrack(s.focusedAction.Focused) {
-		s.core.TakePendingFocus()
-	}
-	s.removeThumbnail(entryPreview(removed.Preview))
-	s.setAnnouncement(s.msg("dropzoneAnnounceRemoved", map[string]any{"name": removed.Name}))
-
 	// A cancellation callback can deliver a receipt synchronously. Detach the
 	// row first so the attempt is already inactive when the host sees it.
 	s.bump()
@@ -333,6 +332,20 @@ func (s *State) Remove(id string) bool {
 		onRemove(itemFromEntry(removed.Clone()))
 	}
 	return true
+}
+
+func (s *State) detachItem(id string) (dropzonecore.Entry, func(), bool) {
+	removed, cancel, ok := s.core.Remove(id)
+	if !ok {
+		return removed, nil, false
+	}
+	if s.focusedID != id || !ui.Untrack(s.focusedAction.Focused) {
+		s.core.TakePendingFocus()
+	}
+	s.removeThumbnail(entryPreview(removed.Preview))
+	s.setAnnouncement(s.msg("dropzoneAnnounceRemoved", map[string]any{"name": removed.Name}))
+
+	return removed, cancel, true
 }
 
 // Replace directly overwrites the current attachment selection with items.

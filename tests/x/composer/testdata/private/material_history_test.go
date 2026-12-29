@@ -99,3 +99,49 @@ func TestHistoryRelease(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryUnrestorable(t *testing.T) {
+	ui.TakeTurn(t)
+	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "a", Name: "a.txt"}})
+	defer files.Close()
+	s := NewState()
+	defer s.Close()
+	s.InsertAttachmentAnchor("a", "file", "a.txt", "[A]", "", 0, 0)
+	tt := ui.NewTester(func() {
+		Composer(s, Options{Attachments: AttachmentOptions{Enabled: prop.True, Files: files, InlineAnchors: prop.True}})
+	}, 640, 320)
+	defer tt.Close()
+	tt.Frame()
+	s.ed.editorHandle.Focus()
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyX)
+	tt.Frame()
+	if len(s.ed.refArchive) == 0 {
+		t.Fatal("missing cut")
+	}
+	for i := range s.ed.refArchive {
+		s.ed.refArchive[i].materials.files = nil
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Frame()
+	if s.Text != "" || len(s.References()) != 0 {
+		t.Fatalf("restored stale %q", s.Text)
+	}
+	for _, entry := range s.ed.refArchive {
+		if entry.redo {
+			t.Error("discarded redo still retained")
+		}
+	}
+}
+
+func TestHistoryUnboundSource(t *testing.T) {
+	s := NewState()
+	defer s.Close()
+	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "a", Name: "a.txt"}})
+	defer files.Close()
+	s.InsertAttachmentAnchor("a", "file", "a.txt", "[A]", "", 0, 0)
+	s.restoreMaterials(materialHistory{}, files, resolvedOptions{})
+	if s.Text != "[A]" {
+		t.Fatalf("removed backed anchor: %q", s.Text)
+	}
+}

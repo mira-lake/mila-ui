@@ -9,19 +9,32 @@ func init() {
 	dropzonecore.CaptureHistoryItem = func(source any, id string) (dropzonecore.HistoryItem, bool) {
 		return source.(*State).core.HistoryItem(id)
 	}
-	dropzonecore.RestoreHistoryItems = func(source any, items []dropzonecore.HistoryItem) {
-		source.(*State).restoreHistoryItems(items)
+	dropzonecore.ApplyHistoryItems = func(source any, remove []string, items []dropzonecore.HistoryItem) func() {
+		return source.(*State).applyHistoryItems(remove, items)
 	}
 }
 
-func (s *State) restoreHistoryItems(items []dropzonecore.HistoryItem) {
+// Detach before admission so a replacement can reuse the departing row's
+// capacity. Leave all host callbacks until the draft has settled too.
+func (s *State) applyHistoryItems(remove []string, items []dropzonecore.HistoryItem) func() {
 	if s.core.Closed() {
-		return
+		return nil
 	}
 	epoch := s.core.Epoch()
+	onRemove, upload := s.rules.OnRemove, s.rules.OnUpload
+	var removed []dropzonecore.Entry
+	var cancels []func()
+	for _, id := range remove {
+		if e, cancel, ok := s.detachItem(id); ok {
+			removed = append(removed, e)
+			if cancel != nil {
+				cancels = append(cancels, cancel)
+			}
+		}
+	}
 	admission := s.batchAdmitter()
 	var retry []string
-	changed := false
+	changed := len(removed) > 0
 	for _, item := range items {
 		e := &item.Entry
 		if s.core.HasItem(e.ID) || s.core.Len() >= admission.MaxFiles() {
@@ -33,13 +46,15 @@ func (s *State) restoreHistoryItems(items []dropzonecore.HistoryItem) {
 			continue
 		}
 		if e.Status == dropzonecore.StatusUploading {
-			e.Status, e.Progress, e.Retryable = dropzonecore.StatusFailed, 0, true
-			e.ErrorKey = "dropzoneFailedDefault"
-			e.Error = s.msg(e.ErrorKey, nil)
-			if s.rules.OnUpload != nil {
+			e.Progress = 0
+			if upload != nil {
 				retry = append(retry, e.ID)
+			} else {
+				e.Status, e.Retryable = dropzonecore.StatusFailed, true
+				e.ErrorKey = "dropzoneFailedDefault"
 			}
 		}
+		s.translateRow(e)
 		s.core.InsertHistoryItem(item)
 		changed = true
 		if item.Preview || e.Category == dropzonecore.CategoryImage {
@@ -47,25 +62,33 @@ func (s *State) restoreHistoryItems(items []dropzonecore.HistoryItem) {
 		}
 	}
 	if !changed {
-		return
+		return nil
 	}
 	s.bump()
-	for _, id := range retry {
-		if s.core.Epoch() != epoch || s.core.Closed() {
-			return
+	return func() {
+		for _, cancel := range cancels {
+			cancel()
 		}
-		if _, ok := s.core.CanRetry(id); ok && s.rules.OnUpload != nil {
-			s.beginUpload(epoch, id, s.rules.OnUpload, false)
+		if s.core.Epoch() == epoch && !s.core.Closed() {
+			s.notifyChange()
 		}
-	}
-	if s.core.Epoch() == epoch && !s.core.Closed() {
-		s.notifyChange()
+		if onRemove != nil {
+			for _, e := range removed {
+				onRemove(itemFromEntry(e.Clone()))
+			}
+		}
+		for _, id := range retry {
+			if s.core.Closed() || s.core.Epoch() != epoch {
+				return
+			}
+			s.beginUpload(epoch, id, upload, false)
+		}
 	}
 }
 
 // The previous selection may already have released the preview pixels.
 func (s *State) prepareHistoryPreview(e dropzonecore.Entry) {
-	if len(e.Data) == 0 && e.Path == "" {
+	if len(e.Data) == 0 && e.Path == "" || len(e.Data) > maxThumbnailDecodeBytes || e.Size > maxThumbnailDecodeBytes || !decodableBitmapExtension(e.Name, e.MIMEType) {
 		return
 	}
 	lease := admitPreparation(int64(len(e.Data)))
@@ -87,9 +110,9 @@ func (s *State) prepareHistoryPreview(e dropzonecore.Entry) {
 	})
 }
 
-func (s *State) applyHistoryPreview(batch *asyncPreparedBatch) {
+func (s *State) applyHistoryPreview(batch *asyncPreparedBatch) bool {
 	if len(batch.candidates) == 0 {
-		return
+		return false
 	}
 	c := batch.candidates[0]
 	for i := range s.core.LiveItems() {
@@ -99,7 +122,8 @@ func (s *State) applyHistoryPreview(batch *asyncPreparedBatch) {
 			s.thumbs.retain(c.Thumbnail)
 			s.adoptThumbnail(c.Thumbnail, c.prepared)
 			s.bump()
-			return
+			return true
 		}
 	}
+	return false
 }

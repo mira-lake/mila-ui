@@ -536,10 +536,13 @@ func applyCompletionSelection(
 		}
 	}
 
-	prevText := state.Text
+	prevText, prevRefs := state.Text, state.ed.refs
 	state.Text = newText
 	state.ed.lastText = newText
 	state.ed.refs = validated
+	if setText == nil && insertedIdx >= 0 {
+		state.recordMaterialEdit(prevText, state.ed.pillProj.Display, prevRefs)
+	}
 	if (m.item.Trigger == TriggerCommand || trig.Kind == composercore.TriggerCommand) && m.item.ReplaceTrigger == 0 {
 		itemCopy := m.item
 		itemCopy.Meta = composercore.CloneMeta(m.item.Meta)

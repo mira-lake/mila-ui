@@ -11,8 +11,8 @@ type HistoryItem struct {
 
 // Dropzone installs these operations to keep selection history internal.
 var (
-	CaptureHistoryItem  func(source any, id string) (HistoryItem, bool)
-	RestoreHistoryItems func(source any, items []HistoryItem)
+	CaptureHistoryItem func(source any, id string) (HistoryItem, bool)
+	ApplyHistoryItems  func(source any, remove []string, items []HistoryItem) func()
 )
 
 func (s *Store) HistoryItem(id string) (HistoryItem, bool) {
