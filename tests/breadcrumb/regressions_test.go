@@ -1157,3 +1157,30 @@ func TestBreadcrumbFocusAcrossLinkKinds(t *testing.T) {
 		})
 	}
 }
+
+func TestBreadcrumbFocusOnReenableAndRetarget(t *testing.T) {
+	disabled := ui.NewSignal(true)
+	url := ui.NewSignal("/docs")
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(disabled).Children(func() {
+			nav := breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+				return []breadcrumb.Item{{ID: "docs", Label: "Docs", URL: url.Get()}, {ID: "current", Label: "Current"}}
+			}, breadcrumb.Options{})
+			ui.Watch(nav.FocusWithin, func(focused, _ bool) {
+				if focused {
+					url.Set("https://example.com/docs")
+				}
+			})
+		})
+	})
+	h.SettleFrames(2)
+	disabled.Set(false)
+	h.MustFocus("Docs")
+	h.SettleFrames(2)
+	if url.Peek() == "/docs" {
+		t.Fatal("link did not take focus")
+	}
+	if !h.Focused("Docs") {
+		t.Fatal("lost focus on retarget before first enabled paint")
+	}
+}

@@ -268,7 +268,7 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 					old := link
 					link = el
 					if old.Valid() && ui.Untrack(old.Focused) && !readEntry.Peek().item.Disabled &&
-						!rootDisabled.Peek() && !winHidden.Peek() {
+						!isRootDisabledSync() && !winHidden.Peek() {
 						el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: ui.Untrack(old.FocusVisible)})
 					}
 				}
