@@ -196,8 +196,9 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	if !ok {
 		t.Fatal("missing actual dialog opener")
 	}
-	assertPixel(int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y)+1, control)
-	assertPixel(int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y+3), black)
+	triggerX, triggerY := int(trigger.Bounds.X+trigger.Bounds.W/2), galleryPixel(trigger.Bounds.Y)
+	assertPixel(triggerX, triggerY, control)
+	assertPixel(triggerX, triggerY+3, black)
 	mustClick(t, tt, open)
 	dialog, ok := tt.AccessByRole(ui.RoleDialog, dialogCopy("en", "Heading0"))
 	if !ok {

@@ -453,7 +453,7 @@ func TestDocumentHeadingJumpsFollowTheMountedViewport(t *testing.T) {
 			col := ui.Column().Style(style.Width(width.Get), style.NoShrink(true))
 			col.Children(func() {
 				for _, sec := range outline {
-					s.documentSection(d, sec.ID, sec.Title, false, func() { ui.Column().Style(style.Height(340), style.NoShrink(true)) })
+					s.documentSection(d, nil, sec.ID, sec.Title, false, func() { ui.Column().Style(style.Height(340), style.NoShrink(true)) })
 				}
 			})
 			s.trackDocumentScroll(d, width, outline, col.Size())
@@ -530,4 +530,32 @@ func TestModuleMeasurementsFollowLanguageAndTypography(t *testing.T) {
 		}))
 	})
 	check(func() { tt.SetLocale("zh-Hans") })
+}
+
+func TestBrowserDetailKeepsOneComponentHeading(t *testing.T) {
+	for _, code := range []string{"Button-10", "ModelPicker-02", "Timer-01"} {
+		t.Run(code, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + code)
+			tt := newGalleryTester(t, s.View, 1280, 900)
+			tt.UseScreenReader()
+			for _, width := range []float32{1280, 760} {
+				tt.Resize(width, 900)
+				for _, locale := range []string{"en", "zh-Hans"} {
+					tt.SetLocale(locale)
+					tt.Frame()
+					detail, _, _ := s.entryContent(catalogEntry(code))
+					stages := detail.Stages
+					assertSinglePageHeading(t, tt, code, locale, stages[0].Title)
+					if len(stages) > 1 {
+						if _, ok := tt.AccessByRole(ui.RoleHeading, stages[1].Title); !ok {
+							t.Fatalf("missing distinct heading %q", stages[1].Title)
+						}
+					}
+				}
+			}
+		})
+	}
 }

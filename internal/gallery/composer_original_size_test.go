@@ -45,7 +45,7 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			d.ThresholdKey.Set("compact")
 			d.Composer.ReplaceDraft("Keep this draft")
 			doc := s.documentState()
-			doc.Scroll.ScrollTo(0, 140)
+			doc.Scroll.ScrollTo(0, entry.Y-doc.viewport.Bounds().Y-8)
 			tt.Frame()
 			detailY := doc.Scroll.Y()
 			if detailY < 100 {

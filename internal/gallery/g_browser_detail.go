@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"math"
+	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -128,7 +129,7 @@ func (s *State) browserDocument(width ui.Reader[float32], detail documentDetail,
 			ui.Column().Key("document-sections-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(36)).Children(func() {
 				if isReading {
 					for _, sec := range reading {
-						s.documentSection(d, sec.ID, sec.Title, sec.HeadingInBody, func() { sec.Body(initial) })
+						s.documentSection(d, nil, sec.ID, sec.Title, sec.HeadingInBody, func() { sec.Body(initial) })
 					}
 					return
 				}
@@ -137,14 +138,14 @@ func (s *State) browserDocument(width ui.Reader[float32], detail documentDetail,
 					ui.DynamicOn(route.Get, func(string) {
 						next := entry.sections(s)
 						for _, st := range next.Stages {
-							s.documentSection(d, st.ID, st.Title, st.HeadingInBody, func() { s.renderDocumentStage(st, initial) })
+							s.documentSection(d, &entry, st.ID, st.Title, st.HeadingInBody, func() { s.renderDocumentStage(st, initial) })
 						}
 						s.trackDocumentScroll(d, width, documentOutline(next, nil, false), col.Size())
 					})
 					return
 				}
 				for _, st := range detail.Stages {
-					s.documentSection(d, st.ID, st.Title, st.HeadingInBody, func() { s.renderDocumentStage(st, initial) })
+					s.documentSection(d, &entry, st.ID, st.Title, st.HeadingInBody, func() { s.renderDocumentStage(st, initial) })
 				}
 			})
 			if isReading {
@@ -159,14 +160,22 @@ func (s *State) browserDocument(width ui.Reader[float32], detail documentDetail,
 	})
 }
 
-func (s *State) documentSection(d *documentState, id, title string, inBody bool, body func()) {
+func (s *State) documentSection(d *documentState, page *CatalogEntry, id, title string, inBody bool, body func()) {
 	container := ui.Column().Key(id).Style(style.Width(style.Fill), style.Gap(16))
 	container.Children(func() {
-		heading := container
+		// Keep the scroll target mounted when a locale change hides the heading.
+		container.Ref(d.heading(id))
 		if !inBody {
-			heading = ui.Text(func() string { return d.headingText(id, title) }).Key("heading").Style(style.FontSize(16), style.FontWeight(600), paintutil.SecondaryText(theme.TokensOf())).Role(ui.RoleHeading)
+			label := func() string { return d.headingText(id, title) }
+			heading := ui.Text(label).Key("heading").Style(style.FontSize(16), style.FontWeight(600), paintutil.SecondaryText(theme.TokensOf())).Role(ui.RoleHeading)
+			if page != nil && !page.Legacy {
+				heading.Hidden(func() bool {
+					names := componentNames(s.currentLocale(), *page)
+					text := label()
+					return strings.EqualFold(text, names.title) || strings.EqualFold(text, names.local) || strings.EqualFold(text, names.english)
+				})
+			}
 		}
-		heading.Ref(d.heading(id))
 		if probe := s.Browser.documentStageProbe; probe != nil {
 			box := ui.Column().Key("sec-probe").Style(style.Width(style.Fill))
 			probe("section:"+id, box)

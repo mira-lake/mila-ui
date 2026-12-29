@@ -73,9 +73,7 @@ func TestTimerLocaleSwitchKeepsMountedControls(t *testing.T) {
 					t.Fatalf("%s: clock=%+v, want %+v, timers=%d, want %d", locale, d.clock.Peek(), clock, tt.Timers(), wantTimers)
 				}
 				title := timerCopy(locale, fmt.Sprintf("Title%d", index))
-				if _, ok := tt.AccessByRole(ui.RoleHeading, title); !ok {
-					t.Fatalf("missing heading %q", title)
-				}
+				assertSinglePageHeading(t, tt, timerCodes[index], locale, title)
 				name := timerCopy(locale, "ElapsedSeconds")
 				caption := name
 				if index == 5 {
