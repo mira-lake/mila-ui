@@ -39,7 +39,8 @@ func (st *State) Reset() {
 		return
 	}
 	st.stopGlide()
-	st.lastActive = activeRow{}
+	// Keep the mounted geometry baseline so the next frame does not
+	// mistake the same heading for a navigation request.
 	st.manualUntil = time.Time{}
 	st.revealPending = false
 }

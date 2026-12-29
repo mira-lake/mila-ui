@@ -522,3 +522,24 @@ func TestMountedResetPreservesKeyboardReveal(t *testing.T) {
 		h.Frame()
 	}
 }
+
+func TestResetKeepsFocusedChapterVisible(t *testing.T) {
+	var state tableofcontents.State
+	items := chapters("Section")
+	reading := ui.NewSignal(tableofcontents.Reading{Max: 1900})
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, items, reading.Get, tableofcontents.Options{Height: 112})
+	}, testkit.WithSize(250, 220), testkit.WithReduceMotion(true))
+	h.MustFocus(items[0].Label)
+	h.Key(0, ui.KeyEnd)
+	last := items[len(items)-1].Label
+	if !directoryRowVisible(h, directoryButton(t, h, last)) {
+		t.Fatal("last chapter not revealed")
+	}
+	state.Reset()
+	reading.Set(tableofcontents.Reading{Max: 1900, Y: 1})
+	h.Frame()
+	if !h.Focused(last) || !directoryRowVisible(h, directoryButton(t, h, last)) {
+		t.Fatal("reset scrolled away from the focused chapter")
+	}
+}
