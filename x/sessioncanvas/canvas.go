@@ -48,6 +48,7 @@ type State struct {
 	follow        bool
 	pendingLatest bool
 	listAway      bool
+	listPlace     sessionPlace
 	// Companion holds transient overlay, settings popover, and reorder state for the embedded CompanionPane.
 	Companion CompanionState
 }
@@ -70,6 +71,7 @@ func (s *State) FollowLatest() {
 	}
 	s.follow = true
 	s.listAway = false
+	s.listPlace = sessionPlace{}
 	s.pendingLatest = !s.track.Valid()
 	if !s.pendingLatest {
 		if s.list != nil {
@@ -406,6 +408,7 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 		s.list = makeList(lane)
 		scrollEl = s.list.track
 	} else {
+		s.listPlace = sessionPlace{}
 		scrollEl = ui.ScrollView()
 	}
 	scroll := panelchrome.ScrollState(&s.Scroll)

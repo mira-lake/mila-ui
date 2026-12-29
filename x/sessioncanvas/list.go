@@ -21,14 +21,27 @@ func ListCanvas[T any, V ui.ListValue[T]](state *State, items V, key func(T) int
 	}
 	o.FullBleed = false
 	return sessionCanvas(state, o, func(lane sessionColumn) *sessionList {
-		return newSessionList(lane, readers.ListOf[T](items).Snapshot(), key, row, len(o.Companion.Cards) > 0)
+		return newSessionList(state, lane, readers.ListOf[T](items), key, row, len(o.Companion.Cards) > 0)
 	})
 }
 
-func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int, row func(T), hasCompanion bool) *sessionList {
-	jump := sessionJump{index: -1}
-	if hasCompanion {
-		jump.rows = make(map[int]ui.ListRow)
+func newSessionList[T any](state *State, lane sessionColumn, source readers.List[T], key func(T) int, row func(T), hasCompanion bool) *sessionList {
+	read := source.Snapshot()
+	jump := sessionJump{index: -1, rows: make(map[int]ui.ListRow)}
+	restore := state.listPlace
+	if restore.scroll != state.Scroll || state.pendingLatest {
+		restore = sessionPlace{}
+	}
+	if restore.scroll != nil {
+		scroll := restore.scroll
+		ui.Watch(func() bool {
+			_, _, explicit := scroll.Target()
+			return explicit
+		}, func(explicit, _ bool) {
+			if explicit {
+				restore = sessionPlace{}
+			}
+		})
 	}
 	// A pending reveal can request new rows during an exit animation,
 	// after the list source and the column's layout bindings are gone.
@@ -41,9 +54,7 @@ func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int,
 		if retired {
 			return
 		}
-		if hasCompanion {
-			jump.mount(key(item), r)
-		}
+		jump.mount(key(item), r)
 		// The outer padding scrolls with the first and last rows.
 		lane.content(func() { row(item) }, style.PaddingTop(func() float32 {
 			if r.Index() == 0 {
@@ -57,33 +68,87 @@ func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int,
 			return 0
 		}))
 	}).Style(style.Gap(theme.SpaceSection))
+	// Indices are only hints until the next layout. A history page can
+	// arrive between navigation and placement.
+	resolve := func(items []T, index, id int) int {
+		if index >= 0 && index < len(items) && key(items[index]) == id {
+			return index
+		}
+		for i, item := range items {
+			if key(item) == id {
+				return i
+			}
+		}
+		return -1
+	}
 	pending := -1
 	var pendingKey int
+	var footer bool
 	var appliedHeight float32
-	reveal := func(index, id int, height float32) {
-		jump.index, jump.key, jump.placed = index, id, false
-		list.Reveal(index, -min(lane.top, height/2), height)
+	place := func(index int, height float32) {
+		pending, appliedHeight = index, height
+		jump.index = -1
+		switch {
+		case footer:
+			list.ScrollTo(index, style.End)
+		case index > 0 && hasCompanion:
+			if height > 0 {
+				jump.index, jump.key, jump.placed = index, pendingKey, false
+				list.Reveal(index, -min(lane.top, height/2), height)
+			}
+		default:
+			list.ScrollTo(index, style.Start)
+		}
 	}
-	if hasCompanion {
-		// Recheck the first layout after a request. A dock can resize the
-		// viewport in the same batch, or the list may not be laid out yet.
-		ui.AfterFrame(func() {
-			if retired || pending < 0 {
-				return
-			}
-			h := list.Bounds().H
-			if h <= 0 {
-				return
-			}
-			index := pending
-			pending = -1
-			if h != appliedHeight {
-				items := ui.Untrack(read)
-				if index < len(items) && key(items[index]) == pendingKey {
-					reveal(index, pendingKey, h)
+	// Only read a live source in a binding. It can be suspended when
+	// an asynchronous page is unavailable during a frame callback.
+	placedItems := source.Static
+	if source.Live != nil {
+		readers.WatchFunc(read, func(items, _ []T) {
+			placedItems = items
+			if pending >= 0 {
+				if index := resolve(items, pending, pendingKey); index != pending {
+					place(index, list.Bounds().H)
 				}
 			}
-		})
+		}, nil)
+	}
+	ui.AfterFrame(func() {
+		if retired || state.track != list.Element {
+			return
+		}
+		h := list.Bounds().H
+		if h <= 0 {
+			return
+		}
+		items := placedItems
+		if pending >= 0 {
+			if !footer && hasCompanion && pending > 0 && h != appliedHeight {
+				place(pending, h)
+				return
+			}
+			pending = -1
+		}
+		// TrackScroll applies its saved numeric row during first layout.
+		// Correct it only if the same message has moved in the meantime.
+		if restore.scroll != nil {
+			old := restore
+			restore = sessionPlace{}
+			if index := resolve(items, old.index, old.key); index >= 0 && index != old.index {
+				list.Reveal(index, old.offset, h)
+				return
+			}
+		}
+		first, last := list.Visible()
+		if first < last && first < len(items) {
+			id := key(items[first])
+			if row, ok := jump.rows[id]; ok {
+				offset := list.LayoutBounds().Y - row.Element().LayoutBounds().Y
+				state.listPlace = sessionPlace{scroll: state.mountedScroll, index: first, key: id, offset: offset}
+			}
+		}
+	})
+	if hasCompanion {
 		list.HoldRow(func() (int, float32, bool) {
 			if jump.index >= 0 {
 				first, last := list.Visible()
@@ -99,6 +164,9 @@ func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int,
 		atEnd:    list.AtEnd,
 		scrollBy: list.ScrollBy,
 		follow: func(latest bool) {
+			if latest {
+				restore = sessionPlace{}
+			}
 			pending = -1
 			jump.index = -1
 			list.FollowEnd()
@@ -106,28 +174,23 @@ func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int,
 				list.HoldPlace()
 			}
 		},
-		jump: func(index int, footer bool) bool {
+		jump: func(index int, end bool) bool {
 			items := ui.Untrack(read)
 			if index < 0 || index >= len(items) {
 				return false
 			}
-			pending = -1
-			jump.index = -1
-			if footer {
-				list.ScrollTo(index, style.End)
-			} else if index > 0 && hasCompanion {
-				// Reveal a viewport starting just above the target. This
-				// clears the floating controls even for unmeasured rows.
-				pending, pendingKey, appliedHeight = index, key(items[index]), list.Bounds().H
-				if appliedHeight > 0 {
-					reveal(index, pendingKey, appliedHeight)
-				}
-			} else {
-				list.ScrollTo(index, style.Start)
-			}
+			restore = sessionPlace{}
+			pendingKey, footer = key(items[index]), end
+			place(index, list.Bounds().H)
 			return true
 		},
 	}
+}
+
+type sessionPlace struct {
+	scroll     *ui.ScrollState
+	index, key int
+	offset     float32
 }
 
 // The space above a jump destination can leave the list anchored in the

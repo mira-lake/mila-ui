@@ -196,3 +196,65 @@ func TestSessionListCanvasJumpYieldsToNewPosition(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionListHistoryBeforeLayout(t *testing.T) {
+	for _, mode := range []string{"start", "end", "companion", "return"} {
+		t.Run(mode, func(t *testing.T) {
+			data := make([]int, 100)
+			for i := range data {
+				data[i] = i
+			}
+			items := ui.NewSignalFunc(data, slices.Equal[[]int])
+			var state sessioncanvas.State
+			shown := ui.NewSignal(true)
+			o := sessioncanvas.Options{BodyPaddingTop: 56}
+			if mode == "companion" {
+				o.Companion.Cards = sampleCompanionCards(ui.NewSignal(false), ui.NewSignal(false), nil, nil)
+			}
+			tt := panelTester(t, func() {
+				ui.Show(shown, func() {
+					sessioncanvas.ListCanvas(&state, items, func(n int) int { return n }, func(n int) {
+						ui.Textf("Prompt %d", n).Style(s.Height(220))
+					}, o)
+				})
+			}, 1160, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			frames := func() {
+				for range 4 {
+					tt.Frame()
+				}
+			}
+			frames()
+			want := float32(0)
+			jump := state.ScrollToRow
+			switch mode {
+			case "companion":
+				want = 56
+			case "end":
+				jump = state.ScrollToRowEnd
+				want = state.ScrollBounds().H - 220
+			}
+			if !jump(49) {
+				t.Fatal("jump failed")
+			}
+			if mode == "return" {
+				frames()
+				tt.Scroll(state.ScrollBounds().Center(), 0, 72)
+				frames()
+				b, ok := tt.Find("Prompt 49")
+				if !ok || b.Y >= state.ScrollBounds().Y {
+					t.Fatal("missing partial row")
+				}
+				want = b.Y - state.ScrollBounds().Y
+				shown.Set(false)
+				frames()
+			}
+			items.Set(append([]int{-3, -2, -1}, data...))
+			shown.Set(true)
+			frames()
+			b, ok := tt.Find("Prompt 49")
+			if got := b.Y - state.ScrollBounds().Y; !ok || !almostEqual(got, want, 1) {
+				t.Fatalf("row 49 mounted=%t at %.1f, want %.1f", ok, got, want)
+			}
+		})
+	}
+}
