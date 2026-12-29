@@ -142,6 +142,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		lastLocalPtr   ui.Point
 		lastWinPtr     ui.Point
 		hasWinPtr      bool
+		hoverSuspended bool
 
 		// Geometry state synced from Draw (via c.Post) & plot.Size().
 		plotRectSig = ui.NewSignal(ui.Rect{}).OwnedWrite()
@@ -276,7 +277,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		}
 
 		hoverIdx := -1
-		if avail && ptrOver {
+		if avail && ptrOver && !hoverSuspended {
 			hoverIdx = geom.At(ptrPos.X, ptrPos.Y)
 		}
 
@@ -343,12 +344,12 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 			prefer = ownerID
 		}
 
-		yieldTooltip := prefer != 0 && prefer != ownerID
-		tipHoverIdx := hoverIdx
-		tipFocusIdx := focusIdx
-		if yieldTooltip {
-			tipHoverIdx = -1
-			tipFocusIdx = -1
+		if prefer != 0 && prefer != ownerID {
+			// A stationary pointer must not reclaim inspection on Escape.
+			if hoverIdx >= 0 {
+				hoverSuspended = true
+			}
+			hoverIdx, focusIdx = -1, -1
 			tooltip.resetImmediate()
 		}
 
@@ -365,7 +366,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 
 		activeTooltipIdx := tooltip.resolve(
 			prep,
-			tipHoverIdx, tipFocusIdx, kbMode, avail, red,
+			hoverIdx, focusIdx, kbMode, avail, red,
 			func() {
 				// When hover leave-grace expires, release preferred owner so
 				// another focused bar can recover its keyboard tooltip.
@@ -530,6 +531,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				if !alive {
 					return
 				}
+				hoverSuspended = false
 				pointerOverSig.Set(in)
 				if in && plotAvailableNow() {
 					keyboardModeSig.Set(false)
@@ -555,9 +557,13 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				nextIdx := updatePointerPos(x, y)
 				pointerOverSig.Set(true)
 				if moved {
+					if hoverSuspended {
+						hoverSuspended = false
+						pointerSegVer.Set(pointerSegVer.Peek() + 1)
+					}
 					keyboardModeSig.Set(false)
 				}
-				if nextIdx >= 0 {
+				if nextIdx >= 0 && !hoverSuspended {
 					winTip.setPrefer(ownerID)
 				}
 			}
@@ -581,6 +587,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 					// subsequent arrow keys continue from here instead of jumping.
 					keyboardModeSig.Set(false)
 					keyboardDismissedSig.Set(true)
+					hoverSuspended = false
 					lastWinPtr, hasWinPtr = ev.Window, true
 					idx := updatePointerPos(ev.X, ev.Y)
 					pointerOverSig.Set(true)

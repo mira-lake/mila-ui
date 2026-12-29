@@ -333,3 +333,40 @@ func TestInspectionSharedLegendPin(t *testing.T) {
 		t.Fatalf("retained removed pin %q", got)
 	}
 }
+
+func TestInspectionSharedKeyboardDismiss(t *testing.T) {
+	var insp statusbar.Inspection
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(20)).Children(func() {
+			statusbar.Bar(sampleBarSegments()[2:3], statusbar.Options{Label: prop.Str("First"), Inspection: &insp})
+			statusbar.Bar(sampleBarSegments()[:1], statusbar.Options{Label: prop.Str("Second"), Inspection: &insp})
+		})
+	}, testkit.WithSize(600, 220), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+	plot := h.MustAccessByRole(ui.RoleGroup, "First").Bounds
+	h.MoveTo(ui.Point{X: plot.X + plot.W/2, Y: plot.Y + plot.H/2})
+	h.SettleFrames(2)
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+	h.Key(0, ui.KeyTab)
+	h.SettleFrames(2)
+	if tip := h.MustAccessByRole(ui.RoleTooltip, ""); !strings.Contains(tip.Name, "10:00") {
+		t.Fatal(tip.Name)
+	}
+	insp.SetPinned(statusbar.Degraded)
+	h.Key(0, ui.KeyEscape)
+	h.SettleFrames(3)
+	if tip, ok := h.AccessByRole(ui.RoleTooltip, ""); ok || insp.Pinned() != statusbar.Degraded {
+		t.Fatalf("dismissed keyboard inspection: %s, pin %q", tip.Name, insp.Pinned())
+	}
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	if insp.Pinned() != "" {
+		t.Fatal("second Escape did not clear the pin")
+	}
+	h.MoveTo(ui.Point{X: plot.Center().X + 2, Y: plot.Center().Y})
+	h.SettleFrames(2)
+	if tip := h.MustAccessByRole(ui.RoleTooltip, ""); !strings.Contains(tip.Name, "10:20") {
+		t.Fatalf("pointer did not resume inspection: %s", tip.Name)
+	}
+}
