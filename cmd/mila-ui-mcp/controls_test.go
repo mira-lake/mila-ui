@@ -310,6 +310,10 @@ func TestGalleryUsage(t *testing.T) {
 
 func TestPackageExamplesPreferCallsOverReferences(t *testing.T) {
 	c := sharedCheckoutCatalog(t)
+	hits := c.search(searchArguments{Query: "ui/theme", Limit: 50})
+	if !slices.ContainsFunc(hits, func(f form) bool { return f.Code == "Appearance-01" }) {
+		t.Error("source-only helpers displaced the appearance example")
+	}
 	for pkg, code := range map[string]string{"ui/icons": "Button-03", "ui/prop": "Compare-02"} {
 		ex, err := c.example(pkg)
 		if err != nil || !slices.ContainsFunc(ex.Sources, func(loc sourceLocation) bool { return loc.Symbol == code }) {

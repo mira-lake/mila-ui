@@ -83,7 +83,8 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 				columns.guide = catalog.guides.bySlug[f.Guide].searchText
 			}
 			score := columns.relevance(query, aliasPhrase, terms, counts)
-			if packageQuery && score > 0 && f.Package != query && len(f.examples) > 0 && slices.Contains(f.usedPackages, query) &&
+			// Keep copyable calls ahead of indirect uses in a bounded package search.
+			if packageQuery && score > 0 && f.Package != query && slices.Contains(f.usedPackages, query) &&
 				!slices.ContainsFunc(f.examples, func(ex usageExample) bool { return ex.callsPackage(query) }) {
 				score = 1
 			}
