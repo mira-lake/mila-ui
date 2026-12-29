@@ -245,15 +245,15 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		return &projection{}
 	}
 	active := ui.NewSignal("").OwnedWrite()
-	dialog := paletteDialog{rtl: mount.WatchRTL(c, panel), results: results, active: active, editor: editor.Element, tok: tok}
-	replacement := false
+	reveal := ui.NewSignal[uint64](0).OwnedWrite()
+	dialog := paletteDialog{rtl: mount.WatchRTL(c, panel), results: results, active: active, reveal: reveal, editor: editor.Element, tok: tok}
 	reconcile := func(cur, prev *projection) {
 		id := active.Peek()
 		if prev == nil || cur.scope != prev.scope || cur.query != prev.query {
-			replacement = false
+			dialog.replacement = false
 			active.Set(cur.next("", 1))
 		} else if !cur.selectable(id) {
-			replacement = len(prev.rows) != 0
+			dialog.replacement = len(prev.rows) != 0
 			active.Set(cur.next("", 1))
 		}
 	}
@@ -293,14 +293,23 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 			if key == ui.KeyUp {
 				delta = -1
 			}
-			replacement = false
-			active.Set(currentResults().next(active.Peek(), delta))
+			next := currentResults().next(active.Peek(), delta)
+			if dialog.activeGate != nil && dialog.activeGate.Peek().InView {
+				dialog.replacement = false
+			}
+			active.Set(next)
+			if next != "" {
+				reveal.Set(reveal.Peek() + 1)
+			}
 		case ui.KeyEnter:
 			if !editor.Focused() {
 				return false
 			}
 			// A background fallback may still be outside the user's viewport.
-			if replacement && (dialog.activeGate == nil || !dialog.activeGate.Peek().InView) {
+			if dialog.replacement && (dialog.activeGate == nil || !dialog.activeGate.Peek().InView) {
+				if active.Peek() != "" {
+					reveal.Set(reveal.Peek() + 1)
+				}
 				return true
 			}
 			choose(active.Peek())
