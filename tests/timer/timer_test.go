@@ -167,7 +167,12 @@ func TestControlsKeyboardDisableAndFocusIdentity(t *testing.T) {
 	}, testkit.WithSize(390, 120), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
+	tt.KeyPress(0, ui.KeyEnter)
+	tt.KeyRepeat(0, ui.KeyEnter)
+	tt.KeyRelease(0, ui.KeyEnter)
+	if pauses != 0 {
+		t.Fatal("held Enter paused the newly started timer")
+	}
 	if starts != 1 {
 		t.Fatal("Tab/Enter did not start")
 	}

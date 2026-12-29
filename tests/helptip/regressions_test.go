@@ -600,3 +600,23 @@ func TestHelpTipFooterKeyWhileAncestorDisabled(t *testing.T) {
 		})
 	}
 }
+
+func TestKeepOpenFooterRequiresFreshPress(t *testing.T) {
+	clicks := 0
+	tt := newEnTester(t, func() {
+		helptip.HelpTip(helptip.Options{
+			Label: prop.Str("Show help"), Title: prop.Str("Help"),
+			Footer: &helptip.Action{Label: "Footer", KeepOpen: true, OnClick: func() { clicks++ }},
+		})
+	}, 520, 420, testkit.WithReduceMotion(true))
+	tt.MustClick("Show help")
+	if err := tt.Focus("Footer"); err != nil {
+		t.Fatal(err)
+	}
+	tt.KeyPress(0, ui.KeyEnter)
+	tt.KeyRepeat(0, ui.KeyEnter)
+	tt.KeyRelease(0, ui.KeyEnter)
+	if clicks != 1 {
+		t.Fatalf("one press activated footer %d times", clicks)
+	}
+}

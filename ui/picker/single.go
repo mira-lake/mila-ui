@@ -176,6 +176,9 @@ func selectNative(
 			}
 			bindPickerClick(trigger, dis, true, nil, togglePopup)
 			trigger.OnKey(func(k ui.KeyEvent) bool {
+				if mount.RepeatActivation(k) {
+					return true
+				}
 				if !alive || dis.Peek() || k.Mods != 0 {
 					return false
 				}
@@ -315,6 +318,9 @@ func selectNative(
 				})
 
 				panel.OnKey(func(k ui.KeyEvent) bool {
+					if mount.RepeatActivation(k) {
+						return true
+					}
 					if !alive || !openSig.Peek() {
 						return false
 					}

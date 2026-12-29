@@ -268,7 +268,7 @@ func (p *popup) gridKey(k ui.KeyEvent) bool {
 	case ui.KeyEnd:
 		i = len(g.names) - 1
 	case ui.KeyEnter:
-		if i >= 0 && i < len(g.names) && p.list.Bounds().H > gridHeaderHeight {
+		if !k.Repeat && i >= 0 && i < len(g.names) && p.list.Bounds().H > gridHeaderHeight {
 			p.confirm(g.names[i])
 		}
 		return true

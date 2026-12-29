@@ -48,6 +48,29 @@ func settingsKeyboardPanel(v *ui.Signal[a.SettingsValue]) {
 	a.SettingsPanel(a.NewSettingsState(), v, o)
 }
 
+func TestOpeningFontPickerDoesNotConfirmDefault(t *testing.T) {
+	x := a.SettingsValue{Zoom: 1}
+	x.Theme.Typography.UIFont = "Atkinson Hyperlegible"
+	v := ui.NewSignal(x)
+
+	u := settingsKeyboardWin(t, func() {
+		settingsKeyboardPanel(v)
+	})
+	settingsKeyboardTo(t, u, "Interface font")
+	u.KeyPress(0, ui.KeyEnter)
+	u.Advance(550 * time.Millisecond)
+
+	if v.Peek() != x {
+		t.Fatal("changed on open")
+	}
+	u.KeyRepeat(0, ui.KeyEnter)
+	u.KeyRelease(0, ui.KeyEnter)
+
+	if got := v.Peek().Theme.Typography.UIFont; got != x.Theme.Typography.UIFont {
+		t.Fatalf("saved font=%q", got)
+	}
+}
+
 func TestPreviewButtonsConsumeEnter(t *testing.T) {
 	saved := 0
 

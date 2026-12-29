@@ -90,6 +90,9 @@ func (kb *tagKeyboard) editorKey(k ui.KeyEvent, edits *tagEdits, cb *suggestionB
 	if k.Mods != 0 {
 		return false
 	}
+	if k.Key == ui.KeyEnter && k.Repeat {
+		return true
+	}
 	if !edits.canEdit() {
 		switch k.Key {
 		case ui.KeyDown, ui.KeyUp, ui.KeyEnter:

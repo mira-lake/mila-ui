@@ -292,6 +292,9 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		}
 	})
 	b.OnKey(func(ev ui.KeyEvent) bool {
+		if mount.RepeatActivation(ev) {
+			return true
+		}
 		if ev.Key != ui.KeyEscape || ev.Mods != 0 {
 			return false
 		}

@@ -93,3 +93,9 @@ func (h *HandoffOnRemoval) onRemoval(focused *bool) {
 		})
 	})
 }
+
+// RepeatActivation consumes held keys on one-shot buttons whose action
+// can change without a focus change. Leave repeating navigation alone.
+func RepeatActivation(k ui.KeyEvent) bool {
+	return k.Repeat && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace)
+}

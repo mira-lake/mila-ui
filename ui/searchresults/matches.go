@@ -78,10 +78,19 @@ func (v *panelView) matches() {
 		if v.available() {
 			st.input.Focus()
 		}
-	}).OnShortcut(ui.Alt, ui.KeyEnter, func() { v.open() }).OnShortcut(0, ui.KeyEnter, func() {
-		if v.current() {
+	}).OnKey(func(k ui.KeyEvent) bool {
+		if k.Key != ui.KeyEnter || k.Mods != 0 && k.Mods != ui.Alt {
+			return false
+		}
+		if k.Repeat {
+			return true
+		}
+		if k.Mods == ui.Alt {
+			v.open()
+		} else if v.current() {
 			v.enter()
 		}
+		return true
 	})
 
 	type cursorSnap struct {

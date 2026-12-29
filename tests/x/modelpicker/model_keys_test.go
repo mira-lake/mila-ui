@@ -70,3 +70,38 @@ func TestSearchRowNavigationMovesFocus(t *testing.T) {
 		t.Fatalf("Enter selected %q, want M10", id.Peek())
 	}
 }
+
+func TestOpeningPickerOrSearchDoesNotSubmit(t *testing.T) {
+	for _, k := range []ui.Key{ui.KeyEscape, ui.KeyTab} {
+		var s p.State
+		id := ui.NewSignal("a")
+		h := modelKeyboardStart(t, func() {
+			p.Picker(&s, p.Options{
+				Providers: func() []p.Provider {
+					return []p.Provider{
+						{ID: "x", Label: "X"},
+						{ID: "y", Label: "Y"},
+					}
+				},
+				Models: func() []p.Model {
+					return []p.Model{
+						{ID: "a", Label: "Alpha", ProviderID: "x"},
+						{ID: "b", Label: "Beta", ProviderID: "y"},
+					}
+				},
+				ModelID:       id.Get,
+				OnModelChange: id.Set,
+			})
+		})
+		h.keys(ui.KeyTab, ui.KeyEnter, ui.KeyTab, ui.KeyDown, k)
+		h.KeyPress(0, ui.KeyEnter)
+		if !s.Open || s.ActiveProvider != "y" || id.Peek() != "a" {
+			t.Fatalf("unexpected picker before repeat: open=%t provider=%q model=%q", s.Open, s.ActiveProvider, id.Peek())
+		}
+		h.KeyRepeat(0, ui.KeyEnter)
+		h.KeyRelease(0, ui.KeyEnter)
+		if id.Peek() != "a" {
+			t.Errorf("held Enter after %v selected %q", k, id.Peek())
+		}
+	}
+}

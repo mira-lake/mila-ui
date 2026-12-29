@@ -522,7 +522,7 @@ func bindFooterClick(
 	action func(),
 ) {
 	blocked := mount.GuardTargetRelease(el, capturePress)
-	el.OnClick(func() {
+	el.OnKey(mount.RepeatActivation).OnClick(func() {
 		if blocked() || (commitAvailable != nil && !commitAvailable()) {
 			return
 		}

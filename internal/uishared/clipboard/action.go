@@ -172,7 +172,7 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 	}
 
 	mount.BindAvailableClick(b, unavailable, func() { start(false) })
-	b.OnShortcut(0, ui.KeyEnter, func() { start(true) })
+	b.OnShortcut(0, ui.KeyEnter, func() { start(true) }).OnKey(mount.RepeatActivation)
 	// Keep the caller's native Disabled flag entirely independent. The
 	// shield takes pointer hits so a blocked press cannot reach a parent.
 	b.Busy(busy).AccessDisabled(blocked)

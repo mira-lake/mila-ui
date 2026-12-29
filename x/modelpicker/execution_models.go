@@ -135,7 +135,9 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		if k.Mods != 0 || k.Key != ui.KeyEnter || !panel.Focused() {
 			return false
 		}
-		submit()
+		if !k.Repeat {
+			submit()
+		}
 		return true
 	})
 	panel.OnShortcut(0, ui.KeyDown, func() {
@@ -223,6 +225,7 @@ func renderExecutionSearch(eb *execBinding, placeholder func() string, submit fu
 		if eb.o.OnSearchInput != nil {
 			eb.o.OnSearchInput(inp)
 		}
+		inp.OnKey(func(k ui.KeyEvent) bool { return k.Key == ui.KeyEnter && mount.RepeatActivation(k) })
 		inp.OnTextKey(func(k ui.TextKey) bool {
 			return k.Key == ui.KeyEnter && keys.Composing(k)
 		}).OnSubmit(func() {
@@ -467,6 +470,9 @@ func renderExecutionModelList(
 					}
 				})
 				row.OnKey(func(k ui.KeyEvent) bool {
+					if mount.RepeatActivation(k) {
+						return true
+					}
 					if k.Mods == 0 && k.Key == ui.KeyEnter && !disabled {
 						selectModel(id)
 						return true
