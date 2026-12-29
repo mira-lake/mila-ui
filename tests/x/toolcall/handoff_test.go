@@ -215,17 +215,20 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 		tt := h.Tester
 		nameRect, _ := tt.Find("Command")
 		headRect, _ := tt.Find("Command go test ./tests/card")
-		summaryBefore := regionPixels(tt, int(nameRect.X+nameRect.W), int(headRect.Y)+2, int(headRect.X+headRect.W)-44, int(headRect.Y+headRect.H)-2)
+		// Compare the handoff with its settled frame so both have the same backing.
+		summaryPixels := func() []byte {
+			return regionPixels(tt, int(nameRect.X+nameRect.W), int(headRect.Y)+2, int(headRect.X+headRect.W)-44, int(headRect.Y+headRect.H)-2)
+		}
 
 		busy.Set(false)
 		succeeded.Set(true)
 		tt.Frame()
 		tt.Advance(80 * time.Millisecond)
-		summaryDuring := regionPixels(tt, int(nameRect.X+nameRect.W), int(headRect.Y)+2, int(headRect.X+headRect.W)-44, int(headRect.Y+headRect.H)-2)
-		if !bytes.Equal(summaryBefore, summaryDuring) {
+		summaryDuring := summaryPixels()
+		tt.Advance(750 * time.Millisecond)
+		if !bytes.Equal(summaryDuring, summaryPixels()) {
 			t.Fatal("identical summary text rolled when it should have updated in place")
 		}
-		tt.Advance(750 * time.Millisecond)
 		if tt.FrameRequested() || tt.Timers() != 0 {
 			t.Fatal("identical-summary completion did not settle")
 		}
@@ -906,10 +909,14 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 					StatusIcon:         statusIcon.Get,
 					ActivityMarkerOnly: prop.True,
 				})
-				spinner.Spinner(spinner.Options{
-					Size:  spinner.Small,
-					Color: func() s.Color { return tok.Get().Status.Info.Mark },
-					Label: prop.Str("ArcRef"),
+				ui.Row().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+					return tok.RunningFrameStyle(s.Transparent)
+				})).Children(func() {
+					spinner.Spinner(spinner.Options{
+						Size:  spinner.Small,
+						Color: func() s.Color { return tok.Get().Status.Info.Mark },
+						Label: prop.Str("ArcRef"),
+					})
 				})
 			})
 		}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceDark))

@@ -107,6 +107,29 @@ func (tok *Tokens) restingSurface(fill s.Color) s.Color {
 	return fill
 }
 
+// RunningFrameStyle adds a quiet accent wash to a row's resting fill.
+// Transparent rows let the host surface show through. On pure black it
+// only changes the color of an existing border, leaving the background
+// and border width untouched. Nil tokens set no attributes.
+func (tok *Tokens) RunningFrameStyle(fill s.Color) s.Attr {
+	if tok == nil {
+		return s.Attr{}
+	}
+	if tok.appearanceTraits().StrokeElevation {
+		return s.BorderColor(tok.Border.FrameHover.Mix(tok.Border.FrameFocus, .6))
+	}
+	seed := tok.AccentSeed()
+	// At this opacity the normal action blue reads gray on warm surfaces.
+	if seed == DefaultAccent(tok.Mode, tok.Preset, tok.HighContrast) {
+		seed = s.RGB(0x12, 0x58, 0xff)
+	}
+	wash := seed.Alpha(.036)
+	if fill.A != 0 {
+		wash = Composite(wash, fill)
+	}
+	return s.Background(wash)
+}
+
 // PanelBorder returns the perimeter color of a resting card or grouped panel.
 func (tok Tokens) PanelBorder() s.Color {
 	if tok.appearanceTraits().StrokeElevation {

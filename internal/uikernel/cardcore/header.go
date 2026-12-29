@@ -110,6 +110,7 @@ type CallFramePlan struct {
 	CompositeOverBase   bool
 	ShowShadow          bool
 	ShowActivityOutline bool
+	ShowRunningFrame    bool
 	OLEDState           CallOLEDState
 }
 
@@ -165,8 +166,8 @@ func ResolveCallFrame(in CallFrameInput) CallFramePlan {
 			plan.CompositeOverCanvas = true
 		}
 	}
-	activeOutline := in.Busy && !in.ActivityMarkerOnly && !in.RecapBeam && !in.CompactionField && !in.RetryField
-	if activeOutline && !in.ShowingDetail {
+	running := in.Busy && !in.RecapBeam && !in.CompactionField && !in.RetryField
+	if running && !in.ActivityMarkerOnly && !in.ShowingDetail {
 		plan.ShowActivityOutline = true
 	} else if in.StrokeElevation && plan.Edge != BorderNone && !attentionFrame && !in.Failed {
 		plan.OLEDState = OLEDRest
@@ -176,6 +177,8 @@ func ResolveCallFrame(in CallFrameInput) CallFramePlan {
 			plan.OLEDState = OLEDHover
 		}
 	}
+	// An expanded stroke already occupies the focus tier.
+	plan.ShowRunningFrame = running && !in.SoftAttention && !attentionFrame && !in.Failed && plan.OLEDState != OLEDFocus
 	return plan
 }
 

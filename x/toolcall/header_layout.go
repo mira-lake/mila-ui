@@ -37,6 +37,9 @@ func styleToolHeader(
 		} else {
 			attrs = append(attrs, s.Background(s.Transparent))
 		}
+		if hs.Disclose && !hs.IsGroup && hs.VisualBusy {
+			attrs = append(attrs, s.Pressed(s.Background(tok.Surface.Pressed)))
+		}
 		attrs = append(attrs, s.Disabled(s.Cursor(s.CursorDefault), s.Background(s.Transparent)))
 		return s.Of(attrs...)
 	}))
