@@ -160,8 +160,8 @@ Use `tok.Typography.Style(role)` to inspect a resolved style or `tok.Typography.
 Use a resolved `Tokens` value to style related elements consistently. For example, call `tok.ApplyPanel(el)`.
 
 - `ApplyPanel` — resting card/panel container (`Surface.Base`, `Border.Subtle` or `Border.Base` in HC, `tok.Radius.Card`; in OLED Pure Black renders opaque `#000000` with a uniform 1-DIP dark-gray perimeter hairline via `ApplyOLEDFrame`).
-- `ApplyInset` — decorative recessed well or code cavity (`Surface.Inset`, `Border.Subtle` or `Border.Base` in OLED/HC, `tok.Radius.Control`).
-- `ApplyControl` — interactive input or control container whose border is its sole visible boundary (`Surface.Inset`, **`Border.Control`** >= 3:1, `tok.Radius.Control`).
+- `InsetStyle` — decorative recessed well, track, or code cavity (`Surface.Inset`, `Border.Subtle` or `Border.Base` in OLED/HC, `tok.Radius.Control`).
+- `ControlStyle` — editable outlined input or control container whose border is its sole visible boundary (`Tokens.FieldSurface()`, **`Border.Control`** >= 3:1, `tok.Radius.Control`). `ControlStyle` does not observe read-only state; read-only or non-editable containers should use `InsetStyle` or override the background with `Surface.Inset`.
 - `ApplyFloating` — floating popover, menu, or dialog surface (`ReduceTransparency`-aware frosted blur in translucent Light/Dark; opaque `#000000` with explicit `el.NoShadow()` and uniform 1-DIP perimeter hairline on OLED Pure Black regardless of `PanelMaterial`).
 - `OLEDFrameState` / `OLEDFrameBorder` / `ApplyOLEDFrame` ([oled_frame.go](../../ui/theme/oled_frame.go)) — constant `1.0 DIP` perimeter hairline across Rest / Hover / Focus (standard OLED `#2E2E2E/#454545/#5C5C5C`, HC OLED `Border.Base/Border.Strong/Focus.Ring`) without shadows or `DrawOver` slot contention.
 - `ApplyFloatingMaterial` — uses the same floating fill and shadow with the caller's border and corner geometry.

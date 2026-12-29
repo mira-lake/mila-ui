@@ -126,7 +126,7 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupSurface, Name: "Surface.Canvas", GoExpr: "tok.Surface.Canvas", Role: "Window ground", Color: tok.Surface.Canvas},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Subtle", GoExpr: "tok.Surface.Subtle", Role: "Quiet band or header", Color: tok.Surface.Subtle},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Base", GoExpr: "tok.Surface.Base", Role: "Card and control face", Color: tok.Surface.Base},
-		TokenSpec{Group: GroupSurface, Name: "Surface.Inset", GoExpr: "tok.Surface.Inset", Role: "Input and code cavity", Color: tok.Surface.Inset},
+		TokenSpec{Group: GroupSurface, Name: "Surface.Inset", GoExpr: "tok.Surface.Inset", Role: "Recessed well and code cavity", Color: tok.Surface.Inset},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Raised", GoExpr: "tok.Surface.Raised", Role: "Elevated container face", Color: tok.Surface.Raised},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Hover", GoExpr: "tok.Surface.Hover", Role: "Pointer hover fill", Color: tok.Surface.Hover},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Pressed", GoExpr: "tok.Surface.Pressed", Role: "Pointer pressed fill", Color: tok.Surface.Pressed},

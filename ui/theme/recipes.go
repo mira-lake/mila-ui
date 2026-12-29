@@ -267,10 +267,12 @@ func (tok Tokens) InsetStyle() s.Attr {
 	)
 }
 
-// ControlStyle returns a style.Attr for an interactive input, field, or control
+// ControlStyle returns a style.Attr for an interactive editable input or field
 // container whose border serves as its primary visual boundary. It uses
 // FieldSurface and Border.Control (WCAG 1.4.11 >= 3.0:1 against Canvas, Base,
-// Inset, and FieldSurface across all appearances).
+// Inset, and FieldSurface across all appearances). ControlStyle does not track
+// read-only state; callers styling read-only or non-editable containers should
+// use InsetStyle or override the background with Surface.Inset.
 func (tok Tokens) ControlStyle() s.Attr {
 	return s.Of(
 		s.Background(tok.FieldSurface()),

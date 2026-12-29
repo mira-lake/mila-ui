@@ -19,7 +19,8 @@ type SurfaceTokens struct {
 	Subtle s.Color
 	// Base is the standard card and control resting face.
 	Base s.Color
-	// Inset is the recessed fill for text inputs and code cavities.
+	// Inset is the recessed fill for decorative wells, tracks, code cavities, and
+	// dark-mode inputs; editable outlined inputs in Light use Tokens.FieldSurface.
 	Inset s.Color
 	// Raised is the elevated container face stepping above Base.
 	Raised s.Color

@@ -338,7 +338,7 @@ dynamic alpha remain allowed) derivations:
 - **Shared surface & state recipes** (`ui/theme/recipes.go`, `ui/theme/recipes_compiled.go`):
   use `theme.Style` to bind `PanelStyle`, `InsetStyle`, `ControlStyle` and
   `FloatingStyle`, or return precompiled `tok.Recipes.*` bundles including
-  `Recipes.Dialog`, `Recipes.FloatingOpaque`, and `Recipes.QuietInteractive`. For translucent panels, bind
+  `Recipes.Dialog`, `Recipes.FloatingOpaque`, and `Recipes.QuietInteractive`. `Tokens.FieldSurface()` provides the resting face for editable outlined inputs (white in Light, `Surface.Inset` in Dark, `Surface.Canvas` in OLED), while `Surface.Inset` and `InsetStyle` remain for recessed wells, tracks, and code cavities; `ControlStyle` does not observe read-only state, so read-only or non-editable boxes should use `InsetStyle` or override the background with `Surface.Inset`. For translucent panels, bind
   `FloatingMaterial` through `el.MaterialFunc` alongside `FloatingStyle`. OLED uses opaque black without
   shadows. `FloatingFillFor`, `FloatingElevationStyle` and `FloatingMaterialFor`
   support caller-owned corners and borders. Use `(*Tokens).InlineWash(tone)` for
