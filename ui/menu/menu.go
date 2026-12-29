@@ -474,7 +474,7 @@ func (s *menuHoverState) bind(
 		aOver := s.anchorOver.Get()
 		pCnt := s.panelHovers.Get()
 		isOpen := popupOpen.Get()
-		outFoc := enabled && aOver && !isOpen && root.FocusWithin() && !trigger.FocusWithin()
+		outFoc := enabled && aOver && !isOpen && (root.FocusWithin() || s.c.FocusInOverlay()) && !trigger.FocusWithin()
 		anyKey := outFoc && s.c != nil && len(s.c.KeysDown()) > 0
 		tk := s.keyTakeover.Get()
 		return hoverWatchSnap{

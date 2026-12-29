@@ -2,6 +2,7 @@ package menu_test
 
 import (
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -84,5 +85,30 @@ func TestSubmenuSearchRespectsDialogFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if invoked != 0 || !modal.Peek() || !tt.Focused("Continue") {
 		t.Fatalf("dialog focus=%v invoked=%d", tt.Focused("Continue"), invoked)
+	}
+}
+
+func TestDialogMenuHoverYieldsToTab(t *testing.T) {
+	open, modal := ui.NewSignal(false), ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		surface.Dialog(modal, surface.DialogOptions{Title: prop.Str("Dialog")}, func() {
+			menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "one", Label: "One"}}}}, menu.Options{Label: prop.Str("Actions"), Hover: true})
+			ui.Button("Middle")
+		}, nil, nil)
+	}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true)).Tester
+	if err := tt.Focus("Actions"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Hover("Actions"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(100 * time.Millisecond)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Middle") {
+		t.Fatal("Tab did not move focus")
+	}
+	tt.Advance(300 * time.Millisecond)
+	if open.Peek() || !tt.Focused("Middle") {
+		t.Fatal("dwell stole focus")
 	}
 }
