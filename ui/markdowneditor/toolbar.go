@@ -66,17 +66,23 @@ func (v *view) header() {
 		}),
 	).Disabled(func() bool { return v.paused() }).DimDisabled(false).
 		OnKey(func(k ui.KeyEvent) bool { return v.key(k) })
+	v.observeLinkPress(bar, linkEditor)
+	slot := func(content func(), gap float32, sizing s.Attr) {
+		row := ui.Row().Style(sizing, s.Gap(gap), s.Align(s.Center))
+		v.observeLinkPress(row, linkHost)
+		row.Children(content)
+	}
 	size := bar.Size()
 	bar.Children(func() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
 			if o.Leading != nil {
-				o.Leading()
+				slot(o.Leading, theme.SpaceMicro, s.MinWidth(0))
 			} else {
 				mount.KeyedBool(func() bool { w := size.Get().Width; return w > 0 && w < compactModeToggleWidth }, func(compact bool) { v.editControls(compact) })
 			}
 			ui.Show(func() bool { v.metrics.Get(); return ui.Untrack(func() string { return v.Frontmatter() }) != "" }, func() { v.frontmatterButton() })
 			if o.LeadingActions != nil {
-				o.LeadingActions()
+				slot(o.LeadingActions, theme.SpaceMicro, s.NoShrink(true))
 			}
 		})
 		ui.Row().Style(s.NoShrink(true), s.Gap(trailingGap), s.Align(s.Center)).Children(func() {
@@ -85,7 +91,7 @@ func (v *view) header() {
 				divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 16, Decorative: true}).Style(s.Margin(0, theme.SpaceHairline))
 			}
 			if o.Actions != nil {
-				ui.Row().Style(s.NoShrink(true), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(o.Actions)
+				slot(o.Actions, theme.SpaceMicro, s.NoShrink(true))
 			}
 			if o.OnSave != nil {
 				ui.Show(func() bool {
@@ -97,7 +103,7 @@ func (v *view) header() {
 				return o.CompactModeToggle || w > 0 && w < compactModeToggleWidth
 			}, func(compact bool) { v.modeSwitch(compact) })
 			if o.TrailingActions != nil {
-				ui.Row().Style(s.NoShrink(true), s.Gap(theme.SpaceHairline), s.Align(s.Center)).Children(o.TrailingActions)
+				slot(o.TrailingActions, theme.SpaceHairline, s.NoShrink(true))
 			}
 		})
 	})

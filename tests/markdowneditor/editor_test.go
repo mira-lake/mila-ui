@@ -1936,7 +1936,7 @@ func TestLinkOutsideFocus(t *testing.T) {
 	}, testkit.WithSize(920, 500), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 	tt.Frame()
-	for _, target := range []string{"blank", "header", "field"} {
+	for _, target := range []string{"blank", "header", "status", "format", "field"} {
 		focus(t, tt, "Markdown editor")
 		tt.Key(ui.Ctrl, ui.KeyK)
 		tt.Frame()
@@ -1950,6 +1950,13 @@ func TestLinkOutsideFocus(t *testing.T) {
 			}
 		case "blank":
 			tt.ClickAt(blank.Bounds().Center())
+		case "format":
+			if err := tt.Click("Format"); err != nil {
+				t.Fatal(err)
+			}
+		case "status":
+			b := editor.Bounds()
+			tt.ClickAt(ui.Point{X: b.Center().X, Y: b.Y + b.H - 12})
 		case "header":
 			header := editor.Bounds()
 			header.H = 36
@@ -1969,5 +1976,69 @@ func TestLinkOutsideFocus(t *testing.T) {
 		if target != "field" && state.Markdown() == before {
 			t.Errorf("%s dismissal lost typing focus", target)
 		}
+	}
+}
+
+func TestLinkDismissalKeepsHostInput(t *testing.T) {
+	for _, target := range []string{"anchor then button", "slot button", "slot selectable"} {
+		t.Run(target, func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMarkdown("guide")
+			var outside ui.Element
+			presses := 0
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill)).Children(func() {
+					if target == "slot selectable" {
+						outside = ui.Text("Outside").Selectable()
+					} else {
+						outside = ui.Button("Outside")
+					}
+					root := markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Height: 380, Actions: func() {
+						ui.Button("Move focus").OnPointer(func(e ui.PointerEvent) {
+							if e.Kind == ui.PointerPress {
+								outside.Focus()
+							}
+						})
+					}})
+					root.ObserveInput(func(e ui.InputEvent) {
+						if e.Kind == ui.InputPointerDown {
+							presses++
+						}
+					})
+				})
+			}, testkit.WithSize(920, 500), testkit.WithReduceMotion(true)).Tester
+			tt.SetLocale("en")
+			tt.Frame()
+			focus(t, tt, "Markdown editor")
+			tt.Key(ui.Ctrl, ui.KeyK)
+			tt.Frame()
+			tt.Frame()
+			if !tt.HasText("Insert link") {
+				t.Fatal("link did not open")
+			}
+			if target == "anchor then button" {
+				caret, ok := state.Document().CaretRect()
+				if !ok {
+					t.Fatal("missing caret")
+				}
+				bounds := access(t, tt, "Markdown editor").Bounds
+				tt.ClickAt(ui.Point{X: bounds.X + caret.X + 0.5, Y: bounds.Y + caret.Y + caret.H/2})
+				tt.Frame()
+				if !tt.HasText("Insert link") {
+					t.Fatal("anchor closed the link")
+				}
+				tt.ClickAt(outside.Bounds().Center())
+			} else if err := tt.Click("Move focus"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Frame()
+			if presses != 1 {
+				t.Errorf("host observed %d presses", presses)
+			}
+			if tt.HasText("Insert link") || !outside.Focused() {
+				t.Errorf("open=%t, outside focus=%t, editor focus=%t", tt.HasText("Insert link"), outside.Focused(), tt.Focused("Markdown editor"))
+			}
+		})
 	}
 }

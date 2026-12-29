@@ -50,6 +50,7 @@ type view struct {
 
 	link, slash     *ui.Signal[bool]
 	linkURL         *ui.Signal[string]
+	linkPress       linkPressTarget
 	slashQuery      *ui.Signal[string]
 	slashTokenStart int
 	slashLocale     string
@@ -189,6 +190,7 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 		v.body = ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Overflow(s.Clip)).
 			Disabled(func() bool { return v.paused() }).DimDisabled(false).
 			OnKey(func(k ui.KeyEvent) bool { return v.key(k) })
+		v.observeLinkPress(v.body, linkEditor)
 		v.body.Children(func() {
 			mount.KeyedBool(func() bool { return v.Mode() == ModeSource }, func(source bool) {
 				if source {
@@ -430,6 +432,7 @@ func (v *view) status() {
 		paintutil.MicroSize(v.tokens),
 		paintutil.MutedText(v.tokens),
 	)
+	v.observeLinkPress(bar, linkEditor)
 	bar.Children(func() {
 		ui.Text(func() string {
 			if v.Mode() == ModeSource {

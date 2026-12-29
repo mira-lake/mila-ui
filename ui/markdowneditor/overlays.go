@@ -363,6 +363,30 @@ func (v *view) openLink() {
 	v.link.Set(true)
 }
 
+type linkPressTarget uint8
+
+const (
+	linkOutside linkPressTarget = iota
+	linkEditor
+	linkHost
+)
+
+// Capture runs from the header down to any host slot before dismissal.
+// A press on the caret anchor leaves the popup open and must expire.
+func (v *view) observeLinkPress(el ui.Element, target linkPressTarget) {
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
+		if ev.Kind != ui.InputPointerDown || ev.Button != 0 || !v.link.Peek() {
+			return
+		}
+		if c := v.ctx(); c != nil {
+			if v.linkPress == linkOutside {
+				c.Post(func() { v.linkPress = linkOutside })
+			}
+			v.linkPress = target
+		}
+	})
+}
+
 func (v *view) linkPanel(anchor ui.Element) {
 	doc := v.doc
 	var selection [2]int
@@ -392,25 +416,27 @@ func (v *view) linkPanel(anchor ui.Element) {
 		v.edit(func(d *richtext.Document) { d.SetLink(url) })
 	}
 	apply := func() { setLink(strings.TrimSpace(v.linkURL.Peek())) }
-	var pressedInside bool
-	mount.ObserveInput(v.root, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown {
-			pressedInside = true
-		}
-	})
 	surface.PopoverWith(anchor, v.link, surface.PopoverOptions{
 		Width: 320, Padding: theme.SpaceControl, Gap: theme.SpaceTight, Placement: surface.PlacementBelowStart,
 		Role: ui.RoleDialog, Label: title,
 		OnDismiss: func() {
 			// The outside press assigns focus after closing the popup.
+			target := v.linkPress
+			v.linkPress = linkOutside
 			c := v.ctx()
+			if c == nil || target == linkHost {
+				return
+			}
 			epoch := v.epoch
 			c.Post(func() {
 				if v.epoch != epoch || v.doc != doc || !v.available() || v.Mode() != ModeRich || v.link.Peek() || v.readOnlyPeek() {
 					return
 				}
 				// Blank editor chrome can focus an enclosing scroll view.
-				if !c.Root().FocusWithin() || pressedInside && !v.root.FocusWithin() && !c.FocusTakesText() && !c.FocusInOverlay() {
+				if c.FocusTakesText() || c.FocusSelectsText() || c.FocusInOverlay() {
+					return
+				}
+				if !c.Root().FocusWithin() || target == linkEditor && !v.root.FocusWithin() {
 					v.input.Focus()
 				}
 			})
