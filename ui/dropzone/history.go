@@ -6,6 +6,7 @@ import (
 )
 
 func init() {
+	dropzonecore.SelectionInputRevision = func(source any) uint64 { return source.(*State).inputRevision }
 	dropzonecore.CaptureHistoryItem = func(source any, id string) (dropzonecore.HistoryItem, bool) {
 		return source.(*State).core.HistoryItem(id)
 	}
@@ -56,6 +57,7 @@ func (s *State) applyHistoryItems(remove []string, items []dropzonecore.HistoryI
 		}
 		s.translateRow(e)
 		s.core.InsertHistoryItem(item)
+		s.inputRevision++
 		changed = true
 		if item.Preview || e.Category == dropzonecore.CategoryImage {
 			s.prepareHistoryPreview(*e)

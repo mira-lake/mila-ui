@@ -267,6 +267,7 @@ type completionState struct {
 type attachmentState struct {
 	detachedRules        dropzone.Rules
 	transferring         *dropzone.State
+	transferVersion      uint64
 	onAttachmentsChange  func()
 	pastedSnippets       []PastedSnippet
 	nextSnippetID        uint64

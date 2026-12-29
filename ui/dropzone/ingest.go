@@ -268,6 +268,9 @@ func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]
 		return nil, s.core.Epoch()
 	}
 
+	if offered != nil {
+		s.inputRevision++
+	}
 	if single && offered != nil {
 		// Ordered preparation may still contain newer selections. An imperative
 		// replacement supersedes all preparation already queued by the view.

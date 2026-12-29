@@ -11,8 +11,10 @@ type HistoryItem struct {
 
 // Dropzone installs these operations to keep selection history internal.
 var (
-	CaptureHistoryItem func(source any, id string) (HistoryItem, bool)
-	ApplyHistoryItems  func(source any, remove []string, items []HistoryItem) func()
+	// SelectionInputRevision excludes completion of previously admitted batches.
+	SelectionInputRevision func(source any) uint64
+	CaptureHistoryItem     func(source any, id string) (HistoryItem, bool)
+	ApplyHistoryItems      func(source any, remove []string, items []HistoryItem) func()
 )
 
 func (s *Store) HistoryItem(id string) (HistoryItem, bool) {

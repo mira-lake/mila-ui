@@ -215,6 +215,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	} else if state.ownsDisabledFiles(o.Attachments.Files, prevActive, state.tray.draftBox.detachedFiles) {
 		state.orch.mountedFiles = o.Attachments.Files
 		state.tray.draftBox.detachedFiles = false
+		state.bindCheckoutFiles(state.orch.mountedFiles)
 	} else {
 		state.orch.mountedFiles = nil
 	}
@@ -252,7 +253,8 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			return live
 		}
 		rules.OnChange = func(items []dropzone.ItemSummary) {
-			if state.att.transferring == files {
+			transfer := state.att.transferring == files && files.Version() == state.att.transferVersion
+			if transfer {
 				state.att.transferring = nil
 				state.adoptTransferredSelection(files)
 			}

@@ -55,6 +55,7 @@ type State struct {
 	revSig        *ui.Signal[uint64]
 
 	// Background file/image preparation queue draining onto the UI thread.
+	inputRevision uint64
 	asyncDraining bool // UI-thread only, including calls from host callbacks.
 	asyncMu       sync.Mutex
 	asyncCond     *sync.Cond
@@ -339,6 +340,7 @@ func (s *State) detachItem(id string) (dropzonecore.Entry, func(), bool) {
 	if !ok {
 		return removed, nil, false
 	}
+	s.inputRevision++
 	if s.focusedID != id || !ui.Untrack(s.focusedAction.Focused) {
 		s.core.TakePendingFocus()
 	}

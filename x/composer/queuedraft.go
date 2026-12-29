@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
@@ -140,7 +141,7 @@ func (s *State) currentFileSelection(files *dropzone.State) bool {
 
 func (s *State) ownsDisabledFiles(files, prevActive *dropzone.State, wasDetached bool) bool {
 	// A stash can publish its temporary empty selection before returning its ID.
-	if files != nil && files == s.att.transferring {
+	if files != nil && files == s.att.transferring && files.Version() == s.att.transferVersion {
 		return true
 	}
 	return s.currentFileSelection(files) && (s.hasFileStashFor(files) ||
@@ -166,6 +167,7 @@ func (s *State) draftFiles() *dropzone.State {
 func (s *State) transferFileSelection(files *dropzone.State, transfer func()) {
 	version := files.Version()
 	s.att.transferring = files
+	s.att.transferVersion = version + 1
 	transfer()
 	if s.att.transferring == files {
 		s.att.transferring = nil
@@ -227,7 +229,8 @@ func (s *State) stashActiveFiles(files *dropzone.State, expectedCheckout bool) (
 		s.att.knownFilesSynced = false
 	}
 	s.transferFileSelection(files, func() { stash.stashID = files.StashSelection() })
-	if stash.stashID != 0 && !s.currentFileSelection(files) {
+	// The private selection stays ours even when the last visible source was external.
+	if stash.stashID != 0 && files != s.att.internalFiles && !s.currentFileSelection(files) {
 		stash.discard()
 		return draftFileStash{}, false
 	}
@@ -342,11 +345,18 @@ func normalizeCheckoutCards(cards []composercore.QueuedAttachment) []composercor
 // Adding and removing individual files leaves the selection epoch intact.
 // Upload progress and validation feedback leave both epoch and IDs intact.
 type checkoutSelection struct {
-	epoch uint64
-	ids   []string
+	pending       bool
+	inputRevision uint64
+	epoch         uint64
+	ids           []string
 }
 
 func (sel *checkoutSelection) matches(files *dropzone.State) bool {
+	// Delivery may replace the selection in single-file mode. Only batches
+	// admitted before detachment are part of this checkout.
+	if sel.pending && sel.inputRevision == dropzonecore.SelectionInputRevision(files) {
+		return true
+	}
 	if files.PendingAsync() || files.Epoch() != sel.epoch || files.Len() != len(sel.ids) {
 		return false
 	}
@@ -388,7 +398,10 @@ func (b *composerBinding) trackCheckoutSource() {
 		if live := b.state.mountedOptions; live != nil && live != &b.o && live.Attachments.Files == files {
 			return
 		}
-		sel := &checkoutSelection{epoch: files.Epoch()}
+		sel := &checkoutSelection{epoch: files.Epoch(), pending: files.PendingAsync()}
+		if sel.pending {
+			sel.inputRevision = dropzonecore.SelectionInputRevision(files)
+		}
 		files.ForEach(func(item dropzone.ItemSummary) bool {
 			sel.ids = append(sel.ids, item.ID)
 			return true
