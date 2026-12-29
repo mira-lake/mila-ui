@@ -24,7 +24,7 @@ Hybrid Markdown editor with MyGo `github.com/egoist/mygo/ui/richtext` and `ui/co
 ## State, Identity & Host Ownership
 
 - Retain one `*markdowneditor.State` per document and window (never copy after first use). Use `.Key(...)` in lists. Wrap chrome toggles (`Frameless`, `HideToolbar`, `HideStatus`, `MaxWidth`, `CompactModeToggle`, `HideSaveWhenClean`) or state switches in `ui.DynamicOn`. Call `State.Dismiss()` before switching states. Update syntax styling via `State.SetCodeStyle` / `State.SetColorMode`.
-- No `Close()`. `State.Dismiss()` is nil-safe and idempotent. Dismiss and unmount close overlays and release focus. Canceling a joined replacement resets undo history.
+- No `Close()`. `State.Dismiss()` is nil-safe and idempotent. Dismiss and unmount close overlays and release focus. Canceling rich input clears history only when restoring replaced text.
 - Load content with `State.SetMarkdown(raw)` outside rendering (replaces the document and releases focus) or `State.RestoreDraft(saved, draft)` for unsaved baselines. Zero-value `State` starts empty in `ModeRich`.
 - Check `State.Composing()` before replacing or saving, even when `State.Dirty()` is false. `Options.OnChange` may include source preedit. Rich input reports only a changed final draft. Read-only and unmount cancel preedit.
 - Hosts own persistence and `Options.OnLink`. Mounted source edits through `State.SourceState()` may trigger `Options.OnChange`. Outside rich composition, successful `State.Undo()` and `State.Redo()` notify once while mounted.
