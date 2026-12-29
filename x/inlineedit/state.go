@@ -322,7 +322,7 @@ func (s *State) Stop() (Request, bool) {
 	if s.proposal != nil {
 		s.phase = Review
 	}
-	s.focusBar = true
+	s.focusBar = s.view != nil && s.view.panel.Valid() && ui.Untrack(s.view.panel.FocusWithin)
 	s.notify()
 	return r, true
 }

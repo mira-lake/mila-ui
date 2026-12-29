@@ -53,16 +53,25 @@ func (a *controls) submit(instruction string) {
 			s.cancelJob = ignoreCancellation
 		}
 		fn(r)
-		if s.pending == r && a.panel.Valid() && !a.panel.FocusWithin() {
-			s.focusBar = false
-		}
+		a.checkFocus(r.ID)
+	}
+}
+
+// A host callback may move focus or start another interaction synchronously.
+func (a *controls) checkFocus(serial uint64) {
+	if a.state.serial == serial && a.panel.Valid() && !a.panel.FocusWithin() {
+		a.state.focusBar = false
 	}
 }
 
 func (a *controls) stop() {
 	if a.live() {
 		s := a.state
-		s.cancellation(a.OnCancel)(s.Stop())
+		notify := s.cancellation(a.OnCancel)
+		r, pending := s.Stop()
+		serial := s.serial
+		notify(r, pending)
+		a.checkFocus(serial)
 	}
 }
 
