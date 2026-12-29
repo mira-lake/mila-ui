@@ -1,7 +1,10 @@
 package slider_test
 
 import (
+	"fmt"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
@@ -99,6 +102,46 @@ func TestStepMidpoint(t *testing.T) {
 					)
 				}
 			})
+		}
+	}
+}
+
+func TestStepMidpointKeepsFocusedThumb(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		for _, tc := range []struct{ low, width int }{{46, 220}, {50, 220}, {50, 2420}} {
+			low, width := tc.low, tc.width
+			for _, focus := range []string{"minimum", "maximum"} {
+				t.Run(fmt.Sprintf("%v/%d/%d/%s", dir, width, low, focus), func(t *testing.T) {
+					lo, hi := ui.NewSignal(float64(low)), ui.NewSignal(float64(low+1))
+					changes := 0
+					h := testkit.New(t, func() {
+						slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: prop.Str("Usage"), Step: 1, OnChange: func() { changes++ }})
+					}, testkit.WithSize(float32(width), 100), testkit.WithReduceMotion(true))
+					h.SetLocale("en")
+					h.SetDirection(dir)
+					label := "Usage " + focus
+					h.MustFocus(label)
+					x := 10 + (float32(low)+.5)*float32(width-20)/100
+					if dir == ui.RightToLeft {
+						x = float32(width) - x
+					}
+					p := ui.Point{X: x, Y: 18}
+					h.Press(p, 0)
+					h.Advance(time.Second)
+					want := low
+					if focus == "maximum" {
+						want++
+					}
+					if !h.MustAccessByRole(ui.RoleSlider, label).Focused || !h.HasText(strconv.Itoa(want)) {
+						t.Errorf("held midpoint: expected focus on %s and bubble %d, texts=%v", label, want, h.Texts())
+					}
+					h.Release(p)
+					h.Frame()
+					if changes != 0 || !h.MustAccessByRole(ui.RoleSlider, label).Focused || lo.Peek() != float64(low) || hi.Peek() != float64(low+1) {
+						t.Errorf("tap: values=%g..%g changes=%d, expected focus on %s", lo.Peek(), hi.Peek(), changes, label)
+					}
+				})
+			}
 		}
 	}
 }

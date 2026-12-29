@@ -232,3 +232,39 @@ func BenchmarkPixelIdle(b *testing.B) {
 		f.Prepare(now, false, false, false, false, false, 0, 0, BasicPixelPrepareOptions{})
 	}
 }
+
+func TestAdjacentRangeMidpoints(t *testing.T) {
+	for _, g := range []struct {
+		min, max, step float64
+		stops          int
+	}{
+		{0, 100, 1, 100}, {0, 1, .1, 10}, {-10, 0, .1, 100}, {-1, 1, .05, 40}, {-120, -20, 1, 100},
+	} {
+		for _, w := range []float32{220, 320, 460, 337} {
+			for _, rtl := range []bool{false, true} {
+				for i := range g.stops {
+					x := (float64(i) + .5) * float64(w-20) / float64(g.stops)
+					if rtl {
+						x = float64(w-20) - x
+					}
+					in := RangeDragInput{
+						Hit: -1, LocalX: float32(10 + x), Width: w, Inset: 10, RTL: rtl,
+						Low: gridValue(g.min, float64(i), g.step), High: gridValue(g.min, float64(i+1), g.step),
+						MinVal: g.min, MaxVal: g.max, Step: g.step,
+					}
+					if got := new(RangeDrag).Update(in); got.Changed || got.Applied || got.Low != in.Low || got.High != in.High {
+						t.Errorf("width=%g rtl=%t midpoint=%g [%g,%g] step=%g: %+v", w, rtl, in.LocalX, in.Low, in.High, in.Step, got)
+						break
+					}
+					for _, dx := range []float32{-.25, .25} {
+						side := in
+						side.LocalX += dx
+						if got := new(RangeDrag).Update(side); !got.Applied || got.Changed || (got.ActiveKnob == 0) != ((dx < 0) != rtl) {
+							t.Fatalf("off-center press %+v: %+v", side, got)
+						}
+					}
+				}
+			}
+		}
+	}
+}

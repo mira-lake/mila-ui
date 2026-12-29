@@ -51,6 +51,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 	return sliderLayout(minVal, maxVal, marks, o.StartIcon, o.EndIcon, func() (ui.Element, ui.Reader[*theme.Tokens], ui.Reader[bool]) {
 		group := ui.Box().
 			Role(ui.RoleGroup).
+			KeepFocus().
 			DimDisabled(false)
 
 		sliderface.BindPropLabel(group, o.Label)
@@ -234,6 +235,14 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				Hit: dragHit, LocalX: lx, DragDX: lx - pressLocalX, Width: w, Inset: inset, RTL: rtlReader.Peek(),
 				Low: lowSig.Peek(), High: highSig.Peek(), MinVal: minVal, MaxVal: maxVal, Step: o.Step,
 			})
+			// While an adjacent pair waits for direction, let the focused thumb
+			// own both the pressed state and the bubble.
+			if !res.Applied && res.Low != res.High {
+				if press && !ui.Untrack(group.FocusWithin) {
+					focusThumb(res.ActiveKnob)
+				}
+				return
+			}
 			if !release {
 				dragKnobSig.Set(res.ActiveKnob)
 			}
