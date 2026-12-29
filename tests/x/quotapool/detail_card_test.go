@@ -662,3 +662,27 @@ func TestRailShortViewportClampAndScrollOutDismiss(t *testing.T) {
 		t.Fatal("dialog stayed mounted after anchor scrolled out of view")
 	}
 }
+
+func TestRailHoverRefreshResumesOnActivation(t *testing.T) {
+	var st quotapool.RailState
+	var refreshed []string
+	h := testkit.New(t, func() {
+		quotapool.Rail(&st, samplePools(), quotapool.RailOptions{OnRefresh: func(p quotapool.Pool) { refreshed = append(refreshed, p.ID) }})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Aurora")
+	hoverButton(t, h, "Beacon")
+	h.Advance(45 * time.Millisecond)
+	h.SetWindowActive(false)
+	h.Frame()
+	h.Advance(50 * time.Millisecond)
+	if st.OpenID() != "beacon" || len(refreshed) != 1 {
+		t.Fatalf("inactive open = %q, refreshes = %v", st.OpenID(), refreshed)
+	}
+	h.SetWindowActive(true)
+	h.Frame()
+	h.Advance(time.Second)
+	if !slices.Equal(refreshed, []string{"aurora", "beacon"}) {
+		t.Fatalf("refreshes after resume = %v", refreshed)
+	}
+}

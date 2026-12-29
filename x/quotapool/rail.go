@@ -32,6 +32,7 @@ type rail struct {
 	dwell                         *overlay.HoverDwell
 	leave                         *overlay.LeaveGrace
 	cancelRefresh                 func()
+	pendingItem                   *railItem
 	alive, queued, exiting        bool
 }
 
@@ -185,7 +186,7 @@ func (r *rail) watch() {
 		core := &r.state.core
 		res := core.ReconcileOpen(&cur.id, &cur.pinned, snap.rows, preview, disabled)
 		cur.key = core.OpenKey
-		if res.ResetTimers || !active || !hover || genChanged {
+		if res.ResetTimers || !hover || genChanged {
 			r.resetTimers()
 			if genChanged && r.hovered != nil {
 				core.SuppressHover = r.hovered.key
@@ -193,6 +194,11 @@ func (r *rail) watch() {
 		}
 		if !hasRefresh {
 			r.stopRefresh()
+		} else if !active {
+			r.dwell.Reset()
+			r.pauseRefresh()
+		} else if !prevActive && r.pendingItem != nil {
+			r.pendingItem.stepRefresh()
 		}
 		if disabled || still || res.Retired || cur.key.Present || genChanged {
 			r.exiting = false
@@ -264,11 +270,16 @@ func (r *rail) resetTimers() {
 	r.stopRefresh()
 }
 
-func (r *rail) stopRefresh() {
+func (r *rail) pauseRefresh() {
 	if r.cancelRefresh != nil {
 		r.cancelRefresh()
 		r.cancelRefresh = nil
 	}
+}
+
+func (r *rail) stopRefresh() {
+	r.pauseRefresh()
+	r.pendingItem = nil
 	r.state.core.PendingRefresh = metercore.RailRefresh{}
 }
 
@@ -345,6 +356,7 @@ func (item *railItem) refreshSelection(next *selection, p Pool, delay bool) {
 		return
 	}
 	if delay {
+		r.pendingItem = item
 		st.core.PendingRefresh = metercore.RailRefresh{Key: item.key, At: r.c.Now().Add(hoverRefreshDelay)}
 		item.stepRefresh()
 	} else {
@@ -372,6 +384,7 @@ func (item *railItem) stepRefresh() {
 	action, wait := st.core.StepPendingRefresh(st.peek().id, r.c.Now(), r.o.OnRefresh != nil)
 	switch action {
 	case metercore.RefreshActionWait:
+		r.pauseRefresh()
 		r.cancelRefresh = r.c.After(wait, func() {
 			r.cancelRefresh = nil
 			if r.alive && st.core.PendingRefresh.Key == item.key {
