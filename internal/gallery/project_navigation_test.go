@@ -580,10 +580,12 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	start()
 	// Click and Advance each include a 16 ms tester frame.
 	tt.Advance(2499*time.Millisecond - 2*projectTestFrame)
-	if state().Phase() != undobutton.Pending {
+	if state().Phase() != undobutton.Pending || d.Last != beforeKeyboard {
 		t.Fatal("archive submitted early")
 	}
 	tt.Advance(time.Millisecond)
+	// Run the commit posted after the deadline layout.
+	tt.Frame()
 	if state().Phase() != undobutton.Succeeded || d.Last != "archive · conversation-review" || !tt.HasText("复核组件交互") {
 		t.Fatal("archive lost its receipt or removed before feedback")
 	}

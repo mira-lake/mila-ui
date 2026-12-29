@@ -360,8 +360,13 @@ func TestProjectNavigationWorkbenchKeepsDeadlinesAndReleasesOverlays(t *testing.
 		t.Fatal("archive committed early")
 	}
 	tt.Advance(time.Millisecond)
+	// Run the commit posted after the deadline layout.
+	tt.Frame()
 	if !d.Archived["wb-sess-audit"] || d.SelectedID != "wb-sess-routing" {
 		t.Fatal("unrelated edit restarted archive or stole selection")
+	}
+	if d.Archives["wb-sess-audit"].Phase() != undobutton.Succeeded || !tt.HasText(navWorkbenchCopy(locale, "SessAudit")) {
+		t.Fatal("archive lost its receipt or removed the session before feedback")
 	}
 	tt.Advance(600 * time.Millisecond)
 	if tt.HasText(navWorkbenchCopy(locale, "SessAudit")) {
