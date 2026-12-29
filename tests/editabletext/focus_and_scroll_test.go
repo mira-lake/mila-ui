@@ -133,3 +133,30 @@ func TestEditableTextOffscreenMountRetiresAfterSameTurnWatchRerun(t *testing.T) 
 		t.Fatal("offscreen-mounted editing EditableText escaped first-frame retirement after same-turn Watch rerun")
 	}
 }
+
+func TestDraftSurvivesScroll(t *testing.T) {
+	var st editabletext.State
+	src := ui.NewSignal(editabletext.Source{ID: "doc", Revision: 1, Value: "Original"})
+	var root ui.Element
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Size(300, 120)).Children(func() {
+			ui.Column().Style(s.Height(800)).Children(func() {
+				root = editabletext.Text(&st, src.Get, editabletext.Options{Label: prop.Str("Title"), OnConfirm: func(editabletext.Change) error { return nil }})
+			})
+		})
+	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("new draft")
+	h.Wheel(ui.Point{X: 80, Y: 90}, 0, 400, false, 0)
+	h.Frame()
+	h.Frame()
+	h.Frame()
+	if root.LayoutBounds().Y >= 0 {
+		t.Fatalf("did not scroll: %v", root.LayoutBounds())
+	}
+	if !st.Editing() || st.Draft() != "new draft" {
+		t.Fatalf("after scroll: editing=%t draft=%q", st.Editing(), st.Draft())
+	}
+}
