@@ -326,6 +326,19 @@ func (insp *Inspection) releaseOwner(owner uint64) {
 
 type barLegendGroup map[ui.Element]ui.Reader[*barStatusTable]
 
+// Wait for siblings to finish mounting or leaving. An empty group
+// retains its pin until a new legend supplies a dictionary.
+func (group barLegendGroup) reconcileLater(c *ui.Context, insp *Inspection) {
+	if insp.pinOwner != 0 || insp.pinnedPeek() == "" {
+		return
+	}
+	c.Post(func() {
+		if len(group) > 0 {
+			insp.reconcile(0, nil, group)
+		}
+	})
+}
+
 type barWindowTooltipState struct {
 	preferOwner *ui.Signal[uint64]
 	legends     map[*Inspection]barLegendGroup
@@ -343,11 +356,14 @@ func (w *barWindowTooltipState) registerLegend(insp *Inspection, root ui.Element
 		w.legends[insp] = group
 	}
 	group[root] = table
+	c := ui.Current()
 	w.legendRev.Set(w.legendRev.Peek() + 1)
 	ui.OnCleanup(func() {
 		delete(group, root)
 		if len(group) == 0 {
 			delete(w.legends, insp)
+		} else {
+			group.reconcileLater(c, insp)
 		}
 		w.legendRev.Set(w.legendRev.Peek() + 1)
 	})
