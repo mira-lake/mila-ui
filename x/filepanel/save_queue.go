@@ -345,6 +345,11 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		q.remember(q.base)
 		q.conflict = nil
 		owner, base := q.editor, q.base
+		// A dirty observer may switch tabs before finish returns. Queue the
+		// release now so a newer draft can replace it or Reset can cancel it.
+		if owner != nil && q.hostDraft && p.onSaved != nil {
+			p.notify(q, nil)
+		}
 		readers.Untrack(func() { q.markSaved(&f.saveAttempt) })
 		// A dirty observer can reset or replace the document synchronously.
 		if !p.owns(q) || q.editor != owner || q.base != base || q.flight != nil || q.reload {

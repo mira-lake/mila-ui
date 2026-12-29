@@ -290,10 +290,6 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		return
 	}
 	if !q.dirty() {
-		// A dirty observer can switch tabs before finish reports the release.
-		if q.hostDraft {
-			p.notify(q, nil)
-		}
 		p.releaseClean(q)
 	} else if flush && q.key.path != "" && !q.failed {
 		p.start(q, q.capture(), send)
