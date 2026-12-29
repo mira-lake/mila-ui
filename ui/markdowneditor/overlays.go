@@ -258,9 +258,6 @@ func (v *view) applySlash(cmd slashCommand) {
 }
 
 func (v *view) overlays(canvas ui.Element) {
-	// Let a press on blank chrome focus the editor root, so a host
-	// redirect can be distinguished from focus on an enclosing scroll view.
-	v.root.TabStop(false)
 	v.commands = readers.MemoFunc(func() *slashList {
 		rows := v.slashItems()
 		list := &slashList{make([]string, len(rows)), rows, make(map[string]int, len(rows))}
@@ -435,10 +432,11 @@ func (v *view) linkPanel(anchor ui.Element) {
 				if v.epoch != epoch || v.doc != doc || !v.available() || v.Mode() != ModeRich || v.link.Peek() || v.readOnlyPeek() {
 					return
 				}
+				// Blank editor chrome can focus an enclosing scroll view.
 				if c.FocusTakesText() || c.FocusSelectsText() || c.FocusInOverlay() {
 					return
 				}
-				if !c.Root().FocusWithin() || target == linkEditor && v.root.Focused() {
+				if !c.Root().FocusWithin() || target == linkEditor && !v.root.FocusWithin() {
 					v.input.Focus()
 				}
 			})
