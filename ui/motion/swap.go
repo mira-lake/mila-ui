@@ -140,8 +140,8 @@ type TextSwapController struct {
 	direction   TextSwapDirection
 	shift       float32
 	progress    *ui.Animated
-	textSig     *ui.Signal[string]
-	colorSig    *ui.Signal[s.Color]
+	textMemo    *ui.Memo[string]
+	colorMemo   *ui.Memo[s.Color]
 	rollingSig  *ui.Signal[bool]
 	ghostGen    *ui.Signal[uint64]
 	disableTick *ui.Signal[int]
@@ -231,12 +231,6 @@ func (ctrl *TextSwapController) commitSnap(bumpGhost bool) {
 		exitFrom:  ctrl.snap.exitFrom,
 		shift:     ctrl.computeShift(ctrl.oldText),
 	}
-	if ctrl.textSig.Peek() != ctrl.lastText {
-		ctrl.textSig.Set(ctrl.lastText)
-	}
-	if ctrl.colorSig.Peek() != ctrl.lastColor {
-		ctrl.colorSig.Set(ctrl.lastColor)
-	}
 	if ctrl.rollingSig.Peek() != ctrl.rolling {
 		ctrl.rollingSig.Set(ctrl.rolling)
 	}
@@ -289,14 +283,15 @@ func newTextSwap(owner ui.Element, readText func() string, o TextSwapStepOptions
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
+	// Content can render while animation preferences are still pending.
 	ctrl := &TextSwapController{
 		c:           c,
 		alive:       true,
 		direction:   o.Direction,
 		shift:       sh,
 		progress:    ui.NewAnimated(1, anim),
-		textSig:     ui.NewSignal("").OwnedWrite(),
-		colorSig:    ui.NewSignal(s.Color{}).OwnedWrite(),
+		textMemo:    ui.NewMemo(readText),
+		colorMemo:   ui.NewMemo(readColor),
 		rollingSig:  ui.NewSignal(false).OwnedWrite(),
 		ghostGen:    ui.NewSignal[uint64](0).OwnedWrite(),
 		disableTick: ui.NewSignal(0).OwnedWrite(),
@@ -320,9 +315,9 @@ func newTextSwap(owner ui.Element, readText func() string, o TextSwapStepOptions
 		disTick                                    int
 	}
 	readers.WatchAny(func() any {
-		txt := readText()
+		txt := ctrl.textMemo.Get()
 		return textSwapWatchSnap{
-			text: txt, color: readColor(), visible: readVisible(txt), suppress: readSuppress(), allowEnter: readAllowEnter(),
+			text: txt, color: ctrl.colorMemo.Get(), visible: readVisible(txt), suppress: readSuppress(), allowEnter: readAllowEnter(),
 			unavailable: readCancel() || reduced.Get() || !inView.Get() || winHidden.Get() || !winActive.Get(),
 			disTick:     ctrl.disableTick.Get(),
 		}
@@ -472,7 +467,7 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 		return s.Color{}
 	}
 	readIncomingColor := func() s.Color {
-		if c := ctrl.colorSig.Get(); c.IsSet() {
+		if c := ctrl.colorMemo.Get(); c.IsSet() {
 			return c
 		}
 		return readFallbackColor()
@@ -531,7 +526,7 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 			label string
 			color s.Color
 		}
-		readers.WatchAny(func() any { return labelInk{ctrl.textSig.Get(), readIncomingColor()} }, func(next, prev any) {
+		readers.WatchAny(func() any { return labelInk{ctrl.textMemo.Get(), readIncomingColor()} }, func(next, prev any) {
 			if old, ok := prev.(labelInk); ok && old.label != next.(labelInk).label {
 				previousInk = old.color
 			}
@@ -552,7 +547,7 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 
 	wrap.Children(func() {
 		if o.Build == nil {
-			incoming := ui.Text(ctrl.textSig).Style(
+			incoming := ui.Text(ctrl.textMemo.Get).Style(
 				s.MinWidth(0),
 				s.SingleLine(true),
 				s.Ellipsis("…"),
@@ -578,9 +573,14 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 				inSlot.AccessHidden(true)
 			}
 			inSlot.Children(func() {
-				ui.DynamicOn(ctrl.textSig.Get, func(txt string) {
-					var curColor s.Color
-					readers.Untrack(func() { curColor = readIncomingColor() })
+				// Sample ink in the tracked key so pending colors suspend the
+				// initial build. Only text changes replace the mounted label.
+				var curColor s.Color
+				ui.DynamicOn(func() string {
+					txt := ctrl.textMemo.Get()
+					curColor = readIncomingColor()
+					return txt
+				}, func(txt string) {
 					el := o.Build(txt, curColor, false)
 					if o.Color != nil || curColor.IsSet() {
 						el.Style(s.TextColor(readIncomingColor))
