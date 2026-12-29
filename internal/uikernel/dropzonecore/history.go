@@ -13,8 +13,10 @@ type HistoryItem struct {
 var (
 	// SelectionInputRevision excludes completion of previously admitted batches.
 	SelectionInputRevision func(source any) uint64
-	CaptureHistoryItem     func(source any, id string) (HistoryItem, bool)
-	ApplyHistoryItems      func(source any, remove []string, items []HistoryItem) func()
+	// PreparedFrom reports whether the current batch was admitted at epoch.
+	PreparedFrom       func(source any, epoch uint64) bool
+	CaptureHistoryItem func(source any, id string) (HistoryItem, bool)
+	ApplyHistoryItems  func(source any, remove []string, items []HistoryItem) func()
 )
 
 func (s *Store) HistoryItem(id string) (HistoryItem, bool) {

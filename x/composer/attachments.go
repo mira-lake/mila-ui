@@ -215,7 +215,15 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	} else if state.ownsDisabledFiles(o.Attachments.Files, prevActive, state.tray.draftBox.detachedFiles) {
 		state.orch.mountedFiles = o.Attachments.Files
 		state.tray.draftBox.detachedFiles = false
-		state.bindCheckoutFiles(state.orch.mountedFiles)
+		// Keep the same ownership snapshot across hide and unmount. A
+		// hidden host may still install an unrelated selection.
+		owner := state.orch.mountedFiles
+		if owner == state.orch.checkoutFileStash.files {
+			if state.orch.detachedSelection == nil {
+				state.orch.detachedSelection = captureCheckoutSelection(owner)
+			}
+			state.tray.draftBox.fileEpoch = owner.Epoch()
+		}
 	} else {
 		state.orch.mountedFiles = nil
 	}
@@ -253,7 +261,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			return live
 		}
 		rules.OnChange = func(items []dropzone.ItemSummary) {
-			transfer := state.att.transferring == files && files.Version() == state.att.transferVersion
+			transfer := state.transferringSelection(files)
 			if transfer {
 				state.att.transferring = nil
 				state.adoptTransferredSelection(files)

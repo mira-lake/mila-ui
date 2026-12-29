@@ -224,6 +224,7 @@ func (o BatchOptions) current() bool {
 
 func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o BatchOptions, previewID string, prepare func() ([]Candidate, string)) {
 	s.inputRevision++
+	s.preparationInput, s.preparationEpoch = s.inputRevision, s.core.Epoch()
 	s.asyncMu.Lock()
 	if s.asyncCancel == nil {
 		s.asyncCancel = make(chan struct{})

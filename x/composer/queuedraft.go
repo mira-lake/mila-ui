@@ -136,12 +136,27 @@ func (s *State) hasFileStashFor(files *dropzone.State) bool {
 // replacement selection the host installed while attachments were hidden.
 func (s *State) currentFileSelection(files *dropzone.State) bool {
 	box := &s.tray.draftBox
-	return files != nil && box.fileSource.Value() == files && box.fileEpoch == files.Epoch()
+	if files == nil || box.fileSource.Value() != files {
+		return false
+	}
+	// An admitted single-file batch can advance the epoch while hidden,
+	// including just before an action and before the next frame.
+	if sel := s.orch.detachedSelection; sel != nil && files == s.orch.checkoutFileStash.files && s.orch.activeFiles == nil {
+		return sel.matches(files)
+	}
+	return box.fileEpoch == files.Epoch()
+}
+
+// The input and its delivery can both precede the first disabled frame.
+func (s *State) checkoutDelivery(files *dropzone.State) bool {
+	box := &s.tray.draftBox
+	return files != nil && files == s.orch.checkoutFileStash.files && box.fileSource.Value() == files &&
+		s.orch.detachedSelection == nil && dropzonecore.PreparedFrom(files, box.fileEpoch)
 }
 
 func (s *State) ownsDisabledFiles(files, prevActive *dropzone.State, wasDetached bool) bool {
 	// A stash can publish its temporary empty selection before returning its ID.
-	if files != nil && files == s.att.transferring && files.Version() == s.att.transferVersion {
+	if s.transferringSelection(files) || files == prevActive && s.checkoutDelivery(files) {
 		return true
 	}
 	return s.currentFileSelection(files) && (s.hasFileStashFor(files) ||
@@ -156,22 +171,26 @@ func (s *State) draftFiles() *dropzone.State {
 	// Enabled can change before the next binding pass. A hidden external
 	// source must still own the current selection at the point of use.
 	files := s.orch.mountedFiles
-	if s.currentFileSelection(files) || files != nil && files == s.orch.activeFiles && readers.PeekBool(s.mountedOptions.Attachments.Enabled) {
+	if s.currentFileSelection(files) || files != nil && files == s.orch.activeFiles && (readers.PeekBool(s.mountedOptions.Attachments.Enabled) || s.checkoutDelivery(files)) {
 		return files
 	}
 	return nil
 }
 
+func (s *State) transferringSelection(files *dropzone.State) bool {
+	return files != nil && s.att.transferring == files && dropzonecore.SelectionInputRevision(files) == s.att.transferInput
+}
+
 // Observe the transfer before host callbacks can change the selection or
 // publish validation feedback. Detached sources have no change callback.
 func (s *State) transferFileSelection(files *dropzone.State, transfer func()) {
-	version := files.Version()
+	input := dropzonecore.SelectionInputRevision(files)
 	s.att.transferring = files
-	s.att.transferVersion = version + 1
+	s.att.transferInput = input + 1
 	transfer()
 	if s.att.transferring == files {
 		s.att.transferring = nil
-		if files.Version() == version+1 && s.tray.draftBox.fileSource.Value() == files {
+		if dropzonecore.SelectionInputRevision(files) == input+1 && s.tray.draftBox.fileSource.Value() == files {
 			s.adoptTransferredSelection(files)
 		}
 	}
@@ -180,6 +199,9 @@ func (s *State) transferFileSelection(files *dropzone.State, transfer func()) {
 // A second replacement can arrive before the first frame of a restored draft.
 func (s *State) adoptTransferredSelection(files *dropzone.State) {
 	s.tray.draftBox.fileEpoch = files.Epoch()
+	if s.orch.checkoutFileStash.files == files && s.orch.detachedSelection != nil && s.orch.activeFiles == nil {
+		s.orch.detachedSelection = captureCheckoutSelection(files)
+	}
 	if files.Len() > 0 && len(s.att.pendingFileAnchors) == 0 {
 		s.att.knownFileIDs = fileIDs(files)
 		s.att.knownFilesSynced = true
@@ -398,16 +420,20 @@ func (b *composerBinding) trackCheckoutSource() {
 		if live := b.state.mountedOptions; live != nil && live != &b.o && live.Attachments.Files == files {
 			return
 		}
-		sel := &checkoutSelection{epoch: files.Epoch(), pending: files.PendingAsync()}
-		if sel.pending {
-			sel.inputRevision = dropzonecore.SelectionInputRevision(files)
-		}
-		files.ForEach(func(item dropzone.ItemSummary) bool {
-			sel.ids = append(sel.ids, item.ID)
-			return true
-		})
-		orch.detachedSelection = sel
+		orch.detachedSelection = captureCheckoutSelection(files)
 	})
+}
+
+func captureCheckoutSelection(files *dropzone.State) *checkoutSelection {
+	sel := &checkoutSelection{epoch: files.Epoch(), pending: files.PendingAsync()}
+	if sel.pending {
+		sel.inputRevision = dropzonecore.SelectionInputRevision(files)
+	}
+	files.ForEach(func(item dropzone.ItemSummary) bool {
+		sel.ids = append(sel.ids, item.ID)
+		return true
+	})
+	return sel
 }
 
 func (s *State) checkoutFilesAvailable() bool {
@@ -416,7 +442,9 @@ func (s *State) checkoutFilesAvailable() bool {
 	if owner == nil {
 		return live == nil || live == s.att.internalFiles
 	}
-	return owner == live && s.orch.detachedSelection == nil && !owner.Closed()
+	// draftFiles checked the snapshot for a hidden source. A visible
+	// source is usable only after bindCheckoutFiles accepted the rebind.
+	return owner == live && !owner.Closed() && (s.orch.detachedSelection == nil || s.orch.activeFiles == nil)
 }
 
 // Closing the owner destroys its selection and stashes. The queue entry
@@ -491,6 +519,11 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 
 func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
 	fileStash := s.orch.checkoutFileStash
+	// Preserve ownership across the handoff even if delivery and cancellation
+	// occurred before the first hidden frame.
+	if files := fileStash.files; files != nil && files == s.draftFiles() && s.tray.draftBox.fileSource.Value() == files {
+		s.tray.draftBox.fileEpoch = files.Epoch()
+	}
 	s.orch.detachedSelection = nil
 	s.orch.checkoutFileStash = draftFileStash{}
 	if stashed == nil {

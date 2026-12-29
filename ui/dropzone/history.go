@@ -7,6 +7,10 @@ import (
 
 func init() {
 	dropzonecore.SelectionInputRevision = func(source any) uint64 { return source.(*State).inputRevision }
+	dropzonecore.PreparedFrom = func(source any, epoch uint64) bool {
+		s := source.(*State)
+		return s.preparationInput != 0 && s.preparationInput == s.inputRevision && s.preparationEpoch == epoch
+	}
 	dropzonecore.CaptureHistoryItem = func(source any, id string) (dropzonecore.HistoryItem, bool) {
 		return source.(*State).core.HistoryItem(id)
 	}

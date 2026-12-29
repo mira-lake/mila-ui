@@ -55,13 +55,15 @@ type State struct {
 	revSig        *ui.Signal[uint64]
 
 	// Background file/image preparation queue draining onto the UI thread.
-	inputRevision uint64
-	asyncDraining bool // UI-thread only, including calls from host callbacks.
-	asyncMu       sync.Mutex
-	asyncCond     *sync.Cond
-	asyncInFlight int
-	asyncBatches  []*asyncPreparedBatch // Admission order, including batches still preparing.
-	asyncCancel   chan struct{}
+	inputRevision    uint64
+	preparationInput uint64
+	preparationEpoch uint64
+	asyncDraining    bool // UI-thread only, including calls from host callbacks.
+	asyncMu          sync.Mutex
+	asyncCond        *sync.Cond
+	asyncInFlight    int
+	asyncBatches     []*asyncPreparedBatch // Admission order, including batches still preparing.
+	asyncCancel      chan struct{}
 }
 
 func (s *State) ensureRev() *ui.Signal[uint64] {
