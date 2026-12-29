@@ -154,7 +154,7 @@ func borderedSurface(tok *theme.Tokens, disabled, readOnly bool) (bg, edge s.Col
 	if disabled || readOnly {
 		return tok.Disabled.Surface, tok.Disabled.Border
 	}
-	return tok.Surface.Inset, tok.Border.Control
+	return tok.FieldSurface(), tok.Border.Control
 }
 
 func applyBorderlessStyle(el ui.Element, tokens ui.Reader[*theme.Tokens], fillHeight bool) {

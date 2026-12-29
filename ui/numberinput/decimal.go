@@ -103,7 +103,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			dis := disabled.Get()
 			foc := focusWithinMemo.Get()
 			inv := invalidMemo.Get()
-			bg, edge := tok.Surface.Inset, tok.Border.Control
+			bg, edge := tok.FieldSurface(), tok.Border.Control
 			if dis {
 				bg, edge = tok.Disabled.Surface, tok.Disabled.Border
 			} else if foc {

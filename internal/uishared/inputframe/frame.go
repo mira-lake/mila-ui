@@ -90,7 +90,7 @@ func (state FieldState) Frame(frame ui.Element, notched bool, custom s.Color) Fi
 		}
 	default:
 		if !notched {
-			f.Background = tok.Surface.Inset
+			f.Background = tok.FieldSurface()
 		}
 	}
 

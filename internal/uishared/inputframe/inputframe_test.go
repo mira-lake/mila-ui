@@ -128,7 +128,7 @@ func TestFieldStateFrameAndHasNotch(t *testing.T) {
 	}
 	// Outlined resting vs notched.
 	f := makeState(Outlined).Frame(ui.Element{}, false, s.Color{})
-	if f.Background != tokLight.Surface.Inset || f.Edge != tokLight.Border.Control || f.HasNotch() {
+	if f.Background != tokLight.FieldSurface() || f.Edge != tokLight.Border.Control || f.HasNotch() {
 		t.Errorf("Outlined resting frame mismatch: %+v", f)
 	}
 	fn := makeState(Outlined).Frame(ui.Element{}, true, s.Color{})

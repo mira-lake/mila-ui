@@ -29,7 +29,7 @@ func (h *binding) control(frame ui.Element) {
 	frame.Style(s.Dynamic(func() s.Attr {
 		v := h.view.Get()
 		tok := tokens.Get()
-		edge, bg := tok.Border.Control, tok.Surface.Base
+		edge, bg := tok.Border.Control, themerecipe.EditableTriggerSurface(tok, tok.Surface.Base)
 		if v.readOnly {
 			bg = s.Transparent
 		}

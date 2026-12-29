@@ -397,7 +397,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 								if hasErr {
 									borderCol = tok.Focus.InvalidRing
 								}
-								attrs = append(attrs, s.Background(tok.Surface.Inset), s.BorderColor(borderCol))
+								attrs = append(attrs, s.Background(tok.FieldSurface()), s.BorderColor(borderCol))
 							} else {
 								borderCol := s.Transparent
 								if hasErr {
@@ -531,7 +531,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 										return
 									}
 									ptok := paintutil.PaintTokens(activeTok.Peek(), p.Theme())
-									mask := p.Theme().Resolve(ptok.Surface.Inset)
+									mask := p.Theme().Resolve(ptok.FieldSurface())
 									p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: w, H: h}, mask, 0)
 									p.Fill(ui.Rect{X: r.X + r.W - 1 - w, Y: r.Y + 1, W: w, H: h}, mask, 0)
 								})

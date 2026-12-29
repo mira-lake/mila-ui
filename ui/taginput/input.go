@@ -272,12 +272,18 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		// dynamic binding subscribes to kb.input.Focused() on its first run.
 		frame.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
+			dis := disabledMemo.Get()
+			ro := readOnlyMemo.Get()
 			attrs := []s.Attr{
 				tok.ControlStyle(),
 				s.Radius(tok.Radius.Control),
+				s.Disabled(s.Background(tok.Surface.Inset)),
+			}
+			if dis || ro {
+				attrs = append(attrs, s.Background(tok.Surface.Inset))
 			}
 			inv := invalidMemo.Get()
-			edFoc := kb.input != nil && kb.input.Valid() && kb.input.Focused() && !disabledMemo.Get()
+			edFoc := kb.input != nil && kb.input.Valid() && kb.input.Focused() && !dis
 			if inv {
 				attrs = append(attrs, s.BorderColor(tok.Focus.InvalidRing))
 			} else if edFoc {

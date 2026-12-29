@@ -307,7 +307,7 @@ func mountStyleFace(raw ui.Element, standardHeight bool) {
 			if disabled.Get() {
 				return tok.Disabled.Surface
 			}
-			return tok.Surface.Inset
+			return tok.FieldSurface()
 		}),
 		s.BorderWidth(theme.BorderWidthBase),
 		s.BorderColor(func() s.Color {

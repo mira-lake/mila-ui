@@ -182,7 +182,7 @@ func pickerField(
 				focused := frame.FocusWithin() && !disNow
 				hovered := frameHovered.Get() && !disNow
 
-				bg := tok.Surface.Inset
+				bg := tok.FieldSurface()
 				edge := tok.Border.Control
 				if !writable {
 					bg = tok.Disabled.Surface

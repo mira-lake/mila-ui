@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -119,7 +120,13 @@ func mountDateTrigger(
 					}
 					return dm.text
 				}).
-				Style(o.triggerStyle)
+				Style(o.triggerStyle, s.Dynamic(func() s.Attr {
+					if disSig.Get() || prop.ReadBool(o.readOnly) {
+						return s.Attr{}
+					}
+					tok := tokens.Get()
+					return s.Background(themerecipe.EditableTriggerSurface(tok, tok.Action.Secondary))
+				}))
 
 			anchorDis = paintutil.EffectiveDisabled(anchor)
 			disSentinel = paintutil.DisabledProbe(anchor)
