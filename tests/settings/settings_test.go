@@ -1527,3 +1527,28 @@ func TestUnpinScrollOverride(t *testing.T) {
 		t.Fatalf("calls=%d seen=%v final=%v", calls, seen, scroll.Y())
 	}
 }
+
+func TestUnpinAfterVeto(t *testing.T) {
+	pin := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		settings.PinnedStage(pin, settings.PinnedStageOptions{Scroll: scroll, ViewportHeight: 360, OnPinChange: func(bool) {
+			pin.Set(true)
+			scroll.ScrollTo(0, 250)
+		}}, func() { ui.Text("Preview") }, func() { ui.Box().Style(s.Height(900)) })
+	}, testkit.WithSize(640, 500), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	scroll.ScrollTo(0, 250)
+	h.SettleFrames(2)
+	h.MustClickRole(ui.RoleButton, "Unpin preview")
+	h.SettleFrames(3)
+	if !pin.Peek() || scroll.Y() != 250 {
+		t.Fatalf("after veto pinned=%v y=%v", pin.Peek(), scroll.Y())
+	}
+	pin.Set(false)
+	h.SettleFrames(3)
+	if scroll.Y() != 0 {
+		t.Fatalf("external unpin left preview above viewport at y=%v", scroll.Y())
+	}
+}

@@ -407,6 +407,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 				syncPin(next)
 				if o.OnPinChange != nil {
 					o.OnPinChange(next)
+					lastPin = pinned.Peek()
 				}
 			},
 			onMountPin: func(btn ui.Element) {
