@@ -739,6 +739,10 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 
 	doc := data.Document
 	kind := resolveDocumentKind(doc)
+	if doc.ready() && state.lastDocPath == doc.Path && (state.hasCodeSynced && state.codeSyncedKey != q.key ||
+		state.hasMDSynced && state.mdSyncedKey != q.key) {
+		state.leaveEditor(q, state.codeHandle, &state.Markdown)
+	}
 	// Resetting a forced source view can reparse the previous rich document.
 	// Detach it first so that the parked history remains at its saved version.
 	if state.reveal.forcedMarkdown && (doc == nil || doc.Path != state.reveal.path) {
@@ -762,9 +766,8 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.pathMenuOpen = false
 	}
 	showCode := doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs))
-	if doc.ready() && state.lastDocPath == doc.Path && (state.hasCodeSynced && (!showCode || state.codeSyncedKey.revision != doc.Revision) ||
-		state.hasMDSynced && state.mdSyncedKey.revision != doc.Revision) {
-		state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
+	if !showCode && state.hasCodeSynced {
+		state.leaveEditor(q, state.codeHandle, &state.Markdown)
 	}
 	syncFilesDocument(state, data.RootPath, doc, kind, showCode)
 	readOnly := readOnlyOpt || (data.Document != nil && data.Document.ReadOnly)

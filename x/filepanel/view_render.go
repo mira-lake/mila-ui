@@ -724,11 +724,13 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	state.scopeKey = o.ScopeKey
 	preserveDraft := ready && ui.Untrack(func() bool { return state.HasUnsavedChanges() })
 	state.save.reconcile(doc, &state.draft, preserveDraft, saveEditor{code: &state.Code, md: &state.Markdown, edits: &state.fileEdits})
+	if !ready {
+		state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
+	}
 	state.reveal.syncDocument(cmp.Or(o.ScopeKey, rootPath), doc, &state.Markdown)
 	if !ready {
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
 		state.waitForDocument()
-		state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
 		if state.previewKey.active {
 			state.ImageViewer.Dismiss()
 			state.previewKey = fileViewPreviewKey{}
