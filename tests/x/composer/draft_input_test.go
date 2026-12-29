@@ -139,3 +139,40 @@ func TestSelectionAfterShorteningDraft(t *testing.T) {
 		t.Fatalf("selection %d:%d outside edited draft", a, b)
 	}
 }
+
+func TestSelectionAfterReconciliation(t *testing.T) {
+	for _, mounted := range []bool{false, true} {
+		var f *completionInputTest
+		st := composer.NewState()
+		if mounted {
+			f = newCompletionInputTest(t)
+			st = &f.state
+		} else {
+			t.Cleanup(st.Close)
+		}
+		st.ReplaceDraft("long")
+		sn := st.AddPastedSnippet("payload")
+		checked := false
+		check := func() {
+			checked = true
+			if a, b := st.TextSelection(); a != 1 || b != 1 {
+				t.Errorf("mounted=%v: selection %d:%d outside %q", mounted, a, b, st.Text)
+			}
+		}
+		if mounted {
+			f.opts.Attachments.Enabled = prop.True
+			f.opts.Attachments.OnAttachmentsChange = check
+			st.InsertAttachmentAnchor(sn.ID, "paste", "", "[P]", "", -1, -1)
+			f.remount()
+			st.Text = "短"
+			f.publish()
+		} else {
+			st.Text = "短"
+			st.RemovePastedSnippet(sn.ID)
+			check()
+		}
+		if !checked {
+			t.Fatal("selection not checked")
+		}
+	}
+}

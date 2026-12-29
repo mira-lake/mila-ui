@@ -399,10 +399,13 @@ func (s *State) TextSelection() (start, end int) {
 	default:
 		start, end = s.ed.lastSelStart, s.ed.lastSelEnd
 	}
-	if s.Text != s.ed.lastText {
-		return clampRuneSelection(utf8.RuneCountInString(s.Text), start, end)
+	// The host may read the selection during reconciliation, before the
+	// native editor receives a shortened draft.
+	total := s.ed.cachedRuneLen
+	if !s.ed.cachedMetaValid || s.Text != s.ed.lastText {
+		total = utf8.RuneCountInString(s.Text)
 	}
-	return min(start, end), max(start, end)
+	return clampRuneSelection(total, start, end)
 }
 
 // AttachmentData returns a cloned copy of the in-memory bytes stored for the
