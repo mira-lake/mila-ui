@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	chartexamples "github.com/mira-lake/mila-ui/examples/chart"
+	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -130,6 +131,26 @@ func TestBarChartExamplesSmoke(t *testing.T) {
 				if model.Chart.SeriesVisible("grok") {
 					t.Fatalf("%s: clicking Grok toggle did not hide series", tc.name)
 				}
+				if !model.SetSeriesVisible("grok", true) {
+					t.Fatalf("%s: programmatic SetSeriesVisible failed", tc.name)
+				}
+				tt.Frame()
+				if err := tt.Click("Grok"); err != nil {
+					t.Fatalf("%s: re-click Grok toggle: %v", tc.name, err)
+				}
+				if model.Chart.SeriesVisible("grok") {
+					t.Fatalf("%s: external toggle desynced after SetSeriesVisible(true)", tc.name)
+				}
+				if err := model.Replace(chart.BarChartSnapshot{
+					Categories: []chart.BarChartCategory{{ID: "day-07", Label: "Mon"}},
+					Series:     []chart.BarChartSeries{{ID: "grok", Label: "Grok", Values: []float64{2000}}},
+				}); err != nil {
+					t.Fatalf("%s: Replace: %v", tc.name, err)
+				}
+				tt.Frame()
+				if !tt.HasText("2K") || tt.HasText("Antigravity") {
+					t.Fatalf("%s: external legend did not sync after Replace: texts=%v", tc.name, tt.Texts())
+				}
 			}
 		})
 	}
@@ -183,6 +204,18 @@ func TestPieChartExamplesSmoke(t *testing.T) {
 				}
 				if model.Selected.Peek() != "" || !tt.HasText("28 kToken") {
 					t.Fatal("details still filtered")
+				}
+				if err := model.Replace(chart.PieChartSnapshot{
+					Items: []chart.PieChartItem{
+						{ID: "model-0", Label: "Sol", Value: 84},
+						{ID: "model-1", Label: "Astra", Value: 28},
+					},
+				}); err != nil {
+					t.Fatalf("%s: Replace: %v", tc.name, err)
+				}
+				tt.Frame()
+				if !tt.HasText("84 kToken") || tt.HasText("42 kToken") {
+					t.Fatalf("%s: detail rows did not sync after Replace: texts=%v", tc.name, tt.Texts())
 				}
 			}
 		})

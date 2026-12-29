@@ -41,10 +41,6 @@ func NewSectionJumpModel(openLink func(string)) *SectionJumpModel {
 		Section24Requested: ui.NewSignal(false),
 	}
 	m.Reader.Native.OnLink = func(dest string) bool {
-		if dest == "#section-24" {
-			m.Section24Requested.Set(true)
-			return true
-		}
 		if strings.HasPrefix(dest, "#") {
 			m.Reader.ScrollToAnchor(dest)
 			return true
@@ -108,7 +104,7 @@ func MarkdownReader10(model *SourceModel, originalSource string) {
 // MarkdownReader11 demonstrates transparent fallbacks for images, raw HTML, math, and diagrams.
 //
 //mila:example MarkdownReader-11
-func MarkdownReader11(model *ReaderModel, source string, active bool) {
+func MarkdownReader11(model *ReaderModel, source string, active *ui.Signal[bool]) {
 	// Retain model.Reader on the owning model and call model.Reader.Reset() when clearing the view.
 	// Without LoadImage, images display their alt text with zero network fetches.
 	// Without Math or Code["mermaid"], formula and diagram sources stay readable.
@@ -123,16 +119,16 @@ func MarkdownReader11(model *ReaderModel, source string, active bool) {
 		Style:      codeblock.CodeStyleMila,
 		ColorMode:  codeblock.CodeColorAuto,
 		Streaming:  prop.False,
-		Paused:     prop.Flag(!active),
+		Paused:     func() bool { return active != nil && !active.Get() },
 	})
 }
 
 // MarkdownReader12 demonstrates long-document heading tracking and programmatic section navigation.
 //
 //mila:example MarkdownReader-12
-func MarkdownReader12(model *SectionJumpModel, source string, active bool) {
+func MarkdownReader12(model *SectionJumpModel, source string, active *ui.Signal[bool]) {
 	// Retain model.Reader (call Reset on retirement) and model.Section24Requested outside View.
-	// Route "#section-24" clicks on model.Reader.Native.OnLink to set Section24Requested.
+	// Route "#..." links to model.Reader.ScrollToAnchor and use Section24Requested for explicit button jumps.
 	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 			Title:         prop.Str("README.md"),
@@ -143,7 +139,7 @@ func MarkdownReader12(model *SectionJumpModel, source string, active bool) {
 			BodySize:      16,
 			Style:         codeblock.CodeStyleMila,
 			ColorMode:     codeblock.CodeColorAuto,
-			Paused:        prop.Flag(!active),
+			Paused:        func() bool { return active != nil && !active.Get() },
 		})
 		ui.Watch(func() string {
 			if !model.Section24Requested.Get() || model.Reader.Scroll().MaxY() <= 0 {
@@ -173,7 +169,7 @@ func MarkdownReader12(model *SectionJumpModel, source string, active bool) {
 // MarkdownReader13 demonstrates built-in literal in-document find with match navigation.
 //
 //mila:example MarkdownReader-13
-func MarkdownReader13(model *ReaderModel, source string, active bool) {
+func MarkdownReader13(model *ReaderModel, source string, active *ui.Signal[bool]) {
 	// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 		Title:      prop.Str("README.md"),
@@ -186,14 +182,14 @@ func MarkdownReader13(model *ReaderModel, source string, active bool) {
 		Style:      codeblock.CodeStyleMila,
 		ColorMode:  codeblock.CodeColorAuto,
 		Streaming:  prop.False,
-		Paused:     prop.Flag(!active),
+		Paused:     func() bool { return active != nil && !active.Get() },
 	})
 }
 
 // MarkdownReader14 demonstrates a conversation FocusRail tracking prose replies while skipping tool rows.
 //
 //mila:example MarkdownReader-14
-func MarkdownReader14(model *FocusRailModel, replySources [2]string, active bool, renderToolSummary func(string)) {
+func MarkdownReader14(model *FocusRailModel, replySources [2]string, active *ui.Signal[bool], renderToolSummary func(string)) {
 	// Outside View: retain one FocusRailState per conversation container and one
 	// markdown.State per reply; call Reset() on each when clearing the view.
 	replyOpts := markdown.ReaderOptions{
@@ -202,7 +198,7 @@ func MarkdownReader14(model *FocusRailModel, replySources [2]string, active bool
 		ColorMode:  codeblock.CodeColorAuto,
 		HideHeader: true,
 		CopyCode:   true,
-		Paused:     prop.Flag(!active),
+		Paused:     func() bool { return active != nil && !active.Get() },
 	}
 	markdown.FocusRail(&model.Rail, markdown.FocusRailOptions{
 		Height: 520,

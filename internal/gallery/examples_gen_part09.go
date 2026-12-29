@@ -4,6 +4,61 @@ package gallery
 
 func compiledGalleryExamplePart09(code string) (string, string, bool) {
 	switch code {
+	case "MarkdownReader-16":
+		return `// Outside View: retain model.Reader (call model.Reader.Reset() to clear transient mount state, not on hide),
+// initialize message.Source with the partial prefix (for example
+// "## In Progress\n\nThis is an **unfinished emphasis") and update message.Source
+// together with message.Done.Set(true) once the complete response arrives.
+markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
+	Title:      prop.Str("reply.md"),
+	Height:     200,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  func() bool { return !message.Done.Get() },
+	Paused:     func() bool { return active != nil && !active.Get() },
+})
+ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
+	case "MarkdownReader-17":
+		return `// Outside View: retain model.Reader through completion (call model.Reader.Reset() when clearing the view,
+// retirement, not temporary hide) so active text selection stays stable as host chunks append.
+markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
+	Title:      prop.Str("reply.md"),
+	Height:     300,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  func() bool { return !message.Done.Get() },
+	Paused:     func() bool { return active != nil && !active.Get() },
+})
+ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
+	case "MarkdownReader-18":
+		return `// Outside View: retain model.Readers[i] with ShareSelection = true per message,
+// and call Reset() on each reader when clearing the view.
+ui.Column().Style(style.Height(380)).Selectable().Children(func() {
+	ids := []string{messages[0].ID, messages[1].ID, messages[2].ID}
+	ui.List(ids, func(id string) string { return id }, func(id string, row ui.ListRow) {
+		tokens := theme.TokensOf()
+		ui.Effect(func() { row.Element().FocusRingOffset(-tokens.Get().Focus.Width) })
+		i := slices.Index(ids, id)
+		m := &messages[i]
+		ui.Column().Style(style.Width(style.Fill), style.Padding(16, 0)).Children(func() {
+			markdown.Reader(&model.Readers[i], m.Source, markdown.ReaderOptions{
+				BodySize:   16,
+				Streaming:  func() bool { return !m.Done.Get() },
+				Paused:     func() bool { return active != nil && !active.Get() },
+				HideHeader: true,
+			})
+		})
+	}).FollowEnd().FollowAnimation(ui.Smooth).Style(style.Grow(1))
+})
+// Native following pauses while the reader scrolls above the end.`, "examples/markdown/stream.go", true
 	case "Menu-01":
 		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
 groups := []menu.MenuGroup{{
@@ -648,6 +703,7 @@ messagenav.Navigator(&model.Nav, anchors, messagenav.NavigatorOptions{
 		ActiveID:   model.ReadingAnchor.Get,
 		OnNavigate: locateOriginalAnchor,
 	},
+	Prefs:      model.Prefs,
 	TotalTurns: func() int { return len(anchors) },
 	SavedTurns: func() int { return len(anchors) },
 	OnRefresh:  refreshIndex,
@@ -815,72 +871,6 @@ button.Button("Show action notice", button.Options{}).OnClick(func() {
 		Duration:    -1,
 		Action:      "Open file",
 		OnAction:    openExportedFile,
-	})
-})`, "examples/notification/notification.go", true
-	case "Notification-04":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.ViewportOptions{})
-
-button.Button("Start export", button.Options{}).Key("start").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:          "export",
-		Title:       "Preparing session transcript",
-		Description: "Retained while the archive is prepared; updates in place when ready.",
-		Tone:        notification.Info,
-		Duration:    -1,
-	})
-})
-// When the host receives the actual result, update the same ID:
-button.Button("Mark ready", button.Options{}).Key("finish").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:           "export",
-		Title:        "Session transcript ready",
-		Description:  "Updated in place under the same ID with a fresh countdown.",
-		Tone:         notification.Success,
-		ShowProgress: true,
-	})
-})`, "examples/notification/notification.go", true
-	case "Notification-05":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.ViewportOptions{})
-
-button.Button("Show stack", button.Options{}).Key("stack").OnClick(func() {
-	for i := 1; i <= 4; i++ {
-		notices.Show(notification.Notice{
-			ID:          fmt.Sprintf("notice-%d", i),
-			Title:       fmt.Sprintf("Notification %d", i),
-			Description: "Up to three notices stay visible; a fourth dismisses the oldest.",
-			Tone:        notification.Info,
-			Duration:    8 * time.Second,
-		})
-	}
-})
-// Oldest is dismissed when a fourth arrives. To dismiss this stack:
-button.Button("Dismiss all", button.Options{}).Key("clear").OnClick(notices.DismissAll)`, "examples/notification/notification.go", true
-	case "Notification-06":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.ViewportOptions{})
-
-button.Button("Pause on hover", button.Options{}).Key("pause").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:           "countdown-pause",
-		Title:        "Pause on hover",
-		Description:  "Closes after 8 seconds. Hovering the stack pauses both timer and progress line.",
-		Tone:         notification.Info,
-		Duration:     8 * time.Second,
-		ShowProgress: true,
-	})
-})
-// The second button keeps counting while hovered; keyboard focus pauses either notice.
-button.Button("Continue on hover", button.Options{}).Key("continue").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:             "countdown-continue",
-		Title:          "Continue on hover",
-		Description:    "Closes after 8 seconds. Continues counting on pointer hover; pauses on keyboard focus.",
-		Tone:           notification.Info,
-		Duration:       8 * time.Second,
-		ShowProgress:   true,
-		NoPauseOnHover: true,
 	})
 })`, "examples/notification/notification.go", true
 	}

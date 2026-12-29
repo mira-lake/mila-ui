@@ -41,18 +41,30 @@ func TestActivityTerrainExamplesSmoke(t *testing.T) {
 	tokenHours := sampleHours(1200)
 
 	t.Run("ActivityTerrain-01", func(t *testing.T) {
+		days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+		byMetric := map[string][]terrain.TerrainHour{
+			"Sessions": {{ID: "sessions-mon-00", Day: 0, Hour: 0, Value: 120}},
+			"Deploys":  {{ID: "deploys-mon-00", Day: 0, Hour: 0, Value: 3}},
+		}
 		model := &terrainexamples.Model{Unit: ui.NewSignal("Sessions")}
+		selected := ui.NewSignal("Sessions")
 		opened := ""
 		drawMetricChoices := func() {
-			segmented.Segmented(model.Unit, []segmented.SegmentOption{
+			segmented.Segmented(selected, []segmented.SegmentOption{
 				{ID: "Sessions", Label: "Sessions"},
 				{ID: "Deploys", Label: "Deploys"},
-			}, segmented.Options{Label: prop.Str("Metric"), Size: button.Small})
+			}, segmented.Options{
+				Label: prop.Str("Metric"),
+				Size:  button.Small,
+				OnChange: func(unit string) {
+					_ = model.PublishMetric(unit, days, byMetric[unit])
+				},
+			})
 		}
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
-				terrainexamples.ActivityTerrain01(model, hours, formatQuantity, drawMetricChoices, func(id string) { opened = id })
+				terrainexamples.ActivityTerrain01(model, byMetric["Sessions"], formatQuantity, drawMetricChoices, func(id string) { opened = id })
 			})
 		}, 960, 760)
 		defer tt.Close()
@@ -68,10 +80,16 @@ func TestActivityTerrainExamplesSmoke(t *testing.T) {
 		if err := tt.Click("Deploys"); err != nil {
 			t.Fatalf("click metric choice: %v", err)
 		}
-		if model.Unit.Peek() != "Deploys" {
-			t.Fatalf("unit = %q, want Deploys", model.Unit.Peek())
+		tt.Frame()
+		if model.Unit.Peek() != "Deploys" || model.Chart.Summary().Total != 3 {
+			t.Fatalf("unit=%q total=%v, want Deploys / 3", model.Unit.Peek(), model.Chart.Summary().Total)
 		}
-		_ = opened
+		if err := tt.Click("Mon 00:00 · 3 Deploys"); err != nil {
+			t.Fatalf("click updated peak: %v", err)
+		}
+		if opened != "deploys-mon-00" {
+			t.Fatalf("opened = %q, want deploys-mon-00", opened)
+		}
 	})
 
 	cases := []struct {
@@ -108,4 +126,38 @@ func TestActivityTerrainExamplesSmoke(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("ActivityTerrain-04_LoadingAndErrorBlockSelect", func(t *testing.T) {
+		loading := ui.NewSignal(false)
+		errText := ui.NewSignal("")
+		opened := ""
+		model := &terrainexamples.Model{
+			Loading: loading.Get,
+			Error:   errText.Get,
+		}
+		oneHour := []terrain.TerrainHour{{ID: "mon-00", Day: 0, Hour: 0, Value: 10}}
+		tt := ui.NewTester(func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
+				terrainexamples.ActivityTerrain04(model, oneHour, formatQuantity, func(id string) { opened = id })
+			})
+		}, 960, 760)
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		loading.Set(true)
+		tt.Frame()
+		_ = tt.Click("Mon 00:00 · 10 Sessions")
+		if opened != "" {
+			t.Fatalf("loading state allowed selecting %q", opened)
+		}
+		loading.Set(false)
+		errText.Set("Refresh failed")
+		tt.Frame()
+		_ = tt.Click("Mon 00:00 · 10 Sessions")
+		if opened != "" {
+			t.Fatalf("error state allowed selecting %q", opened)
+		}
+	})
 }

@@ -4,6 +4,94 @@ package gallery
 
 func compiledGalleryExamplePart11(code string) (string, string, bool) {
 	switch code {
+	case "Recorder-02":
+		return `// Keep utility controls and Send outside the recording area's bounds.
+toolbar := ui.Row().Style(
+	style.Width(style.Fill), style.MinWidth(0), style.Height(48),
+	style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12),
+	style.Background(style.Palette.Surface),
+)
+toolbarSize := toolbar.Size()
+toolbar.Children(func() {
+	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
+		button.IconButton("Add tool (example)", icons.Plus(), button.Style{
+			Variant: button.Quiet,
+		}).Style(style.Size(32), style.Radius(16))
+		ui.Show(func() bool { return toolbarSize.Get().Width >= 400 }, func() {
+			button.Button("Model ▾", button.Options{Style: button.Style{Variant: button.Quiet}})
+		})
+	})
+	area := ui.Row().Style(
+		style.Grow(1), style.MinWidth(120), style.Height(40),
+		style.Justify(style.End), style.Align(style.Center),
+	)
+	areaSize := area.Size()
+	area.Children(func() {
+		// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
+		recorder.Recorder(recorder.Options{
+			Phase:       model.Phase.Get,
+			Elapsed:     model.Elapsed.Get,
+			Samples:     model.Samples.Get,
+			Expansion:   recorder.SlideAuto,
+			SlideBounds: func() ui.Rect { areaSize.Get(); return area.Bounds() },
+			Appearance:  recorder.Outline,
+			OnStart:     startCapture,
+			OnConfirm:   finishCapture,
+			OnCancel:    cancelCapture,
+		})
+	})
+	button.IconButton("Send button (example)", icons.ArrowUp(), button.Style{
+		Variant: button.Neutral,
+	}).Style(style.Size(40))
+})`, "examples/recorder/recorder.go", true
+	case "Recorder-03":
+		return `// Keep model.Phase and model.Elapsed in the host model per object/window.
+// InPlace keeps a fixed square slot beside Send.
+ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+	recorder.Recorder(recorder.Options{
+		Expansion:  recorder.InPlace,
+		Size:       recorder.SizeSmall,
+		Appearance: recorder.Quiet,
+		Phase:      model.Phase.Get,
+		Elapsed:    model.Elapsed.Get,
+		OnStart:    startCapture,
+		OnConfirm:  finishCapture,
+		OnCancel:   cancelCapture,
+	})
+	sendbutton.Button(sendbutton.Options{
+		Status: func() sendbutton.Status { return sendbutton.Idle },
+		Size:   button.Small,
+		Shape:  sendbutton.Round,
+		OnSend: sendMessage,
+	})
+})`, "examples/recorder/recorder.go", true
+	case "RelativeTime-01":
+		return `// Keep the original event timestamp and update now (*ui.Signal[time.Time]) only while visible.
+timer.RelativeTime(
+	func() time.Time { return event },
+	now.Get,
+	timer.RelativeTimeOptions{},
+)`, "examples/readouts/readouts.go", true
+	case "RelativeTime-02":
+		return `// Keep the original boundary event and update now (*ui.Signal[time.Time]) only while visible.
+ui.Row().Style(style.Gap(theme.SpaceControl)).Children(func() {
+	for _, delta := range []time.Duration{time.Second, 0, -time.Second} {
+		timer.RelativeTime(
+			func() time.Time { return event.Add(delta) },
+			now.Get,
+			timer.RelativeTimeOptions{},
+		).Key(delta)
+	}
+})`, "examples/readouts/readouts.go", true
+	case "ReorderList-01":
+		return `// Retain model.List (reorderlist.State) and initialize model.Items with
+// ui.NewSignalFunc([]reorderlist.Item{...}, nil) on the owning model.
+reorderlist.List(&model.List, model.Items, reorderlist.Options{
+	Label: prop.Str("Model routing priority"),
+	OnReorder: func(mv reorderlist.Move) {
+		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), mv.From, mv.To))
+	},
+}).Style(style.MaxWidth(560))`, "examples/reorderablelist/reorderablelist.go", true
 	case "ReorderList-02":
 		return `// Retain model.List (reorderlist.State) and model.Entries (*ui.Signal[[]CommandEntry])
 // on the owning model with stable command IDs.
@@ -635,9 +723,9 @@ theme.WithReducedMotion(model.ReduceMotion, func() {
 	}).Key("send-interactive")
 })
 
-// Shape and size options
+// Shape and size options sharing the host request status
 sendbutton.Button(sendbutton.Options{
-	Status: func() sendbutton.Status { return sendbutton.Idle },
+	Status: model.Status.Get,
 	Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
 	Size:   button.Large,     // Small, Medium or Large
 	Shape:  sendbutton.Round, // or sendbutton.Square
@@ -798,101 +886,6 @@ ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		Muted:       prop.False,
 	})
 })`, "examples/shortcut/shortcut.go", true
-	case "ShortcutRecorder-01":
-		return `// Retain model.Chord (ui.NewSignal(shortcut.MustParseChord("Ctrl+K"))) and model.RecorderState
-// on the owning model, and call model.RecorderState.Reset() to detach active capture.
-shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
-	BindingID:      prop.Str("command.palette"),
-	Label:          prop.Str("Command Palette: Toggle"),
-	Platform:       shortcut.PlatformAuto,
-	Clearable:      true,
-	HasReset:       prop.True,
-	ResetValue:     func() shortcut.Chord { return shortcut.NewChord(ui.Cmd, ui.KeyK) },
-	AllowSingleKey: false,
-	OnChange:       host.ApplyShortcutChange,
-})`, "examples/shortcut/shortcut.go", true
-	case "ShortcutRecorder-02":
-		return `// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
-// Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
-// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
-// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
-// row.Chord and the shared binding index are signals.
-bindingIndex := host.BindingIndex()
-for i := range rows {
-	row := &rows[i]
-	state := host.RecorderState(row.ID)
-	opts := shortcut.RecorderOptions{
-		BindingID:          prop.Str(row.ID),
-		Scope:              prop.Str(row.Scope),
-		Label:              prop.Str(row.Title),
-		Platform:           shortcut.PlatformAuto,
-		Compact:            true,
-		AutoHideActions:    true,
-		HideConflictBanner: true,
-		Clearable:          true,
-		HasReset:           prop.True,
-		ResetValue:         func() shortcut.Chord { return row.Default },
-		BindingIndex:       bindingIndex.Get,
-		OnChange:           host.ResolveScopedChange,
-	}
-	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
-			ui.Text(row.Title)
-			shortcut.Recorder(row.Chord, state, opts)
-		})
-		ui.Show(state.HasConflict, func() {
-			shortcut.ConflictBanner(row.Chord, state, opts)
-		})
-	})
-}`, "examples/shortcut/shortcut.go", true
-	case "ShortcutRecorder-03":
-		return `// Fit against the parent content width. Allow long chords to move to a second line.
-// Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
-// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
-// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
-// row.Chord and the shared binding index are signals.
-bindingIndex := host.BindingIndex()
-for i := range rows {
-	row := &rows[i]
-	state := host.RecorderState(row.ID)
-	opts := shortcut.RecorderOptions{
-		BindingID:          prop.Str(row.ID),
-		Scope:              prop.Str(row.Scope),
-		Label:              prop.Str(row.Title),
-		Platform:           shortcut.PlatformAuto,
-		Size:               theme.ControlSmall,
-		Compact:            true,
-		AutoHideActions:    true,
-		HideConflictBanner: true,
-		Clearable:          true,
-		HasReset:           prop.True,
-		ResetValue:         func() shortcut.Chord { return row.Default },
-		BindingIndex:       bindingIndex.Get,
-		OnChange:           host.ResolveScopedChange,
-	}
-	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(6), style.Padding(5, 12)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(10), style.GapY(4)).Children(func() {
-			ui.Row().Style(style.Basis(116), style.Grow(1), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(8), style.GapY(3)).Children(func() {
-				ui.Text(row.Title).Style(
-					style.FontSize(13), style.FontWeight(500), style.SingleLine(true),
-					style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(style.Percent(100)),
-				).Tooltip(row.Title)
-				ui.Show(func() bool { return row.Scope != "Always" || parentWidth.Get() > 330 }, func() {
-					tokens := theme.TokensOf()
-					ui.Text(row.Scope).Style(
-						style.Font(func() string { return tokens.Get().Typography.MonoFont }),
-						style.FontSize(11), style.SingleLine(true), style.Ellipsis("…"),
-						style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.NoShrink(true),
-					)
-				})
-			})
-			shortcut.Recorder(row.Chord, state, opts).Style(style.MarginStart(style.AutoMargin))
-		})
-		ui.Show(state.HasConflict, func() {
-			shortcut.ConflictBanner(row.Chord, state, opts)
-		})
-	})
-}`, "examples/shortcut/shortcut.go", true
 	}
 	return "", "", false
 }

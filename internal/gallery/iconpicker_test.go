@@ -57,8 +57,9 @@ func TestIconPickerLocalizedCatalogAndSource(t *testing.T) {
 			}
 			for _, want := range []string{
 				"iconpicker.Picker(model.Icon, &model.Picker",
-				"Catalog:   func() *iconpicker.Catalog { return model.Catalog }",
-				`Label:     prop.Str("Project icon")`,
+				"Catalog:",
+				"model.Catalog.Get()",
+				`Label: prop.Str("Project icon")`,
 			} {
 				if !strings.Contains(code, want) {
 					t.Fatalf("IconPicker-01 %s source missing %q:\n%s", locale, want, code)

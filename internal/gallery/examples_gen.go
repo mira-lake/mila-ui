@@ -10,29 +10,29 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart02(code)
 	case code <= "ColorPicker-01":
 		return compiledGalleryExamplePart03(code)
-	case code <= "Descriptions-09":
+	case code <= "Descriptions-08":
 		return compiledGalleryExamplePart04(code)
-	case code <= "DiffViewer-13":
+	case code <= "DiffViewer-11":
 		return compiledGalleryExamplePart05(code)
-	case code <= "FileTree-05":
+	case code <= "FileTree-03":
 		return compiledGalleryExamplePart06(code)
-	case code <= "InputGroup-02":
+	case code <= "Input-09":
 		return compiledGalleryExamplePart07(code)
-	case code <= "MarkdownReader-18":
+	case code <= "MarkdownReader-15":
 		return compiledGalleryExamplePart08(code)
-	case code <= "Notification-06":
+	case code <= "Notification-03":
 		return compiledGalleryExamplePart09(code)
-	case code <= "ReorderList-01":
+	case code <= "Recorder-01":
 		return compiledGalleryExamplePart10(code)
-	case code <= "ShortcutRecorder-03":
+	case code <= "ShortcutKeys-01":
 		return compiledGalleryExamplePart11(code)
-	case code <= "Skeleton-07":
+	case code <= "Skeleton-01":
 		return compiledGalleryExamplePart12(code)
 	case code <= "Table-01":
 		return compiledGalleryExamplePart13(code)
-	case code <= "TextDiff-06":
+	case code <= "TextDiff-05":
 		return compiledGalleryExamplePart14(code)
-	case code <= "WorkspaceTree-02":
+	case code <= "WorkspaceTree-01":
 		return compiledGalleryExamplePart15(code)
 	case code <= "WorktreeActionMenu-01":
 		return compiledGalleryExamplePart16(code)

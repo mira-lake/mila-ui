@@ -539,9 +539,10 @@ codeblock.CodeBlock(state, source, codeblock.Options{
 	case "CodeBlock-08":
 		return `// Retain state (*codeblock.State) and update source (*ui.Signal[string]) as new snapshots arrive.
 codeblock.CodeBlock(state, source.Get, codeblock.Options{
-	Title:    prop.Str("greet.go"),
-	Language: prop.Str("go"),
-	Copy:     true,
+	Title:        prop.Str("greet.go"),
+	Language:     prop.Str("go"),
+	Copy:         true,
+	FollowOutput: prop.True,
 })`, "examples/codeblock/advanced.go", true
 	case "CodeBlock-09":
 		return `// Retain state (*codeblock.State) with state.SetLineNumbers(true); build large source outside View.

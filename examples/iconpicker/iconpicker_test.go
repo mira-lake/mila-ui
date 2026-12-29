@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	iconpickerexamples "github.com/mira-lake/mila-ui/examples/iconpicker"
+	"github.com/mira-lake/mila-ui/ui/iconpicker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -14,7 +15,7 @@ func TestIconPicker01Smoke(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	cat := iconpickerexamples.LocalizedCatalog(map[string]string{"files": "Files"})
 	model := &iconpickerexamples.Model{
-		Catalog: cat,
+		Catalog: ui.NewSignal(cat),
 		Icon:    ui.NewSignal("folder"),
 	}
 	tt := ui.NewTester(func() {
@@ -39,5 +40,27 @@ func TestIconPicker01Smoke(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if model.Icon.Peek() == "folder" || model.Picker.Open.Peek() {
 		t.Fatalf("keyboard selection failed: icon=%q open=%v", model.Icon.Peek(), model.Picker.Open.Peek())
+	}
+
+	// Replacing Catalog while the popup is open removes entries not in the new catalog.
+	model.Icon.Set("folder")
+	tt.Frame()
+	trigger, ok = tt.AccessByRole(ui.RolePopUpButton, "Project icon")
+	if !ok {
+		t.Fatal("missing trigger for catalog replacement")
+	}
+	tt.ClickAt(trigger.Bounds.Center())
+	tt.Type("accessibility")
+	tt.Frame()
+	nextCat, err := iconpicker.NewCatalog([]iconpicker.Entry{{Name: "folder"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.Catalog.Set(nextCat)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if model.Icon.Peek() == "accessibility" {
+		t.Fatalf("stale catalog entry selected after Catalog.Set: %q", model.Icon.Peek())
 	}
 }

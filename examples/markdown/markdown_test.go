@@ -17,7 +17,7 @@ func TestMarkdownReaderStandardExamplesSmoke(t *testing.T) {
 		name   string
 		source string
 		want   string
-		mount  func(*markdownexamples.ReaderModel, string, bool)
+		mount  func(*markdownexamples.ReaderModel, string, *ui.Signal[bool])
 	}{
 		{"MarkdownReader-01", "# Reading Cadence\n\nClear hierarchy and generous whitespace.\n", "Reading Cadence", markdownexamples.MarkdownReader01},
 		{"MarkdownReader-02", "# Inline\n\n**Strong**, *italic*, and `code()`.\n", "Inline", markdownexamples.MarkdownReader02},
@@ -39,10 +39,11 @@ func TestMarkdownReaderStandardExamplesSmoke(t *testing.T) {
 			model := markdownexamples.NewAnchorReaderModel(func(string) {})
 			defer model.Close()
 
+			active := ui.NewSignal(true)
 			tt := ui.NewTester(func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Children(func() {
-					tc.mount(model, tc.source, true)
+					tc.mount(model, tc.source, active)
 				})
 			}, 960, 640)
 			defer tt.Close()
@@ -94,10 +95,11 @@ func TestMarkdownReaderAdvancedExamplesSmoke(t *testing.T) {
 		}
 		doc := b.String()
 
+		active := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(720), style.Height(560), style.Padding(theme.SpaceGroup)).Children(func() {
-				markdownexamples.MarkdownReader12(model, doc, true)
+				markdownexamples.MarkdownReader12(model, doc, active)
 			})
 		}, 960, 640)
 		defer tt.Close()
@@ -112,6 +114,61 @@ func TestMarkdownReaderAdvancedExamplesSmoke(t *testing.T) {
 		if model.Reader.Scroll().Y() <= 0 {
 			t.Fatal("MarkdownReader-12 did not scroll toward Section 24")
 		}
+
+		// Verify #section-24 links route to native anchor scrolling even with punctuation/case differences.
+		punctModel := markdownexamples.NewSectionJumpModel(func(string) {})
+		defer punctModel.Close()
+		punctDoc := "[Jump](#section-24)\n\n" + strings.Repeat("Some text here.\n\n", 22) + "## Section 24!\n\n" + strings.Repeat("body\n\n", 12)
+		tt2 := ui.NewTester(func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(720), style.Height(560), style.Padding(theme.SpaceGroup)).Children(func() {
+				markdownexamples.MarkdownReader12(punctModel, punctDoc, ui.NewSignal(true))
+			})
+		}, 960, 640)
+		defer tt2.Close()
+		tt2.SetPreferences(ui.Preferences{ReduceMotion: true})
+		tt2.SetLocale("en")
+		tt2.Frame()
+		link, ok := tt2.Find("Jump")
+		if !ok {
+			t.Fatal("missing Jump link")
+		}
+		tt2.ClickAt(ui.Point{X: link.X + 4, Y: link.Center().Y})
+		tt2.Advance(time.Second)
+		if punctModel.Reader.Scroll().Y() <= 0 || punctModel.Section24Requested.Peek() {
+			t.Fatalf("anchor #section-24 did not scroll natively: y=%v requested=%v", punctModel.Reader.Scroll().Y(), punctModel.Section24Requested.Peek())
+		}
+	})
+
+	t.Run("MarkdownReader-13_UnhideEnablesFind", func(t *testing.T) {
+		ui.TakeTurn(t)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		model := markdownexamples.NewAnchorReaderModel(func(string) {})
+		defer model.Close()
+		active := ui.NewSignal(false)
+
+		tt := ui.NewTester(func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Hidden(func() bool {
+				return !active.Get()
+			}).Children(func() {
+				markdownexamples.MarkdownReader13(model, "# Hello World\n\nFind target text.", active)
+			})
+		}, 960, 640)
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		active.Set(true)
+		tt.Frame()
+		if err := tt.Click("Find in document"); err != nil {
+			t.Fatalf("open find after unhide: %v", err)
+		}
+		tt.Type("Hello")
+		tt.Frame()
+		if !model.Reader.FindOpen() || model.Reader.FindCount() == 0 {
+			t.Fatalf("find remained unavailable after unhide: open=%v count=%d", model.Reader.FindOpen(), model.Reader.FindCount())
+		}
 	})
 
 	t.Run("MarkdownReader-14", func(t *testing.T) {
@@ -124,10 +181,11 @@ func TestMarkdownReaderAdvancedExamplesSmoke(t *testing.T) {
 			"## Second Reply\n\nApplied bounded cache and verified p99 recovery.\n",
 		}
 
+		active := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Children(func() {
-				markdownexamples.MarkdownReader14(&model, replies, true, func(summary string) {
+				markdownexamples.MarkdownReader14(&model, replies, active, func(summary string) {
 					ui.Text(summary)
 				})
 			})
@@ -147,7 +205,7 @@ func TestMarkdownStreamExamplesSmoke(t *testing.T) {
 		name    string
 		initial string
 		final   string
-		mount   func(*markdownexamples.StreamModel, *markdownexamples.StreamMessage, bool, func())
+		mount   func(*markdownexamples.StreamModel, *markdownexamples.StreamMessage, *ui.Signal[bool], func())
 	}{
 		{
 			name:    "MarkdownReader-15",
@@ -179,10 +237,11 @@ func TestMarkdownStreamExamplesSmoke(t *testing.T) {
 				Done:   ui.NewSignal(false),
 			}
 
+			active := ui.NewSignal(true)
 			tt := ui.NewTester(func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Children(func() {
-					tc.mount(model, msg, true, func() {
+					tc.mount(model, msg, active, func() {
 						ui.Text("Delivered")
 					})
 				})
@@ -213,10 +272,11 @@ func TestMarkdownStreamExamplesSmoke(t *testing.T) {
 			{ID: "reply", Source: ui.NewSignal("**Reply**\n\nStreaming into the shared list."), Done: ui.NewSignal(false)},
 		}
 
+		active := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(520), style.Padding(theme.SpaceGroup)).Children(func() {
-				markdownexamples.MarkdownStream04(model, &msgs, true)
+				markdownexamples.MarkdownStream04(model, &msgs, active)
 			})
 		}, 960, 640)
 		defer tt.Close()

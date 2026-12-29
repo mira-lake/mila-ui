@@ -4,6 +4,60 @@ package gallery
 
 func compiledGalleryExamplePart08(code string) (string, string, bool) {
 	switch code {
+	case "InputGroup-01":
+		return `// Initialize model.Area and model.Phone on the owning model.
+input.Group(prop.Str("Phone number"), []input.InputSegment{
+	{
+		ID:    "area",
+		Value: model.Area,
+		Width: 88,
+		Options: input.Options{
+			Label:       prop.Str("Area code"),
+			Placeholder: prop.Str("Area code"),
+		},
+	},
+	{
+		ID:    "phone",
+		Value: model.Phone,
+		Options: input.Options{
+			Label:       prop.Str("Phone number"),
+			Placeholder: prop.Str("Phone number"),
+		},
+	},
+})`, "examples/input/groups.go", true
+	case "InputGroup-02":
+		return `// Input with text button
+input.ActionInput(model.TextValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Text to submit"),
+		Placeholder: prop.Str("Enter text"),
+	},
+	Action:  prop.Str("Submit"),
+	Variant: button.Primary,
+	Busy:    model.TextBusy.Get,
+	OnSubmit: func(text string) {
+		model.TextSubmitted.Set(text)
+	},
+})
+ui.Text(model.TextSubmitted).Role(ui.RoleStatus)
+
+// Protocol prefix and search button
+input.ActionInput(model.HostValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Website address (without protocol)"),
+		Placeholder: prop.Str("example.com"),
+		Prefix:      prop.Str("https://"),
+	},
+	Action:   prop.Str("Search"),
+	Variant:  button.Neutral,
+	Icon:     icons.Search,
+	IconOnly: true,
+	Busy:     model.HostBusy.Get,
+	OnSubmit: func(text string) {
+		model.HostSubmitted.Set(text)
+	},
+})
+ui.Text(model.HostSubmitted).Role(ui.RoleStatus)`, "examples/input/groups.go", true
 	case "InputGroup-03":
 		return `// Initialize model.Province with choices[0] and model.Address on the owning model.
 choices := []string{"Zhejiang", "Jiangsu", "Shanghai"}
@@ -581,7 +635,7 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-02":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
@@ -595,7 +649,7 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-03":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
@@ -609,7 +663,7 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-04":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
@@ -623,7 +677,7 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-05":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
@@ -637,7 +691,7 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-06":
 		return `// Outside View: retain model.Reader, route "#..." destinations to model.Reader.ScrollToAnchor,
@@ -652,7 +706,7 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-07":
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
@@ -666,7 +720,7 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-08":
 		return `// Outside View: retain model.Reader (markdown.State) and call model.Reader.Reset() when
@@ -681,7 +735,7 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-09":
 		return `// Outside View: retain model.Reader and call model.Reader.Reset() when clearing the view
@@ -696,7 +750,7 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-10":
 		return `// Retain model.Reader (call Reset on retirement), model.SourceScroll = ui.NewScrollState(),
@@ -739,11 +793,11 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/advanced.go", true
 	case "MarkdownReader-12":
 		return `// Retain model.Reader (call Reset on retirement) and model.Section24Requested outside View.
-// Route "#section-24" clicks on model.Reader.Native.OnLink to set Section24Requested.
+// Route "#..." links to model.Reader.ScrollToAnchor and use Section24Requested for explicit button jumps.
 ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 	markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 		Title:         prop.Str("README.md"),
@@ -754,7 +808,7 @@ ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Childre
 		BodySize:      16,
 		Style:         codeblock.CodeStyleMila,
 		ColorMode:     codeblock.CodeColorAuto,
-		Paused:        prop.Flag(!active),
+		Paused:        func() bool { return active != nil && !active.Get() },
 	})
 	ui.Watch(func() string {
 		if !model.Section24Requested.Get() || model.Reader.Scroll().MaxY() <= 0 {
@@ -792,7 +846,7 @@ markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })`, "examples/markdown/advanced.go", true
 	case "MarkdownReader-14":
 		return `// Outside View: retain one FocusRailState per conversation container and one
@@ -803,7 +857,7 @@ replyOpts := markdown.ReaderOptions{
 	ColorMode:  codeblock.CodeColorAuto,
 	HideHeader: true,
 	CopyCode:   true,
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 }
 markdown.FocusRail(&model.Rail, markdown.FocusRailOptions{
 	Height: 520,
@@ -833,64 +887,9 @@ markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
 	Style:      codeblock.CodeStyleMila,
 	ColorMode:  codeblock.CodeColorAuto,
 	Streaming:  func() bool { return !message.Done.Get() },
-	Paused:     prop.Flag(!active),
+	Paused:     func() bool { return active != nil && !active.Get() },
 })
 ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
-	case "MarkdownReader-16":
-		return `// Outside View: retain model.Reader (call model.Reader.Reset() to clear transient mount state, not on hide),
-// initialize message.Source with the partial prefix (for example
-// "## In Progress\n\nThis is an **unfinished emphasis") and update message.Source
-// together with message.Done.Set(true) once the complete response arrives.
-markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
-	Title:      prop.Str("reply.md"),
-	Height:     200,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   false,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  func() bool { return !message.Done.Get() },
-	Paused:     prop.Flag(!active),
-})
-ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
-	case "MarkdownReader-17":
-		return `// Outside View: retain model.Reader through completion (call model.Reader.Reset() when clearing the view,
-// retirement, not temporary hide) so active text selection stays stable as host chunks append.
-markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
-	Title:      prop.Str("reply.md"),
-	Height:     300,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   false,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  func() bool { return !message.Done.Get() },
-	Paused:     prop.Flag(!active),
-})
-ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
-	case "MarkdownReader-18":
-		return `// Outside View: retain model.Readers[i] with ShareSelection = true per message,
-// and call Reset() on each reader when clearing the view.
-ui.Column().Style(style.Height(380)).Selectable().Children(func() {
-	ids := []string{messages[0].ID, messages[1].ID, messages[2].ID}
-	ui.List(ids, func(id string) string { return id }, func(id string, row ui.ListRow) {
-		tokens := theme.TokensOf()
-		ui.Effect(func() { row.Element().FocusRingOffset(-tokens.Get().Focus.Width) })
-		i := slices.Index(ids, id)
-		m := &messages[i]
-		ui.Column().Style(style.Width(style.Fill), style.Padding(16, 0)).Children(func() {
-			markdown.Reader(&model.Readers[i], m.Source, markdown.ReaderOptions{
-				BodySize:   16,
-				Streaming:  func() bool { return !m.Done.Get() },
-				Paused:     prop.Flag(!active),
-				HideHeader: true,
-			})
-		})
-	}).FollowEnd().FollowAnimation(ui.Smooth).Style(style.Grow(1))
-})
-// Native following pauses while the reader scrolls above the end.`, "examples/markdown/stream.go", true
 	}
 	return "", "", false
 }

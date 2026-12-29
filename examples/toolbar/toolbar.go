@@ -17,6 +17,7 @@ type Host struct {
 	Overview       *ui.Signal[bool]
 	TerminalOpen   *ui.Signal[bool]
 	KeepAwake      *ui.Signal[bool]
+	Target         *ui.Signal[string]
 	RunnerPresence badge.BadgePresence
 	AlertUnread    bool
 	Dispatch       func(string)
@@ -116,20 +117,37 @@ func Toolbar03(host *Host) {
 //
 //mila:example Toolbar-04
 func Toolbar04(host *Host, targetMenuGroups []menu.MenuGroup) {
-	// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
-	groups := []toolbar.Group{
-		{ID: "prepare", Items: []toolbar.Item{
-			{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},
-			{ID: "target", Label: "Target: Staging", Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},
-		}},
-		{ID: "execute", Items: []toolbar.Item{
-			{ID: "run-pipeline", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},
-		}},
+	// Retain host.Bar (toolbar.State) and host.Target on the owning host and call Dismiss on teardown.
+	target := host.Target
+	if target == nil {
+		target = ui.NewSignal("Target: Staging")
+	}
+	groups := func() []toolbar.Group {
+		return []toolbar.Group{
+			{ID: "prepare", Items: []toolbar.Item{
+				{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},
+				{ID: "target", Label: target.Get(), Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},
+			}},
+			{ID: "execute", Items: []toolbar.Item{
+				{ID: "run-pipeline", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},
+			}},
+		}
 	}
 	toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
-		Label:    prop.Str("Pipeline execution toolbar"),
-		Size:     button.Medium,
-		Chrome:   true,
-		OnAction: host.Dispatch,
+		Label:  prop.Str("Pipeline execution toolbar"),
+		Size:   button.Medium,
+		Chrome: true,
+		OnAction: func(id string) {
+			for _, g := range targetMenuGroups {
+				for _, item := range g.Items {
+					if item.ID == id {
+						target.Set("Target: " + item.Label)
+					}
+				}
+			}
+			if host.Dispatch != nil {
+				host.Dispatch(id)
+			}
+		},
 	})
 }

@@ -69,7 +69,7 @@ func (m *ConversationModel) Close() {
 // MarkdownStream01 demonstrates word-by-word streaming delivery gated on host completion and visual reveal.
 //
 //mila:example MarkdownReader-15
-func MarkdownStream01(model *StreamModel, message *StreamMessage, active bool, showDeliveredMetadata func()) {
+func MarkdownStream01(model *StreamModel, message *StreamMessage, active *ui.Signal[bool], showDeliveredMetadata func()) {
 	// Outside View: retain model.Reader (call Reset on retirement) and configure
 	// model.Reader.Native.Reveal = &nativemd.Reveal{Unit: nativemd.ByWord, CatchUp: 140*time.Millisecond, Fade: 700*time.Millisecond}.
 	// Append to message.Source on the owning window; message.Done tracks host completion.
@@ -83,7 +83,7 @@ func MarkdownStream01(model *StreamModel, message *StreamMessage, active bool, s
 		Style:      codeblock.CodeStyleMila,
 		ColorMode:  codeblock.CodeColorAuto,
 		Streaming:  func() bool { return !message.Done.Get() },
-		Paused:     prop.Flag(!active),
+		Paused:     func() bool { return active != nil && !active.Get() },
 	})
 	ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)
 }
@@ -91,7 +91,7 @@ func MarkdownStream01(model *StreamModel, message *StreamMessage, active bool, s
 // MarkdownStream02 demonstrates rendering an incomplete Markdown prefix until the closing syntax arrives.
 //
 //mila:example MarkdownReader-16
-func MarkdownStream02(model *StreamModel, message *StreamMessage, active bool, showDeliveredMetadata func()) {
+func MarkdownStream02(model *StreamModel, message *StreamMessage, active *ui.Signal[bool], showDeliveredMetadata func()) {
 	// Outside View: retain model.Reader (call model.Reader.Reset() to clear transient mount state, not on hide),
 	// initialize message.Source with the partial prefix (for example
 	// "## In Progress\n\nThis is an **unfinished emphasis") and update message.Source
@@ -106,7 +106,7 @@ func MarkdownStream02(model *StreamModel, message *StreamMessage, active bool, s
 		Style:      codeblock.CodeStyleMila,
 		ColorMode:  codeblock.CodeColorAuto,
 		Streaming:  func() bool { return !message.Done.Get() },
-		Paused:     prop.Flag(!active),
+		Paused:     func() bool { return active != nil && !active.Get() },
 	})
 	ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)
 }
@@ -114,7 +114,7 @@ func MarkdownStream02(model *StreamModel, message *StreamMessage, active bool, s
 // MarkdownStream03 demonstrates preserving active text selection while new chunks append.
 //
 //mila:example MarkdownReader-17
-func MarkdownStream03(model *StreamModel, message *StreamMessage, active bool, showDeliveredMetadata func()) {
+func MarkdownStream03(model *StreamModel, message *StreamMessage, active *ui.Signal[bool], showDeliveredMetadata func()) {
 	// Outside View: retain model.Reader through completion (call model.Reader.Reset() when clearing the view,
 	// retirement, not temporary hide) so active text selection stays stable as host chunks append.
 	markdown.Reader(&model.Reader, message.Source, markdown.ReaderOptions{
@@ -127,7 +127,7 @@ func MarkdownStream03(model *StreamModel, message *StreamMessage, active bool, s
 		Style:      codeblock.CodeStyleMila,
 		ColorMode:  codeblock.CodeColorAuto,
 		Streaming:  func() bool { return !message.Done.Get() },
-		Paused:     prop.Flag(!active),
+		Paused:     func() bool { return active != nil && !active.Get() },
 	})
 	ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)
 }
@@ -135,7 +135,7 @@ func MarkdownStream03(model *StreamModel, message *StreamMessage, active bool, s
 // MarkdownStream04 demonstrates a follow-end streaming conversation list with cross-message selection.
 //
 //mila:example MarkdownReader-18
-func MarkdownStream04(model *ConversationModel, messages *[3]StreamMessage, active bool) {
+func MarkdownStream04(model *ConversationModel, messages *[3]StreamMessage, active *ui.Signal[bool]) {
 	// Outside View: retain model.Readers[i] with ShareSelection = true per message,
 	// and call Reset() on each reader when clearing the view.
 	ui.Column().Style(style.Height(380)).Selectable().Children(func() {
@@ -149,7 +149,7 @@ func MarkdownStream04(model *ConversationModel, messages *[3]StreamMessage, acti
 				markdown.Reader(&model.Readers[i], m.Source, markdown.ReaderOptions{
 					BodySize:   16,
 					Streaming:  func() bool { return !m.Done.Get() },
-					Paused:     prop.Flag(!active),
+					Paused:     func() bool { return active != nil && !active.Get() },
 					HideHeader: true,
 				})
 			})

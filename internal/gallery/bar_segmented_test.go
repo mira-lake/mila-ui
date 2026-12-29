@@ -143,6 +143,7 @@ import (
 	"testing"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/style"
+	chartexamples "github.com/mira-lake/mila-ui/examples/chart"
 )
 func TestCopiedBarSegmentedUsage(t *testing.T) {
 `)
@@ -153,7 +154,7 @@ func TestCopiedBarSegmentedUsage(t *testing.T) {
 			t.Fatalf("%s single-line Values slice kept trailing comma-space:\n%s", barSegmentedIDs[i], src)
 		}
 		fmt.Fprintf(&source, "\tt.Run(%q, func(t *testing.T) {\n", barSegmentedIDs[i])
-		source.WriteString("\t\tvar model struct { Chart chart.BarChartState; Initialized bool }\n")
+		source.WriteString("\t\tvar model chartexamples.BarModel\n")
 		source.WriteString("\t\ttt := ui.NewTester(func() {\n")
 		source.WriteString(src + "\n")
 		source.WriteString("\t\t}, 640, 420)\n\t\ttt.Frame()\n\t\ttt.Close()\n\t})\n")

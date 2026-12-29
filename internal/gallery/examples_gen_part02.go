@@ -450,61 +450,72 @@ if !model.Initialized {
 		model.Initialized = true
 	}
 }
+if model.Snapshot == nil {
+	model.Snapshot = ui.NewSignalFunc(snapshot, nil)
+}
+if model.Hidden == nil {
+	model.Hidden = ui.NewSet[string]()
+}
 
-// View (external series controls)
+// View (external series controls synchronized with model.Replace and model.SetSeriesVisible)
 plotSlot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 hovered := ui.NewSignal("")
-visible := make(map[string]*ui.Signal[bool])
-var focus []func() string
-for _, series := range snapshot.Series {
-	id := series.ID
-	active := ui.NewSignal(model.Chart.SeriesVisible(id))
-	visible[id] = active
-	subtotal := 0.0
-	for _, v := range series.Values {
-		if !math.IsNaN(v) && !math.IsInf(v, 0) {
-			subtotal += v
-		}
-	}
-	row := button.ToggleButton(active, series.Label, button.Options{
-		Style: button.Style{Variant: button.Quiet},
-		Content: func() {
-			ink := func(on func(*theme.Tokens) style.Color) style.Attr {
-				return theme.Style(func(tok *theme.Tokens) style.Attr {
-					if active.Get() {
-						return style.TextColor(on(tok))
-					}
-					return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
-				})
+focused := ui.NewSignal("")
+ui.Dynamic(func() {
+	cur := model.Snapshot.Get()
+	for _, series := range cur.Series {
+		id := series.ID
+		active := ui.NewSignal(model.Chart.SeriesVisible(id))
+		ui.Watch(func() bool { return !model.Hidden.Has(id) }, func(v, _ bool) {
+			if active.Peek() != v {
+				active.Set(v)
 			}
-			ui.Text(series.Label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
-			ui.Text(formatTokens(subtotal)).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
-				ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
-		},
-	}).Key("series-"+id).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
-	row.OnChange(func() { model.Chart.SetSeriesVisible(id, active.Peek()) })
-	row.OnHover(func(in bool) {
-		if in {
-			hovered.Set(id)
-		} else if hovered.Peek() == id {
-			hovered.Set("")
+		})
+		subtotal := 0.0
+		for _, v := range series.Values {
+			if !math.IsNaN(v) && !math.IsInf(v, 0) {
+				subtotal += v
+			}
 		}
-	})
-	focus = append(focus, func() string {
-		if active.Get() && row.FocusVisible() {
-			return id
-		}
-		return ""
-	})
-}
+		row := button.ToggleButton(active, series.Label, button.Options{
+			Style: button.Style{Variant: button.Quiet},
+			Content: func() {
+				ink := func(on func(*theme.Tokens) style.Color) style.Attr {
+					return theme.Style(func(tok *theme.Tokens) style.Attr {
+						if active.Get() {
+							return style.TextColor(on(tok))
+						}
+						return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
+					})
+				}
+				ui.Text(series.Label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
+				ui.Text(formatTokens(subtotal)).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
+					ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
+			},
+		}).Key("series-"+id).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
+		row.OnChange(func() { model.SetSeriesVisible(id, active.Peek()) })
+		row.OnHover(func(in bool) {
+			if in {
+				hovered.Set(id)
+			} else if hovered.Peek() == id {
+				hovered.Set("")
+			}
+		})
+		ui.Watch(func() bool { return active.Get() && row.FocusVisible() }, func(on, _ bool) {
+			if on {
+				focused.Set(id)
+			} else if focused.Peek() == id {
+				focused.Set("")
+			}
+		})
+	}
+})
 highlighted := func() string {
-	if id := hovered.Get(); id != "" && visible[id].Get() {
+	if id := hovered.Get(); id != "" && !model.Hidden.Has(id) {
 		return id
 	}
-	for _, read := range focus {
-		if id := read(); id != "" {
-			return id
-		}
+	if id := focused.Get(); id != "" && !model.Hidden.Has(id) {
+		return id
 	}
 	return ""
 }
@@ -575,61 +586,72 @@ if !model.Initialized {
 		model.Initialized = true
 	}
 }
+if model.Snapshot == nil {
+	model.Snapshot = ui.NewSignalFunc(snapshot, nil)
+}
+if model.Hidden == nil {
+	model.Hidden = ui.NewSet[string]()
+}
 
-// View (external series controls)
+// View (external series controls synchronized with model.Replace and model.SetSeriesVisible)
 plotSlot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 hovered := ui.NewSignal("")
-visible := make(map[string]*ui.Signal[bool])
-var focus []func() string
-for _, series := range snapshot.Series {
-	id := series.ID
-	active := ui.NewSignal(model.Chart.SeriesVisible(id))
-	visible[id] = active
-	subtotal := 0.0
-	for _, v := range series.Values {
-		if !math.IsNaN(v) && !math.IsInf(v, 0) {
-			subtotal += v
-		}
-	}
-	row := button.ToggleButton(active, series.Label, button.Options{
-		Style: button.Style{Variant: button.Quiet},
-		Content: func() {
-			ink := func(on func(*theme.Tokens) style.Color) style.Attr {
-				return theme.Style(func(tok *theme.Tokens) style.Attr {
-					if active.Get() {
-						return style.TextColor(on(tok))
-					}
-					return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
-				})
+focused := ui.NewSignal("")
+ui.Dynamic(func() {
+	cur := model.Snapshot.Get()
+	for _, series := range cur.Series {
+		id := series.ID
+		active := ui.NewSignal(model.Chart.SeriesVisible(id))
+		ui.Watch(func() bool { return !model.Hidden.Has(id) }, func(v, _ bool) {
+			if active.Peek() != v {
+				active.Set(v)
 			}
-			ui.Text(series.Label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
-			ui.Text(formatTokens(subtotal)).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
-				ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
-		},
-	}).Key("series-"+id).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
-	row.OnChange(func() { model.Chart.SetSeriesVisible(id, active.Peek()) })
-	row.OnHover(func(in bool) {
-		if in {
-			hovered.Set(id)
-		} else if hovered.Peek() == id {
-			hovered.Set("")
+		})
+		subtotal := 0.0
+		for _, v := range series.Values {
+			if !math.IsNaN(v) && !math.IsInf(v, 0) {
+				subtotal += v
+			}
 		}
-	})
-	focus = append(focus, func() string {
-		if active.Get() && row.FocusVisible() {
-			return id
-		}
-		return ""
-	})
-}
+		row := button.ToggleButton(active, series.Label, button.Options{
+			Style: button.Style{Variant: button.Quiet},
+			Content: func() {
+				ink := func(on func(*theme.Tokens) style.Color) style.Attr {
+					return theme.Style(func(tok *theme.Tokens) style.Attr {
+						if active.Get() {
+							return style.TextColor(on(tok))
+						}
+						return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
+					})
+				}
+				ui.Text(series.Label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
+				ui.Text(formatTokens(subtotal)).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
+					ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
+			},
+		}).Key("series-"+id).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
+		row.OnChange(func() { model.SetSeriesVisible(id, active.Peek()) })
+		row.OnHover(func(in bool) {
+			if in {
+				hovered.Set(id)
+			} else if hovered.Peek() == id {
+				hovered.Set("")
+			}
+		})
+		ui.Watch(func() bool { return active.Get() && row.FocusVisible() }, func(on, _ bool) {
+			if on {
+				focused.Set(id)
+			} else if focused.Peek() == id {
+				focused.Set("")
+			}
+		})
+	}
+})
 highlighted := func() string {
-	if id := hovered.Get(); id != "" && visible[id].Get() {
+	if id := hovered.Get(); id != "" && !model.Hidden.Has(id) {
 		return id
 	}
-	for _, read := range focus {
-		if id := read(); id != "" {
-			return id
-		}
+	if id := focused.Get(); id != "" && !model.Hidden.Has(id) {
+		return id
 	}
 	return ""
 }

@@ -289,12 +289,10 @@ heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 })`, "examples/heatmap/heatmap.go", true
 	case "ActivityTerrain-01":
 		return `// Retain model.Chart and model.Unit (initialized with ui.NewSignal("Sessions")) on the window model.
-// Adopt host snapshots outside rendering; omitted coordinates remain unknown, while explicit zero means no activity.
-if !model.Initialized {
-	days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
-	if err := model.Chart.Replace(days, hours); err == nil {
-		model.Initialized = true
-	}
+// Adopt each metric snapshot with model.Chart.Replace before updating model.Unit so values match the unit.
+days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+if err := model.Chart.Replace(days, hours); err == nil {
+	model.Initialized = true
 }
 
 // In the view; the host owns timezone aggregation and real data reads.
@@ -302,7 +300,7 @@ terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
 	Unit:            model.Unit.Get,
 	ShowSummary:     true,
 	FormatValue:     formatQuantity,
-	LeadingControls: drawMetricChoices, // Update model.Unit when the host adopts another metric.
+	LeadingControls: drawMetricChoices, // Call model.PublishMetric when switching metrics.
 	OnSelect:        func(hour terrain.TerrainHour) { openHour(hour.ID) },
 }).Label("Weekly activity terrain")`, "examples/terrain/terrain.go", true
 	case "ActivityTerrain-02":
@@ -350,13 +348,13 @@ if !model.Initialized {
 	}
 }
 
-// In the view; the host owns timezone aggregation and real data reads.
+// In the view; bind model.Loading (prop.Bool) and model.Error (prop.Text) to host refresh status.
 terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
 	Unit:        prop.Str("Sessions"),
 	ShowSummary: true,
 	FormatValue: formatQuantity,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
+	Loading:     model.Loading,
+	Error:       model.Error,
 	OnSelect:    func(hour terrain.TerrainHour) { openHour(hour.ID) },
 }).Label("Weekly activity terrain")`, "examples/terrain/terrain.go", true
 	case "Annotation-01":

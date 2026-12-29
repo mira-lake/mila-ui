@@ -187,7 +187,7 @@ func TestPieChart04DetailSourceAndPaletteOrder(t *testing.T) {
 	src := compiledExample("PieChart-04")
 	for _, want := range []string{
 		"dotColor := theme.Color(func(tok *theme.Tokens) style.Color",
-		"for slot, item := range snapshot.Items",
+		"model.Snapshot.Get()",
 		"return tok.Chart.Series[slot%len(tok.Chart.Series)]",
 		"ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor)",
 	} {
@@ -295,13 +295,10 @@ import (
 	"math"
 	"testing"
 	"github.com/egoist/mygo/ui"
+	chartexamples "github.com/mira-lake/mila-ui/examples/chart"
 )
 func TestCopiedPieDetails(t *testing.T){
-	model := struct {
-		Chart       chart.PieChartState
-		Selected    *ui.Signal[string]
-		Initialized bool
-	}{Selected: ui.NewSignal("")}
+	model := &chartexamples.PieModel{Selected: ui.NewSignal("")}
 	tt:=ui.NewTester(func(){
 		ui.Column().Style(style.Width(style.Fill)).Children(func(){
 			`+compiledExample("PieChart-04")+`

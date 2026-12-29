@@ -4,6 +4,38 @@ package gallery
 
 func compiledGalleryExamplePart07(code string) (string, string, bool) {
 	switch code {
+	case "FileTree-04":
+		return `// Mark unloaded directories with Loaded: false (or Partial: true).
+// Publish host replies via state.Apply(token, nodes, errorText) on Window.Update.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+	Read:        cb.Read, // resolves via state.Apply(token, nodes, errorText)
+}).Key("lazy-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-05":
+		return `// Retain state (*filetree.State); reveal any target path via state.Reveal(item).
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      true,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("searchable-files")`, "examples/filetree/filetree.go", true
 	case "FileTree-06":
 		return `// Populate Status, StatusLabel, StatusTone, ContainsChanges, Ignored, ReadOnly,
 // and LinkTarget on filetree.FileNode entries; toggle visibility via state.SetHideIgnored
@@ -507,17 +539,22 @@ hovercard.HoverCard(trigger, hovercard.Options{
 	})
 })`, "examples/hovercard/hovercard.go", true
 	case "IconPicker-01":
-		return `// Initialize model.Icon with ui.NewSignal("folder") and retain model.Catalog
-// (built once outside View via iconpicker.DefaultCatalog() / iconpicker.NewCatalog)
-// on the owning model; call model.Picker.Dismiss() to close the popover.
+		return `// Initialize model.Icon with ui.NewSignal("folder") and model.Catalog with
+// ui.NewSignal(catalog) outside View; publish catalog replacements with
+// model.Catalog.Set and call model.Picker.Dismiss() to close the popover.
 glyph := ui.NewMemo(func() *ui.SVG {
 	icon, _ := icons.ByName(model.Icon.Get())
 	return icon
 })
 ui.Icon(glyph).Hidden(func() bool { return glyph.Get() == nil }).Style(style.Size(28, 28))
 iconpicker.Picker(model.Icon, &model.Picker, iconpicker.Options{
-	Label:     prop.Str("Project icon"),
-	Catalog:   func() *iconpicker.Catalog { return model.Catalog },
+	Label: prop.Str("Project icon"),
+	Catalog: func() *iconpicker.Catalog {
+		if model.Catalog == nil {
+			return nil
+		}
+		return model.Catalog.Get()
+	},
 	Clearable: true,
 })`, "examples/iconpicker/iconpicker.go", true
 	case "Icons-01":
@@ -839,60 +876,6 @@ input.StyleInput(ui.TextArea(model.Fifth)).
 	Placeholder("Enter multiple lines…").
 	Style(style.Height(100)).
 	Label("Body text")`, "examples/input/input.go", true
-	case "InputGroup-01":
-		return `// Initialize model.Area and model.Phone on the owning model.
-input.Group(prop.Str("Phone number"), []input.InputSegment{
-	{
-		ID:    "area",
-		Value: model.Area,
-		Width: 88,
-		Options: input.Options{
-			Label:       prop.Str("Area code"),
-			Placeholder: prop.Str("Area code"),
-		},
-	},
-	{
-		ID:    "phone",
-		Value: model.Phone,
-		Options: input.Options{
-			Label:       prop.Str("Phone number"),
-			Placeholder: prop.Str("Phone number"),
-		},
-	},
-})`, "examples/input/groups.go", true
-	case "InputGroup-02":
-		return `// Input with text button
-input.ActionInput(model.TextValue, input.ActionInputOptions{
-	Input: input.Options{
-		Label:       prop.Str("Text to submit"),
-		Placeholder: prop.Str("Enter text"),
-	},
-	Action:  prop.Str("Submit"),
-	Variant: button.Primary,
-	Busy:    model.TextBusy.Get,
-	OnSubmit: func(text string) {
-		model.TextSubmitted.Set(text)
-	},
-})
-ui.Text(model.TextSubmitted).Role(ui.RoleStatus)
-
-// Protocol prefix and search button
-input.ActionInput(model.HostValue, input.ActionInputOptions{
-	Input: input.Options{
-		Label:       prop.Str("Website address (without protocol)"),
-		Placeholder: prop.Str("example.com"),
-		Prefix:      prop.Str("https://"),
-	},
-	Action:   prop.Str("Search"),
-	Variant:  button.Neutral,
-	Icon:     icons.Search,
-	IconOnly: true,
-	Busy:     model.HostBusy.Get,
-	OnSubmit: func(text string) {
-		model.HostSubmitted.Set(text)
-	},
-})
-ui.Text(model.HostSubmitted).Role(ui.RoleStatus)`, "examples/input/groups.go", true
 	}
 	return "", "", false
 }

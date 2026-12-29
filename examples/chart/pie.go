@@ -15,8 +15,37 @@ import (
 // PieModel holds host-owned state for pie and donut chart examples.
 type PieModel struct {
 	Chart       chart.PieChartState
+	Snapshot    *ui.Signal[chart.PieChartSnapshot]
 	Selected    *ui.Signal[string]
 	Initialized bool
+}
+
+// Replace atomically adopts a pie chart snapshot and updates external detail rows.
+func (m *PieModel) Replace(snapshot chart.PieChartSnapshot) error {
+	if err := m.Chart.Replace(snapshot); err != nil {
+		return err
+	}
+	if m.Snapshot == nil {
+		m.Snapshot = ui.NewSignalFunc(snapshot, nil)
+	} else {
+		m.Snapshot.Set(snapshot)
+	}
+	if m.Selected != nil {
+		if sel := m.Selected.Peek(); sel != "" {
+			found := false
+			for _, item := range snapshot.Items {
+				if item.ID == sel {
+					found = true
+					break
+				}
+			}
+			if !found {
+				m.Selected.Set("")
+			}
+		}
+	}
+	m.Initialized = true
+	return nil
 }
 
 // PieChart01 demonstrates a standard pie chart.
@@ -132,6 +161,9 @@ func PieChart04(model *PieModel) {
 			model.Initialized = true
 		}
 	}
+	if model.Snapshot == nil {
+		model.Snapshot = ui.NewSignalFunc(snapshot, nil)
+	}
 
 	// View
 	chart.PieChart(&model.Chart, chart.PieChartOptions{
@@ -156,24 +188,27 @@ func PieChart04(model *PieModel) {
 		},
 	})
 	button.Button("All categories", button.Options{}).OnClick(func() { model.Selected.Set("") })
-	// Match the legend's first-seen order in this initial snapshot.
-	for slot, item := range snapshot.Items {
-		ui.Show(func() bool { return model.Selected.Get() == "" || model.Selected.Get() == item.ID }, func() {
-			dotColor := theme.Color(func(tok *theme.Tokens) style.Color {
-				return tok.Chart.Series[slot%len(tok.Chart.Series)]
-			})
-			ui.Row().Key("detail-"+item.ID).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Children(func() {
-				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor), style.Shrink(0)).AccessHidden(true)
-				ui.Show(func() bool { return model.Selected.Get() == item.ID }, func() {
-					ui.Text("Filtered").Role(ui.RoleStatus)
+	// Follow model.Replace updates while preserving series palette order.
+	ui.Dynamic(func() {
+		cur := model.Snapshot.Get()
+		for slot, item := range cur.Items {
+			ui.Show(func() bool { return model.Selected.Get() == "" || model.Selected.Get() == item.ID }, func() {
+				dotColor := theme.Color(func(tok *theme.Tokens) style.Color {
+					return tok.Chart.Series[slot%len(tok.Chart.Series)]
 				})
-				ui.Text(item.Label).Style(style.Grow(1))
-				value := fmt.Sprintf("%.0f kToken", item.Value)
-				if math.IsNaN(item.Value) {
-					value = "—"
-				}
-				ui.Text(value).Style(style.FontFeatures("tnum"))
+				ui.Row().Key("detail-"+item.ID).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Children(func() {
+					ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor), style.Shrink(0)).AccessHidden(true)
+					ui.Show(func() bool { return model.Selected.Get() == item.ID }, func() {
+						ui.Text("Filtered").Role(ui.RoleStatus)
+					})
+					ui.Text(item.Label).Style(style.Grow(1))
+					value := fmt.Sprintf("%.0f kToken", item.Value)
+					if math.IsNaN(item.Value) {
+						value = "—"
+					}
+					ui.Text(value).Style(style.FontFeatures("tnum"))
+				})
 			})
-		})
-	}
+		}
+	})
 }

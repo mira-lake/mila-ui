@@ -658,10 +658,18 @@ calendar.DateReel(&model.Reel, model.Value, calendar.DateReelOptions{
 	Clock:      calendar.DateReelClock12,
 	MinuteStep: 5,
 	Presets: func() []calendar.DateReelPreset {
+		at := func(days, hour, minute int) time.Time {
+			d := model.Today.AddDate(0, 0, days)
+			return time.Date(d.Year(), d.Month(), d.Day(), hour, minute, 0, 0, loc)
+		}
+		daysToMon := (int(time.Monday) - int(model.Today.Weekday()) + 7) % 7
+		if daysToMon == 0 {
+			daysToMon = 7
+		}
 		return []calendar.DateReelPreset{
-			{ID: "evening", Label: "This evening", Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
-			{ID: "tomorrow", Label: "Tomorrow", Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
-			{ID: "monday", Label: "Monday", Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
+			{ID: "evening", Label: "This evening", Time: at(0, 18, 0)},
+			{ID: "tomorrow", Label: "Tomorrow", Time: at(1, 9, 0)},
+			{ID: "monday", Label: "Monday", Time: at(daysToMon, 9, 30)},
 		}
 	},
 	ConfirmLabel: prop.Str("Apply"),
@@ -698,10 +706,18 @@ calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOption
 		Clock:      calendar.DateReelClock12,
 		MinuteStep: 5,
 		Presets: func() []calendar.DateReelPreset {
+			at := func(days, hour, minute int) time.Time {
+				d := model.Today.AddDate(0, 0, days)
+				return time.Date(d.Year(), d.Month(), d.Day(), hour, minute, 0, 0, loc)
+			}
+			daysToMon := (int(time.Monday) - int(model.Today.Weekday()) + 7) % 7
+			if daysToMon == 0 {
+				daysToMon = 7
+			}
 			return []calendar.DateReelPreset{
-				{ID: "evening", Label: "This evening", Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
-				{ID: "tomorrow", Label: "Tomorrow", Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
-				{ID: "monday", Label: "Monday", Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
+				{ID: "evening", Label: "This evening", Time: at(0, 18, 0)},
+				{ID: "tomorrow", Label: "Tomorrow", Time: at(1, 9, 0)},
+				{ID: "monday", Label: "Monday", Time: at(daysToMon, 9, 30)},
 			}
 		},
 		ConfirmLabel: prop.Str("Apply"),
@@ -720,10 +736,13 @@ calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOption
 		Clock:      calendar.DateReelClock12,
 		MinuteStep: 5,
 		Presets: func() []calendar.DateReelPreset {
+			at := func(hour, minute int) time.Time {
+				return time.Date(model.Today.Year(), model.Today.Month(), model.Today.Day(), hour, minute, 0, 0, model.Today.Location())
+			}
 			return []calendar.DateReelPreset{
-				{ID: "morning", Label: "Morning", Time: model.Today},
-				{ID: "noon", Label: "Noon", Time: model.Today.Add(3 * time.Hour)},
-				{ID: "evening", Label: "Evening", Time: model.Today.Add(9 * time.Hour)},
+				{ID: "morning", Label: "Morning", Time: at(9, 0)},
+				{ID: "noon", Label: "Noon", Time: at(12, 0)},
+				{ID: "evening", Label: "Evening", Time: at(18, 0)},
 			}
 		},
 		ConfirmLabel: prop.Str("Set time"),
@@ -841,52 +860,6 @@ calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOption
 		{ID: "edition", Label: prop.Str("Edition"), Icon: icons.Tag, Value: prop.Str("2026.11"), SingleLine: true},
 		{ID: "path", Label: prop.Str("Path"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
 			descriptions.PathValue("/collections/northstar/research/field-notes/seasonal-observations/reference-index.md", descriptions.PathValueOptions{Compact: true})
-		}},
-		{ID: "notes", Label: prop.Str("Notes"), Icon: icons.FileText, Value: prop.Str("Seasonal notes and reference material.")},
-	}, descriptions.Options{
-		Label:      prop.Str("Collection details"),
-		Compact:    true,
-		LabelWidth: 108,
-	})
-})`, "examples/descriptions/descriptions.go", true
-	case "Descriptions-09":
-		return `// Initialize model.Selected with ui.NewSignal("stable") on the owning model.
-path := "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
-choices := []picker.SelectOption{
-	{ID: "stable", Label: "Stable release", Group: "Published"},
-	{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices", Group: "Drafts", Description: "A fictional option demonstrating long labels and grouping"},
-	{ID: "archived", Label: "Archived edition (unavailable)", Group: "Drafts", Disabled: true},
-}
-ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0)).Children(func() {
-	descriptions.Descriptions([]descriptions.DescriptionItem{
-		{ID: "object", Label: prop.Str("Object"), Icon: icons.Box, SingleLine: true, Content: func() {
-			link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
-		}},
-		{ID: "availability", Label: prop.Str("Availability"), Icon: icons.Shield, SingleLine: true, Content: func() {
-			ui.Row().Children(func() {
-				tag.Tag("Available", tag.Options{Tone: func() tag.Tone { return tag.Success }}).Role(ui.RoleStatus).Label("Available")
-			})
-		}},
-		{ID: "path", Label: prop.Str("Path"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-				descriptions.PathValue(path, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
-				button.CopyButton("Copy full path", path, button.CopyButtonOptions{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-				}).Style(
-					style.Width(24), style.Height(24), style.NoShrink(true),
-					style.TextColor(style.Palette.TextMuted),
-					style.Hover(style.TextColor(style.Palette.Text)),
-					style.Focused(style.TextColor(style.Palette.Text)),
-				)
-			})
-		}},
-		{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
-			picker.Select(model.Selected, choices, picker.SelectOptions{
-				Label:        prop.Str("Channel"),
-				Variant:      picker.SelectMinimal,
-				FlushLeading: true,
-				OnChange:     onChannelChange,
-			})
 		}},
 		{ID: "notes", Label: prop.Str("Notes"), Icon: icons.FileText, Value: prop.Str("Seasonal notes and reference material.")},
 	}, descriptions.Options{

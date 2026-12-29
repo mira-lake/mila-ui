@@ -181,7 +181,7 @@ func TestCodeBlock08Through11Smoke(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var state codeblock.State
-		src := ui.NewSignal("package sample\n\nfunc answer() int {\n")
+		src := ui.NewSignal("record A\nrecord B\n")
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -189,12 +189,21 @@ func TestCodeBlock08Through11Smoke(t *testing.T) {
 			})
 		}, 960, 640)
 		defer tt.Close()
-		state.Select(0, 7)
+		src.Set(src.Peek() + strings.Repeat("another line\n", 75))
 		tt.Frame()
-		src.Set(src.Peek() + "\treturn 42\n}\n")
 		tt.Frame()
-		if !strings.Contains(state.Source(), "return 42") || state.SelectedSource() != "package" {
-			t.Fatalf("update lost source or selection: selected=%q", state.SelectedSource())
+		if state.Editor().ScrollY() <= 0 {
+			t.Fatalf("FollowOutput did not scroll to latest output: scrollY=%v", state.Editor().ScrollY())
+		}
+		state.Select(0, 8)
+		tt.Frame()
+		if state.SelectedSource() != "record A" {
+			t.Fatalf("initial selection = %q, want record A", state.SelectedSource())
+		}
+		src.Set("record Z\n" + src.Peek())
+		tt.Frame()
+		if state.SelectedSource() != "record A" {
+			t.Fatalf("prepended log line shifted selection to %q, want record A", state.SelectedSource())
 		}
 	})
 

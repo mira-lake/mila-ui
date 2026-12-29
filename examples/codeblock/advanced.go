@@ -25,15 +25,16 @@ func CodeBlock07(state *codeblock.State, source string) {
 	})
 }
 
-// CodeBlock08 demonstrates reactive source updates that preserve existing selection and scroll state.
+// CodeBlock08 demonstrates reactive live output that follows the end and preserves selection across updates.
 //
 //mila:example CodeBlock-08
 func CodeBlock08(state *codeblock.State, source *ui.Signal[string]) {
 	// Retain state (*codeblock.State) and update source (*ui.Signal[string]) as new snapshots arrive.
 	codeblock.CodeBlock(state, source.Get, codeblock.Options{
-		Title:    prop.Str("greet.go"),
-		Language: prop.Str("go"),
-		Copy:     true,
+		Title:        prop.Str("greet.go"),
+		Language:     prop.Str("go"),
+		Copy:         true,
+		FollowOutput: prop.True,
 	})
 }
 

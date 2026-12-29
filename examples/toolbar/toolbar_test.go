@@ -99,6 +99,19 @@ func TestToolbarExamplesSmoke(t *testing.T) {
 		}, 600, 200)
 		defer tt.Close()
 
+		if err := tt.Click("Target: Staging"); err != nil {
+			t.Fatalf("open target menu: %v", err)
+		}
+		if err := tt.Click("Production"); err != nil {
+			t.Fatalf("choose Production: %v", err)
+		}
+		if got != "env:prod" {
+			t.Fatalf("dispatched target = %q, want env:prod", got)
+		}
+		if !tt.HasText("Target: Production") || tt.HasText("Target: Staging") {
+			t.Fatalf("target label did not update after switching environment: texts=%v", tt.Texts())
+		}
+
 		if err := tt.Click("Run pipeline"); err != nil {
 			t.Fatalf("click Run pipeline: %v", err)
 		}

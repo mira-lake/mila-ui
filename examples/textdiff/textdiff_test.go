@@ -63,4 +63,26 @@ func TestTextDiff06BoundedLargeComparison(t *testing.T) {
 	if model.Comparison.Original() != original || model.Comparison.Replacement() != replacement {
 		t.Fatal("TextDiff-06 altered original or replacement snapshot bytes")
 	}
+
+	next := ui.NewSignal(false)
+	recomp := &textdiffexamples.Model{}
+	tt2 := ui.NewTester(func() {
+		theme.AdoptAppearance(app)
+		ui.DynamicOn(next.Get, func(updated bool) {
+			if updated {
+				textdiffexamples.TextDiff06(recomp, "old", "allowed")
+			} else {
+				textdiffexamples.TextDiff06(recomp, "old", "denied")
+			}
+		})
+	}, 960, 640)
+	defer tt2.Close()
+	if recomp.Comparison == nil || recomp.Comparison.Replacement() != "denied" {
+		t.Fatalf("initial comparison = %v", recomp.Comparison)
+	}
+	next.Set(true)
+	tt2.Frame()
+	if recomp.Comparison.Replacement() != "allowed" || !tt2.HasText("allowed") {
+		t.Fatalf("second comparison stayed stale: replacement=%q texts=%v", recomp.Comparison.Replacement(), tt2.Texts())
+	}
 }

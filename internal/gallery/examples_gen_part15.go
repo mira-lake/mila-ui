@@ -4,6 +4,29 @@ package gallery
 
 func compiledGalleryExamplePart15(code string) (string, string, bool) {
 	switch code {
+	case "TextDiff-06":
+		return `// Recompare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil || model.Comparison.Original() != original || model.Comparison.Replacement() != replacement {
+	comparison, err := textdiff.Compare(original, replacement, textdiff.Words)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
+	textdiff.View(model.Comparison, textdiff.Options{
+		Description: prop.Str("Text comparison"),
+		FontSize:    16,
+		Display:     textdiff.Combined,
+	})
+	if model.Comparison.Coarse() {
+		ui.Text("Showing coarse comparison for large input.").Style(
+			theme.TextRoleStyle(theme.TextCaption),
+			style.TextColor(style.Palette.TextMuted),
+		)
+	}
+})`, "examples/textdiff/textdiff.go", true
 	case "ThreadPanel-01":
 		return `// Retain state.Overview per panel and publish host snapshots through data.
 threadpanel.Overview(&state.Overview, data, threadpanel.OverviewOptions{
@@ -169,6 +192,9 @@ ui.Watch(func() schedule {
 		duration, phase := max(0, total-elapsed), clock.Phase
 		if duration == 0 {
 			phase = timer.Finished
+			if clock.Phase == timer.Running {
+				model.Clock.Set(Clock{Elapsed: total, Phase: timer.Finished})
+			}
 		} else if phase == timer.Running && duration <= 5*time.Second {
 			phase = timer.Ending
 		}
@@ -377,21 +403,38 @@ toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
 	OnAction:        host.Dispatch,
 })`, "examples/toolbar/toolbar.go", true
 	case "Toolbar-04":
-		return `// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
-groups := []toolbar.Group{
-	{ID: "prepare", Items: []toolbar.Item{
-		{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},
-		{ID: "target", Label: "Target: Staging", Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},
-	}},
-	{ID: "execute", Items: []toolbar.Item{
-		{ID: "run-pipeline", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},
-	}},
+		return `// Retain host.Bar (toolbar.State) and host.Target on the owning host and call Dismiss on teardown.
+target := host.Target
+if target == nil {
+	target = ui.NewSignal("Target: Staging")
+}
+groups := func() []toolbar.Group {
+	return []toolbar.Group{
+		{ID: "prepare", Items: []toolbar.Item{
+			{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},
+			{ID: "target", Label: target.Get(), Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},
+		}},
+		{ID: "execute", Items: []toolbar.Item{
+			{ID: "run-pipeline", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},
+		}},
+	}
 }
 toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
-	Label:    prop.Str("Pipeline execution toolbar"),
-	Size:     button.Medium,
-	Chrome:   true,
-	OnAction: host.Dispatch,
+	Label:  prop.Str("Pipeline execution toolbar"),
+	Size:   button.Medium,
+	Chrome: true,
+	OnAction: func(id string) {
+		for _, g := range targetMenuGroups {
+			for _, item := range g.Items {
+				if item.ID == id {
+					target.Set("Target: " + item.Label)
+				}
+			}
+		}
+		if host.Dispatch != nil {
+			host.Dispatch(id)
+		}
+	},
 })`, "examples/toolbar/toolbar.go", true
 	case "TreeTable-01":
 		return `// Initialize model once per owning window with treetable.NewState(rows),
@@ -822,77 +865,6 @@ sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
 	OnWorktreeRow: attachWorktreeHoverAndMenu,
 	OnSessionRow:  attachSessionHoverAndMenu,
 }).Style(style.Width(340), style.Height(512))`, "examples/sidebar/project_navigation_workspace.go", true
-	case "WorkspaceTree-02":
-		return `if model.Scroll == nil {
-	model.Scroll = ui.NewScrollState()
-}
-showWorktrees := ui.NewSignal(model.Prefs.ShowWorktrees())
-ui.Watch(func() bool {
-	model.Filter.Track()
-	return model.Prefs.ShowWorktrees()
-}, func(show, _ bool) { showWorktrees.Set(show) })
-settings.Page(settings.PageOptions{MaxWidth: 720, Gap: 16}, func() {
-	settings.Section(settings.SectionOptions{
-		Title:       prop.Str("Hierarchy and status dots"),
-		Description: prop.Str("Control worktree grouping and resting dot density."),
-	}, func(s *settings.Scope) {
-		s.Row(settings.RowOptions{
-			Title:       prop.Str("Show Git worktrees"),
-			Description: prop.Str("Group sessions under their checked-out worktree branches."),
-		}, func() {
-			toggle.Switch(showWorktrees, toggle.SwitchOptions{
-				Label: prop.Str("Show Git worktrees"),
-			}).OnChange(func() {
-				model.Prefs.HideWorktrees = !showWorktrees.Peek()
-				model.Filter.Invalidate()
-			})
-		})
-		s.Row(settings.RowOptions{
-			Title:       prop.Str("Status display"),
-			Description: prop.Str("Minimal leaves resting rows blank and keeps unread cues on the left."),
-		}, func() {
-			segmented.Segmented(dotSemantics, []segmented.SegmentOption{
-				{ID: "full", Label: "Full"},
-				{ID: "minimal", Label: "Minimal"},
-			}, segmented.Options{
-				Label: prop.Str("Status display"),
-				Size:  button.Small,
-			})
-		})
-	})
-})
-
-type treePrefs struct {
-	showWorktrees bool
-	semantics     session.DotSemantics
-}
-readPrefs := func() treePrefs {
-	model.Filter.Track()
-	sem := session.DotFull
-	if dotSemantics.Get() == "minimal" {
-		sem = session.DotMinimal
-	}
-	return treePrefs{
-		showWorktrees: model.Prefs.ShowWorktrees(),
-		semantics:     sem,
-	}
-}
-ui.DynamicOn(readPrefs, func(cfg treePrefs) {
-	sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
-		model.Filter.Track()
-		return visibleProjects()
-	}, sidebar.WorkspaceTreeOptions{
-		Label:              prop.Str("Workspace Navigation"),
-		SelectedID:         func() string { model.Filter.Track(); return model.SelectedID },
-		ShowWorktrees:      cfg.showWorktrees,
-		StatusDotSemantics: cfg.semantics,
-		Scroll:             model.Scroll,
-		OnSelectSession: func(_, _, id string) {
-			model.SelectedID = id
-			model.Filter.Invalidate()
-		},
-	}).Style(style.Width(340), style.Height(360))
-})`, "examples/sidebar/project_navigation_workspace.go", true
 	}
 	return "", "", false
 }
