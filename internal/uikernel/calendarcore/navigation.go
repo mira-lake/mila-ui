@@ -20,6 +20,7 @@ type CalendarNav struct {
 	ObservedLocation  *time.Location
 	Mode              Mode
 	Zoom              bool
+	zoomColumn        int
 	Focus             bool
 	KeyNav            bool
 	PointerAnchorOK   bool
@@ -115,6 +116,9 @@ func (n *CalendarNav) ConsumeUnitFocus(index int) bool {
 // browsed dates across location-only changes and keeping multi-month windows
 // stable when the new day already falls inside the visible span.
 func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int) {
+	if n.Zoom && months == 1 {
+		n.zoomColumn = 0
+	}
 	day := DateNumber(v.Start)
 	d := v.Start
 	if d.IsZero() {
@@ -520,22 +524,27 @@ func (n *CalendarNav) StepUnitPage(mode Mode, cons Constraints, delta int) bool 
 }
 
 // ToggleZoom toggles month-zoom view anchored at month.
-func (n *CalendarNav) ToggleZoom(month time.Time) {
-	n.Zoom = !n.Zoom
+func (n *CalendarNav) ToggleZoom(month time.Time, column int) {
 	if n.Zoom {
-		n.Month = month
-		if !SameDate(MonthStart(n.Cursor), month) {
-			n.Cursor = month
-		}
-		n.UnitCursor = int(month.Month()) - 1
-		n.UnitFocus = true
+		n.Month = ShiftMonth(n.Month, -n.zoomColumn)
+		n.Zoom = false
+		return
 	}
+	n.zoomColumn = column
+	n.Zoom = true
+
+	n.Month = month
+	if !SameDate(MonthStart(n.Cursor), month) {
+		n.Cursor = month
+	}
+	n.UnitCursor = int(month.Month()) - 1
+	n.UnitFocus = true
 }
 
 // SelectZoomMonth exits zoom mode onto month day d and schedules day focus.
 func (n *CalendarNav) SelectZoomMonth(unitIdx int, d time.Time) {
 	n.UnitCursor = unitIdx
-	n.Month = d
+	n.Month = ShiftMonth(d, -n.zoomColumn)
 	n.Cursor = d
 	n.Zoom = false
 	n.Focus = true

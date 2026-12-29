@@ -389,7 +389,7 @@ func TestCalendarNavAndKeyboard(t *testing.T) {
 	}
 	nav.Zoom = false
 	nav.Cursor = utcDay(2026, time.April, 5)
-	nav.ToggleZoom(utcDay(2026, time.May, 1))
+	nav.ToggleZoom(utcDay(2026, time.May, 1), 0)
 	if !nav.Zoom || DateNumber(nav.Cursor) != 20260501 || nav.UnitCursor != 4 || !nav.UnitFocus {
 		t.Fatalf("ToggleZoom on = %+v", nav)
 	}

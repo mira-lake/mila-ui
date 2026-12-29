@@ -104,7 +104,7 @@ func TestCalendarReadOnlySecondHeadingOpensItsYear(t *testing.T) {
 		t.Fatal("second month did not open its year and focus itself", tt.Texts())
 	}
 	calClick(t, tt.Tester, "Mar")
-	if !tt.HasText("March 2027") || picks != 0 {
+	if !tt.HasText("February 2027") || !tt.HasText("March 2027") || picks != 0 {
 		t.Fatal("read-only month navigation did not return to the day grid", tt.Texts(), picks)
 	}
 }
