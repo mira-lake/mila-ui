@@ -777,3 +777,25 @@ func TestPendingConflictIdentity(t *testing.T) {
 		t.Fatalf("pending=%+v callback=%+v", pending, got)
 	}
 }
+
+func TestPendingConflictTitleTracksWhitespace(t *testing.T) {
+	var st keybindings.State
+	k := shortcut.NewChord(ui.Cmd, ui.KeyK)
+	rows := []keybindings.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "   ", Chord: k, Default: k}}
+	data := ui.NewSignalFunc(keybindings.Data{Items: rows}, nil)
+	h := testkit.New(t, func() {
+		keybindings.Panel(&st, data, keybindings.Options{OnChordChange: func(string, shortcut.ChangeDetail) {}})
+	}, testkit.WithSize(1000, 800))
+	h.SettleFrames(2)
+	r := st.Recorder("a")
+	r.Start()
+	h.Frame()
+	h.Key(ui.Cmd, ui.KeyK)
+	h.SettleFrames(2)
+	rows = []keybindings.Item{rows[0], {ID: "b", Chord: k, Default: k}}
+	data.Set(keybindings.Data{Items: rows})
+	h.SettleFrames(3)
+	if c, ok := r.Conflict(); !ok || c.ID != "b" || c.Label != "" {
+		t.Fatalf("conflict=%+v", c)
+	}
+}

@@ -400,11 +400,7 @@ func conflictBanner(items []shortcut.Conflict) *shortcut.Conflict {
 		if strings.HasPrefix(id, "[") {
 			id = "[" + id
 		}
-		label := it.Label
-		if strings.TrimSpace(label) == "" {
-			label = ""
-		}
-		return &shortcut.Conflict{ID: id, Label: label, Scope: it.Scope}
+		return &shortcut.Conflict{ID: id, Label: it.Label, Scope: it.Scope}
 	}
 	var id strings.Builder
 	id.WriteByte('[')

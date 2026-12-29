@@ -966,7 +966,7 @@ func (state *RecorderState) pendingText(c *ui.Context, conf shortcutcore.Conflic
 	switch {
 	case strings.HasPrefix(conf.ID, `["`):
 		key += "Many"
-	case conf.Label == "":
+	case strings.TrimSpace(conf.Label) == "":
 		key += "Unnamed"
 	default:
 		key += "Named"
