@@ -400,7 +400,9 @@ func (vp *viewportController) removeCard(seq uint64, quiet bool) {
 			delta += removedHeight + stackGap
 		}
 		if delta > 0 {
-			if deferReflow && vp.hoverMaxSpan <= 0 {
+			// A refill can extend the stack past its initial hover span.
+			// Preserve the slot under the pointer, but keep unrelated churn capped.
+			if deferReflow && (vp.hoverMaxSpan <= 0 || wasCardHovered) {
 				vp.hoverMaxSpan = vp.stackSpan(cur)
 			}
 			if neighborIdx, ok := vp.reflowNeighborIndex(idx, len(cur)); ok {
