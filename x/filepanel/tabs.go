@@ -124,7 +124,7 @@ type filesTabStripSnap struct {
 	overflow     bool
 	activePath   string
 	previewPath  string
-	showDirty    bool
+	dirtyPaths   map[string]bool
 	rootPath     string
 	panelLabel   string
 }
@@ -133,7 +133,7 @@ func sameFilesTabStripSnap(a, b *filesTabStripSnap) bool {
 	return a.overflow == b.overflow &&
 		a.activePath == b.activePath &&
 		a.previewPath == b.previewPath &&
-		a.showDirty == b.showDirty &&
+		maps.Equal(a.dirtyPaths, b.dirtyPaths) &&
 		a.rootPath == b.rootPath &&
 		a.panelLabel == b.panelLabel &&
 		slices.Equal(a.openFiles, b.openFiles) &&
@@ -164,11 +164,20 @@ func renderFilesRow1Header(
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	closable := canCloseFiles(o)
-	dirtyTab := ui.NewMemo(func() bool {
+	dirtyTabs := ui.NewMemoFunc(func() map[string]bool {
 		snap := snapReader.Get()
-		return toolsReader.Get().dirty && !snap.autoSaveActive
-	})
-
+		_ = toolsReader.Get()
+		var dirty map[string]bool
+		for _, path := range snap.openFiles {
+			if state.HasUnsavedChanges(path) {
+				if dirty == nil {
+					dirty = make(map[string]bool)
+				}
+				dirty[path] = true
+			}
+		}
+		return dirty
+	}, maps.Equal[map[string]bool, map[string]bool])
 	ui.Row().Key("top-bar").Style(
 		s.Width(s.Fill),
 		s.Height(filesHeaderRowHeight),
@@ -210,13 +219,13 @@ func renderFilesRow1Header(
 				first                         *string
 				active, preview, locale, font string
 				size, zoom                    float32
-				dirty                         bool
 			}
 			var measured measureKey
+			var measuredDirty map[string]bool
 			activeIdx := -1
 			stripSnap := ui.NewMemoFunc(func() *filesTabStripSnap {
 				snap := snapReader.Get()
-				showDirty := dirtyTab.Get()
+				dirty := dirtyTabs.Get()
 				_ = toolsReader.Get().dirty
 				// Track typography, zoom, and locale so cached tab text widths invalidate accurately.
 				tok := tokens.Get()
@@ -248,9 +257,10 @@ func renderFilesRow1Header(
 				if state.PreviewTab {
 					previewPath = state.PreviewPath
 				}
-				key := measureKey{&openFiles[0], activePath, previewPath, c.Locale(), tok.Typography.UIFont, tok.Typography.Caption, c.Zoom(), showDirty}
+				key := measureKey{&openFiles[0], activePath, previewPath, c.Locale(), tok.Typography.UIFont, tok.Typography.Caption, c.Zoom()}
 				widths := state.tabWidthCache.widths
-				if measured != key {
+				if measured != key || !maps.Equal(measuredDirty, dirty) {
+					measuredDirty = dirty
 					measured = key
 					if cap(widths) < len(openFiles) {
 						widths = make([]float32, len(openFiles))
@@ -268,7 +278,7 @@ func renderFilesRow1Header(
 							activeIdx = i
 						}
 						isPreview := previewPath != "" && previewPath == p
-						tabDirty := isActive && showDirty
+						tabDirty := dirty[p]
 						widths[i] = measureFileTabWidth(state, *tok, name, isActive, isPreview, tabDirty, closable)
 					}
 					state.tabWidthCache.widths = widths
@@ -291,7 +301,7 @@ func renderFilesRow1Header(
 					overflow:     overflow,
 					activePath:   activePath,
 					previewPath:  previewPath,
-					showDirty:    showDirty,
+					dirtyPaths:   dirty,
 					rootPath:     snap.data.RootPath,
 					panelLabel:   labelText,
 				}
@@ -370,7 +380,7 @@ func renderFilesTabItem(
 	isPreview := ui.NewMemo(func() bool { return stripSnap.Get().previewPath == tabPath })
 	isDirty := ui.NewMemo(func() bool {
 		ts := stripSnap.Get()
-		return ts.activePath == tabPath && ts.showDirty
+		return ts.dirtyPaths[tabPath]
 	})
 	tabW := ui.NewMemo(func() float32 {
 		if w, ok := stripSnap.Get().widths[tabPath]; ok && w > 0 {
@@ -653,7 +663,7 @@ func renderFilesTabOverflow(
 				ui.DynamicOn(stripSnap.Get, func(ts *filesTabStripSnap) {
 					openFiles := ts.openFiles
 					activePath := ts.activePath
-					activeDirty := ts.showDirty
+
 					for _, p := range openFiles {
 						filePath := p
 						name, dir := pathcore.SplitDisplayPath(filePath)
@@ -688,7 +698,7 @@ func renderFilesTabOverflow(
 									if dir != "" {
 										ui.Text(dir).Style(panelchrome.MutedMicro(tokens), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 									}
-									if isActive && activeDirty {
+									if ts.dirtyPaths[filePath] {
 										badge.Badge(badge.Options{
 											Dot:        true,
 											Tone:       func() badge.Tone { return badge.Warning },

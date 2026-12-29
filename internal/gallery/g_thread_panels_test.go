@@ -1049,7 +1049,7 @@ func TestThreadInfoStageFilesPreviewDirtyIsolation(t *testing.T) {
 	const viewPath = "internal/review/view.go"
 	const svgPath = "assets/diagram.svg"
 
-	// File tree rows use the same English label ("Unsaved changes") for pre-existing Modified markers;
+	// File tree rows use the same English label for unsaved drafts;
 	// check whether any unsaved dot renders in the Row 1 tab bar or Row 2 document header above the tree.
 	hasHeaderDirtyDot := func() bool {
 		t.Helper()
@@ -1085,7 +1085,7 @@ func TestThreadInfoStageFilesPreviewDirtyIsolation(t *testing.T) {
 		t.Fatal("missing view.go draft or header dirty indicator")
 	}
 
-	// Switching from dirty view.go to clean SVG preview must keep clean tab width and zero header dirty badge.
+	// Switching from dirty view.go to clean SVG preview must keep clean tab width and retain the other tab’s badge.
 	stab, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg")
 	if !ok {
 		t.Fatal("missing diagram.svg tab")
@@ -1093,14 +1093,14 @@ func TestThreadInfoStageFilesPreviewDirtyIsolation(t *testing.T) {
 	tt.ClickAt(stab.Bounds.Center())
 	tt.Frame()
 	svgAfter, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg")
-	if !ok || svgBefore.Bounds.W != svgAfter.Bounds.W || hasHeaderDirtyDot() {
+	if !ok || svgBefore.Bounds.W != svgAfter.Bounds.W || !hasHeaderDirtyDot() {
 		t.Fatalf("clean SVG tab leaked dirty state: before=%.1f after=%.1f headerDot=%v", svgBefore.Bounds.W, svgAfter.Bounds.W, hasHeaderDirtyDot())
 	}
 	// Also verify zh-Hans where the header dirty label ("有未保存的更改") is distinct from the tree marker ("未保存修改").
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	if _, found := tt.Find("有未保存的更改"); found {
-		t.Fatal("clean SVG tab showed zh-Hans unsaved header badge")
+	if r, found := tt.Find("有未保存的更改"); !found || r.X >= svgAfter.Bounds.X {
+		t.Fatal("missing unsaved badge on the preceding tab")
 	}
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1116,7 +1116,7 @@ func TestThreadInfoStageFilesPreviewDirtyIsolation(t *testing.T) {
 	tt.ClickAt(htab.Bounds.Center())
 	tt.Frame()
 	htmlAfter, ok := tt.AccessByRole(ui.RoleTab, "summary.html")
-	if !ok || htmlBefore.Bounds.W != htmlAfter.Bounds.W || hasHeaderDirtyDot() {
+	if !ok || htmlBefore.Bounds.W != htmlAfter.Bounds.W || !hasHeaderDirtyDot() {
 		t.Fatalf("clean HTML tab leaked dirty state: before=%.1f after=%.1f headerDot=%v", htmlBefore.Bounds.W, htmlAfter.Bounds.W, hasHeaderDirtyDot())
 	}
 

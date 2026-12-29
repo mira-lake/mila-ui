@@ -3,6 +3,7 @@ package filepanel_test
 import (
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/x/filepanel"
 )
 
@@ -50,5 +51,46 @@ func openTabHistoryCase(path string, save bool) func(*testing.T) {
 		if got := w.panelText(path); got != "C" {
 			t.Fatalf("external replacement got %q", got)
 		}
+	}
+}
+
+func TestParkedTabMarker(t *testing.T) {
+	const path = "notes.md"
+	w := mountSession(t, path, false, 920)
+	show := func(d *filepanel.Document) {
+		w.data.Set(&filepanel.Data{OpenFiles: []string{path, "other.go"}, Document: d})
+		w.Frame()
+		w.Frame()
+	}
+	show(w.doc.Peek())
+	w.save()
+	show(&filepanel.Document{Path: "other.go", Revision: "1"})
+	width := func() float32 {
+		tab, ok := w.AccessByRole(ui.RoleTab, path)
+		if !ok {
+			t.Fatal("missing parked tab")
+		}
+		return tab.Bounds.W
+	}
+	before := width()
+	if !w.panel.HasUnsavedChanges(path) {
+		t.Fatal("expected unsaved draft")
+	}
+	w.replies[0]("2", nil)
+	w.Frame()
+	w.Frame()
+	if after := width(); after >= before || w.panel.HasUnsavedChanges(path) {
+		t.Fatalf("dirty tab width %v, after saving %v", before, after)
+	}
+
+	saved := &filepanel.Document{Path: path, Revision: "2", Content: "B"}
+	show(saved)
+	if !w.panel.Markdown.CanUndo() || w.panel.Markdown.Dirty() {
+		t.Fatal("background save lost history or baseline")
+	}
+	w.leaveDocument()
+	show(saved)
+	if w.panel.Markdown.CanUndo() {
+		t.Fatal("closed tab retained history")
 	}
 }

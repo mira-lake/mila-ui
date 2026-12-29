@@ -193,9 +193,10 @@ func (m *threadInfoFilesModel) rebuildTree() {
 		rec := m.files[fp]
 		n := &filetree.FileNode{ID: id, Name: name, Path: fp}
 		if rec != nil {
-			n.Modified = rec.changed()
+			n.Modified = rec.draft != nil
+			n.ContainsChanges = rec.modified
 			n.ReadOnly = rec.readOnly
-			if n.Modified {
+			if rec.changed() {
 				n.Status = "M"
 				n.StatusTone = filetree.FileTreeStatusWarning
 			}
@@ -534,12 +535,12 @@ func (m *threadInfoFilesModel) change(path, content string) {
 	if rec == nil || path != m.ActivePath || m.ReadOnly.Peek() || rec.readOnly || rec.binary {
 		return
 	}
-	wasModified := rec.changed()
+	hadDraft := rec.draft != nil
 	rec.draft = &content
 	if content == rec.content {
 		rec.draft = nil
 	}
-	if wasModified != rec.changed() {
+	if hadDraft != (rec.draft != nil) {
 		m.rebuildTree()
 		if m.rev != nil {
 			m.rev.Set(m.rev.Peek() + 1)
@@ -557,7 +558,7 @@ func (m *threadInfoFilesModel) save(filePath, content string) bool {
 	if filePath != m.ActivePath && (rec.draft == nil || *rec.draft != content) {
 		return false
 	}
-	wasModified := rec.changed()
+	refreshTree := rec.draft != nil || !rec.modified
 	rec.content = content
 	rec.draft = nil
 	rec.revision++
@@ -572,7 +573,7 @@ func (m *threadInfoFilesModel) save(filePath, content string) bool {
 	if filePath == m.ActivePath {
 		m.document = rec.snapshot()
 	}
-	if !wasModified {
+	if refreshTree {
 		m.rebuildTree()
 	}
 	m.Feedback.Set(fmt.Sprintf("saved %s (r%d)", filePath, rec.revision))

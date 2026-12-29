@@ -871,8 +871,8 @@ func TestFilesPanelPreviewAndNonReadyDirtyIsolation(t *testing.T) {
 		tt.ClickAt(svgTab.Bounds.Center())
 		tt.Frame()
 		svgAfterTab, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg")
-		_, dirtyBadge := tt.Find("Unsaved changes")
-		if !ok || svgAfterTab.Bounds.W != svgCleanTab.Bounds.W || dirtyBadge || state.HasUnsavedChanges("assets/diagram.svg") {
+		dot, dirtyBadge := tt.Find("Unsaved changes")
+		if !ok || svgAfterTab.Bounds.W != svgCleanTab.Bounds.W || !dirtyBadge || dot.X >= svgAfterTab.Bounds.X || state.HasUnsavedChanges("assets/diagram.svg") {
 			t.Fatalf("clean SVG preview leaked dirty state: tabW %.1f->%.1f badge=%v hasUnsaved=%v",
 				svgCleanTab.Bounds.W, svgAfterTab.Bounds.W, dirtyBadge, state.HasUnsavedChanges("assets/diagram.svg"))
 		}
@@ -887,8 +887,8 @@ func TestFilesPanelPreviewAndNonReadyDirtyIsolation(t *testing.T) {
 		tt.ClickAt(htmlTab.Bounds.Center())
 		tt.Frame()
 		htmlAfterTab, ok := tt.AccessByRole(ui.RoleTab, "summary.html")
-		_, dirtyBadge = tt.Find("Unsaved changes")
-		if !ok || htmlAfterTab.Bounds.W != htmlCleanTab.Bounds.W || dirtyBadge || state.HasUnsavedChanges("preview/summary.html") {
+		dot, dirtyBadge = tt.Find("Unsaved changes")
+		if !ok || htmlAfterTab.Bounds.W != htmlCleanTab.Bounds.W || !dirtyBadge || dot.X >= htmlAfterTab.Bounds.X || state.HasUnsavedChanges("preview/summary.html") {
 			t.Fatalf("clean HTML preview leaked dirty state: tabW %.1f->%.1f badge=%v hasUnsaved=%v",
 				htmlCleanTab.Bounds.W, htmlAfterTab.Bounds.W, dirtyBadge, state.HasUnsavedChanges("preview/summary.html"))
 		}
