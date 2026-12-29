@@ -257,3 +257,27 @@ func TestPaletteScopesEdgeCasesHostFilteredAndAppearances(t *testing.T) {
 		t.Fatalf("Tab search handoff broken with Scopes: open=%v queries=%v", s.Open.Peek(), searchQueries)
 	}
 }
+
+func TestActivateFallbackScope(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	s.Scope.Set("sessions")
+	scopes := ui.NewSignalFunc(sampleScopes(), nil)
+	got := ""
+	tt := tester(t, func() {
+		commandpalette.Palette(s, sampleScopedItems(), commandpalette.Options{Scopes: scopes.Get, HostFiltered: prop.True, OnScopeChange: func(id string) { got = id }})
+	}, 800, 600)
+	scopes.Set(sampleScopes()[2:])
+	tt.Frame()
+	if got != "" || s.Scope.Peek() != "sessions" {
+		t.Fatal("automatic fallback wrote state")
+	}
+	tab, ok := tt.AccessByRole(ui.RoleTab, "Actions")
+	if !ok {
+		t.Fatal("missing fallback")
+	}
+	tt.ClickAt(tab.Bounds.Center())
+	if got != "actions" || s.Scope.Peek() != got {
+		t.Fatalf("state %q callback %q", s.Scope.Peek(), got)
+	}
+}

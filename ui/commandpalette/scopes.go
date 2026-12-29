@@ -81,7 +81,7 @@ func (d *paletteDialog) renderFooter(p *State, scopes ui.Reader[*scopeSnapshot],
 						if !live() || peekScope().Disabled {
 							return
 						}
-						changed := scope.Peek() != id
+						changed := p.Scope.Peek() != id
 						p.Scope.Set(id)
 						if changed && o.OnScopeChange != nil {
 							o.OnScopeChange(id)
