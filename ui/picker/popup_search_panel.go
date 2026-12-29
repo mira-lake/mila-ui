@@ -194,11 +194,8 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							return false
 						})
 
-						keys.OnShortcut(searchIn.Element, 0, ui.KeyEscape, func() {
-							if st.alive && st.openSig.Peek() {
-								ret := st.available == nil || st.available()
-								st.closePopup(ret)
-							}
+						searchIn.Element.OnKey(func(k ui.KeyEvent) bool {
+							return k.Key == ui.KeyEscape && k.Mods == 0 && (keys.Marked() || k.Repeat)
 						})
 
 						stepNav := func(action pickercore.NavAction) {

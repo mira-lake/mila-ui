@@ -257,7 +257,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		}
 	})
 
-	nav.bindKeys(closePopup, confirmID)
+	nav.bindKeys(confirmID)
 	nav.bindActiveDescendant()
 
 	ui.Show(nav.openSig, func() {

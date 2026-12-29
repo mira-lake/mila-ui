@@ -5,10 +5,12 @@ import (
 	"math"
 	"slices"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -725,5 +727,52 @@ func TestPopupSearchNonEmptyQueryTabShiftTabEscapeAndClear(t *testing.T) {
 	h.Frame()
 	if query.Peek() != "ga" {
 		t.Fatalf("clear button lost search input keyboard focus: typing produced query=%q, want %q", query.Peek(), "ga")
+	}
+}
+
+func TestSearchEscapeRespectsTopLayer(t *testing.T) {
+	for _, mode := range []string{"popup", "inline"} {
+		t.Run(mode, func(t *testing.T) {
+			var scope hovercard.Scope
+			value, query := ui.NewSignal(""), ui.NewSignal("")
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Padding(24), s.Gap(48)).Children(func() {
+					if mode == "popup" {
+						picker.Select(value, []picker.SelectOption{{ID: "a", Label: "Alpha"}}, picker.SelectOptions{Label: prop.Str("Model"), PopupSearch: true, Query: query, SearchPlaceholder: prop.Str("Find")})
+					} else {
+						picker.SearchSelect(query, value, []picker.SearchOption{{ID: "a", Label: "Alpha"}}, picker.SearchOptions{Label: prop.Str("Find"), OnSelect: value.Set})
+					}
+					hovercard.HoverCard(ui.Button("Info"), hovercard.Options{Scope: &scope}, func() { ui.Text("Hint") })
+				})
+			}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
+			if mode == "popup" {
+				pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Model")
+			} else if err := h.Click("Find"); err != nil {
+				t.Fatal(err)
+			}
+			h.Type("Al")
+			if !h.HasText("Alpha") {
+				t.Fatal("missing results")
+			}
+			if err := h.Hover("Info"); err != nil {
+				t.Fatal(err)
+			}
+			h.Advance(time.Second)
+			if !scope.Open() {
+				t.Fatal("missing hint")
+			}
+			h.Key(0, ui.KeyEscape)
+			if scope.Open() || query.Peek() != "Al" || !h.HasText("Alpha") {
+				t.Fatalf("hint open=%v query=%q", scope.Open(), query.Peek())
+			}
+			h.KeyRepeat(0, ui.KeyEscape)
+			if !h.HasText("Alpha") {
+				t.Fatal("held Escape closed the picker")
+			}
+			h.Key(0, ui.KeyEscape)
+			if h.HasText("Alpha") {
+				t.Fatal("picker remained open")
+			}
+		})
 	}
 }
