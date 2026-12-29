@@ -370,7 +370,11 @@ func (s *State) SelectDraftSlot(index int) bool {
 	s.att.pendingFileAnchors = next.pendingFileAnchors
 	s.tray.dockScopeOpen = false
 
+	epoch := box.editorEpoch
 	s.restoreStashedFiles(files, next.fileStash, nil)
+	if s.closed || box.editorEpoch != epoch {
+		return false
+	}
 	s.Refresh()
 	return true
 }
@@ -411,7 +415,7 @@ func (s *State) ClearAllDraftSlots() {
 		s.orch.checkoutFileStash = draftFileStash{files: checkoutStash.files}
 	} else {
 		s.orch.checkoutFileStash = draftFileStash{}
-		s.orch.detachedVersion = nil
+		s.orch.detachedSelection = nil
 	}
 	s.orch.checkoutFiles = nil
 	slots := s.tray.draftBox.slots
@@ -543,7 +547,11 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o resolvedOpti
 		state.triggerDraftPreview(now)
 	}
 	if o.DraftBox.OnSlotChange != nil {
+		epoch := state.tray.draftBox.editorEpoch
 		o.DraftBox.OnSlotChange(state.tray.draftBox.active)
+		if state.closed || state.tray.draftBox.editorEpoch != epoch {
+			return true
+		}
 	}
 	// Publish the incoming draft after the host has had a chance to edit it.
 	commitCanonicalKeyText(k, state, o)

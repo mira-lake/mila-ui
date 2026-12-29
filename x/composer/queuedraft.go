@@ -209,11 +209,10 @@ func (s *State) stashActiveFiles(files *dropzone.State, expectedCheckout bool) (
 		s.att.knownFileIDs = nil
 		s.att.knownFilesSynced = false
 	}
-	if id := files.StashSelection(); id != 0 {
-		stash.stashID = id
-	}
-	// A successful stash publishes once. Later mutations belong to the host.
-	if stash.stashID != 0 && !s.adoptFileSelection(files, version) {
+	s.att.stashing = files
+	stash.stashID = files.StashSelection()
+	s.att.stashing = nil
+	if stash.stashID != 0 && !s.currentFileSelection(files) && !s.adoptFileSelection(files, version) {
 		stash.discard()
 		return draftFileStash{}, false
 	}
@@ -328,39 +327,65 @@ func normalizeCheckoutCards(cards []composercore.QueuedAttachment) []composercor
 	return out
 }
 
-// A host can reuse the same container for another selection while detached.
-// Only an unchanged rebind hands ownership back to the editor. Keep the
-// first detached version across further mounts if the selection changed.
+// Adding and removing individual files leaves the selection epoch intact.
+// Upload progress and validation feedback leave both epoch and IDs intact.
+type checkoutSelection struct {
+	epoch uint64
+	ids   []string
+}
+
+func (sel *checkoutSelection) matches(files *dropzone.State) bool {
+	if files.Epoch() != sel.epoch || files.Len() != len(sel.ids) {
+		return false
+	}
+	i := 0
+	files.ForEach(func(item dropzone.ItemSummary) bool {
+		if item.ID != sel.ids[i] {
+			return false
+		}
+		i++
+		return true
+	})
+	return i == len(sel.ids)
+}
+
 func (b *composerBinding) trackCheckoutSource() {
 	files := b.o.Attachments.Files
 	if files == nil {
 		return
 	}
 	orch := &b.state.orch
-	if orch.checkoutFileStash.files == files && orch.detachedVersion != nil {
+	if orch.checkoutFileStash.files == files && orch.detachedSelection != nil {
 		readers.Untrack(func() {
-			if files.Version() == *orch.detachedVersion {
-				orch.detachedVersion = nil
+			if orch.detachedSelection.matches(files) {
+				orch.detachedSelection = nil
 			}
 		})
 	}
 	ui.OnCleanup(func() {
-		if orch.checkoutFileStash.files != files || orch.detachedVersion != nil {
+		if orch.checkoutFileStash.files != files || orch.detachedSelection != nil {
 			return
 		}
 		// A successor can mount before its predecessor retires.
 		if live := b.state.mountedOptions; live != nil && live != &b.o && live.Attachments.Files == files {
 			return
 		}
-		version := files.Version()
-		orch.detachedVersion = &version
+		sel := &checkoutSelection{epoch: files.Epoch()}
+		files.ForEach(func(item dropzone.ItemSummary) bool {
+			sel.ids = append(sel.ids, item.ID)
+			return true
+		})
+		orch.detachedSelection = sel
 	})
 }
 
 func (s *State) checkoutFilesAvailable() bool {
 	owner := s.orch.checkoutFileStash.files
 	live := s.draftFiles()
-	return s.orch.detachedVersion == nil && (owner == live || (owner == nil && live == s.att.internalFiles))
+	if owner == nil {
+		return live == s.att.internalFiles || live.Len() == 0 && !live.PendingAsync()
+	}
+	return owner == live && s.orch.detachedSelection == nil
 }
 
 func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fileStash draftFileStash) {

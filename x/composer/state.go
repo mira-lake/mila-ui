@@ -262,6 +262,7 @@ type completionState struct {
 
 type attachmentState struct {
 	detachedRules        dropzone.Rules
+	stashing             *dropzone.State
 	onAttachmentsChange  func()
 	pastedSnippets       []PastedSnippet
 	nextSnippetID        uint64
@@ -310,7 +311,7 @@ type orchestrationState struct {
 	checkoutFileStash   draftFileStash
 	checkoutFiles       []QueuedAttachment
 	checkoutFileVersion uint64
-	detachedVersion     *uint64
+	detachedSelection   *checkoutSelection
 	checkoutPendingFile []pendingFileAnchor
 	checkoutPendingText []pendingTextAnchor
 	orchMoreOpen        bool
