@@ -10,6 +10,7 @@ import (
 // zero while unavailable. The zero value renders a stable document.
 type PanelRenderer struct {
 	Generation func() uint64
+	TrackField func(*ui.TextInputElement)
 }
 
 func (p PanelRenderer) generation() uint64 {

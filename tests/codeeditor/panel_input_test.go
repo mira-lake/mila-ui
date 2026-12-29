@@ -364,3 +364,62 @@ func TestEditorToolDisabledAfterActivation(t *testing.T) {
 		})
 	}
 }
+
+func TestPanelCompositionAcrossBufferSwap(t *testing.T) {
+	for _, line := range []bool{true, false} {
+		st := editor.State{Buffer: editor.NewBuffer("one\ntwo")}
+		rev := ui.NewSignal(uint64(0))
+		var input ui.Element
+		h := testkit.New(t, func() {
+			input = codeeditor.CodeEditor(&st, codeeditor.Options{Revision: rev.Get})
+		}, testkit.WithSize(720, 480))
+		h.SetLocale("en")
+		h.Frame()
+		input.Focus()
+		if line {
+			h.Key(ui.Cmd, ui.KeyG)
+			if _, ok := h.AccessByRole(ui.RoleDialog, "Go to line"); !ok {
+				t.Fatal("no line panel")
+			}
+		} else {
+			h.Key(ui.Cmd, ui.KeyH)
+			h.Type("query")
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Replacement text") {
+				t.Fatal("no replacement focus")
+			}
+		}
+
+		h.Compose("2", 1)
+		c := h.TextInputState().Client
+		if c == nil || st.Focused() {
+			t.Fatal("no panel input")
+		}
+		if _, ok := c.MarkedRange(); !ok {
+			t.Fatal("no preedit")
+		}
+
+		st.Buffer = editor.NewBuffer("next")
+		rev.Set(1)
+		st.Select(0, 4)
+		st.Refresh()
+		h.Frame()
+		if line && (st.Selection().Start() != 0 ||
+			st.Selection().End() != 4) {
+			t.Fatal("selection not restored")
+		}
+
+		// Late IME commit from the previous panel input arrives after swap.
+		h.Type("2")
+		if got := st.Buffer.String(); got != "next" {
+			t.Errorf("line=%t document=%q", line, got)
+		}
+
+		if !line {
+			got := h.MustAccessByRole(ui.RoleTextField, "Find text").Value
+			if got != "query" {
+				t.Errorf("query=%q", got)
+			}
+		}
+	}
+}

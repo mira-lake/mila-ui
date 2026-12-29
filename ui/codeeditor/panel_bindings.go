@@ -34,7 +34,24 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 	mounted[st] = v
 	size := frame.Size()
 	width := ui.NewMemo(func() float32 { return size.Get().Width })
-	panels := codechrome.PanelRenderer{Generation: func() uint64 {
+	// A late IME commit follows focus on some platforms. Do not transfer
+	// a composing panel field to an input in another document.
+	track := func(field *ui.TextInputElement) {
+		clear := func() {
+			if v.panelMark == field {
+				v.panelMark = nil
+			}
+		}
+		ui.OnCleanup(clear)
+		readers.WatchBool(field.Composing, func(active, _ bool) {
+			if active {
+				v.panelMark = field
+			} else {
+				clear()
+			}
+		})
+	}
+	panels := codechrome.PanelRenderer{TrackField: track, Generation: func() uint64 {
 		// A release can arrive inside a host update before the owner
 		// watcher has advanced the generation.
 		ui.Flush()
@@ -73,7 +90,7 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 			buf := v.source().buffer
 			ro := v.readOnly()
 			if !hasKey || buf != lastBuf || ro != lastRO {
-				restore = query != nil && query.Valid() && ui.Untrack(bar.FocusWithin)
+				restore = (buf == lastBuf || v.panelMark == nil) && query != nil && query.Valid() && ui.Untrack(bar.FocusWithin)
 				if restore {
 					start, end = query.TextSelection()
 				}

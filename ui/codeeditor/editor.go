@@ -95,6 +95,7 @@ type view struct {
 	completion      *editor.CompletionMenu
 	requested       source
 	syncedVer       uint64
+	panelMark       *ui.TextInputElement
 	beforeBuffer    *editor.Buffer
 	beforeMark      editor.Snapshot
 }
@@ -306,7 +307,7 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 			st.Font.Family = next.app.font
 			v.installedFont = next.app.font
 		}
-		if v.line != nil && st.Buffer != lastBuffer && ui.Untrack(v.input.FocusWithin) {
+		if v.line != nil && v.panelMark == nil && st.Buffer != lastBuffer && ui.Untrack(v.input.FocusWithin) {
 			v.restoreLostFocus(v.input)
 		}
 		lastBuffer = st.Buffer
