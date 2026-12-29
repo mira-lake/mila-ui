@@ -288,3 +288,27 @@ func BenchmarkHistory(b *testing.B) {
 		})
 	}
 }
+
+func TestInspectionRehitsStationaryPointer(t *testing.T) {
+	offset := ui.NewSignal(float32(10))
+	h := testkit.New(t, func() {
+		ui.Row().Children(func() {
+			ui.Box().Style(s.Width(offset))
+			ui.Box().Style(s.Width(400)).Children(func() {
+				statusbar.Bar(sampleBarSegments(), statusbar.Options{Label: prop.Str("History")})
+			})
+		})
+	}, testkit.WithSize(640, 160), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+	plot := h.MustAccessByRole(ui.RoleGroup, "History").Bounds
+	h.MoveTo(ui.Point{X: plot.X + plot.W/2, Y: plot.Y + plot.H/2})
+	h.SettleFrames(2)
+	if tip := h.MustAccessByRole(ui.RoleTooltip, ""); !strings.Contains(tip.Name, "10:20") {
+		t.Fatal(tip.Name)
+	}
+	offset.Set(170)
+	h.SettleFrames(4)
+	if tip := h.MustAccessByRole(ui.RoleTooltip, ""); !strings.Contains(tip.Name, "10:00") {
+		t.Fatalf("after plot shifted: %s", tip.Name)
+	}
+}

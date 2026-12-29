@@ -500,6 +500,21 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				plotFocusBitsSig.Set(bits)
 			})
 
+			syncRect := func(r ui.Rect) {
+				if plotRectSig.Peek() == r {
+					return
+				}
+				if hasWinPtr && pointerOverSig.Peek() {
+					x, y, ok := plot.WindowToLocal(lastWinPtr.X, lastWinPtr.Y)
+					if ok {
+						lastLocalPtr = ui.Point{X: x, Y: y}
+					} else {
+						pointerOverSig.Set(false)
+					}
+				}
+				plotRectSig.Set(r)
+			}
+
 			// Sync plot size changes into plotRectSig so resize updates geometry immediately.
 			var plotSz ui.Size
 			mount.WatchSize(plot, &plotSz, func(_, _ bool) {
@@ -508,9 +523,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				}
 				pwx, pwy := plot.LocalToWindow(0, 0)
 				r := ui.Rect{X: pwx, Y: pwy, W: plotSz.Width, H: plotSz.Height}
-				if plotRectSig.Peek() != r {
-					plotRectSig.Set(r)
-				}
+				syncRect(r)
 			})
 
 			plot.OnHover(func(in bool) {
@@ -568,6 +581,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 					// subsequent arrow keys continue from here instead of jumping.
 					keyboardModeSig.Set(false)
 					keyboardDismissedSig.Set(true)
+					lastWinPtr, hasWinPtr = ev.Window, true
 					idx := updatePointerPos(ev.X, ev.Y)
 					pointerOverSig.Set(true)
 					if idx >= 0 {
@@ -698,9 +712,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 						if pendingScale > 0 && scaleSig.Peek() != pendingScale {
 							scaleSig.Set(pendingScale)
 						}
-						if plotRectSig.Peek() != pendingRect {
-							plotRectSig.Set(pendingRect)
-						}
+						syncRect(pendingRect)
 					})
 				}
 
