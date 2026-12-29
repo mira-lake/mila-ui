@@ -930,3 +930,24 @@ func TestCheckboxCardsFirstClickAfterParentEnables(t *testing.T) {
 		t.Fatal("re-enabled card rejected its first click")
 	}
 }
+
+func TestCardReleaseAfterCaptureSteal(t *testing.T) {
+	a, b := ui.NewSignal(false), ui.NewSignal(false)
+	calls := 0
+	h := testkit.New(t, func() {
+		checkboxcard.CheckboxCards([]checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: a}, {ID: "b", Label: "Beta", Checked: b}}, checkboxcard.Options{OnChange: func(string, bool) { calls++ }})
+	}, testkit.WithSize(440, 220))
+	pa, pb := access(t, h, "Alpha").Bounds.Center(), access(t, h, "Beta").Bounds.Center()
+	h.Press(pa, 0)
+	h.PressButton(pb, 1, 1)
+	h.Release(pb)
+	h.ReleaseButton(pb, 1)
+	if a.Peek() || b.Peek() || calls != 0 {
+		t.Fatalf("stolen press changed selection %v %v, calls %d", a.Peek(), b.Peek(), calls)
+	}
+	h.MustFocus("Beta")
+	h.Key(0, ui.KeySpace)
+	if !b.Peek() || calls != 1 {
+		t.Fatal("fresh Space did not toggle Beta")
+	}
+}

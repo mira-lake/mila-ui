@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -103,13 +104,23 @@ func mountCard(g *choiceface.CardGroup, item *choiceface.Card, reduced ui.Reader
 		// Read-only rows keep their native element as the reader changes.
 		checked = readers.Func[bool](readChecked)
 	}
+	var reject func() bool
 	card := item.Input(func(blocked ui.Reader[bool]) ui.Element {
-		return choiceinput.Checkbox(checked, blocked)
+		if !writable {
+			return choiceinput.Checkbox(checked, blocked)
+		}
+		return choiceinput.Checkbox(checked, readers.Pair[bool]{
+			Read:   blocked.Get,
+			Sample: func() bool { return reject() || blocked.Peek() },
+		})
 	})
 	if !writable {
 		card.TabStop(false)
-	} else if onChange != nil {
-		card.OnChange(func() { onChange(item.ID, checked.Peek()) })
+	} else {
+		reject = mount.GuardSelfRelease(card)
+		if onChange != nil {
+			card.OnChange(func() { onChange(item.ID, checked.Peek()) })
+		}
 	}
 
 	hovered := ui.NewSignal(false).OwnedWrite()

@@ -505,6 +505,7 @@ func (g *switchGesture) bind() {
 		return false
 	})
 
+	var rejectRelease func() bool
 	g.e.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
@@ -512,11 +513,13 @@ func (g *switchGesture) bind() {
 		case ui.PointerMove:
 			g.onPointerMove(ev)
 		case ui.PointerRelease:
-			g.onPointerRelease(ev)
+			g.onPointerRelease(ev, rejectRelease())
 		case ui.PointerCancel:
 			g.onPointerCancel()
 		}
 	})
+	// Pointer handlers run newest first. Validate capture before committing a drag.
+	rejectRelease = mount.GuardSelfRelease(g.e)
 }
 
 func (g *switchGesture) snapshot() switchPress {
@@ -729,7 +732,7 @@ func (g *switchGesture) onPointerMove(ev ui.PointerEvent) {
 	g.dragPosSig.Set(max(float32(0), min(float32(1), p)))
 }
 
-func (g *switchGesture) onPointerRelease(ev ui.PointerEvent) {
+func (g *switchGesture) onPointerRelease(ev ui.PointerEvent, rejected bool) {
 	g.selfPressEvent = false
 	if ev.Button != 0 {
 		return
@@ -742,7 +745,7 @@ func (g *switchGesture) onPointerRelease(ev ui.PointerEvent) {
 
 	g.reset()
 
-	if !activePress || layoutMoved || !g.validPress(press) {
+	if rejected || !activePress || layoutMoved || !g.validPress(press) {
 		g.suppressClickOnce()
 		return
 	}

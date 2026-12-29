@@ -822,3 +822,29 @@ func TestSwitchKeyboardActivationImmediatelyAfterOutsideDragRelease(t *testing.T
 		t.Fatalf("immediate Space after outside drag release was swallowed: on=%v changes=%d (want false, 2)", on.Peek(), changes)
 	}
 }
+
+func TestSwitchReleaseAfterIgnoreInput(t *testing.T) {
+	for _, gesture := range []string{"click", "drag"} {
+		t.Run(gesture, func(t *testing.T) {
+			on, ignore := ui.NewSignal(false), ui.NewSignal(false)
+			calls := 0
+			h := testkit.New(t, func() {
+				ui.Column().IgnoreInput(ignore).Children(func() {
+					toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Switch")}).OnChange(func() { calls++ })
+				})
+			}, testkit.WithSize(160, 80))
+			p := switchAccess(t, h, "Switch").Bounds.Center()
+			h.Press(p, 0)
+			if gesture == "drag" {
+				p.X += 12
+				h.MoveTo(p)
+			}
+			ignore.Set(true)
+			h.Frame()
+			h.Release(p)
+			if on.Peek() || calls != 0 {
+				t.Fatalf("ignored switch changed to %v, calls %d", on.Peek(), calls)
+			}
+		})
+	}
+}
