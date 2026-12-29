@@ -295,9 +295,6 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 
 	reduced := Reduced()
 	pace := PaceOf(CadenceAmbient)
-	var mountedDir ui.Direction
-	readers.Untrack(func() { mountedDir = c.Direction() })
-
 	readEllipsis := func() string {
 		if !singleLine {
 			return ""
@@ -355,12 +352,11 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 	alive := true
 
 	var (
-		cache    shimmerCache
-		started  time.Time
-		wasOn    bool
-		leaf     ui.Element
-		dirRow   ui.Element
-		dirProbe ui.Element
+		cache   shimmerCache
+		started time.Time
+		wasOn   bool
+		leaf    ui.Element
+		dir     ui.Direction
 	)
 	ui.OnCleanup(func() {
 		alive = false
@@ -372,17 +368,6 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 	// leaf to the exact content rect shared by both static and active paint.
 	host := ui.Box().Style(s.MinWidth(0))
 	host.Children(func() {
-		// Measure the element's own resolved direction from an out-of-flow 2x1
-		// horizontal row whose 1x1 child sits at x+0 in LTR and x+1 in RTL,
-		// keeping nested Direction overrides intact across window direction updates.
-		dirRow = ui.Row().Style(
-			s.Position(s.Absolute), s.Top(0), s.InsetStart(0),
-			s.Width(2), s.Height(1),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-		dirRow.Children(func() {
-			dirProbe = ui.Box().Style(s.Width(1), s.Height(1)).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-		})
-
 		leafAttrs := []s.Attr{
 			s.MinWidth(0),
 			s.TextColor(func() s.Color {
@@ -399,7 +384,7 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 		if weight == 0 {
 			weight = s.Regular
 		}
-		tokens := paintutil.ObserveThemeOn(dirProbe, nil)
+		tokens := paintutil.ObserveTheme(host)
 		leafAttrs = append(leafAttrs, s.TextAlign(align), s.FontWeight(weight), s.Dynamic(func() s.Attr {
 			fam, size := resolveShimmerFont(tokens.Get().Native, o.Font, o.FontSize)
 			return s.Of(s.Font(fam), s.FontSize(size))
@@ -438,18 +423,6 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 			}
 			if c.WindowHidden().Peek() || !paintutil.VisibleOverlap(r, clip) {
 				return
-			}
-
-			if !dirRow.Valid() || !dirProbe.Valid() {
-				return
-			}
-			dir := mountedDir
-			if rb, pb := dirRow.LayoutBounds(), dirProbe.LayoutBounds(); rb.W > 0 && pb.W > 0 {
-				if pb.X > rb.X+0.5 {
-					dir = ui.RightToLeft
-				} else {
-					dir = ui.LeftToRight
-				}
 			}
 
 			t := p.Theme()
@@ -599,6 +572,7 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 		})
 	})
 
+	readDirection := c.Direction
 	ui.Effect(func() {
 		st := snap.Get()
 		if !st.active || st.reduced || !st.hasInk {
@@ -608,7 +582,8 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 		_ = fallbackSig.Get()
 		_ = c.Theme()
 		_ = c.Locale()
-		_ = c.Direction()
+		// Effects run outside the element construction scope.
+		host.Children(func() { dir = readDirection() })
 		leaf.Repaint()
 	})
 
