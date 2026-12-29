@@ -280,7 +280,7 @@ func syncInlineAttachmentAnchors(
 	}
 	// Only the originating batch callback can place an inline file.
 	// An unrelated file addition may arrive while a paste is preparing.
-	if len(state.att.pendingFileAnchors) > 0 && !files.PendingAsync() {
+	if len(state.att.pendingFileAnchors) > 0 && !state.pendingFiles(files) {
 		state.att.pendingFileAnchors = nil
 	}
 	if !state.att.knownFilesSynced {

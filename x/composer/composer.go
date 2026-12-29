@@ -78,7 +78,7 @@ func handleTextKey(
 			return true
 		}
 		if o.status == StatusStreaming && !o.disabled && !o.stopDisabled && o.OnStop != nil &&
-			o.EscapeStop != EscapeStopOff && !composerAttachmentsPreparing(o, files) &&
+			o.EscapeStop != EscapeStopOff && !state.attachmentsPreparing(o, files) &&
 			state.draftEmpty(liveCanonicalKeyText(k, state), o.hasAttachments, files) {
 			if repeated {
 				return true
@@ -145,7 +145,7 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 	state := b.state
 	checkout := state.HasActiveCheckout()
 	blocked := func(o resolvedOptions) bool {
-		return o.disabled || o.readOnly || !checkout && (o.submitDisabled || o.status == StatusSubmitting || o.OnSubmit == nil || composerAttachmentsPreparing(o, files))
+		return o.disabled || o.readOnly || !checkout && (o.submitDisabled || o.status == StatusSubmitting || o.OnSubmit == nil || state.attachmentsPreparing(o, files))
 	}
 	if blocked(o) {
 		return false
@@ -212,6 +212,7 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 		b.stopGuard.until = b.ctx.Now().Add(pointerStopWindow)
 	}
 	b.sendRevision.Set(b.sendRevision.Peek() + 1)
+	state.retirePreparation()
 	state.retireReferencedDraft()
 	state.orch.orchUserEnqueue = true
 	o.OnSubmit(SubmitEvent{

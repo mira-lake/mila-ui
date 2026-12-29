@@ -562,3 +562,18 @@ func TestPNGReceiptDuringReentrantChange(t *testing.T) {
 		})
 	}
 }
+
+func TestCanceledWorkerIsNotPending(t *testing.T) {
+	p := blockPreparation(t)
+	s := dropzone.NewState()
+	defer func() { close(p.release); s.FlushAsync(); s.Close() }()
+	path := writeTempFile(t, t.TempDir(), "a.png", []byte("mila-dz-test"))
+	if !s.EnqueuePaths(nil, []string{path}, dropzone.BatchOptions{}) {
+		t.Fatal("enqueue")
+	}
+	waitForDecoders(t, p, 1)
+	s.Clear()
+	if s.PendingAsync() {
+		t.Fatal("cleared selection waiting for worker cleanup")
+	}
+}

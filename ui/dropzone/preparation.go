@@ -17,7 +17,7 @@ const (
 	maxPreparationBytes = 64 << 20
 )
 
-// Admission covers waiting, running and ready batches across all instances.
+// Admission covers waiting and running jobs across all instances.
 // Reserve before copying input or starting a goroutine. The byte budget covers
 // input, encoded previews, estimated decoded pixels and RGBA conversions.
 // Decoder scratch space and the host's selection are separate.
@@ -29,11 +29,6 @@ type preparationLease = dropzonecore.PreparationLease
 
 func admitPreparation(size int64) *preparationLease {
 	return preparationBudget.Admit(size)
-}
-
-func releasePreparedBatch(batch *asyncPreparedBatch) {
-	releasePreparedCandidates(batch.candidates)
-	batch.lease.Release()
 }
 
 // BatchOptions controls one batch submitted to EnqueuePaths, EnqueuePNGBytes,
@@ -226,11 +221,11 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o Batch
 	s.inputRevision++
 	s.preparationInput, s.preparationEpoch = s.inputRevision, s.core.Epoch()
 	s.asyncMu.Lock()
-	if s.asyncCancel == nil {
-		s.asyncCancel = make(chan struct{})
+	batch := &asyncPreparedBatch{cancel: make(chan struct{}), lease: lease, options: o, previewID: previewID}
+	if o.Done == s.draft {
+		batch.draft = o.Done
 	}
-	lease.SetCancel(s.asyncCancel)
-	batch := &asyncPreparedBatch{draft: o.Done != nil && o.Done == s.draft, lease: lease, options: o, previewID: previewID}
+	lease.SetCancel(batch.cancel)
 	s.asyncBatches = append(s.asyncBatches, batch)
 	s.asyncInFlight++
 	_ = s.condLocked()
@@ -255,7 +250,8 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o Batch
 }
 
 type asyncPreparedBatch struct {
-	draft      bool
+	draft      <-chan struct{}
+	cancel     chan struct{}
 	previewID  string
 	options    BatchOptions
 	candidates []Candidate
@@ -276,14 +272,7 @@ func (s *State) PendingAsync() bool {
 	if s == nil {
 		return false
 	}
-	s.asyncMu.Lock()
-	defer s.asyncMu.Unlock()
-	// Superseded workers still count toward FlushAsync until they release
-	// resources, but cannot deliver anything to the current selection.
-	if s.draft != nil {
-		return s.nextBatch() >= 0
-	}
-	return s.asyncInFlight > 0 || len(s.asyncBatches) > 0
+	return s.pending(s.draft)
 }
 
 // FlushAsync waits for any in-flight background file or image preparation jobs
@@ -310,20 +299,9 @@ func (s *State) condLocked() *sync.Cond {
 
 func (s *State) cancelPreparation() {
 	s.inputRevision++
-	s.asyncMu.Lock()
-	if s.asyncCancel != nil {
-		close(s.asyncCancel)
-		s.asyncCancel = nil
-	}
-	stale := s.asyncBatches
-	s.asyncBatches = nil
-	s.asyncMu.Unlock()
-	for _, batch := range stale {
-		// Workers from the superseded epoch no longer write to these slots.
-		if batch.ready {
-			releasePreparedBatch(batch)
-		}
-	}
+	s.discardBatches(func(batch *asyncPreparedBatch) bool {
+		return s.core.Closed() || batch.draft == nil || batch.draft == s.draft
+	})
 }
 
 func (s *State) finishAsyncBatch(c *ui.Context, batch *asyncPreparedBatch, prepared []Candidate, errorKey string) {
@@ -332,6 +310,8 @@ func (s *State) finishAsyncBatch(c *ui.Context, batch *asyncPreparedBatch, prepa
 	if current && !batchCanceled(batch.options.Done) {
 		batch.candidates = prepared
 		batch.errorKey = errorKey
+		// The draft now owns the result, even if delivery is paused.
+		batch.lease.Release()
 		batch.ready = true
 	} else {
 		// A locally canceled batch can release its reservation without
@@ -364,8 +344,12 @@ func (s *State) drainAsync() bool {
 
 	applied := false
 	for {
+		draft := s.draft
+		if s.draftEnabled != nil && !s.draftEnabled() {
+			draft = nil
+		}
 		s.asyncMu.Lock()
-		i := s.nextBatch()
+		i := s.nextBatch(draft)
 		if i < 0 || !s.asyncBatches[i].ready {
 			s.asyncMu.Unlock()
 			return applied
@@ -378,12 +362,12 @@ func (s *State) drainAsync() bool {
 		s.asyncMu.Unlock()
 
 		if !batch.options.current() || batch.lease.Canceled() {
-			releasePreparedBatch(batch)
+			releasePreparedCandidates(batch.candidates)
 			continue
 		}
 		if batch.previewID != "" {
 			applied = s.applyHistoryPreview(batch) || applied
-			releasePreparedBatch(batch)
+			releasePreparedCandidates(batch.candidates)
 			continue
 		}
 		var added []dropzonecore.Entry
@@ -395,7 +379,6 @@ func (s *State) drainAsync() bool {
 			s.setBuiltinError(batch.errorKey, nil)
 			applied = true
 		}
-		batch.lease.Release()
 		o := batch.options
 		if o.OnApplied == nil || batch.lease.Canceled() || batchCanceled(o.Done) || s.core.Epoch() != epoch {
 			continue

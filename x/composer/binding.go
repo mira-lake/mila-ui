@@ -157,6 +157,7 @@ type composerFrame struct {
 }
 
 type composerBinding struct {
+	fileConfig    uint64
 	ctx           *ui.Context
 	state         *State
 	gate          *composerface.HostGate
@@ -513,7 +514,7 @@ func (b *composerBinding) publishFrame(f *composerFrame) {
 	st.ed.keyTextPending = false
 	f.o.submitDisabled = o.submitDisabled || st.hasHiddenFileAnchor(o.attEnabled)
 	f.empty = st.draftEmpty(st.Text, o.hasAttachments, f.files)
-	f.preparing = composerAttachmentsPreparing(o, f.files)
+	f.preparing = st.attachmentsPreparing(o, f.files)
 	if o.status != StatusStreaming || o.stopDisabled || !f.empty || f.preparing {
 		st.tray.lastEscapeStopAt = time.Time{}
 	}
@@ -651,7 +652,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			narrow:     f.narrow,
 			disabled:   f.o.disabled,
 			readOnly:   f.o.readOnly,
-			preparing:  composerAttachmentsPreparing(f.o, st.orch.activeFiles),
+			preparing:  st.attachmentsPreparing(f.o, st.orch.activeFiles),
 			shortcut:   f.o.SubmitShortcut,
 			tokStamp:   visualTokenStamp(f.tok),
 		}

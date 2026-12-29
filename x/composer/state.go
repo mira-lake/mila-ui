@@ -596,8 +596,8 @@ func (s *State) TogglePinAction(id string) bool {
 	return true
 }
 
-func composerAttachmentsPreparing(o resolvedOptions, files *dropzone.State) bool {
-	return o.attEnabled && files != nil && files.PendingAsync()
+func (s *State) attachmentsPreparing(o resolvedOptions, files *dropzone.State) bool {
+	return o.attEnabled && s.pendingFiles(files)
 }
 
 // PastedSnippets returns a copy of the active collapsed long-paste cards
@@ -725,6 +725,7 @@ func (s *State) ClearAttachments(files *dropzone.State) {
 	s.att.clearing = true
 	defer func() { s.att.clearing = false }()
 	s.retireMaterialHistory()
+	s.retirePreparation()
 	s.clearAttachmentsNoRefresh(files)
 	s.Refresh()
 }
@@ -748,7 +749,7 @@ func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
 			s.att.internalFiles.Clear()
 		}
 	}
-	if files != nil {
+	if files != nil && s.ownsFileSource(files) {
 		s.transferFileSelection(files, func() { files.Clear() })
 	}
 }

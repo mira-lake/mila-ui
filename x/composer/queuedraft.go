@@ -142,7 +142,7 @@ func (s *State) currentFileSelection(files *dropzone.State) bool {
 	// An admitted single-file batch can advance the epoch while hidden,
 	// including just before an action and before the next frame.
 	if sel := s.orch.detachedSelection; sel != nil && files == s.orch.checkoutFileStash.files && s.orch.activeFiles == nil {
-		return sel.matches(files)
+		return sel.matches(s, files)
 	}
 	return box.fileEpoch == files.Epoch()
 }
@@ -160,7 +160,7 @@ func (s *State) ownsDisabledFiles(files, prevActive *dropzone.State, wasDetached
 		return true
 	}
 	return s.currentFileSelection(files) && (s.hasFileStashFor(files) ||
-		(prevActive == files || s.orch.mountedFiles == files || wasDetached) && (files.Len() > 0 || files.PendingAsync()))
+		(prevActive == files || s.orch.mountedFiles == files || wasDetached) && (files.Len() > 0 || s.pendingFiles(files)))
 }
 
 func (s *State) draftFiles() *dropzone.State {
@@ -200,7 +200,7 @@ func (s *State) transferFileSelection(files *dropzone.State, transfer func()) {
 func (s *State) adoptTransferredSelection(files *dropzone.State) {
 	s.tray.draftBox.fileEpoch = files.Epoch()
 	if s.orch.checkoutFileStash.files == files && s.orch.detachedSelection != nil && s.orch.activeFiles == nil {
-		s.orch.detachedSelection = captureCheckoutSelection(files)
+		s.orch.detachedSelection = s.captureCheckoutSelection(files)
 	}
 	if files.Len() > 0 && len(s.att.pendingFileAnchors) == 0 {
 		s.att.knownFileIDs = fileIDs(files)
@@ -230,7 +230,7 @@ func (s *State) abortStashedSelection(
 		s.HasActiveCheckout() == expectedCheckout &&
 		s.att.attachmentResetEpoch == expectedAttReset &&
 		s.draftFiles() == files &&
-		files.Len() == 0 && !files.PendingAsync()
+		files.Len() == 0 && !s.pendingFiles(files)
 	if !canRollback || !s.restoreFileSelection(stash) {
 		stash.discard()
 	}
@@ -256,7 +256,7 @@ func (s *State) stashActiveFiles(files *dropzone.State, expectedCheckout bool) (
 		stash.discard()
 		return draftFileStash{}, false
 	}
-	if s.closed || s.draftFiles() != files || files.Len() != 0 || files.PendingAsync() ||
+	if s.closed || s.draftFiles() != files || files.Len() != 0 || s.pendingFiles(files) ||
 		s.tray.draftBox.active != curSlot || s.ed.draftRevision != rev ||
 		s.att.attachmentResetEpoch != attReset || s.HasActiveCheckout() != expectedCheckout {
 		s.abortStashedSelection(files, stash, curSlot, attReset, expectedCheckout)
@@ -271,7 +271,7 @@ func (s *State) restoreStashedFiles(files *dropzone.State, fileStash draftFileSt
 			return
 		}
 		fileStash.discard()
-		if len(fallback) != 0 || files.Len() != 0 || files.PendingAsync() {
+		if len(fallback) != 0 || files.Len() != 0 || s.pendingFiles(files) {
 			s.transferFileSelection(files, func() { files.Replace(fallback) })
 		}
 		return
@@ -284,7 +284,7 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 	epoch := s.tray.draftBox.editorEpoch
 	// Removing an anchor can start file preparation or switch the active message.
 	if files.Closed() || !s.syncActionDraft(s.Text, files) || files != s.draftFiles() || files.Closed() ||
-		files.PendingAsync() || checkout != s.orch.orchestration.Checkout || epoch != s.tray.draftBox.editorEpoch {
+		s.pendingFiles(files) || checkout != s.orch.orchestration.Checkout || epoch != s.tray.draftBox.editorEpoch {
 		return composercore.DraftSnapshot{}, draftFileStash{}, false
 	}
 	var fileStash draftFileStash
@@ -374,13 +374,13 @@ type checkoutSelection struct {
 	ids           []string
 }
 
-func (sel *checkoutSelection) matches(files *dropzone.State) bool {
+func (sel *checkoutSelection) matches(s *State, files *dropzone.State) bool {
 	// Delivery may replace the selection in single-file mode. Only batches
 	// admitted before detachment are part of this checkout.
 	if sel.pending && sel.inputRevision == dropzonecore.SelectionInputRevision(files) {
 		return true
 	}
-	if files.PendingAsync() || files.Epoch() != sel.epoch || files.Len() != len(sel.ids) {
+	if s.pendingFiles(files) || files.Epoch() != sel.epoch || files.Len() != len(sel.ids) {
 		return false
 	}
 	i := 0
@@ -399,10 +399,10 @@ func (s *State) bindCheckoutFiles(files *dropzone.State) {
 		return
 	}
 	orch := &s.orch
-	if orch.checkoutFileStash.files == nil && files.Len() == 0 && !files.PendingAsync() {
+	if orch.checkoutFileStash.files == nil && files.Len() == 0 && !s.pendingFiles(files) {
 		orch.checkoutFileStash.files = files
 	}
-	if orch.checkoutFileStash.files == files && orch.detachedSelection != nil && orch.detachedSelection.matches(files) {
+	if orch.checkoutFileStash.files == files && orch.detachedSelection != nil && orch.detachedSelection.matches(s, files) {
 		orch.detachedSelection = nil
 	}
 }
@@ -421,12 +421,12 @@ func (b *composerBinding) trackCheckoutSource() {
 		if live := b.state.mountedOptions; live != nil && live != &b.o && live.Attachments.Files == files {
 			return
 		}
-		orch.detachedSelection = captureCheckoutSelection(files)
+		orch.detachedSelection = b.state.captureCheckoutSelection(files)
 	})
 }
 
-func captureCheckoutSelection(files *dropzone.State) *checkoutSelection {
-	sel := &checkoutSelection{epoch: files.Epoch(), pending: files.PendingAsync()}
+func (s *State) captureCheckoutSelection(files *dropzone.State) *checkoutSelection {
+	sel := &checkoutSelection{epoch: files.Epoch(), pending: s.pendingFiles(files)}
 	if sel.pending {
 		sel.inputRevision = dropzonecore.SelectionInputRevision(files)
 	}

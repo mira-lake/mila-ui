@@ -288,13 +288,13 @@ func (s *State) SelectDraftSlot(index int) bool {
 			return false
 		}
 	}
-	if files != nil && files.PendingAsync() {
+	if s.pendingFiles(files) {
 		return false
 	}
 	if !s.syncActionDraft(s.Text, files) {
 		return false
 	}
-	if files != s.draftFiles() || files != nil && files.PendingAsync() {
+	if files != s.draftFiles() || s.pendingFiles(files) {
 		return false
 	}
 	if index == s.tray.draftBox.active || s.HasActiveCheckout() {

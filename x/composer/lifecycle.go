@@ -168,7 +168,7 @@ func (s *State) detachMount() {
 	s.ed.minLines = 0
 	s.ed.maxLines = 0
 	if files := s.orch.mountedFiles; files != nil {
-		s.tray.draftBox.detachedFiles = files.Len() > 0 || files.PendingAsync()
+		s.tray.draftBox.detachedFiles = files.Len() > 0
 	}
 	s.releaseFileSource()
 	s.orch.mountedFiles = nil
@@ -200,8 +200,8 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
-	s.retirePreparation()
 	s.detachMount()
+	s.retirePreparation()
 	s.tray.close()
 	s.orch.close()
 	s.att.close()

@@ -154,28 +154,52 @@ func attachmentRules(o dropzone.Options) dropzone.Rules {
 	return r
 }
 
+func (s *State) ownsFileSource(files *dropzone.State) bool {
+	owner := dropzonecore.ActiveDraft(files)
+	return owner == nil || owner == s.att.draftDone
+}
+
+func (s *State) pendingFiles(files *dropzone.State) bool {
+	if files == nil || s.mountedOptions == nil && s.att.draftDone != nil {
+		files = s.tray.draftBox.fileSource.Value()
+	}
+	return files != nil && dropzonecore.DraftPending(files, s.att.draftDone)
+}
+
+func (s *State) bindPreparation(files *dropzone.State) {
+	dropzonecore.BindDraft(files, s.att.draftDone, func() bool {
+		return s.mountedOptions != nil && s.acceptsInsertion() && readers.PeekBool(s.mountedOptions.Attachments.Enabled)
+	})
+}
+
 func (s *State) retirePreparation() {
 	if done := s.att.draftDone; done != nil {
 		close(done)
-		s.att.draftDone = make(chan struct{})
+		s.att.draftDone = nil
+		if !s.closed {
+			s.att.draftDone = make(chan struct{})
+		}
 		if files := s.tray.draftBox.fileSource.Value(); files != nil {
 			dropzonecore.DiscardDraft(files, done)
 			if dropzonecore.ActiveDraft(files) == done {
-				dropzonecore.BindDraft(files, s.att.draftDone)
+				s.bindPreparation(files)
 			}
 		}
 	}
 }
 
-func (s *State) releaseFileSource() {
+func (s *State) releaseFileSource() bool {
+	released := false
 	if old := s.orch.activeFiles; old != nil && s.att.draftDone != nil && s.att.draftDone == dropzonecore.ActiveDraft(old) {
 		// Keep the caller's files and live attempts. A late receipt can still
 		// finish on its own state, without notifying the retired composer.
 		old.Configure(s.att.detachedRules)
+		released = true
 	}
 	s.orch.activeFiles = nil
 	s.att.onAttachmentsChange = nil
 	s.att.seenDropAnnounceSeq = 0
+	return released
 }
 
 // A dropzone ID is local to its selection. A weak identity survives
@@ -222,7 +246,9 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	}
 	prevActive := state.orch.activeFiles
 	if state.orch.activeFiles != files {
-		state.releaseFileSource()
+		if state.releaseFileSource() && b.fileConfig != 0 {
+			b.fileConfig = dropzonecore.ConfigVersion(prevActive)
+		}
 		state.orch.activeFiles = files
 	}
 	if files != nil {
@@ -235,7 +261,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		owner := state.orch.mountedFiles
 		if owner == state.orch.checkoutFileStash.files {
 			if state.orch.detachedSelection == nil {
-				state.orch.detachedSelection = captureCheckoutSelection(owner)
+				state.orch.detachedSelection = state.captureCheckoutSelection(owner)
 			}
 			state.tray.draftBox.fileEpoch = owner.Epoch()
 		}
@@ -255,7 +281,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		return
 	}
 	// A newer mount may already own this source during an exit animation.
-	if owner := dropzonecore.ActiveDraft(files); prevActive == files && owner != nil && owner != state.att.draftDone {
+	if b.fileConfig != 0 && b.fileConfig != dropzonecore.ConfigVersion(files) {
 		return
 	}
 	state.bindCheckoutFiles(files)
@@ -298,7 +324,8 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	if state.att.draftDone == nil {
 		state.att.draftDone = make(chan struct{})
 	}
-	dropzonecore.BindDraft(files, state.att.draftDone)
+	b.fileConfig = dropzonecore.ConfigVersion(files)
+	state.bindPreparation(files)
 	if prunedBeforeDrain && b.current() && !state.closed {
 		notifyTextChange(prevText, state, o.OnTextChange)
 	}

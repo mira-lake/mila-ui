@@ -46,6 +46,8 @@ type State struct {
 	thumbs        thumbnailSelection
 	rules         Rules
 	draft         <-chan struct{}
+	draftEnabled  func() bool
+	configVersion uint64
 	focusedAction ui.Element
 	focusedID     string
 	focusedRetry  bool
@@ -64,7 +66,7 @@ type State struct {
 	asyncCond        *sync.Cond
 	asyncInFlight    int
 	asyncBatches     []*asyncPreparedBatch // Admission order, including batches still preparing.
-	asyncCancel      chan struct{}
+
 }
 
 func (s *State) ensureRev() *ui.Signal[uint64] {
@@ -128,7 +130,8 @@ func (s *State) Configure(rules Rules) {
 	}
 	previous := s.effectiveLocale()
 	s.rules = rules
-	s.draft = nil
+	s.configVersion++
+	s.draft, s.draftEnabled = nil, nil
 	if s.effectiveLocale() != previous {
 		changed := s.translateRows()
 		if s.bannerKey != "" && s.core.Error() != "" {
@@ -403,6 +406,7 @@ func (s *State) Close() {
 	s.thumbs.retire(nil)
 	s.core.ClearItems()
 	s.rules = Rules{}
+	s.draft, s.draftEnabled = nil, nil
 	dropzonecore.CancelUploads(s.core.DetachUploads())
 	s.discardAllStashed()
 	s.bump()

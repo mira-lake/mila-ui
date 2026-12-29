@@ -716,7 +716,7 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 	selectionBorder := tok.Selection.Border
 	actionDisabled := o.disabled || o.readOnly
 	onOrchChange := o.Orchestration.OnChange
-	preparing := composerAttachmentsPreparing(o, state.orch.activeFiles)
+	preparing := state.attachmentsPreparing(o, state.orch.activeFiles)
 
 	banner := surface.Banner(surface.BannerOptions{
 		Tone:       func() surface.BannerTone { return surface.BannerInfo },
