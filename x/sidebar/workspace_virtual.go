@@ -16,7 +16,7 @@ type workspaceModel struct {
 	src             *workspaceSource
 	focus           sidebarcore.NodeID
 	plan            sidebarcore.VirtualPlan
-	unread          map[int]bool
+	collapsed       map[int]sidebarcore.ProjectStatus
 	baseRangeTop    float32
 	baseRangeBottom float32
 	baseRangeStart  int
@@ -27,21 +27,22 @@ type workspaceModel struct {
 
 // Row indices are stable within one model. Only inspect a collapsed subtree
 // when its row mounts, and discard the result with the source snapshot.
-func (m *workspaceModel) collapsedUnread(row sidebarcore.VirtualRowRef) bool {
-	if unread, ok := m.unread[row.RowIdx]; ok {
-		return unread
+func (m *workspaceModel) collapsedStatus(row sidebarcore.VirtualRowRef) sidebarcore.ProjectStatus {
+	if status, ok := m.collapsed[row.RowIdx]; ok {
+		return status
 	}
-	var unread bool
+	var status sidebarcore.ProjectStatus
+	projects := m.src.projects
 	if row.Kind == sidebarcore.NodeProject {
-		unread = sidebarcore.ProjectHasUnread(m.src.projects, row.PI)
+		status = sidebarcore.ProjectSummary(projects, row.PI)
 	} else {
-		unread = sidebarcore.WorktreeHasUnread(m.src.projects, row.PI, row.WI)
+		status.Unread = sidebarcore.WorktreeHasUnread(projects, row.PI, row.WI)
 	}
-	if m.unread == nil {
-		m.unread = make(map[int]bool)
+	if m.collapsed == nil {
+		m.collapsed = make(map[int]sidebarcore.ProjectStatus)
 	}
-	m.unread[row.RowIdx] = unread
-	return unread
+	m.collapsed[row.RowIdx] = status
+	return status
 }
 
 type windowSnap struct {

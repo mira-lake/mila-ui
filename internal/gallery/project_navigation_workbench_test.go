@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func TestProjectNavigationWorkbenchNarrowPreview(t *testing.T) {
@@ -585,8 +586,8 @@ func TestProjectNavigationWorkbenchCollapsedUnreadFlow(t *testing.T) {
 	}
 	tt.ClickAt(projRow.Bounds.Center())
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · 有未读回复"); !ok {
-		t.Fatal("collapsed mila-ui project missing unread accessible label")
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · 运行中"); !ok {
+		t.Fatal("collapsed mila-ui project missing running accessible label")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "docs-site"); !ok {
 		t.Fatal("docs-site unexpectedly gained unread label")
@@ -644,8 +645,8 @@ func TestProjectNavigationWorkbenchCollapsedUnreadFlow(t *testing.T) {
 	}
 	tt.ClickAt(projRow.Bounds.Center())
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · 有未读回复"); !ok {
-		t.Fatal("collapsed mila-ui lost unread while feat/session-nav was still unread")
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · 运行中"); !ok {
+		t.Fatal("collapsed mila-ui lost the active session status after a partial read")
 	}
 
 	// Re-expand mila-ui and click feat/session-nav's unread session: clears unread while preserving Running + QueuePaused.
@@ -661,11 +662,11 @@ func TestProjectNavigationWorkbenchCollapsedUnreadFlow(t *testing.T) {
 	if routing.Status.Unread || routing.Status.Tone != session.Running || !routing.Status.QueuePaused {
 		t.Fatalf("reading routing session altered execution state: %+v", routing.Status)
 	}
-	// Collapsing mila-ui now shows no unread.
+	// Reading the last reply does not end execution.
 	tt.ClickAt(projRow.Bounds.Center())
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui"); !ok {
-		t.Fatal("collapsed mila-ui still reported unread after all sessions were read")
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · 运行中"); !ok || sidebar.HasUnreadSessions(d.Projects) {
+		t.Fatal("expected running sessions without unread replies")
 	}
 
 	// Reset restores both unread sessions and initial selected state.

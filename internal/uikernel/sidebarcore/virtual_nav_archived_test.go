@@ -125,7 +125,7 @@ func TestVirtualTreeInspectWindowAndCollect(t *testing.T) {
 }
 
 func TestCollapsedUnreadRollupAndHierarchy(t *testing.T) {
-	if WorktreeHasUnread(nil, 0, 0) || ProjectHasUnread(nil, 0) {
+	if WorktreeHasUnread(nil, 0, 0) || ProjectSummary(nil, 0).Unread {
 		t.Fatal("nil tree should never report unread")
 	}
 	tree := testTree{
@@ -177,13 +177,13 @@ func TestCollapsedUnreadRollupAndHierarchy(t *testing.T) {
 	if !WorktreeHasUnread(tree, 0, 1) {
 		t.Fatal("wt-feat should report unread")
 	}
-	if !ProjectHasUnread(tree, 0) || ProjectHasUnread(tree, 1) || !ProjectHasUnread(tree, 2) {
-		t.Fatalf("ProjectHasUnread = (%v, %v, %v), want (true, false, true)",
-			ProjectHasUnread(tree, 0), ProjectHasUnread(tree, 1), ProjectHasUnread(tree, 2))
+	if !ProjectSummary(tree, 0).Unread || ProjectSummary(tree, 1).Unread || !ProjectSummary(tree, 2).Unread {
+		t.Fatalf("ProjectSummary = (%v, %v, %v), want (true, false, true)",
+			ProjectSummary(tree, 0).Unread, ProjectSummary(tree, 1).Unread, ProjectSummary(tree, 2).Unread)
 	}
 	// Clearing the sole unread worktree session must clear project unread despite unreachable direct session.
 	tree[0].worktrees[1].sessions[0].unread = false
-	if ProjectHasUnread(tree, 0) {
+	if ProjectSummary(tree, 0).Unread {
 		t.Fatal("git project with read worktrees must not inherit unrendered direct sessions")
 	}
 }
@@ -569,8 +569,8 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 	checkZero("FormatWorktreeLabel plain", func() {
 		_ = FormatWorktreeLabel(WorktreeLabelParts{Branch: "main"})
 	})
-	checkZero("ProjectHasUnread+WorktreeHasUnread", func() {
-		_ = ProjectHasUnread(tree, 0)
+	checkZero("ProjectSummary+WorktreeHasUnread", func() {
+		_ = ProjectSummary(tree, 0).Unread
 		_ = WorktreeHasUnread(tree, 0, 0)
 	})
 }

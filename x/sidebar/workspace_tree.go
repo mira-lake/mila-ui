@@ -208,6 +208,8 @@ type WorkspaceTreeOptions struct {
 	// StatusDotSemantics defaults to [session.DotFull]. [session.DotMinimal]
 	// leaves resting marks blank. The provider icon signals unread content,
 	// with stronger title weight in monochrome or without an icon.
+	// In minimal mode, unread alone marks the folded project icon and leaves
+	// the trailing status slot blank.
 	StatusDotSemantics session.DotSemantics
 	// StatusDotSaturation scales semantic status dot color saturation
 	// independently of pill badge tinting (standard, soft, or monochrome).
@@ -265,7 +267,9 @@ type WorkspaceTreeOptions struct {
 
 	// OnProjectTail builds an optional quiet right-edge action revealed on
 	// project row hover or keyboard focus (for example "+ New session").
-	// Use RowAction or StyleRowAction to coordinate visibility with the row.
+	// The folded project dot yields to [RowAction] or [StyleRowAction] on
+	// hover or keyboard focus. An action kept active after focus and hover
+	// leave still occupies this slot and can overlap the returning dot.
 	OnProjectTail func(project WorkspaceProject, row ui.Element)
 	// OnWorktreeTail builds optional quiet right-edge actions revealed on
 	// worktree row hover or keyboard focus, laid out in a right-aligned row so
@@ -355,6 +359,9 @@ func workspaceWorktreeOpen(w *WorkspaceWorktree) *bool {
 // cleanly under their project with a compact worktree badge on standalone
 // worktree sessions; setting ShowWorktrees: true renders Git projects as a
 // 3-level tree with flat sibling worktrees above compactly indented sessions.
+// Folded projects show and announce only the highest-priority session
+// status: needs attention, running, then unread. The leading icon retains
+// its unread cue independently.
 // Above 48 visible rows, WorkspaceTree virtualizes the viewport and applies
 // row changes immediately regardless of WorkspaceTreeOptions.AnimateChanges.
 // Static slices remain borrowed for disclosure writeback; pass a reactive

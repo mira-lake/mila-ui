@@ -6,8 +6,10 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -158,26 +160,38 @@ func (d *projectNavigationForm) render(compact bool) {
 		d.changed.Notify()
 	})
 	type projection struct {
-		nodes  []sidebar.SidebarNode
-		badges map[string]projectMoreBadge
+		nodes    []sidebar.SidebarNode
+		badges   map[string]projectMoreBadge
+		statuses map[string]session.Tone
 	}
 	tokens := theme.TokensOf()
 	window := ui.NewMemo(func() *projection {
 		d.changed.Get()
 		locale := c.Locale()
 		d.localize(locale)
+		statuses := make(map[string]session.Tone)
 		for i := range d.Nodes {
-			for j := range d.Nodes[i].Children {
-				n := &d.Nodes[i].Children[j]
+			project := &d.Nodes[i]
+			open := project.Expanded
+			if project.Open != nil {
+				open = *project.Open
+			}
+			var status sidebarcore.ProjectStatus
+			for j := range project.Children {
+				n := &project.Children[j]
 				n.IconColor = style.Transparent
 				o := d.Observations[n.ID]
+				if !open {
+					status.Add(sidebarcore.SessionMeta{Tone: sidebarcore.SessionTone(o.Tone), Unread: o.Unread, Exiting: d.Archived[n.ID]})
+				}
 				if session.HasUnread(o.Tone, o.Unread) {
 					n.IconColor = session.UnreadColor(tokens.Get())
 				}
 			}
+			statuses[project.ID] = session.Tone(status.Tone)
 		}
 		nodes, badges := d.projectNavigationWindow(locale, session.UnreadColor(tokens.Get()))
-		return &projection{nodes: nodes, badges: badges}
+		return &projection{nodes: nodes, badges: badges, statuses: statuses}
 	})
 	o := compactSidebarOptions(compact)
 	o.GuideGroupGap = compactSidebarGroupGap
@@ -231,7 +245,7 @@ func (d *projectNavigationForm) render(compact bool) {
 			})
 			return
 		}
-		d.projectNavigationTrailing(id, row, reduced, focusNeighbor)
+		d.projectNavigationTrailing(id, row, reduced, focusNeighbor, func() session.Tone { return window.Get().statuses[id] })
 	}
 	pane := sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, o).
 		Disabled(func() bool { d.changed.Get(); return d.Disabled }).
@@ -366,7 +380,7 @@ func (d *projectNavigationForm) openSession(id string) {
 	d.changed.Notify()
 }
 
-func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Element, reduced ui.Reader[bool], focusNeighbor func(string)) {
+func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Element, reduced ui.Reader[bool], focusNeighbor func(string), projectTone func() session.Tone) {
 	c := ui.Current()
 	label := func() string { return projectNavigationText(c.Locale(), id) }
 	conversation := !sidebarNodesContainID(d.Nodes, id)
@@ -396,7 +410,26 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 	slot := ui.Box().Style(projectTailStyle())
 	slot.Children(func() {
 		if !conversation {
-			action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Label(func() string { return primary() + " · " + label() })
+			tone := ui.NewMemo(projectTone)
+			hover := overlay.RowHover(row)
+			row.Label(func() string {
+				loc := c.Locale()
+				switch tone.Get() {
+				case session.Waiting:
+					return label() + " · " + i18n.TextFor(loc, "filterNeedsAttention", nil)
+				case session.Running:
+					return label() + " · " + i18n.TextFor(loc, "workspaceNavStatusRunning", nil)
+				case session.Unread:
+					return i18n.TextFor(loc, "sessionWithUnread", map[string]any{"status": label()})
+				}
+				return label()
+			})
+			ui.Show(func() bool { return tone.Get() != "" }, func() {
+				session.StatusDot(tone.Get, session.StatusOptions{}).IgnoreInput(true).AccessHidden(true).Hidden(func() bool {
+					return hover.Get() || row.FocusVisible() || row.FocusWithin() && !row.Focused()
+				})
+			})
+			action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Style(style.Position(style.Absolute), style.Insets(0)).Label(func() string { return primary() + " · " + label() })
 			mount.BindGuardedClick(action, func() bool { return !d.Disabled }, func() {
 				report("new")
 			})

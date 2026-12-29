@@ -37,6 +37,7 @@ type workspaceData struct {
 	project                                                 WorkspaceProject
 	wt                                                      *WorkspaceWorktree
 	session                                                 WorkspaceSession
+	projectTone                                             session.Tone
 	node                                                    string
 	mode                                                    workspaceSpotlightMode
 	stats, selected, contained, disabled, open, unread, dim bool
@@ -81,12 +82,15 @@ func (r *workspaceRow) read() *workspaceData {
 	switch ref.Kind {
 	case sidebarcore.NodeProject:
 		d.open = *workspaceProjectOpen(p)
-		d.unread = !d.open && slot.model.collapsedUnread(ref)
+		if !d.open {
+			status := slot.model.collapsedStatus(ref)
+			d.unread, d.projectTone = status.Unread, session.Tone(status.Tone)
+		}
 		d.dim = d.mode == workspaceSpotlightWorktree
 	case sidebarcore.NodeWorktree:
 		wt := d.wt
 		d.open = *workspaceWorktreeOpen(wt)
-		d.unread = !d.open && slot.model.collapsedUnread(ref)
+		d.unread = !d.open && slot.model.collapsedStatus(ref).Unread
 		selectedID := r.selection()
 		d.selected = selectedID != "" && selectedID == wt.ID
 		d.contained = !d.selected && !d.open && sidebarcore.WorktreeContainsSelected(src.projects, ref.PI, ref.WI, selectedID)
@@ -478,7 +482,11 @@ func (r *workspaceRow) hot() bool {
 }
 
 func (r *workspaceRow) showTail() bool {
-	return !r.v.drag.moving.Get() && (r.hot() || r.el.FocusVisible() || r.el.FocusWithin() && !r.el.Focused())
+	return !r.tailHidden() && (r.hover.Get() || r.el.FocusVisible() || r.el.FocusWithin() && !r.el.Focused())
+}
+
+func (r *workspaceRow) tailHidden() bool {
+	return r.v.drag.moving.Get() || r.peekSummary()
 }
 
 // The summary can cover a hovered action, but must not remove the
@@ -495,12 +503,10 @@ func (r *workspaceRow) peekSummary() bool {
 	return shell || workers || running
 }
 
-func (r *workspaceRow) tail(build func()) {
+func (r *workspaceRow) tail(build func()) ui.Element {
 	overlay.ShareRowHover(r.el, r.hover)
-	hidden := func() bool {
-		return r.v.drag.moving.Get() || r.peekSummary()
-	}
-	ui.Row().Style(s.Height(workspaceTailSlotWidth), s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.Opacity(func() float32 {
+	hidden := func() bool { return r.tailHidden() }
+	return ui.Row().Style(s.Height(workspaceTailSlotWidth), s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.Opacity(func() float32 {
 		if hidden() {
 			return 0
 		}
@@ -550,9 +556,43 @@ func (r *workspaceRow) project(init *workspaceData) {
 		}
 		return base
 	}), s.SingleLine(true), s.Ellipsis("…"))
-	if cb := r.v.o.OnProjectTail; cb != nil {
-		r.tail(func() { cb(init.project, r.el) })
+	r.projectTail(init)
+}
+
+func (r *workspaceRow) projectTail(init *workspaceData) {
+	o := &r.v.o
+	tone := ui.NewMemo(func() session.Tone { return r.data.Get().projectTone })
+	hasMark := func() bool {
+		t := tone.Get()
+		return t != "" && !(o.StatusDotSemantics == session.DotMinimal && t == session.Unread)
 	}
+	var actions ui.Reader[ui.Size]
+	dot := func() {
+		mark := session.StatusDot(tone.Get, session.StatusOptions{
+			ReservePauseSlot: true,
+			Semantics:        o.StatusDotSemantics,
+			Saturation:       o.StatusDotSaturation,
+		}).IgnoreInput(true).AccessHidden(true)
+		if actions != nil {
+			mark.Hidden(func() bool { return r.showTail() && actions.Get().Width > 0 })
+		}
+	}
+	if o.OnProjectTail == nil {
+		ui.Show(hasMark, dot)
+		return
+	}
+	stack := ui.ZStack().HitTest(paintutil.NoHit).Style(s.NoShrink(true), s.Justify(s.End))
+	stack.Children(func() {
+		actions = r.tail(func() { o.OnProjectTail(init.project, r.el) }).Size()
+		ui.Show(hasMark, dot)
+	})
+	// A host may leave the action slot empty. A zero-width stack still gets the row gap.
+	stack.Style(s.MarginStart(func() float32 {
+		if !hasMark() && actions.Get().Width == 0 {
+			return -theme.SpaceInline
+		}
+		return 0
+	}))
 }
 
 func (r *workspaceRow) worktree(init *workspaceData, expandable bool) {
@@ -606,7 +646,7 @@ func (r *workspaceRow) worktreeSummary() {
 	}, func(raw any) {
 		b := raw.(stats)
 		renderWorkspaceRollupBadges(b.shells, b.workers, b.running, o.BadgeTint, b.jump, r.press, func() bool {
-			return o.OnWorktreeTail != nil && r.showTail() && !r.peekSummary()
+			return o.OnWorktreeTail != nil && r.showTail()
 		})
 	})
 }
@@ -661,7 +701,7 @@ func (r *workspaceRow) session(init *workspaceData) {
 		jump := func() bool { return r.data.Get().mode == workspaceSpotlightJump && r.slot.Get().ref.JumpSlot > 0 }
 		dot := ui.Box().Style(layer)
 		dot.Children(func() {
-			opts := func() SessionStatus { return r.data.Get().session.Status }
+			opts := ui.NewMemo(func() SessionStatus { return r.data.Get().session.Status }).Get
 			ui.DynamicOn(func() uint16 {
 				o := opts()
 				return (uint16(o.Semantics) << 8) | uint16(o.Saturation)
