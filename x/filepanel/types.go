@@ -406,25 +406,6 @@ func (s *State) RevealActive(highlight bool) {
 	s.revealActiveFn(highlight)
 }
 
-func (s *State) discardPreedit() {
-	s.richBefore = nil
-	if s.composing() {
-		s.discardComposition(func(buf *editor.Buffer) {
-			// Keep the source editor's observed version in step with Undo.
-			// A reset must not report the discarded mark as a user edit.
-			if s.hasMDSynced && s.Markdown.SourceState().Buffer == buf &&
-				readers.UntrackValue(func() markdowneditor.Mode { return s.Markdown.Mode() }) == markdowneditor.ModeSource {
-				s.Markdown.Undo()
-			} else {
-				buf.Undo()
-			}
-		})
-		if s.hasMDSynced && s.Markdown.SourceState().Buffer != nil {
-			s.syncMarkdownBaseline()
-		}
-	}
-}
-
 // retireRoot discards document, tree, overlay, and pending save state when
 // switching workspace roots while keeping live mounted panel handles intact.
 func (s *State) retireRoot() {
@@ -446,7 +427,7 @@ func (s *State) discardSessions() {
 
 func (s *State) releasePanel() {
 	s.rootGeneration++
-	s.discardPreedit()
+	s.discardPreedit(s.save.queue)
 	s.save.clearEffects()
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
@@ -757,8 +738,11 @@ func (doc *Document) loadMarkdown(state *markdowneditor.State) {
 	})
 }
 
-func (doc *Document) newCodeBuffer() *editor.Buffer {
+func (doc *Document) newCodeBuffer(q *saveSession) *editor.Buffer {
 	buf := editor.NewBuffer(doc.Content)
+	if q != nil {
+		q.codeBase = buf.Snapshot()
+	}
 	doc.applyCodeDraft(buf)
 	return buf
 }
@@ -785,11 +769,7 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 		buf, q.buffer = q.buffer, nil
 	} else {
 		doc = state.save.importDraft(doc)
-		buf = editor.NewBuffer(doc.Content)
-		if q != nil {
-			q.codeBase = buf.Snapshot()
-		}
-		doc.applyCodeDraft(buf)
+		buf = doc.newCodeBuffer(q)
 	}
 	state.Code.Buffer = buf
 	state.codeSyncedKey = key

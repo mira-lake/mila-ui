@@ -237,8 +237,7 @@ func (p *savePipeline) restoreConfirmed(q *saveSession) {
 		if q.key.kind == KindMarkdown {
 			q.markdown = &markdownDraft{text: saved.text, saved: saved.text}
 		} else {
-			q.buffer = editor.NewBuffer(saved.text)
-			q.codeBase = q.buffer.Snapshot()
+			q.buffer = (&Document{Content: saved.text}).newCodeBuffer(q)
 		}
 		return
 	}
@@ -335,7 +334,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	q.richReceipt = nil
 	if q.reload {
 		// A superseded editor must never become a parked draft.
-		s.discardPreedit()
+		s.discardPreedit(q)
 		if q.flight == nil {
 			p.retire(q)
 		} else {
@@ -348,26 +347,15 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		before := s.richSelection(&s.Markdown)
 		provisional := before != nil || s.composing()
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
-		s.discardPreedit()
+		s.discardPreedit(q)
 		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
 		if q.keepHistory && !provisional {
 			q.markdown.forcedSource = s.reveal.forcedMarkdown
 			q.markdown.resume = readers.UntrackValue(codechrome.SavedMarkdown(&s.Markdown).Park)
 		}
 	} else if s.hasCodeSynced && s.Code.Buffer != nil {
-		before, provisional := s.beforeComposition()
-		s.discardPreedit()
+		s.discardPreedit(q)
 		q.buffer = s.Code.Buffer
-		if provisional && before.Version() != q.buffer.Version() && q.buffer.CanRedo() {
-			// Undoing a mark leaves it on the native redo stack. Rebuild
-			// only this buffer from the confirmed and committed snapshots.
-			committed := snapshotText(before)
-			saved := snapshotText(q.codeBase)
-			q.buffer.Reset(saved)
-			if committed != saved {
-				q.buffer.EditWithLineEndings(editor.Edit{End: q.buffer.Len(), Text: committed})
-			}
-		}
 	}
 	p.queue, q.editor = nil, nil
 	p.settle(q, nil, nil)

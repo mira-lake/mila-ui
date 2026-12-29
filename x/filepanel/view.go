@@ -172,26 +172,23 @@ func (s *ViewState) unmount(retain bool) {
 				preVer = preBuf.Version()
 			}
 		}
-		s.discardComposition(func(buf *editor.Buffer) {
-			if s.draft.kind == KindMarkdown && s.Markdown.SourceState().Buffer == buf &&
-				readers.UntrackValue(func() markdowneditor.Mode { return s.Markdown.Mode() }) == markdowneditor.ModeSource {
-				readers.Untrack(func() { s.Markdown.Undo() })
-			} else {
-				buf.Undo()
-			}
-		})
+		s.discardPreedit(s.save.queue)
 	}
-	usePreCompose := func(buf *editor.Buffer, saved retainedCodePosition) bool {
-		if !hadCompose || !saved.pending || buf == nil || saved.buf != buf || preBuf != buf {
+	usePreCompose := func(buf *editor.Buffer, saved *retainedCodePosition) bool {
+		if !hadCompose || !saved.pending || buf == nil || saved.buf != preBuf {
 			return false
 		}
-		return buf.Version() != preVer || codechrome.BufferTextEquals(buf, beforeCompose.String())
+		if preBuf.Version() == preVer && !codechrome.BufferTextEquals(buf, beforeCompose.String()) {
+			return false
+		}
+		saved.buf = buf
+		return true
 	}
 	s.releaseView()
 	s.updates = panelchrome.Updates{}
 	s.Scroll = nil
 	if retain {
-		if usePreCompose(s.Code.Buffer, s.preComposeCode) {
+		if usePreCompose(s.Code.Buffer, &s.preComposeCode) {
 			s.retainedCode = s.preComposeCode
 		} else {
 			s.retainedCode = captureCodePosition(&s.Code, s.retainedCode)
@@ -215,7 +212,7 @@ func (s *ViewState) unmount(retain bool) {
 	}
 	if s.draft.kind == KindMarkdown {
 		source := s.Markdown.SourceState()
-		if usePreCompose(source.Buffer, s.preComposeMDSource) {
+		if usePreCompose(source.Buffer, &s.preComposeMDSource) {
 			s.retainedMDSource = s.preComposeMDSource
 		} else {
 			s.retainedMDSource = captureCodePosition(source, s.retainedMDSource)

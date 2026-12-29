@@ -455,7 +455,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			}, func(packed, _ int) {
 				// A tree swap can replace the source editor without changing documents.
 				if state.composing() {
-					state.discardPreedit()
+					state.discardPreedit(state.save.queue)
 					state.Refresh()
 				}
 				bodyKey.Set(packed)
@@ -766,7 +766,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 	showCode := doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs))
 	if !showCode && state.hasCodeSynced {
-		state.discardComposition(nil)
+		state.discardPreedit(state.save.queue)
 	}
 	if !showCode || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision || state.codeSyncedKey.kind != kind {
 		retireEditor(state.codeHandle)

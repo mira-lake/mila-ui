@@ -807,7 +807,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	}
 	if !showCode {
 		state.reveal.clearHighlight()
-		state.discardComposition(nil)
+		state.discardPreedit(state.save.queue)
 		retireEditor(state.codeHandle)
 		if !doc.display(kind).SupportsDualPreviewSource() || !doc.hasDraft() {
 			if reload && state.Code.Buffer != nil {
@@ -823,7 +823,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		state.retainedCode = retainedCodePosition{}
 		state.restoreGen++
 		retireEditor(state.codeHandle)
-		state.Code.Buffer = doc.newCodeBuffer()
+		state.Code.Buffer = doc.newCodeBuffer(state.save.queue)
 		state.draft = key
 		state.editorChanged()
 		state.cancelAutoSave()

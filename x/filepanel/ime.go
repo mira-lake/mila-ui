@@ -137,8 +137,51 @@ func (e *fileEdits) beforeComposition() (editor.Snapshot, bool) {
 	return e.ime.ProvisionalSnapshot()
 }
 
-func (e *fileEdits) discardComposition(undo func(*editor.Buffer)) {
-	e.ime.DiscardComposition(undo)
+// Undo leaves provisional text on the native redo stack. Replace only
+// this editor's buffer so other readers keep their history and listeners.
+func (e *fileEdits) discardPreedit(q *saveSession) {
+	e.richBefore = nil
+	if !e.composing() {
+		return
+	}
+	if q == nil || q.editor == nil {
+		e.ime.DiscardComposition(nil)
+		return
+	}
+	ed := q.editor
+	before, provisional := e.beforeComposition()
+	buf := ed.code.Buffer
+	source := q.key.kind == KindMarkdown &&
+		readers.UntrackValue(func() markdowneditor.Mode { return ed.md.Mode() }) == markdowneditor.ModeSource
+	if source {
+		buf = ed.md.SourceState().Buffer
+	}
+	e.ime.DiscardComposition(func(b *editor.Buffer) {
+		if source && buf == b {
+			readers.Untrack(func() { ed.md.Undo() })
+		} else {
+			b.Undo()
+		}
+	})
+	if source {
+		syncMarkdownBaseline(ed.md)
+	}
+	if !provisional || buf == nil || before.Version() == buf.Version() || !buf.CanRedo() {
+		return
+	}
+	if source && ed.md.SourceState().Buffer == buf {
+		readers.Untrack(func() { ed.md.RestoreDraft(q.savedMarkdown(), snapshotText(before)) })
+		e.resetCodeBuffer(ed.md.SourceState().Buffer)
+	} else if ed.code.Buffer == buf {
+		d := Document{Content: snapshotText(q.codeBase), Draft: new(snapshotText(before))}
+		next := d.newCodeBuffer(q)
+		next.SetLanguage(buf.Language())
+		ed.code.Buffer = next
+		e.resetCodeBuffer(next)
+		if q.flight != nil && q.flight.source == buf {
+			q.flight.source = next
+		}
+	}
 }
 
 func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancelSave func(), finish func(bool)) {
