@@ -263,8 +263,6 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 		uncommittedFiles     []GitCommitFile
 		forksSel             string
 		commitsSel           string
-		filesSel             string
-		uncommittedSel       string
 		forksExp             bool
 		commitsExp           bool
 		filesExp             bool
@@ -336,8 +334,6 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 			uncommittedFiles:     d.UncommittedFiles,
 			forksSel:             state.Selected["forks"],
 			commitsSel:           state.Selected["commits"],
-			filesSel:             state.Selected["files"],
-			uncommittedSel:       state.Selected["uncommitted"],
 			forksExp:             state.Expanded["forks"],
 			commitsExp:           state.Expanded["commits"],
 			filesExp:             state.FilesExpanded["files"],
@@ -361,8 +357,6 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 			a.committedUnavailable != b.committedUnavailable ||
 			a.forksSel != b.forksSel ||
 			a.commitsSel != b.commitsSel ||
-			a.filesSel != b.filesSel ||
-			a.uncommittedSel != b.uncommittedSel ||
 			a.forksExp != b.forksExp ||
 			a.commitsExp != b.commitsExp ||
 			a.filesExp != b.filesExp ||

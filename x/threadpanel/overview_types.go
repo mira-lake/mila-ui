@@ -266,6 +266,20 @@ type overviewFileTree struct {
 	snapshot []GitCommitFile
 }
 
+func (tree *overviewFileTree) setSelectedPath(path string) {
+	selected := ""
+	if path != "" {
+		if _, ok := tree.files[overviewFileIDPrefix+path]; ok {
+			selected = overviewFileIDPrefix + path
+		} else if _, ok := tree.counts[overviewDirIDPrefix+path]; ok {
+			selected = overviewDirIDPrefix + path
+		}
+	}
+	if tree.state.Selected != selected {
+		tree.state.SetSelected(selected)
+	}
+}
+
 type overviewArtifactPopover struct {
 	open    bool
 	focus   bool

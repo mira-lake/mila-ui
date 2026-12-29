@@ -917,18 +917,10 @@ func renderOverviewFiles(state *OverviewState, id, sectionTitle string, unavaila
 		tree.state.Replace(next.state.Nodes)
 		tree.files, tree.counts, tree.snapshot = next.files, next.counts, next.snapshot
 	}
-	path := state.Selected[id]
-	selected := ""
-	if path != "" {
-		if _, ok := tree.files[overviewFileIDPrefix+path]; ok {
-			selected = overviewFileIDPrefix + path
-		} else if _, ok := tree.counts[overviewDirIDPrefix+path]; ok {
-			selected = overviewDirIDPrefix + path
-		}
-	}
-	if tree.state.Selected != selected {
-		tree.state.SetSelected(selected)
-	}
+	// A click updates the tree without changing the section snapshot.
+	readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
+		tree.setSelectedPath(state.Selected[id])
+	})
 	// Extend the trailing edge by FileTree's outer row inset so host-trailing
 	// shares the section right edge with list rows and header actions.
 	ui.Column().Style(s.MinWidth(0), s.MarginEnd(-theme.SpaceTight)).Children(func() {

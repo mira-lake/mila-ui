@@ -590,3 +590,35 @@ func TestOverviewFileSelectionFromHost(t *testing.T) {
 		}
 	}
 }
+
+func TestOverviewFileHostRevertsClick(t *testing.T) {
+	for _, original := range []string{"", "src/a.go"} {
+		t.Run(original, func(t *testing.T) {
+			open := true
+			state := threadpanel.OverviewState{Open: map[string]*bool{"files": &open}, Selected: map[string]string{"files": original}}
+			d := threadpanel.OverviewData{CommittedFiles: []threadpanel.GitCommitFile{
+				{Path: "src/a.go", Added: 1}, {Path: "src/b.go", Added: 1},
+			}}
+			tt := panelTester(t, func() { threadpanel.Overview(&state, ui.NewSignal(&d), threadpanel.OverviewOptions{}) }, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+			const target = "b.go · +1 −0"
+			b, ok := tt.AccessByRole(ui.RoleTreeItem, target)
+			if !ok {
+				t.Fatal("missing b.go", tt.Texts())
+			}
+			tt.ClickAt(ui.Point{X: b.Bounds.X + 40, Y: b.Bounds.Center().Y})
+			if state.Selected["files"] != "src/b.go" {
+				t.Fatal("click did not select b.go")
+			}
+			state.Selected["files"] = original
+			state.Refresh()
+			tt.Frame()
+			b, ok = tt.AccessByRole(ui.RoleTreeItem, target)
+			a, found := tt.AccessByRole(ui.RoleTreeItem, "a.go · +1 −0")
+			if !ok || !found || b.Selected || a.Selected != (original != "") || state.Selected["files"] != original {
+				t.Error("host could not undo user selection")
+			}
+		})
+	}
+}
