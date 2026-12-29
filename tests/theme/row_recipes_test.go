@@ -103,3 +103,31 @@ func TestMenuRowSurface(t *testing.T) {
 		t.Errorf("panel %v: hover %v press %v", panel, hover, press)
 	}
 }
+
+func TestDarkMenuRowHierarchy(t *testing.T) {
+	for _, tc := range testkit.DarkMenuAppearances() {
+		t.Run(tc.Name, func(t *testing.T) {
+			tok := theme.ResolveOptions(tc.Opts, false)
+			panel := tok.Surface.OverlayOpaque
+			selected := theme.Composite(tok.Selection.Surface, panel)
+			limit := theme.ContrastRatio(selected, panel)
+			last := 1.0
+			for _, pressed := range []bool{false, true} {
+				fill := tok.MenuRowSurface(false, true, pressed)
+				r := theme.ContrastRatio(fill, panel)
+				want := 1.28
+				if pressed {
+					want = 1.38
+				}
+				want = min(want, limit)
+				if r < want-.025 || r > want+.015 || r > limit || r <= last {
+					t.Errorf("press=%t fill=%v contrast %.4f, target %.3f, selection %.4f", pressed, fill, r, want, limit)
+				}
+				if ratio := theme.ContrastRatio(tok.Text.Primary, fill); ratio < theme.ContrastNormalText {
+					t.Errorf("primary contrast %.3f", ratio)
+				}
+				last = r
+			}
+		})
+	}
+}

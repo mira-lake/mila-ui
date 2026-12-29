@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"testing"
@@ -354,4 +355,20 @@ func assertLiveThemeSwitch(t testing.TB, h *Harness, probeRect func() ui.Rect) {
 		}
 		snaps = append(snaps, captured{name: ac.Name, img: snap})
 	}
+}
+
+// DarkMenuAppearances covers each dark palette, contrast setting and panel material.
+func DarkMenuAppearances() []AppearanceCase {
+	var cases []AppearanceCase
+	for _, preset := range theme.PresetsFor(theme.AppearanceDark) {
+		for _, hc := range []bool{false, true} {
+			for _, material := range []theme.PanelMaterial{theme.PanelSolid, theme.PanelTranslucent} {
+				cases = append(cases, AppearanceCase{
+					Name: fmt.Sprintf("%s/hc=%t/material=%d", preset.Name, hc, material),
+					Opts: theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: preset.ID, HighContrast: hc, PanelMaterial: material},
+				})
+			}
+		}
+	}
+	return cases
 }

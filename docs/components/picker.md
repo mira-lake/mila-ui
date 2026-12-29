@@ -325,7 +325,7 @@ accessibility limitation above still applies.
 No animation is added to toggling or expansion. Shared field focus transitions
 remain unchanged; there is no selection-driven per-frame window rebuild loop.
 
-Tree rows use the shared `tok.InteractiveSurface` row fill (varying across
+Tree rows use the shared `tok.MenuRowSurface` row fill (varying across
 selected, highlighted and pressed states), adding a 1-DIP `tok.Focus.Ring`
 outline on highlighted rows in pure black and high contrast. In
 `TreeMultiSelect`, enabled checked and mixed native checkboxes are colored with

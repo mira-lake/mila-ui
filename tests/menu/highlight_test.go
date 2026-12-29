@@ -508,7 +508,7 @@ func TestFloatingMenuRowContrast(t *testing.T) {
 	checkInk(hover)
 	tt.Press(pt, 0)
 	press := sample(plain)
-	if r := theme.ContrastRatio(press, panel); theme.ContrastRatio(press, hover) < 1.08 || r > 1.43 {
+	if r := theme.ContrastRatio(press, panel); press != s.RGB(65, 64, 60) || theme.ContrastRatio(press, hover) < 1.08 || r > 1.43 {
 		t.Errorf("press = %v (%.3f) on %v", press, r, panel)
 	}
 	checkInk(press)

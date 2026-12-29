@@ -7319,7 +7319,6 @@ pkg ui/theme
     method (*Tokens) FrameStyle(radius float32, hovered bool, focused bool) style.Attr
     method (*Tokens) HighlightOutline() (ink style.Color, draw bool)
     method (*Tokens) InlineWash(tone Tone) style.Color
-    method (*Tokens) MenuRowSurface(selected bool, highlighted bool, pressed bool) style.Color
     method (Tokens) AccentSeed() style.Color
     method (Tokens) BackdropPalette() BackdropPalette
     method (Tokens) Catalog() []TokenSpec
@@ -7342,6 +7341,7 @@ pkg ui/theme
     method (Tokens) InsetStyle() style.Attr
     method (Tokens) InteractiveStyle(selected bool, hovered bool, pressed bool) style.Attr
     method (Tokens) InteractiveSurface(selected bool, highlighted bool, pressed bool) style.Color
+    method (Tokens) MenuRowSurface(selected bool, highlighted bool, pressed bool) style.Color
     method (Tokens) OLEDFrameBorder(state OLEDFrameState) style.Color
     method (Tokens) OLEDFrameStyle(radius float32, state OLEDFrameState) style.Attr
     method (Tokens) OpaqueFloating() bool
