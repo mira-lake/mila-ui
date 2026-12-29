@@ -235,7 +235,7 @@ func TestInteractiveDismissRespectsHostFocus(t *testing.T) {
 }
 
 func TestInteractiveCardChildFocus(t *testing.T) {
-	for _, mode := range []string{"select", "tip", "dismiss"} {
+	for _, mode := range []string{"select", "tip", "keep", "dismiss"} {
 		t.Run(mode, func(t *testing.T) {
 			var scope hovercard.Scope
 			value := ui.NewSignal("")
@@ -243,8 +243,8 @@ func TestInteractiveCardChildFocus(t *testing.T) {
 				ui.Column().Style(s.Padding(24), s.Align(s.Start)).Children(func() {
 					anchor := ui.Button("Details")
 					hovercard.HoverCard(anchor, hovercard.Options{Scope: &scope, Interactive: true, Label: prop.Str("Preview")}, func() {
-						if mode == "tip" {
-							helptip.HelpTip(helptip.Options{Label: prop.Str("Help"), Markdown: prop.Str("Information"), Footer: &helptip.Action{Label: "Inside", OnClick: func() {}}})
+						if mode == "tip" || mode == "keep" {
+							helptip.HelpTip(helptip.Options{KeepFocus: mode == "keep", Label: prop.Str("Help"), Markdown: prop.Str("Information"), Footer: &helptip.Action{Label: "Inside", OnClick: func() {}}})
 							return
 						}
 						picker.Select(value, []picker.SelectOption{{ID: "a", Label: "Alpha"}}, picker.SelectOptions{Label: prop.Str("Model"), PopupSearch: true, Query: ui.NewSignal(""), SearchPlaceholder: prop.Str("Find")})
@@ -254,7 +254,7 @@ func TestInteractiveCardChildFocus(t *testing.T) {
 			moveToHoverTrigger(t, h, "Details")
 			h.Advance(time.Second)
 			h.Advance(time.Second)
-			if mode == "tip" {
+			if mode == "tip" || mode == "keep" {
 				if err := h.Click("Help"); err != nil {
 					t.Fatal(err)
 				}
@@ -282,6 +282,185 @@ func TestInteractiveCardChildFocus(t *testing.T) {
 			if !scope.Open() {
 				h.Key(0, ui.KeyEnter)
 				t.Fatalf("closed with child focused, committed %q", value.Peek())
+			}
+			h.Key(0, ui.KeyEscape)
+			if h.HasText("Inside") || h.HasText("Alpha") {
+				t.Fatal("child did not close")
+			}
+			h.ClickAt(h.MustFind("Details").Center())
+			h.Advance(time.Second)
+			if scope.Open() {
+				t.Fatal("parent no longer dismisses")
+			}
+		})
+	}
+}
+
+func TestInteractiveCardRetiredFocus(t *testing.T) {
+	for _, mode := range []string{"button", "popup", "sibling", "other-focus"} {
+		t.Run(mode, func(t *testing.T) {
+			var scope hovercard.Scope
+			var c *ui.Context
+			var unrelated ui.Element
+			show := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				ui.Column().Style(s.Padding(24), s.Gap(16), s.Align(s.Start)).Children(func() {
+					o := hovercard.Options{Interactive: true, Scope: &scope, Placement: hovercard.EndStart}
+					hovercard.HoverCard(ui.Button("Details"), o, func() {
+						ui.Box().Style(s.Width(220), s.Height(100)).Children(func() {
+							ui.Show(show, func() {
+								if mode == "popup" {
+									picker.Select(ui.NewSignal(""), []picker.SelectOption{{ID: "a", Label: "Alpha"}}, picker.SelectOptions{Label: prop.Str("Model"), PopupSearch: true, Query: ui.NewSignal(""), SearchPlaceholder: prop.Str("Find")})
+								} else {
+									ui.Button("Save").OnClick(func() {
+										show.Set(false)
+										if mode == "other-focus" {
+											ui.Flush()
+											unrelated.Focus()
+										}
+									})
+								}
+							})
+						})
+					})
+					other := ui.Button("Other")
+					hovercard.HoverCard(other, o, func() { ui.Text("Next") })
+					if mode == "other-focus" {
+						ui.AttachTo(other, ui.Placement{Side: ui.SideBottom}, func(panel ui.Element) { panel.Children(func() { unrelated = ui.Button("Outside") }) })
+					}
+				})
+			}, testkit.WithSize(820, 620), testkit.WithReduceMotion(true))
+			moveToHoverTrigger(t, h, "Details")
+			h.Advance(time.Second)
+			if mode == "popup" {
+				h.ClickAt(h.MustAccessByRole(ui.RolePopUpButton, "Model").Bounds.Center())
+				h.Frame()
+				if !h.Focused("Find") {
+					t.Fatal("missing popup focus")
+				}
+				h.MoveTo(ui.Point{X: 790, Y: 580})
+				h.Advance(time.Second)
+				if !scope.Open() {
+					t.Fatal("lost attached focus")
+				}
+				show.Set(false)
+			} else {
+				h.MustFocus("Save")
+				h.MustClick("Save")
+			}
+			h.SettleFrames(3)
+			if mode == "other-focus" {
+				if !h.Focused("Outside") {
+					t.Fatal("missing unrelated focus")
+				}
+			} else if c.FocusInOverlay() || show.Peek() {
+				t.Fatal("focus was not retired")
+			}
+			if mode != "popup" {
+				h.Advance(time.Second)
+				if !scope.Open() {
+					t.Fatal("closed under pointer")
+				}
+				if mode == "sibling" {
+					moveToHoverTrigger(t, h, "Other")
+					h.Advance(time.Second)
+					if !h.HasText("Next") {
+						t.Fatal("sibling blocked")
+					}
+					return
+				}
+				h.MoveTo(ui.Point{X: 790, Y: 580})
+			}
+			h.Advance(time.Second)
+			if scope.Open() {
+				t.Fatal("retired focus blocked close")
+			}
+		})
+	}
+}
+
+func TestInteractiveCardKeepFocusExit(t *testing.T) {
+	var scope hovercard.Scope
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(24), s.Align(s.Start)).Children(func() {
+			hovercard.HoverCard(ui.Button("Details"), hovercard.Options{Scope: &scope, Interactive: true}, func() {
+				helptip.HelpTip(helptip.Options{KeepFocus: true, Label: prop.Str("Help"), Markdown: prop.Str("Information"), Footer: &helptip.Action{Label: "Inside", OnClick: func() { calls++ }}})
+			})
+		})
+	}, testkit.WithSize(800, 600))
+	moveToHoverTrigger(t, h, "Details")
+	h.Advance(time.Second)
+	h.Advance(time.Second)
+	h.MustClick("Help")
+	h.Advance(100 * time.Millisecond)
+	b, ok := h.Find("Inside")
+	if !ok || !scope.Open() {
+		t.Fatal("missing child")
+	}
+	h.MoveTo(ui.Point{X: 780, Y: 570})
+	h.Advance(hovercard.DefaultCloseDelay + 10*time.Millisecond)
+	if scope.Open() {
+		t.Fatal("parent did not start exit")
+	}
+	h.ClickAt(b.Center())
+	if calls != 0 {
+		t.Fatal("submitted during exit")
+	}
+}
+
+func TestInteractiveCardAttachedTipRelease(t *testing.T) {
+	for _, mode := range []string{"direct", "nested"} {
+		t.Run(mode, func(t *testing.T) {
+			var outer, inner hovercard.Scope
+			var c *ui.Context
+			open := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				ui.Column().Style(s.Padding(24), s.Align(s.Start)).Children(func() {
+					tip := func() {
+						helptip.HelpTip(helptip.Options{KeepFocus: true, Open: open, Label: prop.Str("Help"), Markdown: prop.Str("Information"), Footer: &helptip.Action{Label: "Inside", OnClick: func() {}}})
+					}
+					hovercard.HoverCard(ui.Button("Details"), hovercard.Options{Interactive: true, Scope: &outer, OpenDelay: -1, Placement: hovercard.EndStart}, func() {
+						if mode == "nested" {
+							hovercard.HoverCard(ui.Button("More"), hovercard.Options{Interactive: true, Scope: &inner, OpenDelay: -1, Placement: hovercard.EndStart}, tip)
+						} else {
+							tip()
+						}
+					})
+					hovercard.HoverCard(ui.Button("Sibling"), hovercard.Options{Scope: &outer, OpenDelay: -1}, func() { ui.Text("Another") })
+				})
+			}, testkit.WithSize(1100, 670), testkit.WithReduceMotion(true))
+			moveToHoverTrigger(t, h, "Details")
+			if mode == "nested" {
+				moveToHoverTrigger(t, h, "More")
+			}
+			if c.FocusInOverlay() {
+				t.Fatal("unexpected initial focus")
+			}
+			h.MustClick("Help")
+			h.MustFocus("Inside")
+			moveToHoverTrigger(t, h, "Sibling")
+			h.Advance(time.Second)
+			h.MoveTo(ui.Point{X: 1080, Y: 640})
+			h.Advance(time.Second)
+			if !outer.Open() || mode == "nested" && !inner.Open() || !h.Focused("Inside") {
+				t.Fatal("attached focus did not hold all cards")
+			}
+			open.Set(false)
+			h.SettleFrames(3)
+			if c.FocusInOverlay() || h.HasText("Inside") {
+				t.Fatal("child did not release focus")
+			}
+			h.Advance(hovercard.DefaultCloseDelay / 2)
+			if !outer.Open() || mode == "nested" && !inner.Open() {
+				t.Fatal("lost close delay")
+			}
+			h.Advance(time.Second)
+			h.Advance(time.Second)
+			if outer.Open() || inner.Open() {
+				t.Fatal("card held after retiring child")
 			}
 		})
 	}

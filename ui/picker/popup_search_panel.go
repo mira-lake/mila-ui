@@ -19,6 +19,7 @@ var suppressedPopupSnap = popupSnapshot{suppressed: true}
 
 func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 	c := st.c
+	register := overlay.CardPanelRegistration()
 	ui.Show(st.openSig, func() {
 		st.available = overlay.WatchAnchorWith(st.frame, overlay.WatchAnchorOptions{
 			Open:     st.openSig,
@@ -30,6 +31,9 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 		ui.OnCleanup(func() { st.available = nil })
 
 		ui.AttachTo(st.frame, selectPlacementToUI(pl), func(panel ui.Element) {
+			if register != nil {
+				register(panel)
+			}
 			st.panel = panel
 			st.rowEls = make(map[string]ui.Element)
 			ui.OnCleanup(func() {

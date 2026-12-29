@@ -446,6 +446,7 @@ func HelpTip(o Options) ui.Element {
 			sessionGen: func() uint64 { return openGen },
 			available:  checkAvailable,
 		}
+		register := overlay.CardPanelRegistration()
 		popOpts := surface.PopoverOptions{
 			Placement: o.Placement,
 			Width:     wantW,
@@ -457,6 +458,9 @@ func HelpTip(o Options) ui.Element {
 				emitOpen(false)
 			},
 			Configure: func(panel ui.Element) {
+				if register != nil {
+					register(panel)
+				}
 				if o.KeepFocus {
 					panel.KeepFocus()
 				}

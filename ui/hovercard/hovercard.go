@@ -298,7 +298,7 @@ type cardController struct {
 	panelSig      *ui.Signal[ui.Element]
 	panelHoverSig *ui.Signal[bool]
 	childHoverSig *ui.Signal[int]
-	panelFocusSig *ui.Signal[bool]
+	panels        overlay.AttachedPanels
 
 	anim      *ui.Animated
 	animMode  uint8
@@ -370,7 +370,7 @@ func (st *cardController) effectiveDisabled() bool {
 
 func (st *cardController) syncEnclosingHold() {
 	holding := st.alive && st.openSig.Peek() && (st.panelHoverSig.Peek() ||
-		(st.opts.Interactive && st.panelFocusSig.Peek()) ||
+		st.panelFocused() ||
 		st.childHoverSig.Peek() > 0)
 	st.notifyEnclosingHover(holding)
 }
@@ -411,6 +411,13 @@ func (st *cardController) anchorFocus() (vis, focused bool) {
 	return ui.Untrack(st.anchor.FocusVisible), ui.Untrack(st.anchor.Focused)
 }
 
+func (st *cardController) panelFocused() bool {
+	if !st.opts.Interactive || !st.mountedPanel.Valid() {
+		return false
+	}
+	return ui.Untrack(st.mountedPanel.FocusWithin) || st.panels.FocusWithin()
+}
+
 func (st *cardController) isHeld() bool {
 	if st.rawAnchorHovered() && !st.hoverSuppressed {
 		return true
@@ -422,7 +429,7 @@ func (st *cardController) isHeld() bool {
 	if !st.focusSuppressed && (focusVis || (st.openedByFocus && focused)) {
 		return true
 	}
-	return st.opts.Interactive && st.panelFocusSig.Peek()
+	return st.panelFocused()
 }
 
 func (st *cardController) killExit() {
@@ -451,7 +458,6 @@ func (st *cardController) publishPanel() {
 
 func (st *cardController) clearPanelInput() {
 	st.panelHoverSig.Set(false)
-	st.panelFocusSig.Set(false)
 	st.notifyEnclosingHover(false)
 }
 
@@ -473,7 +479,7 @@ func (st *cardController) close(clearWarm, instantExit bool) {
 	}
 
 	// Independent child layers do not inherit the fading panel's input mask.
-	if st.panelFocusSig.Peek() && !ui.Untrack(st.mountedPanel.FocusWithin) {
+	if len(st.panels) != 0 {
 		instantExit = true
 	}
 	st.openSig.Set(false)
@@ -781,7 +787,7 @@ func (st *cardController) mount() {
 	st.exitingSig = ui.NewSignal(false).OwnedWrite()
 	st.panelHoverSig = ui.NewSignal(false).OwnedWrite()
 	st.childHoverSig = ui.NewSignal(0).OwnedWrite()
-	st.panelFocusSig = ui.NewSignal(false).OwnedWrite()
+
 	st.anim = ui.NewAnimated(0, ui.Animation{Duration: theme.DurationNormal, Ease: overlay.EnterEase})
 	st.hoverDwell = &overlay.HoverDwell{}
 	st.leaveGrace = overlay.NewLeaveGrace()
@@ -798,9 +804,7 @@ func (st *cardController) mount() {
 	st.scopeCB = scopeCallbacks{
 		token: st.token,
 		// A host callback can move focus and dismiss before the panel watcher runs.
-		panelFocused: func() bool {
-			return st.opts.Interactive && (ui.Untrack(st.mountedPanel.FocusWithin) || st.panelFocusSig.Peek())
-		},
+		panelFocused: func() bool { return st.panelFocused() },
 		onEvict: func() {
 			if !st.alive {
 				return

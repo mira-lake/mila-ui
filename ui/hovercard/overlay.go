@@ -326,6 +326,15 @@ func (st *cardController) watchLifecycle(c *ui.Context, anchor ui.Element) {
 	})
 }
 
+// A sibling of any enclosing card must yield while this layer holds focus.
+func (st *cardController) registerPanel(panel ui.Element) {
+	for owner := st; owner != nil; owner = owner.enclosing {
+		if owner.opts.Interactive {
+			owner.panels.Register(panel)
+		}
+	}
+}
+
 func (st *cardController) mountOverlay(anchor ui.Element) {
 	mounted := ui.NewMemo(func() bool {
 		return st.openSig.Get() || st.exitingSig.Get()
@@ -461,28 +470,15 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 		})
 
 		if st.opts.Interactive {
-			setFocus := func(in bool) {
-				if !st.alive || st.mountedPanel != panel || !st.openSig.Peek() {
-					return
-				}
-				st.panelFocusSig.Set(in)
-				st.syncEnclosingHold()
-				if in {
-					st.leaveGrace.Reset()
-				} else {
+			ui.Watch(panel.FocusWithin, func(_, _ bool) {
+				if st.mountedPanel == panel && st.openSig.Peek() {
+					st.syncEnclosingHold()
 					st.scheduleLeaveGrace()
 				}
-			}
-			// FocusWithin follows physical parents. OnFocusLeave also follows
-			// the anchors of attached pickers and popovers.
-			ui.Watch(panel.FocusWithin, func(in, _ bool) {
-				if in {
-					setFocus(true)
-				}
 			})
-			panel.OnFocusLeave(func() { setFocus(false) })
 		}
 
+		st.enclosing.registerPanel(panel)
 		st.mountedPanel = panel
 		st.publishPanel()
 		ui.OnCleanup(func() {
@@ -517,7 +513,9 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 					}).
 					Children(func() {
 						if c := st.cWeak.Value(); c != nil {
-							withParentCard(c, st, st.content)
+							withParentCard(c, st, func() {
+								overlay.WithCardPanels(func(child ui.Element) { st.registerPanel(child) }, st.content)
+							})
 						}
 					})
 			}
@@ -574,6 +572,11 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 func (st *cardController) syncOpenGeometry() {
 	if !st.alive || !st.openSig.Peek() || !st.anchor.Valid() {
 		return
+	}
+	// Retiring a focused descendant can clear focus without OnFocusLeave.
+	if st.opts.Interactive {
+		st.syncEnclosingHold()
+		st.syncLeaveGrace()
 	}
 	curWin := st.winSizeReader.Peek()
 	curBounds := st.anchor.Bounds()
