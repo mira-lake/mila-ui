@@ -295,6 +295,10 @@ func (d *readingSizeDraft) applyPreview(sig *ui.Signal[float64], isActive func()
 	if float64(size) == readingSize(d.baseRaw) {
 		size = d.baseRaw.Typography.ReadingSize
 	}
+	previous := d.base
+	if d.editing {
+		previous = d.last
+	}
 	expected := d.base
 	raw := d.baseRaw
 	raw.Typography.ReadingSize = size
@@ -306,12 +310,12 @@ func (d *readingSizeDraft) applyPreview(sig *ui.Signal[float64], isActive func()
 		return
 	}
 	nowRaw, now := d.peek()
-	if now != d.last && now != d.base {
+	if now != d.last && now != d.base && now != previous {
 		d.sync(nowRaw, now, true)
 		return
 	}
 	d.last = now
-	if float64(sig.Peek()) == readingSize(d.baseRaw) {
+	if now == d.base && sig.Peek() == readingSize(d.baseRaw) {
 		d.editing = false
 		d.baseRaw, d.base = nowRaw, now
 	}

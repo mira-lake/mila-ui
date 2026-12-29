@@ -78,3 +78,33 @@ func TestPreviewToggleRespectsHostFocus(t *testing.T) {
 		t.Fatal("preview reclaimed host focus")
 	}
 }
+
+func TestReadingSizeCancelAfterRejectedStep(t *testing.T) {
+	model := ui.NewSignal(appearance.SettingsValue{Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark}})
+	rejected := false
+	h := testkit.New(t, func() {
+		appearance.SettingsPanel(appearance.NewSettingsState(), model, appearance.SettingsOptions{
+			HidePreview: true,
+			OnThemeChange: func(next theme.AppearanceOptions) {
+				if next.Typography.ReadingSize > 20 {
+					rejected = true
+					return
+				}
+				model.Set(appearance.SettingsValue{Theme: next})
+			},
+		})
+	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	r := h.MustAccessByRole(ui.RoleSlider, "Reading font size").Bounds
+	h.Press(r.Center(), 0)
+	h.MoveTo(ui.Point{X: r.X + r.W*.99, Y: r.Center().Y})
+	if !rejected || model.Peek().Theme.Typography.ReadingSize != 18 {
+		t.Fatalf("rejected %v, size %v", rejected, model.Peek().Theme.Typography.ReadingSize)
+	}
+	h.CancelPress()
+	h.Frame()
+	if got := model.Peek().Theme.Typography.ReadingSize; got != 0 {
+		t.Fatalf("cancel retained %v", got)
+	}
+}
