@@ -1,6 +1,8 @@
 package inlineedit_test
 
 import (
+	"math"
+	"strconv"
 	"testing"
 	"time"
 
@@ -103,5 +105,89 @@ func TestEmbeddedPresetSecondClick(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+func TestPresetReviewLayout(t *testing.T) {
+	for _, width := range []int{250, 380, 600} {
+		t.Run(strconv.Itoa(width), func(t *testing.T) {
+			var s inlineedit.State
+			selectText(t, &s, "He go.", 0, 6)
+			var req inlineedit.Request
+			h := testkit.New(t, func() {
+				ui.Column().Style(st.Width(float32(width))).Children(func() {
+					inlineedit.View(&s, "He go.", inlineedit.Options{
+						Embedded:  true,
+						OnRequest: func(r inlineedit.Request) { req = r },
+						OnAccept:  func(inlineedit.Change) { t.Fatal("unexpected acceptance") },
+					})
+					ui.Button("Send")
+				})
+			}, testkit.WithSize(620, 680), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			top := func() float32 { h.SettleFrames(2); return h.MustAccessNamed("Send").Bounds.Y }
+			prompt := top()
+			finish := func() float32 { resolve(t, &s, req, "He goes."); return top() }
+			s.SetInstruction("Fix")
+			h.Frame()
+			h.Key(0, ui.KeyEnter)
+			natural := finish()
+			check := func(step string, got, want float32) {
+				t.Helper()
+				if math.Abs(float64(got-want)) > .5 {
+					t.Errorf("%s: Send at %v, want %v", step, got, want)
+				}
+			}
+			h.MustClick("Edit instruction")
+			h.MustClick("Fix grammar")
+			h.Advance(time.Second)
+			check("slow review", finish(), natural)
+			h.ClickCount(h.MustAccessNamed("Read revision").Bounds.Center(), 1)
+			h.ClickCount(h.MustAccessNamed("Show edits").Bounds.Center(), 2)
+			if !h.HasText("Read revision") {
+				t.Error("second click did not restore comparison")
+			}
+			h.MustClick("Edit instruction")
+			if err := h.Focus("Fix grammar"); err != nil {
+				t.Fatal(err)
+			}
+			h.Key(0, ui.KeyEnter)
+			check("keyboard", finish(), natural)
+			h.MustClick("Edit instruction")
+			h.MustClick("Fix grammar")
+			check("fast review", finish(), prompt)
+			h.MustClick("Try again")
+			check("retry", finish(), natural)
+			h.MustClick("Try again")
+			if !s.Fail(req, "Please try later") {
+				t.Fatal("request already retired")
+			}
+			h.Frame()
+			h.MustClick("Fix grammar")
+			check("after failure", finish(), prompt)
+		})
+	}
+}
+
+func TestPresetClickCannotDismissNewReview(t *testing.T) {
+	for _, embedded := range []bool{true, false} {
+		var s inlineedit.State
+		selectText(t, &s, "He go.", 0, 6)
+		h := testkit.New(t, func() {
+			ui.Column().Style(st.Width(250), st.PaddingTop(160)).Children(func() {
+				inlineedit.View(&s, "He go.", inlineedit.Options{
+					Embedded:  embedded,
+					OnRequest: func(r inlineedit.Request) { resolve(t, &s, r, "He goes.") },
+					OnAccept:  func(inlineedit.Change) { t.Fatal("unexpected acceptance") },
+				})
+			})
+		}, testkit.WithSize(620, 680), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.ClickCount(h.MustAccessNamed("Make shorter").Bounds.Center(), 1)
+		h.SettleFrames(2)
+		h.ClickCount(h.MustAccessNamed("Discard").Bounds.Center(), 2)
+		if s.Phase() != inlineedit.Review {
+			t.Errorf("embedded=%t: repeat dismissed proposal", embedded)
+		}
 	}
 }

@@ -118,7 +118,7 @@ var full = st.Of(st.Width(st.Fill), st.MinWidth(0))
 type documentView struct {
 	Options
 	promptField                                    *ui.TextInputElement
-	presetHeight                                   float32
+	preset                                         presetReservation
 	state                                          *State
 	readText                                       func() string
 	locale                                         func() string
