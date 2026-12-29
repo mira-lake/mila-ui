@@ -42,7 +42,7 @@ type filesRow2ActionsSnap struct {
 }
 
 // A reload can replace the editor while a toolbar button keeps focus.
-func (s *State) bindEditorAction(btn ui.Element, action func()) {
+func (s *State) bindEditorAction(btn ui.Element, action func()) ui.Element {
 	blocked := mount.GuardTargetRelease(btn, func() func() bool {
 		root, load := s.rootGeneration, s.loadGen
 		return func() bool { return root == s.rootGeneration && load == s.loadGen }
@@ -52,6 +52,7 @@ func (s *State) bindEditorAction(btn ui.Element, action func()) {
 			action()
 		}
 	})
+	return btn
 }
 
 func renderFilesRow2Header(
@@ -240,6 +241,10 @@ func renderFilesRow2Header(
 
 		// Structural key excludes per-edit undo/redo/dirty/format/mode flags so
 		// Row 2 action buttons stay mounted and retain focus across edits and toggles.
+		readLoad := func() uint64 {
+			_ = snapReader.Get()
+			return state.loadGen
+		}
 		actionsSnap := ui.NewMemoFunc(func() *filesRow2ActionsSnap {
 			locale := c.Locale()
 			snap := snapReader.Get()
@@ -271,7 +276,7 @@ func renderFilesRow2Header(
 					return
 				}
 				if a.isMarkdown {
-					renderFilesMarkdownRow2Actions(state, prefs, a.docPath, a.locale, o, a.readOnly, a.autoSaveActive, a.compactSwitch, toolsReader)
+					renderFilesMarkdownRow2Actions(state, prefs, a.docPath, a.locale, o, a.readOnly, a.autoSaveActive, a.compactSwitch, toolsReader, readLoad)
 					return
 				}
 
@@ -284,7 +289,7 @@ func renderFilesRow2Header(
 					return !snap.readOnly && snap.data.Document.display(snap.kind).ShowsCodeEditor(state.reveal.preview(prefs))
 				}
 				showCodeSave := ui.NewMemo(func() bool {
-					return o.OnSave != nil && !a.autoSaveActive && !a.readOnly && (editable() || a.showDualToggle && state.hasCodeSynced) && toolsReader.Get().dirty
+					return o.OnSave != nil && !a.autoSaveActive && !a.readOnly && toolsReader.Get().dirty
 				})
 
 				ui.Show(editable, func() {
@@ -329,8 +334,8 @@ func renderFilesRow2Header(
 						Size:    button.Compact,
 					}).Key("save-file").KeepFocus().Tooltip(saveTip).
 						KeyShortcuts(ui.Cmd, ui.KeyS), func() {
-						if !state.composing() && state.Code.Buffer != nil {
-							state.saveDocument(state.codeSyncedKey, onSave)
+						if q := state.save.queue; q != nil {
+							state.saveDocument(q.key, onSave)
 							state.Refresh()
 						}
 					})
@@ -370,17 +375,19 @@ func renderFilesRow2Header(
 								selection.Set("source")
 							}
 						})
-						segmented.Segmented(selection, []segmented.SegmentOption{
-							{ID: "preview", Label: i18n.TextFor(a.locale, "threadPanelFilesViewPreview", nil)},
-							{ID: "source", Label: i18n.TextFor(a.locale, "markdownEditorModeSource", nil)},
-						}, segmented.Options{
-							Label: i18n.Live(c, "markdownEditorModeLabel"),
-							Size:  button.Compact,
-							OnChange: func(id string) {
-								defer state.Refresh()
-								state.reveal.setPreview(prefs, o.OnPrefsChange, id == "preview")
-							},
-						}).Key("preview-toggle").Style(s.NoShrink(true))
+						mount.KeyedUint64(readLoad, func(uint64) {
+							segmented.Segmented(selection, []segmented.SegmentOption{
+								{ID: "preview", Label: i18n.TextFor(a.locale, "threadPanelFilesViewPreview", nil)},
+								{ID: "source", Label: i18n.TextFor(a.locale, "markdownEditorModeSource", nil)},
+							}, segmented.Options{
+								Label: i18n.Live(c, "markdownEditorModeLabel"),
+								Size:  button.Compact,
+								OnChange: func(id string) {
+									defer state.Refresh()
+									state.reveal.setPreview(prefs, o.OnPrefsChange, id == "preview")
+								},
+							}).Key("preview-toggle").Style(s.NoShrink(true))
+						})
 					}
 				}
 			})
@@ -400,7 +407,7 @@ func renderFilesFrontmatterTrigger(state *State, tools ui.Reader[*editorTools]) 
 	hintLabel := i18n.Live(c, "markdownEditorFrontmatterClickHint")
 
 	sz := button.Compact.Height()
-	btn := panelchrome.BindClick(button.Button(pillLabel, button.Options{
+	btn := state.bindEditorAction(button.Button(pillLabel, button.Options{
 		Style: button.Style{
 			Variant: button.Quiet,
 			Size:    button.Compact,
@@ -449,6 +456,7 @@ func renderFilesMarkdownRow2Actions(
 	o Options,
 	readOnly, autoSaveActive, compactMode bool,
 	toolsReader ui.Reader[*editorTools],
+	readLoad func() uint64,
 ) {
 	c := ui.Current()
 	isRich := func() bool { return toolsReader.Get().mode == markdowneditor.ModeRich }
@@ -586,24 +594,26 @@ func renderFilesMarkdownRow2Actions(
 			modeSig.Set(next)
 		}
 	})
-	segmented.Segmented(modeSig, []segmented.SegmentOption{
-		{ID: string(markdowneditor.ModeRich), Label: i18n.TextFor(locale, "markdownEditorModeRich", nil)},
-		{ID: string(markdowneditor.ModeSource), Label: i18n.TextFor(locale, "markdownEditorModeSource", nil)},
-	}, segmented.Options{
-		Label: i18n.Live(c, "markdownEditorModeLabel"),
-		Size:  button.Compact,
-		OnChange: func(id string) {
-			defer state.Refresh()
-			next := markdowneditor.ModeRich
-			if id == string(markdowneditor.ModeSource) {
-				next = markdowneditor.ModeSource
-			}
-			if next != readers.UntrackValue(func() markdowneditor.Mode { return state.Markdown.Mode() }) {
-				state.Markdown.SetMode(next)
-				state.reveal.syncMarkdownMode(&state.Markdown)
-			}
-		},
-	}).Key("md-mode-switch").Style(s.NoShrink(true))
+	mount.KeyedUint64(readLoad, func(uint64) {
+		segmented.Segmented(modeSig, []segmented.SegmentOption{
+			{ID: string(markdowneditor.ModeRich), Label: i18n.TextFor(locale, "markdownEditorModeRich", nil)},
+			{ID: string(markdowneditor.ModeSource), Label: i18n.TextFor(locale, "markdownEditorModeSource", nil)},
+		}, segmented.Options{
+			Label: i18n.Live(c, "markdownEditorModeLabel"),
+			Size:  button.Compact,
+			OnChange: func(id string) {
+				defer state.Refresh()
+				next := markdowneditor.ModeRich
+				if id == string(markdowneditor.ModeSource) {
+					next = markdowneditor.ModeSource
+				}
+				if next != readers.UntrackValue(func() markdowneditor.Mode { return state.Markdown.Mode() }) {
+					state.Markdown.SetMode(next)
+					state.reveal.syncMarkdownMode(&state.Markdown)
+				}
+			},
+		}).Key("md-mode-switch").Style(s.NoShrink(true))
+	})
 }
 
 func compactHeaderDisplayPath(relPath string, maxWidth float32, measure func(string) float32) string {

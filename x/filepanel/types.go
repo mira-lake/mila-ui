@@ -684,7 +684,6 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 			}
 			state.mdSyncedKey = key
 			state.hasMDSynced = true
-			state.loadGen++
 		}
 		return
 	}
@@ -751,7 +750,6 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	state.Code.Buffer = buf
 	state.codeSyncedKey = key
 	state.hasCodeSynced = true
-	state.loadGen++
 	state.resetCodeBuffer(buf)
 }
 

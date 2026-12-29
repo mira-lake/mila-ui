@@ -174,9 +174,11 @@ func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) {
 	p.publish(q, doc, keepDirty)
 }
 
-func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, e saveEditor) {
+// A new session or external replacement starts a load. Confirming a
+// write only advances the revision of the current editor.
+func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, e saveEditor) bool {
 	if !doc.ready() {
-		return
+		return false
 	}
 	key := docSyncKey{path: doc.Path, revision: doc.Revision, kind: resolveDocumentKind(doc)}
 	q := p.queue
@@ -187,7 +189,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		}
 		p.attach(doc, key, e)
 		p.queue.reload = false
-		return
+		return true
 	}
 	p.observe(q, doc, dirty)
 	if q.flight == nil && q.conflict != nil && !dirty {
@@ -199,7 +201,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		q.reload = false
 		*synced = docSyncKey{}
 		p.cancelAutoSave()
-		return
+		return true
 	}
 	if p.target.path == key.path && p.target.kind == key.kind {
 		p.target = key
@@ -207,6 +209,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 	if synced.path == key.path && synced.kind == key.kind {
 		*synced = key
 	}
+	return false
 }
 
 func (p *savePipeline) retireViewSave() {
@@ -251,7 +254,7 @@ func (p *savePipeline) submit(key docSyncKey, intent saveIntent, send func(SaveR
 	p.begin()
 	defer p.end()
 	q := p.queue
-	if q == nil || q.reload || key.path == "" || key.kind == KindAuto || key.path != q.key.path || key.kind != q.key.kind || !q.editor.available(key.kind) {
+	if q == nil || q.reload || key.path == "" || key.kind == KindAuto || key.path != q.key.path || key.kind != q.key.kind || !q.hasDocument() {
 		return
 	}
 	p.cancelAutoSave()
@@ -259,7 +262,7 @@ func (p *savePipeline) submit(key docSyncKey, intent saveIntent, send func(SaveR
 		f.queued = max(f.queued, intent)
 		return
 	}
-	a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(key.kind) })
+	a := readers.UntrackValue(func() saveAttempt { return q.capture() })
 	p.start(q, a, send)
 }
 

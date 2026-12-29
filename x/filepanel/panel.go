@@ -781,7 +781,9 @@ func (s *State) reconcileSave(doc *Document) {
 	if s.hasMDSynced {
 		synced = &s.mdSyncedKey
 	}
-	s.save.reconcile(doc, synced, false, s.saveEditor())
+	if s.save.reconcile(doc, synced, false, s.saveEditor()) {
+		s.loadGen++
+	}
 }
 
 // Track the commands exposed by the header independently of the editing

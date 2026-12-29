@@ -342,3 +342,20 @@ func TestDetachedDraftRelease(t *testing.T) {
 		})
 	}
 }
+
+func TestPendingPreviewSave(t *testing.T) {
+	w := openSession(t, "a.html", false)
+	w.replace("BC")
+	w.leaveDocument()
+	w.prefs.DisablePreview = false
+	w.selectDocument(w.doc.Peek())
+	if !w.panel.HasUnsavedChanges("a.html") {
+		t.Fatal("missing draft")
+	}
+	if err := w.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	w.Frame()
+	w.replies[0]("2", nil)
+	w.expectWrites(t, 2, "2", "BC")
+}
