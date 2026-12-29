@@ -260,3 +260,16 @@ func TestPreferenceReceiptAfterRecreatingField(t *testing.T) {
 		t.Fatal("current request lost")
 	}
 }
+
+func TestSecretPointerLifetime(t *testing.T) {
+	f := settings.PreferenceField[*input.SecretEdit]{Value: &input.SecretEdit{Clear: true}}
+	req := f.Begin("save")
+	if !f.Receive(req.PreferenceRequest, status.Confirmed, "", "") || f.Stored != nil || f.Value != nil {
+		t.Error("confirmation retained a secret")
+	}
+	f.Edit(&input.SecretEdit{Clear: true})
+	f.Close()
+	if f.Value != nil {
+		t.Error("close retained a secret")
+	}
+}

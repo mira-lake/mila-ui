@@ -195,15 +195,19 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state status.SaveState
 	f.earlierReceipt = nil
 	if state == status.Confirmed {
 		f.StoredKnown, f.StoredVersion = true, r.Version
-		if _, secret := receipt.Value.(input.SecretEdit); secret {
+		var zero T
+		f.Stored = zero
+		switch receipt.Value.(type) {
+		case input.SecretEdit:
 			if receipt.Current {
 				f.Value = any(input.SecretEdit{}).(T)
 			}
-		} else if v, ok := receipt.Value.(T); ok {
-			f.Stored = v
-		} else {
-			var zero T
-			f.Stored = zero
+		case *input.SecretEdit:
+			if receipt.Current {
+				f.Value = zero
+			}
+		default:
+			f.Stored, _ = receipt.Value.(T)
 		}
 	}
 	if f.State == status.Unsaved {
@@ -247,7 +251,8 @@ func (f *PreferenceField[T]) Close() {
 	f.saves.Close()
 	var zero T
 	f.pendingValue = zero
-	if _, secret := any(f.Value).(input.SecretEdit); secret {
+	switch any(f.Value).(type) {
+	case input.SecretEdit, *input.SecretEdit:
 		f.Value = zero
 	}
 	if !wasClosed {
