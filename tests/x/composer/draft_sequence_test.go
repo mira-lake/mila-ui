@@ -106,7 +106,7 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 		}
 	}
 	changed := func(d *expectedDraft) { want = append(want, "text "+d.text) }
-	focus := func() { f.MustFocus("Message composer"); f.Key(ui.Cmd, ui.KeyEnd) }
+	f.MustFocus("Message composer")
 	setFiles := func(d *expectedDraft, names ...string) {
 		d.files = names
 		var items []dropzone.Item
@@ -116,7 +116,7 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 		files.Replace(items)
 		observe(d)
 	}
-	const actions = "type select undo add remove label replace-label clear clear-type callback switch draft enter leave toggle source paste submit send enable-label replace-file compose pause reenter bidi"
+	const actions = "type select undo add remove label replace-label clear clear-type callback switch draft enter leave toggle source paste submit send enable-label replace-file compose pause reenter bidi chip rewrite"
 	choices := strings.Fields(actions)
 	for i := range 12 {
 		d := &slots[slot]
@@ -142,7 +142,10 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 			op = "type"
 		}
 		trace = append(trace, op)
-		focus()
+		if !f.Focused("Message composer") {
+			t.Fatal("lost focus before input")
+		}
+		f.Key(ui.Cmd, ui.KeyEnd)
 		switch op {
 		case "compose", "pause":
 			f.Compose(word, len(word))
@@ -179,15 +182,17 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 			text := d.text + "abc אבג def"
 			st.ReplaceDraft(text)
 			f.Frame()
-			focus()
+			f.Key(ui.Cmd, ui.KeyEnd)
 			f.editor.SetTextSelection(len(d.text)+6, len(d.text)+6)
-			for range 3 {
-				f.Key(ui.Shift, ui.KeyRight)
-			}
+			f.batch(func() {
+				for range 4 {
+					f.Key(ui.Shift, ui.KeyRight)
+				}
+			})
 			f.remount()
 			f.MustFocus("Message composer")
 			f.Type(word)
-			d.text += "abc אבג " + word + "def"
+			d.text += "abc אבג d" + word + "ef"
 			changed(d)
 			check(d)
 			d.text = word
@@ -220,6 +225,12 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 		case "add", "callback":
 			remount = op == "callback"
 			setFiles(d, append(slices.Clone(d.files), name)...)
+		case "chip":
+			setFiles(d, name)
+			check(d)
+			click(t, f.Harness, "Remove "+name)
+			d.files = nil
+			observe(d)
 		case "remove":
 			if len(d.files) == 0 {
 				setFiles(d, name)
@@ -234,7 +245,7 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 				if len(d.files) == 0 {
 					setFiles(d, name)
 					check(d)
-					focus()
+					f.Key(ui.Cmd, ui.KeyEnd)
 				}
 				clearOnType = true
 				f.batch(func() { f.Type("/"); f.Type(word) })
@@ -249,6 +260,37 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 				d.files = nil
 				observe(d)
 			}
+		case "rewrite":
+			if edit != nil {
+				st.ReplaceDraft(word)
+				d.text = word
+				break
+			}
+			queue := r.IntN(2) == 0
+			f.Key(ui.Cmd, ui.KeyA)
+			f.batch(func() {
+				st.Text = word
+				st.Refresh()
+				if queue {
+					if !st.CheckoutBlock(st.EnqueueBlock("queued", nil, nil).ID) || !st.CancelCheckout() {
+						t.Fatal("checkout after host edit")
+					}
+				} else if !st.SelectDraftSlot(1-slot) || !st.SelectDraftSlot(slot) {
+					t.Fatal("slot after host edit")
+				}
+			})
+			if queue && len(d.files) > 0 {
+				observe(&expectedDraft{})
+				observe(d)
+			} else if !queue && len(slots[1-slot].files)+len(d.files) > 0 {
+				observe(&slots[1-slot])
+				observe(d)
+			}
+			d.text = word
+			check(d)
+			f.Type("!")
+			d.text += "!"
+			changed(d)
 		case "switch":
 			old := d
 			slot = 1 - slot
@@ -311,7 +353,7 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 			d.files = nil
 			observe(d)
 			check(d)
-			focus()
+			f.Key(ui.Cmd, ui.KeyEnd)
 			body := strings.Repeat(word+"\n", 12)
 			f.SetClipboard(body)
 			f.Key(ui.Cmd, ui.KeyV)
@@ -355,7 +397,7 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 			} else {
 				setFiles(d, name, "other.txt")
 				check(d)
-				focus()
+				f.Key(ui.Cmd, ui.KeyEnd)
 			}
 			prev := d.text
 			if op == "enable-label" {
@@ -388,11 +430,120 @@ func walkComposer(t *testing.T, r *rand.Rand) {
 			changed(d)
 		}
 		check(d)
+		if op == "source" || op == "pause" || op == "callback" {
+			// The host explicitly replaced the widget or hid the window.
+			f.MustFocus("Message composer")
+		} else if !f.Focused("Message composer") {
+			t.Fatal("lost focus after input")
+		}
 	}
 	switch r.IntN(16) {
 	case 0:
 		checkAttachmentFocus(t, "overlay")
 	case 1:
 		checkReplacementObserver(t, "tree")
+	case 2:
+		checkReplacementObserver(t, "tree overlay")
+	}
+}
+
+// Keep the same references alive across multiple actions. The longer
+// file name can also be formed by prose followed by the shorter name.
+func TestRetainedDraftSequences(t *testing.T) {
+	for seed := range 16 {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			r := rand.New(rand.NewPCG(137, uint64(seed)))
+			f := newCompletionInputTest(t)
+			st := &f.state
+			short := fmt.Sprintf("n%d.txt", r.IntN(100))
+			prefix := "Review "
+			long := prefix + short
+			files := dropzone.NewStateWithItems([]dropzone.Item{
+				{ID: "a", Name: long, Data: []byte(long)},
+				{ID: "b", Name: short, Data: []byte(short)},
+			})
+			t.Cleanup(files.Close)
+			shown := ui.NewSignal(true)
+			body := strings.Repeat(short+"\n", 12)
+			want := long
+			var events, trace []string
+			f.opts.OnTextChange = func(v string) { events = append(events, v) }
+			f.opts.Attachments = composer.AttachmentOptions{Enabled: shown.Get, InlineAnchors: prop.True, Files: files}
+			f.onSubmit = func(e composer.SubmitEvent) {
+				data, ok := e.AttachmentData("b")
+				if e.Text != want || !ok || string(data) != short || len(e.Attachments) != 1 || len(e.References) != 2 || e.References[0].ID != "b" || len(e.PastedSnippets) != 1 || e.PastedSnippets[0].Text != body {
+					t.Fatalf("submitted %+v with %q after %v", e, data, trace)
+				}
+				events = append(events, "submit")
+			}
+			st.ReplaceDraft(prefix + "both  and ")
+			at := len(prefix + "both ")
+			st.InsertAttachmentAnchor("a", "file", long, long, "", at, at)
+			st.InsertAttachmentAnchor("b", "file", short, short, "", -1, -1)
+			f.remount()
+			st.Text = want
+			st.Refresh()
+			f.Frame()
+			f.MustFocus("Message composer")
+			check := func(n int, changes ...string) {
+				t.Helper()
+				f.Frame()
+				refs := st.References()
+				pastes := st.PastedSnippets()
+				if !f.Focused("Message composer") || st.Text != want || !files.HasItem("b") || files.Len() != 1 || len(refs) != n || refs[0].ID != "b" || len(pastes) != n-1 || n == 2 && pastes[0].Text != body || !slices.Equal(events, changes) {
+					t.Fatalf("after %v text=%q want=%q files=%v refs=%v pastes=%d events=%q want=%q focus=%t", trace, st.Text, want, files.Summaries(), refs, len(pastes), events, changes, f.Focused("Message composer"))
+				}
+				events = nil
+			}
+			check(1)
+			f.Key(ui.Cmd, ui.KeyEnd)
+			f.Type(" אבג prose ")
+			want += " אבג prose "
+			check(1, want)
+			f.SetClipboard(body)
+			f.Key(ui.Cmd, ui.KeyV)
+			want += "[Paste 1]"
+			check(2, want)
+			for step := range 8 {
+				op := []string{"slot", "checkout", "hide", "type", "submit"}[r.IntN(5)]
+				if step == 7 {
+					op = "submit"
+				}
+				trace = append(trace, op)
+				switch op {
+				case "slot", "checkout":
+					if op == "slot" {
+						if !st.SelectDraftSlot(1) {
+							t.Fatal("switch")
+						}
+						st.ReplaceDraft("other")
+					} else if !st.CheckoutBlock(st.EnqueueBlock("other", nil, nil).ID) {
+						t.Fatal("checkout")
+					}
+					f.Frame()
+					if st.Text != "other" || len(st.References())+len(st.PastedSnippets())+files.Len() != 0 {
+						t.Fatal("foreign material", trace)
+					}
+					if op == "slot" && !st.SelectDraftSlot(0) || op == "checkout" && !st.CancelCheckout() {
+						t.Fatal("return")
+					}
+				case "hide":
+					shown.Set(false)
+					check(2)
+					shown.Set(true)
+				case "type":
+					f.Key(ui.Cmd, ui.KeyEnd)
+					f.batch(func() { f.Type("a"); f.Type("b") })
+					want += "ab"
+					check(2, strings.TrimSuffix(want, "b"), want)
+					continue
+				case "submit":
+					f.Key(ui.Cmd, ui.KeyEnter)
+					check(2, "submit")
+					continue
+				}
+				check(2)
+			}
+		})
 	}
 }
