@@ -64,7 +64,7 @@ func (s *peerSearch) start(v *viewer, f *editor.FindBar, matcher findMatcher, cu
 				if ctx.Err() != nil || seen >= limit {
 					break
 				}
-				n, at := matcher.scan(&pane.text, run[0], run[1], limit-seen)
+				n, at := matcher.scan(ctx, &pane.text, run[0], run[1], limit-seen)
 				seen += n
 				if seen > current {
 					return editor.DiffSide(i), pane.text.LineOf(at)
@@ -98,11 +98,16 @@ func (s *peerSearch) start(v *viewer, f *editor.FindBar, matcher findMatcher, cu
 			return
 		}
 		side, line := search(ctx)
-		if line < 0 || ctx.Err() != nil {
+		if ctx.Err() != nil {
 			return
 		}
 		v.c.Post(func() {
-			if ctx.Err() != nil || generation != v.cfgGen || expansion != v.expansion.Peek() ||
+			if ctx.Err() != nil {
+				return
+			}
+			cancel()
+			s.cancel = nil
+			if line < 0 || generation != v.cfgGen || expansion != v.expansion.Peek() ||
 				inSelection != f.InSelection().Peek() || matcher.whole != f.WholeWord().Peek() ||
 				matcher.caseSens != f.CaseSensitive().Peek() || regex != f.Regexp().Peek() {
 				return

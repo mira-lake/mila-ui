@@ -333,41 +333,56 @@ func TestFloatingDiffPanelCancelsHunkPress(t *testing.T) {
 }
 
 func TestFindLargePeerRegexReturnsAfterResize(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		d := editor.DiffState{
-			Old:    editor.NewBuffer(strings.Repeat("old\n", 9) + "needle\n" + strings.Repeat("old\n", 500)),
-			New:    editor.NewBuffer(strings.Repeat("new\n", 510)),
-			Layout: editor.DiffSplit, Editable: true, ExpandUnchanged: true, NoCaretFind: true,
-		}
-		tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 241}) }, 640, 420)
-		tt.SetLocale("en")
+	synctest.Test(t, func(t *testing.T) { checkPeerResize(t, false) })
+}
+
+func TestFindLargePeerRegexHonorsManualScroll(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { checkPeerResize(t, true) })
+}
+
+func checkPeerResize(t *testing.T, scroll bool) {
+	d := editor.DiffState{
+		Old:    editor.NewBuffer(strings.Repeat("old\n", 9) + "needle\n" + strings.Repeat("old\n", 500)),
+		New:    editor.NewBuffer(strings.Repeat("new\n", 510)),
+		Layout: editor.DiffSplit, Editable: true, ExpandUnchanged: true, NoCaretFind: true,
+	}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 241}) }, 640, 420)
+	tt.SetLocale("en")
+	tt.Frame()
+	focusNativeCode(t, tt, "New text")
+	tt.Key(ui.Cmd, ui.KeyF)
+	d.SetFindQuery(editor.FindQuery{Text: "need.e", Regexp: true})
+	tt.Frame()
+	if err := tt.Focus("Find text"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Shift, ui.KeyEnter)
+	tt.Frame()
+	before, height := d.ScrollY(), d.ViewportHeight()
+	if !tt.HasText("1 of 1") || d.LineTop(editor.DiffOld, 10) > before+height {
+		t.Fatal("peer match not initially visible")
+	}
+	if err := tt.Click("Find and replace"); err != nil {
+		t.Fatal(err)
+	}
+	if d.ViewportHeight() == height {
 		tt.Frame()
-		focusNativeCode(t, tt, "New text")
-		tt.Key(ui.Cmd, ui.KeyF)
-		d.SetFindQuery(editor.FindQuery{Text: "need.e", Regexp: true})
-		tt.Frame()
-		if err := tt.Focus("Find text"); err != nil {
-			t.Fatal(err)
+	}
+	if d.ViewportHeight() >= height || d.ScrollY() != before {
+		t.Fatalf("resize did not yield before peer search: height %g, scroll %g", d.ViewportHeight(), d.ScrollY())
+	}
+	if scroll {
+		d.SetScrollY(80)
+	}
+	synctest.Wait()
+	tt.Frame()
+	if scroll {
+		if d.ScrollY() != 80 {
+			t.Fatalf("late match moved manual scroll to %g", d.ScrollY())
 		}
-		tt.Key(ui.Shift, ui.KeyEnter)
-		tt.Frame()
-		before, height := d.ScrollY(), d.ViewportHeight()
-		if !tt.HasText("1 of 1") || d.LineTop(editor.DiffOld, 10) > before+height {
-			t.Fatal("peer match not initially visible")
-		}
-		if err := tt.Click("Find and replace"); err != nil {
-			t.Fatal(err)
-		}
-		if d.ViewportHeight() == height {
-			tt.Frame()
-		}
-		if d.ViewportHeight() >= height || d.ScrollY() != before {
-			t.Fatalf("resize did not yield before peer search: height %g, scroll %g", d.ViewportHeight(), d.ScrollY())
-		}
-		synctest.Wait()
-		tt.Frame()
-		if bottom := d.LineTop(editor.DiffOld, 10); bottom > d.ScrollY()+d.ViewportHeight() {
-			t.Fatalf("peer match remains hidden at %g", bottom)
-		}
-	})
+		return
+	}
+	if bottom := d.LineTop(editor.DiffOld, 10); bottom > d.ScrollY()+d.ViewportHeight() {
+		t.Fatalf("peer match remains hidden at %g", bottom)
+	}
 }

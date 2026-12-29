@@ -1,6 +1,7 @@
 package diffviewer
 
 import (
+	"context"
 	"regexp"
 	"sort"
 	"strings"
@@ -75,7 +76,7 @@ func findWordRune(r rune, extra string) bool {
 
 // scan counts up to limit kept matches. For a regular expression it
 // also returns the start of the requested match when that rank is reached.
-func (m *findMatcher) scan(s *editor.Snapshot, start, end, limit int) (count, offset int) {
+func (m *findMatcher) scan(ctx context.Context, s *editor.Snapshot, start, end, limit int) (count, offset int) {
 	keep := func(a, b int) bool {
 		if m.whole {
 			if a > start {
@@ -99,6 +100,9 @@ func (m *findMatcher) scan(s *editor.Snapshot, start, end, limit int) (count, of
 		// the prefix only when filtering actually discarded a candidate.
 		text := s.Slice(start, end)
 		for skip, size := 0, min(limit, maxFindResults); ; {
+			if ctx.Err() != nil {
+				return 0, 0
+			}
 			matches := m.re.FindAllStringIndex(text, size)
 			for _, loc := range matches[skip:] {
 				if loc[0] != loc[1] && !keep(start+loc[0], start+loc[1]) {
@@ -281,7 +285,7 @@ func (v *viewer) visibleFindBand(f *editor.FindBar, matcher *findMatcher, total,
 			first := i
 			i++
 			from, to := snapshot.LineStart(first), snapshot.LineStart(i)
-			n, _ := matcher.scan(&snapshot, from, to, total-seen)
+			n, _ := matcher.scan(context.Background(), &snapshot, from, to, total-seen)
 			if n > 0 {
 				_, z := v.rowBand(side, first)
 				rows = append(rows, row{y, z, seen, seen + n - 1})
