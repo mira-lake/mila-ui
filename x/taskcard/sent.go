@@ -151,11 +151,9 @@ func mountSentTool(
 	}
 
 	if o.Attempt.TargetID != "" && o.Actions.Session != nil && o.Actions.OnIntent != nil {
-		// Retire the action on window loss without disabling the task body.
-		unavailable := windowUnavailable()
 		heading.TrailingAction = func() *toolcall.Action {
 			label := o.Actions.Session()
-			if label == "" || unavailable() {
+			if label == "" {
 				return nil
 			}
 			return &toolcall.Action{

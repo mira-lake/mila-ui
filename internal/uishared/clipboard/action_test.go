@@ -653,3 +653,78 @@ func TestBindChainedOnKeyEnterUnmountAndSourceSwitch(t *testing.T) {
 		}
 	})
 }
+
+func TestCopyWindowTransitions(t *testing.T) {
+	for _, hidden := range []bool{false, true} {
+		for _, input := range []string{"click", "enter", "space"} {
+			name := "inactive"
+			if hidden {
+				name = "hidden"
+			}
+			t.Run(name+"/"+input, func(t *testing.T) {
+				ui.TakeTurn(t)
+				copies := 0
+				var status ui.Reader[Status]
+				tt := ui.NewTester(func() {
+					status = Bind(ui.Button("Copy"), func() string { return "new" }, Options[struct{}]{Duration: time.Second, OnCopied: func(string) { copies++ }})
+				}, 180, 60)
+				defer tt.Close()
+				if err := tt.Focus("Copy"); err != nil {
+					t.Fatal(err)
+				}
+				tt.SetClipboard("prior")
+				info, _ := tt.AccessByRole(ui.RoleButton, "Copy")
+				p := info.Bounds.Center()
+				transition := func(off bool) {
+					if hidden {
+						tt.SetWindowHidden(off)
+					} else {
+						tt.SetWindowActive(!off)
+					}
+					tt.Frame()
+				}
+				switch input {
+				case "click":
+					tt.Press(p, 0)
+				case "space":
+					tt.KeyPress(0, ui.KeySpace)
+				}
+				transition(true)
+				if input == "enter" {
+					tt.Key(0, ui.KeyEnter)
+				}
+				transition(false)
+				switch input {
+				case "click":
+					tt.Release(p)
+				case "space":
+					tt.KeyRelease(0, ui.KeySpace)
+				}
+				if copies != 0 || tt.Clipboard() != "prior" || status.Peek() != Idle {
+					t.Fatal("copy crossed window loss")
+				}
+				if !tt.Focused("Copy") {
+					t.Fatal("window change removed focus")
+				}
+				switch input {
+				case "click":
+					if err := tt.Click("Copy"); err != nil {
+						t.Fatal(err)
+					}
+				case "space":
+					tt.Key(0, ui.KeySpace)
+				case "enter":
+					tt.Key(0, ui.KeyEnter)
+				}
+				if copies != 1 || status.Peek() != Succeeded || tt.Clipboard() != "new" {
+					t.Fatal("fresh activation did not copy exactly once")
+				}
+				transition(true)
+				transition(false)
+				if status.Peek() != Succeeded {
+					t.Fatal("window change lost the receipt")
+				}
+			})
+		}
+	}
+}

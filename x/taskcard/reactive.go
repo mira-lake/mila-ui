@@ -78,9 +78,3 @@ func bindTokenRepaint(el ui.Element, alive *bool, tokens ui.Reader[*theme.Tokens
 	})
 	ui.OnCleanup(func() { el = ui.Element{} })
 }
-
-func windowUnavailable() func() bool {
-	c := ui.Current()
-	hidden, active := c.WindowHidden(), c.WindowActive()
-	return func() bool { return hidden.Get() || !active.Get() }
-}

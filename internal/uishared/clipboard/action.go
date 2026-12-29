@@ -126,9 +126,12 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 	busy := func() bool { return status.Get() == Pending || (opts.busy != nil && opts.busy()) }
 	blocked := func() bool { return status.Get() == Pending || externalLock() }
 
+	hidden, active := c.WindowHidden(), c.WindowActive()
+	unavailable := func() bool { return blocked() || hidden.Get() || !active.Get() }
+
 	start := func(requireFocus bool) {
 		ui.Flush()
-		if unmounted || !b.Valid() || ui.Untrack(blocked) || (requireFocus && !b.Focused()) {
+		if unmounted || !b.Valid() || ui.Untrack(unavailable) || (requireFocus && !b.Focused()) {
 			return
 		}
 		if opts.allow != nil && !opts.allow() {
@@ -167,7 +170,7 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 		})
 	}
 
-	mount.BindAvailableClick(b, blocked, func() { start(false) })
+	mount.BindAvailableClick(b, unavailable, func() { start(false) })
 	b.OnShortcut(0, ui.KeyEnter, func() { start(true) })
 	// Keep the caller's native Disabled flag entirely independent. The
 	// shield takes pointer hits so a blocked press cannot reach a parent.

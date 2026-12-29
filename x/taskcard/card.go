@@ -223,7 +223,7 @@ func plainCard(state *State, o Options) ui.Element {
 	root := ui.Column().Role(ui.RoleGroup)
 	tokens := paintutil.ObserveTheme(root)
 	host := observeCardHost(root)
-	var escapeCount uint64
+	var pressGeneration uint64
 	applyPlainRootStyle(root, tokens, o, readObs)
 
 	var triggerEl, bodyEl ui.Element
@@ -242,7 +242,7 @@ func plainCard(state *State, o Options) ui.Element {
 			if host.blocked() {
 				return false
 			}
-			escapeCount++
+			pressGeneration++
 			if !expSig.Peek() {
 				return false
 			}
@@ -255,7 +255,7 @@ func plainCard(state *State, o Options) ui.Element {
 	}
 
 	root.Children(func() {
-		triggerEl = mountPlainHeader(state, expSig, o, tokens, readObs, labelsMemo.Get, descriptionMemo.Get, host, &escapeCount)
+		triggerEl = mountPlainHeader(state, expSig, o, tokens, readObs, labelsMemo.Get, descriptionMemo.Get, host, &pressGeneration)
 
 		bodyEl = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(0, 12, 10))
 		if expSig != nil {
@@ -331,7 +331,7 @@ func mountPlainHeader(
 	readLabels func() *resolvedLabels,
 	readDesc func() string,
 	host *cardHost,
-	escapeCount *uint64,
+	pressGeneration *uint64,
 ) ui.Element {
 	interactive := expSig != nil
 	var trigger ui.Element
@@ -357,18 +357,16 @@ func mountPlainHeader(
 			}
 		})
 		mount.ObservePress(trigger, trigPressed.Set)
-		readers.WatchBool(func() bool {
-			a := host.gate.Get()
-			return a.Disabled || a.Hidden
-		}, func(blocked, _ bool) {
+		readers.WatchBool(func() bool { return host.unavailable() }, func(blocked, _ bool) {
 			if blocked {
+				*pressGeneration++
 				trigPressed.Set(false)
 			}
 		})
 		blocked := mount.GuardTargetRelease(trigger, func() func() bool {
-			generation := *escapeCount
+			generation := *pressGeneration
 			expanded := expSig.Peek()
-			return func() bool { return generation == *escapeCount && expanded == expSig.Peek() }
+			return func() bool { return generation == *pressGeneration && expanded == expSig.Peek() }
 		})
 		trigger.OnClick(func() {
 			if blocked() || host.blocked() {
@@ -588,7 +586,7 @@ func mountCopyButton(instruction string, readLabel func() string) {
 	button.CopyButton(readLabel, instruction, button.CopyButtonOptions{
 		RetainFocus: true,
 		Style:       style,
-	}).Disabled(windowUnavailable())
+	})
 }
 
 func mountPlainSessionAction(

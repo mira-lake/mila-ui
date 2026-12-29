@@ -141,3 +141,53 @@ func TestTaskToolSessionAcrossWindowHide(t *testing.T) {
 		t.Fatal("fresh click did not open session")
 	}
 }
+
+func TestTaskFocusSurvivesWindowSwitch(t *testing.T) {
+	for _, name := range []string{"Copy task", "Open session"} {
+		t.Run(name, func(t *testing.T) {
+			h := testkit.New(t, func() {
+				o := taskcard.Options{
+					Attempt: taskcard.Attempt{TaskID: "task", ID: "attempt", TargetID: "session", Title: "Job", Instruction: "Apply changes"},
+					Labels:  taskcard.Labels{Copy: prop.Str("Copy task")},
+					Actions: taskcard.Actions{Session: prop.Str("Open session"), OnIntent: func(taskcard.Intent) {}},
+				}
+				if name == "Open session" {
+					o.ToolName = prop.Str("Dispatch")
+				}
+				taskcard.Card(nil, o)
+			}, testkit.WithSize(440, 240))
+			h.MustFocus(name)
+			h.SetWindowActive(false)
+			h.Frame()
+			if btn, ok := h.AccessByRole(ui.RoleButton, name); !ok || btn.Disabled {
+				t.Error("action hidden or disabled while inactive")
+			}
+			h.SetWindowActive(true)
+			h.Frame()
+			if !h.Focused(name) {
+				t.Error("task action lost focus")
+			}
+		})
+	}
+}
+
+func TestTaskDisclosureAcrossWindowHide(t *testing.T) {
+	st := taskcard.NewState()
+	h := testkit.New(t, func() {
+		taskcard.Card(st, taskcard.Options{Attempt: taskcard.Attempt{Title: "Job", Instruction: "Apply changes"}})
+	}, testkit.WithSize(440, 240))
+	p := h.MustAccessByRole(ui.RoleButton, "Job").Bounds.Center()
+	h.Press(p, 0)
+	h.SetWindowHidden(true)
+	h.Frame()
+	h.SetWindowHidden(false)
+	h.Frame()
+	h.Release(p)
+	if st.IsExpanded() {
+		t.Fatal("stale press expanded the task")
+	}
+	h.MustClick("Job")
+	if !st.IsExpanded() {
+		t.Fatal("fresh click did not expand the task")
+	}
+}

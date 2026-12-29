@@ -145,9 +145,13 @@ func (a *toolHeaderActions) bindButton(
 		readers.Untrack(func() { action = readAction() })
 		return action
 	}
-	mount.BindGuardedClick(el, func() bool {
-		return alive && !env.syncDisabled() && !env.gate.Peek().Hidden && actionNow() != nil
+	mount.BindAvailableClick(el, func() bool {
+		a := env.gate.Get()
+		return a.Hidden || a.Inactive || a.Disabled
 	}, func() {
+		if !alive || env.syncDisabled() {
+			return
+		}
 		if fn := actionNow(); fn != nil {
 			fn()
 		}
