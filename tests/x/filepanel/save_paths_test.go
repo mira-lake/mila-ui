@@ -351,32 +351,45 @@ func TestPanelReturnWithSupersededEcho(t *testing.T) {
 
 func TestQueuedSaveAcrossReplacement(t *testing.T) {
 	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
-		for _, action := range []string{"edit", "save"} {
-			t.Run(path+"/"+action, func(t *testing.T) {
-				w := openDraftWindow(t, false, false, path, "A")
-				w.replace("B")
-				w.save()
-				w.save()
-				w.leaveDocument()
-				w.publish("3", "R")
-				w.Frame()
-				if got := w.panelText(path); got != "R" {
-					t.Fatalf("reopened %q, want replacement", got)
-				}
-				clickEditorBody(t, w.Tester, path)
-				w.replace("D")
-				if action == "save" {
+		for _, replacement := range []struct {
+			name, revision, content string
+			draft                   *string
+		}{
+			{"external", "3", "R", nil},
+			{"matching", "3", "B", nil},
+			{"draft", "3", "R", new("B")},
+			{"echo", "2", "B", nil},
+		} {
+			for _, action := range []string{"edit", "save"} {
+				t.Run(path+"/"+replacement.name+"/"+action, func(t *testing.T) {
+					w := openDraftWindow(t, false, false, path, "A")
+					w.replace("B")
 					w.save()
-				}
-				w.expectWrites(t, 1, "1", "B")
-				w.replies[0]("2", nil)
-				w.Frame()
-				if action == "save" {
-					w.expectWrites(t, 2, "3", "D")
-				} else {
+					w.save()
+					w.leaveDocument()
+					w.selectDocument(&filepanel.Document{Path: path, Revision: replacement.revision, Content: replacement.content, Draft: replacement.draft})
+					want := replacement.content
+					if replacement.draft != nil {
+						want = *replacement.draft
+					}
+					if got := w.panelText(path); got != want {
+						t.Fatalf("reopened %q, want replacement", got)
+					}
+					clickEditorBody(t, w.Tester, path)
+					w.replace("D")
+					if action == "save" {
+						w.save()
+					}
 					w.expectWrites(t, 1, "1", "B")
-				}
-			})
+					w.replies[0]("2", nil)
+					w.Frame()
+					if action == "save" {
+						w.expectWrites(t, 2, replacement.revision, "D")
+					} else {
+						w.expectWrites(t, 1, "1", "B")
+					}
+				})
+			}
 		}
 	}
 }
