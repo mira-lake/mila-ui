@@ -1246,3 +1246,31 @@ func TestModelPickerAndPanelSiblingKeysIsolated(t *testing.T) {
 		t.Fatalf("expected stateA.Open=false stateB.Open=true, got %v/%v", stateA.Open, stateB.Open)
 	}
 }
+
+func TestClippedModelHintIdentifiesProvider(t *testing.T) {
+	var state modelpicker.State
+	const label = "A very long model name that cannot fit in the available space on this row"
+	providers := ui.NewSignalFunc([]modelpicker.Provider{{ID: "a", Label: "Shared", Badge: "AA"}, {ID: "b", Label: "Shared", Badge: "BB"}}, nil)
+	h := testkit.New(t, func() {
+		modelpicker.Panel(&state, modelpicker.Options{Providers: providers.Get, Models: testkit.Fixed([]modelpicker.Model{{ID: "m", Label: label, ProviderID: "a"}}), ProviderID: prop.Str("a"), ModelID: prop.Str("m")}, 460)
+	}, testkit.WithSize(780, 630), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	check := func(source string) {
+		h.Frame()
+		r := h.MustAccessByRole(ui.RoleListItem, label).Bounds
+		h.MoveTo(ui.Point{X: r.X + 32, Y: r.Center().Y})
+		h.Advance(time.Second)
+		if tip := h.MustAccessByRole(ui.RoleTooltip, ""); tip.Name != label+" · "+source {
+			t.Errorf("got %q, want source %q", tip.Name, source)
+		}
+		h.MoveTo(ui.Point{})
+	}
+	check("Shared · AA")
+	h.MustClick("Search models…")
+	h.Type("very")
+	h.Frame()
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	providers.Set([]modelpicker.Provider{{ID: "b", Badge: "BB"}, {ID: "a", Badge: "AA"}})
+	check("AA")
+}

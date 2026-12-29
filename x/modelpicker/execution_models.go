@@ -2,6 +2,7 @@ package modelpicker
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -518,17 +519,7 @@ func renderExecutionModelList(
 								if !cut.Get() {
 									return ""
 								}
-								source := model.Provider
-								if p, ok := findExecutionProvider(providers, model.ProviderID); ok && p.Label != "" {
-									source = p.Label
-								}
-								if source == "" {
-									source = executionModelSourceBadge(catalog, model, providers, true)
-								}
-								if source == "" {
-									return model.Label
-								}
-								return model.Label + " · " + source
+								return modelNameHint(model, providers)
 							})
 							if showFavDot {
 								ui.Box().Style(style.Width(4.5), style.Height(4.5), style.Radius(theme.RadiusPill), style.Background(amber), style.NoShrink(true)).AccessHidden(true)
@@ -634,6 +625,28 @@ func renderExecutionModelList(
 			})
 		}
 	})
+}
+
+func modelNameHint(model *Model, providers []Provider) string {
+	source := strings.TrimSpace(model.Provider)
+	if p, ok := findExecutionProvider(providers, model.ProviderID); ok {
+		if label := strings.TrimSpace(p.Label); label != "" {
+			source = label
+		}
+		if badge := strings.TrimSpace(p.Badge); badge != "" && badge != source {
+			if source != "" {
+				source += " · "
+			}
+			source += badge
+		}
+	}
+	if source == "" {
+		source = strings.TrimSpace(model.ProviderID)
+	}
+	if source == "" {
+		return model.Label
+	}
+	return model.Label + " · " + source
 }
 
 func formatExecutionCompactMeta(meta string) string {
