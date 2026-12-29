@@ -323,12 +323,14 @@ func TestNavigatorPreservesHostFocusOnNavigateAndLatest(t *testing.T) {
 							OnNavigate: func(string) {
 								if tc.moveFocus {
 									target.Focus()
+									ui.Flush()
 								}
 							},
 						},
 						OnLatest: func() {
 							if tc.moveFocus {
 								target.Focus()
+								ui.Flush()
 							}
 						},
 					})

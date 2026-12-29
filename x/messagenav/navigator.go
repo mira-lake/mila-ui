@@ -734,9 +734,9 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 				navigate := func(action func()) {
 					shouldDismiss := !peekPrefs().Pinned
 					if shouldDismiss {
-						open := openSig.Peek()
-						st.core.Dismiss(&open)
-						openSig.Set(open)
+						// The host may flush the close while moving focus. Only
+						// decide whether to return it after the action completes.
+						openSig.Set(false)
 					}
 					action()
 					if shouldDismiss {
@@ -747,7 +747,6 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 								anchor.Focus()
 							}
 						}
-						st.core.ReturnFocus = false
 					}
 				}
 				dirOpts.OnNavigate = func(id string) {
