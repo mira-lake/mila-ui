@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"hash/maphash"
 	"math"
 
 	s "github.com/egoist/mygo/style"
@@ -146,6 +147,8 @@ type Recipes struct {
 	QuietInteractive s.Attr
 }
 
+var adaptiveColorSeed = maphash.MakeSeed()
+
 // RGBA alone loses palette references, adaptive pairs, and extended colors.
 //
 //go:noinline
@@ -156,8 +159,10 @@ func stampRecipeColor(h uint64, c s.Color) uint64 {
 		v |= 1 << 40
 	}
 	h = (h ^ v) * prime
-	if light, dark, ok := c.Pair(); ok {
-		return stampRecipeColor(stampRecipeColor(h, light), dark)
+	if _, _, ok := c.Pair(); ok {
+		// LightDark interns immutable pairs. Hash their identity without
+		// expanding shared subtrees once per path.
+		return (h ^ maphash.Comparable(adaptiveColorSeed, c)) * prime
 	}
 	if r, g, b, ok := c.Wide(); ok {
 		for _, channel := range [...]float32{r, g, b} {

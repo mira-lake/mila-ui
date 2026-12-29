@@ -203,7 +203,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	winActive := c.WindowActive()
 	winSize := c.Size()
 
-	readPhase := func() recordercore.Phase { return readCorePhase(o.Phase) }
+	root, readPhase := recorderRoot(c, &o)
 	sliding := recordercore.IsSliding(recordercore.Expansion(o.Expansion))
 	// Keep host inputs independent. Only the displayed second affects the
 	// strip, and a sample update must not re-read the clock or slide bounds.
@@ -211,14 +211,14 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		if o.Elapsed == nil || readPhase() == recordercore.PhaseIdle {
 			return 0
 		}
-		return uint64(max(0, o.Elapsed()) / time.Second)
+		return uint64(max(0, recorderInput(root, o.Elapsed)) / time.Second)
 	})
 	var samples [recordercore.WaveformBars]float32
 	var sampleCount int
 	sampleRev := readers.VersionMemo(func() bool {
 		var raw []float32
 		if o.Samples != nil && readPhase() == recordercore.PhaseRecording {
-			raw = o.Samples()
+			raw = recorderInput(root, o.Samples)
 		}
 		next, n := recordercore.NormalizeSamples(raw)
 		if sampleCount == n && samples == next {
@@ -231,7 +231,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	var boundsRev *ui.Memo[uint64]
 	if sliding && o.SlideBounds != nil {
 		boundsRev = readers.VersionMemo(func() bool {
-			next := sanitizeSlideBounds(o.SlideBounds())
+			next := sanitizeSlideBounds(recorderInput(root, o.SlideBounds))
 			if slideBounds == next {
 				return false
 			}
@@ -249,7 +249,6 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	var m recorderMotion
 	var anchorSlot, cancelSlot handlepool.Slot
 
-	root := recorderRoot(c, readPhase)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
@@ -456,9 +455,14 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		commW       float32
 	}
 	mounting := true
-	var nextStrip, prevStrip stripWatchSnap
-	readers.Watch(func() bool {
-		nextStrip = stripWatchSnap{
+	stopMotion := func() {
+		if ringStopFn != nil {
+			ringStopFn()
+		}
+		expandAnim.Stop()
+	}
+	watchRecorder(root, stopMotion, func() stripWatchSnap {
+		return stripWatchSnap{
 			phase:       readPhase(),
 			elapsed:     time.Duration(elapsedSeconds.Get()) * time.Second,
 			sampleRev:   sampleRev.Get(),
@@ -472,22 +476,14 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 			anchorR:     getAnchorBounds(),
 			commW:       committedWidthSig.Get(),
 		}
-		return !mounting && nextStrip == prevStrip
-	}, func() {
-		next := nextStrip
-		prevStrip = nextStrip
+	}, func(next stripWatchSnap) {
 		if mounting {
 			return
 		}
 		ph := next.phase
 		dis := next.ancDis
 		if dis {
-			if ringStopFn != nil {
-				ringStopFn()
-			}
-			if expandAnim != nil {
-				expandAnim.Stop()
-			}
+			stopMotion()
 		}
 
 		frame := m.core.BeginFrame(ph, c.Now(), dis, next.winHidden, next.reduced)
@@ -560,9 +556,9 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 
 	// The exit snapshot is frozen during the closing animation. Release
 	// it once the strip leaves the layout without resampling host inputs.
-	readers.WatchBool(func() bool {
+	watchRecorder(root, stopMotion, func() bool {
 		return !recordercore.StripVisible(false, expandAnim.Get())
-	}, func(closed, _ bool) {
+	}, func(closed bool) {
 		if !closed || !curShowStr || readPhase() != recordercore.PhaseIdle {
 			return
 		}

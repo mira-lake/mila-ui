@@ -199,7 +199,8 @@ func TitleBar(o TitleBarOptions) ui.Element {
 					}),
 				)
 			})
-			ui.Show(func() bool { return planMemo.Get().ShowLeading }, func() {
+			if o.Leading != nil {
+				hidden := func() bool { return !planMemo.Get().ShowLeading }
 				ui.Row().Key("titlebar-leading").Style(
 					s.Height(s.Fill), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center),
 					s.Dynamic(func() s.Attr {
@@ -209,8 +210,8 @@ func TitleBar(o TitleBarOptions) ui.Element {
 						}
 						return s.Padding(0, theme.SpaceTight)
 					}),
-				).Children(o.Leading)
-			})
+				).Hidden(hidden).IgnoreInput(hidden).AccessHidden(hidden).Children(o.Leading)
+			}
 
 			center := ui.Row().Key("titlebar-center").Style(
 				s.Grow(1),

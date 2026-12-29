@@ -71,6 +71,7 @@ type terrainMotion struct {
 	pointerKnown, hovering bool
 	localX, localY         float32
 	cursorID               string
+	cursorDays             [7]string
 	scratchPath            ui.Path
 	tickCache              terrainTickCache
 }
@@ -137,6 +138,12 @@ func (m *terrainMotion) syncSelection(s *ActivityTerrainState) {
 		m.hovering = false
 	} else if m.keyboard && m.Highlight >= 0 {
 		id = m.cursorID
+		if id == "" {
+			if m.cursorDays != s.adopted.days {
+				m.Highlight = -1
+			}
+			return
+		}
 		if s.adopted.hours[m.Highlight].ID == id {
 			return
 		}

@@ -119,9 +119,10 @@ links or other content there; its focus and interaction remain native and
 caller-owned. `ValueEnd` affects plain text, so a rich slot owns its alignment.
 `Detail` remains below either kind of value. Bind changing text through
 `prop.Text` on `Label`, `Value`, or `Detail`, pass `Icon` as `func() *ui.SVG`,
-and pass a reactive `items` list (`ui.ListValue[DescriptionItem]`) for a changing field list. When a new closure from
-the same factory captures a different target, change `ContentKey` to remount
-that value slot. Lists have no actions unless the caller
+and pass a reactive `items` list (`ui.ListValue[DescriptionItem]`) for a changing field list.
+Change `ContentKey` to remount the value slot when a closure from the same
+factory captures a different target or when you bind the same method to a
+different receiver. Lists have no actions unless the caller
 explicitly supplies interactive content.
 
 Group related lists with host headings and spacing. A group title, header

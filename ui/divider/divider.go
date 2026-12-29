@@ -228,22 +228,22 @@ func Divider(o Options) ui.Element {
 				)
 			}
 		}
-		if variant != Single {
-			spacing("start-padding")
-		}
-		if o.Actions != nil && align == End {
+		// Keep the content at a stable child index across alignment changes.
+		// Each action edge has its own path so Tab still follows visual order.
+		ui.Show(variant != Single, func() { spacing("start-padding") })
+		ui.Show(o.Actions != nil && align == End, func() {
 			action()
 			if variant == Single {
 				spacing("action-gap")
 			}
-		}
+		})
 		inset := o.Inset && variant == Single
-		if align != Start || inset {
+		ui.Show(align != Start || inset, func() {
 			space("before", align == Start)
 			if variant == Single {
 				spacing("before-gap")
 			}
-		}
+		})
 		ui.Row().Key("content").Style(
 			s.MinWidth(0),
 			s.Shrink(1),
@@ -262,18 +262,16 @@ func Divider(o Options) ui.Element {
 				)
 			}
 		})
-		if align != End || inset {
+		ui.Show(align != End || inset, func() {
 			if variant == Single {
 				spacing("after-gap")
 			}
 			space("after", align == End)
-		}
-		if o.Actions != nil && align != End {
-			if variant == Single {
-				spacing("action-gap")
-			}
+		})
+		ui.Show(o.Actions != nil && align != End, func() {
+			ui.Show(variant == Single, func() { spacing("action-gap") })
 			action()
-		}
+		})
 		if variant != Single {
 			spacing("end-padding")
 		}

@@ -149,8 +149,12 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 		m.keyboard, m.hovering = true, false
 	}
 	stage.OnKey(func(ev ui.KeyEvent) bool {
-		if !stage.Focused() || !ready() || (ev.Mods != 0 && ev.Mods != ui.Shift) {
+		if !stage.Focused() || (ev.Mods != 0 && ev.Mods != ui.Shift) {
 			return false
+		}
+		if !ready() {
+			// The focused stage still owns activation while scrolled out of view.
+			return ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace)
 		}
 		switch {
 		case ev.Key == ui.KeyEqual:
@@ -178,6 +182,7 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 			case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
 				beginNavigation()
 				m.moveHighlight(ev.Key)
+				m.cursorID, m.cursorDays = s.adopted.hours[m.Highlight].ID, s.adopted.days
 			case ui.KeyEnter, ui.KeySpace:
 				beginNavigation()
 				m.activate(s, m.annotationCell(false), o)

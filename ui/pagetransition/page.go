@@ -220,7 +220,7 @@ func mountRegion(o Options, binding pageBinding) ui.Element {
 	})
 
 	root.Children(func() {
-		ui.DynamicOn(layerEpoch.Get, func(int) {
+		mount.Session(func() (int, bool) { return layerEpoch.Get(), true }, func(int) {
 			start := initialEntry
 			initialEntry = nil
 			entry := ui.NewSignal(start).OwnedWrite()
