@@ -46,20 +46,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	root, readPhase := recorderRoot(c, o.Phase)
-	readElapsed := func() time.Duration {
-		if o.Elapsed == nil {
-			return 0
-		}
-		return o.Elapsed()
-	}
-	readSamples := func() []float32 {
-		if !root.Valid() || o.Samples == nil {
-			return nil
-		}
-		return o.Samples()
-	}
-
+	root, readPhase := recorderRoot(c, &o)
 	root.DimDisabled(false)
 	tokens := paintutil.ObserveTheme(root)
 	effDis := paintutil.EffectiveDisabled(root)
@@ -117,7 +104,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 	var initSamples []float32
 	readers.Untrack(func() {
 		initPhase = readPhase()
-		initSamples = readSamples()
+		initSamples = recorderInput(root, o.Samples)
 	})
 	initPlan := recordercore.ResolveInPlaceAction(initPhase, false, o.OnStart != nil, o.OnConfirm != nil)
 	initPaused := winHidden.Peek() || !winActive.Peek() || initPlan.NativeDisabled
@@ -142,7 +129,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 		if readPhase() == recordercore.PhaseIdle {
 			return ""
 		}
-		return st.core.FormatElapsed(readElapsed())
+		return st.core.FormatElapsed(recorderInput(root, o.Elapsed))
 	})
 	root.Value(reading.Get)
 	label := ui.NewMemo(func() string { return inPlaceLabel(i18n.ResolveLocaleIn(c), o, readPhase()) })
@@ -342,18 +329,17 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 		ancDis    bool
 	}
 	mounting := true
-	readers.WatchAny(func() any {
+	watchRecorder(root, stopAllPacers, func() inPlaceSnap {
 		return inPlaceSnap{
 			phase:     readPhase(),
-			signal:    recordercore.RecentInPlaceSamples(readSamples()),
+			signal:    recordercore.RecentInPlaceSamples(recorderInput(root, o.Samples)),
 			tokStamp:  paintutil.TokenStamp(tokens.Get()),
 			reduced:   reduced.Get(),
 			winHidden: winHidden.Get(),
 			winActive: winActive.Get(),
 			ancDis:    effDis.Get(),
 		}
-	}, func(nextAny, _ any) {
-		next := nextAny.(inPlaceSnap)
+	}, func(next inPlaceSnap) {
 		ph := next.phase
 		plan := recordercore.ResolveInPlaceAction(ph, false, o.OnStart != nil, o.OnConfirm != nil)
 		controlDis := next.ancDis

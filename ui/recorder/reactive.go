@@ -38,14 +38,39 @@ func recorderLabelFor(locale, value, key string) string {
 	return i18n.TextFor(locale, key, nil)
 }
 
-func recorderRoot(c *ui.Context, phase func() Phase) (ui.Element, func() recordercore.Phase) {
-	root := ui.Row().Role(ui.RoleGroup)
-	// Direct removal can leave bindings alive in the enclosing owner.
-	readPhase := func() recordercore.Phase {
-		if !root.Valid() || phase == nil {
-			return recordercore.PhaseIdle
+func watchRecorder[T comparable](root ui.Element, stop func(), sample func() T, apply func(T)) {
+	var next, prev T
+	readers.Watch(func() bool {
+		if !root.Valid() {
+			stop()
+			return true
 		}
-		return recordercore.NormalizePhase(recordercore.Phase(phase()))
+		next = sample()
+		return next == prev
+	}, func() {
+		apply(next)
+		prev = next
+	})
+}
+
+// Direct removal can leave bindings alive in the enclosing owner.
+func recorderInput[T any](root ui.Element, read func() T) (v T) {
+	if root.Valid() && read != nil {
+		return read()
+	}
+	return v
+}
+
+func recorderRoot(c *ui.Context, o *Options) (ui.Element, func() recordercore.Phase) {
+	root := ui.Row().Role(ui.RoleGroup)
+	for _, field := range []*func() string{&o.StartLabel, &o.ConfirmLabel, &o.CancelLabel, &o.BusyLabel} {
+		if read := *field; read != nil {
+			*field = func() string { return recorderInput(root, read) }
+		}
+	}
+	phase := o.Phase
+	readPhase := func() recordercore.Phase {
+		return recordercore.NormalizePhase(recordercore.Phase(recorderInput(root, phase)))
 	}
 	root.Busy(func() bool {
 		return readPhase() == recordercore.PhaseProcessing
