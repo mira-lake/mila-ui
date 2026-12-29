@@ -535,6 +535,7 @@ func (st *cardController) tryOpen(byFocus bool) {
 	owner := st.scope
 	if owner != nil {
 		if active := owner.activeCB; !byFocus && active != nil && active.panelFocused() {
+			owner.clearPending(st.token)
 			return
 		}
 		swapped, warm, prevY = owner.claim(&st.scopeCB, st.scopeID(), bounds.Y, now, warmWin)
@@ -785,8 +786,9 @@ func (st *cardController) mount() {
 	st.avail = overlay.TrackAvailability(anchor, st.disReader, nil)
 
 	st.scopeCB = scopeCallbacks{
-		token:        st.token,
-		panelFocused: func() bool { return st.opts.Interactive && st.panelFocusSig.Peek() },
+		token: st.token,
+		// A host callback can move focus and dismiss before the panel watcher runs.
+		panelFocused: func() bool { return st.opts.Interactive && ui.Untrack(st.mountedPanel.FocusWithin) },
 		onEvict: func() {
 			if !st.alive {
 				return

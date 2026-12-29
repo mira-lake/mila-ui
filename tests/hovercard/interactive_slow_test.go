@@ -206,3 +206,28 @@ func TestInteractiveScopePanelFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestInteractiveDismissRespectsHostFocus(t *testing.T) {
+	var scope hovercard.Scope
+	var detail ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(24)).Children(func() {
+			hovercard.HoverCard(ui.Button("Anchor"), hovercard.Options{
+				Scope: &scope, Interactive: true, Placement: hovercard.EndStart,
+			}, func() {
+				ui.Button("Inspect").OnClick(func() {
+					detail.Focus()
+					scope.Dismiss()
+				})
+			})
+			detail = ui.Button("Detail")
+		})
+	}, testkit.WithSize(620, 300), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.MustFocus("Inspect")
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(3)
+	if !detail.Focused() || scope.Open() {
+		t.Fatal("dismissal displaced the host focus")
+	}
+}
