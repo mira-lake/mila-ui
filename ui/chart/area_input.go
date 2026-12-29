@@ -271,7 +271,7 @@ func (in plotInput) bind(area ui.Element) {
 			if key.Key == ui.KeySpace && !in.spark {
 				return true
 			}
-			if in.activate == nil || key.Key == ui.KeyEnter && !held && !in.hasEnterTarget() {
+			if in.activate == nil || key.Key == ui.KeyEnter && !in.hasEnterTarget() {
 				return false
 			}
 			if key.Repeat {

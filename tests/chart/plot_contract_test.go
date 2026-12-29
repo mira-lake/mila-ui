@@ -305,3 +305,29 @@ func TestPieEnterOnHighlightedLegend(t *testing.T) {
 		t.Errorf("legend Enter outer=%d hits=%v", outer, hits)
 	}
 }
+
+func TestPieEnterWhileHoldingEmptyCenter(t *testing.T) {
+	var s chart.PieChartState
+	if err := s.Replace(pieData()); err != nil {
+		t.Fatal(err)
+	}
+	outer := 0
+	tt := newReducedPlotTester(t, func() {
+		ui.Column().OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEnter {
+				outer++
+				return true
+			}
+			return false
+		}).Children(func() {
+			chart.PieChart(&s, chart.PieChartOptions{Label: prop.Str("Graph"), Donut: true, OnActivate: func(string) { t.Error("activated without inspection") }})
+		})
+	}, 520, 480)
+	p := plotPoint(t, tt, 0.5)
+	tt.Press(p, 0)
+	tt.Key(0, ui.KeyEnter)
+	tt.Release(p)
+	if outer != 1 {
+		t.Errorf("parent received %d presses", outer)
+	}
+}
