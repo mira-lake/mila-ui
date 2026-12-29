@@ -54,45 +54,27 @@ func QueryEditor(value *ui.Signal[string], o QueryOptions) (ui.Element, *ui.Text
 		publish()
 	})
 
-	// TextKey.SetText writes the buffer without OnChange, and OnEdit can
-	// synchronously restore the host value in the same batch. Watch both
-	// value and buffer edits together on a scalar counter.
-	lastVal := value.Peek()
-	lastVer := version
-	var watchRev uint64
-	var nextVal string
-	var nextVer uint64
-	var valChanged bool
-	readers.WatchUint64(func() uint64 {
-		v := value.Get()
-		ver := buf.Edits()
-		if v != lastVal || ver != lastVer {
-			valChanged = v != lastVal
-			nextVal = v
-			nextVer = ver
-			watchRev++
-		}
-		return watchRev
-	}, func(_, _ uint64) {
+	// Count host publications separately: a value restored in this batch
+	// still takes precedence over a concurrent TextKey.SetText.
+	host := readers.VersionMemo(func() bool {
+		value.Get()
+		return true
+	})
+	type revisions struct{ host, edits uint64 }
+	readers.WatchSnapshot(func() revisions { return revisions{host.Get(), buf.Edits()} }, func(next, prev revisions) {
 		if !ed.Valid() {
 			return
 		}
-		lastVal = nextVal
-		lastVer = nextVer
-		if nextVer != version && !valChanged {
+		if next.edits != version && next.host == prev.host {
 			publish()
-			if cur := value.Peek(); cur != buf.String() {
-				replace(cur)
-				lastVal = cur
-				lastVer = version
-			}
+		}
+		if !ed.Valid() {
 			return
 		}
-		if nextVal != buf.String() {
-			replace(nextVal)
-			lastVer = version
+		if cur := value.Peek(); cur != buf.String() {
+			replace(cur)
 		} else {
-			version = nextVer
+			version = buf.Version()
 		}
 	})
 

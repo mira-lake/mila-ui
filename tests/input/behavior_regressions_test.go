@@ -715,6 +715,7 @@ func TestQueryEditorSameBatchMixedWritesAndSameText(t *testing.T) {
 		wantText  string
 		wantEdits []string
 	}{
+		{name: "host-restore", keyAction: func(k ui.TextKey, value *ui.Signal[string]) { k.SetText("hist"); value.Set("other"); value.Set("init") }, wantText: "init"},
 		{
 			name: "setText-then-hostSet",
 			keyAction: func(k ui.TextKey, value *ui.Signal[string]) {

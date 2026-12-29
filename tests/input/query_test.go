@@ -95,3 +95,17 @@ func TestQueryEditorRejectsStaleEdits(t *testing.T) {
 		})
 	}
 }
+
+func TestQueryEditorInitialSelection(t *testing.T) {
+	v := ui.NewSignal("abc")
+	h := testkit.New(t, func() {
+		_, ed := input.QueryEditor(v, input.QueryOptions{})
+		input.StyleInput(ed).Label("Query")
+		ed.SetTextSelection(1, 2)
+	}, testkit.WithSize(320, 100))
+	h.MustFocus("Query")
+	h.Type("X")
+	if v.Peek() != "aXc" {
+		t.Fatalf("replacement: %q", v.Peek())
+	}
+}
