@@ -728,10 +728,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	state.reconcileSave(data.Document)
 	state.save.syncHistory(data.OpenFiles)
 	q := state.save.queue
-	for _, retired := range state.save.releases {
-		state.save.notify(retired, nil)
-	}
-	state.save.releases = nil
+	data.Document = state.save.releaseDrafts(data.Document)
 	doc := data.Document
 	kind := resolveDocumentKind(doc)
 	// Resetting a forced source view can reparse the previous rich document.

@@ -171,7 +171,7 @@ func (p *savePipeline) adopt(q *saveSession, doc *Document) {
 	p.discard(q.key.path, reportChange)
 	// A peer confirmation can clean the editor while a write still
 	// defers the host's release. Only a delivered draft needs a release.
-	if q.hostDraft {
+	if q.hostDraft != nil {
 		p.notify(q, nil)
 	} else {
 		p.discard(q.key.path, reportDraft)
@@ -301,7 +301,7 @@ func (p *savePipeline) invalidate(q *saveSession, doc *Document) {
 		q.failed = !q.conflicted()
 	} else {
 		p.retire(q)
-		if doc != nil && q.hostDraft {
+		if doc != nil && q.hostDraft != nil {
 			p.notify(q, nil)
 		}
 	}
@@ -319,6 +319,12 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 		defer p.end()
 		doc, valid := p.source(q.key)
 		if !valid {
+			// An unmounted panel can lose its data source before the host
+			// settles a write. Only a mounted root change retires its drafts.
+			if !p.view && p.gate == nil && doc == nil {
+				p.finish(q, revision, err, nil)
+				return
+			}
 			p.invalidate(q, doc)
 			return
 		}
@@ -347,7 +353,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		owner, base := q.editor, q.base
 		// A dirty observer may switch tabs before finish returns. Queue the
 		// release now so a newer draft can replace it or Reset can cancel it.
-		if owner != nil && q.hostDraft && p.onSaved != nil {
+		if owner != nil && q.hostDraft != nil && p.onSaved != nil {
 			p.notify(q, nil)
 		}
 		readers.Untrack(func() { q.markSaved(&f.saveAttempt) })

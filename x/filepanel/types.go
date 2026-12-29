@@ -494,7 +494,10 @@ func (s *State) Reset() {
 func (s *State) detach() {
 	s.save.begin()
 	defer s.save.end()
-	if s.save.queue != nil {
+	if q := s.save.queue; q != nil {
+		// Unmount does not close the active tab. Reconcile the open list
+		// after the next host has selected its document.
+		q.keepHistory = true
 		s.leave(false, nil)
 	}
 	s.outgoingWritable, s.hasMDSynced, s.hasCodeSynced = false, false, false

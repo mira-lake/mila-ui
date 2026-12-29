@@ -20,7 +20,7 @@ type saveSession struct {
 	keepHistory bool
 	autoEnabled bool
 	richReceipt *string
-	hostDraft   bool // The last reader delivered to the host was non-nil.
+	hostDraft   func() string // Last immutable snapshot delivered to the host.
 }
 
 type markdownDraft struct {
@@ -215,7 +215,7 @@ func (p *savePipeline) retire(q *saveSession) {
 
 func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 	q := p.paths[key.path]
-	release := false
+	var release func() string
 	if q != nil && q.key.kind != key.kind {
 		release = q.hostDraft
 		p.retire(q)
@@ -224,8 +224,8 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 	if q == nil {
 		p.discard(key.path, allEffects)
 		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}}
-		if release {
-			q.hostDraft = true
+		if release != nil {
+			q.hostDraft = release
 			p.notify(q, nil)
 		}
 		if !p.view {
@@ -292,7 +292,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		if replaceSelection && p.onSaved != nil {
 			if q.dirty() {
 				p.notify(q, a.reader(KindMarkdown))
-			} else if q.hostDraft {
+			} else if q.hostDraft != nil {
 				p.notify(q, nil)
 			}
 		}

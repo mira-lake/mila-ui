@@ -33,6 +33,14 @@ func (p *savePipeline) end() {
 }
 
 func (p *savePipeline) clearEffects() {
+	// A reserved attempt has no host receipt until its effect runs.
+	for _, e := range p.effects {
+		if e.kind == sendWrite {
+			if f := e.session.flight; f != nil && f.id == e.id {
+				e.session.flight = nil
+			}
+		}
+	}
 	clear(p.effects)
 	p.effects = p.effects[:0]
 }
@@ -145,7 +153,7 @@ func (p *savePipeline) run(e saveEffect) {
 				// observe may have queued the same release while checking this one.
 				p.discard(q.key.path, reportDraft)
 			}
-			q.hostDraft = e.read != nil
+			q.hostDraft = e.read
 			p.onSaved(q.key.path, e.read)
 		}
 	case reportChange:
@@ -167,9 +175,9 @@ func (p *savePipeline) notify(q *saveSession, read func() string) {
 	if p.onSaved == nil {
 		// Only outstanding writes can settle between mounts. Retired
 		// sessions have already released their editors and snapshots.
-		if p.gate == nil && q.hostDraft && read == nil && (q.reload || !q.dirty()) {
-			p.releases = append(p.releases, q)
-			q.hostDraft = false
+		if p.gate == nil && q.hostDraft != nil && read == nil && (q.reload || !q.dirty()) {
+			p.releases = append(p.releases, draftRelease{q, q.hostDraft})
+			q.hostDraft = nil
 		}
 		return
 	}
@@ -181,4 +189,27 @@ func (p *savePipeline) change(q *saveSession, fn func(string, string), text stri
 	if q != nil {
 		p.enqueue(saveEffect{kind: reportChange, session: q, change: fn, text: text})
 	}
+}
+
+// Between mounts the host may have replaced its copy of a saved draft.
+type draftRelease struct {
+	session *saveSession
+	read    func() string
+}
+
+func (p *savePipeline) releaseDrafts(doc *Document) *Document {
+	for _, release := range p.releases {
+		if doc != nil && doc.Path == release.session.key.path && doc.Draft != nil {
+			if *doc.Draft != release.read() {
+				continue
+			}
+			// The release callback runs after the editor has loaded this snapshot.
+			clean := *doc
+			clean.Draft = nil
+			doc = &clean
+		}
+		p.notify(release.session, nil)
+	}
+	p.releases = nil
+	return doc
 }

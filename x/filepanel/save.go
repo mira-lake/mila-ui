@@ -58,7 +58,7 @@ type savePipeline struct {
 	timer     saveTimer
 	target    docSyncKey
 	due       time.Time
-	releases  []*saveSession
+	releases  []draftRelease
 }
 
 func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, view bool, prefs *Prefs, readOnly prop.Bool, send saveHandler, source func(docSyncKey) (*Document, bool)) {
