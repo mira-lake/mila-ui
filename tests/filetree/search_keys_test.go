@@ -55,7 +55,7 @@ func TestSearchEnterConsumption(t *testing.T) {
 				{ID: "a", Name: "a.go", Path: "/a.go"},
 			}}
 
-			parent, opened := 0, 0
+			parent, parentRepeat, opened := 0, 0, 0
 			o := filetree.Options{Search: true}
 
 			if mode == "open" {
@@ -73,7 +73,9 @@ func TestSearchEnterConsumption(t *testing.T) {
 					if k.Key != ui.KeyEnter {
 						return false
 					}
-					if !k.Repeat {
+					if k.Repeat {
+						parentRepeat++
+					} else {
 						parent++
 					}
 					return true
@@ -86,12 +88,18 @@ func TestSearchEnterConsumption(t *testing.T) {
 			h.MustClick("Search loaded names or paths")
 			h.Type("a.go")
 
+			h.Compose("ni", 2)
+			h.Key(0, ui.KeyEnter)
+			if opened != 0 || parent != 0 {
+				t.Fatalf("composition opened=%d parent=%d", opened, parent)
+			}
+			h.Compose("", 0)
 			h.KeyPress(0, ui.KeyEnter)
 			h.KeyRepeat(0, ui.KeyEnter)
 			h.KeyRelease(0, ui.KeyEnter)
 
-			if parent+opened != 1 || (mode == "parent") != (parent == 1) {
-				t.Fatalf("parent=%d opened=%d", parent, opened)
+			if parent+opened != 1 || (mode == "parent") != (parent == 1) || (mode != "parent" && parentRepeat != 0) {
+				t.Fatalf("parent=%d repeat=%d opened=%d", parent, parentRepeat, opened)
 			}
 		})
 	}
