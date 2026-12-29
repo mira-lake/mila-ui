@@ -17,16 +17,12 @@ func PropBoolReader(b prop.Bool) ui.Reader[bool] {
 }
 
 // CancelCompositionOn drops a pending preedit when the field stops accepting
-// edits. Restore input methods only if this field turned them off, so a host
-// that disabled them on the returned editor keeps that setting.
+// edits. Active composition implies input methods are enabled. End the
+// temporary override immediately so later host changes always win.
 func CancelCompositionOn(blocked, composing func() bool, setInputMethod func(bool)) {
-	paused := false
 	readers.WatchBool(blocked, func(stop, _ bool) {
 		if stop && composing() {
-			paused = true
 			setInputMethod(false)
-		} else if !stop && paused {
-			paused = false
 			setInputMethod(true)
 		}
 	})
