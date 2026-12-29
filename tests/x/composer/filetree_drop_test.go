@@ -434,3 +434,35 @@ func TestFileTreeDropVeilClearsComposerCenter(t *testing.T) {
 		t.Fatalf("releasing over composer center did not insert mention: %q", comp.Text)
 	}
 }
+
+func TestFileTreeReleasePosition(t *testing.T) {
+	state := composer.NewState()
+	t.Cleanup(state.Close)
+	state.ReplaceDraft("read this")
+	tree := filetree.State{Nodes: []*filetree.FileNode{{ID: "file", Name: "main.go", Path: "main.go"}}}
+	tt := testkit.NewToolbar(t, 720, 360, false, func() {
+		ui.Row().Style(s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(200)).Children(func() {
+				filetree.FileTree(&tree, filetree.Options{Height: 180, ReadOnly: prop.True, AllowExternalDrag: prop.True})
+			})
+			ui.Column().Style(s.Grow(1)).Children(func() { composer.Composer(state, composer.Options{}) })
+		})
+	})
+	click(t, tt, "Message composer")
+	tt.Key(ui.Cmd, ui.KeyEnd)
+	tt.Type(" now")
+	from, _ := tt.Find("main.go")
+	to, _ := tt.Find("Message composer")
+	dragFileRow(tt, from, ui.Rect{X: to.X + 1, Y: to.Y + 8})
+	if state.Text != "@main.go read this now" {
+		t.Errorf("drop %q", state.Text)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if state.Text != "read this now" {
+		t.Fatalf("undo %q", state.Text)
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	if len(state.References()) != 1 || state.References()[0].ID != "file" {
+		t.Fatalf("redo %q", state.Text)
+	}
+}

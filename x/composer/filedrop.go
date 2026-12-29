@@ -20,7 +20,7 @@ func handleTreeDrop(card ui.Element, b *composerBinding, canEdit func() bool) {
 		state.att.fileRefDragActive = over && payload.IsValid() && canEdit()
 		state.Refresh()
 	})
-	card.OnDrop(func(dropped filedrag.Payload, _ ui.Point) {
+	card.OnDrop(func(dropped filedrag.Payload, point ui.Point) {
 		state := b.state
 		state.att.fileRefDragActive = false
 		defer state.Refresh()
@@ -30,6 +30,10 @@ func handleTreeDrop(card ui.Element, b *composerBinding, canEdit func() bool) {
 		o := b.o
 		files := resolveAttachmentFiles(state, o.Attachments, readers.PeekBool(o.Attachments.Enabled))
 		editorFocused := state.ed.editorHandle.Focused()
+		if at, ok := b.dropCaret(point); ok {
+			state.setPendingCaret(at)
+			editorFocused = true
+		}
 		prevText := state.Text
 		inserted, changed := state.insertDraggedFileReferences(dropped.Items, files, o, editorFocused, o.Completion.OnSelect != nil)
 		if changed {
@@ -211,4 +215,52 @@ func (s *State) insertDraggedFileReferences(
 	s.resetCompletionPopup()
 	s.setPendingCaret(newCaret)
 	return inserted, true
+}
+
+// The drag point is in window coordinates. Use the same paragraph geometry
+// as the inline highlights and preserve an explicit replacement selection.
+func (b *composerBinding) dropCaret(point ui.Point) (int, bool) {
+	s := b.state
+	start, end := s.TextSelection()
+	if start != end || b.editor == nil || !b.editor.Valid() || b.editor.Composing() || !s.ed.pillProjValid {
+		return 0, false
+	}
+	area := b.editor.Bounds()
+	if !area.Contains(point) {
+		return 0, false
+	}
+	lines := s.ed.editorLines
+	y := point.Y - area.Y - lines.Origin.Y + lines.ScrollY
+	x := point.X - area.X - lines.Origin.X + lines.ScrollX
+	para := lines.At(y)
+	proj := s.ed.pillProj
+	pos := 0
+	for range para {
+		i := strings.IndexByte(proj.Display[pos:], '\n')
+		if i < 0 {
+			return 0, false
+		}
+		pos += i + 1
+	}
+	text, _, _ := strings.Cut(proj.Display[pos:], "\n")
+	f := b.frame.Peek()
+	font := ui.Font{Family: f.tok.Typography.UIFont, Size: f.tok.Typography.Body, Lang: b.ctx.Locale()}
+	width := area.W - f.clearance - 1
+	if width <= 0 {
+		return 0, false
+	}
+	at := utf8.RuneCountInString(proj.Display[:pos])
+	if layout := shapeEditorParagraph(text, pos, proj.Spans, width, font, b.gate.Dir.Peek()); layout != nil {
+		at += layout.IndexAt(x, y-lines.Top(para))
+	}
+	at = proj.DisplayToCanon(at)
+	for _, r := range s.ed.refs {
+		if at > r.RuneStart && at < r.RuneEnd {
+			if at-r.RuneStart < r.RuneEnd-at {
+				return r.RuneStart, true
+			}
+			return r.RuneEnd, true
+		}
+	}
+	return at, true
 }

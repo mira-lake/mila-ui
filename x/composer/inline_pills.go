@@ -336,36 +336,10 @@ func buildShapedPillParagraph(
 	font ui.Font,
 	dir ui.Direction,
 ) (shapedPillParagraph, bool) {
-	richSpans := make([]ui.Span, 0, (endSpan-firstSpan)*2+1)
-	cursor := 0
-	for si := firstSpan; si < endSpan; si++ {
-		sp := allSpans[si]
-		localStart := max(0, sp.TokenDisplayByteStart-paraByteStart)
-		localEnd := min(len(paraText), sp.TokenDisplayByteEnd-paraByteStart)
-		if localStart >= localEnd {
-			continue
-		}
-		if localStart > cursor {
-			richSpans = append(richSpans, ui.Span{Text: paraText[cursor:localStart]})
-		}
-		weight := semanticSpanWeight(sp.Kind)
-		richSpans = append(richSpans, ui.Span{
-			Text:  paraText[localStart:localEnd],
-			Style: style.FontWeight(style.Weight(weight)),
-		})
-		cursor = localEnd
-	}
-	if cursor < len(paraText) {
-		richSpans = append(richSpans, ui.Span{Text: paraText[cursor:]})
-	}
-	if len(richSpans) == 0 {
+	layout := shapeEditorParagraph(paraText, paraByteStart, allSpans[firstSpan:endSpan], cw, font, dir)
+	if layout == nil {
 		return shapedPillParagraph{}, false
 	}
-
-	layout := ui.ShapeRichTextWith(richSpans, style.Of(style.Font(font.Family), style.FontSize(font.Size), style.LineHeight(inlinePillLineHeight)), ui.TextShape{
-		Width: cw,
-		RTL:   dir == ui.RightToLeft,
-	})
 	shapedLines := make([]pillLine, len(layout.Lines))
 	for i, line := range layout.Lines {
 		shapedLines[i] = pillLine{line.Start, line.End, ui.Rect{Y: line.Y, H: line.Height}}
@@ -854,5 +828,37 @@ func renderInlineRefHoverTooltip(
 	bubble.Style(tok.Shadow.Floating.Attr())
 	bubble.Children(func() {
 		ui.Text(tip).Style(style.FontSize(tok.Typography.Micro), style.FontWeight(500), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.Ellipsis("…")).AccessHidden(true)
+	})
+}
+
+func shapeEditorParagraph(paraText string, paraByteStart int, spans []composercore.ProjectedSpan, cw float32, font ui.Font, dir ui.Direction) *ui.TextLayout {
+	richSpans := make([]ui.Span, 0, len(spans)*2+1)
+	cursor := 0
+	for _, sp := range spans {
+		localStart := max(0, sp.TokenDisplayByteStart-paraByteStart)
+		localEnd := min(len(paraText), sp.TokenDisplayByteEnd-paraByteStart)
+		if localStart >= localEnd {
+			continue
+		}
+		if localStart > cursor {
+			richSpans = append(richSpans, ui.Span{Text: paraText[cursor:localStart]})
+		}
+		weight := semanticSpanWeight(sp.Kind)
+		richSpans = append(richSpans, ui.Span{
+			Text:  paraText[localStart:localEnd],
+			Style: style.FontWeight(style.Weight(weight)),
+		})
+		cursor = localEnd
+	}
+	if cursor < len(paraText) {
+		richSpans = append(richSpans, ui.Span{Text: paraText[cursor:]})
+	}
+	if len(richSpans) == 0 {
+		return nil
+	}
+
+	return ui.ShapeRichTextWith(richSpans, style.Of(style.Font(font.Family), style.FontSize(font.Size), style.LineHeight(inlinePillLineHeight)), ui.TextShape{
+		Width: cw,
+		RTL:   dir == ui.RightToLeft,
 	})
 }
