@@ -793,3 +793,32 @@ func TestCollaborationAnonymousRowsSuppressCallbacksAndActions(t *testing.T) {
 			opened, openedTab, toggled, stopped)
 	}
 }
+
+func TestCollaborationStopAfterMountedReset(t *testing.T) {
+	var state threadpanel.CollaborationState
+	data := sampleCollabData()
+	calls := 0
+	tt := panelTester(t, func() {
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{OnStop: func(string) { calls++ }})
+	}, 420, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	state.Reset()
+	tt.Frame()
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "API contract worker")
+	if !ok {
+		t.Fatal("missing worker")
+	}
+	tt.MoveTo(row.Bounds.Center())
+	tt.Frame()
+	stop, ok := tt.Find("Hold to stop: API contract worker")
+	if !ok {
+		t.Fatal("missing stop action")
+	}
+	tt.Press(stop.Center(), 0)
+	tt.Advance(time.Second)
+	tt.Release(stop.Center())
+	if calls != 1 {
+		t.Fatalf("stop calls after reset = %d", calls)
+	}
+}

@@ -179,6 +179,7 @@ func (s *CollaborationState) Reset() {
 	s.planner.Reset()
 	s.orderHold.Reset()
 	s.hoverScope.Dismiss()
+	s.Refresh()
 }
 
 func (s *CollaborationState) clearSearchDisclosures() {
