@@ -271,6 +271,8 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			s.Height(size),
 			kbMutedActionStyle(),
 		)
+		// Pointer actions stay available, but Tab must enter the prompt first.
+		readers.WatchBool(hasConflict.Get, func(pending, _ bool) { btn.TabStop(!pending) })
 		actionFocus.Watch(btn)
 		bindPanelAction(btn, env, chordReadOnlyMemo.Peek, func() func() bool {
 			prev := currentItem()
