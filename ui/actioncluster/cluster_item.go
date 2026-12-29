@@ -116,7 +116,7 @@ func mountItemShortcut(c *ui.Context, shortcutHost ui.Element, read func() resol
 	}, func(sk ui.Key) {
 		if sk != ui.KeyUnknown {
 			shortcutHost.OverlayShortcut(0, sk, func() {
-				if !c.FocusTakesText() {
+				if !c.ShortcutRepeated() && !c.FocusTakesText() {
 					activate()
 				}
 			})

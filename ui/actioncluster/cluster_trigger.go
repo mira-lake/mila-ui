@@ -279,7 +279,7 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 			})
 		}
 		trigger.OnKey(func(k ui.KeyEvent) bool {
-			return ctrl.triggerKey(k)
+			return mount.RepeatActivation(k) || ctrl.triggerKey(k)
 		})
 
 		// Internal foreground, focus sentinel, and bounds probe leave all
