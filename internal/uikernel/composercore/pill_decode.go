@@ -335,6 +335,11 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 					}
 					l, r := alignedEdges(next.PillDisplayRuneStart, next.PillDisplayRuneEnd-1)
 					if l >= 0 && r >= 0 {
+						// Shared delimiters alone cannot reserve another label's intact wrapper.
+						if r-l+1 == len(pill) && runesEqual(pill, newRunes[l:r+1]) &&
+							!runesEqual(pill, oldRunes[next.PillDisplayRuneStart:next.PillDisplayRuneEnd]) {
+							break
+						}
 						limit = min(limit, l)
 						break
 					}

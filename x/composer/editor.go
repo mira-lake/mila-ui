@@ -534,7 +534,7 @@ func (s *State) draftSelection() composercore.DraftSelection {
 func (s *State) nativeSelection(start, end int) composercore.DraftSelection {
 	// Native bounds cannot describe the holes in a visual selection.
 	// Restoring them as a single range could delete unselected text.
-	if start != end && selectedTrackedRefIndex(s.ed.refs, start, end) < 0 {
+	if start != end && selectedTrackedRefIndex(s.ed.refs, start, end) < 0 && selectedVerbatimSpanIndex(s.ed.pillProj.Spans, start, end) < 0 {
 		for _, r := range s.Text {
 			prop, _ := bidi.LookupRune(r)
 			if prop.Class() == bidi.R || prop.Class() == bidi.AL {
