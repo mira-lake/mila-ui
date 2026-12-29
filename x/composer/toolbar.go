@@ -516,17 +516,16 @@ type sendFace struct {
 
 func (st *State) captureDraft(files *dropzone.State) func(*dropzone.State) bool {
 	text, revision := st.Text, st.ed.draftRevision
-	// Input changes cover admissions and manual edits. Prepared deliveries
-	// append rows or replace the selection, even with the same file IDs.
-	epoch, count := files.Epoch(), files.Len()
-	var input uint64
+	// Only progress ticks leave both the draft and its actions unchanged.
+	var input, action uint64
 	if files != nil {
 		input = dropzonecore.SelectionInputRevision(files)
+		action = dropzonecore.ActionRevision(files)
 	}
 	cards, pastes := st.IncludedDraftAttachments(), st.PastedSnippets()
 	return func(live *dropzone.State) bool {
 		return st.Text == text && st.ed.draftRevision == revision && live == files &&
-			files.Epoch() == epoch && files.Len() == count && (files == nil || dropzonecore.SelectionInputRevision(files) == input) &&
+			(files == nil || dropzonecore.SelectionInputRevision(files) == input && dropzonecore.ActionRevision(files) == action) &&
 			slices.Equal(pastes, st.att.pastedSnippets) && slices.Equal(cards, st.IncludedDraftAttachments())
 	}
 }

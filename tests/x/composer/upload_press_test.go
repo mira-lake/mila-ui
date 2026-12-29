@@ -84,3 +84,54 @@ func TestSendPressFileReplacement(t *testing.T) {
 		t.Fatal("sent a replacement selection")
 	}
 }
+
+func TestUploadChangeDuringPress(t *testing.T) {
+	for _, op := range []string{"fail", "retry", "complete", "error", "banner", "rules"} {
+		t.Run(op, func(t *testing.T) {
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			st := composer.NewState()
+			st.ReplaceDraft("main")
+			var attempt dropzone.UploadAttempt
+			sent := 0
+			h := attachHarness(t, st, composer.Options{
+				OnSubmit:    func(composer.SubmitEvent) { sent++ },
+				Attachments: composer.AttachmentOptions{Files: files, Dropzone: dropzone.Options{OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() { attempt = a; return nil }}},
+			})
+			files.AddCandidates([]dropzone.Candidate{{Name: "a.txt", Size: 1}})
+			h.Frame()
+			id := files.Summaries()[0].ID
+			if op == "error" {
+				if !attempt.Fail("failed", true) {
+					t.Fatal("attempt missing")
+				}
+				h.Frame()
+			}
+			at := h.MustAccessByRole(ui.RoleButton, "Send").Bounds.Center()
+			h.Press(at, 0)
+			switch op {
+			case "fail", "retry":
+				if !attempt.Fail("failed", true) || op == "retry" && !files.Retry(id) {
+					t.Fatal("attempt missing")
+				}
+			case "complete":
+				if !attempt.Complete() {
+					t.Fatal("attempt missing")
+				}
+			case "error":
+				if !files.SetItemError(id, "invalid") {
+					t.Fatal("item missing")
+				}
+			case "banner":
+				files.SetError("invalid")
+			case "rules":
+				files.Configure(dropzone.Rules{Accept: ".png"})
+			}
+			h.Frame()
+			h.Release(at)
+			if sent != 0 {
+				t.Fatal("sent after " + op)
+			}
+		})
+	}
+}

@@ -37,7 +37,7 @@ func (a UploadAttempt) SetProgress(percent float32) bool {
 	}
 	changed, ok := a.state.core.SetAttemptProgress(a.token, percent)
 	if changed {
-		a.state.bumpRow(a.token.ItemID)
+		a.state.publishRow(a.token.ItemID)
 	}
 	return ok
 }

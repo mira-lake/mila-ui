@@ -58,6 +58,7 @@ type State struct {
 	revSig        *ui.Signal[uint64]
 
 	// Background file/image preparation queue draining onto the UI thread.
+	actionRevision   uint64
 	inputRevision    uint64
 	preparationInput uint64
 	preparationEpoch uint64
@@ -94,6 +95,11 @@ func (s *State) bump() {
 	if s == nil {
 		return
 	}
+	s.actionRevision++
+	s.publish()
+}
+
+func (s *State) publish() {
 	s.rev++
 	if s.revSig != nil {
 		s.revSig.Set(s.rev)
@@ -129,6 +135,9 @@ func (s *State) Configure(rules Rules) {
 		return
 	}
 	previous := s.effectiveLocale()
+	if old := s.rules; old.Accept != rules.Accept || old.MaxFiles != rules.MaxFiles || old.MaxSize != rules.MaxSize || old.SingleFile != rules.SingleFile || old.Locale != rules.Locale {
+		s.actionRevision++
+	}
 	s.rules = rules
 	s.configVersion++
 	s.draft, s.draftEnabled = nil, nil
@@ -275,7 +284,12 @@ func (s *State) translateRow(it *dropzonecore.Entry) bool {
 }
 
 func (s *State) bumpRow(id string) {
-	s.bump()
+	s.actionRevision++
+	s.publishRow(id)
+}
+
+func (s *State) publishRow(id string) {
+	s.publish()
 	if row := s.rowSignals[id]; row != nil {
 		row.Set(s.rev)
 	}

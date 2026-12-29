@@ -8,6 +8,7 @@ func init() {
 		s.draft, s.draftEnabled = done, enabled
 	}
 	dropzonecore.ActiveDraft = func(source any) <-chan struct{} { return source.(*State).draft }
+	dropzonecore.ActionRevision = func(source any) uint64 { return source.(*State).actionRevision }
 	dropzonecore.ConfigVersion = func(source any) uint64 { return source.(*State).configVersion }
 	dropzonecore.DraftPending = func(source any, done <-chan struct{}) bool {
 		return source.(*State).pending(done)
