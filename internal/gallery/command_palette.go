@@ -39,6 +39,7 @@ func (d *commandPaletteDemo) isOpen() bool {
 
 func (d *commandPaletteDemo) open() {
 	d.Palette.Query.Set("")
+	d.Palette.Scope.Set("")
 	d.Palette.Open.Set(true)
 }
 

@@ -204,7 +204,7 @@ func TestCommandPaletteWidthSettingLabeled(t *testing.T) {
 	}
 }
 
-func TestPaletteReopenClearsQueryAndKeepsScope(t *testing.T) {
+func TestPaletteReopenClearsQueryAndScope(t *testing.T) {
 	var d commandPaletteDemo
 	tt := newGalleryTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderCommandPalette(&d, false) })
@@ -220,7 +220,7 @@ func TestPaletteReopenClearsQueryAndKeepsScope(t *testing.T) {
 		t.Fatal("dismissal dispatched a result")
 	}
 	tt.Key(ui.Ctrl, ui.KeyK)
-	if !d.isOpen() || d.Palette.Query.Peek() != "" || d.Palette.Scope.Peek() != "recent" || !tt.Focused(paletteCopy("en", "Title")) {
+	if !d.isOpen() || d.Palette.Query.Peek() != "" || d.Palette.Scope.Peek() != "" || !tt.Focused(paletteCopy("en", "Title")) {
 		t.Fatalf("shortcut reopen failed: open=%v query=%q scope=%q", d.isOpen(), d.Palette.Query.Peek(), d.Palette.Scope.Peek())
 	}
 	tt.Type("DOC-118")
