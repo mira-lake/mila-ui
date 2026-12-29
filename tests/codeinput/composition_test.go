@@ -179,3 +179,57 @@ func TestCodeInputSameValueCandidateCommit(t *testing.T) {
 		})
 	}
 }
+
+func TestCompositionOnSubmit(t *testing.T) {
+	for _, tc := range []struct {
+		label       string
+		key         ui.Key
+		digit, want string
+	}{
+		{"Code, digit 2", ui.KeyHome, "9", "1935"},
+		{"Code, digit 2", ui.KeyEnd, "9", "1935"},
+		{"Code, digit 2", ui.KeyHome, "987", "1987"},
+		{"Code, digit 2", ui.KeyEnd, "987", "1987"},
+		{"Code, digit 4", 0, "4", "1234"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			st := codeinput.NewState(4)
+			st.SetCells([]string{"1", "2", "3", "5"})
+			var submitted string
+			visible := ui.NewSignal(true)
+			h := newCompositionTest(t, tc.label, func() {
+				ui.Show(visible.Get, func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+				ui.Button("Submit").OnClick(func() {
+					submitted = st.Value()
+					visible.Set(false)
+				})
+			})
+			if tc.key != 0 {
+				h.Key(0, tc.key)
+			}
+			h.Compose(tc.digit, len(tc.digit))
+			h.MustClick("Submit")
+			if submitted != tc.want || st.Value() != tc.want {
+				t.Fatalf("submitted %q, kept %q, want %q", submitted, st.Value(), tc.want)
+			}
+		})
+	}
+}
+
+func TestCompositionBlurKeepsNeighborDigits(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyHome, ui.KeyEnd} {
+		st := codeinput.NewState(4)
+		st.SetCells([]string{"1", "2", "3", "4"})
+		h := newCompositionTest(t, "Code, digit 2", func() {
+			codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")})
+			ui.TextInput(ui.NewSignal("")).Label("Other")
+		})
+		h.Key(0, key)
+		h.Compose("9", 1)
+		h.MustClick("Other")
+		h.SettleFrames(2)
+		if st.Value() != "1934" || !h.Focused("Other") {
+			t.Errorf("blur after %v: %q", key, st.Value())
+		}
+	}
+}

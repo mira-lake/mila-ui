@@ -470,8 +470,21 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 			mode = inputcore.CodeEditAuto
 		}
 	})
+	// On blur the native editor commits preedit without an InputText event.
+	// Its draft still holds the unselected digit at composition start.
+	var preedit bool
 	ui.Watch(cellIn.Composing, func(composing, _ bool) {
+		preedit = composing
 		if composing {
+			mode = inputcore.CodeEditReplace
+			if draft.Peek() != "" {
+				start, _ := cellIn.TextSelection()
+				if start == 0 {
+					mode = inputcore.CodeEditPrepend
+				} else {
+					mode = inputcore.CodeEditAuto
+				}
+			}
 			return
 		}
 		if deferred != 0 {
@@ -485,10 +498,14 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 		}
 	})
 	cellIn.OnChange(func() {
-		if !typing {
+		if !typing && !preedit {
 			mode = inputcore.CodeEditReplace
 		}
 		schedule(typing)
+		if preedit && !typing && !ui.Untrack(cellIn.Composing) {
+			// A submit click can read or unmount the state before the next Post.
+			finish(pending)
+		}
 		typing = false
 	})
 	// A host watcher can change accepted again before this sync runs.
