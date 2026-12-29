@@ -96,7 +96,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	_, disabledNow := mount.ObserveHostDisabled(root)
 	gate := overlay.TrackAvailability(root, readers.FlagOf(disabledNow), nil)
 	state.reveal.bindHost(c, theme.TokensOf(), gate)
-	state.save.bindHost(gate, &state.updates, false, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey) (*Document, bool) {
+	state.save.bindHost(gate, &state.updates, false, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey, _ bool) (*Document, bool) {
 		d := panelchrome.PeekPtr(data)
 		if d == nil {
 			// Only a reconciled empty snapshot has parked the outgoing file.

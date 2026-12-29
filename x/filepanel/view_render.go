@@ -683,6 +683,33 @@ func attachFileViewPathContextMenu(target ui.Element, state *ViewState, rootPath
 	})
 }
 
+func (state *ViewState) moveRoot(rootPath string) {
+	state.documentRoot = rootPath
+	state.save.clearEffects()
+	state.save.cancelAutoSave()
+	// The old directory cannot confirm the new one, but the same
+	// logical document still owns its write slot until completion.
+	if q := state.save.queue; q != nil {
+		q.waitingExplicit = false
+		if f := q.flight; f != nil {
+			f.moved = true
+			f.queued = noSave
+			state.save.publish(q, f.latest, q.unsettled())
+			f.latest = nil
+		} else if !state.inputPending() {
+			q.retainDraft(nil)
+		}
+		if q.paused() || q.autoStopped {
+			state.editorChanged()
+		}
+	}
+	state.optionsMenuOpen, state.pathMenuOpen = false, false
+	if state.previewKey.active {
+		state.ImageViewer.Dismiss()
+		state.previewKey = fileViewPreviewKey{}
+	}
+}
+
 func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	state.save.begin()
 	defer state.save.end()
@@ -695,27 +722,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		doc != nil && state.draft.path != doc.Path || ready && state.draft.kind != kind) {
 		state.Reset()
 	} else if rootChanged || scopeChanged {
-		state.save.clearEffects()
-		state.save.cancelAutoSave()
-		// The old directory cannot confirm the new one, but the same
-		// logical document still owns its write slot until completion.
-		if q := state.save.queue; q != nil {
-			q.waitingExplicit = false
-			if f := q.flight; f != nil {
-				f.moved = true
-				f.queued = noSave
-				state.save.publish(q, f.latest, q.unsettled())
-				f.latest = nil
-			}
-		}
-		if state.save.queue.paused() {
-			state.editorChanged()
-		}
-		state.optionsMenuOpen, state.pathMenuOpen = false, false
-		if state.previewKey.active {
-			state.ImageViewer.Dismiss()
-			state.previewKey = fileViewPreviewKey{}
-		}
+		state.moveRoot(rootPath)
 	}
 	state.documentRoot = rootPath
 	state.scopeKey = o.ScopeKey

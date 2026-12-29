@@ -435,7 +435,7 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 		}
 		p.begin()
 		defer p.end()
-		doc, valid := p.source(q.key)
+		doc, valid := p.source(q.key, true)
 		if !valid {
 			// An unmounted panel can lose its data source before the host
 			// settles a write. Only a mounted root change retires its drafts.

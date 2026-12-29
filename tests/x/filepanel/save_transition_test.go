@@ -163,3 +163,37 @@ func (w *saveWindow) expectSaveControls(t *testing.T, dirty, manual bool) {
 		t.Fatalf("dirty=%t dot=%t save=%t, want dirty=%t manual=%t", w.view.HasUnsavedChanges(), dot, save, dirty, manual)
 	}
 }
+
+func TestMoveWithReceipt(t *testing.T) {
+	for _, mode := range []string{"success", "cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			w := newSaveWindow(t, true, true)
+			w.save()
+			w.replace("BC")
+			w.ctx.Post(func() {
+				w.root.Set("second")
+				if mode == "cancel" {
+					w.replies[0]("", context.Canceled)
+				} else {
+					w.replies[0]("2", nil)
+				}
+			})
+			w.Frame()
+			w.Advance(time.Second)
+			w.expectWrites(t, 2, "1", "BC")
+		})
+	}
+}
+
+func TestMoveBeforeTimerShowsManualSave(t *testing.T) {
+	w := newSaveWindow(t, true, true)
+	w.root.Set("second")
+	w.Frame()
+	w.Advance(time.Second)
+	if len(w.requests) != 0 {
+		t.Fatalf("old timer crossed the move: %v", w.requests)
+	}
+	w.expectSaveControls(t, true, true)
+	w.save()
+	w.expectWrites(t, 1, "1", "B")
+}

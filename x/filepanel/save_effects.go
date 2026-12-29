@@ -118,7 +118,7 @@ func (p *savePipeline) run(e saveEffect) {
 	var doc *Document
 	if p.source != nil {
 		var valid bool
-		doc, valid = p.source(q.key)
+		doc, valid = p.source(q.key, false)
 		if !valid && !(doc != nil && e.kind == reportDraft && e.draft == nil) {
 			if e.kind == sendWrite {
 				p.invalidate(q, doc)

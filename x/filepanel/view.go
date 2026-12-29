@@ -714,9 +714,16 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	gate := overlay.TrackAvailability(root, nil, nil)
 	state.reveal.bindHost(c, tokens, gate)
 	rootPath, scope := o.RootPath, o.ScopeKey
-	state.save.bindHost(gate, &state.updates, true, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey) (*Document, bool) {
+	state.save.bindHost(gate, &state.updates, true, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey, receipt bool) (*Document, bool) {
 		d := panelchrome.PeekPtr(doc)
-		return d, state.scopeKey == scope && state.documentRoot == readers.PeekText(rootPath) && (d == nil || key.matchesDocument(d))
+		same := state.scopeKey == scope && (d == nil || key.matchesDocument(d))
+		root := readers.PeekText(rootPath)
+		// A receipt may run in the same turn as the move, before the
+		// document watcher. Retire the old directory in either order.
+		if receipt && same && scope != "" && state.documentRoot != root && state.save.gate == gate {
+			state.moveRoot(root)
+		}
+		return d, same && state.documentRoot == root
 	})
 	state.save.watchMarkdown(&state.Markdown, func() bool { return state.inputPending() })
 	// Reset can run from OnChange without a new host snapshot. Rebind
