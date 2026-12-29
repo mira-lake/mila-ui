@@ -358,3 +358,44 @@ func TestRejectedEditAndUndoEmitNoDuplicateOnChange(t *testing.T) {
 		t.Fatalf("rejected undo did not restore field buffer: %+v", field)
 	}
 }
+
+func TestRemovalKeepsHostFocus(t *testing.T) {
+	var st enveditor.State
+	rows := ui.NewSignalFunc([]enveditor.Variable{
+		{ID: "host", Key: "PROXY_HOST"},
+		{ID: "port", Key: "PROXY_PORT"},
+	}, nil)
+	calls, submit := 0, 0
+	h := testkit.New(t, func() {
+		next := ui.Button("Next").OnClick(func() { submit++ })
+		enveditor.Editor(&st, rows, enveditor.Options{
+			Environment: true,
+			OnChange: func(v []enveditor.Variable) {
+				calls++
+				if calls == 1 {
+					if len(v) != 1 || v[0].ID != "port" {
+						t.Fatal(v)
+					}
+					rows.Set(nil)
+					next.Focus()
+					if !next.Focused() {
+						t.Fatal("host focus failed")
+					}
+					return
+				}
+				rows.Set(v)
+			},
+		})
+	}, testkit.WithSize(680, 700))
+	h.SetLocale("en")
+	h.MustClick("Remove: Variable name 1")
+	if !h.Focused("Next") {
+		t.Errorf("Next lost focus, Add=%v",
+			h.Focused("Add variable"))
+	}
+	h.Key(0, ui.KeyEnter)
+	if calls != 1 || submit != 1 || len(rows.Peek()) != 0 {
+		t.Fatalf("calls=%d submit=%d rows=%d",
+			calls, submit, len(rows.Peek()))
+	}
+}
