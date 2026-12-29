@@ -238,7 +238,7 @@ func renderFilesMarkdownViewer(
 		OnSave:      onSave,
 	}).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(func() s.Length { return s.Px(readH()) })).Key("file-md")
 	state.watchRichComposition(&state.Markdown, handle, changed)
-	state.watchComposition(state.Markdown.SourceState(), handle, state.save.pauseAutoSave, func(edited bool) {
+	state.watchComposition(state.Markdown.SourceState(), handle, func() { state.save.pauseAutoSave() }, func(edited bool) {
 		changed(readers.UntrackValue(func() string { return state.Markdown.Markdown() }), edited)
 		if state.reveal.pending(snapReader.Peek().data.Document) {
 			state.Refresh()
@@ -327,7 +327,7 @@ func renderFilesCodeViewer(
 			flushCodeFocus()
 		})
 
-		state.watchCode(&state.Code, codeEl, readRO, state.save.pauseAutoSave, func(buf *editor.Buffer, edited bool) {
+		state.watchCode(&state.Code, codeEl, readRO, func() { state.save.pauseAutoSave() }, func(buf *editor.Buffer, edited bool) {
 			state.save.begin()
 			defer state.save.end()
 			state.reveal.syncHighlightBuffer()

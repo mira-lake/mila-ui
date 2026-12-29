@@ -43,7 +43,7 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 					}
 				}
 			}
-			c.Post(e.settleRich)
+			c.Post(func() { e.settleRich() })
 		} else if ev.Kind == ui.InputText {
 			e.pendingRich = nil
 		}
