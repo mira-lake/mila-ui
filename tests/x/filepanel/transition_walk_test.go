@@ -1,6 +1,7 @@
 package filepanel_test
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"strconv"
@@ -13,7 +14,7 @@ import (
 
 func TestDraftTransitionSequences(t *testing.T) {
 	for i := range 100 {
-		seed := uint64(4481 + i)
+		seed := uint64(4700 + i)
 		t.Run(strconv.Itoa(int(seed)), func(t *testing.T) { walkTransitions(t, rand.New(rand.NewPCG(seed, 1))) })
 	}
 }
@@ -22,7 +23,7 @@ func TestDraftTransitionSequences(t *testing.T) {
 // a successful write does not imply that a watcher has published it yet.
 func walkTransitions(t *testing.T, r *rand.Rand) {
 	view := r.IntN(2) == 0
-	path := []string{"doc.go", "doc.md"}[r.IntN(2)]
+	path := []string{"doc.go", "doc.md", "rich.md"}[r.IntN(3)]
 	disk, rev, text := "A", "1", "B"
 	doc := &filepanel.Document{Path: path, Content: disk, Revision: rev, Draft: new(text)}
 	if r.IntN(4) == 0 {
@@ -44,7 +45,7 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 	}
 	t.Logf("view=%t path=%s draft=%s", view, path, text)
 	var pending, undo, redo string
-	var paused, detached, moved, loading, closed, parked, marked bool
+	var paused, detached, moved, loading, closed, parked, marked, failed bool
 	var count int
 	show := func(d *filepanel.Document) {
 		if view {
@@ -53,23 +54,28 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 			w.data.Set(&filepanel.Data{Document: d, OpenFiles: []string{path, "other.go"}})
 		}
 	}
-	finish := func(empty bool) {
+	finish := func(empty, fail bool) {
 		// A write detached by unmount cannot restart its old timer.
 		// A panel remounted with a dirty buffer arms its own timer.
 		newTimer := !view && (!w.visible.Peek() || text != disk)
-		if !moved {
+		if !moved && !fail {
 			disk = pending
 			if !empty {
 				rev = strconv.Itoa(count + 1)
 			}
 		}
-		paused = detached && !newTimer && text != disk
+		failed = !moved && fail && text == pending
+		paused = failed || detached && !newTimer && text != disk
 		pending, detached, moved = "", false, false
 		ack := rev
 		if empty {
 			ack = ""
 		}
-		w.replies[count-1](ack, nil)
+		var err error
+		if fail {
+			ack, err = "", errors.New("write canceled")
+		}
+		w.replies[count-1](ack, err)
 	}
 	for step := range 12 {
 		visible := w.visible.Peek()
@@ -77,7 +83,7 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 		var choices []string
 		add := func(ops ...string) { choices = append(choices, ops...) }
 		if pending != "" {
-			add("ok", "empty", "empty")
+			add("ok", "empty", "empty", "fail")
 		}
 		switch {
 		case closed:
@@ -93,7 +99,7 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 				add("publish")
 			}
 		case marked:
-			add("detach", "remount")
+			add("detach", "remount", "reset", "cancel", "cancel", "loading")
 		case loading:
 			add("ready")
 		default:
@@ -101,9 +107,9 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 			if pending == "" {
 				add("tick")
 				if dirty {
-					add("save", "save")
+					add("save", "save", "restore")
 				} else if !view {
-					add("park", "park")
+					add("park", "away")
 				}
 			}
 			if undo != "" {
@@ -113,10 +119,10 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 				add("redo", "redo")
 			}
 		}
-		if view && visible && !closed && !marked {
+		if view && visible && !closed {
 			add("move")
 			if pending != "" {
-				add("move-receipt", "move-receipt")
+				add("move-receipt", "move-cancel")
 			}
 			if !loading {
 				add("loading")
@@ -129,30 +135,44 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 			before = len(*events)
 		}
 		switch op {
-		case "edit", "save", "mark", "undo", "redo":
+		case "edit", "restore", "save", "mark", "undo", "redo":
 			clickEditorBody(t, w.Tester, path)
 		}
 		switch op {
-		case "edit":
+		case "edit", "restore":
 			undo, redo, paused, detached = text, "", false, false
 			text = fmt.Sprintf("C%d", step)
+			if op == "restore" {
+				text = disk
+			}
+			failed = false
 			w.replace(text)
 		case "undo":
 			text, redo, undo, paused, detached = undo, text, "", false, false
+			failed = false
 			w.Key(ui.Cmd, ui.KeyZ)
 		case "redo":
 			if text != redo {
+				failed = false
 				paused, detached = false, false
 			}
 			text, redo = redo, ""
 			w.Key(ui.Cmd|ui.Shift, ui.KeyZ)
 		case "mark":
-			undo, redo, marked = "", text, true
-			w.Key(ui.Cmd, ui.KeyA)
+			// A virtual rich mark at the caret preserves a real redo entry.
+			if path != "rich.md" || redo == "" {
+				redo = text
+			}
+			undo, marked = "", true
+			w.Key(ui.Cmd, ui.KeyEnd)
 			w.Compose("pin", 3)
+		case "cancel":
+			marked = false
+			w.Compose("", 0)
 		case "save", "tick":
 			if dirty && (op == "save" || !paused) {
 				count++
+				failed = false
 				pending, paused = text, false
 			}
 			if op == "save" {
@@ -163,25 +183,32 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 			if pending != "" {
 				w.expectWrites(t, count, rev, text)
 			}
-		case "empty", "ok":
-			finish(op == "empty")
-		case "move", "move-receipt":
+		case "empty", "ok", "fail":
+			finish(op == "empty", op == "fail")
+		case "move", "move-receipt", "move-cancel":
 			move := func() {
 				w.root.Set(strconv.Itoa(step))
 				moved = pending != ""
 				paused = !moved && dirty
 			}
-			if op == "move-receipt" {
-				w.ctx.Post(func() { move(); finish(false) })
+			if op != "move" {
+				w.ctx.Post(func() { move(); finish(false, op == "move-cancel") })
 			} else {
 				move()
 			}
 		case "loading":
-			loading = true
+			loading, marked = true, false
 			show(&filepanel.Document{Path: path, Loading: true})
 		case "ready":
 			loading = false
+			if !view {
+				paused = failed
+			}
 			show(doc)
+		case "away":
+			parked = true
+			undo, redo = "", ""
+			panel.leaveDocument()
 		case "park":
 			parked = true
 			show(&filepanel.Document{Path: "other.go"})
@@ -197,7 +224,7 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 			w.visible.Set(false)
 			marked = false
 			detached = pending != ""
-			paused = view && dirty && !detached
+			paused = failed || view && dirty && !detached
 			if op == "remount" {
 				w.Frame()
 				w.visible.Set(true)
@@ -208,6 +235,7 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 		case "mount":
 			w.visible.Set(true)
 		case "reset", "close":
+			marked, failed = false, false
 			if view {
 				w.view.Reset()
 			} else {
@@ -260,6 +288,7 @@ func walkTransitions(t *testing.T, r *rand.Rand) {
 			w.expectSaveControls(t, dirty, paused)
 		} else {
 			panel.expectDraft(t, path, text, dirty)
+			panel.expectPanelControls(t, path, paused && dirty && pending == "")
 			if t.Failed() {
 				return
 			}
