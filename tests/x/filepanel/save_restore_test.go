@@ -94,7 +94,7 @@ func TestPendingReleaseWaitsForLoad(t *testing.T) {
 }
 
 func TestQueuedSaveOnReattach(t *testing.T) {
-	for _, action := range []string{"tab", "remount", "cleared", "move"} {
+	for _, action := range []string{"tab", "remount", "cleared", "move", "late", "after-return"} {
 		t.Run(action, func(t *testing.T) {
 			const path = "doc.go"
 			if action == "move" {
@@ -129,13 +129,25 @@ func TestQueuedSaveOnReattach(t *testing.T) {
 			} else {
 				w.data.Set(&filepanel.Data{RootPath: "ws", Document: &filepanel.Document{Path: path, Loading: true}})
 				w.Frame()
-				w.replies[0]("2", nil)
+				if action != "late" && action != "after-return" {
+					w.replies[0]("2", nil)
+				}
 				if action == "tab" {
 					w.data.Set(&filepanel.Data{RootPath: "ws", Document: &filepanel.Document{Path: "other.go", Content: "other"}})
 				} else {
 					w.visible.Set(false)
 				}
 				w.Frame()
+				if action == "late" {
+					w.replies[0]("2", nil)
+				}
+			}
+			if action == "after-return" {
+				w.data.Set(d)
+				w.visible.Set(true)
+				w.Frame()
+				w.expectWrites(t, 1, "1", "B")
+				w.replies[0]("2", nil)
 			}
 			w.data.Set(&filepanel.Data{RootPath: "ws", Document: &filepanel.Document{Path: path, Revision: "2", Content: "B"}})
 			w.visible.Set(true)

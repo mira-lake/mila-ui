@@ -195,11 +195,17 @@ func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) {
 // A new session or external replacement starts a load. Confirming a
 // write only advances the revision of the current editor.
 func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, e saveEditor) bool {
+	q := p.queue
 	if !doc.ready() {
+		// A panel may leave this loading tab before the receipt arrives.
+		// Keep the manual request with the document until it is writable.
+		if !p.view && doc != nil && doc.Loading && q != nil && q.flight != nil && q.flight.queued == explicitSave {
+			q.waitingExplicit = true
+			q.flight.queued = noSave
+		}
 		return false
 	}
 	key := docSyncKey{path: doc.Path, revision: doc.Revision, kind: resolveDocumentKind(doc)}
-	q := p.queue
 	if q == nil || q.key.path != key.path || q.key.kind != key.kind {
 		if key.kind == KindMarkdown {
 			// An earlier confirmation in this batch belongs to the outgoing file.
@@ -238,7 +244,7 @@ func (p *savePipeline) resumeExplicit(doc *Document) {
 		return
 	}
 	q.waitingExplicit = false
-	if !q.paused() && q.dirty() {
+	if !q.paused() && (q.flight != nil || q.dirty()) {
 		if send := p.followUp(doc, explicitSave); send != nil {
 			p.submit(q.key, explicitSave, send)
 		}
