@@ -10,7 +10,8 @@ import (
 //
 //mila:example Stepper-01
 func Stepper01(model *stepper.State) {
-	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Retain model (*stepper.State) on the task group or window.
+	// The host supplies the plan with model.Replace(steps, currentID).
 	// An empty plan is a valid update.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:   prop.Str("Process steps"),
@@ -28,7 +29,8 @@ func Stepper01(model *stepper.State) {
 //
 //mila:example Stepper-02
 func Stepper02(model *stepper.State) {
-	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Retain model (*stepper.State) on the task group or window.
+	// The host supplies the plan with model.Replace(steps, currentID).
 	// Give each step an icon, e.g. {ID: "login", Title: "Login", Icon: icons.UserRound()}.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:   prop.Str("Process steps"),
@@ -41,7 +43,8 @@ func Stepper02(model *stepper.State) {
 //
 //mila:example Stepper-03
 func Stepper03(model *stepper.State) {
-	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Retain model (*stepper.State) on the task group or window.
+	// The host supplies the plan with model.Replace(steps, currentID).
 	// Supply StepItem.Detail for descriptions.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:       prop.Str("Process steps"),
@@ -55,7 +58,8 @@ func Stepper03(model *stepper.State) {
 //
 //mila:example Stepper-04
 func Stepper04(model *stepper.State) {
-	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Retain model (*stepper.State) on the task group or window.
+	// The host supplies the plan with model.Replace(steps, currentID).
 	// Supply StepItem.Detail for descriptions.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:    prop.Str("Process steps"),
@@ -69,7 +73,8 @@ func Stepper04(model *stepper.State) {
 //
 //mila:example Stepper-05
 func Stepper05(model *stepper.State) {
-	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Retain model (*stepper.State) on the task group or window.
+	// The host supplies the plan with model.Replace(steps, currentID).
 	// Report status.Failed on the failed step and retain its ID as current.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:   prop.Str("Process steps"),
@@ -82,7 +87,8 @@ func Stepper05(model *stepper.State) {
 //
 //mila:example Stepper-06
 func Stepper06(model *stepper.State, inspectOriginalStep func(string)) {
-	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Retain model (*stepper.State) on the task group or window.
+	// The host supplies the plan with model.Replace(steps, currentID).
 	// Set Disabled on steps that cannot be inspected.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:    prop.Str("Process steps"),
@@ -96,7 +102,8 @@ func Stepper06(model *stepper.State, inspectOriginalStep func(string)) {
 //
 //mila:example Stepper-07
 func Stepper07(model *stepper.State) {
-	// Initialize the host plan once with model.Replace(steps, currentID).
+	// Retain model (*stepper.State) on the task group or window.
+	// The host supplies the plan with model.Replace(steps, currentID).
 	// An empty plan is a valid update.
 	stepper.Stepper(model.StepItems, stepper.Options{
 		Label:   prop.Str("Process steps"),
