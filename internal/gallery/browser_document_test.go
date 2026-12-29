@@ -86,8 +86,14 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			if d.Active != "usage" {
 				t.Fatalf("single-section detail active = %q, want usage", d.Active)
 			}
-			if heading.Y < viewport.Y-1 || heading.Y > viewport.Y+160 {
-				t.Fatalf("heading not aligned with reading viewport: heading=%v viewport=%v", heading, viewport)
+			entry := catalogEntry("Sidebar-02")
+			pageTitle, ok := tt.AccessByRole(ui.RoleHeading, displayName(s.currentLocale(), entry))
+			if !ok {
+				t.Fatalf("missing page header title at width=%d", width)
+			}
+			headerBottom := pageTitle.Bounds.Y + pageTitle.Bounds.H
+			if heading.Y < viewport.Y-1 || heading.Y < headerBottom-1 || heading.Y > headerBottom+48 || heading.Y+heading.H > viewport.Y+viewport.H {
+				t.Fatalf("heading not aligned with reading viewport: heading=%v headerBottom=%g viewport=%v", heading, headerBottom, viewport)
 			}
 			preview, ok := tt.AccessByRole(ui.RoleTree, "图标侧栏示例")
 			if !ok {
@@ -327,6 +333,9 @@ func TestBrowserDocumentCodeUsesClipboardReceipt(t *testing.T) {
 	tt.SetClipboard("previous content")
 	tt.FailClipboard(errors.New("clipboard denied"))
 
+	// Scroll the bottom code footer into the viewport before activating Copy.
+	s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
+	tt.Frame()
 	mustClick(t, tt, "复制：DiffStats-01 · Go")
 	tt.Frame()
 	if tt.Clipboard() != "previous content" || tt.HasText("已复制") || !tt.HasText("复制失败") {

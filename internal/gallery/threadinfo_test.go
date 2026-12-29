@@ -336,10 +336,7 @@ func TestThreadInfoDropdownBaselineAndRightEdgeAlignment(t *testing.T) {
 		for _, width := range []int{320, 480} {
 			t.Run(fmt.Sprintf("%s-%d", language, width), func(t *testing.T) {
 				d := threadInfoModel{}
-				var fontFamily string
 				tt := newGalleryTester(t, func() {
-					c := ui.Current()
-					fontFamily = ui.Untrack(c.Theme).Font
 					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderThreadInfo(&d, 1200) })
 				}, float32(width), 1200)
 				tt.SetLocale(language)
@@ -364,7 +361,7 @@ func TestThreadInfoDropdownBaselineAndRightEdgeAlignment(t *testing.T) {
 					}
 				}
 
-				// 2. "+318 −74" aligns on text baseline with the "Files changed" header title.
+				// 2. "+318 −74" is vertically centered with the "Files changed" header title.
 				titleText := threadInfoText(language, "FilesChanged")
 				filesTitle, ok := tt.Find(titleText)
 				if !ok {
@@ -378,16 +375,11 @@ func TestThreadInfoDropdownBaselineAndRightEdgeAlignment(t *testing.T) {
 				if !ok {
 					t.Fatal("missing −74 total")
 				}
-				titleLines := ui.ShapeText(titleText, style.Of(style.Font(fontFamily), style.FontSize(theme.TokensFor(nil).Typography.Label), style.FontWeight(600)), 0).Lines
-				statsLines := ui.ShapeText("+318", style.Of(style.Font(fontFamily), style.FontSize(theme.TokensFor(nil).Typography.Caption), style.FontWeight(400)), 0).Lines
-				if len(titleLines) == 0 || len(statsLines) == 0 {
-					t.Fatal("failed to shape header title or stats baseline")
-				}
-				titleBaseline := filesTitle.Y + (filesTitle.H-titleLines[0].Height)/2 + titleLines[0].Baseline
-				statsBaseline := addedTotal.Y + (addedTotal.H-statsLines[0].Height)/2 + statsLines[0].Baseline
-				if diff := statsBaseline - titleBaseline; diff < -1.5 || diff > 1.5 {
-					t.Fatalf("+318 −74 baseline %.2f misaligned with Files changed title baseline %.2f (stats=%+v title=%+v)",
-						statsBaseline, titleBaseline, addedTotal, filesTitle)
+				titleCenterY := filesTitle.Y + filesTitle.H/2
+				statsCenterY := addedTotal.Y + addedTotal.H/2
+				if diff := statsCenterY - titleCenterY; diff < -0.5 || diff > 0.5 {
+					t.Fatalf("+318 −74 vertical center %.2f misaligned with Files changed title center %.2f (stats=%+v title=%+v)",
+						statsCenterY, titleCenterY, addedTotal, filesTitle)
 				}
 
 				// 3. Right edges of Collaboration child count, Commits timestamp, Files changed

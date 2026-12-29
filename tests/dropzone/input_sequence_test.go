@@ -1,6 +1,7 @@
 package dropzone_test
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -234,12 +235,31 @@ func TestExternalStateOwnsCallbacksAfterUnmount(t *testing.T) {
 }
 
 func TestExpandedNoteFitsCaption(t *testing.T) {
-	tt := testkit.New(t, func() { dropzone.View(nil, dropzone.Options{Label: prop.Str("Choose"), Note: prop.Str("文件 pyg")}) }, testkit.WithAppearanceOptions(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16}}))
-	note := tt.MustFind("文件 pyg")
-	btn := tt.MustAccessByRole(ui.RoleButton, "Choose").Bounds
-	t.Logf("note %+v button %+v", note, btn)
-	if note.Y+note.H > btn.Y+btn.H-34 {
-		t.Fatal("caption exceeds prompt")
+	appearance := theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16}}
+	for _, noteText := range []string{"English note pyg", "文件 pyg"} {
+		t.Run(noteText, func(t *testing.T) {
+			var caption float32
+			tt := testkit.New(t, func() {
+				caption = ui.Untrack(theme.TokensOf().Get).Typography.Caption
+				dropzone.View(nil, dropzone.Options{
+					Label:       prop.Str("Choose"),
+					Description: prop.Str("Drop files"),
+					Note:        prop.Str(noteText),
+				})
+			}, testkit.WithAppearanceOptions(appearance))
+			desc := tt.MustFind("Drop files")
+			note := tt.MustFind(noteText)
+			btn := tt.MustAccessByRole(ui.RoleButton, "Choose").Bounds
+			minSlot := 6 + max(float32(16), float32(math.Ceil(float64(caption*1.35))))
+			t.Logf("caption=%g minSlot=%g desc %+v note %+v button %+v", caption, minSlot, desc, note, btn)
+			if note.Y+note.H > btn.Y+btn.H-34 {
+				t.Fatalf("caption exceeds prompt: note bottom %.3f > content bottom %.3f", note.Y+note.H, btn.Y+btn.H-34)
+			}
+			slotHeight := (btn.Y + btn.H - 34) - (desc.Y + desc.H)
+			if slotHeight+0.01 < minSlot {
+				t.Fatalf("note slot height %.3f shrank below minimum floor %.3f", slotHeight, minSlot)
+			}
+		})
 	}
 }
 

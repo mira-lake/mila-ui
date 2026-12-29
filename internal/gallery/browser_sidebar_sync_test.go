@@ -443,7 +443,8 @@ func TestBrowserCatalogToolbarKeepsBottomBreathingRoomAndScrollDivider(t *testin
 	if gap := vpBefore.Y - (countRect.Y + countRect.H); gap < 10 {
 		t.Fatalf("catalog toolbar lacks bottom breathing room above scroller: count=%+v viewport=%+v gap=%g", countRect, vpBefore, gap)
 	}
-	bgAtDivider := tt.Image().RGBAAt(int(vpBefore.X+vpBefore.W/2), int(vpBefore.Y)-1)
+	dividerYBefore := galleryPixel(vpBefore.Y) - 1
+	bgAtDivider := tt.Image().RGBAAt(int(vpBefore.X+vpBefore.W/2), dividerYBefore)
 
 	s.Browser.CatalogScroll.ScrollTo(0, 400)
 	tt.Frame()
@@ -452,7 +453,8 @@ func TestBrowserCatalogToolbarKeepsBottomBreathingRoomAndScrollDivider(t *testin
 	if vpAfter.Y != vpBefore.Y {
 		t.Fatalf("scroll divider shifted catalog viewport Y from %g to %g", vpBefore.Y, vpAfter.Y)
 	}
-	scrolledDivider := tt.Image().RGBAAt(int(vpAfter.X+vpAfter.W/2), int(vpAfter.Y)-1)
+	dividerYAfter := galleryPixel(vpAfter.Y) - 1
+	scrolledDivider := tt.Image().RGBAAt(int(vpAfter.X+vpAfter.W/2), dividerYAfter)
 	if scrolledDivider == bgAtDivider {
 		t.Fatalf("catalog toolbar divider did not appear on scroll: before=%v after=%v", bgAtDivider, scrolledDivider)
 	}
@@ -551,7 +553,8 @@ func TestBrowserCatalogBottomReachUsesCommittedMaxYAndOLEDDivider(t *testing.T) 
 	tt.Frame()
 
 	vp := s.Browser.catalogViewport.Bounds()
-	bgAtDivider := tt.Image().RGBAAt(int(vp.X+vp.W/2), int(vp.Y)-1)
+	dividerY := galleryPixel(vp.Y) - 1
+	bgAtDivider := tt.Image().RGBAAt(int(vp.X+vp.W/2), dividerY)
 	if s.Browser.CatalogScroll.MaxY() <= 0 {
 		t.Fatal("expected positive committed CatalogScroll.MaxY")
 	}
@@ -573,7 +576,7 @@ func TestBrowserCatalogBottomReachUsesCommittedMaxYAndOLEDDivider(t *testing.T) 
 		t.Fatalf("real bottom scroll selected %q, want %q (MaxY=%g planH=%g)",
 			s.Browser.NavigationSelected, wantLast, s.Browser.CatalogScroll.MaxY(), s.Browser.catalogPlan.height)
 	}
-	scrolledDivider := tt.Image().RGBAAt(int(vp.X+vp.W/2), int(vp.Y)-1)
+	scrolledDivider := tt.Image().RGBAAt(int(vp.X+vp.W/2), dividerY)
 	if scrolledDivider == bgAtDivider {
 		t.Fatalf("OLED catalog toolbar divider did not render on scroll: before=%v after=%v", bgAtDivider, scrolledDivider)
 	}

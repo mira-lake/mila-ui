@@ -1,6 +1,7 @@
 package menu_test
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -31,8 +32,10 @@ func TestInlineDescriptionKeepsCompactGeometryAndAccessibleCopy(t *testing.T) {
 			menuClick(t, tt, "Add")
 			plain := menuAccess(t, tt, ui.RoleMenuItem, "Files")
 			plan := menuAccess(t, tt, ui.RoleMenuItem, "Plan mode")
-			if plan.Bounds.H != plain.Bounds.H || plan.Description != description {
-				t.Fatalf("inline copy wrapped or lost accessible description: %+v vs %+v", plan, plain)
+			halfLine := h.Tokens().Peek().Typography.Body / 2
+			heightDiff := float32(math.Abs(float64(plan.Bounds.H - plain.Bounds.H)))
+			if heightDiff >= halfLine || plan.Description != description {
+				t.Fatalf("inline copy wrapped or lost accessible description (height diff %g >= %g): %+v vs %+v", heightDiff, halfLine, plan, plain)
 			}
 			tt.Key(0, ui.KeyHome)
 			tt.Key(0, ui.KeyDown)

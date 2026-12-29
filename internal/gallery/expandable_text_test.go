@@ -166,10 +166,18 @@ func TestModuleExpandableTextReversalResizeAndContents(t *testing.T) {
 	if d.Active != "ExpandableText-02" {
 		t.Fatalf("middle section jump left %q active", d.Active)
 	}
+	collapsedMiddle := d.moduleSections[1].height
 	mustClick(t, tt, galleryText(s.locale, "etMore"))
 	tt.Advance(2 * time.Second / 60)
-	if !s.ExpandableTexts.Modules[1].Expanded.Peek() || galleryPending(tt) {
-		t.Fatal("reduced-motion disclosure did not settle after measuring the target")
+	expandedMiddle := d.moduleSections[1].height
+	if !s.ExpandableTexts.Modules[1].Expanded.Peek() || expandedMiddle <= collapsedMiddle || tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("reduced-motion disclosure did not settle after measuring the target: expanded=%t height=%g->%g animating=%t framePending=%t",
+			s.ExpandableTexts.Modules[1].Expanded.Peek(), collapsedMiddle, expandedMiddle, tt.Animating(), tt.FrameRequested())
+	}
+	tt.Advance(time.Second)
+	if d.moduleSections[1].height != expandedMiddle || galleryPending(tt) {
+		t.Fatalf("reduced-motion disclosure continued moving after settling: height=%g->%g pending=%t",
+			expandedMiddle, d.moduleSections[1].height, galleryPending(tt))
 	}
 	jump("ExpandableText-03")
 }

@@ -55,6 +55,7 @@ var (
 	promptDescWrapBase   s.Attr
 	promptDescTextBase   s.Attr
 	promptNoteSlotBase   s.Attr
+	promptNoteInnerBase  s.Attr
 	promptNoteSpacerBase s.Attr
 	promptNoteTextBase   s.Attr
 )
@@ -90,6 +91,11 @@ func initPromptStyles() {
 		s.Align(s.Center),
 		s.MaxWidth(s.Percent(100)),
 		s.Overflow(s.Clip),
+	)
+	promptNoteInnerBase = s.Of(
+		s.Align(s.Center),
+		s.MaxWidth(s.Percent(100)),
+		s.NoShrink(true),
 	)
 	promptNoteSpacerBase = s.Of(s.Height(6))
 	promptNoteTextBase = s.Of(
@@ -245,34 +251,47 @@ func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 			}
 		})
 
+		var noteInner ui.Element
 		noteSlot := ui.Column().BaseStyle(promptNoteSlotBase).
 			Hidden(func() bool { return !noteVisible.Get() }).
-			AccessHidden(v.compact).
-			Style(
-				s.Height(func() s.Length {
-					line := math.Ceil(float64(v.tokReader.Get().Typography.Caption * 1.35))
-					return s.Px((6 + max(16, float32(line))) * noteOpen.Get())
-				}),
-				ui.LiveOpacity(func() float32 { return uimath.Clamp[float32](noteOpen.Get()*1.25, 0, 1) }),
-			)
+			AccessHidden(v.compact)
 		noteSlot.Children(func() {
-			ui.Box().BaseStyle(promptNoteSpacerBase)
-			noteElem = ui.Text(func() string { return v.promptMemo.Get().note }).Style(
-				promptNoteTextBase,
-				s.Dynamic(func() s.Attr {
-					tok := v.tokReader.Get()
-					ink := tok.Text.Muted
-					if v.effDisabled.Get() {
-						ink = tok.Disabled.Text
-					}
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.TextColor(ink),
-						s.Disabled(s.TextColor(tok.Disabled.Text)),
-					)
+			noteInner = ui.Column().BaseStyle(promptNoteInnerBase).Style(
+				s.MinHeight(func() float32 {
+					line := math.Ceil(float64(v.tokReader.Get().Typography.Caption * 1.35))
+					return 6 + max(16, float32(line))
 				}),
 			)
+			noteInner.Children(func() {
+				ui.Box().BaseStyle(promptNoteSpacerBase)
+				noteElem = ui.Text(func() string { return v.promptMemo.Get().note }).Style(
+					promptNoteTextBase,
+					s.Dynamic(func() s.Attr {
+						tok := v.tokReader.Get()
+						ink := tok.Text.Muted
+						if v.effDisabled.Get() {
+							ink = tok.Disabled.Text
+						}
+						return s.Of(
+							s.FontSize(tok.Typography.Caption),
+							s.TextColor(ink),
+							s.Disabled(s.TextColor(tok.Disabled.Text)),
+						)
+					}),
+				)
+			})
 		})
+		noteInnerSize := noteInner.Size()
+		noteSlot.Style(
+			s.Height(func() s.Length {
+				p := noteOpen.Get()
+				if p >= 1 {
+					return s.Auto
+				}
+				return s.Px(noteInnerSize.Get().Height * p)
+			}),
+			ui.LiveOpacity(func() float32 { return uimath.Clamp[float32](noteOpen.Get()*1.25, 0, 1) }),
+		)
 	})
 
 	if descElem.Valid() {
