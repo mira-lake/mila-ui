@@ -329,9 +329,11 @@ func (s *State) ensureSignals() {
 		// is already empty. Include that distinction in signal equality.
 		s.implicitScope = true
 		s.addScope = ui.NewSignalFunc("", func(a, b string) bool {
-			implicit := s.implicitScope
-			s.implicitScope = false
-			return !implicit && a == b
+			if a == "" && s.implicitScope {
+				s.implicitScope = false
+				return false
+			}
+			return a == b
 		})
 	}
 	if s.addChord == nil {
@@ -449,6 +451,7 @@ func (s *State) SetAddGroup(group string) {
 }
 
 // AddScopeSignal returns the reactive Add dialog scope ID signal.
+// Writing "" explicitly selects global scope and ends the default fallback.
 func (s *State) AddScopeSignal() *ui.Signal[string] {
 	if s == nil {
 		return nil
@@ -655,11 +658,19 @@ func effectiveAddScope(raw string, scopes []ScopeOption) string {
 }
 
 func (s *State) initAddScope(scope string) {
-	s.addScope.Set(scope)
 	if scope == "" {
+		if s.implicitScope {
+			return
+		}
+		// Publish the fallback together with the raw reset. An unchanged
+		// empty ID only needs a notification when leaving explicit global.
 		s.implicitScope = true
-		s.addScope.Notify()
+		if s.addScope.Peek() == "" {
+			s.addScope.Notify()
+			return
+		}
 	}
+	s.addScope.Set(scope)
 }
 
 func (s *State) draftScope(scopes []ScopeOption) string {
@@ -746,6 +757,8 @@ func (s *State) releaseRecorders() {
 }
 
 // OpenAddDialog resets the custom keybinding draft and opens the Add keybinding dialog.
+// An empty defaultScope leaves the scope unset, falling back to the first
+// Data.Scopes entry until SetAddScope or AddScopeSignal sets a scope.
 func (s *State) OpenAddDialog(defaultGroup, defaultScope string) {
 	if s == nil {
 		return

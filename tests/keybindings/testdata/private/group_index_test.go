@@ -45,3 +45,22 @@ func TestPanelReusesStateGroupIndexAcrossQueries(t *testing.T) {
 		t.Fatalf("Reset did not clear State.grouped, got %d entries", got)
 	}
 }
+
+func TestReopenAddScopeNotification(t *testing.T) {
+	ui.TakeTurn(t)
+	st := NewState()
+	scopes := []ScopeOption{{ID: "editor"}}
+	st.OpenAddDialog("", "terminal")
+	var got []string
+	h := ui.NewTester(func() {
+		ui.Watch(func() string { return st.draftScope(scopes) }, func(scope, _ string) { got = append(got, scope) })
+	}, 400, 300)
+	defer h.Close()
+	h.Frame()
+	got = nil
+	st.OpenAddDialog("", "")
+	h.Frame()
+	if len(got) != 1 || got[0] != "editor" {
+		t.Errorf("scope changes=%q", got)
+	}
+}
