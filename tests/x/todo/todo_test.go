@@ -798,3 +798,49 @@ func TestFlipFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestFlipRespectsImmediateFocusChange(t *testing.T) {
+	for _, action := range []string{"redirect", "dismiss", "blur"} {
+		t.Run(action, func(t *testing.T) {
+			st := todo.NewState()
+			var redirect bool
+			var returns int
+			h := testkit.New(t, func() {
+				c := ui.Current()
+				ui.Column().Style(s.PaddingTop(300)).Children(func() {
+					outside := ui.Button("Outside")
+					todo.Popover(st, []todo.Item{{ID: "1", Title: "Task"}}, todo.Options{}).OnFocus(func(on bool) {
+						if !on || !redirect {
+							return
+						}
+						returns++
+						switch action {
+						case "redirect":
+							outside.Focus()
+						case "dismiss":
+							st.Dismiss()
+						case "blur":
+							c.Blur()
+						}
+					})
+				})
+			}, testkit.WithSize(460, 740), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.MustFocus("Todos")
+			h.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Close todos") {
+				t.Fatal("missing close focus")
+			}
+			redirect = true
+			h.Resize(460, 460)
+			h.SettleFrames(2)
+			if returns != 1 {
+				t.Errorf("trigger received focus %d times during flip", returns)
+			}
+			if h.Focused("Close todos") || action == "redirect" && !h.Focused("Outside") || st.IsOpen() != (action != "dismiss") {
+				t.Errorf("open=%t close focused=%t outside focused=%t", st.IsOpen(), h.Focused("Close todos"), h.Focused("Outside"))
+			}
+		})
+	}
+}

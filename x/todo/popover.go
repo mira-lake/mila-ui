@@ -261,7 +261,7 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 	var refocus bool
 	replacement := ui.NewSignal(ui.Element{}).OwnedWrite()
 	ui.Watch(replacement.Get, func(btn, _ ui.Element) {
-		if btn.Valid() {
+		if openSig.Peek() && btn.Valid() && trigger.Focused() {
 			btn.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	})
@@ -288,21 +288,18 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 				Label:     titleMemo.Get,
 				Configure: func(panel ui.Element) {
 					panel.Style(s.Gap(0))
-					dismiss := func() {
+					dismiss := func() bool {
 						if !alive || !openSig.Peek() {
-							return
+							return false
 						}
 						openSig.Set(false)
 						restoreTriggerFocus()
+						return true
 					}
-					panel.OverlayShortcut(0, ui.KeyEscape, dismiss)
+					panel.OverlayShortcut(0, ui.KeyEscape, func() { dismiss() })
 					// A keyboard-visible close button can have its own tooltip.
 					panel.OnKey(func(k ui.KeyEvent) bool {
-						if k.Mods != 0 || k.Key != ui.KeyEscape {
-							return false
-						}
-						dismiss()
-						return true
+						return k.Mods == 0 && k.Key == ui.KeyEscape && dismiss()
 					})
 				},
 			}, func() {
