@@ -390,8 +390,9 @@ func (h *Binding) readDurationNow() time.Duration {
 	return 0
 }
 
-func (h *Binding) begin(at time.Time, dur time.Duration, key ui.Key) {
-	if dur <= 0 || h.unmounted {
+func (h *Binding) begin(attempt uint64, key ui.Key) {
+	dur := h.readDurationNow()
+	if dur <= 0 || attempt != h.attempt || h.unmounted {
 		return
 	}
 	h.stopTimer()
@@ -401,13 +402,18 @@ func (h *Binding) begin(at time.Time, dur time.Duration, key ui.Key) {
 	h.key = key
 	h.pointer = key == ui.KeyUnknown
 	h.interrupted = false
-	h.startSig.Set(at)
+	h.startSig.Set(h.c.Now())
 	h.cancelTimer = h.c.After(dur, func() {
 		h.cancelTimer = nil
 		if h.unmounted || myAttempt != h.attempt || h.startSig.Peek().IsZero() {
 			return
 		}
-		if h.isDisabledNow() || !h.isActiveNow() || (h.pointer && !h.pointerInside()) || h.readDurationNow() != dur {
+		// Eligibility callbacks can cancel this hold or start another one.
+		eligible := !h.isDisabledNow() && h.isActiveNow() && (!h.pointer || h.pointerInside()) && h.readDurationNow() == dur
+		if myAttempt != h.attempt {
+			return
+		}
+		if !eligible {
 			h.interrupt()
 			return
 		}
@@ -632,6 +638,7 @@ func (h *Binding) handleKey(ev ui.KeyEvent) bool {
 	if ev.Mods != 0 || (ev.Key != ui.KeySpace && ev.Key != ui.KeyEnter) {
 		return false
 	}
+	attempt := h.attempt
 	if h.isDisabledNow() {
 		return false
 	}
@@ -640,9 +647,7 @@ func (h *Binding) handleKey(ev ui.KeyEvent) bool {
 		return false
 	}
 	if active && !ev.Repeat && h.canStart() {
-		if dur := h.readDurationNow(); dur > 0 {
-			h.begin(h.c.Now(), dur, ev.Key)
-		}
+		h.begin(attempt, ev.Key)
 	}
 	return true
 }
@@ -844,10 +849,9 @@ func Bind(b ui.Element, opts Options) *Binding {
 			}
 			h.pointerDown = true
 			h.pointerAt = ev.Window
+			attempt := h.attempt
 			if h.canStart() && !h.isDisabledNow() && h.isActiveNow() && h.pointerInside() {
-				if dur := h.readDurationNow(); dur > 0 {
-					h.begin(c.Now(), dur, ui.KeyUnknown)
-				}
+				h.begin(attempt, ui.KeyUnknown)
 			}
 		case ui.PointerMove:
 			if h.pointerDown && h.pointer && !h.startSig.Peek().IsZero() {

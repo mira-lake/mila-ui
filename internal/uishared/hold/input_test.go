@@ -914,3 +914,67 @@ func TestActiveOverridesFocus(t *testing.T) {
 		t.Fatalf("eligible hold confirmed %d times", calls)
 	}
 }
+
+func TestHoldValidationCannotReviveCanceledAttempt(t *testing.T) {
+	for _, via := range []string{"pointer", "key", "deadline", "unmount"} {
+		t.Run(via, func(t *testing.T) {
+			ui.TakeTurn(t)
+			var b ui.Element
+			var binding *Binding
+			var armed bool
+			var hits, checks int
+			shown := ui.NewSignal(true)
+			tt := ui.NewTester(func() {
+				ui.Show(shown, func() {
+					b = ui.Button("Act")
+					binding = Bind(b, Options{
+						Duration: func() time.Duration {
+							if armed {
+								armed = false
+								checks++
+								if via == "unmount" {
+									shown.Set(false)
+									ui.Flush()
+								} else {
+									binding.Cancel()
+								}
+							}
+							return time.Second
+						},
+						OnConfirm: func() { hits++ },
+					})
+				})
+			}, 120, 60)
+			defer tt.Close()
+			b.Focus()
+			tt.Frame()
+			armed = via == "pointer" || via == "key"
+			at := b.Bounds().Center()
+			if via == "key" {
+				tt.KeyPress(0, ui.KeySpace)
+			} else {
+				tt.Press(at, 0)
+			}
+			if via == "deadline" || via == "unmount" {
+				armed = true
+			}
+			tt.Advance(time.Second)
+			if hits != 0 || checks != 1 {
+				t.Fatalf("hits=%d checks=%d", hits, checks)
+			}
+			if via == "unmount" {
+				return
+			}
+			if via == "key" {
+				tt.KeyRelease(0, ui.KeySpace)
+			} else {
+				tt.Release(at)
+			}
+			tt.Press(at, 0)
+			tt.Advance(time.Second)
+			if hits != 1 {
+				t.Fatalf("fresh hold hits=%d", hits)
+			}
+		})
+	}
+}
