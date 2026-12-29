@@ -129,6 +129,21 @@ func (m *subNavMount) markTabBlurred(itemID string) {
 	}
 }
 
+func (m *subNavMount) shouldFocusTab() bool {
+	if ui.Untrack(m.listEl.FocusWithin) {
+		return true
+	}
+	if !m.justLostListFocus || m.prevFocusedTabID == "" {
+		return false
+	}
+	// A synchronous host update can both remove a tab and redirect focus.
+	if prev, ok := m.snapMemo.Peek().byID[m.prevFocusedTabID]; ok && !prev.Disabled {
+		return false
+	}
+	c := m.cWeak.Value()
+	return c != nil && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin)
+}
+
 func bindSubNavWatchers(m *subNavMount, rootSize ui.Reader[ui.Size]) {
 	// Selection changes: scroll active tab into view, preserve list focus on
 	// disable/removal, reset unmanaged panel scroll, link ARIA Controls, animate pill.
@@ -144,12 +159,7 @@ func bindSubNavWatchers(m *subNavMount, rootSize ui.Reader[ui.Size]) {
 			}
 			return
 		}
-		hadFocus := m.listEl.Valid() && ui.Untrack(m.listEl.FocusWithin)
-		if !hadFocus && m.justLostListFocus && m.prevFocusedTabID != "" {
-			if prev, ok := m.snapMemo.Peek().byID[m.prevFocusedTabID]; !ok || prev.Disabled {
-				hadFocus = true
-			}
-		}
+		hadFocus := m.shouldFocusTab()
 		if nextID != "" && lastTabID != "" && lastTabID != nextID && m.wrapPanelScroll && m.o.Scroll == nil {
 			m.panelScroll.ScrollTo(0, 0)
 		}

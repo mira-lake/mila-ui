@@ -383,7 +383,7 @@ func (m *subNavMount) selectByID(nextID string) {
 	// Resolve again in case OnChange disabled or reordered items synchronously.
 	targetID := m.resolvedIDMemo.Peek()
 	m.panelID.Set(targetID)
-	if targetID == "" || !m.listEl.FocusWithin() {
+	if targetID == "" || !m.shouldFocusTab() {
 		return
 	}
 	if tab, ok := m.tabEls[targetID]; ok && tab.Valid() {

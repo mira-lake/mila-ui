@@ -660,3 +660,33 @@ func TestSubNavRespectsHostFocus(t *testing.T) {
 		t.Fatal("selection stole host focus")
 	}
 }
+
+func TestSubNavSynchronousFallbackFocus(t *testing.T) {
+	for _, remove := range []bool{false, true} {
+		for _, redirect := range []bool{false, true} {
+			items := ui.NewSignalFunc([]settings.SubNavItem{{ID: "A", Label: "A"}, {ID: "B", Label: "B"}}, nil)
+			h := testkit.New(t, func() {
+				external := ui.Button("External")
+				settings.SubNavLayout(ui.NewSignal("A"), items, settings.SubNavOptions{OnChange: func(string) {
+					next := slices.Clone(items.Peek())
+					if remove {
+						next = next[:1]
+					} else {
+						next[1].Disabled = true
+					}
+					items.Set(next)
+					ui.Flush()
+					if redirect {
+						external.Focus()
+					}
+				}}, func(id string) { ui.Text("Body " + id) })
+			}, testkit.WithSize(500, 400))
+			clickNode(t, h, ui.RoleTab, "B")
+			h.SettleFrames(2)
+			a := h.MustAccessByRole(ui.RoleTab, "A")
+			if !a.Selected || a.Focused == redirect || h.Focused("External") != redirect {
+				t.Errorf("remove=%t redirect=%t fallback focus=%t", remove, redirect, a.Focused)
+			}
+		}
+	}
+}
