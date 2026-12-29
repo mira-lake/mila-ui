@@ -185,20 +185,7 @@ func mountSubmenu(sub *ui.MenuParts, parent ui.Element, restoreParent func(), di
 			c.Post(restoreParent)
 		}
 	})
-	sub.Trigger.OnKey(func(k ui.KeyEvent) bool {
-		if k.Mods != 0 || !sub.Trigger.Shown().Empty() {
-			return false
-		}
-		into := ui.KeyRight
-		if mount.PeekDirection(c, parent) == ui.RightToLeft {
-			into = ui.KeyLeft
-		}
-		if k.Key != into && k.Key != ui.KeyEnter && k.Key != ui.KeySpace {
-			return false
-		}
-		sub.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
-		return true
-	})
+	mount.RevealBeforeSubmenu(parent, sub.Trigger)
 	shown := sub.Trigger.InView(ui.InViewOptions{})
 	sub.Popup(func(panel ui.Element) {
 		ui.Watch(shown.Get, func(in, was bool) {

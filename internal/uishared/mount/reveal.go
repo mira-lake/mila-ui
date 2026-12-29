@@ -41,3 +41,23 @@ func (r *FocusReveal) Refresh() {
 		r.row.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
 	}
 }
+
+// RevealBeforeSubmenu consumes the first open key if scrolling left the
+// focused trigger offscreen. Native placement needs its new layout.
+func RevealBeforeSubmenu(parent, trigger ui.Element) {
+	c := ui.Current()
+	trigger.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || !trigger.Shown().Empty() {
+			return false
+		}
+		into := ui.KeyRight
+		if PeekDirection(c, parent) == ui.RightToLeft {
+			into = ui.KeyLeft
+		}
+		if k.Key != into && k.Key != ui.KeyEnter && k.Key != ui.KeySpace {
+			return false
+		}
+		trigger.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+		return true
+	})
+}

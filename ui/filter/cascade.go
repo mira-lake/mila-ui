@@ -295,20 +295,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 
 				sub := m.Submenu()
 				parentKBGuard.watchItem(sub.Trigger)
-				sub.Trigger.OnKey(func(k ui.KeyEvent) bool {
-					if k.Mods != 0 || !sub.Trigger.Shown().Empty() {
-						return false
-					}
-					into := ui.KeyRight
-					if env.rtl.Peek() {
-						into = ui.KeyLeft
-					}
-					if k.Key != into && k.Key != ui.KeyEnter && k.Key != ui.KeySpace {
-						return false
-					}
-					sub.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
-					return true
-				})
+				mount.RevealBeforeSubmenu(panel, sub.Trigger)
 				shown = sub.Trigger.InView(ui.InViewOptions{})
 				fieldEls[fieldID] = sub.Trigger
 				ui.OnCleanup(func() {
