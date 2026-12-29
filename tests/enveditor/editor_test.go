@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"strings"
 	"testing"
 	"time"
 
@@ -927,5 +928,65 @@ func TestVariableKeyOverflowHint(t *testing.T) {
 	tt.Advance(time.Second)
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, name); !ok {
 		t.Fatalf("missing full key hint: %v", tt.Texts())
+	}
+}
+
+func TestClippedKeyClickAfterBlur(t *testing.T) {
+	f, tt := setup(t)
+	const value = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_ABCDEFGHIJKLMNOPQRSTUVWXYZ_ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	f.values[0].Key = value
+	f.publish()
+	tt.Frame()
+	field, _ := tt.AccessByRole(ui.RoleTextField, "Variable name 1")
+	tt.ClickAt(field.Bounds.Center())
+	tt.Key(0, ui.KeyEnd)
+	tt.Image()
+	tt.Key(0, ui.KeyTab)
+	tt.Image()
+	tt.ClickAt(ui.Point{X: field.Bounds.X + 13, Y: field.Bounds.Center().Y})
+	tt.Type("X")
+	if got := f.values[0].Key; got != "X"+value {
+		t.Fatalf("start click inserted at %q", got)
+	}
+}
+
+func TestClippedKeySelectionWhileMenuOpen(t *testing.T) {
+	f, tt := setup(t)
+	f.values[0].Key = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_ABCDEFGHIJKLMNOPQRSTUVWXYZ_ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	f.publish()
+	tt.Frame()
+	tt.SetSystemMenus(false)
+	b, _ := tt.AccessByRole(ui.RoleTextField, "Variable name 1")
+	pt := b.Bounds.Center()
+	tt.ClickAt(pt)
+	tt.Key(0, ui.KeyHome)
+	sample := func() color.RGBA { return tt.Image().RGBAAt(int(b.Bounds.X+26), int(pt.Y-6)) }
+	idle := sample()
+	tt.Key(ui.Cmd, ui.KeyA)
+	selected := sample()
+	if idle == selected {
+		t.Fatal("selection not visible before menu")
+	}
+	tt.RightClickAt(pt)
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Copy"); !ok {
+		t.Fatalf("expected copy menu: %v", tt.Texts())
+	}
+	if got := sample(); got != selected {
+		t.Fatalf("menu hid selection: %v, want %v", got, selected)
+	}
+}
+
+func TestClippedKeyDescriptionOnlyReportsErrors(t *testing.T) {
+	f, tt := setup(t)
+	for _, suffix := range []string{"", " invalid"} {
+		name := "ABCDEFGHIJKLMNOPQRSTUVWXYZ_ABCDEFGHIJKLMNOPQRSTUVWXYZ_ABCDEFGHIJKLMNOPQRSTUVWXYZ" + suffix
+		f.values[0].Key = name
+		f.publish()
+		tt.Frame()
+		b, _ := tt.AccessByRole(ui.RoleTextField, "Variable name 1")
+		if b.Value != name || (suffix == "" && b.Description != "") || (suffix != "" && (!b.Invalid || !strings.HasPrefix(b.Description, "Use letters"))) {
+			t.Errorf("name %q, invalid=%v, description=%q", b.Value, b.Invalid, b.Description)
+		}
 	}
 }

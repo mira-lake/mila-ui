@@ -433,7 +433,8 @@ func (e *editor) row(r *rowState) {
 	problem := func() string { return e.text(envcore.ProblemLabelKey(r.issue.Get())) }
 	ui.Column().Style(e.dividerAttr(), s.Gap(5), s.Padding(8, 16)).Children(func() {
 		ui.Row().Style(full, s.Gap(8), s.Align(s.Start)).Children(func() {
-			ui.Column().Style(s.Basis(0), s.Grow(1), s.MinWidth(0)).Children(func() {
+			column := ui.Column().Style(s.Basis(0), s.Grow(1), s.MinWidth(0))
+			column.Children(func() {
 				key := input.Input(r.key, input.Options{
 					Label:       label,
 					Placeholder: prop.Str("KEY"),
@@ -441,7 +442,7 @@ func (e *editor) row(r *rowState) {
 					ReadOnly:    readOnly,
 					Invalid:     keyInvalid,
 				})
-				e.keyPreview(key.Element, r.key)
+				e.keyPreview(column, key.Element, r.key)
 				// Retiring a focused native editor otherwise leaves one pending blink.
 				ui.OnCleanup(func() {
 					key.ReadOnly(true)
@@ -521,26 +522,38 @@ func (e *editor) row(r *rowState) {
 
 // A native editor scrolls horizontally instead of ellipsizing. Keep it mounted
 // for hit testing and show a passive single line only while clipped and idle.
-func (e *editor) keyPreview(key ui.Element, value ui.Reader[string]) {
+func (e *editor) keyPreview(column, key ui.Element, value ui.Reader[string]) {
 	pad, _ := inputframe.FieldPadding(button.Small, inputframe.Outlined)
 	var preview ui.Element
 	ui.Column().Style(s.Position(s.Absolute), s.Insets(theme.BorderWidthBase), s.PaddingX(pad), s.Justify(s.Center)).IgnoreInput(true).AccessHidden(true).Children(func() {
 		preview = ui.Text(value.Get).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontSize(func() float32 { return inputframe.FieldFontSize(e.tokens.Get(), button.Small) }), paintutil.EditorInk(e.tokens)).IgnoreInput(true).AccessHidden(true)
 	})
 	cut := preview.Truncated()
-	show := func() bool { return cut.Get() && !key.Focused() }
+	// A drawn context menu takes focus but leaves the selection active.
+	c := ui.Current()
+	editing := ui.NewSignal(false)
+	type focusState struct{ field, menu bool }
+	ui.Watch(func() focusState { return focusState{key.Focused(), c.PopoverMenuOpen()} }, func(f, _ focusState) {
+		if f.field || !f.menu {
+			editing.Set(f.field)
+		}
+	})
+	show := func() bool { return cut.Get() && !editing.Get() }
 	preview.Style(s.Opacity(func() float32 {
 		if show() {
 			return 1
 		}
 		return 0
 	}))
-	key.Style(s.Opacity(func() float32 {
+	// The editor still needs its blur paint to reset horizontal scrolling.
+	key.Style(s.Dynamic(func() s.Attr {
 		if show() {
-			return 0
+			return s.TextColor(s.Transparent)
 		}
-		return 1
-	})).Tooltip(func() string {
+		return s.Attr{}
+	}))
+	// Tooltips on the field itself also become part of its error description.
+	column.Tooltip(func() string {
 		if show() {
 			return value.Get()
 		}
