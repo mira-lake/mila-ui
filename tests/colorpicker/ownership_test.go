@@ -179,3 +179,39 @@ func BenchmarkColorPickerWarmFrames(b *testing.B) {
 		})
 	}
 }
+
+func TestConsecutiveSwatchSaves(t *testing.T) {
+	state := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#112233"))
+	var palette []s.Color
+	h := testkit.New(t, func() {
+		colorpicker.ColorPicker(state, col, colorpicker.Options{Swatches: func() []s.Color { return palette }, OnSwatchesChange: func(next []s.Color) { palette = next }})
+	}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	for _, v := range []string{"#112233", "#445566"} {
+		col.Set(s.Hex(v))
+		h.Frame()
+		if err := h.Click("Save current color"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(palette, []s.Color{s.Hex("#112233"), s.Hex("#445566")}) {
+		t.Fatalf("saved palette=%v", palette)
+	}
+}
+
+func TestSwatchSaveUnmount(t *testing.T) {
+	shown := ui.NewSignal(true)
+	state := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#112233"))
+	h := testkit.New(t, func() {
+		ui.Show(shown, func() {
+			colorpicker.ColorPicker(state, col, colorpicker.Options{Swatches: staticSwatches(), MaxSwatches: 1, OnSwatchesChange: func([]s.Color) { shown.Set(false) }})
+		})
+	}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Save current color")
+	if shown.Peek() {
+		t.Fatal("save did not unmount picker")
+	}
+}

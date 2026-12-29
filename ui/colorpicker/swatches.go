@@ -133,9 +133,12 @@ func swatchesStrip(
 			}
 			curSwatches := peekSwatches()
 			f := act.apply(st, colorSig, curSwatches, maxLimit, nativeTheme(tokens.Peek()), onChange, onSwatchesChange)
-			if f != nil {
+			if alive && f != nil {
 				store.pendingFocus = f
 				ui.Flush()
+				if !alive {
+					return
+				}
 				store.applyFocusIfAdopted(peekSwatches(), drag, editableFn, canMutateFn)
 				c.Post(func() {
 					if !alive || store.pendingFocus == nil {

@@ -70,15 +70,26 @@ func (l *swatchLayoutSnapshot) hitTest2D(pt ui.Point) (swatchItemKey, bool) {
 	return l.slots[bestSlot].key, true
 }
 
-func memoizeSwatches(fn func() []s.Color) func() []s.Color {
+func memoizeSwatches(fn func() []s.Color, change func([]s.Color)) (func() []s.Color, func([]s.Color)) {
 	if fn == nil {
-		return func() []s.Color { return nil }
+		return func() []s.Color { return nil }, change
 	}
+	refresh := ui.NewSignal(false)
 	m := ui.NewMemoFunc(func() *[]s.Color {
+		refresh.Get()
 		value := slices.Clone(fn())
 		return &value
 	}, func(a, b *[]s.Color) bool { return slices.Equal(*a, *b) })
-	return func() []s.Color { return *m.Get() }
+	read := func() []s.Color { return *m.Get() }
+	if change == nil {
+		return read, nil
+	}
+	// Plain getters have no reactive dependency. Read back what the host
+	// actually accepted before building the next proposal.
+	return read, func(next []s.Color) {
+		change(next)
+		refresh.Notify()
+	}
 }
 
 type swatchStore struct {

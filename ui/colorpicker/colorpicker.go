@@ -86,7 +86,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	st.ensureSignals()
 
 	readReadOnly := func() bool { return prop.ReadBool(o.ReadOnly) }
-	readSwatches := memoizeSwatches(o.Swatches)
+	readSwatches, onSwatchesChange := memoizeSwatches(o.Swatches, o.OnSwatchesChange)
 	reduced := motion.Reduced()
 
 	popOpen := ui.NewSignal(false)
@@ -564,7 +564,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 							c, st, colSig, tokens, tokenStamp, dirReader,
 							readSwatches, o.MaxSwatches,
 							isDisabled, readReadOnly, reduced,
-							o.OnChange, o.OnSwatchesChange,
+							o.OnChange, onSwatchesChange,
 							bodyEdit, regCancel, func(sig *ui.Signal[bool], open bool) { ctrl.setMenuState(sig, open) },
 						)
 					})
