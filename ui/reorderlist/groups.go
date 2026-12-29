@@ -70,6 +70,7 @@ type GroupOptions struct {
 	// ShowNumbers enables per-group two-digit one-based item ordinals.
 	ShowNumbers bool
 	// CanMove optionally validates whether a candidate cross-group or intra-group move is allowed.
+	// Keep it lightweight and side-effect free.
 	CanMove func(GroupMove) bool
 	// OnToggleCollapse reports user intent to collapse or expand the identified group.
 	OnToggleCollapse func(groupID string, collapsed bool)

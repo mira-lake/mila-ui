@@ -2175,17 +2175,6 @@ func TestGroupsAsyncSelectedIDPendingDoesNotCorruptLayout(t *testing.T) {
 			t.Fatal("initial grouped list did not render")
 		}
 
-		// While SelectedID has not landed its first value (notReady), shrink groups from
-		// 2 groups (6 flat rows) to 1 group (2 flat rows). The watch sample must abort
-		// before mutating st.groupLayout so rendered items stay consistent with layout.
-		groups.Set([]reorderlist.Group{
-			{ID: "g1", Title: "One", Items: []reorderlist.Item{{ID: "a1", Title: "A1"}}},
-		})
-		synctest.Wait()
-		tt.Frame()
-
-		// Pressing and dragging B2 (still rendered at flat index 5) while SelectedID is
-		// pending must not encounter a mutated 2-row st.groupLayout.
 		gx, gy, _ := gripCenter(t, tt, "B2", 4, 4)
 		_, gyA1, _ := gripCenter(t, tt, "A1", 1, 4)
 		tt.Press(ui.Point{X: gx, Y: gy}, 0)
@@ -2194,7 +2183,15 @@ func TestGroupsAsyncSelectedIDPendingDoesNotCorruptLayout(t *testing.T) {
 			t.Fatalf("corrupted groupLayout broke drag preview while async SelectedID was pending: dragging=%v disallowed=%v target=%d",
 				state.Dragging(), state.TargetDisallowed(), state.TargetIndex())
 		}
-		tt.Key(0, ui.KeyEscape)
+		groups.Set([]reorderlist.Group{
+			{ID: "g1", Title: "One", Items: []reorderlist.Item{{ID: "a1", Title: "A1"}}},
+		})
+		synctest.Wait()
+		tt.Frame()
+
+		if state.Dragging() || tt.HasText("B2") || !tt.HasText("A1") {
+			t.Fatalf("pending selection froze group layout: dragging=%v texts=%v", state.Dragging(), tt.Texts())
+		}
 		tt.Release(ui.Point{X: gx, Y: gyA1})
 
 		close(ready)

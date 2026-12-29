@@ -2,6 +2,7 @@ package reorderlist_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -97,4 +98,75 @@ func TestListOffscreenCancelsDragDuringAsyncSelection(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestPendingSelectionDoesNotSuspendDragCancellation(t *testing.T) {
+	for _, change := range []string{"hide", "replace", "disable"} {
+		t.Run(change, func(t *testing.T) {
+			var st reorderlist.State
+			rows := ui.NewSignalFunc([]reorderlist.Item{{ID: "A", Title: "A"}, {ID: "B", Title: "B"}, {ID: "C", Title: "C"}}, nil)
+			var moves []reorderlist.Move
+			h := testkit.New(t, func() {
+				selected, _ := ui.NewAsyncSource[string]()
+				reorderlist.List(&st, rows, reorderlist.Options{SelectedID: selected.Get, OnReorder: func(m reorderlist.Move) { moves = append(moves, m) }})
+			}, testkit.WithSize(420, 300))
+			h.SetLocale("en")
+			h.Press(h.MustAccessByRole(ui.RoleButton, "A, item 1 of 3").Bounds.Center(), 0)
+			p := h.MustAccessByRole(ui.RoleButton, "C, item 3 of 3").Bounds.Center()
+			h.MoveTo(p)
+			if !st.Dragging() || st.TargetIndex() != 2 {
+				t.Fatal("drag did not reach C")
+			}
+			switch change {
+			case "hide":
+				h.SetWindowHidden(true)
+			case "replace":
+				rows.Set([]reorderlist.Item{{ID: "C", Title: "C"}, {ID: "B", Title: "B"}, {ID: "A", Title: "A"}})
+			case "disable":
+				next := slices.Clone(rows.Peek())
+				next[0].Disabled = true
+				rows.Set(next)
+			}
+			h.Frame()
+			held := st.Dragging()
+			h.SetWindowHidden(false)
+			h.Frame()
+			h.Release(p)
+			h.Advance(time.Second)
+			if held || len(moves) != 0 {
+				t.Fatalf("dragging=%t moves=%+v", held, moves)
+			}
+		})
+	}
+}
+
+func TestPendingRowsDoNotSuspendWindowCancellation(t *testing.T) {
+	var st reorderlist.State
+	loading := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		pending, _ := ui.NewAsyncSource[[]reorderlist.Item]()
+		reorderlist.List(&st, func() []reorderlist.Item {
+			if loading.Get() {
+				return pending.Get()
+			}
+			return []reorderlist.Item{{ID: "A", Title: "A"}, {ID: "B", Title: "B"}}
+		}, reorderlist.Options{OnReorder: func(m reorderlist.Move) { t.Errorf("unexpected move %+v", m) }})
+	}, testkit.WithSize(420, 300))
+	h.SetLocale("en")
+	h.Press(h.MustAccessByRole(ui.RoleButton, "A, item 1 of 2").Bounds.Center(), 0)
+	p := h.MustAccessByRole(ui.RoleButton, "B, item 2 of 2").Bounds.Center()
+	h.MoveTo(p)
+	if !st.Dragging() {
+		t.Fatal("missing drag")
+	}
+	loading.Set(true)
+	h.Frame()
+	h.SetWindowHidden(true)
+	h.Frame()
+	if st.Dragging() {
+		t.Error("hidden window retained drag with pending rows")
+	}
+	h.SetWindowHidden(false)
+	h.Frame()
+	h.Release(p)
 }
