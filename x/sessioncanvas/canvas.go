@@ -513,11 +513,9 @@ func (s *State) holdSelection(track, body ui.Element, scroll *ui.ScrollState) fu
 			if list != nil {
 				list.hold()
 			} else {
-				// Native edge scrolling moves the body before ScrollState
-				// publishes its offset at the end of the frame.
-				if body.LayoutBounds().Y > track.LayoutBounds().Y-y+0.01 {
-					return false
-				}
+				// Keep upward edge steps and clamped offsets when the
+				// next layout would otherwise follow growing content.
+				y = min(y, track.LayoutBounds().Y-body.LayoutBounds().Y)
 				scroll.ScrollTo(0, y)
 			}
 			return true

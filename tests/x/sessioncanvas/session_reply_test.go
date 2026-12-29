@@ -449,7 +449,8 @@ func checkReadingIdle(t *testing.T, tt *ui.Tester) {
 	}
 }
 
-func TestSelectionScrollsAtTopEdge(t *testing.T) {
+func startReplySelection(t *testing.T) (*testkit.Harness, *sessioncanvas.State, *ui.Signal[string], ui.Point) {
+	t.Helper()
 	var state sessioncanvas.State
 	state.FollowLatest()
 
@@ -474,12 +475,21 @@ func TestSelectionScrollsAtTopEdge(t *testing.T) {
 		t.Fatalf("setup Y=%v", start)
 	}
 
-	p := b.Center()
+	p := ui.Point{X: b.X + 1, Y: b.Center().Y}
 	h.Press(p, 0)
-	p.X -= 25
+	p.X += 40
 	h.MoveTo(p)
 	h.SettleFrames(2)
+	if !h.FrameRequested() {
+		t.Fatal("drag did not hold the reading position")
+	}
 
+	return h, &state, source, p
+}
+
+func TestSelectionScrollsAtTopEdge(t *testing.T) {
+	h, state, _, p := startReplySelection(t)
+	start := state.Scroll.Y()
 	p.Y = state.ScrollBounds().Y + 1
 	h.MoveTo(p)
 	h.SettleFrames(100)
@@ -492,5 +502,40 @@ func TestSelectionScrollsAtTopEdge(t *testing.T) {
 	if state.Scroll.Y() >= start ||
 		!strings.Contains(h.Clipboard(), "EARLY PARAGRAPH") {
 		t.Fatal("top-edge drag did not reach the early paragraph")
+	}
+}
+
+func TestSelectionHoldsClampedOffsetAfterShrink(t *testing.T) {
+	h, state, source, p := startReplySelection(t)
+	initial := state.Scroll.Y()
+	full := source.Peek()
+	source.Set(strings.TrimSuffix(full, "\n\nlast line"))
+	h.SettleFrames(4)
+	clamped := state.Scroll.Y()
+	if clamped >= initial || !state.AtEnd() {
+		t.Fatalf("shrink did not clamp the viewport: %v -> %v", initial, clamped)
+	}
+	source.Set(full + "\n\nmore")
+	h.SettleFrames(4)
+	h.Release(p)
+	if got := state.Scroll.Y(); !almostEqual(got, clamped, 0.1) || state.AtEnd() {
+		t.Fatalf("growth moved the selection from %v to %v", clamped, got)
+	}
+}
+
+func TestSelectionSlowEdgeScrollDuringGrowth(t *testing.T) {
+	h, state, source, p := startReplySelection(t)
+	start := state.Scroll.Y()
+	// A quarter-DIP step is still inside the native follow threshold.
+	p.Y = state.ScrollBounds().Y + 31.5
+	source.Set(source.Peek() + "\n\nmore")
+	h.MoveTo(p)
+	if got := state.Scroll.Y(); got >= start {
+		t.Errorf("growth overrode the first edge step: %v -> %v", start, got)
+	}
+	h.SettleFrames(8)
+	h.Release(p)
+	if got := state.Scroll.Y(); got >= start || state.Scroll.MaxY() <= start {
+		t.Fatalf("expected upward scrolling during growth: %v -> %v (max %v)", start, got, state.Scroll.MaxY())
 	}
 }
