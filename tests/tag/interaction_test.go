@@ -214,3 +214,41 @@ func TestExplicitToneIsolation(t *testing.T) {
 		t.Fatalf("read fallback %d times", calls)
 	}
 }
+
+func TestTagHeldKeys(t *testing.T) {
+	t.Run("delete", func(t *testing.T) {
+		selected := ui.NewSignalFunc([]string{"search"}, slices.Equal)
+		calls := 0
+		h := testkit.New(t, func() {
+			ui.Shortcut(0, ui.KeyDelete, func() { calls++ })
+			tag.AnimatedTags(selected, sampleAnimatedItems()[:1], tag.AnimatedTagsOptions{})
+		}, testkit.WithReduceMotion(true))
+		h.Key(0, ui.KeyTab)
+		h.KeyPress(0, ui.KeyDelete)
+		h.KeyRepeat(0, ui.KeyDelete)
+		h.KeyRelease(0, ui.KeyDelete)
+		if calls != 0 || len(selected.Peek()) != 0 {
+			t.Fatalf("host calls=%d selected=%v", calls, selected.Peek())
+		}
+		h.Key(0, ui.KeyDelete)
+		if calls != 1 {
+			t.Fatal("fresh Delete on available tag did not reach host")
+		}
+	})
+	t.Run("enter", func(t *testing.T) {
+		checked := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			tag.LinkTag("Docs", "https://example.org", tag.LinkTagOptions{External: true})
+			tag.CheckableTag(checked, "Mark", tag.Options{})
+		})
+		for range 2 {
+			h.Key(0, ui.KeyTab)
+			h.KeyPress(0, ui.KeyEnter)
+			h.KeyRepeat(0, ui.KeyEnter)
+			h.KeyRelease(0, ui.KeyEnter)
+		}
+		if len(h.OpenedURLs()) != 1 || !checked.Peek() {
+			t.Fatalf("opened=%v checked=%v", h.OpenedURLs(), checked.Peek())
+		}
+	})
+}

@@ -396,12 +396,12 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagO
 				obsEnabledRelease = false
 			}
 		})
-		link.OnKey(func(ui.KeyEvent) bool {
+		link.OnKey(func(k ui.KeyEvent) bool {
 			obsEnabledRelease = false
 			if tempBlock.Peek() {
 				tempBlock.Set(false)
 			}
-			return false
+			return repeatEnter(k)
 		})
 
 		bindTagFocusRing(link, tokens)
@@ -568,6 +568,8 @@ func CheckableTag[S ui.StringValue](checked *ui.Signal[bool], label S, o Options
 	return mountCheckableTag(checked, readLabel, o)
 }
 
+func repeatEnter(k ui.KeyEvent) bool { return k.Mods == 0 && k.Key == ui.KeyEnter && k.Repeat }
+
 func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Options) ui.Element {
 	readIcon := func() *ui.SVG { return readSVGOrNil(o.Icon) }
 	readSpin := func() bool { return prop.ReadBool(o.Spin) }
@@ -587,6 +589,7 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 	cb := choiceinput.Checkbox(checked, unavailable).DimDisabled(false).Label(readLabel)
 	tokens := paintutil.ObserveTheme(cb)
 	if writable {
+		cb.OnKey(repeatEnter)
 		consumeBlocked = bindReleaseBlocked(cb, nil)
 		bindTagFocusRing(cb, tokens)
 	} else {
