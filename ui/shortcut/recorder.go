@@ -433,6 +433,7 @@ func (st *recorderController) commit(next Chord, reason ChangeReason, conflict *
 }
 
 // Recorder renders a focusable shortcut recorder control and returns its outer group element.
+// Recorder uses OnKey and OnPressOutside on the returned element for capture.
 // Keep value and state in caller-owned storage across frames; a nil state uses
 // component-local fallback state scoped to the mounted recorder.
 func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) ui.Element {

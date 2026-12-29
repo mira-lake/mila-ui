@@ -104,6 +104,32 @@ func TestRecordingRequiresReadyBindings(t *testing.T) {
 	}
 }
 
+func TestOutsideClickKeepsRecordedKeySuppressed(t *testing.T) {
+	var state shortcut.RecorderState
+	value := ui.NewSignal(shortcut.Chord{})
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.Shortcut(ui.Ctrl, ui.KeyW, func() { calls++ })
+			shortcut.Recorder(value, &state, shortcut.RecorderOptions{})
+			ui.Button("Help").KeepFocus()
+		})
+	})
+	state.Start()
+	h.Frame()
+	h.KeyPress(ui.Ctrl, ui.KeyW)
+	h.MustClick("Help")
+	h.KeyRepeat(ui.Ctrl, ui.KeyW)
+	h.KeyRelease(ui.Ctrl, ui.KeyW)
+	if calls != 0 || value.Peek() != shortcut.NewChord(ui.Ctrl, ui.KeyW) {
+		t.Fatalf("calls=%d value=%v", calls, value.Peek())
+	}
+	h.Key(ui.Ctrl, ui.KeyW)
+	if calls != 1 {
+		t.Fatalf("fresh shortcut calls=%d", calls)
+	}
+}
+
 func TestOutsideClickEndsRecordingWithRetainedFocus(t *testing.T) {
 	var state shortcut.RecorderState
 	value := ui.NewSignal(shortcut.Chord{})

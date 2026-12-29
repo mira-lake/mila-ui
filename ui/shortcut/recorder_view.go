@@ -382,7 +382,6 @@ func renderRecorderView(st *recorderController) {
 			triggerBlocked := bindActionGuard(trigger, isDisabledNow, identityKey)
 			trigger.OnHover(func(in bool) { triggerHovered.Set(in) })
 			endRecording := func() {
-				st.handledKey = ui.KeyUnknown
 				if st.alive && !st.duplicateMount && st.mountedState != nil && st.mountedState.recordingPeek() {
 					st.mountedState.Cancel()
 				}
@@ -397,6 +396,7 @@ func renderRecorderView(st *recorderController) {
 					trigger.Repaint()
 				}
 				if !in {
+					st.handledKey = ui.KeyUnknown
 					endRecording()
 				}
 			})
