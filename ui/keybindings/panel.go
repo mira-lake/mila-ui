@@ -97,8 +97,11 @@ func sameResetTargets(before, after *dataMeta) bool {
 		}
 		next := current.item
 		if prev.ID != next.ID || prev.Custom != next.Custom ||
-			prev.Scope != next.Scope || prev.DefaultScope != next.DefaultScope ||
-			!prev.Chord.Equal(next.Chord) || !prev.Default.Equal(next.Default) {
+			prev.Scope != next.Scope || !prev.Chord.Equal(next.Chord) {
+			return false
+		}
+		// Custom bindings are deleted, so their defaults have no effect.
+		if !prev.Custom && (prev.DefaultScope != next.DefaultScope || !prev.Default.Equal(next.Default)) {
 			return false
 		}
 	}

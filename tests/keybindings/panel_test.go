@@ -1282,3 +1282,21 @@ func TestAddActionsCommitComposingTitle(t *testing.T) {
 		})
 	}
 }
+
+func TestCustomResetIgnoresUnusedDefaults(t *testing.T) {
+	host := newTestHost()
+	defer host.state.Reset()
+	host.items[0].Custom = true
+	host.sync()
+	h := panelHarness(t, host)
+	p := h.MustAccessByRole(ui.RoleButton, "Reset modified").Bounds.Center()
+	h.Press(p, 0)
+	host.items[0].DefaultScope = ""
+	host.items[0].Default = shortcut.Chord{}
+	host.sync()
+	h.Frame()
+	h.Release(p)
+	if host.resetAllCalls != 1 {
+		t.Error("normalization blocked deletion")
+	}
+}
