@@ -302,9 +302,12 @@ func (rv *reviewMount) mount() {
 			Icon: icons.Send,
 		}).Disabled(submitDisMemo.Get).Key("submit").Style(s.AlignSelf(s.End))
 
-		attachGuardedClick(submitBtn, func() bool {
-			return rv.alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly) && !peekBool(rv.busy)
-		}, func() {
+		attachDraftGuardedClick(submitBtn, func() bool {
+			return rv.alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && sourcesReady(func() bool {
+				doc := rv.docMemo.Get()
+				return doc.valid() && st.core.SameDocument(doc.coreDoc()) && !prop.ReadBool(rv.readOnly) && !prop.ReadBool(rv.busy)
+			})
+		}, func() uint64 { return st.resetGen }, func() {
 			if rv.onSubmit == nil {
 				return
 			}

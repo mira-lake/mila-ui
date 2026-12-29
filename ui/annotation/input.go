@@ -165,12 +165,12 @@ func renderSelectionInput(r *readerMount) {
 		return lastOpenGen
 	})
 
-	avail := func() bool { return r.availableNow() }
+	avail := func() bool { return st.draftOwner.Peek() == r.mountID && r.availableNow() }
 	collect := func() { r.collectDraft() }
 	cancel := func() { r.cancelDraft() }
 
 	var curPreedit *overlay.PreeditTracker
-	mount.KeyedUint64(editorKey.Get, func(_ uint64) {
+	mount.KeyedUint64(editorKey.Get, func(gen uint64) {
 		var preedit *overlay.PreeditTracker
 		ui.OnCleanup(func() {
 			if curPreedit == preedit {
@@ -183,6 +183,7 @@ func renderSelectionInput(r *readerMount) {
 		wrap := hub.Wrap(func() {
 			ta = textarea.TextArea(localDraftSig, textarea.Options{
 				Label:       i18n.Live(c, "annotationComment"),
+				ReadOnly:    r.pending.Get,
 				Placeholder: i18n.Live(c, "annotationPlaceholder"),
 				MinLines:    2,
 				MaxLines:    4,
@@ -193,14 +194,23 @@ func renderSelectionInput(r *readerMount) {
 
 		if ta != nil && ta.Valid() {
 			r.editorSlot.Bind(ta.Element)
-			if st.draftGen != r.blockedFocusGen && (st.focusOwner == 0 || st.focusOwner == r.mountID) && st.core.ConsumeFocusInput() {
+			if st.draftOwner.Peek() == r.mountID && r.sourceReady() && st.core.ConsumeFocusInput() {
 				ta.AutoFocus()
 				ta.Focus()
 			}
 			preedit = overlay.TrackPreedit(ta, hub)
 			curPreedit = preedit
 			attachCommentKeys(ta, preedit, collect, cancel, avail)
-			syncLocalStringSignal(localDraftSig, draftSig, func(next string) { st.applyDraft(next) })
+			syncLocalStringSignal(localDraftSig, draftSig, func(next string) {
+				if next == draftSig.Peek() {
+					return
+				}
+				if gen != st.draftGen || st.draftOwner.Peek() != r.mountID || r.pending.Peek() {
+					localDraftSig.Set(draftSig.Peek())
+					return
+				}
+				st.applyDraft(next)
+			})
 		}
 	})
 

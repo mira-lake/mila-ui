@@ -80,7 +80,7 @@ type State struct {
 	noteIndex         map[uint64]int
 	readers           *readerMount
 	noticeVisCount    int
-	focusOwner        uint64
+	draftOwner        *ui.Signal[uint64]
 	popoverDismissGen uint64
 	clickMount        uint64
 	clickPara         string
@@ -498,13 +498,13 @@ func (s *State) Reset(d *Document) {
 	s.draft = ""
 	s.message = ""
 	s.editingMount = 0
-	s.focusOwner = 0
 	s.popoverDismissGen = 0
 	s.clickMount = 0
 	s.clickPara = ""
 	clear(s.selectedScratch[:cap(s.selectedScratch)])
 	s.selectedScratch = s.selectedScratch[:0]
 	s.core.Reset(d.coreDoc())
+	s.chooseDraftOwner(0)
 	s.resetGen++
 	s.draftGen++
 	s.version++
@@ -560,20 +560,20 @@ func (s *State) selectFrom(mountID uint64, d *Document, r Range) error {
 	if s.doc == nil {
 		s.doc = d
 	}
-	s.focusOwner = mountID
 	s.popoverDismissGen = 0
 	s.draft = ""
 	s.draftGen++
 	s.version++
 	s.syncEditorDraft("")
+	s.chooseDraftOwner(mountID)
+	if s.readers != nil && s.draftOwner.Peek() == 0 {
+		s.core.ClearFocusInput()
+	}
 	if s.draftGenSig != nil {
 		s.draftGenSig.Set(s.draftGen)
 	}
 	if s.versionSig != nil {
 		s.versionSig.Set(s.version)
-	}
-	if mountID == 0 && s.readers != nil && !s.hasEligibleFocusReader() {
-		s.core.ClearFocusInput()
 	}
 	return nil
 }
@@ -586,10 +586,10 @@ func (s *State) Cancel() {
 	}
 	wasOpen := s.core.HasOpenSelection()
 	hadDraft := s.draft != ""
-	s.focusOwner = 0
 	s.popoverDismissGen = 0
 	s.draft = ""
 	s.core.Cancel()
+	s.chooseDraftOwner(0)
 	if wasOpen || hadDraft {
 		s.draftGen++
 		s.version++
@@ -630,7 +630,7 @@ func (s *State) Collect() (Note, error) {
 		return Note{}, err
 	}
 	s.noteListVer++
-	s.focusOwner = 0
+	s.chooseDraftOwner(0)
 	s.popoverDismissGen = 0
 	s.draft = ""
 	s.draftGen++
@@ -791,22 +791,49 @@ func (s *State) Feedback(current *Document) (Feedback, error) {
 }
 
 func (s *State) mountReader(r *readerMount) uint64 {
+	if s.draftOwner == nil {
+		s.draftOwner = ui.NewSignal(uint64(0)).OwnedWrite()
+	}
 	s.readerMount++
 	r.nextReader = s.readers
 	s.readers = r
 	return s.readerMount
 }
 
-func (s *State) hasEligibleFocusReader() bool {
-	want := (s.draftGen << 1) | 1
-	for cur := s.readers; cur != nil; cur = cur.nextReader {
-		if cur.alive && cur.availGenMemo != nil && cur.blockedFocusGen != s.draftGen &&
-			(s.focusOwner == 0 || s.focusOwner == cur.mountID) &&
-			ui.Untrack(cur.availGenMemo.Get) == want {
-			return true
+// Keep one input for the draft. A pending owner can display it read-only
+// until another reader is ready, but must not reclaim it on recovery.
+func (s *State) chooseDraftOwner(preferred uint64) {
+	if s.draftOwner == nil {
+		return
+	}
+	var owner, pending uint64
+	if s.core.HasOpenSelection() {
+		for r := s.readers; r != nil; r = r.nextReader {
+			gate := r.gate.Peek()
+			// An initially suspended document has no content to lay out yet.
+			if !r.scope.Valid() {
+				gate.BeforeLayout = true
+			}
+			if !r.alive || !gate.CanAnimate() {
+				continue
+			}
+			if r.sourceReady() {
+				owner = r.mountID
+				if owner == preferred {
+					break
+				}
+			} else if r.mountID == s.draftOwner.Peek() && r.pending.Peek() {
+				pending = r.mountID
+			}
+		}
+		if owner == 0 {
+			if s.draftOwner.Peek() != 0 {
+				s.core.ClearFocusInput()
+			}
+			owner = pending
 		}
 	}
-	return false
+	s.draftOwner.Set(owner)
 }
 
 func (s *State) clearReaderDocument(mountID uint64) {
@@ -832,6 +859,7 @@ func (s *State) unmountReader(r *readerMount) {
 		}
 	}
 	s.clearClick(r.mountID)
+	s.chooseDraftOwner(s.draftOwner.Peek())
 	if s.readers == nil {
 		s.core.UnmountReader()
 		s.bumpVersion()

@@ -174,8 +174,7 @@ type readerMount struct {
 	currentMemo       *ui.Memo[bool]
 	conflictMemo      *ui.Memo[bool]
 	isDiffViewMemo    *ui.Memo[bool]
-	availableMemo     *ui.Memo[bool]
-	availGenMemo      *ui.Memo[uint64]
+	pending           *ui.Signal[bool]
 	hasOpenSelMemo    *ui.Memo[bool]
 	releasePending    bool
 	releasePostGen    uint64
@@ -186,7 +185,6 @@ type readerMount struct {
 	readerSlot        handlepool.Slot
 	editorSlot        handlepool.Slot
 	lastNoticeVis     bool
-	blockedFocusGen   uint64
 	embeddedPress     bool
 	captureDoc        *Document
 	captureDraftGen   uint64
@@ -220,12 +218,25 @@ func (r *readerMount) setNoticeVis(vis bool) {
 	r.st.adjustReaderNoticeVisible(vis)
 }
 
+// A suspended read stops the probe before assignment. Peek alone would
+// return the previous document or permission during that interval.
+func sourcesReady(read func() bool) bool {
+	ready := false
+	pending := ui.Untrack(func() bool {
+		return ui.IsPending(func() { ready = read() })
+	})
+	return ready && !pending
+}
+
+func (r *readerMount) sourceReady() bool {
+	return r.alive && sourcesReady(func() bool {
+		doc := r.docMemo.Get()
+		return doc.valid() && r.st.core.SameDocument(doc.coreDoc()) && !prop.ReadBool(r.readOnly)
+	})
+}
+
 func (r *readerMount) availableNow() bool {
-	if !r.alive {
-		return false
-	}
-	doc := r.docMemo.Peek()
-	return doc.valid() && r.st.core.SameDocument(doc.coreDoc()) && !peekBool(r.readOnly) && !r.disabledNow() && r.gate.Peek().CanAct()
+	return r.sourceReady() && !r.disabledNow() && r.gate.Peek().CanAct()
 }
 
 func (r *readerMount) inCommentInputFocus() bool {
@@ -279,7 +290,7 @@ func (r *readerMount) pickDraftAnchorEntry() draftAnchorEntry {
 }
 
 func (r *readerMount) editorAvailableNow() bool {
-	if !r.availableNow() {
+	if r.st.draftOwner.Peek() != r.mountID || !r.availableNow() {
 		return false
 	}
 	if r.embedded {
@@ -465,9 +476,6 @@ func (r *readerMount) cleanup() {
 	r.readerSlot.Release()
 	r.editorSlot.Release()
 	r.st.unmountReader(r)
-	if r.st.readers == nil && r.blockedFocusGen == r.st.draftGen && r.st.focusOwner == 0 {
-		r.st.core.ClearFocusInput()
-	}
 }
 
 func (r *readerMount) mount() {
@@ -479,6 +487,9 @@ func (r *readerMount) mount() {
 	// bound a previously unbound State or adopted a replacement snapshot,
 	// notify already-mounted subscribers (such as Review) via Post.
 	seededDoc := r.docMemo.Peek()
+	if !seededDoc.valid() && st.readers == nil {
+		st.core.ClearFocusInput()
+	}
 	if st.syncReaderDocument(seededDoc) {
 		r.c.Post(func() {
 			if r.alive {
@@ -490,6 +501,7 @@ func (r *readerMount) mount() {
 	r.versionSig = st.versionSignal()
 	r.locSeqSig = st.locSeqSignal()
 	r.draftGenSig = st.draftGenSignal()
+	r.pending = ui.NewSignal(true).OwnedWrite()
 	r.mountID = st.mountReader(r)
 	r.readerIDs = make(map[uint64]string)
 	if !r.embedded {
@@ -543,53 +555,42 @@ func (r *readerMount) mount() {
 		}
 	})
 
-	r.availableMemo = ui.NewMemo(func() bool {
-		return r.hasDocMemo.Get() && r.currentMemo.Get() && !prop.ReadBool(r.readOnly) && r.gate.Get().CanAnimate()
-	})
 	r.hasOpenSelMemo = ui.NewMemo(func() bool {
 		_ = r.versionSig.Get()
-		return r.st.core.HasOpenSelection()
+		return r.st.core.HasOpenSelection() && st.draftOwner.Get() == r.mountID
 	})
 
-	r.availGenMemo = ui.NewMemo(func() uint64 {
-		gen := r.draftGenSig.Get()
-		var bit uint64
-		if r.availableMemo.Get() {
-			bit = 1
+	refresh := func(pending bool) {
+		r.pending.Set(pending)
+		if pending || !r.availableNow() {
+			r.clearPending()
+			r.editorSlot.CancelFocus()
 		}
-		return (gen << 1) | bit
-	})
-
-	// Track per-reader availability so unavailable siblings never clear focus
-	// for an available reader, while returning later restores the draft without
-	// stealing focus from host controls.
-	availWatchInit := false
-	readers.WatchUint64(r.availGenMemo.Get, func(v, _ uint64) {
-		if !r.alive {
-			return
-		}
-		wasInit := availWatchInit
-		availWatchInit = true
-		if v&1 != 0 {
-			if wasInit && r.blockedFocusGen == r.st.draftGen && !r.st.hasEligibleFocusReader() {
-				r.st.core.ClearFocusInput()
+		st.chooseDraftOwner(st.draftOwner.Peek())
+	}
+	var suspended bool
+	readers.WatchFunc(func() bool {
+		_ = r.versionSig.Get()
+		_ = r.gate.Get()
+		// A first load suspends the watcher itself. Retire the old
+		// permission unless a successful read has already superseded it.
+		suspended = true
+		defer func() {
+			if suspended {
+				r.c.Post(func() {
+					if r.alive && suspended {
+						refresh(true)
+					}
+				})
 			}
-			return
-		}
-		r.clearPending()
-		r.editorSlot.CancelFocus()
-		gen := v >> 1
-		r.blockedFocusGen = gen
-		if r.st.focusOwner == r.mountID || (wasInit && !r.st.hasEligibleFocusReader()) {
-			r.st.core.ClearFocusInput()
-			return
-		}
-		r.c.Post(func() {
-			if r.alive && r.st.draftGen == gen && !r.st.hasEligibleFocusReader() {
-				r.st.core.ClearFocusInput()
-			}
+		}()
+		pending := ui.IsPending(func() {
+			r.docMemo.Get()
+			prop.ReadBool(r.readOnly)
 		})
-	})
+		suspended = false
+		return pending
+	}, func(pending, _ bool) { refresh(pending) }, nil)
 
 	ui.Show(r.hasDocMemo, func() { r.renderContent() })
 }
@@ -630,7 +631,7 @@ func (r *readerMount) renderContent() {
 			}
 			return r.captureSelection()
 		}
-		if r.st.core.HasOpenSelection() {
+		if r.st.draftOwner.Peek() == r.mountID && r.st.core.HasOpenSelection() {
 			if k.Key == ui.KeyTab && k.Mods == 0 && ui.Untrack(r.scope.Focused) {
 				return r.enterInput()
 			}
@@ -720,10 +721,7 @@ func (r *readerMount) renderContent() {
 
 		if r.embedded {
 			// Embedded selection input stays in flow below paragraphs.
-			showEmbedded := ui.NewMemo(func() bool {
-				return r.availableMemo.Get() && r.hasOpenSelMemo.Get()
-			})
-			ui.Show(showEmbedded, func() {
+			ui.Show(r.hasOpenSelMemo, func() {
 				col := ui.Column().
 					Key("comment").
 					Unselectable().
@@ -765,9 +763,7 @@ func (r *readerMount) renderContent() {
 			}
 			return r.pickDraftAnchorEntry().el
 		})
-		floatingOpenMemo := ui.NewMemo(func() bool {
-			return r.availableMemo.Get() && r.hasOpenSelMemo.Get()
-		})
+		floatingOpenMemo := r.hasOpenSelMemo
 		popOpenSig := ui.NewSignal(floatingOpenMemo.Peek())
 		ui.Watch(floatingOpenMemo.Get, func(want, _ bool) {
 			if r.alive && popOpenSig.Peek() != want {
@@ -791,7 +787,7 @@ func (r *readerMount) renderContent() {
 					return s.Width(w)
 				}))
 				panel.OnKey(func(k ui.KeyEvent) bool {
-					if k.Key == ui.KeyEscape && k.Mods == 0 && r.availableNow() && r.st.core.HasOpenSelection() {
+					if k.Key == ui.KeyEscape && k.Mods == 0 && r.editorAvailableNow() && r.st.core.HasOpenSelection() {
 						r.st.Cancel()
 						r.readerSlot.Focus()
 						return true
@@ -800,7 +796,7 @@ func (r *readerMount) renderContent() {
 				})
 			},
 			OnDismiss: func() {
-				if r.availableNow() && r.editorAvailableNow() && r.st.core.HasOpenSelection() {
+				if r.editorAvailableNow() && r.hasOpenSelMemo.Peek() {
 					beforeGen := r.st.draftGen
 					r.st.Cancel()
 					if r.st.draftGen == beforeGen+1 {
