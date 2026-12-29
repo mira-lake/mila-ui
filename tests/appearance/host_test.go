@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/appearance"
@@ -33,5 +34,24 @@ func TestResetPreservesHostTint(t *testing.T) {
 				t.Fatalf("mode %v, tint %+v", val.Theme.Mode, val.Theme.Tint)
 			}
 		})
+	}
+}
+
+func TestResetDraftsBetweenMounts(t *testing.T) {
+	st := appearance.NewSettingsState()
+	initial := st.CustomAccent.Peek()
+	show := ui.NewSignal(true)
+	model := ui.NewSignal(appearance.SettingsValue{})
+	h := testkit.New(t, func() {
+		ui.Show(show, func() { appearance.SettingsPanel(st, model, appearance.SettingsOptions{HidePreview: true}) })
+	})
+	st.CustomAccent.Set(s.RGB(12, 34, 56))
+	show.Set(false)
+	h.Frame()
+	st.ResetDrafts()
+	show.Set(true)
+	h.Frame()
+	if got := st.CustomAccent.Peek(); got != initial {
+		t.Fatalf("retained draft %v, want %v", got, initial)
 	}
 }

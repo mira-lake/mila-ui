@@ -176,6 +176,8 @@ func (st *SettingsState) init() {
 // or committed values. Call it in the host's reset handler.
 func (st *SettingsState) ResetDrafts() {
 	if st != nil && st.reset != nil {
+		// The picker may be unmounted when the host resets drafts.
+		st.CustomAccent.Set(curatedAccentSeeds[0].color)
 		st.reset.Set(st.reset.Peek() + 1)
 	}
 }
