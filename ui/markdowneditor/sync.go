@@ -84,12 +84,9 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 	// Each document mutation can synchronously load another draft.
 	doc, buf, generation := s.doc, s.sourceState.Buffer, s.generation
 	mode := normalizeMode(s.mode)
-	var bufVer uint64
-	if buf != nil {
-		bufVer = buf.Version()
-	}
+	key := sourceIdentity(buf)
 	current := func() bool {
-		return s.generation == generation && s.doc == doc && normalizeMode(s.mode) == mode && s.sourceState.Buffer == buf && (buf == nil || buf.Version() == bufVer)
+		return s.generation == generation && s.doc == doc && normalizeMode(s.mode) == mode && sourceIdentity(s.sourceState.Buffer) == key
 	}
 	doc.IdentifyParagraphs(func() string { return ids.next() })
 	if !current() {
@@ -120,7 +117,7 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 		// a host write, never as the parsed snapshot of the original bytes.
 		s.richSnapshotText = parsed
 		s.syncedRichVer = wantVer
-		s.syncedSourceBuf, s.syncedSourceVer = buf, bufVer
+		s.syncedSource = key
 		s.flushPendingDocInSource()
 		return false
 	}
@@ -150,14 +147,27 @@ func (s *State) loadSourceWithBaseline(raw, saved string) {
 	}
 	buf.SetLanguage(editor.LanguageNamed("markdown"))
 	s.sourceState.Buffer = buf
-	s.sourceSnapshotBuf = buf
+	s.sourceSnapshot = sourceIdentity(buf)
 	s.sourceSnapshotRaw = raw
-	s.sourceSnapshotVer = buf.Version()
-	s.lastSourceVersion = s.sourceSnapshotVer
-	s.cachedSourceBuf = nil
-	s.cachedSourceVer = 0
+	s.lastSourceVersion = s.sourceSnapshot.version
+	s.cachedSource = sourceKey{}
 	s.cachedSourceMD = ""
 	s.sourceLoaded = true
+}
+
+// Converting line endings changes serialized bytes without a version bump.
+type sourceKey struct {
+	buf     *editor.Buffer
+	version uint64
+	ending  string
+	mixed   bool
+}
+
+func sourceIdentity(buf *editor.Buffer) sourceKey {
+	if buf == nil {
+		return sourceKey{}
+	}
+	return sourceKey{buf, buf.Version(), buf.LineEnding(), buf.MixedLineEndings()}
 }
 
 func (s *State) sourceMarkdown() string {
@@ -165,11 +175,11 @@ func (s *State) sourceMarkdown() string {
 		return s.raw
 	}
 	buf := s.sourceState.Buffer
-	ver := buf.Version()
-	if buf == s.sourceSnapshotBuf && ver == s.sourceSnapshotVer {
+	key := sourceIdentity(buf)
+	if key == s.sourceSnapshot {
 		return s.sourceSnapshotRaw
 	}
-	if s.cachedSourceBuf == buf && s.cachedSourceVer == ver {
+	if s.cachedSource == key {
 		return s.cachedSourceMD
 	}
 	// String normalizes newlines. WriteTo preserves each line ending,
@@ -178,8 +188,7 @@ func (s *State) sourceMarkdown() string {
 	b.Grow(buf.Len())
 	_, _ = buf.WriteTo(&b)
 	md := b.String()
-	s.cachedSourceBuf = buf
-	s.cachedSourceVer = ver
+	s.cachedSource = key
 	s.cachedSourceMD = md
 	return md
 }
@@ -281,7 +290,7 @@ func (s *State) flushPendingDocInSource() {
 		return
 	}
 	// A retained document is stale once source editing has moved on.
-	if buf := s.sourceState.Buffer; buf == nil || buf != s.syncedSourceBuf || buf.Version() != s.syncedSourceVer {
+	if buf := s.sourceState.Buffer; buf == nil || sourceIdentity(buf) != s.syncedSource {
 		return
 	}
 	cur := s.exportRichMarkdown()
@@ -297,7 +306,7 @@ func (s *State) flushPendingDocInSource() {
 }
 
 func (s *State) isSourceModified() bool {
-	return s.sourceLoaded && s.sourceState.Buffer != nil && (s.sourceState.Buffer != s.sourceSnapshotBuf || s.sourceState.Buffer.Version() != s.sourceSnapshotVer)
+	return s.sourceLoaded && s.sourceState.Buffer != nil && sourceIdentity(s.sourceState.Buffer) != s.sourceSnapshot
 }
 
 func (s *State) activeVersion(mode Mode) uint64 {

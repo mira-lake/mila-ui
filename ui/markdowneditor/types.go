@@ -175,14 +175,11 @@ type State struct {
 	sourceState       editor.State
 	sourcePrefsInited bool
 	sourceLoaded      bool
-	sourceSnapshotBuf *editor.Buffer
+	sourceSnapshot    sourceKey
 	sourceSnapshotRaw string
-	sourceSnapshotVer uint64
 	lastSourceVersion uint64
-	syncedSourceBuf   *editor.Buffer
-	syncedSourceVer   uint64
-	cachedSourceBuf   *editor.Buffer
-	cachedSourceVer   uint64
+	syncedSource      sourceKey
+	cachedSource      sourceKey
 	cachedSourceMD    string
 
 	report               mdroundtrip.Report

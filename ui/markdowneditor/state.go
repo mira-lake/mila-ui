@@ -37,7 +37,7 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.richSnapshotText = richtext.Text{}
 	s.richSnapshotRaw = ""
 	s.sourceSnapshotRaw = ""
-	s.sourceSnapshotBuf = nil
+	s.sourceSnapshot = sourceKey{}
 	s.raw = raw
 	fm, body := mdroundtrip.SplitFrontmatter(raw)
 	s.frontmatter = fm
@@ -46,12 +46,10 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.reportBuf, s.countsBuf = nil, nil
 	s.lossyNoticeDismissed = false
 	s.syncedRichVer = 0
-	s.syncedSourceBuf = nil
-	s.syncedSourceVer = 0
+	s.syncedSource = sourceKey{}
 	s.cachedRichVer = 0
 	s.cachedRichMD = ""
-	s.cachedSourceBuf = nil
-	s.cachedSourceVer = 0
+	s.cachedSource = sourceKey{}
 	s.cachedSourceMD = ""
 
 	if normalizeMode(s.mode) == ModeSource {
@@ -221,10 +219,9 @@ func (s *State) SetMode(mode Mode) {
 		if generation != s.generation || s.mode != ModeSource {
 			return
 		}
-		s.sourceSnapshotBuf = s.sourceState.Buffer
 		s.sourceSnapshotRaw = s.sourceMarkdown()
-		s.sourceSnapshotVer = s.sourceState.Buffer.Version()
-		s.lastSourceVersion = s.sourceSnapshotVer
+		s.sourceSnapshot = sourceIdentity(s.sourceState.Buffer)
+		s.lastSourceVersion = s.sourceSnapshot.version
 	}
 	s.mode = target
 	s.reportValid = false
@@ -234,8 +231,7 @@ func (s *State) SetMode(mode Mode) {
 
 func (s *State) recordSync() {
 	s.syncedRichVer = s.doc.Version()
-	s.syncedSourceBuf = s.sourceState.Buffer
-	s.syncedSourceVer = s.sourceState.Buffer.Version()
+	s.syncedSource = sourceIdentity(s.sourceState.Buffer)
 }
 
 // FormattingOpen reports whether the inline formatting toolbar controls are
@@ -472,7 +468,7 @@ func (s *State) Document() *richtext.Document {
 			break
 		}
 		buf := s.sourceState.Buffer
-		if s.richLoaded && buf == s.syncedSourceBuf && buf.Version() == s.syncedSourceVer {
+		if s.richLoaded && sourceIdentity(buf) == s.syncedSource {
 			break
 		}
 		// A listener may edit the source on every parse. Finish on an

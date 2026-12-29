@@ -81,3 +81,28 @@ func TestShiftedRepeatedLineEndings(t *testing.T) {
 		})
 	}
 }
+
+func TestSourceConversionBeforeSave(t *testing.T) {
+	for _, edited := range []bool{false, true} {
+		var state markdowneditor.State
+		state.SetMarkdown("a\r\nb\r\nc\n")
+		state.SetMode(markdowneditor.ModeSource)
+		if edited {
+			state.SourceState().Insert("X")
+		}
+		before := state.Markdown()
+		state.SourceState().Buffer.SetLineEnding("\r\n")
+		want := before[:len(before)-1] + "\r\n"
+		if got := state.Markdown(); got != want {
+			t.Errorf("converted text %q, want %q", got, want)
+		}
+		state.MarkSavedAs(before)
+		if !state.Dirty() || !state.SourceState().Buffer.Modified() {
+			t.Error("conversion was never saved")
+		}
+		state.SetMode(markdowneditor.ModeRich)
+		if got := state.Markdown(); got != want {
+			t.Errorf("after mode switch %q", got)
+		}
+	}
+}
