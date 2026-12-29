@@ -26,7 +26,7 @@ func TestSegmentedTrackFollowsSettingsCard(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).Children(func() {
 			page = control(false)
 			settings.Section(settings.SectionOptions{Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
-				sc.Row(settings.RowOptions{Title: prop.Str("Flat")}, func() { flat = control(true) })
+				sc.Row(settings.RowOptions{Title: prop.Str("Flat")}, func() { flat = control(false) })
 			})
 			settings.Section(settings.SectionOptions{Tone: tone.Get}, func(sc *settings.Scope) {
 				sc.Row(settings.RowOptions{Title: prop.Str("Grouped")}, func() {
@@ -66,7 +66,7 @@ func TestSegmentedTrackFollowsSettingsCard(t *testing.T) {
 			t.Fatalf("%s page: track %v face %v", opts.Mode, defaultTrack, defaultFace)
 		}
 		canvas, flatTrack, _ := sample(flat)
-		if opts.Mode != theme.AppearanceBlack && theme.RelativeLuminance(flatTrack) >= theme.RelativeLuminance(canvas) {
+		if flatTrack != defaultTrack || canvas != tok.Surface.Canvas {
 			t.Errorf("%s flat track %v on %v", opts.Mode, flatTrack, canvas)
 		}
 		var neutralTrack s.Color

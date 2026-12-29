@@ -8,7 +8,7 @@ Single-choice segmented control built on native radio semantics with animated se
 
 ## Use / Do Not Use
 
-- Use `segmented.Segmented` for 2–5 mutually exclusive, always-visible mode or view switches (`Day` / `Week` / `Month`, `List` / `Grid`, compact density/size modes). Set `Options.Recessed` when the default track blends into a card.
+- Use `segmented.Segmented` for 2–5 mutually exclusive, always-visible mode or view switches (`Day` / `Week` / `Month`, `List` / `Grid`, compact density/size modes). Set `Options.Recessed` on cards matching the default track (`theme.SurfaceTokens.Base`). Leave it off on `theme.SurfaceTokens.Canvas` and flat settings rows. Pure black keeps its standard track.
 - Use `segmented.StyleChoice` when applying the same segmented face styling to custom native `SegmentedBase` or `TabsBase` choices.
 - Do not use `ui/segmented` for long or searchable option lists ([picker.md](picker.md)), rich descriptions ([radio-cards.md](radio-cards.md)), or independent boolean toggles (`ui/toggle`).
 - Do not omit `SegmentOption.Label` when `Options.IconOnly: true`; labels remain mandatory for tooltips and screen-reader accessibility.

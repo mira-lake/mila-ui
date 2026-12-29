@@ -348,7 +348,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 						}
 					}, segmented.Options{
 						Label: browserLabel("settingsDemoNotify"),
-						Size:  button.Small, Recessed: true,
+						Size:  button.Small, Recessed: surf == settings.SurfaceGrouped,
 					}).Key("seg")
 				}).Key("notify")
 
