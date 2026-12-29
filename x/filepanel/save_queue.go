@@ -123,7 +123,8 @@ func (q *saveSession) external(doc *Document) bool {
 }
 
 func (q *saveSession) adopt(doc *Document) {
-	q.base, q.owned, q.conflict = doc.Revision, nil, nil
+	// A watcher can publish an earlier save even after a newer external load.
+	q.base, q.conflict = doc.Revision, nil
 	q.buffer, q.markdown = nil, nil
 	q.reload, q.failed = true, false
 }
@@ -187,6 +188,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 	if q.reload {
 		q.reload = false
 		*synced = docSyncKey{}
+		p.lastAutoSave = false
 		p.cancelAutoSave()
 		return
 	}

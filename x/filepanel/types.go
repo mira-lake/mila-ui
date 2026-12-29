@@ -414,14 +414,23 @@ func (s *State) retireRoot() {
 	if s == nil {
 		return
 	}
-	s.rootGeneration++
-	s.discardPreedit()
-	s.save.clearEffects()
+	s.releasePanel()
+	s.discardSessions()
+}
+
+func (s *State) discardSessions() {
 	for _, q := range s.save.paths {
 		s.save.retire(q)
 	}
 	s.save.queue, s.save.paths = nil, nil
 	s.save.releaseDetached()
+}
+
+func (s *State) releasePanel() {
+	s.rootGeneration++
+	s.discardPreedit()
+	s.save.clearEffects()
+	s.save.lastAutoSave = false
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
 	s.pendingPreview = ""
@@ -464,6 +473,7 @@ func (s *State) Reset() {
 	s.save.begin()
 	defer s.save.end()
 	s.detach()
+	s.discardSessions()
 	// Keep a confirmed buffer readable to the host until the next sync.
 	if s.save.gate == nil || s.HasUnsavedChanges(s.lastDocPath) {
 		syncFilesDocument(s, "", nil, KindAuto, false)
@@ -475,11 +485,18 @@ func (s *State) Reset() {
 	s.PreviewPath = ""
 }
 
-// Ordinary unmount preserves the active editor and reveal identity.
+// Ordinary unmount preserves both the active editor and parked drafts.
 func (s *State) detach() {
 	s.save.begin()
 	defer s.save.end()
-	s.retireRoot()
+	s.releasePanel()
+	// A receipt can still confirm the submitted text, but the old host
+	// must not receive another write after unmount.
+	for _, q := range s.save.paths {
+		if q.flight != nil {
+			q.flight.queued = false
+		}
+	}
 	s.rootHandle = ui.Element{}
 	s.viewerHandle = ui.Element{}
 	s.dockedTreeHandle = ui.Element{}
