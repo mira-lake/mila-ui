@@ -331,7 +331,9 @@ func configureDiffAnnotations(
 		if note.EndLine > note.Line {
 			anchorLine = note.EndLine - 1
 		}
-		key := keyutil.SafeKey(fmt.Sprintf("note-%d-", item.Index), note.ID)
+		// MyGo retains the mounted card and its actions for the life of the key.
+		key := keyutil.HashKey(fmt.Sprintf("note-%d-%d-%d-", item.Index, note.Line, note.EndLine),
+			file.Revision, note.Revision, note.ID, note.Body)
 		if savedByKey == nil {
 			savedByKey = make(map[string]ReviewNote)
 		}
