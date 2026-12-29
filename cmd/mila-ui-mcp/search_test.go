@@ -172,6 +172,7 @@ func TestSearchExampleIdentifiers(t *testing.T) {
 	families := catalogref.NewFamilyPackageIndex()
 	families.AddPackage("ui/sample", "sample")
 	packages := publicPackages{
+		byName:   map[string]string{"sample": "ui/sample"},
 		byPath:   map[string]publicPackage{"ui/sample": {name: "sample", doc: "Sample", symbols: map[string]string{"layout": "Layout"}}},
 		families: families,
 	}

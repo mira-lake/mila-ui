@@ -105,37 +105,41 @@ type controlCall struct {
 	render    bool
 }
 
+func (packages publicPackages) qualifier(sel *ast.SelectorExpr, imports map[string]string, fragment bool) string {
+	id, ok := sel.X.(*ast.Ident)
+	if !ok || id.Obj != nil {
+		return ""
+	}
+	full, imported := imports[id.Name]
+	if !imported && fragment {
+		return packages.byName[id.Name]
+	}
+	pkg, local := strings.CutPrefix(full, modulePath+"/")
+	if !local {
+		return ""
+	}
+	return pkg
+}
+
 func (packages publicPackages) publicCall(call *ast.CallExpr, imports map[string]string, fragment bool) (controlCall, bool) {
 	sel, ok := catalogref.GenericBase(call.Fun).(*ast.SelectorExpr)
 	if !ok {
 		return controlCall{}, false
 	}
-	id, ok := sel.X.(*ast.Ident)
-	if !ok || id.Obj != nil {
-		return controlCall{}, false
-	}
-	full, imported := imports[id.Name]
-	pkg, local := strings.CutPrefix(full, modulePath+"/")
-	switch {
-	case !imported && fragment:
-		pkg = packages.byName[id.Name]
-	case !local:
-		return controlCall{}, false
-	}
+	pkg := packages.qualifier(sel, imports, fragment)
 	name := sel.Sel.Name
 	render, exists := packages.byPath[pkg].functions[name]
 	return controlCall{pkg, name, render}, exists
 }
 
 type usageExample struct {
-	code        string
-	packages    []string
-	identifiers []string
+	code    string
+	symbols map[string][]string
 }
 
 // Gallery publishes both complete programs and fragments with caller-owned
 // state. Parse them as Go so selectors inside strings and comments stay inert.
-func (packages publicPackages) exampleCalls(code string) (calls []controlCall, roots, identifiers []string, parsed bool) {
+func (packages publicPackages) exampleCalls(code string) (calls []controlCall, roots []string, symbols map[string][]string, parsed bool) {
 	parse := func(src string) (*ast.File, error) {
 		return parser.ParseFile(token.NewFileSet(), "", src, 0)
 	}
@@ -169,9 +173,33 @@ func (packages publicPackages) exampleCalls(code string) (calls []controlCall, r
 		return nil, nil, nil, false
 	}
 	imports := packages.sourceImports(file)
+	symbols = map[string][]string{}
+	add := func(pkg, name string) {
+		term := strings.ToLower(name)
+		if packages.byPath[pkg].symbols[term] == name {
+			symbols[pkg] = append(symbols[pkg], term)
+		}
+	}
 	ast.Inspect(file, func(node ast.Node) bool {
-		if id, ok := node.(*ast.Ident); ok && id.IsExported() {
-			identifiers = append(identifiers, id.Name)
+		switch x := node.(type) {
+		case *ast.SelectorExpr:
+			if pkg := packages.qualifier(x, imports, fragment); pkg != "" {
+				add(pkg, x.Sel.Name)
+			}
+		case *ast.CompositeLit:
+			// A keyed field belongs to its literal's type, even inside another control.
+			sel, ok := catalogref.GenericBase(x.Type).(*ast.SelectorExpr)
+			if !ok || !strings.HasSuffix(sel.Sel.Name, "Options") {
+				break
+			}
+			pkg := packages.qualifier(sel, imports, fragment)
+			for _, elt := range x.Elts {
+				if pair, ok := elt.(*ast.KeyValueExpr); ok {
+					if id, ok := pair.Key.(*ast.Ident); ok {
+						add(pkg, id.Name)
+					}
+				}
+			}
 		}
 		if call, ok := node.(*ast.CallExpr); ok {
 			if ctl, exists := packages.publicCall(call, imports, fragment); exists {
@@ -180,7 +208,7 @@ func (packages publicPackages) exampleCalls(code string) (calls []controlCall, r
 		}
 		return true
 	})
-	return calls, roots, identifiers, true
+	return calls, roots, symbols, true
 }
 
 // For forms without copied code, follow named render functions from the
@@ -235,19 +263,19 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 	if exists && fragments == nil {
 		f.assetStatus = "unreadable"
 	}
+	usedPackages := map[string]bool{}
 	var calls []controlCall
 	var roots []string
 	for _, code := range fragments {
-		used, direct, identifiers, parsed := packages.exampleCalls(code)
+		used, direct, symbols, parsed := packages.exampleCalls(code)
 		if !parsed || strings.TrimSpace(code) == "" {
 			f.assetStatus = "unreadable"
 			continue
 		}
-		paths := map[string]bool{}
-		for _, call := range used {
-			paths[call.pkg] = true
+		for pkg := range symbols {
+			usedPackages[pkg] = true
 		}
-		f.examples = append(f.examples, usageExample{code: code, packages: sortedKeys(paths), identifiers: identifiers})
+		f.examples = append(f.examples, usageExample{code: code, symbols: symbols})
 		calls = append(calls, used...)
 		roots = append(roots, direct...)
 	}
@@ -255,7 +283,6 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 		calls = g.renderCalls(row, packages)
 	}
 	rendered, controls := map[string]bool{}, map[string]bool{}
-	usedPackages := map[string]bool{}
 	for _, call := range calls {
 		usedPackages[call.pkg] = true
 		if !call.render {

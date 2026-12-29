@@ -144,7 +144,7 @@ func (c componentCatalog) packageExample(pkg, overview string) componentExample 
 					}
 				}
 				for _, example := range f.examples {
-					if tier == topic && len(example.packages) != 0 || tier != topic && !slices.Contains(example.packages, pkg) {
+					if tier == topic && len(example.symbols) != 0 || tier != topic && len(example.symbols[pkg]) == 0 {
 						continue
 					}
 					if slices.Contains(result.Examples, example.code) {

@@ -50,6 +50,15 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 		}
 		terms = unique
 	}
+	var qualifier string
+	if len(terms) > 1 {
+		for _, term := range terms {
+			if catalog.packages.exists(term) {
+				qualifier = term
+				break
+			}
+		}
+	}
 	type match struct {
 		score int
 		form  *form
@@ -64,6 +73,10 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 			columns := searchFields{
 				fields: f.searchCols, aliases: catalog.aliases[f.Code],
 				symbols: catalog.packages.byPath[f.Package].symbols, examples: f.examples,
+				qualifier: qualifier, usedPackages: f.usedPackages,
+			}
+			if qualifier != "" {
+				columns.symbols = catalog.packages.byPath[qualifier].symbols
 			}
 			if len(references) == 0 {
 				columns.guide = catalog.guides.bySlug[f.Guide].searchText
@@ -112,9 +125,15 @@ type searchFields struct {
 	guide           string
 	symbols         map[string]string
 	examples        []usageExample
+	qualifier       string
+	usedPackages    []string
 }
 
 func (c searchFields) termScore(term string) int {
+	// For a package-qualified capability, a composition is as relevant as a primary form.
+	if term == c.qualifier && slices.Contains(c.usedPackages, term) {
+		return 100 - 6*8 // Same weight as the package column.
+	}
 	for i, field := range c.fields {
 		if strings.Contains(field, term) {
 			return max(1, 100-i*8)
@@ -128,12 +147,14 @@ func (c searchFields) termScore(term string) int {
 
 func (c searchFields) capabilityScore(term string) int {
 	// Prefer forms that actually use a public symbol over its package siblings.
-	if symbol := c.symbols[term]; symbol != "" {
-		for _, ex := range c.examples {
-			if slices.Contains(ex.identifiers, symbol) {
+	for _, ex := range c.examples {
+		for pkg, symbols := range ex.symbols {
+			if (c.qualifier == "" || c.qualifier == pkg) && slices.Contains(symbols, term) {
 				return 16
 			}
 		}
+	}
+	if c.symbols[term] != "" {
 		return 4
 	}
 	if strings.Contains(c.guide, term) {

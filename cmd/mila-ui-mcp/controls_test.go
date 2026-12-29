@@ -278,3 +278,32 @@ func TestRenderFunctionShadowedByLocal(t *testing.T) {
 		}
 	}
 }
+
+func TestGalleryUsage(t *testing.T) {
+	c := sharedCheckoutCatalog(t)
+	for code, pkg := range map[string]string{"markdownreader-10": "ui/markdown", "markdownreader-12": "ui/markdown", "dropzone-02": "ui/dropzone", "annotation-06": "ui/annotation"} {
+		if got := c.byCode[code].Package; got != pkg {
+			t.Errorf("%s package %q, want %s", code, got, pkg)
+		}
+	}
+	for _, tc := range []struct {
+		query, code string
+		limit       int
+	}{
+		{"ui/recorder Quiet", "Recorder-03", 1},
+		{"CompactAt ui/dropzone", "Dropzone-02", 1},
+		{"TrackHeadings ui/markdown", "TableOfContents-01", 2},
+		{"TrackHeadings ui/markdown", "MarkdownReader-12", 2},
+	} {
+		hits := c.search(searchArguments{Query: tc.query, Limit: tc.limit})
+		if !slices.ContainsFunc(hits, func(f form) bool { return f.Code == tc.code }) {
+			t.Errorf("%s misses %s in first %d", tc.query, tc.code, tc.limit)
+		}
+	}
+	for pkg, code := range map[string]string{"ui/status": "Stepper-01", "x/modelpicker": "Composer-04", "ui/hovercard": "Sidebar-11", "ui/shortcut": "Keybindings-01"} {
+		ex, err := c.example(pkg)
+		if err != nil || !slices.ContainsFunc(ex.Sources, func(loc sourceLocation) bool { return loc.Symbol == code }) {
+			t.Errorf("%s missing %s: %v %v", pkg, code, ex.Sources, err)
+		}
+	}
+}
