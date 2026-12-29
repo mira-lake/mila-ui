@@ -4,67 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart03(code string) (string, string, bool) {
 	switch code {
-	case "Button-06":
-		return `// Text menu button
-{
-	parts := button.MenuButton(model.ActionsOpen, "Actions", button.Options{})
-	parts.Popup(func(panel ui.Element) {
-		menu.StyleMenuPanel(panel)
-		for _, action := range []struct {
-			label string
-			run   func()
-		}{
-			{"Copy link", copyLink},
-			{"Rename", rename},
-			{"Archive", archive},
-		} {
-			menu.StyleMenuItem(parts.Item()).Label(action.label).
-				Children(func() { ui.Text(action.label) }).OnClick(action.run)
-		}
-	})
-}
-
-// Icon-only menu button
-{
-	parts := button.MenuButton(model.MoreOpen, "More actions", button.Options{
-		Icon:  icons.Ellipsis,
-		Style: button.Style{IconOnly: true},
-	})
-	parts.Popup(func(panel ui.Element) {
-		menu.StyleMenuPanel(panel)
-		for _, action := range []struct {
-			label string
-			run   func()
-		}{
-			{"Copy link", copyLink},
-			{"Rename", rename},
-			{"Archive", archive},
-		} {
-			menu.StyleMenuItem(parts.Item()).Label(action.label).
-				Children(func() { ui.Text(action.label) }).OnClick(action.run)
-		}
-	})
-}`, "examples/button/menus.go", true
-	case "Button-07":
-		return `// Initialize exportOpen with ui.NewSignal(false) on the owning model.
-action, parts := button.SplitButton(exportOpen, "Export", button.SplitOptions{
-	Button:    button.Options{Icon: icons.Download},
-	MenuLabel: prop.Str("More export options"),
-})
-action.OnClick(exportDefault)
-parts.Popup(func(panel ui.Element) {
-	menu.StyleMenuPanel(panel)
-	for _, item := range []struct {
-		label string
-		run   func()
-	}{
-		{"Export Markdown", exportMarkdown},
-		{"Export JSON", exportJSON},
-	} {
-		menu.StyleMenuItem(parts.Item()).Label(item.label).
-			Children(func() { ui.Text(item.label) }).OnClick(item.run)
-	}
-}, ui.Placement{Side: ui.SideBottom, Align: style.End})`, "examples/button/menus.go", true
 	case "Button-08":
 		return `c := ui.Current()
 tokens := theme.TokensOf()
@@ -508,11 +447,13 @@ items := func() []checklist.Item {
 	out := make([]checklist.Item, len(steps))
 	for i, step := range steps {
 		out[i] = checklist.Item{
-			ID:          step.ID,
-			Title:       step.Title,
-			Detail:      step.Detail,
-			State:       step.State,
-			ActionLabel: "View",
+			ID:     step.ID,
+			Title:  step.Title,
+			Detail: step.Detail,
+			State:  step.State,
+		}
+		if !step.Disabled {
+			out[i].ActionLabel = "View"
 		}
 	}
 	return out
@@ -881,6 +822,35 @@ ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Childr
 		view.Refresh()
 	})
 })`, "examples/codeeditor/workflows.go", true
+	case "CodeInput-01":
+		return `// Retain digitCode and upperCode via codeinput.NewState(6) on the owning model.
+// Six-digit verification code
+codeinput.Input(digitCode, codeinput.Options{
+	Label: prop.Str("Numeric verification code"),
+}).Key("verification-code-digits")
+// digitCode.Complete() checks slots; digitCode.Value() reads current text.
+// Completion does not perform verification or submit automatically.
+
+// Uppercase letters and numbers
+codeinput.Input(upperCode, codeinput.Options{
+	Label:     prop.Str("Alphanumeric verification code"),
+	Uppercase: true,
+}).Key("verification-code-uppercase")
+// upperCode.Complete() checks slots; upperCode.Value() reads current text.
+// Completion does not perform verification or submit automatically.`, "examples/input/groups.go", true
+	case "ColorPicker-01":
+		return `// Initialize model.Accent with ui.NewSignal(style.Hex("#2563eb")) and
+// model.Swatches with ui.NewSignalFunc([]style.Color{}, nil) on the owning model;
+// call model.Picker.Dismiss() to close the picker popover.
+colorpicker.ColorPicker(&model.Picker, model.Accent, colorpicker.Options{
+	Label:            prop.Str("Accent"),
+	Background:       func() style.Color { return style.Hex("#ffffff") },
+	ShowContrast:     true,
+	Swatches:         model.Swatches.Get,
+	MaxSwatches:      7,
+	OnChange:         applyAccent,
+	OnSwatchesChange: model.Swatches.Set,
+})`, "examples/colorpicker/colorpicker.go", true
 	}
 	return "", "", false
 }

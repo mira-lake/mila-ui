@@ -4,54 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart12(code string) (string, string, bool) {
 	switch code {
-	case "ShortcutRecorder-03":
-		return `// Fit against the parent content width. Allow long chords to move to a second line.
-// Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
-// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
-// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
-// row.Chord and the shared binding index are signals.
-bindingIndex := host.BindingIndex()
-for i := range rows {
-	row := &rows[i]
-	state := host.RecorderState(row.ID)
-	opts := shortcut.RecorderOptions{
-		BindingID:          prop.Str(row.ID),
-		Scope:              prop.Str(row.Scope),
-		Label:              prop.Str(row.Title),
-		Platform:           shortcut.PlatformAuto,
-		Size:               theme.ControlSmall,
-		Compact:            true,
-		AutoHideActions:    true,
-		HideConflictBanner: true,
-		Clearable:          true,
-		HasReset:           prop.True,
-		ResetValue:         func() shortcut.Chord { return row.Default },
-		BindingIndex:       bindingIndex.Get,
-		OnChange:           host.ResolveScopedChange,
-	}
-	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(6), style.Padding(5, 12)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(10), style.GapY(4)).Children(func() {
-			ui.Row().Style(style.Basis(116), style.Grow(1), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(8), style.GapY(3)).Children(func() {
-				ui.Text(row.Title).Style(
-					style.FontSize(13), style.FontWeight(500), style.SingleLine(true),
-					style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(style.Percent(100)),
-				).Tooltip(row.Title)
-				ui.Show(func() bool { return row.Scope != "Always" || parentWidth.Get() > 330 }, func() {
-					tokens := theme.TokensOf()
-					ui.Text(row.Scope).Style(
-						style.Font(func() string { return tokens.Get().Typography.MonoFont }),
-						style.FontSize(11), style.SingleLine(true), style.Ellipsis("…"),
-						style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.NoShrink(true),
-					)
-				})
-			})
-			shortcut.Recorder(row.Chord, state, opts).Style(style.MarginStart(style.AutoMargin))
-		})
-		ui.Show(state.HasConflict, func() {
-			shortcut.ConflictBanner(row.Chord, state, opts)
-		})
-	})
-}`, "examples/shortcut/shortcut.go", true
 	case "Sidebar-01":
 		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
 // initialize once so Expanded values persist when the pane reopens.
@@ -400,10 +352,15 @@ sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
 	OnSelect: navigateOriginalDestination,
 }).Style(style.Width(340), style.MaxWidth(style.Percent(100)), style.Height(280))`, "examples/sidebar/sidebar_connected.go", true
 	case "Sidebar-10":
-		return `// Retain model (and selectedID) with this original window; initialize model.Nodes
-// once so Expanded values persist when the pane reopens. Call model.Close() when
-// permanently retiring the owning window, not on temporary hide.
-if model.Nodes == nil {
+		return `// Keep model (*sidebarexamples.ProjectNavModel from examples/sidebar)
+// and selectedID (*ui.Signal[string]) on the owning window.
+// Supply Nodes once. Observations and Labels are optional status and name overrides.
+// After applying a read receipt on the UI thread, call model.Invalidate()
+// to run model.Changed.Notify().
+// On permanent window close, model.Close() must clear(model.Pending), reset each
+// Archives state and dismiss each RowMenus state.
+sample := model.Nodes == nil
+if sample {
 	model.Nodes = []sidebar.SidebarNode{
 		{ID: "project-studio", Label: "studio-app", Expanded: true, Children: []sidebar.SidebarNode{
 			{ID: "conversation-spacing", Label: "Sidebar spacing and hierarchy", Icon: brands.Must("openai")},
@@ -428,26 +385,40 @@ if model.Nodes == nil {
 		"conversation-docs":        {Tone: session.Waiting, Unread: true},
 		"conversation-performance": {Tone: session.Running, Unread: false},
 	}
-	model.RowMenus = map[string]*menu.ActionMenuState{}
-	model.Archives = map[string]*undobutton.State{}
-	model.Archived = map[string]bool{}
-	model.ShowAll = map[string]bool{}
-	model.Labels = map[string]string{
-		"conversation-docs":        "Organize component documentation",
-		"conversation-guide":       "Usage guide",
-		"conversation-notes":       "Design notes and decisions",
-		"conversation-performance": "Scrolling and performance review",
-		"conversation-release":     "Release planning and acceptance",
-		"conversation-review":      "Review component interactions",
-		"conversation-spacing":     "Sidebar spacing and hierarchy",
-		"conversation-tests":       "Review long conversation titles, narrow sidebar truncation, and archive action alignment",
-		"project-docs":             "docs-site",
-		"project-studio":           "studio-app",
+}
+labels := make(map[string]string)
+for _, project := range model.Nodes {
+	labels[project.ID] = project.Label
+	for _, child := range project.Children {
+		labels[child.ID] = child.Label
 	}
 }
+if sample {
+	model.Labels = labels
+}
 
-// Signal direct edits to the model, including external read receipts.
-changed := ui.NewSignal(false).OwnedWrite()
+if model.RowMenus == nil {
+	model.RowMenus = make(map[string]*menu.ActionMenuState)
+}
+if model.Archives == nil {
+	model.Archives = make(map[string]*undobutton.State)
+}
+if model.Archived == nil {
+	model.Archived = make(map[string]bool)
+}
+if model.ShowAll == nil {
+	model.ShowAll = make(map[string]bool)
+}
+if model.Changed == nil {
+	model.Changed = ui.NewSignal(false)
+}
+if model.Pending == nil {
+	model.Pending = make(map[string]uint64)
+}
+if model.Scroll == nil {
+	model.Scroll = ui.NewScrollState()
+}
+changed := model.Changed
 // Requests belong to this model, even while individual rows are folded.
 // Each ID belongs to its project and original list. Deleting a sibling
 // shifts rows within one backing array. Replacing the list changes that array.
@@ -464,8 +435,7 @@ sourceFor := func(id string) sessionSource {
 	}
 	return sessionSource{}
 }
-pending := make(map[string]uint64)
-ui.OnCleanup(func() { clear(pending) })
+pending := model.Pending
 // Deliver the receipt on the UI thread. Only the latest request may apply.
 submitArchive := func(id string, ticket uint64, state *undobutton.State) {
 	source := sourceFor(id)
@@ -497,7 +467,6 @@ submitArchive := func(id string, ticket uint64, state *undobutton.State) {
 		changed.Notify()
 	})
 }
-scroll := ui.NewScrollState()
 c := ui.Current()
 tokens := theme.TokensOf()
 type projection struct {
@@ -605,7 +574,7 @@ options := sidebar.Options{
 	ContentPadding:   [4]float32{18, 16, 18, 16},
 	GuideRowHeight:   34,
 	GuideGroupGap:    6,
-	Scroll:           scroll,
+	Scroll:           model.Scroll,
 
 	OnSelect: navigateOriginalDestination,
 	OnToggle: func(string, bool) { changed.Notify() },
@@ -662,6 +631,9 @@ buildTrailing := func(id string, row ui.Element) {
 		return
 	}
 	label := model.Labels[id]
+	if label == "" {
+		label = labels[id]
+	}
 	archived := func() bool { changed.Get(); return model.Archived[id] }
 	conversation := !slices.ContainsFunc(model.Nodes, func(n sidebar.SidebarNode) bool { return n.ID == id })
 	primary := "New conversation"
@@ -885,6 +857,16 @@ skeleton.Group("Loading content", func() {
 				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.5)))
 			}
 		}
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-07":
+		return `look := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 26, Radius: 4}).Style(style.Width(style.Percent(72)))
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 10, Radius: 4}).Style(style.Width(style.Percent(28)))
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
+		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 5})
 	})
 })`, "examples/skeleton/skeleton.go", true
 	}

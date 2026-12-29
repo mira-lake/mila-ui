@@ -4,71 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart02(code string) (string, string, bool) {
 	switch code {
-	case "AreaChart-05":
-		return `// Retain one chart.AreaChartState per chart on the owning window model.
-// Adopt host snapshots outside View on the UI thread.
-if !model.Initialized {
-	snapshot := chart.AreaChartSnapshot{
-		Points: []chart.AreaChartPoint{
-			{ID: "0", Label: "11/01", X: 0},
-			{ID: "1", Label: "11/02", X: 1},
-			{ID: "2", Label: "11/03", X: 2},
-			{ID: "3", Label: "11/04", X: 3},
-			{ID: "4", Label: "11/05", X: 4},
-			{ID: "5", Label: "11/06", X: 5},
-			{ID: "6", Label: "11/07", X: 6},
-			{ID: "7", Label: "11/08", X: 7},
-			{ID: "8", Label: "11/09", X: 8},
-			{ID: "9", Label: "11/10", X: 9},
-			{ID: "10", Label: "11/11", X: 10},
-			{ID: "11", Label: "11/12", X: 11},
-		},
-		Series: []chart.AreaChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{32, 37.8, 42.1, 44, 42.9, 39.2, 33.7, 27.8, 22.9, 20.3, 20.5, 23.5}},
-			{ID: "series-1", Label: "Astra", Values: []float64{47.6, 50.6, 50.7, 47.9, 43, 37.1, 31.7, 28, 27, 29, 33.4, 39.2}},
-			{ID: "series-2", Label: "Terra", Values: []float64{58, 56.4, 52.2, 46.5, 40.7, 36.2, 34.1, 34.9, 38.4, 43.8, 49.7, 54.7}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.AreaChart(&model.Chart, chart.AreaChartOptions{
-	LineChartOptions: chart.LineChartOptions{
-		Label:       prop.Str("Daily usage · Sample data"),
-		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-		Unit:        prop.Str("kToken"),
-		Height:      250,
-		Curve:       chart.CurveMonotone,
-		ShowPoints:  false,
-		Loading:     prop.False,
-		Error:       prop.Str(""),
-		FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) },
-	},
-	Mode:     chart.AreaNormalized,
-	Gradient: false,
-})`, "examples/chart/area.go", true
-	case "AutoSaveSwitch-01":
-		return `// Initialize model.Preference (settings.PreferenceField[bool]) with its owner, ID, and known value.
-// Close it on window disposal, and reconcile receipts on the UI thread via model.Preference.Receive(...).
-settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
-	Title:       prop.Str("Enable notifications"),
-	Description: prop.Str("Save changes immediately and wait for confirmation."),
-	Card:        true,
-	OnSave:      savePreference,
-	OnCheck:     checkPreference,
-})`, "examples/toggle/setting_switch.go", true
-	case "Backdrop-01":
-		return `// Call model.Dismissed.Set(true) when content takes over and false to restore.
-backdrop.Hexagon(backdrop.HexagonOptions{
-	CellSize:  72,
-	CellGap:   3,
-	Dismissed: model.Dismissed.Get,
-}, func() {
-	welcomeContent()
-}).Style(style.Grow(1), style.MinHeight(0))`, "examples/backdrop/backdrop.go", true
 	case "Badge-01":
 		return `// Initialize state.Unread with ui.NewSignal(12) on the owning model.
 badge.Box(state.Unread.Get, badge.Options{
@@ -877,6 +812,67 @@ button.ModeButton(buildMode, [2]button.ButtonMode{
 	{Label: prop.Str("Plan"), Icon: icons.Lightbulb, Variant: button.Neutral},
 	{Label: prop.Str("Build"), Icon: icons.Wrench, Variant: button.Primary},
 }, button.Style{}) // Observe changes with OnChange.`, "examples/button/standard.go", true
+	case "Button-06":
+		return `// Text menu button
+{
+	parts := button.MenuButton(model.ActionsOpen, "Actions", button.Options{})
+	parts.Popup(func(panel ui.Element) {
+		menu.StyleMenuPanel(panel)
+		for _, action := range []struct {
+			label string
+			run   func()
+		}{
+			{"Copy link", copyLink},
+			{"Rename", rename},
+			{"Archive", archive},
+		} {
+			menu.StyleMenuItem(parts.Item()).Label(action.label).
+				Children(func() { ui.Text(action.label) }).OnClick(action.run)
+		}
+	})
+}
+
+// Icon-only menu button
+{
+	parts := button.MenuButton(model.MoreOpen, "More actions", button.Options{
+		Icon:  icons.Ellipsis,
+		Style: button.Style{IconOnly: true},
+	})
+	parts.Popup(func(panel ui.Element) {
+		menu.StyleMenuPanel(panel)
+		for _, action := range []struct {
+			label string
+			run   func()
+		}{
+			{"Copy link", copyLink},
+			{"Rename", rename},
+			{"Archive", archive},
+		} {
+			menu.StyleMenuItem(parts.Item()).Label(action.label).
+				Children(func() { ui.Text(action.label) }).OnClick(action.run)
+		}
+	})
+}`, "examples/button/menus.go", true
+	case "Button-07":
+		return `// Initialize exportOpen with ui.NewSignal(false) on the owning model.
+action, parts := button.SplitButton(exportOpen, "Export", button.SplitOptions{
+	Button:    button.Options{Icon: icons.Download},
+	MenuLabel: prop.Str("More export options"),
+})
+action.OnClick(exportDefault)
+parts.Popup(func(panel ui.Element) {
+	menu.StyleMenuPanel(panel)
+	for _, item := range []struct {
+		label string
+		run   func()
+	}{
+		{"Export Markdown", exportMarkdown},
+		{"Export JSON", exportJSON},
+	} {
+		menu.StyleMenuItem(parts.Item()).Label(item.label).
+			Children(func() { ui.Text(item.label) }).OnClick(item.run)
+	}
+}, ui.Placement{Side: ui.SideBottom, Align: style.End})`, "examples/button/menus.go", true
 	}
 	return "", "", false
 }

@@ -744,8 +744,6 @@ taskcard.Card(reading, taskcard.Options{
 })`, "examples/taskcard/taskcard.go", true
 	case "TaskMonitor-01":
 		return `// Retain one taskmonitor.State per surface; host owns tasks and callbacks.
-ui.OnCleanup(model.Popover.Dismiss)
-ui.OnCleanup(model.Panel.Dismiss)
 opts := taskmonitor.Options{
 	ProcessMode:     true, // Omit or set false for generic background jobs.
 	HideWhenEmpty:   false,

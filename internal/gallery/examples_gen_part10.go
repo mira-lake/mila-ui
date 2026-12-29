@@ -4,32 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart10(code string) (string, string, bool) {
 	switch code {
-	case "Notification-06":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.ViewportOptions{})
-
-button.Button("Pause on hover", button.Options{}).Key("pause").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:           "countdown-pause",
-		Title:        "Pause on hover",
-		Description:  "Closes after 8 seconds. Hovering the stack pauses both timer and progress line.",
-		Tone:         notification.Info,
-		Duration:     8 * time.Second,
-		ShowProgress: true,
-	})
-})
-// The second button keeps counting while hovered; keyboard focus pauses either notice.
-button.Button("Continue on hover", button.Options{}).Key("continue").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:             "countdown-continue",
-		Title:          "Continue on hover",
-		Description:    "Closes after 8 seconds. Continues counting on pointer hover; pauses on keyboard focus.",
-		Tone:           notification.Info,
-		Duration:       8 * time.Second,
-		ShowProgress:   true,
-		NoPauseOnHover: true,
-	})
-})`, "examples/notification/notification.go", true
 	case "Notification-07":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
 notification.Viewport(notices, notification.ViewportOptions{
@@ -371,6 +345,7 @@ chart.PieChart(&model.Chart, chart.PieChartOptions{
 		}
 	},
 })
+button.Button("All categories", button.Options{}).OnClick(func() { model.Selected.Set("") })
 // Match the legend's first-seen order in this initial snapshot.
 for slot, item := range snapshot.Items {
 	ui.Show(func() bool { return model.Selected.Get() == "" || model.Selected.Get() == item.ID }, func() {

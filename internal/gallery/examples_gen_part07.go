@@ -4,38 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart07(code string) (string, string, bool) {
 	switch code {
-	case "FileTree-04":
-		return `// Mark unloaded directories with Loaded: false (or Partial: true).
-// Publish host replies via state.Apply(token, nodes, errorText) on Window.Update.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      false,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-	Read:        cb.Read, // resolves via state.Apply(token, nodes, errorText)
-}).Key("lazy-files")`, "examples/filetree/filetree.go", true
-	case "FileTree-05":
-		return `// Retain state (*filetree.State); reveal any target path via state.Reveal(item).
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      true,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-}).Key("searchable-files")`, "examples/filetree/filetree.go", true
 	case "FileTree-06":
 		return `// Populate Status, StatusLabel, StatusTone, ContainsChanges, Ignored, ReadOnly,
 // and LinkTarget on filetree.FileNode entries; toggle visibility via state.SetHideIgnored
@@ -892,6 +860,39 @@ input.Group(prop.Str("Phone number"), []input.InputSegment{
 		},
 	},
 })`, "examples/input/groups.go", true
+	case "InputGroup-02":
+		return `// Input with text button
+input.ActionInput(model.TextValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Text to submit"),
+		Placeholder: prop.Str("Enter text"),
+	},
+	Action:  prop.Str("Submit"),
+	Variant: button.Primary,
+	Busy:    model.TextBusy.Get,
+	OnSubmit: func(text string) {
+		model.TextSubmitted.Set(text)
+	},
+})
+ui.Text(model.TextSubmitted).Role(ui.RoleStatus)
+
+// Protocol prefix and search button
+input.ActionInput(model.HostValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Website address (without protocol)"),
+		Placeholder: prop.Str("example.com"),
+		Prefix:      prop.Str("https://"),
+	},
+	Action:   prop.Str("Search"),
+	Variant:  button.Neutral,
+	Icon:     icons.Search,
+	IconOnly: true,
+	Busy:     model.HostBusy.Get,
+	OnSubmit: func(text string) {
+		model.HostSubmitted.Set(text)
+	},
+})
+ui.Text(model.HostSubmitted).Role(ui.RoleStatus)`, "examples/input/groups.go", true
 	}
 	return "", "", false
 }

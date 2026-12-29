@@ -84,15 +84,15 @@ reorderlist.Groups(&model.List, model.Groups, reorderlist.GroupOptions{
 		return `// Retain model.List (reorderlist.State), model.Groups (*ui.Signal[[]reorderlist.Group])
 // with group IDs "visible" and "hidden", model.Visible (map[string]*ui.Signal[bool]),
 // and model.FastMode (map[string]bool) for models that support Fast mode.
-syncVisible := func() {
-	for _, group := range model.Groups.Peek() {
+ui.WatchFunc(model.Groups.Get, func(groups, _ []reorderlist.Group) {
+	for _, group := range groups {
 		for _, item := range group.Items {
 			if sig := model.Visible[item.ID]; sig != nil {
 				sig.Set(group.ID == "visible")
 			}
 		}
 	}
-}
+}, nil)
 groups := func() []reorderlist.Group {
 	src := model.Groups.Get()
 	out := make([]reorderlist.Group, len(src))
@@ -118,7 +118,6 @@ groups := func() []reorderlist.Group {
 						target = "visible"
 					}
 					model.Groups.Set(reorderlist.MoveToGroup(model.Groups.Peek(), item.ID, target, -1))
-					syncVisible()
 					model.List.Reveal(item.ID)
 				})
 			}
@@ -133,7 +132,6 @@ reorderlist.Groups(&model.List, groups, reorderlist.GroupOptions{
 	},
 	OnMove: func(mv reorderlist.GroupMove) {
 		model.Groups.Set(reorderlist.ApplyGroupMove(model.Groups.Peek(), mv))
-		syncVisible()
 	},
 }).Style(style.MaxWidth(600))`, "examples/reorderablelist/reorderablelist.go", true
 	case "ReorderList-06":
@@ -632,10 +630,8 @@ theme.WithReducedMotion(model.ReduceMotion, func() {
 			model.Status.Set(sendbutton.Submitting)
 			startRequest() // the host owns the request
 		},
-		OnStop: func() {
-			cancelRequest()
-			model.Status.Set(sendbutton.Idle) // after the real cancellation receipt
-		},
+		// Set model.Status to Idle on the UI thread when cancellation is confirmed.
+		OnStop: cancelRequest,
 	}).Key("send-interactive")
 })
 
@@ -843,6 +839,54 @@ for i := range rows {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
 			ui.Text(row.Title)
 			shortcut.Recorder(row.Chord, state, opts)
+		})
+		ui.Show(state.HasConflict, func() {
+			shortcut.ConflictBanner(row.Chord, state, opts)
+		})
+	})
+}`, "examples/shortcut/shortcut.go", true
+	case "ShortcutRecorder-03":
+		return `// Fit against the parent content width. Allow long chords to move to a second line.
+// Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
+// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
+// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
+// row.Chord and the shared binding index are signals.
+bindingIndex := host.BindingIndex()
+for i := range rows {
+	row := &rows[i]
+	state := host.RecorderState(row.ID)
+	opts := shortcut.RecorderOptions{
+		BindingID:          prop.Str(row.ID),
+		Scope:              prop.Str(row.Scope),
+		Label:              prop.Str(row.Title),
+		Platform:           shortcut.PlatformAuto,
+		Size:               theme.ControlSmall,
+		Compact:            true,
+		AutoHideActions:    true,
+		HideConflictBanner: true,
+		Clearable:          true,
+		HasReset:           prop.True,
+		ResetValue:         func() shortcut.Chord { return row.Default },
+		BindingIndex:       bindingIndex.Get,
+		OnChange:           host.ResolveScopedChange,
+	}
+	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(6), style.Padding(5, 12)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(10), style.GapY(4)).Children(func() {
+			ui.Row().Style(style.Basis(116), style.Grow(1), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(8), style.GapY(3)).Children(func() {
+				ui.Text(row.Title).Style(
+					style.FontSize(13), style.FontWeight(500), style.SingleLine(true),
+					style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(style.Percent(100)),
+				).Tooltip(row.Title)
+				ui.Show(func() bool { return row.Scope != "Always" || parentWidth.Get() > 330 }, func() {
+					tokens := theme.TokensOf()
+					ui.Text(row.Scope).Style(
+						style.Font(func() string { return tokens.Get().Typography.MonoFont }),
+						style.FontSize(11), style.SingleLine(true), style.Ellipsis("…"),
+						style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.NoShrink(true),
+					)
+				})
+			})
+			shortcut.Recorder(row.Chord, state, opts).Style(style.MarginStart(style.AutoMargin))
 		})
 		ui.Show(state.HasConflict, func() {
 			shortcut.ConflictBanner(row.Chord, state, opts)

@@ -215,15 +215,9 @@ row.Children(func() {
 	}, ui.Element{})
 })`, "examples/menu/actions.go", true
 	case "ActivityHeatmap-01":
-		return `// Retain model.Chart on the window model and adopt host data outside rendering.
-if !model.Initialized {
-	model.Chart.SetCellSize(9)
-	if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
-		model.Initialized = true
-	}
-}
-
-// In the view; missing dates in days mean zero activity.
+		return `// Retain model.Chart (heatmap.ActivityHeatmapState) on the window.
+// On load and refresh, handle the error from the UI-thread call:
+//   model.Chart.Replace("2025-01-01", "2025-12-31", days)
 heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	Label:       prop.Str("Daily activity heatmap"),
 	ShowLegend:  true,
@@ -232,15 +226,10 @@ heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })`, "examples/heatmap/heatmap.go", true
 	case "ActivityHeatmap-02":
-		return `// Retain model.Chart on the window model and adopt host data outside rendering.
-if !model.Initialized {
-	model.Chart.SetCellSize(9)
-	if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
-		model.Initialized = true
-	}
-}
-
-// In the view; missing dates in days mean zero activity.
+		return `// Retain model.Chart (heatmap.ActivityHeatmapState) on the window.
+// On load and refresh, handle the error from the UI-thread call:
+//   model.Chart.Replace("2025-01-01", "2025-12-31", days)
+// For compact cells, call model.Chart.SetCellSize(9) during window setup.
 heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	Label:       prop.Str("Daily activity heatmap"),
 	ShowLegend:  true,
@@ -249,15 +238,9 @@ heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })`, "examples/heatmap/heatmap.go", true
 	case "ActivityHeatmap-03":
-		return `// Retain model.Chart on the window model and adopt host data outside rendering.
-if !model.Initialized {
-	model.Chart.SetCellSize(9)
-	if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
-		model.Initialized = true
-	}
-}
-
-// In the view; missing dates in days mean zero activity.
+		return `// Retain model.Chart (heatmap.ActivityHeatmapState) on the window.
+// On load and refresh, handle the error from the UI-thread call:
+//   model.Chart.Replace("2025-01-01", "2025-12-31", days)
 heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	Label:        prop.Str("Daily activity heatmap"),
 	ShowLegend:   true,
@@ -268,15 +251,9 @@ heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	OnSelect:     func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })`, "examples/heatmap/heatmap.go", true
 	case "ActivityHeatmap-04":
-		return `// Retain model.Chart on the window model and adopt host data outside rendering.
-if !model.Initialized {
-	model.Chart.SetCellSize(9)
-	if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
-		model.Initialized = true
-	}
-}
-
-// In the view; missing dates in days mean zero activity.
+		return `// Retain model.Chart (heatmap.ActivityHeatmapState) on the window.
+// On load and refresh, handle the error from the UI-thread call:
+//   model.Chart.Replace("2025-01-01", "2025-12-31", days)
 heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	Label:       prop.Str("Daily activity heatmap"),
 	ShowLegend:  true,
@@ -286,15 +263,9 @@ heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })`, "examples/heatmap/heatmap.go", true
 	case "ActivityHeatmap-05":
-		return `// Retain model.Chart on the window model and adopt host data outside rendering.
-if !model.Initialized {
-	model.Chart.SetCellSize(9)
-	if err := model.Chart.Replace("2025-09-01", "2025-11-30", days); err == nil {
-		model.Initialized = true
-	}
-}
-
-// In the view; missing dates in days mean zero activity.
+		return `// Retain model.Chart (heatmap.ActivityHeatmapState) on the window.
+// On load and refresh, handle the error from the UI-thread call:
+//   model.Chart.Replace("2025-09-01", "2025-11-30", days)
 heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	Label:       prop.Str("Daily activity heatmap"),
 	ShowLegend:  true,
@@ -303,22 +274,17 @@ heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })`, "examples/heatmap/heatmap.go", true
 	case "ActivityHeatmap-06":
-		return `// Retain model.Chart on the window model and adopt host data outside rendering.
-if !model.Initialized {
-	model.Chart.SetCellSize(9)
-	if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
-		model.Initialized = true
-	}
-}
-
-// In the view; missing dates in days mean zero activity.
+		return `// Retain model.Chart (heatmap.ActivityHeatmapState) on the window.
+// On load and refresh, handle the error from the UI-thread call:
+//   model.Chart.Replace("2025-01-01", "2025-12-31", days)
+// Bind model.Loading (prop.Bool) and model.Error (prop.Text) to host status.
 heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	Label:       prop.Str("Daily activity heatmap"),
 	ShowLegend:  true,
 	Unit:        prop.Str("activities · 2025"),
 	FormatValue: formatQuantity,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
+	Loading:     model.Loading,
+	Error:       model.Error,
 	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })`, "examples/heatmap/heatmap.go", true
 	case "ActivityTerrain-01":
@@ -858,6 +824,71 @@ chart.AreaChart(&model.Chart, chart.AreaChartOptions{
 	Mode:     chart.AreaStacked,
 	Gradient: false,
 })`, "examples/chart/area.go", true
+	case "AreaChart-05":
+		return `// Retain one chart.AreaChartState per chart on the owning window model.
+// Adopt host snapshots outside View on the UI thread.
+if !model.Initialized {
+	snapshot := chart.AreaChartSnapshot{
+		Points: []chart.AreaChartPoint{
+			{ID: "0", Label: "11/01", X: 0},
+			{ID: "1", Label: "11/02", X: 1},
+			{ID: "2", Label: "11/03", X: 2},
+			{ID: "3", Label: "11/04", X: 3},
+			{ID: "4", Label: "11/05", X: 4},
+			{ID: "5", Label: "11/06", X: 5},
+			{ID: "6", Label: "11/07", X: 6},
+			{ID: "7", Label: "11/08", X: 7},
+			{ID: "8", Label: "11/09", X: 8},
+			{ID: "9", Label: "11/10", X: 9},
+			{ID: "10", Label: "11/11", X: 10},
+			{ID: "11", Label: "11/12", X: 11},
+		},
+		Series: []chart.AreaChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{32, 37.8, 42.1, 44, 42.9, 39.2, 33.7, 27.8, 22.9, 20.3, 20.5, 23.5}},
+			{ID: "series-1", Label: "Astra", Values: []float64{47.6, 50.6, 50.7, 47.9, 43, 37.1, 31.7, 28, 27, 29, 33.4, 39.2}},
+			{ID: "series-2", Label: "Terra", Values: []float64{58, 56.4, 52.2, 46.5, 40.7, 36.2, 34.1, 34.9, 38.4, 43.8, 49.7, 54.7}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.AreaChart(&model.Chart, chart.AreaChartOptions{
+	LineChartOptions: chart.LineChartOptions{
+		Label:       prop.Str("Daily usage · Sample data"),
+		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+		Unit:        prop.Str("kToken"),
+		Height:      250,
+		Curve:       chart.CurveMonotone,
+		ShowPoints:  false,
+		Loading:     prop.False,
+		Error:       prop.Str(""),
+		FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) },
+	},
+	Mode:     chart.AreaNormalized,
+	Gradient: false,
+})`, "examples/chart/area.go", true
+	case "AutoSaveSwitch-01":
+		return `// Initialize model.Preference (settings.PreferenceField[bool]) with its owner, ID, and known value.
+// Close it on window disposal, and reconcile receipts on the UI thread via model.Preference.Receive(...).
+settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
+	Title:       prop.Str("Enable notifications"),
+	Description: prop.Str("Save changes immediately and wait for confirmation."),
+	Card:        true,
+	OnSave:      savePreference,
+	OnCheck:     checkPreference,
+})`, "examples/toggle/setting_switch.go", true
+	case "Backdrop-01":
+		return `// Call model.Dismissed.Set(true) when content takes over and false to restore.
+backdrop.Hexagon(backdrop.HexagonOptions{
+	CellSize:  72,
+	CellGap:   3,
+	Dismissed: model.Dismissed.Get,
+}, func() {
+	welcomeContent()
+}).Style(style.Grow(1), style.MinHeight(0))`, "examples/backdrop/backdrop.go", true
 	}
 	return "", "", false
 }

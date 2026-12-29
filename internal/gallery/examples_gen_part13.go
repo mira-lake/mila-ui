@@ -4,16 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart13(code string) (string, string, bool) {
 	switch code {
-	case "Skeleton-07":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 26, Radius: 4}).Style(style.Width(style.Percent(72)))
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 10, Radius: 4}).Style(style.Width(style.Percent(28)))
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 5})
-	})
-})`, "examples/skeleton/skeleton.go", true
 	case "Skeleton-08":
 		return `// Initialize model.Loaded with ui.NewSignal(false) on the owning model.
 look := skeleton.Style{Animation: skeleton.Pulse}
@@ -540,17 +530,9 @@ status.Indicator(func() status.State { return status.Running }, status.StatusInd
 status.Indicator(func() status.State { return status.Failed }, status.StatusIndicatorOptions{})
 status.Indicator(func() status.State { return status.Unknown }, status.StatusIndicatorOptions{})`, "examples/status/status.go", true
 	case "Stepper-01":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", State: status.Done},
-		{ID: "verify", Title: "Verification", State: status.Running},
-		{ID: "pay", Title: "Pay", State: status.Pending},
-		{ID: "done", Title: "Done", State: status.Pending},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
+		return `// Retain model (*stepper.State) on the task group or window.
+// The host supplies the plan with model.Replace(steps, currentID).
+// An empty plan is a valid update.
 stepper.Stepper(model.StepItems, stepper.Options{
 	Label:   prop.Str("Process steps"),
 	Current: model.Current,
@@ -562,34 +544,18 @@ stepper.Stepper(model.StepItems, stepper.Options{
 //   model.SetCurrent("verify") // Highlights only; does not complete other items.
 //   _ = model.Replace(nextSnapshot, nextCurrentID)`, "examples/stepper/stepper.go", true
 	case "Stepper-02":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", State: status.Done, Icon: icons.UserRound()},
-		{ID: "verify", Title: "Verification", State: status.Done, Icon: icons.Shield()},
-		{ID: "pay", Title: "Pay", State: status.Running, Icon: icons.CreditCard()},
-		{ID: "done", Title: "Done", State: status.Pending, Icon: icons.Smile()},
-	}, "pay")
-}
-
-// Bind to subsequent updates of the same model.
+		return `// Retain model (*stepper.State) on the task group or window.
+// The host supplies the plan with model.Replace(steps, currentID).
+// Give each step an icon, e.g. {ID: "login", Title: "Login", Icon: icons.UserRound()}.
 stepper.Stepper(model.StepItems, stepper.Options{
 	Label:   prop.Str("Process steps"),
 	Current: model.Current,
 	Style:   stepper.Icons,
 })`, "examples/stepper/stepper.go", true
 	case "Stepper-03":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-		{ID: "verify", Title: "Verification", Detail: "Verify identity and the original request.", State: status.Running},
-		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
+		return `// Retain model (*stepper.State) on the task group or window.
+// The host supplies the plan with model.Replace(steps, currentID).
+// Supply StepItem.Detail for descriptions.
 stepper.Stepper(model.StepItems, stepper.Options{
 	Label:       prop.Str("Process steps"),
 	Current:     model.Current,
@@ -597,17 +563,9 @@ stepper.Stepper(model.StepItems, stepper.Options{
 	LabelsBelow: true,
 })`, "examples/stepper/stepper.go", true
 	case "Stepper-04":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-		{ID: "verify", Title: "Verification", Detail: "Verify identity and the original request.", State: status.Running},
-		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
+		return `// Retain model (*stepper.State) on the task group or window.
+// The host supplies the plan with model.Replace(steps, currentID).
+// Supply StepItem.Detail for descriptions.
 stepper.Stepper(model.StepItems, stepper.Options{
 	Label:    prop.Str("Process steps"),
 	Current:  model.Current,
@@ -615,34 +573,18 @@ stepper.Stepper(model.StepItems, stepper.Options{
 	Vertical: true,
 })`, "examples/stepper/stepper.go", true
 	case "Stepper-05":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-		{ID: "verify", Title: "Verification", Detail: "Verification failed. Confirm to retry.", State: status.Failed},
-		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
+		return `// Retain model (*stepper.State) on the task group or window.
+// The host supplies the plan with model.Replace(steps, currentID).
+// Report status.Failed on the failed step and retain its ID as current.
 stepper.Stepper(model.StepItems, stepper.Options{
 	Label:   prop.Str("Process steps"),
 	Current: model.Current,
 	Style:   stepper.Numbers,
 })`, "examples/stepper/stepper.go", true
 	case "Stepper-06":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", State: status.Done},
-		{ID: "verify", Title: "Verification", State: status.Running},
-		{ID: "pay", Title: "Pay", State: status.Pending},
-		{ID: "done", Title: "Done", State: status.Pending, Disabled: true},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
+		return `// Retain model (*stepper.State) on the task group or window.
+// The host supplies the plan with model.Replace(steps, currentID).
+// Set Disabled on steps that cannot be inspected.
 stepper.Stepper(model.StepItems, stepper.Options{
 	Label:    prop.Str("Process steps"),
 	Current:  model.Current,
@@ -650,17 +592,9 @@ stepper.Stepper(model.StepItems, stepper.Options{
 	OnSelect: inspectOriginalStep,
 })`, "examples/stepper/stepper.go", true
 	case "Stepper-07":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", State: status.Done},
-		{ID: "verify", Title: "Verification", State: status.Done},
-		{ID: "pay", Title: "Pay", State: status.Running},
-		{ID: "done", Title: "Done", State: status.Pending},
-	}, "pay")
-}
-
-// Bind to subsequent updates of the same model.
+		return `// Retain model (*stepper.State) on the task group or window.
+// The host supplies the plan with model.Replace(steps, currentID).
+// An empty plan is a valid update.
 stepper.Stepper(model.StepItems, stepper.Options{
 	Label:   prop.Str("Process steps"),
 	Current: model.Current,

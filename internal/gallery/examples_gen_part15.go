@@ -649,15 +649,15 @@ working.Bar(func() working.BarData {
 // observations with snapshot.Set on the UI thread while preserving ref.
 if hasObservation {
 	working.Bar(func() working.BarData {
-		return working.BarData{
-			Snapshot:        snapshot.Get(),
-			Slot:            ref,
-			Visible:         true,
-			Status:          "Working",
-			Execution:       working.ExecutionWorking,
-			Disconnected:    false,
-			AnimateActivity: true,
+		round := snapshot.Get()
+		data := working.BarData{Snapshot: round, Slot: ref, Visible: true}
+		if round.Terminal {
+			data.Status = round.Outcome
+		} else {
+			data.Execution = working.ExecutionWorking
+			data.AnimateActivity = true
 		}
+		return data
 	}, working.BarOptions{
 		Activity: working.ActivityCodex,
 	})
@@ -789,8 +789,7 @@ ui.Show(func() bool { return forks.Get() > 0 }, func() {
 	ui.Textf("%s (#%d)", "Forked a new conversation from Round 4", forks).Role(ui.RoleStatus)
 })`, "examples/working/working.go", true
 	case "WorkspaceTree-01":
-		return `model.Prefs.DisableHoverCard = false
-if model.Scroll == nil {
+		return `if model.Scroll == nil {
 	model.Scroll = ui.NewScrollState()
 }
 sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
@@ -828,6 +827,10 @@ sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
 	model.Scroll = ui.NewScrollState()
 }
 showWorktrees := ui.NewSignal(model.Prefs.ShowWorktrees())
+ui.Watch(func() bool {
+	model.Filter.Track()
+	return model.Prefs.ShowWorktrees()
+}, func(show, _ bool) { showWorktrees.Set(show) })
 settings.Page(settings.PageOptions{MaxWidth: 720, Gap: 16}, func() {
 	settings.Section(settings.SectionOptions{
 		Title:       prop.Str("Hierarchy and status dots"),
